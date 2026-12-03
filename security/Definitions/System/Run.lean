@@ -1,7 +1,9 @@
 module
 
 public import Definitions.Core.Game
-public import Definitions.Slowdown.SecurityWitness
+public import Definitions.Model.Amounts
+public import Definitions.Model.Bound
+public import Definitions.Model.Witness
 
 /-!
 # An accepted run is not prohibited
@@ -21,7 +23,7 @@ with probability at most the audits' errors added over the windows. It is what t
 no hardware and no training bound. `RunSecure` is `Secure` applied to it: at a hardware every outcome's computation
 is feasible on and a training bound that holds, the same holds of a run whose computation is prohibited.
 
-Its witnesses are at the run of `Definitions.Slowdown.SecurityWitness`, as an interaction with no message and no
+Its witnesses are at the run of `Definitions.Model.Witness`, as an interaction with no message and no
 coin. The honest one is the statement's completeness at that run: every audit's clause holds of the run with every
 gate the declared circuit's. That a strategy each audit accepts outside its own error is accepted outside their sum
 is `Slowdown.SecurityProofs.RunComplete`.

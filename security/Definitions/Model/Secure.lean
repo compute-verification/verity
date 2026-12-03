@@ -1,13 +1,17 @@
 module
 
-public import Definitions.Slowdown.SecurityWitness
+public import Definitions.Model.Amounts
+public import Definitions.Model.Bound
+public import Definitions.Model.Witness
 
 /-!
 # No computation is feasible, accounted for and prohibited
 
-The security argument's one statement over the three sets of `Definitions.Slowdown.Security`: `𝓗 ∩ 𝒜 ∩ ℬ = ∅`.
+The model's one statement, over its three sets: `𝓗 ∩ 𝒜 ∩ ℬ = ∅`, with `𝓗` the feasible computations
+(`Definitions.Model.Hardware`), `𝒜` those consistent with the amounts (`Definitions.Model.Amounts`) and `ℬ` the
+prohibited ones (`Definitions.Model.Bad`), at a count at least the bound on training (`Definitions.Model.Bound`).
 
-`Secure` is of the lock's `exclusion` kind, and has its witnesses at the run of `Definitions.Slowdown.SecurityWitness`,
+`Secure` is of the lock's `exclusion` kind, and has its witnesses at the run of `Definitions.Model.Witness`,
 listed under the lock's `witnesses`:
 
 * `Secure_honest`: its premises hold together, at the run with every gate the declared circuit's and the fit bound;

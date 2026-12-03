@@ -1,10 +1,11 @@
 module
 
-public import Definitions.Slowdown.Security
+public import Definitions.Model.Hardware
+public import Definitions.Model.Bad
 public import Definitions.Registration.Server
 
 /-!
-# The three sets: the instance their witnesses are stated at
+# The model's witnesses: the instance they are stated at
 
 The witnesses of `Slowdown.Guarantees.Secure` are stated at one run of four one-bit gates on one server of one leaf,
 joined to the world outside by one link, over one tick and one window. Each leaf holds its inputs: gate `0` is an

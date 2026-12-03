@@ -1,7 +1,7 @@
 module
 
-public import Definitions.Slowdown.Guarantees.Secure
-public import Definitions.Slowdown.Guarantees.Run
+public import Definitions.Model.Secure
+public import Definitions.System.Run
 public import Proofs.Core.Game.Union
 public import Proofs.Core.Game.Prob
 public import Proofs.Slowdown.FitRate
@@ -11,7 +11,7 @@ public import Proofs.ResourceAccounting.Actual.Outside
 # No computation is feasible, accounted for and prohibited
 
 `Secure` proves `Guarantees.Secure`: `M ∈ H hw ∧ M ∈ A F x_s x_b x_w y_b → M ∉ B F tb sh Y`, the three sets of
-`Definitions.Slowdown.Security`, at a hardware `hw` the frame's servers are locations of and a training bound `tb`
+`Definitions.Model`, at a hardware `hw` the frame's servers are locations of and a training bound `tb`
 that holds, when `Y` is at least the bound on training (`Frame.bound`) and `tb` is defined at the bits a covered
 window can read of a reference training algorithm (`Frame.unaccounted`, `Frame.BoundAtMost`). It is one path for every training bound: `fit_holds` is that the fit
 bound holds (`Training.fit`), and another route to a bound on training is another `Training` with its proof. Its

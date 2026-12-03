@@ -1,6 +1,6 @@
 module
 
-public import Definitions.Slowdown.Guarantees.Run
+public import Definitions.System.Run
 public import Proofs.Slowdown.SecureWitness
 
 /-!

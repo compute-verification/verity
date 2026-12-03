@@ -2,7 +2,7 @@ module
 
 public import Proofs.ResourceAccounting.Actual.Physical
 public import Definitions.Registration.Server
-public import Definitions.Slowdown.Security
+public import Definitions.Model.Hardware
 public import Proofs.ResourceAccounting.Actual.Device
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
