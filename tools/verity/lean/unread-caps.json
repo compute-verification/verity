@@ -14,8 +14,8 @@
    "declarations": 27
   },
   "Definitions/Pouw": {
-   "modules": 21,
-   "declarations": 89
+   "modules": 22,
+   "declarations": 93
   },
   "Definitions/ResourceAccounting": {
    "modules": 1,
@@ -34,8 +34,8 @@
    "declarations": 102
   },
   "Proofs/Flock": {
-   "modules": 267,
-   "declarations": 2380
+   "modules": 270,
+   "declarations": 2412
   },
   "Proofs/Pous": {
    "modules": 1,
