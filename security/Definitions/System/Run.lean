@@ -3,6 +3,7 @@ module
 public import Definitions.Core.Game
 public import Definitions.Model.Amounts
 public import Definitions.Model.Bound
+public import Definitions.Model.Subprotocol
 public import Definitions.Model.Witness
 
 /-!
@@ -22,6 +23,10 @@ where the four audits do.
 with probability at most the audits' errors added over the windows. It is what the system establishes, and it reads
 no hardware and no training bound. `RunSecure` is `Secure` applied to it: at a hardware every outcome's computation
 is feasible on and a training bound that holds, the same holds of a run whose computation is prohibited.
+
+`SystemSecure` is the same at any list of subprotocols (`Verity.Subprotocol`), which is how a deployment states what
+it runs: each subprotocol enforces its property with its error, the verifier accepts where all do, and the amounts
+are any that the properties together give. It names no subprotocol and no window an audit covers.
 
 Its witnesses are at the run of `Definitions.Model.Witness`, as an interaction with no message and no
 coin. The honest one is the statement's completeness at that run: every audit's clause holds of the run with every
@@ -78,6 +83,24 @@ def RunSecure : Prop :=
       Sound g acc_w (fun a => world a ∈ WorkAtLeast F i j (x_w a)) δ_w) →
     Sound g (fun a => acc_s a ∧ acc_b a ∧ acc_y a ∧ acc_w a) (fun a => ¬ B F tb sh (Y a) (world a))
       (F.missed.card * δ_w + (F.n * F.cuts.J - F.missed.card : ℕ) * (δ_s + δ_b + δ_y))
+
+/-- **A run every subprotocol accepts is not prohibited, outside their errors added.** `g` is the run's interaction,
+`world a` the computation behind its outcome `a`, and `ps` the subprotocols a deployment runs, each enforcing its
+property with its error (`Subprotocol.Enforces`); the verifier accepts where all do (`Subprotocol.all`). The amounts
+`x_s a`, `x_b a`, `x_w a` and `y_b a` are any the properties together give: at each outcome, a computation feasible
+on `hw` that has every subprotocol's property is in `A F` at them. Then at a hardware `hw` the frame's servers are
+locations of, with every outcome's computation feasible on it, a training bound `tb` that holds and every `Y a` at
+least the bound on training at the outcome's amounts (`F.BoundAtMost`), the run is sound for "the computation is not
+in `B F tb sh (Y a)`", with the subprotocols' errors added. A subprotocol a deployment does not run is not in the
+list, and the amount it would establish is zero. -/
+def SystemSecure : Prop :=
+  ∀ {L E : Type*} [Fintype E] [DecidableEq L] {α : Type} (g : Game α) (world : α → Computation L E)
+    (ps : List (Subprotocol α (Computation L E))) (F : Frame L) (x_s x_b x_w y_b : α → ℕ)
+    (hw : ResourceAccounting.Hardware L E) (tb : Training) (sh : Shared) (Y : α → ℝ), F.On hw → tb.Holds →
+    (∀ a, F.BoundAtMost hw (x_s a) (x_b a) (x_w a) (y_b a) tb sh (Y a)) → (∀ a, H hw (world a)) →
+    (∀ p ∈ ps, p.Enforces g world) →
+    (∀ a, ∀ M ∈ (Subprotocol.all ps).property a, H hw M → A F (x_s a) (x_b a) (x_w a) (y_b a) M) →
+    Sound g (Subprotocol.all ps).accept (fun a => ¬ B F tb sh (Y a) (world a)) (Subprotocol.all ps).error
 
 /-- The run with no message and no coin: one outcome. -/
 abbrev still : Game Unit := .ret ()

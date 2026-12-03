@@ -80,7 +80,7 @@ public import Definitions.Slowdown.Guarantees.Threads
 public import Definitions.Slowdown.Guarantees.Layered
 public import Definitions.Slowdown.Guarantees.Fit
 public import Definitions.Slowdown.Guarantees.FitRate
-public import Definitions.System.Run
+public import Definitions.System
 public import Definitions.Slowdown.Guarantees.Slowdown
 public import Definitions.Slowdown.Guarantees.Remote
 public import Definitions.Slowdown.Guarantees.RemoteMonitoringPeriod

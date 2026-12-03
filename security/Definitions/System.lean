@@ -1,0 +1,30 @@
+module
+
+public import Definitions.System.Accounting.Audit
+public import Definitions.System.Accounting.Compute
+public import Definitions.System.Accounting.Memory
+public import Definitions.System.Accounting.Network
+public import Definitions.System.Policy
+public import Definitions.System.Run
+
+/-!
+# The system (trusted)
+
+What the subprotocols establish, each in the one form (`Verity.Subprotocol`): a verdict, a set of computations at
+each outcome, and an error, with the statement that it enforces that set (`Subprotocol.Enforces`). The files here
+change with a subprotocol and with nothing of the hardware or of machine learning; the bound on training that the
+amounts give is `Definitions.Model`'s.
+
+* `Accounting.Audit`: an audited run, the joint audit of compute, bandwidth and capacity with what the machines did
+  at each value of its coins, and each audit as a subprotocol on those coins.
+* `Accounting.Compute`: work (`WorkAtLeast`), from the compute audit; PoUW's certificate and error.
+* `Accounting.Memory`: bits held (`HeldAtLeast`), from the capacity audit, and bits delivered (`DeliveredAtLeast`),
+  from the bandwidth audit; PoUB's certificate and error.
+* `Accounting.Network`: bits that entered (`DeliveredAtMost`), at the links' capacity.
+* `Policy`: the inference-only policy's clause on a computation, which no statement of the model reads.
+* `Run`: a run every subprotocol accepts is not prohibited, outside their errors added (`SystemSecure`), at any list
+  of subprotocols; `RunAccounted` and `RunSecure` are the form with one slot for each amount at each window.
+
+An application is a choice of public parameters: the subprotocols it runs with theirs, a hardware and a training
+bound. It reads its bound and its error off `SystemSecure`, and no statement here is about one application.
+-/
