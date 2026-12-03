@@ -261,6 +261,7 @@ theorem secure_compute (hwin : r.win .compute = ⟨0, t⟩) (hbm : E × L) (side
   have hY : ∀ ω, (deviceFrame chip mem t).BoundAtMost hw 0 0 ⌈W - pRead * r.pouwRead ω⌉₊ 0 tb sh
       ((hw.compute (chip ∪ mem) * t - ⌈W - pRead * r.pouwRead ω⌉₊ + sh.o_w : ℕ) : ℝ) := fun ω => by
     refine ⟨fun h => absurd rfl h, ((bound_of_missed _ hw rfl _ _ _ _ tb sh).trans ?_).le⟩
+    unfold Frame.unaccountedWork
     rw [single_Φ]
     simp only [whole_len]
     rw [sum_const, card_univ, Fintype.card_fin]

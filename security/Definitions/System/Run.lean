@@ -27,8 +27,9 @@ is feasible on and a training bound that holds, the same holds of a run whose co
 `SystemSecure` is the statement at any list of subprotocols (`Verity.Narrowing`), which is how a deployment states
 what it runs: each subprotocol enforces its admissible set with its error, the verifier accepts where all do, and the
 amounts are any that the admissible sets together give. It is the security argument (`Verity.Guarantees.Argument`) at the
-model's sets, and it names no subprotocol and no window an audit covers. `WorkSecure` is `SystemSecure` where the
-memory and bandwidth audits miss every window: the bound on training is the work the hardware's compute leaves.
+model's sets, and it names no subprotocol and no window an audit covers. `WorkSecure` is the same argument where
+work is all that is accounted for, at `WorkBounded`: the hardware assumption is the compute rate alone, and the
+bound on training is the unaccounted work.
 
 Its witnesses are at the run of `Definitions.Model.Witness`, as an interaction with no message and no
 coin. The honest one is the statement's completeness at that run: every audit's clause holds of the run with every
@@ -107,23 +108,21 @@ def SystemSecure : Prop :=
     Sound g (Narrowing.all ps).accept (fun a => world a ∈ H hw → world a ∉ Prohibited F tb (Y a))
       (Narrowing.all ps).error
 
-/-- **With no memory audit and no attester**: `SystemSecure` at a frame whose every window the memory and bandwidth
-audits miss, which is a deployment whose auditor has no device at the datacenter. The subprotocols' admissible sets
-give work at each window (`WorkAtLeast` at `x_w a`) and the shared amounts, and the count `Y a` is at least what the
-hardware's compute leaves: summed over the windows, the most work a server does in the window less the work
-accounted for, with the multiplications shared with the declared circuit. It reads nothing of memory, of the links
-or of a count. -/
+/-- **With no memory audit and no attester**: the security argument at `WorkBounded`, at a frame whose every window
+the memory and bandwidth audits miss, which is a deployment whose auditor has no device at the datacenter. The
+subprotocols' admissible sets give work at each window (`WorkAtLeast` at `x_w a`) and the shared amounts, and the
+count `Y a` is at least the unaccounted work over the frame's windows. The hardware assumption is the compute rate
+alone (`WorkWithin hw`): the statement reads nothing of latency, of memory, of the links or of a count, and the
+training bound need not hold. -/
 def WorkSecure : Prop :=
-  ∀ {L E : Type*} [Fintype E] [DecidableEq L] {α : Type} (g : Game α) (world : α → Computation L E)
+  ∀ {L E : Type*} [DecidableEq L] {α : Type} (g : Game α) (world : α → Computation L E)
     (ps : List (Narrowing α (Computation L E))) (F : Frame L) (x_w : α → ℕ)
-    (hw : ResourceAccounting.Hardware L E) (tb : Training) (sh : Shared) (Y : α → ℝ), F.On hw → tb.Holds →
-    F.missed = Finset.univ →
-    (∀ a, ((∑ u : Fin (F.n * F.cuts.J), (F.Φ hw * F.len (finProdFinEquiv.symm u).2 - x_w a + sh.o_w) : ℕ) : ℝ) ≤
-      Y a) →
+    (hw : ResourceAccounting.Hardware L E) (tb : Training) (sh : Shared) (Y : α → ℝ), F.On hw →
+    F.missed = Finset.univ → (∀ a, (F.unaccountedWork hw Finset.univ (x_w a) sh : ℝ) ≤ Y a) →
     (∀ p ∈ ps, p.Enforces g world) →
-    (∀ a, ∀ M ∈ (Narrowing.all ps).admissible a, M ∈ H hw →
+    (∀ a, ∀ M ∈ (Narrowing.all ps).admissible a, M ∈ WorkWithin hw →
       (∀ i j, M ∈ WorkAtLeast F i j (x_w a)) ∧ M ∈ SharesAtMost F tb sh) →
-    Sound g (Narrowing.all ps).accept (fun a => world a ∈ H hw → world a ∉ Prohibited F tb (Y a))
+    Sound g (Narrowing.all ps).accept (fun a => world a ∈ WorkWithin hw → world a ∉ Prohibited F tb (Y a))
       (Narrowing.all ps).error
 
 /-- The run with no message and no coin: one outcome. -/

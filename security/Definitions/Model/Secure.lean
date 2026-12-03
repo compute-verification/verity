@@ -14,6 +14,10 @@ prohibited ones (`Definitions.Model.Bad`), at a count at least the bound on trai
 `TrainingBounded` is the same with what a reference training algorithm shares with the declared circuit as a
 fourth set, the policy's clause of what is enforced, and `ℬ` whatever is shared: `𝓗 ∩ 𝒜 ∩ SharesAtMost ∩ ℬ = ∅`.
 
+`WorkBounded` is the statement where work is all that is accounted for. It reads one clause of `𝓗`, the compute
+rate, and one of `𝒜`, work, and asks nothing of the training bound: `WorkWithin ∩ WorkAtLeast ∩ SharesAtMost ∩ ℬ = ∅`
+at a count at least the unaccounted work.
+
 `Secure` is of the lock's `exclusion` kind, and has its witnesses at the run of `Definitions.Model.Witness`,
 listed under the lock's `witnesses`:
 
@@ -61,6 +65,22 @@ def TrainingBounded : Prop :=
     (hw : ResourceAccounting.Hardware L E) (tb : Training) (sh : Shared) (Y : ℝ), F.On hw → tb.Holds →
     F.BoundAtMost hw x_s x_b x_w y_b tb sh Y →
     ∀ M : Computation L E, M ∈ H hw → M ∈ A F x_s x_b x_w y_b → M ∈ SharesAtMost F tb sh → M ∉ Prohibited F tb Y
+
+/-- **No computation is within the compute rate, accounted for in work, apart from training and prohibited**:
+`M ∈ WorkWithin hw ∧ (∀ i j, M ∈ WorkAtLeast F i j x_w) ∧ M ∈ SharesAtMost F tb sh → M ∉ Prohibited F tb Y`.
+At a frame `F` whose every window the memory and bandwidth audits miss, an amount of work `x_w`, a hardware `hw` the
+frame's servers are locations of, any training bound `tb`, shared amounts `sh` and a count `Y` at least the
+unaccounted work over the frame's windows (`F.unaccountedWork`): a computation that uses at most the hardware's
+compute (`WorkWithin hw`), whose declared circuit does at least `x_w` work in each window, and in which every
+reference training algorithm shares at most `sh` with the declared circuit holds no reference training algorithm of
+more than `Y` counted multiplications. It reads nothing of the hardware's latencies, memory or links, and the
+training bound need not hold: a counted multiplication uses a unit of its location's compute (`Trains.load`),
+whatever the algorithm. -/
+def WorkBounded : Prop :=
+  ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (x_w : ℕ) (hw : ResourceAccounting.Hardware L E) (tb : Training)
+    (sh : Shared) (Y : ℝ), F.On hw → F.missed = Finset.univ → (F.unaccountedWork hw Finset.univ x_w sh : ℝ) ≤ Y →
+    ∀ M : Computation L E, M ∈ WorkWithin hw → (∀ i j, M ∈ WorkAtLeast F i j x_w) → M ∈ SharesAtMost F tb sh →
+      M ∉ Prohibited F tb Y
 
 /-- **`Secure`'s premises hold together** at the run with every gate the declared circuit's, on the hardware of
 one unit of work a tick, one bit of memory and one bit a tick of link, with the window covered: the run is a run

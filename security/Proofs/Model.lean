@@ -2,3 +2,4 @@ module
 
 public import Proofs.Model.Argument
 public import Proofs.Model.Layers
+public import Proofs.Model.Secure

@@ -119,8 +119,7 @@ theorem card_missed_le {L : Type*} [DecidableEq L] (A : Placed L) (n : ℕ) (X :
 /-- Where the memory and bandwidth audits miss every window, the bound on training is the missed windows' sum. -/
 theorem bound_of_missed {L E : Type*} [Fintype E] (F : Frame L) (hw : Hardware L E) (hF : F.missed = univ)
     (x_s x_b x_w y_b : ℕ) (tb : Training) (sh : Shared) :
-    F.bound hw x_s x_b x_w y_b tb sh =
-      ((∑ u : Fin (F.n * F.cuts.J), (F.Φ hw * F.len (finProdFinEquiv.symm u).2 - x_w + sh.o_w) : ℕ) : ℝ) := by
+    F.bound hw x_s x_b x_w y_b tb sh = (F.unaccountedWork hw univ x_w sh : ℝ) := by
   unfold Frame.bound
   rw [hF, card_univ, Fintype.card_fin, Nat.sub_self, tb.bound_zero, zero_add]
 
@@ -224,7 +223,7 @@ theorem Secure : Guarantees.Secure := by
       rw [hempty, hF, card_univ, Fintype.card_fin, Nat.sub_self, tb.bound_zero]
       simp
     · exact htb T (pull emb P) F.missed start _ (hvalid hF) (hT.prem _ hQ) hread
-  have hcount : _ ≤ ∑ u ∈ F.missed, (F.Φ hw * F.len (finProdFinEquiv.symm u).2 - x_w + sh.o_w) :=
+  have hcount : _ ≤ F.unaccountedWork hw F.missed x_w sh :=
     card_missed_le M.run.A F.n F.server M.registered M.registered_input F.t F.cuts hw.compute
       M.usage.π (F.Φ hw) x_w sh.o_w M.declared c emb T F.missed hW hOn hΦ hT.load (fun i j hu => (hA i j).2 hu)
       hT.shared_work

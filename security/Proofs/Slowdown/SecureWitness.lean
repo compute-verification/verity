@@ -219,7 +219,7 @@ theorem params : (frame I).BoundAtMost (hw 1 1 1) 1 1 1 1 fitted apart 0 := by
   refine ⟨fun _ => ⟨by norm_num, by norm_num, Nat.cast_nonneg _, ?_⟩, ?_⟩
   · rw [unaccounted_eq]
     norm_num
-  · unfold Frame.bound
+  · unfold Frame.bound Frame.unaccountedWork
     rw [fit_bound, unaccounted_eq, Φ_eq]
     simp [len_eq]
 
@@ -391,7 +391,7 @@ theorem escapes_covered (h : m + min β 1 = 1) : Escapes trained (frame ∅) (hw
     trained_prohibited ∅ (by norm_num)⟩
   · rw [hu]
     norm_num
-  · unfold Frame.bound
+  · unfold Frame.bound Frame.unaccountedWork
     rw [fit_bound, hu]
     norm_num
 
@@ -416,7 +416,7 @@ theorem work_needed :
     simp [Frame.unaccounted, m_eq, b_eq, ω_eq]
   refine ⟨order, memory 1 le_rfl, bandwidth 1 le_rfl, ⟨fun h => absurd rfl h, ?_⟩, accounted_missed,
     trained_prohibited univ (by norm_num)⟩
-  unfold Frame.bound
+  unfold Frame.bound Frame.unaccountedWork
   rw [fit_bound, hu, Φ_eq]
   simp
 
@@ -585,7 +585,7 @@ theorem order_needed :
     prohibited_of ∅ fitted late _ (late_trains ∅) (by norm_num)⟩
   · rw [hu]
     norm_num
-  · unfold Frame.bound
+  · unfold Frame.bound Frame.unaccountedWork
     rw [fit_bound, hu]
     simp
   · have hj : j = (0 : Fin 1) := Subsingleton.elim _ _
@@ -707,7 +707,7 @@ theorem bandwidth_witness (ω : Unit × Unit × Unit) :
         simp [← hy]
       · simp [Hardware.ofLeaves] at hy) (fun _ => feasible) audit_bandwidth_sound fitted (fit_holds recipe) apart
     (1 / 4) ⟨by norm_num, by norm_num, Nat.cast_nonneg _, by rw [hu]; norm_num⟩ (by
-      unfold Frame.bound
+      unfold Frame.bound Frame.unaccountedWork
       rw [fit_bound, hu]
       norm_num [wholeCuts])
   have h1 := Pouw.pr_eq_one (P := fun ω => audit.accepts .bandwidth ω ∧ _) fun x =>
@@ -774,7 +774,7 @@ theorem capacity_witness (ω : Unit × Unit × Unit) :
     (fun _ => usage) (fun _ => ∅) (fun _ _ h => absurd h (notMem_empty _)) (fun _ _ => some .tc) (fun _ _ => ())
     rfl ((), true) Empty.elim (fun _ => rfl) (fun _ => feasible) audit_capacity_sound fitted (fit_holds recipe) apart
     (5 / 4) ⟨by norm_num, by norm_num, Nat.cast_nonneg _, by rw [hu]; norm_num⟩ (by
-      unfold Frame.bound
+      unfold Frame.bound Frame.unaccountedWork
       rw [fit_bound, hu, hmiss, hcov]
       norm_num)
   have h1 := Pouw.pr_eq_one (P := fun ω => (auditOn ∅ {true}).accepts .capacity ω ∧ _) fun x =>
@@ -820,7 +820,7 @@ theorem device_witness (ω : Unit × Unit × Unit) :
       ((cutFrame ∅ {true} 0 1 le_rfl).b (hw 1 1 1) *
         (cutFrame ∅ {true} 0 1 le_rfl).ω) fitted apart ≤ 1 / 4 := fun x => by
     have hx : ⌈(1 : ℝ) - 0 * (auditOn ∅ {true}).pouwRead x⌉₊ = 1 := by simp
-    unfold Frame.bound
+    unfold Frame.bound Frame.unaccountedWork
     rw [fit_bound, hu, hx, hmiss, hcov]
     norm_num
   have h := secure_device (hw 1 1 1) ∅ {true} (Set.mem_univ _) 0 1 le_rfl (auditOn ∅ {true}) (fun _ => actual)
@@ -864,7 +864,7 @@ theorem Secure_nontrivial_bound : Guarantees.Secure_nontrivial_bound :=
 
 theorem Secure_nontrivial_holds : Guarantees.Secure_nontrivial_holds :=
   have hB : trained ∈ B (frame ∅) free apart 0 := trained_free ∅ (by norm_num)
-  have hb : (frame ∅).BoundAtMost (hw 1 1 1) 0 0 0 1 free apart 0 := ⟨fun _ => trivial, by simp [Frame.bound]⟩
+  have hb : (frame ∅).BoundAtMost (hw 1 1 1) 0 0 0 1 free apart 0 := ⟨fun _ => trivial, by simp [Frame.bound, Frame.unaccountedWork]⟩
   ⟨actual.faithful, actual.holding, fun _ => Set.mem_univ _, hb, feasible, accounted_covered,
     fun hs => Secure _ 0 0 0 1 _ free apart 0 (fun _ => Set.mem_univ _) hs hb trained ⟨feasible, accounted_covered⟩ hB,
     fun h => h hB⟩
