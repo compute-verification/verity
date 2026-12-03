@@ -27,7 +27,8 @@ is feasible on and a training bound that holds, the same holds of a run whose co
 `SystemSecure` is the statement at any list of subprotocols (`Verity.Subprotocol`), which is how a deployment states
 what it runs: each subprotocol enforces its property with its error, the verifier accepts where all do, and the
 amounts are any that the properties together give. It is the security argument (`Verity.Guarantees.Argument`) at the
-model's sets, and it names no subprotocol and no window an audit covers.
+model's sets, and it names no subprotocol and no window an audit covers. `RemoteSecure` is `SystemSecure` where the
+memory and bandwidth audits miss every window: the bound on training is the work the hardware's compute leaves.
 
 Its witnesses are at the run of `Definitions.Model.Witness`, as an interaction with no message and no
 coin. The honest one is the statement's completeness at that run: every audit's clause holds of the run with every
@@ -103,6 +104,25 @@ def SystemSecure : Prop :=
     (∀ p ∈ ps, p.Enforces g world) →
     (∀ a, ∀ M ∈ (Subprotocol.all ps).property a, M ∈ H hw →
       M ∈ A F (x_s a) (x_b a) (x_w a) (y_b a) ∧ M ∈ SharesAtMost F tb sh) →
+    Sound g (Subprotocol.all ps).accept (fun a => world a ∈ H hw → world a ∉ Prohibited F tb (Y a))
+      (Subprotocol.all ps).error
+
+/-- **With no memory audit and no attester**: `SystemSecure` at a frame whose every window the memory and bandwidth
+audits miss, which is a deployment whose auditor has no device at the datacenter. The subprotocols' properties give
+work at each window (`WorkAtLeast` at `x_w a`) and the shared amounts, and the count `Y a` is at least what the
+hardware's compute leaves: summed over the windows, the most work a server does in the window less the work
+accounted for, with the multiplications shared with the declared circuit. It reads nothing of memory, of the links
+or of a count. -/
+def RemoteSecure : Prop :=
+  ∀ {L E : Type*} [Fintype E] [DecidableEq L] {α : Type} (g : Game α) (world : α → Computation L E)
+    (ps : List (Subprotocol α (Computation L E))) (F : Frame L) (x_w : α → ℕ)
+    (hw : ResourceAccounting.Hardware L E) (tb : Training) (sh : Shared) (Y : α → ℝ), F.On hw → tb.Holds →
+    F.missed = Finset.univ →
+    (∀ a, ((∑ u : Fin (F.n * F.cuts.J), (F.Φ hw * F.len (finProdFinEquiv.symm u).2 - x_w a + sh.o_w) : ℕ) : ℝ) ≤
+      Y a) →
+    (∀ p ∈ ps, p.Enforces g world) →
+    (∀ a, ∀ M ∈ (Subprotocol.all ps).property a, M ∈ H hw →
+      (∀ i j, M ∈ WorkAtLeast F i j (x_w a)) ∧ M ∈ SharesAtMost F tb sh) →
     Sound g (Subprotocol.all ps).accept (fun a => world a ∈ H hw → world a ∉ Prohibited F tb (Y a))
       (Subprotocol.all ps).error
 

@@ -9,7 +9,7 @@ public import Definitions.InferenceOnly
 
 The inference-only policy is a predicate on a registered circuit (`InferenceOnly.Policy`: `Complies c k`,
 `CompliesAtMost c k n`, `CompliesRate c α`), which the verifier checks on the circuit the developer declares. It is
-a subprotocol with no error (`complies`): its property is that the computation's declared circuit, the declared
+a subprotocol with no error (`policyCheck`): its property is that the computation's declared circuit, the declared
 gates as a circuit whose inputs are what they read with the registered inputs its baseline
 (`Computation.declaredCircuit`), complies (`Complying`). It enforces it where the circuit the developer declares is
 the computation's declared circuit (`PolicyComplies`).
@@ -41,7 +41,7 @@ def Complying (policy : Policy) : Set (Computation L E) := {M | policy M.declare
 
 /-- **The policy as a subprotocol**: at the outcome `a` the verifier checks `policy` on the circuit `declared a` the
 developer declares. Its property is `Complying policy`, and it has no error. -/
-def complies {α : Type} (policy : Policy) (declared : α → RegisteredCircuit) : Subprotocol α (Computation L E) :=
+def policyCheck {α : Type} (policy : Policy) (declared : α → RegisteredCircuit) : Subprotocol α (Computation L E) :=
   ⟨fun a => policy (declared a), fun _ => Complying policy, 0⟩
 
 end Slowdown.Security
@@ -55,6 +55,6 @@ declares is the computation's declared circuit. -/
 def PolicyComplies : Prop :=
   ∀ {L E : Type*} {α : Type} (g : Game α) (world : α → Computation L E) (policy : Policy)
     (declared : α → RegisteredCircuit), (∀ a, (world a).declaredCircuit = declared a) →
-    (complies policy declared).Enforces g world
+    (policyCheck policy declared).Enforces g world
 
 end Slowdown.Guarantees
