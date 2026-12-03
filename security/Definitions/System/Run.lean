@@ -110,18 +110,19 @@ def SystemSecure : Prop :=
 
 /-- **With no memory audit and no attester**: the security argument at `WorkBounded`, at a frame whose every window
 the memory and bandwidth audits miss, which is a deployment whose auditor has no device at the datacenter. The
-subprotocols' admissible sets give work at each window (`WorkAtLeast` at `x_w a`) and the shared amounts, and the
-count `Y a` is at least the unaccounted work over the frame's windows. The hardware assumption is the compute rate
+subprotocols' admissible sets give work at each window (`WorkAtLeast` at `x_w a i j`, zero at a window no accepted
+verdict covers) and the shared amounts, and the count `Y a` is at least the unaccounted work over the frame's
+windows. The hardware assumption is the compute rate
 alone (`WorkWithin hw`): the statement reads nothing of latency, of memory, of the links or of a count, and the
 training bound need not hold. -/
 def WorkSecure : Prop :=
   ∀ {L E : Type*} [DecidableEq L] {α : Type} (g : Game α) (world : α → Computation L E)
-    (ps : List (Narrowing α (Computation L E))) (F : Frame L) (x_w : α → ℕ)
+    (ps : List (Narrowing α (Computation L E))) (F : Frame L) (x_w : α → Fin F.n → Fin F.cuts.J → ℕ)
     (hw : ResourceAccounting.Hardware L E) (tb : Training) (sh : Shared) (Y : α → ℝ), F.On hw →
     F.missed = Finset.univ → (∀ a, (F.unaccountedWork hw Finset.univ (x_w a) sh : ℝ) ≤ Y a) →
     (∀ p ∈ ps, p.Enforces g world) →
     (∀ a, ∀ M ∈ (Narrowing.all ps).admissible a, M ∈ WorkWithin hw →
-      (∀ i j, M ∈ WorkAtLeast F i j (x_w a)) ∧ M ∈ SharesAtMost F tb sh) →
+      (∀ i j, M ∈ WorkAtLeast F i j (x_w a i j)) ∧ M ∈ SharesAtMost F tb sh) →
     Sound g (Narrowing.all ps).accept (fun a => world a ∈ WorkWithin hw → world a ∉ Prohibited F tb (Y a))
       (Narrowing.all ps).error
 

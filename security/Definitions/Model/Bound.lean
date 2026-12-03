@@ -37,9 +37,11 @@ variable (F : Frame L) (hw : Hardware L E)
 
 /-- **The counted multiplications of a reference training algorithm the windows `I` can hold** on the hardware
 `hw`, where work is what is accounted for: in each, the work its server's limit leaves over the window's ticks beside
-the `x_w` accounted for, with the multiplications shared with the declared circuit. -/
-def unaccountedWork (I : Finset (Fin (F.n * F.cuts.J))) (x_w : ℕ) (sh : Shared) : ℕ :=
-  ∑ u ∈ I, (F.Φ hw * F.len (finProdFinEquiv.symm u).2 - x_w + sh.o_w)
+the `x_w i j` accounted for at that server and window, with the multiplications shared with the declared circuit. A
+window with no verdict has the amount zero. -/
+def unaccountedWork (I : Finset (Fin (F.n * F.cuts.J))) (x_w : Fin F.n → Fin F.cuts.J → ℕ) (sh : Shared) : ℕ :=
+  ∑ u ∈ I, (F.Φ hw * F.len (finProdFinEquiv.symm u).2 - x_w (finProdFinEquiv.symm u).1 (finProdFinEquiv.symm u).2 +
+    sh.o_w)
 
 end Work
 
@@ -56,7 +58,7 @@ training algorithm. The covered windows hold at most the training bound's count 
 (`tb.bound`), and the missed windows the unaccounted work. -/
 noncomputable def bound (x_s x_b x_w y_b : ℕ) (tb : Training) (sh : Shared) : ℝ :=
   tb.bound (F.n * F.cuts.J - F.missed.card) (F.unaccounted hw x_s x_b y_b sh : ℕ) +
-    (F.unaccountedWork hw F.missed x_w sh : ℕ)
+    (F.unaccountedWork hw F.missed (fun _ _ => x_w) sh : ℕ)
 
 /-- **The bound on training is defined and at most `Y`**: where the memory and bandwidth audits cover a window, the
 training bound is defined at what a covered window can read (`tb.Valid`); and the bound is at most `Y`. Where they

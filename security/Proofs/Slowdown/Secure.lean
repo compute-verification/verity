@@ -72,22 +72,24 @@ theorem window_reads_le {L : Type*} [DecidableEq L] (A : Placed L) {ℓ : L → 
 
 open Classical in
 /-- **The counted multiplications placed in the windows of `I`**: in each, those outside `S` number at most the work
-the compute rate leaves over the window's ticks beside the `x_w` that `S` does there, at a price of at least 1 a
+the compute rate leaves over the window's ticks beside the `x_w i j` that `S` does there, at a price of at least 1 a
 counted multiplication, and those in `S` at most `o_w`. -/
 theorem card_missed_le {L : Type*} [DecidableEq L] (A : Placed L) (n : ℕ) (X : Fin n → Finset L)
     (θ : Finset (Fin A.N)) (hθ : ∀ a ∈ θ, A.isInput a = true) (t : ℕ) (κ : Cuts t)
-    {𝒳 : Set (Finset L)} (compute : Finset L → ℕ) (π : Fin A.N → ℕ) (Φ x_w o_w : ℕ) (S : Finset (Fin A.N))
+    {𝒳 : Set (Finset L)} (compute : Finset L → ℕ) (π : Fin A.N → ℕ) (Φ : ℕ) (x_w : Fin n → Fin κ.J → ℕ) (o_w : ℕ)
+    (S : Finset (Fin A.N))
     (c : RegisteredCircuit) (M : Containment c.D (A.declaration (univ.biUnion X) t θ hθ).D) (T : Threading c)
     (I : Finset (Fin (n * κ.J)))
     (hW : A.ComputeRate 𝒳 π compute) (hX : ∀ i, X i ∈ 𝒳) (hΦ : ∀ i, compute (X i) ≤ Φ)
     (hπ : ∀ g ∈ T.M, 1 ≤ π (M.emb g))
     (hx : ∀ (i : Fin n) (j : Fin κ.J), finProdFinEquiv (i, j) ∈ I →
-      x_w ≤ A.work π (A.region (X i) (Set.Ico (κ.τ j.castSucc) (κ.τ j.succ)) ∩ S))
+      x_w i j ≤ A.work π (A.region (X i) (Set.Ico (κ.τ j.castSucc) (κ.τ j.succ)) ∩ S))
     (ho : ∀ (i : Fin n) (j : Fin κ.J), finProdFinEquiv (i, j) ∈ I →
       (T.M.filter fun g => M.emb g ∈ A.region (X i) (Set.Ico (κ.τ j.castSucc) (κ.τ j.succ)) ∩ S).card ≤ o_w) :
     (T.M.filter fun g => ∃ i j, finProdFinEquiv (i, j) ∈ I ∧
       M.emb g ∈ A.region (X i) (Set.Ico (κ.τ j.castSucc) (κ.τ j.succ))).card ≤
-      ∑ u ∈ I, (Φ * (κ.τ (finProdFinEquiv.symm u).2.succ - κ.τ (finProdFinEquiv.symm u).2.castSucc) - x_w + o_w) := by
+      ∑ u ∈ I, (Φ * (κ.τ (finProdFinEquiv.symm u).2.succ - κ.τ (finProdFinEquiv.symm u).2.castSucc) -
+        x_w (finProdFinEquiv.symm u).1 (finProdFinEquiv.symm u).2 + o_w) := by
   have hsub : (T.M.filter fun g => ∃ i j, finProdFinEquiv (i, j) ∈ I ∧
       M.emb g ∈ A.region (X i) (Set.Ico (κ.τ j.castSucc) (κ.τ j.succ))) ⊆
       I.biUnion fun u => T.M.filter fun g => M.emb g ∈ A.region (X (finProdFinEquiv.symm u).1)
@@ -99,10 +101,10 @@ theorem card_missed_le {L : Type*} [DecidableEq L] (A : Placed L) (n : ℕ) (X :
     exact hgr
   have hwin : ∀ (i : Fin n) (j : Fin κ.J), finProdFinEquiv (i, j) ∈ I →
       (T.M.filter fun g => M.emb g ∈ A.region (X i) (Set.Ico (κ.τ j.castSucc) (κ.τ j.succ))).card ≤
-        Φ * (κ.τ j.succ - κ.τ j.castSucc) - x_w + o_w := by
+        Φ * (κ.τ j.succ - κ.τ j.castSucc) - x_w i j + o_w := by
     intro i j hu
     have hout : (T.M.filter fun g => M.emb g ∈ A.region (X i) (Set.Ico (κ.τ j.castSucc) (κ.τ j.succ)) \ S).card ≤
-        Φ * (κ.τ j.succ - κ.τ j.castSucc) - x_w := by
+        Φ * (κ.τ j.succ - κ.τ j.castSucc) - x_w i j := by
       have h1 : (T.M.filter fun g => M.emb g ∈ A.region (X i) (Set.Ico (κ.τ j.castSucc) (κ.τ j.succ)) \ S).card ≤
           A.work π (A.region (X i) (Set.Ico (κ.τ j.castSucc) (κ.τ j.succ)) \ S) := by
         convert card_filter_le_work A π _ T.M ⟨M.emb, M.emb_inj⟩ hπ
@@ -114,12 +116,12 @@ theorem card_missed_le {L : Type*} [DecidableEq L] (A : Placed L) (n : ℕ) (X :
     · exact mem_union_right _ (mem_filter.2 ⟨hgs, mem_inter.2 ⟨hgr, hS⟩⟩)
     · exact mem_union_left _ (mem_filter.2 ⟨hgs, mem_sdiff.2 ⟨hgr, hS⟩⟩)
   exact (card_le_card hsub).trans (card_biUnion_le.trans (sum_le_sum fun u hu =>
-    hwin _ _ (by rwa [Prod.mk.eta, Equiv.apply_symm_apply])))
+    hwin (finProdFinEquiv.symm u).1 (finProdFinEquiv.symm u).2 (by rwa [Prod.mk.eta, Equiv.apply_symm_apply])))
 
 /-- Where the memory and bandwidth audits miss every window, the bound on training is the missed windows' sum. -/
 theorem bound_of_missed {L E : Type*} [Fintype E] (F : Frame L) (hw : Hardware L E) (hF : F.missed = univ)
     (x_s x_b x_w y_b : ℕ) (tb : Training) (sh : Shared) :
-    F.bound hw x_s x_b x_w y_b tb sh = (F.unaccountedWork hw univ x_w sh : ℝ) := by
+    F.bound hw x_s x_b x_w y_b tb sh = (F.unaccountedWork hw univ (fun _ _ => x_w) sh : ℝ) := by
   unfold Frame.bound
   rw [hF, card_univ, Fintype.card_fin, Nat.sub_self, tb.bound_zero, zero_add]
 
@@ -223,9 +225,10 @@ theorem Secure : Guarantees.Secure := by
       rw [hempty, hF, card_univ, Fintype.card_fin, Nat.sub_self, tb.bound_zero]
       simp
     · exact htb T (pull emb P) F.missed start _ (hvalid hF) (hT.prem _ hQ) hread
-  have hcount : _ ≤ F.unaccountedWork hw F.missed x_w sh :=
+  have hcount : _ ≤ F.unaccountedWork hw F.missed (fun _ _ => x_w) sh :=
     card_missed_le M.run.A F.n F.server M.registered M.registered_input F.t F.cuts hw.compute
-      M.usage.π (F.Φ hw) x_w sh.o_w M.declared c emb T F.missed hW hOn hΦ hT.load (fun i j hu => (hA i j).2 hu)
+      M.usage.π (F.Φ hw) (fun _ _ => x_w) sh.o_w M.declared c emb T F.missed hW hOn hΦ hT.load
+      (fun i j hu => (hA i j).2 hu)
       hT.shared_work
   have hsplit : T.M.card ≤ (T.M.filter fun g => ∀ j ∈ F.missed, g ∉ (pull emb P).gates j).card +
       (T.M.filter fun g => ∃ i j, finProdFinEquiv (i, j) ∈ F.missed ∧

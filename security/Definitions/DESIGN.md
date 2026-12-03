@@ -63,7 +63,7 @@ the limit less the amount, with what a reference training algorithm shares with 
 
 | Clause of `𝓗` | Limit | Amount, a clause of `𝒜` | Unaccounted for |
 | --- | --- | --- | --- |
-| `WorkWithin` | compute, `Φ` a tick | work, `WorkAtLeast` | `Φ·ticks − x_w + o_w` multiplications a window |
+| `WorkWithin` | compute, `Φ` a tick | work, `WorkAtLeast` | `Φ·ticks − x_w + o_w` multiplications, at each window |
 | `HeldWithin` | memory, `m` | bits held, `HeldAtLeast` | `m − x_s + o_s` bits |
 | `DeliveredWithin` | the links, `b` a tick | bits delivered, `DeliveredAtLeast`, of the `y_b` that entered, `DeliveredAtMost` | `min(b·ω, y_b) − x_b + o_b` bits |
 | `Causal` | latency | | the order of what a window reads |
@@ -92,7 +92,8 @@ miss.
 
 A subprotocol a deployment does not run is not in its list, and its amount is zero. With no attester the count is
 the links' capacity (`CountAtCapacity`). With no memory audit every window is missed, and the statement is
-`WorkBounded`. An application is a choice of these parameters, and no statement is about one application.
+`WorkBounded`, whose amount of work is by server and window: zero where no verdict is in. An application is a choice
+of these parameters, and no statement is about one application.
 
 ## The system
 
@@ -120,8 +121,11 @@ and `RunSecure` are the form with one slot for each amount at each window.
 - **The proof layers in this form.** SPOT's, the recursion's and the ZK server's theorems are about a strategy and
   its extractor, not about a set of computations. `Sampled` and `Stands` are the laws they are instances of, and
   `auditBound_iff_sound` and `getsBack_iff_sound` read the sampling and accounting layers' statements as `Sound`.
-- **Amounts by window.** An amount is one number for all the windows its audit covers, so a window whose verdict is
-  not yet in, a server with no audit and a period's pooled error are not parameter values.
+- **Amounts by window, but for work alone.** `WorkBounded` takes work at each server and window, and a window with
+  no verdict has the amount zero. Bits held and delivered are one number for all the windows their audits cover: the
+  training bound's count is at one number of bits read a window.
+- **More than one frame.** A count is over one frame's windows. No statement adds counts over frames, or says what a
+  frame's count is before its last verdict is in.
 - **An attester's guarantee.** That an attester enforces its admissible set is assumed (`trusted-device`), not
   derived from its program.
 - **Honest computations.** `Passes` is about verdicts. No statement says an honest developer's amounts are near the
