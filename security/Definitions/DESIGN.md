@@ -41,6 +41,9 @@ is a compiler, which takes a guarantee and returns one.
 | On a sample | `Sampled`: a check of the sampled units, of a computation fixed before the sample, is a guarantee about every unit | SPOT |
 | Weakened | `Verity.Sound.mono`: a stricter verdict, a larger set, a larger error | an amount read off a certificate; a guarantee about a transcript read as one about the machines |
 
+Each law is about one run. A guarantee proved of a subprotocol's own interaction is one of a run that holds it: after
+any interaction (`SoundBind`) and beside any others (`SoundBatch`).
+
 From one session of the argument system to a bound on training:
 
 ~~~text
@@ -128,6 +131,9 @@ each window, an audit's verdict with that clause as its admissible set. `RunAcco
 - **Amounts by window, but for work alone.** `WorkBounded` takes work at each server and window, and a window with
   no verdict has the amount zero. Bits held and delivered are one number for all the windows their audits cover, the
   weakest of the windows' by weakening: the training bound's count is at one number of bits read a window.
+- **A frame's audits in one run.** Each accounting statement is at one audited run: one window for each audit, and
+  the audits' coins the run's only coins. `SystemSecure` takes its subprotocols in one run, and no statement places
+  the audits of a frame's windows in one, with one computation behind them all.
 - **More than one frame.** A count is over one frame's windows, and no statement adds counts over frames.
 - **A goal that reads no protocol.** `Prohibited` reads the audits' frame: its windows, and which of them the memory
   and bandwidth audits miss (`Trains.prem` and the shared amounts are stated by window).
