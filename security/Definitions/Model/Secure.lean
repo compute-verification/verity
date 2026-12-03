@@ -11,6 +11,9 @@ The model's one statement, over its three sets: `𝓗 ∩ 𝒜 ∩ ℬ = ∅`, w
 (`Definitions.Model.Hardware`), `𝒜` those consistent with the amounts (`Definitions.Model.Amounts`) and `ℬ` the
 prohibited ones (`Definitions.Model.Bad`), at a count at least the bound on training (`Definitions.Model.Bound`).
 
+`TrainingBounded` is the same with what a reference training algorithm shares with the declared circuit as a
+fourth set, the policy's clause of what is enforced, and `ℬ` whatever is shared: `𝓗 ∩ 𝒜 ∩ SharesAtMost ∩ ℬ = ∅`.
+
 `Secure` is of the lock's `exclusion` kind, and has its witnesses at the run of `Definitions.Model.Witness`,
 listed under the lock's `witnesses`:
 
@@ -45,6 +48,19 @@ def Secure : Prop :=
   ∀ {L E : Type*} [Fintype E] [DecidableEq L] (F : Frame L) (x_s x_b x_w y_b : ℕ)
     (hw : ResourceAccounting.Hardware L E) (tb : Training) (sh : Shared) (Y : ℝ), F.On hw → tb.Holds → F.BoundAtMost hw x_s x_b x_w y_b tb sh Y →
     ∀ M : Computation L E, H hw M ∧ A F x_s x_b x_w y_b M → ¬ B F tb sh Y M
+
+/-- **No computation is feasible, accounted for, apart from training and prohibited**:
+`M ∈ H hw ∧ M ∈ A F x_s x_b x_w y_b ∧ M ∈ SharesAtMost F tb sh → M ∉ Prohibited F tb Y`.
+`Secure` with the shared amounts moved from the prohibited set to what is enforced: at `Secure`'s frame, amounts,
+hardware, training bound and count, a computation that is feasible, consistent with what the audits account for, and
+in which every reference training algorithm shares at most `sh` with the declared circuit holds no reference
+training algorithm of more than `Y` counted multiplications. Each of the bound's inputs is one set's parameter: the
+hardware `𝓗`'s, the amounts `𝒜`'s, the shared amounts the policy's clause's, and the count `ℬ`'s. -/
+def TrainingBounded : Prop :=
+  ∀ {L E : Type*} [Fintype E] [DecidableEq L] (F : Frame L) (x_s x_b x_w y_b : ℕ)
+    (hw : ResourceAccounting.Hardware L E) (tb : Training) (sh : Shared) (Y : ℝ), F.On hw → tb.Holds →
+    F.BoundAtMost hw x_s x_b x_w y_b tb sh Y →
+    ∀ M : Computation L E, M ∈ H hw → M ∈ A F x_s x_b x_w y_b → M ∈ SharesAtMost F tb sh → M ∉ Prohibited F tb Y
 
 /-- **`Secure`'s premises hold together** at the run with every gate the declared circuit's, on the hardware of
 one unit of work a tick, one bit of memory and one bit a tick of link, with the window covered: the run is a run

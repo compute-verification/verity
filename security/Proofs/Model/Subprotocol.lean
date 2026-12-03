@@ -9,8 +9,9 @@ public import Proofs.Core.Game.Prob
 # The security argument: the proofs
 
 `Composed` is by induction on the list, with `SoundAnd` at each step; `Stands` is `SoundAnd` at the outer verdict
-and "where the inner verdict accepts, the property holds"; `Argument` is `Sound.mono`; and `Passes` is the union
-bound for one strategy.
+and "where the inner verdict accepts, the property holds"; `Sampled` is `SoundBind` over the commitment and, at the
+sample's coin, the miss probability of the bad units beside the check's error; `Argument` is `Sound.mono`; and
+`Passes` is the union bound for one strategy.
 -/
 
 @[expose] public section
@@ -42,6 +43,20 @@ theorem Stands : Guarantees.Stands := by
   have h2 : Sound g accept' (fun a => p.accept a → world a ∈ p.property a) p.error :=
     (Game.value_mono (fun a ha => not_imp.1 ha.2) g).trans henf
   exact (SoundAnd g _ _ _ _ _ hacc h2).mono (fun _ h => h) (fun _ h => h.2 h.1) le_rfl
+
+theorem Sampled : Guarantees.Sampled := by
+  intro α β U g L check accept bad ε h δ
+  refine SoundBind g _ _ _ _ fun a => ?_
+  by_cases hδ : δ < L.missProb (bad a)
+  · refine le_trans ?_ (zero_le (a := δ + ε))
+    have h0 := Game.value_coin_le (fun x : α × L.Ω × β => accept x.1 x.2.1 x.2.2 ∧ ¬ δ < L.missProb (bad x.1)) L.Ω
+      (fun ω => (check a ω).map fun b => (a, ω, b)) (fun _ => False) 0 0 Game.prCoin_false.le fun ω _ => by
+        rw [Game.value_map]
+        exact (Game.value_mono (q := fun _ => False) (fun b hb => hb.2 hδ) _).trans (Game.value_false _).le
+    simpa using h0
+  · refine Game.value_coin_le _ L.Ω _ (fun ω => Disjoint (L.draw ω) (bad a)) δ ε (not_lt.1 hδ) fun ω hω => ?_
+    rw [Game.value_map]
+    exact (Game.value_mono (fun b hb => ⟨hb.1, hω⟩) _).trans (h a ω)
 
 theorem Argument : Guarantees.Argument := by
   intro α C g world p H B henf hex

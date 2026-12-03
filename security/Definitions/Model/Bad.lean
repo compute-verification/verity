@@ -6,9 +6,15 @@ public import Definitions.Model.Training
 /-!
 # The prohibited computations (trusted)
 
-`B F tb sh Y` is the computations that hold a reference training algorithm of more than `Y` counted multiplications
-which meets the premises of the training bound `tb` (`Trains`) and shares at most `sh` with the declared circuit
-(`Shared`). It reads the frame and nothing of the hardware.
+`Prohibited F tb Y` is the computations that hold a reference training algorithm of more than `Y` counted
+multiplications which meets the premises of the training bound `tb` (`Trains`). It reads the frame and nothing of
+the hardware, the amounts or the policy.
+
+A reference training algorithm may share gates with the declared circuit, and what it shares the audits account for
+as the declared circuit's. `Shared` is how much, `B F tb sh Y` the prohibited computations whose algorithm shares at
+most `sh`, and `SharesAtMost F tb sh` the computations in which every reference training algorithm that trains shares
+at most `sh`: the clause of what is enforced that the policy on the declared circuit is to give. A computation in
+`SharesAtMost F tb sh` and `Prohibited F tb Y` is in `B F tb sh Y`.
 -/
 
 @[expose] public section
@@ -60,11 +66,23 @@ structure Trains (tb : Training) (sh : Shared) (c : RegisteredCircuit) (emb : Co
   shared_work : ∀ i j, finProdFinEquiv (i, j) ∈ F.missed →
     (T.M.filter fun g => emb.emb g ∈ M.window F i j ∩ M.declared).card ≤ sh.o_w
 
-/-- **`ℬ`, the prohibited computations** at the training bound `tb`, the shared amounts `sh` and the count `Y`:
-those in which some reference training algorithm trains (`Trains`) with more than `Y` counted multiplications. -/
+/-- **The prohibited computations whose algorithm shares at most `sh`** with the declared circuit, at the training
+bound `tb` and the count `Y`: those in which some reference training algorithm trains (`Trains`) with more than `Y`
+counted multiplications. -/
 def B (tb : Training) (sh : Shared) (Y : ℝ) : Set (Computation L E) :=
   {M | ∃ (c : RegisteredCircuit) (emb : Containment c.D (M.circuit F).D) (T : Threading c)
     (start : Fin T.m → Fin (F.n * F.cuts.J)), Trains F M tb sh c emb T start ∧ Y < T.M.card}
+
+/-- **`ℬ`, the prohibited computations** at the training bound `tb` and the count `Y`: those in which some
+reference training algorithm trains with more than `Y` counted multiplications, whatever it shares with the declared
+circuit. -/
+def Prohibited (tb : Training) (Y : ℝ) : Set (Computation L E) := {M | ∃ sh, M ∈ B F tb sh Y}
+
+/-- **The policy's clause of what is enforced**: every reference training algorithm that trains inside `M`, whatever
+it shares with the declared circuit, shares at most `sh`. -/
+def SharesAtMost (tb : Training) (sh : Shared) : Set (Computation L E) :=
+  {M | ∀ (sh' : Shared) (c : RegisteredCircuit) (emb : Containment c.D (M.circuit F).D) (T : Threading c)
+    (start : Fin T.m → Fin (F.n * F.cuts.J)), Trains F M tb sh' c emb T start → Trains F M tb sh c emb T start}
 
 end Trains
 

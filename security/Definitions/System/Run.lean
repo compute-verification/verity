@@ -89,20 +89,21 @@ def RunSecure : Prop :=
 (`Verity.Guarantees.Argument`) at the model's sets. `g` is the run's interaction, `world a` the computation behind
 its outcome `a`, and `ps` the subprotocols a deployment runs, each enforcing its property with its error
 (`Subprotocol.Enforces`); the verifier accepts where all do (`Subprotocol.all`). The amounts `x_s a`, `x_b a`,
-`x_w a` and `y_b a` are any the properties together give: at each outcome, a computation feasible on `hw` that has
-every subprotocol's property is in `A F` at them. Then at a hardware `hw` the frame's servers are locations of, a
-training bound `tb` that holds and every `Y a` at least the bound on training at the outcome's amounts
-(`F.BoundAtMost`), the verifier accepts an outcome whose computation is feasible on `hw` and in `B F tb sh (Y a)`
-with probability at most the subprotocols' errors added. A subprotocol a deployment does not run is not in the
-list, and the amount it would establish is zero. -/
+`x_w a` and `y_b a` and the shared amounts `sh` are any the properties together give: at each outcome, a computation
+feasible on `hw` that has every subprotocol's property is in `A F` at the amounts and in `SharesAtMost F tb sh`.
+Then at a hardware `hw` the frame's servers are locations of, a training bound `tb` that holds and every `Y a` at
+least the bound on training at the outcome's amounts (`F.BoundAtMost`), the verifier accepts an outcome whose
+computation is feasible on `hw` and in `Prohibited F tb (Y a)` with probability at most the subprotocols' errors
+added. A subprotocol a deployment does not run is not in the list, and the amount it would establish is zero. -/
 def SystemSecure : Prop :=
   ∀ {L E : Type*} [Fintype E] [DecidableEq L] {α : Type} (g : Game α) (world : α → Computation L E)
     (ps : List (Subprotocol α (Computation L E))) (F : Frame L) (x_s x_b x_w y_b : α → ℕ)
     (hw : ResourceAccounting.Hardware L E) (tb : Training) (sh : Shared) (Y : α → ℝ), F.On hw → tb.Holds →
     (∀ a, F.BoundAtMost hw (x_s a) (x_b a) (x_w a) (y_b a) tb sh (Y a)) →
     (∀ p ∈ ps, p.Enforces g world) →
-    (∀ a, ∀ M ∈ (Subprotocol.all ps).property a, M ∈ H hw → M ∈ A F (x_s a) (x_b a) (x_w a) (y_b a)) →
-    Sound g (Subprotocol.all ps).accept (fun a => world a ∈ H hw → world a ∉ B F tb sh (Y a))
+    (∀ a, ∀ M ∈ (Subprotocol.all ps).property a, M ∈ H hw →
+      M ∈ A F (x_s a) (x_b a) (x_w a) (y_b a) ∧ M ∈ SharesAtMost F tb sh) →
+    Sound g (Subprotocol.all ps).accept (fun a => world a ∈ H hw → world a ∉ Prohibited F tb (Y a))
       (Subprotocol.all ps).error
 
 /-- The run with no message and no coin: one outcome. -/

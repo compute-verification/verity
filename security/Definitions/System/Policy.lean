@@ -1,22 +1,24 @@
 module
 
-public import Definitions.Model.Computation
+public import Definitions.Model.Bad
+public import Definitions.Model.Subprotocol
 public import Definitions.InferenceOnly
 
 /-!
 # The policy: the declared circuit is inference-only (trusted)
 
 The inference-only policy is a predicate on a registered circuit (`InferenceOnly.Policy`: `Complies c k`,
-`CompliesAtMost c k n`, `CompliesRate c α`). Its clause on a computation is that the declared circuit's gates, as a
-circuit whose inputs are what they read with the registered inputs its baseline (`Computation.declaredCircuit`),
-comply (`Complying`).
+`CompliesAtMost c k n`, `CompliesRate c α`), which the verifier checks on the circuit the developer declares. It is
+a subprotocol with no error (`complies`): its property is that the computation's declared circuit, the declared
+gates as a circuit whose inputs are what they read with the registered inputs its baseline
+(`Computation.declaredCircuit`), complies (`Complying`). It enforces it where the circuit the developer declares is
+the computation's declared circuit (`PolicyComplies`).
 
-No statement of the model reads the clause. `Slowdown.Guarantees.Secure` bounds training from the hardware's limits
-and the amounts, whatever the declared circuit is, and takes what a reference training algorithm shares with the
-declared circuit as a parameter of `ℬ` (`Shared`). The policy is what bounds that: a circuit of inference blocks
-holds little of a reference training algorithm (`Slowdown.Guarantees.ThreadedReadsSlots` and
-`Slowdown.Cut.Guarantees.CountHE`, each stated of a registered circuit). No statement takes `Complying` to a value of
-`Shared`.
+What the model reads of the policy is `SharesAtMost`: every reference training algorithm that trains inside the
+computation shares at most `sh` with the declared circuit. A circuit of inference blocks holds little of a reference
+training algorithm (`Slowdown.Guarantees.ThreadedReadsSlots` and `Slowdown.Cut.Guarantees.CountHE`, each stated of a
+registered circuit), but no statement takes `Complying policy` into `SharesAtMost F tb sh` at a value of `sh`: a
+deployment's statement (`SystemSecure`) asks it of the properties it composes.
 -/
 
 @[expose] public section
@@ -34,7 +36,25 @@ variable {L E : Type*}
 noncomputable def Computation.declaredCircuit (M : Computation L E) : RegisteredCircuit :=
   .ofCircuit (M.run.A.cut M.declared) M.registered fun a ha => by simp [Placed.cut, M.registered_input a ha]
 
-/-- **The policy's clause**: the computations whose declared circuit complies with `policy`. -/
+/-- **The policy's property**: the computations whose declared circuit complies with `policy`. -/
 def Complying (policy : Policy) : Set (Computation L E) := {M | policy M.declaredCircuit}
 
+/-- **The policy as a subprotocol**: at the outcome `a` the verifier checks `policy` on the circuit `declared a` the
+developer declares. Its property is `Complying policy`, and it has no error. -/
+def complies {α : Type} (policy : Policy) (declared : α → RegisteredCircuit) : Subprotocol α (Computation L E) :=
+  ⟨fun a => policy (declared a), fun _ => Complying policy, 0⟩
+
 end Slowdown.Security
+
+namespace Slowdown.Guarantees
+
+open Verity Slowdown.Security
+
+/-- **The policy enforces that the declared circuit complies**, where at every outcome the circuit the developer
+declares is the computation's declared circuit. -/
+def PolicyComplies : Prop :=
+  ∀ {L E : Type*} {α : Type} (g : Game α) (world : α → Computation L E) (policy : Policy)
+    (declared : α → RegisteredCircuit), (∀ a, (world a).declaredCircuit = declared a) →
+    (complies policy declared).Enforces g world
+
+end Slowdown.Guarantees

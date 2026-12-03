@@ -1,6 +1,6 @@
 module
 
-public import Definitions.Core.Game
+public import Definitions.Core.Draw
 
 /-!
 # The security argument (trusted)
@@ -12,13 +12,15 @@ property) and an error (`Subprotocol`). Its one guarantee is that it enforces it
 against every developer, the verifier accepts an outcome whose computation is outside the property with probability
 at most the error. It is `Verity.Sound` at a claim that is a set of computations.
 
-Subprotocols are built from subprotocols in three ways, and in each the errors add:
+Guarantees are built from guarantees in four ways, and in each the errors add:
 
 * together (`Subprotocol.all`, `Guarantees.Composed`): a list accepts where each does and enforces every property.
   A deployment is the list of the subprotocols it runs, and a period the list of its phases'.
 * behind a verdict (`Subprotocol.behind`, `Guarantees.Stands`): a verdict that is sound for a subprotocol's verdict
   enforces its property. An outer proof that an inner verifier accepted is such a verdict, and so is a release by
   the ZK server.
+* on a sample (`Guarantees.Sampled`): a check of the sampled units, of a computation fixed before the sample, is a
+  guarantee about all the units: those that are wrong are a set the sample would have hit.
 * weakened (`Verity.Sound.mono`): a stricter verdict, a larger property, a larger error. An amount read off a
   property is one.
 
@@ -95,6 +97,18 @@ the errors added. -/
 def Stands : Prop :=
   ∀ {α : Type} {C : Type*} (g : Game α) (world : α → C) (p : Subprotocol α C) (accept' : α → Prop) (κ : ℝ≥0∞),
     Sound g accept' p.accept κ → p.Enforces g world → (p.behind accept' κ).Enforces g world
+
+/-- **A check of a sample is a guarantee about every unit.** The run: the developer commits (`g`, with outcome `a`),
+which fixes the units `bad a` at which the computation is wrong; the verifier draws a sample of the design `L`; and
+the sampled units are checked (`check a ω`, with the verdict `accept a ω`). Where at every commitment and sample the
+check is sound for "no sampled unit is bad" with error `ε`, the run is sound, at every cutoff `δ`, for "the bad units
+are a set the sample misses with probability more than `δ`", with error `δ + ε`. -/
+def Sampled : Prop :=
+  ∀ {α β U : Type} (g : Game α) (L : SamplingDesign U) (check : α → L.Ω → Game β) (accept : α → L.Ω → β → Prop)
+    (bad : α → Finset U) (ε : ℝ≥0∞),
+    (∀ a ω, Sound (check a ω) (accept a ω) (fun _ => Disjoint (L.draw ω) (bad a)) ε) →
+    ∀ δ, Sound (g.bind fun a => .coin L.Ω fun ω => (check a ω).map fun b => (a, ω, b))
+      (fun x => accept x.1 x.2.1 x.2.2) (fun x => δ < L.missProb (bad x.1)) (δ + ε)
 
 /-- **The security argument**: `M ∈ H ∧ M ∈ p.property → M ∉ B`, over a run. Where the subprotocol `p` enforces its
 property and, at every outcome, no computation in `H` with that property is in `B`, the verifier accepts an outcome
