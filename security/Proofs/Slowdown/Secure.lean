@@ -2,6 +2,7 @@ module
 
 public import Definitions.Model.Secure
 public import Definitions.System.Run
+public import Proofs.Model.Argument
 public import Proofs.Core.Game.Union
 public import Proofs.Core.Game.Prob
 public import Proofs.Slowdown.FitRate
@@ -33,11 +34,11 @@ steps:
 Where the memory and bandwidth audits miss every window no counted multiplication is in a covered one, the bound is
 the missed windows' sum (`bound_of_missed`), and nothing is asked of the training bound.
 
-`RunAccounted` proves `Guarantees.RunAccounted`: with the probability of an event the run's value against an optimal
-developer (`Game.value`), which is monotone and has the union bound, each audit's soundness at its own acceptance is
-soundness at the verifier's, the errors add over the windows, and at an outcome where every window's clauses hold
-the computation is in `A`. `RunSecure` proves `Guarantees.RunSecure` from it: where the computation is in `A`,
-`Secure` takes it out of `B`. `RunComplete` is the union bound for an honest strategy.
+`RunAccounted`, `RunSecure` and `RunComplete` are the security argument's laws at the audits' slots. `RunAccounted`
+is `Composed` at the list of one subprotocol for each clause of `A` at each window, an audit's verdict with that
+clause as its admissible set: the list admits the computations in `A`, and its error is the audits' added over the
+windows. `RunSecure` is `Argument` at `RunAccounted` with `Secure` as its exclusion. `RunComplete` is `Passes` at
+the four audits.
 
 `single_m`, `single_b` and `single_Φ` are the limits of a frame of one server, and `server_m`, `server_b` and
 `server_Φ` those of a server of `n` GPUs with its host and switch.
@@ -285,57 +286,72 @@ open scoped ENNReal
 theorem RunAccounted : Guarantees.RunAccounted := by
   classical
   intro L E _ α g world F x_s x_b x_w y_b acc_s acc_b acc_y acc_w δ_s δ_b δ_y δ_w hs hb hy hw
-  let acc : α → Prop := fun a => acc_s a ∧ acc_b a ∧ acc_y a ∧ acc_w a
-  let good : Option Bool → Fin F.n → Fin F.cuts.J → α → Prop := fun k i j a =>
-    match k with
-    | none => world a ∈ HeldAtLeast F i j (x_s a)
-    | some true => world a ∈ DeliveredAtLeast F i j (x_b a)
-    | some false => world a ∈ DeliveredAtMost F i j (y_b a)
-  let bad : Fin (F.n * F.cuts.J) → α → Prop := fun u a => acc a ∧
-    ¬ ((u ∉ F.missed → ∀ k, good k (finProdFinEquiv.symm u).1 (finProdFinEquiv.symm u).2 a) ∧
-      (u ∈ F.missed → world a ∈ WorkAtLeast F (finProdFinEquiv.symm u).1 (finProdFinEquiv.symm u).2 (x_w a)))
+  let at' : Fin (F.n * F.cuts.J) → List (Narrowing α (Computation L E)) := fun u =>
+    if u ∈ F.missed then
+      [⟨acc_w, fun a => WorkAtLeast F (finProdFinEquiv.symm u).1 (finProdFinEquiv.symm u).2 (x_w a), δ_w⟩]
+    else
+      [⟨acc_s, fun a => HeldAtLeast F (finProdFinEquiv.symm u).1 (finProdFinEquiv.symm u).2 (x_s a), δ_s⟩,
+       ⟨acc_b, fun a => DeliveredAtLeast F (finProdFinEquiv.symm u).1 (finProdFinEquiv.symm u).2 (x_b a), δ_b⟩,
+       ⟨acc_y, fun a => DeliveredAtMost F (finProdFinEquiv.symm u).1 (finProdFinEquiv.symm u).2 (y_b a), δ_y⟩]
+  let ps : List (Narrowing α (Computation L E)) := (univ : Finset (Fin (F.n * F.cuts.J))).toList.flatMap at'
   have hu : ∀ u : Fin (F.n * F.cuts.J),
       finProdFinEquiv ((finProdFinEquiv.symm u).1, (finProdFinEquiv.symm u).2) = u :=
     fun u => finProdFinEquiv.apply_symm_apply u
-  have hbad : ∀ u, Game.value (bad u) g ≤ if u ∈ F.missed then δ_w else δ_s + δ_b + δ_y := by
-    intro u
-    split_ifs with h
-    · exact (Game.value_mono (fun a ha => ⟨ha.1.2.2.2, fun hx => ha.2 ⟨fun hn => absurd h hn, fun _ => hx⟩⟩) g).trans
-        (hw _ _ (by rw [hu]; exact h))
-    · refine (Game.value_mono (q := fun a => ∃ k ∈ (univ : Finset (Option Bool)), acc a ∧
-          ¬ good k (finProdFinEquiv.symm u).1 (finProdFinEquiv.symm u).2 a) (fun a ha => ?_) g).trans
-        ((Game.value_exists_finset_le _ _ g).trans ?_)
-      · by_contra hno
-        exact ha.2 ⟨fun _ k => not_not.1 fun hk => hno ⟨k, mem_univ _, ha.1, hk⟩, fun hm => absurd hm h⟩
-      · rw [Fintype.sum_option, Fintype.sum_bool, add_assoc]
-        exact add_le_add
-          ((Game.value_mono (fun a ha => ⟨ha.1.1, ha.2⟩) g).trans (hs _ _ (by rw [hu]; exact h)))
-          (add_le_add ((Game.value_mono (fun a ha => ⟨ha.1.2.1, ha.2⟩) g).trans (hb _ _ (by rw [hu]; exact h)))
-            ((Game.value_mono (fun a ha => ⟨ha.1.2.2.1, ha.2⟩) g).trans (hy _ _ (by rw [hu]; exact h))))
-  have hsum : ∑ u : Fin (F.n * F.cuts.J), (if u ∈ F.missed then δ_w else δ_s + δ_b + δ_y) =
+  have henf : ∀ p ∈ ps, p.Enforces g world := by
+    intro p hp
+    obtain ⟨u, -, hpu⟩ := List.mem_flatMap.1 hp
+    by_cases h : u ∈ F.missed
+    · simp only [at', h, ↓reduceIte, List.mem_singleton] at hpu
+      subst hpu
+      exact hw _ _ (by rw [hu]; exact h)
+    · simp only [at', h, ↓reduceIte, List.mem_cons, List.not_mem_nil, or_false] at hpu
+      rcases hpu with rfl | rfl | rfl
+      · exact hs _ _ (by rw [hu]; exact h)
+      · exact hb _ _ (by rw [hu]; exact h)
+      · exact hy _ _ (by rw [hu]; exact h)
+  have herr : (Narrowing.all ps).error =
       F.missed.card * δ_w + (F.n * F.cuts.J - F.missed.card : ℕ) * (δ_s + δ_b + δ_y) := by
-    rw [sum_ite, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul, filter_mem_eq_inter, univ_inter,
+    have h1 : (Narrowing.all ps).error =
+        ∑ u : Fin (F.n * F.cuts.J), (if u ∈ F.missed then δ_w else δ_s + δ_b + δ_y) := by
+      change ((List.flatMap at' (univ : Finset (Fin (F.n * F.cuts.J))).toList).map (·.error)).sum = _
+      rw [List.flatMap_def, List.map_flatten, List.sum_flatten, List.map_map, List.map_map,
+        ← Finset.sum_map_toList]
+      congr 1
+      refine List.map_congr_left fun u _ => ?_
+      by_cases h : u ∈ F.missed
+      · simp [at', h]
+      · simp [at', h, add_assoc]
+    rw [h1, sum_ite, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul, filter_mem_eq_inter, univ_inter,
       filter_not, filter_mem_eq_inter, univ_inter, card_univ_sdiff, Fintype.card_fin]
-  refine (Game.value_mono (q := fun a => ∃ u ∈ (univ : Finset (Fin (F.n * F.cuts.J))), bad u a)
-    (fun a ha => ?_) g).trans
-    ((Game.value_exists_finset_le _ _ g).trans ((sum_le_sum fun u _ => hbad u).trans hsum.le))
-  by_contra hno
-  refine ha.2 fun i j => ?_
-  by_contra hij
-  refine hno ⟨finProdFinEquiv (i, j), mem_univ _, ha.1, fun hg => hij ⟨fun hn => ?_, fun hm => ?_⟩⟩
-  · have h3 := hg.1 hn
-    simp only [Equiv.symm_apply_apply] at h3
-    exact ⟨h3 none, h3 (some true), h3 (some false)⟩
-  · have h4 := hg.2 hm
-    simp only [Equiv.symm_apply_apply] at h4
-    exact h4
+  refine (Verity.SecurityProofs.Composed g world ps henf).mono (fun a ha p hp => ?_) (fun a ha i j => ?_) herr.le
+  · obtain ⟨u, -, hpu⟩ := List.mem_flatMap.1 hp
+    by_cases h : u ∈ F.missed
+    · simp only [at', h, ↓reduceIte, List.mem_singleton] at hpu
+      subst hpu
+      exact ha.2.2.2
+    · simp only [at', h, ↓reduceIte, List.mem_cons, List.not_mem_nil, or_false] at hpu
+      rcases hpu with rfl | rfl | rfl
+      · exact ha.1
+      · exact ha.2.1
+      · exact ha.2.2.1
+  · have hmem : ∀ p ∈ at' (finProdFinEquiv (i, j)), world a ∈ p.admissible a := fun p hp =>
+      ha p (List.mem_flatMap.2 ⟨_, mem_toList.2 (mem_univ _), hp⟩)
+    refine ⟨fun hn => ?_, fun hm => ?_⟩
+    · simp only [at', hn, ↓reduceIte, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
+        Equiv.symm_apply_apply] at hmem
+      exact hmem
+    · simp only [at', hm, ↓reduceIte, List.mem_singleton, forall_eq, Equiv.symm_apply_apply] at hmem
+      exact hmem
 
 theorem RunSecure : Guarantees.RunSecure := by
   intro L E _ _ α g world F x_s x_b x_w y_b hw tb sh Y acc_s acc_b acc_y acc_w δ_s δ_b δ_y δ_w hOn htb hY hH hs hb hy
     hwk
-  exact (Game.value_mono (fun a ha => ⟨ha.1, fun hA =>
-    ha.2 (Secure F _ _ _ _ hw tb sh (Y a) hOn htb (hY a) (world a) ⟨hH a, hA⟩)⟩) g).trans
+  exact (Verity.SecurityProofs.Argument g world
+    ⟨fun a => acc_s a ∧ acc_b a ∧ acc_y a ∧ acc_w a, fun a => A F (x_s a) (x_b a) (x_w a) (y_b a), _⟩ (H hw)
+    (fun a => B F tb sh (Y a))
     (RunAccounted g world F x_s x_b x_w y_b acc_s acc_b acc_y acc_w δ_s δ_b δ_y δ_w hs hb hy hwk)
+    (fun a M hM hH => Secure F _ _ _ _ hw tb sh (Y a) hOn htb (hY a) M ⟨hH, hM⟩)).mono
+    (fun _ h => h) (fun a h => h (hH a)) le_rfl
 
 /-- **An honest developer's run is accepted, outside the audits' errors**: where the verifier accepts whenever each
 of the four audits does, a strategy `honest` that memory's audit rejects with probability at most `η_s`, bandwidth's
@@ -345,16 +361,12 @@ theorem RunComplete {α : Type} (g : Game α) (honest : g.Strategy) (accept acc_
     (hs : Game.prob (fun a => ¬ acc_s a) g honest ≤ η_s) (hb : Game.prob (fun a => ¬ acc_b a) g honest ≤ η_b)
     (hy : Game.prob (fun a => ¬ acc_y a) g honest ≤ η_y) (hw : Game.prob (fun a => ¬ acc_w a) g honest ≤ η_w) :
     Game.prob (fun a => ¬ accept a) g honest ≤ η_s + η_b + η_y + η_w := by
-  have h1 : Game.prob (fun a => ¬ accept a) g honest ≤
-      Game.prob (fun a => ((¬ acc_s a ∨ ¬ acc_b a) ∨ ¬ acc_y a) ∨ ¬ acc_w a) g honest :=
-    Game.prob_mono (fun a ha => by
-      by_contra hno
-      obtain ⟨h123, h4⟩ := not_or.1 hno
-      obtain ⟨h12, h3⟩ := not_or.1 h123
-      obtain ⟨h1, h2⟩ := not_or.1 h12
-      exact ha (hacc a (not_not.1 h1) (not_not.1 h2) (not_not.1 h3) (not_not.1 h4))) g honest
-  exact h1.trans ((Game.prob_or_le _ _ g honest).trans (add_le_add ((Game.prob_or_le _ _ g honest).trans
-    (add_le_add ((Game.prob_or_le _ _ g honest).trans (add_le_add hs hb)) hy)) hw))
+  let p (acc : α → Prop) (η : ℝ≥0∞) : Narrowing α Unit := ⟨acc, fun _ => Set.univ, η⟩
+  have h := Verity.SecurityProofs.Passes g honest [p acc_s η_s, p acc_b η_b, p acc_y η_y, p acc_w η_w] (·.error)
+    (by simp [p, hs, hb, hy, hw])
+  refine (Game.prob_mono (fun a ha hall => ha (hacc a (hall (p acc_s η_s) (by simp)) (hall (p acc_b η_b) (by simp))
+    (hall (p acc_y η_y) (by simp)) (hall (p acc_w η_w) (by simp)))) g honest).trans (h.trans (le_of_eq ?_))
+  simp [p, add_assoc]
 
 end Run
 

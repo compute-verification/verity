@@ -110,7 +110,9 @@ of these parameters, and no statement is about one application.
 and a feasible computation they all admit has the amounts `x` and the shared amounts `sh`, the verifier accepts a
 feasible computation in `ℬ(Y)` with probability at most their errors added. `WorkSecure` is the argument with
 `WorkBounded`, for a list that gives work alone, and its only hardware assumption is the compute rate. `RunAccounted`
-and `RunSecure` are the form with one slot for each amount at each window.
+and `RunSecure`, the statements in the lock, are the same laws at one list: a subprotocol for each clause of `𝒜` at
+each window, an audit's verdict with that clause as its admissible set. `RunAccounted` is `Composed` at it,
+`RunSecure` is `Argument` at `RunAccounted` with `Secure`, and `RunComplete` is `Passes` at the four audits.
 
 ## What no statement gives
 
