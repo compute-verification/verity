@@ -55,7 +55,7 @@ def ComputeWork : Prop :=
     F.span j = Set.Ico a (a + n) →
     (∀ ω g, (au.run ω).A.x g ∈ au.chip ∪ au.mem → (au.usage ω).π g = (au.cls ω g).elim 0 pc) →
     au.audit.ComputeSoundPerRunPriced pc pRead W ε →
-    (au.work F i j pRead W ε).Enforces (Game.draw (ΩW × ΩQ × ΩS)) (au.computation res)
+    (au.work F i j pRead W ε).Enforces (au.interaction res)
 
 /-- **PoUW enforces work.** `ComputeWork` at Pearl-C's audit with `t` tickets weighted by `w`: on a cost model `CM`
 of nonnegative cost with the gap property per coin at gap `g` and failure `δ`, a workload `U` in its domain whose
@@ -82,6 +82,6 @@ def PouwWork : Prop :=
       RealizesPearlCPriced CM.withStop P U w au.audit pc pRead →
       (au.work F i j pRead ((1 - g) * (1 - εs) * ∑ u ∈ Finset.range U.layout.N, P.Wref U.layout u)
         ((1 - εs) ^ t + δ (d.rate .oracle * (au.audit.win .compute).len) U.layout.N)).Enforces
-        (Game.draw (PearlCCoins Q R S U w t × ΩQ × ΩS)) (au.computation res)
+        (au.interaction res)
 
 end Slowdown.Guarantees

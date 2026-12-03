@@ -34,10 +34,9 @@ Where the memory and bandwidth audits miss every window no counted multiplicatio
 the missed windows' sum (`bound_of_missed`), and nothing is asked of the training bound.
 
 `RunAccounted`, `RunSecure` and `RunComplete` are the security argument's rules at the audits' slots. `RunAccounted`
-is `Composed` at the list of one subprotocol for each clause of `A` at each window, an audit's verdict with that
-clause as its admissible set: the list admits the computations in `A`, and its error is the audits' added over the
-windows. `RunSecure` is `Argument` at `RunAccounted` with `Secure` as its exclusion. `RunComplete` is `Passes` at
-the four audits.
+is `sound_all` at the list of one subprotocol for each clause of `A` at each window, an audit's verdict with that
+clause as the set it enforces: the list enforces the computations in `A`, and its error is the audits' added over
+the windows. `RunSecure` is `RunAccounted` weakened by `Secure`. `RunComplete` is `Passes` at the four audits.
 
 `single_m`, `single_b` and `single_Φ` are the limits of a frame of one server, and `server_m`, `server_b` and
 `server_Φ` those of a server of `n` GPUs with its host and switch.
@@ -296,7 +295,7 @@ theorem RunAccounted : Guarantees.RunAccounted := by
   have hu : ∀ u : Fin (F.n * F.cuts.J),
       finProdFinEquiv ((finProdFinEquiv.symm u).1, (finProdFinEquiv.symm u).2) = u :=
     fun u => finProdFinEquiv.apply_symm_apply u
-  have henf : ∀ p ∈ ps, p.Enforces g world := by
+  have henf : ∀ p ∈ ps, Sound g p.verdict (fun a => world a ∈ p.enforced a) p.error := by
     intro p hp
     obtain ⟨u, -, hpu⟩ := List.mem_flatMap.1 hp
     by_cases h : u ∈ F.missed
@@ -322,7 +321,7 @@ theorem RunAccounted : Guarantees.RunAccounted := by
       · simp [at', h, add_assoc]
     rw [h1, sum_ite, sum_const, sum_const, nsmul_eq_mul, nsmul_eq_mul, filter_mem_eq_inter, univ_inter,
       filter_not, filter_mem_eq_inter, univ_inter, card_univ_sdiff, Fintype.card_fin]
-  refine (Verity.SecurityProofs.Composed g world ps henf).mono (fun a ha p hp => ?_) (fun a ha i j => ?_) herr.le
+  refine (Verity.SecurityProofs.sound_all g world ps henf).mono (fun a ha p hp => ?_) (fun a ha i j => ?_) herr.le
   · obtain ⟨u, -, hpu⟩ := List.mem_flatMap.1 hp
     by_cases h : u ∈ F.missed
     · simp only [at', h, ↓reduceIte, List.mem_singleton] at hpu
@@ -333,7 +332,7 @@ theorem RunAccounted : Guarantees.RunAccounted := by
       · exact ha.1
       · exact ha.2.1
       · exact ha.2.2.1
-  · have hmem : ∀ p ∈ at' (finProdFinEquiv (i, j)), world a ∈ p.admissible a := fun p hp =>
+  · have hmem : ∀ p ∈ at' (finProdFinEquiv (i, j)), world a ∈ p.enforced a := fun p hp =>
       ha p (List.mem_flatMap.2 ⟨_, mem_toList.2 (mem_univ _), hp⟩)
     refine ⟨fun hn => ?_, fun hm => ?_⟩
     · simp only [at', hn, ↓reduceIte, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
@@ -345,12 +344,8 @@ theorem RunAccounted : Guarantees.RunAccounted := by
 theorem RunSecure : Guarantees.RunSecure := by
   intro L E _ _ α g world F x_s x_b x_w y_b hw tb sh Y acc_s acc_b acc_y acc_w δ_s δ_b δ_y δ_w hOn htb hY hH hs hb hy
     hwk
-  exact (Verity.SecurityProofs.Argument g world
-    ⟨fun a => acc_s a ∧ acc_b a ∧ acc_y a ∧ acc_w a, fun a => A F (x_s a) (x_b a) (x_w a) (y_b a), _⟩ (H hw)
-    (fun a => B F tb sh (Y a))
-    (RunAccounted g world F x_s x_b x_w y_b acc_s acc_b acc_y acc_w δ_s δ_b δ_y δ_w hs hb hy hwk)
-    (fun a M hM hH => Secure F _ _ _ _ hw tb sh (Y a) hOn htb (hY a) M ⟨hH, hM⟩)).mono
-    (fun _ h => h) (fun a h => h (hH a)) le_rfl
+  exact (RunAccounted g world F x_s x_b x_w y_b acc_s acc_b acc_y acc_w δ_s δ_b δ_y δ_w hs hb hy hwk).mono
+    (fun _ h => h) (fun a hM => Secure F _ _ _ _ hw tb sh (Y a) hOn htb (hY a) (world a) ⟨hH a, hM⟩) le_rfl
 
 /-- **An honest developer's run is accepted, outside the audits' errors**: where the verifier accepts whenever each
 of the four audits does, a strategy `honest` that memory's audit rejects with probability at most `η_s`, bandwidth's
@@ -361,8 +356,12 @@ theorem RunComplete {α : Type} (g : Game α) (honest : g.Strategy) (accept acc_
     (hy : Game.prob (fun a => ¬ acc_y a) g honest ≤ η_y) (hw : Game.prob (fun a => ¬ acc_w a) g honest ≤ η_w) :
     Game.prob (fun a => ¬ accept a) g honest ≤ η_s + η_b + η_y + η_w := by
   let p (acc : α → Prop) (η : ℝ≥0∞) : Narrowing α Unit := ⟨acc, fun _ => Set.univ, η⟩
-  have h := Verity.SecurityProofs.Passes g honest [p acc_s η_s, p acc_b η_b, p acc_y η_y, p acc_w η_w] (·.error)
-    (by simp [p, hs, hb, hy, hw])
+  have hv : ∀ q : α → Prop, Game.value q (g.against honest) = Game.prob q g honest := fun q =>
+    Game.value_against q g honest
+  have h := Verity.SecurityProofs.Passes (⟨g, g.Strategy, id, fun _ _ => ()⟩ : Interaction α Unit) honest
+    [p acc_s η_s, p acc_b η_b, p acc_y η_y, p acc_w η_w] (·.error)
+    (by simp [p, Interaction.run, hv, hs, hb, hy, hw])
+  rw [show (⟨g, g.Strategy, id, fun _ _ => ()⟩ : Interaction α Unit).run honest = g.against honest from rfl, hv] at h
   refine (Game.prob_mono (fun a ha hall => ha (hacc a (hall (p acc_s η_s) (by simp)) (hall (p acc_b η_b) (by simp))
     (hall (p acc_y η_y) (by simp)) (hall (p acc_w η_w) (by simp)))) g honest).trans (h.trans (le_of_eq ?_))
   simp [p, add_assoc]

@@ -12,25 +12,32 @@ computations.
 | --- | --- | --- | --- |
 | `𝓗`, feasible | what the hardware can run | the data sheet, assumed clause by clause | `H hw` |
 | `ℬ`, prohibited | what the auditor wants not to happen | the goal | `Prohibited F tb Y` |
-| `𝒜_p`, admissible | what subprotocol `p` leaves possible | the protocol, enforced with an error | `Narrowing.admissible` |
+| `D_p`, enforced | what subprotocol `p` narrows the computation to | the protocol, enforced with an error | `Narrowing.enforced` |
 
-Security is `𝓗 ∩ ⋂_p 𝒜_p ∩ ℬ = ∅`: no feasible computation that every subprotocol admits is prohibited. It is a
+Security is `𝓗 ∩ ⋂_p D_p ∩ ℬ = ∅`: no feasible computation in every subprotocol's set is prohibited. It is a
 statement about sets, with no verdict, coin or probability in it. A set is assumed or enforced, and nothing else
 tells them apart: a deployment is the clauses of `𝓗` it assumes and the list of subprotocols it runs.
 
 ## One guarantee
 
-To the argument, a subprotocol at its public parameters is a narrowing (`Verity.Narrowing`): a verdict, an
-admissible set at each outcome of the run, and an error. It enforces its admissible set (`Narrowing.Enforces`):
-against every developer, the verifier accepts an outcome whose computation it does not admit with probability at
-most the error. This is `Verity.Sound`, the tree's one form of soundness, at a claim that is a set of computations.
-The outcome carries the computation, seen by the verifier or not. A statement says what it reads as where its
-verdict, its set and its amounts are functions of what the verifier sees, the same for every developer; no statement
-says so (below).
+One run of the protocol is an interaction of three programs, `(y, C, b) ← ⟨P*(z), A, V⟩`: the developer's program
+on its input, the attester and the verifier (`Verity.Interaction`). The run's game is the attester's and the
+verifier's side: their coins, the messages they take from the developer, and their output, which is all the
+verifier has when the run ends. A developer's program plays the game, each message a function of the coins flipped
+before it, and computes `C`, which the output does not hold. The verdict `b` is a function of the output.
 
-The argument (`Verity.Guarantees.Argument`): a subprotocol that enforces `𝒜`, where `𝓗 ∩ 𝒜 ∩ ℬ = ∅`, accepts a
-feasible and prohibited computation with probability at most its error. Its dual (`Passes`): a developer each
-subprotocol rejects with some probability is rejected with at most their sum.
+To the argument, a subprotocol at its public parameters is a narrowing (`Verity.Narrowing`): a verdict and the set
+it enforces, both functions of the output, and an error. It enforces its set (`Narrowing.Enforces`): for every
+program, `Pr[b_p = 1 ∧ C ∉ D_p] ≤ δ_p`. This is `Verity.Sound`, the tree's one form of soundness, at the run
+against each program (`Interaction.run`: the game with the program's messages played). A verdict, a set or an
+amount cannot read the computation, since it is not in the output.
+
+The argument (`Verity.Guarantees.Argument`) is the protocol's soundness: a subprotocol that enforces `D`, where
+`𝓗 ∩ D ∩ ℬ = ∅`, has `Pr[b = 1 ∧ C ∈ 𝓗 ∩ ℬ] ≤ δ` for every program. Its dual (`Passes`) is completeness: a
+program each subprotocol rejects with some probability is rejected with at most their sum.
+
+A claim about the output alone that is sound against every strategy is sound against every program, a program's
+play being one strategy.
 
 ## Five rules
 
@@ -39,27 +46,27 @@ layer is a compiler, which takes a guarantee and returns one.
 
 | Rule | Statement | The layers of its shape |
 | --- | --- | --- |
-| Together | `Composed`: a list accepts where each does and admits what all admit | a deployment's subprotocols; a monitoring period's epochs |
+| Together | `Composed`: a list accepts where each does and enforces what all enforce | a deployment's subprotocols; a monitoring period's epochs |
 | Behind a verdict | `Stands`: a verdict that is sound for `p`'s verdict enforces what `p` enforces | recursion, an outer proof of inner verdicts; the ZK server's release |
-| On a sample | `Sampled`: a check of the sample's units, of a computation fixed before the sample, is a guarantee about every unit | SPOT |
+| On a sample | `Sampled`: a check of the sample's units, of values fixed before the sample, is a guarantee about every unit | SPOT |
 | At its own coins | `OwnCoins`: a guarantee over one part's coins, at every value of the others', is one over all the run's coins | an epoch in a monitoring period; one audit beside the others |
-| Weakened | `Verity.Sound.mono`: a stricter verdict, a larger set, a larger error | an amount read off a certificate; a guarantee about a transcript read as one about the machines |
+| Weakened | `Verity.Sound.mono`: a stricter verdict, a larger set, a larger error | an amount read off a certificate |
 
 The first three are about one run, and the fourth is how a guarantee proved of a part gets into it, at a developer
-fixed outside the run. With messages in the run it is `SoundBind`, after any interaction, and `SoundBatch`, beside
-any others. `Composed` and `Sound.mono` have instances here; `Stands`, `Sampled` and `OwnCoins` are proved and have
-none.
+who sends no message (`Interaction.coins`). With messages in the run it is `SoundBind`, after any interaction, and
+`SoundBatch`, beside any others. `Composed` and `Sound.mono` have instances here; `Stands`, `Sampled` and
+`OwnCoins` are proved and have none.
 
 What is connected, from an audit's own guarantee to a bound on training:
 
 ~~~text
 an audit       its guarantee at one run, taken as a premise                PoUW's, PoUS's and PoUB's per-run guarantees
-  weakened     its clause of 𝒜, of the machines' gates                     ComputeWork, MemoryHeld, MemoryDelivered
-  together     the clauses at a frame's windows                            Composed; RunAccounted
+  weakened     its amount, of the machines' gates                          ComputeWork, MemoryHeld, MemoryDelivered
+  together     the amounts at a frame's windows                            Composed; RunAccounted
   argument     no feasible computation with those amounts is prohibited    Argument, at Secure; RunSecure
 ~~~
 
-What the other rules are for, which no statement connects to a clause of `𝒜`:
+What the other rules are for, which no statement connects to an amount:
 
 ~~~text
 Flock          a block's statement holds of the committed values           knowledge soundness
@@ -77,7 +84,7 @@ composes on its own (`Verity.ZkCompiler`, `RecZK`).
 Each limit of the hardware is paired with the amount a subprotocol accounts for of it. What is unaccounted for is
 the limit less the amount, with what a reference training algorithm shares with the declared circuit (`sh`).
 
-| Clause of `𝓗` | Limit | Amount, a clause of `𝒜` | Unaccounted for |
+| Clause of `𝓗` | Limit | Amount, a clause of `A` | Unaccounted for |
 | --- | --- | --- | --- |
 | `WorkWithin` | compute, `Φ` a tick | work, `WorkAtLeast` | `Φ·ticks − x_w + o_w` multiplications, at each window |
 | `HeldWithin` | memory, `m` | bits held, `HeldAtLeast` | `m − x_s + o_s` bits |
@@ -87,7 +94,7 @@ the limit less the amount, with what a reference training algorithm shares with 
 A statement assumes the clauses it reads. Each has the form `M ∈ clauses of 𝓗 ∧ M ∈ clauses of 𝒜 ∧
 M ∈ SharesAtMost(sh) → M ∉ ℬ(Y)`, and the model has three.
 
-| Statement | Clauses of `𝓗` | Clauses of `𝒜` | About machine learning | `Y` at least |
+| Statement | Clauses of `𝓗` | Clauses of `A` | About machine learning | `Y` at least |
 | --- | --- | --- | --- | --- |
 | `WorkBounded` | compute | work | nothing | the unaccounted work |
 | `MemoryBounded` | latency, memory, the links | bits held, delivered and entered | the training bound `tb` | `tb`'s count at the unaccounted bits |
@@ -105,7 +112,7 @@ or the links').
 | Input | Set | Established by |
 | --- | --- | --- |
 | the hardware `hw` | `𝓗`, by clause | the data sheet |
-| the amounts `x` | `𝒜` | the accounting subprotocols |
+| the amounts `x` | `A` | the accounting subprotocols |
 | the shared amounts `sh` | `SharesAtMost` | the policy |
 | the training bound `tb` | | one assumption about machine learning, with its proof |
 | the count `Y` | `ℬ` | the result |
@@ -119,7 +126,7 @@ is a choice of these parameters, and no statement is about one application.
 
 ## The system
 
-| Subprotocol | Admits | Statement | Rests on |
+| Subprotocol | Enforces | Statement | Rests on |
 | --- | --- | --- | --- |
 | Compute | `WorkAtLeast` | `ComputeWork`, `PouwWork` | Pearl-C's gap per coin, assumed; that the audit's adversary costs at most the account's work; the op-class labels and their prices |
 | Memory, held | `HeldAtLeast` | `MemoryHeld` | the capacity audit's per-run guarantee |
@@ -127,23 +134,24 @@ is a choice of these parameters, and no statement is about one application.
 | Network | `DeliveredAtMost` | `CountDelivered`; with no attester `CountAtCapacity` | the trust in the attester and in where it sits; with none, the links' clause |
 | Policy | `Complying` | `PolicyComplies` | that the circuit the developer declares is the computation's declared circuit, with which the statement is a rewrite |
 
-`SystemSecure` is the argument at any list of them, with `TrainingBounded`: where each enforces its admissible set,
-and a feasible computation they all admit has the amounts `x` and the shared amounts `sh`, the verifier accepts a
-feasible computation in `ℬ(Y)` with probability at most their errors added. `WorkSecure` is the argument with
-`WorkBounded`, for a list that gives work alone, and its only hardware assumption is the compute rate. `RunAccounted`
-and `RunSecure`, the statements in the lock, are the same rules at one list: a subprotocol for each clause of `𝒜` at
-each window, an audit's verdict with that clause as its admissible set. `RunAccounted` is `Composed` at it,
-`RunSecure` is `Argument` at `RunAccounted` with `Secure`, and `RunComplete` is `Passes` at the four audits.
+`SystemSecure` is the argument at any list of them, with `TrainingBounded`: where each enforces its set, and a
+feasible computation in all of them has the amounts `x` and the shared amounts `sh`, for every program the verifier
+accepts while the computation is feasible and in `ℬ(Y)` with probability at most their errors added. `WorkSecure`
+is the argument with `WorkBounded`, for a list that gives work alone, and its only hardware assumption is the
+compute rate. `RunAccounted` and `RunSecure`, the statements in the lock, are the same rules at one list, a
+subprotocol for each amount at each window, in the stronger form for a computation the output holds, against every
+strategy. `RunAccounted` is `Composed` at that list, `RunSecure` is `RunAccounted` weakened by `Secure`, and
+`RunComplete` is `Passes` at the four audits.
 `RunSecure` takes the shared amounts `sh` as a parameter: it excludes a reference training algorithm that shares at
 most `sh` with the declared circuit, and no premise of it gives `sh`.
 
 ## What no statement gives
 
-- **What the verifier sees.** A subprotocol's verdict and set, and the amounts and the count a statement reads, are
-  functions of the run's outcome, which carries the computation. Nothing says they are functions of what the verifier
-  sees, the same for every developer, and the audits' statements fix the developer outside the run, where everything
-  is a function of the coins. A verdict that reads the computation enforces any set with no error. The compute
-  audit's amount subtracts the bits its account read from memory, which no verdict reports.
+- **The audits in a run with messages.** Each audit's statement is at the run of its coins alone
+  (`Audited.interaction`): one developer, fixed before the coins, who sends no message. There everything is a
+  function of the coins, so a verdict or an amount that reads the computation is not ruled out, and the compute
+  audit's amount subtracts the bits its account read from memory, which no verdict reports. `RunAccounted` and
+  `RunSecure` take a computation the output holds.
 - **The policy's link.** No statement takes `Complying policy` into `SharesAtMost F tb sh` at a value of `sh`;
   `SystemSecure` asks it of the list. Until one does, no `sh` below the hardware's limits is known of every feasible
   computation, and at those limits what is unaccounted for is at least the limits: the amounts buy nothing.
@@ -163,13 +171,13 @@ most `sh` with the declared circuit, and no premise of it gives `sh`.
 - **A frame's audits in one run.** Each accounting statement is at one audited run: one window for each audit, and
   the audits' coins the run's only coins. `SystemSecure` takes its subprotocols in one run. `OwnCoins` is the rule
   that takes an audit into a period's run, and its instance is not stated: an audited run at each value of the
-  other windows' coins, with one computation behind them all. It is at a developer fixed outside the run, so not
-  one who adapts from epoch to epoch through messages.
+  other windows' coins, with one computation behind them all. It is at a developer who sends no message, so not
+  one who adapts from epoch to epoch.
 - **More than one frame.** A count is over one frame's windows, and no statement adds counts over frames.
 - **A goal that reads no protocol.** `Prohibited` reads the audits' frame: its windows, and which of them the memory
   and bandwidth audits miss (`Trains.prem` and the shared amounts are stated by window). It reads the pricing too
   (`Trains.load`).
-- **An attester's guarantee.** That an attester enforces its admissible set is assumed (`trusted-device`), not
-  derived from its program.
+- **An attester's guarantee.** That an attester enforces its set is assumed (`trusted-device`), not derived from
+  its program.
 - **Honest computations.** `Passes` is about verdicts. No statement says an honest developer's amounts are near the
   hardware's limits, which is what makes a bound small.

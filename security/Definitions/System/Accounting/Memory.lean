@@ -61,7 +61,7 @@ def MemoryHeld : Prop :=
     (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J) (res : Resource) (c : ℕ) (S ε : ℝ),
     au.audit.acct res = au.audit.acct .capacity → F.server i = au.chip ∪ au.mem →
     au.audit.win .capacity = ⟨c, 1⟩ → F.cuts.τ j.castSucc = c + 1 → au.audit.CapacitySoundPerRun S ε →
-    (au.held F i j S ε).Enforces (Game.draw (ΩW × ΩQ × ΩS)) (au.computation res)
+    (au.held F i j S ε).Enforces (au.interaction res)
 
 /-- **The bandwidth audit enforces the bits delivered.** Window `(i, j)` is the bandwidth audit's window
 `[a, a + n)` on the chip, the memory link `hbm` ends at a leaf of the chip and its other end is outside the chip on
@@ -76,7 +76,7 @@ def MemoryDelivered : Prop :=
     au.hbm.2 ∈ au.chip →
     (∀ y, hw.ends au.hbm.1 = (y, au.hbm.2) ∨ hw.ends au.hbm.1 = (au.hbm.2, y) → y ∉ au.chip) →
     (∀ ω, au.computation .bandwidth ω ∈ DeliveredWithin hw) → au.audit.BandwidthSoundPerRun Q ε →
-    (au.delivered F i j Q ε).Enforces (Game.draw (ΩW × ΩQ × ΩS)) (au.computation .bandwidth)
+    (au.delivered F i j Q ε).Enforces (au.interaction .bandwidth)
 
 /-- **PoUB enforces the bits delivered.** `MemoryDelivered` at the bandwidth audit's game with a store of `N` blocks
 of `b` bits, `h`-bit tags, `s` sampled blocks and at most `G` regenerations (`RealizesBandwidth`): it enforces
@@ -95,6 +95,6 @@ def PoubDelivered : Prop :=
       (((k * b : ℕ) : ℝ) - d.chip - ((∑ i, d.cap i * (au.audit.win .bandwidth).len : ℕ) : ℝ) - ((G * b : ℕ) : ℝ) - lam)
       ((((k - 1 : ℕ) : ℝ) / N) ^ s + (s : ℝ) / 2 ^ h +
         (((d.rate .oracle * (au.audit.win .bandwidth).len).choose k : ℕ) : ℝ) / 2 ^ lam)).Enforces
-      (Game.draw (ΩW × BandwidthCoins N b h s × ΩS)) (au.computation .bandwidth)
+      (au.interaction .bandwidth)
 
 end Slowdown.Guarantees

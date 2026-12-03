@@ -21,7 +21,8 @@ theorem CountAtCapacity : Guarantees.CountAtCapacity := by
   exact delivered_le_capacity F hw M hM i j
 
 theorem CountDelivered : Guarantees.CountDelivered := by
-  intro L E _ α g world F i j accept y error h
-  exact Sound.mono h (fun _ ha => ha) (fun a (ha : (world a).delivered F i j Finset.univ = y a) => le_of_eq ha) le_rfl
+  intro L E _ α I F i j accept y error h P
+  exact Sound.mono (h P) (fun _ ha => ha)
+    (fun a (ha : (I.circuit P a).delivered F i j Finset.univ = y a) => le_of_eq ha) le_rfl
 
 end Slowdown.SecurityProofs

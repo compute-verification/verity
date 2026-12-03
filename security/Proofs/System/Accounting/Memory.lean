@@ -18,13 +18,13 @@ open Verity ResourceAccounting Slowdown.Security
 
 theorem MemoryHeld : Guarantees.MemoryHeld := by
   intro L E ι α ΩW ΩQ ΩS _ _ _ _ _ _ _ _ _ d au F i j res c S ε hres hserver hwin hcut hsound
-  exact held_slot au.audit au.run au.usage au.registered au.registered_input au.acct au.chip au.mem au.cls au.hbm
-    au.side F i j res hres hserver hwin hcut au.induced hsound
+  exact (enforces_coins_iff _ _).2 (held_slot au.audit au.run au.usage au.registered au.registered_input au.acct
+    au.chip au.mem au.cls au.hbm au.side F i j res hres hserver hwin hcut au.induced hsound)
 
 theorem MemoryDelivered : Guarantees.MemoryDelivered := by
   intro L E ι α ΩW ΩQ ΩS _ _ _ _ _ _ _ _ _ d au F i j hw a n Q ε hserver hwin hlo hhi hchip hfar hH hsound
-  exact delivered_slot au.audit au.run au.usage au.registered au.registered_input au.acct au.chip au.mem au.cls
-    au.hbm au.side F i j hw hserver hwin hlo hhi au.induced hchip hfar hH hsound
+  exact (enforces_coins_iff _ _).2 (delivered_slot au.audit au.run au.usage au.registered au.registered_input
+    au.acct au.chip au.mem au.cls au.hbm au.side F i j hw hserver hwin hlo hhi au.induced hchip hfar hH hsound)
 
 theorem PoubDelivered : Guarantees.PoubDelivered := by
   intro L E ι α ΩW ΩS _ _ _ _ _ _ _ _ N b h s G k lam _ d au F i j hw a n hserver hwin hlo hhi hchip hfar hH hN real

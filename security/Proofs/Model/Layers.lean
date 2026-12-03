@@ -1,6 +1,6 @@
 module
 
-public import Definitions.Model.Argument
+public import Proofs.Model.Argument
 public import Proofs.Core.Scheme
 public import Proofs.Core.Game.Union
 public import Proofs.Core.Game.Draw
@@ -50,6 +50,7 @@ theorem accounted (S : Scheme) (g : Game S.Run) (L : S.Run → SamplingDesign S.
 
 theorem OwnCoins : Guarantees.OwnCoins := by
   intro T Ω _ _ C world p t h
-  exact sound_draw_iff.2 (Slowdown.SecurityProofs.prCoin_le_of_update t _ fun ξ => sound_draw_iff.1 (h ξ))
+  exact (enforces_coins_iff world p).2 (sound_draw_iff.2 (Slowdown.SecurityProofs.prCoin_le_of_update t _ fun ξ =>
+    sound_draw_iff.1 ((enforces_coins_iff _ _).1 (h ξ))))
 
 end Verity.SecurityProofs

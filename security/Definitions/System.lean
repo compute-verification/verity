@@ -10,8 +10,8 @@ public import Definitions.System.Run
 /-!
 # The system (trusted)
 
-What the subprotocols establish, each in the one form (`Verity.Narrowing`): a verdict, its admissible set at each
-outcome, and an error, with the statement that it enforces that set (`Narrowing.Enforces`). The files here change
+What the subprotocols establish, each in the one form (`Verity.Narrowing`): a verdict, the set it enforces at each
+output, and an error, with the statement that it enforces that set (`Narrowing.Enforces`). The files here change
 with a subprotocol and with nothing of the hardware or of machine learning; the bound on training that the amounts
 give is `Definitions.Model`'s.
 
@@ -22,7 +22,7 @@ give is `Definitions.Model`'s.
   from the bandwidth audit; PoUB's certificate and error.
 * `Accounting.Network`: bits that entered (`DeliveredAtMost`), from an attester's count or, with no attester, at
   the links' capacity.
-* `Policy`: the policy's check of the declared circuit, with no error; what it admits (`Complying`) is not yet
+* `Policy`: the policy's check of the declared circuit, with no error; what it enforces (`Complying`) is not yet
   taken to what the model reads of it (`SharesAtMost`).
 * `Run`: a run every subprotocol accepts is not prohibited, outside their errors added (`SystemSecure`), at any list
   of subprotocols; `WorkSecure` is the statement with no memory audit and no attester, and `RunAccounted` and

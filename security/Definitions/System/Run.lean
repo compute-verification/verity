@@ -9,10 +9,20 @@ public import Definitions.Model.Witness
 /-!
 # An accepted run is not prohibited
 
-The security argument over a run's coins, in the tree's one form of soundness (`Verity.Sound`). A run is a
-public-coin interaction `g` (`Verity.Game`), and `world a` is the computation the machines did behind its outcome
-`a`: the outcome carries it, so a developer's strategy picks it. In `RunSecure` the developer's strategies are the
-feasible ones: every outcome's computation is in `H`.
+The security argument at the model's sets, over one run of the protocol (`Verity.Interaction`): a developer's
+program plays the attester's and the verifier's game and computes a computation, everything the machines did, which
+the verifier's output does not hold.
+
+`SystemSecure` is the statement at any list of subprotocols (`Verity.Narrowing`), which is how a deployment states
+what it runs: each subprotocol enforces its set with its error, the verifier accepts where all do, and the amounts
+are any that the enforced sets together give. It is the security argument (`Verity.Guarantees.Argument`) at the
+model's sets, and it names no subprotocol and no window an audit covers. `WorkSecure` is the same argument where
+work is all that is accounted for, at `WorkBounded`: the hardware assumption is the compute rate alone, and the
+bound on training is the unaccounted work.
+
+`RunAccounted` and `RunSecure` are the argument with one slot for each audit, in the stronger form for a computation
+`world a` that the output `a` holds, sound against every strategy (`Verity.Sound`). In `RunSecure` the developer's
+strategies are the feasible ones: every output's computation is in `H`.
 
 Each audit has a slot: its own acceptance and, at each window it covers, its clause of `𝒜`
 (`HeldAtLeast`, `DeliveredAtLeast`, `DeliveredAtMost`, `WorkAtLeast`), sound with its own error. The slots are
@@ -24,14 +34,7 @@ with probability at most the audits' errors added over the windows. It is what t
 no hardware and no training bound. `RunSecure` is `Secure` applied to it: at a hardware every outcome's computation
 is feasible on and a training bound that holds, the same holds of a run whose computation is prohibited.
 
-`SystemSecure` is the statement at any list of subprotocols (`Verity.Narrowing`), which is how a deployment states
-what it runs: each subprotocol enforces its admissible set with its error, the verifier accepts where all do, and the
-amounts are any that the admissible sets together give. It is the security argument (`Verity.Guarantees.Argument`)
-at the model's sets, and it names no subprotocol and no window an audit covers. `WorkSecure` is the same argument
-where work is all that is accounted for, at `WorkBounded`: the hardware assumption is the compute rate alone, and
-the bound on training is the unaccounted work.
-
-Its witnesses are at the run of `Definitions.Model.Witness`, as an interaction with no message and no
+`RunSecure`'s witnesses are at the run of `Definitions.Model.Witness`, as an interaction with no message and no
 coin. The honest one is the statement's completeness at that run: every audit's clause holds of the run with every
 gate the declared circuit's. That a strategy each audit accepts outside its own error is accepted outside their sum
 is `Slowdown.SecurityProofs.RunComplete`.
@@ -44,6 +47,8 @@ namespace Slowdown.Guarantees
 open Verity Slowdown.Security Slowdown.Security.Witness
 
 open scoped ENNReal
+
+universe v
 
 /-- **An accepted run is accounted for, outside the audits' errors.** `g` is the run's interaction, `world a` the
 computation behind its outcome `a`, and the verifier accepts where each of the four audits does. The amounts `x_s a`,
@@ -90,42 +95,42 @@ def RunSecure : Prop :=
       (F.missed.card * δ_w + (F.n * F.cuts.J - F.missed.card : ℕ) * (δ_s + δ_b + δ_y))
 
 /-- **A run every subprotocol accepts is not prohibited, outside their errors added**: the security argument
-(`Verity.Guarantees.Argument`) at the model's sets. `g` is the run's interaction, `world a` the computation behind
-its outcome `a`, and `ps` the subprotocols a deployment runs, each enforcing its admissible set with its error
-(`Narrowing.Enforces`); the verifier accepts where all do (`Narrowing.all`). The amounts `x_s a`, `x_b a`,
-`x_w a` and `y_b a` and the shared amounts `sh` are any the admissible sets together give: at each outcome, a
-computation feasible on `hw` that every subprotocol admits is in `A F` at the amounts and in `SharesAtMost F tb sh`.
-Then at a hardware `hw` the frame's servers are locations of, a training bound `tb` that holds and every `Y a` at
-least the bound on training at the outcome's amounts (`F.BoundAtMost`), the verifier accepts an outcome whose
-computation is feasible on `hw` and in `Prohibited F tb (Y a)` with probability at most the subprotocols' errors
-added. A subprotocol a deployment does not run is not in the list, and the amount it would establish is zero. -/
+(`Verity.Guarantees.Argument`) at the model's sets. `I` is the run, and `ps` the subprotocols a deployment runs,
+each enforcing its set with its error (`Narrowing.Enforces`); the verifier accepts where all do (`Narrowing.all`).
+The amounts `x_s a`, `x_b a`, `x_w a` and `y_b a` and the shared amounts `sh` are any the enforced sets together
+give: at each output, a computation feasible on `hw` in every subprotocol's set is in `A F` at the amounts and in
+`SharesAtMost F tb sh`. Then at a hardware `hw` the frame's servers are locations of, a training bound `tb` that
+holds and every `Y a` at least the bound on training at the output's amounts (`F.BoundAtMost`), for every program
+the verifier accepts while the program's computation is feasible on `hw` and in `Prohibited F tb (Y a)` with
+probability at most the subprotocols' errors added. A subprotocol a deployment does not run is not in the list, and
+the amount it would establish is zero. -/
 def SystemSecure : Prop :=
-  ∀ {L E : Type*} [Fintype E] [DecidableEq L] {α : Type} (g : Game α) (world : α → Computation L E)
+  ∀ {L E : Type*} [Fintype E] [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E))
     (ps : List (Narrowing α (Computation L E))) (F : Frame L) (x_s x_b x_w y_b : α → ℕ)
     (hw : ResourceAccounting.Hardware L E) (tb : Training) (sh : Shared) (Y : α → ℝ), F.On hw → tb.Holds →
     (∀ a, F.BoundAtMost hw (x_s a) (x_b a) (x_w a) (y_b a) tb sh (Y a)) →
-    (∀ p ∈ ps, p.Enforces g world) →
-    (∀ a, ∀ M ∈ (Narrowing.all ps).admissible a, M ∈ H hw →
+    (∀ p ∈ ps, p.Enforces I) →
+    (∀ a, ∀ M ∈ (Narrowing.all ps).enforced a, M ∈ H hw →
       M ∈ A F (x_s a) (x_b a) (x_w a) (y_b a) ∧ M ∈ SharesAtMost F tb sh) →
-    Sound g (Narrowing.all ps).accept (fun a => world a ∈ H hw → world a ∉ Prohibited F tb (Y a))
-      (Narrowing.all ps).error
+    ∀ P, Sound (I.run P) (Narrowing.all ps).verdict
+      (fun a => I.circuit P a ∈ H hw → I.circuit P a ∉ Prohibited F tb (Y a)) (Narrowing.all ps).error
 
 /-- **With no memory audit and no attester**: the security argument at `WorkBounded`, at a frame whose every window
 the memory and bandwidth audits miss, which is a deployment whose auditor has no device at the datacenter. The
-subprotocols' admissible sets give work at each window (`WorkAtLeast` at `x_w a i j`, zero at a window no accepted
+subprotocols' enforced sets give work at each window (`WorkAtLeast` at `x_w a i j`, zero at a window no accepted
 verdict covers) and the shared amounts, and the count `Y a` is at least the unaccounted work over the frame's
 windows. The hardware assumption is the compute rate alone (`WorkWithin hw`): the statement reads nothing of
 latency, of memory, of the links or of a count, and the training bound need not hold. -/
 def WorkSecure : Prop :=
-  ∀ {L E : Type*} [DecidableEq L] {α : Type} (g : Game α) (world : α → Computation L E)
+  ∀ {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E))
     (ps : List (Narrowing α (Computation L E))) (F : Frame L) (x_w : α → Fin F.n → Fin F.cuts.J → ℕ)
     (hw : ResourceAccounting.Hardware L E) (tb : Training) (sh : Shared) (Y : α → ℝ), F.On hw →
     F.missed = Finset.univ → (∀ a, (F.unaccountedWork hw Finset.univ (x_w a) sh : ℝ) ≤ Y a) →
-    (∀ p ∈ ps, p.Enforces g world) →
-    (∀ a, ∀ M ∈ (Narrowing.all ps).admissible a, M ∈ WorkWithin hw →
+    (∀ p ∈ ps, p.Enforces I) →
+    (∀ a, ∀ M ∈ (Narrowing.all ps).enforced a, M ∈ WorkWithin hw →
       (∀ i j, M ∈ WorkAtLeast F i j (x_w a i j)) ∧ M ∈ SharesAtMost F tb sh) →
-    Sound g (Narrowing.all ps).accept (fun a => world a ∈ WorkWithin hw → world a ∉ Prohibited F tb (Y a))
-      (Narrowing.all ps).error
+    ∀ P, Sound (I.run P) (Narrowing.all ps).verdict
+      (fun a => I.circuit P a ∈ WorkWithin hw → I.circuit P a ∉ Prohibited F tb (Y a)) (Narrowing.all ps).error
 
 /-- The run with no message and no coin: one outcome. -/
 abbrev still : Game Unit := .ret ()

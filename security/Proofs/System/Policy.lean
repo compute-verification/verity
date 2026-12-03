@@ -1,5 +1,6 @@
 module
 
+public import Proofs.Model.Argument
 public import Definitions.System.Policy
 public import Proofs.Core.Game.Draw
 
@@ -17,7 +18,7 @@ namespace Slowdown.SecurityProofs
 open Verity Slowdown.Security
 
 theorem PolicyComplies : Guarantees.PolicyComplies := by
-  intro L E α g world policy declared h
-  exact sound_of_imp g fun a (ha : policy (declared a)) => show policy (world a).declaredCircuit from h a ▸ ha
+  intro L E α I policy declared h P
+  exact sound_of_imp _ fun a (ha : policy (declared a)) => show policy (I.circuit P a).declaredCircuit from h P a ▸ ha
 
 end Slowdown.SecurityProofs

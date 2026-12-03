@@ -14,9 +14,9 @@ public import Definitions.Model.Argument
 # The model (trusted)
 
 What Verity bounds, with no subprotocol named: the files here change with the hardware or with what is assumed of
-machine learning, and with nothing else. Security is that no computation is feasible on the hardware, admitted by
-every subprotocol and prohibited: `𝓗 ∩ 𝒜 ∩ ℬ = ∅`, with `𝒜` what the subprotocols' admissible sets give, the
-amounts and what a reference training algorithm shares with the declared circuit. Each set is a predicate on a
+machine learning, and with nothing else. Security is that no computation is feasible on the hardware, in every
+subprotocol's set and prohibited: `𝓗 ∩ D ∩ ℬ = ∅`, with `D` what the subprotocols' sets give, the amounts and what
+a reference training algorithm shares with the declared circuit. Each set is a predicate on a
 computation alone, at public parameters, and none reads another.
 
 * `Argument`: the security argument for any sets of computations, the form a subprotocol's guarantee has, and
@@ -36,6 +36,6 @@ computation alone, at public parameters, and none reads another.
   the memory and bandwidth audits cover every window, at the other three (`MemoryBounded`). The witnesses are at
   the instance of `Witness`.
 
-`Definitions.System` holds each subprotocol: what it admits at its public parameters, its error, and the statement
+`Definitions.System` holds each subprotocol: what it enforces at its public parameters, its error, and the statement
 that it enforces it.
 -/

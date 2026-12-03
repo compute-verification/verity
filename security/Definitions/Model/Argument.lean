@@ -5,43 +5,45 @@ public import Definitions.Core.Draw
 /-!
 # The security argument (trusted)
 
-Everything is a set of computations. A computation is everything the machines did. The feasible ones are a set `H`
-and the prohibited ones a set `B`, and a subprotocol narrows the computation to a set. To the argument a subprotocol
-at its public parameters is that narrowing (`Narrowing`): on the outcomes of a run, a verdict, the computations it
-admits at the outcome (its admissible set) and an error. Its one guarantee is that it enforces its admissible set
-(`Narrowing.Enforces`): against every developer, the verifier accepts an outcome whose computation is outside the
-set with probability at most the error.
-It is `Verity.Sound` at a claim that is a set of computations. The outcome carries the computation, seen by the
-verifier or not, so a developer's strategy picks it; a developer may also be fixed outside the run, which is then
-the verifier's coins alone, and a class of developers is a hypothesis on it. Nothing here says what of the outcome
-the verifier sees: a statement says what it reads as where the verdict and the admissible set are functions of that,
-the same for every developer.
+One run of the protocol is an interaction of three programs, `(y, C, b) ← ⟨P*(z), A, V⟩`: the developer's program
+`P*` on its input `z`, the attester `A` and the verifier `V`. `Interaction` is that run. Its game is the attester's
+and the verifier's side: their coins, the messages they take from the developer, and their output, which is all the
+verifier has when the run ends. The verdict `b` is a function of that output. A developer's program plays the game
+(`play`), each of its messages a function of the coins flipped before it, and computes a circuit `C` (`circuit`),
+which the output does not hold. `y`, what the developer delivers, is read by no statement here.
+
+Everything else is a set of circuits. The feasible ones are a set `H` and the prohibited ones a set `B`, and a
+subprotocol narrows the developer's circuit to a set. To the argument a subprotocol at its public parameters is that
+narrowing (`Narrowing`): a verdict, the set it enforces, both read off the verifier's output, and an error. Its one
+guarantee is that it enforces its set (`Narrowing.Enforces`): for every program, the verifier accepts while the
+program's circuit is outside the set with probability at most the error. That is `Verity.Sound`, the tree's one form
+of soundness, at the run against each program (`Interaction.run`), the game with the program's messages played, for
+the claim that the program's circuit is in the set.
 
 Guarantees are built from guarantees in five ways, and errors only add:
 
-* together (`Narrowing.all`, `Guarantees.Composed`): a list accepts where each does and admits what all do. A
-  deployment is the list of the subprotocols it runs, and a monitoring period the list of its epochs'.
+* together (`Narrowing.all`, `Guarantees.Composed`): a list accepts where each does and enforces what all do. A
+  deployment is the list of the subprotocols it runs.
 * behind a verdict (`Narrowing.behind`, `Guarantees.Stands`): a verdict that is sound for a subprotocol's verdict
-  enforces its admissible set. An outer proof that an inner verifier accepted is such a verdict, and so is a release
-  by the ZK server.
-* on a sample (`Guarantees.Sampled`): a check of the sample's units, of a computation fixed before the sample, is a
+  enforces its set. An outer proof that an inner verifier accepted is such a verdict, and so is a release by the ZK
+  server.
+* on a sample (`Guarantees.Sampled`): a check of the sample's units, of values fixed before the sample, is a
   guarantee about all the units: those that are wrong are a set the sample would have hit.
 * at its own coins (`Guarantees.OwnCoins`): a guarantee over one part's coins, at every value of the others', is
-  one over all the run's coins, the developer fixed outside the run. An epoch's guarantee has this shape, and so
-  has one audit's beside the others'.
-* weakened (`Verity.Sound.mono`): a stricter verdict, a larger set, a larger error. An amount read off an
-  admissible set is one.
+  one over all the run's coins, for a developer who sends no message.
+* weakened: a stricter verdict, a larger set, a larger error. An amount read off an enforced set is one.
 
-The argument is `Guarantees.Argument`: where a subprotocol enforces its admissible set and no feasible computation
-it admits is prohibited, the verifier accepts a computation that is feasible and prohibited with probability at
-most the error. Its dual is `Guarantees.Passes`: a developer each subprotocol of a list rejects with some
-probability is rejected by the list with at most their sum.
+The argument is `Guarantees.Argument`, the protocol's soundness: where a subprotocol enforces its set and no feasible
+circuit in it is prohibited, the verifier accepts while the developer's circuit is feasible and prohibited with
+probability at most the error. Its dual is `Guarantees.Passes`: a program each subprotocol of a list rejects with
+some probability is rejected by the list with at most their sum.
 
-Nothing here names a subprotocol, a hardware or a prohibited computation. `Definitions.Model` gives `H`, `B` and the
+Nothing here names a subprotocol, a hardware or a prohibited circuit. `Definitions.Model` gives `H`, `B` and the
 sets that exclude `B` on `H`, and `Definitions.System` the subprotocols that enforce them.
 
-An attester is a subprotocol (`Narrowing.attester`): it admits the computations of which its record is what it
-observed, and that it enforces this is the trust in the device. A deployment with no attester has none in its list.
+An attester's record is part of the output. As a subprotocol (`Narrowing.attester`) it enforces the circuits of
+which its record is what it observed, and that it does is the trust in the device. A deployment with no attester has
+none in its list.
 -/
 
 @[expose] public section
@@ -50,67 +52,104 @@ namespace Verity
 
 open scoped ENNReal
 
-/-- **A narrowing**: what a subprotocol at its public parameters is to the argument, on a run's outcomes `α` and
-about computations `C`. -/
+universe u v
+
+/-- **The game against a strategy**: `g` with the messages of `s` played, a game of the coins alone. -/
+def Game.against {α : Type} : (g : Game α) → g.Strategy → Game α
+  | .ret a, _ => .ret a
+  | .send _ k, s => Game.against (k s.1) s.2
+  | @Game.coin _ C _ _ k, s => .coin C fun c => Game.against (k c) (s c)
+
+/-- **One run of the protocol**, `(y, C, b) ← ⟨P*(z), A, V⟩`, with outputs `α` and circuits `C`. -/
+structure Interaction (α : Type) (C : Type u) where
+  /-- the attester's and the verifier's side: their coins, the developer's messages and their output -/
+  game : Game α
+  /-- the developer's programs, each with its input -/
+  Program : Type v
+  /-- the messages a program sends, each a function of the coins before it -/
+  play : Program → game.Strategy
+  /-- the developer's circuit: what the program computes in the run that ends with the output `a` -/
+  circuit : Program → α → C
+
+namespace Interaction
+
+variable {α : Type} {C : Type u}
+
+/-- **The run against the program `P`**: the game with `P`'s messages played. -/
+def run (I : Interaction.{u, v} α C) (P : I.Program) : Game α := I.game.against (I.play P)
+
+/-- **The run of coins alone**: the developer sends no message, and `world ω` is its circuit at the coins `ω`. One
+program, fixed before the coins: a statement at this run quantifies the developer outside it. -/
+abbrev coins (Ω : Type) [Fintype Ω] [Nonempty Ω] (world : Ω → C) : Interaction.{u, 0} Ω C :=
+  ⟨Game.draw Ω, Unit, fun _ _ => PUnit.unit, fun _ ω => world ω⟩
+
+end Interaction
+
+/-- **A narrowing**: what a subprotocol at its public parameters is to the argument, on the verifier's outputs `α`
+and about circuits `C`. -/
 structure Narrowing (α : Type) (C : Type*) where
-  /-- its verdict at an outcome -/
-  accept : α → Prop
-  /-- its admissible set: the computations it admits at an outcome -/
-  admissible : α → Set C
+  /-- its verdict at an output -/
+  verdict : α → Prop
+  /-- the circuits it enforces at an output -/
+  enforced : α → Set C
   /-- its error -/
   error : ℝ≥0∞
 
 namespace Narrowing
 
-variable {α : Type} {C : Type*}
+variable {α : Type} {C : Type u}
 
-/-- **The subprotocol enforces its admissible set** in the run `g`, with `world a` the computation behind the
-outcome `a`: the run is sound for "the computation is admitted" where the subprotocol accepts, with its error. -/
-abbrev Enforces (p : Narrowing α C) (g : Game α) (world : α → C) : Prop :=
-  Sound g p.accept (fun a => world a ∈ p.admissible a) p.error
+/-- **The subprotocol enforces its set** in the run `I`: for every program, the verifier accepts while the
+program's circuit is outside the set with probability at most the error. -/
+abbrev Enforces (p : Narrowing α C) (I : Interaction.{u, v} α C) : Prop :=
+  ∀ P, Sound (I.run P) p.verdict (fun a => I.circuit P a ∈ p.enforced a) p.error
 
-/-- **Subprotocols run together**: the list accepts where each of its subprotocols does, admits what all of them
-admit, and its error is theirs added. The empty list accepts every outcome and admits every computation. -/
+/-- **Subprotocols run together**: the list accepts where each of its subprotocols does, enforces what all of them
+enforce, and its error is theirs added. The empty list accepts every output and enforces every circuit. -/
 def all (ps : List (Narrowing α C)) : Narrowing α C where
-  accept a := ∀ p ∈ ps, p.accept a
-  admissible a := {M | ∀ p ∈ ps, M ∈ p.admissible a}
+  verdict a := ∀ p ∈ ps, p.verdict a
+  enforced a := {M | ∀ p ∈ ps, M ∈ p.enforced a}
   error := (ps.map (·.error)).sum
 
-/-- **The subprotocol behind a verdict**: `accept'` in place of its verdict, the same admissible set, and to its
-error added the error `κ` with which `accept'` is sound for its verdict. -/
-def behind (p : Narrowing α C) (accept' : α → Prop) (κ : ℝ≥0∞) : Narrowing α C :=
-  ⟨accept', p.admissible, κ + p.error⟩
+/-- **The subprotocol behind a verdict**: `verdict'` in place of its verdict, the same set, and to its error added
+the error `κ` with which `verdict'` is sound for its verdict. -/
+def behind (p : Narrowing α C) (verdict' : α → Prop) (κ : ℝ≥0∞) : Narrowing α C :=
+  ⟨verdict', p.enforced, κ + p.error⟩
 
-/-- **An attester**: an auditor's device that observes `obs M` of the computation `M`. `record a` is what the
-verifier reads of it at the outcome `a`, and `accept` the verifier's check of that record. It admits the
-computations of which the record is the observation. -/
-def attester {R : Type*} (accept : α → Prop) (obs : C → R) (record : α → R) (error : ℝ≥0∞) : Narrowing α C :=
-  ⟨accept, fun a => {M | obs M = record a}, error⟩
+/-- **The subprotocol at outputs `β`** that `f` takes into `α`. -/
+def comap {β : Type} (f : β → α) (p : Narrowing α C) : Narrowing β C :=
+  ⟨fun b => p.verdict (f b), fun b => p.enforced (f b), p.error⟩
+
+/-- **An attester**: an auditor's device that observes `obs M` of the circuit `M`. `record a` is its record in the
+output `a`, and `verdict` the verifier's check of that record. It enforces the circuits of which the record is the
+observation. -/
+def attester {R : Type*} (verdict : α → Prop) (obs : C → R) (record : α → R) (error : ℝ≥0∞) : Narrowing α C :=
+  ⟨verdict, fun a => {M | obs M = record a}, error⟩
 
 end Narrowing
 
 namespace Guarantees
 
-/-- **Subprotocols that each enforce their admissible set enforce them together, with the errors added.** In one
-run `g`, with `world a` the computation behind the outcome `a`: where each subprotocol of `ps` enforces its
-admissible set, the verifier accepts for all of them an outcome whose computation one of them does not admit with
-probability at most their errors' sum. -/
+/-- **Subprotocols that each enforce their set enforce them together, with the errors added.** In one run `I`:
+where each subprotocol of `ps` enforces its set, the verifier accepts for all of them while the program's circuit is
+outside one of the sets with probability at most their errors' sum. -/
 def Composed : Prop :=
-  ∀ {α : Type} {C : Type*} (g : Game α) (world : α → C) (ps : List (Narrowing α C)),
-    (∀ p ∈ ps, p.Enforces g world) → (Narrowing.all ps).Enforces g world
+  ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (ps : List (Narrowing α C)),
+    (∀ p ∈ ps, p.Enforces I) → (Narrowing.all ps).Enforces I
 
-/-- **A verdict that is sound for a subprotocol's verdict enforces its admissible set.** Where the run is sound for
-"`p` accepts" under the verdict `accept'` with error `κ`, and `p` enforces its admissible set, `p` behind `accept'`
-does, with the errors added. -/
+/-- **A verdict that is sound for a subprotocol's verdict enforces its set.** Where against every program the run
+is sound for "`p` accepts" under the verdict `verdict'` with error `κ`, and `p` enforces its set, `p` behind
+`verdict'` does, with the errors added. -/
 def Stands : Prop :=
-  ∀ {α : Type} {C : Type*} (g : Game α) (world : α → C) (p : Narrowing α C) (accept' : α → Prop) (κ : ℝ≥0∞),
-    Sound g accept' p.accept κ → p.Enforces g world → (p.behind accept' κ).Enforces g world
+  ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Narrowing α C) (verdict' : α → Prop) (κ : ℝ≥0∞),
+    (∀ P, Sound (I.run P) verdict' p.verdict κ) → p.Enforces I → (p.behind verdict' κ).Enforces I
 
-/-- **A check of a sample is a guarantee about every unit.** The run: the developer commits (`g`, with outcome `a`),
-which fixes the units `bad a` at which the computation is wrong; the verifier flips the coins of the design `L`; and
-the sample's units are checked (`check a ω`, with the verdict `accept a ω`). Where at every commitment and sample the
-check is sound for "no unit of the sample is bad" with error `ε`, the run is sound, at every cutoff `δ`, for "the bad
-units are a set the sample misses with probability more than `δ`", with error `δ + ε`. -/
+/-- **A check of a sample is a guarantee about every unit.** The run: the developer commits (`g`, with output `a`),
+which fixes the units `bad a` at which the committed values are wrong; the verifier flips the coins of the design
+`L`; and the sample's units are checked (`check a ω`, with the verdict `accept a ω`). Where at every commitment and
+sample the check is sound for "no unit of the sample is bad" with error `ε`, the run is sound against every
+strategy, at every cutoff `δ`, for "the bad units are a set the sample misses with probability more than `δ`", with
+error `δ + ε`. -/
 def Sampled : Prop :=
   ∀ {α β U : Type} (g : Game α) (L : SamplingDesign U) (check : α → L.Ω → Game β) (accept : α → L.Ω → β → Prop)
     (bad : α → Finset U) (ε : ℝ≥0∞),
@@ -119,32 +158,33 @@ def Sampled : Prop :=
       (fun x => accept x.1 x.2.1 x.2.2) (fun x => δ < L.missProb (bad x.1)) (δ + ε)
 
 /-- **A guarantee over a part's own coins is one over all the coins.** The run's coins are a coin `Ω t` for each
-of its `T` parts, uniform and independent, and `world ξ` is the computation behind the coins `ξ`. Where at every
-value `ξ` of the coins the subprotocol `p` enforces its admissible set over part `t`'s coin, the others' as in `ξ`,
-it enforces it over all the coins, with the same error. The other parts' coins are advice the guarantee holds
-against. The run is the coins alone: the developer is fixed outside it, and sends no message in it. -/
+of its `T` parts, uniform and independent, the developer sends no message, and `world ξ` is its circuit at the coins
+`ξ`. Where at every value `ξ` of the coins the subprotocol `p` enforces its set over part `t`'s coin, the others' as
+in `ξ`, it enforces it over all the coins, with the same error. The other parts' coins are advice the guarantee
+holds against. -/
 def OwnCoins : Prop :=
   ∀ {T : ℕ} {Ω : Fin T → Type} [∀ t, Fintype (Ω t)] [∀ t, Nonempty (Ω t)] {C : Type*} (world : (∀ t, Ω t) → C)
     (p : Narrowing (∀ t, Ω t) C) (t : Fin T),
-    (∀ ξ, Sound (Game.draw (Ω t)) (fun a => p.accept (Function.update ξ t a))
-      (fun a => world (Function.update ξ t a) ∈ p.admissible (Function.update ξ t a)) p.error) →
-    p.Enforces (Game.draw (∀ t, Ω t)) world
+    (∀ ξ, (p.comap (Function.update ξ t)).Enforces
+      (Interaction.coins (Ω t) fun a => world (Function.update ξ t a))) →
+    p.Enforces (Interaction.coins (∀ t, Ω t) world)
 
-/-- **The security argument**: `M ∈ H ∧ M ∈ p.admissible → M ∉ B`, over a run. Where the subprotocol `p` enforces
-its admissible set and, at every outcome, no computation in `H` that `p` admits is in `B`, the verifier accepts an
-outcome whose computation is in `H` and in `B` with probability at most `p`'s error. `H` is the feasible
-computations and `B a` the prohibited ones at the outcome `a`. -/
+/-- **The security argument**, the protocol's soundness: `M ∈ H ∧ M ∈ p.enforced → M ∉ B`, over a run. Where the
+subprotocol `p` enforces its set and, at every output, no circuit in `H` that is in the set is in `B`, the verifier
+accepts while the program's circuit is in `H` and in `B` with probability at most `p`'s error, for every program.
+`H` is the feasible circuits and `B a` the prohibited ones, which a count read off the output `a` may fix. -/
 def Argument : Prop :=
-  ∀ {α : Type} {C : Type*} (g : Game α) (world : α → C) (p : Narrowing α C) (H : Set C) (B : α → Set C),
-    p.Enforces g world → (∀ a, ∀ M ∈ p.admissible a, M ∈ H → M ∉ B a) →
-    Sound g p.accept (fun a => world a ∈ H → world a ∉ B a) p.error
+  ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Narrowing α C) (H : Set C) (B : α → Set C),
+    p.Enforces I → (∀ a, ∀ M ∈ p.enforced a, M ∈ H → M ∉ B a) →
+    ∀ P, Sound (I.run P) p.verdict (fun a => I.circuit P a ∈ H → I.circuit P a ∉ B a) p.error
 
-/-- **A developer each subprotocol passes, the list passes.** A strategy `honest` that each subprotocol `p` of `ps`
-rejects with probability at most `η p` is rejected by the list with probability at most their sum. -/
+/-- **A program each subprotocol passes, the list passes**, the protocol's completeness: a program `P` that each
+subprotocol `p` of `ps` rejects with probability at most `η p` is rejected by the list with probability at most
+their sum. -/
 def Passes : Prop :=
-  ∀ {α : Type} {C : Type*} (g : Game α) (honest : g.Strategy) (ps : List (Narrowing α C))
-    (η : Narrowing α C → ℝ≥0∞), (∀ p ∈ ps, Game.prob (fun a => ¬ p.accept a) g honest ≤ η p) →
-    Game.prob (fun a => ¬ (Narrowing.all ps).accept a) g honest ≤ (ps.map η).sum
+  ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (P : I.Program) (ps : List (Narrowing α C))
+    (η : Narrowing α C → ℝ≥0∞), (∀ p ∈ ps, Game.value (fun a => ¬ p.verdict a) (I.run P) ≤ η p) →
+    Game.value (fun a => ¬ (Narrowing.all ps).verdict a) (I.run P) ≤ (ps.map η).sum
 
 end Guarantees
 

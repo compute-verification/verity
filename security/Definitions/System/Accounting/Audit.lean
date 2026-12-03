@@ -15,7 +15,8 @@ run induces on the device, so what an audit says of an account's charge it says 
 and those gates are the declared circuit's (`Audited.computation`).
 
 Each audit is a narrowing on the audits' coins (`Audited.narrowing`): its verdict, a set of computations at each
-value of the coins, and its error.
+value of the coins, and its error. The run its guarantee is stated at is the coins alone (`Audited.interaction`):
+the developer is the audited run, fixed before the coins, and sends no message in it.
 -/
 
 @[expose] public section
@@ -59,6 +60,12 @@ error `ε`. -/
 def narrowing (res : Resource) (D : ΩW × ΩQ × ΩS → Set (Computation L E)) (ε : ℝ) :
     Narrowing (ΩW × ΩQ × ΩS) (Computation L E) :=
   ⟨au.audit.accepts res, D, ENNReal.ofReal ε⟩
+
+/-- **The run of the audits' coins**, the developer's circuit at each value of them the computation whose declared
+circuit's gates are those charged to the account of `res`. -/
+abbrev interaction [Fintype ΩW] [Fintype ΩQ] [Fintype ΩS] [Nonempty ΩW] [Nonempty ΩQ] [Nonempty ΩS] (res : Resource) :
+    Interaction (ΩW × ΩQ × ΩS) (Computation L E) :=
+  .coins (ΩW × ΩQ × ΩS) (au.computation res)
 
 end Audited
 
