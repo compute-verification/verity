@@ -3,6 +3,8 @@ module
 public import Definitions.Model.Argument
 public import Proofs.Core.Scheme
 public import Proofs.Core.Game.Union
+public import Proofs.Core.Game.Draw
+public import Proofs.Slowdown.RemoteMonitoringPeriod
 
 /-!
 # The sampling and accounting layers are guarantees of the one form
@@ -11,6 +13,8 @@ Core states what the audit gives a scheme (`AuditBound`) and what a scheme gets 
 probability on runs. Under a run's value against every developer each is `Sound`: the audit's bound is the claim
 `Guarantees.Sampled` concludes, and what a scheme gets back is its amount, enforced where the verifier accepts and
 the log meets the scheme's conditions. `accounted` is the accounting layer (`Scheme.accountingLayer`) between them.
+`OwnCoins` is the period's law: a bound over one coordinate of the coins at every value of the others is a bound
+over them all (`prCoin_le_of_update`).
 -/
 
 @[expose] public section
@@ -43,5 +47,9 @@ theorem accounted (S : Scheme) (g : Game S.Run) (L : S.Run → SamplingDesign S.
   (getsBack_iff_sound S g L δ ε).1 (Scheme.accountingLayer S L (fun p => Game.value p g) ε
     (fun _ _ hpq => Game.value_mono hpq g) (fun p q => Game.value_or_le p q g)
     ((auditBound_iff_sound g L S.accepts S.incorrect ε).2 h) hbreaks δ)
+
+theorem OwnCoins : Guarantees.OwnCoins := by
+  intro T Ω _ _ C world p t h
+  exact sound_draw_iff.2 (Slowdown.SecurityProofs.prCoin_le_of_update t _ fun ξ => sound_draw_iff.1 (h ξ))
 
 end Verity.SecurityProofs

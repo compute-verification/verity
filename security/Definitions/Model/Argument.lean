@@ -15,7 +15,7 @@ It is `Verity.Sound` at a claim that is a set of computations. The outcome carri
 verifier or not, so a developer's strategy picks it; a developer may also be fixed outside the run, which is then
 the verifier's coins alone, and a class of developers is a hypothesis on it.
 
-Guarantees are built from guarantees in four ways, and in each the errors add:
+Guarantees are built from guarantees in five ways, and errors only add:
 
 * together (`Narrowing.all`, `Guarantees.Composed`): a list accepts where each does and admits what all do. A
   deployment is the list of the subprotocols it runs, and a period the list of its phases'.
@@ -24,6 +24,9 @@ Guarantees are built from guarantees in four ways, and in each the errors add:
   by the ZK server.
 * on a sample (`Guarantees.Sampled`): a check of the sampled units, of a computation fixed before the sample, is a
   guarantee about all the units: those that are wrong are a set the sample would have hit.
+* at its own coins (`Guarantees.OwnCoins`): a guarantee over one part's coins, at every value of the others', is
+  one over all the run's coins. An execution phase's guarantee is proved so, and so is one audit's beside the
+  others'.
 * weakened (`Verity.Sound.mono`): a stricter verdict, a larger set, a larger error. An amount read off an
   admissible set is one.
 
@@ -112,6 +115,18 @@ def Sampled : Prop :=
     (∀ a ω, Sound (check a ω) (accept a ω) (fun _ => Disjoint (L.draw ω) (bad a)) ε) →
     ∀ δ, Sound (g.bind fun a => .coin L.Ω fun ω => (check a ω).map fun b => (a, ω, b))
       (fun x => accept x.1 x.2.1 x.2.2) (fun x => δ < L.missProb (bad x.1)) (δ + ε)
+
+/-- **A guarantee over a part's own coins is one over all the coins.** The run's coins are a coin `Ω t` for each
+of its `T` parts, uniform and independent, and `world ξ` is the computation behind the coins `ξ`. Where at every
+value `ξ` of the coins the subprotocol `p` enforces its admissible set over part `t`'s coin, the others' as in `ξ`,
+it enforces it over all the coins, with the same error. The other parts' coins are advice the guarantee holds
+against. -/
+def OwnCoins : Prop :=
+  ∀ {T : ℕ} {Ω : Fin T → Type} [∀ t, Fintype (Ω t)] [∀ t, Nonempty (Ω t)] {C : Type*} (world : (∀ t, Ω t) → C)
+    (p : Narrowing (∀ t, Ω t) C) (t : Fin T),
+    (∀ ξ, Sound (Game.draw (Ω t)) (fun a => p.accept (Function.update ξ t a))
+      (fun a => world (Function.update ξ t a) ∈ p.admissible (Function.update ξ t a)) p.error) →
+    p.Enforces (Game.draw (∀ t, Ω t)) world
 
 /-- **The security argument**: `M ∈ H ∧ M ∈ p.admissible → M ∉ B`, over a run. Where the subprotocol `p` enforces
 its admissible set and, at every outcome, no computation in `H` that `p` admits is in `B`, the verifier accepts an

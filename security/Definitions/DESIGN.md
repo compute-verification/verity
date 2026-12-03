@@ -29,20 +29,21 @@ The argument (`Verity.Guarantees.Argument`): a subprotocol that enforces `𝒜`,
 feasible and prohibited computation with probability at most its error. Its dual (`Passes`): a developer each
 subprotocol rejects with some probability is rejected with at most their sum.
 
-## Four laws
+## Five laws
 
-Guarantees are built from guarantees in four ways, and in each the errors add. Every layer is one of them: a layer
-is a compiler, which takes a guarantee and returns one.
+Guarantees are built from guarantees in five ways, and errors only add. Every layer is one of them: a layer is a
+compiler, which takes a guarantee and returns one.
 
 | Law | Statement | The layers that are it |
 | --- | --- | --- |
 | Together | `Composed`: a list accepts where each does and admits what all admit | a deployment's subprotocols; a monitoring period's execution phases |
 | Behind a verdict | `Stands`: a verdict that is sound for `p`'s verdict enforces what `p` enforces | recursion, an outer proof of inner verdicts; the ZK server's release |
 | On a sample | `Sampled`: a check of the sampled units, of a computation fixed before the sample, is a guarantee about every unit | SPOT |
+| At its own coins | `OwnCoins`: a guarantee over one part's coins, at every value of the others', is one over all the run's coins | an execution phase in a monitoring period; one audit beside the others |
 | Weakened | `Verity.Sound.mono`: a stricter verdict, a larger set, a larger error | an amount read off a certificate; a guarantee about a transcript read as one about the machines |
 
-Each law is about one run. A guarantee proved of a subprotocol's own interaction is one of a run that holds it: after
-any interaction (`SoundBind`) and beside any others (`SoundBatch`).
+The first three are about one run, and the fourth is how a guarantee proved of a part gets into it. With messages
+in the run it is `SoundBind`, after any interaction, and `SoundBatch`, beside any others.
 
 From one session of the argument system to a bound on training:
 
@@ -52,6 +53,7 @@ Flock          a block's statement holds of the committed values           the l
   behind       the same at the outer proof's verdict, then at the release  Stands
   weakened     an amount of the declared circuit                           Scheme.AccountingLayer
   weakened     that amount, of the machines' gates                         each audit's own premise
+  own coins    the same over the period's coins                            OwnCoins
   together     every amount, at every window of every phase                Composed
   argument     no feasible computation with those amounts is prohibited    Argument, at TrainingBounded
 ~~~
@@ -132,8 +134,9 @@ each window, an audit's verdict with that clause as its admissible set. `RunAcco
   no verdict has the amount zero. Bits held and delivered are one number for all the windows their audits cover, the
   weakest of the windows' by weakening: the training bound's count is at one number of bits read a window.
 - **A frame's audits in one run.** Each accounting statement is at one audited run: one window for each audit, and
-  the audits' coins the run's only coins. `SystemSecure` takes its subprotocols in one run, and no statement places
-  the audits of a frame's windows in one, with one computation behind them all.
+  the audits' coins the run's only coins. `SystemSecure` takes its subprotocols in one run. `OwnCoins` is the law
+  that takes an audit into a period's run, and its instance is not stated: an audited run at each value of the
+  other windows' coins, with one computation behind them all.
 - **More than one frame.** A count is over one frame's windows, and no statement adds counts over frames.
 - **A goal that reads no protocol.** `Prohibited` reads the audits' frame: its windows, and which of them the memory
   and bandwidth audits miss (`Trains.prem` and the shared amounts are stated by window).

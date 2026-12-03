@@ -20,7 +20,7 @@ amounts and what a reference training algorithm shares with the declared circuit
 computation alone, at public parameters, and none reads another.
 
 * `Argument`: the security argument for any sets of computations, the form a subprotocol's guarantee has, and
-  the four ways guarantees are built from guarantees.
+  the five ways guarantees are built from guarantees.
 * `Computation`: a computation, everything the machines did, and the frame of servers and windows it is measured at.
 * `Hardware`: `𝓗`, the computations a hardware can run, a clause for each of its limits.
 * `Amounts`: the computations consistent with the amounts the audits account for, one clause for each amount at
