@@ -1,3 +1,5 @@
 module
 
-public import Proofs.Slowdown.SecureAudit
+public import Proofs.System.Accounting.Compute
+public import Proofs.System.Accounting.Memory
+public import Proofs.System.Accounting.Network

@@ -1,0 +1,65 @@
+module
+
+public import Definitions.Certifier.Bridge
+public import Definitions.Compose.Joint
+public import Definitions.Model.Computation
+public import Definitions.Model.Subprotocol
+
+/-!
+# An audited run (trusted)
+
+What the accounting subprotocols' guarantees are about. The compute, bandwidth and capacity audits run together on one
+device (`ResourceAccounting.Run`), each with coins of its own, and charge accounts of the device model. An audited
+run is that joint audit with what the machines did at each value of the coins: the audit's schedule is the one the
+run induces on the device, so what an audit says of an account's charge it says of the gates charged to that account,
+and those gates are the declared circuit's (`Audited.computation`).
+
+Each audit is a subprotocol on the audits' coins (`Audited.subprotocol`): its verdict, a set of computations at each
+value of the coins, and its error.
+-/
+
+@[expose] public section
+
+namespace Slowdown.Security
+
+open Verity ResourceAccounting Finset
+
+/-- **An audited run** on the device `d`: the joint audit `audit`, and at each value `ω` of the audits' coins the run
+of everything the machines did (`run ω`) with its usage and registered inputs, the account each gate is charged to
+(`acct ω`) and its op class (`cls ω`). The device is the leaves `chip ∪ mem`, with memory link `hbm` and side
+channels `side`, and the audit's schedule is the one the run induces on it (`induced`). -/
+structure Audited (L : Type*) (E : Type) {ι : Type} (d : Device ι) (α : Type) [Fintype α] (ΩW ΩQ ΩS : Type) where
+  audit : Run d α ΩW ΩQ ΩS
+  run : ΩW × ΩQ × ΩS → Actual.Run L
+  usage : ∀ ω, Usage (run ω).A E
+  registered : ∀ ω, Finset (Fin (run ω).A.N)
+  registered_input : ∀ ω, ∀ a ∈ registered ω, (run ω).A.isInput a = true
+  acct : ∀ ω, Fin (run ω).A.N → α
+  cls : ∀ ω, Fin (run ω).A.N → Option OpClass
+  chip : Finset L
+  mem : Finset L
+  hbm : E × L
+  side : ι → E × L
+  induced : ∀ ω, audit.schedule ω = (run ω).schedule chip mem (cls ω) (acct ω) (usage ω).link hbm side
+
+namespace Audited
+
+open scoped ENNReal
+
+variable {L : Type*} {E ι α ΩW ΩQ ΩS : Type} [Fintype α] [DecidableEq α] {d : Device ι}
+  (au : Audited L E d α ΩW ΩQ ΩS)
+
+/-- **The computation at the coins `ω`**: the run with its usage and registered inputs, its declared circuit's gates
+those charged to the account of the resource `res`. -/
+abbrev computation (res : Resource) (ω : ΩW × ΩQ × ΩS) : Computation L E :=
+  ⟨au.run ω, au.usage ω, au.registered ω, au.registered_input ω, univ.filter fun g => au.acct ω g = au.audit.acct res⟩
+
+/-- **The audit of the resource `res` as a subprotocol**, enforcing the computations `D ω` at the coins `ω` with
+error `ε`. -/
+def subprotocol (res : Resource) (D : ΩW × ΩQ × ΩS → Set (Computation L E)) (ε : ℝ) :
+    Subprotocol (ΩW × ΩQ × ΩS) (Computation L E) :=
+  ⟨au.audit.accepts res, D, ENNReal.ofReal ε⟩
+
+end Audited
+
+end Slowdown.Security
