@@ -35,14 +35,14 @@ variable {L : Type*} {E ι α ΩW ΩQ ΩS : Type} [Fintype α] [DecidableEq α] 
 
 /-- **The capacity audit at window `(i, j)`**, at certificate `S` and error `ε`: the window's server holds at least
 `⌈S⌉` bits of the declared circuit's gates at the cut that opens the window. -/
-def held (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J) (S ε : ℝ) : Subprotocol (ΩW × ΩQ × ΩS) (Computation L E) :=
-  au.subprotocol .capacity (fun _ => HeldAtLeast F i j ⌈S⌉₊) ε
+def held (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J) (S ε : ℝ) : Narrowing (ΩW × ΩQ × ΩS) (Computation L E) :=
+  au.narrowing .capacity (fun _ => HeldAtLeast F i j ⌈S⌉₊) ε
 
 /-- **The bandwidth audit at window `(i, j)`**, at certificate `Q` and error `ε`: during the window the links
 deliver to its server at least `⌈Q⌉` bits of the declared circuit's gates. -/
 def delivered (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J) (Q ε : ℝ) :
-    Subprotocol (ΩW × ΩQ × ΩS) (Computation L E) :=
-  au.subprotocol .bandwidth (fun _ => DeliveredAtLeast F i j ⌈Q⌉₊) ε
+    Narrowing (ΩW × ΩQ × ΩS) (Computation L E) :=
+  au.narrowing .bandwidth (fun _ => DeliveredAtLeast F i j ⌈Q⌉₊) ε
 
 end Slowdown.Security.Audited
 

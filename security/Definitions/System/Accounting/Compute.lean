@@ -33,8 +33,8 @@ variable {L : Type*} {E ι α ΩW ΩQ ΩS : Type} [Fintype α] [DecidableEq α] 
 the declared circuit's gates do at least `⌈W − pRead · read⌉` work in the window, `read` the bits the compute
 account read from device memory at `ω`. -/
 def work (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J) (pRead W ε : ℝ) :
-    Subprotocol (ΩW × ΩQ × ΩS) (Computation L E) :=
-  au.subprotocol .compute (fun ω => WorkAtLeast F i j ⌈W - pRead * au.audit.pouwRead ω⌉₊) ε
+    Narrowing (ΩW × ΩQ × ΩS) (Computation L E) :=
+  au.narrowing .compute (fun ω => WorkAtLeast F i j ⌈W - pRead * au.audit.pouwRead ω⌉₊) ε
 
 end Slowdown.Security.Audited
 

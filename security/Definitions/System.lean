@@ -10,20 +10,23 @@ public import Definitions.System.Run
 /-!
 # The system (trusted)
 
-What the subprotocols establish, each in the one form (`Verity.Subprotocol`): a verdict, a set of computations at
-each outcome, and an error, with the statement that it enforces that set (`Subprotocol.Enforces`). The files here
-change with a subprotocol and with nothing of the hardware or of machine learning; the bound on training that the
-amounts give is `Definitions.Model`'s.
+What the subprotocols establish, each in the one form (`Verity.Narrowing`): a verdict, its admissible set at each
+outcome, and an error, with the statement that it enforces that set (`Narrowing.Enforces`). The files here change
+with a subprotocol and with nothing of the hardware or of machine learning; the bound on training that the amounts
+give is `Definitions.Model`'s.
 
 * `Accounting.Audit`: an audited run, the joint audit of compute, bandwidth and capacity with what the machines did
   at each value of its coins, and each audit as a subprotocol on those coins.
 * `Accounting.Compute`: work (`WorkAtLeast`), from the compute audit; PoUW's certificate and error.
 * `Accounting.Memory`: bits held (`HeldAtLeast`), from the capacity audit, and bits delivered (`DeliveredAtLeast`),
   from the bandwidth audit; PoUB's certificate and error.
-* `Accounting.Network`: bits that entered (`DeliveredAtMost`), at the links' capacity.
-* `Policy`: the inference-only policy's clause on a computation, which no statement of the model reads.
+* `Accounting.Network`: bits that entered (`DeliveredAtMost`), from an attester's count or, with no attester, at
+  the links' capacity.
+* `Policy`: the policy's check of the declared circuit, with no error; what it admits (`Complying`) is not yet
+  taken to what the model reads of it (`SharesAtMost`).
 * `Run`: a run every subprotocol accepts is not prohibited, outside their errors added (`SystemSecure`), at any list
-  of subprotocols; `RunAccounted` and `RunSecure` are the form with one slot for each amount at each window.
+  of subprotocols; `WorkSecure` is the statement with no memory audit and no attester, and `RunAccounted` and
+  `RunSecure` the form with one slot for each amount at each window.
 
 An application is a choice of public parameters: the subprotocols it runs with theirs, a hardware and a training
 bound. It reads its bound and its error off `SystemSecure`, and no statement here is about one application.

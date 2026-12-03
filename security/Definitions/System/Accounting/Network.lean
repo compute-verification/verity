@@ -2,7 +2,7 @@ module
 
 public import Definitions.Model.Amounts
 public import Definitions.Model.Hardware
-public import Definitions.Model.Subprotocol
+public import Definitions.Model.Argument
 
 /-!
 # Network: the bits that entered (trusted)
@@ -14,9 +14,9 @@ The count's amount is an upper bound: during a window the links deliver to its s
   deployment with no attester takes the amount there, and the bound on training reads the smaller of the count and
   the capacity.
 * By an attester on the server's links (`count`): the device observes the bits the links deliver to the server
-  during the window, and its record is the amount (`CountDelivered`). That the attester enforces its property, the
-  record being what the links delivered, is the trust in the device and in where it sits; no statement derives it
-  from the network attester's program.
+  during the window, and its record is the amount (`CountDelivered`). That the attester enforces its admissible
+  set, the record being what the links delivered, is the trust in the device and in where it sits; no statement
+  derives it from the network attester's program.
 -/
 
 @[expose] public section
@@ -25,10 +25,10 @@ namespace Slowdown.Security
 
 open Verity ResourceAccounting Finset
 
-/-- **A count of what entered** window `(i, j)`'s server: an attester (`Subprotocol.attester`) that observes the
+/-- **A count of what entered** window `(i, j)`'s server: an attester (`Narrowing.attester`) that observes the
 bits the links deliver to the server during the window, with `y a` its record at the outcome `a`. -/
 noncomputable def count {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
-    (accept : α → Prop) (y : α → ℕ) (error : ENNReal) : Subprotocol α (Computation L E) :=
+    (accept : α → Prop) (y : α → ℕ) (error : ENNReal) : Narrowing α (Computation L E) :=
   .attester accept (fun M => M.delivered F i j univ) y error
 
 end Slowdown.Security
@@ -45,7 +45,7 @@ def CountAtCapacity : Prop :=
     ∀ (i : Fin F.n) (j : Fin F.cuts.J), M ∈ DeliveredAtMost F i j (F.b hw * F.ω)
 
 /-- **A count that enforces its record enforces the count's clause**: where the attester of window `(i, j)`
-enforces its property, the run is sound for `DeliveredAtMost` at the record, with the attester's error. -/
+enforces its admissible set, the run is sound for `DeliveredAtMost` at the record, with the attester's error. -/
 def CountDelivered : Prop :=
   ∀ {L E : Type*} [DecidableEq L] {α : Type} (g : Game α) (world : α → Computation L E) (F : Frame L)
     (i : Fin F.n) (j : Fin F.cuts.J) (accept : α → Prop) (y : α → ℕ) (error : ENNReal),

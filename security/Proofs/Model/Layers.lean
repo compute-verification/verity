@@ -1,6 +1,6 @@
 module
 
-public import Definitions.Model.Subprotocol
+public import Definitions.Model.Argument
 public import Proofs.Core.Scheme
 public import Proofs.Core.Game.Union
 

@@ -6,35 +6,37 @@ public import Definitions.Core.Draw
 # The security argument (trusted)
 
 Everything is a set of computations. A computation is everything the machines did. The feasible ones are a set `H`
-and the prohibited ones a set `B`, and a subprotocol narrows the computation to a set: at its public parameters it
-is, on the outcomes of a run's interaction, a verdict, the set of computations it enforces at the outcome (its
-property) and an error (`Subprotocol`). Its one guarantee is that it enforces its property (`Subprotocol.Enforces`):
-against every developer, the verifier accepts an outcome whose computation is outside the property with probability
-at most the error. It is `Verity.Sound` at a claim that is a set of computations.
+and the prohibited ones a set `B`, and a subprotocol narrows the computation to a set. To the argument a subprotocol
+at its public parameters is that narrowing (`Narrowing`): on the outcomes of a run, a verdict, the computations it
+admits at the outcome (its admissible set) and an error. Its one guarantee is that it enforces its admissible set
+(`Narrowing.Enforces`): against every developer, the verifier accepts an outcome whose computation is outside the
+set with probability at most the error.
+It is `Verity.Sound` at a claim that is a set of computations. The outcome carries the computation, seen by the
+verifier or not, so a developer's strategy picks it; a developer may also be fixed outside the run, which is then
+the verifier's coins alone, and a class of developers is a hypothesis on it.
 
 Guarantees are built from guarantees in four ways, and in each the errors add:
 
-* together (`Subprotocol.all`, `Guarantees.Composed`): a list accepts where each does and enforces every property.
-  A deployment is the list of the subprotocols it runs, and a period the list of its phases'.
-* behind a verdict (`Subprotocol.behind`, `Guarantees.Stands`): a verdict that is sound for a subprotocol's verdict
-  enforces its property. An outer proof that an inner verifier accepted is such a verdict, and so is a release by
-  the ZK server.
+* together (`Narrowing.all`, `Guarantees.Composed`): a list accepts where each does and admits what all do. A
+  deployment is the list of the subprotocols it runs, and a period the list of its phases'.
+* behind a verdict (`Narrowing.behind`, `Guarantees.Stands`): a verdict that is sound for a subprotocol's verdict
+  enforces its admissible set. An outer proof that an inner verifier accepted is such a verdict, and so is a release
+  by the ZK server.
 * on a sample (`Guarantees.Sampled`): a check of the sampled units, of a computation fixed before the sample, is a
   guarantee about all the units: those that are wrong are a set the sample would have hit.
-* weakened (`Verity.Sound.mono`): a stricter verdict, a larger property, a larger error. An amount read off a
-  property is one.
+* weakened (`Verity.Sound.mono`): a stricter verdict, a larger set, a larger error. An amount read off an
+  admissible set is one.
 
-The argument is `Guarantees.Argument`: where a subprotocol enforces its property and no feasible computation with
-that property is prohibited, the verifier accepts a computation that is feasible and prohibited with probability at
+The argument is `Guarantees.Argument`: where a subprotocol enforces its admissible set and no feasible computation
+it admits is prohibited, the verifier accepts a computation that is feasible and prohibited with probability at
 most the error. Its dual is `Guarantees.Passes`: a developer each subprotocol of a list rejects with some
 probability is rejected by the list with at most their sum.
 
 Nothing here names a subprotocol, a hardware or a prohibited computation. `Definitions.Model` gives `H`, `B` and the
-properties that exclude `B` on `H`, and `Definitions.System` the subprotocols that enforce them.
+sets that exclude `B` on `H`, and `Definitions.System` the subprotocols that enforce them.
 
-An attester is a subprotocol (`Subprotocol.attester`): its property is that its record is what it observed of the
-computation, and that it enforces it is the trust in the device. A deployment with no attester has none in its
-list.
+An attester is a subprotocol (`Narrowing.attester`): it admits the computations of which its record is what it
+observed, and that it enforces this is the trust in the device. A deployment with no attester has none in its list.
 -/
 
 @[expose] public section
@@ -43,59 +45,60 @@ namespace Verity
 
 open scoped ENNReal
 
-/-- **A subprotocol** at its public parameters, on a run's outcomes `α`, about computations `C`. -/
-structure Subprotocol (α : Type) (C : Type*) where
+/-- **A narrowing**: what a subprotocol at its public parameters is to the argument, on a run's outcomes `α` and
+about computations `C`. -/
+structure Narrowing (α : Type) (C : Type*) where
   /-- its verdict at an outcome -/
   accept : α → Prop
-  /-- the computations it enforces at an outcome -/
-  property : α → Set C
+  /-- its admissible set: the computations it admits at an outcome -/
+  admissible : α → Set C
   /-- its error -/
   error : ℝ≥0∞
 
-namespace Subprotocol
+namespace Narrowing
 
 variable {α : Type} {C : Type*}
 
-/-- **The subprotocol enforces its property** in the run `g`, with `world a` the computation behind the outcome `a`:
-the run is sound for "the computation is in the property" where the subprotocol accepts, with its error. -/
-abbrev Enforces (p : Subprotocol α C) (g : Game α) (world : α → C) : Prop :=
-  Sound g p.accept (fun a => world a ∈ p.property a) p.error
+/-- **The subprotocol enforces its admissible set** in the run `g`, with `world a` the computation behind the
+outcome `a`: the run is sound for "the computation is admitted" where the subprotocol accepts, with its error. -/
+abbrev Enforces (p : Narrowing α C) (g : Game α) (world : α → C) : Prop :=
+  Sound g p.accept (fun a => world a ∈ p.admissible a) p.error
 
-/-- **Subprotocols run together**: the list accepts where each of its subprotocols does, enforces every one's
-property, and its error is theirs added. The empty list accepts everything and enforces nothing. -/
-def all (ps : List (Subprotocol α C)) : Subprotocol α C where
+/-- **Subprotocols run together**: the list accepts where each of its subprotocols does, admits what all of them
+admit, and its error is theirs added. The empty list accepts every outcome and admits every computation. -/
+def all (ps : List (Narrowing α C)) : Narrowing α C where
   accept a := ∀ p ∈ ps, p.accept a
-  property a := {M | ∀ p ∈ ps, M ∈ p.property a}
+  admissible a := {M | ∀ p ∈ ps, M ∈ p.admissible a}
   error := (ps.map (·.error)).sum
 
-/-- **The subprotocol behind a verdict**: `accept'` in place of its verdict, the same property, and to its error
-added the error `κ` with which `accept'` is sound for its verdict. -/
-def behind (p : Subprotocol α C) (accept' : α → Prop) (κ : ℝ≥0∞) : Subprotocol α C :=
-  ⟨accept', p.property, κ + p.error⟩
+/-- **The subprotocol behind a verdict**: `accept'` in place of its verdict, the same admissible set, and to its
+error added the error `κ` with which `accept'` is sound for its verdict. -/
+def behind (p : Narrowing α C) (accept' : α → Prop) (κ : ℝ≥0∞) : Narrowing α C :=
+  ⟨accept', p.admissible, κ + p.error⟩
 
 /-- **An attester**: an auditor's device that observes `obs M` of the computation `M`. `record a` is what the
-verifier reads of it at the outcome `a`, and `accept` the verifier's check of that record. Its property is that the
-record is the observation. -/
-def attester {R : Type*} (accept : α → Prop) (obs : C → R) (record : α → R) (error : ℝ≥0∞) : Subprotocol α C :=
+verifier reads of it at the outcome `a`, and `accept` the verifier's check of that record. It admits the
+computations of which the record is the observation. -/
+def attester {R : Type*} (accept : α → Prop) (obs : C → R) (record : α → R) (error : ℝ≥0∞) : Narrowing α C :=
   ⟨accept, fun a => {M | obs M = record a}, error⟩
 
-end Subprotocol
+end Narrowing
 
 namespace Guarantees
 
-/-- **Subprotocols that each enforce their property enforce them together, with the errors added.** In one run `g`,
-with `world a` the computation behind the outcome `a`: where each subprotocol of `ps` enforces its property, the
-verifier accepts for all of them an outcome whose computation is outside one of their properties with probability
-at most their errors' sum. -/
+/-- **Subprotocols that each enforce their admissible set enforce them together, with the errors added.** In one
+run `g`, with `world a` the computation behind the outcome `a`: where each subprotocol of `ps` enforces its
+admissible set, the verifier accepts for all of them an outcome whose computation one of them does not admit with
+probability at most their errors' sum. -/
 def Composed : Prop :=
-  ∀ {α : Type} {C : Type*} (g : Game α) (world : α → C) (ps : List (Subprotocol α C)),
-    (∀ p ∈ ps, p.Enforces g world) → (Subprotocol.all ps).Enforces g world
+  ∀ {α : Type} {C : Type*} (g : Game α) (world : α → C) (ps : List (Narrowing α C)),
+    (∀ p ∈ ps, p.Enforces g world) → (Narrowing.all ps).Enforces g world
 
-/-- **A verdict that is sound for a subprotocol's verdict enforces its property.** Where the run is sound for "`p`
-accepts" under the verdict `accept'` with error `κ`, and `p` enforces its property, `p` behind `accept'` does, with
-the errors added. -/
+/-- **A verdict that is sound for a subprotocol's verdict enforces its admissible set.** Where the run is sound for
+"`p` accepts" under the verdict `accept'` with error `κ`, and `p` enforces its admissible set, `p` behind `accept'`
+does, with the errors added. -/
 def Stands : Prop :=
-  ∀ {α : Type} {C : Type*} (g : Game α) (world : α → C) (p : Subprotocol α C) (accept' : α → Prop) (κ : ℝ≥0∞),
+  ∀ {α : Type} {C : Type*} (g : Game α) (world : α → C) (p : Narrowing α C) (accept' : α → Prop) (κ : ℝ≥0∞),
     Sound g accept' p.accept κ → p.Enforces g world → (p.behind accept' κ).Enforces g world
 
 /-- **A check of a sample is a guarantee about every unit.** The run: the developer commits (`g`, with outcome `a`),
@@ -110,21 +113,21 @@ def Sampled : Prop :=
     ∀ δ, Sound (g.bind fun a => .coin L.Ω fun ω => (check a ω).map fun b => (a, ω, b))
       (fun x => accept x.1 x.2.1 x.2.2) (fun x => δ < L.missProb (bad x.1)) (δ + ε)
 
-/-- **The security argument**: `M ∈ H ∧ M ∈ p.property → M ∉ B`, over a run. Where the subprotocol `p` enforces its
-property and, at every outcome, no computation in `H` with that property is in `B`, the verifier accepts an outcome
-whose computation is in `H` and in `B` with probability at most `p`'s error. `H` is the feasible computations and
-`B a` the prohibited ones at the outcome `a`. -/
+/-- **The security argument**: `M ∈ H ∧ M ∈ p.admissible → M ∉ B`, over a run. Where the subprotocol `p` enforces
+its admissible set and, at every outcome, no computation in `H` that `p` admits is in `B`, the verifier accepts an
+outcome whose computation is in `H` and in `B` with probability at most `p`'s error. `H` is the feasible
+computations and `B a` the prohibited ones at the outcome `a`. -/
 def Argument : Prop :=
-  ∀ {α : Type} {C : Type*} (g : Game α) (world : α → C) (p : Subprotocol α C) (H : Set C) (B : α → Set C),
-    p.Enforces g world → (∀ a, ∀ M ∈ p.property a, M ∈ H → M ∉ B a) →
+  ∀ {α : Type} {C : Type*} (g : Game α) (world : α → C) (p : Narrowing α C) (H : Set C) (B : α → Set C),
+    p.Enforces g world → (∀ a, ∀ M ∈ p.admissible a, M ∈ H → M ∉ B a) →
     Sound g p.accept (fun a => world a ∈ H → world a ∉ B a) p.error
 
 /-- **A developer each subprotocol passes, the list passes.** A strategy `honest` that each subprotocol `p` of `ps`
 rejects with probability at most `η p` is rejected by the list with probability at most their sum. -/
 def Passes : Prop :=
-  ∀ {α : Type} {C : Type*} (g : Game α) (honest : g.Strategy) (ps : List (Subprotocol α C))
-    (η : Subprotocol α C → ℝ≥0∞), (∀ p ∈ ps, Game.prob (fun a => ¬ p.accept a) g honest ≤ η p) →
-    Game.prob (fun a => ¬ (Subprotocol.all ps).accept a) g honest ≤ (ps.map η).sum
+  ∀ {α : Type} {C : Type*} (g : Game α) (honest : g.Strategy) (ps : List (Narrowing α C))
+    (η : Narrowing α C → ℝ≥0∞), (∀ p ∈ ps, Game.prob (fun a => ¬ p.accept a) g honest ≤ η p) →
+    Game.prob (fun a => ¬ (Narrowing.all ps).accept a) g honest ≤ (ps.map η).sum
 
 end Guarantees
 

@@ -1,7 +1,7 @@
 module
 
 public import Definitions.System.Run
-public import Proofs.Model.Subprotocol
+public import Proofs.Model.Argument
 public import Proofs.Slowdown.Secure
 
 /-!
@@ -9,7 +9,7 @@ public import Proofs.Slowdown.Secure
 
 `TrainingBounded` is `Secure` at the shared amounts the policy's clause gives. `SystemSecure` is the security
 argument (`Argument`) at the subprotocols together (`Composed`), with `TrainingBounded` as its exclusion, and
-`RemoteSecure` is `SystemSecure` at the bound of a frame whose every window is missed (`bound_of_missed`).
+`WorkSecure` is `SystemSecure` at the bound of a frame whose every window is missed (`bound_of_missed`).
 -/
 
 @[expose] public section
@@ -24,11 +24,11 @@ theorem TrainingBounded : Guarantees.TrainingBounded := by
 
 theorem SystemSecure : Guarantees.SystemSecure := by
   intro L E _ _ α g world ps F x_s x_b x_w y_b hw tb sh Y hOn htb hY henf hD
-  exact Verity.SecurityProofs.Argument g world (Subprotocol.all ps) (H hw) (fun a => Prohibited F tb (Y a))
+  exact Verity.SecurityProofs.Argument g world (Narrowing.all ps) (H hw) (fun a => Prohibited F tb (Y a))
     (Verity.SecurityProofs.Composed g world ps henf)
     (fun a M hM hH => TrainingBounded F _ _ _ _ hw tb sh (Y a) hOn htb (hY a) M hH (hD a M hM hH).1 (hD a M hM hH).2)
 
-theorem RemoteSecure : Guarantees.RemoteSecure := by
+theorem WorkSecure : Guarantees.WorkSecure := by
   intro L E _ _ α g world ps F x_w hw tb sh Y hOn htb hF hY henf hD
   refine SystemSecure g world ps F (fun _ => 0) (fun _ => 0) x_w (fun _ => 0) hw tb sh Y hOn htb
     (fun a => ⟨fun h => absurd hF h, by rw [bound_of_missed F hw hF]; exact hY a⟩) henf fun a M hM hH =>

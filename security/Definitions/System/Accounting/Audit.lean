@@ -3,7 +3,7 @@ module
 public import Definitions.Certifier.Bridge
 public import Definitions.Compose.Joint
 public import Definitions.Model.Computation
-public import Definitions.Model.Subprotocol
+public import Definitions.Model.Argument
 
 /-!
 # An audited run (trusted)
@@ -14,7 +14,7 @@ run is that joint audit with what the machines did at each value of the coins: t
 run induces on the device, so what an audit says of an account's charge it says of the gates charged to that account,
 and those gates are the declared circuit's (`Audited.computation`).
 
-Each audit is a subprotocol on the audits' coins (`Audited.subprotocol`): its verdict, a set of computations at each
+Each audit is a narrowing on the audits' coins (`Audited.narrowing`): its verdict, a set of computations at each
 value of the coins, and its error.
 -/
 
@@ -56,8 +56,8 @@ abbrev computation (res : Resource) (ω : ΩW × ΩQ × ΩS) : Computation L E :
 
 /-- **The audit of the resource `res` as a subprotocol**, enforcing the computations `D ω` at the coins `ω` with
 error `ε`. -/
-def subprotocol (res : Resource) (D : ΩW × ΩQ × ΩS → Set (Computation L E)) (ε : ℝ) :
-    Subprotocol (ΩW × ΩQ × ΩS) (Computation L E) :=
+def narrowing (res : Resource) (D : ΩW × ΩQ × ΩS → Set (Computation L E)) (ε : ℝ) :
+    Narrowing (ΩW × ΩQ × ΩS) (Computation L E) :=
   ⟨au.audit.accepts res, D, ENNReal.ofReal ε⟩
 
 end Audited

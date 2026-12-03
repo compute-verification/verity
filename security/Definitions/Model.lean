@@ -8,27 +8,31 @@ public import Definitions.Model.Bad
 public import Definitions.Model.Bound
 public import Definitions.Model.Witness
 public import Definitions.Model.Secure
-public import Definitions.Model.Subprotocol
+public import Definitions.Model.Argument
 
 /-!
 # The model (trusted)
 
 What Verity bounds, with no subprotocol named: the files here change with the hardware or with what is assumed of
-machine learning, and with nothing else. Security is `𝓗 ∩ 𝒜 ∩ ℬ = ∅`: no computation is feasible on the hardware,
-consistent with the amounts the subprotocols establish, and prohibited. Each set is a predicate on a computation
-alone, at public parameters, and none reads another.
+machine learning, and with nothing else. Security is that no computation is feasible on the hardware, admitted by
+every subprotocol and prohibited: `𝓗 ∩ 𝒜 ∩ ℬ = ∅`, with `𝒜` what the subprotocols' admissible sets give, the
+amounts and what a reference training algorithm shares with the declared circuit. Each set is a predicate on a
+computation alone, at public parameters, and none reads another.
 
+* `Argument`: the security argument for any sets of computations, the form a subprotocol's guarantee has, and
+  the four ways guarantees are built from guarantees.
 * `Computation`: a computation, everything the machines did, and the frame of servers and windows it is measured at.
-* `Amounts`: `𝒜`, the computations consistent with the amounts, one clause for each amount at each window.
 * `Hardware`: `𝓗`, the computations a hardware can run.
+* `Amounts`: the computations consistent with the amounts the audits account for, one clause for each amount at
+  each window.
 * `Training`: a training bound, the one place an assumption about machine learning enters.
-* `Bad`: `ℬ`, the computations that hold a reference training algorithm of more than a count.
-* `Bound`: the bound on training, a function of the hardware, the training bound and the amounts.
-* `Secure`: the model's statement, `M ∈ 𝓗 ∧ M ∈ 𝒜 → M ∉ ℬ` at a count at least the bound, with its witnesses at the
-  instance of `Witness`.
-* `Subprotocol`: the form a subprotocol's guarantee has, and that subprotocols run together enforce every one's
-  property with their errors added.
+* `Bad`: `ℬ`, the computations that hold a reference training algorithm of more than a count, and the computations
+  in which such an algorithm shares at most given amounts with the declared circuit.
+* `Bound`: the bound on training, a function of the hardware, the amounts, the training bound and the shared
+  amounts. It is the calculator: an application is a choice of these parameters.
+* `Secure`: the model's statement, at a count at least the bound (`Secure`, `TrainingBounded`), with its witnesses
+  at the instance of `Witness`.
 
-`Definitions.System` holds each subprotocol: the amount it establishes at its public parameters, its error, and the
-statement that it does.
+`Definitions.System` holds each subprotocol: what it admits at its public parameters, its error, and the statement
+that it enforces it.
 -/
