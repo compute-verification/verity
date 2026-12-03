@@ -31,9 +31,10 @@ computation alone, at public parameters, and none reads another.
 * `Bound`: the bound on training, a function of the hardware, the amounts, the training bound and the shared
   amounts: a limit of the hardware less the amount accounted for of it, with what is shared. It is the calculator:
   an application is a choice of these parameters.
-* `Secure`: the model's statements, at a count at least the bound (`Secure`, `TrainingBounded`) and, where work is
-  all that is accounted for, at the compute rate alone (`WorkBounded`), with the witnesses at the instance of
-  `Witness`.
+* `Secure`: the model's statements, each at the clauses of `𝓗` it reads: at a count at least the bound (`Secure`,
+  `TrainingBounded`); where work is all that is accounted for, at the compute rate alone (`WorkBounded`); and where
+  the memory and bandwidth audits cover every window, at the other three (`MemoryBounded`). The witnesses are at
+  the instance of `Witness`.
 
 `Definitions.System` holds each subprotocol: what it admits at its public parameters, its error, and the statement
 that it enforces it.

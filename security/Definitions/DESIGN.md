@@ -68,20 +68,20 @@ the limit less the amount, with what a reference training algorithm shares with 
 | `DeliveredWithin` | the links, `b` a tick | bits delivered, `DeliveredAtLeast`, of the `y_b` that entered, `DeliveredAtMost` | `min(b·ω, y_b) − x_b + o_b` bits |
 | `Causal` | latency | | the order of what a window reads |
 
-A statement assumes the clauses it reads, and the model has two.
+A statement assumes the clauses it reads. Each has the form `M ∈ clauses of 𝓗 ∧ M ∈ clauses of 𝒜 ∧
+M ∈ SharesAtMost(sh) → M ∉ ℬ(Y)`, and the model has three.
 
-~~~text
-WorkBounded      M ∈ WorkWithin(hw) ∧ M ∈ WorkAtLeast(x_w) ∧ M ∈ SharesAtMost(sh)  →  M ∉ ℬ(Y)   Y ≥ the unaccounted work
-TrainingBounded  M ∈ 𝓗(hw)          ∧ M ∈ 𝒜(x)             ∧ M ∈ SharesAtMost(sh)  →  M ∉ ℬ(Y)   Y ≥ bound(hw, x, tb, sh)
-~~~
+| Statement | Clauses of `𝓗` | Clauses of `𝒜` | About machine learning | `Y` at least |
+| --- | --- | --- | --- | --- |
+| `WorkBounded` | compute | work | nothing | the unaccounted work |
+| `MemoryBounded` | latency, memory, the links | bits held, delivered and entered | the training bound `tb` | `tb`'s count at the unaccounted bits |
+| `TrainingBounded` | all four | all | the training bound `tb` | `Frame.bound`: the second over the windows the memory and bandwidth audits cover, the first over those they miss |
 
-`WorkBounded` assumes the compute rate and nothing about machine learning: a counted multiplication is a unit of
-work, whatever the algorithm. `TrainingBounded` assumes all four clauses and one thing about machine learning, the
-training bound `tb` (`Training.Holds`), which turns the bits a window reads into the multiplications it holds.
-`Frame.bound` is the calculator: the training bound's count at the unaccounted bits (`Frame.unaccounted`) over the
-windows the memory and bandwidth audits cover, and the unaccounted work (`Frame.unaccountedWork`) over those they
-miss. `Secure`, which `TrainingBounded` is at the shared amounts, and `WorkBounded` each have witnesses at one small
-run: the premises hold together, and the statement is false with any one of them dropped.
+`WorkBounded` assumes nothing about machine learning: a counted multiplication is a unit of work, whatever the
+algorithm. The other two assume one thing, the training bound `tb` (`Training.Holds`), which turns the bits a window
+reads into the multiplications it holds. `MemoryBounded` reads nothing of compute. `Frame.bound` is the calculator.
+`Secure`, which `TrainingBounded` is at the shared amounts, and `WorkBounded` each have witnesses at one small run:
+the premises hold together, and the statement is false with any one of them dropped.
 
 | Input | Set | Established by |
 | --- | --- | --- |

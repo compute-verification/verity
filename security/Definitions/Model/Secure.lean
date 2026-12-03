@@ -14,9 +14,11 @@ prohibited ones (`Definitions.Model.Bad`), at a count at least the bound on trai
 `TrainingBounded` is the same with what a reference training algorithm shares with the declared circuit as a
 fourth set, the policy's clause of what is enforced, and `ℬ` whatever is shared: `𝓗 ∩ 𝒜 ∩ SharesAtMost ∩ ℬ = ∅`.
 
-`WorkBounded` is the statement where work is all that is accounted for. It reads one clause of `𝓗`, the compute
-rate, and one of `𝒜`, work, and asks nothing of the training bound: `WorkWithin ∩ WorkAtLeast ∩ SharesAtMost ∩ ℬ = ∅`
-at a count at least the unaccounted work.
+A statement assumes the clauses of `𝓗` it reads. `WorkBounded` is the statement where work is all that is accounted
+for. It reads one clause of `𝓗`, the compute rate, and one of `𝒜`, work, and asks nothing of the training bound:
+`WorkWithin ∩ WorkAtLeast ∩ SharesAtMost ∩ ℬ = ∅` at a count at least the unaccounted work. `MemoryBounded` is the
+statement where the memory and bandwidth audits cover every window. It reads the other three clauses, latency,
+memory and the links, and nothing of compute, at a count at least the training bound's at the unaccounted bits.
 
 `Secure` is of the lock's `exclusion` kind, and has its witnesses at the run of `Definitions.Model.Witness`,
 listed under the lock's `witnesses`:
@@ -86,6 +88,23 @@ def WorkBounded : Prop :=
     (hw : ResourceAccounting.Hardware L E) (tb : Training) (sh : Shared) (Y : ℝ), F.On hw →
     F.missed = Finset.univ → (F.unaccountedWork hw Finset.univ x_w sh : ℝ) ≤ Y →
     ∀ M : Computation L E, M ∈ WorkWithin hw → (∀ i j, M ∈ WorkAtLeast F i j (x_w i j)) →
+      M ∈ SharesAtMost F tb sh → M ∉ Prohibited F tb Y
+
+/-- **No computation is within the latencies, memory and links, accounted for in bits, apart from training and
+prohibited**, where the memory and bandwidth audits cover every window of the frame `F`. At amounts `x_s`, `x_b` and
+`y_b`, a hardware `hw` the frame's servers are locations of, a training bound `tb` that holds and is defined at the
+unaccounted bits (`F.unaccounted`), shared amounts `sh` and a count `Y` at least the training bound's count at those
+bits over the frame's windows: a computation causal at the hardware's latencies and within its memory and its links,
+whose declared circuit holds at least `x_s` bits and is delivered at least `x_b` of at most `y_b` at each window, and
+in which every reference training algorithm shares at most `sh` with the declared circuit holds no reference
+training algorithm of more than `Y` counted multiplications. It reads nothing of the hardware's compute. -/
+def MemoryBounded : Prop :=
+  ∀ {L E : Type*} [Fintype E] [DecidableEq L] (F : Frame L) (x_s x_b y_b : ℕ)
+    (hw : ResourceAccounting.Hardware L E) (tb : Training) (sh : Shared) (Y : ℝ), F.On hw → tb.Holds →
+    F.missed = ∅ → tb.Valid (F.unaccounted hw x_s x_b y_b sh : ℕ) →
+    tb.bound (F.n * F.cuts.J) (F.unaccounted hw x_s x_b y_b sh : ℕ) ≤ Y →
+    ∀ M : Computation L E, M ∈ Causal hw → M ∈ HeldWithin hw → M ∈ DeliveredWithin hw →
+      (∀ i j, M ∈ HeldAtLeast F i j x_s ∧ M ∈ DeliveredAtLeast F i j x_b ∧ M ∈ DeliveredAtMost F i j y_b) →
       M ∈ SharesAtMost F tb sh → M ∉ Prohibited F tb Y
 
 /-- **`Secure`'s premises hold together** at the run with every gate the declared circuit's, on the hardware of

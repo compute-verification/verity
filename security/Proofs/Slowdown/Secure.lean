@@ -166,23 +166,36 @@ theorem fit_holds (p : Recipe) : (Training.fit p).Holds := by
   rw [le_div_iff₀' hc]
   linarith
 
-theorem Secure : Guarantees.Secure := by
+open Classical in
+/-- **A reference training algorithm's counted multiplications, by window**: at most the training bound's count at
+the unaccounted bits over the windows the memory and bandwidth audits cover, with those placed in the windows they
+miss. It reads of the hardware its latencies, memory and links, and nothing of its compute. -/
+theorem card_le_covered_add_missed {L E : Type*} [Fintype E] [DecidableEq L] (F : Frame L) (x_s x_b y_b : ℕ)
+    (hw : Hardware L E) (tb : Training) (sh : Shared) (hOn : F.On hw) (htb : tb.Holds)
+    (hvalid : F.missed ≠ univ → tb.Valid (F.unaccounted hw x_s x_b y_b sh : ℕ)) (M : Computation L E)
+    (hC : M ∈ Causal hw) (hMem : M ∈ HeldWithin hw) (hL : M ∈ DeliveredWithin hw)
+    (hA : ∀ i j, finProdFinEquiv (i, j) ∉ F.missed →
+      M ∈ HeldAtLeast F i j x_s ∧ M ∈ DeliveredAtLeast F i j x_b ∧ M ∈ DeliveredAtMost F i j y_b)
+    {c : RegisteredCircuit} {emb : Containment c.D (M.circuit F).D} {T : Threading c}
+    {start : Fin T.m → Fin (F.n * F.cuts.J)} (hT : Trains F M tb sh c emb T start) :
+    (T.M.card : ℝ) ≤ tb.bound (F.n * F.cuts.J - F.missed.card) (F.unaccounted hw x_s x_b y_b sh : ℕ) +
+      ((T.M.filter fun g => ∃ i j, finProdFinEquiv (i, j) ∈ F.missed ∧
+        emb.emb g ∈ M.run.A.region (F.server i) (Set.Ico (F.cuts.τ j.castSucc) (F.cuts.τ j.succ))).card : ℝ) := by
   classical
-  intro L E _ _ F x_s x_b x_w y_b hw tb sh Y hOn htb ⟨hvalid, hY⟩ M
-  rintro ⟨⟨hC, hW, hMem, hL⟩, hA⟩ ⟨c, emb, T, start, hT, hlt⟩
+  have hC : M.run.A.Causal hw.ℓ := hC
+  have hMem : M.run.Memory hw.units hw.M := hMem
+  have hL : M.run.A.Links hw.ends hw.β M.usage.link := hL
   have hω : ∀ j : Fin F.cuts.J, F.cuts.τ j.succ - F.cuts.τ j.castSucc ≤ F.ω := fun j =>
     le_sup (f := F.len) (mem_univ j)
   have hm : ∀ i, hw.M (F.server i) ≤ F.m hw := fun i => le_sup (f := fun i => hw.M (F.server i)) (mem_univ i)
   have hb : ∀ i, linkCapacity hw.ends hw.β (F.server i) ≤ F.b hw := fun i =>
     le_sup (f := fun i => linkCapacity hw.ends hw.β (F.server i)) (mem_univ i)
-  have hΦ : ∀ i, hw.compute (F.server i) ≤ F.Φ hw := fun i =>
-    le_sup (f := fun i => hw.compute (F.server i)) (mem_univ i)
   have hS : ∀ (i : Fin F.n) (j : Fin F.cuts.J), finProdFinEquiv (i, j) ∉ F.missed →
       (readsIn (M.run.A.declaration (univ.biUnion F.server) F.t M.registered M.registered_input)
         (M.run.A.region (F.server i) (Set.Ico (F.cuts.τ j.castSucc) (F.cuts.τ j.succ)))
         ((c.θᶜ).map ⟨emb.emb, emb.emb_inj⟩) : ℝ) ≤ ((F.unaccounted hw x_s x_b y_b sh : ℕ) : ℝ) := by
     intro i j hu
-    obtain ⟨hxs, hxb, hyb⟩ := (hA i j).1 hu
+    obtain ⟨hxs, hxb, hyb⟩ := hA i j hu
     have hτ : F.cuts.τ j.succ ≤ F.t := (F.cuts.mono (Fin.le_last _)).trans F.cuts.last.le
     have hrs : M.run.A.stateIn (F.server i) (F.cuts.τ j.castSucc) M.declaredᶜ ≤ F.m hw - x_s :=
       state_outside ((hMem _ (hOn i) _).trans (hm i)) M.declared hxs
@@ -225,11 +238,6 @@ theorem Secure : Guarantees.Secure := by
       rw [hempty, hF, card_univ, Fintype.card_fin, Nat.sub_self, tb.bound_zero]
       simp
     · exact htb T (pull emb P) F.missed start _ (hvalid hF) (hT.prem _ hQ) hread
-  have hcount : _ ≤ F.unaccountedWork hw F.missed (fun _ _ => x_w) sh :=
-    card_missed_le M.run.A F.n F.server M.registered M.registered_input F.t F.cuts hw.compute
-      M.usage.π (F.Φ hw) (fun _ _ => x_w) sh.o_w M.declared c emb T F.missed hW hOn hΦ hT.load
-      (fun i j hu => (hA i j).2 hu)
-      hT.shared_work
   have hsplit : T.M.card ≤ (T.M.filter fun g => ∀ j ∈ F.missed, g ∉ (pull emb P).gates j).card +
       (T.M.filter fun g => ∃ i j, finProdFinEquiv (i, j) ∈ F.missed ∧
         emb.emb g ∈ M.run.A.region (F.server i) (Set.Ico (F.cuts.τ j.castSucc) (F.cuts.τ j.succ))).card := by
@@ -240,10 +248,23 @@ theorem Secure : Guarantees.Secure := by
       obtain ⟨u, hu, hgu⟩ := h
       obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective u
       exact mem_union_right _ (mem_filter.2 ⟨hg, i, j, hu, (hQ i j g).1 hgu⟩)
+  exact (Nat.cast_le.2 hsplit).trans (by rw [Nat.cast_add]; exact add_le_add hcov le_rfl)
+
+theorem Secure : Guarantees.Secure := by
+  classical
+  intro L E _ _ F x_s x_b x_w y_b hw tb sh Y hOn htb ⟨hvalid, hY⟩ M
+  rintro ⟨⟨hC, hW, hMem, hL⟩, hA⟩ ⟨c, emb, T, start, hT, hlt⟩
+  have hΦ : ∀ i, hw.compute (F.server i) ≤ F.Φ hw := fun i =>
+    le_sup (f := fun i => hw.compute (F.server i)) (mem_univ i)
+  have hcount : _ ≤ F.unaccountedWork hw F.missed (fun _ _ => x_w) sh :=
+    card_missed_le M.run.A F.n F.server M.registered M.registered_input F.t F.cuts hw.compute
+      M.usage.π (F.Φ hw) (fun _ _ => x_w) sh.o_w M.declared c emb T F.missed hW hOn hΦ hT.load
+      (fun i j hu => (hA i j).2 hu)
+      hT.shared_work
   have h2 : (T.M.card : ℝ) ≤ F.bound hw x_s x_b x_w y_b tb sh := by
     unfold Frame.bound
-    exact (Nat.cast_le.2 (hsplit.trans (Nat.add_le_add_left hcount _))).trans
-      (by rw [Nat.cast_add]; exact add_le_add hcov le_rfl)
+    exact (card_le_covered_add_missed F x_s x_b y_b hw tb sh hOn htb hvalid M hC hMem hL (fun i j => (hA i j).1)
+      hT).trans (add_le_add le_rfl (Nat.cast_le.2 hcount))
   exact absurd (h2.trans hY) (not_le.2 hlt)
 
 /-- The links of a computation within their capacities deliver to a window's server at most `b ω` bits. -/

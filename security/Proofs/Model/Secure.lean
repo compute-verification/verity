@@ -9,7 +9,8 @@ public import Proofs.Slowdown.Secure
 `TrainingBounded` is `Secure` at the shared amounts the policy's clause gives. `WorkBounded` reads the compute rate
 alone: every counted multiplication of a reference training algorithm is placed in a window of the frame, and each
 window holds at most the unaccounted work (`card_missed_le`), so no partition of the algorithm and no training bound
-is needed.
+is needed. `MemoryBounded` is the covered windows' half of `Secure`'s proof (`card_le_covered_add_missed`) where no
+window is missed, which reads nothing of compute.
 -/
 
 @[expose] public section
@@ -49,5 +50,17 @@ theorem WorkBounded : Guarantees.WorkBounded := by
   have h2 : (T.M.card : ℝ) ≤ Y :=
     (Nat.cast_le.2 ((card_le_card hall).trans hcount)).trans (by rw [hF]; exact hY)
   exact absurd h2 (not_le.2 hlt)
+
+theorem MemoryBounded : Guarantees.MemoryBounded := by
+  classical
+  intro L E _ _ F x_s x_b y_b hw tb sh Y hOn htb hF hvalid hY M hC hMem hL hA hS ⟨sh', c, emb, T, start, hT', hlt⟩
+  have h := card_le_covered_add_missed F x_s x_b y_b hw tb sh hOn htb (fun _ => hvalid) M hC hMem hL
+    (fun i j _ => hA i j) (hS sh' c emb T start hT')
+  have h0 : (T.M.filter fun g => ∃ i j, finProdFinEquiv (i, j) ∈ F.missed ∧
+      emb.emb g ∈ M.run.A.region (F.server i) (Set.Ico (F.cuts.τ j.castSucc) (F.cuts.τ j.succ))) = ∅ :=
+    filter_eq_empty_iff.2 fun g _ ⟨i, j, hu, _⟩ => by simp [hF] at hu
+  have h1 : (T.M.card : ℝ) ≤ tb.bound (F.n * F.cuts.J) (F.unaccounted hw x_s x_b y_b sh : ℕ) := by
+    simpa [h0, hF] using h
+  exact absurd (h1.trans hY) (not_le.2 hlt)
 
 end Slowdown.SecurityProofs
