@@ -1,14 +1,17 @@
 # The hardware model and the security statement: design
 
-`security/Definitions/Slowdown/Security.lean` holds the three sets of the security argument, and
-`security/Definitions/Slowdown/Guarantees/Secure.lean` its one statement, `Slowdown.Guarantees.Secure`: at a frame
-`F`, `M ∈ H hw ∧ M ∈ A F x_s x_b x_w y_b → M ∉ B F tb sh Y`, for every hardware `hw` the frame's servers are locations
+`security/Definitions/Model` holds the sets of the security argument, `H` (`Hardware.lean`), `A` (`Amounts.lean`)
+and `B` (`Bad.lean`), and `Secure.lean` its statement, `Slowdown.Guarantees.Secure`: at a frame `F`,
+`M ∈ H hw ∧ M ∈ A F x_s x_b x_w y_b → M ∉ B F tb sh Y`, for every hardware `hw` the frame's servers are locations
 of, every training bound `tb` that holds and every count `Y` at least its count on the frame and that hardware
 (`Frame.bound`). `A` and `B` read the frame and nothing of the hardware, so a run establishes `M ∈ A` once, and
-`Secure` is applied to it afterwards at each hardware and each training bound one asks about.
-`security/Definitions/Slowdown/Guarantees/Run.lean` holds the statements over a run's coins, `RunAccounted`, which is
-what a run establishes, `RunSecure`, which is `Secure` applied to it, and `RunComplete`. This file says why the hardware model `H` has the clauses it
-has, what it takes from an H100's card, what the statements over a run say, and what they do not give.
+`Secure` is applied to it afterwards at each hardware and each training bound one asks about. `TrainingBounded` is
+`Secure` with what a reference training algorithm shares with the declared circuit as a set of its own
+(`SharesAtMost`), and the prohibited set whatever is shared (`Prohibited`).
+`security/Definitions/System/Run.lean` holds the statements over a run: `SystemSecure`, at any list of
+subprotocols, and `RunAccounted`, `RunSecure` and `RunComplete`, with one slot for each audit. `../DESIGN.md` is
+the architecture on one page. This file says why the hardware model `H` has the clauses it has, what it takes from
+an H100's card, what the statements with slots say, and what they do not give.
 
 ## The computation and the hardware
 
@@ -153,10 +156,11 @@ processors), the sideband buses, and the limits the firmware sets (the clocks, t
   its deadline, which is not derived from `H`'s latency.
 - **Training.** That a run which trains is in `B` is `Trains`'s premises: the training bound's (`Training.Prem`;
   the fit bound's reach and fit are empirical), and the three `shared` premises, which bound what a reference
-  training algorithm shares with the declared circuit.
+  training algorithm shares with the declared circuit. `SharesAtMost` is those three as a set, which the policy on
+  the declared circuit is to give and no statement yet does.
 - **Units.** `A` counts bits held, and a wipe's guarantee bounds the information that survives it.
-- **The run's slots.** The count's slot has no audit: at a server the network attester counts ingress, and its
-  guarantee is not restated as the slot's premise. The filled slots are at the run of one uniform coin; an audit
+- **The run's slots.** The count's slot has no audit: at a server the network attester counts ingress, and that
+  its record is what the links delivered is the attester's own guarantee (`count`, `CountDelivered`), assumed. The filled slots are at the run of one uniform coin; an audit
   whose guarantee is over an interaction with messages fills its slot at that interaction, which no filler does yet.
 - **Honest acceptance.** `RunComplete` takes each audit's rejection probability at the honest strategy; that an
   honest developer's computation is in `H ∩ A` at nonzero amounts is shown at one small run (`served_mem`), not at a
