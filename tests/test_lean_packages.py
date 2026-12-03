@@ -96,7 +96,7 @@ def test_one_mathlib():
 # their nontrivial witnesses; their honest ones are due with the two-stage layout and the deployed check pinning CheckedUnique;
 # Flock.SecurityProofs.SessionLoopZKAnyDeployed carries its honest one, and its nontrivial one is due with the lemma
 # restated at the deployed session its domain hypothesis fixes
-UNWITNESSED = {"security": 191, "security/Properties": 169, "verity/protocols/proof/flock/verifier": 7}
+UNWITNESSED = {"security": 184, "security/Properties": 165, "verity/protocols/proof/flock/verifier": 7}
 
 
 def test_the_unwitnessed_list_only_shrinks():
@@ -111,7 +111,7 @@ def test_the_unwitnessed_list_only_shrinks():
 #: the count of each lock's `unwitnessed` entries that exempt both witnesses with no reason (a bare hash, or {type_hash,
 #: unfolded_hash}), carried from before {type_hash, why} was the form: each owner gives its guarantee a witness, a
 #: reason or its removal from the listed guarantees
-UNREASONED = {"security": 180, "security/Properties": 150, "verity/protocols/proof/flock/verifier": 7}
+UNREASONED = {"security": 173, "security/Properties": 146, "verity/protocols/proof/flock/verifier": 7}
 
 
 def test_no_exemption_is_written_without_a_reason():
@@ -335,7 +335,7 @@ def test_every_open_conjecture_names_a_test_that_exists():
 #: the 398 premises of the lemmas and completeness theorems the lock stopped listing and the guarantees deleted with the
 #: falsified conjectures they rest on; a renamed or restated premise counts twice, under both texts, until `--update`
 #: drops the one no tree prints
-INLINE = {"security": 829, "security/Properties": 132, "verity/protocols/proof/flock/verifier": 6}
+INLINE = {"security": 793, "security/Properties": 132, "verity/protocols/proof/flock/verifier": 6}
 
 
 def test_the_inline_list_only_shrinks():
