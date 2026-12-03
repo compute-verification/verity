@@ -10,12 +10,13 @@ computations.
 
 | Set | Is | Comes from | Lean |
 | --- | --- | --- | --- |
-| `𝓗`, feasible | what the hardware can run | the data sheet, assumed | `H hw` |
+| `𝓗`, feasible | what the hardware can run | the data sheet, assumed clause by clause | `H hw` |
 | `ℬ`, prohibited | what the auditor wants not to happen | the goal | `Prohibited F tb Y` |
-| `𝒜_p`, admissible | what subprotocol `p` leaves possible | the protocol, proved | `Narrowing.admissible` |
+| `𝒜_p`, admissible | what subprotocol `p` leaves possible | the protocol, enforced with an error | `Narrowing.admissible` |
 
 Security is `𝓗 ∩ ⋂_p 𝒜_p ∩ ℬ = ∅`: no feasible computation that every subprotocol admits is prohibited. It is a
-statement about sets, with no verdict, coin or probability in it.
+statement about sets, with no verdict, coin or probability in it. A set is assumed or enforced, and nothing else
+tells them apart: a deployment is the clauses of `𝓗` it assumes and the list of subprotocols it runs.
 
 ## One guarantee
 
@@ -57,29 +58,41 @@ composes on its own (`Verity.ZkCompiler`, `RecZK`).
 
 ## The model is a calculator
 
-For training, the admissible sets give two things: the amounts the audits account for at each window
-(`A F x_s x_b x_w y_b`: bits held, bits delivered, work, and a count of the bits that entered) and what a reference
-training algorithm shares with the declared circuit (`SharesAtMost F tb sh`). The model's statement is
-`TrainingBounded`:
+Each limit of the hardware is paired with the amount a subprotocol accounts for of it. What is unaccounted for is
+the limit less the amount, with what a reference training algorithm shares with the declared circuit (`sh`).
+
+| Clause of `𝓗` | Limit | Amount, a clause of `𝒜` | Unaccounted for |
+| --- | --- | --- | --- |
+| `WorkWithin` | compute, `Φ` a tick | work, `WorkAtLeast` | `Φ·ticks − x_w + o_w` multiplications a window |
+| `HeldWithin` | memory, `m` | bits held, `HeldAtLeast` | `m − x_s + o_s` bits |
+| `DeliveredWithin` | the links, `b` a tick | bits delivered, `DeliveredAtLeast`, of the `y_b` that entered, `DeliveredAtMost` | `min(b·ω, y_b) − x_b + o_b` bits |
+| `Causal` | latency | | the order of what a window reads |
+
+A statement assumes the clauses it reads, and the model has two.
 
 ~~~text
-M ∈ 𝓗(hw)  ∧  M ∈ 𝒜(x)  ∧  M ∈ SharesAtMost(sh)   →   M ∉ ℬ(Y)      whenever  Y ≥ bound(hw, x, tb, sh)
+WorkBounded      M ∈ WorkWithin(hw) ∧ M ∈ WorkAtLeast(x_w) ∧ M ∈ SharesAtMost(sh)  →  M ∉ ℬ(Y)   Y ≥ the unaccounted work
+TrainingBounded  M ∈ 𝓗(hw)          ∧ M ∈ 𝒜(x)             ∧ M ∈ SharesAtMost(sh)  →  M ∉ ℬ(Y)   Y ≥ bound(hw, x, tb, sh)
 ~~~
 
-`Frame.bound` is the calculator, and each of its inputs is one set's parameter.
+`WorkBounded` assumes the compute rate and nothing about machine learning: a counted multiplication is a unit of
+work, whatever the algorithm. `TrainingBounded` assumes all four clauses and one thing about machine learning, the
+training bound `tb` (`Training.Holds`), which turns the bits a window reads into the multiplications it holds.
+`Frame.bound` is the calculator: the training bound's count at the unaccounted bits (`Frame.unaccounted`) over the
+windows the memory and bandwidth audits cover, and the unaccounted work (`Frame.unaccountedWork`) over those they
+miss.
 
 | Input | Set | Established by |
 | --- | --- | --- |
-| the hardware `hw` | `𝓗` | the data sheet |
+| the hardware `hw` | `𝓗`, by clause | the data sheet |
 | the amounts `x` | `𝒜` | the accounting subprotocols |
 | the shared amounts `sh` | `SharesAtMost` | the policy |
-| the training bound `tb` | | one assumption about machine learning, with its proof (`Training.Holds`) |
+| the training bound `tb` | | one assumption about machine learning, with its proof |
 | the count `Y` | `ℬ` | the result |
 
 A subprotocol a deployment does not run is not in its list, and its amount is zero. With no attester the count is
-the links' capacity (`CountAtCapacity`). With no memory audit every window is missed, and the bound is the work the
-hardware's compute leaves beside the work accounted for (`WorkSecure`, which reads nothing of memory, links or a
-count). An application is a choice of these parameters, and no statement is about one application.
+the links' capacity (`CountAtCapacity`). With no memory audit every window is missed, and the statement is
+`WorkBounded`. An application is a choice of these parameters, and no statement is about one application.
 
 ## The system
 
@@ -91,10 +104,11 @@ count). An application is a choice of these parameters, and no statement is abou
 | Network | `DeliveredAtMost` | `CountDelivered` | the trust in the attester and in where it sits |
 | Policy | `Complying` | `PolicyComplies` | that the circuit the developer declares is the computation's declared circuit |
 
-`SystemSecure` is the argument at any list of them: where each enforces its admissible set, and a feasible
-computation they all admit has the amounts `x` and the shared amounts `sh`, the verifier accepts a feasible
-computation in `ℬ(Y)` with probability at most their errors added. `RunAccounted` and `RunSecure` are the form with
-one slot for each amount at each window.
+`SystemSecure` is the argument at any list of them, with `TrainingBounded`: where each enforces its admissible set,
+and a feasible computation they all admit has the amounts `x` and the shared amounts `sh`, the verifier accepts a
+feasible computation in `ℬ(Y)` with probability at most their errors added. `WorkSecure` is the argument with
+`WorkBounded`, for a list that gives work alone, and its only hardware assumption is the compute rate. `RunAccounted`
+and `RunSecure` are the form with one slot for each amount at each window.
 
 ## What no statement gives
 
@@ -110,5 +124,5 @@ one slot for each amount at each window.
   not yet in, a server with no audit and a period's pooled error are not parameter values.
 - **An attester's guarantee.** That an attester enforces its admissible set is assumed (`trusted-device`), not
   derived from its program.
-- **Honest amounts.** `Passes` is about verdicts. That an honest developer's amounts are near the hardware's limits
-  is shown at one small run.
+- **Honest computations.** `Passes` is about verdicts. No statement says an honest developer's amounts are near the
+  hardware's limits, which is what makes a bound small.
