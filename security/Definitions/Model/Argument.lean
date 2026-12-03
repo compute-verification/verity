@@ -18,15 +18,14 @@ the verifier's coins alone, and a class of developers is a hypothesis on it.
 Guarantees are built from guarantees in five ways, and errors only add:
 
 * together (`Narrowing.all`, `Guarantees.Composed`): a list accepts where each does and admits what all do. A
-  deployment is the list of the subprotocols it runs, and a period the list of its phases'.
+  deployment is the list of the subprotocols it runs, and a monitoring period the list of its epochs'.
 * behind a verdict (`Narrowing.behind`, `Guarantees.Stands`): a verdict that is sound for a subprotocol's verdict
   enforces its admissible set. An outer proof that an inner verifier accepted is such a verdict, and so is a release
   by the ZK server.
-* on a sample (`Guarantees.Sampled`): a check of the sampled units, of a computation fixed before the sample, is a
+* on a sample (`Guarantees.Sampled`): a check of the sample's units, of a computation fixed before the sample, is a
   guarantee about all the units: those that are wrong are a set the sample would have hit.
 * at its own coins (`Guarantees.OwnCoins`): a guarantee over one part's coins, at every value of the others', is
-  one over all the run's coins. An execution phase's guarantee is proved so, and so is one audit's beside the
-  others'.
+  one over all the run's coins. An epoch's guarantee is proved so, and so is one audit's beside the others'.
 * weakened (`Verity.Sound.mono`): a stricter verdict, a larger set, a larger error. An amount read off an
   admissible set is one.
 
@@ -105,10 +104,10 @@ def Stands : Prop :=
     Sound g accept' p.accept κ → p.Enforces g world → (p.behind accept' κ).Enforces g world
 
 /-- **A check of a sample is a guarantee about every unit.** The run: the developer commits (`g`, with outcome `a`),
-which fixes the units `bad a` at which the computation is wrong; the verifier draws a sample of the design `L`; and
-the sampled units are checked (`check a ω`, with the verdict `accept a ω`). Where at every commitment and sample the
-check is sound for "no sampled unit is bad" with error `ε`, the run is sound, at every cutoff `δ`, for "the bad units
-are a set the sample misses with probability more than `δ`", with error `δ + ε`. -/
+which fixes the units `bad a` at which the computation is wrong; the verifier flips the coins of the design `L`; and
+the sample's units are checked (`check a ω`, with the verdict `accept a ω`). Where at every commitment and sample the
+check is sound for "no unit of the sample is bad" with error `ε`, the run is sound, at every cutoff `δ`, for "the bad
+units are a set the sample misses with probability more than `δ`", with error `δ + ε`. -/
 def Sampled : Prop :=
   ∀ {α β U : Type} (g : Game α) (L : SamplingDesign U) (check : α → L.Ω → Game β) (accept : α → L.Ω → β → Prop)
     (bad : α → Finset U) (ε : ℝ≥0∞),

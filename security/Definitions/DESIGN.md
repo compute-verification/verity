@@ -29,17 +29,17 @@ The argument (`Verity.Guarantees.Argument`): a subprotocol that enforces `𝒜`,
 feasible and prohibited computation with probability at most its error. Its dual (`Passes`): a developer each
 subprotocol rejects with some probability is rejected with at most their sum.
 
-## Five laws
+## Five rules
 
-Guarantees are built from guarantees in five ways, and errors only add. Every layer is one of them: a layer is a
-compiler, which takes a guarantee and returns one.
+Guarantees are built from guarantees in five ways, and errors only add. Every layer has the shape of one of them: a
+layer is a compiler, which takes a guarantee and returns one.
 
-| Law | Statement | The layers that are it |
+| Rule | Statement | The layers of its shape |
 | --- | --- | --- |
-| Together | `Composed`: a list accepts where each does and admits what all admit | a deployment's subprotocols; a monitoring period's execution phases |
+| Together | `Composed`: a list accepts where each does and admits what all admit | a deployment's subprotocols; a monitoring period's epochs |
 | Behind a verdict | `Stands`: a verdict that is sound for `p`'s verdict enforces what `p` enforces | recursion, an outer proof of inner verdicts; the ZK server's release |
-| On a sample | `Sampled`: a check of the sampled units, of a computation fixed before the sample, is a guarantee about every unit | SPOT |
-| At its own coins | `OwnCoins`: a guarantee over one part's coins, at every value of the others', is one over all the run's coins | an execution phase in a monitoring period; one audit beside the others |
+| On a sample | `Sampled`: a check of the sample's units, of a computation fixed before the sample, is a guarantee about every unit | SPOT |
+| At its own coins | `OwnCoins`: a guarantee over one part's coins, at every value of the others', is one over all the run's coins | an epoch in a monitoring period; one audit beside the others |
 | Weakened | `Verity.Sound.mono`: a stricter verdict, a larger set, a larger error | an amount read off a certificate; a guarantee about a transcript read as one about the machines |
 
 The first three are about one run, and the fourth is how a guarantee proved of a part gets into it. With messages
@@ -54,11 +54,11 @@ Flock          a block's statement holds of the committed values           the l
   weakened     an amount of the declared circuit                           Scheme.AccountingLayer
   weakened     that amount, of the machines' gates                         each audit's own premise
   own coins    the same over the period's coins                            OwnCoins
-  together     every amount, at every window of every phase                Composed
+  together     every amount, at every window of every epoch                Composed
   argument     no feasible computation with those amounts is prohibited    Argument, at TrainingBounded
 ~~~
 
-Zero knowledge is a second guarantee, about the verifier's view and not about `M`. The laws leave it alone: it
+Zero knowledge is a second guarantee, about the verifier's view and not about `M`. The rules leave it alone: it
 composes on its own (`Verity.ZkCompiler`, `RecZK`).
 
 ## The model is a calculator
@@ -118,7 +118,7 @@ application.
 and a feasible computation they all admit has the amounts `x` and the shared amounts `sh`, the verifier accepts a
 feasible computation in `ℬ(Y)` with probability at most their errors added. `WorkSecure` is the argument with
 `WorkBounded`, for a list that gives work alone, and its only hardware assumption is the compute rate. `RunAccounted`
-and `RunSecure`, the statements in the lock, are the same laws at one list: a subprotocol for each clause of `𝒜` at
+and `RunSecure`, the statements in the lock, are the same rules at one list: a subprotocol for each clause of `𝒜` at
 each window, an audit's verdict with that clause as its admissible set. `RunAccounted` is `Composed` at it,
 `RunSecure` is `Argument` at `RunAccounted` with `Secure`, and `RunComplete` is `Passes` at the four audits.
 
@@ -130,13 +130,14 @@ each window, an audit's verdict with that clause as its admissible set. `RunAcco
   what the machines' gates did (`Audited.induced`, `RealizesPearlCPriced`, `RealizesBandwidth`, PoUS's device
   model).
 - **The proof layers in this form.** SPOT's, the recursion's and the ZK server's theorems are about a strategy and
-  its extractor, not about a set of computations. `Sampled` and `Stands` are the laws they are instances of, and
-  `auditBound_iff_sound` and `getsBack_iff_sound` read the sampling and accounting layers' statements as `Sound`.
+  its extractor, not about a set of computations, and none is derived from `Sampled` or `Stands`, the rules of their
+  shape. `auditBound_iff_sound` and `getsBack_iff_sound` read the sampling and accounting layers' statements as
+  `Sound`.
 - **Amounts by window, but for work alone.** `WorkBounded` takes work at each server and window, and a window with
   no verdict has the amount zero. Bits held and delivered are one number for all the windows their audits cover, the
   weakest of the windows' by weakening: the training bound's count is at one number of bits read a window.
 - **A frame's audits in one run.** Each accounting statement is at one audited run: one window for each audit, and
-  the audits' coins the run's only coins. `SystemSecure` takes its subprotocols in one run. `OwnCoins` is the law
+  the audits' coins the run's only coins. `SystemSecure` takes its subprotocols in one run. `OwnCoins` is the rule
   that takes an audit into a period's run, and its instance is not stated: an audited run at each value of the
   other windows' coins, with one computation behind them all.
 - **More than one frame.** A count is over one frame's windows, and no statement adds counts over frames.

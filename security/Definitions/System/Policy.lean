@@ -7,7 +7,7 @@ public import Definitions.InferenceOnly
 /-!
 # The policy: the declared circuit is inference-only (trusted)
 
-The inference-only policy is a predicate on a registered circuit (`InferenceOnly.Policy`: `Complies c k`,
+The inference-only policy is a predicate on a declared circuit (`InferenceOnly.Policy`: `Complies c k`,
 `CompliesAtMost c k n`, `CompliesRate c α`), which the verifier checks on the circuit the developer declares. It is
 a subprotocol with no error (`policyCheck`): it admits the computations whose declared circuit, the declared gates
 as a circuit whose inputs are what they read with the registered inputs its baseline
@@ -17,7 +17,7 @@ is the computation's declared circuit (`PolicyComplies`).
 What the model reads of the policy is `SharesAtMost`: every reference training algorithm that trains inside the
 computation shares at most `sh` with the declared circuit. A circuit of inference blocks holds little of a reference
 training algorithm (`Slowdown.Guarantees.ThreadedReadsSlots` and `Slowdown.Cut.Guarantees.CountHE`, each stated of a
-registered circuit), but no statement takes `Complying policy` into `SharesAtMost F tb sh` at a value of `sh`: a
+declared circuit), but no statement takes `Complying policy` into `SharesAtMost F tb sh` at a value of `sh`: a
 deployment's statement (`SystemSecure`) asks it of the admissible sets it composes.
 -/
 

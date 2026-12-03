@@ -13,7 +13,7 @@ Core states what the audit gives a scheme (`AuditBound`) and what a scheme gets 
 probability on runs. Under a run's value against every developer each is `Sound`: the audit's bound is the claim
 `Guarantees.Sampled` concludes, and what a scheme gets back is its amount, enforced where the verifier accepts and
 the log meets the scheme's conditions. `accounted` is the accounting layer (`Scheme.accountingLayer`) between them.
-`OwnCoins` is the period's law: a bound over one coordinate of the coins at every value of the others is a bound
+`OwnCoins` is the period's rule: a bound over one coordinate of the coins at every value of the others is a bound
 over them all (`prCoin_le_of_update`).
 -/
 

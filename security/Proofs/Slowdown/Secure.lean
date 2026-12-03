@@ -33,7 +33,7 @@ steps:
 Where the memory and bandwidth audits miss every window no counted multiplication is in a covered one, the bound is
 the missed windows' sum (`bound_of_missed`), and nothing is asked of the training bound.
 
-`RunAccounted`, `RunSecure` and `RunComplete` are the security argument's laws at the audits' slots. `RunAccounted`
+`RunAccounted`, `RunSecure` and `RunComplete` are the security argument's rules at the audits' slots. `RunAccounted`
 is `Composed` at the list of one subprotocol for each clause of `A` at each window, an audit's verdict with that
 clause as its admissible set: the list admits the computations in `A`, and its error is the audits' added over the
 windows. `RunSecure` is `Argument` at `RunAccounted` with `Secure` as its exclusion. `RunComplete` is `Passes` at
