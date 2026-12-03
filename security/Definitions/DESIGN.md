@@ -100,7 +100,9 @@ or the links').
 A subprotocol a deployment does not run is not in its list, and its amount is zero. With no attester the count is
 the links' capacity (`CountAtCapacity`). With no memory audit every window is missed, and the statement is
 `WorkBounded`, whose amount of work is by server and window: zero where no verdict is in, which is how the outer
-proof's schedule enters. An application is a choice of these parameters, and no statement is about one application.
+proof's schedule enters. An outer proof over more windows adds its error once (`Stands`) and leaves those windows at
+zero until its verdict is in. An application is a choice of these parameters, and no statement is about one
+application.
 
 ## The system
 

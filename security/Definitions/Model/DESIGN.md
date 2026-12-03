@@ -22,9 +22,9 @@ the gates of the declared circuit.
 
 The hardware (`ResourceAccounting.Hardware`) is leaves and links, six fields, all of which `H` reads: the latency
 between two leaves, its locations (sets of leaves), each location's compute a tick and its memory, and each link's ends
-and capacity. A machine is a choice of leaves and links. `Hardware.ofLeaves` gives every set of leaves the sum of its leaves' limits, and `server n` is `n`
-GPUs (a die and a device memory each), the host, the switch between the GPUs and the world outside. More GPUs, the
-host's compute and a switch are more leaves of the one model.
+and capacity. A machine is a choice of leaves and links. `Hardware.ofLeaves` gives every set of leaves the sum of
+its leaves' limits, and `server n` is `n` GPUs (a die and a device memory each), the host, the switch between the
+GPUs and the world outside. More GPUs, the host's compute and a switch are more leaves of the one model.
 
 ## `H`: four clauses
 
@@ -36,9 +36,9 @@ host's compute and a switch are more leaves of the one model.
 | Bandwidth | each link delivers at most its capacity a tick, each way | `Placed.Links` | the links across each server's boundary, over covered windows | `bandwidth_needed` |
 
 Each theorem of the last column (`security/Proofs/Slowdown/SecureWitness.lean`) is a run that meets the other three
-clauses, is in `A` and is in `B` at the fit bound's count, so the statement is false with any one clause dropped. `H` is a
-set at the hardware alone: every audit's claim (`security/Proofs/Slowdown/SecureAudit.lean`) is about the same `H`,
-whatever frame the audit covers.
+clauses, is in `A` and is in `B` at the fit bound's count, so the statement is false with any one clause dropped.
+`H` is a set at the hardware alone: every audit's claim (`security/Proofs/Slowdown/SecureAudit.lean`) is about the
+same `H`, whatever frame the audit covers.
 
 `Secure` reads of the latency clause only that a gate reads no gate placed after it. The latency itself is what a
 timed audit's deadline rests on: PoUS bounds what a location computes before a challenge's answer is due by the ticks
@@ -160,8 +160,9 @@ processors), the sideband buses, and the limits the firmware sets (the clocks, t
   the declared circuit is to give and no statement yet does.
 - **Units.** `A` counts bits held, and a wipe's guarantee bounds the information that survives it.
 - **The run's slots.** The count's slot has no audit: at a server the network attester counts ingress, and that
-  its record is what the links delivered is the attester's own guarantee (`count`, `CountDelivered`), assumed. The filled slots are at the run of one uniform coin; an audit
-  whose guarantee is over an interaction with messages fills its slot at that interaction, which no filler does yet.
+  its record is what the links delivered is the attester's own guarantee (`count`, `CountDelivered`), assumed. The
+  filled slots are at the run of one uniform coin; an audit whose guarantee is over an interaction with messages
+  fills its slot at that interaction, which no filler does yet.
 - **Honest acceptance.** `RunComplete` takes each audit's rejection probability at the honest strategy; that an
   honest developer's computation is in `H ∩ A` at nonzero amounts is shown at one small run (`served_mem`), not at a
   served workload.

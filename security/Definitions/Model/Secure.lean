@@ -7,7 +7,7 @@ public import Definitions.Model.Witness
 /-!
 # No computation is feasible, accounted for and prohibited
 
-The model's one statement, over its three sets: `𝓗 ∩ 𝒜 ∩ ℬ = ∅`, with `𝓗` the feasible computations
+The model's statement, over its three sets (`Secure`): `𝓗 ∩ 𝒜 ∩ ℬ = ∅`, with `𝓗` the feasible computations
 (`Definitions.Model.Hardware`), `𝒜` those consistent with the amounts (`Definitions.Model.Amounts`) and `ℬ` the
 prohibited ones (`Definitions.Model.Bad`), at a count at least the bound on training (`Definitions.Model.Bound`).
 
@@ -82,9 +82,9 @@ and window, a hardware `hw` the frame's servers are locations of, any training b
 count `Y` at least the unaccounted work over the frame's windows (`F.unaccountedWork`): a computation that uses at
 most the hardware's compute (`WorkWithin hw`), whose declared circuit does at least `x_w i j` work in each window,
 and in which every reference training algorithm shares at most `sh` with the declared circuit holds no reference
-training algorithm of more than `Y` counted multiplications. It reads nothing of the hardware's latencies, memory or links, and the
-training bound need not hold: a counted multiplication uses a unit of its location's compute (`Trains.load`),
-whatever the algorithm. -/
+training algorithm of more than `Y` counted multiplications. It reads nothing of the hardware's latencies, memory or
+links, and the training bound need not hold: a counted multiplication uses a unit of its location's compute
+(`Trains.load`), whatever the algorithm. -/
 def WorkBounded : Prop :=
   ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (x_w : Fin F.n → Fin F.cuts.J → ℕ)
     (hw : ResourceAccounting.Hardware L E) (tb : Training) (sh : Shared) (Y : ℝ), F.On hw →

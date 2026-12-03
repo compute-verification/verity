@@ -26,10 +26,10 @@ is feasible on and a training bound that holds, the same holds of a run whose co
 
 `SystemSecure` is the statement at any list of subprotocols (`Verity.Narrowing`), which is how a deployment states
 what it runs: each subprotocol enforces its admissible set with its error, the verifier accepts where all do, and the
-amounts are any that the admissible sets together give. It is the security argument (`Verity.Guarantees.Argument`) at the
-model's sets, and it names no subprotocol and no window an audit covers. `WorkSecure` is the same argument where
-work is all that is accounted for, at `WorkBounded`: the hardware assumption is the compute rate alone, and the
-bound on training is the unaccounted work.
+amounts are any that the admissible sets together give. It is the security argument (`Verity.Guarantees.Argument`)
+at the model's sets, and it names no subprotocol and no window an audit covers. `WorkSecure` is the same argument
+where work is all that is accounted for, at `WorkBounded`: the hardware assumption is the compute rate alone, and
+the bound on training is the unaccounted work.
 
 Its witnesses are at the run of `Definitions.Model.Witness`, as an interaction with no message and no
 coin. The honest one is the statement's completeness at that run: every audit's clause holds of the run with every
@@ -112,9 +112,8 @@ def SystemSecure : Prop :=
 the memory and bandwidth audits miss, which is a deployment whose auditor has no device at the datacenter. The
 subprotocols' admissible sets give work at each window (`WorkAtLeast` at `x_w a i j`, zero at a window no accepted
 verdict covers) and the shared amounts, and the count `Y a` is at least the unaccounted work over the frame's
-windows. The hardware assumption is the compute rate
-alone (`WorkWithin hw`): the statement reads nothing of latency, of memory, of the links or of a count, and the
-training bound need not hold. -/
+windows. The hardware assumption is the compute rate alone (`WorkWithin hw`): the statement reads nothing of
+latency, of memory, of the links or of a count, and the training bound need not hold. -/
 def WorkSecure : Prop :=
   ∀ {L E : Type*} [DecidableEq L] {α : Type} (g : Game α) (world : α → Computation L E)
     (ps : List (Narrowing α (Computation L E))) (F : Frame L) (x_w : α → Fin F.n → Fin F.cuts.J → ℕ)
