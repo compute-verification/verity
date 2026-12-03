@@ -3,11 +3,14 @@ module
 public import Definitions.Model.Subprotocol
 public import Proofs.Core.Game
 public import Proofs.Core.Game.Draw
+public import Proofs.Core.Game.Prob
 
 /-!
-# Subprotocols run together enforce every one's property
+# The security argument: the proofs
 
-`Composed` proves `Guarantees.Composed` by induction on the list, with `SoundAnd` at each step.
+`Composed` is by induction on the list, with `SoundAnd` at each step; `Stands` is `SoundAnd` at the outer verdict
+and "where the inner verdict accepts, the property holds"; `Argument` is `Sound.mono`; and `Passes` is the union
+bound for one strategy.
 -/
 
 @[expose] public section
@@ -33,5 +36,38 @@ theorem Composed : Guarantees.Composed := by
       · exact ha.1
       · exact ha.2 q hq
     · simp [Subprotocol.all]
+
+theorem Stands : Guarantees.Stands := by
+  intro α C g world p accept' κ hacc henf
+  have h2 : Sound g accept' (fun a => p.accept a → world a ∈ p.property a) p.error :=
+    (Game.value_mono (fun a ha => not_imp.1 ha.2) g).trans henf
+  exact (SoundAnd g _ _ _ _ _ hacc h2).mono (fun _ h => h) (fun _ h => h.2 h.1) le_rfl
+
+theorem Argument : Guarantees.Argument := by
+  intro α C g world p H B henf hex
+  exact Sound.mono henf (fun _ h => h) (fun a hD hH => hex a _ hD hH) le_rfl
+
+theorem Passes : Guarantees.Passes := by
+  intro α C g honest ps η
+  induction ps with
+  | nil =>
+    intro _
+    have h := (Game.prob_mono (p := fun a => ¬ (Subprotocol.all ([] : List (Subprotocol α C))).accept a)
+      (q := fun _ => False) (fun a ha => ha fun _ hp => absurd hp List.not_mem_nil) g honest).trans
+      (Game.prob_false g honest).le
+    simpa using h
+  | cons p ps ih =>
+    intro h
+    have h1 := h p List.mem_cons_self
+    have h2 := ih fun q hq => h q (List.mem_cons_of_mem _ hq)
+    refine (Game.prob_mono (q := fun a => ¬ p.accept a ∨ ¬ (Subprotocol.all ps).accept a) (fun a ha => ?_) g
+      honest).trans ((Game.prob_or_le _ _ g honest).trans ((add_le_add h1 h2).trans (le_of_eq ?_)))
+    · by_contra hno
+      obtain ⟨hp, hps⟩ := not_or.1 hno
+      refine ha fun q hq => ?_
+      rcases List.mem_cons.1 hq with rfl | hq
+      · exact not_not.1 hp
+      · exact not_not.1 hps q hq
+    · simp
 
 end Verity.SecurityProofs
