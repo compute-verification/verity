@@ -3,7 +3,6 @@ module
 public import Definitions.Model.Secure
 public import Definitions.System.Run
 public import Proofs.Model.Argument
-public import Proofs.Core.Game.Union
 public import Proofs.Core.Game.Prob
 public import Proofs.Slowdown.FitRate
 public import Proofs.ResourceAccounting.Actual.Outside
