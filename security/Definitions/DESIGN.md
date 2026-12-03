@@ -124,8 +124,9 @@ and `RunSecure` are the form with one slot for each amount at each window.
 - **Amounts by window, but for work alone.** `WorkBounded` takes work at each server and window, and a window with
   no verdict has the amount zero. Bits held and delivered are one number for all the windows their audits cover: the
   training bound's count is at one number of bits read a window.
-- **More than one frame.** A count is over one frame's windows. No statement adds counts over frames, or says what a
-  frame's count is before its last verdict is in.
+- **More than one frame.** A count is over one frame's windows, and no statement adds counts over frames.
+- **A goal that reads no protocol.** `Prohibited` reads the audits' frame: its windows, and which of them the memory
+  and bandwidth audits miss (`Trains.prem` and the shared amounts are stated by window).
 - **An attester's guarantee.** That an attester enforces its admissible set is assumed (`trusted-device`), not
   derived from its program.
 - **Honest computations.** `Passes` is about verdicts. No statement says an honest developer's amounts are near the
