@@ -26,6 +26,11 @@ listed under the lock's `witnesses`:
   with no gate the declared circuit's, which holds a reference training algorithm of one counted multiplication, each
   of its four premises fails in turn while the others hold, and so does its conclusion. So the statement is false
   with the feasible set, the audits' amounts, the count or the training bound's proof dropped.
+
+`WorkBounded` has its witnesses at the same run with its window missed: its premises hold together
+(`WorkBounded_honest`), and it is false with the compute rate, the amount of work, what is shared or the count
+dropped (`WorkBounded_nontrivial`, `WorkBounded_nontrivial_accounted`, `WorkBounded_nontrivial_shared`,
+`WorkBounded_nontrivial_bound`).
 -/
 
 @[expose] public section
@@ -124,5 +129,51 @@ def Secure_nontrivial_holds : Prop :=
     (frame ∅).BoundAtMost (hw 1 1 1) 0 0 0 1 free apart 0 ∧ H (hw 1 1 1) trained ∧
     A (frame ∅) 0 0 0 1 trained ∧
     ¬ free.Holds ∧ ¬ ¬ B (frame ∅) free apart 0 trained
+
+/-- **`WorkBounded`'s premises hold together** at the run with every gate the declared circuit's, on the hardware of
+one unit of work a tick, with the window missed: its server is a location of the hardware, the run is within the
+compute rate, its declared circuit does the one unit of work the server does, a reference training algorithm shares
+at most one counted multiplication with it, and the count is that one. -/
+def WorkBounded_honest : Prop :=
+  (frame Finset.univ).On (hw 1 1 1) ∧ (frame Finset.univ).missed = Finset.univ ∧
+    ((frame Finset.univ).unaccountedWork (hw 1 1 1) Finset.univ (fun _ _ => 1) ⟨0, 0, 1⟩ : ℝ) ≤ 1 ∧
+    served ∈ WorkWithin (hw 1 1 1) ∧ (∀ i j, served ∈ WorkAtLeast (frame Finset.univ) i j 1) ∧
+    served ∈ SharesAtMost (frame Finset.univ) fitted ⟨0, 0, 1⟩
+
+/-- **`WorkBounded` without the compute rate**: on a server that does no work, the run with no gate the declared
+circuit's shares nothing and is consistent with work that accounts for nothing, at the count `0`; it is not within
+the compute rate, and it is prohibited at that count. -/
+def WorkBounded_nontrivial : Prop :=
+  (frame Finset.univ).On (hw 0 1 1) ∧ (frame Finset.univ).missed = Finset.univ ∧
+    ((frame Finset.univ).unaccountedWork (hw 0 1 1) Finset.univ (fun _ _ => 0) apart : ℝ) ≤ 0 ∧
+    (∀ i j, trained ∈ WorkAtLeast (frame Finset.univ) i j 0) ∧ trained ∈ SharesAtMost (frame Finset.univ) fitted apart ∧
+    trained ∉ WorkWithin (hw 0 1 1) ∧ trained ∈ Prohibited (frame Finset.univ) fitted 0
+
+/-- **`WorkBounded` without the amount of work**: on the server that does one unit of work a tick, the run with no
+gate the declared circuit's is within the compute rate and shares nothing, at the count `0` of work that accounts
+for everything; its declared circuit does not do that work, and it is prohibited at that count. -/
+def WorkBounded_nontrivial_accounted : Prop :=
+  (frame Finset.univ).On (hw 1 1 1) ∧ (frame Finset.univ).missed = Finset.univ ∧
+    ((frame Finset.univ).unaccountedWork (hw 1 1 1) Finset.univ (fun _ _ => 1) apart : ℝ) ≤ 0 ∧
+    trained ∈ WorkWithin (hw 1 1 1) ∧ trained ∈ SharesAtMost (frame Finset.univ) fitted apart ∧
+    ¬ (∀ i j, trained ∈ WorkAtLeast (frame Finset.univ) i j 1) ∧ trained ∈ Prohibited (frame Finset.univ) fitted 0
+
+/-- **`WorkBounded` without what is shared**: the run with every gate the declared circuit's is within the compute
+rate and its declared circuit does all the server's work, at the count `0` of nothing shared; a reference training
+algorithm shares its counted multiplication with the declared circuit, and the run is prohibited at that count. -/
+def WorkBounded_nontrivial_shared : Prop :=
+  (frame Finset.univ).On (hw 1 1 1) ∧ (frame Finset.univ).missed = Finset.univ ∧
+    ((frame Finset.univ).unaccountedWork (hw 1 1 1) Finset.univ (fun _ _ => 1) apart : ℝ) ≤ 0 ∧
+    served ∈ WorkWithin (hw 1 1 1) ∧ (∀ i j, served ∈ WorkAtLeast (frame Finset.univ) i j 1) ∧
+    served ∉ SharesAtMost (frame Finset.univ) fitted apart ∧ served ∈ Prohibited (frame Finset.univ) fitted 0
+
+/-- **`WorkBounded` without the count**: `WorkBounded_honest`'s run, hardware, amount and shared amounts; the count
+`0` is below the unaccounted work, and the run is prohibited at it. -/
+def WorkBounded_nontrivial_bound : Prop :=
+  (frame Finset.univ).On (hw 1 1 1) ∧ (frame Finset.univ).missed = Finset.univ ∧ served ∈ WorkWithin (hw 1 1 1) ∧
+    (∀ i j, served ∈ WorkAtLeast (frame Finset.univ) i j 1) ∧
+    served ∈ SharesAtMost (frame Finset.univ) fitted ⟨0, 0, 1⟩ ∧
+    ¬ ((frame Finset.univ).unaccountedWork (hw 1 1 1) Finset.univ (fun _ _ => 1) ⟨0, 0, 1⟩ : ℝ) ≤ 0 ∧
+    served ∈ Prohibited (frame Finset.univ) fitted 0
 
 end Slowdown.Guarantees

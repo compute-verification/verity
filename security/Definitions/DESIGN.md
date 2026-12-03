@@ -80,7 +80,8 @@ work, whatever the algorithm. `TrainingBounded` assumes all four clauses and one
 training bound `tb` (`Training.Holds`), which turns the bits a window reads into the multiplications it holds.
 `Frame.bound` is the calculator: the training bound's count at the unaccounted bits (`Frame.unaccounted`) over the
 windows the memory and bandwidth audits cover, and the unaccounted work (`Frame.unaccountedWork`) over those they
-miss.
+miss. `Secure`, which `TrainingBounded` is at the shared amounts, and `WorkBounded` each have witnesses at one small
+run: the premises hold together, and the statement is false with any one of them dropped.
 
 | Input | Set | Established by |
 | --- | --- | --- |
