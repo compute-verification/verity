@@ -828,7 +828,7 @@ theorem device_witness (ω : Unit × Unit × Unit) :
     rfl rfl rfl ((), true) Empty.elim (fun _ => rfl) price (fun _ _ _ => rfl) (fun _ => feasible)
     (audit_sound ∅ {true} (empty_union _)) audit_capacity_sound (fun _ => True) _
     (fun _ i j _ _ =>
-      delivered_le_capacity (cutFrame ∅ {true} 0 1 le_rfl) _ _ feasible i j)
+      delivered_le_capacity (cutFrame ∅ {true} 0 1 le_rfl) _ _ feasible.2.2.2 i j)
     fitted (fit_holds recipe) apart ⟨by norm_num, by norm_num, Nat.cast_nonneg _, by rw [hu]; norm_num⟩
   refine absurd ((le_of_eq (Pouw.pr_eq_one fun x => ?_).symm).trans h) (by norm_num)
   exact ⟨trivial, trivial, trivial, c, emb, T, start, hT, lt_of_le_of_lt (hY x) hlt⟩

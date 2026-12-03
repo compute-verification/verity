@@ -246,13 +246,13 @@ theorem Secure : Guarantees.Secure := by
       (by rw [Nat.cast_add]; exact add_le_add hcov le_rfl)
   exact absurd (h2.trans hY) (not_le.2 hlt)
 
-/-- The links of a feasible computation deliver to a window's server at most `b ω` bits. -/
+/-- The links of a computation within their capacities deliver to a window's server at most `b ω` bits. -/
 theorem delivered_le_capacity {L E : Type*} [Fintype E] [DecidableEq L] (F : Frame L) (hw : Hardware L E)
-    (M : Computation L E) (hM : M ∈ H hw) (i : Fin F.n) (j : Fin F.cuts.J) :
+    (M : Computation L E) (hM : M ∈ DeliveredWithin hw) (i : Fin F.n) (j : Fin F.cuts.J) :
     M.delivered F i j univ ≤ F.b hw * F.ω := by
   unfold Computation.delivered
   simp only [inter_univ]
-  refine (le_of_eq (sum_congr rfl fun τ _ => ?_)).trans ((delivered_le M.run.A hM.2.2.2 (F.server i) _ _).trans
+  refine (le_of_eq (sum_congr rfl fun τ _ => ?_)).trans ((delivered_le M.run.A hM (F.server i) _ _).trans
     (Nat.mul_le_mul (le_sup (f := fun i => linkCapacity hw.ends hw.β (F.server i)) (mem_univ i))
       (le_sup (f := F.len) (mem_univ j))))
   congr

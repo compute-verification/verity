@@ -10,9 +10,9 @@ public import Definitions.Model.Argument
 The count's amount is an upper bound: during a window the links deliver to its server at most `y` bits in all
 (`DeliveredAtMost`). It is established in one of two ways.
 
-* By no subprotocol, at the links' capacity, which every feasible computation meets (`CountAtCapacity`). A
-  deployment with no attester takes the amount there, and the bound on training reads the smaller of the count and
-  the capacity.
+* By no subprotocol, at the links' capacity, which every computation within the hardware's links meets
+  (`CountAtCapacity`). A deployment with no attester takes the amount there, and the bound on training reads the
+  smaller of the count and the capacity.
 * By an attester on the server's links (`count`): the device observes the bits the links deliver to the server
   during the window, and its record is the amount (`CountDelivered`). That the attester enforces its admissible
   set, the record being what the links delivered, is the trust in the device and in where it sits; no statement
@@ -37,12 +37,12 @@ namespace Slowdown.Guarantees
 
 open Verity ResourceAccounting Slowdown.Security
 
-/-- **Every feasible computation meets the count at the links' capacity**: on a hardware `hw`, at every window of a
-frame, the links deliver to the window's server at most `b ω` bits in all, `b` the most a server's links carry a
-tick and `ω` the longest window. -/
+/-- **Every computation within the links meets the count at their capacity**: on a hardware `hw`, of the hardware
+the links' clause alone (`DeliveredWithin hw`), at every window of a frame the links deliver to the window's server
+at most `b ω` bits in all, `b` the most a server's links carry a tick and `ω` the longest window. -/
 def CountAtCapacity : Prop :=
-  ∀ {L E : Type*} [Fintype E] [DecidableEq L] (F : Frame L) (hw : Hardware L E) (M : Computation L E), M ∈ H hw →
-    ∀ (i : Fin F.n) (j : Fin F.cuts.J), M ∈ DeliveredAtMost F i j (F.b hw * F.ω)
+  ∀ {L E : Type*} [Fintype E] [DecidableEq L] (F : Frame L) (hw : Hardware L E) (M : Computation L E),
+    M ∈ DeliveredWithin hw → ∀ (i : Fin F.n) (j : Fin F.cuts.J), M ∈ DeliveredAtMost F i j (F.b hw * F.ω)
 
 /-- **A count that enforces its record enforces the count's clause**: where the attester of window `(i, j)`
 enforces its admissible set, the run is sound for `DeliveredAtMost` at the record, with the attester's error. -/

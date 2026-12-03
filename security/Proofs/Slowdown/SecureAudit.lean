@@ -181,15 +181,15 @@ theorem held_slot (res : Resource) (hres : r.acct res = r.acct .capacity) (hserv
   rw [hserver, hcut, hres]
 
 /-- **Bandwidth's slot, filled by the bandwidth audit.** The window is the bandwidth audit's window `[a, a + n)` on
-the chip, the memory link `hbm` ends at a leaf of `chip` and its other end is outside `chip`, every run is feasible,
-and the declared circuit's gates are those charged to the bandwidth account. Where the bandwidth audit has its
+the chip, the memory link `hbm` ends at a leaf of `chip` and its other end is outside `chip`, every run is within
+the hardware's links, and the declared circuit's gates are those charged to the bandwidth account. Where the bandwidth audit has its
 per-run guarantee at certificate `Q` and error `ε`, it is sound for `DeliveredAtLeast` at `⌈Q⌉` with error `ε`. -/
 theorem delivered_slot (hw : Hardware L E) (hserver : F.server i = chip) {a n : ℕ}
     (hwin : r.win .bandwidth = ⟨a, n⟩) (hlo : F.cuts.τ j.castSucc = a) (hhi : F.cuts.τ j.succ = a + n)
     (hsched : ∀ ω, r.schedule ω = (ρ ω).schedule chip mem (cls ω) (acct ω) (usage ω).link hbm side)
     (hchip : hbm.2 ∈ chip)
     (hfar : ∀ y, hw.ends hbm.1 = (y, hbm.2) ∨ hw.ends hbm.1 = (hbm.2, y) → y ∉ chip)
-    (hH : ∀ ω, computation r ρ usage θ hθ acct .bandwidth ω ∈ H hw) {Q ε : ℝ}
+    (hH : ∀ ω, computation r ρ usage θ hθ acct .bandwidth ω ∈ DeliveredWithin hw) {Q ε : ℝ}
     (hsound : r.BandwidthSoundPerRun Q ε) :
     Sound (Game.draw (ΩW × ΩQ × ΩS)) (r.accepts .bandwidth)
       (fun ω => computation r ρ usage θ hθ acct .bandwidth ω ∈ DeliveredAtLeast F i j ⌈Q⌉₊)
@@ -204,7 +204,7 @@ theorem delivered_slot (hw : Hardware L E) (hserver : F.server i = chip) {a n : 
   refine sum_le_sum fun τ _ => ?_
   have h := read_le_delivered (ρ ω) chip mem (cls ω) (acct ω) (usage ω).link hbm side hchip
     (fun g s hs hne hl hy => hfar _ (by
-      have he := ((hH ω).2.2.2.1 g s hs hne).2
+      have he := ((hH ω).1 g s hs hne).2
       rwa [hl, hy] at he)) τ (r.acct .bandwidth)
   convert h
 
@@ -360,8 +360,8 @@ theorem secure_bandwidth (hwin : r.win .bandwidth = ⟨0, t⟩) (hbm : E × L) (
     (fun _ => ⟨fun _ => hvalid, hY⟩) hH
     (fun i j _ => sound_of_imp _ fun _ _ => Nat.zero_le _)
     (fun i j _ => delivered_slot r ρ usage θ hθ acct chip mem cls hbm side (chipFrame chip t) i j hw rfl hwin
-      (wholeCuts_castSucc t j) (wholeCuts_succ t j) hsched hchip hfar hH hsound)
-    (fun i j _ => sound_of_imp _ fun ω _ => delivered_le_capacity _ hw _ (hH ω) i j)
+      (wholeCuts_castSucc t j) (wholeCuts_succ t j) hsched hchip hfar (fun ω => (hH ω).2.2.2) hsound)
+    (fun i j _ => sound_of_imp _ fun ω _ => delivered_le_capacity _ hw _ (hH ω).2.2.2 i j)
     (fun i j h => absurd h (notMem_empty _))
   refine (Pouw.pr_mono fun ω hω => ?_).trans (pr_le_of_sound_draw hε
     (h.mono (fun a ha => ⟨trivial, ha, trivial, trivial⟩) (fun _ ha => ha) (le_of_eq ?_)))
@@ -382,7 +382,7 @@ theorem poub_slot [Fintype ι] {N b h s G : ℕ} (k lam : ℕ) [Nonempty (Bandwi
     (hsched : ∀ ω, r.schedule ω = (ρ ω).schedule chip mem (cls ω) (acct ω) (usage ω).link hbm side)
     (hchip : hbm.2 ∈ chip)
     (hfar : ∀ y, hw.ends hbm.1 = (y, hbm.2) ∨ hw.ends hbm.1 = (hbm.2, y) → y ∉ chip)
-    (hH : ∀ ω, computation r ρ usage θ hθ acct .bandwidth ω ∈ H hw) (hN : 0 < N)
+    (hH : ∀ ω, computation r ρ usage θ hθ acct .bandwidth ω ∈ DeliveredWithin hw) (hN : 0 < N)
     (real : RealizesBandwidth G r) :
     Sound (Game.draw (ΩW × BandwidthCoins N b h s × ΩS)) (r.accepts .bandwidth)
       (fun ω => computation r ρ usage θ hθ acct .bandwidth ω ∈ DeliveredAtLeast F i j
@@ -480,7 +480,7 @@ theorem secure_capacity (hwin : r.win .capacity = ⟨c, 1⟩) (hbm : E × L) (si
     (fun i j hj => held_slot r ρ usage θ hθ acct chip mem cls hbm side (cutFrame chip mem c t hc) i j
       .capacity rfl rfl hwin (cutFrame_covered chip mem c t hc hj) hsched hsound)
     (fun i j _ => sound_of_imp _ fun _ _ => Nat.zero_le _)
-    (fun i j _ => sound_of_imp _ fun ω _ => delivered_le_capacity _ hw _ (hH ω) i j)
+    (fun i j _ => sound_of_imp _ fun ω _ => delivered_le_capacity _ hw _ (hH ω).2.2.2 i j)
     (fun i j _ => sound_of_imp _ fun _ _ => Nat.zero_le _)
   refine (Pouw.pr_mono fun ω hω => ?_).trans (pr_le_of_sound_draw hε
     (h.mono (fun a ha => ⟨ha, trivial, trivial, trivial⟩) (fun _ ha => ha) (le_of_eq ?_)))

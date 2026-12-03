@@ -18,8 +18,9 @@ Two audits establish memory's amounts, each at a window that is its own.
   (`Properties.Pous.Period.PeriodCapacity`), stated over the verifier's code in the properties tree.
 * The bandwidth audit (PoUB) establishes the bits delivered. On the chip alone, over its window, the links deliver to
   the chip at least `⌈Q⌉` bits of the declared circuit's gates (`Audited.delivered`). `MemoryDelivered`: it enforces
-  that with the error of its per-run guarantee (`ResourceAccounting.Run.BandwidthSoundPerRun`), on a hardware every
-  run is feasible on. It is the one accounting statement that reads a hardware, and of it only where each link ends.
+  that with the error of its per-run guarantee (`ResourceAccounting.Run.BandwidthSoundPerRun`), on a hardware whose
+  links every run is within (`DeliveredWithin`). It is the one accounting statement that reads a hardware, and of
+  it only where each link ends.
   `PoubDelivered`: PoUB's audit does, at the certificate `k b − S_chip − c − G b − λ` and the error
   `((k − 1)/N)^s + s/2^h + C(q, k)/2^λ`.
 -/
@@ -64,8 +65,8 @@ def MemoryHeld : Prop :=
 
 /-- **The bandwidth audit enforces the bits delivered.** Window `(i, j)` is the bandwidth audit's window
 `[a, a + n)` on the chip, the memory link `hbm` ends at a leaf of the chip and its other end is outside the chip on
-the hardware `hw`, every run is feasible on `hw`, and the declared circuit's gates are those charged to the bandwidth
-account. Where the bandwidth audit has its per-run guarantee at certificate `Q` and error `ε`, it enforces
+the hardware `hw`, every run is within `hw`'s links, and the declared circuit's gates are those charged to the
+bandwidth account. Where the bandwidth audit has its per-run guarantee at certificate `Q` and error `ε`, it enforces
 `DeliveredAtLeast` at `⌈Q⌉` with error `ε`, at the run of the audits' coins. -/
 def MemoryDelivered : Prop :=
   ∀ {L : Type*} {E ι α ΩW ΩQ ΩS : Type} [Fintype α] [DecidableEq α] [DecidableEq L] [Fintype ΩW] [Fintype ΩQ]
@@ -74,7 +75,7 @@ def MemoryDelivered : Prop :=
     F.server i = au.chip → au.audit.win .bandwidth = ⟨a, n⟩ → F.cuts.τ j.castSucc = a → F.cuts.τ j.succ = a + n →
     au.hbm.2 ∈ au.chip →
     (∀ y, hw.ends au.hbm.1 = (y, au.hbm.2) ∨ hw.ends au.hbm.1 = (au.hbm.2, y) → y ∉ au.chip) →
-    (∀ ω, au.computation .bandwidth ω ∈ H hw) → au.audit.BandwidthSoundPerRun Q ε →
+    (∀ ω, au.computation .bandwidth ω ∈ DeliveredWithin hw) → au.audit.BandwidthSoundPerRun Q ε →
     (au.delivered F i j Q ε).Enforces (Game.draw (ΩW × ΩQ × ΩS)) (au.computation .bandwidth)
 
 /-- **PoUB enforces the bits delivered.** `MemoryDelivered` at the bandwidth audit's game with a store of `N` blocks
@@ -89,7 +90,7 @@ def PoubDelivered : Prop :=
     F.server i = au.chip → au.audit.win .bandwidth = ⟨a, n⟩ → F.cuts.τ j.castSucc = a → F.cuts.τ j.succ = a + n →
     au.hbm.2 ∈ au.chip →
     (∀ y, hw.ends au.hbm.1 = (y, au.hbm.2) ∨ hw.ends au.hbm.1 = (au.hbm.2, y) → y ∉ au.chip) →
-    (∀ ω, au.computation .bandwidth ω ∈ H hw) → 0 < N → RealizesBandwidth G au.audit →
+    (∀ ω, au.computation .bandwidth ω ∈ DeliveredWithin hw) → 0 < N → RealizesBandwidth G au.audit →
     (au.delivered F i j
       (((k * b : ℕ) : ℝ) - d.chip - ((∑ i, d.cap i * (au.audit.win .bandwidth).len : ℕ) : ℝ) - ((G * b : ℕ) : ℝ) - lam)
       ((((k - 1 : ℕ) : ℝ) / N) ^ s + (s : ℝ) / 2 ^ h +

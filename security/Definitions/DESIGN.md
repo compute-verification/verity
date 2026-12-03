@@ -102,8 +102,8 @@ of these parameters, and no statement is about one application.
 | --- | --- | --- | --- |
 | Compute | `WorkAtLeast` | `ComputeWork`, `PouwWork` | Pearl-C's gap per coin; that the audit's adversary costs at most the account's work |
 | Memory, held | `HeldAtLeast` | `MemoryHeld` | the capacity audit's per-run guarantee |
-| Memory, delivered | `DeliveredAtLeast` | `MemoryDelivered`, `PoubDelivered` | that the run's bandwidth audit is PoUB's |
-| Network | `DeliveredAtMost` | `CountDelivered` | the trust in the attester and in where it sits |
+| Memory, delivered | `DeliveredAtLeast` | `MemoryDelivered`, `PoubDelivered` | that the run's bandwidth audit is PoUB's; the links' clause, for where a link ends |
+| Network | `DeliveredAtMost` | `CountDelivered`; with no attester `CountAtCapacity` | the trust in the attester and in where it sits; with none, the links' clause |
 | Policy | `Complying` | `PolicyComplies` | that the circuit the developer declares is the computation's declared circuit |
 
 `SystemSecure` is the argument at any list of them, with `TrainingBounded`: where each enforces its admissible set,
