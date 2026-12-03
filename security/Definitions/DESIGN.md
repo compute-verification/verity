@@ -126,8 +126,8 @@ each window, an audit's verdict with that clause as its admissible set. `RunAcco
   its extractor, not about a set of computations. `Sampled` and `Stands` are the laws they are instances of, and
   `auditBound_iff_sound` and `getsBack_iff_sound` read the sampling and accounting layers' statements as `Sound`.
 - **Amounts by window, but for work alone.** `WorkBounded` takes work at each server and window, and a window with
-  no verdict has the amount zero. Bits held and delivered are one number for all the windows their audits cover: the
-  training bound's count is at one number of bits read a window.
+  no verdict has the amount zero. Bits held and delivered are one number for all the windows their audits cover, the
+  weakest of the windows' by weakening: the training bound's count is at one number of bits read a window.
 - **More than one frame.** A count is over one frame's windows, and no statement adds counts over frames.
 - **A goal that reads no protocol.** `Prohibited` reads the audits' frame: its windows, and which of them the memory
   and bandwidth audits miss (`Trains.prem` and the shared amounts are stated by window).
