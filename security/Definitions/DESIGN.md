@@ -24,6 +24,9 @@ To the argument, a subprotocol at its public parameters is a narrowing (`Verity.
 admissible set at each outcome of the run, and an error. It enforces its admissible set (`Narrowing.Enforces`):
 against every developer, the verifier accepts an outcome whose computation it does not admit with probability at
 most the error. This is `Verity.Sound`, the tree's one form of soundness, at a claim that is a set of computations.
+The outcome carries the computation, seen by the verifier or not. A statement says what it reads as where its
+verdict, its set and its amounts are functions of what the verifier sees, the same for every developer; no statement
+says so (below).
 
 The argument (`Verity.Guarantees.Argument`): a subprotocol that enforces `𝒜`, where `𝓗 ∩ 𝒜 ∩ ℬ = ∅`, accepts a
 feasible and prohibited computation with probability at most its error. Its dual (`Passes`): a developer each
@@ -42,20 +45,28 @@ layer is a compiler, which takes a guarantee and returns one.
 | At its own coins | `OwnCoins`: a guarantee over one part's coins, at every value of the others', is one over all the run's coins | an epoch in a monitoring period; one audit beside the others |
 | Weakened | `Verity.Sound.mono`: a stricter verdict, a larger set, a larger error | an amount read off a certificate; a guarantee about a transcript read as one about the machines |
 
-The first three are about one run, and the fourth is how a guarantee proved of a part gets into it. With messages
-in the run it is `SoundBind`, after any interaction, and `SoundBatch`, beside any others.
+The first three are about one run, and the fourth is how a guarantee proved of a part gets into it, at a developer
+fixed outside the run. With messages in the run it is `SoundBind`, after any interaction, and `SoundBatch`, beside
+any others. `Composed` and `Sound.mono` have instances here; `Stands`, `Sampled` and `OwnCoins` are proved and have
+none.
 
-From one session of the argument system to a bound on training:
+What is connected, from an audit's own guarantee to a bound on training:
 
 ~~~text
-Flock          a block's statement holds of the committed values           the leaf: knowledge soundness
-  on a sample  few blocks of the declared circuit are incorrect            Sampled; Spot.Sampling.Sound
+an audit       its guarantee at one run, taken as a premise                PoUW's, PoUS's and PoUB's per-run guarantees
+  weakened     its clause of 𝒜, of the machines' gates                     ComputeWork, MemoryHeld, MemoryDelivered
+  together     the clauses at a frame's windows                            Composed; RunAccounted
+  argument     no feasible computation with those amounts is prohibited    Argument, at Secure; RunSecure
+~~~
+
+What the other rules are for, which no statement connects to a clause of `𝒜`:
+
+~~~text
+Flock          a block's statement holds of the committed values           knowledge soundness
+  on a sample  few blocks of the declared circuit are incorrect            Sampled
   behind       the same at the outer proof's verdict, then at the release  Stands
   weakened     an amount of the declared circuit                           Scheme.AccountingLayer
-  weakened     that amount, of the machines' gates                         each audit's own premise
-  own coins    the same over the period's coins                            OwnCoins
-  together     every amount, at every window of every epoch                Composed
-  argument     no feasible computation with those amounts is prohibited    Argument, at TrainingBounded
+  own coins    the same over a monitoring period's coins                   OwnCoins
 ~~~
 
 Zero knowledge is a second guarantee, about the verifier's view and not about `M`. The rules leave it alone: it
@@ -82,9 +93,11 @@ M ∈ SharesAtMost(sh) → M ∉ ℬ(Y)`, and the model has three.
 | `MemoryBounded` | latency, memory, the links | bits held, delivered and entered | the training bound `tb` | `tb`'s count at the unaccounted bits |
 | `TrainingBounded` | all four | all | the training bound `tb` | `Frame.bound`: the second over the windows the memory and bandwidth audits cover, the first over those they miss |
 
-`WorkBounded` assumes nothing about machine learning: a counted multiplication is a unit of work, whatever the
-algorithm. The other two assume one thing, the training bound `tb` (`Training.Holds`), which turns the bits a window
-reads into the multiplications it holds. `MemoryBounded` reads nothing of compute. `Frame.bound` is the calculator.
+`WorkBounded` assumes nothing about machine learning. What it reads in its place is about the pricing, and sits in
+`ℬ`: a counted multiplication uses at least one unit of its location's compute (`Trains.load`), so one at a gate
+priced zero is not counted. The other two assume one thing, the training bound `tb` (`Training.Holds`), which turns
+the bits a window reads into the multiplications it holds. `MemoryBounded` reads nothing of the hardware's compute.
+`Frame.bound` is the calculator.
 Each has witnesses at one small run: its premises hold together, and it is false with one dropped (`Secure`, which
 `TrainingBounded` is at the shared amounts, and `WorkBounded` with any one; `MemoryBounded` with the memory clause
 or the links').
@@ -100,19 +113,19 @@ or the links').
 A subprotocol a deployment does not run is not in its list, and its amount is zero. With no attester the count is
 the links' capacity (`CountAtCapacity`). With no memory audit every window is missed, and the statement is
 `WorkBounded`, whose amount of work is by server and window: zero where no verdict is in, which is how the outer
-proof's schedule enters. An outer proof over more windows adds its error once (`Stands`) and leaves those windows at
-zero until its verdict is in. An application is a choice of these parameters, and no statement is about one
-application.
+proof's schedule enters. An outer proof adds its own error once, beside the sum of the inner ones (`Stands`); that
+a window whose verdict is not in has the amount zero is a choice of `x_w`, which no statement makes. An application
+is a choice of these parameters, and no statement is about one application.
 
 ## The system
 
 | Subprotocol | Admits | Statement | Rests on |
 | --- | --- | --- | --- |
-| Compute | `WorkAtLeast` | `ComputeWork`, `PouwWork` | Pearl-C's gap per coin; that the audit's adversary costs at most the account's work |
+| Compute | `WorkAtLeast` | `ComputeWork`, `PouwWork` | Pearl-C's gap per coin, assumed; that the audit's adversary costs at most the account's work; the op-class labels and their prices |
 | Memory, held | `HeldAtLeast` | `MemoryHeld` | the capacity audit's per-run guarantee |
 | Memory, delivered | `DeliveredAtLeast` | `MemoryDelivered`, `PoubDelivered` | that the run's bandwidth audit is PoUB's; the links' clause, for where a link ends |
 | Network | `DeliveredAtMost` | `CountDelivered`; with no attester `CountAtCapacity` | the trust in the attester and in where it sits; with none, the links' clause |
-| Policy | `Complying` | `PolicyComplies` | that the circuit the developer declares is the computation's declared circuit |
+| Policy | `Complying` | `PolicyComplies` | that the circuit the developer declares is the computation's declared circuit, with which the statement is a rewrite |
 
 `SystemSecure` is the argument at any list of them, with `TrainingBounded`: where each enforces its admissible set,
 and a feasible computation they all admit has the amounts `x` and the shared amounts `sh`, the verifier accepts a
@@ -121,28 +134,41 @@ feasible computation in `ℬ(Y)` with probability at most their errors added. `W
 and `RunSecure`, the statements in the lock, are the same rules at one list: a subprotocol for each clause of `𝒜` at
 each window, an audit's verdict with that clause as its admissible set. `RunAccounted` is `Composed` at it,
 `RunSecure` is `Argument` at `RunAccounted` with `Secure`, and `RunComplete` is `Passes` at the four audits.
+`RunSecure` takes the shared amounts `sh` as a parameter: it excludes a reference training algorithm that shares at
+most `sh` with the declared circuit, and no premise of it gives `sh`.
 
 ## What no statement gives
 
+- **What the verifier sees.** A subprotocol's verdict and set, and the amounts and the count a statement reads, are
+  functions of the run's outcome, which carries the computation. Nothing says they are functions of what the verifier
+  sees, the same for every developer, and the audits' statements fix the developer outside the run, where everything
+  is a function of the coins. A verdict that reads the computation enforces any set with no error. The compute
+  audit's amount subtracts the bits its account read from memory, which no verdict reports.
 - **The policy's link.** No statement takes `Complying policy` into `SharesAtMost F tb sh` at a value of `sh`;
-  `SystemSecure` asks it of the list.
+  `SystemSecure` asks it of the list. Until one does, no `sh` below the hardware's limits is known of every feasible
+  computation, and at those limits what is unaccounted for is at least the limits: the amounts buy nothing.
 - **One tie from a transcript to the machines.** Each audit takes its own premise that what its verdict reads is
   what the machines' gates did (`Audited.induced`, `RealizesPearlCPriced`, `RealizesBandwidth`, PoUS's device
-  model).
+  model, compute's op-class labels and prices, the policy's declared circuit). They are not one tie. Compute's and
+  memory's statements are at the chip with its memory and bandwidth's at the chip, each about the gates of its own
+  account, so no instance fills `RunAccounted` with all three amounts (`Model/DESIGN.md`). The declared circuit's
+  gates are an account's in the accounting statements and the developer's declared circuit in the policy's.
 - **The proof layers in this form.** SPOT's, the recursion's and the ZK server's theorems are about a strategy and
   its extractor, not about a set of computations, and none is derived from `Sampled` or `Stands`, the rules of their
-  shape. `auditBound_iff_sound` and `getsBack_iff_sound` read the sampling and accounting layers' statements as
-  `Sound`.
+  shape. The accounting statements rest on each audit's own guarantee and on none of them.
+  `auditBound_iff_sound` and `getsBack_iff_sound` read the sampling and accounting layers' statements as `Sound`.
 - **Amounts by window, but for work alone.** `WorkBounded` takes work at each server and window, and a window with
   no verdict has the amount zero. Bits held and delivered are one number for all the windows their audits cover, the
   weakest of the windows' by weakening: the training bound's count is at one number of bits read a window.
 - **A frame's audits in one run.** Each accounting statement is at one audited run: one window for each audit, and
   the audits' coins the run's only coins. `SystemSecure` takes its subprotocols in one run. `OwnCoins` is the rule
   that takes an audit into a period's run, and its instance is not stated: an audited run at each value of the
-  other windows' coins, with one computation behind them all.
+  other windows' coins, with one computation behind them all. It is at a developer fixed outside the run, so not
+  one who adapts from epoch to epoch through messages.
 - **More than one frame.** A count is over one frame's windows, and no statement adds counts over frames.
 - **A goal that reads no protocol.** `Prohibited` reads the audits' frame: its windows, and which of them the memory
-  and bandwidth audits miss (`Trains.prem` and the shared amounts are stated by window).
+  and bandwidth audits miss (`Trains.prem` and the shared amounts are stated by window). It reads the pricing too
+  (`Trains.load`).
 - **An attester's guarantee.** That an attester enforces its admissible set is assumed (`trusted-device`), not
   derived from its program.
 - **Honest computations.** `Passes` is about verdicts. No statement says an honest developer's amounts are near the

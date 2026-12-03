@@ -51,7 +51,8 @@ namespace Slowdown.Guarantees
 open Verity Slowdown.Security
 
 /-- **The policy enforces that the declared circuit complies**, where at every outcome the circuit the developer
-declares is the computation's declared circuit. -/
+declares is the computation's declared circuit. That premise is the tie from what the developer declares to what
+the machines did, and no statement here gives it. -/
 def PolicyComplies : Prop :=
   ∀ {L E : Type*} {α : Type} (g : Game α) (world : α → Computation L E) (policy : Policy)
     (declared : α → RegisteredCircuit), (∀ a, (world a).declaredCircuit = declared a) →

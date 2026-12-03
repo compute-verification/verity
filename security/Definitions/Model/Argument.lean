@@ -13,7 +13,9 @@ admits at the outcome (its admissible set) and an error. Its one guarantee is th
 set with probability at most the error.
 It is `Verity.Sound` at a claim that is a set of computations. The outcome carries the computation, seen by the
 verifier or not, so a developer's strategy picks it; a developer may also be fixed outside the run, which is then
-the verifier's coins alone, and a class of developers is a hypothesis on it.
+the verifier's coins alone, and a class of developers is a hypothesis on it. Nothing here says what of the outcome
+the verifier sees: a statement says what it reads as where the verdict and the admissible set are functions of that,
+the same for every developer.
 
 Guarantees are built from guarantees in five ways, and errors only add:
 
@@ -25,7 +27,8 @@ Guarantees are built from guarantees in five ways, and errors only add:
 * on a sample (`Guarantees.Sampled`): a check of the sample's units, of a computation fixed before the sample, is a
   guarantee about all the units: those that are wrong are a set the sample would have hit.
 * at its own coins (`Guarantees.OwnCoins`): a guarantee over one part's coins, at every value of the others', is
-  one over all the run's coins. An epoch's guarantee is proved so, and so is one audit's beside the others'.
+  one over all the run's coins, the developer fixed outside the run. An epoch's guarantee has this shape, and so
+  has one audit's beside the others'.
 * weakened (`Verity.Sound.mono`): a stricter verdict, a larger set, a larger error. An amount read off an
   admissible set is one.
 
@@ -119,7 +122,7 @@ def Sampled : Prop :=
 of its `T` parts, uniform and independent, and `world ξ` is the computation behind the coins `ξ`. Where at every
 value `ξ` of the coins the subprotocol `p` enforces its admissible set over part `t`'s coin, the others' as in `ξ`,
 it enforces it over all the coins, with the same error. The other parts' coins are advice the guarantee holds
-against. -/
+against. The run is the coins alone: the developer is fixed outside it, and sends no message in it. -/
 def OwnCoins : Prop :=
   ∀ {T : ℕ} {Ω : Fin T → Type} [∀ t, Fintype (Ω t)] [∀ t, Nonempty (Ω t)] {C : Type*} (world : (∀ t, Ω t) → C)
     (p : Narrowing (∀ t, Ω t) C) (t : Fin T),

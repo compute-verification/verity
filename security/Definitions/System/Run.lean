@@ -70,7 +70,9 @@ def RunAccounted : Prop :=
 /-- **An accepted run is not prohibited, outside the audits' errors**: `RunAccounted` and `Secure` together. At a
 hardware `hw` the frame's servers are locations of, with every outcome's computation feasible on it, a training
 bound `tb` that holds and every `Y a` at least the bound on training at the outcome's amounts (`F.BoundAtMost`), the
-run is sound for "the computation is not in `B F tb sh (Y a)`", with `RunAccounted`'s error. -/
+run is sound for "the computation is not in `B F tb sh (Y a)`", with `RunAccounted`'s error. The shared amounts
+`sh` are a parameter: the statement excludes a reference training algorithm that shares at most `sh` with the
+declared circuit, and no premise of it gives `sh` (`SystemSecure` takes `SharesAtMost`). -/
 def RunSecure : Prop :=
   ∀ {L E : Type*} [Fintype E] [DecidableEq L] {α : Type} (g : Game α) (world : α → Computation L E)
     (F : Frame L) (x_s x_b x_w y_b : α → ℕ) (hw : ResourceAccounting.Hardware L E) (tb : Training) (sh : Shared)
