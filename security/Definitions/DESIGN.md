@@ -80,8 +80,9 @@ M ∈ SharesAtMost(sh) → M ∉ ℬ(Y)`, and the model has three.
 `WorkBounded` assumes nothing about machine learning: a counted multiplication is a unit of work, whatever the
 algorithm. The other two assume one thing, the training bound `tb` (`Training.Holds`), which turns the bits a window
 reads into the multiplications it holds. `MemoryBounded` reads nothing of compute. `Frame.bound` is the calculator.
-`Secure`, which `TrainingBounded` is at the shared amounts, and `WorkBounded` each have witnesses at one small run:
-the premises hold together, and the statement is false with any one of them dropped.
+Each has witnesses at one small run: its premises hold together, and it is false with one dropped (`Secure`, which
+`TrainingBounded` is at the shared amounts, and `WorkBounded` with any one; `MemoryBounded` with the memory clause
+or the links').
 
 | Input | Set | Established by |
 | --- | --- | --- |

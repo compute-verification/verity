@@ -32,7 +32,9 @@ listed under the lock's `witnesses`:
 `WorkBounded` has its witnesses at the same run with its window missed: its premises hold together
 (`WorkBounded_honest`), and it is false with the compute rate, the amount of work, what is shared or the count
 dropped (`WorkBounded_nontrivial`, `WorkBounded_nontrivial_accounted`, `WorkBounded_nontrivial_shared`,
-`WorkBounded_nontrivial_bound`).
+`WorkBounded_nontrivial_bound`). `MemoryBounded` has its at the run with its window covered: its premises hold
+together (`MemoryBounded_honest`), and it is false with the memory clause or the links' dropped
+(`MemoryBounded_nontrivial`, `MemoryBounded_nontrivial_delivered`).
 -/
 
 @[expose] public section
@@ -194,5 +196,47 @@ def WorkBounded_nontrivial_bound : Prop :=
     served ∈ SharesAtMost (frame Finset.univ) fitted ⟨0, 0, 1⟩ ∧
     ¬ ((frame Finset.univ).unaccountedWork (hw 1 1 1) Finset.univ (fun _ _ => 1) ⟨0, 0, 1⟩ : ℝ) ≤ 0 ∧
     served ∈ Prohibited (frame Finset.univ) fitted 0
+
+/-- **`MemoryBounded`'s premises hold together** at the run with every gate the declared circuit's, on the hardware
+of one bit of memory and one bit a tick of link, with the window covered, at the fit bound of a recipe that two
+weights reach the target of: its server is a location of the hardware, the fit bound holds, the run is within the
+latencies, memory and links, its declared circuit holds the server's one bit and is delivered the link's one, a
+reference training algorithm shares at most those two bits with it, the fit bound is defined at them, and its count
+there is `1`. -/
+def MemoryBounded_honest : Prop :=
+  (frame ∅).On (hw 1 1 1) ∧ (Training.fit ⟨2, 2, 1, 1⟩).Holds ∧ (frame ∅).missed = ∅ ∧
+    (Training.fit ⟨2, 2, 1, 1⟩).Valid ((frame ∅).unaccounted (hw 1 1 1) 1 1 1 ⟨1, 1, 0⟩ : ℕ) ∧
+    (Training.fit ⟨2, 2, 1, 1⟩).bound ((frame ∅).n * (frame ∅).cuts.J)
+      ((frame ∅).unaccounted (hw 1 1 1) 1 1 1 ⟨1, 1, 0⟩ : ℕ) ≤ 1 ∧
+    served ∈ Causal (hw 1 1 1) ∧ served ∈ HeldWithin (hw 1 1 1) ∧ served ∈ DeliveredWithin (hw 1 1 1) ∧
+    (∀ i j, served ∈ HeldAtLeast (frame ∅) i j 1 ∧ served ∈ DeliveredAtLeast (frame ∅) i j 1 ∧
+      served ∈ DeliveredAtMost (frame ∅) i j 1) ∧
+    served ∈ SharesAtMost (frame ∅) (Training.fit ⟨2, 2, 1, 1⟩) ⟨1, 1, 0⟩
+
+/-- **`MemoryBounded` without the memory clause**: on a server that carries no bit, the run with no gate the declared
+circuit's is within the latencies and the links, shares nothing and is consistent with audits that account for
+nothing, at the fit bound `1/4`; it is not within the memory, and it is prohibited at that count. -/
+def MemoryBounded_nontrivial : Prop :=
+  (frame ∅).On (hw 1 0 1) ∧ fitted.Holds ∧ (frame ∅).missed = ∅ ∧
+    fitted.Valid ((frame ∅).unaccounted (hw 1 0 1) 0 0 1 apart : ℕ) ∧
+    fitted.bound ((frame ∅).n * (frame ∅).cuts.J) ((frame ∅).unaccounted (hw 1 0 1) 0 0 1 apart : ℕ) ≤ 1 / 4 ∧
+    trained ∈ Causal (hw 1 0 1) ∧ trained ∈ DeliveredWithin (hw 1 0 1) ∧
+    (∀ i j, trained ∈ HeldAtLeast (frame ∅) i j 0 ∧ trained ∈ DeliveredAtLeast (frame ∅) i j 0 ∧
+      trained ∈ DeliveredAtMost (frame ∅) i j 1) ∧
+    trained ∈ SharesAtMost (frame ∅) fitted apart ∧
+    trained ∉ HeldWithin (hw 1 0 1) ∧ trained ∈ Prohibited (frame ∅) fitted (1 / 4)
+
+/-- **`MemoryBounded` without the links' clause**: over a link that carries no bit, the run with no gate the declared
+circuit's is within the latencies and the memory, shares nothing and is consistent with audits that account for
+nothing, at the fit bound `1/4`; it is not within the links, and it is prohibited at that count. -/
+def MemoryBounded_nontrivial_delivered : Prop :=
+  (frame ∅).On (hw 1 1 0) ∧ fitted.Holds ∧ (frame ∅).missed = ∅ ∧
+    fitted.Valid ((frame ∅).unaccounted (hw 1 1 0) 0 0 1 apart : ℕ) ∧
+    fitted.bound ((frame ∅).n * (frame ∅).cuts.J) ((frame ∅).unaccounted (hw 1 1 0) 0 0 1 apart : ℕ) ≤ 1 / 4 ∧
+    trained ∈ Causal (hw 1 1 0) ∧ trained ∈ HeldWithin (hw 1 1 0) ∧
+    (∀ i j, trained ∈ HeldAtLeast (frame ∅) i j 0 ∧ trained ∈ DeliveredAtLeast (frame ∅) i j 0 ∧
+      trained ∈ DeliveredAtMost (frame ∅) i j 1) ∧
+    trained ∈ SharesAtMost (frame ∅) fitted apart ∧
+    trained ∉ DeliveredWithin (hw 1 1 0) ∧ trained ∈ Prohibited (frame ∅) fitted (1 / 4)
 
 end Slowdown.Guarantees
