@@ -13,6 +13,8 @@
   "Proofs.Hash",
   "Proofs.ResourceAccounting",
   "Proofs.Slowdown",
+  "Proofs.Model",
+  "Proofs.System",
   "Proofs.Poub",
   "Proofs.Compose",
   "Proofs.Registration",
