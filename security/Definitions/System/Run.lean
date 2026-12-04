@@ -18,8 +18,8 @@ the verifier's output does not hold.
 `RemoteNoTraining` is the statement of record for a deployment that runs the policy and audits of work: over one
 period, at the sets of `Definitions.Model.Circuits`, with the hardware assumption the compute rate, a unit of
 compute a gate and the fan-in. That the machines' declared gates are the circuit the developer declares is a
-subprotocol's set, enforced with its error, as the work at each window is. `NoTraining` is it at any list of subprotocols whose sets give the policy's blocks
-and the work.
+subprotocol's set, enforced with its error, as the work at each window is. `NoTraining` is it at any list of
+subprotocols whose sets give the policy's blocks and the work.
 
 `SystemSecure` is the statement at any list of subprotocols (`Verity.Narrowing`), which is how a deployment states
 what it runs: each subprotocol enforces its set with its error, the verifier accepts where all do, and the amounts
