@@ -80,7 +80,8 @@ the audit      its guarantee at one audited run, taken as a premise        PoUW'
   weakened     its amount, of the machines' gates                          ComputeWork
   fixed        the same at the verifier's verdict and amount, in the run   AuditOver; ComputeWorkRun
   weakened     the amount compared with a public threshold                 Thresholded
-  together     the policy's check, and the audit at each window            Composed
+  together     the audit at each window, and the policy's check of the     Composed
+               declared circuit, behind a subprotocol that enforces it
   argument     no feasible circuit with those is a training circuit        InferenceBounded; RemoteNoTraining
 ~~~
 
@@ -134,9 +135,10 @@ and the prices, and no statement is about one application.
 `NoTraining` is the argument at these sets, for any list of subprotocols over one run: where the enforced sets give
 `Inference F c k n` and `WorkAtLeast` at each window's threshold, for every program the verifier accepts while the
 circuit is in `WorkWithin hw ∩ Priced ∩ FanInAtMost f` and in `TrainingCircuit` at `Y` with probability at most the
-errors added. `RemoteNoTraining` is it at one list: the policy's check of the declared circuit, and at each window an
-audit that enforces `WorkAtLeast` at the amount the verifier reads, compared with the threshold `x_w`. Its error is
-the audits' added. Neither reads anything of memory, of the links or of latency.
+errors added. `RemoteNoTraining` is it at one list: a subprotocol that enforces that the computation's declared gates
+are the circuit the developer declares, on which the verifier checks the policy, and at each window an audit that
+enforces `WorkAtLeast` at the amount the verifier reads, compared with the threshold `x_w`. Its error is theirs
+added. Neither reads anything of memory, of the links or of latency.
 
 ## The earlier route: reference training algorithms
 
@@ -246,6 +248,10 @@ most `sh` with the declared circuit, and no premise of it gives `sh`.
   memory's statements are at the chip with its memory and bandwidth's at the chip, each about the gates of its own
   account, so no instance fills `RunAccounted` with all three amounts (`Model/DESIGN.md`). The declared circuit's
   gates are an account's in the accounting statements and the developer's declared circuit in the policy's.
+- **The declared circuit on the machines.** `RemoteNoTraining` takes a subprotocol that enforces that the
+  computation's declared gates are the circuit the developer declares, and `PolicyComplies` assumes it of every
+  program. No statement derives it: the proof layer's guarantee is about committed values, and none takes it to
+  the machines' gates.
 - **The proof layers in this form.** SPOT's, the recursion's and the ZK server's theorems are about a strategy and
   its extractor, not about a set of computations, and none is derived from `Sampled` or `Stands`, the rules of their
   shape. The accounting statements rest on each audit's own guarantee and on none of them.

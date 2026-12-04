@@ -402,8 +402,8 @@ theorem toy_blocks : ∀ d : RegisteredCircuit, d = Toy.d → ∃ Q : Fin 2 → 
 
 theorem InferenceBounded_honest : Guarantees.InferenceBounded_honest := by
   obtain ⟨Q, hdis, hun, hQ⟩ := toy_blocks _ (toyRun_circuit univ)
-  exact ⟨⟨2, le_rfl, Q, hdis, hun.trans (inter_univ _).symm, hQ⟩, (card_eq_zero.2 (sdiff_eq_empty_iff_subset.2 (subset_univ _))).le,
-    toyRun_fanIn _, toyRun_training _⟩
+  exact ⟨⟨2, le_rfl, Q, hdis, hun.trans (inter_univ _).symm, hQ⟩,
+    (card_eq_zero.2 (sdiff_eq_empty_iff_subset.2 (subset_univ _))).le, toyRun_fanIn _, toyRun_training _⟩
 
 theorem InferenceBounded_nontrivial : Guarantees.InferenceBounded_nontrivial := by
   have hb : macBound 0 2 2 1 1 1 (unaccountedMacs 0 2 2 0 2 1 1) ≤ 1 := by
