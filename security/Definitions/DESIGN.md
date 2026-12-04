@@ -258,9 +258,10 @@ bounds.
   registered inputs is a prover that keeps the prior content. The wipe game's prior content is uniform, and the
   model counts what a server carries by its gates' widths; no statement connects the two.
 - **Premises that hold together.** No instance shows the premises of `RemoteSecure` or of `OnsiteSecure` holding
-  together at a run, or one of them dropped. `Exhausted`, `InferenceBounded` and `RegistrationCovered` have their
-  witnesses (the last at the example's logs: `RegistrationCovered_honest`, `RegistrationCovered_nontrivial`); the
-  deployments' statements and the lemmas between have none.
+  together at a run, or one of them dropped. `Exhausted`, `InferenceBounded`, `RegistrationCovered` (at the
+  example's logs: `RegistrationCovered_honest`, `RegistrationCovered_nontrivial`) and `VerdictEnforces` (at a game
+  of no coin: `VerdictEnforces_honest`, `VerdictEnforces_nontrivial`) have their witnesses; the deployments'
+  statements and the lemmas between have none.
 - **Flock's two errors as numbers.** `FlockDeclared` takes a bound on Flock's knowledge term at every state of the
   developer and a binding error. The first holds a collision finder's advantage and the second is named; no
   statement here gives either a value.
