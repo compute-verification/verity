@@ -51,7 +51,7 @@ open InferenceOnlyVerifier.Protocol (instanceOf)
 
 /-- **What remote's acceptance establishes of the policy's case gives the argument's check.** Where the policy's
 case is `Properties.Remote.PolicyHeld`, as it is on every input remote's check accepts
-(`Properties.Remote.AcceptInferenceOnly`), every Boolean registered circuit the registered program lays out, with
+(`Properties.Remote.AcceptInferenceOnly`), every Boolean declared circuit the registered program lays out, with
 the θ the checked instance names and its owners as inference blocks, passes the argument's check at the instance's
 `(Γ, ⌊αΓ⌋)` and its own number of inference blocks. -/
 theorem compliesNested_of_policyHeld {p : InferenceOnlyVerifier.Protocol.Params}
