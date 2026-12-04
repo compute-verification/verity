@@ -146,13 +146,15 @@ With devices at the datacenter, a second chain, which reads no declared circuit:
 PoUS              the server holds `x` bits of the registered inputs at    RegisteredAudited, a premise;
                   the cut that opens each window                           MemoryRegisteredRun
   the limit       so it carries at most its memory less `x` outside them   MemoryAccounted
+  or the wipe     it carries at most `s` bits outside them across the cut  WipeAtMachine, a premise; WipeCarried
 the attester      its record is what its own links delivered               countOn, assumed of the device
   registration    every link across the server's boundary is one of them,  Covered, a hypothesis;
                   so the record bounds what entered                        CoveredCount
   weakened        each amount compared with a public threshold             Thresholded
 together          both at every window                                     Composed
 exhausted         a training circuit carries in or is delivered more than  TrainingNeedsReads; ReadsAccounted;
-                  the thresholds allow outside the registered inputs       OnsiteNoTraining; OnsiteSecure
+                  the thresholds allow outside the registered inputs       OnsiteNoTraining; OnsiteSecure,
+                                                                           OnsiteWipeSecure at the wipe
 ~~~
 
 ## The model is a calculator
@@ -224,14 +226,15 @@ the subprotocol's own guarantee. Where no proof ties a subprotocol to the machin
 | The network attester | its record is what its links delivered (`countOn`) | assumed of the device; `CoveredCount` takes the record to `DeliveredAtMost`; with no attester `CountAtCapacity` | `trusted-device`; `Covered` |
 | Registration | two facts of the public hardware: the frame's servers are its locations (`Frame.On`), and every link across a server's boundary ends at an attester's leaf (`Covered`) | hypotheses of `OnsiteSecure` | registration's check of the Site |
 | `run`, remote | no training circuit of more than `Y` MACs | `RemoteSecure` | the proof layer, the policy and PoUW at each window; `WorkWithin`, `Priced` and `FanInAtMost`, assumed |
-| `run`, on site | the same | `OnsiteSecure` | PoUS at each window, the attester and registration; `Causal`, `Boolean`, `HeldWithin` and `DeliveredWithin`, assumed |
+| `run`, on site | the same | `OnsiteSecure` at the bits held; `OnsiteWipeSecure` at the wipe | PoUS at each window, the attester and registration; `Causal`, `Boolean` and `DeliveredWithin`, assumed, and `HeldWithin` at the bits held |
 
 `RemoteSecure` and `OnsiteSecure` are the end-to-end statements, one for each list of protocols `run` accepts, and
 each is composed from the rows above and nothing else: for every program of the developer, the verifier accepts
 while the computation is feasible and is a training circuit with probability at most the errors added,
 `miss(B + 1) + ε_ks + ε_bind + Σ ε` over the windows' audits remote, and `Σ (ε + δ)` over the windows' audits and
-counts on site. `RemoteSecure` reads the audit's own verdict; behind a release it is `RemoteNoTraining` at
-`ReleaseDeclared`'s subprotocol. A deployment that runs both lists has both bounds.
+counts on site, with the wipe's error for `ε` at the wipe. `RemoteSecure` reads the audit's own verdict; behind a
+release it is `RemoteNoTraining` at `ReleaseDeclared`'s subprotocol. A deployment that runs both lists has both
+bounds.
 
 ## What no statement gives
 
@@ -267,9 +270,10 @@ counts on site. `RemoteSecure` reads the audit's own verdict; behind a release i
   its program.
 - **PoUB against training.** `DeliveredAtLeast` is enforced and no training lemma reads it: `OutsideBounded` gives
   what a link has left outside the declared circuit, and no `Needs` is stated at it.
-- **The wipe in a deployment.** `OnsiteSecure` takes PoUS's audit of the registered inputs held at every window.
-  The wipe enforces the same slot's set, and no deployment statement is at it.
-- **Every window audited.** `RemoteSecure` and `OnsiteSecure` take an audit at every window of the frame.
+- **The wipe and the bits held in one statement.** `OnsiteSecure` takes PoUS's audit of the registered inputs held
+  at every window and `OnsiteWipeSecure` the wipe at every window. No statement takes one at some windows and the
+  other at the rest.
+- **Every window audited.** The deployments' statements take an audit at every window of the frame.
   `RemoteNoTraining` allows a window with none, at the threshold zero; no statement takes an outer proof's schedule
   to which windows have one.
 - **Registered inputs that are delivered.** The attester's count is of every bit that entered, so a window that

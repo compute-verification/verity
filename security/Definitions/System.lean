@@ -38,7 +38,7 @@ give is `Definitions.Model`'s.
 * `Run`: a run every subprotocol accepts is no training circuit, outside their errors added, at the policy with an
   audit of work at each window (`RemoteNoTraining`) and at what each server carries in with the count at each
   window (`OnsiteNoTraining`), and the two at the subprotocols each deployment runs (`RemoteSecure`,
-  `OnsiteSecure`).
+  `OnsiteSecure`, and `OnsiteWipeSecure` at the wipe).
 
 An application is a choice of public parameters: the subprotocols it runs with theirs, a hardware and the training
 circuits' parameters. It reads its bound and its error off `RemoteSecure` or `OnsiteSecure`, and no statement here

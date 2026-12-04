@@ -9,6 +9,7 @@ public import Definitions.System.Proof
 public import Definitions.System.Accounting.Compute
 public import Definitions.System.Accounting.Memory
 public import Definitions.System.Accounting.Network
+public import Definitions.System.Accounting.Wipe
 
 /-!
 # An accepted run is not prohibited
@@ -35,8 +36,9 @@ allow (`TrainingNeedsReads`).
 `RemoteSecure` and `OnsiteSecure` are the two at the subprotocols a deployment runs, one statement for each list
 `run` accepts: the proof layer (`ProofsDeclared`), the policy and PoUW (`ComputeWorkRun`) with no device at the
 datacenter; PoUS (`MemoryRegisteredRun`) and the network attester on its links (`countOn`) with devices there, on
-a hardware whose boundary links registration has checked the attester covers (`Covered`). Their premises are what
-ties each subprotocol to the machines, and nothing else.
+a hardware whose boundary links registration has checked the attester covers (`Covered`). `OnsiteWipeSecure` is
+the second at PoUS's other part, the wipe (`WipeCarried`), in place of the bits held. Their premises are what ties
+each subprotocol to the machines, and nothing else.
 -/
 
 @[expose] public section
@@ -155,5 +157,30 @@ def OnsiteSecure : Prop :=
       (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw →
         I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
       (∑ i, ∑ j, (ENNReal.ofReal (ε i j) + δ i j))
+
+open Pous in
+/-- **The on-site deployment at the wipe: an accepted run is no training circuit.** The subprotocols are PoUS's
+wipe and the network attester at each window, on the hardware of `OnsiteSecure`, and the statement is
+`OnsiteNoTraining` at them. At the cut that opens each window `(i, j)` the wipe of `N` labels is at the machines
+with the verdict `memory i j` and the bound `s` (`WipeAtMachine`), so it enforces what the server carries across the
+cut (`WipeCarried`); it reads no memory of `hw` and no bits held. The attester is as in `OnsiteSecure`. For every
+program the verifier accepts, each count at most `y`, while the program's circuit is within the latencies and the
+links of `hw`, every gate holding one bit, and is a `(s + y, q, ω, b)`-training circuit of more than `Y` MACs, with
+probability at most the wipe's error (`StreamedWipe.bound` at any `g`, and the advantage `adv` against the labels'
+PRF) and `δ i j`, added over the windows. -/
+def OnsiteWipeSecure : Prop :=
+  ∀ {L : Type*} {E : Type} [Fintype E] [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E))
+    (F : Frame L) (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (ω s y : ℕ) (q b o Y : ℝ)
+    (memory network : Fin F.n → Fin F.cuts.J → α → Prop) (count : Fin F.n → Fin F.cuts.J → α → ℕ)
+    (N kc bl qp M Eg κ g : ℕ) (prf : Bits κ → Fin N → Bits bl) (adv : ℝ≥0∞) (δ : Fin F.n → Fin F.cuts.J → ℝ≥0∞),
+    (∀ i, ResourceAccounting.Covered hw.ends hw.β cert (F.server i)) →
+    0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y →
+    (∀ i j, WipeAtMachine I F i j (memory i j) s (q := qp) (M := M) (Eg := Eg) (k := kc) prf adv) →
+    (∀ i j, (countOn F i j hw cert (network i j) (count i j) (δ i j)).Enforces I) →
+    ∀ P, Sound (I.run P)
+      (fun a => ∀ i j, memory i j a ∧ network i j a ∧ count i j a ≤ y)
+      (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ DeliveredWithin hw →
+        I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
+      (∑ i, ∑ j, (StreamedWipe.bound N kc bl qp M Eg g + adv + δ i j))
 
 end Slowdown.Guarantees

@@ -9,3 +9,9 @@ public import Proofs.System.Accounting.Wipe
 public import Proofs.System.Policy
 public import Proofs.System.Proof
 public import Proofs.System.Run
+
+/-!
+# The system: proofs
+
+The proofs of the statements of `Definitions.System`, a file for each of its files, and the audits' slots.
+-/

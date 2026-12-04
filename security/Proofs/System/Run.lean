@@ -9,6 +9,7 @@ public import Proofs.System.Proof
 public import Proofs.System.Accounting.Compute
 public import Proofs.System.Accounting.Memory
 public import Proofs.System.Accounting.Network
+public import Proofs.System.Accounting.Wipe
 
 /-!
 # A run every subprotocol accepts is not prohibited: the proofs
@@ -25,7 +26,8 @@ feasible computations' bound, with what a training circuit needs outside the reg
 `RemoteSecure` is `RemoteNoTraining` at the proof layer's narrowing (`ProofsDeclared`) and PoUW's at each window
 (`ComputeWorkRun`). `OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`MemoryRegisteredRun`), which
 with the hardware's memory bounds what the server carries (`MemoryAccounted`), and the attester's count on its
-links, which with coverage bounds what entered (`CoveredCount`).
+links, which with coverage bounds what entered (`CoveredCount`). `OnsiteWipeSecure` is `OnsiteNoTraining` at the
+wipe's narrowing at each window (`WipeCarried`), whose set is the bound itself, and the same count.
 -/
 
 @[expose] public section
@@ -128,5 +130,18 @@ theorem OnsiteSecure : Guarantees.OnsiteSecure := by
     (fun i j a M hM => MemoryAccounted F hw i j (held i j a) hOn M hM.1.1.2 hM.2) hnet
     (fun i j a M hM => atMost_subset_outsideAtMost _ _ _ ((deliveredAtMost_eq F i j (count i j a)).subset
       ((CoveredCount F hw cert i j M (hcov i) hM.1.2).trans (le_of_eq hM.2)))) P
+
+theorem OnsiteWipeSecure : Guarantees.OnsiteWipeSecure := by
+  intro L E _ _ α I F hw cert ω s y q b o Y memory network count N kc bl qp M Eg κ g prf adv δ hcov hω hq hb ho hY
+    hwipe hnet P
+  exact (OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ DeliveredWithin hw) ω s y q b o Y
+    (fun i j => wipe F i j (memory i j) s (Pous.StreamedWipe.bound N kc bl qp M Eg g + adv))
+    (fun i j => countOn F i j hw cert (network i j) (count i j) (δ i j)) (fun _ _ _ => s) count hω hq hb ho hY
+    (fun _ hM => hM.1)
+    (fun i j => WipeCarried I F i j (memory i j) s N kc bl qp M Eg κ g prf adv (hwipe i j))
+    (fun _ _ _ _ hM => hM.2) hnet
+    (fun i j a M hM => atMost_subset_outsideAtMost _ _ _ ((deliveredAtMost_eq F i j (count i j a)).subset
+      ((CoveredCount F hw cert i j M (hcov i) hM.1.2).trans (le_of_eq hM.2)))) P).mono
+    (fun a ha i j => ⟨⟨(ha i j).1, le_rfl⟩, (ha i j).2⟩) (fun _ h => h) le_rfl
 
 end Slowdown.SecurityProofs
