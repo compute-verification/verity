@@ -2,12 +2,14 @@ module
 
 public import Definitions.System.Accounting.Memory
 public import Proofs.Slowdown.SecureAudit
+public import Proofs.System.Accounting.Audit
 
 /-!
 # Memory enforces the bits held and delivered: the proofs
 
 `MemoryHeld` is `held_slot` and `MemoryDelivered` is `delivered_slot` at an audited run, and `PoubDelivered` is the
-second at PoUB's per-run guarantee (`BandwidthOfAuditPerRun`).
+second at PoUB's per-run guarantee (`BandwidthOfAuditPerRun`). `MemoryHeldRun` and `MemoryDeliveredRun` are the two
+at each program's audited run (`AuditOver`).
 -/
 
 @[expose] public section
@@ -30,5 +32,22 @@ theorem PoubDelivered : Guarantees.PoubDelivered := by
   intro L E ι α ΩW ΩS _ _ _ _ _ _ _ _ N b h s G k lam _ d au F i j hw a n hserver hwin hlo hhi hchip hfar hH hN real
   exact MemoryDelivered au F i j hw a n _ _ hserver hwin hlo hhi hchip hfar hH
     (ResourceAccounting.SecurityProofs.BandwidthOfAuditPerRun N b h s G k lam ι α ΩW ΩS d au.audit hN real)
+
+theorem MemoryHeldRun : Guarantees.MemoryHeldRun := by
+  intro L E α₀ _ I F i j verdict amount ε h
+  refine AuditOver I _ .capacity fun P => ?_
+  obtain ⟨ι, α, ΩW, ΩQ, ΩS, iα, iα', iW, iQ, iS, nW, nQ, nS, d, au, out, res, c, S, hat, hc, hv, ham, hres, hserver,
+    hwin, hcut, hsound⟩ := h P
+  exact ⟨ι, α, ΩW, ΩQ, ΩS, iα, iα', iW, iQ, iS, nW, nQ, nS, d, au, out, res, fun _ => HeldAtLeast F i j ⌈S⌉₊, ε, hat,
+    hc, hv, fun ω M hM => (ham ω).trans hM, le_rfl, MemoryHeld au F i j res c S ε hres hserver hwin hcut hsound⟩
+
+theorem MemoryDeliveredRun : Guarantees.MemoryDeliveredRun := by
+  intro L E α₀ _ I F i j hw verdict amount ε h
+  refine AuditOver I _ .bandwidth fun P => ?_
+  obtain ⟨ι, α, ΩW, ΩQ, ΩS, iα, iα', iW, iQ, iS, nW, nQ, nS, d, au, out, a, n, Q, hat, hc, hv, ham, hserver, hwin,
+    hlo, hhi, hchip, hfar, hH, hsound⟩ := h P
+  exact ⟨ι, α, ΩW, ΩQ, ΩS, iα, iα', iW, iQ, iS, nW, nQ, nS, d, au, out, .bandwidth,
+    fun _ => DeliveredAtLeast F i j ⌈Q⌉₊, ε, hat, hc, hv, fun ω M hM => (ham ω).trans hM, le_rfl,
+    MemoryDelivered au F i j hw a n Q ε hserver hwin hlo hhi hchip hfar hH hsound⟩
 
 end Slowdown.SecurityProofs
