@@ -17,9 +17,10 @@ the verifier's output does not hold.
 
 `RemoteNoTraining` is the statement of record for a deployment that runs the policy and audits of work: over one
 period, at the sets of `Definitions.Model.Circuits`, with the hardware assumption the compute rate, a unit of
-compute a gate and the fan-in. That the machines' declared gates are the circuit the developer declares is a
-subprotocol's set, enforced with its error, as the work at each window is. `NoTraining` is it at any list of
-subprotocols whose sets give the policy's blocks and the work.
+compute a gate and the fan-in. That the machines' declared gates are the circuit the developer declares, but for
+`B` of its proof blocks (`DeclaredBut`), is a subprotocol's set, enforced with its error, as the work at each window
+is; the inference blocks those proof blocks are in are charged as undeclared gates, `B c` of them. `NoTraining` is
+it at any list of subprotocols whose sets give the policy's blocks and the work.
 
 `SystemSecure` is the statement at any list of subprotocols (`Verity.Narrowing`), which is how a deployment states
 what it runs: each subprotocol enforces its set with its error, the verifier accepts where all do, and the amounts
@@ -142,44 +143,48 @@ def WorkSecure : Prop :=
 
 /-- **A run every subprotocol accepts is no training circuit, outside their errors added**: the security argument
 at the sets of `Definitions.Model.Circuits`, over one period, the frame `F`. The public parameters are the policy's
-`(c, k, n)`, the work `x_w i j` accounted for at each window, a threshold, and the count `Y`. Where the
-subprotocols' sets together give that the declared gates are at most `n` `(c, k)`-inference blocks and do at least
-`x_w i j` work at each window, and `Y` is at least `macBound` at the undeclared gates the work leaves on the
-hardware `hw` (`Frame.undeclaredWork`, `unaccountedMacs`), for every program the verifier accepts while the
-program's circuit is within the compute rate of `hw`, every computed gate using at least one unit and reading at
-most `f` gates, and is a `(k, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most the
-subprotocols' errors added. It reads nothing of memory, of the links or of a training bound. -/
+`(c, k, n)`, the declared gates `G` left out of its blocks, the work `x_w i j` accounted for at each window, a
+threshold, and the count `Y`. Where the subprotocols' sets together give that the declared gates, but for `G` of
+them, are at most `n` `(c, k)`-inference blocks and do at least `x_w i j` work at each window, and `Y` is at least
+`macBound` at the undeclared gates the work leaves on the hardware `hw` and `G` more (`Frame.undeclaredWork`,
+`unaccountedMacs`), for every program the verifier accepts while the program's circuit is within the compute rate
+of `hw`, every computed gate using at least one unit and reading at most `f` gates, and is a
+`(k, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most the subprotocols' errors added. It
+reads nothing of memory, of the links or of a training bound. -/
 def NoTraining : Prop :=
   ∀ {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E))
     (ps : List (Narrowing α (Computation L E))) (F : Frame L) (hw : ResourceAccounting.Hardware L E)
-    (c k n f ω : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ), F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o →
-    macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w) ω q b) ≤ Y →
+    (c k n f ω G : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ), F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o →
+    macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + G) ω q b) ≤ Y →
     (∀ p ∈ ps, p.Enforces I) →
-    (∀ a, ∀ M ∈ (Narrowing.all ps).enforced a, M ∈ Inference F c k n ∧ ∀ i j, M ∈ WorkAtLeast F i j (x_w i j)) →
+    (∀ a, ∀ M ∈ (Narrowing.all ps).enforced a,
+      M ∈ Inference F c k n G ∧ ∀ i j, M ∈ WorkAtLeast F i j (x_w i j)) →
     ∀ P, Sound (I.run P) (Narrowing.all ps).verdict
       (fun a => I.circuit P a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         I.circuit P a ∉ TrainingCircuit F k ω q b o Y) (Narrowing.all ps).error
 
 /-- **With the policy and an audit of work at each window, an accepted run is no training circuit**: `NoTraining`
-at a deployment whose auditor has no device at the datacenter. The verifier checks the policy `CompliesAtMost c k n`
-on the circuit `declared a` the developer declares; a subprotocol `proofs` enforces that the computation's declared
-gates are that circuit; and at each window `(i, j)` an audit `audit i j` enforces that the declared gates do at
-least `amount i j a` work, an amount read off the output, which the verifier compares with the threshold `x_w i j`.
-A window with no audit has the audit that accepts every output with no error, and the amount and the threshold
-zero. Where each of them enforces its set, for every program the verifier accepts while the program's circuit is
-within the compute rate of `hw`, every computed gate using at least one unit and reading at most `f` gates, and is a
+at a deployment whose auditor has no device at the datacenter. The verifier checks the policy on the circuit
+`declared a` the developer declares: its inference blocks are at most `n` and a `(c, k)`-partition. A subprotocol
+`proofs` enforces that the computation's declared gates are that circuit, computed as it has them but for `B` of
+its proof blocks (`DeclaredBut`); and at each window `(i, j)` an audit `audit i j` enforces that the declared gates
+do at least `amount i j a` work, an amount read off the output, which the verifier compares with the threshold
+`x_w i j`. A window with no audit has the audit that accepts every output with no error, and the amount and the
+threshold zero. Where each of them enforces its set, and `Y` is at least `macBound` at the undeclared gates the
+work leaves and `B c` more, for every program the verifier accepts while the program's circuit is within the
+compute rate of `hw`, every computed gate using at least one unit and reading at most `f` gates, and is a
 `(k, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most their errors added. -/
 def RemoteNoTraining : Prop :=
   ∀ {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
-    (hw : ResourceAccounting.Hardware L E) (c k n f ω : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ)
+    (hw : ResourceAccounting.Hardware L E) (c k n f ω B : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ)
     (declared : α → RegisteredCircuit) (proofs : Narrowing α (Computation L E))
     (audit : Fin F.n → Fin F.cuts.J → Narrowing α (Computation L E)) (amount : Fin F.n → Fin F.cuts.J → α → ℕ),
     F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o →
-    macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w) ω q b) ≤ Y →
-    proofs.Enforces I → (∀ a, proofs.enforced a ⊆ {M | M.declaredCircuit F = declared a}) →
+    macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y →
+    proofs.Enforces I → (∀ a, proofs.enforced a ⊆ DeclaredBut F (declared a) B) →
     (∀ i j, (audit i j).Enforces I) → (∀ i j a, (audit i j).enforced a ⊆ WorkAtLeast F i j (amount i j a)) →
     ∀ P, Sound (I.run P)
-      (fun a => (proofs.verdict a ∧ CompliesAtMost c k n (declared a)) ∧
+      (fun a => (proofs.verdict a ∧ (declared a).n ≤ n ∧ (declared a).𝓘.IsCK (declared a) c k) ∧
         ∀ i j, (audit i j).verdict a ∧ x_w i j ≤ amount i j a)
       (fun a => I.circuit P a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         I.circuit P a ∉ TrainingCircuit F k ω q b o Y) (proofs.error + ∑ i, ∑ j, (audit i j).error)

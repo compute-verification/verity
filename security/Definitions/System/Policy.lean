@@ -1,47 +1,44 @@
 module
 
-public import Definitions.Model.Bad
 public import Definitions.Model.Circuits
 public import Definitions.Model.Argument
-public import Definitions.InferenceOnly
 
 /-!
 # The policy: the declared circuit is inference-only (trusted)
 
-The inference-only policy is a predicate on a declared circuit (`InferenceOnly.Policy`: `Complies c k`,
-`CompliesAtMost c k n`, `CompliesRate c α`), which the verifier checks on the circuit the developer declares. It is
-a subprotocol with no error (`policyCheck`): it enforces the computations whose declared circuit, the declared gates
-of the developer's circuit as a circuit whose inputs are what they read, with the registered inputs its baseline
-(`Computation.declaredCircuit`), complies (`Complying`). It enforces that where the circuit the developer declares
-is the computation's declared circuit (`PolicyComplies`).
+The verifier checks the inference-only policy on the circuit `d` the developer declares: `d`'s inference blocks,
+the registered compiler's (`RegisteredCircuit.𝓘`), are at most `n` and a `(c, k)`-partition (`Partition.IsCK`). The
+check reads `d` alone and has no error.
 
-What the model reads of the policy is `Inference`: a declared circuit of at most `n` `(c, k)`-inference blocks is
-inference blocks of the developer's circuit (`PolicyInference`).
+What ties `d` to the computation is a set a subprotocol is to enforce, `DeclaredBut F d B`: the computation's
+declared gates are gates of `d`, computed as `d` has them but for at most `B` of `d`'s proof blocks. A sampled proof
+of the proof blocks gives no more than that at any `B`, and `B = 0` is a proof of every block.
+
+What the model reads of the two is `Inference` (`PolicyInference`): an inference block of `d` that holds none of
+the `B` proof blocks is a block of the developer's circuit, and the declared gates of the others, at most `c` a
+block, are the gates left out.
 -/
 
 @[expose] public section
 
-open InferenceOnly
-
 namespace Slowdown.Security
 
-open Verity ResourceAccounting
+open Verity ResourceAccounting Finset
 
 variable {L E : Type*} [DecidableEq L] (F : Frame L)
 
-/-- **The declared circuit** of a computation: the declared gates of the developer's circuit
-(`Computation.declaredGates`) as a circuit whose inputs are what they read (`Placed.cut`), with the registered
-inputs its baseline. -/
-noncomputable def Computation.declaredCircuit (M : Computation L E) : RegisteredCircuit :=
-  .ofCircuit (M.run.A.cut (M.declaredGates F)) M.registered fun a ha => by simp [Placed.cut, M.registered_input a ha]
-
-/-- **The policy's set**: the computations whose declared circuit complies with `policy`. -/
-def Complying (policy : Policy) : Set (Computation L E) := {M | policy (M.declaredCircuit F)}
-
-/-- **The policy as a subprotocol**: at the output `a` the verifier checks `policy` on the circuit `declared a` the
-developer declares. It enforces `Complying F policy`, and it has no error. -/
-def policyCheck {α : Type} (policy : Policy) (declared : α → RegisteredCircuit) : Narrowing α (Computation L E) :=
-  ⟨fun a => policy (declared a), fun _ => Complying F policy, 0⟩
+/-- **The declared gates are the circuit `d`, computed as `d` has them but for `B` proof blocks.** Each gate of `d`
+is a gate of the developer's circuit (`gate`), a registered input of `d` a registered input, and every declared
+computed gate is a computed gate of `d`. Outside a set `S` of at most `B` proof blocks of `d`, the computed gates of
+`d` are declared computed gates, no two the same, each reading only what `d` has it read. Of a gate of a proof block
+in `S` it says only that the gate is `d`'s. -/
+def DeclaredBut (d : RegisteredCircuit) (B : ℕ) : Set (Computation L E) :=
+  {M | ∃ (S : Finset (Fin d.m)) (gate : Fin d.D.N → Fin (M.circuit F).D.N), S.card ≤ B ∧
+    (∀ g ∈ d.θ, gate g ∈ (M.circuit F).θ) ∧
+    (M.circuit F).D.computed ∩ M.declared ⊆ d.D.computed.image gate ∧
+    (∀ g h u v, d.P.unit g = some u → d.P.unit h = some v → u ∉ S → v ∉ S → gate g = gate h → g = h) ∧
+    ∀ g u, d.P.unit g = some u → u ∉ S →
+      gate g ∈ (M.circuit F).D.computed ∩ M.declared ∧ (M.circuit F).D.reads (gate g) ⊆ (d.D.reads g).image gate}
 
 end Slowdown.Security
 
@@ -49,21 +46,13 @@ namespace Slowdown.Guarantees
 
 open Verity Slowdown.Security
 
-universe v
-
-/-- **The policy enforces that the declared circuit complies**, where for every program and at every output the
-circuit the developer declares is the computation's declared circuit. That premise is the tie from what the
-developer declares to what the machines did, and no statement here gives it. -/
-def PolicyComplies : Prop :=
-  ∀ {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
-    (policy : Policy) (declared : α → RegisteredCircuit), (∀ P a, (I.circuit P a).declaredCircuit F = declared a) →
-    (policyCheck F policy declared).Enforces I
-
-/-- **A complying declared circuit is inference blocks of the developer's circuit.** A computation whose declared
-circuit has at most `n` `(c, k)`-inference blocks is in `Inference F c k n`: a block reads the same gates in the
-developer's circuit as in the declared one. -/
+/-- **A declared circuit that passes the check, computed but for `B` proof blocks, is inference blocks of the
+developer's circuit but for `B c` gates.** Where `d`'s inference blocks are at most `n` and a `(c, k)`-partition, a
+computation in `DeclaredBut F d B` is in `Inference F c k n (B * c)`: an inference block of `d` that holds none of
+the `B` proof blocks reads in the developer's circuit only what it reads in `d`, and the others, at most `B` since a
+proof block lies inside one inference block, have at most `c` gates each. -/
 def PolicyInference : Prop :=
-  ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (c k n : ℕ) (M : Computation L E),
-    M ∈ Complying F (CompliesAtMost c k n) → M ∈ Inference F c k n
+  ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (c k n B : ℕ) (d : RegisteredCircuit) (M : Computation L E),
+    d.n ≤ n → d.𝓘.IsCK d c k → M ∈ DeclaredBut F d B → M ∈ Inference F c k n (B * c)
 
 end Slowdown.Guarantees

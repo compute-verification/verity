@@ -1,73 +1,106 @@
 module
 
-public import Proofs.Model.Argument
 public import Definitions.System.Policy
-public import Proofs.Core.Game.Draw
 public import Proofs.Core.Circuit
-public import Proofs.ResourceAccounting.Actual.ServerBlocks
 
 /-!
 # The policy: the proof
 
-`PolicyComplies` holds with no error: where the verifier accepts the circuit the developer declares, the
-computation's declared circuit is that circuit.
-
-`PolicyInference`: the declared circuit's blocks are the blocks. Each is declared gates of the developer's circuit
-(`Computation.declaredGates`), and a set of gates inside a cut reads what it reads in the actual circuit
-(`cut_into`), in the declared circuit and in the developer's alike.
+`PolicyInference`: the blocks are the images of `d`'s inference blocks that hold none of the `B` proof blocks. A
+gate of such a block is in a proof block outside the `B` (a proof block lies inside one inference block), so it is
+a declared computed gate that reads only images of what it reads in `d`, and what such a block reads from outside
+itself and the registered inputs is the image of what it reads so in `d`. A declared computed gate in no such image
+is the image of a gate of one of the other inference blocks, at most `B` of at most `c` gates each.
 -/
 
 @[expose] public section
 
 namespace Slowdown.SecurityProofs
 
-open Verity Slowdown.Security ResourceAccounting ResourceAccounting.SecurityProofs.Actual Finset InferenceOnly
-
-theorem PolicyComplies : Guarantees.PolicyComplies := by
-  intro L E _ α I F policy declared h P
-  exact sound_of_imp _ fun a (ha : policy (declared a)) =>
-    show policy ((I.circuit P a).declaredCircuit F) from h P a ▸ ha
+open Verity Slowdown.Security ResourceAccounting Finset
 
 theorem PolicyInference : Guarantees.PolicyInference := by
   classical
-  intro L E _ F c k n M hC
-  obtain ⟨B, hB, P, hP⟩ := hC
-  have hmem : ∀ u, ∀ g : Fin M.run.A.N, g ∈ P.gates u → g ∈ M.declared ∧
-      g ∈ M.run.A.region (univ.biUnion F.server) (Set.Iio F.t) ∧ M.run.A.isInput g = false := by
-    intro u g hg
-    have hc : (M.run.A.cut (M.declaredGates F)).isInput g = false := (mem_filter.1 (P.gates_subset_computed u hg)).2
-    have hgd : g ∈ M.declaredGates F := by
-      by_contra h
-      rw [cut_isInput_of_not_mem M.run.A h] at hc
-      exact Bool.noConfusion hc
-    exact ⟨(mem_inter.1 hgd).1, (mem_inter.1 hgd).2, (cut_isInput_of_mem M.run.A hgd).symm.trans hc⟩
-  refine ⟨B, hB, fun u => P.gates u, fun u v huv => disjoint_left.2 fun g hu hv => huv ?_, ?_, fun u => ⟨hP.card u, ?_⟩⟩
-  · exact Option.some_injective _ ((P.mem_gates.1 hu).symm.trans (P.mem_gates.1 hv))
-  · ext g
-    refine ⟨fun h => ?_, fun h => ?_⟩
-    · obtain ⟨u, -, hu⟩ := mem_biUnion.1 h
-      obtain ⟨hgd, hR, hgi⟩ := hmem u g hu
-      exact mem_inter.2 ⟨mem_filter.2 ⟨mem_univ _, (cut_isInput_of_mem M.run.A hR).trans hgi⟩, hgd⟩
-    · obtain ⟨hc, hgd⟩ := mem_inter.1 h
-      have hc' : (M.run.A.cut (M.run.A.region (univ.biUnion F.server) (Set.Iio F.t))).isInput g = false :=
-        (mem_filter.1 hc).2
-      have hR : g ∈ M.run.A.region (univ.biUnion F.server) (Set.Iio F.t) := by
-        by_contra h
-        rw [cut_isInput_of_not_mem M.run.A h] at hc'
-        exact Bool.noConfusion hc'
-      have hgi : M.run.A.isInput g = false := (cut_isInput_of_mem M.run.A hR).symm.trans hc'
-      have hgD : g ∈ M.declaredGates F := mem_inter.2 ⟨hgd, hR⟩
-      have hi : (M.run.A.cut (M.declaredGates F)).isInput g = false := (cut_isInput_of_mem M.run.A hgD).trans hgi
-      cases h : P.unit g with
-      | none => exact absurd (((P.input_iff g).1 h).symm.trans hi) (by simp)
-      | some u => exact mem_biUnion.2 ⟨u, mem_univ _, P.mem_gates.2 h⟩
-  · have h1 : (M.run.A.cut (M.run.A.region (univ.biUnion F.server) (Set.Iio F.t))).into (P.gates u) =
-        M.run.A.into (P.gates u) := cut_into M.run.A fun g hg => (hmem u g hg).2.1
-    have h2 : (M.run.A.cut (M.declaredGates F)).into (P.gates u) = M.run.A.into (P.gates u) :=
-      cut_into M.run.A fun g hg => mem_inter.2 ⟨(hmem u g hg).1, (hmem u g hg).2.1⟩
-    change ((M.run.A.cut (M.run.A.region (univ.biUnion F.server) (Set.Iio F.t))).into (P.gates u) \
-      M.registered).card ≤ k
-    rw [h1, ← h2]
-    exact hP.reads u
+  intro L E _ F c k n B d M hn hP hM
+  obtain ⟨S, gate, hS, hθ, hsurj, hinj, hgood⟩ := hM
+  let J : Finset (Fin d.n) := S.image d.refines.parent
+  have hJ : J.card ≤ B := card_image_le.trans hS
+  have hproof : ∀ g u, d.𝓘.unit g = some u → u ∉ J → ∃ p, d.P.unit g = some p ∧ p ∉ S := by
+    intro g u hg hu
+    have hsub := d.refines.sub g
+    rw [hg] at hsub
+    cases hp : d.P.unit g with
+    | none =>
+      rw [hp] at hsub
+      exact absurd hsub (by simp)
+    | some p =>
+      rw [hp, Option.map_some] at hsub
+      refine ⟨p, rfl, fun hpS => hu ?_⟩
+      rw [Option.some_injective _ hsub]
+      exact mem_image_of_mem _ hpS
+  let Q : Fin d.n → Finset (Fin (M.circuit F).D.N) := fun u => if u ∈ J then ∅ else (d.𝓘.gates u).image gate
+  have hQin : ∀ u, u ∈ J → Q u = ∅ := fun u hu => if_pos hu
+  have hQout : ∀ u, u ∉ J → Q u = (d.𝓘.gates u).image gate := fun u hu => if_neg hu
+  refine ⟨d.n, hn, Q, fun u v huv => disjoint_left.2 fun x hxu hxv => huv ?_, fun x hx => ?_, ?_, fun u => ?_⟩
+  · by_cases hu : u ∈ J
+    · rw [hQin u hu] at hxu
+      exact absurd hxu (notMem_empty _)
+    by_cases hv : v ∈ J
+    · rw [hQin v hv] at hxv
+      exact absurd hxv (notMem_empty _)
+    rw [hQout u hu] at hxu
+    rw [hQout v hv] at hxv
+    obtain ⟨g, hg, rfl⟩ := mem_image.1 hxu
+    obtain ⟨h, hh, hgh⟩ := mem_image.1 hxv
+    obtain ⟨p, hp, hpS⟩ := hproof g u (d.𝓘.mem_gates.1 hg) hu
+    obtain ⟨p', hp', hpS'⟩ := hproof h v (d.𝓘.mem_gates.1 hh) hv
+    have hEq : h = g := hinj h g p' p hp' hp hpS' hpS hgh
+    subst hEq
+    exact Option.some_injective _ ((d.𝓘.mem_gates.1 hg).symm.trans (d.𝓘.mem_gates.1 hh))
+  · obtain ⟨u, -, hxu⟩ := mem_biUnion.1 hx
+    by_cases hu : u ∈ J
+    · rw [hQin u hu] at hxu
+      exact absurd hxu (notMem_empty _)
+    rw [hQout u hu] at hxu
+    obtain ⟨g, hg, rfl⟩ := mem_image.1 hxu
+    obtain ⟨p, hp, hpS⟩ := hproof g u (d.𝓘.mem_gates.1 hg) hu
+    exact (hgood g p hp hpS).1
+  · have hsub : ((M.circuit F).D.computed ∩ M.declared) \ univ.biUnion Q ⊆
+        (J.biUnion fun u => d.𝓘.gates u).image gate := by
+      intro x hx
+      obtain ⟨hxd, hxQ⟩ := mem_sdiff.1 hx
+      obtain ⟨g, hg, rfl⟩ := mem_image.1 (hsurj hxd)
+      have hgi : d.D.isInput g = false := (mem_filter.1 hg).2
+      cases hu : d.𝓘.unit g with
+      | none => exact absurd (((d.𝓘.input_iff g).1 hu).symm.trans hgi) (by simp)
+      | some u =>
+        by_cases huJ : u ∈ J
+        · exact mem_image_of_mem _ (mem_biUnion.2 ⟨u, huJ, d.𝓘.mem_gates.2 hu⟩)
+        · refine absurd (mem_biUnion.2 ⟨u, mem_univ _, ?_⟩) hxQ
+          rw [hQout u huJ]
+          exact mem_image_of_mem _ (d.𝓘.mem_gates.2 hu)
+    calc (((M.circuit F).D.computed ∩ M.declared) \ univ.biUnion Q).card
+        ≤ ((J.biUnion fun u => d.𝓘.gates u).image gate).card := card_le_card hsub
+      _ ≤ (J.biUnion fun u => d.𝓘.gates u).card := card_image_le
+      _ ≤ ∑ u ∈ J, (d.𝓘.gates u).card := card_biUnion_le
+      _ ≤ ∑ _u ∈ J, c := sum_le_sum fun u _ => hP.card u
+      _ = J.card * c := by rw [sum_const, smul_eq_mul]
+      _ ≤ B * c := Nat.mul_le_mul_right c hJ
+  · by_cases hu : u ∈ J
+    · rw [hQin u hu]
+      simp [RegisteredCircuit.unregistered, Circuit.into]
+    rw [hQout u hu]
+    refine ⟨card_image_le.trans (hP.card u), ?_⟩
+    have hsub : (M.circuit F).unregistered ((d.𝓘.gates u).image gate) ⊆
+        (d.unregistered (d.𝓘.gates u)).image gate := by
+      intro x hx
+      obtain ⟨hxin, hxθ⟩ := mem_sdiff.1 hx
+      obtain ⟨hxS, y, hy, hxy⟩ := (mem_filter.1 hxin).2
+      obtain ⟨g, hg, rfl⟩ := mem_image.1 hy
+      obtain ⟨p, hp, hpS⟩ := hproof g u (d.𝓘.mem_gates.1 hg) hu
+      obtain ⟨a, ha, rfl⟩ := mem_image.1 ((hgood g p hp hpS).2 hxy)
+      exact mem_image_of_mem _ (mem_sdiff.2 ⟨mem_filter.2 ⟨mem_univ _,
+        fun haS => hxS (mem_image_of_mem _ haS), g, hg, ha⟩, fun haθ => hxθ (hθ a haθ)⟩)
+    exact (card_le_card hsub).trans (card_image_le.trans (hP.reads u))
 
 end Slowdown.SecurityProofs

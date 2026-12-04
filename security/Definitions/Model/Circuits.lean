@@ -12,10 +12,10 @@ The model's sets in the vocabulary of the cut bound (`Definitions.Slowdown.Cut`)
 developer's circuit: what its servers did over the frame's ticks, with the registered inputs its baseline
 (`Computation.circuit`).
 
-* `Inference F c k n`, what the policy enforces: the declared gates divide into at most `n` blocks, each of at most
-  `c` gates reading at most `k` gates outside the registered inputs. It is "an inference circuit" said of the
-  declared part of the developer's circuit (`Computation.declaredGates`), the rest being what `UndeclaredAtMost`
-  counts.
+* `Inference F c k n G`, what the policy and the proofs enforce: the declared gates, but for at most `G` of them,
+  divide into at most `n` blocks, each of at most `c` gates reading at most `k` gates outside the registered inputs.
+  It is "an inference circuit" said of the declared part of the developer's circuit (`Computation.declaredGates`)
+  less the `G` gates the proofs leave out, the rest being what `UndeclaredAtMost` counts.
 * `UndeclaredAtMost F U`, what compute accounting gives: at most `U` of the circuit's computed gates are outside
   the declared ones. `Frame.undeclaredWork` is the `U` the amounts of work give on a hardware: at each window, what
   its server's compute leaves beside the work accounted for.
@@ -35,7 +35,8 @@ which at `R = 0` is `n μ`. `unaccountedMacs` is the `R` of `U` undeclared gates
 The witnesses of `InferenceBounded` are at the toy matmul (`Slowdown.Cut.Toy`) run on one leaf in one tick
 (`ToyRun`), which is a training circuit of two MACs: with both MACs declared, a block each, its premises hold
 together (`InferenceBounded_honest`), and with neither declared it holds without the limit on the undeclared gates
-alone, at a bound of zero (`InferenceBounded_nontrivial`).
+alone, at a bound of zero (`InferenceBounded_nontrivial`). With both declared and in no block it holds without the
+charge for the gates left out, at the same bound (`InferenceBounded_nontrivial_excepted`).
 -/
 
 @[expose] public section
@@ -55,12 +56,13 @@ noncomputable def Computation.declaredGates (M : Computation L E) : Finset (Fin 
 noncomputable def Computation.undeclared (M : Computation L E) : Finset (Fin (M.circuit F).D.N) :=
   (M.circuit F).D.computed \ M.declared
 
-/-- **The declared gates are at most `n` `(c, k)`-inference blocks**: the declared computed gates of the developer's
-circuit divide into at most `n` blocks, each of at most `c` gates and reading at most `k` gates outside the
-registered inputs. -/
-def Inference (c k n : ℕ) : Set (Computation L E) :=
+/-- **The declared gates, but for `G` of them, are at most `n` `(c, k)`-inference blocks**: all but at most `G` of
+the declared computed gates of the developer's circuit divide into at most `n` blocks, each of at most `c` gates and
+reading at most `k` gates outside the registered inputs. -/
+def Inference (c k n G : ℕ) : Set (Computation L E) :=
   {M | ∃ B ≤ n, ∃ Q : Fin B → Finset (Fin (M.circuit F).D.N),
-    (∀ u v, u ≠ v → Disjoint (Q u) (Q v)) ∧ univ.biUnion Q = (M.circuit F).D.computed ∩ M.declared ∧
+    (∀ u v, u ≠ v → Disjoint (Q u) (Q v)) ∧ univ.biUnion Q ⊆ (M.circuit F).D.computed ∩ M.declared ∧
+    (((M.circuit F).D.computed ∩ M.declared) \ univ.biUnion Q).card ≤ G ∧
     ∀ u, (Q u).card ≤ c ∧ ((M.circuit F).unregistered (Q u)).card ≤ k}
 
 /-- **At most `U` undeclared gates.** -/
@@ -138,22 +140,22 @@ namespace Slowdown.Guarantees
 
 open Verity ResourceAccounting Slowdown.Security Slowdown.Cut
 
-/-- **Inference blocks hold few MACs of a training circuit.** A computation whose declared gates are at most `n`
-`(c, k)`-inference blocks, with at most `U` undeclared gates and every gate reading at most `f`, is no
-`(k, q, ω, b)`-training circuit of more than `Y` MACs, for every `Y` at least `macBound` at the `R` of the
-undeclared gates (`unaccountedMacs`). It is the cut bound with shared arrays, the undeclared gates one block
-charged whole, and it reads no hardware and no audit. -/
+/-- **Inference blocks hold few MACs of a training circuit.** A computation whose declared gates, but for `G` of
+them, are at most `n` `(c, k)`-inference blocks, with at most `U` undeclared gates and every gate reading at most
+`f`, is no `(k, q, ω, b)`-training circuit of more than `Y` MACs, for every `Y` at least `macBound` at the `R` of
+`U + G` gates (`unaccountedMacs`). It is the cut bound with shared arrays, the gates in no block one block charged
+whole, and it reads no hardware and no audit. -/
 def InferenceBounded : Prop :=
-  ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (c k n f U ω : ℕ) (q b o Y : ℝ), 0 < ω → 0 < q → 0 < b → 0 ≤ o →
-    macBound n k ω q b o (unaccountedMacs n k f U ω q b) ≤ Y →
-    ∀ M : Computation L E, M ∈ Inference F c k n → M ∈ UndeclaredAtMost F U → M ∈ FanInAtMost f →
+  ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (c k n f U G ω : ℕ) (q b o Y : ℝ), 0 < ω → 0 < q → 0 < b → 0 ≤ o →
+    macBound n k ω q b o (unaccountedMacs n k f (U + G) ω q b) ≤ Y →
+    ∀ M : Computation L E, M ∈ Inference F c k n G → M ∈ UndeclaredAtMost F U → M ∈ FanInAtMost f →
       M ∉ TrainingCircuit F k ω q b o Y
 
 /-- **`InferenceBounded`'s premises hold together**, at a training circuit: the toy matmul with both MACs declared
-is two `(1, 2)`-inference blocks with no undeclared gate, every gate reading at most two, and it is a
-`(2, 1, 2, 1)`-training circuit of more than one MAC with one output wire a MAC. -/
+is two `(1, 2)`-inference blocks with no gate left out and no undeclared gate, every gate reading at most two, and
+it is a `(2, 1, 2, 1)`-training circuit of more than one MAC with one output wire a MAC. -/
 def InferenceBounded_honest : Prop :=
-  ToyRun.computation Finset.univ ∈ Inference ToyRun.frame 1 2 2 ∧
+  ToyRun.computation Finset.univ ∈ Inference ToyRun.frame 1 2 2 0 ∧
     ToyRun.computation Finset.univ ∈ UndeclaredAtMost ToyRun.frame 0 ∧
     ToyRun.computation Finset.univ ∈ FanInAtMost 2 ∧
     ToyRun.computation Finset.univ ∈ TrainingCircuit ToyRun.frame 2 2 1 1 1 1
@@ -162,9 +164,19 @@ def InferenceBounded_honest : Prop :=
 inference block, every gate reading at most two, and has undeclared gates; the bound at no block and no undeclared
 gate is zero, and it is a training circuit of more than one MAC. -/
 def InferenceBounded_nontrivial : Prop :=
-  macBound 0 2 2 1 1 1 (unaccountedMacs 0 2 2 0 2 1 1) ≤ 1 ∧ ToyRun.computation ∅ ∈ Inference ToyRun.frame 1 2 0 ∧
+  macBound 0 2 2 1 1 1 (unaccountedMacs 0 2 2 0 2 1 1) ≤ 1 ∧ ToyRun.computation ∅ ∈ Inference ToyRun.frame 1 2 0 0 ∧
     ToyRun.computation ∅ ∈ FanInAtMost 2 ∧ ToyRun.computation ∅ ∉ UndeclaredAtMost ToyRun.frame 0 ∧
     ToyRun.computation ∅ ∈ TrainingCircuit ToyRun.frame 2 2 1 1 1 1
+
+/-- **`InferenceBounded` without the charge for the gates left out**: the toy matmul with both MACs declared and in
+no block has two declared gates left out and no undeclared gate, every gate reading at most two; the bound at no
+block and no gate charged is at most one, and it is a training circuit of more than one MAC. -/
+def InferenceBounded_nontrivial_excepted : Prop :=
+  macBound 0 2 2 1 1 1 (unaccountedMacs 0 2 2 0 2 1 1) ≤ 1 ∧
+    ToyRun.computation Finset.univ ∈ Inference ToyRun.frame 1 2 0 2 ∧
+    ToyRun.computation Finset.univ ∈ UndeclaredAtMost ToyRun.frame 0 ∧
+    ToyRun.computation Finset.univ ∈ FanInAtMost 2 ∧
+    ToyRun.computation Finset.univ ∈ TrainingCircuit ToyRun.frame 2 2 1 1 1 1
 
 /-- **The work accounted for bounds the undeclared gates.** On a hardware `hw` the frame's servers are locations
 of, a computation within the compute rate, every computed gate using at least one unit, whose declared gates do at

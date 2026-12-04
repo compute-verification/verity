@@ -23,13 +23,15 @@ give is `Definitions.Model`'s.
   from the bandwidth audit; PoUB's certificate and error.
 * `Accounting.Network`: bits that entered (`DeliveredAtMost`), from an attester's count or, with no attester, at
   the links' capacity.
-* `Policy`: the policy's check of the declared circuit, with no error; what it enforces (`Complying`) gives the
-  model's inference circuits (`PolicyInference`).
+* `Policy`: the policy's check of the circuit the developer declares, with no error, and the set that ties that
+  circuit to the computation (`DeclaredBut`: computed as declared but for `B` proof blocks); the two give the
+  model's inference blocks but for `B c` gates (`PolicyInference`).
 * `Run`: a run every subprotocol accepts is no training circuit, outside their errors added, at any list of
   subprotocols (`NoTraining`) and at the policy with an audit of work at each window (`RemoteNoTraining`); the
   earlier route's statement at any list (`SystemSecure`); `WorkSecure` is that with no memory audit and no
   attester, and `RunAccounted` and `RunSecure` the form with one slot for each amount at each window.
 
 An application is a choice of public parameters: the subprotocols it runs with theirs, a hardware and the training
-circuits' parameters. It reads its bound and its error off `RemoteNoTraining`, and no statement here is about one application.
+circuits' parameters. It reads its bound and its error off `RemoteNoTraining`, and no statement here is about one
+application.
 -/

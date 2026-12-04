@@ -82,6 +82,7 @@ the audit      its guarantee at one audited run, taken as a premise        PoUW'
   weakened     the amount compared with a public threshold                 Thresholded
   together     the audit at each window, and the policy's check of the     Composed
                declared circuit, behind a subprotocol that enforces it
+               of the machines' gates but for `B` proof blocks
   argument     no feasible circuit with those is a training circuit        InferenceBounded; RemoteNoTraining
 ~~~
 
@@ -108,7 +109,7 @@ registered inputs its baseline (`Model/Circuits.lean`). Compute is counted in ga
 
 | Set | Is | Established by |
 | --- | --- | --- |
-| `Inference F c k n` | the declared gates are at most `n` blocks, each of at most `c` gates reading at most `k` gates outside the registered inputs | the policy (`PolicyInference`) |
+| `Inference F c k n G` | the declared gates, but for at most `G` of them, are at most `n` blocks, each of at most `c` gates reading at most `k` gates outside the registered inputs | the policy and the proofs (`PolicyInference`), at `G = B c` |
 | `WorkAtLeast F i j x` | the declared gates do at least `x` work at window `(i, j)` | compute accounting |
 | `UndeclaredAtMost F U` | at most `U` computed gates are outside the declared ones | `WorkAccounted`, from `WorkWithin`, `Priced` and the work |
 | `WorkWithin hw` | each server's gates use at most `Φ` units of compute a tick | assumed, the data sheet |
@@ -116,29 +117,33 @@ registered inputs its baseline (`Model/Circuits.lean`). Compute is counted in ga
 | `FanInAtMost f` | a gate reads at most `f` gates | assumed |
 | `TrainingCircuit F k ω q b o Y` | the circuit has a matmul structure of more than `Y` MACs, its operand words in arrays with a price each, each matmul reading two arrays whose prices multiply to at least `q`, no `ω + 1` arrays pairwise read together, operands hard at `k` and the prices, exports wide at `b`, and at most `o` output wires a MAC | the goal |
 
-`InferenceBounded`: a circuit in `Inference F c k n`, `UndeclaredAtMost F U` and `FanInAtMost f` is not in
+`InferenceBounded`: a circuit in `Inference F c k n G`, `UndeclaredAtMost F U` and `FanInAtMost f` is not in
 `TrainingCircuit` at any `Y` at least
 
 ~~~text
 macBound(n, k, ω, q, b, o, R) = ((p + √(p² + 4 (n (k + F α) + R))) / 2)²
   F = √(2 (1 − 1/ω))        p = F (k/2) √(n o / q)        α = ½ √(k³ / (q b))
-  R = (1 + f) U + F (k/2) √(n f U / (q b))                U = Σ over windows of (Φ · ticks − x_w)
+  R = (1 + f) U' + F (k/2) √(n f U' / (q b))              U' = U + G
+  U = Σ over windows of (Φ · ticks − x_w)                 G = B c
 ~~~
 
 At `R = 0` it is `n μ`, the training slowdown's bound for an inference circuit. `ω = 2` is a circuit whose matmuls
 read weights against activations (`F = 1`), and `ω = 3` one that also multiplies its activations with its
-gradients, as backpropagation does. The undeclared gates are one more
-block, charged whole: it holds at most `U` MACs, and it reads at most `f U` gates, which the term under the root
-charges. `macBound` is the calculator: an application is a choice of `hw`, `(c, k, n)`, the thresholds `x_w`, `f`
-and the prices, and no statement is about one application.
+gradients, as backpropagation does. The gates in no block, the undeclared gates and the `G` declared gates left
+out, are one more block, charged whole: it holds at most `U'` MACs, and it reads at most `f U'` gates, which the
+term under the root charges. `G` is what the sampling of proof blocks costs: it leaves at most `B` proof blocks of
+the declared circuit that no proof stands for, each inside one inference block of at most `c` gates, and those
+inference blocks are left out whole. `macBound` is the calculator: an application is a choice of `hw`, `(c, k, n)`, the thresholds `x_w`, `B`,
+`f` and the prices, and no statement is about one application.
 
 `NoTraining` is the argument at these sets, for any list of subprotocols over one run: where the enforced sets give
-`Inference F c k n` and `WorkAtLeast` at each window's threshold, for every program the verifier accepts while the
-circuit is in `WorkWithin hw ∩ Priced ∩ FanInAtMost f` and in `TrainingCircuit` at `Y` with probability at most the
-errors added. `RemoteNoTraining` is it at one list: a subprotocol that enforces that the computation's declared gates
-are the circuit the developer declares, on which the verifier checks the policy, and at each window an audit that
-enforces `WorkAtLeast` at the amount the verifier reads, compared with the threshold `x_w`. Its error is theirs
-added. Neither reads anything of memory, of the links or of latency.
+`Inference F c k n G` and `WorkAtLeast` at each window's threshold, for every program the verifier accepts while
+the circuit is in `WorkWithin hw ∩ Priced ∩ FanInAtMost f` and in `TrainingCircuit` at `Y` with probability at most
+the errors added. `RemoteNoTraining` is it at one list: a subprotocol that enforces `DeclaredBut F d B`, that the
+computation's declared gates are the circuit `d` the developer declares, computed as `d` has them but for `B` of its
+proof blocks; the verifier's check of the policy on `d`; and at each window an audit that enforces `WorkAtLeast` at
+the amount the verifier reads, compared with the threshold `x_w`. Its error is theirs added, and its count is at
+`G = B c`. Neither reads anything of memory, of the links or of latency.
 
 ## The earlier route: reference training algorithms
 
@@ -197,7 +202,7 @@ a window whose verdict is not in has the amount zero is a choice of `x_w`, which
 | Memory, held | `HeldAtLeast` | `MemoryHeld` | the capacity audit's per-run guarantee |
 | Memory, delivered | `DeliveredAtLeast` | `MemoryDelivered`, `PoubDelivered` | that the run's bandwidth audit is PoUB's; the links' clause, for where a link ends |
 | Network | `DeliveredAtMost` | `CountDelivered`; with no attester `CountAtCapacity` | the trust in the attester and in where it sits; with none, the links' clause |
-| Policy | `Complying`, and with it `Inference` | `PolicyComplies`, `PolicyInference` | that the circuit the developer declares is the computation's declared circuit, its declared gates on the frame's servers in the period, with which the first is a rewrite |
+| Policy | `Inference`, at `B c` gates left out | `PolicyInference` | a subprotocol that enforces `DeclaredBut`: the computation's declared gates are the circuit the developer declares, computed as it has them but for `B` proof blocks |
 
 `NoTraining` is the argument at any list of them, at the sets of the model above, and `RemoteNoTraining` at the
 policy with the compute audit at each window. `SystemSecure` is the argument
@@ -232,12 +237,13 @@ most `sh` with the declared circuit, and no premise of it gives `sh`.
   memory and bandwidth audits cover could be a block with a read budget of its own, the bits it holds and takes
   in beyond what is accounted for; no statement makes it one, and the audits' amounts enter the earlier route
   alone.
-- **The policy's link on the earlier route.** No statement takes `Complying policy` into `SharesAtMost F tb sh` at
+- **The policy's link on the earlier route.** No statement takes the policy's check into `SharesAtMost F tb sh` at
   a value of `sh`; `SystemSecure` asks it of the list.
 - **Witnesses of the model's statements.** `InferenceBounded` has its witnesses at a toy matmul of two MACs, which
-  is a training circuit: its premises hold together, and it fails without the limit on the undeclared gates.
-  `WorkAccounted`, `PolicyInference`, `NoTraining`, `AuditOver`, `ComputeWorkRun` and `RemoteNoTraining` have no
-  instance at which their premises hold together and none at which one is dropped.
+  is a training circuit: its premises hold together, and it fails without the limit on the undeclared gates and
+  without the charge for the declared gates left out. `WorkAccounted`, `PolicyInference`, `NoTraining`, `AuditOver`,
+  `ComputeWorkRun` and `RemoteNoTraining` have no instance at which their premises hold together and none at which
+  one is dropped.
 - **Prices by word.** A training circuit's prices are one for each array of operand words. The cut bound holds with
   a price for each word, which no statement here states.
 - **The other four goals of any protocol.** Completeness, non-interference, efficiency and privacy are defined, and
@@ -247,11 +253,14 @@ most `sh` with the declared circuit, and no premise of it gives `sh`.
   model, compute's op-class labels and prices, the policy's declared circuit). They are not one tie. Compute's and
   memory's statements are at the chip with its memory and bandwidth's at the chip, each about the gates of its own
   account, so no instance fills `RunAccounted` with all three amounts (`Model/DESIGN.md`). The declared circuit's
-  gates are an account's in the accounting statements and the developer's declared circuit in the policy's.
-- **The declared circuit on the machines.** `RemoteNoTraining` takes a subprotocol that enforces that the
-  computation's declared gates are the circuit the developer declares, and `PolicyComplies` assumes it of every
-  program. No statement derives it: the proof layer's guarantee is about committed values, and none takes it to
-  the machines' gates.
+  gates are an account's in the accounting statements and gates of the circuit the developer declares in the
+  policy's (`DeclaredBut`).
+- **The declared circuit on the machines.** `RemoteNoTraining` takes a subprotocol that enforces `DeclaredBut`,
+  and no statement derives it. The proof layer's guarantee is that few proof blocks of the committed values are
+  incorrect, which is the shape of `DeclaredBut`'s `B`; but it is about committed values, and none takes a proof
+  block that is not incorrect to gates of the machines that read what the block reads, or says that every declared
+  gate of the machines is a gate of the declared circuit, which is what keeps the gates that stand for the `B`
+  proof blocks within their inference blocks' sizes.
 - **The proof layers in this form.** SPOT's, the recursion's and the ZK server's theorems are about a strategy and
   its extractor, not about a set of computations, and none is derived from `Sampled` or `Stands`, the rules of their
   shape. The accounting statements rest on each audit's own guarantee and on none of them.

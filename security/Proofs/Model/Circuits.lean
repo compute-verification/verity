@@ -9,9 +9,10 @@ public import Proofs.Slowdown.CutWitness
 # Inference circuits and training circuits: the proofs
 
 `InferenceBounded` is the count over a set of blocks (`bound_on`) with shared arrays (`count_shared`), at the
-partition of the developer's circuit into the declared blocks and one block of the undeclared gates, charged whole
-(`split`). That block holds whole at most its own gates of MACs and reads at most `f` gates a gate, so the blocks
-read at most `T = n k + f U` between them. The count `N ≤ U + T + F (k/2) √(B O / q) + F (k/2) √(B T / (q b))`
+partition of the developer's circuit into the declared blocks and one block of the gates in none, the undeclared
+gates and the declared gates left out, charged whole (`split`), `U` gates in all. That block holds whole at most its
+own gates of MACs and reads at most `f` gates a gate, so the blocks read at most `T = n k + f U` between them. The
+count `N ≤ U + T + F (k/2) √(B O / q) + F (k/2) √(B T / (q b))`
 is then at most `n (k + F α) + R + p √N` at `O ≤ o N` (`count_le`), and a number at most `s + p √N` is at most
 `((p + √(p² + 4 s)) / 2)²` (`le_of_le_add_mul_sqrt`).
 
@@ -249,11 +250,12 @@ theorem one_le_card_mac {C : Circuit} {ι : Type} (W : Work C ι) (s : W.Mac) : 
 
 theorem InferenceBounded : Guarantees.InferenceBounded := by
   classical
-  intro L E _ F c k n f U ω q b o Y hω hq hb ho hY M hI hU hf
+  intro L E _ F c k n f U₀ G₀ ω q b o Y hω hq hb ho hY M hI hU₀ hf
   rintro ⟨ι, ρ, V, _, _, _, _, W, Gr, A, e, β, val, hβ, hA, hval, hqe, hH, hE, hO, hlt⟩
-  obtain ⟨B, hB, Q, hd, hQ, hck⟩ := hI
+  obtain ⟨B, hB, Q, hd, hQ, hG₀, hck⟩ := hI
   have hc : ∀ u, Q u ⊆ (M.circuit F).D.computed := fun u g hg =>
-    (mem_inter.1 (hQ ▸ (mem_biUnion.2 ⟨u, mem_univ _, hg⟩ : g ∈ univ.biUnion Q))).1
+    (mem_inter.1 (hQ (mem_biUnion.2 ⟨u, mem_univ _, hg⟩))).1
+  generalize hUdef : U₀ + G₀ = U at hY
   let P : Partition (M.circuit F).D (B + 1) := split Q
   let G : Finset (Fin (B + 1)) := univ.filter fun u => u ≠ Fin.last B
   have hGc : Gᶜ = {Fin.last B} := by
@@ -263,12 +265,18 @@ theorem InferenceBounded : Guarantees.InferenceBounded := by
     have h := card_compl_add_card G
     rw [hGc, card_singleton, Fintype.card_fin] at h
     omega
-  have hlast : P.gates (Fin.last B) = M.undeclared F := by
-    change (split Q).gates (Fin.last B) = _
-    rw [split_gates_last, hQ]
-    exact sdiff_inter_self_left _ _
+  have hlast : P.gates (Fin.last B) = (M.circuit F).D.computed \ univ.biUnion Q := split_gates_last
   have hfan : (M.circuit F).D.FanIn f := cut_fanIn M.run.A _ hf
-  have hUc : (P.gates (Fin.last B)).card ≤ U := hlast ▸ hU
+  have hUc : (P.gates (Fin.last B)).card ≤ U := by
+    have hsub : (M.circuit F).D.computed \ univ.biUnion Q ⊆
+        M.undeclared F ∪ (((M.circuit F).D.computed ∩ M.declared) \ univ.biUnion Q) := by
+      intro g hg
+      obtain ⟨hgc, hgq⟩ := mem_sdiff.1 hg
+      by_cases hgd : g ∈ M.declared
+      · exact mem_union_right _ (mem_sdiff.2 ⟨mem_inter.2 ⟨hgc, hgd⟩, hgq⟩)
+      · exact mem_union_left _ (mem_sdiff.2 ⟨hgc, hgd⟩)
+    rw [hlast, ← hUdef]
+    exact (card_le_card hsub).trans ((card_union_le _ _).trans (Nat.add_le_add hU₀ hG₀))
   have hkG : ∀ u ∈ G, ((M.circuit F).unregistered (P.gates u)).card ≤ k := by
     intro u hu
     obtain ⟨u', rfl⟩ := Fin.exists_castSucc_eq.2 (mem_filter.1 hu).2
@@ -400,17 +408,35 @@ theorem toy_blocks : ∀ d : RegisteredCircuit, d = Toy.d → ∃ Q : Fin 2 → 
   rintro _ rfl
   exact ⟨fun u => {Toy.yGate u}, by decide, by decide, by decide⟩
 
+/-- The bound at no block and no gate charged is zero. -/
+theorem macBound_zero : macBound 0 2 2 1 1 1 (unaccountedMacs 0 2 2 0 2 1 1) ≤ 1 := by
+  simp [macBound, unaccountedMacs]
+
+/-- The toy run with every gate declared has no undeclared gate. -/
+theorem toyRun_undeclared : ToyRun.computation univ ∈ UndeclaredAtMost ToyRun.frame 0 :=
+  (card_eq_zero.2 (sdiff_eq_empty_iff_subset.2 (subset_univ _))).le
+
 theorem InferenceBounded_honest : Guarantees.InferenceBounded_honest := by
   obtain ⟨Q, hdis, hun, hQ⟩ := toy_blocks _ (toyRun_circuit univ)
-  exact ⟨⟨2, le_rfl, Q, hdis, hun.trans (inter_univ _).symm, hQ⟩,
-    (card_eq_zero.2 (sdiff_eq_empty_iff_subset.2 (subset_univ _))).le, toyRun_fanIn _, toyRun_training _⟩
+  have hun' : univ.biUnion Q = ((ToyRun.computation univ).circuit ToyRun.frame).D.computed ∩ univ :=
+    hun.trans (inter_univ _).symm
+  exact ⟨⟨2, le_rfl, Q, hdis, hun'.subset, (card_eq_zero.2 (sdiff_eq_empty_iff_subset.2 hun'.superset)).le, hQ⟩,
+    toyRun_undeclared, toyRun_fanIn _, toyRun_training _⟩
 
 theorem InferenceBounded_nontrivial : Guarantees.InferenceBounded_nontrivial := by
-  have hb : macBound 0 2 2 1 1 1 (unaccountedMacs 0 2 2 0 2 1 1) ≤ 1 := by
-    simp [macBound, unaccountedMacs]
-  have hI : ToyRun.computation ∅ ∈ Inference ToyRun.frame 1 2 0 :=
-    ⟨0, le_rfl, fun u => u.elim0, fun u => u.elim0, (inter_empty _).symm, fun u => u.elim0⟩
-  exact ⟨hb, hI, toyRun_fanIn _, fun hU => InferenceBounded ToyRun.frame 1 2 0 2 0 2 1 1 1 1 two_pos one_pos one_pos
-    zero_le_one hb _ hI hU (toyRun_fanIn _) (toyRun_training _), toyRun_training _⟩
+  have hI : ToyRun.computation ∅ ∈ Inference ToyRun.frame 1 2 0 0 :=
+    ⟨0, le_rfl, fun u => u.elim0, fun u => u.elim0, by simp,
+      (card_le_card (sdiff_subset.trans inter_subset_right)).trans card_empty.le, fun u => u.elim0⟩
+  exact ⟨macBound_zero, hI, toyRun_fanIn _, fun hU => InferenceBounded ToyRun.frame 1 2 0 2 0 0 2 1 1 1 1 two_pos
+    one_pos one_pos zero_le_one macBound_zero _ hI hU (toyRun_fanIn _) (toyRun_training _), toyRun_training _⟩
+
+theorem InferenceBounded_nontrivial_excepted : Guarantees.InferenceBounded_nontrivial_excepted := by
+  obtain ⟨Q, -, hun, hQ⟩ := toy_blocks _ (toyRun_circuit univ)
+  have hcard : (((ToyRun.computation univ).circuit ToyRun.frame).D.computed).card ≤ 2 := by
+    rw [← hun]
+    exact card_biUnion_le.trans ((sum_le_card_nsmul _ _ 1 fun u _ => (hQ u).1).trans (by simp))
+  exact ⟨macBound_zero, ⟨0, le_rfl, fun u => u.elim0, fun u => u.elim0, by simp,
+    (card_le_card (sdiff_subset.trans inter_subset_left)).trans hcard, fun u => u.elim0⟩,
+    toyRun_undeclared, toyRun_fanIn _, toyRun_training _⟩
 
 end Slowdown.SecurityProofs
