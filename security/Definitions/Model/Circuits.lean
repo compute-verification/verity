@@ -3,6 +3,7 @@ module
 public import Definitions.Model.Amounts
 public import Definitions.Model.Hardware
 public import Definitions.Assumptions.Cut
+public import Definitions.Slowdown.Cut.Toy
 
 /-!
 # Inference circuits and training circuits (trusted)
@@ -30,6 +31,11 @@ compute (`Priced`), so a count of gates is at most the work, and a gate reads at
 `macBound` is the calculator: the most MACs of a training circuit that `n` inference blocks hold with `R` more
 unaccounted for, `((p + √(p² + 4 (n (k + F α) + R))) / 2)²` at `p = F (k/2) √(n o / q)` and `F = √(2 (1 − 1/ω))`,
 which at `R = 0` is `n μ`. `unaccountedMacs` is the `R` of `U` undeclared gates.
+
+The witnesses of `InferenceBounded` are at the toy matmul (`Slowdown.Cut.Toy`) run on one leaf in one tick
+(`ToyRun`), which is a training circuit of two MACs: with both MACs declared, a block each, its premises hold
+together (`InferenceBounded_honest`), and with neither declared it holds without the limit on the undeclared gates
+alone, at a bound of zero (`InferenceBounded_nontrivial`).
 -/
 
 @[expose] public section
@@ -96,6 +102,36 @@ noncomputable def macBound (n k ω : ℕ) (q b o R : ℝ) : ℝ :=
   ((shareF ω * (k / 2 * √(n * o / q)) +
     √((shareF ω * (k / 2 * √(n * o / q))) ^ 2 + 4 * (n * (k + shareF ω * alphaHE k q b) + R))) / 2) ^ 2
 
+namespace ToyRun
+
+/-- The toy matmul's circuit on one leaf, every gate at tick 0 in a cell of its own. -/
+abbrev placed : Placed Unit where
+  toCircuit := Toy.C
+  x _ := ()
+  t _ := 0
+  cell g := g.val
+  cell_inj := by decide +kernel
+
+/-- The run: every gate holds 0, and the leaf holds its inputs at every tick. -/
+abbrev actual : Actual.Run Unit where
+  A := placed
+  val := fun _ => 0
+  faithful := fun _ _ => rfl
+  held := fun y _ => univ.filter fun a => placed.isInput a = true ∧ placed.x a = y
+  holding := ⟨fun _ _ _ ha => ⟨(mem_filter.1 ha).2.2, Or.inl (mem_filter.1 ha).2.1⟩,
+    fun a ha => mem_filter.2 ⟨mem_univ a, ha, rfl⟩,
+    fun g a _ hx s hs hsg => mem_filter.2 ⟨mem_univ a,
+      hs.resolve_right (by have : s = 0 := Nat.le_zero.1 hsg; omega), hx⟩⟩
+
+/-- The frame: the leaf as one server, over one window of one tick. -/
+abbrev frame : Frame Unit := Frame.single {()} 1 ⟨1, fun j => j.val, fun _ _ h => h, rfl, rfl⟩ ∅
+
+/-- The run with the gates `S` declared, nothing registered, and every gate using one unit of compute. -/
+abbrev computation (S : Finset (Fin Toy.C.N)) : Computation Unit Unit :=
+  ⟨actual, ⟨fun _ => 1, fun _ _ => ()⟩, ∅, fun _ h => absurd h (notMem_empty _), S⟩
+
+end ToyRun
+
 end Slowdown.Security
 
 namespace Slowdown.Guarantees
@@ -112,6 +148,23 @@ def InferenceBounded : Prop :=
     macBound n k ω q b o (unaccountedMacs n k f U ω q b) ≤ Y →
     ∀ M : Computation L E, M ∈ Inference F c k n → M ∈ UndeclaredAtMost F U → M ∈ FanInAtMost f →
       M ∉ TrainingCircuit F k ω q b o Y
+
+/-- **`InferenceBounded`'s premises hold together**, at a training circuit: the toy matmul with both MACs declared
+is two `(1, 2)`-inference blocks with no undeclared gate, every gate reading at most two, and it is a
+`(2, 1, 2, 1)`-training circuit of more than one MAC with one output wire a MAC. -/
+def InferenceBounded_honest : Prop :=
+  ToyRun.computation Finset.univ ∈ Inference ToyRun.frame 1 2 2 ∧
+    ToyRun.computation Finset.univ ∈ UndeclaredAtMost ToyRun.frame 0 ∧
+    ToyRun.computation Finset.univ ∈ FanInAtMost 2 ∧
+    ToyRun.computation Finset.univ ∈ TrainingCircuit ToyRun.frame 2 2 1 1 1 1
+
+/-- **`InferenceBounded` without the limit on the undeclared gates**: the toy matmul with no gate declared is no
+inference block, every gate reading at most two, and has undeclared gates; the bound at no block and no undeclared
+gate is zero, and it is a training circuit of more than one MAC. -/
+def InferenceBounded_nontrivial : Prop :=
+  macBound 0 2 2 1 1 1 (unaccountedMacs 0 2 2 0 2 1 1) ≤ 1 ∧ ToyRun.computation ∅ ∈ Inference ToyRun.frame 1 2 0 ∧
+    ToyRun.computation ∅ ∈ FanInAtMost 2 ∧ ToyRun.computation ∅ ∉ UndeclaredAtMost ToyRun.frame 0 ∧
+    ToyRun.computation ∅ ∈ TrainingCircuit ToyRun.frame 2 2 1 1 1 1
 
 /-- **The work accounted for bounds the undeclared gates.** On a hardware `hw` the frame's servers are locations
 of, a computation within the compute rate, every computed gate using at least one unit, whose declared gates do at

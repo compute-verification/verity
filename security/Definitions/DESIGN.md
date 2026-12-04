@@ -232,9 +232,10 @@ most `sh` with the declared circuit, and no premise of it gives `sh`.
   alone.
 - **The policy's link on the earlier route.** No statement takes `Complying policy` into `SharesAtMost F tb sh` at
   a value of `sh`; `SystemSecure` asks it of the list.
-- **Witnesses of the model's statements.** `InferenceBounded`, `WorkAccounted`, `PolicyInference`, `NoTraining`,
-  `AuditOver`, `ComputeWorkRun` and `RemoteNoTraining` have no instance at which their premises hold together and
-  none at which one is dropped, and no computation is shown to be a training circuit.
+- **Witnesses of the model's statements.** `InferenceBounded` has its witnesses at a toy matmul of two MACs, which
+  is a training circuit: its premises hold together, and it fails without the limit on the undeclared gates.
+  `WorkAccounted`, `PolicyInference`, `NoTraining`, `AuditOver`, `ComputeWorkRun` and `RemoteNoTraining` have no
+  instance at which their premises hold together and none at which one is dropped.
 - **Prices by word.** A training circuit's prices are one for each array of operand words. The cut bound holds with
   a price for each word, which no statement here states.
 - **The other four goals of any protocol.** Completeness, non-interference, efficiency and privacy are defined, and

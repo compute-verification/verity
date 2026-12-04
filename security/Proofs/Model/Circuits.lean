@@ -3,6 +3,7 @@ module
 public import Definitions.Model.Circuits
 public import Proofs.Slowdown.CutCharged
 public import Proofs.Slowdown.Secure
+public import Proofs.Slowdown.CutWitness
 
 /-!
 # Inference circuits and training circuits: the proofs
@@ -16,6 +17,10 @@ is then at most `n (k + F α) + R + p √N` at `O ≤ o N` (`count_le`), and a n
 
 `WorkAccounted`: every computed gate of the developer's circuit is in a window, each window's undeclared gates are
 at most their work, and their work is at most what the compute rate leaves beside the declared gates' (`work_outside`).
+
+The witnesses are at the toy matmul run on one leaf, whose circuit is the toy whatever is declared
+(`toyRun_circuit`), so it is a training circuit at the toy's arrays, prices, (H) and (E) (`toyRun_training`).
+`InferenceBounded_nontrivial`'s undeclared gates are `InferenceBounded`'s own conclusion at the bound zero.
 -/
 
 @[expose] public section
@@ -320,5 +325,92 @@ theorem WorkAccounted : Guarantees.WorkAccounted := by
     _ ≤ ∑ i, ((univ : Finset (Fin F.cuts.J)).biUnion fun j => M.window F i j \ M.declared).card := card_biUnion_le
     _ ≤ ∑ i, ∑ j, (M.window F i j \ M.declared).card := sum_le_sum fun i _ => card_biUnion_le
     _ ≤ F.undeclaredWork hw x_w := sum_le_sum fun i _ => sum_le_sum fun j _ => hwin i j
+
+/-- A circuit with `C`'s fields is `C`. -/
+theorem circuit_eq (C : Circuit) (i : Fin C.N → Bool) (r : Fin C.N → Finset (Fin C.N))
+    (h1 : ∀ g, ∀ a ∈ r g, a < g) (h2 : ∀ g, i g = true → r g = ∅)
+    (o : (g : Fin C.N) → ((a : Fin C.N) → BitVec (C.w a)) → BitVec (C.w g))
+    (h3 : ∀ g (v v' : (a : Fin C.N) → BitVec (C.w a)), (∀ a ∈ r g, v a = v' a) → o g v = o g v')
+    (out : Finset (Fin C.N)) (hi : i = C.isInput) (hr : r = C.reads) (ho : o = C.op) (hout : out = C.outputs) :
+    (⟨C.N, C.w, i, r, h1, h2, o, h3, out⟩ : Circuit) = C := by
+  subst hi hr ho hout
+  rfl
+
+theorem ofCircuit_congr {C C' : Circuit} (h : C = C') (h1 : ∀ g ∈ (∅ : Finset (Fin C.N)), C.isInput g = true)
+    (h2 : ∀ g ∈ (∅ : Finset (Fin C'.N)), C'.isInput g = true) :
+    RegisteredCircuit.ofCircuit C ∅ h1 = RegisteredCircuit.ofCircuit C' ∅ h2 := by
+  subst h
+  rfl
+
+/-- The toy run's servers compute the toy's computed gates in the frame. -/
+theorem toyRun_region :
+    ToyRun.placed.region (univ.biUnion ToyRun.frame.server) (Set.Iio ToyRun.frame.t) = Toy.C.computed := by
+  ext g
+  rw [mem_region]
+  simp [Circuit.computed]
+
+/-- The toy run's computed gates as a circuit are the toy. -/
+theorem toyRun_cut : ToyRun.placed.cut Toy.C.computed = Toy.C := by
+  unfold Placed.cut
+  refine circuit_eq Toy.C _ _ _ _ _ _ _ ?_ ?_ ?_ (by decide)
+  · funext g
+    by_cases h : g ∈ Toy.C.computed
+    · simp only [h, ↓reduceIte]
+    · simp only [h, ↓reduceIte]
+      simpa [Circuit.computed] using h
+  · funext g
+    by_cases h : g ∈ Toy.C.computed
+    · simp only [h, ↓reduceIte]
+    · simp only [h, ↓reduceIte]
+      exact (Toy.C.input_reads g (by simpa [Circuit.computed] using h)).symm
+  · funext g
+    by_cases h : g ∈ Toy.C.computed <;> simp only [h, ↓reduceIte] <;> rfl
+
+/-- The toy run's circuit is the toy, whatever is declared. -/
+theorem toyRun_circuit (S : Finset (Fin Toy.C.N)) : (ToyRun.computation S).circuit ToyRun.frame = Toy.d := by
+  unfold Computation.circuit Placed.declaration
+  refine ofCircuit_congr ?_ _ _
+  show ToyRun.placed.cut (ToyRun.placed.region (univ.biUnion ToyRun.frame.server) (Set.Iio ToyRun.frame.t)) = Toy.C
+  rw [toyRun_region]
+  exact toyRun_cut
+
+theorem toyRun_training (S : Finset (Fin Toy.C.N)) :
+    ToyRun.computation S ∈ TrainingCircuit ToyRun.frame 2 2 1 1 1 1 := by
+  unfold TrainingCircuit
+  rw [Set.mem_setOf_eq, toyRun_circuit]
+  refine ⟨Unit, Fin 2, Finset (Fin Toy.C.N), inferInstance, inferInstance, inferInstance, inferInstance, Toy.W, ⊤,
+    Toy.arrays, Toy.edge, ![1, 1], Toy.val, ?_, Cut.SecurityProofs.toy_arrays, Cut.SecurityProofs.toy_values,
+    Cut.SecurityProofs.toy_costs, Cut.SecurityProofs.toy_hardness 2, Cut.SecurityProofs.toy_exports 1, ?_, ?_⟩
+  · intro r
+    fin_cases r <;> simp
+  · rw [Cut.SecurityProofs.toy_O, Cut.SecurityProofs.toy_N]
+    norm_num
+  · rw [Cut.SecurityProofs.toy_N]
+    norm_num
+
+theorem toyRun_fanIn (S : Finset (Fin Toy.C.N)) : ToyRun.computation S ∈ FanInAtMost 2 := by
+  show Toy.C.FanIn 2
+  unfold Circuit.FanIn
+  decide
+
+/-- The toy's two MACs, a block each, read two gates each. -/
+theorem toy_blocks : ∀ d : RegisteredCircuit, d = Toy.d → ∃ Q : Fin 2 → Finset (Fin d.D.N),
+    (∀ u v, u ≠ v → Disjoint (Q u) (Q v)) ∧ univ.biUnion Q = d.D.computed ∧
+      ∀ u, (Q u).card ≤ 1 ∧ (d.unregistered (Q u)).card ≤ 2 := by
+  rintro _ rfl
+  exact ⟨fun u => {Toy.yGate u}, by decide, by decide, by decide⟩
+
+theorem InferenceBounded_honest : Guarantees.InferenceBounded_honest := by
+  obtain ⟨Q, hdis, hun, hQ⟩ := toy_blocks _ (toyRun_circuit univ)
+  exact ⟨⟨2, le_rfl, Q, hdis, hun.trans (inter_univ _).symm, hQ⟩, (card_eq_zero.2 (sdiff_eq_empty_iff_subset.2 (subset_univ _))).le,
+    toyRun_fanIn _, toyRun_training _⟩
+
+theorem InferenceBounded_nontrivial : Guarantees.InferenceBounded_nontrivial := by
+  have hb : macBound 0 2 2 1 1 1 (unaccountedMacs 0 2 2 0 2 1 1) ≤ 1 := by
+    simp [macBound, unaccountedMacs]
+  have hI : ToyRun.computation ∅ ∈ Inference ToyRun.frame 1 2 0 :=
+    ⟨0, le_rfl, fun u => u.elim0, fun u => u.elim0, (inter_empty _).symm, fun u => u.elim0⟩
+  exact ⟨hb, hI, toyRun_fanIn _, fun hU => InferenceBounded ToyRun.frame 1 2 0 2 0 2 1 1 1 1 two_pos one_pos one_pos
+    zero_le_one hb _ hI hU (toyRun_fanIn _) (toyRun_training _), toyRun_training _⟩
 
 end Slowdown.SecurityProofs
