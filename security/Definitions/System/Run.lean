@@ -36,8 +36,9 @@ allow (`TrainingNeedsReads`).
 
 `RemoteSecure` and `OnsiteSecure` are the two at the subprotocols a deployment runs, one statement for each list
 `run` accepts: the proof layer (`ProofsDeclared`), the policy and PoUW (`ComputeWorkRun`) with no device at the
-datacenter; PoUS (`MemoryRegisteredRun`) and the network attester (`Security.count`) with devices there. Their
-premises are what ties each subprotocol to the machines, and nothing else.
+datacenter; PoUS (`MemoryRegisteredRun`) and the network attester on its links (`countOn`) with devices there, on
+a hardware whose boundary links registration has checked the attester covers (`Covered`). Their premises are what
+ties each subprotocol to the machines, and nothing else.
 
 `SystemSecure` is the statement at any list of subprotocols (`Verity.Narrowing`), which is how a deployment states
 what it runs: each subprotocol enforces its set with its error, the verifier accepts where all do, and the amounts
@@ -239,25 +240,29 @@ def RemoteSecure : Prop :=
       (D.miss (B + 1) + εks + εbind + ∑ i, ∑ j, ENNReal.ofReal (ε i j))
 
 /-- **The on-site deployment: an accepted run is no training circuit.** The subprotocols are PoUS and the network
-attester at each window, and the statement is `OnsiteNoTraining` at them. At each window `(i, j)` the run's
+attester at each window, on a hardware registration has checked, and the statement is `OnsiteNoTraining` at them.
+The frame's servers are locations of `hw`, and every link across a server's boundary has an end at an attester's
+leaf, one of `cert` (`Covered`): the two facts of the Site the statement reads. At each window `(i, j)` the run's
 registered inputs are audited for capacity (`RegisteredAudited`) with verdict `memory i j`, amount `held i j` and
-error `ε i j`, and an attester on the server's links enforces its record `count i j` with error `δ i j`
-(`Security.count`). What the server's memory leaves beside the registered inputs held is what it carries outside
-them (`MemoryAccounted`). For every program the verifier accepts, each window's memory less the amount held at most
-`s` and each count at most `y`, while the program's circuit is within the latencies and the memory of `hw`, every
-gate holding one bit, and is a `(s + y, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most
-`∑ (ε i j + δ i j)`. The remote deployment's subprotocols run on site too, and `RemoteSecure` holds of it. -/
+error `ε i j`, and the attester enforces its record `count i j` of what its links delivered, with error `δ i j`
+(`countOn`). What the server's memory leaves beside the registered inputs held is what it carries outside them
+(`MemoryAccounted`), and what the attester's links delivered is what entered (`CoveredCount`). For every program
+the verifier accepts, each window's memory less the amount held at most `s` and each count at most `y`, while the
+program's circuit is within the latencies, the memory and the links of `hw`, every gate holding one bit, and is a
+`(s + y, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most `∑ (ε i j + δ i j)`. The remote
+deployment's subprotocols run on site too, and `RemoteSecure` holds of it. -/
 def OnsiteSecure : Prop :=
-  ∀ {L : Type*} {E : Type} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
-    (hw : ResourceAccounting.Hardware L E) (ω s y : ℕ) (q b o Y : ℝ)
+  ∀ {L : Type*} {E : Type} [Fintype E] [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E))
+    (F : Frame L) (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (ω s y : ℕ) (q b o Y : ℝ)
     (memory network : Fin F.n → Fin F.cuts.J → α → Prop) (held count : Fin F.n → Fin F.cuts.J → α → ℕ)
     (ε : Fin F.n → Fin F.cuts.J → ℝ) (δ : Fin F.n → Fin F.cuts.J → ℝ≥0∞),
-    F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y →
+    F.On hw → (∀ i, ResourceAccounting.Covered hw.ends hw.β cert (F.server i)) →
+    0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y →
     (∀ i j, RegisteredAudited I F i j (memory i j) (held i j) (ε i j)) →
-    (∀ i j, (Security.count F i j (network i j) (count i j) (δ i j)).Enforces I) →
+    (∀ i j, (countOn F i j hw cert (network i j) (count i j) (δ i j)).Enforces I) →
     ∀ P, Sound (I.run P)
       (fun a => ∀ i j, (memory i j a ∧ hw.M (F.server i) - held i j a ≤ s) ∧ network i j a ∧ count i j a ≤ y)
-      (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ HeldWithin hw →
+      (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw →
         I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
       (∑ i, ∑ j, (ENNReal.ofReal (ε i j) + δ i j))
 

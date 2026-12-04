@@ -27,7 +27,8 @@ feasible computations' bound, with what a training circuit needs outside the reg
 
 `RemoteSecure` is `RemoteNoTraining` at the proof layer's narrowing (`ProofsDeclared`) and PoUW's at each window
 (`ComputeWorkRun`). `OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`MemoryRegisteredRun`), which
-with the hardware's memory bounds what the server carries (`MemoryAccounted`), and the attester's count.
+with the hardware's memory bounds what the server carries (`MemoryAccounted`), and the attester's count on its
+links, which with coverage bounds what entered (`CoveredCount`).
 -/
 
 @[expose] public section
@@ -134,14 +135,14 @@ theorem RemoteSecure : Guarantees.RemoteSecure := by
     (fun i j => ComputeWorkRun I F i j (work i j) (amount i j) (ε i j) (haud i j)) (fun _ _ _ => subset_rfl) P
 
 theorem OnsiteSecure : Guarantees.OnsiteSecure := by
-  intro L E _ α I F hw ω s y q b o Y memory network held count ε δ hOn hω hq hb ho hY hmem hnet P
-  exact OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ HeldWithin hw) ω s y q b o Y
+  intro L E _ _ α I F hw cert ω s y q b o Y memory network held count ε δ hOn hcov hω hq hb ho hY hmem hnet P
+  exact OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw) ω s y q b o Y
     (fun i j => ⟨memory i j, fun a => RegisteredHeldAtLeast F i j (held i j a), ENNReal.ofReal (ε i j)⟩)
-    (fun i j => Security.count F i j (network i j) (count i j) (δ i j))
-    (fun i j a => hw.M (F.server i) - held i j a) count hω hq hb ho hY (fun _ hM => hM.1)
+    (fun i j => countOn F i j hw cert (network i j) (count i j) (δ i j))
+    (fun i j a => hw.M (F.server i) - held i j a) count hω hq hb ho hY (fun _ hM => hM.1.1)
     (fun i j => MemoryRegisteredRun I F i j (memory i j) (held i j) (ε i j) (hmem i j))
-    (fun i j a M hM => MemoryAccounted F hw i j (held i j a) hOn M hM.1.2 hM.2) hnet
-    (fun i j a M hM => atMost_subset_outsideAtMost _ _ _
-      ((deliveredAtMost_eq F i j (count i j a)).subset (le_of_eq hM.2))) P
+    (fun i j a M hM => MemoryAccounted F hw i j (held i j a) hOn M hM.1.1.2 hM.2) hnet
+    (fun i j a M hM => atMost_subset_outsideAtMost _ _ _ ((deliveredAtMost_eq F i j (count i j a)).subset
+      ((CoveredCount F hw cert i j M (hcov i) hM.1.2).trans (le_of_eq hM.2)))) P
 
 end Slowdown.SecurityProofs
