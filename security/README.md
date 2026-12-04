@@ -88,10 +88,10 @@ assumptions.
   outside θ, has N ≤ m·(k + α) + (k/2)·√(m·O/(β_w·β_x)), α = ½·√(k³/(β_w·β_x·b)), for the N MACs and O output wires
   of its charged matmuls, so the slowdown m·c/|C| is bounded below at every c; `HEShared` is it for matmuls sharing arrays,
   each term times F = √(2(1 − 1/ω)), and `CountHE` is it at the count's verdict, `InferenceOnly.CompliesAtMost c k m`.
-- **(H), hardness**, `Slowdown.Cut.Assumptions.Hardness` (`Definitions/Assumptions.lean`), conjectured: every set S of words
-  with κ(S) ≤ k has Σ_r β_r·|val(S ∩ A_r)| ≤ κ(S), so words behind a cut of κ gates carry at most κ in values, a value
-  of array r costing β_r.
-- **(E), exports**, `Slowdown.Cut.Assumptions.Exports` (`Definitions/Assumptions.lean`), conjectured: every set B of
+- **(H), hardness**, `Slowdown.Cut.Assumptions.Hardness` (`Definitions/Assumptions/Cut.lean`), conjectured: every set S
+  of words with κ(S) ≤ k has Σ_r β_r·|val(S ∩ A_r)| ≤ κ(S), so words behind a cut of κ gates carry at most κ in values,
+  a value of array r costing β_r.
+- **(E), exports**, `Slowdown.Cut.Assumptions.Exports` (`Definitions/Assumptions/Cut.lean`), conjectured: every set B of
   computed gates has κ(B → E(B)) ≥ b·|E(B)|, E(B) the outputs a MAC inside B feeds that have no wire in B.
 - **The counting bound over kinds of work**, `Slowdown.Formalism.Guarantees.Counting`
   (`Definitions/Slowdown/Guarantees/Formalism.lean`, proved in `Proofs/Slowdown/Formalism/Slowdown.lean`): every partition into
