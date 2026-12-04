@@ -1,6 +1,7 @@
 module
 
 public import Definitions.System.Registration
+public import Proofs.Core.Site
 public import Proofs.System.Accounting.Network
 
 /-!
@@ -12,6 +13,10 @@ the entry that registers it and so at the whole log, since a later entry changes
 a network attester and the outside, are on one side of the developer's boundary; a host and the outside are joined
 by no mediated link on site, since no network attester is at an end of one (`not_joins_host_outside`); and the
 other two have an auditor's device at an end. `RegistrationEnters` is `CoveredCount` at that coverage.
+
+The statement's premises hold at the example's onsite log, whose uplink crosses the developer's boundary to the
+network attester (`RegistrationCovered_honest`), and its conclusion fails at the example's remote log, which the
+remote check accepts with no device on the uplink (`RegistrationCovered_nontrivial`).
 -/
 
 @[expose] public section
@@ -37,6 +42,15 @@ theorem covered_of_forall {L E : Type*} [Fintype E] (ends : E → L × L) (β : 
   rcases h e he.1 with h | h
   · exact absurd h he.2.1
   · exact absurd h he.2.2
+
+/-- A location is not covered where a link of some capacity crosses its boundary with no end at an attester's leaf. -/
+theorem not_covered_of_mem {L E : Type*} [Fintype E] (ends : E → L × L) (β : E → ℕ) (cert X : Finset L) (e : E)
+    (he : e ∈ boundary ends X) (h1 : (ends e).1 ∉ cert) (h2 : (ends e).2 ∉ cert) (hβ : β e ≠ 0) :
+    ¬ Covered ends β cert X := by
+  classical
+  unfold Covered uncertifiedLinkCapacity
+  intro h
+  exact hβ (Finset.sum_eq_zero_iff.1 h e (Finset.mem_filter.2 ⟨he, h1, h2⟩))
 
 /-- An id of a registered kind is a registered location's. -/
 theorem mem_ids_of_kind? (S : Site) {i : String} {k : Kind} (h : S.kind? i = some k) (hk : k ≠ .outside) :
@@ -189,5 +203,35 @@ theorem RegistrationEnters : Guarantees.RegistrationEnters := by
   refine registration_enforces I _ hw _ _ fun _ ha _ => ?_
   rw [hends]
   exact RegistrationCovered D A log hw.β ha.1 ha.2
+
+open Verity.Registration.Example in
+/-- **`RegistrationCovered`'s honest lemma**: the example's onsite log passes the check, none of its boundary links
+says why no network attester splits it, and a link crosses the boundary of the developer's leaves, the host's
+uplink, with the network attester at its other end. -/
+theorem RegistrationCovered_honest :
+    Registration.Valid digests auditor .onsite [onsite] ∧ (Site.ofLog [onsite]).Mediated ∧
+      ∃ e, e ∈ boundary (Site.ofLog [onsite]).linkEnds (Site.ofLog [onsite]).developer ∧
+        ((Site.ofLog [onsite]).linkEnds e).2 ∈ (Site.ofLog [onsite]).auditors := by
+  refine ⟨onsite_valid, ?_, ⟨0, by decide +kernel⟩, ?_, ?_⟩
+  · intro k hk _
+    revert k
+    decide +kernel
+  · rw [mem_boundary]
+    decide +kernel
+  · decide +kernel
+
+open Verity.Registration.Example in
+/-- **`RegistrationCovered`'s nontrivial lemma**: its conclusion fails for a check that asks for no device. The
+example's remote log passes the remote check, and its uplink joins the host and the outside with no auditor's
+device at an end, so at one bit a link the developer's leaves are not covered. -/
+theorem RegistrationCovered_nontrivial :
+    Registration.Valid digests auditor .remote [remote] ∧
+      ¬ Covered (Site.ofLog [remote]).linkEnds (fun _ => 1) (Site.ofLog [remote]).auditors
+        (Site.ofLog [remote]).developer := by
+  refine ⟨remote_valid, not_covered_of_mem _ _ _ _ ⟨0, by decide +kernel⟩ ?_ ?_ ?_ one_ne_zero⟩
+  · rw [mem_boundary]
+    decide +kernel
+  · decide +kernel
+  · decide +kernel
 
 end Slowdown.SecurityProofs
