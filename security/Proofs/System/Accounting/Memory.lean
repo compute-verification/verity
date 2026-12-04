@@ -9,7 +9,8 @@ public import Proofs.System.Accounting.Audit
 
 `MemoryHeld` is `held_slot` and `MemoryDelivered` is `delivered_slot` at an audited run, and `PoubDelivered` is the
 second at PoUB's per-run guarantee (`BandwidthOfAuditPerRun`). `MemoryHeldRun` and `MemoryDeliveredRun` are the two
-at each program's audited run (`AuditOver`).
+at each program's audited run (`AuditOver`), and `MemoryRegisteredRun` the first where the capacity account's gates
+are registered inputs: the bits of them held are among the registered inputs held.
 -/
 
 @[expose] public section
@@ -40,6 +41,18 @@ theorem MemoryHeldRun : Guarantees.MemoryHeldRun := by
     hwin, hcut, hsound⟩ := h P
   exact ⟨ι, α, ΩW, ΩQ, ΩS, iα, iα', iW, iQ, iS, nW, nQ, nS, d, au, out, res, fun _ => HeldAtLeast F i j ⌈S⌉₊, ε, hat,
     hc, hv, fun ω M hM => (ham ω).trans hM, le_rfl, MemoryHeld au F i j res c S ε hres hserver hwin hcut hsound⟩
+
+theorem MemoryRegisteredRun : Guarantees.MemoryRegisteredRun := by
+  intro L E α₀ _ I F i j verdict amount ε h
+  refine AuditOver I _ .capacity fun P => ?_
+  obtain ⟨ι, α, ΩW, ΩQ, ΩS, iα, iα', iW, iQ, iS, nW, nQ, nS, d, au, out, res, c, S, hat, hc, hv, ham, hreg, hserver,
+    hwin, hcut, hsound⟩ := h P
+  refine ⟨ι, α, ΩW, ΩQ, ΩS, iα, iα', iW, iQ, iS, nW, nQ, nS, d, au, out, res,
+    fun _ => RegisteredHeldAtLeast F i j ⌈S⌉₊, ε, hat, hc, hv, fun ω M hM => (ham ω).trans hM, le_rfl, ?_⟩
+  refine (enforces_coins_iff _ _).2 (Sound.mono ((enforces_coins_iff _ _).1
+    (MemoryHeld au F i j .capacity c S ε rfl hserver hwin hcut hsound)) (fun _ h => h) (fun ω hω => ?_) le_rfl)
+  exact (show ⌈S⌉₊ ≤ _ from hω).trans (ResourceAccounting.SecurityProofs.Actual.width_mono (au.run ω).A
+    (Finset.inter_subset_inter_left fun g hg => hreg ω g (Finset.mem_filter.1 hg).2))
 
 theorem MemoryDeliveredRun : Guarantees.MemoryDeliveredRun := by
   intro L E α₀ _ I F i j hw verdict amount ε h

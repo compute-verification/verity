@@ -26,7 +26,10 @@ Two audits establish memory's amounts, each at a window that is its own.
 
 `MemoryHeldRun` and `MemoryDeliveredRun` are the two over a run with messages (`Verity.Interaction`), the audit a
 verdict and an amount read off the verifier's output, where the run against each program is an audited run with the
-audit's per-run guarantee (`AuditOver`).
+audit's per-run guarantee (`CapacityAudited`, `BandwidthAudited`, `AuditOver`). `MemoryRegisteredRun`: where the
+gates the capacity audit charges are registered inputs (`RegisteredAudited`), it enforces the bits of the registered
+inputs held (`RegisteredHeldAtLeast`), which with the hardware's memory bound what the server carries outside them
+(`MemoryAccounted`).
 -/
 
 @[expose] public section
@@ -50,6 +53,58 @@ def delivered (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J) (Q ε : ℝ) :
   au.narrowing .bandwidth (fun _ => DeliveredAtLeast F i j ⌈Q⌉₊) ε
 
 end Slowdown.Security.Audited
+
+namespace Slowdown.Security
+
+open Verity ResourceAccounting
+
+universe v
+
+variable {L : Type*} {E α₀ : Type} [DecidableEq L] (I : Interaction.{_, v} α₀ (Computation L E)) (F : Frame L)
+  (i : Fin F.n) (j : Fin F.cuts.J)
+
+/-- **The run is audited for capacity at window `(i, j)`.** For every program `P` the run against it is an audited
+run `au` (its coins the run's, its computation `P`'s circuit), with `MemoryHeld`'s premises on it and the capacity
+audit's per-run guarantee at certificate `S` and error `ε`, which accepts wherever the verifier's verdict does and
+whose amount `⌈S⌉` is at least the amount the verifier reads. -/
+def CapacityAudited (verdict : α₀ → Prop) (amount : α₀ → ℕ) (ε : ℝ) : Prop :=
+  ∀ P, ∃ (ι α ΩW ΩQ ΩS : Type) (_ : Fintype α) (_ : DecidableEq α) (_ : Fintype ΩW) (_ : Fintype ΩQ)
+      (_ : Fintype ΩS) (_ : Nonempty ΩW) (_ : Nonempty ΩQ) (_ : Nonempty ΩS) (d : Device ι)
+      (au : Audited L E d α ΩW ΩQ ΩS) (out : ΩW × ΩQ × ΩS → α₀) (res : Resource) (c : ℕ) (S : ℝ),
+    I.AtCoins P out ∧ (∀ ω, I.circuit P (out ω) = au.computation res ω) ∧
+      (∀ ω, verdict (out ω) → au.audit.accepts .capacity ω) ∧ (∀ ω, amount (out ω) ≤ ⌈S⌉₊) ∧
+      au.audit.acct res = au.audit.acct .capacity ∧ F.server i = au.chip ∪ au.mem ∧
+      au.audit.win .capacity = ⟨c, 1⟩ ∧ F.cuts.τ j.castSucc = c + 1 ∧ au.audit.CapacitySoundPerRun S ε
+
+/-- **The run's registered inputs are audited for capacity at window `(i, j)`.** As `CapacityAudited`, with the
+gates the capacity audit charges registered inputs, whatever account the declared circuit's gates are charged to:
+what the audit proves held is the registered inputs. -/
+def RegisteredAudited (verdict : α₀ → Prop) (amount : α₀ → ℕ) (ε : ℝ) : Prop :=
+  ∀ P, ∃ (ι α ΩW ΩQ ΩS : Type) (_ : Fintype α) (_ : DecidableEq α) (_ : Fintype ΩW) (_ : Fintype ΩQ)
+      (_ : Fintype ΩS) (_ : Nonempty ΩW) (_ : Nonempty ΩQ) (_ : Nonempty ΩS) (d : Device ι)
+      (au : Audited L E d α ΩW ΩQ ΩS) (out : ΩW × ΩQ × ΩS → α₀) (res : Resource) (c : ℕ) (S : ℝ),
+    I.AtCoins P out ∧ (∀ ω, I.circuit P (out ω) = au.computation res ω) ∧
+      (∀ ω, verdict (out ω) → au.audit.accepts .capacity ω) ∧ (∀ ω, amount (out ω) ≤ ⌈S⌉₊) ∧
+      (∀ ω g, au.acct ω g = au.audit.acct .capacity → g ∈ au.registered ω) ∧ F.server i = au.chip ∪ au.mem ∧
+      au.audit.win .capacity = ⟨c, 1⟩ ∧ F.cuts.τ j.castSucc = c + 1 ∧ au.audit.CapacitySoundPerRun S ε
+
+/-- **The run is audited for bandwidth at window `(i, j)`** on the hardware `hw`. For every program `P` the run
+against it is an audited run `au` (its coins the run's, its computation `P`'s circuit, the declared circuit's gates
+those charged to the bandwidth account), with `MemoryDelivered`'s premises on it and the bandwidth audit's per-run
+guarantee at certificate `Q` and error `ε`, which accepts wherever the verifier's verdict does and whose amount
+`⌈Q⌉` is at least the amount the verifier reads. -/
+def BandwidthAudited (hw : Hardware L E) (verdict : α₀ → Prop) (amount : α₀ → ℕ) (ε : ℝ) : Prop :=
+  ∀ P, ∃ (ι α ΩW ΩQ ΩS : Type) (_ : Fintype α) (_ : DecidableEq α) (_ : Fintype ΩW) (_ : Fintype ΩQ)
+      (_ : Fintype ΩS) (_ : Nonempty ΩW) (_ : Nonempty ΩQ) (_ : Nonempty ΩS) (d : Device ι)
+      (au : Audited L E d α ΩW ΩQ ΩS) (out : ΩW × ΩQ × ΩS → α₀) (a n : ℕ) (Q : ℝ),
+    I.AtCoins P out ∧ (∀ ω, I.circuit P (out ω) = au.computation .bandwidth ω) ∧
+      (∀ ω, verdict (out ω) → au.audit.accepts .bandwidth ω) ∧ (∀ ω, amount (out ω) ≤ ⌈Q⌉₊) ∧
+      F.server i = au.chip ∧ au.audit.win .bandwidth = ⟨a, n⟩ ∧ F.cuts.τ j.castSucc = a ∧
+      F.cuts.τ j.succ = a + n ∧ au.hbm.2 ∈ au.chip ∧
+      (∀ y, hw.ends au.hbm.1 = (y, au.hbm.2) ∨ hw.ends au.hbm.1 = (au.hbm.2, y) → y ∉ au.chip) ∧
+      (∀ ω, au.computation .bandwidth ω ∈ DeliveredWithin hw) ∧ au.audit.BandwidthSoundPerRun Q ε
+
+end Slowdown.Security
 
 namespace Slowdown.Guarantees
 
@@ -104,43 +159,34 @@ def PoubDelivered : Prop :=
       (au.interaction .bandwidth)
 
 /-- **The capacity audit enforces the bits held, over a run.** At the verifier's output `a` the audit of window
-`(i, j)` has the verdict `verdict a` and reads the amount `amount a`. Where for every program `P` the run against it
-is an audited run `au` (its coins the run's, its computation `P`'s circuit), with `MemoryHeld`'s premises on it and
-the capacity audit's per-run guarantee at certificate `S` and error `ε`, which accepts wherever the verifier's
-verdict does and whose amount `⌈S⌉` is at least the verifier's, the audit enforces `HeldAtLeast` at the amount the
-verifier reads, with error `ε`, in the run. -/
+`(i, j)` has the verdict `verdict a` and reads the amount `amount a`. Where the run is audited for capacity at the
+window (`CapacityAudited`), the audit enforces `HeldAtLeast` at the amount the verifier reads, with error `ε`, in
+the run. -/
 def MemoryHeldRun : Prop :=
   ∀ {L : Type*} {E α₀ : Type} [DecidableEq L] (I : Interaction.{_, v} α₀ (Computation L E)) (F : Frame L)
     (i : Fin F.n) (j : Fin F.cuts.J) (verdict : α₀ → Prop) (amount : α₀ → ℕ) (ε : ℝ),
-    (∀ P, ∃ (ι α ΩW ΩQ ΩS : Type) (_ : Fintype α) (_ : DecidableEq α) (_ : Fintype ΩW) (_ : Fintype ΩQ)
-        (_ : Fintype ΩS) (_ : Nonempty ΩW) (_ : Nonempty ΩQ) (_ : Nonempty ΩS) (d : Device ι)
-        (au : Audited L E d α ΩW ΩQ ΩS) (out : ΩW × ΩQ × ΩS → α₀) (res : Resource) (c : ℕ) (S : ℝ),
-        I.AtCoins P out ∧ (∀ ω, I.circuit P (out ω) = au.computation res ω) ∧
-          (∀ ω, verdict (out ω) → au.audit.accepts .capacity ω) ∧ (∀ ω, amount (out ω) ≤ ⌈S⌉₊) ∧
-          au.audit.acct res = au.audit.acct .capacity ∧ F.server i = au.chip ∪ au.mem ∧
-          au.audit.win .capacity = ⟨c, 1⟩ ∧ F.cuts.τ j.castSucc = c + 1 ∧ au.audit.CapacitySoundPerRun S ε) →
+    CapacityAudited I F i j verdict amount ε →
       (⟨verdict, fun a => HeldAtLeast F i j (amount a), ENNReal.ofReal ε⟩ :
         Narrowing α₀ (Computation L E)).Enforces I
 
+/-- **The capacity audit enforces the registered inputs held, over a run.** Where the run's registered inputs are
+audited for capacity at the window (`RegisteredAudited`), the audit enforces `RegisteredHeldAtLeast` at the amount
+the verifier reads, with error `ε`, in the run, whatever the declared circuit's gates are. -/
+def MemoryRegisteredRun : Prop :=
+  ∀ {L : Type*} {E α₀ : Type} [DecidableEq L] (I : Interaction.{_, v} α₀ (Computation L E)) (F : Frame L)
+    (i : Fin F.n) (j : Fin F.cuts.J) (verdict : α₀ → Prop) (amount : α₀ → ℕ) (ε : ℝ),
+    RegisteredAudited I F i j verdict amount ε →
+      (⟨verdict, fun a => RegisteredHeldAtLeast F i j (amount a), ENNReal.ofReal ε⟩ :
+        Narrowing α₀ (Computation L E)).Enforces I
+
 /-- **The bandwidth audit enforces the bits delivered, over a run.** At the verifier's output `a` the audit of
-window `(i, j)` has the verdict `verdict a` and reads the amount `amount a`. Where for every program `P` the run
-against it is an audited run `au` (its coins the run's, its computation `P`'s circuit, the declared circuit's gates
-those charged to the bandwidth account), with `MemoryDelivered`'s premises on it and the bandwidth audit's per-run
-guarantee at certificate `Q` and error `ε`, which accepts wherever the verifier's verdict does and whose amount
-`⌈Q⌉` is at least the verifier's, the audit enforces `DeliveredAtLeast` at the amount the verifier reads, with
-error `ε`, in the run. -/
+window `(i, j)` has the verdict `verdict a` and reads the amount `amount a`. Where the run is audited for bandwidth
+at the window on the hardware `hw` (`BandwidthAudited`), the audit enforces `DeliveredAtLeast` at the amount the
+verifier reads, with error `ε`, in the run. -/
 def MemoryDeliveredRun : Prop :=
   ∀ {L : Type*} {E α₀ : Type} [DecidableEq L] (I : Interaction.{_, v} α₀ (Computation L E)) (F : Frame L)
     (i : Fin F.n) (j : Fin F.cuts.J) (hw : Hardware L E) (verdict : α₀ → Prop) (amount : α₀ → ℕ) (ε : ℝ),
-    (∀ P, ∃ (ι α ΩW ΩQ ΩS : Type) (_ : Fintype α) (_ : DecidableEq α) (_ : Fintype ΩW) (_ : Fintype ΩQ)
-        (_ : Fintype ΩS) (_ : Nonempty ΩW) (_ : Nonempty ΩQ) (_ : Nonempty ΩS) (d : Device ι)
-        (au : Audited L E d α ΩW ΩQ ΩS) (out : ΩW × ΩQ × ΩS → α₀) (a n : ℕ) (Q : ℝ),
-        I.AtCoins P out ∧ (∀ ω, I.circuit P (out ω) = au.computation .bandwidth ω) ∧
-          (∀ ω, verdict (out ω) → au.audit.accepts .bandwidth ω) ∧ (∀ ω, amount (out ω) ≤ ⌈Q⌉₊) ∧
-          F.server i = au.chip ∧ au.audit.win .bandwidth = ⟨a, n⟩ ∧ F.cuts.τ j.castSucc = a ∧
-          F.cuts.τ j.succ = a + n ∧ au.hbm.2 ∈ au.chip ∧
-          (∀ y, hw.ends au.hbm.1 = (y, au.hbm.2) ∨ hw.ends au.hbm.1 = (au.hbm.2, y) → y ∉ au.chip) ∧
-          (∀ ω, au.computation .bandwidth ω ∈ DeliveredWithin hw) ∧ au.audit.BandwidthSoundPerRun Q ε) →
+    BandwidthAudited I F i j hw verdict amount ε →
       (⟨verdict, fun a => DeliveredAtLeast F i j (amount a), ENNReal.ofReal ε⟩ :
         Narrowing α₀ (Computation L E)).Enforces I
 
