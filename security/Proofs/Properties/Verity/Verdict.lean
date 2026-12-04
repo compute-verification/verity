@@ -1,7 +1,7 @@
 module
 
 public import Properties.Verity.Game
-public import Properties.InferenceOnly
+public import Properties.Remote
 public import Proofs.System.Policy
 public import Proofs.System.Verdict
 
@@ -13,9 +13,9 @@ committed files and the commitment (`Vocab.game`), the verdict is the compiled v
 passed the commit phase's check, the claims are the composite's subprotocols' (`Vocab.Holds`) and the errors theirs
 at a strategy (`Vocab.error`), so its hypothesis on the game is `Vocab.SoundnessAt`.
 
-The policy's compiled check reaches the argument's (`compliesNested_of_meets`): what its acceptance gives of a
-declared circuit's inference blocks (`InferenceOnlyVerifier.Properties.Meets`) is, at a Boolean one, the policy's
-verdict at blocks the proof blocks lie inside.
+The policy's compiled check reaches the argument's (`compliesNested_of_policyHeld`): what remote's acceptance
+establishes of the policy's case (`Properties.Remote.PolicyHeld`) gives, at every Boolean circuit the registered
+program lays out, the policy's verdict at blocks the proof blocks lie inside.
 -/
 
 @[expose] public section
@@ -42,12 +42,30 @@ theorem Vocab.enforces (V : Vocab d α) (k : Verity.Registration.Composite) (θ 
   SecurityProofs.VerdictEnforces _ _ _ _ _ δ circuit D
     (fun σ => (Game.prob_mono (fun _ ho => ⟨ho.1.1, ho.1.2, ho.2⟩) _ _).trans (hS θ F c σ)) hC
 
-/-- **The policy's compiled check gives the argument's.** A Boolean `d` whose every inference block meets the
-policy at `Γ` and `α` (`Meets`, which the compiled check's acceptance gives of the circuit it lays out) passes the
-argument's check at `(Γ, ⌊αΓ⌋)` and its own number of inference blocks. -/
-theorem compliesNested_of_meets {d : RegisteredCircuit} {Γ : ℕ} {α : ℝ} (hB : d.D.Boolean)
-    (h : ∀ u, InferenceOnlyVerifier.Properties.Meets d d.𝓘 Γ α u) :
-    Slowdown.Security.CompliesNested Γ ⌊α * Γ⌋₊ d.n d :=
-  Slowdown.SecurityProofs.compliesNested_of_rate hB h
+section Policy
+
+open Lean (Json)
+open Flock.Program (Prog)
+open InferenceOnlyVerifier.Properties (Parses Expands LaysOut Names Divides)
+open InferenceOnlyVerifier.Protocol (instanceOf)
+
+/-- **What remote's acceptance establishes of the policy's case gives the argument's check.** Where the policy's
+case is `Properties.Remote.PolicyHeld`, as it is on every input remote's check accepts
+(`Properties.Remote.AcceptInferenceOnly`), every Boolean registered circuit the registered program lays out, with
+the θ the checked instance names and its owners as inference blocks, passes the argument's check at the instance's
+`(Γ, ⌊αΓ⌋)` and its own number of inference blocks. -/
+theorem compliesNested_of_policyHeld {p : InferenceOnlyVerifier.Protocol.Params}
+    {c : InferenceOnlyVerifier.Protocol.Commitment} {e : InferenceOnlyVerifier.Protocol.Evidence}
+    (h : Properties.Remote.PolicyHeld p c e) :
+    ∃ P : Prog, Flock.Program.decode p.program.toUTF8 = .ok P ∧
+      ∀ (j' : Json) (i : InferenceOnlyVerifier.Instance) (d : RegisteredCircuit),
+        Expands (instanceOf p e) j' → Parses j' i → LaysOut P d.D → Names i.theta d.θ → Divides i.owner d.𝓘 →
+          d.D.Boolean →
+            Slowdown.Security.CompliesNested i.gamma ⌊(i.num : ℝ) / i.den * i.gamma⌋₊ d.n d := by
+  obtain ⟨P, hP, -, -, -, hall⟩ := h
+  exact ⟨P, hP, fun j' i d h1 h2 h3 h4 h5 hB =>
+    Slowdown.SecurityProofs.compliesNested_of_rate hB (hall j' i d h1 h2 h3 h4 h5).2.1⟩
+
+end Policy
 
 end Verity
