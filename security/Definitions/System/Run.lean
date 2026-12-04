@@ -39,6 +39,10 @@ allow (`TrainingNeedsReads`).
 datacenter; registration (`registration`), PoUS (`MemoryRegisteredRun`) and the network attester on its links
 (`countOn`) with devices there. `OnsiteWipeSecure` is the second at PoUS's other part, the wipe (`WipeCarried`),
 in place of the bits held. Their premises are what ties each subprotocol to the machines, and nothing else.
+
+`OnsiteLogSecure` and `OnsiteWipeLogSecure` are the on-site two at a registration log: registration's verdict is
+the verifier's check of the log, the frame's one server is the developer's leaves, and the auditor's devices are
+the log's (`RegistrationEnters`), so they take nothing of registration.
 -/
 
 @[expose] public section
@@ -185,5 +189,61 @@ def OnsiteWipeSecure : Prop :=
       (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ DeliveredWithin hw →
         I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
       (∑ i, ∑ j, (StreamedWipe.bound N kc bl qp M Eg g + adv + δ i j))
+
+/-- **The on-site deployment at a registration log: an accepted run is no training circuit.** `OnsiteSecure` with
+registration the verifier's check of the log. For all digests `D`, auditors `A` and logs, and every hardware `hw`
+whose links are the log's hardware description's and of which the developer's leaves are a location: the frame's
+one server is the developer's leaves (`Site.developer`), the auditor's devices' leaves are the log's network
+attesters and memory attesters (`Site.auditors`), and registration's verdict is the check of the log on site with
+every boundary link mediated (`RegistrationEnters`). PoUS and the attester are as in `OnsiteSecure`, at each window
+`j`. For every program the verifier accepts, the log passing the check, while the program's circuit is within the
+latencies, the memory and the links of `hw`, every gate holding one bit, and is a `(s + y, q, ω, b)`-training
+circuit of more than `Y` MACs, with probability at most `∑ (ε j + δ j)`. -/
+def OnsiteLogSecure : Prop :=
+  ∀ {α : Type} (D : Registration.Digests) (A : Registration.Auditor) (log : Registration) (t : ℕ)
+    (cuts : ResourceAccounting.Cuts t)
+    (I : Interaction.{_, v} α (Computation String (Fin (Site.ofLog log).links.length)))
+    (hw : ResourceAccounting.Hardware String (Fin (Site.ofLog log).links.length)) (ω s y : ℕ) (q b o Y : ℝ)
+    (memory network : Fin cuts.J → α → Prop) (held count : Fin cuts.J → α → ℕ) (ε : Fin cuts.J → ℝ)
+    (δ : Fin cuts.J → ℝ≥0∞),
+    hw.ends = (Site.ofLog log).linkEnds → (Site.ofLog log).developer ∈ hw.units →
+    0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound cuts.J (s + y) ω q b o 0 ≤ Y →
+    (∀ j, RegisteredAudited I (Frame.single (Site.ofLog log).developer t cuts) 0 j (memory j) (held j) (ε j)) →
+    (∀ j, (countOn (Frame.single (Site.ofLog log).developer t cuts) 0 j hw (Site.ofLog log).auditors (network j)
+      (count j) (δ j)).Enforces I) →
+    ∀ P, Sound (I.run P)
+      (fun a => (Registration.Valid D A Registration.Composite.onsite log ∧ (Site.ofLog log).Mediated) ∧
+        ∀ j, (memory j a ∧ hw.M (Site.ofLog log).developer - held j a ≤ s) ∧ network j a ∧ count j a ≤ y)
+      (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw →
+        I.circuit P a ∉ TrainingCircuit (Frame.single (Site.ofLog log).developer t cuts) (s + y) ω q b o Y)
+      (∑ j, (ENNReal.ofReal (ε j) + δ j))
+
+open Pous in
+/-- **The on-site deployment at a registration log and the wipe: an accepted run is no training circuit.**
+`OnsiteWipeSecure` with registration the verifier's check of the log, as in `OnsiteLogSecure`: the frame's one
+server is the developer's leaves and the auditor's devices' leaves are the log's. It reads no memory of `hw`. For
+every program the verifier accepts, the log passing the check and each count at most `y`, while the program's
+circuit is within the latencies and the links of `hw`, every gate holding one bit, and is a
+`(s + y, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most the wipe's error and `δ j`,
+added over the windows. -/
+def OnsiteWipeLogSecure : Prop :=
+  ∀ {α : Type} (D : Registration.Digests) (A : Registration.Auditor) (log : Registration) (t : ℕ)
+    (cuts : ResourceAccounting.Cuts t)
+    (I : Interaction.{_, v} α (Computation String (Fin (Site.ofLog log).links.length)))
+    (hw : ResourceAccounting.Hardware String (Fin (Site.ofLog log).links.length)) (ω s y : ℕ) (q b o Y : ℝ)
+    (memory network : Fin cuts.J → α → Prop) (count : Fin cuts.J → α → ℕ) (N kc bl qp M Eg κ g : ℕ)
+    (prf : Bits κ → Fin N → Bits bl) (adv : ℝ≥0∞) (δ : Fin cuts.J → ℝ≥0∞),
+    hw.ends = (Site.ofLog log).linkEnds →
+    0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound cuts.J (s + y) ω q b o 0 ≤ Y →
+    (∀ j, WipeAtMachine I (Frame.single (Site.ofLog log).developer t cuts) 0 j (memory j) s (q := qp) (M := M)
+      (Eg := Eg) (k := kc) prf adv) →
+    (∀ j, (countOn (Frame.single (Site.ofLog log).developer t cuts) 0 j hw (Site.ofLog log).auditors (network j)
+      (count j) (δ j)).Enforces I) →
+    ∀ P, Sound (I.run P)
+      (fun a => (Registration.Valid D A Registration.Composite.onsite log ∧ (Site.ofLog log).Mediated) ∧
+        ∀ j, memory j a ∧ network j a ∧ count j a ≤ y)
+      (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ DeliveredWithin hw →
+        I.circuit P a ∉ TrainingCircuit (Frame.single (Site.ofLog log).developer t cuts) (s + y) ω q b o Y)
+      (∑ j, (StreamedWipe.bound N kc bl qp M Eg g + adv + δ j))
 
 end Slowdown.Guarantees

@@ -29,7 +29,8 @@ feasible computations' bound, with what a training circuit needs outside the reg
 with the hardware's memory bounds what the server carries (`MemoryAccounted`), and at registration with the
 attester's count on its links (`attested`), whose sets together bound what entered (`attested_delivered`).
 `OnsiteWipeSecure` is `OnsiteNoTraining` at the wipe's narrowing at each window (`WipeCarried`), whose set is the
-bound itself, and the same registration and count.
+bound itself, and the same registration and count. `OnsiteLogSecure` and `OnsiteWipeLogSecure` are those two at the
+frame of one server, with registration's narrowing the log's (`RegistrationEnters`).
 -/
 
 @[expose] public section
@@ -192,5 +193,22 @@ theorem OnsiteWipeSecure : Guarantees.OnsiteWipeSecure := by
     (le_of_eq (Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by
       rw [attested_error]
       rfl))
+
+theorem OnsiteLogSecure : Guarantees.OnsiteLogSecure := by
+  intro α D A log t cuts I hw ω s y q b o Y memory network held count ε δ hends hunit hω hq hb ho hY hmem hnet P
+  refine (OnsiteSecure I (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors ω s y q b o
+    Y _ (fun _ => memory) (fun _ => network) (fun _ => held) (fun _ => count) (fun _ => ε) (fun _ => δ)
+    (fun _ => hunit) hω hq hb ho (by rwa [one_mul]) (RegistrationEnters D A log t cuts I hw hends)
+    (fun i j => by rw [Fin.eq_zero i]; exact hmem j) (fun i j => by rw [Fin.eq_zero i]; exact hnet j) P).mono
+    (fun a ha => ⟨ha.1, fun _ j => ha.2 j⟩) (fun _ h => h) (le_of_eq (Fin.sum_univ_one _))
+
+theorem OnsiteWipeLogSecure : Guarantees.OnsiteWipeLogSecure := by
+  intro α D A log t cuts I hw ω s y q b o Y memory network count N kc bl qp M Eg κ g prf adv δ hends hω hq hb ho hY
+    hwipe hnet P
+  refine (OnsiteWipeSecure I (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors ω s y q
+    b o Y _ (fun _ => memory) (fun _ => network) (fun _ => count) N kc bl qp M Eg κ g prf adv (fun _ => δ) hω hq hb
+    ho (by rwa [one_mul]) (RegistrationEnters D A log t cuts I hw hends)
+    (fun i j => by rw [Fin.eq_zero i]; exact hwipe j) (fun i j => by rw [Fin.eq_zero i]; exact hnet j) P).mono
+    (fun a ha => ⟨ha.1, fun _ j => ha.2 j⟩) (fun _ h => h) (le_of_eq (Fin.sum_univ_one _))
 
 end Slowdown.SecurityProofs

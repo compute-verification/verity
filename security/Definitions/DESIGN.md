@@ -157,6 +157,8 @@ together          both at every window                                     Compo
 exhausted         a training circuit carries in or is delivered more than  TrainingNeedsReads; ReadsAccounted;
                   the thresholds allow outside the registered inputs       OnsiteNoTraining; OnsiteSecure,
                                                                            OnsiteWipeSecure at the wipe
+at a log          registration's verdict the log's check, the frame's one  OnsiteLogSecure,
+                  server the developer's leaves                            OnsiteWipeLogSecure at the wipe
 ~~~
 
 ## The model is a calculator
@@ -228,7 +230,7 @@ the subprotocol's own guarantee. Where no proof ties a subprotocol to the machin
 | The network attester | its record is what its links delivered (`countOn`) | assumed of the device; with registration's set the record bounds what entered (`DeliveredAtMost`); with no attester `CountAtCapacity` | `trusted-device` |
 | Registration | `EntersAttested F hw cert`: what is delivered to a server is delivered on a link with an end at an auditor's device, with no error | `RegistrationEnters`, at the developer's hardware as one server; `RegistrationCovered` | the verifier's check of the log on site (`Registration.Valid`), proved; no boundary link unmediated (`Site.Mediated`), part of the verdict; the hardware's links are the log's, assumed |
 | `run`, remote | no training circuit of more than `Y` MACs | `RemoteSecure` | the proof layer, the policy and PoUW at each window; `WorkWithin`, `Priced` and `FanInAtMost`, assumed |
-| `run`, on site | the same | `OnsiteSecure` at the bits held; `OnsiteWipeSecure` at the wipe | registration, and PoUS and the attester at each window; `Causal`, `Boolean` and `DeliveredWithin`, assumed, and `HeldWithin` and `Frame.On` at the bits held |
+| `run`, on site | the same | `OnsiteSecure` at the bits held; `OnsiteWipeSecure` at the wipe; at a registration log, the developer's hardware as one server, `OnsiteLogSecure` and `OnsiteWipeLogSecure` | registration, and PoUS and the attester at each window; `Causal`, `Boolean` and `DeliveredWithin`, assumed, and `HeldWithin` and `Frame.On` at the bits held |
 | `run`'s compiled verifier | the circuits in every subprotocol's set, at the sets its subprotocols' claims put the circuit in | `VerdictEnforces`; `Vocab.enforces` at a composite's compiled verifier | the composite's soundness in its own game (`Vocab.SoundnessAt`, from its subprotocols' targets); `ClaimsComputed`, a premise: a claim that holds of a play holds of what the machines computed |
 
 `RemoteSecure` and `OnsiteSecure` are the end-to-end statements, one for each list of protocols `run` accepts, and
@@ -236,8 +238,10 @@ each is composed from the rows above and nothing else: for every program of the 
 while the computation is feasible and is a training circuit with probability at most the errors added,
 `miss(B + 1) + ε_ks + ε_bind + Σ ε` over the windows' audits remote, and `Σ (ε + δ)` over the windows' audits and
 counts on site, with the wipe's error for `ε` at the wipe. `RemoteSecure` reads the audit's own verdict; behind a
-release it is `RemoteNoTraining` at `ReleaseDeclared`'s subprotocol. A deployment that runs both lists has both
-bounds.
+release it is `RemoteNoTraining` at `ReleaseDeclared`'s subprotocol. `OnsiteSecure` takes registration's narrowing
+at its frame; at the frame whose one server is the developer's leaves the log's check gives it, and
+`OnsiteLogSecure` and `OnsiteWipeLogSecure` take nothing of registration. A deployment that runs both lists has
+both bounds.
 
 ## What no statement gives
 
@@ -277,8 +281,8 @@ bounds.
 - **Registration, one server at a time.** Registration's check asks for an auditor's device on every link into
   the developer's hardware, and for none on a link between two of its hosts. So `RegistrationEnters` is at the
   frame whose one server is all of the developer's leaves, where the bound's `n` is one and its `k_S` is the whole
-  hardware's. `OnsiteSecure` at a frame of more servers takes registration's narrowing at that frame as a
-  hypothesis, which no check of the log gives.
+  hardware's, and so are `OnsiteLogSecure` and `OnsiteWipeLogSecure`. `OnsiteSecure` at a frame of more servers
+  takes registration's narrowing at that frame as a hypothesis, which no check of the log gives.
 - **Unmediated links.** The check admits a boundary link that says why no network attester splits it, and nothing
   bounds what such a link delivers. `RegistrationEnters` reads `Site.Mediated` in its verdict, so a log with one
   is outside it.
