@@ -11,7 +11,7 @@ computations.
 | Set | Is | Comes from | Lean |
 | --- | --- | --- | --- |
 | `𝓗`, feasible | what the hardware can run | the data sheet, assumed clause by clause | `H hw` |
-| `ℬ`, prohibited | what the auditor wants not to happen | the goal | `TrainingCircuit F k ω q b o Y` |
+| `ℬ`, prohibited | what the auditor wants not to happen: training | the goal | `TrainingCircuit F k ω q b o Y` |
 | `D_p`, enforced | what subprotocol `p` narrows the computation to | the protocol, enforced with an error | `Narrowing.enforced` |
 
 Security is `𝓗 ∩ ⋂_p D_p ∩ ℬ = ∅`: no feasible computation in every subprotocol's set is prohibited. It is a
@@ -65,54 +65,95 @@ amount with a threshold, and the subprotocol at the threshold enforces one set a
 
 The first three are about one run, and the fourth is how a guarantee proved of a part gets into it, at a developer
 who sends no message (`Interaction.coins`). With messages in the run it is `SoundBind`, after any interaction, and
-`SoundBatch`, beside any others. `Composed` and `Sound.mono` have instances here; `Stands`, `Sampled` and
-`OwnCoins` are proved and have none.
+`SoundBatch`, beside any others. `Composed`, `Thresholded` and `Sound.mono` have instances here, the two
+deployments' statements; `Stands`, `Sampled` and `OwnCoins` are proved and have none.
 
 A guarantee stated at a developer fixed before the coins is one over the run (`Fixed`): where the run against each
 program is a run of coins alone, the verifier's output and the program's circuit functions of them
 (`Interaction.AtCoins`), a guarantee at those coins for every program is the guarantee over the interaction. An
 accounting audit is stated at such coins, and `AuditOver` is `Fixed` at it.
 
-What is connected, from an audit's own guarantee to a bound on training:
+Zero knowledge is a second guarantee, about the verifier's view and not about `M`. The rules leave it alone: it
+composes on its own (`Verity.ZkCompiler`, `RecZK`).
+
+## Three resources
+
+The hardware limits three resources, and each is stated once, as a quantity at one piece of the machine
+(`Quantity`, `Model/Resources.lean`): a charge on each gate of a computation, added over a set of gates.
+
+| Resource | Quantity, at a location `X` | A gate's charge | The hardware's limit (`Limits`) |
+| --- | --- | --- | --- |
+| Work | `Quantity.work X a b` | its price, if it is placed in `X` during `[a, b)` | `X`'s compute a tick times the ticks (`WorkWithin`) |
+| Space | `Quantity.held X t`; `Quantity.carried X t`, the held bits read again | its width, if `X` holds it at the tick `t` | `X`'s memory (`HeldWithin`) |
+| Bandwidth | `Quantity.delivered X a b` | its width, at each tick of `[a, b)` at which a gate in `X` reads it from outside | the capacity of the links across `X`'s boundary times the ticks (`DeliveredWithin`) |
+
+A proof of resource use is about a part of the computation (`Part`), the gates it accounts for: the declared
+circuit's gates, or the registered inputs. A quantity `q` and a part `S` give three sets: `q.AtMost Y`, the whole
+computation uses at most `Y`; `q.AtLeast S X`, the part's gates use at least `X`; and `q.OutsideAtMost S Z`, the
+gates outside the part use at most `Z`. `OutsideBounded` is the one lemma of leftover: a computation in the first
+two is in the third at `Z = Y − X`.
+
+That bounds what the gates outside the part use, and not what they compute: they read the part's gates. So what a
+limit and an amount exclude is a property of the prohibited computations and the part together (`Needs`): every
+prohibited computation uses, outside the part, more than `Z` of some resource. A computation whose declared circuit
+itself computes what makes it prohibited uses nothing outside it, and no limit and amount exclude it; the policy
+on the declared circuit does.
+
+`Exhausted` is the security argument at these sets, for any resources and any prohibited set. Each resource has a
+part, a limit `Y` that every feasible computation in the other subprotocols' sets meets, and an audit that enforces
+`AtLeast` at the amount the verifier reads, compared with a threshold `X`. Where the prohibited computations need
+more than `Y − X` outside the parts, for every program the verifier accepts while the computation is feasible and
+prohibited with probability at most the errors added. Its witnesses are at one small run (`Model/Witness.lean`):
+with every gate the declared circuit's, each resource is at its limit; with none, the run is feasible and does the
+server's work outside the declared circuit.
+
+The prohibited set is training, and what training needs is two lemmas, each an instance of `Needs`:
+
+| Lemma | Part | Among | A training circuit of more than `Y` MACs needs |
+| --- | --- | --- | --- |
+| `TrainingNeedsWork` | the declared circuit | circuits of priced gates of bounded fan-in whose declared gates are inference blocks | more work outside the declared circuit, at some window, than `Z` |
+| `TrainingNeedsReads` | the registered inputs | circuits within the latencies, of one-bit gates | more than `s` bits carried into some window outside the registered inputs, or more than `y` delivered |
+
+What a training circuit shares with the part is in each bound, not assumed away: `n` inference blocks hold at most
+`macBound n k ω q b o 0` of its MACs, and the registered inputs are read freely. The amounts
+(`Model/Amounts.lean`) are these sets at a frame's servers and windows. `RemoteNoTraining` is `Exhausted` at each
+window's work. `OnsiteNoTraining` is the same argument with its pieces apart, since its subprotocols' sets are
+bounds outside the registered inputs already: `MemoryAccounted` is `OutsideBounded` at a server's memory and the
+registered bits it holds, the count bounds everything delivered, and `TrainingNeedsReads` is the `Needs`.
+
+## The two chains
+
+With no device at the datacenter, from each subprotocol's own guarantee to a bound on training:
 
 ~~~text
-the audit      its guarantee at one audited run, taken as a premise        PoUW's per-run guarantee
-  weakened     its amount, of the machines' gates                          ComputeWork
-  fixed        the same at the verifier's verdict and amount, in the run   AuditOver; ComputeWorkRun
-  weakened     the amount compared with a public threshold                 Thresholded
-  together     the audit at each window, and the policy's check of the     Composed
-               declared circuit, behind a subprotocol that enforces it
-               of the machines' gates but for `B` proof blocks
-  argument     no feasible circuit with those is a training circuit        InferenceBounded; RemoteNoTraining
+the proof layer   few proof blocks of the committed transcript are         the sampling layer's theorem;
+                  incorrect                                                Flock's knowledge soundness
+  the machines    the declared gates are the declared circuit, computed    CommittedComputed, a premise;
+                  as it has them but for `B` proof blocks                  ProofsDeclared
+  the policy      so they are inference blocks, but for `B c` gates        PolicyInference
+PoUW              its guarantee at one audited run                         the audit's per-run guarantee
+  fixed           the same at the verifier's verdict and amount, in the    ComputeAudited, a premise;
+                  run                                                      ComputeWorkRun
+  weakened        the amount compared with a public threshold              Thresholded
+together          the proof layer, the policy, the audit at each window    Composed
+exhausted         a training circuit needs more work outside the declared  TrainingNeedsWork; Exhausted;
+                  circuit than the compute rate less the thresholds leave  RemoteNoTraining; RemoteSecure
 ~~~
 
 With devices at the datacenter, a second chain, which reads no declared circuit:
 
 ~~~text
-memory         at each window, what its server carries across the cut      taken as a premise
-               that opens it, outside the registered inputs
-the count      at each window, what is delivered to its server             an attester's record, `count`
-  weakened     each amount compared with a public threshold                Thresholded
-  together     both at every window                                        Composed
-  argument     each window is a block that reads at most the two added,    ReadsAccounted; BlocksBounded;
-               and no circuit of such blocks is a training circuit         OnsiteNoTraining
+PoUS              the server holds `x` bits of the registered inputs at    RegisteredAudited, a premise;
+                  the cut that opens each window                           MemoryRegisteredRun
+  the limit       so it carries at most its memory less `x` outside them   MemoryAccounted
+the attester      its record is what its own links delivered               countOn, assumed of the device
+  registration    every link across the server's boundary is one of them,  Covered, a hypothesis;
+                  so the record bounds what entered                        CoveredCount
+  weakened        each amount compared with a public threshold             Thresholded
+together          both at every window                                     Composed
+exhausted         a training circuit carries in or is delivered more than  TrainingNeedsReads; ReadsAccounted;
+                  the thresholds allow outside the registered inputs       OnsiteNoTraining; OnsiteSecure
 ~~~
-
-The earlier route connects the three audits' amounts at one audited run (`ComputeWork`, `MemoryHeld`,
-`MemoryDelivered`; `Composed` at `RunAccounted`; `Argument` at `Secure`, which is `RunSecure`).
-
-What the other rules are for, which no statement connects to an amount:
-
-~~~text
-Flock          a block's statement holds of the committed values           knowledge soundness
-  on a sample  few blocks of the declared circuit are incorrect            Sampled
-  behind       the same at the outer proof's verdict, then at the release  Stands
-  weakened     an amount of the declared circuit                           Scheme.AccountingLayer
-  own coins    the same over a monitoring period's coins                   OwnCoins
-~~~
-
-Zero knowledge is a second guarantee, about the verifier's view and not about `M`. The rules leave it alone: it
-composes on its own (`Verity.ZkCompiler`, `RecZK`).
 
 ## The model is a calculator
 
@@ -121,17 +162,17 @@ registered inputs its baseline (`Model/Circuits.lean`). Compute is counted in ga
 
 | Set | Is | Established by |
 | --- | --- | --- |
-| `InBlocks F k n U` | all but at most `U` computed gates are at most `n` blocks, each reading at most `k` gates outside the registered inputs | either chain below; every chain ends here |
+| `InBlocks F k n U` | all but at most `U` computed gates are at most `n` blocks, each reading at most `k` gates outside the registered inputs | either chain; every chain ends here |
 | `Inference F c k n G` | the declared gates, but for at most `G` of them, are at most `n` blocks, each of at most `c` gates reading at most `k` gates outside the registered inputs | the policy and the proofs (`PolicyInference`), at `G = B c` |
-| `WorkAtLeast F i j x` | the declared gates do at least `x` work at window `(i, j)` | compute accounting |
+| `WorkAtLeast F i j x` | the declared gates do at least `x` work at window `(i, j)` | PoUW |
 | `UndeclaredAtMost F U` | at most `U` computed gates are outside the declared ones | `WorkAccounted`, from `Priced` and the work outside the declared circuit, which `WorkWithin` and the work leave (`OutsideBounded`) |
-| `WorkWithin hw` | each server's gates use at most `Φ` units of compute a tick | assumed, the data sheet |
+| `WorkWithin hw` | each server's gates use at most its compute a tick | assumed, the data sheet |
 | `Priced` | every computed gate uses at least one unit | assumed |
 | `FanInAtMost f` | a gate reads at most `f` gates | assumed |
-| `CarriedAtMost F i j s` | across the cut that opens window `(i, j)` its server carries at most `s` bits outside the registered inputs | a memory wipe; or `MemoryAccounted`, from `HeldWithin` and `RegisteredHeldAtLeast`, at `s = m − x_s` |
-| `RegisteredHeldAtLeast F i j x` | the server holds at least `x` bits of the registered inputs at that cut | memory accounting |
-| `DeliveredAtMost F i j y` | at most `y` bits are delivered to the server in the window, from anywhere outside it | the network attester's count |
-| `Causal hw`, `HeldWithin hw` | a gate reads what its server holds or is delivered; a server's state is at most `m` bits | assumed, the data sheet |
+| `CarriedAtMost F i j s` | across the cut that opens window `(i, j)` its server carries at most `s` bits outside the registered inputs | the wipe (`WipeCarried`); or `MemoryAccounted`, from `HeldWithin` and `RegisteredHeldAtLeast`, at `s` the server's memory less the bits held |
+| `RegisteredHeldAtLeast F i j x` | the server holds at least `x` bits of the registered inputs at that cut | PoUS |
+| `DeliveredAtMost F i j y` | at most `y` bits are delivered to the server in the window, from anywhere outside it | the network attester's count on its links, with `Covered` (`CoveredCount`) |
+| `Causal hw`, `HeldWithin hw`, `DeliveredWithin hw` | a gate reads what its server holds or is delivered; a server's state is within its memory; its links deliver within their capacity | assumed, the data sheet |
 | `Boolean` | every gate holds one bit | assumed |
 | `TrainingCircuit F k ω q b o Y` | the circuit has a matmul structure of more than `Y` MACs, its operand words in arrays with a price each, each matmul reading two arrays whose prices multiply to at least `q`, no `ω + 1` arrays pairwise read together, operands hard at `k` and the prices, exports wide at `b`, and at most `o` output wires a MAC | the goal |
 
@@ -144,7 +185,7 @@ is
 macBound(n, k, ω, q, b, o, R) = ((p + √(p² + 4 (n (k + F α) + R))) / 2)²
   F = √(2 (1 − 1/ω))        p = F (k/2) √(n o / q)        α = ½ √(k³ / (q b))
   R = (1 + f) U' + F (k/2) √(n f U' / (q b))              U' = U + G
-  U = Σ over windows of (Φ · ticks − x_w)                 G = B c
+  U = Σ over windows of (compute a tick · ticks − x_w)    G = B c
 ~~~
 
 At `R = 0` it is `n μ`, the training slowdown's bound for an inference circuit. `ω = 2` is a circuit whose matmuls
@@ -153,175 +194,100 @@ gradients, as backpropagation does. The gates in no block, the undeclared gates 
 out, are one more block, charged whole: it holds at most `U'` MACs, and it reads at most `f U'` gates, which the
 term under the root charges. `G` is what the sampling of proof blocks costs: it leaves at most `B` proof blocks of
 the declared circuit that no proof stands for, each inside one inference block of at most `c` gates, and those
-inference blocks are left out whole. `macBound` is the calculator: an application is a choice of `hw`, `(c, k, n)`, the thresholds `x_w`, `B`,
-`f` and the prices, and no statement is about one application.
+inference blocks are left out whole. `macBound` is the calculator: an application is a choice of `hw`,
+`(c, k, n)`, the thresholds `x_w`, `B`, `f` and the prices, and no statement is about one application.
 
-`ReadsAccounted` is the other way into `InBlocks`: a circuit in `Causal hw` and `Boolean`, with `CarriedAtMost` at
-`s` and `DeliveredAtMost` at `y` at every window, is in `InBlocks F (s + y) (n J) 0`. The blocks are the `n J`
-windows, a server between two cuts, and no gate is in none, so `R = 0`, no fan-in is read and the bound is
+`ReadsAccounted` is the other way into `InBlocks`: a circuit in `Causal hw` and `Boolean`, which at every window
+carries at most `s` bits outside the registered inputs and is delivered at most `y` outside them, is in
+`InBlocks F (s + y) (n J) 0`. The blocks are the `n J` windows, a server between two cuts, and no gate is in none,
+so `R = 0`, no fan-in is read and the bound is
 
 ~~~text
-macBound(n J, k_S, ω, q, b, o, 0)        k_S = s + y        s = m − x_s where x_s bits of the registered inputs are held
+macBound(n J, k_S, ω, q, b, o, 0)        k_S = s + y        s = the server's memory less the registered bits held
 ~~~
-
-`RemoteNoTraining` is the argument over the resources (`Exhausted`, `Model/Resources.lean`) at work. Each window's
-work is a resource: its limit is the compute rate, its proof of use an audit that enforces `WorkAtLeast` at the
-amount the verifier reads, compared with the threshold `x_w`, and what is left outside the declared circuit is the
-limit less the threshold (`OutsideBounded`). Beside the audits runs a subprotocol that enforces `DeclaredBut F d B`,
-that the computation's declared gates are the circuit `d` the developer declares, computed as `d` has them but for
-`B` of its proof blocks, with the verifier's check of the policy on `d`. What a training circuit needs is
-`TrainingNeedsWork`: where the declared circuit is inference blocks, a training circuit of more than `Y` MACs does
-more work outside it, at some window, than the limits leave. For every program the verifier accepts while the
-circuit is in `WorkWithin hw ∩ Priced ∩ FanInAtMost f` and in `TrainingCircuit` at `Y` with probability at most the
-errors added, at `G = B c`. It reads nothing of memory, of the links or of latency.
-
-`OnsiteNoTraining` is the argument at `ReadsAccounted`'s sets: at each window a subprotocol that enforces
-`CarriedAtMost` and one that enforces `DeliveredAtMost`, each at the amount the verifier reads, compared with the
-thresholds `s` and `y`. For every program the verifier accepts while the circuit is in `Causal hw ∩ Boolean` and
-in `TrainingCircuit` at `k_S` and `Y` with probability at most their errors added. It reads no declared circuit,
-no work and no compute rate. A deployment that runs both lists has both bounds.
-
-## The earlier route: reference training algorithms
-
-The statements in the lock, and `SystemSecure` and `WorkSecure` beside them, are at an earlier pair of sets:
-`Prohibited F tb Y`, the computations that hold a reference training algorithm of more than `Y` counted
-multiplications, and `SharesAtMost F tb sh`, those in which such an algorithm shares at most `sh` with the declared
-circuit. They read all four limits of the hardware, and memory and the links enter only here.
-
-Each limit of the hardware is paired with the amount a subprotocol accounts for of it. What is unaccounted for is
-the limit less the amount, with what a reference training algorithm shares with the declared circuit (`sh`).
-
-| Clause of `𝓗` | Limit | Amount, a clause of `A` | Unaccounted for |
-| --- | --- | --- | --- |
-| `WorkWithin` | compute, `Φ` a tick | work, `WorkAtLeast` | `Φ·ticks − x_w + o_w` multiplications, at each window |
-| `HeldWithin` | memory, `m` | bits held, `HeldAtLeast` | `m − x_s + o_s` bits |
-| `DeliveredWithin` | the links, `b` a tick | bits delivered, `DeliveredAtLeast`, of the `y_b` that entered, `DeliveredAtMost` | `min(b·ω, y_b) − x_b + o_b` bits |
-| `Causal` | latency | | the order of what a window reads |
-
-A statement assumes the clauses it reads. Each has the form `M ∈ clauses of 𝓗 ∧ M ∈ clauses of 𝒜 ∧
-M ∈ SharesAtMost(sh) → M ∉ ℬ(Y)`, and the model has three.
-
-| Statement | Clauses of `𝓗` | Clauses of `A` | About machine learning | `Y` at least |
-| --- | --- | --- | --- | --- |
-| `WorkBounded` | compute | work | nothing | the unaccounted work |
-| `MemoryBounded` | latency, memory, the links | bits held, delivered and entered | the training bound `tb` | `tb`'s count at the unaccounted bits |
-| `TrainingBounded` | all four | all | the training bound `tb` | `Frame.bound`: the second over the windows the memory and bandwidth audits cover, the first over those they miss |
-
-`WorkBounded` assumes nothing about machine learning. What it reads in its place is about the pricing, and sits in
-`ℬ`: a counted multiplication uses at least one unit of its location's compute (`Trains.load`), so one at a gate
-priced zero is not counted. The other two assume one thing, the training bound `tb` (`Training.Holds`), which turns
-the bits a window reads into the multiplications it holds. `MemoryBounded` reads nothing of the hardware's compute.
-`Frame.bound` is this route's calculator.
-Each has witnesses at one small run: its premises hold together, and it is false with one dropped (`Secure`, which
-`TrainingBounded` is at the shared amounts, and `WorkBounded` with any one; `MemoryBounded` with the memory clause
-or the links').
-
-| Input | Set | Established by |
-| --- | --- | --- |
-| the hardware `hw` | `𝓗`, by clause | the data sheet |
-| the amounts `x` | `A` | the accounting subprotocols |
-| the shared amounts `sh` | `SharesAtMost` | the policy |
-| the training bound `tb` | | one assumption about machine learning, with its proof |
-| the count `Y` | `ℬ` | the result |
-
-A subprotocol a deployment does not run is not in its list, and its amount is zero. With no attester the count is
-the links' capacity (`CountAtCapacity`). With no memory audit every window is missed, and the statement is
-`WorkBounded`, whose amount of work is by server and window: zero where no verdict is in, which is how the outer
-proof's schedule enters. An outer proof adds its own error once, beside the sum of the inner ones (`Stands`); that
-a window whose verdict is not in has the amount zero is a choice of `x_w`, which no statement makes.
 
 ## The system
 
+Each subprotocol is one narrowing of the one run, with one statement that it enforces its set and one proof from
+the subprotocol's own guarantee. Where no proof ties a subprotocol to the machines, the tie is one named premise.
+
 | Subprotocol | Enforces | Statement | Rests on |
 | --- | --- | --- | --- |
-| Compute | `WorkAtLeast` | `ComputeWork`, `ComputeWorkRun`, `PouwWork` | Pearl-C's gap per coin, assumed; that the audit's adversary costs at most the account's work; the op-class labels and their prices |
-| Memory, held | `HeldAtLeast` | `MemoryHeld` | the capacity audit's per-run guarantee |
-| Memory, delivered | `DeliveredAtLeast` | `MemoryDelivered`, `PoubDelivered` | that the run's bandwidth audit is PoUB's; the links' clause, for where a link ends |
-| Network | `DeliveredAtMost` | `CountDelivered`; with no attester `CountAtCapacity` | the trust in the attester and in where it sits; with none, the links' clause |
-| Memory, carried | `CarriedAtMost` | none | a memory wipe's guarantee, which is in its own game |
-| Policy | `Inference`, at `B c` gates left out | `PolicyInference` | a subprotocol that enforces `DeclaredBut`: the computation's declared gates are the circuit the developer declares, computed as it has them but for `B` proof blocks |
+| The proof layer: SPOT over an argument system | `DeclaredBut F d B`: the declared gates are the registered circuit `d`, computed as it has them but for `B` proof blocks | `ProofsDeclared` | the argument system's knowledge and binding errors at a sampled proof block; `CommittedComputed`, a premise: what the audit commits is what the machines computed |
+| Flock | the same, at Flock's session of several tables | `FlockDeclared` | Flock's knowledge soundness, proved, at a bound on its knowledge term; the lowering of each sampled proof block to its table; the binding error, named |
+| Recursion, the ZK server | the same, at the verdict the auditor reads | `ReleaseDeclared` | a premise: that verdict is sound for the audit's |
+| The policy | `Inference F c k n (B c)`, among `DeclaredBut F d B` | `PolicyInference` | the verifier's check of `d` |
+| PoUW | `WorkAtLeast F i j x`, the amount the verifier reads | `ComputeWorkRun`; `PouwWork` at Pearl-C | `ComputeAudited`, a premise: the run against each program is an audited run with the audit's per-run guarantee; Pearl-C's gap per coin, assumed |
+| PoUS, the bits held | `RegisteredHeldAtLeast F i j x`; `HeldAtLeast` of the declared gates | `MemoryRegisteredRun`; `MemoryHeldRun` | `RegisteredAudited`, `CapacityAudited`, premises of the same form |
+| PoUS, the wipe | `CarriedAtMost F i j s` | `WipeCarried` | the wipe game's bound and the labels' PRF; `WipeAtMachine`, a premise: the run is the wipe game, and a server that carries more keeps the prior content |
+| PoUB | `DeliveredAtLeast F i j x` | `MemoryDeliveredRun`; `PoubDelivered` at PoUB | `BandwidthAudited`, a premise of the same form; the links' clause, for where a link ends |
+| The network attester | its record is what its links delivered (`countOn`) | assumed of the device; `CoveredCount` takes the record to `DeliveredAtMost`; with no attester `CountAtCapacity` | `trusted-device`; `Covered` |
+| Registration | two facts of the public hardware: the frame's servers are its locations (`Frame.On`), and every link across a server's boundary ends at an attester's leaf (`Covered`) | hypotheses of `OnsiteSecure` | registration's check of the Site |
+| `run`, remote | no training circuit of more than `Y` MACs | `RemoteSecure` | the proof layer, the policy and PoUW at each window; `WorkWithin`, `Priced` and `FanInAtMost`, assumed |
+| `run`, on site | the same | `OnsiteSecure` | PoUS at each window, the attester and registration; `Causal`, `Boolean`, `HeldWithin` and `DeliveredWithin`, assumed |
 
-`RemoteNoTraining` is the argument at the policy with the compute audit at each window, and `OnsiteNoTraining` at
-what each server carries in with the count at each window. `SystemSecure` is the argument
-at any list of them on the earlier route, with `TrainingBounded`: where each enforces its set, and a
-feasible computation in all of them has the amounts `x` and the shared amounts `sh`, for every program the verifier
-accepts while the computation is feasible and in `ℬ(Y)` with probability at most their errors added. `WorkSecure`
-is the argument with `WorkBounded`, for a list that gives work alone, and its only hardware assumption is the
-compute rate. `RunAccounted` and `RunSecure`, the statements in the lock, are the same rules at one list, a
-subprotocol for each amount at each window, in the stronger form for a computation the output holds, against every
-strategy. `RunAccounted` is `Composed` at that list, `RunSecure` is `RunAccounted` weakened by `Secure`, and
-`RunComplete` is `Passes` at the four audits.
-`RunSecure` takes the shared amounts `sh` as a parameter: it excludes a reference training algorithm that shares at
-most `sh` with the declared circuit, and no premise of it gives `sh`.
+`RemoteSecure` and `OnsiteSecure` are the end-to-end statements, one for each list of protocols `run` accepts, and
+each is composed from the rows above and nothing else: for every program of the developer, the verifier accepts
+while the computation is feasible and is a training circuit with probability at most the errors added,
+`miss(B + 1) + ε_ks + ε_bind + Σ ε` over the windows' audits remote, and `Σ (ε + δ)` over the windows' audits and
+counts on site. `RemoteSecure` reads the audit's own verdict; behind a release it is `RemoteNoTraining` at
+`ReleaseDeclared`'s subprotocol. A deployment that runs both lists has both bounds.
 
 ## What no statement gives
 
-- **Memory and the network in a run with messages.** `AuditOver` takes any audit of an audited run to the run with
-  messages, and `ComputeWorkRun` is its one instance. The capacity and bandwidth audits' statements are at the run
-  of the audits' coins alone (`Audited.interaction`), where a verdict or an amount that reads the computation is
-  not ruled out. `RunAccounted` and `RunSecure` take a computation the output holds.
-- **The audited run behind a program.** `AuditOver` asks, of each program, an audited run whose coins are the
-  run's, whose computation is the program's circuit, and whose audit accepts wherever the verifier's verdict does.
-  An audited run holds its audits' verdicts and the amounts they report as its own fields
-  (`ResourceAccounting.Run.accepts`), and a premise of each audit (`RealizesPearlCPriced`, `RealizesBandwidth`) is
-  what ties them to a verifier. No statement builds the audited run from a run in which the verdict is computed from
-  the developer's messages, and the compute audit's amount subtracts the bits its account read from memory, which
-  `ComputeWorkRun` asks the verifier's amount to be below.
-- **Compute in gates.** The model counts gates (`Priced`). The compute audit prices a gate by its op class and a
-  gate of no class at nothing, so on its device the two agree only where every gate has a class priced at least
-  one unit. No statement takes the audit's priced work to `WorkAtLeast` in gates.
-- **A memory wipe in the model.** `OnsiteNoTraining` takes a subprotocol that enforces `CarriedAtMost`, and no
-  statement derives it. PoUS's guarantee bounds the prior content that survives a wipe in its own game, which has
-  the shape of `CarriedAtMost`; none takes it to the machines' gates. `MemoryAccounted` gives `CarriedAtMost` from
-  bits of the registered inputs held, which a wipe's fill of seeded labels is not, and the capacity audit's
-  `HeldAtLeast` is of the declared gates.
-- **Registered inputs that are delivered.** `DeliveredAtMost` counts every bit delivered to a server, so a window
-  that takes the registered inputs in after a wipe is charged them in `k_S`. No set counts the bits delivered
-  outside the registered inputs.
+- **Each subprotocol's tie to the machines.** `CommittedComputed`, `ComputeAudited`, `RegisteredAudited`,
+  `CapacityAudited`, `BandwidthAudited` and `WipeAtMachine` are premises, one for each subprotocol, and none is
+  derived. Each is about every program of the developer: the run against it is that subprotocol's own game, and
+  what its verdict reads is what the machines' gates did. So a deployment's statement covers the developers its
+  premises hold of. A developer who commits a transcript its machines did not compute in the period is outside
+  `CommittedComputed`, and what is to exclude it, PoUW's credit on the committed operands and the certified
+  inputs, is in no statement.
+- **One set of declared gates.** The proof layer's premise and PoUW's are about the same declared gates of the
+  computation, the registered circuit's in the first and an account's in the second, so together they assume the
+  gates PoUW credits are the registered circuit's. No statement derives it.
+- **What PoUS charges.** `RegisteredAudited` asks that the gates the capacity audit charges are registered inputs.
+  PoUS's fill of seeded labels is not registered information, and no statement takes the labels to the registered
+  inputs or charges them apart.
+- **`WipeAtMachine` is close to what it gives.** It asks that a server carrying more than `s` bits outside the
+  registered inputs is a prover that keeps the prior content. The wipe game's prior content is uniform, and the
+  model counts what a server carries by its gates' widths; no statement connects the two.
+- **Premises that hold together.** No instance shows the premises of `RemoteSecure` or of `OnsiteSecure` holding
+  together at a run, or one of them dropped. `Exhausted` and `InferenceBounded` have their witnesses; the
+  deployments' statements and the lemmas between have none.
+- **Flock's two errors as numbers.** `FlockDeclared` takes a bound on Flock's knowledge term at every state of the
+  developer and a binding error. The first holds a collision finder's advantage and the second is named; no
+  statement here gives either a value.
+- **Recursion and the ZK server.** `ReleaseDeclared` takes that the verdict the auditor reads is sound for the
+  audit's. No statement derives it from the recursion layer's theorem or from the ZK server's release.
+- **`run`'s compiled verdict.** The deployments' verdict is each subprotocol's verdict and threshold read off the
+  output. No statement says the compiled verifier accepts only where it holds.
+- **Registration.** `Frame.On` and `Covered` are hypotheses on the public hardware. No statement builds the
+  hardware from a Site, and registration's own guarantee is not proved.
+- **An attester's guarantee.** That an attester enforces its record is assumed (`trusted-device`), not derived from
+  its program.
+- **PoUB against training.** `DeliveredAtLeast` is enforced and no training lemma reads it: `OutsideBounded` gives
+  what a link has left outside the declared circuit, and no `Needs` is stated at it.
+- **The wipe in a deployment.** `OnsiteSecure` takes PoUS's audit of the registered inputs held at every window.
+  The wipe enforces the same slot's set, and no deployment statement is at it.
+- **Every window audited.** `RemoteSecure` and `OnsiteSecure` take an audit at every window of the frame.
+  `RemoteNoTraining` allows a window with none, at the threshold zero; no statement takes an outer proof's schedule
+  to which windows have one.
+- **Registered inputs that are delivered.** The attester's count is of every bit that entered, so a window that
+  takes the registered inputs in is charged them in `k_S`, though `ReadsAccounted` reads only what is delivered
+  outside them.
 - **The two chains in one bound.** The chain with devices at the datacenter reads no declared circuit, and the one
   without reads no memory. No statement divides a window into its declared blocks and a remainder that reads at
   most `k_S`.
-- **The bandwidth audit on this route.** Its amount, `DeliveredAtLeast`, enters the earlier route alone.
-- **The policy's link on the earlier route.** No statement takes the policy's check into `SharesAtMost F tb sh` at
-  a value of `sh`; `SystemSecure` asks it of the list.
-- **Witnesses of the model's statements.** `InferenceBounded` has its witnesses at a toy matmul of two MACs, which
-  is a training circuit: its premises hold together, and it fails without the limit on the undeclared gates and
-  without the charge for the declared gates left out. `WorkAccounted`, `MemoryAccounted`, `ReadsAccounted`,
-  `PolicyInference`, `TrainingNeedsWork`, `AuditOver`, `ComputeWorkRun`, `RemoteNoTraining` and `OnsiteNoTraining` have no
-  instance at which their premises hold together and none at which one is dropped.
+- **Compute in gates.** The model counts gates (`Priced`). PoUW prices a gate by its op class and a gate of no
+  class at nothing, so on its device the two agree only where every gate has a class priced at least one unit.
 - **Prices by word.** A training circuit's prices are one for each array of operand words. The cut bound holds with
   a price for each word, which no statement here states.
+- **The training slowdown's own statements.** The Slowdown area's bounds over a reference training algorithm (the
+  fit bound, the thread bounds) are its own guarantees in its own vocabulary. The model reads none of them, and
+  none is derived from `Exhausted`.
+- **More than one frame.** A count is over one frame's windows, and no statement adds counts over frames or over a
+  monitoring period's epochs (`OwnCoins` has no instance).
 - **The other four goals of any protocol.** Completeness, non-interference, efficiency and privacy are defined, and
   the proof layer's own completeness and zero-knowledge statements are not taken to them.
-- **One tie from a transcript to the machines.** Each audit takes its own premise that what its verdict reads is
-  what the machines' gates did (`Audited.induced`, `RealizesPearlCPriced`, `RealizesBandwidth`, PoUS's device
-  model, compute's op-class labels and prices, the policy's declared circuit). They are not one tie. Compute's and
-  memory's statements are at the chip with its memory and bandwidth's at the chip, each about the gates of its own
-  account, so no instance fills `RunAccounted` with all three amounts (`Model/DESIGN.md`). The declared circuit's
-  gates are an account's in the accounting statements and gates of the circuit the developer declares in the
-  policy's (`DeclaredBut`).
-- **The declared circuit on the machines.** `RemoteNoTraining` takes a subprotocol that enforces `DeclaredBut`,
-  and no statement derives it. The proof layer's guarantee is that few proof blocks of the committed values are
-  incorrect, which is the shape of `DeclaredBut`'s `B`; but it is about committed values, and none takes a proof
-  block that is not incorrect to gates of the machines that read what the block reads, or says that every declared
-  gate of the machines is a gate of the declared circuit, which is what keeps the gates that stand for the `B`
-  proof blocks within their inference blocks' sizes.
-- **The proof layers in this form.** SPOT's, the recursion's and the ZK server's theorems are about a strategy and
-  its extractor, not about a set of computations, and none is derived from `Sampled` or `Stands`, the rules of their
-  shape. The accounting statements rest on each audit's own guarantee and on none of them.
-  `auditBound_iff_sound` and `getsBack_iff_sound` read the sampling and accounting layers' statements as `Sound`.
-- **Amounts by window, but for work alone.** `WorkBounded` takes work at each server and window, and a window with
-  no verdict has the amount zero. Bits held and delivered are one number for all the windows their audits cover, the
-  weakest of the windows' by weakening: the training bound's count is at one number of bits read a window.
-- **A frame's audits in one run, on the earlier route.** `RemoteNoTraining` takes an audit at each window of one
-  run, each from an audited run whose coins are all of the run's (`ComputeWorkRun`). The memory and network
-  statements are at one audited run: one window for each audit, and the audits' coins the run's only coins.
-  `SystemSecure` takes its subprotocols in one run.
-- **More than one frame.** A count is over one frame's windows, and no statement adds counts over frames.
-- **A goal that reads no protocol, on the earlier route.** `Prohibited` reads the audits' frame: its windows, and
-  which of them the memory and bandwidth audits miss, and the pricing (`Trains.load`). `TrainingCircuit` reads the
-  frame's servers and last tick alone.
-- **An attester's guarantee.** That an attester enforces its set is assumed (`trusted-device`), not derived from
-  its program.
 - **Honest computations.** `Passes` is about verdicts. No statement says an honest developer's amounts are near the
   hardware's limits, which is what makes a bound small.
