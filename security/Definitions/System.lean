@@ -4,6 +4,7 @@ public import Definitions.System.Accounting.Audit
 public import Definitions.System.Accounting.Compute
 public import Definitions.System.Accounting.Memory
 public import Definitions.System.Accounting.Network
+public import Definitions.System.Accounting.Wipe
 public import Definitions.System.Policy
 public import Definitions.System.Proof
 public import Definitions.System.Run
@@ -20,8 +21,11 @@ give is `Definitions.Model`'s.
   at each value of its coins, and each audit as a subprotocol on those coins. An audit of an audited run is a
   subprotocol of a run with messages where the run against each program is one (`AuditOver`).
 * `Accounting.Compute`: work (`WorkAtLeast`), from the compute audit; PoUW's certificate and error.
-* `Accounting.Memory`: bits held (`HeldAtLeast`), from the capacity audit, and bits delivered (`DeliveredAtLeast`),
-  from the bandwidth audit; PoUB's certificate and error.
+* `Accounting.Memory`: bits held (`HeldAtLeast`), from the capacity audit, the registered inputs held
+  (`RegisteredHeldAtLeast`) where the capacity account's gates are registered inputs, and bits delivered
+  (`DeliveredAtLeast`), from the bandwidth audit; PoUB's certificate and error.
+* `Accounting.Wipe`: what a server carries across the wipe (`CarriedAtMost`), from the wipe game's bound and the
+  premise that the wipe is at the machines (`WipeAtMachine`).
 * `Accounting.Network`: bits that entered (`DeliveredAtMost`), from an attester's count or, with no attester, at
   the links' capacity.
 * `Policy`: the policy's check of the circuit the developer declares, with no error, and the set that ties that
@@ -32,11 +36,11 @@ give is `Definitions.Model`'s.
   machines computed (`CommittedComputed`).
 * `Run`: a run every subprotocol accepts is no training circuit, outside their errors added, at the policy with an
   audit of work at each window (`RemoteNoTraining`) and at what each server carries in with the count at each
-  window (`OnsiteNoTraining`); the
-  earlier route's statement at any list (`SystemSecure`); `WorkSecure` is that with no memory audit and no
-  attester, and `RunAccounted` and `RunSecure` the form with one slot for each amount at each window.
+  window (`OnsiteNoTraining`), and the two at the subprotocols each deployment runs (`RemoteSecure`,
+  `OnsiteSecure`); the earlier route's statement at any list (`SystemSecure`); `WorkSecure` is that with no memory
+  audit and no attester, and `RunAccounted` and `RunSecure` the form with one slot for each amount at each window.
 
 An application is a choice of public parameters: the subprotocols it runs with theirs, a hardware and the training
-circuits' parameters. It reads its bound and its error off `RemoteNoTraining` or `OnsiteNoTraining`, and no
-statement here is about one application.
+circuits' parameters. It reads its bound and its error off `RemoteSecure` or `OnsiteSecure`, and no statement here
+is about one application.
 -/
