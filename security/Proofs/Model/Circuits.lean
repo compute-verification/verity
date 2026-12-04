@@ -7,11 +7,11 @@ public import Proofs.Slowdown.Secure
 /-!
 # Inference circuits and training circuits: the proofs
 
-`InferenceBounded` is `HECharged` at the partition of the developer's circuit into the declared blocks and one block
-of the undeclared gates, charged whole (`split`). That block holds whole at most its own gates of MACs and reads at
-most `f` gates a gate, so the blocks read at most `n k + f U` between them and the declared blocks' squares sum to
-at most `n k²`. The count `N ≤ U + T + ½ √(S O / q) + ½ √(S T / (q b))` is then at most
-`n (k + α) + R + p √N` at `O ≤ o N` (`count_le`), and a number at most `s + p √N` is at most
+`InferenceBounded` is the count over a set of blocks (`bound_on`) with shared arrays (`count_shared`), at the
+partition of the developer's circuit into the declared blocks and one block of the undeclared gates, charged whole
+(`split`). That block holds whole at most its own gates of MACs and reads at most `f` gates a gate, so the blocks
+read at most `T = n k + f U` between them. The count `N ≤ U + T + F (k/2) √(B O / q) + F (k/2) √(B T / (q b))`
+is then at most `n (k + F α) + R + p √N` at `O ≤ o N` (`count_le`), and a number at most `s + p √N` is at most
 `((p + √(p² + 4 s)) / 2)²` (`le_of_le_add_mul_sqrt`).
 
 `WorkAccounted`: every computed gate of the developer's circuit is in a window, each window's undeclared gates are
@@ -41,28 +41,85 @@ theorem le_of_le_add_mul_sqrt {N s p : ℝ} (hN : 0 ≤ N) (hs : 0 ≤ s) (hp : 
 /-- A square root is at most `B ≥ 0` where its argument is at most `B²`. -/
 theorem sqrt_le_of_le_sq {A B : ℝ} (hB : 0 ≤ B) (h : A ≤ B ^ 2) : √A ≤ B := (Real.sqrt_le_left hB).2 h
 
-/-- **The count in closed form.** A count `N ≤ X + workHEOn (n k + f U) (n k²) q b O` with `X ≤ U` and at most `o`
-output wires a MAC is at most `macBound` at the `R` of `U` undeclared gates. -/
-theorem count_le {n k f U X : ℕ} {q b o N O : ℝ} (hq : 0 < q) (hb : 0 < b) (ho : 0 ≤ o) (hN : 0 ≤ N) (hO : O ≤ o * N)
-    (hX : X ≤ U) (h : N ≤ (X : ℝ) + workHEOn (n * k + f * U) (n * k ^ 2) q b O) :
-    N ≤ macBound n k q b o (unaccountedMacs n k f U q b) := by
+/-- **The count over a set of blocks, with shared arrays.** The blocks of `G` each read at most `k` gates outside
+`θ`, all the blocks read at most `T` between them, and the blocks outside `G` are charged whole. With the matmuls on
+arrays no `ω + 1` of which are pairwise multiplied, (H) at `k` and (E) at `b`, `N` is at most the MACs the blocks
+outside `G` hold whole and `T + F (k/2) √(|G| O / q) + F (k/2) √(|G| T / (q b))`. -/
+theorem count_shared {ι ρ V : Type} [Fintype ι] [DecidableEq ι] [Fintype ρ] [DecidableEq V] {d : RegisteredCircuit}
+    {W : Work d.D ι} {val : Finset (Fin d.D.N) → V} {k T ω m : ℕ} {Gr : SimpleGraph ρ}
+    {A : ρ → Finset (Finset (Fin d.D.N))} {e : ι → ρ × ρ} {β : ρ → ℝ} {q b : ℝ} (P : Partition d.D m)
+    (G : Finset (Fin m)) (hω : 0 < ω) (hβ : ∀ r, 0 ≤ β r) (hq : 0 < q) (hb : 0 < b) (hA : Arrays W Gr A e ω)
+    (hval : ValuesInjective W val) (hqe : CostsAtLeast e β q) (hH : Assumptions.Hardness d A val β k)
+    (hE : Assumptions.Exports W b) (hk : ∀ u ∈ G, (d.unregistered (P.gates u)).card ≤ k)
+    (hT : ∑ u, (d.unregistered (P.gates u)).card ≤ T) :
+    (W.N : ℝ) ≤ ((∑ u ∈ Gᶜ, (W.inside (P.gates u)).card : ℕ) : ℝ) + T +
+      shareF ω * (k / 2 * √(G.card * W.O / q)) + shareF ω * (k / 2 * √(G.card * T / (q * b))) := by
+  have hω1 : (1 : ℝ) ≤ ω := Nat.one_le_cast.2 hω
+  have hF : (0 : ℝ) ≤ 2 * (1 - 1 / ω) := by
+    have h1 : (0 : ℝ) ≤ 1 - 1 / ω := by
+      rw [sub_nonneg, div_le_iff₀ (by linarith : (0 : ℝ) < ω)]
+      linarith
+    linarith
+  have hpi := Slowdown.Cut.SecurityProofs.sharedArraysClique hω hβ hq hA hval hqe hH
+  have hp : (0 : ℝ) ≤ 2 * (1 - 1 / ω) * (k ^ 2 / (4 * q)) :=
+    mul_nonneg hF (div_nonneg (sq_nonneg _) (mul_pos four_pos hq).le)
+  have hk2 : (0 : ℝ) ≤ k / 2 := div_nonneg (Nat.cast_nonneg k) zero_le_two
+  have hg : (0 : ℝ) ≤ G.card := Nat.cast_nonneg _
+  have hT0 : (0 : ℝ) ≤ T := Nat.cast_nonneg _
+  have hdiv : (T : ℝ) / W.bY ≤ T / b := Slowdown.Cut.SecurityProofs.div_bY_le W hb hT0 hE
+  have h1 : √(piMax d W k * G.card * Slowdown.Cut.SecurityProofs.outOn P W G) ≤
+      shareF ω * (k / 2 * √(G.card * W.O / q)) := by
+    rw [shareF, ← Slowdown.Cut.SecurityProofs.sqrt_scaled hk2, ← Real.sqrt_mul hF]
+    refine Real.sqrt_le_sqrt ?_
+    calc (piMax d W k : ℝ) * G.card * Slowdown.Cut.SecurityProofs.outOn P W G
+        ≤ 2 * (1 - 1 / ω) * (k ^ 2 / (4 * q)) * G.card * W.O :=
+          mul_le_mul (mul_le_mul_of_nonneg_right hpi hg)
+            (Nat.cast_le.2 (Slowdown.Cut.SecurityProofs.outOn_le P W G)) (Nat.cast_nonneg _) (mul_nonneg hp hg)
+      _ = 2 * (1 - 1 / ω) * ((k / 2) ^ 2 * (G.card * W.O / q)) := by ring
+  have h2 : √(piMax d W k * G.card * (T / W.bY)) ≤ shareF ω * (k / 2 * √(G.card * T / (q * b))) := by
+    rw [shareF, ← Slowdown.Cut.SecurityProofs.sqrt_scaled hk2, ← Real.sqrt_mul hF]
+    refine Real.sqrt_le_sqrt ?_
+    calc (piMax d W k : ℝ) * G.card * (T / W.bY)
+        ≤ 2 * (1 - 1 / ω) * (k ^ 2 / (4 * q)) * G.card * (T / b) :=
+          mul_le_mul (mul_le_mul_of_nonneg_right hpi hg) hdiv
+            (div_nonneg hT0 (Slowdown.Cut.SecurityProofs.bY_nonneg W)) (mul_nonneg hp hg)
+      _ = 2 * (1 - 1 / ω) * ((k / 2) ^ 2 * (G.card * T / (q * b))) := by ring
+  have hwhole : ∑ u ∈ Gᶜ, ∑ a, (Slowdown.Cut.SecurityProofs.inBlock P W u a).card =
+      ∑ u ∈ Gᶜ, (W.inside (P.gates u)).card :=
+    sum_congr rfl fun u _ => (Slowdown.Cut.SecurityProofs.card_whole_eq P W u).symm
+  have h := Slowdown.Cut.SecurityProofs.bound_on W P G hk hT
+  rw [hwhole] at h
+  linarith
+
+/-- **The count in closed form.** A count `N ≤ X + T + F (k/2) √(B O / q) + F (k/2) √(B T / (q b))` at
+`T = n k + f U`, with `X ≤ U`, `B ≤ n` and at most `o` output wires a MAC, is at most `macBound` at the `R` of `U`
+undeclared gates. -/
+theorem count_le {n k f U X B ω : ℕ} {q b o N O : ℝ} (hq : 0 < q) (hb : 0 < b) (ho : 0 ≤ o) (hN : 0 ≤ N)
+    (hO : O ≤ o * N) (hX : X ≤ U) (hB : B ≤ n)
+    (h : N ≤ (X : ℝ) + ((n * k + f * U : ℕ) : ℝ) + shareF ω * (k / 2 * √(B * O / q)) +
+      shareF ω * (k / 2 * √(B * ((n * k + f * U : ℕ) : ℝ) / (q * b)))) :
+    N ≤ macBound n k ω q b o (unaccountedMacs n k f U ω q b) := by
   have hqb : 0 < q * b := mul_pos hq hb
   have hk : (0 : ℝ) ≤ k := Nat.cast_nonneg k
   have hn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
   have hf : (0 : ℝ) ≤ f := Nat.cast_nonneg f
   have hU : (0 : ℝ) ≤ U := Nat.cast_nonneg U
+  have hB0 : (0 : ℝ) ≤ B := Nat.cast_nonneg B
   have hXU : (X : ℝ) ≤ U := Nat.cast_le.2 hX
-  have h1 : √(((n * k ^ 2 : ℕ) : ℝ) * O / q) ≤ k * √(n * o / q) * √N := by
+  have hBn : (B : ℝ) ≤ n := Nat.cast_le.2 hB
+  have hF : 0 ≤ shareF ω := Real.sqrt_nonneg _
+  have hO0 : 0 ≤ o * N := mul_nonneg ho hN
+  have h1 : √((B : ℝ) * O / q) ≤ √(n * o / q) * √N := by
     refine sqrt_le_of_le_sq (by positivity) ?_
-    rw [mul_pow, mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt hN]
-    push_cast
-    rw [div_le_iff₀ hq]
-    have : (n : ℝ) * k ^ 2 * O ≤ n * k ^ 2 * (o * N) := mul_le_mul_of_nonneg_left hO (by positivity)
-    calc (n : ℝ) * k ^ 2 * O ≤ n * k ^ 2 * (o * N) := this
-      _ = k ^ 2 * (n * o / q) * N * q := by field_simp
-  have h2 : √(((n * k ^ 2 : ℕ) : ℝ) * ((n * k + f * U : ℕ) : ℝ) / (q * b)) ≤
+    rw [mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt hN, div_le_iff₀ hq]
+    by_cases hOs : 0 ≤ O
+    · calc (B : ℝ) * O ≤ n * (o * N) := mul_le_mul hBn hO hOs hn
+        _ = n * o / q * N * q := by field_simp
+    · have : (B : ℝ) * O ≤ 0 := mul_nonpos_of_nonneg_of_nonpos hB0 (not_le.1 hOs).le
+      have h0 : (0 : ℝ) ≤ n * o / q * N * q := by positivity
+      linarith
+  have h2 : (k : ℝ) * √(B * ((n * k + f * U : ℕ) : ℝ) / (q * b)) ≤
       n * √(k ^ 3 / (q * b)) + k * √(n * f * U / (q * b)) := by
-    refine sqrt_le_of_le_sq (by positivity) ?_
     have ha : √((k : ℝ) ^ 3 / (q * b)) ^ 2 = k ^ 3 / (q * b) := Real.sq_sqrt (by positivity)
     have hc : √((n : ℝ) * f * U / (q * b)) ^ 2 = n * f * U / (q * b) := Real.sq_sqrt (by positivity)
     have hcross : 0 ≤ 2 * (n * √((k : ℝ) ^ 3 / (q * b))) * (k * √((n : ℝ) * f * U / (q * b))) := by positivity
@@ -71,21 +128,35 @@ theorem count_le {n k f U X : ℕ} {q b o N O : ℝ} (hq : 0 < q) (hb : 0 < b) (
           2 * (n * √((k : ℝ) ^ 3 / (q * b))) * (k * √((n : ℝ) * f * U / (q * b))) := by
       rw [add_sq, mul_pow, mul_pow, ha, hc]
       ring
-    rw [hexp]
+    have hsq : √((B : ℝ) * ((n * k + f * U : ℕ) : ℝ) / (q * b)) ^ 2 = B * ((n * k + f * U : ℕ) : ℝ) / (q * b) :=
+      Real.sq_sqrt (by positivity)
+    refine abs_le_of_sq_le_sq' ?_ (by positivity) |>.2
+    rw [mul_pow, hsq, hexp]
     push_cast
-    have : (n : ℝ) * k ^ 2 * (n * k + f * U) / (q * b) =
+    have e : (n : ℝ) * ((n : ℝ) * k + f * U) * k ^ 2 / (q * b) =
         n ^ 2 * (k ^ 3 / (q * b)) + k ^ 2 * (n * f * U / (q * b)) := by
       field_simp
+    have hle : (k : ℝ) ^ 2 * ((B : ℝ) * ((n : ℝ) * k + f * U) / (q * b)) ≤
+        n * ((n : ℝ) * k + f * U) * k ^ 2 / (q * b) := by
+      rw [show (k : ℝ) ^ 2 * ((B : ℝ) * ((n : ℝ) * k + f * U) / (q * b)) =
+        B * ((n : ℝ) * k + f * U) * k ^ 2 / (q * b) by ring]
+      exact div_le_div_of_nonneg_right
+        (mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hBn (by positivity)) (by positivity)) hqb.le
     linarith
-  have hsum : N ≤ (n * (k + alphaHE k q b) + unaccountedMacs n k f U q b) + k / 2 * √(n * o / q) * √N := by
-    unfold workHEOn at h
+  have hsum : N ≤ (n * (k + shareF ω * alphaHE k q b) + unaccountedMacs n k f U ω q b) +
+      shareF ω * (k / 2 * √(n * o / q)) * √N := by
     unfold alphaHE unaccountedMacs
     push_cast at h ⊢
-    have h1' := h1
-    have h2' := h2
-    push_cast at h1' h2'
-    linarith [h1', h2', hXU]
-  have hs : 0 ≤ n * (k + alphaHE k q b) + unaccountedMacs n k f U q b := by
+    have h1' : shareF ω * (k / 2 * √((B : ℝ) * O / q)) ≤ shareF ω * (k / 2 * (√(n * o / q) * √N)) :=
+      mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left h1 (by positivity)) hF
+    have h2' : shareF ω * (k / 2 * √((B : ℝ) * ((n : ℝ) * k + f * U) / (q * b))) ≤
+        shareF ω * ((n * √((k : ℝ) ^ 3 / (q * b)) + k * √((n : ℝ) * f * U / (q * b))) / 2) := by
+      refine mul_le_mul_of_nonneg_left ?_ hF
+      have := h2
+      push_cast at this
+      linarith
+    nlinarith [h1', h2', hXU]
+  have hs : 0 ≤ n * (k + shareF ω * alphaHE k q b) + unaccountedMacs n k f U ω q b := by
     unfold alphaHE unaccountedMacs
     positivity
   exact le_of_le_add_mul_sqrt hN hs (by positivity) hsum
@@ -173,8 +244,8 @@ theorem one_le_card_mac {C : Circuit} {ι : Type} (W : Work C ι) (s : W.Mac) : 
 
 theorem InferenceBounded : Guarantees.InferenceBounded := by
   classical
-  intro L E _ F c k n f U βw βx b o Y hw hx hb ho hY M hI hU hf
-  rintro ⟨ι, V, _, _, _, W, val, hval, hshare, hH, hE, hO, hlt⟩
+  intro L E _ F c k n f U ω q b o Y hω hq hb ho hY M hI hU hf
+  rintro ⟨ι, ρ, V, _, _, _, _, W, Gr, A, e, β, val, hβ, hA, hval, hqe, hH, hE, hO, hlt⟩
   obtain ⟨B, hB, Q, hd, hQ, hck⟩ := hI
   have hc : ∀ u, Q u ⊆ (M.circuit F).D.computed := fun u g hg =>
     (mem_inter.1 (hQ ▸ (mem_biUnion.2 ⟨u, mem_univ _, hg⟩ : g ∈ univ.biUnion Q))).1
@@ -183,48 +254,42 @@ theorem InferenceBounded : Guarantees.InferenceBounded := by
   have hGc : Gᶜ = {Fin.last B} := by
     ext u
     simp [G]
+  have hGcard : G.card = B := by
+    have h := card_compl_add_card G
+    rw [hGc, card_singleton, Fintype.card_fin] at h
+    omega
   have hlast : P.gates (Fin.last B) = M.undeclared F := by
     change (split Q).gates (Fin.last B) = _
     rw [split_gates_last, hQ]
     exact sdiff_inter_self_left _ _
   have hfan : (M.circuit F).D.FanIn f := cut_fanIn M.run.A _ hf
   have hUc : (P.gates (Fin.last B)).card ≤ U := hlast ▸ hU
-  have hsumG : ∀ φ : Fin (B + 1) → ℕ, ∑ u ∈ G, φ u = ∑ u : Fin B, φ u.castSucc := fun φ => by
-    rw [sum_filter, Fin.sum_univ_castSucc]
-    simp [(Fin.castSucc_lt_last _).ne]
-  have hreads : ReadsOn (M.circuit F) P G k (n * k + f * U) (n * k ^ 2) := by
-    refine ⟨fun u hu => ?_, ?_, ?_⟩
-    · obtain ⟨u', rfl⟩ := Fin.exists_castSucc_eq.2 (mem_filter.1 hu).2
-      rw [show P.gates u'.castSucc = Q u' from split_gates_castSucc hd hc u']
-      exact (hck u').2
-    · rw [Fin.sum_univ_castSucc]
-      refine Nat.add_le_add ?_ ?_
-      · calc ∑ u : Fin B, ((M.circuit F).unregistered (P.gates u.castSucc)).card ≤ ∑ _u : Fin B, k :=
-              sum_le_sum fun u _ => by
-                rw [show P.gates u.castSucc = Q u from split_gates_castSucc hd hc u]
-                exact (hck u).2
-          _ = B * k := by simp
-          _ ≤ n * k := Nat.mul_le_mul_right k hB
-      · calc ((M.circuit F).unregistered (P.gates (Fin.last B))).card
-            ≤ ((M.circuit F).D.into (P.gates (Fin.last B))).card :=
-              card_le_card sdiff_subset
-          _ ≤ f * (P.gates (Fin.last B)).card := card_into_le hfan _
-          _ ≤ f * U := Nat.mul_le_mul_left f hUc
-    · rw [hsumG]
-      calc ∑ u : Fin B, ((M.circuit F).unregistered (P.gates u.castSucc)).card ^ 2 ≤ ∑ _u : Fin B, k ^ 2 :=
+  have hkG : ∀ u ∈ G, ((M.circuit F).unregistered (P.gates u)).card ≤ k := by
+    intro u hu
+    obtain ⟨u', rfl⟩ := Fin.exists_castSucc_eq.2 (mem_filter.1 hu).2
+    rw [show P.gates u'.castSucc = Q u' from split_gates_castSucc hd hc u']
+    exact (hck u').2
+  have hT : ∑ u, ((M.circuit F).unregistered (P.gates u)).card ≤ n * k + f * U := by
+    rw [Fin.sum_univ_castSucc]
+    refine Nat.add_le_add ?_ ?_
+    · calc ∑ u : Fin B, ((M.circuit F).unregistered (P.gates u.castSucc)).card ≤ ∑ _u : Fin B, k :=
             sum_le_sum fun u _ => by
               rw [show P.gates u.castSucc = Q u from split_gates_castSucc hd hc u]
-              exact Nat.pow_le_pow_left (hck u).2 2
-        _ = B * k ^ 2 := by simp
-        _ ≤ n * k ^ 2 := Nat.mul_le_mul_right _ hB
-  have hcount := (Slowdown.Cut.SecurityProofs.HECharged ι V (M.circuit F) W val k (B + 1) c 1 (n * k + f * U)
-    (n * k ^ 2) P G
-    βw βx b hw hx hb hval hshare hH hE hreads).1
+              exact (hck u).2
+        _ = B * k := by simp
+        _ ≤ n * k := Nat.mul_le_mul_right k hB
+    · calc ((M.circuit F).unregistered (P.gates (Fin.last B))).card
+          ≤ ((M.circuit F).D.into (P.gates (Fin.last B))).card :=
+            card_le_card sdiff_subset
+        _ ≤ f * (P.gates (Fin.last B)).card := card_into_le hfan _
+        _ ≤ f * U := Nat.mul_le_mul_left f hUc
+  have hcount := count_shared (W := W) (val := val) P G hω hβ hq hb hA hval hqe hH hE hkG hT
+  rw [hGcard] at hcount
   have hX : ∑ u ∈ Gᶜ, (W.inside (P.gates u)).card ≤ U := by
     rw [hGc, sum_singleton]
     have := Slowdown.Cut.SecurityProofs.card_inside_mul_le W (P.gates (Fin.last B)) (γ := 1) (one_le_card_mac W)
     omega
-  have hle := count_le (mul_pos hw hx) hb ho (Nat.cast_nonneg _) hO hX hcount
+  have hle := count_le hq hb ho (Nat.cast_nonneg _) hO hX hB hcount
   exact absurd (hle.trans hY) (not_le.2 hlt)
 
 theorem WorkAccounted : Guarantees.WorkAccounted := by

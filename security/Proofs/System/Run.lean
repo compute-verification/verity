@@ -4,12 +4,15 @@ public import Definitions.System.Run
 public import Proofs.Model.Argument
 public import Proofs.Model.Secure
 public import Proofs.Model.Circuits
+public import Proofs.System.Policy
 
 /-!
 # A run every subprotocol accepts is not prohibited: the proofs
 
 `SystemSecure` is the security argument (`Argument`) at the subprotocols together (`Composed`), with
-`TrainingBounded` as its exclusion, and `WorkSecure` the same with `WorkBounded`.
+`TrainingBounded` as its exclusion, `WorkSecure` the same with `WorkBounded`, and `NoTraining` the same with
+`InferenceBounded` at the undeclared gates of `WorkAccounted`. `RemoteNoTraining` is `NoTraining` at the policy's
+check (`PolicyComplies`, `PolicyInference`) and each window's audit at its threshold (`Thresholded`).
 -/
 
 @[expose] public section
@@ -32,10 +35,41 @@ theorem WorkSecure : Guarantees.WorkSecure := by
     (fun a M hM hH => WorkBounded F (x_w a) hw tb sh (Y a) hOn hF (hY a) M hH (hD a M hM hH).1 (hD a M hM hH).2) P
 
 theorem NoTraining : Guarantees.NoTraining := by
-  intro L E _ α I ps F hw c k n f x_w βw βx b o Y hOn hβw hβx hb ho hY henf hD P
+  intro L E _ α I ps F hw c k n f ω x_w q b o Y hOn hω hq hb ho hY henf hD P
   exact Verity.SecurityProofs.Argument I (Narrowing.all ps) (WorkWithin hw ∩ Priced ∩ FanInAtMost f)
-    (fun _ => TrainingCircuit F k βw βx b o Y) (Verity.SecurityProofs.Composed I ps henf)
-    (fun a M hM hH => InferenceBounded F c k n f _ βw βx b o Y hβw hβx hb ho hY M (hD a M hM).1
+    (fun _ => TrainingCircuit F k ω q b o Y) (Verity.SecurityProofs.Composed I ps henf)
+    (fun a M hM hH => InferenceBounded F c k n f _ ω q b o Y hω hq hb ho hY M (hD a M hM).1
       (WorkAccounted F hw x_w hOn M hH.1.1 hH.1.2 (hD a M hM).2) hH.2) P
+
+theorem RemoteNoTraining : Guarantees.RemoteNoTraining := by
+  classical
+  intro L E _ α I F hw c k n f ω x_w q b o Y declared audit amount hOn hω hq hb ho hY htie haud hsub P
+  let th : Fin F.n × Fin F.cuts.J → Narrowing α (Computation L E) := fun w =>
+    (audit w.1 w.2).threshold (fun a => x_w w.1 w.2 ≤ amount w.1 w.2 a) (WorkAtLeast F w.1 w.2 (x_w w.1 w.2))
+  let ps : List (Narrowing α (Computation L E)) :=
+    policyCheck F (InferenceOnly.CompliesAtMost c k n) declared :: (Finset.univ.toList.map th)
+  have hth : ∀ w, th w ∈ ps := fun w =>
+    List.mem_cons_of_mem _ (List.mem_map.2 ⟨w, Finset.mem_toList.2 (Finset.mem_univ w), rfl⟩)
+  have henf : ∀ p ∈ ps, p.Enforces I := by
+    intro p hp
+    rcases List.mem_cons.1 hp with rfl | hp
+    · exact PolicyComplies I F _ declared htie
+    · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
+      exact Verity.SecurityProofs.Thresholded I (audit w.1 w.2) _ _ (haud w.1 w.2) fun a ha M hM =>
+        ha.trans (hsub w.1 w.2 a hM)
+  have hD : ∀ a, ∀ M ∈ (Narrowing.all ps).enforced a,
+      M ∈ Inference F c k n ∧ ∀ i j, M ∈ WorkAtLeast F i j (x_w i j) := fun a M hM =>
+    ⟨PolicyInference F c k n M (hM _ List.mem_cons_self), fun i j => hM _ (hth (i, j))⟩
+  have herr : (Narrowing.all ps).error = ∑ i, ∑ j, (audit i j).error := by
+    change ((policyCheck F (InferenceOnly.CompliesAtMost c k n) declared ::
+      (Finset.univ.toList.map th)).map (·.error)).sum = _
+    rw [List.map_cons, List.sum_cons, List.map_map, Finset.sum_map_toList, Fintype.sum_prod_type]
+    simp [policyCheck, th, Narrowing.threshold]
+  refine (NoTraining I ps F hw c k n f ω x_w q b o Y hOn hω hq hb ho hY henf hD P).mono (fun a ha p hp => ?_)
+    (fun _ h => h) herr.le
+  rcases List.mem_cons.1 hp with rfl | hp
+  · exact ha.1
+  · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
+    exact ha.2 w.1 w.2
 
 end Slowdown.SecurityProofs
