@@ -11,6 +11,7 @@ public import Proofs.System.Proof
 public import Proofs.System.Registration
 public import Proofs.System.Run
 public import Proofs.System.Verdict
+public import Proofs.System.Witness
 
 /-!
 # The system: proofs

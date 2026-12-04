@@ -273,14 +273,17 @@ both bounds.
 - **`WipeAtMachine` is close to what it gives.** It asks that a server carrying more than `s` bits outside the
   registered inputs is a prover that keeps the prior content. The wipe game's prior content is uniform, and the
   model counts what a server carries by its gates' widths; no statement connects the two.
-- **Premises that hold together.** No instance shows the premises of `RemoteSecure` or of `OnsiteSecure` holding
-  together at a run, or one of them dropped. `Exhausted`, `InferenceBounded`, `RegistrationCovered` (at the
-  example's logs: `RegistrationCovered_honest`, `RegistrationCovered_nontrivial`) and `VerdictEnforces` (at a game
-  of no coin: `VerdictEnforces_honest`, `VerdictEnforces_nontrivial`) have their witnesses, and
-  the premises of `RemoteNoTraining` and of `OnsiteNoTraining` each hold together at a run of no coin whose
-  circuit is feasible, its subprotocols accepting every output: `RemoteNoTraining_honest` at the toy matmul's run,
-  declared and computed gate for gate with no work left undeclared, and `OnsiteNoTraining_honest` with the
-  hardware's own limits as the amounts. The deployments' statements and the other lemmas between have none.
+- **Premises that hold together, at the deployed systems.** `RemoteSecure`'s premises hold together at the toy
+  matmul's run, with an ideal session that rejects a sampled incorrect proof block and an ideal audit of work
+  (`RemoteSecure_honest`); `OnsiteSecure`'s at the model's witness run over two windows, with an ideal capacity
+  audit at the second and the attester's record what its links delivered (`OnsiteSecure_honest`); and each fails
+  at the verifier that accepts everything (`RemoteSecure_nontrivial`, `OnsiteSecure_nontrivial`). Neither is at
+  Flock, Pearl-C or PoUS's game, so no instance shows `CommittedComputed`, `ComputeAudited` or `RegisteredAudited`
+  at a deployed argument system or audit, and `OnsiteWipeSecure`, the statements behind a release and those at a
+  registration log have no instance. `Exhausted`, `InferenceBounded`, `RegistrationCovered`
+  (`RegistrationCovered_honest`, `RegistrationCovered_nontrivial`), `VerdictEnforces` (`VerdictEnforces_honest`,
+  `VerdictEnforces_nontrivial`), `RemoteNoTraining` and `OnsiteNoTraining` (`RemoteNoTraining_honest`,
+  `OnsiteNoTraining_honest`) have theirs; the other lemmas between have none.
 - **Flock's two errors as numbers.** `FlockDeclared` takes a bound on Flock's knowledge term at every state of the
   developer and a binding error. The first holds a collision finder's advantage and the second is named; no
   statement here gives either a value.

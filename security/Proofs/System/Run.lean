@@ -41,7 +41,8 @@ with registration's narrowing the log's (`RegistrationEnters`).
 The premises of each hold together at a run of no coin whose circuit is feasible: `RemoteNoTraining`'s at the toy
 matmul's run, declared and computed gate for gate (`RemoteNoTraining_honest`), and `OnsiteNoTraining`'s at the
 model's witness run (`OnsiteNoTraining_honest`), where the server's memory bounds what it carries
-(`MemoryAccounted`) and its link what is delivered (`Limits`).
+(`MemoryAccounted`) and its link what is delivered (`Limits`). The two deployments' own witnesses are
+`Proofs.System.Witness`.
 -/
 
 @[expose] public section
@@ -332,7 +333,7 @@ theorem toyRun_work (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) :
 abbrev toyHardware : Hardware Unit Unit :=
   Hardware.ofLeaves (fun _ => 2) (fun _ => 5) (fun _ => ((), ())) (fun _ => 0)
 
-theorem toyRun_workWithin : ToyRun.computation univ ∈ WorkWithin toyHardware := by
+theorem toyRun_workWithin (S : Finset (Fin Toy.C.N)) : ToyRun.computation S ∈ WorkWithin toyHardware := by
   refine ResourceAccounting.SecurityProofs.Actual.computeRate_of_leaves ToyRun.placed fun p a b => ?_
   by_cases h : (0 : ℕ) ∈ Set.Ico a b
   · rw [toyRun_regionAt h]
@@ -369,7 +370,7 @@ theorem RemoteNoTraining_honest :
       ToyRun.computation univ ∈ WorkWithin toyHardware ∩ Priced ∩ FanInAtMost 2 := by
   refine ⟨fun _ => Set.mem_univ _, enforces_idle _ _ toyRun_declared, fun _ _ h => h,
     fun i j => enforces_idle _ _ (toyRun_work i j), fun _ _ _ _ h => h, compliesNested_of_blocks ?_ ?_,
-    ⟨toyRun_workWithin, fun _ _ => le_rfl⟩, toyRun_fanIn _⟩
+    ⟨toyRun_workWithin _, fun _ _ => le_rfl⟩, toyRun_fanIn _⟩
   · decide
   · exact ⟨⟨by decide, by decide⟩, by decide, by decide⟩
 

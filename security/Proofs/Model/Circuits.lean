@@ -481,13 +481,13 @@ theorem toyRun_circuit (S : Finset (Fin Toy.C.N)) : (ToyRun.computation S).circu
   rw [toyRun_region]
   exact toyRun_cut
 
-theorem toyRun_training (S : Finset (Fin Toy.C.N)) :
-    ToyRun.computation S ∈ TrainingCircuit ToyRun.frame 2 2 1 1 1 1 := by
+theorem toyRun_training (S : Finset (Fin Toy.C.N)) {k : ℕ} :
+    ToyRun.computation S ∈ TrainingCircuit ToyRun.frame k 2 1 1 1 1 := by
   unfold TrainingCircuit
   rw [Set.mem_setOf_eq, toyRun_circuit]
   refine ⟨Unit, Fin 2, Finset (Fin Toy.C.N), inferInstance, inferInstance, inferInstance, inferInstance, Toy.W, ⊤,
     Toy.arrays, Toy.edge, ![1, 1], Toy.val, ?_, Cut.SecurityProofs.toy_arrays, Cut.SecurityProofs.toy_values,
-    Cut.SecurityProofs.toy_costs, Cut.SecurityProofs.toy_hardness 2, Cut.SecurityProofs.toy_exports 1, ?_, ?_⟩
+    Cut.SecurityProofs.toy_costs, Cut.SecurityProofs.toy_hardness k, Cut.SecurityProofs.toy_exports 1, ?_, ?_⟩
   · intro r
     fin_cases r <;> simp
   · rw [Cut.SecurityProofs.toy_O, Cut.SecurityProofs.toy_N]

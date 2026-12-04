@@ -467,7 +467,7 @@ None of these is assumed silently; each would restate the conclusion:
 | Slowdown | not in Lean | Open |
 | The bounds | `Slowdown.Guarantees.SlowdownRemote`, `Slowdown.Guarantees.SlowdownThreadedSlots` | Proved as arithmetic over inline hypotheses, not over the definition above |
 | The security argument | `Verity.Narrowing`, `Verity.Guarantees.Argument` | Proved, not in the lock: each subprotocol narrows the set of computations, and what is left is excluded (`Definitions/DESIGN.md`) |
-| An accepted run is no training circuit | `Slowdown.Guarantees.RemoteSecure`, `Slowdown.Guarantees.OnsiteSecure` (`OnsiteWipeSecure` at the wipe) | Proved, not in the lock, one for each list `run` accepts; each subprotocol's tie to the machines is a named premise |
+| An accepted run is no training circuit | `Slowdown.Guarantees.RemoteSecure`, `Slowdown.Guarantees.OnsiteSecure` (`OnsiteWipeSecure` at the wipe) | Proved, not in the lock, one for each list `run` accepts; each subprotocol's tie to the machines is a named premise, and on site PoUS's audit at a cut at tick 0; each holds at ideal audits of a toy run and fails at the verifier that accepts everything (`Proofs/System/Witness.lean`) |
 
 ## Three trees
 
