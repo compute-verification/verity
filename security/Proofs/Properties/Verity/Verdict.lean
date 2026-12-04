@@ -14,8 +14,9 @@ passed the commit phase's check, the claims are the composite's subprotocols' (`
 at a strategy (`Vocab.error`), so its hypothesis on the game is `Vocab.SoundnessAt`.
 
 The policy's compiled check reaches the argument's (`compliesNested_of_policyHeld`): what remote's acceptance
-establishes of the policy's case (`Properties.Remote.PolicyHeld`) gives, at every Boolean circuit the registered
-program lays out, the policy's verdict at blocks the proof blocks lie inside.
+establishes of the policy's case (`Properties.Remote.PolicyHeld`) gives, at every circuit the registered program
+lays out, the policy's verdict at blocks the proof blocks lie inside: of the circuit itself where it is Boolean,
+and of the circuit at the bit level (`RegisteredCircuit.bits`) at any width.
 -/
 
 @[expose] public section
@@ -51,20 +52,25 @@ open InferenceOnlyVerifier.Protocol (instanceOf)
 
 /-- **What remote's acceptance establishes of the policy's case gives the argument's check.** Where the policy's
 case is `Properties.Remote.PolicyHeld`, as it is on every input remote's check accepts
-(`Properties.Remote.AcceptInferenceOnly`), every Boolean declared circuit the registered program lays out, with
-the θ the checked instance names and its owners as inference blocks, passes the argument's check at the instance's
-`(Γ, ⌊αΓ⌋)` and its own number of inference blocks. -/
+(`Properties.Remote.AcceptInferenceOnly`), every declared circuit `d` the registered program lays out, with the θ
+the checked instance names and its owners as inference blocks, passes the argument's check at its own number of
+inference blocks: `d` itself at the instance's `(Γ, ⌊αΓ⌋)` where it is Boolean, and `d` at the bit level at
+`(ΓW, ⌊αΓW⌋)` where its gates are at most `W` bits wide. -/
 theorem compliesNested_of_policyHeld {p : InferenceOnlyVerifier.Protocol.Params}
     {c : InferenceOnlyVerifier.Protocol.Commitment} {e : InferenceOnlyVerifier.Protocol.Evidence}
     (h : Properties.Remote.PolicyHeld p c e) :
     ∃ P : Prog, Flock.Program.decode p.program.toUTF8 = .ok P ∧
       ∀ (j' : Json) (i : InferenceOnlyVerifier.Instance) (d : RegisteredCircuit),
         Expands (instanceOf p e) j' → Parses j' i → LaysOut P d.D → Names i.theta d.θ → Divides i.owner d.𝓘 →
-          d.D.Boolean →
-            Slowdown.Security.CompliesNested i.gamma ⌊(i.num : ℝ) / i.den * i.gamma⌋₊ d.n d := by
+          (d.D.Boolean →
+            Slowdown.Security.CompliesNested i.gamma ⌊(i.num : ℝ) / i.den * i.gamma⌋₊ d.n d) ∧
+          ∀ W : ℕ, (∀ g, d.D.w g ≤ W) →
+            Slowdown.Security.CompliesNested (i.gamma * W) ⌊(i.num : ℝ) / i.den * (i.gamma * W : ℕ)⌋₊ d.n d.bits := by
   obtain ⟨P, hP, -, -, -, hall⟩ := h
-  exact ⟨P, hP, fun j' i d h1 h2 h3 h4 h5 hB =>
-    Slowdown.SecurityProofs.compliesNested_of_rate hB (hall j' i d h1 h2 h3 h4 h5).2.1⟩
+  refine ⟨P, hP, fun j' i d h1 h2 h3 h4 h5 => ?_⟩
+  have hm := (hall j' i d h1 h2 h3 h4 h5).2.1
+  exact ⟨fun hB => Slowdown.SecurityProofs.compliesNested_of_rate hB hm,
+    fun W hW => Slowdown.SecurityProofs.compliesNested_bits hm hW⟩
 
 end Policy
 

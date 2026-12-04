@@ -15,10 +15,32 @@ image of a gate of one of the other blocks, at most `B` of at most `c` gates eac
 
 The registered compiler's inference blocks are such a partition (`compliesNested_of_blocks`), so a Boolean `d`
 whose inference blocks comply at a rate passes the check (`compliesNested_of_rate`), and the verdict at nested
-blocks gives the policy's own (`compliesAtMost_of_nested`).
+blocks gives the policy's own (`compliesAtMost_of_nested`). A `d` with a gate wider than a bit passes it at the bit
+level (`compliesNested_bits`): at `d.bits`, its bit-level expansion with its constants registered, whose inference
+blocks and proof blocks are the expansions of `d`'s.
 -/
 
 @[expose] public section
+
+namespace Verity
+
+/-- **The declared circuit at the bit level, with its blocks**: `d`'s bit-level expansion with its constants
+registered (`RegisteredCircuit.constInputs`, `RegisteredCircuit.expand`), its inference blocks and proof blocks the
+expansions of `d`'s, a bit in its gate's block and a constant's bits in none. -/
+def RegisteredCircuit.bits (d : RegisteredCircuit) : RegisteredCircuit :=
+  .ofOutput ⟨d.D.constInputs.expand, d.constInputs.expand.θ, d.constInputs.expand.θ_input, d.n,
+    d.𝓘.constInputs.expand, d.m, d.P.constInputs.expand,
+    ⟨d.refines.parent, fun b => by
+      show (if d.D.isConst (d.D.constInputs.unbit b).1 = true then none
+          else d.𝓘.unit (d.D.constInputs.unbit b).1) =
+        (if d.D.isConst (d.D.constInputs.unbit b).1 = true then none
+          else d.P.unit (d.D.constInputs.unbit b).1).map d.refines.parent
+      cases d.D.isConst (d.D.constInputs.unbit b).1
+      · simpa using d.refines.sub _
+      · simp⟩,
+    .flat _, 0, fun _ => le_rfl⟩
+
+end Verity
 
 namespace Slowdown.SecurityProofs
 
@@ -37,6 +59,17 @@ theorem compliesNested_of_rate {Γ : ℕ} {α : ℝ} {d : RegisteredCircuit} (hB
       (InferenceOnly.freshInput d (d.𝓘.gates u) : ℝ) ≤ α * d.D.size (d.𝓘.gates u)) :
     CompliesNested Γ ⌊α * Γ⌋₊ d.n d :=
   compliesNested_of_blocks le_rfl (InferenceOnly.SecurityProofs.isCK_of_rate hB h)
+
+/-- **The policy at a rate passes the check at the bit level.** A `d` whose gates are at most `W` bits wide and whose
+every inference block has at most `Γ` gates and reads at most `α` unregistered input bits per gate passes the check
+at the bit level, at `(ΓW, ⌊αΓW⌋)` and its own number of inference blocks. -/
+theorem compliesNested_bits {Γ W : ℕ} {α : ℝ} {d : RegisteredCircuit}
+    (h : ∀ u, d.D.size (d.𝓘.gates u) ≤ Γ ∧
+      (InferenceOnly.freshInput d (d.𝓘.gates u) : ℝ) ≤ α * d.D.size (d.𝓘.gates u))
+    (hW : ∀ g, d.D.w g ≤ W) :
+    CompliesNested (Γ * W) ⌊α * (Γ * W : ℕ)⌋₊ d.n d.bits := by
+  have hck := InferenceOnly.SecurityProofs.constInputs_expand_isCK h hW
+  exact compliesNested_of_blocks le_rfl ⟨hck.boolean, hck.card, hck.reads⟩
 
 /-- The verdict at nested blocks gives the policy's own. -/
 theorem compliesAtMost_of_nested {c k n : ℕ} {d : RegisteredCircuit} (h : CompliesNested c k n d) :
