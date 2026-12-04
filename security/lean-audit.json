@@ -5873,12 +5873,13 @@
     "Definitions.Core",
     "Definitions.InferenceOnly",
     "Definitions.Slowdown.Fit",
+    "Definitions.Assumptions.Cut",
     "Definitions.Registration.Physical",
     "Definitions.Registration.Server",
     "Definitions.Model"
    ],
    "except": [],
-   "why": "security as sets of computations is trusted text: it imports no assumption, guarantee, proof or subprotocol; a computation is a run of the actual-circuit model (Definitions.Registration.Physical) with its declared circuit (Definitions.InferenceOnly), the fit bound is one training bound (Definitions.Slowdown.Fit), and the instance the model's witnesses are stated at is on the hardware with limits per leaf (Definitions.Registration.Server)"
+   "why": "security as sets of computations is trusted text: it imports no guarantee, proof or subprotocol, and no assumption but the two cut conjectures that define a training circuit (Definitions.Assumptions.Cut, which reads the cut vocabulary alone); a computation is a run of the actual-circuit model (Definitions.Registration.Physical) with its declared circuit (Definitions.InferenceOnly), the fit bound is one training bound (Definitions.Slowdown.Fit), and the instance the model's witnesses are stated at is on the hardware with limits per leaf (Definitions.Registration.Server)"
   },
   "Definitions.System": {
    "imports": [

@@ -4,6 +4,7 @@ public import Definitions.Core.Game
 public import Definitions.Model.Amounts
 public import Definitions.Model.Bound
 public import Definitions.Model.Argument
+public import Definitions.Model.Circuits
 public import Definitions.Model.Witness
 
 /-!
@@ -131,6 +132,27 @@ def WorkSecure : Prop :=
       (∀ i j, M ∈ WorkAtLeast F i j (x_w a i j)) ∧ M ∈ SharesAtMost F tb sh) →
     ∀ P, Sound (I.run P) (Narrowing.all ps).verdict
       (fun a => I.circuit P a ∈ WorkWithin hw → I.circuit P a ∉ Prohibited F tb (Y a)) (Narrowing.all ps).error
+
+/-- **A run every subprotocol accepts is no training circuit, outside their errors added**: the security argument
+at the sets of `Definitions.Model.Circuits`, over one period, the frame `F`. The public parameters are the policy's
+`(c, k, n)`, the work `x_w i j` accounted for at each window, a threshold, and the count `Y`. Where the
+subprotocols' sets together give that the declared gates are at most `n` `(c, k)`-inference blocks and do at least
+`x_w i j` work at each window, and `Y` is at least `macBound` at the undeclared gates the work leaves on the
+hardware `hw` (`Frame.undeclaredWork`, `unaccountedMacs`), for every program the verifier accepts while the
+program's circuit is within the compute rate of `hw`, every computed gate using at least one unit and reading at
+most `f` gates, and is a training circuit of more than `Y` MACs, with probability at most the subprotocols' errors
+added. It reads nothing of memory, of the links or of a training bound. -/
+def NoTraining : Prop :=
+  ∀ {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E))
+    (ps : List (Narrowing α (Computation L E))) (F : Frame L) (hw : ResourceAccounting.Hardware L E)
+    (c k n f : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ) (βw βx b o Y : ℝ), F.On hw → 0 < βw → 0 < βx → 0 < b →
+    0 ≤ o →
+    macBound n k (βw * βx) b o (unaccountedMacs n k f (F.undeclaredWork hw x_w) (βw * βx) b) ≤ Y →
+    (∀ p ∈ ps, p.Enforces I) →
+    (∀ a, ∀ M ∈ (Narrowing.all ps).enforced a, M ∈ Inference F c k n ∧ ∀ i j, M ∈ WorkAtLeast F i j (x_w i j)) →
+    ∀ P, Sound (I.run P) (Narrowing.all ps).verdict
+      (fun a => I.circuit P a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
+        I.circuit P a ∉ TrainingCircuit F k βw βx b o Y) (Narrowing.all ps).error
 
 /-- The run with no message and no coin: one outcome. -/
 abbrev still : Game Unit := .ret ()

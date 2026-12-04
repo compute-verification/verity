@@ -3,6 +3,7 @@ module
 public import Definitions.System.Run
 public import Proofs.Model.Argument
 public import Proofs.Model.Secure
+public import Proofs.Model.Circuits
 
 /-!
 # A run every subprotocol accepts is not prohibited: the proofs
@@ -29,5 +30,12 @@ theorem WorkSecure : Guarantees.WorkSecure := by
   exact Verity.SecurityProofs.Argument I (Narrowing.all ps) (WorkWithin hw) (fun a => Prohibited F tb (Y a))
     (Verity.SecurityProofs.Composed I ps henf)
     (fun a M hM hH => WorkBounded F (x_w a) hw tb sh (Y a) hOn hF (hY a) M hH (hD a M hM hH).1 (hD a M hM hH).2) P
+
+theorem NoTraining : Guarantees.NoTraining := by
+  intro L E _ α I ps F hw c k n f x_w βw βx b o Y hOn hβw hβx hb ho hY henf hD P
+  exact Verity.SecurityProofs.Argument I (Narrowing.all ps) (WorkWithin hw ∩ Priced ∩ FanInAtMost f)
+    (fun _ => TrainingCircuit F k βw βx b o Y) (Verity.SecurityProofs.Composed I ps henf)
+    (fun a M hM hH => InferenceBounded F c k n f _ βw βx b o Y hβw hβx hb ho hY M (hD a M hM).1
+      (WorkAccounted F hw x_w hOn M hH.1.1 hH.1.2 (hD a M hM).2) hH.2) P
 
 end Slowdown.SecurityProofs

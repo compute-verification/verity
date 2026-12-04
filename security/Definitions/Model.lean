@@ -9,15 +9,16 @@ public import Definitions.Model.Bound
 public import Definitions.Model.Witness
 public import Definitions.Model.Secure
 public import Definitions.Model.Argument
+public import Definitions.Model.Circuits
+public import Definitions.Model.Goals
 
 /-!
 # The model (trusted)
 
 What Verity bounds, with no subprotocol named: the files here change with the hardware or with what is assumed of
 machine learning, and with nothing else. Security is that no computation is feasible on the hardware, in every
-subprotocol's set and prohibited: `𝓗 ∩ D ∩ ℬ = ∅`, with `D` what the subprotocols' sets give, the amounts and what
-a reference training algorithm shares with the declared circuit. Each set is a predicate on a
-computation alone, at public parameters, and none reads another.
+subprotocol's set and prohibited: `𝓗 ∩ D ∩ ℬ = ∅`, with `D` what the subprotocols' sets give. Each set is a
+predicate on a computation alone, at public parameters, and none reads another.
 
 * `Argument`: the security argument for any sets of computations, the form a subprotocol's guarantee has, and
   the five ways guarantees are built from guarantees.
@@ -25,16 +26,19 @@ computation alone, at public parameters, and none reads another.
 * `Hardware`: `𝓗`, the computations a hardware can run, a clause for each of its limits.
 * `Amounts`: the computations consistent with the amounts the audits account for, one clause for each amount at
   each window.
-* `Training`: a training bound, the one place an assumption about machine learning enters.
-* `Bad`: `ℬ`, the computations that hold a reference training algorithm of more than a count, and the computations
-  in which such an algorithm shares at most given amounts with the declared circuit.
-* `Bound`: the bound on training, a function of the hardware, the amounts, the training bound and the shared
-  amounts: a limit of the hardware less the amount accounted for of it, with what is shared. It is the calculator:
-  an application is a choice of these parameters.
-* `Secure`: the model's statements, each at the clauses of `𝓗` it reads: at a count at least the bound (`Secure`,
-  `TrainingBounded`); where work is all that is accounted for, at the compute rate alone (`WorkBounded`); and where
-  the memory and bandwidth audits cover every window, at the other three (`MemoryBounded`). The witnesses are at
-  the instance of `Witness`.
+* `Training`: a training bound, the earlier route's assumption about machine learning.
+* `Bad`: the earlier route's `ℬ`, the computations that hold a reference training algorithm of more than a count,
+  and the computations in which such an algorithm shares at most given amounts with the declared circuit.
+* `Bound`: the earlier route's bound on training, a function of the hardware, the amounts, the training bound and
+  the shared amounts: a limit of the hardware less the amount accounted for of it, with what is shared.
+* `Circuits`: the sets in the cut bound's vocabulary, each a predicate on the developer's circuit: the declared
+  gates are inference blocks, the undeclared gates are few, and `ℬ`, the training circuits of more than a count;
+  with the calculator `macBound` and the statements `InferenceBounded` and `WorkAccounted`.
+* `Goals`: the goals beside soundness, as definitions: completeness, non-interference, efficiency and privacy.
+* `Secure`: the earlier route's statements, each at the clauses of `𝓗` it reads: at a count at least the bound
+  (`Secure`, `TrainingBounded`); where work is all that is accounted for, at the compute rate alone
+  (`WorkBounded`); and where the memory and bandwidth audits cover every window, at the other three
+  (`MemoryBounded`). The witnesses are at the instance of `Witness`.
 
 `Definitions.System` holds each subprotocol: what it enforces at its public parameters, its error, and the statement
 that it enforces it.

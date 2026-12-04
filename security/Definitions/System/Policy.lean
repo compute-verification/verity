@@ -1,6 +1,7 @@
 module
 
 public import Definitions.Model.Bad
+public import Definitions.Model.Circuits
 public import Definitions.Model.Argument
 public import Definitions.InferenceOnly
 
@@ -59,5 +60,13 @@ def PolicyComplies : Prop :=
   ∀ {L E : Type*} {α : Type} (I : Interaction.{_, v} α (Computation L E)) (policy : Policy)
     (declared : α → RegisteredCircuit), (∀ P a, (I.circuit P a).declaredCircuit = declared a) →
     (policyCheck policy declared).Enforces I
+
+/-- **A complying declared circuit is inference blocks of the developer's circuit.** A computation whose declared
+circuit has at most `n` `(c, k)`-inference blocks, and whose declared gates ran on the frame's servers before its
+last tick (`DeclaredWithin`), is in `Inference F c k n`: a block reads the same gates in the developer's circuit as
+in the declared one. -/
+def PolicyInference : Prop :=
+  ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (c k n : ℕ) (M : Computation L E),
+    M ∈ Complying (CompliesAtMost c k n) → M ∈ DeclaredWithin F → M ∈ Inference F c k n
 
 end Slowdown.Guarantees
