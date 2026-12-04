@@ -30,8 +30,8 @@ theorem compliesNested_of_blocks {c k n : ℕ} {d : RegisteredCircuit} (hn : d.n
   ⟨d.n, hn, d.𝓘, ⟨d.refines⟩, h⟩
 
 /-- **The policy at a rate, at the inference blocks, passes the check.** A Boolean `d` whose every inference block
-has at most `Γ` gates and reads at most `α` fresh input bits per gate, the bounds `InferenceOnly.CompliesRate`
-states, passes the check at `(Γ, ⌊αΓ⌋)` and its own number of inference blocks. -/
+has at most `Γ` gates and reads at most `α` unregistered input bits per gate, the bounds
+`InferenceOnly.CompliesRate` states, passes the check at `(Γ, ⌊αΓ⌋)` and its own number of inference blocks. -/
 theorem compliesNested_of_rate {Γ : ℕ} {α : ℝ} {d : RegisteredCircuit} (hB : d.D.Boolean)
     (h : ∀ u, d.D.size (d.𝓘.gates u) ≤ Γ ∧
       (InferenceOnly.freshInput d (d.𝓘.gates u) : ℝ) ≤ α * d.D.size (d.𝓘.gates u)) :
