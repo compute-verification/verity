@@ -10,6 +10,7 @@ public import Definitions.Model.Witness
 public import Definitions.Model.Secure
 public import Definitions.Model.Argument
 public import Definitions.Model.Circuits
+public import Definitions.Model.Resources
 public import Definitions.Model.Goals
 
 /-!
@@ -36,6 +37,11 @@ predicate on a computation alone, at public parameters, and none reads another.
   undeclared gates, and each server's window as a block gives with what it carries in and what is delivered to it
   accounted for; and `ℬ`, the training circuits of more than a count; with the calculator `macBound` and the
   statements `BlocksBounded`, `InferenceBounded`, `WorkAccounted`, `MemoryAccounted` and `ReadsAccounted`.
+* `Resources`: a resource as a quantity, a charge on each gate, and the sets stated in it: the whole computation
+  uses at most a limit, the declared circuit's gates use at least an amount, the gates outside it use at most what
+  is left (`OutsideBounded`); the hardware's limits on work, bits held and bits delivered (`Limits`); what the
+  prohibited computations need outside the declared circuit (`Needs`); and the argument at any resources and any
+  prohibited computations (`Exhausted`).
 * `Goals`: the goals beside soundness, as definitions: completeness, with the rule that builds it for a list of
   subprotocols, non-interference, efficiency and privacy.
 * `Secure`: the earlier route's statements, each at the clauses of `𝓗` it reads: at a count at least the bound
