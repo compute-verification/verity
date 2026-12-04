@@ -25,7 +25,8 @@ feasible computations' bound, with what a training circuit needs outside the reg
 (`TrainingNeedsReads`).
 
 `RemoteSecure` is `RemoteNoTraining` at the proof layer's narrowing (`ProofsDeclared`) and PoUW's at each window
-(`ComputeWorkRun`). `OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`MemoryRegisteredRun`), which
+(`ComputeWorkRun`), and `RemoteReleaseSecure` the same at the proof layer's narrowing behind the release
+(`ReleaseDeclared`). `OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`MemoryRegisteredRun`), which
 with the hardware's memory bounds what the server carries (`MemoryAccounted`), and at registration with the
 attester's count on its links (`attested`), whose sets together bound what entered (`attested_delivered`).
 `OnsiteWipeSecure` is `OnsiteNoTraining` at the wipe's narrowing at each window (`WipeCarried`), whose set is the
@@ -121,6 +122,16 @@ theorem RemoteSecure : Guarantees.RemoteSecure := by
   exact RemoteNoTraining I F hw c k n f ω B x_w q b o Y (fun _ => d) (proofs F d D view B εks εbind)
     (fun i j => ⟨work i j, fun a => WorkAtLeast F i j (amount i j a), ENNReal.ofReal (ε i j)⟩) amount hOn hω hq hb
     ho hY (ProofsDeclared I F d D Reg session A view B εks εbind hks hbind htie) (fun _ => subset_rfl)
+    (fun i j => ComputeWorkRun I F i j (work i j) (amount i j) (ε i j) (haud i j)) (fun _ _ _ => subset_rfl) P
+
+theorem RemoteReleaseSecure : Guarantees.RemoteReleaseSecure := by
+  intro L E _ α I F hw d D Reg session A view c k n f ω B x_w q b o Y εks εbind κ release work amount ε hOn hω hq hb
+    ho hY hks hbind htie hrel haud P
+  exact RemoteNoTraining I F hw c k n f ω B x_w q b o Y (fun _ => d)
+    ((proofs F d D view B εks εbind).behind release κ)
+    (fun i j => ⟨work i j, fun a => WorkAtLeast F i j (amount i j a), ENNReal.ofReal (ε i j)⟩) amount hOn hω hq hb
+    ho hY (ReleaseDeclared I F d D view B εks εbind κ release hrel
+      (ProofsDeclared I F d D Reg session A view B εks εbind hks hbind htie)) (fun _ => subset_rfl)
     (fun i j => ComputeWorkRun I F i j (work i j) (amount i j) (ε i j) (haud i j)) (fun _ _ _ => subset_rfl) P
 
 /-- Registration and the attester's count at window `(i, j)`, run together. -/

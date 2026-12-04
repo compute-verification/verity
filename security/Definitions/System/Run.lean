@@ -40,6 +40,9 @@ datacenter; registration (`registration`), PoUS (`MemoryRegisteredRun`) and the 
 (`countOn`) with devices there. `OnsiteWipeSecure` is the second at PoUS's other part, the wipe (`WipeCarried`),
 in place of the bits held. Their premises are what ties each subprotocol to the machines, and nothing else.
 
+`RemoteReleaseSecure` is the first at the verdict the auditor reads in place of the audit's, an outer proof's or
+the ZK server's release (`ReleaseDeclared`), with that verdict's error added.
+
 `OnsiteLogSecure` and `OnsiteWipeLogSecure` are the on-site two at a registration log: registration's verdict is
 the verifier's check of the log, the frame's one server is the developer's leaves, and the auditor's devices are
 the log's (`RegistrationEnters`), so they take nothing of registration.
@@ -134,6 +137,31 @@ def RemoteSecure : Prop :=
       (fun a => I.circuit P a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         I.circuit P a ∉ TrainingCircuit F k ω q b o Y)
       (D.miss (B + 1) + εks + εbind + ∑ i, ∑ j, ENNReal.ofReal (ε i j))
+
+/-- **The remote deployment behind a release: an accepted run is no training circuit.** `RemoteSecure` at the
+verdict the auditor reads in place of the audit's (`ReleaseDeclared`): an outer proof's, of the audit's verifier, or
+the ZK server's release. Where against every program `release` is sound for the audit's verdict with error `κ`,
+for every program the verifier accepts at `release`, the amounts at least the thresholds `x_w`, while the program's
+circuit is within the compute rate of `hw`, every computed gate using at least one unit and reading at most `f`
+gates, and is a `(k, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most
+`κ + miss(B + 1) + εks + εbind + ∑ ε i j`. -/
+def RemoteReleaseSecure : Prop :=
+  ∀ {L : Type*} {E : Type} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
+    (hw : ResourceAccounting.Hardware L E) (d : RegisteredCircuit) (D : SamplingDesign (Fin d.m)) (Reg : Type)
+    (session : Finset (Fin d.m) → Reg → Game Bool) (A : Spot.Sampling.ExtractionAnalysis D Reg session)
+    (view : α → Bool × Finset (Fin d.m)) (c k n f ω B : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ)
+    (εks εbind κ : ℝ≥0∞) (release : α → Prop) (work : Fin F.n → Fin F.cuts.J → α → Prop)
+    (amount : Fin F.n → Fin F.cuts.J → α → ℕ) (ε : Fin F.n → Fin F.cuts.J → ℝ),
+    F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o →
+    macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y →
+    A.KnowledgeSound (fun _ _ => εks) → A.BindSound (fun _ _ => εbind) → CommittedComputed I F d A view →
+    (∀ P, Sound (I.run P) release (fun a => (view a).1 = true) κ) →
+    (∀ i j, ComputeAudited I F i j (work i j) (amount i j) (ε i j)) →
+    ∀ P, Sound (I.run P)
+      (fun a => (release a ∧ d.n ≤ n ∧ d.𝓘.IsCK d c k) ∧ ∀ i j, work i j a ∧ x_w i j ≤ amount i j a)
+      (fun a => I.circuit P a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
+        I.circuit P a ∉ TrainingCircuit F k ω q b o Y)
+      (κ + (D.miss (B + 1) + εks + εbind) + ∑ i, ∑ j, ENNReal.ofReal (ε i j))
 
 /-- **The on-site deployment: an accepted run is no training circuit.** The subprotocols are registration, and
 PoUS and the network attester at each window, and the statement is `OnsiteNoTraining` at them. The frame's servers
