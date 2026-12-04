@@ -78,6 +78,10 @@ theorem Stands : Guarantees.Stands := by
     (Game.value_mono (fun a ha => not_imp.1 ha.2) (I.run P)).trans (henf P)
   exact (SoundAnd (I.run P) _ _ _ _ _ (hacc P) h2).mono (fun _ h => h) (fun _ h => h.2 h.1) le_rfl
 
+theorem Thresholded : Guarantees.Thresholded := by
+  intro α C I p ok D henf hD P
+  exact (Game.value_mono (fun a ha => ⟨ha.1.1, fun hM => ha.2 (hD a ha.1.2 hM)⟩) (I.run P)).trans (henf P)
+
 theorem Sampled : Guarantees.Sampled := by
   intro α β U g L check accept bad ε h δ
   refine SoundBind g _ _ _ _ fun a => ?_

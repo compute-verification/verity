@@ -116,6 +116,11 @@ the error `κ` with which `verdict'` is sound for its verdict. -/
 def behind (p : Narrowing α C) (verdict' : α → Prop) (κ : ℝ≥0∞) : Narrowing α C :=
   ⟨verdict', p.enforced, κ + p.error⟩
 
+/-- **The subprotocol at a threshold**: it accepts where `p` does and the check `ok` of the output passes, and it
+enforces the one set `D`, a public parameter, at every output. -/
+def threshold (p : Narrowing α C) (ok : α → Prop) (D : Set C) : Narrowing α C :=
+  ⟨fun a => p.verdict a ∧ ok a, fun _ => D, p.error⟩
+
 /-- **The subprotocol at outputs `β`** that `f` takes into `α`. -/
 def comap {β : Type} (f : β → α) (p : Narrowing α C) : Narrowing β C :=
   ⟨fun b => p.verdict (f b), fun b => p.enforced (f b), p.error⟩
@@ -143,6 +148,13 @@ is sound for "`p` accepts" under the verdict `verdict'` with error `κ`, and `p`
 def Stands : Prop :=
   ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Narrowing α C) (verdict' : α → Prop) (κ : ℝ≥0∞),
     (∀ P, Sound (I.run P) verdict' p.verdict κ) → p.Enforces I → (p.behind verdict' κ).Enforces I
+
+/-- **A subprotocol that enforces a set read off the output enforces a public one.** Where `p` enforces its set
+and, at every output that passes the check `ok`, its set is within `D`, `p` at the threshold enforces `D`, with the
+same error. An amount an audit reports becomes a threshold the verifier compares it with. -/
+def Thresholded : Prop :=
+  ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Narrowing α C) (ok : α → Prop) (D : Set C),
+    p.Enforces I → (∀ a, ok a → p.enforced a ⊆ D) → (p.threshold ok D).Enforces I
 
 /-- **A check of a sample is a guarantee about every unit.** The run: the developer commits (`g`, with output `a`),
 which fixes the units `bad a` at which the committed values are wrong; the verifier flips the coins of the design
