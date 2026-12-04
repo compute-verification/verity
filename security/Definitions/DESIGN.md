@@ -279,14 +279,14 @@ both bounds.
   witness run over two windows, with an ideal capacity audit at the second and the attester's record what its links
   delivered; `OnsiteWipeSecure`'s at the same run and the wipe's game against its honest server, whose answers the
   run's verdict does not read; `OnsiteLogSecure`'s and `OnsiteWipeLogSecure`'s at the example's log on site, which
-  passes registration's check, and one registered input on its host over one window, which computes nothing. The
-  first three fail at the verifier that accepts everything; the two at a log have no such lemma. Each tie to the
-  machines has an instance at an ideal audit of one of these runs, `CapacityAudited` and `BandwidthAudited` too,
-  which no deployment's statement takes. None is at Flock, Pearl-C or PoUS's capacity audit, so no instance shows
-  `CommittedComputed`, `ComputeAudited` or `RegisteredAudited` at a deployed argument system or audit, and the
-  statements behind a release have no instance. `Exhausted`, `InferenceBounded`, `RegistrationCovered`,
-  `VerdictEnforces`, `RemoteNoTraining` and `OnsiteNoTraining` have their witnesses; the other lemmas between
-  have none.
+  passes registration's check, and one registered input on its host over one window, which computes nothing. Each
+  of the five fails at the verifier that accepts everything, the two at a log where the log passes the check and
+  the toy matmul runs on its host. Each tie to the machines has an instance at an ideal audit of one of these
+  runs, `CapacityAudited` and `BandwidthAudited` too, which no deployment's statement takes. None is at Flock,
+  Pearl-C or PoUS's capacity audit, so no instance shows `CommittedComputed`, `ComputeAudited` or
+  `RegisteredAudited` at a deployed argument system or audit, and the statements behind a release have no
+  instance. `Exhausted`, `InferenceBounded`, `RegistrationCovered`, `VerdictEnforces`, `RemoteNoTraining` and
+  `OnsiteNoTraining` have their witnesses; the other lemmas between have none.
 - **Flock's two errors as numbers.** `FlockDeclared` takes a bound on Flock's knowledge term at every state of the
   developer and a binding error. The first holds a collision finder's advantage and the second is named; no
   statement here gives either a value.
