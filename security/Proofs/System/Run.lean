@@ -30,9 +30,10 @@ feasible computations' bound, with what a training circuit needs outside the reg
 (`ReleaseDeclared`); `RemoteFlockSecure` is that at Flock's session, whose knowledge error Flock's own theorem gives
 (`flock_batched_knowledgeSound`).
 
-`OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`MemoryRegisteredRun`), which with the hardware's
-memory bounds what the server carries (`MemoryAccounted`), and at registration with the attester's count on its
-links (`attested`), whose sets together bound what entered (`attested_delivered`). `OnsiteWipeSecure` is
+`OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`registeredHeld`: `MemoryRegisteredRun` where a tick
+of the run comes before the window's cut, the premise at a cut at tick 0), which with the hardware's memory bounds
+what the server carries (`MemoryAccounted`), and at registration with the attester's count on its links
+(`attested`), whose sets together bound what entered (`attested_delivered`). `OnsiteWipeSecure` is
 `OnsiteNoTraining` at the wipe's narrowing at each window (`WipeCarried`), whose set is the bound itself, and the
 same registration and count. `OnsiteLogSecure` and `OnsiteWipeLogSecure` are those two at the frame of one server,
 with registration's narrowing the log's (`RegistrationEnters`).
@@ -213,10 +214,11 @@ theorem OnsiteSecure : Guarantees.OnsiteSecure := by
   intro L E _ _ α I F hw cert ω s y q b o Y registered memory network held count ε δ hOn hω hq hb ho hY hreg hmem
     hnet P
   refine (OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw) ω s y q b o Y
-    (fun i j => ⟨memory i j, fun a => RegisteredHeldAtLeast F i j (held i j a), ENNReal.ofReal (ε i j)⟩)
+    (fun i j => registeredHeld F i j (memory i j) (held i j) (ENNReal.ofReal (ε i j)))
     (fun i j => attested F i j hw cert registered (network i j) (count i j) (δ i j))
     (fun i j a => hw.M (F.server i) - held i j a) count hω hq hb ho hY (fun _ hM => hM.1.1)
-    (fun i j => MemoryRegisteredRun I F i j (memory i j) (held i j) (ε i j) (hmem i j))
+    (fun i j => (Nat.eq_zero_or_pos (F.cuts.τ j.castSucc)).elim (hmem i j).2 fun h =>
+      MemoryRegisteredRun I F i j (memory i j) (held i j) (ε i j) ((hmem i j).1 h))
     (fun i j a M hM => MemoryAccounted F hw i j (held i j a) hOn M hM.1.1.2 hM.2)
     (fun i j => Verity.SecurityProofs.Composed I _ fun p hp => by
       rcases List.mem_cons.1 hp with rfl | hp
@@ -227,7 +229,9 @@ theorem OnsiteSecure : Guarantees.OnsiteSecure := by
       hM.2) P).mono
     (fun a ha i j => ⟨(ha.2 i j).1, attested_verdict F i j hw cert registered (network i j) (count i j) (δ i j) a
       ha.1 (ha.2 i j).2.1, (ha.2 i j).2.2⟩) (fun _ h => h)
-    (le_of_eq (Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by rw [attested_error]))
+    (le_of_eq (Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by
+      rw [attested_error]
+      rfl))
 
 theorem OnsiteWipeSecure : Guarantees.OnsiteWipeSecure := by
   intro L E _ _ α I F hw cert ω s y q b o Y registered memory network count N kc bl qp M Eg κ g prf adv δ hω hq hb

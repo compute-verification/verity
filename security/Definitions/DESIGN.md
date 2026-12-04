@@ -148,6 +148,8 @@ With devices at the datacenter, a second chain, which reads no declared circuit:
 ~~~text
 PoUS              the server holds `x` bits of the registered inputs at    RegisteredAudited, a premise;
                   the cut that opens each window                           MemoryRegisteredRun
+  at tick 0       no tick of the run comes before the cut, so that the     RegisteredHeldAudited
+                  audit enforces the bits held there is a premise
   the limit       so it carries at most its memory less `x` outside them   MemoryAccounted
   or the wipe     it carries at most `s` bits outside them across the cut  WipeAtMachine, a premise; WipeCarried
 the attester      its record is what its own links delivered               countOn, assumed of the device
@@ -227,13 +229,13 @@ the subprotocol's own guarantee. Where no proof ties a subprotocol to the machin
 | Recursion, the ZK server | the same, at the verdict the auditor reads | `ReleaseDeclared` | a premise: that verdict is sound for the audit's |
 | The policy | `Inference F c k n (B c)`, among `DeclaredBut F d B` | `PolicyInference` | the policy's own verdict on `d`, at most `n` blocks of a `(c, k)`-partition (`InferenceOnly.CompliesAtMost`), at blocks each proof block lies inside (`CompliesNested`); what remote's acceptance establishes of the policy's case (`Properties.Remote.PolicyHeld`) gives it at the policy's `Γ` and `α`, at every `d` the registered program lays out (`compliesNested_of_policyHeld`): of a Boolean `d` itself at `(Γ, ⌊αΓ⌋)`, and of a `d` of gates at most `W` bits wide at the bit level (`RegisteredCircuit.bits`) at `(ΓW, ⌊αΓW⌋)`, where a deployment reads every row at `d.bits` |
 | PoUW | `WorkAtLeast F i j x`, the amount the verifier reads | `ComputeWorkRun`; `PouwWork` at Pearl-C | `ComputeAudited`, a premise: the run against each program is an audited run with the audit's per-run guarantee; Pearl-C's gap per coin, assumed |
-| PoUS, the bits held | `RegisteredHeldAtLeast F i j x`; `HeldAtLeast` of the declared gates | `MemoryRegisteredRun`; `MemoryHeldRun` | `RegisteredAudited`, `CapacityAudited`, premises of the same form |
+| PoUS, the bits held | `RegisteredHeldAtLeast F i j x`; `HeldAtLeast` of the declared gates | `MemoryRegisteredRun`; `MemoryHeldRun` | `RegisteredAudited`, `CapacityAudited`, premises of the same form; on site `RegisteredHeldAudited`: `RegisteredAudited` at a cut a tick of the run comes before, and at a cut at tick 0 that the audit enforces the set, a premise |
 | PoUS, the wipe | `CarriedAtMost F i j s` | `WipeCarried` | the wipe game's bound and the labels' PRF; `WipeAtMachine`, a premise: the run is the wipe game, and a server that carries more keeps the prior content |
 | PoUB | `DeliveredAtLeast F i j x` | `MemoryDeliveredRun`; `PoubDelivered` at PoUB | `BandwidthAudited`, a premise of the same form; the links' clause, for where a link ends |
 | The network attester | its record is what its links delivered (`countOn`) | assumed of the device; with registration's set the record bounds what entered (`DeliveredAtMost`); with no attester `CountAtCapacity` | `trusted-device` |
 | Registration | `EntersAttested F hw cert`: what is delivered to a server is delivered on a link with an end at an auditor's device, with no error | `RegistrationEnters`, at the developer's hardware as one server; `RegistrationCovered` | the verifier's check of the log on site (`Registration.Valid`), proved; no boundary link unmediated (`Site.Mediated`), part of the verdict; the hardware's links are the log's, assumed |
 | `run`, remote | no training circuit of more than `Y` MACs | `RemoteSecure`; behind a release, `RemoteReleaseSecure`; at Flock's session behind a release, `RemoteFlockSecure` | the proof layer, the policy and PoUW at each window; `WorkWithin`, `Priced` and `FanInAtMost`, assumed; behind a release, that the released verdict is sound for the audit's |
-| `run`, on site | the same | `OnsiteSecure` at the bits held; `OnsiteWipeSecure` at the wipe; at a registration log, the developer's hardware as one server, `OnsiteLogSecure` and `OnsiteWipeLogSecure` | registration, and PoUS and the attester at each window; `Causal`, `Boolean` and `DeliveredWithin`, assumed, and `HeldWithin` and `Frame.On` at the bits held |
+| `run`, on site | the same | `OnsiteSecure` at the bits held; `OnsiteWipeSecure` at the wipe; at a registration log, the developer's hardware as one server, `OnsiteLogSecure` and `OnsiteWipeLogSecure` | registration, and PoUS and the attester at each window, PoUS at a cut at tick 0 a premise; `Causal`, `Boolean` and `DeliveredWithin`, assumed, and `HeldWithin` and `Frame.On` at the bits held |
 | `run`'s compiled verifier | the circuits in every subprotocol's set, at the sets its subprotocols' claims put the circuit in | `VerdictEnforces`; `Vocab.enforces` at a composite's compiled verifier | the composite's soundness in its own game (`Vocab.SoundnessAt`, from its subprotocols' targets); `ClaimsComputed`, a premise: a claim that holds of a play holds of what the machines computed |
 
 `RemoteSecure` and `OnsiteSecure` are the end-to-end statements, one for each list of protocols `run` accepts, and
@@ -260,6 +262,11 @@ both bounds.
 - **One set of declared gates.** The proof layer's premise and PoUW's are about the same declared gates of the
   computation, the declared circuit's in the first and an account's in the second, so together they assume the
   gates PoUW credits are the declared circuit's. No statement derives it.
+- **PoUS at the cut that opens the period.** The capacity audit's tick is the one before the cut it audits, and a
+  frame's first window opens at tick 0, which no tick of the run comes before. So at a cut at tick 0 `OnsiteSecure`
+  and `OnsiteLogSecure` take that PoUS's audit enforces the registered inputs held as a premise
+  (`RegisteredHeldAudited`): it is the audit that closed the monitoring period before, and no statement takes one
+  period's last audit to the next period's first cut. The wipe names no tick.
 - **What PoUS charges.** `RegisteredAudited` asks that the gates the capacity audit charges are registered inputs.
   PoUS's fill of seeded labels is not registered information, and no statement takes the labels to the registered
   inputs or charges them apart.

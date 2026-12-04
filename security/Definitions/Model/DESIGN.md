@@ -81,6 +81,8 @@ bits of wire width or priced work, the unit of the hardware's limit.
 `AuditOver` takes a slot to the run with messages: where the run against each program is an audited run whose
 audit accepts wherever the verifier's verdict does (`ComputeAudited`, `CapacityAudited`, `RegisteredAudited`,
 `BandwidthAudited`), the audit enforces its amount at the verifier's verdict (`../DESIGN.md`, the system's table).
+The capacity audit's tick is the one before the cut it audits, so no run is audited at a cut at tick 0
+(`RegisteredHeldAudited`).
 
 ## The H100's parameters
 

@@ -28,8 +28,10 @@ Two audits establish memory's amounts, each at a window that is its own.
 verdict and an amount read off the verifier's output, where the run against each program is an audited run with the
 audit's per-run guarantee (`CapacityAudited`, `BandwidthAudited`, `AuditOver`). `MemoryRegisteredRun`: where the
 gates the capacity audit charges are registered inputs (`RegisteredAudited`), it enforces the bits of the registered
-inputs held (`RegisteredHeldAtLeast`), which with the hardware's memory bound what the server carries outside them
-(`MemoryAccounted`).
+inputs held (`registeredHeld`, `RegisteredHeldAtLeast`), which with the hardware's memory bound what the server
+carries outside them (`MemoryAccounted`). The capacity audit's tick is the one before the cut, so a cut at tick 0 has
+none: `RegisteredHeldAudited` is `RegisteredAudited` at a cut a tick comes before, and at tick 0 the premise that
+the audit enforces the registered inputs held.
 -/
 
 @[expose] public section
@@ -87,6 +89,20 @@ def RegisteredAudited (verdict : α₀ → Prop) (amount : α₀ → ℕ) (ε : 
       (∀ ω, verdict (out ω) → au.audit.accepts .capacity ω) ∧ (∀ ω, amount (out ω) ≤ ⌈S⌉₊) ∧
       (∀ ω g, au.acct ω g = au.audit.acct .capacity → g ∈ au.registered ω) ∧ F.server i = au.chip ∪ au.mem ∧
       au.audit.win .capacity = ⟨c, 1⟩ ∧ F.cuts.τ j.castSucc = c + 1 ∧ au.audit.CapacitySoundPerRun S ε
+
+/-- **The capacity audit of the registered inputs at window `(i, j)`'s cut**, with the verdict `verdict` and the
+error `error`: the window's server holds at least `amount a` bits of the registered inputs at the cut. -/
+def registeredHeld (verdict : α₀ → Prop) (amount : α₀ → ℕ) (error : ENNReal) : Narrowing α₀ (Computation L E) :=
+  ⟨verdict, fun a => RegisteredHeldAtLeast F i j (amount a), error⟩
+
+/-- **The registered inputs held are audited at the cut that opens window `(i, j)`.** The capacity audit's tick is
+the one before the cut. Where a tick of the run comes before the cut, the run's registered inputs are audited for
+capacity there (`RegisteredAudited`). No tick of the run comes before a cut at tick 0, which the cut that opens a
+frame's first window is: there the audit is the one that closed the monitoring period before, and that it enforces
+the registered inputs held (`registeredHeld`) is the premise. -/
+def RegisteredHeldAudited (verdict : α₀ → Prop) (amount : α₀ → ℕ) (ε : ℝ) : Prop :=
+  (0 < F.cuts.τ j.castSucc → RegisteredAudited I F i j verdict amount ε) ∧
+    (F.cuts.τ j.castSucc = 0 → (registeredHeld F i j verdict amount (ENNReal.ofReal ε)).Enforces I)
 
 /-- **The run is audited for bandwidth at window `(i, j)`** on the hardware `hw`. For every program `P` the run
 against it is an audited run `au` (its coins the run's, its computation `P`'s circuit, the declared circuit's gates
@@ -176,8 +192,7 @@ def MemoryRegisteredRun : Prop :=
   ∀ {L : Type*} {E α₀ : Type} [DecidableEq L] (I : Interaction.{_, v} α₀ (Computation L E)) (F : Frame L)
     (i : Fin F.n) (j : Fin F.cuts.J) (verdict : α₀ → Prop) (amount : α₀ → ℕ) (ε : ℝ),
     RegisteredAudited I F i j verdict amount ε →
-      (⟨verdict, fun a => RegisteredHeldAtLeast F i j (amount a), ENNReal.ofReal ε⟩ :
-        Narrowing α₀ (Computation L E)).Enforces I
+      (registeredHeld F i j verdict amount (ENNReal.ofReal ε)).Enforces I
 
 /-- **The bandwidth audit enforces the bits delivered, over a run.** At the verifier's output `a` the audit of
 window `(i, j)` has the verdict `verdict a` and reads the amount `amount a`. Where the run is audited for bandwidth

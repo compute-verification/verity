@@ -36,9 +36,10 @@ allow (`TrainingNeedsReads`).
 
 `RemoteSecure` and `OnsiteSecure` are the two at the subprotocols a deployment runs, one statement for each list
 `run` accepts: the proof layer (`ProofsDeclared`), the policy and PoUW (`ComputeWorkRun`) with no device at the
-datacenter; registration (`registration`), PoUS (`MemoryRegisteredRun`) and the network attester on its links
+datacenter; registration (`registration`), PoUS (`RegisteredHeldAudited`) and the network attester on its links
 (`countOn`) with devices there. `OnsiteWipeSecure` is the second at PoUS's other part, the wipe (`WipeCarried`),
-in place of the bits held. Their premises are what ties each subprotocol to the machines, and nothing else.
+in place of the bits held. Their premises are what ties each subprotocol to the machines and, on site at a cut at
+tick 0, which the run's capacity audit cannot come before, that PoUS's audit enforces the registered inputs held.
 
 `RemoteReleaseSecure` is the first at the verdict the auditor reads in place of the audit's, an outer proof's or
 the ZK server's release (`ReleaseDeclared`), with that verdict's error added.
@@ -166,15 +167,17 @@ def RemoteReleaseSecure : Prop :=
 /-- **The on-site deployment: an accepted run is no training circuit.** The subprotocols are registration, and
 PoUS and the network attester at each window, and the statement is `OnsiteNoTraining` at them. The frame's servers
 are locations of `hw`. Registration, with the verdict `registered`, enforces that what enters a server enters on a
-link with an end at an auditor's device, one of `cert` (`registration`). At each window `(i, j)` the run's
-registered inputs are audited for capacity (`RegisteredAudited`) with verdict `memory i j`, amount `held i j` and
-error `ε i j`, and the attester enforces its record `count i j` of what its links delivered, with error `δ i j`
-(`countOn`). What the server's memory leaves beside the registered inputs held is what it carries outside them
-(`MemoryAccounted`), and what the attester's links delivered is what entered (`EntersAttested`). For every program
-the verifier accepts, each window's memory less the amount held at most `s` and each count at most `y`, while the
-program's circuit is within the latencies, the memory and the links of `hw`, every gate holding one bit, and is a
-`(s + y, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most `∑ (ε i j + δ i j)`. The remote
-deployment's subprotocols run on site too, and `RemoteSecure` holds of it. -/
+link with an end at an auditor's device, one of `cert` (`registration`). At the cut that opens each window `(i, j)`
+the registered inputs held are audited (`RegisteredHeldAudited`) with verdict `memory i j`, amount `held i j` and
+error `ε i j`: for capacity where a tick of the run comes before the cut (`RegisteredAudited`), and at tick 0,
+which no tick of the run comes before, by the premise that the audit enforces them. The attester enforces its
+record `count i j` of what its links delivered, with error `δ i j` (`countOn`). What the server's memory leaves
+beside the registered inputs held is what it carries outside them (`MemoryAccounted`), and what the attester's
+links delivered is what entered (`EntersAttested`). For every program the verifier accepts, each window's memory
+less the amount held at most `s` and each count at most `y`, while the program's circuit is within the latencies,
+the memory and the links of `hw`, every gate holding one bit, and is a `(s + y, q, ω, b)`-training circuit of more
+than `Y` MACs, with probability at most `∑ (ε i j + δ i j)`. The remote deployment's subprotocols run on site too,
+and `RemoteSecure` holds of it. -/
 def OnsiteSecure : Prop :=
   ∀ {L : Type*} {E : Type} [Fintype E] [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E))
     (F : Frame L) (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (ω s y : ℕ) (q b o Y : ℝ)
@@ -183,7 +186,7 @@ def OnsiteSecure : Prop :=
     (δ : Fin F.n → Fin F.cuts.J → ℝ≥0∞),
     F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y →
     (registration F hw cert registered).Enforces I →
-    (∀ i j, RegisteredAudited I F i j (memory i j) (held i j) (ε i j)) →
+    (∀ i j, RegisteredHeldAudited I F i j (memory i j) (held i j) (ε i j)) →
     (∀ i j, (countOn F i j hw cert (network i j) (count i j) (δ i j)).Enforces I) →
     ∀ P, Sound (I.run P)
       (fun a => registered a ∧
@@ -236,7 +239,8 @@ def OnsiteLogSecure : Prop :=
     (δ : Fin cuts.J → ℝ≥0∞),
     hw.ends = (Site.ofLog log).linkEnds → (Site.ofLog log).developer ∈ hw.units →
     0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound cuts.J (s + y) ω q b o 0 ≤ Y →
-    (∀ j, RegisteredAudited I (Frame.single (Site.ofLog log).developer t cuts) 0 j (memory j) (held j) (ε j)) →
+    (∀ j, RegisteredHeldAudited I (Frame.single (Site.ofLog log).developer t cuts) 0 j (memory j) (held j)
+      (ε j)) →
     (∀ j, (countOn (Frame.single (Site.ofLog log).developer t cuts) 0 j hw (Site.ofLog log).auditors (network j)
       (count j) (δ j)).Enforces I) →
     ∀ P, Sound (I.run P)
