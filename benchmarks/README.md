@@ -17,7 +17,7 @@
 | `serving_cost/` | benchmarks | the serving cost of a model too large to optimize on, in five stages | `verity bench serving_cost` |
 | `vllm_encoded/` | — | Llama-3.1-8B in vLLM with weights and KV cache as codec words, receipted by PoUB | `stack.sh` |
 | `inference_only/` | training | the inference-only policy's least training slowdown under the min-cut bound | `verity bench inference_only` |
-| `slowdown/` | training | a lower bound on a training run's slowdown under the regime | `verity bench slowdown` |
+| `slowdown/` | training | the min-cut bound, the physical model and the registry the training and inference-only benchmarks price a policy with | its modules |
 | `nci/` | — | the sources, parameters and policies the inference-only bounds rest on | its modules |
 | `../calibration/training/` | training | a training step's matrix products and circuit size beside its slowdown trace | `verity calibrate training` |
 | `kernels/` | kernels | the served path's exact kernels and the ship frame every build sources | each script's header |

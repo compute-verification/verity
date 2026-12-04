@@ -632,8 +632,6 @@ KNOWN: dict[str, str] = {
         "homonym, a benchmark's statement bench: rename (compute-accounting)",
     "benchmarks/poub_session/serve.py::Trace":
         "homonym, the engine's steps as a remote session runs them: rename (memory-accounting)",
-    "benchmarks/slowdown/slowdown/circuits.py::Circuit":
-        "homonym, a benchmark result naming a Definition at its size: rename (training)",
     "benchmarks/slowdown/slowdown/params.py::Registry": "homonym, a table of benchmark parameters: rename (training)",
     "benchmarks/slowdown/slowdown/theorem.py::Partition":
         "homonym, a benchmark's serving blocks and dark leaves: rename (training)",
