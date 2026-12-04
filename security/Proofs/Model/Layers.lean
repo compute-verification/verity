@@ -4,7 +4,7 @@ public import Proofs.Model.Argument
 public import Proofs.Core.Scheme
 public import Proofs.Core.Game.Union
 public import Proofs.Core.Game.Flip
-public import Proofs.Slowdown.RemoteMonitoringPeriod
+public import Proofs.Core.Game.InterleaveBridge
 
 /-!
 # The sampling and accounting layers are guarantees of the one form
@@ -14,7 +14,7 @@ probability on runs. Under a run's value against every developer each is `Sound`
 `Guarantees.Sampled` concludes, and what a scheme gets back is its amount, enforced where the verifier accepts and
 the log meets the scheme's conditions. `accounted` is the accounting layer (`Scheme.accountingLayer`) between them.
 `OwnCoins` is the period's rule: a bound over one coordinate of the coins at every value of the others is a bound
-over them all (`prCoin_le_of_update`).
+over them all, since resampling one coordinate leaves the average unchanged (`avg_update_pi`).
 -/
 
 @[expose] public section
@@ -50,7 +50,9 @@ theorem accounted (S : Scheme) (g : Game S.Run) (L : S.Run → SamplingDesign S.
 
 theorem OwnCoins : Guarantees.OwnCoins := by
   intro T Ω _ _ C world p t h
-  exact (enforces_coins_iff world p).2 (sound_flip_iff.2 (Slowdown.SecurityProofs.prCoin_le_of_update t _ fun ξ =>
-    sound_flip_iff.1 ((enforces_coins_iff _ _).1 (h ξ))))
+  refine (enforces_coins_iff world p).2 (sound_flip_iff.2 ?_)
+  unfold Game.prCoin
+  rw [← Game.avg_update_pi t]
+  exact (Game.avg_mono fun ξ => sound_flip_iff.1 ((enforces_coins_iff _ _).1 (h ξ))).trans_eq (Game.avg_const _)
 
 end Verity.SecurityProofs
