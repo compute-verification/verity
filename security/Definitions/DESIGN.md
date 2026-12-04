@@ -229,6 +229,7 @@ the subprotocol's own guarantee. Where no proof ties a subprotocol to the machin
 | Registration | `EntersAttested F hw cert`: what is delivered to a server is delivered on a link with an end at an auditor's device, with no error | `RegistrationEnters`, at the developer's hardware as one server; `RegistrationCovered` | the verifier's check of the log on site (`Registration.Valid`), proved; no boundary link unmediated (`Site.Mediated`), part of the verdict; the hardware's links are the log's, assumed |
 | `run`, remote | no training circuit of more than `Y` MACs | `RemoteSecure` | the proof layer, the policy and PoUW at each window; `WorkWithin`, `Priced` and `FanInAtMost`, assumed |
 | `run`, on site | the same | `OnsiteSecure` at the bits held; `OnsiteWipeSecure` at the wipe | registration, and PoUS and the attester at each window; `Causal`, `Boolean` and `DeliveredWithin`, assumed, and `HeldWithin` and `Frame.On` at the bits held |
+| `run`'s compiled verifier | the circuits in every subprotocol's set, at the sets its subprotocols' claims put the circuit in | `VerdictEnforces`; `Vocab.enforces` at a composite's compiled verifier | the composite's soundness in its own game (`Vocab.SoundnessAt`, from its subprotocols' targets); `ClaimsComputed`, a premise: a claim that holds of a play holds of what the machines computed |
 
 `RemoteSecure` and `OnsiteSecure` are the end-to-end statements, one for each list of protocols `run` accepts, and
 each is composed from the rows above and nothing else: for every program of the developer, the verifier accepts
@@ -264,8 +265,13 @@ bounds.
   statement here gives either a value.
 - **Recursion and the ZK server.** `ReleaseDeclared` takes that the verdict the auditor reads is sound for the
   audit's. No statement derives it from the recursion layer's theorem or from the ZK server's release.
-- **`run`'s compiled verdict.** The deployments' verdict is each subprotocol's verdict and threshold read off the
-  output. No statement says the compiled verifier accepts only where it holds.
+- **`run`'s compiled verdict.** `VerdictEnforces` makes a composite's compiled verifier one narrowing, at whatever
+  sets its subprotocols' claims put the circuit in (`ClaimsComputed`). No statement gives that premise at the
+  deployments' sets: the compiled claims are on the committed files (the share of units unbound in the extractor's
+  transcript, MACs on the run's tiles, bits held on average), and the sets are on the machines' gates at the
+  frame's windows. So `RemoteSecure` and `OnsiteSecure` read each subprotocol's verdict and threshold off the
+  output, and no statement says the compiled verifier accepts only where they hold. The compiled errors are
+  functions of the strategy's cost, and the deployments' are numbers.
 - **Registration, one server at a time.** Registration's check asks for an auditor's device on every link into
   the developer's hardware, and for none on a link between two of its hosts. So `RegistrationEnters` is at the
   frame whose one server is all of the developer's leaves, where the bound's `n` is one and its `k_S` is the whole

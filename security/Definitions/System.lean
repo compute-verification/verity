@@ -9,6 +9,7 @@ public import Definitions.System.Policy
 public import Definitions.System.Proof
 public import Definitions.System.Registration
 public import Definitions.System.Run
+public import Definitions.System.Verdict
 
 /-!
 # The system (trusted)
@@ -43,6 +44,9 @@ give is `Definitions.Model`'s.
   audit of work at each window (`RemoteNoTraining`) and at what each server carries in with the count at each
   window (`OnsiteNoTraining`), and the two at the subprotocols each deployment runs (`RemoteSecure`,
   `OnsiteSecure`, and `OnsiteWipeSecure` at the wipe).
+* `Verdict`: the deployment's compiled verifier, one check of everything the developer sent, as one narrowing: where
+  it is sound in its game for its subprotocols' claims, and the claims are about what the machines computed
+  (`ClaimsComputed`), it enforces the circuits in every subprotocol's set (`VerdictEnforces`).
 
 An application is a choice of public parameters: the subprotocols it runs with theirs, a hardware and the training
 circuits' parameters. It reads its bound and its error off `RemoteSecure` or `OnsiteSecure`, and no statement here

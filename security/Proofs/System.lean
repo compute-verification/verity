@@ -10,6 +10,7 @@ public import Proofs.System.Policy
 public import Proofs.System.Proof
 public import Proofs.System.Registration
 public import Proofs.System.Run
+public import Proofs.System.Verdict
 
 /-!
 # The system: proofs

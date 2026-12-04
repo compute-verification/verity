@@ -158,6 +158,7 @@ roots = ["Proofs.Core", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowd
   "Proofs.Properties.Remote", "Proofs.Properties.Remote.Honest",
   "Proofs.Properties.Verity.Sampled.RecursiveRefused", "Proofs.Properties.Verity.Sampled.MemberForm",
   "Proofs.Properties.Verity.Sampled.Target", "Proofs.Properties.Verity.Assembled",
+  "Proofs.Properties.Verity.Verdict",
   "Proofs.Properties.Verity.Sampled.Place", "Proofs.Properties.Verity.Sampled.Instance",
   "Proofs.Properties.Verity.Sampled.SessionAt", "Proofs.Properties.Verity.Sampled.OpensRecorded",
   "Proofs.Properties.Verity.Sampled.OpensAt", "Proofs.Properties.Verity.Sampled.ParamsProgram",
