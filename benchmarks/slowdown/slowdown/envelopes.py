@@ -1,7 +1,7 @@
 """Protocol soundness, the envelopes: each subprotocol's property of the actual circuit, its slack and its δ (the
 working draft's §8).
 
-An envelope `𝒜_a` narrows the feasible set `𝓕` if its verifier accepts, except with probability `δ_a`
+An envelope `𝒜_a` narrows the feasible set `𝓗` if its verifier accepts, except with probability `δ_a`
 summed over server blocks. Each one here carries its parameters, the free compute it leaves (`U`, shares of capacity by
 route, which no inference block constrains) and its `delta`, split into the coins' samples and the
 cryptography's advantage:

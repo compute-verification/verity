@@ -12,9 +12,9 @@ computations.
 | --- | --- | --- | --- |
 | `𝓗`, feasible | what the hardware can run | the data sheet, assumed clause by clause | `H hw` |
 | `ℬ`, prohibited | what the auditor wants not to happen: training | the goal | `TrainingCircuit F k ω q b o Y` |
-| `D_p`, enforced | what subprotocol `p` narrows the computation to | the protocol, enforced with an error | `Narrowing.enforced` |
+| `𝒜_p`, admissible | what subprotocol `p` narrows the computation to | the protocol, enforced with an error | `Narrowing.enforced` |
 
-Security is `𝓗 ∩ ⋂_p D_p ∩ ℬ = ∅`: no feasible computation in every subprotocol's set is prohibited. It is a
+Security is `𝓗 ∩ ⋂_p 𝒜_p ∩ ℬ = ∅`: no feasible computation in every subprotocol's set is prohibited. It is a
 statement about sets, with no verdict, coin or probability in it. A set is assumed or enforced, and nothing else
 tells them apart: a deployment is the clauses of `𝓗` it assumes and the list of subprotocols it runs.
 
@@ -28,12 +28,12 @@ before it, and computes `C`, which the output does not hold. The verdict `b` is 
 
 To the argument, a subprotocol at its public parameters is a narrowing (`Verity.Narrowing`): a verdict and the set
 it enforces, both functions of the output, and an error. It enforces its set (`Narrowing.Enforces`): for every
-program, `Pr[b_p = 1 ∧ C ∉ D_p] ≤ δ_p`. This is `Verity.Sound`, the tree's one form of soundness, at the run
+program, `Pr[b_p = 1 ∧ C ∉ 𝒜_p] ≤ δ_p`. This is `Verity.Sound`, the tree's one form of soundness, at the run
 against each program (`Interaction.run`: the game with the program's messages played). A verdict, a set or an
 amount cannot read the computation, since it is not in the output.
 
-The argument (`Verity.Guarantees.Argument`) is the protocol's soundness: a subprotocol that enforces `D`, where
-`𝓗 ∩ D ∩ ℬ = ∅`, has `Pr[b = 1 ∧ C ∈ 𝓗 ∩ ℬ] ≤ δ` for every program.
+The argument (`Verity.Guarantees.Argument`) is the protocol's soundness: a subprotocol that enforces `𝒜`, where
+`𝓗 ∩ 𝒜 ∩ ℬ = ∅`, has `Pr[b = 1 ∧ C ∈ 𝓗 ∩ ℬ] ≤ δ` for every program.
 
 The other four goals are stated beside it (`Model/Goals.lean`), about the prover of a good workload. Completeness
 is over the same run: the prover's circuit is feasible and the verifier rejects with probability at most `η`
