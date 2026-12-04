@@ -56,18 +56,16 @@ def toyAnalysis : ExtractionAnalysis toyDesign (Finset (Fin Toy.d.m)) toySession
     · simp only [Game.prob, hX, hR, not_false_eq_true, and_self, ite_true, zero_add]
       split_ifs <;> simp
 
+theorem atTgt_zero {U : Type} [DecidableEq U] (S : Finset U) (t : Option U) : atTgt S t (fun _ => 0) = 0 := by
+  cases t <;> simp [atTgt]
+
 theorem toyAnalysis_knowledge : toyAnalysis.KnowledgeSound fun _ _ => 0 := by
   intro R τ tgt
-  have h : ∀ ω, atTgt (toyDesign.draw ω) (tgt ω) (toyAnalysis.ks (toyDesign.draw ω) R (τ ω)) = 0 := fun ω => by
-    cases h : tgt ω <;> simp [atTgt, toyAnalysis]
-  simp [h, avg]
+  simp [toyAnalysis, atTgt_zero, avg]
 
 theorem toyAnalysis_binding : toyAnalysis.BindSound fun _ _ => 0 := by
   intro R τ tgt
-  have h : ∀ ω, atTgt (toyDesign.draw ω) (tgt ω)
-      (fun u => toyAnalysis.link (toyDesign.draw ω) R (τ ω) u (toyAnalysis.committed R τ)) = 0 := fun ω => by
-    cases h : tgt ω <;> simp [atTgt, toyAnalysis]
-  simp [h, avg]
+  simp [toyAnalysis, atTgt_zero, avg]
 
 /-- A sample of every proof block misses no set of one. -/
 theorem toyDesign_miss : toyDesign.miss 1 = 0 := by
@@ -152,7 +150,8 @@ theorem toyAudit_audited (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) 
     inferInstance, inferInstance, inferInstance, toyDevice, toyAudited, fun _ => ((true, univ), true), .compute, 0,
     1, fun _ => 1, 0, 2, fun Ev => ?_, fun ω => ?_, fun ω _ => toySchedule_work.ge, fun ω => by simp, rfl,
     (union_empty _).symm, rfl, rfl, fun _ _ _ => rfl, fun o => le_of_eq (Pouw.pr_eq_zero fun x hx => ?_)⟩
-  · simp [Interaction.run, Game.against, Game.value, audit, Game.map, Game.bind, Game.draw]
+  · change _ = Game.value _ (Game.coin _ Game.ret)
+    simp [Interaction.run, Game.against, Game.value, audit, Game.map, Game.bind]
   · simp [Audited.computation]
   · have h := hx.2
     simp only [Run.work, toySchedule_work] at h
@@ -294,7 +293,8 @@ theorem kept_audited (i : Fin frame2.n) :
     inferInstance, inferInstance, inferInstance, keptDevice, keptAudited, fun _ => (), .compute, 0, 1,
     fun Ev => ?_, fun ω => rfl, fun ω h => h, fun ω => by simp, fun ω g hg => ?_, (empty_union _).symm, rfl, rfl,
     fun x q => le_of_eq (Pouw.pr_eq_zero fun s hs => ?_)⟩
-  · simp [Interaction.run, Game.against, Game.value, Game.draw]
+  · change _ = Game.value _ (Game.coin _ Game.ret)
+    simp [Interaction.run, Game.against, Game.value]
   · exact mem_singleton.2 (Fin.ext (by simpa using hg))
   · have h : ((keptSchedule.held ⟨0, 1⟩ true : ℕ) : ℝ) < 1 := by simpa [Run.held] using hs.2
     exact absurd hs.1 (not_le.2 (by exact_mod_cast h))
