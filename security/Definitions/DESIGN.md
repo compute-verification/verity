@@ -285,7 +285,8 @@ both bounds.
   takes registration's narrowing at that frame as a hypothesis, which no check of the log gives.
 - **Unmediated links.** The check admits a boundary link that says why no network attester splits it, and nothing
   bounds what such a link delivers. `RegistrationEnters` reads `Site.Mediated` in its verdict, so a log with one
-  is outside it.
+  is outside it: `RegistrationCovered_nontrivial` has a log the check accepts on site with one, which is not
+  covered.
 - **The memory attester's links.** A memory attester's link to a host crosses the developer's boundary, so
   registration's set is at the network attesters' and the memory attesters' leaves together (`Site.auditors`), and
   the count on site is one record of what both devices' links deliver. No statement divides it between them.

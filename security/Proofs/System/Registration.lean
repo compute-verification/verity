@@ -3,6 +3,8 @@ module
 public import Definitions.System.Registration
 public import Proofs.Core.Site
 public import Proofs.System.Accounting.Network
+import all Init.Data.Repr
+import all Init.Data.ToString.Basic
 
 /-!
 # Registration: the proofs
@@ -15,8 +17,9 @@ by no mediated link on site, since no network attester is at an end of one (`not
 other two have an auditor's device at an end. `RegistrationEnters` is `CoveredCount` at that coverage.
 
 The statement's premises hold at the example's onsite log, whose uplink crosses the developer's boundary to the
-network attester (`RegistrationCovered_honest`), and its conclusion fails at the example's remote log, which the
-remote check accepts with no device on the uplink (`RegistrationCovered_nontrivial`).
+network attester (`RegistrationCovered_honest`). Its conclusion fails at the example's remote log, which the remote
+check accepts with no device on the uplink, and at an onsite log with a boundary link that is not mediated
+(`RegistrationCovered_nontrivial`).
 -/
 
 @[expose] public section
@@ -221,17 +224,28 @@ theorem RegistrationCovered_honest :
   · decide +kernel
 
 open Verity.Registration.Example in
-/-- **`RegistrationCovered`'s nontrivial lemma**: its conclusion fails for a check that asks for no device. The
-example's remote log passes the remote check, and its uplink joins the host and the outside with no auditor's
-device at an end, so at one bit a link the developer's leaves are not covered. -/
+/-- The example's onsite log, then a link from its host to the outside that says why no network attester splits
+it. -/
+def unmediatedLog : Registration :=
+  [onsite,
+    next [] [{ id := "u9", ends := ("node0", outside), β := none, latency := 1, unmediated := some "no line rate" }]]
+
+open Verity.Registration.Example in
+/-- **`RegistrationCovered`'s nontrivial lemma**: its conclusion fails without either premise. The example's remote
+log passes the remote check, which asks for no device, and `unmediatedLog` passes the check on site with a boundary
+link that is not mediated. In each a link joins the host and the outside with no auditor's device at an end, so at
+one bit a link the developer's leaves are not covered. -/
 theorem RegistrationCovered_nontrivial :
-    Registration.Valid digests auditor .remote [remote] ∧
+    (Registration.Valid digests auditor .remote [remote] ∧
       ¬ Covered (Site.ofLog [remote]).linkEnds (fun _ => 1) (Site.ofLog [remote]).auditors
-        (Site.ofLog [remote]).developer := by
-  refine ⟨remote_valid, not_covered_of_mem _ _ _ _ ⟨0, by decide +kernel⟩ ?_ ?_ ?_ one_ne_zero⟩
-  · rw [mem_boundary]
-    decide +kernel
-  · decide +kernel
-  · decide +kernel
+        (Site.ofLog [remote]).developer) ∧
+      Registration.Valid digests auditor .onsite unmediatedLog ∧
+        ¬ Covered (Site.ofLog unmediatedLog).linkEnds (fun _ => 1) (Site.ofLog unmediatedLog).auditors
+          (Site.ofLog unmediatedLog).developer := by
+  refine ⟨⟨remote_valid, not_covered_of_mem _ _ _ _ ⟨0, by decide +kernel⟩ ?_ ?_ ?_ one_ne_zero⟩, by decide +kernel,
+    not_covered_of_mem _ _ _ _ ⟨3, by decide +kernel⟩ ?_ ?_ ?_ one_ne_zero⟩
+  all_goals first
+    | (rw [mem_boundary]; decide +kernel)
+    | decide +kernel
 
 end Slowdown.SecurityProofs
