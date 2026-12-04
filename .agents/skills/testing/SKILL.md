@@ -32,6 +32,7 @@ $R "$S flock verity"            # these suites (a package name, a directory, or 
 $R "$S flock -- -k tanh -x"     # arguments after -- go to pytest
 $R "$S --quick"                 # without the tests marked slow
 python3 adapters/vllm/tools/ratchet_gate.py origin/main HEAD   # here, in a second, before the pre-mark run: the no-growth lints on your change
+python3 tools/check/pins.py --stale   # here, in a second: a pin your change left stale (a Lean root added, a pinned file edited), with its command; --regen runs it
 $R "$S --changed $(git fetch -q origin main && git merge-base HEAD FETCH_HEAD)"   # the pre-mark run, under --quick unless --slow; the mark's tier runs it on the head merged onto main
 $R "$S --jobs 1 --why-serial TEXT"   # serially, only with its reason: by default as many test processes as the CPUs and memory allow
 $R "$S --fresh"                 # ignore the cache, Lake's artifact cache too: what the suites test is compiled
