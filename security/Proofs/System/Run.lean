@@ -28,12 +28,14 @@ feasible computations' bound, with what a training circuit needs outside the reg
 `RemoteSecure` is `RemoteNoTraining` at the proof layer's narrowing (`ProofsDeclared`) and PoUW's at each window
 (`ComputeWorkRun`), and `RemoteReleaseSecure` the same at the proof layer's narrowing behind the release
 (`ReleaseDeclared`); `RemoteFlockSecure` is that at Flock's session, whose knowledge error Flock's own theorem gives
-(`flock_batched_knowledgeSound`). `OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`MemoryRegisteredRun`), which
-with the hardware's memory bounds what the server carries (`MemoryAccounted`), and at registration with the
-attester's count on its links (`attested`), whose sets together bound what entered (`attested_delivered`).
-`OnsiteWipeSecure` is `OnsiteNoTraining` at the wipe's narrowing at each window (`WipeCarried`), whose set is the
-bound itself, and the same registration and count. `OnsiteLogSecure` and `OnsiteWipeLogSecure` are those two at the
-frame of one server, with registration's narrowing the log's (`RegistrationEnters`).
+(`flock_batched_knowledgeSound`).
+
+`OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`MemoryRegisteredRun`), which with the hardware's
+memory bounds what the server carries (`MemoryAccounted`), and at registration with the attester's count on its
+links (`attested`), whose sets together bound what entered (`attested_delivered`). `OnsiteWipeSecure` is
+`OnsiteNoTraining` at the wipe's narrowing at each window (`WipeCarried`), whose set is the bound itself, and the
+same registration and count. `OnsiteLogSecure` and `OnsiteWipeLogSecure` are those two at the frame of one server,
+with registration's narrowing the log's (`RegistrationEnters`).
 
 `OnsiteNoTraining`'s premises hold together at the model's witness run (`OnsiteNoTraining_honest`): the server's
 memory bounds what it carries (`MemoryAccounted`) and its link what is delivered (`Limits`).
@@ -280,18 +282,33 @@ theorem enforces_idle (p : Narrowing Unit (Computation Bool Unit)) (h : served �
   intro P
   simp [Verity.Sound, Interaction.run, Game.against, h]
 
-/-- **`OnsiteNoTraining`'s honest lemma**: its premises hold together at a run. At `idle`, on the hardware
-`hw 1 1 1` over the frame's one window, the subprotocol that accepts every output and whose set is what the
-server's memory lets it carry, and the one whose set is what its link delivers, each enforce their set with no
-error, and `served` is within the latencies with every gate holding one bit. -/
+/-- The subprotocol that accepts every output and whose set is the computations carrying at most the server's
+memory across the cut that opens the window. -/
+abbrev memoryLimit (i : Fin frame.n) (j : Fin frame.cuts.J) : Narrowing Unit (Computation Bool Unit) :=
+  ⟨fun _ => True, fun _ => CarriedAtMost frame i j ((hw 1 1 1).M (frame.server i)), 0⟩
+
+/-- The subprotocol that accepts every output and whose set is the computations delivered at most what the server's
+links carry in the window. -/
+abbrev linkLimit (i : Fin frame.n) (j : Fin frame.cuts.J) : Narrowing Unit (Computation Bool Unit) :=
+  ⟨fun _ => True, fun _ => (frame.delivered i j).OutsideAtMost Computation.registered
+    (linkCapacity (hw 1 1 1).ends (hw 1 1 1).β (frame.server i) * frame.len j), 0⟩
+
+/-- **`OnsiteNoTraining`'s honest lemma**: its premises hold together at a run whose circuit is feasible. At
+`idle`, on the hardware `hw 1 1 1` over the frame's one window, with the feasible computations `H (hw 1 1 1)` with
+every gate holding one bit, `memoryLimit` and `linkLimit` each enforce their set with no error, the amounts
+being the server's memory and what its links carry, and `served` is feasible. -/
 theorem OnsiteNoTraining_honest :
-    (∀ i j, (⟨fun _ => True, fun _ => CarriedAtMost frame i j ((hw 1 1 1).M (frame.server i)), 0⟩ :
-        Narrowing Unit (Computation Bool Unit)).Enforces idle) ∧
-      (∀ i j, (⟨fun _ => True, fun _ => (frame.delivered i j).OutsideAtMost Computation.registered
-          (linkCapacity (hw 1 1 1).ends (hw 1 1 1).β (frame.server i) * frame.len j), 0⟩ :
-        Narrowing Unit (Computation Bool Unit)).Enforces idle) ∧
-      served ∈ Causal (hw 1 1 1) ∩ Boolean := by
-  refine ⟨fun i j => enforces_idle _ ?_, fun i j => enforces_idle _ ?_, served_feasible.1, fun _ => rfl, by decide⟩
+    H (hw 1 1 1) ∩ Boolean ⊆ Causal (hw 1 1 1) ∩ Boolean ∧
+      (∀ i j, (memoryLimit i j).Enforces idle) ∧
+      (∀ i j a, H (hw 1 1 1) ∩ Boolean ∩ (memoryLimit i j).enforced a ⊆
+        CarriedAtMost frame i j ((hw 1 1 1).M (frame.server i))) ∧
+      (∀ i j, (linkLimit i j).Enforces idle) ∧
+      (∀ i j a, H (hw 1 1 1) ∩ Boolean ∩ (linkLimit i j).enforced a ⊆
+        (frame.delivered i j).OutsideAtMost Computation.registered
+          (linkCapacity (hw 1 1 1).ends (hw 1 1 1).β (frame.server i) * frame.len j)) ∧
+      served ∈ H (hw 1 1 1) ∩ Boolean := by
+  refine ⟨fun M hM => ⟨hM.1.1, hM.2⟩, fun i j => enforces_idle _ ?_, fun _ _ _ _ hM => hM.2,
+    fun i j => enforces_idle _ ?_, fun _ _ _ _ hM => hM.2, served_feasible, fun _ => rfl, by decide⟩
   · have h := MemoryAccounted frame (hw 1 1 1) i j 0 (fun _ => Set.mem_univ _) served served_feasible.2.2.1
       (Nat.zero_le _)
     simpa using h
