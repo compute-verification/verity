@@ -5894,10 +5894,12 @@
     "Definitions.Pouw.PerRun",
     "Definitions.Pouw.PearlC.W1Stop",
     "Definitions.Assumptions.Pouw",
-    "Definitions.Poub.BandwidthAudit"
+    "Definitions.Poub.BandwidthAudit",
+    "Definitions.Spot.Sampling.Layer",
+    "Definitions.Pous.Guarantees.StreamedWipe"
    ],
    "except": [],
-   "why": "what each subprotocol enforces is stated over the model and that subprotocol's own definitions, never a proof: the audits' joint run and the actual circuit it induces (Definitions.Compose.Joint, Definitions.Certifier.Bridge), the compute audit's per-run statement and Pearl-C's gap at W1 with its named assumption (Definitions.Pouw.PerRun, Definitions.Pouw.PearlC.W1Stop, Definitions.Assumptions.Pouw), the bandwidth audit (Definitions.Poub.BandwidthAudit) and the policy (Definitions.InferenceOnly)"
+   "why": "what each subprotocol enforces is stated over the model and that subprotocol's own definitions, never a proof: the audits' joint run and the actual circuit it induces (Definitions.Compose.Joint, Definitions.Certifier.Bridge), the compute audit's per-run statement and Pearl-C's gap at W1 with its named assumption (Definitions.Pouw.PerRun, Definitions.Pouw.PearlC.W1Stop, Definitions.Assumptions.Pouw), the bandwidth audit (Definitions.Poub.BandwidthAudit), the sampling layer's audit and its analysis, which the proof layer's set is stated at (Definitions.Spot.Sampling.Layer), the wipe game and its bound (Definitions.Pous.Guarantees.StreamedWipe) and the policy (Definitions.InferenceOnly)"
   },
   "Definitions.Slowdown.Assumptions": {
    "imports": [
