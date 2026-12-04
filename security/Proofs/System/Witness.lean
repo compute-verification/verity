@@ -33,6 +33,10 @@ that accepts everything. `OnsiteLogSecure` and `OnsiteWipeLogSecure` have an hon
   one MAC.
 
 No honest lemma is at Flock, Pearl-C or PoUS's capacity audit: the argument system and those audits are ideal ones.
+
+Each subprotocol's tie to the machines has an instance here: `toyAudit_committed` (`CommittedComputed`),
+`toyAudit_audited` (`ComputeAudited`), `kept_audited` (`RegisteredAudited`), `kept_wipe` (`WipeAtMachine`), and the
+two no deployment's statement takes, `held_audited` (`CapacityAudited`) and `read_audited` (`BandwidthAudited`).
 -/
 
 @[expose] public section
@@ -235,7 +239,9 @@ noncomputable abbrev keptSchedule : Schedule Empty Bool :=
 theorem run_width (S : Finset (Fin run.N)) : run.width S ≤ 4 :=
   (sum_le_sum_of_subset (subset_univ S)).trans (by decide)
 
-theorem keptSchedule_fits : keptSchedule.Fits keptDevice := by
+/-- Any schedule the witness run induces fits the device. -/
+theorem schedule_fits (chip mem : Finset Bool) (acct : Fin run.N → Bool) :
+    (actual.schedule chip mem (fun _ => some .tc) acct usage.link ((), true) Empty.elim).Fits keptDevice := by
   intro t
   have h8 : ∀ f : Bool → ℕ, (∀ a, f a ≤ 4) → ∑ a, f a ≤ 8 := fun f hf => by
     rw [Fintype.sum_bool]
@@ -257,7 +263,7 @@ noncomputable abbrev keptJoint : Run keptDevice Bool Unit Unit Unit where
     | _ => false
   win _ := ⟨0, 1⟩
   schedule _ := keptSchedule
-  fits _ := keptSchedule_fits
+  fits _ := schedule_fits _ _ _
   accepts _ _ := 1 ≤ keptSchedule.held ⟨0, 1⟩ true
 
 /-- The witness run as an audited run, the device's memory the server's leaf. -/
@@ -308,6 +314,90 @@ theorem kept_audited (i : Fin frame2.n) :
   · exact mem_singleton.2 (Fin.ext (by simpa using hg))
   · have h : ((keptSchedule.held ⟨0, 1⟩ true : ℕ) : ℝ) < 1 := by simpa [Run.held] using hs.2
     exact absurd hs.1 (not_le.2 (by exact_mod_cast h))
+
+/-- The model's witness run with the server's input the declared circuit's one gate. -/
+abbrev heldRun : Computation Bool Unit :=
+  ⟨actual, usage, ∅, fun _ h => absurd h (notMem_empty _), univ.filter fun g => decide (g.val = 0) = true⟩
+
+/-- The witness run as an audited run with no input registered. -/
+noncomputable abbrev heldAudited : Audited Bool Unit keptDevice Bool Unit Unit Unit :=
+  { keptAudited with registered := fun _ => ∅, registered_input := fun _ _ h => absurd h (notMem_empty _) }
+
+/-- The run is audited for capacity at the second window, the gate the audit charges the declared circuit's. -/
+theorem held_audited (i : Fin frame2.n) :
+    CapacityAudited (idle heldRun) frame2 i (1 : Fin 2) (fun _ => 1 ≤ keptSchedule.held ⟨0, 1⟩ true) (fun _ => 1)
+      0 := by
+  intro P
+  refine ⟨Empty, Bool, Unit, Unit, Unit, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, keptDevice, heldAudited, fun _ => (), .capacity, 0, 1,
+    fun Ev => ?_, fun ω => rfl, fun ω h => h, fun ω => by simp, rfl, (empty_union _).symm, rfl, rfl,
+    fun x q => le_of_eq (Pouw.pr_eq_zero fun s hs => ?_)⟩
+  · change _ = Game.value _ (Game.coin _ Game.ret)
+    simp [Interaction.run, Game.against, Game.value]
+  · have h : ((keptSchedule.held ⟨0, 1⟩ true : ℕ) : ℝ) < 1 := by simpa [Run.held] using hs.2
+    exact absurd hs.1 (not_le.2 (by exact_mod_cast h))
+
+/-- The model's witness run with the gate the server reads from outside the declared circuit's one gate. -/
+abbrev readRun : Computation Bool Unit :=
+  ⟨actual, usage, ∅, fun _ h => absurd h (notMem_empty _), univ.filter fun g => decide (g.val = 2) = true⟩
+
+/-- The schedule the witness run induces on the device whose chip is the server's leaf, its memory link the
+server's one link, the gate read from outside charged to the account `true`. -/
+noncomputable abbrev readSchedule : Schedule Empty Bool :=
+  actual.schedule {true} ∅ (fun _ => some .tc) (fun g => decide (g.val = 2)) usage.link ((), true) Empty.elim
+
+/-- The ideal joint audit of that schedule: each audit's window is tick 0, the bandwidth audit charges the account
+`true`, and an audit accepts where that account reads one bit from device memory over the tick. -/
+noncomputable abbrev readJoint : Run keptDevice Bool Unit Unit Unit where
+  acct r := match r with
+    | .bandwidth => true
+    | _ => false
+  win _ := ⟨0, 1⟩
+  schedule _ := readSchedule
+  fits _ := schedule_fits _ _ _
+  accepts _ _ := 1 ≤ readSchedule.read ⟨0, 1⟩ true
+
+/-- The witness run as an audited run, the device's chip the server's leaf. -/
+noncomputable abbrev readAudited : Audited Bool Unit keptDevice Bool Unit Unit Unit where
+  audit := readJoint
+  run _ := actual
+  usage _ := usage
+  registered _ := ∅
+  registered_input _ := fun _ h => absurd h (notMem_empty _)
+  acct _ g := decide (g.val = 2)
+  cls _ _ := some .tc
+  chip := {true}
+  mem := ∅
+  hbm := ((), true)
+  side := Empty.elim
+  induced _ := rfl
+
+/-- The bandwidth account reads the gate outside over tick 0. -/
+theorem readSchedule_read : 1 ≤ readSchedule.read ⟨0, 1⟩ true := by
+  change 1 ≤ ∑ τ ∈ Finset.Ico 0 (0 + 1), (readSchedule τ).read true
+  rw [Nat.Ico_succ_singleton, sum_singleton]
+  simp only [Actual.Run.schedule]
+  have h2 : (2 : Fin run.N) ∈ (run.readOn usage.link () true (Set.Ico 0 (0 + 1))).filter
+      fun s => decide (s.val = 2) = true := by
+    simp only [Placed.readOn, mem_filter, mem_univ, true_and]
+    exact ⟨⟨3, by decide, by decide, rfl, by decide, by simp⟩, by decide⟩
+  exact (by decide : 1 ≤ run.w 2).trans (single_le_sum (f := fun a => run.w a) (fun _ _ => Nat.zero_le _) h2)
+
+/-- The run is audited for bandwidth at the first window, on the hardware `hw 1 1 1`. -/
+theorem read_audited (i : Fin frame2.n) :
+    BandwidthAudited (idle readRun) frame2 i (0 : Fin 2) (hw 1 1 1) (fun _ => 1 ≤ readSchedule.read ⟨0, 1⟩ true)
+      (fun _ => 1) 0 := by
+  intro P
+  refine ⟨Empty, Bool, Unit, Unit, Unit, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, inferInstance, inferInstance, keptDevice, readAudited, fun _ => (), 0, 1, 1,
+    fun Ev => ?_, fun ω => rfl, fun ω h => h, fun ω => by simp, rfl, rfl, rfl, rfl, mem_singleton_self _,
+    fun y hy => ?_, fun ω => served_feasible.2.2.2, fun x s => le_of_eq (Pouw.pr_eq_zero fun q hq => ?_)⟩
+  · change _ = Game.value _ (Game.coin _ Game.ret)
+    simp [Interaction.run, Game.against, Game.value]
+  · revert hy
+    cases y <;> simp [Hardware.ofLeaves]
+  · have h : ((readSchedule.read ⟨0, 1⟩ true : ℕ) : ℝ) < 1 := by simpa [Run.read] using hq.2
+    exact absurd hq.1 (not_le.2 (by exact_mod_cast h))
 
 /-- At any tick the server reads at most one bit from outside it. -/
 theorem run_into (t : ℕ) :
