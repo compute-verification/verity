@@ -7,6 +7,7 @@ public import Definitions.System.Accounting.Network
 public import Definitions.System.Accounting.Wipe
 public import Definitions.System.Policy
 public import Definitions.System.Proof
+public import Definitions.System.Registration
 public import Definitions.System.Run
 
 /-!
@@ -35,6 +36,9 @@ give is `Definitions.Model`'s.
   (`ProofsDeclared`), from the sampling layer's theorem and the premise that what the audit commits is what the
   machines computed (`CommittedComputed`); behind a verdict that stands for the audit's, an outer proof's or the ZK
   server's release, it enforces the same (`ReleaseDeclared`).
+* `Registration`: registration's check of the log enforces, with no error, that what enters the developer's
+  hardware enters on a link with an end at an auditor's device (`RegistrationEnters`); a log that passes the check
+  on site has such a device on every link across the developer's boundary (`RegistrationCovered`).
 * `Run`: a run every subprotocol accepts is no training circuit, outside their errors added, at the policy with an
   audit of work at each window (`RemoteNoTraining`) and at what each server carries in with the count at each
   window (`OnsiteNoTraining`), and the two at the subprotocols each deployment runs (`RemoteSecure`,

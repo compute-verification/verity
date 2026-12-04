@@ -148,8 +148,10 @@ PoUS              the server holds `x` bits of the registered inputs at    Regis
   the limit       so it carries at most its memory less `x` outside them   MemoryAccounted
   or the wipe     it carries at most `s` bits outside them across the cut  WipeAtMachine, a premise; WipeCarried
 the attester      its record is what its own links delivered               countOn, assumed of the device
-  registration    every link across the server's boundary is one of them,  Covered, a hypothesis;
-                  so the record bounds what entered                        CoveredCount
+registration      the log passes the check on site, so every link into     RegistrationCovered;
+                  the developer's hardware has an auditor's device at an   RegistrationEnters
+                  end, and what enters, enters on those links
+  together        so the record bounds what entered                        CoveredCount
   weakened        each amount compared with a public threshold             Thresholded
 together          both at every window                                     Composed
 exhausted         a training circuit carries in or is delivered more than  TrainingNeedsReads; ReadsAccounted;
@@ -173,7 +175,7 @@ registered inputs its baseline (`Model/Circuits.lean`). Compute is counted in ga
 | `FanInAtMost f` | a gate reads at most `f` gates | assumed |
 | `CarriedAtMost F i j s` | across the cut that opens window `(i, j)` its server carries at most `s` bits outside the registered inputs | the wipe (`WipeCarried`); or `MemoryAccounted`, from `HeldWithin` and `RegisteredHeldAtLeast`, at `s` the server's memory less the bits held |
 | `RegisteredHeldAtLeast F i j x` | the server holds at least `x` bits of the registered inputs at that cut | PoUS |
-| `DeliveredAtMost F i j y` | at most `y` bits are delivered to the server in the window, from anywhere outside it | the network attester's count on its links, with `Covered` (`CoveredCount`) |
+| `DeliveredAtMost F i j y` | at most `y` bits are delivered to the server in the window, from anywhere outside it | the count on the auditor's devices' links, with registration's set (`EntersAttested`) |
 | `Causal hw`, `HeldWithin hw`, `DeliveredWithin hw` | a gate reads what its server holds or is delivered; a server's state is within its memory; its links deliver within their capacity | assumed, the data sheet |
 | `Boolean` | every gate holds one bit | assumed |
 | `TrainingCircuit F k ω q b o Y` | the circuit has a matmul structure of more than `Y` MACs, its operand words in arrays with a price each, each matmul reading two arrays whose prices multiply to at least `q`, no `ω + 1` arrays pairwise read together, operands hard at `k` and the prices, exports wide at `b`, and at most `o` output wires a MAC | the goal |
@@ -223,10 +225,10 @@ the subprotocol's own guarantee. Where no proof ties a subprotocol to the machin
 | PoUS, the bits held | `RegisteredHeldAtLeast F i j x`; `HeldAtLeast` of the declared gates | `MemoryRegisteredRun`; `MemoryHeldRun` | `RegisteredAudited`, `CapacityAudited`, premises of the same form |
 | PoUS, the wipe | `CarriedAtMost F i j s` | `WipeCarried` | the wipe game's bound and the labels' PRF; `WipeAtMachine`, a premise: the run is the wipe game, and a server that carries more keeps the prior content |
 | PoUB | `DeliveredAtLeast F i j x` | `MemoryDeliveredRun`; `PoubDelivered` at PoUB | `BandwidthAudited`, a premise of the same form; the links' clause, for where a link ends |
-| The network attester | its record is what its links delivered (`countOn`) | assumed of the device; `CoveredCount` takes the record to `DeliveredAtMost`; with no attester `CountAtCapacity` | `trusted-device`; `Covered` |
-| Registration | two facts of the public hardware: the frame's servers are its locations (`Frame.On`), and every link across a server's boundary ends at an attester's leaf (`Covered`) | hypotheses of `OnsiteSecure` | registration's check of the Site |
+| The network attester | its record is what its links delivered (`countOn`) | assumed of the device; with registration's set the record bounds what entered (`DeliveredAtMost`); with no attester `CountAtCapacity` | `trusted-device` |
+| Registration | `EntersAttested F hw cert`: what is delivered to a server is delivered on a link with an end at an auditor's device, with no error | `RegistrationEnters`, at the developer's hardware as one server; `RegistrationCovered` | the verifier's check of the log on site (`Registration.Valid`), proved; no boundary link unmediated (`Site.Mediated`), part of the verdict; the hardware's links are the log's, assumed |
 | `run`, remote | no training circuit of more than `Y` MACs | `RemoteSecure` | the proof layer, the policy and PoUW at each window; `WorkWithin`, `Priced` and `FanInAtMost`, assumed |
-| `run`, on site | the same | `OnsiteSecure` at the bits held; `OnsiteWipeSecure` at the wipe | PoUS at each window, the attester and registration; `Causal`, `Boolean` and `DeliveredWithin`, assumed, and `HeldWithin` at the bits held |
+| `run`, on site | the same | `OnsiteSecure` at the bits held; `OnsiteWipeSecure` at the wipe | registration, and PoUS and the attester at each window; `Causal`, `Boolean` and `DeliveredWithin`, assumed, and `HeldWithin` and `Frame.On` at the bits held |
 
 `RemoteSecure` and `OnsiteSecure` are the end-to-end statements, one for each list of protocols `run` accepts, and
 each is composed from the rows above and nothing else: for every program of the developer, the verifier accepts
@@ -264,8 +266,22 @@ bounds.
   audit's. No statement derives it from the recursion layer's theorem or from the ZK server's release.
 - **`run`'s compiled verdict.** The deployments' verdict is each subprotocol's verdict and threshold read off the
   output. No statement says the compiled verifier accepts only where it holds.
-- **Registration.** `Frame.On` and `Covered` are hypotheses on the public hardware. No statement builds the
-  hardware from a Site, and registration's own guarantee is not proved.
+- **Registration, one server at a time.** Registration's check asks for an auditor's device on every link into
+  the developer's hardware, and for none on a link between two of its hosts. So `RegistrationEnters` is at the
+  frame whose one server is all of the developer's leaves, where the bound's `n` is one and its `k_S` is the whole
+  hardware's. `OnsiteSecure` at a frame of more servers takes registration's narrowing at that frame as a
+  hypothesis, which no check of the log gives.
+- **Unmediated links.** The check admits a boundary link that says why no network attester splits it, and nothing
+  bounds what such a link delivers. `RegistrationEnters` reads `Site.Mediated` in its verdict, so a log with one
+  is outside it.
+- **The memory attester's links.** A memory attester's link to a host crosses the developer's boundary, so
+  registration's set is at the network attesters' and the memory attesters' leaves together (`Site.auditors`), and
+  the count on site is one record of what both devices' links deliver. No statement divides it between them.
+- **The hardware from the log.** `RegistrationEnters` takes a hardware whose links are the log's. No statement
+  builds the rest of it (compute, memory, latencies, capacities, `Frame.On`) from the log, and that the machines
+  have no link the log lacks is assumed with `DeliveredWithin`.
+- **Registration's other facts.** `Verity.Guarantees.RegistrationSound`, that a log the check accepts holds every
+  registered fact of its view, is not proved. `RegistrationCovered` proves the part the argument reads.
 - **An attester's guarantee.** That an attester enforces its record is assumed (`trusted-device`), not derived from
   its program.
 - **PoUB against training.** `DeliveredAtLeast` is enforced and no training lemma reads it: `OutsideBounded` gives

@@ -10,6 +10,7 @@ public import Proofs.System.Accounting.Compute
 public import Proofs.System.Accounting.Memory
 public import Proofs.System.Accounting.Network
 public import Proofs.System.Accounting.Wipe
+public import Proofs.System.Registration
 
 /-!
 # A run every subprotocol accepts is not prohibited: the proofs
@@ -25,9 +26,10 @@ feasible computations' bound, with what a training circuit needs outside the reg
 
 `RemoteSecure` is `RemoteNoTraining` at the proof layer's narrowing (`ProofsDeclared`) and PoUW's at each window
 (`ComputeWorkRun`). `OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`MemoryRegisteredRun`), which
-with the hardware's memory bounds what the server carries (`MemoryAccounted`), and the attester's count on its
-links, which with coverage bounds what entered (`CoveredCount`). `OnsiteWipeSecure` is `OnsiteNoTraining` at the
-wipe's narrowing at each window (`WipeCarried`), whose set is the bound itself, and the same count.
+with the hardware's memory bounds what the server carries (`MemoryAccounted`), and at registration with the
+attester's count on its links (`attested`), whose sets together bound what entered (`attested_delivered`).
+`OnsiteWipeSecure` is `OnsiteNoTraining` at the wipe's narrowing at each window (`WipeCarried`), whose set is the
+bound itself, and the same registration and count.
 -/
 
 @[expose] public section
@@ -120,28 +122,75 @@ theorem RemoteSecure : Guarantees.RemoteSecure := by
     ho hY (ProofsDeclared I F d D Reg session A view B εks εbind hks hbind htie) (fun _ => subset_rfl)
     (fun i j => ComputeWorkRun I F i j (work i j) (amount i j) (ε i j) (haud i j)) (fun _ _ _ => subset_rfl) P
 
+/-- Registration and the attester's count at window `(i, j)`, run together. -/
+noncomputable abbrev attested {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n)
+    (j : Fin F.cuts.J) (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (registered accept : α → Prop)
+    (y : α → ℕ) (δ : ENNReal) : Narrowing α (Computation L E) :=
+  Narrowing.all [registration F hw cert registered, countOn F i j hw cert accept y δ]
+
+/-- A computation within the links, in registration's set and the count's, is delivered at most the record. -/
+theorem attested_delivered {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
+    (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (registered accept : α → Prop) (y : α → ℕ)
+    (δ : ENNReal) (a : α) {M : Computation L E} (hM : M ∈ DeliveredWithin hw)
+    (h : M ∈ (attested F i j hw cert registered accept y δ).enforced a) :
+    M ∈ (F.delivered i j).OutsideAtMost Computation.registered (y a) :=
+  atMost_subset_outsideAtMost _ _ _ ((deliveredAtMost_eq F i j (y a)).subset
+    ((h _ List.mem_cons_self hM i j).trans (le_of_eq (h _ (List.mem_cons_of_mem _ List.mem_cons_self)))))
+
+theorem attested_error {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
+    (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (registered accept : α → Prop) (y : α → ℕ)
+    (δ : ENNReal) : (attested F i j hw cert registered accept y δ).error = δ := by
+  simp [attested, Narrowing.all, registration, countOn, Narrowing.attester]
+
+theorem attested_verdict {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
+    (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (registered accept : α → Prop) (y : α → ℕ)
+    (δ : ENNReal) (a : α) (hr : registered a) (ha : accept a) :
+    (attested F i j hw cert registered accept y δ).verdict a := fun p hp => by
+  rcases List.mem_cons.1 hp with rfl | hp
+  · exact hr
+  · rw [List.mem_singleton.1 hp]
+    exact ha
+
 theorem OnsiteSecure : Guarantees.OnsiteSecure := by
-  intro L E _ _ α I F hw cert ω s y q b o Y memory network held count ε δ hOn hcov hω hq hb ho hY hmem hnet P
-  exact OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw) ω s y q b o Y
+  intro L E _ _ α I F hw cert ω s y q b o Y registered memory network held count ε δ hOn hω hq hb ho hY hreg hmem
+    hnet P
+  refine (OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw) ω s y q b o Y
     (fun i j => ⟨memory i j, fun a => RegisteredHeldAtLeast F i j (held i j a), ENNReal.ofReal (ε i j)⟩)
-    (fun i j => countOn F i j hw cert (network i j) (count i j) (δ i j))
+    (fun i j => attested F i j hw cert registered (network i j) (count i j) (δ i j))
     (fun i j a => hw.M (F.server i) - held i j a) count hω hq hb ho hY (fun _ hM => hM.1.1)
     (fun i j => MemoryRegisteredRun I F i j (memory i j) (held i j) (ε i j) (hmem i j))
-    (fun i j a M hM => MemoryAccounted F hw i j (held i j a) hOn M hM.1.1.2 hM.2) hnet
-    (fun i j a M hM => atMost_subset_outsideAtMost _ _ _ ((deliveredAtMost_eq F i j (count i j a)).subset
-      ((CoveredCount F hw cert i j M (hcov i) hM.1.2).trans (le_of_eq hM.2)))) P
+    (fun i j a M hM => MemoryAccounted F hw i j (held i j a) hOn M hM.1.1.2 hM.2)
+    (fun i j => Verity.SecurityProofs.Composed I _ fun p hp => by
+      rcases List.mem_cons.1 hp with rfl | hp
+      · exact hreg
+      · rw [List.mem_singleton.1 hp]
+        exact hnet i j)
+    (fun i j a M hM => attested_delivered F i j hw cert registered (network i j) (count i j) (δ i j) a hM.1.2
+      hM.2) P).mono
+    (fun a ha i j => ⟨(ha.2 i j).1, attested_verdict F i j hw cert registered (network i j) (count i j) (δ i j) a
+      ha.1 (ha.2 i j).2.1, (ha.2 i j).2.2⟩) (fun _ h => h)
+    (le_of_eq (Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by rw [attested_error]))
 
 theorem OnsiteWipeSecure : Guarantees.OnsiteWipeSecure := by
-  intro L E _ _ α I F hw cert ω s y q b o Y memory network count N kc bl qp M Eg κ g prf adv δ hcov hω hq hb ho hY
-    hwipe hnet P
-  exact (OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ DeliveredWithin hw) ω s y q b o Y
+  intro L E _ _ α I F hw cert ω s y q b o Y registered memory network count N kc bl qp M Eg κ g prf adv δ hω hq hb
+    ho hY hreg hwipe hnet P
+  refine (OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ DeliveredWithin hw) ω s y q b o Y
     (fun i j => wipe F i j (memory i j) s (Pous.StreamedWipe.bound N kc bl qp M Eg g + adv))
-    (fun i j => countOn F i j hw cert (network i j) (count i j) (δ i j)) (fun _ _ _ => s) count hω hq hb ho hY
-    (fun _ hM => hM.1)
+    (fun i j => attested F i j hw cert registered (network i j) (count i j) (δ i j)) (fun _ _ _ => s) count hω hq
+    hb ho hY (fun _ hM => hM.1)
     (fun i j => WipeCarried I F i j (memory i j) s N kc bl qp M Eg κ g prf adv (hwipe i j))
-    (fun _ _ _ _ hM => hM.2) hnet
-    (fun i j a M hM => atMost_subset_outsideAtMost _ _ _ ((deliveredAtMost_eq F i j (count i j a)).subset
-      ((CoveredCount F hw cert i j M (hcov i) hM.1.2).trans (le_of_eq hM.2)))) P).mono
-    (fun a ha i j => ⟨⟨(ha i j).1, le_rfl⟩, (ha i j).2⟩) (fun _ h => h) le_rfl
+    (fun _ _ _ _ hM => hM.2)
+    (fun i j => Verity.SecurityProofs.Composed I _ fun p hp => by
+      rcases List.mem_cons.1 hp with rfl | hp
+      · exact hreg
+      · rw [List.mem_singleton.1 hp]
+        exact hnet i j)
+    (fun i j a M hM => attested_delivered F i j hw cert registered (network i j) (count i j) (δ i j) a hM.1.2
+      hM.2) P).mono
+    (fun a ha i j => ⟨⟨(ha.2 i j).1, le_rfl⟩, attested_verdict F i j hw cert registered (network i j) (count i j)
+      (δ i j) a ha.1 (ha.2 i j).2.1, (ha.2 i j).2.2⟩) (fun _ h => h)
+    (le_of_eq (Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by
+      rw [attested_error]
+      rfl))
 
 end Slowdown.SecurityProofs
