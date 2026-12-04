@@ -9,7 +9,8 @@ Soundness is `Verity.Guarantees.Argument`, over the run of an arbitrary program 
 attester and the verifier (`Verity.Interaction`). The other four goals are about the prover of a good workload.
 
 * Completeness: against the attester and the verifier, the prover's circuit is feasible (`Interaction.Feasible`)
-  and the verifier rejects with probability at most `η` (`Narrowing.Accepts`).
+  and the verifier rejects with probability at most `η` (`Narrowing.Accepts`). It is built as soundness is
+  (`Guarantees.Passes`): a program each subprotocol of a list accepts, the list accepts, with the `η`s added.
 * The other three are over the prover against arbitrary programs of the auditor (`Honest`): the auditor's programs
   send the messages, and the coins are the prover's. `Honest.NonInterfering`: the developer's output is the
   workload's. `Honest.Efficient`: the developer's circuit costs at most `(1 + γ)` times the workload's and `κ`.
@@ -36,6 +37,12 @@ def Interaction.Feasible {α : Type} {C : Type u} (I : Interaction.{u, v} α C) 
 def Narrowing.Accepts {α : Type} {C : Type u} (p : Narrowing α C) (I : Interaction.{u, v} α C) (P : I.Program)
     (η : ℝ≥0∞) : Prop :=
   Game.value (fun a => ¬ p.verdict a) (I.run P) ≤ η
+
+/-- **A program each subprotocol accepts, the list accepts**: a program `P` that each subprotocol `p` of `ps`
+accepts outside `η p`, the list accepts outside their sum. -/
+def Guarantees.Passes : Prop :=
+  ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (P : I.Program) (ps : List (Narrowing α C))
+    (η : Narrowing α C → ℝ≥0∞), (∀ p ∈ ps, p.Accepts I P (η p)) → (Narrowing.all ps).Accepts I P (ps.map η).sum
 
 /-- **The prover of a workload on an input against the auditor's programs** `Aud`, each an attester and a verifier:
 the game's messages are theirs and its coins the prover's, and its output is the verifier's view. -/

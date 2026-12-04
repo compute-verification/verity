@@ -40,8 +40,7 @@ the verifier's.
 
 The argument is `Guarantees.Argument`, the protocol's soundness: where a subprotocol enforces its set and no feasible
 circuit in it is prohibited, the verifier accepts while the developer's circuit is feasible and prohibited with
-probability at most the error. Its dual is `Guarantees.Passes`: a program each subprotocol of a list rejects with
-some probability is rejected by the list with at most their sum.
+probability at most the error.
 
 Nothing here names a subprotocol, a hardware or a prohibited circuit. `Definitions.Model` gives `H`, `B` and the
 sets that exclude `B` on `H`, and `Definitions.System` the subprotocols that enforce them.
@@ -207,14 +206,6 @@ def Argument : Prop :=
   ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Narrowing α C) (H : Set C) (B : α → Set C),
     p.Enforces I → (∀ a, ∀ M ∈ p.enforced a, M ∈ H → M ∉ B a) →
     ∀ P, Sound (I.run P) p.verdict (fun a => I.circuit P a ∈ H → I.circuit P a ∉ B a) p.error
-
-/-- **A program each subprotocol passes, the list passes**, the protocol's completeness: a program `P` that each
-subprotocol `p` of `ps` rejects with probability at most `η p` is rejected by the list with probability at most
-their sum. -/
-def Passes : Prop :=
-  ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (P : I.Program) (ps : List (Narrowing α C))
-    (η : Narrowing α C → ℝ≥0∞), (∀ p ∈ ps, Game.value (fun a => ¬ p.verdict a) (I.run P) ≤ η p) →
-    Game.value (fun a => ¬ (Narrowing.all ps).verdict a) (I.run P) ≤ (ps.map η).sum
 
 end Guarantees
 

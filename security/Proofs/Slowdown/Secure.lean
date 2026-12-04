@@ -360,8 +360,9 @@ theorem RunComplete {α : Type} (g : Game α) (honest : g.Strategy) (accept acc_
     Game.value_against q g honest
   have h := Verity.SecurityProofs.Passes (⟨g, g.Strategy, id, fun _ _ => ()⟩ : Interaction α Unit) honest
     [p acc_s η_s, p acc_b η_b, p acc_y η_y, p acc_w η_w] (·.error)
-    (by simp [p, Interaction.run, hv, hs, hb, hy, hw])
-  rw [show (⟨g, g.Strategy, id, fun _ _ => ()⟩ : Interaction α Unit).run honest = g.against honest from rfl, hv] at h
+    (by simp [p, Narrowing.Accepts, Interaction.run, hv, hs, hb, hy, hw])
+  rw [Narrowing.Accepts,
+    show (⟨g, g.Strategy, id, fun _ _ => ()⟩ : Interaction α Unit).run honest = g.against honest from rfl, hv] at h
   refine (Game.prob_mono (fun a ha hall => ha (hacc a (hall (p acc_s η_s) (by simp)) (hall (p acc_b η_b) (by simp))
     (hall (p acc_y η_y) (by simp)) (hall (p acc_w η_w) (by simp)))) g honest).trans (h.trans (le_of_eq ?_))
   simp [p, add_assoc]

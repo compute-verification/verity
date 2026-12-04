@@ -1,6 +1,6 @@
 module
 
-public import Definitions.Model.Argument
+public import Definitions.Model.Goals
 public import Proofs.Core.Game
 public import Proofs.Core.Game.Draw
 public import Proofs.Core.Game.Prob
@@ -107,6 +107,7 @@ theorem Argument : Guarantees.Argument := by
 
 theorem Passes : Guarantees.Passes := by
   intro α C I P ps η
+  unfold Narrowing.Accepts
   induction ps with
   | nil =>
     intro _

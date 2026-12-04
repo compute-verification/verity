@@ -34,7 +34,8 @@ predicate on a computation alone, at public parameters, and none reads another.
 * `Circuits`: the sets in the cut bound's vocabulary, each a predicate on the developer's circuit: the declared
   gates are inference blocks, the undeclared gates are few, and `ℬ`, the training circuits of more than a count;
   with the calculator `macBound` and the statements `InferenceBounded` and `WorkAccounted`.
-* `Goals`: the goals beside soundness, as definitions: completeness, non-interference, efficiency and privacy.
+* `Goals`: the goals beside soundness, as definitions: completeness, with the rule that builds it for a list of
+  subprotocols, non-interference, efficiency and privacy.
 * `Secure`: the earlier route's statements, each at the clauses of `𝓗` it reads: at a count at least the bound
   (`Secure`, `TrainingBounded`); where work is all that is accounted for, at the compute rate alone
   (`WorkBounded`); and where the memory and bandwidth audits cover every window, at the other three

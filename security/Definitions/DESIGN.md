@@ -33,12 +33,12 @@ against each program (`Interaction.run`: the game with the program's messages pl
 amount cannot read the computation, since it is not in the output.
 
 The argument (`Verity.Guarantees.Argument`) is the protocol's soundness: a subprotocol that enforces `D`, where
-`𝓗 ∩ D ∩ ℬ = ∅`, has `Pr[b = 1 ∧ C ∈ 𝓗 ∩ ℬ] ≤ δ` for every program. Its dual (`Passes`) is completeness: a
-program each subprotocol rejects with some probability is rejected with at most their sum.
+`𝓗 ∩ D ∩ ℬ = ∅`, has `Pr[b = 1 ∧ C ∈ 𝓗 ∩ ℬ] ≤ δ` for every program.
 
 The other four goals are stated beside it (`Model/Goals.lean`), about the prover of a good workload. Completeness
 is over the same run: the prover's circuit is feasible and the verifier rejects with probability at most `η`
-(`Interaction.Feasible`, `Narrowing.Accepts`). Non-interference, efficiency and privacy are over the prover against
+(`Interaction.Feasible`, `Narrowing.Accepts`), and a program each subprotocol of a list accepts, the list accepts,
+with the `η`s added (`Guarantees.Passes`). Non-interference, efficiency and privacy are over the prover against
 arbitrary programs of the auditor (`Verity.Honest`, whose messages are the auditor's and whose coins are the
 prover's): the developer's output is the workload's; its circuit costs at most `(1 + γ)` times the workload's and
 `κ`; and one simulator, given one bit computed from the attester's view, produces the verifier's view of every
