@@ -4,6 +4,7 @@ public import Definitions.System.Run
 public import Proofs.Model.Argument
 public import Proofs.Model.Circuits
 public import Proofs.Model.Resources
+public import Proofs.Model.Witness
 public import Proofs.System.Policy
 public import Proofs.System.Proof
 public import Proofs.System.Accounting.Compute
@@ -33,6 +34,9 @@ attester's count on its links (`attested`), whose sets together bound what enter
 `OnsiteWipeSecure` is `OnsiteNoTraining` at the wipe's narrowing at each window (`WipeCarried`), whose set is the
 bound itself, and the same registration and count. `OnsiteLogSecure` and `OnsiteWipeLogSecure` are those two at the
 frame of one server, with registration's narrowing the log's (`RegistrationEnters`).
+
+`OnsiteNoTraining`'s premises hold together at the model's witness run (`OnsiteNoTraining_honest`): the server's
+memory bounds what it carries (`MemoryAccounted`) and its link what is delivered (`Limits`).
 -/
 
 @[expose] public section
@@ -262,3 +266,35 @@ theorem OnsiteWipeLogSecure : Guarantees.OnsiteWipeLogSecure := by
     (fun a ha => ⟨ha.1, fun _ j => ha.2 j⟩) (fun _ h => h) (le_of_eq (Fin.sum_univ_one _))
 
 end Slowdown.SecurityProofs
+
+namespace Slowdown.SecurityProofs.Witness
+
+open Verity ResourceAccounting Slowdown.Security Slowdown.Security.Witness
+
+/-- The run of no coin and no message whose one program computes `served`. -/
+abbrev idle : Interaction Unit (Computation Bool Unit) := ⟨.ret (), Unit, fun _ => PUnit.unit, fun _ _ => served⟩
+
+/-- A subprotocol whose set holds `served` enforces it at `idle`. -/
+theorem enforces_idle (p : Narrowing Unit (Computation Bool Unit)) (h : served ∈ p.enforced ()) :
+    p.Enforces idle := by
+  intro P
+  simp [Verity.Sound, Interaction.run, Game.against, h]
+
+/-- **`OnsiteNoTraining`'s honest lemma**: its premises hold together at a run. At `idle`, on the hardware
+`hw 1 1 1` over the frame's one window, the subprotocol that accepts every output and whose set is what the
+server's memory lets it carry, and the one whose set is what its link delivers, each enforce their set with no
+error, and `served` is within the latencies with every gate holding one bit. -/
+theorem OnsiteNoTraining_honest :
+    (∀ i j, (⟨fun _ => True, fun _ => CarriedAtMost frame i j ((hw 1 1 1).M (frame.server i)), 0⟩ :
+        Narrowing Unit (Computation Bool Unit)).Enforces idle) ∧
+      (∀ i j, (⟨fun _ => True, fun _ => (frame.delivered i j).OutsideAtMost Computation.registered
+          (linkCapacity (hw 1 1 1).ends (hw 1 1 1).β (frame.server i) * frame.len j), 0⟩ :
+        Narrowing Unit (Computation Bool Unit)).Enforces idle) ∧
+      served ∈ Causal (hw 1 1 1) ∩ Boolean := by
+  refine ⟨fun i j => enforces_idle _ ?_, fun i j => enforces_idle _ ?_, served_feasible.1, fun _ => rfl, by decide⟩
+  · have h := MemoryAccounted frame (hw 1 1 1) i j 0 (fun _ => Set.mem_univ _) served served_feasible.2.2.1
+      (Nat.zero_le _)
+    simpa using h
+  · exact atMost_subset_outsideAtMost _ _ _ ((Limits (hw 1 1 1) (frame.server i) _ _).2.2 served_feasible.2.2.2)
+
+end Slowdown.SecurityProofs.Witness
