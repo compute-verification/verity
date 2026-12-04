@@ -4,16 +4,18 @@ public import Definitions.System.Run
 public import Proofs.Model.Argument
 public import Proofs.Model.Secure
 public import Proofs.Model.Circuits
+public import Proofs.Model.Resources
 public import Proofs.System.Policy
 
 /-!
 # A run every subprotocol accepts is not prohibited: the proofs
 
 `SystemSecure` is the security argument (`Argument`) at the subprotocols together (`Composed`), with
-`TrainingBounded` as its exclusion, `WorkSecure` the same with `WorkBounded`, and `NoTraining` the same with
-`InferenceBounded` at the undeclared gates of `WorkAccounted`. `RemoteNoTraining` is `NoTraining` at the
-subprotocol for the declared circuit with the policy's check as its threshold, whose set gives the inference blocks
-but for `B c` gates (`PolicyInference`), and each window's audit at its threshold (`Thresholded`).
+`TrainingBounded` as its exclusion, and `WorkSecure` the same with `WorkBounded`. `RemoteNoTraining` is `Exhausted`
+at each window's work, with the compute rate its limit (`work_atMost`) and each window's audit its proof of use
+(`audit_enforces`); beside them the subprotocol for the declared circuit with the policy's check as its threshold,
+whose set gives the inference blocks but for `B c` gates (`PolicyInference`); and what a training circuit needs is
+`TrainingNeedsWork`.
 
 `OnsiteNoTraining` is the argument at each window's two subprotocols at their thresholds, with `BlocksBounded` as
 its exclusion at the windows as blocks (`ReadsAccounted`) and no gate in no block, so at any fan-in.
@@ -38,47 +40,39 @@ theorem WorkSecure : Guarantees.WorkSecure := by
     (Verity.SecurityProofs.Composed I ps henf)
     (fun a M hM hH => WorkBounded F (x_w a) hw tb sh (Y a) hOn hF (hY a) M hH (hD a M hM hH).1 (hD a M hM hH).2) P
 
-theorem NoTraining : Guarantees.NoTraining := by
-  intro L E _ α I ps F hw c k n f ω G x_w q b o Y hOn hω hq hb ho hY henf hD P
-  exact Verity.SecurityProofs.Argument I (Narrowing.all ps) (WorkWithin hw ∩ Priced ∩ FanInAtMost f)
-    (fun _ => TrainingCircuit F k ω q b o Y) (Verity.SecurityProofs.Composed I ps henf)
-    (fun a M hM hH => InferenceBounded F c k n f _ G ω q b o Y hω hq hb ho hY M (hD a M hM).1
-      (WorkAccounted F hw x_w hOn M hH.1.1 hH.1.2 (hD a M hM).2) hH.2) P
-
 theorem RemoteNoTraining : Guarantees.RemoteNoTraining := by
   classical
   intro L E _ α I F hw c k n f ω B x_w q b o Y declared proofs audit amount hOn hω hq hb ho hY hproofs htie haud hsub
     P
-  let th : Fin F.n × Fin F.cuts.J → Narrowing α (Computation L E) := fun w =>
-    (audit w.1 w.2).threshold (fun a => x_w w.1 w.2 ≤ amount w.1 w.2 a) (WorkAtLeast F w.1 w.2 (x_w w.1 w.2))
   let pol : Narrowing α (Computation L E) :=
     proofs.threshold (fun a => (declared a).n ≤ n ∧ (declared a).𝓘.IsCK (declared a) c k)
       (Inference F c k n (B * c))
-  let ps : List (Narrowing α (Computation L E)) := pol :: (Finset.univ.toList.map th)
-  have hth : ∀ w, th w ∈ ps := fun w =>
-    List.mem_cons_of_mem _ (List.mem_map.2 ⟨w, Finset.mem_toList.2 (Finset.mem_univ w), rfl⟩)
-  have henf : ∀ p ∈ ps, p.Enforces I := by
-    intro p hp
-    rcases List.mem_cons.1 hp with rfl | hp
-    · exact Verity.SecurityProofs.Thresholded I proofs _ _ hproofs fun a ha M hM =>
-        PolicyInference F c k n B (declared a) M ha.1 ha.2 (htie a hM)
-    · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
-      exact Verity.SecurityProofs.Thresholded I (audit w.1 w.2) _ _ (haud w.1 w.2) fun a ha M hM =>
-        ha.trans (hsub w.1 w.2 a hM)
-  have hD : ∀ a, ∀ M ∈ (Narrowing.all ps).enforced a,
-      M ∈ Inference F c k n (B * c) ∧ ∀ i j, M ∈ WorkAtLeast F i j (x_w i j) := fun a M hM =>
-    ⟨hM pol List.mem_cons_self, fun i j => hM _ (hth (i, j))⟩
-  have herr : (Narrowing.all ps).error = proofs.error + ∑ i, ∑ j, (audit i j).error := by
-    change ((pol :: (Finset.univ.toList.map th)).map (·.error)).sum = _
-    rw [List.map_cons, List.sum_cons, List.map_map, Finset.sum_map_toList, Fintype.sum_prod_type]
-    simp [pol, th, Narrowing.threshold]
-  refine (NoTraining I ps F hw c k n f ω (B * c) x_w q b o Y hOn hω hq hb ho hY henf hD P).mono
-    (fun a ha p hp => ?_)
-    (fun _ h => h) herr.le
-  rcases List.mem_cons.1 hp with rfl | hp
-  · exact ha.1
-  · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
-    exact ha.2 w.1 w.2
+  have hpol : pol.Enforces I := Verity.SecurityProofs.Thresholded I proofs _ _ hproofs fun a ha M hM =>
+    PolicyInference F c k n B (declared a) M ha.1 ha.2 (htie a hM)
+  have hlim : ∀ (a : α) (w : Fin F.n × Fin F.cuts.J),
+      (WorkWithin hw ∩ Priced ∩ FanInAtMost f) ∩ (Narrowing.all [pol]).enforced a ⊆
+        (F.work w.1 w.2).AtMost (hw.compute (F.server w.1) * F.len w.2) := fun a w M hM =>
+    work_atMost hw (hOn w.1) (F.cuts.τ w.2.castSucc) (F.cuts.τ w.2.succ) hM.1.1.1
+  have hneed : ∀ a, Needs (fun w : Fin F.n × Fin F.cuts.J => F.work w.1 w.2) (fun _ => Computation.declared)
+      (fun w => hw.compute (F.server w.1) * F.len w.2 - x_w w.1 w.2)
+      ((WorkWithin hw ∩ Priced ∩ FanInAtMost f) ∩ (Narrowing.all [pol]).enforced a)
+      (TrainingCircuit F k ω q b o Y) := fun a =>
+    Needs.mono (TrainingNeedsWork F c k n f ω (B * c) (fun i j => hw.compute (F.server i) * F.len j - x_w i j) q b
+      o Y hω hq hb ho hY) (fun _ => le_rfl) fun M hM => ⟨⟨hM.1.1.2, hM.1.2⟩, hM.2 pol List.mem_cons_self⟩
+  have herr : ([pol].map (·.error)).sum + ∑ w : Fin F.n × Fin F.cuts.J, (audit w.1 w.2).error =
+      proofs.error + ∑ i, ∑ j, (audit i j).error := by
+    rw [Fintype.sum_prod_type]
+    simp [pol, Narrowing.threshold]
+  refine (Exhausted I [pol] (fun w : Fin F.n × Fin F.cuts.J => F.work w.1 w.2) (fun _ => Computation.declared)
+    (fun w => (audit w.1 w.2).verdict) (fun w => amount w.1 w.2) (fun w => (audit w.1 w.2).error)
+    (fun w => hw.compute (F.server w.1) * F.len w.2) (fun w => x_w w.1 w.2)
+    (WorkWithin hw ∩ Priced ∩ FanInAtMost f) (fun _ => TrainingCircuit F k ω q b o Y) hlim
+    (fun p hp => by rw [List.mem_singleton.1 hp]; exact hpol)
+    (fun w => audit_enforces I (audit w.1 w.2) (F.work w.1 w.2) Computation.declared (amount w.1 w.2)
+      (haud w.1 w.2) fun a => (hsub w.1 w.2 a).trans (workAtLeast_eq F w.1 w.2 _).subset)
+    hneed P).mono (fun a ha => ⟨fun p hp => ?_, fun w => ha.2 w.1 w.2⟩) (fun _ h => h) herr.le
+  rw [List.mem_singleton.1 hp]
+  exact ha.1
 
 theorem OnsiteNoTraining : Guarantees.OnsiteNoTraining := by
   classical

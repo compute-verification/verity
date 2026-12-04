@@ -124,7 +124,7 @@ registered inputs its baseline (`Model/Circuits.lean`). Compute is counted in ga
 | `InBlocks F k n U` | all but at most `U` computed gates are at most `n` blocks, each reading at most `k` gates outside the registered inputs | either chain below; every chain ends here |
 | `Inference F c k n G` | the declared gates, but for at most `G` of them, are at most `n` blocks, each of at most `c` gates reading at most `k` gates outside the registered inputs | the policy and the proofs (`PolicyInference`), at `G = B c` |
 | `WorkAtLeast F i j x` | the declared gates do at least `x` work at window `(i, j)` | compute accounting |
-| `UndeclaredAtMost F U` | at most `U` computed gates are outside the declared ones | `WorkAccounted`, from `WorkWithin`, `Priced` and the work |
+| `UndeclaredAtMost F U` | at most `U` computed gates are outside the declared ones | `WorkAccounted`, from `Priced` and the work outside the declared circuit, which `WorkWithin` and the work leave (`OutsideBounded`) |
 | `WorkWithin hw` | each server's gates use at most `Φ` units of compute a tick | assumed, the data sheet |
 | `Priced` | every computed gate uses at least one unit | assumed |
 | `FanInAtMost f` | a gate reads at most `f` gates | assumed |
@@ -164,14 +164,16 @@ windows, a server between two cuts, and no gate is in none, so `R = 0`, no fan-i
 macBound(n J, k_S, ω, q, b, o, 0)        k_S = s + y        s = m − x_s where x_s bits of the registered inputs are held
 ~~~
 
-`NoTraining` is the argument at these sets, for any list of subprotocols over one run: where the enforced sets give
-`Inference F c k n G` and `WorkAtLeast` at each window's threshold, for every program the verifier accepts while
-the circuit is in `WorkWithin hw ∩ Priced ∩ FanInAtMost f` and in `TrainingCircuit` at `Y` with probability at most
-the errors added. `RemoteNoTraining` is it at one list: a subprotocol that enforces `DeclaredBut F d B`, that the
-computation's declared gates are the circuit `d` the developer declares, computed as `d` has them but for `B` of its
-proof blocks; the verifier's check of the policy on `d`; and at each window an audit that enforces `WorkAtLeast` at
-the amount the verifier reads, compared with the threshold `x_w`. Its error is theirs added, and its count is at
-`G = B c`. Neither reads anything of memory, of the links or of latency.
+`RemoteNoTraining` is the argument over the resources (`Exhausted`, `Model/Resources.lean`) at work. Each window's
+work is a resource: its limit is the compute rate, its proof of use an audit that enforces `WorkAtLeast` at the
+amount the verifier reads, compared with the threshold `x_w`, and what is left outside the declared circuit is the
+limit less the threshold (`OutsideBounded`). Beside the audits runs a subprotocol that enforces `DeclaredBut F d B`,
+that the computation's declared gates are the circuit `d` the developer declares, computed as `d` has them but for
+`B` of its proof blocks, with the verifier's check of the policy on `d`. What a training circuit needs is
+`TrainingNeedsWork`: where the declared circuit is inference blocks, a training circuit of more than `Y` MACs does
+more work outside it, at some window, than the limits leave. For every program the verifier accepts while the
+circuit is in `WorkWithin hw ∩ Priced ∩ FanInAtMost f` and in `TrainingCircuit` at `Y` with probability at most the
+errors added, at `G = B c`. It reads nothing of memory, of the links or of latency.
 
 `OnsiteNoTraining` is the argument at `ReadsAccounted`'s sets: at each window a subprotocol that enforces
 `CarriedAtMost` and one that enforces `DeliveredAtMost`, each at the amount the verifier reads, compared with the
@@ -239,9 +241,8 @@ a window whose verdict is not in has the amount zero is a choice of `x_w`, which
 | Memory, carried | `CarriedAtMost` | none | a memory wipe's guarantee, which is in its own game |
 | Policy | `Inference`, at `B c` gates left out | `PolicyInference` | a subprotocol that enforces `DeclaredBut`: the computation's declared gates are the circuit the developer declares, computed as it has them but for `B` proof blocks |
 
-`NoTraining` is the argument at any list of them, at the sets of the model above, `RemoteNoTraining` at the
-policy with the compute audit at each window, and `OnsiteNoTraining` at what each server carries in with the count
-at each window. `SystemSecure` is the argument
+`RemoteNoTraining` is the argument at the policy with the compute audit at each window, and `OnsiteNoTraining` at
+what each server carries in with the count at each window. `SystemSecure` is the argument
 at any list of them on the earlier route, with `TrainingBounded`: where each enforces its set, and a
 feasible computation in all of them has the amounts `x` and the shared amounts `sh`, for every program the verifier
 accepts while the computation is feasible and in `ℬ(Y)` with probability at most their errors added. `WorkSecure`
@@ -286,7 +287,7 @@ most `sh` with the declared circuit, and no premise of it gives `sh`.
 - **Witnesses of the model's statements.** `InferenceBounded` has its witnesses at a toy matmul of two MACs, which
   is a training circuit: its premises hold together, and it fails without the limit on the undeclared gates and
   without the charge for the declared gates left out. `WorkAccounted`, `MemoryAccounted`, `ReadsAccounted`,
-  `PolicyInference`, `NoTraining`, `AuditOver`, `ComputeWorkRun`, `RemoteNoTraining` and `OnsiteNoTraining` have no
+  `PolicyInference`, `TrainingNeedsWork`, `AuditOver`, `ComputeWorkRun`, `RemoteNoTraining` and `OnsiteNoTraining` have no
   instance at which their premises hold together and none at which one is dropped.
 - **Prices by word.** A training circuit's prices are one for each array of operand words. The cut bound holds with
   a price for each word, which no statement here states.

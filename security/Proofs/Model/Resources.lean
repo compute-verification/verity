@@ -9,15 +9,17 @@ public import Proofs.Slowdown.SecureWitness
 /-!
 # Resources: the proofs
 
-What a set of gates uses and what its complement uses add to what the computation uses (`used_add_compl`), which is
-`OutsideBounded`. The three quantities are the model's own: work is the priced sum over a region (`used_work`), bits held
-the width of a state (`used_held`) and bits delivered the widths read from outside at each tick (`used_delivered`),
-so `Limits` is the compute rate, memory and `delivered_le`, and the amounts of `Definitions.Model.Amounts` are the
-quantities at a window (`workAtLeast_eq`, `heldAtLeast_eq`, `deliveredAtLeast_eq`, `deliveredAtMost_eq`).
+What a set of gates uses and what its complement uses add to what the computation uses (`used_add_compl`), which
+is `OutsideBounded`. The three quantities are the model's own: work is the priced sum over a region (`used_work`),
+bits held the width of a state (`used_held`) and bits delivered the widths read from outside at each tick
+(`used_delivered`), so `Limits` is the compute rate, memory and `delivered_le`, and the amounts of
+`Definitions.Model.Amounts` are sets in the quantities at a window (`workAtLeast_eq`, `heldAtLeast_eq`,
+`registeredHeldAtLeast_eq`, `deliveredAtLeast_eq`, `deliveredAtMost_eq`).
 
 `Exhausted` is the argument (`Argument`) at the others with each audit at its threshold (`Thresholded`), together
-(`Composed`): a prohibited computation in every set needs more outside the declared circuit than `OutsideBounded`
-leaves it.
+(`Composed`): a prohibited computation in every set needs more outside a part than `OutsideBounded` leaves it.
+What the prohibited computations need passes to fewer computations and to smaller amounts (`Needs.mono`), and a
+subprotocol that enforces a set within the part's is a proof of use (`audit_enforces`).
 -/
 
 @[expose] public section
@@ -28,6 +30,8 @@ open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Finset S
   Slowdown.Security.Witness
 
 open scoped ENNReal
+
+universe v
 
 section Used
 
@@ -69,32 +73,35 @@ section Amounts
 variable {L E : Type*} (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
 
 theorem workAtLeast_eq (x : ℕ) :
-    (WorkAtLeast F i j x : Set (Computation L E)) =
-      (Quantity.work (F.server i) (F.cuts.τ j.castSucc) (F.cuts.τ j.succ)).DeclaredAtLeast x := by
+    (WorkAtLeast F i j x : Set (Computation L E)) = (F.work i j).AtLeast Computation.declared x := by
   ext M
   change _ ↔ x ≤ (Quantity.work (F.server i) (F.cuts.τ j.castSucc) (F.cuts.τ j.succ)).used M M.declared
   rw [used_work]
   rfl
 
 theorem heldAtLeast_eq (x : ℕ) :
-    (HeldAtLeast F i j x : Set (Computation L E)) =
-      (Quantity.held (F.server i) (F.cuts.τ j.castSucc)).DeclaredAtLeast x := by
+    (HeldAtLeast F i j x : Set (Computation L E)) = (F.held i j).AtLeast Computation.declared x := by
   ext M
   change _ ↔ x ≤ (Quantity.held (F.server i) (F.cuts.τ j.castSucc)).used M M.declared
   rw [used_held]
   rfl
 
+theorem registeredHeldAtLeast_eq (x : ℕ) :
+    (RegisteredHeldAtLeast F i j x : Set (Computation L E)) = (F.held i j).AtLeast Computation.registered x := by
+  ext M
+  change _ ↔ x ≤ (Quantity.held (F.server i) (F.cuts.τ j.castSucc)).used M M.registered
+  rw [used_held]
+  rfl
+
 theorem deliveredAtLeast_eq [DecidableEq L] (x : ℕ) :
-    (DeliveredAtLeast F i j x : Set (Computation L E)) =
-      (Quantity.delivered (F.server i) (F.cuts.τ j.castSucc) (F.cuts.τ j.succ)).DeclaredAtLeast x := by
+    (DeliveredAtLeast F i j x : Set (Computation L E)) = (F.delivered i j).AtLeast Computation.declared x := by
   ext M
   change _ ↔ x ≤ (Quantity.delivered (F.server i) (F.cuts.τ j.castSucc) (F.cuts.τ j.succ)).used M M.declared
   rw [used_delivered]
   rfl
 
 theorem deliveredAtMost_eq [DecidableEq L] (y : ℕ) :
-    (DeliveredAtMost F i j y : Set (Computation L E)) =
-      (Quantity.delivered (F.server i) (F.cuts.τ j.castSucc) (F.cuts.τ j.succ)).AtMost y := by
+    (DeliveredAtMost F i j y : Set (Computation L E)) = (F.delivered i j).AtMost y := by
   ext M
   change _ ↔ (Quantity.delivered (F.server i) (F.cuts.τ j.castSucc) (F.cuts.τ j.succ)).used M univ ≤ y
   rw [used_delivered]
@@ -102,23 +109,44 @@ theorem deliveredAtMost_eq [DecidableEq L] (y : ℕ) :
 
 end Amounts
 
+theorem Needs.mono {L E : Type*} {ι : Type*} {q : ι → Quantity L E} {S : ι → Part L E} {Z Z' : ι → ℕ}
+    {D D' B : Set (Computation L E)} (h : Needs q S Z' D' B) (hZ : ∀ k, Z k ≤ Z' k) (hD : D ⊆ D') :
+    Needs q S Z D B := by
+  intro M hM
+  obtain ⟨k, hk⟩ := h M ⟨hD hM.1, hM.2⟩
+  exact ⟨k, fun hle => hk (le_trans (show (q k).used M (S k M)ᶜ ≤ Z k from hle) (hZ k))⟩
+
+/-- A subprotocol that enforces a set within "the part uses at least the amount" is a proof of use. -/
+theorem audit_enforces {L E : Type*} {α : Type} (I : Interaction.{_, v} α (Computation L E))
+    (p : Narrowing α (Computation L E)) (q : Quantity L E) (S : Part L E) (amount : α → ℕ) (h : p.Enforces I)
+    (hsub : ∀ a, p.enforced a ⊆ q.AtLeast S (amount a)) : (q.audit S p.verdict amount p.error).Enforces I :=
+  fun P => (h P).mono (fun _ ha => ha) (fun a ha => hsub a ha) le_rfl
+
 theorem OutsideBounded : Guarantees.OutsideBounded := by
-  intro L E q Y X M hM
+  intro L E q S Y X M hM
   have hY : q.used M univ ≤ Y := hM.1
-  have hX : X ≤ q.used M M.declared := hM.2
-  have h := used_add_compl q M M.declared
-  change q.used M M.declaredᶜ ≤ Y - X
+  have hX : X ≤ q.used M (S M) := hM.2
+  have h := used_add_compl q M (S M)
+  change q.used M (S M)ᶜ ≤ Y - X
   omega
+
+theorem work_atMost {L E : Type*} (hw : Hardware L E) {X : Finset L} (hX : X ∈ hw.units) (a b : ℕ) :
+    WorkWithin hw ⊆ (Quantity.work X a b).AtMost (hw.compute X * (b - a)) := by
+  intro M hM
+  change (Quantity.work X a b).used M univ ≤ _
+  rw [used_work, inter_univ]
+  exact hM X hX a b
+
+theorem held_atMost {L E : Type*} (hw : Hardware L E) {X : Finset L} (hX : X ∈ hw.units) (t : ℕ) :
+    HeldWithin hw ⊆ (Quantity.held X t).AtMost (hw.M X) := by
+  intro M hM
+  change (Quantity.held X t).used M univ ≤ _
+  rw [used_held, inter_univ]
+  exact hM X hX t
 
 theorem Limits : Guarantees.Limits := by
   intro L E _ _ hw X a b
-  refine ⟨fun hX M hM => ?_, fun hX M hM => ?_, fun M hM => ?_⟩
-  · change (Quantity.work X a b).used M univ ≤ _
-    rw [used_work, inter_univ]
-    exact hM X hX a b
-  · change (Quantity.held X a).used M univ ≤ _
-    rw [used_held, inter_univ]
-    exact hM X hX a
+  refine ⟨fun hX => work_atMost hw hX a b, fun hX => held_atMost hw hX a, fun M hM => ?_⟩
   · change (Quantity.delivered X a b).used M univ ≤ _
     rw [used_delivered]
     simp only [inter_univ]
@@ -127,9 +155,10 @@ theorem Limits : Guarantees.Limits := by
 
 theorem Exhausted : Guarantees.Exhausted := by
   classical
-  intro L E α ι _ I others q verdict amount δ Y X H B hlim hoth haud hneed P
+  intro L E α ι _ I others q S verdict amount δ Y X H B hlim hoth haud hneed P
   let th : ι → Narrowing α (Computation L E) := fun k =>
-    ((q k).audit (verdict k) (amount k) (δ k)).threshold (fun a => X k ≤ amount k a) ((q k).DeclaredAtLeast (X k))
+    ((q k).audit (S k) (verdict k) (amount k) (δ k)).threshold (fun a => X k ≤ amount k a)
+      ((q k).AtLeast (S k) (X k))
   let ps : List (Narrowing α (Computation L E)) := others ++ Finset.univ.toList.map th
   have hth : ∀ k, th k ∈ ps := fun k =>
     List.mem_append_right _ (List.mem_map.2 ⟨k, Finset.mem_toList.2 (Finset.mem_univ k), rfl⟩)
@@ -145,8 +174,9 @@ theorem Exhausted : Guarantees.Exhausted := by
     rfl
   have hex : ∀ a, ∀ M ∈ (Narrowing.all ps).enforced a, M ∈ H → M ∉ B a := by
     intro a M hM hH hB
-    obtain ⟨k, hk⟩ := hneed a M ⟨⟨hH, fun p hp => hM p (List.mem_append_left _ hp)⟩, hB⟩
-    exact hk (OutsideBounded (q k) (Y k) (X k) ⟨hlim k hH, hM _ (hth k)⟩)
+    have hoth' : M ∈ (Narrowing.all others).enforced a := fun p hp => hM p (List.mem_append_left _ hp)
+    obtain ⟨k, hk⟩ := hneed a M ⟨⟨hH, hoth'⟩, hB⟩
+    exact hk (OutsideBounded (q k) (S k) (Y k) (X k) ⟨hlim a k ⟨hH, hoth'⟩, hM _ (hth k)⟩)
   refine (Verity.SecurityProofs.Argument I (Narrowing.all ps) H B (Verity.SecurityProofs.Composed I ps henf) hex
     P).mono (fun a ha p hp => ?_) (fun _ h => h) herr.le
   rcases List.mem_append.1 hp with hp | hp

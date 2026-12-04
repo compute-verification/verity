@@ -26,9 +26,9 @@ give is `Definitions.Model`'s.
 * `Policy`: the policy's check of the circuit the developer declares, with no error, and the set that ties that
   circuit to the computation (`DeclaredBut`: computed as declared but for `B` proof blocks); the two give the
   model's inference blocks but for `B c` gates (`PolicyInference`).
-* `Run`: a run every subprotocol accepts is no training circuit, outside their errors added, at any list of
-  subprotocols (`NoTraining`), at the policy with an audit of work at each window (`RemoteNoTraining`) and at
-  what each server carries in with the count at each window (`OnsiteNoTraining`); the
+* `Run`: a run every subprotocol accepts is no training circuit, outside their errors added, at the policy with an
+  audit of work at each window (`RemoteNoTraining`) and at what each server carries in with the count at each
+  window (`OnsiteNoTraining`); the
   earlier route's statement at any list (`SystemSecure`); `WorkSecure` is that with no memory audit and no
   attester, and `RunAccounted` and `RunSecure` the form with one slot for each amount at each window.
 

@@ -4,6 +4,7 @@ public import Definitions.Model.Circuits
 public import Proofs.Slowdown.CutCharged
 public import Proofs.Slowdown.Secure
 public import Proofs.Slowdown.CutWitness
+public import Proofs.Model.Resources
 
 /-!
 # Inference circuits and training circuits: the proofs
@@ -17,8 +18,9 @@ is then at most `n (k + F α) + R + p √N` at `O ≤ o N` (`count_le`), and a n
 `((p + √(p² + 4 s)) / 2)²` (`le_of_le_add_mul_sqrt`). `InferenceBounded` is it at the declared blocks, the gates
 in none the undeclared gates and the declared gates left out (`inference_inBlocks`).
 
-`WorkAccounted`: every computed gate of the developer's circuit is in a window, each window's undeclared gates are
-at most their work, and their work is at most what the compute rate leaves beside the declared gates' (`work_outside`).
+`WorkAccounted`: every computed gate of the developer's circuit is in a window, and each window's undeclared gates
+are at most their work, the work outside the declared circuit there (`used_work`). `TrainingNeedsWork` is
+`InferenceBounded` read the other way, at the undeclared gates of `WorkAccounted`.
 
 `MemoryAccounted` is `state_outside` at the registered inputs. `ReadsAccounted`: the windows are pairwise disjoint
 and hold every computed gate of the developer's circuit; what a window reads there is what it reads in the actual
@@ -324,7 +326,7 @@ theorem InferenceBounded : Guarantees.InferenceBounded := by
   exact BlocksBounded F k n f (U + G) ω q b o Y hω hq hb ho hY M (inference_inBlocks F hI hU) hf
 
 theorem WorkAccounted : Guarantees.WorkAccounted := by
-  intro L E _ F hw x_w hOn M hW hP hx
+  intro L E _ F Z M hP hZ
   change (M.undeclared F).card ≤ _
   have hsub : M.undeclared F ⊆ (univ : Finset (Fin F.n)).biUnion fun i =>
       (univ : Finset (Fin F.cuts.J)).biUnion fun j => M.window F i j \ M.declared := by
@@ -339,18 +341,29 @@ theorem WorkAccounted : Guarantees.WorkAccounted := by
     obtain ⟨j, hj⟩ := cuts_exists_mem F.cuts (Set.mem_Iio.1 htg)
     exact mem_biUnion.2 ⟨i, mem_univ _, mem_biUnion.2 ⟨j, mem_univ _,
       mem_sdiff.2 ⟨(mem_region M.run.A).2 ⟨hcomp, hi, hj⟩, hgd⟩⟩⟩
-  have hwin : ∀ i j, (M.window F i j \ M.declared).card ≤ hw.compute (F.server i) * F.len j - x_w i j := by
+  have hwin : ∀ i j, (M.window F i j \ M.declared).card ≤ Z i j := by
     intro i j
     have h1 : (M.window F i j \ M.declared).card ≤ M.run.A.work M.usage.π (M.window F i j \ M.declared) := by
       unfold Placed.work
       calc (M.window F i j \ M.declared).card = ∑ _g ∈ M.window F i j \ M.declared, 1 := by simp
         _ ≤ ∑ g ∈ M.window F i j \ M.declared, M.usage.π g := sum_le_sum fun g hg =>
             hP g ((mem_region M.run.A).1 (mem_sdiff.1 hg).1).1
-    exact h1.trans (work_outside M.run.A hW (hOn i) _ _ M.declared (hx i j))
+    have h2 : (F.work i j).used M M.declaredᶜ ≤ Z i j := hZ i j
+    have h3 : (F.work i j).used M M.declaredᶜ = M.run.A.work M.usage.π (M.window F i j \ M.declared) := by
+      rw [sdiff_eq_inter_compl]
+      exact used_work _ _ _ M _
+    exact h1.trans (h3 ▸ h2)
   calc (M.undeclared F).card ≤ _ := card_le_card hsub
     _ ≤ ∑ i, ((univ : Finset (Fin F.cuts.J)).biUnion fun j => M.window F i j \ M.declared).card := card_biUnion_le
     _ ≤ ∑ i, ∑ j, (M.window F i j \ M.declared).card := sum_le_sum fun i _ => card_biUnion_le
-    _ ≤ F.undeclaredWork hw x_w := sum_le_sum fun i _ => sum_le_sum fun j _ => hwin i j
+    _ ≤ ∑ i, ∑ j, Z i j := sum_le_sum fun i _ => sum_le_sum fun j _ => hwin i j
+
+theorem TrainingNeedsWork : Guarantees.TrainingNeedsWork := by
+  intro L E _ F c k n f ω G Z q b o Y hω hq hb ho hY M hM
+  obtain ⟨⟨⟨hP, hf⟩, hI⟩, hT⟩ := hM
+  by_contra hno
+  exact InferenceBounded F c k n f _ G ω q b o Y hω hq hb ho hY M hI
+    (WorkAccounted F Z M hP fun i j => not_not.1 fun h => hno ⟨(i, j), h⟩) hf hT
 
 theorem MemoryAccounted : Guarantees.MemoryAccounted := by
   intro L E _ F hw i j x_s hOn M hMem hx

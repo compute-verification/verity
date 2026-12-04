@@ -2,6 +2,7 @@ module
 
 public import Definitions.Model.Amounts
 public import Definitions.Model.Hardware
+public import Definitions.Model.Resources
 public import Definitions.Assumptions.Cut
 public import Definitions.Slowdown.Cut.Toy
 
@@ -19,8 +20,9 @@ developer's circuit: what its servers did over the frame's ticks, with the regis
   It is "an inference circuit" said of the declared part of the developer's circuit (`Computation.declaredGates`)
   less the `G` gates the proofs leave out, the rest being what `UndeclaredAtMost` counts.
 * `UndeclaredAtMost F U`, what compute accounting gives: at most `U` of the circuit's computed gates are outside
-  the declared ones. `Frame.undeclaredWork` is the `U` the amounts of work give on a hardware: at each window, what
-  its server's compute leaves beside the work accounted for.
+  the declared ones, where the work outside the declared circuit is at most `U` over the windows (`WorkAccounted`).
+  `Frame.undeclaredWork` is the `U` the amounts of work give on a hardware: at each window, what its server's
+  compute leaves beside the work accounted for.
 * `TrainingCircuit F k ω q b o Y`, the prohibited set: the circuit is a `(k, q, ω, b)`-training circuit, a matmul
   structure whose operands are hard ((H) at `k`), whose exports are wide ((E) at `b`), no `ω + 1` of whose arrays
   are pairwise multiplied and each multiplied pair of which costs at least `q`, of more than `Y` MACs with at most
@@ -37,6 +39,10 @@ declared blocks are the blocks and the undeclared gates and the declared gates l
 block: it reads outside the registered inputs at most what its server carries across the cut that opens it and
 what is delivered to it (`ReadsAccounted`), and a server that holds `x_s` bits of the registered inputs carries at
 most its memory less `x_s` outside them (`MemoryAccounted`).
+
+Each chain says what a training circuit needs outside what is accounted for (`Needs`), which is what the argument
+over the resources reads (`Exhausted`). `TrainingNeedsWork`: where the declared circuit is inference blocks, a
+training circuit does more work outside it, at some window, than any amounts whose sum the bound allows.
 
 `macBound` is the calculator: the most MACs of a training circuit that `n` inference blocks hold with `R` more
 unaccounted for, `((p + √(p² + 4 (n (k + F α) + R))) / 2)²` at `p = F (k/2) √(n o / q)` and `F = √(2 (1 − 1/ω))`,
@@ -208,13 +214,26 @@ def InferenceBounded_nontrivial_excepted : Prop :=
     ToyRun.computation Finset.univ ∈ FanInAtMost 2 ∧
     ToyRun.computation Finset.univ ∈ TrainingCircuit ToyRun.frame 2 2 1 1 1 1
 
-/-- **The work accounted for bounds the undeclared gates.** On a hardware `hw` the frame's servers are locations
-of, a computation within the compute rate, every computed gate using at least one unit, whose declared gates do at
-least `x_w i j` work at each window `(i, j)`, has at most `F.undeclaredWork hw x_w` undeclared gates. -/
+/-- **The work outside the declared circuit bounds the undeclared gates.** A computation every computed gate of
+which uses at least one unit, and which does at most `Z i j` work outside the declared circuit at each window
+`(i, j)`, has at most `∑ i j, Z i j` undeclared gates. -/
 def WorkAccounted : Prop :=
-  ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (hw : Hardware L E) (x_w : Fin F.n → Fin F.cuts.J → ℕ), F.On hw →
-    ∀ M : Computation L E, M ∈ WorkWithin hw → M ∈ Priced → (∀ i j, M ∈ WorkAtLeast F i j (x_w i j)) →
-      M ∈ UndeclaredAtMost F (F.undeclaredWork hw x_w)
+  ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (Z : Fin F.n → Fin F.cuts.J → ℕ) (M : Computation L E),
+    M ∈ Priced → (∀ i j, M ∈ (F.work i j).OutsideAtMost Computation.declared (Z i j)) →
+    M ∈ UndeclaredAtMost F (∑ i, ∑ j, Z i j)
+
+/-- **A training circuit needs work outside an inference circuit.** Among the computations every computed gate of
+which uses at least one unit and reads at most `f` gates, and whose declared gates, but for `G` of them, are at
+most `n` `(c, k)`-inference blocks, a `(k, q, ω, b)`-training circuit of more than `Y` MACs does more than `Z i j`
+work outside the declared circuit at some window `(i, j)`: for every `Z` and every `Y` at least `macBound` at the
+`R` of `∑ i j, Z i j + G` gates (`unaccountedMacs`). What the training circuit shares with the declared circuit is
+in the bound: `n` inference blocks hold at most `macBound n k ω q b o 0` of its MACs. -/
+def TrainingNeedsWork : Prop :=
+  ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (c k n f ω G : ℕ) (Z : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ),
+    0 < ω → 0 < q → 0 < b → 0 ≤ o →
+    macBound n k ω q b o (unaccountedMacs n k f (∑ i, ∑ j, Z i j + G) ω q b) ≤ Y →
+    Needs (fun w : Fin F.n × Fin F.cuts.J => F.work w.1 w.2) (fun _ => Computation.declared) (fun w => Z w.1 w.2)
+      (Priced ∩ FanInAtMost f ∩ Inference F c k n G : Set (Computation L E)) (TrainingCircuit F k ω q b o Y)
 
 /-- **The registered inputs held bound what a server carries in.** On a hardware `hw` the frame's servers are
 locations of, a computation within memory whose server `i` holds at least `x_s` bits of the registered inputs at
