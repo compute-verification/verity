@@ -2,7 +2,7 @@ module
 
 public import Definitions.Model.Goals
 public import Proofs.Core.Game
-public import Proofs.Core.Game.Draw
+public import Proofs.Core.Game.Flip
 public import Proofs.Core.Game.Prob
 
 /-!

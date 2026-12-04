@@ -167,10 +167,10 @@ P = "security/Proofs/"
 #: The declarations that are the canonical by a theorem, ``key: (concept, the theorem's key)``: the theorem, of the proofs
 #: tree, states the declaration as the canonical at a special case. A declaration under any name is a hit at its key here.
 BRIDGES: dict[str, tuple[str, str]] = {
-    f"{CORE}Game.lean::Verity.Game.prCoin": ("Probability", f"{P}Core/Game/Draw.lean::Verity.Game.prob_draw"),
-    f"{CORE}Uniform.lean::Claims.prUniform": ("Probability", f"{P}Core/Game/Draw.lean::Verity.Game.prUniform_eq_toReal_value"),
-    f"{CORE}Uniform.lean::Claims.Pr": ("Probability", f"{P}Core/Game/Draw.lean::Verity.Game.pr_eq_toReal_value"),
-    f"{CORE}Interaction.lean::Claims.Finder.Pr": ("Probability", f"{P}Core/Game/Draw.lean::Claims.Finder.pr_eq_toReal_value"),
+    f"{CORE}Game.lean::Verity.Game.prCoin": ("Probability", f"{P}Core/Game/Flip.lean::Verity.Game.prob_flip"),
+    f"{CORE}Uniform.lean::Claims.prUniform": ("Probability", f"{P}Core/Game/Flip.lean::Verity.Game.prUniform_eq_toReal_value"),
+    f"{CORE}Uniform.lean::Claims.Pr": ("Probability", f"{P}Core/Game/Flip.lean::Verity.Game.pr_eq_toReal_value"),
+    f"{CORE}Interaction.lean::Claims.Finder.Pr": ("Probability", f"{P}Core/Game/Flip.lean::Claims.Finder.pr_eq_toReal_value"),
     f"{D}Hash/Assumptions.lean::Hash.Assumptions.LmsForger.Pr":
         ("Probability", f"{P}Hash/Forger.lean::Hash.Assumptions.LmsForger.pr_eq_toReal_value"),
     f"{P}Pous/Chain/Flat.lean::LazyPerm.prob": ("Probability", f"{P}Pous/Chain/Flat.lean::Pous.P3Concrete.pr_eq_prob"),
@@ -181,9 +181,9 @@ BRIDGES: dict[str, tuple[str, str]] = {
     f"{P}Flock/Soundness/Discharge/ZkCoins/Basic.lean::FlockSoundness.Discharge.ZkCoins.TGame.pr":
         ("Probability", f"{P}Flock/Soundness/Discharge/ZkCoins/Basic.lean::FlockSoundness.Discharge.ZkCoins.TGame.pr_eq_prob"),
     f"{D}Compose/JointPeriod.lean::ResourceAccounting.PeriodRun.Sound":
-        ("Sound", f"{P}Compose/JointPeriodDraw.lean::ResourceAccounting.PeriodRun.sound_iff_draw"),
+        ("Sound", f"{P}Compose/MonitoringPeriodFlip.lean::ResourceAccounting.PeriodRun.sound_iff_flip"),
     f"{D}Pouw/Confidence.lean::ResourceAccounting.Sound":
-        ("Sound", f"{P}ResourceAccounting/Actual/ConfidenceDraw.lean::ResourceAccounting.sound_iff_draw"),
+        ("Sound", f"{P}ResourceAccounting/Actual/ConfidenceFlip.lean::ResourceAccounting.sound_iff_flip"),
 }
 
 RA, RA_PY = "verity/protocols/accounting/memory/poub/verifier/lean/Poub/", "verity/protocols/accounting/memory/poub/verifier/audit.py"
