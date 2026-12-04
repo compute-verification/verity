@@ -15,6 +15,9 @@ account read from device memory on that run (`Audited.work`).
 
 * `ComputeWork`: the audit enforces that with the error of its per-run guarantee on the priced sum
   (`ResourceAccounting.Run.ComputeSoundPerRunPriced`), whatever audit has that guarantee.
+* `ComputeWorkRun`: the same over a run with messages (`Verity.Interaction`), the audit a verdict and an amount read
+  off the verifier's output, where the run against each program is an audited run with that guarantee
+  (`AuditOver`).
 * `PouwWork`: Pearl-C's audit does, from the gap property per coin (`Pouw.PearlC.GGapPerCoin`), at the certificate
   `(1 − g) (1 − ε_s) ∑ W_ref` and the error `(1 − ε_s)^t + δ(q, N)`, `t` the tickets and `q` the device's oracle
   queries over the window.
@@ -42,6 +45,8 @@ namespace Slowdown.Guarantees
 
 open Verity ResourceAccounting Slowdown.Security
 
+universe v
+
 /-- **The compute audit enforces work.** The window `(i, j)` is the compute audit's window `[a, a + n)` on the device
 `chip ∪ mem`, the declared circuit's gates are those of an account `res` the compute audit charges, and the pricing
 is the compute audit's price `pc` on each op class and nothing on a gate of none. Where the compute audit has its
@@ -56,6 +61,29 @@ def ComputeWork : Prop :=
     (∀ ω g, (au.run ω).A.x g ∈ au.chip ∪ au.mem → (au.usage ω).π g = (au.cls ω g).elim 0 pc) →
     au.audit.ComputeSoundPerRunPriced pc pRead W ε →
     (au.work F i j pRead W ε).Enforces (au.interaction res)
+
+/-- **The compute audit enforces work, over a run.** At the verifier's output `a` the audit of window `(i, j)` has
+the verdict `verdict a` and reads the amount `amount a`. Where for every program `P` the run against it is an
+audited run `au` (its coins the run's, its computation `P`'s circuit), with `ComputeWork`'s premises on it and the
+compute audit's per-run guarantee at certificate `W`, read price `pRead` and error `ε`, which accepts wherever the
+verifier's verdict does and whose amount `⌈W − pRead · read⌉` is at least the verifier's, the audit enforces
+`WorkAtLeast` at the amount the verifier reads, with error `ε`, in the run. -/
+def ComputeWorkRun : Prop :=
+  ∀ {L : Type*} {E α₀ : Type} [DecidableEq L] (I : Interaction.{_, v} α₀ (Computation L E)) (F : Frame L)
+    (i : Fin F.n) (j : Fin F.cuts.J) (verdict : α₀ → Prop) (amount : α₀ → ℕ) (ε : ℝ),
+    (∀ P, ∃ (ι α ΩW ΩQ ΩS : Type) (_ : Fintype α) (_ : DecidableEq α) (_ : Fintype ΩW) (_ : Fintype ΩQ)
+        (_ : Fintype ΩS) (_ : Nonempty ΩW) (_ : Nonempty ΩQ) (_ : Nonempty ΩS) (d : Device ι)
+        (au : Audited L E d α ΩW ΩQ ΩS) (out : ΩW × ΩQ × ΩS → α₀) (res : Resource) (a n : ℕ) (pc : Price)
+        (pRead W : ℝ),
+        I.AtCoins P out ∧ (∀ ω, I.circuit P (out ω) = au.computation res ω) ∧
+          (∀ ω, verdict (out ω) → au.audit.accepts .compute ω) ∧
+          (∀ ω, amount (out ω) ≤ ⌈W - pRead * au.audit.pouwRead ω⌉₊) ∧
+          au.audit.acct res = au.audit.acct .compute ∧ F.server i = au.chip ∪ au.mem ∧
+          au.audit.win .compute = ⟨a, n⟩ ∧ F.span j = Set.Ico a (a + n) ∧
+          (∀ ω g, (au.run ω).A.x g ∈ au.chip ∪ au.mem → (au.usage ω).π g = (au.cls ω g).elim 0 pc) ∧
+          au.audit.ComputeSoundPerRunPriced pc pRead W ε) →
+      (⟨verdict, fun a => WorkAtLeast F i j (amount a), ENNReal.ofReal ε⟩ :
+        Narrowing α₀ (Computation L E)).Enforces I
 
 /-- **PoUW enforces work.** `ComputeWork` at Pearl-C's audit with `t` tickets weighted by `w`: on a cost model `CM`
 of nonnegative cost with the gap property per coin at gap `g` and failure `δ`, a workload `U` in its domain whose

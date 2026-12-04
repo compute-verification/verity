@@ -89,11 +89,11 @@ enforces `D` with error `ε`, accepting wherever the verifier's verdict does, wi
 most its error, `p` enforces its set in the run. -/
 def AuditOver : Prop :=
   ∀ {L : Type*} {E α₀ : Type} (I : Interaction.{_, v} α₀ (Computation L E)) (p : Narrowing α₀ (Computation L E))
-    (aud res : Resource),
+    (aud : Resource),
     (∀ P, ∃ (ι α ΩW ΩQ ΩS : Type) (_ : Fintype α) (_ : DecidableEq α) (_ : Fintype ΩW) (_ : Fintype ΩQ)
         (_ : Fintype ΩS) (_ : Nonempty ΩW) (_ : Nonempty ΩQ) (_ : Nonempty ΩS) (d : Device ι)
-        (au : Audited L E d α ΩW ΩQ ΩS) (out : ΩW × ΩQ × ΩS → α₀) (D : ΩW × ΩQ × ΩS → Set (Computation L E))
-        (ε : ℝ),
+        (au : Audited L E d α ΩW ΩQ ΩS) (out : ΩW × ΩQ × ΩS → α₀) (res : Resource)
+        (D : ΩW × ΩQ × ΩS → Set (Computation L E)) (ε : ℝ),
         I.AtCoins P out ∧ (∀ ω, I.circuit P (out ω) = au.computation res ω) ∧
           (∀ ω, p.verdict (out ω) → au.audit.accepts aud ω) ∧ (∀ ω, D ω ⊆ p.enforced (out ω)) ∧
           ENNReal.ofReal ε ≤ p.error ∧ (au.narrowing aud D ε).Enforces (au.interaction res)) →

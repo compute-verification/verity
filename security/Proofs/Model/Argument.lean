@@ -13,8 +13,8 @@ that is sound against every strategy is sound against every program (`Interactio
 coins alone enforcing a set is soundness at the coins (`enforces_coins_iff`). `Composed` is `sound_all`, by
 induction on the list with `SoundAnd` at each step, at the run against each program; `Stands` is `SoundAnd` at the
 outer verdict and "where the inner verdict accepts, the circuit is in the set"; `Sampled` is `SoundBind` over the
-commitment and, at the sample's coin, the miss probability of the bad units beside the check's error; `Fixed` is the run's value read at the
-program's coins; `Argument` is `Sound.mono`; and `Passes` is the union bound.
+commitment and, at the sample's coin, the miss probability of the bad units beside the check's error; `Fixed` is
+the run's value read at the program's coins; `Argument` is `Sound.mono`; and `Passes` is the union bound.
 -/
 
 @[expose] public section
