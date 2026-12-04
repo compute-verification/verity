@@ -44,7 +44,7 @@ Each chain says what a training circuit needs outside what is accounted for (`Ne
 over the resources reads (`Exhausted`). `TrainingNeedsWork`: where the declared circuit is inference blocks, a
 training circuit does more work outside it, at some window, than any amounts whose sum the bound allows.
 `TrainingNeedsReads`: a training circuit carries more than `s` bits outside the registered inputs into some window,
-or is delivered more than `y` bits in one.
+or is delivered more than `y` bits outside them in one.
 
 `macBound` is the calculator: the most MACs of a training circuit that `n` inference blocks hold with `R` more
 unaccounted for, `((p + √(p² + 4 (n (k + F α) + R))) / 2)²` at `p = F (k/2) √(n o / q)` and `F = √(2 (1 − 1/ω))`,
@@ -240,14 +240,14 @@ def TrainingNeedsWork : Prop :=
 /-- **A training circuit needs space outside the registered inputs, or bandwidth.** Among the computations within
 the latencies of `hw`, every gate holding one bit, a `(s + y, q, ω, b)`-training circuit of more than `Y` MACs
 carries more than `s` bits outside the registered inputs across the cut that opens some window, or is delivered
-more than `y` bits in some window: for every `Y` at least `macBound` at the frame's `n J` windows as blocks. The
-registered inputs are what the training circuit shares with the fixed program, read freely. -/
+more than `y` bits outside them in some window: for every `Y` at least `macBound` at the frame's `n J` windows as
+blocks. The registered inputs are what the training circuit shares with the fixed program, read freely. -/
 def TrainingNeedsReads : Prop :=
   ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (hw : Hardware L E) (ω s y : ℕ) (q b o Y : ℝ),
     0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y →
     Needs (ι := (Fin F.n × Fin F.cuts.J) ⊕ (Fin F.n × Fin F.cuts.J))
       (Sum.elim (fun w => F.carried w.1 w.2) fun w => F.delivered w.1 w.2)
-      (Sum.elim (fun _ => Computation.registered) fun _ _ => ∅) (Sum.elim (fun _ => s) fun _ => y)
+      (fun _ => Computation.registered) (Sum.elim (fun _ => s) fun _ => y)
       (Causal hw ∩ Boolean : Set (Computation L E)) (TrainingCircuit F (s + y) ω q b o Y)
 
 /-- **The registered inputs held bound what a server carries in.** On a hardware `hw` the frame's servers are
@@ -260,13 +260,14 @@ def MemoryAccounted : Prop :=
 
 /-- **What a server carries in and what is delivered to it bound what its windows read.** A computation within the
 latencies of `hw`, every gate holding one bit, whose servers carry at most `s` bits outside the registered inputs
-across each cut and are delivered at most `y` bits in each window, has the windows as its blocks: every computed
-gate of the developer's circuit is in one of the `F.n * F.cuts.J` windows, and a window reads at most `s + y` gates
-outside the registered inputs. -/
+across each cut and are delivered at most `y` bits outside them in each window, has the windows as its blocks:
+every computed gate of the developer's circuit is in one of the `F.n * F.cuts.J` windows, and a window reads at most
+`s + y` gates outside the registered inputs. -/
 def ReadsAccounted : Prop :=
   ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (hw : Hardware L E) (s y : ℕ),
     ∀ M : Computation L E, M ∈ Causal hw → M ∈ Boolean →
-      (∀ i j, M ∈ CarriedAtMost F i j s) → (∀ i j, M ∈ DeliveredAtMost F i j y) →
+      (∀ i j, M ∈ CarriedAtMost F i j s) →
+      (∀ i j, M ∈ (F.delivered i j).OutsideAtMost Computation.registered y) →
       M ∈ InBlocks F (s + y) (F.n * F.cuts.J) 0
 
 end Slowdown.Guarantees

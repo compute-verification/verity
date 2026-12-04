@@ -14,8 +14,8 @@ is `OutsideBounded`. The three quantities are the model's own: work is the price
 bits held the width of a state (`used_held`) and bits delivered the widths read from outside at each tick
 (`used_delivered`), so `Limits` is the compute rate, memory and `delivered_le`, and the amounts of
 `Definitions.Model.Amounts` are sets in the quantities at a window (`workAtLeast_eq`, `heldAtLeast_eq`,
-`registeredHeldAtLeast_eq`, `carriedAtMost_eq`, `deliveredAtLeast_eq`, `deliveredAtMost_eq`,
-`deliveredAtMost_outside`). What a location carries across a tick is among what it holds (`carried_le_held`).
+`registeredHeldAtLeast_eq`, `carriedAtMost_eq`, `deliveredAtLeast_eq`, `deliveredAtMost_eq`). What a location
+carries across a tick is among what it holds (`carried_le_held`).
 
 `Exhausted` is the argument (`Argument`) at the others with each audit at its threshold (`Thresholded`), together
 (`Composed`): a prohibited computation in every set needs more outside a part than `OutsideBounded` leaves it.
@@ -140,14 +140,6 @@ theorem deliveredAtMost_eq [DecidableEq L] (y : ℕ) :
   rw [used_delivered]
   rfl
 
-/-- The count's clause is the bits delivered outside no part. -/
-theorem deliveredAtMost_outside [DecidableEq L] (y : ℕ) :
-    (DeliveredAtMost F i j y : Set (Computation L E)) = (F.delivered i j).OutsideAtMost (fun _ => ∅) y := by
-  rw [deliveredAtMost_eq]
-  ext M
-  change (F.delivered i j).used M univ ≤ y ↔ (F.delivered i j).used M (∅ : Finset (Fin M.run.A.N))ᶜ ≤ y
-  rw [compl_empty]
-
 end Amounts
 
 theorem Needs.mono {L E : Type*} {ι : Type*} {q : ι → Quantity L E} {S : ι → Part L E} {Z Z' : ι → ℕ}
@@ -162,6 +154,13 @@ theorem audit_enforces {L E : Type*} {α : Type} (I : Interaction.{_, v} α (Com
     (p : Narrowing α (Computation L E)) (q : Quantity L E) (S : Part L E) (amount : α → ℕ) (h : p.Enforces I)
     (hsub : ∀ a, p.enforced a ⊆ q.AtLeast S (amount a)) : (q.audit S p.verdict amount p.error).Enforces I :=
   fun P => (h P).mono (fun _ ha => ha) (fun a ha => hsub a ha) le_rfl
+
+/-- A limit on a quantity bounds it outside every part. -/
+theorem atMost_subset_outsideAtMost {L E : Type*} (q : Quantity L E) (S : Part L E) (Y : ℕ) :
+    q.AtMost Y ⊆ q.OutsideAtMost S Y := by
+  intro M hM
+  change ∑ g ∈ (S M)ᶜ, q.charge M g ≤ Y
+  exact (sum_le_sum_of_subset (subset_univ _)).trans hM
 
 theorem OutsideBounded : Guarantees.OutsideBounded := by
   intro L E q S Y X M hM

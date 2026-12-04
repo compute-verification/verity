@@ -6,6 +6,10 @@ public import Proofs.Model.Secure
 public import Proofs.Model.Circuits
 public import Proofs.Model.Resources
 public import Proofs.System.Policy
+public import Proofs.System.Proof
+public import Proofs.System.Accounting.Compute
+public import Proofs.System.Accounting.Memory
+public import Proofs.System.Accounting.Network
 
 /-!
 # A run every subprotocol accepts is not prohibited: the proofs
@@ -17,8 +21,13 @@ at each window's work, with the compute rate its limit (`work_atMost`) and each 
 whose set gives the inference blocks but for `B c` gates (`PolicyInference`); and what a training circuit needs is
 `TrainingNeedsWork`.
 
-`OnsiteNoTraining` is the argument at each window's two subprotocols at their thresholds, with what a training
-circuit needs outside the registered inputs as its exclusion (`TrainingNeedsReads`).
+`OnsiteNoTraining` is the argument at each window's two subprotocols at their thresholds, each threshold's set the
+feasible computations' bound, with what a training circuit needs outside the registered inputs as its exclusion
+(`TrainingNeedsReads`).
+
+`RemoteSecure` is `RemoteNoTraining` at the proof layer's narrowing (`ProofsDeclared`) and PoUW's at each window
+(`ComputeWorkRun`). `OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`MemoryRegisteredRun`), which
+with the hardware's memory bounds what the server carries (`MemoryAccounted`), and the attester's count.
 -/
 
 @[expose] public section
@@ -76,11 +85,12 @@ theorem RemoteNoTraining : Guarantees.RemoteNoTraining := by
 
 theorem OnsiteNoTraining : Guarantees.OnsiteNoTraining := by
   classical
-  intro L E _ α I F hw ω s y q b o Y memory network kept count hω hq hb ho hY hmem hmsub hnet hnsub P
+  intro L E _ α I F hw H ω s y q b o Y memory network kept count hω hq hb ho hY hH hmem hmsub hnet hnsub P
   let tm : Fin F.n × Fin F.cuts.J → Narrowing α (Computation L E) := fun w =>
-    (memory w.1 w.2).threshold (fun a => kept w.1 w.2 a ≤ s) (CarriedAtMost F w.1 w.2 s)
+    (memory w.1 w.2).threshold (fun a => kept w.1 w.2 a ≤ s) {M | M ∈ H → M ∈ CarriedAtMost F w.1 w.2 s}
   let tn : Fin F.n × Fin F.cuts.J → Narrowing α (Computation L E) := fun w =>
-    (network w.1 w.2).threshold (fun a => count w.1 w.2 a ≤ y) (DeliveredAtMost F w.1 w.2 y)
+    (network w.1 w.2).threshold (fun a => count w.1 w.2 a ≤ y)
+      {M | M ∈ H → M ∈ (F.delivered w.1 w.2).OutsideAtMost Computation.registered y}
   let ps : List (Narrowing α (Computation L E)) := Finset.univ.toList.map tm ++ Finset.univ.toList.map tn
   have htm : ∀ w, tm w ∈ ps := fun w =>
     List.mem_append_left _ (List.mem_map.2 ⟨w, Finset.mem_toList.2 (Finset.mem_univ w), rfl⟩)
@@ -90,23 +100,23 @@ theorem OnsiteNoTraining : Guarantees.OnsiteNoTraining := by
     intro p hp
     rcases List.mem_append.1 hp with hp | hp
     · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
-      exact Verity.SecurityProofs.Thresholded I (memory w.1 w.2) _ _ (hmem w.1 w.2) fun a ha M hM =>
-        (hmsub w.1 w.2 a hM).trans ha
+      exact Verity.SecurityProofs.Thresholded I (memory w.1 w.2) _ _ (hmem w.1 w.2) fun a ha M hM hM' =>
+        (hmsub w.1 w.2 a ⟨hM', hM⟩).trans ha
     · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
-      exact Verity.SecurityProofs.Thresholded I (network w.1 w.2) _ _ (hnet w.1 w.2) fun a ha M hM =>
-        (hnsub w.1 w.2 a hM).trans ha
+      exact Verity.SecurityProofs.Thresholded I (network w.1 w.2) _ _ (hnet w.1 w.2) fun a ha M hM hM' =>
+        (hnsub w.1 w.2 a ⟨hM', hM⟩).trans ha
   have herr : (Narrowing.all ps).error = ∑ i, ∑ j, ((memory i j).error + (network i j).error) := by
     change ((Finset.univ.toList.map tm ++ Finset.univ.toList.map tn).map (·.error)).sum = _
     rw [List.map_append, List.sum_append, List.map_map, List.map_map, Finset.sum_map_toList,
       Finset.sum_map_toList, ← Finset.sum_add_distrib, Fintype.sum_prod_type]
     simp [tm, tn, Narrowing.threshold]
-  have hex : ∀ a, ∀ M ∈ (Narrowing.all ps).enforced a, M ∈ Causal hw ∩ Boolean →
-      M ∉ TrainingCircuit F (s + y) ω q b o Y := fun a M hM hH hT => by
-    obtain ⟨k, hk⟩ := TrainingNeedsReads F hw ω s y q b o Y hω hq hb ho hY M ⟨hH, hT⟩
+  have hex : ∀ a, ∀ M ∈ (Narrowing.all ps).enforced a, M ∈ H → M ∉ TrainingCircuit F (s + y) ω q b o Y :=
+    fun a M hM hM' hT => by
+    obtain ⟨k, hk⟩ := TrainingNeedsReads F hw ω s y q b o Y hω hq hb ho hY M ⟨hH hM', hT⟩
     rcases k with w | w
-    · exact hk ((carriedAtMost_eq F w.1 w.2 s).subset (hM _ (htm w)))
-    · exact hk ((deliveredAtMost_outside F w.1 w.2 y).subset (hM _ (htn w)))
-  refine (Verity.SecurityProofs.Argument I (Narrowing.all ps) (Causal hw ∩ Boolean)
+    · exact hk ((carriedAtMost_eq F w.1 w.2 s).subset (hM _ (htm w) hM'))
+    · exact hk (hM _ (htn w) hM')
+  refine (Verity.SecurityProofs.Argument I (Narrowing.all ps) H
     (fun _ => TrainingCircuit F (s + y) ω q b o Y) (Verity.SecurityProofs.Composed I ps henf) hex P).mono
     (fun a ha p hp => ?_) (fun _ h => h) herr.le
   rcases List.mem_append.1 hp with hp | hp
@@ -114,5 +124,24 @@ theorem OnsiteNoTraining : Guarantees.OnsiteNoTraining := by
     exact (ha w.1 w.2).1
   · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
     exact (ha w.1 w.2).2
+
+theorem RemoteSecure : Guarantees.RemoteSecure := by
+  intro L E _ α I F hw d D Reg session A view c k n f ω B x_w q b o Y εks εbind work amount ε hOn hω hq hb ho hY hks
+    hbind htie haud P
+  exact RemoteNoTraining I F hw c k n f ω B x_w q b o Y (fun _ => d) (proofs F d D view B εks εbind)
+    (fun i j => ⟨work i j, fun a => WorkAtLeast F i j (amount i j a), ENNReal.ofReal (ε i j)⟩) amount hOn hω hq hb
+    ho hY (ProofsDeclared I F d D Reg session A view B εks εbind hks hbind htie) (fun _ => subset_rfl)
+    (fun i j => ComputeWorkRun I F i j (work i j) (amount i j) (ε i j) (haud i j)) (fun _ _ _ => subset_rfl) P
+
+theorem OnsiteSecure : Guarantees.OnsiteSecure := by
+  intro L E _ α I F hw ω s y q b o Y memory network held count ε δ hOn hω hq hb ho hY hmem hnet P
+  exact OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ HeldWithin hw) ω s y q b o Y
+    (fun i j => ⟨memory i j, fun a => RegisteredHeldAtLeast F i j (held i j a), ENNReal.ofReal (ε i j)⟩)
+    (fun i j => Security.count F i j (network i j) (count i j) (δ i j))
+    (fun i j a => hw.M (F.server i) - held i j a) count hω hq hb ho hY (fun _ hM => hM.1)
+    (fun i j => MemoryRegisteredRun I F i j (memory i j) (held i j) (ε i j) (hmem i j))
+    (fun i j a M hM => MemoryAccounted F hw i j (held i j a) hOn M hM.1.2 hM.2) hnet
+    (fun i j a M hM => atMost_subset_outsideAtMost _ _ _
+      ((deliveredAtMost_eq F i j (count i j a)).subset (le_of_eq hM.2))) P
 
 end Slowdown.SecurityProofs

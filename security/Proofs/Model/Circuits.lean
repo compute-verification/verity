@@ -412,8 +412,7 @@ theorem ReadsAccounted : Guarantees.ReadsAccounted := by
       exact mem_inter.2 ⟨hin', mem_compl.2 hθ⟩
     have hread : M.run.A.width (((M.run.A.into (M.window F i j)).filter fun g => M.run.A.x g ∉ F.server i) ∩
         M.registeredᶜ) ≤ y :=
-      (reads_le_delivered M.run.A (F.server i) _ _ _).trans
-        ((sum_le_sum fun t _ => width_mono M.run.A (inter_subset_inter_left (subset_univ _))).trans (hy i j))
+      (reads_le_delivered M.run.A (F.server i) _ _ _).trans ((used_delivered _ _ _ M _).ge.trans (hy i j))
     calc ((M.circuit F).unregistered (M.window F i j)).card
         ≤ (M.run.A.into (M.window F i j) ∩ M.registeredᶜ).card := card_le_card hsub
       _ ≤ M.run.A.width (M.run.A.into (M.window F i j) ∩ M.registeredᶜ) :=
@@ -428,9 +427,8 @@ theorem TrainingNeedsReads : Guarantees.TrainingNeedsReads := by
   have hs : ∀ i j, M ∈ CarriedAtMost F i j s := fun i j => by
     rw [carriedAtMost_eq]
     exact not_not.1 fun h => hno ⟨Sum.inl (i, j), h⟩
-  have hy : ∀ i j, M ∈ DeliveredAtMost F i j y := fun i j => by
-    rw [deliveredAtMost_outside]
-    exact not_not.1 fun h => hno ⟨Sum.inr (i, j), h⟩
+  have hy : ∀ i j, M ∈ (F.delivered i j).OutsideAtMost Computation.registered y := fun i j =>
+    not_not.1 fun h => hno ⟨Sum.inr (i, j), h⟩
   exact BlocksBounded F _ _ M.run.A.N 0 ω q b o Y hω hq hb ho (by simpa [unaccountedMacs] using hY) M
     (ReadsAccounted F hw s y M hC hB hs hy) (fun g => (Finset.card_le_univ _).trans (by simp)) hT
 
