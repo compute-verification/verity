@@ -2925,6 +2925,13 @@
    "issue": "LEAN-186",
    "due": "2026-11-30"
   },
+  "Slowdown.Security.H": {
+   "owner": "@compute-research",
+   "issue": "LEAN-186",
+   "due": "2026-12-11",
+   "waits": "ResourceAccounting.SecurityProofs.Actual.ServerBlocksAt",
+   "why": "The feasible computations: at a location's memory, ServerBlocksAt's read bound for a window waits on the memory clause, that the location's state at the window's start is within its memory; that a machine's computation is feasible is the hardware model's claim, which no listed guarantee takes."
+  },
   "Slowdown.Small": {
    "owner": "@lean",
    "digest": "b39919ac3de51e7c30285b4f4162de1e164675218d5ead17578d80717d5968f3",
