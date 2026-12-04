@@ -26,7 +26,8 @@ feasible computations' bound, with what a training circuit needs outside the reg
 
 `RemoteSecure` is `RemoteNoTraining` at the proof layer's narrowing (`ProofsDeclared`) and PoUW's at each window
 (`ComputeWorkRun`), and `RemoteReleaseSecure` the same at the proof layer's narrowing behind the release
-(`ReleaseDeclared`). `OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`MemoryRegisteredRun`), which
+(`ReleaseDeclared`); `RemoteFlockSecure` is that at Flock's session, whose knowledge error Flock's own theorem gives
+(`flock_batched_knowledgeSound`). `OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`MemoryRegisteredRun`), which
 with the hardware's memory bounds what the server carries (`MemoryAccounted`), and at registration with the
 attester's count on its links (`attested`), whose sets together bound what entered (`attested_delivered`).
 `OnsiteWipeSecure` is `OnsiteNoTraining` at the wipe's narrowing at each window (`WipeCarried`), whose set is the
@@ -39,6 +40,8 @@ frame of one server, with registration's narrowing the log's (`RegistrationEnter
 namespace Slowdown.SecurityProofs
 
 open Verity Slowdown.Security
+
+universe v
 
 theorem RemoteNoTraining : Guarantees.RemoteNoTraining := by
   classical
@@ -133,6 +136,42 @@ theorem RemoteReleaseSecure : Guarantees.RemoteReleaseSecure := by
     ho hY (ReleaseDeclared I F d D view B εks εbind κ release hrel
       (ProofsDeclared I F d D Reg session A view B εks εbind hks hbind htie)) (fun _ => subset_rfl)
     (fun i j => ComputeWorkRun I F i j (work i j) (amount i j) (ε i j) (haud i j)) (fun _ _ _ => subset_rfl) P
+
+open Spot.Sampling Spot.Sampling.Partition FlockSoundness InferenceOnly in
+/-- **The remote deployment at Flock, behind a release: an accepted run is no training circuit.**
+`RemoteReleaseSecure` at Flock's audit (`FlockDeclared`): the sample is proved in one Flock session of the tables
+`plan` gives, and Flock's own theorem gives the knowledge error. Where Flock's knowledge term over `Kr` reruns is at
+most `εks` and the binding error at most `εbind`, from every state of the developer, what the audit commits is what
+the machines computed (`CommittedComputed`), `release` is sound for the audit's verdict with error `κ`, and each
+window is audited for work (`ComputeAudited`), for every program the verifier accepts at `release` while the
+program's circuit is feasible and a training circuit of more than `Y` MACs with probability at most
+`κ + miss(B + 1) + εks + εbind + ∑ ε i j`. -/
+theorem RemoteFlockSecure {L : Type*} {E : Type} [DecidableEq L] {α : Type}
+    (I : Interaction.{_, v} α (Computation L E)) (F : Frame L) (hw : ResourceAccounting.Hardware L E)
+    (d : RegisteredCircuit) {C : Verity.Boolean.Circuit} (P : Partition C d.m) {Reg Dg : Type} [Inhabited Dg]
+    (H : List UInt8 → Dg) (enc : Merkle.Enc (List FlockLevel3.GF128) Dg) {mPts : ℕ}
+    (plan : Finset (Fin d.m) → Reg → List (TabSpec mPts))
+    (tab : (S : Finset (Fin d.m)) → (R : Reg) → Fin d.m → Fin (plan S R).length) (D : SamplingDesign d.m)
+    (decode : DecoderB (C := C) (Reg := Reg) plan tab)
+    (Xc : (R : Reg) → Cont D Reg (batchedSession H enc plan) R → (Fin C.N → Bool)) {Kr : ℕ} (hK : 1 ≤ Kr)
+    (hlow : P.LoweringSoundB plan tab decode) (view : α → Bool × Finset (Fin d.m)) (c k n f ω B : ℕ)
+    (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ) (εks εbind κ : ENNReal) (release : α → Prop)
+    (work : Fin F.n → Fin F.cuts.J → α → Prop) (amount : Fin F.n → Fin F.cuts.J → α → ℕ)
+    (ε : Fin F.n → Fin F.cuts.J → ℝ) (hOn : F.On hw) (hω : 0 < ω) (hq : 0 < q) (hb : 0 < b) (ho : 0 ≤ o)
+    (hY : macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y)
+    (hks : ∀ R τ, ksAvgB (L := D) H enc plan Kr R τ ≤ εks)
+    (hbind : (P.analysisB H enc plan tab decode Xc Kr hlow).BindSound fun _ _ => εbind)
+    (htie : CommittedComputed I F d (P.analysisB H enc plan tab decode Xc Kr hlow) view)
+    (hrel : ∀ Q, Sound (I.run Q) release (fun a => (view a).1 = true) κ)
+    (haud : ∀ i j, ComputeAudited I F i j (work i j) (amount i j) (ε i j)) (Q : I.Program) :
+    Sound (I.run Q)
+      (fun a => (release a ∧ d.n ≤ n ∧ d.𝓘.IsCK d c k) ∧ ∀ i j, work i j a ∧ x_w i j ≤ amount i j a)
+      (fun a => I.circuit Q a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
+        I.circuit Q a ∉ TrainingCircuit F k ω q b o Y)
+      (κ + (D.miss (B + 1) + εks + εbind) + ∑ i, ∑ j, ENNReal.ofReal (ε i j)) :=
+  RemoteReleaseSecure I F hw d D Reg _ _ view c k n f ω B x_w q b o Y εks εbind κ release work amount ε hOn hω hq hb
+    ho hY (fun R τ tgt => (P.flock_batched_knowledgeSound H enc plan tab decode Xc hK hlow R τ tgt).trans (hks R τ))
+    hbind htie hrel haud Q
 
 /-- Registration and the attester's count at window `(i, j)`, run together. -/
 noncomputable abbrev attested {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n)

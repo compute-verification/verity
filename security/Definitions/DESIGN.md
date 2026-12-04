@@ -139,6 +139,7 @@ together          the proof layer, the policy, the audit at each window    Compo
 exhausted         a training circuit needs more work outside the declared  TrainingNeedsWork; Exhausted;
                   circuit than the compute rate less the thresholds leave  RemoteNoTraining; RemoteSecure
 behind a release  the verdict the auditor reads stands for the audit's     ReleaseDeclared; RemoteReleaseSecure
+at Flock          the knowledge error is Flock's own theorem's             FlockDeclared; RemoteFlockSecure
 ~~~
 
 With devices at the datacenter, a second chain, which reads no declared circuit:
@@ -230,7 +231,7 @@ the subprotocol's own guarantee. Where no proof ties a subprotocol to the machin
 | PoUB | `DeliveredAtLeast F i j x` | `MemoryDeliveredRun`; `PoubDelivered` at PoUB | `BandwidthAudited`, a premise of the same form; the links' clause, for where a link ends |
 | The network attester | its record is what its links delivered (`countOn`) | assumed of the device; with registration's set the record bounds what entered (`DeliveredAtMost`); with no attester `CountAtCapacity` | `trusted-device` |
 | Registration | `EntersAttested F hw cert`: what is delivered to a server is delivered on a link with an end at an auditor's device, with no error | `RegistrationEnters`, at the developer's hardware as one server; `RegistrationCovered` | the verifier's check of the log on site (`Registration.Valid`), proved; no boundary link unmediated (`Site.Mediated`), part of the verdict; the hardware's links are the log's, assumed |
-| `run`, remote | no training circuit of more than `Y` MACs | `RemoteSecure`; behind a release, `RemoteReleaseSecure` | the proof layer, the policy and PoUW at each window; `WorkWithin`, `Priced` and `FanInAtMost`, assumed; behind a release, that the released verdict is sound for the audit's |
+| `run`, remote | no training circuit of more than `Y` MACs | `RemoteSecure`; behind a release, `RemoteReleaseSecure`; at Flock's session behind a release, `RemoteFlockSecure` | the proof layer, the policy and PoUW at each window; `WorkWithin`, `Priced` and `FanInAtMost`, assumed; behind a release, that the released verdict is sound for the audit's |
 | `run`, on site | the same | `OnsiteSecure` at the bits held; `OnsiteWipeSecure` at the wipe; at a registration log, the developer's hardware as one server, `OnsiteLogSecure` and `OnsiteWipeLogSecure` | registration, and PoUS and the attester at each window; `Causal`, `Boolean` and `DeliveredWithin`, assumed, and `HeldWithin` and `Frame.On` at the bits held |
 | `run`'s compiled verifier | the circuits in every subprotocol's set, at the sets its subprotocols' claims put the circuit in | `VerdictEnforces`; `Vocab.enforces` at a composite's compiled verifier | the composite's soundness in its own game (`Vocab.SoundnessAt`, from its subprotocols' targets); `ClaimsComputed`, a premise: a claim that holds of a play holds of what the machines computed |
 
@@ -240,7 +241,8 @@ while the computation is feasible and is a training circuit with probability at 
 `miss(B + 1) + ε_ks + ε_bind + Σ ε` over the windows' audits remote, and `Σ (ε + δ)` over the windows' audits and
 counts on site, with the wipe's error for `ε` at the wipe. `RemoteSecure` reads the audit's own verdict;
 `RemoteReleaseSecure` reads the verdict the auditor reads in its place, an outer proof's or the ZK server's
-release, with that verdict's error `κ` added. `OnsiteSecure` takes registration's narrowing
+release, with that verdict's error `κ` added, and `RemoteFlockSecure` is it at Flock's session, where Flock's
+theorem gives the knowledge error. `OnsiteSecure` takes registration's narrowing
 at its frame; at the frame whose one server is the developer's leaves the log's check gives it, and
 `OnsiteLogSecure` and `OnsiteWipeLogSecure` take nothing of registration. A deployment that runs both lists has
 both bounds.
