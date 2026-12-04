@@ -60,16 +60,16 @@ universe v
 
 /-- **With the policy and an audit of work at each window, an accepted run is no training circuit**: the security
 argument at a deployment whose auditor has no device at the datacenter, over one period, the frame `F`. The
-verifier checks the policy on the circuit `declared a` the developer declares: its inference blocks are at most `n`
-and a `(c, k)`-partition. A subprotocol `proofs` enforces that the computation's declared gates are that circuit,
-computed as it has them but for `B` of its proof blocks (`DeclaredBut`); and at each window `(i, j)` an audit
-`audit i j` enforces that the declared gates do at least `amount i j a` work, an amount read off the output, which
-the verifier compares with the threshold `x_w i j`. A window with no audit has the audit that accepts every output
-with no error, and the amount and the threshold zero. Where each of them enforces its set, and `Y` is at least
-`macBound` at the undeclared gates the work leaves and `B c` more, for every program the verifier accepts while the
-program's circuit is within the compute rate of `hw`, every computed gate using at least one unit and reading at
-most `f` gates, and is a `(k, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most their
-errors added. -/
+verifier checks the policy on the circuit `declared a` the developer declares: its computed gates divide into at
+most `n` blocks of a `(c, k)`-partition that its proof blocks lie inside (`CompliesNested`). A subprotocol `proofs`
+enforces that the computation's declared gates are that circuit, computed as it has them but for `B` of its proof
+blocks (`DeclaredBut`); and at each window `(i, j)` an audit `audit i j` enforces that the declared gates do at
+least `amount i j a` work, an amount read off the output, which the verifier compares with the threshold `x_w i j`.
+A window with no audit has the audit that accepts every output with no error, and the amount and the threshold
+zero. Where each of them enforces its set, and `Y` is at least `macBound` at the undeclared gates the work leaves
+and `B c` more, for every program the verifier accepts while the program's circuit is within the compute rate of
+`hw`, every computed gate using at least one unit and reading at most `f` gates, and is a `(k, q, ω, b)`-training
+circuit of more than `Y` MACs, with probability at most their errors added. -/
 def RemoteNoTraining : Prop :=
   ∀ {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
     (hw : ResourceAccounting.Hardware L E) (c k n f ω B : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ)
@@ -80,7 +80,7 @@ def RemoteNoTraining : Prop :=
     proofs.Enforces I → (∀ a, proofs.enforced a ⊆ DeclaredBut F (declared a) B) →
     (∀ i j, (audit i j).Enforces I) → (∀ i j a, (audit i j).enforced a ⊆ WorkAtLeast F i j (amount i j a)) →
     ∀ P, Sound (I.run P)
-      (fun a => (proofs.verdict a ∧ (declared a).n ≤ n ∧ (declared a).𝓘.IsCK (declared a) c k) ∧
+      (fun a => (proofs.verdict a ∧ CompliesNested c k n (declared a)) ∧
         ∀ i j, (audit i j).verdict a ∧ x_w i j ≤ amount i j a)
       (fun a => I.circuit P a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         I.circuit P a ∉ TrainingCircuit F k ω q b o Y) (proofs.error + ∑ i, ∑ j, (audit i j).error)
@@ -115,12 +115,12 @@ def OnsiteNoTraining : Prop :=
 policy and PoUW, and the statement is `RemoteNoTraining` at them. The declared circuit `d` is public. The proof
 layer is the sampled audit of `d`'s proof blocks under the design `D`, knowledge sound and binding with errors
 `εks` and `εbind`, where what it commits is what the machines computed (`CommittedComputed`); the policy's check is
-that `d`'s inference blocks are at most `n` and a `(c, k)`-partition; and at each window `(i, j)` the run is
-audited for work (`ComputeAudited`) with verdict `work i j`, amount `amount i j` and error `ε i j`. For every
-program the verifier accepts, the amounts at least the thresholds `x_w`, while the program's circuit is within the
-compute rate of `hw`, every computed gate using at least one unit and reading at most `f` gates, and is a
-`(k, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most
-`miss(B + 1) + εks + εbind + ∑ ε i j`. -/
+that `d` divides into at most `n` blocks of a `(c, k)`-partition that its proof blocks lie inside
+(`CompliesNested`); and at each window `(i, j)` the run is audited for work (`ComputeAudited`) with verdict
+`work i j`, amount `amount i j` and error `ε i j`. For every program the verifier accepts, the amounts at least the
+thresholds `x_w`, while the program's circuit is within the compute rate of `hw`, every computed gate using at
+least one unit and reading at most `f` gates, and is a `(k, q, ω, b)`-training circuit of more than `Y` MACs, with
+probability at most `miss(B + 1) + εks + εbind + ∑ ε i j`. -/
 def RemoteSecure : Prop :=
   ∀ {L : Type*} {E : Type} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
     (hw : ResourceAccounting.Hardware L E) (d : RegisteredCircuit) (D : SamplingDesign (Fin d.m)) (Reg : Type)
@@ -133,7 +133,7 @@ def RemoteSecure : Prop :=
     A.KnowledgeSound (fun _ _ => εks) → A.BindSound (fun _ _ => εbind) → CommittedComputed I F d A view →
     (∀ i j, ComputeAudited I F i j (work i j) (amount i j) (ε i j)) →
     ∀ P, Sound (I.run P)
-      (fun a => ((view a).1 = true ∧ d.n ≤ n ∧ d.𝓘.IsCK d c k) ∧ ∀ i j, work i j a ∧ x_w i j ≤ amount i j a)
+      (fun a => ((view a).1 = true ∧ CompliesNested c k n d) ∧ ∀ i j, work i j a ∧ x_w i j ≤ amount i j a)
       (fun a => I.circuit P a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         I.circuit P a ∉ TrainingCircuit F k ω q b o Y)
       (D.miss (B + 1) + εks + εbind + ∑ i, ∑ j, ENNReal.ofReal (ε i j))
@@ -158,7 +158,7 @@ def RemoteReleaseSecure : Prop :=
     (∀ P, Sound (I.run P) release (fun a => (view a).1 = true) κ) →
     (∀ i j, ComputeAudited I F i j (work i j) (amount i j) (ε i j)) →
     ∀ P, Sound (I.run P)
-      (fun a => (release a ∧ d.n ≤ n ∧ d.𝓘.IsCK d c k) ∧ ∀ i j, work i j a ∧ x_w i j ≤ amount i j a)
+      (fun a => (release a ∧ CompliesNested c k n d) ∧ ∀ i j, work i j a ∧ x_w i j ≤ amount i j a)
       (fun a => I.circuit P a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         I.circuit P a ∉ TrainingCircuit F k ω q b o Y)
       (κ + (D.miss (B + 1) + εks + εbind) + ∑ i, ∑ j, ENNReal.ofReal (ε i j))

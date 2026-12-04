@@ -56,10 +56,9 @@ theorem RemoteNoTraining : Guarantees.RemoteNoTraining := by
   intro L E _ α I F hw c k n f ω B x_w q b o Y declared proofs audit amount hOn hω hq hb ho hY hproofs htie haud hsub
     P
   let pol : Narrowing α (Computation L E) :=
-    proofs.threshold (fun a => (declared a).n ≤ n ∧ (declared a).𝓘.IsCK (declared a) c k)
-      (Inference F c k n (B * c))
+    proofs.threshold (fun a => CompliesNested c k n (declared a)) (Inference F c k n (B * c))
   have hpol : pol.Enforces I := Verity.SecurityProofs.Thresholded I proofs _ _ hproofs fun a ha M hM =>
-    PolicyInference F c k n B (declared a) M ha.1 ha.2 (htie a hM)
+    PolicyInference F c k n B (declared a) M ha (htie a hM)
   have hlim : ∀ (a : α) (w : Fin F.n × Fin F.cuts.J),
       (WorkWithin hw ∩ Priced ∩ FanInAtMost f) ∩ (Narrowing.all [pol]).enforced a ⊆
         (F.work w.1 w.2).AtMost (hw.compute (F.server w.1) * F.len w.2) := fun a w M hM =>
@@ -173,7 +172,7 @@ theorem RemoteFlockSecure {L : Type*} {E : Type} [DecidableEq L] {α : Type}
     (hrel : ∀ Q, Sound (I.run Q) release (fun a => (view a).1 = true) κ)
     (haud : ∀ i j, ComputeAudited I F i j (work i j) (amount i j) (ε i j)) (Q : I.Program) :
     Sound (I.run Q)
-      (fun a => (release a ∧ d.n ≤ n ∧ d.𝓘.IsCK d c k) ∧ ∀ i j, work i j a ∧ x_w i j ≤ amount i j a)
+      (fun a => (release a ∧ CompliesNested c k n d) ∧ ∀ i j, work i j a ∧ x_w i j ≤ amount i j a)
       (fun a => I.circuit Q a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         I.circuit Q a ∉ TrainingCircuit F k ω q b o Y)
       (κ + (D.miss (B + 1) + εks + εbind) + ∑ i, ∑ j, ENNReal.ofReal (ε i j)) :=
@@ -354,18 +353,18 @@ abbrev toyWorked (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) : Narrow
 /-- **`RemoteNoTraining`'s honest lemma**: its premises hold together at a run whose circuit is feasible, with no
 proof block excepted and no work left undeclared. At `idle` of the toy run with every gate declared, on
 `toyHardware` over the frame's one window, `toyDeclared` and `toyWorked` each enforce their set with no error, the
-toy passes the policy's check (at most `5` inference blocks, each of at most one gate reading at most two gates
-outside the registered inputs), and the run is within the compute rate, every computed gate using one unit and
-reading at most two gates. -/
+toy passes the policy's check at its inference blocks (at most `5`, each of at most one gate reading at most two
+gates outside the registered inputs), and the run is within the compute rate, every computed gate using one unit
+and reading at most two gates. -/
 theorem RemoteNoTraining_honest :
     ToyRun.frame.On toyHardware ∧ toyDeclared.Enforces (idle (ToyRun.computation univ)) ∧
       (∀ a, toyDeclared.enforced a ⊆ DeclaredBut ToyRun.frame Toy.d 0) ∧
       (∀ i j, (toyWorked i j).Enforces (idle (ToyRun.computation univ))) ∧
       (∀ i j a, (toyWorked i j).enforced a ⊆ WorkAtLeast ToyRun.frame i j 2) ∧
-      (Toy.d.n ≤ 5 ∧ Toy.d.𝓘.IsCK Toy.d 1 2) ∧
+      CompliesNested 1 2 5 Toy.d ∧
       ToyRun.computation univ ∈ WorkWithin toyHardware ∩ Priced ∩ FanInAtMost 2 := by
   refine ⟨fun _ => Set.mem_univ _, enforces_idle _ _ toyRun_declared, fun _ _ h => h,
-    fun i j => enforces_idle _ _ (toyRun_work i j), fun _ _ _ _ h => h, ⟨?_, ?_⟩,
+    fun i j => enforces_idle _ _ (toyRun_work i j), fun _ _ _ _ h => h, compliesNested_of_blocks ?_ ?_,
     ⟨toyRun_workWithin, fun _ _ => le_rfl⟩, toyRun_fanIn _⟩
   · decide
   · exact ⟨⟨by decide, by decide⟩, by decide, by decide⟩

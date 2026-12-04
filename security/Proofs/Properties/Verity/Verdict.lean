@@ -1,6 +1,8 @@
 module
 
 public import Properties.Verity.Game
+public import Properties.InferenceOnly
+public import Proofs.System.Policy
 public import Proofs.System.Verdict
 
 /-!
@@ -10,6 +12,10 @@ public import Proofs.System.Verdict
 committed files and the commitment (`Vocab.game`), the verdict is the compiled verifier's acceptance of files that
 passed the commit phase's check, the claims are the composite's subprotocols' (`Vocab.Holds`) and the errors theirs
 at a strategy (`Vocab.error`), so its hypothesis on the game is `Vocab.SoundnessAt`.
+
+The policy's compiled check reaches the argument's (`compliesNested_of_meets`): what its acceptance gives of a
+declared circuit's inference blocks (`InferenceOnlyVerifier.Properties.Meets`) is, at a Boolean one, the policy's
+verdict at blocks the proof blocks lie inside.
 -/
 
 @[expose] public section
@@ -35,5 +41,13 @@ theorem Vocab.enforces (V : Vocab d α) (k : Verity.Registration.Composite) (θ 
       (Interaction.atGame (V.game θ F c) (subprotocols k) (fun a σ => V.error a θ F c σ) δ circuit) :=
   SecurityProofs.VerdictEnforces _ _ _ _ _ δ circuit D
     (fun σ => (Game.prob_mono (fun _ ho => ⟨ho.1.1, ho.1.2, ho.2⟩) _ _).trans (hS θ F c σ)) hC
+
+/-- **The policy's compiled check gives the argument's.** A Boolean `d` whose every inference block meets the
+policy at `Γ` and `α` (`Meets`, which the compiled check's acceptance gives of the circuit it lays out) passes the
+argument's check at `(Γ, ⌊αΓ⌋)` and its own number of inference blocks. -/
+theorem compliesNested_of_meets {d : RegisteredCircuit} {Γ : ℕ} {α : ℝ} (hB : d.D.Boolean)
+    (h : ∀ u, InferenceOnlyVerifier.Properties.Meets d d.𝓘 Γ α u) :
+    Slowdown.Security.CompliesNested Γ ⌊α * Γ⌋₊ d.n d :=
+  Slowdown.SecurityProofs.compliesNested_of_rate hB h
 
 end Verity

@@ -130,7 +130,8 @@ the proof layer   few proof blocks of the committed transcript are         the s
                   incorrect                                                Flock's knowledge soundness
   the machines    the declared gates are the declared circuit, computed    CommittedComputed, a premise;
                   as it has them but for `B` proof blocks                  ProofsDeclared
-  the policy      so they are inference blocks, but for `B c` gates        PolicyInference
+  the policy      its verdict, at blocks the proof blocks lie inside;      CompliesNested;
+                  so they are inference blocks, but for `B c` gates        PolicyInference
 PoUW              its guarantee at one audited run                         the audit's per-run guarantee
   fixed           the same at the verifier's verdict and amount, in the    ComputeAudited, a premise;
                   run                                                      ComputeWorkRun
@@ -224,7 +225,7 @@ the subprotocol's own guarantee. Where no proof ties a subprotocol to the machin
 | The proof layer: SPOT over an argument system | `DeclaredBut F d B`: the declared gates are the declared circuit `d`'s, computed as it has them but for `B` proof blocks | `ProofsDeclared` | the argument system's knowledge and binding errors at a sampled proof block; `CommittedComputed`, a premise: what the audit commits is what the machines computed |
 | Flock | the same, at Flock's session of several tables | `FlockDeclared` | Flock's knowledge soundness, proved, at a bound on its knowledge term; the lowering of each sampled proof block to its table; the binding error, named |
 | Recursion, the ZK server | the same, at the verdict the auditor reads | `ReleaseDeclared` | a premise: that verdict is sound for the audit's |
-| The policy | `Inference F c k n (B c)`, among `DeclaredBut F d B` | `PolicyInference` | the verifier's check of `d` |
+| The policy | `Inference F c k n (B c)`, among `DeclaredBut F d B` | `PolicyInference` | the policy's own verdict on `d`, at most `n` blocks of a `(c, k)`-partition (`InferenceOnly.CompliesAtMost`), at blocks each proof block lies inside (`CompliesNested`); at a Boolean `d` the compiled check's acceptance gives it, at `d`'s inference blocks (`compliesNested_of_meets`) |
 | PoUW | `WorkAtLeast F i j x`, the amount the verifier reads | `ComputeWorkRun`; `PouwWork` at Pearl-C | `ComputeAudited`, a premise: the run against each program is an audited run with the audit's per-run guarantee; Pearl-C's gap per coin, assumed |
 | PoUS, the bits held | `RegisteredHeldAtLeast F i j x`; `HeldAtLeast` of the declared gates | `MemoryRegisteredRun`; `MemoryHeldRun` | `RegisteredAudited`, `CapacityAudited`, premises of the same form |
 | PoUS, the wipe | `CarriedAtMost F i j s` | `WipeCarried` | the wipe game's bound and the labels' PRF; `WipeAtMachine`, a premise: the run is the wipe game, and a server that carries more keeps the prior content |
@@ -273,6 +274,11 @@ both bounds.
   circuit is feasible, its subprotocols accepting every output: `RemoteNoTraining_honest` at the toy matmul's run,
   declared and computed gate for gate with no work left undeclared, and `OnsiteNoTraining_honest` with the
   hardware's own limits as the amounts. The deployments' statements and the other lemmas between have none.
+- **The policy at gates wider than a bit.** The deployments read the policy's verdict at blocks each proof block lies
+  inside (`CompliesNested`): a proof block the sample misses then spoils one block of at most `c` gates. The compiled
+  check's acceptance gives it at a Boolean declared circuit, at its inference blocks. At a declared circuit with a
+  gate wider than a bit, acceptance gives a `(c, k)`-partition of its bit-level expansion with its constants
+  registered, and no statement gives that the expansion's proof blocks lie inside that partition's blocks.
 - **Flock's two errors as numbers.** `FlockDeclared` takes a bound on Flock's knowledge term at every state of the
   developer and a binding error. The first holds a collision finder's advantage and the second is named; no
   statement here gives either a value.

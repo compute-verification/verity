@@ -41,8 +41,11 @@ namespace InferenceOnly.SecurityProofs
 
 open Verity Finset
 
-theorem CompliesCK : Guarantees.CompliesCK := by
-  intro Γ α d hB ⟨B, P, hP⟩
+/-- A division of a Boolean declaration whose blocks comply at `Γ` gates and rate `α` is itself a
+`(Γ, ⌊αΓ⌋)`-partition. -/
+theorem isCK_of_rate {Γ : ℕ} {α : ℝ} {d : RegisteredCircuit} (hB : d.D.Boolean) {B : ℕ} {P : Partition d.D B}
+    (hP : ∀ u, d.D.size (P.gates u) ≤ Γ ∧ (freshInput d (P.gates u) : ℝ) ≤ α * d.D.size (P.gates u)) :
+    P.IsCK d Γ ⌊α * Γ⌋₊ := by
   have hk : ∀ u, (d.unregistered (P.gates u)).card ≤ ⌊α * Γ⌋₊ := by
     intro u
     obtain ⟨hs, hr⟩ := hP u
@@ -62,7 +65,11 @@ theorem CompliesCK : Guarantees.CompliesCK := by
         linarith
       calc ((d.unregistered (P.gates u)).card : ℝ) ≤ α * (P.gates u).card := hr'
         _ ≤ α * Γ := mul_le_mul_of_nonneg_left hs' hα.le
-  exact ⟨B, P, ⟨hB, fun u => (hP u).1, hk⟩⟩
+  exact ⟨hB, fun u => (hP u).1, hk⟩
+
+theorem CompliesCK : Guarantees.CompliesCK := by
+  intro Γ α d hB ⟨B, P, hP⟩
+  exact ⟨B, P, isCK_of_rate hB hP⟩
 
 theorem ExpandComplies : Guarantees.ExpandComplies := by
   intro Γ W α d hα hw hW ⟨B, P, hP⟩
