@@ -2927,6 +2927,7 @@
   },
   "Slowdown.Security.H": {
    "owner": "@compute-research",
+   "digest": "5e72835d86a061bbfe1868855d81df8a2f3d51bcd6cf4654c142923d4506efd0",
    "issue": "LEAN-186",
    "due": "2026-12-11",
    "waits": "ResourceAccounting.SecurityProofs.Actual.ServerBlocksAt",
@@ -28921,7 +28922,7 @@
     "Core.Remote.policyRecord": "7ab3d0a37a52a382916c0babfa9efc8cdbab0b166601388e267555c0308d122e"
    }
   },
-  "Definitions.Assumptions": {
+  "Definitions.Assumptions.Cut": {
    "digest": "b6100214e044d293646c52cf1d5d17e96e0b380173e47b389ae6ed1632ff1193",
    "definitions": {
     "Slowdown.Cut.Assumptions.Exports": "944144f4e44d0bad334321158a9726e2dfc4f8150b6bbc821e1dd32eecbc74cc",
@@ -35088,11 +35089,10 @@
    }
   },
   "Definitions.Pouw.Confidence": {
-   "digest": "5feb9d918a66bc9337e4f7af6ec327ceb7929469889f9c3fd093ae7fb9dee8c1",
+   "digest": "fbc403e6e323ad2b4b6a765fa2b1521d1fe8cfa1d7daa56b07872f88965409e5",
    "definitions": {
     "ResourceAccounting.Actual.Run": "a156e3095d014e3036f420d878b33c3b61539164ae4f83ca61b503b63d21c2c9",
     "ResourceAccounting.Actual.Run.A": "125996e00db80a6300f819109db9c9774eec6960e6d3a5febf7735a44a970259",
-    "ResourceAccounting.Actual.Run.Memory": "55710cc64a47afb8ad344d5395260792737b5999fc456520b07c227ed0bd8c1a",
     "ResourceAccounting.Actual.Run.acts": "84f3cfb163b5c6f4712cdb0d2af384a1149982fd4e0fb360c5978872b2f897bb",
     "ResourceAccounting.Actual.Run.before": "c173a86efbb2da00bcc7ae6183e37e0fdd431a727e8437b7b68813ea68f5cd7b",
     "ResourceAccounting.Actual.Run.content": "19026204432fb7fe2eeb46609ee3f2cef84bf2320d43c6e3e2021ef6aa0187df",
@@ -38229,19 +38229,12 @@
    }
   },
   "Definitions.Registration.Physical": {
-   "digest": "78932765e97cc995c043dc2d3a11d523e497c9752bc5aecdda6e68bc4a0a371d",
+   "digest": "c6eb866621e3b70d7c0462dab1325b5e23679874d3d22f86869711f93ab0ee1c",
    "definitions": {
     "ResourceAccounting.Actual.Run.record": "7c09a3913558bb212ac0b15a38c54af6be56b6dfaa8fabe2941527fd8ec2e1a1",
     "ResourceAccounting.CausalStrategy": "19e69404b925ce6b3d6439d8198296a031f9b690b813203173d716a4f53cbb50",
     "ResourceAccounting.Covered": "192331c0d142be1eefab95b75131460830ea50cfe9835892b39d5f9fe2bef50c",
     "ResourceAccounting.DeclaredLinks": "8241eba1ffcab1a0ff1bd8db678a4240241859c11d8f41227461aacbce8d32d6",
-    "ResourceAccounting.Hardware": "176baeda2d7ee53e57e940692415486bc5bc4583ceaea3cfe91c7d489ed90074",
-    "ResourceAccounting.Hardware.M": "ae8914a063de2cef73294a834adac0c8c1ae2deafa623b2639712150255e3687",
-    "ResourceAccounting.Hardware.compute": "ad17c2d0d795039226e0b188b78d20b6e5b86886bc7a7b89b43cd252766f9b8f",
-    "ResourceAccounting.Hardware.ends": "52d5466ec6fea2f7068cbef6786e647e6a65823459a1bd641e373ac63f4883fc",
-    "ResourceAccounting.Hardware.units": "8ebcf337efe7f169d57953cc12b436b0917d9c4a94ec6857265820f6a74de410",
-    "ResourceAccounting.Hardware.β": "7e09d416f203c98b504c9f621c92e71810383fdcf82ce7751eafc43cb3a42dc4",
-    "ResourceAccounting.Hardware.ℓ": "7647294623e8f1e222cca9e9da472ec4a99d327fc80a33203c2593a90475da92",
     "ResourceAccounting.Placed.Causal": "5b09cea2ee749b7b1972c1dd1a895cb0633a219db98e37d8ac8319ee760ea10f",
     "ResourceAccounting.Placed.ComputeRate": "9b39c20e44fb25b5f2e3c337b11446d7cbad6b0728eb726f638e75d80a8e9ca2",
     "ResourceAccounting.Placed.Links": "34e95f809838ff91a0d6ef2930e7ec03492a1fd62eba7b8e09d6ceabed058870",
@@ -38251,18 +38244,9 @@
     "ResourceAccounting.Placed.readOn": "726324b06177811629f24819485ddc3dc2d493c9bbe1eaf2356fb70d843ab975",
     "ResourceAccounting.Secrets": "f6e5b0541f33e71a9e3cc6f7f99db95528635acbd38ebb819386c89ce817601f",
     "ResourceAccounting.TrustedUnits": "7890119a7b3a76b0ce2977a2d282ac3702ea11e1605c5e0d84e04db3e7b2fbb4",
-    "ResourceAccounting.Usage": "8be3f2e20a2a7405ba751894986600e44b7f57d14c225878c70bae91370cfdc1",
-    "ResourceAccounting.Usage.link": "cfb60a85717d257d747bde30edf667c70d73ce35829fbaaaa4c8baa1975ffe40",
-    "ResourceAccounting.Usage.π": "5b3d77fbf5a64a1648d80e91493dce591fa317fa28b4022c7ba1cccefb9de0ae",
     "ResourceAccounting.boundary": "4eb7cd1882549b89ddb27d0e4cd8dd580f1e920c16a1e66bd69d854dff18fc2d",
     "ResourceAccounting.linkCapacity": "f4eb8202120d79a59c1752c3c1ad30e440a71c7d3e2b9c941327e3f2234caceb",
     "ResourceAccounting.uncertifiedLinkCapacity": "7f15fcd90cc0d3ce915ba3be9b238f84996dd9f59802485a843fb9cea16ce59a"
-   }
-  },
-  "Definitions.Registration.Server": {
-   "digest": "cbbdebeaae788b32a4d0849d115e7f7c320c26172b616218d04a1b61700ecb08",
-   "definitions": {
-    "ResourceAccounting.Hardware.ofLeaves": "3afb50dee34de330756186df8191cca5b3b0e029c3c4a283f21ce0ce5e78e98e"
    }
   },
   "Definitions.ResourceAccounting.Actual": {
