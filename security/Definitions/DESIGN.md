@@ -324,7 +324,9 @@ both bounds.
   a price for each word, which no statement here states.
 - **The training slowdown's own statements.** The Slowdown area's bounds over a reference training algorithm (the
   fit bound, the thread bounds) are its own guarantees in its own vocabulary. The model reads none of them, and
-  none is derived from `Exhausted`.
+  none is derived from `Exhausted`. The policy's own Lean (`Definitions/InferenceOnly`, its θ assumption and its
+  partition's cover) and resource accounting's guarantees over the actual run (`Definitions/ResourceAccounting`)
+  import them, so they go only with those restated over the training circuits of `Model/Circuits.lean`.
 - **More than one frame.** A count is over one frame's windows, and no statement adds counts over frames or over a
   monitoring period's epochs (`OwnCoins` has no instance).
 - **The other four goals of any protocol.** Completeness, non-interference, efficiency and privacy are defined, and
