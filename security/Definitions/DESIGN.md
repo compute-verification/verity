@@ -269,9 +269,10 @@ both bounds.
   together at a run, or one of them dropped. `Exhausted`, `InferenceBounded`, `RegistrationCovered` (at the
   example's logs: `RegistrationCovered_honest`, `RegistrationCovered_nontrivial`) and `VerdictEnforces` (at a game
   of no coin: `VerdictEnforces_honest`, `VerdictEnforces_nontrivial`) have their witnesses, and
-  `OnsiteNoTraining`'s premises hold together at a run of no coin whose circuit is feasible, its subprotocols
-  accepting every output with the hardware's own limits as their amounts (`OnsiteNoTraining_honest`); the
-  deployments' statements and the other lemmas between have none.
+  the premises of `RemoteNoTraining` and of `OnsiteNoTraining` each hold together at a run of no coin whose
+  circuit is feasible, its subprotocols accepting every output: `RemoteNoTraining_honest` at the toy matmul's run,
+  declared and computed gate for gate with no work left undeclared, and `OnsiteNoTraining_honest` with the
+  hardware's own limits as the amounts. The deployments' statements and the other lemmas between have none.
 - **Flock's two errors as numbers.** `FlockDeclared` takes a bound on Flock's knowledge term at every state of the
   developer and a binding error. The first holds a collision finder's advantage and the second is named; no
   statement here gives either a value.

@@ -37,8 +37,10 @@ links (`attested`), whose sets together bound what entered (`attested_delivered`
 same registration and count. `OnsiteLogSecure` and `OnsiteWipeLogSecure` are those two at the frame of one server,
 with registration's narrowing the log's (`RegistrationEnters`).
 
-`OnsiteNoTraining`'s premises hold together at the model's witness run (`OnsiteNoTraining_honest`): the server's
-memory bounds what it carries (`MemoryAccounted`) and its link what is delivered (`Limits`).
+The premises of each hold together at a run of no coin whose circuit is feasible: `RemoteNoTraining`'s at the toy
+matmul's run, declared and computed gate for gate (`RemoteNoTraining_honest`), and `OnsiteNoTraining`'s at the
+model's witness run (`OnsiteNoTraining_honest`), where the server's memory bounds what it carries
+(`MemoryAccounted`) and its link what is delivered (`Limits`).
 -/
 
 @[expose] public section
@@ -271,16 +273,102 @@ end Slowdown.SecurityProofs
 
 namespace Slowdown.SecurityProofs.Witness
 
-open Verity ResourceAccounting Slowdown.Security Slowdown.Security.Witness
+open Verity ResourceAccounting Slowdown.Security Slowdown.Security.Witness Slowdown.Cut Finset
 
-/-- The run of no coin and no message whose one program computes `served`. -/
-abbrev idle : Interaction Unit (Computation Bool Unit) := ⟨.ret (), Unit, fun _ => PUnit.unit, fun _ _ => served⟩
+/-- The run of no coin and no message whose one program computes `M`. -/
+abbrev idle {L E : Type*} (M : Computation L E) : Interaction Unit (Computation L E) :=
+  ⟨.ret (), Unit, fun _ => PUnit.unit, fun _ _ => M⟩
 
-/-- A subprotocol whose set holds `served` enforces it at `idle`. -/
-theorem enforces_idle (p : Narrowing Unit (Computation Bool Unit)) (h : served ∈ p.enforced ()) :
-    p.Enforces idle := by
+/-- A subprotocol whose set holds `M` enforces it at `idle M`. -/
+theorem enforces_idle {L E : Type*} (M : Computation L E) (p : Narrowing Unit (Computation L E))
+    (h : M ∈ p.enforced ()) : p.Enforces (idle M) := by
   intro P
   simp [Verity.Sound, Interaction.run, Game.against, h]
+
+theorem toy_declared (d' : RegisteredCircuit) (h : d' = Toy.d) (dec : Finset (Fin d'.D.N)) (hdec : dec = univ) :
+    ∃ gate : Fin Toy.d.D.N → Fin d'.D.N,
+      (∀ g ∈ Toy.d.θ, gate g ∈ d'.θ) ∧ d'.D.computed ∩ dec ⊆ Toy.d.D.computed.image gate ∧
+      (∀ g h u v, Toy.d.P.unit g = some u → Toy.d.P.unit h = some v → u ∉ (∅ : Finset (Fin Toy.d.m)) →
+        v ∉ (∅ : Finset (Fin Toy.d.m)) → gate g = gate h → g = h) ∧
+      ∀ g u, Toy.d.P.unit g = some u → u ∉ (∅ : Finset (Fin Toy.d.m)) →
+        gate g ∈ d'.D.computed ∩ dec ∧ d'.D.reads (gate g) ⊆ (Toy.d.D.reads g).image gate := by
+  subst h hdec
+  refine ⟨id, fun g hg => hg, by simp, fun g h u v _ _ _ _ hgh => hgh, fun g u hu _ => ⟨?_, by simp⟩⟩
+  have hg : Toy.d.D.isInput g = false := by
+    by_contra h
+    rw [(Toy.d.P.input_iff g).2 (by simpa using h)] at hu
+    cases hu
+  simpa [Circuit.computed] using hg
+
+/-- The toy run with every gate declared is the toy, computed as the toy has it at every proof block. -/
+theorem toyRun_declared : ToyRun.computation univ ∈ DeclaredBut ToyRun.frame Toy.d 0 :=
+  ⟨∅, le_rfl, toy_declared _ (toyRun_circuit univ) _ rfl⟩
+
+open ResourceAccounting.SecurityProofs.Actual in
+theorem toyRun_regionAt {I : Set ℕ} (h : 0 ∈ I) : ToyRun.placed.region {()} I = Toy.C.computed := by
+  ext g
+  rw [mem_region]
+  simp [Circuit.computed, h]
+
+open ResourceAccounting.SecurityProofs.Actual in
+theorem toyRun_regionOff {I : Set ℕ} (h : 0 ∉ I) : ToyRun.placed.region {()} I = ∅ := by
+  ext g
+  rw [mem_region]
+  simp [h]
+
+/-- The toy run's declared gates do two units of work in the frame's window. -/
+theorem toyRun_work (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) :
+    ToyRun.computation univ ∈ WorkAtLeast ToyRun.frame i j 2 := by
+  have hj : j = (0 : Fin 1) := Subsingleton.elim _ _
+  subst hj
+  change 2 ≤ ToyRun.placed.work (fun _ => 1) (ToyRun.placed.region {()} (Set.Ico 0 1) ∩ univ)
+  rw [toyRun_regionAt (show (0 : ℕ) ∈ Set.Ico 0 1 from ⟨le_rfl, Nat.one_pos⟩)]
+  decide
+
+/-- The hardware of one leaf that does two units of work a tick. -/
+abbrev toyHardware : Hardware Unit Unit :=
+  Hardware.ofLeaves (fun _ => 2) (fun _ => 5) (fun _ => ((), ())) (fun _ => 0)
+
+theorem toyRun_workWithin : ToyRun.computation univ ∈ WorkWithin toyHardware := by
+  refine ResourceAccounting.SecurityProofs.Actual.computeRate_of_leaves ToyRun.placed fun p a b => ?_
+  by_cases h : (0 : ℕ) ∈ Set.Ico a b
+  · rw [toyRun_regionAt h]
+    have hab : 1 ≤ b - a := by
+      have := h.1
+      have := h.2
+      omega
+    exact (show ToyRun.placed.work (fun _ => 1) Toy.C.computed ≤ 2 by decide).trans (Nat.le_mul_of_pos_right _ hab)
+  · rw [toyRun_regionOff h]
+    simp [Placed.work]
+
+/-- The subprotocol that accepts every output and whose set is the computations whose declared gates are the toy,
+computed as the toy has it at every proof block. -/
+abbrev toyDeclared : Narrowing Unit (Computation Unit Unit) :=
+  ⟨fun _ => True, fun _ => DeclaredBut ToyRun.frame Toy.d 0, 0⟩
+
+/-- The subprotocol that accepts every output and whose set is the computations whose declared gates do at least two
+units of work in the window. -/
+abbrev toyWorked (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) : Narrowing Unit (Computation Unit Unit) :=
+  ⟨fun _ => True, fun _ => WorkAtLeast ToyRun.frame i j 2, 0⟩
+
+/-- **`RemoteNoTraining`'s honest lemma**: its premises hold together at a run whose circuit is feasible, with no
+proof block excepted and no work left undeclared. At `idle` of the toy run with every gate declared, on
+`toyHardware` over the frame's one window, `toyDeclared` and `toyWorked` each enforce their set with no error, the
+toy passes the policy's check (at most `5` inference blocks, each of at most one gate reading at most two gates
+outside the registered inputs), and the run is within the compute rate, every computed gate using one unit and
+reading at most two gates. -/
+theorem RemoteNoTraining_honest :
+    ToyRun.frame.On toyHardware ∧ toyDeclared.Enforces (idle (ToyRun.computation univ)) ∧
+      (∀ a, toyDeclared.enforced a ⊆ DeclaredBut ToyRun.frame Toy.d 0) ∧
+      (∀ i j, (toyWorked i j).Enforces (idle (ToyRun.computation univ))) ∧
+      (∀ i j a, (toyWorked i j).enforced a ⊆ WorkAtLeast ToyRun.frame i j 2) ∧
+      (Toy.d.n ≤ 5 ∧ Toy.d.𝓘.IsCK Toy.d 1 2) ∧
+      ToyRun.computation univ ∈ WorkWithin toyHardware ∩ Priced ∩ FanInAtMost 2 := by
+  refine ⟨fun _ => Set.mem_univ _, enforces_idle _ _ toyRun_declared, fun _ _ h => h,
+    fun i j => enforces_idle _ _ (toyRun_work i j), fun _ _ _ _ h => h, ⟨?_, ?_⟩,
+    ⟨toyRun_workWithin, fun _ _ => le_rfl⟩, toyRun_fanIn _⟩
+  · decide
+  · exact ⟨⟨by decide, by decide⟩, by decide, by decide⟩
 
 /-- The subprotocol that accepts every output and whose set is the computations carrying at most the server's
 memory across the cut that opens the window. -/
@@ -294,21 +382,21 @@ abbrev linkLimit (i : Fin frame.n) (j : Fin frame.cuts.J) : Narrowing Unit (Comp
     (linkCapacity (hw 1 1 1).ends (hw 1 1 1).β (frame.server i) * frame.len j), 0⟩
 
 /-- **`OnsiteNoTraining`'s honest lemma**: its premises hold together at a run whose circuit is feasible. At
-`idle`, on the hardware `hw 1 1 1` over the frame's one window, with the feasible computations `H (hw 1 1 1)` with
-every gate holding one bit, `memoryLimit` and `linkLimit` each enforce their set with no error, the amounts
-being the server's memory and what its links carry, and `served` is feasible. -/
+`idle served`, on the hardware `hw 1 1 1` over the frame's one window, with the feasible computations
+`H (hw 1 1 1)` with every gate holding one bit, `memoryLimit` and `linkLimit` each enforce their set with no error,
+the amounts being the server's memory and what its links carry, and `served` is feasible. -/
 theorem OnsiteNoTraining_honest :
     H (hw 1 1 1) ∩ Boolean ⊆ Causal (hw 1 1 1) ∩ Boolean ∧
-      (∀ i j, (memoryLimit i j).Enforces idle) ∧
+      (∀ i j, (memoryLimit i j).Enforces (idle served)) ∧
       (∀ i j a, H (hw 1 1 1) ∩ Boolean ∩ (memoryLimit i j).enforced a ⊆
         CarriedAtMost frame i j ((hw 1 1 1).M (frame.server i))) ∧
-      (∀ i j, (linkLimit i j).Enforces idle) ∧
+      (∀ i j, (linkLimit i j).Enforces (idle served)) ∧
       (∀ i j a, H (hw 1 1 1) ∩ Boolean ∩ (linkLimit i j).enforced a ⊆
         (frame.delivered i j).OutsideAtMost Computation.registered
           (linkCapacity (hw 1 1 1).ends (hw 1 1 1).β (frame.server i) * frame.len j)) ∧
       served ∈ H (hw 1 1 1) ∩ Boolean := by
-  refine ⟨fun M hM => ⟨hM.1.1, hM.2⟩, fun i j => enforces_idle _ ?_, fun _ _ _ _ hM => hM.2,
-    fun i j => enforces_idle _ ?_, fun _ _ _ _ hM => hM.2, served_feasible, fun _ => rfl, by decide⟩
+  refine ⟨fun M hM => ⟨hM.1.1, hM.2⟩, fun i j => enforces_idle _ _ ?_, fun _ _ _ _ hM => hM.2,
+    fun i j => enforces_idle _ _ ?_, fun _ _ _ _ hM => hM.2, served_feasible, fun _ => rfl, by decide⟩
   · have h := MemoryAccounted frame (hw 1 1 1) i j 0 (fun _ => Set.mem_univ _) served served_feasible.2.2.1
       (Nat.zero_le _)
     simpa using h
