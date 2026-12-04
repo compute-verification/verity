@@ -16,6 +16,8 @@ physical constraints then leave the rest of the run at most the limit less `x`:
 * `work_outside`: under `ComputeRate`, the gates of `A[X, [a, b))` outside `S` do at most `Φ_X (b − a) − x` work;
 * `state_outside`: where a run's state of `X` at a tick, what its leaves hold and what is in flight between them, is
   at most `M` bits and at least `x` of them are of `S`, `X` carries at most `M − x` bits outside `S` across the tick;
+* `reads_le_delivered`: what `A[X, [a, b))` reads in `G` from outside `X` is at most the bits of `G` delivered to `X`
+  over `[a, b)`;
 * `delivered_le`: under `Links`, over `[a, b)` the links deliver at most `β_X (b − a)` bits to `X`;
 * `delivered_outside`: under `Links`, where the links deliver to `X` over `[a, b)` at least `x` bits of `S` and at most
   `y` in all, `A[X, [a, b))` reads at most `min (β_X (b − a)) y − x` bits outside `S` from outside `X`.
@@ -89,6 +91,22 @@ theorem delivered_le {E : Type*} [Fintype E] {ends : E → L × L} {β : E → �
   rw [Finset.filter_congr_decidable, Nat.add_sub_cancel_left, Nat.mul_one] at h4
   exact h4
 
+/-- **What a window reads in `G` from outside, by what is delivered**: `A[X, [a, b))` reads from outside `X` at most
+the bits of `G` delivered to `X` over the ticks of `[a, b)`, a bit counted at each tick `X` reads it. -/
+theorem reads_le_delivered (X : Finset L) (a b : ℕ) (G : Finset (Fin A.N)) [DecidablePred fun g => A.x g ∉ X] :
+    A.width (((A.into (A.region X (Set.Ico a b))).filter fun g => A.x g ∉ X) ∩ G) ≤
+      ∑ t ∈ Finset.Ico a b,
+        A.width (((A.into (A.region X (Set.Ico t (t + 1)))).filter fun g => A.x g ∉ X) ∩ G) := by
+  classical
+  refine (width_mono A fun s hs => ?_).trans (width_biUnion_le A _ _)
+  obtain ⟨hs1, hsG⟩ := mem_inter.1 hs
+  obtain ⟨hin, hsx⟩ := mem_filter.1 hs1
+  obtain ⟨-, g, hg, hsg⟩ := (mem_into A).1 hin
+  obtain ⟨hc, hgx, hgt⟩ := (mem_region A).1 hg
+  exact mem_biUnion.2 ⟨A.t g, Finset.mem_Ico.2 hgt, mem_inter.2 ⟨mem_filter.2 ⟨(mem_into A).2
+    ⟨fun hr => hsx ((mem_region A).1 hr).2.1, g, (mem_region A).2 ⟨hc, hgx, le_rfl, Nat.lt_succ_self _⟩, hsg⟩,
+    hsx⟩, hsG⟩⟩
+
 open Classical in
 /-- **What a window reads outside `S`, by what the links deliver**: if over the ticks of `[a, b)` the links deliver
 to `X` at least `x` bits of `S` and at most `y` bits in all, a bit counted at each tick `X` reads it, then
@@ -102,17 +120,8 @@ theorem delivered_outside {E : Type*} [Fintype E] {ends : E → L × L} {β : E 
     A.width (((A.into (A.region X (Set.Ico a b))).filter fun g => A.x g ∉ X) ∩ Sᶜ) ≤
       min (linkCapacity ends β X * (b - a)) y - x := by
   set D : ℕ → Finset (Fin A.N) := fun t => (A.into (A.region X (Set.Ico t (t + 1)))).filter fun g => A.x g ∉ X
-  have hsub : ((A.into (A.region X (Set.Ico a b))).filter fun g => A.x g ∉ X) ∩ Sᶜ ⊆
-      (Finset.Ico a b).biUnion fun t => D t ∩ Sᶜ := by
-    intro s hs
-    obtain ⟨hs1, hsS⟩ := mem_inter.1 hs
-    obtain ⟨hin, hsx⟩ := mem_filter.1 hs1
-    obtain ⟨-, g, hg, hsg⟩ := (mem_into A).1 hin
-    obtain ⟨hc, hgx, hgt⟩ := (mem_region A).1 hg
-    exact mem_biUnion.2 ⟨A.t g, Finset.mem_Ico.2 hgt, mem_inter.2 ⟨mem_filter.2 ⟨(mem_into A).2
-      ⟨fun hr => hsx ((mem_region A).1 hr).2.1, g, (mem_region A).2 ⟨hc, hgx, le_rfl, Nat.lt_succ_self _⟩, hsg⟩,
-      hsx⟩, hsS⟩⟩
-  have h1 := (width_mono A hsub).trans (width_biUnion_le A _ _)
+  have h1 : A.width (((A.into (A.region X (Set.Ico a b))).filter fun g => A.x g ∉ X) ∩ Sᶜ) ≤
+      ∑ t ∈ Finset.Ico a b, A.width (D t ∩ Sᶜ) := reads_le_delivered A X a b Sᶜ
   have h2 : ∑ t ∈ Finset.Ico a b, A.width (D t) =
       ∑ t ∈ Finset.Ico a b, A.width (D t ∩ S) + ∑ t ∈ Finset.Ico a b, A.width (D t ∩ Sᶜ) := by
     rw [← sum_add_distrib]

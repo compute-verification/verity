@@ -12,6 +12,8 @@ The model's sets in the vocabulary of the cut bound (`Definitions.Slowdown.Cut`)
 developer's circuit: what its servers did over the frame's ticks, with the registered inputs its baseline
 (`Computation.circuit`).
 
+* `InBlocks F k n U`, the set every chain of subprotocols narrows to: all but at most `U` of the circuit's computed
+  gates divide into at most `n` blocks, each reading at most `k` gates outside the registered inputs.
 * `Inference F c k n G`, what the policy and the proofs enforce: the declared gates, but for at most `G` of them,
   divide into at most `n` blocks, each of at most `c` gates reading at most `k` gates outside the registered inputs.
   It is "an inference circuit" said of the declared part of the developer's circuit (`Computation.declaredGates`)
@@ -25,8 +27,16 @@ developer's circuit: what its servers did over the frame's ticks, with the regis
   `o` output wires a MAC. `ω = 3` is backpropagation, weights, activations and gradients multiplied in all three
   pairs.
 
-Two clauses of the hardware model stand beside `H`: every computed gate uses at least one unit of its location's
-compute (`Priced`), so a count of gates is at most the work, and a gate reads at most `f` gates (`FanInAtMost`).
+Three clauses of the hardware model stand beside `H`: every computed gate uses at least one unit of its location's
+compute (`Priced`), so a count of gates is at most the work, a gate reads at most `f` gates (`FanInAtMost`), and
+every gate holds one bit (`Boolean`), so a count of gates read is a count of bits.
+
+Two chains end in `InBlocks`, and `BlocksBounded` is the last step of both. With no device at the datacenter, the
+declared blocks are the blocks and the undeclared gates and the declared gates left out the gates in none
+(`InferenceBounded`, with `WorkAccounted` for the undeclared gates). With devices there, each server's window is a
+block: it reads outside the registered inputs at most what its server carries across the cut that opens it and
+what is delivered to it (`ReadsAccounted`), and a server that holds `x_s` bits of the registered inputs carries at
+most its memory less `x_s` outside them (`MemoryAccounted`).
 
 `macBound` is the calculator: the most MACs of a training circuit that `n` inference blocks hold with `R` more
 unaccounted for, `((p + √(p² + 4 (n (k + F α) + R))) / 2)²` at `p = F (k/2) √(n o / q)` and `F = √(2 (1 − 1/ω))`,
@@ -56,6 +66,14 @@ noncomputable def Computation.declaredGates (M : Computation L E) : Finset (Fin 
 noncomputable def Computation.undeclared (M : Computation L E) : Finset (Fin (M.circuit F).D.N) :=
   (M.circuit F).D.computed \ M.declared
 
+/-- **All but `U` gates are at most `n` blocks reading at most `k`**: all but at most `U` of the computed gates of
+the developer's circuit divide into at most `n` blocks, each reading at most `k` gates outside the registered
+inputs. -/
+def InBlocks (k n U : ℕ) : Set (Computation L E) :=
+  {M | ∃ B ≤ n, ∃ Q : Fin B → Finset (Fin (M.circuit F).D.N),
+    (∀ u v, u ≠ v → Disjoint (Q u) (Q v)) ∧ univ.biUnion Q ⊆ (M.circuit F).D.computed ∧
+    ((M.circuit F).D.computed \ univ.biUnion Q).card ≤ U ∧ ∀ u, ((M.circuit F).unregistered (Q u)).card ≤ k}
+
 /-- **The declared gates, but for `G` of them, are at most `n` `(c, k)`-inference blocks**: all but at most `G` of
 the declared computed gates of the developer's circuit divide into at most `n` blocks, each of at most `c` gates and
 reading at most `k` gates outside the registered inputs. -/
@@ -73,6 +91,9 @@ def Priced : Set (Computation L E) := {M | ∀ g, M.run.A.isInput g = false → 
 
 /-- **Every gate reads at most `f` gates.** -/
 def FanInAtMost (f : ℕ) : Set (Computation L E) := {M | M.run.A.FanIn f}
+
+/-- **Every gate holds one bit** (`Circuit.Boolean`). -/
+def Boolean : Set (Computation L E) := {M | M.run.A.Boolean}
 
 /-- **The training circuits of more than `Y` MACs**, the prohibited set: the developer's circuit is a
 `(k, q, ω, b)`-training circuit. It has a matmul structure `W` of more than `Y` MACs with at most `o` output wires a
@@ -140,11 +161,20 @@ namespace Slowdown.Guarantees
 
 open Verity ResourceAccounting Slowdown.Security Slowdown.Cut
 
-/-- **Inference blocks hold few MACs of a training circuit.** A computation whose declared gates, but for `G` of
-them, are at most `n` `(c, k)`-inference blocks, with at most `U` undeclared gates and every gate reading at most
-`f`, is no `(k, q, ω, b)`-training circuit of more than `Y` MACs, for every `Y` at least `macBound` at the `R` of
-`U + G` gates (`unaccountedMacs`). It is the cut bound with shared arrays, the gates in no block one block charged
-whole, and it reads no hardware and no audit. -/
+/-- **Blocks hold few MACs of a training circuit.** A computation all but `U` of whose computed gates are at most
+`n` blocks, each reading at most `k` gates outside the registered inputs, with every gate reading at most `f`, is
+no `(k, q, ω, b)`-training circuit of more than `Y` MACs, for every `Y` at least `macBound` at the `R` of `U`
+gates (`unaccountedMacs`). It is the cut bound with shared arrays, the gates in no block one block charged whole,
+and it reads no hardware, no declared circuit and no audit. -/
+def BlocksBounded : Prop :=
+  ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (k n f U ω : ℕ) (q b o Y : ℝ), 0 < ω → 0 < q → 0 < b → 0 ≤ o →
+    macBound n k ω q b o (unaccountedMacs n k f U ω q b) ≤ Y →
+    ∀ M : Computation L E, M ∈ InBlocks F k n U → M ∈ FanInAtMost f → M ∉ TrainingCircuit F k ω q b o Y
+
+/-- **Inference blocks hold few MACs of a training circuit**: `BlocksBounded` at the declared blocks. A computation
+whose declared gates, but for `G` of them, are at most `n` `(c, k)`-inference blocks, with at most `U` undeclared
+gates and every gate reading at most `f`, is no `(k, q, ω, b)`-training circuit of more than `Y` MACs, for every
+`Y` at least `macBound` at the `R` of `U + G` gates (`unaccountedMacs`). -/
 def InferenceBounded : Prop :=
   ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (c k n f U G ω : ℕ) (q b o Y : ℝ), 0 < ω → 0 < q → 0 < b → 0 ≤ o →
     macBound n k ω q b o (unaccountedMacs n k f (U + G) ω q b) ≤ Y →
@@ -185,5 +215,24 @@ def WorkAccounted : Prop :=
   ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (hw : Hardware L E) (x_w : Fin F.n → Fin F.cuts.J → ℕ), F.On hw →
     ∀ M : Computation L E, M ∈ WorkWithin hw → M ∈ Priced → (∀ i j, M ∈ WorkAtLeast F i j (x_w i j)) →
       M ∈ UndeclaredAtMost F (F.undeclaredWork hw x_w)
+
+/-- **The registered inputs held bound what a server carries in.** On a hardware `hw` the frame's servers are
+locations of, a computation within memory whose server `i` holds at least `x_s` bits of the registered inputs at
+the cut that opens window `j` carries at most `hw.M (F.server i) - x_s` bits outside them across it. -/
+def MemoryAccounted : Prop :=
+  ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (hw : Hardware L E) (i : Fin F.n) (j : Fin F.cuts.J) (x_s : ℕ),
+    F.On hw → ∀ M : Computation L E, M ∈ HeldWithin hw → M ∈ RegisteredHeldAtLeast F i j x_s →
+      M ∈ CarriedAtMost F i j (hw.M (F.server i) - x_s)
+
+/-- **What a server carries in and what is delivered to it bound what its windows read.** A computation within the
+latencies of `hw`, every gate holding one bit, whose servers carry at most `s` bits outside the registered inputs
+across each cut and are delivered at most `y` bits in each window, has the windows as its blocks: every computed
+gate of the developer's circuit is in one of the `F.n * F.cuts.J` windows, and a window reads at most `s + y` gates
+outside the registered inputs. -/
+def ReadsAccounted : Prop :=
+  ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (hw : Hardware L E) (s y : ℕ),
+    ∀ M : Computation L E, M ∈ Causal hw → M ∈ Boolean →
+      (∀ i j, M ∈ CarriedAtMost F i j s) → (∀ i j, M ∈ DeliveredAtMost F i j y) →
+      M ∈ InBlocks F (s + y) (F.n * F.cuts.J) 0
 
 end Slowdown.Guarantees

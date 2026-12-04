@@ -8,16 +8,23 @@ public import Proofs.Slowdown.CutWitness
 /-!
 # Inference circuits and training circuits: the proofs
 
-`InferenceBounded` is the count over a set of blocks (`bound_on`) with shared arrays (`count_shared`), at the
-partition of the developer's circuit into the declared blocks and one block of the gates in none, the undeclared
-gates and the declared gates left out, charged whole (`split`), `U` gates in all. That block holds whole at most its
-own gates of MACs and reads at most `f` gates a gate, so the blocks read at most `T = n k + f U` between them. The
-count `N ≤ U + T + F (k/2) √(B O / q) + F (k/2) √(B T / (q b))`
+`BlocksBounded` is the count over a set of blocks (`bound_on`) with shared arrays (`count_shared`), at the
+partition of the developer's circuit into the blocks and one block of the gates in none, charged whole (`split`),
+`U` gates in all. That block holds whole at most its own gates of MACs and reads at most `f` gates a gate, so the
+blocks read at most `T = n k + f U` between them. The count
+`N ≤ U + T + F (k/2) √(B O / q) + F (k/2) √(B T / (q b))`
 is then at most `n (k + F α) + R + p √N` at `O ≤ o N` (`count_le`), and a number at most `s + p √N` is at most
-`((p + √(p² + 4 s)) / 2)²` (`le_of_le_add_mul_sqrt`).
+`((p + √(p² + 4 s)) / 2)²` (`le_of_le_add_mul_sqrt`). `InferenceBounded` is it at the declared blocks, the gates
+in none the undeclared gates and the declared gates left out (`inference_inBlocks`).
 
 `WorkAccounted`: every computed gate of the developer's circuit is in a window, each window's undeclared gates are
 at most their work, and their work is at most what the compute rate leaves beside the declared gates' (`work_outside`).
+
+`MemoryAccounted` is `state_outside` at the registered inputs. `ReadsAccounted`: the windows are pairwise disjoint
+and hold every computed gate of the developer's circuit; what a window reads there is what it reads in the actual
+circuit (`cut_into`), a gate a bit; and outside the registered inputs that is at most what its server carries
+across the cut that opens it plus what crosses the server's boundary (`width_into_region_inter_le_boundary`), which
+is at most what is delivered (`reads_le_delivered`).
 
 The witnesses are at the toy matmul run on one leaf, whose circuit is the toy whatever is declared
 (`toyRun_circuit`), so it is a training circuit at the toy's arrays, prices, (H) and (E) (`toyRun_training`).
@@ -248,14 +255,12 @@ theorem cut_fanIn {L : Type*} (A : Placed L) (S : Finset (Fin A.N)) {f : ℕ} (h
 theorem one_le_card_mac {C : Circuit} {ι : Type} (W : Work C ι) (s : W.Mac) : 1 ≤ (W.mac s).card :=
   card_pos.2 ((W.M s.1).mac_connected s.2).1
 
-theorem InferenceBounded : Guarantees.InferenceBounded := by
+theorem BlocksBounded : Guarantees.BlocksBounded := by
   classical
-  intro L E _ F c k n f U₀ G₀ ω q b o Y hω hq hb ho hY M hI hU₀ hf
+  intro L E _ F k n f U ω q b o Y hω hq hb ho hY M hI hf
   rintro ⟨ι, ρ, V, _, _, _, _, W, Gr, A, e, β, val, hβ, hA, hval, hqe, hH, hE, hO, hlt⟩
-  obtain ⟨B, hB, Q, hd, hQ, hG₀, hck⟩ := hI
-  have hc : ∀ u, Q u ⊆ (M.circuit F).D.computed := fun u g hg =>
-    (mem_inter.1 (hQ (mem_biUnion.2 ⟨u, mem_univ _, hg⟩))).1
-  generalize hUdef : U₀ + G₀ = U at hY
+  obtain ⟨B, hB, Q, hd, hQ, hU, hk⟩ := hI
+  have hc : ∀ u, Q u ⊆ (M.circuit F).D.computed := fun u g hg => hQ (mem_biUnion.2 ⟨u, mem_univ _, hg⟩)
   let P : Partition (M.circuit F).D (B + 1) := split Q
   let G : Finset (Fin (B + 1)) := univ.filter fun u => u ≠ Fin.last B
   have hGc : Gᶜ = {Fin.last B} := by
@@ -268,27 +273,20 @@ theorem InferenceBounded : Guarantees.InferenceBounded := by
   have hlast : P.gates (Fin.last B) = (M.circuit F).D.computed \ univ.biUnion Q := split_gates_last
   have hfan : (M.circuit F).D.FanIn f := cut_fanIn M.run.A _ hf
   have hUc : (P.gates (Fin.last B)).card ≤ U := by
-    have hsub : (M.circuit F).D.computed \ univ.biUnion Q ⊆
-        M.undeclared F ∪ (((M.circuit F).D.computed ∩ M.declared) \ univ.biUnion Q) := by
-      intro g hg
-      obtain ⟨hgc, hgq⟩ := mem_sdiff.1 hg
-      by_cases hgd : g ∈ M.declared
-      · exact mem_union_right _ (mem_sdiff.2 ⟨mem_inter.2 ⟨hgc, hgd⟩, hgq⟩)
-      · exact mem_union_left _ (mem_sdiff.2 ⟨hgc, hgd⟩)
-    rw [hlast, ← hUdef]
-    exact (card_le_card hsub).trans ((card_union_le _ _).trans (Nat.add_le_add hU₀ hG₀))
+    rw [hlast]
+    exact hU
   have hkG : ∀ u ∈ G, ((M.circuit F).unregistered (P.gates u)).card ≤ k := by
     intro u hu
     obtain ⟨u', rfl⟩ := Fin.exists_castSucc_eq.2 (mem_filter.1 hu).2
     rw [show P.gates u'.castSucc = Q u' from split_gates_castSucc hd hc u']
-    exact (hck u').2
+    exact hk u'
   have hT : ∑ u, ((M.circuit F).unregistered (P.gates u)).card ≤ n * k + f * U := by
     rw [Fin.sum_univ_castSucc]
     refine Nat.add_le_add ?_ ?_
     · calc ∑ u : Fin B, ((M.circuit F).unregistered (P.gates u.castSucc)).card ≤ ∑ _u : Fin B, k :=
             sum_le_sum fun u _ => by
               rw [show P.gates u.castSucc = Q u from split_gates_castSucc hd hc u]
-              exact (hck u).2
+              exact hk u
         _ = B * k := by simp
         _ ≤ n * k := Nat.mul_le_mul_right k hB
     · calc ((M.circuit F).unregistered (P.gates (Fin.last B))).card
@@ -304,6 +302,26 @@ theorem InferenceBounded : Guarantees.InferenceBounded := by
     omega
   have hle := count_le hq hb ho (Nat.cast_nonneg _) hO hX hB hcount
   exact absurd (hle.trans hY) (not_le.2 hlt)
+
+/-- The declared blocks are blocks of the developer's circuit, and the gates in none are undeclared or declared
+gates left out. -/
+theorem inference_inBlocks {L E : Type*} [DecidableEq L] (F : Frame L) {c k n G U : ℕ} {M : Computation L E}
+    (hI : M ∈ Inference F c k n G) (hU : M ∈ UndeclaredAtMost F U) : M ∈ InBlocks F k n (U + G) := by
+  classical
+  obtain ⟨B, hB, Q, hd, hQ, hG, hck⟩ := hI
+  refine ⟨B, hB, Q, hd, hQ.trans inter_subset_left, ?_, fun u => (hck u).2⟩
+  have hsub : (M.circuit F).D.computed \ univ.biUnion Q ⊆
+      M.undeclared F ∪ (((M.circuit F).D.computed ∩ M.declared) \ univ.biUnion Q) := by
+    intro g hg
+    obtain ⟨hgc, hgq⟩ := mem_sdiff.1 hg
+    by_cases hgd : g ∈ M.declared
+    · exact mem_union_right _ (mem_sdiff.2 ⟨mem_inter.2 ⟨hgc, hgd⟩, hgq⟩)
+    · exact mem_union_left _ (mem_sdiff.2 ⟨hgc, hgd⟩)
+  exact (card_le_card hsub).trans ((card_union_le _ _).trans (Nat.add_le_add hU hG))
+
+theorem InferenceBounded : Guarantees.InferenceBounded := by
+  intro L E _ F c k n f U G ω q b o Y hω hq hb ho hY M hI hU hf
+  exact BlocksBounded F k n f (U + G) ω q b o Y hω hq hb ho hY M (inference_inBlocks F hI hU) hf
 
 theorem WorkAccounted : Guarantees.WorkAccounted := by
   intro L E _ F hw x_w hOn M hW hP hx
@@ -333,6 +351,57 @@ theorem WorkAccounted : Guarantees.WorkAccounted := by
     _ ≤ ∑ i, ((univ : Finset (Fin F.cuts.J)).biUnion fun j => M.window F i j \ M.declared).card := card_biUnion_le
     _ ≤ ∑ i, ∑ j, (M.window F i j \ M.declared).card := sum_le_sum fun i _ => card_biUnion_le
     _ ≤ F.undeclaredWork hw x_w := sum_le_sum fun i _ => sum_le_sum fun j _ => hwin i j
+
+theorem MemoryAccounted : Guarantees.MemoryAccounted := by
+  intro L E _ F hw i j x_s hOn M hMem hx
+  exact state_outside (hMem _ (hOn i) _) M.registered hx
+
+theorem ReadsAccounted : Guarantees.ReadsAccounted := by
+  classical
+  intro L E _ F hw s y M hC hB hs hy
+  have hwin : ∀ i j, M.window F i j ⊆ M.run.A.region (univ.biUnion F.server) (Set.Iio F.t) := fun i j =>
+    region_subset M.run.A (subset_biUnion_of_mem F.server (mem_univ i)) fun t ht =>
+      Set.mem_Iio.2 (ht.2.trans_le ((F.cuts.mono (Fin.le_last _)).trans F.cuts.last.le))
+  refine ⟨F.n * F.cuts.J, le_rfl,
+    fun u => M.window F (finProdFinEquiv.symm u).1 (finProdFinEquiv.symm u).2, fun u v huv => ?_, fun g hg => ?_,
+    ?_, fun u => ?_⟩
+  · refine disjoint_left.2 fun g hgu hgv => huv (finProdFinEquiv.symm.injective (Prod.ext ?_ ?_))
+    · by_contra hne
+      exact disjoint_left.1 (F.disjoint _ _ hne) ((mem_region M.run.A).1 hgu).2.1 ((mem_region M.run.A).1 hgv).2.1
+    · exact cuts_eq_of_mem F.cuts ((mem_region M.run.A).1 hgu).2.2 ((mem_region M.run.A).1 hgv).2.2
+  · obtain ⟨u, -, hgu⟩ := mem_biUnion.1 hg
+    refine mem_filter.2 ⟨mem_univ _, ?_⟩
+    exact (cut_isInput_of_mem M.run.A (hwin _ _ hgu)).trans ((mem_region M.run.A).1 hgu).1
+  · refine (card_eq_zero.2 (sdiff_eq_empty_iff_subset.2 fun g hgc => ?_)).le
+    have hin : g ∈ M.run.A.region (univ.biUnion F.server) (Set.Iio F.t) := by
+      by_contra hno
+      have : (M.circuit F).D.isInput g = true := cut_isInput_of_not_mem M.run.A hno
+      simp [Circuit.computed, this] at hgc
+    obtain ⟨hcomp, hxg, htg⟩ := (mem_region M.run.A).1 hin
+    obtain ⟨i, -, hi⟩ := mem_biUnion.1 hxg
+    obtain ⟨j, hj⟩ := cuts_exists_mem F.cuts (Set.mem_Iio.1 htg)
+    refine mem_biUnion.2 ⟨finProdFinEquiv (i, j), mem_univ _, ?_⟩
+    rw [Equiv.symm_apply_apply]
+    exact (mem_region M.run.A).2 ⟨hcomp, hi, hj⟩
+  · set i := (finProdFinEquiv.symm u).1
+    set j := (finProdFinEquiv.symm u).2
+    have hsub : (M.circuit F).unregistered (M.window F i j) ⊆ M.run.A.into (M.window F i j) ∩ M.registeredᶜ := by
+      intro a ha
+      obtain ⟨hin, hθ⟩ := mem_sdiff.1 ha
+      have hin' : a ∈ (M.run.A.cut (M.run.A.region (univ.biUnion F.server) (Set.Iio F.t))).into (M.window F i j) :=
+        hin
+      rw [cut_into M.run.A (hwin i j)] at hin'
+      exact mem_inter.2 ⟨hin', mem_compl.2 hθ⟩
+    have hread : M.run.A.width (((M.run.A.into (M.window F i j)).filter fun g => M.run.A.x g ∉ F.server i) ∩
+        M.registeredᶜ) ≤ y :=
+      (reads_le_delivered M.run.A (F.server i) _ _ _).trans
+        ((sum_le_sum fun t _ => width_mono M.run.A (inter_subset_inter_left (subset_univ _))).trans (hy i j))
+    calc ((M.circuit F).unregistered (M.window F i j)).card
+        ≤ (M.run.A.into (M.window F i j) ∩ M.registeredᶜ).card := card_le_card hsub
+      _ ≤ M.run.A.width (M.run.A.into (M.window F i j) ∩ M.registeredᶜ) :=
+          (card_eq_sum_ones _).trans_le (sum_le_sum fun g _ => (hB.one_bit g).ge)
+      _ ≤ s + y := (width_into_region_inter_le_boundary M.run.A (F.server i) _ _ _
+          (forward_of_causal M.run.A hC _)).trans (Nat.add_le_add (hs i j) hread)
 
 /-- A circuit with `C`'s fields is `C`. -/
 theorem circuit_eq (C : Circuit) (i : Fin C.N → Bool) (r : Fin C.N → Finset (Fin C.N))

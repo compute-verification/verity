@@ -31,9 +31,11 @@ predicate on a computation alone, at public parameters, and none reads another.
   and the computations in which such an algorithm shares at most given amounts with the declared circuit.
 * `Bound`: the earlier route's bound on training, a function of the hardware, the amounts, the training bound and
   the shared amounts: a limit of the hardware less the amount accounted for of it, with what is shared.
-* `Circuits`: the sets in the cut bound's vocabulary, each a predicate on the developer's circuit: the declared
-  gates are inference blocks, the undeclared gates are few, and `ℬ`, the training circuits of more than a count;
-  with the calculator `macBound` and the statements `InferenceBounded` and `WorkAccounted`.
+* `Circuits`: the sets in the cut bound's vocabulary, each a predicate on the developer's circuit: all but a few
+  gates are blocks that read little (`InBlocks`), which the declared gates as inference blocks give with few
+  undeclared gates, and each server's window as a block gives with what it carries in and what is delivered to it
+  accounted for; and `ℬ`, the training circuits of more than a count; with the calculator `macBound` and the
+  statements `BlocksBounded`, `InferenceBounded`, `WorkAccounted`, `MemoryAccounted` and `ReadsAccounted`.
 * `Goals`: the goals beside soundness, as definitions: completeness, with the rule that builds it for a list of
   subprotocols, non-interference, efficiency and privacy.
 * `Secure`: the earlier route's statements, each at the clauses of `𝓗` it reads: at a count at least the bound

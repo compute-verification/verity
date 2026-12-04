@@ -10,6 +10,9 @@ circuit held (`HeldAtLeast`) and delivered (`DeliveredAtLeast`), bits delivered 
 the declared circuit does (`WorkAtLeast`). Each clause is a set of computations, reads the frame and nothing of the
 hardware, and is what one subprotocol's guarantee concludes of an accepted run's computation. `A` is the four
 together, at every window: the computations consistent with the amounts.
+
+Two more are about the registered inputs, which a block reads freely: bits of them held (`RegisteredHeldAtLeast`),
+and the bits outside them a server carries across a cut (`CarriedAtMost`), which is what a memory wipe leaves.
 -/
 
 @[expose] public section
@@ -29,6 +32,14 @@ variable [DecidableEq L] (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
 /-- **Memory's clause of `𝒜`** at window `(i, j)`: the window's server holds at least `x_s` bits of the declared
 circuit's gates at the cut that opens it (`Computation.holds`). -/
 def HeldAtLeast (x_s : ℕ) : Set (Computation L E) := {M | x_s ≤ M.holds F i j M.declared}
+
+/-- **Memory's clause at the registered inputs**, at window `(i, j)`: the window's server holds at least `x_s` bits
+of the registered inputs at the cut that opens it. -/
+def RegisteredHeldAtLeast (x_s : ℕ) : Set (Computation L E) := {M | x_s ≤ M.holds F i j M.registered}
+
+/-- **What a server carries in**, at window `(i, j)`: across the cut that opens the window its server carries at
+most `s` bits outside the registered inputs (`Computation.carries`). -/
+def CarriedAtMost (s : ℕ) : Set (Computation L E) := {M | M.carries F i j M.registeredᶜ ≤ s}
 
 /-- **Bandwidth's clause of `𝒜`** at window `(i, j)`: during the window the links deliver to its server at least
 `x_b` bits of the declared circuit's gates, a bit counted at each tick it is read (`Computation.delivered`). -/
