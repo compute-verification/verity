@@ -22,6 +22,11 @@ compute a gate and the fan-in. That the machines' declared gates are the circuit
 is; the inference blocks those proof blocks are in are charged as undeclared gates, `B c` of them. `NoTraining` is
 it at any list of subprotocols whose sets give the policy's blocks and the work.
 
+`OnsiteNoTraining` is the statement for a deployment whose auditor has devices at the datacenter: at each window a
+subprotocol enforces how much the server carries across the cut that opens it and another how much is delivered to
+it, and the blocks are the windows, each reading at most `k_S`, the two added. It reads no declared circuit, no
+work and, of the hardware, the latencies alone.
+
 `SystemSecure` is the statement at any list of subprotocols (`Verity.Narrowing`), which is how a deployment states
 what it runs: each subprotocol enforces its set with its error, the verifier accepts where all do, and the amounts
 are any that the enforced sets together give. It is the security argument (`Verity.Guarantees.Argument`) at the
@@ -188,6 +193,28 @@ def RemoteNoTraining : Prop :=
         ∀ i j, (audit i j).verdict a ∧ x_w i j ≤ amount i j a)
       (fun a => I.circuit P a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         I.circuit P a ∉ TrainingCircuit F k ω q b o Y) (proofs.error + ∑ i, ∑ j, (audit i j).error)
+
+/-- **With what a server carries in and what is delivered to it accounted for at each window, an accepted run is no
+training circuit**: the security argument at a deployment whose auditor has devices at the datacenter. At each
+window `(i, j)` a subprotocol `memory i j` enforces that the server carries at most `kept i j a` bits outside the
+registered inputs across the cut that opens the window, and `network i j` that at most `count i j a` bits are
+delivered to it in the window, amounts read off the output, which the verifier compares with the thresholds `s`
+and `y`. Where each of them enforces its set, and `Y` is at least `macBound` at the frame's `n J` windows as
+blocks, each reading at most `k_S = s + y`, for every program the verifier accepts while the program's circuit is
+within the latencies of `hw`, every gate holding one bit, and is a `(k_S, q, ω, b)`-training circuit of more than
+`Y` MACs, with probability at most their errors added. -/
+def OnsiteNoTraining : Prop :=
+  ∀ {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
+    (hw : ResourceAccounting.Hardware L E) (ω s y : ℕ) (q b o Y : ℝ)
+    (memory network : Fin F.n → Fin F.cuts.J → Narrowing α (Computation L E))
+    (kept count : Fin F.n → Fin F.cuts.J → α → ℕ),
+    0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y →
+    (∀ i j, (memory i j).Enforces I) → (∀ i j a, (memory i j).enforced a ⊆ CarriedAtMost F i j (kept i j a)) →
+    (∀ i j, (network i j).Enforces I) → (∀ i j a, (network i j).enforced a ⊆ DeliveredAtMost F i j (count i j a)) →
+    ∀ P, Sound (I.run P)
+      (fun a => ∀ i j, ((memory i j).verdict a ∧ kept i j a ≤ s) ∧ (network i j).verdict a ∧ count i j a ≤ y)
+      (fun a => I.circuit P a ∈ Causal hw ∩ Boolean → I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
+      (∑ i, ∑ j, ((memory i j).error + (network i j).error))
 
 /-- The run with no message and no coin: one outcome. -/
 abbrev still : Game Unit := .ret ()

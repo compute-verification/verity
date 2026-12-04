@@ -86,6 +86,18 @@ the audit      its guarantee at one audited run, taken as a premise        PoUW'
   argument     no feasible circuit with those is a training circuit        InferenceBounded; RemoteNoTraining
 ~~~
 
+With devices at the datacenter, a second chain, which reads no declared circuit:
+
+~~~text
+memory         at each window, what its server carries across the cut      taken as a premise
+               that opens it, outside the registered inputs
+the count      at each window, what is delivered to its server             an attester's record, `count`
+  weakened     each amount compared with a public threshold                Thresholded
+  together     both at every window                                        Composed
+  argument     each window is a block that reads at most the two added,    ReadsAccounted; BlocksBounded;
+               and no circuit of such blocks is a training circuit         OnsiteNoTraining
+~~~
+
 The earlier route connects the three audits' amounts at one audited run (`ComputeWork`, `MemoryHeld`,
 `MemoryDelivered`; `Composed` at `RunAccounted`; `Argument` at `Secure`, which is `RunSecure`).
 
@@ -109,16 +121,24 @@ registered inputs its baseline (`Model/Circuits.lean`). Compute is counted in ga
 
 | Set | Is | Established by |
 | --- | --- | --- |
+| `InBlocks F k n U` | all but at most `U` computed gates are at most `n` blocks, each reading at most `k` gates outside the registered inputs | either chain below; every chain ends here |
 | `Inference F c k n G` | the declared gates, but for at most `G` of them, are at most `n` blocks, each of at most `c` gates reading at most `k` gates outside the registered inputs | the policy and the proofs (`PolicyInference`), at `G = B c` |
 | `WorkAtLeast F i j x` | the declared gates do at least `x` work at window `(i, j)` | compute accounting |
 | `UndeclaredAtMost F U` | at most `U` computed gates are outside the declared ones | `WorkAccounted`, from `WorkWithin`, `Priced` and the work |
 | `WorkWithin hw` | each server's gates use at most `Φ` units of compute a tick | assumed, the data sheet |
 | `Priced` | every computed gate uses at least one unit | assumed |
 | `FanInAtMost f` | a gate reads at most `f` gates | assumed |
+| `CarriedAtMost F i j s` | across the cut that opens window `(i, j)` its server carries at most `s` bits outside the registered inputs | a memory wipe; or `MemoryAccounted`, from `HeldWithin` and `RegisteredHeldAtLeast`, at `s = m − x_s` |
+| `RegisteredHeldAtLeast F i j x` | the server holds at least `x` bits of the registered inputs at that cut | memory accounting |
+| `DeliveredAtMost F i j y` | at most `y` bits are delivered to the server in the window, from anywhere outside it | the network attester's count |
+| `Causal hw`, `HeldWithin hw` | a gate reads what its server holds or is delivered; a server's state is at most `m` bits | assumed, the data sheet |
+| `Boolean` | every gate holds one bit | assumed |
 | `TrainingCircuit F k ω q b o Y` | the circuit has a matmul structure of more than `Y` MACs, its operand words in arrays with a price each, each matmul reading two arrays whose prices multiply to at least `q`, no `ω + 1` arrays pairwise read together, operands hard at `k` and the prices, exports wide at `b`, and at most `o` output wires a MAC | the goal |
 
-`InferenceBounded`: a circuit in `Inference F c k n G`, `UndeclaredAtMost F U` and `FanInAtMost f` is not in
-`TrainingCircuit` at any `Y` at least
+`BlocksBounded` is the last step of every chain: a circuit in `InBlocks F k n U'` and `FanInAtMost f` is not in
+`TrainingCircuit` at any `Y` at least `macBound` at the `R` of `U'`. `InferenceBounded` is it at the declared
+blocks: a circuit in `Inference F c k n G` and `UndeclaredAtMost F U` is in `InBlocks F k n (U + G)`, so the bound
+is
 
 ~~~text
 macBound(n, k, ω, q, b, o, R) = ((p + √(p² + 4 (n (k + F α) + R))) / 2)²
@@ -136,6 +156,14 @@ the declared circuit that no proof stands for, each inside one inference block o
 inference blocks are left out whole. `macBound` is the calculator: an application is a choice of `hw`, `(c, k, n)`, the thresholds `x_w`, `B`,
 `f` and the prices, and no statement is about one application.
 
+`ReadsAccounted` is the other way into `InBlocks`: a circuit in `Causal hw` and `Boolean`, with `CarriedAtMost` at
+`s` and `DeliveredAtMost` at `y` at every window, is in `InBlocks F (s + y) (n J) 0`. The blocks are the `n J`
+windows, a server between two cuts, and no gate is in none, so `R = 0`, no fan-in is read and the bound is
+
+~~~text
+macBound(n J, k_S, ω, q, b, o, 0)        k_S = s + y        s = m − x_s where x_s bits of the registered inputs are held
+~~~
+
 `NoTraining` is the argument at these sets, for any list of subprotocols over one run: where the enforced sets give
 `Inference F c k n G` and `WorkAtLeast` at each window's threshold, for every program the verifier accepts while
 the circuit is in `WorkWithin hw ∩ Priced ∩ FanInAtMost f` and in `TrainingCircuit` at `Y` with probability at most
@@ -144,6 +172,12 @@ computation's declared gates are the circuit `d` the developer declares, compute
 proof blocks; the verifier's check of the policy on `d`; and at each window an audit that enforces `WorkAtLeast` at
 the amount the verifier reads, compared with the threshold `x_w`. Its error is theirs added, and its count is at
 `G = B c`. Neither reads anything of memory, of the links or of latency.
+
+`OnsiteNoTraining` is the argument at `ReadsAccounted`'s sets: at each window a subprotocol that enforces
+`CarriedAtMost` and one that enforces `DeliveredAtMost`, each at the amount the verifier reads, compared with the
+thresholds `s` and `y`. For every program the verifier accepts while the circuit is in `Causal hw ∩ Boolean` and
+in `TrainingCircuit` at `k_S` and `Y` with probability at most their errors added. It reads no declared circuit,
+no work and no compute rate. A deployment that runs both lists has both bounds.
 
 ## The earlier route: reference training algorithms
 
@@ -202,10 +236,12 @@ a window whose verdict is not in has the amount zero is a choice of `x_w`, which
 | Memory, held | `HeldAtLeast` | `MemoryHeld` | the capacity audit's per-run guarantee |
 | Memory, delivered | `DeliveredAtLeast` | `MemoryDelivered`, `PoubDelivered` | that the run's bandwidth audit is PoUB's; the links' clause, for where a link ends |
 | Network | `DeliveredAtMost` | `CountDelivered`; with no attester `CountAtCapacity` | the trust in the attester and in where it sits; with none, the links' clause |
+| Memory, carried | `CarriedAtMost` | none | a memory wipe's guarantee, which is in its own game |
 | Policy | `Inference`, at `B c` gates left out | `PolicyInference` | a subprotocol that enforces `DeclaredBut`: the computation's declared gates are the circuit the developer declares, computed as it has them but for `B` proof blocks |
 
-`NoTraining` is the argument at any list of them, at the sets of the model above, and `RemoteNoTraining` at the
-policy with the compute audit at each window. `SystemSecure` is the argument
+`NoTraining` is the argument at any list of them, at the sets of the model above, `RemoteNoTraining` at the
+policy with the compute audit at each window, and `OnsiteNoTraining` at what each server carries in with the count
+at each window. `SystemSecure` is the argument
 at any list of them on the earlier route, with `TrainingBounded`: where each enforces its set, and a
 feasible computation in all of them has the amounts `x` and the shared amounts `sh`, for every program the verifier
 accepts while the computation is feasible and in `ℬ(Y)` with probability at most their errors added. `WorkSecure`
@@ -233,17 +269,25 @@ most `sh` with the declared circuit, and no premise of it gives `sh`.
 - **Compute in gates.** The model counts gates (`Priced`). The compute audit prices a gate by its op class and a
   gate of no class at nothing, so on its device the two agree only where every gate has a class priced at least
   one unit. No statement takes the audit's priced work to `WorkAtLeast` in gates.
-- **Memory and the network in the model.** `InferenceBounded` charges every undeclared gate whole. A window the
-  memory and bandwidth audits cover could be a block with a read budget of its own, the bits it holds and takes
-  in beyond what is accounted for; no statement makes it one, and the audits' amounts enter the earlier route
-  alone.
+- **A memory wipe in the model.** `OnsiteNoTraining` takes a subprotocol that enforces `CarriedAtMost`, and no
+  statement derives it. PoUS's guarantee bounds the prior content that survives a wipe in its own game, which has
+  the shape of `CarriedAtMost`; none takes it to the machines' gates. `MemoryAccounted` gives `CarriedAtMost` from
+  bits of the registered inputs held, which a wipe's fill of seeded labels is not, and the capacity audit's
+  `HeldAtLeast` is of the declared gates.
+- **Registered inputs that are delivered.** `DeliveredAtMost` counts every bit delivered to a server, so a window
+  that takes the registered inputs in after a wipe is charged them in `k_S`. No set counts the bits delivered
+  outside the registered inputs.
+- **The two chains in one bound.** The chain with devices at the datacenter reads no declared circuit, and the one
+  without reads no memory. No statement divides a window into its declared blocks and a remainder that reads at
+  most `k_S`.
+- **The bandwidth audit on this route.** Its amount, `DeliveredAtLeast`, enters the earlier route alone.
 - **The policy's link on the earlier route.** No statement takes the policy's check into `SharesAtMost F tb sh` at
   a value of `sh`; `SystemSecure` asks it of the list.
 - **Witnesses of the model's statements.** `InferenceBounded` has its witnesses at a toy matmul of two MACs, which
   is a training circuit: its premises hold together, and it fails without the limit on the undeclared gates and
-  without the charge for the declared gates left out. `WorkAccounted`, `PolicyInference`, `NoTraining`, `AuditOver`,
-  `ComputeWorkRun` and `RemoteNoTraining` have no instance at which their premises hold together and none at which
-  one is dropped.
+  without the charge for the declared gates left out. `WorkAccounted`, `MemoryAccounted`, `ReadsAccounted`,
+  `PolicyInference`, `NoTraining`, `AuditOver`, `ComputeWorkRun`, `RemoteNoTraining` and `OnsiteNoTraining` have no
+  instance at which their premises hold together and none at which one is dropped.
 - **Prices by word.** A training circuit's prices are one for each array of operand words. The cut bound holds with
   a price for each word, which no statement here states.
 - **The other four goals of any protocol.** Completeness, non-interference, efficiency and privacy are defined, and

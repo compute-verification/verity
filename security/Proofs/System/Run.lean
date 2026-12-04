@@ -14,6 +14,9 @@ public import Proofs.System.Policy
 `InferenceBounded` at the undeclared gates of `WorkAccounted`. `RemoteNoTraining` is `NoTraining` at the
 subprotocol for the declared circuit with the policy's check as its threshold, whose set gives the inference blocks
 but for `B c` gates (`PolicyInference`), and each window's audit at its threshold (`Thresholded`).
+
+`OnsiteNoTraining` is the argument at each window's two subprotocols at their thresholds, with `BlocksBounded` as
+its exclusion at the windows as blocks (`ReadsAccounted`) and no gate in no block, so at any fan-in.
 -/
 
 @[expose] public section
@@ -76,5 +79,45 @@ theorem RemoteNoTraining : Guarantees.RemoteNoTraining := by
   · exact ha.1
   · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
     exact ha.2 w.1 w.2
+
+theorem OnsiteNoTraining : Guarantees.OnsiteNoTraining := by
+  classical
+  intro L E _ α I F hw ω s y q b o Y memory network kept count hω hq hb ho hY hmem hmsub hnet hnsub P
+  let tm : Fin F.n × Fin F.cuts.J → Narrowing α (Computation L E) := fun w =>
+    (memory w.1 w.2).threshold (fun a => kept w.1 w.2 a ≤ s) (CarriedAtMost F w.1 w.2 s)
+  let tn : Fin F.n × Fin F.cuts.J → Narrowing α (Computation L E) := fun w =>
+    (network w.1 w.2).threshold (fun a => count w.1 w.2 a ≤ y) (DeliveredAtMost F w.1 w.2 y)
+  let ps : List (Narrowing α (Computation L E)) := Finset.univ.toList.map tm ++ Finset.univ.toList.map tn
+  have htm : ∀ w, tm w ∈ ps := fun w =>
+    List.mem_append_left _ (List.mem_map.2 ⟨w, Finset.mem_toList.2 (Finset.mem_univ w), rfl⟩)
+  have htn : ∀ w, tn w ∈ ps := fun w =>
+    List.mem_append_right _ (List.mem_map.2 ⟨w, Finset.mem_toList.2 (Finset.mem_univ w), rfl⟩)
+  have henf : ∀ p ∈ ps, p.Enforces I := by
+    intro p hp
+    rcases List.mem_append.1 hp with hp | hp
+    · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
+      exact Verity.SecurityProofs.Thresholded I (memory w.1 w.2) _ _ (hmem w.1 w.2) fun a ha M hM =>
+        (hmsub w.1 w.2 a hM).trans ha
+    · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
+      exact Verity.SecurityProofs.Thresholded I (network w.1 w.2) _ _ (hnet w.1 w.2) fun a ha M hM =>
+        (hnsub w.1 w.2 a hM).trans ha
+  have herr : (Narrowing.all ps).error = ∑ i, ∑ j, ((memory i j).error + (network i j).error) := by
+    change ((Finset.univ.toList.map tm ++ Finset.univ.toList.map tn).map (·.error)).sum = _
+    rw [List.map_append, List.sum_append, List.map_map, List.map_map, Finset.sum_map_toList,
+      Finset.sum_map_toList, ← Finset.sum_add_distrib, Fintype.sum_prod_type]
+    simp [tm, tn, Narrowing.threshold]
+  have hex : ∀ a, ∀ M ∈ (Narrowing.all ps).enforced a, M ∈ Causal hw ∩ Boolean →
+      M ∉ TrainingCircuit F (s + y) ω q b o Y := fun a M hM hH =>
+    BlocksBounded F _ _ M.run.A.N 0 ω q b o Y hω hq hb ho (by simpa [unaccountedMacs] using hY) M
+      (ReadsAccounted F hw s y M hH.1 hH.2 (fun i j => hM _ (htm (i, j))) fun i j => hM _ (htn (i, j)))
+      fun g => (Finset.card_le_univ _).trans (by simp)
+  refine (Verity.SecurityProofs.Argument I (Narrowing.all ps) (Causal hw ∩ Boolean)
+    (fun _ => TrainingCircuit F (s + y) ω q b o Y) (Verity.SecurityProofs.Composed I ps henf) hex P).mono
+    (fun a ha p hp => ?_) (fun _ h => h) herr.le
+  rcases List.mem_append.1 hp with hp | hp
+  · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
+    exact (ha w.1 w.2).1
+  · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
+    exact (ha w.1 w.2).2
 
 end Slowdown.SecurityProofs
