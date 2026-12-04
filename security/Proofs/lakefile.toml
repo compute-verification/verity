@@ -55,7 +55,7 @@ path = "../Properties"
 name = "Proofs"
 roots = ["Proofs.Core", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowdown", "Proofs.Pous", "Proofs.Pouw",
   "Proofs.Certifier", "Proofs.Flock", "Proofs.ResourceAccounting", "Proofs.Poub", "Proofs.Compose", "Proofs.Registration",
-  "Proofs.Hash", "Proofs.Spot", "Proofs.WeightSecurity",
+  "Proofs.Hash", "Proofs.Spot", "Proofs.WeightSecurity", "Proofs.Model", "Proofs.System",
   "Proofs.Flock.SpotFlock.AddressFacts.Row", "Proofs.Flock.SpotFlock.AddressFacts.RowRead",
   "Proofs.Flock.SpotFlock.AddressFacts.RowKind", "Proofs.Flock.SpotFlock.AddressFacts.RowGive",
   "Proofs.Flock.SpotFlock.AddressFacts.RowLeaf", "Proofs.Flock.SpotFlock.AddressFacts.RowInstance",
