@@ -11,7 +11,7 @@ The proof layer is the sampled audit of the proof blocks of the circuit `d` the 
 proof blocks by its design; and a session of the argument system proves the sampled ones. The audit's analysis
 (`Spot.Sampling.ExtractionAnalysis`) names the proof blocks incorrect in the committed transcript and the argument
 system's two errors at a sampled one, knowledge and binding. The sampling layer's theorem (`Spot.Sampling.Sound`)
-bounds an accept with `B + 1` incorrect proof blocks or more.
+bounds an accepted run with `B + 1` incorrect proof blocks or more.
 
 What that says of the machines is a premise, `CommittedComputed`: the run against each program is the other parts'
 coins and then that audit against a strategy, and the program's computation computes, as `d` has them, the proof

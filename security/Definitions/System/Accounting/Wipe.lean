@@ -32,7 +32,7 @@ variable {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (C
   (i : Fin F.n) (j : Fin F.cuts.J)
 
 /-- **The wipe is at the machines**, at the cut that opens window `(i, j)`. For every program the run against it
-is, at each value `ξ` of everything else the run draws, the wipe game against a prover `W ξ` on the game's coins,
+is, at each value `ξ` of the run's other coins, the wipe game against a prover `W ξ` on the game's coins,
 the prior content, the challenges and the labels' key: the challenger accepts wherever the verifier's verdict does,
 the prover keeps the prior content wherever the program's circuit carries more than `s` bits outside the
 registered inputs across the cut, and the prover's advantage against the labels' PRF is at most `adv`. -/

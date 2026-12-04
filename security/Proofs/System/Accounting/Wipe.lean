@@ -8,7 +8,7 @@ public import Proofs.Core.Game.Basic
 # The wipe enforces what a server carries across it: the proof
 
 `WipeCarried` is the wipe game's bound (`PousStreamedWipe.streamed_wipe`) at each prover the run is the game
-against, averaged over everything else the run draws.
+against, averaged over the run's other coins.
 -/
 
 @[expose] public section

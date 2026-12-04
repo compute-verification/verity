@@ -215,7 +215,7 @@ the subprotocol's own guarantee. Where no proof ties a subprotocol to the machin
 
 | Subprotocol | Enforces | Statement | Rests on |
 | --- | --- | --- | --- |
-| The proof layer: SPOT over an argument system | `DeclaredBut F d B`: the declared gates are the registered circuit `d`, computed as it has them but for `B` proof blocks | `ProofsDeclared` | the argument system's knowledge and binding errors at a sampled proof block; `CommittedComputed`, a premise: what the audit commits is what the machines computed |
+| The proof layer: SPOT over an argument system | `DeclaredBut F d B`: the declared gates are the declared circuit `d`'s, computed as it has them but for `B` proof blocks | `ProofsDeclared` | the argument system's knowledge and binding errors at a sampled proof block; `CommittedComputed`, a premise: what the audit commits is what the machines computed |
 | Flock | the same, at Flock's session of several tables | `FlockDeclared` | Flock's knowledge soundness, proved, at a bound on its knowledge term; the lowering of each sampled proof block to its table; the binding error, named |
 | Recursion, the ZK server | the same, at the verdict the auditor reads | `ReleaseDeclared` | a premise: that verdict is sound for the audit's |
 | The policy | `Inference F c k n (B c)`, among `DeclaredBut F d B` | `PolicyInference` | the verifier's check of `d` |
@@ -246,8 +246,8 @@ bounds.
   `CommittedComputed`, and what is to exclude it, PoUW's credit on the committed operands and the certified
   inputs, is in no statement.
 - **One set of declared gates.** The proof layer's premise and PoUW's are about the same declared gates of the
-  computation, the registered circuit's in the first and an account's in the second, so together they assume the
-  gates PoUW credits are the registered circuit's. No statement derives it.
+  computation, the declared circuit's in the first and an account's in the second, so together they assume the
+  gates PoUW credits are the declared circuit's. No statement derives it.
 - **What PoUS charges.** `RegisteredAudited` asks that the gates the capacity audit charges are registered inputs.
   PoUS's fill of seeded labels is not registered information, and no statement takes the labels to the registered
   inputs or charges them apart.

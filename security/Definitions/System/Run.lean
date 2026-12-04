@@ -105,7 +105,7 @@ def OnsiteNoTraining : Prop :=
       (∑ i, ∑ j, ((memory i j).error + (network i j).error))
 
 /-- **The remote deployment: an accepted run is no training circuit.** The subprotocols are the proof layer, the
-policy and PoUW, and the statement is `RemoteNoTraining` at them. The registered circuit `d` is public. The proof
+policy and PoUW, and the statement is `RemoteNoTraining` at them. The declared circuit `d` is public. The proof
 layer is the sampled audit of `d`'s proof blocks under the design `D`, knowledge sound and binding with errors
 `εks` and `εbind`, where what it commits is what the machines computed (`CommittedComputed`); the policy's check is
 that `d`'s inference blocks are at most `n` and a `(c, k)`-partition; and at each window `(i, j)` the run is
