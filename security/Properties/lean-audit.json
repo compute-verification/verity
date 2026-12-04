@@ -24,7 +24,6 @@
   "Properties.InferenceOnly.Count",
   "Properties.InferenceOnly.Desc",
   "Properties.InferenceOnly.Desc.Verdict",
-  "Properties.InferenceOnly.Desc.Cover",
   "Properties.Pous",
   "Properties.Certifier.Check",
   "Properties.Certifier.Check.TransferBlocks",
@@ -902,18 +901,6 @@
    "issue": "LEAN-186",
    "due": "2026-11-30"
   },
-  "Slowdown.Cover.Assumptions.UpdateHardness": {
-   "owner": "@training",
-   "digest": "320c3e1c89ef1e210271cc490151deecded13279ca9f7514b47b7f65b4efaf89",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
-  "Slowdown.Cover.MulBlocks.Upstream": {
-   "owner": "@training",
-   "digest": "56a4eaf3bd6d46fab7599fd8370ce2f50d8f2473f007100a30dc08103aa537c8",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
   "Slowdown.Threading.Threaded": {
    "owner": "@training",
    "digest": "40370e604561324b6335f2dcd0af507edad1edecca381bcb10591b29b3ef8b05",
@@ -1694,10 +1681,6 @@
   "InferenceOnlyVerifier.Properties.SecurityProofs.CheckRefuses": {
    "type_hash": "3aecf9084382e8c0ecf755be8d6cfb2bcc655248b19c96c7c7eaf819d10a9372",
    "unfolded_hash": "a686a77cd4dc6f5b8d97d061cfb8889e68944a6986cd9c2a8e32ea544d05a474"
-  },
-  "InferenceOnlyVerifier.Properties.SecurityProofs.CheckedCoverTraining": {
-   "type_hash": "38c291ef8af1815069080b59c7878cd456374c9e0b2b1bc94d0a192176e86c09",
-   "unfolded_hash": "397a3debff75ffd4fc380bda578c5d649e794db3b766034cc02f64f323a80521"
   },
   "InferenceOnlyVerifier.Properties.SecurityProofs.Decodes": {
    "type_hash": "fa74352c4e5cf9d173cba8c3ccae1d74c7e97830da8d8d90f738d465f3b97448",
@@ -2733,13 +2716,11 @@
     "Definitions.Core",
     "Definitions.InferenceOnly",
     "Definitions.InferenceOnly.Assumptions.Theta",
-    "Definitions.Slowdown.Assumptions.Cover",
     "InferenceOnlyVerifier.Check",
     "InferenceOnlyVerifier.Theta",
     "InferenceOnlyVerifier.Desc",
     "Properties.InferenceOnly",
-    "Properties.InferenceOnly.Desc",
-    "Definitions.Slowdown.BitView"
+    "Properties.InferenceOnly.Desc"
    ],
    "except": [],
    "why": "the description-sized check's properties are stated over the code they are about (InferenceOnlyVerifier.Desc, and InferenceOnlyVerifier.Theta, the check of record), the NCI properties they relate it to, and the named assumptions a verdict's bounds rest on (Definitions.InferenceOnly.Assumptions), never over a proof",
@@ -3031,30 +3012,6 @@
    },
    "type_hash": "3aecf9084382e8c0ecf755be8d6cfb2bcc655248b19c96c7c7eaf819d10a9372",
    "unfolded_hash": "a686a77cd4dc6f5b8d97d061cfb8889e68944a6986cd9c2a8e32ea544d05a474"
-  },
-  "InferenceOnlyVerifier.Properties.SecurityProofs.CheckedCoverTraining": {
-   "owner": "@training",
-   "signature": [
-    "InferenceOnlyVerifier.Properties.SecurityProofs.CheckedCoverTraining :",
-    "  InferenceOnlyVerifier.Properties.CheckedCoverTraining"
-   ],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "InferenceOnlyVerifier.Properties.Expands",
-     "InferenceOnlyVerifier.Properties.LaysOut",
-     "InferenceOnlyVerifier.Properties.Names",
-     "InferenceOnlyVerifier.Properties.Parses",
-     "Slowdown.Cover.Assumptions.UpdateHardness",
-     "Slowdown.Cover.MulBlocks.Upstream"
-    ],
-    "reads": []
-   },
-   "type_hash": "38c291ef8af1815069080b59c7878cd456374c9e0b2b1bc94d0a192176e86c09",
-   "unfolded_hash": "397a3debff75ffd4fc380bda578c5d649e794db3b766034cc02f64f323a80521"
   },
   "InferenceOnlyVerifier.Properties.SecurityProofs.Decodes": {
    "owner": "@network-accounting",
@@ -14980,10 +14937,6 @@
     "function": "InferenceOnlyVerifier.Desc.evaluate",
     "outcome": "accept"
    },
-   "InferenceOnlyVerifier.Properties.SecurityProofs.CheckedCoverTraining": {
-    "function": "InferenceOnlyVerifier.Theta.evaluate",
-    "outcome": "accept"
-   },
    "InferenceOnlyVerifier.Properties.SecurityProofs.ProtocolAccepts": {
     "function": "InferenceOnlyVerifier.Protocol.check",
     "outcome": "accept"
@@ -19220,49 +19173,10 @@
     "ResourceAccounting.Window.steps": "db931219b30dab11e55759567a15e8879b50199dee41c5878e7bc35d40516b10"
    }
   },
-  "Definitions.Slowdown.Assumptions.Cover": {
-   "digest": "806f719f454c544144c7b81f7e23503ceba17cb59a99e3fae748476cac32a786",
-   "definitions": {
-    "Slowdown.Cover.Assumptions.UpdateHardness": "320c3e1c89ef1e210271cc490151deecded13279ca9f7514b47b7f65b4efaf89"
-   }
-  },
   "Definitions.Slowdown.Assumptions.Threads": {
    "digest": "58817e7b3b800fb16534eaa9f95e853150b4295cc5c348a06ba80c00e2736417",
    "definitions": {
     "Slowdown.Assumptions.WeightsIncompressibleSlots": "d6e434b3bed5d4cd3385ffbbf2d4244535dbf98347ecbc869f52a3a2d9ba771f"
-   }
-  },
-  "Definitions.Slowdown.BitView": {
-   "digest": "fafa54a9cbfbde4eb54049b36735fc158fec411a86482138e0aba948f3e949e8",
-   "definitions": {
-    "Slowdown.Cover.BitView.Bit": "c2ead428f84701e63c39d075ee2ff9e00664fba7fe8e3d7c5db942a41c543fde",
-    "Slowdown.Cover.BitView.W": "99daec6dfbbc61ffc9bd742d5a4de649cdd821eb3a7930b1de30ec42f7851dc8",
-    "Slowdown.Cover.BitView.bitPred": "a3e7f887d24e6b63071a5e2be5f2df121fc65b7d28f945e5491fa119e7b6b02b",
-    "Slowdown.Cover.BitView.bits": "30603690b7bb0f3e533a96ceb7aab6a2417c0fd733655dc2cb6dc6af8ac8e5bf",
-    "Slowdown.Cover.BitView.enc": "8faeabe9c8bb482b3aa4246acab8fd9cc451b63d4f4915601528176d6dc7bccb",
-    "Slowdown.Cover.BitView.free": "9fe96fba84de5329c4d9421bebcd14606bcab1510f05f869f3db0fc02e8f0ea9",
-    "Slowdown.Cover.Circuit.ofDecl": "b2ae990d6da8a34b405eb0ea4880cb4f69100d5cc7dcff2e4294c6889ca57c4a"
-   }
-  },
-  "Definitions.Slowdown.Cover": {
-   "digest": "8f727931df35d5e545f92f1e6cdd186a842e11b5bddb029e73be74a9bf849c78",
-   "definitions": {
-    "Slowdown.Cover.Circuit": "73de61d4add26c133fbacd8a539028c411e72a19c48a2b7327dbcd4fd46a5f63",
-    "Slowdown.Cover.Circuit.IsPath": "8ff06accb7ecbb05de57dff1b84f0c216de00cdfbd92474508e6df0ab8f42a42",
-    "Slowdown.Cover.Circuit.N": "cfeccd842a29f8f109bad40c1117102756e916c74ca5cb5ffd4a0b0e4a726abd",
-    "Slowdown.Cover.Circuit.ReachesIn": "809e8200af63af9cfeca28e82f050450627555cf813ca67bf5992da75aa70f19",
-    "Slowdown.Cover.Circuit.computed": "0d0e0b13ad085ff2200dcbd174d85674c025b6d4aedc020e8ee9e9b969d4961c",
-    "Slowdown.Cover.Circuit.inputs": "cf33f70d11212aad62d0ea64beaaea5fb83e560e3fecf95ce49715f52029af8e",
-    "Slowdown.Cover.Circuit.outputs": "f6426221bdce28c219ccce444c82a7e8a8ae15eb1f4f7f70acc0842c84b5b248",
-    "Slowdown.Cover.Circuit.pred": "47a95dc44cd4cf92ce86f12cc51b25da0d67a6f7262ef5cee540859417d74743",
-    "Slowdown.Cover.Circuit.θ": "34577c7adf0b751fb3715cec394d1b78c145dc9cf148ce7e2d0d826996b0e8d3",
-    "Slowdown.Cover.MulBlocks": "be58be6023b1355e4ada34af6c3c69413115798defce31d8654eb5635f08e872",
-    "Slowdown.Cover.MulBlocks.P": "5e2b9957e6f4994d8b6a30dbec3b5b835a013dcddb866d795dad0425fde18e89",
-    "Slowdown.Cover.MulBlocks.Pall": "d03fc0f1569ea5ed2a9a7e9ccae0653c39d04984c1c3fb8a5e2784eaedccc22b",
-    "Slowdown.Cover.MulBlocks.Upstream": "56a4eaf3bd6d46fab7599fd8370ce2f50d8f2473f007100a30dc08103aa537c8",
-    "Slowdown.Cover.MulBlocks.m": "e36953d716a21577da75ab2406d7ce36b550a7c5dae435ae568bea983c369594",
-    "Slowdown.Cover.MulBlocks.o": "f3a1a6ec8e895af516913a0c22deb575cea8408c302c18e359eefd89f0865155",
-    "Slowdown.Cover.MulBlocks.uses": "2260719b2d46c629b9a2200e53968b195efc7d6421c2a357d01f2264e5aa1f5a"
    }
   },
   "Definitions.Slowdown.Dark": {
@@ -26881,13 +26795,6 @@
     "InferenceOnlyVerifier.Properties.ExpandsOwner": "a856d5e85815bf6e85446e6a0394c64007d7ed25961e5f471fb8b1bd30fcabdf",
     "InferenceOnlyVerifier.Properties.ExpandsTheta": "0dae4e4e343f1863935b505386f59ea03b79a76a665e000998ab0e70049d1d7e",
     "InferenceOnlyVerifier.Properties.nodeGates": "4f14c87344b8df6fd45c6c9a84a5dc1933673db3b866cb2a64931c5d6dd5a9a7"
-   }
-  },
-  "Properties.InferenceOnly.Desc.Cover": {
-   "digest": "270b7395e477dfca76ae5e64c20a4ddc4f3d513ed9c4c49d3a1c74ed4a0e54b5",
-   "definitions": {
-    "InferenceOnlyVerifier.Properties.CheckedCoverTraining": "ccffec99ae45b9963064709bc373d58c662c66c03e19a9471b4fcf8f331bad35",
-    "InferenceOnlyVerifier.Properties.CoverTrained": "21353bb0b74cbab968c3987998c9bacf7f34e7c2638cfa1bf13de1caa37c1503"
    }
   },
   "Properties.InferenceOnly.Desc.Verdict": {
