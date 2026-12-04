@@ -5,6 +5,7 @@ public import Definitions.System.Accounting.Compute
 public import Definitions.System.Accounting.Memory
 public import Definitions.System.Accounting.Network
 public import Definitions.System.Policy
+public import Definitions.System.Proof
 public import Definitions.System.Run
 
 /-!
@@ -26,6 +27,9 @@ give is `Definitions.Model`'s.
 * `Policy`: the policy's check of the circuit the developer declares, with no error, and the set that ties that
   circuit to the computation (`DeclaredBut`: computed as declared but for `B` proof blocks); the two give the
   model's inference blocks but for `B c` gates (`PolicyInference`).
+* `Proof`: the proof layer, the sampled audit of the declared circuit's proof blocks, enforces `DeclaredBut`
+  (`ProofsDeclared`), from the sampling layer's theorem and the premise that what the audit commits is what the
+  machines computed (`CommittedComputed`).
 * `Run`: a run every subprotocol accepts is no training circuit, outside their errors added, at the policy with an
   audit of work at each window (`RemoteNoTraining`) and at what each server carries in with the count at each
   window (`OnsiteNoTraining`); the

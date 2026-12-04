@@ -22,7 +22,7 @@ open Verity Slowdown.Security ResourceAccounting Finset
 theorem PolicyInference : Guarantees.PolicyInference := by
   classical
   intro L E _ F c k n B d M hn hP hM
-  obtain ⟨S, gate, hS, hθ, hsurj, hinj, hgood⟩ := hM
+  obtain ⟨S, hS, gate, hθ, hsurj, hinj, hgood⟩ := hM
   let J : Finset (Fin d.n) := S.image d.refines.parent
   have hJ : J.card ≤ B := card_image_le.trans hS
   have hproof : ∀ g u, d.𝓘.unit g = some u → u ∉ J → ∃ p, d.P.unit g = some p ∧ p ∉ S := by
