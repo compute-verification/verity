@@ -33,7 +33,8 @@ give is `Definitions.Model`'s.
   model's inference blocks but for `B c` gates (`PolicyInference`).
 * `Proof`: the proof layer, the sampled audit of the declared circuit's proof blocks, enforces `DeclaredBut`
   (`ProofsDeclared`), from the sampling layer's theorem and the premise that what the audit commits is what the
-  machines computed (`CommittedComputed`).
+  machines computed (`CommittedComputed`); behind a verdict that stands for the audit's, an outer proof's or the ZK
+  server's release, it enforces the same (`ReleaseDeclared`).
 * `Run`: a run every subprotocol accepts is no training circuit, outside their errors added, at the policy with an
   audit of work at each window (`RemoteNoTraining`) and at what each server carries in with the count at each
   window (`OnsiteNoTraining`), and the two at the subprotocols each deployment runs (`RemoteSecure`,

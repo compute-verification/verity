@@ -20,9 +20,12 @@ committed values, and nothing in it says which gates produced them.
 
 `ProofsDeclared`: with the premise, the audit enforces `DeclaredBut F d B`, with error the design's chance of
 missing `B + 1` proof blocks and the argument system's two errors. The argument system is any whose analysis has the
-two errors; Flock's deployed guarantees are the sampling layer's theorem at Flock's sessions. A verdict that stands
-for the audit's, an outer proof of its verifier or a release by the ZK server, enforces the same set
-(`Verity.Guarantees.Stands`).
+two errors; Flock's deployed guarantees are the sampling layer's theorem at Flock's sessions.
+
+`ReleaseDeclared`: a verdict that stands for the audit's, an outer proof of its verifier or a release by the ZK
+server, enforces the same set, with the error it is sound for the audit's verdict with added
+(`Verity.Guarantees.Stands`). That the recursion layer's verdict or the ZK server's release is sound for the audit's
+is the premise.
 -/
 
 @[expose] public section
@@ -75,5 +78,16 @@ def ProofsDeclared : Prop :=
     (view : α → Bool × Finset (Fin d.m)) (B : ℕ) (εks εbind : ENNReal),
     A.KnowledgeSound (fun _ _ => εks) → A.BindSound (fun _ _ => εbind) → CommittedComputed I F d A view →
     (proofs F d D view B εks εbind).Enforces I
+
+/-- **The proof layer behind a verdict enforces the same set.** `release` is the verdict the auditor reads in place
+of the audit's: an outer proof's, of the audit's verifier, or the ZK server's release. Where against every program
+it is sound for the audit's verdict with error `κ`, and the audit enforces `DeclaredBut F d B`, the audit behind
+`release` enforces it with `κ` added to its error. -/
+def ReleaseDeclared : Prop :=
+  ∀ {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
+    (d : RegisteredCircuit) (D : SamplingDesign (Fin d.m)) (view : α → Bool × Finset (Fin d.m)) (B : ℕ)
+    (εks εbind κ : ENNReal) (release : α → Prop),
+    (∀ P, Sound (I.run P) release (fun a => (view a).1 = true) κ) → (proofs F d D view B εks εbind).Enforces I →
+    ((proofs F d D view B εks εbind).behind release κ).Enforces I
 
 end Slowdown.Guarantees
