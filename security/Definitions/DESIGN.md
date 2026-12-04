@@ -66,7 +66,7 @@ amount with a threshold, and the subprotocol at the threshold enforces one set a
 The first three are about one run, and the fourth is how a guarantee proved of a part gets into it, at a developer
 who sends no message (`Interaction.coins`). With messages in the run it is `SoundBind`, after any interaction, and
 `SoundBatch`, beside any others. `Composed`, `Thresholded` and `Sound.mono` have instances here, the two
-deployments' statements; `Stands`, `Sampled` and `OwnCoins` are proved and have none.
+deployments' statements, and `Stands` has one, `ReleaseDeclared`; `Sampled` and `OwnCoins` are proved and have none.
 
 A guarantee stated at a developer fixed before the coins is one over the run (`Fixed`): where the run against each
 program is a run of coins alone, the verifier's output and the program's circuit functions of them
