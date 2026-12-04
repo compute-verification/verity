@@ -17,6 +17,10 @@ and those gates are the declared circuit's (`Audited.computation`).
 Each audit is a narrowing on the audits' coins (`Audited.narrowing`): its verdict, a set of computations at each
 value of the coins, and its error. The run its guarantee is stated at is the coins alone (`Audited.interaction`):
 the developer is the audited run, fixed before the coins, and sends no message in it.
+
+Over a run with messages (`Verity.Interaction`) the audit is a narrowing on the verifier's output, its verdict the
+verifier's, and `AuditOver` takes the one guarantee to the other: for each program, the run against it is an
+audited run, which accepts wherever the verifier does.
 -/
 
 @[expose] public section
@@ -70,3 +74,29 @@ abbrev interaction [Fintype ΩW] [Fintype ΩQ] [Fintype ΩS] [Nonempty ΩW] [Non
 end Audited
 
 end Slowdown.Security
+
+namespace Slowdown.Guarantees
+
+open Verity ResourceAccounting Slowdown.Security
+
+universe v
+
+/-- **An audit's guarantee at each program's audited run is its guarantee over the run.** `p` is the audit as the
+verifier has it: a verdict and a set read off the verifier's output. Where for every program `P` there is an
+audited run `au` whose coins are the run's against `P` (`Interaction.AtCoins`), whose computation at the coins is
+`P`'s circuit, its declared circuit's gates those charged to the account of `res`, and at which the audit of `aud`
+enforces `D` with error `ε`, accepting wherever the verifier's verdict does, with `D` within `p`'s set and `ε` at
+most its error, `p` enforces its set in the run. -/
+def AuditOver : Prop :=
+  ∀ {L : Type*} {E α₀ : Type} (I : Interaction.{_, v} α₀ (Computation L E)) (p : Narrowing α₀ (Computation L E))
+    (aud res : Resource),
+    (∀ P, ∃ (ι α ΩW ΩQ ΩS : Type) (_ : Fintype α) (_ : DecidableEq α) (_ : Fintype ΩW) (_ : Fintype ΩQ)
+        (_ : Fintype ΩS) (_ : Nonempty ΩW) (_ : Nonempty ΩQ) (_ : Nonempty ΩS) (d : Device ι)
+        (au : Audited L E d α ΩW ΩQ ΩS) (out : ΩW × ΩQ × ΩS → α₀) (D : ΩW × ΩQ × ΩS → Set (Computation L E))
+        (ε : ℝ),
+        I.AtCoins P out ∧ (∀ ω, I.circuit P (out ω) = au.computation res ω) ∧
+          (∀ ω, p.verdict (out ω) → au.audit.accepts aud ω) ∧ (∀ ω, D ω ⊆ p.enforced (out ω)) ∧
+          ENNReal.ofReal ε ≤ p.error ∧ (au.narrowing aud D ε).Enforces (au.interaction res)) →
+      p.Enforces I
+
+end Slowdown.Guarantees

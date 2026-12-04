@@ -33,6 +33,11 @@ Guarantees are built from guarantees in five ways, and errors only add:
   one over all the run's coins, for a developer who sends no message.
 * weakened: a stricter verdict, a larger set, a larger error. An amount read off an enforced set is one.
 
+A guarantee is proved one program at a time (`Guarantees.Fixed`): against a program the run is its coins alone, the
+verifier's output a function of them (`Interaction.AtCoins`), and a guarantee at those coins for each program is
+one over the run. So a subprotocol stated for a developer fixed before the coins is stated for the run, its verdict
+the verifier's.
+
 The argument is `Guarantees.Argument`, the protocol's soundness: where a subprotocol enforces its set and no feasible
 circuit in it is prohibited, the verifier accepts while the developer's circuit is feasible and prohibited with
 probability at most the error. Its dual is `Guarantees.Passes`: a program each subprotocol of a list rejects with
@@ -82,6 +87,11 @@ def run (I : Interaction.{u, v} α C) (P : I.Program) : Game α := I.game.agains
 program, fixed before the coins: a statement at this run quantifies the developer outside it. -/
 abbrev coins (Ω : Type) [Fintype Ω] [Nonempty Ω] (world : Ω → C) : Interaction.{u, 0} Ω C :=
   ⟨Game.draw Ω, Unit, fun _ _ => PUnit.unit, fun _ ω => world ω⟩
+
+/-- **The run against `P` is the coins `Ω`**, the verifier's output at the coins `ω` being `out ω`: every event of
+the output is as likely over the run as over a uniform `ω`. -/
+def AtCoins (I : Interaction.{u, v} α C) (P : I.Program) {Ω : Type} [Fintype Ω] [Nonempty Ω] (out : Ω → α) : Prop :=
+  ∀ Ev : α → Prop, Game.value Ev (I.run P) = Game.value (fun ω => Ev (out ω)) (Game.draw Ω)
 
 end Interaction
 
@@ -180,6 +190,14 @@ def OwnCoins : Prop :=
     (∀ ξ, (p.comap (Function.update ξ t)).Enforces
       (Interaction.coins (Ω t) fun a => world (Function.update ξ t a))) →
     p.Enforces (Interaction.coins (∀ t, Ω t) world)
+
+/-- **A guarantee for each program at its coins is one over the run.** Where for every program `P` the run
+against it is some coins `Ω` with the verifier's output `out ω` (`Interaction.AtCoins`), and at those coins `p`
+enforces its set of `P`'s circuit, `p` enforces its set in the run. -/
+def Fixed : Prop :=
+  ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Narrowing α C),
+    (∀ P, ∃ (Ω : Type) (_ : Fintype Ω) (_ : Nonempty Ω) (out : Ω → α), I.AtCoins P out ∧
+      (p.comap out).Enforces (Interaction.coins Ω fun ω => I.circuit P (out ω))) → p.Enforces I
 
 /-- **The security argument**, the protocol's soundness: `M ∈ H ∧ M ∈ p.enforced → M ∉ B`, over a run. Where the
 subprotocol `p` enforces its set and, at every output, no circuit in `H` that is in the set is in `B`, the verifier
