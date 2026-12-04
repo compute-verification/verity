@@ -1,7 +1,7 @@
 module
 
 public import Definitions.System.Accounting.Memory
-public import Proofs.Slowdown.SecureAudit
+public import Proofs.System.Accounting.Slots
 public import Proofs.System.Accounting.Audit
 
 /-!

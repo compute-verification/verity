@@ -4,7 +4,7 @@ public import Definitions.Model.Resources
 public import Definitions.Model.Amounts
 public import Proofs.Model.Argument
 public import Proofs.ResourceAccounting.Actual.Outside
-public import Proofs.Slowdown.SecureWitness
+public import Proofs.Model.Witness
 
 /-!
 # Resources: the proofs
@@ -225,17 +225,19 @@ theorem Exhausted : Guarantees.Exhausted := by
     exact ha.2 k
 
 theorem Exhausted_honest : Guarantees.Exhausted_honest := by
-  have hW := ((SecureWitness.served_mem univ).2 0 0).2 (mem_univ _)
-  have hC := ((SecureWitness.served_mem ∅).2 0 0).1 (notMem_empty _)
+  have hW := Witness.served_work 0 0
+  have hS := Witness.served_held 0 0
+  have hD := Witness.served_delivered 0 0
   rw [workAtLeast_eq] at hW
-  rw [heldAtLeast_eq, deliveredAtLeast_eq] at hC
-  exact ⟨(SecureWitness.served_mem ∅).1, hW, hC.1, hC.2.1⟩
+  rw [heldAtLeast_eq] at hS
+  rw [deliveredAtLeast_eq] at hD
+  exact ⟨Witness.served_feasible, hW, hS, hD⟩
 
 theorem Exhausted_nontrivial : Guarantees.Exhausted_nontrivial := by
   have hr : run.region {true} (Set.Ico 0 1) = {3} := by
-    rw [SecureWitness.region_eq _ (show (0 : ℕ) ∈ Set.Ico 0 1 from ⟨le_rfl, Nat.one_pos⟩)]
+    rw [Witness.region_eq _ (show (0 : ℕ) ∈ Set.Ico 0 1 from ⟨le_rfl, Nat.one_pos⟩)]
     decide
-  refine ⟨SecureWitness.feasible, fun h => ?_, fun h => ?_⟩
+  refine ⟨Witness.feasible, fun h => ?_, fun h => ?_⟩
   · have h1 : 1 ≤ (Quantity.work {true} 0 1).used trained trained.declared := h
     rw [used_work] at h1
     change 1 ≤ run.work usage.π (run.region {true} (Set.Ico 0 1) ∩ ∅) at h1

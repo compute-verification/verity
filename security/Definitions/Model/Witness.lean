@@ -1,21 +1,19 @@
 module
 
 public import Definitions.Model.Hardware
-public import Definitions.Model.Bad
 public import Definitions.Registration.Server
 
 /-!
 # The model's witnesses: the instance they are stated at
 
-The witnesses of `Slowdown.Guarantees.Secure` are stated at one run of four one-bit gates on one server of one leaf,
-joined to the world outside by one link, over one tick and one window. Each leaf holds its inputs: gate `0` is an
+The witnesses of `Slowdown.Guarantees.Exhausted` are stated at one run of four one-bit gates on one server of one
+leaf, joined to the world outside by one link, over one tick and one window. Each leaf holds its inputs: gate `0` is an
 input the server holds; `1` an input outside; `2` is computed outside from `1`; and `3` on the server from `0` and
 `2`. So the server carries one bit into the window, reads one bit from outside and does one unit of work.
 
 * `hw c m β`: the hardware, a leaf doing `c` units of work a tick and carrying `m` bits, the link `β` bits a tick;
-* `frame I`: the server over the one window, missed when it is in `I`;
-* `served` and `trained`: the run with every gate the declared circuit's, and with none;
-* `recipe`: one weight reaches the target loss, and a window reads two bits for each weight it uses.
+* `frame`: the server over the one window;
+* `served` and `trained`: the run with every gate the declared circuit's, and with none.
 -/
 
 @[expose] public section
@@ -68,26 +66,13 @@ abbrev hw (c m β : ℕ) : Hardware Bool Unit :=
 /-- One window of one tick. -/
 abbrev cuts : Cuts 1 := ⟨1, fun j => j.val, fun _ _ h => h, rfl, rfl⟩
 
-/-- The frame: the server `{true}` over one window, missed when it is in `I`. -/
-abbrev frame (I : Finset (Fin (1 * cuts.J))) : Frame Bool := Frame.single {true} 1 cuts I
+/-- The frame: the server `{true}` over one window. -/
+abbrev frame : Frame Bool := Frame.single {true} 1 cuts
 
 /-- The run with every gate the declared circuit's. -/
 abbrev served : Computation Bool Unit := ⟨actual, usage, ∅, fun _ h => absurd h (notMem_empty _), univ⟩
 
 /-- The run with no gate the declared circuit's. -/
 abbrev trained : Computation Bool Unit := ⟨actual, usage, ∅, fun _ h => absurd h (notMem_empty _), ∅⟩
-
-/-- The recipe: one weight reaches the target, a window reads two bits for each weight it uses and one for each
-thread it enters, and a thread uses a weight once. -/
-noncomputable abbrev recipe : Recipe := ⟨1, 2, 1, 1⟩
-
-/-- The fit bound at the recipe. -/
-noncomputable abbrev fitted : Training := Training.fit recipe
-
-/-- The training bound with no premise and the count `0`, which does not hold. -/
-abbrev free : Training := ⟨fun {_} _ {_} _ _ _ => True, fun _ => True, fun _ _ => 0, fun _ => rfl⟩
-
-/-- Nothing is shared with the declared circuit. -/
-abbrev apart : Shared := ⟨0, 0, 0⟩
 
 end Slowdown.Security.Witness

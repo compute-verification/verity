@@ -1,13 +1,15 @@
 module
 
 public import Definitions.System.Accounting.Network
-public import Proofs.Slowdown.Secure
+public import Proofs.ResourceAccounting.Actual.Outside
+public import Proofs.Model.Argument
 public import Proofs.Core.Game.Draw
 
 /-!
 # The count: the proofs
 
-`CountAtCapacity` is `delivered_le_capacity`, and `CountDelivered` reads the amount off the attester's record.
+`CountAtCapacity` is `delivered_le` at each tick of the window, and `CountDelivered` reads the amount off the
+attester's record.
 `CoveredCount`: a bit delivered on a link with no end at an attester's leaf is on a link of no capacity, so it has
 no width.
 -/
@@ -20,7 +22,13 @@ open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Slowdown
 
 theorem CountAtCapacity : Guarantees.CountAtCapacity := by
   intro L E _ _ F hw M hM i j
-  exact delivered_le_capacity F hw M hM i j
+  change M.delivered F i j Finset.univ ≤ F.b hw * F.ω
+  unfold Computation.delivered
+  simp only [Finset.inter_univ]
+  refine (le_of_eq (Finset.sum_congr rfl fun τ _ => ?_)).trans ((delivered_le M.run.A hM (F.server i) _ _).trans
+    (Nat.mul_le_mul (Finset.le_sup (f := fun i => linkCapacity hw.ends hw.β (F.server i)) (Finset.mem_univ i))
+      (Finset.le_sup (f := F.len) (Finset.mem_univ j))))
+  congr
 
 theorem CountDelivered : Guarantees.CountDelivered := by
   intro L E _ α I F i j accept y error h P

@@ -2,7 +2,8 @@ module
 
 public import Definitions.Model.Circuits
 public import Proofs.Slowdown.CutCharged
-public import Proofs.Slowdown.Secure
+public import Proofs.ResourceAccounting.Actual.Outside
+public import Proofs.ResourceAccounting.Actual.ServerBlocks
 public import Proofs.Slowdown.CutWitness
 public import Proofs.Model.Resources
 

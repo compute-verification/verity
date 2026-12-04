@@ -10,12 +10,11 @@ public import Definitions.InferenceOnly
   actual circuit, its gates' values and what each leaf holds at each tick) with what each gate uses of its location's
   compute and the link each wire runs on, the registered inputs, and the gates of the declared circuit (`declared`),
   which the amounts are about.
-* **The frame** (`Frame`), public: the developer's servers, the run's ticks cut into windows (one server, one
-  interval between two cuts), and the windows the memory and bandwidth audits don't cover (`missed`). It holds no
-  hardware.
+* **The frame** (`Frame`), public: the developer's servers and the run's ticks cut into windows (one server, one
+  interval between two cuts). It holds no hardware.
 * **What a computation does in a window** (`Computation.holds`, `carries`, `reads`, `delivered`, and the work of
-  `Computation.window`'s gates): the quantities the amounts, the hardware's limits and a reference training
-  algorithm's needs are each stated in.
+  `Computation.window`'s gates): the quantities the amounts, the hardware's limits and a training circuit's needs
+  are each stated in.
 -/
 
 @[expose] public section
@@ -26,27 +25,24 @@ namespace Slowdown.Security
 
 open Verity ResourceAccounting Finset
 
-/-- **The frame**, public: the developer's `n` pairwise disjoint servers, the ticks `[0, t)` cut into windows, and
-the windows `missed` that the memory and bandwidth audits don't cover. Window `(i, j)` is the server `i` over the
-ticks between cuts `j` and `j + 1`. -/
+/-- **The frame**, public: the developer's `n` pairwise disjoint servers and the ticks `[0, t)` cut into windows.
+Window `(i, j)` is the server `i` over the ticks between cuts `j` and `j + 1`. -/
 structure Frame (L : Type*) where
   n : ℕ
   server : Fin n → Finset L
   disjoint : ∀ i j, i ≠ j → Disjoint (server i) (server j)
   t : ℕ
   cuts : Cuts t
-  missed : Finset (Fin (n * cuts.J))
 
 namespace Frame
 
 /-- **The frame of one server** `X`. -/
-abbrev single {L : Type*} (X : Finset L) (t : ℕ) (cuts : Cuts t) (missed : Finset (Fin (1 * cuts.J))) : Frame L where
+abbrev single {L : Type*} (X : Finset L) (t : ℕ) (cuts : Cuts t) : Frame L where
   n := 1
   server _ := X
   disjoint i j h := absurd (Subsingleton.elim i j) h
   t := t
   cuts := cuts
-  missed := missed
 
 variable {L : Type*} (F : Frame L)
 

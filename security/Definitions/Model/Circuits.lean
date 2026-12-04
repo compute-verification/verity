@@ -155,7 +155,7 @@ abbrev actual : Actual.Run Unit where
       hs.resolve_right (by have : s = 0 := Nat.le_zero.1 hsg; omega), hx⟩⟩
 
 /-- The frame: the leaf as one server, over one window of one tick. -/
-abbrev frame : Frame Unit := Frame.single {()} 1 ⟨1, fun j => j.val, fun _ _ h => h, rfl, rfl⟩ ∅
+abbrev frame : Frame Unit := Frame.single {()} 1 ⟨1, fun j => j.val, fun _ _ h => h, rfl, rfl⟩
 
 /-- The run with the gates `S` declared, nothing registered, and every gate using one unit of compute. -/
 abbrev computation (S : Finset (Fin Toy.C.N)) : Computation Unit Unit :=

@@ -11,8 +11,7 @@ and the links (`DeliveredWithin`). A hardware assumption is a clause, and a stat
 each limit is paired with the amount a subprotocol accounts for of it, work with the compute rate, bits held with
 memory and bits delivered with the links, and a deployment that accounts for work alone assumes the compute rate
 alone. `H` reads nothing of the frame or the amounts. `Frame.On` says a frame's servers are locations of the
-hardware, and `Frame.m`, `Frame.b` and `Frame.Φ` are the hardware's limits on the frame's servers, which the bound
-on training reads.
+hardware, and `Frame.b` is the most a server's links carry a tick.
 -/
 
 @[expose] public section
@@ -30,21 +29,15 @@ variable {L E : Type*} (F : Frame L) (hw : Hardware L E)
 /-- **The frame is on the hardware** `hw`: each of its servers is a location of `hw`, one its limits are stated at. -/
 def On : Prop := ∀ i, F.server i ∈ hw.units
 
-/-- `m`: the most bits a server carries across a tick, on the hardware `hw`. -/
-def m : ℕ := univ.sup fun i => hw.M (F.server i)
-
 /-- `b`: the most bits a server's links carry a tick, on the hardware `hw`. -/
 noncomputable def b [Fintype E] : ℕ := univ.sup fun i => linkCapacity hw.ends hw.β (F.server i)
-
-/-- `Φ`: the most work a server does a tick, on the hardware `hw`. -/
-def Φ : ℕ := univ.sup fun i => hw.compute (F.server i)
 
 end Frame
 
 variable {L E : Type*}
 
 /-- **Latency's clause of `𝓗`**: a gate reads only gates placed no later than the latency between their leaves
-allows (`Placed.Causal`). `Guarantees.Secure` reads of it only that a gate reads no gate placed after it; the latency
+allows (`Placed.Causal`). `ReadsAccounted` reads of it only that a gate reads no gate placed after it; the latency
 is what a timed audit's deadline rests on. -/
 def Causal (hw : Hardware L E) : Set (Computation L E) := {M | M.run.A.Causal hw.ℓ}
 
