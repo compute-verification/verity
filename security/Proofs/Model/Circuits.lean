@@ -22,7 +22,9 @@ in none the undeclared gates and the declared gates left out (`inference_inBlock
 are at most their work, the work outside the declared circuit there (`used_work`). `TrainingNeedsWork` is
 `InferenceBounded` read the other way, at the undeclared gates of `WorkAccounted`.
 
-`MemoryAccounted` is `state_outside` at the registered inputs. `ReadsAccounted`: the windows are pairwise disjoint
+`MemoryAccounted` is `OutsideBounded` at the bits held and the registered inputs, a server carrying across a cut
+only what it holds there (`carried_le_held`). `TrainingNeedsReads` is `BlocksBounded` read the other way, at the
+windows as blocks (`ReadsAccounted`). `ReadsAccounted`: the windows are pairwise disjoint
 and hold every computed gate of the developer's circuit; what a window reads there is what it reads in the actual
 circuit (`cut_into`), a gate a bit; and outside the registered inputs that is at most what its server carries
 across the cut that opens it plus what crosses the server's boundary (`width_into_region_inter_le_boundary`), which
@@ -367,7 +369,10 @@ theorem TrainingNeedsWork : Guarantees.TrainingNeedsWork := by
 
 theorem MemoryAccounted : Guarantees.MemoryAccounted := by
   intro L E _ F hw i j x_s hOn M hMem hx
-  exact state_outside (hMem _ (hOn i) _) M.registered hx
+  rw [carriedAtMost_eq]
+  rw [registeredHeldAtLeast_eq] at hx
+  exact carried_le_held _ _ _ _
+    (OutsideBounded (F.held i j) Computation.registered _ x_s ⟨held_atMost hw (hOn i) _ hMem, hx⟩)
 
 theorem ReadsAccounted : Guarantees.ReadsAccounted := by
   classical
@@ -415,6 +420,19 @@ theorem ReadsAccounted : Guarantees.ReadsAccounted := by
           (card_eq_sum_ones _).trans_le (sum_le_sum fun g _ => (hB.one_bit g).ge)
       _ ≤ s + y := (width_into_region_inter_le_boundary M.run.A (F.server i) _ _ _
           (forward_of_causal M.run.A hC _)).trans (Nat.add_le_add (hs i j) hread)
+
+theorem TrainingNeedsReads : Guarantees.TrainingNeedsReads := by
+  intro L E _ F hw ω s y q b o Y hω hq hb ho hY M hM
+  obtain ⟨⟨hC, hB⟩, hT⟩ := hM
+  by_contra hno
+  have hs : ∀ i j, M ∈ CarriedAtMost F i j s := fun i j => by
+    rw [carriedAtMost_eq]
+    exact not_not.1 fun h => hno ⟨Sum.inl (i, j), h⟩
+  have hy : ∀ i j, M ∈ DeliveredAtMost F i j y := fun i j => by
+    rw [deliveredAtMost_outside]
+    exact not_not.1 fun h => hno ⟨Sum.inr (i, j), h⟩
+  exact BlocksBounded F _ _ M.run.A.N 0 ω q b o Y hω hq hb ho (by simpa [unaccountedMacs] using hY) M
+    (ReadsAccounted F hw s y M hC hB hs hy) (fun g => (Finset.card_le_univ _).trans (by simp)) hT
 
 /-- A circuit with `C`'s fields is `C`. -/
 theorem circuit_eq (C : Circuit) (i : Fin C.N → Bool) (r : Fin C.N → Finset (Fin C.N))

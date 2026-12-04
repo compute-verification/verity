@@ -14,7 +14,8 @@ is `OutsideBounded`. The three quantities are the model's own: work is the price
 bits held the width of a state (`used_held`) and bits delivered the widths read from outside at each tick
 (`used_delivered`), so `Limits` is the compute rate, memory and `delivered_le`, and the amounts of
 `Definitions.Model.Amounts` are sets in the quantities at a window (`workAtLeast_eq`, `heldAtLeast_eq`,
-`registeredHeldAtLeast_eq`, `deliveredAtLeast_eq`, `deliveredAtMost_eq`).
+`registeredHeldAtLeast_eq`, `carriedAtMost_eq`, `deliveredAtLeast_eq`, `deliveredAtMost_eq`,
+`deliveredAtMost_outside`). What a location carries across a tick is among what it holds (`carried_le_held`).
 
 `Exhausted` is the argument (`Argument`) at the others with each audit at its threshold (`Thresholded`), together
 (`Composed`): a prohibited computation in every set needs more outside a part than `OutsideBounded` leaves it.
@@ -51,6 +52,31 @@ theorem used_held (X : Finset L) (t : ℕ) (M : Computation L E) (G : Finset (Fi
     (Quantity.held X t).used M G = M.run.A.width (M.run.state X t ∩ G) := by
   change ∑ g ∈ G, (if g ∈ M.run.state X t then M.run.A.w g else 0) = ∑ g ∈ M.run.state X t ∩ G, M.run.A.w g
   rw [sum_ite_mem, inter_comm]
+
+open Classical in
+theorem used_carried (X : Finset L) (t : ℕ) (M : Computation L E) (G : Finset (Fin M.run.A.N)) :
+    (Quantity.carried X t).used M G = M.run.A.stateIn X t G := by
+  change ∑ g ∈ G, (if g ∈ (M.run.A.into (M.run.A.region X (Set.Ici t))).filter fun a => M.run.A.x a ∈ X
+      then M.run.A.w g else 0) =
+    ∑ g ∈ ((M.run.A.into (M.run.A.region X (Set.Ici t))).filter fun a => M.run.A.x a ∈ X) ∩ G, M.run.A.w g
+  rw [sum_ite_mem, inter_comm]
+
+/-- What a location carries across a tick is among what it holds there. -/
+theorem carried_le_held (X : Finset L) (t : ℕ) (S : Part L E) (Z : ℕ) :
+    (Quantity.held X t).OutsideAtMost S Z ⊆ (Quantity.carried X t).OutsideAtMost S Z := by
+  classical
+  intro M hM
+  refine le_trans (sum_le_sum fun g _ => ?_) (show (Quantity.held X t).used M (S M)ᶜ ≤ Z from hM)
+  change (if g ∈ (M.run.A.into (M.run.A.region X (Set.Ici t))).filter fun a => M.run.A.x a ∈ X
+      then M.run.A.w g else 0) ≤ if g ∈ M.run.state X t then M.run.A.w g else 0
+  split_ifs with h1 h2
+  · exact le_rfl
+  · refine absurd ?_ h2
+    obtain ⟨hai, hxa⟩ := mem_filter.1 h1
+    simp only [Actual.Run.state, mem_filter, mem_univ, true_and]
+    exact Or.inr ⟨hai, hxa⟩
+  · exact Nat.zero_le _
+  · exact le_rfl
 
 theorem used_delivered [DecidableEq L] (X : Finset L) (a b : ℕ) (M : Computation L E)
     (G : Finset (Fin M.run.A.N)) :
@@ -93,6 +119,13 @@ theorem registeredHeldAtLeast_eq (x : ℕ) :
   rw [used_held]
   rfl
 
+theorem carriedAtMost_eq [DecidableEq L] (s : ℕ) :
+    (CarriedAtMost F i j s : Set (Computation L E)) = (F.carried i j).OutsideAtMost Computation.registered s := by
+  ext M
+  change _ ↔ (Quantity.carried (F.server i) (F.cuts.τ j.castSucc)).used M M.registeredᶜ ≤ s
+  rw [used_carried]
+  rfl
+
 theorem deliveredAtLeast_eq [DecidableEq L] (x : ℕ) :
     (DeliveredAtLeast F i j x : Set (Computation L E)) = (F.delivered i j).AtLeast Computation.declared x := by
   ext M
@@ -106,6 +139,14 @@ theorem deliveredAtMost_eq [DecidableEq L] (y : ℕ) :
   change _ ↔ (Quantity.delivered (F.server i) (F.cuts.τ j.castSucc) (F.cuts.τ j.succ)).used M univ ≤ y
   rw [used_delivered]
   rfl
+
+/-- The count's clause is the bits delivered outside no part. -/
+theorem deliveredAtMost_outside [DecidableEq L] (y : ℕ) :
+    (DeliveredAtMost F i j y : Set (Computation L E)) = (F.delivered i j).OutsideAtMost (fun _ => ∅) y := by
+  rw [deliveredAtMost_eq]
+  ext M
+  change (F.delivered i j).used M univ ≤ y ↔ (F.delivered i j).used M (∅ : Finset (Fin M.run.A.N))ᶜ ≤ y
+  rw [compl_empty]
 
 end Amounts
 

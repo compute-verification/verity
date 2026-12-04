@@ -30,13 +30,14 @@ The hardware's three resources are quantities, each at a location `X` and at tic
 
 * `Quantity.work X a b`: the work of the gates placed in `X` during `[a, b)`, each at its price;
 * `Quantity.held X t`: the bits of `X`'s state at the tick `t`, what its leaves hold and what is in flight between
-  them;
+  them; and `Quantity.carried X t`, the bits of them that `X`'s gates read at `t` or later, which is what a
+  computation after `t` has of what came before;
 * `Quantity.delivered X a b`: the bits the links deliver to `X` during `[a, b)`, a bit counted at each tick it is
   read.
 
 `Limits`: the hardware's clauses limit them, at the location's compute over the ticks, its memory, and its links'
-capacity over the ticks. `Frame.work`, `Frame.held` and `Frame.delivered` are the three at a window of the frame,
-and the amounts of `Definitions.Model.Amounts` are sets in them.
+capacity over the ticks. `Frame.work`, `Frame.held`, `Frame.carried` and `Frame.delivered` are they at a window of
+the frame, and the amounts of `Definitions.Model.Amounts` are sets in them.
 
 `Exhausted` is the security argument at these sets, for any resources and any prohibited computations. Each
 resource `k` has a part `S k`, a limit `Y k` and an audit with a threshold `X k`, and the prohibited computations
@@ -98,6 +99,14 @@ width, and every other gate nothing. A held bit counts whether or not a gate rea
 noncomputable def held (X : Finset L) (t : ℕ) : Quantity L E :=
   ⟨fun M g => if g ∈ M.run.state X t then M.run.A.w g else 0⟩
 
+open Classical in
+/-- **Bits carried** by the location `X` across the tick `t`: a gate placed in `X` that a gate placed in `X` at `t`
+or later reads from before `t` uses its width, and every other gate nothing. A carried bit is a held bit that is
+read again. -/
+noncomputable def carried (X : Finset L) (t : ℕ) : Quantity L E :=
+  ⟨fun M g => if g ∈ (M.run.A.into (M.run.A.region X (Set.Ici t))).filter fun a => M.run.A.x a ∈ X
+    then M.run.A.w g else 0⟩
+
 /-- **Bits delivered** to the location `X` over the ticks `[a, b)`: a gate placed outside `X` uses its width at each
 tick of them at which a gate placed in `X` reads it. A bit read at two ticks is delivered twice. -/
 noncomputable def delivered [DecidableEq L] (X : Finset L) (a b : ℕ) : Quantity L E :=
@@ -116,6 +125,9 @@ noncomputable def work : Quantity L E := Quantity.work (F.server i) (F.cuts.τ j
 
 /-- **Bits held at window `(i, j)`**: at server `i` at the cut that opens window `j`. -/
 noncomputable def held : Quantity L E := Quantity.held (F.server i) (F.cuts.τ j.castSucc)
+
+/-- **Bits carried into window `(i, j)`**: by server `i` across the cut that opens window `j`. -/
+noncomputable def carried : Quantity L E := Quantity.carried (F.server i) (F.cuts.τ j.castSucc)
 
 /-- **Bits delivered at window `(i, j)`**: to server `i` over window `j`'s ticks. -/
 noncomputable def delivered [DecidableEq L] : Quantity L E :=

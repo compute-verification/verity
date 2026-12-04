@@ -26,7 +26,8 @@ and a training circuit needs more work outside the declared circuit than the lim
 `OnsiteNoTraining` is the statement for a deployment whose auditor has devices at the datacenter: at each window a
 subprotocol enforces how much the server carries across the cut that opens it and another how much is delivered to
 it, and the blocks are the windows, each reading at most `k_S`, the two added. It reads no declared circuit, no
-work and, of the hardware, the latencies alone.
+work and, of the hardware, the latencies alone: the accounted part is the registered inputs, and a training circuit
+carries more outside them, or is delivered more, than the thresholds allow (`TrainingNeedsReads`).
 
 `SystemSecure` is the statement at any list of subprotocols (`Verity.Narrowing`), which is how a deployment states
 what it runs: each subprotocol enforces its set with its error, the verifier accepts where all do, and the amounts

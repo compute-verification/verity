@@ -17,8 +17,8 @@ at each window's work, with the compute rate its limit (`work_atMost`) and each 
 whose set gives the inference blocks but for `B c` gates (`PolicyInference`); and what a training circuit needs is
 `TrainingNeedsWork`.
 
-`OnsiteNoTraining` is the argument at each window's two subprotocols at their thresholds, with `BlocksBounded` as
-its exclusion at the windows as blocks (`ReadsAccounted`) and no gate in no block, so at any fan-in.
+`OnsiteNoTraining` is the argument at each window's two subprotocols at their thresholds, with what a training
+circuit needs outside the registered inputs as its exclusion (`TrainingNeedsReads`).
 -/
 
 @[expose] public section
@@ -101,10 +101,11 @@ theorem OnsiteNoTraining : Guarantees.OnsiteNoTraining := by
       Finset.sum_map_toList, ← Finset.sum_add_distrib, Fintype.sum_prod_type]
     simp [tm, tn, Narrowing.threshold]
   have hex : ∀ a, ∀ M ∈ (Narrowing.all ps).enforced a, M ∈ Causal hw ∩ Boolean →
-      M ∉ TrainingCircuit F (s + y) ω q b o Y := fun a M hM hH =>
-    BlocksBounded F _ _ M.run.A.N 0 ω q b o Y hω hq hb ho (by simpa [unaccountedMacs] using hY) M
-      (ReadsAccounted F hw s y M hH.1 hH.2 (fun i j => hM _ (htm (i, j))) fun i j => hM _ (htn (i, j)))
-      fun g => (Finset.card_le_univ _).trans (by simp)
+      M ∉ TrainingCircuit F (s + y) ω q b o Y := fun a M hM hH hT => by
+    obtain ⟨k, hk⟩ := TrainingNeedsReads F hw ω s y q b o Y hω hq hb ho hY M ⟨hH, hT⟩
+    rcases k with w | w
+    · exact hk ((carriedAtMost_eq F w.1 w.2 s).subset (hM _ (htm w)))
+    · exact hk ((deliveredAtMost_outside F w.1 w.2 y).subset (hM _ (htn w)))
   refine (Verity.SecurityProofs.Argument I (Narrowing.all ps) (Causal hw ∩ Boolean)
     (fun _ => TrainingCircuit F (s + y) ω q b o Y) (Verity.SecurityProofs.Composed I ps henf) hex P).mono
     (fun a ha p hp => ?_) (fun _ h => h) herr.le

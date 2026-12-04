@@ -43,6 +43,8 @@ most its memory less `x_s` outside them (`MemoryAccounted`).
 Each chain says what a training circuit needs outside what is accounted for (`Needs`), which is what the argument
 over the resources reads (`Exhausted`). `TrainingNeedsWork`: where the declared circuit is inference blocks, a
 training circuit does more work outside it, at some window, than any amounts whose sum the bound allows.
+`TrainingNeedsReads`: a training circuit carries more than `s` bits outside the registered inputs into some window,
+or is delivered more than `y` bits in one.
 
 `macBound` is the calculator: the most MACs of a training circuit that `n` inference blocks hold with `R` more
 unaccounted for, `((p + √(p² + 4 (n (k + F α) + R))) / 2)²` at `p = F (k/2) √(n o / q)` and `F = √(2 (1 − 1/ω))`,
@@ -234,6 +236,19 @@ def TrainingNeedsWork : Prop :=
     macBound n k ω q b o (unaccountedMacs n k f (∑ i, ∑ j, Z i j + G) ω q b) ≤ Y →
     Needs (fun w : Fin F.n × Fin F.cuts.J => F.work w.1 w.2) (fun _ => Computation.declared) (fun w => Z w.1 w.2)
       (Priced ∩ FanInAtMost f ∩ Inference F c k n G : Set (Computation L E)) (TrainingCircuit F k ω q b o Y)
+
+/-- **A training circuit needs space outside the registered inputs, or bandwidth.** Among the computations within
+the latencies of `hw`, every gate holding one bit, a `(s + y, q, ω, b)`-training circuit of more than `Y` MACs
+carries more than `s` bits outside the registered inputs across the cut that opens some window, or is delivered
+more than `y` bits in some window: for every `Y` at least `macBound` at the frame's `n J` windows as blocks. The
+registered inputs are what the training circuit shares with the fixed program, read freely. -/
+def TrainingNeedsReads : Prop :=
+  ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (hw : Hardware L E) (ω s y : ℕ) (q b o Y : ℝ),
+    0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y →
+    Needs (ι := (Fin F.n × Fin F.cuts.J) ⊕ (Fin F.n × Fin F.cuts.J))
+      (Sum.elim (fun w => F.carried w.1 w.2) fun w => F.delivered w.1 w.2)
+      (Sum.elim (fun _ => Computation.registered) fun _ _ => ∅) (Sum.elim (fun _ => s) fun _ => y)
+      (Causal hw ∩ Boolean : Set (Computation L E)) (TrainingCircuit F (s + y) ω q b o Y)
 
 /-- **The registered inputs held bound what a server carries in.** On a hardware `hw` the frame's servers are
 locations of, a computation within memory whose server `i` holds at least `x_s` bits of the registered inputs at
