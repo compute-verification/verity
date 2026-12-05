@@ -32,8 +32,8 @@ count: the windows it accounts for are blocks (`ReadsAccountedBut`), the gates o
 server computes in the window (`window_card_le`), are in none, and `BlocksBounded` excludes the training circuit.
 
 `RemoteSecure` is `RemoteNoTraining` at the proof layer's narrowing (`ProofsDeclared`) and each window's audit of
-work, and `RemoteReleaseSecure` the same at the proof layer's narrowing behind the release (`ReleaseDeclared`);
-`RemoteFlockSecure` is that at Flock's session, whose knowledge error Flock's own theorem gives
+work, and `RemoteReleaseSecure` the same at the proof layer's narrowing behind the release (`ReleaseDeclared`).
+`RemoteFlockSecure` is `RemoteSecure` at Flock's session, whose knowledge error Flock's own theorem gives
 (`flock_batched_knowledgeSound`), and `RemoteFlockPearlCSecure` that with each window's audit PoUW's at Pearl-C
 (`PouwWorkRun`), the threshold its certificate. `RemoteRegisteredSecure` is `RegisteredFirst` at `RemoteSecure` at
 each registration.
@@ -203,14 +203,13 @@ theorem RemoteReleaseSecure : Guarantees.RemoteReleaseSecure := by
       (ProofsDeclared I F d D Reg session A view B εks εbind hks hbind htie)) (fun _ => subset_rfl) haud hsub P
 
 open Spot.Sampling Spot.Sampling.Partition FlockSoundness InferenceOnly in
-/-- **The remote deployment at Flock, behind a release: an accepted run is no training circuit.**
-`RemoteReleaseSecure` at Flock's audit (`FlockDeclared`): the sample is proved in one Flock session of the tables
-`plan` gives, and Flock's own theorem gives the knowledge error. Where Flock's knowledge term over `Kr` reruns is at
-most `εks` and the binding error at most `εbind`, from every state of the developer, what the audit commits is what
-the machines computed (`CommittedComputed`), `release` is sound for the audit's verdict with error `κ`, and each
-window's audit enforces the work its amount reads, for every program the verifier accepts at `release` while the
-program's circuit is feasible and a training circuit of more than `Y` MACs with probability at most
-`κ + miss(B + 1) + εks + εbind` and the audits' errors added. -/
+/-- **The remote deployment at Flock: an accepted run is no training circuit.** `RemoteSecure` at Flock's audit
+(`FlockDeclared`): the sample is proved in one Flock session of the tables `plan` gives, and Flock's own theorem
+gives the knowledge error. Where Flock's knowledge term over `Kr` reruns is at most `εks` and the binding error at
+most `εbind`, from every state of the developer, what the audit commits is what the machines computed
+(`CommittedComputed`), and each window's audit enforces the work its amount reads, for every program the verifier
+accepts while the program's circuit is feasible and a training circuit of more than `Y` MACs with probability at
+most `miss(B + 1) + εks + εbind` and the audits' errors added. -/
 theorem RemoteFlockSecure {L : Type*} {E : Type} [DecidableEq L] {α : Type}
     (I : Interaction.{_, v} α (Computation L E)) (F : Frame L) (hw : ResourceAccounting.Hardware L E)
     (d : RegisteredCircuit) {C : Verity.Boolean.Circuit} (P : Partition C d.m) {Reg Dg : Type} [Inhabited Dg]
@@ -220,35 +219,35 @@ theorem RemoteFlockSecure {L : Type*} {E : Type} [DecidableEq L] {α : Type}
     (decode : DecoderB (C := C) (Reg := Reg) plan tab)
     (Xc : (R : Reg) → Cont D Reg (batchedSession H enc plan) R → (Fin C.N → Bool)) {Kr : ℕ} (hK : 1 ≤ Kr)
     (hlow : P.LoweringSoundB plan tab decode) (view : α → Bool × Finset (Fin d.m)) (c k n f ω B : ℕ)
-    (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ) (εks εbind κ : ENNReal) (release : α → Prop)
+    (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ) (εks εbind : ENNReal)
     (audit : Fin F.n → Fin F.cuts.J → Narrowing α (Computation L E)) (amount : Fin F.n → Fin F.cuts.J → α → ℕ)
     (hOn : F.On hw) (hω : 0 < ω) (hq : 0 < q) (hb : 0 < b) (ho : 0 ≤ o)
     (hY : macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y)
     (hks : ∀ R τ, ksAvgB (L := D) H enc plan Kr R τ ≤ εks)
     (hbind : (P.analysisB H enc plan tab decode Xc Kr hlow).BindSound fun _ _ => εbind)
     (htie : CommittedComputed I F d (P.analysisB H enc plan tab decode Xc Kr hlow) view)
-    (hrel : ∀ Q, Sound (I.run Q) release (fun a => (view a).1 = true) κ)
     (haud : ∀ i j, (audit i j).Enforces I)
     (hsub : ∀ i j a, (audit i j).enforced a ⊆ WorkAtLeast F i j (amount i j a)) (Q : I.Program) :
     Sound (I.run Q)
-      (fun a => (release a ∧ CompliesNested c k n d) ∧ ∀ i j, (audit i j).verdict a ∧ x_w i j ≤ amount i j a)
+      (fun a => ((view a).1 = true ∧ CompliesNested c k n d) ∧
+        ∀ i j, (audit i j).verdict a ∧ x_w i j ≤ amount i j a)
       (fun a => I.circuit Q a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         I.circuit Q a ∉ TrainingCircuit F k ω q b o Y)
-      (κ + (D.miss (B + 1) + εks + εbind) + ∑ i, ∑ j, (audit i j).error) :=
-  RemoteReleaseSecure I F hw d D Reg _ _ view c k n f ω B x_w q b o Y εks εbind κ release audit amount hOn hω hq hb
-    ho hY (fun R τ tgt => (P.flock_batched_knowledgeSound H enc plan tab decode Xc hK hlow R τ tgt).trans (hks R τ))
-    hbind htie hrel haud hsub Q
+      (D.miss (B + 1) + εks + εbind + ∑ i, ∑ j, (audit i j).error) :=
+  RemoteSecure I F hw d D Reg _ _ view c k n f ω B x_w q b o Y εks εbind audit amount hOn hω hq hb ho hY
+    (fun R τ tgt => (P.flock_batched_knowledgeSound H enc plan tab decode Xc hK hlow R τ tgt).trans (hks R τ))
+    hbind htie haud hsub Q
 
 open Spot.Sampling Spot.Sampling.Partition FlockSoundness InferenceOnly ResourceAccounting in
-/-- **The remote deployment at Flock and Pearl-C, behind a release: an accepted run is no training circuit.**
+/-- **The remote deployment at Flock and Pearl-C: an accepted run is no training circuit.**
 `RemoteFlockSecure` with each window's audit Pearl-C's (`PouwWorkRun`): on a cost model `CM` of nonnegative cost
 with the gap property per coin at gap `g` and failure `δ`, window `(i, j)`'s audit has `t i j` tickets weighted by
 `w i j` on a workload `U i j` in the domain whose reference work is `κw (w i j)`, and what Pearl-C charges the
 declared gates did at the window (`PearlCAudited`), within `qo i j` oracle calls, at most `2^64`. The threshold at
 a window is Pearl-C's certificate there, `⌈(1 − g) (1 − ε_s) ∑ W_ref⌉`, and each audit's error is Pearl-C's own:
-for every program the verifier accepts at `release` and at each window's verdict `work i j`, while the program's
-circuit is feasible and a training circuit of more than `Y` MACs, with probability at most
-`κ + miss(B + 1) + εks + εbind + ∑ ((1 − ε_s)^t + δ(qo, N))`. -/
+for every program the verifier accepts at the audit's verdict and at each window's verdict `work i j`, while the
+program's circuit is feasible and a training circuit of more than `Y` MACs, with probability at most
+`miss(B + 1) + εks + εbind + ∑ ((1 − ε_s)^t + δ(qo, N))`. -/
 theorem RemoteFlockPearlCSecure {L : Type*} {E : Type} [DecidableEq L] {α : Type}
     (I : Interaction.{_, v} α (Computation L E)) (F : Frame L) (hw : ResourceAccounting.Hardware L E)
     (d : RegisteredCircuit) {C : Verity.Boolean.Circuit} (P : Partition C d.m) {Reg Dg : Type} [Inhabited Dg]
@@ -258,7 +257,7 @@ theorem RemoteFlockPearlCSecure {L : Type*} {E : Type} [DecidableEq L] {α : Typ
     (decode : DecoderB (C := C) (Reg := Reg) plan tab)
     (Xc : (R : Reg) → Cont D Reg (batchedSession H enc plan) R → (Fin C.N → Bool)) {Kr : ℕ} (hK : 1 ≤ Kr)
     (hlow : P.LoweringSoundB plan tab decode) (view : α → Bool × Finset (Fin d.m)) (c k n f ω B : ℕ)
-    (q b o Y : ℝ) (εks εbind κ : ENNReal) (release : α → Prop) (work : Fin F.n → Fin F.cuts.J → α → Prop)
+    (q b o Y : ℝ) (εks εbind : ENNReal) (work : Fin F.n → Fin F.cuts.J → α → Prop)
     {Qo Ro So : Type} [Fintype Qo] [DecidableEq Qo] [Fintype Ro] [Fintype So]
     (CM : Pouw.PearlC.CostModel Qo Ro So)
     (hnn : ∀ (prog : CM.Prog) (Ho : Qo → Ro) (U : Pouw.PearlC.Workload) (act : ℕ → Pouw.PearlC.Codes)
@@ -275,19 +274,18 @@ theorem RemoteFlockPearlCSecure {L : Type*} {E : Type} [DecidableEq L] {α : Typ
     (hks : ∀ R τ, ksAvgB (L := D) H enc plan Kr R τ ≤ εks)
     (hbind : (P.analysisB H enc plan tab decode Xc Kr hlow).BindSound fun _ _ => εbind)
     (htie : CommittedComputed I F d (P.analysisB H enc plan tab decode Xc Kr hlow) view)
-    (hrel : ∀ Q, Sound (I.run Q) release (fun a => (view a).1 = true) κ)
     (haud : ∀ i j, PearlCAudited I F i j CM prot (U i j) (w i j) (t i j) (work i j) (qo i j)) (Q : I.Program) :
-    Sound (I.run Q) (fun a => (release a ∧ CompliesNested c k n d) ∧ ∀ i j, work i j a)
+    Sound (I.run Q) (fun a => ((view a).1 = true ∧ CompliesNested c k n d) ∧ ∀ i j, work i j a)
       (fun a => I.circuit Q a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         I.circuit Q a ∉ TrainingCircuit F k ω q b o Y)
-      (κ + (D.miss (B + 1) + εks + εbind) +
+      (D.miss (B + 1) + εks + εbind +
         ∑ i, ∑ j, ENNReal.ofReal ((1 - εs) ^ t i j + δ (qo i j) (U i j).layout.N)) :=
-  (RemoteFlockSecure I F hw d P H enc plan tab D decode Xc hK hlow view c k n f ω B _ q b o Y εks εbind κ release
+  (RemoteFlockSecure I F hw d P H enc plan tab D decode Xc hK hlow view c k n f ω B _ q b o Y εks εbind
     (fun i j => worked F i j (work i j)
       ⌈(1 - g) * (1 - εs) * ∑ u ∈ Finset.range (U i j).layout.N, prot.Wref (U i j).layout u⌉₊
       (ENNReal.ofReal ((1 - εs) ^ t i j + δ (qo i j) (U i j).layout.N)))
     (fun i j _ => ⌈(1 - g) * (1 - εs) * ∑ u ∈ Finset.range (U i j).layout.N, prot.Wref (U i j).layout u⌉₊)
-    hOn hω hq hb ho hY hks hbind htie hrel
+    hOn hω hq hb ho hY hks hbind htie
     (fun i j => PouwWorkRun Qo Ro So CM hnn prot Dom g δ hg hG (U i j) (hU i j) (w i j) κw hκ (hw' i j) (t i j) εs
       hεs I F i j (work i j) (qo i j) (hqo i j) (haud i j)) (fun _ _ _ => subset_rfl) Q).mono
     (fun _ h => ⟨h.1, fun i j => ⟨h.2 i j, le_rfl⟩⟩) (fun _ h => h) le_rfl

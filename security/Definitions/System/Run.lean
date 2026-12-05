@@ -48,7 +48,8 @@ the machines and, on site at a cut at tick 0, which the run's capacity audit can
 enforces the registered inputs held.
 
 `RemoteReleaseSecure` is the first at the verdict the auditor reads in place of the audit's, an outer proof's or
-the ZK server's release (`ReleaseDeclared`), with that verdict's error added.
+the ZK server's release (`ReleaseDeclared`), with that verdict's error added. Its premise, that the verdict stands
+for the audit's (`ReleaseStands`), no statement derives.
 
 `RemoteRegisteredSecure` is the first of the prover who registers first (`RegisteredFirst`): the declared circuit is
 the one the registration declares, which the prover chooses before any coin, and the verifier checks the
@@ -213,7 +214,7 @@ def RemoteRegisteredSecure : Prop :=
 
 /-- **The remote deployment behind a release: an accepted run is no training circuit.** `RemoteSecure` at the
 verdict the auditor reads in place of the audit's (`ReleaseDeclared`): an outer proof's, of the audit's verifier, or
-the ZK server's release. Where against every program `release` is sound for the audit's verdict with error `κ`,
+the ZK server's release. Where `release` stands for the audit's verdict with error `κ` (`ReleaseStands`),
 for every program the verifier accepts at `release`, the amounts at least the thresholds `x_w`, while the program's
 circuit is within the compute rate of `hw`, every computed gate using at least one unit and reading at most `f`
 gates, and is a `(k, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most
@@ -228,7 +229,7 @@ def RemoteReleaseSecure : Prop :=
     F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o →
     macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y →
     A.KnowledgeSound (fun _ _ => εks) → A.BindSound (fun _ _ => εbind) → CommittedComputed I F d A view →
-    (∀ P, Sound (I.run P) release (fun a => (view a).1 = true) κ) →
+    ReleaseStands I release view κ →
     (∀ i j, (audit i j).Enforces I) → (∀ i j a, (audit i j).enforced a ⊆ WorkAtLeast F i j (amount i j a)) →
     ∀ P, Sound (I.run P)
       (fun a => (release a ∧ CompliesNested c k n d) ∧ ∀ i j, (audit i j).verdict a ∧ x_w i j ≤ amount i j a)
