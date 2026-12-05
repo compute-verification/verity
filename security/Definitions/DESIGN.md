@@ -278,11 +278,11 @@ nothing of the coverage. A deployment that runs both lists has both bounds.
   at Pearl-C, `computeAudited_of_pearlC`), `PoubAudited` (`BandwidthAudited` at PoUB, `bandwidthAudited_of_poub`),
   `PousRegisteredAudited` and `PousAudited` (`RegisteredAudited` and `CapacityAudited` at PoUS's period,
   `registeredAudited_of_pous`, `capacityAudited_of_pous`) and `WipeAtMachine` are premises, one for each
-  subprotocol, and none is derived. Each is about every program of the developer: the run against it is that subprotocol's own game, and
-  what its verdict reads is what the machines' gates did. So a deployment's statement covers the developers its
-  premises hold of. A developer who commits a transcript its machines did not compute in the period is outside
-  `CommittedComputed`, and what is to exclude it, PoUW's credit on the committed operands and the certified
-  inputs, is in no statement.
+  subprotocol, and none is derived. Each is about every program of the developer: the run against it is that
+  subprotocol's own game, and what its verdict reads is what the machines' gates did. So a deployment's statement
+  covers the developers its premises hold of. A developer who commits a transcript its machines did not compute in
+  the period is outside `CommittedComputed`, and what is to exclude it, PoUW's credit on the committed operands
+  and the certified inputs, is in no statement.
 - **Which ties hold a guarantee.** `PearlCAudited`, `PoubAudited`, `PousRegisteredAudited`, `PousAudited` and
   `CommittedComputed` hold no guarantee, and `WipeAtMachine` only the bound on the prover's advantage against the
   labels' PRF. `ComputeAudited`, `BandwidthAudited`, `RegisteredAudited` and `CapacityAudited` take an audit's
@@ -334,10 +334,12 @@ nothing of the coverage. A deployment that runs both lists has both bounds.
   check has an instance (`PousRegisteredRun_honest`): a server of one leaf holding `C`'s bits as registered inputs,
   the capacity audit's verdict the verifier's whole decision on the certified session, at the deployed budget and
   the certificate `S₀`, where the server holds at least `S₀` bits of the registered inputs at the cut; nothing ties
-  the session's store to the values the server's gates hold. No deployment's honest lemma is at Flock, Pearl-C or
-  PoUS's period, so no instance shows `CommittedComputed` or `ComputeAudited` at a deployed argument system or
-  audit, `OnsitePousSecure` and `RemoteFlockPearlCSecure` have no honest lemma of their own, and the statements
-  behind a release have no instance. `Exhausted`,
+  the session's store to the values the server's gates hold. `OnsitePousSecure`'s premises hold together at that
+  run over two windows (`OnsitePousSecure_honest`): the circuit is feasible at every coin, and the verifier accepts
+  at every coin or the session's play holds a SHA-512 collision; the run computes nothing and reads nothing, so
+  its counts are 0. No deployment's honest lemma is at Flock or Pearl-C, so no instance shows `CommittedComputed`
+  or `ComputeAudited` at a deployed argument system or audit, `RemoteFlockPearlCSecure` has no honest lemma of its
+  own, and the statements behind a release have no instance. `Exhausted`,
   `InferenceBounded`, `SiteCovered`, `RegisteredFirst`, `VerdictEnforces`, `RemoteNoTraining` and
   `OnsiteNoTraining` have their witnesses; the other lemmas between have none.
 - **Flock's two errors as numbers.** `FlockDeclared` takes a bound on Flock's knowledge term at every state of the
