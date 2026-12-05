@@ -20,9 +20,11 @@ The inner protocol's objects, each with its Lean. A run here is the whole execut
 | Completeness | `Pr[⟨P_C, V⟩ = 1] ≥ 1 − η` | `Layer.Accepts`; `Guarantees.Passes` adds the `η`s |
 | Compiler | the auditor reads an outer proof of the verifier's outputs in place of them | `Layer.behind`, `Guarantees.Stands`; that the outer verdict stands for the inner one is the premise `ReleaseStands` |
 
-Three objects have no definition of their own. The declared circuit by the end of an interval is the declared
-gates placed by then, so it only grows; an interval is a window of the frame. A layer's map on workloads is in no
-statement. A specification's rounds and randomness spaces are not listed apart: a `Game` is the rounds unrolled.
+The declared circuit by the end of interval `e` is the registered compiler's output on θ and the advice so far
+(`RegisteredCircuit.upTo`), and it only grows: `D_e` contains `D_(e-1)` (`DeclaredGrows`, proved). `D_0` is the
+compiler's output at setup; that it has no computed gate is not required of a compiler. Two objects have no
+definition of their own. A layer's map on workloads is in no statement. A specification's rounds and randomness
+spaces are not listed apart: a `Game` is the rounds unrolled.
 
 Every notion of security is a set of computations.
 

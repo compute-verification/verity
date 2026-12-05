@@ -5,6 +5,7 @@ public import Definitions.Model.Amounts
 public import Definitions.Model.Hardware
 public import Definitions.Model.Witness
 public import Definitions.Model.Argument
+public import Definitions.Model.Declared
 public import Definitions.Model.Circuits
 public import Definitions.Model.Resources
 public import Definitions.Model.Goals
@@ -19,6 +20,7 @@ predicate on a computation alone, at public parameters, and none reads another.
 
 * `Argument`: one run of the protocol, a layer, a sound layer and the composition claim, the other ways
   guarantees are built from guarantees, and the security argument for any sets of computations.
+* `Declared`: the declared circuit by the end of each interval, which only grows (`DeclaredGrows`).
 * `Computation`: a computation, everything the machines did, and the frame of servers and windows it is measured at.
 * `Hardware`: `𝓗`, the computations a hardware can run, a clause for each of its limits.
 * `Amounts`: the computations consistent with the amounts the audits account for, one clause for each amount at
