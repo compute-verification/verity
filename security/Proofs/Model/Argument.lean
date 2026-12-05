@@ -151,8 +151,8 @@ theorem Composed_nontrivial :
   intro I beneath p
   refine ⟨fun _ => Verity.sound_of_imp _ fun a ha => ha, ?_, fun h => ?_⟩
   · exact Layer.soundOver_of_subset I [beneath] p fun a _ M hM => hM beneath List.mem_cons_self
-  · have h0 := h ()
-    simp [Sound, I, p, Interaction.run, Game.against, Game.draw, Game.value] at h0
+  · have h0 := sound_flip_iff.1 ((enforces_coins_iff _ _).1 h)
+    simp [Game.prCoin, Game.avg, p] at h0
 
 theorem Stands : Guarantees.Stands := by
   intro α C I p verdict' κ hacc henf P
