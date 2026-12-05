@@ -35,7 +35,9 @@ subprotocol enforces how much the server carries across the cut that opens it an
 it, and the blocks are the windows, each reading at most `k_S`, the two added. It reads no declared circuit, no
 work and, of the hardware, the latencies and whatever the two subprotocols' sets need: the accounted part is the
 registered inputs, and a training circuit carries more outside them, or is delivered more, than the thresholds
-allow (`TrainingNeedsReads`).
+allow (`TrainingNeedsReads`). `OnsitePooledNoTraining` is it at one subprotocol of memory for the whole frame, which
+accounts for what the servers carry in at all but `m` windows: those windows' gates are in no block, and their
+number is what the compute rate allows, so it reads the compute rate and the fan-in too.
 
 `RemoteSecure` and `OnsiteSecure` are the two at the subprotocols a deployment runs, one statement for each list
 `run` accepts: the proof layer (`ProofsDeclared`), the policy and PoUW (`ComputeWorkRun`) with no device at the
@@ -119,6 +121,34 @@ def OnsiteNoTraining : Prop :=
       (fun a => ∀ i j, ((memory i j).verdict a ∧ kept i j a ≤ s) ∧ (network i j).verdict a ∧ count i j a ≤ y)
       (fun a => I.circuit P a ∈ H → I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
       (∑ i, ∑ j, ((memory i j).error + (network i j).error))
+
+/-- **With what the servers carry in accounted for at all but `m` windows, an accepted run is no training
+circuit**: `OnsiteNoTraining` at one subprotocol of memory for the whole frame. `H` is the feasible computations,
+within the latencies and the compute rate of `hw`, every gate holding one bit, using at least one unit of compute
+where computed and reading at most `f` gates. A subprotocol `memory` enforces a set whose feasible computations
+carry at most `s` bits outside the registered inputs across the cut that opens each window but at most `m`
+(`CarriedAtMostBut`), and at each window `network i j` one whose feasible computations are delivered at most
+`count i j a` bits outside them in the window. A window that is not accounted for is charged whole: its gates, at
+most its server's compute over its ticks and so at most `W`, are in no block. Where each subprotocol enforces its
+set, and `Y` is at least `macBound` at the frame's `n J` windows as blocks, each reading at most `k_S = s + y`,
+and `m W` gates more (`unaccountedMacs`), for every program the verifier accepts while the program's circuit is
+feasible and is a `(k_S, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most memory's error
+and the network's added: memory's error is counted once for the frame. -/
+def OnsitePooledNoTraining : Prop :=
+  ∀ {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
+    (hw : ResourceAccounting.Hardware L E) (H : Set (Computation L E)) (f ω s y m W : ℕ) (q b o Y : ℝ)
+    (memory : Narrowing α (Computation L E)) (network : Fin F.n → Fin F.cuts.J → Narrowing α (Computation L E))
+    (count : Fin F.n → Fin F.cuts.J → α → ℕ),
+    F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o → (∀ i j, hw.compute (F.server i) * F.len j ≤ W) →
+    macBound (F.n * F.cuts.J) (s + y) ω q b o (unaccountedMacs (F.n * F.cuts.J) (s + y) f (m * W) ω q b) ≤ Y →
+    H ⊆ Causal hw ∩ Boolean ∩ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
+    memory.Enforces I → (∀ a, H ∩ memory.enforced a ⊆ CarriedAtMostBut F s m) →
+    (∀ i j, (network i j).Enforces I) →
+    (∀ i j a, H ∩ (network i j).enforced a ⊆
+      (F.delivered i j).OutsideAtMost Computation.registered (count i j a)) →
+    ∀ P, Sound (I.run P) (fun a => memory.verdict a ∧ ∀ i j, (network i j).verdict a ∧ count i j a ≤ y)
+      (fun a => I.circuit P a ∈ H → I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
+      (memory.error + ∑ i, ∑ j, (network i j).error)
 
 /-- **The remote deployment: an accepted run is no training circuit.** The subprotocols are the proof layer, the
 policy and PoUW, and the statement is `RemoteNoTraining` at them. The declared circuit `d` is public. The proof

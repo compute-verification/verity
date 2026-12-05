@@ -4,6 +4,7 @@ public import Definitions.System.Accounting.Memory.Pous
 public import Properties.System.Accounting.Memory.Pous
 public import Proofs.System.Accounting.Slots
 public import Proofs.System.Accounting.Audit
+public import Proofs.Pous.Pooled
 
 /-!
 # PoUS enforces the bits held: the proofs
@@ -17,6 +18,11 @@ it (`Pous.Period.Realizes.capacitySound`, from `periodCapacity`), so a run that 
 audited for capacity (`capacityAudited_of_pous`, `registeredAudited_of_pous`), and `PousHeldRun` and
 `PousRegisteredRun` are `MemoryHeldRun` and `MemoryRegisteredRun` there. At the run of an audited run's coins the
 tie is the audited run's own facts and the realization (`pousRegisteredAudited_coins`).
+
+`PousPooledRun` is PoUS's pooled statement (`pooledShort_log`) at each value of the coins that are not a session's
+capacity coins: outside its event fewer than `M` sessions are accepted short, and a session accepted with no break
+that is not short held the certificate over its tick, so its window's server holds it at the cut
+(`registeredHeld_of_held`).
 -/
 
 @[expose] public section
@@ -109,6 +115,57 @@ theorem pousRegisteredAudited_coins {ι α ΩW ΩQ : Type} [Fintype ι] [Fintype
     inferInstance, d, au, id, res, c, S, fun Ev => ?_, fun _ => rfl, fun _ h => h, fun _ => le_rfl, hreg, hserver,
     hwin, hcut, hreal⟩
   rfl
+
+/-- Where an audited run's capacity account held at least `S` bit-ticks over its one tick, the gates it is charged
+registered inputs, the server holds at least `⌈S⌉` bits of the registered inputs at the cut after the tick. -/
+theorem registeredHeld_of_held {ι α ΩW ΩQ ΩS : Type} [Fintype α] [DecidableEq α] {d : Device ι}
+    (au : Audited L E d α ΩW ΩQ ΩS) (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J) {c : ℕ} {S : ℝ}
+    (hreg : ∀ ω g, au.acct ω g = au.audit.acct .capacity → g ∈ au.registered ω)
+    (hserver : F.server i = au.chip ∪ au.mem) (hwin : au.audit.win .capacity = ⟨c, 1⟩)
+    (hcut : F.cuts.τ j.castSucc = c + 1) (ω : ΩW × ΩQ × ΩS)
+    (hS : S * (au.audit.win .capacity).len ≤ au.audit.held ω) :
+    au.computation .capacity ω ∈ RegisteredHeldAtLeast F i j ⌈S⌉₊ := by
+  have hx : ⌈S⌉₊ ≤ au.audit.held ω := Nat.ceil_le.2 (by
+    rw [hwin] at hS
+    simpa using hS)
+  refine hx.trans ((held_le_state au.audit au.run au.usage au.acct au.chip au.mem au.cls au.hbm au.side hwin ω
+    (au.induced ω)).trans ?_)
+  change _ ≤ (au.run ω).A.width ((au.run ω).state (F.server i) (F.cuts.τ j.castSucc) ∩ au.registered ω)
+  rw [hserver, hcut]
+  exact ResourceAccounting.SecurityProofs.Actual.width_mono (au.run ω).A
+    (Finset.inter_subset_inter_left fun g hg => hreg ω g (Finset.mem_filter.1 hg).2)
+
+open Pous.Period Finset in
+theorem PousPooledRun : Guarantees.PousPooledRun := by
+  classical
+  intro L E α₀ _ I F D K R U M w S δ' z verdict hP hz hδ' hcount h P
+  obtain ⟨ι, α, Ω₀, ΩW, ΩQ, iι, iα, iα', iΩ, nΩ, d, au, aud, o, τ, round, out, hat, hfix, hall⟩ := h P
+  have hs : Sound (Game.draw (Ω₀ × (Fin U → (ringRO (2 ^ 19) 16448 (2 ^ 16448 - 21065)).Ω × HmCoins × Streams)))
+      (fun ω => verdict (out ω)) (fun ω => I.circuit P (out ω) ∈
+        RegisteredHeldAtLeastBut F ⌈S⌉₊ ((univ \ univ.image w).card + (M - 1))) (ENNReal.ofReal δ') := by
+    refine sound_flip_of_pr (Pouw.pr_prod_le _ δ' hδ'.le fun ω₀ => ?_)
+    refine (Pouw.pr_mono fun x hx => ?_).trans (Pous.Period.SecurityProofs.pooledShort_log D K R hP U ι α ΩW ΩQ d
+      (fun u x => (au ω₀ u x).audit) (aud ω₀) (o ω₀) (τ ω₀) round S (hfix ω₀) (fun u x => (hall ω₀ u x).2.2.1)
+      (fun u x => (hall ω₀ u x).2.2.2.1) (fun u x => (hall ω₀ u x).2.2.2.2.1) δ' z M hz hδ' hcount)
+    by_contra hlt
+    refine hx.2 (?_ : ∃ bad : Finset (Fin F.n × Fin F.cuts.J), bad.card ≤ _ ∧
+      ∀ i j, (i, j) ∉ bad → I.circuit P (out (ω₀, x)) ∈ RegisteredHeldAtLeast F i j ⌈S⌉₊)
+    refine ⟨(univ \ univ.image w) ∪ (univ.filter fun u =>
+      ShortAccepted (fun u x => (au ω₀ u x).audit) (aud ω₀) (o ω₀) S u x).image w,
+      (card_union_le _ _).trans (Nat.add_le_add_left (card_image_le.trans
+        (Nat.le_sub_one_of_lt (not_le.1 hlt))) _), fun i j hij => ?_⟩
+    rw [mem_union, not_or] at hij
+    obtain ⟨u, -, hu⟩ := mem_image.1 (by simpa using hij.1 : (i, j) ∈ univ.image w)
+    obtain ⟨hc, hv, -, -, -, hreg, hserver, c, hwin, hcut⟩ := hall ω₀ u x
+    have hacc := hv hx.1
+    have hheld : S * ((au ω₀ u x).audit.win .capacity).len ≤
+        ((au ω₀ u x).audit.held ((o ω₀ u x).1, (o ω₀ u x).2, x u) : ℝ) :=
+      not_lt.1 fun hshort => hij.2 (mem_image.2 ⟨u, mem_filter.2 ⟨mem_univ u, hacc.1, hacc.2, hshort⟩, hu⟩)
+    have hreg' := registeredHeld_of_held (au ω₀ u x) F (w u).1 (w u).2 hreg hserver hwin hcut _ hheld
+    rw [hu] at hreg'
+    rw [hc]
+    exact hreg'
+  exact (hat _).trans_le hs
 
 theorem PousHeldRun : Guarantees.PousHeldRun := fun I F i j _ _ _ verdict amount hP h =>
   MemoryHeldRun I F i j verdict amount _ (capacityAudited_of_pous hP h)
