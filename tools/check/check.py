@@ -596,6 +596,10 @@ LANE_POOL = "research"
 SLOTS_TIMEOUT_S = 60
 #: a full check's length: `--on auto` places none on a machine whose deadline (/etc/research/deadline) is nearer than this
 FULL_CHECK_S = 9000
+#: why `choose` places nothing when every machine was skipped for its state now (`MachineState`), and `--record`'s exit then:
+#: the launch registers no run through no fault of the commit's, and the verified queue launches it again
+#: (`research.vqueue_records.UNPLACED_RE`)
+UNPLACED, UNPLACED_RC = "no machine can take it now", 75
 #: a lane's own test run, which no landing needs (a PR lands on review, and drive's full check decides what reaches `main`)
 LANE_RUN = ('`research run --on auto --cwd source -- bash -lc "uv sync -q --all-packages --extra torch-cpu && '
             'uv run tools/check/suites.py --changed $(git fetch -q origin main && git merge-base HEAD FETCH_HEAD) --quick"`')
@@ -656,12 +660,29 @@ def _ssh(argv: list[str], payload: bytes) -> subprocess.CompletedProcess:
     return subprocess.run(argv, input=payload, capture_output=True, timeout=SLOTS_TIMEOUT_S)
 
 
-def read_slots(names: list[str], reach=reach, run=_ssh) -> dict[str, dict | str]:
-    """Each machine's `--status --json` documents (`SLOTS_PROGRAM`), read at once, or why they couldn't be: not a machine this
-    project may use, ssh failing or silent for SLOTS_TIMEOUT_S, an answer that isn't JSON."""
+def stopped_mark(name: str) -> str | None:
+    """Why machine ``name`` takes no check, as `research run --on NAME` refuses it: the register marks it stopped
+    (`registry.left_out`); else None, and None where the register can't be read."""
+    from research import remote
+    from research.pods import registry
+
+    try:
+        entry = registry.recorded(name, remote.machines_path()) or {}
+    except (OSError, ValueError):
+        return None
+    out = registry.left_out({"stopped_since": entry.get("stopped_since")}, 0)
+    return f"it is marked {out} in the register" if out else None
+
+
+def read_slots(names: list[str], reach=reach, run=_ssh, marked=stopped_mark) -> dict[str, dict | str]:
+    """Each machine's `--status --json` documents (`SLOTS_PROGRAM`), read at once, or why they couldn't be: marked stopped in
+    the register (``marked``, asked first, so a stopped machine is never reached), not a machine this project may use, ssh
+    failing or silent for SLOTS_TIMEOUT_S, an answer that isn't JSON."""
     payload = slots_payload()
 
     def one(name: str) -> dict | str:
+        if why := marked(name):
+            return why
         try:
             r = run(reach(name), payload)
         except subprocess.TimeoutExpired:
@@ -681,6 +702,11 @@ def read_slots(names: list[str], reach=reach, run=_ssh) -> dict[str, dict | str]
         return dict(zip(names, ex.map(one, names)))
 
 
+class MachineState(ValueError):
+    """`placement`'s refusal of a machine for its state now (its documents can't be read, its deadline is near), which passes
+    with the state, as its configuration's doesn't."""
+
+
 def placement(doc: dict, priority: bool = False, min_mem: int | None = None, ask: int | None = None) -> tuple[bool, int, str]:
     """A check's prospects on a machine whose `read_slots` documents are ``doc``: whether a check slot and a Lean `check` slot
     are free for it (more free than live waiters ahead of it), how many live waiters are ahead of it in the check line (with
@@ -689,13 +715,14 @@ def placement(doc: dict, priority: bool = False, min_mem: int | None = None, ask
     ValueError when no check can run there: a document has an error, the slots file lists
     no slot (or none that holds ``min_mem``), the Lean slots file grants check's lean-audit step none, the machine's deadline
     is nearer than FULL_CHECK_S, or, for a shard with an ``ask`` (`shard_ask_gib`), its slice (`slot.slice_gib`) can't be read
-    or is under the ask: slot.py raises a slot's mem= to the ask and waits for that much free, which such a slice never has."""
+    or is under the ask: slot.py raises a slot's mem= to the ask and waits for that much free, which such a slice never has;
+    `MachineState` for the documents' errors and the deadline."""
     check, lean = doc["check"], doc["lean"]
     for d, what in ((check, "check slots"), (lean, "Lean audit slots")):
         if "error" in d:
-            raise ValueError(f"its {what} can't be read: {d['error']}")
+            raise MachineState(f"its {what} can't be read: {d['error']}")
     if (left := doc.get("deadline_in_s")) is not None and left < FULL_CHECK_S:
-        raise ValueError(f"its deadline is {max(left, 0) / 60:.0f} min away, under the {FULL_CHECK_S / 60:.0f} min a full check takes")
+        raise MachineState(f"its deadline is {max(left, 0) / 60:.0f} min away, under the {FULL_CHECK_S / 60:.0f} min a full check takes")
     if ask:
         have = doc.get("slice_gib", {"error": "its slots documents carry no slice_gib"})
         if not (have is None or type(have) is int):
@@ -742,20 +769,23 @@ def choose(names: list[str], docs: dict[str, dict | str], priority: bool = False
     """`--on auto`'s machine among ``names``, its reason, and each machine skipped with why. The first machine where a check slot
     with no window blocking it and a Lean `check` slot are free for this request (`placement`); else the one with the fewest
     live waiters ahead of it, the first listed among those tied. A machine whose documents can't be read is skipped; with none
-    left, no machine (the caller refuses: a guess could put a check into a timed window), and where no machine read has a
-    slice that holds the shard's ``ask``, the reason names the ask and the largest slice."""
-    ranked, skipped = [], []
+    left, no machine (the caller refuses: a guess could put a check into a timed window), and the reason names each machine's,
+    after `UNPLACED` when each was skipped for its state now (`MachineState`, or documents not read), or, where no machine
+    read has a slice that holds the shard's ``ask``, the ask and the largest slice."""
+    ranked, skipped, state = [], [], True
     for i, name in enumerate(names):
         doc = docs.get(name)
         try:
             if not isinstance(doc, dict):
-                raise ValueError(doc or "not read")
+                raise MachineState(doc or "not read")
             room, ahead, why = placement(doc, priority, min_mem, ask)
         except ValueError as e:
             skipped.append(f"{name}: {e}")
+            state = state and isinstance(e, MachineState)
             continue
         except (KeyError, TypeError, AttributeError) as e:
             skipped.append(f"{name}: its slots documents are malformed ({type(e).__name__}: {e})")
+            state = False
             continue
         ranked.append(((0, 0, i) if room else (1, ahead, i), name, room, why))
     if not ranked:
@@ -765,7 +795,7 @@ def choose(names: list[str], docs: dict[str, dict | str], priority: bool = False
             most, where = max(sized, key=lambda x: x[0])
             return None, (f"no machine's slice holds this shard's {ask} GiB ask (the largest is {where}'s, {most} GiB): name "
                           f"one whose slice (`check.py --slots --json M...`'s slice_gib) holds {ask} GiB with --on"), skipped
-        return None, "no machine's slots could be read", skipped
+        return None, f"{UNPLACED if state else 'no machine can take it'}: {'; '.join(skipped) or 'none named'}", skipped
     _, name, room, why = min(ranked)
     lead = ("a check slot and a Lean check slot are free" if room else
             "the fewest waiting ahead, as no machine has a check slot and a Lean check slot free")
@@ -1614,11 +1644,11 @@ def record(argv: list[str]) -> int:
         names = list(AUTO) if on == "auto" else on.split(",")
         head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
         docs, got, why, skipped = place(names, head, priority, min_mem=min_mem, shard=spec, ask=ask)
+        if got is None:
+            print(f"check: --on {on} refused: {why}; nothing launched", file=sys.stderr, flush=True)
+            return UNPLACED_RC if why.startswith(UNPLACED) else 2
         for s in skipped:
             print(f"check: --on {on}: skipping {s}", flush=True)
-        if got is None:
-            print(f"check: --on {on} refused: {why} ({', '.join(names)}); nothing launched", file=sys.stderr, flush=True)
-            return 2
         print(f"check: --on {on}: {got}: {why}", flush=True)
         on = got
         both, after = twins(names, docs, got, priority, min_mem, ask)
@@ -1628,6 +1658,9 @@ def record(argv: list[str]) -> int:
                   f"their line (exit {SLOT.NOT_STARTED}, not started)" + (
                       f"; {got} has a slot free, so the others join their lines after {after} s, and only if none has "
                       "started by then" if after else ""), flush=True)
+    elif on and (why := stopped_mark(on)):
+        print(f"check: --on {on} refused: {UNPLACED}: {on}: {why}; nothing launched", file=sys.stderr, flush=True)
+        return UNPLACED_RC
     if not landable(base):
         print(f"check: this commit can't land as is; the queue's check is the merge check (merging it into {base} gives a tree "
               f"other than its own, so the verified queue checks that merge as its candidate)")

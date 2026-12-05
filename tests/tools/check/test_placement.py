@@ -178,7 +178,7 @@ def test_with_no_slice_that_holds_the_ask_the_refusal_names_it_and_the_largest_s
                    "(`check.py --slots --json M...`'s slice_gib) holds 700 GiB with --on")
     docs["m4"] = {**sliced(None), "deadline_in_s": 0}                 # unlimited but skipped for its deadline: that reason stands
     got, why, skipped = CHECK.choose([*docs], docs, True, CHECK.TRAIN_GB, 700)
-    assert got is None and why == "no machine's slots could be read" and skipped[-1].startswith("m4: its deadline")
+    assert got is None and why == "no machine can take it: " + "; ".join(skipped) and skipped[-1].startswith("m4: its deadline")
 
 
 def test_a_slice_that_can_t_be_read_skips_only_a_shard_with_an_ask_and_no_limit_fits_any():
@@ -190,7 +190,7 @@ def test_a_slice_that_can_t_be_read_skips_only_a_shard_with_an_ask_and_no_limit_
         assert CHECK.choose([name], unread, True)[0] == name
     assert CHECK.choose([SMALL, BIG], {SMALL: sliced(10), BIG: sliced(604)}, True, CHECK.TRAIN_GB)[0] == SMALL
     got, why, skipped = CHECK.choose([SMALL, BIG], unread, True, CHECK.TRAIN_GB, 390)
-    assert got is None and why == "no machine's slots could be read"
+    assert got is None and why == "no machine can take it: " + "; ".join(skipped)
     assert skipped == [f"{SMALL}: its slice can't be read (its slots documents carry no slice_gib), and this shard asks 390 GiB",
                        f"{BIG}: its slice can't be read (PermissionError: memory.max), and this shard asks 390 GiB"]
     assert CHECK.choose([SMALL, BIG], {SMALL: sliced(None), BIG: sliced(604)}, True, CHECK.TRAIN_GB, 9999)[0] == SMALL
@@ -273,10 +273,10 @@ def test_with_no_machine_readable_auto_refuses_and_launches_nothing(monkeypatch,
     calls = []
     monkeypatch.setattr(CHECK.subprocess, "run", lambda cmd, **kw: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0, "", ""))
     assert CHECK.choose([N1, N2], {N1: "x", N2: "y"})[0] is None
-    assert CHECK.record(["--on", "auto"]) == 2 and [c for c in calls if c[0] != "git"] == []
+    assert CHECK.record(["--on", "auto"]) == CHECK.UNPLACED_RC and [c for c in calls if c[0] != "git"] == []
     out = capsys.readouterr()
-    assert f"check: --on auto: skipping {N1}: exit 255: no route to host" in out.out
-    assert f"check: --on auto refused: no machine's slots could be read ({N1}, {N2}); nothing launched" in out.err
+    assert out.err.splitlines()[-1] == (f"check: --on auto refused: no machine can take it now: {N1}: exit 255: no route to "
+                                        f"host; {N2}: exit 255: no route to host; nothing launched")
 
 
 def test_record_on_auto_or_a_list_launches_on_the_machine_chosen(monkeypatch, capsys):
@@ -412,7 +412,7 @@ def test_a_quick_tier_on_auto_goes_where_a_check_slot_is_free_whatever_its_lean_
     assert Q.place(f"{N1},{N2}", ROOT, read=lambda names: {N1: n1, N2: n2_lean_unread})[:3:2] == (N2, [N2, N1]), \
         "a twin waits in the other line too, as check.py's `twins` places a check's"
     got, why, *_ = Q.place(f"{N1},{N2}", ROOT, read=lambda names: {n: "exit 255: no route to host" for n in names})
-    assert got is None and why == f"no machine's slots could be read; skipped {N1}: exit 255: no route to host; skipped {N2}: exit 255: no route to host"
+    assert got is None and why == f"no machine can take it now: {N1}: exit 255: no route to host; {N2}: exit 255: no route to host"
 
 
 def test_read_slots_runs_the_payload_on_each_machine_and_names_why_one_can_t_be_read():
@@ -436,9 +436,10 @@ def test_read_slots_runs_the_payload_on_each_machine_and_names_why_one_can_t_be_
             raise subprocess.TimeoutExpired(argv, CHECK.SLOTS_TIMEOUT_S)
         return answers[argv[1].split("@")[1]]
 
-    names = ["m-ok", "m-down", "m-garbled", "m-list", "m-unlisted", "m-slow"]
-    got = CHECK.read_slots(names, reach=reach, run=run)
-    assert list(got) == names and got["m-ok"] == good
+    names = ["m-ok", "m-down", "m-garbled", "m-list", "m-unlisted", "m-slow", "m-stopped"]
+    stopped = "it is marked stopped since 2026-12-04T15:00:00Z in the register"
+    got = CHECK.read_slots(names, reach=reach, run=run, marked=lambda n: stopped if n == "m-stopped" else None)
+    assert list(got) == names and got["m-ok"] == good and got["m-stopped"] == stopped
     assert got["m-down"] == "exit 255: ssh: connect to host 10.0.0.1 port 22: No route to host"
     assert got["m-garbled"] == "its answer is not JSON: b'Traceback'" and got["m-list"].startswith("its answer is not a JSON object")
     assert got["m-unlisted"] == "machine 'm-unlisted' is not in the registry; only listed machines may be used"
@@ -534,7 +535,7 @@ def test_the_view_shows_each_machine_s_slots_windows_lean_slots_and_waiters_then
     assert CHECK.slots_view(["--json", N2], read=lambda names: {n: n2 for n in names}) == 0
     assert json.loads(capsys.readouterr().out) == {N2: n2}
     assert CHECK.slots_view(["m"], read=lambda names: {"m": "exit 255: ssh"}) == 1
-    assert capsys.readouterr().out.splitlines() == ["m: can't be read: exit 255: ssh", "--on m would refuse: no machine's slots could be read"]
+    assert capsys.readouterr().out.splitlines() == ["m: can't be read: exit 255: ssh", "--on m would refuse: no machine can take it now: m: exit 255: ssh"]
     unrecorded = {k: v for k, v in HOLDER.items() if k in ("pid", "since", "minutes", "cmd", "run")}     # no record of the slot's taking
     assert CHECK.slots_block(N1, machine([slot("c", unrecorded)]))[1] == (
         "  check c  cores 0-47  held for a time not recorded (its process started 2026-10-03T17:00Z, 50 min ago), run r-held")
@@ -586,3 +587,64 @@ def test_a_candidates_shards_launched_together_each_take_a_free_slot_and_never_o
     assert placed({"m1", "m3"}, "fallback") == (("m1", late), ("m3", late))        # shard 2's own busy: shard 1's free m3
     assert placed({"m1"}, "sibling") == (("m1", late), ("m2", 0))                  # one free slot, shard 1's: shard 2's twins
                                                                                      # join every line at once
+
+
+def test_a_machine_the_register_marks_stopped_is_named_so_and_never_reached(monkeypatch):
+    from research.pods import registry
+
+    marks = {N1: {"stopped_since": "2026-12-04T15:00:00Z"}, N2: {"unreachable_since": "2026-12-04T15:00:00Z"}}
+    monkeypatch.setattr(registry, "recorded", lambda name, path: marks.get(name))
+    assert CHECK.stopped_mark(N1) == "it is marked stopped since 2026-12-04T15:00:00Z in the register"
+    assert CHECK.stopped_mark(N2) is None and CHECK.stopped_mark("m-unregistered") is None
+    monkeypatch.setattr(registry, "recorded", lambda name, path: (_ for _ in ()).throw(OSError("unreadable")))
+    assert CHECK.stopped_mark(N1) is None
+
+
+def _refused(monkeypatch, capsys, docs, on):
+    monkeypatch.setattr(CHECK, "read_slots", lambda names: {n: docs[n] for n in names})
+    monkeypatch.setattr(CHECK, "stopped_mark", lambda name: None)
+    calls = []
+    monkeypatch.setattr(CHECK.subprocess, "run", lambda cmd, **kw: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0, "", ""))
+    rc = CHECK.record(["--on", on])
+    assert [c for c in calls if c[0] != "git"] == []
+    return rc, capsys.readouterr().err.splitlines()[-1]
+
+
+def test_a_launch_every_machine_of_which_is_skipped_for_its_state_refuses_naming_each_reason_with_its_own_exit(monkeypatch,
+                                                                                                           capsys):
+    """Each machine skipped for its deadline, its slots that can't be read or the register's stopped mark: the refusal names
+    each machine's reason, not that no machine's slots could be read, and exits `UNPLACED_RC`, which the verified queue reads
+    as a launch that placed nothing through no fault of the commit's. A machine whose configuration refuses the check makes
+    it the plain refusal."""
+    near = {**machine([slot("d")]), "deadline_in_s": 142 * 60}
+    docs = {N1: near, N2: near, "m3": "it is marked stopped since 2026-12-04T15:00:00Z in the register",
+            "m4": machine([])}
+    rc, line = _refused(monkeypatch, capsys, docs, f"{N1},{N2}")
+    deadline = "its deadline is 142 min away, under the 150 min a full check takes"
+    assert (rc, line) == (CHECK.UNPLACED_RC, f"check: --on {N1},{N2} refused: no machine can take it now: {N1}: {deadline}; "
+                                              f"{N2}: {deadline}; nothing launched")
+    rc, line = _refused(monkeypatch, capsys, docs, f"{N1},m3")
+    assert rc == CHECK.UNPLACED_RC and "m3: it is marked stopped since 2026-12-04T15:00:00Z in the register; nothing" in line
+    rc, line = _refused(monkeypatch, capsys, docs, f"{N1},m4")
+    assert (rc, line) == (2, f"check: --on {N1},m4 refused: no machine can take it: {N1}: {deadline}; "
+                             f"m4: {machine([])['check']['file']} lists no slots; nothing launched")
+
+
+def test_a_launch_on_one_machine_the_register_marks_stopped_refuses_with_the_unplaced_exit(monkeypatch, capsys):
+    monkeypatch.setattr(CHECK, "stopped_mark", lambda name: "it is marked stopped since 2026-12-04T15:00:00Z in the register")
+    calls = []
+    monkeypatch.setattr(CHECK.subprocess, "run", lambda cmd, **kw: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0, "", ""))
+    assert CHECK.record(["--on", N1]) == CHECK.UNPLACED_RC and [c for c in calls if c[0] != "git"] == []
+    assert capsys.readouterr().err.splitlines()[-1] == (
+        f"check: --on {N1} refused: no machine can take it now: {N1}: it is marked stopped since 2026-12-04T15:00:00Z in the "
+        "register; nothing launched")
+
+
+def test_the_verified_queue_reads_a_train_whose_check_placed_nothing_by_its_exit():
+    """train.sh says check.py's exit on the last line of its output, where `vqueue_records.UNPLACED_RE` finds `UNPLACED_RC`."""
+    from research.vqueue_records import UNPLACED_RE
+
+    said = 'echo "train: check.py exited $rc before launching a run'
+    assert said in (ROOT / "tools" / "check" / "train.sh").read_text()
+    line = said.removeprefix('echo "').replace("$rc", str(CHECK.UNPLACED_RC)) + "; see /tmp/train.log"
+    assert UNPLACED_RE.search(line) and not UNPLACED_RE.search(line.replace(str(CHECK.UNPLACED_RC), "2"))
