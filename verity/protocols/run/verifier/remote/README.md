@@ -272,7 +272,7 @@ registered circuit, and part 6's premises say why that shape trains little.
    `InferenceOnlyCheck.Properties.SecurityProofs.ThetaProvenance`, **proved**.
 3. *A compliance verdict of `Desc.evaluate` ⇒ `InferenceOnly.CompliesRate Γ α_f` of the laid-out `Verity.RegisteredCircuit`, on every
    expansion:*
-   `InferenceOnlyCheck.Properties.SecurityProofs.DescWitnesses` (its `Witnessed`), **proved**, with `DescReports` (the verdict
+   `InferenceOnlyVerifier.Properties.SecurityProofs.DescWitnesses` (its `Witnessed`), **proved**, with `DescReports` (the verdict
    is the definition's), **proved**; `refines` bounds the unrolled check's blocks by (Γ, α_f·Γ). `PolicyHeld` holds
    `CompliesRate Γ α_f d` of the case's circuit (`Properties.Remote.PolicyMet`).
 4. *`CompliesRate` ⇒ the (c, k)-partition the local bounds read:* `InferenceOnly.Guarantees.CompliesCK`, and through the

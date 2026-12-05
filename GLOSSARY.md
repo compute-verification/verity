@@ -182,7 +182,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **α, λ, μ** (training): the slowdown theorem's constants, μ the most MACs an inference block holds on average.
 - **β, β_y, q, ω** (training): the operand words' prices, the price per output, the least product of joined prices, and the largest set of pairwise joined words less one.
 - **Break, B^τ, 𝒟_b^τ**: the event that the fixed finder or forger succeeds, charged and never assumed away, and the finder and PRF distinguisher at server block b built from τ.
-- **cost(C)**: GPU-hours, each server's occupied time times its GPUs on C's worst input. Code: `ResourceAccounting.Slowdown.cost`.
+- **cost(C)**: GPU-hours, each server's occupied time times its GPUs on C's worst input.
 - **δ_coin, δ_crypto**: the bound on the samples live challenges select, and SHA-512's binding, knowledge-soundness and PRF advantage bounds. Code: `Verity.Sound`.
 - **E(A)** (training): the outputs fed by a MAC inside A that have no wire in A.
 - **ε, δ**: an adversary's advantage, earning at cost T at most (1 + ε)·T, and the failure probability. Code: `Pouw.Gε`, `Pouw.PearlC.δPearlC`.
@@ -193,7 +193,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **ε_Wipe,b**: the streamed wipe's failure bound at server block b, 2^-128 + Adv_PRF. Code: `Pous.Guarantees.StreamedWipeMeetsServer5GB`.
 - **F** (training): √(2(1 − 1/ω)), 1 when no word is both a weight and an activation and 2/√3 with backpropagation.
 - **g** (PoUW): the gap, G_g at g being G_ε at ε = g/(1 − g). Code: `Pouw.GGap`.
-- **𝒢, 𝒴**: the training task, one random input x and a success test C(x) ∈ 𝒴 on the output. Code: `ResourceAccounting.Slowdown.Task`.
+- **𝒢, 𝒴**: the training task, one random input x and a success test C(x) ∈ 𝒴 on the output.
 - **γ**: the honest overhead: honest busy SM-time is at most (1 + γ) times the fastest stock time for the same MACs. Code: `Pouw.RelativeSecurity.Efficient`.
 - **H, a, Λ**: the fleet's fixed transition dynamics, its chosen initial state and the chosen-state budget. Code: `ResourceAccounting.Device`.
 - **HW, INV**: the hardware model, and the inventory's assumptions of coverage and of honest attesters, challengers and hosts. Code: `ResourceAccounting.Hardware`, `ResourceAccounting.Covered`.
@@ -204,8 +204,8 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **ν, o** (training): N/|C|, the MACs per gate, and O/N, the output width per MAC.
 - **R**: (θ, D, 𝓘), the committed trace with the declared circuit and its inference blocks. Code: `Verity.Committed`.
 - **s_×**: the fewest gates of a counted operation, so U free gates complete at most U/s_× of them.
-- **slowdown(𝒢, 𝒜, η)**: T_𝒢(η; 𝒜)/T_𝒢(η; 𝓗), training cost under the protocols over training cost without them. Code: `ResourceAccounting.Slowdown.slowdown`.
-- **T_𝒢(η; S)**: the training cost of a set S, inf{cost(C) : Pr[(C, x) ∈ S ∧ C(x) ∈ 𝒴] > η}. Code: `ResourceAccounting.Slowdown.threshold`.
+- **slowdown(𝒢, 𝒜, η)**: T_𝒢(η; 𝒜)/T_𝒢(η; 𝓗), training cost under the protocols over training cost without them.
+- **T_𝒢(η; S)**: the training cost of a set S, inf{cost(C) : Pr[(C, x) ∈ S ∧ C(x) ∈ 𝒴] > η}.
 - **T_min, T_ref**: the least GPU-hours that fit the necessary subcomputation, and the reference training algorithm's; T_min/T_ref ≤ slowdown(𝒢, 𝒜, η).
 - **τ**: a prover strategy. Code: `Verity.Game.Strategy`.
 - **V(X, J), U(X, J)**: the verified compute and the free gates at X during J.
