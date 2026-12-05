@@ -54,6 +54,14 @@ def test_a_value_the_record_supplies_is_a_supplied_input_with_its_mark():
     assert plain.bindings == ("run", "run", "run") and program_digest(plain) != program_digest(prog)
 
 
+def test_a_value_the_record_names_is_a_registered_input():
+    rec = _record()
+    rec["registered"]["values"] = ["w"]
+    prog = wired_population_program([(A, 2), (B, 2)], rec)[0]
+    assert prog.bindings == ("registration", "run", "run")
+    assert [n.fn.id for n in prog.root.body.nodes if is_input(n.fn)][:1] == ["RegisteredInput16_v1"]
+
+
 def test_its_digest_moves_with_a_wire_and_with_a_count():
     digest = program_digest(wired_population_program([(A, 2), (B, 2)], _record())[0])
     assert program_digest(wired_population_program([(A, 2), (B, 2)], _record(base=1, step=-1))[0]) != digest
