@@ -341,9 +341,7 @@ statement.
 block's boundary count by the bits they represent; a compressed code counts as the code, and decoding it spends gates;
 values reconstructed inside the block spend gates. For decoding, whether cached keys and values cost fresh bits or gates
 is a question of the cheapest admissible placement and reconstruction, not of which data the argument elects to
-charge. The threaded read costs (`Slowdown.Threading.Threaded`, `Slowdown.Assumptions.WeightsIncompressibleSlots`), under which
-`Slowdown.Guarantees.ThreadedReadsSlots` proves q(c, k) = (k/β)·max(a_out, w_out·k/(4·a_in·b_w)), assume read costs rather than
-derive them; they are a candidate sufficient condition, not part of the repertoire.
+charge.
 
 ### Part 3: the protocol forces most physical compute into those blocks
 
@@ -452,20 +450,18 @@ None of these is assumed silently; each would restate the conclusion:
 | Structure | not in Lean | Open |
 | The repertoire | not in Lean | Open |
 | Theorem 3 | `Verity.Guarantees.Counting` | Proved |
-| The threaded refinement | `Slowdown.Threading.Threaded`, `Slowdown.Assumptions.WeightsIncompressibleSlots`, `Slowdown.Guarantees.ThreadedReadsSlots` | Proved for the circuit in hand under assumed read costs |
 | Device model | `ResourceAccounting.Placed.ComputeRate`, `ResourceAccounting.Placed.Links`, `ResourceAccounting.Actual.Run.Memory`, `ResourceAccounting.Placed.Causal`; hosts carry no compute, `OneClock` and the inventory not yet in Lean | Defined; three premises unstated |
 | The composites | `Core.Remote.protocol`, `Core.Onsite.protocol`, `Properties.Composition.AcceptMeans` | Proved for the product rule `check`, which both run |
 | The utilization policy | not yet in Lean | Not a policy yet |
 | Protocol soundness | `Verity.soundness_of_subprotocols`, `Verity.remote_soundness_of_subprotocols` | Proved from each subprotocol's target, each a hypothesis until discharged (`Properties/Verity/README.md`) |
 | SPOT | `Flock.Guarantees.SampledKSLiveV3`, `Claims.Sampling.RelS` | Proved; the step from F ∈ M_δ to the credit-weighted φ is open |
 | PoUW | `ResourceAccounting.Guarantees.Compose.CircuitCredit` | Proved; nothing derives Φ_D from it, or shows each credited gate distinct |
-| The inference-only policy | `InferenceOnlyCheck.Properties.SecurityProofs.DescWitnesses`, `InferenceOnly.CompliesRate`, `InferenceOnly.Complies` | Proved at its rate, with each block within (c, k) on the unrolled check's verdict (the lemma `InferenceOnlyCheck.Properties.SecurityProofs.refines`); the step to a (c, k)-partition of the registered circuit itself is open, and k_F (what incorrect proof blocks inject) and k_a (the advice's share) are unbounded |
+| The inference-only policy | `InferenceOnlyVerifier.Properties.SecurityProofs.DescWitnesses`, `InferenceOnly.CompliesRate`, `InferenceOnly.Complies` | Proved at its rate, with each block within (c, k) on the unrolled check's verdict (the lemma `InferenceOnlyCheck.Properties.SecurityProofs.refines`); the step to a (c, k)-partition of the registered circuit itself is open, and k_F (what incorrect proof blocks inject) and k_a (the advice's share) are unbounded |
 | Onsite's k_S | `Pous.Guarantees.StreamedWipe`, `NetTiming.Guarantees.MonitoringPeriodLeakAccepted` | Proved per wipe and per period; the wipe enforces `OnsiteNoTraining`'s memory set where it is at the machines (`Slowdown.Guarantees.WipeCarried`), and the period's leak is taken to no set |
 | Accounting | the assignment of a run's counted multiplications not yet in Lean | Open |
-| Rate ceiling ζ̄ | the inline hypotheses of `Slowdown.Guarantees.SlowdownRemote`; a named Prop not yet in Lean | Open |
+| Rate ceiling ζ̄ | not yet in Lean | Open |
 | The floor | not in Lean | Open |
 | Slowdown | not in Lean | Open |
-| The bounds | `Slowdown.Guarantees.SlowdownRemote`, `Slowdown.Guarantees.SlowdownThreadedSlots` | Proved as arithmetic over inline hypotheses, not over the definition above |
 | The security argument | `Verity.Narrowing`, `Verity.Guarantees.Argument` | Proved, not in the lock: each subprotocol narrows the set of computations, and what is left is excluded (`Definitions/DESIGN.md`) |
 | An accepted run is no training circuit | `Slowdown.Guarantees.RemoteSecure`, `Slowdown.Guarantees.OnsiteSecure` (`OnsiteWipeSecure` at the wipe) | Proved, not in the lock, one for each list `run` accepts; each subprotocol's tie to the machines is a named premise, and on site PoUS's audit at a cut at tick 0; witnesses at small runs (`Proofs/System/Witness.lean`) |
 

@@ -534,8 +534,6 @@ KNOWN: dict[str, str] = {
         "duplicate of `Flock.Stmt`: becomes its spec (one block R1CS statement) (lean)",
     "security/Definitions/Flock/Statement.lean::FlockSoundness.Model.Witness":
         "duplicate of `Verity.TC.Relation.Witness`: becomes one Core witness (lean)",
-    "security/Definitions/Slowdown/Cover.lean::Slowdown.Cover.Circuit":
-        "duplicate of `Verity.Circuit`: becomes it, with registered parameters (compute-accounting)",
     "security/Definitions/Spot/Exfiltration.lean::Population.Exfil.Strategy":
         "homonym, an adaptive exfiltration strategy, each window's leak and escaping coins from the earlier coins: rename (lean)",
     "security/Definitions/Pous/Model/Audit.lean::Pous.Outcome":
@@ -632,11 +630,7 @@ KNOWN: dict[str, str] = {
         "homonym, a benchmark's statement bench: rename (compute-accounting)",
     "benchmarks/poub_session/serve.py::Trace":
         "homonym, the engine's steps as a remote session runs them: rename (memory-accounting)",
-    "benchmarks/slowdown/slowdown/circuits.py::Circuit":
-        "homonym, a benchmark result naming a Definition at its size: rename (training)",
     "benchmarks/slowdown/slowdown/params.py::Registry": "homonym, a table of benchmark parameters: rename (training)",
-    "benchmarks/slowdown/slowdown/theorem.py::Partition":
-        "homonym, a benchmark's serving blocks and dark leaves: rename (training)",
     # infra/
     "infra/cluster/src/cluster/ledger.py::Ledger": "homonym, the shared machines' spend ledger: rename (infra)",
     "infra/cluster/src/cluster/model.py::Node": "homonym, a shared machine in the cluster's model: rename (infra)",

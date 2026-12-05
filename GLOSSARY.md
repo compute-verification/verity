@@ -57,7 +57,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Fixed operand** (PoUW): B_w, a GEMM operand fixed before the salt and reused by id, such as model weights. Code: `Pouw.Layout.fixedId`.
 - **Fixture registry**: `artifacts.json`, the root index of the tree's replicated data files: each file's path by its `art:` id, its bytes in the evidence store. `research data` registers and fetches one.
 - **Format** (circuits): a label on a port's elements (BF16, FP32, E4M3, int32, token id) saying how their bits encode a value, outside the content digest. Code: `verity.circuits.metadata`.
-- **Free compute**: U, the actual circuit outside verified compute, from ε_undecl, ε_skip and ε_unreg. Code: `Slowdown.Slowdown.residualShare`.
+- **Free compute**: U, the actual circuit outside verified compute, from ε_undecl, ε_skip and ε_unreg.
 - **Gate**: a wire with predecessors, computing a function of their values; in `verity.circuits` (where an input is an input gate) a constant bit of an operation, an AND or XOR of bits, or NOT. Code: `verity.circuits.boolean`.
 - **GPU lease** (jobs): a booking of a node's GPUs for one workload while it runs (`gpu-lease`).
 - **Guarantee**: a proved `Prop` in which named assumptions imply a conclusion, stated in its package's `Guarantees`, proved in `SecurityProofs` and recorded in the lock, on which something relies as proved.
@@ -112,7 +112,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Port** (circuits): a named array of fixed-width elements on a circuit template's boundary; a proof block may commit part of an element.
 - **Prefix sums** (Dither): T_s, Dither's committed running sums along a segment, stored as 16-bit elements.
 - **Preflight** (landing): `research queue ready`'s checks of a head before the ready mark.
-- **Pricing argument**: unregistered-input bits per counted object, which give the yields. Code: `Slowdown.Guarantees.ThreadedReadsSlots`.
+- **Pricing argument**: unregistered-input bits per counted object, which give the yields.
 - **Program**: the stored form of a declared circuit, or of any circuit a proof claims something about, compressed as circuit templates called from a root body. Code: `verity.circuits.Program`.
 - **Proof block**: one part of a partition, proved on its own, a set of gates whose inputs and outputs are bit strings and whose outputs fit its circuit template's public size class (16 to 262,144 bits). Code: `verity.circuits.parts`, `sizeClasses`.
 - **Proof layer**: Flock, with SPOT and recursion on it (`verity/protocols/proof`), what the other protocols call to prove.
@@ -145,7 +145,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Size**: a circuit's or a region's AND-gate count, what Flock pays for, declared use counts and every result reports; (c, k) budgets and `Circuit.size` count every gate.
 - **Slot** (vLLM adapter): one sequence of a served batch, one row of a step's activations.
 - **Slowdown** (training): ρ := nc/|C| for a training circuit that is also a (c,k,n)-inference circuit; the training slowdown theorem gives ρ ≥ cν/μ. Code: `Slowdown.Cut.Guarantees.Bound`, `Slowdown.Cut.Guarantees.HE`, `Slowdown.Cut.Guarantees.HEShared`.
-- **Slowdown lower bound**: the bound on unverified training beside verified compute, in counted operations, the one place 𝓜's resources appear. Code: `Slowdown.Guarantees.Slowdown`.
+- **Slowdown lower bound**: the bound on unverified training beside verified compute, in counted operations, the one place 𝓜's resources appear.
 - **Spec** (Lean): every declaration of a Lean package that a reader must trust to read its guarantees.
 - **SPOT**: the Sample-and-PrOve Transform: from a proof system Π knowledge sound for one proof block, SPOT[Π] commits every proof block and proves the sampled ones; SPOT[Flock] is deployed. Code: `Claims.SamplingGeneric`, `Claims.Sampling`.
 - **Statement**: what a protocol or policy needs shown about the trace, as a circuit with the commitment scheme binding its inputs and outputs; it is proved on a sample of its proof blocks.
@@ -182,18 +182,18 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **α, λ, μ** (training): the slowdown theorem's constants, μ the most MACs an inference block holds on average.
 - **β, β_y, q, ω** (training): the operand words' prices, the price per output, the least product of joined prices, and the largest set of pairwise joined words less one.
 - **Break, B^τ, 𝒟_b^τ**: the event that the fixed finder or forger succeeds, charged and never assumed away, and the finder and PRF distinguisher at server block b built from τ.
-- **cost(C)**: GPU-hours, each server's occupied time times its GPUs on C's worst input. Code: `ResourceAccounting.Slowdown.cost`.
+- **cost(C)**: GPU-hours, each server's occupied time times its GPUs on C's worst input.
 - **δ_coin, δ_crypto**: the bound on the samples live challenges select, and SHA-512's binding, knowledge-soundness and PRF advantage bounds. Code: `Verity.Sound`.
 - **E(A)** (training): the outputs fed by a MAC inside A that have no wire in A.
 - **ε, δ**: an adversary's advantage, earning at cost T at most (1 + ε)·T, and the failure probability. Code: `Pouw.Gε`, `Pouw.PearlC.δPearlC`.
-- **ε_break**: the gates of the incorrect set F. Code: `Slowdown.Guarantees.Slowdown`.
+- **ε_break**: the gates of the incorrect set F.
 - **ε_skip**: work the proofs could miss, a share of C_X: PoUW's misses and the wrong certificates. Code: `ResourceAccounting.Compose`.
-- **ε_undecl**: registered hardware not running proved work, a share of the registered capacity C_X. Code: `Slowdown.Slowdown.residualShare`.
-- **ε_unreg**: unregistered hardware's share of the fleet's capacity, Φ(L_unreg) = ε_unreg·Φ_total. Code: `Slowdown.Slowdown.unregisteredShare`.
+- **ε_undecl**: registered hardware not running proved work, a share of the registered capacity C_X.
+- **ε_unreg**: unregistered hardware's share of the fleet's capacity, Φ(L_unreg) = ε_unreg·Φ_total.
 - **ε_Wipe,b**: the streamed wipe's failure bound at server block b, 2^-128 + Adv_PRF. Code: `Pous.Guarantees.StreamedWipeMeetsServer5GB`.
 - **F** (training): √(2(1 − 1/ω)), 1 when no word is both a weight and an activation and 2/√3 with backpropagation.
 - **g** (PoUW): the gap, G_g at g being G_ε at ε = g/(1 − g). Code: `Pouw.GGap`.
-- **𝒢, 𝒴**: the training task, one random input x and a success test C(x) ∈ 𝒴 on the output. Code: `ResourceAccounting.Slowdown.Task`.
+- **𝒢, 𝒴**: the training task, one random input x and a success test C(x) ∈ 𝒴 on the output.
 - **γ**: the honest overhead: honest busy SM-time is at most (1 + γ) times the fastest stock time for the same MACs. Code: `Pouw.RelativeSecurity.Efficient`.
 - **H, a, Λ**: the fleet's fixed transition dynamics, its chosen initial state and the chosen-state budget. Code: `ResourceAccounting.Device`.
 - **HW, INV**: the hardware model, and the inventory's assumptions of coverage and of honest attesters, challengers and hosts. Code: `ResourceAccounting.Hardware`, `ResourceAccounting.Covered`.
@@ -204,10 +204,10 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **ν, o** (training): N/|C|, the MACs per gate, and O/N, the output width per MAC.
 - **R**: (θ, D, 𝓘), the committed trace with the declared circuit and its inference blocks. Code: `Verity.Committed`.
 - **s_×**: the fewest gates of a counted operation, so U free gates complete at most U/s_× of them.
-- **slowdown(𝒢, 𝒜, η)**: T_𝒢(η; 𝒜)/T_𝒢(η; 𝓗), training cost under the protocols over training cost without them. Code: `ResourceAccounting.Slowdown.slowdown`.
-- **T_𝒢(η; S)**: the training cost of a set S, inf{cost(C) : Pr[(C, x) ∈ S ∧ C(x) ∈ 𝒴] > η}. Code: `ResourceAccounting.Slowdown.threshold`.
+- **slowdown(𝒢, 𝒜, η)**: T_𝒢(η; 𝒜)/T_𝒢(η; 𝓗), training cost under the protocols over training cost without them.
+- **T_𝒢(η; S)**: the training cost of a set S, inf{cost(C) : Pr[(C, x) ∈ S ∧ C(x) ∈ 𝒴] > η}.
 - **T_min, T_ref**: the least GPU-hours that fit the necessary subcomputation, and the reference training algorithm's; T_min/T_ref ≤ slowdown(𝒢, 𝒜, η).
 - **τ**: a prover strategy. Code: `Verity.Game.Strategy`.
-- **V(X, J), U(X, J)**: the verified compute and the free gates at X during J. Code: `Slowdown.Slowdown.residualShare`.
+- **V(X, J), U(X, J)**: the verified compute and the free gates at X during J.
 - **W_m, X_m** (training): matmul m's weight words and activation words.
 - **x(g), t(g)**: the device and the tick a gate g of A is placed at. Code: `ResourceAccounting.Placed.x`, `ResourceAccounting.Placed.t`.

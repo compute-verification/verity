@@ -21,9 +21,7 @@ of the one-block compiler of what it derives (`RegisteredCircuit.ofPartition`, `
 statement about it reads the same `D`, `θ` and `𝓘`.
 
 Implementation carries over to registered circuits when it keeps fresh input fresh: an input gate of `t` outside `t.θ` is
-an input gate of `d` outside `d.θ`. Containment carries over as it is between the circuits, and says nothing about `θ`:
-that a containment keeps fresh input fresh is a premise about the protocol's rule for `θ`
-(`InferenceOnly.Assumptions.ThetaRegistered`), which each guarantee that needs it takes for its containment.
+an input gate of `d` outside `d.θ`. Containment carries over as it is between the circuits, and says nothing about `θ`.
 -/
 
 @[expose] public section
