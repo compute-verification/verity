@@ -25,7 +25,7 @@ from research.queue import DRIVE_FLAGS, merge_main
 from research.store import vocab
 from research.vqueue import (FAIL, INFRA, LIST_FAILED, PASS, PENDING, Advance, Build, Drop, Eject, Outcome, RecordsRun, Red,
                              Rerun, Retry, Ring, Snapshot, Verdict)
-from research.vqueue_loop import Loop, World, _Clone, _said, branch
+from research.vqueue_loop import UNPLACED_AGAIN, Loop, World, _Clone, _said, branch
 from research.vqueue_records import lock_message
 from test_queue import AUTHORED, NAMED, OWN, World as Origin, _git, _landed_move, _merge, _who
 
@@ -3794,7 +3794,7 @@ class Records:
         if rec is None:
             return RecordsRun(INFRA, "it registered no run")
         if isinstance(kept := rec.get("verdict"), dict):
-            return RecordsRun(kept["state"], kept["why"])
+            return RecordsRun(kept["state"], kept["why"], unplaced=kept.get("unplaced", False))
         if "launch" in rec:
             if rec["tip"] not in self.registered:
                 return RecordsRun()
@@ -3805,7 +3805,8 @@ class Records:
             return RecordsRun(INFRA, "it registered no run")
         run = rec["ids"][0]
         if (r := self.verdicts.get(run, RecordsRun())).state != PENDING:
-            rec["verdict"] = {"state": r.state, "why": r.why, **({"run": run} if r.state == PASS else {})}
+            rec["verdict"] = {"state": r.state, "why": r.why, **({"run": run} if r.state == PASS else {}),
+                              **({"unplaced": True} if r.unplaced else {})}
         return r
 
     @staticmethod
@@ -4220,6 +4221,25 @@ def test_a_records_run_that_ends_in_infra_is_started_once_more_and_then_refuses_
     assert ring["text"] == (f"the verified queue's candidate queue/{sha[:12]} (#1), whose check waits for its records run: "
                             f"{ring['why']}"), ring["text"]
     assert loop.tick() == [] and len(records.started) == 1 and env.queued() == {} and _checks(env) == []
+
+
+def test_a_records_run_whose_launches_place_nothing_is_launched_again_uncounted_ringing_infra_once_and_ejecting_nobody(env):
+    """Each launch placing nothing for its machines' state (`RecordsRun.unplaced`) starts it again, logged as
+    `UNPLACED_AGAIN`, which counts as no start: infra is rung once and nobody ejected, and once its machines take it, a run
+    that ends in infra is still started once more before it refuses."""
+    loop, records, sha, one, first = _records_loop(env)
+    for n, deadline in ((1, 142), (2, 141)):
+        records.verdicts[f"regen-{n}"] = RecordsRun(INFRA, f"its launch placed nothing: m1: its deadline is {deadline} min away",
+                                                    unplaced=True)
+        got = loop.tick()
+        assert [(r["action"], r["why"]) for r in got if r["action"] == "regenerate"][-1] == ("regenerate", UNPLACED_AGAIN), got
+        assert env.withdrawn == [] and not any(r["action"] in ("eject", "drop") for r in got), got
+    assert len(env.posts) == 1 and env.posts[0].startswith("@infra vqueue: ") and "placed nothing" in env.posts[0], env.posts
+    records.verdicts["regen-3"] = RecordsRun(INFRA, "it never ran or was stopped (regen-3)")
+    judged, again = loop.tick()
+    assert (judged["why"], again["why"], env.withdrawn) == (f"judged {INFRA}", "started again", [])
+    records.verdicts["regen-4"] = RecordsRun(INFRA, "it never ran or was stopped (regen-4)")
+    assert [r["action"] for r in loop.tick()] == ["regenerate", "ring", "eject", "drop"] and env.withdrawn == [(1, one)]
 
 
 def test_a_records_commit_whose_records_are_stale_still_fails_as_any_candidate_and_starts_no_second_records_run(env):

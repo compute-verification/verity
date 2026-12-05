@@ -24,6 +24,8 @@ def _no_inherited_run(monkeypatch, tmp_path_factory):
     monkeypatch.setenv("CHECK_CACHE", str(tmp_path_factory.mktemp("check-cache")))
     # nor research.mem's ledger (/workspace/ramlock), which a slot.py a test starts reads and writes
     monkeypatch.setenv("RESEARCH_RAMLOCK_DIR", str(tmp_path_factory.mktemp("ramlock")))
+    # nor the machine register, whose stopped marks `check.stopped_mark` reads before a launch
+    monkeypatch.setenv("RESEARCH_MACHINES_D", "off")
 
 
 @pytest.fixture
