@@ -19,8 +19,7 @@ on a circuit of any widths: inference blocks of at most `c` gates, each reading 
 `(c, k)`-partition complies at rate `k / c`, and an inference block of at most `c` gates at rate `α` reads at most
 `k = α c` fresh input bits. `CompliesAtMost c k n` is its count form on a Boolean declaration: `D` divides into at most
 `n` proof blocks of a `(c, k)`-partition. A policy is a condition on declarations that the verifier checks from `D` and
-`θ` alone (`Policy`), a protocol with no rounds of its own. `Reads c C` is the least total fresh input that the
-inference blocks of a division of `C` into blocks of at most `c` gates read.
+`θ` alone (`Policy`), a protocol with no rounds of its own.
 -/
 
 @[expose] public section
@@ -52,10 +51,5 @@ def CompliesRate (c : ℕ) (α : ℝ) : Policy := fun d =>
 `(c, k)`-partition (`Verity.Partition.IsCK`). -/
 def CompliesAtMost (c k n : ℕ) : Policy := fun d =>
   ∃ B ≤ n, ∃ P : Partition d.D B, P.IsCK d c k
-
-/-- `Reads_c(C)`: the least total fresh input that the inference blocks of a division of `C` into blocks of at most `c`
-gates read. -/
-noncomputable def Reads (c : ℕ) (C : RegisteredCircuit) : ℕ :=
-  sInf {r | ∃ (n : ℕ) (P : Partition C.D n), (∀ u, C.D.size (P.gates u) ≤ c) ∧ r = ∑ u, freshInput C (P.gates u)}
 
 end InferenceOnly

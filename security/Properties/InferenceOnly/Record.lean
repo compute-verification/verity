@@ -86,7 +86,7 @@ takes; that the rows and outputs of the templates the text's readers lay the uni
 between them, though the two number a template's units alike (`unitAt_iff`, `Proofs.Properties.InferenceOnly.Record`);
 anything of SPOT's audit, which reads neither reader; that a unit's verdict output is 1 (a statement about the
 committed values, the proof block's); that equal roots hold equal rows, or that the data the log's first record
-registers was public (`InferenceOnly.Assumptions.ThetaRegistered`).
+registers was public.
 -/
 
 @[expose] public section
