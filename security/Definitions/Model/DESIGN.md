@@ -82,7 +82,8 @@ bits of wire width or priced work, the unit of the hardware's limit.
 audit accepts wherever the verifier's verdict does (`ComputeAudited`, `CapacityAudited`, `RegisteredAudited`,
 `BandwidthAudited`), the audit enforces its amount at the verifier's verdict (`../DESIGN.md`, the system's table).
 At Pearl-C the gap per coin gives `ComputeAudited` of a run that is Pearl-C's audit of the machines
-(`PearlCAudited`).
+(`PearlCAudited`), at PoUB its game's bound gives `BandwidthAudited` (`PoubAudited`), and at PoUS's period P2's
+security in the ring model gives `RegisteredAudited` and `CapacityAudited` (`PousRegisteredAudited`, `PousAudited`).
 The capacity audit's tick is the one before the cut it audits, so no run is audited at a cut at tick 0
 (`RegisteredHeldAudited`).
 
