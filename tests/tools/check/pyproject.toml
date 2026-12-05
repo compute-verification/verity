@@ -63,7 +63,7 @@ untraced = [
 # `lean_changed.py`, the pin `lean-deps.json`), the sandbox lean_changed builds in, and the audit tool both load (a
 # directory, since loading `check.py` reads and writes its `__pycache__`) with the task graph's contract its module keys
 # load, the security proofs' manifest and record (a
-# shard's package), the Slack registry, whose handles are the owners `ci.toml` may name, and what of research the fixture
+# shard's package), the lock of each package whose fixtures the Lean audit step fetches (`AUDIT_READS`), the Slack registry, whose handles are the owners `ci.toml` may name, and what of research the fixture
 # fetch and the run tooling import beyond its `exports` (with `research run --pool`'s placement, which `--record --pool`
 # reuses, the check view whose circuit-check reader the live record shares, the executor's keys and labels, which
 # `tasks.py costs` reads, `jobuser`, which names the job unit `clone.not_over` asks for a run's processes before a
@@ -81,6 +81,7 @@ inputs = ["tools/check", ".agents/skills/using-slack/registry.json", "READY.json
           "verity/circuits/base", "verity/circuits/lean", "verity/commitments/lean",
           "tests/test_no_wall_clock.py", "tests/test_repository.py",
           "tools/verity/lean", "tools/verity/graph/verity_graph/contract.py", "security/Proofs/lake-manifest.json", "security/Proofs/lean-audit.json",
+          "verity/protocols/policy/training_detection/inference_only/verifier/lean/lean-audit.json",
           "tools/research/src/research/checkview.py", "tools/research/src/research/store/custody.py", "tools/research/src/research/store/private.py", "adapters/vllm/verity_vllm/pipeline/private_names.json", "tools/research/src/research/store/evict.py",
           "tools/research/src/research/store/fetchset.py", "tools/research/src/research/store/fixtures.py",
           "tools/research/src/research/store/labels_sync.py", "tools/research/src/research/executor.py",
