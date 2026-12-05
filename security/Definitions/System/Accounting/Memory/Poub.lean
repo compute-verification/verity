@@ -16,11 +16,13 @@ window, the links deliver to the chip at least `⌈Q⌉` bits of the declared ci
   (`ResourceAccounting.Run.BandwidthSoundPerRun`), on a hardware whose links every run is within
   (`DeliveredWithin`). It is the one accounting statement that reads a hardware, and of it only where each link
   ends.
-* `PoubDelivered`: PoUB's audit does, at the certificate `k b − S_chip − c − G b − λ` and the error
-  `((k − 1)/N)^s + s/2^h + C(q, k)/2^λ`.
-* `MemoryDeliveredRun`: the first over a run with messages (`Verity.Interaction`), the audit a verdict and an
+* `MemoryDeliveredRun`: the same over a run with messages (`Verity.Interaction`), the audit a verdict and an
   amount read off the verifier's output, where the run against each program is an audited run with the audit's
   per-run guarantee (`BandwidthAudited`, `AuditOver`).
+* `PoubDeliveredRun`: PoUB's audit does over a run, at the certificate `k b − S_chip − c − G b − λ` and the error
+  `((k − 1)/N)^s + s/2^h + C(q, k)/2^λ`. Its premise on the run holds no guarantee of the audit's (`PoubAudited`):
+  the run against each program is an audited run whose bandwidth audit is PoUB's game against a device of the
+  game, whose ingress the bandwidth account's reads cover.
 -/
 
 @[expose] public section
@@ -65,6 +67,30 @@ def BandwidthAudited (hw : Hardware L E) (verdict : α₀ → Prop) (amount : α
       (∀ y, hw.ends au.hbm.1 = (y, au.hbm.2) ∨ hw.ends au.hbm.1 = (au.hbm.2, y) → y ∉ au.chip) ∧
       (∀ ω, au.computation .bandwidth ω ∈ DeliveredWithin hw) ∧ au.audit.BandwidthSoundPerRun Q ε
 
+/-- **The run is PoUB's audit of the machines at window `(i, j)`** on the hardware `hw`. For every program `P` the
+run against it is an audited run `au` whose bandwidth coins are PoUB's, a store of `N` blocks of `b` bits, `h`-bit
+tags and `s` sampled blocks (its coins the run's, its computation `P`'s circuit, the declared circuit's gates those
+charged to the bandwidth account), with `MemoryDelivered`'s premises on it. Its bandwidth audit is the game's,
+against a device of the game with the chip's state, the side channels' capacity over the window and at most `G`
+regenerations, whose ingress the bandwidth account's reads from device memory cover (`RealizesBandwidth`), and its
+device makes `q` oracle queries over the window. The audit accepts wherever the verifier's verdict does, and its
+amount `⌈k b − S_chip − c − G b − λ⌉` is at least the amount the verifier reads. No guarantee of the audit's is
+part of it. -/
+def PoubAudited (hw : Hardware L E) (N b h s G k lam : ℕ) [Nonempty (BandwidthCoins N b h s)]
+    (verdict : α₀ → Prop) (amount : α₀ → ℕ) (q : ℕ) : Prop :=
+  ∀ P, ∃ (ι α ΩW ΩS : Type) (_ : Fintype ι) (_ : Fintype α) (_ : DecidableEq α) (_ : Fintype ΩW) (_ : Fintype ΩS)
+      (_ : Nonempty ΩW) (_ : Nonempty ΩS) (d : Device ι) (au : Audited L E d α ΩW (BandwidthCoins N b h s) ΩS)
+      (out : ΩW × BandwidthCoins N b h s × ΩS → α₀) (a n : ℕ),
+    I.AtCoins P out ∧ (∀ ω, I.circuit P (out ω) = au.computation .bandwidth ω) ∧
+      (∀ ω, verdict (out ω) → au.audit.accepts .bandwidth ω) ∧
+      (∀ ω, amount (out ω) ≤ ⌈((k * b : ℕ) : ℝ) - d.chip -
+        ((∑ i, d.cap i * (au.audit.win .bandwidth).len : ℕ) : ℝ) - ((G * b : ℕ) : ℝ) - lam⌉₊) ∧
+      F.server i = au.chip ∧ au.audit.win .bandwidth = ⟨a, n⟩ ∧ F.cuts.τ j.castSucc = a ∧
+      F.cuts.τ j.succ = a + n ∧ au.hbm.2 ∈ au.chip ∧
+      (∀ y, hw.ends au.hbm.1 = (y, au.hbm.2) ∨ hw.ends au.hbm.1 = (au.hbm.2, y) → y ∉ au.chip) ∧
+      (∀ ω, au.computation .bandwidth ω ∈ DeliveredWithin hw) ∧
+      d.rate .oracle * (au.audit.win .bandwidth).len = q ∧ Nonempty (RealizesBandwidth G au.audit)
+
 end Slowdown.Security
 
 namespace Slowdown.Guarantees
@@ -88,25 +114,6 @@ def MemoryDelivered : Prop :=
     (∀ ω, au.computation .bandwidth ω ∈ DeliveredWithin hw) → au.audit.BandwidthSoundPerRun Q ε →
     (au.delivered F i j Q ε).Enforces (au.interaction .bandwidth)
 
-/-- **PoUB enforces the bits delivered.** `MemoryDelivered` at the bandwidth audit's game with a store of `N` blocks
-of `b` bits, `h`-bit tags, `s` sampled blocks and at most `G` regenerations (`RealizesBandwidth`): it enforces
-`DeliveredAtLeast` at `⌈k b − S_chip − c − G b − λ⌉` with error `((k − 1)/N)^s + s/2^h + C(q, k)/2^λ`, `c` the side
-channels' capacity over the window and `q` the device's oracle queries over it. -/
-def PoubDelivered : Prop :=
-  ∀ {L : Type*} {E ι α ΩW ΩS : Type} [Fintype α] [DecidableEq α] [DecidableEq L] [Fintype ι] [Fintype ΩW]
-    [Fintype ΩS] [Nonempty ΩW] [Nonempty ΩS] (N b h s G k lam : ℕ) [Nonempty (BandwidthCoins N b h s)] {d : Device ι}
-    (au : Audited L E d α ΩW (BandwidthCoins N b h s) ΩS) (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
-    (hw : Hardware L E) (a n : ℕ),
-    F.server i = au.chip → au.audit.win .bandwidth = ⟨a, n⟩ → F.cuts.τ j.castSucc = a → F.cuts.τ j.succ = a + n →
-    au.hbm.2 ∈ au.chip →
-    (∀ y, hw.ends au.hbm.1 = (y, au.hbm.2) ∨ hw.ends au.hbm.1 = (au.hbm.2, y) → y ∉ au.chip) →
-    (∀ ω, au.computation .bandwidth ω ∈ DeliveredWithin hw) → 0 < N → RealizesBandwidth G au.audit →
-    (au.delivered F i j
-      (((k * b : ℕ) : ℝ) - d.chip - ((∑ i, d.cap i * (au.audit.win .bandwidth).len : ℕ) : ℝ) - ((G * b : ℕ) : ℝ) - lam)
-      ((((k - 1 : ℕ) : ℝ) / N) ^ s + (s : ℝ) / 2 ^ h +
-        (((d.rate .oracle * (au.audit.win .bandwidth).len).choose k : ℕ) : ℝ) / 2 ^ lam)).Enforces
-      (au.interaction .bandwidth)
-
 /-- **The bandwidth audit enforces the bits delivered, over a run.** At the verifier's output `a` the audit of
 window `(i, j)` has the verdict `verdict a` and reads the amount `amount a`. Where the run is audited for bandwidth
 at the window on the hardware `hw` (`BandwidthAudited`), the audit enforces `DeliveredAtLeast` at the amount the
@@ -116,6 +123,20 @@ def MemoryDeliveredRun : Prop :=
     (i : Fin F.n) (j : Fin F.cuts.J) (hw : Hardware L E) (verdict : α₀ → Prop) (amount : α₀ → ℕ) (ε : ℝ),
     BandwidthAudited I F i j hw verdict amount ε →
       (⟨verdict, fun a => DeliveredAtLeast F i j (amount a), ENNReal.ofReal ε⟩ :
+        Narrowing α₀ (Computation L E)).Enforces I
+
+/-- **PoUB enforces the bits delivered, over a run.** PoUB's audit with a store of `N` blocks of `b` bits, `h`-bit
+tags, `s` sampled blocks and at most `G` regenerations. At the verifier's output `a` the audit of window `(i, j)`
+has the verdict `verdict a` and reads the amount `amount a`. Where the run is PoUB's audit of the machines at the
+window on the hardware `hw` (`PoubAudited`), with `q` oracle queries, the audit enforces `DeliveredAtLeast` at the
+amount the verifier reads, with error `((k − 1)/N)^s + s/2^h + C(q, k)/2^λ`, in the run. -/
+def PoubDeliveredRun : Prop :=
+  ∀ {L : Type*} {E α₀ : Type} [DecidableEq L] (N b h s G k lam : ℕ) [Nonempty (BandwidthCoins N b h s)]
+    (I : Interaction.{_, v} α₀ (Computation L E)) (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
+    (hw : Hardware L E) (verdict : α₀ → Prop) (amount : α₀ → ℕ) (q : ℕ), 0 < N →
+    PoubAudited I F i j hw N b h s G k lam verdict amount q →
+      (⟨verdict, fun a => DeliveredAtLeast F i j (amount a),
+        ENNReal.ofReal ((((k - 1 : ℕ) : ℝ) / N) ^ s + (s : ℝ) / 2 ^ h + ((q.choose k : ℕ) : ℝ) / 2 ^ lam)⟩ :
         Narrowing α₀ (Computation L E)).Enforces I
 
 end Slowdown.Guarantees
