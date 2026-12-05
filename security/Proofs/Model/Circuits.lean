@@ -32,7 +32,7 @@ across the cut that opens it plus what crosses the server's boundary (`width_int
 is at most what is delivered (`reads_le_delivered`).
 
 The witnesses are at the toy matmul run on one leaf, whose circuit is the toy whatever is declared
-(`toyRun_circuit`), so it is a training circuit at the toy's arrays, prices, (H) and (E) (`toyRun_training`).
+(`toyRun_circuit`), so it is a training circuit at the toy's arrays, prices, (H) and (E) (`training_of_toy`).
 `InferenceBounded_nontrivial`'s undeclared gates are `InferenceBounded`'s own conclusion at the bound zero.
 -/
 
@@ -481,19 +481,24 @@ theorem toyRun_circuit (S : Finset (Fin Toy.C.N)) : (ToyRun.computation S).circu
   rw [toyRun_region]
   exact toyRun_cut
 
-theorem toyRun_training (S : Finset (Fin Toy.C.N)) :
-    ToyRun.computation S ∈ TrainingCircuit ToyRun.frame 2 2 1 1 1 1 := by
+/-- A computation whose circuit in the frame is the toy is a training circuit of more than one MAC. -/
+theorem training_of_toy {L E : Type*} [DecidableEq L] {F : Frame L} {M : Computation L E}
+    (h : M.circuit F = Toy.d) {k : ℕ} : M ∈ TrainingCircuit F k 2 1 1 1 1 := by
   unfold TrainingCircuit
-  rw [Set.mem_setOf_eq, toyRun_circuit]
+  rw [Set.mem_setOf_eq, h]
   refine ⟨Unit, Fin 2, Finset (Fin Toy.C.N), inferInstance, inferInstance, inferInstance, inferInstance, Toy.W, ⊤,
     Toy.arrays, Toy.edge, ![1, 1], Toy.val, ?_, Cut.SecurityProofs.toy_arrays, Cut.SecurityProofs.toy_values,
-    Cut.SecurityProofs.toy_costs, Cut.SecurityProofs.toy_hardness 2, Cut.SecurityProofs.toy_exports 1, ?_, ?_⟩
+    Cut.SecurityProofs.toy_costs, Cut.SecurityProofs.toy_hardness k, Cut.SecurityProofs.toy_exports 1, ?_, ?_⟩
   · intro r
     fin_cases r <;> simp
   · rw [Cut.SecurityProofs.toy_O, Cut.SecurityProofs.toy_N]
     norm_num
   · rw [Cut.SecurityProofs.toy_N]
     norm_num
+
+theorem toyRun_training (S : Finset (Fin Toy.C.N)) {k : ℕ} :
+    ToyRun.computation S ∈ TrainingCircuit ToyRun.frame k 2 1 1 1 1 :=
+  training_of_toy (toyRun_circuit S)
 
 theorem toyRun_fanIn (S : Finset (Fin Toy.C.N)) : ToyRun.computation S ∈ FanInAtMost 2 := by
   show Toy.C.FanIn 2

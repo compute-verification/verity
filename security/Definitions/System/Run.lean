@@ -10,6 +10,7 @@ public import Definitions.System.Accounting.Compute
 public import Definitions.System.Accounting.Memory
 public import Definitions.System.Accounting.Network
 public import Definitions.System.Accounting.Wipe
+public import Definitions.System.Registration
 
 /-!
 # An accepted run is not prohibited
@@ -35,10 +36,17 @@ allow (`TrainingNeedsReads`).
 
 `RemoteSecure` and `OnsiteSecure` are the two at the subprotocols a deployment runs, one statement for each list
 `run` accepts: the proof layer (`ProofsDeclared`), the policy and PoUW (`ComputeWorkRun`) with no device at the
-datacenter; PoUS (`MemoryRegisteredRun`) and the network attester on its links (`countOn`) with devices there, on
-a hardware whose boundary links registration has checked the attester covers (`Covered`). `OnsiteWipeSecure` is
-the second at PoUS's other part, the wipe (`WipeCarried`), in place of the bits held. Their premises are what ties
-each subprotocol to the machines, and nothing else.
+datacenter; registration (`registration`), PoUS (`RegisteredHeldAudited`) and the network attester on its links
+(`countOn`) with devices there. `OnsiteWipeSecure` is the second at PoUS's other part, the wipe (`WipeCarried`),
+in place of the bits held. Their premises are what ties each subprotocol to the machines and, on site at a cut at
+tick 0, which the run's capacity audit cannot come before, that PoUS's audit enforces the registered inputs held.
+
+`RemoteReleaseSecure` is the first at the verdict the auditor reads in place of the audit's, an outer proof's or
+the ZK server's release (`ReleaseDeclared`), with that verdict's error added.
+
+`OnsiteLogSecure` and `OnsiteWipeLogSecure` are the on-site two at a registration log: registration's verdict is
+the verifier's check of the log, the frame's one server is the developer's leaves, and the auditor's devices are
+the log's (`RegistrationEnters`), so they take nothing of registration.
 -/
 
 @[expose] public section
@@ -53,16 +61,16 @@ universe v
 
 /-- **With the policy and an audit of work at each window, an accepted run is no training circuit**: the security
 argument at a deployment whose auditor has no device at the datacenter, over one period, the frame `F`. The
-verifier checks the policy on the circuit `declared a` the developer declares: its inference blocks are at most `n`
-and a `(c, k)`-partition. A subprotocol `proofs` enforces that the computation's declared gates are that circuit,
-computed as it has them but for `B` of its proof blocks (`DeclaredBut`); and at each window `(i, j)` an audit
-`audit i j` enforces that the declared gates do at least `amount i j a` work, an amount read off the output, which
-the verifier compares with the threshold `x_w i j`. A window with no audit has the audit that accepts every output
-with no error, and the amount and the threshold zero. Where each of them enforces its set, and `Y` is at least
-`macBound` at the undeclared gates the work leaves and `B c` more, for every program the verifier accepts while the
-program's circuit is within the compute rate of `hw`, every computed gate using at least one unit and reading at
-most `f` gates, and is a `(k, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most their
-errors added. -/
+verifier checks the policy on the circuit `declared a` the developer declares: its computed gates divide into at
+most `n` blocks of a `(c, k)`-partition that its proof blocks lie inside (`CompliesNested`). A subprotocol `proofs`
+enforces that the computation's declared gates are that circuit, computed as it has them but for `B` of its proof
+blocks (`DeclaredBut`); and at each window `(i, j)` an audit `audit i j` enforces that the declared gates do at
+least `amount i j a` work, an amount read off the output, which the verifier compares with the threshold `x_w i j`.
+A window with no audit has the audit that accepts every output with no error, and the amount and the threshold
+zero. Where each of them enforces its set, and `Y` is at least `macBound` at the undeclared gates the work leaves
+and `B c` more, for every program the verifier accepts while the program's circuit is within the compute rate of
+`hw`, every computed gate using at least one unit and reading at most `f` gates, and is a `(k, q, ω, b)`-training
+circuit of more than `Y` MACs, with probability at most their errors added. -/
 def RemoteNoTraining : Prop :=
   ∀ {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
     (hw : ResourceAccounting.Hardware L E) (c k n f ω B : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ)
@@ -73,7 +81,7 @@ def RemoteNoTraining : Prop :=
     proofs.Enforces I → (∀ a, proofs.enforced a ⊆ DeclaredBut F (declared a) B) →
     (∀ i j, (audit i j).Enforces I) → (∀ i j a, (audit i j).enforced a ⊆ WorkAtLeast F i j (amount i j a)) →
     ∀ P, Sound (I.run P)
-      (fun a => (proofs.verdict a ∧ (declared a).n ≤ n ∧ (declared a).𝓘.IsCK (declared a) c k) ∧
+      (fun a => (proofs.verdict a ∧ CompliesNested c k n (declared a)) ∧
         ∀ i j, (audit i j).verdict a ∧ x_w i j ≤ amount i j a)
       (fun a => I.circuit P a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         I.circuit P a ∉ TrainingCircuit F k ω q b o Y) (proofs.error + ∑ i, ∑ j, (audit i j).error)
@@ -108,12 +116,12 @@ def OnsiteNoTraining : Prop :=
 policy and PoUW, and the statement is `RemoteNoTraining` at them. The declared circuit `d` is public. The proof
 layer is the sampled audit of `d`'s proof blocks under the design `D`, knowledge sound and binding with errors
 `εks` and `εbind`, where what it commits is what the machines computed (`CommittedComputed`); the policy's check is
-that `d`'s inference blocks are at most `n` and a `(c, k)`-partition; and at each window `(i, j)` the run is
-audited for work (`ComputeAudited`) with verdict `work i j`, amount `amount i j` and error `ε i j`. For every
-program the verifier accepts, the amounts at least the thresholds `x_w`, while the program's circuit is within the
-compute rate of `hw`, every computed gate using at least one unit and reading at most `f` gates, and is a
-`(k, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most
-`miss(B + 1) + εks + εbind + ∑ ε i j`. -/
+that `d` divides into at most `n` blocks of a `(c, k)`-partition that its proof blocks lie inside
+(`CompliesNested`); and at each window `(i, j)` the run is audited for work (`ComputeAudited`) with verdict
+`work i j`, amount `amount i j` and error `ε i j`. For every program the verifier accepts, the amounts at least the
+thresholds `x_w`, while the program's circuit is within the compute rate of `hw`, every computed gate using at
+least one unit and reading at most `f` gates, and is a `(k, q, ω, b)`-training circuit of more than `Y` MACs, with
+probability at most `miss(B + 1) + εks + εbind + ∑ ε i j`. -/
 def RemoteSecure : Prop :=
   ∀ {L : Type*} {E : Type} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
     (hw : ResourceAccounting.Hardware L E) (d : RegisteredCircuit) (D : SamplingDesign (Fin d.m)) (Reg : Type)
@@ -126,61 +134,148 @@ def RemoteSecure : Prop :=
     A.KnowledgeSound (fun _ _ => εks) → A.BindSound (fun _ _ => εbind) → CommittedComputed I F d A view →
     (∀ i j, ComputeAudited I F i j (work i j) (amount i j) (ε i j)) →
     ∀ P, Sound (I.run P)
-      (fun a => ((view a).1 = true ∧ d.n ≤ n ∧ d.𝓘.IsCK d c k) ∧ ∀ i j, work i j a ∧ x_w i j ≤ amount i j a)
+      (fun a => ((view a).1 = true ∧ CompliesNested c k n d) ∧ ∀ i j, work i j a ∧ x_w i j ≤ amount i j a)
       (fun a => I.circuit P a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         I.circuit P a ∉ TrainingCircuit F k ω q b o Y)
       (D.miss (B + 1) + εks + εbind + ∑ i, ∑ j, ENNReal.ofReal (ε i j))
 
-/-- **The on-site deployment: an accepted run is no training circuit.** The subprotocols are PoUS and the network
-attester at each window, on a hardware registration has checked, and the statement is `OnsiteNoTraining` at them.
-The frame's servers are locations of `hw`, and every link across a server's boundary has an end at an attester's
-leaf, one of `cert` (`Covered`): the two facts of the Site the statement reads. At each window `(i, j)` the run's
-registered inputs are audited for capacity (`RegisteredAudited`) with verdict `memory i j`, amount `held i j` and
-error `ε i j`, and the attester enforces its record `count i j` of what its links delivered, with error `δ i j`
-(`countOn`). What the server's memory leaves beside the registered inputs held is what it carries outside them
-(`MemoryAccounted`), and what the attester's links delivered is what entered (`CoveredCount`). For every program
-the verifier accepts, each window's memory less the amount held at most `s` and each count at most `y`, while the
-program's circuit is within the latencies, the memory and the links of `hw`, every gate holding one bit, and is a
-`(s + y, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most `∑ (ε i j + δ i j)`. The remote
-deployment's subprotocols run on site too, and `RemoteSecure` holds of it. -/
+/-- **The remote deployment behind a release: an accepted run is no training circuit.** `RemoteSecure` at the
+verdict the auditor reads in place of the audit's (`ReleaseDeclared`): an outer proof's, of the audit's verifier, or
+the ZK server's release. Where against every program `release` is sound for the audit's verdict with error `κ`,
+for every program the verifier accepts at `release`, the amounts at least the thresholds `x_w`, while the program's
+circuit is within the compute rate of `hw`, every computed gate using at least one unit and reading at most `f`
+gates, and is a `(k, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most
+`κ + miss(B + 1) + εks + εbind + ∑ ε i j`. -/
+def RemoteReleaseSecure : Prop :=
+  ∀ {L : Type*} {E : Type} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
+    (hw : ResourceAccounting.Hardware L E) (d : RegisteredCircuit) (D : SamplingDesign (Fin d.m)) (Reg : Type)
+    (session : Finset (Fin d.m) → Reg → Game Bool) (A : Spot.Sampling.ExtractionAnalysis D Reg session)
+    (view : α → Bool × Finset (Fin d.m)) (c k n f ω B : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ)
+    (εks εbind κ : ℝ≥0∞) (release : α → Prop) (work : Fin F.n → Fin F.cuts.J → α → Prop)
+    (amount : Fin F.n → Fin F.cuts.J → α → ℕ) (ε : Fin F.n → Fin F.cuts.J → ℝ),
+    F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o →
+    macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y →
+    A.KnowledgeSound (fun _ _ => εks) → A.BindSound (fun _ _ => εbind) → CommittedComputed I F d A view →
+    (∀ P, Sound (I.run P) release (fun a => (view a).1 = true) κ) →
+    (∀ i j, ComputeAudited I F i j (work i j) (amount i j) (ε i j)) →
+    ∀ P, Sound (I.run P)
+      (fun a => (release a ∧ CompliesNested c k n d) ∧ ∀ i j, work i j a ∧ x_w i j ≤ amount i j a)
+      (fun a => I.circuit P a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
+        I.circuit P a ∉ TrainingCircuit F k ω q b o Y)
+      (κ + (D.miss (B + 1) + εks + εbind) + ∑ i, ∑ j, ENNReal.ofReal (ε i j))
+
+/-- **The on-site deployment: an accepted run is no training circuit.** The subprotocols are registration, and
+PoUS and the network attester at each window, and the statement is `OnsiteNoTraining` at them. The frame's servers
+are locations of `hw`. Registration, with the verdict `registered`, enforces that what enters a server enters on a
+link with an end at an auditor's device, one of `cert` (`registration`). At the cut that opens each window `(i, j)`
+the registered inputs held are audited (`RegisteredHeldAudited`) with verdict `memory i j`, amount `held i j` and
+error `ε i j`: for capacity where a tick of the run comes before the cut (`RegisteredAudited`), and at tick 0,
+which no tick of the run comes before, by the premise that the audit enforces them. The attester enforces its
+record `count i j` of what its links delivered, with error `δ i j` (`countOn`). What the server's memory leaves
+beside the registered inputs held is what it carries outside them (`MemoryAccounted`), and what the attester's
+links delivered is what entered (`EntersAttested`). For every program the verifier accepts, each window's memory
+less the amount held at most `s` and each count at most `y`, while the program's circuit is within the latencies,
+the memory and the links of `hw`, every gate holding one bit, and is a `(s + y, q, ω, b)`-training circuit of more
+than `Y` MACs, with probability at most `∑ (ε i j + δ i j)`. The remote deployment's subprotocols run on site too,
+and `RemoteSecure` holds of it. -/
 def OnsiteSecure : Prop :=
   ∀ {L : Type*} {E : Type} [Fintype E] [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E))
     (F : Frame L) (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (ω s y : ℕ) (q b o Y : ℝ)
-    (memory network : Fin F.n → Fin F.cuts.J → α → Prop) (held count : Fin F.n → Fin F.cuts.J → α → ℕ)
-    (ε : Fin F.n → Fin F.cuts.J → ℝ) (δ : Fin F.n → Fin F.cuts.J → ℝ≥0∞),
-    F.On hw → (∀ i, ResourceAccounting.Covered hw.ends hw.β cert (F.server i)) →
-    0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y →
-    (∀ i j, RegisteredAudited I F i j (memory i j) (held i j) (ε i j)) →
+    (registered : α → Prop) (memory network : Fin F.n → Fin F.cuts.J → α → Prop)
+    (held count : Fin F.n → Fin F.cuts.J → α → ℕ) (ε : Fin F.n → Fin F.cuts.J → ℝ)
+    (δ : Fin F.n → Fin F.cuts.J → ℝ≥0∞),
+    F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y →
+    (registration F hw cert registered).Enforces I →
+    (∀ i j, RegisteredHeldAudited I F i j (memory i j) (held i j) (ε i j)) →
     (∀ i j, (countOn F i j hw cert (network i j) (count i j) (δ i j)).Enforces I) →
     ∀ P, Sound (I.run P)
-      (fun a => ∀ i j, (memory i j a ∧ hw.M (F.server i) - held i j a ≤ s) ∧ network i j a ∧ count i j a ≤ y)
+      (fun a => registered a ∧
+        ∀ i j, (memory i j a ∧ hw.M (F.server i) - held i j a ≤ s) ∧ network i j a ∧ count i j a ≤ y)
       (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw →
         I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
       (∑ i, ∑ j, (ENNReal.ofReal (ε i j) + δ i j))
 
 open Pous in
-/-- **The on-site deployment at the wipe: an accepted run is no training circuit.** The subprotocols are PoUS's
-wipe and the network attester at each window, on the hardware of `OnsiteSecure`, and the statement is
-`OnsiteNoTraining` at them. At the cut that opens each window `(i, j)` the wipe of `N` labels is at the machines
-with the verdict `memory i j` and the bound `s` (`WipeAtMachine`), so it enforces what the server carries across the
-cut (`WipeCarried`); it reads no memory of `hw` and no bits held. The attester is as in `OnsiteSecure`. For every
-program the verifier accepts, each count at most `y`, while the program's circuit is within the latencies and the
-links of `hw`, every gate holding one bit, and is a `(s + y, q, ω, b)`-training circuit of more than `Y` MACs, with
-probability at most the wipe's error (`StreamedWipe.bound` at any `g`, and the advantage `adv` against the labels'
-PRF) and `δ i j`, added over the windows. -/
+/-- **The on-site deployment at the wipe: an accepted run is no training circuit.** The subprotocols are
+registration, and PoUS's wipe and the network attester at each window, and the statement is `OnsiteNoTraining` at
+them. At the cut that opens each window `(i, j)` the wipe of `N` labels is at the machines with the verdict
+`memory i j` and the bound `s` (`WipeAtMachine`), so it enforces what the server carries across the cut
+(`WipeCarried`); it reads no memory of `hw` and no bits held. Registration and the attester are as in
+`OnsiteSecure`. For every program the verifier accepts, each count at most `y`, while the program's circuit is
+within the latencies and the links of `hw`, every gate holding one bit, and is a `(s + y, q, ω, b)`-training
+circuit of more than `Y` MACs, with probability at most the wipe's error (`StreamedWipe.bound` at any `g`, and the
+advantage `adv` against the labels' PRF) and `δ i j`, added over the windows. -/
 def OnsiteWipeSecure : Prop :=
   ∀ {L : Type*} {E : Type} [Fintype E] [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E))
     (F : Frame L) (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (ω s y : ℕ) (q b o Y : ℝ)
-    (memory network : Fin F.n → Fin F.cuts.J → α → Prop) (count : Fin F.n → Fin F.cuts.J → α → ℕ)
-    (N kc bl qp M Eg κ g : ℕ) (prf : Bits κ → Fin N → Bits bl) (adv : ℝ≥0∞) (δ : Fin F.n → Fin F.cuts.J → ℝ≥0∞),
-    (∀ i, ResourceAccounting.Covered hw.ends hw.β cert (F.server i)) →
+    (registered : α → Prop) (memory network : Fin F.n → Fin F.cuts.J → α → Prop)
+    (count : Fin F.n → Fin F.cuts.J → α → ℕ) (N kc bl qp M Eg κ g : ℕ) (prf : Bits κ → Fin N → Bits bl)
+    (adv : ℝ≥0∞) (δ : Fin F.n → Fin F.cuts.J → ℝ≥0∞),
     0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y →
+    (registration F hw cert registered).Enforces I →
     (∀ i j, WipeAtMachine I F i j (memory i j) s (q := qp) (M := M) (Eg := Eg) (k := kc) prf adv) →
     (∀ i j, (countOn F i j hw cert (network i j) (count i j) (δ i j)).Enforces I) →
     ∀ P, Sound (I.run P)
-      (fun a => ∀ i j, memory i j a ∧ network i j a ∧ count i j a ≤ y)
+      (fun a => registered a ∧ ∀ i j, memory i j a ∧ network i j a ∧ count i j a ≤ y)
       (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ DeliveredWithin hw →
         I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
       (∑ i, ∑ j, (StreamedWipe.bound N kc bl qp M Eg g + adv + δ i j))
+
+/-- **The on-site deployment at a registration log: an accepted run is no training circuit.** `OnsiteSecure` with
+registration the verifier's check of the log. For all digests `D`, auditors `A` and logs, and every hardware `hw`
+whose links are the log's hardware description's and of which the developer's leaves are a location: the frame's
+one server is the developer's leaves (`Site.developer`), the auditor's devices' leaves are the log's network
+attesters and memory attesters (`Site.auditors`), and registration's verdict is the check of the log on site with
+every boundary link mediated (`RegistrationEnters`). PoUS and the attester are as in `OnsiteSecure`, at each window
+`j`. For every program the verifier accepts, the log passing the check, while the program's circuit is within the
+latencies, the memory and the links of `hw`, every gate holding one bit, and is a `(s + y, q, ω, b)`-training
+circuit of more than `Y` MACs, with probability at most `∑ (ε j + δ j)`. -/
+def OnsiteLogSecure : Prop :=
+  ∀ {α : Type} (D : Registration.Digests) (A : Registration.Auditor) (log : Registration) (t : ℕ)
+    (cuts : ResourceAccounting.Cuts t)
+    (I : Interaction.{_, v} α (Computation String (Fin (Site.ofLog log).links.length)))
+    (hw : ResourceAccounting.Hardware String (Fin (Site.ofLog log).links.length)) (ω s y : ℕ) (q b o Y : ℝ)
+    (memory network : Fin cuts.J → α → Prop) (held count : Fin cuts.J → α → ℕ) (ε : Fin cuts.J → ℝ)
+    (δ : Fin cuts.J → ℝ≥0∞),
+    hw.ends = (Site.ofLog log).linkEnds → (Site.ofLog log).developer ∈ hw.units →
+    0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound cuts.J (s + y) ω q b o 0 ≤ Y →
+    (∀ j, RegisteredHeldAudited I (Frame.single (Site.ofLog log).developer t cuts) 0 j (memory j) (held j)
+      (ε j)) →
+    (∀ j, (countOn (Frame.single (Site.ofLog log).developer t cuts) 0 j hw (Site.ofLog log).auditors (network j)
+      (count j) (δ j)).Enforces I) →
+    ∀ P, Sound (I.run P)
+      (fun a => (Registration.Valid D A Registration.Composite.onsite log ∧ (Site.ofLog log).Mediated) ∧
+        ∀ j, (memory j a ∧ hw.M (Site.ofLog log).developer - held j a ≤ s) ∧ network j a ∧ count j a ≤ y)
+      (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw →
+        I.circuit P a ∉ TrainingCircuit (Frame.single (Site.ofLog log).developer t cuts) (s + y) ω q b o Y)
+      (∑ j, (ENNReal.ofReal (ε j) + δ j))
+
+open Pous in
+/-- **The on-site deployment at a registration log and the wipe: an accepted run is no training circuit.**
+`OnsiteWipeSecure` with registration the verifier's check of the log, as in `OnsiteLogSecure`: the frame's one
+server is the developer's leaves and the auditor's devices' leaves are the log's. It reads no memory of `hw`. For
+every program the verifier accepts, the log passing the check and each count at most `y`, while the program's
+circuit is within the latencies and the links of `hw`, every gate holding one bit, and is a
+`(s + y, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most the wipe's error and `δ j`,
+added over the windows. -/
+def OnsiteWipeLogSecure : Prop :=
+  ∀ {α : Type} (D : Registration.Digests) (A : Registration.Auditor) (log : Registration) (t : ℕ)
+    (cuts : ResourceAccounting.Cuts t)
+    (I : Interaction.{_, v} α (Computation String (Fin (Site.ofLog log).links.length)))
+    (hw : ResourceAccounting.Hardware String (Fin (Site.ofLog log).links.length)) (ω s y : ℕ) (q b o Y : ℝ)
+    (memory network : Fin cuts.J → α → Prop) (count : Fin cuts.J → α → ℕ) (N kc bl qp M Eg κ g : ℕ)
+    (prf : Bits κ → Fin N → Bits bl) (adv : ℝ≥0∞) (δ : Fin cuts.J → ℝ≥0∞),
+    hw.ends = (Site.ofLog log).linkEnds →
+    0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound cuts.J (s + y) ω q b o 0 ≤ Y →
+    (∀ j, WipeAtMachine I (Frame.single (Site.ofLog log).developer t cuts) 0 j (memory j) s (q := qp) (M := M)
+      (Eg := Eg) (k := kc) prf adv) →
+    (∀ j, (countOn (Frame.single (Site.ofLog log).developer t cuts) 0 j hw (Site.ofLog log).auditors (network j)
+      (count j) (δ j)).Enforces I) →
+    ∀ P, Sound (I.run P)
+      (fun a => (Registration.Valid D A Registration.Composite.onsite log ∧ (Site.ofLog log).Mediated) ∧
+        ∀ j, memory j a ∧ network j a ∧ count j a ≤ y)
+      (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ DeliveredWithin hw →
+        I.circuit P a ∉ TrainingCircuit (Frame.single (Site.ofLog log).developer t cuts) (s + y) ω q b o Y)
+      (∑ j, (StreamedWipe.bound N kc bl qp M Eg g + adv + δ j))
 
 end Slowdown.Guarantees

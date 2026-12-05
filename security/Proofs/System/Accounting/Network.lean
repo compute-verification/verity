@@ -3,7 +3,7 @@ module
 public import Definitions.System.Accounting.Network
 public import Proofs.ResourceAccounting.Actual.Outside
 public import Proofs.Model.Argument
-public import Proofs.Core.Game.Draw
+public import Proofs.Core.Game.Flip
 
 /-!
 # The count: the proofs

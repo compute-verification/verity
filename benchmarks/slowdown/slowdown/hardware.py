@@ -1,5 +1,5 @@
 """The physical model (GLOSSARY.md's "The physical model": HW and INV, `ResourceAccounting.Hardware` and `ResourceAccounting.Covered`),
-which bounds the feasible set 𝓕: the inventory's locations, its unregistered leaves and the monitoring period, in gates.
+which bounds the feasible set 𝓗: the inventory's locations, its unregistered leaves and the monitoring period, in gates.
 
 `Units` is the one place a FLOP-model input becomes gates: `units.gates_per_flop` (`data/hardware.toml`), with its source
 and range. The datasheets' FLOP/s, the policy's `Γ`, the run's target, a sampled step's FLOPs and the classes' and

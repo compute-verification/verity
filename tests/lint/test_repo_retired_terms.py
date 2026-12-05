@@ -230,7 +230,7 @@ DOC_TERMS = {
     "circuit-size slowdown, training efficiency, hardware multiple": "slowdown(𝒢, 𝒜, η)",
     "per-block cap, per-block limit": "the server-block yield q_S, or the inference-block yield q(c, k)",
     "training class": "pricing argument",
-    "physical class, restricted class, monitored class": "the feasible set 𝓕; the admissible set 𝒜",
+    "physical class, restricted class, monitored class": "the feasible set 𝓗; the admissible set 𝒜",
     "certified work, accounted compute, declared compute": "verified compute, V",
     "certified share, declared utilization": "utilization",
     "uncertified capacity, uncertified gates, undeclared compute, skippable work, residual compute, monitored residual":

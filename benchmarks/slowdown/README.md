@@ -92,7 +92,7 @@ uv run python benchmarks/slowdown/periods.py --bounds min-cut --scenario referen
 
 A bound is argued in three parts, as the Notation states it, and each module's docstring says what it implements.
 
-- **The physical model**, which bounds the feasible set `𝓕` (`hardware.py`, `data/hardware.toml`): the inventory's locations, each with its
+- **The physical model**, which bounds the feasible set `𝓗` (`hardware.py`, `data/hardware.toml`): the inventory's locations, each with its
   capacity `Φ_X` in gates per second and its servers' memory `M_s`, the unregistered hardware `ε_unreg`, and the monitoring
   period (core's `verity.protocol.MONITORING_PERIODS`, through `params.py`). `Units`
   is the one place a FLOP-model input becomes gates (`units.gates_per_flop`, with its `units.basis`).

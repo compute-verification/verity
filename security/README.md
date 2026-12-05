@@ -350,13 +350,13 @@ derive them; they are a candidate sufficient condition, not part of the repertoi
 The protocol isn't what makes training hard; it makes the hardness matter. Three obligations, separate from parts 1
 and 2:
 
-**The device model**, the feasible set 𝓕: compute |A[X, I]| ≤ Φ_X·|I| for every location X and span I; hosts carry no
+**The device model**, the feasible set 𝓗: compute |A[X, I]| ≤ Φ_X·|I| for every location X and span I; hosts carry no
 compute (a named assumption; without it host capacity joins Φ_U); links, memory and causality, which onsite reads; and
 the inventory, Φ_U/Φ at most a stated share, an assumption about the world, since no registration covers unregistered
 hardware.
 
 **Protocol soundness.** Except on an event of probability at most δ = Σ_p δ_p plus the cryptographic terms, jointly with
-acceptance, the run lies in 𝒜 = 𝓕 ∩ ⋂_p 𝒜_p (`Verity.Soundness`; the subprotocols' guarantees are the table under "The
+acceptance, the run lies in 𝒜 = 𝓗 ∩ ⋂_p 𝒜_p (`Verity.Soundness`; the subprotocols' guarantees are the table under "The
 guarantees to read first"):
 
 - **SPOT:** F lies in the confidence set M_δ, which bounds the incorrect proof blocks in each size class, and
@@ -384,7 +384,7 @@ at peak, ζ̄ = ζ_ref/MFU₀.
 
 ### Part 4: so reaching the target takes more fleet-time
 
-The **slowdown** slowdown(𝒢, 𝒜, η) is T_𝒢(η; 𝒜)/T_𝒢(η; 𝓕), T_𝒢(η; ·) the least fleet-time at which some computation in the set
+The **slowdown** slowdown(𝒢, 𝒜, η) is T_𝒢(η; 𝒜)/T_𝒢(η; 𝓗), T_𝒢(η; ·) the least fleet-time at which some computation in the set
 reaches the target with probability above η, and **fleet-time** elapsed time times Φ, registered and unregistered.
 
 **Remote.** A covered successful computation carries a weighted count of at least Ω_* (part 1; with every weight 1, the
@@ -399,7 +399,7 @@ $$ \Omega_* \;\le\; \Big(\frac{q}{c}\,\Phi_D + \bar\zeta\,(\Phi - \Phi_D)\Big)\,
    \Phi\,|J| \;\ge\; \frac{\Omega_*}{\bar\zeta\,f + (q/c)\,(1 - f)}. $$
 
 The denominator is measured: C_ref is the fleet-time at which the reference training algorithm reaches the target with
-probability above η, which takes a seed sweep, not one run. It stands in for T_𝒢(η; 𝓕), which it bounds from above,
+probability above η, which takes a seed sweep, not one run. It stands in for T_𝒢(η; 𝓗), which it bounds from above,
 so the bound is relative to that reference. If f is bounded uniformly over 𝒜 (the utilization policy bounds it),
 
 $$ \mathrm{slowdown} \;\ge\; \frac{\Omega_*}{C_{\mathrm{ref}}\,\big[\bar\zeta\,f + (q/c)\,(1 - f)\big]}, $$
@@ -467,7 +467,7 @@ None of these is assumed silently; each would restate the conclusion:
 | Slowdown | not in Lean | Open |
 | The bounds | `Slowdown.Guarantees.SlowdownRemote`, `Slowdown.Guarantees.SlowdownThreadedSlots` | Proved as arithmetic over inline hypotheses, not over the definition above |
 | The security argument | `Verity.Narrowing`, `Verity.Guarantees.Argument` | Proved, not in the lock: each subprotocol narrows the set of computations, and what is left is excluded (`Definitions/DESIGN.md`) |
-| An accepted run is no training circuit | `Slowdown.Guarantees.RemoteSecure`, `Slowdown.Guarantees.OnsiteSecure` (`OnsiteWipeSecure` at the wipe) | Proved, not in the lock, one for each list `run` accepts; each subprotocol's tie to the machines is a named premise |
+| An accepted run is no training circuit | `Slowdown.Guarantees.RemoteSecure`, `Slowdown.Guarantees.OnsiteSecure` (`OnsiteWipeSecure` at the wipe) | Proved, not in the lock, one for each list `run` accepts; each subprotocol's tie to the machines is a named premise, and on site PoUS's audit at a cut at tick 0; witnesses at small runs (`Proofs/System/Witness.lean`) |
 
 ## Three trees
 

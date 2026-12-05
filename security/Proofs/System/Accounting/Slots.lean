@@ -12,7 +12,7 @@ public import Proofs.Pous.Period
 import Proofs.Pouw.PerRunJoint
 import Proofs.Pouw.PerRunPriced
 import Proofs.Pouw.Prob
-public import Proofs.Core.Game.Draw
+public import Proofs.Core.Game.Flip
 
 /-!
 # Each audit's guarantee is soundness for its amount
@@ -107,7 +107,7 @@ theorem work_slot (res : Resource) (hres : r.acct res = r.acct .compute) (hserve
     Sound (Game.draw (ΩW × ΩQ × ΩS)) (r.accepts .compute)
       (fun ω => computation r ρ usage θ hθ acct res ω ∈ WorkAtLeast F i j ⌈W - pRead * r.pouwRead ω⌉₊)
       (ENNReal.ofReal ε) := by
-  refine sound_draw_of_pr ((Pouw.pr_mono fun ω hω => ⟨hω.1, lt_of_not_ge fun hge => hω.2 ?_⟩).trans
+  refine sound_flip_of_pr ((Pouw.pr_mono fun ω hω => ⟨hω.1, lt_of_not_ge fun hge => hω.2 ?_⟩).trans
     (r.pr_computePricedLt_le hsound))
   have hx : ⌈W - pRead * r.pouwRead ω⌉₊ ≤ r.work pc ω := Nat.ceil_le.2 (by linarith)
   refine hx.trans ((work_le_window r ρ usage acct chip mem cls hbm side hwin ω (hsched ω) pc (hπ ω)).trans
@@ -126,7 +126,7 @@ theorem held_slot (res : Resource) (hres : r.acct res = r.acct .capacity) (hserv
     (hsound : r.CapacitySoundPerRun S ε) :
     Sound (Game.draw (ΩW × ΩQ × ΩS)) (r.accepts .capacity)
       (fun ω => computation r ρ usage θ hθ acct res ω ∈ HeldAtLeast F i j ⌈S⌉₊) (ENNReal.ofReal ε) := by
-  refine sound_draw_of_pr ((Pouw.pr_mono fun ω hω => ⟨hω.1, lt_of_not_ge fun hge => hω.2 ?_⟩).trans
+  refine sound_flip_of_pr ((Pouw.pr_mono fun ω hω => ⟨hω.1, lt_of_not_ge fun hge => hω.2 ?_⟩).trans
     (r.pr_capacityLt_le hsound))
   have hx : ⌈S⌉₊ ≤ r.held ω := Nat.ceil_le.2 (by
     rw [hwin] at hge
@@ -151,7 +151,7 @@ theorem delivered_slot (hw : Hardware L E) (hserver : F.server i = chip) {a n : 
     Sound (Game.draw (ΩW × ΩQ × ΩS)) (r.accepts .bandwidth)
       (fun ω => computation r ρ usage θ hθ acct .bandwidth ω ∈ DeliveredAtLeast F i j ⌈Q⌉₊)
       (ENNReal.ofReal ε) := by
-  refine sound_draw_of_pr ((Pouw.pr_mono fun ω hω => ⟨hω.1, lt_of_not_ge fun hge => hω.2 ?_⟩).trans
+  refine sound_flip_of_pr ((Pouw.pr_mono fun ω hω => ⟨hω.1, lt_of_not_ge fun hge => hω.2 ?_⟩).trans
     (r.pr_bandwidthLt_le hsound))
   have hx : ⌈Q⌉₊ ≤ r.read ω := Nat.ceil_le.2 hge
   refine hx.trans ?_
