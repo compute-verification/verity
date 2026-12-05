@@ -36684,7 +36684,7 @@
    }
   },
   "Definitions.ResourceAccounting.Actual": {
-   "digest": "a49591741299b68b86d4e8701971d07b844453e1642691bd54aa32ad3c342a41",
+   "digest": "b433abfa9b09bad6d361c08a0fedc0fa7f0af5be1b97472e93b6ab24ad1e00bc",
    "definitions": {
     "ResourceAccounting.Cuts": "62aa23dd6b79c599e5b5ae488c6d3d00fe8dd8c565e25f15df4faf03d70d1be2",
     "ResourceAccounting.Cuts.J": "c6756d752b9900e4dd5533a2ed5cd960dbc22d02ba45ea68c7ad12139e834ea2",
@@ -36698,7 +36698,6 @@
     "ResourceAccounting.Placed.egress": "2cdd4466946d84f6e7cfb1023a369c1d6a5ff41b33b93bcf8d362cd9f65bbf67",
     "ResourceAccounting.Placed.ingress": "54a0a0c5105c603d9880c2bb51bb8a60cd411e23551ee9f80cf49e39c3550fec",
     "ResourceAccounting.Placed.region": "8b60c6ce9e40f9ebd2dbf08ab516b7096e14888198f30d9b57a202d6b274844a",
-    "ResourceAccounting.Placed.state": "daba302f7fe97fea23f692ef79959595b37f62b16e4680c96229915f01e2aad9",
     "ResourceAccounting.Placed.stateIn": "8063480ea414676a74de47e82efc11df1469900ace276eb118b51a74daf18005",
     "ResourceAccounting.Placed.t": "ebea4939b5e939f329df203f5056c2ad58dc881347b2b787bf09dbfb5f8adcb8",
     "ResourceAccounting.Placed.toCircuit": "37235533a519c51f237d67d7293d89b730e2bd08c07832157160e31d6ff50ea2",
@@ -36982,9 +36981,8 @@
    }
   },
   "Definitions.ResourceAccounting.Guarantees.Actual": {
-   "digest": "2079cca47c9b5a73c092e986269660bfe750e23fb5ba98279fa5040e2728be0d",
+   "digest": "fc0d56cca6061a3df63f212891c899da8caa29a318703ed808983a74d8d0afb4",
    "definitions": {
-    "ResourceAccounting.Guarantees.Actual.ServerBlocks": "acd46bbb88ec7d140cbe42cea040ce286f241e4e7f69d7365027390a5ebe0423",
     "ResourceAccounting.Guarantees.Actual.ServerBlocksAt": "1b18c5c6281937a777e0f60f0c089fe8e80e940b9551d3d05e948fcdd3dc2298"
    }
   },
@@ -37161,18 +37159,13 @@
    }
   },
   "Definitions.Slowdown.Covering": {
-   "digest": "4a978eab5d32d0a7cea6e30502027afb6f6ed8a98d7f8519e6467af17af77ca9",
+   "digest": "75fc2eaad71d6e453fab9fb6a879b20aa4c392efce41939ff6dd8fae046beac8",
    "definitions": {
     "Slowdown.Covering.Covers": "69dd86aea0c7081406c15b337e9b0a651f5f6da40b74bbd42cd8ce4ee7c724cd",
     "Slowdown.Covering.FeedsWithin": "b3bf437c60da71d11d6081ba0f8e8c53fb70b6ca2760f2386ce001bc1bbc6293",
     "Slowdown.Covering.FeedsWithin.refl": "75085b2a32d4847700bb97831a7093d6b12aaf8d185113f697ba148631da0d50",
     "Slowdown.Covering.FeedsWithin.step": "c660afb1c5fc47cac8d77b551063195360fa4a028b3b598b4db15946a0acc074",
     "Slowdown.Covering.InferenceBlock": "6c24dae566977d361b4223344dd958a1d461105c5d54db248e56bb0180579220",
-    "Slowdown.Covering.MulBlocks": "ef388aa53bee9ebc8a5626b63850c40d2c80ae6bf9f04023f3041b29f65a7648",
-    "Slowdown.Covering.MulBlocks.P": "f502572efb9165772fe1d6ff4960037eb1e3aaadb19c1791a52d61cb995663fc",
-    "Slowdown.Covering.MulBlocks.m": "766a4886ab9a80e2b795e58fb38095c2487b5a8e4936167f347d8eb756ba9d5c",
-    "Slowdown.Covering.MulBlocks.nt": "b0bfc0dfd5f0236ac9a38d08676fb79d610ca3a9a0af5c4527e01b6bd425c159",
-    "Slowdown.Covering.MulBlocks.nw": "b5c1a1071d0f2cace91ace6b92f54f3d5529109f9f02e7d11c63fdd53a3c6082",
     "Slowdown.Covering.Subcircuit": "b2925e38420a958be5c783f717bec92a741f2f0173ecab1aafe135128bc91ca8",
     "Slowdown.Covering.Subcircuit.gates": "c52d050229fd90080d4cb78b381fda8522471a319c011c90c04ad64b01b2a7fc",
     "Slowdown.Covering.Subcircuit.inner": "c5685456cd43482644993b5cf42a3976675399fe35bfddf9a0ec14cae8a84982",
