@@ -112,7 +112,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Port** (circuits): a named array of fixed-width elements on a circuit template's boundary; a proof block may commit part of an element.
 - **Prefix sums** (Dither): T_s, Dither's committed running sums along a segment, stored as 16-bit elements.
 - **Preflight** (landing): `research queue ready`'s checks of a head before the ready mark.
-- **Pricing argument**: unregistered-input bits per counted object, which give the yields. Code: `Slowdown.Guarantees.ThreadedReadsSlots`.
+- **Pricing argument**: unregistered-input bits per counted object, which give the yields.
 - **Program**: the stored form of a declared circuit, or of any circuit a proof claims something about, compressed as circuit templates called from a root body. Code: `verity.circuits.Program`.
 - **Proof block**: one part of a partition, proved on its own, a set of gates whose inputs and outputs are bit strings and whose outputs fit its circuit template's public size class (16 to 262,144 bits). Code: `verity.circuits.parts`, `sizeClasses`.
 - **Proof layer**: Flock, with SPOT and recursion on it (`verity/protocols/proof`), what the other protocols call to prove.

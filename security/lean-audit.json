@@ -1140,18 +1140,6 @@
    "issue": "LEAN-186",
    "due": "2026-11-30"
   },
-  "InferenceOnly.Assumptions.Coverage": {
-   "owner": "@lean",
-   "digest": "c068197b509e80379939199fba3cad531c7181079bcb62309d97f64bc9a448d5",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
-  "InferenceOnly.Assumptions.ThetaRegistered": {
-   "owner": "@compute-accounting",
-   "digest": "6c0116715e6ff4a59f53352e6ca48b2e72b0a4c9f4c3b4c03944839d94d6030e",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
   "InferenceOnly.CompliesRate": {
    "owner": "@lean",
    "digest": "57fe163d6f5b4027697c153f649958fae08325fe51f22aaa8c150cdbc303d21e",
@@ -2727,48 +2715,6 @@
    "issue": "PRF-460",
    "due": "2026-11-30"
   },
-  "Slowdown.Assumptions.CapBelowColumns": {
-   "owner": "@lean",
-   "digest": "8a255b75aabdca761a48c62336645193af51b2f952a6b330b9dde979c2e7250a",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
-  "Slowdown.Assumptions.Fits": {
-   "owner": "@lean",
-   "digest": "7009539caddc7117cbc327151a95b7809721425be2efca73b170a16afb8c0f7b",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
-  "Slowdown.Assumptions.FitsSlots": {
-   "owner": "@lean",
-   "digest": "eea8efd71a6d93a7f157f3ec5ccb2618ec8967e1daa36b0137896895c60aefd5",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
-  "Slowdown.Assumptions.Reach": {
-   "owner": "@lean",
-   "digest": "e5e015c68c653bfd5832e34f78f05893c3deb22d9fe918f67ac4fa47eef4f6c8",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
-  "Slowdown.Assumptions.ReachSlots": {
-   "owner": "@lean",
-   "digest": "4af4cd7aa5c1d7e7d17df4d44cbdb8ed91c8fab97f102d7f89c432bc6442eb12",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
-  "Slowdown.Assumptions.ReferenceLayered": {
-   "owner": "@lean",
-   "digest": "3253024713db6cf3451d6dab5c5a6fd385759ee0cf849351f34f2d63cdaa9fd0",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
-  "Slowdown.Assumptions.WeightsIncompressibleSlots": {
-   "owner": "@lean",
-   "digest": "d6e434b3bed5d4cd3385ffbbf2d4244535dbf98347ecbc869f52a3a2d9ba771f",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
   "Slowdown.Security.H": {
    "owner": "@compute-research",
    "digest": "5e72835d86a061bbfe1868855d81df8a2f3d51bcd6cf4654c142923d4506efd0",
@@ -2776,18 +2722,6 @@
    "due": "2026-12-11",
    "waits": "ResourceAccounting.SecurityProofs.Actual.ServerBlocksAt",
    "why": "The feasible computations: at a location's memory, ServerBlocksAt's read bound for a window waits on the memory clause, that the location's state at the window's start is within its memory; that a machine's computation is feasible is the hardware model's claim, which no listed guarantee takes."
-  },
-  "Slowdown.Small": {
-   "owner": "@lean",
-   "digest": "b39919ac3de51e7c30285b4f4162de1e164675218d5ead17578d80717d5968f3",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
-  "Slowdown.Threading.Threaded": {
-   "owner": "@lean",
-   "digest": "40370e604561324b6335f2dcd0af507edad1edecca381bcb10591b29b3ef8b05",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
   },
   "SpotFlock.AddressesConnected": {
    "owner": "@proofs",
@@ -2884,12 +2818,6 @@
   "Verity.Partition.IsCK": {
    "owner": "@lean",
    "digest": "7022e53569d6e81aa4d134c8af406a451fc85818d71cf6de766aa7e784f4db68",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
-  "Verity.RegisteredCircuit.Contains": {
-   "owner": "@lean",
-   "digest": "db9a57e137191c699b57ec4d63450e0988eb73ad592071d3b4908fa53c44cc59",
    "issue": "LEAN-186",
    "due": "2026-11-30"
   },
@@ -3134,7 +3062,6 @@
   "Definitions.Compose",
   "Definitions.Poub",
   "Definitions.Registration",
-  "Definitions.Slowdown.Guarantees.Actual",
   "Definitions.Poub.Bandwidth",
   "Definitions.Poub.Guarantees.Bandwidth",
   "Definitions.Hash",
@@ -3853,21 +3780,6 @@
    "honest": ["Verity.SecurityProofs.RegisteredStreamLeakage_honest"],
    "nontrivial": "Verity.SecurityProofs.RegisteredStreamLeakage_nontrivial"
   },
-  "Slowdown.SecurityProofs.LayeredTraining": {
-   "honest": ["Slowdown.SecurityProofs.LayeredTraining_honest"],
-   "nontrivial": "Slowdown.SecurityProofs.LayeredTraining_nontrivial",
-   "kind": "exclusion"
-  },
-  "Slowdown.SecurityProofs.ThreadedTraining": {
-   "honest": ["Slowdown.SecurityProofs.ThreadedTraining_honest"],
-   "nontrivial": "Slowdown.SecurityProofs.ThreadedTraining_nontrivial",
-   "kind": "exclusion"
-  },
-  "Slowdown.SecurityProofs.ThreadedTrainingOn": {
-   "honest": ["Slowdown.SecurityProofs.ThreadedTraining_honest"],
-   "nontrivial": "Slowdown.SecurityProofs.ThreadedTrainingOn_nontrivial",
-   "kind": "exclusion"
-  },
   "Claims.SamplingGeneric.compilerKSTwo": {
    "honest": ["Claims.SamplingGeneric.compilerKSTwo_honest"],
    "nontrivial": "Claims.SamplingGeneric.compilerKSTwo_nontrivial"
@@ -4066,21 +3978,6 @@
   "Claims.SamplingGeneric.compilerEfficientTwo": {
    "honest": ["Claims.SamplingGeneric.compilerKSTwo_honest", "Claims.SamplingGeneric.compilerBits_honest"],
    "nontrivial": "Claims.SamplingGeneric.compilerEfficientTwo_nontrivial"
-  },
-  "Slowdown.SecurityProofs.ThreadedThrottledDarkSlots": {
-   "honest": ["Slowdown.SecurityProofs.ThreadedThrottledSlots_honest"],
-   "nontrivial": "Slowdown.SecurityProofs.ThreadedThrottledDarkSlots_nontrivial",
-   "kind": "exclusion"
-  },
-  "Slowdown.SecurityProofs.ThreadedThrottledOnSlots": {
-   "honest": ["Slowdown.SecurityProofs.ThreadedThrottledSlots_honest"],
-   "nontrivial": "Slowdown.SecurityProofs.ThreadedThrottledOnSlots_nontrivial",
-   "kind": "exclusion"
-  },
-  "Slowdown.SecurityProofs.ThreadedThrottledSlots": {
-   "honest": ["Slowdown.SecurityProofs.ThreadedThrottledSlots_honest"],
-   "nontrivial": "Slowdown.SecurityProofs.ThreadedThrottledSlots_nontrivial",
-   "kind": "exclusion"
   },
   "WeightSecurity.SecurityProofs.TheftServedReq": {
    "honest": ["WeightSecurity.SecurityProofs.TheftServedHonest"],
@@ -4672,18 +4569,6 @@
    "type_hash": "e9201ef974a43ae555299415df13c299f7b1b329742eb56fe742cc09a5d3c8b2",
    "unfolded_hash": "577ae1e2947fea70b19fa6f4f630736a5bec70c581654b691eb16511ae2317a8"
   },
-  "ResourceAccounting.SecurityProofs.Actual.ThreadedRateSlots": {
-   "type_hash": "012817a055806342cc7e5ea836ece0c0ead59b52980a0447be2537fc90727405",
-   "unfolded_hash": "b7e2a5c6120c4925aec90ba71e200f84498e3c357719b7eb2964bee4abb8b96d"
-  },
-  "ResourceAccounting.SecurityProofs.Actual.ThreadedRuntimeDarkSlots": {
-   "type_hash": "46854086539499de4e6cb6b762494b7799134d026b86bdbedf83ea769ba388d5",
-   "unfolded_hash": "d2a542ad3e06091c8ec36f83934f91a97c72f333c4e0579ac2ff5e5859526e07"
-  },
-  "ResourceAccounting.SecurityProofs.Actual.ThreadedRuntimeSlots": {
-   "type_hash": "7a80ccd3b0f4724cfa35ab8a605121e097e119b77a3eb311110dbf4a58e82aa8",
-   "unfolded_hash": "66f1c783558d22b85c4ffec331ef84eaf1b26908fae0a4aab6337ce4c33b3416"
-  },
   "ResourceAccounting.SecurityProofs.BandwidthOfAudit": {
    "type_hash": "b17e119e4bb2301a01f7015212065e1f08d7f69ad3a711111e7f38f3a127264e",
    "unfolded_hash": "1318a39f8ded6124d71c70102155681fcc543da68bff05bc99290558d8abe7b8"
@@ -5015,26 +4900,6 @@
   "ResourceAccounting.SecurityProofs.TS.TileSessionSound": {
    "type_hash": "ba8a4fe27cf9dc6ea8e4668efe944f3b319ac61d81998cd2d18885babe1428e3",
    "unfolded_hash": "23686e4c3d696f7c504b77d3e4175e053d5d18c3c62f4b3fe701654ab521795f"
-  },
-  "Slowdown.SecurityProofs.FitBoundSlots": {
-   "type_hash": "4d2410608d8722b2f20cbe0ffea5e820512c470bc203934967f11e0a65bb304e",
-   "unfolded_hash": "5e6d504a386d9577e509d256a6dbfb4e8b4c6a064d38260bc98f40836a2b78c9"
-  },
-  "Slowdown.SecurityProofs.FitRate": {
-   "type_hash": "10ed3dd10c01fd2f7b4d89b194b79884f4490fc243b839b05e7725fe70a1e897",
-   "unfolded_hash": "2bf466960e84b001cb20ada578ce4d5ec7cbe7f86d8bbdf70acbb12db2dfc091"
-  },
-  "Slowdown.SecurityProofs.ReferenceThreaded": {
-   "type_hash": "1818bdeba041ed089562c62f1bdfca840e31d46eea7c3d7d1641b810be2e0a65",
-   "unfolded_hash": "1e535fc6bd1fe03ebd96f63598ba952b0d5b07b7b2c443e780e6f525974dcb3d"
-  },
-  "Slowdown.SecurityProofs.ThreadedOfLayered": {
-   "type_hash": "7fb4191b063a06205c4d4cd7f159b414d3094146ec2c90a9260524a39c00d397",
-   "unfolded_hash": "8cc394b9f60d31c778563b63d852ef646fc6f505db7ef5d6965b8a1b41d37c62"
-  },
-  "Slowdown.SecurityProofs.ThreadedReadsSlots": {
-   "type_hash": "9c3c9203de0abf68e4e33945b3ee12a1b02603b7e943658eedd20a7bedf4c03b",
-   "unfolded_hash": "683a11c5aed5e43d7f419e1a2e618d8e1013c507ba0a9167f0c0b867e0bd4f02"
   },
   "Spot.Sampling.Partition.audit_exfiltration": {
    "type_hash": "2412929ce12eb8495b31508681cae61af3cf5e95045b8ec636a15f968359b8f8",
@@ -5558,21 +5423,6 @@
    "sealed": true,
    "why": "a guarantee is a Prop over the protocol and the assumptions, never a proof"
   },
-  "Definitions.Slowdown.Guarantees.FitRate": {
-   "imports": [
-    "Mathlib",
-    "Definitions.Core",
-    "Definitions.InferenceOnly",
-    "Definitions.InferenceOnly.Assumptions",
-    "Definitions.Slowdown.Assumptions",
-    "Definitions.Slowdown",
-    "Definitions.ResourceAccounting",
-    "Definitions.Slowdown.Guarantees.FitRate",
-    "Definitions.Registration.Physical"
-   ],
-   "except": [],
-   "why": "the fit bound on a run is stated over NCI's window premises and the actual circuit's windows (Definitions.ResourceAccounting), never over a proof"
-  },
   "Definitions.Poub.Bandwidth": {
    "imports": ["Mathlib", "Definitions.Pous.Game.Prob", "Definitions.Pouw.Confidence", "Definitions.Poub.Bandwidth"],
    "except": [],
@@ -5656,22 +5506,8 @@
    "except": [],
    "why": "what each subprotocol enforces is stated over the model and that subprotocol's own definitions, never a proof: the audits' joint run and the actual circuit it induces (Definitions.Compose.Joint, Definitions.Certifier.Bridge), the compute audit's per-run statement and Pearl-C's gap at W1 with its named assumption (Definitions.Pouw.PerRun, Definitions.Pouw.PearlC.W1Stop, Definitions.Assumptions.Pouw), the bandwidth audit (Definitions.Poub.BandwidthAudit), the sampling layer's audit and its analysis, which the proof layer's set is stated at (Definitions.Spot.Sampling.Layer), the wipe game and its bound (Definitions.Pous.Guarantees.StreamedWipe) and the policy (Definitions.InferenceOnly)"
   },
-  "Definitions.Slowdown.Assumptions": {
-   "imports": [
-    "Mathlib",
-    "Definitions.Core",
-    "Definitions.Core.Assumptions",
-    "Definitions.InferenceOnly",
-    "Definitions.Slowdown",
-    "Definitions.InferenceOnly.Assumptions",
-    "Definitions.Slowdown.Assumptions"
-   ],
-   "except": [],
-   "sealed": true,
-   "why": "a named assumption reads the protocol, never a proof"
-  },
   "Definitions.Slowdown.Guarantees": {
-   "except": ["Definitions.Slowdown.Guarantees.FitRate"],
+   "except": [],
    "imports": [
     "Mathlib",
     "Definitions.Core",
@@ -5680,7 +5516,6 @@
     "Definitions.InferenceOnly",
     "Definitions.Slowdown",
     "Definitions.InferenceOnly.Assumptions",
-    "Definitions.Slowdown.Assumptions",
     "Definitions.Assumptions",
     "Definitions.Slowdown.Guarantees",
     "Definitions.Registration.Physical"
@@ -16442,116 +16277,6 @@
    "type_hash": "e9201ef974a43ae555299415df13c299f7b1b329742eb56fe742cc09a5d3c8b2",
    "unfolded_hash": "577ae1e2947fea70b19fa6f4f630736a5bec70c581654b691eb16511ae2317a8"
   },
-  "ResourceAccounting.SecurityProofs.Actual.ThreadedRateSlots": {
-   "owner": "@lean",
-   "signature": [
-    "ResourceAccounting.SecurityProofs.Actual.ThreadedRateSlots.{u_1, u_2} :",
-    "  ResourceAccounting.Guarantees.Actual.ThreadedRateSlots"
-   ],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "ResourceAccounting.Placed.Causal",
-     "ResourceAccounting.Placed.ComputeRate",
-     "ResourceAccounting.Placed.Links",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots",
-     "Slowdown.Threading.Threaded",
-     "Verity.RegisteredCircuit.Contains"
-    ],
-    "reads": [
-     "ResourceAccounting.Placed",
-     "ResourceAccounting.Placed.cut",
-     "ResourceAccounting.Placed.declaration",
-     "ResourceAccounting.Placed.mk",
-     "ResourceAccounting.Placed.readOn",
-     "ResourceAccounting.Placed.region",
-     "ResourceAccounting.Placed.state",
-     "ResourceAccounting.Placed.t",
-     "ResourceAccounting.Placed.toCircuit",
-     "ResourceAccounting.Placed.work",
-     "ResourceAccounting.Placed.x",
-     "ResourceAccounting.boundary",
-     "ResourceAccounting.linkCapacity"
-    ]
-   },
-   "type_hash": "012817a055806342cc7e5ea836ece0c0ead59b52980a0447be2537fc90727405",
-   "unfolded_hash": "b7e2a5c6120c4925aec90ba71e200f84498e3c357719b7eb2964bee4abb8b96d"
-  },
-  "ResourceAccounting.SecurityProofs.Actual.ThreadedRuntimeDarkSlots": {
-   "owner": "@lean",
-   "signature": [
-    "ResourceAccounting.SecurityProofs.Actual.ThreadedRuntimeDarkSlots.{u_1, u_2} :",
-    "  ResourceAccounting.Guarantees.Actual.ThreadedRuntimeDarkSlots"
-   ],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "ResourceAccounting.Placed.Causal",
-     "ResourceAccounting.Placed.ComputeRate",
-     "ResourceAccounting.Placed.Links",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots",
-     "Slowdown.Threading.Threaded"
-    ],
-    "reads": [
-     "ResourceAccounting.Placed",
-     "ResourceAccounting.Placed.cut",
-     "ResourceAccounting.Placed.declaration",
-     "ResourceAccounting.Placed.mk",
-     "ResourceAccounting.Placed.readOn",
-     "ResourceAccounting.Placed.region",
-     "ResourceAccounting.Placed.state",
-     "ResourceAccounting.Placed.t",
-     "ResourceAccounting.Placed.toCircuit",
-     "ResourceAccounting.Placed.work",
-     "ResourceAccounting.Placed.x",
-     "ResourceAccounting.boundary",
-     "ResourceAccounting.linkCapacity"
-    ]
-   },
-   "type_hash": "46854086539499de4e6cb6b762494b7799134d026b86bdbedf83ea769ba388d5",
-   "unfolded_hash": "d2a542ad3e06091c8ec36f83934f91a97c72f333c4e0579ac2ff5e5859526e07"
-  },
-  "ResourceAccounting.SecurityProofs.Actual.ThreadedRuntimeSlots": {
-   "owner": "@lean",
-   "signature": [
-    "ResourceAccounting.SecurityProofs.Actual.ThreadedRuntimeSlots.{u_1, u_2} :",
-    "  ResourceAccounting.Guarantees.Actual.ThreadedRuntimeSlots"
-   ],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "ResourceAccounting.Placed.Causal",
-     "ResourceAccounting.Placed.ComputeRate",
-     "ResourceAccounting.Placed.Links",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots",
-     "Slowdown.Threading.Threaded",
-     "Verity.RegisteredCircuit.Contains"
-    ],
-    "reads": [
-     "ResourceAccounting.Placed",
-     "ResourceAccounting.Placed.cut",
-     "ResourceAccounting.Placed.declaration",
-     "ResourceAccounting.Placed.mk",
-     "ResourceAccounting.Placed.readOn",
-     "ResourceAccounting.Placed.region",
-     "ResourceAccounting.Placed.state",
-     "ResourceAccounting.Placed.t",
-     "ResourceAccounting.Placed.toCircuit",
-     "ResourceAccounting.Placed.work",
-     "ResourceAccounting.Placed.x",
-     "ResourceAccounting.boundary",
-     "ResourceAccounting.linkCapacity"
-    ]
-   },
-   "type_hash": "7a80ccd3b0f4724cfa35ab8a605121e097e119b77a3eb311110dbf4a58e82aa8",
-   "unfolded_hash": "66f1c783558d22b85c4ffec331ef84eaf1b26908fae0a4aab6337ce4c33b3416"
-  },
   "ResourceAccounting.SecurityProofs.B2": {
    "owner": "@memory-accounting",
    "signature": ["ResourceAccounting.SecurityProofs.B2.{u_1, u_2} : ResourceAccounting.Guarantees.B2"],
@@ -22273,354 +21998,6 @@
    "type_hash": "180db3024e1094b576b2a8f22d12f8363106201a5279532197bbfb5c5e783ef4",
    "unfolded_hash": "de86d0c2f3568d56c5c40436b9f540ae640e7217031370b26c014415b0e6efa3"
   },
-  "Slowdown.SecurityProofs.FitBoundSlots": {
-   "owner": "@lean",
-   "signature": ["Slowdown.SecurityProofs.FitBoundSlots : Slowdown.Guarantees.FitBoundSlots"],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": ["Slowdown.Assumptions.FitsSlots", "Slowdown.Assumptions.ReachSlots"],
-    "reads": []
-   },
-   "type_hash": "4d2410608d8722b2f20cbe0ffea5e820512c470bc203934967f11e0a65bb304e",
-   "unfolded_hash": "5e6d504a386d9577e509d256a6dbfb4e8b4c6a064d38260bc98f40836a2b78c9"
-  },
-  "Slowdown.SecurityProofs.FitRate": {
-   "owner": "@lean",
-   "signature": ["Slowdown.SecurityProofs.FitRate.{u_1, u_2} : Slowdown.Guarantees.FitRate"],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "ResourceAccounting.Placed.Causal",
-     "ResourceAccounting.Placed.Links",
-     "Slowdown.Assumptions.Fits",
-     "Slowdown.Assumptions.Reach"
-    ],
-    "reads": [
-     "ResourceAccounting.Cuts",
-     "ResourceAccounting.Cuts.J",
-     "ResourceAccounting.Cuts.mk",
-     "ResourceAccounting.Cuts.τ",
-     "ResourceAccounting.Placed",
-     "ResourceAccounting.Placed.cut",
-     "ResourceAccounting.Placed.declaration",
-     "ResourceAccounting.Placed.mk",
-     "ResourceAccounting.Placed.readOn",
-     "ResourceAccounting.Placed.region",
-     "ResourceAccounting.Placed.stateIn",
-     "ResourceAccounting.Placed.t",
-     "ResourceAccounting.Placed.toCircuit",
-     "ResourceAccounting.Placed.x",
-     "ResourceAccounting.boundary",
-     "ResourceAccounting.linkCapacity"
-    ]
-   },
-   "type_hash": "10ed3dd10c01fd2f7b4d89b194b79884f4490fc243b839b05e7725fe70a1e897",
-   "unfolded_hash": "2bf466960e84b001cb20ada578ce4d5ec7cbe7f86d8bbdf70acbb12db2dfc091"
-  },
-  "Slowdown.SecurityProofs.LayeredTraining": {
-   "owner": "@lean",
-   "signature": ["Slowdown.SecurityProofs.LayeredTraining : Slowdown.Guarantees.LayeredTraining"],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "InferenceOnly.Assumptions.Coverage",
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "InferenceOnly.CompliesRate",
-     "Slowdown.Assumptions.CapBelowColumns",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots"
-    ],
-    "reads": []
-   },
-   "type_hash": "aed3728beac744fd77a04bcd17962a2cfb395ef4baf1eac7569868b453f4220c",
-   "unfolded_hash": "7a7dbfcc5dc9982e6646b786fe7f371287dc28c45beb1325b2df75bc795f0577"
-  },
-  "Slowdown.SecurityProofs.LayeredTraining_honest": {
-   "owner": "@lean",
-   "signature": ["Slowdown.SecurityProofs.LayeredTraining_honest : Slowdown.Guarantees.LayeredTraining_honest"],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [],
-    "reads": [
-     "InferenceOnly.Assumptions.Coverage",
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "Slowdown.Assumptions.CapBelowColumns",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots"
-    ]
-   },
-   "type_hash": "71a9ea7bc132965dd36da1ebfa6c458421fe4d11be4dfe6b289e03a032247442",
-   "unfolded_hash": "7ba0d0ce9bda41b03434ab4fe9f0d2c54059a0fd56a7c400eef25bde6fc76621"
-  },
-  "Slowdown.SecurityProofs.LayeredTraining_nontrivial": {
-   "owner": "@lean",
-   "signature": ["Slowdown.SecurityProofs.LayeredTraining_nontrivial : Slowdown.Guarantees.LayeredTraining_nontrivial"],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [],
-    "reads": [
-     "InferenceOnly.Assumptions.Coverage",
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "Slowdown.Assumptions.CapBelowColumns",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots"
-    ]
-   },
-   "type_hash": "d5eb2f61cd7afbed5f47bd46a243d4001aec6ff453affae3542a1d6a64083e73",
-   "unfolded_hash": "0a35d70515fee39aae9abccae54971772561eb87831162bbffdb6c043577181d"
-  },
-  "Slowdown.SecurityProofs.ReferenceThreaded": {
-   "owner": "@lean",
-   "signature": ["Slowdown.SecurityProofs.ReferenceThreaded : Slowdown.Guarantees.ReferenceThreaded"],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": ["Slowdown.Assumptions.ReferenceLayered", "Slowdown.Small"],
-    "reads": []
-   },
-   "type_hash": "1818bdeba041ed089562c62f1bdfca840e31d46eea7c3d7d1641b810be2e0a65",
-   "unfolded_hash": "1e535fc6bd1fe03ebd96f63598ba952b0d5b07b7b2c443e780e6f525974dcb3d"
-  },
-  "Slowdown.SecurityProofs.ThreadedOfLayered": {
-   "owner": "@lean",
-   "signature": ["Slowdown.SecurityProofs.ThreadedOfLayered : Slowdown.Guarantees.ThreadedOfLayered"],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": ["Slowdown.Small"],
-    "reads": []
-   },
-   "type_hash": "7fb4191b063a06205c4d4cd7f159b414d3094146ec2c90a9260524a39c00d397",
-   "unfolded_hash": "8cc394b9f60d31c778563b63d852ef646fc6f505db7ef5d6965b8a1b41d37c62"
-  },
-  "Slowdown.SecurityProofs.ThreadedReadsSlots": {
-   "owner": "@lean",
-   "signature": ["Slowdown.SecurityProofs.ThreadedReadsSlots : Slowdown.Guarantees.ThreadedReadsSlots"],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": ["Slowdown.Assumptions.WeightsIncompressibleSlots", "Slowdown.Small", "Slowdown.Threading.Threaded"],
-    "reads": []
-   },
-   "type_hash": "9c3c9203de0abf68e4e33945b3ee12a1b02603b7e943658eedd20a7bedf4c03b",
-   "unfolded_hash": "683a11c5aed5e43d7f419e1a2e618d8e1013c507ba0a9167f0c0b867e0bd4f02"
-  },
-  "Slowdown.SecurityProofs.ThreadedThrottledDarkSlots": {
-   "owner": "@lean",
-   "signature": ["Slowdown.SecurityProofs.ThreadedThrottledDarkSlots : Slowdown.Guarantees.ThreadedThrottledDarkSlots"],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "InferenceOnly.CompliesRate",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots",
-     "Slowdown.Threading.Threaded"
-    ],
-    "reads": []
-   },
-   "type_hash": "a87f7b5763078c900191857e45c65e840cda36d2a018dea58a1220af6364ef86",
-   "unfolded_hash": "ff5b3a12300236ac4f5827e4d01bb332177df65566a9e67f7432a04208b3d562"
-  },
-  "Slowdown.SecurityProofs.ThreadedThrottledDarkSlots_nontrivial": {
-   "owner": "@lean",
-   "signature": [
-    "Slowdown.SecurityProofs.ThreadedThrottledDarkSlots_nontrivial :",
-    "  Slowdown.Guarantees.ThreadedThrottledDarkSlots_nontrivial"
-   ],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": ["Slowdown.Small"],
-    "reads": ["InferenceOnly.Assumptions.ThetaRegistered", "Slowdown.Assumptions.WeightsIncompressibleSlots"]
-   },
-   "type_hash": "c4f3a49f2bbc537ebfc8207c79e7082ebd5fd3dfe8dd9dc7e12de4f5e0098cff",
-   "unfolded_hash": "caf6cb5c3600c8ad8cb82249e817238642bd0a236b4f8dd70e09bba3b6c46e8f"
-  },
-  "Slowdown.SecurityProofs.ThreadedThrottledOnSlots": {
-   "owner": "@lean",
-   "signature": ["Slowdown.SecurityProofs.ThreadedThrottledOnSlots : Slowdown.Guarantees.ThreadedThrottledOnSlots"],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "InferenceOnly.CompliesRate",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots",
-     "Slowdown.Threading.Threaded"
-    ],
-    "reads": []
-   },
-   "type_hash": "a02470561e2cd0e172759b9cbdf58699f50f5f4fe6ecb8c045f24065d4fc8387",
-   "unfolded_hash": "fad1c2cb86ce6f4369e7189da53d7df5b0811d4a634db4aa053f05490f9aa113"
-  },
-  "Slowdown.SecurityProofs.ThreadedThrottledOnSlots_nontrivial": {
-   "owner": "@lean",
-   "signature": [
-    "Slowdown.SecurityProofs.ThreadedThrottledOnSlots_nontrivial : Slowdown.Guarantees.ThreadedThrottledOnSlots_nontrivial"
-   ],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": ["Slowdown.Small"],
-    "reads": ["InferenceOnly.Assumptions.ThetaRegistered", "Slowdown.Assumptions.WeightsIncompressibleSlots"]
-   },
-   "type_hash": "402f32612c89012b9d6c08b8d9c30ef560b110cfccac239d049b94471f2d187a",
-   "unfolded_hash": "86743c529b7406271a982761bc3cefd3592ffbfcae62a9844e4139ede59ddc32"
-  },
-  "Slowdown.SecurityProofs.ThreadedThrottledSlots": {
-   "owner": "@lean",
-   "signature": ["Slowdown.SecurityProofs.ThreadedThrottledSlots : Slowdown.Guarantees.ThreadedThrottledSlots"],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "InferenceOnly.CompliesRate",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots",
-     "Slowdown.Threading.Threaded"
-    ],
-    "reads": []
-   },
-   "type_hash": "74eb141e5b16b905125a6220a157aac6d2d6b51a4a90666386b44a8545d8b9fa",
-   "unfolded_hash": "4dba0c5e380b8d8ac92ba94adec5674bab8e5a4083b8ca6c462b7990c95b78ca"
-  },
-  "Slowdown.SecurityProofs.ThreadedThrottledSlots_honest": {
-   "owner": "@lean",
-   "signature": [
-    "Slowdown.SecurityProofs.ThreadedThrottledSlots_honest : Slowdown.Guarantees.ThreadedThrottledSlots_honest"
-   ],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": ["Slowdown.Small"],
-    "reads": ["InferenceOnly.Assumptions.ThetaRegistered", "Slowdown.Assumptions.WeightsIncompressibleSlots"]
-   },
-   "type_hash": "5258fb6e0cb4e628a0ea95eae9352f9a27a5719a54eb264342b6ca180f39b859",
-   "unfolded_hash": "c2a46e1421c42806058024ff67ba5baf2bed8f7e226604dc78bf4cdcf39bdd50"
-  },
-  "Slowdown.SecurityProofs.ThreadedThrottledSlots_nontrivial": {
-   "owner": "@lean",
-   "signature": [
-    "Slowdown.SecurityProofs.ThreadedThrottledSlots_nontrivial : Slowdown.Guarantees.ThreadedThrottledSlots_nontrivial"
-   ],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": ["Slowdown.Small"],
-    "reads": ["InferenceOnly.Assumptions.ThetaRegistered", "Slowdown.Assumptions.WeightsIncompressibleSlots"]
-   },
-   "type_hash": "642cf416edc87cab9207eb10d2dceb0b66c3928f33e63a5656865323a36f31c7",
-   "unfolded_hash": "829feebc53cef1f10a798c6a4d02268ea82ecdff976bd6db846884ed4e5f9ba4"
-  },
-  "Slowdown.SecurityProofs.ThreadedTraining": {
-   "owner": "@lean",
-   "signature": ["Slowdown.SecurityProofs.ThreadedTraining : Slowdown.Guarantees.ThreadedTraining"],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "InferenceOnly.Assumptions.Coverage",
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "InferenceOnly.CompliesRate",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots",
-     "Slowdown.Threading.Threaded"
-    ],
-    "reads": []
-   },
-   "type_hash": "1a64fd0526dd584d770b053345fe1395b7deb815acd1784357530bc7e221c5ba",
-   "unfolded_hash": "e1ab71246c0c9daa51d5f3cbe12b87d5b30c78f43664f9f0f9b67244e4278323"
-  },
-  "Slowdown.SecurityProofs.ThreadedTrainingOn": {
-   "owner": "@lean",
-   "signature": ["Slowdown.SecurityProofs.ThreadedTrainingOn : Slowdown.Guarantees.ThreadedTrainingOn"],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "InferenceOnly.Assumptions.Coverage",
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "InferenceOnly.CompliesRate",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots",
-     "Slowdown.Threading.Threaded"
-    ],
-    "reads": []
-   },
-   "type_hash": "7b9b8bd4d38686b24912f3722b248c2409c0164fe9a5eac12ff908acdfa7cb38",
-   "unfolded_hash": "3c85e801828a2f888885131788929cd3e75a20378e422748b268aa6ff8595f69"
-  },
-  "Slowdown.SecurityProofs.ThreadedTrainingOn_nontrivial": {
-   "owner": "@lean",
-   "signature": [
-    "Slowdown.SecurityProofs.ThreadedTrainingOn_nontrivial : Slowdown.Guarantees.ThreadedTrainingOn_nontrivial"
-   ],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": ["Slowdown.Small"],
-    "reads": [
-     "InferenceOnly.Assumptions.Coverage",
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots"
-    ]
-   },
-   "type_hash": "bb7caa0639f5ab616e417bd15f2996c2ce468b6022458701f49d1819c3c3bf68",
-   "unfolded_hash": "a486b1e837f2e96cadb21cf88e9307ce7543a7065bd7f6b16a03aa46579e3cce"
-  },
-  "Slowdown.SecurityProofs.ThreadedTraining_honest": {
-   "owner": "@lean",
-   "signature": ["Slowdown.SecurityProofs.ThreadedTraining_honest : Slowdown.Guarantees.ThreadedTraining_honest"],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": ["Slowdown.Small"],
-    "reads": [
-     "InferenceOnly.Assumptions.Coverage",
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots"
-    ]
-   },
-   "type_hash": "f7d4ad3fa380a258b37384f7f45e3d50c27b268b688bb933d8c23fdf5b028912",
-   "unfolded_hash": "45b57c44253fd204d792e3634b7ac060b8be70fdd44cd20b1a95792aa8c87b35"
-  },
-  "Slowdown.SecurityProofs.ThreadedTraining_nontrivial": {
-   "owner": "@lean",
-   "signature": ["Slowdown.SecurityProofs.ThreadedTraining_nontrivial : Slowdown.Guarantees.ThreadedTraining_nontrivial"],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": ["Slowdown.Small"],
-    "reads": [
-     "InferenceOnly.Assumptions.Coverage",
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots"
-    ]
-   },
-   "type_hash": "d0bd29d413ed5bf646e161ff238703f7e72c0197010c0a5de55fc68ae50c56ef",
-   "unfolded_hash": "481a5b0a747596f5bd5f0ba1119704292b76b49a92adb20c3fbb4dac80dc0e7b"
-  },
   "Spot.Sampling.Adaptive.harm_budget": {
    "owner": "@proofs",
    "signature": [
@@ -24812,7 +24189,6 @@
    "Definitions.Pouw.Assumptions.PouwWork",
    "Proofs.Flock.Recursive.Premises",
    "Proofs.Flock.Soundness.Premises",
-   "Definitions.Slowdown.Assumptions.Fit",
    "Definitions.Core.Assumptions.DeviceFigures",
    "Proofs.Pouw.TS.Session.Group.Premises"
   ],
@@ -25302,9 +24678,6 @@
    "Flock.SecurityProofs.MaskedKS": "frozen (no-function): Claims.Flock.KS at the deployed masked record (deployZk at the deployed relation, SHA-512): a knowledge-soundness bound for every prover against the record's interaction, with no acceptance of a Lean function to take; it takes no premise, since the claim's collision finder is in its bound.",
    "Flock.SecurityProofs.MaskedZK": "frozen (no-function): Claims.Flock.ZK at the deployed masked record (zkDeployed at the deployed plan, SHA-512): as a simulation statement against every malicious verifier it has no acceptance of a function to take; stated at the hm96 hiding gap, it takes no premise beyond 0 < t.",
    "ResourceAccounting.SecurityProofs.Actual.ServerBlocksAt": "frozen (no-function,world-unlisted): It is stated over an arbitrary actual circuit (ResourceAccounting.Placed) and arbitrary cuts of its run, and takes the physical constraints Causal, ComputeRate and Links about it, per-run hypotheses that are not on the premises list, rather than a function's acceptance.",
-   "ResourceAccounting.SecurityProofs.Actual.ThreadedRateSlots": "frozen (no-function,world-unlisted): It is stated over an arbitrary actual circuit (ResourceAccounting.Placed) and a threaded reference circuit its developer's declaration contains, and takes the physical constraints Causal, ComputeRate and Links, a bound on the state at each wipe, and the named WeightsIncompressibleSlots on the reference circuit, weights charged per parameter slot, per-run hypotheses rather than a function's acceptance.",
-   "ResourceAccounting.SecurityProofs.Actual.ThreadedRuntimeSlots": "frozen (no-function,world-unlisted): It is stated over an arbitrary actual circuit (ResourceAccounting.Placed) and a threaded reference circuit its developer's declaration contains, and takes the physical constraints Causal, ComputeRate and Links, a bound on the state at each window's start, and the named WeightsIncompressibleSlots on the reference circuit, weights charged per parameter slot, per-run hypotheses rather than a function's acceptance.",
-   "ResourceAccounting.SecurityProofs.Actual.ThreadedRuntimeDarkSlots": "frozen (no-function,world-unlisted): It is stated over an arbitrary actual circuit (ResourceAccounting.Placed) and a threaded reference circuit its developer's declaration contains in part (a PartialContainment, security/Definitions/Slowdown/Dark.lean), and takes the physical constraints Causal, ComputeRate and Links, a bound on the state at each window's start, and the named WeightsIncompressibleSlots on the reference circuit, weights charged per parameter slot, per-run hypotheses rather than a function's acceptance.",
    "Flock.SecurityProofs.EndToEndRegisteredRows": "frozen (hash,world-unlisted,scope): It takes the table, link and rows finders' collision bounds (TableCRZ, LinkCRZC, RowsCRZC) as hypotheses instead of a collision disjunct tied to the run, and live-verifier custody (RecordCustodyZKJ), a premise that isn't on the list; it also takes hscope (scopeOk), which flock_verify_sound now derives from acceptance.",
    "Flock.SecurityProofs.SoundAtBridge": "frozen (no-function,hash,world-unlisted,scope): A bound on the proof layer's ProofLayer.SoundAt over a window's paths, not a run of a Lean function. It takes EndToEndRegisteredRows' finders' collision bounds at every session (RowsSession.CR: TableCRZ, LinkCRZC, RowsCRZC and the registered reads' cr/sha-512) as hypotheses instead of a collision disjunct tied to the run, live-verifier custody and scope through RowsSession's fields, and the four bridge premises (WindowLaw, AcceptedLive, OpenedPlurAt, RelOfRows), none on the premises list.",
    "Flock.SecurityProofs.ServedRowsLinked": "frozen (no-function,world-unlisted): A pointwise implication at one accepted outcome of a C-Flock session, not a bound on a run of a Lean function; it takes the service's registration of its served trees as ports of own (RowsSession.ServedRegistered), a premise that isn't on the list.",
@@ -25553,17 +24926,6 @@
    "ResourceAccounting.SecurityProofs.Remote.SketchBoundDeployed_nontrivial": "frozen (no-function): SketchBoundDeployed's nontrivial witness, about the trace SketchBound is stated on and not the verifier's code: on a trace that accepts everything, one pass's correct receipt of a block never present has probability 1, above the deployed δs at Q = 0, P = 1, ε = 0 and N = 1",
    "Pouw.SecurityProofs.DitherInstance.WorkSoundOnCardTables": "frozen (verdict): as WorkSoundAtTables, at the open parameters the card premise gives at each table.",
    "NetTiming.SecurityProofs.MonitoringPeriodLeakChecked": "frozen (no-function,world-unlisted): It is MonitoringPeriodLeakAccepted's composition with each window's checked inputs left out of the count: the sampled leak bound at the network certifier's rows with a valid run (NetTiming.TapProof.monitoringPeriodChecked_first: RLeakCertifierChecked, the two checks held to the run at the network certifier's rows, CheckedWitness at certifierRun, with Claims.SamplingGeneric.Compiled.KS and CommitmentScheme.Binds at each compiled verifier) and the read-back of the record under a registered parameter (RecordFormat.ReadsBy), over the network certifier's code (recordingCode, in any record format RecordFormat) run by an arbitrary device on arbitrary server behaviors with trusted-device (TrustedDevice), across a monitoring period of windows whose registrations are placed (ExecutionPhasesPlaced) and whose checks pin their checked inputs (CheckedUnique): it bounds AccSeqsChecked at each window's registration and the cells of the network certifier's code, not runs of the network check's code or of a compiled certifier program, and, where the network certifier registers its observations at every window at that window's operator, which reads the runs before it (CertifierRegisters at runsBefore, an antecedent), for the secrets whose every window meets its good event (ExecutionPhaseGoodChecked, an antecedent: RLeakCertifierChecked at the extracted witness, and the registration's values at the registered inputs as the named premise RegisteredInputsHeld, which no proof gives yet) it reads the client's cells from the windows' records under a registered parameter and counts those secrets by the registered parameters' number times the windows' count (executionPhasesCount, the registered and the checked inputs pinned), with each window's failure bounded on its own (Btap the collisions with the network certifier's openings) and no union over the monitoring period's live coins yet.",
-   "Slowdown.SecurityProofs.ThreadedTraining": "frozen (no-function): It is about an arbitrary reference circuit, a threading of it and a declaration that contains it, under the named WeightsIncompressible (security/Definitions/Slowdown/Assumptions/Threads.lean), not about the NCI check's code; joining it to InferenceOnlyVerifier.Properties.Witnesses is what would give it an acceptance.",
-   "Slowdown.SecurityProofs.ThreadedTrainingOn": "frozen (no-function): It is about an arbitrary reference circuit, a threading of it and a declaration that contains part of it (a PartialContainment, security/Definitions/Slowdown/Dark.lean, with its baseline registered: the named ThetaRegistered, security/Definitions/InferenceOnly/Assumptions/Theta.lean), under the named WeightsIncompressible (security/Definitions/Slowdown/Assumptions/Threads.lean), not about the NCI check's code; joining it to InferenceOnlyVerifier.Properties.Witnesses is what would give it an acceptance.",
-   "Slowdown.SecurityProofs.ThreadedOfLayered": "frozen (no-function): It is about an arbitrary keyed reference circuit (Layered, security/Definitions/Slowdown/Layered.lean) and a threading of it, not about the NCI check's code; joining it to InferenceOnlyVerifier.Properties.Witnesses is what would give it an acceptance.",
-   "Slowdown.SecurityProofs.LayeredTraining": "frozen (no-function): It is about an arbitrary keyed reference circuit, a threading of it and a declaration that contains it, under the named WeightsIncompressible (security/Definitions/Slowdown/Assumptions/Threads.lean), not about the NCI check's code; joining it to InferenceOnlyVerifier.Properties.Witnesses is what would give it an acceptance.",
-   "Slowdown.SecurityProofs.ReferenceThreaded": "frozen (conjecture,no-function): It rests on the open conjecture ReferenceLayered, that the reference circuit is keyed at Kimi K2's shapes (security/Definitions/Slowdown/Assumptions/Layered.lean), and is about an arbitrary reference circuit and a threading of it, not about the NCI check's code; joining it to InferenceOnlyVerifier.Properties.Witnesses is what would give it an acceptance.",
-   "Slowdown.SecurityProofs.FitRate": "frozen (conjecture,no-function): It is about an arbitrary actual circuit (ResourceAccounting.Placed), cuts of its run and a threaded reference circuit contained in its developer's declaration, under the physical constraints Causal and Links, bounds on each server's state at each cut and its link capacity, and the named empirical premises Reach (F3) and Fits (F1 and F4) over the windows pulled into the reference circuit (security/Definitions/Slowdown/Assumptions/Fit.lean), per-run hypotheses rather than a function's acceptance. It rests on the open conjecture Reach (shape.conjectures, LEAN-35: false at token threads for a token-routed MoE, the per-sequence form at sequence threads).",
-   "Slowdown.SecurityProofs.FitBoundSlots": "frozen (conjecture,no-function): It is about an arbitrary reference circuit, a threading of it with a slot map and its division into windows, under the named empirical premises ReachSlots (F3) and FitsSlots (F1 and F4 per parameter slot) (security/Definitions/Slowdown/Assumptions/Fit.lean), not about the NCI check's code; joining it to Accounting's Windows and the wipe certificate is what would give it an acceptance. It rests on the open conjecture ReachSlots (shape.conjectures, LEAN-35: false at token threads for a token-routed MoE, the per-sequence form at sequence threads).",
-   "Slowdown.SecurityProofs.ThreadedReadsSlots": "frozen (no-function): It is about an arbitrary reference circuit, a threading of it and a declaration that contains it, under the named WeightsIncompressibleSlots (security/Definitions/Slowdown/Assumptions/Threads.lean), weights charged per parameter slot, not about the NCI check's code; joining it to InferenceOnlyVerifier.Properties.Witnesses is what would give it an acceptance.",
-   "Slowdown.SecurityProofs.ThreadedThrottledSlots": "frozen (no-function): It is about an arbitrary reference circuit, a threading of it and a declaration that contains it, under the named WeightsIncompressibleSlots (security/Definitions/Slowdown/Assumptions/Threads.lean), weights charged per parameter slot, not about the NCI check's code; InferenceOnlyVerifier.Properties.SecurityProofs.ThrottlesSlots (security/Properties/InferenceOnly/Threads.lean) joins it to InferenceOnlyVerifier.Properties.Witnesses, so a verdict of compliance of InferenceOnlyVerifier.evaluate carries its bound.",
-   "Slowdown.SecurityProofs.ThreadedThrottledOnSlots": "frozen (no-function): It is about an arbitrary reference circuit, a threading of it and a declaration that contains part of it (a PartialContainment, security/Definitions/Slowdown/Dark.lean, with its baseline registered: the named ThetaRegistered, security/Definitions/InferenceOnly/Assumptions/Theta.lean), under the named WeightsIncompressibleSlots (security/Definitions/Slowdown/Assumptions/Threads.lean), weights charged per parameter slot, not about the NCI check's code; joining it to InferenceOnlyVerifier.Properties.Witnesses is what would give it an acceptance.",
-   "Slowdown.SecurityProofs.ThreadedThrottledDarkSlots": "frozen (no-function): It is about an arbitrary reference circuit, a threading of it and a declaration that contains part of it (a PartialContainment, security/Definitions/Slowdown/Dark.lean, with its baseline registered: the named ThetaRegistered, security/Definitions/InferenceOnly/Assumptions/Theta.lean), under the named WeightsIncompressibleSlots (security/Definitions/Slowdown/Assumptions/Threads.lean), weights charged per parameter slot, not about the NCI check's code; InferenceOnlyVerifier.Properties.SecurityProofs.ThrottlesDarkSlots (security/Properties/InferenceOnly/Threads.lean) joins it to InferenceOnlyVerifier.Properties.Witnesses, so a verdict of compliance of InferenceOnlyVerifier.evaluate carries its bound.",
    "InferenceOnly.SecurityProofs.PartitionCovers": "frozen (no-function): It is the working draft's Lemma A.1, about an arbitrary (c,k)-partition (Verity.Partition.IsCK, security/Definitions/Core/Formalism.lean) and the covering its completed blocks give (Slowdown.Covering.Covers, security/Definitions/Slowdown/Covering.lean), not about the NCI check's code; joining it to InferenceOnlyVerifier.Properties.Witnesses is what would give it an acceptance.",
    "InferenceOnly.SecurityProofs.CompliesCK": "frozen (no-function): It is about an arbitrary Boolean declaration that complies with the inference-only policy at a rate (InferenceOnly.CompliesRate, security/Definitions/InferenceOnly.lean), whose division into inference blocks is a (c,k)-partition (Verity.Partition.IsCK), not about the NCI check's code; InferenceOnlyVerifier.Properties.Witnesses joined to it is what would give it an acceptance.",
    "InferenceOnly.SecurityProofs.ExpandComplies": "frozen (no-function): It is about an arbitrary multi-bit registered circuit that complies with the inference-only policy at a rate (InferenceOnly.CompliesRate, security/Definitions/InferenceOnly.lean) and its bit-level expansion (Verity.RegisteredCircuit.expand, security/Definitions/Core/Expand.lean), not about the NCI check's code.",
@@ -25664,21 +25026,6 @@
    "Pouw.PearlC.Assumptions.W1CompleteH100": {
     "status": "falsified",
     "why": "W1 on the H100 with INT8 at the data sheets' prices per second at the tensor clock dominates the card's cost model within every bound on rev1's audit tiles (w1-complete-h100); an open premise, falsified on the H200: the H200's measured FP32 adds beside the tensor pipe refute both data-sheet readings of an FP32 instruction's price, the per-clock 32 and the tensor-clock 976/33 (29.58)."
-   },
-   "Slowdown.Assumptions.ReferenceLayered": {
-    "status": "open",
-    "test": "tests/benchmarks/nci/test_tiers.py::test_reference_layered_at_kimi_k2",
-    "why": "The reference training circuit, written in the declarations' Dot16 steps, has a threading with a keyed form (Layered) at Kimi K2's shapes: roots of at least 17 legs (the previous accumulator and 16 activations), at most 2,328 counted Dot16 steps (37,248 products) reaching any one value, none reaching a lookup (layer 0's attention-input projections uncounted), and bf16 embedding columns of 163,840 x 16 bits; open, checked against a transformer block on paper only (the Notion page \"Threading at Dot16 granularity\"), since no Lean reference circuit of a transformer exists to build one on. Its test checks that these are Kimi K2's shapes' parameters (kappa.py) in the steps of the declared BF16 GEMM (GEMM_HOPPER's HopperBF16WgmmaDot16, 16 activations a step, verity/definitions/ops/boolean/gemm.py), at capacity factor 1 and with bf16 embeddings, neither of which any workload declares, and that tiers.py's (d, e) = (10, 37248) is what ReferenceThreaded derives from them at S = K (E = 7 columns, e in products); it cannot find a reference circuit that is not keyed."
-   },
-   "Slowdown.Assumptions.Reach": {
-    "status": "open",
-    "test": "tests/benchmarks/nci/test_fit.py::test_reach_at_sequence_threads_kimi_k2",
-    "why": "Reach is a predicate on the threading T (FitBoundSlots for ReachSlots, Reach counted in parameter slots). fit.py's rungs use it at token threads (reuse 2), where ASK-68 (19 Oct) adopts it for dense recipes, each of whose tokens uses all its weights; there it is false for a token-routed MoE, Kimi K2 (about 32B active) and GLM-5.3 (about 40B) being under N* = 87.6B. At sequence threads it is the per-sequence form, whose reuse cost is the T.reuse already in FitBound, twice the sequence length, which voids the rungs. Open over all recipes (LEAN-35, F1); its test checks that N* is at most the weights one sequence reaches under kappa.py's MoE routing at Kimi K2's shapes, and more than one token reaches."
-   },
-   "Slowdown.Assumptions.ReachSlots": {
-    "status": "open",
-    "test": "tests/benchmarks/nci/test_fit.py::test_reach_at_sequence_threads_kimi_k2",
-    "why": "Reach is a predicate on the threading T (FitBoundSlots for ReachSlots, Reach counted in parameter slots). fit.py's rungs use it at token threads (reuse 2), where ASK-68 (19 Oct) adopts it for dense recipes, each of whose tokens uses all its weights; there it is false for a token-routed MoE, Kimi K2 (about 32B active) and GLM-5.3 (about 40B) being under N* = 87.6B. At sequence threads it is the per-sequence form, whose reuse cost is the T.reuse already in FitBound, twice the sequence length, which voids the rungs. Open over all recipes (LEAN-35, F1); its test checks that N* is at most the weights one sequence reaches under kappa.py's MoE routing at Kimi K2's shapes, and more than one token reaches."
    }
   },
   "events": ["Verity.Game.prob"],
@@ -26235,31 +25582,6 @@
    "ResourceAccounting.SecurityProofs.Actual.ServerBlocksAt": {
     "∀ (a : Fin A.N), SetLike.instMembership.mem θ a → Eq (A.isInput a) Bool.true": "a membership, inline when the rule came: name it or state it as a guarantee's conclusion",
     "∀ (i j : Fin n), Ne i j → Disjoint (X i) (X j)": "a disequality, inline when the rule came: name it or state it as a guarantee's conclusion"
-   },
-   "ResourceAccounting.SecurityProofs.Actual.ThreadedRateSlots": {
-    "∀ (a : Fin A.N), SetLike.instMembership.mem θ a → Eq (A.isInput a) Bool.true": "a membership, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (i j : Fin n), Ne i j → Disjoint (X i) (X j)": "a disequality, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (i : Fin n), instLENat.le (instHMul.hMul (Φ (X i)) ω) Γ": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (i : Fin n), Real.instLE.le (ResourceAccounting.linkCapacity ends β (X i)).cast r": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (i : Fin n) (j : Nat), instLTNat.lt (instHMul.hMul j p) t → Real.instLE.le (A.state (X i) (instHMul.hMul j p)).cast R": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "Nat.instDvd.dvd p ω": "Nat.instDvd.dvd taken inline, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "Nat.instDvd.dvd ω t": "Nat.instDvd.dvd taken inline, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "Eq (instHMul.hMul r ω.cast) R": "an equation, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "Real.instLE.le e.cast (instHDiv.hDiv (instHMul.hMul T.reuse.cast (instHMul.hMul 2 R)) (instHMul.hMul (instHMul.hMul 4 d.cast) b_w))": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion"
-   },
-   "ResourceAccounting.SecurityProofs.Actual.ThreadedRuntimeDarkSlots": {
-    "∀ (a : Fin A.N), SetLike.instMembership.mem θ a → Eq (A.isInput a) Bool.true": "a membership, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (i j : Fin n), Ne i j → Disjoint (X i) (X j)": "a disequality, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (i : Fin n), instLENat.le (instHMul.hMul (Φ (X i)) ω) Γ": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (i : Fin n), Real.instLE.le (ResourceAccounting.linkCapacity ends β (X i)).cast r": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (i : Fin n) (k : Nat), instLTNat.lt (instHMul.hMul k ω) t → Real.instLE.le (A.state (X i) (instHMul.hMul k ω)).cast R": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion"
-   },
-   "ResourceAccounting.SecurityProofs.Actual.ThreadedRuntimeSlots": {
-    "∀ (a : Fin A.N), SetLike.instMembership.mem θ a → Eq (A.isInput a) Bool.true": "a membership, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (i j : Fin n), Ne i j → Disjoint (X i) (X j)": "a disequality, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (i : Fin n), instLENat.le (instHMul.hMul (Φ (X i)) ω) Γ": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (i : Fin n), Real.instLE.le (ResourceAccounting.linkCapacity ends β (X i)).cast r": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (i : Fin n) (k : Nat), instLTNat.lt (instHMul.hMul k ω) t → Real.instLE.le (A.state (X i) (instHMul.hMul k ω)).cast R": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion"
    },
    "ResourceAccounting.SecurityProofs.B2": {
     "∀ (x : Pous.Outcome sch k) (j : Fin k), instLTNat.lt (t x j.val) (t x (instHAdd.hAdd j.val 1))": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion",
@@ -26843,24 +26165,6 @@
    "ResourceAccounting.SecurityProofs.pouwRow": {
     "∀ (U : Pouw.Workload), Pouw.Workload.InDomain D U → ∀ (u : Nat), instLTNat.lt u U.layout.N → Real.instLE.le (P.Wref U.layout u).cast (instHMul.hMul Ωmax (U.layout.shape u).Wmm.cast)": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion",
     "instLENat.le q (instHPow.hPow 2 64)": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion"
-   },
-   "Slowdown.SecurityProofs.FitBoundSlots": {
-    "Real.instLT.lt S (instHMul.hMul Nstar.cast b_w)": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (j : Fin k), Real.instLE.le (InferenceOnly.freshInput c (P.gates j)).cast S": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion"
-   },
-   "Slowdown.SecurityProofs.FitRate": {
-    "∀ (a : Fin A.N), SetLike.instMembership.mem θ a → Eq (A.isInput a) Bool.true": "a membership, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (i j : Fin n), Ne i j → Disjoint (X i) (X j)": "a disequality, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (j : Fin κ.J), instLENat.le (instHSub.hSub (κ.τ j.succ) (κ.τ j.castSucc)) ω": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (i : Fin n), Real.instLE.le (ResourceAccounting.linkCapacity ends β (X i)).cast r": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "∀ (i : Fin n) (j : Fin κ.J), Real.instLE.le (A.stateIn (X i) (κ.τ j.castSucc) (Finset.map { toFun := M.emb, inj' := ⋯ } (Finset.booleanAlgebra.compl c.θ))).cast R": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion",
-    "Real.instLT.lt (instHAdd.hAdd R (instHMul.hMul r ω.cast)) (instHMul.hMul Nstar.cast b_w)": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion"
-   },
-   "Slowdown.SecurityProofs.ReferenceThreaded": {
-    "Real.instLE.le S (instHMul.hMul 2 (instHPow.hPow 10 7))": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion"
-   },
-   "Slowdown.SecurityProofs.ThreadedOfLayered": {
-    "Real.instLT.lt S (instHMul.hMul (instHAdd.hAdd E 1) b).cast": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion"
    },
    "Spot.Sampling.Adaptive.harm_budget": {
     "∀ (u : Fin n), Real.instLE.le (instHMul.hMul lam (h u)) (π u)": "a bound that is no plain range, inline when the rule came: name it or state it as a guarantee's conclusion"
@@ -31069,11 +30373,10 @@
    }
   },
   "Definitions.Core.RegisteredCircuit": {
-   "digest": "c9f46f4f04e479f24e4130b560f27f0be6045d22e94dfc0fc9305a78f4f7d31e",
+   "digest": "70e299a23d13175e548c0b8e93738b928733ddc8060b43ad2ea5287e9f7761b2",
    "definitions": {
     "Verity.RegisteredCircuit": "05b5f9b83c6a61dbb1f6a11d505b6e912b680218dc018eab911b9f42fa5fdd54",
     "Verity.RegisteredCircuit.B": "a483189b805e31ff95e253cb0ecd9f6ed9a13a1309631e03161c498726ef0cca",
-    "Verity.RegisteredCircuit.Contains": "db9a57e137191c699b57ec4d63450e0988eb73ad592071d3b4908fa53c44cc59",
     "Verity.RegisteredCircuit.D": "b3ebeb94b139a559712748ae66c4a9809cb27500131528c6a6c40357acd6ab74",
     "Verity.RegisteredCircuit.Implements": "7112284919cc82ffaad87a301e060d4ef74520d51e67424b2abe5cc5e256e626",
     "Verity.RegisteredCircuit.a": "e3f7ba70871b4d19ca69753042fbfcb2bd907823de790a5908177ba9738cace1",
@@ -32228,18 +31531,6 @@
     "InferenceOnly.CompliesRate": "57fe163d6f5b4027697c153f649958fae08325fe51f22aaa8c150cdbc303d21e",
     "InferenceOnly.Policy": "2f77812f2dfd2f950e4346ecccd7e21d54a6b9e2bd9397b44e5b757cff4dfb93",
     "InferenceOnly.freshInput": "b648030f3e828c81aa38f42662c0fe4ef5559fba6b65b8b4bf8c30359f473034"
-   }
-  },
-  "Definitions.InferenceOnly.Assumptions": {
-   "digest": "44228580ab93e05c96092156de52025cbcc6309eb932108a60880ef409c354df",
-   "definitions": {
-    "InferenceOnly.Assumptions.Coverage": "c068197b509e80379939199fba3cad531c7181079bcb62309d97f64bc9a448d5"
-   }
-  },
-  "Definitions.InferenceOnly.Assumptions.Theta": {
-   "digest": "6bfd28cea787e11018676eb7ff22eccef06f61778d5ec58754ac92b2f0e3d06b",
-   "definitions": {
-    "InferenceOnly.Assumptions.ThetaRegistered": "6c0116715e6ff4a59f53352e6ca48b2e72b0a4c9f4c3b4c03944839d94d6030e"
    }
   },
   "Definitions.InferenceOnly.Guarantees.CompliesCK": {
@@ -37710,6 +37001,13 @@
     "ResourceAccounting.Gates.tableReadBits": "fcd62f42d48a5307139d6a539f1f2ae516fa973b515d3499125747afffdfd18c"
    }
   },
+  "Definitions.ResourceAccounting.Guarantees.Actual": {
+   "digest": "2079cca47c9b5a73c092e986269660bfe750e23fb5ba98279fa5040e2728be0d",
+   "definitions": {
+    "ResourceAccounting.Guarantees.Actual.ServerBlocks": "acd46bbb88ec7d140cbe42cea040ce286f241e4e7f69d7365027390a5ebe0423",
+    "ResourceAccounting.Guarantees.Actual.ServerBlocksAt": "1b18c5c6281937a777e0f60f0c089fe8e80e940b9551d3d05e948fcdd3dc2298"
+   }
+  },
   "Definitions.ResourceAccounting.Guarantees.FpG1": {
    "digest": "502f53a9d209cc3375f7572b7320c81c84fb459bf1f9afbb6bf2dad0008ea6f0",
    "definitions": {
@@ -37882,35 +37180,6 @@
     "ResourceAccounting.Served.Held": "29ef6533b3cba2c77be4c840e0e5c5880b7417da7a6a74e66c5d6f6b5d125549"
    }
   },
-  "Definitions.Slowdown.Assumptions.Fit": {
-   "digest": "25031bdb95efacf9f71041d08fe538fd4ef9c3819831584dec15ed194f99f248",
-   "definitions": {
-    "Slowdown.Assumptions.Fits": "7009539caddc7117cbc327151a95b7809721425be2efca73b170a16afb8c0f7b",
-    "Slowdown.Assumptions.FitsSlots": "eea8efd71a6d93a7f157f3ec5ccb2618ec8967e1daa36b0137896895c60aefd5",
-    "Slowdown.Assumptions.Reach": "e5e015c68c653bfd5832e34f78f05893c3deb22d9fe918f67ac4fa47eef4f6c8",
-    "Slowdown.Assumptions.ReachSlots": "4af4cd7aa5c1d7e7d17df4d44cbdb8ed91c8fab97f102d7f89c432bc6442eb12"
-   }
-  },
-  "Definitions.Slowdown.Assumptions.Layered": {
-   "digest": "2811dbaa6c08951df1b29de57fa43fafeda4c2d8c9b1ad66681bf1d4fe0160a0",
-   "definitions": {
-    "Slowdown.Assumptions.CapBelowColumns": "8a255b75aabdca761a48c62336645193af51b2f952a6b330b9dde979c2e7250a",
-    "Slowdown.Assumptions.ReferenceLayered": "3253024713db6cf3451d6dab5c5a6fd385759ee0cf849351f34f2d63cdaa9fd0"
-   }
-  },
-  "Definitions.Slowdown.Assumptions.Threads": {
-   "digest": "58817e7b3b800fb16534eaa9f95e853150b4295cc5c348a06ba80c00e2736417",
-   "definitions": {
-    "Slowdown.Assumptions.WeightsIncompressibleSlots": "d6e434b3bed5d4cd3385ffbbf2d4244535dbf98347ecbc869f52a3a2d9ba771f"
-   }
-  },
-  "Definitions.Slowdown.Capability.Toy": {
-   "digest": "c6ed46634034f6a2e0fda11f64daf3a30bab84ea635c4877b5b5fcbbec8e4347",
-   "definitions": {
-    "Slowdown.Capability.Toy.C": "8dfa38edf0b0058285ee8556f64d43a73730a6763a894973ee950fe834ac586d",
-    "Slowdown.Capability.Toy.D": "795843893e7a728e34ee7f06375e8c40d38cbe8fa810a22af887fd1858af2bd0"
-   }
-  },
   "Definitions.Slowdown.Covering": {
    "digest": "4a978eab5d32d0a7cea6e30502027afb6f6ed8a98d7f8519e6467af17af77ca9",
    "definitions": {
@@ -37996,43 +37265,6 @@
     "Slowdown.Cut.Toy.yGate": "103b06ce058813b79c9aaac1099d940f77654112b672ef7c17bceaab05aa00fc"
    }
   },
-  "Definitions.Slowdown.Dark": {
-   "digest": "d8f117f1c7d0d52f500cc197d82440847efa5e9c5663f3c96daab7e03668cdb8",
-   "definitions": {
-    "Slowdown.PartialContainment": "4716b57cc3a026d458201434ca329fc09a4b3d07b4ae376dfcc23707f8a6a328",
-    "Slowdown.PartialContainment.S": "f322eae861e40a7fcb54dea52c0a196c76ec8d3ac8882c6fe7e7ce7644bc2a04",
-    "Slowdown.PartialContainment.dark": "9fe02bf0b415ec79f581204e3c43a5ae7df142dd974e9f361905e930faf8c91c",
-    "Slowdown.PartialContainment.emb": "2ef75b334fa5cdcc42ff5c5f02332cdd4fa05a35c1c9361fde5caaed5b7bff80",
-    "Slowdown.PartialContainment.ofContainment": "b647be64a5ad3f549a4ea7883f51d8511e1cdbb2219f196115227d62f2c906b4"
-   }
-  },
-  "Definitions.Slowdown.Fit": {
-   "digest": "8ea73188765cf9e9762e9673d8e4d82a2e7fe4ec038a792e4fb632617edc73a6",
-   "definitions": {
-    "Slowdown.Threading.Slots": "64f83ba5c551df75a625d453c3562318801e1bcb2f1cdd2a7da952a00ae183fa",
-    "Slowdown.Threading.Slots.p": "7c8a2d6e6dff4263a767aa7aea4ab0c3b5c741df7c01a9297a12274f1c7ae419",
-    "Slowdown.Threading.Slots.slot": "923dee2bbf4cceb8fc763a83df0931083a8adb771ba6bf686c67f9cb09f6525d",
-    "Slowdown.Threading.Slots.slotsUsed": "9f824539f65882974eec8caa51456e7c5e93266a91496c9fc8748891bd70a0f1",
-    "Slowdown.Threading.Slots.threadSlots": "1169d1bf37545679b44e29f567f4f7e22ef28625f67859566d56e5038cdfe209",
-    "Slowdown.Threading.entered": "30c1777d3b60adccca2ca8ef53090d7a602785fc0373f465edd7322526dbac8e",
-    "Slowdown.Threading.threadWeights": "eededec70612a7edbc5a486d594c1e0dd7e9c534cb4943b39f128325cfae9079",
-    "Slowdown.Threading.visits": "d2161d4321f92ba0a65a43ff004c642de280c7f81fc14c0a83d4c35f33807ecd"
-   }
-  },
-  "Definitions.Slowdown.Guarantees.Actual": {
-   "digest": "fc0d56cca6061a3df63f212891c899da8caa29a318703ed808983a74d8d0afb4",
-   "definitions": {
-    "ResourceAccounting.Guarantees.Actual.ServerBlocksAt": "1b18c5c6281937a777e0f60f0c089fe8e80e940b9551d3d05e948fcdd3dc2298"
-   }
-  },
-  "Definitions.Slowdown.Guarantees.Actual.Threaded": {
-   "digest": "1d667d8a25756bbdddfff3f554f22f42d6b810dbe43c6971cdc37233542687c5",
-   "definitions": {
-    "ResourceAccounting.Guarantees.Actual.ThreadedRateSlots": "ba3ce198d13500513939601f601890124e06c9b8b0ec5cff125bfd698d1f1054",
-    "ResourceAccounting.Guarantees.Actual.ThreadedRuntimeDarkSlots": "40952fea53f6170cb6e2ff753154e6499d054c4d9d7d7a83fe101d2ff2c0e0a2",
-    "ResourceAccounting.Guarantees.Actual.ThreadedRuntimeSlots": "4272f45b1572802db94b2645e7dd51456df652dca61ea70766cb4c6be073efce"
-   }
-  },
   "Definitions.Slowdown.Guarantees.Cut": {
    "digest": "7f6171c64ad8daa1bdaf796328ec9d22199e04e45e3410afef2d62039aa0bf6b",
    "definitions": {
@@ -38051,91 +37283,6 @@
     "Slowdown.Cut.Guarantees.HE_nontrivial": "7b6426bdc6c4b71f4a60121d1fd964998a5ac99679e0cdd7f571d173b09891fe",
     "Slowdown.Cut.Guarantees.Slowdown": "f8e0995fc923a0d407900edc6677f5542a08ed5b8e4e12407cedc4d0fe458ec3",
     "Slowdown.Cut.Guarantees.Slowdown_nontrivial": "703fdcd20d4391543347e276d40425fd79ed5687efded0edb8921270982cf875"
-   }
-  },
-  "Definitions.Slowdown.Guarantees.Fit": {
-   "digest": "a182a7c307081a52b9c7542005f189259192eb59c632b1231f629ea9b754e364",
-   "definitions": {
-    "Slowdown.Guarantees.FitBoundSlots": "719819eb962cb221c7411143dfa167d55d324a49eeeb662a0ea1dcfd742ef515"
-   }
-  },
-  "Definitions.Slowdown.Guarantees.FitRate": {
-   "digest": "f8f6351c30374e211da85d430030352d93b29d356f032e90c0218b2cbfa96cff",
-   "definitions": {
-    "Slowdown.Guarantees.FitRate": "4136194a7ba4b67b79aee34339722a361b2f3ae6dcbe8601c94242b7144c5382"
-   }
-  },
-  "Definitions.Slowdown.Guarantees.Layered": {
-   "digest": "b83ddbc352e4c3b4c48077ff5bceef8aeda197fb41987c50a3bd3d2b86149123",
-   "definitions": {
-    "Slowdown.Guarantees.LayeredTraining": "d65c33bb96dd19d41a24379f627f81ff25189e832fc1e918a2835d6665f79fad",
-    "Slowdown.Guarantees.ReferenceThreaded": "d470e23a7cadf40e7646a68973b2cf2343e66b01720a40564e41bdc32d3c0061",
-    "Slowdown.Guarantees.ThreadedOfLayered": "eedc1c3fb7dfc2b097ea454f28b77120e010c3fd912a9b549dc6346c7789d014"
-   }
-  },
-  "Definitions.Slowdown.Guarantees.Threads": {
-   "digest": "23a5839b37c9a8a497de7b482fb5decd5a86dddc440eb20df5ae9559dd86450a",
-   "definitions": {
-    "Slowdown.Guarantees.ThreadedReadsSlots": "1b50940901457650d6672ac1e6599854e3b41f703731098504a0dc46f1009544",
-    "Slowdown.Guarantees.ThreadedThrottledDarkSlots": "5951a3bc349deab7c4abf18e6aa06f92bc5ce644918158743c5cf317ba8d3fcf",
-    "Slowdown.Guarantees.ThreadedThrottledOnSlots": "99144548cbe5ae5a0b824b9222d3ddf8465067f51983a9a456e227dc7eb3fbdd",
-    "Slowdown.Guarantees.ThreadedThrottledSlots": "29a3c69bd1da82d3b475c309755c37c358566f5616ef95922d9863d72e131a64",
-    "Slowdown.Guarantees.ThreadedTraining": "98f2042c177ac4cd704e67586912095876f1b7f405e41315f6955bb124d22e13",
-    "Slowdown.Guarantees.ThreadedTrainingOn": "1216ad73b12bd80d2620e0f9181d4618f6814d9255f01d455559d28b0278f690"
-   }
-  },
-  "Definitions.Slowdown.Guarantees.Witnesses": {
-   "digest": "ab01859b834ed6720a8a18d7932b79b5704af6dcae56f54e1910c67bcf9f4154",
-   "definitions": {
-    "Slowdown.Guarantees.LayeredTraining_honest": "6ee636a6bc76d1cb9d38f8cad44a08ab8b49d0c3be99f5425bb45072b97391de",
-    "Slowdown.Guarantees.LayeredTraining_nontrivial": "fd393c8134b2f677768378fbe233cc5af4ec289ffe8d99fb1d0521663c076c7a",
-    "Slowdown.Guarantees.ThreadedThrottledDarkSlots_nontrivial": "c0a25496085453d2d966323f193c4894640a50e81222a8526feb419f1b7d2b38",
-    "Slowdown.Guarantees.ThreadedThrottledOnSlots_nontrivial": "dc2fe01121cf720d3e78ce3fd2c726310f66e2d043081d96f0ab6b8b17b8cfcf",
-    "Slowdown.Guarantees.ThreadedThrottledSlots_honest": "9da94f6331b08cc2388f4a12c610b1dee0f5dc831fffab53d73a1dd7d1144115",
-    "Slowdown.Guarantees.ThreadedThrottledSlots_nontrivial": "22ca0626bc007edf0d48c79616005dae04ac61becb050b9ab8c5f7a34cd312cb",
-    "Slowdown.Guarantees.ThreadedTrainingOn_nontrivial": "f0d6cf7262760f6e939ec94c68561997a3a9a69ea719e07ae31099db3568ce2e",
-    "Slowdown.Guarantees.ThreadedTraining_honest": "959200bb9b8fda1768c0099d2dde72fedc6308ec12f1485c25d56c73948ee786",
-    "Slowdown.Guarantees.ThreadedTraining_nontrivial": "076812791696d4c061161df1c4825e523418084acc863a8de17ba511d2dde3bf"
-   }
-  },
-  "Definitions.Slowdown.Layered": {
-   "digest": "fa98f87d128e7399d970c3e92d58743a8cfa7a9011d3a1ec9150858fadc426de",
-   "definitions": {
-    "Slowdown.KeyPath": "9b4ab7eb4011f9a49fa917a702972f2be23cbaf81247c315e44a0c28eb94c420",
-    "Slowdown.KeyPath.refl": "37615f62a22e267a4439aeeeaa5bad685051214db9466d579cc383fded8e2910",
-    "Slowdown.KeyPath.step": "3fca73b1f1d02feae63f040b2ce1364efd8930853fde0bbcee6fcc82230f3559",
-    "Slowdown.Layered": "09ad4a4a8c46053e167926777f5d1e4862b99464d53476f2e0fd0f3812eccaa7"
-   }
-  },
-  "Definitions.Slowdown.Threads": {
-   "digest": "e3c5551f76ee54fd4f25d8106bf79c14f743b88d3efc06e6feaa73ff52b517bc",
-   "definitions": {
-    "Slowdown.Small": "b39919ac3de51e7c30285b4f4162de1e164675218d5ead17578d80717d5968f3",
-    "Slowdown.Threading": "f00e639004d832f7301fa1be8d03d3096904a813270864b31ee18f422456e479",
-    "Slowdown.Threading.M": "a86d6193c6c568ed99773ff71ea06714c5c417785cd48043a8880f728241f265",
-    "Slowdown.Threading.Threaded": "40370e604561324b6335f2dcd0af507edad1edecca381bcb10591b29b3ef8b05",
-    "Slowdown.Threading.act": "9305f0c506404e24e9306377aa7bab442fe9254b757950882b209db1e2839211",
-    "Slowdown.Threading.bound": "89052e066acdda80c14f99d32a5e222cbf4e09a7bb991159ef99e99219e0426f",
-    "Slowdown.Threading.m": "e68d137c331389cdca4f875f6245cc8af46416c898e22fa207d09067d1241a34",
-    "Slowdown.Threading.mults": "ba267505f1d91300f880e5484068c0f2ee66dd6828d3c6c2fa3fe441daad5517",
-    "Slowdown.Threading.reuse": "a83d7e17bc41c2c6712ccf603838fb313206ae588480e71e71911fdd153e99a4",
-    "Slowdown.Threading.thread": "44ac3949729055cfa0e4b7a9d8db0847bde80cb1c31ed067a7d7ac42d77eebfa",
-    "Slowdown.Threading.threadMults": "37f4c7b1a3ab42a4a5a3298d75d5d1f14eb661f7cd5ae3f35987d62c83c8d17a",
-    "Slowdown.Threading.threadReads": "2c2e1f3dfe1564513bfcf3d09409b6f002bdf1a52568afc2cc05e101f4baf89f",
-    "Slowdown.Threading.weight": "77ab3906123e2a329751853ba8a4bc4e4e1f0491c74f4df231bb280e0f49c766",
-    "Slowdown.Threading.weightsUsed": "3b47965670b691a960050e6f8b531a1d4bcf4b3c8dbba3ac56cc290a638b2cf9"
-   }
-  },
-  "Definitions.Slowdown.Witness": {
-   "digest": "1c7b550ed5c11734797331af1dbfa422503c5480110b2e350c0ec97218c367e4",
-   "definitions": {
-    "Slowdown.Witness.Dθ": "871bd8c72a6a98e29510c301ce7dd91bdd2cdda15acf49bc92c82ca067d77218",
-    "Slowdown.Witness.M1": "58d5c4b55d6d279983adbabad0648d0a20c3573b0a317cf8708f3aaf4cb36ac5",
-    "Slowdown.Witness.Mθ": "5c533f11355d7c99813e5fb41091759fa3decd68aa4b74d03614a5d91ba9880e",
-    "Slowdown.Witness.T0": "2df7304281572d2a9eb9075dddd2154cc5605e97f09ac5254799ff5d83852b46",
-    "Slowdown.Witness.T1": "b58a1b6afb28d0c276e230e6fa38c91affe44960e9a47f6702d7136f6c2e0a8c",
-    "Slowdown.Witness.idC": "b013eaf1a73651011d31a5090567c19547d4cff1b3054dd0693763d718ebcb17",
-    "Slowdown.Witness.σ1": "816e5a1a8cfd546ff18f7a82493c72d09037270e114fef9cb5073661f3f096b6"
    }
   },
   "Definitions.Spot.Dataflow": {

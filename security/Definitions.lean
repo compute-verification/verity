@@ -76,15 +76,10 @@ public import Definitions.Flock
 public import Definitions.Core.Assumptions
 public import Definitions.Core.Guarantees
 public import Definitions.InferenceOnly.Assumptions
-public import Definitions.Slowdown.Guarantees.Threads
-public import Definitions.Slowdown.Guarantees.Layered
-public import Definitions.Slowdown.Guarantees.Fit
-public import Definitions.Slowdown.Guarantees.FitRate
 public import Definitions.System
 public import Definitions.Slowdown.Guarantees.Cut
 public import Definitions.InferenceOnly.Guarantees.PartitionCovers
 public import Definitions.InferenceOnly.Guarantees.CompliesCK
-public import Definitions.Slowdown.Guarantees.Witnesses
 public import Definitions.Pous.Assumptions
 public import Definitions.Pous.Guarantees
 public import Definitions.Pouw.Assumptions
