@@ -590,7 +590,7 @@ def test_a_candidates_shards_launched_together_each_take_a_free_slot_and_never_o
                                                                                      # join every line at once
 
 
-def test_a_machine_the_register_marks_stopped_is_named_so_and_never_reached(monkeypatch):
+def test_a_machine_the_register_marks_stopped_is_named_so_and_never_reached(monkeypatch, capsys):
     from research.pods import registry
 
     marks = {N1: {"stopped_since": "2026-12-04T15:00:00Z"}, N2: {"unreachable_since": "2026-12-04T15:00:00Z"}}
@@ -599,6 +599,9 @@ def test_a_machine_the_register_marks_stopped_is_named_so_and_never_reached(monk
     assert CHECK.stopped_mark(N2) is None and CHECK.stopped_mark("m-unregistered") is None
     monkeypatch.setattr(registry, "recorded", lambda name, path: (_ for _ in ()).throw(OSError("unreadable")))
     assert CHECK.stopped_mark(N1) is None
+    from research import remote
+    assert capsys.readouterr().err == (f"check: the register {remote.machines_path()} can't be read for {N1}'s stopped mark "
+                                       "(OSError: unreadable); its slots are read instead\n")
 
 
 def _refused(monkeypatch, capsys, docs, on):

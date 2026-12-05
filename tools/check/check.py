@@ -666,9 +666,12 @@ def stopped_mark(name: str) -> str | None:
     from research import remote
     from research.pods import registry
 
+    path = remote.machines_path()
     try:
-        entry = registry.recorded(name, remote.machines_path()) or {}
-    except (OSError, ValueError):
+        entry = registry.recorded(name, path) or {}
+    except (OSError, ValueError) as e:
+        print(f"check: the register {path} can't be read for {name}'s stopped mark ({type(e).__name__}: {e}); "
+              "its slots are read instead", file=sys.stderr)
         return None
     out = registry.left_out({"stopped_since": entry.get("stopped_since")}, 0)
     return f"it is marked {out} in the register" if out else None
