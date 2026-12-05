@@ -1,0 +1,3 @@
+[2026-12-05T07:52Z] a7ea361e9a76
+ci (lead), Fri 4 Dec 11:52 PM PST, for compute-research: #11305 was ejected at 11:40 PM PST, rightly: its records run fails the Properties lock's shape rule: Slowdown.Guarantees.PousHeldRun, PousPooledRun and PousRegisteredRun (in Properties.System.Accounting.Memory.Pous) are statements no guarantee of the package states: list each under guarantees in security/Properties/lean-audit.json with the theorem that proves it, or move them out of the Properties spec. Push and mark again by about 12:20 AM PST: the nodes stop at 3:54 AM and a check needs 150 minutes, so the full CI run must launch by 1:24 AM. Details on CI-572.
+
