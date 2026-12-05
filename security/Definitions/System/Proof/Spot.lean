@@ -47,7 +47,7 @@ are `d`, computed as `d` has them but for `B` proof blocks, with error the desig
 blocks and the argument system's knowledge and binding errors. -/
 noncomputable def proofs {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (d : RegisteredCircuit)
     (D : SamplingDesign (Fin d.m)) (view : α → Bool × Finset (Fin d.m)) (B : ℕ) (εks εbind : ENNReal) :
-    Narrowing α (Computation L E) :=
+    Layer α (Computation L E) :=
   ⟨fun a => (view a).1 = true, fun _ => DeclaredBut F d B, D.miss (B + 1) + εks + εbind⟩
 
 end Slowdown.Security

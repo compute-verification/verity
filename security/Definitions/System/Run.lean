@@ -86,8 +86,8 @@ circuit of more than `Y` MACs, with probability at most their errors added. -/
 def RemoteNoTraining : Prop :=
   ∀ {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
     (hw : ResourceAccounting.Hardware L E) (c k n f ω B : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ)
-    (declared : α → RegisteredCircuit) (proofs : Narrowing α (Computation L E))
-    (audit : Fin F.n → Fin F.cuts.J → Narrowing α (Computation L E)) (amount : Fin F.n → Fin F.cuts.J → α → ℕ),
+    (declared : α → RegisteredCircuit) (proofs : Layer α (Computation L E))
+    (audit : Fin F.n → Fin F.cuts.J → Layer α (Computation L E)) (amount : Fin F.n → Fin F.cuts.J → α → ℕ),
     F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o →
     macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y →
     proofs.Enforces I → (∀ a, proofs.enforced a ⊆ DeclaredBut F (declared a) B) →
@@ -111,7 +111,7 @@ probability at most their errors added. -/
 def OnsiteNoTraining : Prop :=
   ∀ {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
     (hw : ResourceAccounting.Hardware L E) (H : Set (Computation L E)) (ω s y : ℕ) (q b o Y : ℝ)
-    (memory network : Fin F.n → Fin F.cuts.J → Narrowing α (Computation L E))
+    (memory network : Fin F.n → Fin F.cuts.J → Layer α (Computation L E))
     (kept count : Fin F.n → Fin F.cuts.J → α → ℕ),
     0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y → H ⊆ Causal hw ∩ Boolean →
     (∀ i j, (memory i j).Enforces I) →
@@ -139,7 +139,7 @@ and the network's added: memory's error is counted once for the frame. -/
 def OnsitePooledNoTraining : Prop :=
   ∀ {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
     (hw : ResourceAccounting.Hardware L E) (H : Set (Computation L E)) (f ω s y m W : ℕ) (q b o Y : ℝ)
-    (memory : Narrowing α (Computation L E)) (network : Fin F.n → Fin F.cuts.J → Narrowing α (Computation L E))
+    (memory : Layer α (Computation L E)) (network : Fin F.n → Fin F.cuts.J → Layer α (Computation L E))
     (count : Fin F.n → Fin F.cuts.J → α → ℕ),
     F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o → (∀ i j, hw.compute (F.server i) * F.len j ≤ W) →
     macBound (F.n * F.cuts.J) (s + y) ω q b o (unaccountedMacs (F.n * F.cuts.J) (s + y) f (m * W) ω q b) ≤ Y →
@@ -167,7 +167,7 @@ def RemoteSecure : Prop :=
     (hw : ResourceAccounting.Hardware L E) (d : RegisteredCircuit) (D : SamplingDesign (Fin d.m)) (Reg : Type)
     (session : Finset (Fin d.m) → Reg → Game Bool) (A : Spot.Sampling.ExtractionAnalysis D Reg session)
     (view : α → Bool × Finset (Fin d.m)) (c k n f ω B : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ)
-    (εks εbind : ℝ≥0∞) (audit : Fin F.n → Fin F.cuts.J → Narrowing α (Computation L E))
+    (εks εbind : ℝ≥0∞) (audit : Fin F.n → Fin F.cuts.J → Layer α (Computation L E))
     (amount : Fin F.n → Fin F.cuts.J → α → ℕ),
     F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o →
     macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y →
@@ -197,7 +197,7 @@ def RemoteRegisteredSecure : Prop :=
     (session : ∀ θ, Finset (Fin (d θ).m) → Reg θ → Game Bool)
     (A : ∀ θ, Spot.Sampling.ExtractionAnalysis (D θ) (Reg θ) (session θ))
     (view : ∀ θ, α → Bool × Finset (Fin (d θ).m)) (c k n f ω B : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ)
-    (q b o Y : ℝ) (μ εks εbind : ℝ≥0∞) (audit : Fin F.n → Fin F.cuts.J → Narrowing α (Computation L E))
+    (q b o Y : ℝ) (μ εks εbind : ℝ≥0∞) (audit : Fin F.n → Fin F.cuts.J → Layer α (Computation L E))
     (amount : Fin F.n → Fin F.cuts.J → α → ℕ),
     F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o →
     macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y →
@@ -224,7 +224,7 @@ def RemoteReleaseSecure : Prop :=
     (hw : ResourceAccounting.Hardware L E) (d : RegisteredCircuit) (D : SamplingDesign (Fin d.m)) (Reg : Type)
     (session : Finset (Fin d.m) → Reg → Game Bool) (A : Spot.Sampling.ExtractionAnalysis D Reg session)
     (view : α → Bool × Finset (Fin d.m)) (c k n f ω B : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ)
-    (εks εbind κ : ℝ≥0∞) (release : α → Prop) (audit : Fin F.n → Fin F.cuts.J → Narrowing α (Computation L E))
+    (εks εbind κ : ℝ≥0∞) (release : α → Prop) (audit : Fin F.n → Fin F.cuts.J → Layer α (Computation L E))
     (amount : Fin F.n → Fin F.cuts.J → α → ℕ),
     F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o →
     macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y →

@@ -41,10 +41,10 @@ verifier is sound for its subprotocol's claim, and it does not enforce a set tha
 theorem VerdictEnforces_nontrivial :
     (∀ σ : (Game.ret ()).Strategy, Game.prob (fun _ => True ∧ ∃ a ∈ ({()} : Finset Unit), ¬ True) (Game.ret ()) σ ≤
         ∑ _a ∈ ({()} : Finset Unit), (0 : ℝ≥0∞)) ∧
-      ¬ (Narrowing.ofClaims (fun _ : Unit => True) ({()} : Finset Unit) (fun _ _ => (∅ : Set Unit)) 0).Enforces
+      ¬ (Layer.ofClaims (fun _ : Unit => True) ({()} : Finset Unit) (fun _ _ => (∅ : Set Unit)) 0).Enforces
         (Interaction.atGame (Game.ret ()) ({()} : Finset Unit) (fun _ _ => 0) 0 (fun _ _ => ())) := by
   refine ⟨fun σ => by simp [Game.prob], fun h => ?_⟩
   have h0 := h ⟨PUnit.unit, by simp⟩
-  simp [Sound, Narrowing.ofClaims, Interaction.atGame, Interaction.run, Game.against] at h0
+  simp [Sound, Layer.ofClaims, Interaction.atGame, Interaction.run, Game.against] at h0
 
 end Verity.SecurityProofs

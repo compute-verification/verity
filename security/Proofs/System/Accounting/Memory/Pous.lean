@@ -146,7 +146,7 @@ theorem PousPooledRun (I : Interaction.{_, v} α₀ (Computation L E)) (F : Fram
     (hP : Pous.P2.Assumptions.P2RingAuditSecure D K R) (hz : 1 < z) (hδ' : 0 < δ')
     (hcount : Pous.Period.CountMeets U M δ' z) (h : PousPooledAudited I F D K R U w S verdict) :
     (⟨verdict, fun _ => RegisteredHeldAtLeastBut F ⌈S⌉₊ ((Finset.univ \ Finset.univ.image w).card + (M - 1)),
-      ENNReal.ofReal δ'⟩ : Narrowing α₀ (Computation L E)).Enforces I := by
+      ENNReal.ofReal δ'⟩ : Layer α₀ (Computation L E)).Enforces I := by
   classical
   intro P
   obtain ⟨ι, α, Ω₀, ΩW, ΩQ, iι, iα, iα', iΩ, nΩ, d, au, aud, o, τ, round, out, hat, hfix, hall⟩ := h P
@@ -183,7 +183,7 @@ theorem PousHeldRun (I : Interaction.{_, v} α₀ (Computation L E)) (F : Frame 
     (D K R : ℕ) (verdict : α₀ → Prop) (amount : α₀ → ℕ) (hP : Pous.P2.Assumptions.P2RingAuditSecure D K R)
     (h : PousAudited I F i j D K R verdict amount) :
     (⟨verdict, fun a => HeldAtLeast F i j (amount a),
-      ENNReal.ofReal ((Pous.Params.δ : ℝ) + Pous.Params.εMax.toReal)⟩ : Narrowing α₀ (Computation L E)).Enforces I :=
+      ENNReal.ofReal ((Pous.Params.δ : ℝ) + Pous.Params.εMax.toReal)⟩ : Layer α₀ (Computation L E)).Enforces I :=
   MemoryHeldRun I F i j verdict amount _ (capacityAudited_of_pous hP h)
 
 /-- **PoUS enforces the registered inputs held, over a run.** Under P2's security in the ring model at `(D, K, R)`,

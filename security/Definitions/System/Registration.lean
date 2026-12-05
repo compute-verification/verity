@@ -5,14 +5,15 @@ public import Definitions.Model.Argument
 /-!
 # Registration: θ is fixed before the run (trusted)
 
-Every other subprotocol is stated at its public parameters, and the prover chooses some of them: the registered
-information θ, with the circuit it declares. Registration is what makes those parameters. The prover sends them
-before the attester or the verifier flips a coin, and the verifier checks what was sent.
+Registration is no layer: it has no set and no error. Every layer is stated at its public parameters, and the
+prover chooses some of them: the registered information θ, the first part of the declared circuit, with the circuit
+it declares. Registration is what makes those parameters. The prover sends them before the verifier flips a coin,
+and the verifier checks what was sent.
 
 `Interaction.registerFirst` is that run: the prover sends a registration `θ`, and then the run at `θ` is played
 (`I θ`), the verifier's output the registration with that run's. A program of it is a registration with a program
 of the run at it, so the prover chooses the run it plays, and no coin is flipped before it does.
-`Narrowing.atRegistered` is a family of subprotocols, one at each registration, as one subprotocol of that run: it
+`Layer.atRegistered` is a family of subprotocols, one at each registration, as one subprotocol of that run: it
 accepts where the check `ok` of the registration passes and the subprotocol at the registration accepts, and it
 enforces that subprotocol's set.
 
@@ -48,7 +49,7 @@ def Interaction.registerFirst (I : Θ → Interaction.{u, v} α C) : Interaction
 /-- **The subprotocols at the registration**: `p θ` is the subprotocol at the registration `θ`. At the output of the
 run that registers first it accepts where the check `ok` of the registration passes and the subprotocol at it
 accepts, and it enforces that subprotocol's set, with the error `ε`. -/
-def Narrowing.atRegistered (ok : Θ → Prop) (p : Θ → Narrowing α C) (ε : ℝ≥0∞) : Narrowing (Θ × α) C :=
+def Layer.atRegistered (ok : Θ → Prop) (p : Θ → Layer α C) (ε : ℝ≥0∞) : Layer (Θ × α) C :=
   ⟨fun x => ok x.1 ∧ (p x.1).verdict x.2, fun x => (p x.1).enforced x.2, ε⟩
 
 /-- **What a subprotocol enforces at every registration, it enforces of the prover who registers first.** `I θ` is
@@ -58,8 +59,8 @@ enforce their set in the run that registers first: for every registration and ev
 the registration passing the check, while the program's circuit is outside the set at that registration with
 probability at most `ε`. -/
 def Guarantees.RegisteredFirst : Prop :=
-  ∀ {α Θ : Type} {C : Type u} (I : Θ → Interaction.{u, v} α C) (ok : Θ → Prop) (p : Θ → Narrowing α C)
+  ∀ {α Θ : Type} {C : Type u} (I : Θ → Interaction.{u, v} α C) (ok : Θ → Prop) (p : Θ → Layer α C)
     (ε : ℝ≥0∞), (∀ θ, ok θ → (p θ).Enforces (I θ)) → (∀ θ, ok θ → (p θ).error ≤ ε) →
-    (Narrowing.atRegistered ok p ε).Enforces (Interaction.registerFirst I)
+    (Layer.atRegistered ok p ε).Enforces (Interaction.registerFirst I)
 
 end Verity

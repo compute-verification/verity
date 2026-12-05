@@ -38,7 +38,7 @@ theorem Vocab.enforces (V : Vocab d α) (k : Verity.Registration.Composite) (θ 
     (c : ByteArray) (δ : ℝ≥0∞) {C : Type u} (circuit : Game.Strategy (V.game θ F c) → Exchange → C)
     (D : Subprotocol → Exchange → Set C) (hS : V.SoundnessAt k)
     (hC : Guarantees.ClaimsComputed (V.game θ F c) (subprotocols k) (V.Holds k θ F c) circuit D) :
-    (Narrowing.ofClaims (fun o => Accepts k o.sent ∧ V.Registered o.params o.files) (subprotocols k) D δ).Enforces
+    (Layer.ofClaims (fun o => Accepts k o.sent ∧ V.Registered o.params o.files) (subprotocols k) D δ).Enforces
       (Interaction.atGame (V.game θ F c) (subprotocols k) (fun a σ => V.error a θ F c σ) δ circuit) :=
   SecurityProofs.VerdictEnforces _ _ _ _ _ δ circuit D
     (fun σ => (Game.prob_mono (fun _ ho => ⟨ho.1.1, ho.1.2, ho.2⟩) _ _).trans (hS θ F c σ)) hC

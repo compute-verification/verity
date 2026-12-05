@@ -18,7 +18,8 @@ blocks (`DeclaredOutside` at some `B` of them). A sampled proof of the proof blo
 
 What the model reads of the two is `Inference` (`PolicyInference`): a block of the partition that holds none of the
 `B` proof blocks is a block of the developer's circuit, and the declared gates of the others, at most `B` blocks
-since a proof block lies inside one and at most `c` gates a block, are the gates left out.
+since a proof block lies inside one and at most `c` gates a block, are the gates left out. So the policy is a layer
+on the proof layer (`policy`), sound on it with no error (`PolicySound`).
 -/
 
 @[expose] public section
@@ -53,11 +54,19 @@ set of at most `B` of them (`DeclaredOutside`). -/
 def DeclaredBut (d : RegisteredCircuit) (B : ℕ) : Set (Computation L E) :=
   {M | ∃ S : Finset (Fin d.m), S.card ≤ B ∧ M ∈ DeclaredOutside F d S}
 
+/-- **The policy**, a layer with no rounds, on the layer that ties the declared circuit to the computation. It
+accepts where the circuit `declared a` the output holds passes the check, and its set is the computations whose
+declared gates are inference blocks but for `B c` of them. -/
+def policy (c k n B : ℕ) {α : Type} (declared : α → RegisteredCircuit) : Layer α (Computation L E) :=
+  ⟨fun a => CompliesNested c k n (declared a), fun _ => Inference F c k n (B * c), 0⟩
+
 end Slowdown.Security
 
 namespace Slowdown.Guarantees
 
 open Verity Slowdown.Security
+
+universe v
 
 /-- **A declared circuit that passes the check, computed but for `B` proof blocks, is inference blocks of the
 developer's circuit but for `B c` gates.** Where `d`'s computed gates divide into at most `n` blocks of a
@@ -68,5 +77,13 @@ each. -/
 def PolicyInference : Prop :=
   ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (c k n B : ℕ) (d : RegisteredCircuit) (M : Computation L E),
     CompliesNested c k n d → M ∈ DeclaredBut F d B → M ∈ Inference F c k n (B * c)
+
+/-- **The policy is sound on the proof layer, with no error.** Where at every output the set of the layer `proofs`
+is within `DeclaredBut F (declared a) B`, the declared gates the declared circuit's but for `B` proof blocks, the
+policy is a sound layer on it: its check reads the declared circuit alone, and `PolicyInference` gives its set. -/
+def PolicySound : Prop :=
+  ∀ {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
+    (c k n B : ℕ) (declared : α → RegisteredCircuit) (proofs : Layer α (Computation L E)),
+    (∀ a, proofs.enforced a ⊆ DeclaredBut F (declared a) B) → (policy F c k n B declared).SoundOver I [proofs]
 
 end Slowdown.Guarantees

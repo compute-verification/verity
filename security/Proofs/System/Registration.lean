@@ -54,10 +54,10 @@ accepts it and enforces every circuit: it enforces its set with no error, the ex
 the verifier accepts the program that registers it. -/
 theorem RegisteredFirst_honest :
     (∀ log : Registration, Registration.Valid digests auditor .onsite log →
-        (⟨fun _ => True, fun _ => Set.univ, 0⟩ : Narrowing Unit Unit).Enforces
+        (⟨fun _ => True, fun _ => Set.univ, 0⟩ : Layer Unit Unit).Enforces
           (Interaction.coins Unit fun _ => ())) ∧
-      (Narrowing.atRegistered (Registration.Valid digests auditor .onsite)
-        (fun _ => (⟨fun _ => True, fun _ => Set.univ, 0⟩ : Narrowing Unit Unit)) 0).verdict ([onsite], ()) :=
+      (Layer.atRegistered (Registration.Valid digests auditor .onsite)
+        (fun _ => (⟨fun _ => True, fun _ => Set.univ, 0⟩ : Layer Unit Unit)) 0).verdict ([onsite], ()) :=
   ⟨fun _ _ => (enforces_coins_iff _ _).2 (Verity.sound_of_imp _ fun _ _ => Set.mem_univ _), onsite_valid, trivial⟩
 
 /-- The run in which the verifier flips a fair coin and the prover then registers a bit, having seen it. -/
@@ -72,16 +72,16 @@ every bit `θ` the subprotocol that accepts where a fair coin lands on `θ`, and
 enforces it with error one half; and in the run where the prover registers after the coin, the subprotocols at the
 registration do not enforce their set with that error. -/
 theorem RegisteredFirst_nontrivial :
-    (∀ θ : Bool, (⟨fun ω => ω = θ, fun _ => ∅, 2⁻¹⟩ : Narrowing Bool Unit).Enforces
+    (∀ θ : Bool, (⟨fun ω => ω = θ, fun _ => ∅, 2⁻¹⟩ : Layer Bool Unit).Enforces
         (Interaction.coins Bool fun _ => ())) ∧
-      ¬ (Narrowing.atRegistered (fun _ : Bool => True)
-        (fun θ => (⟨fun ω => ω = θ, fun _ => ∅, 2⁻¹⟩ : Narrowing Bool Unit)) 2⁻¹).Enforces
+      ¬ (Layer.atRegistered (fun _ : Bool => True)
+        (fun θ => (⟨fun ω => ω = θ, fun _ => ∅, 2⁻¹⟩ : Layer Bool Unit)) 2⁻¹).Enforces
           registersLate := by
   refine ⟨fun θ => (enforces_coins_iff _ _).2 ?_, fun h => ?_⟩
   · rw [sound_flip_iff]
     cases θ <;> simp [Game.prCoin, Game.avg]
   · have h0 := h ()
-    simp [Sound, Narrowing.atRegistered, registersLate, Interaction.run, Game.against, Game.value] at h0
+    simp [Sound, Layer.atRegistered, registersLate, Interaction.run, Game.against, Game.value] at h0
     rw [ENNReal.mul_inv_cancel two_ne_zero ENNReal.ofNat_ne_top, one_mul] at h0
     exact absurd h0 (not_le_of_gt ENNReal.one_lt_two)
 

@@ -21,7 +21,7 @@ properties, never a proof. Their proofs (`security/Proofs/Properties/Verity/`) i
 | `Verity.soundness_of_subprotocols : Verity.Soundness` | `SoundnessOf` at onsite's list, from its seven targets | the same file |
 | `Verity.remote_soundness_of_subprotocols : Verity.RemoteSoundness` | `SoundnessOf` at remote's list, from two targets and the two statements on the committed files | `security/Proofs/Properties/Verity/InferenceOnly.lean` |
 | `Verity.plain_soundness_of_subprotocols : Verity.PlainSoundness` | `SoundnessOf` at remote's plain sibling's list, the rows check in v0's place, from its three targets | the same file |
-| `Verity.Vocab.enforces` | a composite's compiled verifier with `Vocab.SoundnessAt k` is one narrowing of the run (`Verity.Guarantees.VerdictEnforces`), at the sets its subprotocols' claims put what the machines computed in (`Verity.Guarantees.ClaimsComputed`, a premise) | `security/Proofs/Properties/Verity/Verdict.lean` |
+| `Verity.Vocab.enforces` | a composite's compiled verifier with `Vocab.SoundnessAt k` is one layer of the run (`Verity.Guarantees.VerdictEnforces`), at the sets its subprotocols' claims put what the machines computed in (`Verity.Guarantees.ClaimsComputed`, a premise) | `security/Proofs/Properties/Verity/Verdict.lean` |
 
 The statements are in `Soundness.lean` (this directory). **Remote's**: for any device and any names `V` the subprotocols
 define (`Vocab`), if SPOT and PoUW each meet their target at remote and the two statements on the committed files hold
