@@ -113,8 +113,8 @@ protocol or adapter imports it; `circuits/` imports nothing and `commitments/` o
 `security/` or the hardware data; inside `verity/protocols/`, flock is at the bottom, spot and recursion on it,
 spot_flock and the audits on those, and run on top; no protocol imports a configuration.
 
-`verity` is the one command: `verity check [tests|lean|circuits]`, `verity bench|demo NAME`, `verity verify proof ARGS`,
-`verity --help`.
+`verity` is the one command: `verity check [tests|lean|circuits]`, `verity bench NAME`, `verity run NAME`,
+`verity verify proof ARGS`, `verity --help`.
 
 ~~~text
 uv sync --all-packages --extra torch-cpu        # the whole workspace, editable, with CPU-only torch (GPU work: a member's `torch` extra)
