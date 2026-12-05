@@ -312,10 +312,11 @@ coverage. A deployment that runs both lists has both bounds.
   the developer, for a program of Pearl-C's machine whose tickets the audit checks and whose cost there the
   declared gates' work at the window covers, within `q` oracle calls, a bound the premise takes and no statement
   derives from the compute rate; Pearl-C's gap per coin is about that machine's programs.
-  `PoubAudited` asks for a device of PoUB's game whose ingress the links deliver, within a state on the chip, a
-  capacity of the side channels, a number of regenerations and of oracle queries that the premise takes and no
-  statement derives from the hardware. `PousRegisteredAudited` asks for a session's audits and a prover strategy
-  the device runs under PoUS's device model (`DeviceModel`: its state at each round
+  `PoubAudited` asks for a device of PoUB's game whose ingress the links deliver, which no statement derives from
+  what the machines read, within a state on the chip, a capacity of the side channels, a number of regenerations
+  and of oracle queries that the premise takes and no statement derives from the hardware; the certificate is zero
+  where those bounds reach `k b`. `PousRegisteredAudited` asks for a session's audits and a prover strategy the
+  device runs under PoUS's device model (`DeviceModel`: its state at each round
   boundary within what the capacity account holds beside the chip and the side channels, each on-time answer within
   the ring budget) and its instantiation (`Instantiates`: on a certified session the strategy answers the
   challenged blocks in the ring model), PoUS's named assumptions `pous-ring-device`, `pous-ring-speed` and
