@@ -7,12 +7,13 @@ public import Definitions.Model.Circuits
 public import Definitions.System.Proof.Spot
 public import Definitions.System.Proof.Recursion
 public import Definitions.System.Accounting.Network.Count
+public import Definitions.System.Accounting.Network.Coverage
 public import Definitions.System.Accounting.Compute.Pouw
 public import Definitions.System.Accounting.Memory.Pous
 public import Definitions.System.Accounting.Memory.Poub
 public import Definitions.System.Accounting.Memory.Wipe
 public import Definitions.System.Policy.InferenceOnly
-public import Definitions.System.Accounting.Network.Coverage
+public import Definitions.System.Registration
 
 /-!
 # An accepted run is not prohibited
@@ -45,6 +46,10 @@ place of the bits held. Their premises are what ties each subprotocol to the mac
 
 `RemoteReleaseSecure` is the first at the verdict the auditor reads in place of the audit's, an outer proof's or
 the ZK server's release (`ReleaseDeclared`), with that verdict's error added.
+
+`RemoteRegisteredSecure` is the first of the prover who registers first (`RegisteredFirst`): the declared circuit is
+the one the registration declares, which the prover chooses before any coin, and the verifier checks the
+registration.
 
 `OnsiteLogSecure` and `OnsiteWipeLogSecure` are the on-site two at the hardware description of a registration log
 (`Site.ofLog`): the coverage's verdict is the verifier's check of the log, the frame's one server is the
@@ -141,6 +146,37 @@ def RemoteSecure : Prop :=
       (fun a => I.circuit P a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         I.circuit P a ∉ TrainingCircuit F k ω q b o Y)
       (D.miss (B + 1) + εks + εbind + ∑ i, ∑ j, ENNReal.ofReal (ε i j))
+
+/-- **The remote deployment at the registration: an accepted run is no training circuit.** `RemoteSecure` of the
+prover who registers first (`Interaction.registerFirst`). The prover sends a registration `θ` before any coin, and
+`I θ` is the run at it. The declared circuit is the one the registration declares, `d θ`, and the design, the
+session and its analysis are that circuit's. The verifier checks the registration (`ok`) and the policy on the
+circuit it declares. Where at every registration that passes the check `RemoteSecure`'s premises hold of the run at
+it, and the design misses `B + 1` proof blocks with probability at most `μ`, for every registration and every
+program the verifier accepts, the registration passing the check and the amounts at least the thresholds `x_w`,
+while the program's circuit is within the compute rate of `hw`, every computed gate using at least one unit and
+reading at most `f` gates, and is a `(k, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most
+`μ + εks + εbind + ∑ ε i j`. -/
+def RemoteRegisteredSecure : Prop :=
+  ∀ {L : Type*} {E : Type} [DecidableEq L] {α Θ : Type} (I : Θ → Interaction.{_, v} α (Computation L E))
+    (ok : Θ → Prop) (F : Frame L) (hw : ResourceAccounting.Hardware L E) (d : Θ → RegisteredCircuit)
+    (D : ∀ θ, SamplingDesign (Fin (d θ).m)) (Reg : Θ → Type)
+    (session : ∀ θ, Finset (Fin (d θ).m) → Reg θ → Game Bool)
+    (A : ∀ θ, Spot.Sampling.ExtractionAnalysis (D θ) (Reg θ) (session θ))
+    (view : ∀ θ, α → Bool × Finset (Fin (d θ).m)) (c k n f ω B : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ)
+    (q b o Y : ℝ) (μ εks εbind : ℝ≥0∞) (work : Fin F.n → Fin F.cuts.J → α → Prop)
+    (amount : Fin F.n → Fin F.cuts.J → α → ℕ) (ε : Fin F.n → Fin F.cuts.J → ℝ),
+    F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o →
+    macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y →
+    (∀ θ, ok θ → (D θ).miss (B + 1) ≤ μ ∧ (A θ).KnowledgeSound (fun _ _ => εks) ∧
+      (A θ).BindSound (fun _ _ => εbind) ∧ CommittedComputed (I θ) F (d θ) (A θ) (view θ) ∧
+      ∀ i j, ComputeAudited (I θ) F i j (work i j) (amount i j) (ε i j)) →
+    ∀ P, Sound ((Interaction.registerFirst I).run P)
+      (fun x => ok x.1 ∧ ((view x.1 x.2).1 = true ∧ CompliesNested c k n (d x.1)) ∧
+        ∀ i j, work i j x.2 ∧ x_w i j ≤ amount i j x.2)
+      (fun x => (Interaction.registerFirst I).circuit P x ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
+        (Interaction.registerFirst I).circuit P x ∉ TrainingCircuit F k ω q b o Y)
+      (μ + εks + εbind + ∑ i, ∑ j, ENNReal.ofReal (ε i j))
 
 /-- **The remote deployment behind a release: an accepted run is no training circuit.** `RemoteSecure` at the
 verdict the auditor reads in place of the audit's (`ReleaseDeclared`): an outer proof's, of the audit's verifier, or

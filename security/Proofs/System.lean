@@ -15,6 +15,7 @@ public import Proofs.System.Accounting.Memory.Pous
 public import Proofs.System.Accounting.Memory.Poub
 public import Proofs.System.Accounting.Memory.Wipe
 public import Proofs.System.Policy.InferenceOnly
+public import Proofs.System.Registration
 
 /-!
 # The system: proofs

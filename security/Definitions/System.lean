@@ -12,6 +12,7 @@ public import Definitions.System.Accounting.Memory.Pous
 public import Definitions.System.Accounting.Memory.Poub
 public import Definitions.System.Accounting.Memory.Wipe
 public import Definitions.System.Policy.InferenceOnly
+public import Definitions.System.Registration
 
 /-!
 # The system (trusted)
@@ -24,7 +25,8 @@ machine learning; the bound on training that the amounts give is `Definitions.Mo
 * `Run`: a run every subprotocol accepts is no training circuit, outside their errors added, at the policy with an
   audit of work at each window (`RemoteNoTraining`) and at what each server carries in with the count at each
   window (`OnsiteNoTraining`), and the two at the subprotocols each deployment runs (`RemoteSecure`,
-  `OnsiteSecure`, and `OnsiteWipeSecure` at the wipe).
+  `OnsiteSecure`, and `OnsiteWipeSecure` at the wipe); `RemoteRegisteredSecure` is the first of the prover who
+  registers the declared circuit.
   * `Run.Verdict`: the deployment's compiled verifier, one check of everything the developer sent, as one
     narrowing: where it is sound in its game for its subprotocols' claims, and the claims are about what the
     machines computed (`ClaimsComputed`), it enforces the circuits in every subprotocol's set (`VerdictEnforces`).
@@ -54,6 +56,9 @@ machine learning; the bound on training that the amounts give is `Definitions.Mo
     and the premise that the wipe is at the machines (`WipeAtMachine`).
 * `Policy.InferenceOnly`: the policy's check of the circuit the developer declares, with no error; with
   `DeclaredBut` it gives the model's inference blocks but for `B c` gates (`PolicyInference`).
+* `Registration`: θ, with the declared circuit, is sent before any coin (`Interaction.registerFirst`), so what a
+  subprotocol enforces at every registration that passes the check, it enforces of the prover who chooses the
+  registration (`RegisteredFirst`).
 
 An application is a choice of public parameters: the subprotocols it runs with theirs, a hardware and the training
 circuits' parameters. It reads its bound and its error off `RemoteSecure` or `OnsiteSecure`, and no statement here

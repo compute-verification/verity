@@ -9,12 +9,13 @@ public import Proofs.System.Proof.Spot
 public import Proofs.System.Proof.Recursion
 public import Proofs.System.Proof.Flock
 public import Proofs.System.Accounting.Network.Count
+public import Proofs.System.Accounting.Network.Coverage
 public import Proofs.System.Accounting.Compute.Pouw
 public import Proofs.System.Accounting.Memory.Pous
 public import Proofs.System.Accounting.Memory.Poub
 public import Proofs.System.Accounting.Memory.Wipe
 public import Proofs.System.Policy.InferenceOnly
-public import Proofs.System.Accounting.Network.Coverage
+public import Proofs.System.Registration
 
 /-!
 # A run every subprotocol accepts is not prohibited: the proofs
@@ -31,7 +32,8 @@ feasible computations' bound, with what a training circuit needs outside the reg
 `RemoteSecure` is `RemoteNoTraining` at the proof layer's narrowing (`ProofsDeclared`) and PoUW's at each window
 (`ComputeWorkRun`), and `RemoteReleaseSecure` the same at the proof layer's narrowing behind the release
 (`ReleaseDeclared`); `RemoteFlockSecure` is that at Flock's session, whose knowledge error Flock's own theorem gives
-(`flock_batched_knowledgeSound`).
+(`flock_batched_knowledgeSound`). `RemoteRegisteredSecure` is `RegisteredFirst` at `RemoteSecure` at each
+registration.
 
 `OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`registeredHeld`: `MemoryRegisteredRun` where a tick
 of the run comes before the window's cut, the premise at a cut at tick 0), which with the hardware's memory bounds
@@ -138,6 +140,18 @@ theorem RemoteSecure : Guarantees.RemoteSecure := by
     (fun i j => ⟨work i j, fun a => WorkAtLeast F i j (amount i j a), ENNReal.ofReal (ε i j)⟩) amount hOn hω hq hb
     ho hY (ProofsDeclared I F d D Reg session A view B εks εbind hks hbind htie) (fun _ => subset_rfl)
     (fun i j => ComputeWorkRun I F i j (work i j) (amount i j) (ε i j) (haud i j)) (fun _ _ _ => subset_rfl) P
+
+theorem RemoteRegisteredSecure : Guarantees.RemoteRegisteredSecure := by
+  intro L E _ α Θ I ok F hw d D Reg session A view c k n f ω B x_w q b o Y μ εks εbind work amount ε hOn hω hq hb ho
+    hY h
+  exact Verity.SecurityProofs.RegisteredFirst I ok
+    (fun θ => ⟨fun a => ((view θ a).1 = true ∧ CompliesNested c k n (d θ)) ∧
+        ∀ i j, work i j a ∧ x_w i j ≤ amount i j a,
+      fun _ => {M | M ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f → M ∉ TrainingCircuit F k ω q b o Y},
+      (D θ).miss (B + 1) + εks + εbind + ∑ i, ∑ j, ENNReal.ofReal (ε i j)⟩) _
+    (fun θ hθ => RemoteSecure (I θ) F hw (d θ) (D θ) (Reg θ) (session θ) (A θ) (view θ) c k n f ω B x_w q b o Y εks
+      εbind work amount ε hOn hω hq hb ho hY (h θ hθ).2.1 (h θ hθ).2.2.1 (h θ hθ).2.2.2.1 (h θ hθ).2.2.2.2)
+    (fun θ hθ => add_le_add_left (add_le_add_left (add_le_add_left (h θ hθ).1 _) _) _)
 
 theorem RemoteReleaseSecure : Guarantees.RemoteReleaseSecure := by
   intro L E _ α I F hw d D Reg session A view c k n f ω B x_w q b o Y εks εbind κ release work amount ε hOn hω hq hb

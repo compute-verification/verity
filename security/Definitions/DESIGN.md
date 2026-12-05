@@ -73,6 +73,11 @@ program is a run of coins alone, the verifier's output and the program's circuit
 (`Interaction.AtCoins`), a guarantee at those coins for every program is the guarantee over the interaction. An
 accounting audit is stated at such coins, and `AuditOver` is `Fixed` at it.
 
+A guarantee stated at a public registration is one about the prover who chooses it (`RegisteredFirst`): the
+registration, θ with the declared circuit, is the prover's first message, sent before any coin
+(`Interaction.registerFirst`), and a subprotocol that enforces its set at every registration the check passes
+enforces it in that run. `RemoteRegisteredSecure` is it at `RemoteSecure`.
+
 Zero knowledge is a second guarantee, about the verifier's view and not about `M`. The rules leave it alone: it
 composes on its own (`Verity.ZkCompiler`, `RecZK`).
 
@@ -141,6 +146,9 @@ exhausted         a training circuit needs more work outside the declared  Train
                   circuit than the compute rate less the thresholds leave  RemoteNoTraining; RemoteSecure
 behind a release  the verdict the auditor reads stands for the audit's     ReleaseDeclared; RemoteReleaseSecure
 at Flock          the knowledge error is Flock's own theorem's             FlockDeclared; RemoteFlockSecure
+registration      the declared circuit is the one the prover registers     RegisteredFirst;
+                  before any coin, and the verifier checks the             RemoteRegisteredSecure
+                  registration
 ~~~
 
 With devices at the datacenter, a second chain, which reads no declared circuit:
@@ -235,7 +243,8 @@ the subprotocol's own guarantee. Where no proof ties a subprotocol to the machin
 | PoUB | `DeliveredAtLeast F i j x` | `MemoryDeliveredRun`; `PoubDelivered` at PoUB | `BandwidthAudited`, a premise of the same form; the links' clause, for where a link ends |
 | The network attester, its count | its record is what its links delivered (`countOn`) | assumed of the device; with the coverage's set the record bounds what entered (`DeliveredAtMost`); with no attester `CountAtCapacity` | `trusted-device` |
 | The network attester, its coverage | `EntersAttested F hw cert`: what is delivered to a server is delivered on a link with an end at an auditor's device, with no error | `CoverageEnters`, at the developer's hardware as one server; `SiteCovered` | the verifier's check of the hardware description on site (`Registration.Valid` of the log the Lean folds it from), proved; no boundary link unmediated (`Site.Mediated`), part of the verdict; the hardware's links are the description's, assumed |
-| `run`, remote | no training circuit of more than `Y` MACs | `RemoteSecure`; behind a release, `RemoteReleaseSecure`; at Flock's session behind a release, `RemoteFlockSecure` | the proof layer, the policy and PoUW at each window; `WorkWithin`, `Priced` and `FanInAtMost`, assumed; behind a release, that the released verdict is sound for the audit's |
+| Registration | at each registration `θ` the check passes, the set the subprotocol at `θ` enforces | `RegisteredFirst`, at any family of subprotocols; `RemoteRegisteredSecure` at the remote deployment's | the order alone: the registration is sent before any coin (`Interaction.registerFirst`); the check is any predicate of the registration |
+| `run`, remote | no training circuit of more than `Y` MACs | `RemoteSecure`; of the prover who registers the declared circuit, `RemoteRegisteredSecure`; behind a release, `RemoteReleaseSecure`; at Flock's session behind a release, `RemoteFlockSecure` | the proof layer, the policy and PoUW at each window; `WorkWithin`, `Priced` and `FanInAtMost`, assumed; behind a release, that the released verdict is sound for the audit's |
 | `run`, on site | the same | `OnsiteSecure` at the bits held; `OnsiteWipeSecure` at the wipe; at a registration log, the developer's hardware as one server, `OnsiteLogSecure` and `OnsiteWipeLogSecure` | PoUS and the attester at each window, with the attesters' coverage of the wires, PoUS at a cut at tick 0 a premise; `Causal`, `Boolean` and `DeliveredWithin`, assumed, and `HeldWithin` and `Frame.On` at the bits held |
 | `run`'s compiled verifier | the circuits in every subprotocol's set, at the sets its subprotocols' claims put the circuit in | `VerdictEnforces`; `Vocab.enforces` at a composite's compiled verifier | the composite's soundness in its own game (`Vocab.SoundnessAt`, from its subprotocols' targets); `ClaimsComputed`, a premise: a claim that holds of a play holds of what the machines computed |
 
@@ -246,7 +255,9 @@ while the computation is feasible and is a training circuit with probability at 
 counts on site, with the wipe's error for `ε` at the wipe. `RemoteSecure` reads the audit's own verdict;
 `RemoteReleaseSecure` reads the verdict the auditor reads in its place, an outer proof's or the ZK server's
 release, with that verdict's error `κ` added, and `RemoteFlockSecure` is it at Flock's session, where Flock's
-theorem gives the knowledge error. `OnsiteSecure` takes the coverage's narrowing at its frame; at the frame whose
+theorem gives the knowledge error. `RemoteSecure` is at a public declared circuit, and `RemoteRegisteredSecure`
+is it of the prover who registers the circuit before any coin, the verifier checking the registration and the
+policy on the circuit it declares. `OnsiteSecure` takes the coverage's narrowing at its frame; at the frame whose
 one server is the developer's leaves the log's check gives it, and `OnsiteLogSecure` and `OnsiteWipeLogSecure` take
 nothing of the coverage. A deployment that runs both lists has both bounds.
 
@@ -275,17 +286,18 @@ nothing of the coverage. A deployment that runs both lists has both bounds.
   model counts what a server carries by its gates' widths; no statement connects the two.
 - **Premises that hold together, at the deployed systems.** The deployments' premises hold together at small runs
   the verifier accepts (`Proofs/System/Run/Witness.lean`): `RemoteSecure`'s at the toy matmul's run, with an ideal
-  session that rejects a sampled incorrect proof block and an ideal audit of work; `OnsiteSecure`'s at the model's
-  witness run over two windows, with an ideal capacity audit at the second and the attester's record what its links
-  delivered; `OnsiteWipeSecure`'s at the same run and the wipe's game against its honest server, whose answers the
-  run's verdict does not read; `OnsiteLogSecure`'s and `OnsiteWipeLogSecure`'s at the example's log on site, which
-  passes the check on site, and one registered input on its host over one window, which computes nothing. Each
-  of the five fails at the verifier that accepts everything, the two at a log where the log passes the check and
-  the toy matmul runs on its host. Each tie to the machines has an instance at an ideal audit of one of these
-  runs, `CapacityAudited` and `BandwidthAudited` too, which no deployment's statement takes. None is at Flock,
-  Pearl-C or PoUS's capacity audit, so no instance shows `CommittedComputed`, `ComputeAudited` or
-  `RegisteredAudited` at a deployed argument system or audit, and the statements behind a release have no
-  instance. `Exhausted`, `InferenceBounded`, `SiteCovered`, `VerdictEnforces`, `RemoteNoTraining` and
+  session that rejects a sampled incorrect proof block and an ideal audit of work, and `RemoteRegisteredSecure`'s
+  at the same run with the example's remote log the registration; `OnsiteSecure`'s at the model's witness run over
+  two windows, with an ideal capacity audit at the second and the attester's record what its links delivered;
+  `OnsiteWipeSecure`'s at the same run and the wipe's game against its honest server, whose answers the run's
+  verdict does not read; `OnsiteLogSecure`'s and `OnsiteWipeLogSecure`'s at the example's log on site, which passes
+  the check on site, and one registered input on its host over one window, which computes nothing. Each of the six
+  fails at the verifier that accepts everything, the two at a log where the log passes the check and the toy matmul
+  runs on its host. Each tie to the machines has an instance at an ideal audit of one of these runs,
+  `CapacityAudited` and `BandwidthAudited` too, which no deployment's statement takes. None is at Flock, Pearl-C or
+  PoUS's capacity audit, so no instance shows `CommittedComputed`, `ComputeAudited` or `RegisteredAudited` at a
+  deployed argument system or audit, and the statements behind a release have no instance. `Exhausted`,
+  `InferenceBounded`, `SiteCovered`, `RegisteredFirst`, `VerdictEnforces`, `RemoteNoTraining` and
   `OnsiteNoTraining` have their witnesses; the other lemmas between have none.
 - **Flock's two errors as numbers.** `FlockDeclared` takes a bound on Flock's knowledge term at every state of the
   developer and a binding error. The first holds a collision finder's advantage and the second is named; no
@@ -314,8 +326,16 @@ nothing of the coverage. A deployment that runs both lists has both bounds.
   from the registration log (`Site.ofLog`). `CoverageEnters` takes a hardware whose links are the description's. No
   statement builds the rest of it (compute, memory, latencies, capacities, `Frame.On`) from the description, and
   that the machines have no link it lacks is assumed with `DeliveredWithin`.
-- **Registration's other facts.** `Verity.Guarantees.RegistrationSound`, that a log the check accepts holds every
-  registered fact of its view, is not proved. `SiteCovered` proves the part the argument reads.
+- **What registration's check gives.** `RegisteredFirst` takes the check as any predicate of the registration and
+  the declared circuit as any function of it. That the tree's check of the log (`Registration.Valid`) makes the
+  log's θ and its declared circuit the ones the statements read is `Verity.Guarantees.RegistrationSound`, that a
+  log the check accepts holds every registered fact of its view, which is not proved. `SiteCovered` proves the part
+  the coverage reads.
+- **Registration in the other deployments' statements.** `RemoteRegisteredSecure` is `RemoteSecure` alone at the
+  registration. The statements behind a release and on site are at public parameters: `RegisteredFirst` applies to
+  each as it stands, and none is stated at it. On site the statements read no declared circuit; what they read of
+  the registration is the registered inputs, which are a mark on the computation's gates
+  (`Computation.registered`), and no statement says the gates so marked hold θ's values.
 - **An attester's guarantee.** That an attester enforces its record is assumed (`trusted-device`), not derived from
   its program.
 - **PoUB against training.** `DeliveredAtLeast` is enforced and no training lemma reads it: `OutsideBounded` gives

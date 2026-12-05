@@ -6,9 +6,9 @@ public import Proofs.Pous.StreamedWipe.Honest
 /-!
 # The deployments' witnesses
 
-`RemoteSecure`, `OnsiteSecure`, `OnsiteWipeSecure`, `OnsiteLogSecure` and `OnsiteWipeLogSecure` each have an honest
-lemma, their premises holding together at a run the verifier accepts and whose circuit is feasible, and a nontrivial
-one, the statement failing at the verifier that accepts everything.
+`RemoteSecure`, `RemoteRegisteredSecure`, `OnsiteSecure`, `OnsiteWipeSecure`, `OnsiteLogSecure` and
+`OnsiteWipeLogSecure` each have an honest lemma, their premises holding together at a run the verifier accepts and
+whose circuit is feasible, and a nontrivial one, the statement failing at the verifier that accepts everything.
 
 * `RemoteSecure_honest` is at the toy matmul's run (`ToyRun`). The audit samples every proof block of the toy
   (`toyDesign`) and its session is ideal: the developer registers the proof blocks its transcript has incorrect and
@@ -16,6 +16,8 @@ one, the statement failing at the verifier that accepts everything.
   compute audit is ideal too: it accepts where the account does two units of work in the window on the schedule
   the run induces (`toyJoint`, `toyAudited`). The one program registers no proof block and computes the toy with
   every gate declared (`toyAudit`).
+* `RemoteRegisteredSecure_honest` is at the same run at every registration, the registration a log and its check
+  the remote check, which the example's remote log passes (`Verity.Registration.Example.remote`).
 * `OnsiteSecure_honest` is at the model's witness run over two windows of one tick (`frame2`), the server's input
   registered (`kept`). The other end of the server's one link is the auditor's device. At the first window's cut,
   tick 0, the capacity audit's premise is that it enforces the registered inputs held; at the second's the run is
@@ -217,6 +219,51 @@ theorem RemoteSecure_nontrivial :
       ToyRun.computation ∅ ∈ TrainingCircuit ToyRun.frame 2 2 1 1 1 1 :=
     ⟨⟨⟨toyRun_workWithin ∅, fun _ _ => le_rfl⟩, toyRun_fanIn _⟩, toyRun_training _⟩
   simp [Verity.Sound, Interaction.run, Game.against, toyDesign_miss, hbad.1, hbad.2] at h
+
+/-- **`RemoteRegisteredSecure`'s honest lemma**: its premises hold together at a registration the verifier
+accepts. The registration is a log and its check the remote check; at every log the run is `toyAudit` and the
+declared circuit the toy. At every log that passes the check `RemoteSecure`'s premises hold as in
+`RemoteSecure_honest`, the design missing no proof block; the verifier accepts the program that registers the
+example's remote log, which passes the check; and the program's circuit is within the compute rate, every computed
+gate using one unit and reading at most two gates. -/
+theorem RemoteRegisteredSecure_honest :
+    (∀ log : Registration, Registration.Valid digests auditor .remote log →
+        toyDesign.miss (0 + 1) ≤ 0 ∧ toyAnalysis.KnowledgeSound (fun _ _ => 0) ∧
+          toyAnalysis.BindSound (fun _ _ => 0) ∧
+          CommittedComputed toyAudit ToyRun.frame Toy.d toyAnalysis Prod.fst ∧
+          ∀ i j, ComputeAudited toyAudit ToyRun.frame i j (fun a => a.2 = true) (fun _ => 2) 0) ∧
+      Game.value (fun x => ¬ (Registration.Valid digests auditor .remote x.1 ∧
+        (x.2.1.1 = true ∧ CompliesNested 1 2 5 Toy.d) ∧
+          ∀ (_ : Fin ToyRun.frame.n) (_ : Fin ToyRun.frame.cuts.J), x.2.2 = true ∧ 2 ≤ 2))
+        ((Interaction.registerFirst fun _ : Registration => toyAudit).run ⟨[remote], ()⟩) = 0 ∧
+      ∀ x, (Interaction.registerFirst fun _ : Registration => toyAudit).circuit ⟨[remote], ()⟩ x ∈
+        WorkWithin toyHardware ∩ Priced ∩ FanInAtMost 2 := by
+  obtain ⟨-, -, hks, hbind, hcom, haud, hacc, hfeas⟩ := RemoteSecure_honest
+  refine ⟨fun _ _ => ⟨toyDesign_miss.le, hks, hbind, hcom, haud⟩, ?_, fun x => hfeas x.2⟩
+  exact (Interaction.value_registerFirst (fun _ : Registration => toyAudit) ⟨[remote], ()⟩ _).trans
+    (le_antisymm ((Game.value_mono (fun a ha hx => ha ⟨remote_valid, hx⟩) _).trans hacc.le) zero_le)
+
+/-- **`RemoteRegisteredSecure` at the verifier that accepts every run fails.** At the thresholds of
+`RemoteSecure_nontrivial`, where the bound is at most one MAC: the program that registers the example's remote
+log, which passes the check, and computes the toy with no gate declared is feasible and a training circuit of more
+than one MAC, so accepting it at the registration's check alone is not sound at the statement's error. -/
+theorem RemoteRegisteredSecure_nontrivial :
+    Registration.Valid digests auditor .remote [remote] ∧
+      ¬ Sound ((Interaction.registerFirst fun _ : Registration => idle (ToyRun.computation ∅)).run ⟨[remote], ()⟩)
+        (fun x => Registration.Valid digests auditor .remote x.1)
+        (fun x =>
+          (Interaction.registerFirst fun _ : Registration => idle (ToyRun.computation ∅)).circuit ⟨[remote], ()⟩ x ∈
+              WorkWithin toyHardware ∩ Priced ∩ FanInAtMost 2 →
+            (Interaction.registerFirst fun _ : Registration => idle (ToyRun.computation ∅)).circuit
+              ⟨[remote], ()⟩ x ∉ TrainingCircuit ToyRun.frame 2 2 1 1 1 1)
+        (0 + 0 + 0 + ∑ _ : Fin ToyRun.frame.n, ∑ _ : Fin ToyRun.frame.cuts.J, ENNReal.ofReal 0) := by
+  refine ⟨remote_valid, fun h => RemoteSecure_nontrivial.2 ?_⟩
+  have h' := (Interaction.value_registerFirst (fun _ : Registration => idle (ToyRun.computation ∅))
+    ⟨[remote], ()⟩ _).symm.trans_le h
+  have hm : toyDesign.miss (0 + 1) = 0 := toyDesign_miss
+  change Game.value _ _ ≤ _
+  rw [hm]
+  exact (Game.value_mono (fun a ha => ⟨remote_valid, ha.2⟩) _).trans h'
 
 /-- Two windows of one tick each. -/
 abbrev cuts2 : Cuts 2 := ⟨2, fun j => j.val, fun _ _ h => h, rfl, rfl⟩
