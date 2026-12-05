@@ -375,34 +375,64 @@ theorem MemoryAccounted : Guarantees.MemoryAccounted := by
   exact carried_le_held _ _ _ _
     (OutsideBounded (F.held i j) Computation.registered _ x_s ⟨held_atMost hw (hOn i) _ hMem, hx⟩)
 
-theorem ReadsAccounted : Guarantees.ReadsAccounted := by
+theorem ReadsAccountedBut : Guarantees.ReadsAccountedBut := by
   classical
-  intro L E _ F hw s y M hC hB hs hy
+  intro L E _ F hw s y W bad M hC hB hs hy hW
   have hwin : ∀ i j, M.window F i j ⊆ M.run.A.region (univ.biUnion F.server) (Set.Iio F.t) := fun i j =>
     region_subset M.run.A (subset_biUnion_of_mem F.server (mem_univ i)) fun t ht =>
       Set.mem_Iio.2 (ht.2.trans_le ((F.cuts.mono (Fin.le_last _)).trans F.cuts.last.le))
-  refine ⟨F.n * F.cuts.J, le_rfl,
-    fun u => M.window F (finProdFinEquiv.symm u).1 (finProdFinEquiv.symm u).2, fun u v huv => ?_, fun g hg => ?_,
-    ?_, fun u => ?_⟩
-  · refine disjoint_left.2 fun g hgu hgv => huv (finProdFinEquiv.symm.injective (Prod.ext ?_ ?_))
+  obtain ⟨Q, hbad, hgood⟩ : ∃ Q : Fin (F.n * F.cuts.J) → Finset (Fin (M.circuit F).D.N),
+      (∀ u, finProdFinEquiv.symm u ∈ bad → Q u = ∅) ∧ ∀ u, finProdFinEquiv.symm u ∉ bad →
+        Q u = M.window F (finProdFinEquiv.symm u).1 (finProdFinEquiv.symm u).2 :=
+    ⟨fun u => if finProdFinEquiv.symm u ∈ bad then ∅ else
+      M.window F (finProdFinEquiv.symm u).1 (finProdFinEquiv.symm u).2,
+      fun u hu => by simp only [hu, ↓reduceIte], fun u hu => by simp only [hu, ↓reduceIte]; rfl⟩
+  refine ⟨F.n * F.cuts.J, le_rfl, Q, fun u v huv => ?_, fun g hg => ?_, ?_, fun u => ?_⟩
+  · by_cases hu : finProdFinEquiv.symm u ∈ bad
+    · rw [hbad u hu]
+      exact disjoint_empty_left _
+    by_cases hv : finProdFinEquiv.symm v ∈ bad
+    · rw [hbad v hv]
+      exact disjoint_empty_right _
+    rw [hgood u hu, hgood v hv]
+    refine disjoint_left.2 fun g hgu hgv => huv (finProdFinEquiv.symm.injective (Prod.ext ?_ ?_))
     · by_contra hne
       exact disjoint_left.1 (F.disjoint _ _ hne) ((mem_region M.run.A).1 hgu).2.1 ((mem_region M.run.A).1 hgv).2.1
     · exact cuts_eq_of_mem F.cuts ((mem_region M.run.A).1 hgu).2.2 ((mem_region M.run.A).1 hgv).2.2
   · obtain ⟨u, -, hgu⟩ := mem_biUnion.1 hg
+    by_cases hu : finProdFinEquiv.symm u ∈ bad
+    · rw [hbad u hu] at hgu
+      exact absurd hgu (notMem_empty g)
+    rw [hgood u hu] at hgu
     refine mem_filter.2 ⟨mem_univ _, ?_⟩
     exact (cut_isInput_of_mem M.run.A (hwin _ _ hgu)).trans ((mem_region M.run.A).1 hgu).1
-  · refine (card_eq_zero.2 (sdiff_eq_empty_iff_subset.2 fun g hgc => ?_)).le
-    have hin : g ∈ M.run.A.region (univ.biUnion F.server) (Set.Iio F.t) := by
-      by_contra hno
-      have : (M.circuit F).D.isInput g = true := cut_isInput_of_not_mem M.run.A hno
-      simp [Circuit.computed, this] at hgc
-    obtain ⟨hcomp, hxg, htg⟩ := (mem_region M.run.A).1 hin
-    obtain ⟨i, -, hi⟩ := mem_biUnion.1 hxg
-    obtain ⟨j, hj⟩ := cuts_exists_mem F.cuts (Set.mem_Iio.1 htg)
-    refine mem_biUnion.2 ⟨finProdFinEquiv (i, j), mem_univ _, ?_⟩
-    rw [Equiv.symm_apply_apply]
-    exact (mem_region M.run.A).2 ⟨hcomp, hi, hj⟩
-  · set i := (finProdFinEquiv.symm u).1
+  · have hsub : (M.circuit F).D.computed \ univ.biUnion Q ⊆ bad.biUnion fun w => M.window F w.1 w.2 := by
+      intro g hg
+      obtain ⟨hgc, hgn⟩ := mem_sdiff.1 hg
+      have hin : g ∈ M.run.A.region (univ.biUnion F.server) (Set.Iio F.t) := by
+        by_contra hno
+        have : (M.circuit F).D.isInput g = true := cut_isInput_of_not_mem M.run.A hno
+        simp [Circuit.computed, this] at hgc
+      obtain ⟨hcomp, hxg, htg⟩ := (mem_region M.run.A).1 hin
+      obtain ⟨i, -, hi⟩ := mem_biUnion.1 hxg
+      obtain ⟨j, hj⟩ := cuts_exists_mem F.cuts (Set.mem_Iio.1 htg)
+      have hgw : g ∈ M.window F i j := (mem_region M.run.A).2 ⟨hcomp, hi, hj⟩
+      by_cases hb : (i, j) ∈ bad
+      · exact mem_biUnion.2 ⟨(i, j), hb, hgw⟩
+      · refine absurd (mem_biUnion.2 ⟨finProdFinEquiv (i, j), mem_univ _, ?_⟩) hgn
+        rw [hgood _ (by rwa [Equiv.symm_apply_apply]), Equiv.symm_apply_apply]
+        exact hgw
+    calc _ ≤ (bad.biUnion fun w => M.window F w.1 w.2).card := card_le_card hsub
+      _ ≤ ∑ w ∈ bad, (M.window F w.1 w.2).card := card_biUnion_le
+      _ ≤ ∑ _w ∈ bad, W := sum_le_sum fun w hw => hW w.1 w.2 hw
+      _ = bad.card * W := by simp
+  · by_cases hu : finProdFinEquiv.symm u ∈ bad
+    · rw [hbad u hu]
+      simp [RegisteredCircuit.unregistered, Circuit.into]
+    rw [hgood u hu]
+    have hs := hs _ _ hu
+    have hy := hy _ _ hu
+    set i := (finProdFinEquiv.symm u).1
     set j := (finProdFinEquiv.symm u).2
     have hsub : (M.circuit F).unregistered (M.window F i j) ⊆ M.run.A.into (M.window F i j) ∩ M.registeredᶜ := by
       intro a ha
@@ -413,13 +443,33 @@ theorem ReadsAccounted : Guarantees.ReadsAccounted := by
       exact mem_inter.2 ⟨hin', mem_compl.2 hθ⟩
     have hread : M.run.A.width (((M.run.A.into (M.window F i j)).filter fun g => M.run.A.x g ∉ F.server i) ∩
         M.registeredᶜ) ≤ y :=
-      (reads_le_delivered M.run.A (F.server i) _ _ _).trans ((used_delivered _ _ _ M _).ge.trans (hy i j))
+      (reads_le_delivered M.run.A (F.server i) _ _ _).trans ((used_delivered _ _ _ M _).ge.trans hy)
     calc ((M.circuit F).unregistered (M.window F i j)).card
         ≤ (M.run.A.into (M.window F i j) ∩ M.registeredᶜ).card := card_le_card hsub
       _ ≤ M.run.A.width (M.run.A.into (M.window F i j) ∩ M.registeredᶜ) :=
           (card_eq_sum_ones _).trans_le (sum_le_sum fun g _ => (hB.one_bit g).ge)
       _ ≤ s + y := (width_into_region_inter_le_boundary M.run.A (F.server i) _ _ _
-          (forward_of_causal M.run.A hC _)).trans (Nat.add_le_add (hs i j) hread)
+          (forward_of_causal M.run.A hC _)).trans (Nat.add_le_add hs hread)
+
+theorem ReadsAccounted : Guarantees.ReadsAccounted := by
+  intro L E _ F hw s y M hC hB hs hy
+  simpa using ReadsAccountedBut F hw s y 0 ∅ M hC hB (fun i j _ => hs i j) (fun i j _ => hy i j)
+    fun _ _ h => absurd h (notMem_empty _)
+
+/-- A window's computed gates number at most its server's compute over its ticks, where the computation is within
+the compute rate and every computed gate uses at least one unit. -/
+theorem window_card_le {L E : Type*} [DecidableEq L] (F : Frame L) (hw : Hardware L E) (hOn : F.On hw)
+    {M : Computation L E} (hW : M ∈ WorkWithin hw) (hP : M ∈ Priced) (i : Fin F.n) (j : Fin F.cuts.J) :
+    (M.window F i j).card ≤ hw.compute (F.server i) * F.len j :=
+  calc (M.window F i j).card = ∑ _g ∈ M.window F i j, 1 := by simp
+    _ ≤ ∑ g ∈ M.window F i j, M.usage.π g := sum_le_sum fun g hg => hP g ((mem_region M.run.A).1 hg).1
+    _ ≤ hw.compute (F.server i) * F.len j := hW (F.server i) (hOn i) _ _
+
+/-- More gates may be in no block. -/
+theorem inBlocks_mono {L E : Type*} [DecidableEq L] (F : Frame L) {k n U U' : ℕ} (h : U ≤ U')
+    {M : Computation L E} (hM : M ∈ InBlocks F k n U) : M ∈ InBlocks F k n U' := by
+  obtain ⟨B, hB, Q, hd, hsub, hcard, hk⟩ := hM
+  exact ⟨B, hB, Q, hd, hsub, hcard.trans h, hk⟩
 
 theorem TrainingNeedsReads : Guarantees.TrainingNeedsReads := by
   intro L E _ F hw ω s y q b o Y hω hq hb ho hY M hM
