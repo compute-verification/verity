@@ -40,14 +40,16 @@ accounts for what the servers carry in at all but `m` windows: those windows' ga
 number is what the compute rate allows, so it reads the compute rate and the fan-in too.
 
 `RemoteSecure` and `OnsiteSecure` are the two at the subprotocols a deployment runs, one statement for each list
-`run` accepts: the proof layer (`ProofsDeclared`), the policy and PoUW (`ComputeWorkRun`) with no device at the
-datacenter; PoUS (`RegisteredHeldAudited`) and the network attester, its coverage of the wires (`coverage`) and
-its count on them (`countOn`), with devices there. `OnsiteWipeSecure` is the second at the wipe (`WipeCarried`) in
-place of the bits held. Their premises are what ties each subprotocol to the machines and, on site at a cut at tick
-0, which the run's capacity audit cannot come before, that PoUS's audit enforces the registered inputs held.
+`run` accepts: the proof layer (`ProofsDeclared`), the policy and an audit of work at each window (PoUW's is
+`PouwWorkRun`) with no device at the datacenter; PoUS (`RegisteredHeldAudited`) and the network attester, its
+coverage of the wires (`coverage`) and its count on them (`countOn`), with devices there. `OnsiteWipeSecure` is
+the second at the wipe (`WipeCarried`) in place of the bits held. Their premises are what ties each subprotocol to
+the machines and, on site at a cut at tick 0, which the run's capacity audit cannot come before, that PoUS's audit
+enforces the registered inputs held.
 
 `RemoteReleaseSecure` is the first at the verdict the auditor reads in place of the audit's, an outer proof's or
-the ZK server's release (`ReleaseDeclared`), with that verdict's error added.
+the ZK server's release (`ReleaseDeclared`), with that verdict's error added. Its premise, that the verdict stands
+for the audit's (`ReleaseStands`), no statement derives.
 
 `RemoteRegisteredSecure` is the first of the prover who registers first (`RegisteredFirst`): the declared circuit is
 the one the registration declares, which the prover chooses before any coin, and the verifier checks the
@@ -155,27 +157,28 @@ policy and PoUW, and the statement is `RemoteNoTraining` at them. The declared c
 layer is the sampled audit of `d`'s proof blocks under the design `D`, knowledge sound and binding with errors
 `εks` and `εbind`, where what it commits is what the machines computed (`CommittedComputed`); the policy's check is
 that `d` divides into at most `n` blocks of a `(c, k)`-partition that its proof blocks lie inside
-(`CompliesNested`); and at each window `(i, j)` the run is audited for work (`ComputeAudited`) with verdict
-`work i j`, amount `amount i j` and error `ε i j`. For every program the verifier accepts, the amounts at least the
+(`CompliesNested`); and at each window `(i, j)` an audit `audit i j` enforces that the declared gates do at least
+`amount i j a` work (PoUW's is `PouwWorkRun`). For every program the verifier accepts, the amounts at least the
 thresholds `x_w`, while the program's circuit is within the compute rate of `hw`, every computed gate using at
 least one unit and reading at most `f` gates, and is a `(k, q, ω, b)`-training circuit of more than `Y` MACs, with
-probability at most `miss(B + 1) + εks + εbind + ∑ ε i j`. -/
+probability at most `miss(B + 1) + εks + εbind` and the audits' errors added. -/
 def RemoteSecure : Prop :=
   ∀ {L : Type*} {E : Type} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
     (hw : ResourceAccounting.Hardware L E) (d : RegisteredCircuit) (D : SamplingDesign (Fin d.m)) (Reg : Type)
     (session : Finset (Fin d.m) → Reg → Game Bool) (A : Spot.Sampling.ExtractionAnalysis D Reg session)
     (view : α → Bool × Finset (Fin d.m)) (c k n f ω B : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ)
-    (εks εbind : ℝ≥0∞) (work : Fin F.n → Fin F.cuts.J → α → Prop) (amount : Fin F.n → Fin F.cuts.J → α → ℕ)
-    (ε : Fin F.n → Fin F.cuts.J → ℝ),
+    (εks εbind : ℝ≥0∞) (audit : Fin F.n → Fin F.cuts.J → Narrowing α (Computation L E))
+    (amount : Fin F.n → Fin F.cuts.J → α → ℕ),
     F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o →
     macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y →
     A.KnowledgeSound (fun _ _ => εks) → A.BindSound (fun _ _ => εbind) → CommittedComputed I F d A view →
-    (∀ i j, ComputeAudited I F i j (work i j) (amount i j) (ε i j)) →
+    (∀ i j, (audit i j).Enforces I) → (∀ i j a, (audit i j).enforced a ⊆ WorkAtLeast F i j (amount i j a)) →
     ∀ P, Sound (I.run P)
-      (fun a => ((view a).1 = true ∧ CompliesNested c k n d) ∧ ∀ i j, work i j a ∧ x_w i j ≤ amount i j a)
+      (fun a => ((view a).1 = true ∧ CompliesNested c k n d) ∧
+        ∀ i j, (audit i j).verdict a ∧ x_w i j ≤ amount i j a)
       (fun a => I.circuit P a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         I.circuit P a ∉ TrainingCircuit F k ω q b o Y)
-      (D.miss (B + 1) + εks + εbind + ∑ i, ∑ j, ENNReal.ofReal (ε i j))
+      (D.miss (B + 1) + εks + εbind + ∑ i, ∑ j, (audit i j).error)
 
 /-- **The remote deployment at the registration: an accepted run is no training circuit.** `RemoteSecure` of the
 prover who registers first (`Interaction.registerFirst`). The prover sends a registration `θ` before any coin, and
@@ -186,7 +189,7 @@ it, and the design misses `B + 1` proof blocks with probability at most `μ`, fo
 program the verifier accepts, the registration passing the check and the amounts at least the thresholds `x_w`,
 while the program's circuit is within the compute rate of `hw`, every computed gate using at least one unit and
 reading at most `f` gates, and is a `(k, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most
-`μ + εks + εbind + ∑ ε i j`. -/
+`μ + εks + εbind` and the audits' errors added. -/
 def RemoteRegisteredSecure : Prop :=
   ∀ {L : Type*} {E : Type} [DecidableEq L] {α Θ : Type} (I : Θ → Interaction.{_, v} α (Computation L E))
     (ok : Θ → Prop) (F : Frame L) (hw : ResourceAccounting.Hardware L E) (d : Θ → RegisteredCircuit)
@@ -194,44 +197,45 @@ def RemoteRegisteredSecure : Prop :=
     (session : ∀ θ, Finset (Fin (d θ).m) → Reg θ → Game Bool)
     (A : ∀ θ, Spot.Sampling.ExtractionAnalysis (D θ) (Reg θ) (session θ))
     (view : ∀ θ, α → Bool × Finset (Fin (d θ).m)) (c k n f ω B : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ)
-    (q b o Y : ℝ) (μ εks εbind : ℝ≥0∞) (work : Fin F.n → Fin F.cuts.J → α → Prop)
-    (amount : Fin F.n → Fin F.cuts.J → α → ℕ) (ε : Fin F.n → Fin F.cuts.J → ℝ),
+    (q b o Y : ℝ) (μ εks εbind : ℝ≥0∞) (audit : Fin F.n → Fin F.cuts.J → Narrowing α (Computation L E))
+    (amount : Fin F.n → Fin F.cuts.J → α → ℕ),
     F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o →
     macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y →
     (∀ θ, ok θ → (D θ).miss (B + 1) ≤ μ ∧ (A θ).KnowledgeSound (fun _ _ => εks) ∧
       (A θ).BindSound (fun _ _ => εbind) ∧ CommittedComputed (I θ) F (d θ) (A θ) (view θ) ∧
-      ∀ i j, ComputeAudited (I θ) F i j (work i j) (amount i j) (ε i j)) →
+      ∀ i j, (audit i j).Enforces (I θ)) →
+    (∀ i j a, (audit i j).enforced a ⊆ WorkAtLeast F i j (amount i j a)) →
     ∀ P, Sound ((Interaction.registerFirst I).run P)
       (fun x => ok x.1 ∧ ((view x.1 x.2).1 = true ∧ CompliesNested c k n (d x.1)) ∧
-        ∀ i j, work i j x.2 ∧ x_w i j ≤ amount i j x.2)
+        ∀ i j, (audit i j).verdict x.2 ∧ x_w i j ≤ amount i j x.2)
       (fun x => (Interaction.registerFirst I).circuit P x ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         (Interaction.registerFirst I).circuit P x ∉ TrainingCircuit F k ω q b o Y)
-      (μ + εks + εbind + ∑ i, ∑ j, ENNReal.ofReal (ε i j))
+      (μ + εks + εbind + ∑ i, ∑ j, (audit i j).error)
 
 /-- **The remote deployment behind a release: an accepted run is no training circuit.** `RemoteSecure` at the
 verdict the auditor reads in place of the audit's (`ReleaseDeclared`): an outer proof's, of the audit's verifier, or
-the ZK server's release. Where against every program `release` is sound for the audit's verdict with error `κ`,
+the ZK server's release. Where `release` stands for the audit's verdict with error `κ` (`ReleaseStands`),
 for every program the verifier accepts at `release`, the amounts at least the thresholds `x_w`, while the program's
 circuit is within the compute rate of `hw`, every computed gate using at least one unit and reading at most `f`
 gates, and is a `(k, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most
-`κ + miss(B + 1) + εks + εbind + ∑ ε i j`. -/
+`κ + miss(B + 1) + εks + εbind` and the audits' errors added. -/
 def RemoteReleaseSecure : Prop :=
   ∀ {L : Type*} {E : Type} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
     (hw : ResourceAccounting.Hardware L E) (d : RegisteredCircuit) (D : SamplingDesign (Fin d.m)) (Reg : Type)
     (session : Finset (Fin d.m) → Reg → Game Bool) (A : Spot.Sampling.ExtractionAnalysis D Reg session)
     (view : α → Bool × Finset (Fin d.m)) (c k n f ω B : ℕ) (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ)
-    (εks εbind κ : ℝ≥0∞) (release : α → Prop) (work : Fin F.n → Fin F.cuts.J → α → Prop)
-    (amount : Fin F.n → Fin F.cuts.J → α → ℕ) (ε : Fin F.n → Fin F.cuts.J → ℝ),
+    (εks εbind κ : ℝ≥0∞) (release : α → Prop) (audit : Fin F.n → Fin F.cuts.J → Narrowing α (Computation L E))
+    (amount : Fin F.n → Fin F.cuts.J → α → ℕ),
     F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o →
     macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y →
     A.KnowledgeSound (fun _ _ => εks) → A.BindSound (fun _ _ => εbind) → CommittedComputed I F d A view →
-    (∀ P, Sound (I.run P) release (fun a => (view a).1 = true) κ) →
-    (∀ i j, ComputeAudited I F i j (work i j) (amount i j) (ε i j)) →
+    ReleaseStands I release view κ →
+    (∀ i j, (audit i j).Enforces I) → (∀ i j a, (audit i j).enforced a ⊆ WorkAtLeast F i j (amount i j a)) →
     ∀ P, Sound (I.run P)
-      (fun a => (release a ∧ CompliesNested c k n d) ∧ ∀ i j, work i j a ∧ x_w i j ≤ amount i j a)
+      (fun a => (release a ∧ CompliesNested c k n d) ∧ ∀ i j, (audit i j).verdict a ∧ x_w i j ≤ amount i j a)
       (fun a => I.circuit P a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
         I.circuit P a ∉ TrainingCircuit F k ω q b o Y)
-      (κ + (D.miss (B + 1) + εks + εbind) + ∑ i, ∑ j, ENNReal.ofReal (ε i j))
+      (κ + (D.miss (B + 1) + εks + εbind) + ∑ i, ∑ j, (audit i j).error)
 
 /-- **The on-site deployment: an accepted run is no training circuit.** The subprotocols are PoUS and the network
 attester at each window, with the attesters' coverage of the wires, and the statement is `OnsiteNoTraining` at
@@ -279,8 +283,8 @@ def OnsiteWipeSecure : Prop :=
   ∀ {L : Type*} {E : Type} [Fintype E] [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E))
     (F : Frame L) (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (ω s y : ℕ) (q b o Y : ℝ)
     (covered : α → Prop) (memory network : Fin F.n → Fin F.cuts.J → α → Prop)
-    (count : Fin F.n → Fin F.cuts.J → α → ℕ) (N kc bl qp M Eg κ g : ℕ) (prf : Bits κ → Fin N → Bits bl)
-    (adv : ℝ≥0∞) (δ : Fin F.n → Fin F.cuts.J → ℝ≥0∞),
+    (count : Fin F.n → Fin F.cuts.J → α → ℕ) (N kc bl qp M Eg κ g : ℕ) [NeZero N]
+    (prf : Bits κ → Fin N → Bits bl) (adv : ℝ≥0∞) (δ : Fin F.n → Fin F.cuts.J → ℝ≥0∞),
     0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y →
     (coverage F hw cert covered).Enforces I →
     (∀ i j, WipeAtMachine I F i j (memory i j) s (q := qp) (M := M) (Eg := Eg) (k := kc) prf adv) →
@@ -333,7 +337,7 @@ def OnsiteWipeLogSecure : Prop :=
     (cuts : ResourceAccounting.Cuts t)
     (I : Interaction.{_, v} α (Computation String (Fin (Site.ofLog log).links.length)))
     (hw : ResourceAccounting.Hardware String (Fin (Site.ofLog log).links.length)) (ω s y : ℕ) (q b o Y : ℝ)
-    (memory network : Fin cuts.J → α → Prop) (count : Fin cuts.J → α → ℕ) (N kc bl qp M Eg κ g : ℕ)
+    (memory network : Fin cuts.J → α → Prop) (count : Fin cuts.J → α → ℕ) (N kc bl qp M Eg κ g : ℕ) [NeZero N]
     (prf : Bits κ → Fin N → Bits bl) (adv : ℝ≥0∞) (δ : Fin cuts.J → ℝ≥0∞),
     hw.ends = (Site.ofLog log).linkEnds →
     0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound cuts.J (s + y) ω q b o 0 ≤ Y →

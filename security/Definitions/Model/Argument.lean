@@ -38,6 +38,11 @@ verifier's output a function of them (`Interaction.AtCoins`), and a guarantee at
 one over the run. So a subprotocol stated for a developer fixed before the coins is stated for the run, its verdict
 the verifier's.
 
+A subprotocol's own guarantee is stated in a game of its own, about a prover of that game. It reaches the run by
+one premise, the subprotocol's tie (`Interaction.Plays`): the run is that game, and the program's circuit is in a
+set of circuits the game fixes at its prover and outcome. With the tie the game's guarantee is the subprotocol's
+over the run (`Guarantees.Played`).
+
 The argument is `Guarantees.Argument`, the protocol's soundness: where a subprotocol enforces its set and no feasible
 circuit in it is prohibited, the verifier accepts while the developer's circuit is feasible and prohibited with
 probability at most the error.
@@ -56,7 +61,7 @@ namespace Verity
 
 open scoped ENNReal
 
-universe u v
+universe u v w
 
 /-- **The game against a strategy**: `g` with the messages of `s` played, a game of the coins alone. -/
 def Game.against {α : Type} : (g : Game α) → g.Strategy → Game α
@@ -91,6 +96,18 @@ abbrev coins (Ω : Type) [Fintype Ω] [Nonempty Ω] (world : Ω → C) : Interac
 the output is as likely over the run as over a uniform `ω`. -/
 def AtCoins (I : Interaction.{u, v} α C) (P : I.Program) {Ω : Type} [Fintype Ω] [Nonempty Ω] (out : Ω → α) : Prop :=
   ∀ Ev : α → Prop, Game.value Ev (I.run P) = Game.value (fun ω => Ev (out ω)) (Game.draw Ω)
+
+/-- **The run is a subprotocol's own game, its circuit in the set that game fixes** (a tie). `G` is the
+subprotocol's game, `strat A` the messages its prover `A` sends, and `K` the provers its guarantee is about. For
+every program the run against it is coins `Ξ` of the other parts and then `G` against a prover `A ξ` of `K`, the
+verifier's output `out ξ o` at the game's outcome `o`. The game accepts (`accept (A ξ) o`) wherever the verifier's
+verdict does, and the program's circuit is in `S (A ξ) o`, the circuits the game fixes at that prover and
+outcome. -/
+def Plays (I : Interaction.{u, v} α C) {β : Type} {Adv : Type*} (G : Game β) (strat : Adv → G.Strategy)
+    (K : Set Adv) (accept : Adv → β → Prop) (S : Adv → β → Set C) (verdict : α → Prop) : Prop :=
+  ∀ P, ∃ (Ξ : Type) (_ : Fintype Ξ) (_ : Nonempty Ξ) (A : Ξ → Adv) (out : Ξ → β → α),
+    (∀ Ev, Game.value Ev (I.run P) = Game.avg fun ξ => Game.prob (fun o => Ev (out ξ o)) G (strat (A ξ))) ∧
+      ∀ ξ, A ξ ∈ K ∧ ∀ o, (verdict (out ξ o) → accept (A ξ) o) ∧ I.circuit P (out ξ o) ∈ S (A ξ) o
 
 end Interaction
 
@@ -197,6 +214,18 @@ def Fixed : Prop :=
   ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Narrowing α C),
     (∀ P, ∃ (Ω : Type) (_ : Fintype Ω) (_ : Nonempty Ω) (out : Ω → α), I.AtCoins P out ∧
       (p.comap out).Enforces (Interaction.coins Ω fun ω => I.circuit P (out ω))) → p.Enforces I
+
+/-- **A guarantee in a subprotocol's own game is one over the run.** The run is the game `G`, its circuit in the
+set `S` the game fixes (`Interaction.Plays`). `good` is what the game's own guarantee is sound for, of a prover and
+an outcome: few incorrect proof blocks, a cost of at least the certificate. Where against every prover of `K` the
+game accepts while `good` fails with probability at most `p`'s error, and where `good` holds the set the game fixes
+is within `p`'s at every output, `p` enforces its set in the run. -/
+def Played : Prop :=
+  ∀ {α β : Type} {Adv : Type w} {C : Type u} (I : Interaction.{u, v} α C) (G : Game β) (strat : Adv → G.Strategy)
+    (K : Set Adv) (accept : Adv → β → Prop) (S : Adv → β → Set C) (good : Adv → β → Prop) (p : Narrowing α C),
+    I.Plays G strat K accept S p.verdict →
+    (∀ A ∈ K, Game.prob (fun o => accept A o ∧ ¬ good A o) G (strat A) ≤ p.error) →
+    (∀ A o a, good A o → S A o ⊆ p.enforced a) → p.Enforces I
 
 /-- **The security argument**, the protocol's soundness: `M ∈ H ∧ M ∈ p.enforced → M ∉ B`, over a run. Where the
 subprotocol `p` enforces its set and, at every output, no circuit in `H` that is in the set is in `B`, the verifier

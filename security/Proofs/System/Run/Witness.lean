@@ -4,6 +4,8 @@ public import Proofs.System.Run
 public import Proofs.Pous.StreamedWipe.Honest
 public import Proofs.Pous.PeriodWitnesses
 public import Proofs.Poub.Bandwidth.Honest
+public import Proofs.Pouw.PearlC.Rev1Witness
+public import Proofs.Pouw.PearlC.Completeness
 
 /-!
 # The deployments' witnesses
@@ -15,9 +17,8 @@ whose circuit is feasible, and a nontrivial one, the statement failing at the ve
 * `RemoteSecure_honest` is at the toy matmul's run (`ToyRun`). The audit samples every proof block of the toy
   (`toyDesign`) and its session is ideal: the developer registers the proof blocks its transcript has incorrect and
   the session accepts where none of them is sampled (`toySession`, `toyAnalysis`), so both errors are zero. The
-  compute audit is ideal too: it accepts where the account does two units of work in the window on the schedule
-  the run induces (`toyJoint`, `toyAudited`). The one program registers no proof block and computes the toy with
-  every gate declared (`toyAudit`).
+  audit of work is ideal too: it enforces two units of work in the window with no error. The one program registers
+  no proof block and computes the toy with every gate declared (`toyAudit`).
 * `RemoteRegisteredSecure_honest` is at the same run at every registration, the registration a log and its check
   the remote check, which the example's remote log passes (`Verity.Registration.Example.remote`).
 * `OnsiteSecure_honest` is at the model's witness run over two windows of one tick (`frame2`), the server's input
@@ -41,8 +42,8 @@ No deployment's honest lemma is at Flock or Pearl-C: the argument system and the
 The capacity audit is an ideal one in each but `OnsitePousSecure_honest`, where it is PoUS's period.
 
 Each subprotocol's tie to the machines has an instance here: `toyAudit_committed` (`CommittedComputed`),
-`toyAudit_audited` (`ComputeAudited`), `kept_audited` (`RegisteredAudited`), `kept_wipe` (`WipeAtMachine`), and the
-two no deployment's statement takes, `held_audited` (`CapacityAudited`) and `read_audited` (`BandwidthAudited`).
+`pearl_tie` (`PearlCAudited`), `feed_tie` (`PoubAudited`), `kept_wipe` (`WipeAtMachine`), `kept_audited`
+(`RegisteredAudited`), and one no deployment's statement takes, `held_audited` (`CapacityAudited`).
 
 PoUS's tie at its deployed check has one too, `PousRegisteredRun_honest` (`PousRegisteredAudited`): a server of
 one leaf holding `C`'s `FULL` bits as registered inputs (`storeAudited`), the capacity audit's verdict the
@@ -57,11 +58,19 @@ sessions, the certified session at each tick, each auditing the cut that opens t
 `U + 1` windows of one tick. `OnsitePousPooledSecure_honest` is `OnsitePousPooledSecure`'s honest lemma at that run
 at `10,080` sessions, where `M = 210` meets the count at `δ' = 2^-64`.
 
-PoUB's tie at its game has one, `PoubDeliveredRun_honest` (`PoubAudited`): a store of `N` blocks of `b` bits on the
-leaf outside the server, each bit a gate computed from nothing, read by one gate of the server over the first
-window (`feedAudited`), the bandwidth audit's verdict the game's against its honest device. The audit accepts at
-every coin and the links deliver the store's `N b` bits. The gates' values are not the game's store: no premise of
-the tie asks it.
+PoUB's tie has one, `PoubDeliveredRun_honest` (`PoubAudited`): a store of `N` blocks of `b` bits on the leaf
+outside the server, each bit a gate computed from nothing, read by one gate of the server over the first window
+(`feedComputation`), the run the bandwidth audit's game against its honest device (`feedPlay`). The game accepts at
+every coin and the links deliver the device's ingress, the store's `N b` bits. The gates' values are not the game's
+store: no premise of the tie asks it.
+
+PoUW's tie has one, `PouwWorkRun_honest` (`PearlCAudited`): the toy run, each of its two gates using `137,472`
+units, the run Pearl-C's game against the honest program on one unit of shape `1 × 1024 × 128`, whose reference
+work is `274,944` (`pearlRun`). The protocol is rev1's at the H100 record with no noise, and the cost model has two
+programs, the honest reference and the one that commits nothing (`witnessCM`), so the gap property per coin holds
+there at gap `1/10` with no failure. The audit accepts at every coin and the declared gates do the unit's reference
+work, which is at least the program's cost. The model has no program that skips work, and the gates' values are
+not the unit's products: no premise of the tie asks it.
 -/
 
 @[expose] public section
@@ -114,59 +123,12 @@ theorem toyDesign_miss : toyDesign.miss 1 = 0 := by
     exact Finset.disjoint_left.1 h (mem_univ u) hu
   simp [SamplingDesign.missProb, Game.prCoin, avg, hne]
 
-/-- The device: five bits of state and of memory, five ops of each class and five bits read a tick, with no side
-channel. -/
-abbrev toyDevice : Device Empty := ⟨5, 5, fun _ => 5, 5, Empty.elim⟩
-
-/-- The schedule the toy run induces on the device at its one leaf, every gate a TC op of the one account. -/
-noncomputable abbrev toySchedule : Schedule Empty Unit :=
-  ToyRun.actual.schedule {()} ∅ (fun _ => some .tc) (fun _ => ()) (fun _ _ => ()) ((), ()) Empty.elim
-
 theorem toyRun_width (S : Finset (Fin Toy.C.N)) : ToyRun.placed.width S ≤ 5 :=
   (sum_le_sum_of_subset (subset_univ S)).trans (by decide)
 
-theorem toySchedule_fits : toySchedule.Fits toyDevice := by
-  intro t
-  refine ⟨fun o => ?_, ?_, fun i => i.elim, ?_, ?_⟩
-  · simpa [Actual.Run.schedule] using (card_le_univ _).trans (by simp)
-  all_goals simpa [Actual.Run.schedule] using toyRun_width _
-
-/-- The ideal joint audit of the toy run: each audit's window is the one tick, and it accepts where the account
-does two units of work in it. -/
-noncomputable abbrev toyJoint : Run toyDevice Unit Unit Unit Unit where
-  acct _ := ()
-  win _ := ⟨0, 1⟩
-  schedule _ := toySchedule
-  fits _ := toySchedule_fits
-  accepts _ _ := 2 ≤ toySchedule.work ⟨0, 1⟩ () fun _ => 1
-
-/-- The toy run as an audited run, the device its one leaf. -/
-noncomputable abbrev toyAudited : Audited Unit Unit toyDevice Unit Unit Unit Unit where
-  audit := toyJoint
-  run _ := ToyRun.actual
-  usage _ := ⟨fun _ => 1, fun _ _ => ()⟩
-  registered _ := ∅
-  registered_input _ := fun _ h => absurd h (notMem_empty _)
-  acct _ _ := ()
-  cls _ _ := some .tc
-  chip := {()}
-  mem := ∅
-  hbm := ((), ())
-  side := Empty.elim
-  induced _ := rfl
-
-/-- The account does the toy's two units of work in the window. -/
-theorem toySchedule_work : toySchedule.work ⟨0, 1⟩ () (fun _ => 1) = 2 := by
-  rw [← covers_work ToyRun.actual {()} ∅ (fun _ => some .tc) (fun _ => ()) (fun _ _ => ()) ((), ()) Empty.elim
-    (π := fun _ => 1) (fun _ _ => rfl) ⟨0, 1⟩ ()]
-  simp only [union_empty]
-  change ToyRun.placed.work (fun _ => 1) ((ToyRun.placed.region {()} (Set.Ico 0 1)).filter fun _ => () = ()) = 2
-  rw [toyRun_regionAt (show (0 : ℕ) ∈ Set.Ico 0 1 from ⟨le_rfl, Nat.one_pos⟩)]
-  decide
-
 /-- **The remote deployment's run at the toy.** The developer registers the proof blocks its transcript has
-incorrect, the audit samples every proof block, and the verifier's output is the audit's view with the compute
-audit's verdict. The one program registers no proof block and computes the toy with every gate declared. -/
+incorrect, the audit samples every proof block, and the verifier's output is the audit's view with the verdict of
+the audit of work. The one program registers no proof block and computes the toy with every gate declared. -/
 noncomputable abbrev toyAudit : Interaction ((Bool × Finset (Fin Toy.d.m)) × Bool) (Computation Unit Unit) :=
   ⟨(audit toyDesign _ toySession).map fun o => (o, true), Unit, fun _ => ⟨∅, fun _ => PUnit.unit⟩,
     fun _ _ => ToyRun.computation univ⟩
@@ -175,25 +137,18 @@ theorem toyAudit_committed : CommittedComputed toyAudit ToyRun.frame Toy.d toyAn
   intro P
   refine ⟨Unit, inferInstance, inferInstance,
     fun _ => (⟨∅, fun _ => PUnit.unit⟩ : Strategy (audit toyDesign _ toySession)), fun _ o => (o, true),
-    fun Ev => ?_, fun ξ o => ⟨rfl, toy_declared _ (toyRun_circuit univ) _ rfl⟩⟩
+    fun Ev => ?_, fun ξ => ⟨Set.mem_univ _, fun o => ⟨id, toy_declared _ (toyRun_circuit univ) _ rfl⟩⟩⟩
   simp [Interaction.run, Game.against, Game.value, Game.prob, audit, avg, Game.map, Game.bind]
   rfl
 
-theorem toyAudit_audited (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) :
-    ComputeAudited toyAudit ToyRun.frame i j (fun a => a.2 = true) (fun _ => 2) 0 := by
-  have hj : j = (0 : Fin 1) := Subsingleton.elim _ _
-  subst hj
-  intro P
-  refine ⟨Empty, Unit, Unit, Unit, Unit, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
-    inferInstance, inferInstance, inferInstance, toyDevice, toyAudited, fun _ => ((true, univ), true), .compute, 0,
-    1, fun _ => 1, 0, 2, fun Ev => ?_, fun ω => ?_, fun ω _ => toySchedule_work.ge, fun ω => by simp, rfl,
-    (union_empty _).symm, rfl, rfl, fun _ _ _ => rfl, fun o => le_of_eq (Pouw.pr_eq_zero fun x hx => ?_)⟩
-  · change _ = Game.value _ (Game.coin _ Game.ret)
-    simp [Interaction.run, Game.against, Game.value, audit, Game.map, Game.bind]
-  · simp [Audited.computation]
-  · have h := hx.2
-    simp only [Run.work, toySchedule_work] at h
-    norm_num at h
+/-- The ideal audit of work at the toy: the declared gates do two units of work in the window, with no error. -/
+abbrev toyWork (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) :
+    Narrowing ((Bool × Finset (Fin Toy.d.m)) × Bool) (Computation Unit Unit) :=
+  worked ToyRun.frame i j (fun a => a.2 = true) 2 0
+
+theorem toyWork_enforces (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) :
+    (toyWork i j).Enforces toyAudit :=
+  fun _ => sound_of_imp _ fun _ _ => toyRun_work i j
 
 /-- The amounts of work leave no work undeclared on `toyHardware`. -/
 theorem toy_undeclaredWork : ToyRun.frame.undeclaredWork toyHardware (fun _ _ => 2) = 0 := by
@@ -202,7 +157,7 @@ theorem toy_undeclaredWork : ToyRun.frame.undeclaredWork toyHardware (fun _ _ =>
 /-- **`RemoteSecure`'s honest lemma**: its premises hold together at a run the verifier accepts and whose circuit
 is feasible. At `toyAudit` on `toyHardware` over the frame's one window: the amounts of work leave nothing
 undeclared, the ideal session is knowledge sound and binding with no error, what the audit commits is what the
-machines computed, the window is audited for work at two units with no error, the verifier accepts the program
+machines computed, the window's audit enforces two units of work with no error, the verifier accepts the program
 (the audit's verdict, the policy's check of the toy at `(1, 2)`-inference blocks, and the work at the threshold),
 and the program's circuit is within the compute rate, every computed gate using one unit and reading at most two
 gates. -/
@@ -213,12 +168,12 @@ theorem RemoteSecure_honest :
         macBound 5 2 2 1 1 1 0 ∧
       toyAnalysis.KnowledgeSound (fun _ _ => 0) ∧ toyAnalysis.BindSound (fun _ _ => 0) ∧
       CommittedComputed toyAudit ToyRun.frame Toy.d toyAnalysis Prod.fst ∧
-      (∀ i j, ComputeAudited toyAudit ToyRun.frame i j (fun a => a.2 = true) (fun _ => 2) 0) ∧
+      (∀ i j, (toyWork i j).Enforces toyAudit) ∧
       Game.value (fun a => ¬ ((a.1.1 = true ∧ CompliesNested 1 2 5 Toy.d) ∧
         ∀ (_ : Fin ToyRun.frame.n) (_ : Fin ToyRun.frame.cuts.J), a.2 = true ∧ 2 ≤ 2)) (toyAudit.run ()) = 0 ∧
       ∀ a, toyAudit.circuit () a ∈ WorkWithin toyHardware ∩ Priced ∩ FanInAtMost 2 := by
   obtain ⟨hon, -, -, -, -, hcomplies, hfeasible⟩ := RemoteNoTraining_honest
-  refine ⟨hon, le_of_eq ?_, toyAnalysis_knowledge, toyAnalysis_binding, toyAudit_committed, toyAudit_audited, ?_,
+  refine ⟨hon, le_of_eq ?_, toyAnalysis_knowledge, toyAnalysis_binding, toyAudit_committed, toyWork_enforces, ?_,
     fun _ => hfeasible⟩
   · rw [toy_undeclaredWork]
     simp [unaccountedMacs]
@@ -234,8 +189,7 @@ theorem RemoteSecure_nontrivial :
       ¬ Sound ((idle (ToyRun.computation ∅)).run ()) (fun _ => True)
         (fun a => (idle (ToyRun.computation ∅)).circuit () a ∈ WorkWithin toyHardware ∩ Priced ∩ FanInAtMost 2 →
           (idle (ToyRun.computation ∅)).circuit () a ∉ TrainingCircuit ToyRun.frame 2 2 1 1 1 1)
-        (toyDesign.miss (0 + 1) + 0 + 0 +
-          ∑ _ : Fin ToyRun.frame.n, ∑ _ : Fin ToyRun.frame.cuts.J, ENNReal.ofReal 0) := by
+        (toyDesign.miss (0 + 1) + 0 + 0 + ∑ _ : Fin ToyRun.frame.n, ∑ _ : Fin ToyRun.frame.cuts.J, 0) := by
   refine ⟨by rw [toy_undeclaredWork]; exact macBound_zero, fun h => ?_⟩
   have hbad : ToyRun.computation ∅ ∈ WorkWithin toyHardware ∩ Priced ∩ FanInAtMost 2 ∧
       ToyRun.computation ∅ ∈ TrainingCircuit ToyRun.frame 2 2 1 1 1 1 :=
@@ -253,7 +207,7 @@ theorem RemoteRegisteredSecure_honest :
         toyDesign.miss (0 + 1) ≤ 0 ∧ toyAnalysis.KnowledgeSound (fun _ _ => 0) ∧
           toyAnalysis.BindSound (fun _ _ => 0) ∧
           CommittedComputed toyAudit ToyRun.frame Toy.d toyAnalysis Prod.fst ∧
-          ∀ i j, ComputeAudited toyAudit ToyRun.frame i j (fun a => a.2 = true) (fun _ => 2) 0) ∧
+          ∀ i j, (toyWork i j).Enforces toyAudit) ∧
       Game.value (fun x => ¬ (Registration.Valid digests auditor .remote x.1 ∧
         (x.2.1.1 = true ∧ CompliesNested 1 2 5 Toy.d) ∧
           ∀ (_ : Fin ToyRun.frame.n) (_ : Fin ToyRun.frame.cuts.J), x.2.2 = true ∧ 2 ≤ 2))
@@ -278,7 +232,7 @@ theorem RemoteRegisteredSecure_nontrivial :
               WorkWithin toyHardware ∩ Priced ∩ FanInAtMost 2 →
             (Interaction.registerFirst fun _ : Registration => idle (ToyRun.computation ∅)).circuit
               ⟨[remote], ()⟩ x ∉ TrainingCircuit ToyRun.frame 2 2 1 1 1 1)
-        (0 + 0 + 0 + ∑ _ : Fin ToyRun.frame.n, ∑ _ : Fin ToyRun.frame.cuts.J, ENNReal.ofReal 0) := by
+        (0 + 0 + 0 + ∑ _ : Fin ToyRun.frame.n, ∑ _ : Fin ToyRun.frame.cuts.J, 0) := by
   refine ⟨remote_valid, fun h => RemoteSecure_nontrivial.2 ?_⟩
   have h' := (Interaction.value_registerFirst (fun _ : Registration => idle (ToyRun.computation ∅))
     ⟨[remote], ()⟩ _).symm.trans_le h
@@ -407,68 +361,6 @@ theorem held_audited (i : Fin frame2.n) :
   · have h : ((keptSchedule.held ⟨0, 1⟩ true : ℕ) : ℝ) < 1 := by simpa [Run.held] using hs.2
     exact absurd hs.1 (not_le.2 (by exact_mod_cast h))
 
-/-- The model's witness run with the gate the server reads from outside the declared circuit's one gate. -/
-abbrev readRun : Computation Bool Unit :=
-  ⟨actual, usage, ∅, fun _ h => absurd h (notMem_empty _), univ.filter fun g => decide (g.val = 2) = true⟩
-
-/-- The schedule the witness run induces on the device whose chip is the server's leaf, its memory link the
-server's one link, the gate read from outside charged to the account `true`. -/
-noncomputable abbrev readSchedule : Schedule Empty Bool :=
-  actual.schedule {true} ∅ (fun _ => some .tc) (fun g => decide (g.val = 2)) usage.link ((), true) Empty.elim
-
-/-- The ideal joint audit of that schedule: each audit's window is tick 0, the bandwidth audit charges the account
-`true`, and an audit accepts where that account reads one bit from device memory over the tick. -/
-noncomputable abbrev readJoint : Run keptDevice Bool Unit Unit Unit where
-  acct r := match r with
-    | .bandwidth => true
-    | _ => false
-  win _ := ⟨0, 1⟩
-  schedule _ := readSchedule
-  fits _ := schedule_fits _ _ _
-  accepts _ _ := 1 ≤ readSchedule.read ⟨0, 1⟩ true
-
-/-- The witness run as an audited run, the device's chip the server's leaf. -/
-noncomputable abbrev readAudited : Audited Bool Unit keptDevice Bool Unit Unit Unit where
-  audit := readJoint
-  run _ := actual
-  usage _ := usage
-  registered _ := ∅
-  registered_input _ := fun _ h => absurd h (notMem_empty _)
-  acct _ g := decide (g.val = 2)
-  cls _ _ := some .tc
-  chip := {true}
-  mem := ∅
-  hbm := ((), true)
-  side := Empty.elim
-  induced _ := rfl
-
-/-- The bandwidth account reads the gate outside over tick 0. -/
-theorem readSchedule_read : 1 ≤ readSchedule.read ⟨0, 1⟩ true := by
-  change 1 ≤ ∑ τ ∈ Finset.Ico 0 (0 + 1), (readSchedule τ).read true
-  rw [Nat.Ico_succ_singleton, sum_singleton]
-  simp only [Actual.Run.schedule]
-  have h2 : (2 : Fin run.N) ∈ (run.readOn usage.link () true (Set.Ico 0 (0 + 1))).filter
-      fun s => decide (s.val = 2) = true := by
-    simp only [Placed.readOn, mem_filter, mem_univ, true_and]
-    exact ⟨⟨3, by decide, by decide, rfl, by decide, by simp⟩, by decide⟩
-  exact (by decide : 1 ≤ run.w 2).trans (single_le_sum (f := fun a => run.w a) (fun _ _ => Nat.zero_le _) h2)
-
-/-- The run is audited for bandwidth at the first window, on the hardware `hw 1 1 1`. -/
-theorem read_audited (i : Fin frame2.n) :
-    BandwidthAudited (idle readRun) frame2 i (0 : Fin 2) (hw 1 1 1) (fun _ => 1 ≤ readSchedule.read ⟨0, 1⟩ true)
-      (fun _ => 1) 0 := by
-  intro P
-  refine ⟨Empty, Bool, Unit, Unit, Unit, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
-    inferInstance, inferInstance, inferInstance, keptDevice, readAudited, fun _ => (), 0, 1, 1,
-    fun Ev => ?_, fun ω => rfl, fun ω h => h, fun ω => by simp, rfl, rfl, rfl, rfl, mem_singleton_self _,
-    fun y hy => ?_, fun ω => served_feasible.2.2.2, fun x s => le_of_eq (Pouw.pr_eq_zero fun q hq => ?_)⟩
-  · change _ = Game.value _ (Game.coin _ Game.ret)
-    simp [Interaction.run, Game.against, Game.value]
-  · revert hy
-    cases y <;> simp [Hardware.ofLeaves]
-  · have h : ((readSchedule.read ⟨0, 1⟩ true : ℕ) : ℝ) < 1 := by simpa [Run.read] using hq.2
-    exact absurd hq.1 (not_le.2 (by exact_mod_cast h))
-
 /-- At any tick the server reads at most one bit from outside it. -/
 theorem run_into (t : ℕ) :
     run.width ((run.into (run.region {true} (Set.Ico t (t + 1)))).filter fun a => run.x a ∉ ({true} : Finset Bool)) ≤
@@ -540,8 +432,11 @@ theorem kept_wipe (q : ℕ) (i : Fin frame2.n) (j : Fin frame2.cuts.J) :
       (StreamedWipe.prfAdvantage keptLabels (StreamedWipe.wipeDistinguisher (PousStreamedWipe.honest 1 1 1 q))) := by
   intro P
   refine ⟨Unit, inferInstance, inferInstance, fun _ => PousStreamedWipe.honest 1 1 1 q, fun _ _ => (),
-    fun Ev => ?_, fun ξ => ⟨le_rfl, fun x => ⟨fun _ => PousStreamedWipe.honest_accepts _ _ _,
+    fun Ev => ?_, fun ξ => ⟨(le_rfl : StreamedWipe.prfAdvantage keptLabels _ ≤ _), fun x =>
+      ⟨fun _ => PousStreamedWipe.honest_accepts _ _ _,
       fun h => absurd (kept_carried i j) h⟩⟩⟩
+  rw [avg_const]
+  refine Eq.trans ?_ (prob_flip _ _).symm
   simp [Interaction.run, Game.against, Game.value, prCoin, avg_const]
 
 /-- **`OnsiteWipeSecure`'s honest lemma**: its premises hold together at a run the verifier accepts and whose
@@ -726,8 +621,11 @@ theorem OnsiteWipeLogSecure_honest (q : ℕ) :
   refine ⟨rfl, fun j P => ?_, fun j => enforces_idle siteKept _ rfl, key _ haccept,
     fun _ => ⟨siteKept_feasible.1.1, siteKept_feasible.2⟩⟩
   refine ⟨Unit, inferInstance, inferInstance, fun _ => PousStreamedWipe.honest 1 1 1 q, fun _ _ => (),
-    fun Ev => ?_, fun ξ => ⟨le_rfl, fun x => ⟨fun _ => PousStreamedWipe.honest_accepts _ _ _,
+    fun Ev => ?_, fun ξ => ⟨(le_rfl : StreamedWipe.prfAdvantage keptLabels _ ≤ _), fun x =>
+      ⟨fun _ => PousStreamedWipe.honest_accepts _ _ _,
       fun h => absurd (siteKept_carried j) h⟩⟩⟩
+  rw [avg_const]
+  refine Eq.trans ?_ (prob_flip _ _).symm
   simp [Interaction.run, Game.against, Game.value, prCoin, avg_const]
 
 /-- The toy's run is within the latencies, the memory and the links of `toyHardware`, every gate holding one
@@ -954,20 +852,6 @@ theorem feed_readOn (n : ℕ) :
   refine ⟨Fin.last n, feed_reads.2 ⟨rfl, ha'⟩, ?_⟩
   simp [ha']
 
-/-- No location holds a gate after tick 0. -/
-theorem feedRun_state (n : ℕ) (X : Finset Bool) (t : ℕ) : (feedRun n).state X (t + 1) = ∅ := by
-  ext a
-  simp only [Actual.Run.state, mem_filter, mem_univ, true_and, notMem_empty, iff_false]
-  rintro (⟨y, _, ha⟩ | ⟨ha, _⟩)
-  · exact ha
-  · have hr : (feedRun n).A.region X (Set.Ici (t + 1)) = ∅ := by
-      ext g
-      simp only [Placed.region, mem_filter, notMem_empty, iff_false]
-      rintro ⟨_, _, h⟩
-      exact Nat.not_succ_le_zero t h
-    rw [hr] at ha
-    simp [Circuit.into] at ha
-
 /-- The gates the server reads from outside it over tick 0 are those on the leaf outside. -/
 theorem feed_into (n : ℕ) :
     ((feedRun n).A.into ((feedRun n).A.region {true} (Set.Ico 0 (0 + 1)))).filter
@@ -1007,103 +891,56 @@ theorem feed_links (n : ℕ) : (feedRun n).A.Links (hw 1 1 n).ends (hw 1 1 n).β
       rw [he]
       simp [Circuit.width]
 
-/-- A device of no on-chip state, no device memory and no side channel, `N` ops of each class and `N·b` bits of
-device memory bandwidth a tick. -/
-abbrev feedDevice (N b : ℕ) : Device Empty := ⟨0, 0, fun _ => N, N * b, Empty.elim⟩
+/-- The run as a computation: no input registered, every gate the declared circuit's and using one unit. -/
+abbrev feedComputation (n : ℕ) : Computation Bool Unit :=
+  ⟨feedRun n, ⟨fun _ => 1, fun _ _ => ()⟩, ∅, fun _ h => absurd h (notMem_empty _), univ⟩
 
-/-- The schedule the run induces on the device whose chip is the server's leaf and whose memory is the leaf
-outside, its memory link the server's one link, every gate charged to the one account and none an op. -/
-noncomputable abbrev feedSchedule (n : ℕ) : Schedule Empty Unit :=
-  (feedRun n).schedule {true} {false} (fun _ => none) (fun _ => ()) (fun _ _ => ()) ((), true) Empty.elim
+/-- The run of the bandwidth audit's coins at a store of `N` blocks of `b` bits, its circuit the `N·b` gates the
+server reads at every coin. -/
+abbrev feedPlay (N b h s : ℕ) [Nonempty (BandwidthCoins N b h s)] :
+    Interaction (BandwidthCoins N b h s) (Computation Bool Unit) :=
+  .coins _ fun _ => feedComputation (N * b)
 
-theorem feedSchedule_fits (N b : ℕ) : (feedSchedule (N * b)).Fits (feedDevice N b) := by
-  intro t
-  refine ⟨fun o => ?_, ?_, fun i => i.elim, ?_, ?_⟩
-  · simp [Actual.Run.schedule]
-  · simp only [Actual.Run.schedule]
-    rw [Fintype.sum_unique]
-    exact (feedRun_width _ _).trans_le ((card_le_card ((filter_subset _ _).trans
-      (feed_readOn_subset (N * b) () true _))).trans_eq (feed_card _))
-  · simp [Actual.Run.schedule, feedRun_state, Circuit.width]
-  · simp [Actual.Run.schedule, feedRun_state, Circuit.width]
+/-- Over the first window the links deliver the `n` bits to the server. -/
+theorem feed_delivered (n : ℕ) (i : Fin frame2.n) :
+    feedComputation n ∈ DeliveredAtLeast frame2 i (0 : Fin 2) n := by
+  change n ≤ ∑ t ∈ Finset.Ico 0 (0 + 1), (feedRun n).A.width
+    ((((feedRun n).A.into ((feedRun n).A.region {true} (Set.Ico t (t + 1)))).filter
+      fun g => (feedRun n).A.x g ∉ ({true} : Finset Bool)) ∩ univ)
+  rw [Nat.Ico_succ_singleton, sum_singleton, feed_into, feedRun_width, inter_univ, feed_card]
 
-/-- The account reads the `n` bits from device memory over tick 0. -/
-theorem feedSchedule_read (n : ℕ) : (feedSchedule n).read ⟨0, 1⟩ () = n := by
-  change ∑ τ ∈ Finset.Ico 0 (0 + 1), ((feedSchedule n) τ).read () = n
-  rw [Nat.Ico_succ_singleton, sum_singleton]
-  simp only [Actual.Run.schedule]
-  refine (feedRun_width n _).trans ?_
-  rw [filter_true, feed_readOn, feed_card]
-
-/-- The joint audit of that schedule at a store of `N` blocks of `b` bits: each audit's window is tick 0, and the
-bandwidth audit's verdict is the game's against its honest device. -/
-noncomputable abbrev feedJoint (N b h s : ℕ) :
-    Run (feedDevice N b) Unit Unit (BandwidthCoins N b h s) Unit where
-  acct _ := ()
-  win _ := ⟨0, 1⟩
-  schedule _ := feedSchedule (N * b)
-  fits _ := feedSchedule_fits N b
-  accepts _ ω := Bandwidth.Accepts (honest N b h) ω.2.1.1 ω.2.1.2.1 ω.2.1.2.2
-
-/-- The run as an audited run, the device's chip the server's leaf and its memory the leaf outside. -/
-noncomputable abbrev feedAudited (N b h s : ℕ) :
-    Audited Bool Unit (feedDevice N b) Unit Unit (BandwidthCoins N b h s) Unit where
-  audit := feedJoint N b h s
-  run _ := feedRun (N * b)
-  usage _ := ⟨fun _ => 1, fun _ _ => ()⟩
-  registered _ := ∅
-  registered_input _ := fun _ h => absurd h (notMem_empty _)
-  acct _ _ := ()
-  cls _ _ := none
-  chip := {true}
-  mem := {false}
-  hbm := ((), true)
-  side := Empty.elim
-  induced _ := rfl
-
-/-- The bandwidth audit is the game against its honest device, with no regeneration: the account's reads from
-device memory are the device's ingress, the store's `N·b` bits. -/
-theorem feedJoint_realizes (N b h s : ℕ) : Nonempty (RealizesBandwidth 0 (feedJoint N b h s)) :=
-  ⟨{ dev := fun _ => { honest N b h with
-        bounded := fun st w => by
-          obtain ⟨h1, h2, h3⟩ := (honest N b h).bounded st w
-          exact ⟨by simpa using h1, h2, by simpa using h3⟩ }
-     accepts_iff := fun _ _ _ => Iff.rfl
-     ingress_le := fun _ y _ =>
-      le_of_eq ((honest_accepts (s := s) y.1 y.2.1 y.2.2).2.trans (feedSchedule_read (N * b)).symm) }⟩
-
-/-- Over the first window the links deliver the store's `N·b` bits to the server. -/
-theorem feed_delivered (N b h s : ℕ) (i : Fin frame2.n) (ω : Unit × BandwidthCoins N b h s × Unit) :
-    (feedAudited N b h s).computation .bandwidth ω ∈ DeliveredAtLeast frame2 i (0 : Fin 2) (N * b) := by
-  change N * b ≤ ∑ t ∈ Finset.Ico 0 (0 + 1), (feedRun (N * b)).A.width
-    ((((feedRun (N * b)).A.into ((feedRun (N * b)).A.region {true} (Set.Ico t (t + 1)))).filter
-      fun g => (feedRun (N * b)).A.x g ∉ ({true} : Finset Bool)) ∩ univ.filter fun _ => () = ())
-  rw [Nat.Ico_succ_singleton, sum_singleton, feed_into, feedRun_width, filter_true_of_mem fun _ _ => rfl,
-    inter_univ, feed_card]
+/-- PoUB is at the machines at the first window: the run is the game against its honest device, with no on-chip
+state, side source or regeneration and `N` oracle queries, and the links deliver the device's ingress, the store's
+`N·b` bits. -/
+theorem feed_tie (N b h s : ℕ) [Nonempty (BandwidthCoins N b h s)] (i : Fin frame2.n) :
+    PoubAudited (feedPlay N b h s) frame2 i (0 : Fin 2) N b h 0 0 0 N s
+      (fun x => Bandwidth.Accepts (honest N b h) x.1 x.2.1 x.2.2) := by
+  intro P
+  refine ⟨Unit, inferInstance, inferInstance, fun _ => honest N b h, fun _ x => x, fun Ev => ?_,
+    fun _ => ⟨Set.mem_univ _, fun x => ⟨id, ?_⟩⟩⟩
+  · rw [avg_const]
+    exact (value_flip Ev).trans (prob_flip Ev _).symm
+  · change _ ∈ DeliveredAtLeast frame2 i (0 : Fin 2) ((honest N b h).ingress x.1 x.2.1)
+    rw [(honest_accepts (s := s) x.1 x.2.1 x.2.2).2]
+    exact feed_delivered (N * b) i
 
 /-- **`PoubDeliveredRun`'s honest lemma**: its premise holds at a run the verifier accepts and whose circuit is
 in the set it enforces. At the store of `N` blocks of `b` bits on the leaf outside the server, read by the server
-over the first window of `frame2` on the hardware `hw 1 1 (N·b)`: the run of the audits' coins is PoUB's audit of
-the machines against the game's honest device, with no regeneration and `N` oracle queries, the amount the
-certificate `⌈k b − λ⌉`; the audit accepts at every coin; and where `k ≤ N`, at every coin the links deliver at
-least that amount to the server. -/
+over the first window of `frame2`: the run of the game's coins is PoUB at the machines against the game's honest
+device; the game accepts at every coin; where `k ≤ N` the links deliver at least `k b − λ` bits to the server; and
+the circuit is within the links of the hardware `hw 1 1 (N·b)`. -/
 theorem PoubDeliveredRun_honest (N b h s k lam : ℕ) [Nonempty (BandwidthCoins N b h s)] (hk : k ≤ N)
     (i : Fin frame2.n) :
-    PoubAudited ((feedAudited N b h s).interaction .bandwidth) frame2 i (0 : Fin 2) (hw 1 1 (N * b)) N b h s 0 k
-        lam ((feedJoint N b h s).accepts .bandwidth) (fun _ => ⌈((k * b : ℕ) : ℝ) - lam⌉₊) N ∧
-      (∀ ω, (feedJoint N b h s).accepts .bandwidth ω) ∧
-      ∀ ω, (feedAudited N b h s).computation .bandwidth ω ∈
-        DeliveredAtLeast frame2 i (0 : Fin 2) ⌈((k * b : ℕ) : ℝ) - lam⌉₊ := by
-  refine ⟨?_, fun ω => (honest_accepts ω.2.1.1 ω.2.1.2.1 ω.2.1.2.2).1, fun ω => ?_⟩
-  · have hp := poubAudited_coins (feedAudited N b h s) frame2 i 0 (hw 1 1 (N * b)) 0 k lam 0 1 rfl rfl rfl rfl
-      (mem_singleton_self _) (fun y hy => by
-        revert hy
-        cases y <;> simp [Hardware.ofLeaves]) (fun _ => feed_links (N * b)) (feedJoint_realizes N b h s)
-    simpa [Device.bandwidthCertificate] using hp
-  · refine le_trans (Nat.ceil_le.2 ?_) (feed_delivered N b h s i ω)
-    have h1 : ((k * b : ℕ) : ℝ) ≤ ((N * b : ℕ) : ℝ) := by exact_mod_cast Nat.mul_le_mul_right b hk
-    have h2 : (0 : ℝ) ≤ lam := Nat.cast_nonneg _
-    linarith
+    PoubAudited (feedPlay N b h s) frame2 i (0 : Fin 2) N b h 0 0 0 N s
+        (fun x => Bandwidth.Accepts (honest N b h) x.1 x.2.1 x.2.2) ∧
+      (∀ x : BandwidthCoins N b h s, Bandwidth.Accepts (honest N b h) x.1 x.2.1 x.2.2) ∧
+      feedComputation (N * b) ∈ DeliveredAtLeast frame2 i (0 : Fin 2) (k * b - 0 - 0 - 0 * b - lam) ∧
+      feedComputation (N * b) ∈ DeliveredWithin (hw 1 1 (N * b)) := by
+  refine ⟨feed_tie N b h s i, fun x => (honest_accepts x.1 x.2.1 x.2.2).1, ?_, feed_links (N * b)⟩
+  have h1 : k * b - 0 - 0 - 0 * b - lam ≤ N * b := by
+    have := Nat.mul_le_mul_right b hk
+    omega
+  exact le_trans h1 (feed_delivered (N * b) i)
 
 end Feed
 
@@ -1427,5 +1264,228 @@ theorem OnsitePousPooledSecure_honest (hP : Pous.P2.Assumptions.PrimeP16448) :
   simp [Hardware.ofLeaves]
 
 end Store
+
+/-! ## PoUW's audit of the machines at Pearl-C's game -/
+
+section Pearl
+
+open Pouw Pouw.PearlC
+
+/-- rev1's protocol at the H100 record with no noise, at the inert-work bound `1/400`. -/
+noncomputable abbrev pearlProt : PearlC.Protocol Unit Unit Unit := pearlCProtocolDevRev1 devH100 witnessSem (1 / 400)
+
+/-- The witness model has the gap property per coin with no failure, at a gap `g < 1` where a unit within the
+inert-work bound is credited at least `1 − g` of its reference work: its two programs are the honest reference, at
+the credit of its correct units, and the one that commits nothing. -/
+theorem witnessCM_gGapPerCoin (P : PearlC.Protocol Unit Unit Unit) (D : PearlC.Layout → Prop) (g : ℝ) (hg : g < 1)
+    (hcr : ∀ U : PearlC.Workload, U.InDomain P D → ∀ (H : Unit → Unit) (s : Unit) (u : ℕ) (act : Codes),
+      u < U.layout.N → P.inertBoundOK H s U u act → (1 - g) * P.Wref U.layout u ≤ P.credit H s U u act) :
+    GGapPerCoin (witnessCM P) P D g fun _ _ => 0 := by
+  classical
+  intro U hU T hT q _ A _
+  refine le_of_eq (Pouw.pr_eq_zero fun x hx => ?_)
+  obtain ⟨hcost, hwin⟩ := hx
+  have hsum := witness_sum_le P U x.1 x.2 A.online A.act (A.pre.eval x.1)
+  have hK : (1 - g) * ∑ u ∈ correctSet P U x.1 x.2 (A.trace U x.1 x.2), P.Wref U.layout u ≤
+      ∑ u ∈ correctSet P U x.1 x.2 (A.trace U x.1 x.2), P.credit x.1 x.2 U u (actOf (A.trace U x.1 x.2) u) := by
+    rw [mul_sum]
+    refine sum_le_sum fun u hu => ?_
+    obtain ⟨hu', c, hc, hcorrect⟩ := mem_filter.1 hu
+    have hact : actOf (A.trace U x.1 x.2) u = c.act := by simp [actOf, hc]
+    rw [hact]
+    exact hcr U hU x.1 x.2 u c.act (mem_range.1 hu') hcorrect.2.1
+  unfold PearlC.Wins at hwin
+  rw [div_lt_iff₀ (by linarith)] at hwin
+  unfold PearlC.Adversary.trace at hK hwin
+  nlinarith
+
+/-- At rev1's protocol at the H100 record, a unit of the domain within the inert-work bound `1/400` is credited at
+least `9/10` of its reference work. -/
+theorem pearlProt_credit (U : PearlC.Workload) (hU : U.InDomain pearlProt (pearlCDomainDev devH100))
+    (H : Unit → Unit) (s : Unit) (u : ℕ) (act : Codes) (hu : u < U.layout.N)
+    (hin : pearlProt.inertBoundOK H s U u act) :
+    (1 - (1 / 10 : ℝ)) * pearlProt.Wref U.layout u ≤ pearlProt.credit H s U u act := by
+  obtain ⟨-, ⟨hn, -⟩, -⟩ := hU.2 u hu
+  have hin' : witnessSem.unitInertWorkRev1 devH100 H s U u act ≤
+      1 / 400 * creditDevRev1 devH100 (U.layout.shape u) := hin
+  have hq : (1 - (1 / 10 : ℚ)) * wrefDevRev1 devH100 (U.layout.shape u) ≤
+      creditDevRev1 devH100 (U.layout.shape u) - witnessSem.unitInertWorkRev1 devH100 H s U u act := by
+    have hw : wrefDevRev1 devH100 (U.layout.shape u) =
+        creditDevRev1 devH100 (U.layout.shape u) + 4 * (U.layout.shape u).m * (U.layout.shape u).k := rfl
+    have hc := creditDevRev1_h100 (U.layout.shape u)
+    simp only [creditOfRev1, firstAddOf, creditOf, Params.pi, Costs.adopted] at hc
+    have hm : (0 : ℚ) ≤ (U.layout.shape u).m := Nat.cast_nonneg _
+    have hk : (0 : ℚ) ≤ (U.layout.shape u).k := Nat.cast_nonneg _
+    have hn0 : (0 : ℚ) ≤ (U.layout.shape u).n := Nat.cast_nonneg _
+    have hn' : (64 : ℚ) ≤ (U.layout.shape u).n := by exact_mod_cast hn
+    have hmk : (0 : ℚ) ≤ (U.layout.shape u).m * (U.layout.shape u).k := mul_nonneg hm hk
+    have hmn : (0 : ℚ) ≤ (U.layout.shape u).m * (U.layout.shape u).n := mul_nonneg hm hn0
+    have hmkn : (64 : ℚ) * ((U.layout.shape u).m * (U.layout.shape u).k) ≤
+        (U.layout.shape u).m * (U.layout.shape u).k * (U.layout.shape u).n := by
+      rw [mul_comm]
+      exact mul_le_mul_of_nonneg_left hn' hmk
+    norm_num at hc
+    rw [hw]
+    linarith
+  show (1 - (1 / 10 : ℝ)) * ((wrefDevRev1 devH100 (U.layout.shape u) : ℚ) : ℝ) ≤
+    ((creditDevRev1 devH100 (U.layout.shape u) - witnessSem.unitInertWorkRev1 devH100 H s U u act : ℚ) : ℝ)
+  have h := (Rat.cast_le (K := ℝ)).2 hq
+  push_cast at h ⊢
+  linarith
+
+/-- The wide unit's reference work at the H100 record under rev1. -/
+theorem wide_wref : wrefDevRev1 devH100 (wideWorkload.layout.shape 0) = 274944 := by
+  rw [wrefDevRev1, creditDevRev1_h100]
+  norm_num [creditOfRev1, firstAddOf, creditOf, Params.pi, Costs.adopted, wideWorkload, devH100, Prices.h100]
+
+/-- The honest prover's commitment of the wide unit is correct, at every oracle and salt. -/
+theorem wide_correct (H : Unit → Unit) (s : Unit) :
+    Correct pearlProt wideWorkload H s 0
+      ⟨witnessAct 0, fun i j => wordOf (pearlProt.ticket H s wideWorkload 0 (witnessAct 0) i j),
+        fun i j => wordOf (pearlProt.useful H s wideWorkload 0 (witnessAct 0) i j)⟩ := by
+  have hH : H = fun _ => () := funext fun _ => Subsingleton.elim _ _
+  subst hH
+  obtain ⟨-, -, -, hfix, hin, -⟩ := ttOutPearlCH100Rev1Witness
+  refine ⟨witness_operandOK 1, hin, hfix 0 Nat.one_pos, fun i _ j _ => ?_⟩
+  obtain ⟨h1, h2⟩ := HonestWords.honestWords_devRev1K (w := 14) (-139) 4 Prices.h100 witnessSem (1 / 400) 0
+    (fun _ => ()) () wideWorkload 0 (witnessAct 0) (by norm_num [wideWorkload]) i j
+  exact ⟨wordOf_spec h1, wordOf_spec h2⟩
+
+/-- Every unit of the honest trace on the wide workload is correct. -/
+theorem wide_correctSet (H : Unit → Unit) (s : Unit) :
+    correctSet pearlProt wideWorkload H s (honestTrace pearlProt H s wideWorkload witnessAct) = range 1 := by
+  classical
+  refine filter_true_of_mem fun u hu => ?_
+  have hu0 : u = 0 := by
+    have := mem_range.1 hu
+    change u < 1 at this
+    omega
+  subst hu0
+  exact ⟨_, ite_eq_left_iff.2 fun h => absurd Nat.one_pos h, wide_correct H s⟩
+
+/-- Pearl-C's honest program on the witness model's stopping machine, with no budget and no preprocessing. -/
+noncomputable abbrev pearlAdv : PearlC.Adversary (witnessCM pearlProt).withStop := ⟨.done [], (true, none), witnessAct⟩
+
+/-- The honest program's cost on the wide workload is at most the unit's reference work. -/
+theorem wide_cost_le (H : Unit → Unit) (s : Unit) (σ : PearlC.State) :
+    (witnessCM pearlProt).withStop.cost (true, none) H wideWorkload witnessAct σ s ≤ 274944 := by
+  show (if true = true then ∑ u ∈ range wideWorkload.layout.N,
+    max (pearlProt.credit H s wideWorkload u (witnessAct u)) 0 else 0) ≤ _
+  simp only [↓reduceIte]
+  rw [show range wideWorkload.layout.N = range 1 from rfl, sum_range_one]
+  show max (((creditDevRev1 devH100 (wideWorkload.layout.shape 0) -
+    witnessSem.unitInertWorkRev1 devH100 H s wideWorkload 0 (witnessAct 0) : ℚ) : ℝ)) 0 ≤ _
+  have h0 := unitInertWorkRev1_nonneg witnessSem devH100 (by norm_num [devH100, Prices.h100]) H s wideWorkload 0
+    (witnessAct 0)
+  have h1 := creditDevRev1_le_wref_h100 (wideWorkload.layout.shape 0)
+  rw [wide_wref] at h1
+  apply max_le
+  · exact_mod_cast (by linarith)
+  · norm_num
+
+/-- The toy run with every gate declared, each using `c` units of compute. -/
+abbrev pearlComputation (c : ℕ) : Computation Unit Unit :=
+  ⟨ToyRun.actual, ⟨fun _ => c, fun _ _ => ()⟩, ∅, fun _ h => absurd h (notMem_empty _), univ⟩
+
+/-- **The toy run under Pearl-C's audit**, with `t` tickets weighted by `w` on the wide workload: the run is the
+audit's coins, which are the verifier's output, and the one program computes the toy at `c` units a gate. -/
+noncomputable abbrev pearlRun (c : ℕ) (w : ℕ → ℕ) (t : ℕ) [Nonempty (PearlCCoins Unit Unit Unit wideWorkload w t)] :
+    Interaction (PearlCCoins Unit Unit Unit wideWorkload w t) (Computation Unit Unit) :=
+  .coins _ fun _ => pearlComputation c
+
+/-- Pearl-C's audit of the honest program accepts: every ticket lands on a unit its trace has correct. -/
+abbrev pearlAccepts (w : ℕ → ℕ) (t : ℕ) (x : PearlCCoins Unit Unit Unit wideWorkload w t) : Prop :=
+  AuditAccepts (correctSet pearlProt wideWorkload x.1 x.2.1 (pearlAdv.trace wideWorkload x.1 x.2.1)) x.2.2
+
+/-- The honest program's trace is the honest trace, so the audit accepts at every coin. -/
+theorem pearl_accepts (w : ℕ → ℕ) (t : ℕ) (x : PearlCCoins Unit Unit Unit wideWorkload w t) : pearlAccepts w t x := by
+  change AuditAccepts (correctSet pearlProt wideWorkload x.1 x.2.1
+    (honestTrace pearlProt x.1 x.2.1 wideWorkload witnessAct)) x.2.2
+  rw [wide_correctSet]
+  exact fun i => mem_range.2 (x.2.2 i).1.isLt
+
+/-- The declared gates do twice a gate's units of work in the frame's window. -/
+theorem pearl_work (c : ℕ) (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) :
+    pearlComputation c ∈ WorkAtLeast ToyRun.frame i j (2 * c) := by
+  have hj : j = (0 : Fin 1) := Subsingleton.elim _ _
+  subst hj
+  change 2 * c ≤ ToyRun.placed.work (fun _ => c) (ToyRun.placed.region {()} (Set.Ico 0 1) ∩ univ)
+  rw [toyRun_regionAt (show (0 : ℕ) ∈ Set.Ico 0 1 from ⟨le_rfl, Nat.one_pos⟩), inter_univ]
+  change 2 * c ≤ ∑ _g ∈ Toy.C.computed, c
+  rw [sum_const, smul_eq_mul, show Toy.C.computed.card = 2 by decide]
+
+/-- **PoUW's tie at the toy run**: the run is Pearl-C's game against the honest program, which makes no oracle
+call, and the declared gates, at `137,472` units each, do at least its cost in work in the frame's window. -/
+theorem pearl_tie (w : ℕ → ℕ) (t : ℕ) [Nonempty (PearlCCoins Unit Unit Unit wideWorkload w t)]
+    (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) :
+    PearlCAudited (pearlRun 137472 w t) ToyRun.frame i j (witnessCM pearlProt) pearlProt wideWorkload w t
+      (pearlAccepts w t) 5 := by
+  intro P
+  refine ⟨Unit, inferInstance, inferInstance, fun _ => pearlAdv, fun _ x => x, fun Ev => ?_, fun _ => ⟨?_, fun x =>
+    ⟨id, le_trans (Nat.ceil_le.2 ?_) (pearl_work 137472 i j)⟩⟩⟩
+  · rw [avg_const]
+    exact (value_flip Ev).trans (prob_flip Ev _).symm
+  · intro H s
+    simp [witnessCM, CostModel.withStop, QTree.calls]
+  · have h := wide_cost_le x.1 x.2.1 ((QTree.done [] : QTree Unit Unit PearlC.State).eval x.1)
+    simpa [onlineCostPearlC] using h
+
+/-- One ticket a unit: the audit's coins on the wide workload are inhabited. -/
+instance pearlCoins_nonempty (t : ℕ) : Nonempty (PearlCCoins Unit Unit Unit wideWorkload (fun _ => 1) t) :=
+  ⟨(id, (), fun _ => ⟨⟨0, Nat.one_pos⟩, ⟨0, Nat.one_pos⟩⟩)⟩
+
+/-- The wide workload's reference work. -/
+theorem wide_wrefSum : ∑ u ∈ range wideWorkload.layout.N, pearlProt.Wref wideWorkload.layout u = 274944 := by
+  rw [show range wideWorkload.layout.N = range 1 from rfl, sum_range_one]
+  change ((wrefDevRev1 devH100 (wideWorkload.layout.shape 0) : ℚ) : ℝ) = 274944
+  rw [wide_wref]
+  norm_num
+
+/-- **`PouwWorkRun`'s honest lemma**: its premises hold together at a run the verifier accepts and whose circuit
+is in the set it enforces. At the toy run on its one leaf over the frame's window, each of its two gates using
+`137,472` units, with `t` tickets on the wide workload's one unit: the witness model's cost is nonnegative and it
+has the gap property per coin at gap `1/10` with no failure; the workload is in the H100 record's domain and its
+unit's reference work is `274,944`; what Pearl-C charges the honest program the declared gates did, within five
+oracle calls; the audit accepts at every coin; and the declared gates do at least the certificate
+`⌈(9/10) (1 − ε_s) 274,944⌉` of work in the window. -/
+theorem PouwWorkRun_honest (t : ℕ) (εs : ℝ) (hεs0 : 0 ≤ εs) (i : Fin ToyRun.frame.n)
+    (j : Fin ToyRun.frame.cuts.J) :
+    (∀ (prog : (witnessCM pearlProt).Prog) (H : Unit → Unit) (U : PearlC.Workload) (act : ℕ → Codes)
+        (σ : PearlC.State) (s : Unit), 0 ≤ (witnessCM pearlProt).cost prog H U act σ s) ∧
+      GGapPerCoin (witnessCM pearlProt) pearlProt (pearlCDomainDev devH100) (1 / 10) (fun _ _ => 0) ∧
+      wideWorkload.InDomain pearlProt (pearlCDomainDev devH100) ∧
+      (∀ u < wideWorkload.layout.N, pearlProt.Wref wideWorkload.layout u = 274944 * ((1 : ℕ) : ℝ)) ∧
+      PearlCAudited (pearlRun 137472 (fun _ => 1) t) ToyRun.frame i j (witnessCM pearlProt) pearlProt wideWorkload
+        (fun _ => 1) t (pearlAccepts (fun _ => 1) t) 5 ∧
+      (∀ x, pearlAccepts (fun _ => 1) t x) ∧
+      pearlComputation 137472 ∈ WorkAtLeast ToyRun.frame i j ⌈(1 - 1 / 10 : ℝ) * (1 - εs) * 274944⌉₊ := by
+  refine ⟨fun prog H U act σ s => ?_, witnessCM_gGapPerCoin pearlProt _ (1 / 10) (by norm_num) pearlProt_credit,
+    wide_inDomain _, fun u hu => ?_, pearl_tie _ t i j, pearl_accepts _ t,
+    le_trans (Nat.ceil_le.2 ?_) (pearl_work 137472 i j)⟩
+  · cases prog
+    · simp [witnessCM]
+    · simpa [witnessCM] using sum_nonneg fun _ _ => le_max_right _ _
+  · have hu0 : u = 0 := by
+      change u < 1 at hu
+      omega
+    subst hu0
+    change ((wrefDevRev1 devH100 (wideWorkload.layout.shape 0) : ℚ) : ℝ) = 274944 * ((1 : ℕ) : ℝ)
+    rw [wide_wref]
+    norm_num
+  · push_cast
+    nlinarith
+
+/-- **`PouwWorkRun` at its honest lemma's run**: with `t` tickets the audit enforces, with error `(1 − ε_s)^t`,
+that the declared gates do at least `⌈(9/10) (1 − ε_s) 274,944⌉` work in the window. -/
+theorem pouwWork_honest (t : ℕ) (εs : ℝ) (hεs0 : 0 ≤ εs) (hεs : εs ≤ 1) (i : Fin ToyRun.frame.n)
+    (j : Fin ToyRun.frame.cuts.J) :
+    (worked ToyRun.frame i j (pearlAccepts (fun _ => 1) t) ⌈(1 - 1 / 10 : ℝ) * (1 - εs) * 274944⌉₊
+      (ENNReal.ofReal ((1 - εs) ^ t + 0))).Enforces (pearlRun 137472 (fun _ => 1) t) := by
+  obtain ⟨hnn, hG, hU, hw, htie, -, -⟩ := PouwWorkRun_honest t εs hεs0 i j
+  have h := PouwWorkRun Unit Unit Unit _ hnn _ _ (1 / 10) (fun _ _ => 0) (by norm_num) hG _ hU (fun _ => 1) 274944
+    (by norm_num) hw t εs hεs (pearlRun 137472 (fun _ => 1) t) ToyRun.frame i j _ 5 (by norm_num) htie
+  rwa [wide_wrefSum] at h
+
+end Pearl
 
 end Slowdown.SecurityProofs.Witness

@@ -13,11 +13,11 @@ the registered inputs (`CarriedAtMost`), which is the memory slot of `OnsiteNoTr
 The wipe's own guarantee (`Pous.Guarantees.StreamedWipe`) is a bound in the wipe game: a prover the challenger
 accepts keeps `q` bits of uniform prior content with probability at most the game's bound and the advantage
 against the labels' PRF. `WipeCarried` is that guarantee as a narrowing of the run, where the wipe is at the
-machines (`WipeAtMachine`): the run against each program is the wipe game against a prover, the challenger accepts
-wherever the verifier's verdict does, and a computation that carries more than `s` bits outside the registered
-inputs across the cut is one whose prover keeps the prior content. No statement derives that premise from the
-actual circuit: the game's prior content is uniform, and the model counts what a server carries by its gates'
-widths.
+machines (`WipeAtMachine`, the wipe's tie, `Interaction.Plays`): the run against each program is the wipe game
+against a prover, the challenger accepts wherever the verifier's verdict does, and the program's circuit carries at
+most `s` bits outside the registered inputs across the cut wherever the prover does not keep the prior content. No
+statement derives that premise from the actual circuit: the game's prior content is uniform, and the model counts
+what a server carries by its gates' widths.
 -/
 
 @[expose] public section
@@ -31,19 +31,18 @@ universe v
 variable {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
   (i : Fin F.n) (j : Fin F.cuts.J)
 
-/-- **The wipe is at the machines**, at the cut that opens window `(i, j)`. For every program the run against it
-is, at each value `ξ` of the run's other coins, the wipe game against a prover `W ξ` on the game's coins,
-the prior content, the challenges and the labels' key: the challenger accepts wherever the verifier's verdict does,
-the prover keeps the prior content wherever the program's circuit carries more than `s` bits outside the
-registered inputs across the cut, and the prover's advantage against the labels' PRF is at most `adv`. -/
-def WipeAtMachine (verdict : α → Prop) (s : ℕ) {N k b q M Eg κ : ℕ} (prf : Bits κ → Fin N → Bits b)
+/-- **The wipe is at the machines**, at the cut that opens window `(i, j)` (the wipe's tie, `Interaction.Plays`).
+For every program the run against it is, at each value of the run's other coins, the wipe game on its coins (the
+prior content, the challenges and the labels' key) against a prover whose advantage against the labels' PRF is at
+most `adv`: the challenger accepts wherever the verifier's verdict does, and the program's circuit carries at most
+`s` bits outside the registered inputs across the cut wherever the prover does not keep the prior content. -/
+def WipeAtMachine (verdict : α → Prop) (s : ℕ) {N k b q M Eg κ : ℕ} [NeZero N] (prf : Bits κ → Fin N → Bits b)
     (adv : ENNReal) : Prop :=
-  ∀ P, ∃ (Ξ : Type) (_ : Fintype Ξ) (_ : Nonempty Ξ) (W : Ξ → StreamedWipe.Prover N k b q M Eg)
-      (out : Ξ → (Bits q × (Fin k → Fin N)) × Bits κ → α),
-    (∀ Ev, Game.value Ev (I.run P) = avg fun ξ => prCoin fun x => Ev (out ξ x)) ∧
-      ∀ ξ, StreamedWipe.prfAdvantage prf (StreamedWipe.wipeDistinguisher (W ξ)) ≤ adv ∧
-        ∀ x, (verdict (out ξ x) → StreamedWipe.Accepts (W ξ) x.1.1 (prf x.2) x.1.2) ∧
-          (I.circuit P (out ξ x) ∉ CarriedAtMost F i j s → StreamedWipe.Keeps (W ξ) x.1.1 (prf x.2) x.1.2)
+  I.Plays (.coin ((Bits q × (Fin k → Fin N)) × Bits κ) .ret)
+    (fun (_ : StreamedWipe.Prover N k b q M Eg) _ => PUnit.unit)
+    {W | StreamedWipe.prfAdvantage prf (StreamedWipe.wipeDistinguisher W) ≤ adv}
+    (fun W x => StreamedWipe.Accepts W x.1.1 (prf x.2) x.1.2)
+    (fun W x => {C | C ∉ CarriedAtMost F i j s → StreamedWipe.Keeps W x.1.1 (prf x.2) x.1.2}) verdict
 
 /-- **The wipe at window `(i, j)`'s cut**, with the verdict `verdict` and the error `error`: the server carries at
 most `s` bits outside the registered inputs across the cut. -/
@@ -65,7 +64,7 @@ content, where it is at the machines at the cut that opens window `(i, j)` (`Wip
 in the run. -/
 def WipeCarried : Prop :=
   ∀ {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
-    (i : Fin F.n) (j : Fin F.cuts.J) (verdict : α → Prop) (s N k b q M Eg κ g : ℕ)
+    (i : Fin F.n) (j : Fin F.cuts.J) (verdict : α → Prop) (s N k b q M Eg κ g : ℕ) [NeZero N]
     (prf : Bits κ → Fin N → Bits b) (adv : ENNReal),
     WipeAtMachine I F i j verdict s (q := q) (M := M) (Eg := Eg) (k := k) prf adv →
     (wipe F i j verdict s (StreamedWipe.bound N k b q M Eg g + adv)).Enforces I

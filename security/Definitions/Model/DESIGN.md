@@ -63,29 +63,25 @@ premises that read them (`Covered`, `TrustedUnits`) take them as their own param
 
 ## From an audit's guarantee to an amount
 
-Each accounting audit's own guarantee is at one audited run: the audits' coins, one uniform coin, with a
-computation at each coin whose schedule on the audit's device is the one the run induces (`Audited`). An audit's
-slot (`security/Proofs/System/Accounting/Slots.lean`) is that guarantee as soundness for one amount of the
+Work's amount is PoUW's and bandwidth's is PoUB's, each stated in its scheme's own game and taken to the run by
+its tie (`PearlCAudited`, `PouwWorkRun`; `PoubAudited`, `PoubDeliveredRun`; `../DESIGN.md`, the system's table).
+
+The capacity audit's own guarantee is at one audited run: the audits' coins, one uniform coin, with a computation
+at each coin whose schedule on the audit's device is the one the run induces (`Audited`). Its slot
+(`security/Proofs/System/Accounting/Slots.lean`) is that guarantee as soundness for memory's amount of the
 machines' gates, at any frame with a window that is the audit's window on the audit's device:
 
 | Amount | Slot | From | At the audit |
 | --- | --- | --- | --- |
 | Memory (`HeldAtLeast`) | `held_slot` | the capacity audit's per-run guarantee over one tick | `pous_slot`, PoUS's period |
-| Work (`WorkAtLeast`) | `work_slot` | the compute audit's per-run guarantee on the priced sum | `w1_slot`, Pearl-C at W1 priced |
-| Bandwidth (`DeliveredAtLeast`) | `delivered_slot` | the bandwidth audit's per-run guarantee | `poub_slot`, PoUB |
 
-Bandwidth's is the one slot that reads a hardware model, and of it only where each link ends: every run's wires
-run on links between their gates' leaves, and the memory link's other end is outside the chip. An amount's unit is
-bits of wire width or priced work, the unit of the hardware's limit.
+An amount's unit is bits of wire width or priced work, the unit of the hardware's limit.
 
-`AuditOver` takes a slot to the run with messages: where the run against each program is an audited run whose
-audit accepts wherever the verifier's verdict does (`ComputeAudited`, `CapacityAudited`, `RegisteredAudited`,
-`BandwidthAudited`), the audit enforces its amount at the verifier's verdict (`../DESIGN.md`, the system's table).
-At Pearl-C the gap per coin gives `ComputeAudited` of a run that is Pearl-C's audit of the machines
-(`PearlCAudited`), at PoUB its game's bound gives `BandwidthAudited` (`PoubAudited`), and at PoUS's period P2's
-security in the ring model gives `RegisteredAudited` and `CapacityAudited` (`PousRegisteredAudited`, `PousAudited`).
-The capacity audit's tick is the one before the cut it audits, so no run is audited at a cut at tick 0
-(`RegisteredHeldAudited`).
+`AuditOver` takes the slot to the run with messages: where the run against each program is an audited run whose
+audit accepts wherever the verifier's verdict does (`CapacityAudited`, `RegisteredAudited`), the audit enforces its
+amount at the verifier's verdict. At PoUS's period P2's security in the ring model gives `RegisteredAudited` and
+`CapacityAudited` (`PousRegisteredAudited`, `PousAudited`). The capacity audit's tick is the one before the cut it
+audits, so no run is audited at a cut at tick 0 (`RegisteredHeldAudited`).
 
 ## The H100's parameters
 
@@ -111,18 +107,21 @@ processors), the sideband buses, and the limits the firmware sets (the clocks, t
 
 ## What the model does not give
 
-- **Work.** `w1_slot` takes Pearl-C's gap property per coin, which is not proved, and the compute rate at the
+- **Work.** `PouwWorkRun` takes Pearl-C's gap property per coin, which is not proved, and the compute rate at the
   audit's prices is one ceiling on a priced sum, where the card gives no ceiling but the sum of its pipes'.
 - **A GPU's ingress.** At a frame of one GPU the boundary is PCIe and NVLink, which no attester counts. At a frame
   of a whole server the network attester counts the boundary, and the host's memory and disks are inside it, which
   no storage audit covers.
-- **Bandwidth.** PoUB's certificate is about the memory link, so `poub_slot`'s server is the die alone, and PCIe's
-  and NVLink's capacity is unaccounted for there.
+- **Bandwidth.** PoUB's certificate is about the memory link, so the server of `PoubDeliveredRun`'s window is the
+  die alone, and PCIe's and NVLink's capacity is unaccounted for there.
 - **Three audits, two frames.** Work and memory are at the device (the die and its device memory), bandwidth at the
-  die.
-- **The audits' premises.** Each slot takes that the audit's schedule is the one the run induces on the device,
-  and the premises of the audit's own guarantee, among them the memory audit's device model at its deadline, which
-  is not derived from `H`'s latency.
+  die. Within the links no registered input is delivered to a server (`delivered_registered`), so at a frame of dies
+  the registered store reaches a die as gates outside the developer's circuit's baseline, and no statement about
+  the training circuits reads bandwidth's amount.
+- **The audits' premises.** Memory's slot takes that the audit's schedule is the one the run induces on the
+  device, and the premises of the audit's own guarantee, among them its device model at its deadline, which is not
+  derived from `H`'s latency. Work's tie and bandwidth's take a prover of the scheme's game, within its bounds,
+  which no statement derives from `H`.
 - **Units.** `HeldAtLeast` counts bits held, and a wipe's guarantee bounds the information that survives it.
 - **Honest acceptance.** That an honest developer's computation is feasible with each resource at its limit is
   shown at one small run (`Exhausted_honest`), not at a served workload.

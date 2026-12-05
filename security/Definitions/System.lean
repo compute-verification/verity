@@ -36,22 +36,27 @@ machine learning; the bound on training that the amounts give is `Definitions.Mo
     sampling layer's theorem and the premise that what the audit commits is what the machines computed
     (`CommittedComputed`).
   * `Proof.Recursion`: behind a verdict that stands for the audit's, an outer proof's or the ZK server's release,
-    it enforces the same (`ReleaseDeclared`).
+    it enforces the same (`ReleaseDeclared`). That the verdict stands for the audit's is a premise
+    (`ReleaseStands`), which no theorem gives.
 * `Accounting`, the accounting layer:
   * `Accounting.Audit`: an audited run, the joint audit of compute, bandwidth and capacity with what the machines
     did at each value of its coins, and each audit as a subprotocol on those coins. An audit of an audited run is a
-    subprotocol of a run with messages where the run against each program is one (`AuditOver`).
+    subprotocol of a run with messages where the run against each program is one (`AuditOver`). PoUS's
+    statements are at it.
   * `Accounting.Network.Count`: bits that entered (`DeliveredAtMost`), from an attester's count or, with no
     attester, at the links' capacity.
   * `Accounting.Network.Coverage`: the check of where the auditor's devices sit enforces, with no error, that what
     enters the developer's hardware enters on a link with an end at an auditor's device (`CoverageEnters`); a
     hardware description that passes the check on site has such a device on every link across the developer's
     boundary (`SiteCovered`).
-  * `Accounting.Compute.Pouw`: work (`WorkAtLeast`), from the compute audit; PoUW's certificate and error.
+  * `Accounting.Compute.Pouw`: work (`WorkAtLeast`) at Pearl-C's certificate, with Pearl-C's error
+    (`PouwWorkRun`), from Pearl-C's guarantee in its own game and the premise that what Pearl-C charges the
+    declared gates did (`PearlCAudited`).
   * `Accounting.Memory.Pous`: bits held (`HeldAtLeast`), from the capacity audit, and the registered inputs held
     (`RegisteredHeldAtLeast`) where the capacity account's gates are registered inputs.
-  * `Accounting.Memory.Poub`: bits delivered (`DeliveredAtLeast`), from the bandwidth audit; PoUB's certificate and
-    error.
+  * `Accounting.Memory.Poub`: bits delivered (`DeliveredAtLeast`) at PoUB's certificate, with PoUB's error
+    (`PoubDeliveredRun`), from PoUB's guarantee in its own game and the premise that the links deliver what its
+    device takes in (`PoubAudited`).
   * `Accounting.Memory.Wipe`: what a server carries across the wipe (`CarriedAtMost`), from the wipe game's bound
     and the premise that the wipe is at the machines (`WipeAtMachine`).
 * `Policy.InferenceOnly`: the policy's check of the circuit the developer declares, with no error; with

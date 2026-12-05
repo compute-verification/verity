@@ -14,7 +14,8 @@ coins alone enforcing a set is soundness at the coins (`enforces_coins_iff`). `C
 induction on the list with `SoundAnd` at each step, at the run against each program; `Stands` is `SoundAnd` at the
 outer verdict and "where the inner verdict accepts, the circuit is in the set"; `Sampled` is `SoundBind` over the
 commitment and, at the sample's coin, the miss probability of the bad units beside the check's error; `Fixed` is
-the run's value read at the program's coins; `Argument` is `Sound.mono`; and `Passes` is the union bound.
+the run's value read at the program's coins; `Played` is the run's value read as the game's, at each value of the
+other parts' coins; `Argument` is `Sound.mono`; and `Passes` is the union bound.
 -/
 
 @[expose] public section
@@ -86,6 +87,15 @@ theorem Fixed : Guarantees.Fixed := by
   intro α C I p h P
   obtain ⟨Ω, _, _, out, hat, henf⟩ := h P
   exact (hat _).trans_le ((enforces_coins_iff _ _).1 henf)
+
+theorem Played : Guarantees.Played := by
+  intro α β Adv C I G strat K accept S good p h hG hS P
+  obtain ⟨Ξ, _, _, A, out, hrun, hA⟩ := h P
+  change Game.value (fun a => p.verdict a ∧ ¬ I.circuit P a ∈ p.enforced a) (I.run P) ≤ _
+  rw [hrun]
+  refine (Game.avg_mono fun ξ => ?_).trans (Game.avg_const _).le
+  refine (Game.prob_mono (fun o ho => ?_) _ _).trans (hG (A ξ) (hA ξ).1)
+  exact ⟨((hA ξ).2 o).1 ho.1, fun hg => ho.2 (hS _ _ _ hg ((hA ξ).2 o).2)⟩
 
 theorem Sampled : Guarantees.Sampled := by
   intro α β U g L check accept bad ε h δ
