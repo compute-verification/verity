@@ -52,6 +52,11 @@ its premises hold together, the circuit is feasible at every coin, and the verif
 session's play holds a SHA-512 collision. Nothing ties the session's store to the values the server's gates hold:
 no premise of the tie asks it.
 
+PoUS's tie over a period has one, `PousPooledRun_honest` (`PousPooledAudited`): the same store over a period of `U`
+sessions, the certified session at each tick, each auditing the cut that opens the next window of a frame of
+`U + 1` windows of one tick. `OnsitePousPooledSecure_honest` is `OnsitePousPooledSecure`'s honest lemma at that run
+at `10,080` sessions, where `M = 210` meets the count at `δ' = 2^-64`.
+
 PoUB's tie at its game has one, `PoubDeliveredRun_honest` (`PoubAudited`): a store of `N` blocks of `b` bits on the
 leaf outside the server, each bit a gate computed from nothing, read by one gate of the server over the first
 window (`feedAudited`), the bandwidth audit's verdict the game's against its honest device. The audit accepts at
@@ -1174,21 +1179,22 @@ theorem storeSchedule_fits (n : ℕ) : (storeSchedule n).Fits (storeDevice n) :=
   · simp [Actual.Run.schedule, Actual.Run.state, Circuit.width]
   · simpa [Actual.Run.schedule, storeRun_width] using storeRun_card n _
 
-/-- The joint audit of the store of `C`'s `FULL` bits: each audit's window is tick 0, and the capacity audit's
+/-- The joint audit of the store of `C`'s `FULL` bits: each audit's window is tick `c`, and the capacity audit's
 verdict is the verifier's whole decision on the certified session (`certifiedAudit`) outside a break. -/
-noncomputable abbrev storeJoint :
+noncomputable abbrev storeJoint (c : ℕ) :
     Run (storeDevice FULL) Unit Unit Unit ((ringRO (2 ^ 19) 16448 (2 ^ 16448 - 21065)).Ω × HmCoins × Streams) where
   acct _ := ()
-  win _ := ⟨0, 1⟩
+  win _ := ⟨c, 1⟩
   schedule _ := storeSchedule FULL
   fits _ := storeSchedule_fits FULL
   accepts _ ω := certifiedAudit.Accepts ω ∧ ¬ certifiedAudit.Break ω
 
-/-- The store as an audited run, the device's memory the server's leaf and every gate a registered input. -/
-noncomputable abbrev storeAudited :
+/-- The store as an audited run at tick `c`, the device's memory the server's leaf and every gate a registered
+input. -/
+noncomputable abbrev storeAudited (c : ℕ) :
     Audited Bool Unit (storeDevice FULL) Unit Unit Unit
       ((ringRO (2 ^ 19) 16448 (2 ^ 16448 - 21065)).Ω × HmCoins × Streams) where
-  audit := storeJoint
+  audit := storeJoint c
   run _ := storeRun FULL
   usage _ := ⟨fun _ => 1, fun _ _ => ()⟩
   registered _ := univ
@@ -1201,21 +1207,29 @@ noncomputable abbrev storeAudited :
   side := Empty.elim
   induced _ := rfl
 
-/-- The store's capacity audit is PoUS's period at the deployed budget and the certificate `S₀`: the lookup
-strategy is under the device model and the instantiation (`periodHeld_honest`), and `S₀` fits beside a chip of no
-state. -/
-theorem storeJoint_realizes : Pous.Period.Realizes RING_D RING_Q RING_L (Pous.EndToEnd.S : ℝ) storeJoint := by
-  have h := periodHeld_honest storeJoint certifiedAudit RING_D RING_Q RING_L 1
+/-- At the store's capacity audit the lookup strategy is under the device model and the instantiation, at the
+deployed budget (`periodHeld_honest`). -/
+theorem storeJoint_model (c : ℕ) :
+    DeviceModel (storeJoint c) certifiedAudit (lookup Unit Unit) RING_D RING_Q RING_L 1 ∧
+      Instantiates certifiedAudit (lookup Unit Unit) :=
+  periodHeld_honest (storeJoint c) certifiedAudit RING_D RING_Q RING_L 1
     (by simpa [certifiedAudit, honestSid] using zeros_size 32)
-    fun _ => ⟨0, by simp [Window.ticks], (storeSchedule_mem FULL 0).ge⟩
-  exact ⟨certifiedAudit, lookup Unit Unit, 1, h.1, h.2, by simp [Fits], fun _ hω => hω⟩
+    fun _ => ⟨c, by simp [Window.ticks], (storeSchedule_mem FULL c).ge⟩
 
-/-- The server holds at least `S₀` bits of the registered inputs at the cut that opens each window. -/
-theorem store_held (i : Fin frame2.n) (j : Fin frame2.cuts.J) (ω) :
-    storeAudited.computation .capacity ω ∈ RegisteredHeldAtLeast frame2 i j ⌈(Pous.EndToEnd.S : ℝ)⌉₊ := by
-  have hheld : FULL ≤ (storeAudited.computation .capacity ω).holds frame2 i j univ := by
-    change FULL ≤ (storeRun FULL).A.width ((storeRun FULL).state {true} _ ∩ univ)
-    rw [storeRun_state, storeRun_width, inter_univ]
+/-- The store's capacity audit is PoUS's period at the deployed budget and the certificate `S₀`: the lookup
+strategy is under the device model and the instantiation, and `S₀` fits beside a chip of no state. -/
+theorem storeJoint_realizes (c : ℕ) :
+    Pous.Period.Realizes RING_D RING_Q RING_L (Pous.EndToEnd.S : ℝ) (storeJoint c) :=
+  ⟨certifiedAudit, lookup Unit Unit, 1, (storeJoint_model c).1, (storeJoint_model c).2, by simp [Fits],
+    fun _ hω => hω⟩
+
+/-- The server holds at least `S₀` bits of the registered inputs at the cut that opens each window, over a frame
+whose servers are the store's leaf. -/
+theorem store_held (c : ℕ) (F : Frame Bool) (hF : ∀ i, F.server i = {true}) (i : Fin F.n) (j : Fin F.cuts.J) (ω) :
+    (storeAudited c).computation .capacity ω ∈ RegisteredHeldAtLeast F i j ⌈(Pous.EndToEnd.S : ℝ)⌉₊ := by
+  have hheld : FULL ≤ ((storeAudited c).computation .capacity ω).holds F i j univ := by
+    change FULL ≤ (storeRun FULL).A.width ((storeRun FULL).state (F.server i) _ ∩ univ)
+    rw [hF i, storeRun_state, storeRun_width, inter_univ]
     exact ((card_univ).trans (Fintype.card_fin FULL)).ge
   refine le_trans ?_ hheld
   rw [Nat.ceil_natCast, S_eq]
@@ -1227,16 +1241,16 @@ the second window: the run of the audits' coins is PoUS's audit of the machines 
 capacity audit's verdict, the verifier's whole decision on the certified session outside a break, and the amount
 `S₀`; and at every coin the server holds at least `S₀` bits of the registered inputs at the cut. -/
 theorem PousRegisteredRun_honest (i : Fin frame2.n) :
-    PousRegisteredAudited (storeAudited.interaction .capacity) frame2 i (1 : Fin 2) RING_D RING_Q RING_L
-        (storeJoint.accepts .capacity) (fun _ => ⌈(Pous.EndToEnd.S : ℝ)⌉₊) ∧
-      ∀ ω, storeAudited.computation .capacity ω ∈
+    PousRegisteredAudited ((storeAudited 0).interaction .capacity) frame2 i (1 : Fin 2) RING_D RING_Q RING_L
+        ((storeJoint 0).accepts .capacity) (fun _ => ⌈(Pous.EndToEnd.S : ℝ)⌉₊) ∧
+      ∀ ω, (storeAudited 0).computation .capacity ω ∈
         RegisteredHeldAtLeast frame2 i (1 : Fin 2) ⌈(Pous.EndToEnd.S : ℝ)⌉₊ :=
-  ⟨pousRegisteredAudited_coins storeAudited frame2 i 1 .capacity 0 (fun _ g _ => mem_univ g)
-    (empty_union _).symm rfl rfl storeJoint_realizes, store_held i 1⟩
+  ⟨pousRegisteredAudited_coins (storeAudited 0) frame2 i 1 .capacity 0 (fun _ g _ => mem_univ g)
+    (empty_union _).symm rfl rfl (storeJoint_realizes 0), store_held 0 frame2 (fun _ => rfl) i 1⟩
 
 /-- The certified session is accepted with no break at every coin, or its play holds a SHA-512 collision. -/
 theorem store_accepts (hP : Pous.P2.Assumptions.PrimeP16448) :
-    (∀ ω, storeJoint.accepts .capacity ω) ∨ PlayCollision certifiedAudit := by
+    (∀ ω, (storeJoint 0).accepts .capacity ω) ∨ PlayCollision certifiedAudit := by
   rcases PousVerifier.Properties.SecurityProofs.Accepts.keysOk_or_collision (keyPrefix certifiedSalt)
       (PousVerifier.Properties.SecurityProofs.Accepts.pad128_size _) with hk | hstore
   · by_cases hcollision : PlayCollision certifiedAudit
@@ -1261,8 +1275,8 @@ theorem enforces_coins {Ω : Type} [Fintype Ω] [Nonempty Ω] {L E : Type*} (wor
     ((Verity.sound_of_imp _ fun ω _ => h ω).mono (fun _ h => h) (fun _ h => h) bot_le)
 
 /-- The store is within the latencies, the memory and the links of `hw 1 FULL 1`, every gate holding one bit. -/
-theorem store_feasible (ω) :
-    storeAudited.computation .capacity ω ∈
+theorem store_feasible (c : ℕ) (ω) :
+    (storeAudited c).computation .capacity ω ∈
       Causal (hw 1 FULL 1) ∩ Boolean ∩ HeldWithin (hw 1 FULL 1) ∩ DeliveredWithin (hw 1 FULL 1) := by
   refine ⟨⟨⟨fun _ a ha => absurd ha (notMem_empty a), ⟨fun _ => rfl, fun _ h => Bool.noConfusion h⟩⟩,
     fun X _ t => storeRun_mem FULL X t⟩, fun _ a ha => absurd ha (notMem_empty a), fun e y a b => ?_⟩
@@ -1276,8 +1290,8 @@ theorem store_feasible (ω) :
   simp [Circuit.width]
 
 /-- The attester's links deliver nothing to the server: the store reads nothing. -/
-theorem store_observed (i : Fin frame2.n) (j : Fin frame2.cuts.J) (ω) :
-    (storeAudited.computation .capacity ω).observed frame2 i j (hw 1 FULL 1) {false} = 0 := by
+theorem store_observed (c : ℕ) (F : Frame Bool) (i : Fin F.n) (j : Fin F.cuts.J) (ω) :
+    ((storeAudited c).computation .capacity ω).observed F i j (hw 1 FULL 1) {false} = 0 := by
   unfold Computation.observed
   refine sum_eq_zero fun t _ => ?_
   change (storeRun FULL).A.width (((storeRun FULL).A.into ((storeRun FULL).A.region _ _)).filter _) = 0
@@ -1296,28 +1310,119 @@ theorem OnsitePousSecure_honest (hP : Pous.P2.Assumptions.PrimeP16448) :
     frame2.On (hw 1 FULL 1) ∧
       (coverage frame2 (hw 1 FULL 1) {false} fun _ : Unit × Unit × _ =>
         ∀ i, Covered (hw 1 FULL 1).ends (hw 1 FULL 1).β {false} (frame2.server i)).Enforces
-          (storeAudited.interaction .capacity) ∧
-      (∀ i j, PousRegisteredHeldAudited (storeAudited.interaction .capacity) frame2 i j RING_D RING_Q RING_L
-        (storeJoint.accepts .capacity) (fun _ => ⌈(Pous.EndToEnd.S : ℝ)⌉₊)) ∧
+          ((storeAudited 0).interaction .capacity) ∧
+      (∀ i j, PousRegisteredHeldAudited ((storeAudited 0).interaction .capacity) frame2 i j RING_D RING_Q RING_L
+        ((storeJoint 0).accepts .capacity) (fun _ => ⌈(Pous.EndToEnd.S : ℝ)⌉₊)) ∧
       (∀ i j, (countOn frame2 i j (hw 1 FULL 1) {false} (fun _ => True)
-        (fun ω => (storeAudited.computation .capacity ω).observed frame2 i j (hw 1 FULL 1) {false}) 0).Enforces
-          (storeAudited.interaction .capacity)) ∧
+        (fun ω => ((storeAudited 0).computation .capacity ω).observed frame2 i j (hw 1 FULL 1) {false}) 0).Enforces
+          ((storeAudited 0).interaction .capacity)) ∧
       ((∀ ω, (∀ i, Covered (hw 1 FULL 1).ends (hw 1 FULL 1).β {false} (frame2.server i)) ∧
-        ∀ i j, (storeJoint.accepts .capacity ω ∧
+        ∀ i j, ((storeJoint 0).accepts .capacity ω ∧
             (hw 1 FULL 1).M (frame2.server i) - ⌈(Pous.EndToEnd.S : ℝ)⌉₊ ≤ FULL - 8169621180) ∧ True ∧
-          (storeAudited.computation .capacity ω).observed frame2 i j (hw 1 FULL 1) {false} ≤ 0) ∨
+          ((storeAudited 0).computation .capacity ω).observed frame2 i j (hw 1 FULL 1) {false} ≤ 0) ∨
         PlayCollision certifiedAudit) ∧
-      ∀ ω, (storeAudited.interaction .capacity).circuit () ω ∈
+      ∀ ω, ((storeAudited 0).interaction .capacity).circuit () ω ∈
         Causal (hw 1 FULL 1) ∩ Boolean ∩ HeldWithin (hw 1 FULL 1) ∩ DeliveredWithin (hw 1 FULL 1) := by
   have hcov : ∀ i, Covered (hw 1 FULL 1).ends (hw 1 FULL 1).β {false} (frame2.server i) := fun _ => by
     simp [Covered, uncertifiedLinkCapacity, Hardware.ofLeaves]
   refine ⟨fun _ => Set.mem_univ _, coverage_enforces _ _ _ _ _ fun _ h => h,
     fun i => Fin.forall_fin_two.2
-      ⟨⟨fun h => absurd h (lt_irrefl 0), fun _ => enforces_coins _ _ fun ω => store_held i 0 ω⟩,
+      ⟨⟨fun h => absurd h (lt_irrefl 0), fun _ => enforces_coins _ _ fun ω => store_held 0 frame2 (fun _ => rfl) i 0 ω⟩,
         ⟨fun _ => (PousRegisteredRun_honest i).1, fun h => absurd h Nat.one_ne_zero⟩⟩,
-    fun i j => enforces_coins _ _ fun _ => rfl, ?_, store_feasible⟩
+    fun i j => enforces_coins _ _ fun _ => rfl, ?_, store_feasible 0⟩
   refine (store_accepts hP).imp_left fun hacc ω => ⟨hcov, fun i j => ⟨⟨hacc ω, ?_⟩, trivial,
-    (store_observed i j ω).le⟩⟩
+    (store_observed 0 frame2 i j ω).le⟩⟩
+  rw [Nat.ceil_natCast, S_eq]
+  simp [Hardware.ofLeaves]
+
+/-- The store computes nothing: it is within every compute rate, no gate of it computed and none reading. -/
+theorem store_idle (c : ℕ) (ω) :
+    (storeAudited c).computation .capacity ω ∈ WorkWithin (hw 1 FULL 1) ∩ Priced ∩ FanInAtMost 0 := by
+  refine ⟨⟨fun X _ a b => ?_, fun _ _ => le_rfl⟩, fun g => (card_empty (α := Fin (storeRun FULL).A.N)).le⟩
+  change (storeRun FULL).A.work _ ((storeRun FULL).A.region X (Set.Ico a b)) ≤ _
+  rw [storeRun_region]
+  simp [Placed.work]
+
+/-- `J` windows of one tick each. -/
+abbrev cutsUnit (J : ℕ) : Cuts J := ⟨J, fun j => j.val, fun _ _ h => h, rfl, rfl⟩
+
+/-- The frame: the server `{true}` over `J` windows of one tick. -/
+abbrev frameUnit (J : ℕ) : Frame Bool := Frame.single {true} J (cutsUnit J)
+
+/-- Session `u` audits the cut that opens window `u + 1`, the end of tick `u`. -/
+abbrev periodWindow (U : ℕ) (u : Fin U) : Fin (frameUnit (U + 1)).n × Fin (frameUnit (U + 1)).cuts.J :=
+  ((0 : Fin 1), u.succ)
+
+/-- The run of a period of `U` sessions' capacity coins, the circuit the store's at every coin. -/
+noncomputable abbrev periodRun (U : ℕ) :
+    Interaction (Unit × (Fin U → (ringRO (2 ^ 19) 16448 (2 ^ 16448 - 21065)).Ω × HmCoins × Streams))
+      (Computation Bool Unit) :=
+  .coins _ fun _ => (storeAudited 0).computation .capacity ((), (), Classical.arbitrary _)
+
+/-- The verifier's whole decision accepts every session of the period with no break in its data. -/
+abbrev periodVerdict (U : ℕ)
+    (ω : Unit × (Fin U → (ringRO (2 ^ 19) 16448 (2 ^ 16448 - 21065)).Ω × HmCoins × Streams)) : Prop :=
+  ∀ u, certifiedAudit.Accepts ((), (), ω.2 u) ∧ ¬ certifiedAudit.Break ((), (), ω.2 u)
+
+/-- **`PousPooledRun`'s honest lemma**: its premise holds at the store over a period of `U` sessions, session `u`
+the certified session at tick `u`, auditing the cut that opens window `u + 1` of `U + 1` windows of one tick. No
+session reads a capacity coin, so each is fixed before its own. -/
+theorem PousPooledRun_honest (U : ℕ) :
+    PousPooledAudited (periodRun U) (frameUnit (U + 1)) RING_D RING_Q RING_L U (periodWindow U)
+      (Pous.EndToEnd.S : ℝ) (periodVerdict U) := by
+  intro P
+  refine ⟨Empty, Unit, Unit, Unit, Unit, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    fun _ => storeDevice FULL, fun _ u _ => storeAudited u.val, fun _ _ _ => certifiedAudit, fun _ _ _ => ((), ()),
+    fun _ _ _ => lookup Unit Unit, 1, id, fun Ev => ?_,
+    fun _ => ⟨fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl⟩,
+    fun _ u x => ⟨rfl, fun h => h u, (storeJoint_model u.val).1, (storeJoint_model u.val).2, by simp [Fits],
+      fun _ g _ => mem_univ g, (empty_union _).symm, u.val, rfl, rfl⟩⟩
+  rfl
+
+/-- The one window no session audits is the first, which opens at tick 0. -/
+theorem periodWindow_unaudited (U : ℕ) : (univ \ univ.image (periodWindow U)).card ≤ 1 := by
+  have hsub : univ \ univ.image (periodWindow U) ⊆
+      {(((0 : Fin 1), (0 : Fin (U + 1))) : Fin (frameUnit (U + 1)).n × Fin (frameUnit (U + 1)).cuts.J)} := by
+    intro p hp
+    by_contra hne
+    have h0 : (p.2 : Fin (U + 1)) ≠ 0 := fun h0 =>
+      hne (mem_singleton.2 (Prod.ext (Subsingleton.elim (α := Fin 1) _ _) h0))
+    exact (mem_sdiff.1 hp).2 (mem_image.2 ⟨Fin.pred p.2 h0, mem_univ _,
+      Prod.ext (Subsingleton.elim (α := Fin 1) _ _) (Fin.succ_pred p.2 h0)⟩)
+  exact (card_le_card hsub).trans (card_singleton _).le
+
+/-- **`OnsitePousPooledSecure`'s honest lemma**: its premises hold together at a run the verifier accepts and
+whose circuit is feasible. At the run of a period's coins, the circuit the store's, on the hardware `hw 1 FULL 1`
+over `10,081` windows of one tick, the auditor's device the leaf outside: the coverage's check is that the server's
+link ends at it, and enforces its set; the run is PoUS's audits over `10,080` sessions at the deployed budget and
+the certificate `S₀`, one at each cut after tick 0; `M = 210` meets the count at `δ' = 2^-64`, so with the first
+window `210` windows are charged; the attester enforces its record, `0`, of what its links delivered; the server's
+memory less the `S₀` bits held is at most `FULL − S₀`; at every coin the verifier accepts, or the certified
+session's play holds a SHA-512 collision; and the circuit is feasible, computing nothing. -/
+theorem OnsitePousPooledSecure_honest (hP : Pous.P2.Assumptions.PrimeP16448) :
+    (frameUnit (10080 + 1)).On (hw 1 FULL 1) ∧
+      (coverage (frameUnit (10080 + 1)) (hw 1 FULL 1) {false} fun _ : Unit × (Fin 10080 → _) =>
+        ∀ i, Covered (hw 1 FULL 1).ends (hw 1 FULL 1).β {false} ((frameUnit (10080 + 1)).server i)).Enforces
+          (periodRun 10080) ∧
+      PousPooledAudited (periodRun 10080) (frameUnit (10080 + 1)) RING_D RING_Q RING_L 10080 (periodWindow 10080)
+        (Pous.EndToEnd.S : ℝ) (periodVerdict 10080) ∧
+      CountMeets 10080 210 ((2⁻¹ : ℝ) ^ 64) 2 ∧
+      (univ \ univ.image (periodWindow 10080)).card + (210 - 1) ≤ 210 ∧
+      (∀ i j, (countOn (frameUnit (10080 + 1)) i j (hw 1 FULL 1) {false} (fun _ => True) (fun _ => 0) 0).Enforces
+        (periodRun 10080)) ∧
+      (∀ i, (hw 1 FULL 1).M ((frameUnit (10080 + 1)).server i) - ⌈(Pous.EndToEnd.S : ℝ)⌉₊ ≤ FULL - 8169621180) ∧
+      ((∀ ω, (∀ i, Covered (hw 1 FULL 1).ends (hw 1 FULL 1).β {false} ((frameUnit (10080 + 1)).server i)) ∧
+        periodVerdict 10080 ω) ∨ PlayCollision certifiedAudit) ∧
+      ∀ ω, (periodRun 10080).circuit () ω ∈ Causal (hw 1 FULL 1) ∩ Boolean ∩ HeldWithin (hw 1 FULL 1) ∩
+        DeliveredWithin (hw 1 FULL 1) ∩ WorkWithin (hw 1 FULL 1) ∩ Priced ∩ FanInAtMost 0 := by
+  have hcov : ∀ i, Covered (hw 1 FULL 1).ends (hw 1 FULL 1).β {false} ((frameUnit (10080 + 1)).server i) :=
+    fun _ => by simp [Covered, uncertifiedLinkCapacity, Hardware.ofLeaves]
+  refine ⟨fun _ => Set.mem_univ _, coverage_enforces _ _ _ _ _ fun _ h => h, PousPooledRun_honest 10080,
+    Pous.Period.SecurityProofs.pooledShort_log_honest.2.2.2.2,
+    Nat.add_le_add_right (periodWindow_unaudited 10080) _,
+    fun i j => enforces_coins _ _ fun _ => store_observed 0 _ i j _, fun i => ?_,
+    (store_accepts hP).imp_left fun hacc ω => ⟨hcov, fun u => hacc ((), (), ω.2 u)⟩,
+    fun _ => ⟨⟨⟨store_feasible 0 _, (store_idle 0 _).1.1⟩, (store_idle 0 _).1.2⟩, (store_idle 0 _).2⟩⟩
   rw [Nat.ceil_natCast, S_eq]
   simp [Hardware.ofLeaves]
 
