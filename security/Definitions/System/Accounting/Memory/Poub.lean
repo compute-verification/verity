@@ -74,8 +74,8 @@ charged to the bandwidth account), with `MemoryDelivered`'s premises on it. Its 
 against a device of the game with the chip's state, the side channels' capacity over the window and at most `G`
 regenerations, whose ingress the bandwidth account's reads from device memory cover (`RealizesBandwidth`), and its
 device makes `q` oracle queries over the window. The audit accepts wherever the verifier's verdict does, and its
-amount `⌈k b − S_chip − c − G b − λ⌉` is at least the amount the verifier reads. No guarantee of the audit's is
-part of it. -/
+amount `⌈k b − S_chip − c − G b − λ⌉` (`Device.bandwidthCertificate`) is at least the amount the verifier reads. No
+guarantee of the audit's is part of it. -/
 def PoubAudited (hw : Hardware L E) (N b h s G k lam : ℕ) [Nonempty (BandwidthCoins N b h s)]
     (verdict : α₀ → Prop) (amount : α₀ → ℕ) (q : ℕ) : Prop :=
   ∀ P, ∃ (ι α ΩW ΩS : Type) (_ : Fintype ι) (_ : Fintype α) (_ : DecidableEq α) (_ : Fintype ΩW) (_ : Fintype ΩS)
@@ -83,8 +83,7 @@ def PoubAudited (hw : Hardware L E) (N b h s G k lam : ℕ) [Nonempty (Bandwidth
       (out : ΩW × BandwidthCoins N b h s × ΩS → α₀) (a n : ℕ),
     I.AtCoins P out ∧ (∀ ω, I.circuit P (out ω) = au.computation .bandwidth ω) ∧
       (∀ ω, verdict (out ω) → au.audit.accepts .bandwidth ω) ∧
-      (∀ ω, amount (out ω) ≤ ⌈((k * b : ℕ) : ℝ) - d.chip -
-        ((∑ i, d.cap i * (au.audit.win .bandwidth).len : ℕ) : ℝ) - ((G * b : ℕ) : ℝ) - lam⌉₊) ∧
+      (∀ ω, amount (out ω) ≤ ⌈d.bandwidthCertificate (au.audit.win .bandwidth).len b G k lam⌉₊) ∧
       F.server i = au.chip ∧ au.audit.win .bandwidth = ⟨a, n⟩ ∧ F.cuts.τ j.castSucc = a ∧
       F.cuts.τ j.succ = a + n ∧ au.hbm.2 ∈ au.chip ∧
       (∀ y, hw.ends au.hbm.1 = (y, au.hbm.2) ∨ hw.ends au.hbm.1 = (au.hbm.2, y) → y ∉ au.chip) ∧

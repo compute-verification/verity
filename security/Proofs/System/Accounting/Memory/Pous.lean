@@ -140,32 +140,31 @@ theorem PousPooledRun : Guarantees.PousPooledRun := by
   classical
   intro L E α₀ _ I F D K R U M w S δ' z verdict hP hz hδ' hcount h P
   obtain ⟨ι, α, Ω₀, ΩW, ΩQ, iι, iα, iα', iΩ, nΩ, d, au, aud, o, τ, round, out, hat, hfix, hall⟩ := h P
-  have hs : Sound (Game.draw (Ω₀ × (Fin U → (ringRO (2 ^ 19) 16448 (2 ^ 16448 - 21065)).Ω × HmCoins × Streams)))
-      (fun ω => verdict (out ω)) (fun ω => I.circuit P (out ω) ∈
-        RegisteredHeldAtLeastBut F ⌈S⌉₊ ((univ \ univ.image w).card + (M - 1))) (ENNReal.ofReal δ') := by
-    refine sound_flip_of_pr (Pouw.pr_prod_le _ δ' hδ'.le fun ω₀ => ?_)
-    refine (Pouw.pr_mono fun x hx => ?_).trans (Pous.Period.SecurityProofs.pooledShort_log D K R hP U ι α ΩW ΩQ d
-      (fun u x => (au ω₀ u x).audit) (aud ω₀) (o ω₀) (τ ω₀) round S (hfix ω₀) (fun u x => (hall ω₀ u x).2.2.1)
-      (fun u x => (hall ω₀ u x).2.2.2.1) (fun u x => (hall ω₀ u x).2.2.2.2.1) δ' z M hz hδ' hcount)
-    by_contra hlt
-    refine hx.2 (?_ : ∃ bad : Finset (Fin F.n × Fin F.cuts.J), bad.card ≤ _ ∧
-      ∀ i j, (i, j) ∉ bad → I.circuit P (out (ω₀, x)) ∈ RegisteredHeldAtLeast F i j ⌈S⌉₊)
-    refine ⟨(univ \ univ.image w) ∪ (univ.filter fun u =>
-      ShortAccepted (fun u x => (au ω₀ u x).audit) (aud ω₀) (o ω₀) S u x).image w,
-      (card_union_le _ _).trans (Nat.add_le_add_left (card_image_le.trans
-        (Nat.le_sub_one_of_lt (not_le.1 hlt))) _), fun i j hij => ?_⟩
-    rw [mem_union, not_or] at hij
-    obtain ⟨u, -, hu⟩ := mem_image.1 (by simpa using hij.1 : (i, j) ∈ univ.image w)
-    obtain ⟨hc, hv, -, -, -, hreg, hserver, c, hwin, hcut⟩ := hall ω₀ u x
-    have hacc := hv hx.1
-    have hheld : S * ((au ω₀ u x).audit.win .capacity).len ≤
-        ((au ω₀ u x).audit.held ((o ω₀ u x).1, (o ω₀ u x).2, x u) : ℝ) :=
-      not_lt.1 fun hshort => hij.2 (mem_image.2 ⟨u, mem_filter.2 ⟨mem_univ u, hacc.1, hacc.2, hshort⟩, hu⟩)
-    have hreg' := registeredHeld_of_held (au ω₀ u x) F (w u).1 (w u).2 hreg hserver hwin hcut _ hheld
-    rw [hu] at hreg'
-    rw [hc]
-    exact hreg'
-  exact (hat _).trans_le hs
+  refine (hat _).trans_le (sound_flip_of_pr (acc := fun ω => verdict (out ω))
+    (E := fun ω => I.circuit P (out ω) ∈
+      RegisteredHeldAtLeastBut F ⌈S⌉₊ ((univ \ univ.image w).card + (M - 1)))
+    (Pouw.pr_prod_le _ δ' hδ'.le fun ω₀ => ?_))
+  refine (Pouw.pr_mono fun x hx => ?_).trans (Pous.Period.SecurityProofs.pooledShort_log D K R hP U ι α ΩW ΩQ d
+    (fun u x => (au ω₀ u x).audit) (aud ω₀) (o ω₀) (τ ω₀) round S (hfix ω₀) (fun u x => (hall ω₀ u x).2.2.1)
+    (fun u x => (hall ω₀ u x).2.2.2.1) (fun u x => (hall ω₀ u x).2.2.2.2.1) δ' z M hz hδ' hcount)
+  by_contra hlt
+  refine hx.2 (?_ : ∃ bad : Finset (Fin F.n × Fin F.cuts.J), bad.card ≤ _ ∧
+    ∀ i j, (i, j) ∉ bad → I.circuit P (out (ω₀, x)) ∈ RegisteredHeldAtLeast F i j ⌈S⌉₊)
+  refine ⟨(univ \ univ.image w) ∪ (univ.filter fun u =>
+    ShortAccepted (fun u x => (au ω₀ u x).audit) (aud ω₀) (o ω₀) S u x).image w,
+    (card_union_le _ _).trans (Nat.add_le_add_left (card_image_le.trans
+      (Nat.le_sub_one_of_lt (not_le.1 hlt))) _), fun i j hij => ?_⟩
+  rw [mem_union, not_or] at hij
+  obtain ⟨u, -, hu⟩ := mem_image.1 (by simpa using hij.1 : (i, j) ∈ univ.image w)
+  obtain ⟨hc, hv, -, -, -, hreg, hserver, c, hwin, hcut⟩ := hall ω₀ u x
+  have hacc := hv hx.1
+  have hheld : S * ((au ω₀ u x).audit.win .capacity).len ≤
+      ((au ω₀ u x).audit.held ((o ω₀ u x).1, (o ω₀ u x).2, x u) : ℝ) :=
+    not_lt.1 fun hshort => hij.2 (mem_image.2 ⟨u, mem_filter.2 ⟨mem_univ u, hacc.1, hacc.2, hshort⟩, hu⟩)
+  have hreg' := registeredHeld_of_held (au ω₀ u x) F (w u).1 (w u).2 hreg hserver hwin hcut _ hheld
+  rw [hu] at hreg'
+  rw [hc]
+  exact hreg'
 
 theorem PousHeldRun : Guarantees.PousHeldRun := fun I F i j _ _ _ verdict amount hP h =>
   MemoryHeldRun I F i j verdict amount _ (capacityAudited_of_pous hP h)

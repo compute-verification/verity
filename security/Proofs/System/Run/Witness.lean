@@ -1099,7 +1099,7 @@ theorem PoubDeliveredRun_honest (N b h s k lam : ℕ) [Nonempty (BandwidthCoins 
       (mem_singleton_self _) (fun y hy => by
         revert hy
         cases y <;> simp [Hardware.ofLeaves]) (fun _ => feed_links (N * b)) (feedJoint_realizes N b h s)
-    simpa using hp
+    simpa [Device.bandwidthCertificate] using hp
   · refine le_trans (Nat.ceil_le.2 ?_) (feed_delivered N b h s i ω)
     have h1 : ((k * b : ℕ) : ℝ) ≤ ((N * b : ℕ) : ℝ) := by exact_mod_cast Nat.mul_le_mul_right b hk
     have h2 : (0 : ℝ) ≤ lam := Nat.cast_nonneg _

@@ -78,7 +78,8 @@ theorem RegisteredFirst_nontrivial :
         (fun θ => (⟨fun ω => ω = θ, fun _ => ∅, 2⁻¹⟩ : Narrowing Bool Unit)) 2⁻¹).Enforces
           registersLate := by
   refine ⟨fun θ => (enforces_coins_iff _ _).2 ?_, fun h => ?_⟩
-  · cases θ <;> simp [Sound, Game.draw, Game.value]
+  · rw [sound_flip_iff]
+    cases θ <;> simp [Game.prCoin, Game.avg]
   · have h0 := h ()
     simp [Sound, Narrowing.atRegistered, registersLate, Interaction.run, Game.against, Game.value] at h0
     rw [ENNReal.mul_inv_cancel two_ne_zero ENNReal.ofNat_ne_top, one_mul] at h0

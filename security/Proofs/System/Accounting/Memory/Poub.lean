@@ -64,8 +64,8 @@ theorem poubAudited_coins {L : Type*} {E ι α ΩW ΩS : Type} [DecidableEq L] [
     (hfar : ∀ y, hw.ends au.hbm.1 = (y, au.hbm.2) ∨ hw.ends au.hbm.1 = (au.hbm.2, y) → y ∉ au.chip)
     (hH : ∀ ω, au.computation .bandwidth ω ∈ DeliveredWithin hw) (hreal : Nonempty (RealizesBandwidth G au.audit)) :
     PoubAudited (au.interaction .bandwidth) F i j hw N b h s G k lam (au.audit.accepts .bandwidth)
-      (fun _ => ⌈((k * b : ℕ) : ℝ) - d.chip - ((∑ i, d.cap i * (au.audit.win .bandwidth).len : ℕ) : ℝ) -
-        ((G * b : ℕ) : ℝ) - lam⌉₊) (d.rate .oracle * (au.audit.win .bandwidth).len) := by
+      (fun _ => ⌈d.bandwidthCertificate (au.audit.win .bandwidth).len b G k lam⌉₊)
+      (d.rate .oracle * (au.audit.win .bandwidth).len) := by
   intro P
   refine ⟨ι, α, ΩW, ΩS, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
     inferInstance, d, au, id, a, n, fun Ev => ?_, fun _ => rfl, fun _ h => h, fun _ => le_rfl, hserver, hwin, hlo,

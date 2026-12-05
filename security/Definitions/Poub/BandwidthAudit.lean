@@ -27,6 +27,12 @@ namespace ResourceAccounting
 the store, the oracle at the fresh seed and the sample. -/
 abbrev BandwidthCoins (N b h s : ℕ) : Type := Bandwidth.Store N b × Bandwidth.Oracle N b h × (Fin s → Fin N)
 
+/-- **The bandwidth audit's certificate** on device `d` over a bandwidth window of `len` ticks, at `k` blocks of `b`
+bits: those bits less the chip's state, every side channel's capacity over the window, `G` regenerated blocks and the
+slack `lam`. -/
+def Device.bandwidthCertificate {ι : Type} [Fintype ι] (d : Device ι) (len b G k lam : ℕ) : ℝ :=
+  ((k * b : ℕ) : ℝ) - d.chip - ((∑ i, d.cap i * len : ℕ) : ℝ) - ((G * b : ℕ) : ℝ) - lam
+
 /-- Run `r`'s bandwidth audit is the bandwidth audit's game, played at each value of the other audits' coins by a device
 of the game within the device model's limits over the bandwidth window and at most `G` regenerations, whose ingress the
 bandwidth account's reads from device memory cover. The game's side sources are a function of the store
