@@ -136,9 +136,19 @@ theorem registeredHeld_of_held {ι α ΩW ΩQ ΩS : Type} [Fintype α] [Decidabl
     (Finset.inter_subset_inter_left fun g hg => hreg ω g (Finset.mem_filter.1 hg).2)
 
 open Pous.Period Finset in
-theorem PousPooledRun : Guarantees.PousPooledRun := by
+/-- **PoUS over a period enforces the registered inputs held at all but a few windows.** Under P2's security in
+the ring model at `(D, K, R)`, where the run is PoUS's audits of the machines over a period of `U` sessions
+(`PousPooledAudited`) and `M` meets the count at `δ'` (`Pous.Period.CountMeets`), the audits enforce, with the one
+error `δ'` for the period, that at each window but those no session audits and `M − 1` more the server holds at
+least `⌈S⌉` bits of the registered inputs at the cut that opens it (`RegisteredHeldAtLeastBut`). -/
+theorem PousPooledRun (I : Interaction.{_, v} α₀ (Computation L E)) (F : Frame L) (D K R U M : ℕ)
+    (w : Fin U → Fin F.n × Fin F.cuts.J) (S δ' z : ℝ) (verdict : α₀ → Prop)
+    (hP : Pous.P2.Assumptions.P2RingAuditSecure D K R) (hz : 1 < z) (hδ' : 0 < δ')
+    (hcount : Pous.Period.CountMeets U M δ' z) (h : PousPooledAudited I F D K R U w S verdict) :
+    (⟨verdict, fun _ => RegisteredHeldAtLeastBut F ⌈S⌉₊ ((Finset.univ \ Finset.univ.image w).card + (M - 1)),
+      ENNReal.ofReal δ'⟩ : Narrowing α₀ (Computation L E)).Enforces I := by
   classical
-  intro L E α₀ _ I F D K R U M w S δ' z verdict hP hz hδ' hcount h P
+  intro P
   obtain ⟨ι, α, Ω₀, ΩW, ΩQ, iι, iα, iα', iΩ, nΩ, d, au, aud, o, τ, round, out, hat, hfix, hall⟩ := h P
   refine (hat _).trans_le (sound_flip_of_pr (acc := fun ω => verdict (out ω))
     (E := fun ω => I.circuit P (out ω) ∈
@@ -166,10 +176,25 @@ theorem PousPooledRun : Guarantees.PousPooledRun := by
   rw [hc]
   exact hreg'
 
-theorem PousHeldRun : Guarantees.PousHeldRun := fun I F i j _ _ _ verdict amount hP h =>
+/-- **PoUS enforces the bits held, over a run.** Under P2's security in the ring model at `(D, K, R)`
+(`P2RingAuditSecure`), where the run is PoUS's audit of the machines at window `(i, j)` (`PousAudited`), the audit
+enforces `HeldAtLeast` at the amount the verifier reads, with PoUS's error `δ + ε_max`, in the run. -/
+theorem PousHeldRun (I : Interaction.{_, v} α₀ (Computation L E)) (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
+    (D K R : ℕ) (verdict : α₀ → Prop) (amount : α₀ → ℕ) (hP : Pous.P2.Assumptions.P2RingAuditSecure D K R)
+    (h : PousAudited I F i j D K R verdict amount) :
+    (⟨verdict, fun a => HeldAtLeast F i j (amount a),
+      ENNReal.ofReal ((Pous.Params.δ : ℝ) + Pous.Params.εMax.toReal)⟩ : Narrowing α₀ (Computation L E)).Enforces I :=
   MemoryHeldRun I F i j verdict amount _ (capacityAudited_of_pous hP h)
 
-theorem PousRegisteredRun : Guarantees.PousRegisteredRun := fun I F i j _ _ _ verdict amount hP h =>
+/-- **PoUS enforces the registered inputs held, over a run.** Under P2's security in the ring model at `(D, K, R)`,
+where the run's registered inputs are PoUS's audit of the machines at window `(i, j)` (`PousRegisteredAudited`),
+the audit enforces `RegisteredHeldAtLeast` at the amount the verifier reads, with PoUS's error `δ + ε_max`, in the
+run. -/
+theorem PousRegisteredRun (I : Interaction.{_, v} α₀ (Computation L E)) (F : Frame L) (i : Fin F.n)
+    (j : Fin F.cuts.J) (D K R : ℕ) (verdict : α₀ → Prop) (amount : α₀ → ℕ)
+    (hP : Pous.P2.Assumptions.P2RingAuditSecure D K R) (h : PousRegisteredAudited I F i j D K R verdict amount) :
+    (registeredHeld F i j verdict amount
+      (ENNReal.ofReal ((Pous.Params.δ : ℝ) + Pous.Params.εMax.toReal))).Enforces I :=
   MemoryRegisteredRun I F i j verdict amount _ (registeredAudited_of_pous hP h)
 
 end Slowdown.SecurityProofs

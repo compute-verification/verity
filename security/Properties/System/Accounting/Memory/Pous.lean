@@ -9,20 +9,18 @@ public import Properties.Pous.Pooled
 
 `Definitions.System.Accounting.Memory.Pous` states what the capacity audit enforces where it has its per-run
 guarantee (`CapacityAudited`, `RegisteredAudited`). Here the audit is PoUS's period, whose guarantee is stated over
-the verifier's code (`Pous.Period.PeriodCapacity`), so the run-level statements take no guarantee of the audit's.
+the verifier's code (`Pous.Period.PeriodCapacity`), so the ties take no guarantee of the audit's. What PoUS enforces
+in the run from them is proved with its statement (`Proofs.System.Accounting.Memory.Pous`).
 
 * `Pous.Period.Realizes`: a joint run's capacity audit is PoUS's period, the run's device running a strategy under
   the device model and the instantiation, at a certificate that fits the state bound, its verdict the verifier's
   whole decision outside a break. No guarantee of the audit's is part of it.
 * `PousAudited`, `PousRegisteredAudited`: the run is PoUS's audit of the machines at a window, `CapacityAudited` and
   `RegisteredAudited` with the realization in place of the per-run guarantee.
-* `PousHeldRun`, `PousRegisteredRun`: under P2's security in the ring model, PoUS enforces the bits held, and the
-  registered inputs held, with error `δ + ε_max`, in the run.
 * `PousRegisteredHeldAudited` is `RegisteredHeldAudited` at PoUS: at a cut a tick of the run comes before, the
   realization; at tick 0, the premise that the audit enforces the registered inputs held.
-* `PousPooledAudited`, `PousPooledRun`: the run is PoUS's audits of the machines over a period of sessions, each
-  fixed before its capacity coins, and PoUS enforces the registered inputs held at all but a few windows, with one
-  error for the period (`Pous.Period.PooledShortLog`), in place of an error a window.
+* `PousPooledAudited`: the run is PoUS's audits of the machines over a period of sessions, each fixed before its
+  capacity coins.
 -/
 
 @[expose] public section
@@ -128,45 +126,3 @@ def PousPooledAudited (D K R U : ℕ) (w : Fin U → Fin F.n × Fin F.cuts.J) (S
         ∃ c, (au ω₀ u x).audit.win .capacity = ⟨c, 1⟩ ∧ F.cuts.τ (w u).2.castSucc = c + 1
 
 end Slowdown.Security
-
-namespace Slowdown.Guarantees
-
-open Verity ResourceAccounting Slowdown.Security Pous.EndToEnd
-
-universe v
-
-/-- **PoUS enforces the bits held, over a run.** Under P2's security in the ring model at `(D, K, R)`
-(`P2RingAuditSecure`), where the run is PoUS's audit of the machines at window `(i, j)` (`PousAudited`), the audit
-enforces `HeldAtLeast` at the amount the verifier reads, with PoUS's error `δ + ε_max`, in the run. -/
-def PousHeldRun : Prop :=
-  ∀ {L : Type*} {E α₀ : Type} [DecidableEq L] (I : Interaction.{_, v} α₀ (Computation L E)) (F : Frame L)
-    (i : Fin F.n) (j : Fin F.cuts.J) (D K R : ℕ) (verdict : α₀ → Prop) (amount : α₀ → ℕ),
-    Pous.P2.Assumptions.P2RingAuditSecure D K R → PousAudited I F i j D K R verdict amount →
-      (⟨verdict, fun a => HeldAtLeast F i j (amount a),
-        ENNReal.ofReal ((Pous.Params.δ : ℝ) + Pous.Params.εMax.toReal)⟩ : Narrowing α₀ (Computation L E)).Enforces I
-
-/-- **PoUS enforces the registered inputs held, over a run.** Under P2's security in the ring model at `(D, K, R)`,
-where the run's registered inputs are PoUS's audit of the machines at window `(i, j)` (`PousRegisteredAudited`),
-the audit enforces `RegisteredHeldAtLeast` at the amount the verifier reads, with PoUS's error `δ + ε_max`, in the
-run. -/
-def PousRegisteredRun : Prop :=
-  ∀ {L : Type*} {E α₀ : Type} [DecidableEq L] (I : Interaction.{_, v} α₀ (Computation L E)) (F : Frame L)
-    (i : Fin F.n) (j : Fin F.cuts.J) (D K R : ℕ) (verdict : α₀ → Prop) (amount : α₀ → ℕ),
-    Pous.P2.Assumptions.P2RingAuditSecure D K R → PousRegisteredAudited I F i j D K R verdict amount →
-      (registeredHeld F i j verdict amount (ENNReal.ofReal ((Pous.Params.δ : ℝ) + Pous.Params.εMax.toReal))).Enforces I
-
-/-- **PoUS over a period enforces the registered inputs held at all but a few windows.** Under P2's security in
-the ring model at `(D, K, R)`, where the run is PoUS's audits of the machines over a period of `U` sessions
-(`PousPooledAudited`) and `M` meets the count at `δ'` (`Pous.Period.CountMeets`), the audits enforce, with the one
-error `δ'` for the period, that at each window but those no session audits and `M − 1` more the server holds at
-least `⌈S⌉` bits of the registered inputs at the cut that opens it (`RegisteredHeldAtLeastBut`). -/
-def PousPooledRun : Prop :=
-  ∀ {L : Type*} {E α₀ : Type} [DecidableEq L] (I : Interaction.{_, v} α₀ (Computation L E)) (F : Frame L)
-    (D K R U M : ℕ) (w : Fin U → Fin F.n × Fin F.cuts.J) (S δ' z : ℝ) (verdict : α₀ → Prop),
-    Pous.P2.Assumptions.P2RingAuditSecure D K R → 1 < z → 0 < δ' → Pous.Period.CountMeets U M δ' z →
-    PousPooledAudited I F D K R U w S verdict →
-      (⟨verdict, fun _ => RegisteredHeldAtLeastBut F ⌈S⌉₊
-          ((Finset.univ \ Finset.univ.image w).card + (M - 1)), ENNReal.ofReal δ'⟩ :
-        Narrowing α₀ (Computation L E)).Enforces I
-
-end Slowdown.Guarantees
