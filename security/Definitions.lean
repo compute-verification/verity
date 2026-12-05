@@ -81,9 +81,6 @@ public import Definitions.Slowdown.Guarantees.Layered
 public import Definitions.Slowdown.Guarantees.Fit
 public import Definitions.Slowdown.Guarantees.FitRate
 public import Definitions.System
-public import Definitions.Slowdown.Guarantees.Slowdown
-public import Definitions.Slowdown.Guarantees.Remote
-public import Definitions.Slowdown.Guarantees.RemoteMonitoringPeriod
 public import Definitions.Slowdown.Guarantees.Cut
 public import Definitions.InferenceOnly.Guarantees.PartitionCovers
 public import Definitions.InferenceOnly.Guarantees.CompliesCK
