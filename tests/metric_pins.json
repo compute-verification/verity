@@ -98,7 +98,6 @@
  "top/tree-not-yet-lines": {"version": 1, "unit": "lines"},
  "training/inference-only-slowdown": {"version": 1, "unit": "times"},
  "training/library-least-slowdown": {"version": 1, "unit": "slowdown factor"},
- "training/slowdown-onsite-h200": {"version": 1, "unit": "GPU-hours a reference GPU-hour"},
  "training/smallest-product-subcircuit": {"version": 1, "unit": "Boolean gates"},
  "vllm/application-minutes": {"version": 1, "unit": "minutes"},
  "vllm/application-verdicts-accepted": {"version": 1, "unit": "verdicts"},

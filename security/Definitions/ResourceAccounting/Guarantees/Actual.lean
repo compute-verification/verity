@@ -3,7 +3,6 @@ module
 public import Definitions.Registration.Physical
 public import Definitions.Core.Partition
 public import Definitions.InferenceOnly.Reads
-public import Definitions.InferenceOnly.Assumptions
 
 /-!
 # The actual circuit's runtime statements (trusted)

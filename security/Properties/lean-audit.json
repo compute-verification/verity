@@ -19,12 +19,10 @@
   "Properties.Pouw.PearlPlusTie",
   "Properties.Pouw.PearlPlusSample",
   "Properties.InferenceOnly",
-  "Properties.InferenceOnly.Threads",
   "Properties.InferenceOnly.Theta",
   "Properties.InferenceOnly.Count",
   "Properties.InferenceOnly.Desc",
   "Properties.InferenceOnly.Desc.Verdict",
-  "Properties.InferenceOnly.Desc.Cover",
   "Properties.Pous",
   "Properties.Certifier.Check",
   "Properties.Certifier.Check.TransferBlocks",
@@ -288,12 +286,6 @@
    "id": "ecr/sha-512",
    "owner": "@proofs",
    "digest": "83125752f67066703612e6c2f5f7f9a3da5f44b0db4f4072efface41ec981eaf",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
-  "InferenceOnly.Assumptions.ThetaRegistered": {
-   "owner": "@compute-accounting",
-   "digest": "6c0116715e6ff4a59f53352e6ca48b2e72b0a4c9f4c3b4c03944839d94d6030e",
    "issue": "LEAN-186",
    "due": "2026-11-30"
   },
@@ -896,30 +888,6 @@
    "issue": "LEAN-186",
    "due": "2026-11-30"
   },
-  "Slowdown.Assumptions.WeightsIncompressibleSlots": {
-   "owner": "@lean",
-   "digest": "d6e434b3bed5d4cd3385ffbbf2d4244535dbf98347ecbc869f52a3a2d9ba771f",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
-  "Slowdown.Cover.Assumptions.UpdateHardness": {
-   "owner": "@training",
-   "digest": "320c3e1c89ef1e210271cc490151deecded13279ca9f7514b47b7f65b4efaf89",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
-  "Slowdown.Cover.MulBlocks.Upstream": {
-   "owner": "@training",
-   "digest": "56a4eaf3bd6d46fab7599fd8370ce2f50d8f2473f007100a30dc08103aa537c8",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
-  "Slowdown.Threading.Threaded": {
-   "owner": "@training",
-   "digest": "40370e604561324b6335f2dcd0af507edad1edecca381bcb10591b29b3ef8b05",
-   "issue": "LEAN-186",
-   "due": "2026-11-30"
-  },
   "Verity.Vocab.BandwidthAuditSound": {
    "owner": "@memory-accounting",
    "digest": "0ba14a8edc194d4a0149201841d2bb1f8546486d4829928a3f14a2193301d417",
@@ -1111,8 +1079,6 @@
   "Definitions.Core",
   "Definitions.InferenceOnly",
   "Definitions.Slowdown",
-  "Definitions.Slowdown.Assumptions.Threads",
-  "Definitions.InferenceOnly.Assumptions.Theta",
   "InferenceOnlyVerifier.Check",
   "InferenceOnlyVerifier.Theta",
   "InferenceOnlyVerifier.Desc",
@@ -1180,7 +1146,6 @@
   "Definitions.Pouw.PouwWitness",
   "Definitions.Pouw.PouwWork",
   "Definitions.Pouw.TS",
-  "Definitions.Slowdown.ServingBlocks",
   "Properties.Certifier.JointBridge",
   "Definitions.Pouw.Assumptions.CreditedWords",
   "Definitions.Pouw.Assumptions.PouwFloor",
@@ -1198,7 +1163,6 @@
   "Definitions.Pouw.Guarantees.PouwWork",
   "Definitions.Pouw.Guarantees.TS",
   "Definitions.Slowdown.Guarantees.Actual",
-  "Definitions.Slowdown.Guarantees.ServingBlocks",
   "Definitions.Assumptions",
   "Definitions.Claims",
   "Definitions.Hash",
@@ -1695,10 +1659,6 @@
    "type_hash": "3aecf9084382e8c0ecf755be8d6cfb2bcc655248b19c96c7c7eaf819d10a9372",
    "unfolded_hash": "a686a77cd4dc6f5b8d97d061cfb8889e68944a6986cd9c2a8e32ea544d05a474"
   },
-  "InferenceOnlyVerifier.Properties.SecurityProofs.CheckedCoverTraining": {
-   "type_hash": "38c291ef8af1815069080b59c7878cd456374c9e0b2b1bc94d0a192176e86c09",
-   "unfolded_hash": "397a3debff75ffd4fc380bda578c5d649e794db3b766034cc02f64f323a80521"
-  },
   "InferenceOnlyVerifier.Properties.SecurityProofs.Decodes": {
    "type_hash": "fa74352c4e5cf9d173cba8c3ccae1d74c7e97830da8d8d90f738d465f3b97448",
    "unfolded_hash": "8a97952b53a976d6d93a4bfdd92abaac1990ef0db379e67335f7f86cf215abd1"
@@ -1710,14 +1670,6 @@
   "InferenceOnlyVerifier.Properties.SecurityProofs.DescReports": {
    "type_hash": "217b2bac105294e010459c6582b0e080e8e32fcd6f9983949f04979b180521da",
    "unfolded_hash": "1ae40e4a661aa1ed549a1b9fad5100d72ee2c1be942c9f384e7a25f12380d5a0"
-  },
-  "InferenceOnlyVerifier.Properties.SecurityProofs.DescThrottlesDarkSlots": {
-   "type_hash": "9df9d364d9d7c94b86ae05e98fe537a7e05dfee4fa1e451fe0dbb9950021cc88",
-   "unfolded_hash": "75e2d383777a7e6e5e83a0eadeb04a135195edc95b34f1c09baa8c49dfcd9f43"
-  },
-  "InferenceOnlyVerifier.Properties.SecurityProofs.DescThrottlesSlots": {
-   "type_hash": "c0c966f083170bc225f50077c00b48b0810d20e5bd2aa7f19e8379d127d0b8a8",
-   "unfolded_hash": "878d526795dbe42aab14cdaa62e8680e01d91a3d342150cf21d3a50c52cffffc"
   },
   "InferenceOnlyVerifier.Properties.SecurityProofs.DescWitnesses": {
    "type_hash": "91928d5692087f26aa29d7005e6cf09a0c47dacc894e12e350b3068b9da546f9",
@@ -1740,14 +1692,6 @@
   "InferenceOnlyVerifier.Properties.SecurityProofs.ThetaProvenance": {
    "type_hash": "ad52bd22548a899546dd01dd825f1cd827b2381c926db3148489033b2ba859e2",
    "unfolded_hash": "beafcc76e749d0df81b78efc5a07802fc8d6e49fd091845516d18e775a3659a6"
-  },
-  "InferenceOnlyVerifier.Properties.SecurityProofs.ThrottlesDarkSlots": {
-   "type_hash": "4c912c2b99c28364f76ce6cb734fceb81010ce224ab5b247d82061bc767a0b8e",
-   "unfolded_hash": "b2fc301c81924c03a1c5186f23001ad4a036194a7e08bcff1a24db8f43ca386f"
-  },
-  "InferenceOnlyVerifier.Properties.SecurityProofs.ThrottlesSlots": {
-   "type_hash": "c3291a1756327e5a517dbe28d562b8b8fc53c7ee891a250590e190a1938b30e6",
-   "unfolded_hash": "5210933a090b9d710bb8aec6e9a300c2cff68e515beb7d17936683ace0ccdb87"
   },
   "InferenceOnlyVerifier.Properties.SecurityProofs.Witnesses": {
    "type_hash": "9a80fec653e7f5ee8108ee7f70a920b7627420c7c9bbe7b149d9e29e2018015d",
@@ -2714,8 +2658,6 @@
     "Mathlib",
     "Definitions.Core",
     "Definitions.InferenceOnly",
-    "Definitions.Slowdown.Assumptions.Threads",
-    "Definitions.InferenceOnly.Assumptions.Theta",
     "InferenceOnlyVerifier.Check",
     "InferenceOnlyVerifier.Theta",
     "InferenceOnlyVerifier.Protocol",
@@ -2732,17 +2674,14 @@
     "Mathlib",
     "Definitions.Core",
     "Definitions.InferenceOnly",
-    "Definitions.InferenceOnly.Assumptions.Theta",
-    "Definitions.Slowdown.Assumptions.Cover",
     "InferenceOnlyVerifier.Check",
     "InferenceOnlyVerifier.Theta",
     "InferenceOnlyVerifier.Desc",
     "Properties.InferenceOnly",
-    "Properties.InferenceOnly.Desc",
-    "Definitions.Slowdown.BitView"
+    "Properties.InferenceOnly.Desc"
    ],
    "except": [],
-   "why": "the description-sized check's properties are stated over the code they are about (InferenceOnlyVerifier.Desc, and InferenceOnlyVerifier.Theta, the check of record), the NCI properties they relate it to, and the named assumptions a verdict's bounds rest on (Definitions.InferenceOnly.Assumptions), never over a proof",
+   "why": "the description-sized check's properties are stated over the code they are about (InferenceOnlyVerifier.Desc, and InferenceOnlyVerifier.Theta, the check of record) and the NCI properties they relate it to, never over a proof",
    "sealed": true
   },
   "Properties.InferenceOnly.Record": {
@@ -3032,30 +2971,6 @@
    "type_hash": "3aecf9084382e8c0ecf755be8d6cfb2bcc655248b19c96c7c7eaf819d10a9372",
    "unfolded_hash": "a686a77cd4dc6f5b8d97d061cfb8889e68944a6986cd9c2a8e32ea544d05a474"
   },
-  "InferenceOnlyVerifier.Properties.SecurityProofs.CheckedCoverTraining": {
-   "owner": "@training",
-   "signature": [
-    "InferenceOnlyVerifier.Properties.SecurityProofs.CheckedCoverTraining :",
-    "  InferenceOnlyVerifier.Properties.CheckedCoverTraining"
-   ],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "InferenceOnlyVerifier.Properties.Expands",
-     "InferenceOnlyVerifier.Properties.LaysOut",
-     "InferenceOnlyVerifier.Properties.Names",
-     "InferenceOnlyVerifier.Properties.Parses",
-     "Slowdown.Cover.Assumptions.UpdateHardness",
-     "Slowdown.Cover.MulBlocks.Upstream"
-    ],
-    "reads": []
-   },
-   "type_hash": "38c291ef8af1815069080b59c7878cd456374c9e0b2b1bc94d0a192176e86c09",
-   "unfolded_hash": "397a3debff75ffd4fc380bda578c5d649e794db3b766034cc02f64f323a80521"
-  },
   "InferenceOnlyVerifier.Properties.SecurityProofs.Decodes": {
    "owner": "@network-accounting",
    "signature": ["InferenceOnlyVerifier.Properties.SecurityProofs.Decodes : InferenceOnlyVerifier.Properties.Decodes"],
@@ -3104,53 +3019,6 @@
    },
    "type_hash": "217b2bac105294e010459c6582b0e080e8e32fcd6f9983949f04979b180521da",
    "unfolded_hash": "1ae40e4a661aa1ed549a1b9fad5100d72ee2c1be942c9f384e7a25f12380d5a0"
-  },
-  "InferenceOnlyVerifier.Properties.SecurityProofs.DescThrottlesDarkSlots": {
-   "owner": "@training",
-   "signature": [
-    "InferenceOnlyVerifier.Properties.SecurityProofs.DescThrottlesDarkSlots :",
-    "  InferenceOnlyVerifier.Properties.DescThrottlesDarkSlots"
-   ],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "InferenceOnlyVerifier.Properties.Expands",
-     "InferenceOnlyVerifier.Properties.LaysOut",
-     "InferenceOnlyVerifier.Properties.Names",
-     "InferenceOnlyVerifier.Properties.Parses",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots",
-     "Slowdown.Threading.Threaded"
-    ],
-    "reads": []
-   },
-   "type_hash": "9df9d364d9d7c94b86ae05e98fe537a7e05dfee4fa1e451fe0dbb9950021cc88",
-   "unfolded_hash": "75e2d383777a7e6e5e83a0eadeb04a135195edc95b34f1c09baa8c49dfcd9f43"
-  },
-  "InferenceOnlyVerifier.Properties.SecurityProofs.DescThrottlesSlots": {
-   "owner": "@training",
-   "signature": [
-    "InferenceOnlyVerifier.Properties.SecurityProofs.DescThrottlesSlots : InferenceOnlyVerifier.Properties.DescThrottlesSlots"
-   ],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "InferenceOnlyVerifier.Properties.Expands",
-     "InferenceOnlyVerifier.Properties.LaysOut",
-     "InferenceOnlyVerifier.Properties.Names",
-     "InferenceOnlyVerifier.Properties.Parses",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots",
-     "Slowdown.Threading.Threaded"
-    ],
-    "reads": []
-   },
-   "type_hash": "c0c966f083170bc225f50077c00b48b0810d20e5bd2aa7f19e8379d127d0b8a8",
-   "unfolded_hash": "878d526795dbe42aab14cdaa62e8680e01d91a3d342150cf21d3a50c52cffffc"
   },
   "InferenceOnlyVerifier.Properties.SecurityProofs.DescWitnesses": {
    "owner": "@training",
@@ -3262,50 +3130,6 @@
    },
    "type_hash": "ad52bd22548a899546dd01dd825f1cd827b2381c926db3148489033b2ba859e2",
    "unfolded_hash": "beafcc76e749d0df81b78efc5a07802fc8d6e49fd091845516d18e775a3659a6"
-  },
-  "InferenceOnlyVerifier.Properties.SecurityProofs.ThrottlesDarkSlots": {
-   "owner": "@lean",
-   "signature": [
-    "InferenceOnlyVerifier.Properties.SecurityProofs.ThrottlesDarkSlots : InferenceOnlyVerifier.Properties.ThrottlesDarkSlots"
-   ],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "InferenceOnlyVerifier.Properties.LaysOut",
-     "InferenceOnlyVerifier.Properties.Names",
-     "InferenceOnlyVerifier.Properties.Parses",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots",
-     "Slowdown.Threading.Threaded"
-    ],
-    "reads": []
-   },
-   "type_hash": "4c912c2b99c28364f76ce6cb734fceb81010ce224ab5b247d82061bc767a0b8e",
-   "unfolded_hash": "b2fc301c81924c03a1c5186f23001ad4a036194a7e08bcff1a24db8f43ca386f"
-  },
-  "InferenceOnlyVerifier.Properties.SecurityProofs.ThrottlesSlots": {
-   "owner": "@lean",
-   "signature": [
-    "InferenceOnlyVerifier.Properties.SecurityProofs.ThrottlesSlots : InferenceOnlyVerifier.Properties.ThrottlesSlots"
-   ],
-   "assumptions": [],
-   "premises": {
-    "assumptions": [],
-    "domain": [],
-    "open": [
-     "InferenceOnly.Assumptions.ThetaRegistered",
-     "InferenceOnlyVerifier.Properties.LaysOut",
-     "InferenceOnlyVerifier.Properties.Names",
-     "InferenceOnlyVerifier.Properties.Parses",
-     "Slowdown.Assumptions.WeightsIncompressibleSlots",
-     "Slowdown.Threading.Threaded"
-    ],
-    "reads": []
-   },
-   "type_hash": "c3291a1756327e5a517dbe28d562b8b8fc53c7ee891a250590e190a1938b30e6",
-   "unfolded_hash": "5210933a090b9d710bb8aec6e9a300c2cff68e515beb7d17936683ace0ccdb87"
   },
   "InferenceOnlyVerifier.Properties.SecurityProofs.Witnesses": {
    "owner": "@network-accounting",
@@ -14948,27 +14772,11 @@
     "function": "InferenceOnlyVerifier.evaluate",
     "outcome": "accept"
    },
-   "InferenceOnlyVerifier.Properties.SecurityProofs.ThrottlesDarkSlots": {
-    "function": "InferenceOnlyVerifier.evaluate",
-    "outcome": "accept"
-   },
-   "InferenceOnlyVerifier.Properties.SecurityProofs.ThrottlesSlots": {
-    "function": "InferenceOnlyVerifier.evaluate",
-    "outcome": "accept"
-   },
    "InferenceOnlyVerifier.Properties.SecurityProofs.ThetaProvenance": {
     "function": "InferenceOnlyVerifier.Theta.evaluate",
     "outcome": "accept"
    },
-   "InferenceOnlyVerifier.Properties.SecurityProofs.DescThrottlesSlots": {
-    "function": "InferenceOnlyVerifier.Desc.evaluate",
-    "outcome": "accept"
-   },
    "InferenceOnlyVerifier.Properties.SecurityProofs.DescAgrees": {
-    "function": "InferenceOnlyVerifier.Desc.evaluate",
-    "outcome": "accept"
-   },
-   "InferenceOnlyVerifier.Properties.SecurityProofs.DescThrottlesDarkSlots": {
     "function": "InferenceOnlyVerifier.Desc.evaluate",
     "outcome": "accept"
    },
@@ -14978,10 +14786,6 @@
    },
    "InferenceOnlyVerifier.Properties.SecurityProofs.DescWitnesses": {
     "function": "InferenceOnlyVerifier.Desc.evaluate",
-    "outcome": "accept"
-   },
-   "InferenceOnlyVerifier.Properties.SecurityProofs.CheckedCoverTraining": {
-    "function": "InferenceOnlyVerifier.Theta.evaluate",
     "outcome": "accept"
    },
    "InferenceOnlyVerifier.Properties.SecurityProofs.ProtocolAccepts": {
@@ -17428,7 +17232,7 @@
    }
   },
   "Definitions.Core.Circuit": {
-   "digest": "a9ef55317ff0b37e8d53d0f6966cb057a2379b4c971787adcb1b1de716f3b713",
+   "digest": "a521a2903775ace6b182f012a0918555fe3ce174667424249c0ead5467ffbe86",
    "definitions": {
     "Verity.Circuit": "c86ddd734da68edae1a4e99343f0dfc3e717418d0f7bc8a55a8a33af0f471a17",
     "Verity.Circuit.N": "41024293e7ed9a8b1848ff13d93bc8ddd2e8afa1f9ef29855dca860b83bd8022",
@@ -17443,9 +17247,7 @@
     "Verity.Circuit.run": "3c7d060c45950ce4dd6de6828c079406d226cd4570161c6f86f64aa72199cfa6",
     "Verity.Circuit.size": "72bd6646c19ce3e502a8b20391366dd1932d3a5e566282b3da6b0a4044d286f2",
     "Verity.Circuit.w": "71844378ec086d9fae9d11086d055d967b6904caee3f9eef3f104f31129a3bee",
-    "Verity.Circuit.width": "30102d0e543037d368612b6aa563e89d5c8da10a549ae05cec3d1243a99788d5",
-    "Verity.Containment": "2d244d992a640f92e3a1b544ee88dc415faaf8398c50207ff6652451c3a2ab6b",
-    "Verity.Containment.emb": "0ff2bc5d87819c1b137faf92b3e7ce7511dfd198564701bec4b8f44351c82644"
+    "Verity.Circuit.width": "30102d0e543037d368612b6aa563e89d5c8da10a549ae05cec3d1243a99788d5"
    }
   },
   "Definitions.Core.Compiler": {
@@ -18216,12 +18018,6 @@
     "InferenceOnly.CompliesRate": "57fe163d6f5b4027697c153f649958fae08325fe51f22aaa8c150cdbc303d21e",
     "InferenceOnly.Policy": "2f77812f2dfd2f950e4346ecccd7e21d54a6b9e2bd9397b44e5b757cff4dfb93",
     "InferenceOnly.freshInput": "b648030f3e828c81aa38f42662c0fe4ef5559fba6b65b8b4bf8c30359f473034"
-   }
-  },
-  "Definitions.InferenceOnly.Assumptions.Theta": {
-   "digest": "6bfd28cea787e11018676eb7ff22eccef06f61778d5ec58754ac92b2f0e3d06b",
-   "definitions": {
-    "InferenceOnly.Assumptions.ThetaRegistered": "6c0116715e6ff4a59f53352e6ca48b2e72b0a4c9f4c3b4c03944839d94d6030e"
    }
   },
   "Definitions.Poub.Assumptions.RateAuditDeployed": {
@@ -19218,89 +19014,6 @@
     "ResourceAccounting.Requirement.stepRegion": "3d2931e060e8af46bb9afc07b0257dfdb1bd2df208e16716aaed72e10522aac0",
     "ResourceAccounting.Requirement.work": "cb1397e09effdce91e0339d139b7b0608a93b5eb0793a8000156f07f6bc4dbf6",
     "ResourceAccounting.Window.steps": "db931219b30dab11e55759567a15e8879b50199dee41c5878e7bc35d40516b10"
-   }
-  },
-  "Definitions.Slowdown.Assumptions.Cover": {
-   "digest": "806f719f454c544144c7b81f7e23503ceba17cb59a99e3fae748476cac32a786",
-   "definitions": {
-    "Slowdown.Cover.Assumptions.UpdateHardness": "320c3e1c89ef1e210271cc490151deecded13279ca9f7514b47b7f65b4efaf89"
-   }
-  },
-  "Definitions.Slowdown.Assumptions.Threads": {
-   "digest": "58817e7b3b800fb16534eaa9f95e853150b4295cc5c348a06ba80c00e2736417",
-   "definitions": {
-    "Slowdown.Assumptions.WeightsIncompressibleSlots": "d6e434b3bed5d4cd3385ffbbf2d4244535dbf98347ecbc869f52a3a2d9ba771f"
-   }
-  },
-  "Definitions.Slowdown.BitView": {
-   "digest": "fafa54a9cbfbde4eb54049b36735fc158fec411a86482138e0aba948f3e949e8",
-   "definitions": {
-    "Slowdown.Cover.BitView.Bit": "c2ead428f84701e63c39d075ee2ff9e00664fba7fe8e3d7c5db942a41c543fde",
-    "Slowdown.Cover.BitView.W": "99daec6dfbbc61ffc9bd742d5a4de649cdd821eb3a7930b1de30ec42f7851dc8",
-    "Slowdown.Cover.BitView.bitPred": "a3e7f887d24e6b63071a5e2be5f2df121fc65b7d28f945e5491fa119e7b6b02b",
-    "Slowdown.Cover.BitView.bits": "30603690b7bb0f3e533a96ceb7aab6a2417c0fd733655dc2cb6dc6af8ac8e5bf",
-    "Slowdown.Cover.BitView.enc": "8faeabe9c8bb482b3aa4246acab8fd9cc451b63d4f4915601528176d6dc7bccb",
-    "Slowdown.Cover.BitView.free": "9fe96fba84de5329c4d9421bebcd14606bcab1510f05f869f3db0fc02e8f0ea9",
-    "Slowdown.Cover.Circuit.ofDecl": "b2ae990d6da8a34b405eb0ea4880cb4f69100d5cc7dcff2e4294c6889ca57c4a"
-   }
-  },
-  "Definitions.Slowdown.Cover": {
-   "digest": "8f727931df35d5e545f92f1e6cdd186a842e11b5bddb029e73be74a9bf849c78",
-   "definitions": {
-    "Slowdown.Cover.Circuit": "73de61d4add26c133fbacd8a539028c411e72a19c48a2b7327dbcd4fd46a5f63",
-    "Slowdown.Cover.Circuit.IsPath": "8ff06accb7ecbb05de57dff1b84f0c216de00cdfbd92474508e6df0ab8f42a42",
-    "Slowdown.Cover.Circuit.N": "cfeccd842a29f8f109bad40c1117102756e916c74ca5cb5ffd4a0b0e4a726abd",
-    "Slowdown.Cover.Circuit.ReachesIn": "809e8200af63af9cfeca28e82f050450627555cf813ca67bf5992da75aa70f19",
-    "Slowdown.Cover.Circuit.computed": "0d0e0b13ad085ff2200dcbd174d85674c025b6d4aedc020e8ee9e9b969d4961c",
-    "Slowdown.Cover.Circuit.inputs": "cf33f70d11212aad62d0ea64beaaea5fb83e560e3fecf95ce49715f52029af8e",
-    "Slowdown.Cover.Circuit.outputs": "f6426221bdce28c219ccce444c82a7e8a8ae15eb1f4f7f70acc0842c84b5b248",
-    "Slowdown.Cover.Circuit.pred": "47a95dc44cd4cf92ce86f12cc51b25da0d67a6f7262ef5cee540859417d74743",
-    "Slowdown.Cover.Circuit.θ": "34577c7adf0b751fb3715cec394d1b78c145dc9cf148ce7e2d0d826996b0e8d3",
-    "Slowdown.Cover.MulBlocks": "be58be6023b1355e4ada34af6c3c69413115798defce31d8654eb5635f08e872",
-    "Slowdown.Cover.MulBlocks.P": "5e2b9957e6f4994d8b6a30dbec3b5b835a013dcddb866d795dad0425fde18e89",
-    "Slowdown.Cover.MulBlocks.Pall": "d03fc0f1569ea5ed2a9a7e9ccae0653c39d04984c1c3fb8a5e2784eaedccc22b",
-    "Slowdown.Cover.MulBlocks.Upstream": "56a4eaf3bd6d46fab7599fd8370ce2f50d8f2473f007100a30dc08103aa537c8",
-    "Slowdown.Cover.MulBlocks.m": "e36953d716a21577da75ab2406d7ce36b550a7c5dae435ae568bea983c369594",
-    "Slowdown.Cover.MulBlocks.o": "f3a1a6ec8e895af516913a0c22deb575cea8408c302c18e359eefd89f0865155",
-    "Slowdown.Cover.MulBlocks.uses": "2260719b2d46c629b9a2200e53968b195efc7d6421c2a357d01f2264e5aa1f5a"
-   }
-  },
-  "Definitions.Slowdown.Dark": {
-   "digest": "d8f117f1c7d0d52f500cc197d82440847efa5e9c5663f3c96daab7e03668cdb8",
-   "definitions": {
-    "Slowdown.PartialContainment": "4716b57cc3a026d458201434ca329fc09a4b3d07b4ae376dfcc23707f8a6a328",
-    "Slowdown.PartialContainment.S": "f322eae861e40a7fcb54dea52c0a196c76ec8d3ac8882c6fe7e7ce7644bc2a04",
-    "Slowdown.PartialContainment.dark": "9fe02bf0b415ec79f581204e3c43a5ae7df142dd974e9f361905e930faf8c91c",
-    "Slowdown.PartialContainment.emb": "2ef75b334fa5cdcc42ff5c5f02332cdd4fa05a35c1c9361fde5caaed5b7bff80",
-    "Slowdown.PartialContainment.ofContainment": "b647be64a5ad3f549a4ea7883f51d8511e1cdbb2219f196115227d62f2c906b4"
-   }
-  },
-  "Definitions.Slowdown.Fit": {
-   "digest": "92e2bb65c9765a7e713be7ed651fbeeaad4ac63858833804335996fc148792eb",
-   "definitions": {
-    "Slowdown.Threading.Slots": "64f83ba5c551df75a625d453c3562318801e1bcb2f1cdd2a7da952a00ae183fa",
-    "Slowdown.Threading.Slots.p": "7c8a2d6e6dff4263a767aa7aea4ab0c3b5c741df7c01a9297a12274f1c7ae419",
-    "Slowdown.Threading.Slots.slot": "923dee2bbf4cceb8fc763a83df0931083a8adb771ba6bf686c67f9cb09f6525d",
-    "Slowdown.Threading.Slots.slotsUsed": "9f824539f65882974eec8caa51456e7c5e93266a91496c9fc8748891bd70a0f1"
-   }
-  },
-  "Definitions.Slowdown.Threads": {
-   "digest": "e3c5551f76ee54fd4f25d8106bf79c14f743b88d3efc06e6feaa73ff52b517bc",
-   "definitions": {
-    "Slowdown.Small": "b39919ac3de51e7c30285b4f4162de1e164675218d5ead17578d80717d5968f3",
-    "Slowdown.Threading": "f00e639004d832f7301fa1be8d03d3096904a813270864b31ee18f422456e479",
-    "Slowdown.Threading.M": "a86d6193c6c568ed99773ff71ea06714c5c417785cd48043a8880f728241f265",
-    "Slowdown.Threading.Threaded": "40370e604561324b6335f2dcd0af507edad1edecca381bcb10591b29b3ef8b05",
-    "Slowdown.Threading.act": "9305f0c506404e24e9306377aa7bab442fe9254b757950882b209db1e2839211",
-    "Slowdown.Threading.bound": "89052e066acdda80c14f99d32a5e222cbf4e09a7bb991159ef99e99219e0426f",
-    "Slowdown.Threading.m": "e68d137c331389cdca4f875f6245cc8af46416c898e22fa207d09067d1241a34",
-    "Slowdown.Threading.mults": "ba267505f1d91300f880e5484068c0f2ee66dd6828d3c6c2fa3fe441daad5517",
-    "Slowdown.Threading.reuse": "a83d7e17bc41c2c6712ccf603838fb313206ae588480e71e71911fdd153e99a4",
-    "Slowdown.Threading.thread": "44ac3949729055cfa0e4b7a9d8db0847bde80cb1c31ed067a7d7ac42d77eebfa",
-    "Slowdown.Threading.threadMults": "37f4c7b1a3ab42a4a5a3298d75d5d1f14eb661f7cd5ae3f35987d62c83c8d17a",
-    "Slowdown.Threading.threadReads": "2c2e1f3dfe1564513bfcf3d09409b6f002bdf1a52568afc2cc05e101f4baf89f",
-    "Slowdown.Threading.weight": "77ab3906123e2a329751853ba8a4bc4e4e1f0491c74f4df231bb280e0f49c766",
-    "Slowdown.Threading.weightsUsed": "3b47965670b691a960050e6f8b531a1d4bcf4b3c8dbba3ac56cc290a638b2cf9"
    }
   },
   "Definitions.Spot.Dataflow": {
@@ -26883,19 +26596,10 @@
     "InferenceOnlyVerifier.Properties.nodeGates": "4f14c87344b8df6fd45c6c9a84a5dc1933673db3b866cb2a64931c5d6dd5a9a7"
    }
   },
-  "Properties.InferenceOnly.Desc.Cover": {
-   "digest": "270b7395e477dfca76ae5e64c20a4ddc4f3d513ed9c4c49d3a1c74ed4a0e54b5",
-   "definitions": {
-    "InferenceOnlyVerifier.Properties.CheckedCoverTraining": "ccffec99ae45b9963064709bc373d58c662c66c03e19a9471b4fcf8f331bad35",
-    "InferenceOnlyVerifier.Properties.CoverTrained": "21353bb0b74cbab968c3987998c9bacf7f34e7c2638cfa1bf13de1caa37c1503"
-   }
-  },
   "Properties.InferenceOnly.Desc.Verdict": {
-   "digest": "5c9a189f6f1360f293140223c1ff9a129d16b6492d7de801282fed4bff0704d0",
+   "digest": "0465f32cc6d3595baae83823f1652dc338af6b6abcd08ff7b86bfb042ae6f562",
    "definitions": {
     "InferenceOnlyVerifier.Properties.DescReports": "e8dac6343adce1d0691b231bda6f0cab72a3f63d39e7f7f05102b5843c6dcc2b",
-    "InferenceOnlyVerifier.Properties.DescThrottlesDarkSlots": "990ccd2d59df3925b75c2ef16bbc2ec06469a1b9b600ad0624ec24c2ac9d1b88",
-    "InferenceOnlyVerifier.Properties.DescThrottlesSlots": "3f2ca47e3e8e4754130a56f5c1f9660e5ddbeb8d59462e6eb73025d6e3665ed1",
     "InferenceOnlyVerifier.Properties.DescWitnesses": "c92601feffe75071093ae982f1ddef99553d8686128c6b8ecc05de50f3e7bf5f",
     "InferenceOnlyVerifier.Properties.OnExpansions": "12216af205db8c41aa179124b23e7b3e7ba6ba1fe696afaeedd500cb02f3748e"
    }
@@ -26971,15 +26675,6 @@
     "InferenceOnlyVerifier.Properties.ProvenanceHeld": "0c861ffefc9df9150c0058214a36b684e49ba15d555776e7e0b75d8f121b8323",
     "InferenceOnlyVerifier.Properties.ThetaProvenance": "2fe7ae1d7fbcf1c2280e94c763480b291c24a96d441c557e2d9e37f9aed8164e",
     "InferenceOnlyVerifier.Properties.TrustedHolds": "2d25fda3737b4a1e0b84b083ecb6e7c2e13965b84175cc25b9916cb5d56a849a"
-   }
-  },
-  "Properties.InferenceOnly.Threads": {
-   "digest": "0f1fcf9ff355a60c01ba3925ca6151b0176cec52d93499518a93445389d5fbd0",
-   "definitions": {
-    "InferenceOnlyVerifier.Properties.ThrottledDarkSlots": "6d75191d6baee51ea81f4cac4a61f954cd122de66ae6e3cfe6eaefe5cb2d65e3",
-    "InferenceOnlyVerifier.Properties.ThrottledSlots": "c41cea7b3265a3e6c707415a71e6853fa5b71e145de1b7658f56dad335c4a8c6",
-    "InferenceOnlyVerifier.Properties.ThrottlesDarkSlots": "1f7458dc4025a71b87dfcaa8159c35e37627531f3557837ccbf74e9ba17d13ab",
-    "InferenceOnlyVerifier.Properties.ThrottlesSlots": "3baa69975cbbfe38ba716b957f0197b94a87a77f36af27dda7928cb96f6a0a36"
    }
   },
   "Properties.NetworkPeriod": {

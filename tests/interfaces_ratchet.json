@@ -79,7 +79,6 @@
   "benchmarks/one_stage/served_verdicts.sh": 1,
   "benchmarks/pous/served_piece.py": 1,
   "benchmarks/serve_tax/serve_tax.py": 11,
-  "benchmarks/slowdown/slowdown/envelopes.py": 3,
   "benchmarks/spot_figures/cards.py": 2,
   "benchmarks/spot_figures/figure1.py": 1,
   "benchmarks/spot_figures/figure6.py": 10,
