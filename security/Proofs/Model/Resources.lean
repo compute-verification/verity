@@ -221,12 +221,10 @@ theorem Exhausted : Guarantees.Exhausted := by
   let ps : List (Layer α (Computation L E)) := others ++ Finset.univ.toList.map th
   have hth : ∀ k, th k ∈ ps := fun k =>
     List.mem_append_right _ (List.mem_map.2 ⟨k, Finset.mem_toList.2 (Finset.mem_univ k), rfl⟩)
-  have henf : ∀ p ∈ ps, p.Enforces I := by
-    intro p hp
-    rcases List.mem_append.1 hp with hp | hp
-    · exact hoth p hp
-    · obtain ⟨k, -, rfl⟩ := List.mem_map.1 hp
-      exact Verity.SecurityProofs.Thresholded I _ _ _ (haud k) fun a ha M hM => le_trans ha hM
+  have henf : (Layer.all ps).Enforces I :=
+    Verity.SecurityProofs.enforces_append I _ _ hoth (Verity.SecurityProofs.enforces_all I _ fun p hp => by
+      obtain ⟨k, -, rfl⟩ := List.mem_map.1 hp
+      exact Verity.SecurityProofs.Thresholded I _ _ _ (haud k) fun a ha M hM => le_trans ha hM)
   have herr : (Layer.all ps).error = (others.map (·.error)).sum + ∑ k, δ k := by
     change ((others ++ Finset.univ.toList.map th).map (·.error)).sum = _
     rw [List.map_append, List.sum_append, List.map_map, Finset.sum_map_toList]
@@ -236,8 +234,8 @@ theorem Exhausted : Guarantees.Exhausted := by
     have hoth' : M ∈ (Layer.all others).enforced a := fun p hp => hM p (List.mem_append_left _ hp)
     obtain ⟨k, hk⟩ := hneed a M ⟨⟨hH, hoth'⟩, hB⟩
     exact hk (OutsideBounded (q k) (S k) (Y k) (X k) ⟨hlim a k ⟨hH, hoth'⟩, hM _ (hth k)⟩)
-  refine (Verity.SecurityProofs.Argument I (Layer.all ps) H B (Verity.SecurityProofs.enforces_all I ps henf) hex
-    P).mono (fun a ha p hp => ?_) (fun _ h => h) herr.le
+  refine (Verity.SecurityProofs.Argument I (Layer.all ps) H B henf hex P).mono (fun a ha p hp => ?_)
+    (fun _ h => h) herr.le
   rcases List.mem_append.1 hp with hp | hp
   · exact ha.1 p hp
   · obtain ⟨k, -, rfl⟩ := List.mem_map.1 hp

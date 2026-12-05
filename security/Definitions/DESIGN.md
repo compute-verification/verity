@@ -3,83 +3,83 @@
 `security/Definitions/Model` and `security/Definitions/System` state Verity's security in one vocabulary, and this
 page is all of it. `Model/DESIGN.md` says why the hardware model has the clauses it has.
 
-## Three sets
+## The objects
 
-A computation `M` is everything the developer's machines did (`Computation`). Every notion of security is a set of
-computations.
+The inner protocol's objects, each with its Lean. A run here is the whole execution over one period.
+
+| Object | Is | Lean |
+| --- | --- | --- |
+| Actual computation `M` | everything the developer's hardware computes | `Computation` |
+| Declared circuit `D` | the developer's own record of its computation, declared part by part, registered data first | as a message, the circuit the verifier's output holds (`RegisteredCircuit`), θ sent before any coin (`Interaction.registerFirst`); in `M`, the gates `Computation.declared` and the input gates `Computation.registered` |
+| Protocol specification | what the honest parties run for one subprotocol: a prover message, a verifier output and a challenge a round | the verifier's side is a `Game`, public coin by its type; the prover's side is a strategy of it |
+| Run | `(D, t, M) ← ⟨P*, V⟩`: a prover, everything the developer runs, against the verifier | `Interaction`: the game, the provers, their play, and `M`, which the output does not hold |
+| Layer | one subprotocol: a map on workloads, a specification, a set `𝒜` of pairs `(D, M)` and an error `δ` | `Layer`: the verdict, the set at each output, the error; the map and the prover's functions are read by completeness alone |
+| Soundness | `Pr[⟨P*, V⟩ = 1 ∧ (D, M) ∉ 𝒜] ≤ δ`, for every prover | `Layer.Enforces`, which is `Verity.Sound` at the run against each prover |
+| Sound layer | the same for layer `j`, among the runs where `(D, M)` is in every set beneath it | `Layer.SoundOver` |
+| Composition claim | a stack of sound layers is sound for `𝒜_1 ∩ … ∩ 𝒜_k` with error `δ_1 + … + δ_k` | `Guarantees.Composed`, proved (`sound_stack`) |
+| Completeness | `Pr[⟨P_C, V⟩ = 1] ≥ 1 − η` | `Layer.Accepts`; `Guarantees.Passes` adds the `η`s |
+| Compiler | the auditor reads an outer proof of the verifier's outputs in place of them | `Layer.behind`, `Guarantees.Stands`; that the outer verdict stands for the inner one is the premise `ReleaseStands` |
+
+Three objects have no definition of their own. The declared circuit by the end of an interval is the declared
+gates placed by then, so it only grows; an interval is a window of the frame. A layer's map on workloads is in no
+statement. A specification's rounds and randomness spaces are not listed apart: a `Game` is the rounds unrolled.
+
+Every notion of security is a set of computations.
 
 | Set | Is | Comes from | Lean |
 | --- | --- | --- | --- |
 | `𝓗`, feasible | what the hardware can run | the data sheet, assumed clause by clause | `H hw` |
 | `ℬ`, prohibited | what the auditor wants not to happen: training | the goal | `TrainingCircuit F k ω q b o Y` |
-| `𝒜_p`, admissible | what subprotocol `p` narrows the computation to | the protocol, enforced with an error | `Layer.enforced` |
+| `𝒜_p`, admissible | layer `p`'s set | the protocol, sound with an error | `Layer.enforced` |
 
-Security is `𝓗 ∩ ⋂_p 𝒜_p ∩ ℬ = ∅`: no feasible computation in every subprotocol's set is prohibited. It is a
-statement about sets, with no verdict, coin or probability in it. A set is assumed or enforced, and nothing else
-tells them apart: a deployment is the clauses of `𝓗` it assumes and the list of subprotocols it runs.
+Security is `𝓗 ∩ ⋂_p 𝒜_p ∩ ℬ = ∅`: no feasible computation in every layer's set is prohibited. It is a statement
+about sets, with no verdict, coin or probability in it. The argument (`Guarantees.Argument`) takes it to the run:
+where the protocol is sound for `𝒜` and `𝓗 ∩ 𝒜 ∩ ℬ = ∅`, `Pr[⟨P*, V⟩ = 1 ∧ M ∈ 𝓗 ∩ ℬ] ≤ δ` for every prover. A
+deployment is the clauses of `𝓗` it assumes and its stack of layers.
 
-## One guarantee
+## Soundness is composed
 
-One run of the protocol is an interaction of three programs, `(y, C, b) ← ⟨P*(z), A, V⟩`: the developer's program
-on its input, the attester and the verifier (`Verity.Interaction`). The run's game is the attester's and the
-verifier's side: their coins, the messages they take from the developer, and their output, which is all the
-verifier has when the run ends. A developer's program plays the game, each message a function of the coins flipped
-before it, and computes `C`, which the output does not hold. The verdict `b` is a function of the output.
+A layer's proof may use the outputs and the sets of the layers beneath it, and nothing above it (`Layer.SoundOver`).
+The composition claim closes a stack: its layers each sound, the protocol is sound for the intersection of their
+sets with the errors added. A layer that is sound alone is sound in every stack (`Layer.Enforces.soundOver`), and
+one whose set follows from the sets beneath it is sound on them with no error (`Layer.soundOver_of_subset`): the
+policy on the proof layer is one (`PolicySound`). `Composed_nontrivial` is a layer sound on the one beneath it and
+not alone.
 
-To the argument, a subprotocol at its public parameters is a layer (`Verity.Layer`): a verdict and the set
-it enforces, both functions of the output, and an error. It enforces its set (`Layer.Enforces`): for every
-program, `Pr[b_p = 1 ∧ C ∉ 𝒜_p] ≤ δ_p`. This is `Verity.Sound`, the tree's one form of soundness, at the run
-against each program (`Interaction.run`: the game with the program's messages played). A verdict, a set or an
-amount cannot read the computation, since it is not in the output.
+Guarantees are built from guarantees in four more ways, and errors only add.
 
-The argument (`Verity.Guarantees.Argument`) is the protocol's soundness: a subprotocol that enforces `𝒜`, where
-`𝓗 ∩ 𝒜 ∩ ℬ = ∅`, has `Pr[b = 1 ∧ C ∈ 𝓗 ∩ ℬ] ≤ δ` for every program.
-
-The other four goals are stated beside it (`Model/Goals.lean`), about the prover of a good workload. Completeness
-is over the same run: the prover's circuit is feasible and the verifier rejects with probability at most `η`
-(`Interaction.Feasible`, `Layer.Accepts`), and a program each subprotocol of a list accepts, the list accepts,
-with the `η`s added (`Guarantees.Passes`). Non-interference, efficiency and privacy are over the prover against
-arbitrary programs of the auditor (`Verity.Honest`, whose messages are the auditor's and whose coins are the
-prover's): the developer's output is the workload's; its circuit costs at most `(1 + γ)` times the workload's and
-`κ`; and one simulator, given one bit computed from the attester's view, produces the verifier's view of every
-workload and input to within `ε` on every event. They are definitions: no statement says a protocol has them.
-
-A claim about the output alone that is sound against every strategy is sound against every program, a program's
-play being one strategy.
-
-## Five rules
-
-Guarantees are built from guarantees in five ways, and errors only add. Every layer has the shape of one of them: a
-layer is a compiler, which takes a guarantee and returns one.
-
-| Rule | Statement | The layers of its shape |
+| Rule | Statement | Where |
 | --- | --- | --- |
-| Together | `Composed`: a list accepts where each does and enforces what all enforce | a deployment's subprotocols; a monitoring period's epochs |
-| Behind a verdict | `Stands`: a verdict that is sound for `p`'s verdict enforces what `p` enforces | recursion, an outer proof of inner verdicts; the ZK server's release |
+| Behind a verdict | `Stands`: a verdict that is sound for `p`'s verdict is sound for `p`'s set | compilation: recursion, the ZK server's release |
 | On a sample | `Sampled`: a check of the sample's units, of values fixed before the sample, is a guarantee about every unit | SPOT |
-| At its own coins | `OwnCoins`: a guarantee over one part's coins, at every value of the others', is one over all the run's coins | an epoch in a monitoring period; one audit beside the others |
-| Weakened | `Verity.Sound.mono`: a stricter verdict, a larger set, a larger error | an amount read off a certificate |
+| At its own coins | `OwnCoins`: a guarantee over one part's coins, at every value of the others', is one over all the run's coins | an epoch in a monitoring period |
+| Weakened | `Verity.Sound.mono`: a stricter verdict, a larger set, a larger error; `Thresholded`: an amount an audit reports, compared with a public threshold | an amount read off a certificate |
 
-An amount an audit reports becomes a public parameter by the last rule (`Thresholded`): the verifier compares the
-amount with a threshold, and the subprotocol at the threshold enforces one set at every output.
+A subprotocol's own guarantee is in a game of its own. It reaches the run by its tie (`Interaction.Plays`): against
+every prover the run is the other parts' coins and then that game, and `M` is in a set the game fixes. `Played`
+takes the game's guarantee to the layer's soundness. A guarantee at a prover fixed before the coins is one over the
+run (`Fixed`, `Interaction.AtCoins`; `AuditOver` is it at an accounting audit), and one at a public registration
+is one about the prover who chooses it (`RegisteredFirst`). `Stands` has one instance, `ReleaseDeclared`; `Sampled`
+and `OwnCoins` are proved and have none.
 
-The first three are about one run, and the fourth is how a guarantee proved of a part gets into it, at a developer
-who sends no message (`Interaction.coins`). With messages in the run it is `SoundBind`, after any interaction, and
-`SoundBatch`, beside any others. `Composed`, `Thresholded` and `Sound.mono` have instances here, the two
-deployments' statements, and `Stands` has one, `ReleaseDeclared`; `Sampled` and `OwnCoins` are proved and have none.
+The other four goals are stated beside soundness (`Model/Goals.lean`) and no statement says a protocol has them:
+completeness over the same run, and non-interference, efficiency and privacy over the honest prover against
+arbitrary programs of the auditor (`Verity.Honest`). Zero knowledge composes on its own (`Verity.ZkCompiler`,
+`RecZK`).
 
-A guarantee stated at a developer fixed before the coins is one over the run (`Fixed`): where the run against each
-program is a run of coins alone, the verifier's output and the program's circuit functions of them
-(`Interaction.AtCoins`), a guarantee at those coins for every program is the guarantee over the interaction. An
-accounting audit is stated at such coins, and `AuditOver` is `Fixed` at it.
+## Open points of the inner protocol, where the code meets them
 
-A guarantee stated at a public registration is one about the prover who chooses it (`RegisteredFirst`): the
-registration, θ with the declared circuit, is the prover's first message, sent before any coin
-(`Interaction.registerFirst`), and a subprotocol that enforces its set at every registration the check passes
-enforces it in that run. `RemoteRegisteredSecure` is it at `RemoteSecure`.
-
-Zero knowledge is a second guarantee, about the verifier's view and not about `M`. The rules leave it alone: it
-composes on its own (`Verity.ZkCompiler`, `RecZK`).
+| Open point | In the code |
+| --- | --- |
+| From `D` to `M` | each subprotocol's tie, one named premise that is a set of computations: `CommittedComputed`, `PearlCAudited`, `PoubAudited`, `WipeAtMachine`, PoUS's `PousRegisteredAudited`; none is derived |
+| Registered data in `M` | not decided, and nothing is built on either reading. As the model stands a wire between two leaves has a computed source (`ResourceAccounting.Placed.Links`), so no registered input is delivered within the links (`delivered_registered`), and no deployment's statement reads PoUB |
+| Compilation | `ReleaseStands` is a premise no theorem gives, and the verifier refuses the recursive form by name |
+| Reusing a layer's proof | the tie's form: the run against a prover of the whole stack is the other parts' coins and then the layer's own game. It is assumed for each layer, not derived |
+| Auditor-trusted devices | `Layer.attester`: the record is in the output, and that it is what the device observed is the layer's soundness, assumed (`trusted-device`) |
+| Arrival times | no run holds one; PoUS's deadline is in its tie's device model |
+| Outputs a set depends on | both: a set reads the output (`Layer.enforced`), and `Thresholded` takes an amount to a public threshold |
+| Private values | no statement |
+| "Session", "interval" | the Glossary's words: a run of a subprotocol; a window, an epoch |
 
 ## Three resources
 
@@ -142,7 +142,7 @@ PoUW              a program of Pearl-C's machine is accepted at a cost     Pearl
   the machines    the run is that game, and the declared gates do at       PearlCAudited, a premise;
                   least the program's cost in work at the window           PouwWorkRun
   weakened        the amount compared with a public threshold              Thresholded
-together          the proof layer, the policy, the audit at each window    Composed
+together          the proof layer, the policy on it, the audits            Composed; PolicySound
 exhausted         a training circuit needs more work outside the declared  TrainingNeedsWork; Exhausted;
                   circuit than the compute rate less the thresholds leave  RemoteNoTraining; RemoteSecure
 at Flock          the knowledge error is Flock's own theorem's             FlockDeclared; RemoteFlockSecure
@@ -244,8 +244,10 @@ the bound is at `R` of `U' = m W`, which reads the fan-in. `W` is at least what 
 
 ## The system
 
-Each subprotocol is one layer of the one run, with one statement that it enforces its set and one proof from
-the subprotocol's own guarantee. Where no proof ties a subprotocol to the machines, the tie is one named premise.
+Each subprotocol is one layer of the one run, with one statement that the protocol is sound for its set, or that
+the layer is sound on those beneath it, and one proof from the subprotocol's own guarantee. Where no proof ties a
+subprotocol to the machines, the tie is one named premise. Registration is no layer: θ is the prover's first
+message.
 
 The proof layer's tie, PoUW's, PoUB's and the wipe's have one form (`Interaction.Plays`). The subprotocol's
 guarantee is in a game of its own, about a prover of that game. The tie says the run is that game, against a prover
@@ -261,7 +263,7 @@ guarantee is over a joint run of the audits, not a game of its own.
 | The proof layer: SPOT over an argument system | `DeclaredBut F d B`: the declared gates are the declared circuit `d`'s, computed as it has them but for `B` proof blocks | `ProofsDeclared` | the argument system's knowledge and binding errors at a sampled proof block; `CommittedComputed`, a premise: what the audit commits is what the machines computed |
 | Flock | the same, at Flock's session of several tables | `FlockDeclared` | Flock's knowledge soundness, proved, at a bound on its knowledge term; the lowering of each sampled proof block to its table; the binding error, named |
 | Recursion, the ZK server | the same, at the verdict the auditor reads | `ReleaseDeclared` | `ReleaseStands`, a premise about two verdicts and no set of computations: the verdict the auditor reads stands for the audit's. No theorem gives it: the verifier refuses the recursive form by name, and the recursion's knowledge soundness is stated and not proved |
-| The policy | `Inference F c k n (B c)`, among `DeclaredBut F d B` | `PolicyInference` | the policy's own verdict on `d`, at most `n` blocks of a `(c, k)`-partition (`InferenceOnly.CompliesAtMost`), at blocks each proof block lies inside (`CompliesNested`); what remote's acceptance establishes of the policy's case (`Properties.Remote.PolicyHeld`) gives it at the policy's `Γ` and `α`, at every `d` the registered program lays out (`compliesNested_of_policyHeld`): of a Boolean `d` itself at `(Γ, ⌊αΓ⌋)`, and of a `d` of gates at most `W` bits wide at the bit level (`RegisteredCircuit.bits`) at `(ΓW, ⌊αΓW⌋)`, where a deployment reads every row at `d.bits` |
+| The policy | `Inference F c k n (B c)`, on the proof layer's `DeclaredBut F d B` | `PolicySound`, with no error, from `PolicyInference` | the policy's own verdict on `d`, at most `n` blocks of a `(c, k)`-partition (`InferenceOnly.CompliesAtMost`), at blocks each proof block lies inside (`CompliesNested`); what remote's acceptance establishes of the policy's case (`Properties.Remote.PolicyHeld`) gives it at the policy's `Γ` and `α`, at every `d` the registered program lays out (`compliesNested_of_policyHeld`): of a Boolean `d` itself at `(Γ, ⌊αΓ⌋)`, and of a `d` of gates at most `W` bits wide at the bit level (`RegisteredCircuit.bits`) at `(ΓW, ⌊αΓW⌋)`, where a deployment reads every row at `d.bits` |
 | PoUW | `WorkAtLeast F i j x` at Pearl-C's certificate, `x = ⌈(1 − g) (1 − ε_s) Σ W_ref⌉` | `PouwWorkRun` | Pearl-C's own guarantee in its game (`PearlCStopEndToEndPerRun`), from the gap per coin, assumed; `PearlCAudited`, a premise: the run is Pearl-C's game against a program of its machine within the oracle calls, and the declared gates do at least that program's cost in work at the window |
 | PoUS, the bits held | `RegisteredHeldAtLeast F i j x`; `HeldAtLeast` of the declared gates; over a period, `RegisteredHeldAtLeastBut F x m` | `PousRegisteredRun` and `PousHeldRun`, at PoUS's period; `PousPooledRun`, over a period of sessions (`PousPooledAudited`); `MemoryRegisteredRun` and `MemoryHeldRun`, at any audit of capacity with the per-run guarantee (`RegisteredAudited`, `CapacityAudited`) | P2's security in the ring model (`P2RingAuditSecure`), assumed; `PousRegisteredAudited` and `PousAudited`, premises that hold no guarantee: the run against each program is an audited run whose capacity audit is PoUS's period (`Pous.Period.Realizes`), the device running a strategy under PoUS's device model and instantiation, at a certificate that fits the state bound, the verdict the verifier's whole decision outside a break; on site `PousRegisteredHeldAudited`: that at a cut a tick of the run comes before, and at a cut at tick 0 that the audit enforces the set, a premise. They are stated in the properties tree (`Properties/System/Accounting/Memory/Pous.lean`), where PoUS's period is |
 | PoUS, the wipe | `CarriedAtMost F i j s` | `WipeCarried` | the wipe game's bound and the labels' PRF; `WipeAtMachine`, a premise: the run is the wipe's game against a prover within the advantage against the labels' PRF, and a server that carries more keeps the prior content |
@@ -274,7 +276,9 @@ guarantee is over a joint run of the audits, not a game of its own.
 | `run`'s compiled verifier | the circuits in every subprotocol's set, at the sets its subprotocols' claims put the circuit in | `VerdictEnforces`; `Vocab.enforces` at a composite's compiled verifier | the composite's soundness in its own game (`Vocab.SoundnessAt`, from its subprotocols' targets); `ClaimsComputed`, a premise: a claim that holds of a play holds of what the machines computed |
 
 `RemoteSecure` and `OnsiteSecure` are the end-to-end statements, one for each list of protocols `run` accepts, and
-each is composed from the rows above and nothing else: for every program of the developer, the verifier accepts
+each is its stack closed by the composition claim, then the argument: remote, the proof layer, the policy on it and
+the audit of work at each window; on site, the bits held or the wipe, and the coverage with the count, at each
+window. For every prover, the verifier accepts
 while the computation is feasible and is a training circuit with probability at most the errors added, `miss(B + 1)
 + ε_ks + ε_bind + Σ ε` over the windows' audits remote, and `Σ (ε + δ)` over the windows' audits and counts on site,
 with the wipe's error for `ε` at the wipe. `RemoteSecure` reads the audit's own verdict, the form the verifier
@@ -357,42 +361,29 @@ coverage. A deployment that runs both lists has both bounds.
 - **`WipeAtMachine` is close to what it gives.** It asks that a server carrying more than `s` bits outside the
   registered inputs is a prover that keeps the prior content. The wipe game's prior content is uniform, and the
   model counts what a server carries by its gates' widths; no statement connects the two.
-- **Premises that hold together, at the deployed systems.** The deployments' premises hold together at small runs
-  the verifier accepts (`Proofs/System/Run/Witness.lean`): `RemoteSecure`'s at the toy matmul's run, with an ideal
-  session that rejects a sampled incorrect proof block and an ideal audit of work, and `RemoteRegisteredSecure`'s at
-  the same run with the example's remote log the registration; `OnsiteSecure`'s at the model's witness run over two
-  windows, with an ideal capacity audit at the second and the attester's record what its links delivered;
-  `OnsiteWipeSecure`'s at the same run and the wipe's game against its honest server, whose answers the run's
-  verdict does not read; `OnsiteLogSecure`'s and `OnsiteWipeLogSecure`'s at the example's log on site, which passes
-  the check on site, and one registered input on its host over one window, which computes nothing. Each of the six
-  fails at the verifier that accepts everything, the two at a log where the log passes the check and the toy matmul
-  runs on its host. Each tie to the machines has an instance at an ideal audit of one of these runs,
-  `CapacityAudited` too, which no deployment's statement takes. PoUS's tie at its deployed
-  check has an instance (`PousRegisteredRun_honest`): a server of one leaf holding `C`'s bits as registered inputs,
-  the capacity audit's verdict the verifier's whole decision on the certified session, at the deployed budget and
-  the certificate `S₀`, where the server holds at least `S₀` bits of the registered inputs at the cut; nothing ties
-  the session's store to the values the server's gates hold. `OnsitePousSecure`'s premises hold together at that run
-  over two windows (`OnsitePousSecure_honest`): the circuit is feasible at every coin, and the verifier accepts at
-  every coin or the session's play holds a SHA-512 collision; the run computes nothing and reads nothing, so its
-  counts are 0. PoUS's tie over a period has an instance at the same store (`PousPooledRun_honest`), a certified
-  session at each tick, and `OnsitePousPooledSecure`'s premises hold together there at `10,080` sessions, where `M =
-  210` meets the count at `δ' = 2^-64` (`OnsitePousPooledSecure_honest`). PoUB's tie has an instance at its game
-  (`PoubDeliveredRun_honest`): a store of `N` blocks of `b` bits on a leaf outside the server, each bit a gate
-  computed from nothing, read by one gate of the server over one window, the run's verdict the game's against its
-  honest device, which accepts at every coin, and the links deliver the store's `N b` bits, the device's ingress and
-  at least the certificate where `k ≤ N`; the store's bits are not the game's store, which no premise of the tie
-  asks. PoUW's tie
-  has an instance (`PouwWorkRun_honest`): the toy run, each of its two gates using `137,472` units, the run
-  Pearl-C's game against the honest program on one unit of shape `1 × 1024 × 128`, at rev1's protocol at the H100
-  record with no noise; the audit accepts at every coin, the gates do the unit's reference work, `274,944`, which is
-  at least the program's cost, and `PouwWorkRun` there enforces `⌈(9/10) (1 − ε_s) 274,944⌉` with error `(1 −
-  ε_s)^t` (`pouwWork_honest`). Its cost model has two programs, the honest reference and the one that commits
-  nothing, so the gap property per coin holds there with no failure and says nothing of a program that skips work;
-  and the gates' values are not the unit's products, which no premise of the tie asks. No deployment's honest lemma
-  is at Flock or Pearl-C, so no instance shows `CommittedComputed` at a deployed argument system,
-  `RemoteFlockPearlCSecure` has no honest lemma of its own, and the statements behind a release have no instance.
-  `Exhausted`, `InferenceBounded`, `SiteCovered`, `RegisteredFirst`, `VerdictEnforces`, `RemoteNoTraining` and
-  `OnsiteNoTraining` have their witnesses; the other lemmas between have none.
+- **Premises that hold together, at the deployed systems.** The deployments' premises hold together at small runs the
+  verifier accepts (`Proofs/System/Run/Witness.lean`): `RemoteSecure`'s at the toy matmul's run, with an ideal session
+  that rejects a sampled incorrect proof block and an ideal audit of work, and `RemoteRegisteredSecure`'s there with
+  the example's remote log the registration; `OnsiteSecure`'s at the model's witness run over two windows, with an
+  ideal capacity audit at the second and the attester's record what its links delivered; `OnsiteWipeSecure`'s there
+  with the wipe's game against its honest server; `OnsiteLogSecure`'s and `OnsiteWipeLogSecure`'s at the example's log
+  on site and one registered input on its host over one window, which computes nothing. Each of the six fails at the
+  verifier that accepts everything, and each tie has an instance at an ideal audit of one of these runs. At the
+  deployed checks: PoUS's tie (`PousRegisteredRun_honest`) at a server of one leaf holding `C`'s bits as registered
+  inputs, at the deployed budget and the certificate `S₀`, where nothing ties the session's store to the values the
+  server's gates hold; `OnsitePousSecure`'s premises at that run over two windows (`OnsitePousSecure_honest`), which
+  computes and reads nothing, so its counts are 0; PoUS's tie over a period (`PousPooledRun_honest`) and
+  `OnsitePousPooledSecure`'s premises at `10,080` sessions, where `M = 210` meets the count at `δ' = 2^-64`
+  (`OnsitePousPooledSecure_honest`); PoUB's tie (`PoubDeliveredRun_honest`) at a store of `N` blocks of `b` bits on a
+  leaf outside the server, read by one gate of the server, against the game's honest device, where the store's bits
+  are not the game's store; PoUW's tie (`PouwWorkRun_honest`, `pouwWork_honest`) at the toy run against Pearl-C's
+  honest program on one unit of shape `1 × 1024 × 128`, at rev1's protocol at the H100 record with no noise, where the
+  cost model has two programs, the honest reference and the one that commits nothing, so the gap property per coin
+  holds with no failure and says nothing of a program that skips work, and the gates' values are not the unit's
+  products. No deployment's honest lemma is at Flock or Pearl-C, so no instance shows `CommittedComputed` at a
+  deployed argument system, `RemoteFlockPearlCSecure` has no honest lemma of its own, and the statements behind a
+  release have no instance. `Exhausted`, `InferenceBounded`, `SiteCovered`, `RegisteredFirst`, `VerdictEnforces`,
+  `RemoteNoTraining` and `OnsiteNoTraining` have their witnesses; the other lemmas between have none.
 - **Flock's two errors as numbers.** `FlockDeclared` takes a bound on Flock's knowledge term at every state of the
   developer and a binding error. The first holds a collision finder's advantage and the second is named; no
   statement here gives either a value.
@@ -440,12 +431,10 @@ coverage. A deployment that runs both lists has both bounds.
   its program.
 - **PoUB in no deployment's statement.** `DeliveredAtLeast` is enforced and no training lemma reads it. PoUB counts
   bits of the registered store read over the memory link, and a training lemma reads what a server carries and is
-  delivered outside the registered inputs. At a frame of devices that link is inside the server. At a frame of dies
-  no registered input is delivered within the links (`delivered_registered`: a wire between two leaves has a
-  computed source), so the store reaches the die as gates a leaf outside it computes, which the developer's
-  circuit has as inputs outside its baseline (`Computation.circuit`): a served model's weights count there as reads
-  outside the registered inputs, and PoUB's amount is none of them. A statement of PoUB against training takes a
-  baseline that holds the registered bits a link relays.
+  delivered outside the registered inputs. At a frame of devices that link is inside the server; at a frame of dies
+  the store reaches the die as gates a leaf outside it computes (`delivered_registered`), which count as reads
+  outside the registered inputs. A statement of PoUB against training waits on whether a registered bit that
+  crosses a link is still registered.
 - **The wipe and the bits held in one statement.** `OnsiteSecure` takes PoUS's audit of the registered inputs held
   at every window and `OnsiteWipeSecure` the wipe at every window. No statement takes one at some windows and the
   other at the rest.

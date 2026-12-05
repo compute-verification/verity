@@ -171,20 +171,20 @@ def Limits : Prop :=
     DeliveredWithin hw ⊆ (Quantity.delivered X a b).AtMost (linkCapacity hw.ends hw.β X * (b - a))
 
 /-- **An accepted run leaves no prohibited computation the resources it needs, outside the errors added.** `I` is
-the run, `H` the feasible computations and `B a` the prohibited ones at the output `a`. `others` are the
-subprotocols the deployment runs beside the audits. Each resource `k` is a quantity `q k` with a part `S k`: every
-feasible computation in the others' sets uses at most `Y k` of it, and an audit enforces, with error `δ k`, that the
-part uses at least the amount `amount k a` it reads off the output, which the verifier compares with the threshold
-`X k`. Where the prohibited computations need more than `Y k - X k` outside the parts (`Needs`), among the feasible
-computations in the others' sets, for every program the verifier accepts while the program's computation is feasible
-and prohibited with probability at most the errors added. -/
+the run, `H` the feasible computations and `B a` the prohibited ones at the output `a`. `others` is the stack of
+layers beneath the audits, which the protocol is sound for. Each resource `k` is a quantity `q k` with a part
+`S k`: every feasible computation in the others' sets uses at most `Y k` of it, and an audit enforces, with error
+`δ k`, that the part uses at least the amount `amount k a` it reads off the output, which the verifier compares
+with the threshold `X k`. Where the prohibited computations need more than `Y k - X k` outside the parts (`Needs`),
+among the feasible computations in the others' sets, for every prover the verifier accepts while the prover's
+computation is feasible and prohibited with probability at most the errors added. -/
 def Exhausted : Prop :=
   ∀ {L E : Type*} {α ι : Type} [Fintype ι] (I : Interaction.{_, v} α (Computation L E))
     (others : List (Layer α (Computation L E))) (q : ι → Quantity L E) (S : ι → Part L E)
     (verdict : ι → α → Prop) (amount : ι → α → ℕ) (δ : ι → ℝ≥0∞) (Y X : ι → ℕ) (H : Set (Computation L E))
     (B : α → Set (Computation L E)),
     (∀ a k, H ∩ (Layer.all others).enforced a ⊆ (q k).AtMost (Y k)) →
-    (∀ p ∈ others, p.Enforces I) →
+    (Layer.all others).Enforces I →
     (∀ k, ((q k).audit (S k) (verdict k) (amount k) (δ k)).Enforces I) →
     (∀ a, Needs q S (fun k => Y k - X k) (H ∩ (Layer.all others).enforced a) (B a)) →
     ∀ P, Sound (I.run P) (fun a => (∀ p ∈ others, p.verdict a) ∧ ∀ k, verdict k a ∧ X k ≤ amount k a)

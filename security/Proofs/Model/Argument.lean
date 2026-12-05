@@ -8,20 +8,20 @@ public import Proofs.Core.Game.Prob
 /-!
 # The security argument: the proofs
 
-The execution against a prover has the value of the prover's play (`Game.value_against`), so a claim about the
+The run against a prover has the value of the prover's play (`Game.value_against`), so a claim about the
 output that is sound against every strategy is sound against every prover (`Interaction.sound_run`), and at the
-execution of coins alone soundness for a set is soundness at the coins (`enforces_coins_iff`).
+run of coins alone soundness for a set is soundness at the coins (`enforces_coins_iff`).
 
-`Composed`, the composition claim, is `sound_stack` at the execution against each prover, by induction on the stack
+`Composed`, the composition claim, is `sound_stack` at the run against each prover, by induction on the stack
 from its top with `SoundAnd` at each step: the layers beneath the top are sound for their sets, and the top for its
 set among theirs. A layer that is sound alone is sound in every stack (`Layer.Enforces.soundOver`), so layers that
 read nothing beneath them compose (`enforces_all`), and one whose set follows from the sets beneath it is sound on
-them (`Layer.soundOver_of_subset`). `Composed_nontrivial` is a layer that is sound on the one beneath it and not
-alone.
+them (`Layer.soundOver_of_subset`). A stack is built a layer at a time (`Layer.SoundOver.snoc`) or from two
+stacks (`enforces_append`). `Composed_nontrivial` is a layer that is sound on the one beneath it and not alone.
 
 `Stands` is `SoundAnd` at the outer verdict and "where the inner verdict accepts, the computation is in the set";
 `Sampled` is `SoundBind` over the commitment and, at the sample's coin, the miss probability of the bad units
-beside the check's error; `Fixed` is the execution's value read at the prover's coins; `Played` is the execution's
+beside the check's error; `Fixed` is the run's value read at the prover's coins; `Played` is the run's
 value read as the game's, at each value of the other parts' coins; `Argument` is `Sound.mono`; and `Passes` is the
 union bound.
 -/
@@ -48,7 +48,7 @@ theorem Interaction.sound_run {α : Type} {C : Type u} (I : Interaction.{u, v} �
     (h : Sound I.game verdict E δ) (P : I.Program) : Sound (I.run P) verdict E δ :=
   ((Game.value_against _ I.game (I.play P)).trans_le (Game.prob_le_value _ I.game (I.play P))).trans h
 
-/-- **At the execution of coins alone, soundness for a set is soundness at the coins.** -/
+/-- **At the run of coins alone, soundness for a set is soundness at the coins.** -/
 theorem enforces_coins_iff {Ω : Type} [Fintype Ω] [Nonempty Ω] {C : Type u} (world : Ω → C) (p : Layer Ω C) :
     p.Enforces (Interaction.coins Ω world) ↔
       Sound (Game.draw Ω) p.verdict (fun ω => world ω ∈ p.enforced ω) p.error :=
@@ -56,9 +56,33 @@ theorem enforces_coins_iff {Ω : Type} [Fintype Ω] [Nonempty Ω] {C : Type u} (
 
 namespace SecurityProofs
 
-/-- **The composition claim at one game**, for a computation `world a` at the output `a`: where the game is sound
-for each layer's set among the sets before it in `ps`, under its verdict and theirs, it is sound for all the sets
-under all the verdicts, with the errors added. -/
+/-- **One layer on a stack, at one game**, for a computation `world a` at the output `a`: where the game is sound
+for the stack's sets, and for the layer's set among them under the stack's verdict and its own, it is sound for
+the sets of the stack with the layer on it, with the errors added. -/
+theorem sound_snoc {α : Type} {C : Type u} (g : Game α) (world : α → C) (qs : List (Layer α C)) (p : Layer α C)
+    (h1 : Sound g (Layer.all qs).verdict (fun a => world a ∈ (Layer.all qs).enforced a) (Layer.all qs).error)
+    (h2 : Sound g (fun a => (Layer.all qs).verdict a ∧ p.verdict a)
+      (fun a => world a ∈ (Layer.all qs).enforced a → world a ∈ p.enforced a) p.error) :
+    Sound g (Layer.all (qs ++ [p])).verdict (fun a => world a ∈ (Layer.all (qs ++ [p])).enforced a)
+      (Layer.all (qs ++ [p])).error := by
+  have h1' : Sound g (Layer.all (qs ++ [p])).verdict (fun a => world a ∈ (Layer.all qs).enforced a)
+      (Layer.all qs).error :=
+    h1.mono (fun a ha q hq => ha q (List.mem_append_left _ hq)) (fun _ ha => ha) le_rfl
+  have h2' : Sound g (Layer.all (qs ++ [p])).verdict
+      (fun a => world a ∈ (Layer.all qs).enforced a → world a ∈ p.enforced a) p.error :=
+    h2.mono
+      (fun a ha => ⟨fun q hq => ha q (List.mem_append_left _ hq), ha p (List.mem_append_right _ List.mem_cons_self)⟩)
+      (fun _ ha => ha) le_rfl
+  refine (SoundAnd g _ _ _ _ _ h1' h2').mono (fun _ ha => ha) (fun a ha q hq => ?_) (le_of_eq ?_)
+  · rcases List.mem_append.1 hq with hq | hq
+    · exact ha.1 q hq
+    · rw [List.mem_singleton.1 hq]
+      exact ha.2 ha.1
+  · simp [Layer.all]
+
+/-- **The composition claim at one game**: where the game is sound for each layer's set among the sets before it
+in `ps`, under its verdict and theirs, it is sound for all the sets under all the verdicts, with the errors
+added. -/
 theorem sound_stack {α : Type} {C : Type u} (g : Game α) (world : α → C) (ps : List (Layer α C))
     (h : ∀ below p above, ps = below ++ p :: above →
       Sound g (fun a => (Layer.all below).verdict a ∧ p.verdict a)
@@ -67,21 +91,9 @@ theorem sound_stack {α : Type} {C : Type u} (g : Game α) (world : α → C) (p
   induction ps using List.reverseRecOn with
   | nil => exact Verity.sound_of_imp g fun _ _ _ hp => absurd hp List.not_mem_nil
   | append_singleton qs p ih =>
-    have h1 : Sound g (Layer.all (qs ++ [p])).verdict (fun a => world a ∈ (Layer.all qs).enforced a)
-        (Layer.all qs).error :=
-      (ih fun below q above hq => h below q (above ++ [p]) (by rw [hq, List.append_assoc, List.cons_append])).mono
-        (fun a ha q hq => ha q (List.mem_append_left _ hq)) (fun _ ha => ha) le_rfl
-    have h2 : Sound g (Layer.all (qs ++ [p])).verdict
-        (fun a => world a ∈ (Layer.all qs).enforced a → world a ∈ p.enforced a) p.error :=
-      (h qs p [] rfl).mono
-        (fun a ha => ⟨fun q hq => ha q (List.mem_append_left _ hq), ha p (List.mem_append_right _ List.mem_cons_self)⟩)
-        (fun _ ha => ha) le_rfl
-    refine (SoundAnd g _ _ _ _ _ h1 h2).mono (fun _ ha => ha) (fun a ha q hq => ?_) (le_of_eq ?_)
-    · rcases List.mem_append.1 hq with hq | hq
-      · exact ha.1 q hq
-      · rw [List.mem_singleton.1 hq]
-        exact ha.2 ha.1
-    · simp [Layer.all]
+    exact sound_snoc g world qs p
+      (ih fun below q above hq => h below q (above ++ [p]) (by rw [hq, List.append_assoc, List.cons_append]))
+      (h qs p [] rfl)
 
 theorem Composed : Guarantees.Composed := by
   intro α C I ps h P
@@ -102,7 +114,23 @@ theorem Layer.soundOver_of_subset {α : Type} {C : Type u} (I : Interaction.{u, 
     (E := fun a => I.circuit P a ∈ (Layer.all below).enforced a → I.circuit P a ∈ p.enforced a)
     fun a ha hM => h a ha.2 hM).trans bot_le
 
+/-- **A sound layer on a stack the protocol is sound for**: the protocol is sound for the stack with the layer on
+it. -/
+theorem Layer.SoundOver.snoc {α : Type} {C : Type u} {I : Interaction.{u, v} α C} {qs : List (Layer α C)}
+    {p : Layer α C} (hp : p.SoundOver I qs) (hq : (Layer.all qs).Enforces I) :
+    (Layer.all (qs ++ [p])).Enforces I :=
+  fun P => SecurityProofs.sound_snoc (I.run P) (I.circuit P) qs p (hq P) (hp P)
+
 namespace SecurityProofs
+
+/-- **Two stacks the protocol is sound for, it is sound for together.** -/
+theorem enforces_append {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (qs rs : List (Layer α C))
+    (hq : (Layer.all qs).Enforces I) (hr : (Layer.all rs).Enforces I) : (Layer.all (qs ++ rs)).Enforces I :=
+  fun P => (SoundAnd (I.run P) (Layer.all (qs ++ rs)).verdict _ _ _ _
+    ((hq P).mono (fun a ha q hq => ha q (List.mem_append_left _ hq)) (fun _ h => h) le_rfl)
+    ((hr P).mono (fun a ha q hq => ha q (List.mem_append_right _ hq)) (fun _ h => h) le_rfl)).mono
+    (fun _ ha => ha) (fun a ha q hq => (List.mem_append.1 hq).elim (ha.1 q) (ha.2 q))
+    (le_of_eq (by simp [Layer.all]))
 
 /-- **Layers the protocol is sound for alone, it is sound for together**: the composition claim at layers that
 read nothing beneath them. -/

@@ -21,9 +21,9 @@ public import Proofs.System.Registration
 # A run every subprotocol accepts is not prohibited: the proofs
 
 `RemoteNoTraining` is `Exhausted` at each window's work, with the compute rate its limit (`work_atMost`) and each
-window's audit its proof of use (`audit_enforces`); beside them the subprotocol for the declared circuit with the
-policy's check as its threshold, whose set gives the inference blocks but for `B c` gates (`PolicyInference`); and
-what a training circuit needs is `TrainingNeedsWork`.
+window's audit its proof of use (`audit_enforces`); beneath them the stack of the layer for the declared circuit
+and the policy on it (`PolicySound`), whose set is the inference blocks but for `B c` gates; and what a training
+circuit needs is `TrainingNeedsWork`.
 
 `OnsiteNoTraining` is the argument at each window's two subprotocols at their thresholds, each threshold's set the
 feasible computations' bound, with what a training circuit needs outside the registered inputs as its exclusion
@@ -68,34 +68,36 @@ theorem RemoteNoTraining : Guarantees.RemoteNoTraining := by
   classical
   intro L E _ α I F hw c k n f ω B x_w q b o Y declared proofs audit amount hOn hω hq hb ho hY hproofs htie haud hsub
     P
-  let pol : Layer α (Computation L E) :=
-    proofs.threshold (fun a => CompliesNested c k n (declared a)) (Inference F c k n (B * c))
-  have hpol : pol.Enforces I := Verity.SecurityProofs.Thresholded I proofs _ _ hproofs fun a ha M hM =>
-    PolicyInference F c k n B (declared a) M ha (htie a hM)
+  let pol : Layer α (Computation L E) := policy F c k n B declared
+  have hstack : (Layer.all [proofs, pol]).Enforces I :=
+    (PolicySound I F c k n B declared proofs htie).snoc
+      (Verity.SecurityProofs.enforces_all I [proofs] fun p hp => by rw [List.mem_singleton.1 hp]; exact hproofs)
+  have hpol : pol ∈ [proofs, pol] := List.mem_cons_of_mem _ List.mem_cons_self
   have hlim : ∀ (a : α) (w : Fin F.n × Fin F.cuts.J),
-      (WorkWithin hw ∩ Priced ∩ FanInAtMost f) ∩ (Layer.all [pol]).enforced a ⊆
+      (WorkWithin hw ∩ Priced ∩ FanInAtMost f) ∩ (Layer.all [proofs, pol]).enforced a ⊆
         (F.work w.1 w.2).AtMost (hw.compute (F.server w.1) * F.len w.2) := fun a w M hM =>
     work_atMost hw (hOn w.1) (F.cuts.τ w.2.castSucc) (F.cuts.τ w.2.succ) hM.1.1.1
   have hneed : ∀ a, Needs (fun w : Fin F.n × Fin F.cuts.J => F.work w.1 w.2) (fun _ => Computation.declared)
       (fun w => hw.compute (F.server w.1) * F.len w.2 - x_w w.1 w.2)
-      ((WorkWithin hw ∩ Priced ∩ FanInAtMost f) ∩ (Layer.all [pol]).enforced a)
+      ((WorkWithin hw ∩ Priced ∩ FanInAtMost f) ∩ (Layer.all [proofs, pol]).enforced a)
       (TrainingCircuit F k ω q b o Y) := fun a =>
     Needs.mono (TrainingNeedsWork F c k n f ω (B * c) (fun i j => hw.compute (F.server i) * F.len j - x_w i j) q b
-      o Y hω hq hb ho hY) (fun _ => le_rfl) fun M hM => ⟨⟨hM.1.1.2, hM.1.2⟩, hM.2 pol List.mem_cons_self⟩
-  have herr : ([pol].map (·.error)).sum + ∑ w : Fin F.n × Fin F.cuts.J, (audit w.1 w.2).error =
+      o Y hω hq hb ho hY) (fun _ => le_rfl) fun M hM => ⟨⟨hM.1.1.2, hM.1.2⟩, hM.2 pol hpol⟩
+  have herr : ([proofs, pol].map (·.error)).sum + ∑ w : Fin F.n × Fin F.cuts.J, (audit w.1 w.2).error =
       proofs.error + ∑ i, ∑ j, (audit i j).error := by
     rw [Fintype.sum_prod_type]
-    simp [pol, Layer.threshold]
-  refine (Exhausted I [pol] (fun w : Fin F.n × Fin F.cuts.J => F.work w.1 w.2) (fun _ => Computation.declared)
-    (fun w => (audit w.1 w.2).verdict) (fun w => amount w.1 w.2) (fun w => (audit w.1 w.2).error)
-    (fun w => hw.compute (F.server w.1) * F.len w.2) (fun w => x_w w.1 w.2)
-    (WorkWithin hw ∩ Priced ∩ FanInAtMost f) (fun _ => TrainingCircuit F k ω q b o Y) hlim
-    (fun p hp => by rw [List.mem_singleton.1 hp]; exact hpol)
+    simp [pol, policy]
+  refine (Exhausted I [proofs, pol] (fun w : Fin F.n × Fin F.cuts.J => F.work w.1 w.2)
+    (fun _ => Computation.declared) (fun w => (audit w.1 w.2).verdict) (fun w => amount w.1 w.2)
+    (fun w => (audit w.1 w.2).error) (fun w => hw.compute (F.server w.1) * F.len w.2) (fun w => x_w w.1 w.2)
+    (WorkWithin hw ∩ Priced ∩ FanInAtMost f) (fun _ => TrainingCircuit F k ω q b o Y) hlim hstack
     (fun w => audit_enforces I (audit w.1 w.2) (F.work w.1 w.2) Computation.declared (amount w.1 w.2)
       (haud w.1 w.2) fun a => (hsub w.1 w.2 a).trans (workAtLeast_eq F w.1 w.2 _).subset)
     hneed P).mono (fun a ha => ⟨fun p hp => ?_, fun w => ha.2 w.1 w.2⟩) (fun _ h => h) herr.le
-  rw [List.mem_singleton.1 hp]
-  exact ha.1
+  rcases List.mem_cons.1 hp with rfl | hp
+  · exact ha.1.1
+  · rw [List.mem_singleton.1 hp]
+    exact ha.1.2
 
 theorem OnsiteNoTraining : Guarantees.OnsiteNoTraining := by
   classical

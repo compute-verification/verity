@@ -5,9 +5,10 @@ public import Definitions.Model.Argument
 /-!
 # Registration: θ is fixed before the run (trusted)
 
-Every other subprotocol is stated at its public parameters, and the prover chooses some of them: the registered
-information θ, with the circuit it declares. Registration is what makes those parameters. The prover sends them
-before the attester or the verifier flips a coin, and the verifier checks what was sent.
+Registration is no layer: it has no set and no error. Every layer is stated at its public parameters, and the
+prover chooses some of them: the registered information θ, the first part of the declared circuit, with the circuit
+it declares. Registration is what makes those parameters. The prover sends them before the verifier flips a coin,
+and the verifier checks what was sent.
 
 `Interaction.registerFirst` is that run: the prover sends a registration `θ`, and then the run at `θ` is played
 (`I θ`), the verifier's output the registration with that run's. A program of it is a registration with a program

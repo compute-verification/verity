@@ -7,14 +7,14 @@ public import Definitions.Core.Draw
 
 The inner protocol's objects, as soundness reads them.
 
-An execution is `(D, t, M) ← ⟨P*, V⟩` (`Interaction`): a prover `P*`, everything the developer runs, against the
-verifier `V`, the auditor's side of every subprotocol. Its game is the verifier's side: the challenges it samples,
-the messages it takes, each part of the declared circuit `D` among them, and its output, `D` and the transcripts `t`
-with every value the verifier outputs, which is all the auditor has when the execution ends. The game is public coin
-by its type: a challenge is a coin, sent as sampled. A prover plays the game (`play`), each of its messages a
-function of the challenges before it, and its hardware computes the actual computation `M` (`circuit`), which the
-output does not hold. An auditor's device is neither party: its record is a message, and that the record is what
-the device observed is its layer's soundness (`Layer.attester`).
+One run of the protocol is `(D, t, M) ← ⟨P*, V⟩` (`Interaction`): a prover `P*`, everything the developer runs,
+against the verifier `V`, the auditor's side of every subprotocol. Its game is the verifier's side: the challenges
+it samples, the messages it takes, each part of the declared circuit `D` among them, and its output, `D` and the
+transcripts `t` with every value the verifier outputs, which is all the auditor has when the run ends. The game is
+public coin by its type: a challenge is a coin, sent as sampled. A prover plays the game (`play`), each of its
+messages a function of the challenges before it, and its hardware computes the actual computation `M` (`circuit`),
+which the output does not hold. An auditor's device is neither party: its record is a message, and that the record
+is what the device observed is its layer's soundness (`Layer.attester`).
 
 A layer adds one subprotocol. Soundness reads three things of it (`Layer`): its verdict, that every bit its sessions
 output is 1; its set `𝒜` of pairs `(D, M)`, a set of computations at each output; and its error `δ`. A set reads the
@@ -22,7 +22,7 @@ output, so an amount the verifier outputs may fix it. A layer's map on workloads
 by completeness alone (`Definitions.Model.Goals`).
 
 The protocol is sound for a layer's set (`Layer.Enforces`) where, for every prover,
-`Pr[⟨P*, V⟩ = 1 ∧ (D, M) ∉ 𝒜] ≤ δ`. That is `Verity.Sound`, the tree's one form of soundness, at the execution
+`Pr[⟨P*, V⟩ = 1 ∧ (D, M) ∉ 𝒜] ≤ δ`. That is `Verity.Sound`, the tree's one form of soundness, at the run
 against each prover (`Interaction.run`), the game with the prover's messages played.
 
 A layer of a stack is sound (`Layer.SoundOver`) where, for every prover, the verifier accepts in it and in the layers
@@ -39,16 +39,16 @@ Guarantees are built from guarantees in four more ways, and errors only add:
 * on a sample (`Guarantees.Sampled`): a check of the sample's units, of values fixed before the sample, is a
   guarantee about all the units: those that are wrong are a set the sample would have hit.
 * at its own coins (`Guarantees.OwnCoins`): a guarantee over one part's coins, at every value of the others', is
-  one over all the execution's coins, for a prover who sends no message.
+  one over all the run's coins, for a prover who sends no message.
 * weakened: a stricter verdict, a larger set, a larger error. An amount read off a set is one
   (`Guarantees.Thresholded`).
 
-A guarantee is proved one prover at a time (`Guarantees.Fixed`): against a prover the execution is its coins alone,
+A guarantee is proved one prover at a time (`Guarantees.Fixed`): against a prover the run is its coins alone,
 the verifier's output a function of them (`Interaction.AtCoins`), and a guarantee at those coins for each prover is
-one over the execution.
+one over the run.
 
-A subprotocol's own guarantee is stated in a game of its own, about a prover of that game. It reaches the execution
-by one premise, the subprotocol's tie (`Interaction.Plays`): the execution is that game, and the actual computation
+A subprotocol's own guarantee is stated in a game of its own, about a prover of that game. It reaches the run
+by one premise, the subprotocol's tie (`Interaction.Plays`): the run is that game, and the actual computation
 is in a set of computations the game fixes at its prover and outcome. With the tie the game's guarantee is the
 layer's soundness (`Guarantees.Played`). The tie is the step from the declared circuit to the actual computation.
 
@@ -74,7 +74,7 @@ def Game.against {α : Type} : (g : Game α) → g.Strategy → Game α
   | .send _ k, s => Game.against (k s.1) s.2
   | @Game.coin _ C _ _ k, s => .coin C fun c => Game.against (k c) (s c)
 
-/-- **An execution**, `(D, t, M) ← ⟨P*, V⟩`, with the verifier's outputs `α` and computations `C`. -/
+/-- **One run of the protocol**, `(D, t, M) ← ⟨P*, V⟩`, with the verifier's outputs `α` and computations `C`. -/
 structure Interaction (α : Type) (C : Type u) where
   /-- the verifier's side: the challenges it samples, the messages it takes and its output -/
   game : Game α
@@ -82,29 +82,29 @@ structure Interaction (α : Type) (C : Type u) where
   Program : Type v
   /-- the messages a prover sends, each a function of the challenges before it -/
   play : Program → game.Strategy
-  /-- the actual computation: what the prover's hardware computes in the execution that ends with the output `a` -/
+  /-- the actual computation: what the prover's hardware computes in the run that ends with the output `a` -/
   circuit : Program → α → C
 
 namespace Interaction
 
 variable {α : Type} {C : Type u}
 
-/-- **The execution against the prover `P`**: the game with `P`'s messages played. -/
+/-- **The run against the prover `P`**: the game with `P`'s messages played. -/
 def run (I : Interaction.{u, v} α C) (P : I.Program) : Game α := I.game.against (I.play P)
 
-/-- **The execution of coins alone**: the prover sends no message, and `world ω` is its computation at the coins
-`ω`. One prover, fixed before the coins: a statement at this execution quantifies the prover outside it. -/
+/-- **The run of coins alone**: the prover sends no message, and `world ω` is its computation at the coins
+`ω`. One prover, fixed before the coins: a statement at this run quantifies the prover outside it. -/
 abbrev coins (Ω : Type) [Fintype Ω] [Nonempty Ω] (world : Ω → C) : Interaction.{u, 0} Ω C :=
   ⟨Game.draw Ω, Unit, fun _ _ => PUnit.unit, fun _ ω => world ω⟩
 
-/-- **The execution against `P` is the coins `Ω`**, the verifier's output at the coins `ω` being `out ω`: every
-event of the output is as likely over the execution as over a uniform `ω`. -/
+/-- **The run against `P` is the coins `Ω`**, the verifier's output at the coins `ω` being `out ω`: every
+event of the output is as likely over the run as over a uniform `ω`. -/
 def AtCoins (I : Interaction.{u, v} α C) (P : I.Program) {Ω : Type} [Fintype Ω] [Nonempty Ω] (out : Ω → α) : Prop :=
   ∀ Ev : α → Prop, Game.value Ev (I.run P) = Game.value (fun ω => Ev (out ω)) (Game.draw Ω)
 
-/-- **The execution is a subprotocol's own game, its computation in the set that game fixes** (a tie). `G` is the
+/-- **The run is a subprotocol's own game, its computation in the set that game fixes** (a tie). `G` is the
 subprotocol's game, `strat A` the messages its prover `A` sends, and `K` the provers its guarantee is about. For
-every prover `P` the execution against it is coins `Ξ` of the other parts and then `G` against a prover `A ξ` of
+every prover `P` the run against it is coins `Ξ` of the other parts and then `G` against a prover `A ξ` of
 `K`, the verifier's output `out ξ o` at the game's outcome `o`. The game accepts (`accept (A ξ) o`) wherever the
 verifier's verdict does, and `P`'s computation is in `S (A ξ) o`, the computations the game fixes at that prover
 and outcome. -/
@@ -130,7 +130,7 @@ namespace Layer
 
 variable {α : Type} {C : Type u}
 
-/-- **The protocol is sound for the layer's set** in the execution `I`: for every prover, the verifier accepts
+/-- **The protocol is sound for the layer's set** in the run `I`: for every prover, the verifier accepts
 while the prover's computation is outside the set with probability at most the error. -/
 abbrev Enforces (p : Layer α C) (I : Interaction.{u, v} α C) : Prop :=
   ∀ P, Sound (I.run P) p.verdict (fun a => I.circuit P a ∈ p.enforced a) p.error
@@ -142,7 +142,7 @@ def all (ps : List (Layer α C)) : Layer α C where
   enforced a := {M | ∀ p ∈ ps, M ∈ p.enforced a}
   error := (ps.map (·.error)).sum
 
-/-- **A sound layer**: `p` on the layers `below`, in the execution `I`. For every prover, the verifier accepts in
+/-- **A sound layer**: `p` on the layers `below`, in the run `I`. For every prover, the verifier accepts in
 `below` and in `p` while the prover's computation is in every set of `below` and outside `p`'s, with probability at
 most `p`'s error. -/
 def SoundOver (p : Layer α C) (I : Interaction.{u, v} α C) (below : List (Layer α C)) : Prop :=
@@ -173,7 +173,7 @@ end Layer
 
 namespace Guarantees
 
-/-- **The composition claim.** In one execution `I`: where each layer of the stack `ps` is sound on the layers
+/-- **The composition claim.** In one run `I`: where each layer of the stack `ps` is sound on the layers
 beneath it, the ones before it in `ps`, the protocol is sound for the intersection of their sets, with the errors
 added. -/
 def Composed : Prop :=
@@ -182,7 +182,7 @@ def Composed : Prop :=
       ps = below ++ p :: above → p.SoundOver I below) → (Layer.all ps).Enforces I
 
 /-- **A verdict that is sound for a layer's verdict is sound for its set.** Where against every prover the
-execution is sound for "`p` accepts" under the verdict `verdict'` with error `κ`, and the protocol is sound for
+run is sound for "`p` accepts" under the verdict `verdict'` with error `κ`, and the protocol is sound for
 `p`'s set, it is sound for it behind `verdict'`, with the errors added. -/
 def Stands : Prop :=
   ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Layer α C) (verdict' : α → Prop) (κ : ℝ≥0∞),
@@ -195,10 +195,10 @@ def Thresholded : Prop :=
   ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Layer α C) (ok : α → Prop) (D : Set C),
     p.Enforces I → (∀ a, ok a → p.enforced a ⊆ D) → (p.threshold ok D).Enforces I
 
-/-- **A check of a sample is a guarantee about every unit.** The execution: the prover commits (`g`, with output
+/-- **A check of a sample is a guarantee about every unit.** The run: the prover commits (`g`, with output
 `a`), which fixes the units `bad a` at which the committed values are wrong; the verifier flips the coins of the
 design `L`; and the sample's units are checked (`check a ω`, with the verdict `accept a ω`). Where at every
-commitment and sample the check is sound for "no unit of the sample is bad" with error `ε`, the execution is sound
+commitment and sample the check is sound for "no unit of the sample is bad" with error `ε`, the run is sound
 against every strategy, at every cutoff `δ`, for "the bad units are a set the sample misses with probability more
 than `δ`", with error `δ + ε`. -/
 def Sampled : Prop :=
@@ -208,7 +208,7 @@ def Sampled : Prop :=
     ∀ δ, Sound (g.bind fun a => .coin L.Ω fun ω => (check a ω).map fun b => (a, ω, b))
       (fun x => accept x.1 x.2.1 x.2.2) (fun x => δ < L.missProb (bad x.1)) (δ + ε)
 
-/-- **A guarantee over a part's own coins is one over all the coins.** The execution's coins are a coin `Ω t` for
+/-- **A guarantee over a part's own coins is one over all the coins.** The run's coins are a coin `Ω t` for
 each of its `T` parts, uniform and independent, the prover sends no message, and `world ξ` is its computation at
 the coins `ξ`. Where at every value `ξ` of the coins the protocol is sound for `p`'s set over part `t`'s coin, the
 others' as in `ξ`, it is sound for it over all the coins, with the same error. The other parts' coins are advice
@@ -220,15 +220,15 @@ def OwnCoins : Prop :=
       (Interaction.coins (Ω t) fun a => world (Function.update ξ t a))) →
     p.Enforces (Interaction.coins (∀ t, Ω t) world)
 
-/-- **A guarantee for each prover at its coins is one over the execution.** Where for every prover `P` the
-execution against it is some coins `Ω` with the verifier's output `out ω` (`Interaction.AtCoins`), and at those
-coins the protocol is sound for `p`'s set of `P`'s computation, it is sound for it in the execution. -/
+/-- **A guarantee for each prover at its coins is one over the run.** Where for every prover `P` the
+run against it is some coins `Ω` with the verifier's output `out ω` (`Interaction.AtCoins`), and at those
+coins the protocol is sound for `p`'s set of `P`'s computation, it is sound for it in the run. -/
 def Fixed : Prop :=
   ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Layer α C),
     (∀ P, ∃ (Ω : Type) (_ : Fintype Ω) (_ : Nonempty Ω) (out : Ω → α), I.AtCoins P out ∧
       (p.comap out).Enforces (Interaction.coins Ω fun ω => I.circuit P (out ω))) → p.Enforces I
 
-/-- **A guarantee in a subprotocol's own game is the layer's soundness.** The execution is the game `G`, its
+/-- **A guarantee in a subprotocol's own game is the layer's soundness.** The run is the game `G`, its
 computation in the set `S` the game fixes (`Interaction.Plays`). `good` is what the game's own guarantee is sound
 for, of a prover and an outcome: few incorrect proof blocks, a cost of at least the certificate. Where against
 every prover of `K` the game accepts while `good` fails with probability at most `p`'s error, and where `good`
@@ -240,7 +240,7 @@ def Played : Prop :=
     (∀ A ∈ K, Game.prob (fun o => accept A o ∧ ¬ good A o) G (strat A) ≤ p.error) →
     (∀ A o a, good A o → S A o ⊆ p.enforced a) → p.Enforces I
 
-/-- **The security argument**: `M ∈ H ∧ M ∈ p.enforced → M ∉ B`, over an execution. Where the protocol is sound
+/-- **The security argument**: `M ∈ H ∧ M ∈ p.enforced → M ∉ B`, over a run. Where the protocol is sound
 for `p`'s set and, at every output, no computation in `H` that is in the set is in `B`, the verifier accepts while
 the prover's computation is in `H` and in `B` with probability at most `p`'s error, for every prover. `H` is the
 feasible computations and `B a` the prohibited ones, which a count read off the output `a` may fix. -/

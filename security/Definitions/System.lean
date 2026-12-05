@@ -17,8 +17,9 @@ public import Definitions.System.Registration
 /-!
 # The system (trusted)
 
-What the subprotocols establish, each in the one form (`Verity.Layer`): a verdict, the set it enforces at each
-output, and an error, with the statement that it enforces that set (`Layer.Enforces`). The files are laid out
+What the subprotocols establish, each one layer (`Verity.Layer`): a verdict, its set at each output and an error,
+with the statement that the protocol is sound for the set (`Layer.Enforces`) or that the layer is sound on those
+beneath it (`Layer.SoundOver`). The files are laid out
 as the protocols are under `verity/protocols/`, and change with a subprotocol and with nothing of the hardware or of
 machine learning; the bound on training that the amounts give is `Definitions.Model`'s.
 
@@ -59,11 +60,12 @@ machine learning; the bound on training that the amounts give is `Definitions.Mo
     device takes in (`PoubAudited`).
   * `Accounting.Memory.Wipe`: what a server carries across the wipe (`CarriedAtMost`), from the wipe game's bound
     and the premise that the wipe is at the machines (`WipeAtMachine`).
-* `Policy.InferenceOnly`: the policy's check of the circuit the developer declares, with no error; with
-  `DeclaredBut` it gives the model's inference blocks but for `B c` gates (`PolicyInference`).
-* `Registration`: θ, with the declared circuit, is sent before any coin (`Interaction.registerFirst`), so what a
-  subprotocol enforces at every registration that passes the check, it enforces of the prover who chooses the
-  registration (`RegisteredFirst`).
+* `Policy.InferenceOnly`: the policy, a layer with no rounds on the proof layer (`policy`): its check of the
+  circuit the developer declares gives, with `DeclaredBut`, the model's inference blocks but for `B c` gates
+  (`PolicyInference`), so it is sound on the proof layer with no error (`PolicySound`).
+* `Registration`, which is no layer: θ, with the declared circuit, is the prover's first message, sent before any
+  coin (`Interaction.registerFirst`), so what the protocol is sound for at every registration that passes the
+  check, it is sound for of the prover who chooses the registration (`RegisteredFirst`).
 
 An application is a choice of public parameters: the subprotocols it runs with theirs, a hardware and the training
 circuits' parameters. It reads its bound and its error off `RemoteSecure` or `OnsiteSecure`, and no statement here
