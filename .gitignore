@@ -73,6 +73,16 @@ calibration/machine_model/data/cover/bu_12_9.json
 calibration/machine_model/data/cover/sass_isa_tables.json
 calibration/training/data/v3-selection.json
 benchmarks/torch_gpu/commit_slots/fixtures/families-shared.layout.json
+tests/verity/commitments/fixtures/layouts
+tests/benchmarks/one_stage/fixtures/bundle-window
+tests/benchmarks/two_stage/fixtures/guard.tar.xz
+tests/verity/protocols/proofs/flock/prover/fixtures/f1-gate
+tests/verity/protocols/proofs/flock/prover/fixtures/forged-proofs
+tests/verity/protocols/proofs/flock/prover/fixtures/hidden-outputs
+tests/verity/protocols/proofs/flock/prover/fixtures/honest-session
+tests/verity/protocols/proofs/flock/prover/fixtures/honest-plain
+tests/verity/protocols/proofs/flock/prover/fixtures/plain-tree
+tests/verity/protocols/compose/verifier/lean/fixtures/sampled-two-case
 benchmarks/machine_model/data/cover/corpus.json
 benchmarks/machine_model/data/cover/bu_12_9.json
 benchmarks/machine_model/data/cover/sass_isa_tables.json

@@ -631,8 +631,6 @@ KNOWN: dict[str, str] = {
     "benchmarks/poub_session/serve.py::Trace":
         "homonym, the engine's steps as a remote session runs them: rename (memory-accounting)",
     "benchmarks/slowdown/slowdown/params.py::Registry": "homonym, a table of benchmark parameters: rename (training)",
-    "benchmarks/slowdown/slowdown/theorem.py::Partition":
-        "homonym, a benchmark's serving blocks and dark leaves: rename (training)",
     # infra/
     "infra/cluster/src/cluster/ledger.py::Ledger": "homonym, the shared machines' spend ledger: rename (infra)",
     "infra/cluster/src/cluster/model.py::Node": "homonym, a shared machine in the cluster's model: rename (infra)",

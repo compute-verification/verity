@@ -57,7 +57,6 @@
     {"file": "calibration/tc_probe_fp4/sparse.py", "count": 1},
     {"file": "infra/slack-events/service/slack_events/deps.py", "count": 1},
     {"file": "tests/adapters/torch/tests/frontend/test_derive_negative.py", "count": 1},
-    {"file": "tests/benchmarks/nci/test_library.py", "count": 2},
     {"file": "tests/benchmarks/network_e2e/encodings/test_code_v1.py", "count": 2},
     {"file": "tests/benchmarks/network_e2e/encodings/test_derived.py", "count": 3},
     {"file": "tests/benchmarks/network_e2e/encodings/test_served_window.py", "count": 1},

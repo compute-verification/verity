@@ -308,7 +308,6 @@
         "verity/protocols/accounting/compute/pouw/verifier/receipts/",
         "benchmarks/numerical/",
         "benchmarks/ppl/",
-        "benchmarks/nci/",
         "benchmarks/compute/",
         ".agents/skills/kernel-engineering/",
         "verity/protocols/accounting/compute/pouw/prover/kernels/pouw_cuda/",
