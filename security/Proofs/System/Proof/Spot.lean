@@ -7,9 +7,9 @@ public import Proofs.Spot.Sampling.Extraction
 /-!
 # SPOT: the proof
 
-`ProofsDeclared` is the sampling layer's count curve (`Spot.Sampling.extraction_audit_count`) at `B + 1`, at each
-value of the other parts' coins: a computation outside `DeclaredBut F d B` that computes the proof blocks correct in
-the committed transcript has more than `B` incorrect ones.
+`ProofsDeclared` is the sampling layer's count curve (`Spot.Sampling.extraction_audit_count`) at `B + 1`, read
+over the run (`Played`): a computation that computes the proof blocks correct in a committed transcript with at
+most `B` incorrect ones is in `DeclaredBut F d B`.
 -/
 
 @[expose] public section
@@ -21,13 +21,10 @@ open Verity Verity.Game ResourceAccounting Slowdown.Security Spot.Sampling
 universe v
 
 theorem ProofsDeclared : Guarantees.ProofsDeclared := by
-  intro L E _ α I F d D Reg session A view B εks εbind hks hbind htie P
-  obtain ⟨Ξ, _, _, σ, out, hrun, hc⟩ := htie P
-  change Game.value (fun a => (view a).1 = true ∧ ¬ I.circuit P a ∈ DeclaredBut F d B) (I.run P) ≤ _
-  rw [hrun]
-  refine (avg_mono fun ξ => ?_).trans (avg_const _).le
-  refine (prob_mono (fun o ho => ?_) _ _).trans (extraction_audit_count A hks hbind (B + 1) (σ ξ))
-  rw [(hc ξ o).1] at ho
-  exact ⟨ho.1, Nat.lt_of_not_le fun hle => ho.2 ⟨_, hle, (hc ξ o).2⟩⟩
+  intro L E _ α I F d D Reg session A view B εks εbind hks hbind htie
+  refine Verity.SecurityProofs.Played I _ id Set.univ _ _ (fun σ _ => (A.incorrect (A.committedOf σ)).card ≤ B)
+    (proofs F d D view B εks εbind) htie (fun σ _ => ?_) fun σ _ _ hle M hM => ⟨_, hle, hM⟩
+  exact (prob_mono (fun o ho => ⟨ho.1, Nat.lt_of_not_le ho.2⟩) _ _).trans
+    (extraction_audit_count A hks hbind (B + 1) σ)
 
 end Slowdown.SecurityProofs

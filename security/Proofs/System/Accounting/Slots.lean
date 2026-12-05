@@ -6,26 +6,22 @@ public import Proofs.Model.Argument
 public import Proofs.Core.Game.Prob
 public import Proofs.ResourceAccounting.Actual.Outside
 public import Proofs.ResourceAccounting.Actual.Device
-public import Proofs.Pouw.PerRunStop
 public import Proofs.Poub.BandwidthAudit
 public import Proofs.Pous.Period
 import Proofs.Pouw.PerRunJoint
-import Proofs.Pouw.PerRunPriced
 import Proofs.Pouw.Prob
 public import Proofs.Core.Game.Flip
 
 /-!
-# Each audit's guarantee is soundness for its amount
+# The capacity and bandwidth audits' guarantees are soundness for their amounts
 
-Each audit's per-run guarantee is soundness for its amount (`Verity.Sound`), at the run of the audits' coins, one
-uniform coin (`Game.draw`). At each coin the computation is a run of the actual-circuit model, its declared
-circuit's gates those charged to an account of the audit's, and the joint audit's schedule is the one the run
-induces on the device (`Actual.Run.schedule`). Each statement is a slot, what one audit's guarantee gives of the
-machines' gates, and holds at any frame, at a window that is the audit's window on the audit's device.
+Each of the two audits' per-run guarantee is soundness for its amount (`Verity.Sound`), at the run of the audits'
+coins, one uniform coin (`Game.draw`). At each coin the computation is a run of the actual-circuit model, its
+declared circuit's gates those charged to an account of the audit's, and the joint audit's schedule is the one the
+run induces on the device (`Actual.Run.schedule`). Each statement is a slot, what one audit's guarantee gives of
+the machines' gates, and holds at any frame, at a window that is the audit's window on the audit's device. Work
+has none: PoUW's guarantee is in Pearl-C's own game and reaches the run by its tie (`PouwWorkRun`).
 
-* `work_slot`: the compute audit's guarantee on the priced sum at certificate `W` is soundness for `WorkAtLeast` at
-  `⌈W − pRead · read⌉`, `read` the bits the compute account read from device memory on that run; `w1_slot` is
-  Pearl-C's audit at W1 priced, from the gap property per coin (`w1Stop_computeSoundPerRunPriced`).
 * `held_slot`: the capacity audit's guarantee at certificate `S` over one tick is soundness for `HeldAtLeast` at
   `⌈S⌉`, at a window whose cut is the end of that tick: the schedule charges the capacity account what the device
   holds there (`mem_le_state`). `pous_slot` is PoUS's period, from `periodCapacity`.
@@ -34,9 +30,8 @@ machines' gates, and holds at any frame, at a window that is the audit's window 
   that reads a hardware model, and of it only where each link ends (`Placed.Links`' first half): every run's wires
   run on links between their gates' leaves. `poub_slot` is PoUB's audit, from `BandwidthOfAuditPerRun`.
 
-`work_le_window` and `held_le_state` take the schedule's charges to the run: the compute account's work over its
-window is work its gates do on the device, and the capacity account's charge over one tick is held on the device at
-the end of it.
+`held_le_state` takes the schedule's charge to the run: the capacity account's charge over one tick is held on the
+device at the end of it.
 -/
 
 @[expose] public section
@@ -61,20 +56,6 @@ abbrev computation (res : Resource) (ω : ΩW × ΩQ × ΩS) : Computation L E :
 variable [DecidableEq L] (chip mem : Finset L) (cls : ∀ ω, Fin (ρ ω).A.N → Option OpClass) (hbm : E × L)
   (side : ι → E × L)
 
-/-- The work the compute audit charges its account over its window `[a, a + n)` is work the account's gates do on the
-device in those ticks, at a pricing that is the audit's price on each op class. -/
-theorem work_le_window {a n : ℕ} (hwin : r.win .compute = ⟨a, n⟩) (ω : ΩW × ΩQ × ΩS)
-    (hsched : r.schedule ω = (ρ ω).schedule chip mem (cls ω) (acct ω) (usage ω).link hbm side) (pc : Price)
-    (hπ : ∀ g, (ρ ω).A.x g ∈ chip ∪ mem → (usage ω).π g = (cls ω g).elim 0 pc) :
-    r.work pc ω ≤ (ρ ω).A.work (usage ω).π ((ρ ω).A.region (chip ∪ mem) (Set.Ico a (a + n)) ∩
-      univ.filter fun g => acct ω g = r.acct .compute) := by
-  have hwork := covers_work (ρ ω) chip mem (cls ω) (acct ω) (usage ω).link hbm side
-    (fun g hg => hπ g (by convert hg)) ⟨a, n⟩ (r.acct .compute)
-  rw [Run.work, hsched, hwin, ← hwork]
-  refine sum_le_sum_of_subset fun g hg => ?_
-  obtain ⟨hg, ha⟩ := mem_filter.1 hg
-  exact mem_inter.2 ⟨by convert hg, mem_filter.2 ⟨mem_univ _, ha⟩⟩
-
 /-- What the capacity audit charges its account over the one tick `c` is held on the device at the end of that tick
 (`mem_le_state`). -/
 theorem held_le_state {c : ℕ} (hwin : r.win .capacity = ⟨c, 1⟩) (ω : ΩW × ΩQ × ΩS)
@@ -92,29 +73,6 @@ open scoped ENNReal
 
 variable [Fintype ΩW] [Fintype ΩQ] [Fintype ΩS] [Nonempty ΩW] [Nonempty ΩQ] [Nonempty ΩS] (F : Frame L)
   (i : Fin F.n) (j : Fin F.cuts.J)
-
-/-- **Work's slot, filled by the compute audit.** The window is the compute audit's window `[a, a + n)` on the
-device `chip ∪ mem`, the declared circuit's gates are those of an account `res` the compute audit charges, and the
-pricing is the compute audit's price `pc` on each op class and nothing on a gate of none. Where the compute audit has
-its per-run guarantee on the priced sum at certificate `W`, read price `pRead` and error `ε`, it is sound for
-`WorkAtLeast` at `⌈W − pRead · read⌉` with error `ε`, `read` the bits the compute account read from device memory on
-that run. -/
-theorem work_slot (res : Resource) (hres : r.acct res = r.acct .compute) (hserver : F.server i = chip ∪ mem)
-    {a n : ℕ} (hwin : r.win .compute = ⟨a, n⟩) (hspan : F.span j = Set.Ico a (a + n))
-    (hsched : ∀ ω, r.schedule ω = (ρ ω).schedule chip mem (cls ω) (acct ω) (usage ω).link hbm side) (pc : Price)
-    (hπ : ∀ ω g, (ρ ω).A.x g ∈ chip ∪ mem → (usage ω).π g = (cls ω g).elim 0 pc) {pRead W ε : ℝ}
-    (hsound : r.ComputeSoundPerRunPriced pc pRead W ε) :
-    Sound (Game.draw (ΩW × ΩQ × ΩS)) (r.accepts .compute)
-      (fun ω => computation r ρ usage θ hθ acct res ω ∈ WorkAtLeast F i j ⌈W - pRead * r.pouwRead ω⌉₊)
-      (ENNReal.ofReal ε) := by
-  refine sound_flip_of_pr ((Pouw.pr_mono fun ω hω => ⟨hω.1, lt_of_not_ge fun hge => hω.2 ?_⟩).trans
-    (r.pr_computePricedLt_le hsound))
-  have hx : ⌈W - pRead * r.pouwRead ω⌉₊ ≤ r.work pc ω := Nat.ceil_le.2 (by linarith)
-  refine hx.trans ((work_le_window r ρ usage acct chip mem cls hbm side hwin ω (hsched ω) pc (hπ ω)).trans
-    (le_of_eq ?_))
-  change _ = (ρ ω).A.work (usage ω).π ((ρ ω).A.region (F.server i) (F.span j) ∩
-    univ.filter fun g => acct ω g = r.acct res)
-  rw [hserver, hspan, hres]
 
 /-- **Memory's slot, filled by the capacity audit.** The capacity audit's window is the one tick `c`, the window's
 cut is the end of that tick on the device `chip ∪ mem`, and the declared circuit's gates are those of an account
@@ -168,45 +126,6 @@ theorem delivered_slot (hw : Hardware L E) (hserver : F.server i = chip) {a n : 
 end Slots
 
 end Audit
-
-section Compute
-
-variable {L : Type*} {E : Type} [DecidableEq L] (chip mem : Finset L)
-
-variable {ι α ΩW ΩQ ΩS : Type} [Fintype α] [DecidableEq α] [Fintype ΩW] [Fintype ΩQ] [Fintype ΩS] [Nonempty ΩQ]
-  [Nonempty ΩS] {d : Device ι} (r : Run d α ΩW ΩQ ΩS) (ρ : ΩW × ΩQ × ΩS → Actual.Run L)
-  (usage : ∀ ω, Usage (ρ ω).A E) (θ : ∀ ω, Finset (Fin (ρ ω).A.N))
-  (hθ : ∀ ω, ∀ a ∈ θ ω, (ρ ω).A.isInput a = true)
-  (cls : ∀ ω, Fin (ρ ω).A.N → Option OpClass) (acct : ∀ ω, Fin (ρ ω).A.N → α)
-
-/-- **Work's slot at Pearl-C's audit, W1 priced**: `work_slot` with the compute audit's guarantee from the gap
-property per coin over `w1Priced`, for a run that realizes `W1.w1Stop`. The certificate is
-`(1 − g) (1 − ε_s) ∑ W_ref` and the error `(1 − ε_s)^k + δ` at the device's oracle queries over the window, `k` the
-tickets. -/
-theorem w1_slot {Q O S : Type} [Fintype Q] [DecidableEq Q] [Fintype O] [Fintype S] (dv : Pouw.PearlC.W1.W1Device)
-    (hdv : Pouw.PearlC.W1BudgetAbort.Positive dv) (salt : S → List ℕ) {P : Pouw.PearlC.Protocol Q O S}
-    {D : Pouw.PearlC.Layout → Prop} {g : ℝ} {δ : ℕ → ℕ → ℝ} (hg : g < 1)
-    (hG : Pouw.PearlC.GGapPerCoin (Pouw.PearlC.W1.w1Priced dv salt) P D g δ) {U : Pouw.PearlC.Workload}
-    (hU : U.InDomain P D) {w : ℕ → ℕ} {κ : ℝ} (hκ : 0 ≤ κ) (hw' : ∀ u < U.layout.N, P.Wref U.layout u = κ * w u)
-    {k : ℕ} {εs : ℝ} (hεs : εs ≤ 1) [Nonempty (PearlCCoins Q O S U w k)]
-    (r : Run d α (PearlCCoins Q O S U w k) ΩQ ΩS) (ρ : PearlCCoins Q O S U w k × ΩQ × ΩS → Actual.Run L)
-    (usage : ∀ ω, Usage (ρ ω).A E) (θ : ∀ ω, Finset (Fin (ρ ω).A.N))
-    (hθ : ∀ ω, ∀ a ∈ θ ω, (ρ ω).A.isInput a = true) (cls : ∀ ω, Fin (ρ ω).A.N → Option OpClass)
-    (acct : ∀ ω, Fin (ρ ω).A.N → α) (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J) (res : Resource)
-    (hres : r.acct res = r.acct .compute) (hserver : F.server i = chip ∪ mem) {a n : ℕ}
-    (hwin : r.win .compute = ⟨a, n⟩) (hspan : F.span j = Set.Ico a (a + n)) (hbm : E × L) (side : ι → E × L)
-    (hsched : ∀ ω, r.schedule ω = (ρ ω).schedule chip mem (cls ω) (acct ω) (usage ω).link hbm side) (pc : Price)
-    (hπ : ∀ ω g, (ρ ω).A.x g ∈ chip ∪ mem → (usage ω).π g = (cls ω g).elim 0 pc) {pRead : ℝ}
-    (hq : d.rate .oracle * (r.win .compute).len ≤ 2 ^ 64)
-    (real : RealizesPearlCPriced (Pouw.PearlC.W1.w1Stop dv salt) P U w r pc pRead) :
-    Sound (Game.draw (PearlCCoins Q O S U w k × ΩQ × ΩS)) (r.accepts .compute)
-      (fun ω => computation r ρ usage θ hθ acct res ω ∈ WorkAtLeast F i j
-        ⌈(1 - g) * (1 - εs) * ∑ u ∈ Finset.range U.layout.N, P.Wref U.layout u - pRead * r.pouwRead ω⌉₊)
-      (ENNReal.ofReal ((1 - εs) ^ k + δ (d.rate .oracle * (r.win .compute).len) U.layout.N)) :=
-  work_slot r ρ usage θ hθ acct chip mem cls hbm side F i j res hres hserver hwin hspan hsched pc hπ
-    (w1Stop_computeSoundPerRunPriced dv hdv salt hg hG hU hκ hw' hεs r hq real)
-
-end Compute
 
 section Bandwidth
 
