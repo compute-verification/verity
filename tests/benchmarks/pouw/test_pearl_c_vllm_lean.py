@@ -293,6 +293,29 @@ def test_case_writes_the_runs_case_parts_and_each_file_its_opened_tiles_read_pri
     assert all(stat.S_IMODE(f.stat().st_mode) == 0o600 for f in out.rglob("*") if f.is_file())
 
 
+def test_the_cases_blobs_alone_open_each_tile_the_verdict_opened(run, tmp_path):
+    """The composite's Pearl+ check reads the case's blobs and nothing else: laid out by the paths the evidence names,
+    they give the prover's opening of every opened tile, and of its call's y, as the pass's own files do."""
+    d, _, doc = run
+    verify, _, _ = tied(run, tmp_path)
+    out = tmp_path / "case"
+    assert case(d, verify, tmp_path / "piece" / "pearlplus-lean.json", out) == 0
+    files = json.loads((out / SP.CASE_PARTS).read_text())["evidence"]["files"]
+    coins = T.VR.epoch_coins(d / "coins.json")
+    passes = [T.VR.load(Path(p["manifest"]), coins) for p in json.loads((d / "served.json").read_text())["passes"]]
+    for i, held in enumerate(files):
+        for path, h in held.items():
+            (f := tmp_path / "blobs-only" / str(i) / path).parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes((out / SP.CASE_BLOBS / h).read_bytes())
+    assert doc["verdicts"]
+    for v in doc["verdicts"]:
+        p, tile = passes[v["pass"]], v["tile"]
+        alone = T.VR.prover_of(p.man, tmp_path / "blobs-only" / str(v["pass"]), p.verifier.refs)
+        assert alone.open(p.epoch, tile) == p.prover.open(p.epoch, tile)
+        if "y" in p.man["matmuls"][p.verifier.refs[tile].matmul]:
+            assert alone.open_y(p.epoch, tile) == p.prover.open_y(p.epoch, tile)
+
+
 def test_case_writes_nothing_without_the_lean_answer_its_coin_record_or_its_passes_or_on_another_source(run, tmp_path):
     """Nor without the window record W the verdict held the passes to: a verdict tied to none, one whose W's file is
     gone, and one whose file holds another record than the verdict names."""

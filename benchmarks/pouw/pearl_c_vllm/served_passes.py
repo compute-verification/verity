@@ -878,12 +878,13 @@ def uncredited(args: argparse.Namespace) -> int:
 
 def tile_files(p, tile: int) -> list[dict]:
     """The manifest entries the opening of pass ``p``'s tile ``tile`` reads (`opened.Opened`'s ``open`` and
-    ``open_y``, the Lean's ``filesOf``): its call's rows and tree, its fixed operand's, the pass's leaves and transcript tree, and
-    its call's y where the call commits one."""
+    ``open_y``, the Lean's ``filesOf``): its call's rows, tree and kept salts, its fixed operand's, the pass's leaves,
+    transcript tree and tiles' salts, and its call's y's where the call commits one; salts where the scheme keeps them."""
     pos, man = p.verifier.refs[tile].matmul, p.man
     u, wt = man["matmuls"][pos], man["weights"][str(p.epoch.workload.matmuls[pos].weight)]
-    return [u["rows"], u["tree"], wt["rows"], wt["tree"], man["leaves"], man["tree_t"],
-            *((u["y"]["rows"], u["y"]["tree"]) if "y" in u else ())]
+    held = ((u, "rows"), (u, "tree"), (u, "salts"), (wt, "rows"), (wt, "tree"), (wt, "salts"), (man, "leaves"),
+            (man, "tree_t"), (man, "salts_t"), *((u["y"], k) for k in ("rows", "tree", "salts") if "y" in u))
+    return [at[k] for at, k in held if k in at]
 
 
 def _private(path: Path, data: bytes) -> None:
