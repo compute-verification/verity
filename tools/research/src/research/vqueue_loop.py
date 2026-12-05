@@ -171,7 +171,8 @@ Advance pushes `main` to the candidate with a lease on its base and logs it; the
 took but raised logs no advance done: the drop of a passed candidate as on `main` logs it then (`Loop._reached`).  Outside
 --shadow and --dry-run those steps run detached from the tick, one advance's at a time (`--after-landing`, `Loop._moved`),
 their output in `AFTER_LOG` beside the log; the first tick after they ended logs how, and a failure is printed and run again.
-Regenerate starts the candidate's records run again and logs it.  Commit puts a staged batch whose records run passed onto
+Regenerate starts the candidate's records run again and logs it; after a launch that placed nothing, as `UNPLACED_AGAIN`,
+which `Past.regenerated` doesn't count as a start.  Commit puts a staged batch whose records run passed onto
 main's chain's top (its base) and starts its check (`Loop._commit`).  On its own base: on it as built when the run
 regenerated nothing (`vqueue_records.commit`); else on the records commit of what it regenerated, made on top of it in drive's
 lock commit's form, which the merge gate vouches for, and pushed: a candidate on the same base with the same members, which
@@ -333,6 +334,9 @@ BASE_COMING = (UNLISTED, BASE_UNSAID)
 BASE_RETRY_S, BASE_RING_S = 15 * 60, 30 * 60
 #: who ejects, as drive's ejections are by
 EJECTOR = "ci"
+#: a `regenerate` line's why after a records run's launch placed nothing (`vqueue.Regenerate.unplaced`): not "started", so its
+#: starts (`Past.regenerated`), which two of in infra refuse, leave it out
+UNPLACED_AGAIN = "launched again: its last launch placed nothing"
 #: a lock commit's trailer naming the files it regenerated (`vqueue_records.lock_message`, which post_train reads alike)
 REGENERATED_RE = re.compile(r"^Regenerated: \S", re.M)
 #: the most first-parent commits a candidate's walk reads above its base
@@ -3514,7 +3518,7 @@ class Loop:
             return [self._red(a, c, t)]
         if isinstance(a, Regenerate):
             return self._regenerate(t, {"sha": c.sha, "base": c.base, "members": list(c.members), "heads": list(c.heads)},
-                                    "started again" if c.records is not None else "started")
+                                    UNPLACED_AGAIN if a.unplaced else "started again" if c.records is not None else "started")
         if isinstance(a, Commit):
             return self._commit(a, c, t)
         raise QueueError(f"{a}: no such action")
