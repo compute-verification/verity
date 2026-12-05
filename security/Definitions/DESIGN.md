@@ -308,9 +308,9 @@ coverage. A deployment that runs both lists has both bounds.
   every program's audited run; the deployed audits' ties give them, and a statement at them
   alone assumes its audit's error. On site, at a cut at tick 0, PoUS's error is still assumed (below).
 - **A computation on the hardware as a prover of a subprotocol's game.** `PearlCAudited` asks, of every program of
-  the developer, for a program of Pearl-C's machine within the oracle calls, whose tickets the audit checks and
-  whose cost there the declared gates' work at the window covers; Pearl-C's gap per coin is about that machine's
-  programs.
+  the developer, for a program of Pearl-C's machine whose tickets the audit checks and whose cost there the
+  declared gates' work at the window covers, within `q` oracle calls, a bound the premise takes and no statement
+  derives from the compute rate; Pearl-C's gap per coin is about that machine's programs.
   `PoubAudited` asks for a device of PoUB's game, within the chip's state, the side channels' capacity and the
   oracle queries, whose ingress the bandwidth account's reads cover. `PousRegisteredAudited` asks for a session's
   audits and a prover strategy the device runs under PoUS's device model (`DeviceModel`: its state at each round
