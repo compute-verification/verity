@@ -314,7 +314,7 @@ import urllib.request
 import weakref
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
 #: `ci.py`, the agreement job of the Lean verifier against upstream's Rust verifier, and its other scripts
@@ -1019,6 +1019,32 @@ def lean_passes(out: Path, done: list[dict], lc=None) -> dict[str, str]:
           and r.get("kind") != lc.FAST_KIND and isinstance(r.get("seconds"), dict) and "replay" in r["seconds"]]
     files = tracked_files(ROOT) if ok else None
     return {lc.inputs_key(p, files): p for p in ok} if files is not None else {}
+
+
+#: {Lean package: globs of the files outside it that its `runs` generators read through `{repo}`}: the lean-audit step fetches
+#: the fetched fixtures among them before it audits the package, since no other step of a records run fetches them
+AUDIT_READS = {"verity/protocols/policy/training_detection/inference_only/verifier/lean": ("tests/verity/circuits/*_vectors.json",)}
+
+
+def audit_fixtures(cmd: list[str]) -> set[str]:
+    """Fetch the fetched fixtures under `AUDIT_READS` of each package the lean-audit step ``cmd`` will audit (its `--package`s
+    when it names some), as `suites.py` fetches a suite's; the paths still missing afterwards, which it names."""
+    la = _lean_audit()
+    files = tracked_files(ROOT)
+    only = [cmd[i + 1] for i, x in enumerate(cmd[:-1]) if x == "--package"]
+    fresh = "--fresh" in cmd or files is None
+    pkgs = [p for p in AUDIT_READS if (not only or p in only) and (files is None or p in la.packages(files))
+            and (fresh or not la.reusable(cache_dir() / "lean-audit", p, la.key(p, files, la.FLAGS)))]
+    globs = [g for p in pkgs for g in AUDIT_READS[p]]
+    held = SUITES.fetched_fixtures(SUITES.worktree(), {g.rsplit("/", 1)[0] for g in globs}) if globs else {}
+    if not (need := {f: a for f, a in held.items() if any(PurePosixPath(f).match(g) for g in globs)}):
+        return set()
+    out = Path(cmd[cmd.index("--out") + 1]) if "--out" in cmd[:-1] else Path(tempfile.mkdtemp(prefix="lean-audit-fixtures-"))
+    out.mkdir(parents=True, exist_ok=True)
+    if bad := SUITES.fetch_fixtures(need, out / "fetch-fixtures.log"):
+        print(f"check: lean-audit: {len(bad)} fixture(s) the audit of {', '.join(pkgs)} reads could not be fetched, so its "
+              f"`runs` generate without them: {' '.join(sorted(bad))}", file=sys.stderr)
+    return bad
 
 
 def lean_slot(cmd: list[str]) -> list[str]:
@@ -3746,6 +3772,10 @@ def main(argv: list[str], script: bool = False) -> int:
     if argv[:1] == ["--opt-in"] and len(argv) > 2:
         return opt_in(Path(argv[1]), argv[2], argv[3:])
     if argv[:1] == ["--lean-slot"] and len(argv) > 1:
+        try:
+            audit_fixtures(argv[1:])
+        except Exception as e:                          # noqa: BLE001: the audit then names each run's data that differs
+            print(f"check: lean-audit: the fixtures its runs read were not fetched ({type(e).__name__}: {e})", file=sys.stderr)
         cmd = lean_slot(argv[1:])
         os.execve(cmd[0], cmd, {**os.environ, "LEAN_SLOT_POOL": "check"})
     if argv == ["--preflight"]:
