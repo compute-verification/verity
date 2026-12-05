@@ -3,6 +3,7 @@ module
 public import Proofs.System.Run
 public import Proofs.Pous.StreamedWipe.Honest
 public import Proofs.Pous.PeriodWitnesses
+public import Proofs.Poub.Bandwidth.Honest
 
 /-!
 # The deployments' witnesses
@@ -50,6 +51,12 @@ verifier's whole decision on the certified session outside a break, at the deplo
 its premises hold together, the circuit is feasible at every coin, and the verifier accepts at every coin or the
 session's play holds a SHA-512 collision. Nothing ties the session's store to the values the server's gates hold:
 no premise of the tie asks it.
+
+PoUB's tie at its game has one, `PoubDeliveredRun_honest` (`PoubAudited`): a store of `N` blocks of `b` bits on the
+leaf outside the server, each bit a gate computed from nothing, read by one gate of the server over the first
+window (`feedAudited`), the bandwidth audit's verdict the game's against its honest device. The audit accepts at
+every coin and the links deliver the store's `N b` bits. The gates' values are not the game's store: no premise of
+the tie asks it.
 -/
 
 @[expose] public section
@@ -874,6 +881,226 @@ theorem OnsiteWipeLogSecure_nontrivial :
   have htrain : siteToy ∈ TrainingCircuit siteFrame (0 + 0) 2 1 1 1 1 := training_of_toy siteToy_circuit
   simp [Verity.Sound, Interaction.run, Game.against, hbad, htrain, StreamedWipe.bound,
     SiteCovered_honest.1, SiteCovered_honest.2.1] at h
+
+/-! ## PoUB's audit of the machines at its game -/
+
+section Feed
+
+open Bandwidth.Completeness (honest honest_accepts)
+
+/-- The circuit of `n` one-bit gates on the leaf outside the server, each computed from nothing, and one gate on
+the server's leaf that reads them all, every gate at tick 0. -/
+abbrev feedGates (n : ℕ) : Placed Bool where
+  N := n + 1
+  w := fun _ => 1
+  isInput := fun _ => false
+  reads := fun g => if g = Fin.last n then univ.erase (Fin.last n) else ∅
+  reads_lt := fun g a h => by
+    split_ifs at h with hg
+    · exact hg ▸ Fin.lt_last_iff_ne_last.2 (ne_of_mem_erase h)
+    · exact absurd h (notMem_empty a)
+  input_reads := fun _ h => Bool.noConfusion h
+  op := fun _ _ => 0
+  op_congr := fun _ _ _ _ => rfl
+  outputs := ∅
+  x := fun g => decide (g = Fin.last n)
+  t := fun _ => 0
+  cell := fun g => g.val
+  cell_inj := fun _ _ e => Fin.ext (congrArg (fun p : Bool × ℕ × ℕ => p.2.1) e)
+
+theorem feed_reads {n : ℕ} {g a : Fin (n + 1)} :
+    a ∈ (feedGates n).reads g ↔ g = Fin.last n ∧ a ≠ Fin.last n := by
+  change a ∈ (if g = Fin.last n then univ.erase (Fin.last n) else ∅) ↔ _
+  split_ifs with hg
+  · exact ⟨fun h => ⟨hg, ne_of_mem_erase h⟩, fun h => mem_erase.2 ⟨h.2, mem_univ a⟩⟩
+  · exact ⟨fun h => absurd h (notMem_empty a), fun h => absurd h.1 hg⟩
+
+/-- The run of that circuit, no leaf holding a gate: each gate read is read at the tick it is placed. -/
+abbrev feedRun (n : ℕ) : Actual.Run Bool where
+  A := feedGates n
+  val := fun _ => 0
+  faithful := fun _ _ => rfl
+  held := fun _ _ => ∅
+  holding := ⟨fun _ _ a h => absurd h (notMem_empty a), fun _ h => Bool.noConfusion h, fun g a ha hx => by
+    obtain ⟨hg, ha'⟩ := feed_reads.1 ha
+    simp [hg, ha'] at hx⟩
+
+theorem feedRun_width (n : ℕ) (S : Finset (Fin (feedRun n).A.N)) : (feedRun n).A.width S = S.card := by
+  change ∑ _g ∈ S, 1 = S.card
+  simp
+
+theorem feed_card (n : ℕ) : (univ.erase (Fin.last n)).card = n := by
+  simp
+
+/-- What a link carries to a leaf is among the gates on the leaf outside the server. -/
+theorem feed_readOn_subset (n : ℕ) (e : Unit) (y : Bool) (I : Set ℕ) :
+    (feedRun n).A.readOn (fun _ _ => ()) e y I ⊆ univ.erase (Fin.last n) := by
+  intro a ha
+  simp only [Placed.readOn, mem_filter, mem_univ, true_and] at ha
+  obtain ⟨g, hg, _⟩ := ha
+  exact mem_erase.2 ⟨(feed_reads.1 hg).2, mem_univ a⟩
+
+/-- Over tick 0 the server's link carries every gate on the leaf outside to the server's leaf. -/
+theorem feed_readOn (n : ℕ) :
+    (feedRun n).A.readOn (fun _ _ => ()) () true (Set.Ico 0 (0 + 1)) = univ.erase (Fin.last n) := by
+  refine Subset.antisymm (feed_readOn_subset n _ _ _) fun a ha => ?_
+  have ha' := ne_of_mem_erase ha
+  simp only [Placed.readOn, mem_filter, mem_univ, true_and]
+  refine ⟨Fin.last n, feed_reads.2 ⟨rfl, ha'⟩, ?_⟩
+  simp [ha']
+
+/-- No location holds a gate after tick 0. -/
+theorem feedRun_state (n : ℕ) (X : Finset Bool) (t : ℕ) : (feedRun n).state X (t + 1) = ∅ := by
+  ext a
+  simp only [Actual.Run.state, mem_filter, mem_univ, true_and, notMem_empty, iff_false]
+  rintro (⟨y, _, ha⟩ | ⟨ha, _⟩)
+  · exact ha
+  · have hr : (feedRun n).A.region X (Set.Ici (t + 1)) = ∅ := by
+      ext g
+      simp only [Placed.region, mem_filter, notMem_empty, iff_false]
+      rintro ⟨_, _, h⟩
+      exact Nat.not_succ_le_zero t h
+    rw [hr] at ha
+    simp [Circuit.into] at ha
+
+/-- The gates the server reads from outside it over tick 0 are those on the leaf outside. -/
+theorem feed_into (n : ℕ) :
+    ((feedRun n).A.into ((feedRun n).A.region {true} (Set.Ico 0 (0 + 1)))).filter
+      (fun g => (feedRun n).A.x g ∉ ({true} : Finset Bool)) = univ.erase (Fin.last n) := by
+  have hr : (feedRun n).A.region {true} (Set.Ico 0 (0 + 1)) = {Fin.last n} := by
+    ext g
+    simp only [Placed.region, Circuit.computed, mem_filter, mem_univ, true_and, mem_singleton]
+    simp
+  rw [hr]
+  ext a
+  simp only [Circuit.into, mem_filter, mem_univ, true_and, mem_singleton, mem_erase, and_true]
+  constructor
+  · rintro ⟨⟨ha, _⟩, _⟩
+    exact ha
+  · intro ha
+    exact ⟨⟨ha, Fin.last n, rfl, feed_reads.2 ⟨rfl, ha⟩⟩, by simp [ha]⟩
+
+/-- The run is within the links of `hw 1 1 n`: its wires are on the server's link, which carries `n` bits a
+tick. -/
+theorem feed_links (n : ℕ) : (feedRun n).A.Links (hw 1 1 n).ends (hw 1 1 n).β (fun _ _ => ()) := by
+  refine ⟨fun g a ha _ => ⟨rfl, Or.inl ?_⟩, fun e y a b => ?_⟩
+  · obtain ⟨hg, ha'⟩ := feed_reads.1 ha
+    simp [hg, ha', Hardware.ofLeaves]
+  · by_cases h0 : (0 : ℕ) ∈ Set.Ico a b
+    · have hb : 1 ≤ b - a := by
+        have h1 := h0.1
+        have h2 := h0.2
+        omega
+      exact ((feedRun_width n _).trans_le
+        ((card_le_card (feed_readOn_subset n e y _)).trans_eq (feed_card n))).trans
+        (by simpa [Hardware.ofLeaves] using Nat.le_mul_of_pos_right n hb)
+    · have he : (feedRun n).A.readOn (fun _ _ => ()) e y (Set.Ico a b) = ∅ := by
+        ext g
+        simp only [Placed.readOn, mem_filter, mem_univ, true_and, notMem_empty, iff_false]
+        rintro ⟨x, _, _, _, ht⟩
+        exact h0 ht
+      rw [he]
+      simp [Circuit.width]
+
+/-- A device of no on-chip state, no device memory and no side channel, `N` ops of each class and `N·b` bits of
+device memory bandwidth a tick. -/
+abbrev feedDevice (N b : ℕ) : Device Empty := ⟨0, 0, fun _ => N, N * b, Empty.elim⟩
+
+/-- The schedule the run induces on the device whose chip is the server's leaf and whose memory is the leaf
+outside, its memory link the server's one link, every gate charged to the one account and none an op. -/
+noncomputable abbrev feedSchedule (n : ℕ) : Schedule Empty Unit :=
+  (feedRun n).schedule {true} {false} (fun _ => none) (fun _ => ()) (fun _ _ => ()) ((), true) Empty.elim
+
+theorem feedSchedule_fits (N b : ℕ) : (feedSchedule (N * b)).Fits (feedDevice N b) := by
+  intro t
+  refine ⟨fun o => ?_, ?_, fun i => i.elim, ?_, ?_⟩
+  · simp [Actual.Run.schedule]
+  · simp only [Actual.Run.schedule]
+    rw [Fintype.sum_unique]
+    exact (feedRun_width _ _).trans_le ((card_le_card ((filter_subset _ _).trans
+      (feed_readOn_subset (N * b) () true _))).trans_eq (feed_card _))
+  · simp [Actual.Run.schedule, feedRun_state, Circuit.width]
+  · simp [Actual.Run.schedule, feedRun_state, Circuit.width]
+
+/-- The account reads the `n` bits from device memory over tick 0. -/
+theorem feedSchedule_read (n : ℕ) : (feedSchedule n).read ⟨0, 1⟩ () = n := by
+  change ∑ τ ∈ Finset.Ico 0 (0 + 1), ((feedSchedule n) τ).read () = n
+  rw [Nat.Ico_succ_singleton, sum_singleton]
+  simp only [Actual.Run.schedule]
+  refine (feedRun_width n _).trans ?_
+  rw [filter_true, feed_readOn, feed_card]
+
+/-- The joint audit of that schedule at a store of `N` blocks of `b` bits: each audit's window is tick 0, and the
+bandwidth audit's verdict is the game's against its honest device. -/
+noncomputable abbrev feedJoint (N b h s : ℕ) :
+    Run (feedDevice N b) Unit Unit (BandwidthCoins N b h s) Unit where
+  acct _ := ()
+  win _ := ⟨0, 1⟩
+  schedule _ := feedSchedule (N * b)
+  fits _ := feedSchedule_fits N b
+  accepts _ ω := Bandwidth.Accepts (honest N b h) ω.2.1.1 ω.2.1.2.1 ω.2.1.2.2
+
+/-- The run as an audited run, the device's chip the server's leaf and its memory the leaf outside. -/
+noncomputable abbrev feedAudited (N b h s : ℕ) :
+    Audited Bool Unit (feedDevice N b) Unit Unit (BandwidthCoins N b h s) Unit where
+  audit := feedJoint N b h s
+  run _ := feedRun (N * b)
+  usage _ := ⟨fun _ => 1, fun _ _ => ()⟩
+  registered _ := ∅
+  registered_input _ := fun _ h => absurd h (notMem_empty _)
+  acct _ _ := ()
+  cls _ _ := none
+  chip := {true}
+  mem := {false}
+  hbm := ((), true)
+  side := Empty.elim
+  induced _ := rfl
+
+/-- The bandwidth audit is the game against its honest device, with no regeneration: the account's reads from
+device memory are the device's ingress, the store's `N·b` bits. -/
+theorem feedJoint_realizes (N b h s : ℕ) : Nonempty (RealizesBandwidth 0 (feedJoint N b h s)) :=
+  ⟨{ dev := fun _ => { honest N b h with
+        bounded := fun st w => by
+          obtain ⟨h1, h2, h3⟩ := (honest N b h).bounded st w
+          exact ⟨by simpa using h1, h2, by simpa using h3⟩ }
+     accepts_iff := fun _ _ _ => Iff.rfl
+     ingress_le := fun _ y _ =>
+      le_of_eq ((honest_accepts (s := s) y.1 y.2.1 y.2.2).2.trans (feedSchedule_read (N * b)).symm) }⟩
+
+/-- Over the first window the links deliver the store's `N·b` bits to the server. -/
+theorem feed_delivered (N b h s : ℕ) (i : Fin frame2.n) (ω : Unit × BandwidthCoins N b h s × Unit) :
+    (feedAudited N b h s).computation .bandwidth ω ∈ DeliveredAtLeast frame2 i (0 : Fin 2) (N * b) := by
+  change N * b ≤ ∑ t ∈ Finset.Ico 0 (0 + 1), (feedRun (N * b)).A.width
+    ((((feedRun (N * b)).A.into ((feedRun (N * b)).A.region {true} (Set.Ico t (t + 1)))).filter
+      fun g => (feedRun (N * b)).A.x g ∉ ({true} : Finset Bool)) ∩ univ.filter fun _ => () = ())
+  rw [Nat.Ico_succ_singleton, sum_singleton, feed_into, feedRun_width, filter_true_of_mem fun _ _ => rfl,
+    inter_univ, feed_card]
+
+/-- **`PoubDeliveredRun`'s honest lemma**: its premise holds at a run the verifier accepts and whose circuit is
+in the set it enforces. At the store of `N` blocks of `b` bits on the leaf outside the server, read by the server
+over the first window of `frame2` on the hardware `hw 1 1 (N·b)`: the run of the audits' coins is PoUB's audit of
+the machines against the game's honest device, with no regeneration and `N` oracle queries, the amount the
+certificate `⌈k b − λ⌉`; the audit accepts at every coin; and where `k ≤ N`, at every coin the links deliver at
+least that amount to the server. -/
+theorem PoubDeliveredRun_honest (N b h s k lam : ℕ) [Nonempty (BandwidthCoins N b h s)] (hk : k ≤ N)
+    (i : Fin frame2.n) :
+    PoubAudited ((feedAudited N b h s).interaction .bandwidth) frame2 i (0 : Fin 2) (hw 1 1 (N * b)) N b h s 0 k
+        lam ((feedJoint N b h s).accepts .bandwidth) (fun _ => ⌈((k * b : ℕ) : ℝ) - lam⌉₊) N ∧
+      (∀ ω, (feedJoint N b h s).accepts .bandwidth ω) ∧
+      ∀ ω, (feedAudited N b h s).computation .bandwidth ω ∈
+        DeliveredAtLeast frame2 i (0 : Fin 2) ⌈((k * b : ℕ) : ℝ) - lam⌉₊ := by
+  refine ⟨?_, fun ω => (honest_accepts ω.2.1.1 ω.2.1.2.1 ω.2.1.2.2).1, fun ω => ?_⟩
+  · have hp := poubAudited_coins (feedAudited N b h s) frame2 i 0 (hw 1 1 (N * b)) 0 k lam 0 1 rfl rfl rfl rfl
+      (mem_singleton_self _) (fun y hy => by
+        revert hy
+        cases y <;> simp [Hardware.ofLeaves]) (fun _ => feed_links (N * b)) (feedJoint_realizes N b h s)
+    simpa using hp
+  · refine le_trans (Nat.ceil_le.2 ?_) (feed_delivered N b h s i ω)
+    have h1 : ((k * b : ℕ) : ℝ) ≤ ((N * b : ℕ) : ℝ) := by exact_mod_cast Nat.mul_le_mul_right b hk
+    have h2 : (0 : ℝ) ≤ lam := Nat.cast_nonneg _
+    linarith
+
+end Feed
 
 /-! ## PoUS's audit of the machines at its deployed check -/
 

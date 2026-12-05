@@ -298,7 +298,8 @@ nothing of the coverage. A deployment that runs both lists has both bounds.
   the ring budget) and its instantiation (`Instantiates`: on a certified session the strategy answers the
   challenged blocks in the ring model), PoUS's named assumptions `pous-ring-device`, `pous-ring-speed` and
   `pous-ring-instantiation` at the run. No statement takes the machines' gates to a program, a device or a
-  strategy. Pearl-C's premise and PoUB's have no instance; PoUS's has one (`PousRegisteredRun_honest`).
+  strategy. Pearl-C's premise has no instance; PoUB's has one (`PoubDeliveredRun_honest`) and PoUS's has one
+  (`PousRegisteredRun_honest`).
 - **One set of declared gates.** The proof layer's premise and PoUW's are about the same declared gates of the
   computation, the declared circuit's in the first and an account's in the second, so together they assume the
   gates PoUW credits are the declared circuit's. No statement derives it.
@@ -337,9 +338,14 @@ nothing of the coverage. A deployment that runs both lists has both bounds.
   the session's store to the values the server's gates hold. `OnsitePousSecure`'s premises hold together at that
   run over two windows (`OnsitePousSecure_honest`): the circuit is feasible at every coin, and the verifier accepts
   at every coin or the session's play holds a SHA-512 collision; the run computes nothing and reads nothing, so
-  its counts are 0. No deployment's honest lemma is at Flock or Pearl-C, so no instance shows `CommittedComputed`
-  or `ComputeAudited` at a deployed argument system or audit, `RemoteFlockPearlCSecure` has no honest lemma of its
-  own, and the statements behind a release have no instance. `Exhausted`,
+  its counts are 0. PoUB's tie has an instance at its game (`PoubDeliveredRun_honest`): a store of `N` blocks of
+  `b` bits on a leaf outside the server, each bit a gate computed from nothing, read by one gate of the server
+  over one window, the bandwidth audit's verdict the game's against its honest device, which accepts at every
+  coin, and the links deliver the store's `N b` bits, at least the certificate where `k ≤ N`; the store's bits
+  are not the game's store, which no premise of the tie asks. No deployment's honest lemma is at Flock or
+  Pearl-C, so no instance shows `CommittedComputed` or `ComputeAudited` at a deployed argument system or audit,
+  `RemoteFlockPearlCSecure` has no honest lemma of its own, and the statements behind a release have no instance.
+  `Exhausted`,
   `InferenceBounded`, `SiteCovered`, `RegisteredFirst`, `VerdictEnforces`, `RemoteNoTraining` and
   `OnsiteNoTraining` have their witnesses; the other lemmas between have none.
 - **Flock's two errors as numbers.** `FlockDeclared` takes a bound on Flock's knowledge term at every state of the
