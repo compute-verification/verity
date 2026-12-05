@@ -39,6 +39,7 @@ from the registry, path by path: `research msg owners PATH`.
 | `Pous/`, `Pous.lean` | PoUS's setup, timed audit, period and wipe (`PousCheck`, `MemoryChallenger`) |
 | `Pouw/`, `Pouw.lean` | PoUW's execution phase, its check, commitments, credit and period (`PouwWindow`, `PouwVerifier`) |
 | `Spot/`, `Spot.lean` | SPOT's one-stage audit: its verdict, sample, plan check and wires (`Spot`) |
+| `System/` | A protocol's audit of the machines at its deployed check, over a run (`Definitions/System`): PoUS's period |
 | `Verity/` | Soundness at a composite's compiled verifier ([README](Verity/README.md)) |
 | `Annot.lean` | The description-level annotation check's property (`Flock.AnnotExpand`) |
 | `Attest.lean` | A party's signed period roots and liveness records (`Attest.Period`) |

@@ -39,7 +39,9 @@ the gap property per coin gives (`computeAudited_of_pearlC`). `RemoteRegisteredS
 `OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`registeredHeld`: `MemoryRegisteredRun` where a tick
 of the run comes before the window's cut, the premise at a cut at tick 0), which with the hardware's memory bounds
 what the server carries (`MemoryAccounted`), and at the attesters' coverage with the attester's count on its links
-(`attested`), whose sets together bound what entered (`attested_delivered`). `OnsiteWipeSecure` is
+(`attested`), whose sets together bound what entered (`attested_delivered`). `OnsitePousSecure` is `OnsiteSecure`
+with each window's capacity audit PoUS's period, whose error PoUS's own theorem gives under P2's security in the
+ring model (`registeredAudited_of_pous`). `OnsiteWipeSecure` is
 `OnsiteNoTraining` at the wipe's narrowing at each window (`WipeCarried`), whose set is the bound itself, and the
 same coverage and count. `OnsiteLogSecure` and `OnsiteWipeLogSecure` are those two at the frame of one server, with
 the coverage's narrowing the log's (`CoverageEnters`).
@@ -300,6 +302,32 @@ theorem OnsiteSecure : Guarantees.OnsiteSecure := by
     (le_of_eq (Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by
       rw [attested_error]
       rfl))
+
+open scoped ENNReal in
+/-- **The on-site deployment at PoUS: an accepted run is no training circuit.** `OnsiteSecure` with each window's
+audit PoUS's period: under P2's security in the ring model at `(D, K, R)`, at the cut that opens each window the
+registered inputs held are PoUS's audit of the machines (`PousRegisteredHeldAudited`). Each audit's error is PoUS's
+own, in place of a per-run guarantee taken as a premise: for every program the verifier accepts while the program's
+circuit is feasible and a `(s + y, q, ω, b)`-training circuit of more than `Y` MACs with probability at most
+`∑ (δ_PoUS + ε_max + δ i j)`. -/
+theorem OnsitePousSecure {L : Type*} {E : Type} [Fintype E] [DecidableEq L] {α : Type}
+    (I : Interaction.{_, v} α (Computation L E)) (F : Frame L) (hw : ResourceAccounting.Hardware L E)
+    (cert : Finset L) (ω s y : ℕ) (q b o Y : ℝ) (covered : α → Prop)
+    (memory network : Fin F.n → Fin F.cuts.J → α → Prop) (held count : Fin F.n → Fin F.cuts.J → α → ℕ)
+    (δ : Fin F.n → Fin F.cuts.J → ℝ≥0∞) (D K R : ℕ) (hP : Pous.P2.Assumptions.P2RingAuditSecure D K R)
+    (hOn : F.On hw) (hω : 0 < ω) (hq : 0 < q) (hb : 0 < b) (ho : 0 ≤ o)
+    (hY : macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y) (hreg : (coverage F hw cert covered).Enforces I)
+    (hmem : ∀ i j, PousRegisteredHeldAudited I F i j D K R (memory i j) (held i j))
+    (hnet : ∀ i j, (countOn F i j hw cert (network i j) (count i j) (δ i j)).Enforces I) (P : I.Program) :
+    Sound (I.run P)
+      (fun a => covered a ∧
+        ∀ i j, (memory i j a ∧ hw.M (F.server i) - held i j a ≤ s) ∧ network i j a ∧ count i j a ≤ y)
+      (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw →
+        I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
+      (∑ i, ∑ j, (ENNReal.ofReal ((Pous.Params.δ : ℝ) + Pous.Params.εMax.toReal) + δ i j)) :=
+  OnsiteSecure I F hw cert ω s y q b o Y covered memory network held count
+    (fun _ _ => (Pous.Params.δ : ℝ) + Pous.Params.εMax.toReal) δ hOn hω hq hb ho hY hreg
+    (fun i j => ⟨fun h => registeredAudited_of_pous hP ((hmem i j).1 h), (hmem i j).2⟩) hnet P
 
 theorem OnsiteWipeSecure : Guarantees.OnsiteWipeSecure := by
   intro L E _ _ α I F hw cert ω s y q b o Y covered memory network count N kc bl qp M Eg κ g prf adv δ hω hq hb
