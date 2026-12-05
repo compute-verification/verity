@@ -21,7 +21,6 @@ public import Definitions.Core.Game.TwoRun
 public import Definitions.Core.Game.InterleaveBridge
 public import Definitions.InferenceOnly
 public import Definitions.InferenceOnly.Reads
-public import Definitions.Slowdown.Dark
 public import Definitions.Slowdown.Covering
 public import Definitions.Slowdown.Cut
 public import Definitions.Model
@@ -74,7 +73,6 @@ public import Definitions.Hash
 public import Definitions.Flock
 public import Definitions.Core.Assumptions
 public import Definitions.Core.Guarantees
-public import Definitions.InferenceOnly.Assumptions.Theta
 public import Definitions.System
 public import Definitions.Slowdown.Guarantees.Cut
 public import Definitions.InferenceOnly.Guarantees.PartitionCovers

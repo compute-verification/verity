@@ -1079,7 +1079,6 @@
   "Definitions.Core",
   "Definitions.InferenceOnly",
   "Definitions.Slowdown",
-  "Definitions.InferenceOnly.Assumptions.Theta",
   "InferenceOnlyVerifier.Check",
   "InferenceOnlyVerifier.Theta",
   "InferenceOnlyVerifier.Desc",
@@ -2659,7 +2658,6 @@
     "Mathlib",
     "Definitions.Core",
     "Definitions.InferenceOnly",
-    "Definitions.InferenceOnly.Assumptions.Theta",
     "InferenceOnlyVerifier.Check",
     "InferenceOnlyVerifier.Theta",
     "InferenceOnlyVerifier.Protocol",
@@ -2676,7 +2674,6 @@
     "Mathlib",
     "Definitions.Core",
     "Definitions.InferenceOnly",
-    "Definitions.InferenceOnly.Assumptions.Theta",
     "InferenceOnlyVerifier.Check",
     "InferenceOnlyVerifier.Theta",
     "InferenceOnlyVerifier.Desc",
@@ -2684,7 +2681,7 @@
     "Properties.InferenceOnly.Desc"
    ],
    "except": [],
-   "why": "the description-sized check's properties are stated over the code they are about (InferenceOnlyVerifier.Desc, and InferenceOnlyVerifier.Theta, the check of record), the NCI properties they relate it to, and the named assumptions a verdict's bounds rest on (Definitions.InferenceOnly.Assumptions), never over a proof",
+   "why": "the description-sized check's properties are stated over the code they are about (InferenceOnlyVerifier.Desc, and InferenceOnlyVerifier.Theta, the check of record) and the NCI properties they relate it to, never over a proof",
    "sealed": true
   },
   "Properties.InferenceOnly.Record": {

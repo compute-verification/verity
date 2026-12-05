@@ -336,11 +336,11 @@ both bounds.
   class at nothing, so on its device the two agree only where every gate has a class priced at least one unit.
 - **Prices by word.** A training circuit's prices are one for each array of operand words. The cut bound holds with
   a price for each word, which no statement here states.
-- **The θ rule at a reference training circuit.** `InferenceOnly.Assumptions.ThetaRegistered` states what the
-  registered inputs may hold over a reference training circuit partly contained in the declared one
-  (`Slowdown.PartialContainment`). It is the last statement in that vocabulary, and no statement reads it. The model
-  has the registered inputs as input gates of the run (`Computation.registered_input`), and nothing says what the
-  registration's data was before the frame.
+- **What the registration's data was.** A training circuit reads the registered inputs freely, so every bound is
+  on training beyond them. They are input gates of the run (`Computation.registered_input`), so nothing the machines
+  compute in the frame is among them, and the policy's check holds each one to the first entry of the deployment's
+  registration log. That the data that entry registers was public, and not computed off the books before the
+  deployment, is assumed, and no statement reads it.
 - **More than one frame.** A count is over one frame's windows, and no statement adds counts over frames or over a
   monitoring period's epochs (`OwnCoins` has no instance).
 - **The other four goals of any protocol.** Completeness, non-interference, efficiency and privacy are defined, and

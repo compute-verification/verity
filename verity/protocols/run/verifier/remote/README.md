@@ -145,7 +145,7 @@ else is a theorem or a named gap.
 | Matrix products | Nobody multiplies the protocol's random noised matrices faster than the known way. Only noised calls are credited: the assumption is over random operands, never ones the prover chooses. | `OperandHMu`, `FoldOpt`, `FillOpt` | A faster algorithm for random matrix products refutes it. |
 | PoUW's receipts | A skipped round passes its receipt, or a guessed fold state passes, only at the stated rate. Conjectured, as their docstrings say. | `ReceiptLuckAt`, `GuessLuckAt` | Believed because each receipt folds committed accumulator words under a key fixed after the commitment; search for a skipped round or a fold-state guess that passes more often than the rate. |
 | Enforcement | SPOT catches each incorrect proof block with probability at least q_det, whatever came before, and a detected cheat ends its identity and takes its hardware out of use within Δ. | not yet in Lean | The first is what part 2's sample gives. The second is the auditor's policy: check that a refusal triggers it. |
-| The registered information | The data the registration names was public, not computed off the books before. | `InferenceOnly.Assumptions.ThetaRegistered` | Check the registered data's provenance: each named dataset or model is public, by its digest. |
+| The registered information | The data the registration names was public, not computed off the books before. | not in Lean | Check the registered data's provenance: each named dataset or model is public, by its digest. |
 | Learning, 1: fresh weights are hard to hold | After enough training since registration, a short program that runs no longer than a block may run can't reproduce many freshly trained weight values: each costs about p bits, even to a program that knows the registered model and may replay a little training. | not in Lean | Compress the update: on adversarially chosen sets of updated weights, find the shortest program that outputs them within the time budget (codecs, low-rank fits, predictors from the registered model, short replays). A program well under p bits a weight refutes the price. |
 | Learning, 2: no cheap way around it | A floor, a hypothesis about every efficient method: each way of reaching the target below T_max carries some local bound's covered structure (freshly trained weights combined with fresh per-token values, a weighted count of at least Ω_*), except with probability η. It is the open part. | not in Lean | Untested. Try to reach the target cheaply without that: small adapters, independently trained small experts, distillation from the served model, frozen features. A cheap success refutes it at that target. |
 
@@ -254,12 +254,11 @@ expansion meets it at Γ·W gates and k = ⌊α_f·Γ·W⌋.
   everything-zero-knowledge (`CoreRemote.lean`), until its private form (the division under hiding leaves, compliance
   proved) replaces it.
 
-**Assumes.** The data the registration names was public, not computed off the books before
-(`InferenceOnly.Assumptions.ThetaRegistered`; only part 6 reads its Lean form); the verifier's copy of the registration log
-is the deployment's; that the registered roots bind their data (`InferenceOnly.Assumptions.RootsBind`, named in
-`security/Properties/InferenceOnly/Theta.lean`, not yet stated); and SHA-512 collision resistance for its tie to one
-record. Nothing about learning: the policy restricts the shape of the registered circuit, and
-part 6's premises say why that shape trains little.
+**Assumes.** The data the registration names was public, not computed off the books before (not in Lean); the
+verifier's copy of the registration log is the deployment's; that the registered roots bind their data
+(`InferenceOnly.Assumptions.RootsBind`, named in `security/Properties/InferenceOnly/Theta.lean`, not yet stated); and
+SHA-512 collision resistance for its tie to one record. Nothing about learning: the policy restricts the shape of the
+registered circuit, and part 6's premises say why that shape trains little.
 
 **Lean, and how it discharges `CompliesRate`, link by link.**
 

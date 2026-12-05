@@ -3009,7 +3009,6 @@
   "Definitions.Core.Assumptions",
   "Definitions.Core.Guarantees",
   "Definitions.InferenceOnly",
-  "Definitions.InferenceOnly.Assumptions",
   "Definitions.InferenceOnly.Guarantees",
   "Definitions.Slowdown",
   "Definitions.Model",
@@ -5182,7 +5181,6 @@
     "Mathlib",
     "Definitions.Core",
     "Definitions.InferenceOnly",
-    "Definitions.InferenceOnly.Assumptions",
     "Definitions.Pouw",
     "Definitions.Pous.P2.Cost",
     "Definitions.Pouw.Assumptions",
@@ -5394,19 +5392,6 @@
    "except": [],
    "why": "the policy is stated over core's model and imports no proofs"
   },
-  "Definitions.InferenceOnly.Assumptions": {
-   "imports": [
-    "Mathlib",
-    "Definitions.Core",
-    "Definitions.Core.Assumptions",
-    "Definitions.InferenceOnly",
-    "Definitions.InferenceOnly.Assumptions",
-    "Definitions.Slowdown.Dark"
-   ],
-   "except": [],
-   "why": "a named assumption reads the protocol, never a proof",
-   "sealed": true
-  },
   "Definitions.InferenceOnly.Guarantees": {
    "except": [],
    "imports": [
@@ -5415,7 +5400,6 @@
     "Definitions.Core.Assumptions",
     "Definitions.Core.Guarantees",
     "Definitions.InferenceOnly",
-    "Definitions.InferenceOnly.Assumptions",
     "Definitions.Assumptions",
     "Definitions.InferenceOnly.Guarantees",
     "Definitions.Slowdown.Covering"
@@ -5515,7 +5499,6 @@
     "Definitions.Core.Guarantees",
     "Definitions.InferenceOnly",
     "Definitions.Slowdown",
-    "Definitions.InferenceOnly.Assumptions",
     "Definitions.Assumptions",
     "Definitions.Slowdown.Guarantees",
     "Definitions.Registration.Physical"
@@ -5595,7 +5578,6 @@
     "Mathlib",
     "Definitions.Core",
     "Definitions.InferenceOnly",
-    "Definitions.InferenceOnly.Assumptions",
     "Definitions.Pouw",
     "Definitions.Pous.P2.Cost",
     "Definitions.Pouw.Assumptions",
@@ -5737,7 +5719,6 @@
     "Mathlib",
     "Definitions.Core",
     "Definitions.InferenceOnly",
-    "Definitions.InferenceOnly.Assumptions",
     "Definitions.Pouw",
     "Definitions.Pous.P2.Cost",
     "Definitions.Pouw.Assumptions",
@@ -5879,7 +5860,6 @@
     "Mathlib",
     "Definitions.Core",
     "Definitions.InferenceOnly",
-    "Definitions.InferenceOnly.Assumptions",
     "Definitions.Pouw",
     "Definitions.Pous.P2.Cost",
     "Definitions.Pouw.Assumptions",

@@ -405,7 +405,6 @@
     {"file": "security/Definitions/Flock/Session.lean", "count": 2},
     {"file": "security/Definitions/Flock/Sparse.lean", "count": 5},
     {"file": "security/Definitions/Flock/ZK/Table.lean", "count": 1},
-    {"file": "security/Definitions/InferenceOnly/Assumptions/Theta.lean", "count": 4},
     {"file": "security/Definitions/InferenceOnly/Guarantees/PartitionCovers.lean", "count": 1},
     {"file": "security/Definitions/Poub/Guarantees/RemoteDraw.lean", "count": 1},
     {"file": "security/Definitions/Poub/Guarantees/RemoteHeld.lean", "count": 1},
