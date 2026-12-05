@@ -8,11 +8,11 @@ public import Definitions.Model.Argument
 /-!
 # An audited run (trusted)
 
-What the accounting subprotocols' guarantees are about. The compute, bandwidth and capacity audits run together on one
-device (`ResourceAccounting.Run`), each with coins of its own, and charge accounts of the device model. An audited
-run is that joint audit with what the machines did at each value of the coins: the audit's schedule is the one the
-run induces on the device, so what an audit says of an account's charge it says of the gates charged to that account,
-and those gates are the declared circuit's (`Audited.computation`).
+What PoUS's guarantee is about; PoUW's, PoUB's and the wipe's are each in a game of its own. The compute, bandwidth
+and capacity audits run together on one device (`ResourceAccounting.Run`), each with coins of its own, and charge
+accounts of the device model. An audited run is that joint audit with what the machines did at each value of the
+coins: the audit's schedule is the one the run induces on the device, so what an audit says of an account's charge
+it says of the gates charged to that account, and those gates are the declared circuit's (`Audited.computation`).
 
 Each audit is a narrowing on the audits' coins (`Audited.narrowing`): its verdict, a set of computations at each
 value of the coins, and its error. The run its guarantee is stated at is the coins alone (`Audited.interaction`):

@@ -246,12 +246,14 @@ the bound is at `R` of `U' = m W`, which reads the fan-in. `W` is at least what 
 Each subprotocol is one narrowing of the one run, with one statement that it enforces its set and one proof from
 the subprotocol's own guarantee. Where no proof ties a subprotocol to the machines, the tie is one named premise.
 
-The proof layer's tie and PoUW's have one form (`Interaction.Plays`). The subprotocol's guarantee is in a game of
-its own, about a prover of that game. The tie says the run is that game, against a prover its guarantee covers, and
-that the program's circuit is in a set of circuits the game fixes at that prover and outcome: the circuits that
-compute the proof blocks correct in the prover's committed transcript, the circuits whose declared gates do the
-prover's cost in work. `Played` takes the game's guarantee to the run, once for both. PoUS's, PoUB's and the
-wipe's ties are stated at an audited run (`Audited`, `AuditOver`) or on their own.
+The proof layer's tie, PoUW's, PoUB's and the wipe's have one form (`Interaction.Plays`). The subprotocol's
+guarantee is in a game of its own, about a prover of that game. The tie says the run is that game, against a prover
+its guarantee covers, and that the program's circuit is in a set of circuits the game fixes at that prover and
+outcome: the circuits that compute the proof blocks correct in the prover's committed transcript, the circuits
+whose declared gates do the prover's cost in work, the circuits whose links deliver the device's ingress, the
+circuits that carry more than `s` bits only where the prover keeps the prior content. `Played` takes the game's
+guarantee to the run, once for the four. PoUS's ties are stated at an audited run (`Audited`, `AuditOver`): its
+guarantee is over a joint run of the audits, not a game of its own.
 
 | Subprotocol | Enforces | Statement | Rests on |
 | --- | --- | --- | --- |
@@ -261,8 +263,8 @@ wipe's ties are stated at an audited run (`Audited`, `AuditOver`) or on their ow
 | The policy | `Inference F c k n (B c)`, among `DeclaredBut F d B` | `PolicyInference` | the policy's own verdict on `d`, at most `n` blocks of a `(c, k)`-partition (`InferenceOnly.CompliesAtMost`), at blocks each proof block lies inside (`CompliesNested`); what remote's acceptance establishes of the policy's case (`Properties.Remote.PolicyHeld`) gives it at the policy's `Γ` and `α`, at every `d` the registered program lays out (`compliesNested_of_policyHeld`): of a Boolean `d` itself at `(Γ, ⌊αΓ⌋)`, and of a `d` of gates at most `W` bits wide at the bit level (`RegisteredCircuit.bits`) at `(ΓW, ⌊αΓW⌋)`, where a deployment reads every row at `d.bits` |
 | PoUW | `WorkAtLeast F i j x` at Pearl-C's certificate, `x = ⌈(1 − g) (1 − ε_s) Σ W_ref⌉` | `PouwWorkRun` | Pearl-C's own guarantee in its game (`PearlCStopEndToEndPerRun`), from the gap per coin, assumed; `PearlCAudited`, a premise: the run is Pearl-C's game against a program of its machine within the oracle calls, and the declared gates do at least that program's cost in work at the window |
 | PoUS, the bits held | `RegisteredHeldAtLeast F i j x`; `HeldAtLeast` of the declared gates; over a period, `RegisteredHeldAtLeastBut F x m` | `PousRegisteredRun` and `PousHeldRun`, at PoUS's period; `PousPooledRun`, over a period of sessions (`PousPooledAudited`); `MemoryRegisteredRun` and `MemoryHeldRun`, at any audit of capacity with the per-run guarantee (`RegisteredAudited`, `CapacityAudited`) | P2's security in the ring model (`P2RingAuditSecure`), assumed; `PousRegisteredAudited` and `PousAudited`, premises that hold no guarantee: the run against each program is an audited run whose capacity audit is PoUS's period (`Pous.Period.Realizes`), the device running a strategy under PoUS's device model and instantiation, at a certificate that fits the state bound, the verdict the verifier's whole decision outside a break; on site `PousRegisteredHeldAudited`: that at a cut a tick of the run comes before, and at a cut at tick 0 that the audit enforces the set, a premise. They are stated in the properties tree (`Properties/System/Accounting/Memory/Pous.lean`), where PoUS's period is |
-| PoUS, the wipe | `CarriedAtMost F i j s` | `WipeCarried` | the wipe game's bound and the labels' PRF; `WipeAtMachine`, a premise: the run is the wipe game, and a server that carries more keeps the prior content |
-| PoUB | `DeliveredAtLeast F i j x` | `PoubDeliveredRun`, at PoUB; `MemoryDeliveredRun`, at any audit of bandwidth with the per-run guarantee (`BandwidthAudited`) | PoUB's game's bound, proved; `PoubAudited`, a premise that holds no guarantee: the run against each program is an audited run whose bandwidth audit is PoUB's game against a device of the game, whose ingress the bandwidth account's reads cover; the links' clause, for where a link ends |
+| PoUS, the wipe | `CarriedAtMost F i j s` | `WipeCarried` | the wipe game's bound and the labels' PRF; `WipeAtMachine`, a premise: the run is the wipe's game against a prover within the advantage against the labels' PRF, and a server that carries more keeps the prior content |
+| PoUB | `DeliveredAtLeast F i j x` at PoUB's certificate, `x = k b − S − c − G b − λ` | `PoubDeliveredRun` | PoUB's own guarantee in its game (`Remote.AuditRO`), proved; `PoubAudited`, a premise that holds no guarantee: the run is PoUB's game against a device of the game, within `S` bits of state on the chip, `c` on the side channels, `G` regenerations and `q` oracle queries, and the links deliver the window's server at least that device's ingress |
 | The network attester, its count | its record is what its links delivered (`countOn`) | assumed of the device; with the coverage's set the record bounds what entered (`DeliveredAtMost`); with no attester `CountAtCapacity` | `trusted-device` |
 | The network attester, its coverage | `EntersAttested F hw cert`: what is delivered to a server is delivered on a link with an end at an auditor's device, with no error | `CoverageEnters`, at the developer's hardware as one server; `SiteCovered` | the verifier's check of the hardware description on site (`Registration.Valid` of the log the Lean folds it from), proved; no boundary link unmediated (`Site.Mediated`), part of the verdict; the hardware's links are the description's, assumed |
 | Registration | at each registration `θ` the check passes, the set the subprotocol at `θ` enforces | `RegisteredFirst`, at any family of subprotocols; `RemoteRegisteredSecure` at the remote deployment's | the order alone: the registration is sent before any coin (`Interaction.registerFirst`); the check is any predicate of the registration |
@@ -293,8 +295,7 @@ coverage. A deployment that runs both lists has both bounds.
 
 ## What no statement gives
 
-- **Each subprotocol's tie to the machines.** `CommittedComputed`, `PearlCAudited`, `PoubAudited`
-  (`BandwidthAudited` at PoUB, `bandwidthAudited_of_poub`),
+- **Each subprotocol's tie to the machines.** `CommittedComputed`, `PearlCAudited`, `PoubAudited`,
   `PousRegisteredAudited` and `PousAudited` (`RegisteredAudited` and `CapacityAudited` at PoUS's period,
   `registeredAudited_of_pous`, `capacityAudited_of_pous`) and `WipeAtMachine` are premises, one for each
   subprotocol, and none is derived. Each is about every program of the developer: the run against it is that
@@ -304,16 +305,17 @@ coverage. A deployment that runs both lists has both bounds.
   and the certified inputs, is in no statement.
 - **Which ties hold a guarantee.** `PearlCAudited`, `PoubAudited`, `PousRegisteredAudited`, `PousAudited` and
   `CommittedComputed` hold no guarantee, and `WipeAtMachine` only the bound on the prover's advantage against the
-  labels' PRF. `BandwidthAudited`, `RegisteredAudited` and `CapacityAudited` take an audit's per-run guarantee at
-  every program's audited run; the deployed audits' ties give them, and a statement at them
-  alone assumes its audit's error. On site, at a cut at tick 0, PoUS's error is still assumed (below).
+  labels' PRF. `RegisteredAudited` and `CapacityAudited` take an audit's per-run guarantee at every program's
+  audited run; PoUS's ties give them, and a statement at them alone assumes its audit's error. On site, at a cut
+  at tick 0, PoUS's error is still assumed (below).
 - **A computation on the hardware as a prover of a subprotocol's game.** `PearlCAudited` asks, of every program of
   the developer, for a program of Pearl-C's machine whose tickets the audit checks and whose cost there the
   declared gates' work at the window covers, within `q` oracle calls, a bound the premise takes and no statement
   derives from the compute rate; Pearl-C's gap per coin is about that machine's programs.
-  `PoubAudited` asks for a device of PoUB's game, within the chip's state, the side channels' capacity and the
-  oracle queries, whose ingress the bandwidth account's reads cover. `PousRegisteredAudited` asks for a session's
-  audits and a prover strategy the device runs under PoUS's device model (`DeviceModel`: its state at each round
+  `PoubAudited` asks for a device of PoUB's game whose ingress the links deliver, within a state on the chip, a
+  capacity of the side channels, a number of regenerations and of oracle queries that the premise takes and no
+  statement derives from the hardware. `PousRegisteredAudited` asks for a session's audits and a prover strategy
+  the device runs under PoUS's device model (`DeviceModel`: its state at each round
   boundary within what the capacity account holds beside the chip and the side channels, each on-time answer within
   the ring budget) and its instantiation (`Instantiates`: on a certified session the strategy answers the
   challenged blocks in the ring model), PoUS's named assumptions `pous-ring-device`, `pous-ring-speed` and
@@ -362,7 +364,7 @@ coverage. A deployment that runs both lists has both bounds.
   the check on site, and one registered input on its host over one window, which computes nothing. Each of the six
   fails at the verifier that accepts everything, the two at a log where the log passes the check and the toy matmul
   runs on its host. Each tie to the machines has an instance at an ideal audit of one of these runs,
-  `CapacityAudited` and `BandwidthAudited` too, which no deployment's statement takes. PoUS's tie at its deployed
+  `CapacityAudited` too, which no deployment's statement takes. PoUS's tie at its deployed
   check has an instance (`PousRegisteredRun_honest`): a server of one leaf holding `C`'s bits as registered inputs,
   the capacity audit's verdict the verifier's whole decision on the certified session, at the deployed budget and
   the certificate `S₀`, where the server holds at least `S₀` bits of the registered inputs at the cut; nothing ties
@@ -373,9 +375,10 @@ coverage. A deployment that runs both lists has both bounds.
   session at each tick, and `OnsitePousPooledSecure`'s premises hold together there at `10,080` sessions, where `M =
   210` meets the count at `δ' = 2^-64` (`OnsitePousPooledSecure_honest`). PoUB's tie has an instance at its game
   (`PoubDeliveredRun_honest`): a store of `N` blocks of `b` bits on a leaf outside the server, each bit a gate
-  computed from nothing, read by one gate of the server over one window, the bandwidth audit's verdict the game's
-  against its honest device, which accepts at every coin, and the links deliver the store's `N b` bits, at least the
-  certificate where `k ≤ N`; the store's bits are not the game's store, which no premise of the tie asks. PoUW's tie
+  computed from nothing, read by one gate of the server over one window, the run's verdict the game's against its
+  honest device, which accepts at every coin, and the links deliver the store's `N b` bits, the device's ingress and
+  at least the certificate where `k ≤ N`; the store's bits are not the game's store, which no premise of the tie
+  asks. PoUW's tie
   has an instance (`PouwWorkRun_honest`): the toy run, each of its two gates using `137,472` units, the run
   Pearl-C's game against the honest program on one unit of shape `1 × 1024 × 128`, at rev1's protocol at the H100
   record with no noise; the audit accepts at every coin, the gates do the unit's reference work, `274,944`, which is

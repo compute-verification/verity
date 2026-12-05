@@ -40,8 +40,8 @@ machine learning; the bound on training that the amounts give is `Definitions.Mo
 * `Accounting`, the accounting layer:
   * `Accounting.Audit`: an audited run, the joint audit of compute, bandwidth and capacity with what the machines
     did at each value of its coins, and each audit as a subprotocol on those coins. An audit of an audited run is a
-    subprotocol of a run with messages where the run against each program is one (`AuditOver`). The memory
-    subprotocols are stated at it.
+    subprotocol of a run with messages where the run against each program is one (`AuditOver`). PoUS's
+    statements are at it.
   * `Accounting.Network.Count`: bits that entered (`DeliveredAtMost`), from an attester's count or, with no
     attester, at the links' capacity.
   * `Accounting.Network.Coverage`: the check of where the auditor's devices sit enforces, with no error, that what
@@ -53,8 +53,9 @@ machine learning; the bound on training that the amounts give is `Definitions.Mo
     declared gates did (`PearlCAudited`).
   * `Accounting.Memory.Pous`: bits held (`HeldAtLeast`), from the capacity audit, and the registered inputs held
     (`RegisteredHeldAtLeast`) where the capacity account's gates are registered inputs.
-  * `Accounting.Memory.Poub`: bits delivered (`DeliveredAtLeast`), from the bandwidth audit; PoUB's certificate and
-    error.
+  * `Accounting.Memory.Poub`: bits delivered (`DeliveredAtLeast`) at PoUB's certificate, with PoUB's error
+    (`PoubDeliveredRun`), from PoUB's guarantee in its own game and the premise that the links deliver what its
+    device takes in (`PoubAudited`).
   * `Accounting.Memory.Wipe`: what a server carries across the wipe (`CarriedAtMost`), from the wipe game's bound
     and the premise that the wipe is at the machines (`WipeAtMachine`).
 * `Policy.InferenceOnly`: the policy's check of the circuit the developer declares, with no error; with
