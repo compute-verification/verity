@@ -115,7 +115,9 @@ processors), the sideband buses, and the limits the firmware sets (the clocks, t
 - **Bandwidth.** PoUB's certificate is about the memory link, so the server of `PoubDeliveredRun`'s window is the
   die alone, and PCIe's and NVLink's capacity is unaccounted for there.
 - **Three audits, two frames.** Work and memory are at the device (the die and its device memory), bandwidth at the
-  die.
+  die. Within the links no registered input is delivered to a server (`delivered_registered`), so at a frame of dies
+  the registered store reaches a die as gates outside the developer's circuit's baseline, and no statement about
+  the training circuits reads bandwidth's amount.
 - **The audits' premises.** Memory's slot takes that the audit's schedule is the one the run induces on the
   device, and the premises of the audit's own guarantee, among them its device model at its deadline, which is not
   derived from `H`'s latency. Work's tie and bandwidth's take a prover of the scheme's game, within its bounds,

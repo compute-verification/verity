@@ -438,8 +438,14 @@ coverage. A deployment that runs both lists has both bounds.
   (`Computation.registered`), and no statement says the gates so marked hold θ's values.
 - **An attester's guarantee.** That an attester enforces its record is assumed (`trusted-device`), not derived from
   its program.
-- **PoUB against training.** `DeliveredAtLeast` is enforced and no training lemma reads it: `OutsideBounded` gives
-  what a link has left outside the declared circuit, and no `Needs` is stated at it.
+- **PoUB in no deployment's statement.** `DeliveredAtLeast` is enforced and no training lemma reads it. PoUB counts
+  bits of the registered store read over the memory link, and a training lemma reads what a server carries and is
+  delivered outside the registered inputs. At a frame of devices that link is inside the server. At a frame of dies
+  no registered input is delivered within the links (`delivered_registered`: a wire between two leaves has a
+  computed source), so the store reaches the die as gates a leaf outside it computes, which the developer's
+  circuit has as inputs outside its baseline (`Computation.circuit`): a served model's weights count there as reads
+  outside the registered inputs, and PoUB's amount is none of them. A statement of PoUB against training takes a
+  baseline that holds the registered bits a link relays.
 - **The wipe and the bits held in one statement.** `OnsiteSecure` takes PoUS's audit of the registered inputs held
   at every window and `OnsiteWipeSecure` the wipe at every window. No statement takes one at some windows and the
   other at the rest.

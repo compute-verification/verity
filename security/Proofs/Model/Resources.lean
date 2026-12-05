@@ -15,7 +15,8 @@ bits held the width of a state (`used_held`) and bits delivered the widths read 
 (`used_delivered`), so `Limits` is the compute rate, memory and `delivered_le`, and the amounts of
 `Definitions.Model.Amounts` are sets in the quantities at a window (`workAtLeast_eq`, `heldAtLeast_eq`,
 `registeredHeldAtLeast_eq`, `carriedAtMost_eq`, `deliveredAtLeast_eq`, `deliveredAtMost_eq`). What a location
-carries across a tick is among what it holds (`carried_le_held`).
+carries across a tick is among what it holds (`carried_le_held`), and within the links none of what is delivered to
+a server is a registered input (`delivered_registered`).
 
 `Exhausted` is the argument (`Argument`) at the others with each audit at its threshold (`Thresholded`), together
 (`Composed`): a prohibited computation in every set needs more outside a part than `OutsideBounded` leaves it.
@@ -131,6 +132,24 @@ theorem deliveredAtLeast_eq [DecidableEq L] (x : ℕ) :
   ext M
   change _ ↔ x ≤ (Quantity.delivered (F.server i) (F.cuts.τ j.castSucc) (F.cuts.τ j.succ)).used M M.declared
   rw [used_delivered]
+  rfl
+
+/-- Within the links no registered input is delivered to a server: a wire between two leaves has a computed source
+(`Placed.Links`), and a registered input is an input gate. A registered bit reaches a server as a gate outside it
+computes, which is no registered input. -/
+theorem delivered_registered [DecidableEq L] (hw : Hardware L E) (M : Computation L E)
+    (hM : M ∈ DeliveredWithin hw) : M.delivered F i j M.registered = 0 := by
+  refine sum_eq_zero fun t _ => ?_
+  have he : ((M.run.A.into (M.run.A.region (F.server i) (Set.Ico t (t + 1)))).filter
+      fun g => M.run.A.x g ∉ F.server i) ∩ M.registered = ∅ := by
+    refine eq_empty_of_forall_notMem fun a ha => ?_
+    obtain ⟨ha, hreg⟩ := mem_inter.1 ha
+    obtain ⟨hinto, hx⟩ := mem_filter.1 ha
+    obtain ⟨-, g, hg, hag⟩ := (mem_into M.run.A).1 hinto
+    have hc := (hM.1 g a hag fun h => hx (h ▸ ((mem_region M.run.A).1 hg).2.1)).1
+    rw [M.registered_input a hreg] at hc
+    exact Bool.noConfusion hc
+  rw [he]
   rfl
 
 theorem deliveredAtMost_eq [DecidableEq L] (y : ℕ) :
