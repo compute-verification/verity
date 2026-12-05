@@ -42,8 +42,8 @@ No deployment's honest lemma is at Flock or Pearl-C: the argument system and the
 The capacity audit is an ideal one in each but `OnsitePousSecure_honest`, where it is PoUS's period.
 
 Each subprotocol's tie to the machines has an instance here: `toyAudit_committed` (`CommittedComputed`),
-`pearl_tie` (`PearlCAudited`), `kept_audited` (`RegisteredAudited`), `kept_wipe` (`WipeAtMachine`), and the two no
-deployment's statement takes, `held_audited` (`CapacityAudited`) and `read_audited` (`BandwidthAudited`).
+`pearl_tie` (`PearlCAudited`), `feed_tie` (`PoubAudited`), `kept_wipe` (`WipeAtMachine`), `kept_audited`
+(`RegisteredAudited`), and one no deployment's statement takes, `held_audited` (`CapacityAudited`).
 
 PoUS's tie at its deployed check has one too, `PousRegisteredRun_honest` (`PousRegisteredAudited`): a server of
 one leaf holding `C`'s `FULL` bits as registered inputs (`storeAudited`), the capacity audit's verdict the
@@ -58,11 +58,11 @@ sessions, the certified session at each tick, each auditing the cut that opens t
 `U + 1` windows of one tick. `OnsitePousPooledSecure_honest` is `OnsitePousPooledSecure`'s honest lemma at that run
 at `10,080` sessions, where `M = 210` meets the count at `δ' = 2^-64`.
 
-PoUB's tie at its game has one, `PoubDeliveredRun_honest` (`PoubAudited`): a store of `N` blocks of `b` bits on the
-leaf outside the server, each bit a gate computed from nothing, read by one gate of the server over the first
-window (`feedAudited`), the bandwidth audit's verdict the game's against its honest device. The audit accepts at
-every coin and the links deliver the store's `N b` bits. The gates' values are not the game's store: no premise of
-the tie asks it.
+PoUB's tie has one, `PoubDeliveredRun_honest` (`PoubAudited`): a store of `N` blocks of `b` bits on the leaf
+outside the server, each bit a gate computed from nothing, read by one gate of the server over the first window
+(`feedComputation`), the run the bandwidth audit's game against its honest device (`feedPlay`). The game accepts at
+every coin and the links deliver the device's ingress, the store's `N b` bits. The gates' values are not the game's
+store: no premise of the tie asks it.
 
 PoUW's tie has one, `PouwWorkRun_honest` (`PearlCAudited`): the toy run, each of its two gates using `137,472`
 units, the run Pearl-C's game against the honest program on one unit of shape `1 × 1024 × 128`, whose reference
@@ -361,68 +361,6 @@ theorem held_audited (i : Fin frame2.n) :
   · have h : ((keptSchedule.held ⟨0, 1⟩ true : ℕ) : ℝ) < 1 := by simpa [Run.held] using hs.2
     exact absurd hs.1 (not_le.2 (by exact_mod_cast h))
 
-/-- The model's witness run with the gate the server reads from outside the declared circuit's one gate. -/
-abbrev readRun : Computation Bool Unit :=
-  ⟨actual, usage, ∅, fun _ h => absurd h (notMem_empty _), univ.filter fun g => decide (g.val = 2) = true⟩
-
-/-- The schedule the witness run induces on the device whose chip is the server's leaf, its memory link the
-server's one link, the gate read from outside charged to the account `true`. -/
-noncomputable abbrev readSchedule : Schedule Empty Bool :=
-  actual.schedule {true} ∅ (fun _ => some .tc) (fun g => decide (g.val = 2)) usage.link ((), true) Empty.elim
-
-/-- The ideal joint audit of that schedule: each audit's window is tick 0, the bandwidth audit charges the account
-`true`, and an audit accepts where that account reads one bit from device memory over the tick. -/
-noncomputable abbrev readJoint : Run keptDevice Bool Unit Unit Unit where
-  acct r := match r with
-    | .bandwidth => true
-    | _ => false
-  win _ := ⟨0, 1⟩
-  schedule _ := readSchedule
-  fits _ := schedule_fits _ _ _
-  accepts _ _ := 1 ≤ readSchedule.read ⟨0, 1⟩ true
-
-/-- The witness run as an audited run, the device's chip the server's leaf. -/
-noncomputable abbrev readAudited : Audited Bool Unit keptDevice Bool Unit Unit Unit where
-  audit := readJoint
-  run _ := actual
-  usage _ := usage
-  registered _ := ∅
-  registered_input _ := fun _ h => absurd h (notMem_empty _)
-  acct _ g := decide (g.val = 2)
-  cls _ _ := some .tc
-  chip := {true}
-  mem := ∅
-  hbm := ((), true)
-  side := Empty.elim
-  induced _ := rfl
-
-/-- The bandwidth account reads the gate outside over tick 0. -/
-theorem readSchedule_read : 1 ≤ readSchedule.read ⟨0, 1⟩ true := by
-  change 1 ≤ ∑ τ ∈ Finset.Ico 0 (0 + 1), (readSchedule τ).read true
-  rw [Nat.Ico_succ_singleton, sum_singleton]
-  simp only [Actual.Run.schedule]
-  have h2 : (2 : Fin run.N) ∈ (run.readOn usage.link () true (Set.Ico 0 (0 + 1))).filter
-      fun s => decide (s.val = 2) = true := by
-    simp only [Placed.readOn, mem_filter, mem_univ, true_and]
-    exact ⟨⟨3, by decide, by decide, rfl, by decide, by simp⟩, by decide⟩
-  exact (by decide : 1 ≤ run.w 2).trans (single_le_sum (f := fun a => run.w a) (fun _ _ => Nat.zero_le _) h2)
-
-/-- The run is audited for bandwidth at the first window, on the hardware `hw 1 1 1`. -/
-theorem read_audited (i : Fin frame2.n) :
-    BandwidthAudited (idle readRun) frame2 i (0 : Fin 2) (hw 1 1 1) (fun _ => 1 ≤ readSchedule.read ⟨0, 1⟩ true)
-      (fun _ => 1) 0 := by
-  intro P
-  refine ⟨Empty, Bool, Unit, Unit, Unit, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
-    inferInstance, inferInstance, inferInstance, keptDevice, readAudited, fun _ => (), 0, 1, 1,
-    fun Ev => ?_, fun ω => rfl, fun ω h => h, fun ω => by simp, rfl, rfl, rfl, rfl, mem_singleton_self _,
-    fun y hy => ?_, fun ω => served_feasible.2.2.2, fun x s => le_of_eq (Pouw.pr_eq_zero fun q hq => ?_)⟩
-  · change _ = Game.value _ (Game.coin _ Game.ret)
-    simp [Interaction.run, Game.against, Game.value]
-  · revert hy
-    cases y <;> simp [Hardware.ofLeaves]
-  · have h : ((readSchedule.read ⟨0, 1⟩ true : ℕ) : ℝ) < 1 := by simpa [Run.read] using hq.2
-    exact absurd hq.1 (not_le.2 (by exact_mod_cast h))
-
 /-- At any tick the server reads at most one bit from outside it. -/
 theorem run_into (t : ℕ) :
     run.width ((run.into (run.region {true} (Set.Ico t (t + 1)))).filter fun a => run.x a ∉ ({true} : Finset Bool)) ≤
@@ -494,8 +432,11 @@ theorem kept_wipe (q : ℕ) (i : Fin frame2.n) (j : Fin frame2.cuts.J) :
       (StreamedWipe.prfAdvantage keptLabels (StreamedWipe.wipeDistinguisher (PousStreamedWipe.honest 1 1 1 q))) := by
   intro P
   refine ⟨Unit, inferInstance, inferInstance, fun _ => PousStreamedWipe.honest 1 1 1 q, fun _ _ => (),
-    fun Ev => ?_, fun ξ => ⟨le_rfl, fun x => ⟨fun _ => PousStreamedWipe.honest_accepts _ _ _,
+    fun Ev => ?_, fun ξ => ⟨(le_rfl : StreamedWipe.prfAdvantage keptLabels _ ≤ _), fun x =>
+      ⟨fun _ => PousStreamedWipe.honest_accepts _ _ _,
       fun h => absurd (kept_carried i j) h⟩⟩⟩
+  rw [avg_const]
+  refine Eq.trans ?_ (prob_flip _ _).symm
   simp [Interaction.run, Game.against, Game.value, prCoin, avg_const]
 
 /-- **`OnsiteWipeSecure`'s honest lemma**: its premises hold together at a run the verifier accepts and whose
@@ -680,8 +621,11 @@ theorem OnsiteWipeLogSecure_honest (q : ℕ) :
   refine ⟨rfl, fun j P => ?_, fun j => enforces_idle siteKept _ rfl, key _ haccept,
     fun _ => ⟨siteKept_feasible.1.1, siteKept_feasible.2⟩⟩
   refine ⟨Unit, inferInstance, inferInstance, fun _ => PousStreamedWipe.honest 1 1 1 q, fun _ _ => (),
-    fun Ev => ?_, fun ξ => ⟨le_rfl, fun x => ⟨fun _ => PousStreamedWipe.honest_accepts _ _ _,
+    fun Ev => ?_, fun ξ => ⟨(le_rfl : StreamedWipe.prfAdvantage keptLabels _ ≤ _), fun x =>
+      ⟨fun _ => PousStreamedWipe.honest_accepts _ _ _,
       fun h => absurd (siteKept_carried j) h⟩⟩⟩
+  rw [avg_const]
+  refine Eq.trans ?_ (prob_flip _ _).symm
   simp [Interaction.run, Game.against, Game.value, prCoin, avg_const]
 
 /-- The toy's run is within the latencies, the memory and the links of `toyHardware`, every gate holding one
@@ -908,20 +852,6 @@ theorem feed_readOn (n : ℕ) :
   refine ⟨Fin.last n, feed_reads.2 ⟨rfl, ha'⟩, ?_⟩
   simp [ha']
 
-/-- No location holds a gate after tick 0. -/
-theorem feedRun_state (n : ℕ) (X : Finset Bool) (t : ℕ) : (feedRun n).state X (t + 1) = ∅ := by
-  ext a
-  simp only [Actual.Run.state, mem_filter, mem_univ, true_and, notMem_empty, iff_false]
-  rintro (⟨y, _, ha⟩ | ⟨ha, _⟩)
-  · exact ha
-  · have hr : (feedRun n).A.region X (Set.Ici (t + 1)) = ∅ := by
-      ext g
-      simp only [Placed.region, mem_filter, notMem_empty, iff_false]
-      rintro ⟨_, _, h⟩
-      exact Nat.not_succ_le_zero t h
-    rw [hr] at ha
-    simp [Circuit.into] at ha
-
 /-- The gates the server reads from outside it over tick 0 are those on the leaf outside. -/
 theorem feed_into (n : ℕ) :
     ((feedRun n).A.into ((feedRun n).A.region {true} (Set.Ico 0 (0 + 1)))).filter
@@ -961,103 +891,56 @@ theorem feed_links (n : ℕ) : (feedRun n).A.Links (hw 1 1 n).ends (hw 1 1 n).β
       rw [he]
       simp [Circuit.width]
 
-/-- A device of no on-chip state, no device memory and no side channel, `N` ops of each class and `N·b` bits of
-device memory bandwidth a tick. -/
-abbrev feedDevice (N b : ℕ) : Device Empty := ⟨0, 0, fun _ => N, N * b, Empty.elim⟩
+/-- The run as a computation: no input registered, every gate the declared circuit's and using one unit. -/
+abbrev feedComputation (n : ℕ) : Computation Bool Unit :=
+  ⟨feedRun n, ⟨fun _ => 1, fun _ _ => ()⟩, ∅, fun _ h => absurd h (notMem_empty _), univ⟩
 
-/-- The schedule the run induces on the device whose chip is the server's leaf and whose memory is the leaf
-outside, its memory link the server's one link, every gate charged to the one account and none an op. -/
-noncomputable abbrev feedSchedule (n : ℕ) : Schedule Empty Unit :=
-  (feedRun n).schedule {true} {false} (fun _ => none) (fun _ => ()) (fun _ _ => ()) ((), true) Empty.elim
+/-- The run of the bandwidth audit's coins at a store of `N` blocks of `b` bits, its circuit the `N·b` gates the
+server reads at every coin. -/
+abbrev feedPlay (N b h s : ℕ) [Nonempty (BandwidthCoins N b h s)] :
+    Interaction (BandwidthCoins N b h s) (Computation Bool Unit) :=
+  .coins _ fun _ => feedComputation (N * b)
 
-theorem feedSchedule_fits (N b : ℕ) : (feedSchedule (N * b)).Fits (feedDevice N b) := by
-  intro t
-  refine ⟨fun o => ?_, ?_, fun i => i.elim, ?_, ?_⟩
-  · simp [Actual.Run.schedule]
-  · simp only [Actual.Run.schedule]
-    rw [Fintype.sum_unique]
-    exact (feedRun_width _ _).trans_le ((card_le_card ((filter_subset _ _).trans
-      (feed_readOn_subset (N * b) () true _))).trans_eq (feed_card _))
-  · simp [Actual.Run.schedule, feedRun_state, Circuit.width]
-  · simp [Actual.Run.schedule, feedRun_state, Circuit.width]
+/-- Over the first window the links deliver the `n` bits to the server. -/
+theorem feed_delivered (n : ℕ) (i : Fin frame2.n) :
+    feedComputation n ∈ DeliveredAtLeast frame2 i (0 : Fin 2) n := by
+  change n ≤ ∑ t ∈ Finset.Ico 0 (0 + 1), (feedRun n).A.width
+    ((((feedRun n).A.into ((feedRun n).A.region {true} (Set.Ico t (t + 1)))).filter
+      fun g => (feedRun n).A.x g ∉ ({true} : Finset Bool)) ∩ univ)
+  rw [Nat.Ico_succ_singleton, sum_singleton, feed_into, feedRun_width, inter_univ, feed_card]
 
-/-- The account reads the `n` bits from device memory over tick 0. -/
-theorem feedSchedule_read (n : ℕ) : (feedSchedule n).read ⟨0, 1⟩ () = n := by
-  change ∑ τ ∈ Finset.Ico 0 (0 + 1), ((feedSchedule n) τ).read () = n
-  rw [Nat.Ico_succ_singleton, sum_singleton]
-  simp only [Actual.Run.schedule]
-  refine (feedRun_width n _).trans ?_
-  rw [filter_true, feed_readOn, feed_card]
-
-/-- The joint audit of that schedule at a store of `N` blocks of `b` bits: each audit's window is tick 0, and the
-bandwidth audit's verdict is the game's against its honest device. -/
-noncomputable abbrev feedJoint (N b h s : ℕ) :
-    Run (feedDevice N b) Unit Unit (BandwidthCoins N b h s) Unit where
-  acct _ := ()
-  win _ := ⟨0, 1⟩
-  schedule _ := feedSchedule (N * b)
-  fits _ := feedSchedule_fits N b
-  accepts _ ω := Bandwidth.Accepts (honest N b h) ω.2.1.1 ω.2.1.2.1 ω.2.1.2.2
-
-/-- The run as an audited run, the device's chip the server's leaf and its memory the leaf outside. -/
-noncomputable abbrev feedAudited (N b h s : ℕ) :
-    Audited Bool Unit (feedDevice N b) Unit Unit (BandwidthCoins N b h s) Unit where
-  audit := feedJoint N b h s
-  run _ := feedRun (N * b)
-  usage _ := ⟨fun _ => 1, fun _ _ => ()⟩
-  registered _ := ∅
-  registered_input _ := fun _ h => absurd h (notMem_empty _)
-  acct _ _ := ()
-  cls _ _ := none
-  chip := {true}
-  mem := {false}
-  hbm := ((), true)
-  side := Empty.elim
-  induced _ := rfl
-
-/-- The bandwidth audit is the game against its honest device, with no regeneration: the account's reads from
-device memory are the device's ingress, the store's `N·b` bits. -/
-theorem feedJoint_realizes (N b h s : ℕ) : Nonempty (RealizesBandwidth 0 (feedJoint N b h s)) :=
-  ⟨{ dev := fun _ => { honest N b h with
-        bounded := fun st w => by
-          obtain ⟨h1, h2, h3⟩ := (honest N b h).bounded st w
-          exact ⟨by simpa using h1, h2, by simpa using h3⟩ }
-     accepts_iff := fun _ _ _ => Iff.rfl
-     ingress_le := fun _ y _ =>
-      le_of_eq ((honest_accepts (s := s) y.1 y.2.1 y.2.2).2.trans (feedSchedule_read (N * b)).symm) }⟩
-
-/-- Over the first window the links deliver the store's `N·b` bits to the server. -/
-theorem feed_delivered (N b h s : ℕ) (i : Fin frame2.n) (ω : Unit × BandwidthCoins N b h s × Unit) :
-    (feedAudited N b h s).computation .bandwidth ω ∈ DeliveredAtLeast frame2 i (0 : Fin 2) (N * b) := by
-  change N * b ≤ ∑ t ∈ Finset.Ico 0 (0 + 1), (feedRun (N * b)).A.width
-    ((((feedRun (N * b)).A.into ((feedRun (N * b)).A.region {true} (Set.Ico t (t + 1)))).filter
-      fun g => (feedRun (N * b)).A.x g ∉ ({true} : Finset Bool)) ∩ univ.filter fun _ => () = ())
-  rw [Nat.Ico_succ_singleton, sum_singleton, feed_into, feedRun_width, filter_true_of_mem fun _ _ => rfl,
-    inter_univ, feed_card]
+/-- PoUB is at the machines at the first window: the run is the game against its honest device, with no on-chip
+state, side source or regeneration and `N` oracle queries, and the links deliver the device's ingress, the store's
+`N·b` bits. -/
+theorem feed_tie (N b h s : ℕ) [Nonempty (BandwidthCoins N b h s)] (i : Fin frame2.n) :
+    PoubAudited (feedPlay N b h s) frame2 i (0 : Fin 2) N b h 0 0 0 N s
+      (fun x => Bandwidth.Accepts (honest N b h) x.1 x.2.1 x.2.2) := by
+  intro P
+  refine ⟨Unit, inferInstance, inferInstance, fun _ => honest N b h, fun _ x => x, fun Ev => ?_,
+    fun _ => ⟨Set.mem_univ _, fun x => ⟨id, ?_⟩⟩⟩
+  · rw [avg_const]
+    exact (value_flip Ev).trans (prob_flip Ev _).symm
+  · change _ ∈ DeliveredAtLeast frame2 i (0 : Fin 2) ((honest N b h).ingress x.1 x.2.1)
+    rw [(honest_accepts (s := s) x.1 x.2.1 x.2.2).2]
+    exact feed_delivered (N * b) i
 
 /-- **`PoubDeliveredRun`'s honest lemma**: its premise holds at a run the verifier accepts and whose circuit is
 in the set it enforces. At the store of `N` blocks of `b` bits on the leaf outside the server, read by the server
-over the first window of `frame2` on the hardware `hw 1 1 (N·b)`: the run of the audits' coins is PoUB's audit of
-the machines against the game's honest device, with no regeneration and `N` oracle queries, the amount the
-certificate `⌈k b − λ⌉`; the audit accepts at every coin; and where `k ≤ N`, at every coin the links deliver at
-least that amount to the server. -/
+over the first window of `frame2`: the run of the game's coins is PoUB at the machines against the game's honest
+device; the game accepts at every coin; where `k ≤ N` the links deliver at least `k b − λ` bits to the server; and
+the circuit is within the links of the hardware `hw 1 1 (N·b)`. -/
 theorem PoubDeliveredRun_honest (N b h s k lam : ℕ) [Nonempty (BandwidthCoins N b h s)] (hk : k ≤ N)
     (i : Fin frame2.n) :
-    PoubAudited ((feedAudited N b h s).interaction .bandwidth) frame2 i (0 : Fin 2) (hw 1 1 (N * b)) N b h s 0 k
-        lam ((feedJoint N b h s).accepts .bandwidth) (fun _ => ⌈((k * b : ℕ) : ℝ) - lam⌉₊) N ∧
-      (∀ ω, (feedJoint N b h s).accepts .bandwidth ω) ∧
-      ∀ ω, (feedAudited N b h s).computation .bandwidth ω ∈
-        DeliveredAtLeast frame2 i (0 : Fin 2) ⌈((k * b : ℕ) : ℝ) - lam⌉₊ := by
-  refine ⟨?_, fun ω => (honest_accepts ω.2.1.1 ω.2.1.2.1 ω.2.1.2.2).1, fun ω => ?_⟩
-  · have hp := poubAudited_coins (feedAudited N b h s) frame2 i 0 (hw 1 1 (N * b)) 0 k lam 0 1 rfl rfl rfl rfl
-      (mem_singleton_self _) (fun y hy => by
-        revert hy
-        cases y <;> simp [Hardware.ofLeaves]) (fun _ => feed_links (N * b)) (feedJoint_realizes N b h s)
-    simpa [Device.bandwidthCertificate] using hp
-  · refine le_trans (Nat.ceil_le.2 ?_) (feed_delivered N b h s i ω)
-    have h1 : ((k * b : ℕ) : ℝ) ≤ ((N * b : ℕ) : ℝ) := by exact_mod_cast Nat.mul_le_mul_right b hk
-    have h2 : (0 : ℝ) ≤ lam := Nat.cast_nonneg _
-    linarith
+    PoubAudited (feedPlay N b h s) frame2 i (0 : Fin 2) N b h 0 0 0 N s
+        (fun x => Bandwidth.Accepts (honest N b h) x.1 x.2.1 x.2.2) ∧
+      (∀ x : BandwidthCoins N b h s, Bandwidth.Accepts (honest N b h) x.1 x.2.1 x.2.2) ∧
+      feedComputation (N * b) ∈ DeliveredAtLeast frame2 i (0 : Fin 2) (k * b - 0 - 0 - 0 * b - lam) ∧
+      feedComputation (N * b) ∈ DeliveredWithin (hw 1 1 (N * b)) := by
+  refine ⟨feed_tie N b h s i, fun x => (honest_accepts x.1 x.2.1 x.2.2).1, ?_, feed_links (N * b)⟩
+  have h1 : k * b - 0 - 0 - 0 * b - lam ≤ N * b := by
+    have := Nat.mul_le_mul_right b hk
+    omega
+  exact le_trans h1 (feed_delivered (N * b) i)
 
 end Feed
 

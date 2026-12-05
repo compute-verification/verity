@@ -1,34 +1,29 @@
 module
 
 public import Definitions.Model.Amounts
-public import Definitions.Model.Hardware
 public import Proofs.Model.Argument
 public import Proofs.Core.Game.Prob
 public import Proofs.ResourceAccounting.Actual.Outside
 public import Proofs.ResourceAccounting.Actual.Device
-public import Proofs.Poub.BandwidthAudit
 public import Proofs.Pous.Period
 import Proofs.Pouw.PerRunJoint
 import Proofs.Pouw.Prob
 public import Proofs.Core.Game.Flip
 
 /-!
-# The capacity and bandwidth audits' guarantees are soundness for their amounts
+# The capacity audit's guarantee is soundness for its amount
 
-Each of the two audits' per-run guarantee is soundness for its amount (`Verity.Sound`), at the run of the audits'
+The capacity audit's per-run guarantee is soundness for its amount (`Verity.Sound`), at the run of the audits'
 coins, one uniform coin (`Game.draw`). At each coin the computation is a run of the actual-circuit model, its
 declared circuit's gates those charged to an account of the audit's, and the joint audit's schedule is the one the
-run induces on the device (`Actual.Run.schedule`). Each statement is a slot, what one audit's guarantee gives of
-the machines' gates, and holds at any frame, at a window that is the audit's window on the audit's device. Work
-has none: PoUW's guarantee is in Pearl-C's own game and reaches the run by its tie (`PouwWorkRun`).
+run induces on the device (`Actual.Run.schedule`). The statement is a slot, what the audit's guarantee gives of the
+machines' gates, and holds at any frame, at a window that is the audit's window on the audit's device. Work and
+bandwidth have none: PoUW's and PoUB's guarantees are in their own games and reach the run by their ties
+(`PouwWorkRun`, `PoubDeliveredRun`).
 
 * `held_slot`: the capacity audit's guarantee at certificate `S` over one tick is soundness for `HeldAtLeast` at
   `⌈S⌉`, at a window whose cut is the end of that tick: the schedule charges the capacity account what the device
   holds there (`mem_le_state`). `pous_slot` is PoUS's period, from `periodCapacity`.
-* `delivered_slot`: the bandwidth audit's guarantee at certificate `Q` is soundness for `DeliveredAtLeast` at `⌈Q⌉`,
-  on the chip alone, whose memory link ends at a leaf of the chip with its other end outside it. It is the one slot
-  that reads a hardware model, and of it only where each link ends (`Placed.Links`' first half): every run's wires
-  run on links between their gates' leaves. `poub_slot` is PoUB's audit, from `BandwidthOfAuditPerRun`.
 
 `held_le_state` takes the schedule's charge to the run: the capacity account's charge over one tick is held on the
 device at the end of it.
@@ -94,73 +89,9 @@ theorem held_slot (res : Resource) (hres : r.acct res = r.acct .capacity) (hserv
     univ.filter fun g => acct ω g = r.acct res)
   rw [hserver, hcut, hres]
 
-/-- **Bandwidth's slot, filled by the bandwidth audit.** The window is the bandwidth audit's window `[a, a + n)` on
-the chip, the memory link `hbm` ends at a leaf of `chip` and its other end is outside `chip`, every run is within
-the hardware's links, and the declared circuit's gates are those charged to the bandwidth account. Where the
-bandwidth audit has its per-run guarantee at certificate `Q` and error `ε`, it is sound for `DeliveredAtLeast` at
-`⌈Q⌉` with error `ε`. -/
-theorem delivered_slot (hw : Hardware L E) (hserver : F.server i = chip) {a n : ℕ}
-    (hwin : r.win .bandwidth = ⟨a, n⟩) (hlo : F.cuts.τ j.castSucc = a) (hhi : F.cuts.τ j.succ = a + n)
-    (hsched : ∀ ω, r.schedule ω = (ρ ω).schedule chip mem (cls ω) (acct ω) (usage ω).link hbm side)
-    (hchip : hbm.2 ∈ chip)
-    (hfar : ∀ y, hw.ends hbm.1 = (y, hbm.2) ∨ hw.ends hbm.1 = (hbm.2, y) → y ∉ chip)
-    (hH : ∀ ω, computation r ρ usage θ hθ acct .bandwidth ω ∈ DeliveredWithin hw) {Q ε : ℝ}
-    (hsound : r.BandwidthSoundPerRun Q ε) :
-    Sound (Game.draw (ΩW × ΩQ × ΩS)) (r.accepts .bandwidth)
-      (fun ω => computation r ρ usage θ hθ acct .bandwidth ω ∈ DeliveredAtLeast F i j ⌈Q⌉₊)
-      (ENNReal.ofReal ε) := by
-  refine sound_flip_of_pr ((Pouw.pr_mono fun ω hω => ⟨hω.1, lt_of_not_ge fun hge => hω.2 ?_⟩).trans
-    (r.pr_bandwidthLt_le hsound))
-  have hx : ⌈Q⌉₊ ≤ r.read ω := Nat.ceil_le.2 hge
-  refine hx.trans ?_
-  change _ ≤ (computation r ρ usage θ hθ acct .bandwidth ω).delivered F i j _
-  unfold Computation.delivered
-  rw [hserver, hlo, hhi, Run.read, hsched, hwin]
-  refine sum_le_sum fun τ _ => ?_
-  have h := read_le_delivered (ρ ω) chip mem (cls ω) (acct ω) (usage ω).link hbm side hchip
-    (fun g s hs hne hl hy => hfar _ (by
-      have he := ((hH ω).1 g s hs hne).2
-      rwa [hl, hy] at he)) τ (r.acct .bandwidth)
-  convert h
-
 end Slots
 
 end Audit
-
-section Bandwidth
-
-variable {L : Type*} {E : Type} [DecidableEq L] (hw : Hardware L E) (chip mem : Finset L)
-
-variable {ι α ΩW ΩQ ΩS : Type} [Fintype α] [DecidableEq α] [Fintype ΩW] [Fintype ΩQ] [Fintype ΩS] [Nonempty ΩW]
-  [Nonempty ΩS] {d : Device ι} (r : Run d α ΩW ΩQ ΩS) (ρ : ΩW × ΩQ × ΩS → Actual.Run L)
-  (usage : ∀ ω, Usage (ρ ω).A E) (θ : ∀ ω, Finset (Fin (ρ ω).A.N))
-  (hθ : ∀ ω, ∀ a ∈ θ ω, (ρ ω).A.isInput a = true)
-  (cls : ∀ ω, Fin (ρ ω).A.N → Option OpClass) (acct : ∀ ω, Fin (ρ ω).A.N → α)
-
-/-- **Bandwidth's slot at PoUB's audit**: `delivered_slot` at the bandwidth audit's game with a store of `N` blocks
-of `b` bits, `h`-bit tags, `s` sampled blocks and at most `G` regenerations (`RealizesBandwidth`), at the certificate
-and the error of `BandwidthOfAuditPerRun`. -/
-theorem poub_slot [Fintype ι] {N b h s G : ℕ} (k lam : ℕ) [Nonempty (BandwidthCoins N b h s)]
-    (r : Run d α ΩW (BandwidthCoins N b h s) ΩS)
-    (ρ : ΩW × BandwidthCoins N b h s × ΩS → Actual.Run L) (usage : ∀ ω, Usage (ρ ω).A E)
-    (θ : ∀ ω, Finset (Fin (ρ ω).A.N)) (hθ : ∀ ω, ∀ a ∈ θ ω, (ρ ω).A.isInput a = true)
-    (cls : ∀ ω, Fin (ρ ω).A.N → Option OpClass) (acct : ∀ ω, Fin (ρ ω).A.N → α) (F : Frame L) (i : Fin F.n)
-    (j : Fin F.cuts.J) (hserver : F.server i = chip) {a n : ℕ} (hwin : r.win .bandwidth = ⟨a, n⟩)
-    (hlo : F.cuts.τ j.castSucc = a) (hhi : F.cuts.τ j.succ = a + n) (hbm : E × L) (side : ι → E × L)
-    (hsched : ∀ ω, r.schedule ω = (ρ ω).schedule chip mem (cls ω) (acct ω) (usage ω).link hbm side)
-    (hchip : hbm.2 ∈ chip)
-    (hfar : ∀ y, hw.ends hbm.1 = (y, hbm.2) ∨ hw.ends hbm.1 = (hbm.2, y) → y ∉ chip)
-    (hH : ∀ ω, computation r ρ usage θ hθ acct .bandwidth ω ∈ DeliveredWithin hw) (hN : 0 < N)
-    (real : RealizesBandwidth G r) :
-    Sound (Game.draw (ΩW × BandwidthCoins N b h s × ΩS)) (r.accepts .bandwidth)
-      (fun ω => computation r ρ usage θ hθ acct .bandwidth ω ∈ DeliveredAtLeast F i j
-        ⌈((k * b : ℕ) : ℝ) - d.chip - ((∑ i, d.cap i * (r.win .bandwidth).len : ℕ) : ℝ) - ((G * b : ℕ) : ℝ) - lam⌉₊)
-      (ENNReal.ofReal ((((k - 1 : ℕ) : ℝ) / N) ^ s + (s : ℝ) / 2 ^ h +
-        (((d.rate .oracle * (r.win .bandwidth).len).choose k : ℕ) : ℝ) / 2 ^ lam)) :=
-  delivered_slot r ρ usage θ hθ acct chip mem cls hbm side F i j hw hserver hwin hlo hhi hsched hchip hfar hH
-    (ResourceAccounting.SecurityProofs.BandwidthOfAuditPerRun N b h s G k lam ι α ΩW ΩS d r hN real)
-
-end Bandwidth
 
 section Capacity
 

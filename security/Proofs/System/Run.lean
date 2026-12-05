@@ -417,7 +417,7 @@ theorem OnsitePousPooledSecure {L : Type*} {E : Type} [Fintype E] [DecidableEq L
       (hheld i j hij)).trans (hs i)⟩
 
 theorem OnsiteWipeSecure : Guarantees.OnsiteWipeSecure := by
-  intro L E _ _ α I F hw cert ω s y q b o Y covered memory network count N kc bl qp M Eg κ g prf adv δ hω hq hb
+  intro L E _ _ α I F hw cert ω s y q b o Y covered memory network count N kc bl qp M Eg κ g _ prf adv δ hω hq hb
     ho hY hreg hwipe hnet P
   refine (OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ DeliveredWithin hw) ω s y q b o Y
     (fun i j => wipe F i j (memory i j) s (Pous.StreamedWipe.bound N kc bl qp M Eg g + adv))
@@ -447,8 +447,8 @@ theorem OnsiteLogSecure : Guarantees.OnsiteLogSecure := by
     (fun a ha => ⟨ha.1, fun _ j => ha.2 j⟩) (fun _ h => h) (le_of_eq (Fin.sum_univ_one _))
 
 theorem OnsiteWipeLogSecure : Guarantees.OnsiteWipeLogSecure := by
-  intro α D A log t cuts I hw ω s y q b o Y memory network count N kc bl qp M Eg κ g prf adv δ hends hω hq hb ho hY
-    hwipe hnet P
+  intro α D A log t cuts I hw ω s y q b o Y memory network count N kc bl qp M Eg κ g _ prf adv δ hends hω hq hb ho
+    hY hwipe hnet P
   refine (OnsiteWipeSecure I (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors ω s y q
     b o Y _ (fun _ => memory) (fun _ => network) (fun _ => count) N kc bl qp M Eg κ g prf adv (fun _ => δ) hω hq hb
     ho (by rwa [one_mul]) (CoverageEnters D A log t cuts I hw hends)

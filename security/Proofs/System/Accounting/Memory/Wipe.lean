@@ -3,12 +3,14 @@ module
 public import Definitions.System.Accounting.Memory.Wipe
 public import Proofs.Pous.StreamedWipe.Bound
 public import Proofs.Core.Game.Basic
+public import Proofs.Core.Game.Flip
+public import Proofs.Model.Argument
 
 /-!
 # The wipe enforces what a server carries across it: the proof
 
 `WipeCarried` is the wipe game's bound (`PousStreamedWipe.streamed_wipe`) at each prover the run is the game
-against, averaged over the run's other coins.
+against, taken to the run by the wipe's tie (`Played`).
 -/
 
 @[expose] public section
@@ -18,14 +20,11 @@ namespace Slowdown.SecurityProofs
 open Verity Verity.Game Pous Slowdown.Security
 
 theorem WipeCarried : Guarantees.WipeCarried := by
-  intro L E _ α I F i j verdict s N k b q M Eg κ g prf adv h P
-  obtain ⟨Ξ, _, _, W, out, hrun, hW⟩ := h P
-  change Game.value (fun a => verdict a ∧ ¬ I.circuit P a ∈ CarriedAtMost F i j s) (I.run P) ≤ _
-  rw [hrun]
-  refine (avg_mono fun ξ => ?_).trans (avg_const _).le
-  have hwin : prCoin (fun x : (Bits q × (Fin k → Fin N)) × Bits κ =>
-      StreamedWipe.wipeDistinguisher (W ξ) (x.1, prf x.2)) ≤ StreamedWipe.bound N k b q M Eg g + adv :=
-    (PousStreamedWipe.streamed_wipe N k b q M Eg κ g prf (W ξ)).trans (add_le_add le_rfl (hW ξ).1)
-  exact (prCoin_mono fun x hx => ⟨((hW ξ).2 x).1 hx.1, ((hW ξ).2 x).2 hx.2⟩).trans hwin
+  intro L E _ α I F i j verdict s N k b q M Eg κ g _ prf adv h
+  refine Verity.SecurityProofs.Played I _ _ _ _ _ (fun W x => ¬ StreamedWipe.Keeps W x.1.1 (prf x.2) x.1.2) _ h
+    (fun W hW => ?_) fun W x _ hgood C hC => by_contra fun hn => hgood (hC hn)
+  refine (Game.prob_flip _ _).trans_le ((prCoin_mono fun x hx => ?_).trans
+    ((PousStreamedWipe.streamed_wipe N k b q M Eg κ g prf W).trans (add_le_add le_rfl hW)))
+  exact ⟨hx.1, not_not.1 hx.2⟩
 
 end Slowdown.SecurityProofs
