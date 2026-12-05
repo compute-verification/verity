@@ -19,10 +19,10 @@ The count's amount is an upper bound: during a window the links deliver to its s
   from the network attester's program.
 
 An attester sees its own links. `countOn` is the attester whose record is the bits delivered on the links with an
-end at one of its leaves (`Computation.observed`), and `CoveredCount` is what registration's coverage gives: on a
-hardware whose every link across a server's boundary has an end at an attester's leaf (`Covered`, which
-registration's check of the log gives of the developer's hardware on site), a computation within the links is
-delivered no more than the attester's links deliver, so `countOn`'s record bounds what entered.
+end at one of its leaves (`Computation.observed`), and `CoveredCount` is what the attesters' coverage gives: on a
+hardware whose every link across a server's boundary has an end at an attester's leaf (`Covered`, which the check
+of the hardware description gives of the developer's hardware on site, `Coverage`), a computation within the links
+is delivered no more than the attester's links deliver, so `countOn`'s record bounds what entered.
 -/
 
 @[expose] public section

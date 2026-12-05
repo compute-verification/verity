@@ -11,7 +11,7 @@ blocks of a `(c, k)`-partition (`InferenceOnly.CompliesAtMost`, `Partition.IsCK`
 each proof block of `d` lies inside (`CompliesNested`), as the registered compiler's inference blocks
 (`RegisteredCircuit.𝓘`) are. The check reads `d` alone and has no error.
 
-What ties `d` to the computation is a set the proof layer enforces (`Definitions.System.Proof`), `DeclaredBut F d
+What ties `d` to the computation is a set the proof layer enforces (`Definitions.System.Proof.Spot`), `DeclaredBut F d
 B`: the computation's declared gates are gates of `d`, computed as `d` has them but for at most `B` of `d`'s proof
 blocks (`DeclaredOutside` at some `B` of them). A sampled proof of the proof blocks gives no more than that at any
 `B`, and `B = 0` is a proof of every block.

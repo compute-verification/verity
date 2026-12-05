@@ -1,6 +1,6 @@
 module
 
-public import Definitions.System.Accounting.Wipe
+public import Definitions.System.Accounting.Memory.Wipe
 public import Proofs.Pous.StreamedWipe.Bound
 public import Proofs.Core.Game.Basic
 

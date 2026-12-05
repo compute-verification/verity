@@ -13,6 +13,8 @@ hardware, and is what one subprotocol's guarantee concludes of an accepted run's
 
 Two more are about the registered inputs, which a block reads freely: bits of them held (`RegisteredHeldAtLeast`),
 and the bits outside them a server carries across a cut (`CarriedAtMost`), which is what a memory wipe leaves.
+Each of the two has a form at all but `m` of the frame's windows (`RegisteredHeldAtLeastBut`, `CarriedAtMostBut`),
+which is what an audit pooled over the windows establishes.
 -/
 
 @[expose] public section
@@ -56,5 +58,22 @@ def WorkAtLeast (x_w : ℕ) : Set (Computation L E) :=
   {M | x_w ≤ M.run.A.work M.usage.π (M.window F i j ∩ M.declared)}
 
 end Clauses
+
+section Pooled
+
+variable [DecidableEq L] (F : Frame L)
+
+/-- **Memory's amount at the registered inputs, at all but `m` windows**: at each window of the frame but at most
+`m`, the window's server holds at least `x_s` bits of the registered inputs at the cut that opens it. -/
+def RegisteredHeldAtLeastBut (x_s m : ℕ) : Set (Computation L E) :=
+  {M | ∃ bad : Finset (Fin F.n × Fin F.cuts.J), bad.card ≤ m ∧
+    ∀ i j, (i, j) ∉ bad → M ∈ RegisteredHeldAtLeast F i j x_s}
+
+/-- **What the servers carry in, at all but `m` windows**: at each window of the frame but at most `m`, across the
+cut that opens it the window's server carries at most `s` bits outside the registered inputs. -/
+def CarriedAtMostBut (s m : ℕ) : Set (Computation L E) :=
+  {M | ∃ bad : Finset (Fin F.n × Fin F.cuts.J), bad.card ≤ m ∧ ∀ i j, (i, j) ∉ bad → M ∈ CarriedAtMost F i j s}
+
+end Pooled
 
 end Slowdown.Security

@@ -5,12 +5,16 @@ public import Proofs.Model.Argument
 public import Proofs.Model.Circuits
 public import Proofs.Model.Resources
 public import Proofs.Model.Witness
-public import Proofs.System.Policy
-public import Proofs.System.Proof
-public import Proofs.System.Accounting.Compute
-public import Proofs.System.Accounting.Memory
-public import Proofs.System.Accounting.Network
-public import Proofs.System.Accounting.Wipe
+public import Proofs.System.Proof.Spot
+public import Proofs.System.Proof.Recursion
+public import Proofs.System.Proof.Flock
+public import Proofs.System.Accounting.Network.Count
+public import Proofs.System.Accounting.Network.Coverage
+public import Proofs.System.Accounting.Compute.Pouw
+public import Proofs.System.Accounting.Memory.Pous
+public import Proofs.System.Accounting.Memory.Poub
+public import Proofs.System.Accounting.Memory.Wipe
+public import Proofs.System.Policy.InferenceOnly
 public import Proofs.System.Registration
 
 /-!
@@ -23,26 +27,33 @@ what a training circuit needs is `TrainingNeedsWork`.
 
 `OnsiteNoTraining` is the argument at each window's two subprotocols at their thresholds, each threshold's set the
 feasible computations' bound, with what a training circuit needs outside the registered inputs as its exclusion
-(`TrainingNeedsReads`).
+(`TrainingNeedsReads`). `OnsitePooledNoTraining` is the argument at memory's one subprotocol and each window's
+count: the windows it accounts for are blocks (`ReadsAccountedBut`), the gates of the others, each at most what its
+server computes in the window (`window_card_le`), are in none, and `BlocksBounded` excludes the training circuit.
 
 `RemoteSecure` is `RemoteNoTraining` at the proof layer's narrowing (`ProofsDeclared`) and PoUW's at each window
 (`ComputeWorkRun`), and `RemoteReleaseSecure` the same at the proof layer's narrowing behind the release
 (`ReleaseDeclared`); `RemoteFlockSecure` is that at Flock's session, whose knowledge error Flock's own theorem gives
-(`flock_batched_knowledgeSound`).
+(`flock_batched_knowledgeSound`), and `RemoteFlockPearlCSecure` that with each window's audit Pearl-C's, whose error
+the gap property per coin gives (`computeAudited_of_pearlC`). `RemoteRegisteredSecure` is `RegisteredFirst` at
+`RemoteSecure` at each registration.
 
 `OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`registeredHeld`: `MemoryRegisteredRun` where a tick
 of the run comes before the window's cut, the premise at a cut at tick 0), which with the hardware's memory bounds
-what the server carries (`MemoryAccounted`), and at registration with the attester's count on its links
-(`attested`), whose sets together bound what entered (`attested_delivered`). `OnsiteWipeSecure` is
-`OnsiteNoTraining` at the wipe's narrowing at each window (`WipeCarried`), whose set is the bound itself, and the
-same registration and count. `OnsiteLogSecure` and `OnsiteWipeLogSecure` are those two at the frame of one server,
-with registration's narrowing the log's (`RegistrationEnters`).
+what the server carries (`MemoryAccounted`), and at the attesters' coverage with the attester's count on its links
+(`attested`), whose sets together bound what entered (`attested_delivered`). `OnsitePousSecure` is `OnsiteSecure`
+with each window's capacity audit PoUS's period, whose error PoUS's own theorem gives under P2's security in the
+ring model (`registeredAudited_of_pous`). `OnsitePousPooledSecure` is `OnsitePooledNoTraining` at PoUS's audits
+over a period (`PousPooledRun`), whose error is one for the period, and the same coverage and count.
+`OnsiteWipeSecure` is `OnsiteNoTraining` at the wipe's narrowing at each window (`WipeCarried`), whose set is the
+bound itself, and the same coverage and count. `OnsiteLogSecure` and `OnsiteWipeLogSecure` are `OnsiteSecure` and
+`OnsiteWipeSecure` at the frame of one server, with the coverage's narrowing the log's (`CoverageEnters`).
 
 The premises of each hold together at a run of no coin whose circuit is feasible: `RemoteNoTraining`'s at the toy
 matmul's run, declared and computed gate for gate (`RemoteNoTraining_honest`), and `OnsiteNoTraining`'s at the
 model's witness run (`OnsiteNoTraining_honest`), where the server's memory bounds what it carries
 (`MemoryAccounted`) and its link what is delivered (`Limits`). The two deployments' own witnesses are
-`Proofs.System.Witness`.
+`Proofs.System.Run.Witness`.
 -/
 
 @[expose] public section
@@ -128,6 +139,42 @@ theorem OnsiteNoTraining : Guarantees.OnsiteNoTraining := by
   · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
     exact (ha w.1 w.2).2
 
+theorem OnsitePooledNoTraining : Guarantees.OnsitePooledNoTraining := by
+  classical
+  intro L E _ α I F hw H f ω s y m W q b o Y memory network count hOn hω hq hb ho hW hY hH hmem hmsub hnet hnsub P
+  let tn : Fin F.n × Fin F.cuts.J → Narrowing α (Computation L E) := fun w =>
+    (network w.1 w.2).threshold (fun a => count w.1 w.2 a ≤ y)
+      {M | M ∈ H → M ∈ (F.delivered w.1 w.2).OutsideAtMost Computation.registered y}
+  let ps : List (Narrowing α (Computation L E)) := memory :: Finset.univ.toList.map tn
+  have htn : ∀ w, tn w ∈ ps := fun w =>
+    List.mem_cons_of_mem _ (List.mem_map.2 ⟨w, Finset.mem_toList.2 (Finset.mem_univ w), rfl⟩)
+  have henf : ∀ p ∈ ps, p.Enforces I := by
+    intro p hp
+    rcases List.mem_cons.1 hp with rfl | hp
+    · exact hmem
+    · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
+      exact Verity.SecurityProofs.Thresholded I (network w.1 w.2) _ _ (hnet w.1 w.2) fun a ha M hM hM' =>
+        (hnsub w.1 w.2 a ⟨hM', hM⟩).trans ha
+  have herr : (Narrowing.all ps).error = memory.error + ∑ i, ∑ j, (network i j).error := by
+    change ((memory :: Finset.univ.toList.map tn).map (·.error)).sum = _
+    rw [List.map_cons, List.sum_cons, List.map_map, Finset.sum_map_toList, Fintype.sum_prod_type]
+    simp [tn, Narrowing.threshold]
+  have hex : ∀ a, ∀ M ∈ (Narrowing.all ps).enforced a, M ∈ H → M ∉ TrainingCircuit F (s + y) ω q b o Y :=
+    fun a M hM hM' hT => by
+    obtain ⟨⟨⟨⟨hC, hB⟩, hWk⟩, hPr⟩, hf⟩ := hH hM'
+    obtain ⟨bad, hbad, hc⟩ := hmsub a ⟨hM', hM memory List.mem_cons_self⟩
+    exact BlocksBounded F _ _ f (m * W) ω q b o Y hω hq hb ho hY M
+      (inBlocks_mono F (Nat.mul_le_mul_right W hbad) (ReadsAccountedBut F hw s y W bad M hC hB hc
+        (fun i j _ => hM _ (htn (i, j)) hM') fun i j _ => (window_card_le F hw hOn hWk hPr i j).trans (hW i j)))
+      hf hT
+  refine (Verity.SecurityProofs.Argument I (Narrowing.all ps) H
+    (fun _ => TrainingCircuit F (s + y) ω q b o Y) (Verity.SecurityProofs.Composed I ps henf) hex P).mono
+    (fun a ha p hp => ?_) (fun _ h => h) herr.le
+  rcases List.mem_cons.1 hp with rfl | hp
+  · exact ha.1
+  · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
+    exact ha.2 w.1 w.2
+
 theorem RemoteSecure : Guarantees.RemoteSecure := by
   intro L E _ α I F hw d D Reg session A view c k n f ω B x_w q b o Y εks εbind work amount ε hOn hω hq hb ho hY hks
     hbind htie haud P
@@ -135,6 +182,18 @@ theorem RemoteSecure : Guarantees.RemoteSecure := by
     (fun i j => ⟨work i j, fun a => WorkAtLeast F i j (amount i j a), ENNReal.ofReal (ε i j)⟩) amount hOn hω hq hb
     ho hY (ProofsDeclared I F d D Reg session A view B εks εbind hks hbind htie) (fun _ => subset_rfl)
     (fun i j => ComputeWorkRun I F i j (work i j) (amount i j) (ε i j) (haud i j)) (fun _ _ _ => subset_rfl) P
+
+theorem RemoteRegisteredSecure : Guarantees.RemoteRegisteredSecure := by
+  intro L E _ α Θ I ok F hw d D Reg session A view c k n f ω B x_w q b o Y μ εks εbind work amount ε hOn hω hq hb ho
+    hY h
+  exact Verity.SecurityProofs.RegisteredFirst I ok
+    (fun θ => ⟨fun a => ((view θ a).1 = true ∧ CompliesNested c k n (d θ)) ∧
+        ∀ i j, work i j a ∧ x_w i j ≤ amount i j a,
+      fun _ => {M | M ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f → M ∉ TrainingCircuit F k ω q b o Y},
+      (D θ).miss (B + 1) + εks + εbind + ∑ i, ∑ j, ENNReal.ofReal (ε i j)⟩) _
+    (fun θ hθ => RemoteSecure (I θ) F hw (d θ) (D θ) (Reg θ) (session θ) (A θ) (view θ) c k n f ω B x_w q b o Y εks
+      εbind work amount ε hOn hω hq hb ho hY (h θ hθ).2.1 (h θ hθ).2.2.1 (h θ hθ).2.2.2.1 (h θ hθ).2.2.2.2)
+    (fun θ hθ => add_le_add_left (add_le_add_left (add_le_add_left (h θ hθ).1 _) _) _)
 
 theorem RemoteReleaseSecure : Guarantees.RemoteReleaseSecure := by
   intro L E _ α I F hw d D Reg session A view c k n f ω B x_w q b o Y εks εbind κ release work amount ε hOn hω hq hb
@@ -182,41 +241,90 @@ theorem RemoteFlockSecure {L : Type*} {E : Type} [DecidableEq L] {α : Type}
     ho hY (fun R τ tgt => (P.flock_batched_knowledgeSound H enc plan tab decode Xc hK hlow R τ tgt).trans (hks R τ))
     hbind htie hrel haud Q
 
-/-- Registration and the attester's count at window `(i, j)`, run together. -/
-noncomputable abbrev attested {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n)
-    (j : Fin F.cuts.J) (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (registered accept : α → Prop)
-    (y : α → ℕ) (δ : ENNReal) : Narrowing α (Computation L E) :=
-  Narrowing.all [registration F hw cert registered, countOn F i j hw cert accept y δ]
+open Spot.Sampling Spot.Sampling.Partition FlockSoundness InferenceOnly ResourceAccounting in
+/-- **The remote deployment at Flock and Pearl-C, behind a release: an accepted run is no training circuit.**
+`RemoteFlockSecure` with each window's audit Pearl-C's: on a cost model `CM` of nonnegative cost with the gap
+property per coin at gap `g` and failure `δ`, window `(i, j)`'s audit has `t i j` tickets weighted by `w i j` on a
+workload `U i j` in the domain whose reference work is `κw (w i j)`, and the run is Pearl-C's audit of the machines
+at the window (`PearlCAudited`) at the certificate `(1 − g) (1 − ε_s) ∑ W_ref` and `qo i j` oracle queries, at most
+`2^64`. Each audit's error is Pearl-C's own, in place of a per-run guarantee taken as a premise: for every program
+the verifier accepts at `release` while the program's circuit is feasible and a training circuit of more than `Y`
+MACs with probability at most `κ + miss(B + 1) + εks + εbind + ∑ ((1 − ε_s)^t + δ(qo, N))`. -/
+theorem RemoteFlockPearlCSecure {L : Type*} {E : Type} [DecidableEq L] {α : Type}
+    (I : Interaction.{_, v} α (Computation L E)) (F : Frame L) (hw : ResourceAccounting.Hardware L E)
+    (d : RegisteredCircuit) {C : Verity.Boolean.Circuit} (P : Partition C d.m) {Reg Dg : Type} [Inhabited Dg]
+    (H : List UInt8 → Dg) (enc : Merkle.Enc (List FlockLevel3.GF128) Dg) {mPts : ℕ}
+    (plan : Finset (Fin d.m) → Reg → List (TabSpec mPts))
+    (tab : (S : Finset (Fin d.m)) → (R : Reg) → Fin d.m → Fin (plan S R).length) (D : SamplingDesign d.m)
+    (decode : DecoderB (C := C) (Reg := Reg) plan tab)
+    (Xc : (R : Reg) → Cont D Reg (batchedSession H enc plan) R → (Fin C.N → Bool)) {Kr : ℕ} (hK : 1 ≤ Kr)
+    (hlow : P.LoweringSoundB plan tab decode) (view : α → Bool × Finset (Fin d.m)) (c k n f ω B : ℕ)
+    (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ) (εks εbind κ : ENNReal) (release : α → Prop)
+    (work : Fin F.n → Fin F.cuts.J → α → Prop) (amount : Fin F.n → Fin F.cuts.J → α → ℕ)
+    {Qo Ro So : Type} [Fintype Qo] [DecidableEq Qo] [Fintype Ro] [Fintype So]
+    (CM : Pouw.PearlC.CostModel Qo Ro So)
+    (hnn : ∀ (prog : CM.Prog) (Ho : Qo → Ro) (U : Pouw.PearlC.Workload) (act : ℕ → Pouw.PearlC.Codes)
+      (σ : Pouw.PearlC.State) (s : So), 0 ≤ CM.cost prog Ho U act σ s)
+    (prot : Pouw.PearlC.Protocol Qo Ro So) (Dom : Pouw.PearlC.Layout → Prop) (g : ℝ) (δ : ℕ → ℕ → ℝ) (hg : g < 1)
+    (hG : Pouw.PearlC.GGapPerCoin CM prot Dom g δ) (U : Fin F.n → Fin F.cuts.J → Pouw.PearlC.Workload)
+    (hU : ∀ i j, (U i j).InDomain prot Dom) (w : Fin F.n → Fin F.cuts.J → ℕ → ℕ) (κw : ℝ) (hκ : 0 ≤ κw)
+    (hw' : ∀ i j, ∀ u < (U i j).layout.N, prot.Wref (U i j).layout u = κw * w i j u)
+    (t : Fin F.n → Fin F.cuts.J → ℕ) (εs : ℝ) (hεs : εs ≤ 1)
+    [∀ i j, Nonempty (PearlCCoins Qo Ro So (U i j) (w i j) (t i j))] (qo : Fin F.n → Fin F.cuts.J → ℕ)
+    (hqo : ∀ i j, qo i j ≤ 2 ^ 64) (hOn : F.On hw) (hω : 0 < ω) (hq : 0 < q) (hb : 0 < b) (ho : 0 ≤ o)
+    (hY : macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y)
+    (hks : ∀ R τ, ksAvgB (L := D) H enc plan Kr R τ ≤ εks)
+    (hbind : (P.analysisB H enc plan tab decode Xc Kr hlow).BindSound fun _ _ => εbind)
+    (htie : CommittedComputed I F d (P.analysisB H enc plan tab decode Xc Kr hlow) view)
+    (hrel : ∀ Q, Sound (I.run Q) release (fun a => (view a).1 = true) κ)
+    (haud : ∀ i j, PearlCAudited I F i j CM prot (U i j) (w i j) (t i j) (work i j) (amount i j)
+      ((1 - g) * (1 - εs) * ∑ u ∈ Finset.range (U i j).layout.N, prot.Wref (U i j).layout u) (qo i j))
+    (Q : I.Program) :
+    Sound (I.run Q)
+      (fun a => (release a ∧ CompliesNested c k n d) ∧ ∀ i j, work i j a ∧ x_w i j ≤ amount i j a)
+      (fun a => I.circuit Q a ∈ WorkWithin hw ∩ Priced ∩ FanInAtMost f →
+        I.circuit Q a ∉ TrainingCircuit F k ω q b o Y)
+      (κ + (D.miss (B + 1) + εks + εbind) +
+        ∑ i, ∑ j, ENNReal.ofReal ((1 - εs) ^ t i j + δ (qo i j) (U i j).layout.N)) :=
+  RemoteFlockSecure I F hw d P H enc plan tab D decode Xc hK hlow view c k n f ω B x_w q b o Y εks εbind κ release
+    work amount (fun i j => (1 - εs) ^ t i j + δ (qo i j) (U i j).layout.N) hOn hω hq hb ho hY hks hbind htie hrel
+    (fun i j => computeAudited_of_pearlC hnn hg hG (hU i j) hκ (hw' i j) hεs (hqo i j) (haud i j)) Q
 
-/-- A computation within the links, in registration's set and the count's, is delivered at most the record. -/
+/-- The attesters' coverage and the attester's count at window `(i, j)`, run together. -/
+noncomputable abbrev attested {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n)
+    (j : Fin F.cuts.J) (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (covered accept : α → Prop)
+    (y : α → ℕ) (δ : ENNReal) : Narrowing α (Computation L E) :=
+  Narrowing.all [coverage F hw cert covered, countOn F i j hw cert accept y δ]
+
+/-- A computation within the links, in the coverage's set and the count's, is delivered at most the record. -/
 theorem attested_delivered {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
-    (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (registered accept : α → Prop) (y : α → ℕ)
+    (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (covered accept : α → Prop) (y : α → ℕ)
     (δ : ENNReal) (a : α) {M : Computation L E} (hM : M ∈ DeliveredWithin hw)
-    (h : M ∈ (attested F i j hw cert registered accept y δ).enforced a) :
+    (h : M ∈ (attested F i j hw cert covered accept y δ).enforced a) :
     M ∈ (F.delivered i j).OutsideAtMost Computation.registered (y a) :=
   atMost_subset_outsideAtMost _ _ _ ((deliveredAtMost_eq F i j (y a)).subset
     ((h _ List.mem_cons_self hM i j).trans (le_of_eq (h _ (List.mem_cons_of_mem _ List.mem_cons_self)))))
 
 theorem attested_error {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
-    (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (registered accept : α → Prop) (y : α → ℕ)
-    (δ : ENNReal) : (attested F i j hw cert registered accept y δ).error = δ := by
-  simp [attested, Narrowing.all, registration, countOn, Narrowing.attester]
+    (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (covered accept : α → Prop) (y : α → ℕ)
+    (δ : ENNReal) : (attested F i j hw cert covered accept y δ).error = δ := by
+  simp [attested, Narrowing.all, coverage, countOn, Narrowing.attester]
 
 theorem attested_verdict {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
-    (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (registered accept : α → Prop) (y : α → ℕ)
-    (δ : ENNReal) (a : α) (hr : registered a) (ha : accept a) :
-    (attested F i j hw cert registered accept y δ).verdict a := fun p hp => by
+    (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (covered accept : α → Prop) (y : α → ℕ)
+    (δ : ENNReal) (a : α) (hr : covered a) (ha : accept a) :
+    (attested F i j hw cert covered accept y δ).verdict a := fun p hp => by
   rcases List.mem_cons.1 hp with rfl | hp
   · exact hr
   · rw [List.mem_singleton.1 hp]
     exact ha
 
 theorem OnsiteSecure : Guarantees.OnsiteSecure := by
-  intro L E _ _ α I F hw cert ω s y q b o Y registered memory network held count ε δ hOn hω hq hb ho hY hreg hmem
+  intro L E _ _ α I F hw cert ω s y q b o Y covered memory network held count ε δ hOn hω hq hb ho hY hreg hmem
     hnet P
   refine (OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw) ω s y q b o Y
     (fun i j => registeredHeld F i j (memory i j) (held i j) (ENNReal.ofReal (ε i j)))
-    (fun i j => attested F i j hw cert registered (network i j) (count i j) (δ i j))
+    (fun i j => attested F i j hw cert covered (network i j) (count i j) (δ i j))
     (fun i j a => hw.M (F.server i) - held i j a) count hω hq hb ho hY (fun _ hM => hM.1.1)
     (fun i j => (Nat.eq_zero_or_pos (F.cuts.τ j.castSucc)).elim (hmem i j).2 fun h =>
       MemoryRegisteredRun I F i j (memory i j) (held i j) (ε i j) ((hmem i j).1 h))
@@ -226,20 +334,92 @@ theorem OnsiteSecure : Guarantees.OnsiteSecure := by
       · exact hreg
       · rw [List.mem_singleton.1 hp]
         exact hnet i j)
-    (fun i j a M hM => attested_delivered F i j hw cert registered (network i j) (count i j) (δ i j) a hM.1.2
+    (fun i j a M hM => attested_delivered F i j hw cert covered (network i j) (count i j) (δ i j) a hM.1.2
       hM.2) P).mono
-    (fun a ha i j => ⟨(ha.2 i j).1, attested_verdict F i j hw cert registered (network i j) (count i j) (δ i j) a
+    (fun a ha i j => ⟨(ha.2 i j).1, attested_verdict F i j hw cert covered (network i j) (count i j) (δ i j) a
       ha.1 (ha.2 i j).2.1, (ha.2 i j).2.2⟩) (fun _ h => h)
     (le_of_eq (Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by
       rw [attested_error]
       rfl))
 
+open scoped ENNReal in
+/-- **The on-site deployment at PoUS: an accepted run is no training circuit.** `OnsiteSecure` with each window's
+audit PoUS's period: under P2's security in the ring model at `(D, K, R)`, at the cut that opens each window the
+registered inputs held are PoUS's audit of the machines (`PousRegisteredHeldAudited`). Each audit's error is PoUS's
+own, in place of a per-run guarantee taken as a premise: for every program the verifier accepts while the program's
+circuit is feasible and a `(s + y, q, ω, b)`-training circuit of more than `Y` MACs with probability at most
+`∑ (δ_PoUS + ε_max + δ i j)`. -/
+theorem OnsitePousSecure {L : Type*} {E : Type} [Fintype E] [DecidableEq L] {α : Type}
+    (I : Interaction.{_, v} α (Computation L E)) (F : Frame L) (hw : ResourceAccounting.Hardware L E)
+    (cert : Finset L) (ω s y : ℕ) (q b o Y : ℝ) (covered : α → Prop)
+    (memory network : Fin F.n → Fin F.cuts.J → α → Prop) (held count : Fin F.n → Fin F.cuts.J → α → ℕ)
+    (δ : Fin F.n → Fin F.cuts.J → ℝ≥0∞) (D K R : ℕ) (hP : Pous.P2.Assumptions.P2RingAuditSecure D K R)
+    (hOn : F.On hw) (hω : 0 < ω) (hq : 0 < q) (hb : 0 < b) (ho : 0 ≤ o)
+    (hY : macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y) (hreg : (coverage F hw cert covered).Enforces I)
+    (hmem : ∀ i j, PousRegisteredHeldAudited I F i j D K R (memory i j) (held i j))
+    (hnet : ∀ i j, (countOn F i j hw cert (network i j) (count i j) (δ i j)).Enforces I) (P : I.Program) :
+    Sound (I.run P)
+      (fun a => covered a ∧
+        ∀ i j, (memory i j a ∧ hw.M (F.server i) - held i j a ≤ s) ∧ network i j a ∧ count i j a ≤ y)
+      (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw →
+        I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
+      (∑ i, ∑ j, (ENNReal.ofReal ((Pous.Params.δ : ℝ) + Pous.Params.εMax.toReal) + δ i j)) :=
+  OnsiteSecure I F hw cert ω s y q b o Y covered memory network held count
+    (fun _ _ => (Pous.Params.δ : ℝ) + Pous.Params.εMax.toReal) δ hOn hω hq hb ho hY hreg
+    (fun i j => ⟨fun h => registeredAudited_of_pous hP ((hmem i j).1 h), (hmem i j).2⟩) hnet P
+
+open scoped ENNReal in
+/-- **The on-site deployment at PoUS over a period: an accepted run is no training circuit.** The subprotocols
+are PoUS's audits over a period of `U` sessions (`PousPooledAudited`), session `u` at the cut that opens window
+`w u`, and at each window the network attester, with the attesters' coverage of the wires. Under P2's security in
+the ring model at `(D, K, R)`, with `M` meeting the count at `δ'` (`CountMeets`), the server's memory less the
+certificate at most `s` and each window's gates at most `W`: for every program the verifier accepts, each count at
+most `y`, while the program's circuit is feasible, within the compute rate, every computed gate using a unit and
+reading at most `f` gates, and is a `(s + y, q, ω, b)`-training circuit of more than `Y` MACs, with probability at
+most `δ' + ∑ δ i j`. PoUS's error is `δ'`, once for the period; the windows no session audits and `M − 1` more are
+charged whole, `W` gates each, in `Y`. -/
+theorem OnsitePousPooledSecure {L : Type*} {E : Type} [Fintype E] [DecidableEq L] {α : Type}
+    (I : Interaction.{_, v} α (Computation L E)) (F : Frame L) (hw : ResourceAccounting.Hardware L E)
+    (cert : Finset L) (f ω s y W : ℕ) (q b o Y : ℝ) (covered memory : α → Prop)
+    (network : Fin F.n → Fin F.cuts.J → α → Prop) (count : Fin F.n → Fin F.cuts.J → α → ℕ)
+    (δ : Fin F.n → Fin F.cuts.J → ℝ≥0∞) (D K R U M : ℕ) (w : Fin U → Fin F.n × Fin F.cuts.J) (S δ' z : ℝ)
+    (hP : Pous.P2.Assumptions.P2RingAuditSecure D K R) (hOn : F.On hw) (hω : 0 < ω) (hq : 0 < q) (hb : 0 < b)
+    (ho : 0 ≤ o) (hW : ∀ i j, hw.compute (F.server i) * F.len j ≤ W) (hs : ∀ i, hw.M (F.server i) - ⌈S⌉₊ ≤ s)
+    (hz : 1 < z) (hδ' : 0 < δ') (hM : Pous.Period.CountMeets U M δ' z)
+    (hY : macBound (F.n * F.cuts.J) (s + y) ω q b o (unaccountedMacs (F.n * F.cuts.J) (s + y) f
+      (((Finset.univ \ Finset.univ.image w).card + (M - 1)) * W) ω q b) ≤ Y)
+    (hreg : (coverage F hw cert covered).Enforces I) (hmem : PousPooledAudited I F D K R U w S memory)
+    (hnet : ∀ i j, (countOn F i j hw cert (network i j) (count i j) (δ i j)).Enforces I) (P : I.Program) :
+    Sound (I.run P) (fun a => covered a ∧ memory a ∧ ∀ i j, network i j a ∧ count i j a ≤ y)
+      (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw ∩ WorkWithin hw ∩ Priced ∩
+          FanInAtMost f → I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
+      (ENNReal.ofReal δ' + ∑ i, ∑ j, δ i j) := by
+  refine (OnsitePooledNoTraining I F hw
+    (Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw ∩ WorkWithin hw ∩ Priced ∩ FanInAtMost f) f ω s y _ W
+    q b o Y ⟨memory, fun _ => RegisteredHeldAtLeastBut F ⌈S⌉₊ _, ENNReal.ofReal δ'⟩
+    (fun i j => attested F i j hw cert covered (network i j) (count i j) (δ i j)) count hOn hω hq hb ho hW hY
+    (fun _ hM => ⟨⟨⟨hM.1.1.1.1.1, hM.1.1.2⟩, hM.1.2⟩, hM.2⟩)
+    (PousPooledRun I F D K R U M w S δ' z memory hP hz hδ' hM hmem) (fun a M hM => ?_)
+    (fun i j => Verity.SecurityProofs.Composed I _ fun p hp => by
+      rcases List.mem_cons.1 hp with rfl | hp
+      · exact hreg
+      · rw [List.mem_singleton.1 hp]
+        exact hnet i j)
+    (fun i j a M hM => attested_delivered F i j hw cert covered (network i j) (count i j) (δ i j) a
+      hM.1.1.1.1.2 hM.2) P).mono
+    (fun a ha => ⟨ha.2.1, fun i j => ⟨attested_verdict F i j hw cert covered (network i j) (count i j) (δ i j) a
+      ha.1 (ha.2.2 i j).1, (ha.2.2 i j).2⟩⟩) (fun _ h => h) (le_of_eq (by simp only [attested_error]))
+  obtain ⟨bad, hbad, hheld⟩ := hM.2
+  exact ⟨bad, hbad, fun i j hij =>
+    (show M.carries F i j M.registeredᶜ ≤ _ from MemoryAccounted F hw i j ⌈S⌉₊ hOn M hM.1.1.1.1.1.2
+      (hheld i j hij)).trans (hs i)⟩
+
 theorem OnsiteWipeSecure : Guarantees.OnsiteWipeSecure := by
-  intro L E _ _ α I F hw cert ω s y q b o Y registered memory network count N kc bl qp M Eg κ g prf adv δ hω hq hb
+  intro L E _ _ α I F hw cert ω s y q b o Y covered memory network count N kc bl qp M Eg κ g prf adv δ hω hq hb
     ho hY hreg hwipe hnet P
   refine (OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ DeliveredWithin hw) ω s y q b o Y
     (fun i j => wipe F i j (memory i j) s (Pous.StreamedWipe.bound N kc bl qp M Eg g + adv))
-    (fun i j => attested F i j hw cert registered (network i j) (count i j) (δ i j)) (fun _ _ _ => s) count hω hq
+    (fun i j => attested F i j hw cert covered (network i j) (count i j) (δ i j)) (fun _ _ _ => s) count hω hq
     hb ho hY (fun _ hM => hM.1)
     (fun i j => WipeCarried I F i j (memory i j) s N kc bl qp M Eg κ g prf adv (hwipe i j))
     (fun _ _ _ _ hM => hM.2)
@@ -248,9 +428,9 @@ theorem OnsiteWipeSecure : Guarantees.OnsiteWipeSecure := by
       · exact hreg
       · rw [List.mem_singleton.1 hp]
         exact hnet i j)
-    (fun i j a M hM => attested_delivered F i j hw cert registered (network i j) (count i j) (δ i j) a hM.1.2
+    (fun i j a M hM => attested_delivered F i j hw cert covered (network i j) (count i j) (δ i j) a hM.1.2
       hM.2) P).mono
-    (fun a ha i j => ⟨⟨(ha.2 i j).1, le_rfl⟩, attested_verdict F i j hw cert registered (network i j) (count i j)
+    (fun a ha i j => ⟨⟨(ha.2 i j).1, le_rfl⟩, attested_verdict F i j hw cert covered (network i j) (count i j)
       (δ i j) a ha.1 (ha.2 i j).2.1, (ha.2 i j).2.2⟩) (fun _ h => h)
     (le_of_eq (Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by
       rw [attested_error]
@@ -260,7 +440,7 @@ theorem OnsiteLogSecure : Guarantees.OnsiteLogSecure := by
   intro α D A log t cuts I hw ω s y q b o Y memory network held count ε δ hends hunit hω hq hb ho hY hmem hnet P
   refine (OnsiteSecure I (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors ω s y q b o
     Y _ (fun _ => memory) (fun _ => network) (fun _ => held) (fun _ => count) (fun _ => ε) (fun _ => δ)
-    (fun _ => hunit) hω hq hb ho (by rwa [one_mul]) (RegistrationEnters D A log t cuts I hw hends)
+    (fun _ => hunit) hω hq hb ho (by rwa [one_mul]) (CoverageEnters D A log t cuts I hw hends)
     (fun i j => by rw [Fin.eq_zero i]; exact hmem j) (fun i j => by rw [Fin.eq_zero i]; exact hnet j) P).mono
     (fun a ha => ⟨ha.1, fun _ j => ha.2 j⟩) (fun _ h => h) (le_of_eq (Fin.sum_univ_one _))
 
@@ -269,7 +449,7 @@ theorem OnsiteWipeLogSecure : Guarantees.OnsiteWipeLogSecure := by
     hwipe hnet P
   refine (OnsiteWipeSecure I (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors ω s y q
     b o Y _ (fun _ => memory) (fun _ => network) (fun _ => count) N kc bl qp M Eg κ g prf adv (fun _ => δ) hω hq hb
-    ho (by rwa [one_mul]) (RegistrationEnters D A log t cuts I hw hends)
+    ho (by rwa [one_mul]) (CoverageEnters D A log t cuts I hw hends)
     (fun i j => by rw [Fin.eq_zero i]; exact hwipe j) (fun i j => by rw [Fin.eq_zero i]; exact hnet j) P).mono
     (fun a ha => ⟨ha.1, fun _ j => ha.2 j⟩) (fun _ h => h) (le_of_eq (Fin.sum_univ_one _))
 

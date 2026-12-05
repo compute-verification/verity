@@ -2,8 +2,8 @@ module
 
 public import Properties.Verity.Game
 public import Properties.Remote
-public import Proofs.System.Policy
-public import Proofs.System.Verdict
+public import Proofs.System.Policy.InferenceOnly
+public import Proofs.System.Run.Verdict
 
 /-!
 # A composite's compiled verifier enforces its subprotocols' sets

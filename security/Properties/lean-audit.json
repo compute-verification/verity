@@ -123,7 +123,8 @@
   "Properties.Certifier.JointBridge.WorkOfCreditedWords",
   "Properties.Certifier.JointBridge.ServiceSoundOfSessions",
   "Properties.Registration.Premises",
-  "Properties.Spot.PortsHeld"
+  "Properties.Spot.PortsHeld",
+  "Properties.System.Accounting.Memory.Pous"
  ],
  "proved_in": ["../Proofs"],
  "assumptions_module": ["Definitions.Assumptions", "Properties.Assumptions"],
@@ -2904,6 +2905,11 @@
    "imports": ["Spot", "Properties.Spot"],
    "except": [],
    "why": "what the members check's accept holds of each member's ports and roots (`MembersPortsHeld`, `MembersRootsRecord`) is stated against the check's own functions (`Spot.OneStageZk`) and the accept's vocabulary (`Properties.Spot`), never a proof"
+  },
+  "Properties.System": {
+   "imports": ["Definitions.System", "Properties.Pous.PeriodGame", "Properties.Pous.Pooled"],
+   "except": [],
+   "why": "a protocol's audit of the machines at its deployed check is the system's statement of it (`Definitions.System`) with the audit's realization read from the check's own period game (`Properties.Pous.PeriodGame`: the session's audits, the device model and the instantiation) and, over a period of sessions, from its pooled statement's premises (`Properties.Pous.Pooled`: `FixedBefore`, `CountMeets`), never a proof"
   }
  },
  "reads_exempt": {

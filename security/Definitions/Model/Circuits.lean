@@ -270,4 +270,17 @@ def ReadsAccounted : Prop :=
       (∀ i j, M ∈ (F.delivered i j).OutsideAtMost Computation.registered y) →
       M ∈ InBlocks F (s + y) (F.n * F.cuts.J) 0
 
+/-- **`ReadsAccounted` but for the windows of `bad`.** A computation within the latencies of `hw`, every gate
+holding one bit, whose servers carry at most `s` bits outside the registered inputs across the cut that opens each
+window outside `bad` and are delivered at most `y` bits outside them in it, and whose windows of `bad` each hold at
+most `W` computed gates, has the windows outside `bad` as its blocks, each reading at most `s + y` gates outside
+the registered inputs, with at most `bad.card * W` computed gates in none. -/
+def ReadsAccountedBut : Prop :=
+  ∀ {L E : Type*} [DecidableEq L] (F : Frame L) (hw : Hardware L E) (s y W : ℕ)
+    (bad : Finset (Fin F.n × Fin F.cuts.J)) (M : Computation L E), M ∈ Causal hw → M ∈ Boolean →
+      (∀ i j, (i, j) ∉ bad → M ∈ CarriedAtMost F i j s) →
+      (∀ i j, (i, j) ∉ bad → M ∈ (F.delivered i j).OutsideAtMost Computation.registered y) →
+      (∀ i j, (i, j) ∈ bad → (M.window F i j).card ≤ W) →
+      M ∈ InBlocks F (s + y) (F.n * F.cuts.J) (bad.card * W)
+
 end Slowdown.Guarantees
