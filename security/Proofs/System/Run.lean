@@ -25,11 +25,13 @@ window's audit its proof of use (`audit_enforces`); beneath them the stack of th
 and the policy on it (`PolicySound`), whose set is the inference blocks but for `B c` gates; and what a training
 circuit needs is `TrainingNeedsWork`.
 
-`OnsiteNoTraining` is the argument at each window's two subprotocols at their thresholds, each threshold's set the
-feasible computations' bound, with what a training circuit needs outside the registered inputs as its exclusion
-(`TrainingNeedsReads`). `OnsitePooledNoTraining` is the argument at memory's one subprotocol and each window's
-count: the windows it accounts for are blocks (`ReadsAccountedBut`), the gates of the others, each at most what its
-server computes in the window (`window_card_le`), are in none, and `BlocksBounded` excludes the training circuit.
+`ReadsNoTraining` is the stack at its thresholds (`Thresholded`), whose set is the feasible computations that are
+no training circuit at any frame: at each frame the amounts bound what a window's server carries in and is
+delivered outside the registered inputs, and a training circuit needs more of one of them (`TrainingNeedsReads`).
+`readsNoTraining_windows` is it at one frame and the stack of a subprotocol of memory and one of the network at
+each window. `OnsitePooledNoTraining` is the argument at memory's one subprotocol and each window's count: the
+windows it accounts for are blocks (`ReadsAccountedBut`), the gates of the others, each at most what its server
+computes in the window (`window_card_le`), are in none, and `BlocksBounded` excludes the training circuit.
 
 `RemoteSecure` is `RemoteNoTraining` at the proof layer (`ProofsDeclared`) and each window's audit of
 work, and `RemoteReleaseSecure` the same at the proof layer behind the release (`ReleaseDeclared`).
@@ -38,26 +40,20 @@ work, and `RemoteReleaseSecure` the same at the proof layer behind the release (
 (`PouwWorkRun`), the threshold its certificate. `RemoteRegisteredSecure` is `RegisteredFirst` at `RemoteSecure` at
 each registration.
 
-`OnsiteSecure` is `OnsiteNoTraining` at PoUS's at each window (`registeredHeld`: `MemoryRegisteredRun` where a tick
-of the run comes before the window's cut, the premise at a cut at tick 0), which with the hardware's memory bounds
-what the server carries (`MemoryAccounted`), and at the attesters' coverage with the attester's count on its links
-(`attested`), whose sets together bound what entered (`attested_delivered`). `OnsitePousSecure` is `OnsiteSecure`
-with each window's capacity audit PoUS's period, whose error PoUS's own theorem gives under P2's security in the
-ring model (`registeredAudited_of_pous`). `OnsitePousPooledSecure` is `OnsitePooledNoTraining` at PoUS's audits
-over a period (`PousPooledRun`), whose error is one for the period, and the same coverage and count.
-`MemoryNoTraining` is `OnsiteNoTraining` at the two proofs of use, each with its limit: the server's memory
-(`MemoryAccounted`) and its links' capacity over the window (`LinksAccounted`). `PoubSecure` is it with no audit
-of space, the layer that accepts everything and holds no bit, and each window's audit of bandwidth PoUB's
-(`PoubDeliveredRun`).
-`OnsiteWipeSecure` is `OnsiteNoTraining` at the wipe's layer at each window (`WipeCarried`), whose set is the
-bound itself, and the same coverage and count. `OnsiteLogSecure` and `OnsiteWipeLogSecure` are `OnsiteSecure` and
-`OnsiteWipeSecure` at the frame of one server, with the coverage's layer the log's (`CoverageEnters`).
+`OnsiteSecure` is `readsNoTraining_windows` at PoUS's at each window (`registeredHeld`: `MemoryRegisteredRun`
+where a tick of the run comes before the window's cut, the premise at a cut at tick 0), which with the hardware's
+memory bounds what the server carries (`MemoryAccounted`), and at the attesters' coverage with the attester's count
+on its links (`attested`), whose sets together bound what entered (`attested_delivered`). `OnsitePousSecure` is
+`OnsiteSecure` with each window's capacity audit PoUS's period, whose error PoUS's own theorem gives under P2's
+security in the ring model (`registeredAudited_of_pous`). `OnsitePousPooledSecure` is `OnsitePooledNoTraining` at
+PoUS's audits over a period (`PousPooledRun`), whose error is one for the period, and the same coverage and count.
+`OnsiteWipeSecure` is `readsNoTraining_windows` at the wipe's layer at each window (`WipeCarried`), whose set is
+the bound itself, and the same coverage and count. `OnsiteLogSecure` and `OnsiteWipeLogSecure` are `OnsiteSecure`
+and `OnsiteWipeSecure` at the frame of one server, with the coverage's layer the log's (`CoverageEnters`).
 
-The premises of each hold together at a run of no coin whose circuit is feasible: `RemoteNoTraining`'s at the toy
-matmul's run, declared and computed gate for gate (`RemoteNoTraining_honest`), and `OnsiteNoTraining`'s at the
-model's witness run (`OnsiteNoTraining_honest`), where the server's memory bounds what it carries
-(`MemoryAccounted`) and its link what is delivered (`Limits`). The two deployments' own witnesses are
-`Proofs.System.Run.Witness`.
+`RemoteNoTraining`'s premises hold together at a run of no coin whose circuit is feasible, the toy matmul's run,
+declared and computed gate for gate (`RemoteNoTraining_honest`). `ReadsNoTraining`'s honest lemma and the two
+deployments' own witnesses are `Proofs.System.Run.Witness`.
 -/
 
 @[expose] public section
@@ -103,47 +99,64 @@ theorem RemoteNoTraining : Guarantees.RemoteNoTraining := by
   · rw [List.mem_singleton.1 hp]
     exact ha.1.2
 
-theorem OnsiteNoTraining : Guarantees.OnsiteNoTraining := by
+theorem ReadsNoTraining : Guarantees.ReadsNoTraining := by
+  intro L E _ α κ I hw H ps F ω s y q b o Y kept count hω hq hb ho hY hH henf hkept hcount P
+  exact Verity.SecurityProofs.Thresholded I (Layer.all ps)
+    (fun a => ∀ ℓ i j, kept ℓ i j a ≤ s ℓ ∧ count ℓ i j a ≤ y ℓ)
+    {M | M ∈ H → ∀ ℓ, M ∉ TrainingCircuit (F ℓ) (s ℓ + y ℓ) ω q b o (Y ℓ)} henf
+    (fun a ha M hM hM' ℓ hT => by
+      obtain ⟨k, hk⟩ := TrainingNeedsReads (F ℓ) hw ω (s ℓ) (y ℓ) q b o (Y ℓ) hω hq hb ho (hY ℓ) M ⟨hH hM', hT⟩
+      rcases k with w | w
+      · exact hk ((carriedAtMost_eq (F ℓ) w.1 w.2 (s ℓ)).subset
+          ((hkept ℓ w.1 w.2 a ⟨hM', hM⟩).trans (ha ℓ w.1 w.2).1))
+      · exact hk ((hcount ℓ w.1 w.2 a ⟨hM', hM⟩).trans (ha ℓ w.1 w.2).2)) P
+
+/-- **`ReadsNoTraining` at one frame and a subprotocol of memory and one of the network at each window**: the
+stack is the windows' subprotocols, each alone sound, and each amount is its own subprotocol's. -/
+theorem readsNoTraining_windows {L E : Type*} [DecidableEq L] {α : Type}
+    (I : Interaction.{_, v} α (Computation L E)) (F : Frame L) (hw : ResourceAccounting.Hardware L E)
+    (H : Set (Computation L E)) (ω s y : ℕ) (q b o Y : ℝ)
+    (memory network : Fin F.n → Fin F.cuts.J → Layer α (Computation L E))
+    (kept count : Fin F.n → Fin F.cuts.J → α → ℕ) (hω : 0 < ω) (hq : 0 < q) (hb : 0 < b) (ho : 0 ≤ o)
+    (hY : macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y) (hH : H ⊆ Causal hw ∩ Boolean)
+    (hmem : ∀ i j, (memory i j).Enforces I)
+    (hmsub : ∀ i j a, H ∩ (memory i j).enforced a ⊆ CarriedAtMost F i j (kept i j a))
+    (hnet : ∀ i j, (network i j).Enforces I)
+    (hnsub : ∀ i j a, H ∩ (network i j).enforced a ⊆
+      (F.delivered i j).OutsideAtMost Computation.registered (count i j a)) (P : I.Program) :
+    Sound (I.run P)
+      (fun a => ∀ i j, ((memory i j).verdict a ∧ kept i j a ≤ s) ∧ (network i j).verdict a ∧ count i j a ≤ y)
+      (fun a => I.circuit P a ∈ H → I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
+      (∑ i, ∑ j, ((memory i j).error + (network i j).error)) := by
   classical
-  intro L E _ α I F hw H ω s y q b o Y memory network kept count hω hq hb ho hY hH hmem hmsub hnet hnsub P
-  let tm : Fin F.n × Fin F.cuts.J → Layer α (Computation L E) := fun w =>
-    (memory w.1 w.2).threshold (fun a => kept w.1 w.2 a ≤ s) {M | M ∈ H → M ∈ CarriedAtMost F w.1 w.2 s}
-  let tn : Fin F.n × Fin F.cuts.J → Layer α (Computation L E) := fun w =>
-    (network w.1 w.2).threshold (fun a => count w.1 w.2 a ≤ y)
-      {M | M ∈ H → M ∈ (F.delivered w.1 w.2).OutsideAtMost Computation.registered y}
-  let ps : List (Layer α (Computation L E)) := Finset.univ.toList.map tm ++ Finset.univ.toList.map tn
-  have htm : ∀ w, tm w ∈ ps := fun w =>
+  let fm : Fin F.n × Fin F.cuts.J → Layer α (Computation L E) := fun w => memory w.1 w.2
+  let fn : Fin F.n × Fin F.cuts.J → Layer α (Computation L E) := fun w => network w.1 w.2
+  let ps : List (Layer α (Computation L E)) := Finset.univ.toList.map fm ++ Finset.univ.toList.map fn
+  have hm : ∀ w, fm w ∈ ps := fun w =>
     List.mem_append_left _ (List.mem_map.2 ⟨w, Finset.mem_toList.2 (Finset.mem_univ w), rfl⟩)
-  have htn : ∀ w, tn w ∈ ps := fun w =>
+  have hn : ∀ w, fn w ∈ ps := fun w =>
     List.mem_append_right _ (List.mem_map.2 ⟨w, Finset.mem_toList.2 (Finset.mem_univ w), rfl⟩)
-  have henf : ∀ p ∈ ps, p.Enforces I := by
-    intro p hp
+  have henf : (Layer.all ps).Enforces I := Verity.SecurityProofs.enforces_all I ps fun p hp => by
     rcases List.mem_append.1 hp with hp | hp
     · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
-      exact Verity.SecurityProofs.Thresholded I (memory w.1 w.2) _ _ (hmem w.1 w.2) fun a ha M hM hM' =>
-        (hmsub w.1 w.2 a ⟨hM', hM⟩).trans ha
+      exact hmem w.1 w.2
     · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
-      exact Verity.SecurityProofs.Thresholded I (network w.1 w.2) _ _ (hnet w.1 w.2) fun a ha M hM hM' =>
-        (hnsub w.1 w.2 a ⟨hM', hM⟩).trans ha
+      exact hnet w.1 w.2
   have herr : (Layer.all ps).error = ∑ i, ∑ j, ((memory i j).error + (network i j).error) := by
-    change ((Finset.univ.toList.map tm ++ Finset.univ.toList.map tn).map (·.error)).sum = _
+    change ((Finset.univ.toList.map fm ++ Finset.univ.toList.map fn).map (·.error)).sum = _
     rw [List.map_append, List.sum_append, List.map_map, List.map_map, Finset.sum_map_toList,
       Finset.sum_map_toList, ← Finset.sum_add_distrib, Fintype.sum_prod_type]
-    simp [tm, tn, Layer.threshold]
-  have hex : ∀ a, ∀ M ∈ (Layer.all ps).enforced a, M ∈ H → M ∉ TrainingCircuit F (s + y) ω q b o Y :=
-    fun a M hM hM' hT => by
-    obtain ⟨k, hk⟩ := TrainingNeedsReads F hw ω s y q b o Y hω hq hb ho hY M ⟨hH hM', hT⟩
-    rcases k with w | w
-    · exact hk ((carriedAtMost_eq F w.1 w.2 s).subset (hM _ (htm w) hM'))
-    · exact hk (hM _ (htn w) hM')
-  refine (Verity.SecurityProofs.Argument I (Layer.all ps) H
-    (fun _ => TrainingCircuit F (s + y) ω q b o Y) (Verity.SecurityProofs.enforces_all I ps henf) hex P).mono
-    (fun a ha p hp => ?_) (fun _ h => h) herr.le
+    simp [fm, fn]
+  refine (ReadsNoTraining I hw H ps (fun _ : Unit => F) ω (fun _ => s) (fun _ => y) q b o (fun _ => Y)
+    (fun _ => kept) (fun _ => count) hω hq hb ho (fun _ => hY) hH henf
+    (fun _ i j a M hM => hmsub i j a ⟨hM.1, hM.2 _ (hm (i, j))⟩)
+    (fun _ i j a M hM => hnsub i j a ⟨hM.1, hM.2 _ (hn (i, j))⟩) P).mono
+    (fun a ha => ⟨fun p hp => ?_, fun _ i j => ⟨(ha i j).1.2, (ha i j).2.2⟩⟩) (fun _ h hM => h hM ()) herr.le
   rcases List.mem_append.1 hp with hp | hp
   · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
-    exact (ha w.1 w.2).1
+    exact (ha w.1 w.2).1.1
   · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
-    exact (ha w.1 w.2).2
+    exact (ha w.1 w.2).2.1
 
 theorem OnsitePooledNoTraining : Guarantees.OnsitePooledNoTraining := by
   classical
@@ -180,15 +193,6 @@ theorem OnsitePooledNoTraining : Guarantees.OnsitePooledNoTraining := by
   · exact ha.1
   · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
     exact ha.2 w.1 w.2
-
-theorem MemoryNoTraining : Guarantees.MemoryNoTraining := by
-  intro L E _ _ α I F hw ω s y q b o Y space bandwidth held read hOn hω hq hb ho hY hspace hheld hband hread P
-  exact OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw) ω s y q b o Y space
-    bandwidth (fun i j a => hw.M (F.server i) - held i j a)
-    (fun i j a => ResourceAccounting.linkCapacity hw.ends hw.β (F.server i) * F.len j - read i j a) hω hq hb ho hY
-    (fun _ hM => hM.1.1) hspace
-    (fun i j a M hM => MemoryAccounted F hw i j (held i j a) hOn M hM.1.1.2 (hheld i j a hM.2)) hband
-    (fun i j a M hM => LinksAccounted F hw i j (read i j a) M hM.1.2 (hread i j a hM.2)) P
 
 theorem RemoteSecure : Guarantees.RemoteSecure := by
   intro L E _ α I F hw d D Reg session A view c k n f ω B x_w q b o Y εks εbind audit amount hOn hω hq hb ho hY hks
@@ -337,8 +341,8 @@ theorem attested_verdict {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L)
 theorem OnsiteSecure : Guarantees.OnsiteSecure := by
   intro L E _ _ α I F hw cert ω s y q b o Y covered memory network held count ε δ hOn hω hq hb ho hY hreg hmem
     hnet P
-  refine (OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw) ω s y q b o Y
-    (fun i j => registeredHeld F i j (memory i j) (held i j) (ENNReal.ofReal (ε i j)))
+  refine (readsNoTraining_windows I F hw (Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw) ω s y q b o
+    Y (fun i j => registeredHeld F i j (memory i j) (held i j) (ENNReal.ofReal (ε i j)))
     (fun i j => attested F i j hw cert covered (network i j) (count i j) (δ i j))
     (fun i j a => hw.M (F.server i) - held i j a) count hω hq hb ho hY (fun _ hM => hM.1.1)
     (fun i j => (Nat.eq_zero_or_pos (F.cuts.τ j.castSucc)).elim (hmem i j).2 fun h =>
@@ -429,24 +433,10 @@ theorem OnsitePousPooledSecure {L : Type*} {E : Type} [Fintype E] [DecidableEq L
     (show M.carries F i j M.registeredᶜ ≤ _ from MemoryAccounted F hw i j ⌈S⌉₊ hOn M hM.1.1.1.1.1.2
       (hheld i j hij)).trans (hs i)⟩
 
-open scoped ENNReal in
-theorem PoubSecure : Guarantees.PoubSecure := by
-  intro L E _ _ α I F hw ω s y q b o Y bandwidth N bl h St c G qo t kb lam _ hOn hω hq hb ho hY hs hy htie P
-  exact (MemoryNoTraining I F hw ω s y q b o Y (fun _ _ => ⟨fun _ => True, fun _ => Set.univ, 0⟩)
-    (fun i j => delivered F i j (bandwidth i j) (kb * bl - St - c - G * bl - lam)
-      ((((kb - 1 : ℕ) : ℝ≥0∞) / N) ^ t + (t : ℝ≥0∞) / 2 ^ h + (qo.choose kb : ℝ≥0∞) / 2 ^ lam))
-    (fun _ _ _ => 0) (fun _ _ _ => kb * bl - St - c - G * bl - lam) hOn hω hq hb ho hY
-    (fun _ _ _ => Verity.sound_of_imp _ fun _ _ => Set.mem_univ _)
-    (fun i j _ M _ => Nat.zero_le (M.holds F i j M.registered))
-    (fun i j => PoubDeliveredRun N bl h St c G qo t kb lam I F i j (bandwidth i j) (htie i j))
-    (fun _ _ _ => subset_rfl) P).mono
-    (fun a ha i j => ⟨⟨trivial, (Nat.sub_le _ _).trans (hs i)⟩, ha i j, hy i j⟩) (fun _ h => h)
-    (le_of_eq (by simp [delivered]))
-
 theorem OnsiteWipeSecure : Guarantees.OnsiteWipeSecure := by
   intro L E _ _ α I F hw cert ω s y q b o Y covered memory network count N kc bl qp M Eg κ g _ prf adv δ hω hq hb
     ho hY hreg hwipe hnet P
-  refine (OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ DeliveredWithin hw) ω s y q b o Y
+  refine (readsNoTraining_windows I F hw (Causal hw ∩ Boolean ∩ DeliveredWithin hw) ω s y q b o Y
     (fun i j => wipe F i j (memory i j) s (Pous.StreamedWipe.bound N kc bl qp M Eg g + adv))
     (fun i j => attested F i j hw cert covered (network i j) (count i j) (δ i j)) (fun _ _ _ => s) count hω hq
     hb ho hY (fun _ hM => hM.1)
@@ -582,37 +572,5 @@ theorem RemoteNoTraining_honest :
     ⟨toyRun_workWithin _, fun _ _ => le_rfl⟩, toyRun_fanIn _⟩
   · decide
   · exact ⟨⟨by decide, by decide⟩, by decide, by decide⟩
-
-/-- The subprotocol that accepts every output and whose set is the computations carrying at most the server's
-memory across the cut that opens the window. -/
-abbrev memoryLimit (i : Fin frame.n) (j : Fin frame.cuts.J) : Layer Unit (Computation Bool Unit) :=
-  ⟨fun _ => True, fun _ => CarriedAtMost frame i j ((hw 1 1 1).M (frame.server i)), 0⟩
-
-/-- The subprotocol that accepts every output and whose set is the computations delivered at most what the server's
-links carry in the window. -/
-abbrev linkLimit (i : Fin frame.n) (j : Fin frame.cuts.J) : Layer Unit (Computation Bool Unit) :=
-  ⟨fun _ => True, fun _ => (frame.delivered i j).OutsideAtMost Computation.registered
-    (linkCapacity (hw 1 1 1).ends (hw 1 1 1).β (frame.server i) * frame.len j), 0⟩
-
-/-- **`OnsiteNoTraining`'s honest lemma**: its premises hold together at a run whose circuit is feasible. At
-`idle served`, on the hardware `hw 1 1 1` over the frame's one window, with the feasible computations
-`H (hw 1 1 1)` with every gate holding one bit, `memoryLimit` and `linkLimit` each enforce their set with no error,
-the amounts being the server's memory and what its links carry, and `served` is feasible. -/
-theorem OnsiteNoTraining_honest :
-    H (hw 1 1 1) ∩ Boolean ⊆ Causal (hw 1 1 1) ∩ Boolean ∧
-      (∀ i j, (memoryLimit i j).Enforces (idle served)) ∧
-      (∀ i j a, H (hw 1 1 1) ∩ Boolean ∩ (memoryLimit i j).enforced a ⊆
-        CarriedAtMost frame i j ((hw 1 1 1).M (frame.server i))) ∧
-      (∀ i j, (linkLimit i j).Enforces (idle served)) ∧
-      (∀ i j a, H (hw 1 1 1) ∩ Boolean ∩ (linkLimit i j).enforced a ⊆
-        (frame.delivered i j).OutsideAtMost Computation.registered
-          (linkCapacity (hw 1 1 1).ends (hw 1 1 1).β (frame.server i) * frame.len j)) ∧
-      served ∈ H (hw 1 1 1) ∩ Boolean := by
-  refine ⟨fun M hM => ⟨hM.1.1, hM.2⟩, fun i j => enforces_idle _ _ ?_, fun _ _ _ _ hM => hM.2,
-    fun i j => enforces_idle _ _ ?_, fun _ _ _ _ hM => hM.2, served_feasible, fun _ => rfl, by decide⟩
-  · have h := MemoryAccounted frame (hw 1 1 1) i j 0 (fun _ => Set.mem_univ _) served served_feasible.2.2.1
-      (Nat.zero_le _)
-    simpa using h
-  · exact atMost_subset_outsideAtMost _ _ _ ((Limits (hw 1 1 1) (frame.server i) _ _).2.2 served_feasible.2.2.2)
 
 end Verity.SecurityProofs.Witness

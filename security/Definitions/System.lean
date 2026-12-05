@@ -24,8 +24,8 @@ as the protocols are under `verity/protocols/`, and change with a subprotocol an
 machine learning; the bound on training that the amounts give is `Definitions.Model`'s.
 
 * `Run`: a run every subprotocol accepts is no training circuit, outside their errors added, at the policy with an
-  audit of work at each window (`RemoteNoTraining`) and at what each server carries in with the count at each
-  window (`OnsiteNoTraining`), and the two at the subprotocols each deployment runs (`RemoteSecure`,
+  audit of work at each window (`RemoteNoTraining`) and at what each server of any frames carries in and is
+  delivered, under one stack (`ReadsNoTraining`), and the two at the subprotocols each deployment runs (`RemoteSecure`,
   `OnsiteSecure`, and `OnsiteWipeSecure` at the wipe); `RemoteRegisteredSecure` is the first of the prover who
   registers the declared circuit.
   * `Run.Verdict`: the deployment's compiled verifier, one check of everything the developer sent, as one

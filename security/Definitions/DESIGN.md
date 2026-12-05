@@ -75,7 +75,7 @@ arbitrary programs of the auditor (`Verity.Honest`). Zero knowledge composes on 
 | Open point | In the code |
 | --- | --- |
 | From `D` to `M` | each subprotocol's tie, one named premise that is a set of computations: `CommittedComputed`, `PearlCAudited`, `PoubAudited`, `WipeAtMachine`, PoUS's `PousRegisteredAudited`; none is derived |
-| Registered data in `M` | a registered input read over a link is still registered: within the links a gate reads an input at another leaf (`DeliveredWithin`), PoUB's set is the registered inputs delivered (`RegisteredDeliveredAtLeast`), and what the links' capacity leaves beside them is delivered outside them (`LinksAccounted`, `PoubSecure`) |
+| Registered data in `M` | a registered input read over a link is still registered: within the links a gate reads an input at another leaf (`DeliveredWithin`), PoUB's set is the registered inputs delivered (`RegisteredDeliveredAtLeast`), and what the links' capacity leaves beside them is delivered outside them (`LinksAccounted`) |
 | Compilation | `ReleaseStands` is a premise no theorem gives, and the verifier refuses the recursive form by name |
 | Reusing a layer's proof | the tie's form: the run against a prover of the whole stack is the other parts' coins and then the layer's own game. It is assumed for each layer, not derived |
 | Auditor-trusted devices | `Layer.attester`: the record is in the output, and that it is what the device observed is the layer's soundness, assumed (`trusted-device`) |
@@ -125,7 +125,7 @@ The prohibited set is training, and what training needs is two lemmas, each an i
 What a training circuit shares with the part is in each bound, not assumed away: `n` inference blocks hold at most
 `macBound n k ω q b o 0` of its MACs, and the registered inputs are read freely. The amounts
 (`Model/Amounts.lean`) are these sets at a frame's servers and windows. `RemoteNoTraining` is `Exhausted` at each
-window's work. `OnsiteNoTraining` is the same argument with its pieces apart, since its subprotocols' sets are
+window's work. `ReadsNoTraining` is the same argument with its pieces apart, since its stack's sets are
 bounds outside the registered inputs already: `MemoryAccounted` is `OutsideBounded` at a server's memory and the
 registered bits it holds, `LinksAccounted` at its links' capacity and the registered bits delivered, the count
 bounds everything delivered, and `TrainingNeedsReads` is the `Needs`.
@@ -181,14 +181,13 @@ the attester      its record is what its own links delivered               count
   weakened        each amount compared with a public threshold             Thresholded
 together          both at every window                                     Composed
 exhausted         a training circuit carries in or is delivered more than  TrainingNeedsReads; ReadsAccounted;
-                  the thresholds allow outside the registered inputs       OnsiteNoTraining; OnsiteSecure,
-                                                                           OnsiteWipeSecure at the wipe
+                  the thresholds allow outside the registered inputs, at   ReadsNoTraining; OnsiteSecure,
+                  any frames under one stack                               OnsiteWipeSecure at the wipe
   over a period   the `m` windows not accounted for are charged whole,     ReadsAccountedBut;
                   each at most the gates a server computes in a window     OnsitePooledNoTraining;
                                                                            OnsitePousPooledSecure
 at PoUB's chip    the links deliver `x` bits of the registered inputs,     PoubAudited, a premise;
-                  so at most their capacity less `x` outside them, and     LinksAccounted; MemoryNoTraining;
-                  the chip carries at most its own state                   PoubSecure
+                  so at most their capacity less `x` outside them          LinksAccounted
 at a log          the coverage's verdict the log's check, the frame's one  OnsiteLogSecure,
                   server the developer's leaves                            OnsiteWipeLogSecure at the wipe
 ~~~
@@ -391,7 +390,7 @@ coverage. A deployment that runs both lists has both bounds.
   products. No deployment's honest lemma is at Flock or Pearl-C, so no instance shows `CommittedComputed` at a
   deployed argument system, `RemoteFlockPearlCSecure` has no honest lemma of its own, and the statements behind a
   release have no instance. `Exhausted`, `InferenceBounded`, `SiteCovered`, `RegisteredFirst`, `VerdictEnforces`,
-  `RemoteNoTraining` and `OnsiteNoTraining` have their witnesses; the other lemmas between have none.
+  `RemoteNoTraining` and `ReadsNoTraining` have their witnesses; the other lemmas between have none.
 - **Flock's two errors as numbers.** `FlockDeclared` takes a bound on Flock's knowledge term at every state of the
   developer and a binding error. The first holds a collision finder's advantage and the second is named; no
   statement here gives either a value.
@@ -439,9 +438,10 @@ coverage. A deployment that runs both lists has both bounds.
 - **An attester's guarantee.** That an attester enforces its record is assumed (`trusted-device`), not derived from
   its program.
 - **PoUB at its own frame.** PoUB counts the link from a chip's memory to the chip, which is inside the server PoUS
-  audits. So `PoubSecure` is at a frame of chips and `OnsiteSecure` at one of chips with their memory, and no
-  statement holds the two bounds as one. The gates `PoubAudited` counts are the registered inputs' own: a copy of
-  the store that a leaf computes is not registered.
+  audits. `ReadsNoTraining` takes any family of frames under one stack, so it holds a frame of chips, where PoUB's
+  amount bounds what is delivered, beside one of chips with their memory, where PoUS's bounds what is carried. No
+  statement is that instance, and `OnsiteSecure`, at the second frame, reads no PoUB. The gates `PoubAudited`
+  counts are the registered inputs' own: a copy of the store that a leaf computes is not registered.
 - **The wipe and the bits held in one statement.** `OnsiteSecure` takes PoUS's audit of the registered inputs held
   at every window and `OnsiteWipeSecure` the wipe at every window. No statement takes one at some windows and the
   other at the rest.

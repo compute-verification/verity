@@ -8,7 +8,8 @@ public import Definitions.Pous.Guarantees.StreamedWipe
 # The wipe: what a server carries across it (trusted)
 
 The wipe's set is an upper bound: across the cut that opens a window, its server carries at most `s` bits outside
-the registered inputs (`CarriedAtMost`), which is the memory slot of `OnsiteNoTraining` at that window.
+the registered inputs (`CarriedAtMost`), which is `ReadsNoTraining`'s bound on what the server carries in at that
+window.
 
 The wipe's own guarantee (`Pous.Guarantees.StreamedWipe`) is a bound in the wipe game: a prover the challenger
 accepts keeps `q` bits of uniform prior content with probability at most the game's bound and the advantage

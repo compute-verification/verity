@@ -64,9 +64,11 @@ outside the server, each bit a registered input, read by one gate of the server 
 every coin and the links deliver the device's ingress, the store's `N b` bits. The gates' values are not the game's
 store: no premise of the tie asks it.
 
-`MemoryNoTraining_honest` and `PoubSecure_honest` are at two registered inputs, one on the server's leaf and one on
-the leaf outside, and one gate of the server that reads both (`both`), on the hardware `hw 1 1 1`: the server holds
-one registered bit and its link delivers one, which leaves nothing of its link beside it.
+`ReadsNoTraining_honest` is at two registered inputs, one on the server's leaf and one on the leaf outside, and one
+gate of the server that reads both (`both`), on the hardware `hw 1 1 1`. Its stack is a subprotocol that enforces
+the registered bit the server holds and one that enforces the registered bit its link delivers: the first leaves
+nothing of the server's memory and the second nothing of its link, so the verifier accepts at the thresholds `0`
+and `0`.
 
 PoUW's tie has one, `PouwWorkRun_honest` (`PearlCAudited`): the toy run, each of its two gates using `137,472`
 units, the run Pearl-C's game against the honest program on one unit of shape `1 × 1024 × 128`, whose reference
@@ -408,7 +410,7 @@ theorem OnsiteSecure_honest :
           kept.observed frame2 i j (hw 1 1 1) {false} ≤ 1)) ((idle kept).run ()) = 0 ∧
       ∀ a, (idle kept).circuit () a ∈
         Causal (hw 1 1 1) ∩ Boolean ∩ HeldWithin (hw 1 1 1) ∩ DeliveredWithin (hw 1 1 1) := by
-  have hfeasible := OnsiteNoTraining_honest.2.2.2.2.2
+  have hfeasible : served ∈ H (hw 1 1 1) ∩ Boolean := ⟨served_feasible, fun _ => rfl, by decide⟩
   have haccept : (∀ i, Covered (hw 1 1 1).ends (hw 1 1 1).β {false} (frame2.server i)) ∧
       ∀ i j, (1 ≤ keptSchedule.held ⟨0, 1⟩ true ∧ (hw 1 1 1).M (frame2.server i) - 1 ≤ 0) ∧ True ∧
         kept.observed frame2 i j (hw 1 1 1) {false} ≤ 1 :=
@@ -964,8 +966,6 @@ end Feed
 
 section Both
 
-open Bandwidth.Completeness (honest honest_accepts)
-
 /-- The circuit of two one-bit inputs and one gate that reads both. -/
 abbrev bothCircuit : Circuit where
   N := 3
@@ -1102,49 +1102,47 @@ theorem both_link (i : Fin frame.n) (j : Fin frame.cuts.J) :
   rw [server_linkCapacity]
   simp [Frame.len]
 
-/-- **`MemoryNoTraining`'s honest lemma**: its premises hold together at a run the verifier accepts and whose
-circuit is feasible. At `idle both` on the hardware `hw 1 1 1` over the frame's window: the audit of space enforces
-the one registered input the server holds at the window's cut and the audit of bandwidth the one its link delivers
-in the window, each with no error; the server's memory less the bit held and what its link carries in the window
-less the bit delivered are nothing, so the verifier accepts at the thresholds `0` and `0`; and the circuit is
-within the latencies, the memory and the links, every gate holding one bit. -/
-theorem MemoryNoTraining_honest :
-    frame.On (hw 1 1 1) ∧
-      (∀ i j, (⟨fun _ => True, fun _ => RegisteredHeldAtLeast frame i j 1, 0⟩ :
-        Layer Unit (Computation Bool Unit)).Enforces (idle both)) ∧
-      (∀ i j, (⟨fun _ => True, fun _ => RegisteredDeliveredAtLeast frame i j 1, 0⟩ :
-        Layer Unit (Computation Bool Unit)).Enforces (idle both)) ∧
-      (∀ i j, (True ∧ (hw 1 1 1).M (frame.server i) - 1 ≤ 0) ∧ True ∧
+/-- The subprotocol that accepts every output and whose set is the computations whose server holds one bit of the
+registered inputs at the cut that opens each window. -/
+abbrev bothSpace : Layer Unit (Computation Bool Unit) :=
+  ⟨fun _ => True, fun _ => {M | ∀ i j, M ∈ RegisteredHeldAtLeast frame i j 1}, 0⟩
+
+/-- The subprotocol that accepts every output and whose set is the computations to whose server the links deliver one
+bit of the registered inputs in each window. -/
+abbrev bothBandwidth : Layer Unit (Computation Bool Unit) :=
+  ⟨fun _ => True, fun _ => {M | ∀ i j, M ∈ RegisteredDeliveredAtLeast frame i j 1}, 0⟩
+
+/-- **`ReadsNoTraining`'s honest lemma**: its premises hold together at a run the verifier accepts and whose
+circuit is feasible. At `idle both` on the hardware `hw 1 1 1` over the frame's window, with the feasible
+computations within the latencies, the memory and the links, every gate holding one bit: the protocol is sound for
+the stack of `bothSpace` and `bothBandwidth`; a feasible computation in the stack's set carries at most the
+server's memory less the bit held and is delivered at most what its link carries in the window less the bit
+delivered; the two are nothing, so the verifier accepts at the thresholds `0` and `0`; and `both` is feasible. -/
+theorem ReadsNoTraining_honest :
+    Causal (hw 1 1 1) ∩ Boolean ∩ HeldWithin (hw 1 1 1) ∩ DeliveredWithin (hw 1 1 1) ⊆
+        Causal (hw 1 1 1) ∩ Boolean ∧
+      (Layer.all [bothSpace, bothBandwidth]).Enforces (idle both) ∧
+      (∀ i j a, Causal (hw 1 1 1) ∩ Boolean ∩ HeldWithin (hw 1 1 1) ∩ DeliveredWithin (hw 1 1 1) ∩
+        (Layer.all [bothSpace, bothBandwidth]).enforced a ⊆
+          CarriedAtMost frame i j ((hw 1 1 1).M (frame.server i) - 1)) ∧
+      (∀ i j a, Causal (hw 1 1 1) ∩ Boolean ∩ HeldWithin (hw 1 1 1) ∩ DeliveredWithin (hw 1 1 1) ∩
+        (Layer.all [bothSpace, bothBandwidth]).enforced a ⊆
+          (frame.delivered i j).OutsideAtMost Computation.registered
+            (linkCapacity (hw 1 1 1).ends (hw 1 1 1).β (frame.server i) * frame.len j - 1)) ∧
+      (∀ i j, (hw 1 1 1).M (frame.server i) - 1 ≤ 0 ∧
         linkCapacity (hw 1 1 1).ends (hw 1 1 1).β (frame.server i) * frame.len j - 1 ≤ 0) ∧
-      ∀ a, (idle both).circuit () a ∈
-        Causal (hw 1 1 1) ∩ Boolean ∩ HeldWithin (hw 1 1 1) ∩ DeliveredWithin (hw 1 1 1) :=
-  ⟨fun _ => Set.mem_univ _, fun i j => enforces_idle both _ (both_held i j),
-    fun i j => enforces_idle both _ (both_delivered i j),
-    fun i j => ⟨⟨trivial, by simp [Hardware.ofLeaves]⟩, trivial, both_link i j⟩, fun _ => both_feasible⟩
-
-/-- The run of the bandwidth audit's coins at a store of one block of one bit, its circuit `both` at every coin. -/
-abbrev bothPlay (h s : ℕ) [Nonempty (BandwidthCoins 1 1 h s)] :
-    Interaction (BandwidthCoins 1 1 h s) (Computation Bool Unit) :=
-  .coins _ fun _ => both
-
-/-- **`PoubSecure`'s honest lemma**: its premises hold together at a run the verifier accepts and whose circuit is
-feasible. At `both` on the hardware `hw 1 1 1` over the frame's window, the run the bandwidth audit's coins at a
-store of one block of one bit: the server is a location and its memory is one bit; PoUB's certificate at `k = 1`
-and no slack is the one bit its link carries in the window, which leaves nothing beside it; PoUB is at the machines
-against the game's honest device; the game accepts at every coin; and the circuit is within the latencies, the
-memory and the links, every gate holding one bit. -/
-theorem PoubSecure_honest (h s : ℕ) [Nonempty (BandwidthCoins 1 1 h s)] :
-    frame.On (hw 1 1 1) ∧ (∀ i, (hw 1 1 1).M (frame.server i) ≤ 1) ∧
-      (∀ i j, linkCapacity (hw 1 1 1).ends (hw 1 1 1).β (frame.server i) * frame.len j -
-        (1 * 1 - 0 - 0 - 0 * 1 - 0) ≤ 0) ∧
-      (∀ i j, PoubAudited (bothPlay h s) frame i j 1 1 h 0 0 0 1 s
-        (fun x => Bandwidth.Accepts (honest 1 1 h) x.1 x.2.1 x.2.2)) ∧
-      (∀ x : BandwidthCoins 1 1 h s, Bandwidth.Accepts (honest 1 1 h) x.1 x.2.1 x.2.2) ∧
-      ∀ x, (bothPlay h s).circuit () x ∈
-        Causal (hw 1 1 1) ∩ Boolean ∩ HeldWithin (hw 1 1 1) ∩ DeliveredWithin (hw 1 1 1) :=
-  ⟨fun _ => Set.mem_univ _, fun i => by simp [Hardware.ofLeaves], both_link,
-    fun i j => poub_tie 1 1 h s both i j (both_delivered i j), fun x => (honest_accepts x.1 x.2.1 x.2.2).1,
-    fun _ => both_feasible⟩
+      both ∈ Causal (hw 1 1 1) ∩ Boolean ∩ HeldWithin (hw 1 1 1) ∩ DeliveredWithin (hw 1 1 1) :=
+  ⟨fun _ hM => hM.1.1,
+    enforces_idle both _ fun p hp => by
+      rcases List.mem_cons.1 hp with rfl | hp
+      · exact fun i j => both_held i j
+      · rw [List.mem_singleton.1 hp]
+        exact fun i j => both_delivered i j,
+    fun i j _ M hM => MemoryAccounted frame (hw 1 1 1) i j 1 (fun _ => Set.mem_univ _) M hM.1.1.2
+      (hM.2 bothSpace List.mem_cons_self i j),
+    fun i j _ M hM => LinksAccounted frame (hw 1 1 1) i j 1 M hM.1.2
+      (hM.2 bothBandwidth (List.mem_cons_of_mem _ List.mem_cons_self) i j),
+    fun i j => ⟨by simp [Hardware.ofLeaves], both_link i j⟩, both_feasible⟩
 
 end Both
 
