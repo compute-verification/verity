@@ -54,8 +54,9 @@ written: that digest is what remote's record tie compares (`Core.Remote.windows`
     every slot, so no division into one block a slot is a division of its root nodes: every non-input node is block 0,
     the window's m blocks of c gates as one of m·c, which complies only when Γ ≥ m·c. So where a division into one
     block a slot (k the most fresh-input bits in one) would give Γ = c and α = k/c, this one's gives Γ = m·c and α at
-    most k/c. The Program registers no root input (its inputs are `Input<w>`), so ``theta`` and ``provenance`` are
-    empty and every input bit counts as fresh against α.
+    most k/c. ``theta`` and ``provenance`` are empty, so every input bit counts as fresh against α: the Program's only
+    registered inputs are a tied window's values (`wired_population_program`), an earlier record's outputs, which are
+    no registered information.
 
   Both composites name the policy among their subprotocols (`Core.Remote.components`, `Core.Onsite.components`), and
   compose its v0, which publishes the division and its blocks' profiles, as a stated exception (`composite.EXCEPTIONS`).
