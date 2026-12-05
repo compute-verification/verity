@@ -4,6 +4,8 @@ public import Proofs.System.Run
 public import Proofs.Pous.StreamedWipe.Honest
 public import Proofs.Pous.PeriodWitnesses
 public import Proofs.Poub.Bandwidth.Honest
+public import Proofs.Pouw.PearlC.Rev1Witness
+public import Proofs.Pouw.PearlC.Completeness
 
 /-!
 # The deployments' witnesses
@@ -62,6 +64,14 @@ leaf outside the server, each bit a gate computed from nothing, read by one gate
 window (`feedAudited`), the bandwidth audit's verdict the game's against its honest device. The audit accepts at
 every coin and the links deliver the store's `N b` bits. The gates' values are not the game's store: no premise of
 the tie asks it.
+
+PoUW's tie at Pearl-C's game has one, `PouwWorkRun_honest` (`PearlCAudited`): the toy run, each of its two gates a
+TC op of `137,472` units, under Pearl-C's audit of the honest program on one unit of shape `1 × 1024 × 128`, whose
+reference work is `274,944` (`pearlAudited`). The protocol is rev1's at the H100 record with no noise, and the cost
+model has two programs, the honest reference and the one that commits nothing (`witnessCM`), so the gap property
+per coin holds there at gap `1/10` with no failure. The audit accepts at every coin and the declared gates do the
+unit's reference work. The model has no program that skips work, and the gates' values are not the unit's
+products: no premise of the tie asks it.
 -/
 
 @[expose] public section
@@ -1427,5 +1437,274 @@ theorem OnsitePousPooledSecure_honest (hP : Pous.P2.Assumptions.PrimeP16448) :
   simp [Hardware.ofLeaves]
 
 end Store
+
+/-! ## PoUW's audit of the machines at Pearl-C's game -/
+
+section Pearl
+
+open Pouw Pouw.PearlC
+
+/-- rev1's protocol at the H100 record with no noise, at the inert-work bound `1/400`. -/
+noncomputable abbrev pearlProt : PearlC.Protocol Unit Unit Unit := pearlCProtocolDevRev1 devH100 witnessSem (1 / 400)
+
+/-- The witness model has the gap property per coin with no failure, at a gap `g < 1` where a unit within the
+inert-work bound is credited at least `1 − g` of its reference work: its two programs are the honest reference, at
+the credit of its correct units, and the one that commits nothing. -/
+theorem witnessCM_gGapPerCoin (P : PearlC.Protocol Unit Unit Unit) (D : PearlC.Layout → Prop) (g : ℝ) (hg : g < 1)
+    (hcr : ∀ U : PearlC.Workload, U.InDomain P D → ∀ (H : Unit → Unit) (s : Unit) (u : ℕ) (act : Codes),
+      u < U.layout.N → P.inertBoundOK H s U u act → (1 - g) * P.Wref U.layout u ≤ P.credit H s U u act) :
+    GGapPerCoin (witnessCM P) P D g fun _ _ => 0 := by
+  classical
+  intro U hU T hT q _ A _
+  refine le_of_eq (Pouw.pr_eq_zero fun x hx => ?_)
+  obtain ⟨hcost, hwin⟩ := hx
+  have hsum := witness_sum_le P U x.1 x.2 A.online A.act (A.pre.eval x.1)
+  have hK : (1 - g) * ∑ u ∈ correctSet P U x.1 x.2 (A.trace U x.1 x.2), P.Wref U.layout u ≤
+      ∑ u ∈ correctSet P U x.1 x.2 (A.trace U x.1 x.2), P.credit x.1 x.2 U u (actOf (A.trace U x.1 x.2) u) := by
+    rw [mul_sum]
+    refine sum_le_sum fun u hu => ?_
+    obtain ⟨hu', c, hc, hcorrect⟩ := mem_filter.1 hu
+    have hact : actOf (A.trace U x.1 x.2) u = c.act := by simp [actOf, hc]
+    rw [hact]
+    exact hcr U hU x.1 x.2 u c.act (mem_range.1 hu') hcorrect.2.1
+  unfold PearlC.Wins at hwin
+  rw [div_lt_iff₀ (by linarith)] at hwin
+  unfold PearlC.Adversary.trace at hK hwin
+  nlinarith
+
+/-- At rev1's protocol at the H100 record, a unit of the domain within the inert-work bound `1/400` is credited at
+least `9/10` of its reference work. -/
+theorem pearlProt_credit (U : PearlC.Workload) (hU : U.InDomain pearlProt (pearlCDomainDev devH100))
+    (H : Unit → Unit) (s : Unit) (u : ℕ) (act : Codes) (hu : u < U.layout.N)
+    (hin : pearlProt.inertBoundOK H s U u act) :
+    (1 - (1 / 10 : ℝ)) * pearlProt.Wref U.layout u ≤ pearlProt.credit H s U u act := by
+  obtain ⟨-, ⟨hn, -⟩, -⟩ := hU.2 u hu
+  have hin' : witnessSem.unitInertWorkRev1 devH100 H s U u act ≤
+      1 / 400 * creditDevRev1 devH100 (U.layout.shape u) := hin
+  have hq : (1 - (1 / 10 : ℚ)) * wrefDevRev1 devH100 (U.layout.shape u) ≤
+      creditDevRev1 devH100 (U.layout.shape u) - witnessSem.unitInertWorkRev1 devH100 H s U u act := by
+    have hw : wrefDevRev1 devH100 (U.layout.shape u) =
+        creditDevRev1 devH100 (U.layout.shape u) + 4 * (U.layout.shape u).m * (U.layout.shape u).k := rfl
+    have hc := creditDevRev1_h100 (U.layout.shape u)
+    simp only [creditOfRev1, firstAddOf, creditOf, Params.pi, Costs.adopted] at hc
+    have hm : (0 : ℚ) ≤ (U.layout.shape u).m := Nat.cast_nonneg _
+    have hk : (0 : ℚ) ≤ (U.layout.shape u).k := Nat.cast_nonneg _
+    have hn0 : (0 : ℚ) ≤ (U.layout.shape u).n := Nat.cast_nonneg _
+    have hn' : (64 : ℚ) ≤ (U.layout.shape u).n := by exact_mod_cast hn
+    have hmk : (0 : ℚ) ≤ (U.layout.shape u).m * (U.layout.shape u).k := mul_nonneg hm hk
+    have hmn : (0 : ℚ) ≤ (U.layout.shape u).m * (U.layout.shape u).n := mul_nonneg hm hn0
+    have hmkn : (64 : ℚ) * ((U.layout.shape u).m * (U.layout.shape u).k) ≤
+        (U.layout.shape u).m * (U.layout.shape u).k * (U.layout.shape u).n := by
+      rw [mul_comm]
+      exact mul_le_mul_of_nonneg_left hn' hmk
+    norm_num at hc
+    rw [hw]
+    linarith
+  show (1 - (1 / 10 : ℝ)) * ((wrefDevRev1 devH100 (U.layout.shape u) : ℚ) : ℝ) ≤
+    ((creditDevRev1 devH100 (U.layout.shape u) - witnessSem.unitInertWorkRev1 devH100 H s U u act : ℚ) : ℝ)
+  have h := (Rat.cast_le (K := ℝ)).2 hq
+  push_cast at h ⊢
+  linarith
+
+/-- The wide unit's reference work at the H100 record under rev1. -/
+theorem wide_wref : wrefDevRev1 devH100 (wideWorkload.layout.shape 0) = 274944 := by
+  rw [wrefDevRev1, creditDevRev1_h100]
+  norm_num [creditOfRev1, firstAddOf, creditOf, Params.pi, Costs.adopted, wideWorkload, devH100, Prices.h100]
+
+/-- The honest prover's commitment of the wide unit is correct, at every oracle and salt. -/
+theorem wide_correct (H : Unit → Unit) (s : Unit) :
+    Correct pearlProt wideWorkload H s 0
+      ⟨witnessAct 0, fun i j => wordOf (pearlProt.ticket H s wideWorkload 0 (witnessAct 0) i j),
+        fun i j => wordOf (pearlProt.useful H s wideWorkload 0 (witnessAct 0) i j)⟩ := by
+  have hH : H = fun _ => () := funext fun _ => Subsingleton.elim _ _
+  subst hH
+  obtain ⟨-, -, -, hfix, hin, -⟩ := ttOutPearlCH100Rev1Witness
+  refine ⟨witness_operandOK 1, hin, hfix 0 Nat.one_pos, fun i _ j _ => ?_⟩
+  obtain ⟨h1, h2⟩ := HonestWords.honestWords_devRev1K (w := 14) (-139) 4 Prices.h100 witnessSem (1 / 400) 0
+    (fun _ => ()) () wideWorkload 0 (witnessAct 0) (by norm_num [wideWorkload]) i j
+  exact ⟨wordOf_spec h1, wordOf_spec h2⟩
+
+/-- Every unit of the honest trace on the wide workload is correct. -/
+theorem wide_correctSet (H : Unit → Unit) (s : Unit) :
+    correctSet pearlProt wideWorkload H s (honestTrace pearlProt H s wideWorkload witnessAct) = range 1 := by
+  classical
+  refine filter_true_of_mem fun u hu => ?_
+  have hu0 : u = 0 := by
+    have := mem_range.1 hu
+    change u < 1 at this
+    omega
+  subst hu0
+  exact ⟨_, ite_eq_left_iff.2 fun h => absurd Nat.one_pos h, wide_correct H s⟩
+
+/-- Pearl-C's honest program on the witness model's stopping machine, with no budget and no preprocessing. -/
+noncomputable abbrev pearlAdv : PearlC.Adversary (witnessCM pearlProt).withStop := ⟨.done [], (true, none), witnessAct⟩
+
+/-- The honest program's cost on the wide workload is at most the unit's reference work. -/
+theorem wide_cost_le (H : Unit → Unit) (s : Unit) (σ : PearlC.State) :
+    (witnessCM pearlProt).withStop.cost (true, none) H wideWorkload witnessAct σ s ≤ 274944 := by
+  show (if true = true then ∑ u ∈ range wideWorkload.layout.N,
+    max (pearlProt.credit H s wideWorkload u (witnessAct u)) 0 else 0) ≤ _
+  simp only [↓reduceIte]
+  rw [show range wideWorkload.layout.N = range 1 from rfl, sum_range_one]
+  show max (((creditDevRev1 devH100 (wideWorkload.layout.shape 0) -
+    witnessSem.unitInertWorkRev1 devH100 H s wideWorkload 0 (witnessAct 0) : ℚ) : ℝ)) 0 ≤ _
+  have h0 := unitInertWorkRev1_nonneg witnessSem devH100 (by norm_num [devH100, Prices.h100]) H s wideWorkload 0
+    (witnessAct 0)
+  have h1 := creditDevRev1_le_wref_h100 (wideWorkload.layout.shape 0)
+  rw [wide_wref] at h1
+  apply max_le
+  · exact_mod_cast (by linarith)
+  · norm_num
+
+/-- The account does twice the gate's price of work in the window. -/
+theorem toySchedule_workAt (c : ℕ) : toySchedule.work ⟨0, 1⟩ () (fun _ => c) = 2 * c := by
+  rw [← covers_work ToyRun.actual {()} ∅ (fun _ => some .tc) (fun _ => ()) (fun _ _ => ()) ((), ()) Empty.elim
+    (π := fun _ => c) (fun _ _ => rfl) ⟨0, 1⟩ ()]
+  simp only [union_empty]
+  change ToyRun.placed.work (fun _ => c) ((ToyRun.placed.region {()} (Set.Ico 0 1)).filter fun _ => () = ()) = 2 * c
+  rw [toyRun_regionAt (show (0 : ℕ) ∈ Set.Ico 0 1 from ⟨le_rfl, Nat.one_pos⟩), filter_true_of_mem fun _ _ => rfl]
+  change ∑ _g ∈ Toy.C.computed, c = 2 * c
+  rw [sum_const, smul_eq_mul, show Toy.C.computed.card = 2 by decide]
+
+/-- The joint audit of the toy run whose compute audit is Pearl-C's of the honest program on the wide workload,
+with `t` tickets weighted by `w`: each audit's window is the one tick. -/
+noncomputable abbrev pearlJoint (w : ℕ → ℕ) (t : ℕ) :
+    Run toyDevice Unit (PearlCCoins Unit Unit Unit wideWorkload w t) Unit Unit where
+  acct _ := ()
+  win _ := ⟨0, 1⟩
+  schedule _ := toySchedule
+  fits _ := toySchedule_fits
+  accepts _ ω := AuditAccepts (correctSet pearlProt wideWorkload ω.1.1 ω.1.2.1
+    (pearlAdv.trace wideWorkload ω.1.1 ω.1.2.1)) ω.1.2.2
+
+/-- The toy run as an audited run under that audit, the device its one leaf and every gate a TC op of `c` units. -/
+noncomputable abbrev pearlAudited (c : ℕ) (w : ℕ → ℕ) (t : ℕ) :
+    Audited Unit Unit toyDevice Unit (PearlCCoins Unit Unit Unit wideWorkload w t) Unit Unit where
+  audit := pearlJoint w t
+  run _ := ToyRun.actual
+  usage _ := ⟨fun _ => c, fun _ _ => ()⟩
+  registered _ := ∅
+  registered_input _ := fun _ h => absurd h (notMem_empty _)
+  acct _ _ := ()
+  cls _ _ := some .tc
+  chip := {()}
+  mem := ∅
+  hbm := ((), ())
+  side := Empty.elim
+  induced _ := rfl
+
+/-- The compute audit is Pearl-C's of the honest program, whose cost the account's work at `137,472` a gate
+covers. -/
+theorem pearlJoint_realizes (w : ℕ → ℕ) (t : ℕ) :
+    Nonempty (RealizesPearlCPriced (witnessCM pearlProt).withStop pearlProt wideWorkload w (pearlJoint w t)
+      (fun _ => 137472) 0) :=
+  ⟨{ adv := fun _ => pearlAdv
+     accepts_iff := fun _ _ => Iff.rfl
+     cost_le := fun x _ => by
+      have h := wide_cost_le x.1 x.2.1 ((QTree.done [] : QTree Unit Unit PearlC.State).eval x.1)
+      have hw : ((pearlJoint w t).work (fun _ => 137472) (x, ((), ())) : ℝ) = 274944 := by
+        change ((toySchedule.work ⟨0, 1⟩ () (fun _ => 137472) : ℕ) : ℝ) = 274944
+        rw [toySchedule_workAt]
+        norm_num
+      rw [hw]
+      simpa using h
+     calls_le := fun _ _ => by simp [witnessCM, CostModel.withStop, QTree.calls] }⟩
+
+/-- The honest program's trace is the honest trace, so the audit accepts at every coin. -/
+theorem pearlJoint_accepts (w : ℕ → ℕ) (t : ℕ) (ω) : (pearlJoint w t).accepts .compute ω := by
+  change AuditAccepts (correctSet pearlProt wideWorkload ω.1.1 ω.1.2.1
+    (honestTrace pearlProt ω.1.1 ω.1.2.1 wideWorkload witnessAct)) ω.1.2.2
+  rw [wide_correctSet]
+  exact fun i => mem_range.2 (ω.1.2.2 i).1.isLt
+
+/-- The declared gates do twice the gate's price of work in the frame's window. -/
+theorem pearl_work (c : ℕ) (w : ℕ → ℕ) (t : ℕ) (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) (ω) :
+    (pearlAudited c w t).computation .compute ω ∈ WorkAtLeast ToyRun.frame i j (2 * c) := by
+  have hj : j = (0 : Fin 1) := Subsingleton.elim _ _
+  subst hj
+  change 2 * c ≤ ToyRun.placed.work (fun _ => c)
+    (ToyRun.placed.region {()} (Set.Ico 0 1) ∩ univ.filter fun _ => () = ())
+  rw [toyRun_regionAt (show (0 : ℕ) ∈ Set.Ico 0 1 from ⟨le_rfl, Nat.one_pos⟩), filter_true_of_mem fun _ _ => rfl,
+    inter_univ]
+  change 2 * c ≤ ∑ _g ∈ Toy.C.computed, c
+  rw [sum_const, smul_eq_mul, show Toy.C.computed.card = 2 by decide]
+
+/-- The run of the audits' coins is Pearl-C's audit of the machines at the frame's window against the honest
+program, at any certificate `W` and an amount within its ceiling, with five oracle queries. -/
+theorem pearl_tie (w : ℕ → ℕ) (t : ℕ) [Nonempty (PearlCCoins Unit Unit Unit wideWorkload w t)] (amount : ℕ) (W : ℝ)
+    (h : amount ≤ ⌈W⌉₊) (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) :
+    PearlCAudited ((pearlAudited 137472 w t).interaction .compute) ToyRun.frame i j (witnessCM pearlProt) pearlProt
+      wideWorkload w t ((pearlJoint w t).accepts .compute) (fun _ => amount) W 5 := by
+  have hj : j = (0 : Fin 1) := Subsingleton.elim _ _
+  subst hj
+  intro P
+  refine ⟨Empty, Unit, Unit, Unit, inferInstance, inferInstance, inferInstance, inferInstance, inferInstance,
+    inferInstance, toyDevice, pearlAudited 137472 w t, id, .compute, 0, 1, fun _ => 137472, 0, fun Ev => ?_,
+    fun _ => rfl, fun _ h => h, fun _ => by simpa using h, rfl, (union_empty _).symm, rfl, rfl, fun _ _ _ => rfl,
+    rfl, pearlJoint_realizes w t⟩
+  rfl
+
+/-- One ticket a unit: the audit's coins on the wide workload are inhabited. -/
+instance pearlCoins_nonempty (t : ℕ) : Nonempty (PearlCCoins Unit Unit Unit wideWorkload (fun _ => 1) t) :=
+  ⟨(id, (), fun _ => ⟨⟨0, Nat.one_pos⟩, ⟨0, Nat.one_pos⟩⟩)⟩
+
+/-- The wide workload's reference work. -/
+theorem wide_wrefSum : ∑ u ∈ range wideWorkload.layout.N, pearlProt.Wref wideWorkload.layout u = 274944 := by
+  rw [show range wideWorkload.layout.N = range 1 from rfl, sum_range_one]
+  change ((wrefDevRev1 devH100 (wideWorkload.layout.shape 0) : ℚ) : ℝ) = 274944
+  rw [wide_wref]
+  norm_num
+
+/-- **`PouwWorkRun`'s honest lemma**: its premises hold together at a run the verifier accepts and whose circuit
+is in the set it enforces. At the toy run on its one leaf over the frame's window, each of its two gates a TC op of
+`137,472` units, with `t` tickets on the wide workload's one unit: the witness model's cost is nonnegative and it
+has the gap property per coin at gap `1/10` with no failure; the workload is in the H100 record's domain and its
+unit's reference work is `274,944`; the run of the audits' coins is Pearl-C's audit of the machines against the
+honest program, at the certificate `(9/10) (1 − ε_s) 274,944` and five oracle queries, the amount the certificate's
+ceiling; the audit accepts at every coin; and at every coin the declared gates do at least that amount of work in
+the window. -/
+theorem PouwWorkRun_honest (t : ℕ) (εs : ℝ) (hεs0 : 0 ≤ εs) (i : Fin ToyRun.frame.n)
+    (j : Fin ToyRun.frame.cuts.J) :
+    (∀ (prog : (witnessCM pearlProt).Prog) (H : Unit → Unit) (U : PearlC.Workload) (act : ℕ → Codes)
+        (σ : PearlC.State) (s : Unit), 0 ≤ (witnessCM pearlProt).cost prog H U act σ s) ∧
+      GGapPerCoin (witnessCM pearlProt) pearlProt (pearlCDomainDev devH100) (1 / 10) (fun _ _ => 0) ∧
+      wideWorkload.InDomain pearlProt (pearlCDomainDev devH100) ∧
+      (∀ u < wideWorkload.layout.N, pearlProt.Wref wideWorkload.layout u = 274944 * ((1 : ℕ) : ℝ)) ∧
+      PearlCAudited ((pearlAudited 137472 (fun _ => 1) t).interaction .compute) ToyRun.frame i j
+        (witnessCM pearlProt) pearlProt wideWorkload (fun _ => 1) t ((pearlJoint (fun _ => 1) t).accepts .compute)
+        (fun _ => ⌈(1 - 1 / 10 : ℝ) * (1 - εs) * 274944⌉₊)
+        ((1 - 1 / 10) * (1 - εs) * ∑ u ∈ range wideWorkload.layout.N, pearlProt.Wref wideWorkload.layout u) 5 ∧
+      (∀ ω, (pearlJoint (fun _ => 1) t).accepts .compute ω) ∧
+      ∀ ω, (pearlAudited 137472 (fun _ => 1) t).computation .compute ω ∈
+        WorkAtLeast ToyRun.frame i j ⌈(1 - 1 / 10 : ℝ) * (1 - εs) * 274944⌉₊ := by
+  refine ⟨fun prog H U act σ s => ?_, witnessCM_gGapPerCoin pearlProt _ (1 / 10) (by norm_num) pearlProt_credit,
+    wide_inDomain _, fun u hu => ?_, pearl_tie _ t _ _ (by rw [wide_wrefSum]) i j, pearlJoint_accepts _ t,
+    fun ω => le_trans (Nat.ceil_le.2 ?_) (pearl_work 137472 _ t i j ω)⟩
+  · cases prog
+    · simp [witnessCM]
+    · simpa [witnessCM] using sum_nonneg fun _ _ => le_max_right _ _
+  · have hu0 : u = 0 := by
+      change u < 1 at hu
+      omega
+    subst hu0
+    change ((wrefDevRev1 devH100 (wideWorkload.layout.shape 0) : ℚ) : ℝ) = 274944 * ((1 : ℕ) : ℝ)
+    rw [wide_wref]
+    norm_num
+  · push_cast
+    nlinarith
+
+/-- **`PouwWorkRun` at its honest lemma's run**: with `t` tickets the audit enforces, with error `(1 − ε_s)^t`,
+that the declared gates do at least `⌈(9/10) (1 − ε_s) 274,944⌉` work in the window. -/
+theorem pouwWork_honest (t : ℕ) (εs : ℝ) (hεs0 : 0 ≤ εs) (hεs : εs ≤ 1) (i : Fin ToyRun.frame.n)
+    (j : Fin ToyRun.frame.cuts.J) :
+    (⟨(pearlJoint (fun _ => 1) t).accepts .compute,
+      fun _ => WorkAtLeast ToyRun.frame i j ⌈(1 - 1 / 10 : ℝ) * (1 - εs) * 274944⌉₊,
+      ENNReal.ofReal ((1 - εs) ^ t + 0)⟩ : Narrowing _ (Computation Unit Unit)).Enforces
+        ((pearlAudited 137472 (fun _ => 1) t).interaction .compute) := by
+  obtain ⟨hnn, hG, hU, hw, htie, -, -⟩ := PouwWorkRun_honest t εs hεs0 i j
+  exact PouwWorkRun Unit Unit Unit _ hnn _ _ (1 / 10) (fun _ _ => 0) (by norm_num) hG _ hU (fun _ => 1) 274944
+    (by norm_num) hw t εs hεs _ _ i j _ _ 5 (by norm_num) htie
+
+end Pearl
 
 end Slowdown.SecurityProofs.Witness
