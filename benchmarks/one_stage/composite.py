@@ -223,7 +223,8 @@ def provenance(product: str, exe: Path, tree: Path) -> dict[str, Any]:
 
 def members_reached(cases: Sequence[dict[str, Any]]) -> tuple[int, int] | None:
     """Of the SPOT case in the per-member form, the members its accepted sample reached and the members it
-    registers; None for any other case."""
+    registers; None for any other case. A member's units are its block of the partition object's one level of
+    ``blocks`` (`OneStageZk.membersOf`)."""
     for p in cases:
         proofs = p["params"].get("proofs") if p["id"] == SAMPLED else None
         if not isinstance(proofs, dict) or not isinstance(proofs.get("members"), dict):
@@ -232,8 +233,9 @@ def members_reached(cases: Sequence[dict[str, Any]]) -> tuple[int, int] | None:
             return None
         a = json.loads(p["answer"])
         sample = (a.get("public") or {}).get("drawn") or []
-        ms = proofs["members"].values()
-        return sum(any(lo <= u < hi for u in sample for lo, hi in m["units"]) for m in ms), len(ms)
+        blocks = p["params"]["partition"]["blocks"][0]
+        ms = [blocks[m["block"]] for m in proofs["members"].values()]
+        return sum(any(lo <= u < hi for u in sample) for lo, hi in ms), len(ms)
     return None
 
 

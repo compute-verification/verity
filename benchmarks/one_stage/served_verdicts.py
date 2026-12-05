@@ -1768,16 +1768,19 @@ def spot_row(audit_dir: Path, run: str | None = None) -> dict[str, Any]:
         return {"verdict": "error", "owner": INTEGRITY_OWNER, "reason": f"{type(e).__name__}: {e}"[:2000]}
 
 
-def members_reached(members: Mapping[str, Any], answer: Mapping[str, Any]) -> dict[str, Any]:
+def members_reached(members: Mapping[str, Any], blocks: Sequence[Sequence[int]],
+                    answer: Mapping[str, Any]) -> dict[str, Any]:
+    """``blocks``: the partition object's one level of blocks; a member's units are its block of them
+    (`OneStageZk.membersOf`)."""
     from verity_e2e_demo import block_record as BR
 
     sample, delta = answer["public"].get("drawn") or [], Fraction(answer["profile"]["delta"])
     by_member = []
     for name, m in sorted(members.items()):
-        n = sum(hi - lo for lo, hi in m["units"])
-        k = sum(lo <= u < hi for u in sample for lo, hi in m["units"])
+        lo, hi = blocks[m["block"]]
+        k = sum(lo <= u < hi for u in sample)
         if k:
-            by_member.append({"member": name, "of": n, BR.SAMPLED: k})
+            by_member.append({"member": name, "of": hi - lo, BR.SAMPLED: k})
     return {"members": {"sampled": len(by_member), "registered": len(members)},
             "bounds": BR.member_bounds(by_member, delta), "by_member": by_member}
 
@@ -1859,7 +1862,8 @@ def lean_sampled_row(audit_dir: Path, scratch: Path, exe: str | os.PathLike | No
         row = {**row_of(INTEGRITY_OWNER, answer, audit_dir, run), "answer_from": LEAN_HERE, **ran}
         proofs = case["params"].get("proofs")
         if isinstance(proofs, dict) and "members" in proofs and row["verdict"] == "accept":
-            return {**row, "covers": MEMBERS_COVER, "epsilon": None, **members_reached(proofs["members"], answer)}
+            blocks = case["params"]["partition"]["blocks"][0]
+            return {**row, "covers": MEMBERS_COVER, "epsilon": None, **members_reached(proofs["members"], blocks, answer)}
         return row
     except SC.NotStarted as e:
         return {**spot_row(audit_dir, run), "not_started": {"reason": str(e), **e.line},
