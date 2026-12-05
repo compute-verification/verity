@@ -1,11 +1,15 @@
 module
 
 public import Definitions.System.Policy.InferenceOnly
+public import Proofs.Model.Argument
 public import Proofs.Core.Circuit
 public import Proofs.InferenceOnly.CompliesCK
 
 /-!
 # The policy: the proof
+
+`PolicySound` is `PolicyInference` at every output: the policy's set follows from the proof layer's where its
+check passes, so it is sound on it with no error (`Layer.soundOver_of_subset`).
 
 `PolicyInference`: the blocks are the images of the partition's blocks that hold none of the `B` proof blocks. A
 gate of such a block is in a proof block outside the `B` (a proof block lies inside one block), so it is a declared
@@ -161,5 +165,10 @@ theorem PolicyInference : Guarantees.PolicyInference := by
       exact mem_image_of_mem _ (mem_sdiff.2 ⟨mem_filter.2 ⟨mem_univ _,
         fun haS => hxS (mem_image_of_mem _ haS), g, hg, ha⟩, fun haθ => hxθ (hθ a haθ)⟩)
     exact (card_le_card hsub).trans (card_image_le.trans (hP.reads u))
+
+theorem PolicySound : Guarantees.PolicySound := by
+  intro L E _ α I F c k n B declared proofs h
+  exact Layer.soundOver_of_subset I [proofs] _ fun a ha M hM =>
+    PolicyInference F c k n B (declared a) M ha (h a (hM proofs List.mem_cons_self))
 
 end Slowdown.SecurityProofs

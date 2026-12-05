@@ -9,11 +9,11 @@ A deployment's verifier is one compiled check of everything the developer sent. 
 game, over the developer's strategies: it accepts while the claim of one of its subprotocols fails with probability
 at most their errors added, each error a function of the strategy.
 
-To the argument that verifier is one narrowing of the one run. The run is the verifier's game, a program a strategy
+To the argument that verifier is one layer of the one run. The run is the verifier's game, a program a strategy
 whose errors add to at most `δ`, and its circuit what the strategy computes (`Interaction.atGame`). The verdict is
-the verifier's, and the set is the circuits in every subprotocol's set (`Narrowing.ofClaims`). `ClaimsComputed` is
+the verifier's, and the set is the circuits in every subprotocol's set (`Layer.ofClaims`). `ClaimsComputed` is
 the premise that ties it to the machines: where a subprotocol's claim holds of a play, the circuit the strategy
-computes is in that subprotocol's set. With it, the verifier's soundness in its game is that the narrowing is
+computes is in that subprotocol's set. With it, the verifier's soundness in its game is that the layer is
 enforced (`VerdictEnforces`).
 -/
 
@@ -35,7 +35,7 @@ def Interaction.atGame (g : Game β) (S : Finset A) (error : A → g.Strategy �
 
 /-- **A verifier of subprotocols `S`, to the argument**: its verdict is `accept`, it enforces the circuits in the
 set `D a` of each of its subprotocols `a`, and its error is `δ`. -/
-def Narrowing.ofClaims (accept : β → Prop) (S : Finset A) (D : A → β → Set C) (δ : ℝ≥0∞) : Narrowing β C :=
+def Layer.ofClaims (accept : β → Prop) (S : Finset A) (D : A → β → Set C) (δ : ℝ≥0∞) : Layer β C :=
   ⟨accept, fun o => {M | ∀ a ∈ S, M ∈ D a o}, δ⟩
 
 namespace Guarantees
@@ -57,7 +57,7 @@ def VerdictEnforces : Prop :=
     (circuit : g.Strategy → β → C) (D : A → β → Set C),
     (∀ σ, Game.prob (fun o => accept o ∧ ∃ a ∈ S, ¬ holds σ a o) g σ ≤ ∑ a ∈ S, error a σ) →
     ClaimsComputed g S holds circuit D →
-    (Narrowing.ofClaims accept S D δ).Enforces (Interaction.atGame g S error δ circuit)
+    (Layer.ofClaims accept S D δ).Enforces (Interaction.atGame g S error δ circuit)
 
 end Guarantees
 

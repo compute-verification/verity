@@ -113,7 +113,7 @@ protocol or adapter imports it; `circuits/` imports nothing and `commitments/` o
 `security/` or the hardware data; inside `verity/protocols/`, flock is at the bottom, spot and recursion on it,
 spot_flock and the audits on those, and run on top; no protocol imports a configuration.
 
-`verity` is the one command: `verity check [tests|lean|circuits]`, `verity bench|demo NAME`, `verity verify proof ARGS`,
+`verity` is the one command: `verity check [tests|lean|circuits]`, `verity bench|run NAME`, `verity verify proof ARGS`,
 `verity --help`.
 
 ~~~text

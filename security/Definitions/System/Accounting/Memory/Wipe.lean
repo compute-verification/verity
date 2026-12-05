@@ -12,7 +12,7 @@ the registered inputs (`CarriedAtMost`), which is the memory slot of `OnsiteNoTr
 
 The wipe's own guarantee (`Pous.Guarantees.StreamedWipe`) is a bound in the wipe game: a prover the challenger
 accepts keeps `q` bits of uniform prior content with probability at most the game's bound and the advantage
-against the labels' PRF. `WipeCarried` is that guarantee as a narrowing of the run, where the wipe is at the
+against the labels' PRF. `WipeCarried` is that guarantee as a layer of the run, where the wipe is at the
 machines (`WipeAtMachine`, the wipe's tie, `Interaction.Plays`): the run against each program is the wipe game
 against a prover, the challenger accepts wherever the verifier's verdict does, and the program's circuit carries at
 most `s` bits outside the registered inputs across the cut wherever the prover does not keep the prior content. No
@@ -46,7 +46,7 @@ def WipeAtMachine (verdict : α → Prop) (s : ℕ) {N k b q M Eg κ : ℕ} [NeZ
 
 /-- **The wipe at window `(i, j)`'s cut**, with the verdict `verdict` and the error `error`: the server carries at
 most `s` bits outside the registered inputs across the cut. -/
-def wipe (verdict : α → Prop) (s : ℕ) (error : ENNReal) : Narrowing α (Computation L E) :=
+def wipe (verdict : α → Prop) (s : ℕ) (error : ENNReal) : Layer α (Computation L E) :=
   ⟨verdict, fun _ => CarriedAtMost F i j s, error⟩
 
 end Slowdown.Security

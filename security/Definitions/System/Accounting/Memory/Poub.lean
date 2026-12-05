@@ -13,7 +13,7 @@ least `x` bits of the declared circuit's gates (`DeliveredAtLeast`).
 PoUB's own guarantee (`ResourceAccounting.Guarantees.Remote.AuditRO`) is a bound in the bandwidth audit's game. A
 device of the game, with `S` bits of on-chip state, `c` bits of side sources, `G` regenerations and `q` oracle
 queries, is accepted having read fewer than `k b − S − c − G b − λ` bits from device memory with probability at
-most `((k − 1)/N)^s + s/2^h + C(q, k)/2^λ`. `PoubDeliveredRun` is that guarantee as a narrowing of the run, where
+most `((k − 1)/N)^s + s/2^h + C(q, k)/2^λ`. `PoubDeliveredRun` is that guarantee as a layer of the run, where
 PoUB is at the machines (`PoubAudited`, PoUB's tie, `Interaction.Plays`): the run against each program is the game
 against a device of the game, the game accepts wherever the verifier's verdict does, and during the window the
 links deliver to the server at least the device's ingress in bits of the declared circuit's gates. No statement
@@ -45,7 +45,7 @@ def PoubAudited (N b h S c G q s : ℕ) [Nonempty (BandwidthCoins N b h s)] (ver
 
 /-- **PoUB at window `(i, j)`**, with the verdict `verdict` and the error `error`: during the window the links
 deliver to its server at least `x` bits of the declared circuit's gates. -/
-def delivered (verdict : α → Prop) (x : ℕ) (error : ENNReal) : Narrowing α (Computation L E) :=
+def delivered (verdict : α → Prop) (x : ℕ) (error : ENNReal) : Layer α (Computation L E) :=
   ⟨verdict, fun _ => DeliveredAtLeast F i j x, error⟩
 
 end Slowdown.Security

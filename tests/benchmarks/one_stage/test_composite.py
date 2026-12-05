@@ -122,11 +122,11 @@ def test_a_development_composite_says_so_first_and_in_its_public_record(tmp_path
 def test_a_per_member_accept_that_missed_a_member_says_the_cite_does_not_cover_it(tmp_path):
     product = next(iter(C.CITES))
     tree = git_tree(tmp_path / "tree", [C.CITES[product]])
-    members = {"m0": {"units": [[0, 1]]}, "m1": {"units": [[1, 2]]}}
+    members, partition = {"m0": {"block": 0}, "m1": {"block": 1}}, {"blocks": [[[0, 1], [1, 2]]]}
     for sample in ([1], [0, 1]):
         d, cases = tmp_path / f"sample{len(sample)}", []
         for n, id in enumerate(C.COMPONENTS[product]):
-            params = {"form": "one-stage", "proofs": {"members": members}} if id == SAMPLED else {}
+            params = {"form": "one-stage", "partition": partition, "proofs": {"members": members}} if id == SAMPLED else {}
             p = put(d / f"p{n}", id, params, bytes([n]), b"{}", bytes([n]) * 64, verdict="accept")
             if id == SAMPLED:
                 a = json.loads((p / "answer.json").read_text())

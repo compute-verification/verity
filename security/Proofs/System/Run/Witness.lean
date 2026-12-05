@@ -143,7 +143,7 @@ theorem toyAudit_committed : CommittedComputed toyAudit ToyRun.frame Toy.d toyAn
 
 /-- The ideal audit of work at the toy: the declared gates do two units of work in the window, with no error. -/
 abbrev toyWork (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) :
-    Narrowing ((Bool × Finset (Fin Toy.d.m)) × Bool) (Computation Unit Unit) :=
+    Layer ((Bool × Finset (Fin Toy.d.m)) × Bool) (Computation Unit Unit) :=
   worked ToyRun.frame i j (fun a => a.2 = true) 2 0
 
 theorem toyWork_enforces (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) :
@@ -1106,7 +1106,7 @@ theorem store_accepts (hP : Pous.P2.Assumptions.PrimeP16448) :
 
 /-- A subprotocol whose set holds the circuit at every coin enforces it at the run of the coins. -/
 theorem enforces_coins {Ω : Type} [Fintype Ω] [Nonempty Ω] {L E : Type*} (world : Ω → Computation L E)
-    (p : Narrowing Ω (Computation L E)) (h : ∀ ω, world ω ∈ p.enforced ω) :
+    (p : Layer Ω (Computation L E)) (h : ∀ ω, world ω ∈ p.enforced ω) :
     p.Enforces (Interaction.coins Ω world) :=
   (enforces_coins_iff world p).2
     ((Verity.sound_of_imp _ fun ω _ => h ω).mono (fun _ h => h) (fun _ h => h) bot_le)

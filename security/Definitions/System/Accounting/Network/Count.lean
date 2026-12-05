@@ -31,10 +31,10 @@ namespace Slowdown.Security
 
 open Verity ResourceAccounting Finset
 
-/-- **A count of what entered** window `(i, j)`'s server: an attester (`Narrowing.attester`) that observes the
+/-- **A count of what entered** window `(i, j)`'s server: an attester (`Layer.attester`) that observes the
 bits the links deliver to the server during the window, with `y a` its record in the output `a`. -/
 noncomputable def count {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
-    (accept : α → Prop) (y : α → ℕ) (error : ENNReal) : Narrowing α (Computation L E) :=
+    (accept : α → Prop) (y : α → ℕ) (error : ENNReal) : Layer α (Computation L E) :=
   .attester accept (fun M => M.delivered F i j univ) y error
 
 open Classical in
@@ -48,11 +48,11 @@ noncomputable def Computation.observed {L E : Type*} [DecidableEq L] (M : Comput
       M.run.A.x a ∉ F.server i ∧ ∃ g ∈ M.run.A.region (F.server i) (Set.Ico t (t + 1)), a ∈ M.run.A.reads g ∧
         ((hw.ends (M.usage.link g a)).1 ∈ cert ∨ (hw.ends (M.usage.link g a)).2 ∈ cert))
 
-/-- **A count on the attester's links** into window `(i, j)`'s server: an attester (`Narrowing.attester`) that
+/-- **A count on the attester's links** into window `(i, j)`'s server: an attester (`Layer.attester`) that
 observes the bits its links deliver to the server during the window, with `y a` its record in the output `a`. -/
 noncomputable def countOn {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
     (hw : Hardware L E) (cert : Finset L) (accept : α → Prop) (y : α → ℕ) (error : ENNReal) :
-    Narrowing α (Computation L E) :=
+    Layer α (Computation L E) :=
   .attester accept (fun M => M.observed F i j hw cert) y error
 
 end Slowdown.Security

@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Model.Argument
+public import Proofs.Model.Declared
 public import Proofs.Model.Layers
 public import Proofs.Model.Witness
 public import Proofs.Model.Circuits
