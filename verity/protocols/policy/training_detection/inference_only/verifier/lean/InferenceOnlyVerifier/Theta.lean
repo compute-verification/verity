@@ -7,11 +7,11 @@ public import InferenceOnlyVerifier.Desc
 
 `InferenceOnlyCheck.Desc.evaluate` takes θ as given: every entry is a registered input node (`theta-not-registered`), but nothing
 says what value it holds, so a developer could put values computed on unregistered hardware in θ and read them for free.
-θ must hold registered public data, registered at the start of the deployment. An output of an earlier run, certified or
-not, is never θ (registration happens at the start of a deployment and essentially never changes). One registration log
-is one deployment, and θ holds what its first record registers: the first run's θ cites its own record, which opens the
-log, and every later run's cites that same record, so new public data takes a new log, a new deployment the auditor sees
-as such.
+`InferenceOnly.Assumptions.ThetaRegistered` states what θ must hold: registered public data, registered at the start of the
+deployment. An output of an earlier run, certified or not, is never θ (registration happens at the start
+of a deployment and essentially never changes). One registration log is one deployment, and θ holds what its first
+record registers: the first run's θ cites its own record, which opens the log, and every
+later run's cites that same record, so new public data takes a new log, a new deployment the auditor sees as such.
 `evaluate` checks it: the policy check (`InferenceOnlyCheck.Desc.evaluate`) first, unchanged, then each θ entry's provenance
 against what the proof system holds.
 
