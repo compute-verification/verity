@@ -217,9 +217,9 @@ def Fixed : Prop :=
 
 /-- **A guarantee in a subprotocol's own game is one over the run.** The run is the game `G`, its circuit in the
 set `S` the game fixes (`Interaction.Plays`). `good` is what the game's own guarantee is sound for, of a prover and
-an outcome: few incorrect units, a cost of at least the certificate. Where against every prover of `K` the game
-accepts while `good` fails with probability at most `p`'s error, and where `good` holds the set the game fixes is
-within `p`'s at every output, `p` enforces its set in the run. -/
+an outcome: few incorrect proof blocks, a cost of at least the certificate. Where against every prover of `K` the
+game accepts while `good` fails with probability at most `p`'s error, and where `good` holds the set the game fixes
+is within `p`'s at every output, `p` enforces its set in the run. -/
 def Played : Prop :=
   ∀ {α β : Type} {Adv : Type w} {C : Type u} (I : Interaction.{u, v} α C) (G : Game β) (strat : Adv → G.Strategy)
     (K : Set Adv) (accept : Adv → β → Prop) (S : Adv → β → Set C) (good : Adv → β → Prop) (p : Narrowing α C),

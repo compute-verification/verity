@@ -39,7 +39,7 @@ def PearlCAudited {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_,
     (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J) {Q R S : Type} [Fintype Q] [DecidableEq Q] [Fintype R]
     [Fintype S] (CM : Pouw.PearlC.CostModel Q R S) (prot : Pouw.PearlC.Protocol Q R S) (U : Pouw.PearlC.Workload)
     (w : ℕ → ℕ) (t : ℕ) [Nonempty (PearlCCoins Q R S U w t)] (verdict : α → Prop) (q : ℕ) : Prop :=
-  I.Plays (Game.draw (PearlCCoins Q R S U w t)) (fun (_ : Pouw.PearlC.Adversary CM.withStop) _ => PUnit.unit)
+  I.Plays (.coin (PearlCCoins Q R S U w t) .ret) (fun (_ : Pouw.PearlC.Adversary CM.withStop) _ => PUnit.unit)
     {A | CallsWithinPearlC A U q}
     (fun A x => Pouw.AuditAccepts (Pouw.PearlC.correctSet prot U x.1 x.2.1 (A.trace U x.1 x.2.1)) x.2.2)
     (fun A x => WorkAtLeast F i j ⌈onlineCostPearlC A U x.1 x.2.1⌉₊) verdict
