@@ -2,7 +2,7 @@ module
 
 public import Definitions.System.Registration
 public import Proofs.Core.Site
-public import Proofs.System.Accounting.Network
+public import Proofs.System.Accounting.Network.Count
 import all Init.Data.Repr
 import all Init.Data.ToString.Basic
 

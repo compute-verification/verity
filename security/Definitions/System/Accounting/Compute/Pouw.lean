@@ -7,7 +7,7 @@ public import Definitions.Assumptions.Pouw
 public import Definitions.Pouw.PearlC.W1Stop
 
 /-!
-# Compute: the work the declared circuit does (trusted)
+# PoUW: the work the declared circuit does (trusted)
 
 The compute audit (PoUW) establishes work's amount. At a window that is its own on its own device, where it accepts
 at certificate `W`, the declared circuit's gates do at least `⌈W − pRead · read⌉` work, `read` the bits the compute

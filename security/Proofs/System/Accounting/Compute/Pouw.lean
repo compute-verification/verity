@@ -1,11 +1,11 @@
 module
 
-public import Definitions.System.Accounting.Compute
+public import Definitions.System.Accounting.Compute.Pouw
 public import Proofs.System.Accounting.Slots
 public import Proofs.System.Accounting.Audit
 
 /-!
-# Compute enforces work: the proofs
+# PoUW enforces work: the proofs
 
 `ComputeWork` is `work_slot` at an audited run, `ComputeWorkRun` is it at each program's audited run (`AuditOver`),
 and `PouwWork` is it at Pearl-C's per-run guarantee on the priced

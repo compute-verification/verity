@@ -4,12 +4,14 @@ public import Definitions.Core.Game
 public import Definitions.Model.Amounts
 public import Definitions.Model.Argument
 public import Definitions.Model.Circuits
-public import Definitions.System.Policy
-public import Definitions.System.Proof
-public import Definitions.System.Accounting.Compute
-public import Definitions.System.Accounting.Memory
-public import Definitions.System.Accounting.Network
-public import Definitions.System.Accounting.Wipe
+public import Definitions.System.Proof.Spot
+public import Definitions.System.Proof.Recursion
+public import Definitions.System.Accounting.Network.Count
+public import Definitions.System.Accounting.Compute.Pouw
+public import Definitions.System.Accounting.Memory.Pous
+public import Definitions.System.Accounting.Memory.Poub
+public import Definitions.System.Accounting.Memory.Wipe
+public import Definitions.System.Policy.InferenceOnly
 public import Definitions.System.Registration
 
 /-!

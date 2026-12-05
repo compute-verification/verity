@@ -1,6 +1,6 @@
 module
 
-public import Definitions.System.Accounting.Network
+public import Definitions.System.Accounting.Network.Count
 public import Proofs.ResourceAccounting.Actual.Outside
 public import Proofs.Model.Argument
 public import Proofs.Core.Game.Flip

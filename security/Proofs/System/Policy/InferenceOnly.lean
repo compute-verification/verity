@@ -1,6 +1,6 @@
 module
 
-public import Definitions.System.Policy
+public import Definitions.System.Policy.InferenceOnly
 public import Proofs.Core.Circuit
 public import Proofs.InferenceOnly.CompliesCK
 

@@ -1,7 +1,7 @@
 module
 
 public import Definitions.Core.Site
-public import Definitions.System.Accounting.Network
+public import Definitions.System.Accounting.Network.Count
 
 /-!
 # Registration: what enters the developer's hardware passes an auditor's device (trusted)

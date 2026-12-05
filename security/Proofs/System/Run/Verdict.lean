@@ -1,6 +1,6 @@
 module
 
-public import Definitions.System.Verdict
+public import Definitions.System.Run.Verdict
 public import Proofs.Model.Argument
 
 /-!

@@ -5,12 +5,15 @@ public import Proofs.Model.Argument
 public import Proofs.Model.Circuits
 public import Proofs.Model.Resources
 public import Proofs.Model.Witness
-public import Proofs.System.Policy
-public import Proofs.System.Proof
-public import Proofs.System.Accounting.Compute
-public import Proofs.System.Accounting.Memory
-public import Proofs.System.Accounting.Network
-public import Proofs.System.Accounting.Wipe
+public import Proofs.System.Proof.Spot
+public import Proofs.System.Proof.Recursion
+public import Proofs.System.Proof.Flock
+public import Proofs.System.Accounting.Network.Count
+public import Proofs.System.Accounting.Compute.Pouw
+public import Proofs.System.Accounting.Memory.Pous
+public import Proofs.System.Accounting.Memory.Poub
+public import Proofs.System.Accounting.Memory.Wipe
+public import Proofs.System.Policy.InferenceOnly
 public import Proofs.System.Registration
 
 /-!
@@ -42,7 +45,7 @@ The premises of each hold together at a run of no coin whose circuit is feasible
 matmul's run, declared and computed gate for gate (`RemoteNoTraining_honest`), and `OnsiteNoTraining`'s at the
 model's witness run (`OnsiteNoTraining_honest`), where the server's memory bounds what it carries
 (`MemoryAccounted`) and its link what is delivered (`Limits`). The two deployments' own witnesses are
-`Proofs.System.Witness`.
+`Proofs.System.Run.Witness`.
 -/
 
 @[expose] public section

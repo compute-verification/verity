@@ -274,7 +274,7 @@ both bounds.
   registered inputs is a prover that keeps the prior content. The wipe game's prior content is uniform, and the
   model counts what a server carries by its gates' widths; no statement connects the two.
 - **Premises that hold together, at the deployed systems.** The deployments' premises hold together at small runs
-  the verifier accepts (`Proofs/System/Witness.lean`): `RemoteSecure`'s at the toy matmul's run, with an ideal
+  the verifier accepts (`Proofs/System/Run/Witness.lean`): `RemoteSecure`'s at the toy matmul's run, with an ideal
   session that rejects a sampled incorrect proof block and an ideal audit of work; `OnsiteSecure`'s at the model's
   witness run over two windows, with an ideal capacity audit at the second and the attester's record what its links
   delivered; `OnsiteWipeSecure`'s at the same run and the wipe's game against its honest server, whose answers the
