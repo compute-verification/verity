@@ -3774,7 +3774,7 @@ def main(argv: list[str], script: bool = False) -> int:
     if argv[:1] == ["--lean-slot"] and len(argv) > 1:
         try:
             audit_fixtures(argv[1:])
-        except Exception as e:                          # noqa: BLE001: the audit then names each run's data that differs
+        except Exception as e:                          # noqa: BLE001 - the audit then names each run's data that differs
             print(f"check: lean-audit: the fixtures its runs read were not fetched ({type(e).__name__}: {e})", file=sys.stderr)
         cmd = lean_slot(argv[1:])
         os.execve(cmd[0], cmd, {**os.environ, "LEAN_SLOT_POOL": "check"})
