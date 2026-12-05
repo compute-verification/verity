@@ -9,12 +9,12 @@ public import Proofs.System.Proof.Flock
 public import Proofs.System.Accounting.Audit
 public import Proofs.System.Accounting.Slots
 public import Proofs.System.Accounting.Network.Count
+public import Proofs.System.Accounting.Network.Coverage
 public import Proofs.System.Accounting.Compute.Pouw
 public import Proofs.System.Accounting.Memory.Pous
 public import Proofs.System.Accounting.Memory.Poub
 public import Proofs.System.Accounting.Memory.Wipe
 public import Proofs.System.Policy.InferenceOnly
-public import Proofs.System.Registration
 
 /-!
 # The system: proofs

@@ -26,7 +26,7 @@ one, the statement failing at the verifier that accepts everything.
   the server carries nothing outside its registered input across either cut. The run's verdict reads nothing of
   the wipe's game.
 * `OnsiteLogSecure_honest` and `OnsiteWipeLogSecure_honest` are at the example's log on site
-  (`Verity.Registration.Example.onsite`), which passes registration's check with every boundary link mediated, and
+  (`Verity.Registration.Example.onsite`), which passes the check on site with every boundary link mediated, and
   at one registered input on its host over one window (`siteKept`), which computes nothing. The window opens at
   tick 0, so PoUS's audit there is the premise; the wipe is against the honest server.
 * The nontrivial lemmas are at the toy with no gate declared, which is feasible and a training circuit of more than
@@ -425,14 +425,14 @@ theorem kept_covered (i : Fin frame2.n) : Covered (hw 1 1 1).ends (hw 1 1 1).β 
 
 /-- **`OnsiteSecure`'s honest lemma**: its premises hold together at a run the verifier accepts and whose circuit
 is feasible. At `idle kept` on the hardware `hw 1 1 1` over the two windows of `frame2`, the auditor's device the
-leaf outside: registration's check is that the server's link ends at it, and enforces its set; the registered
+leaf outside: the coverage's check is that the server's link ends at it, and enforces its set; the registered
 inputs held are audited at each window's cut, at the first by the premise at tick 0 and at the second for capacity
 at one bit with no error; the attester enforces its record of what its links delivered; the verifier accepts the
 program, the server's memory less the bit held at most `0` and each count at most `1`; and the program's circuit
 is within the latencies, the memory and the links, every gate holding one bit. -/
 theorem OnsiteSecure_honest :
     frame2.On (hw 1 1 1) ∧
-      (registration frame2 (hw 1 1 1) {false} fun _ : Unit =>
+      (coverage frame2 (hw 1 1 1) {false} fun _ : Unit =>
         ∀ i, Covered (hw 1 1 1).ends (hw 1 1 1).β {false} (frame2.server i)).Enforces (idle kept) ∧
       (∀ i j, RegisteredHeldAudited (idle kept) frame2 i j (fun _ => 1 ≤ keptSchedule.held ⟨0, 1⟩ true)
         (fun _ => 1) 0) ∧
@@ -450,7 +450,7 @@ theorem OnsiteSecure_honest :
     ⟨kept_covered, fun i j => ⟨⟨keptSchedule_held, by simp [Hardware.ofLeaves]⟩, trivial, kept_observed i j⟩⟩
   have key : ∀ Q : Prop, Q → Game.value (fun _ : Unit => ¬ Q) ((idle kept).run ()) = 0 := fun Q hQ => by
     simp [Interaction.run, Game.against, hQ]
-  refine ⟨fun _ => Set.mem_univ _, registration_enforces _ _ _ _ _ fun _ h => h,
+  refine ⟨fun _ => Set.mem_univ _, coverage_enforces _ _ _ _ _ fun _ h => h,
     fun i => Fin.forall_fin_two.2 ⟨⟨fun h => absurd h (lt_irrefl 0), fun _ => enforces_idle kept _ (kept_held i 0)⟩,
       ⟨fun _ => kept_audited i, fun h => absurd h Nat.one_ne_zero⟩⟩,
     fun i j => enforces_idle kept _ rfl, key _ haccept,
@@ -477,13 +477,13 @@ theorem kept_wipe (q : ℕ) (i : Fin frame2.n) (j : Fin frame2.cuts.J) :
 
 /-- **`OnsiteWipeSecure`'s honest lemma**: its premises hold together at a run the verifier accepts and whose
 circuit is feasible. At `idle kept` on the hardware `hw 1 1 1` over the two windows of `frame2`, the auditor's
-device the leaf outside, and at any number `q` of bits of prior content: registration's check is that the server's
+device the leaf outside, and at any number `q` of bits of prior content: the coverage's check is that the server's
 link ends at it, and enforces its set; the wipe of one label of one bit against the honest server is at the
 machines at each window's cut, at nothing carried outside the registered inputs; the attester enforces its record of
 what its links delivered; the verifier accepts the program, each count at most `1`; and the program's circuit is
 within the latencies and the links, every gate holding one bit. -/
 theorem OnsiteWipeSecure_honest (q : ℕ) :
-    (registration frame2 (hw 1 1 1) {false} fun _ : Unit =>
+    (coverage frame2 (hw 1 1 1) {false} fun _ : Unit =>
         ∀ i, Covered (hw 1 1 1).ends (hw 1 1 1).β {false} (frame2.server i)).Enforces (idle kept) ∧
       (∀ i j, WipeAtMachine (idle kept) frame2 i j (fun _ => True) 0 (q := q) (M := 1) (Eg := 0) (k := 1) keptLabels
         (StreamedWipe.prfAdvantage keptLabels
@@ -622,7 +622,7 @@ theorem OnsiteLogSecure_honest :
   have haccept : (Registration.Valid digests auditor .onsite [onsite] ∧ site.Mediated) ∧
       ∀ j : Fin siteFrame.cuts.J, (True ∧ siteHw.M site.developer - 1 ≤ 0) ∧ True ∧
         siteKept.observed siteFrame 0 j siteHw site.auditors ≤ 0 :=
-    ⟨⟨RegistrationCovered_honest.1, RegistrationCovered_honest.2.1⟩, fun j =>
+    ⟨⟨SiteCovered_honest.1, SiteCovered_honest.2.1⟩, fun j =>
       ⟨⟨trivial, by simp [siteHw_memory, site_node]⟩, trivial, (siteKept_observed j).le⟩⟩
   have key : ∀ Q : Prop, Q → Game.value (fun _ : Unit => ¬ Q) ((idle siteKept).run ()) = 0 := fun Q hQ => by
     simp [Interaction.run, Game.against, hQ]
@@ -650,7 +650,7 @@ theorem OnsiteWipeLogSecure_honest (q : ℕ) :
       ∀ a, (idle siteKept).circuit () a ∈ Causal siteHw ∩ Boolean ∩ DeliveredWithin siteHw := by
   have haccept : (Registration.Valid digests auditor .onsite [onsite] ∧ site.Mediated) ∧
       ∀ j : Fin siteFrame.cuts.J, True ∧ True ∧ siteKept.observed siteFrame 0 j siteHw site.auditors ≤ 0 :=
-    ⟨⟨RegistrationCovered_honest.1, RegistrationCovered_honest.2.1⟩, fun j =>
+    ⟨⟨SiteCovered_honest.1, SiteCovered_honest.2.1⟩, fun j =>
       ⟨trivial, trivial, (siteKept_observed j).le⟩⟩
   have key : ∀ Q : Prop, Q → Game.value (fun _ : Unit => ¬ Q) ((idle siteKept).run ()) = 0 := fun Q hQ => by
     simp [Interaction.run, Game.against, hQ]
@@ -795,8 +795,8 @@ theorem OnsiteLogSecure_nontrivial :
   refine ⟨rfl, Set.mem_univ _, by simp [macBound, alphaHE], fun h => ?_⟩
   have hbad := siteToy_feasible
   have htrain : siteToy ∈ TrainingCircuit siteFrame (0 + 0) 2 1 1 1 1 := training_of_toy siteToy_circuit
-  simp [Verity.Sound, Interaction.run, Game.against, hbad, htrain, RegistrationCovered_honest.1,
-    RegistrationCovered_honest.2.1] at h
+  simp [Verity.Sound, Interaction.run, Game.against, hbad, htrain, SiteCovered_honest.1,
+    SiteCovered_honest.2.1] at h
 
 /-- **`OnsiteWipeLogSecure` at an audit that accepts everything fails.** At the example's log on site, on the
 hardware `siteToyHw`, at the thresholds of nothing carried and nothing delivered outside the registered inputs,
@@ -816,6 +816,6 @@ theorem OnsiteWipeLogSecure_nontrivial :
     ⟨siteToy_feasible.1.1, siteToy_feasible.2⟩
   have htrain : siteToy ∈ TrainingCircuit siteFrame (0 + 0) 2 1 1 1 1 := training_of_toy siteToy_circuit
   simp [Verity.Sound, Interaction.run, Game.against, hbad, htrain, StreamedWipe.bound,
-    RegistrationCovered_honest.1, RegistrationCovered_honest.2.1] at h
+    SiteCovered_honest.1, SiteCovered_honest.2.1] at h
 
 end Slowdown.SecurityProofs.Witness

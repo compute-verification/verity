@@ -6,12 +6,12 @@ public import Definitions.System.Proof.Spot
 public import Definitions.System.Proof.Recursion
 public import Definitions.System.Accounting.Audit
 public import Definitions.System.Accounting.Network.Count
+public import Definitions.System.Accounting.Network.Coverage
 public import Definitions.System.Accounting.Compute.Pouw
 public import Definitions.System.Accounting.Memory.Pous
 public import Definitions.System.Accounting.Memory.Poub
 public import Definitions.System.Accounting.Memory.Wipe
 public import Definitions.System.Policy.InferenceOnly
-public import Definitions.System.Registration
 
 /-!
 # The system (trusted)
@@ -41,6 +41,10 @@ machine learning; the bound on training that the amounts give is `Definitions.Mo
     subprotocol of a run with messages where the run against each program is one (`AuditOver`).
   * `Accounting.Network.Count`: bits that entered (`DeliveredAtMost`), from an attester's count or, with no
     attester, at the links' capacity.
+  * `Accounting.Network.Coverage`: the check of where the auditor's devices sit enforces, with no error, that what
+    enters the developer's hardware enters on a link with an end at an auditor's device (`CoverageEnters`); a
+    hardware description that passes the check on site has such a device on every link across the developer's
+    boundary (`SiteCovered`).
   * `Accounting.Compute.Pouw`: work (`WorkAtLeast`), from the compute audit; PoUW's certificate and error.
   * `Accounting.Memory.Pous`: bits held (`HeldAtLeast`), from the capacity audit, and the registered inputs held
     (`RegisteredHeldAtLeast`) where the capacity account's gates are registered inputs.
@@ -50,9 +54,6 @@ machine learning; the bound on training that the amounts give is `Definitions.Mo
     and the premise that the wipe is at the machines (`WipeAtMachine`).
 * `Policy.InferenceOnly`: the policy's check of the circuit the developer declares, with no error; with
   `DeclaredBut` it gives the model's inference blocks but for `B c` gates (`PolicyInference`).
-* `Registration`: registration's check of the log enforces, with no error, that what enters the developer's
-  hardware enters on a link with an end at an auditor's device (`RegistrationEnters`); a log that passes the check
-  on site has such a device on every link across the developer's boundary (`RegistrationCovered`).
 
 An application is a choice of public parameters: the subprotocols it runs with theirs, a hardware and the training
 circuits' parameters. It reads its bound and its error off `RemoteSecure` or `OnsiteSecure`, and no statement here

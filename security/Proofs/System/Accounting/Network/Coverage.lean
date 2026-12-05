@@ -1,25 +1,25 @@
 module
 
-public import Definitions.System.Registration
+public import Definitions.System.Accounting.Network.Coverage
 public import Proofs.Core.Site
 public import Proofs.System.Accounting.Network.Count
 import all Init.Data.Repr
 import all Init.Data.ToString.Basic
 
 /-!
-# Registration: the proofs
+# Network attestation's coverage: the proofs
 
-`RegistrationCovered`: a link of a log the check accepts joins two kinds a link may join (`Site.Kind.links`), at
-the entry that registers it and so at the whole log, since a later entry changes no registered id's kind
-(`kind?_mono`); and the log's last site entry is checked for coverage against every link (`checked`). Two hosts, or
+`SiteCovered`: a link of a log the check accepts joins two kinds a link may join (`Site.Kind.links`), at the entry
+that registers it and so at the whole log, since a later entry changes no registered id's kind (`kind?_mono`); and
+the log's last site entry is checked for coverage against every link (`checked`). Two hosts, or
 a network attester and the outside, are on one side of the developer's boundary; a host and the outside are joined
 by no mediated link on site, since no network attester is at an end of one (`not_joins_host_outside`); and the
-other two have an auditor's device at an end. `RegistrationEnters` is `CoveredCount` at that coverage.
+other two have an auditor's device at an end. `CoverageEnters` is `CoveredCount` at that coverage.
 
 The statement's premises hold at the example's onsite log, whose uplink crosses the developer's boundary to the
-network attester (`RegistrationCovered_honest`). Its conclusion fails at the example's remote log, which the remote
-check accepts with no device on the uplink, and at an onsite log with a boundary link that is not mediated
-(`RegistrationCovered_nontrivial`).
+network attester (`SiteCovered_honest`). Its conclusion fails at the example's remote log, which the remote check
+accepts with no device on the uplink, and at an onsite log with a boundary link that is not mediated
+(`SiteCovered_nontrivial`).
 -/
 
 @[expose] public section
@@ -188,30 +188,30 @@ theorem checked (D : Registration.Digests) (A : Registration.Auditor) (log : Reg
       rw [hS]
       exact ⟨ihk, ihc⟩
 
-theorem RegistrationCovered : Guarantees.RegistrationCovered := by
+theorem SiteCovered : Guarantees.SiteCovered := by
   intro D A log β h hmed
   exact covered_of_links _ β (checked D A log h).1 (checked D A log h).2 hmed
 
-/-- A verdict that holds only of a hardware covered at each server enforces registration's set. -/
-theorem registration_enforces {L E : Type*} [Fintype E] [DecidableEq L] {α : Type}
+/-- A verdict that holds only of a hardware covered at each server enforces the coverage's set. -/
+theorem coverage_enforces {L E : Type*} [Fintype E] [DecidableEq L] {α : Type}
     (I : Interaction α (Computation L E)) (F : Frame L) (hw : Hardware L E) (cert : Finset L)
-    (registered : α → Prop) (h : ∀ a, registered a → ∀ i, Covered hw.ends hw.β cert (F.server i)) :
-    (registration F hw cert registered).Enforces I := by
+    (covered : α → Prop) (h : ∀ a, covered a → ∀ i, Covered hw.ends hw.β cert (F.server i)) :
+    (coverage F hw cert covered).Enforces I := by
   intro P
-  change Sound (I.run P) registered (fun a => I.circuit P a ∈ EntersAttested F hw cert) 0
+  change Sound (I.run P) covered (fun a => I.circuit P a ∈ EntersAttested F hw cert) 0
   exact Verity.sound_of_imp _ fun a ha hM i j => CoveredCount F hw cert i j _ (h a ha i) hM
 
-theorem RegistrationEnters : Guarantees.RegistrationEnters := by
+theorem CoverageEnters : Guarantees.CoverageEnters := by
   intro α D A log t cuts I hw hends
-  refine registration_enforces I _ hw _ _ fun _ ha _ => ?_
+  refine coverage_enforces I _ hw _ _ fun _ ha _ => ?_
   rw [hends]
-  exact RegistrationCovered D A log hw.β ha.1 ha.2
+  exact SiteCovered D A log hw.β ha.1 ha.2
 
 open Verity.Registration.Example in
-/-- **`RegistrationCovered`'s honest lemma**: the example's onsite log passes the check, none of its boundary links
+/-- **`SiteCovered`'s honest lemma**: the example's onsite log passes the check, none of its boundary links
 says why no network attester splits it, and a link crosses the boundary of the developer's leaves, the host's
 uplink, with the network attester at its other end. -/
-theorem RegistrationCovered_honest :
+theorem SiteCovered_honest :
     Registration.Valid digests auditor .onsite [onsite] ∧ (Site.ofLog [onsite]).Mediated ∧
       ∃ e, e ∈ boundary (Site.ofLog [onsite]).linkEnds (Site.ofLog [onsite]).developer ∧
         ((Site.ofLog [onsite]).linkEnds e).2 ∈ (Site.ofLog [onsite]).auditors := by
@@ -231,11 +231,11 @@ def unmediatedLog : Registration :=
     next [] [{ id := "u9", ends := ("node0", outside), β := none, latency := 1, unmediated := some "no line rate" }]]
 
 open Verity.Registration.Example in
-/-- **`RegistrationCovered`'s nontrivial lemma**: its conclusion fails without either premise. The example's remote
+/-- **`SiteCovered`'s nontrivial lemma**: its conclusion fails without either premise. The example's remote
 log passes the remote check, which asks for no device, and `unmediatedLog` passes the check on site with a boundary
 link that is not mediated. In each a link joins the host and the outside with no auditor's device at an end, so at
 one bit a link the developer's leaves are not covered. -/
-theorem RegistrationCovered_nontrivial :
+theorem SiteCovered_nontrivial :
     (Registration.Valid digests auditor .remote [remote] ∧
       ¬ Covered (Site.ofLog [remote]).linkEnds (fun _ => 1) (Site.ofLog [remote]).auditors
         (Site.ofLog [remote]).developer) ∧
