@@ -27,9 +27,9 @@ that is not short held the certificate over its tick, so its window's server hol
 
 @[expose] public section
 
-namespace Slowdown.SecurityProofs
+namespace Verity.SecurityProofs
 
-open Verity ResourceAccounting Slowdown.Security
+open Verity ResourceAccounting Verity.Security
 
 theorem MemoryHeld : Guarantees.MemoryHeld := by
   intro L E ι α ΩW ΩQ ΩS _ _ _ _ _ _ _ _ _ d au F i j res c S ε hres hserver hwin hcut hsound
@@ -197,4 +197,4 @@ theorem PousRegisteredRun (I : Interaction.{_, v} α₀ (Computation L E)) (F : 
       (ENNReal.ofReal ((Pous.Params.δ : ℝ) + Pous.Params.εMax.toReal))).Enforces I :=
   MemoryRegisteredRun I F i j verdict amount _ (registeredAudited_of_pous hP h)
 
-end Slowdown.SecurityProofs
+end Verity.SecurityProofs

@@ -58,9 +58,9 @@ model's witness run (`OnsiteNoTraining_honest`), where the server's memory bound
 
 @[expose] public section
 
-namespace Slowdown.SecurityProofs
+namespace Verity.SecurityProofs
 
-open Verity Slowdown.Security
+open Verity Verity.Security
 
 universe v
 
@@ -214,10 +214,10 @@ accepts while the program's circuit is feasible and a training circuit of more t
 most `miss(B + 1) + εks + εbind` and the audits' errors added. -/
 theorem RemoteFlockSecure {L : Type*} {E : Type} [DecidableEq L] {α : Type}
     (I : Interaction.{_, v} α (Computation L E)) (F : Frame L) (hw : ResourceAccounting.Hardware L E)
-    (d : RegisteredCircuit) {C : Verity.Boolean.Circuit} (P : Partition C d.m) {Reg Dg : Type} [Inhabited Dg]
-    (H : List UInt8 → Dg) (enc : Merkle.Enc (List FlockLevel3.GF128) Dg) {mPts : ℕ}
+    (d : RegisteredCircuit) {C : Verity.Boolean.Circuit} (P : Spot.Sampling.Partition C d.m) {Reg Dg : Type}
+    [Inhabited Dg] (H : List UInt8 → Dg) (enc : Merkle.Enc (List FlockLevel3.GF128) Dg) {mPts : ℕ}
     (plan : Finset (Fin d.m) → Reg → List (TabSpec mPts))
-    (tab : (S : Finset (Fin d.m)) → (R : Reg) → Fin d.m → Fin (plan S R).length) (D : SamplingDesign d.m)
+    (tab : (S : Finset (Fin d.m)) → (R : Reg) → Fin d.m → Fin (plan S R).length) (D : Spot.Sampling.SamplingDesign d.m)
     (decode : DecoderB (C := C) (Reg := Reg) plan tab)
     (Xc : (R : Reg) → Cont D Reg (batchedSession H enc plan) R → (Fin C.N → Bool)) {Kr : ℕ} (hK : 1 ≤ Kr)
     (hlow : P.LoweringSoundB plan tab decode) (view : α → Bool × Finset (Fin d.m)) (c k n f ω B : ℕ)
@@ -252,10 +252,10 @@ program's circuit is feasible and a training circuit of more than `Y` MACs, with
 `miss(B + 1) + εks + εbind + ∑ ((1 − ε_s)^t + δ(qo, N))`. -/
 theorem RemoteFlockPearlCSecure {L : Type*} {E : Type} [DecidableEq L] {α : Type}
     (I : Interaction.{_, v} α (Computation L E)) (F : Frame L) (hw : ResourceAccounting.Hardware L E)
-    (d : RegisteredCircuit) {C : Verity.Boolean.Circuit} (P : Partition C d.m) {Reg Dg : Type} [Inhabited Dg]
-    (H : List UInt8 → Dg) (enc : Merkle.Enc (List FlockLevel3.GF128) Dg) {mPts : ℕ}
+    (d : RegisteredCircuit) {C : Verity.Boolean.Circuit} (P : Spot.Sampling.Partition C d.m) {Reg Dg : Type}
+    [Inhabited Dg] (H : List UInt8 → Dg) (enc : Merkle.Enc (List FlockLevel3.GF128) Dg) {mPts : ℕ}
     (plan : Finset (Fin d.m) → Reg → List (TabSpec mPts))
-    (tab : (S : Finset (Fin d.m)) → (R : Reg) → Fin d.m → Fin (plan S R).length) (D : SamplingDesign d.m)
+    (tab : (S : Finset (Fin d.m)) → (R : Reg) → Fin d.m → Fin (plan S R).length) (D : Spot.Sampling.SamplingDesign d.m)
     (decode : DecoderB (C := C) (Reg := Reg) plan tab)
     (Xc : (R : Reg) → Cont D Reg (batchedSession H enc plan) R → (Fin C.N → Bool)) {Kr : ℕ} (hK : 1 ≤ Kr)
     (hlow : P.LoweringSoundB plan tab decode) (view : α → Bool × Finset (Fin d.m)) (c k n f ω B : ℕ)
@@ -455,11 +455,11 @@ theorem OnsiteWipeLogSecure : Guarantees.OnsiteWipeLogSecure := by
     (fun i j => by rw [Fin.eq_zero i]; exact hwipe j) (fun i j => by rw [Fin.eq_zero i]; exact hnet j) P).mono
     (fun a ha => ⟨ha.1, fun _ j => ha.2 j⟩) (fun _ h => h) (le_of_eq (Fin.sum_univ_one _))
 
-end Slowdown.SecurityProofs
+end Verity.SecurityProofs
 
-namespace Slowdown.SecurityProofs.Witness
+namespace Verity.SecurityProofs.Witness
 
-open Verity ResourceAccounting Slowdown.Security Slowdown.Security.Witness Slowdown.Cut Finset
+open Verity ResourceAccounting Verity.Security Verity.Security.Witness Slowdown.Cut Finset
 
 /-- The run of no coin and no message whose one program computes `M`. -/
 abbrev idle {L E : Type*} (M : Computation L E) : Interaction Unit (Computation L E) :=
@@ -588,4 +588,4 @@ theorem OnsiteNoTraining_honest :
     simpa using h
   · exact atMost_subset_outsideAtMost _ _ _ ((Limits (hw 1 1 1) (frame.server i) _ _).2.2 served_feasible.2.2.2)
 
-end Slowdown.SecurityProofs.Witness
+end Verity.SecurityProofs.Witness

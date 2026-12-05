@@ -27,7 +27,7 @@ is delivered no more than the attester's links deliver, so `countOn`'s record bo
 
 @[expose] public section
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity ResourceAccounting Finset
 
@@ -55,11 +55,11 @@ noncomputable def countOn {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L
     Layer α (Computation L E) :=
   .attester accept (fun M => M.observed F i j hw cert) y error
 
-end Slowdown.Security
+end Verity.Security
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity ResourceAccounting Slowdown.Security
+open Verity ResourceAccounting Verity.Security
 
 universe v
 
@@ -87,4 +87,4 @@ def CoveredCount : Prop :=
     (j : Fin F.cuts.J) (M : Computation L E), Covered hw.ends hw.β cert (F.server i) → M ∈ DeliveredWithin hw →
     M.delivered F i j Finset.univ ≤ M.observed F i j hw cert
 
-end Slowdown.Guarantees
+end Verity.Guarantees

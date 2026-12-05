@@ -18,7 +18,7 @@ stated (`Flock.Guarantees.RecursiveKS`) and not proved.
 
 @[expose] public section
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity
 
@@ -31,11 +31,11 @@ def ReleaseStands {C : Type u} {α U : Type} (I : Interaction.{u, v} α C) (rele
     (view : α → Bool × Finset U) (κ : ENNReal) : Prop :=
   ∀ P, Sound (I.run P) release (fun a => (view a).1 = true) κ
 
-end Slowdown.Security
+end Verity.Security
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity ResourceAccounting Slowdown.Security Spot.Sampling
+open Verity ResourceAccounting Verity.Security Spot.Sampling
 
 universe v
 
@@ -50,4 +50,4 @@ def ReleaseDeclared : Prop :=
     ReleaseStands I release view κ → (proofs F d D view B εks εbind).Enforces I →
     ((proofs F d D view B εks εbind).behind release κ).Enforces I
 
-end Slowdown.Guarantees
+end Verity.Guarantees

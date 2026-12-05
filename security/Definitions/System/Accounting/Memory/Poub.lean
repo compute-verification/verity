@@ -23,7 +23,7 @@ device are the premise's, and the model counts what the links deliver by the gat
 
 @[expose] public section
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity ResourceAccounting
 
@@ -48,11 +48,11 @@ deliver to its server at least `x` bits of the declared circuit's gates. -/
 def delivered (verdict : α → Prop) (x : ℕ) (error : ENNReal) : Layer α (Computation L E) :=
   ⟨verdict, fun _ => DeliveredAtLeast F i j x, error⟩
 
-end Slowdown.Security
+end Verity.Security
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity ResourceAccounting Slowdown.Security
+open Verity ResourceAccounting Verity.Security
 open scoped ENNReal
 
 universe v
@@ -70,4 +70,4 @@ def PoubDeliveredRun : Prop :=
       (delivered F i j verdict (k * b - S - c - G * b - lam)
         ((((k - 1 : ℕ) : ℝ≥0∞) / N) ^ s + (s : ℝ≥0∞) / 2 ^ h + (q.choose k : ℝ≥0∞) / 2 ^ lam)).Enforces I
 
-end Slowdown.Guarantees
+end Verity.Guarantees

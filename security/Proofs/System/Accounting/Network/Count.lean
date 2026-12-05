@@ -16,9 +16,9 @@ no width.
 
 @[expose] public section
 
-namespace Slowdown.SecurityProofs
+namespace Verity.SecurityProofs
 
-open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Slowdown.Security
+open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Verity.Security
 
 theorem CountAtCapacity : Guarantees.CountAtCapacity := by
   intro L E _ _ F hw M hM i j
@@ -71,4 +71,4 @@ theorem CoveredCount : Guarantees.CoveredCount := by
   exact width_eq_zero_of_uncertified M.run.A hL hcov hag ((mem_region M.run.A).1 hg).2.1 hax
     ⟨fun h => hna ⟨hin, hax, g, hg, hag, Or.inl h⟩, fun h => hna ⟨hin, hax, g, hg, hag, Or.inr h⟩⟩
 
-end Slowdown.SecurityProofs
+end Verity.SecurityProofs

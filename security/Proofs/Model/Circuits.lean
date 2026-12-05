@@ -38,9 +38,9 @@ The witnesses are at the toy matmul run on one leaf, whose circuit is the toy wh
 
 @[expose] public section
 
-namespace Slowdown.SecurityProofs
+namespace Verity.SecurityProofs
 
-open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Finset Slowdown.Security Slowdown.Cut
+open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Finset Verity.Security Slowdown.Cut
 
 /-- A number at most `s + p √N` is at most `((p + √(p² + 4 s)) / 2)²`. -/
 theorem le_of_le_add_mul_sqrt {N s p : ℝ} (hN : 0 ≤ N) (hs : 0 ≤ s) (hp : 0 ≤ p) (h : N ≤ s + p * √N) :
@@ -537,13 +537,14 @@ theorem training_of_toy {L E : Type*} [DecidableEq L] {F : Frame L} {M : Computa
   unfold TrainingCircuit
   rw [Set.mem_setOf_eq, h]
   refine ⟨Unit, Fin 2, Finset (Fin Toy.C.N), inferInstance, inferInstance, inferInstance, inferInstance, Toy.W, ⊤,
-    Toy.arrays, Toy.edge, ![1, 1], Toy.val, ?_, Cut.SecurityProofs.toy_arrays, Cut.SecurityProofs.toy_values,
-    Cut.SecurityProofs.toy_costs, Cut.SecurityProofs.toy_hardness k, Cut.SecurityProofs.toy_exports 1, ?_, ?_⟩
+    Toy.arrays, Toy.edge, ![1, 1], Toy.val, ?_, Slowdown.Cut.SecurityProofs.toy_arrays,
+    Slowdown.Cut.SecurityProofs.toy_values, Slowdown.Cut.SecurityProofs.toy_costs,
+    Slowdown.Cut.SecurityProofs.toy_hardness k, Slowdown.Cut.SecurityProofs.toy_exports 1, ?_, ?_⟩
   · intro r
     fin_cases r <;> simp
-  · rw [Cut.SecurityProofs.toy_O, Cut.SecurityProofs.toy_N]
+  · rw [Slowdown.Cut.SecurityProofs.toy_O, Slowdown.Cut.SecurityProofs.toy_N]
     norm_num
-  · rw [Cut.SecurityProofs.toy_N]
+  · rw [Slowdown.Cut.SecurityProofs.toy_N]
     norm_num
 
 theorem toyRun_training (S : Finset (Fin Toy.C.N)) {k : ℕ} :
@@ -593,4 +594,4 @@ theorem InferenceBounded_nontrivial_excepted : Guarantees.InferenceBounded_nontr
     (card_le_card (sdiff_subset.trans inter_subset_left)).trans hcard, fun u => u.elim0⟩,
     toyRun_undeclared, toyRun_fanIn _, toyRun_training _⟩
 
-end Slowdown.SecurityProofs
+end Verity.SecurityProofs

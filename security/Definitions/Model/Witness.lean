@@ -6,7 +6,7 @@ public import Definitions.Registration.Server
 /-!
 # The model's witnesses: the instance they are stated at
 
-The witnesses of `Slowdown.Guarantees.Exhausted` are stated at one run of four one-bit gates on one server of one
+The witnesses of `Verity.Guarantees.Exhausted` are stated at one run of four one-bit gates on one server of one
 leaf, joined to the world outside by one link, over one tick and one window. Each leaf holds its inputs: gate `0` is an
 input the server holds; `1` an input outside; `2` is computed outside from `1`; and `3` on the server from `0` and
 `2`. So the server carries one bit into the window, reads one bit from outside and does one unit of work.
@@ -20,7 +20,7 @@ input the server holds; `1` an input outside; `2` is computed outside from `1`; 
 
 open InferenceOnly
 
-namespace Slowdown.Security.Witness
+namespace Verity.Security.Witness
 
 open Verity ResourceAccounting Finset
 
@@ -75,4 +75,4 @@ abbrev served : Computation Bool Unit := ⟨actual, usage, ∅, fun _ h => absur
 /-- The run with no gate the declared circuit's. -/
 abbrev trained : Computation Bool Unit := ⟨actual, usage, ∅, fun _ h => absurd h (notMem_empty _), ∅⟩
 
-end Slowdown.Security.Witness
+end Verity.Security.Witness

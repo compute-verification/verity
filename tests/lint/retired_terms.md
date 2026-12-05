@@ -151,7 +151,7 @@ bookkeeping (`tests/conftest.py`), and the check's ratchet gate is off the merge
 | "dampener", "compute dampener" D; the Lean's `Nci.Dampener` and `Dampener*` names, until renamed | the slowdown |
 | T_0 and the reference circuit C_0 as overhead's normalizer; T_target ≥ L·T_0/Φ_total | the training cost T_𝒢(η; 𝓗); the time to the task, at least T_𝒢(η; 𝒜) GPU-hours |
 | A_phys, A_i(S), δ_i(S), A′ in roman letters; "layer 1", "layer 2", "layer 3"; "the one theorem", "soundness one theorem" | 𝓗, 𝒜_p, δ_p, 𝒜; the feasible set, protocol soundness, the slowdown lower bound |
-| 𝓕 for the feasible set | 𝓗, as the Lean has it (`Slowdown.Security.H`) |
+| 𝓕 for the feasible set | 𝓗, as the Lean has it (`Verity.Security.H`) |
 | ε_gap, and its `gap.*` routes in `benchmarks/slowdown` (`gap.floor`, `gap.clock`) until renamed | ε_undecl (`undecl.gpu`, `undecl.clock`) |
 | ε for one GPU, "the uncertified share": model slack, idle pipe, ε_skip and exchanged bits | the free compute at that GPU, ε_undecl + ε_skip; the exchanged bits are unregistered input (k_S's r_in and r_side), reported beside it in bits |
 | 𝒜_phys, "physical class", "the physical model's class"; "envelope" for 𝒜_p, "subprotocol application" for p; 𝒜′, "restricted class", "monitored class", "training class", "faithfulness" for 𝒜′; "class" for a set of computations; "initial information" for what both sides start from; the Lean's `ResourceAccounting.Overhead.physClass`, `envelope`, `restricted` and `Class`, until renamed | the feasible set 𝓗; protocol p's admissible set 𝒜_p; the admissible set 𝒜; set; the initial state a |

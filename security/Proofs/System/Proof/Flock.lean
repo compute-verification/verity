@@ -13,9 +13,9 @@ theorem gives (`flock_batched_knowledgeSound`).
 
 @[expose] public section
 
-namespace Slowdown.SecurityProofs
+namespace Verity.SecurityProofs
 
-open Verity Verity.Game ResourceAccounting Slowdown.Security Spot.Sampling
+open Verity Verity.Game ResourceAccounting Verity.Security Spot.Sampling
 
 universe v
 
@@ -27,10 +27,10 @@ gives, each sampled proof block read from its table by `decode`, which the lower
 `εbind`, from every state of the developer, and what the audit commits is what the machines computed
 (`CommittedComputed`), the audit enforces `DeclaredBut F d B` with error `D.miss (B + 1) + εks + εbind`. -/
 theorem FlockDeclared {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E))
-    (F : Frame L) (d : RegisteredCircuit) {C : Verity.Boolean.Circuit} (P : Partition C d.m)
+    (F : Frame L) (d : RegisteredCircuit) {C : Verity.Boolean.Circuit} (P : Spot.Sampling.Partition C d.m)
     {Reg Dg : Type} [Inhabited Dg] (H : List UInt8 → Dg) (enc : Merkle.Enc (List FlockLevel3.GF128) Dg) {mPts : ℕ}
     (plan : Finset (Fin d.m) → Reg → List (TabSpec mPts))
-    (tab : (S : Finset (Fin d.m)) → (R : Reg) → Fin d.m → Fin (plan S R).length) (D : SamplingDesign d.m)
+    (tab : (S : Finset (Fin d.m)) → (R : Reg) → Fin d.m → Fin (plan S R).length) (D : Spot.Sampling.SamplingDesign d.m)
     (decode : DecoderB (C := C) (Reg := Reg) plan tab)
     (Xc : (R : Reg) → Cont D Reg (batchedSession H enc plan) R → (Fin C.N → Bool)) {Kr : ℕ} (hK : 1 ≤ Kr)
     (hlow : P.LoweringSoundB plan tab decode) (view : α → Bool × Finset (Fin d.m)) (B : ℕ) (εks εbind : ENNReal)
@@ -42,4 +42,4 @@ theorem FlockDeclared {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction
     (fun R τ tgt => (P.flock_batched_knowledgeSound H enc plan tab decode Xc hK hlow R τ tgt).trans (hks R τ))
     hbind htie
 
-end Slowdown.SecurityProofs
+end Verity.SecurityProofs

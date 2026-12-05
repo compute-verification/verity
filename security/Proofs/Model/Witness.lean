@@ -19,10 +19,10 @@ link's one (`served_work`, `served_held`, `served_delivered`).
 
 open InferenceOnly
 
-namespace Slowdown.SecurityProofs.Witness
+namespace Verity.SecurityProofs.Witness
 
-open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Finset Slowdown.Security
-  Slowdown.Security.Witness
+open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Finset Verity.Security
+  Verity.Security.Witness
 
 variable (c m β : ℕ)
 
@@ -168,4 +168,4 @@ theorem served_held (i : Fin frame.n) (j : Fin frame.cuts.J) : served ∈ HeldAt
 theorem served_delivered (i : Fin frame.n) (j : Fin frame.cuts.J) : served ∈ DeliveredAtLeast frame i j 1 :=
   (delivered_univ i j).ge
 
-end Slowdown.SecurityProofs.Witness
+end Verity.SecurityProofs.Witness

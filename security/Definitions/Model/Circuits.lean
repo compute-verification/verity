@@ -59,7 +59,7 @@ charge for the gates left out, at the same bound (`InferenceBounded_nontrivial_e
 
 @[expose] public section
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity ResourceAccounting Finset Slowdown.Cut
 
@@ -163,11 +163,11 @@ abbrev computation (S : Finset (Fin Toy.C.N)) : Computation Unit Unit :=
 
 end ToyRun
 
-end Slowdown.Security
+end Verity.Security
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity ResourceAccounting Slowdown.Security Slowdown.Cut
+open Verity ResourceAccounting Verity.Security Slowdown.Cut
 
 /-- **Blocks hold few MACs of a training circuit.** A computation all but `U` of whose computed gates are at most
 `n` blocks, each reading at most `k` gates outside the registered inputs, with every gate reading at most `f`, is
@@ -283,4 +283,4 @@ def ReadsAccountedBut : Prop :=
       (∀ i j, (i, j) ∈ bad → (M.window F i j).card ≤ W) →
       M ∈ InBlocks F (s + y) (F.n * F.cuts.J) (bad.card * W)
 
-end Slowdown.Guarantees
+end Verity.Guarantees

@@ -9,7 +9,7 @@ The actual-circuit model's physical assumptions.
 A physical assumption is a constraint on the actual circuit `A` of one run, a `Prop` over `Placed` taken as a hypothesis
 by what needs it, never a global assumption; `TrustedUnits` is one on a strategy, a map from coins to runs, since what a
 certifier sends is a function of its record across runs. The *feasible set* of a hardware is the computations that meet
-causality, compute rate, memory and links on it (`Slowdown.Security.H`); each guarantee names the constraints it uses.
+causality, compute rate, memory and links on it (`Verity.Security.H`); each guarantee names the constraints it uses.
 Each that fails frees a different covert resource:
 
 | Constraint | What it says | What its failure frees |

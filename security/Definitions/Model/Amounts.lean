@@ -21,7 +21,7 @@ which is what an audit pooled over the windows establishes.
 
 open InferenceOnly
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity ResourceAccounting Finset
 
@@ -76,4 +76,4 @@ def CarriedAtMostBut (s m : ℕ) : Set (Computation L E) :=
 
 end Pooled
 
-end Slowdown.Security
+end Verity.Security

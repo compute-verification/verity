@@ -16,9 +16,9 @@ at which the links deliver that many.
 
 @[expose] public section
 
-namespace Slowdown.SecurityProofs
+namespace Verity.SecurityProofs
 
-open Verity Verity.Game ResourceAccounting Slowdown.Security
+open Verity Verity.Game ResourceAccounting Verity.Security
 
 theorem PoubDeliveredRun : Guarantees.PoubDeliveredRun := by
   intro L E _ α N b h S c G q s k lam _ I F i j verdict htie
@@ -29,4 +29,4 @@ theorem PoubDeliveredRun : Guarantees.PoubDeliveredRun := by
   exact (Game.prob_flip _ _).trans_le ((prCoin_mono fun x hx => ⟨hx.1, lt_of_not_ge hx.2⟩).trans
     (ResourceAccounting.SecurityProofs.Remote.AuditRO N b h S c G q s k lam A))
 
-end Slowdown.SecurityProofs
+end Verity.SecurityProofs

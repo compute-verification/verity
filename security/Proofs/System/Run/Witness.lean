@@ -75,10 +75,10 @@ not the unit's products: no premise of the tie asks it.
 
 @[expose] public section
 
-namespace Slowdown.SecurityProofs.Witness
+namespace Verity.SecurityProofs.Witness
 
-open Verity Verity.Game ResourceAccounting ResourceAccounting.SecurityProofs.Actual Slowdown.Security
-  Slowdown.Security.Witness Slowdown.Cut Spot.Sampling Finset Pous Verity.Registration.Example
+open Verity Verity.Game ResourceAccounting ResourceAccounting.SecurityProofs.Actual Verity.Security
+  Verity.Security.Witness Slowdown.Cut Spot.Sampling Finset Pous Verity.Registration.Example
 
 open scoped ENNReal
 
@@ -1488,4 +1488,4 @@ theorem pouwWork_honest (t : ℕ) (εs : ℝ) (hεs0 : 0 ≤ εs) (hεs : εs �
 
 end Pearl
 
-end Slowdown.SecurityProofs.Witness
+end Verity.SecurityProofs.Witness

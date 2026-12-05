@@ -118,14 +118,14 @@ theorem compliesNested_of_policyHeld {p : InferenceOnlyVerifier.Protocol.Params}
       ∀ (j' : Json) (i : InferenceOnlyVerifier.Instance) (d : RegisteredCircuit),
         Expands (instanceOf p e) j' → Parses j' i → LaysOut P d.D → Names i.theta d.θ → Divides i.owner d.𝓘 →
           (d.D.Boolean →
-            Slowdown.Security.CompliesNested i.gamma ⌊(i.num : ℝ) / i.den * i.gamma⌋₊ d.n d) ∧
+            Verity.Security.CompliesNested i.gamma ⌊(i.num : ℝ) / i.den * i.gamma⌋₊ d.n d) ∧
           ∀ W : ℕ, (∀ g, d.D.w g ≤ W) →
-            Slowdown.Security.CompliesNested (i.gamma * W) ⌊(i.num : ℝ) / i.den * (i.gamma * W : ℕ)⌋₊ d.n d.bits := by
+            Verity.Security.CompliesNested (i.gamma * W) ⌊(i.num : ℝ) / i.den * (i.gamma * W : ℕ)⌋₊ d.n d.bits := by
   obtain ⟨P, hP, -, -, -, hall⟩ := h
   refine ⟨P, hP, fun j' i d h1 h2 h3 h4 h5 => ?_⟩
   have hm := (hall j' i d h1 h2 h3 h4 h5).2.1
-  exact ⟨fun hB => Slowdown.SecurityProofs.compliesNested_of_rate hB hm,
-    fun W hW => Slowdown.SecurityProofs.compliesNested_bits hm hW⟩
+  exact ⟨fun hB => Verity.SecurityProofs.compliesNested_of_rate hB hm,
+    fun W hW => Verity.SecurityProofs.compliesNested_bits hm hW⟩
 
 end Policy
 

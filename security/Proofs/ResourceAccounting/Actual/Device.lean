@@ -13,7 +13,7 @@ import Proofs.ResourceAccounting.Actual.Split
 between them) are at most the device's state and memory (`Run.Memory`), and the memory link and side channels carry at
 most the device's bandwidth and side capacities. Summed over accounts, each charge is
 the device's whole (each gate has one account, `sum_width_filter`), and that is what compute rate, memory and links
-bound. A computation of the feasible set (`Slowdown.Security.H`) has the memory and the links; the per-class rates stay
+bound. A computation of the feasible set (`Verity.Security.H`) has the memory and the links; the per-class rates stay
 a hypothesis, as the feasible set prices compute one way only.
 
 The converse, that the schedule charges everything an account's gates use: `covers_ingress`, when every wire into

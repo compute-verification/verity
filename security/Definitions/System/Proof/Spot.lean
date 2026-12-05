@@ -25,7 +25,7 @@ two errors; Flock's deployed guarantees are the sampling layer's theorem at Floc
 
 @[expose] public section
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity Verity.Game ResourceAccounting Spot.Sampling
 
@@ -50,11 +50,11 @@ noncomputable def proofs {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L)
     Layer α (Computation L E) :=
   ⟨fun a => (view a).1 = true, fun _ => DeclaredBut F d B, D.miss (B + 1) + εks + εbind⟩
 
-end Slowdown.Security
+end Verity.Security
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity Verity.Game ResourceAccounting Slowdown.Security Spot.Sampling
+open Verity Verity.Game ResourceAccounting Verity.Security Spot.Sampling
 
 universe v
 
@@ -71,4 +71,4 @@ def ProofsDeclared : Prop :=
     A.KnowledgeSound (fun _ _ => εks) → A.BindSound (fun _ _ => εbind) → CommittedComputed I F d A view →
     (proofs F d D view B εks εbind).Enforces I
 
-end Slowdown.Guarantees
+end Verity.Guarantees

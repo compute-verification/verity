@@ -26,10 +26,10 @@ subprotocol that enforces a set within the part's is a proof of use (`audit_enfo
 
 @[expose] public section
 
-namespace Slowdown.SecurityProofs
+namespace Verity.SecurityProofs
 
-open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Finset Slowdown.Security
-  Slowdown.Security.Witness
+open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Finset Verity.Security
+  Verity.Security.Witness
 
 open scoped ENNReal
 
@@ -268,4 +268,4 @@ theorem Exhausted_nontrivial : Guarantees.Exhausted_nontrivial := by
     revert h1
     decide
 
-end Slowdown.SecurityProofs
+end Verity.SecurityProofs

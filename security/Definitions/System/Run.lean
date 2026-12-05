@@ -63,9 +63,9 @@ coverage.
 
 @[expose] public section
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity Slowdown.Security InferenceOnly Spot.Sampling
+open Verity Verity.Security InferenceOnly Spot.Sampling
 
 open scoped ENNReal
 
@@ -352,4 +352,4 @@ def OnsiteWipeLogSecure : Prop :=
         I.circuit P a ∉ TrainingCircuit (Frame.single (Site.ofLog log).developer t cuts) (s + y) ω q b o Y)
       (∑ j, (StreamedWipe.bound N kc bl qp M Eg g + adv + δ j))
 
-end Slowdown.Guarantees
+end Verity.Guarantees

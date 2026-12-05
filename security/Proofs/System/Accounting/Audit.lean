@@ -12,9 +12,9 @@ verdict and set (`Sound.mono`).
 
 @[expose] public section
 
-namespace Slowdown.SecurityProofs
+namespace Verity.SecurityProofs
 
-open Verity ResourceAccounting Slowdown.Security
+open Verity ResourceAccounting Verity.Security
 
 theorem AuditOver : Guarantees.AuditOver := by
   intro L E α₀ I p aud h
@@ -24,4 +24,4 @@ theorem AuditOver : Guarantees.AuditOver := by
   exact Sound.mono ((enforces_coins_iff _ _).1 henf) (fun ω hω => hv ω hω)
     (fun ω hω => hD ω (by rw [hc ω]; exact hω)) hε
 
-end Slowdown.SecurityProofs
+end Verity.SecurityProofs

@@ -18,7 +18,7 @@ hardware, and `Frame.b` is the most a server's links carry a tick.
 
 open InferenceOnly
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity ResourceAccounting Finset
 
@@ -60,4 +60,4 @@ frame. -/
 def H (hw : Hardware L E) : Set (Computation L E) :=
   {M | M ∈ Causal hw ∧ M ∈ WorkWithin hw ∧ M ∈ HeldWithin hw ∧ M ∈ DeliveredWithin hw}
 
-end Slowdown.Security
+end Verity.Security

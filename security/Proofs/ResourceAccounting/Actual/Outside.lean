@@ -218,11 +218,11 @@ theorem server_link :
   simp [server, Hardware.ofLeaves]
 
 open Classical in
-/-- **Each GPU of a server is a device.** The schedule a computation feasible on the server (`Slowdown.Security.H`)
+/-- **Each GPU of a server is a device.** The schedule a computation feasible on the server (`Verity.Security.H`)
 induces at GPU `i` fits the device with the die's state, the device memory's bits, the memory link's bandwidth and the
 host and switch links as side channels, when each op class runs at most at its rate there. -/
-theorem server_gpu_fits {α : Type} [Fintype α] (M : Slowdown.Security.Computation (Loc n) (Wire n))
-    (hM : M ∈ Slowdown.Security.H (server n die host fabric chip dram ram queue world store bus peer net)) (i : Fin n)
+theorem server_gpu_fits {α : Type} [Fintype α] (M : Verity.Security.Computation (Loc n) (Wire n))
+    (hM : M ∈ Verity.Security.H (server n die host fabric chip dram ram queue world store bus peer net)) (i : Fin n)
     (rate : OpClass → ℕ) (cls : Fin M.run.A.N → Option OpClass) (acct : Fin M.run.A.N → α)
     (hΦ : ∀ o, M.run.A.ComputeRate {{Loc.die i} ∪ {Loc.mem i}} (M.run.A.classPrice cls o) (fun _ => rate o)) :
     (M.run.schedule {Loc.die i} {Loc.mem i} cls acct M.usage.link (Wire.store i, Loc.die i)

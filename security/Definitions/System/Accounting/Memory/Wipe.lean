@@ -22,7 +22,7 @@ what a server carries by its gates' widths.
 
 @[expose] public section
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity Verity.Game Pous
 
@@ -49,11 +49,11 @@ most `s` bits outside the registered inputs across the cut. -/
 def wipe (verdict : α → Prop) (s : ℕ) (error : ENNReal) : Layer α (Computation L E) :=
   ⟨verdict, fun _ => CarriedAtMost F i j s, error⟩
 
-end Slowdown.Security
+end Verity.Security
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity Pous Slowdown.Security
+open Verity Pous Verity.Security
 
 universe v
 
@@ -69,4 +69,4 @@ def WipeCarried : Prop :=
     WipeAtMachine I F i j verdict s (q := q) (M := M) (Eg := Eg) (k := k) prf adv →
     (wipe F i j verdict s (StreamedWipe.bound N k b q M Eg g + adv)).Enforces I
 
-end Slowdown.Guarantees
+end Verity.Guarantees

@@ -53,7 +53,7 @@ feasible and uses the server's work outside the declared circuit (`Exhausted_non
 
 @[expose] public section
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity ResourceAccounting Finset
 
@@ -142,11 +142,11 @@ def Needs {L E : Type*} {ι : Type*} (q : ι → Quantity L E) (S : ι → Part 
     (D B : Set (Computation L E)) : Prop :=
   ∀ M ∈ D ∩ B, ∃ k, M ∉ (q k).OutsideAtMost (S k) (Z k)
 
-end Slowdown.Security
+end Verity.Security
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity ResourceAccounting Slowdown.Security Slowdown.Security.Witness
+open Verity ResourceAccounting Verity.Security Verity.Security.Witness
 
 open scoped ENNReal
 
@@ -206,4 +206,4 @@ def Exhausted_nontrivial : Prop :=
   trained ∈ H (hw 1 1 1) ∧ trained ∉ (Quantity.work {true} 0 1).AtLeast Computation.declared 1 ∧
     trained ∉ (Quantity.work {true} 0 1).OutsideAtMost Computation.declared (1 - 1)
 
-end Slowdown.Guarantees
+end Verity.Guarantees

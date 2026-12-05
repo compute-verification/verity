@@ -25,7 +25,7 @@ audited run, which accepts wherever the verifier does.
 
 @[expose] public section
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity ResourceAccounting Finset
 
@@ -73,11 +73,11 @@ abbrev interaction [Fintype ΩW] [Fintype ΩQ] [Fintype ΩS] [Nonempty ΩW] [Non
 
 end Audited
 
-end Slowdown.Security
+end Verity.Security
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity ResourceAccounting Slowdown.Security
+open Verity ResourceAccounting Verity.Security
 
 universe v
 
@@ -99,4 +99,4 @@ def AuditOver : Prop :=
           ENNReal.ofReal ε ≤ p.error ∧ (au.layer aud D ε).Enforces (au.interaction res)) →
       p.Enforces I
 
-end Slowdown.Guarantees
+end Verity.Guarantees

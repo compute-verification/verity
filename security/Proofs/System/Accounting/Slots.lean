@@ -31,9 +31,9 @@ device at the end of it.
 
 @[expose] public section
 
-namespace Slowdown.SecurityProofs
+namespace Verity.SecurityProofs
 
-open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Finset Slowdown.Security
+open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Finset Verity.Security
 
 open scoped ENNReal
 
@@ -134,4 +134,4 @@ theorem pous_slot [Fintype ι] {D K R : ℕ} (hP : Pous.P2.Assumptions.P2RingAud
 
 end Capacity
 
-end Slowdown.SecurityProofs
+end Verity.SecurityProofs

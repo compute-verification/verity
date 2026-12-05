@@ -44,7 +44,7 @@ def Realizes {ι α ΩW ΩQ : Type} [Fintype ι] [Fintype α] {d : ResourceAccou
 
 end Pous.Period
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity ResourceAccounting Pous Pous.EndToEnd PousVerifier PousVerifier.Properties Pous.Period
 
@@ -125,4 +125,4 @@ def PousPooledAudited (D K R U : ℕ) (w : Fin U → Fin F.n × Fin F.cuts.J) (S
         F.server (w u).1 = (au ω₀ u x).chip ∪ (au ω₀ u x).mem ∧
         ∃ c, (au ω₀ u x).audit.win .capacity = ⟨c, 1⟩ ∧ F.cuts.τ (w u).2.castSucc = c + 1
 
-end Slowdown.Security
+end Verity.Security
