@@ -399,8 +399,8 @@ coverage. A deployment that runs both lists has both bounds.
 - **Recursion and the ZK server.** `ReleaseDeclared` takes that the verdict the auditor reads stands for the
   audit's (`ReleaseStands`), and no theorem gives it. The verifier refuses the recursive form by name
   (`Flock.RecSetup.RECURSION_REFUSED`), so no accepted run is behind a release; the recursion's knowledge soundness
-  is stated (`Flock.Guarantees.RecursiveKS`) and not proved; and what is proved of the ZK server is zero knowledge
-  and its order of release, which narrow nothing.
+  is stated (`Flock.Guarantees.RecursiveKS`) and not proved; and the ZK server's own theorems are about zero
+  knowledge and its order of release, which narrow nothing.
 - **`run`'s compiled verdict.** `VerdictEnforces` makes a composite's compiled verifier one narrowing, at whatever
   sets its subprotocols' claims put the circuit in (`ClaimsComputed`). No statement gives that premise at the
   deployments' sets: the compiled claims are on the committed files (the share of units unbound in the extractor's
