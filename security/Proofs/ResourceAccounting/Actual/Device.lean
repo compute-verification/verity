@@ -50,12 +50,12 @@ theorem sum_card_filter {α : Type} [Fintype α] (S : Finset (Fin A.N)) (acct : 
 open Classical in
 /-- **The induced schedule fits the device.** -/
 theorem fits {ι α E : Type} [Fintype α] (R : Actual.Run L) (d : Device ι) (chip mem : Finset L)
-    (cls : Fin R.A.N → Option OpClass) (acct : Fin R.A.N → α) {𝒳 : Set (Finset L)} {M : Finset L → ℕ} {ends : E → L × L}
+    (cls : Fin R.A.N → Option OpClass) (acct : Fin R.A.N → α) {𝒳 : Set (Finset L)} {M : Finset L → ℕ}
     {β : E → ℕ} {link : Fin R.A.N → Fin R.A.N → E} (hbm : E × L) (side : ι → E × L)
     (hΦ : ∀ o, R.A.ComputeRate {chip ∪ mem} (R.A.classPrice cls o) (fun _ => d.rate o))
     (hM : R.Memory 𝒳 M) (hchip : chip ∈ 𝒳) (hmem : mem ∈ 𝒳) (hMc : M chip ≤ d.chip) (hMm : M mem ≤ d.mem)
-    (hL : R.A.Links ends β link) (hbw : β hbm.1 ≤ d.bw) (hcap : ∀ i, β (side i).1 ≤ d.cap i) :
-    (R.schedule chip mem cls acct link hbm side).Fits d := by
+    (hL : ∀ e y a b, R.A.width (R.A.readOn link e y (Set.Ico a b)) ≤ β e * (b - a)) (hbw : β hbm.1 ≤ d.bw)
+    (hcap : ∀ i, β (side i).1 ≤ d.cap i) : (R.schedule chip mem cls acct link hbm side).Fits d := by
   classical
   intro t
   have one : t + 1 - t = 1 := by omega
@@ -65,10 +65,10 @@ theorem fits {ι α E : Type} [Fintype α] (R : Actual.Run L) (d : Device ι) (c
     simpa [Placed.work, Placed.classPrice, one] using hΦ o (chip ∪ mem) rfl t (t + 1)
   · simp only [Actual.Run.schedule]
     rw [sum_width_filter]
-    exact ((hL.2 hbm.1 hbm.2 t (t + 1)).trans (by rw [one, mul_one])).trans hbw
+    exact ((hL hbm.1 hbm.2 t (t + 1)).trans (by rw [one, mul_one])).trans hbw
   · simp only [Actual.Run.schedule]
     rw [sum_width_filter]
-    exact ((hL.2 (side i).1 (side i).2 t (t + 1)).trans (by rw [one, mul_one])).trans (hcap i)
+    exact ((hL (side i).1 (side i).2 t (t + 1)).trans (by rw [one, mul_one])).trans (hcap i)
   · simp only [Actual.Run.schedule]
     rw [sum_width_filter]
     exact (hM chip hchip (t + 1)).trans hMc

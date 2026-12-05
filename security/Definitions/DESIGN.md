@@ -75,14 +75,14 @@ arbitrary programs of the auditor (`Verity.Honest`). Zero knowledge composes on 
 | Open point | In the code |
 | --- | --- |
 | From `D` to `M` | each subprotocol's tie, one named premise that is a set of computations: `CommittedComputed`, `PearlCAudited`, `PoubAudited`, `WipeAtMachine`, PoUS's `PousRegisteredAudited`; none is derived |
-| Registered data in `M` | not decided, and nothing is built on either reading. As the model stands a wire between two leaves has a computed source (`ResourceAccounting.Placed.Links`), so no registered input is delivered within the links (`delivered_registered`), and no deployment's statement reads PoUB |
+| Registered data in `M` | a registered input read over a link is still registered: within the links a gate reads an input at another leaf (`DeliveredWithin`), PoUB's set is the registered inputs delivered (`RegisteredDeliveredAtLeast`), and what the links' capacity leaves beside them is delivered outside them (`LinksAccounted`, `PoubSecure`) |
 | Compilation | `ReleaseStands` is a premise no theorem gives, and the verifier refuses the recursive form by name |
 | Reusing a layer's proof | the tie's form: the run against a prover of the whole stack is the other parts' coins and then the layer's own game. It is assumed for each layer, not derived |
 | Auditor-trusted devices | `Layer.attester`: the record is in the output, and that it is what the device observed is the layer's soundness, assumed (`trusted-device`) |
 | Arrival times | no run holds one; PoUS's deadline is in its tie's device model |
 | Outputs a set depends on | both: a set reads the output (`Layer.enforced`), and `Thresholded` takes an amount to a public threshold |
 | Private values | no statement |
-| "Session", "interval" | the Glossary's words: a run of a subprotocol; a window, an epoch |
+| "Session", "interval" | not decided: the Glossary says a run of a subprotocol and an epoch, the model's prose "interval" |
 
 ## Three resources
 
@@ -127,7 +127,8 @@ What a training circuit shares with the part is in each bound, not assumed away:
 (`Model/Amounts.lean`) are these sets at a frame's servers and windows. `RemoteNoTraining` is `Exhausted` at each
 window's work. `OnsiteNoTraining` is the same argument with its pieces apart, since its subprotocols' sets are
 bounds outside the registered inputs already: `MemoryAccounted` is `OutsideBounded` at a server's memory and the
-registered bits it holds, the count bounds everything delivered, and `TrainingNeedsReads` is the `Needs`.
+registered bits it holds, `LinksAccounted` at its links' capacity and the registered bits delivered, the count
+bounds everything delivered, and `TrainingNeedsReads` is the `Needs`.
 
 ## The two chains
 
@@ -185,6 +186,9 @@ exhausted         a training circuit carries in or is delivered more than  Train
   over a period   the `m` windows not accounted for are charged whole,     ReadsAccountedBut;
                   each at most the gates a server computes in a window     OnsitePooledNoTraining;
                                                                            OnsitePousPooledSecure
+at PoUB's chip    the links deliver `x` bits of the registered inputs,     PoubAudited, a premise;
+                  so at most their capacity less `x` outside them, and     LinksAccounted; MemoryNoTraining;
+                  the chip carries at most its own state                   PoubSecure
 at a log          the coverage's verdict the log's check, the frame's one  OnsiteLogSecure,
                   server the developer's leaves                            OnsiteWipeLogSecure at the wipe
 ~~~
@@ -270,7 +274,7 @@ guarantee is over a joint run of the audits, not a game of its own.
 | PoUW | `WorkAtLeast F i j x` at Pearl-C's certificate, `x = ⌈(1 − g) (1 − ε_s) Σ W_ref⌉` | `PouwWorkRun` | Pearl-C's own guarantee in its game (`PearlCStopEndToEndPerRun`), from the gap per coin, assumed; `PearlCAudited`, a premise: the run is Pearl-C's game against a program of its machine within the oracle calls, and the declared gates do at least that program's cost in work at the window |
 | PoUS, the bits held | `RegisteredHeldAtLeast F i j x`; `HeldAtLeast` of the declared gates; over a period, `RegisteredHeldAtLeastBut F x m` | `PousRegisteredRun` and `PousHeldRun`, at PoUS's period; `PousPooledRun`, over a period of sessions (`PousPooledAudited`); `MemoryRegisteredRun` and `MemoryHeldRun`, at any audit of capacity with the per-run guarantee (`RegisteredAudited`, `CapacityAudited`) | P2's security in the ring model (`P2RingAuditSecure`), assumed; `PousRegisteredAudited` and `PousAudited`, premises that hold no guarantee: the run against each program is an audited run whose capacity audit is PoUS's period (`Pous.Period.Realizes`), the device running a strategy under PoUS's device model and instantiation, at a certificate that fits the state bound, the verdict the verifier's whole decision outside a break; on site `PousRegisteredHeldAudited`: that at a cut a tick of the run comes before, and at a cut at tick 0 that the audit enforces the set, a premise. They are stated in the properties tree (`Properties/System/Accounting/Memory/Pous.lean`), where PoUS's period is |
 | PoUS, the wipe | `CarriedAtMost F i j s` | `WipeCarried` | the wipe game's bound and the labels' PRF; `WipeAtMachine`, a premise: the run is the wipe's game against a prover within the advantage against the labels' PRF, and a server that carries more keeps the prior content |
-| PoUB | `DeliveredAtLeast F i j x` at PoUB's certificate, `x = k b − S − c − G b − λ` | `PoubDeliveredRun` | PoUB's own guarantee in its game (`Remote.AuditRO`), proved; `PoubAudited`, a premise that holds no guarantee: the run is PoUB's game against a device of the game, within `S` bits of state on the chip, `c` on the side channels, `G` regenerations and `q` oracle queries, and the links deliver the window's server at least that device's ingress |
+| PoUB | `RegisteredDeliveredAtLeast F i j x` at PoUB's certificate, `x = k b − S − c − G b − λ` | `PoubDeliveredRun` | PoUB's own guarantee in its game (`Remote.AuditRO`), proved; `PoubAudited`, a premise that holds no guarantee: the run is PoUB's game against a device of the game, within `S` bits of state on the chip, `c` on the side channels, `G` regenerations and `q` oracle queries, and the links deliver the window's server at least that device's ingress in registered inputs |
 | The network attester, its count | its record is what its links delivered (`countOn`) | assumed of the device; with the coverage's set the record bounds what entered (`DeliveredAtMost`); with no attester `CountAtCapacity` | `trusted-device` |
 | The network attester, its coverage | `EntersAttested F hw cert`: what is delivered to a server is delivered on a link with an end at an auditor's device, with no error | `CoverageEnters`, at the developer's hardware as one server; `SiteCovered` | the verifier's check of the hardware description on site (`Registration.Valid` of the log the Lean folds it from), proved; no boundary link unmediated (`Site.Mediated`), part of the verdict; the hardware's links are the description's, assumed |
 | Registration | at each registration `θ` the check passes, the set the subprotocol at `θ` enforces | `RegisteredFirst`, at any family of subprotocols; `RemoteRegisteredSecure` at the remote deployment's | the order alone: the registration is sent before any coin (`Interaction.registerFirst`); the check is any predicate of the registration |
@@ -360,7 +364,8 @@ coverage. A deployment that runs both lists has both bounds.
   each session's audited run's.
 - **What PoUS charges.** `PousRegisteredAudited` asks, as `RegisteredAudited` does, that the gates the capacity
   audit charges are registered inputs. PoUS's fill of seeded labels is not registered information, and no statement
-  takes the labels to the registered inputs or charges them apart.
+  takes the labels to the registered inputs or charges them apart. PoUB reads the same store, and `PoubAudited`
+  asks the same of the bits it counts.
 - **`WipeAtMachine` is close to what it gives.** It asks that a server carrying more than `s` bits outside the
   registered inputs is a prover that keeps the prior content. The wipe game's prior content is uniform, and the
   model counts what a server carries by its gates' widths; no statement connects the two.
@@ -433,12 +438,10 @@ coverage. A deployment that runs both lists has both bounds.
   (`Computation.registered`), and no statement says the gates so marked hold θ's values.
 - **An attester's guarantee.** That an attester enforces its record is assumed (`trusted-device`), not derived from
   its program.
-- **PoUB in no deployment's statement.** `DeliveredAtLeast` is enforced and no training lemma reads it. PoUB counts
-  bits of the registered store read over the memory link, and a training lemma reads what a server carries and is
-  delivered outside the registered inputs. At a frame of devices that link is inside the server; at a frame of dies
-  the store reaches the die as gates a leaf outside it computes (`delivered_registered`), which count as reads
-  outside the registered inputs. A statement of PoUB against training waits on whether a registered bit that
-  crosses a link is still registered.
+- **PoUB at its own frame.** PoUB counts the link from a chip's memory to the chip, which is inside the server PoUS
+  audits. So `PoubSecure` is at a frame of chips and `OnsiteSecure` at one of chips with their memory, and no
+  statement holds the two bounds as one. The gates `PoubAudited` counts are the registered inputs' own: a copy of
+  the store that a leaf computes is not registered.
 - **The wipe and the bits held in one statement.** `OnsiteSecure` takes PoUS's audit of the registered inputs held
   at every window and `OnsiteWipeSecure` the wipe at every window. No statement takes one at some windows and the
   other at the rest.

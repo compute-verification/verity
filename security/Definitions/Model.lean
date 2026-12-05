@@ -29,7 +29,8 @@ predicate on a computation alone, at public parameters, and none reads another.
   gates are blocks that read little (`InBlocks`), which the declared gates as inference blocks give with few
   undeclared gates, and each server's window as a block gives with what it carries in and what is delivered to it
   accounted for; and `ℬ`, the training circuits of more than a count; with the calculator `macBound` and the
-  statements `BlocksBounded`, `InferenceBounded`, `WorkAccounted`, `MemoryAccounted` and `ReadsAccounted`.
+  statements `BlocksBounded`, `InferenceBounded`, `WorkAccounted`, `MemoryAccounted`, `LinksAccounted` and
+  `ReadsAccounted`.
 * `Resources`: a resource as a quantity, a charge on each gate, and the sets stated in it: the whole computation
   uses at most a limit, the declared circuit's gates use at least an amount, the gates outside it use at most what
   is left (`OutsideBounded`); the hardware's limits on work, bits held and bits delivered (`Limits`); what the

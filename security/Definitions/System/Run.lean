@@ -39,6 +39,13 @@ allow (`TrainingNeedsReads`). `OnsitePooledNoTraining` is it at one subprotocol 
 accounts for what the servers carry in at all but `m` windows: those windows' gates are in no block, and their
 number is what the compute rate allows, so it reads the compute rate and the fan-in too.
 
+`MemoryNoTraining` is `OnsiteNoTraining` at proofs of use of the two resources, with no count of the bits
+delivered: at each window one subprotocol enforces the bits of the registered inputs its server holds and another
+the bits of them delivered to it, and what the server's memory and its links' capacity over the window leave beside
+them is what it carries in and what is delivered to it outside them (`MemoryAccounted`, `LinksAccounted`).
+`PoubSecure` is it at PoUB (`PoubAudited`) with no audit of space, at a frame whose servers are the chips PoUB's
+sessions are at: PoUS's audit is at a chip with its memory, where the link PoUB counts is inside the server.
+
 `RemoteSecure` and `OnsiteSecure` are the two at the subprotocols a deployment runs, one statement for each list
 `run` accepts: the proof layer (`ProofsDeclared`), the policy and an audit of work at each window (PoUW's is
 `PouwWorkRun`) with no device at the datacenter; PoUS (`RegisteredHeldAudited`) and the network attester, its
@@ -151,6 +158,65 @@ def OnsitePooledNoTraining : Prop :=
     ∀ P, Sound (I.run P) (fun a => memory.verdict a ∧ ∀ i j, (network i j).verdict a ∧ count i j a ≤ y)
       (fun a => I.circuit P a ∈ H → I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
       (memory.error + ∑ i, ∑ j, (network i j).error)
+
+/-- **With its memory and its links used up by the registered inputs at each window, an accepted run is no
+training circuit**: `OnsiteNoTraining` at proofs of use of space and of bandwidth, which reads no count of the bits
+delivered. The frame's servers are locations of `hw`. At each window `(i, j)` a subprotocol `space i j` enforces a
+set of computations whose server holds at least `held i j a` bits of the registered inputs at the cut that opens
+the window, and `bandwidth i j` one of computations to whose server the links deliver at least `read i j a` bits of
+them in the window, amounts read off the output. What the server's memory leaves beside the bits held is what it
+carries outside the registered inputs (`MemoryAccounted`), and what its links' capacity over the window's ticks
+leaves beside the bits delivered is what is delivered outside them (`LinksAccounted`); the verifier compares the two
+with the thresholds `s` and `y`. A window with no audit of a resource has the audit that accepts every output with
+no error and the amount zero, so the limit whole. Where each of them enforces its set, and `Y` is at least
+`macBound` at the frame's `n J` windows as blocks, each reading at most `k_S = s + y`, for every program the
+verifier accepts while the program's circuit is within the latencies, the memory and the links of `hw`, every gate
+holding one bit, and is a `(k_S, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most their
+errors added. -/
+def MemoryNoTraining : Prop :=
+  ∀ {L : Type*} {E : Type} [Fintype E] [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E))
+    (F : Frame L) (hw : ResourceAccounting.Hardware L E) (ω s y : ℕ) (q b o Y : ℝ)
+    (space bandwidth : Fin F.n → Fin F.cuts.J → Layer α (Computation L E))
+    (held read : Fin F.n → Fin F.cuts.J → α → ℕ),
+    F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y →
+    (∀ i j, (space i j).Enforces I) →
+    (∀ i j a, (space i j).enforced a ⊆ RegisteredHeldAtLeast F i j (held i j a)) →
+    (∀ i j, (bandwidth i j).Enforces I) →
+    (∀ i j a, (bandwidth i j).enforced a ⊆ RegisteredDeliveredAtLeast F i j (read i j a)) →
+    ∀ P, Sound (I.run P)
+      (fun a => ∀ i j, ((space i j).verdict a ∧ hw.M (F.server i) - held i j a ≤ s) ∧
+        (bandwidth i j).verdict a ∧
+          ResourceAccounting.linkCapacity hw.ends hw.β (F.server i) * F.len j - read i j a ≤ y)
+      (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw →
+        I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
+      (∑ i, ∑ j, ((space i j).error + (bandwidth i j).error))
+
+/-- **At PoUB: an accepted run is no training circuit.** The subprotocol is PoUB at each window, and the statement
+is `MemoryNoTraining` at it with no audit of space. The frame's servers are locations of `hw`, the chips PoUB's
+sessions are at: a server's memory is the state the chip holds itself, at most `s`, and its links are the ones
+the store reaches it on with every other link at its boundary. PoUB's audit, with a store of `N` blocks of `bl`
+bits, `h`-bit tags and `t` sampled blocks, is at the machines at each window (`PoubAudited`) with verdict
+`bandwidth i j`, against devices of `St` bits of on-chip state, `c` bits of side sources, `G` regenerations and
+`qo` oracle queries. Its certificate is `kb bl − St − c − G bl − lam` bits of the registered inputs, for any `kb`
+and slack `lam`, and what each server's links' capacity over a window leaves beside it is at most `y`. For every
+program the verifier accepts while the program's circuit is within the latencies, the memory and the links of `hw`,
+every gate holding one bit, and is a `(s + y, q, ω, b)`-training circuit of more than `Y` MACs, with probability at
+most PoUB's errors, `((kb − 1)/N)^t + t/2^h + C(qo, kb)/2^lam` a window, added. -/
+def PoubSecure : Prop :=
+  ∀ {L : Type*} {E : Type} [Fintype E] [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E))
+    (F : Frame L) (hw : ResourceAccounting.Hardware L E) (ω s y : ℕ) (q b o Y : ℝ)
+    (bandwidth : Fin F.n → Fin F.cuts.J → α → Prop) (N bl h St c G qo t kb lam : ℕ)
+    [Nonempty (ResourceAccounting.BandwidthCoins N bl h t)],
+    F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y →
+    (∀ i, hw.M (F.server i) ≤ s) →
+    (∀ i j, ResourceAccounting.linkCapacity hw.ends hw.β (F.server i) * F.len j -
+      (kb * bl - St - c - G * bl - lam) ≤ y) →
+    (∀ i j, PoubAudited I F i j N bl h St c G qo t (bandwidth i j)) →
+    ∀ P, Sound (I.run P) (fun a => ∀ i j, bandwidth i j a)
+      (fun a => I.circuit P a ∈ Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw →
+        I.circuit P a ∉ TrainingCircuit F (s + y) ω q b o Y)
+      (∑ _i : Fin F.n, ∑ _j : Fin F.cuts.J,
+        ((((kb - 1 : ℕ) : ℝ≥0∞) / N) ^ t + (t : ℝ≥0∞) / 2 ^ h + (qo.choose kb : ℝ≥0∞) / 2 ^ lam))
 
 /-- **The remote deployment: an accepted run is no training circuit.** The subprotocols are the proof layer, the
 policy and PoUW, and the statement is `RemoteNoTraining` at them. The declared circuit `d` is public. The proof

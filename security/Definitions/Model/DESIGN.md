@@ -113,11 +113,11 @@ processors), the sideband buses, and the limits the firmware sets (the clocks, t
   of a whole server the network attester counts the boundary, and the host's memory and disks are inside it, which
   no storage audit covers.
 - **Bandwidth.** PoUB's certificate is about the memory link, so the server of `PoubDeliveredRun`'s window is the
-  die alone, and PCIe's and NVLink's capacity is unaccounted for there.
+  die alone. PCIe and NVLink end at the die too, and no audit counts them: `PoubSecure` charges their capacity
+  whole, beside what the certificate leaves of the memory link's.
 - **Three audits, two frames.** Work and memory are at the device (the die and its device memory), bandwidth at the
-  die. Within the links no registered input is delivered to a server (`delivered_registered`), so at a frame of dies
-  the registered store reaches a die as gates outside the developer's circuit's baseline, and no statement about
-  the training circuits reads bandwidth's amount.
+  die. `PoubSecure` reads bandwidth's amount at a frame of dies, where a die carries its own state alone: no
+  statement takes work or memory at a frame of devices and bandwidth at a frame of dies together.
 - **The audits' premises.** Memory's slot takes that the audit's schedule is the one the run induces on the
   device, and the premises of the audit's own guarantee, among them its device model at its deadline, which is not
   derived from `H`'s latency. Work's tie and bandwidth's take a prover of the scheme's game, within its bounds,

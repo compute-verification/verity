@@ -45,6 +45,10 @@ what the server carries (`MemoryAccounted`), and at the attesters' coverage with
 with each window's capacity audit PoUS's period, whose error PoUS's own theorem gives under P2's security in the
 ring model (`registeredAudited_of_pous`). `OnsitePousPooledSecure` is `OnsitePooledNoTraining` at PoUS's audits
 over a period (`PousPooledRun`), whose error is one for the period, and the same coverage and count.
+`MemoryNoTraining` is `OnsiteNoTraining` at the two proofs of use, each with its limit: the server's memory
+(`MemoryAccounted`) and its links' capacity over the window (`LinksAccounted`). `PoubSecure` is it with no audit
+of space, the layer that accepts everything and holds no bit, and each window's audit of bandwidth PoUB's
+(`PoubDeliveredRun`).
 `OnsiteWipeSecure` is `OnsiteNoTraining` at the wipe's layer at each window (`WipeCarried`), whose set is the
 bound itself, and the same coverage and count. `OnsiteLogSecure` and `OnsiteWipeLogSecure` are `OnsiteSecure` and
 `OnsiteWipeSecure` at the frame of one server, with the coverage's layer the log's (`CoverageEnters`).
@@ -176,6 +180,15 @@ theorem OnsitePooledNoTraining : Guarantees.OnsitePooledNoTraining := by
   · exact ha.1
   · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
     exact ha.2 w.1 w.2
+
+theorem MemoryNoTraining : Guarantees.MemoryNoTraining := by
+  intro L E _ _ α I F hw ω s y q b o Y space bandwidth held read hOn hω hq hb ho hY hspace hheld hband hread P
+  exact OnsiteNoTraining I F hw (Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw) ω s y q b o Y space
+    bandwidth (fun i j a => hw.M (F.server i) - held i j a)
+    (fun i j a => ResourceAccounting.linkCapacity hw.ends hw.β (F.server i) * F.len j - read i j a) hω hq hb ho hY
+    (fun _ hM => hM.1.1) hspace
+    (fun i j a M hM => MemoryAccounted F hw i j (held i j a) hOn M hM.1.1.2 (hheld i j a hM.2)) hband
+    (fun i j a M hM => LinksAccounted F hw i j (read i j a) M hM.1.2 (hread i j a hM.2)) P
 
 theorem RemoteSecure : Guarantees.RemoteSecure := by
   intro L E _ α I F hw d D Reg session A view c k n f ω B x_w q b o Y εks εbind audit amount hOn hω hq hb ho hY hks
@@ -415,6 +428,20 @@ theorem OnsitePousPooledSecure {L : Type*} {E : Type} [Fintype E] [DecidableEq L
   exact ⟨bad, hbad, fun i j hij =>
     (show M.carries F i j M.registeredᶜ ≤ _ from MemoryAccounted F hw i j ⌈S⌉₊ hOn M hM.1.1.1.1.1.2
       (hheld i j hij)).trans (hs i)⟩
+
+open scoped ENNReal in
+theorem PoubSecure : Guarantees.PoubSecure := by
+  intro L E _ _ α I F hw ω s y q b o Y bandwidth N bl h St c G qo t kb lam _ hOn hω hq hb ho hY hs hy htie P
+  exact (MemoryNoTraining I F hw ω s y q b o Y (fun _ _ => ⟨fun _ => True, fun _ => Set.univ, 0⟩)
+    (fun i j => delivered F i j (bandwidth i j) (kb * bl - St - c - G * bl - lam)
+      ((((kb - 1 : ℕ) : ℝ≥0∞) / N) ^ t + (t : ℝ≥0∞) / 2 ^ h + (qo.choose kb : ℝ≥0∞) / 2 ^ lam))
+    (fun _ _ _ => 0) (fun _ _ _ => kb * bl - St - c - G * bl - lam) hOn hω hq hb ho hY
+    (fun _ _ _ => Verity.sound_of_imp _ fun _ _ => Set.mem_univ _)
+    (fun i j _ M _ => Nat.zero_le (M.holds F i j M.registered))
+    (fun i j => PoubDeliveredRun N bl h St c G qo t kb lam I F i j (bandwidth i j) (htie i j))
+    (fun _ _ _ => subset_rfl) P).mono
+    (fun a ha i j => ⟨⟨trivial, (Nat.sub_le _ _).trans (hs i)⟩, ha i j, hy i j⟩) (fun _ h => h)
+    (le_of_eq (by simp [delivered]))
 
 theorem OnsiteWipeSecure : Guarantees.OnsiteWipeSecure := by
   intro L E _ _ α I F hw cert ω s y q b o Y covered memory network count N kc bl qp M Eg κ g _ prf adv δ hω hq hb

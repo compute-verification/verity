@@ -50,9 +50,15 @@ def WorkWithin (hw : Hardware L E) : Set (Computation L E) :=
 within the location's memory at every tick (`Actual.Run.Memory`). -/
 def HeldWithin (hw : Hardware L E) : Set (Computation L E) := {M | M.run.Memory hw.units hw.M}
 
-/-- **The links' clause of `𝓗`**: each link delivers at most its capacity a tick (`Placed.Links`). -/
+/-- **The links' clause of `𝓗`**: every wire between two leaves runs on a link joining them, and each way each link
+delivers at most its capacity a tick, counted at the readers' ticks. It is `Placed.Links` without the clause that
+such a wire's source is computed: a gate reads an input placed at another leaf, a registered one among them, over a
+link as it reads a computed gate. -/
 def DeliveredWithin (hw : Hardware L E) : Set (Computation L E) :=
-  {M | M.run.A.Links hw.ends hw.β M.usage.link}
+  {M | (∀ g, ∀ a ∈ M.run.A.reads g, M.run.A.x a ≠ M.run.A.x g →
+      hw.ends (M.usage.link g a) = (M.run.A.x a, M.run.A.x g) ∨
+        hw.ends (M.usage.link g a) = (M.run.A.x g, M.run.A.x a)) ∧
+    ∀ e y a b, M.run.A.width (M.run.A.readOn M.usage.link e y (Set.Ico a b)) ≤ hw.β e * (b - a)}
 
 /-- **`𝓗`, the feasible computations** on the hardware `hw`: its four clauses together. It reads the hardware's
 locations, their latencies, compute and memory, and its links with their capacities, and nothing of the audits'

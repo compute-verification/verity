@@ -55,9 +55,9 @@ machine learning; the bound on training that the amounts give is `Definitions.Mo
     declared gates did (`PearlCAudited`).
   * `Accounting.Memory.Pous`: bits held (`HeldAtLeast`), from the capacity audit, and the registered inputs held
     (`RegisteredHeldAtLeast`) where the capacity account's gates are registered inputs.
-  * `Accounting.Memory.Poub`: bits delivered (`DeliveredAtLeast`) at PoUB's certificate, with PoUB's error
-    (`PoubDeliveredRun`), from PoUB's guarantee in its own game and the premise that the links deliver what its
-    device takes in (`PoubAudited`).
+  * `Accounting.Memory.Poub`: bits of the registered inputs delivered (`RegisteredDeliveredAtLeast`) at PoUB's
+    certificate, with PoUB's error (`PoubDeliveredRun`), from PoUB's guarantee in its own game and the premise that
+    the links deliver what its device takes in (`PoubAudited`).
   * `Accounting.Memory.Wipe`: what a server carries across the wipe (`CarriedAtMost`), from the wipe game's bound
     and the premise that the wipe is at the machines (`WipeAtMachine`).
 * `Policy.InferenceOnly`: the policy, a layer with no rounds on the proof layer (`policy`): its check of the

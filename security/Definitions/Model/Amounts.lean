@@ -6,15 +6,16 @@ public import Definitions.Model.Computation
 # The amounts: what the subprotocols establish of a computation (trusted)
 
 An amount is a number a subprotocol certifies of the computation at a window of the frame: bits of the declared
-circuit held (`HeldAtLeast`) and delivered (`DeliveredAtLeast`), bits delivered in all (`DeliveredAtMost`), and work
-the declared circuit does (`WorkAtLeast`). Each clause is a set of computations, reads the frame and nothing of the
-hardware, and is what one subprotocol's guarantee concludes of an accepted run's computation. Each is a set of
-`Definitions.Model.Resources` at its quantity.
+circuit held (`HeldAtLeast`), bits delivered in all (`DeliveredAtMost`), and work the declared circuit does
+(`WorkAtLeast`). Each clause is a set of computations, reads the frame and nothing of the hardware, and is what one
+subprotocol's guarantee concludes of an accepted run's computation. Each is a set of `Definitions.Model.Resources`
+at its quantity.
 
-Two more are about the registered inputs, which a block reads freely: bits of them held (`RegisteredHeldAtLeast`),
-and the bits outside them a server carries across a cut (`CarriedAtMost`), which is what a memory wipe leaves.
-Each of the two has a form at all but `m` of the frame's windows (`RegisteredHeldAtLeastBut`, `CarriedAtMostBut`),
-which is what an audit pooled over the windows establishes.
+Three more are about the registered inputs, which a block reads freely: bits of them held
+(`RegisteredHeldAtLeast`) and delivered (`RegisteredDeliveredAtLeast`), and the bits outside them a server carries
+across a cut (`CarriedAtMost`), which is what a memory wipe leaves. The held and the carried have a form at all but
+`m` of the frame's windows (`RegisteredHeldAtLeastBut`, `CarriedAtMostBut`), which is what an audit pooled over the
+windows establishes.
 -/
 
 @[expose] public section
@@ -43,9 +44,11 @@ def RegisteredHeldAtLeast (x_s : ℕ) : Set (Computation L E) := {M | x_s ≤ M.
 most `s` bits outside the registered inputs (`Computation.carries`). -/
 def CarriedAtMost (s : ℕ) : Set (Computation L E) := {M | M.carries F i j M.registeredᶜ ≤ s}
 
-/-- **Bandwidth's amount** at window `(i, j)`: during the window the links deliver to its server at least
-`x_b` bits of the declared circuit's gates, a bit counted at each tick it is read (`Computation.delivered`). -/
-def DeliveredAtLeast (x_b : ℕ) : Set (Computation L E) := {M | x_b ≤ M.delivered F i j M.declared}
+/-- **Bandwidth's amount at the registered inputs**, at window `(i, j)`: during the window the links deliver to
+its server at least `x_b` bits of the registered inputs, a bit counted at each tick it is read
+(`Computation.delivered`). -/
+def RegisteredDeliveredAtLeast (x_b : ℕ) : Set (Computation L E) :=
+  {M | x_b ≤ M.delivered F i j M.registered}
 
 /-- **The count** at window `(i, j)`: during the window the links deliver to its server at most
 `y_b` bits in all (the network attester's count; every feasible computation is delivered at most what the server's

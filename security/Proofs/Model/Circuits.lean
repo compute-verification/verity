@@ -24,7 +24,8 @@ are at most their work, the work outside the declared circuit there (`used_work`
 `InferenceBounded` read the other way, at the undeclared gates of `WorkAccounted`.
 
 `MemoryAccounted` is `OutsideBounded` at the bits held and the registered inputs, a server carrying across a cut
-only what it holds there (`carried_le_held`). `TrainingNeedsReads` is `BlocksBounded` read the other way, at the
+only what it holds there (`carried_le_held`), and `LinksAccounted` is it at the bits delivered, their limit the
+links' capacity over the window (`Limits`). `TrainingNeedsReads` is `BlocksBounded` read the other way, at the
 windows as blocks (`ReadsAccounted`). `ReadsAccounted`: the windows are pairwise disjoint
 and hold every computed gate of the developer's circuit; what a window reads there is what it reads in the actual
 circuit (`cut_into`), a gate a bit; and outside the registered inputs that is at most what its server carries
@@ -374,6 +375,12 @@ theorem MemoryAccounted : Guarantees.MemoryAccounted := by
   rw [registeredHeldAtLeast_eq] at hx
   exact carried_le_held _ _ _ _
     (OutsideBounded (F.held i j) Computation.registered _ x_s ⟨held_atMost hw (hOn i) _ hMem, hx⟩)
+
+theorem LinksAccounted : Guarantees.LinksAccounted := by
+  intro L E _ _ F hw i j x_b M hLinks hx
+  rw [registeredDeliveredAtLeast_eq] at hx
+  exact OutsideBounded (F.delivered i j) Computation.registered _ x_b
+    ⟨(Limits hw (F.server i) (F.cuts.τ j.castSucc) (F.cuts.τ j.succ)).2.2 hLinks, hx⟩
 
 theorem ReadsAccountedBut : Guarantees.ReadsAccountedBut := by
   classical

@@ -12,11 +12,10 @@ public import Proofs.Model.Witness
 What a set of gates uses and what its complement uses add to what the computation uses (`used_add_compl`), which
 is `OutsideBounded`. The three quantities are the model's own: work is the priced sum over a region (`used_work`),
 bits held the width of a state (`used_held`) and bits delivered the widths read from outside at each tick
-(`used_delivered`), so `Limits` is the compute rate, memory and `delivered_le`, and the amounts of
+(`used_delivered`), so `Limits` is the compute rate, memory and `delivered_le_of_wires`, and the amounts of
 `Definitions.Model.Amounts` are sets in the quantities at a window (`workAtLeast_eq`, `heldAtLeast_eq`,
-`registeredHeldAtLeast_eq`, `carriedAtMost_eq`, `deliveredAtLeast_eq`, `deliveredAtMost_eq`). What a location
-carries across a tick is among what it holds (`carried_le_held`), and within the links none of what is delivered to
-a server is a registered input (`delivered_registered`).
+`registeredHeldAtLeast_eq`, `carriedAtMost_eq`, `registeredDeliveredAtLeast_eq`, `deliveredAtMost_eq`). What a
+location carries across a tick is among what it holds (`carried_le_held`).
 
 `Exhausted` is the argument (`Argument`) at the others with each audit at its threshold (`Thresholded`), together
 (`Composed`): a prohibited computation in every set needs more outside a part than `OutsideBounded` leaves it.
@@ -127,29 +126,12 @@ theorem carriedAtMost_eq [DecidableEq L] (s : ℕ) :
   rw [used_carried]
   rfl
 
-theorem deliveredAtLeast_eq [DecidableEq L] (x : ℕ) :
-    (DeliveredAtLeast F i j x : Set (Computation L E)) = (F.delivered i j).AtLeast Computation.declared x := by
+theorem registeredDeliveredAtLeast_eq [DecidableEq L] (x : ℕ) :
+    (RegisteredDeliveredAtLeast F i j x : Set (Computation L E)) =
+      (F.delivered i j).AtLeast Computation.registered x := by
   ext M
-  change _ ↔ x ≤ (Quantity.delivered (F.server i) (F.cuts.τ j.castSucc) (F.cuts.τ j.succ)).used M M.declared
+  change _ ↔ x ≤ (Quantity.delivered (F.server i) (F.cuts.τ j.castSucc) (F.cuts.τ j.succ)).used M M.registered
   rw [used_delivered]
-  rfl
-
-/-- Within the links no registered input is delivered to a server: a wire between two leaves has a computed source
-(`Placed.Links`), and a registered input is an input gate. A registered bit reaches a server as a gate outside it
-computes, which is no registered input. -/
-theorem delivered_registered [DecidableEq L] (hw : Hardware L E) (M : Computation L E)
-    (hM : M ∈ DeliveredWithin hw) : M.delivered F i j M.registered = 0 := by
-  refine sum_eq_zero fun t _ => ?_
-  have he : ((M.run.A.into (M.run.A.region (F.server i) (Set.Ico t (t + 1)))).filter
-      fun g => M.run.A.x g ∉ F.server i) ∩ M.registered = ∅ := by
-    refine eq_empty_of_forall_notMem fun a ha => ?_
-    obtain ⟨ha, hreg⟩ := mem_inter.1 ha
-    obtain ⟨hinto, hx⟩ := mem_filter.1 ha
-    obtain ⟨-, g, hg, hag⟩ := (mem_into M.run.A).1 hinto
-    have hc := (hM.1 g a hag fun h => hx (h ▸ ((mem_region M.run.A).1 hg).2.1)).1
-    rw [M.registered_input a hreg] at hc
-    exact Bool.noConfusion hc
-  rw [he]
   rfl
 
 theorem deliveredAtMost_eq [DecidableEq L] (y : ℕ) :
@@ -209,7 +191,7 @@ theorem Limits : Guarantees.Limits := by
   · change (Quantity.delivered X a b).used M univ ≤ _
     rw [used_delivered]
     simp only [inter_univ]
-    refine (le_of_eq (sum_congr rfl fun t _ => ?_)).trans (delivered_le M.run.A hM X a b)
+    refine (le_of_eq (sum_congr rfl fun t _ => ?_)).trans (delivered_le_of_wires M.run.A hM.1 hM.2 X a b)
     congr
 
 theorem Exhausted : Guarantees.Exhausted := by
@@ -244,11 +226,12 @@ theorem Exhausted : Guarantees.Exhausted := by
 theorem Exhausted_honest : Guarantees.Exhausted_honest := by
   have hW := Witness.served_work 0 0
   have hS := Witness.served_held 0 0
-  have hD := Witness.served_delivered 0 0
   rw [workAtLeast_eq] at hW
   rw [heldAtLeast_eq] at hS
-  rw [deliveredAtLeast_eq] at hD
-  exact ⟨Witness.served_feasible, hW, hS, hD⟩
+  refine ⟨Witness.served_feasible, hW, hS, ?_⟩
+  change 1 ≤ (Quantity.delivered {true} 0 1).used served served.declared
+  rw [used_delivered]
+  exact (Witness.delivered_univ 0 0).ge
 
 theorem Exhausted_nontrivial : Guarantees.Exhausted_nontrivial := by
   have hr : run.region {true} (Set.Ico 0 1) = {3} := by
