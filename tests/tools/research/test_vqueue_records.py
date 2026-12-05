@@ -236,6 +236,37 @@ def test_a_records_run_that_never_ran_or_registered_no_run_is_infra(world, monke
     assert got.state == INFRA and got.why.startswith("it registered no run: no run ids") and "launch" not in detached
 
 
+def test_a_records_run_whose_launch_placed_nothing_for_its_machines_state_is_unplaced_infra(world, monkeypatch, tmp_path):
+    """train.sh saying its check.py exited `UNPLACED_RC` (every machine skipped for its deadline, no ssh reaching it or the register's
+    stopped mark) is infra marked `unplaced`, kept with the record, whether the launch or a resend after a machine's fault
+    placed nothing; any other launch that registered no run is infra as before."""
+    unplaced = ("check: --on m1,m2 refused: no machine can take it now: m1: its deadline is 142 min away, under the 150 min a "
+                "full check takes; m2: its deadline is 142 min away, under the 150 min a full check takes; nothing launched\n"
+                "train: check.py exited 75 before launching a run; see /tmp/train.log")
+    h, sha = _harness(world, monkeypatch)
+    h.d.launch_locks = lambda repo, tip, machines: {"dir": str(tmp_path / "launch"), "pid": 0}
+    h.d.launched = lambda launch: ([], unplaced)
+    rec = start(h.d, sha)
+    got = judge(h.d, rec)
+    assert (got.state, got.unplaced, got.why.startswith(f"its launch placed nothing: {unplaced}")) == (INFRA, True, True)
+    assert judge(h.d, json.loads(json.dumps(rec))) == got
+    h.d.launched = lambda launch: ([], "train: check.py exited 2 before launching a run; see /tmp/train.log")
+    other = judge(h.d, start(h.d, sha))
+    assert (other.state, other.unplaced, other.why.startswith("it registered no run: ")) == (INFRA, False, True)
+
+
+def test_a_records_run_whose_resend_after_its_machines_fault_placed_nothing_is_unplaced_infra_not_a_refusal(world, monkeypatch):
+    unplaced = "train: check.py exited 75 before launching a run; see /tmp/train.log"
+    h, sha = _harness(world, monkeypatch)
+    h.d.on = "m1,m2"
+    rec = start(h.d, sha)
+    (rid,) = rec["ids"]
+    h.run_state[rid] = ("failed", -9, None, None, "m1")
+    h.d.launch_locks = lambda repo, tip, machines: ([], unplaced)
+    got = judge(h.d, rec)
+    assert (got.state, got.unplaced, got.why) == (INFRA, True, f"it was killed, and its resend placed nothing: {unplaced}")
+
+
 def test_a_passed_records_run_whose_report_cant_be_read_yet_is_pending_with_why_and_judged_again(world, monkeypatch):
     h, sha = _harness(world, monkeypatch)
     rec = start(h.d, sha)

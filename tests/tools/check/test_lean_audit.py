@@ -2550,3 +2550,72 @@ def test_an_output_the_build_made_a_link_is_not_indexed_and_what_it_leads_to_is_
     arts = LA.LakeArtifacts(store)
     assert arts.put({pkg: SANDBOXED}, log=lambda s: None) == 0 and arts.added == []
     assert stat.S_IMODE(victim.stat().st_mode) == 0o644 and victim.stat().st_nlink == 1
+
+
+def _fixture_fetch(monkeypatch, tmp_path, reusable: bool):
+    """`check.audit_fixtures` on a tree whose audited packages are `AUDIT_READS`' and one other, each pass kept or not as
+    ``reusable`` says; the fetches it asks `suites.py` for."""
+    pkg = next(iter(CHECK.AUDIT_READS))
+    fake = types.SimpleNamespace(FLAGS=[], packages=lambda files: [pkg, "other"], key=lambda p, files, flags: f"k-{p}",
+                                 reusable=lambda cache, p, k: reusable)
+    fetched: list[dict[str, str]] = []
+
+    def fetch(need, log):
+        fetched.append(need)
+        return {"tests/verity/circuits/qcall_vectors.json"} if "unfetchable" in str(tmp_path) else set()
+
+    monkeypatch.setattr(CHECK, "_lean_audit", lambda: fake)
+    monkeypatch.setattr(CHECK, "tracked_files", lambda root: ["a"])
+    monkeypatch.setattr(CHECK, "cache_dir", lambda: tmp_path / "cache")
+    monkeypatch.setattr(CHECK, "SUITES", types.SimpleNamespace(
+        worktree=lambda: "tree", fetch_fixtures=fetch,
+        fetched_fixtures=lambda tree, paths: {f"{d}/{f}": f"art:{f}" for d in sorted(paths)
+                                              for f in ("qcall_vectors.json", "ops/fixtures/mma_vectors.json", "records.json.gz")}))
+    return pkg, fetched
+
+
+def test_the_lean_audit_step_fetches_the_fixtures_a_packages_runs_read_when_it_audits_that_package(tmp_path, monkeypatch):
+    """A records run (`--deferred lean-audit`) runs no suite, and only a suite's step fetched the fixtures registered in
+    artifacts.json, so the inference-only verifier's `runs` generated their data without the circuits' fetched vectors
+    and the audit failed on its data's SHA-256 against a right lock. The lean-audit step fetches them itself, for a package
+    it will audit, and leaves them be for one whose pass it reuses or that its `--package`s leave out."""
+    pkg, fetched = _fixture_fetch(monkeypatch, tmp_path, reusable=False)
+    out = tmp_path / "out" / "lean-audit"
+    assert CHECK.audit_fixtures(["python", "lean_audit.py", "--out", str(out)]) == set()
+    assert fetched == [{"tests/verity/circuits/qcall_vectors.json": "art:qcall_vectors.json"}] and out.is_dir()
+    fetched.clear()
+    CHECK.audit_fixtures(["python", "lean_audit.py", "--out", str(out), "--package", "other"])
+    assert fetched == []
+    CHECK.audit_fixtures(["python", "lean_audit.py", "--out", str(out), "--package", pkg])
+    assert len(fetched) == 1
+    _, fetched = _fixture_fetch(monkeypatch, tmp_path, reusable=True)
+    CHECK.audit_fixtures(["python", "lean_audit.py", "--out", str(out)])
+    assert fetched == []
+    CHECK.audit_fixtures(["python", "lean_audit.py", "--out", str(out), "--fresh"])
+    assert len(fetched) == 1
+
+
+def test_the_lean_audit_step_names_the_fixtures_it_could_not_fetch_and_still_runs_the_audit(tmp_path, monkeypatch, capsys):
+    tmp_path = tmp_path / "unfetchable"
+    tmp_path.mkdir()
+    _fixture_fetch(monkeypatch, tmp_path, reusable=False)
+    class Exec(Exception):
+        pass
+
+    def execve(path, argv, env):
+        raise Exec(argv)
+
+    monkeypatch.setattr(CHECK, "lean_slot", lambda cmd: cmd)
+    monkeypatch.setattr(CHECK.os, "execve", execve)
+    with pytest.raises(Exec) as ran:
+        CHECK.main(["--lean-slot", sys.executable, "lean_audit.py", "--out", str(tmp_path / "out")])
+    assert ran.value.args == ([sys.executable, "lean_audit.py", "--out", str(tmp_path / "out")],)
+    assert "could not be fetched, so its `runs` generate without them: tests/verity/circuits/qcall_vectors.json" \
+        in capsys.readouterr().err
+
+
+def test_each_package_whose_fixtures_the_lean_audit_step_fetches_is_an_audited_package_with_a_generated_run():
+    for pkg, reads in CHECK.AUDIT_READS.items():
+        runs = json.loads((ROOT / pkg / "lean-audit.json").read_text()).get("runs", {})
+        assert any("{repo}" in " ".join(r.get("generate", [])) for r in runs.values()), pkg
+        assert all((ROOT / g.rsplit("/", 1)[0]).is_dir() for g in reads), reads

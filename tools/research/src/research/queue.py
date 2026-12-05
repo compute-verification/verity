@@ -3913,7 +3913,7 @@ def place(spec: str, repo: Path, read: Callable[[list[str]], dict] | None = None
     names = list(check.AUTO) if spec == "auto" else [n for n in spec.split(",") if n]
     docs = {n: ({**d, "lean": {"pools": None}} if isinstance(d, dict) else d) for n, d in (read or check.read_slots)(names).items()}
     got, why, skipped = check.choose(names, docs)
-    why += "".join(f"; skipped {s}" for s in skipped)
+    why += "".join(f"; skipped {s}" for s in skipped) if got is not None else ""
     if got is None and spec == "auto":
         target, how = (spill or _spill)(repo)
         if target is not None:

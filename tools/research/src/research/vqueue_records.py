@@ -5,7 +5,8 @@ The run is a lock run (`Landing.launch_locks`: `train.sh SHA MACHINES --deferred
 `AFTER_LANDING_SLOT_RANK`, its lean-audit regenerating each lock record it finds stale, with `--bookkeeping-warn`, the loop's own
 train.sh), on the queue's machines (`Landing.on`), judged by `lock_outcome`: one its machine failed (lost, killed, out of disk
 or memory, its Lean pool closed: `machine_fault`) runs again once on the other machines (`resend_locks`); one that registered
-no run, never ran or was stopped is infra, which the loop launches again once; one that failed refuses.  A passed run passes
+no run, never ran or was stopped is infra, which the loop launches again once, and one whose launch placed nothing for its
+machines' state (`UNPLACED_RE`) is infra the loop launches again whatever its count; one that failed refuses.  A passed run passes
 once its Lean report
 (`merge.lean_report`) can be read: every package it regenerated is committed, and a change to what a guarantee says (the
 report's `statement_changes`: a guarantee's statement, a definition one reads, a listed premise or listed compile-time code)
@@ -58,6 +59,9 @@ FAULT_RE = re.compile(r"No space left on device|\bENOSPC\b|\[Errno 28\]|Cannot a
                       r"|pool '[^']+' is closed on this machine")
 #: a Lake package's lock, which a lock run may regenerate (`merge.LOCK`)
 LOCK = "lean-audit.json"
+#: the tail of a train.sh whose check.py placed nothing for its machines' state (each skipped for its deadline, no ssh
+#: reaching it or the register's stopped mark: check.py's `UNPLACED_RC`, which `test_placement.py` holds this to)
+UNPLACED_RE = re.compile(r"\btrain: check\.py exited 75 before launching a run\b")
 #: the subject a lock commit opens with (`lock_message`), before the PRs whose records it regenerated
 LOCK_SUBJECT = "Lock records regenerated for "
 
@@ -130,7 +134,8 @@ def start(driver: Landing, sha: str, on: str = "") -> dict | None:
 
 def judge(driver: Landing, rec: dict | None) -> RecordsRun:
     """The records run `start` recorded in ``rec``.  Pending while it launches or runs; infra when it registered no run
-    (``rec`` None, or a detached launch that printed no run ids), never ran or was stopped; launched again once elsewhere
+    (``rec`` None, or a detached launch that printed no run ids), never ran or was stopped, `unplaced` when its launch, or
+    its resend's, placed nothing for its machines' state (`UNPLACED_RE`); launched again once elsewhere
     when its machine failed it, and pending then; fail when it failed (or its resend registered no run), or passed with
     records that can't be committed (`_passed`); else pass.  A passed run whose Lean report can't be read yet is pending,
     with why.  Every verdict but pending is kept in ``rec`` (``verdict``, with the run that passed) and read from there."""
@@ -141,6 +146,8 @@ def judge(driver: Landing, rec: dict | None) -> RecordsRun:
     tip = rec["tip"]
     what = f"the records run of candidate {tip[:12]}"
     if (tail := driver._resolve(rec, what)) is not None:
+        if UNPLACED_RE.search(tail):
+            return _keep(rec, RecordsRun(INFRA, f"its launch placed nothing: {tail}", unplaced=True))
         return _keep(rec, RecordsRun(FAIL if rec.get("resend") else INFRA, f"it registered no run: {tail}"))
     if "launch" in rec:
         return RecordsRun()
@@ -153,6 +160,8 @@ def judge(driver: Landing, rec: dict | None) -> RecordsRun:
     outcome, why = lock_outcome(driver, rec, states, lost)
     if outcome == "fault":
         where, again, tail = resend_locks(driver, rec, states)
+        if again is None and UNPLACED_RE.search(tail):
+            return _keep(rec, RecordsRun(INFRA, f"it was {why}, and its resend placed nothing: {tail}", unplaced=True))
         if again is None:
             return _keep(rec, RecordsRun(FAIL, f"it was {why}, and its resend registered no run: {tail}"))
         driver.q.log(f"research queue vqueue: {what} was {why}, a machine's fault: again, once, on {where}: "
@@ -180,12 +189,12 @@ def _passed(driver: Landing, rec: dict, rid: str) -> RecordsRun:
 
 def _keep(rec: dict, r: RecordsRun, run: str | None = None) -> RecordsRun:
     """``r``, kept in ``rec`` (``verdict``), with ``run``, the run that passed."""
-    rec["verdict"] = {"state": r.state, "why": r.why, **({"run": run} if run else {})}
+    rec["verdict"] = {"state": r.state, "why": r.why, **({"run": run} if run else {}), **({"unplaced": True} if r.unplaced else {})}
     return r
 
 
 def _kept(got: dict) -> RecordsRun:
-    return RecordsRun(str(got.get("state") or INFRA), str(got.get("why") or ""))
+    return RecordsRun(str(got.get("state") or INFRA), str(got.get("why") or ""), unplaced=got.get("unplaced") is True)
 
 
 def _changes(driver: Landing, rid: str, tip: str) -> list[str]:

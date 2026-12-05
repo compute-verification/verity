@@ -1380,6 +1380,20 @@ def test_a_records_run_that_ended_in_infra_twice_refuses_and_rings_infra():
                     Drop("c1", refused, Outcome((1, 2), heads(1, 2), FAIL, (1,), MAIN)), Build((2,), MAIN, 2, replaces="c1")]
 
 
+def test_a_records_run_whose_launch_placed_nothing_is_launched_again_ejecting_nobody_and_rings_infra_once():
+    """A launch that placed nothing for its machines' state (`RecordsRun.unplaced`: each machine skipped for its deadline, no
+    ssh reaching it or the register's stopped mark) is no infra of the candidate's: however many starts it has, it is launched again,
+    uncounted, nobody is ejected and nothing is dropped, and infra is rung in words that don't change, so once."""
+    ring = Ring("c1", "c1's records run placed nothing: no machine of its set can take it now (each skipped for its deadline, "
+                      "no ssh reaching it or the register's stopped mark), so it is launched again each tick and ejects nobody")
+    for starts in (1, 2, 5):
+        for why in ("its launch placed nothing: m1: its deadline is 142 min away",
+                    "its launch placed nothing: m1: its deadline is 120 min away"):
+            r = RecordsRun(INFRA, why, starts=starts, unplaced=True)
+            acts = decide(snap(waiting("c1", MAIN, 1, 2, records=r), ready=[lean(1), pr(2)], records=True))
+            assert acts == [ring, Regenerate("c1", unplaced=True)], (starts, acts)
+
+
 def test_a_refusal_ejects_no_member_its_owner_moved_on_from_and_suspects_it_whatever_its_change():
     """A member whose owner withdrew its mark or pushed a new head stays in its candidate in flight: the refusal suspects it,
     as its change as built may be the Lean one, and ejects only the Lean members still marked at the heads they were built

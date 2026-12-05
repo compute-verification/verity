@@ -54,7 +54,8 @@ regenerated on one tree go onto another only when the two trees' Lean inputs are
 are all the records depend on; else (a change below it left the chain, or `main` moved elsewhere) the batch is staged again
 there, its records run first again.  A run that ended in infra is launched once more (`Regenerate`).  One that failed or
 ended in infra twice refuses them: the staged batch is dropped and its Lean members are ejected, and infra is rung of
-infra.  A records commit still held `pending_s` after it was first drops its staged batch, whose members are built again.
+infra.  A launch that placed nothing for its machines' state (`RecordsRun.unplaced`) is no infra of the batch's: it is
+launched again each tick, uncounted, and infra is rung once.  A records commit still held `pending_s` after it was first drops its staged batch, whose members are built again.
 The tick that stages a batch builds the PRs with no Lean change beside it, and the tick that puts one on the chain builds on
 it there (`Build.after`).
 
@@ -192,10 +193,12 @@ class RecordsRun:
     """A candidate's records run (`Build.records`, `Regenerate`): drive's lock run on its tree, before its check, which
     regenerates the lock records it finds stale.  Pending while it launches or runs, or with ``why`` while its passed run's
     records can't be read yet; pass once it passed (`Commit`); fail when it failed; infra when it registered no run or never
-    ran, launched again while ``starts`` is under 2."""
+    ran, launched again while ``starts`` is under 2, or whatever ``starts`` when its launch placed nothing (``unplaced``)."""
     state: str = PENDING
     why: str = ""
-    starts: int = 1                # how many times it was launched
+    starts: int = 1                # how many times it was launched, its launches that placed nothing aside
+    unplaced: bool = False         # infra: its launch placed nothing for its machines' state (each skipped for its deadline,
+                                   # no ssh reaching it or the register's stopped mark), no fault of its members
 
 
 @dataclass(frozen=True)
@@ -364,8 +367,10 @@ class Red:
 
 @dataclass(frozen=True)
 class Regenerate:
-    """Launch ``sha``'s records run (again): drive's lock run on its tree, of every Lean package with a lock."""
+    """Launch ``sha``'s records run (again): drive's lock run on its tree, of every Lean package with a lock; with
+    ``unplaced``, after a launch that placed nothing, which doesn't count among its starts."""
     sha: str
+    unplaced: bool = False
 
 
 @dataclass(frozen=True)
@@ -1082,11 +1087,16 @@ def _first(s: Snapshot, c: Candidate, ready: dict[int, Ready]
     stays staged.  Its run is launched (`Regenerate`; once more when it ended in infra); while it runs nothing happens, and
     infra is rung while its passed run's records can't be read; once it passed, nothing here: it waits for the chain's room
     (`Commit`, `decide`), and a records commit still held `pending_s` after it was first drops it, its members built again
-    in the next batch.  A run that failed or ended in infra twice refuses its records: infra is rung of infra, its Lean
+    in the next batch.  A launch that placed nothing for its machines' state (`RecordsRun.unplaced`) is launched again, each
+    tick and uncounted, and infra is rung once.  A run that failed or ended in infra twice refuses its records: infra is rung of infra, its Lean
     members are ejected, and it is dropped, an outcome suspecting them.  A member no longer marked at the head it was built
     at (its owner withdrew the mark, pushed or closed it) is suspected whatever its change, and, as `_failed` reads one,
     isn't ejected."""
     r = c.records
+    if r is not None and r.state == INFRA and r.unplaced:
+        return [Ring(c.sha, f"{c.sha[:12]}'s records run placed nothing: no machine of its set can take it now (each "
+                            "skipped for its deadline, no ssh reaching it or the register's stopped mark), so it is launched again "
+                            "each tick and ejects nobody"), Regenerate(c.sha, unplaced=True)], None
     if r is None or (r.state == INFRA and r.starts < 2):
         return [Regenerate(c.sha)], None
     if r.state == PENDING:
