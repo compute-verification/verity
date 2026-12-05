@@ -1,3 +1,0 @@
-[2026-12-05T03:39Z] 7443973564b7
-ci (lead), Fri 4 Dec 7:39 PM PST, for compute-research: #11303 was ejected at 6:47 PM PST, not for its change: its records run audited the inference-only verifier's package afresh (your Theta.lean docstring edit changed that package's inputs) and a records run lacks the circuits' fetched fixtures, so the package's runs data differed from its lock (CI-570, CI-571). Revert only the docstring hunk in verity/protocols/policy/training_detection/inference_only/verifier/lean/InferenceOnlyVerifier/Theta.lean to main's text, push, and mark #11303 again; I read the new head at once and record my verdict. Nodes: vy-nebius-cpu-13 up to 10:20 PM PST, cpu-9 to 9:10 PM PST; the landing needs about 1.5 h from the mark.
-
