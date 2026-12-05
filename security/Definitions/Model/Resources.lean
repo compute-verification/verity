@@ -16,7 +16,7 @@ gates it accounts for: the declared circuit's gates (`Computation.declared`), or
 * `q.AtMost Y`: the whole computation uses at most `Y`. A limit of the hardware says it, or an attester's count.
 * `q.AtLeast S X`: the gates of the part `S` use at least `X`. A proof of resource use establishes it: `q.audit S`
   is such a proof as a subprotocol, a verdict and an amount read off the verifier's output, and its security goal
-  is that it enforces the set at the amount (`Narrowing.Enforces`): the verifier accepts while the part uses less
+  is that it enforces the set at the amount (`Layer.Enforces`): the verifier accepts while the part uses less
   than the amount with probability at most the error.
 * `q.OutsideAtMost S Z`: the gates outside the part use at most `Z`.
 
@@ -86,7 +86,7 @@ def OutsideAtMost (S : Part L E) (Z : ℕ) : Set (Computation L E) := {M | q.use
 /-- **A proof of use** of the quantity by the part `S`, as a subprotocol: at the verifier's output `a` its verdict
 is `verdict a`, and it enforces that the part's gates use at least `amount a`, with error `δ`. -/
 def audit (S : Part L E) {α : Type} (verdict : α → Prop) (amount : α → ℕ) (δ : ℝ≥0∞) :
-    Narrowing α (Computation L E) :=
+    Layer α (Computation L E) :=
   ⟨verdict, fun a => q.AtLeast S (amount a), δ⟩
 
 /-- **Work** at the location `X` over the ticks `[a, b)`: a computed gate placed in `X` during them uses its price
@@ -180,13 +180,13 @@ computations in the others' sets, for every program the verifier accepts while t
 and prohibited with probability at most the errors added. -/
 def Exhausted : Prop :=
   ∀ {L E : Type*} {α ι : Type} [Fintype ι] (I : Interaction.{_, v} α (Computation L E))
-    (others : List (Narrowing α (Computation L E))) (q : ι → Quantity L E) (S : ι → Part L E)
+    (others : List (Layer α (Computation L E))) (q : ι → Quantity L E) (S : ι → Part L E)
     (verdict : ι → α → Prop) (amount : ι → α → ℕ) (δ : ι → ℝ≥0∞) (Y X : ι → ℕ) (H : Set (Computation L E))
     (B : α → Set (Computation L E)),
-    (∀ a k, H ∩ (Narrowing.all others).enforced a ⊆ (q k).AtMost (Y k)) →
+    (∀ a k, H ∩ (Layer.all others).enforced a ⊆ (q k).AtMost (Y k)) →
     (∀ p ∈ others, p.Enforces I) →
     (∀ k, ((q k).audit (S k) (verdict k) (amount k) (δ k)).Enforces I) →
-    (∀ a, Needs q S (fun k => Y k - X k) (H ∩ (Narrowing.all others).enforced a) (B a)) →
+    (∀ a, Needs q S (fun k => Y k - X k) (H ∩ (Layer.all others).enforced a) (B a)) →
     ∀ P, Sound (I.run P) (fun a => (∀ p ∈ others, p.verdict a) ∧ ∀ k, verdict k a ∧ X k ≤ amount k a)
       (fun a => I.circuit P a ∈ H → I.circuit P a ∉ B a) ((others.map (·.error)).sum + ∑ k, δ k)
 

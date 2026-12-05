@@ -12,7 +12,7 @@ computations.
 | --- | --- | --- | --- |
 | `𝓗`, feasible | what the hardware can run | the data sheet, assumed clause by clause | `H hw` |
 | `ℬ`, prohibited | what the auditor wants not to happen: training | the goal | `TrainingCircuit F k ω q b o Y` |
-| `𝒜_p`, admissible | what subprotocol `p` narrows the computation to | the protocol, enforced with an error | `Narrowing.enforced` |
+| `𝒜_p`, admissible | what subprotocol `p` narrows the computation to | the protocol, enforced with an error | `Layer.enforced` |
 
 Security is `𝓗 ∩ ⋂_p 𝒜_p ∩ ℬ = ∅`: no feasible computation in every subprotocol's set is prohibited. It is a
 statement about sets, with no verdict, coin or probability in it. A set is assumed or enforced, and nothing else
@@ -26,8 +26,8 @@ verifier's side: their coins, the messages they take from the developer, and the
 verifier has when the run ends. A developer's program plays the game, each message a function of the coins flipped
 before it, and computes `C`, which the output does not hold. The verdict `b` is a function of the output.
 
-To the argument, a subprotocol at its public parameters is a narrowing (`Verity.Narrowing`): a verdict and the set
-it enforces, both functions of the output, and an error. It enforces its set (`Narrowing.Enforces`): for every
+To the argument, a subprotocol at its public parameters is a layer (`Verity.Layer`): a verdict and the set
+it enforces, both functions of the output, and an error. It enforces its set (`Layer.Enforces`): for every
 program, `Pr[b_p = 1 ∧ C ∉ 𝒜_p] ≤ δ_p`. This is `Verity.Sound`, the tree's one form of soundness, at the run
 against each program (`Interaction.run`: the game with the program's messages played). A verdict, a set or an
 amount cannot read the computation, since it is not in the output.
@@ -37,7 +37,7 @@ The argument (`Verity.Guarantees.Argument`) is the protocol's soundness: a subpr
 
 The other four goals are stated beside it (`Model/Goals.lean`), about the prover of a good workload. Completeness
 is over the same run: the prover's circuit is feasible and the verifier rejects with probability at most `η`
-(`Interaction.Feasible`, `Narrowing.Accepts`), and a program each subprotocol of a list accepts, the list accepts,
+(`Interaction.Feasible`, `Layer.Accepts`), and a program each subprotocol of a list accepts, the list accepts,
 with the `η`s added (`Guarantees.Passes`). Non-interference, efficiency and privacy are over the prover against
 arbitrary programs of the auditor (`Verity.Honest`, whose messages are the auditor's and whose coins are the
 prover's): the developer's output is the workload's; its circuit costs at most `(1 + γ)` times the workload's and
@@ -244,7 +244,7 @@ the bound is at `R` of `U' = m W`, which reads the fan-in. `W` is at least what 
 
 ## The system
 
-Each subprotocol is one narrowing of the one run, with one statement that it enforces its set and one proof from
+Each subprotocol is one layer of the one run, with one statement that it enforces its set and one proof from
 the subprotocol's own guarantee. Where no proof ties a subprotocol to the machines, the tie is one named premise.
 
 The proof layer's tie, PoUW's, PoUB's and the wipe's have one form (`Interaction.Plays`). The subprotocol's
@@ -291,7 +291,7 @@ its sessions each auditing one window's cut, and PoUS's pooled bound gives that 
 short but with probability `δ'`, so the error is `δ' + Σ δ` and the `m` windows no session audits or accepted short
 are charged in `Y`. `RemoteSecure` is at a public declared circuit, and `RemoteRegisteredSecure` is it of the prover
 who registers the circuit before any coin, the verifier checking the registration and the policy on the circuit it
-declares. `OnsiteSecure` takes the coverage's narrowing at its frame; at the frame whose one server is the
+declares. `OnsiteSecure` takes the coverage's layer at its frame; at the frame whose one server is the
 developer's leaves the log's check gives it, and `OnsiteLogSecure` and `OnsiteWipeLogSecure` take nothing of the
 coverage. A deployment that runs both lists has both bounds.
 
@@ -401,7 +401,7 @@ coverage. A deployment that runs both lists has both bounds.
   (`Flock.RecSetup.RECURSION_REFUSED`), so no accepted run is behind a release; the recursion's knowledge soundness
   is stated (`Flock.Guarantees.RecursiveKS`) and not proved; and the ZK server's own theorems are about zero
   knowledge and its order of release, which narrow nothing.
-- **`run`'s compiled verdict.** `VerdictEnforces` makes a composite's compiled verifier one narrowing, at whatever
+- **`run`'s compiled verdict.** `VerdictEnforces` makes a composite's compiled verifier one layer, at whatever
   sets its subprotocols' claims put the circuit in (`ClaimsComputed`). No statement gives that premise at the
   deployments' sets: the compiled claims are on the committed files (the share of units unbound in the extractor's
   transcript, MACs on the run's tiles, bits held on average), and the sets are on the machines' gates at the
@@ -412,7 +412,7 @@ coverage. A deployment that runs both lists has both bounds.
   link into the developer's hardware, and for none on a link between two of its hosts. So `CoverageEnters` is at
   the frame whose one server is all of the developer's leaves, where the bound's `n` is one and its `k_S` is the
   whole hardware's, and so are `OnsiteLogSecure` and `OnsiteWipeLogSecure`. `OnsiteSecure` at a frame of more
-  servers takes the coverage's narrowing at that frame as a hypothesis, which no check of the description gives.
+  servers takes the coverage's layer at that frame as a hypothesis, which no check of the description gives.
 - **Unmediated links.** The check admits a boundary link that says why no network attester splits it, and nothing
   bounds what such a link delivers. `CoverageEnters` reads `Site.Mediated` in its verdict, so a description with
   one is outside it: `SiteCovered_nontrivial` has a log the check accepts on site with one, which is not covered.

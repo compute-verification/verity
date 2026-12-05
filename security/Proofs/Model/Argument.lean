@@ -8,14 +8,22 @@ public import Proofs.Core.Game.Prob
 /-!
 # The security argument: the proofs
 
-The run against a program has the value of the program's play (`Game.value_against`), so a claim about the output
-that is sound against every strategy is sound against every program (`Interaction.sound_run`), and at the run of
-coins alone enforcing a set is soundness at the coins (`enforces_coins_iff`). `Composed` is `sound_all`, by
-induction on the list with `SoundAnd` at each step, at the run against each program; `Stands` is `SoundAnd` at the
-outer verdict and "where the inner verdict accepts, the circuit is in the set"; `Sampled` is `SoundBind` over the
-commitment and, at the sample's coin, the miss probability of the bad units beside the check's error; `Fixed` is
-the run's value read at the program's coins; `Played` is the run's value read as the game's, at each value of the
-other parts' coins; `Argument` is `Sound.mono`; and `Passes` is the union bound.
+The execution against a prover has the value of the prover's play (`Game.value_against`), so a claim about the
+output that is sound against every strategy is sound against every prover (`Interaction.sound_run`), and at the
+execution of coins alone soundness for a set is soundness at the coins (`enforces_coins_iff`).
+
+`Composed`, the composition claim, is `sound_stack` at the execution against each prover, by induction on the stack
+from its top with `SoundAnd` at each step: the layers beneath the top are sound for their sets, and the top for its
+set among theirs. A layer that is sound alone is sound in every stack (`Layer.Enforces.soundOver`), so layers that
+read nothing beneath them compose (`enforces_all`), and one whose set follows from the sets beneath it is sound on
+them (`Layer.soundOver_of_subset`). `Composed_nontrivial` is a layer that is sound on the one beneath it and not
+alone.
+
+`Stands` is `SoundAnd` at the outer verdict and "where the inner verdict accepts, the computation is in the set";
+`Sampled` is `SoundBind` over the commitment and, at the sample's coin, the miss probability of the bad units
+beside the check's error; `Fixed` is the execution's value read at the prover's coins; `Played` is the execution's
+value read as the game's, at each value of the other parts' coins; `Argument` is `Sound.mono`; and `Passes` is the
+union bound.
 -/
 
 @[expose] public section
@@ -35,43 +43,88 @@ theorem Game.value_against {α : Type} (p : α → Prop) :
       simp only [Game.against, Game.value, Game.prob]
       exact Finset.sum_congr rfl fun c _ => by rw [Game.value_against p (k c) (s c)]
 
-/-- **A claim about the output that is sound against every strategy is sound against every program.** -/
+/-- **A claim about the output that is sound against every strategy is sound against every prover.** -/
 theorem Interaction.sound_run {α : Type} {C : Type u} (I : Interaction.{u, v} α C) {verdict E : α → Prop} {δ : ℝ≥0∞}
     (h : Sound I.game verdict E δ) (P : I.Program) : Sound (I.run P) verdict E δ :=
   ((Game.value_against _ I.game (I.play P)).trans_le (Game.prob_le_value _ I.game (I.play P))).trans h
 
-/-- **At the run of coins alone, enforcing a set is soundness at the coins.** -/
-theorem enforces_coins_iff {Ω : Type} [Fintype Ω] [Nonempty Ω] {C : Type u} (world : Ω → C) (p : Narrowing Ω C) :
+/-- **At the execution of coins alone, soundness for a set is soundness at the coins.** -/
+theorem enforces_coins_iff {Ω : Type} [Fintype Ω] [Nonempty Ω] {C : Type u} (world : Ω → C) (p : Layer Ω C) :
     p.Enforces (Interaction.coins Ω world) ↔
       Sound (Game.draw Ω) p.verdict (fun ω => world ω ∈ p.enforced ω) p.error :=
   ⟨fun h => h (), fun h _ => h⟩
 
 namespace SecurityProofs
 
-/-- **`Composed` at one game**, for a circuit `world a` at the output `a`: where the game is sound for each
-subprotocol's set under its verdict, it is sound for all of them under all the verdicts, with the errors added. -/
-theorem sound_all {α : Type} {C : Type u} (g : Game α) (world : α → C) (ps : List (Narrowing α C))
-    (h : ∀ p ∈ ps, Sound g p.verdict (fun a => world a ∈ p.enforced a) p.error) :
-    Sound g (Narrowing.all ps).verdict (fun a => world a ∈ (Narrowing.all ps).enforced a)
-      (Narrowing.all ps).error := by
-  induction ps with
+/-- **The composition claim at one game**, for a computation `world a` at the output `a`: where the game is sound
+for each layer's set among the sets before it in `ps`, under its verdict and theirs, it is sound for all the sets
+under all the verdicts, with the errors added. -/
+theorem sound_stack {α : Type} {C : Type u} (g : Game α) (world : α → C) (ps : List (Layer α C))
+    (h : ∀ below p above, ps = below ++ p :: above →
+      Sound g (fun a => (Layer.all below).verdict a ∧ p.verdict a)
+        (fun a => world a ∈ (Layer.all below).enforced a → world a ∈ p.enforced a) p.error) :
+    Sound g (Layer.all ps).verdict (fun a => world a ∈ (Layer.all ps).enforced a) (Layer.all ps).error := by
+  induction ps using List.reverseRecOn with
   | nil => exact Verity.sound_of_imp g fun _ _ _ hp => absurd hp List.not_mem_nil
-  | cons p ps ih =>
-    have h1 : Sound g (Narrowing.all (p :: ps)).verdict (fun a => world a ∈ p.enforced a) p.error :=
-      (h p List.mem_cons_self).mono (fun a ha => ha p List.mem_cons_self) (fun _ ha => ha) le_rfl
-    have h2 : Sound g (Narrowing.all (p :: ps)).verdict (fun a => world a ∈ (Narrowing.all ps).enforced a)
-        (Narrowing.all ps).error :=
-      (ih fun q hq => h q (List.mem_cons_of_mem _ hq)).mono (fun a ha q hq => ha q (List.mem_cons_of_mem _ hq))
+  | append_singleton qs p ih =>
+    have h1 : Sound g (Layer.all (qs ++ [p])).verdict (fun a => world a ∈ (Layer.all qs).enforced a)
+        (Layer.all qs).error :=
+      (ih fun below q above hq => h below q (above ++ [p]) (by rw [hq, List.append_assoc, List.cons_append])).mono
+        (fun a ha q hq => ha q (List.mem_append_left _ hq)) (fun _ ha => ha) le_rfl
+    have h2 : Sound g (Layer.all (qs ++ [p])).verdict
+        (fun a => world a ∈ (Layer.all qs).enforced a → world a ∈ p.enforced a) p.error :=
+      (h qs p [] rfl).mono
+        (fun a ha => ⟨fun q hq => ha q (List.mem_append_left _ hq), ha p (List.mem_append_right _ List.mem_cons_self)⟩)
         (fun _ ha => ha) le_rfl
     refine (SoundAnd g _ _ _ _ _ h1 h2).mono (fun _ ha => ha) (fun a ha q hq => ?_) (le_of_eq ?_)
-    · rcases List.mem_cons.1 hq with rfl | hq
-      · exact ha.1
-      · exact ha.2 q hq
-    · simp [Narrowing.all]
+    · rcases List.mem_append.1 hq with hq | hq
+      · exact ha.1 q hq
+      · rw [List.mem_singleton.1 hq]
+        exact ha.2 ha.1
+    · simp [Layer.all]
 
 theorem Composed : Guarantees.Composed := by
   intro α C I ps h P
-  exact sound_all (I.run P) (I.circuit P) ps fun p hp => h p hp P
+  exact sound_stack (I.run P) (I.circuit P) ps fun below p above hps => h below p above hps P
+
+end SecurityProofs
+
+/-- **A layer the protocol is sound for alone is sound in every stack.** -/
+theorem Layer.Enforces.soundOver {α : Type} {C : Type u} {I : Interaction.{u, v} α C} {p : Layer α C}
+    (h : p.Enforces I) (below : List (Layer α C)) : p.SoundOver I below :=
+  fun P => (h P).mono (fun _ ha => ha.2) (fun _ ha _ => ha) le_rfl
+
+/-- **A layer whose set follows from the sets beneath it is sound on them**: where at every output it accepts, a
+computation in every set of `below` is in its set. A policy on the declared circuit is one, with no error. -/
+theorem Layer.soundOver_of_subset {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (below : List (Layer α C))
+    (p : Layer α C) (h : ∀ a, p.verdict a → (Layer.all below).enforced a ⊆ p.enforced a) : p.SoundOver I below :=
+  fun P => (Verity.sound_of_imp (I.run P) (acc := fun a => (Layer.all below).verdict a ∧ p.verdict a)
+    (E := fun a => I.circuit P a ∈ (Layer.all below).enforced a → I.circuit P a ∈ p.enforced a)
+    fun a ha hM => h a ha.2 hM).trans bot_le
+
+namespace SecurityProofs
+
+/-- **Layers the protocol is sound for alone, it is sound for together**: the composition claim at layers that
+read nothing beneath them. -/
+theorem enforces_all {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (ps : List (Layer α C))
+    (h : ∀ p ∈ ps, p.Enforces I) : (Layer.all ps).Enforces I :=
+  Composed I ps fun below p above hps =>
+    (h p (by rw [hps]; exact List.mem_append_right _ List.mem_cons_self)).soundOver below
+
+/-- **A layer that is sound on the one beneath it and not alone.** One fair coin `ω`, and the computation is `ω`.
+The layer beneath accepts at `ω = true` and its set is `{true}`; the layer on it accepts every output, with the
+same set and no error. On the layer beneath it is sound; alone the verifier accepts while the computation is
+outside its set with probability a half. -/
+theorem Composed_nontrivial :
+    let I := Interaction.coins Bool id
+    let beneath : Layer Bool Bool := ⟨fun ω => ω = true, fun _ => {true}, 0⟩
+    let p : Layer Bool Bool := ⟨fun _ => True, fun _ => {true}, 0⟩
+    beneath.Enforces I ∧ p.SoundOver I [beneath] ∧ ¬ p.Enforces I := by
+  intro I beneath p
+  refine ⟨fun _ => Verity.sound_of_imp _ fun a ha => ha, ?_, fun h => ?_⟩
+  · exact Layer.soundOver_of_subset I [beneath] p fun a _ M hM => hM beneath List.mem_cons_self
+  · have h0 := h ()
+    simp [Sound, I, p, Interaction.run, Game.against, Game.draw, Game.value] at h0
 
 theorem Stands : Guarantees.Stands := by
   intro α C I p verdict' κ hacc henf P
@@ -117,11 +170,11 @@ theorem Argument : Guarantees.Argument := by
 
 theorem Passes : Guarantees.Passes := by
   intro α C I P ps η
-  unfold Narrowing.Accepts
+  unfold Layer.Accepts
   induction ps with
   | nil =>
     intro _
-    have h := (Game.value_mono (p := fun a => ¬ (Narrowing.all ([] : List (Narrowing α C))).verdict a)
+    have h := (Game.value_mono (p := fun a => ¬ (Layer.all ([] : List (Layer α C))).verdict a)
       (q := fun _ => False) (fun a ha => ha fun _ hp => absurd hp List.not_mem_nil) (I.run P)).trans
       (Game.value_false (I.run P)).le
     simpa using h
@@ -129,7 +182,7 @@ theorem Passes : Guarantees.Passes := by
     intro h
     have h1 := h p List.mem_cons_self
     have h2 := ih fun q hq => h q (List.mem_cons_of_mem _ hq)
-    refine (Game.value_mono (q := fun a => ¬ p.verdict a ∨ ¬ (Narrowing.all ps).verdict a) (fun a ha => ?_)
+    refine (Game.value_mono (q := fun a => ¬ p.verdict a ∨ ¬ (Layer.all ps).verdict a) (fun a ha => ?_)
       (I.run P)).trans ((Game.value_or_le _ _ (I.run P)).trans ((add_le_add h1 h2).trans (le_of_eq ?_)))
     · by_contra hno
       obtain ⟨hp, hps⟩ := not_or.1 hno

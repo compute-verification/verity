@@ -31,8 +31,8 @@ feasible computations' bound, with what a training circuit needs outside the reg
 count: the windows it accounts for are blocks (`ReadsAccountedBut`), the gates of the others, each at most what its
 server computes in the window (`window_card_le`), are in none, and `BlocksBounded` excludes the training circuit.
 
-`RemoteSecure` is `RemoteNoTraining` at the proof layer's narrowing (`ProofsDeclared`) and each window's audit of
-work, and `RemoteReleaseSecure` the same at the proof layer's narrowing behind the release (`ReleaseDeclared`).
+`RemoteSecure` is `RemoteNoTraining` at the proof layer (`ProofsDeclared`) and each window's audit of
+work, and `RemoteReleaseSecure` the same at the proof layer behind the release (`ReleaseDeclared`).
 `RemoteFlockSecure` is `RemoteSecure` at Flock's session, whose knowledge error Flock's own theorem gives
 (`flock_batched_knowledgeSound`), and `RemoteFlockPearlCSecure` that with each window's audit PoUW's at Pearl-C
 (`PouwWorkRun`), the threshold its certificate. `RemoteRegisteredSecure` is `RegisteredFirst` at `RemoteSecure` at
@@ -45,9 +45,9 @@ what the server carries (`MemoryAccounted`), and at the attesters' coverage with
 with each window's capacity audit PoUS's period, whose error PoUS's own theorem gives under P2's security in the
 ring model (`registeredAudited_of_pous`). `OnsitePousPooledSecure` is `OnsitePooledNoTraining` at PoUS's audits
 over a period (`PousPooledRun`), whose error is one for the period, and the same coverage and count.
-`OnsiteWipeSecure` is `OnsiteNoTraining` at the wipe's narrowing at each window (`WipeCarried`), whose set is the
+`OnsiteWipeSecure` is `OnsiteNoTraining` at the wipe's layer at each window (`WipeCarried`), whose set is the
 bound itself, and the same coverage and count. `OnsiteLogSecure` and `OnsiteWipeLogSecure` are `OnsiteSecure` and
-`OnsiteWipeSecure` at the frame of one server, with the coverage's narrowing the log's (`CoverageEnters`).
+`OnsiteWipeSecure` at the frame of one server, with the coverage's layer the log's (`CoverageEnters`).
 
 The premises of each hold together at a run of no coin whose circuit is feasible: `RemoteNoTraining`'s at the toy
 matmul's run, declared and computed gate for gate (`RemoteNoTraining_honest`), and `OnsiteNoTraining`'s at the
@@ -68,24 +68,24 @@ theorem RemoteNoTraining : Guarantees.RemoteNoTraining := by
   classical
   intro L E _ α I F hw c k n f ω B x_w q b o Y declared proofs audit amount hOn hω hq hb ho hY hproofs htie haud hsub
     P
-  let pol : Narrowing α (Computation L E) :=
+  let pol : Layer α (Computation L E) :=
     proofs.threshold (fun a => CompliesNested c k n (declared a)) (Inference F c k n (B * c))
   have hpol : pol.Enforces I := Verity.SecurityProofs.Thresholded I proofs _ _ hproofs fun a ha M hM =>
     PolicyInference F c k n B (declared a) M ha (htie a hM)
   have hlim : ∀ (a : α) (w : Fin F.n × Fin F.cuts.J),
-      (WorkWithin hw ∩ Priced ∩ FanInAtMost f) ∩ (Narrowing.all [pol]).enforced a ⊆
+      (WorkWithin hw ∩ Priced ∩ FanInAtMost f) ∩ (Layer.all [pol]).enforced a ⊆
         (F.work w.1 w.2).AtMost (hw.compute (F.server w.1) * F.len w.2) := fun a w M hM =>
     work_atMost hw (hOn w.1) (F.cuts.τ w.2.castSucc) (F.cuts.τ w.2.succ) hM.1.1.1
   have hneed : ∀ a, Needs (fun w : Fin F.n × Fin F.cuts.J => F.work w.1 w.2) (fun _ => Computation.declared)
       (fun w => hw.compute (F.server w.1) * F.len w.2 - x_w w.1 w.2)
-      ((WorkWithin hw ∩ Priced ∩ FanInAtMost f) ∩ (Narrowing.all [pol]).enforced a)
+      ((WorkWithin hw ∩ Priced ∩ FanInAtMost f) ∩ (Layer.all [pol]).enforced a)
       (TrainingCircuit F k ω q b o Y) := fun a =>
     Needs.mono (TrainingNeedsWork F c k n f ω (B * c) (fun i j => hw.compute (F.server i) * F.len j - x_w i j) q b
       o Y hω hq hb ho hY) (fun _ => le_rfl) fun M hM => ⟨⟨hM.1.1.2, hM.1.2⟩, hM.2 pol List.mem_cons_self⟩
   have herr : ([pol].map (·.error)).sum + ∑ w : Fin F.n × Fin F.cuts.J, (audit w.1 w.2).error =
       proofs.error + ∑ i, ∑ j, (audit i j).error := by
     rw [Fintype.sum_prod_type]
-    simp [pol, Narrowing.threshold]
+    simp [pol, Layer.threshold]
   refine (Exhausted I [pol] (fun w : Fin F.n × Fin F.cuts.J => F.work w.1 w.2) (fun _ => Computation.declared)
     (fun w => (audit w.1 w.2).verdict) (fun w => amount w.1 w.2) (fun w => (audit w.1 w.2).error)
     (fun w => hw.compute (F.server w.1) * F.len w.2) (fun w => x_w w.1 w.2)
@@ -100,12 +100,12 @@ theorem RemoteNoTraining : Guarantees.RemoteNoTraining := by
 theorem OnsiteNoTraining : Guarantees.OnsiteNoTraining := by
   classical
   intro L E _ α I F hw H ω s y q b o Y memory network kept count hω hq hb ho hY hH hmem hmsub hnet hnsub P
-  let tm : Fin F.n × Fin F.cuts.J → Narrowing α (Computation L E) := fun w =>
+  let tm : Fin F.n × Fin F.cuts.J → Layer α (Computation L E) := fun w =>
     (memory w.1 w.2).threshold (fun a => kept w.1 w.2 a ≤ s) {M | M ∈ H → M ∈ CarriedAtMost F w.1 w.2 s}
-  let tn : Fin F.n × Fin F.cuts.J → Narrowing α (Computation L E) := fun w =>
+  let tn : Fin F.n × Fin F.cuts.J → Layer α (Computation L E) := fun w =>
     (network w.1 w.2).threshold (fun a => count w.1 w.2 a ≤ y)
       {M | M ∈ H → M ∈ (F.delivered w.1 w.2).OutsideAtMost Computation.registered y}
-  let ps : List (Narrowing α (Computation L E)) := Finset.univ.toList.map tm ++ Finset.univ.toList.map tn
+  let ps : List (Layer α (Computation L E)) := Finset.univ.toList.map tm ++ Finset.univ.toList.map tn
   have htm : ∀ w, tm w ∈ ps := fun w =>
     List.mem_append_left _ (List.mem_map.2 ⟨w, Finset.mem_toList.2 (Finset.mem_univ w), rfl⟩)
   have htn : ∀ w, tn w ∈ ps := fun w =>
@@ -119,19 +119,19 @@ theorem OnsiteNoTraining : Guarantees.OnsiteNoTraining := by
     · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
       exact Verity.SecurityProofs.Thresholded I (network w.1 w.2) _ _ (hnet w.1 w.2) fun a ha M hM hM' =>
         (hnsub w.1 w.2 a ⟨hM', hM⟩).trans ha
-  have herr : (Narrowing.all ps).error = ∑ i, ∑ j, ((memory i j).error + (network i j).error) := by
+  have herr : (Layer.all ps).error = ∑ i, ∑ j, ((memory i j).error + (network i j).error) := by
     change ((Finset.univ.toList.map tm ++ Finset.univ.toList.map tn).map (·.error)).sum = _
     rw [List.map_append, List.sum_append, List.map_map, List.map_map, Finset.sum_map_toList,
       Finset.sum_map_toList, ← Finset.sum_add_distrib, Fintype.sum_prod_type]
-    simp [tm, tn, Narrowing.threshold]
-  have hex : ∀ a, ∀ M ∈ (Narrowing.all ps).enforced a, M ∈ H → M ∉ TrainingCircuit F (s + y) ω q b o Y :=
+    simp [tm, tn, Layer.threshold]
+  have hex : ∀ a, ∀ M ∈ (Layer.all ps).enforced a, M ∈ H → M ∉ TrainingCircuit F (s + y) ω q b o Y :=
     fun a M hM hM' hT => by
     obtain ⟨k, hk⟩ := TrainingNeedsReads F hw ω s y q b o Y hω hq hb ho hY M ⟨hH hM', hT⟩
     rcases k with w | w
     · exact hk ((carriedAtMost_eq F w.1 w.2 s).subset (hM _ (htm w) hM'))
     · exact hk (hM _ (htn w) hM')
-  refine (Verity.SecurityProofs.Argument I (Narrowing.all ps) H
-    (fun _ => TrainingCircuit F (s + y) ω q b o Y) (Verity.SecurityProofs.Composed I ps henf) hex P).mono
+  refine (Verity.SecurityProofs.Argument I (Layer.all ps) H
+    (fun _ => TrainingCircuit F (s + y) ω q b o Y) (Verity.SecurityProofs.enforces_all I ps henf) hex P).mono
     (fun a ha p hp => ?_) (fun _ h => h) herr.le
   rcases List.mem_append.1 hp with hp | hp
   · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
@@ -142,10 +142,10 @@ theorem OnsiteNoTraining : Guarantees.OnsiteNoTraining := by
 theorem OnsitePooledNoTraining : Guarantees.OnsitePooledNoTraining := by
   classical
   intro L E _ α I F hw H f ω s y m W q b o Y memory network count hOn hω hq hb ho hW hY hH hmem hmsub hnet hnsub P
-  let tn : Fin F.n × Fin F.cuts.J → Narrowing α (Computation L E) := fun w =>
+  let tn : Fin F.n × Fin F.cuts.J → Layer α (Computation L E) := fun w =>
     (network w.1 w.2).threshold (fun a => count w.1 w.2 a ≤ y)
       {M | M ∈ H → M ∈ (F.delivered w.1 w.2).OutsideAtMost Computation.registered y}
-  let ps : List (Narrowing α (Computation L E)) := memory :: Finset.univ.toList.map tn
+  let ps : List (Layer α (Computation L E)) := memory :: Finset.univ.toList.map tn
   have htn : ∀ w, tn w ∈ ps := fun w =>
     List.mem_cons_of_mem _ (List.mem_map.2 ⟨w, Finset.mem_toList.2 (Finset.mem_univ w), rfl⟩)
   have henf : ∀ p ∈ ps, p.Enforces I := by
@@ -155,11 +155,11 @@ theorem OnsitePooledNoTraining : Guarantees.OnsitePooledNoTraining := by
     · obtain ⟨w, -, rfl⟩ := List.mem_map.1 hp
       exact Verity.SecurityProofs.Thresholded I (network w.1 w.2) _ _ (hnet w.1 w.2) fun a ha M hM hM' =>
         (hnsub w.1 w.2 a ⟨hM', hM⟩).trans ha
-  have herr : (Narrowing.all ps).error = memory.error + ∑ i, ∑ j, (network i j).error := by
+  have herr : (Layer.all ps).error = memory.error + ∑ i, ∑ j, (network i j).error := by
     change ((memory :: Finset.univ.toList.map tn).map (·.error)).sum = _
     rw [List.map_cons, List.sum_cons, List.map_map, Finset.sum_map_toList, Fintype.sum_prod_type]
-    simp [tn, Narrowing.threshold]
-  have hex : ∀ a, ∀ M ∈ (Narrowing.all ps).enforced a, M ∈ H → M ∉ TrainingCircuit F (s + y) ω q b o Y :=
+    simp [tn, Layer.threshold]
+  have hex : ∀ a, ∀ M ∈ (Layer.all ps).enforced a, M ∈ H → M ∉ TrainingCircuit F (s + y) ω q b o Y :=
     fun a M hM hM' hT => by
     obtain ⟨⟨⟨⟨hC, hB⟩, hWk⟩, hPr⟩, hf⟩ := hH hM'
     obtain ⟨bad, hbad, hc⟩ := hmsub a ⟨hM', hM memory List.mem_cons_self⟩
@@ -167,8 +167,8 @@ theorem OnsitePooledNoTraining : Guarantees.OnsitePooledNoTraining := by
       (inBlocks_mono F (Nat.mul_le_mul_right W hbad) (ReadsAccountedBut F hw s y W bad M hC hB hc
         (fun i j _ => hM _ (htn (i, j)) hM') fun i j _ => (window_card_le F hw hOn hWk hPr i j).trans (hW i j)))
       hf hT
-  refine (Verity.SecurityProofs.Argument I (Narrowing.all ps) H
-    (fun _ => TrainingCircuit F (s + y) ω q b o Y) (Verity.SecurityProofs.Composed I ps henf) hex P).mono
+  refine (Verity.SecurityProofs.Argument I (Layer.all ps) H
+    (fun _ => TrainingCircuit F (s + y) ω q b o Y) (Verity.SecurityProofs.enforces_all I ps henf) hex P).mono
     (fun a ha p hp => ?_) (fun _ h => h) herr.le
   rcases List.mem_cons.1 hp with rfl | hp
   · exact ha.1
@@ -220,7 +220,7 @@ theorem RemoteFlockSecure {L : Type*} {E : Type} [DecidableEq L] {α : Type}
     (Xc : (R : Reg) → Cont D Reg (batchedSession H enc plan) R → (Fin C.N → Bool)) {Kr : ℕ} (hK : 1 ≤ Kr)
     (hlow : P.LoweringSoundB plan tab decode) (view : α → Bool × Finset (Fin d.m)) (c k n f ω B : ℕ)
     (x_w : Fin F.n → Fin F.cuts.J → ℕ) (q b o Y : ℝ) (εks εbind : ENNReal)
-    (audit : Fin F.n → Fin F.cuts.J → Narrowing α (Computation L E)) (amount : Fin F.n → Fin F.cuts.J → α → ℕ)
+    (audit : Fin F.n → Fin F.cuts.J → Layer α (Computation L E)) (amount : Fin F.n → Fin F.cuts.J → α → ℕ)
     (hOn : F.On hw) (hω : 0 < ω) (hq : 0 < q) (hb : 0 < b) (ho : 0 ≤ o)
     (hY : macBound n k ω q b o (unaccountedMacs n k f (F.undeclaredWork hw x_w + B * c) ω q b) ≤ Y)
     (hks : ∀ R τ, ksAvgB (L := D) H enc plan Kr R τ ≤ εks)
@@ -293,8 +293,8 @@ theorem RemoteFlockPearlCSecure {L : Type*} {E : Type} [DecidableEq L] {α : Typ
 /-- The attesters' coverage and the attester's count at window `(i, j)`, run together. -/
 noncomputable abbrev attested {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n)
     (j : Fin F.cuts.J) (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (covered accept : α → Prop)
-    (y : α → ℕ) (δ : ENNReal) : Narrowing α (Computation L E) :=
-  Narrowing.all [coverage F hw cert covered, countOn F i j hw cert accept y δ]
+    (y : α → ℕ) (δ : ENNReal) : Layer α (Computation L E) :=
+  Layer.all [coverage F hw cert covered, countOn F i j hw cert accept y δ]
 
 /-- A computation within the links, in the coverage's set and the count's, is delivered at most the record. -/
 theorem attested_delivered {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
@@ -308,7 +308,7 @@ theorem attested_delivered {L E : Type*} [DecidableEq L] {α : Type} (F : Frame 
 theorem attested_error {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
     (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (covered accept : α → Prop) (y : α → ℕ)
     (δ : ENNReal) : (attested F i j hw cert covered accept y δ).error = δ := by
-  simp [attested, Narrowing.all, coverage, countOn, Narrowing.attester]
+  simp [attested, Layer.all, coverage, countOn, Layer.attester]
 
 theorem attested_verdict {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
     (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (covered accept : α → Prop) (y : α → ℕ)
@@ -329,7 +329,7 @@ theorem OnsiteSecure : Guarantees.OnsiteSecure := by
     (fun i j => (Nat.eq_zero_or_pos (F.cuts.τ j.castSucc)).elim (hmem i j).2 fun h =>
       MemoryRegisteredRun I F i j (memory i j) (held i j) (ε i j) ((hmem i j).1 h))
     (fun i j a M hM => MemoryAccounted F hw i j (held i j a) hOn M hM.1.1.2 hM.2)
-    (fun i j => Verity.SecurityProofs.Composed I _ fun p hp => by
+    (fun i j => Verity.SecurityProofs.enforces_all I _ fun p hp => by
       rcases List.mem_cons.1 hp with rfl | hp
       · exact hreg
       · rw [List.mem_singleton.1 hp]
@@ -400,7 +400,7 @@ theorem OnsitePousPooledSecure {L : Type*} {E : Type} [Fintype E] [DecidableEq L
     (fun i j => attested F i j hw cert covered (network i j) (count i j) (δ i j)) count hOn hω hq hb ho hW hY
     (fun _ hM => ⟨⟨⟨hM.1.1.1.1.1, hM.1.1.2⟩, hM.1.2⟩, hM.2⟩)
     (PousPooledRun I F D K R U M w S δ' z memory hP hz hδ' hM hmem) (fun a M hM => ?_)
-    (fun i j => Verity.SecurityProofs.Composed I _ fun p hp => by
+    (fun i j => Verity.SecurityProofs.enforces_all I _ fun p hp => by
       rcases List.mem_cons.1 hp with rfl | hp
       · exact hreg
       · rw [List.mem_singleton.1 hp]
@@ -423,7 +423,7 @@ theorem OnsiteWipeSecure : Guarantees.OnsiteWipeSecure := by
     hb ho hY (fun _ hM => hM.1)
     (fun i j => WipeCarried I F i j (memory i j) s N kc bl qp M Eg κ g prf adv (hwipe i j))
     (fun _ _ _ _ hM => hM.2)
-    (fun i j => Verity.SecurityProofs.Composed I _ fun p hp => by
+    (fun i j => Verity.SecurityProofs.enforces_all I _ fun p hp => by
       rcases List.mem_cons.1 hp with rfl | hp
       · exact hreg
       · rw [List.mem_singleton.1 hp]
@@ -464,7 +464,7 @@ abbrev idle {L E : Type*} (M : Computation L E) : Interaction Unit (Computation 
   ⟨.ret (), Unit, fun _ => PUnit.unit, fun _ _ => M⟩
 
 /-- A subprotocol whose set holds `M` enforces it at `idle M`. -/
-theorem enforces_idle {L E : Type*} (M : Computation L E) (p : Narrowing Unit (Computation L E))
+theorem enforces_idle {L E : Type*} (M : Computation L E) (p : Layer Unit (Computation L E))
     (h : M ∈ p.enforced ()) : p.Enforces (idle M) := by
   intro P
   simp [Verity.Sound, Interaction.run, Game.against, h]
@@ -527,12 +527,12 @@ theorem toyRun_workWithin (S : Finset (Fin Toy.C.N)) : ToyRun.computation S ∈ 
 
 /-- The subprotocol that accepts every output and whose set is the computations whose declared gates are the toy,
 computed as the toy has it at every proof block. -/
-abbrev toyDeclared : Narrowing Unit (Computation Unit Unit) :=
+abbrev toyDeclared : Layer Unit (Computation Unit Unit) :=
   ⟨fun _ => True, fun _ => DeclaredBut ToyRun.frame Toy.d 0, 0⟩
 
 /-- The subprotocol that accepts every output and whose set is the computations whose declared gates do at least two
 units of work in the window. -/
-abbrev toyWorked (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) : Narrowing Unit (Computation Unit Unit) :=
+abbrev toyWorked (i : Fin ToyRun.frame.n) (j : Fin ToyRun.frame.cuts.J) : Layer Unit (Computation Unit Unit) :=
   ⟨fun _ => True, fun _ => WorkAtLeast ToyRun.frame i j 2, 0⟩
 
 /-- **`RemoteNoTraining`'s honest lemma**: its premises hold together at a run whose circuit is feasible, with no
@@ -556,12 +556,12 @@ theorem RemoteNoTraining_honest :
 
 /-- The subprotocol that accepts every output and whose set is the computations carrying at most the server's
 memory across the cut that opens the window. -/
-abbrev memoryLimit (i : Fin frame.n) (j : Fin frame.cuts.J) : Narrowing Unit (Computation Bool Unit) :=
+abbrev memoryLimit (i : Fin frame.n) (j : Fin frame.cuts.J) : Layer Unit (Computation Bool Unit) :=
   ⟨fun _ => True, fun _ => CarriedAtMost frame i j ((hw 1 1 1).M (frame.server i)), 0⟩
 
 /-- The subprotocol that accepts every output and whose set is the computations delivered at most what the server's
 links carry in the window. -/
-abbrev linkLimit (i : Fin frame.n) (j : Fin frame.cuts.J) : Narrowing Unit (Computation Bool Unit) :=
+abbrev linkLimit (i : Fin frame.n) (j : Fin frame.cuts.J) : Layer Unit (Computation Bool Unit) :=
   ⟨fun _ => True, fun _ => (frame.delivered i j).OutsideAtMost Computation.registered
     (linkCapacity (hw 1 1 1).ends (hw 1 1 1).β (frame.server i) * frame.len j), 0⟩
 

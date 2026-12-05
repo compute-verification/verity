@@ -462,7 +462,7 @@ None of these is assumed silently; each would restate the conclusion:
 | Rate ceiling ζ̄ | not yet in Lean | Open |
 | The floor | not in Lean | Open |
 | Slowdown | not in Lean | Open |
-| The security argument | `Verity.Narrowing`, `Verity.Guarantees.Argument` | Proved, not in the lock: each subprotocol narrows the set of computations, and what is left is excluded (`Definitions/DESIGN.md`) |
+| The security argument | `Verity.Layer`, `Verity.Guarantees.Argument` | Proved, not in the lock: each subprotocol narrows the set of computations, and what is left is excluded (`Definitions/DESIGN.md`) |
 | An accepted run is no training circuit | `Slowdown.Guarantees.RemoteSecure` (`RemoteRegisteredSecure` of the prover who registers the declared circuit), `Slowdown.Guarantees.OnsiteSecure` (`OnsiteWipeSecure` at the wipe) | Proved, not in the lock, one for each list `run` accepts; each subprotocol's tie to the machines is a named premise, and on site PoUS's audit at a cut at tick 0; witnesses at small runs (`Proofs/System/Run/Witness.lean`) |
 
 ## Three trees

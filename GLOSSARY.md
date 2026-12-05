@@ -8,7 +8,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Accounting layer**: the accounting protocols (`verity/protocols/accounting`), compilation first, then compute, memory and network, each attester inside one; it gives the policy layer verified properties of blocks, and nothing else. Code: `Scheme`.
 - **Actual circuit**: everything the developer's hardware computes in a period, treated as one Boolean circuit, each gate placed at a device and a tick. Code: `ResourceAccounting.Placed`.
 - **Adapter**: what attaches Verity to one serving system (`adapters/`), only what completeness rests on: its compiler, and finding the engine's values for Verity's commitment functions.
-- **Admissible set**: 𝒜 = 𝓗 ∩ ⋂_p 𝒜_p, where an accepted run lies except with probability Σ_p δ_p and the cryptographic terms. Code: `Verity.Narrowing.all`.
+- **Admissible set**: 𝒜 = 𝓗 ∩ ⋂_p 𝒜_p, where an accepted run lies except with probability Σ_p δ_p and the cryptographic terms. Code: `Verity.Layer.all`.
 - **Adversary resource model**: the world's compute, which every result is stated against (`world-inference-2027` in `calibration/census/adversary.json`).
 - **Advice**: the bits of the prover's choices after registration about its declared circuit, requests among them: their length is those choices' number in log space, at most ℓ_a an epoch, committed before the challenges and never interpreted. Code: `Compiler.run`.
 - **After-landing run** (landing): the whole `verity check` (`--kind after-landing`), run beside each candidate and beside `main` each time it moves.
@@ -177,7 +177,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **α**: an annotation, the gates α(ℓ) each label ℓ holds; blocks, placements, covers and selections are annotations. Code: `Verity.Annotation`.
 - **C, |C|, C(x)**: a circuit, its number of gates, and the value of its output gates on the unregistered input x. Code: `Verity.Circuit`, `Circuit.size`, `Circuit.eval`.
 - **(c, k), 𝒞_{c,k}**: an inference block's gate and unregistered-input budgets, and the circuits with a partition into such blocks. Code: `Partition.IsCK`.
-- **𝒜_p, δ_p**: protocol p's admissible set and failure bound, Pr[accept ∧ (A, x) ∉ 𝒜_p] ≤ δ_p. Code: `Verity.Narrowing.Enforces`.
+- **𝒜_p, δ_p**: protocol p's admissible set and failure bound, Pr[accept ∧ (A, x) ∉ 𝒜_p] ≤ δ_p. Code: `Verity.Layer.Enforces`.
 - **A[X, J], Φ_X**: the gates of A placed in location X during ticks J, and X's rate in gates per second, |A[X, J]| ≤ Φ_X·|J|. Code: `ResourceAccounting.Placed.region`, `ResourceAccounting.Placed.ComputeRate`.
 - **α, λ, μ** (training): the slowdown theorem's constants, μ the most MACs an inference block holds on average.
 - **β, β_y, q, ω** (training): the operand words' prices, the price per output, the least product of joined prices, and the largest set of pairwise joined words less one.

@@ -37,8 +37,8 @@ variable {L : Type*} {E ι α ΩW ΩQ ΩS : Type} [Fintype α] [DecidableEq α] 
 
 /-- **The capacity audit at window `(i, j)`**, at certificate `S` and error `ε`: the window's server holds at least
 `⌈S⌉` bits of the declared circuit's gates at the cut that opens the window. -/
-def held (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J) (S ε : ℝ) : Narrowing (ΩW × ΩQ × ΩS) (Computation L E) :=
-  au.narrowing .capacity (fun _ => HeldAtLeast F i j ⌈S⌉₊) ε
+def held (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J) (S ε : ℝ) : Layer (ΩW × ΩQ × ΩS) (Computation L E) :=
+  au.layer .capacity (fun _ => HeldAtLeast F i j ⌈S⌉₊) ε
 
 end Slowdown.Security.Audited
 
@@ -78,7 +78,7 @@ def RegisteredAudited (verdict : α₀ → Prop) (amount : α₀ → ℕ) (ε : 
 
 /-- **The capacity audit of the registered inputs at window `(i, j)`'s cut**, with the verdict `verdict` and the
 error `error`: the window's server holds at least `amount a` bits of the registered inputs at the cut. -/
-def registeredHeld (verdict : α₀ → Prop) (amount : α₀ → ℕ) (error : ENNReal) : Narrowing α₀ (Computation L E) :=
+def registeredHeld (verdict : α₀ → Prop) (amount : α₀ → ℕ) (error : ENNReal) : Layer α₀ (Computation L E) :=
   ⟨verdict, fun a => RegisteredHeldAtLeast F i j (amount a), error⟩
 
 /-- **The registered inputs held are audited at the cut that opens window `(i, j)`.** The capacity audit's tick is
@@ -119,7 +119,7 @@ def MemoryHeldRun : Prop :=
     (i : Fin F.n) (j : Fin F.cuts.J) (verdict : α₀ → Prop) (amount : α₀ → ℕ) (ε : ℝ),
     CapacityAudited I F i j verdict amount ε →
       (⟨verdict, fun a => HeldAtLeast F i j (amount a), ENNReal.ofReal ε⟩ :
-        Narrowing α₀ (Computation L E)).Enforces I
+        Layer α₀ (Computation L E)).Enforces I
 
 /-- **The capacity audit enforces the registered inputs held, over a run.** Where the run's registered inputs are
 audited for capacity at the window (`RegisteredAudited`), the audit enforces `RegisteredHeldAtLeast` at the amount

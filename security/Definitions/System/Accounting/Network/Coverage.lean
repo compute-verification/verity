@@ -7,7 +7,7 @@ public import Definitions.System.Accounting.Network.Count
 # Network attestation's coverage: what enters the developer's hardware passes an auditor's device (trusted)
 
 Where the auditor's devices sit is a fact of the hardware description, which is public before the run. The
-verifier's check of it reads nothing the developer computes, so to the argument it is a narrowing with no error
+verifier's check of it reads nothing the developer computes, so to the argument it is a layer with no error
 (`coverage`). Its set is the computations that, where they are within the hardware's links, are delivered to each
 server only what the links at an auditor's device deliver (`EntersAttested`). With the attester's count on those
 links (`countOn`), that bounds what entered.
@@ -62,7 +62,7 @@ def EntersAttested {L E : Type*} [DecidableEq L] (F : Frame L) (hw : Hardware L 
 /-- **The attesters' coverage**, to the argument: `covered a` is the verifier's check of the public hardware at the
 output `a`, and its set is `EntersAttested` at the auditor's devices' leaves `cert`, with no error. -/
 noncomputable def coverage {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (hw : Hardware L E)
-    (cert : Finset L) (covered : α → Prop) : Narrowing α (Computation L E) :=
+    (cert : Finset L) (covered : α → Prop) : Layer α (Computation L E) :=
   ⟨covered, fun _ => EntersAttested F hw cert, 0⟩
 
 end Slowdown.Security

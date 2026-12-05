@@ -47,7 +47,7 @@ def PearlCAudited {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction.{_,
 /-- **An audit of work at window `(i, j)`**, with the verdict `verdict` and the error `error`: the declared gates
 do at least `x` work in the window. -/
 def worked {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J)
-    (verdict : α → Prop) (x : ℕ) (error : ENNReal) : Narrowing α (Computation L E) :=
+    (verdict : α → Prop) (x : ℕ) (error : ENNReal) : Layer α (Computation L E) :=
   ⟨verdict, fun _ => WorkAtLeast F i j x, error⟩
 
 end Slowdown.Security

@@ -17,8 +17,8 @@ public import Definitions.System.Registration
 /-!
 # The system (trusted)
 
-What the subprotocols establish, each in the one form (`Verity.Narrowing`): a verdict, the set it enforces at each
-output, and an error, with the statement that it enforces that set (`Narrowing.Enforces`). The files are laid out
+What the subprotocols establish, each in the one form (`Verity.Layer`): a verdict, the set it enforces at each
+output, and an error, with the statement that it enforces that set (`Layer.Enforces`). The files are laid out
 as the protocols are under `verity/protocols/`, and change with a subprotocol and with nothing of the hardware or of
 machine learning; the bound on training that the amounts give is `Definitions.Model`'s.
 
@@ -28,7 +28,7 @@ machine learning; the bound on training that the amounts give is `Definitions.Mo
   `OnsiteSecure`, and `OnsiteWipeSecure` at the wipe); `RemoteRegisteredSecure` is the first of the prover who
   registers the declared circuit.
   * `Run.Verdict`: the deployment's compiled verifier, one check of everything the developer sent, as one
-    narrowing: where it is sound in its game for its subprotocols' claims, and the claims are about what the
+    layer: where it is sound in its game for its subprotocols' claims, and the claims are about what the
     machines computed (`ClaimsComputed`), it enforces the circuits in every subprotocol's set (`VerdictEnforces`).
 * `Proof`, the proof layer:
   * `Proof.Spot`: the sampled audit of the declared circuit's proof blocks enforces the set that ties that circuit
