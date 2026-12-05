@@ -331,6 +331,9 @@ nothing of the coverage. A deployment that runs both lists has both bounds.
   log's θ and its declared circuit the ones the statements read is `Verity.Guarantees.RegistrationSound`, that a
   log the check accepts holds every registered fact of its view, which is not proved. `SiteCovered` proves the part
   the coverage reads.
+- **The order at the compiled `run`.** `Interaction.registerFirst` sends θ before any coin by its definition, and
+  `RegisteredFirst_nontrivial` has a run that sends it after one coin, where the bound fails. No statement takes
+  the compiled `run`, where a registration is day one's log, to the interaction that sends it first.
 - **Registration in the other deployments' statements.** `RemoteRegisteredSecure` is `RemoteSecure` alone at the
   registration. The statements behind a release and on site are at public parameters: `RegisteredFirst` applies to
   each as it stands, and none is stated at it. On site the statements read no declared circuit; what they read of
