@@ -13,18 +13,19 @@ The inner protocol's objects, each with its Lean. A run here is the whole execut
 | Declared circuit `D` | the developer's own record of its computation, declared part by part, registered data first | as a message, the circuit the verifier's output holds (`RegisteredCircuit`), θ sent before any coin (`Interaction.registerFirst`); in `M`, the gates `Computation.declared` and the input gates `Computation.registered` |
 | Protocol specification | what the honest parties run for one subprotocol: a prover message, a verifier output and a challenge a round | the verifier's side is a `Game`, public coin by its type; the prover's side is a strategy of it |
 | Run | `(D, t, M) ← ⟨P*, V⟩`: a prover, everything the developer runs, against the verifier | `Interaction`: the game, the provers, their play, and `M`, which the output does not hold |
-| Layer | one subprotocol: a map on workloads, a specification, a set `𝒜` of pairs `(D, M)` and an error `δ` | `Layer`: the verdict, the set at each output, the error; the map and the prover's functions are read by completeness alone |
+| Layer | one subprotocol: a map on workloads, a specification, a set `𝒜` of pairs `(D, M)` and an error `δ` | `Layer`: the verdict, the set at each output, the error; the map and the honest prover are parameters of completeness alone (`Layer.CompleteFor`) |
 | Soundness | `Pr[⟨P*, V⟩ = 1 ∧ (D, M) ∉ 𝒜] ≤ δ`, for every prover | `Layer.Enforces`, which is `Verity.Sound` at the run against each prover |
 | Sound layer | the same for layer `j`, among the runs where `(D, M)` is in every set beneath it | `Layer.SoundOver` |
 | Composition claim | a stack of sound layers is sound for `𝒜_1 ∩ … ∩ 𝒜_k` with error `δ_1 + … + δ_k` | `Guarantees.Composed`, proved (`sound_stack`) |
-| Completeness | `Pr[⟨P_C, V⟩ = 1] ≥ 1 − η` | `Layer.Accepts`; `Guarantees.Passes` adds the `η`s |
+| Completeness | `Pr[⟨P_C, V⟩ = 1] ≥ 1 − η` for every workload `C` of a set, `P_C` the honest prover of `T_k(… T_1(C) …)` | `Layer.CompleteFor`, which is `Layer.Accepts` at each `P_C`; `Guarantees.Complete` adds the `η`s (proved, from `Guarantees.Passes`) |
 | Compiler | the auditor reads an outer proof of the verifier's outputs in place of them | `Layer.behind`, `Guarantees.Stands`; that the outer verdict stands for the inner one is the premise `ReleaseStands` |
 
 The declared circuit by the end of interval `e` is the registered compiler's output on θ and the advice so far
 (`RegisteredCircuit.upTo`), and it only grows: `D_e` contains `D_(e-1)` (`DeclaredGrows`, proved). `D_0` is the
-compiler's output at setup; that it has no computed gate is not required of a compiler. Two objects have no
-definition of their own. A layer's map on workloads is in no statement. A specification's rounds and randomness
-spaces are not listed apart: a `Game` is the rounds unrolled.
+compiler's output at setup; that it has no computed gate is not required of a compiler. One object has no
+definition of its own: a specification's rounds and randomness spaces are not listed apart, and a `Game` is the
+rounds unrolled. A layer's map on workloads is a parameter of completeness, which alone reads it; workloads are an
+abstract type there, and no subprotocol is shown complete.
 
 Every notion of security is a set of computations.
 

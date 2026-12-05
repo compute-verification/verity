@@ -22,8 +22,8 @@ stacks (`enforces_append`). `Composed_nontrivial` is a layer that is sound on th
 `Stands` is `SoundAnd` at the outer verdict and "where the inner verdict accepts, the computation is in the set";
 `Sampled` is `SoundBind` over the commitment and, at the sample's coin, the miss probability of the bad units
 beside the check's error; `Fixed` is the run's value read at the prover's coins; `Played` is the run's
-value read as the game's, at each value of the other parts' coins; `Argument` is `Sound.mono`; and `Passes` is the
-union bound.
+value read as the game's, at each value of the other parts' coins; `Argument` is `Sound.mono`; `Passes` is the
+union bound; and `Complete` is `Passes` at each workload's honest prover.
 -/
 
 @[expose] public section
@@ -219,6 +219,10 @@ theorem Passes : Guarantees.Passes := by
       · exact not_not.1 hp
       · exact not_not.1 hps q hq
     · simp
+
+theorem Complete : Guarantees.Complete := by
+  intro α C W I Ts honest Ws ps η h c hc
+  exact Passes I _ ps η fun p hp => h p hp c hc
 
 end SecurityProofs
 
