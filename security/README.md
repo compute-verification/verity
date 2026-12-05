@@ -80,8 +80,7 @@ premises (`ChallengerLogsCoins`, `FlipsAfterRecorded`, `VerifierReadsLog`) and `
 
 ## The security argument
 
-**Start here: training's bound of record.** Two theorems state it, both proved; (H) and (E) are the first one's named
-assumptions.
+**Start here: training's bound of record.** One theorem states it, proved; (H) and (E) are its named assumptions.
 
 - **The min-cut theorem**, `Slowdown.Cut.Guarantees.HE` and `HEShared` (`Definitions/Slowdown/Guarantees/Cut.lean`, proved in
   `Proofs/Slowdown/Cut.lean`): under (H) and (E), every partition of a circuit into m blocks, each reading at most k gates
@@ -93,13 +92,8 @@ assumptions.
   a value of array r costing β_r.
 - **(E), exports**, `Slowdown.Cut.Assumptions.Exports` (`Definitions/Assumptions/Cut.lean`), conjectured: every set B of
   computed gates has κ(B → E(B)) ≥ b·|E(B)|, E(B) the outputs a MAC inside B feeds that have no wire in B.
-- **The counting bound over kinds of work**, `Slowdown.Formalism.Guarantees.Counting`
-  (`Definitions/Slowdown/Guarantees/Formalism.lean`, proved in `Proofs/Slowdown/Formalism/Slowdown.lean`): every partition into
-  inference blocks has slowdown ≥ max(max_K (|B_K|/|C|)/(cap_K/c), max_J Λ_J), for kinds of work B_K, each with a bound cap_K on
-  the gates of it an inference block holds, and kinds J each bounded by Λ_J over the whole partition; `Slowdown` beside
-  it takes the token kind's bound from the named assumption `training-token-work`.
 
-The rest of this section is the argument they are read in.
+The rest of this section is the argument it is read in.
 
 This is a conditional argument, not yet a proved theorem. It separates a learning hypothesis from enforcement.
 Coverage says that sufficiently cheap successful methods require a minimum weighted count of analysed computation.
