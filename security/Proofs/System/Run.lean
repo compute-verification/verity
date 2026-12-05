@@ -44,10 +44,10 @@ what the server carries (`MemoryAccounted`), and at the attesters' coverage with
 (`attested`), whose sets together bound what entered (`attested_delivered`). `OnsitePousSecure` is `OnsiteSecure`
 with each window's capacity audit PoUS's period, whose error PoUS's own theorem gives under P2's security in the
 ring model (`registeredAudited_of_pous`). `OnsitePousPooledSecure` is `OnsitePooledNoTraining` at PoUS's audits
-over a period (`PousPooledRun`), whose error is one for the period, and the same coverage and count. `OnsiteWipeSecure` is
-`OnsiteNoTraining` at the wipe's narrowing at each window (`WipeCarried`), whose set is the bound itself, and the
-same coverage and count. `OnsiteLogSecure` and `OnsiteWipeLogSecure` are those two at the frame of one server, with
-the coverage's narrowing the log's (`CoverageEnters`).
+over a period (`PousPooledRun`), whose error is one for the period, and the same coverage and count.
+`OnsiteWipeSecure` is `OnsiteNoTraining` at the wipe's narrowing at each window (`WipeCarried`), whose set is the
+bound itself, and the same coverage and count. `OnsiteLogSecure` and `OnsiteWipeLogSecure` are `OnsiteSecure` and
+`OnsiteWipeSecure` at the frame of one server, with the coverage's narrowing the log's (`CoverageEnters`).
 
 The premises of each hold together at a run of no coin whose circuit is feasible: `RemoteNoTraining`'s at the toy
 matmul's run, declared and computed gate for gate (`RemoteNoTraining_honest`), and `OnsiteNoTraining`'s at the
