@@ -59,8 +59,8 @@ FAULT_RE = re.compile(r"No space left on device|\bENOSPC\b|\[Errno 28\]|Cannot a
                       r"|pool '[^']+' is closed on this machine")
 #: a Lake package's lock, which a lock run may regenerate (`merge.LOCK`)
 LOCK = "lean-audit.json"
-#: the tail of a train.sh whose check.py placed nothing for its machines' state (each skipped for its deadline, its slots that
-#: can't be read or the register's stopped mark: check.py's `UNPLACED_RC`, which `test_placement.py` holds this to)
+#: the tail of a train.sh whose check.py placed nothing for its machines' state (each skipped for its deadline, no ssh
+#: reaching it or the register's stopped mark: check.py's `UNPLACED_RC`, which `test_placement.py` holds this to)
 UNPLACED_RE = re.compile(r"\btrain: check\.py exited 75 before launching a run\b")
 #: the subject a lock commit opens with (`lock_message`), before the PRs whose records it regenerated
 LOCK_SUBJECT = "Lock records regenerated for "

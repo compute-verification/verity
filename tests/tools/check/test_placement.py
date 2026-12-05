@@ -269,7 +269,7 @@ def test_a_machine_whose_deadline_is_nearer_than_a_full_check_is_skipped_by_name
 
 
 def test_with_no_machine_readable_auto_refuses_and_launches_nothing(monkeypatch, capsys):
-    monkeypatch.setattr(CHECK, "read_slots", lambda names: {n: "exit 255: no route to host" for n in names})
+    monkeypatch.setattr(CHECK, "read_slots", lambda names: {n: CHECK.Unreachable("exit 255: no route to host") for n in names})
     calls = []
     monkeypatch.setattr(CHECK.subprocess, "run", lambda cmd, **kw: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0, "", ""))
     assert CHECK.choose([N1, N2], {N1: "x", N2: "y"})[0] is None
@@ -412,7 +412,7 @@ def test_a_quick_tier_on_auto_goes_where_a_check_slot_is_free_whatever_its_lean_
     assert Q.place(f"{N1},{N2}", ROOT, read=lambda names: {N1: n1, N2: n2_lean_unread})[:3:2] == (N2, [N2, N1]), \
         "a twin waits in the other line too, as check.py's `twins` places a check's"
     got, why, *_ = Q.place(f"{N1},{N2}", ROOT, read=lambda names: {n: "exit 255: no route to host" for n in names})
-    assert got is None and why == f"no machine can take it now: {N1}: exit 255: no route to host; {N2}: exit 255: no route to host"
+    assert got is None and why == f"no machine can take it: {N1}: exit 255: no route to host; {N2}: exit 255: no route to host"
 
 
 def test_read_slots_runs_the_payload_on_each_machine_and_names_why_one_can_t_be_read():
@@ -445,6 +445,7 @@ def test_read_slots_runs_the_payload_on_each_machine_and_names_why_one_can_t_be_
     assert got["m-unlisted"] == "machine 'm-unlisted' is not in the registry; only listed machines may be used"
     assert got["m-slow"] == f"no answer in {CHECK.SLOTS_TIMEOUT_S} s"
     assert {p for _, p in seen} == {CHECK.slots_payload()} and len(seen) == 5
+    assert {n for n, why in got.items() if isinstance(why, CHECK.Unreachable)} == {"m-down", "m-unlisted", "m-slow", "m-stopped"}
 
 
 def test_a_machine_is_reached_as_research_run_reaches_it(tmp_path, monkeypatch):
@@ -534,7 +535,7 @@ def test_the_view_shows_each_machine_s_slots_windows_lean_slots_and_waiters_then
         "(check slots: d blocked; 0 waiting ahead; no Lean audit limit)"]
     assert CHECK.slots_view(["--json", N2], read=lambda names: {n: n2 for n in names}) == 0
     assert json.loads(capsys.readouterr().out) == {N2: n2}
-    assert CHECK.slots_view(["m"], read=lambda names: {"m": "exit 255: ssh"}) == 1
+    assert CHECK.slots_view(["m"], read=lambda names: {"m": CHECK.Unreachable("exit 255: ssh")}) == 1
     assert capsys.readouterr().out.splitlines() == ["m: can't be read: exit 255: ssh", "--on m would refuse: no machine can take it now: m: exit 255: ssh"]
     unrecorded = {k: v for k, v in HOLDER.items() if k in ("pid", "since", "minutes", "cmd", "run")}     # no record of the slot's taking
     assert CHECK.slots_block(N1, machine([slot("c", unrecorded)]))[1] == (
@@ -612,12 +613,12 @@ def _refused(monkeypatch, capsys, docs, on):
 
 def test_a_launch_every_machine_of_which_is_skipped_for_its_state_refuses_naming_each_reason_with_its_own_exit(monkeypatch,
                                                                                                            capsys):
-    """Each machine skipped for its deadline, its slots that can't be read or the register's stopped mark: the refusal names
+    """Each machine skipped for its deadline, no ssh reaching it or the register's stopped mark: the refusal names
     each machine's reason, not that no machine's slots could be read, and exits `UNPLACED_RC`, which the verified queue reads
     as a launch that placed nothing through no fault of the commit's. A machine whose configuration refuses the check makes
     it the plain refusal."""
     near = {**machine([slot("d")]), "deadline_in_s": 142 * 60}
-    docs = {N1: near, N2: near, "m3": "it is marked stopped since 2026-12-04T15:00:00Z in the register",
+    docs = {N1: near, N2: near, "m3": CHECK.Unreachable("it is marked stopped since 2026-12-04T15:00:00Z in the register"),
             "m4": machine([])}
     rc, line = _refused(monkeypatch, capsys, docs, f"{N1},{N2}")
     deadline = "its deadline is 142 min away, under the 150 min a full check takes"
@@ -628,6 +629,21 @@ def test_a_launch_every_machine_of_which_is_skipped_for_its_state_refuses_naming
     rc, line = _refused(monkeypatch, capsys, docs, f"{N1},m4")
     assert (rc, line) == (2, f"check: --on {N1},m4 refused: no machine can take it: {N1}: {deadline}; "
                              f"m4: {machine([])['check']['file']} lists no slots; nothing launched")
+
+
+def test_a_launch_every_machine_of_which_fails_its_slot_program_is_the_commits_refusal_counted_with_exit_2(monkeypatch,
+                                                                                                         capsys):
+    """The slot program is the commit's own (`slots_payload` inlines its slot.py and lean_slot.py), so a machine reached whose
+    program exits nonzero, answers what isn't JSON or a document `{"error": ...}` refuses with exit 2, which the verified queue
+    counts, as a commit that breaks its slot program is ejected; reaching no machine is `UNPLACED_RC`."""
+    unread = {**machine([slot("d")]), "check": {"error": "AttributeError: module has no attribute 'status_doc'"}}
+    docs = {N1: "exit 1: NameError: name 'SLOT_SRC' is not defined", N2: "its answer is not JSON: b'Traceback'", "m3": unread,
+            "m4": CHECK.Unreachable("exit 255: ssh: connect to host m4 port 22: No route to host")}
+    for on in (f"{N1},m4", f"{N2},m4", "m3,m4"):
+        rc, line = _refused(monkeypatch, capsys, docs, on)
+        assert rc == 2 and line.startswith(f"check: --on {on} refused: no machine can take it: "), line
+    assert "m3: its check slots can't be read: AttributeError" in line
+    assert CHECK.choose(["m4"], docs)[1].startswith(f"{CHECK.UNPLACED}: m4: exit 255")
 
 
 def test_a_launch_on_one_machine_the_register_marks_stopped_refuses_with_the_unplaced_exit(monkeypatch, capsys):

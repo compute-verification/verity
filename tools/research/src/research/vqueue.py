@@ -198,7 +198,7 @@ class RecordsRun:
     why: str = ""
     starts: int = 1                # how many times it was launched, its launches that placed nothing aside
     unplaced: bool = False         # infra: its launch placed nothing for its machines' state (each skipped for its deadline,
-                                   # its slots that can't be read or the register's stopped mark), no fault of its members
+                                   # no ssh reaching it or the register's stopped mark), no fault of its members
 
 
 @dataclass(frozen=True)
@@ -1095,7 +1095,7 @@ def _first(s: Snapshot, c: Candidate, ready: dict[int, Ready]
     r = c.records
     if r is not None and r.state == INFRA and r.unplaced:
         return [Ring(c.sha, f"{c.sha[:12]}'s records run placed nothing: no machine of its set can take it now (each "
-                            "skipped for its deadline, its slots or the register's stopped mark), so it is launched again "
+                            "skipped for its deadline, no ssh reaching it or the register's stopped mark), so it is launched again "
                             "each tick and ejects nobody"), Regenerate(c.sha, unplaced=True)], None
     if r is None or (r.state == INFRA and r.starts < 2):
         return [Regenerate(c.sha)], None

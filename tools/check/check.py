@@ -674,24 +674,30 @@ def stopped_mark(name: str) -> str | None:
     return f"it is marked {out} in the register" if out else None
 
 
+class Unreachable(str):
+    """`read_slots`' reason for a machine it didn't reach, which no commit causes: the register's stopped mark, `reach`
+    refusing it, ssh failing (exit 255) or silent; the slot program's own errors are plain strings."""
+
+
 def read_slots(names: list[str], reach=reach, run=_ssh, marked=stopped_mark) -> dict[str, dict | str]:
     """Each machine's `--status --json` documents (`SLOTS_PROGRAM`), read at once, or why they couldn't be: marked stopped in
     the register (``marked``, asked first, so a stopped machine is never reached), not a machine this project may use, ssh
-    failing or silent for SLOTS_TIMEOUT_S, an answer that isn't JSON."""
+    failing or silent for SLOTS_TIMEOUT_S (each `Unreachable`), the program failing or its answer not JSON."""
     payload = slots_payload()
 
     def one(name: str) -> dict | str:
         if why := marked(name):
-            return why
+            return Unreachable(why)
         try:
             r = run(reach(name), payload)
         except subprocess.TimeoutExpired:
-            return f"no answer in {SLOTS_TIMEOUT_S} s"
+            return Unreachable(f"no answer in {SLOTS_TIMEOUT_S} s")
         except Exception as e:                                  # not listed, another project's, its pod gone: never chosen
-            return str(e) or type(e).__name__
+            return Unreachable(str(e) or type(e).__name__)
         if r.returncode:
             err = r.stderr.decode(errors="replace").strip().splitlines()
-            return f"exit {r.returncode}: {err[-1] if err else 'no output'}"
+            why = f"exit {r.returncode}: {err[-1] if err else 'no output'}"
+            return Unreachable(why) if r.returncode == 255 else why
         try:
             doc = json.loads(r.stdout)
         except ValueError:
@@ -703,8 +709,9 @@ def read_slots(names: list[str], reach=reach, run=_ssh, marked=stopped_mark) -> 
 
 
 class MachineState(ValueError):
-    """`placement`'s refusal of a machine for its state now (its documents can't be read, its deadline is near), which passes
-    with the state, as its configuration's doesn't."""
+    """A machine refused for its state now, which no commit causes and which passes with the state: its deadline is near,
+    or it wasn't reached (`Unreachable`). A slot program's error is the commit's own (it runs this tree's slot.py and
+    lean_slot.py), so it is a plain ValueError."""
 
 
 def placement(doc: dict, priority: bool = False, min_mem: int | None = None, ask: int | None = None) -> tuple[bool, int, str]:
@@ -716,11 +723,11 @@ def placement(doc: dict, priority: bool = False, min_mem: int | None = None, ask
     no slot (or none that holds ``min_mem``), the Lean slots file grants check's lean-audit step none, the machine's deadline
     is nearer than FULL_CHECK_S, or, for a shard with an ``ask`` (`shard_ask_gib`), its slice (`slot.slice_gib`) can't be read
     or is under the ask: slot.py raises a slot's mem= to the ask and waits for that much free, which such a slice never has;
-    `MachineState` for the documents' errors and the deadline."""
+    `MachineState` for the deadline."""
     check, lean = doc["check"], doc["lean"]
     for d, what in ((check, "check slots"), (lean, "Lean audit slots")):
         if "error" in d:
-            raise MachineState(f"its {what} can't be read: {d['error']}")
+            raise ValueError(f"its {what} can't be read: {d['error']}")
     if (left := doc.get("deadline_in_s")) is not None and left < FULL_CHECK_S:
         raise MachineState(f"its deadline is {max(left, 0) / 60:.0f} min away, under the {FULL_CHECK_S / 60:.0f} min a full check takes")
     if ask:
@@ -770,14 +777,14 @@ def choose(names: list[str], docs: dict[str, dict | str], priority: bool = False
     with no window blocking it and a Lean `check` slot are free for this request (`placement`); else the one with the fewest
     live waiters ahead of it, the first listed among those tied. A machine whose documents can't be read is skipped; with none
     left, no machine (the caller refuses: a guess could put a check into a timed window), and the reason names each machine's,
-    after `UNPLACED` when each was skipped for its state now (`MachineState`, or documents not read), or, where no machine
-    read has a slice that holds the shard's ``ask``, the ask and the largest slice."""
+    after `UNPLACED` when each was skipped for its state now (`MachineState`), or, where no machine read has a slice that
+    holds the shard's ``ask``, the ask and the largest slice."""
     ranked, skipped, state = [], [], True
     for i, name in enumerate(names):
         doc = docs.get(name)
         try:
             if not isinstance(doc, dict):
-                raise MachineState(doc or "not read")
+                raise (MachineState if isinstance(doc, Unreachable) else ValueError)(doc or "not read")
             room, ahead, why = placement(doc, priority, min_mem, ask)
         except ValueError as e:
             skipped.append(f"{name}: {e}")

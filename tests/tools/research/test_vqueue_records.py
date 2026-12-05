@@ -237,7 +237,7 @@ def test_a_records_run_that_never_ran_or_registered_no_run_is_infra(world, monke
 
 
 def test_a_records_run_whose_launch_placed_nothing_for_its_machines_state_is_unplaced_infra(world, monkeypatch, tmp_path):
-    """train.sh saying its check.py exited `UNPLACED_RC` (every machine skipped for its deadline, its slots or the register's
+    """train.sh saying its check.py exited `UNPLACED_RC` (every machine skipped for its deadline, no ssh reaching it or the register's
     stopped mark) is infra marked `unplaced`, kept with the record, whether the launch or a resend after a machine's fault
     placed nothing; any other launch that registered no run is infra as before."""
     unplaced = ("check: --on m1,m2 refused: no machine can take it now: m1: its deadline is 142 min away, under the 150 min a "

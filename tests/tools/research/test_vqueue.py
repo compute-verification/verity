@@ -1381,11 +1381,11 @@ def test_a_records_run_that_ended_in_infra_twice_refuses_and_rings_infra():
 
 
 def test_a_records_run_whose_launch_placed_nothing_is_launched_again_ejecting_nobody_and_rings_infra_once():
-    """A launch that placed nothing for its machines' state (`RecordsRun.unplaced`: each machine skipped for its deadline, its
-    slots or the register's stopped mark) is no infra of the candidate's: however many starts it has, it is launched again,
+    """A launch that placed nothing for its machines' state (`RecordsRun.unplaced`: each machine skipped for its deadline, no
+    ssh reaching it or the register's stopped mark) is no infra of the candidate's: however many starts it has, it is launched again,
     uncounted, nobody is ejected and nothing is dropped, and infra is rung in words that don't change, so once."""
     ring = Ring("c1", "c1's records run placed nothing: no machine of its set can take it now (each skipped for its deadline, "
-                      "its slots or the register's stopped mark), so it is launched again each tick and ejects nobody")
+                      "no ssh reaching it or the register's stopped mark), so it is launched again each tick and ejects nobody")
     for starts in (1, 2, 5):
         for why in ("its launch placed nothing: m1: its deadline is 142 min away",
                     "its launch placed nothing: m1: its deadline is 120 min away"):
