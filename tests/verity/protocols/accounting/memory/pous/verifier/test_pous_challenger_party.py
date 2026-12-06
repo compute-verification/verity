@@ -25,7 +25,6 @@ import pytest
 from verity.commitments import session_coins as SC
 from verity.runtime import sources as S
 from verity.party import Send
-from verity.protocol import ProtocolDef
 from verity.runtime.runner import run as deploy_run
 from verity.runtime.stream import Side
 from verity.channel import Message
@@ -163,7 +162,7 @@ def test_the_runtime_runs_the_same_parties_to_the_same_session() -> None:
     capabilities = {CS.CHALLENGER: {"signer": ts.TestSigner(b"same key", 2), "log": ts.session_log()},
                     CS.PROVER: {"store": lambda i: blocks[i]}}
     clock = S.VirtualClock(S.VirtualTime(Clock()()), 1_000)
-    both = ProtocolDef(CS.MANIFEST, {**CP.PROTOCOL.parties, **CR.PROTOCOL.parties})
+    both = CP.PROTOCOL | CR.PROTOCOL
     r = deploy_run({"protocol": CS.ID, "params": CS.request_of("n0", point, published.root)},
                    [CS.CHALLENGER, CS.PROVER], "live", None, protocols={CS.ID: both},
                    capabilities=capabilities, authenticate=False,

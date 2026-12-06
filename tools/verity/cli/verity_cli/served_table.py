@@ -41,7 +41,8 @@ import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
+from functools import partial, reduce
+from operator import or_
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -275,11 +276,8 @@ class Session:
     starts: Mapping[str, Starter] = field(default_factory=dict)
 
     def protocol(self) -> ProtocolDef:
-        defs = [_protocol_def(h) for h in self.halves]
-        if any(d.manifest != defs[0].manifest for d in defs):
-            raise ValueError(f"{', '.join(self.halves)} are halves of more than one manifest")
-        return ProtocolDef(defs[0].manifest, {r: f for d in defs for r, f in d.parties.items()},
-                           {**{r: f for d in defs for r, f in d.starts.items()}, **self.starts})
+        joined = reduce(or_, (_protocol_def(h) for h in self.halves))
+        return replace(joined, starts={**joined.starts, **self.starts})
 
     def absent(self) -> list[str]:
         """The halves' modules that aren't in this tree."""
