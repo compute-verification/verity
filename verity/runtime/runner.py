@@ -8,7 +8,16 @@ parties (`party`: `name`, `machine`, and `key`, the public key a handshake check
 (`machine`: `name`, `owner`, `provides`; `link`: `ends`, `latency_ms`, `via`) and its hash (`hash`, else SHA-512 of its
 canonical JSON). `protocols[id]` is the protocol's `ProtocolDef`, its manifest and its parties' code, which the caller
 loads from a static table: core imports no protocol. The run takes the definition it chooses for the configuration's
-`params` (`ProtocolDef.chosen`). The modes:
+`params` (`ProtocolDef.chosen`).
+
+A protocol made of sub-protocols (`verity.protocol.composed`) runs as one. Its parties are its sub-parties, one for each
+party of each session, named `SESSION.PARTY`: `parties_here` names them, and so do `party`, `keys`, `sources`,
+`capabilities`, `processes`, `playback`, `adversaries` and `dial_to`. A sub-party is hosted as a party of its own
+sub-protocol: under that manifest, its session's parameters (`params[SESSION]`) and its peers' names there, so a
+sub-protocol alone runs as it runs among the others. Every sub-party here is on the run's one loop; which process runs
+which is the caller's placement, and changes no message a sub-party sends.
+
+The modes:
 
 - `simulated`: every party in this process on in-memory channels, each frame arriving after its channel's latency in
   virtual time, every clock virtual and every coin seeded; byte-identical transcripts on every rerun;
