@@ -43,7 +43,7 @@ machines.
 * `RemoteSecure`: `remote` at the sampled audit of the declared circuit's proof blocks (`proofs`), from the premise
   that what it commits is what the machines computed (`CommittedComputed`), and at any audits of work (PoUW's is
   `PouwWorkRun`). `RemoteReleaseSecure` is it at the verdict the auditor reads in place of the audit's, an outer
-  proof's or the ZK server's release, with that verdict's error added; that the verdict stands for the audit's
+  proof's or the outer prover's release, with that verdict's error added; that the verdict stands for the audit's
   (`ReleaseStands`) no statement derives. `RemoteRegisteredSecure` is it of the prover who registers first
   (`RegisteredFirst`): the declared circuit is the one the registration declares, which the prover chooses before
   any coin.
@@ -159,7 +159,7 @@ def RemoteRegisteredSecure : Prop :=
 
 /-- **The remote configuration behind a release: an accepted run is no training circuit.** `RemoteSecure` with the
 proof layer behind the verdict the auditor reads in place of the audit's (`Layer.behind`): an outer proof's, of the
-audit's verifier, or the ZK server's release. Where `release` stands for the audit's verdict with error `κ`
+audit's verifier, or the outer prover's release. Where `release` stands for the audit's verdict with error `κ`
 (`ReleaseStands`), the protocol is secure, with `κ` added to the error. -/
 def RemoteReleaseSecure : Prop :=
   ∀ {L : Type*} {E : Type} [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E)) (F : Frame L)
