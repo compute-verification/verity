@@ -7,75 +7,41 @@ public import Definitions.Core.Draw
 
 The protocol's objects, as soundness reads them.
 
-Three parties run the protocol at its public parameters `pp`. The prover `P*` is the developer's: everything its
-hardware computes, with its auxiliary input. The verifier `V` is the auditor's, away from the datacenter. The
-attester `A` is the auditor's devices at the machine's boundary. The verifier and the attester are honest, each with
-random strings and a clock of its own.
+Three parties run the protocol at its public parameters `pp`: the prover `P*`, everything the developer's hardware
+computes, with its auxiliary input; the verifier `V`, the auditor's, away from the datacenter; and the attester `A`,
+the auditor's devices at the machine's boundary. The verifier and the attester are honest, each with random strings
+and a clock of its own.
 
-One run is `t ← ⟨P*, A, V⟩(pp; r)` (`Interaction`). Its game is the honest parties' side: the random strings `r`
-they sample, the messages they take, and its output, the transcript `t`: everything the honest parties hold when
-the run ends, the messages, the random strings, the timestamps and the attester's records. The transcript is the
-run's one outcome. The verifier's outputs, bits and amounts, are functions of it, and the declared circuit `D` is
-some of its messages. The game is public coin by its type: a random string is a coin, sent as sampled. A prover
-plays the game (`play`), each of its messages a function of the random strings before it; its own randomness and
-its auxiliary input are part of the prover, so a probability over a run is over `r` and nothing else. Its hardware
-computes the actual computation `M` (`circuit`), which is read off the prover: the transcript does not hold it.
+One run is `t ← ⟨P*, A, V⟩(pp; r)` (`Interaction`). The transcript `t`, everything the honest parties hold when the
+run ends, is its one outcome: the verifier's outputs are functions of it, and the declared circuit `D` is some of
+its messages. A prover's messages are functions of the random strings before them, and its own randomness and
+auxiliary input are part of the prover, so a probability over a run is over `r` and nothing else. The actual
+computation `M` (`circuit`) is read off the prover: the transcript does not hold it. The attester's record of what
+it observed of `M` is in the transcript, and it is what it observed (`Interaction.Attester`,
+`Guarantees.Attested`).
 
-The attester (`Interaction.Attester`) observes the actual computation at the boundary where it sits, and its record
-of what it observed is in the transcript. It is honest: its record is what it observed. So the protocol is sound,
-with no error, for the computations of which the record is the observation (`Guarantees.Attested`), and a
-subprotocol that reads an attester's record takes no premise for it.
+Soundness reads three things of a subprotocol (`Layer`): its verdict, its enforced set `𝓔`, a set of computations at
+each transcript, and its error `δ`. The protocol is sound for a layer's set (`Layer.Enforces`) where, for every
+prover, `Pr_r[V(t_r) = 1 ∧ M_r ∉ 𝓔(t_r)] ≤ δ`: `Verity.Sound` at the run against each prover (`Interaction.run`).
+A layer of a stack is sound (`Layer.SoundOver`) where the verifier accepts in it and in the layers beneath it
+while `M` is in every set beneath it and outside its own, with probability at most its error. The composition
+claim (`Guarantees.Composed`): a stack whose layers are each sound is sound for the intersection of their sets
+(`Layer.all`), with the errors added.
 
-A subprotocol adds rounds to the protocol. Soundness reads three things of it (`Layer`): its verdict, that every bit
-the verifier outputs in it is 1; its enforced set `𝓔`, a set of computations at each transcript, so an amount in the
-transcript may fix it; and its error `δ`. Its prover's functions are read by completeness alone
-(`Definitions.Model.Goals`).
+Guarantees are built from guarantees in six more ways, and errors only add: behind a verdict that is sound for a
+layer's verdict (`Layer.behind`, `Guarantees.Stands`); on a sample of units fixed before it (`Guarantees.Sampled`);
+at one part's own coins (`Guarantees.OwnCoins`); weakened, to a stricter verdict, a larger set or a larger error
+(`Layer.check`); as one layer over a finite family (`Layer.over`); and one prover at a time (`Guarantees.Fixed`).
+A subprotocol's guarantee in a game of its own reaches the run by its tie (`Interaction.Plays`,
+`Guarantees.Played`), the step from the transcript to the actual computation.
 
-The protocol is sound for a layer's set (`Layer.Enforces`) where, for every prover,
-`Pr_r[V(t_r) = 1 ∧ M_r ∉ 𝓔(t_r)] ≤ δ`. That is `Verity.Sound`, the tree's one form of soundness, at the run
-against each prover (`Interaction.run`), the game with the prover's messages played.
-
-A layer of a stack is sound (`Layer.SoundOver`) where, for every prover, the verifier accepts in it and in the layers
-beneath it while `M` is in every set beneath it and outside its own, with probability at most its error. Its
-proof may use the transcript and the sets beneath it, and nothing above it. The composition claim
-(`Guarantees.Composed`): a stack whose layers are each sound is sound for the intersection of their sets
-(`Layer.all`), with the errors added. A layer that is sound alone is sound in every stack. The stack with no layer
-accepts every transcript and enforces nothing.
-
-Guarantees are built from guarantees in five more ways, and errors only add:
-
-* behind a verdict (`Layer.behind`, `Guarantees.Stands`): a verdict that is sound for a layer's verdict is sound for
-  its set. Compilation is this rule: the auditor reads an outer proof that the inner verifier accepted, or a release
-  by the ZK server, in place of the inner verdict.
-* on a sample (`Guarantees.Sampled`): a check of the sample's units, of values fixed before the sample, is a
-  guarantee about all the units: those that are wrong are a set the sample would have hit.
-* at its own coins (`Guarantees.OwnCoins`): a guarantee over one part's coins, at every value of the others', is
-  one over all the run's coins, for a prover who sends no message.
-* weakened: a stricter verdict, a larger set, a larger error. A check the verifier adds to a layer's verdict is one
-  (`Layer.check`): an amount an audit reports, compared with a public threshold.
-* as one (`Layer.over`): a finite family of layers, one at each window, is one layer, its verdict and its set all
-  of theirs and its error theirs added.
-
-A guarantee is proved one prover at a time (`Guarantees.Fixed`): against a prover the run is its coins alone,
-the transcript a function of them (`Interaction.AtCoins`), and a guarantee at those coins for each prover is
-one over the run.
-
-A subprotocol's own guarantee is stated in a game of its own, about a prover of that game. It reaches the run
-by one premise, the subprotocol's tie (`Interaction.Plays`): the run is that game, and the actual computation
-is in a set of computations the game fixes at its prover and outcome. With the tie the game's guarantee is the
-layer's soundness (`Guarantees.Played`). The tie is the step from the transcript to the actual computation.
-
-The argument is `Guarantees.Argument`: where the protocol is sound for a set and, at every transcript the verifier
-accepts, no feasible computation in it is prohibited, the verifier accepts while the actual computation is feasible
-and prohibited with probability at most the error. The feasible set `𝓗` is the hardware's, and it meets the
-enforced set in this step alone.
-
-`Guarantees.Secure` is the two together, the one statement, over every value of the public parameters
-(`Parameters`). The public parameters fix the subprotocols that are enabled, in order, the feasible computations
-and the prohibited ones; the protocol at them is the enabled subprotocols together (`Parameters.protocol`). Where
-each is sound on the ones before it (`Layer.SoundIn`) and no feasible computation in all their sets is prohibited
-(`Parameters.Excludes`), `Pr_r[V(t_r) = 1 ∧ M_r ∈ 𝓗 ∩ 𝓑(t_r)] ≤ δ_1 + … + δ_n` for every prover
-(`Parameters.Secure`). A configuration is a value of the public parameters, and its statement this one at it.
+`Guarantees.Secure` is the one statement, over every value of the public parameters (`Parameters`): the
+composition claim, then the one step at which the feasible set meets the enforced set (`Guarantees.Argument`). The
+public parameters fix the subprotocols that are enabled, in order, the feasible computations `𝓗` and the
+prohibited ones `𝓑`. Where each subprotocol is sound on the ones before it (`Layer.SoundIn`) and no feasible
+computation in all their sets is prohibited (`Parameters.Excludes`),
+`Pr_r[V(t_r) = 1 ∧ M_r ∈ 𝓗 ∩ 𝓑(t_r)] ≤ δ_1 + … + δ_n` for every prover (`Parameters.Secure`). A configuration is
+a value of the public parameters, and its statement this one at it.
 
 Nothing here names a subprotocol, a hardware or a prohibited computation. `Definitions.Model` gives `H`, `B` and the
 sets that exclude `B` on `H`, and `Definitions.System` the layers.
