@@ -14,7 +14,7 @@ lists the policy under.
 Its protocol is a core protocol of its executable (``EXE check PARAMS COMMITMENT EVIDENCE [BLOB...]``): `ID`,
 ``verity/inference-only/v0`` (`MANIFEST`, executable ``inference-only``, `InferenceOnlyCheck.Protocol`), the check on a
 Program that holds every weight it reads and every wire between its units, counted in the Program's gates. Its params
-are ``alpha``, ``gamma``, ``log``, ``parameters`` and ``program``. The composites list it.
+are ``alpha``, ``gamma``, ``log``, ``parameters``, ``program`` and ``theta``. The composites list it.
 """
 
 from __future__ import annotations

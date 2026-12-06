@@ -27,7 +27,7 @@ nothing shows inside its block or θ is fresh; and it counts whole, 16 bits a wo
 Five rules are no expansion. The wires' own check is SPOT's (`Spot.Wires.check`, which the Lean runs on the wires as
 `Spot.Wires.Wiring.ofJson` reads them); here it is Python's statement of the same rule,
 `verity.commitments.periods.interface.check_wires`. θ's rule, a pinned reader's layout and the rule for a table opening are the
-Lean's, restated (`theta`, `layout` and `roles`, `held`): nothing unrolls a registration log, and a layout is read from
+Lean's, restated (`theta`, `layout` and `roles`, `held`): nothing unrolls what is registered, and a layout is read from
 a template's signature. A Definition's closure digest is the period check's (`closure_digest`).
 
 Two refusals are the Lean's rule restated and then expanded, so that what the rule stands for is held on every case
@@ -630,9 +630,9 @@ def slots_of(templates: list[Template], rec: dict) -> tuple[int, dict[str, list[
 
 def theta(T: dict, params: dict, p: str, b: int) -> bool:
     """Whether registered parameter `p`, its leaves `b` bits each in its rows (`width_of`), is θ: the registration
-    log's first record registers a value `p` (its last entry of that name) under the root the run's own record commits
-    `p` under (its window's `registered_roots`), in leaves of `b` bits, the record's 16-bit leaves for `p` in all."""
-    e = reference.last_with(T["log"][0], "registered", "value", p)
+    log has a θ item for `p` under the root the run's own record commits `p` under (its window's `registered_roots`),
+    in leaves of `b` bits, the record's 16-bit leaves for `p` in all."""
+    e = reference.item_of(T["theta"], p)
     root = _committed(T, p)
     if e is None or not isinstance(root, str) or e.get("root") != root:
         return False
@@ -658,7 +658,7 @@ def width_of(rec: dict, p: str) -> int:
 
 
 def formats_held(T: dict, rec: dict, params: dict) -> bool:
-    """`Record.formatsHeld`, the formats held to the registration log: of each registered parameter `p` the run's own
+    """`Record.formatsHeld`, the formats held to what is registered: of each registered parameter `p` the run's own
     record registers (its last entry named `p`), that entry's root is the one the run's record commits `p` under, its
     `word_bits` (16 where absent) is `p`'s width (`width_of`), and its leaves of `words` words of that width hold the
     record's 16-bit leaves for `p`; and each parameter with a format that the run's record does not register is θ, at

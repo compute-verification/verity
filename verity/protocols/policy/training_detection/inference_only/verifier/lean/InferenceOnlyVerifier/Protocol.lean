@@ -12,7 +12,7 @@ The inference-only policy (`InferenceOnly.CompliesRate Γ α`, `security/Definit
 divide into inference blocks of at most `Γ` gates, each reading at most `α` bits of fresh input per gate: input from
 outside the block that is not registered information. `InferenceOnlyCheck.Theta.evaluate` is the policy's check: the division's
 check at the size of the description (`InferenceOnlyCheck.Desc.evaluate`), then the provenance of the registered information
-against the deployment's registration log. This module makes that check a `Core.Protocol`, which both composites list
+against the registration log's θ items. This module makes that check a `Core.Protocol`, which both composites list
 among their subprotocols (`Core.Remote.components`, `Core.Onsite.components`). v0 publishes the division and isn't
 zero-knowledge, so they compose it only as a stated exception, which v1, the private form, replaces. It has no rounds
 and reads no coins: it answers from the registered circuit, the declared division and the
@@ -22,22 +22,24 @@ Its case splits the check's instance and trusted input as SPOT's one-stage audit
 (`Spot.OneStage`):
 
 * **params**: the verifier's own copies, canonical JSON with exactly the keys `alpha` (`α` as `[num, den]`), `gamma`
-  (`Γ`), `log` (the deployment's registration records before the run's own, oldest first, each one's `previous` the
-  digest of the one before; empty for the deployment's first run), `parameters` (the registered circuit's program
-  function's `[[name, type], ...]`, which the descriptor does not carry) and `program` (the registered circuit, a
-  `verity-ir/descriptor/v2` Program, as text);
+  (`Γ`), `log` (the runs' registration records before the run's own, oldest first, each one's `previous` the
+  digest of the one before; empty for the first run), `parameters` (the registered circuit's program
+  function's `[[name, type], ...]`, which the descriptor does not carry), `program` (the registered circuit, a
+  `verity-ir/descriptor/v2` Program, as text) and `theta` (the registration log's θ items as its view publishes them,
+  `Core.Registration.View.toJson`'s `theta`, of a log registration's check accepted: the registered information a θ
+  entry may name, none where the list is empty);
 * **commitment**: the run's own registration record, canonical JSON, an object, fixed before the run: the record whose
   digest SPOT's one-stage audit commits to. Its digest is `SHA-512(format || 0 || canon(record))`
   (`InferenceOnlyCheck.Theta.digest`, as one-stage's). Its `program` must be the registered circuit's SHA-512 (`names`), and
   θ's provenance reads the roots its `registered` entries give the program function's parameters;
 * **evidence**: canonical JSON with exactly the keys `owner` (the declared division: per root node of the registered
-  circuit, its inference block or `"input"`), `provenance` (per `theta` entry, the registration record, value and root
-  it was registered under) and `theta` (the root input nodes that hold registered information), as `InferenceOnlyCheck.Desc` and
+  circuit, its inference block or `"input"`), `provenance` (per `theta` entry, the value and root it was registered
+  under) and `theta` (the root input nodes that hold registered information), as `InferenceOnlyCheck.Desc` and
   `InferenceOnlyCheck.Theta` read them;
 * **check**: first that the record names the registered circuit, its `program` the circuit's SHA-512 (`names`), so that
   the commitment binds the circuit whether or not the case has registered information; then
   `InferenceOnlyCheck.Theta.evaluate` on the instance `{alpha, gamma, owner, program, provenance, theta}` (`instanceOf`) and
-  the trusted input `{log: log ++ [record], params: parameters, run: the record's digest}` (`trustedOf`). It rejects
+  the trusted input `{log: log ++ [record], params: parameters, run: the record's digest, theta}` (`trustedOf`). It rejects
   when the record names another circuit, with the check's refusal code (and its fix, where the check has one) when the
   instance or the trusted input is refused, and naming the first inference block over its budget when the division
   doesn't comply, and accepts exactly when it complies;
@@ -63,6 +65,7 @@ structure Params where
   log : Array Json
   parameters : Json
   program : String
+  theta : Json
 
 /-- The run's own registration record, with its digest as `InferenceOnlyCheck.Theta.digest` writes it and as bytes. -/
 structure Commitment where
@@ -79,7 +82,7 @@ private def exactly (j : Json) (ks : Array String) (what : String) : V Unit :=
   if Theta.keys? j != some ks then throw s!"the keys of {what} are not {", ".intercalate ks.toList}"
   else pure ()
 
-def PARAMS_KEYS : Array String := #["alpha", "gamma", "log", "parameters", "program"]
+def PARAMS_KEYS : Array String := #["alpha", "gamma", "log", "parameters", "program", "theta"]
 def EVIDENCE_KEYS : Array String := #["owner", "provenance", "theta"]
 
 def paramsOf (j : Json) : V Params := do
@@ -87,7 +90,7 @@ def paramsOf (j : Json) : V Params := do
   let .str program := Theta.getD j "program" | throw "the params' program is not a string (the descriptor's text)"
   let .arr log := Theta.getD j "log" | throw "the params' log is not a list of registration records"
   pure { alpha := Theta.getD j "alpha", gamma := Theta.getD j "gamma", log,
-         parameters := Theta.getD j "parameters", program }
+         parameters := Theta.getD j "parameters", program, theta := Theta.getD j "theta" }
 
 def commitmentOf (b : ByteArray) : V Commitment := do
   let record ← Core.canonicalJson b
@@ -108,7 +111,8 @@ def instanceOf (p : Params) (e : Evidence) : Json :=
 
 /-- The trusted input the policy's check reads: the log through the run's own record, which is the run. -/
 def trustedOf (p : Params) (c : Commitment) : Json :=
-  Json.mkObj [("log", .arr (p.log.push c.record)), ("params", p.parameters), ("run", .str c.hex)]
+  Json.mkObj [("log", .arr (p.log.push c.record)), ("params", p.parameters), ("run", .str c.hex),
+    ("theta", p.theta)]
 
 /-- A refusal's code for the instance `j`, with the fix its `message` gives where there is one. -/
 def reasonOf (j : Json) (code : String) : String :=
@@ -170,12 +174,12 @@ private def answer (params commitment evidence : String) : Core.Answer :=
   protocol.answer params.toUTF8 commitment.toUTF8 evidence.toUTF8
 
 #guard (answer "{}" "{}" "{}").reason ==
-  some "params: the keys of the params are not alpha, gamma, log, parameters, program"
-#guard (answer "{\"alpha\":[1,1],\"gamma\":1,\"log\":[],\"parameters\":[],\"program\":\"\"}" "[]" "{}").reason ==
+  some "params: the keys of the params are not alpha, gamma, log, parameters, program, theta"
+#guard (answer "{\"alpha\":[1,1],\"gamma\":1,\"log\":[],\"parameters\":[],\"program\":\"\",\"theta\":[]}" "[]" "{}").reason ==
   some "commitment: the registration record is not an object"
-#guard (answer "{\"alpha\":[1,1],\"gamma\":1,\"log\":[],\"parameters\":[],\"program\":\"\"}" "{\"previous\":null}"
+#guard (answer "{\"alpha\":[1,1],\"gamma\":1,\"log\":[],\"parameters\":[],\"program\":\"\",\"theta\":[]}" "{\"previous\":null}"
   "{\"owner\":[],\"provenance\":[],\"theta\":[]}").reason == some "program"
-#guard (answer "{\"alpha\":[1,1],\"gamma\":1,\"log\":[],\"parameters\":[],\"program\":\"\"}" "{\"previous\":null}"
+#guard (answer "{\"alpha\":[1,1],\"gamma\":1,\"log\":[],\"parameters\":[],\"program\":\"\",\"theta\":[]}" "{\"previous\":null}"
   "{\"owner\":[],\"provenance\":[],\"theta\":[]}").digest.isSome
 #guard failureOf (Json.mkObj [("failure", .arr #[Json.num 0, .str "size"])]) ==
   "the division does not comply: inference block 0 has more than Γ gates"

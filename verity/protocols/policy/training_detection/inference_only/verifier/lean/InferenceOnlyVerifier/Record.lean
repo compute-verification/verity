@@ -15,7 +15,7 @@ templates, which unit feeds which is the root's own references (`Spot.Edges.edge
 registered parameter is declared by the phase's circuit record (its registered reads, table reads, openings and
 ingress), which SPOT checks unit by unit. This module does for such a record what `Theta.evaluate` does for a
 Program: it reads the record (`read`), takes one summary of it (`summarize`), decides the rate rule on the summary
-(`rate`), and counts as θ only what the registration log registers at the start of the deployment (`isTheta`). It
+(`rate`), and counts as θ only what the registration log registers as θ (`isTheta`). It
 has a difftest (`RecordDifftest`); `RecordCount`, `RecordChosen` and the `inference-only-record-check` exe read it.
 
 What the record's text declares is the module `RecordText`'s, functions of the Program and the text alone: the
@@ -34,8 +34,8 @@ An instance is `{"program", "record", "gamma", "alpha", "pins"}`:
   Definition the policy takes as the reader of a table opening. The pins are the policy's parameter, the verifier's
   own: nothing of the Program or the record sets them.
 
-The trusted input is `Theta`'s, `{"log", "params", "run"}`: the deployment's registration log, the first
-record first, and the digest of the run's own record. `params` is not read.
+The trusted input is `Theta`'s, `{"log", "params", "run", "theta"}`: the runs' registration records, the digest of
+the run's own record, and the registration log's θ items. `params` is not read.
 
 ## What it reads, and what it refuses
 
@@ -64,7 +64,7 @@ record first, and the digest of the run's own record. `params` is not read.
     templates and cuts, or two declarations (wires among them) fill one row (`RecordText.inputsOf`). A registered
     read is a wire's record with `param` for its writer, and SPOT's reader reads it (`Spot.Wires.Wire.ofJson`).
 11. `formats`: a registered parameter's leaf width (`RecordText.widthOf`: its format's, 16 without one) is not the one
-    the registration log registers it in, or the run's own record registers it under another root than it commits or
+    it is registered in, or the run's own record registers it under another root than it commits or
     in other than its bits (`formatsHeld`, "Formats" below). So a record with no `formats` key can be refused here.
 12. `blocks`: the record's inference entries do not tile every template's units, each with one slot digit of the
     class's radix (`RecordText.gridsOf`).
@@ -155,23 +155,23 @@ where a block has more than `Γ` gates, else `inference_only` where its fresh bi
 
 ## θ
 
-A registered parameter is θ where the log's first record registers a value of its name (its last entry of that name)
-under the root the run's own record commits the parameter under (`window.registered_roots`), in leaves of the
-parameter's width, the record's 16-bit leaves for it in all (`isTheta`). So θ is registered at the start of the
-deployment, before the run, and no earlier run's output is θ.
+A registered parameter is θ where the registration log has a θ item of its name (`Theta.itemOf`) under the root the
+run's own record commits the parameter under (`window.registered_roots`), in leaves of the parameter's width, the
+record's 16-bit leaves for it in all (`isTheta`). So θ is what the registration log registers as θ, and no run's
+output is θ.
 
 ## Formats
 
 A registered parameter's rows are leaves of b(p) bits (`RecordText.widthOf`): its format's width where the record's
 `registered.formats` declares a format for it, 32 bits or 16 in segment rows, and 16 where it declares none. The
 record's counts do not read the width: a row is 16 bits a word under any. θ does (`isTheta`), and so does the stage
-`formats` (`formatsHeld`), which holds the width to the registration log. Of each registered parameter the run's own
+`formats` (`formatsHeld`), which holds the width to what is registered. Of each registered parameter the run's own
 record registers (its last entry of that name), that entry's root is the one the run's record commits the parameter
 under, its `word_bits` (16 where absent) is b(p), and its `leaves` of `words` words of b(p) bits are as many bits as the
 record's 16-bit leaves for the parameter. Each parameter with a format that the run's record does not register is θ, at
-its width. So a format the log does not state for its value, a value the run's own record registers in 32-bit leaves
-with no format, and a 32-bit format on a weight registered in 16-bit leaves are each refused; a weight only the first
-record registers in 32-bit leaves, with no format, is taken and its rows are fresh. A format's row schema is read and
+its width. So a format nothing registered states for its value, a value the run's own record registers in 32-bit leaves
+with no format, and a 32-bit format on a weight registered in 16-bit leaves are each refused; a weight only the
+registration log registers in 32-bit leaves, with no format, is taken and its rows are fresh. A format's row schema is read and
 held to the set of its two names (`RecordText.formatsOk`), to nothing registered: no registration entry states it. The
 schema is held where a row is opened: Flock's verifier holds a registered port's schema to the circuit's port
 (`Flock.Registered.checkPort`) and climbs to the registered root from a leaf framed under it
@@ -564,11 +564,10 @@ def sameSlot (S : Nat) (gr gw : List Grid) (w : Spot.Wires.Wire) : Bool :=
 /-! ## θ, and an opening held -/
 
 /-- Whether the registered parameter `p`, of `leaves` 16-bit leaves in the record and leaves of `b` bits in its rows
-(`RecordText.widthOf`), is θ: the log's first record registers a value `p` (its last entry of that name) under the
-root the run's own record commits `p` under (its `window.registered_roots`), in leaves of `b` bits, `leaves` 16-bit
-leaves in all. -/
+(`RecordText.widthOf`), is θ: the registration log has a θ item for `p` under the root the run's own record commits
+`p` under (its `window.registered_roots`), in leaves of `b` bits, `leaves` 16-bit leaves in all. -/
 def isTheta (T : Theta.Trusted) (leaves b : Nat) (p : String) : Bool :=
-  match Theta.lastWith T.log[0]! "registered" "value" p,
+  match Theta.itemOf T.theta p,
       Theta.strAt (Theta.getD (Theta.getD T.log[T.run]! "window") "registered_roots") p with
   | some e, some root =>
     Theta.strAt e "root" == some root && match Theta.dims e with
@@ -576,7 +575,7 @@ def isTheta (T : Theta.Trusted) (leaves b : Nat) (p : String) : Bool :=
       | none => false
   | _, _ => false
 
-/-- **The formats, held to the registration log** (the module docstring's `formats`), of the registered parameters
+/-- **The formats, held to what is registered** (the module docstring's `formats`), of the registered parameters
 `params` (each with its 16-bit leaves) and the record's text `doc`. Of each parameter `p` that the run's own record
 registers (its last entry named `p`): the entry's root is the one the run's record commits `p` under (its
 `window.registered_roots`), its `word_bits` (16 where it has none) is `p`'s width b(p) (`RecordText.widthOf`), and its

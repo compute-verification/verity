@@ -6,7 +6,7 @@ public import Properties.InferenceOnly.Theta
 # θ's provenance check, step by step
 
 What each step of `InferenceOnlyCheck.Theta.evaluate` establishes when it returns: the trusted input's reading (`trustedOf_ok`:
-the log in R6's chain, each record's digest, the run's record and the parameters), the provenance's (`provenanceOf_ok`),
+the records in R6's chain, each record's digest, the run's record, the parameters and the θ items), the provenance's (`provenanceOf_ok`),
 one θ entry's checks (`entryStep_ok`), and the loop over θ (`provenance_ok`). `Proofs.Properties.InferenceOnly.Theta` joins them
 with the policy check's θ fold into `ThetaProvenance`.
 
@@ -157,7 +157,8 @@ theorem paramOf_ok (p : Json) (q : String × Ty) (h : paramOf p = .ok q) :
 theorem trustedOf_ok (tr : Json) (T : Trusted) (h : trustedOf tr = .ok T) :
     getD tr "log" = .arr T.log ∧ Chained T.log ∧ T.digests.size = T.log.size ∧
       (∀ n < T.log.size, digest T.log[n]! = .ok T.digests[n]!) ∧
-      (∃ r, strAt tr "run" = some r ∧ T.digests.findIdx? (· == r) = some T.run) ∧ ParamsOf tr T.params := by
+      (∃ r, strAt tr "run" = some r ∧ T.digests.findIdx? (· == r) = some T.run) ∧ ParamsOf tr T.params ∧
+      getD tr "theta" = .arr T.theta := by
   unfold trustedOf at h
   by_cases hk : (keys? tr != some TRUSTED_KEYS) = true
   · simp only [hk, ite_true, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h; cases h
@@ -184,19 +185,22 @@ theorem trustedOf_ok (tr : Json) (T : Trusted) (h : trustedOf tr = .ok T) :
             rename_i params hparams
             split at h
             · simp [throw, throwThe, MonadExceptOf.throw] at h
-            · simp only [pure, Except.pure, Except.ok.injEq] at h
-              subst h
-              dsimp only
-              refine ⟨hlog, fun n hn => ?_, hs, fun n hn => ?_, ⟨run, by simp [strAt, hrun, strOf?], hr⟩, ?_⟩
-              · refine ⟨⟨_, by rw [← toList_getElem!]; exact hdg n hn⟩, fun h0 => ?_, fun m d hm hd => ?_⟩
-                · rw [← toList_getElem!]; exact (hpv n hn).1 h0
-                · have := hdg m (by omega)
-                  rw [toList_getElem!, hd] at this
-                  cases this
-                  rw [← toList_getElem!]; exact (hpv n hn).2 m hm
-              · rw [← toList_getElem!]; exact hdg n hn
-              · obtain ⟨hsz, hget⟩ := array_mapM_ok_get paramOf ps params hparams
-                exact ⟨ps, hps, hsz.symm, fun n hn => paramOf_ok _ _ (hget n hn)⟩
+            · split at h
+              · rename_i items hitems
+                simp only [pure, Except.pure, Except.ok.injEq] at h
+                subst h
+                dsimp only
+                refine ⟨hlog, fun n hn => ?_, hs, fun n hn => ?_, ⟨run, by simp [strAt, hrun, strOf?], hr⟩, ?_, hitems⟩
+                · refine ⟨⟨_, by rw [← toList_getElem!]; exact hdg n hn⟩, fun h0 => ?_, fun m d hm hd => ?_⟩
+                  · rw [← toList_getElem!]; exact (hpv n hn).1 h0
+                  · have := hdg m (by omega)
+                    rw [toList_getElem!, hd] at this
+                    cases this
+                    rw [← toList_getElem!]; exact (hpv n hn).2 m hm
+                · rw [← toList_getElem!]; exact hdg n hn
+                · obtain ⟨hsz, hget⟩ := array_mapM_ok_get paramOf ps params hparams
+                  exact ⟨ps, hps, hsz.symm, fun n hn => paramOf_ok _ _ (hget n hn)⟩
+              · cases h
           · cases h
         · cases h
       · cases h
@@ -219,8 +223,7 @@ theorem trustedOf_ok (tr : Json) (T : Trusted) (h : trustedOf tr = .ok T) :
 
 
 theorem provOf_ok (p : Json) (q : Prov) (h : provOf p = some q) :
-    strAt p "kind" = some "registered" ∧ strAt p "registration" = some q.registration ∧
-      strAt p "value" = some q.value ∧ strAt p "root" = some q.root := by
+    strAt p "kind" = some "registered" ∧ strAt p "value" = some q.value ∧ strAt p "root" = some q.root := by
   unfold provOf at h
   rcases hk : strAt p "kind" with _ | kind <;> simp only [hk, Option.bind_none, Option.bind_some, bind] at h
   · cases h
@@ -228,19 +231,17 @@ theorem provOf_ok (p : Json) (q : Prov) (h : provOf p = some q) :
   · rcases hg : (guard ((keys? p == some REGISTERED_KEYS) = true) : Option Unit) with _ | ⟨⟩ <;>
       simp only [hg, Option.bind_none, Option.bind_some] at h
     · cases h
-    rcases h1 : strAt p "registration" with _ | a <;> simp only [h1, Option.bind_none, Option.bind_some] at h
-    · cases h
     rcases h2 : strAt p "value" with _ | b <;> simp only [h2, Option.bind_none, Option.bind_some] at h
     · cases h
     rcases h3 : strAt p "root" with _ | c <;> simp only [h3, Option.bind_none, Option.bind_some, pure, Option.some.injEq] at h
     · cases h
     subst h
-    exact ⟨rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
   · cases h
 
 theorem provenanceOf_ok (j : Json) (n : Nat) (ps : Array Prov) (h : provenanceOf j n = .ok ps) :
     ∃ prov, getD j "provenance" = .arr prov ∧ prov.size = n ∧ ps.size = n ∧
-      ∀ t < n, strAt prov[t]! "kind" = some "registered" ∧ strAt prov[t]! "registration" = some ps[t]!.registration ∧
+      ∀ t < n, strAt prov[t]! "kind" = some "registered" ∧
         strAt prov[t]! "value" = some ps[t]!.value ∧ strAt prov[t]! "root" = some ps[t]!.root := by
   unfold provenanceOf at h
   split at h
@@ -262,19 +263,11 @@ theorem provenanceOf_ok (j : Json) (n : Nat) (ps : Array Prov) (h : provenanceOf
 
 theorem entryStep_ok (T : Trusted) (own : Array (Option Nat)) (counts : Array Nat) (k width : Nat)
     (p : Prov) (h : entryStep T own counts k width p = .ok ()) :
-    T.digests.findIdx? (· == p.registration) = some 0 ∧
-      (∃ e, lastWith T.log[0]! "registered" "value" p.value = some e ∧ strAt e "root" = some p.root) ∧
+    (∃ e, itemOf T.theta p.value = some e ∧ strAt e "root" = some p.root) ∧
       ∃ i, own[k]? = some (some i) ∧
         ∃ e', lastWith T.log[T.run]! "registered" "value" T.params[i]!.1 = some e' ∧ strAt e' "root" = some p.root := by
   unfold entryStep at h
-  rcases hd : T.digests.findIdx? (· == p.registration) with _ | d <;> simp only [hd] at h
-  · simp [throw, throwThe, MonadExceptOf.throw] at h
-  by_cases hd0 : (d != 0) = true
-  · simp [hd0, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-  simp only [hd0, Bool.false_eq_true, ite_false] at h
-  have hd0 : d = 0 := by simpa using hd0
-  subst hd0
-  rcases he : lastWith T.log[0]! "registered" "value" p.value with _ | e <;> simp only [he] at h
+  rcases he : itemOf T.theta p.value with _ | e <;> simp only [he] at h
   · simp [throw, throwThe, MonadExceptOf.throw] at h
   by_cases hr : (strAt e "root" != some p.root) = true
   · simp [hr, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
@@ -286,7 +279,7 @@ theorem entryStep_ok (T : Trusted) (own : Array (Option Nat)) (counts : Array Na
   · simp [throw, throwThe, MonadExceptOf.throw] at h
   by_cases hr' : (strAt e' "root" != some p.root) = true
   · simp [hr', throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-  exact ⟨by first | exact hd | rfl, ⟨e, by first | exact he | rfl, by simpa using hr⟩, i,
+  exact ⟨⟨e, by first | exact he | rfl, by simpa using hr⟩, i,
     by first | exact hi | rfl, e', by first | exact he' | rfl, by simpa using hr'⟩
 
 theorem forIn_each {α β ε : Type} (f : α → β → Except ε (ForInStep β))
@@ -371,20 +364,19 @@ theorem provenanceHeld_of (j tr out : Json) (h : Theta.evaluate j tr = .ok out)
     (hθ : ∀ i, parse j = .ok i → ∀ t < i.theta.size, ∃ k, natOf? i.theta[t]! = some k) : ProvenanceHeld j tr := by
   obtain ⟨-, hprov⟩ := evaluate_ok j tr out h
   obtain ⟨i, P, ps, T, h1, h2, h3, h4, hprog, hsteps⟩ := provenance_ok j tr hprov
-  obtain ⟨hlog, hchain, hsz, hdg, ⟨r, hrun, hfind⟩, hparams⟩ := trustedOf_ok tr T h4
+  obtain ⟨hlog, hchain, hsz, hdg, ⟨r, hrun, hfind⟩, hparams, hitems⟩ := trustedOf_ok tr T h4
   obtain ⟨prov, hprovj, hpsz, -, hfields⟩ := provenanceOf_ok j _ ps h3
   obtain ⟨hrlt, hr⟩ := findIdx_eq _ _ _ hfind
-  refine ⟨i, P, T.log, T.log[T.run]!, T.params, h1, h2,
-    ⟨hlog, hchain, ⟨T.run, by omega, rfl, r, by rw [← hr]; exact hdg _ (by omega), hrun⟩, hparams⟩, hprog,
+  refine ⟨i, P, T.log, T.log[T.run]!, T.params, T.theta, h1, h2,
+    ⟨hlog, hchain, ⟨T.run, by omega, rfl, r, by rw [← hr]; exact hdg _ (by omega), hrun⟩, hparams, hitems⟩, hprog,
     fun t ht => ?_⟩
   obtain ⟨n, counts, width, hstep⟩ := hsteps t ht
-  obtain ⟨h0, ⟨e, he, her⟩, p, hp, e', he', her'⟩ := entryStep_ok _ _ _ _ _ _ hstep
+  obtain ⟨⟨e, he, her⟩, p, hp, e', he', her'⟩ := entryStep_ok _ _ _ _ _ _ hstep
   obtain ⟨k, hk⟩ := hθ i h1 t ht
   rw [hk, Option.getD_some] at hp
   obtain ⟨own, hown, hp⟩ := owners_some _ _ _ _ hp
-  obtain ⟨h0lt, h0r⟩ := findIdx_eq _ _ _ h0
-  obtain ⟨fk, freg, fval, froot⟩ := hfields t ht
-  exact ⟨prov, ps[t]!.registration, ps[t]!.value, ps[t]!.root, hprovj, hpsz, fk, freg, fval, froot, by omega,
-    by rw [← h0r]; exact hdg 0 (by omega), ⟨e, he, her⟩, k, p, own, hk, hown, hp, e', he', her'⟩
+  obtain ⟨fk, fval, froot⟩ := hfields t ht
+  exact ⟨prov, ps[t]!.value, ps[t]!.root, hprovj, hpsz, fk, fval, froot, ⟨e, he, her⟩, k, p, own, hk, hown, hp, e',
+    he', her'⟩
 
 end InferenceOnlyVerifier.Properties.SecurityProofs.ThetaSteps

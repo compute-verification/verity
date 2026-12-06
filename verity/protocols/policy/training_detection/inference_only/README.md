@@ -16,8 +16,9 @@ Not yet: on `served_verdicts.sh`'s road, `benchmarks/one_stage/inference_only.py
 judges n in Python; Lean decides one window's blocks against c and k and holds no input of θ to a pinned root. The
 protocol check runs only in the composite's case, at α and Γ the run sets or reads off its own division. The developer
 writes every limit and no device signs one. The serving side's `judge` (`adapters/vllm/verity_vllm/records/`) is
-Python. The protocol publishes the division and is not zero-knowledge. `Record` refuses a root that reads an input node
-in part of its leaf width as `program`, where `Desc` and `Count` give `recut-unread`.
+Python. The protocol publishes the division and is not zero-knowledge. Neither composite runs registration, so the θ
+items are the caller's word. `Record` refuses a root that reads an input node in part of its leaf width as `program`,
+where `Desc` and `Count` give `recut-unread`.
 
 ## Pieces
 Each piece is a Lean file in `verifier/lean/InferenceOnlyVerifier/`, run by the auditor's verifier:
@@ -31,7 +32,8 @@ Each piece is a Lean file in `verifier/lean/InferenceOnlyVerifier/`, run by the 
 ## What varies
 A workload supplies its registered circuit, its division and θ's registrations; the rules and the check are fixed.
 ## Interfaces
-It takes the Program, division and θ from the workload, the limits and log from `run`; it gives accept or refuse.
+It takes the Program, division and θ from the workload, the limits, the runs' records and the registration log's θ
+items from `run`; it gives accept or refuse.
 ## Try it
 ~~~sh
 (cd verity/protocols/policy/training_detection/inference_only/verifier/lean && lake exe inference-only id)

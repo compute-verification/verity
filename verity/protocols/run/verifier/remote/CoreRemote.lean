@@ -290,7 +290,7 @@ private def sampledEvidence (rec : Json) : Json :=
 private def policyOn (log : Array Json) (rec : Json) : Case :=
   { id := InferenceOnlyVerifier.Protocol.protocolId,
     params := textOf (Json.mkObj [("alpha", jsonOf "[961,1]"), ("gamma", 15), ("log", Json.arr log),
-      ("parameters", signature), ("program", descriptor)]),
+      ("parameters", signature), ("program", descriptor), ("theta", Json.arr #[])]),
     commitment := (textOf rec).toUTF8,
     evidence := r#"{"owner":["input","input","input",0],"provenance":[],"theta":[]}"#.toUTF8 }
 

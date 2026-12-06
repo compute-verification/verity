@@ -4,7 +4,8 @@ the clear, and the share of a block's work that no PoUW check credits.
 * **The files.** The run's `out/` (`OUT_FILES`), named by its path or by the run directory holding it (`files_of`):
   its compose's verdicts, its policy, the rate rule's limits and the count's. The Program, the circuit record and the
   registration log the run registered are its out/'s `REGISTERED`, or files named apart; a log is one record a file,
-  or a `.jsonl` file of one a line (`log_records`). Where no record is named, the data file `OF_RECORD` may name the
+  or a `.jsonl` file of one a line (`log_records`). The registration log's θ items are its out/'s `THETA`, where it
+  holds them; where it holds none the check takes no weight as θ. Where no record is named, the data file `OF_RECORD` may name the
   served run of record (`of_record`); absent or naming none, there is none.
 * **The check** is the policy's record check, read through its command lines: its script writes the case
   (`served_record_case.py --case-only`) and its compiled command judges it (`inference-only-record-check`, built with
@@ -60,6 +61,8 @@ OUT_FILES = {"verdicts": "record/verdicts.json", "policy": "inference-only-polic
 #: reads where no `--program`, `--circuit` and `--log` name them; the log one record a line, its first first
 REGISTERED = {"program": "registered/program.json", "circuit": "registered/circuit.json",
               "log": "registered/log.jsonl"}
+#: where a run's `out/` keeps the registration log's θ items, a JSON list, as the log's view publishes them
+THETA = "registered/theta.json"
 #: the option naming the class whose count (`block-counts-<class>.json`, its class's commas as dashes) a record is read
 #: at, where it holds counts of more than one
 CLASS_OPTION = "--served-class"
@@ -89,14 +92,15 @@ class Refused(Exception):
 
 @dataclass(frozen=True)
 class Files:
-    """A run's `out/`, the Program, circuit record and registration log it registered, and the class whose count is
-    read where it holds more than one (`CLASS_OPTION`)."""
+    """A run's `out/`, the Program, circuit record and registration log it registered, the class whose count is
+    read where it holds more than one (`CLASS_OPTION`), and the θ items its out/ holds (`THETA`)."""
 
     out: Path
     program: Path
     circuit: Path
     logs: tuple[Path, ...]
     served_class: str | None = None
+    theta: Path | None = None
 
 
 def files_of(served: Path, program: Path | None = None, circuit: Path | None = None,
@@ -107,7 +111,7 @@ def files_of(served: Path, program: Path | None = None, circuit: Path | None = N
     out = served / "out" if not (served / OUT_FILES["verdicts"]).exists() and (served / "out").is_dir() else served
     if program is None:
         program, circuit, logs = out / REGISTERED["program"], out / REGISTERED["circuit"], (out / REGISTERED["log"],)
-    return Files(out, program, circuit, tuple(logs), served_class)
+    return Files(out, program, circuit, tuple(logs), served_class, out / THETA if (out / THETA).is_file() else None)
 
 
 def run_of(files: Files, verdicts: Mapping[str, Any]) -> str:
@@ -289,7 +293,8 @@ def checked(files: Files, got: Mapping[str, Any], scratch: Path, clock: Callable
         for path, rec in zip(logs, records):
             path.write_text(json.dumps(rec))
     argv = [sys.executable, str(SCRIPT), "--program", str(files.program), "--record", str(files.circuit),
-            "--log", *map(str, logs), "--limits", str(got["limits"]), "--count", str(got["count"]),
+            "--log", *map(str, logs), *(("--theta", str(files.theta)) if files.theta else ()),
+            "--limits", str(got["limits"]), "--count", str(got["count"]),
             "--out", str(scratch), "--name", "served", "--case-only"]
     written = B.timed(argv, scratch / "case.out", clock, private=True)
     case = scratch / "served.case.json"
