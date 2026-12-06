@@ -959,11 +959,13 @@ class Kept:
                 self.refuse(f"the SHA-512 of its {part}, as {where}, is {got.get(part)} and the record of the "
                             f"segment that kept it states {stated.get(part)}")
 
-    def load(self, seed: int, split: str, continues: str | None = None) -> dict | None:
+    def load(self, seed: int, split: str, continues: str | None = None,
+             cpu_isa: dict[str, str] | None = None) -> dict | None:
         """The directory's state, for the job of `seed` and `split` to continue from; None where it holds none. One
         this tree didn't write for this job is refused by what differs: its schema, its `training_slowdown` VERSION,
         its seed or its split, a CPU thread count other than this process holds (one that states none continues at
-        this process's), CPU instruction limits other than a job on a CPU sets (`CPU_ISA`), a part of its tensors that doesn't hash to what its record's last segment states,
+        this process's), CPU instruction limits other than this job's (`cpu_isa`, what `limit_cpu` returned for
+        it: null on a GPU), a part of its tensors that doesn't hash to what its record's last segment states,
         or a model that doesn't hash to its record's last checkpoint. Its config's digest is compared once the
         route's process, which reads the route's VERSION and dials, names its own (`outside`).
 
@@ -1001,9 +1003,9 @@ class Kept:
         if (threads := rec.get("threads")) is not None and threads != (held := torch.get_num_threads()):
             self.refuse(f"its record states {threads} CPU threads and this job holds {held}, and what a job trains "
                         f"on a CPU follows its thread count: start the job with `--threads {threads}` to continue it")
-        if (isa := rec.get("cpu_isa")) is not None and isa != dict(CPU_ISA):
-            self.refuse(f"its record states the CPU instruction limits {isa} and this job holds {dict(CPU_ISA)}, and "
-                        f"what a job trains on a CPU follows them")
+        if "cpu_isa" in rec and rec["cpu_isa"] != cpu_isa:
+            self.refuse(f"its record states the CPU instruction limits {rec['cpu_isa']} and this job holds {cpu_isa}, "
+                        f"and what a job trains on a CPU follows them")
         if not (self.dir / name).is_file():
             self.refuse(f"its tensors, {name}, are missing")
         try:
@@ -1095,7 +1097,8 @@ def joined(prior: dict | None, rec: dict) -> dict:
     step, its steps, its count and its commit, and of one that was continued the digests of the state it kept last
     (`Kept.write`). Of a job served fresh windows (`windows`), the windows served are every segment's in order and
     the times their order started again add up. A segment whose record names another job than the kept one's, holds
-    another CPU thread count or other CPU instruction limits than the kept one states, or leaves other parts out of the fresh windows, is refused."""
+    another CPU thread count or other CPU instruction limits than the kept one states, or leaves other parts out of
+    the fresh windows, is refused."""
     first = len(prior["steps"]) if prior else 0
     segment = {"first": first, "steps": len(rec["steps"]), "macs": rec["totals"]["macs"], "commit": rec.get("commit")}
     if prior is None:
@@ -1197,7 +1200,7 @@ def outside(a: argparse.Namespace, argv: list[str]) -> int:
         env |= {"PYTHONPATH": os.pathsep.join([str(HERE.parent), *filter(None, sys.path)])}
         if a.retrace is not None:
             return subprocess.run(route, env=env).returncode
-        kept = state.load(a.seed, a.split, a.continues) if state else None
+        kept = state.load(a.seed, a.split, a.continues, a.cpu_isa) if state else None
         prior, stands = (kept["record"] if kept else None), None
         if kept:
             # a copy: through a link the route's process could write the kept file

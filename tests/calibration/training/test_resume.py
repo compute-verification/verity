@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import signal
 
 import pytest
@@ -361,14 +362,17 @@ def test_a_job_keeps_one_state_and_continues_only_its_own(tmp_path, stopped):
     refused(json.dumps(other | {"record": other["record"] | {"threads": 3}}),
             "its record states 3 CPU threads and this job holds 1, and what a job trains on a CPU follows its thread "
             "count: start the job with `--threads 3` to continue it. Remove")
-    held = json.dumps(other | {"record": other["record"] | {"cpu_isa": dict(run.CPU_ISA)}})
-    manifest.write_text(held)
-    assert state.load(0, "final")["record"]["cpu_isa"] == dict(run.CPU_ISA)
+    both, one = dict(run.CPU_ISA), dict(run.CPU_ISA[:1])
+    limits = ("its record states the CPU instruction limits {} and this job holds {}, and what a job trains on a "
+              "CPU follows them")
+    for kept_isa, job_isa in ((both, both), (None, None)):
+        manifest.write_text(json.dumps(other | {"record": other["record"] | {"cpu_isa": kept_isa}}))
+        assert state.load(0, "final", cpu_isa=job_isa)["record"]["cpu_isa"] == kept_isa
+    for kept_isa, job_isa in ((one, both), (both, None), (None, both)):
+        manifest.write_text(json.dumps(other | {"record": other["record"] | {"cpu_isa": kept_isa}}))
+        with pytest.raises(SystemExit, match=re.escape(limits.format(kept_isa, job_isa))):
+            state.load(0, "final", cpu_isa=job_isa)
     manifest.write_text(whole)
-    refused(json.dumps(other | {"record": other["record"] | {"cpu_isa": dict(run.CPU_ISA[:1])}}),
-            "its record states the CPU instruction limits .'ONEDNN_MAX_CPU_ISA': 'AVX512_CORE_BF16'. and this job holds "
-            ".'ONEDNN_MAX_CPU_ISA': 'AVX512_CORE_BF16', 'MKL_ENABLE_INSTRUCTIONS': 'AVX512'., and what a job trains on a "
-            "CPU follows them. Remove")
     uncounted = {k: v for k, v in other["record"].items() if k != "threads"}
     manifest.write_text(json.dumps(other | {"record": uncounted}))
     assert state.load(0, "final")["record"] == uncounted
