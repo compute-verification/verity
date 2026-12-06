@@ -45,6 +45,11 @@ ENV_MACHINE = "RESEARCH_MACHINE"
 # reads the variable once, at the process's first primitive, so it is in the environment the job starts with.  The suite runner
 # (tools/check/suites.py's ONEDNN_ISA) gives each suite's process the same.
 ONEDNN_ISA = ("ONEDNN_MAX_CPU_ISA", "AVX512_CORE_BF16")
+# and so is its MKL, which torch's CPU bf16 attention and batched products reach and oneDNN's limit does not hold: under either
+# limit alone a preempted bf16 result still varies.  MKL reads the variable at its first call.
+MKL_ISA = ("MKL_ENABLE_INSTRUCTIONS", "AVX512")
+#: each library's limit a job starts under
+CPU_ISA = (ONEDNN_ISA, MKL_ISA)
 
 
 @dataclass
@@ -180,5 +185,4 @@ def env_for(run_id: str, run_dir: str | Path, source_sha: str | None = None) -> 
 def env_defaults(inherited: Mapping[str, str]) -> dict[str, str]:
     """What every job's environment holds unless the job says otherwise (its --env, or its own command): each default, at the
     value ``inherited`` (the runner's environment) already gives it, so the run's record shows the value the job started under."""
-    name, value = ONEDNN_ISA
-    return {name: inherited.get(name, value)}
+    return {name: inherited.get(name, value) for name, value in CPU_ISA}

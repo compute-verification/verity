@@ -139,9 +139,11 @@ untraced`, which keys it on the suite's whole tree. A test that builds or runs a
   "clock", ...)`). No result may depend on load, a shared machine or what holds it (GPU leases, check slots, pods), ports
   and sockets, a race between processes, or an outside service. `suites.py` reports a test that passed and failed under
   one key as `nondeterministic`: it is deleted, not fixed or rerun. On a CPU with AMX (a cloud VM), oneDNN's AMX kernel
-  now and then returns a preempted bf16 matrix product wrong, so the runner starts every suite's process, and `research
-  run` every job, with `ONEDNN_MAX_CPU_ISA=AVX512_CORE_BF16` unless the environment already names it (`ONEDNN_ISA`). A
-  script run outside both sets it itself, before torch's first primitive, which is when oneDNN reads it.
+  and MKL's now and then return a preempted bf16 result wrong (a matrix product; attention and batched products), so the
+  runner starts every suite's process, and `research run` every job, with `ONEDNN_MAX_CPU_ISA=AVX512_CORE_BF16` and
+  `MKL_ENABLE_INSTRUCTIONS=AVX512`, each unless the environment already names it (`ONEDNN_ISA`, `MKL_ISA`). Either alone
+  leaves the other library's. A script run outside both sets the two itself before torch computes anything, which is
+  when each library reads its own.
 - **Isolated:** write only under `tmp_path`, and change the environment, `sys.path` or a module only through
   `monkeypatch`; the runner fails a run whose tests changed a repository file, naming it.
 - **Environment by name:** compare an environment by the names that differ, taken before the assert, never the whole

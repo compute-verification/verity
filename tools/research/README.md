@@ -157,9 +157,9 @@ says otherwise (`--cwd source` = the invoking directory, `clone` = a clone of it
 never in the checkout; `--env K=V` is set for the workload only and recorded as the attempt's `params.env`, the values of
 secret-named keys, of keys ending in `_HOST` and of `FLEET_JUMP` redacted. A brief names a machine, never its address:
 `--env-host vy-challenger-1` gives a job `VY_CHALLENGER_1_HOST` from the register, `eval "$(research pods env vy-challenger-1)"` a shell.
-Every job also starts with `ONEDNN_MAX_CPU_ISA=AVX512_CORE_BF16` (`result.env_defaults`, in `params.env` too) unless its
-`--env`, its command or the runner's environment names it: oneDNN's AMX kernel returns a preempted bf16 product wrong now and
-then. Four facts stay separate in `inspect`: exited, result well-formed, validation reported passed, preserved.
+Every job also starts with `ONEDNN_MAX_CPU_ISA=AVX512_CORE_BF16` and `MKL_ENABLE_INSTRUCTIONS=AVX512` (`result.env_defaults`,
+in `params.env` too), each unless its `--env`, its command or the runner's environment names it: oneDNN's AMX kernel and MKL's
+return a preempted bf16 result wrong now and then, and either limit alone leaves the other library's. Four facts stay separate in `inspect`: exited, result well-formed, validation reported passed, preserved.
 `--require-result` makes exit 0 without a valid result exit 65.
 
 ### Remote runs

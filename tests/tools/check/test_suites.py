@@ -1261,7 +1261,7 @@ def test_each_test_process_gets_its_share_of_the_cpus_for_its_thread_pools(tmp_p
     assert p.returncode == 0 and "passed  pkg" in p.stdout, p.stdout + p.stderr
 
 
-def test_each_test_process_starts_with_onednn_held_off_amx_unless_the_caller_names_the_variable(tmp_path, monkeypatch):
+def test_each_test_process_starts_with_onednn_and_mkl_held_off_amx_unless_the_caller_names_the_variable(tmp_path, monkeypatch):
     """oneDNN reads its ISA limit once, at a process's first primitive, so a limit set by a suite's own code comes too late for
     whatever ran a primitive before it. The runner puts it in the environment the suite's process starts with: the suite's
     conftest sees it as it is imported, ahead of every test module, and a test sees the same. A value the caller's environment
@@ -1271,18 +1271,21 @@ def test_each_test_process_starts_with_onednn_held_off_amx_unless_the_caller_nam
     S = _suites(monkeypatch, tmp_path)
     name, isa = S.ONEDNN_ISA
     assert (name, isa) == result.ONEDNN_ISA == ("ONEDNN_MAX_CPU_ISA", "AVX512_CORE_BF16")
+    assert S.MKL_ISA == result.MKL_ISA == ("MKL_ENABLE_INSTRUCTIONS", "AVX512")
     root = tmp_path / "tree"
     _env_workspace(root, {"pkg": f"import os\n\nAT_IMPORT = os.environ.get({name!r})\n\n\ndef test_env(conftest_saw):\n"
                                  f"    now, want = os.environ.get({name!r}), os.environ['WANT']\n"
-                                 "    assert conftest_saw == AT_IMPORT == now == want\n"})
+                                 "    assert conftest_saw == AT_IMPORT == now == want\n"
+                                 f"    assert os.environ.get({S.MKL_ISA[0]!r}) == os.environ['WANT_MKL']\n"})
     (root / "pkg" / "tests" / "conftest.py").write_text(f"import os\n\nimport pytest\n\nAT_IMPORT = os.environ.get({name!r})\n\n\n"
                                                         "@pytest.fixture\ndef conftest_saw():\n    return AT_IMPORT\n")
     _git(root, "add", ".")
     _git(root, "commit", "-q", "-m", "conftest")
     monkeypatch.delenv(name, raising=False)
-    p = _run_suite(root, tmp_path, "--fresh", extra={"WANT": isa})
+    monkeypatch.delenv(S.MKL_ISA[0], raising=False)
+    p = _run_suite(root, tmp_path, "--fresh", extra={"WANT": isa, "WANT_MKL": S.MKL_ISA[1]})
     assert p.returncode == 0 and "passed  pkg" in p.stdout, p.stdout + p.stderr
-    p = _run_suite(root, tmp_path, "--fresh", extra={"WANT": "AVX2", name: "AVX2"})
+    p = _run_suite(root, tmp_path, "--fresh", extra={"WANT": "AVX2", name: "AVX2", "WANT_MKL": "AVX2", S.MKL_ISA[0]: "AVX2"})
     assert p.returncode == 0 and "passed  pkg" in p.stdout, p.stdout + p.stderr
 
 

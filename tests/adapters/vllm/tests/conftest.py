@@ -136,8 +136,10 @@ def pytest_configure(config) -> None:
     And keep oneDNN, which runs torch's CPU bf16 matmuls, off AMX, set before its first primitive reads it.  On a KVM guest
     with AMX (the cloud agent VMs) a preempted bf16 matmul now and then returns one batch entry's rows wrong, single-threaded
     too: 49 of 16,000 `(4, 1, 130) @ (4, 130, 64)` matmuls under 16 busy processes, and none with AMX off
-    (`test_eager_attention_head_ref_vs_torch[div-bf16]`, normalised error 779)."""
+    (`test_eager_attention_head_ref_vs_torch[div-bf16]`, normalised error 779).  MKL, which torch's CPU bf16 attention and
+    batched products reach, is kept off AMX the same way: oneDNN's limit does not hold it."""
     os.environ.setdefault("ONEDNN_MAX_CPU_ISA", "AVX512_CORE_BF16")
+    os.environ.setdefault("MKL_ENABLE_INSTRUCTIONS", "AVX512")
     try:
         import torch
     except ImportError:

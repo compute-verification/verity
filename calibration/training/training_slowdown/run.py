@@ -38,7 +38,8 @@ the optimizers' state; the stream's position; torch's, numpy's and Python's gene
 record so far with its scores, where the clock stands and, in the record's last segment, the SHA-512 of each part
 of the tensors as DIR holds them (`kept_sha512`). DIR is hidden from the route's process as a final set is. A job
 that finds a state in DIR continues from it when the state is its own: the same `training_slowdown` VERSION, seed,
-split, config digest and CPU thread count (`threads`; a state that states none continues at the job's), tensors
+split, config digest, CPU thread count (`threads`; a state that states none continues at the job's) and CPU
+instruction limits (`cpu_isa`), tensors
 whose every part hashes to what the record states, and a model that hashes to its
 record's last checkpoint (`trained_sha256` where the trained model is not the output, else `output_sha256`). Any
 other it refuses, naming what differs, and trains nothing. The record a state is
@@ -97,7 +98,7 @@ kernels break that, so before torch computes anything each of the job's two proc
   because it scores the checkpoints with the model's forward.
 
 A run in which the fused CPU kernel still runs at more than one thread is invalid (`flops.CPU_FUSED_ATTENTION`).
-The record names what the route's process set: `cpu_isa` (the variable and its value) and `cpu_attention` (the
+The record names what the route's process set: `cpu_isa` (each variable and its value) and `cpu_attention` (the
 kernel). On any other device neither is set and both are null.
 
 Each of the two processes also holds torch at the job's CPU thread count (`--threads`, `THREADS`; `set_threads`)
@@ -150,11 +151,12 @@ E_KEEP_BYTES = 50 * 2**20
 #: the `trace.failed` of the record the route's process writes before it takes the trace: what a process that ends
 #: there leaves
 UNTRACED = "the route's process ended before it wrote the trace"
-#: the variable that limits oneDNN's instruction set, and the limit for a job on a CPU (`limit_cpu`): the widest below
-#: AMX, since oneDNN's AMX kernels return a wrong bf16 product now and then when the process is preempted on a
-#: virtual CPU, on one thread or several. It holds oneDNN's products only; torch's own fused attention kernel is
-#: held by `CPU_ATTENTION`
-CPU_ISA = ("ONEDNN_MAX_CPU_ISA", "AVX512_CORE_BF16")
+#: the variables that limit oneDNN's and MKL's instruction sets, each with its limit for a job on a CPU (`limit_cpu`):
+#: the widest below AMX, since each library's AMX kernels return a wrong bf16 result now and then when the process is
+#: preempted on a virtual CPU, on one thread or several. oneDNN's holds its matrix products, MKL's the batched
+#: products attention is made of, and either alone leaves the other's; torch's own fused attention kernel is held by
+#: `CPU_ATTENTION`
+CPU_ISA = (("ONEDNN_MAX_CPU_ISA", "AVX512_CORE_BF16"), ("MKL_ENABLE_INSTRUCTIONS", "AVX512"))
 #: the attention kernel a job runs on a CPU, the record's `cpu_attention` (`cpu_attention`): torch's fused CPU kernel
 #: can return a wrong tile of its result at more than one thread, and the math kernel computes attention as the
 #: products a step's trace holds
@@ -957,11 +959,13 @@ class Kept:
                 self.refuse(f"the SHA-512 of its {part}, as {where}, is {got.get(part)} and the record of the "
                             f"segment that kept it states {stated.get(part)}")
 
-    def load(self, seed: int, split: str, continues: str | None = None) -> dict | None:
+    def load(self, seed: int, split: str, continues: str | None = None,
+             cpu_isa: dict[str, str] | None = None) -> dict | None:
         """The directory's state, for the job of `seed` and `split` to continue from; None where it holds none. One
         this tree didn't write for this job is refused by what differs: its schema, its `training_slowdown` VERSION,
         its seed or its split, a CPU thread count other than this process holds (one that states none continues at
-        this process's), a part of its tensors that doesn't hash to what its record's last segment states,
+        this process's), CPU instruction limits other than this job's (`cpu_isa`, what `limit_cpu` returned for
+        it: null on a GPU), a part of its tensors that doesn't hash to what its record's last segment states,
         or a model that doesn't hash to its record's last checkpoint. Its config's digest is compared once the
         route's process, which reads the route's VERSION and dials, names its own (`outside`).
 
@@ -999,6 +1003,9 @@ class Kept:
         if (threads := rec.get("threads")) is not None and threads != (held := torch.get_num_threads()):
             self.refuse(f"its record states {threads} CPU threads and this job holds {held}, and what a job trains "
                         f"on a CPU follows its thread count: start the job with `--threads {threads}` to continue it")
+        if "cpu_isa" in rec and rec["cpu_isa"] != cpu_isa:
+            self.refuse(f"its record states the CPU instruction limits {rec['cpu_isa']} and this job holds {cpu_isa}, "
+                        f"and what a job trains on a CPU follows them")
         if not (self.dir / name).is_file():
             self.refuse(f"its tensors, {name}, are missing")
         try:
@@ -1090,7 +1097,8 @@ def joined(prior: dict | None, rec: dict) -> dict:
     step, its steps, its count and its commit, and of one that was continued the digests of the state it kept last
     (`Kept.write`). Of a job served fresh windows (`windows`), the windows served are every segment's in order and
     the times their order started again add up. A segment whose record names another job than the kept one's, holds
-    another CPU thread count than the kept one states, or leaves other parts out of the fresh windows, is refused."""
+    another CPU thread count or other CPU instruction limits than the kept one states, or leaves other parts out of
+    the fresh windows, is refused."""
     first = len(prior["steps"]) if prior else 0
     segment = {"first": first, "steps": len(rec["steps"]), "macs": rec["totals"]["macs"], "commit": rec.get("commit")}
     if prior is None:
@@ -1102,6 +1110,7 @@ def joined(prior: dict | None, rec: dict) -> dict:
                             ("training_slowdown VERSION", prior["training_slowdown"], rec["training_slowdown"]),
                             ("digest key", prior["digest_key"], rec["digest_key"]),
                             ("CPU threads", prior.get("threads", rec.get("threads")), rec.get("threads")),
+                            ("CPU instruction limits", prior.get("cpu_isa", rec.get("cpu_isa")), rec.get("cpu_isa")),
                             ("first step", first, rec["steps"][0]["step"] if rec["steps"] else first),
                             ("fresh windows (how many, and the parts left out)", *fresh)):
         if its != mine:
@@ -1191,7 +1200,7 @@ def outside(a: argparse.Namespace, argv: list[str]) -> int:
         env |= {"PYTHONPATH": os.pathsep.join([str(HERE.parent), *filter(None, sys.path)])}
         if a.retrace is not None:
             return subprocess.run(route, env=env).returncode
-        kept = state.load(a.seed, a.split, a.continues) if state else None
+        kept = state.load(a.seed, a.split, a.continues, a.cpu_isa) if state else None
         prior, stands = (kept["record"] if kept else None), None
         if kept:
             # a copy: through a link the route's process could write the kept file
@@ -1386,14 +1395,14 @@ def inside(a: argparse.Namespace) -> int:
 
 
 def limit_cpu(device: str) -> dict[str, str] | None:
-    """Limits oneDNN's instruction set in this process (`CPU_ISA`) where the job's device is a CPU, whatever the
-    process was started with, and returns what it set, the record's `cpu_isa`; on any other device it sets nothing
-    and returns None. oneDNN reads the variable once, at its first product, so each of a job's processes calls this
-    before torch computes anything (`main`)."""
+    """Limits oneDNN's and MKL's instruction sets in this process (`CPU_ISA`) where the job's device is a CPU,
+    whatever the process was started with, and returns what it set, the record's `cpu_isa`; on any other device it
+    sets nothing and returns None. Each library reads its variable once, at its first product, so each of a job's
+    processes calls this before torch computes anything (`main`)."""
     if torch.device(device).type != "cpu":
         return None
-    os.environ[CPU_ISA[0]] = CPU_ISA[1]
-    return dict([CPU_ISA])
+    os.environ.update(CPU_ISA)
+    return dict(CPU_ISA)
 
 
 @contextmanager
