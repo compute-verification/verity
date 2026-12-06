@@ -199,7 +199,7 @@ Remote, for each execution block E_j, in five steps:
 
 The monitoring period is accepted when every subprotocol accepts every E_j, under one commitment that binds them all.
 Acceptance alone doesn't require the developer to keep its registered hardware busy: a bound on the slowdown, which holds for
-every admissible run, needs a **utilization policy** in the accounting step, refusing a monitoring period whose
+every run in 𝓗 ∩ 𝓔, needs a **utilization policy** in the accounting step, refusing a monitoring period whose
 credited utilization u is below a public floor u_min. Without it, the bound below holds only for the accepted run's own
 Φ_D.
 

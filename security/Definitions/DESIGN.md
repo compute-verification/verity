@@ -1,7 +1,8 @@
 # Security as sets of computations: design
 
 `security/Definitions/Model` and `security/Definitions/System` state Verity's security in one vocabulary, and this
-page is all of it. `Model/DESIGN.md` says why the hardware model has the clauses it has.
+page is its architecture. `Model/DESIGN.md` has the three resources, the bound on training and why the hardware
+model has the clauses it has.
 
 ## The objects
 
@@ -119,52 +120,6 @@ honest prover against arbitrary programs of the auditor (`Verity.Honest`). Zero 
 | Private values | no statement |
 | "Session", "interval" | not decided: the Glossary says a run of a subprotocol and an epoch, the model's prose "interval" |
 
-## Three resources
-
-The hardware limits three resources, and each is stated once, as a quantity at one piece of the machine
-(`Quantity`, `Model/Resources.lean`): a charge on each gate of a computation, added over a set of gates.
-
-| Resource | Quantity, at a location `X` | A gate's charge | The hardware's limit (`Limits`) |
-| --- | --- | --- | --- |
-| Work | `Quantity.work X a b` | its price, if it is placed in `X` during `[a, b)` | `X`'s compute a tick times the ticks (`WorkWithin`) |
-| Space | `Quantity.held X t`; `Quantity.carried X t`, the held bits read again | its width, if `X` holds it at the tick `t` | `X`'s memory (`HeldWithin`) |
-| Bandwidth | `Quantity.delivered X a b` | its width, at each tick of `[a, b)` at which a gate in `X` reads it from outside | the capacity of the links across `X`'s boundary times the ticks (`DeliveredWithin`) |
-
-A proof of resource use is about a part of the computation (`Part`), the gates it accounts for: the declared
-circuit's gates, or the registered inputs. A quantity `q` and a part `S` give three sets: `q.AtMost Y`, the whole
-computation uses at most `Y`; `q.AtLeast S X`, the part's gates use at least `X`; and `q.OutsideAtMost S Z`, the
-gates outside the part use at most `Z`. `OutsideBounded` is the one lemma of leftover: a computation in the first
-two is in the third at `Z = Y − X`.
-
-That bounds what the gates outside the part use, and not what they compute: they read the part's gates. So what a
-limit and an amount exclude is a property of the prohibited computations and the part together (`Needs`): every
-prohibited computation uses, outside the part, more than `Z` of some resource. A computation whose declared circuit
-itself computes what makes it prohibited uses nothing outside it, and no limit and amount exclude it; the policy
-on the declared circuit does.
-
-`Exhausted` is the argument over the resources, a fact about sets, for any resources and any prohibited set. Each
-resource has a part, a limit `Y` that every computation among those considered meets, and a threshold `X`. Where
-the prohibited computations need more than `Y − X` outside the parts, no computation within the limits whose parts
-each use the threshold is prohibited. It is what a configuration's subprotocols exclude (`Parameters.Excludes`)
-where their sets are proofs of use, and the one statement takes it to the run. Its witnesses are at one small run
-(`Model/Witness.lean`): with every gate the declared circuit's, each resource is at its limit; with none, the run
-is feasible and does the server's work outside the declared circuit.
-
-The prohibited set is training, and what training needs is two lemmas, each an instance of `Needs`:
-
-| Lemma | Part | Among | A training circuit of more than `Y` MACs needs |
-| --- | --- | --- | --- |
-| `TrainingNeedsWork` | the declared circuit | circuits of priced gates of bounded fan-in whose declared gates are inference blocks | more work outside the declared circuit, at some window, than `Z` |
-| `TrainingNeedsReads` | the registered inputs | circuits within the latencies, of one-bit gates | more than `s` bits carried into some window outside the registered inputs, or more than `y` delivered |
-
-What a training circuit shares with the part is in each bound, not assumed away: `n` inference blocks hold at most
-`macBound n k ω q b o 0` of its MACs, and the registered inputs are read freely. The amounts
-(`Model/Amounts.lean`) are these sets at a frame's servers and windows. `remote`'s fact about sets
-(`remote_excludes`) is `Exhausted` at each window's work. `onsite`'s (`onsite_excludes`) is `Needs` itself, since
-its subprotocols' sets are bounds outside the registered inputs already: `MemoryAccounted` is `OutsideBounded` at
-a server's memory and the registered bits it holds, `LinksAccounted` at its links' capacity and the registered
-bits delivered, the count bounds everything delivered, and `TrainingNeedsReads` is the `Needs`.
-
 ## The two chains
 
 Each configuration is a chain from each enabled subprotocol's own guarantee to a bound on training. `remote`, with
@@ -230,62 +185,6 @@ at PoUB's chip    the links deliver `x` bits of the registered inputs,     PoubA
 at a log          the coverage's verdict the log's check, the frame's one  OnsiteLogSecure,
                   server the developer's leaves                            OnsiteWipeLogSecure at the wipe
 ~~~
-
-## The model is a calculator
-
-The sets are predicates on the developer's circuit, what its servers did over one period (the frame `F`), with the
-registered inputs its baseline (`Model/Circuits.lean`). Compute is counted in gates.
-
-| Set | Is | Established by |
-| --- | --- | --- |
-| `InBlocks F k n U` | all but at most `U` computed gates are at most `n` blocks, each reading at most `k` gates outside the registered inputs | either chain; every chain ends here |
-| `Inference F c k n G` | the declared gates, but for at most `G` of them, are at most `n` blocks, each of at most `c` gates reading at most `k` gates outside the registered inputs | the policy and the proofs (`PolicyInference`), at `G = B c` |
-| `WorkAtLeast F i j x` | the declared gates do at least `x` work at window `(i, j)` | PoUW |
-| `UndeclaredAtMost F U` | at most `U` computed gates are outside the declared ones | `WorkAccounted`, from `Priced` and the work outside the declared circuit, which `WorkWithin` and the work leave (`OutsideBounded`) |
-| `WorkWithin hw` | each server's gates use at most its compute a tick | assumed, the data sheet |
-| `Priced` | every computed gate uses at least one unit | assumed |
-| `FanInAtMost f` | a gate reads at most `f` gates | assumed |
-| `CarriedAtMost F i j s` | across the cut that opens window `(i, j)` its server carries at most `s` bits outside the registered inputs; `CarriedAtMostBut F s m` is it at all but `m` windows | the wipe (`WipeCarried`); or `MemoryAccounted`, from `HeldWithin` and `RegisteredHeldAtLeast`, at `s` the server's memory less the bits held |
-| `RegisteredHeldAtLeast F i j x` | the server holds at least `x` bits of the registered inputs at that cut; `RegisteredHeldAtLeastBut F x m` is it at all but `m` windows | PoUS, at a window and over a period |
-| `DeliveredAtMost F i j y` | at most `y` bits are delivered to the server in the window, from anywhere outside it | the count on the auditor's devices' links, with the coverage's set (`EntersAttested`) |
-| `Causal hw`, `HeldWithin hw`, `DeliveredWithin hw` | a gate reads what its server holds or is delivered; a server's state is within its memory; its links deliver within their capacity | assumed, the data sheet |
-| `Boolean` | every gate holds one bit | assumed |
-| `TrainingCircuit F k ω q b o Y` | the circuit has a matmul structure of more than `Y` MACs, its operand words in arrays with a price each, each matmul reading two arrays whose prices multiply to at least `q`, no `ω + 1` arrays pairwise read together, operands hard at `k` and the prices, exports wide at `b`, and at most `o` output wires a MAC | the goal |
-
-`BlocksBounded` is the last step of every chain: a circuit in `InBlocks F k n U'` and `FanInAtMost f` is not in
-`TrainingCircuit` at any `Y` at least `macBound` at the `R` of `U'`. `InferenceBounded` is it at the declared
-blocks: a circuit in `Inference F c k n G` and `UndeclaredAtMost F U` is in `InBlocks F k n (U + G)`, so the bound
-is
-
-~~~text
-macBound(n, k, ω, q, b, o, R) = ((p + √(p² + 4 (n (k + F α) + R))) / 2)²
-  F = √(2 (1 − 1/ω))        p = F (k/2) √(n o / q)        α = ½ √(k³ / (q b))
-  R = (1 + f) U' + F (k/2) √(n f U' / (q b))              U' = U + G
-  U = Σ over windows of (compute a tick · ticks − x_w)    G = B c
-~~~
-
-At `R = 0` it is `n μ`, the training slowdown's bound for an inference circuit. `ω = 2` is a circuit whose matmuls
-read weights against activations (`F = 1`), and `ω = 3` one that also multiplies its activations with its
-gradients, as backpropagation does. The gates in no block, the undeclared gates and the `G` declared gates left
-out, are one more block, charged whole: it holds at most `U'` MACs, and it reads at most `f U'` gates, which the
-term under the root charges. `G` is what the sampling of proof blocks costs: it leaves at most `B` proof blocks of
-the declared circuit that no proof stands for, each inside one inference block of at most `c` gates, and those
-inference blocks are left out whole. `macBound` is the calculator: an application is a choice of `hw`,
-`(c, k, n)`, the thresholds `x_w`, `B`, `f` and the prices, and no statement is about one application.
-
-`ReadsAccounted` is the other way into `InBlocks`: a circuit in `Causal hw` and `Boolean`, which at every window
-carries at most `s` bits outside the registered inputs and is delivered at most `y` outside them, is in
-`InBlocks F (s + y) (n J) 0`. The blocks are the `n J` windows, a server between two cuts, and no gate is in none,
-so `R = 0`, no fan-in is read and the bound is
-
-~~~text
-macBound(n J, k_S, ω, q, b, o, 0)        k_S = s + y        s = the server's memory less the registered bits held
-~~~
-
-`ReadsAccountedBut` is it where some windows are not accounted for: the windows that are, are the blocks, and the
-gates of the other `m`, at most `W` each, are in none, so the circuit is in `InBlocks F (s + y) (n J) (m W)` and
-the bound is at `R` of `U' = m W`, which reads the fan-in. `W` is at least what a server computes in a window
-(`WorkWithin`, `Priced`).
 
 ## The system
 
@@ -477,9 +376,11 @@ developer who runs both configurations is bounded by both.
   each as it stands, and none is stated at it. On site the statements read no declared circuit; what they read of
   the registration is the registered inputs, which are a mark on the computation's gates
   (`Computation.registered`), and no statement says the gates so marked hold θ's values.
-- **An attester's guarantee.** That an attester's record is what it observed is its honesty (`trusted-device`),
-  a field of the party (`Interaction.Attester.honest`), not derived from its program. The memory attester is no
-  party of a statement: PoUS's tie takes its device model as a premise.
+- **An attester's guarantee.** That an attester's record is what it observed is its honesty, a field of the party
+  (`Interaction.Attester.honest`), not derived from its program. It is the model's own statement of
+  `trusted-device`: no statement takes it from the named assumption (`Verity.Assumptions.TrustedDevice`) or from
+  the network attester's program at a device that runs as built (`NetTiming.DeviceIntact`). The memory attester
+  is no party of a statement: PoUS's tie takes its device model as a premise.
 - **PoUB at its own frame.** PoUB counts the link from a chip's memory to the chip, which is inside the server PoUS
   audits. A frame of chips, where PoUB's amount bounds what is delivered, beside one of chips with their memory,
   where PoUS's bounds what is carried, is a value of the public parameters, which the one statement covers: its
