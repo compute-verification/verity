@@ -2827,7 +2827,7 @@
   },
   "Verity.Security.H": {
    "owner": "@compute-research",
-   "digest": "5e72835d86a061bbfe1868855d81df8a2f3d51bcd6cf4654c142923d4506efd0",
+   "digest": "f524ce9a0256e7ef1b1dcf9ef5254abde57ed48ba4c13a576a8a7e7b6687eabb",
    "issue": "LEAN-186",
    "due": "2026-12-11",
    "waits": "ResourceAccounting.SecurityProofs.Actual.ServerBlocksAt",
