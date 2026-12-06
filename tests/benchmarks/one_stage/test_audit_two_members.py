@@ -37,8 +37,8 @@ and Lean's whole per-member check (`OneStageZk.membersRun`, then v1's check at t
 real files, where every other test of those gives one of them a stand-in. A pass is reused while the suite's
 inputs are unchanged, so it reruns only on a change to what `benchmarks/one_stage` reads. Every other test of the audit
 gives `a5.audit`, the prover or the verifier a stand-in, so none sees what only the real ones refuse: a rule the
-stream's service doesn't take, a statement the prover can't stage or the Lean verifier won't set up, a session the ZK
-server stops, or a record a later step can't read. A served window's audit finds those hours in."""
+stream's service doesn't take, a statement the prover can't stage or the Lean verifier won't set up, a session the outer
+prover stops, or a record a later step can't read. A served window's audit finds those hours in."""
 from __future__ import annotations
 
 import hashlib
