@@ -52,6 +52,21 @@ def echo : Spec where
       else if bytes held 2 != xor (bytes held 0) (bytes held 1) then throw ECHO_ANSWER
       else pure ()
 
+def OPENED : String := "opened: the message is not the statement"
+
+/-- A spec of two parties and one round before the last: the prover sends the statement's values, which are its
+input, and the verifier compares. -/
+def opened : Spec where
+  id := "example/opened"
+  Params := Unit
+  Statement := ByteArray
+  Input := ByteArray
+  parties := [.prover, .verifier]
+  order _ values :=
+    .round { sender := .prover, receivers := [.verifier], size := values.size, compute := fun input _ _ => pure input }
+      fun _ =>
+    .last fun held => if bytes held 0 != values then throw OPENED else pure ()
+
 structure AuditParams where
   /-- How many blocks the attester asks for. -/
   challenges : Nat
@@ -315,6 +330,22 @@ def sampledRun (held : ByteArray) (prover : Algorithm → Algorithm := fun hones
 #guard refusals (sampledRun trace fun _ _ _ => .done none) == [([], .verifier, STOPPED)]
 #guard refusals (sampledRun trace fun _ _ _ => .abort [] 0 "mine") == [([], .prover, "mine")]
 #guard refusals (sampledRun trace fun _ _ _ => .output [] 0 (pure ())) == [([], .prover, OUTPUT)]
+
+/-- The honest run of `sampled S` on `trace`, where a sampled block is the statement of its run of `S` and the
+prover's input to it. -/
+def sampledOver (S : Spec) (inner : S.Params) (block : ByteArray → S.Statement) (input : ByteArray → S.Input) :
+    Record :=
+  (sampled S block input).honest { blocks := 3, block := 2, inner } () (Party.given trace) rising 128
+
+#guard (sampledOver echo () (fun b => b) (fun b => b)).log.map (·.bytes) == (sampledRun trace).log.map (·.bytes)
+#guard (sampledOver opened () (fun b => b) (fun b => b)).bit
+#guard (sampledOver opened () (fun b => b) (fun b => b)).log.size == 7
+#guard (sampledOver (repeated echo) { inner := () } (fun b => b) (fun b => b)).bit
+#guard (sampledOver audit pp (fun _ => digests) (fun _ => store)).bit
+#guard ((sampledOver audit pp (fun _ => digests) (fun _ => store)).log.filter (·.sender == MEMORY)).all
+  (·.run.length == 1)
+#guard refusals (sampledOver opened () (fun _ => zero) (fun b => b))
+  == [([2], .verifier, OPENED), ([3], .verifier, OPENED), ([], .verifier, SAMPLED)]
 
 #guard salted.opens (salted.commit v (.mk (.replicate 16 5))) v (.mk (.replicate 16 5))
 #guard !salted.opens (salted.commit v (.mk (.replicate 16 5))) c (.mk (.replicate 16 5))
