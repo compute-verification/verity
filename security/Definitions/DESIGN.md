@@ -86,15 +86,16 @@ one whose set follows from the sets beneath it is sound on them with no error (`
 policy on the proof layer is one (`PolicySound`). `Composed_nontrivial` is a layer sound on the one beneath it and
 not alone.
 
-Guarantees are built from guarantees in five more ways, and errors only add.
+Guarantees are built from guarantees in six more ways, and errors only add.
 
 | Rule | Statement | Where |
 | --- | --- | --- |
-| Behind a verdict | `Stands`: a verdict that is sound for `p`'s verdict is sound for `p`'s set | compilation: recursion, the ZK server's release |
+| Behind a verdict | `Stands`: a verdict that is sound for `p`'s verdict is sound for `p`'s set | compilation: recursion, the outer prover's release |
 | On a sample | `Sampled`: a check of the sample's units, of values fixed before the sample, is a guarantee about every unit | SPOT |
 | At its own coins | `OwnCoins`: a guarantee over one part's coins, at every value of the others', is one over all the run's coins | an epoch in a monitoring period |
 | Weakened | `Verity.Sound.mono`: a stricter verdict, a larger set, a larger error; `Layer.check`: a check the verifier adds to a layer's verdict, an amount an audit reports compared with a public threshold | an amount read off a certificate |
 | As one | `Layer.over`: a finite family of layers, one at each window, is one layer, its verdict and its set all of theirs and its error theirs added | the audits at a frame's windows |
+| One prover at a time | `Fixed`: a guarantee for each prover, at the coins its run is, is one over the run | an audit's guarantee at a fixed strategy |
 
 A subprotocol's own guarantee is in a game of its own. It reaches the run by its tie (`Interaction.Plays`): against
 every prover the run is the other parts' coins and then that game, and `M` is in a set the game fixes. `Played`
@@ -208,7 +209,7 @@ guarantee is over a joint run of the audits, not a game of its own.
 | --- | --- | --- | --- |
 | The proof layer: SPOT over an argument system | `DeclaredBut F d B`: the declared gates are the declared circuit `d`'s, computed as it has them but for `B` proof blocks | `ProofsDeclared` | the argument system's knowledge and binding errors at a sampled proof block; `CommittedComputed`, a premise: what the audit commits is what the machines computed |
 | Flock | the same, at Flock's session of several tables | `FlockDeclared` | Flock's knowledge soundness, proved, at a bound on its knowledge term; the lowering of each sampled proof block to its table; the binding error, named |
-| Recursion, the ZK server | the same, at the verdict the auditor reads | `ReleaseDeclared` | `ReleaseStands`, a premise about two verdicts and no set of computations: the verdict the auditor reads stands for the audit's. No theorem gives it: the verifier refuses the recursive form by name, and the recursion's knowledge soundness is stated and not proved |
+| Recursion, the outer prover | the same, at the verdict the auditor reads | `ReleaseDeclared` | `ReleaseStands`, a premise about two verdicts and no set of computations: the verdict the auditor reads stands for the audit's. No theorem gives it: the verifier refuses the recursive form by name, and the recursion's knowledge soundness is stated and not proved |
 | The policy | `Inference F c k n (B c)`, on the proof layer's `DeclaredBut F d B` | `PolicySound`, with no error, from `PolicyInference` | the policy's own verdict on `d`, at most `n` blocks of a `(c, k)`-partition (`InferenceOnly.CompliesAtMost`), at blocks each proof block lies inside (`CompliesNested`); what remote's acceptance establishes of the policy's case (`Properties.Remote.PolicyHeld`) gives it at the policy's `Γ` and `α`, at every `d` the registered program lays out (`compliesNested_of_policyHeld`): of a Boolean `d` itself at `(Γ, ⌊αΓ⌋)`, and of a `d` of gates at most `W` bits wide at the bit level (`RegisteredCircuit.bits`) at `(ΓW, ⌊αΓW⌋)`, where a deployment reads every row at `d.bits` |
 | PoUW | `WorkAtLeast F i j x` at Pearl-C's certificate, `x = ⌈(1 − g) (1 − ε_s) Σ W_ref⌉` | `PouwWorkRun` | Pearl-C's own guarantee in its game (`PearlCStopEndToEndPerRun`), from the gap per coin, assumed; `PearlCAudited`, a premise: the run is Pearl-C's game against a program of its machine within the oracle calls, and the declared gates do at least that program's cost in work at the window |
 | PoUS, the bits held | `RegisteredHeldAtLeast F i j x`; `HeldAtLeast` of the declared gates; over a period, `RegisteredHeldAtLeastBut F x m` | `PousRegisteredRun` and `PousHeldRun`, at PoUS's period; `PousPooledRun`, over a period of sessions (`PousPooledAudited`); `MemoryRegisteredRun` and `MemoryHeldRun`, at any audit of capacity with the per-run guarantee (`RegisteredAudited`, `CapacityAudited`) | P2's security in the ring model (`P2RingAuditSecure`), assumed; `PousRegisteredAudited` and `PousAudited`, premises that hold no guarantee: the run against each program is an audited run whose capacity audit is PoUS's period (`Pous.Period.Realizes`), the device running a strategy under PoUS's device model and instantiation, at a certificate that fits the state bound, the verdict the verifier's whole decision outside a break; on site `PousRegisteredHeldAudited`: that at a cut a tick of the run comes before, and at a cut at tick 0 that the audit enforces the set, a premise. They are stated in the properties tree (`Properties/System/Accounting/Memory/Pous.lean`), where PoUS's period is |
@@ -230,7 +231,7 @@ circuit with probability at most the errors added, `miss(B + 1) + ε_ks + ε_bin
 remote, and `Σ ε` over the windows' audits on site, the count adding none, with the wipe's error for `ε` at the wipe.
 `RemoteSecure` reads the audit's own verdict, the form the verifier accepts, and `RemoteFlockSecure` is it at Flock's
 session, where Flock's theorem gives the knowledge error. `RemoteReleaseSecure` reads the verdict the auditor reads in
-the audit's place, an outer proof's or the ZK server's release, with that verdict's error `κ` added, and has no
+the audit's place, an outer proof's or the outer prover's release, with that verdict's error `κ` added, and has no
 instance. `RemoteFlockPearlCSecure` is `RemoteFlockSecure` with each window's audit Pearl-C's, where the gap per coin
 gives the audits' errors, `∑ ((1 − ε_s)^t + δ(q, N))` in place of `∑ ε`, and the threshold at each window is Pearl-C's
 certificate, so the statement takes no audit's guarantee. `OnsitePousSecure` is `OnsiteSecure` with each window's
@@ -336,10 +337,10 @@ developer who runs both configurations is bounded by both.
 - **Flock's two errors as numbers.** `FlockDeclared` takes a bound on Flock's knowledge term at every state of the
   developer and a binding error. The first holds a collision finder's advantage and the second is named; no
   statement here gives either a value.
-- **Recursion and the ZK server.** `ReleaseDeclared` takes that the verdict the auditor reads stands for the
+- **Recursion and the outer prover.** `ReleaseDeclared` takes that the verdict the auditor reads stands for the
   audit's (`ReleaseStands`), and no theorem gives it. The verifier refuses the recursive form by name
   (`Flock.RecSetup.RECURSION_REFUSED`), so no accepted run is behind a release; the recursion's knowledge soundness
-  is stated (`Flock.Guarantees.RecursiveKS`) and not proved; and the ZK server's own theorems are about zero
+  is stated (`Flock.Guarantees.RecursiveKS`) and not proved; and the outer prover's own theorems are about zero
   knowledge and its order of release, which narrow nothing.
 - **`run`'s compiled verdict.** `VerdictEnforces` makes a composite's compiled verifier one layer, at whatever sets
   its subprotocols' claims put the circuit in (`ClaimsComputed`). With that premise, and where no feasible computation

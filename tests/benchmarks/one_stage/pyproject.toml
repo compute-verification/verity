@@ -10,7 +10,7 @@
 # tables on a dry run's toy scratch (`test_a5_tp_store`, through `adapters/vllm/verity_vllm`'s `ops/store_trees.sh`).
 # Decode's FP8 linear's two cuts are sized for real in ANDs a token (`test_flashinfer_decode_cut`: its units lowered by `m1_families.estimate`).
 # Two tests prove: `test_audit_two_members` takes two members of a tiny window through the records audit on the real
-# prover, ZK server and Lean verifier, and `test_remote_smoke` takes that window, tied to a Pearl+ pass's window record,
+# inner prover, outer prover and Lean verifier, and `test_remote_smoke` takes that window, tied to a Pearl+ pass's window record,
 # through the audit, the cases and remote's Lean verifier (`remote-v1`), in the nightly cold check alone
 # (check.py's `OPT_IN`).
 [tool.pytest.ini_options]
@@ -38,7 +38,7 @@ untraced = [
     "test_served_door_prove.py",
     "test_door_walls.py",
 ]
-# The Lean verifier, the ZK server's Lean and the door's lowering check, which `test_audit_one_member` and
+# The Lean verifier, the outer prover and the door's lowering check, which `test_audit_one_member` and
 # `test_audit_two_members` run and skip without: check's lean-build step builds them, the verifier's defaultTargets, before
 # this suite (`AFTER_LEAN`), and fails the suite if one is missing. Its flock-circuit is `verity/protocols/proof/flock/prover/check_build.sh bin`'s,
 # from the live crate and the patches under `verity`, on the Flock checkout check's flock-circuit-build step leaves on a
@@ -47,7 +47,7 @@ artifacts = ["verity/protocols/proof/flock/verifier/.lake/build/bin/verity-verif
              "verity/protocols/proof/flock/verifier/.lake/build/bin/flock-zk-server",
              "verity/protocols/proof/flock/verifier/.lake/build/bin/flock-lower-check"]
 # What the suite's test process may reach with the processes it starts, past the runner's default for one:
-# `test_audit_two_members`' audit holds a session's prover and verifier and the ZK server's Lean at once.
+# `test_audit_two_members`' audit holds a session's prover and verifier and the outer prover at once.
 worker_gb = 6
 # its tests are independent (the Lean verifier's build is under `one_stage.verifier.BUILD_LOCK`), and in one process three
 # of them hold the suite for their sum

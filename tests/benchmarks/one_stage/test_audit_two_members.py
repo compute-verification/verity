@@ -1,6 +1,6 @@
 """Two sampled members of a tiny committed window through the records audit as a served window's audit runs it
 (`served_verdicts.sh`'s ``v3c_audit``): ``records_audit.py audit`` in a process of its own, which samples on its stream
-and hands `a5.audit` the members, each proved by Flock's prover (`flock-circuit`, the CPU build) behind the ZK server
+and hands `a5.audit` the members, each proved by Flock's prover (`flock-circuit`, the CPU build) behind the outer prover
 and verified by the Lean verifier. Nothing on that path is replaced. The members' prover is the audit's one kept process
 (`a5.proof_server`), which proves them one after another and writes a ``LIVE`` record for each (`_kept_prover`).
 
@@ -21,7 +21,7 @@ and verified by the Lean verifier. Nothing on that path is replaced. The members
   v2's per-member form with the challenger's key, the window's root and the coins, and v2's check accepts it
   (`members.case_check`). v2 reads a key at the deployed parameters only, so that audit's local key is made at them
   (``--deployed-key``), over the machine's cores.
-* **The binaries.** The Lean verifier, the ZK server's Lean and the door's lowering check (`flock-lower-check`) are what check's lean-build step builds before this
+* **The binaries.** The Lean verifier, the outer prover and the door's lowering check (`flock-lower-check`) are what check's lean-build step builds before this
   suite (`AFTER_LEAN`, the suite's ``artifacts``), and the tests skip without them. `flock-circuit` is built by
   `check_build.sh bin` on the Flock checkout check's flock-circuit-build step leaves on a machine. That build fetches
   nothing: on a machine with no checkout, not its Rust toolchain or not its crates the tests skip, saying so. The
@@ -147,7 +147,7 @@ def _window(d: Path, own: str | None = None, tie: dict | None = None) -> Path:
 
 @pytest.fixture(scope="module")
 def binaries(tmp_path_factory) -> dict[str, Path]:
-    """The prover, the Lean verifier and the ZK server's Lean (module docstring)."""
+    """The prover, the Lean verifier and the outer prover (module docstring)."""
     lean = {"lean": LEAN / "verity-verify-proof", "zk-server": LEAN / "flock-zk-server", "lower": LEAN / "flock-lower-check"}
     if not all(p.is_file() for p in lean.values()):
         pytest.skip(f"no {' or '.join(p.name for p in lean.values())} under {LEAN}: check's lean-build step builds them")
