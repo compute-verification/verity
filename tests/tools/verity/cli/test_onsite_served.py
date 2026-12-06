@@ -135,7 +135,7 @@ def test_remote_is_its_own_composite_with_no_pin_and_onsite_states_pous_challeng
 
 
 def test_each_application_compiles_to_one_session_of_each_subprotocol_that_runs_on_the_runtime():
-    """`compile` gives the protocol a configuration states; its sub-parties are each session's parties. The listed
+    """`compile` gives the protocol a configuration states; its subparties are each session's parties. The listed
     subprotocols with no session are the ones whose parties run only in the served window's runner and its checks."""
     got = {name: K.compile(R.load(ROOT / "applications" / f"{name}.toml", REG), REG.components, T.definitions())
            for name in ("remote", "onsite_full")}

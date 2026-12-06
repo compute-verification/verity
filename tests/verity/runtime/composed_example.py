@@ -57,7 +57,7 @@ ALL = (*AUDITOR, *DEVELOPER)
 
 
 def config(**extra) -> dict:
-    """The deployment configuration: the protocol, each session's parameters, and each sub-party's machine and key."""
+    """The deployment configuration: the protocol, each session's parameters, and each subparty's machine and key."""
     return {"protocol": ID, "params": {s: dict(p) for s, p in PARAMS.items()},
             "party": [{"name": p, "machine": "auditor-box" if p in AUDITOR else "gpu-node",
                        "key": X.PartyKey(p).public_key.hex()} for p in ALL],

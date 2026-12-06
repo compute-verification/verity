@@ -10,12 +10,12 @@ canonical JSON). `protocols[id]` is the protocol's `ProtocolDef`, its manifest a
 loads from a static table: core imports no protocol. The run takes the definition it chooses for the configuration's
 `params` (`ProtocolDef.chosen`).
 
-A protocol made of sub-protocols (`verity.protocol.composed`) runs as one. Its parties are its sub-parties, one for each
+A protocol made of subprotocols (`verity.protocol.composed`) runs as one. Its parties are its subparties, one for each
 party of each session, named `SESSION.PARTY`: `parties_here` names them, and so do `party`, `keys`, `sources`,
-`capabilities`, `processes`, `playback`, `adversaries` and `dial_to`. A sub-party is hosted as a party of its own
-sub-protocol: under that manifest, its session's parameters (`params[SESSION]`) and its peers' names there, so a
-sub-protocol alone runs as it runs among the others. Every sub-party here is on the run's one loop; which process runs
-which is the caller's placement, and changes no message a sub-party sends.
+`capabilities`, `processes`, `playback`, `adversaries` and `dial_to`. A subparty is hosted as a party of its own
+subprotocol: under that manifest, its session's parameters (`params[SESSION]`) and its peers' names there, so a
+subprotocol alone runs as it runs among the others. Every subparty here is on the run's one loop; which process runs
+which is the caller's placement, and changes no message a subparty sends.
 
 The modes:
 

@@ -1,6 +1,6 @@
-"""PoUS's two sub-protocols whose parties run on the runtime, the memory attester's rounds (`challenger_party`,
+"""PoUS's two subprotocols whose parties run on the runtime, the memory attester's rounds (`challenger_party`,
 `challenger_prover`) and the streamed wipe (`wipe_challenger`, `wipe_prover`), as one protocol of two sessions in one
-process: the memory attester and the prover each have a sub-party in each session, on its own channel, and each
+process: the memory attester and the prover each have a subparty in each session, on its own channel, and each
 session's check accepts its honest prover."""
 
 from __future__ import annotations

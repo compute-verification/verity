@@ -1,5 +1,5 @@
-"""A protocol made of sub-protocols (`composed_example`), run as one: every session in one process, one sub-protocol
-alone, the developer's sub-parties each in a process of their own, and replayed; with its placement and the
+"""A protocol made of subprotocols (`composed_example`), run as one: every session in one process, one subprotocol
+alone, the developer's subparties each in a process of their own, and replayed; with its placement and the
 definitions the interface refuses."""
 
 from __future__ import annotations
@@ -47,13 +47,13 @@ def test_one_process_runs_every_session_under_its_own_messages_and_parameters(tm
     assert r.outcomes["tally.asker"] == {"outcome": {"sum": 7}, "refused": None}
     first, second = (challenge(r.transcripts[f"{s}.challenger"]) for s in ("first", "second"))
     assert (first.fields["deadline_ns"], second.fields["deadline_ns"]) == (5_000_000, 7_000_000)
-    assert first.body != second.body, "two sessions of one sub-protocol sample their own coins"
+    assert first.body != second.body, "two sessions of one subprotocol sample their own coins"
     asked = next(e.data for e in r.transcripts["tally.asker"].on("adder") if e.dir == "out")
     assert decode(C.TALLY_MANIFEST.registry, asked).fields == {"n": 3}
     assert sorted(p.name for p in (tmp_path / "runs/1").glob("*.transcript")) == sorted(f"{p}.transcript" for p in C.ALL)
 
 
-def test_a_sub_protocol_alone_runs_as_it_does_among_the_others(tmp_path):
+def test_a_subprotocol_alone_runs_as_it_does_among_the_others(tmp_path):
     among = one_process(tmp_path / "among")
     both = ["challenger", "responder"]
     alone = run(dict(X.config(), params=C.PARAMS["second"]), both, "simulated", tmp_path / "alone",
@@ -65,7 +65,7 @@ def test_a_sub_protocol_alone_runs_as_it_does_among_the_others(tmp_path):
 
 
 def test_another_placement_sends_the_same_messages(tmp_path):
-    """Every sub-party in one process, then the developer's each in a process of its own over TCP: each sub-party sends
+    """Every subparty in one process, then the developer's each in a process of its own over TCP: each subparty sends
     the same frames on the same channels, the handshake's included."""
     one = one_process(tmp_path / "one", sources=clocks())
     split = run(C.config(), C.AUDITOR, "live", tmp_path / "split", protocols=C.PROTOCOLS, keys=X.keys(*C.AUDITOR),
@@ -79,7 +79,7 @@ def test_another_placement_sends_the_same_messages(tmp_path):
         assert sent(theirs) == sent(one.transcripts[p]), p
 
 
-def test_each_sub_party_replays_from_its_own_transcript(tmp_path):
+def test_each_subparty_replays_from_its_own_transcript(tmp_path):
     r = one_process(tmp_path)
     again = run(C.config(), C.ALL, "replay", None, protocols=C.PROTOCOLS, replay_dir=tmp_path / "runs/1")
     assert (again.status, again.divergence) == ("completed", None)
@@ -121,7 +121,7 @@ def test_the_placement_checks_each_session_under_its_own_manifest(tmp_path):
     assert e.value.name == "unknown-party"
 
 
-def test_sub_protocols_nest_and_each_chooses_its_own_definition():
+def test_subprotocols_nest_and_each_chooses_its_own_definition():
     picked = []
 
     def choose(params):
@@ -151,8 +151,8 @@ def test_the_halves_of_one_manifest_join():
         auditor | C.TALLY
 
 
-def test_a_protocol_of_sub_protocols_has_no_party_of_its_own():
-    with pytest.raises(ValueError, match="is its sub-protocols"):
+def test_a_protocol_of_subprotocols_has_no_party_of_its_own():
+    with pytest.raises(ValueError, match="is its subprotocols"):
         M.ProtocolDef(X.MANIFEST, X.PROTOCOL.parties, subprotocols={"a": C.TALLY})
     with pytest.raises(ValueError, match="without a dot"):
         M.composed("verity/example/dotted", {"a.b": C.TALLY})
