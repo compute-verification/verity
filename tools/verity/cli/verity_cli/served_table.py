@@ -47,9 +47,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from verity import config as K
+from verity import build as K
 from verity.commitments.crypto import lms
-from verity.config import Component, Workload
+from verity.build import Component, Workload
 from verity.protocol import Channel, ProtocolDef, Role, Starter
 from verity.protocols.run import period, schemes
 from verity.lean_process import lean_env
@@ -514,7 +514,7 @@ WIPE_HALVES = ("verity.protocols.accounting.memory.pous.attester.wipe_challenger
 
 
 def definitions() -> dict[str, ProtocolDef]:
-    """What `verity.config.compile` takes for this table: under its declared scheme's name (`schemes.get`), the
+    """What `verity.build.compile` takes for this table: under its declared scheme's name (`schemes.get`), the
     definition of each subprotocol whose parties run on the runtime (`POUB`, `POUS`, `SPOT_HALVES`, `WIPE_HALVES`). The
     others' parties run in the served window's runner and its checks, and a configuration compiles to no session of
     them."""

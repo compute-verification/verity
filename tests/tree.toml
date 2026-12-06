@@ -144,7 +144,7 @@ path = "verity/protocol.py"
 means = "what a protocol declares"
 
 [[tree]]
-path = "verity/config.py"
+path = "verity/build.py"
 means = "reads a configuration, the file `verity run CONFIG` takes (a .toml in applications/)"
 
 [[tree]]

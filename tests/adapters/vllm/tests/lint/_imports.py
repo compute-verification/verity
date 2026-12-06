@@ -223,7 +223,7 @@ SIDES: dict[str, bool] = {
     "verity.channel": False,
     "verity.commitments.attest": False,
     "verity.commitments.lms": False,
-    "verity.config": False,
+    "verity.build": False,
     "verity.device": False,
     "verity.party": False,
     "verity.protocol": False,

@@ -64,7 +64,7 @@ A served run offers every scheme the same five hooks (`verity.hooks.HOOKS`), and
 through (`Scheme.hooks`).
 
 A scheme's `name` is the name a configuration lists (`protocols = [...]` in `applications/NAME.toml`, which
-`verity.config.Component.name` declares), so changing schemes is changing that name. Its `protocol` is the id of the
+`verity.build.Component.name` declares), so changing schemes is changing that name. Its `protocol` is the id of the
 Lean check that decides it (`Core.Protocol.id`), and `resource` is the part of the registered hardware its bound is
 about, as `Core.Account.Part` names it.
 """
@@ -520,7 +520,7 @@ class Scheme:
 def settings(scheme: Scheme, given: Mapping[str, Any]) -> dict[str, Any]:
     """``scheme``'s settings with ``given`` over its defaults, the one place a setting is checked: refuses a key it
     doesn't have, a value of another type than its default's, and what its ``check_settings`` refuses. Every setting is
-    returned, its default included: what a run used is what an application's hash covers (`verity.config.check` fills
+    returned, its default included: what a run used is what an application's hash covers (`verity.build.check` fills
     the defaults), so stating a default moves no hash and changing a default in code does."""
     if unknown := sorted(set(given) - set(scheme.settings)):
         raise ValueError(f"{scheme.name} has no setting {unknown}: its settings are {sorted(scheme.settings)}")
@@ -711,7 +711,7 @@ def register_process(name: str, start: Callable[..., Any]) -> Callable[..., Any]
 def order_refusals(listed: Sequence[Scheme]) -> list[str]:
     """Every reason ``listed``, a configuration's schemes in its order, can't attach in that order, from what each
     declares, each as `verity.channel.Refused` prints it; empty: it attaches in its own order, which nothing reorders.
-    A scheme is listed after each listed one it ``depends`` on (``order``, as `verity.config.check` names it; one not
+    A scheme is listed after each listed one it ``depends`` on (``order``, as `verity.build.check` names it; one not
     listed is the configuration's ``requires``, since a serve attaches only part of it), and storage (``needs`` the
     workload's ``store``) before useful work (``resource`` compute): where two listed schemes wrap one site the
     earlier listed is the outer, and storage hands useful work the weight (``outer``)."""

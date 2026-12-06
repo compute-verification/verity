@@ -1,5 +1,5 @@
 """`verity run` and `verity config`: a configuration's parties, run on this host, and the file itself
-(`verity.config`).
+(`verity.build`).
 
     verity run CONFIG|NAME [--party ROLE ...] [--on MACHINE ...] [--periods N] [--state DIR] [--bindings FILE] [--dry-run]
     verity config new --workload W --protocols P,... [--on MACHINE] [--out FILE]
@@ -8,7 +8,7 @@
 
 `verity run` reads CONFIG, a configuration's path, or NAME, an application's, `applications/NAME.toml` (a - in NAME is
 a _; one that is neither is refused by name, ``application``, with the applications' names). It checks the
-configuration, refusing any set of subprotocols that is no composite's (``composite``, `verity.config.COMPOSITES`:
+configuration, refusing any set of subprotocols that is no composite's (``composite``, `verity.build.COMPOSITES`:
 onsite and remote, whose work is Pearl+'s run verdict, the only two protocol soundness covers; H1's development
 composite is refused), then runs
 the parties it places on the machines this host stands for (``--on``, once for each, default ``local``, and for NAME each
@@ -124,7 +124,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from verity import config as K
+from verity import build as K
 from verity.channel import Refused
 from verity.commitments.crypto import lms
 

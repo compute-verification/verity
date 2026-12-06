@@ -20,7 +20,7 @@ order = [
     ["verity/protocols/proof/flock/verifier"],
     ["verity/protocols/interface"],
     ["verity/circuits/call_scope.py", "verity/circuits/cross_call.py", "verity/circuits/tiny.py", "verity/circuits/word.py"],
-    ["verity/channel.py", "verity/config.py", "verity/party.py", "verity/protocol.py", "verity/runtime"],
+    ["verity/channel.py", "verity/build.py", "verity/party.py", "verity/protocol.py", "verity/runtime"],
     ["verity/device.py"],
     ["verity/protocols/accounting/scheme.py"],
     ["verity/commitments/periods"],
@@ -920,7 +920,7 @@ trusted = true
 [[place]]
 paths = [
     "verity/runtime",
-    "verity/config.py",
+    "verity/build.py",
     "verity/protocol.py",
     "tests/verity/tests/test_periods.py",
     "tests/verity/tests/test_periods_difftest.py",

@@ -128,7 +128,7 @@ The team's agents run these remotely (the team skill).
 
 The rules in force, each stated as itself; the friction skill has the standing rulings stated nowhere else.
 
-- **A protocol is its parties' algorithms, and one runtime runs it.** `verity.config.compile` takes the public
+- **A protocol is its parties' algorithms, and one runtime runs it.** `verity.build.compile` takes the public
   parameters and returns the protocol: each party's algorithm for each subprotocol they enable, with the channels. A
   subprotocol is a protocol and none is on top: nothing orchestrates. The parties are the prover, the verifier and the
   attester; a party's part in one session of one subprotocol is its subparty, and the prover's two in a proof are the

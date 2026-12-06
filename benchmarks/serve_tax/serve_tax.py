@@ -4445,7 +4445,7 @@ def profile_features(stock: str) -> list[str]:
 
 def components() -> dict:
     """The components an application names and how each checks its settings: `verity config check`'s
-    (`verity_cli.served_table.MANIFESTS`, each a `verity.config.Component` whose ``params`` checks its
+    (`verity_cli.served_table.MANIFESTS`, each a `verity.build.Component` whose ``params`` checks its
     ``[params."<id>"]``)."""
     cli = str(ROOT / "tools/verity/cli")
     if cli not in sys.path:
@@ -4457,7 +4457,7 @@ def components() -> dict:
 
 def settings_of(name: str, params: dict[str, Any]) -> dict[str, Any] | Exception:
     """Component ``name``'s settings at ``params`` as its own check returns them, its defaults filled; the check's
-    refusal where it refuses them: `verity.config`'s `verity.channel.Refused`, or the ValueError of a protocol's own
+    refusal where it refuses them: `verity.build`'s `verity.channel.Refused`, or the ValueError of a protocol's own
     parameters check (SPOT's `spot_params_of`)."""
     from verity.channel import Refused
 

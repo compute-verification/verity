@@ -6,7 +6,7 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-from verity import config as K
+from verity import build as K
 from verity_cli import run as R
 
 ROOT = Path(__file__).resolve().parents[1]

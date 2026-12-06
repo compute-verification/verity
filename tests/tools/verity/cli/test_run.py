@@ -1,4 +1,4 @@
-"""`verity config` and `verity run` (`verity_cli.run`, `verity.config`): the configuration's refusals by name,
+"""`verity config` and `verity run` (`verity_cli.run`, `verity.build`): the configuration's refusals by name,
 a list of subprotocols that is neither composite's among them and a malformed pin, its hash, which covers the pins and
 is unchanged by stating none, the example reproduced by `config new`, and
 runs of a step-0 table (`step0.py`) for onsite and remote: its entries in this process, and core's SPOT
@@ -18,7 +18,7 @@ from types import SimpleNamespace
 import pytest
 
 from verity.commitments import docket_digest as DD
-from verity import config as K
+from verity import build as K
 from verity.protocol import Channel, Role
 from verity.protocols.run import schemes
 from verity.protocols.accounting.network.verifier import parties as NC

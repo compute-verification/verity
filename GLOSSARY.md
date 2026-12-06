@@ -124,7 +124,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Proof system**: the one system behind every protocol: Flock ZK on the inner prover behind the outer prover, with the auditor's challenger and verifier; a protocol states only its `Spec`. Code: `verity.protocols.proof.spot.verifier.service`.
 - **Property T1** (training): "operands are hard": a matmul structure satisfies T1 with (k, β) relative to θ if every set S of operand words with κ_θ(S) ≤ k has Σ_{u∈S} β(u) ≤ κ_θ(S).
 - **Property T2** (training): "exports are wide": a matmul structure satisfies T2 with β_y if every set A of gates has κ(A → E(A)) ≥ β_y·|E(A)|.
-- **Protocol**, **subprotocol**: each party's algorithm with the channels between them, or its subprotocols, each a protocol the public parameters enable; `compile` returns it from them, and none is on top. Code: `verity.protocol.ProtocolDef`, `verity.config.compile`.
+- **Protocol**, **subprotocol**: each party's algorithm with the channels between them, or its subprotocols, each a protocol the public parameters enable; `compile` returns it from them, and none is on top. Code: `verity.protocol.ProtocolDef`, `verity.build.compile`.
 - **Protocol soundness**: a configuration's guarantee that when the verifier accepts, the monitoring period's claims hold except with probability δ. Code: `Verity.Soundness`.
 - **Proving**: proof generation, whose cost is proving overhead.
 - **Pure move** (landing): a change that only renames paths, certified by `move_check`; its PR lands on its ready mark alone once certified (`tools/move/README.md`).

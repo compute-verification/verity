@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from verity import config as K
+from verity import build as K
 from verity.channel import Refused
 from verity.protocols.run import schemes
 from verity.protocols.accounting.scheme import Launch

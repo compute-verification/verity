@@ -34,7 +34,7 @@ from typing import Any
 from verity import hooks as H
 from verity.protocols.accounting.compute.pouw.prover import serving, workload
 from verity.protocols.accounting.compute.pouw.prover.schemes import runs_on
-from verity.config import COMPOSITES
+from verity.build import COMPOSITES
 from verity.protocol import VERIFIER
 from verity.protocols.accounting.scheme import (Block, Charge, Executable, Lacks, Launch, LaunchRefused, Order,
                                                              Scheme, Term, register)

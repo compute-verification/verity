@@ -1,6 +1,6 @@
 # Applications
 
-An application is one file: a configuration (`verity/config/v0`, `verity.config`) that `verity run` reads. An application
+An application is one file: a configuration (`verity/config/v0`, `verity.build`) that `verity run` reads. An application
 holds no code and is never tuned; the table it runs from is `tools/verity/cli/verity_cli/served_table.py`, which holds no
 copy of it, and `tools/verity/cli/verity_cli/configurations.toml` holds each file's hash. `verity run NAME` runs `applications/NAME.toml`. Each file's machines are
 names the deploy bindings bind (`tools/verity/cli/README.md`): `prover-node` holds the developer's subparties (the inner

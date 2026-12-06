@@ -24,7 +24,7 @@ session's proofs granted (R7's domains and outputs, R6's previous) and that remo
 finds a window on the window's own registration stray. `product IDS serve` over each composite's subprotocols, the
 composite `verity run`'s verifier runs, is held to the same reference, and `product IDS id` names remote and onsite for
 their subprotocols and refuses every other set: the same two composites a configuration may list
-(`verity.config.COMPOSITES`). Onsite's development composite with the wipe's count held (`onsite-counted serve`) is held
+(`verity.build.COMPOSITES`). Onsite's development composite with the wipe's count held (`onsite-counted serve`) is held
 to the same reference with the count over the wipe's span and the counted wipe in its subprotocols
 (`test_onsite_counted_refusals_agree`); its wipe's ties are `test_wipe_count_ties.py`'s."""
 
@@ -51,7 +51,7 @@ import verity_difftest as D
 from verity_difftest import canonical
 from verity_difftest import settings as opt
 
-from verity import config as K
+from verity import build as K
 from verity.protocols.proof.spot.verifier import parties as SPP
 from verity.circuits.types import Array, Value
 from verity.commitments import domains as DM
@@ -1083,7 +1083,7 @@ def test_onsite_refuses_p2_named_as_the_generic_bandwidth_audit(onsite_server, r
 
 def test_product_names_only_the_composites():
     """`product IDS id` is each composite over its subprotocols, in any order (onsite, and remote v1 with Pearl+'s
-    run), exactly the configuration's composites (`verity.config.COMPOSITES`, by the ids `SUBPROTOCOLS`
+    run), exactly the configuration's composites (`verity.build.COMPOSITES`, by the ids `SUBPROTOCOLS`
     gives their names), and refuses every other set of their subprotocols, H1's development composite's and onsite's
     with PoUW's period as its work among them, and the wipe (exit 64), and remote's plain sibling by name."""
     exe = D.build(ONSITE_PACKAGE, "product")

@@ -462,7 +462,7 @@
       ],
       "linear": "MEM",
       "owns": [
-        "verity/config.py",
+        "verity/build.py",
         "security/Definitions/Pous/",
         "security/Proofs/Pous/",
         "calibration/bandwidth/",

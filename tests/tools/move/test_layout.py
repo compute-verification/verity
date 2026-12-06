@@ -1074,9 +1074,9 @@ new = { verity = "verity" }
 
 [modules]
 "lib.commit" = "verity.commit"
-"lib.core.claims" = "verity.config.claims"
+"lib.core.claims" = "verity.build.claims"
 "lib.core.proto" = "verity.protocols.proto"
-"lib.core.wire" = "verity.config.wire"
+"lib.core.wire" = "verity.build.wire"
 """
 
 

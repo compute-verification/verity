@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 import pytest
-from verity import config as K
+from verity import build as K
 from verity.channel import Refused
 from verity_cli import run as R
 from verity_cli import served_table as T

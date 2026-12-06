@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from verity import config as K
+from verity import build as K
 from verity.channel import Refused
 from verity.protocols.run import schemes
 from verity.protocols.accounting import scheme as S

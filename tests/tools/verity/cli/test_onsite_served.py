@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from verity import config as K
+from verity import build as K
 from verity_vllm.inputs import serves
 from verity.commitments.crypto import lms
 from verity.protocol import Channel, Start
