@@ -111,7 +111,7 @@ inputs = ["tests/verity/circuits/stand_in.py", "library/datasets/input_datasets"
           "verity/protocols/proof/spot/verifier/lean/lakefile.toml", "verity/protocols/run/verifier/live_challenger",
           # `verity_difftest`, through which the verifiers these tests run speak to their Lean executables
           "tools/difftest/python/verity_difftest",
-          "benchmarks/spot_proved/stage.py", "benchmarks/served_units/stage.py",
+          "benchmarks/spot_proved/stage.py", "benchmarks/served_units/stage.py", "benchmarks/served_units/settings.py",
           "tools/verity/circuit_check/src/circuit_check/__init__.py", "tools/verity/circuit_check/src/circuit_check/cache.py",
           "tools/verity/circuit_check/src/circuit_check/entries.py", "tools/verity/circuit_check/src/circuit_check/targets.py",
           "benchmarks/one_stage/interfaces/verity_e2e_demo",
