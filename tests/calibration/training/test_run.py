@@ -999,27 +999,28 @@ def test_a_job_whose_routes_process_ends_as_it_takes_the_trace_writes_its_record
     assert sorted(p.name for p in out.iterdir()) == ["e", "run.json"]
 
 
-def test_a_job_on_a_cpu_limits_onednn_in_each_of_its_processes_before_inside_or_outside_is_entered(
+def test_a_job_on_a_cpu_limits_onednn_and_mkl_in_each_of_its_processes_before_inside_or_outside_is_entered(
         ran, tmp_path, monkeypatch):
-    """The record of a job on a CPU names the limit its route's process set. Each of the job's processes sets it
+    """The record of a job on a CPU names the limits its route's process set. Each of the job's processes sets them
     itself, over whatever it was started with, before `inside` or `outside` is entered, and changes nothing else of
     its environment; on a GPU neither changes anything, and the record's field is null."""
-    name, limit = run.CPU_ISA
-    assert (name, limit) == ("ONEDNN_MAX_CPU_ISA", "AVX512_CORE_BF16") and ran[0]["cpu_isa"] == {name: limit}
+    limits = dict(run.CPU_ISA)
+    assert limits == {"ONEDNN_MAX_CPU_ISA": "AVX512_CORE_BF16", "MKL_ENABLE_INSTRUCTIONS": "AVX512"} == ran[0]["cpu_isa"]
     entered = []
     monkeypatch.setattr(run, "inside", lambda a: entered.append((a.cpu_isa, dict(os.environ))) or 0)
     monkeypatch.setattr(run, "outside", lambda a, argv: entered.append((a.cpu_isa, dict(os.environ))) or 0)
     job = ["--config", tmp_path / "a.toml", "--seed", 0, "--split", "search", "--out", tmp_path / "out"]
     for device, started_with in [("cpu", None), ("cpu", "ALL"), ("cuda", None), ("cuda:1", "ALL")]:
         for process in ([], ["--inside", tmp_path]):
-            if started_with is None:
-                monkeypatch.delenv(name, raising=False)
-            else:
-                monkeypatch.setenv(name, started_with)
+            for name in limits:
+                if started_with is None:
+                    monkeypatch.delenv(name, raising=False)
+                else:
+                    monkeypatch.setenv(name, started_with)
             before = dict(os.environ)
             assert run.main([*job, "--device", device, *process]) == 0
             said, held = entered.pop()
-            assert (said, held) == (({name: limit}, before | {name: limit}) if device == "cpu" else (None, before))
+            assert (said, held) == ((limits, before | limits) if device == "cpu" else (None, before))
 
 
 def test_each_of_a_jobs_processes_holds_its_thread_count_before_inside_or_outside_is_entered(tmp_path, monkeypatch):
@@ -1101,6 +1102,7 @@ import os, sys
 if sys.argv[1:3] != ["-m", "training_slowdown.run"]:
     os.execv({python!r}, [{python!r}, *sys.argv[1:]])
 os.environ.pop("ONEDNN_MAX_CPU_ISA", None)
+os.environ.pop("MKL_ENABLE_INSTRUCTIONS", None)
 os.environ["ONEDNN_VERBOSE"] = "1"
 from training_slowdown import run
 
@@ -1123,7 +1125,7 @@ def test_no_product_of_a_jobs_route_on_a_cpu_is_computed_by_an_amx_kernel(tmp_pa
     dials = {"trainable": "blocks.0.*,norm", "opt": "muon", "lr": 1e-2, "weight_decay": 0.05}
     rec, _, _, _ = run_job(tmp_path / "job", dials=dials)
     log = [line for line in capfd.readouterr().out.splitlines() if line.startswith("onednn_verbose")]
-    assert rec["invalid"] == [] and rec["cpu_isa"] == {"ONEDNN_MAX_CPU_ISA": "AVX512_CORE_BF16"}
+    assert rec["invalid"] == [] and rec["cpu_isa"] == dict(run.CPU_ISA)
     assert not [line for line in log if "amx" in line.lower()]
     if "amx_bf16" in Path("/proc/cpuinfo").read_text():
         bf16 = [line.split(",")[6] for line in log if ",exec,cpu,matmul," in line and "src:bf16" in line]

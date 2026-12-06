@@ -166,7 +166,7 @@ them finish about when the longest of them does (`serial_slots`, from each suite
 suite runs in one process. Each test process's thread pools (OpenMP, so torch's, MKL, OpenBLAS, numexpr) get the CPUs divided by
 `--jobs` (`threads_per_process`) unless the environment already sets them: sized to the whole node, every xdist worker of every
 lane would run a thread per core, and the node's load would reach several times its cores. Each test process also starts with
-oneDNN held off AMX (`ONEDNN_ISA`), unless the environment already names that variable.
+oneDNN and MKL held off AMX (`ONEDNN_ISA`, `MKL_ISA`), unless the environment already names that variable.
 
 Each suite's verdict is its real one: a failed test fails its suite here wherever else it is red. Whether a failure may stay red
 is drive's policy (`research.policy`, tools/check/policy.toml's allowances), judged where drive and the quick tier read
@@ -385,6 +385,9 @@ THREAD_VARS = ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NU
 #: the process's first primitive, so it is in the environment the process starts with, where no import order can miss it.
 #: `research run` gives every job the same (research.result's ONEDNN_ISA).
 ONEDNN_ISA = ("ONEDNN_MAX_CPU_ISA", "AVX512_CORE_BF16")
+#: and so is its MKL, which torch's CPU bf16 attention and batched products reach and oneDNN's limit does not hold: under
+#: either limit alone a preempted bf16 result still varies. MKL reads the variable at its first call (research.result's MKL_ISA).
+MKL_ISA = ("MKL_ENABLE_INSTRUCTIONS", "AVX512")
 
 
 def threads_per_process(jobs: int) -> int:
@@ -2341,6 +2344,7 @@ def run(suite: Suite, allowed: list[str], args: list[str], logs: Path, workers: 
     for var in THREAD_VARS if threads > 0 else ():
         env.setdefault(var, str(threads))
     env.setdefault(*ONEDNN_ISA)
+    env.setdefault(*MKL_ISA)
     env.update(VERITY_SUITE_ROOT=str(ROOT), VERITY_SUITE_ALLOW=json.dumps(allowed), VERITY_SUITE_DENY=json.dumps(dropped(suite, allowed)),
                VERITY_SUITE_REPORT=str(report),
                VERITY_SUITE_WATCH=json.dumps(list(watch)), VERITY_SUITE_MARKDOWN="1" if markdown(suite) else "0",

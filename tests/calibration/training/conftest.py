@@ -6,9 +6,11 @@ import torch.nn.functional as F
 from torch import nn
 
 #: oneDNN's AMX kernels return a wrong bf16 product now and then when the process is preempted on a virtual CPU, on one
-#: thread or several: two calls of one Newton-Schulz on one input differ, by a NaN as often as not. Below AMX the
-#: product is the same every time. oneDNN reads this limit at its first product, so it is set before any test's.
+#: thread or several: two calls of one Newton-Schulz on one input differ, by a NaN as often as not. MKL's do the same
+#: to the batched products attention is made of. Below AMX each is the same every time. Each library reads its limit
+#: at its first product, so both are set before any test's.
 os.environ["ONEDNN_MAX_CPU_ISA"] = "AVX512_CORE_BF16"
+os.environ["MKL_ENABLE_INSTRUCTIONS"] = "AVX512"
 
 VOCAB, D, HEADS = 32, 16, 2
 #: the 45M start's shape, as a start's record states it

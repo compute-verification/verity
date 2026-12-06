@@ -361,6 +361,14 @@ def test_a_job_keeps_one_state_and_continues_only_its_own(tmp_path, stopped):
     refused(json.dumps(other | {"record": other["record"] | {"threads": 3}}),
             "its record states 3 CPU threads and this job holds 1, and what a job trains on a CPU follows its thread "
             "count: start the job with `--threads 3` to continue it. Remove")
+    held = json.dumps(other | {"record": other["record"] | {"cpu_isa": dict(run.CPU_ISA)}})
+    manifest.write_text(held)
+    assert state.load(0, "final")["record"]["cpu_isa"] == dict(run.CPU_ISA)
+    manifest.write_text(whole)
+    refused(json.dumps(other | {"record": other["record"] | {"cpu_isa": dict(run.CPU_ISA[:1])}}),
+            "its record states the CPU instruction limits .'ONEDNN_MAX_CPU_ISA': 'AVX512_CORE_BF16'. and this job holds "
+            ".'ONEDNN_MAX_CPU_ISA': 'AVX512_CORE_BF16', 'MKL_ENABLE_INSTRUCTIONS': 'AVX512'., and what a job trains on a "
+            "CPU follows them. Remove")
     uncounted = {k: v for k, v in other["record"].items() if k != "threads"}
     manifest.write_text(json.dumps(other | {"record": uncounted}))
     assert state.load(0, "final")["record"] == uncounted
@@ -445,6 +453,10 @@ def test_a_segment_that_names_another_job_than_the_kept_record_is_refused(stoppe
             run.joined(first, rest | over)
     before = {k: v for k, v in first.items() if k != "threads"}
     assert run.joined(before, rest | {"threads": 3})["threads"] == 3
+    both, one = dict(run.CPU_ISA), dict(run.CPU_ISA[:1])
+    with pytest.raises(SystemExit, match="the kept record's CPU instruction limits is .* no record is written"):
+        run.joined(first | {"cpu_isa": one}, rest | {"cpu_isa": both})
+    assert run.joined(first, rest | {"cpu_isa": both})["cpu_isa"] == both
 
 
 @pytest.fixture(scope="module")
