@@ -175,7 +175,9 @@ def wired_population_program(templates: Sequence[tuple[SpecializedDefinition, in
     mark) where the record's ``registered["supplied"]`` names it; a table read's,
     ``<param>/<root or domain>``; an opening's port, ``<table>/<port>`` over the units of that table's openings in the
     record's order, each opening's after the one before; any other row, the
-    population's own ``<j>.<port>``. The registered values are the first parameters, in order, the rest sorted by name. A
+    population's own ``<j>.<port>``. The registered values are the first parameters, in order and bound at registration
+    (`Program`'s ``registered``: a port that reads one names it, and only a registered input node is read under a value's
+    name), the rest sorted by name. A
     read into a row of narrower leaves reads its root parameter's leaves recut (`refs.recut`). The Program's
     ``annotations["free"]`` are the rows no wire, read, table read, opening or ingress fills, as the record's ``free``
     entries state rows. ``record`` is the
@@ -351,7 +353,7 @@ def wired_population_program(templates: Sequence[tuple[SpecializedDefinition, in
     free_rows = [{"reader": t, "port": p, "at": at, "units": n, **({} if rows == (0, cut(index[t], p)) else {"cut": list(rows)})}
                  for t, p, at, n, rows in free]
     supplied = {v: m for v, m in (reg.get("supplied") or {}).items() if v in dict(params)}
-    return (Program(bind(defn, **named), annotations={"free": free_rows}, supplied=supplied),
+    return (Program(bind(defn, **named), annotations={"free": free_rows}, registered=tuple(values), supplied=supplied),
             template_instances_query([t for t, _ in templates]))
 
 

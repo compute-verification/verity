@@ -114,7 +114,8 @@ def _kept_prover(out: Path) -> list[str]:
 def _window(d: Path, own: str | None = None) -> Path:
     """The window (module docstring) written to ``d``. ``own``: the K = 128 proof block reads
     its ``sw`` from a value of that name the Program takes, registered afresh under the run root as one 32-bit word, the
-    width it is read at."""
+    width it is read at, and the window is in the run-inputs form (`IF.Circuit`'s ``run_inputs``), the one whose
+    positions give a registered input node its rows (`Flock.OneCircuit.pos`)."""
     rng = np.random.default_rng(0)
     data = []
     for k in KS:
@@ -124,7 +125,7 @@ def _window(d: Path, own: str | None = None) -> Path:
     reg = None if own is None else IF.Registered({own: 2}, reads=(
         IF.Read(descriptor_id(TEMPLATES[0]), "sw", own, 0, (1,), 0, (0,)),), values=(own,),
         formats={own: {"row_schema": REG.SCHEMA_V2, "word_bits": 32}})
-    circuit = IF.Circuit("two-members", tuple((t, 1) for t in TEMPLATES), registered=reg)
+    circuit = IF.Circuit("two-members", tuple((t, 1) for t in TEMPLATES), registered=reg, run_inputs=own is not None)
     values = {} if own is None else {own: RV.Registered.commit(program_digest(circuit.program()[0]), own,
                                                                 [data[0][3].view(np.uint32).tolist()], word_bits=32,
                                                                 schema=REG.SCHEMA_V2, window=RUN)}
@@ -322,32 +323,18 @@ def test_two_members_sessions_close_on_the_windows_challenger_session_and_v2_acc
     assert M.case_check(other) == ("reject", M.run_reason(None, why)) == ("reject", f"proofs: {why}")
 
 
-#: The refusal the afresh audit meets on this branch, by a line of the audit's own words, which fails closed: since a
-#: registered value is leafed once, in its registration's tree, the docket gives the member no root at the port that
-#: reads it, and the members check still asks one of every port the header names.
-AFRESH_REFUSALS = ("port sw has no tree under the member",)
-
-
-class AfreshRefused(Exception):
-    """The afresh audit refused with exactly the refusals `AFRESH_REFUSALS` names."""
-
-
-@pytest.mark.xfail(strict=True, raises=AfreshRefused,
-                   reason="the members check's header rule for a port that reads a registered value; any other "
-                   "failure, or the refusal gone, fails this test")
-def test_a_value_the_program_takes_registered_afresh_is_refused_only_by_the_members_header_rule(tmp_path, binaries):
+def test_a_value_the_program_takes_registered_afresh_passes_the_audit(tmp_path, binaries):
     """No other test runs a value the Program takes, registered afresh under the run root with no earlier record (no
-    ``--tie``), through the stream's registration, the prover and the Lean verifier's registered reads. The audit
-    refuses it at the members check's header rule alone (`OneStageZk.UNWIRED_WHY`); past that rule it is to pass."""
+    ``--tie``), through the stream's registration, the prover and the Lean verifier's registered reads. The value is a
+    registered input node of C (`wired_population_program`), so each member's verifier reads its ports under a
+    registered file, the member that reads no value too."""
     window = _window(tmp_path / "window", own=STATE)
     rec = json.loads((window / "registration.json").read_text())
     (entry,) = rec["registered"]
     rc, row, _out, said = _audit(tmp_path, window, binaries, "--deployed-key")
-    if not (rc == 0 and row.get("ok") is True) and all(line in said for line in AFRESH_REFUSALS):
-        raise AfreshRefused(said)
     assert rc == 0 and row.get("ok") is True, said
-    assert row["audit"]["accepted"] is True, row["audit"]
-    assert row["registered"]["own"] == {STATE: entry} and row["registered"]["members"] == 1, row["registered"]
+    assert row["audit"]["accepted"] is True and row["audit"]["registered_reads"] is True, row["audit"]
+    assert row["registered"]["own"] == {STATE: entry} and row["registered"]["members"] == len(TEMPLATES), row["registered"]
     assert row["leak"]["untied"] == [STATE] and "tie" not in row, row["leak"]
 
 

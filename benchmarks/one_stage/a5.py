@@ -198,7 +198,7 @@ from verity.protocols.proof.spot.prover.audit import local_challenger as LC  # n
 from verity.protocols.proof.spot.verifier.one_stage import member_trees as MT  # noqa: E402
 import r2_population as R2  # noqa: E402
 from verity.circuits.codec import canonical_json, definition_digest, descriptor_chunks, encode_program  # noqa: E402
-from verity.circuits.program import Program  # noqa: E402
+from verity.circuits.program import REGISTRATION, Program  # noqa: E402
 from verity_flock import circuit as FC  # noqa: E402
 from verity_flock.input_sets import InputSet  # noqa: E402
 from verity_flock.proof_server import ProofServer, ProofServerError, Session, Statement  # noqa: E402
@@ -294,6 +294,15 @@ def program_values(program: Program) -> tuple[tuple[str, int, int], ...]:
     return tuple(tuple(v) for v in program.fn.bindings.get("values", ()))
 
 
+def tied_values(a: argparse.Namespace, program: Program) -> tuple[tuple[str, int, int], ...]:
+    """The values of the window's tie (`tie`'s ``registered``) that ``program`` takes as parameters bound at registration
+    (`wired_population_program`'s, the circuit record's ``values``), ``(name, leaves, width)`` each as `program_values`
+    gives a mixed population's; none without a tie."""
+    named = tie(a).get("registered") or {}
+    return tuple((v, t.n, t.elem.w) for (v, t), b in zip(program.fn.signature()[0], program.bindings)
+                 if b == REGISTRATION and v in named)
+
+
 def stream_of(a: argparse.Namespace, mine: CS.Binding, members: list[dict], want: dict, leaf_layer: str | None,
               coins: Callable[[int], bytes], held: dict | None = None) -> tuple[S.Stream, dict | None]:
     """The rank's `service.Stream` on ``coins`` (the challenger's, a `ChallengerCoins`, or the verifier's own, its
@@ -327,14 +336,16 @@ def stream_of(a: argparse.Namespace, mine: CS.Binding, members: list[dict], want
                     schemas.setdefault(e["value"], e.get(RV.SCHEMA_KEY, RV.SCHEMA))
     strata = [s["template"] for s in D.derive(mine.program, mine.query, mine.law, mine.work_table).get("strata") or ()]
     taken = program_values(mine.program)
+    # a wired program is given whole (`program`), so the stream takes no `values`; the Spec names its tied ones all the same
+    named = taken or tied_values(a, mine.program)
     public = [("population", "N, the window's proof units"), *((f"population:{t}", "a template's stratum") for t in strata),
               ("window", "the window's provenance"),
               *([("leaf_layer", "the leaf layer over the public bodies")] if leaf_layer is not None else []),
               *((f"{x}:{p}", "a port's layout") for p in sorted(want) for x in ("leaves", "domain")),
-              *((f"{x}:{v}", "a registered value's layout") for v, _n, w in taken
+              *((f"{x}:{v}", "a registered value's layout") for v, _n, w in named
                 for x in ("leaves", "words", "domain", *(("word_bits",) if w != RV.WORD_BITS else ())))]
     values = tuple(S.Value(p, S.ROOTS, "serve", over=RT.SCHEMA) if p == CS.TABLE_PORT else S.Value(p, schemas[p], "serve")
-                   for p in sorted(want)) + tuple(S.Value(v, None, "serve", registered=True) for v, _n, _w in taken)
+                   for p in sorted(want)) + tuple(S.Value(v, None, "serve", registered=True) for v, _n, _w in named)
     spec = S.Spec(values, S.SamplingDesign(a.rule),
                   S.Check(digests[0] if one else digests, mine.query, proof_deadline=(a.session_timeout + 3600) * len(members)),
                   tuple(S.Public(item, "structure", why) for item, why in public), bytes.fromhex(a.window_root))
@@ -1166,12 +1177,11 @@ def audit(a: argparse.Namespace, sets: dict, out: Path, mine: CS.Binding, served
             # the header against the member's slice of the docket: the per-member form's rule, in its one Python
             # at the reads the verifier opens a shared output tree at (`rows.own_reads`'s `rows.out_value`)
             opened = {(p, mine.tree(m, p)) for p, _ in m.outs if mine.tree(m, p) != m.port(p)}
-            # and at the run input nodes' trees its registered file reads (`interface.registered_file`'s run inputs), as
-            # Lean's members check reads them off that file (`Member.reads`)
-            opened |= {(p, e["value"]) for p, e in ((registered or {}).get(m.key) or {}).get("ports", {}).items()
-                       if REG.is_fresh_value(e.get("value"))}
+            # and at what its registered file reads (`interface.registered_file`: the run input nodes' trees and the
+            # registered values), as Lean's members check reads them off that file (`Member.reads`, `Member.held`)
+            reads, held = MB.registered_reads((registered or {}).get(m.key))
             why = form if isinstance(form, str) else MB.population_why([[m.base, m.base + m.n]], form[0], header, form[1][m.key],
-                                                                        opened)
+                                                                        opened | reads, held)
             ok = {"pin": header.get("circuit_sha512") == made["pin"],
                   "partition": meta.get("partition") == {"rule": P.FORMAT, "digest": pd},
                   "program": meta.get("program_sha512") == part["program"],
