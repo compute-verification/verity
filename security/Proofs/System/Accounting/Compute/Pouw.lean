@@ -15,9 +15,9 @@ least the certificate, is in `WorkAtLeast` at the certificate.
 
 @[expose] public section
 
-namespace Slowdown.SecurityProofs
+namespace Verity.SecurityProofs
 
-open Verity ResourceAccounting Slowdown.Security
+open Verity ResourceAccounting Verity.Security
 
 universe v
 
@@ -32,4 +32,4 @@ theorem PouwWorkRun : Guarantees.PouwWorkRun := by
       (ResourceAccounting.SecurityProofs.PearlCStopEndToEndPerRun Q R S CM hnn prot D g δ hg hG U hU w κ hκ hw q hq
         A hA t εs hεs))))
 
-end Slowdown.SecurityProofs
+end Verity.SecurityProofs

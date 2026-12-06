@@ -43,7 +43,7 @@ path: `research msg owners PATH`.
 | `Flock` | The vocabulary Flock's guarantees are stated in, extracted from `Proofs/Flock` |
 | `Hash` | Messages, digests and collisions; frame-v3 trees; the served row leaf; the keyed leaf |
 | `InferenceOnly` | The inference-only policy: `Complies c k`, `CompliesRate c α` |
-| `Model` | Security as sets of computations: the argument, the feasible, admissible and prohibited sets, and the bound ([`DESIGN.md`](DESIGN.md)) |
+| `Model` | Security as sets of computations: the argument, the feasible, enforced and prohibited sets, and the bound ([`DESIGN.md`](DESIGN.md)) |
 | `Pous` | PoUS: its game, its models and the requirement `Pous.Meets` |
 | `Pouw` | PoUW's protocol: the definitions its statements read |
 | `Spot` | Populations: proof blocks over committed value slots, their dataflow, cones and egress |

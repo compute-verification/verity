@@ -2715,14 +2715,6 @@
    "issue": "PRF-460",
    "due": "2026-11-30"
   },
-  "Slowdown.Security.H": {
-   "owner": "@compute-research",
-   "digest": "5e72835d86a061bbfe1868855d81df8a2f3d51bcd6cf4654c142923d4506efd0",
-   "issue": "LEAN-186",
-   "due": "2026-12-11",
-   "waits": "ResourceAccounting.SecurityProofs.Actual.ServerBlocksAt",
-   "why": "The feasible computations: at a location's memory, ServerBlocksAt's read bound for a window waits on the memory clause, that the location's state at the window's start is within its memory; that a machine's computation is feasible is the hardware model's claim, which no listed guarantee takes."
-  },
   "SpotFlock.AddressesConnected": {
    "owner": "@proofs",
    "digest": "938986b5fbb10ed3bca096bd4f957e4039c2de248e253e7fedf1770a7c48f2d9",
@@ -2832,6 +2824,14 @@
    "digest": "fc9c27f6b515269a534db24de7a87f75098fafa169fc6f776da227aa6abaa5db",
    "issue": "PRF-460",
    "due": "2026-11-30"
+  },
+  "Verity.Security.H": {
+   "owner": "@compute-research",
+   "digest": "5e72835d86a061bbfe1868855d81df8a2f3d51bcd6cf4654c142923d4506efd0",
+   "issue": "LEAN-186",
+   "due": "2026-12-11",
+   "waits": "ResourceAccounting.SecurityProofs.Actual.ServerBlocksAt",
+   "why": "The feasible computations: at a location's memory, ServerBlocksAt's read bound for a window waits on the memory clause, that the location's state at the window's start is within its memory; that a machine's computation is feasible is the hardware model's claim, which no listed guarantee takes."
   },
   "Verity.Vocab.BandwidthAuditSound": {
    "owner": "@memory-accounting",

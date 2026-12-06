@@ -46,9 +46,9 @@ def RegisteredCircuit.bits (d : RegisteredCircuit) : RegisteredCircuit :=
 
 end Verity
 
-namespace Slowdown.SecurityProofs
+namespace Verity.SecurityProofs
 
-open Verity Slowdown.Security ResourceAccounting Finset
+open Verity Verity.Security ResourceAccounting Finset
 
 /-- The registered compiler's inference blocks, at most `n` and a `(c, k)`-partition, pass the check. -/
 theorem compliesNested_of_blocks {c k n : ℕ} {d : RegisteredCircuit} (hn : d.n ≤ n) (h : d.𝓘.IsCK d c k) :
@@ -171,4 +171,4 @@ theorem PolicySound : Guarantees.PolicySound := by
   exact Layer.soundOver_of_subset I [proofs] _ fun a ha M hM =>
     PolicyInference F c k n B (declared a) M ha (h a (hM proofs List.mem_cons_self))
 
-end Slowdown.SecurityProofs
+end Verity.SecurityProofs

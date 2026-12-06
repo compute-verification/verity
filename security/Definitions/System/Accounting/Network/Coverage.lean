@@ -48,7 +48,7 @@ def Mediated : Prop := ∀ k ∈ S.links, S.Boundary k → k.unmediated = none
 
 end Verity.Site
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity ResourceAccounting Finset
 
@@ -65,11 +65,11 @@ noncomputable def coverage {L E : Type*} [DecidableEq L] {α : Type} (F : Frame 
     (cert : Finset L) (covered : α → Prop) : Layer α (Computation L E) :=
   ⟨covered, fun _ => EntersAttested F hw cert, 0⟩
 
-end Slowdown.Security
+end Verity.Security
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity ResourceAccounting Slowdown.Security
+open Verity ResourceAccounting Verity.Security
 
 universe v
 
@@ -97,4 +97,4 @@ def CoverageEnters : Prop :=
     (coverage (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors fun _ =>
       Registration.Valid D A Registration.Composite.onsite log ∧ (Site.ofLog log).Mediated).Enforces I
 
-end Slowdown.Guarantees
+end Verity.Guarantees

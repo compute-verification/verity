@@ -37,8 +37,9 @@ Two chains end in `InBlocks`, and `BlocksBounded` is the last step of both. With
 declared blocks are the blocks and the undeclared gates and the declared gates left out the gates in none
 (`InferenceBounded`, with `WorkAccounted` for the undeclared gates). With devices there, each server's window is a
 block: it reads outside the registered inputs at most what its server carries across the cut that opens it and
-what is delivered to it (`ReadsAccounted`), and a server that holds `x_s` bits of the registered inputs carries at
-most its memory less `x_s` outside them (`MemoryAccounted`).
+what is delivered to it (`ReadsAccounted`), a server that holds `x_s` bits of the registered inputs carries at
+most its memory less `x_s` outside them (`MemoryAccounted`), and one that is delivered `x_b` bits of them in a
+window is delivered at most its links' capacity over the window less `x_b` outside them (`LinksAccounted`).
 
 Each chain says what a training circuit needs outside what is accounted for (`Needs`), which is what the argument
 over the resources reads (`Exhausted`). `TrainingNeedsWork`: where the declared circuit is inference blocks, a
@@ -59,7 +60,7 @@ charge for the gates left out, at the same bound (`InferenceBounded_nontrivial_e
 
 @[expose] public section
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity ResourceAccounting Finset Slowdown.Cut
 
@@ -163,11 +164,11 @@ abbrev computation (S : Finset (Fin Toy.C.N)) : Computation Unit Unit :=
 
 end ToyRun
 
-end Slowdown.Security
+end Verity.Security
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity ResourceAccounting Slowdown.Security Slowdown.Cut
+open Verity ResourceAccounting Verity.Security Slowdown.Cut
 
 /-- **Blocks hold few MACs of a training circuit.** A computation all but `U` of whose computed gates are at most
 `n` blocks, each reading at most `k` gates outside the registered inputs, with every gate reading at most `f`, is
@@ -258,6 +259,17 @@ def MemoryAccounted : Prop :=
     F.On hw → ∀ M : Computation L E, M ∈ HeldWithin hw → M ∈ RegisteredHeldAtLeast F i j x_s →
       M ∈ CarriedAtMost F i j (hw.M (F.server i) - x_s)
 
+/-- **The registered inputs delivered bound what else is delivered to a server.** On a hardware `hw`, a computation
+within the links to whose server `i` they deliver at least `x_b` bits of the registered inputs in window `j` is
+delivered at most `linkCapacity hw.ends hw.β (F.server i) * F.len j - x_b` bits outside them in it: what the
+capacity of the links across the server's boundary, over the window's ticks, leaves beside them. -/
+def LinksAccounted : Prop :=
+  ∀ {L : Type*} {E : Type} [Fintype E] [DecidableEq L] (F : Frame L) (hw : Hardware L E) (i : Fin F.n)
+    (j : Fin F.cuts.J) (x_b : ℕ) (M : Computation L E), M ∈ DeliveredWithin hw →
+    M ∈ RegisteredDeliveredAtLeast F i j x_b →
+      M ∈ (F.delivered i j).OutsideAtMost Computation.registered
+        (linkCapacity hw.ends hw.β (F.server i) * F.len j - x_b)
+
 /-- **What a server carries in and what is delivered to it bound what its windows read.** A computation within the
 latencies of `hw`, every gate holding one bit, whose servers carry at most `s` bits outside the registered inputs
 across each cut and are delivered at most `y` bits outside them in each window, has the windows as its blocks:
@@ -283,4 +295,4 @@ def ReadsAccountedBut : Prop :=
       (∀ i j, (i, j) ∈ bad → (M.window F i j).card ≤ W) →
       M ∈ InBlocks F (s + y) (F.n * F.cuts.J) (bad.card * W)
 
-end Slowdown.Guarantees
+end Verity.Guarantees

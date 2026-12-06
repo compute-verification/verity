@@ -24,7 +24,7 @@ on the proof layer (`policy`), sound on it with no error (`PolicySound`).
 
 @[expose] public section
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity ResourceAccounting Finset
 
@@ -60,11 +60,11 @@ declared gates are inference blocks but for `B c` of them. -/
 def policy (c k n B : ℕ) {α : Type} (declared : α → RegisteredCircuit) : Layer α (Computation L E) :=
   ⟨fun a => CompliesNested c k n (declared a), fun _ => Inference F c k n (B * c), 0⟩
 
-end Slowdown.Security
+end Verity.Security
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity Slowdown.Security
+open Verity Verity.Security
 
 universe v
 
@@ -86,4 +86,4 @@ def PolicySound : Prop :=
     (c k n B : ℕ) (declared : α → RegisteredCircuit) (proofs : Layer α (Computation L E)),
     (∀ a, proofs.enforced a ⊆ DeclaredBut F (declared a) B) → (policy F c k n B declared).SoundOver I [proofs]
 
-end Slowdown.Guarantees
+end Verity.Guarantees

@@ -62,24 +62,33 @@ theorem inner_outer {E : Type*} {ends : E → L × L} {X : Finset L} {e : E} {x 
   unfold inner outer
   rcases he with he | he <;> rw [he] <;> simp [hx, hy]
 
-/-- **Ingress is at most `β_X` a tick**: `in_X([a, b)) ≤ β_X (b − a)`. -/
-theorem ingress_le {E : Type*} [Fintype E] {ends : E → L × L} {β : E → ℕ} {link : Fin A.N → Fin A.N → E}
-    (h : A.Links ends β link) (X : Finset L) (a b : ℕ) :
+/-- Ingress is at most `β_X` a tick wherever every wire between two leaves runs on a link joining them and each way
+each link delivers at most its capacity a tick, whether the wire's source is computed or an input. -/
+theorem ingress_le_of_wires {E : Type*} [Fintype E] {ends : E → L × L} {β : E → ℕ} {link : Fin A.N → Fin A.N → E}
+    (hl : ∀ g, ∀ a ∈ A.reads g, A.x a ≠ A.x g →
+      ends (link g a) = (A.x a, A.x g) ∨ ends (link g a) = (A.x g, A.x a))
+    (hβ : ∀ e y a b, A.width (A.readOn link e y (Set.Ico a b)) ≤ β e * (b - a)) (X : Finset L) (a b : ℕ) :
     A.ingress X (Set.Ico a b) ≤ linkCapacity ends β X * (b - a) := by
   classical
   unfold Placed.ingress linkCapacity
   rw [Finset.sum_mul]
   refine (width_mono A ?_).trans ((width_biUnion_le A _ _).trans
-    (Finset.sum_le_sum fun e _ => h.2 e (inner ends X e) a b))
+    (Finset.sum_le_sum fun e _ => hβ e (inner ends X e) a b))
   intro c hc
   obtain ⟨hc, hcX⟩ := mem_filter.1 hc
   obtain ⟨-, g, hg, hcg⟩ := (mem_into A).1 hc
   obtain ⟨-, hgX, hgt⟩ := (mem_region A).1 hg
   have hne : A.x c ≠ A.x g := fun h' => hcX (h' ▸ hgX)
-  have he := (h.1 g c hcg hne).2
+  have he := hl g c hcg hne
   refine mem_biUnion.2 ⟨link g c, mem_boundary hcX hgX he, ?_⟩
   simp only [Placed.readOn, mem_filter, mem_univ, true_and]
   exact ⟨g, hcg, hne, rfl, (inner_outer hcX hgX he).1.symm, hgt⟩
+
+/-- **Ingress is at most `β_X` a tick**: `in_X([a, b)) ≤ β_X (b − a)`. -/
+theorem ingress_le {E : Type*} [Fintype E] {ends : E → L × L} {β : E → ℕ} {link : Fin A.N → Fin A.N → E}
+    (h : A.Links ends β link) (X : Finset L) (a b : ℕ) :
+    A.ingress X (Set.Ico a b) ≤ linkCapacity ends β X * (b - a) :=
+  ingress_le_of_wires A (fun g a ha hne => (h.1 g a ha hne).2) h.2 X a b
 
 /-- **Egress is at most `β_X` a tick**: `out_X([a, b)) ≤ β_X (b − a)`. -/
 theorem egress_le {E : Type*} [Fintype E] {ends : E → L × L} {β : E → ℕ} {link : Fin A.N → Fin A.N → E}

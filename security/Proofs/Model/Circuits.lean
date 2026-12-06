@@ -24,7 +24,8 @@ are at most their work, the work outside the declared circuit there (`used_work`
 `InferenceBounded` read the other way, at the undeclared gates of `WorkAccounted`.
 
 `MemoryAccounted` is `OutsideBounded` at the bits held and the registered inputs, a server carrying across a cut
-only what it holds there (`carried_le_held`). `TrainingNeedsReads` is `BlocksBounded` read the other way, at the
+only what it holds there (`carried_le_held`), and `LinksAccounted` is it at the bits delivered, their limit the
+links' capacity over the window (`Limits`). `TrainingNeedsReads` is `BlocksBounded` read the other way, at the
 windows as blocks (`ReadsAccounted`). `ReadsAccounted`: the windows are pairwise disjoint
 and hold every computed gate of the developer's circuit; what a window reads there is what it reads in the actual
 circuit (`cut_into`), a gate a bit; and outside the registered inputs that is at most what its server carries
@@ -38,9 +39,9 @@ The witnesses are at the toy matmul run on one leaf, whose circuit is the toy wh
 
 @[expose] public section
 
-namespace Slowdown.SecurityProofs
+namespace Verity.SecurityProofs
 
-open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Finset Slowdown.Security Slowdown.Cut
+open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Finset Verity.Security Slowdown.Cut
 
 /-- A number at most `s + p √N` is at most `((p + √(p² + 4 s)) / 2)²`. -/
 theorem le_of_le_add_mul_sqrt {N s p : ℝ} (hN : 0 ≤ N) (hs : 0 ≤ s) (hp : 0 ≤ p) (h : N ≤ s + p * √N) :
@@ -375,6 +376,12 @@ theorem MemoryAccounted : Guarantees.MemoryAccounted := by
   exact carried_le_held _ _ _ _
     (OutsideBounded (F.held i j) Computation.registered _ x_s ⟨held_atMost hw (hOn i) _ hMem, hx⟩)
 
+theorem LinksAccounted : Guarantees.LinksAccounted := by
+  intro L E _ _ F hw i j x_b M hLinks hx
+  rw [registeredDeliveredAtLeast_eq] at hx
+  exact OutsideBounded (F.delivered i j) Computation.registered _ x_b
+    ⟨(Limits hw (F.server i) (F.cuts.τ j.castSucc) (F.cuts.τ j.succ)).2.2 hLinks, hx⟩
+
 theorem ReadsAccountedBut : Guarantees.ReadsAccountedBut := by
   classical
   intro L E _ F hw s y W bad M hC hB hs hy hW
@@ -537,13 +544,14 @@ theorem training_of_toy {L E : Type*} [DecidableEq L] {F : Frame L} {M : Computa
   unfold TrainingCircuit
   rw [Set.mem_setOf_eq, h]
   refine ⟨Unit, Fin 2, Finset (Fin Toy.C.N), inferInstance, inferInstance, inferInstance, inferInstance, Toy.W, ⊤,
-    Toy.arrays, Toy.edge, ![1, 1], Toy.val, ?_, Cut.SecurityProofs.toy_arrays, Cut.SecurityProofs.toy_values,
-    Cut.SecurityProofs.toy_costs, Cut.SecurityProofs.toy_hardness k, Cut.SecurityProofs.toy_exports 1, ?_, ?_⟩
+    Toy.arrays, Toy.edge, ![1, 1], Toy.val, ?_, Slowdown.Cut.SecurityProofs.toy_arrays,
+    Slowdown.Cut.SecurityProofs.toy_values, Slowdown.Cut.SecurityProofs.toy_costs,
+    Slowdown.Cut.SecurityProofs.toy_hardness k, Slowdown.Cut.SecurityProofs.toy_exports 1, ?_, ?_⟩
   · intro r
     fin_cases r <;> simp
-  · rw [Cut.SecurityProofs.toy_O, Cut.SecurityProofs.toy_N]
+  · rw [Slowdown.Cut.SecurityProofs.toy_O, Slowdown.Cut.SecurityProofs.toy_N]
     norm_num
-  · rw [Cut.SecurityProofs.toy_N]
+  · rw [Slowdown.Cut.SecurityProofs.toy_N]
     norm_num
 
 theorem toyRun_training (S : Finset (Fin Toy.C.N)) {k : ℕ} :
@@ -593,4 +601,4 @@ theorem InferenceBounded_nontrivial_excepted : Guarantees.InferenceBounded_nontr
     (card_le_card (sdiff_subset.trans inter_subset_left)).trans hcard, fun u => u.elim0⟩,
     toyRun_undeclared, toyRun_fanIn _, toyRun_training _⟩
 
-end Slowdown.SecurityProofs
+end Verity.SecurityProofs

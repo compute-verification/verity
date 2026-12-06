@@ -199,7 +199,7 @@ Remote, for each execution block E_j, in five steps:
 
 The monitoring period is accepted when every subprotocol accepts every E_j, under one commitment that binds them all.
 Acceptance alone doesn't require the developer to keep its registered hardware busy: a bound on the slowdown, which holds for
-every admissible run, needs a **utilization policy** in the accounting step, refusing a monitoring period whose
+every run in 𝓗 ∩ 𝓔, needs a **utilization policy** in the accounting step, refusing a monitoring period whose
 credited utilization u is below a public floor u_min. Without it, the bound below holds only for the accepted run's own
 Φ_D.
 
@@ -348,8 +348,8 @@ the inventory, Φ_U/Φ at most a stated share, an assumption about the world, si
 hardware.
 
 **Protocol soundness.** Except on an event of probability at most δ = Σ_p δ_p plus the cryptographic terms, jointly with
-acceptance, the run lies in 𝒜 = 𝓗 ∩ ⋂_p 𝒜_p (`Verity.Soundness`; the subprotocols' guarantees are the table under "The
-guarantees to read first"):
+acceptance, the run lies in 𝓗 ∩ 𝓔, 𝓔 = ⋂_p 𝓔_p the enforced set (`Verity.Soundness`; the subprotocols' guarantees are
+the table under "The guarantees to read first"):
 
 - **SPOT:** F lies in the confidence set M_δ, which bounds the incorrect proof blocks in each size class, and
   with each class's block size the faulty share φ;
@@ -376,8 +376,9 @@ at peak, ζ̄ = ζ_ref/MFU₀.
 
 ### Part 4: so reaching the target takes more fleet-time
 
-The **slowdown** slowdown(𝒢, 𝒜, η) is T_𝒢(η; 𝒜)/T_𝒢(η; 𝓗), T_𝒢(η; ·) the least fleet-time at which some computation in the set
-reaches the target with probability above η, and **fleet-time** elapsed time times Φ, registered and unregistered.
+The **slowdown** slowdown(𝒢, 𝓔, η) is T_𝒢(η; 𝓗 ∩ 𝓔)/T_𝒢(η; 𝓗), T_𝒢(η; ·) the least fleet-time at which some computation
+in the set reaches the target with probability above η, and **fleet-time** elapsed time times Φ, registered and
+unregistered.
 
 **Remote.** A covered successful computation carries a weighted count of at least Ω_* (part 1; with every weight 1, the
 plain count). The good blocks do at most Σ_I q_I (part 2), and the remainder at most Q_rem (part 3). Replacing the sum
@@ -392,13 +393,14 @@ $$ \Omega_* \;\le\; \Big(\frac{q}{c}\,\Phi_D + \bar\zeta\,(\Phi - \Phi_D)\Big)\,
 
 The denominator is measured: C_ref is the fleet-time at which the reference training algorithm reaches the target with
 probability above η, which takes a seed sweep, not one run. It stands in for T_𝒢(η; 𝓗), which it bounds from above,
-so the bound is relative to that reference. If f is bounded uniformly over 𝒜 (the utilization policy bounds it),
+so the bound is relative to that reference. If f is bounded uniformly over 𝓗 ∩ 𝓔 (the utilization policy bounds
+it),
 
 $$ \mathrm{slowdown} \;\ge\; \frac{\Omega_*}{C_{\mathrm{ref}}\,\big[\bar\zeta\,f + (q/c)\,(1 - f)\big]}, $$
 
 and the bound holds except with probability η + δ: an accepted run reaches the target in less fleet-time only if it
 lacks the covered structure, which coverage allows below T_max with probability at most η,
-or lies outside 𝒜, which protocol soundness allows with probability at most δ
+or lies outside 𝓗 ∩ 𝓔, which protocol soundness allows with probability at most δ
 (part 3). Let Ω_ref be the reference's count in the same convention and ζ_ref = Ω_ref/C_ref. Under the required-count
 floor Ω_* ≥ Ω_ref/α,
 
@@ -451,13 +453,13 @@ None of these is assumed silently; each would restate the conclusion:
 | SPOT | `Flock.Guarantees.SampledKSLiveV3`, `Claims.Sampling.RelS` | Proved; the step from F ∈ M_δ to the credit-weighted φ is open |
 | PoUW | `ResourceAccounting.Guarantees.Compose.CircuitCredit` | Proved; nothing derives Φ_D from it, or shows each credited gate distinct |
 | The inference-only policy | `InferenceOnlyVerifier.Properties.SecurityProofs.DescWitnesses`, `InferenceOnly.CompliesRate`, `InferenceOnly.Complies` | Proved at its rate, with each block within (c, k) on the unrolled check's verdict (the lemma `InferenceOnlyCheck.Properties.SecurityProofs.refines`); the step to a (c, k)-partition of the registered circuit itself is open, and k_F (what incorrect proof blocks inject) and k_a (the advice's share) are unbounded |
-| Onsite's k_S | `Pous.Guarantees.StreamedWipe`, `NetTiming.Guarantees.MonitoringPeriodLeakAccepted` | Proved per wipe and per period; the wipe enforces `OnsiteNoTraining`'s memory set where it is at the machines (`Slowdown.Guarantees.WipeCarried`), and the period's leak is taken to no set |
+| Onsite's k_S | `Pous.Guarantees.StreamedWipe`, `NetTiming.Guarantees.MonitoringPeriodLeakAccepted` | Proved per wipe and per period; the wipe enforces the bound `onsite` reads on what a server carries in where it is at the machines (`Verity.Guarantees.WipeCarried`), and the period's leak is taken to no set |
 | Accounting | the assignment of a run's counted multiplications not yet in Lean | Open |
 | Rate ceiling ζ̄ | not yet in Lean | Open |
 | The floor | not in Lean | Open |
 | Slowdown | not in Lean | Open |
-| The security argument | `Verity.Layer`, `Verity.Guarantees.Composed`, `Verity.Guarantees.Argument` | Proved, not in the lock: each subprotocol is a layer, sound given those beneath it; a stack is sound with the errors added, and what is left is excluded (`Definitions/DESIGN.md`) |
-| An accepted run is no training circuit | `Slowdown.Guarantees.RemoteSecure` (`RemoteRegisteredSecure` of the prover who registers the declared circuit), `Slowdown.Guarantees.OnsiteSecure` (`OnsiteWipeSecure` at the wipe) | Proved, not in the lock, one for each list `run` accepts; each subprotocol's tie to the machines is a named premise, and on site PoUS's audit at a cut at tick 0; witnesses at small runs (`Proofs/System/Run/Witness.lean`) |
+| The security argument | `Verity.Layer`, `Verity.Parameters`, `Verity.Guarantees.Secure` (`Composed`, then `Argument`) | Proved, not in the lock: one statement over every value of the public parameters, which name the enabled subprotocols. Each subprotocol is a layer, sound given those beneath it; a stack is sound with the errors added, and what is left is excluded (`Definitions/DESIGN.md`) |
+| An accepted run is no training circuit | `Verity.Guarantees.RemoteSecure` (`RemoteRegisteredSecure` of the prover who registers the declared circuit), `Verity.Guarantees.OnsiteSecure` (`OnsiteWipeSecure` at the wipe) | Proved, not in the lock: the one statement at the two configurations, `remote` and `onsite`, the two lists `run` accepts; each subprotocol's tie to the machines is a named premise, and on site PoUS's audit at a cut at tick 0; witnesses at small runs (`Proofs/System/Run/Witness.lean`) |
 
 ## Three trees
 

@@ -79,17 +79,29 @@ theorem state_outside {R : Actual.Run L} {X : Finset L} {t M x : ℕ} (hM : R.me
   omega
 
 open Classical in
+/-- `delivered_le` wherever every wire between two leaves runs on a link joining them and each way each link delivers
+at most its capacity a tick, whether the wire's source is computed or an input. -/
+theorem delivered_le_of_wires {E : Type*} [Fintype E] {ends : E → L × L} {β : E → ℕ}
+    {link : Fin A.N → Fin A.N → E}
+    (hl : ∀ g, ∀ a ∈ A.reads g, A.x a ≠ A.x g →
+      ends (link g a) = (A.x a, A.x g) ∨ ends (link g a) = (A.x g, A.x a))
+    (hβ : ∀ e y a b, A.width (A.readOn link e y (Set.Ico a b)) ≤ β e * (b - a)) (X : Finset L) (a b : ℕ) :
+    ∑ t ∈ Finset.Ico a b, A.width ((A.into (A.region X (Set.Ico t (t + 1)))).filter fun g => A.x g ∉ X) ≤
+      linkCapacity ends β X * (b - a) := by
+  refine (sum_le_sum fun t _ => ?_).trans (by rw [sum_const, Nat.card_Ico, smul_eq_mul, Nat.mul_comm])
+  have h4 := ingress_le_of_wires A hl hβ X t (t + 1)
+  unfold Placed.ingress at h4
+  rw [Finset.filter_congr_decidable, Nat.add_sub_cancel_left, Nat.mul_one] at h4
+  exact h4
+
+open Classical in
 /-- **What the links deliver**: under `Links`, over the ticks of `[a, b)` the links deliver at most `β_X (b − a)` bits
 to `X`, a bit counted at each tick `X` reads it. -/
 theorem delivered_le {E : Type*} [Fintype E] {ends : E → L × L} {β : E → ℕ} {link : Fin A.N → Fin A.N → E}
     (h : A.Links ends β link) (X : Finset L) (a b : ℕ) :
     ∑ t ∈ Finset.Ico a b, A.width ((A.into (A.region X (Set.Ico t (t + 1)))).filter fun g => A.x g ∉ X) ≤
-      linkCapacity ends β X * (b - a) := by
-  refine (sum_le_sum fun t _ => ?_).trans (by rw [sum_const, Nat.card_Ico, smul_eq_mul, Nat.mul_comm])
-  have h4 := ingress_le A h X t (t + 1)
-  unfold Placed.ingress at h4
-  rw [Finset.filter_congr_decidable, Nat.add_sub_cancel_left, Nat.mul_one] at h4
-  exact h4
+      linkCapacity ends β X * (b - a) :=
+  delivered_le_of_wires A (fun g a ha hne => (h.1 g a ha hne).2) h.2 X a b
 
 /-- **What a window reads in `G` from outside, by what is delivered**: `A[X, [a, b))` reads from outside `X` at most
 the bits of `G` delivered to `X` over the ticks of `[a, b)`, a bit counted at each tick `X` reads it. -/
@@ -218,17 +230,17 @@ theorem server_link :
   simp [server, Hardware.ofLeaves]
 
 open Classical in
-/-- **Each GPU of a server is a device.** The schedule a computation feasible on the server (`Slowdown.Security.H`)
+/-- **Each GPU of a server is a device.** The schedule a computation feasible on the server (`Verity.Security.H`)
 induces at GPU `i` fits the device with the die's state, the device memory's bits, the memory link's bandwidth and the
 host and switch links as side channels, when each op class runs at most at its rate there. -/
-theorem server_gpu_fits {α : Type} [Fintype α] (M : Slowdown.Security.Computation (Loc n) (Wire n))
-    (hM : M ∈ Slowdown.Security.H (server n die host fabric chip dram ram queue world store bus peer net)) (i : Fin n)
+theorem server_gpu_fits {α : Type} [Fintype α] (M : Verity.Security.Computation (Loc n) (Wire n))
+    (hM : M ∈ Verity.Security.H (server n die host fabric chip dram ram queue world store bus peer net)) (i : Fin n)
     (rate : OpClass → ℕ) (cls : Fin M.run.A.N → Option OpClass) (acct : Fin M.run.A.N → α)
     (hΦ : ∀ o, M.run.A.ComputeRate {{Loc.die i} ∪ {Loc.mem i}} (M.run.A.classPrice cls o) (fun _ => rate o)) :
     (M.run.schedule {Loc.die i} {Loc.mem i} cls acct M.usage.link (Wire.store i, Loc.die i)
       (fun b : Bool => (if b then Wire.bus i else Wire.peer i, Loc.die i))).Fits
       ⟨chip, dram, rate, store, fun b => if b then bus else peer⟩ := by
-  refine fits M.run _ _ _ cls acct _ _ (by convert hΦ) hM.2.2.1 (Set.mem_univ _) (Set.mem_univ _) ?_ ?_ hM.2.2.2 ?_ ?_
+  refine fits M.run _ _ _ cls acct _ _ (by convert hΦ) hM.2.2.1 (Set.mem_univ _) (Set.mem_univ _) ?_ ?_ hM.2.2.2.2 ?_ ?_
   · simp [server, Hardware.ofLeaves]
   · simp [server, Hardware.ofLeaves]
   · simp [server, Hardware.ofLeaves]

@@ -14,10 +14,8 @@ gates it accounts for: the declared circuit's gates (`Computation.declared`), or
 (`Computation.registered`). Three sets of computations are stated in a quantity `q`, each at a number:
 
 * `q.AtMost Y`: the whole computation uses at most `Y`. A limit of the hardware says it, or an attester's count.
-* `q.AtLeast S X`: the gates of the part `S` use at least `X`. A proof of resource use establishes it: `q.audit S`
-  is such a proof as a subprotocol, a verdict and an amount read off the verifier's output, and its security goal
-  is that it enforces the set at the amount (`Layer.Enforces`): the verifier accepts while the part uses less
-  than the amount with probability at most the error.
+* `q.AtLeast S X`: the gates of the part `S` use at least `X`. A proof of resource use is a subprotocol that
+  enforces it at an amount read off the transcript, which the verifier compares with a threshold (`Layer.check`).
 * `q.OutsideAtMost S Z`: the gates outside the part use at most `Z`.
 
 `OutsideBounded`: a computation in the first two is in the third at `Z = Y − X`, for every quantity and part. The
@@ -39,12 +37,14 @@ The hardware's three resources are quantities, each at a location `X` and at tic
 capacity over the ticks. `Frame.work`, `Frame.held`, `Frame.carried` and `Frame.delivered` are they at a window of
 the frame, and the amounts of `Definitions.Model.Amounts` are sets in them.
 
-`Exhausted` is the security argument at these sets, for any resources and any prohibited computations. Each
-resource `k` has a part `S k`, a limit `Y k` and an audit with a threshold `X k`, and the prohibited computations
-are any set that needs more than `Y k − X k` outside the part (`Needs`), among the feasible computations in the
-sets of the deployment's other subprotocols. The limit is the hardware's, or one the others' sets give, an
-attester's count. Then the verifier accepts while the developer's computation is feasible and prohibited with
-probability at most the errors added. Nothing is assumed of the prohibited computations but what they need.
+`Exhausted` is the argument over the resources, a fact about sets, for any resources and any prohibited
+computations. Each resource `k` has a part `S k`, a limit `Y k` and a threshold `X k`, and the prohibited
+computations are any set that needs more than `Y k − X k` outside the part (`Needs`), among the computations
+within the limits. The limit is the hardware's, or one the other subprotocols' sets give, an attester's count.
+Then no computation within the limits whose parts each use the threshold is prohibited. Nothing is assumed of the
+prohibited computations but what they need. It is what a configuration's enabled subprotocols exclude
+(`Parameters.Excludes`) where their sets are proofs of use, and the one statement (`Guarantees.Secure`) takes it
+to the run.
 
 The witnesses are at the run of `Definitions.Model.Witness`. With every gate the declared circuit's it is feasible
 and the declared circuit uses all of the server's work, memory and link (`Exhausted_honest`); with none it is
@@ -53,7 +53,7 @@ feasible and uses the server's work outside the declared circuit (`Exhausted_non
 
 @[expose] public section
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity ResourceAccounting Finset
 
@@ -82,12 +82,6 @@ def AtLeast (S : Part L E) (X : ℕ) : Set (Computation L E) := {M | X ≤ q.use
 
 /-- **The gates outside the part use at most `Z`.** -/
 def OutsideAtMost (S : Part L E) (Z : ℕ) : Set (Computation L E) := {M | q.used M (S M)ᶜ ≤ Z}
-
-/-- **A proof of use** of the quantity by the part `S`, as a subprotocol: at the verifier's output `a` its verdict
-is `verdict a`, and it enforces that the part's gates use at least `amount a`, with error `δ`. -/
-def audit (S : Part L E) {α : Type} (verdict : α → Prop) (amount : α → ℕ) (δ : ℝ≥0∞) :
-    Layer α (Computation L E) :=
-  ⟨verdict, fun a => q.AtLeast S (amount a), δ⟩
 
 /-- **Work** at the location `X` over the ticks `[a, b)`: a computed gate placed in `X` during them uses its price
 (`Usage.π`), and every other gate nothing. -/
@@ -142,11 +136,11 @@ def Needs {L E : Type*} {ι : Type*} (q : ι → Quantity L E) (S : ι → Part 
     (D B : Set (Computation L E)) : Prop :=
   ∀ M ∈ D ∩ B, ∃ k, M ∉ (q k).OutsideAtMost (S k) (Z k)
 
-end Slowdown.Security
+end Verity.Security
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity ResourceAccounting Slowdown.Security Slowdown.Security.Witness
+open Verity ResourceAccounting Verity.Security Verity.Security.Witness
 
 open scoped ENNReal
 
@@ -170,25 +164,15 @@ def Limits : Prop :=
     (X ∈ hw.units → HeldWithin hw ⊆ (Quantity.held X a).AtMost (hw.M X)) ∧
     DeliveredWithin hw ⊆ (Quantity.delivered X a b).AtMost (linkCapacity hw.ends hw.β X * (b - a))
 
-/-- **An accepted run leaves no prohibited computation the resources it needs, outside the errors added.** `I` is
-the run, `H` the feasible computations and `B a` the prohibited ones at the output `a`. `others` is the stack of
-layers beneath the audits, which the protocol is sound for. Each resource `k` is a quantity `q k` with a part
-`S k`: every feasible computation in the others' sets uses at most `Y k` of it, and an audit enforces, with error
-`δ k`, that the part uses at least the amount `amount k a` it reads off the output, which the verifier compares
-with the threshold `X k`. Where the prohibited computations need more than `Y k - X k` outside the parts (`Needs`),
-among the feasible computations in the others' sets, for every prover the verifier accepts while the prover's
-computation is feasible and prohibited with probability at most the errors added. -/
+/-- **No computation within the limits whose parts use the thresholds is prohibited**: the argument over the
+resources, a fact about sets. Each resource `k` is a quantity `q k` with a part `S k`, and every computation of
+`D` uses at most `Y k` of it. Where the prohibited computations `B` need more than `Y k - X k` outside the parts,
+among `D` (`Needs`), no computation of `D` whose parts each use at least `X k` is in `B`. -/
 def Exhausted : Prop :=
-  ∀ {L E : Type*} {α ι : Type} [Fintype ι] (I : Interaction.{_, v} α (Computation L E))
-    (others : List (Layer α (Computation L E))) (q : ι → Quantity L E) (S : ι → Part L E)
-    (verdict : ι → α → Prop) (amount : ι → α → ℕ) (δ : ι → ℝ≥0∞) (Y X : ι → ℕ) (H : Set (Computation L E))
-    (B : α → Set (Computation L E)),
-    (∀ a k, H ∩ (Layer.all others).enforced a ⊆ (q k).AtMost (Y k)) →
-    (Layer.all others).Enforces I →
-    (∀ k, ((q k).audit (S k) (verdict k) (amount k) (δ k)).Enforces I) →
-    (∀ a, Needs q S (fun k => Y k - X k) (H ∩ (Layer.all others).enforced a) (B a)) →
-    ∀ P, Sound (I.run P) (fun a => (∀ p ∈ others, p.verdict a) ∧ ∀ k, verdict k a ∧ X k ≤ amount k a)
-      (fun a => I.circuit P a ∈ H → I.circuit P a ∉ B a) ((others.map (·.error)).sum + ∑ k, δ k)
+  ∀ {L E : Type*} {ι : Type*} (q : ι → Quantity L E) (S : ι → Part L E) (Y X : ι → ℕ)
+    (D B : Set (Computation L E)),
+    (∀ k, D ⊆ (q k).AtMost (Y k)) → Needs q S (fun k => Y k - X k) D B →
+    ∀ M ∈ D, (∀ k, M ∈ (q k).AtLeast (S k) (X k)) → M ∉ B
 
 /-- **`Exhausted`'s premises hold together** at the run with every gate the declared circuit's, on the hardware of
 one unit of work a tick, one bit of memory and one bit a tick of link: the computation is feasible, and over the
@@ -206,4 +190,4 @@ def Exhausted_nontrivial : Prop :=
   trained ∈ H (hw 1 1 1) ∧ trained ∉ (Quantity.work {true} 0 1).AtLeast Computation.declared 1 ∧
     trained ∉ (Quantity.work {true} 0 1).OutsideAtMost Computation.declared (1 - 1)
 
-end Slowdown.Guarantees
+end Verity.Guarantees

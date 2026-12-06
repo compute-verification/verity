@@ -8,7 +8,8 @@ public import Definitions.Pous.Guarantees.StreamedWipe
 # The wipe: what a server carries across it (trusted)
 
 The wipe's set is an upper bound: across the cut that opens a window, its server carries at most `s` bits outside
-the registered inputs (`CarriedAtMost`), which is the memory slot of `OnsiteNoTraining` at that window.
+the registered inputs (`CarriedAtMost`), which is the bound `onsite`'s fact about sets reads on what the server
+carries in at that window.
 
 The wipe's own guarantee (`Pous.Guarantees.StreamedWipe`) is a bound in the wipe game: a prover the challenger
 accepts keeps `q` bits of uniform prior content with probability at most the game's bound and the advantage
@@ -22,7 +23,7 @@ what a server carries by its gates' widths.
 
 @[expose] public section
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity Verity.Game Pous
 
@@ -49,11 +50,11 @@ most `s` bits outside the registered inputs across the cut. -/
 def wipe (verdict : α → Prop) (s : ℕ) (error : ENNReal) : Layer α (Computation L E) :=
   ⟨verdict, fun _ => CarriedAtMost F i j s, error⟩
 
-end Slowdown.Security
+end Verity.Security
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity Pous Slowdown.Security
+open Verity Pous Verity.Security
 
 universe v
 
@@ -69,4 +70,4 @@ def WipeCarried : Prop :=
     WipeAtMachine I F i j verdict s (q := q) (M := M) (Eg := Eg) (k := k) prf adv →
     (wipe F i j verdict s (StreamedWipe.bound N k b q M Eg g + adv)).Enforces I
 
-end Slowdown.Guarantees
+end Verity.Guarantees

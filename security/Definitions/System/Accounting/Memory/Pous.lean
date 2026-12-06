@@ -28,7 +28,7 @@ inputs held.
 
 @[expose] public section
 
-namespace Slowdown.Security.Audited
+namespace Verity.Security.Audited
 
 open Verity ResourceAccounting Finset
 
@@ -40,9 +40,9 @@ variable {L : Type*} {E ι α ΩW ΩQ ΩS : Type} [Fintype α] [DecidableEq α] 
 def held (F : Frame L) (i : Fin F.n) (j : Fin F.cuts.J) (S ε : ℝ) : Layer (ΩW × ΩQ × ΩS) (Computation L E) :=
   au.layer .capacity (fun _ => HeldAtLeast F i j ⌈S⌉₊) ε
 
-end Slowdown.Security.Audited
+end Verity.Security.Audited
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity ResourceAccounting
 
@@ -90,11 +90,11 @@ def RegisteredHeldAudited (verdict : α₀ → Prop) (amount : α₀ → ℕ) (�
   (0 < F.cuts.τ j.castSucc → RegisteredAudited I F i j verdict amount ε) ∧
     (F.cuts.τ j.castSucc = 0 → (registeredHeld F i j verdict amount (ENNReal.ofReal ε)).Enforces I)
 
-end Slowdown.Security
+end Verity.Security
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity ResourceAccounting Slowdown.Security
+open Verity ResourceAccounting Verity.Security
 
 universe v
 
@@ -130,4 +130,4 @@ def MemoryRegisteredRun : Prop :=
     RegisteredAudited I F i j verdict amount ε →
       (registeredHeld F i j verdict amount (ENNReal.ofReal ε)).Enforces I
 
-end Slowdown.Guarantees
+end Verity.Guarantees

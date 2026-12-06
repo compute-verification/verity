@@ -14,9 +14,9 @@ most `B` incorrect ones is in `DeclaredBut F d B`.
 
 @[expose] public section
 
-namespace Slowdown.SecurityProofs
+namespace Verity.SecurityProofs
 
-open Verity Verity.Game ResourceAccounting Slowdown.Security Spot.Sampling
+open Verity Verity.Game ResourceAccounting Verity.Security Spot.Sampling
 
 universe v
 
@@ -27,4 +27,4 @@ theorem ProofsDeclared : Guarantees.ProofsDeclared := by
   exact (prob_mono (fun o ho => ⟨ho.1, Nat.lt_of_not_le ho.2⟩) _ _).trans
     (extraction_audit_count A hks hbind (B + 1) σ)
 
-end Slowdown.SecurityProofs
+end Verity.SecurityProofs

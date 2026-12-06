@@ -147,14 +147,15 @@ bookkeeping (`tests/conftest.py`), and the check's ratchet gate is off the merge
 | "the accelerator model", "the machine model" for 𝓜 (`calibration/machine_model/` and its `machine-model` command keep the name) | the ACCEL model |
 | `ShaSpeed` and Dither's `Pouw.Assumptions.ServiceSound`, the Lean's names until renamed; not H1's premise `Properties.Pouw.MonitoringPeriod.ServiceSound` (a window's one-stage Flock sessions), another premise, which keeps its name | `SAKSha` (SAK for SHA) and `ProofSystemSound` |
 | "PouwCheck", PoUW's Lean verifier's name before its rename (`PouwCheck.PearlPlus`, `PouwCheck.LeafOwn`) | PouwVerifier (the package `pouw_verifier`; Pearl+'s `PouwVerifier.PearlPlus`, in the package `pouw_pearlplus`) |
-| "overhead", "rho" and ρ for the training-cost ratio, overhead(𝒢, 𝒜, η), "the overhead lower bound"; "the circuit-size slowdown" for \|C\|/T_0, "training efficiency" η, "hardware multiple"; the stored key `rho` (the circuit properties' output) and the Lean's ρ in prose, until renamed | slowdown(𝒢, 𝒜, η); the slowdown lower bound (honest overhead γ, and ρ as 𝓜's resource rate, stay) |
+| "overhead", "rho" and ρ for the training-cost ratio, overhead(𝒢, 𝒜, η), "the overhead lower bound"; "the circuit-size slowdown" for \|C\|/T_0, "training efficiency" η, "hardware multiple"; the stored key `rho` (the circuit properties' output) and the Lean's ρ in prose, until renamed | slowdown(𝒢, 𝓔, η); the slowdown lower bound (honest overhead γ, and ρ as 𝓜's resource rate, stay) |
 | "dampener", "compute dampener" D; the Lean's `Nci.Dampener` and `Dampener*` names, until renamed | the slowdown |
-| T_0 and the reference circuit C_0 as overhead's normalizer; T_target ≥ L·T_0/Φ_total | the training cost T_𝒢(η; 𝓗); the time to the task, at least T_𝒢(η; 𝒜) GPU-hours |
-| A_phys, A_i(S), δ_i(S), A′ in roman letters; "layer 1", "layer 2", "layer 3"; "the one theorem", "soundness one theorem" | 𝓗, 𝒜_p, δ_p, 𝒜; the feasible set, protocol soundness, the slowdown lower bound |
-| 𝓕 for the feasible set | 𝓗, as the Lean has it (`Slowdown.Security.H`) |
+| T_0 and the reference circuit C_0 as overhead's normalizer; T_target ≥ L·T_0/Φ_total | the training cost T_𝒢(η; 𝓗); the time to the task, at least T_𝒢(η; 𝓗 ∩ 𝓔) GPU-hours |
+| A_phys, A_i(S), δ_i(S), A′ in roman letters; "layer 1", "layer 2", "layer 3"; "the one theorem", "soundness one theorem" | 𝓗, 𝓔_p, δ_p, 𝓔; the feasible set, protocol soundness, the slowdown lower bound |
+| 𝓕 for the feasible set | 𝓗, as the Lean has it (`Verity.Security.H`) |
+| "admissible set" for what a subprotocol's accept establishes, 𝒜_p, and 𝒜 for 𝓗 ∩ ⋂_p 𝒜_p (a two-stage design's admissible sets of incorrect proof blocks keep the name) | the enforced set, 𝓔_p and 𝓔 = ⋂_p 𝓔_p, as the Lean has it (`Verity.Layer.enforced`); 𝓗 ∩ 𝓔 where the feasible set is meant too |
 | ε_gap, and its `gap.*` routes in `benchmarks/slowdown` (`gap.floor`, `gap.clock`) until renamed | ε_undecl (`undecl.gpu`, `undecl.clock`) |
 | ε for one GPU, "the uncertified share": model slack, idle pipe, ε_skip and exchanged bits | the free compute at that GPU, ε_undecl + ε_skip; the exchanged bits are unregistered input (k_S's r_in and r_side), reported beside it in bits |
-| 𝒜_phys, "physical class", "the physical model's class"; "envelope" for 𝒜_p, "subprotocol application" for p; 𝒜′, "restricted class", "monitored class", "training class", "faithfulness" for 𝒜′; "class" for a set of computations; "initial information" for what both sides start from; the Lean's `ResourceAccounting.Overhead.physClass`, `envelope`, `restricted` and `Class`, until renamed | the feasible set 𝓗; protocol p's admissible set 𝒜_p; the admissible set 𝒜; set; the initial state a |
+| 𝒜_phys, "physical class", "the physical model's class"; "envelope" for 𝒜_p, "subprotocol application" for p; 𝒜′, "restricted class", "monitored class", "training class", "faithfulness" for 𝒜′; "class" for a set of computations; "initial information" for what both sides start from; the Lean's `ResourceAccounting.Overhead.physClass`, `envelope`, `restricted` and `Class`, until renamed | the feasible set 𝓗; protocol p's enforced set 𝓔_p; the enforced set 𝓔; set; the initial state a |
 | "server-time" for the cost, "threshold" for T_𝒢(η; S); the Lean's `threshold`, until renamed | GPU-hours; the training cost T_𝒢(η; S) |
 | "server-time block", "serving block", "server-window", "physical block", and "window" for a server's gates between two memory wipes; "the serving-block bound"; the module docs of `Verity.Block`, until they are renamed | server block; the slowdown lower bound's sum over server blocks |
 | "server block" for one server's proof blocks in one circuit, "server-time block" for the steps that circuit spans | a server's proof blocks; the circuit's steps |
@@ -167,10 +168,10 @@ bookkeeping (`tests/conftest.py`), and the check's ratchet gate is off the merge
 | "certified work", "credited work", "accounted compute", "declared compute", W_acc, W_cert for compute; W_cert in the Lean (`ResourceAccounting.Run.ComputeSound`) and the block record (`verity/block-record/v2`), `w_cert`, until renamed; "certified share", "declared utilization" | verified compute, V ("certified" stays for what a network attester certifies); utilization |
 | "slack", "uncertified capacity", "uncertified gates", "unaccounted" (share, compute, gates), "undeclared compute", "skippable work", "residual compute", "monitored residual" (r, r̂) | free compute, U (its registered part is ε_undecl + ε_skip). "Slack" keeps its other senses |
 | "unregistered information", "novel information", "novel bits", "novel input" | unregistered input, unregistered input bits (in(I) ∖ θ stays as notation) |
-| a for the protocol index: 𝒜_a, δ_a | p: 𝒜_p, δ_p (a is the initial state) |
+| a for the protocol index: 𝒜_a, δ_a | p: 𝓔_p, δ_p (a is the initial state) |
 | G for the target or the acceptable outputs | 𝒴, and the task 𝒢 |
 | θ for a card's numbers | the card table (θ is the registered inputs) |
-| "envelope ISA", "envelope op"; `machine-model cover` and its `envelope` key, until renamed | the ACCEL ops (𝒜_p is the admissible set) |
+| "envelope ISA", "envelope op"; `machine-model cover` and its `envelope` key, until renamed | the ACCEL ops (𝓔_p is the enforced set) |
 | "coverage premise", "coverage table"; `machine_model/data/cover/`, until renamed | the card assumption, the opcode table (coverage is the inventory's) |
 | "words" for Dither's committed 16-bit sums | prefix sums |
 | "staging", "the staging decode" for copying a stored model's bytes into GPU memory and decoding them to the served weights | the store's load |

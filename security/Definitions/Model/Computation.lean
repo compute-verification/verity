@@ -21,7 +21,7 @@ public import Definitions.InferenceOnly
 
 open InferenceOnly
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity ResourceAccounting Finset
 
@@ -104,4 +104,4 @@ noncomputable def circuit : RegisteredCircuit :=
 
 end Computation
 
-end Slowdown.Security
+end Verity.Security

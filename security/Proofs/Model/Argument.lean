@@ -9,7 +9,7 @@ public import Proofs.Core.Game.Prob
 # The security argument: the proofs
 
 The run against a prover has the value of the prover's play (`Game.value_against`), so a claim about the
-output that is sound against every strategy is sound against every prover (`Interaction.sound_run`), and at the
+transcript that is sound against every strategy is sound against every prover (`Interaction.sound_run`), and at the
 run of coins alone soundness for a set is soundness at the coins (`enforces_coins_iff`).
 
 `Composed`, the composition claim, is `sound_stack` at the run against each prover, by induction on the stack
@@ -22,8 +22,10 @@ stacks (`enforces_append`). `Composed_nontrivial` is a layer that is sound on th
 `Stands` is `SoundAnd` at the outer verdict and "where the inner verdict accepts, the computation is in the set";
 `Sampled` is `SoundBind` over the commitment and, at the sample's coin, the miss probability of the bad units
 beside the check's error; `Fixed` is the run's value read at the prover's coins; `Played` is the run's
-value read as the game's, at each value of the other parts' coins; `Argument` is `Sound.mono`; and `Passes` is the
-union bound.
+value read as the game's, at each value of the other parts' coins; `Attested` is the attester's honesty;
+`Argument` is the set's soundness at the transcripts the verifier accepts, and `Secure` is `Composed` then
+`Argument`; `Passes` is the union bound; and `Complete` is `Passes` at the honest prover of each value of its
+randomness, averaged.
 -/
 
 @[expose] public section
@@ -53,6 +55,16 @@ theorem enforces_coins_iff {Ω : Type} [Fintype Ω] [Nonempty Ω] {C : Type u} (
     p.Enforces (Interaction.coins Ω world) ↔
       Sound (Game.draw Ω) p.verdict (fun ω => world ω ∈ p.enforced ω) p.error :=
   ⟨fun h => h (), fun h _ => h⟩
+
+/-- The attester whose record is what it observes, at every transcript of every prover. -/
+def Interaction.Attester.ofEq {α : Type} {C : Type u} {R : Type*} (I : Interaction.{u, v} α C) (observes : C → R)
+    (record : α → R) (h : ∀ P a, observes (I.circuit P a) = record a) : I.Attester observes where
+  record := record
+  honest P := by
+    have h0 : (fun a => observes (I.circuit P a) ≠ record a) = fun _ => False :=
+      funext fun a => by simp [h P a]
+    rw [h0]
+    exact Game.value_false _
 
 namespace SecurityProofs
 
@@ -160,10 +172,6 @@ theorem Stands : Guarantees.Stands := by
     (Game.value_mono (fun a ha => not_imp.1 ha.2) (I.run P)).trans (henf P)
   exact (SoundAnd (I.run P) _ _ _ _ _ (hacc P) h2).mono (fun _ h => h) (fun _ h => h.2 h.1) le_rfl
 
-theorem Thresholded : Guarantees.Thresholded := by
-  intro α C I p ok D henf hD P
-  exact (Game.value_mono (fun a ha => ⟨ha.1.1, fun hM => ha.2 (hD a ha.1.2 hM)⟩) (I.run P)).trans (henf P)
-
 theorem Fixed : Guarantees.Fixed := by
   intro α C I p h P
   obtain ⟨Ω, _, _, out, hat, henf⟩ := h P
@@ -192,9 +200,82 @@ theorem Sampled : Guarantees.Sampled := by
     rw [Game.value_map]
     exact (Game.value_mono (fun b hb => ⟨hb.1, hω⟩) _).trans (h a ω)
 
+theorem Attested : Guarantees.Attested := by
+  intro α C R I observes A verdict P
+  exact (Game.value_mono (fun a ha h => ha.2 h) (I.run P)).trans (A.honest P).le
+
 theorem Argument : Guarantees.Argument := by
   intro α C I p H B henf hex P
-  exact Sound.mono (henf P) (fun _ h => h) (fun a hD hH => hex a _ hD hH) le_rfl
+  exact (Game.value_mono (fun a ha => ⟨ha.1, fun hE => ha.2 (hex a ha.1 _ hE)⟩) (I.run P)).trans (henf P)
+
+theorem Secure : Guarantees.Secure := by
+  intro α C I pp h hex
+  exact Argument I pp.protocol pp.feasible pp.prohibited (Composed I pp.enabled h) hex
+
+/-- The protocol is sound for a finite family of layers as one, where it is for each. -/
+theorem enforces_over {α ι : Type} {C : Type u} [Fintype ι] (I : Interaction.{u, v} α C) (p : ι → Layer α C)
+    (h : ∀ k, (p k).Enforces I) : (Layer.over p).Enforces I := by
+  classical
+  intro P
+  refine (enforces_all I (Finset.univ.toList.map p) (fun q hq => ?_) P).mono (fun a ha q hq => ?_)
+    (fun a ha k => ha _ (List.mem_map.2 ⟨k, Finset.mem_toList.2 (Finset.mem_univ k), rfl⟩)) (le_of_eq ?_)
+  · obtain ⟨k, -, rfl⟩ := List.mem_map.1 hq
+    exact h k
+  · obtain ⟨k, -, rfl⟩ := List.mem_map.1 hq
+    exact ha k
+  · change ((Finset.univ.toList.map p).map (·.error)).sum = ∑ k, (p k).error
+    rw [List.map_map, Finset.sum_map_toList]
+    rfl
+
+end SecurityProofs
+
+/-- The protocol is sound for a layer with a check added, where it is for the layer. -/
+theorem Layer.Enforces.check {α : Type} {C : Type u} {I : Interaction.{u, v} α C} {p : Layer α C}
+    (h : p.Enforces I) (ok : α → Prop) : (p.check ok).Enforces I :=
+  fun P => (h P).mono (fun _ ha => ha.1) (fun _ ha => ha) le_rfl
+
+/-- A stack of layers the protocol is sound for alone is a stack of sound layers. -/
+theorem Layer.soundIn_of_enforces {α : Type} {C : Type u} {I : Interaction.{u, v} α C} {ps : List (Layer α C)}
+    (h : ∀ p ∈ ps, p.Enforces I) : Layer.SoundIn ps I :=
+  fun below p above e => (h p (by rw [e]; simp)).soundOver below
+
+/-- A stack of sound layers with a layer sound on it. -/
+theorem Layer.SoundIn.snoc {α : Type} {C : Type u} {I : Interaction.{u, v} α C} {ps : List (Layer α C)}
+    {q : Layer α C} (h : Layer.SoundIn ps I) (hq : q.SoundOver I ps) : Layer.SoundIn (ps ++ [q]) I := by
+  intro below p above e
+  rcases List.append_eq_append_iff.1 e with ⟨a', rfl, e'⟩ | ⟨c', rfl, e'⟩
+  · cases a' with
+    | nil =>
+      simp only [List.nil_append, List.cons.injEq] at e'
+      obtain ⟨rfl, -⟩ := e'
+      simpa using hq
+    | cons x a'' => simp at e'
+  · cases c' with
+    | nil =>
+      simp only [List.nil_append, List.cons.injEq] at e'
+      obtain ⟨rfl, -⟩ := e'
+      simpa using hq
+    | cons x c'' =>
+      simp only [List.cons_append, List.cons.injEq] at e'
+      obtain ⟨rfl, -⟩ := e'
+      exact h below p c'' rfl
+
+/-- A stack of sound layers with layers the protocol is sound for alone. -/
+theorem Layer.SoundIn.append {α : Type} {C : Type u} {I : Interaction.{u, v} α C} {ps qs : List (Layer α C)}
+    (h : Layer.SoundIn ps I) (hq : ∀ q ∈ qs, q.Enforces I) : Layer.SoundIn (ps ++ qs) I := by
+  intro below p above e
+  rcases List.append_eq_append_iff.1 e with ⟨a', rfl, e'⟩ | ⟨c', rfl, e'⟩
+  · exact (hq p (by rw [e']; simp)).soundOver _
+  · cases c' with
+    | nil =>
+      have e'' : qs = p :: above := by simpa using e'.symm
+      exact (hq p (by rw [e'']; exact List.mem_cons_self)).soundOver _
+    | cons x c'' =>
+      simp only [List.cons_append, List.cons.injEq] at e'
+      obtain ⟨rfl, -⟩ := e'
+      exact h below p c'' rfl
+
+namespace SecurityProofs
 
 theorem Passes : Guarantees.Passes := by
   intro α C I P ps η
@@ -219,6 +300,21 @@ theorem Passes : Guarantees.Passes := by
       · exact not_not.1 hp
       · exact not_not.1 hps q hq
     · simp
+
+/-- An average of a list's sum is the sum of the averages. -/
+theorem avg_list_sum {C : Type} {ι : Type*} [Fintype C] (l : List ι) (f : ι → C → ℝ≥0∞) :
+    Game.avg (fun c => (l.map fun i => f i c).sum) = (l.map fun i => Game.avg (f i)).sum := by
+  induction l with
+  | nil => simp [Game.avg]
+  | cons i l ih => simp only [List.map_cons, List.sum_cons, Game.avg_add, ih]
+
+theorem Complete : Guarantees.Complete := by
+  intro α C W ΩP _ I honest ps η h w
+  let rej : Layer α C → ΩP → ℝ≥0∞ := fun p ρ => Game.value (fun a => ¬ p.verdict a) (I.run (honest w ρ))
+  have h1 : ∀ ρ, rej (Layer.all ps) ρ ≤ (ps.map fun p => rej p ρ).sum := fun ρ =>
+    Passes I (honest w ρ) ps (fun p => rej p ρ) fun p _ => le_rfl
+  refine (Game.avg_mono h1).trans ((avg_list_sum ps rej).le.trans ?_)
+  exact List.sum_le_sum fun p hp => h p hp w
 
 end SecurityProofs
 

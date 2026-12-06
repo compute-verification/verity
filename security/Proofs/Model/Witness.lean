@@ -12,17 +12,17 @@ one link, over one tick and one window. The hardware's three limits are paramete
 leaf the feasible set is four clauses, each a statement about a leaf or the link (`feasible_iff`). The run is
 feasible at one unit of work a tick, one bit of memory and one bit a tick of link (`feasible`), and with every gate
 the declared circuit's, the declared gates do the server's one unit of work, hold its one bit and are delivered its
-link's one (`served_work`, `served_held`, `served_delivered`).
+link's one (`served_work`, `served_held`, `delivered_univ`).
 -/
 
 @[expose] public section
 
 open InferenceOnly
 
-namespace Slowdown.SecurityProofs.Witness
+namespace Verity.SecurityProofs.Witness
 
-open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Finset Slowdown.Security
-  Slowdown.Security.Witness
+open Verity ResourceAccounting ResourceAccounting.SecurityProofs.Actual Finset Verity.Security
+  Verity.Security.Witness
 
 variable (c m β : ℕ)
 
@@ -47,20 +47,22 @@ def Work (M : Computation Bool Unit) : Prop :=
 leaf. -/
 def Memory (M : Computation Bool Unit) : Prop := ∀ X t, M.run.mem X t ≤ ∑ _p ∈ X, m
 
-/-- The bandwidth clause: the link carries at most `β` bits a tick. -/
+/-- The bandwidth clause: each way the link carries at most `β` bits a tick. -/
 def Bandwidth (M : Computation Bool Unit) : Prop :=
-  M.run.A.Links (fun _ : Unit => (false, true)) (fun _ => β) M.usage.link
+  ∀ y a b, M.run.A.width (M.run.A.readOn M.usage.link () y (Set.Ico a b)) ≤ β * (b - a)
 
 /-- The feasible set at the hardware `hw c m β` is the four clauses. -/
 theorem feasible_iff (M : Computation Bool Unit) :
     M ∈ H (hw c m β) ↔ Order M ∧ Work c M ∧ Memory m M ∧ Bandwidth β M := by
   constructor
   · rintro ⟨ho, hw, hm, hl⟩
-    refine ⟨ho, fun p a b => ?_, fun X t => hm X (Set.mem_univ _) t, hl⟩
+    refine ⟨ho, fun p a b => ?_, fun X t => hm X (Set.mem_univ _) t, fun y a b => hl.2 () y a b⟩
     have h := hw {p} (Set.mem_univ _) a b
     simpa [Hardware.ofLeaves] using h
   · rintro ⟨ho, hw, hm, hl⟩
-    exact ⟨ho, computeRate_of_leaves M.run.A hw, fun X _ t => hm X t, hl⟩
+    refine ⟨ho, computeRate_of_leaves M.run.A hw, fun X _ t => hm X t, fun g a _ hne => ?_, fun _ y a b => hl y a b⟩
+    change (false, true) = (M.run.A.x a, M.run.A.x g) ∨ (false, true) = (M.run.A.x g, M.run.A.x a)
+    cases hxa : M.run.A.x a <;> cases hxg : M.run.A.x g <;> simp_all
 
 theorem order : Order trained := fun _ _ _ => le_rfl
 
@@ -99,11 +101,11 @@ theorem memory (hm : 1 ≤ m) : Memory m trained := by
     exact hna ((mem_region run).2 ⟨by simpa using hi, hx, ht⟩)
 
 theorem bandwidth (hβ : 1 ≤ β) : Bandwidth β trained := by
-  change run.Links (fun _ : Unit => (false, true)) (fun _ => β) usage.link
-  refine ⟨by decide, fun e y a b => ?_⟩
+  intro y a b
+  change run.width (run.readOn usage.link () y (Set.Ico a b)) ≤ β * (b - a)
   by_cases h : (0 : ℕ) ∈ Set.Ico a b
   · have key : ∀ g k : Fin 4, g ∈ run.reads k → run.x g ≠ run.x k → g ∈ ({2} : Finset (Fin 4)) := by decide
-    have hsub : run.readOn usage.link e y (Set.Ico a b) ⊆ {2} := by
+    have hsub : run.readOn usage.link () y (Set.Ico a b) ⊆ {2} := by
       intro g hg
       simp only [Placed.readOn, mem_filter, mem_univ, true_and] at hg
       obtain ⟨k, hk, hx, -⟩ := hg
@@ -113,7 +115,7 @@ theorem bandwidth (hβ : 1 ≤ β) : Bandwidth β trained := by
       have := h.2
       omega
     exact (width_mono run hsub).trans ((show run.width {2} ≤ 1 by decide).trans (Nat.mul_pos hβ hab))
-  · have he : run.readOn usage.link e y (Set.Ico a b) = ∅ := by
+  · have he : run.readOn usage.link () y (Set.Ico a b) = ∅ := by
       ext g
       simp [Placed.readOn, h]
     rw [he]
@@ -164,8 +166,4 @@ theorem served_held (i : Fin frame.n) (j : Fin frame.cuts.J) : served ∈ HeldAt
     exact Or.inl ⟨true, mem_singleton_self _, by decide, by decide⟩
   exact (by decide : 1 ≤ run.w 0).trans (single_le_sum (f := fun a => run.w a) (fun _ _ => Nat.zero_le _) h0)
 
-/-- The window reads the one bit its link delivers. -/
-theorem served_delivered (i : Fin frame.n) (j : Fin frame.cuts.J) : served ∈ DeliveredAtLeast frame i j 1 :=
-  (delivered_univ i j).ge
-
-end Slowdown.SecurityProofs.Witness
+end Verity.SecurityProofs.Witness

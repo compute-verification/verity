@@ -24,9 +24,9 @@ accepts with no device on the uplink, and at an onsite log with a boundary link 
 
 @[expose] public section
 
-namespace Slowdown.SecurityProofs
+namespace Verity.SecurityProofs
 
-open Verity Verity.Site ResourceAccounting Slowdown.Security
+open Verity Verity.Site ResourceAccounting Verity.Security
 
 theorem mem_boundary {L E : Type*} [Fintype E] (ends : E → L × L) (X : Finset L) (e : E) :
     e ∈ boundary ends X ↔ ((ends e).1 ∈ X ↔ (ends e).2 ∉ X) := by
@@ -248,4 +248,4 @@ theorem SiteCovered_nontrivial :
     | (rw [mem_boundary]; decide +kernel)
     | decide +kernel
 
-end Slowdown.SecurityProofs
+end Verity.SecurityProofs

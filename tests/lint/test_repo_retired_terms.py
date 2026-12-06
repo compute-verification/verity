@@ -227,10 +227,10 @@ DOC_TERMS = {
     "envelope ISA, envelope op": "the ACCEL ops",
     "server-time block, serving block, server-window": "server block",
     "overhead lower bound, exclusion bound": "the slowdown lower bound",
-    "circuit-size slowdown, training efficiency, hardware multiple": "slowdown(𝒢, 𝒜, η)",
+    "circuit-size slowdown, training efficiency, hardware multiple": "slowdown(𝒢, 𝓔, η)",
     "per-block cap, per-block limit": "the server-block yield q_S, or the inference-block yield q(c, k)",
     "training class": "pricing argument",
-    "physical class, restricted class, monitored class": "the feasible set 𝓗; the admissible set 𝒜",
+    "physical class, restricted class, monitored class": "the feasible set 𝓗; the enforced set 𝓔",
     "certified work, accounted compute, declared compute": "verified compute, V",
     "certified share, declared utilization": "utilization",
     "uncertified capacity, uncertified gates, undeclared compute, skippable work, residual compute, monitored residual":
@@ -239,7 +239,7 @@ DOC_TERMS = {
     "unregistered information, novel information": "unregistered input, unregistered input bits",
     "registered computation": "the declared circuit",
     "work requirement": "necessary subcomputation",
-    "dampener, compute dampener": "the slowdown, slowdown(𝒢, 𝒜, η) (`Nci.Dampener` and `Dampener*` stay in backticks until renamed)",
+    "dampener, compute dampener": "the slowdown, slowdown(𝒢, 𝓔, η) (`Nci.Dampener` and `Dampener*` stay in backticks until renamed)",
     "NCI, novel communication intensity": "the inference-only policy (`Nci*`, `NciCheck` and the `nci` directories stay in backticks until "
                                           "renamed)",
     "leg": "the subprotocol's name (SPOT, PoUW, PoUS, PoUB, network attestation), the bandwidth audit's or the "

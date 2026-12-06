@@ -23,14 +23,15 @@ beneath it (`Layer.SoundOver`). The files are laid out
 as the protocols are under `verity/protocols/`, and change with a subprotocol and with nothing of the hardware or of
 machine learning; the bound on training that the amounts give is `Definitions.Model`'s.
 
-* `Run`: a run every subprotocol accepts is no training circuit, outside their errors added, at the policy with an
-  audit of work at each window (`RemoteNoTraining`) and at what each server carries in with the count at each
-  window (`OnsiteNoTraining`), and the two at the subprotocols each deployment runs (`RemoteSecure`,
-  `OnsiteSecure`, and `OnsiteWipeSecure` at the wipe); `RemoteRegisteredSecure` is the first of the prover who
-  registers the declared circuit.
-  * `Run.Verdict`: the deployment's compiled verifier, one check of everything the developer sent, as one
+* `Run`: the two configurations, each a value of the public parameters (`Verity.Parameters`): `remote`, the proof
+  layer, the policy and an audit of work at each window, and `onsite`, the attesters' coverage, a subprotocol of
+  memory and the count of the network attester, a party of the run, at each window. Each statement is the one
+  statement (`Parameters.Secure`) at one of them: `RemoteSecure`, `OnsiteSecure`, and `OnsiteWipeSecure` at the wipe;
+  `RemoteRegisteredSecure` is the first of the prover who registers the declared circuit.
+  * `Run.Verdict`: a configuration's compiled verifier, one check of everything the developer sent, as one
     layer: where it is sound in its game for its subprotocols' claims, and the claims are about what the
     machines computed (`ClaimsComputed`), it enforces the circuits in every subprotocol's set (`VerdictEnforces`).
+    Alone it is a configuration (`Parameters.ofClaims`).
 * `Proof`, the proof layer:
   * `Proof.Spot`: the sampled audit of the declared circuit's proof blocks enforces the set that ties that circuit
     to the computation (`DeclaredBut`: computed as declared but for `B` proof blocks; `ProofsDeclared`), from the
@@ -55,9 +56,9 @@ machine learning; the bound on training that the amounts give is `Definitions.Mo
     declared gates did (`PearlCAudited`).
   * `Accounting.Memory.Pous`: bits held (`HeldAtLeast`), from the capacity audit, and the registered inputs held
     (`RegisteredHeldAtLeast`) where the capacity account's gates are registered inputs.
-  * `Accounting.Memory.Poub`: bits delivered (`DeliveredAtLeast`) at PoUB's certificate, with PoUB's error
-    (`PoubDeliveredRun`), from PoUB's guarantee in its own game and the premise that the links deliver what its
-    device takes in (`PoubAudited`).
+  * `Accounting.Memory.Poub`: bits of the registered inputs delivered (`RegisteredDeliveredAtLeast`) at PoUB's
+    certificate, with PoUB's error (`PoubDeliveredRun`), from PoUB's guarantee in its own game and the premise that
+    the links deliver what its device takes in (`PoubAudited`).
   * `Accounting.Memory.Wipe`: what a server carries across the wipe (`CarriedAtMost`), from the wipe game's bound
     and the premise that the wipe is at the machines (`WipeAtMachine`).
 * `Policy.InferenceOnly`: the policy, a layer with no rounds on the proof layer (`policy`): its check of the

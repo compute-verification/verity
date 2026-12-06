@@ -15,9 +15,9 @@ against, taken to the run by the wipe's tie (`Played`).
 
 @[expose] public section
 
-namespace Slowdown.SecurityProofs
+namespace Verity.SecurityProofs
 
-open Verity Verity.Game Pous Slowdown.Security
+open Verity Verity.Game Pous Verity.Security
 
 theorem WipeCarried : Guarantees.WipeCarried := by
   intro L E _ α I F i j verdict s N k b q M Eg κ g _ prf adv h
@@ -27,4 +27,4 @@ theorem WipeCarried : Guarantees.WipeCarried := by
     ((PousStreamedWipe.streamed_wipe N k b q M Eg κ g prf W).trans (add_le_add le_rfl hW)))
   exact ⟨hx.1, not_not.1 hx.2⟩
 
-end Slowdown.SecurityProofs
+end Verity.SecurityProofs

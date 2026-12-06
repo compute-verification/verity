@@ -14,7 +14,8 @@ whose errors add to at most `δ`, and its circuit what the strategy computes (`I
 the verifier's, and the set is the circuits in every subprotocol's set (`Layer.ofClaims`). `ClaimsComputed` is
 the premise that ties it to the machines: where a subprotocol's claim holds of a play, the circuit the strategy
 computes is in that subprotocol's set. With it, the verifier's soundness in its game is that the layer is
-enforced (`VerdictEnforces`).
+enforced (`VerdictEnforces`). The verifier alone is a configuration (`Parameters.ofClaims`), the public parameters
+that enable that one layer, and its statement is the one statement (`Guarantees.Secure`) at it.
 -/
 
 @[expose] public section
@@ -37,6 +38,12 @@ def Interaction.atGame (g : Game β) (S : Finset A) (error : A → g.Strategy �
 set `D a` of each of its subprotocols `a`, and its error is `δ`. -/
 def Layer.ofClaims (accept : β → Prop) (S : Finset A) (D : A → β → Set C) (δ : ℝ≥0∞) : Layer β C :=
   ⟨accept, fun o => {M | ∀ a ∈ S, M ∈ D a o}, δ⟩
+
+/-- **A compiled verifier's configuration**: the public parameters that enable one subprotocol, the verifier of
+subprotocols `S` (`Layer.ofClaims`), with the feasible computations `H` and the prohibited ones `B`. -/
+def Parameters.ofClaims (accept : β → Prop) (S : Finset A) (D : A → β → Set C) (δ : ℝ≥0∞) (H : Set C)
+    (B : β → Set C) : Parameters β C :=
+  ⟨[Layer.ofClaims accept S D δ], H, B⟩
 
 namespace Guarantees
 

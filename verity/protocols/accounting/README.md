@@ -5,7 +5,7 @@ declared circuit accounts for. Each of its protocols audits one resource on the 
 layer gives, its attester a part of it, and the layer hands the policy layer verified properties of blocks, and nothing
 else.
 
-The guarantee: `Slowdown.Guarantees.Exhausted` (`security/Definitions/Model/Resources.lean`); what a scheme gets back
+The guarantee: `Verity.Guarantees.Exhausted` (`security/Definitions/Model/Resources.lean`); what a scheme gets back
 from its audit is `Verity.Scheme.GetsBack` (`security/Definitions/Core/Scheme.lean`).
 
 Not yet: compilation, which comes first, has no directory and accepts every circuit (`../run/period.py`).

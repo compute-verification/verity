@@ -24,7 +24,7 @@ machine prices a program, and nothing in it says which gates ran.
 
 @[expose] public section
 
-namespace Slowdown.Security
+namespace Verity.Security
 
 open Verity ResourceAccounting
 
@@ -50,11 +50,11 @@ def worked {L E : Type*} [DecidableEq L] {α : Type} (F : Frame L) (i : Fin F.n)
     (verdict : α → Prop) (x : ℕ) (error : ENNReal) : Layer α (Computation L E) :=
   ⟨verdict, fun _ => WorkAtLeast F i j x, error⟩
 
-end Slowdown.Security
+end Verity.Security
 
-namespace Slowdown.Guarantees
+namespace Verity.Guarantees
 
-open Verity ResourceAccounting Slowdown.Security
+open Verity ResourceAccounting Verity.Security
 
 universe v
 
@@ -78,4 +78,4 @@ def PouwWorkRun : Prop :=
       (worked F i j verdict ⌈(1 - g) * (1 - εs) * ∑ u ∈ Finset.range U.layout.N, prot.Wref U.layout u⌉₊
         (ENNReal.ofReal ((1 - εs) ^ t + δ q U.layout.N))).Enforces I
 
-end Slowdown.Guarantees
+end Verity.Guarantees
