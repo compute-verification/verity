@@ -37,7 +37,7 @@ party (``pin-protocol``), and a second pin of one party for one subprotocol (``r
 configuration holds its pins sorted by party and subprotocol, and no ``pin`` key when the file states none, so a
 configuration without pins hashes as one of a format without them would. The pins are inside what the hash covers.
 
-`compile` gives the protocol a checked configuration states: its listed subprotocols' definitions (`ProtocolDef`),
+`build` gives the protocol a checked configuration states: its listed subprotocols' definitions (`ProtocolDef`),
 each a session of one protocol, which the runtime runs whole, or any of them alone.
 
 The canonical form is canonical JSON of the checked configuration (sorted keys, no whitespace, UTF-8, no float), and its
@@ -283,8 +283,8 @@ def composite(names: Sequence[str], components: Mapping[str, Component]) -> str:
                                f"covers only {covered}")
 
 
-def compile(cfg: Mapping[str, Any], components: Mapping[str, Component],
-            definitions: Mapping[str, ProtocolDef]) -> ProtocolDef:
+def build(cfg: Mapping[str, Any], components: Mapping[str, Component],
+          definitions: Mapping[str, ProtocolDef]) -> ProtocolDef:
     """The protocol the checked configuration ``cfg`` states, as a run takes it: under its composite's id, one session of
     each listed subprotocol ``definitions`` defines, by the subprotocol's name, each the definition its checked
     parameters choose (`ProtocolDef.chosen`). A listed subprotocol with no definition has no party that runs on the

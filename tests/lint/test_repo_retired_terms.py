@@ -256,7 +256,7 @@ DOC_TERMS = {
     "one-stage form, two-stage form, per-member form, rows form, basic form": "variant: the one-stage variant, ...",
     "card assumption, card table": "the device assumption, a data sheet",
     "ZK server": "the outer prover",
-    "top-level protocol": "none: `compile` returns the protocol and the runtime runs it",
+    "top-level protocol": "none: `build` returns the protocol and the runtime runs it",
 }
 _SPACE = r"(?:[ \t]+|-|[ \t]*\n[ \t]*)"
 _DOC_TERM = re.compile(rf"(?i:\b(?:(?:wrong|incorrect|isolation|replay){_SPACE}units?|(?:physical|thread|KV){_SPACE}blocks?"

@@ -101,7 +101,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Off-gate step** (landing): a step of `verity check` off the merge gate (`off_gate`, `warn_steps`), whose red holds nothing.
 - **Operation** (circuits): a circuit template defined by gates (floating-point constants, SHA-512's round constants, the MUFU tables), one pinned, versioned list. Code: `verity.circuits.operations`, `operations.program_data`.
 - **Pairs within reach** (training): π(S) = Σ_m |S ∩ W_m|·|S ∩ X_m|, the weight–activation pairs of one matmul in S, and Π_θ(k) the most of them k wires can cut off from the inputs outside θ. Code: `Slowdown.Cut.Work.pi`.
-- **Parameter**, **public parameter**: a value a protocol's behaviour depends on and does not fix: a sampling rate, a period's length, a size class, the hardware. A protocol holds none: an application sets them, `compile` reads them, and calibration chooses them.
+- **Parameter**, **public parameter**: a value a protocol's behaviour depends on and does not fix: a sampling rate, a period's length, a size class, the hardware. A protocol holds none: an application sets them, `build` reads them, and calibration chooses them.
 - **Partition**: a division of a program's computed gates into proof blocks, given as a named query a verifier evaluates (`Q_call`, `Q_word`). Code: `verity.circuits.partition_object`.
 - **Party**, **subparty**: the prover (the developer's), the verifier and the attester (the auditor's); a subparty is one party's part in one session of one subprotocol. Code: `Verity.Interaction`, `verity.protocol.SubParty`.
 - **Pass** (landing): a part of `verity check`, reused while its declared inputs are unchanged; a verdict is a review's.
@@ -124,7 +124,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Proof system**: the one system behind every protocol: Flock ZK on the inner prover behind the outer prover, with the auditor's challenger and verifier; a protocol states only its `Spec`. Code: `verity.protocols.proof.spot.verifier.service`.
 - **Property T1** (training): "operands are hard": a matmul structure satisfies T1 with (k, β) relative to θ if every set S of operand words with κ_θ(S) ≤ k has Σ_{u∈S} β(u) ≤ κ_θ(S).
 - **Property T2** (training): "exports are wide": a matmul structure satisfies T2 with β_y if every set A of gates has κ(A → E(A)) ≥ β_y·|E(A)|.
-- **Protocol**, **subprotocol**: each party's algorithm with the channels between them, or its subprotocols, each a protocol the public parameters enable; `compile` returns it from them, and none is on top. Code: `verity.protocol.ProtocolDef`, `verity.build.compile`.
+- **Protocol**, **subprotocol**: each party's algorithm with the channels between them, or its subprotocols, each a protocol the public parameters enable; `build` returns it from them, and none is on top. Code: `verity.protocol.ProtocolDef`, `verity.build.build`.
 - **Protocol soundness**: a configuration's guarantee that when the verifier accepts, the monitoring period's claims hold except with probability δ. Code: `Verity.Soundness`.
 - **Proving**: proof generation, whose cost is proving overhead.
 - **Pure move** (landing): a change that only renames paths, certified by `move_check`; its PR lands on its ready mark alone once certified (`tools/move/README.md`).

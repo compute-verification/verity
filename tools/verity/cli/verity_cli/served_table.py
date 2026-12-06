@@ -514,9 +514,9 @@ WIPE_HALVES = ("verity.protocols.accounting.memory.pous.attester.wipe_challenger
 
 
 def definitions() -> dict[str, ProtocolDef]:
-    """What `verity.build.compile` takes for this table: under its declared scheme's name (`schemes.get`), the
+    """What `verity.build.build` takes for this table: under its declared scheme's name (`schemes.get`), the
     definition of each subprotocol whose parties run on the runtime (`POUB`, `POUS`, `SPOT_HALVES`, `WIPE_HALVES`). The
-    others' parties run in the served window's runner and its checks, and a configuration compiles to no session of
+    others' parties run in the served window's runner and its checks, and `build` gives a configuration no session of
     them."""
     spot, wipe = (reduce(or_, map(_protocol_def, halves)) for halves in (SPOT_HALVES, WIPE_HALVES))
     return {schemes.get(name).name: definition for name, definition in (

@@ -134,10 +134,10 @@ def test_remote_is_its_own_composite_with_no_pin_and_onsite_states_pous_challeng
     assert R.load(CONFIG, REG)["params"]["verity/pous/p2/v4/run"] == {"challenges": 320}
 
 
-def test_each_application_compiles_to_one_session_of_each_subprotocol_that_runs_on_the_runtime():
-    """`compile` gives the protocol a configuration states; its subparties are each session's parties. The listed
+def test_each_application_builds_to_one_session_of_each_subprotocol_that_runs_on_the_runtime():
+    """`build` gives the protocol a configuration states; its subparties are each session's parties. The listed
     subprotocols with no session are the ones whose parties run only in the served window's runner and its checks."""
-    got = {name: K.compile(R.load(ROOT / "applications" / f"{name}.toml", REG), REG.components, T.definitions())
+    got = {name: K.build(R.load(ROOT / "applications" / f"{name}.toml", REG), REG.components, T.definitions())
            for name in ("remote", "onsite_full")}
     assert got["remote"].manifest.protocol == "verity/remote/v1" and got["onsite_full"].manifest.protocol == T.ONSITE
     assert list(got["remote"].subparties()) == [f"{T.SP.COMPONENT}.{p}" for p in (T.CHALLENGER, T.ZK_SERVER, T.WORKERS,

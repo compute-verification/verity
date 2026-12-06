@@ -121,7 +121,7 @@ honest prover against arbitrary programs of the auditor (`Verity.Honest`). Zero 
 | Arrival times | a specification's verifier writes two timestamps in each round, when it received the message and when it sent its random string, and a subprotocol accepts no message past its deadline; no subprotocol of `Definitions.System` is given so, and PoUS's deadline is in its tie's device model |
 | Outputs a set depends on | both: a set reads the transcript (`Layer.enforced`), and `Layer.check` compares an amount with a public threshold |
 | Private values | no statement |
-| How the code runs it | `verity.build.compile` returns the protocol at the public parameters: one session of each enabled subprotocol, each party's part in it a subparty, which the runtime runs under a placement. The model's prover is every subparty of the prover together, under any placement, and its transcript is what the honest subparties saw. A run interleaves its sessions and the model stacks its layers: no statement ties the two |
+| How the code runs it | `verity.build.build` returns the protocol at the public parameters: one session of each enabled subprotocol, each party's part in it a subparty, which the runtime runs under a placement. The model's prover is every subparty of the prover together, under any placement, and its transcript is what the honest subparties saw. A run interleaves its sessions and the model stacks its layers: no statement ties the two |
 | "Session", "interval" | not decided: the Glossary says a run of a subprotocol and an epoch, the model's prose "interval" |
 
 ## The two chains

@@ -53,7 +53,7 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
     and `identity` (Lean), `attest` (an auditor's device's signed period roots) and `periods` (what an adapter hands
     the prover for each epoch).
   - Six files directly under `verity/`, the shared interface (`party.py`, `channel.py`, `device.py`, `protocol.py`,
-    `config.py` and `errors.py`), and `verity/runtime/`, the one runtime. `verity_config`, its own distribution, is
+    `build.py` and `errors.py`), and `verity/runtime/`, the one runtime. `verity_config`, its own distribution, is
     `tools/config/`.
   - `tools/difftest/`: the differential tests that hold the Python to each Lean (`verity_difftest`).
 - `calibration/`: the cards, the probes and the measurements that choose parameters. `calibration/hardware/` is the
@@ -128,7 +128,7 @@ The team's agents run these remotely (the team skill).
 
 The rules in force, each stated as itself; the friction skill has the standing rulings stated nowhere else.
 
-- **A protocol is its parties' algorithms, and one runtime runs it.** `verity.build.compile` takes the public
+- **A protocol is its parties' algorithms, and one runtime runs it.** `verity.build.build` takes the public
   parameters and returns the protocol: each party's algorithm for each subprotocol they enable, with the channels. A
   subprotocol is a protocol and none is on top: nothing orchestrates. The parties are the prover, the verifier and the
   attester; a party's part in one session of one subprotocol is its subparty, and the prover's two in a proof are the

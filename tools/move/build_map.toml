@@ -20,7 +20,9 @@ exclude = ["fixtures/**", "**/fixtures/**", "**/*vectors*.json", "**/*vectors*.t
            "**/TRUSTED.sha256", "**/lake-manifest.json.lock", "tools/move/**", "archive/**",
            "tools/check/tests/test_move_check.py", "tools/check/move_check.py",
            "tools/research/src/research/store/moves.json",
-           "tests/verity/protocols/*/flock/prover/lean/RandomnessVectors.lean"]
+           "tests/verity/protocols/*/flock/prover/lean/RandomnessVectors.lean",
+           # its stand-in tree has a directory `verity/config/`, which is not the file this map moves
+           "tests/tools/move/test_layout.py"]
 
 [modules]
 "verity.config" = "verity.build"

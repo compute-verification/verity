@@ -471,14 +471,14 @@ def test_every_party_here_accepts(tmp_path, capsys):
         f"{p}.transcript" for p in ("challenger", "firewall", "verifier", "workers")}
 
 
-def test_the_compiled_protocol_runs_on_the_runtime_and_each_subparty_ends_as_the_live_run_s_party(tmp_path):
-    """`compile`'s protocol for the configuration, every subparty in this process: the step-0 table defines SPOT's
+def test_the_built_protocol_runs_on_the_runtime_and_each_subparty_ends_as_the_live_run_s_party(tmp_path):
+    """`build`'s protocol for the configuration, every subparty in this process: the step-0 table defines SPOT's
     parties alone, so it is one session of SPOT, and each subparty's outcome is the live run's party's."""
     cfg = config()
     assert run(tmp_path, registry(), cfg=cfg)[0] == 0
     state = tmp_path / "state"
     live = D.live(cfg, state, D.ROLES, machine=lambda c, s: StandIn(c, s, {}))
-    protocol = K.compile(K.check(cfg, REG.components, REG.workloads), REG.components, {SP.COMPONENT: SP.PROTOCOL})
+    protocol = K.build(K.check(cfg, REG.components, REG.workloads), REG.components, {SP.COMPONENT: SP.PROTOCOL})
     every, m = list(protocol.subparties()), StandIn(cfg, state, {})
     assert every == [f"{SP.COMPONENT}.{p}" for p in D.ROLES]
     blocks = D.run_of(state)["periods"]

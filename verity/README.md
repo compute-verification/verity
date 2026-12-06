@@ -37,7 +37,7 @@ query_ast.evaluate(program, "//GemmCoordinate")   # its 8 output coordinates, ea
 | `ports.py` | A loopback port the OS has free now (`free_port`), for a local session or server. |
 | `lean_process.py` | How a compiled Lean verifier whose answer can become a verdict is started (`LEAN_ABORT_ON_PANIC` set) and read (a panic line on its error stream refuses the answer, whatever the exit status). |
 | `device.py` | The registered hardware (the Site) and the readers of the data sheets in [`calibration/hardware/`](../calibration/hardware/README.md). The site log it is folded from and the check each entry passes are registration's (`protocols/registration/verifier/site_log.py`). |
-| `config.py` | The configuration a run starts from (`verity run CONFIG`), and `compile`, from it to its protocol: one session of each subprotocol it enables. |
+| `build.py` | The configuration a run starts from (`verity run CONFIG`), and `build`, from it to its protocol: one session of each subprotocol it enables. |
 
 The three layers, with registration and the whole run's verifier beside them; no protocol is on top:
 
