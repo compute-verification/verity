@@ -5,31 +5,41 @@ public import Definitions.Core.Draw
 /-!
 # The security argument (trusted)
 
-The inner protocol's objects, as soundness reads them.
+The protocol's objects, as soundness reads them.
 
-One run of the protocol is `(D, t, M) ← ⟨P*, V⟩` (`Interaction`): a prover `P*`, everything the developer runs,
-against the verifier `V`, the auditor's side of every subprotocol. Its game is the verifier's side: the challenges
-it samples, the messages it takes, each part of the declared circuit `D` among them, and its output, `D` and the
-transcripts `t` with every value the verifier outputs, which is all the auditor has when the run ends. The game is
-public coin by its type: a challenge is a coin, sent as sampled. A prover plays the game (`play`), each of its
-messages a function of the challenges before it, and its hardware computes the actual computation `M` (`circuit`),
-which the output does not hold. An auditor's device is neither party: its record is a message, and that the record
-is what the device observed is its layer's soundness (`Layer.attester`).
+Three parties run the protocol at its public parameters `pp`. The prover `P*` is the developer's: everything its
+hardware computes, with its auxiliary input. The verifier `V` is the auditor's, away from the datacenter. The
+attester `A` is the auditor's devices at the machine's boundary. The verifier and the attester are honest, each with
+random strings and a clock of its own.
 
-A layer adds one subprotocol. Soundness reads three things of it (`Layer`): its verdict, that every bit its sessions
-output is 1; its set `𝒜` of pairs `(D, M)`, a set of computations at each output; and its error `δ`. A set reads the
-output, so an amount the verifier outputs may fix it. A layer's map on workloads and its prover's functions are read
-by completeness alone (`Definitions.Model.Goals`).
+One run is `t ← ⟨P*, A, V⟩(pp; r)` (`Interaction`). Its game is the honest parties' side: the random strings `r`
+they sample, the messages they take, and its output, the transcript `t`: everything the honest parties hold when
+the run ends, the messages, the random strings, the timestamps and the attester's records. The transcript is the
+run's one outcome. The verifier's outputs, bits and amounts, are functions of it, and the declared circuit `D` is
+some of its messages. The game is public coin by its type: a random string is a coin, sent as sampled. A prover
+plays the game (`play`), each of its messages a function of the random strings before it; its own randomness and
+its auxiliary input are part of the prover, so a probability over a run is over `r` and nothing else. Its hardware
+computes the actual computation `M` (`circuit`), which is read off the prover: the transcript does not hold it.
+
+The attester (`Interaction.Attester`) observes the actual computation at the boundary where it sits, and its record
+of what it observed is in the transcript. It is honest: its record is what it observed. So the protocol is sound,
+with no error, for the computations of which the record is the observation (`Guarantees.Attested`).
+
+A subprotocol adds rounds to the protocol. Soundness reads three things of it (`Layer`): its verdict, that every bit
+the verifier outputs in it is 1; its enforced set `𝓔`, a set of computations at each transcript, so an amount in the
+transcript may fix it; and its error `δ`. Its prover's functions are read by completeness alone
+(`Definitions.Model.Goals`).
 
 The protocol is sound for a layer's set (`Layer.Enforces`) where, for every prover,
-`Pr[⟨P*, V⟩ = 1 ∧ (D, M) ∉ 𝒜] ≤ δ`. That is `Verity.Sound`, the tree's one form of soundness, at the run
+`Pr_r[V(t_r) = 1 ∧ M_r ∉ 𝓔(t_r)] ≤ δ`. That is `Verity.Sound`, the tree's one form of soundness, at the run
 against each prover (`Interaction.run`), the game with the prover's messages played.
 
 A layer of a stack is sound (`Layer.SoundOver`) where, for every prover, the verifier accepts in it and in the layers
-beneath it while `(D, M)` is in every set beneath it and outside its own, with probability at most its error. Its
-proof may use the outputs and the sets beneath it, and nothing above it. The composition claim
+beneath it while `M` is in every set beneath it and outside its own, with probability at most its error. Its
+proof may use the transcript and the sets beneath it, and nothing above it. The composition claim
 (`Guarantees.Composed`): a stack whose layers are each sound is sound for the intersection of their sets
-(`Layer.all`), with the errors added. A layer that is sound alone is sound in every stack.
+(`Layer.all`), with the errors added. A layer that is sound alone is sound in every stack. The stack with no layer
+accepts every transcript and enforces nothing.
 
 Guarantees are built from guarantees in four more ways, and errors only add:
 
@@ -44,17 +54,23 @@ Guarantees are built from guarantees in four more ways, and errors only add:
   (`Guarantees.Thresholded`).
 
 A guarantee is proved one prover at a time (`Guarantees.Fixed`): against a prover the run is its coins alone,
-the verifier's output a function of them (`Interaction.AtCoins`), and a guarantee at those coins for each prover is
+the transcript a function of them (`Interaction.AtCoins`), and a guarantee at those coins for each prover is
 one over the run.
 
 A subprotocol's own guarantee is stated in a game of its own, about a prover of that game. It reaches the run
 by one premise, the subprotocol's tie (`Interaction.Plays`): the run is that game, and the actual computation
 is in a set of computations the game fixes at its prover and outcome. With the tie the game's guarantee is the
-layer's soundness (`Guarantees.Played`). The tie is the step from the declared circuit to the actual computation.
+layer's soundness (`Guarantees.Played`). The tie is the step from the transcript to the actual computation.
 
-The argument is `Guarantees.Argument`: where the protocol is sound for a set and no feasible computation in it is
-prohibited, the verifier accepts while the actual computation is feasible and prohibited with probability at most
-the error.
+The argument is `Guarantees.Argument`: where the protocol is sound for a set and, at every transcript the verifier
+accepts, no feasible computation in it is prohibited, the verifier accepts while the actual computation is feasible
+and prohibited with probability at most the error. The feasible set `𝓗` is the hardware's, and it meets the
+enforced set in this step alone.
+
+`Guarantees.Secure` is the two together, the one statement every configuration's is an instance of. The public
+parameters fix the subprotocols that are enabled, in order; where each is sound on the ones before it and no
+feasible computation in all their sets is prohibited,
+`Pr_r[V(t_r) = 1 ∧ M_r ∈ 𝓗 ∩ 𝓑(t_r)] ≤ δ_1 + … + δ_n` for every prover.
 
 Nothing here names a subprotocol, a hardware or a prohibited computation. `Definitions.Model` gives `H`, `B` and the
 sets that exclude `B` on `H`, and `Definitions.System` the layers.
@@ -74,15 +90,15 @@ def Game.against {α : Type} : (g : Game α) → g.Strategy → Game α
   | .send _ k, s => Game.against (k s.1) s.2
   | @Game.coin _ C _ _ k, s => .coin C fun c => Game.against (k c) (s c)
 
-/-- **One run of the protocol**, `(D, t, M) ← ⟨P*, V⟩`, with the verifier's outputs `α` and computations `C`. -/
+/-- **One run of the protocol**, `t ← ⟨P*, A, V⟩(pp; r)`, with transcripts `α` and computations `C`. -/
 structure Interaction (α : Type) (C : Type u) where
-  /-- the verifier's side: the challenges it samples, the messages it takes and its output -/
+  /-- the honest parties' side: the random strings they sample, the messages they take and the transcript -/
   game : Game α
   /-- the provers: each is everything the developer runs, with its input -/
   Program : Type v
-  /-- the messages a prover sends, each a function of the challenges before it -/
+  /-- the messages a prover sends, each a function of the random strings before it -/
   play : Program → game.Strategy
-  /-- the actual computation: what the prover's hardware computes in the run that ends with the output `a` -/
+  /-- the actual computation: what the prover's hardware computes in the run that ends with the transcript `a` -/
   circuit : Program → α → C
 
 namespace Interaction
@@ -97,15 +113,15 @@ def run (I : Interaction.{u, v} α C) (P : I.Program) : Game α := I.game.agains
 abbrev coins (Ω : Type) [Fintype Ω] [Nonempty Ω] (world : Ω → C) : Interaction.{u, 0} Ω C :=
   ⟨Game.draw Ω, Unit, fun _ _ => PUnit.unit, fun _ ω => world ω⟩
 
-/-- **The run against `P` is the coins `Ω`**, the verifier's output at the coins `ω` being `out ω`: every
-event of the output is as likely over the run as over a uniform `ω`. -/
+/-- **The run against `P` is the coins `Ω`**, the transcript at the coins `ω` being `out ω`: every event of the
+transcript is as likely over the run as over a uniform `ω`. -/
 def AtCoins (I : Interaction.{u, v} α C) (P : I.Program) {Ω : Type} [Fintype Ω] [Nonempty Ω] (out : Ω → α) : Prop :=
   ∀ Ev : α → Prop, Game.value Ev (I.run P) = Game.value (fun ω => Ev (out ω)) (Game.draw Ω)
 
 /-- **The run is a subprotocol's own game, its computation in the set that game fixes** (a tie). `G` is the
 subprotocol's game, `strat A` the messages its prover `A` sends, and `K` the provers its guarantee is about. For
 every prover `P` the run against it is coins `Ξ` of the other parts and then `G` against a prover `A ξ` of
-`K`, the verifier's output `out ξ o` at the game's outcome `o`. The game accepts (`accept (A ξ) o`) wherever the
+`K`, the transcript `out ξ o` at the game's outcome `o`. The game accepts (`accept (A ξ) o`) wherever the
 verifier's verdict does, and `P`'s computation is in `S (A ξ) o`, the computations the game fixes at that prover
 and outcome. -/
 def Plays (I : Interaction.{u, v} α C) {β : Type} {Adv : Type*} (G : Game β) (strat : Adv → G.Strategy)
@@ -114,14 +130,22 @@ def Plays (I : Interaction.{u, v} α C) {β : Type} {Adv : Type*} (G : Game β) 
     (∀ Ev, Game.value Ev (I.run P) = Game.avg fun ξ => Game.prob (fun o => Ev (out ξ o)) G (strat (A ξ))) ∧
       ∀ ξ, A ξ ∈ K ∧ ∀ o, (verdict (out ξ o) → accept (A ξ) o) ∧ I.circuit P (out ξ o) ∈ S (A ξ) o
 
+/-- **An attester of the run**: an honest party, the auditor's device at the machine's boundary. It observes
+`observes M` of the actual computation `M`, and `record a` is its record in the transcript `a`. `honest` is trust
+in the device and its host (`trusted-device`): against every prover, its record is what it observed. -/
+structure Attester (I : Interaction.{u, v} α C) (R : Type w) where
+  observes : C → R
+  record : α → R
+  honest : ∀ P, Game.value (fun a => observes (I.circuit P a) ≠ record a) (I.run P) = 0
+
 end Interaction
 
-/-- **A layer**, as soundness reads it, on the verifier's outputs `α` and about computations `C`: one subprotocol
-at its public parameters. -/
+/-- **A layer**, as soundness reads it, on transcripts `α` and about computations `C`: one subprotocol at its
+public parameters. -/
 structure Layer (α : Type) (C : Type*) where
-  /-- its verdict at an output: every bit its sessions output is 1 -/
+  /-- its verdict at a transcript: every bit the verifier outputs in it is 1 -/
   verdict : α → Prop
-  /-- its set at an output -/
+  /-- its enforced set `𝓔` at a transcript -/
   enforced : α → Set C
   /-- its soundness error -/
   error : ℝ≥0∞
@@ -136,7 +160,7 @@ abbrev Enforces (p : Layer α C) (I : Interaction.{u, v} α C) : Prop :=
   ∀ P, Sound (I.run P) p.verdict (fun a => I.circuit P a ∈ p.enforced a) p.error
 
 /-- **A stack of layers**: it accepts where each of its layers does, its set is the intersection of theirs, and
-its error is theirs added. The empty stack accepts every output, and its set is every computation. -/
+its error is theirs added. The empty stack accepts every transcript, and its set is every computation. -/
 def all (ps : List (Layer α C)) : Layer α C where
   verdict a := ∀ p ∈ ps, p.verdict a
   enforced a := {M | ∀ p ∈ ps, M ∈ p.enforced a}
@@ -154,17 +178,17 @@ the error `κ` with which `verdict'` is sound for its verdict. -/
 def behind (p : Layer α C) (verdict' : α → Prop) (κ : ℝ≥0∞) : Layer α C :=
   ⟨verdict', p.enforced, κ + p.error⟩
 
-/-- **The layer at a threshold**: it accepts where `p` does and the check `ok` of the output passes, and its set
-is the one set `D`, a public parameter, at every output. -/
+/-- **The layer at a threshold**: it accepts where `p` does and the check `ok` of the transcript passes, and its
+set is the one set `D`, a public parameter, at every transcript. -/
 def threshold (p : Layer α C) (ok : α → Prop) (D : Set C) : Layer α C :=
   ⟨fun a => p.verdict a ∧ ok a, fun _ => D, p.error⟩
 
-/-- **The layer at outputs `β`** that `f` takes into `α`. -/
+/-- **The layer at transcripts `β`** that `f` takes into `α`. -/
 def comap {β : Type} (f : β → α) (p : Layer α C) : Layer β C :=
   ⟨fun b => p.verdict (f b), fun b => p.enforced (f b), p.error⟩
 
-/-- **An attester**: an auditor's device that observes `obs M` of the computation `M`. `record a` is its record in
-the output `a`, and `verdict` the verifier's check of that record. Its set is the computations of which the record
+/-- **An attester's layer**: the device observes `obs M` of the computation `M`, `record a` is its record in the
+transcript `a`, and `verdict` the verifier's check of that record. Its set is the computations of which the record
 is the observation. -/
 def attester {R : Type*} (verdict : α → Prop) (obs : C → R) (record : α → R) (error : ℝ≥0∞) : Layer α C :=
   ⟨verdict, fun a => {M | obs M = record a}, error⟩
@@ -188,9 +212,9 @@ def Stands : Prop :=
   ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Layer α C) (verdict' : α → Prop) (κ : ℝ≥0∞),
     (∀ P, Sound (I.run P) verdict' p.verdict κ) → p.Enforces I → (p.behind verdict' κ).Enforces I
 
-/-- **A layer whose set is read off the output gives a public one.** Where the protocol is sound for `p`'s set
-and, at every output that passes the check `ok`, the set is within `D`, it is sound for `D` at the threshold, with
-the same error. An amount an audit reports becomes a threshold the verifier compares it with. -/
+/-- **A layer whose set is read off the transcript gives a public one.** Where the protocol is sound for `p`'s
+set and, at every transcript that passes the check `ok`, the set is within `D`, it is sound for `D` at the
+threshold, with the same error. An amount an audit reports becomes a threshold the verifier compares it with. -/
 def Thresholded : Prop :=
   ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Layer α C) (ok : α → Prop) (D : Set C),
     p.Enforces I → (∀ a, ok a → p.enforced a ⊆ D) → (p.threshold ok D).Enforces I
@@ -221,7 +245,7 @@ def OwnCoins : Prop :=
     p.Enforces (Interaction.coins (∀ t, Ω t) world)
 
 /-- **A guarantee for each prover at its coins is one over the run.** Where for every prover `P` the
-run against it is some coins `Ω` with the verifier's output `out ω` (`Interaction.AtCoins`), and at those
+run against it is some coins `Ω` with the transcript `out ω` (`Interaction.AtCoins`), and at those
 coins the protocol is sound for `p`'s set of `P`'s computation, it is sound for it in the run. -/
 def Fixed : Prop :=
   ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Layer α C),
@@ -232,7 +256,7 @@ def Fixed : Prop :=
 computation in the set `S` the game fixes (`Interaction.Plays`). `good` is what the game's own guarantee is sound
 for, of a prover and an outcome: few incorrect proof blocks, a cost of at least the certificate. Where against
 every prover of `K` the game accepts while `good` fails with probability at most `p`'s error, and where `good`
-holds the set the game fixes is within `p`'s at every output, the protocol is sound for `p`'s set. -/
+holds the set the game fixes is within `p`'s at every transcript, the protocol is sound for `p`'s set. -/
 def Played : Prop :=
   ∀ {α β : Type} {Adv : Type w} {C : Type u} (I : Interaction.{u, v} α C) (G : Game β) (strat : Adv → G.Strategy)
     (K : Set Adv) (accept : Adv → β → Prop) (S : Adv → β → Set C) (good : Adv → β → Prop) (p : Layer α C),
@@ -240,14 +264,33 @@ def Played : Prop :=
     (∀ A ∈ K, Game.prob (fun o => accept A o ∧ ¬ good A o) G (strat A) ≤ p.error) →
     (∀ A o a, good A o → S A o ⊆ p.enforced a) → p.Enforces I
 
+/-- **An honest attester's record is enforced, with no error.** In a run with the attester `A`, the protocol is
+sound for the computations of which `A`'s record is the observation, under any verdict. -/
+def Attested : Prop :=
+  ∀ {α : Type} {C : Type u} {R : Type w} (I : Interaction.{u, v} α C) (A : I.Attester R) (verdict : α → Prop),
+    (Layer.attester verdict A.observes A.record 0).Enforces I
+
 /-- **The security argument**: `M ∈ H ∧ M ∈ p.enforced → M ∉ B`, over a run. Where the protocol is sound
-for `p`'s set and, at every output, no computation in `H` that is in the set is in `B`, the verifier accepts while
-the prover's computation is in `H` and in `B` with probability at most `p`'s error, for every prover. `H` is the
-feasible computations and `B a` the prohibited ones, which a count read off the output `a` may fix. -/
+for `p`'s set and, at every transcript `p` accepts, no computation in `H` that is in the set is in `B`, the
+verifier accepts while the prover's computation is in `H` and in `B` with probability at most `p`'s error, for
+every prover. `H` is the feasible computations and `B a` the prohibited ones, which a count in the transcript `a`
+may fix. -/
 def Argument : Prop :=
   ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Layer α C) (H : Set C) (B : α → Set C),
-    p.Enforces I → (∀ a, ∀ M ∈ p.enforced a, M ∈ H → M ∉ B a) →
+    p.Enforces I → (∀ a, p.verdict a → ∀ M ∈ p.enforced a, M ∈ H → M ∉ B a) →
     ∀ P, Sound (I.run P) p.verdict (fun a => I.circuit P a ∈ H → I.circuit P a ∉ B a) p.error
+
+/-- **An accepted run is not prohibited**, at any list of subprotocols: `Composed`, then `Argument`. `ps` is the
+subprotocols the public parameters enable, in order. Where each is sound on the ones before it and, at every
+transcript they all accept, no computation in `H` that is in all their sets is in `B`, for every prover
+`Pr_r[V(t_r) = 1 ∧ M_r ∈ H ∩ B(t_r)] ≤ δ_1 + … + δ_n`. -/
+def Secure : Prop :=
+  ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (ps : List (Layer α C)) (H : Set C) (B : α → Set C),
+    (∀ (below : List (Layer α C)) (p : Layer α C) (above : List (Layer α C)),
+      ps = below ++ p :: above → p.SoundOver I below) →
+    (∀ a, (Layer.all ps).verdict a → ∀ M ∈ (Layer.all ps).enforced a, M ∈ H → M ∉ B a) →
+    ∀ P, Sound (I.run P) (Layer.all ps).verdict (fun a => I.circuit P a ∈ H → I.circuit P a ∉ B a)
+      (Layer.all ps).error
 
 end Guarantees
 

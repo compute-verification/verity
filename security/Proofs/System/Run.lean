@@ -187,7 +187,7 @@ theorem OnsitePooledNoTraining : Guarantees.OnsitePooledNoTraining := by
         (fun i j _ => hM _ (htn (i, j)) hM') fun i j _ => (window_card_le F hw hOn hWk hPr i j).trans (hW i j)))
       hf hT
   refine (Verity.SecurityProofs.Argument I (Layer.all ps) H
-    (fun _ => TrainingCircuit F (s + y) ω q b o Y) (Verity.SecurityProofs.enforces_all I ps henf) hex P).mono
+    (fun _ => TrainingCircuit F (s + y) ω q b o Y) (Verity.SecurityProofs.enforces_all I ps henf) (fun a _ => hex a) P).mono
     (fun a ha p hp => ?_) (fun _ h => h) herr.le
   rcases List.mem_cons.1 hp with rfl | hp
   · exact ha.1

@@ -63,7 +63,7 @@ theorem Vocab.secure (V : Vocab d α) (k : Verity.Registration.Composite) (θ : 
     Sound ((Interaction.atGame (V.game θ F c) (subprotocols k) (fun a σ => V.error a θ F c σ) δ circuit).run P)
       (fun o => Accepts k o.sent ∧ V.Registered o.params o.files)
       (fun o => circuit P.1 o ∈ H → circuit P.1 o ∉ B o) δ :=
-  SecurityProofs.Argument _ _ H B (V.enforces k θ F c δ circuit D hS hC) hex P
+  SecurityProofs.Argument _ _ H B (V.enforces k θ F c δ circuit D hS hC) (fun o _ => hex o) P
 
 /-- **`Vocab.secure` at remote's list**, its compiled verifier's soundness from SPOT's and PoUW's targets
 (`remote_soundness_of_subprotocols`). -/

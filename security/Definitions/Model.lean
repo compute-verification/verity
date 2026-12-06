@@ -9,6 +9,7 @@ public import Definitions.Model.Declared
 public import Definitions.Model.Circuits
 public import Definitions.Model.Resources
 public import Definitions.Model.Goals
+public import Definitions.Model.Specification
 
 /-!
 # The model (trusted)
@@ -18,8 +19,15 @@ machine learning, and with nothing else. Security is that no computation is feas
 subprotocol's set and prohibited: `𝓗 ∩ D ∩ ℬ = ∅`, with `D` what the subprotocols' sets give. Each set is a
 predicate on a computation alone, at public parameters, and none reads another.
 
-* `Argument`: one run of the protocol, a layer, a sound layer and the composition claim, the other ways
-  guarantees are built from guarantees, and the security argument for any sets of computations.
+* `Argument`: one run of the protocol, the prover against the attester and the verifier, whose one outcome is
+  the transcript; the attester, an honest party; a layer, a sound layer and the composition claim, the other ways
+  guarantees are built from guarantees, the security argument for any sets of computations, and the one statement
+  every configuration's is an instance of (`Secure`).
+* `Specification`: a protocol specification, its rounds each a prover's and a verifier's randomness space and
+  function, a deadline and a `sent_at`; the verifier's side, its outputs, whether a transcript is on time and the
+  honest prover, which the specification gives; a subprotocol, a specification with an enforced set and an
+  error; the protocol as subprotocols applied in order (`Subprotocol.Stack`); and the rule that takes each one's
+  guarantee in its own game to the protocol's soundness (`StackSound`).
 * `Declared`: the declared circuit by the end of each interval, which only grows (`DeclaredGrows`).
 * `Computation`: a computation, everything the machines did, and the frame of servers and windows it is measured at.
 * `Hardware`: `𝓗`, the computations a hardware can run, a clause for each of its limits.
@@ -36,8 +44,8 @@ predicate on a computation alone, at public parameters, and none reads another.
   is left (`OutsideBounded`); the hardware's limits on work, bits held and bits delivered (`Limits`); what the
   prohibited computations need outside the declared circuit (`Needs`); and the argument at any resources and any
   prohibited computations (`Exhausted`).
-* `Goals`: the goals beside soundness, as definitions: completeness, with the rule that builds it for a list of
-  subprotocols, non-interference, efficiency and privacy.
+* `Goals`: the goals beside soundness, as definitions: completeness, over every auxiliary input, with the rule
+  that builds it for a list of subprotocols, non-interference, efficiency and privacy.
 * `Witness`: the one small run the model's witnesses are stated at.
 
 `Definitions.System` holds each subprotocol as a layer: its set at its public parameters, its error, and the

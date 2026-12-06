@@ -9,7 +9,7 @@ public import Proofs.Core.Game.Prob
 # The security argument: the proofs
 
 The run against a prover has the value of the prover's play (`Game.value_against`), so a claim about the
-output that is sound against every strategy is sound against every prover (`Interaction.sound_run`), and at the
+transcript that is sound against every strategy is sound against every prover (`Interaction.sound_run`), and at the
 run of coins alone soundness for a set is soundness at the coins (`enforces_coins_iff`).
 
 `Composed`, the composition claim, is `sound_stack` at the run against each prover, by induction on the stack
@@ -22,8 +22,10 @@ stacks (`enforces_append`). `Composed_nontrivial` is a layer that is sound on th
 `Stands` is `SoundAnd` at the outer verdict and "where the inner verdict accepts, the computation is in the set";
 `Sampled` is `SoundBind` over the commitment and, at the sample's coin, the miss probability of the bad units
 beside the check's error; `Fixed` is the run's value read at the prover's coins; `Played` is the run's
-value read as the game's, at each value of the other parts' coins; `Argument` is `Sound.mono`; `Passes` is the
-union bound; and `Complete` is `Passes` at each workload's honest prover.
+value read as the game's, at each value of the other parts' coins; `Attested` is the attester's honesty;
+`Argument` is the set's soundness at the transcripts the verifier accepts, and `Secure` is `Composed` then
+`Argument`; `Passes` is the union bound; and `Complete` is `Passes` at the honest prover of each value of its
+randomness, averaged.
 -/
 
 @[expose] public section
@@ -192,9 +194,17 @@ theorem Sampled : Guarantees.Sampled := by
     rw [Game.value_map]
     exact (Game.value_mono (fun b hb => ⟨hb.1, hω⟩) _).trans (h a ω)
 
+theorem Attested : Guarantees.Attested := by
+  intro α C R I A verdict P
+  exact (Game.value_mono (fun a ha h => ha.2 h) (I.run P)).trans (A.honest P).le
+
 theorem Argument : Guarantees.Argument := by
   intro α C I p H B henf hex P
-  exact Sound.mono (henf P) (fun _ h => h) (fun a hD hH => hex a _ hD hH) le_rfl
+  exact (Game.value_mono (fun a ha => ⟨ha.1, fun hE => ha.2 (hex a ha.1 _ hE)⟩) (I.run P)).trans (henf P)
+
+theorem Secure : Guarantees.Secure := by
+  intro α C I ps H B h hex
+  exact Argument I (Layer.all ps) H B (Composed I ps h) hex
 
 theorem Passes : Guarantees.Passes := by
   intro α C I P ps η
@@ -220,9 +230,20 @@ theorem Passes : Guarantees.Passes := by
       · exact not_not.1 hps q hq
     · simp
 
+/-- An average of a list's sum is the sum of the averages. -/
+theorem avg_list_sum {C : Type} {ι : Type*} [Fintype C] (l : List ι) (f : ι → C → ℝ≥0∞) :
+    Game.avg (fun c => (l.map fun i => f i c).sum) = (l.map fun i => Game.avg (f i)).sum := by
+  induction l with
+  | nil => simp [Game.avg]
+  | cons i l ih => simp only [List.map_cons, List.sum_cons, Game.avg_add, ih]
+
 theorem Complete : Guarantees.Complete := by
-  intro α C W I Ts honest Ws ps η h c hc
-  exact Passes I _ ps η fun p hp => h p hp c hc
+  intro α C W ΩP _ I honest ps η h w
+  let rej : Layer α C → ΩP → ℝ≥0∞ := fun p ρ => Game.value (fun a => ¬ p.verdict a) (I.run (honest w ρ))
+  have h1 : ∀ ρ, rej (Layer.all ps) ρ ≤ (ps.map fun p => rej p ρ).sum := fun ρ =>
+    Passes I (honest w ρ) ps (fun p => rej p ρ) fun p _ => le_rfl
+  refine (Game.avg_mono h1).trans ((avg_list_sum ps rej).le.trans ?_)
+  exact List.sum_le_sum fun p hp => h p hp w
 
 end SecurityProofs
 

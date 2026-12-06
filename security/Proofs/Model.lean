@@ -6,6 +6,7 @@ public import Proofs.Model.Layers
 public import Proofs.Model.Witness
 public import Proofs.Model.Circuits
 public import Proofs.Model.Resources
+public import Proofs.Model.Specification
 
 /-!
 # The model: proofs

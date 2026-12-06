@@ -5,27 +5,57 @@ page is all of it. `Model/DESIGN.md` says why the hardware model has the clauses
 
 ## The objects
 
-The inner protocol's objects, each with its Lean. A run here is the whole execution over one period.
+The protocol's objects, each with its Lean. They are on two levels, never mixed. The definitions are over every
+prover. The workload, its events and how a subprotocol changes what the honest prover runs are the construction's:
+no definition here names them. A run is the whole execution over one monitoring period.
 
 | Object | Is | Lean |
 | --- | --- | --- |
-| Actual computation `M` | everything the developer's hardware computes | `Computation` |
-| Declared circuit `D` | the developer's own record of its computation, declared part by part, registered data first | as a message, the circuit the verifier's output holds (`RegisteredCircuit`), θ sent before any coin (`Interaction.registerFirst`); in `M`, the gates `Computation.declared` and the input gates `Computation.registered` |
-| Protocol specification | what the honest parties run for one subprotocol: a prover message, a verifier output and a challenge a round | the verifier's side is a `Game`, public coin by its type; the prover's side is a strategy of it |
-| Run | `(D, t, M) ← ⟨P*, V⟩`: a prover, everything the developer runs, against the verifier | `Interaction`: the game, the provers, their play, and `M`, which the output does not hold |
-| Layer | one subprotocol: a map on workloads, a specification, a set `𝒜` of pairs `(D, M)` and an error `δ` | `Layer`: the verdict, the set at each output, the error; the map and the honest prover are parameters of completeness alone (`Layer.CompleteFor`) |
-| Soundness | `Pr[⟨P*, V⟩ = 1 ∧ (D, M) ∉ 𝒜] ≤ δ`, for every prover | `Layer.Enforces`, which is `Verity.Sound` at the run against each prover |
-| Sound layer | the same for layer `j`, among the runs where `(D, M)` is in every set beneath it | `Layer.SoundOver` |
-| Composition claim | a stack of sound layers is sound for `𝒜_1 ∩ … ∩ 𝒜_k` with error `δ_1 + … + δ_k` | `Guarantees.Composed`, proved (`sound_stack`) |
-| Completeness | `Pr[⟨P_C, V⟩ = 1] ≥ 1 − η` for every workload `C` of a set, `P_C` the honest prover of `T_k(… T_1(C) …)` | `Layer.CompleteFor`, which is `Layer.Accepts` at each `P_C`; `Guarantees.Complete` adds the `η`s (proved, from `Guarantees.Passes`) |
-| Compiler | the auditor reads an outer proof of the verifier's outputs in place of them | `Layer.behind`, `Guarantees.Stands`; that the outer verdict stands for the inner one is the premise `ReleaseStands` |
+| Parties | the prover `P`, everything the developer's hardware computes, with its auxiliary input `w`; the verifier `V`, the auditor's, away from the datacenter; the attester `A`, the auditor's devices at the machine's boundary. `V` and `A` are honest, each with random strings and a clock of its own | a prover is a `Program` of an `Interaction`, the honest parties' side its `game`, the attester an `Interaction.Attester` |
+| Public parameters `pp` | what is fixed before the first round: the hardware, the monitoring period and its windows, and the subprotocols that are enabled, each with its parameters | the hardware `ResourceAccounting.Hardware`, the windows a `Frame`, the enabled subprotocols a list of layers |
+| Run | `t ← ⟨P*, A, V⟩(pp; r)`: `r` is the honest parties' random strings, uniform, and nothing else is random. The prover's own randomness and its auxiliary input are part of the prover | `Interaction`; against a prover, `Interaction.run` |
+| Transcript `t` | the run's one outcome: everything the honest parties hold when it ends, the messages, the random strings, the timestamps and the attester's records. The verifier's outputs, bits and amounts, are functions of it | the output of `Interaction.game` |
+| Declared circuit `D` | some of the transcript's messages: the developer's own record of its computation, declared part by part, registered data first | as a message, the circuit the transcript holds (`RegisteredCircuit`), θ sent before any coin (`Interaction.registerFirst`); in `M`, the gates `Computation.declared` and the input gates `Computation.registered` |
+| Actual computation `M` | everything the developer's hardware computes in the run. It is read off the prover, and the transcript does not hold it | `Computation`; `Interaction.circuit` |
+| Attester | it observes the actual computation at the boundary where it sits and writes its record in the transcript. It is honest: its record is what it observed | `Interaction.Attester`; the protocol is sound, with no error, for the computations of which the record is the observation (`Guarantees.Attested`, proved) |
+| Protocol specification | the rounds a subprotocol adds: each a prover's and a verifier's randomness space and function, a deadline and a `sent_at`. Its functions read the transcript of the protocol beneath | `Specification`; the verifier's side is derived from it (`Specification.game`: every message it sends is the random string it sampled), with its outputs (`Specification.outputs`), whether a transcript is on time (`Specification.onTime`) and the honest prover (`Specification.honest`) |
+| Subprotocol | a compiler of protocols: it takes a protocol and gives one that does everything the one beneath does and adds rounds, with an enforced set `𝓔` and an error `δ` | `Subprotocol`; applied to a protocol, `Subprotocol.after`. The protocol is the subprotocols `pp` enables applied in order to the protocol with no rounds (`Subprotocol.Stack`) |
+| A subprotocol in a run | what soundness reads of it: its verdict, its enforced set at each transcript, its error | `Layer`; `Subprotocol.layer` gives it |
+| Soundness | `Pr_r[V(t_r) = 1 ∧ M_r ∉ 𝓔(t_r)] ≤ δ`, for every prover | `Layer.Enforces`, which is `Verity.Sound` at the run against each prover |
+| Sound layer | the same for layer `j`, among the runs where `M` is in every set beneath it | `Layer.SoundOver` |
+| Composition claim | a stack of sound layers is sound for `𝓔_1 ∩ … ∩ 𝓔_k` with error `δ_1 + … + δ_k` | `Guarantees.Composed`, proved (`sound_stack`) |
+| The one statement | at the subprotocols `pp` enables, each sound on the ones before it, with no feasible computation in all their sets prohibited: `Pr_r[V(t_r) = 1 ∧ M_r ∈ 𝓗 ∩ 𝓑(t_r)] ≤ δ_1 + … + δ_n` for every prover | `Guarantees.Secure`, proved: `Composed`, then `Argument` |
+| Completeness | `Pr_{r,ρ}[V(t_{r,ρ}) = 1] ≥ 1 − η` at every auxiliary input `w`, `ρ` the honest prover's own randomness | `Layer.Complete`, which is `Layer.Accepts` at the honest prover of each `ρ`, averaged; `Guarantees.Complete` adds the `η`s (proved, from `Guarantees.Passes`) |
+| Recursion | the auditor reads an outer proof of the verifier's outputs in place of them | `Layer.behind`, `Guarantees.Stands`; that the outer verdict stands for the inner one is the premise `ReleaseStands` |
 
 The declared circuit by the end of interval `e` is the registered compiler's output on θ and the advice so far
 (`RegisteredCircuit.upTo`), and it only grows: `D_e` contains `D_(e-1)` (`DeclaredGrows`, proved). `D_0` is the
-compiler's output at setup; that it has no computed gate is not required of a compiler. One object has no
-definition of its own: a specification's rounds and randomness spaces are not listed apart, and a `Game` is the
-rounds unrolled. A layer's map on workloads is a parameter of completeness, which alone reads it; workloads are an
-abstract type there, and no subprotocol is shown complete.
+registered compiler's output at setup; that it has no computed gate is not required of it.
+
+A specification lists its rounds, and both sides are read off it. A round has the prover's and the verifier's
+randomness spaces and functions, which read contents and never a timestamp, and two times, the deadline of its
+message and the `sent_at` of its random string, which read the public parameters and the verifier's earlier
+timestamps and never a content. In each round the verifier takes a message and writes its `received_at`, outputs
+its function of the messages so far, and sends the random string it samples, writing its `sent_at`. A subprotocol
+accepts a transcript whose outputs accept and whose messages each met their deadline (`Subprotocol.accepted`). The
+shape is static: the number of rounds, the randomness spaces, the kinds of message and the rules for the times
+depend on no message.
+
+A subprotocol's own guarantee is about its own game, against every strategy. One game runs another (`Game.Extends`)
+where whatever a prover brings about in the second's transcript while it plays the first, a prover that plays the
+second alone brings about. A protocol with rounds after it or beside it is still run, and rounds after a protocol
+run their own game at its transcript (`Game.extends_beneath`, `Game.extends_beside`, `Game.extends_after`). So the
+protocol that is subprotocols applied in order runs each one's game, by construction, and each one's guarantee
+with its step from the transcript to the actual computation (`Subprotocol.Stack.Tied`) gives the protocol's
+soundness for all their sets (`Guarantees.StackSound`, proved).
+
+Four things are not there yet. No subprotocol of `Definitions.System` is given by a specification: each is a
+`Layer` whose verdict is a predicate on the transcript, and the game its own guarantee is stated in is written by
+hand. A guarantee that reads the prover and not the transcript alone, an extractor's or a count of queries, does
+not pass through `Game.Extends`: it reaches the run by its tie (`Interaction.Plays`), which assumes that the run
+is that game. A specification's messages are the prover's and the verifier's: the attester's record is a message
+of the run's game, with the attester's honesty beside it. And completeness is not stated over time: the honest
+prover is given the ticks at which its messages reach the verifier, and no subprotocol is shown complete.
 
 Every notion of security is a set of computations.
 
@@ -33,16 +63,17 @@ Every notion of security is a set of computations.
 | --- | --- | --- | --- |
 | `𝓗`, feasible | what the hardware can run | the data sheet, assumed clause by clause | `H hw` |
 | `ℬ`, prohibited | what the auditor wants not to happen: training | the goal | `TrainingCircuit F k ω q b o Y` |
-| `𝒜_p`, admissible | layer `p`'s set | the protocol, sound with an error | `Layer.enforced` |
+| `𝓔_p`, enforced | layer `p`'s set at a transcript | the protocol, sound with an error; it reads no capacity | `Layer.enforced` |
 
-Security is `𝓗 ∩ ⋂_p 𝒜_p ∩ ℬ = ∅`: no feasible computation in every layer's set is prohibited. It is a statement
-about sets, with no verdict, coin or probability in it. The argument (`Guarantees.Argument`) takes it to the run:
-where the protocol is sound for `𝒜` and `𝓗 ∩ 𝒜 ∩ ℬ = ∅`, `Pr[⟨P*, V⟩ = 1 ∧ M ∈ 𝓗 ∩ ℬ] ≤ δ` for every prover. A
-deployment is the clauses of `𝓗` it assumes and its stack of layers.
+Security is `𝓗 ∩ ⋂_p 𝓔_p ∩ ℬ = ∅`: no feasible computation in every layer's set is prohibited. It is a statement
+about sets, with no verdict, coin or probability in it, and the one place the feasible set meets the enforced
+sets. The argument (`Guarantees.Argument`) takes it to the run: where the protocol is sound for `𝓔` and
+`𝓗 ∩ 𝓔 ∩ ℬ = ∅` at every transcript the verifier accepts, `Pr_r[V(t_r) = 1 ∧ M_r ∈ 𝓗 ∩ ℬ] ≤ δ` for every prover.
+A configuration is a value of the public parameters: the clauses of `𝓗` it assumes and the subprotocols it enables.
 
 ## Soundness is composed
 
-A layer's proof may use the outputs and the sets of the layers beneath it, and nothing above it (`Layer.SoundOver`).
+A layer's proof may use the transcript and the sets of the layers beneath it, and nothing above it (`Layer.SoundOver`).
 The composition claim closes a stack: its layers each sound, the protocol is sound for the intersection of their
 sets with the errors added. A layer that is sound alone is sound in every stack (`Layer.Enforces.soundOver`), and
 one whose set follows from the sets beneath it is sound on them with no error (`Layer.soundOver_of_subset`): the
@@ -66,7 +97,7 @@ is one about the prover who chooses it (`RegisteredFirst`). `Stands` has one ins
 and `OwnCoins` are proved and have none.
 
 The other four goals are stated beside soundness (`Model/Goals.lean`) and no statement says a protocol has them:
-completeness over the same run, and non-interference, efficiency and privacy over the honest prover against
+completeness over the same run at every auxiliary input, and non-interference, efficiency and privacy over the honest prover against
 arbitrary programs of the auditor (`Verity.Honest`). Zero knowledge composes on its own (`Verity.ZkCompiler`,
 `RecZK`).
 
@@ -74,13 +105,13 @@ arbitrary programs of the auditor (`Verity.Honest`). Zero knowledge composes on 
 
 | Open point | In the code |
 | --- | --- |
-| From `D` to `M` | each subprotocol's tie, one named premise that is a set of computations: `CommittedComputed`, `PearlCAudited`, `PoubAudited`, `WipeAtMachine`, PoUS's `PousRegisteredAudited`; none is derived |
+| From the transcript to `M` | each subprotocol's tie, one named premise that is a set of computations: `CommittedComputed`, `PearlCAudited`, `PoubAudited`, `WipeAtMachine`, PoUS's `PousRegisteredAudited`; none is derived |
 | Registered data in `M` | a registered input read over a link is still registered: within the links a gate reads an input at another leaf (`DeliveredWithin`), PoUB's set is the registered inputs delivered (`RegisteredDeliveredAtLeast`), and what the links' capacity leaves beside them is delivered outside them (`LinksAccounted`) |
 | Compilation | `ReleaseStands` is a premise no theorem gives, and the verifier refuses the recursive form by name |
 | Reusing a layer's proof | the tie's form: the run against a prover of the whole stack is the other parts' coins and then the layer's own game. It is assumed for each layer, not derived |
-| Auditor-trusted devices | `Layer.attester`: the record is in the output, and that it is what the device observed is the layer's soundness, assumed (`trusted-device`) |
-| Arrival times | no run holds one; PoUS's deadline is in its tie's device model |
-| Outputs a set depends on | both: a set reads the output (`Layer.enforced`), and `Thresholded` takes an amount to a public threshold |
+| Auditor-trusted devices | the attester is a party (`Interaction.Attester`): its record is in the transcript, and that it is what the device observed is its honesty (`trusted-device`), from which its layer's soundness follows with no error (`Attested`). The on-site statements still take the count's soundness as a premise, with an error |
+| Arrival times | a specification's verifier writes a `received_at` and a `sent_at` in each round, and a subprotocol accepts no message past its deadline; no subprotocol of `Definitions.System` is given so, and PoUS's deadline is in its tie's device model |
+| Outputs a set depends on | both: a set reads the transcript (`Layer.enforced`), and `Thresholded` takes an amount to a public threshold |
 | Private values | no statement |
 | "Session", "interval" | not decided: the Glossary says a run of a subprotocol and an epoch, the model's prose "interval" |
 

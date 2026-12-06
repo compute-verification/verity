@@ -216,7 +216,7 @@ theorem Exhausted : Guarantees.Exhausted := by
     have hoth' : M ∈ (Layer.all others).enforced a := fun p hp => hM p (List.mem_append_left _ hp)
     obtain ⟨k, hk⟩ := hneed a M ⟨⟨hH, hoth'⟩, hB⟩
     exact hk (OutsideBounded (q k) (S k) (Y k) (X k) ⟨hlim a k ⟨hH, hoth'⟩, hM _ (hth k)⟩)
-  refine (Verity.SecurityProofs.Argument I (Layer.all ps) H B henf hex P).mono (fun a ha p hp => ?_)
+  refine (Verity.SecurityProofs.Argument I (Layer.all ps) H B henf (fun a _ => hex a) P).mono (fun a ha p hp => ?_)
     (fun _ h => h) herr.le
   rcases List.mem_append.1 hp with hp | hp
   · exact ha.1 p hp
