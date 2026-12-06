@@ -19,8 +19,8 @@ no definition here names them. A run is the whole execution over one monitoring 
 | Actual computation `M` | everything the developer's hardware computes in the run. It is read off the prover, and the transcript does not hold it | `Computation`; `Interaction.circuit` |
 | Attester | it observes the actual computation at the boundary where it sits and writes its record in the transcript. It is honest: its record is what it observed | `Interaction.Attester`; the protocol is sound, with no error, for the computations of which the record is the observation (`Guarantees.Attested`, proved) |
 | Protocol specification | the rounds a subprotocol adds: each a prover's and a verifier's randomness space and function, a deadline and a `sent_at`. Its functions read the transcript of the protocol beneath | `Specification`; the verifier's side is derived from it (`Specification.game`: every message it sends is the random string it sampled), with its outputs (`Specification.outputs`), whether a transcript is on time (`Specification.onTime`) and the honest prover (`Specification.honest`) |
-| Subprotocol | a compiler of protocols: it takes a protocol and gives one that does everything the one beneath does and adds rounds, with an enforced set `𝓔` and an error `δ` | `Subprotocol`; applied to a protocol, `Subprotocol.after`. The protocol is the subprotocols `pp` enables applied in order to the protocol with no rounds (`Subprotocol.Stack`) |
-| A subprotocol in a run | what soundness reads of it: its verdict, its enforced set at each transcript, its error | `Layer`; `Subprotocol.layer` gives it |
+| Subprotocol | a compiler of protocols: it takes a protocol and gives one that does everything the one beneath does and adds rounds, with an enforced set `𝓔` and an error `δ` | `ProtocolCompiler`; applied to a protocol, `ProtocolCompiler.after`. The protocol is the subprotocols `pp` enables applied in order to the protocol with no rounds (`ProtocolCompiler.Stack`) |
+| A subprotocol in a run | what soundness reads of it: its verdict, its enforced set at each transcript, its error | `Layer`; `ProtocolCompiler.layer` gives it |
 | Soundness | `Pr_r[V(t_r) = 1 ∧ M_r ∉ 𝓔(t_r)] ≤ δ`, for every prover | `Layer.Enforces`, which is `Verity.Sound` at the run against each prover |
 | Sound layer | the same for layer `j`, among the runs where `M` is in every set beneath it | `Layer.SoundOver` |
 | Composition claim | a stack of sound layers is sound for `𝓔_1 ∩ … ∩ 𝓔_k` with error `δ_1 + … + δ_k` | `Guarantees.Composed`, proved (`sound_stack`) |
@@ -37,7 +37,7 @@ randomness spaces and functions, which read contents and never a timestamp, and 
 message and the `sent_at` of its random string, which read the public parameters and the verifier's earlier
 timestamps and never a content. In each round the verifier takes a message and writes its `received_at`, outputs
 its function of the messages so far, and sends the random string it samples, writing its `sent_at`. A subprotocol
-accepts a transcript whose outputs accept and whose messages each met their deadline (`Subprotocol.accepted`). The
+accepts a transcript whose outputs accept and whose messages each met their deadline (`ProtocolCompiler.accepted`). The
 shape is static: the number of rounds, the randomness spaces, the kinds of message and the rules for the times
 depend on no message.
 
@@ -46,7 +46,7 @@ where whatever a prover brings about in the second's transcript while it plays t
 second alone brings about. A protocol with rounds after it or beside it is still run, and rounds after a protocol
 run their own game at its transcript (`Game.extends_beneath`, `Game.extends_beside`, `Game.extends_after`). So the
 protocol that is subprotocols applied in order runs each one's game, by construction, and each one's guarantee
-with its step from the transcript to the actual computation (`Subprotocol.Stack.Tied`) gives the protocol's
+with its step from the transcript to the actual computation (`ProtocolCompiler.Stack.Tied`) gives the protocol's
 soundness for all their sets (`Guarantees.StackSound`, proved).
 
 Four things are not there yet. No subprotocol of `Definitions.System` is given by a specification: each is a

@@ -5,9 +5,9 @@ public import Definitions.Model.Argument
 /-!
 # Protocol specifications and subprotocols (trusted)
 
-A subprotocol (`Subprotocol`) is a compiler of protocols: it takes a protocol and gives a protocol that does
+A subprotocol (`ProtocolCompiler`) is a compiler of protocols: it takes a protocol and gives a protocol that does
 everything the one beneath does and adds rounds, with an enforced set and an error. The protocol is the
-subprotocols its public parameters enable, applied in order to the protocol with no rounds (`Subprotocol.Stack`).
+subprotocols its public parameters enable, applied in order to the protocol with no rounds (`ProtocolCompiler.Stack`).
 
 ## A specification
 
@@ -44,8 +44,8 @@ verifier wrote, in order, the `received_at` of each round's message and the `sen
 A round's times are static: `deadline` and `sentAt` are functions of the public parameters and the verifier's
 earlier timestamps, and of no content. A deadline is a tick the public parameters give, or a time after an earlier
 timestamp. A transcript is on time (`Specification.onTime`) where each message is received by its deadline, and a
-subprotocol accepts no other (`Subprotocol.accepted`). `P` and `V` read contents alone, so the deadlines are checked in
-the clear.
+subprotocol accepts no other (`ProtocolCompiler.accepted`). `P` and `V` read contents alone, so the deadlines are
+checked in the clear.
 
 The verifier's timestamps never decrease along the transcript (`Specification.stamp`), and the tick at which a
 message reaches the verifier is given with the message, so soundness is over every timing of the prover's
@@ -64,10 +64,10 @@ completeness is at delays within the deadlines, and the delays are not random.
 
 ## A subprotocol
 
-A subprotocol (`Subprotocol`) is a specification, what its outputs must be for the verifier to accept, an enforced
-set `𝓔` of computations at each transcript, and an error `δ`. Applied to a protocol (`Subprotocol.after`) it gives
+A subprotocol (`ProtocolCompiler`) is a specification, what its outputs must be for the verifier to accept, an enforced
+set `𝓔` of computations at each transcript, and an error `δ`. Applied to a protocol (`ProtocolCompiler.after`) it gives
 the protocol that runs the one beneath and then the subprotocol's rounds. In a run it is a layer
-(`Subprotocol.layer`).
+(`ProtocolCompiler.layer`).
 
 One game runs another (`Game.Extends`) where whatever a prover brings about in the second's transcript while it
 plays the first, a prover that plays the second alone brings about. It is how a guarantee in a subprotocol's own
@@ -75,8 +75,8 @@ game reaches a run (`Guarantees.Specified`), with one step that is not the game'
 the actual computation is in the set. A protocol with rounds after it or beside it is still run, and rounds after
 a protocol run their own game at its transcript; rounds beside a protocol do not read its transcript.
 
-The subprotocols applied in order (`Subprotocol.Stack`) give the protocol's game and its layers, and each one's
-own guarantee with its step (`Subprotocol.Stack.Tied`) gives the protocol's soundness for all their sets
+The subprotocols applied in order (`ProtocolCompiler.Stack`) give the protocol's game and its layers, and each one's
+own guarantee with its step (`ProtocolCompiler.Stack.Tied`) gives the protocol's soundness for all their sets
 (`Guarantees.StackSound`). Its guarantee is one about the transcript, against every strategy: a subprotocol whose
 own guarantee reads the prover reaches a run by its tie (`Interaction.Plays`).
 -/
@@ -190,7 +190,7 @@ def Game.Extends {α β X : Type} (q : Game β) (p : Game α) (input : β → X)
 
 /-- **A subprotocol**: the rounds it adds to a protocol whose transcripts are `X`, at public parameters `PP` and
 auxiliary inputs `W`, with its enforced set and its error, about computations `C`. -/
-structure Subprotocol (PP X W : Type) (C : Type u) where
+structure ProtocolCompiler (PP X W : Type) (C : Type u) where
   /-- the rounds it adds -/
   spec : Specification PP X W PUnit PUnit
   /-- every bit its outputs hold is 1 -/
@@ -200,51 +200,51 @@ structure Subprotocol (PP X W : Type) (C : Type u) where
   /-- its soundness error `δ` -/
   error : PP → ℝ≥0∞
 
-namespace Subprotocol
+namespace ProtocolCompiler
 
 variable {PP X W : Type} {C : Type u}
 
 /-- **The verifier's side of the rounds it adds**, from the first. -/
-abbrev game (K : Subprotocol PP X W C) (pp : PP) : Game K.spec.Transcript := K.spec.game pp PUnit.unit []
+abbrev game (K : ProtocolCompiler PP X W C) (pp : PP) : Game K.spec.Transcript := K.spec.game pp PUnit.unit []
 
 /-- **The subprotocol accepts its transcript** `t` at the transcript beneath `x`: its outputs accept and it is
 on time. -/
-def accepted (K : Subprotocol PP X W C) (pp : PP) (x : X) (t : K.spec.Transcript) : Prop :=
+def accepted (K : ProtocolCompiler PP X W C) (pp : PP) (x : X) (t : K.spec.Transcript) : Prop :=
   K.accepts (K.spec.outputs pp x t.1) ∧ K.spec.onTime pp [] t.2
 
 /-- **The subprotocol applied to a protocol**: the game `g` of the protocol beneath, then the subprotocol's
 rounds. Its transcript is the one beneath and the subprotocol's own. -/
-def after (K : Subprotocol PP X W C) (pp : PP) (g : Game X) : Game (X × K.spec.Transcript) :=
+def after (K : ProtocolCompiler PP X W C) (pp : PP) (g : Game X) : Game (X × K.spec.Transcript) :=
   g.bind fun x => (K.game pp).map fun t => (x, t)
 
 /-- **The subprotocol in a run**, as soundness reads it, where the run's transcript `a` holds the transcript
 beneath `(view a).1` and the subprotocol's own `(view a).2`. -/
-def layer (K : Subprotocol PP X W C) (pp : PP) {α : Type} (view : α → X × K.spec.Transcript) : Layer α C :=
+def layer (K : ProtocolCompiler PP X W C) (pp : PP) {α : Type} (view : α → X × K.spec.Transcript) : Layer α C :=
   ⟨fun a => K.accepted pp (view a).1 (view a).2, fun a => K.enforced pp (view a).1 (view a).2, K.error pp⟩
 
-end Subprotocol
+end ProtocolCompiler
 
 /-- **Subprotocols applied in order** to the protocol with no rounds, which accepts every transcript and enforces
 nothing. `T` is the transcripts of the result. Public parameters that enable different subprotocols give different
 values of it. -/
-inductive Subprotocol.Stack (PP W : Type) (C : Type u) : Type → Type (max 1 u)
+inductive ProtocolCompiler.Stack (PP W : Type) (C : Type u) : Type → Type (max 1 u)
   /-- the protocol with no rounds -/
-  | none : Subprotocol.Stack PP W C PUnit
+  | none : ProtocolCompiler.Stack PP W C PUnit
   /-- the subprotocol `K` applied to the protocol `beneath` -/
-  | apply {T : Type} (beneath : Subprotocol.Stack PP W C T) (K : Subprotocol PP T W C) :
-      Subprotocol.Stack PP W C (T × K.spec.Transcript)
+  | apply {T : Type} (beneath : ProtocolCompiler.Stack PP W C T) (K : ProtocolCompiler PP T W C) :
+      ProtocolCompiler.Stack PP W C (T × K.spec.Transcript)
 
-namespace Subprotocol.Stack
+namespace ProtocolCompiler.Stack
 
 variable {PP W : Type} {C : Type u}
 
 /-- **The honest parties' side** of the protocol. -/
-def game : {T : Type} → Subprotocol.Stack PP W C T → PP → Game T
+def game : {T : Type} → ProtocolCompiler.Stack PP W C T → PP → Game T
   | _, .none, _ => .ret PUnit.unit
   | _, .apply S K, pp => K.after pp (S.game pp)
 
 /-- **Its subprotocols**, in order, as soundness reads them. -/
-def layers : {T : Type} → Subprotocol.Stack PP W C T → PP → List (Layer T C)
+def layers : {T : Type} → ProtocolCompiler.Stack PP W C T → PP → List (Layer T C)
   | _, .none, _ => []
   | _, .apply S K, pp => (S.layers pp).map (Layer.comap Prod.fst) ++ [K.layer pp id]
 
@@ -253,7 +253,7 @@ holds the protocol's `view a`. For each subprotocol `K` there is a `good` of the
 at every transcript beneath, against every strategy of `K`'s game, it accepts while `good` fails with probability
 at most its error; and at every transcript of the run that is `good`, the actual computation is in `K`'s set, the
 step from the transcript to the actual computation. -/
-def Tied : {T : Type} → Subprotocol.Stack PP W C T → PP → {α : Type} → Interaction.{u, v} α C → (α → T) →
+def Tied : {T : Type} → ProtocolCompiler.Stack PP W C T → PP → {α : Type} → Interaction.{u, v} α C → (α → T) →
     Prop
   | _, .none, _, _, _, _ => True
   | _, .apply S K, pp, _, I, view => S.Tied pp I (fun a => (view a).1) ∧
@@ -261,7 +261,7 @@ def Tied : {T : Type} → Subprotocol.Stack PP W C T → PP → {α : Type} → 
         (∀ x, Sound (K.game pp) (K.accepted pp x) (good x) (K.error pp)) ∧
           ∀ P a, good (view a).1 (view a).2 → I.circuit P a ∈ K.enforced pp (view a).1 (view a).2
 
-end Subprotocol.Stack
+end ProtocolCompiler.Stack
 
 namespace Guarantees
 
@@ -272,7 +272,7 @@ accepts while `good` fails with probability at most its error; and at every tran
 the actual computation is in the subprotocol's set, the step from the transcript to the actual computation; the
 protocol is sound for the subprotocol's set in the run. -/
 def Specified : Prop :=
-  ∀ {PP X W α : Type} {C : Type u} (K : Subprotocol PP X W C) (pp : PP) (I : Interaction.{u, v} α C)
+  ∀ {PP X W α : Type} {C : Type u} (K : ProtocolCompiler PP X W C) (pp : PP) (I : Interaction.{u, v} α C)
     (view : α → X × K.spec.Transcript) (good : X → K.spec.Transcript → Prop),
     I.game.Extends (K.game pp) (fun a => (view a).1) (fun a => (view a).2) →
     (∀ x, Sound (K.game pp) (K.accepted pp x) (good x) (K.error pp)) →
@@ -281,10 +281,10 @@ def Specified : Prop :=
 
 /-- **The protocol is sound for all its subprotocols' sets**, with the errors added. In a run whose game runs the
 protocol's, the run's transcript `a` holding its transcript `view a`: where each subprotocol is sound in its own
-game and tied to the machines (`Subprotocol.Stack.Tied`), the protocol is sound for the intersection of their
+game and tied to the machines (`ProtocolCompiler.Stack.Tied`), the protocol is sound for the intersection of their
 sets. -/
 def StackSound : Prop :=
-  ∀ {PP W T α : Type} {C : Type u} (S : Subprotocol.Stack PP W C T) (pp : PP) (I : Interaction.{u, v} α C)
+  ∀ {PP W T α : Type} {C : Type u} (S : ProtocolCompiler.Stack PP W C T) (pp : PP) (I : Interaction.{u, v} α C)
     (view : α → T),
     I.game.Extends (S.game pp) (fun _ => PUnit.unit) view → S.Tied pp I view →
     (Layer.all ((S.layers pp).map (Layer.comap view))).Enforces I

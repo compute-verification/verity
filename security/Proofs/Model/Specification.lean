@@ -136,7 +136,7 @@ theorem StackSound : Guarantees.StackSound := by
       Specified K pp I view good (hext.trans (Game.extends_after (S.game pp) (K.game pp))) hG hstep
     have hB := ih I (fun a => (view a).1)
       (hext.trans (Game.extends_beneath (S.game pp) fun _ => K.game pp)) hS
-    have e : ((Subprotocol.Stack.apply S K).layers pp).map (Layer.comap view) =
+    have e : ((ProtocolCompiler.Stack.apply S K).layers pp).map (Layer.comap view) =
         (S.layers pp).map (Layer.comap fun a => (view a).1) ++ [K.layer pp view] := by
       show ((S.layers pp).map (Layer.comap Prod.fst) ++ [K.layer pp id]).map (Layer.comap view) = _
       rw [List.map_append, List.map_map]
@@ -147,7 +147,7 @@ theorem StackSound : Guarantees.StackSound := by
 
 /-- The subprotocol of one round whose message is a bit, its output that bit, due by the tick 1, with one random
 string of one bit sent on receipt; its set is the computations that are the bit 1. -/
-def bit : Subprotocol PUnit PUnit PUnit Bool where
+def bit : ProtocolCompiler PUnit PUnit PUnit Bool where
   spec := .round PUnit Bool Bool Bool (fun _ _ _ _ _ => true) (fun _ _ _ m => m) (fun _ _ => some 1)
     (fun _ ts => ts.getLastD 0) .done
   accepts o := o.1 = true
@@ -156,11 +156,11 @@ def bit : Subprotocol PUnit PUnit PUnit Bool where
 
 /-- **The rule at the subprotocol of one bit**, applied to the protocol with no rounds. In the run of that
 protocol alone, the actual computation the bit the prover sends: the run's game runs the protocol's, and the
-subprotocol is sound in its own game and tied to the machines (`Subprotocol.Stack.Tied`), where the message is 1.
+subprotocol is sound in its own game and tied to the machines (`ProtocolCompiler.Stack.Tied`), where the message is 1.
 The verifier accepts the honest prover, whose message reaches it at the tick 0, with probability 1; the set does not
 hold the bit 0; and the bit 1 received at the tick 2 is not accepted. -/
 theorem StackSound_honest :
-    let S := (Subprotocol.Stack.none (PP := PUnit) (W := PUnit) (C := Bool)).apply bit
+    let S := (ProtocolCompiler.Stack.none (PP := PUnit) (W := PUnit) (C := Bool)).apply bit
     let I : Interaction.{0, 0} (PUnit × bit.spec.Transcript) Bool :=
       ⟨S.game PUnit.unit, (S.game PUnit.unit).Strategy, id, fun _ a => a.2.1.2.message⟩
     I.game.Extends (S.game PUnit.unit) (fun _ => PUnit.unit) id ∧ S.Tied PUnit.unit I id ∧

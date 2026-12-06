@@ -29,7 +29,7 @@ predicate on a computation alone, at public parameters, and none reads another.
 * `Specification`: a protocol specification, its rounds each a prover's and a verifier's randomness space and
   function, a deadline and a `sent_at`; the verifier's side, its outputs, whether a transcript is on time and the
   honest prover, which the specification gives; a subprotocol, a specification with an enforced set and an
-  error; the protocol as subprotocols applied in order (`Subprotocol.Stack`); and the rule that takes each one's
+  error; the protocol as subprotocols applied in order (`ProtocolCompiler.Stack`); and the rule that takes each one's
   guarantee in its own game to the protocol's soundness (`StackSound`).
 * `Declared`: the declared circuit by the end of each interval, which only grows (`DeclaredGrows`).
 * `Computation`: a computation, everything the machines did, and the frame of servers and windows it is measured at.
