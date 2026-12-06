@@ -105,10 +105,10 @@ def test_remotes_verifier_of_record_accepts_one_honest_run(tmp_path, binaries, c
     want = dict.fromkeys((*C.COMPONENTS["remote-v1"], SC.V1), "accept")
     assert {c["protocol"]: c["verdict"] for c in made} == want, made
 
-    rc = C.main(["remote-v1", *(x for id in C.COMPONENTS["remote-v1"] for x in ("--cases", str(cases / SC.DIRS[id]))),
-                 "--private-out", str(tmp_path / "private"), "--public-out", str(tmp_path / "public"),
-                 "--exe", str(D.build(REMOTE_PACKAGE, "remote-v1")), "--development", DEVELOPMENT])
+    assert C.main(["remote-v1", *(x for id in C.COMPONENTS["remote-v1"] for x in ("--cases", str(cases / SC.DIRS[id]))),
+                   "--private-out", str(tmp_path / "private"), "--public-out", str(tmp_path / "public"),
+                   "--exe", str(D.build(REMOTE_PACKAGE, "remote-v1")), "--development", DEVELOPMENT]) == 0
     lines = (tmp_path / "public" / "verdicts.txt").read_text().splitlines()
-    assert rc == 0 and f"VERDICT {C.PRODUCTS['remote-v1']} accept" in lines, lines
+    assert f"VERDICT {C.PRODUCTS['remote-v1']} accept" in lines, lines
     assert [x for x in lines if x.startswith("PIECE ")] == [f"PIECE {id} accept" for id in C.COMPONENTS["remote-v1"]]
     assert not [x for x in lines if x.startswith("NOT_COVERED ")], lines
