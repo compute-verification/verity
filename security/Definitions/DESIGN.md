@@ -113,7 +113,7 @@ honest prover against arbitrary programs of the auditor (`Verity.Honest`). Zero 
 | Registered data in `M` | a registered input read over a link is still registered: within the links a gate reads an input at another leaf (`DeliveredWithin`), PoUB's set is the registered inputs delivered (`RegisteredDeliveredAtLeast`), and what the links' capacity leaves beside them is delivered outside them (`LinksAccounted`) |
 | Compilation | `ReleaseStands` is a premise no theorem gives, and the verifier refuses the recursive form by name |
 | Reusing a layer's proof | the tie's form: the run against a prover of the whole stack is the other parts' coins and then the layer's own game. It is assumed for each layer, not derived |
-| Auditor-trusted devices | the attester is a party (`Interaction.Attester`): its record is in the transcript, and that it is what the device observed is its honesty (`trusted-device`), from which its layer's soundness follows with no error (`Attested`). The on-site statements still take the count's soundness as a premise, with an error |
+| Auditor-trusted devices | the attester is a party (`Interaction.Attester`): its record is in the transcript, and that it is what the device observed is its honesty (`trusted-device`), from which its layer's soundness follows with no error (`Attested`). The on-site statements take the network attester (`NetworkAttester`), whose record is each window's count: the count takes no premise and adds no error (`CountAttested`) |
 | Arrival times | a specification's verifier writes a `received_at` and a `sent_at` in each round, and a subprotocol accepts no message past its deadline; no subprotocol of `Definitions.System` is given so, and PoUS's deadline is in its tie's device model |
 | Outputs a set depends on | both: a set reads the transcript (`Layer.enforced`), and `Layer.check` compares an amount with a public threshold |
 | Private values | no statement |
@@ -209,7 +209,8 @@ PoUS              the server holds `x` bits of the registered inputs at    Regis
                   `M − 1` more, at PoUS's one error for the period         PousPooledRun
   the limit       so it carries at most its memory less `x` outside them   MemoryAccounted
   or the wipe     it carries at most `s` bits outside them across the cut  WipeAtMachine, a premise; WipeCarried
-the attester      its record is what its own links delivered               countOn, assumed of the device
+the attester      its record is what its own links delivered               NetworkAttester, a party;
+                                                                           CountAttested
   its coverage    the hardware description passes the check on site, so    SiteCovered;
                   every link into the developer's hardware has an          CoverageEnters
                   auditor's device at an end, and what enters, enters on
@@ -312,37 +313,36 @@ guarantee is over a joint run of the audits, not a game of its own.
 | PoUS, the bits held | `RegisteredHeldAtLeast F i j x`; `HeldAtLeast` of the declared gates; over a period, `RegisteredHeldAtLeastBut F x m` | `PousRegisteredRun` and `PousHeldRun`, at PoUS's period; `PousPooledRun`, over a period of sessions (`PousPooledAudited`); `MemoryRegisteredRun` and `MemoryHeldRun`, at any audit of capacity with the per-run guarantee (`RegisteredAudited`, `CapacityAudited`) | P2's security in the ring model (`P2RingAuditSecure`), assumed; `PousRegisteredAudited` and `PousAudited`, premises that hold no guarantee: the run against each program is an audited run whose capacity audit is PoUS's period (`Pous.Period.Realizes`), the device running a strategy under PoUS's device model and instantiation, at a certificate that fits the state bound, the verdict the verifier's whole decision outside a break; on site `PousRegisteredHeldAudited`: that at a cut a tick of the run comes before, and at a cut at tick 0 that the audit enforces the set, a premise. They are stated in the properties tree (`Properties/System/Accounting/Memory/Pous.lean`), where PoUS's period is |
 | PoUS, the wipe | `CarriedAtMost F i j s` | `WipeCarried` | the wipe game's bound and the labels' PRF; `WipeAtMachine`, a premise: the run is the wipe's game against a prover within the advantage against the labels' PRF, and a server that carries more keeps the prior content |
 | PoUB | `RegisteredDeliveredAtLeast F i j x` at PoUB's certificate, `x = k b − S − c − G b − λ` | `PoubDeliveredRun` | PoUB's own guarantee in its game (`Remote.AuditRO`), proved; `PoubAudited`, a premise that holds no guarantee: the run is PoUB's game against a device of the game, within `S` bits of state on the chip, `c` on the side channels, `G` regenerations and `q` oracle queries, and the links deliver the window's server at least that device's ingress in registered inputs |
-| The network attester, its count | its record is what its links delivered (`countOn`) | assumed of the device; with the coverage's set the record bounds what entered (`DeliveredAtMost`); with no attester `CountAtCapacity` | `trusted-device` |
+| The network attester, its count | its record is what its links delivered (`countOn`) | `CountAttested`, with no error: the attester is a party of the run (`NetworkAttester`) and its record is in the transcript; with the coverage's set the record bounds what entered (`DeliveredAtMost`); with no attester `CountAtCapacity` | the attester's honesty (`trusted-device`), a field of the party, and no premise of the count's |
 | The network attester, its coverage | `EntersAttested F hw cert`: what is delivered to a server is delivered on a link with an end at an auditor's device, with no error | `CoverageEnters`, at the developer's hardware as one server; `SiteCovered` | the verifier's check of the hardware description on site (`Registration.Valid` of the log the Lean folds it from), proved; no boundary link unmediated (`Site.Mediated`), part of the verdict; the hardware's links are the description's, assumed |
 | Registration | at each registration `θ` the check passes, the set the subprotocol at `θ` enforces | `RegisteredFirst`, at any family of subprotocols; `RemoteRegisteredSecure` at `remote`'s | the order alone: the registration is sent before any coin (`Interaction.registerFirst`); the check is any predicate of the registration |
 | `run` at `remote` | no training circuit of more than `Y` MACs | `RemoteSecure`, the one statement at `remote`; of the prover who registers the declared circuit, `RemoteRegisteredSecure`; at Flock's session, `RemoteFlockSecure`, and with each window's audit Pearl-C's, `RemoteFlockPearlCSecure`; behind a release, `RemoteReleaseSecure` | the proof layer, the policy and an audit of work at each window, PoUW's at Pearl-C; `WorkWithin`, `Priced` and `FanInAtMost`, assumed; behind a release, `ReleaseStands` |
-| `run` at `onsite` | the same | `OnsiteSecure`, the one statement at `onsite` at the bits held, and with each window's audit PoUS's period, `OnsitePousSecure`; over a period of PoUS's sessions, `OnsitePousPooledSecure`; `OnsiteWipeSecure` at the wipe; at a registration log, the developer's hardware as one server, `OnsiteLogSecure` and `OnsiteWipeLogSecure` | PoUS and the attester at each window, with the attesters' coverage of the wires, PoUS at a cut at tick 0 a premise; `Causal`, `Boolean` and `DeliveredWithin`, assumed, and `HeldWithin` and `Frame.On` at the bits held |
+| `run` at `onsite` | the same | `OnsiteSecure`, the one statement at `onsite` at the bits held, and with each window's audit PoUS's period, `OnsitePousSecure`; over a period of PoUS's sessions, `OnsitePousPooledSecure`; `OnsiteWipeSecure` at the wipe; at a registration log, the developer's hardware as one server, `OnsiteLogSecure` and `OnsiteWipeLogSecure` | PoUS at each window and the network attester, a party, with the attesters' coverage of the wires, PoUS at a cut at tick 0 a premise; `Causal`, `Boolean` and `DeliveredWithin`, assumed, and `HeldWithin` and `Frame.On` at the bits held |
 | `run`'s compiled verifier | the circuits in every subprotocol's set, at the sets its subprotocols' claims put the circuit in | `VerdictEnforces`; `Vocab.enforces` at a composite's compiled verifier; the one statement at the configuration that enables it alone (`Parameters.ofClaims`), `Vocab.secure`, and at the two lists `Vocab.remote_secure` and `Vocab.onsite_secure` | the composite's soundness in its own game (`Vocab.SoundnessAt`, from its subprotocols' targets); `ClaimsComputed`, a premise: a claim that holds of a play holds of what the machines computed |
 
-`RemoteSecure` and `OnsiteSecure` are the one statement (`Secure`) at the two configurations, `remote` and
-`onsite`, the two lists of protocols `run` accepts. Each is its enabled subprotocols, a stack of sound layers
-(`remote_soundIn`, `onsite_soundIn`), and its fact about sets (`remote_excludes`, `onsite_excludes`): `remote`
-enables the proof layer, the policy on it and the audit of work at each window; `onsite` the coverage, the bits
-held or the wipe, and the count, at each window. For every prover, the verifier accepts
-while the computation is feasible and is a training circuit with probability at most the errors added, `miss(B + 1)
-+ ε_ks + ε_bind + Σ ε` over the windows' audits remote, and `Σ (ε + δ)` over the windows' audits and counts on site,
-with the wipe's error for `ε` at the wipe. `RemoteSecure` reads the audit's own verdict, the form the verifier
-accepts, and `RemoteFlockSecure` is it at Flock's session, where Flock's theorem gives the knowledge error.
-`RemoteReleaseSecure` reads the verdict the auditor reads in the audit's place, an outer proof's or the ZK server's
-release, with that verdict's error `κ` added, and has no instance. `RemoteFlockPearlCSecure` is `RemoteFlockSecure`
-with each window's audit Pearl-C's, where the gap per coin gives the audits' errors, `∑ ((1 − ε_s)^t + δ(q, N))` in
-place of `∑ ε`, and the threshold at each window is Pearl-C's certificate, so the statement takes no audit's
-guarantee. `OnsitePousSecure` is `OnsiteSecure` with each window's capacity audit
-PoUS's period, where PoUS's theorem gives the audit's error under P2's security in the ring model, `δ_PoUS + ε_max`
-in place of `ε`, so at a cut a tick of the run comes before the statement takes no audit's guarantee.
-`OnsitePousPooledSecure` is the statement over a monitoring period: memory is one subprotocol for the whole frame,
-its sessions each auditing one window's cut, and PoUS's pooled bound gives that fewer than `M` sessions are accepted
-short but with probability `δ'`, so the error is `δ' + Σ δ` and the `m` windows no session audits or accepted short
-are charged in `Y`. `RemoteSecure` is at a public declared circuit, and `RemoteRegisteredSecure` is it of the prover
-who registers the circuit before any coin, the verifier checking the registration and the policy on the circuit it
-declares. `OnsiteSecure` takes the coverage's layer at its frame; at the frame whose one server is the
-developer's leaves the log's check gives it, and `OnsiteLogSecure` and `OnsiteWipeLogSecure` take nothing of the
-coverage. A developer who runs both configurations is bounded by both.
+`RemoteSecure` and `OnsiteSecure` are the one statement (`Secure`) at the two configurations, `remote` and `onsite`,
+the two lists of protocols `run` accepts. Each is its enabled subprotocols, a stack of sound layers (`remote_soundIn`,
+`onsite_soundIn`), and its fact about sets (`remote_excludes`, `onsite_excludes`): `remote` enables the proof layer,
+the policy on it and the audit of work at each window; `onsite` the coverage, the bits held or the wipe, and the
+count, at each window. For every prover, the verifier accepts while the computation is feasible and is a training
+circuit with probability at most the errors added, `miss(B + 1) + ε_ks + ε_bind + Σ ε` over the windows' audits
+remote, and `Σ ε` over the windows' audits on site, the count adding none, with the wipe's error for `ε` at the wipe.
+`RemoteSecure` reads the audit's own verdict, the form the verifier accepts, and `RemoteFlockSecure` is it at Flock's
+session, where Flock's theorem gives the knowledge error. `RemoteReleaseSecure` reads the verdict the auditor reads in
+the audit's place, an outer proof's or the ZK server's release, with that verdict's error `κ` added, and has no
+instance. `RemoteFlockPearlCSecure` is `RemoteFlockSecure` with each window's audit Pearl-C's, where the gap per coin
+gives the audits' errors, `∑ ((1 − ε_s)^t + δ(q, N))` in place of `∑ ε`, and the threshold at each window is Pearl-C's
+certificate, so the statement takes no audit's guarantee. `OnsitePousSecure` is `OnsiteSecure` with each window's
+capacity audit PoUS's period, where PoUS's theorem gives the audit's error under P2's security in the ring model,
+`δ_PoUS + ε_max` in place of `ε`, so at a cut a tick of the run comes before the statement takes no audit's guarantee.
+`OnsitePousPooledSecure` is the statement over a monitoring period: memory is one subprotocol for the whole frame, its
+sessions each auditing one window's cut, and PoUS's pooled bound gives that fewer than `M` sessions are accepted short
+but with probability `δ'`, so the error is `δ' + Σ δ` and the `m` windows no session audits or accepted short are
+charged in `Y`. `RemoteSecure` is at a public declared circuit, and `RemoteRegisteredSecure` is it of the prover who
+registers the circuit before any coin, the verifier checking the registration and the policy on the circuit it
+declares. `OnsiteSecure` takes the coverage's layer at its frame; at the frame whose one server is the developer's
+leaves the log's check gives it, and `OnsiteLogSecure` and `OnsiteWipeLogSecure` take nothing of the coverage. A
+developer who runs both configurations is bounded by both.
 
 ## What no statement gives
 
@@ -407,31 +407,31 @@ coverage. A developer who runs both configurations is bounded by both.
 - **`WipeAtMachine` is close to what it gives.** It asks that a server carrying more than `s` bits outside the
   registered inputs is a prover that keeps the prior content. The wipe game's prior content is uniform, and the
   model counts what a server carries by its gates' widths; no statement connects the two.
-- **Premises that hold together, at the two configurations.** Their premises hold together at small runs the
-  verifier accepts (`Proofs/System/Run/Witness.lean`): `RemoteSecure`'s at the toy matmul's run, with an ideal session
-  that rejects a sampled incorrect proof block and an ideal audit of work, and `RemoteRegisteredSecure`'s there with
-  the example's remote log the registration; `OnsiteSecure`'s at the model's witness run over two windows, with an
-  ideal capacity audit at the second and the attester's record what its links delivered; `OnsiteWipeSecure`'s there
-  with the wipe's game against its honest server; `OnsiteLogSecure`'s and `OnsiteWipeLogSecure`'s at the example's log
-  on site and one registered input on its host over one window, which computes nothing. Each of the six fails at the
-  verifier that accepts everything, and each tie has an instance at an ideal audit of one of these runs. At the
-  deployed checks: PoUS's tie (`PousRegisteredRun_honest`) at a server of one leaf holding `C`'s bits as registered
-  inputs, at the deployed budget and the certificate `S₀`, where nothing ties the session's store to the values the
-  server's gates hold; `OnsitePousSecure`'s premises at that run over two windows (`OnsitePousSecure_honest`), which
-  computes and reads nothing, so its counts are 0; PoUS's tie over a period (`PousPooledRun_honest`) and
-  `OnsitePousPooledSecure`'s premises at `10,080` sessions, where `M = 210` meets the count at `δ' = 2^-64`
-  (`OnsitePousPooledSecure_honest`); PoUB's tie (`PoubDeliveredRun_honest`) at a store of `N` blocks of `b` bits on a
-  leaf outside the server, read by one gate of the server, against the game's honest device, where the store's bits
-  are not the game's store; PoUW's tie (`PouwWorkRun_honest`, `pouwWork_honest`) at the toy run against Pearl-C's
-  honest program on one unit of shape `1 × 1024 × 128`, at rev1's protocol at the H100 record with no noise, where the
-  cost model has two programs, the honest reference and the one that commits nothing, so the gap property per coin
-  holds with no failure and says nothing of a program that skips work, and the gates' values are not the unit's
-  products. No configuration's honest lemma is at Flock or Pearl-C, so no instance shows `CommittedComputed` at a
-  deployed argument system, `RemoteFlockPearlCSecure` has no honest lemma of its own, and the statements behind a
-  release have no instance. `Exhausted`, `InferenceBounded`, `SiteCovered`, `RegisteredFirst` and `VerdictEnforces`
-  have their witnesses, `remote`'s subprotocols' premises hold together at the toy run (`remote_honest`) and the
-  limits' leftovers at one run (`accounted_honest`); the other lemmas between have none. The configurations'
-  witnesses state the checks of the verdict one by one, and not as `Parameters.protocol`'s verdict.
+- **Premises that hold together, at the two configurations.** Their premises hold together at small runs the verifier
+  accepts (`Proofs/System/Run/Witness.lean`): `RemoteSecure`'s at the toy matmul's run, with an ideal session that
+  rejects a sampled incorrect proof block and an ideal audit of work, and `RemoteRegisteredSecure`'s there with the
+  example's remote log the registration; `OnsiteSecure`'s at the model's witness run over two windows, with an ideal
+  capacity audit at the second and a network attester whose record is what its links delivered; `OnsiteWipeSecure`'s
+  there with the wipe's game against its honest server; `OnsiteLogSecure`'s and `OnsiteWipeLogSecure`'s at the
+  example's log on site and one registered input on its host over one window, which computes nothing. Each of the six
+  fails at the verifier that accepts everything, and each tie has an instance at an ideal audit of one of these runs.
+  At the deployed checks: PoUS's tie (`PousRegisteredRun_honest`) at a server of one leaf holding `C`'s bits as
+  registered inputs, at the deployed budget and the certificate `S₀`, where nothing ties the session's store to the
+  values the server's gates hold; `OnsitePousSecure`'s premises at that run over two windows
+  (`OnsitePousSecure_honest`), which computes and reads nothing, so its counts are 0; PoUS's tie over a period
+  (`PousPooledRun_honest`) and `OnsitePousPooledSecure`'s premises at `10,080` sessions, where `M = 210` meets the
+  count at `δ' = 2^-64` (`OnsitePousPooledSecure_honest`); PoUB's tie (`PoubDeliveredRun_honest`) at a store of `N`
+  blocks of `b` bits on a leaf outside the server, read by one gate of the server, against the game's honest device,
+  where the store's bits are not the game's store; PoUW's tie (`PouwWorkRun_honest`, `pouwWork_honest`) at the toy run
+  against Pearl-C's honest program on one unit of shape `1 × 1024 × 128`, at rev1's protocol at the H100 record with
+  no noise, where the cost model has two programs, the honest reference and the one that commits nothing, so the gap
+  property per coin holds with no failure and says nothing of a program that skips work, and the gates' values are not
+  the unit's products. No configuration's honest lemma is at Flock or Pearl-C, so no instance shows
+  `CommittedComputed` at a deployed argument system, `RemoteFlockPearlCSecure` has no honest lemma of its own, and the
+  statements behind a release have no instance. `Exhausted`, `InferenceBounded`, `SiteCovered`, `RegisteredFirst` and
+  `VerdictEnforces` have their witnesses, `remote`'s subprotocols' premises hold together at the toy run
+  (`remote_honest`) and the limits' leftovers at one run (`accounted_honest`); the other lemmas between have none. The
+  configurations' witnesses state the checks of the verdict one by one, and not as `Parameters.protocol`'s verdict.
 - **Flock's two errors as numbers.** `FlockDeclared` takes a bound on Flock's knowledge term at every state of the
   developer and a binding error. The first holds a collision finder's advantage and the second is named; no
   statement here gives either a value.
@@ -477,8 +477,9 @@ coverage. A developer who runs both configurations is bounded by both.
   each as it stands, and none is stated at it. On site the statements read no declared circuit; what they read of
   the registration is the registered inputs, which are a mark on the computation's gates
   (`Computation.registered`), and no statement says the gates so marked hold θ's values.
-- **An attester's guarantee.** That an attester enforces its record is assumed (`trusted-device`), not derived from
-  its program.
+- **An attester's guarantee.** That an attester's record is what it observed is its honesty (`trusted-device`),
+  a field of the party (`Interaction.Attester.honest`), not derived from its program. The memory attester is no
+  party of a statement: PoUS's tie takes its device model as a premise.
 - **PoUB at its own frame.** PoUB counts the link from a chip's memory to the chip, which is inside the server PoUS
   audits. A frame of chips, where PoUB's amount bounds what is delivered, beside one of chips with their memory,
   where PoUS's bounds what is carried, is a value of the public parameters, which the one statement covers: its

@@ -8,13 +8,25 @@ public import Proofs.Core.Game.Flip
 /-!
 # The count: the proofs
 
-`CountAtCapacity` is `delivered_le_of_wires` at each tick of the window, and `CountDelivered` reads the amount off
-the attester's record.
+`CountAtCapacity` is `delivered_le_of_wires` at each tick of the window, and `CountAttested` is the attester's
+honesty (`Attested`) read at one window.
 `CoveredCount`: a bit delivered on a link with no end at an attester's leaf is on a link of no capacity, so it has
 no width.
 -/
 
 @[expose] public section
+
+namespace Verity.Security
+
+open Verity ResourceAccounting
+
+/-- The network attester whose record is what its links delivered, at every transcript of every prover. -/
+noncomputable def NetworkAttester.ofEq {L E : Type*} [DecidableEq L] {α : Type} (I : Interaction α (Computation L E))
+    (F : Frame L) (hw : Hardware L E) (cert : Finset L) (record : α → Fin F.n → Fin F.cuts.J → ℕ)
+    (h : ∀ P a i j, (I.circuit P a).observed F i j hw cert = record a i j) : NetworkAttester I F hw cert :=
+  Interaction.Attester.ofEq I _ record fun P a => funext fun i => funext fun j => h P a i j
+
+end Verity.Security
 
 namespace Verity.SecurityProofs
 
@@ -31,10 +43,11 @@ theorem CountAtCapacity : Guarantees.CountAtCapacity := by
       (Finset.le_sup (f := F.len) (Finset.mem_univ j))))
   congr
 
-theorem CountDelivered : Guarantees.CountDelivered := by
-  intro L E _ α I F i j accept y error h P
-  exact Sound.mono (h P) (fun _ ha => ha)
-    (fun a (ha : (I.circuit P a).delivered F i j Finset.univ = y a) => le_of_eq ha) le_rfl
+theorem CountAttested : Guarantees.CountAttested := by
+  intro L E _ α I F hw cert A i j accept P
+  exact Sound.mono (Attested I A accept P) (fun _ ha => ha)
+    (fun a (ha : (fun i j => (I.circuit P a).observed F i j hw cert) = A.record a) =>
+      congrFun (congrFun ha i) j) le_rfl
 
 /-- Within the links and under coverage, a gate read across `X`'s boundary on a link with no end at an attester's
 leaf has no width. -/

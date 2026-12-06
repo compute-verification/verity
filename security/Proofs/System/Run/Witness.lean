@@ -36,7 +36,7 @@ whose circuit is feasible, and a nontrivial one, the statement failing at the ve
   tick 0, so PoUS's audit there is the premise; the wipe is against the honest server.
 * The nontrivial lemmas are at the toy with no gate declared, which is feasible and a training circuit of more than
   one MAC: on one leaf (`ToyRun`), and for the two at a log on the example's host (`siteToy`), where the log passes
-  the check and PoUS and the attester accept everything.
+  the check and PoUS accept everything.
 
 No deployment's honest lemma is at Flock or Pearl-C: the argument system and the audit of work are ideal ones.
 The capacity audit is an ideal one in each but `OnsitePousSecure_honest`, where it is PoUS's period.
@@ -394,7 +394,7 @@ theorem kept_covered (i : Fin frame2.n) : Covered (hw 1 1 1).ends (hw 1 1 1).β 
 is feasible. At `idle kept` on the hardware `hw 1 1 1` over the two windows of `frame2`, the auditor's device the
 leaf outside: the coverage's check is that the server's link ends at it, and enforces its set; the registered
 inputs held are audited at each window's cut, at the first by the premise at tick 0 and at the second for capacity
-at one bit with no error; the attester enforces its record of what its links delivered; the verifier accepts the
+at one bit with no error; the network attester's record is what its links delivered; the verifier accepts the
 program, the server's memory less the bit held at most `0` and each count at most `1`; and the program's circuit
 is within the latencies, the memory and the links, every gate holding one bit. -/
 theorem OnsiteSecure_honest :
@@ -403,8 +403,8 @@ theorem OnsiteSecure_honest :
         ∀ i, Covered (hw 1 1 1).ends (hw 1 1 1).β {false} (frame2.server i)).Enforces (idle kept) ∧
       (∀ i j, RegisteredHeldAudited (idle kept) frame2 i j (fun _ => 1 ≤ keptSchedule.held ⟨0, 1⟩ true)
         (fun _ => 1) 0) ∧
-      (∀ i j, (countOn frame2 i j (hw 1 1 1) {false} (fun _ : Unit => True)
-        (fun _ => kept.observed frame2 i j (hw 1 1 1) {false}) 0).Enforces (idle kept)) ∧
+      (∃ A : NetworkAttester (idle kept) frame2 (hw 1 1 1) {false},
+        ∀ a i j, A.record a i j = kept.observed frame2 i j (hw 1 1 1) {false}) ∧
       Game.value (fun _ : Unit => ¬ ((∀ i, Covered (hw 1 1 1).ends (hw 1 1 1).β {false} (frame2.server i)) ∧
         ∀ i j, (1 ≤ keptSchedule.held ⟨0, 1⟩ true ∧ (hw 1 1 1).M (frame2.server i) - 1 ≤ 0) ∧ True ∧
           kept.observed frame2 i j (hw 1 1 1) {false} ≤ 1)) ((idle kept).run ()) = 0 ∧
@@ -420,7 +420,8 @@ theorem OnsiteSecure_honest :
   refine ⟨fun _ => Set.mem_univ _, coverage_enforces _ _ _ _ _ fun _ h => h,
     fun i => Fin.forall_fin_two.2 ⟨⟨fun h => absurd h (lt_irrefl 0), fun _ => enforces_idle kept _ (kept_held i 0)⟩,
       ⟨fun _ => kept_audited i, fun h => absurd h Nat.one_ne_zero⟩⟩,
-    fun i j => enforces_idle kept _ rfl, key _ haccept,
+    ⟨NetworkAttester.ofEq _ _ _ _ (fun _ i j => kept.observed frame2 i j (hw 1 1 1) {false}) fun _ _ _ _ => rfl,
+      fun _ _ _ => rfl⟩, key _ haccept,
     fun _ => ⟨⟨⟨hfeasible.1.1, hfeasible.2⟩, hfeasible.1.2.2.1⟩, hfeasible.1.2.2.2⟩⟩
 
 /-- The server carries nothing outside its registered input across the cut that opens each window. -/
@@ -449,7 +450,7 @@ theorem kept_wipe (q : ℕ) (i : Fin frame2.n) (j : Fin frame2.cuts.J) :
 circuit is feasible. At `idle kept` on the hardware `hw 1 1 1` over the two windows of `frame2`, the auditor's
 device the leaf outside, and at any number `q` of bits of prior content: the coverage's check is that the server's
 link ends at it, and enforces its set; the wipe of one label of one bit against the honest server is at the
-machines at each window's cut, at nothing carried outside the registered inputs; the attester enforces its record of
+machines at each window's cut, at nothing carried outside the registered inputs; the network attester's record is
 what its links delivered; the verifier accepts the program, each count at most `1`; and the program's circuit is
 within the latencies and the links, every gate holding one bit. -/
 theorem OnsiteWipeSecure_honest (q : ℕ) :
@@ -458,8 +459,8 @@ theorem OnsiteWipeSecure_honest (q : ℕ) :
       (∀ i j, WipeAtMachine (idle kept) frame2 i j (fun _ => True) 0 (q := q) (M := 1) (Eg := 0) (k := 1) keptLabels
         (StreamedWipe.prfAdvantage keptLabels
           (StreamedWipe.wipeDistinguisher (PousStreamedWipe.honest 1 1 1 q)))) ∧
-      (∀ i j, (countOn frame2 i j (hw 1 1 1) {false} (fun _ : Unit => True)
-        (fun _ => kept.observed frame2 i j (hw 1 1 1) {false}) 0).Enforces (idle kept)) ∧
+      (∃ A : NetworkAttester (idle kept) frame2 (hw 1 1 1) {false},
+        ∀ a i j, A.record a i j = kept.observed frame2 i j (hw 1 1 1) {false}) ∧
       Game.value (fun _ : Unit => ¬ ((∀ i, Covered (hw 1 1 1).ends (hw 1 1 1).β {false} (frame2.server i)) ∧
         ∀ i j, True ∧ True ∧ kept.observed frame2 i j (hw 1 1 1) {false} ≤ 1)) ((idle kept).run ()) = 0 ∧
       ∀ a, (idle kept).circuit () a ∈ Causal (hw 1 1 1) ∩ Boolean ∩ DeliveredWithin (hw 1 1 1) := by
@@ -575,15 +576,15 @@ theorem siteKept_carried (j : Fin siteFrame.cuts.J) : siteKept ∈ CarriedAtMost
 /-- **`OnsiteLogSecure`'s honest lemma**: its premises hold together at a run the verifier accepts and whose
 circuit is feasible. At the example's log on site and `idle siteKept` on the hardware `siteHw`, whose links are the
 log's, over the one window of `siteFrame`: the developer's leaves are a location; the registered input held is
-audited at the window's cut, tick 0, by the premise there; the attester enforces its record of what its links
+audited at the window's cut, tick 0, by the premise there; the network attester's record is what its links
 delivered; the verifier accepts the program, the log passing the check on site with every boundary link mediated,
 the developer's memory less the bit held at most `0` and the count at most `0`; and the program's circuit is within
 the latencies, the memory and the links, every gate holding one bit. -/
 theorem OnsiteLogSecure_honest :
     siteHw.ends = site.linkEnds ∧ site.developer ∈ siteHw.units ∧
       (∀ j, RegisteredHeldAudited (idle siteKept) siteFrame 0 j (fun _ => True) (fun _ => 1) 0) ∧
-      (∀ j, (countOn siteFrame 0 j siteHw site.auditors (fun _ : Unit => True)
-        (fun _ => siteKept.observed siteFrame 0 j siteHw site.auditors) 0).Enforces (idle siteKept)) ∧
+      (∃ A : NetworkAttester (idle siteKept) siteFrame siteHw site.auditors,
+        ∀ a i j, A.record a i j = siteKept.observed siteFrame i j siteHw site.auditors) ∧
       Game.value (fun _ : Unit => ¬ ((Registration.Valid digests auditor .onsite [onsite] ∧ site.Mediated) ∧
         ∀ j : Fin siteFrame.cuts.J, (True ∧ siteHw.M site.developer - 1 ≤ 0) ∧ True ∧
           siteKept.observed siteFrame 0 j siteHw site.auditors ≤ 0)) ((idle siteKept).run ()) = 0 ∧
@@ -598,13 +599,14 @@ theorem OnsiteLogSecure_honest :
     simp [Interaction.run, Game.against, hQ]
   exact ⟨rfl, Set.mem_univ _,
     Fin.forall_fin_one.2 ⟨fun h => absurd h (lt_irrefl 0), fun _ => enforces_idle siteKept _ (siteKept_held 0)⟩,
-    fun j => enforces_idle siteKept _ rfl, key _ haccept, fun _ => siteKept_feasible⟩
+    ⟨NetworkAttester.ofEq _ _ _ _ (fun _ i j => siteKept.observed siteFrame i j siteHw site.auditors)
+      fun _ _ _ _ => rfl, fun _ _ _ => rfl⟩, key _ haccept, fun _ => siteKept_feasible⟩
 
 /-- **`OnsiteWipeLogSecure`'s honest lemma**: its premises hold together at a run the verifier accepts and whose
 circuit is feasible. At the example's log on site and `idle siteKept` on the hardware `siteHw`, whose links are the
 log's, over the one window of `siteFrame`, and at any number `q` of bits of prior content: the wipe of one label of
 one bit against the honest server is at the machines at the window's cut, at nothing carried outside the registered
-inputs; the attester enforces its record of what its links delivered; the verifier accepts the program, the log
+inputs; the network attester's record is what its links delivered; the verifier accepts the program, the log
 passing the check on site with every boundary link mediated and the count at most `0`; and the program's circuit is
 within the latencies and the links, every gate holding one bit. -/
 theorem OnsiteWipeLogSecure_honest (q : ℕ) :
@@ -612,8 +614,8 @@ theorem OnsiteWipeLogSecure_honest (q : ℕ) :
       (∀ j, WipeAtMachine (idle siteKept) siteFrame 0 j (fun _ => True) 0 (q := q) (M := 1) (Eg := 0) (k := 1)
         keptLabels (StreamedWipe.prfAdvantage keptLabels
           (StreamedWipe.wipeDistinguisher (PousStreamedWipe.honest 1 1 1 q)))) ∧
-      (∀ j, (countOn siteFrame 0 j siteHw site.auditors (fun _ : Unit => True)
-        (fun _ => siteKept.observed siteFrame 0 j siteHw site.auditors) 0).Enforces (idle siteKept)) ∧
+      (∃ A : NetworkAttester (idle siteKept) siteFrame siteHw site.auditors,
+        ∀ a i j, A.record a i j = siteKept.observed siteFrame i j siteHw site.auditors) ∧
       Game.value (fun _ : Unit => ¬ ((Registration.Valid digests auditor .onsite [onsite] ∧ site.Mediated) ∧
         ∀ j : Fin siteFrame.cuts.J, True ∧ True ∧
           siteKept.observed siteFrame 0 j siteHw site.auditors ≤ 0)) ((idle siteKept).run ()) = 0 ∧
@@ -624,7 +626,7 @@ theorem OnsiteWipeLogSecure_honest (q : ℕ) :
       ⟨trivial, trivial, (siteKept_observed j).le⟩⟩
   have key : ∀ Q : Prop, Q → Game.value (fun _ : Unit => ¬ Q) ((idle siteKept).run ()) = 0 := fun Q hQ => by
     simp [Interaction.run, Game.against, hQ]
-  refine ⟨rfl, fun j P => ?_, fun j => enforces_idle siteKept _ rfl, key _ haccept,
+  refine ⟨rfl, fun j P => ?_, OnsiteLogSecure_honest.2.2.2.1, key _ haccept,
     fun _ => ⟨siteKept_feasible.1.1, siteKept_feasible.2⟩⟩
   refine ⟨Unit, inferInstance, inferInstance, fun _ => PousStreamedWipe.honest 1 1 1 q, fun _ _ => (),
     fun Ev => ?_, fun ξ => ⟨(le_rfl : StreamedWipe.prfAdvantage keptLabels _ ≤ _), fun x =>
@@ -662,7 +664,7 @@ theorem OnsiteSecure_nontrivial :
         (fun a => (idle (ToyRun.computation ∅)).circuit () a ∈
             Causal toyHardware ∩ Boolean ∩ HeldWithin toyHardware ∩ DeliveredWithin toyHardware →
           (idle (ToyRun.computation ∅)).circuit () a ∉ TrainingCircuit ToyRun.frame (0 + 0) 2 1 1 1 1)
-        (∑ _ : Fin ToyRun.frame.n, ∑ _ : Fin ToyRun.frame.cuts.J, (ENNReal.ofReal 0 + 0)) := by
+        (∑ _ : Fin ToyRun.frame.n, ∑ _ : Fin ToyRun.frame.cuts.J, ENNReal.ofReal 0) := by
   refine ⟨by simp [macBound, alphaHE], fun h => ?_⟩
   have hbad := toyRun_feasible ∅
   have htrain : ToyRun.computation ∅ ∈ TrainingCircuit ToyRun.frame (0 + 0) 2 1 1 1 1 := toyRun_training _
@@ -679,7 +681,7 @@ theorem OnsiteWipeSecure_nontrivial :
         (fun a => (idle (ToyRun.computation ∅)).circuit () a ∈
             Causal toyHardware ∩ Boolean ∩ DeliveredWithin toyHardware →
           (idle (ToyRun.computation ∅)).circuit () a ∉ TrainingCircuit ToyRun.frame (0 + 0) 2 1 1 1 1)
-        (∑ _ : Fin ToyRun.frame.n, ∑ _ : Fin ToyRun.frame.cuts.J, (StreamedWipe.bound 1 1 0 1 0 0 0 + 0 + 0)) := by
+        (∑ _ : Fin ToyRun.frame.n, ∑ _ : Fin ToyRun.frame.cuts.J, (StreamedWipe.bound 1 1 0 1 0 0 0 + 0)) := by
   refine ⟨by simp [macBound, alphaHE], fun h => ?_⟩
   have hbad : ToyRun.computation ∅ ∈ Causal toyHardware ∩ Boolean ∩ DeliveredWithin toyHardware :=
     ⟨(toyRun_feasible ∅).1.1, (toyRun_feasible ∅).2⟩
@@ -764,7 +766,7 @@ theorem OnsiteLogSecure_nontrivial :
         (fun a => (idle siteToy).circuit () a ∈
             Causal siteToyHw ∩ Boolean ∩ HeldWithin siteToyHw ∩ DeliveredWithin siteToyHw →
           (idle siteToy).circuit () a ∉ TrainingCircuit siteFrame (0 + 0) 2 1 1 1 1)
-        (∑ _ : Fin siteFrame.cuts.J, (ENNReal.ofReal 0 + 0)) := by
+        (∑ _ : Fin siteFrame.cuts.J, ENNReal.ofReal 0) := by
   refine ⟨rfl, Set.mem_univ _, by simp [macBound, alphaHE], fun h => ?_⟩
   have hbad := siteToy_feasible
   have htrain : siteToy ∈ TrainingCircuit siteFrame (0 + 0) 2 1 1 1 1 := training_of_toy siteToy_circuit
@@ -783,7 +785,7 @@ theorem OnsiteWipeLogSecure_nontrivial :
         (fun _ => Registration.Valid digests auditor .onsite [onsite] ∧ site.Mediated)
         (fun a => (idle siteToy).circuit () a ∈ Causal siteToyHw ∩ Boolean ∩ DeliveredWithin siteToyHw →
           (idle siteToy).circuit () a ∉ TrainingCircuit siteFrame (0 + 0) 2 1 1 1 1)
-        (∑ _ : Fin siteFrame.cuts.J, (StreamedWipe.bound 1 1 0 1 0 0 0 + 0 + 0)) := by
+        (∑ _ : Fin siteFrame.cuts.J, (StreamedWipe.bound 1 1 0 1 0 0 0 + 0)) := by
   refine ⟨rfl, by simp [macBound, alphaHE], fun h => ?_⟩
   have hbad : siteToy ∈ Causal siteToyHw ∩ Boolean ∩ DeliveredWithin siteToyHw :=
     ⟨siteToy_feasible.1.1, siteToy_feasible.2⟩
@@ -1341,8 +1343,8 @@ theorem store_observed (c : ℕ) (F : Frame Bool) (i : Fin F.n) (j : Fin F.cuts.
 circuit is feasible. At the run of the store's coins on the hardware `hw 1 FULL 1` over the two windows of
 `frame2`, the auditor's device the leaf outside: the coverage's check is that the server's link ends at it, and
 enforces its set; the registered inputs held are PoUS's audit at each window's cut, at the first by the premise at
-tick 0 and at the second PoUS's period at the deployed budget and the certificate `S₀`; the attester enforces its
-record of what its links delivered; at every coin the verifier accepts, the server's memory less the `S₀` bits
+tick 0 and at the second PoUS's period at the deployed budget and the certificate `S₀`; the network attester's
+record is what its links delivered; at every coin the verifier accepts, the server's memory less the `S₀` bits
 held at most `FULL − S₀` and each count `0`, or the certified session's play holds a SHA-512 collision; and at
 every coin the circuit is within the latencies, the memory and the links, every gate holding one bit. -/
 theorem OnsitePousSecure_honest (hP : Pous.P2.Assumptions.PrimeP16448) :
@@ -1352,9 +1354,9 @@ theorem OnsitePousSecure_honest (hP : Pous.P2.Assumptions.PrimeP16448) :
           ((storeAudited 0).interaction .capacity) ∧
       (∀ i j, PousRegisteredHeldAudited ((storeAudited 0).interaction .capacity) frame2 i j RING_D RING_Q RING_L
         ((storeJoint 0).accepts .capacity) (fun _ => ⌈(Pous.EndToEnd.S : ℝ)⌉₊)) ∧
-      (∀ i j, (countOn frame2 i j (hw 1 FULL 1) {false} (fun _ => True)
-        (fun ω => ((storeAudited 0).computation .capacity ω).observed frame2 i j (hw 1 FULL 1) {false}) 0).Enforces
-          ((storeAudited 0).interaction .capacity)) ∧
+      (∃ A : NetworkAttester ((storeAudited 0).interaction .capacity) frame2 (hw 1 FULL 1) {false},
+        ∀ ω i j, A.record ω i j =
+          ((storeAudited 0).computation .capacity ω).observed frame2 i j (hw 1 FULL 1) {false}) ∧
       ((∀ ω, (∀ i, Covered (hw 1 FULL 1).ends (hw 1 FULL 1).β {false} (frame2.server i)) ∧
         ∀ i j, ((storeJoint 0).accepts .capacity ω ∧
             (hw 1 FULL 1).M (frame2.server i) - ⌈(Pous.EndToEnd.S : ℝ)⌉₊ ≤ FULL - 8169621180) ∧ True ∧
@@ -1368,7 +1370,9 @@ theorem OnsitePousSecure_honest (hP : Pous.P2.Assumptions.PrimeP16448) :
     fun i => Fin.forall_fin_two.2
       ⟨⟨fun h => absurd h (lt_irrefl 0), fun _ => enforces_coins _ _ fun ω => store_held 0 frame2 (fun _ => rfl) i 0 ω⟩,
         ⟨fun _ => (PousRegisteredRun_honest i).1, fun h => absurd h Nat.one_ne_zero⟩⟩,
-    fun i j => enforces_coins _ _ fun _ => rfl, ?_, store_feasible 0⟩
+    ⟨NetworkAttester.ofEq _ _ _ _
+      (fun ω i j => ((storeAudited 0).computation .capacity ω).observed frame2 i j (hw 1 FULL 1) {false})
+      fun _ _ _ _ => rfl, fun _ _ _ => rfl⟩, ?_, store_feasible 0⟩
   refine (store_accepts hP).imp_left fun hacc ω => ⟨hcov, fun i j => ⟨⟨hacc ω, ?_⟩, trivial,
     (store_observed 0 frame2 i j ω).le⟩⟩
   rw [Nat.ceil_natCast, S_eq]
@@ -1435,7 +1439,7 @@ whose circuit is feasible. At the run of a period's coins, the circuit the store
 over `10,081` windows of one tick, the auditor's device the leaf outside: the coverage's check is that the server's
 link ends at it, and enforces its set; the run is PoUS's audits over `10,080` sessions at the deployed budget and
 the certificate `S₀`, one at each cut after tick 0; `M = 210` meets the count at `δ' = 2^-64`, so with the first
-window `210` windows are charged; the attester enforces its record, `0`, of what its links delivered; the server's
+window `210` windows are charged; the network attester's record, `0`, is what its links delivered; the server's
 memory less the `S₀` bits held is at most `FULL − S₀`; at every coin the verifier accepts, or the certified
 session's play holds a SHA-512 collision; and the circuit is feasible, computing nothing. -/
 theorem OnsitePousPooledSecure_honest (hP : Pous.P2.Assumptions.PrimeP16448) :
@@ -1447,8 +1451,8 @@ theorem OnsitePousPooledSecure_honest (hP : Pous.P2.Assumptions.PrimeP16448) :
         (Pous.EndToEnd.S : ℝ) (periodVerdict 10080) ∧
       CountMeets 10080 210 ((2⁻¹ : ℝ) ^ 64) 2 ∧
       (univ \ univ.image (periodWindow 10080)).card + (210 - 1) ≤ 210 ∧
-      (∀ i j, (countOn (frameUnit (10080 + 1)) i j (hw 1 FULL 1) {false} (fun _ => True) (fun _ => 0) 0).Enforces
-        (periodRun 10080)) ∧
+      (∃ A : NetworkAttester (periodRun 10080) (frameUnit (10080 + 1)) (hw 1 FULL 1) {false},
+        ∀ ω i j, A.record ω i j = 0) ∧
       (∀ i, (hw 1 FULL 1).M ((frameUnit (10080 + 1)).server i) - ⌈(Pous.EndToEnd.S : ℝ)⌉₊ ≤ FULL - 8169621180) ∧
       ((∀ ω, (∀ i, Covered (hw 1 FULL 1).ends (hw 1 FULL 1).β {false} ((frameUnit (10080 + 1)).server i)) ∧
         periodVerdict 10080 ω) ∨ PlayCollision certifiedAudit) ∧
@@ -1459,7 +1463,8 @@ theorem OnsitePousPooledSecure_honest (hP : Pous.P2.Assumptions.PrimeP16448) :
   refine ⟨fun _ => Set.mem_univ _, coverage_enforces _ _ _ _ _ fun _ h => h, PousPooledRun_honest 10080,
     Pous.Period.SecurityProofs.pooledShort_log_honest.2.2.2.2,
     Nat.add_le_add_right (periodWindow_unaudited 10080) _,
-    fun i j => enforces_coins _ _ fun _ => store_observed 0 _ i j _, fun i => ?_,
+    ⟨NetworkAttester.ofEq _ _ _ _ (fun _ _ _ => 0) fun _ _ i j => store_observed 0 _ i j _, fun _ _ _ => rfl⟩,
+    fun i => ?_,
     (store_accepts hP).imp_left fun hacc ω => ⟨hcov, fun u => hacc ((), (), ω.2 u)⟩,
     fun _ => ⟨⟨⟨store_feasible 0 _, (store_idle 0 _).1.1⟩, (store_idle 0 _).1.2⟩, (store_idle 0 _).2⟩⟩
   rw [Nat.ceil_natCast, S_eq]

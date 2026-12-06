@@ -23,7 +23,8 @@ computes the actual computation `M` (`circuit`), which is read off the prover: t
 
 The attester (`Interaction.Attester`) observes the actual computation at the boundary where it sits, and its record
 of what it observed is in the transcript. It is honest: its record is what it observed. So the protocol is sound,
-with no error, for the computations of which the record is the observation (`Guarantees.Attested`).
+with no error, for the computations of which the record is the observation (`Guarantees.Attested`), and a
+subprotocol that reads an attester's record takes no premise for it.
 
 A subprotocol adds rounds to the protocol. Soundness reads three things of it (`Layer`): its verdict, that every bit
 the verifier outputs in it is 1; its enforced set `𝓔`, a set of computations at each transcript, so an amount in the
@@ -134,11 +135,11 @@ def Plays (I : Interaction.{u, v} α C) {β : Type} {Adv : Type*} (G : Game β) 
     (∀ Ev, Game.value Ev (I.run P) = Game.avg fun ξ => Game.prob (fun o => Ev (out ξ o)) G (strat (A ξ))) ∧
       ∀ ξ, A ξ ∈ K ∧ ∀ o, (verdict (out ξ o) → accept (A ξ) o) ∧ I.circuit P (out ξ o) ∈ S (A ξ) o
 
-/-- **An attester of the run**: an honest party, the auditor's device at the machine's boundary. It observes
-`observes M` of the actual computation `M`, and `record a` is its record in the transcript `a`. `honest` is trust
-in the device and its host (`trusted-device`): against every prover, its record is what it observed. -/
-structure Attester (I : Interaction.{u, v} α C) (R : Type w) where
-  observes : C → R
+/-- **An attester of the run**: an honest party, the auditor's device at the machine's boundary. Where it sits
+fixes what it observes of the actual computation `M`, `observes M`, and `record a` is its record in the transcript
+`a`. `honest` is trust in the device and its host (`trusted-device`): against every prover, its record is what it
+observed. -/
+structure Attester (I : Interaction.{u, v} α C) {R : Type w} (observes : C → R) where
   record : α → R
   honest : ∀ P, Game.value (fun a => observes (I.circuit P a) ≠ record a) (I.run P) = 0
 
@@ -307,8 +308,8 @@ def Played : Prop :=
 /-- **An honest attester's record is enforced, with no error.** In a run with the attester `A`, the protocol is
 sound for the computations of which `A`'s record is the observation, under any verdict. -/
 def Attested : Prop :=
-  ∀ {α : Type} {C : Type u} {R : Type w} (I : Interaction.{u, v} α C) (A : I.Attester R) (verdict : α → Prop),
-    (Layer.attester verdict A.observes A.record 0).Enforces I
+  ∀ {α : Type} {C : Type u} {R : Type w} (I : Interaction.{u, v} α C) {observes : C → R} (A : I.Attester observes)
+    (verdict : α → Prop), (Layer.attester verdict observes A.record 0).Enforces I
 
 /-- **The security argument**: `M ∈ H ∧ M ∈ p.enforced → M ∉ B`, over a run. Where the protocol is sound
 for `p`'s set and, at every transcript `p` accepts, no computation in `H` that is in the set is in `B`, the

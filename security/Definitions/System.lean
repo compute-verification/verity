@@ -25,9 +25,9 @@ machine learning; the bound on training that the amounts give is `Definitions.Mo
 
 * `Run`: the two configurations, each a value of the public parameters (`Verity.Parameters`): `remote`, the proof
   layer, the policy and an audit of work at each window, and `onsite`, the attesters' coverage, a subprotocol of
-  memory and the attester's count at each window. Each statement is the one statement (`Parameters.Secure`) at
-  one of them: `RemoteSecure`, `OnsiteSecure`, and `OnsiteWipeSecure` at the wipe; `RemoteRegisteredSecure` is the
-  first of the prover who registers the declared circuit.
+  memory and the count of the network attester, a party of the run, at each window. Each statement is the one
+  statement (`Parameters.Secure`) at one of them: `RemoteSecure`, `OnsiteSecure`, and `OnsiteWipeSecure` at the wipe;
+  `RemoteRegisteredSecure` is the first of the prover who registers the declared circuit.
   * `Run.Verdict`: a configuration's compiled verifier, one check of everything the developer sent, as one
     layer: where it is sound in its game for its subprotocols' claims, and the claims are about what the
     machines computed (`ClaimsComputed`), it enforces the circuits in every subprotocol's set (`VerdictEnforces`).

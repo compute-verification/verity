@@ -32,7 +32,8 @@ Two configurations are here, with the training circuits prohibited in both.
   computed gate using a unit of compute and reading at most `f` gates. Its fact about sets: a training circuit
   needs more work outside the declared circuit than the limits leave (`TrainingNeedsWork`).
 * `onsite`, with devices there, enables the attesters' coverage of the wires, a subprotocol of memory, and the
-  network attester's count at each window, compared with a threshold. Its fact about sets: a training circuit
+  network attester's count at each window, compared with a threshold. The network attester is a party of the run
+  (`NetworkAttester`), and its count takes no premise (`CountAttested`). Its fact about sets: a training circuit
   carries more outside the registered inputs, or is delivered more, than the thresholds allow
   (`TrainingNeedsReads`).
 
@@ -84,17 +85,16 @@ noncomputable def remote (F : Frame L) (hw : ResourceAccounting.Hardware L E) (d
 their leaves `cert`, over one period, the frame `F`. It enables the attesters' coverage of the wires, with the
 verdict `covered`; the subprotocol of memory `memory`, which bounds what each server carries across the cut that
 opens each window; and at each window `(i, j)` the network attester's record `count i j` of what its links
-delivered, with the verdict `network i j` and the error `δ i j`, compared with the threshold `y`. Feasible is
-`feasible`, within the latencies and the links of `hw` with every gate holding one bit; prohibited is a
+delivered, with the verdict `network i j` and no error, compared with the threshold `y`. Feasible is `feasible`,
+within the latencies and the links of `hw` with every gate holding one bit; prohibited is a
 `(s + y, q, ω, b)`-training circuit of more than `Y` MACs. -/
 noncomputable def onsite (F : Frame L) (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (ω s y : ℕ)
     (q b o Y : ℝ) (feasible : Set (Computation L E)) (covered : α → Prop) (memory : Layer α (Computation L E))
-    (network : Fin F.n → Fin F.cuts.J → α → Prop) (count : Fin F.n → Fin F.cuts.J → α → ℕ)
-    (δ : Fin F.n → Fin F.cuts.J → ℝ≥0∞) : Parameters α (Computation L E) where
+    (network : Fin F.n → Fin F.cuts.J → α → Prop) (count : Fin F.n → Fin F.cuts.J → α → ℕ) :
+    Parameters α (Computation L E) where
   enabled := [coverage F hw cert covered, memory,
     Layer.over fun w : Fin F.n × Fin F.cuts.J =>
-      (countOn F w.1 w.2 hw cert (network w.1 w.2) (count w.1 w.2) (δ w.1 w.2)).check fun a =>
-        count w.1 w.2 a ≤ y]
+      (countOn F w.1 w.2 hw cert (network w.1 w.2) (count w.1 w.2) 0).check fun a => count w.1 w.2 a ≤ y]
   feasible := feasible
   prohibited _ := TrainingCircuit F (s + y) ω q b o Y
 
@@ -181,79 +181,73 @@ are locations of `hw`. At the cut that opens each window `(i, j)` the registered
 (`RegisteredHeldAudited`) with verdict `memory i j`, amount `held i j` and error `ε i j`: for capacity where a tick
 of the run comes before the cut (`RegisteredAudited`), and at tick 0, which no tick of the run comes before, by
 the premise that the audit enforces them. The server's memory less the amount held, which is what it carries
-outside the registered inputs (`MemoryAccounted`), is compared with the threshold `s`. Where the coverage enforces
-that what enters a server enters on a link with an end at an auditor's device (`coverage`) and the attester
-enforces its record (`countOn`), the protocol is secure: for every prover the verifier accepts while the actual
-computation is within the latencies, the memory and the links of `hw`, every gate holding one bit, and is a
-`(s + y, q, ω, b)`-training circuit of more than `Y` MACs, with probability at most `∑ (ε i j + δ i j)`. The remote
-configuration's subprotocols run on site too, and `RemoteSecure` holds of it. -/
+outside the registered inputs (`MemoryAccounted`), is compared with the threshold `s`. The network attester `A`
+is a party of the run, and the count at each window is its record. Where the coverage enforces that what enters a
+server enters on a link with an end at an auditor's device (`coverage`), the protocol is secure: for every prover
+the verifier accepts while the actual computation is within the latencies, the memory and the links of `hw`,
+every gate holding one bit, and is a `(s + y, q, ω, b)`-training circuit of more than `Y` MACs, with probability
+at most `∑ ε i j`. The remote configuration's subprotocols run on site too, and `RemoteSecure` holds of it. -/
 def OnsiteSecure : Prop :=
   ∀ {L : Type*} {E : Type} [Fintype E] [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E))
     (F : Frame L) (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (ω s y : ℕ) (q b o Y : ℝ)
     (covered : α → Prop) (memory network : Fin F.n → Fin F.cuts.J → α → Prop)
-    (held count : Fin F.n → Fin F.cuts.J → α → ℕ) (ε : Fin F.n → Fin F.cuts.J → ℝ)
-    (δ : Fin F.n → Fin F.cuts.J → ℝ≥0∞),
+    (held : Fin F.n → Fin F.cuts.J → α → ℕ) (ε : Fin F.n → Fin F.cuts.J → ℝ) (A : NetworkAttester I F hw cert),
     F.On hw → 0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y →
     (coverage F hw cert covered).Enforces I →
     (∀ i j, RegisteredHeldAudited I F i j (memory i j) (held i j) (ε i j)) →
-    (∀ i j, (countOn F i j hw cert (network i j) (count i j) (δ i j)).Enforces I) →
     (onsite F hw cert ω s y q b o Y (Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw) covered
       (Layer.over fun w : Fin F.n × Fin F.cuts.J =>
         (registeredHeld F w.1 w.2 (memory w.1 w.2) (held w.1 w.2) (ENNReal.ofReal (ε w.1 w.2))).check fun a =>
           hw.M (F.server w.1) - held w.1 w.2 a ≤ s)
-      network count δ).Secure I
+      network fun i j a => A.record a i j).Secure I
 
 open Pous in
 /-- **The on-site configuration at the wipe: an accepted run is no training circuit.** `onsite` at the wipe. At
 the cut that opens each window `(i, j)` the wipe of `N` labels is at the machines with the verdict `memory i j` and
 the bound `s` (`WipeAtMachine`), so it enforces what the server carries across the cut (`WipeCarried`); it reads
-no memory of `hw` and no bits held. The coverage and the attester are as in `OnsiteSecure`. The protocol is
+no memory of `hw` and no bits held. The coverage and the network attester are as in `OnsiteSecure`. The protocol is
 secure: for every prover the verifier accepts while the actual computation is within the latencies and the links
 of `hw`, every gate holding one bit, and is a `(s + y, q, ω, b)`-training circuit of more than `Y` MACs, with
 probability at most the wipe's error (`StreamedWipe.bound` at any `g`, and the advantage `adv` against the labels'
-PRF) and `δ i j`, added over the windows. -/
+PRF), added over the windows. -/
 def OnsiteWipeSecure : Prop :=
   ∀ {L : Type*} {E : Type} [Fintype E] [DecidableEq L] {α : Type} (I : Interaction.{_, v} α (Computation L E))
     (F : Frame L) (hw : ResourceAccounting.Hardware L E) (cert : Finset L) (ω s y : ℕ) (q b o Y : ℝ)
-    (covered : α → Prop) (memory network : Fin F.n → Fin F.cuts.J → α → Prop)
-    (count : Fin F.n → Fin F.cuts.J → α → ℕ) (N kc bl qp M Eg κ g : ℕ) [NeZero N]
-    (prf : Bits κ → Fin N → Bits bl) (adv : ℝ≥0∞) (δ : Fin F.n → Fin F.cuts.J → ℝ≥0∞),
+    (covered : α → Prop) (memory network : Fin F.n → Fin F.cuts.J → α → Prop) (N kc bl qp M Eg κ g : ℕ)
+    [NeZero N] (prf : Bits κ → Fin N → Bits bl) (adv : ℝ≥0∞) (A : NetworkAttester I F hw cert),
     0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound (F.n * F.cuts.J) (s + y) ω q b o 0 ≤ Y →
     (coverage F hw cert covered).Enforces I →
     (∀ i j, WipeAtMachine I F i j (memory i j) s (q := qp) (M := M) (Eg := Eg) (k := kc) prf adv) →
-    (∀ i j, (countOn F i j hw cert (network i j) (count i j) (δ i j)).Enforces I) →
     (onsite F hw cert ω s y q b o Y (Causal hw ∩ Boolean ∩ DeliveredWithin hw) covered
       (Layer.over fun w : Fin F.n × Fin F.cuts.J =>
         wipe F w.1 w.2 (memory w.1 w.2) s (StreamedWipe.bound N kc bl qp M Eg g + adv))
-      network count δ).Secure I
+      network fun i j a => A.record a i j).Secure I
 
 /-- **The on-site configuration at a registration log: an accepted run is no training circuit.** `OnsiteSecure`
 with the coverage the verifier's check of the log. For all digests `D`, auditors `A` and logs, and every hardware
 `hw` whose links are the log's hardware description's and of which the developer's leaves are a location: the
 frame's one server is the developer's leaves (`Site.developer`), the auditor's devices' leaves are the log's
 network attesters and memory attesters (`Site.auditors`), and the coverage's verdict is the check of the log on
-site with every boundary link mediated (`CoverageEnters`). PoUS and the attester are as in `OnsiteSecure`, at each
-window `j`. -/
+site with every boundary link mediated (`CoverageEnters`). PoUS and the network attester are as in `OnsiteSecure`,
+at each window `j`. -/
 def OnsiteLogSecure : Prop :=
   ∀ {α : Type} (D : Registration.Digests) (A : Registration.Auditor) (log : Registration) (t : ℕ)
     (cuts : ResourceAccounting.Cuts t)
     (I : Interaction.{_, v} α (Computation String (Fin (Site.ofLog log).links.length)))
     (hw : ResourceAccounting.Hardware String (Fin (Site.ofLog log).links.length)) (ω s y : ℕ) (q b o Y : ℝ)
-    (memory network : Fin cuts.J → α → Prop) (held count : Fin cuts.J → α → ℕ) (ε : Fin cuts.J → ℝ)
-    (δ : Fin cuts.J → ℝ≥0∞),
+    (memory network : Fin cuts.J → α → Prop) (held : Fin cuts.J → α → ℕ) (ε : Fin cuts.J → ℝ)
+    (att : NetworkAttester I (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors),
     hw.ends = (Site.ofLog log).linkEnds → (Site.ofLog log).developer ∈ hw.units →
     0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound cuts.J (s + y) ω q b o 0 ≤ Y →
     (∀ j, RegisteredHeldAudited I (Frame.single (Site.ofLog log).developer t cuts) 0 j (memory j) (held j)
       (ε j)) →
-    (∀ j, (countOn (Frame.single (Site.ofLog log).developer t cuts) 0 j hw (Site.ofLog log).auditors (network j)
-      (count j) (δ j)).Enforces I) →
     (onsite (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors ω s y q b o Y
       (Causal hw ∩ Boolean ∩ HeldWithin hw ∩ DeliveredWithin hw)
       (fun _ => Registration.Valid D A Registration.Composite.onsite log ∧ (Site.ofLog log).Mediated)
       (Layer.over fun w : Fin 1 × Fin cuts.J =>
         (registeredHeld (Frame.single (Site.ofLog log).developer t cuts) w.1 w.2 (memory w.2) (held w.2)
           (ENNReal.ofReal (ε w.2))).check fun a => hw.M (Site.ofLog log).developer - held w.2 a ≤ s)
-      (fun _ => network) (fun _ => count) fun _ => δ).Secure I
+      (fun _ => network) fun i j a => att.record a i j).Secure I
 
 open Pous in
 /-- **The on-site configuration at a registration log and the wipe: an accepted run is no training circuit.**
@@ -264,20 +258,19 @@ def OnsiteWipeLogSecure : Prop :=
     (cuts : ResourceAccounting.Cuts t)
     (I : Interaction.{_, v} α (Computation String (Fin (Site.ofLog log).links.length)))
     (hw : ResourceAccounting.Hardware String (Fin (Site.ofLog log).links.length)) (ω s y : ℕ) (q b o Y : ℝ)
-    (memory network : Fin cuts.J → α → Prop) (count : Fin cuts.J → α → ℕ) (N kc bl qp M Eg κ g : ℕ) [NeZero N]
-    (prf : Bits κ → Fin N → Bits bl) (adv : ℝ≥0∞) (δ : Fin cuts.J → ℝ≥0∞),
+    (memory network : Fin cuts.J → α → Prop) (N kc bl qp M Eg κ g : ℕ) [NeZero N]
+    (prf : Bits κ → Fin N → Bits bl) (adv : ℝ≥0∞)
+    (att : NetworkAttester I (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors),
     hw.ends = (Site.ofLog log).linkEnds →
     0 < ω → 0 < q → 0 < b → 0 ≤ o → macBound cuts.J (s + y) ω q b o 0 ≤ Y →
     (∀ j, WipeAtMachine I (Frame.single (Site.ofLog log).developer t cuts) 0 j (memory j) s (q := qp) (M := M)
       (Eg := Eg) (k := kc) prf adv) →
-    (∀ j, (countOn (Frame.single (Site.ofLog log).developer t cuts) 0 j hw (Site.ofLog log).auditors (network j)
-      (count j) (δ j)).Enforces I) →
     (onsite (Frame.single (Site.ofLog log).developer t cuts) hw (Site.ofLog log).auditors ω s y q b o Y
       (Causal hw ∩ Boolean ∩ DeliveredWithin hw)
       (fun _ => Registration.Valid D A Registration.Composite.onsite log ∧ (Site.ofLog log).Mediated)
       (Layer.over fun w : Fin 1 × Fin cuts.J =>
         wipe (Frame.single (Site.ofLog log).developer t cuts) w.1 w.2 (memory w.2) s
           (StreamedWipe.bound N kc bl qp M Eg g + adv))
-      (fun _ => network) (fun _ => count) fun _ => δ).Secure I
+      (fun _ => network) fun i j a => att.record a i j).Secure I
 
 end Verity.Guarantees

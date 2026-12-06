@@ -56,6 +56,16 @@ theorem enforces_coins_iff {Ω : Type} [Fintype Ω] [Nonempty Ω] {C : Type u} (
       Sound (Game.draw Ω) p.verdict (fun ω => world ω ∈ p.enforced ω) p.error :=
   ⟨fun h => h (), fun h _ => h⟩
 
+/-- The attester whose record is what it observes, at every transcript of every prover. -/
+def Interaction.Attester.ofEq {α : Type} {C : Type u} {R : Type*} (I : Interaction.{u, v} α C) (observes : C → R)
+    (record : α → R) (h : ∀ P a, observes (I.circuit P a) = record a) : I.Attester observes where
+  record := record
+  honest P := by
+    have h0 : (fun a => observes (I.circuit P a) ≠ record a) = fun _ => False :=
+      funext fun a => by simp [h P a]
+    rw [h0]
+    exact Game.value_false _
+
 namespace SecurityProofs
 
 /-- **One layer on a stack, at one game**, for a computation `world a` at the output `a`: where the game is sound
@@ -191,7 +201,7 @@ theorem Sampled : Guarantees.Sampled := by
     exact (Game.value_mono (fun b hb => ⟨hb.1, hω⟩) _).trans (h a ω)
 
 theorem Attested : Guarantees.Attested := by
-  intro α C R I A verdict P
+  intro α C R I observes A verdict P
   exact (Game.value_mono (fun a ha h => ha.2 h) (I.run P)).trans (A.honest P).le
 
 theorem Argument : Guarantees.Argument := by
