@@ -348,8 +348,8 @@ the inventory, Φ_U/Φ at most a stated share, an assumption about the world, si
 hardware.
 
 **Protocol soundness.** Except on an event of probability at most δ = Σ_p δ_p plus the cryptographic terms, jointly with
-acceptance, the run lies in 𝒜 = 𝓗 ∩ ⋂_p 𝒜_p (`Verity.Soundness`; the subprotocols' guarantees are the table under "The
-guarantees to read first"):
+acceptance, the run lies in 𝓗 ∩ 𝓔, 𝓔 = ⋂_p 𝓔_p the enforced set (`Verity.Soundness`; the subprotocols' guarantees are
+the table under "The guarantees to read first"):
 
 - **SPOT:** F lies in the confidence set M_δ, which bounds the incorrect proof blocks in each size class, and
   with each class's block size the faulty share φ;
@@ -376,8 +376,9 @@ at peak, ζ̄ = ζ_ref/MFU₀.
 
 ### Part 4: so reaching the target takes more fleet-time
 
-The **slowdown** slowdown(𝒢, 𝒜, η) is T_𝒢(η; 𝒜)/T_𝒢(η; 𝓗), T_𝒢(η; ·) the least fleet-time at which some computation in the set
-reaches the target with probability above η, and **fleet-time** elapsed time times Φ, registered and unregistered.
+The **slowdown** slowdown(𝒢, 𝓔, η) is T_𝒢(η; 𝓗 ∩ 𝓔)/T_𝒢(η; 𝓗), T_𝒢(η; ·) the least fleet-time at which some computation
+in the set reaches the target with probability above η, and **fleet-time** elapsed time times Φ, registered and
+unregistered.
 
 **Remote.** A covered successful computation carries a weighted count of at least Ω_* (part 1; with every weight 1, the
 plain count). The good blocks do at most Σ_I q_I (part 2), and the remainder at most Q_rem (part 3). Replacing the sum
@@ -392,13 +393,14 @@ $$ \Omega_* \;\le\; \Big(\frac{q}{c}\,\Phi_D + \bar\zeta\,(\Phi - \Phi_D)\Big)\,
 
 The denominator is measured: C_ref is the fleet-time at which the reference training algorithm reaches the target with
 probability above η, which takes a seed sweep, not one run. It stands in for T_𝒢(η; 𝓗), which it bounds from above,
-so the bound is relative to that reference. If f is bounded uniformly over 𝒜 (the utilization policy bounds it),
+so the bound is relative to that reference. If f is bounded uniformly over 𝓗 ∩ 𝓔 (the utilization policy bounds
+it),
 
 $$ \mathrm{slowdown} \;\ge\; \frac{\Omega_*}{C_{\mathrm{ref}}\,\big[\bar\zeta\,f + (q/c)\,(1 - f)\big]}, $$
 
 and the bound holds except with probability η + δ: an accepted run reaches the target in less fleet-time only if it
 lacks the covered structure, which coverage allows below T_max with probability at most η,
-or lies outside 𝒜, which protocol soundness allows with probability at most δ
+or lies outside 𝓗 ∩ 𝓔, which protocol soundness allows with probability at most δ
 (part 3). Let Ω_ref be the reference's count in the same convention and ζ_ref = Ω_ref/C_ref. Under the required-count
 floor Ω_* ≥ Ω_ref/α,
 
