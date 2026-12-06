@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -339,8 +340,9 @@ def test_the_check_runs_the_products_executable_on_the_private_files_and_blobs(t
                            str(priv / "evidence.json"), "/blob"]
 
 
-def remote_accepted(tmp_path: Path, tree: Path, verdict: str = "accept", rc: int = 0) -> tuple[int, dict, list[str]]:
-    v1 = put(tmp_path / "v1", SAMPLED, {}, b"\x01", b"{}", b"\xaa" * 64, verdict="accept")
+def remote_accepted(tmp_path: Path, tree: Path, verdict: str = "accept", rc: int = 0,
+                    evidence: bytes = b"{}") -> tuple[int, dict, list[str]]:
+    v1 = put(tmp_path / "v1", SAMPLED, {}, b"\x01", evidence, b"\xaa" * 64, verdict="accept")
     pp = put(tmp_path / "pearlplus", PEARL_PLUS, {}, b"\x02", b"{}", b"\xbb" * 64, verdict="accept")
     exe = lean(tmp_path, {"protocol": "verity/remote/v1", "verdict": verdict}, rc)
     got = C.main(["remote-v1", "--cases", str(v1), "--cases", str(pp), "--cases", str(policy(tmp_path)),
@@ -358,6 +360,19 @@ def test_an_accept_records_its_commit_its_executable_and_the_listed_guarantee_it
     assert record["ran"] == {"commit": commit, "clean": True, "verifier_sha512": verifier,
                              "cites": C.CITES["remote-v1"], "lock": {"listed": True, "deployed": False, "open": ["P.Open"]}}
     assert not any(ln.startswith(("NOT_ESTABLISHED", "UNCITED")) for ln in lines)
+
+
+def test_the_tree_s_commit_is_public_though_spot_s_evidence_holds_it(tmp_path):
+    """SPOT's evidence holds the commit its challenger is pinned at, which is the tree's where one checkout runs both.
+    The record's ``ran`` names that commit wherever the evidence holds it, here on the guard's stride; the same bytes
+    are still refused in a public output that has them from no such source."""
+    tree = git_tree(tmp_path / "tree", [C.CITES["remote-v1"]])
+    commit = subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    rc, record, lines = remote_accepted(tmp_path, tree, evidence=b'{"pinned":"'.rjust(C.WINDOW) + commit.encode() + b'"}')
+    assert rc == 0 and record["ran"]["commit"] == commit
+    assert any(ln.startswith(f"RAN {commit} ") for ln in lines)
+    with pytest.raises(C.Leak, match="sampled-proofs/v1's evidence"):
+        C.check_public(commit.encode(), [C.piece(tmp_path / "v1")])
 
 
 def test_an_accept_whose_commit_s_lock_lists_no_cited_guarantee_exits_uncited(tmp_path):
@@ -393,3 +408,21 @@ def test_the_products_ids_are_the_domains_constants():
     `verity.commitments.domains`'."""
     from verity.commitments import domains as DM
     assert C.PRODUCTS == {"onsite": DM.ONSITE_PROTOCOL, "remote": DM.REMOTE_PROTOCOL, "remote-v1": DM.REMOTE_V1_PROTOCOL}
+
+
+#: Each product's Lean verifier, and which of that file's `components` lists is the product's.
+LEAN = {"onsite": ("verity/protocols/run/verifier/onsite/CoreOnsite.lean", 0),
+        "remote": ("verity/protocols/run/verifier/remote/CoreRemote.lean", 0),
+        "remote-v1": ("verity/protocols/run/verifier/remote/CoreRemote.lean", 1)}
+
+
+def test_each_product_s_components_are_its_lean_verifier_s():
+    """composite.py spells each product's subprotocols too; they are the ids, in order, that the product's Lean
+    verifier's `#guard` pins its `components` to."""
+    root = Path(__file__).resolve().parents[3]
+    assert set(C.COMPONENTS) == set(LEAN)
+    for product, (path, nth) in LEAN.items():
+        guard = r"^#guard components\.map \(·\.id\) ==\s*\[(.*?)\]"
+        pinned = re.findall(guard, (root / path).read_text(), re.M | re.S)
+        assert len(pinned) > nth, f"{path} pins fewer `components` lists: read {product}'s ids where they now are"
+        assert list(C.COMPONENTS[product]) == re.findall(r'"([^"]*)"', pinned[nth]), product

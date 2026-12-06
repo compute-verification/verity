@@ -35,7 +35,7 @@
   - **Transcript**: the messages of a proof or a session, what its verifier sees (Flock's, PoUS's transcript hash).
     The values of a run's gates are its trace (`evaluation.reference.Trace`); the Python and Lean evaluators'
     shared refusal text keeps the old word.
-  - **Stage**: to stage a statement is to fix and write it before any coins are flipped (the ZK server's staged
+  - **Stage**: to stage a statement is to fix and write it before any coins are flipped (the outer prover's staged
     statements).
     A step of a run is a phase (Older names); a stage of a Boolean lowering is a level; a pipeline stage keeps its
     sense (above).
@@ -105,10 +105,10 @@ bookkeeping (`tests/conftest.py`), and the check's ratchet gate is off the merge
 | "memory challenger"; what code and records still spell, until its word map or a format version renames them: the party and role `memory-challenger`, the Python module `memory_challenger` (`pous/attester/`, `benchmarks/pous/memory_challenger/`), the signed message `memoryChallengerMessage` and the domain tags `verity/memory-challenger-record/v1` and `verity/pous/memory-challenger` | the memory attester (the challenger, which every coin comes from, keeps its name) |
 | "remote bandwidth audit", "remote bandwidth", "remote audit", "proof of useful bandwidth" | PoUB |
 | "timed verifier"; the recorded config key `verifier_cpu` (`--verifier-cpu`), until a format version | the memory attester |
-| "prover gateway", "gateway"; one recorded statement string of recursive sessions | the ZK server |
+| "prover gateway", "gateway"; one recorded statement string of recursive sessions | the outer prover |
 | "verifier gateway" | the challenger |
 | "batch verifier" (B-Ligero's was another thing) | the verifier |
-| "GPU workers" | workers |
+| "GPU workers"; "workers" for the developer's servers and GPUs that compute and prove; the party name `workers` of a manifest, a configuration and the records, until a format version | the inner prover |
 | "netlist"; Flock's `verity/flock-netlist/…` tags and domains and the `flock-netlist/v1` file format of its older statements (`netlist-vectors.patch`) | a private circuit, or the circuit's description |
 | "trusted text", in the `layers` reasons of `lean-audit.json` | spec |
 | "horizon" and "accounting period" for the stretch of time a bound is about; the Lean's `*Horizon*` and `*Period*` names (`ComposePeriod`, `CircuitWorkPeriod`), PoUB's ledger's `horizon` field, until renamed | monitoring period (`horizon` is its pooled reading) |
@@ -141,7 +141,7 @@ bookkeeping (`tests/conftest.py`), and the check's ratchet gate is off the merge
 | "window" for a span of time; `Verity.Window`, `verity.commitments.windows`, `window.kind`, until a format version | period: an epoch, an attestation period (`NetworkVerifier.Period`), or T ticks |
 | "timestep" (for `every` buckets) | slot stride: `every` buckets (`every` stays until a format version) |
 | "Commit window", for the steps one Commit covers | Commit period |
-| "session" for anything but Flock's and the ZK server's session (Terms, Session); code and records' `session` in those other senses (`session_id`, the challenger's gate session), until a format version | by sense: a run (one execution of a subprotocol); a release (the ZK server's one outer proof per statement); a network attester's attachment to a link (its 32-byte id); a run's challenge phase (the live challenger's gate session) |
+| "session" for a release, an attachment or a challenge phase (one run of a subprotocol is a session: Terms, Session); code and records' `session` in those other senses (`session_id`, the challenger's gate session), until a format version | by sense: a release (the outer prover's one outer proof per statement); a network attester's attachment to a link (its 32-byte id); a run's challenge phase (the live challenger's gate session) |
 | "deploy", `verity deploy`, "deployment file", "deployment configuration" for running Verity's roles | `verity run CONFIG --party ROLE`; the configuration |
 | "ACCEL" naming the protocol, and PoUW's `accel/` directory; the coin domain `verity/pouw-accel/<kind>/v1` in a Lean docstring (`security/Definitions/Pouw/Assumptions/Dither.lean`), until renamed | Dither |
 | "the accelerator model", "the machine model" for 𝓜 (`calibration/machine_model/` and its `machine-model` command keep the name) | the ACCEL model |
@@ -179,7 +179,7 @@ bookkeeping (`tests/conftest.py`), and the check's ratchet gate is off the merge
 | "train" for a batch of PRs landed on one check | candidate |
 | "draw" (noun, verb), "drawn proof block", "drawn unit", "sampled unit"; `DrawIsCoin`, `Remote.Draw.Session`, `--draw`, until renamed | the sample, a sampled proof block; to sample (coins are flipped) |
 | "components", "product" for a composite's parts and their joining, and the Lean's and the channels' message format's names | subprotocols; composition |
-| "firewall"; the record ids and domain tags `firewall/v0` and `verity/firewall-*`, the party name `firewall` and the message type `Firewall`, until a format version; `benchmarks/`'s `MODES=firewall`, `--firewall`, `FC_FIREWALL*` and `flock-firewall`, until renamed | the ZK server |
+| "firewall"; the record ids and domain tags `firewall/v0` and `verity/firewall-*`, the party name `firewall` and the message type `Firewall`, until a format version; `benchmarks/`'s `MODES=firewall`, `--firewall`, `FC_FIREWALL*` and `flock-firewall`, until renamed | the outer prover |
 | `flock-verify`, `remote check` for the verifiers, until renamed | `verity verify proof`, `verity verify remote` |
 | "builder", "advice compiler", "circuit builder" for what compiles the advice; `Builder` | registered compiler |
 | "declared advice", "declaring" or "a declaration" of advice; "declared work"; "declaration block", "declaration period" | reported advice; the declared circuit's work; execution block, epoch |
@@ -199,7 +199,6 @@ bookkeeping (`tests/conftest.py`), and the check's ratchet gate is off the merge
 | D_b^τ for the PRF distinguisher | 𝒟_b^τ |
 | γ for PoUW's gap ("the γ-gap game", G_γ, the Lean's `Gγ*`, `gammaOf`, `*Gamma*`, `reductionGamma`, `Params.γ0`); η, and ε in TT_OUT and TT_NCP, for a failure probability (`εPearlC`, `WindowEps`, `epsL5e`); "weights" for a fixed operand (`Layout.wid`, `Workload.weight`, `weightOK`, `WeightsOK`); Pearl's δ for its noise scale (`Params.δ`). They stay in records and pins stored before the rename (`price_twins.py` reads both spellings), the wire names `weights_root` and `verity/pouw/h1/weights/v1`, Python's `gamma` and `gamma0` fields and the claim id `pouw-gamma-per-coin` | the gap g, with advantage ε = g/(1 − g) (`GGap*`, `gapOf`, `*Gap*`, `reductionGap`, `Params.gap0`); the failure probability δ (`δPearlC`, `ExecutionPhaseDelta`, `deltaL5e`); the fixed operand (`fixedId`, `fixed`, `fixedOK`, `FixedOK`); the noise scale σ (`Params.σ`) |
 | Pearl's "debit" and "cap": "debit", "debited element", "unneeded" element, "cap", "cap check", "over-cap" tile; `pearl_c_debit`, `debit_units`, `forming_elements`, `Rule.debitUnits`, `debitOf`, `tileDebitRev1`, `capOK`, `Device.cap`, `CAP`, until renamed | inert work; an inert element; the inert-work share ι; the inert-work bound; a tile over the inert-work bound |
-| "subprotocol" for a protocol a configuration lists | protocol |
 | "(c,k)-partition" for a partition of a circuit's gates into blocks within the budgets (c, k), and "(c, k)-partition" for the same | the (c,k,n)-inference circuit's partition into (c,k)-inference blocks |
 | "window" and "execution phase" for one round of running and verifying, and the code's `window` names; in prose: "execution phase" | epoch |
 | in prose: "fresh input" | unregistered input |
@@ -216,6 +215,10 @@ bookkeeping (`tests/conftest.py`), and the check's ratchet gate is off the merge
 | "credit" for what a proof block counts for | declared use |
 | "the Site" for the agreed hardware (`Verity.Site` in code) | the hardware description |
 | "check" for a repository's test or lint (`verity check` and `circuit-check` keep their names) | test, lint |
+| in prose: "ZK server"; the code's names, which stay until their owner renames them: `Flock.ZkServer`, `zk_server` in paths and modules, `FC_ZK_SERVER`, `core-zk-server` | the outer prover |
+| in prose: "top-level protocol"; "orchestrator" and "run" for a protocol on top that orders the others (`verity/protocols/run` and `verity run` keep the name) | none: `compile` returns the protocol, the runtime runs it, and the one verdict is the Lean verifier's function of the transcript |
+| "party" for one party's part in a session; the code's `Party`, a manifest's party names and a configuration's `[[party]]` tables keep the word, until their owners rename them | subparty, which runs an algorithm (the parties are the prover, the verifier and the attester) |
+| "layout" and "device mesh" for which machine runs each subparty | placement |
 
 The `veritor.*` gate families (`verity/circuits/targets/target.py`) keep their spelling, which `*_FAMILY_DIGEST`
 pins, fixtures and runs bake in; a new family takes a fresh id (`test_targets_frozen_families.py`).

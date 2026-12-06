@@ -41,7 +41,8 @@ import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
+from functools import partial, reduce
+from operator import or_
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -275,11 +276,8 @@ class Session:
     starts: Mapping[str, Starter] = field(default_factory=dict)
 
     def protocol(self) -> ProtocolDef:
-        defs = [_protocol_def(h) for h in self.halves]
-        if any(d.manifest != defs[0].manifest for d in defs):
-            raise ValueError(f"{', '.join(self.halves)} are halves of more than one manifest")
-        return ProtocolDef(defs[0].manifest, {r: f for d in defs for r, f in d.parties.items()},
-                           {**{r: f for d in defs for r, f in d.starts.items()}, **self.starts})
+        joined = reduce(or_, (_protocol_def(h) for h in self.halves))
+        return replace(joined, starts={**joined.starts, **self.starts})
 
     def absent(self) -> list[str]:
         """The halves' modules that aren't in this tree."""
@@ -506,6 +504,23 @@ POUB = Session(("verity.protocols.accounting.memory.poub.verifier.p2_parties:PRO
                 "verity.protocols.accounting.memory.poub.prover.p2_party_prover:PROTOCOL"),
                {BANDWIDTH_VERIFIER: P2.VERIFIER, PROVER: P2.PROVER}, {P2.VERIFIER: (time.monotonic_ns, MONOTONIC)},
                BANDWIDTH_VERIFIER, starts=P2.starts())
+
+
+#: the halves of SPOT's definition, whose four parties run on the runtime, and of the streamed wipe's, its memory
+#: attester and prover
+SPOT_HALVES = ("verity.protocols.proof.spot.verifier.parties:PROTOCOL",)
+WIPE_HALVES = ("verity.protocols.accounting.memory.pous.attester.wipe_challenger:PROTOCOL",
+               "verity.protocols.accounting.memory.pous.prover.wipe_prover:PROTOCOL")
+
+
+def definitions() -> dict[str, ProtocolDef]:
+    """What `verity.config.compile` takes for this table: under its declared scheme's name (`schemes.get`), the
+    definition of each subprotocol whose parties run on the runtime (`POUB`, `POUS`, `SPOT_HALVES`, `WIPE_HALVES`). The
+    others' parties run in the served window's runner and its checks, and a configuration compiles to no session of
+    them."""
+    spot, wipe = (reduce(or_, map(_protocol_def, halves)) for halves in (SPOT_HALVES, WIPE_HALVES))
+    return {schemes.get(name).name: definition for name, definition in (
+        ("bandwidth", POUB.protocol()), ("pous", POUS.protocol()), (SP.COMPONENT, spot), ("wipe", wipe))}
 
 
 def _local_gate(cfg: Mapping[str, Any], state: Path, machines: Sequence[str] = ()) -> None:

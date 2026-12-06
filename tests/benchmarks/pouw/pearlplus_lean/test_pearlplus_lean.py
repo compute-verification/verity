@@ -65,6 +65,7 @@ RC = _module("pouw_rounds_cases", CASES / "pouw_rounds_cases.py")
 PC = _module("pouw_pass_cases", CASES / "pouw_pass_cases.py")
 T = _module("test_pearl_c_vllm", ROOT / "tests" / "benchmarks" / "pouw" / "test_pearl_c_vllm.py")
 VR = T.VR
+challenger_sample = T.challenger_sample
 Wd = T.Wd
 Ch = T.Ch
 VP = T.load("pearl_c_vllm_volunteer_pass", T.POUW / "pearl_c_vllm" / "volunteer_pass.py")
@@ -127,20 +128,6 @@ def same(exe: Path, paths: list[Path], draws: int = 3, source: bytes | None = SO
                of_record=of_record, load=load)
     assert got == want
     return got
-
-
-def challenger_sample(entropy: int = 7, after: bytes | None = None):
-    """`bench_arm.LiveDraw`'s sample on the run's commitment C from a seeded sample session (`window.draw_challenger`): its
-    coin ``pouw/draw`` 0, opened after C (or `after`), and the record's ``draw`` naming it."""
-    def draw(root: bytes, asking) -> tuple[bytes, dict]:
-        ch = Wd.draw_challenger(0, random.Random(entropy).randbytes)
-        session = {"session": "s20261104T120000Z-dr01", "seq": 3, "peer": "vy-dc-h200", "by": "vllm", "period": None}
-        asking({"reserved": session})
-        o = ch.open(Wd.DRAW, 0, root if after is None else after)
-        return o.coin, {"from": VR.DRAW_CHALLENGER, "label": Wd.DRAW, "index": 0, "reserved": session,
-                        "session": {"session": session["session"], "root": root.hex()},
-                        "commitment": ch.commitment.to_json(), "opening": o.to_json()}
-    return draw
 
 
 def pinned_y(monkeypatch, seed: int = 0) -> None:

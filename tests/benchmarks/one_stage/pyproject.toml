@@ -9,8 +9,10 @@
 # window pick, missing pieces and block record on toy serve dirs, and a5_tp.sh's store of each session's circuits and
 # tables on a dry run's toy scratch (`test_a5_tp_store`, through `adapters/vllm/verity_vllm`'s `ops/store_trees.sh`).
 # Decode's FP8 linear's two cuts are sized for real in ANDs a token (`test_flashinfer_decode_cut`: its units lowered by `m1_families.estimate`).
-# One test proves: `test_audit_two_members` takes two members of a tiny window through the records audit on the real
-# prover, ZK server and Lean verifier.
+# Two tests prove: `test_audit_two_members` takes two members of a tiny window through the records audit on the real
+# inner prover, outer prover and Lean verifier, and `test_remote_smoke` takes that window, tied to a Pearl+ pass's window record,
+# through the audit, the cases and remote's Lean verifier (`remote-v1`), in the nightly cold check alone
+# (check.py's `OPT_IN`).
 [tool.pytest.ini_options]
 testpaths = ["."]
 pythonpath = ["../../.."]   # the repository root: its tests import others' as `tests.X`, the tests of X
@@ -23,6 +25,7 @@ untraced = [
     "test_a0_archive_once.py",
     "test_audit_one_member.py",
     "test_audit_two_members.py",
+    "test_remote_smoke.py",
     "test_a0_verify_members.py",
     "test_a5_memo.py", "test_a5_case_v2.py",
     "test_a5_outputs.py",
@@ -35,7 +38,7 @@ untraced = [
     "test_served_door_prove.py",
     "test_door_walls.py",
 ]
-# The Lean verifier, the ZK server's Lean and the door's lowering check, which `test_audit_one_member` and
+# The Lean verifier, the outer prover and the door's lowering check, which `test_audit_one_member` and
 # `test_audit_two_members` run and skip without: check's lean-build step builds them, the verifier's defaultTargets, before
 # this suite (`AFTER_LEAN`), and fails the suite if one is missing. Its flock-circuit is `verity/protocols/proof/flock/prover/check_build.sh bin`'s,
 # from the live crate and the patches under `verity`, on the Flock checkout check's flock-circuit-build step leaves on a
@@ -44,7 +47,7 @@ artifacts = ["verity/protocols/proof/flock/verifier/.lake/build/bin/verity-verif
              "verity/protocols/proof/flock/verifier/.lake/build/bin/flock-zk-server",
              "verity/protocols/proof/flock/verifier/.lake/build/bin/flock-lower-check"]
 # What the suite's test process may reach with the processes it starts, past the runner's default for one:
-# `test_audit_two_members`' audit holds a session's prover and verifier and the ZK server's Lean at once.
+# `test_audit_two_members`' audit holds a session's prover and verifier and the outer prover at once.
 worker_gb = 6
 # its tests are independent (the Lean verifier's build is under `one_stage.verifier.BUILD_LOCK`), and in one process three
 # of them hold the suite for their sum
@@ -108,7 +111,7 @@ inputs = ["tests/verity/circuits/stand_in.py", "library/datasets/input_datasets"
           "verity/protocols/proof/spot/verifier/lean/lakefile.toml", "verity/protocols/run/verifier/live_challenger",
           # `verity_difftest`, through which the verifiers these tests run speak to their Lean executables
           "tools/difftest/python/verity_difftest",
-          "benchmarks/spot_proved/stage.py", "benchmarks/served_units/stage.py",
+          "benchmarks/spot_proved/stage.py", "benchmarks/served_units/stage.py", "benchmarks/served_units/settings.py",
           "tools/verity/circuit_check/src/circuit_check/__init__.py", "tools/verity/circuit_check/src/circuit_check/cache.py",
           "tools/verity/circuit_check/src/circuit_check/entries.py", "tools/verity/circuit_check/src/circuit_check/targets.py",
           "benchmarks/one_stage/interfaces/verity_e2e_demo",

@@ -16,7 +16,13 @@ bindings for the protocol (`[PARTY.COMPONENT]`, the hosts and addresses no confi
 what the run hands it (`Start`): its parameters and its machine's capabilities by name. The clock a party reads is
 the deployment's, by the name the party's header gives.
 
-`place` checks a binding of the parties to a site's machines: each party's principal owns its machine (`principal`), the
+A subprotocol is a protocol, and a protocol made of subprotocols is one too (`composed`): one session for each entry,
+by the session's name, each session's parties the protocol's subparties (`SubParty`, named `SESSION.PARTY`). A run
+hosts every subparty the same way, so one subprotocol runs alone as it runs among the others: on its own channels, in
+its own messages, under its own parameters. The halves of one manifest, a verifier's side and a prover's, join with `|`.
+
+`place` checks a binding of the parties to a site's machines (`placed`, of a protocol's subparties, each session under
+its own manifest): each party's principal owns its machine (`principal`), the
 machine provides what the party needs (`needs`), a coin-carrying channel passes no developer-owned machine (`coins-hop`),
 and each channel's link meets its latency bound (`latency`). It refuses anything else by name, or, in a `simulated`
 placement, lets those four stand as the premises the run assumes and lists them (`PlaceResult.unmet`). A binding that
@@ -52,8 +58,9 @@ monitoring period raises `PeriodError`.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -68,6 +75,8 @@ OWNERS = ("developer", "auditor")
 PER = ("server", "link", "site", "one")
 SOURCES = ("clock", "coins")
 """Needs the runtime meets with a source party on the same machine, on a channel of that name."""
+SESSION = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,31}")
+"""A session's name in a protocol made of subprotocols: no dot, which parts it from its parties' names."""
 
 
 @dataclass(frozen=True)
@@ -170,25 +179,93 @@ type Starter = Callable[[Mapping[str, Any], Mapping[str, Any], Path | None], Sta
 class ProtocolDef:
     """A protocol as a run takes it: its manifest, a factory for each of its parties, and a starter for each party a
     deployment starts on its machine. ``choose`` picks, from a run's parameters, the definition the run takes under this
-    protocol's id (`chosen`); without it, this one, whatever the parameters."""
+    protocol's id (`chosen`); without it, this one, whatever the parameters.
+
+    A protocol made of subprotocols (`composed`) holds them in ``subprotocols``, one for each session, by the session's
+    name, and has no party or message of its own. Its parties are its sessions' (`subparties`): the party ``PARTY`` of
+    session ``SESSION`` is its subparty ``SESSION.PARTY``, which speaks only to its own session's parties, in that
+    subprotocol's messages, under that session's parameters (``params[SESSION]``). Two sessions of one subprotocol
+    are two entries."""
 
     manifest: Manifest
     parties: Mapping[str, Callable[[], Party]]
     starts: Mapping[str, Starter] = field(default_factory=dict)
     choose: Callable[[Mapping[str, Any]], ProtocolDef] | None = None
+    subprotocols: Mapping[str, ProtocolDef] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if extra := sorted(set(self.starts) - set(self.parties)):
             raise ValueError(f"{self.manifest.protocol} starts {extra}, which it has no factory for")
+        if self.subprotocols and (self.manifest.parties or self.parties or self.choose is not None):
+            raise ValueError(f"{self.manifest.protocol} is its subprotocols: its parties are theirs, and each chooses "
+                             "its own definition")
+        if bad := sorted(s for s in self.subprotocols if not SESSION.fullmatch(s)):
+            raise ValueError(f"{self.manifest.protocol}: a session's name is a name without a dot ({SESSION.pattern}), "
+                             f"not {bad}")
+        if long := sorted(n for n in self.subparties() if not NAME.fullmatch(n)):
+            raise ValueError(f"{self.manifest.protocol}: a party's name in a run is a name ({NAME.pattern}), not {long}")
+
+    def __or__(self, other: ProtocolDef) -> ProtocolDef:
+        """The protocol whose parties are this half's and ``other``'s. A protocol's verifier side loads no prover code,
+        so each side defines its own parties under the one manifest."""
+        if other.manifest != self.manifest or self.subprotocols or other.subprotocols:
+            raise ValueError(f"{self.manifest.protocol} and {other.manifest.protocol} are not halves of one manifest")
+        if twice := sorted(set(self.parties) & set(other.parties)):
+            raise ValueError(f"{self.manifest.protocol}: both halves define {twice}")
+        return replace(self, parties={**self.parties, **other.parties}, starts={**self.starts, **other.starts},
+                       choose=self.choose or other.choose)
 
     def chosen(self, params: Mapping[str, Any]) -> ProtocolDef:
-        """The definition a run of these parameters takes; refuses one under another protocol's id."""
+        """The definition a run of these parameters takes, each session's under its own (``params[SESSION]``); refuses
+        one under another protocol's id."""
+        if self.subprotocols:
+            return replace(self, subprotocols={s: d.chosen(_table(params, s)) for s, d in self.subprotocols.items()})
         if self.choose is None:
             return self
         d = self.choose(params)
         if d.manifest.protocol != self.manifest.protocol:
             raise ValueError(f"{self.manifest.protocol} chose {d.manifest.protocol}'s definition")
         return d
+
+    def subparties(self) -> dict[str, SubParty]:
+        """Every party a run of this protocol hosts, by its name in the run, in the manifests' order under the
+        sessions' names sorted: a protocol with no subprotocol's own parties under their own names, else each
+        session's as ``SESSION.PARTY``."""
+        if not self.subprotocols:
+            return {r.name: SubParty((), self, r.name) for r in self.manifest.parties}
+        return {f"{s}.{name}": SubParty((s, *p.sessions), p.protocol, p.party)
+                for s in sorted(self.subprotocols) for name, p in self.subprotocols[s].subparties().items()}
+
+
+@dataclass(frozen=True)
+class SubParty:
+    """One party of one session in a run: the sessions it is under, outermost first (none in a run of a protocol with
+    no subprotocol), the protocol it is a party of, and its name there."""
+
+    sessions: tuple[str, ...]
+    protocol: ProtocolDef
+    party: str
+
+    @property
+    def prefix(self) -> str:
+        """What its session's parties' names begin with in the run."""
+        return "".join(f"{s}." for s in self.sessions)
+
+    def params(self, params: Any) -> Any:
+        """Its session's parameters, of the run's ``params``."""
+        for s in self.sessions:
+            params = _table(params, s)
+        return params
+
+
+def _table(params: Any, session: str) -> Mapping[str, Any]:
+    got = params.get(session, {}) if isinstance(params, Mapping) else {}
+    return got if isinstance(got, Mapping) else {}
+
+
+def composed(protocol: str, subprotocols: Mapping[str, ProtocolDef], version: int = 1) -> ProtocolDef:
+    """The protocol ``protocol`` whose sessions are ``subprotocols``, by name (`ProtocolDef`)."""
+    return ProtocolDef(Manifest(protocol, version, "", (), (), ()), {}, subprotocols=dict(subprotocols))
 
 
 # --- placement ----------------------------------------------------------------------------------------------------------
@@ -293,6 +370,23 @@ def place(manifest: Manifest, site: Topology, bindings: Mapping[str, str], *, si
     if unmet and not simulated:
         name, detail = unmet[0]
         raise Refused(name, detail)
+    return PlaceResult("simulated" if simulated else "placed", dict(bindings), tuple(unmet))
+
+
+def placed(protocol: ProtocolDef, site: Topology, bindings: Mapping[str, str], *, simulated: bool = False) -> PlaceResult:
+    """`place` for a protocol as a run takes it: each session's parties under its subprotocol's manifest, a subparty
+    bound as ``SESSION.PARTY``, and each premise a simulated placement leaves unmet named with its session."""
+    if not protocol.subprotocols:
+        return place(protocol.manifest, site, bindings, simulated=simulated)
+    by: dict[str, dict[str, str]] = {s: {} for s in protocol.subprotocols}
+    for name, machine in bindings.items():
+        session, _, rest = name.partition(".")
+        if session not in by:
+            raise Refused("unknown-party", f"{protocol.manifest.protocol} has no session {session!r} for {name}: its "
+                                           f"sessions are {sorted(by)}")
+        by[session][rest] = machine
+    unmet = [(n, f"{s}: {d}") for s in sorted(by)
+             for n, d in placed(protocol.subprotocols[s], site, by[s], simulated=simulated).unmet]
     return PlaceResult("simulated" if simulated else "placed", dict(bindings), tuple(unmet))
 
 
@@ -466,6 +560,6 @@ class MonitoringPeriod:
         return cls.of(span, execution, [_ticks(bs, "monitoring period.sampling") for bs in o["sampling"]])
 
 
-__all__ = ["DELTAS", "MONITORING_PERIODS", "NO_BOUND", "Channel", "Cut", "Manifest", "MonitoringPeriod", "PeriodError", "VERIFIER",
-           "PlaceResult", "ProtocolDef", "Role", "Start", "Starter", "TickSpan", "Topology", "block_count", "no_bound",
-           "place", "site_of", "summed"]
+__all__ = ["DELTAS", "MONITORING_PERIODS", "NO_BOUND", "SESSION", "Channel", "Cut", "Manifest", "MonitoringPeriod",
+           "PeriodError", "VERIFIER", "PlaceResult", "ProtocolDef", "Role", "Start", "Starter", "SubParty", "TickSpan",
+           "Topology", "block_count", "composed", "no_bound", "place", "placed", "site_of", "summed"]

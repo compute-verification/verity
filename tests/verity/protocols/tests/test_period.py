@@ -1,4 +1,4 @@
-"""The top-level protocol `run`'s one monitoring period (`verity.protocols.run.period`)."""
+"""A served monitoring period's order of stages (`verity.protocols.run.period`)."""
 
 from __future__ import annotations
 

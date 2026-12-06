@@ -1,4 +1,4 @@
-"""A party: a next-message machine, sans-IO.
+"""A subparty's algorithm, the class `Party`: a next-message machine, sans-IO.
 
 `security/Definitions/Core/Interaction.lean` states parties this way: `Prover.next` gives the next message from the messages so far
 and the prover's tape, `Verifier.next` the next from the prover's messages and its coins. A `Party` is that function as an

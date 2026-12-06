@@ -2070,6 +2070,9 @@ OPT_IN = {
         "test_dsa_topk_reads.py::test_the_served_merge_with_ports_a_block_is_the_one_port_merge_gate_for_gate",)},
     "benchmarks/spot_figures": {"VERITY_SPOT_FIGURES_SLOW": (
         "test_figures.py::test_figures_writes_every_figure",)},
+    # one honest run that remote's Lean verifier accepts, every case a served run's programs' own
+    "benchmarks/one_stage": {"VERITY_SLOW": (
+        "test_remote_smoke.py::test_remotes_lean_verifier_accepts_one_honest_run",)},
     "verity/protocols/run/verifier/lean": {"VERITY_SLOW": (
         "test_composition_difftest.py::test_product_over_onsites_subprotocols_is_onsite_at_200",
         "test_composition_difftest.py::test_remote_refusals_agree",

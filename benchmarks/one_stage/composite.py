@@ -277,11 +277,15 @@ def public_record(product: str, commitment: bytes, cases: Sequence[dict[str, Any
                        "commitment": p["named"]} | outcome(p["id"], p["answer"]) for p in cases]}
 
 
-def check_public(public: bytes, cases: Sequence[dict[str, Any]]) -> None:
+def check_public(public: bytes, cases: Sequence[dict[str, Any]], known: Iterable[bytes] = ()) -> None:
     """Refuse ``public`` when it shares a run of ``2 * WINDOW`` bytes or more with any case's commitment or evidence, raw
     or hex. The digests the cases' answers name are public by definition, and evidence may carry the same roots, so they
     are masked first; a case's commitment is held to it like its evidence, since one may be witness (Pearl+'s holds its
-    passes' manifests and their salt key), and so is everything else, the pieces' own answers included."""
+    passes' manifests and their salt key), and so is everything else, the pieces' own answers included. ``known`` is
+    masked too: what the composite read from no case (the tree's commit, which SPOT's evidence also holds, as the commit
+    its challenger is pinned at)."""
+    for k in known:
+        public = public.replace(k, b"*") if k else public
     for p in cases:
         if p["named"] and len(p["digest"]) >= WINDOW:
             public = public.replace(p["digest"].hex().encode(), b"*").replace(p["digest"], b"*")
@@ -354,7 +358,7 @@ def run(a: argparse.Namespace) -> int:
     record = canonical(public_record(a.product, commitment, cases, gone, verdict, a.development, ran))
     text = "".join(f"{ln}\n" for ln in lines).encode()
     try:
-        check_public(record + b"\n" + text, found)
+        check_public(record + b"\n" + text, found, [ran["commit"].encode()] if ran and ran["commit"] else [])
     except Leak as e:
         print(f"composite.py: {e}; nothing written to --public-out", file=sys.stderr)
         return LEAK

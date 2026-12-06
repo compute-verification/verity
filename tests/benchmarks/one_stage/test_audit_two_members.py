@@ -1,6 +1,6 @@
 """Two sampled members of a tiny committed window through the records audit as a served window's audit runs it
 (`served_verdicts.sh`'s ``v3c_audit``): ``records_audit.py audit`` in a process of its own, which samples on its stream
-and hands `a5.audit` the members, each proved by Flock's prover (`flock-circuit`, the CPU build) behind the ZK server
+and hands `a5.audit` the members, each proved by Flock's prover (`flock-circuit`, the CPU build) behind the outer prover
 and verified by the Lean verifier. Nothing on that path is replaced. The members' prover is the audit's one kept process
 (`a5.proof_server`), which proves them one after another and writes a ``LIVE`` record for each (`_kept_prover`).
 
@@ -21,7 +21,7 @@ and verified by the Lean verifier. Nothing on that path is replaced. The members
   v2's per-member form with the challenger's key, the window's root and the coins, and v2's check accepts it
   (`members.case_check`). v2 reads a key at the deployed parameters only, so that audit's local key is made at them
   (``--deployed-key``), over the machine's cores.
-* **The binaries.** The Lean verifier, the ZK server's Lean and the door's lowering check (`flock-lower-check`) are what check's lean-build step builds before this
+* **The binaries.** The Lean verifier, the outer prover and the door's lowering check (`flock-lower-check`) are what check's lean-build step builds before this
   suite (`AFTER_LEAN`, the suite's ``artifacts``), and the tests skip without them. `flock-circuit` is built by
   `check_build.sh bin` on the Flock checkout check's flock-circuit-build step leaves on a machine. That build fetches
   nothing: on a machine with no checkout, not its Rust toolchain or not its crates the tests skip, saying so. The
@@ -37,8 +37,8 @@ and Lean's whole per-member check (`OneStageZk.membersRun`, then v1's check at t
 real files, where every other test of those gives one of them a stand-in. A pass is reused while the suite's
 inputs are unchanged, so it reruns only on a change to what `benchmarks/one_stage` reads. Every other test of the audit
 gives `a5.audit`, the prover or the verifier a stand-in, so none sees what only the real ones refuse: a rule the
-stream's service doesn't take, a statement the prover can't stage or the Lean verifier won't set up, a session the ZK
-server stops, or a record a later step can't read. A served window's audit finds those hours in."""
+stream's service doesn't take, a statement the prover can't stage or the Lean verifier won't set up, a session the outer
+prover stops, or a record a later step can't read. A served window's audit finds those hours in."""
 from __future__ import annotations
 
 import hashlib
@@ -52,6 +52,7 @@ import numpy as np
 import pytest
 
 from verity.commitments import coin_tree as CT
+from verity.commitments import docket_digest as DD
 from verity.protocols.proof.spot.verifier.challenger import challenger as C
 from verity.protocols.proof.spot.verifier import service as S
 from verity.protocols.proof.spot.verifier.one_stage import members as M, proofs as PF
@@ -111,11 +112,13 @@ def _kept_prover(out: Path) -> list[str]:
     return [Path(json.loads(x[5:])["label"]).name for x in log.read_text().splitlines() if x.startswith("LIVE\t")]
 
 
-def _window(d: Path, own: str | None = None) -> Path:
+def _window(d: Path, own: str | None = None, tie: dict | None = None) -> Path:
     """The window (module docstring) written to ``d``. ``own``: the K = 128 proof block reads
     its ``sw`` from a value of that name the Program takes, registered afresh under the run root as one 32-bit word, the
     width it is read at, and the window is in the run-inputs form (`IF.Circuit`'s ``run_inputs``), the one whose
-    positions give a registered input node its rows (`Flock.OneCircuit.pos`)."""
+    positions give a registered input node its rows (`Flock.OneCircuit.pos`). ``tie``: an earlier record W, which
+    registers that value first instead (its entry is added to W's ``registered``), the window's docket chained right
+    after W."""
     rng = np.random.default_rng(0)
     data = []
     for k in KS:
@@ -128,19 +131,23 @@ def _window(d: Path, own: str | None = None) -> Path:
     circuit = IF.Circuit("two-members", tuple((t, 1) for t in TEMPLATES), registered=reg, run_inputs=own is not None)
     values = {} if own is None else {own: RV.Registered.commit(program_digest(circuit.program()[0]), own,
                                                                 [data[0][3].view(np.uint32).tolist()], word_bits=32,
-                                                                schema=REG.SCHEMA_V2, window=RUN)}
+                                                                schema=REG.SCHEMA_V2,
+                                                                window=RUN if tie is None else None)}
+    if tie is not None:
+        tie["registered"].append(values[own].entry())
     win = IF.Window(circuit, RUN, RND.parse_design(DESIGN), 4, registered=values)
     for t, k, (x, w, sx, sw) in zip(TEMPLATES, KS, data):
         ins = [x.view(np.uint8), sx.view(np.uint32), w.view(np.uint8), sw.view(np.uint32)]
         out = np.asarray(evaluate_batch(t, *ins, kernel="reference"), dtype=np.uint16)
         win.record(t, ins, [out])
-    win.write(win.close(salts_of=fixed(win)), d, {"label": "test"}, registrar=DK)
+    win.write(win.close(salts_of=fixed(win)), d, {"label": "test"}, registrar=DK,
+              previous=None if tie is None else DD.digest(tie))
     return d
 
 
 @pytest.fixture(scope="module")
 def binaries(tmp_path_factory) -> dict[str, Path]:
-    """The prover, the Lean verifier and the ZK server's Lean (module docstring)."""
+    """The prover, the Lean verifier and the outer prover (module docstring)."""
     lean = {"lean": LEAN / "verity-verify-proof", "zk-server": LEAN / "flock-zk-server", "lower": LEAN / "flock-lower-check"}
     if not all(p.is_file() for p in lean.values()):
         pytest.skip(f"no {' or '.join(p.name for p in lean.values())} under {LEAN}: check's lean-build step builds them")
