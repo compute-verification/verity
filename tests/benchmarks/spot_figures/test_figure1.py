@@ -144,7 +144,7 @@ def test_a_capped_caption_says_what_it_rests_on():
 
 
 def test_every_caption_names_spots_roles_and_what_its_bounds_rest_on():
-    """Each panel's caption says, after its deployment, that the proof server proves with no ZK server, that the
+    """Each panel's caption says, after its deployment, that the proof server proves with no outer prover, that the
     network attester is a layer of its own, and that its bound is soundness alone on the trust list."""
     caps = f.captions(1.0)
     for panel in ("exfiltration", "exfiltration_appendix", "skipped_work"):

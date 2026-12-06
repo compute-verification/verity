@@ -1,5 +1,5 @@
-"""``firewall/v0``: the ZK server's release side (live PROTOCOL.md §10.5). It sits between the workers' outer prover
-(``flock-circuit prove --zk`` with its send check, ``FC_ZK_SERVER=1``, §10.4) and the challenger, beside the inner phase's
+"""``firewall/v0``: the outer prover's release side (live PROTOCOL.md §10.5). It sits between the workers' prover of the
+outer proof (``flock-circuit prove --zk`` with its send check, ``FC_ZK_SERVER=1``, §10.4) and the challenger, beside the inner phase's
 proxy (`verity_flock.rec_live`, §10.3).
 
     python -m verity_flock.zk_server relay --state DIR --session ID --part NAME --to HOST:PORT [--listen 127.0.0.1:0] [--sessions N] [--proofs 2]
@@ -10,7 +10,7 @@ session through ``core-zk-server session`` (``Core.ZkServer.Loop`` around the Le
 byte for byte, and the rules below (``live/src/zk_server_record_vectors.json``, which both sides' tests run). This module is the inner side's (`rec_live`'s ``serve`` opens and ends recursive sessions
 here) and the tests' relay.
 
-Every process of one ZK server shares its state directory: ``record.jsonl``, its events in order (each with its ``seq``),
+Every process of one outer prover shares its state directory: ``record.jsonl``, its events in order (each with its ``seq``),
 appended under ``record.lock``, and ``slot.lock``, the outer slot. Five rules hold through it:
 
 * **A recursive session's statements go in their order, each once, and it ends at its first stop.** The inner phase opens
@@ -25,7 +25,7 @@ appended under ``record.lock``, and ``slot.lock``, the outer slot. Five rules ho
 * **This relay takes outer proofs one at a time**, stricter than AGENTS.md's independent sessions (each statement fixed
   first, one session each with its own live coins, every verdict counted). It has one slot, across streams and protocols.
   An outer session takes it at its first request, its ``slot`` and its admission or refusal decided on one read of the
-  record and appended in one write (`ZkServer.seat`, as the Lean ZK server's ``seat``), and holds it until the session is
+  record and appended in one write (`ZkServer.seat`, as the Lean outer prover's ``seat``), and holds it until the session is
   released (the challenger's verdict accepts it) or fails. A second
   session that asks meanwhile waits (``wait``) and takes the slot after (``slot``), so each ``slot`` event is followed by its
   session's outcome before the next one. A holder that ended before its outcome (killed, say) is recorded as its session's
@@ -37,7 +37,7 @@ appended under ``record.lock``, and ``slot.lock``, the outer slot. Five rules ho
   while its unended recursive sessions (opened on it, neither stopped nor released whole) and its failures together reach
   b, so at most b of its recursive sessions ever have a statement not released.
 * **Each registration is admitted once, oldest first.** The value service numbers its registrations on the record
-  (``register``, 0, 1, 2, … with no gap: ``core-zk-server values``), and the Lean ZK server admits them at the outer
+  (``register``, 0, 1, 2, … with no gap: ``core-zk-server values``), and the Lean outer prover admits them at the outer
   sessions whose statements' value commitments read them (``core-zk-server session --salt-key``): each registration up to
   the last a statement reads is admitted (``admit``) if it reads it and skipped (``skip``, a failure of its stream)
   otherwise, in order, and a statement that reads one skipped before, or whose commitments no registration of the
@@ -46,30 +46,30 @@ appended under ``record.lock``, and ``slot.lock``, the outer slot. Five rules ho
   its entry in the verifier's list): the event opens and ends nothing and is no failure.
 * **Proofs leave at public times.** A recursive session opened with a ``release`` schedule (``start_ms``, and one window a
   statement, ``windows_ms``) releases statement j's proofs at ``start_ms + windows_ms[0] + ... + windows_ms[j]``: proofs
-  ready early wait, and proofs not ready by then are a stop. Only the Lean ZK server keeps the times; this module's relay
+  ready early wait, and proofs not ready by then are a stop. Only the Lean outer prover keeps the times; this module's relay
   refuses a scheduled session rather than release it early.
 
 An outer session stops when the worker cuts it, when the worker sends ``Finish`` before all of the session's proofs (the
 send check refused: ``flock-circuit`` then sends ``Finish`` at once), when the challenger's verdict rejects it, or on any
 fault of the relay's. Except for a rejecting verdict, which the challenger reached itself, the relay then cuts the
-challenger's connection without sending ``Finish``. So every stop the ZK server makes looks the same to the challenger: a
+challenger's connection without sending ``Finish``. So every stop the outer prover makes looks the same to the challenger: a
 session cut after some message, never why. A refused or stopped session's worker is answered outside the slot, so it
 can't hold up another session's.
 
 What the rules read of the record is kept beside it in ``index-py/`` (`_Index`: each recursive session's open, stop,
 finish and releases, each stream's first open, failures and unended recursive sessions, the last ``slot``, the counts),
 and a call reads only what was appended to the record since the index last read it, by whichever process; rule 5's two
-calls read the record whole (only the Lean ZK server numbers and admits registrations: here they keep the shared
-vectors). The Lean ZK server keeps no index and reads the record whole. The index is rebuilt from the record's start when
+calls read the record whole (only the Lean outer prover numbers and admits registrations: here they keep the shared
+vectors). The Lean outer prover keeps no index and reads the record whole. The index is rebuilt from the record's start when
 the record was replaced, cut shorter or no longer holds the last bytes the index read, when the machine has booted since
 the index was written, when a writer of it ended mid-write, or when a file of it won't read; an edit further back that
-leaves the record no shorter isn't seen, nor is a file of the index edited by hand that still reads. Since the ZK server
-only appends, the verdicts are the ones a read of the whole record gives.
+leaves the record no shorter isn't seen, nor is a file of the index edited by hand that still reads. Since the outer
+prover only appends, the verdicts are the ones a read of the whole record gives.
 A record the index can't answer is read whole at every call, as
 before, and each rule's read is a scan of it (`_Scan`): one whose last line has no newline yet, or one holding a line
-the ZK server doesn't write or a name over `KEY_MAX` bytes. A torn last line (a writer killed inside its append) fails
-every call, so the ZK server serves nothing until the developer repairs the record: it fails closed, never by skipping an
-event it can't read.
+the outer prover doesn't write or a name over `KEY_MAX` bytes. A torn last line (a writer killed inside its append)
+fails every call, so the outer prover serves nothing until the developer repairs the record: it fails closed, never by
+skipping an event it can't read.
 """
 from __future__ import annotations
 
@@ -97,11 +97,11 @@ BUDGET_MIN = 1
 
 
 class Refused(Exception):
-    """The ZK server serves nothing of this outer session (its message is the refusal)."""
+    """The outer prover serves nothing of this outer session (its message is the refusal)."""
 
 
 class ZkServer:
-    """The state every process of one ZK server shares (``state``, a directory)."""
+    """The state every process of one outer prover shares (``state``, a directory)."""
 
     def __init__(self, state: Path):
         self.state = Path(state)
@@ -202,11 +202,11 @@ class ZkServer:
 
     def open(self, stream: str, parts: list[str], budget: int | None = None, release: dict | None = None) -> str:
         """A new recursive session on ``stream``, opened by its inner session, with its V* statements in their order
-        (``parts``, public: the ZK server's rule 1): its id. ``budget`` is the stream's failure budget (P1's ``budget``,
-        b, at least `BUDGET_MIN`), the same at every open of the stream; once the stream has ``budget`` failures, or while
-        its unended recursive sessions and its failures together reach it, `Refused`. ``release`` is the recursive
-        session's release schedule, public and fixed here, before the session: statement ``j`` is released at the end of
-        its window, ``start_ms + sum(windows_ms[:j + 1])`` (rule 3)."""
+        (``parts``, public: the outer prover's rule 1): its id. ``budget`` is the stream's failure budget (P1's
+        ``budget``, b, at least `BUDGET_MIN`), the same at every open of the stream; once the stream has ``budget``
+        failures, or while its unended recursive sessions and its failures together reach it, `Refused`. ``release`` is
+        the recursive session's release schedule, public and fixed here, before the session: statement ``j`` is released
+        at the end of its window, ``start_ms + sum(windows_ms[:j + 1])`` (rule 3)."""
         _parts_ok(parts)
         budget_ok(budget)
         if release is not None:
@@ -252,7 +252,7 @@ class ZkServer:
         stopped, has a statement not yet released, its stream has not stopped at its budget, its inner session finished,
         and ``part`` is its next statement. A request for any other statement is the recursive session's stop at the next
         one (never opened), then refused. A refusal is recorded (``refused``). Returns ``part``'s release time (rule 3), or
-        None. Only a ``timed`` caller (one that holds the proofs to that time: the Lean ZK server, or a test of its rules)
+        None. Only a ``timed`` caller (one that holds the proofs to that time: the Lean outer prover, or a test of its rules)
         is admitted to a scheduled session; this module's relay is not."""
         with self._locked((session,)) as rec:
             why, at = self._admit(rec, session, part, timed)
@@ -346,7 +346,7 @@ class ZkServer:
 
     @contextmanager
     def slot(self, session: str, part: str, waiting: Callable[[], None] | None = None) -> Iterator[None]:
-        """The ZK server's one outer slot, held for the block. A session that finds it taken records ``wait``, calls
+        """The outer prover's one outer slot, held for the block. A session that finds it taken records ``wait``, calls
         ``waiting``, and blocks until the holder leaves it. Once it holds the slot, a ``slot`` event whose session has no
         outcome after it (its holder died) is recorded as that session's stop if it was opened, and then ``slot`` is
         recorded."""
@@ -359,7 +359,7 @@ class ZkServer:
     def seat(self, session: str, part: str, waiting: Callable[[], None] | None = None) -> Iterator[str | None]:
         """The relay's outer session of ``session`` at ``part`` takes the slot (`slot`) and is admitted or refused
         (`admit`, untimed) on one read of the record, under one ``record.lock``, their events appended in one write, as
-        the Lean ZK server's ``seat`` does (`ZkServer.Release`): a holder that ends before it is seated leaves the record
+        the Lean outer prover's ``seat`` does (`ZkServer.Release`): a holder that ends before it is seated leaves the record
         as it was, never a ``slot`` without its admission or refusal after it. On a record whose last line has no newline
         yet, it writes nothing and fails as the Lean's does, whose admission reads the record its ``slot`` line joined
         (`json.JSONDecodeError`). The block holds the slot and is entered with the refusal (`Refused`'s message), or None
@@ -543,7 +543,7 @@ def _key(name: str) -> str | None:
 
 
 def _regular(e: Any) -> bool:
-    """Whether ``e`` is an event as the ZK server writes it, one whose reads `_Index` answers as `_Scan` does: an object with
+    """Whether ``e`` is an event as the outer prover writes it, one whose reads `_Index` answers as `_Scan` does: an object with
     a ``seq``, and either a ``register`` with an integer ``n`` and a string ``record``, or one with a string ``session`` and
     either an ``open`` with a string ``stream``, a list of string ``parts`` and an integer ``budget`` or none, or one of the
     other events with a string ``part`` (and an ``admit`` or ``skip`` an integer ``n``, a ``known`` a string ``tree``);
@@ -929,7 +929,7 @@ def _relay_admitted(fw: ZkServer, session: str, part: str, req: bytes, worker_r,
                 why = "the worker ended the session before Finish"
                 fw.stop(session, part, why)
                 return {"outcome": "stop", "why": why}, None
-    except Exception as e:  # noqa: BLE001 - any fault of the relay's stops the session, never the ZK server
+    except Exception as e:  # noqa: BLE001 - any fault of the relay's stops the session, never the outer prover
         why = f"the relay's fault ({type(e).__name__}: {e})"
         fw.stop(session, part, why)
         return {"outcome": "stop", "why": why}, (req, refused(f"{why}: recursive session {session} stopped at {part}"))
@@ -975,10 +975,10 @@ def tcp(addr: str) -> Callable[[], Conn]:
 def relay(fw: ZkServer, session: str, part: str, listen: str, to: str, sessions: int = 1,
           ready: Callable[[str], None] | None = None, done: Callable[[dict], None] | None = None, proofs: int = PROOFS) -> list[dict]:
     """Accept ``sessions`` connections from workers on ``listen``, each an outer session of ``session`` at ``part``, relayed to
-    the challenger at ``to`` (`relay_session`), each on its own thread, and the slot orders them. The ZK server serves
-    ``part`` once: a connection cut before its first request leaves it to the next, and any after its release is refused.
-    Returns their outcomes in the order accepted; a fault of the ZK server's own (its record unreadable, say) is the outcome
-    ``error``, with nothing served."""
+    the challenger at ``to`` (`relay_session`), each on its own thread, and the slot orders them. The outer prover
+    serves ``part`` once: a connection cut before its first request leaves it to the next, and any after its release is
+    refused. Returns their outcomes in the order accepted; a fault of the outer prover's own (its record unreadable,
+    say) is the outcome ``error``, with nothing served."""
     host, port = listen.rsplit(":", 1)
     res: list[dict | None] = [None] * sessions
     threads = []

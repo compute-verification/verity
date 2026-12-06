@@ -1,13 +1,13 @@
 """The layers of Flock's Lean package (`verity/protocols/proof/flock/verifier`), read from its import lines; no Lean runs.
 
 Low to high: the base packages it requires (`Base`, `Circuits`, `Commitments`, whose own order Lake's requires hold);
-Flock alone; the ZK server (`Flock.ZkServer` and the modules under it, the library `FlockZkServer`, with the executables
-`flock-zk-server` and `flock-frame-tape`); and the recursion (`Flock.Rec*` and ``REC_MODULES``, the library `FlockRec`,
-with V*'s circuit `VStar` and the `flock-rec-*` and `flock-witness` executables). A module imports its own layer and the
-layers below it, so Flock alone reads neither the ZK server nor the recursion, and the ZK server reads nothing of the
-recursion. The umbrella `Flock` and the tests (`Flock.Test.*`, and ``TEST_ROOTS``, the executables that run one) read
-every layer. ``UP`` holds the imports that still point up, each with what removes it; an entry that matches no import
-fails, so the list only shrinks.
+Flock alone; the outer prover (`Flock.ZkServer` and the modules under it, the library `FlockZkServer`, with the
+executables `flock-zk-server` and `flock-frame-tape`); and the recursion (`Flock.Rec*` and ``REC_MODULES``, the library
+`FlockRec`, with V*'s circuit `VStar` and the `flock-rec-*` and `flock-witness` executables). A module imports its own
+layer and the layers below it, so Flock alone reads neither the outer prover nor the recursion, and the outer prover
+reads nothing of the recursion. The umbrella `Flock` and the tests (`Flock.Test.*`, and ``TEST_ROOTS``, the executables
+that run one) read every layer. ``UP`` holds the imports that still point up, each with what removes it; an entry that
+matches no import fails, so the list only shrinks.
 
 A module that moved to a base package keeps its old name in Flock's package as a forwarder until every importer names
 the base module: it holds `module`, one `public import` of the module it re-exports, and a comment. Anything else there

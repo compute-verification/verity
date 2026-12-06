@@ -1,4 +1,4 @@
-"""The ZK server's session loop in Lean (`Flock/ZkServer/Session.lean`, `flock-zk-server session`), which owns the auditor's
+"""The outer prover's session loop in Lean (`Flock/ZkServer/Session.lean`, `flock-zk-server session`), which owns the auditor's
 connection: a prover connects to it as it would to the auditor, and each connection is one session it relays on its own
 connection to the auditor. Here a scripted auditor stands on the far side. What crosses is held to the loop's rules:
 every frame that leaves the loop's own encoding (a `Proof` dropped, a frame it does not serve refused), the `Hello`
@@ -8,7 +8,7 @@ in the honest prover's order, a `Commit` answered without coins ending the sessi
 never leaving, every request after a refusal refused
 without reaching the auditor, and nothing of a session read after its `Finish`. The loop starts the reps' frames on a
 port of its own and drives each itself, every coin a frame takes the loop's own opening, and a coin a frame refuses (a
-zerocheck outer coin `1`) stops the session at that round. `flock-circuit`'s ZK server sessions through it are the
+zerocheck outer coin `1`) stops the session at that round. `flock-circuit`'s outer prover sessions through it are the
 end-to-end check (live PROTOCOL.md §10.4)."""
 from __future__ import annotations
 
@@ -678,7 +678,7 @@ def test_the_loops_finish_reads_its_level_0_and_samples_each_reps_salts(zk):
     """The loop's finish (`Finish.serveLoop`) takes a table's level 0 from the loop, by its root, and only one the loop sampled
     at the table's `m`, for a session it still serves; its answer is that root. A rep's request before its salts for levels
     ≥ 1 is refused, and so are the salts of a rep whose frame has not taken its algebraic phase's last coins, here one whose
-    level 0 no `Commit` carries (the selftest's ZK server sessions sample them past it, and `zk_worker_finish`'s
+    level 0 no `Commit` carries (the selftest's outer prover sessions sample them past it, and `zk_worker_finish`'s
     `salts-early` and `salts-again` hold a worker asking before it, or a second time, to the refusal). Once the session
     that sampled the level 0 ends, the loop has freed it, and finish refuses its root."""
     S = Sessions(_args(zk, "pub-16.bin"))

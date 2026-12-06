@@ -30,15 +30,15 @@ sessions.
 * **Sessions.** Per point and arm, `--cold` processes proving one session each (`--runs 1 --warm 0`: one touched
   statement's prover) and one proving `--warm` + `--runs` sessions (the in-process session cost), the whole plan
   `--passes` times with each family's sizes in ABBA order, so that a drift in the node's load falls on every size alike.
-  Each session records its prover's and ZK server's user and system seconds (their process trees', between the prover's
-  LIVE lines) and the node's load, so that a session slowed by a busy node shows as one. Arm `fw` is the
-  design's path: the ZK server's send check on every session (`FC_ZK_SERVER=1`), which rechecks the host's witness; `nofw`
+  Each session records its prover's and outer prover's user and system seconds (their process trees', between the
+  prover's LIVE lines) and the node's load, so that a session slowed by a busy node shows as one. Arm `fw` is the
+  design's path: the outer prover's send check on every session (`FC_ZK_SERVER=1`), which rechecks the host's witness; `nofw`
   is the same with the check off. Both take the host's witness (`FC_HOST_WITNESS=1`), as proof_throughput's ZK point does,
-  so their difference is the ZK server's. Arm `dev` leaves both unset: the device builds the witness, which the ZK server
+  so their difference is the outer prover's. Arm `dev` leaves both unset: the device builds the witness, which the outer prover
   can't recheck (flock-circuit refuses `FC_ZK_SERVER=1` without the host's witness).
 * **Overhead** (`overhead`): per served type and arm, the timed sessions' end-to-end seconds at k = c fitted as
   `fixed + marginal c` over its sizes, with the marginal's standard error, each of the session's parts (`PARTS`: witness,
-  proving, the wait on the ZK server, the rest) fitted the same way, and a dot product's proof overhead: its GPU-seconds a
+  proving, the wait on the outer prover, the rest) fitted the same way, and a dot product's proof overhead: its GPU-seconds a
   proof block over the GPU-seconds the same card's datasheet dense peak needs for the block's K MACs in its operand format
   (`verity.device.rate`; `--card none` on a CPU node, whose witness and proving run on its CPUs rather than a device).
   Per statement and arm, its sessions at every k it drew, k = c among them, fitted over k (`drawn`): the statement's
@@ -53,7 +53,7 @@ sessions.
   single-threaded verifier's CPU time (its wall stretches on a loaded node).
 * **CPU** (`--cpu`, `zk_cost_cpu.sh`): the same sessions by `flock-circuit prove --zk` on the node's CPUs, as the CPU nodes
   prove a block's sample. Each session record carries `peak_rss_kb`, the sampled peak of the prover's, its live verifier's
-  and the ZK server's Lean's resident memory summed, which is what a node holds for one session.
+  and the outer prover's Lean's resident memory summed, which is what a node holds for one session.
 """
 from __future__ import annotations
 
@@ -144,7 +144,7 @@ def session_cpu(marks: list[dict], names: tuple[str, ...]) -> list[dict]:
 
 class Peak:
     """The peak of the summed RSS of some processes and all their descendants, sampled every `every` seconds in a thread:
-    a ZK server session's prover, its live verifier (`serve`) and the ZK server's Lean child peak together, and their sum is
+    an outer prover session's prover, its live verifier (`serve`) and the outer prover's Lean child peak together, and their sum is
     what a node must hold for the session (ru_maxrss gives only the largest one process). `mark` records each root's tree's
     CPU seconds, so that a session's are its own rather than its process's."""
 
@@ -629,7 +629,7 @@ def fit(a) -> int:
     put("stage/joint", [(features(K, c, 1)[:3], r["stage_s"]) for (K, c), r in stages.items()], joint[:3])
 
     # costfit.Observations of the design's path (arm fw): a point's cold processes' mean wall, the mean CPU time of Lean's
-    # verification of its sessions (either arm's: the ZK server doesn't change what the verifier checks) and its statement's
+    # verification of its sessions (either arm's: the outer prover doesn't change what the verifier checks) and its statement's
     # staging
     obs = []
     arm = "fw" if "fw" in arms else (arms[0] if arms else None)
@@ -675,7 +675,7 @@ def line(points: dict[int, list[float]]) -> dict:
     return {"fixed_s": float(coef[0]), "marginal_s": float(coef[1]), "marginal_se_s": se, "points": len(xs)}
 
 
-#: a session's parts of its end-to-end seconds, from its LIVE record: the witness, the proving, the wait on the ZK server's live
+#: a session's parts of its end-to-end seconds, from its LIVE record: the witness, the proving, the wait on the outer prover's live
 #: verifier inside them (`wait_e2e_s`; `wait_s` adds the final verdict's, after the proofs are sent), and the rest of the
 #: prover's host work. On a CPU node the first two run on its CPUs, on a GPU node on the device
 PARTS = {"witness": lambda x: x.get("witness_s") or 0.0, "proving": lambda x: x["prove_total_s"],

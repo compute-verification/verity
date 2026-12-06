@@ -1,18 +1,18 @@
 """Configuration 2, recursive zero knowledge: what it is to report, and what of it runs today.
 
 The design: workers prove the inner statement natively with ZK off and run the
-outer proof's arithmetic unmasked; a ZK server, compiled Lean on a CPU node, samples the masks and salts, checks the outer
+outer proof's arithmetic unmasked; an outer prover, compiled Lean on a CPU node, samples the masks and salts, checks the outer
 relations and releases the masked proof; the auditor runs the Lean verifier on what is released. The worker/server split
 doesn't exist yet. What runs today, and what the ZK point (``job.sh ZK=1``, ``zk-point``) measures as its stand-in:
 
 - ``flock-circuit prove --zk --gpu``: Flock's masked protocol (M1, ``verity/protocols/proof/flock/prover/live/PROTOCOL.md``), the device
   proving and the host masking, with the session's B units sampled by the stratified sampling design as in configuration 1;
-- the ZK server (``FC_ZK_SERVER=1``, PROTOCOL §10): the Lean (``verity/protocols/proof/flock/verifier/Flock/ZkServer``, the
+- the outer prover (``FC_ZK_SERVER=1``, PROTOCOL §10): the Lean (``verity/protocols/proof/flock/verifier/Flock/ZkServer``, the
   ``flock-zk-server`` processes the prover starts on its node), which commits level 0 under its own salts and computes the
   opening, the inner proof and the proof file, and ``flock-circuit``'s checks (the skeleton, the end check) on the
-  prover's host threads. That is the ZK server's work today (the draft's §3), so the server's CPU is the prover process's
-  CPU with the ZK server on less the same sessions' with it off, the ``flock-zk-server`` processes counted once the prover
-  has waited for them. The ZK server rechecks a witness the host assembled
+  prover's host threads. That is the outer prover's work today (the draft's §3), so the server's CPU is the prover process's
+  CPU with the outer prover on less the same sessions' with it off, the ``flock-zk-server`` processes counted once the prover
+  has waited for them. The outer prover rechecks a witness the host assembled
   (``FC_HOST_WITNESS=1``, PROTOCOL §10.2), so both arms take the host's witness.
 
 Each field names its source: ``config1`` is configuration 1 at the same B, ``stand-in`` the ZK point above.
@@ -68,12 +68,13 @@ def _jsonl(p: Path, prefix: str = "") -> list[dict[str, Any]]:
     return out
 
 
-#: the ZK server's times in a LIVE bucket: `t.firewall*` and `cpu.firewall*` in a session recorded before their rename
+#: the outer prover's times in a LIVE bucket: `t.firewall*` and `cpu.firewall*` in a session recorded before their
+#: rename
 TIMES = ("t.zk_server", "cpu.zk_server", "t.firewall", "cpu.firewall")
 
 
 def _zk_server(session: dict[str, Any]) -> dict[str, float]:
-    """One session's ZK server times, summed over its reps' buckets."""
+    """One session's outer prover times, summed over its reps' buckets."""
     got: dict[str, float] = {}
     for b in session.get("buckets") or []:
         for k, v in (b or {}).items():
@@ -136,7 +137,7 @@ def point(d: Path, workload: Any, B: int, zk_server: bool, run_id: str | None) -
 
 
 def zk_server_on(env: dict[str, str] | None = None) -> bool:
-    """Whether the sessions ran behind the ZK server (``FC_ZK_SERVER=1``). A job written when the key was ``FC_FIREWALL``
+    """Whether the sessions ran behind the outer prover (``FC_ZK_SERVER=1``). A job written when the key was ``FC_FIREWALL``
     sets a key nothing reads: refused by name rather than read as off."""
     env = os.environ if env is None else env
     if "FC_FIREWALL" in env and "FC_ZK_SERVER" not in env:

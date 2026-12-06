@@ -1,5 +1,5 @@
-"""The coin tree's opening checks in Lean (`Flock/ZkServer/Coins.lean`, `flock-zk-server coins`), the verdict a ZK
-server session loop takes for every coin it hands on, on `live/src/coin_open_vectors.json`, which coin_tree.rs's test holds
+"""The coin tree's opening checks in Lean (`Flock/ZkServer/Coins.lean`, `flock-zk-server coins`), the verdict an outer
+prover session loop takes for every coin it hands on, on `live/src/coin_open_vectors.json`, which coin_tree.rs's test holds
 Rust's `Checked` (an unserved `--zk` prover's) to: docs/coin-tree-v2.md §9's tree, its
 honest openings and altered ones (a bit of a coin, of `T_n`, of the salt or of a path node; a word short or long; another
 round's, stream's or count's opening; past the block or the schedule; another nonce, key or root; a malformed answer or

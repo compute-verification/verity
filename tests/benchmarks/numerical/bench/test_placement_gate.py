@@ -1,5 +1,5 @@
-"""The proof system's deployment gate (``bench.placement.gate``): the ZK server, network attesters, memory attesters and
-challenger each where the architecture puts them, over injected probe records and ``/proc`` readings."""
+"""The proof system's deployment gate (``bench.placement.gate``): the outer prover, network attesters, memory attesters
+and challenger each where the architecture puts them, over injected probe records and ``/proc`` readings."""
 from __future__ import annotations
 
 import io

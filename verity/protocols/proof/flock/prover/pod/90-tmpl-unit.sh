@@ -5,9 +5,9 @@
 # covers a templated statement only under --zk (`ProvedScope.scopeOkT`): the zk session, sampled (--draw subset:N, every
 # unit) and verified with the statement's partition and program (tmpl_statement.py's partition.json and program.json),
 # must be accepted, and the m0 one refused as a templated statement without --zk, by Lean and by the live server (its
-# LIVE line) alike. The zkfw session is the zk one proved behind the ZK server (FC_ZK_SERVER=1, Lean's flock-zk-server
-# setting its Hello up at the templated statement with the partition and program), and must be accepted too. Each
-# session's coin tree is sampled and opened by its own challenger (challenger.sh: serve --tree-from,
+# LIVE line) alike. The zkfw session is the zk one proved behind the outer prover (FC_ZK_SERVER=1, Lean's
+# flock-zk-server setting its Hello up at the templated statement with the partition and program), and must be accepted
+# too. Each session's coin tree is sampled and opened by its own challenger (challenger.sh: serve --tree-from,
 # the m0 session's under FC_COINS=tree), and its record held to that challenger's release log. Run from the
 # verity tree (research run --cwd source); CPU only. Outputs under out/: host.txt, template.json, tmpl.txt, stage.json,
 # statement-<mode>.txt, serve-<mode>.log, prove-<mode>.txt and .err, challenger-<mode>/ (its record, releases.jsonl and

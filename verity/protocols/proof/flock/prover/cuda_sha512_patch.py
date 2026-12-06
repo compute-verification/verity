@@ -84,7 +84,7 @@ edit("ligerito_f256.cuh", [
      "                                               caps[open_level]);\n"
      "        open.salts = hm96_opened_salts(d_prev_tree, q_out);\n"),
     # the recursive levels' salts copied to the device beside level 0's folds (hm96_copy_ahead) from the first fold's coin, which
-    # under the ZK server comes after its Lean finish drew them; fc_arena_bytes counts them, each held until its tree is built
+    # under the outer prover comes after its Lean finish drew them; fc_arena_bytes counts them, each held until its tree is built
     ("    // ---- initial_k folds + code switch ----\n",
      "    std::vector<uint8_t*> d_salts(r + 1, nullptr);\n"
      "    auto copy_salts_ahead = [&]() -> int {\n"

@@ -9,7 +9,7 @@
     baseline [--workload W] [--lock RESULT ...]          the pinned hill-climb baseline (baseline.json), or pin one sweep
     instances --workload W [--write]                     regenerate the workload's frozen instance manifest
     workloads                                            the proof-block families and their B caps
-    zk                                                   what configuration 2 measures today (job.sh ZK=1: --zk sessions under the ZK server)
+    zk                                                   what configuration 2 measures today (job.sh ZK=1: --zk sessions under the outer prover)
     record   [--workload W] [--B B] [--provers 1,2] --cards G,G --cores C,C [--runs N]   the metric's run, on its GPU node: the prover
              points, 1 then 2 at once (prover I on the I-th card and core range), the Lean verifier on each bundle, and one reading a prover count
 

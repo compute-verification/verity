@@ -270,13 +270,13 @@ def zk_server_env(st: dict) -> dict:
             ABORT_ON_PANIC: "1"}
 
 
-#: a `--zk` session's prover with no ZK server, as SPOT[Flock]'s proof server runs it: `flock-circuit prove --zk` itself,
+#: a `--zk` session's prover with no outer prover, as SPOT[Flock]'s proof server runs it: `flock-circuit prove --zk` itself,
 #: its witness built where the prover builds it (`zk_cost.py`'s `dev` arm, which Figure 1 prices)
 DIRECT = {"FC_ZK_SERVER": "0", "FC_HOST_WITNESS": None}
 
 
 def prover_env(zk_server: str | None, st: dict) -> dict:
-    """A `--zk` session's prover environment: behind the ZK server's send check when ``zk_server`` names Lean's
+    """A `--zk` session's prover environment: behind the outer prover's send check when ``zk_server`` names Lean's
     `flock-zk-server` (the core protocols' path), else `DIRECT`."""
     if zk_server:
         return {"FC_ZK_SERVER": "1", "FC_ZK_SERVER_LEAN": zk_server, **zk_server_env(st)}
@@ -585,7 +585,7 @@ def lean_refused(v: dict, names: str | None = None) -> bool:
 
 def lean_read_no_proof(v: dict) -> bool:
     """Lean's own verdict refused the session for want of a file of it (`NO_SESSION_FILES`), so it read no proof: what a
-    prover that sent none, or a ZK server that held one back, leaves. It says no proof left, never that Lean refused one."""
+    prover that sent none, or an outer prover that held one back, leaves. It says no proof left, never that Lean refused one."""
     return lean_refused(v, NO_SESSION_FILES) and v["why"].startswith(NO_SESSION_FILES)
 
 

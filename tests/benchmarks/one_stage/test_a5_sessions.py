@@ -1,8 +1,8 @@
 """a5's sampled members' sessions run one at a time: the verifier takes them only one after another (`MEMBERS_ORDER`), so
 ``--session-jobs`` takes only 1, kept so the commands that pass it still run, and the proof server an audit proves its
-members on behind the ZK server (`a5.proof_server`) verifies none ahead and starts every member's Lean session loop on
-the one environment its members agree on. Its verifiers take their sessions' coin trees through the audit's relay where
-there is one."""
+members on behind the outer prover (`a5.proof_server`) verifies none ahead and starts every member's Lean session loop
+on the one environment its members agree on. Its verifiers take their sessions' coin trees through the audit's relay
+where there is one."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def test_session_jobs_refuses_anything_else_naming_the_rule(jobs):
 
 
 def args(loop: str | None, **more) -> argparse.Namespace:
-    """An audit's arguments: ``loop``, the ZK server's Lean loop its sessions run behind, or None for none."""
+    """An audit's arguments: ``loop``, the outer prover's Lean loop its sessions run behind, or None for none."""
     return argparse.Namespace(bin="flock-circuit", zk_server=loop, **more)
 
 
@@ -55,7 +55,7 @@ def test_the_proof_server_proves_on_the_audits_gpus_and_on_the_cpu_without_them(
     window = {"partition_file": tmp_path / "partition.json", "program_file": tmp_path / "program.json"}
     on_gpus = a5.proof_server(args(loop, gpus=[3]), tmp_path, [dict(window)])
     assert on_gpus.devices == [3]
-    # behind the ZK server, which refuses a witness the device builds, the host builds a device's
+    # behind the outer prover, which refuses a witness the device builds, the host builds a device's
     assert on_gpus._env.get("FC_HOST_WITNESS") == ("1" if loop else None)
     on_gpus.close()
     on_cpu = a5.proof_server(args(loop), tmp_path, [dict(window)])

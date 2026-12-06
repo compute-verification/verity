@@ -29,7 +29,7 @@ rests on one.
 
 Network attestation under arbitrary vLLM usage proves a served run's step proof blocks after the fact: a precommitted compiler turns
 the run's advice into each step's Programs, the committing vLLM has recorded each step's values, and the proof system samples
-proof blocks on live coins, proves them with Flock `--zk` behind the Lean ZK server, and the Lean verifier accepts or refuses them.
+proof blocks on live coins, proves them with Flock `--zk` behind the Lean outer prover, and the Lean verifier accepts or refuses them.
 `prove_path.py` compiles a served window's advice by its registered compiler (I2) into the window class's one Circuit, commits
 it (`window-commit`) and counts it (`window-circuit`, `class-circuit`, `class-size`); `records_audit.py audit` audits the
 committed window from its records on a challenger's coins (`--challenger local` by default, `../one_stage/a5.py`); the
@@ -97,7 +97,7 @@ commitments and never published.
 What doesn't change:
 - the sample: the service's rule, the partition file's sampling design, on live coins read after the receipt, with ε surfaced at δ by the
   outcome;
-- the per-member `--zk` sessions behind the ZK server;
+- the per-member `--zk` sessions behind the outer prover;
 - Lean's verdicts, the audit record and the Lean `Run.run` agreement.
 
 ## What an accepted audit means
@@ -173,7 +173,7 @@ match is refused. It is never a soundness gap.
 The proof block closes the named gap: the advice is never opened, and the verifier never recompiles.
 
 - **Selection All.** Each docket has one compile slice's proof block, always proved. Its Spec's selection is `service.All`, so it is
-  never sampled. It reads no coins, and its proof goes through the ZK server like every proof block's.
+  never sampled. It reads no coins, and its proof goes through the outer prover like every proof block's.
 - **Public inputs.** Only kinds AGENTS.md allows (protocol structure and hiding commitments):
   - d_C, the registered compiler's digest (`Capped.digest`), which fixes the compiler's code and ℓ;
   - ρ, the advice's root (`window.advice.root`);

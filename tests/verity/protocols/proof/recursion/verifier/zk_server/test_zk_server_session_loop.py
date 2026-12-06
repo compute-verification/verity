@@ -1,4 +1,4 @@
-"""`core-zk-server session` (`Core.ZkServer.Loop`): the release side around Flock's session loop, on the ZK server's state
+"""`core-zk-server session` (`Core.ZkServer.Loop`): the release side around Flock's session loop, on the outer prover's state
 directory, with a scripted auditor on the far side and files no statement sets up from (the loop starts; a `Hello` would
 be refused at its setup). A session's `Ping`s are the loop's to answer until its first other request, which is admitted
 or refused on the record before anything of the session reaches the auditor; a refused session reaches nothing of it.
@@ -150,7 +150,7 @@ def test_usage(exe):
 
 def test_a_refused_session_reaches_nothing_of_the_auditor(exe, tmp_path):
     """Its inner session has not finished: its `Ping` is the loop's to answer, its first other request is refused with the
-    ZK server's why, its `Finish` answered with a verdict that does not accept, and the auditor is never connected to. The
+    outer prover's why, its `Finish` answered with a verdict that does not accept, and the auditor is never connected to. The
     record is Python's for the same ops: open, slot, refused."""
     fw = FW.ZkServer(tmp_path / "lean")
     s = fw.open("s", ["L0"])

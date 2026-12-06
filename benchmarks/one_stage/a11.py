@@ -666,7 +666,7 @@ SLOTS: dict = {"dir": None, "n": {}}
 @contextlib.contextmanager
 def slot(phase: str):
     """With --lock-dir DIR, at most N of the audits sharing DIR in `phase` at once (--slots session=1,lean=4, 1 a phase it
-    doesn't name): a session's prover takes every core, and side by side the sessions' ZK servers and provers, or the Lean
+    doesn't name): a session's prover takes every core, and side by side the sessions' outer provers and provers, or the Lean
     verifiers, outgrow the host."""
     d = SLOTS["dir"]
     if not d:

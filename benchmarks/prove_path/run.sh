@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Prove path on a CPU machine: the checkpoint tie of vLLM's weights registration, proved by M0 --zk behind the Lean ZK
-# server and verified by Lean. M0's flock-circuit and Lean's verity-verify-proof are built from this tree, in scratch.
+# Prove path on a CPU machine: the checkpoint tie of vLLM's weights registration, proved by M0 --zk behind the Lean
+# outer prover and verified by Lean. M0's flock-circuit and Lean's verity-verify-proof are built from this tree, in
+# scratch.
 #   PP_WEIGHTS_TIE=1: the checkpoint tie of vLLM's weights registration at TINY (verity_vllm.program.predict.weights_tie;
 #     its inputs tests/program/predict/weights_tie_fixture): the committer registers checkpoint X's weights and records
 #     its tie window, one SHA-512 chain a shard over the registered rows (the embedding table's row-seg rows a chain of

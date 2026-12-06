@@ -1,4 +1,4 @@
-"""The ZK server's kept session loop (the Lean verifier's `Session.kept`, `session --kept`): one loop
+"""The outer prover's kept session loop (the Lean verifier's `Session.kept`, `session --kept`): one loop
 for every statement of a window, which reads the window's partition and program once and takes each member's statement
 on its standard input (`member LEN`, then the member's flags as a JSON array). What it must keep of a loop of one
 statement (`session`) is what an accepted session means: each session is of one member's statement from its start to its end, the one

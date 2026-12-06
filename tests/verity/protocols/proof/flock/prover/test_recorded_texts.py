@@ -2,7 +2,7 @@
 
 A word change alters no recorded text: a record key, a line's tag, a run file's name, a format id or a sentence a record
 carries keeps its bytes, so a record made on main reads the same here (the prover's ``LIVE`` buckets and ``FIREWALL``
-line, the ZK server's record's refusals, the statement identity's ``round_digest`` in Rust and Lean). Each
+line, the outer prover's record's refusals, the statement identity's ``round_digest`` in Rust and Lean). Each
 site is read from the producing file's source, the text being the regex's first group. A fault or refusal message a
 failing run writes is no site.
 """

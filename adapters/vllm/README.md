@@ -20,7 +20,7 @@ Verity itself knows nothing of vLLM.
 - **The served run** (`bash adapters/vllm/tools/served_run/run.sh`) starts the served-verdicts launcher,
   `benchmarks/one_stage/served_verdicts.sh`, on the node `adapters/vllm/tools/served_run/placement.toml` names. It runs
   the Build of record, then the endpoint with `--seal` under a GPU lease, and a load. Then comes SPOT on one sealed window:
-  its circuit from the registered compiler (`benchmarks/prove_path/prove_path.py window-commit`), Flock `--zk` behind the Lean ZK server, and the
+  its circuit from the registered compiler (`benchmarks/prove_path/prove_path.py window-commit`), Flock `--zk` behind the Lean outer prover, and the
   Lean verifier's verdict. PoUW, PoUS, the bandwidth audit and the network attester follow where each has its piece,
   and it ends with one record of every verdict. The launcher's header gives each step, and
   `adapters/vllm/tools/served_run/README.md` says what the run establishes.

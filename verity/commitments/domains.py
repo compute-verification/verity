@@ -237,7 +237,7 @@ REGISTERED_READS_V2 = "verity/registered-reads/v2"
 REGISTRATION_RECEIPT = "verity/registration-receipt/v1"
 REGISTRATION_PRODUCED = "verity/registration/produced/v1"
 
-# Not yet read from here: Flock and the ZK server
+# Not yet read from here: Flock and the outer prover
 ZK_SERVER_RECORD = "firewall/v0"
 FLOCK_CIRCUIT_BLOCK_COVER = "flock-circuit/unit-cover/v0"
 FLOCK_IR_TMPL = "flock-ir-tmpl/v2"

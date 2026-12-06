@@ -150,7 +150,7 @@ circuit file. `members_files.py` writes one per-member case as the executable's 
 an audit's `window/case-v2.json`), or a stand-in window's of `MEMBERS` members (default 300) of one proof block over
 two templates (`benchmarks/one_stage/members_standin.py`'s: one member of each template sampled, the rest sharing their
 template's circuit file unsampled), audited as a served window's audit step runs it, on Flock's prover, the Lean
-verifier and the ZK server; v2's `check` must accept the case, and its seconds and peak RSS go to inputs.jsonl.
+verifier and the outer prover; v2's `check` must accept the case, and its seconds and peak RSS go to inputs.jsonl.
 `members_files/Main.lean`, built in a scratch Lake package against the checkout's verifier, takes the case's first N
 members of one circuit file (`all`: every member of the case) and times `OneStageZk.membersFiles` as the compiled
 check runs it (`membersFilesKept`: the blobs' lookup tables read once, a circuit file read and parsed once,

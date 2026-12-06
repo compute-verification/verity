@@ -84,7 +84,7 @@ def _item(j) -> bytes:
 
 
 def _schedule(s) -> dict:
-    """`Flock.ZkServer.schedule`: `rec_live.check_schedule`, and, since Lean's ZK server holds no registered top, a root for
+    """`Flock.ZkServer.schedule`: `rec_live.check_schedule`, and, since Lean's outer prover holds no registered top, a root for
     each table a stream without a parent or a copy of level 0's top names."""
     try:
         RL.check_schedule(s)
@@ -274,7 +274,7 @@ def _json(v) -> bool:
 
 
 SCHEDULES = [SCHEDULE, SCHEDULE2, FLAT_SCHEDULE]
-#: the schedules the ZK server refuses that JSON without floats can write
+#: the schedules the outer prover refuses that JSON without floats can write
 REFUSED = [s for s in [*_bad_schedules(), {**SCHEDULE, "roots": {}}] if _json(s)]
 CASES = st.sampled_from(SCHEDULES).flatmap(lambda s: _honest(s).map(lambda h: {"schedule": s, "honest": h}))
 INPUTS = st.one_of(
@@ -307,6 +307,6 @@ def test_lean_honest_reqs_of_a_real_session_finish_under_the_zk_server(server, b
 
 def test_honest_reqs_is_rec_lives_encoding(server):
     """Sampled sessions at `test_rec_live`'s schedule, the two-stream one and the flat selftest's: Lean's requests are
-    `rec_live`'s, byte for byte, and both refuse a schedule the ZK server refuses or a worker's data that does not read."""
+    `rec_live`'s, byte for byte, and both refuse a schedule the outer prover refuses or a worker's data that does not read."""
     stats = D.run(PORT, examples=300, server=server)
     assert stats.outputs and stats.rejects

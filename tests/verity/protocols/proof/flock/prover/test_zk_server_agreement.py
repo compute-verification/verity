@@ -1,9 +1,9 @@
-"""The ZK server's contract, inner phase: `rec_live`'s proxy sends the challenger exactly what `Flock.ZkServer.run` (the Lean
+"""The outer prover's contract, inner phase: `rec_live`'s proxy sends the challenger exactly what `Flock.ZkServer.run` (the Lean
 program `flock-zk-server`) sends, byte for byte, on an honest session and on every session a worker can make of it here (each
 schedule edit of `test_rec_live`, every prefix, drop, duplicate and swap of a request, requests after ``Finish``, forged
 requests, a Commit of two tables in and out of the schedule's order, and seeded random byte flips). The Lean program's
 type is the contract (live PROTOCOL.md §10.3): each message is the schedule's own value or a commitment under one of the
-ZK server's salts, so agreement means nothing else leaves the proxy.
+outer prover's salts, so agreement means nothing else leaves the proxy.
 
 Under ``rec_live --lean`` the send check is Lean's own (`rec_live.LeanZkServer`, ``flock-zk-server live``): on every case
 and every whole placement the challenger's live-coin part's record and calls are `Flock.ZkServer.run`'s at the salts the live session drew,
@@ -380,7 +380,7 @@ def test_a_schedule_of_another_form_is_refused(lean_runs):
     `Flock.ZkServer.Schedule.canonical`), is refused by the proxy, `flock-zk-server` and its live mode before any request:
     v0's rounds, whose ``caps`` count level 0's copies as tops, a round without ``level0``, v0's kind, a round with another
     key, a round its stream does not number next, a stream with a round count not its rounds' or with none, and a Hello
-    naming coins or with a number that is not a natural or a string holding a ``"``. Lean's ZK server, which holds no
+    naming coins or with a number that is not a natural or a string holding a ``"``. Lean's outer prover, which holds no
     registered top, also refuses a stream whose table has no root."""
     bad = _bad_schedules()
     rootless = {**SCHEDULE, "roots": {}}
@@ -526,7 +526,7 @@ def test_on_the_coin_tree_the_proxy_and_the_relay_send_what_the_lean_zk_server_s
 
 def test_serve_relays_each_session_through_its_own_lean_zk_server(built, tmp_path):
     """``serve(lean=…)``: a session Lean refuses (a Hello field of the prover's choosing) stops with Lean's reason and is
-    written as a stop, and the next, honest one is held and written whole, on a ZK server of its own."""
+    written as a stop, and the next, honest one is held and written whole, on an outer prover of its own."""
     from test_rec_live_zk_server import HELLO as FW_HELLO
     from test_rec_live_zk_server import _held, _refusal, _run, _schedule, _serve, _Wire
 

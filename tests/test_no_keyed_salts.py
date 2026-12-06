@@ -8,7 +8,7 @@ stated in `verity/commitments/hm96/PROTOCOL.md`, section 3, "Randomness" (`RULE`
 
 The scan reads tracked Python, Lean, CUDA, C and Rust sources for the third derivations found by reading the tree, by name
 or by the domain label each hashes under (`NAMES`): the hm96 salt function and the ChaCha20 block it is built on, keyed
-salt tables, Flock's keyed staging salts, the ZK server's value salts, the SHA-512 salt PRF (`prf_salt`, `salt_prf`),
+salt tables, Flock's keyed staging salts, the outer prover's value salts, the SHA-512 salt PRF (`prf_salt`, `salt_prf`),
 PoUB's store salts and payload key, and a salt key under any spelling. A file that names one fails unless a list
 holds it:
 
@@ -40,7 +40,7 @@ SCOPES = ("verity/", "integrations/", "adapters/")
 SUFFIXES = (".py", ".lean", ".cu", ".cuh", ".c", ".cc", ".cpp", ".h", ".hpp", ".rs")
 #: a salt key in any spelling (`salt_key`, `saltKey`, `hm96_salt_key`, `--salt-key`, `FC_ZK_SERVER_SALT_KEY`), not a salt
 #: object's keys; the hm96 salt function and the ChaCha20 block it is built on; keyed salt tables; `stage_salts`' keyed
-#: branch and the ZK server's `saltOf` by their domain labels; the SHA-512 salt PRF (`prf_salt`, `salt_prf`); PoUB's
+#: branch and the outer prover's `saltOf` by their domain labels; the SHA-512 salt PRF (`prf_salt`, `salt_prf`); PoUB's
 #: `store_salt` under a key, and its payload key; and the vllm committer's `salt(ks, pos)`
 NAMES = re.compile(r"(?i:(?:salt|payload)[_-]?key)(?![sS])|\bhm96_salt\b|\bhm96Salt\b|\bkeyed_salts\b|\bchacha20_block\b|\bchacha20Block\b"
                    r"|flock-circuit/stage-salt/v1|zk-server/value-salt|\bprf_salt\b|\bsalt_prf\b|\bstore_salt\(\s*key\b"

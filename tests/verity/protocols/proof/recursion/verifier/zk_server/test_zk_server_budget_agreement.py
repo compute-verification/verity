@@ -1,8 +1,8 @@
 """A stream's failure budget held to the Lean (`core_zk_server`: `ZkServer.Record` and `ZkServer.Release`, served by
-`core-zk-server-difftest`) where Python's ZK server (`verity_flock.zk_server`) keeps it as deployed: an honest stream's ops
+`core-zk-server-difftest`) where Python's outer prover (`verity_flock.zk_server`) keeps it as deployed: an honest stream's ops
 on one state directory, its index (``index-py/``) carried across them as `rec_live`'s and the relay's processes carry it,
 against the Lean on the record alone, op by op; and the relay's seat of an outer session (`ZkServer.seat`: its ``slot`` and
-its admission on one read of the record, appended in one write) against the Lean ZK server's (`seat`: ``slot``, then
+its admission on one read of the record, appended in one write) against the Lean outer prover's (`seat`: ``slot``, then
 ``admit`` on the record ``slot`` left), on `_release`'s sampled records."""
 
 from __future__ import annotations
@@ -76,7 +76,8 @@ def _seat(value: dict) -> dict:
 
 @dataclass(frozen=True)
 class _SeatPort(D.Port):
-    """The Lean ZK server's ``seat`` through the ``op`` port: ``slot``, then ``admit`` on the record ``slot`` left."""
+    """The Lean outer prover's ``seat`` through the ``op`` port: ``slot``, then ``admit`` on the record ``slot``
+    left."""
 
     def lean(self, server: D.Server, value: dict) -> D.Outcome:
         s, p = value["session"], value["part"]
@@ -89,9 +90,9 @@ class _SeatPort(D.Port):
 @st.composite
 def seat_input(draw) -> dict:
     """`{"part", "record", "session"}`: an outer session of a scene, on a record none of whose recursive sessions has a
-    release schedule (this relay refuses a scheduled session, which the Lean ZK server, keeping its times, admits); half
-    the time, on a record whose last line is whole, after a holder of the slot that ended before its outcome: of any
-    session, of another one the record opened, or of one opened on a stream without a budget, whose stop the seat
+    release schedule (this relay refuses a scheduled session, which the Lean outer prover, keeping its times, admits);
+    half the time, on a record whose last line is whole, after a holder of the slot that ended before its outcome: of
+    any session, of another one the record opened, or of one opened on a stream without a budget, whose stop the seat
     records (a stop only of a session opened) without stopping the outer session's stream at a budget of 1."""
     text, s, p, _ = draw(R.scene().filter(lambda sc: '"release": {' not in sc[0]))
     if (not text or text.endswith("\n")) and draw(st.booleans()):
@@ -116,7 +117,7 @@ def _seated(value: dict, out: dict) -> str:
 
 
 def test_the_relays_seat_is_the_lean_servers(lean):
-    """`ZkServer.seat` on sampled records gives the results and the record, byte for byte, of the Lean ZK server's ``seat``
+    """`ZkServer.seat` on sampled records gives the results and the record, byte for byte, of the Lean outer prover's ``seat``
     (``slot``, then ``admit``), and the record's rejection where the Lean's rejects it (its last line torn, or without its
     newline, which the slot's line would join): admitted and refused, with the slot's orphan recorded as its session's
     stop and without."""

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The recorded honest session `tests/test_honest_reqs.py` holds to Lean's `honestReqs`: 80-rec-inner.sh's inner session
 # alone (RoPE d64 staged at N instances, proved on the CPU by the unmodified prover, FC_COINS=os, against rec_live under
-# Lean's `flock-zk-server live`), with the ZK server's stdin and stdout kept as they pass through a tee around the binary
+# Lean's `flock-zk-server live`), with the outer prover's stdin and stdout kept as they pass through a tee around the binary
 # (rec_live unchanged): the schedule and every request rec_live relayed, in order, one hex line each, and each answer with
-# the salts the ZK server drew for it, after the schedule's line and answer of serve's load check, which starts the binary
+# the salts the outer prover drew for it, after the schedule's line and answer of serve's load check, which starts the binary
 # once before the session. Run from the verity tree (research run --cwd source). Outputs under out/: fixture/
 # (the tree to put as fixture/v1: zk-server-in.txt, zk-server-out.txt, and rec_live's public.json, the challenger's live-coin part's record),
 # inner/ (rec_live's session), stage.json, statement.txt, schedule.json, proxy.log, prove.txt/.err, summary.json.
@@ -12,7 +12,7 @@
 #      /workspace nor /workspace/jobs is writable, /workspace/cache/flock, as 71-gemm-slowdown.sh's)
 # Refused: the prover has no per-round OS coins (FC_COINS is tree, or unset for the seed), and `flock-zk-server live`'s
 # inner session takes a Hello that names no coins (`Flock.ZkServer.step`), so no honest session can be recorded until the
-# ZK server's inner session takes the challenger's coin tree.
+# outer prover's inner session takes the challenger's coin tree.
 echo "93-rec-honest-session: refused: the prover has no FC_COINS=os, and flock-zk-server live's inner Hello names no coins" >&2
 exit 2
 for kv in "$@"; do case $kv in *=*) export "$kv" ;; esac; done
@@ -57,7 +57,7 @@ from pathlib import Path
 o = Path(sys.argv[1])
 x = o / "fixture"
 ins, outs = (x / "zk-server-in.txt").read_text().splitlines(), (x / "zk-server-out.txt").read_text().splitlines()
-# two ZK servers: serve's load check of the schedule (its line alone), then the session
+# two outer provers: serve's load check of the schedule (its line alone), then the session
 starts = [i for i, line in enumerate(ins) if line.startswith("{")]
 assert starts == [0, 1] and ins[0] == ins[1], f"zk_server starts at lines {starts}: not serve's load check and one session"
 ins, outs = ins[1:], outs[1:]

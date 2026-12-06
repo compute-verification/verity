@@ -19,7 +19,7 @@ class ProofDrivers(Protocol):
     a0: Any
     #: the requirement audit's driver: ``M_MAX``, ``statement_checks``, ``frame_ports``, ``opens``, ``public_bcs``
     a7: Any
-    #: the ZK server's session driver: ``session``, ``received``, ``PIECE``, ``needles``, ``find``, ``cost``
+    #: the outer prover's session driver: ``session``, ``received``, ``PIECE``, ``needles``, ``find``, ``cost``
     a8: Any
     #: the auditor's challenger's sessions: ``start``, ``RankCoins``, ``evidence``, ``negatives``, ``Replay``
     a5_coins: Any

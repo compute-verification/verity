@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # One real linear layer's Gemm_v2 slices (`one_linear.py`) audited on the records audit's road (`served_door_prove.sh`'s
 # AUDIT_RULE branch): registered, committed, drawn on a local challenger's live coins, each drawn block cut, lowered and
-# composed by Lean's door, proved in zero knowledge behind the ZK server and verified by the Lean verifier: one honest
-# run, which passes only on its accept (`one_linear_arms.py`: a crash is an ERROR, a refusal a REJECT by its name). The
-# partition at two levels is refused at the door before any coin. The weight is a run input each unit commits. RULE: the
-# accept's rate over the population.
+# composed by Lean's door, proved in zero knowledge behind the outer prover and verified by the Lean verifier: one
+# honest run, which passes only on its accept (`one_linear_arms.py`: a crash is an ERROR, a refusal a REJECT by its
+# name). The partition at two levels is refused at the door before any coin. The weight is a run input each unit
+# commits. RULE: the accept's rate over the population.
 # No accept is printed unless C's template rows hold against its evaluator (`door_walls.py census`, one unit a block)
 # and C has neither of the two word shapes (`word_shape_scan.py`), both read from the one C.json whose sha256 is printed.
 # DELTA=0.5 bash benchmarks/one_stage/one_linear.sh

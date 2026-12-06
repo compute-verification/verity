@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `prove --zk --stream -` behind the ZK server on real builds: tests/verity/protocols/proof/flock/prover/test_stream_zk_server.py
+# `prove --zk --stream -` behind the outer prover on real builds: tests/verity/protocols/proof/flock/prover/test_stream_zk_server.py
 # against this tree's proving build of flock-circuit (60-circuit.sh MODE=build GPU=0), on a CPU machine. The test builds
 # its Lean itself: the Lean verifier's two executables, and the challenger's and its audit's. Run from the verity tree:
 #   research run --on auto --cwd source --project verity -- bash verity/protocols/proof/flock/prover/pod/94-stream-zk-server.sh

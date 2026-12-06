@@ -1,4 +1,4 @@
-"""A ZK server session's `Hello` in Lean (`Flock/ZkServer/Hello.lean`, `flock-zk-server hello`), the one the ZK server's Lean
+"""An outer prover session's `Hello` in Lean (`Flock/ZkServer/Hello.lean`, `flock-zk-server hello`), the one the outer prover's Lean
 session loop sends in the prover's place (`Session.helloOf`): held byte for byte to the `Hello`s Rust's `SessionConfig::hello_with_nonce`
 sent in the recorded `--zk` sessions of `test_lean_zk.py`'s fixture (one table, two tables, m = 26 and a sampled session), at
 each record's nonce and sample; at a nonce of its own, a fresh one each session; at a templated statement

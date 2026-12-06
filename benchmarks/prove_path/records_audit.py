@@ -8,7 +8,7 @@ The records, every one in the window's directory but the advice's opening:
   and the advice's hiding commitment (``advice``: its root and its length in bits, which is charged); the advice is a bit
   string the audit never interprets;
 * **the values**, committed before any coin: the docket (``registration.json``) and the files `rows.write` writes;
-* **on a sample, the sampled proof blocks' openings** (``m<k>-private.bin``), which reach only the prover behind the ZK server.
+* **on a sample, the sampled proof blocks' openings** (``m<k>-private.bin``), which reach only the prover behind the outer prover.
 
 The verifier's window is `interface.of_records`'s, each template resolved among the Definitions a catalog registers
 (`catalog_resolve`), or, for a
@@ -24,7 +24,7 @@ registered (``--circuit``). Then `a5.audit`, its stream's rule the rate its call
 by name, `service.SamplingDesign`) and the window's sampling design the one that rate names over the window's own proof blocks
 (`verifier_window`), which the stream holds the docket to:
 the docket checked by Lean and Python, the sample on live coins read after
-the receipt, Flock ``--zk`` behind the Lean ZK server on the sampled members, Lean's verdicts and the audit record. Then the
+the receipt, Flock ``--zk`` behind the Lean outer prover on the sampled members, Lean's verdicts and the audit record. Then the
 advice was fixed before the sample (`fixed_before_draw`), and advice re-committed after the coins is refused (`after_draw`).
 Units whose outputs are served out (``--outputs`` and the circuit's registered reads of output ports, `output_class`) would be
 proved whole beside the sample only on a closure map, which the stream refuses, so a5 refuses such a window before the
@@ -168,8 +168,9 @@ the lane's gate key ``--gate-key``, its challenger on ``--peer``'s 127.0.0.1 (so
 deployment's key record ``--challenger-key``. The gate opens a root once, ever.
 
 ``--forged``: the window holds a forged unit, and the audit passes when every check before the sample passed, the audit
-record rejects and the ZK server released no proof of the false member (`forged_outcome`). The prover runs with its
-self-check skipped, ``FC_ZK_SELF_CHECK=skip``, so it proves the false witness, and the ZK server holds the proof back.
+record rejects and the outer prover released no proof of the false member (`forged_outcome`). The prover runs with its
+self-check skipped, ``FC_ZK_SELF_CHECK=skip``, so it proves the false witness, and the outer prover holds the proof
+back.
 """
 from __future__ import annotations
 
@@ -1004,9 +1005,9 @@ def proof_edits(lean: str, wdir: Path, members: tuple, out: Path, most: int) -> 
 
 
 def zk_server_refused() -> str:
-    """How the ZK server's reason for a message it holds back opens (its Lean's own text, under the prover's name for
+    """How the outer prover's reason for a message it holds back opens (its Lean's own text, under the prover's name for
     it, `rec_live.refused`), which the prover's record of its session gives as why it stopped (``prover_stopped``; live
-    PROTOCOL.md, the ZK server's send check)."""
+    PROTOCOL.md, the outer prover's send check)."""
     from verity_flock import rec_live
 
     return rec_live.refused("")
@@ -1053,20 +1054,20 @@ def forged_outcome(s: dict, wdir: Path, member: int | None = None, more: Mapping
     member's ``session-m<k>``). Every check before the sample passed, ``more`` (the caller's own checks) holds, the audit
     record rejects, and the window was stopped where its false unit is, on the one check that calls for, never on another's:
 
-    * a false unit behind the ZK server (the summary's ``arm`` is ``fw``, which a5 writes where the sessions ran behind
-      its binary and nowhere else), no proof of which may leave the prover:
+    * a false unit behind the outer prover (the summary's ``arm`` is ``fw``, which a5 writes where the sessions ran
+      behind its binary and nowhere else), no proof of which may leave the prover:
       ``no_proof_released``, the session of the member holding the forged unit (``member``; any sampled member's where
-      None) has no proof in the verifier's record of it, and the prover's record gives the ZK server's refusal as why it
-      stopped (`session_proofs`, `zk_server_refused`). The Lean verifier refuses that session too, for want of its files:
-      a verdict on no proof.
+      None) has no proof in the verifier's record of it, and the prover's record gives the outer prover's refusal as why
+      it stopped (`session_proofs`, `zk_server_refused`). The Lean verifier refuses that session too, for want of its
+      files: a verdict on no proof.
     * a false unit behind none (a plain audit), whose proof leaves, and Lean's own verdict must refuse it:
       ``lean_refused``, the Lean verifier refused a proof it read (`a0.lean_refused`, and not for want of the session's
       files, `NO_SESSION_FILES`).
 
     ``checks`` holds those two and ``read_refused``, some session's Lean verdict refusing at setup a row of a registered
     read that does not open the verifier's root (`READ_OPENS_NO_ROOT`); the window passes on the one named
-    (``passes_on``), and the others are shown and not counted. A check with nothing to read has no value, and ``no_value`` says why: ``no_proof_released`` behind no ZK
-    server, and ``lean_refused`` where Lean refused only sessions it read no proof of (False where it refused none).
+    (``passes_on``), and the others are shown and not counted. A check with nothing to read has no value, and ``no_value`` says why: ``no_proof_released`` behind no outer
+    prover, and ``lean_refused`` where Lean refused only sessions it read no proof of (False where it refused none).
     ``sessions`` is what each session read records (`session_proofs`), and ``why`` the audit's reasons."""
     import a0
 

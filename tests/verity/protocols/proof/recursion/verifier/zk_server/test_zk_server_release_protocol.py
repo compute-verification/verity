@@ -1,5 +1,5 @@
 """`core-zk-server serve` (`ZkServer.Protocol`, `verity/firewall-release/v0`) against a reference built on Python's
-ZK server: the case framing as `Core.Protocol` decodes it (`verity_difftest.protocol.answer`), the record as
+outer prover: the case framing as `Core.Protocol` decodes it (`verity_difftest.protocol.answer`), the record as
 `verity_flock.zk_server` reads it, its slot and admission, the send check and the release time. The send check is
 `Flock.ZkServer.Contract.run` on both sides: the port reuses it, so the reference asks `flock-zk-server contract` for its
 verdict, and what is compared is everything around it. Transcripts are `zk_server_agree.py`'s sessions (honest ones, the
@@ -94,11 +94,11 @@ def _zk_server(record: bytes):
 
 
 def reference(contract: Contract, tally: Counter | None = None):
-    """The ZK server's release in Python, as `ZkServer.Protocol` decides it: parameters are a public input the contract
-    reads; the commitment a record Python's ZK server reads (its digest the SHA-512 of its bytes); the evidence canonical
-    JSON `{"now_ms", "part", "session", "transcript"}` with a transcript the contract reads; the check takes the slot,
-    admits the session (a record its own ops left unreadable rejects), holds the transcript to the contract, then the
-    release time."""
+    """The outer prover's release in Python, as `ZkServer.Protocol` decides it: parameters are a public input the
+    contract reads; the commitment a record Python's outer prover reads (its digest the SHA-512 of its bytes); the
+    evidence canonical JSON `{"now_ms", "part", "session", "transcript"}` with a transcript the contract reads; the
+    check takes the slot, admits the session (a record its own ops left unreadable rejects), holds the transcript to the
+    contract, then the release time."""
 
     def params(j):
         pub = D.canonical(j)

@@ -124,17 +124,17 @@ proving cost doesn't depend on the values it carries. Regenerate with `instances
 
 ## Configuration 2: recursive zero knowledge
 
-Workers would prove the inner statement natively with ZK off and the outer proof's arithmetic unmasked; a ZK server
+The inner prover would prove the inner statement natively with ZK off and the outer proof's arithmetic unmasked; an outer prover
 (compiled Lean, CPU) would sample the masks and salts, check the outer relations and release; the auditor runs the Lean
 verifier. That split doesn't exist. The ZK point measures today's stand-in,
 labelled so in its result (`proof-throughput/zk-standin/v1`): `job.sh ZK=1` proves the same sampled sessions with
-`flock-circuit prove --zk --gpu` (Flock ZK's masked protocol) under the ZK server (`FC_ZK_SERVER=1`, PROTOCOL §10): `flock-circuit`'s
+`flock-circuit prove --zk --gpu` (Flock ZK's masked protocol) under the outer prover (`FC_ZK_SERVER=1`, PROTOCOL §10): `flock-circuit`'s
 checks on its host threads and the Lean (`verity/protocols/proof/flock/verifier/Flock/ZkServer`, the `flock-zk-server` processes the
 prover starts on the same node: the session loop, the frames and the finish, which commits level 0 and computes the
 opening and the proof file), and `zk-point` writes the result: the prover process's CPU seconds per session, the
-ZK server's recheck and opening times, the session's bytes out and its released proof. The ZK server's CPU per session is
+outer prover's recheck and opening times, the session's bytes out and its released proof. The outer prover's CPU per session is
 that CPU with `FC_ZK_SERVER=1` less the same point's with `FC_ZK_SERVER=0`; `/usr/bin/time` counts a `flock-zk-server`
-process's CPU only once the prover has waited for it. The ZK server rechecks a witness the host assembled (`FC_HOST_WITNESS=1`,
+process's CPU only once the prover has waited for it. The outer prover rechecks a witness the host assembled (`FC_HOST_WITNESS=1`,
 §10.2), so `ZK=1` sets it in both arms. `zk` prints each field and its source.
 
 ## Placement

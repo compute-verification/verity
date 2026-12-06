@@ -1,4 +1,4 @@
-"""A stream's failure budget on Python's ZK server (`verity_flock.zk_server`, live PROTOCOL.md §10.5), driven as its callers
+"""A stream's failure budget on Python's outer prover (`verity_flock.zk_server`, live PROTOCOL.md §10.5), driven as its callers
 drive it: `rec_live` opens a recursive session and records its inner session's finish or stop; the relay seats each outer
 session (`ZkServer.seat`) and records its outcome, or ends while it holds the slot. At most b of a stream's recursive
 sessions ever have a statement not released, b its budget: the bound the Lean proves at every order of the record's ops
@@ -170,7 +170,7 @@ def test_a_relay_that_ends_while_it_is_seated_leaves_the_record_as_it_was(tmp_pa
 
 
 def test_a_seat_on_a_record_whose_last_line_has_no_newline_writes_nothing(tmp_path):
-    """The slot's line would join a last line without its newline, so the Lean ZK server's ``seat`` fails at its
+    """The slot's line would join a last line without its newline, so the Lean outer prover's ``seat`` fails at its
     admission's read and writes nothing; `ZkServer.seat` does the same, and holds no slot after."""
     fw = FW.ZkServer(tmp_path / "fw")
     fw.finish(fw.open("s", list(NAMES), budget=B))

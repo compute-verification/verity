@@ -19,7 +19,7 @@ at a time, in four records:
    field) and per unwired input port, under the window-domain rule (`verity.commitments.window`; `Window.close`, `rows.commit`), and registered before any coin (`Window.write`: `rows.write`'s files,
    the registration core's record made by the ``registrar`` the caller passes, core's ``one_stage.docket``).
 4. **On a sample, the openings**: a sampled member's private rows and salts as Flock's prover reads them
-   (`flock_inputs.flock_input_files`), for the prover behind the ZK server.
+   (`flock_inputs.flock_input_files`), for the prover behind the outer prover.
 
 An integration may label each run of units it records (``label``): the period's ``index.json``, prover only, which the
 registration binds by its hiding leaf (`rows.index_leaf`). A label is class structure, never a value. In a circuit with

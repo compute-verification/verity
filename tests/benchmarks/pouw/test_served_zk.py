@@ -953,7 +953,7 @@ def test_check_opens_the_sampled_proof_blocks_rows_only(served, tmp_path):
 
 
 def _session(t: int) -> str:
-    """Unit `t`'s session record's SHA-512, as the ZK server delivers it and Lean's verdict names it."""
+    """Unit `t`'s session record's SHA-512, as the outer prover delivers it and Lean's verdict names it."""
     return hashlib.sha512(f"session {t}".encode()).hexdigest()
 
 

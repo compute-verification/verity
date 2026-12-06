@@ -1,10 +1,10 @@
-"""The ZK server's value service (`Flock/ZkServer/Values.lean`, `flock-zk-server values`), live PROTOCOL.md §10.2: every
-value commitment's salt is the server's, derived from its own key, and no request takes one from the serving stack. Held
-here to the Python reference: each leaf's salt `SHA-512(k ‖ L ‖ s ‖ be32 j ‖ be64 i ‖ ctr)` for `ctr` 0, 1 and 2, its
-`b ‖ c` (`hm96.SHA512.commit_string`), its frame-v3-sha512 leaf and the table's root (`merkle.frame_hash`,
+"""The outer prover's value service (`Flock/ZkServer/Values.lean`, `flock-zk-server values`), live PROTOCOL.md §10.2:
+every value commitment's salt is the server's, derived from its own key, and no request takes one from the serving
+stack. Held here to the Python reference: each leaf's salt `SHA-512(k ‖ L ‖ s ‖ be32 j ‖ be64 i ‖ ctr)` for `ctr` 0, 1
+and 2, its `b ‖ c` (`hm96.SHA512.commit_string`), its frame-v3-sha512 leaf and the table's root (`merkle.frame_hash`,
 `merkle.root_from_subtrees`) and the table's tag; a commit body carrying a salt, a refs file of another length, a row past
 its table and a forged tag, each refused; and the key file its owner's alone and kept. A registration is numbered on the
-ZK server's record and admitted there (`core-zk-server values` and `core-zk-server session --salt-key`,
+outer prover's record and admitted there (`core-zk-server values` and `core-zk-server session --salt-key`,
 `tests/verity/protocols/proof/recursion/verifier/zk_server/test_zk_server_registrations.py`), so this service, which has no record, registers
 nothing and this loop admits no registration."""
 from __future__ import annotations
@@ -228,7 +228,7 @@ def test_salts_only_for_the_servers_tables(values, tmp_path):
 def test_an_interior_commit_holds_its_own_salts(tmp_path):
     """An interior commit's leaves take salts the service drew from the operating system, not ones derived from its key:
     the salts `salts` answers for its rows make each leaf's `b ‖ c` and the table's root, and its tags are not under `k`
-    (they are under a key the service drew for the session, which the ZK server's record holds:
+    (they are under a key the service drew for the session, which the outer prover's record holds:
     `test_zk_server_registrations.py`). The same digests committed again take other salts, a refs file may name tables of
     both kinds, and a tag forged in any byte is refused. A service started again on the key holds no earlier interior
     session's key or salts, so it refuses that session's tables, and still answers a commit's."""
@@ -269,7 +269,7 @@ def test_an_interior_commit_holds_its_own_salts(tmp_path):
 ])
 def test_a_malformed_registration_is_refused(values, line, body, why):
     """A register request with a body, a session of another length or more than one session is refused, and so is a
-    well-formed one: this service has no record of the ZK server's to number it on."""
+    well-formed one: this service has no record of the outer prover's to number it on."""
     v, _ = values
     s, _ = v.commit(_tables())
     out = v.request(line.format(s=s.hex()), body).decode(errors="replace")
@@ -278,7 +278,7 @@ def test_a_malformed_registration_is_refused(values, line, body, why):
 
 
 def test_the_loop_without_a_record_admits_no_registration(tmp_path):
-    """`flock-zk-server session` keeps no record of the ZK server's, so it refuses `--salt-key` before it listens (`refused
+    """`flock-zk-server session` keeps no record of the outer prover's, so it refuses `--salt-key` before it listens (`refused
     WHY`, exit 2)."""
     for f in ("circuit", "pub"):
         (tmp_path / f).write_bytes(b"x")

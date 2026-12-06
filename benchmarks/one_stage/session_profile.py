@@ -11,7 +11,7 @@ through ``t.ligerito``) run back to back, so each window is placed backward from
 at ``lf_fold_base_pair``) by the record's seconds, and split into GPU time by kernel and the host's idle time. The
 rest of a rep's prove seconds has no device window and is ranked from the records alone: the host around the device
 prover (``t.upstream`` less ``t.total``), Flock ZK's finish (``t.prove`` less ``t.upstream``), and what the session adds to the
-rep (rep 0: Flock ZK's preparation past the witness build, where it runs beside it, else level 0's hiding and the ZK server's
+rep (rep 0: Flock ZK's preparation past the witness build, where it runs beside it, else level 0's hiding and the outer prover's
 level-0 recheck; rep 1: the rep's time outside its device call, its wait on rep 0's finish included). ``--skip`` drops the first
 sessions (the warm one)."""
 from __future__ import annotations

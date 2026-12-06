@@ -1,5 +1,5 @@
-"""An audit's cards: ``--gpus`` is the one place it takes them from, SPOT's proof server proves on them behind the ZK
-server or not, numbered by PCI bus (one CPU prover without them, as before), a plain session, which proves on the CPU,
+"""An audit's cards: ``--gpus`` is the one place it takes them from, SPOT's proof server proves on them behind the outer
+prover or not, numbered by PCI bus (one CPU prover without them, as before), a plain session, which proves on the CPU,
 refuses them by name, and the summary says of
 each session where it proved and which of its seconds are its proving's. No card is needed here: the proof server is a
 stand-in that keeps what it was given, and nvidia-smi's answer is handed in."""
@@ -78,8 +78,8 @@ def test_an_audits_cards_go_to_the_proof_server_numbered_as_nvidia_smi_numbers_t
 
 
 def test_behind_the_zk_server_the_cards_go_to_its_kept_prover_numbered_as_nvidia_smi_numbers_them(tmp_path, made):
-    """Behind the ZK server the proof server's kept prover proves on the cards too (`prove --zk --gpu --stream`), in
-    the members' one environment with the cards numbered by PCI bus and the witness the host's (the ZK server refuses
+    """Behind the outer prover the proof server's kept prover proves on the cards too (`prove --zk --gpu --stream`), in
+    the members' one environment with the cards numbered by PCI bus and the witness the host's (the outer prover refuses
     one the device builds); without cards it is that environment alone."""
     window = {"partition_file": tmp_path / "partition.json", "program_file": tmp_path / "program.json"}
     want = a0.prover_env("loop", window)

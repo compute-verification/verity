@@ -4,7 +4,7 @@ dockets, samples and outcomes over the one-stage audit (`one_stage`).
 A protocol states what it commits (`Spec.values`), which proof blocks need proofs (`Spec.selection`, its selection rule),
 the check each sampled proof block passes, as a public Program (`Spec.check`), and what it makes public, each item with its reason
 (`Spec.public`). What it does with each `Outcome` is its own code; the service does the rest. The parties: the workers
-compute and prove with zero knowledge off, trusted by neither party; the ZK server, trusted by the developer, is their only
+compute and prove with zero knowledge off, trusted by neither party; the outer prover, trusted by the developer, is their only
 path to the auditor, and commits, registers and releases the proofs; the challenger, trusted by the auditor, receives
 dockets, samples from its own randomness and keeps the record (this module); the verifier, the auditor's Lean
 verifier, verifies offline, and reads coins only from the challenger's log.
@@ -535,7 +535,7 @@ class WindowCommitmentRecord:
 @dataclass(frozen=True)
 class Draw:
     """The challenger's one sample for a docket: `sampling_design` (its sampling design, expanded over the challenger's own program) and
-    `draw`, one-stage's sample object (with a work sample's `closure`), which goes to the ZK server."""
+    `draw`, one-stage's sample object (with a work sample's `closure`), which goes to the outer prover."""
 
     docket: WindowCommitmentRecord
     law: Mapping[str, Any]
@@ -2075,7 +2075,7 @@ class Stream:
         return self._reported(tuple(self._finish(e, LATE, None, {}) for e in entries))
 
     def deliver(self, draw: Draw | ProofRun, sessions: Sequence[str]) -> Outcome | tuple[Outcome, ...] | None:
-        """The ZK server delivers the sample's proof, once: `sessions` are its session records' SHA-512, which the outcome
+        """The outer prover delivers the sample's proof, once: `sessions` are its session records' SHA-512, which the outcome
         binds. A proof after the proof deadline is a reject (`late`), returned at once; otherwise None, and the outcome waits
         on the verifier (`outcome`). A `ProofRun`'s proof is delivered as the session, once, for every sample it
         covers (`covered`, delivering one of them alone): each binds the same `sessions`, and past the first covered

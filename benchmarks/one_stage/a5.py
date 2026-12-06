@@ -48,15 +48,15 @@ against, is SHA-512 too (`weights_sha512`: rows-sha512's docket, `step_rows.weig
   verifier's Lean `verity-verify-proof draw`; each member's server serves its share (`serve
   --draw-file`). The sessions are `--zk` (the masked protocol; without it Lean accepts a subset sample only at hidden outputs and one
   table, `Flock.ProvedScope`). They run on SPOT's proof server (`proof_server`, `verity_flock.proof_server`): one
-  streaming `flock-circuit prove --zk` and one queued verifier a template for the whole audit, with no ZK server (`a0.DIRECT`:
+  streaming `flock-circuit prove --zk` and one queued verifier a template for the whole audit, with no outer prover (`a0.DIRECT`:
   `zk_cost.py`'s `dev` arm, which Figure 1 prices), Lean's verify each session's verdict of record. A templated
   statement's unit (`--tmpl-unit`) goes to both its sides there. Under ``--zk-server`` (Lean's `flock-zk-server`), the
-  core protocols' path, each runs behind the ZK server's send check instead (`FC_ZK_SERVER=1`, live PROTOCOL.md §10.4), its `Hello`
+  core protocols' path, each runs behind the outer prover's send check instead (`FC_ZK_SERVER=1`, live PROTOCOL.md §10.4), its `Hello`
   set up on the statement's partition and program. Lean `verify --zk` holds each session with `--partition` and `--program`
-  (units derived). Behind the ZK server the window's members are verified by one kept process, Lean's ``verify-members``
-  (`a0.VerifyMembers`), which reads the window's program once and is handed each member as its session ends; a member it
-  gives no verdict is refused, and so is every member after it, with no second try. `member_seconds.py` holds each
-  member's verdict to the one `verify` prints for its session as a process of its own.
+  (units derived). Behind the outer prover the window's members are verified by one kept process, Lean's
+  ``verify-members`` (`a0.VerifyMembers`), which reads the window's program once and is handed each member as its
+  session ends; a member it gives no verdict is refused, and so is every member after it, with no second try.
+  `member_seconds.py` holds each member's verdict to the one `verify` prints for its session as a process of its own.
 * **Plain sessions** (``--plain``; `--zk` is the default): Flock's unmasked protocol, which Lean's soundness covers at one
   table under a stratified sample, hidden outputs included (`SoundExecH`), until proofs' multi-table coverage (`PLAIN_SCOPE`).
   So a plain audit takes only a stream's sample (``--challenger``) by a stratified sampling design, over a window of one member with no
@@ -64,7 +64,7 @@ against, is SHA-512 too (`weights_sha512`: rows-sha512's docket, `step_rows.weig
   the stratified rate (`stratified-rate:NUM/DEN`) is the one whose sampling design is stratified (`service.selection_sampling_design`).
   The member's one session is served the stream's sample itself and runs on the keyed coin tree (``FC_COINS=tree``), and
   Lean `verify --coins tree --stratified K` holds it to the stratified sampling design it derives from its own `--program` and
-  `--partition`. Flock's ZK server checks only a `--zk` statement's sends, so a plain prover isn't behind it (the
+  `--partition`. Flock's outer prover checks only a `--zk` statement's sends, so a plain prover isn't behind it (the
   summary's ``plain``).
 * **The sessions' coin trees** (FLOCK_CHALLENGER=1, a5.sh's default): each template's verifier on the proof server takes
   its sessions' trees from a challenger of its own (`ProofServer(challenger=True)`, `serve --queue --tree-from`), audited
@@ -1340,7 +1340,7 @@ def audit(a: argparse.Namespace, sets: dict, out: Path, mine: CS.Binding, served
     def member_session(i: int, s: dict) -> dict:
         """Staged member ``s``'s (`staged`) `--zk` session: submitted to the audit's proof server, Lean's verify its verdict
         of record (the window's kept verifier's, where there is one, comes from `member_checks`), else (`proof_server`) on
-        port ``port + i`` (``i`` its place among the members with proved units, `port_refusal`), behind the ZK server
+        port ``port + i`` (``i`` its place among the members with proved units, `port_refusal`), behind the outer prover
         where the audit is; `member_checks` adds Lean's verdicts on it."""
         mm, local, sdir, session_draw, session_sampling_design = s["mm"], s["local"], s["sdir"], s["session_draw"], s["session_law"]
         m = mm["m"]
@@ -1435,19 +1435,19 @@ def audit(a: argparse.Namespace, sets: dict, out: Path, mine: CS.Binding, served
 
     # every member's statement is staged before any session flips a coin, and the sessions run one at a time
     # (`ONE_AT_A_TIME`): they run in the members' order, on the proof server's one prover or each as its own process
-    # pair, and only Lean's checks of finished members, outside any ZK server, overlap the next member's session. A process
+    # pair, and only Lean's checks of finished members, outside any outer prover, overlap the next member's session. A process
     # pair's session holds its memory estimate from the pool while it runs, and the checks run `LeanPool`'s workers at a
     # time beside it; a proof server's sessions are the server's, which the pool holds nothing for, and its checks stay
     # one at a time, each waiting there for its session (`collected`). A server's challengers audit its sessions at its
-    # close, each member's audit then a verdict. Given cards (`devices`) the proof server has a prover a card and no ZK
-    # server: a card's sessions run in that order, and sessions on different cards overlap, each still one session of a
-    # statement staged before any coin. On the window's challenger session (`window_trees`) a session is
+    # close, each member's audit then a verdict. Given cards (`devices`) the proof server has a prover a card and no
+    # outer prover: a card's sessions run in that order, and sessions on different cards overlap, each still one session
+    # of a statement staged before any coin. On the window's challenger session (`window_trees`) a session is
     # submitted once the one before has closed its tree there, and the session's log is the audit of them all.
     # What Lean's verify reads of the window (each sampled member's circuit, public file, tables and registered reads, the
     # partition and the program) is fixed once staged, so one process archives it all before the first session
-    # (``lean-verify/archive``) and a member's own archive links it. Behind the ZK server one kept process then verifies
-    # the members in turn, on the window's program in that archive: it takes one member at a time, so with it the checks
-    # stay one at a time too, whatever ``--lean-workers`` says.
+    # (``lean-verify/archive``) and a member's own archive links it. Behind the outer prover one kept process then
+    # verifies the members in turn, on the window's program in that archive: it takes one member at a time, so with it
+    # the checks stay one at a time too, whatever ``--lean-workers`` says.
     kept = None
     relayed: list[str] = []
     clocks = card_clocks(devices(a)) if server is not None else None
@@ -2002,7 +2002,7 @@ ZK_SERVER_HELP = ("the core protocols' path, Lean's flock-zk-server: every sessi
                  "does (a0.DIRECT, zk_cost's dev arm)")
 ARCHIVE_LINK_HELP = ("link each member's circuit file into the archive under its SHA-512 rather than copying it "
                      "(a0.archive_put): the archive holds no second copy, and Lean still holds the object to its key")
-#: the ZK server's Lean session loop's executable, beside Lean's verity-verify-proof in its package
+#: the outer prover's Lean session loop's executable, beside Lean's verity-verify-proof in its package
 ZK_SERVER_LOOP = "flock-zk-server"
 #: the file an audit keeps a sample in: the window's (``out``) and each session's (``session-m<k>/``)
 SAMPLE_FILE = "draw.json"
@@ -2021,7 +2021,7 @@ def one_session(s: str) -> int:
 
 #: Lean checks of finished members at once (`LeanPool`) where ``--lean-workers`` says nothing: one, on every path, so
 #: an audit runs its checks one after another unless its command asks for more. They read a session's archive outside
-#: the ZK server, which `ONE_AT_A_TIME` doesn't cover, so more at once is the flag's to give
+#: the outer prover, which `ONE_AT_A_TIME` doesn't cover, so more at once is the flag's to give
 LEAN_WORKERS = 1
 #: a Lean check's memory estimate per byte of its member's circuit file, which Lean's verify (`a0.lean_verify`) reads,
 #: hashes and parses whole. Provisional: no measured peak sets it yet
@@ -2034,8 +2034,8 @@ SESSION_BYTES_PER_CIRCUIT_BYTE = 20
 
 def checks_at_once(asked: int, proof_server: bool, kept: bool) -> int:
     """`LeanPool`'s workers: ``asked`` (``--lean-workers``), but one on a proof server, whose checks each wait for
-    their session, and one behind the ZK server, where one kept verifier process takes one member at a time
-    (``kept``). Behind the ZK server a flag above 1 changes nothing, and the audit prints a line that says so."""
+    their session, and one behind the outer prover, where one kept verifier process takes one member at a time
+    (``kept``). Behind the outer prover a flag above 1 changes nothing, and the audit prints a line that says so."""
     if kept and asked > 1:
         print("A5 " + json.dumps({"lean_workers": {"asked": asked, "at_once": 1, "why": (
             "behind the ZK server the kept verifier process takes one member at a time, so the Lean checks run one at "
@@ -2603,9 +2603,9 @@ NVIDIA_SMI_ORDER = {"CUDA_DEVICE_ORDER": "PCI_BUS_ID"}
 
 
 def device_env(env: dict, devices: list | None) -> dict:
-    """``env``, a session's prover environment behind the ZK server, for provers on ``devices``: the ZK server rechecks
-    the untrusted device's level-0 root against a witness of its own and refuses a session whose witness the device
-    would build (live PROTOCOL.md §10.2, §10.4), so on a device the host builds it (``FC_HOST_WITNESS=1``)."""
+    """``env``, a session's prover environment behind the outer prover, for provers on ``devices``: the outer prover
+    rechecks the untrusted device's level-0 root against a witness of its own and refuses a session whose witness the
+    device would build (live PROTOCOL.md §10.2, §10.4), so on a device the host builds it (``FC_HOST_WITNESS=1``)."""
     return {**env, "FC_HOST_WITNESS": "1"} if devices and any(d is not None for d in devices) else env
 
 
@@ -2647,7 +2647,7 @@ def cards(text: str) -> list[int]:
 def devices_refusal(a: argparse.Namespace) -> str | None:
     """Why an audit given cards (`devices`) can't prove on them, or None: a plain session is a process pair of its own
     on the CPU, never on the proof server (`proof_server`), so a plain audit given cards is refused by name rather than
-    proved on the CPU in silence. Behind the ZK server and without it the proof server's provers take the cards."""
+    proved on the CPU in silence. Behind the outer prover and without it the proof server's provers take the cards."""
     if devices(a) is None or not plain(a):
         return None
     return ("--gpus names the proof server's cards, and a plain session is a process pair on the CPU: drop --gpus, or "
@@ -2662,12 +2662,12 @@ def proof_server(a: argparse.Namespace, out: Path, sts: Sequence[dict] = (), rel
     template, each verifier on a challenger of its own under
     FLOCK_CHALLENGER=1, a templated statement's unit (`--tmpl-unit`) handed to both; with ``relay`` (`window_trees`),
     every verifier on the window's challenger session through it, one session at a time. Where the audit's sessions are
-    behind the ZK server so is its prover: one `prove --zk --stream` process a card of `devices` (else one on the CPU)
-    that starts a Lean session loop for each session at the session's turn, one session at a time (``verify_ahead=0``), each loop's `Hello` set up as
-    the process's environment says (`a0.prover_env`, with the host's witness on a card: `device_env`), so only where
-    the sampled members' statements ``sts`` agree on it. None where a session is one it doesn't prove (plain, or members that don't agree): each session is then a
-    process pair of its own (`a0.session`), which takes its tree through ``relay`` too, and takes no card
-    (`devices_refusal`)."""
+    behind the outer prover so is its prover: one `prove --zk --stream` process a card of `devices` (else one on the
+    CPU) that starts a Lean session loop for each session at the session's turn, one session at a time
+    (``verify_ahead=0``), each loop's `Hello` set up as the process's environment says (`a0.prover_env`, with the host's
+    witness on a card: `device_env`), so only where the sampled members' statements ``sts`` agree on it. None where a
+    session is one it doesn't prove (plain, or members that don't agree): each session is then a process pair of its own
+    (`a0.session`), which takes its tree through ``relay`` too, and takes no card (`devices_refusal`)."""
     if why := devices_refusal(a):
         raise ValueError(why)
     if plain(a):
@@ -2700,8 +2700,9 @@ def proving_of(handle: Session | None) -> dict[str, Any]:
 
 
 def device_env(env: dict, devices: list | None) -> dict:
-    """``env``, a session's prover environment behind the ZK server, for provers on ``devices``: the ZK server refuses a
-    session whose witness the device would build (live PROTOCOL.md §10.4), so on a device the host builds it."""
+    """``env``, a session's prover environment behind the outer prover, for provers on ``devices``: the outer prover
+    refuses a session whose witness the device would build (live PROTOCOL.md §10.4), so on a device the host builds
+    it."""
     return {**env, "FC_HOST_WITNESS": "1"} if devices and any(d is not None for d in devices) else env
 
 

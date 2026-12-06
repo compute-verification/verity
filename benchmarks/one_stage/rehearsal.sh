@@ -26,7 +26,7 @@
 #                         what it answers, with HELD_ALPHA and HELD_GAMMA held to the record form's pair it states
 #                         ($OUT/record.env.add has the lines where they differ); the day's declaration
 #                         at that Program in a scratch log, checked as the follow-on checks it; the Lean the serve,
-#                         the audit and the compose run (Flock's verifier and ZK server, Pearl+'s check, remote's
+#                         the audit and the compose run (Flock's verifier and outer prover, Pearl+'s check, remote's
 #                         composite); that verifier on a circuit file linked into its archive (`a0.lean_verify` under
 #                         `a0.ARCHIVE_LINK`): the same answer as on one it put, and a refusal once the linked bytes
 #                         change; the probe around a stand-in gate; Pearl+'s period, salt session, sample, coin and

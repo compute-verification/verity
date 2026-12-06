@@ -11,7 +11,7 @@ The built executables a sampled-proofs verdict runs (`EXECUTABLES`):
 - ``vstar-recursive``: the composer's sampled-proofs row (``vstar-recursive sampled check``), from the proofs and
   public files.
 
-Flock's ZK server (``flock-zk-server``) runs in the prover's environment and the table-read template's
+Flock's outer prover (``flock-zk-server``) runs in the prover's environment and the table-read template's
 (``flock-read-tmpl``) in the prover's compose: no verdict runs either."""
 from __future__ import annotations
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Flock's zero-knowledge session cost on a CPU node (zk_cost.py --cpu): zk_cost.sh's sweep of W8A8 coordinates in statements
-# of c units, each session proving k sampled by Lean, by `flock-circuit prove --zk` on the node's CPUs with the ZK server's send
+# of c units, each session proving k sampled by Lean, by `flock-circuit prove --zk` on the node's CPUs with the outer prover's send
 # check, then Lean `verify --zk` on every session; what one sampled statement costs a CPU node, for sizing a block's sample.
-# The prover is built as prove_path.sh builds it (60-circuit.sh GPU=0), the Lean verifier and ZK server binaries in the tree,
+# The prover is built as prove_path.sh builds it (60-circuit.sh GPU=0), the Lean verifier and outer prover binaries in the tree,
 # and flock-read-tmpl, the template a table read (stage.py's `table-read`) is staged on; with ZK_UNITS, flock-tmpl-unit in a
 # copy of the package (hidden_zk/job.sh's build_tmpl_unit), which places a templated unit's rows for its prover.
 # Run from the verity tree in a proofs slot (one point at a time, so a session's peak is its own):
@@ -12,7 +12,7 @@
 #      ZK_UNITS="gq:K=384" (served or census types instead of A6's coordinates, zk_cost.py's --units; overhead --card none
 #      instead of fit: each session's parts fitted over its sizes)
 #      ZK_PASSES=1 (the plan this many times, each type's sizes in ABBA order: ZK_PASSES=2 proves c=2, 64, 64, 2)
-#      ZK_VERIFY=0 (no Lean verify: the sessions' prices alone, each accepted by its ZK server)
+#      ZK_VERIFY=0 (no Lean verify: the sessions' prices alone, each accepted by its outer prover)
 # Kept in $OUT: the records (stage, prove and verify .jsonl; each prove record's peak_rss_kb is the session's summed peak), the
 # fit and the logs; never a circuit, a prover's file or a proof.
 for kv in "$@"; do case $kv in *=*) export "$kv" ;; esac; done

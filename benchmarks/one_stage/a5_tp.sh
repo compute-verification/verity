@@ -48,12 +48,12 @@
 # A5_COMPOSE_CACHE=DIR: this machine's composed circuits (a5.py --compose-cache, compose_circuit.py --cache), so that the ranks
 #   audited here, in this run or another of the same tree, compose each chunked template once, and every later rank takes the
 #   kept circuit with its own partition and program (GLM-5.3's all-families sample composes ~95 min a rank without it).
-# ZK_SERVER=1: every session's prover runs behind the Lean ZK server's send check (--zk-server to each STANDIN
+# ZK_SERVER=1: every session's prover runs behind the Lean outer prover's send check (--zk-server to each STANDIN
 #   script, the core protocols' path); by default each runs `prove --zk` itself, as SPOT[Flock]'s proof server does (Figure
 #   1's dev arm). An audit's members are then verified by one kept process (Lean's `verify-members`, a0.VerifyMembers).
 # A5_MEMBER_SECONDS=1: each audit's seconds a member outside its prover's clock and in Lean's verify before its first check,
 #   split by what is read (member_seconds.py): the audit runs on stamping wrappers of its three programs (the prover, Lean's
-#   verifier and the ZK server's Lean loop), and each audit's member-seconds.json is kept beside its summary. It runs
+#   verifier and the outer prover's Lean loop), and each audit's member-seconds.json is kept beside its summary. It runs
 #   `verify` on each member's session as a process of its own, and fails where that prints another verdict line than the
 #   audit's.
 set -uxo pipefail

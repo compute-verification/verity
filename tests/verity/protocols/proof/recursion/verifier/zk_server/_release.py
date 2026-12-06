@@ -2,12 +2,13 @@
 the cases frozen from Rust's `flock_live::release` before the Lean replaced it, in `fixtures/`, and `flock-zk-server
 contract` for the send check's verdict), and the strategies that sample records, ops and outer sessions.
 
-Every record sampled is one the ZK server wrote (Python's, from a sampled history of ops, registrations among them), or one
+Every record sampled is one the outer prover wrote (Python's, from a sampled history of ops, registrations among them), or one
 torn by a crash (its last line cut short), with blank lines in it or without its final newline. Strings are any Unicode but
 lone surrogates, integers are below 2^40, a registration's record is lowercase hex after its number, and a schedule is any
 JSON but floats: outside that domain Python and Rust differed from each other (a budget
-that isn't an integer, statements that aren't strings, integers past u64, lines that are JSON but not the ZK server's,
-`\\r\\n`), and the Lean reads only the ZK server's own lines (`test_the_lean_reads_only_the_zk_servers_lines`).
+that isn't an integer, statements that aren't strings, integers past u64, lines that are JSON but not the outer
+prover's, `\\r\\n`), and the Lean reads only the outer prover's own lines
+(`test_the_lean_reads_only_the_zk_servers_lines`).
 """
 
 from __future__ import annotations
@@ -71,7 +72,7 @@ def python_op(value: dict) -> dict:
 
 
 def record_of(ops: list[list]) -> str:
-    """The record Python's ZK server writes running `ops` from an empty state."""
+    """The record Python's outer prover writes running `ops` from an empty state."""
     with tempfile.TemporaryDirectory() as d:
         fw = FW.ZkServer(Path(d))
         for op in ops:

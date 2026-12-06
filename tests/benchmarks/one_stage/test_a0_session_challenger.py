@@ -2,7 +2,7 @@
 plain one under FC_COINS=tree) starts a challenger of its own, its server takes the tree from it (`--tree-from`), and the
 challenger's end and audit of the server's records come back as ``live["challenger"]``; a failed one refuses the session.
 Any other session starts none, and so does one whose caller names the challenger (``tree_from``). A session's prover (`a0.prover_env`) runs `prove --zk` itself unless it is given Lean's
-`flock-zk-server`, which puts it behind the ZK server's send check. The server and prover are a stand-in for
+`flock-zk-server`, which puts it behind the outer prover's send check. The server and prover are a stand-in for
 `flock-circuit`, the challenger `verity_flock.challengers`' calls."""
 from __future__ import annotations
 
@@ -114,8 +114,8 @@ def test_a_session_on_its_callers_challenger_starts_none_of_its_own(run, monkeyp
 
 
 def test_a_session_proves_itself_unless_given_the_zk_server(run, monkeypatch):
-    """Without a ZK server both sides run with the ZK server off and the witness where the prover builds it, a
-    FC_HOST_WITNESS the caller set removed (`a0.DIRECT`, zk_cost's `dev` arm); with one, the ZK server's send check is on
+    """Without an outer prover both sides run with the outer prover off and the witness where the prover builds it, a
+    FC_HOST_WITNESS the caller set removed (`a0.DIRECT`, zk_cost's `dev` arm); with one, the outer prover's send check is on
     and the caller's environment stands."""
     go, _, _ = run
     monkeypatch.delenv("FLOCK_CHALLENGER", raising=False)

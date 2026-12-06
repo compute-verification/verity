@@ -98,7 +98,7 @@ for line in sys.stdin:
 
 
 def _live(tmp_path: Path, after: str, requests: int | None = None) -> Path:
-    """A live ZK server that accepts the schedule and answers each request with nothing sent, then runs ``after``: at the
+    """A live outer prover that accepts the schedule and answers each request with nothing sent, then runs ``after``: at the
     end of its input, or after its ``requests``-th answer with its input still open."""
     return _fake(tmp_path, f"""assert sys.argv[1:] == ["live"] and os.environ.get({LC.ABORT_ON_PANIC!r}) == "1"
 print(json.dumps({{"ok": True}}), flush=True)
@@ -117,8 +117,8 @@ for line in iter(sys.stdin.readline, ""):
     (f"print({PANIC_LINE!r}, file=sys.stderr)", f"{LC.LEAN_PANIC}: {PANIC_LINE}"),
 ], ids=["abort", "panic"])
 def test_the_live_zk_servers_close_refuses_its_accepts_by_name(tmp_path, after, why):
-    """A kept live ZK server that accepted a request and then aborted or wrote a panic line at the end of its input: its
-    close raises the refusal by name, so the answers it gave stand on nothing."""
+    """A kept live outer prover that accepted a request and then aborted or wrote a panic line at the end of its input:
+    its close raises the refusal by name, so the answers it gave stand on nothing."""
     lean = RL.LeanZkServer(_live(tmp_path, after), {})
     assert lean.step(b"\x00") == ([], [])
     with pytest.raises(ValueError, match=f"did not end as documented at its close: {re.escape(why)}$"):

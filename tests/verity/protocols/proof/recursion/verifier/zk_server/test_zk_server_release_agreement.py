@@ -1,4 +1,4 @@
-"""The ZK server's release side in Lean (`core_zk_server`: `ZkServer.Record` and `ZkServer.Release`, served by
+"""The outer prover's release side in Lean (`core_zk_server`: `ZkServer.Record` and `ZkServer.Release`, served by
 `core-zk-server-difftest`) against Python's (`verity_flock.zk_server`) and against Rust's (`flock_live::release`) as it was
 frozen in `fixtures/` before the Lean replaced it: the shared record vectors, every op of the record on sampled records against
 Python (results and the record each leaves, byte for byte), Rust's index cases op by op, Rust's outer sessions, with each
@@ -8,8 +8,8 @@ held to, are `_release`'s.
 
 The fixtures were frozen from `flock_live::release` at e64d2e1238: `release-index.jsonl.gz` from its index tests'
 streams (`release::tests::drive`, with each line its damage rewrites as a `wait` numbered as the event it replaces, and
-each event its `appended` op writes as the ZK server writes it, which changes nothing Rust reads: an `open` without a
-null `budget`, a `stop` with a `why`, a `finish` of part `inner`; so the record stays the ZK server's own),
+each event its `appended` op writes as the outer prover writes it, which changes nothing Rust reads: an `open` without a
+null `budget`, a `stop` with a `why`, a `finish` of part `inner`; so the record stays the outer prover's own),
 `release-outer.jsonl.gz` from `outer_session` on `_release.outer_input`'s first 1000 samples at seed 0, and
 `release-e2e.jsonl` from `flock-circuit prove --zk-server-state` on rope_head(64)."""
 
@@ -79,13 +79,13 @@ def test_the_lean_replays_the_shared_vectors(lean):
 
 
 def _honest(rounds: int, budget: int, n: int, rng: random.Random | None) -> tuple[list[list], list, int]:
-    """An honest stream's ZK server ops and their results, over `n` registrations of a challenger's stream at `rounds` and
+    """An honest stream's outer prover ops and their results, over `n` registrations of a challenger's stream at `rounds` and
     `budget` (`service._step`, its rules), and the most recursive sessions unended at once. Each step is one the honest
     flow allows next, `rng`'s choice (the first allowed without one): a registration once `ready` allows it, sampled at once;
     a proof session (`session`) over the 1 to `rounds` earliest sampled rounds no session covers (one round without `rng`);
     its recursive session opened after it (`rec_live` opens one when the session's inner session starts) and finished;
     each statement admitted, then released (the relay releases it on the challenger's verdict); the session delivered once
-    its last statement is released (the ZK server delivers the records of sessions it saw end); each round's outcome
+    its last statement is released (the outer prover delivers the records of sessions it saw end); each round's outcome
     accepted, which closes its registration."""
     params = {"budget": budget, "rounds": rounds, "proof_deadline": 1e9, "registration_deadline": None, "stream": "h"}
     state = copy.deepcopy(S._EMPTY)
@@ -151,7 +151,7 @@ def _honest(rounds: int, budget: int, n: int, rng: random.Random | None) -> tupl
 @pytest.mark.parametrize("rounds", range(1, S.ROUNDS + 1))
 def test_an_honest_stream_is_never_refused_an_open(lean, rounds):
     """Completeness of the budget's open rule: an honest stream at each `rounds` R (1 to `ROUNDS`) and budget b (1 to 4,
-    from `BUDGET_MIN`), under the challenger's stream's rules, is refused nothing by the Lean and Python ZK servers
+    from `BUDGET_MIN`), under the challenger's stream's rules, is refused nothing by the Lean and Python outer provers
     alike, which give the same results and record at every op. The challenger holds at most min(R, b − failures)
     registrations open, each unended recursive session covers one of them, and a session is released whole before its
     rounds' outcomes close them; so at an open its stream has fewer than min(R, b) unended. Without `rng` each session
@@ -226,7 +226,7 @@ def _apply(text: str, edit: list) -> str:
     return (b[:at] + put.encode() + b[at + cut:]).decode()
 
 
-#: why the Lean refuses a record holding a line the ZK server doesn't write (`Record.read`), with the line's number, and the
+#: why the Lean refuses a record holding a line the outer prover doesn't write (`Record.read`), with the line's number, and the
 #: one such line Rust's `foreign` damage writes
 FOREIGN = re.compile(r"the record's line (\d+) is not (an event of firewall/v0|the ZK server's own)")
 FOREIGN_LINE = '{"event": "note", "seq": 7}\n'
@@ -272,7 +272,7 @@ def test_the_lean_runs_rusts_index_cases(lean):
     failures reach its budget, a rule Rust's lacked. At 47, 36 stops and 11 slots, Rust recorded a stop of a recursive
     session never opened, by `stop` or by the slot's orphan rule, and the Lean records none, as Python does: a stop is
     recorded only of a recursive session opened, a rule Rust's lacked. The other 387 are outside the domain: their record
-    holds a line the ZK server doesn't write (`foreign`), which Rust read past and the Lean refuses the record for
+    holds a line the outer prover doesn't write (`foreign`), which Rust read past and the Lean refuses the record for
     (`test_the_lean_reads_only_the_zk_servers_lines`). A step's `edit` is the record before it as an edit `[AT, CUT, PUT]`
     of the one the step before left (CUT bytes at byte AT replaced by PUT), its `out` the record it leaves as an edit of the
     one before it, and `after` that record's SHA-256."""
@@ -363,8 +363,8 @@ def test_the_loops_stages_write_the_end_to_end_record(lean):
 
 
 def test_the_lean_reads_only_the_zk_servers_lines(lean):
-    """A line of the record that is JSON but not the line the ZK server writes for its event (not `json.dumps(ev,
-    sort_keys=True)`, or its `seq` not its place) is refused by the Lean; Python reads it as the event. Only the ZK server
+    """A line of the record that is JSON but not the line the outer prover writes for its event (not `json.dumps(ev,
+    sort_keys=True)`, or its `seq` not its place) is refused by the Lean; Python reads it as the event. Only the outer prover
     writes its record, so this is outside the domain the two are compared on."""
     first, second = R.record_of([["open", "s", ["L0"], None, None], ["finish", "r0000"]]).splitlines()
     ev = json.loads(second)
