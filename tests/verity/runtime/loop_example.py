@@ -1,0 +1,75 @@
+"""The toy specs of `CoreProtocol.SpecExample` as the runtime runs them (`verity.runtime.loop`), each with a run's
+parameters and what each party's machine gives it. `core-spec-example` hosts them."""
+
+from __future__ import annotations
+
+import functools
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+import verity_difftest as D
+
+from verity.runtime import loop
+
+INTERFACE = Path(__file__).resolve().parents[3] / "verity" / "protocols" / "interface"
+HERE = Path(__file__).parent
+MEMORY = "memory"
+V = bytes([1, 2])
+BLOCKS = [bytes([1, 2]), bytes([3, 4]), bytes([5, 6])]
+STORE = b"".join(BLOCKS)
+DIGESTS = [hashlib.sha512(b).hexdigest() for b in BLOCKS]
+KEY = bytes([7, 9])
+#: ns: longer than any run here takes on a machine's clock
+DEADLINE = 60_000_000_000
+AUDIT = {"challenges": 2, "block": 2, "deadline": DEADLINE}
+ECHO, OPENED, AUDITED = "example/echo", "example/opened", "example/audit"
+REPEATED, SAMPLED = "repeated(example/echo)", "sampled(example/echo)"
+COUNTED, SIGNED = "example/counted", "example/signed"
+THREE = "[example/echo, example/audit, repeated(example/echo)]"
+
+
+def sign(message: bytes) -> bytes:
+    return hashlib.sha512(KEY + message).digest()
+
+
+#: for each spec: its parameters, its statement, and what each party's machine gives it
+RUNS: dict[str, tuple[Any, Any, dict[str, dict[str, Any]]]] = {
+    ECHO: (None, V.hex(), {"prover": {"given": V}}),
+    OPENED: (None, V.hex(), {"prover": {"given": V}}),
+    AUDITED: (AUDIT, DIGESTS, {"prover": {"given": STORE}}),
+    REPEATED: ({"times": 2, "inner": None}, V.hex(), {"prover": {"given": V}}),
+    SAMPLED: ({"blocks": 3, "block": 2, "samples": 2}, None, {"prover": {"given": STORE}}),
+    COUNTED: (None, 1, {}),
+    SIGNED: (KEY.hex(), V.hex(), {MEMORY: {"programs": {"sign": sign}}}),
+    THREE: ([None, AUDIT, {"times": 3, "inner": None}], [V.hex(), DIGESTS, V.hex()],
+            {"prover": {"given": json.dumps([V.hex(), STORE.hex(), V.hex()]).encode()}}),
+}
+
+
+@functools.cache
+def command() -> tuple[str, ...]:
+    return (str(D.build(INTERFACE, "core-spec-example")),)
+
+
+@functools.cache
+def spec(id: str) -> loop.Hosted:
+    return loop.Hosted.of(command(), id)
+
+
+def config(id: str, **params: Any) -> dict:
+    """The deployment configuration of one run of the spec `id`: `RUNS`'s parameters and statement, but for `params`."""
+    pp, x, _ = RUNS[id]
+    return {"protocol": id, "params": {"params": pp, "statement": x, **params},
+            "party": [{"name": p, "machine": "local"} for p in spec(id).parties]}
+
+
+def capabilities(party: str, id: str = THREE) -> dict[str, Any]:
+    return RUNS[id][2].get(party, {})
+
+
+PROTOCOL = loop.protocol(spec(THREE))
+PROCESS = {"protocols": {THREE: "loop_example:PROTOCOL"}, "capabilities": "loop_example:capabilities",
+           "path": [str(HERE)]}
+"""What a local process needs to run a party of `THREE` (`verity.runtime.process`)."""

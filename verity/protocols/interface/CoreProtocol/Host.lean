@@ -17,18 +17,14 @@ open Flock (V)
 
 namespace Party
 
+/-- A party's name in a request: `prover`, `verifier`, or an attester's own name. -/
 def name : Party → String
   | .prover => "prover"
   | .verifier => "verifier"
-  | .attester name => "attester:" ++ name
+  | .attester name => name
 
-def ATTESTER : String := "attester:"
-
-def ofName (s : String) : V Party :=
-  if s == "prover" then pure .prover
-  else if s == "verifier" then pure .verifier
-  else if s.startsWith ATTESTER then pure (.attester (String.ofList (s.toList.drop ATTESTER.length)))
-  else throw s!"party: {s} is none"
+def ofName (s : String) : Party :=
+  if s == "prover" then .prover else if s == "verifier" then .verifier else .attester s
 
 end Party
 
@@ -52,11 +48,11 @@ end Hosted
 def Entry.ofJson (j : Json) : V Entry := do
   let run ← (← Flock.J.arr j "run" "entry").mapM (Flock.J.asNat · "entry.run")
   let receivers ← (← Flock.J.arr j "receivers" "entry").mapM fun r => do
-    Party.ofName (← Flock.J.asStr r "entry.receivers")
+    pure (Party.ofName (← Flock.J.asStr r "entry.receivers"))
   pure {
     run := run.toList
     place := ← Flock.J.nat j "place" "entry"
-    sender := ← Party.ofName (← Flock.J.str j "sender" "entry")
+    sender := Party.ofName (← Flock.J.str j "sender" "entry")
     receivers := receivers.toList
     bytes := ← Flock.unhex (← Flock.J.str j "bytes" "entry")
     time := ← Flock.J.nat j "time" "entry" }
@@ -105,7 +101,7 @@ device gives it, its clock's reading (`now`), the fresh bytes it drew (`randomne
 def move (h : Hosted) (request : Json) : V Move := do
   let pp ← h.params (← Flock.J.get request "params" "request")
   let x ← h.statement (← Flock.J.get request "statement" "request")
-  let p ← Party.ofName (← Flock.J.str request "party" "request")
+  let p := Party.ofName (← Flock.J.str request "party" "request")
   let given ← h.given p ((← bytesAt request "given").getD .empty)
   let log ← (← Flock.J.arr request "log" "request").mapM Entry.ofJson
   let drawn ← bytesAt request "randomness"
@@ -145,10 +141,11 @@ def answer (specs : List Hosted) (line : String) : String :=
     let id ← Flock.J.str request "spec" "request"
     let some h := specs.find? (·.spec.id == id) | throw s!"spec: {id} is none here"
     match ← Flock.J.str request "ask" "request" with
+    | "parties" => pure (.arr (h.spec.parties.toArray.map fun p => (p.name : Json)))
     | "move" => pure (← h.move request).json
     | "verdict" => h.verdict request
     | "honest" => h.honest request
-    | ask => throw s!"ask: {ask} is none of move, verdict, honest"
+    | ask => throw s!"ask: {ask} is none of parties, move, verdict, honest"
   match result with
   | .ok j => j.compress
   | .error e => (Json.mkObj [("error", e)]).compress

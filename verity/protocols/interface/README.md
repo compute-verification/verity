@@ -99,14 +99,6 @@ signer and sessions) is its own check. The auditor's ledger (`Spot.Challenger.le
 protocol whose acceptance isn't a sampling design over proof blocks (a timed storage audit, a certificate check) declares its
 own profile type and JSON.
 
-## The profile (`CoreProtocol/Profile.lean`)
-
-`Core.Integrity` is `verity.protocols.proof.spot.verifier.profile.IntegrityProfile.to_json`: `programs`, `prescribed`,
-`linked`, `covered`, the `levels` coarse to fine (name, query, size, and sample: `{"bernoulli":"p"}`, `{"subset":k}` or
-`{"law":"stratified","strata":[...]}`), `delta` and `drawn`. The one change is that δ is an exact ratio, not a float. A
-protocol whose acceptance isn't a sampling design over proof blocks (a timed storage audit, a certificate check) declares its
-own profile type and JSON.
-
 ## The registration log
 
 The registration log's check (`Core.Registration`) is registration's, the accounting protocol that runs once
@@ -175,6 +167,39 @@ port, are what makes a verifier proven. All protocols share one Lake package for
 
 `CoreProtocol/Example.lean` is a toy protocol whose `#guard`s pin every path of `answer` and `case`, and the decoders'
 round trips and refusals; `core-protocol-example` runs it.
+
+## A spec, and the one loop every party runs (`CoreProtocol/Spec.lean`, `Build.lean`, `Host.lean`)
+
+A spec (`Core.Spec`) is one run of a protocol: its parties and its rounds in order (`Core.Order`). A round is one
+message (`Core.Message`): its sender, its receivers, its size, the coins it draws, a deadline, and the function of
+what its sender holds that computes it, which may abort. The last round is the verifier's, and its message is the
+run's bit. A spec imports another by a run of it in its own order (`Order.run`, `Spec.run`); a list of specs is the
+spec that runs each in turn (`Spec.list`).
+
+`build S pp p x given` is party `p`'s algorithm for the spec `S` at public parameters `pp`: one loop
+(`Order.walk`), the same for every party and every spec. Given the messages its device has received and sent, each
+with the device's timestamp, and the device (`Core.Device`: its clock, its coins, what it keeps between runs, its
+programs), it answers with one `Core.Move`: send a message, draw coins, wait (until a time, or for a message), give the
+run's bit, abort, or done. What the loop holds a party to:
+
+- **Time.** The clock is the device's. A message with a deadline is due that many ticks after the receiver's last
+  timestamp in the run, on the receiver's clock; a later one is the receiver's abort.
+- **Order.** A party holds a message that arrives before the order reaches its place. At a run's last round a message
+  it received that the order never reached is the verifier's refusal and any other party's abort.
+- **Runs.** While a party waits in one run, the loop goes on into the runs that follow it, up to the next round of the
+  spec that imports them.
+- **Several receivers.** The order reads such a message only from a sender the auditor trusts.
+- **Kept.** A message marked `kept` is what its sender's device stores under the spec's id for the next run.
+- **A device's program.** A message that names a `program` is that program of the sender's device, applied to what the
+  Lean function computes.
+
+`Core.interaction` runs every party's loop against one another, `Spec.honest` is that run with every party honest, and
+`Spec.verdict` is the verifier's bit from what it holds. `Core.Hosted` is a spec with its codecs, and `Hosted.main specs`
+is the command line that answers, one request a line, the loop's next move for a party (`move`), a spec's parties
+(`parties`), the verdict and the honest run. `verity.runtime.loop` is the party that asks it.
+
+These modules are not in the package's root (`CoreProtocol.lean`): a spec's package imports them by name.
+`CoreProtocol/SpecExample.lean` holds toy specs whose `#guard`s pin each rule above, and `core-spec-example` hosts them.
 
 ## Ticks, spans and monitoring periods (`CoreProtocol/Period.lean`)
 
