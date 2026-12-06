@@ -284,6 +284,9 @@ def threeRun (held : ByteArray) : Record :=
 #guard refusals (threeRun altered) == [([1], .verifier, AUDIT_BLOCK), ([], .verifier, LIST)]
 #guard ((Spec.list []).honest () () (Party.given ()) counting 4).bit
 
+/-- Randomness for the guards: after `i` messages, the bytes `i`, `i + 1` and so on. -/
+def rising : Party → Nat → Nat → ByteArray := fun _ i n => ⟨(Array.range n).map fun k => (i + k).toUInt8⟩
+
 def trace : ByteArray := ⟨#[1, 2, 3, 4, 5, 6]⟩
 def sampling : Sampled Unit := { blocks := 3, block := 2, inner := () }
 def sampledEcho : Spec := sampled echo (fun block => block) (fun block => block)
@@ -293,13 +296,13 @@ def sampledRun (held : ByteArray) (prover : Algorithm → Algorithm := fun hones
   interaction sampledEcho.parties
     (fun p => if p == .prover then prover (build sampledEcho sampling p () (Party.given held p))
       else build sampledEcho sampling p () (Party.given held p))
-    counting 64
+    rising 64
 
 #guard sampledEcho.id == "sampled(example/echo)"
 #guard (sampledRun trace).bit
 #guard (sampledRun trace).log.size == 11
 #guard ((sampledRun trace).log.filter fun e => e.place == 0 && !e.run.isEmpty).map (·.bytes)
-  == #[⟨#[3, 4]⟩, ⟨#[3, 4]⟩]
+  == #[⟨#[1, 2]⟩, ⟨#[3, 4]⟩]
 #guard refusals (sampledRun ⟨#[1, 2, 3]⟩) == [([], .prover, sizeRefusal 0 3 6)]
 #guard refusals (sampledRun trace fun honest => deviating honest [] 0 ⟨#[1, 2, 3]⟩)
   == [([], .verifier, sizeRefusal 0 3 6)]
