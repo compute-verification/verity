@@ -506,20 +506,21 @@ POUB = Session(("verity.protocols.accounting.memory.poub.verifier.p2_parties:PRO
                BANDWIDTH_VERIFIER, starts=P2.starts())
 
 
-#: the halves of each other subprotocol's definition whose parties run on the runtime: SPOT's four parties, and the
-#: streamed wipe's memory attester and prover
-HALVES: dict[str, tuple[str, ...]] = {
-    SP.COMPONENT: ("verity.protocols.proof.spot.verifier.parties:PROTOCOL",),
-    "wipe": ("verity.protocols.accounting.memory.pous.attester.wipe_challenger:PROTOCOL",
-             "verity.protocols.accounting.memory.pous.prover.wipe_prover:PROTOCOL")}
+#: the halves of SPOT's definition, whose four parties run on the runtime, and of the streamed wipe's, its memory
+#: attester and prover
+SPOT_HALVES = ("verity.protocols.proof.spot.verifier.parties:PROTOCOL",)
+WIPE_HALVES = ("verity.protocols.accounting.memory.pous.attester.wipe_challenger:PROTOCOL",
+               "verity.protocols.accounting.memory.pous.prover.wipe_prover:PROTOCOL")
 
 
 def definitions() -> dict[str, ProtocolDef]:
-    """What `verity.config.compile` takes for this table: by its subprotocol's name, the definition of each whose
-    parties run on the runtime (`POUS`, `POUB`, `HALVES`). The others' parties run in the served window's runner and
-    its checks, and a configuration compiles to no session of them."""
-    return {"bandwidth": POUB.protocol(), "pous": POUS.protocol(),
-            **{n: reduce(or_, map(_protocol_def, halves)) for n, halves in HALVES.items()}}
+    """What `verity.config.compile` takes for this table: under its declared scheme's name (`schemes.get`), the
+    definition of each subprotocol whose parties run on the runtime (`POUB`, `POUS`, `SPOT_HALVES`, `WIPE_HALVES`). The
+    others' parties run in the served window's runner and its checks, and a configuration compiles to no session of
+    them."""
+    spot, wipe = (reduce(or_, map(_protocol_def, halves)) for halves in (SPOT_HALVES, WIPE_HALVES))
+    return {schemes.get(name).name: definition for name, definition in (
+        ("bandwidth", POUB.protocol()), ("pous", POUS.protocol()), (SP.COMPONENT, spot), ("wipe", wipe))}
 
 
 def _local_gate(cfg: Mapping[str, Any], state: Path, machines: Sequence[str] = ()) -> None:
