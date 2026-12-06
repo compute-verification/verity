@@ -338,8 +338,9 @@ def test_each_case_goes_private_beside_an_answer_naming_the_records_digest(tmp_p
     assert "proofs" in sampled["params"] and "verdicts" not in json.loads(bytes.fromhex(sampled["evidence"]))
     reg = json.loads((private / "inference-only" / "case.json").read_text())
     assert sorted(reg) == ["commitment", "evidence", "params"]
-    assert sorted(reg["params"]) == ["alpha", "gamma", "log", "parameters", "program"]
-    assert reg["params"]["alpha"] == [3, 2] and reg["params"]["gamma"] == 100 and reg["params"]["log"] == []
+    assert sorted(reg["params"]) == ["alpha", "gamma", "log", "parameters", "program", "theta"]
+    assert reg["params"]["alpha"] == [3, 2] and reg["params"]["gamma"] == 100
+    assert reg["params"]["log"] == reg["params"]["theta"] == []
     assert json.loads(reg["params"]["program"]) == v1["params"]["program"]
     assert reg["params"]["parameters"] == [["0.x", Array(SLOTS, Array(2, Bits(8))).to_json()],
                                            ["1.x", Array(SLOTS, Array(3, Bits(8))).to_json()]]
