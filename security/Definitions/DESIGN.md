@@ -19,7 +19,7 @@ no definition here names them. A run is the whole execution over one monitoring 
 | Declared circuit `D` | some of the transcript's messages: the developer's own record of its computation, declared part by part, registered data first | as a message, the circuit the transcript holds (`RegisteredCircuit`), θ sent before any coin (`Interaction.registerFirst`); in `M`, the gates `Computation.declared` and the input gates `Computation.registered` |
 | Actual computation `M` | everything the developer's hardware computes in the run. It is read off the prover, and the transcript does not hold it | `Computation`; `Interaction.circuit` |
 | Attester | it observes the actual computation at the boundary where it sits and writes its record in the transcript. It is honest: its record is what it observed | `Interaction.Attester`; the protocol is sound, with no error, for the computations of which the record is the observation (`Guarantees.Attested`, proved) |
-| Protocol specification | the rounds a subprotocol adds: each a prover's and a verifier's randomness space and function, a deadline and a `sent_at`. Its functions read the transcript of the protocol beneath | `Specification`; the verifier's side is derived from it (`Specification.game`: every message it sends is the random string it sampled), with its outputs (`Specification.outputs`), whether a transcript is on time (`Specification.onTime`) and the honest prover (`Specification.honest`) |
+| Protocol specification | the rounds a subprotocol adds: each a prover's and a verifier's randomness space and function, a deadline and the time its random string is sent (`sentAt`). Its functions read the transcript of the protocol beneath | `Specification`; the verifier's side is derived from it (`Specification.game`: every message it sends is the random string it sampled), with its outputs (`Specification.outputs`), whether a transcript is on time (`Specification.onTime`) and the honest prover (`Specification.honest`) |
 | Subprotocol | a compiler of protocols: it takes a protocol and gives one that does everything the one beneath does and adds rounds, with an enforced set `𝓔` and an error `δ` | `ProtocolCompiler`; applied to a protocol, `ProtocolCompiler.after`. The protocol is the subprotocols `pp` enables applied in order to the protocol with no rounds (`ProtocolCompiler.Stack`) |
 | A subprotocol in a run | what soundness reads of it: its verdict, its enforced set at each transcript, its error | `Layer`; `ProtocolCompiler.layer` gives it |
 | Soundness | `Pr_r[V(t_r) = 1 ∧ M_r ∉ 𝓔(t_r)] ≤ δ`, for every prover | `Layer.Enforces`, which is `Verity.Sound` at the run against each prover |
@@ -35,12 +35,14 @@ registered compiler's output at setup; that it has no computed gate is not requi
 
 A specification lists its rounds, and both sides are read off it. A round has the prover's and the verifier's
 randomness spaces and functions, which read contents and never a timestamp, and two times, the deadline of its
-message and the `sent_at` of its random string, which read the public parameters and the verifier's earlier
-timestamps and never a content. In each round the verifier takes a message and writes its `received_at`, outputs
-its function of the messages so far, and sends the random string it samples, writing its `sent_at`. A subprotocol
-accepts a transcript whose outputs accept and whose messages each met their deadline (`ProtocolCompiler.accepted`). The
-shape is static: the number of rounds, the randomness spaces, the kinds of message and the rules for the times
-depend on no message.
+message and the time its random string is sent (`deadline`, `sentAt`), which read the public parameters and the
+verifier's earlier timestamps and never a content. In each round the verifier takes a message and writes the tick
+it received it, outputs its function of the messages so far, and sends the random string it samples, writing the
+tick it sent it; its clock never goes back (`Specification.stamp`). A subprotocol accepts a transcript whose
+outputs accept and whose messages each met their deadline (`ProtocolCompiler.accepted`). The tick at which a
+message reaches the verifier is given with the message, so soundness is over every timing of the prover's
+messages; the honest prover (`Specification.honest`) is given those ticks. The shape is static: the number of
+rounds, the randomness spaces, the kinds of message and the rules for the times depend on no message.
 
 A subprotocol's own guarantee is about its own game, against every strategy. One game runs another (`Game.Extends`)
 where whatever a prover brings about in the second's transcript while it plays the first, a prover that plays the
@@ -115,7 +117,7 @@ honest prover against arbitrary programs of the auditor (`Verity.Honest`). Zero 
 | Compilation | `ReleaseStands` is a premise no theorem gives, and the verifier refuses the recursive form by name |
 | Reusing a layer's proof | the tie's form: the run against a prover of the whole stack is the other parts' coins and then the layer's own game. It is assumed for each layer, not derived |
 | Auditor-trusted devices | the attester is a party (`Interaction.Attester`): its record is in the transcript, and that it is what the device observed is its honesty (`trusted-device`), from which its layer's soundness follows with no error (`Attested`). The on-site statements take the network attester (`NetworkAttester`), whose record is each window's count: the count takes no premise and adds no error (`CountAttested`) |
-| Arrival times | a specification's verifier writes a `received_at` and a `sent_at` in each round, and a subprotocol accepts no message past its deadline; no subprotocol of `Definitions.System` is given so, and PoUS's deadline is in its tie's device model |
+| Arrival times | a specification's verifier writes two timestamps in each round, when it received the message and when it sent its random string, and a subprotocol accepts no message past its deadline; no subprotocol of `Definitions.System` is given so, and PoUS's deadline is in its tie's device model |
 | Outputs a set depends on | both: a set reads the transcript (`Layer.enforced`), and `Layer.check` compares an amount with a public threshold |
 | Private values | no statement |
 | "Session", "interval" | not decided: the Glossary says a run of a subprotocol and an epoch, the model's prose "interval" |

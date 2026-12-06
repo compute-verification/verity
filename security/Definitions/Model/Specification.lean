@@ -5,80 +5,25 @@ public import Definitions.Model.Argument
 /-!
 # Protocol specifications and subprotocols (trusted)
 
-A subprotocol (`ProtocolCompiler`) is a compiler of protocols: it takes a protocol and gives a protocol that does
-everything the one beneath does and adds rounds, with an enforced set and an error. The protocol is the
-subprotocols its public parameters enable, applied in order to the protocol with no rounds (`ProtocolCompiler.Stack`).
+A subprotocol (`ProtocolCompiler`) is a compiler of protocols: the rounds it adds (`Specification`), what its
+outputs must be for the verifier to accept, an enforced set and an error. The protocol is the subprotocols its
+public parameters enable, applied in order to the protocol with no rounds (`ProtocolCompiler.Stack`).
 
-## A specification
-
-A protocol specification (`Specification`) is the rounds a subprotocol adds, written once: the honest prover and the
-verifier are both read off it. It is at public parameters `pp`, the transcript `x` of the protocol beneath and the
-prover's auxiliary input `w`. A round has a prover message, a verifier output and a random string of the
-verifier's, and six parts, each with its reader.
-
-* `ΩP`, a finite set, the prover's randomness space: the honest prover samples its randomness of the round from it.
-* `ΩV`, a finite set, the verifier's randomness space: the verifier samples the round's random string from it.
-* `P`, a function, the honest prover's: it computes the round's message with it.
-* `V`, a function, the verifier's: it gives the round's output, a bit or an amount.
-* `deadline`, a tick or none: the verifier accepts the round's message no later.
-* `sentAt`, a tick: the verifier sends the round's random string then.
-
-Round `i`, at `pp`, `x` and `w`:
+Round `i` of a specification, at public parameters `pp`, the transcript `x` of the protocol beneath and the
+prover's auxiliary input `w`:
 
 1. the prover samples `ρ_i` from `ΩP_i` and sends `m_i = P_i(pp, x, w, r_1, …, r_(i-1), ρ_1, …, ρ_i)`;
 2. the verifier receives it and outputs `o_i = V_i(pp, x, m_1, r_1, …, m_(i-1), r_(i-1), m_i)`;
 3. the verifier samples `r_i` from `ΩV_i` and sends it.
 
-A message is identified by its round. What a subprotocol adds reads every message beneath it, as `x`: nothing is
-passed between subprotocols, and the declared circuit is read so, from the round that sends it. The auxiliary
-input is the prover's alone, and the verifier's side reads neither it nor the prover's randomness.
+The verifier writes a timestamp when it receives a message and when it sends a random string. A round's `deadline`
+and `sentAt` read the public parameters and the verifier's earlier timestamps, and no content. The tick at which
+a message reaches the verifier is given with the message, so soundness is over every timing of the prover's
+messages.
 
-## Messages and time
-
-A message is its content and its timestamps: `sent_at`, which its sender writes, and `received_at`, which its
-receiver writes. Each party has a clock, as it has randomness, and trusts the timestamps it wrote and no others.
-
-The transcript (`Specification.Transcript`) is the messages (`Specification.Messages`) and the timestamps the
-verifier wrote, in order, the `received_at` of each round's message and the `sent_at` of its random string.
-
-A round's times are static: `deadline` and `sentAt` are functions of the public parameters and the verifier's
-earlier timestamps, and of no content. A deadline is a tick the public parameters give, or a time after an earlier
-timestamp. A transcript is on time (`Specification.onTime`) where each message is received by its deadline, and a
-subprotocol accepts no other (`ProtocolCompiler.accepted`). `P` and `V` read contents alone, so the deadlines are
-checked in the clear.
-
-The verifier's timestamps never decrease along the transcript (`Specification.stamp`), and the tick at which a
-message reaches the verifier is given with the message, so soundness is over every timing of the prover's
-messages. The honest prover (`Specification.honest`) is given the ticks at which its messages reach the verifier:
-completeness is at delays within the deadlines, and the delays are not random.
-
-## What holds by the form of the definition
-
-* The verifier's only message in a round is the value it sampled, and it keeps nothing private: its side
-  (`Specification.game`) takes a message, samples a random string and writes its timestamps.
-* The shape is static: the number of rounds, the spaces, the kinds of message and output and the rules for the
-  times are fixed before any message. A protocol whose shape depends on a parameter is a specification for each
-  value of it.
-* A randomness space with one element means nothing is sampled. A round may have an empty message, a constant
-  output, no random string or no deadline.
-
-## A subprotocol
-
-A subprotocol (`ProtocolCompiler`) is a specification, what its outputs must be for the verifier to accept, an enforced
-set `𝓔` of computations at each transcript, and an error `δ`. Applied to a protocol (`ProtocolCompiler.after`) it gives
-the protocol that runs the one beneath and then the subprotocol's rounds. In a run it is a layer
-(`ProtocolCompiler.layer`).
-
-One game runs another (`Game.Extends`) where whatever a prover brings about in the second's transcript while it
-plays the first, a prover that plays the second alone brings about. It is how a guarantee in a subprotocol's own
-game reaches a run (`Guarantees.Specified`), with one step that is not the game's: where the transcript is good,
-the actual computation is in the set. A protocol with rounds after it or beside it is still run, and rounds after
-a protocol run their own game at its transcript; rounds beside a protocol do not read its transcript.
-
-The subprotocols applied in order (`ProtocolCompiler.Stack`) give the protocol's game and its layers, and each one's
-own guarantee with its step (`ProtocolCompiler.Stack.Tied`) gives the protocol's soundness for all their sets
-(`Guarantees.StackSound`). Its guarantee is one about the transcript, against every strategy: a subprotocol whose
-own guarantee reads the prover reaches a run by its tie (`Interaction.Plays`).
+A guarantee in a subprotocol's own game reaches a run that runs the game (`Game.Extends`, `Guarantees.Specified`)
+with one step that is not the game's: where the transcript is good, the actual computation is in the set. A
+subprotocol whose own guarantee reads the prover reaches a run by its tie (`Interaction.Plays`).
 -/
 
 @[expose] public section
@@ -249,10 +194,8 @@ def layers : {T : Type} → ProtocolCompiler.Stack PP W C T → PP → List (Lay
   | _, .apply S K, pp => (S.layers pp).map (Layer.comap Prod.fst) ++ [K.layer pp id]
 
 /-- **Each subprotocol is sound in its own game and tied to the machines**, in a run `I` whose transcript `a`
-holds the protocol's `view a`. For each subprotocol `K` there is a `good` of the transcript beneath and its own:
-at every transcript beneath, against every strategy of `K`'s game, it accepts while `good` fails with probability
-at most its error; and at every transcript of the run that is `good`, the actual computation is in `K`'s set, the
-step from the transcript to the actual computation. -/
+holds the protocol's `view a`: each subprotocol `K` has a `good` of the transcript beneath and its own that `K`'s
+game is sound for at `K`'s error, and that puts the actual computation in `K`'s set. -/
 def Tied : {T : Type} → ProtocolCompiler.Stack PP W C T → PP → {α : Type} → Interaction.{u, v} α C → (α → T) →
     Prop
   | _, .none, _, _, _, _ => True
@@ -265,12 +208,9 @@ end ProtocolCompiler.Stack
 
 namespace Guarantees
 
-/-- **A guarantee in a subprotocol's own game is its soundness in a run that runs it.** `good` is what the
-subprotocol's own guarantee is sound for, of the transcript beneath and its own. Where the run's game runs the
-subprotocol's (`Game.Extends`); at every transcript beneath, against every strategy of the subprotocol's game, it
-accepts while `good` fails with probability at most its error; and at every transcript of the run that is `good`,
-the actual computation is in the subprotocol's set, the step from the transcript to the actual computation; the
-protocol is sound for the subprotocol's set in the run. -/
+/-- **A guarantee in a subprotocol's own game is its soundness in a run that runs it** (`Game.Extends`): where
+the game is sound for `good`, of the transcript beneath and its own, and a `good` transcript of the run has the
+actual computation in the subprotocol's set, the protocol is sound for that set in the run. -/
 def Specified : Prop :=
   ∀ {PP X W α : Type} {C : Type u} (K : ProtocolCompiler PP X W C) (pp : PP) (I : Interaction.{u, v} α C)
     (view : α → X × K.spec.Transcript) (good : X → K.spec.Transcript → Prop),
@@ -279,10 +219,9 @@ def Specified : Prop :=
     (∀ P a, good (view a).1 (view a).2 → I.circuit P a ∈ K.enforced pp (view a).1 (view a).2) →
     (K.layer pp view).Enforces I
 
-/-- **The protocol is sound for all its subprotocols' sets**, with the errors added. In a run whose game runs the
-protocol's, the run's transcript `a` holding its transcript `view a`: where each subprotocol is sound in its own
-game and tied to the machines (`ProtocolCompiler.Stack.Tied`), the protocol is sound for the intersection of their
-sets. -/
+/-- **The protocol is sound for all its subprotocols' sets**, with the errors added, in a run whose game runs the
+protocol's and whose transcript `a` holds its transcript `view a`, where each subprotocol is sound in its own game
+and tied to the machines (`ProtocolCompiler.Stack.Tied`). -/
 def StackSound : Prop :=
   ∀ {PP W T α : Type} {C : Type u} (S : ProtocolCompiler.Stack PP W C T) (pp : PP) (I : Interaction.{u, v} α C)
     (view : α → T),
