@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -407,3 +408,21 @@ def test_the_products_ids_are_the_domains_constants():
     `verity.commitments.domains`'."""
     from verity.commitments import domains as DM
     assert C.PRODUCTS == {"onsite": DM.ONSITE_PROTOCOL, "remote": DM.REMOTE_PROTOCOL, "remote-v1": DM.REMOTE_V1_PROTOCOL}
+
+
+#: Each product's Lean verifier, and which of that file's `components` lists is the product's.
+LEAN = {"onsite": ("verity/protocols/run/verifier/onsite/CoreOnsite.lean", 0),
+        "remote": ("verity/protocols/run/verifier/remote/CoreRemote.lean", 0),
+        "remote-v1": ("verity/protocols/run/verifier/remote/CoreRemote.lean", 1)}
+
+
+def test_each_product_s_components_are_its_lean_verifier_s():
+    """composite.py spells each product's subprotocols too; they are the ids, in order, that the product's Lean
+    verifier's `#guard` pins its `components` to."""
+    root = Path(__file__).resolve().parents[3]
+    assert set(C.COMPONENTS) == set(LEAN)
+    for product, (path, nth) in LEAN.items():
+        guard = r"^#guard components\.map \(·\.id\) ==\s*\[(.*?)\]"
+        pinned = re.findall(guard, (root / path).read_text(), re.M | re.S)
+        assert len(pinned) > nth, f"{path} pins fewer `components` lists: read {product}'s ids where they now are"
+        assert list(C.COMPONENTS[product]) == re.findall(r'"([^"]*)"', pinned[nth]), product
