@@ -44,10 +44,12 @@ written: that digest is what remote's record tie compares (`Core.Remote.windows`
     first registration record, W from Pearl+'s case's parts on the served node and, on a copy of the compose hand-off,
     which holds no part of Pearl+'s case, from the files the hand-off lists (`RECORDS`, `DEPLOYMENT`). Whoever handed
     a record over, the policy's check holds the chain itself and refuses a log that doesn't reach R (``trusted``).
-    Empty when R names no previous record), ``program`` (v1's params' Program as canonical text, the one the record's ``program`` names) and
+    Empty when R names no previous record), ``program`` (v1's params' Program as canonical text, the one the record's ``program`` names),
     ``parameters`` (its program function's, which the descriptor doesn't carry: the population program rebuilt over its
     root's templates, and the registered values v1's own ``parameters`` name ahead of them, held to the record's
-    ``program``, `parameters`);
+    ``program``, `parameters`) and ``theta`` (the registration log's θ items, which the policy holds a θ entry to:
+    none, since this case names no θ. A case that names one takes them from the public view `core-registration`
+    gives of the deployment's registration log, the log that check accepted, and no other source);
   - commitment: the docket R;
   - evidence: ``owner`` per root node of the Program, ``theta`` and ``provenance``. The window's Program is its
     population program (`interface.Circuit.program`), one batch node per template holding that template's instances for
@@ -56,7 +58,7 @@ written: that digest is what remote's record tie compares (`Core.Remote.windows`
     block a slot (k the most fresh-input bits in one) would give Γ = c and α = k/c, this one's gives Γ = m·c and α at
     most k/c. ``theta`` and ``provenance`` are empty, so every input bit counts as fresh against α: the Program's only
     registered inputs are a tied window's values (`wired_population_program`), an earlier record's outputs, which are
-    no registered information.
+    no registered information and which no θ item of the registration log registers.
 
   Both composites name the policy among their subprotocols (`Core.Remote.components`, `Core.Onsite.components`), and
   compose its v0, which publishes the division and its blocks' profiles, as a stated exception (`composite.EXCEPTIONS`).
@@ -571,7 +573,8 @@ def inference_only_case(v1: Mapping[str, Any], alpha: Fraction | int | str, gamm
         inputs, _registered, _spans = NR.root_nodes(text)
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         raise Refused(f"the record's Program doesn't decode: {type(e).__name__}: {e}") from None
-    params = {"alpha": _ratio(alpha), "gamma": gamma, "log": [dict(r) for r in log], "parameters": names, "program": text}
+    params = {"alpha": _ratio(alpha), "gamma": gamma, "log": [dict(r) for r in log], "parameters": names, "program": text,
+              "theta": []}
     evidence = {"owner": ["input" if i else 0 for i in inputs], "provenance": [], "theta": []}
     return {"commitment": v1["commitment"], "evidence": codec.canonical_json(evidence).hex(), "params": params}
 

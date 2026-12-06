@@ -1,6 +1,6 @@
 """`assemble.py`: a tied serve's `out/registered/`, limits and count assembled after the serve, on made serves. A made
 serve is the record check's own shaped case laid out as a serve under the Pearl+ tie writes it: its log's first record
-the deployment's registration, its second W and its last the window's registration R. A number printed on one is a
+the one W follows, its second W and its last the window's registration R, with the case's θ items beside them. A number printed on one is a
 test of the step, not a result."""
 from __future__ import annotations
 
@@ -46,9 +46,10 @@ def tied(case: dict, where: Path, *, accept: bool = True, limits: bool = False) 
     """``case`` as a tied serve's files under ``where``: what serve.sh writes (the circuit record, φ, W, the policy at
     `SCHEME`, the verdicts and its own `registered/`, W alone) and no Program or count, and no limits unless ``limits``
     (the case's own, as a serve that fixed them before it served writes them); and the files a caller names, the first
-    record and R."""
+    record, R and the θ items."""
     made(case, where, accept=accept)
     out, inst, log = where / "out", case["instance"], case["trusted"]["log"]
+    (out / R.THETA).rename(where / "theta.json")
     for p in [*([] if limits else [out / A.LIMITS]), *out.glob("block-counts-*.json")]:
         p.unlink()
     policy = json.loads((out / A.SERVED["policy"]).read_text())
@@ -56,12 +57,11 @@ def tied(case: dict, where: Path, *, accept: bool = True, limits: bool = False) 
     (out / A.SERVED["circuit"]).write_text(inst["record"])
     (out / A.SERVED["phi"]).write_text(json.dumps(PHI))
     (out / A.SERVED["window"]).write_text(json.dumps(log[1]))
-    (out / "registered").mkdir()
     (out / R.REGISTERED["circuit"]).write_text(inst["record"])
     (out / R.REGISTERED["log"]).write_text(json.dumps(log[1]) + "\n")
     (where / "first.json").write_text(json.dumps(log[0]))
     (where / "R.json").write_text(json.dumps(log[2]))
-    return {"first": [where / "first.json"], "registration": where / "R.json"}
+    return {"first": [where / "first.json"], "registration": where / "R.json", "theta": where / "theta.json"}
 
 
 def counts(case: dict, calls: list):

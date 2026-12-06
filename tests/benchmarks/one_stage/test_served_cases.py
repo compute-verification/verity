@@ -602,7 +602,7 @@ def test_the_lean_check_accepts_the_inference_only_case_at_its_budgets_and_not_p
 @pytest.mark.parametrize("change, reason", [
     ("record-program", UNNAMED),
     ("input-in-block", "input-in-iu"),
-    ("theta-unregistered", "theta-not-registered"),
+    ("theta-of-an-input", "theta-not-registered"),
     ("evidence-key", "evidence: the keys of the evidence are not owner, provenance, theta"),
     ("log-repeat", "trusted"),
 ])
@@ -617,9 +617,8 @@ def test_the_lean_check_refuses_a_tampered_inference_only_case(tmp_path, inferen
         case["commitment"] = codec.canonical_json({**rec, "program": "ee" * 64}).hex()
     elif change == "input-in-block":
         ev["owner"][first_input] = 0
-    elif change == "theta-unregistered":
-        ev["theta"], ev["provenance"] = [first_input], [{"kind": "registered", "registration": digest_of(v1),
-                                                         "root": "ab" * 64, "value": "weights/w"}]
+    elif change == "theta-of-an-input":
+        ev["theta"], ev["provenance"] = [first_input], [{"kind": "registered", "root": "ab" * 64, "value": "weights/w"}]
     elif change == "evidence-key":
         ev["x"] = 1
     elif change == "log-repeat":
@@ -1214,7 +1213,7 @@ def test_v1s_parameters_name_the_windows_tables_and_are_its_programs(change, rea
 
 @lean
 def test_the_lean_check_accepts_the_policy_case_on_the_tied_record(tmp_path, inference_only_exe, toy_v1):
-    """`inference-only check` on the policy case over R with its log [W]: it reads W as the deployment's first record and
+    """`inference-only check` on the policy case over R with its log [W]: it reads W as the log's first record and
     R as chained right after it, names R's digest, and accepts at no budget with the same profile as the toy's untied
     record, so the window's tables, parameters no node reads, add no gate and no fresh-input bit. Without W in the log
     R's chain breaks, and it rejects."""

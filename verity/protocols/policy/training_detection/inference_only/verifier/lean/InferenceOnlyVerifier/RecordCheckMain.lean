@@ -7,7 +7,7 @@ cases (`{instance, trusted, count}`; `scripts/served_record_case.py` writes one 
 `Record.checkDetail`, the rate rule's whole verdict, on a line `[S s] check: JSON`, then `RecordCount.checkDetail`,
 the count's, on a line `[S s] count: JSON`, each with the seconds since it started. It runs the form once for each,
 where the difftest runs it once for every result it compares. Both verdicts are for the private record and are
-never published. It checks the record against the Program and the registration log, as the form does, and nothing
+never published. It checks the record against the Program and the trusted input, as the form does, and nothing
 the form does not: not the values the record commits, nor SPOT's openings of its rows. -/
 
 @[expose] public section
