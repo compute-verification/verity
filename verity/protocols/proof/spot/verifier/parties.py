@@ -5,13 +5,13 @@ id):
 - **SPOT[Flock] on its own** (`SPOT_ID`: `SPOT_MANIFEST`, `SPOT_PROTOCOL`), three roles. The inference server serves and
   commits its values. The proof server replays the sampled proof blocks and proves them (`flock-circuit prove --zk`). The
   verifier holds the challenger's live coins and signed log, with the challenger on its side, and runs the Lean verifier.
-  There is no ZK server and no recursion: the proof server talks only to the verifier.
+  There is no outer prover and no recursion: the proof server talks only to the verifier.
 - **SPOT[Flock] in two stages**: `SPOT_ID` at ``levels`` 2 (`spot_params_of`), whose definition `SPOT_PROTOCOL`
   chooses (`SPOT_TWO_MANIFEST`, `SPOT_TWO_PROTOCOL`), the same three roles under a two-stage sampling design. The sample samples replay blocks; the proof server replays them and registers their interiors
   (the interior docket), and the verifier then samples the second stage on fresh coins and audits both stages.
 - **The core deployment** (`ID`: `MANIFEST`, `PROTOCOL`), which wraps SPOT[Flock] for both composites (remote and onsite).
-  Its workers are the inference server and the proof server on one machine, proving behind the ZK server, whose pin the
-  verifier holds. Its verifier composes each block's audit with the composite's other subprotocols.
+  Its workers are the inference server and the proof server on one machine, proving behind the outer prover, whose pin
+  the verifier holds. Its verifier composes each block's audit with the composite's other subprotocols.
 
 The network attester is a layer of its own. It stamps each request's release order and bucket at ingress, and SPOT reads
 that stamp as a certified input. Neither imports the other (`tests/test_boundaries.py`); they compose only above both.
@@ -31,10 +31,10 @@ verifier         -> proof server      Second {block, address}, the second stage'
 proof server     -> verifier          Proof {block}, the proofs of the second stage's proof blocks its body
 
 the core deployment
-challenger -> verifier    Challenger {address, pin}
-ZK server  -> verifier    Firewall {sha512, sessions}: the Lean ZK server every outer proof goes through, one at a time
-workers    -> verifier    Registration {block}
-verifier   -> challenger  Done
+challenger   -> verifier    Challenger {address, pin}
+outer prover -> verifier    Firewall {sha512, sessions}: the Lean outer prover every outer proof goes through, one at a
+time workers      -> verifier    Registration {block}
+verifier     -> challenger  Done
 ~~~
 
 A party does no I/O: what its machine does is a capability it is given (`Identity.capabilities`), by name.
@@ -63,7 +63,7 @@ A party does no I/O: what its machine does is a capability it is given (`Identit
     docket it audited (``interior``, its digest);
 - the core deployment's:
   - the workers' ``serve(block) -> bytes``, as the inference server's;
-  - the ZK server's ``pin() -> {"sha512", "sessions"}``: the ZK server the prover's sessions run, by its SHA-512;
+  - the outer prover's ``pin() -> {"sha512", "sessions"}``: the outer prover the prover's sessions run, by its SHA-512;
   - the verifier's ``audit(block, registration, challenger, zk_server) -> (answer, case)``: the block's one-stage audit
     sampled on that challenger's coins, its answer and its case for the product (`COMPOSED`'s, in its one-stage form), or
     None; ``component(block, name) -> (answer, case) | None``, another listed subprotocol's; and ``product(ids, cases,
@@ -85,7 +85,7 @@ blocks, so no coin is flipped for a block before its docket (live coins, after t
 block ``i``'s sample then and sends it to the proof server, and audits the block once its proof is in. In two stages it
 samples block ``i``'s second stage only once the block's interior docket is in, so no second-stage coin is flipped
 before the interiors are committed, and audits the block once its proof is in. The core deployment's audits it once the
-ZK server's pin is in too. Each holds the audit's commitment to the docket it was sent, and in two stages the
+outer prover's pin is in too. Each holds the audit's commitment to the docket it was sent, and in two stages the
 answer's ``interior`` to the interior docket the proof server sent: an accepting audit of another record rejects.
 Each block's line is an output entry of the record and the verifier's outcome:
 
@@ -109,9 +109,9 @@ and a peer that leaves before it sent what the proof server waits on (``closed``
 
 What stays the machine's (the capabilities above): the serving, the replay and the prover's sessions, the challenger's
 host (its LMS key, ledger and pins log) and the Lean verifier; in the core deployment also the records audit that runs
-the prover's sessions behind the ZK server on the sampled members and the Lean product over the record. There, until the
-audit's sample, its witnesses and its proofs are messages of their own (the configuration's ``draw``, ``witness`` and
-``proof`` channels, as SPOT[Flock]'s ``Draw`` and ``Proof`` are), the verifier and the workers share the machine the
+the prover's sessions behind the outer prover on the sampled members and the Lean product over the record. There, until
+the audit's sample, its witnesses and its proofs are messages of their own (the configuration's ``draw``, ``witness``
+and ``proof`` channels, as SPOT[Flock]'s ``Draw`` and ``Proof`` are), the verifier and the workers share the machine the
 block's rows are on.
 """
 
@@ -138,7 +138,7 @@ ID = DM.ONE_STAGE_PROTOCOL
 #: verdicts are the evidence's, and the recursive audit are refused
 COMPOSED = "verity/sampled-proofs/v1"
 VERSION = 1
-#: SPOT[Flock] on its own: no ZK server, no recursion and no composite
+#: SPOT[Flock] on its own: no outer prover, no recursion and no composite
 SPOT_ID = "verity/sampled-proofs/spot/v1"
 CHALLENGER, ZK_SERVER, WORKERS, VERIFIER = "challenger", "firewall", "workers", "verifier"
 INFERENCE_SERVER, PROOF_SERVER = "inference-server", "proof-server"
@@ -292,7 +292,7 @@ class Challenger:
 
 
 class ZkServer:
-    """The core deployment's ZK server: its pin told to the verifier."""
+    """The core deployment's outer prover: its pin told to the verifier."""
 
     def start(self, params: Mapping[str, Any], identity: Identity) -> list[Any]:
         try:
@@ -514,8 +514,8 @@ def _unavailable(i: int, e: Unavailable) -> LogEntry:
 
 
 class Verifier(_Verifier):
-    """The core deployment's verifier: each block audited on the challenger's coins behind the ZK server's pin, then the
-    composite of the listed subprotocols (module docstring)."""
+    """The core deployment's verifier: each block audited on the challenger's coins behind the outer prover's pin, then
+    the composite of the listed subprotocols (module docstring)."""
 
     def start(self, params: Mapping[str, Any], identity: Identity) -> list[Any]:
         self.zk_server: dict[str, Any] | None = None

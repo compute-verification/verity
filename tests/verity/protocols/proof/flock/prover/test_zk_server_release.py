@@ -1,10 +1,10 @@
-"""The ZK server's release side (`verity_flock.zk_server`, live PROTOCOL.md §10.5), one rule a test. A recursive session's V*
+"""The outer prover's release side (`verity_flock.zk_server`, live PROTOCOL.md §10.5), one rule a test. A recursive session's V*
 statements go in their order, each once, and it ends at its first stop, inner or outer: its stop is its one failure, and
-the ZK server serves nothing more of it, so a later V* statement's outer session is refused before anything reaches the
-challenger, and so is a statement asked out of its order (the one it skipped, never opened, is the stop). This relay takes
-outer proofs one at a time across streams, stricter than AGENTS.md's independent sessions: a second requester waits for
-the first's release or failure, and the record shows the order. The worker and the challenger here are the test's, on
-socket pairs; the clock is never read."""
+the outer prover serves nothing more of it, so a later V* statement's outer session is refused before anything reaches
+the challenger, and so is a statement asked out of its order (the one it skipped, never opened, is the stop). This relay
+takes outer proofs one at a time across streams, stricter than AGENTS.md's independent sessions: a second requester
+waits for the first's release or failure, and the record shows the order. The worker and the challenger here are the
+test's, on socket pairs; the clock is never read."""
 from __future__ import annotations
 
 import json
@@ -259,7 +259,7 @@ def test_an_outer_stop_ends_the_recursive_session_and_the_next_statement_is_refu
 
 @pytest.mark.parametrize("how", ["refused", "cut", "fault"])
 def test_a_zk_server_stop_reaches_the_challenger_as_a_cut_without_finish(tmp_path, how):
-    """The challenger sees the same thing however the ZK server stopped a session: the messages before the stop, then the
+    """The challenger sees the same thing however the outer prover stopped a session: the messages before the stop, then the
     connection cut, never ``Finish`` (so no bit of how it ended)."""
     fw, sid = _opened(tmp_path)
     log: list = []
@@ -332,7 +332,7 @@ def test_the_record_is_the_shared_vectors_byte_for_byte(tmp_path):
     a failure and read later, one not on the record, commitments none of the server's, and a skip that brings the stream
     to its budget; a statement's known trees recorded before the registrations it admits, none a failure, and none
     recorded of a statement stopped there).
-    ``core_zk_server``'s ``test_the_lean_replays_the_shared_vectors`` runs the same file, so the two ZK servers
+    ``core_zk_server``'s ``test_the_lean_replays_the_shared_vectors`` runs the same file, so the two outer provers
     read and write one record."""
     v = json.loads(VECTORS.read_text())
     assert v["kind"] == "firewall/v0/vectors" and {c["name"] for c in v["cases"]} == {
@@ -348,7 +348,7 @@ def test_a_stream_stops_at_its_budget_and_the_python_relay_keeps_no_schedule(tmp
     """A stream's ``budget`` is at least 1 and the same at every open. While its unended recursive sessions and its
     failures reach it, the stream refuses an open: a stop turns an unended session into a failure, so the open stays
     refused. At its ``budget``-th failure it refuses every outer session and every open. A scheduled recursive session
-    is the Lean ZK server's: this module's relay refuses it, rather than release its proofs before their time."""
+    is the Lean outer prover's: this module's relay refuses it, rather than release its proofs before their time."""
     fw = FW.ZkServer(tmp_path / "fw")
     log: list = []
     with pytest.raises(ValueError, match="a failure budget is an integer of at least 1, not 0"):
@@ -406,7 +406,7 @@ def _serve(tmp_path, sessions, fw, **kw):
 def test_an_inner_stop_ends_the_recursive_session(tmp_path):
     """`rec_live.serve` opens a recursive session for each session it serves: a refused inner session (here Link's y of the
     wrong length) is that recursive session's stop, and no V* statement of it is then served; a finished one lets them be.
-    The ``firewall.json`` beside each inner session's record names its recursive session and nothing else: the ZK server's
+    The ``firewall.json`` beside each inner session's record names its recursive session and nothing else: the outer prover's
     state stays with the developer."""
     fw = FW.ZkServer(tmp_path / "fw")
     t, got = _serve(tmp_path, 2, fw)
@@ -475,7 +475,7 @@ def test_serve_opens_each_recursive_session_with_the_streams_budget_and_its_publ
 
 
 def test_a_recursive_session_the_zk_server_cannot_open_is_closed_unserved(tmp_path):
-    """A recursive session the ZK server refuses to open as given (here a release schedule with one window for two
+    """A recursive session the outer prover refuses to open as given (here a release schedule with one window for two
     statements) is the developer's fault: `serve` closes the connection before anything is served and raises, rather than
     leave the prover waiting on a connection nobody answers, and nothing is opened."""
     fw = FW.ZkServer(tmp_path / "fw")

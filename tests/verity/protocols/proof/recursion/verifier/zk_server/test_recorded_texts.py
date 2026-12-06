@@ -1,4 +1,4 @@
-"""The constant text the ZK server's Lean loop writes into its records, pinned by name against main's bytes.
+"""The constant text the outer prover's Lean loop writes into its records, pinned by name against main's bytes.
 
 A word change alters no recorded text: the loop's ``FIREWALL-TIMES`` line and the refusals its record carries keep their
 bytes, so a record made on main reads the same here (their Python twins are pinned in Flock's prover suite). A fault or

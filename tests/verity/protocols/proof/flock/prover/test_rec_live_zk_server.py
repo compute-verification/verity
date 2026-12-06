@@ -1,4 +1,4 @@
-"""The inner phase's ZK server (`verity_flock.rec_live`) held to what live PROTOCOL.md §10.3 says it does, one rule a test:
+"""The inner phase's outer prover (`verity_flock.rec_live`) held to what live PROTOCOL.md §10.3 says it does, one rule a test:
 ``Link``'s ``y`` is the schedule's number of zero elements; the challenger is shown the schedule's ``Hello``, once the
 prover's is the same canonical JSON; the record lists streams by name, whatever order the prover opened them in; a session
 that ends without ``Finish`` is a stop, written and counted; any exception while handling a request is a refusal; and the
@@ -139,7 +139,7 @@ def test_the_record_lists_streams_in_the_schedules_order_whatever_order_they_wer
 
 
 def _stopped_record(reqs, then_stop=b"not a request"):
-    """The challenger's record of a session sent `reqs` and then a request the ZK server refuses."""
+    """The challenger's record of a session sent `reqs` and then a request the outer prover refuses."""
     proxy = _proxy(_schedule())
     for r in reqs + [then_stop]:
         proxy.handle(r)
@@ -162,7 +162,7 @@ def test_a_stopped_record_does_not_show_whether_or_when_an_open_was_sent():
 
 
 def _coin_calls(reqs, schedule):
-    """Every call the ZK server makes on the challenger while it handles `reqs`, in order, the ones it refuses included."""
+    """Every call the outer prover makes on the challenger while it handles `reqs`, in order, the ones it refuses included."""
     coins, calls = RL.LiveCoinPart(T._counter_rand()), []
     for name in ("start", "commit", "y", "open", "round", "record"):
         f = getattr(coins, name)
@@ -210,7 +210,7 @@ def test_the_live_coin_part_never_sees_where_an_open_was_sent():
 
 def test_a_stray_commit_link_or_finish_reaches_the_live_coin_part_as_a_plain_stop():
     """A Commit before Hello or after the first, a Link before Commit or after the first, and a Finish before the last
-    round are refused by the ZK server itself, before any call on the challenger's live-coin part, so wherever one comes the challenger's live-coin part's
+    round are refused by the outer prover itself, before any call on the challenger's live-coin part, so wherever one comes the challenger's live-coin part's
     calls are a prefix of the honest session's: they show where the session stopped, never which request stopped it."""
     two = ("circuit/rep0", "circuit/rep1")
     sched = _schedule(two)
@@ -310,7 +310,7 @@ def test_a_hello_the_zk_server_cannot_read_is_a_refusal(hello):
 
 
 def test_any_exception_while_handling_a_request_is_a_refusal_and_serve_goes_on(tmp_path):
-    """The ZK server's own fault (here the challenger's, a KeyError) stops the session it happened in, as a refusal; and a
+    """The outer prover's own fault (here the challenger's, a KeyError) stops the session it happened in, as a refusal; and a
     request that raises something other than ValueError ends neither `Proxy.handle` nor `serve`."""
 
     class Broken(RL.LiveCoinPart):

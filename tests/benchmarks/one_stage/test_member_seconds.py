@@ -39,7 +39,7 @@ def run_log(f: Path, s: float, stdout: str = "", stderr: str = "") -> None:
 
 
 def plant(tmp_path: Path) -> tuple[Path, Path]:
-    """An audit of two members: member 0 behind the ZK server with a negative after it, member 1 with no Lean loop and no
+    """An audit of two members: member 0 behind the outer prover with a negative after it, member 1 with no Lean loop and no
     setup line. Returns the audit and the stamps' directory."""
     audit, d = tmp_path / "scratch" / "rank0", tmp_path / "stamped"
     d.mkdir()
@@ -149,10 +149,10 @@ def test_a_members_turn_is_from_the_record_before_it_to_its_own(tmp_path):
 
 
 def test_a_member_the_proof_server_proved_has_its_kept_provers_loop_and_live_line(tmp_path):
-    """Behind the ZK server the audit's proof server proves the members on one kept prover, which starts a Lean session
-    loop for each: a member has no process pair, its loop is the kept prover's on its circuit before its record (a later
-    one on that circuit is not its), its ``LIVE`` line is the one under its label in the prover's log, and the first turn
-    starts with the server's first process."""
+    """Behind the outer prover the audit's proof server proves the members on one kept prover, which starts a Lean
+    session loop for each: a member has no process pair, its loop is the kept prover's on its circuit before its record
+    (a later one on that circuit is not its), its ``LIVE`` line is the one under its label in the prover's log, and the
+    first turn starts with the server's first process."""
     audit, d = plant(tmp_path)
     labels = {}
     for k in (0, 1):
@@ -229,7 +229,7 @@ def kept(audit: Path, d: Path) -> str:
 
 
 def test_a_member_the_kept_verifier_checked_has_its_seconds_on_its_own_log(tmp_path):
-    """Behind the ZK server one `verify-members` process checks the window's members (`a0.VerifyMembers`): a member has no
+    """Behind the outer prover one `verify-members` process checks the window's members (`a0.VerifyMembers`): a member has no
     `verify` process, so its seconds are the ones its log gives, from its line to its answer, split by `verify`'s own lines
     as a process's are; the kept process's life is the window's, and a negative's later `verify` is not the member's."""
     audit, d = plant(tmp_path)

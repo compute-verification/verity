@@ -1,4 +1,4 @@
-"""The outer ZK server's frame (`Flock/ZkServer/Frame.lean`, `flock-zk-server frame`, live PROTOCOL.md §10.1) on hand-made reps.
+"""The outer outer prover's frame (`Flock/ZkServer/Frame.lean`, `flock-zk-server frame`, live PROTOCOL.md §10.1) on hand-made reps.
 At its start the frame samples the rep's randomness from the OS and commits it: the pads `h` (with `h_ab = h_a h_b` and the
 triple's `w = x y`), `μ`, the rows' padding, `τ`'s salt and the pads tree's salts. It answers the pads' root alone, the samples
 never leaving it, and a start that brings any of them is refused. The tests that need the pads run the same frame as
@@ -17,7 +17,7 @@ zerocheck outer coin `r_j = 1`; at the opening's label, a mask slot short of ful
 reps (`prior`'s and the rep's own); level 0's `ρ_0, ρ_1` dependent over F128; and `β = 0` in the inner proof, whose four
 rounds leave through the frame too. Each answers `stop` at once, nothing of the round leaving. The frame fixes the inner
 proof's rounds: `(ρ, σ)` and `Y` are its own, from its samples and the coins (computed here with `gmul`), and of the other two
-only `final_c'` and `τ`'s commitment are the ZK server's. Under the ZK server `flock-circuit`
+only `final_c'` and `τ`'s commitment are the outer prover's. Under the outer prover `flock-circuit`
 hands the frame each device round unmasked (`zk_server::Gate`), and Rust's `ρ` and `β` checks agree with the frame's
 (`live/src/coin_stop_vectors.json`). The prover's every other OS read is `flock-zk-server tap`'s: a line `N` answered with
 `N` fresh bytes."""
@@ -187,9 +187,9 @@ class Frame:
     def round(self, content: bytes, n: int, fail: bool = False, coins: list[int] | None = None, sched: bytes | None = None,
               answer: bool = True):
         """The round's answer; a released round's coins (seeded, never 0 or 1, unless `coins`) are answered back, as the
-        ZK server does, unless not `answer`. A device round comes with the scheduled round in its place (`sched`, else the
-        round itself, which then passes); the inner proof's rounds, the ZK server's own (`own`), and a `fail` round come
-        alone."""
+        outer prover does, unless not `answer`. A device round comes with the scheduled round in its place (`sched`, else the
+        round itself, which then passes); the inner proof's rounds, the outer prover's own (`own`), and a `fail` round
+        come alone."""
         inner = any(content == r for r, _ in INNER)
         self.last, content = content, self.own(content)
         if fail or inner:
@@ -579,7 +579,7 @@ INNER_WHY = ["the inner proof's round 0 is not its label, final_c' and ε's sque
     (3, lambda f: obs(f.y()[:-1]) + squeeze(2, 4)),
 ])
 def test_the_frame_fixes_the_inner_proofs_rounds_and_computes_rho_sigma_and_y_itself(k, bad):
-    """`innerOwn`: of the inner proof's four rounds only `final_c'` and `τ`'s commitment are the ZK server's, and `(ρ, σ)`
+    """`innerOwn`: of the inner proof's four rounds only `final_c'` and `τ`'s commitment are the outer prover's, and `(ρ, σ)`
     and `Y` are the frame's, from its samples and the coins (`zk_veil::prove_inner`'s formulas, here with `gmul`). A round
     with a frame more, a value changed or one short is refused and releases nothing; the rep stays stopped, its own
     round then goes, and its `finish` is `stop`."""

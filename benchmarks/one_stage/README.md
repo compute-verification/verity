@@ -6,11 +6,11 @@ negatives.
 
 Its sampled sessions are SPOT[Flock]'s on its own, in its three roles: serving commits its values (the inference server);
 each sampled session's prover runs `flock-circuit prove --zk` itself (the proof server: `a0.DIRECT`, `zk_cost.py`'s `dev` arm, which
-Figure 1 prices); and the challenger's live coins, its signed log and the Lean verifier decide (the verifier). There is no ZK
-server and no recursion on that path. The core protocols' path, every prover behind the Lean ZK server's send check, is
-`--zk-server` on SPOT's window audit (`a5.py`), its variants here, and `ZK_SERVER=1` on their shell entry points. The network
-attester, where a run has one (`a5_network_attester.py`), is a layer of its own, whose signed stamp SPOT[Flock] reads as a certified
-input. What the guarantee rests on: `verity/protocols/proof/spot/verifier/README.md`.
+Figure 1 prices); and the challenger's live coins, its signed log and the Lean verifier decide (the verifier). There is no outer
+prover and no recursion on that path. The core protocols' path, every prover behind the Lean outer prover's send check,
+is `--zk-server` on SPOT's window audit (`a5.py`), its variants here, and `ZK_SERVER=1` on their shell entry points. The
+network attester, where a run has one (`a5_network_attester.py`), is a layer of its own, whose signed stamp SPOT[Flock]
+reads as a certified input. What the guarantee rests on: `verity/protocols/proof/spot/verifier/README.md`.
 
 - `a<N>.py`: the driver of run A<N>; its docstring says what the run adds and how to call it. A5's is SPOT's window audit,
   here because it loads the adapter, Flock's prover and the benchmarks' scripts
@@ -62,13 +62,13 @@ input. What the guarantee rests on: `verity/protocols/proof/spot/verifier/README
   partial read as its peer's (`--made-for`) are each refused by Lean's registered reads on rank 1, rank 0 accepted.
 - `member_seconds.py` (`a5_tp.sh` with `A5_MEMBER_SECONDS=1`): an audit's seconds a member outside its prover's clock and
   in Lean's verify before its first check, split by what is read. The audit runs on stamping wrappers of its three
-  programs (the prover, Lean's verifier and the ZK server's Lean loop); each member's seconds are its own processes'
+  programs (the prover, Lean's verifier and the outer prover's Lean loop); each member's seconds are its own processes'
   starts and ends and its logs' lines, and each reader of its files is then run alone (the verifier's and the prover's
-  load, the ZK server's Lean loop's start with and without the window's partition and program, `archive-put` of each
-  file). Behind the ZK server (`ZK_SERVER=1`) one kept process of Lean's verifier (`verify-members`) verifies an audit's
-  members in turn (`a0.VerifyMembers`), and a member's seconds there are from its line to its answer. Among the readers
-  run alone is `verify` on each member's session, a process of its own: it must print the audit's verdict line for that
-  member, byte for byte, or the measurement fails, and its seconds are beside the audit's in one record.
+  load, the outer prover's Lean loop's start with and without the window's partition and program, `archive-put` of each
+  file). Behind the outer prover (`ZK_SERVER=1`) one kept process of Lean's verifier (`verify-members`) verifies an
+  audit's members in turn (`a0.VerifyMembers`), and a member's seconds there are from its line to its answer. Among the
+  readers run alone is `verify` on each member's session, a process of its own: it must print the audit's verdict line
+  for that member, byte for byte, or the measurement fails, and its seconds are beside the audit's in one record.
 - `served_verdicts.sh` (with `served_verdicts.py`): one served window through every subprotocol, in one job on an H200 node
   from a clone of the tree (`bash benchmarks/one_stage/served_verdicts.sh`). It serves
   Llama-3.2-1B int8 on one H200 under `gpu-lease` (`serve-openai --scheme rows-sha512 --seal`, the network attester scheme's order `release-order`), sends a
@@ -141,8 +141,8 @@ input. What the guarantee rests on: `verity/protocols/proof/spot/verifier/README
 - `zk_cost.sh`: Flock's zero-knowledge session cost on sm_120, for the sampling planner's cost model (`zk_cost.py`, a GPU
   host job, or a preemptible guest job on a shared node). A6's W8A8 coordinates at K = 4096 and 14336 are
   staged in statements of 1 to 512 proof blocks, and sessions of 1 to 512 sampled proof blocks are proved by `flock-circuit prove --zk
-  --gpu` in three arms: `dev`, as SPOT[Flock]'s proof server proves (no ZK server, the witness built on the device), and the
-  ZK server's send check on (`fw`) and off (`nofw`) over the host's witness. The Lean verifier checks them, and the job fits the per-session,
+  --gpu` in three arms: `dev`, as SPOT[Flock]'s proof server proves (no outer prover, the witness built on the device), and the
+  outer prover's send check on (`fw`) and off (`nofw`) over the host's witness. The Lean verifier checks them, and the job fits the per-session,
   per-statement and per-proof-block costs with their standard errors, writing `costfit` observations. `ZK_SAMPLES=c` proves every
   staged proof block: the cost of c sampled proof blocks in one statement, up to a table's 2^(35 − k_log) (2048 at K = 4096). Each point
   takes its own GPU lease, and a node without CUDA 13.3 gets its packages unpacked under `FLOCK_WORK`.
@@ -176,8 +176,8 @@ input. What the guarantee rests on: `verity/protocols/proof/spot/verifier/README
   memory, or a session that ran another statement version than its own is void: no rate, its reasons in `void`, a
   `VOID` line, and the run exits 1.
 - `zk_cost_cpu.sh`: the same sessions on a CPU node (`zk_cost.py prove --cpu`), proved by the CPU prover that
-  `benchmarks/prove_path/run.sh` builds, with the ZK server's send check. It runs in a proofs slot, one point at a time. Each session's
-  record carries its wall time and its summed peak memory (prover, live verifier and ZK server), which is what a CPU node
+  `benchmarks/prove_path/run.sh` builds, with the outer prover's send check. It runs in a proofs slot, one point at a time. Each session's
+  record carries its wall time and its summed peak memory (prover, live verifier and outer prover), which is what a CPU node
   spends on one sampled statement of a block's sample.
 - `phase_profile.sh` (with `phase_profile.py`): one GPU prover phase (`PHASE`, default `t.ligerito`) on a pod of its own: the
   source's build (`AS=base` or `new`) on a served type at full (`UNITS`, default the census's decode MoE gate-up block, `census:MoeExpertFp8BlockGemm_v3{K=6144,N=1,G=128,KB=128,SWAP=false,DOT={"fn":"HopperE4m3MmaV2Dot32_v1"}}`), its transcript

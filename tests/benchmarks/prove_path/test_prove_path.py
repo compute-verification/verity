@@ -3,7 +3,7 @@
 * The compiler is total: every byte string is the requests or a `ValueError` naming why, the same on every run; random and
   truncated advice is refused, and advice over the registered cap ℓ is refused before it is read.
 * A forged window's verdict (`records_audit.forged_outcome`), on records written as a5 and a0 write an audit's: behind the
-  ZK server it passes on no proof of the forged unit's member released, and in a plain audit on Lean refusing the proof it
+  outer prover it passes on no proof of the forged unit's member released, and in a plain audit on Lean refusing the proof it
   read. A Lean verdict on no proof, refused at setup or for want of the session's files, counts for neither.
 * I2's adapter: its requests, its refusal by name, and its Program bodies by digest, held to the Build that holds them.
 * A served window's pieces on a small synthetic serve-openai run dir (no Commit): its requests' bodies by I1 id, φ of the served
@@ -141,7 +141,7 @@ def test_an_audit_listens_on_ports_no_other_audit_holds():
     assert PP.PORTS.start <= base and base + 2 * A5.RANK_PORTS <= PP.PORTS.stop
 
 
-#: the ZK server's reason for holding back a forged unit's proof, as the prover's record of the session gives it
+#: the outer prover's reason for holding back a forged unit's proof, as the prover's record of the session gives it
 HELD = RA.zk_server_refused() + "circuit: the constraints lincheck final fail on a rep's pads"
 #: the verifier's reason on a session whose proof never arrived
 NO_PROOF = "R7: no proof for circuit/rep0 (lone rep)"
@@ -177,7 +177,7 @@ def _forged(d: Path, lean_why: str | None, *, zk_server: bool, proofs: int | Non
     session has ``proofs`` proof streams in the verifier's record of it (no record where None) and a prover's log, written
     as `a0.run` writes one, whose ``LIVE`` line gives ``stopped`` as why it stopped short. Lean's verdict on the session
     refuses with ``lean_why`` (it accepts where None, and the audit with it), its own where ``digest``, else a0's stand-in
-    for none. ``zk_server``: the sessions ran behind the ZK server; without it, plain."""
+    for none. ``zk_server``: the sessions ran behind the outer prover; without it, plain."""
     import a0
 
     accepted = lean_why is None
@@ -219,8 +219,8 @@ def _forged_row(s: dict, d: Path) -> dict:
 ], ids=["no-proof-released", "lean-refused-at-setup", "the-prover-stopped-on-its-own", "no-session-recorded",
         "a-proof-left-and-lean-refused-it", "accepted", "forged-unit-not-sampled", "refused-before-the-sample"])
 def test_behind_the_zk_server_a_forged_rank_passes_on_no_proof_released(tmp_path, lean_why, kw, ok, no_proof, lean):
-    """Under `--zk` the ZK server holds a false member's proof back, so the rank passes on that: the verifier's record of
-    the forged unit's session lists no proof and the prover's gives the ZK server's refusal. Lean's verdict on that session
+    """Under `--zk` the outer prover holds a false member's proof back, so the rank passes on that: the verifier's record of
+    the forged unit's session lists no proof and the prover's gives the outer prover's refusal. Lean's verdict on that session
     is on no proof, at setup or for want of the session's files, and is no value of ``lean_refused``; a proof that left
     fails the rank even where Lean refused it."""
     row = _forged_row(_forged(tmp_path, lean_why, zk_server=True, **kw), tmp_path)
@@ -246,8 +246,8 @@ def test_behind_the_zk_server_a_forged_rank_passes_on_no_proof_released(tmp_path
 ], ids=["lean-refused-the-proof", "lean-refused-at-setup", "lean-had-no-proof-file", "no-verdict-of-leans-own", "accepted",
         "forged-unit-not-sampled"])
 def test_a_plain_forged_rank_passes_on_lean_refusing_the_proof_it_read(tmp_path, lean_why, kw, ok, lean):
-    """Under ``--plain`` no ZK server stands before the verifier, so the proof leaves and the rank passes on Lean's own
-    verdict refusing it. A verdict that read no proof (refused at setup or for want of the session's files, or a0's
+    """Under ``--plain`` no outer prover stands before the verifier, so the proof leaves and the rank passes on Lean's
+    own verdict refusing it. A verdict that read no proof (refused at setup or for want of the session's files, or a0's
     stand-in for none) is no value of ``lean_refused`` and passes nothing, and ``no_proof_released`` has no value."""
     row = _forged_row(_forged(tmp_path, lean_why, zk_server=False, **kw), tmp_path)
     checks = row["checks"]
@@ -260,7 +260,7 @@ def test_a_plain_forged_rank_passes_on_lean_refusing_the_proof_it_read(tmp_path,
 
 def _two_members(tmp_path: Path) -> tuple[dict, Path]:
     """A forged window of two sampled members under ``tmp_path/window``, each session a process pair's (`_forged`): member
-    0 honest, its proof left and Lean accepted it; member 1 false, its proof held back by the ZK server -> a5's summary of
+    0 honest, its proof left and Lean accepted it; member 1 false, its proof held back by the outer prover -> a5's summary of
     it for `records_audit.forged_outcome`, and the window's audit directory."""
     _forged(tmp_path / "honest", None, zk_server=True, proofs=2)
     false = _forged(tmp_path / "false", NO_FILE, zk_server=True, stopped=HELD)
@@ -290,7 +290,7 @@ def test_a_forged_window_of_several_members_passes_on_the_one_whose_proof_was_he
 
 
 def test_a_session_the_audits_proof_server_proved_has_its_stop_in_that_servers_provers_log(tmp_path):
-    """Behind the ZK server an audit's sessions are proved by its proof server's one prover where the members' statements
+    """Behind the outer prover an audit's sessions are proved by its proof server's one prover where the members' statements
     agree on its setup (`a5.proof_server`). No session directory then holds a prover's log: every session's ``LIVE`` line
     is in that prover's log beside the sessions, between the lines of its stderr, each labelled with its session's
     directory. The false member's stop is the line under its own label, and the window passes as one of process pairs

@@ -7,7 +7,7 @@ Flock prover against a verifier that never sees the hidden statement or the prov
     python -m verity_flock.rec_live --schedule-of PUBLIC_JSON        a record's schedule, to compare with the one it was held to
 
 The prover (``flock-circuit prove --verifier ADDR`` under ``FC_COINS=tree``, with ``--coin-tree``) speaks the live protocol (``live/src/lib.rs``) to
-:class:`Proxy`, which runs on the prover's side. The proxy is the ZK server of the inner phase (live PROTOCOL.md §10.3): it
+:class:`Proxy`, which runs on the prover's side. The proxy is the outer prover of the inner phase (live PROTOCOL.md §10.3): it
 answers what the live server would, except that every coin comes from :class:`LiveCoinPart`, the verifier's side, which is shown
 only the session's public schedule and salted hashes:
 
@@ -23,8 +23,8 @@ only the session's public schedule and salted hashes:
 registered row is (`top_rows`: its 32 u16 words and 32 zero words, one SHA-512 block; ``hm96-sha512/row/v1`` under its own
 fresh 192-byte salt), so the challenger holds one ``b || c`` a node and V*'s openings each read their node as one row of the
 registered value the verifier builds from them (`verity_flock.rec_outer`). The nodes and salts are the prover's
-(``private.json``). Level 0's cap reaches the ZK server three times (``Commit``, the rep's binding round, Ligerito's first
-absorb): it is committed once, at ``Commit``, and the ZK server refuses a binding round whose cap is not ``root_B``; a later
+(``private.json``). Level 0's cap reaches the outer prover three times (``Commit``, the rep's binding round, Ligerito's first
+absorb): it is committed once, at ``Commit``, and the outer prover refuses a binding round whose cap is not ``root_B``; a later
 copy is counted (``level0``), never committed again. Copies are by position, never by value: a round's first ``level0``
 caps, as the schedule's round names them, must each be its table's level-0 top, and every other cap is a fresh top,
 whatever its value. A table with no root in the schedule's ``Commit`` (the
@@ -33,13 +33,13 @@ counted the same way. That top is registered with the private circuit at staging
 `verity_flock.rec_session.stage_stacked`): its nodes are registered rows under salts sampled once, and the staged statement's
 circuit registration (``verity/registration/v2``, `verity_flock.inner_registered.bind`; this directory's copy
 ``REGISTRATION``), whose digest META binds (``bound``), names them as one more ``registered`` entry, named for the table.
-The ZK server refuses a registration whose digest is not META's, a table that has neither a root at ``Commit`` nor a
+The outer prover refuses a registration whose digest is not META's, a table that has neither a root at ``Commit`` nor a
 registered top, and a binding round whose cap is not the registered top's or whose statement digest is not the one the
 circuit reps' binding rounds absorbed (so META, and the registration it binds, precede the stream's first coin); the
 round's salted top is the registered one, ``b || c`` for ``b || c``, so the verifier rebuilds the entry from that round's
 top alone (`top_entry`). The inner trees' leaves need no salt of their own (the statement's
 ``flock-leaf/sha512-unsalted``, `verity_flock.circuit.LEAF_SCHEME_PLAIN`): nothing about a tree but its salted top leaves the
-ZK server.
+outer prover.
 
 **The schedule.** The proxy holds the session to a pinned schedule (`schedule_of`: the public ``Hello``, each table's root
 node count, the number of ``Link``'s ``y`` elements, every stream's parent, position and round count, and per round its
@@ -57,7 +57,7 @@ there stops the session, and every call on the challenger's live-coin part is on
 with the salts Lean drew. The proxy handles the request too, for the prover's side (the answers, the session record,
 ``private.json``), and stops the session unless it sends the same messages and samples the same salts. Under the coin tree
 Lean is given the tree's spec and holds the prover's ``Hello`` to it (`Flock.ZkServer.treeHello`); the challenger's live-coin part's
-messages are the live-coin session's. Lean's ZK server refuses a binding round of a registered top, so
+messages are the live-coin session's. Lean's outer prover refuses a binding round of a registered top, so
 `verity_flock.rec_session.serve`'s sessions keep the Python send check, held to Lean's by ``test_zk_server_agreement``.
 
 **Live coins.** Each round's coins are flipped by the challenger's live-coin part when the round's commitments reach it, never before
@@ -75,7 +75,7 @@ key and every coin of the session (`verity.commitments.coin_tree`), logs the tre
 the key, and opens each round only once given what the round answers (`link_after`, `round_after`), logging each opening;
 or, in tests alone, this host's generator (``--tree-test-os``, `OsTree`). The proxy answers the prover's ``Hello`` with the
 root and the key, checks each round's coins against the root before it hands them on (`coin_tree.check`; a coin that does
-not open stops the session), and hands on the coins alone, so the ZK server's contract sees live coins without an opening.
+not open stops the session), and hands on the coins alone, so the outer prover's contract sees live coins without an opening.
 The prover's ``Hello`` must name the tree's spec (its own nonce is not the session's); the session record's ``Hello`` is the
 pinned one with Σ and the coins with the challenger's nonce, and its ``coin_tree`` the key, nonce, root and spec
 (`Flock.CoinTree.checkHello`, ``checkRecord``).
@@ -445,7 +445,7 @@ def refused(what: str) -> str:
 
 
 def canonical(v) -> str:
-    """``v`` as the ZK server compares it with the pinned schedule: JSON with sorted keys and no spaces, so ``2`` and ``2.0``
+    """``v`` as the outer prover compares it with the pinned schedule: JSON with sorted keys and no spaces, so ``2`` and ``2.0``
     (or ``true`` and ``1``) differ."""
     return canonical_json(v).decode()
 
@@ -623,7 +623,7 @@ def check_schedule(s) -> dict:
     """``s``, if it is a schedule a session can be held to (every field of the type `schedule_of` gives it, a plain
     ``Hello`` naming no ``coins``, each round just its six fields, and each stream's rounds, at least one, numbered 0, 1, …
     in the schedule's order, as many as its ``rounds``: `Flock.ZkServer.Schedule.canonical`); else ValueError. Lean's
-    ZK server, which holds no registered top, also refuses a schedule with a stream or a copy of level 0's top whose
+    outer prover, which holds no registered top, also refuses a schedule with a stream or a copy of level 0's top whose
     table has no root."""
     nat = lambda v: type(v) is int and v >= 0
     try:
@@ -822,7 +822,7 @@ class LiveCoinPart:
     ``source`` (`TreeSource`): at ``Hello`` the source samples the tree under a nonce of its own, and the challenger's live-coin part answers
     with the nonce and ``Hello``'s answer (the root and the key); each round's coins are then the tree's, opened after what
     the round answers (`link_after`, `round_after`) and sent with their opening (``tree_openings``). The nonce is the
-    challenger's, not the prover's: the ZK server shows the challenger the schedule's ``Hello`` alone
+    challenger's, not the prover's: the outer prover shows the challenger the schedule's ``Hello`` alone
     (`Flock.ZkServer.Contract`)."""
 
     def __init__(self, rand: Callable[[int], bytes] = os.urandom, tree: CT.Spec | None = None,
@@ -860,8 +860,8 @@ class LiveCoinPart:
         commit to each round's under a salt of its own (`coin_commitment`). Returns the commitments in hex, per stream and
         round in order: the verifier's public input's ``coins`` (`zk_server_transcript.public`). Each round's coins then go
         out with their salt as the opening (``openings``), and a round whose coins were not committed is refused. A
-        schedule's round that is not its stream's next (no session reaches it: the ZK server holds its i-th round to the
-        schedule's i-th) gets no commitment."""
+        schedule's round that is not its stream's next (no session reaches it: the outer prover holds its i-th round to
+        the schedule's i-th) gets no commitment."""
         if self.committed is not None or self.hello is not None:
             raise ValueError("the challenger commits to its coins once, before Hello")
         if self.tree_spec is not None:
@@ -955,7 +955,7 @@ class LiveCoinPart:
 
     def record(self) -> dict:
         """Everything the challenger saw and issued; its streams by name, as a schedule lists them, whatever order the
-        prover opened them in. A stream is listed once it has a round; the ZK server opens it here only at that round, so
+        prover opened them in. A stream is listed once it has a round; the outer prover opens it here only at that round, so
         neither the record nor the challenger's calls show whether or when the prover sent its Open."""
         return {"kind": KIND, "tops": TOPS, "hello": self.hello, "link": self.link,
                 "streams": {s: self.streams[s] for s in sorted(self.streams) if self.streams[s]["rounds"]},
@@ -1029,7 +1029,7 @@ class LeanZkServer:
     """The inner phase's send check, Lean's ``flock-zk-server live`` (`Flock.ZkServer.liveWith`) on one session held to
     ``schedule``: `step` hands it a request before the proxy handles it, and it answers with every message the challenger's live-coin part
     gets for the request (`Flock.ZkServer.sentJson`) and the salts it drew for them, ``{"sent", "salts"}``, or the refusal
-    that stops the session, ``{"stop": why}``. A ZK server that exits or answers otherwise stops the session too. Its end
+    that stops the session, ``{"stop": why}``. An outer prover that exits or answers otherwise stops the session too. Its end
     is a check of its answers: one between requests refuses the next request, and one other than `liveWith`'s 0 at the end
     of its input, or a panic line, raises at `close`, by name (`lean-exit`, `lean-panic`). ``tree``: the session is on the
     challenger's coin tree of that spec (`coin_tree.Spec.to_json`), whose ``Hello`` Lean holds to it."""
@@ -1140,8 +1140,8 @@ class Proxy:
     ``lean``: the send check is Lean's (`LeanZkServer`, on this session's ``schedule``). Each request goes to it first, and
     its refusal stops the session; the challenger's live-coin part gets the messages it sent, in its order, and the salts are the ones it
     drew. The proxy's own handling of the request must send the same messages and sample the same salts, or the session stops:
-    it keeps the prover's side (the session record, ``private.json``, the answers) and relays. Lean's ZK server holds no
-    registered top."""
+    it keeps the prover's side (the session record, ``private.json``, the answers) and relays. Lean's outer prover holds
+    no registered top."""
 
     def __init__(self, coins: LiveCoinPart, fresh_salt: Callable[[], bytes] = hm96.SHA512.fresh_salt, *, schedule: dict,
                  commitments: dict[str, list[str]] | None = None, registration: dict | None = None,
@@ -1215,7 +1215,7 @@ class Proxy:
 
     def _send(self, m: dict):
         """A message to the challenger's live-coin part (`Flock.ZkServer.sentJson`'s form), delivered (`deliver`); under ``lean``, the next
-        one the Lean ZK server sent, which must be this one."""
+        one the Lean outer prover sent, which must be this one."""
         if self.lean is not None:
             tag = next(iter(m))
             if not self.lean_sent:
@@ -1283,7 +1283,7 @@ class Proxy:
             if self.lean_sent or self.lean_salts:
                 raise ValueError(refused("the Lean ZK server sent or drew more for the request than the proxy"))
             return out
-        except Exception as e:  # noqa: BLE001 - a request the ZK server cannot handle stops its session, never the ZK server
+        except Exception as e:  # noqa: BLE001 - a request the outer prover cannot handle stops its session, never the outer prover
             why = f"rec proxy: {e}" if isinstance(e, ValueError) else \
                 f"rec proxy: {refused(f'a request the ZK server cannot read ({type(e).__name__}: {e})')}"
             self.stop(why)
@@ -1426,7 +1426,7 @@ class Proxy:
         if t == REQ_FINISH:
             if self.commit is None or self.y is None:
                 raise ValueError("Finish before the link exchange")
-            # the ZK server's own counts: an early Finish must not make it read the challenger
+            # the outer prover's own counts: an early Finish must not make it read the challenger
             ran = {s: len(v["rounds"]) for s, v in sorted(self.streams.items()) if v["rounds"]}
             self._pinned("Finish's rounds", sum(ran.values()), len(self.schedule["rounds"]))
             self._pinned("Finish's streams", ran, {s: v["rounds"] for s, v in sorted(self.schedule["streams"].items())})
@@ -1513,20 +1513,20 @@ def serve(listen: str, out: Path, rand: Callable[[int], bytes] = os.urandom, rea
     ``out/schedule.json`` before the first is served. With ``zk_server`` (a `verity_flock.zk_server.ZkServer`), each session
     opens a recursive session on ``stream`` with its V* statements in their order (``parts``, public, from K: L0–L6 and the
     algebra at K = 4096), its id in the session directory's ``firewall.json``: a stop is that recursive session's stop, so
-    the ZK server serves none of its outer sessions, and a finished session lets them be served, in that order, each once.
+    the outer prover serves none of its outer sessions, and a finished session lets them be served, in that order, each once.
     ``budget`` is the stream's failure budget (the challenger's stream's ``budget``, a public parameter of the deployment,
-    at least `verity_flock.zk_server.BUDGET_MIN`), which a ZK server needs: without one, or with a lesser one, ``serve``
-    raises before it listens, since a stream without a budget bounds none of its recursive sessions; once the stream has
-    stopped at it, or its unended recursive sessions and its failures reach it, a connection is closed before anything is
-    served and ``serve`` returns. ``release`` (``{"windows_ms": [one a
+    at least `verity_flock.zk_server.BUDGET_MIN`), which an outer prover needs: without one, or with a lesser one,
+    ``serve`` raises before it listens, since a stream without a budget bounds none of its recursive sessions; once the
+    stream has stopped at it, or its unended recursive sessions and its failures reach it, a connection is closed before
+    anything is served and ``serve`` returns. ``release`` (``{"windows_ms": [one a
     statement]}``, public) is each recursive session's release schedule, its ``start_ms`` the time (``now_ms``) its
     connection was accepted, so that no release time depends on how long the inner session took. A recursive session the
-    ZK server cannot open as given (other than `Refused`: the caller's fault, such as a schedule for other statements)
-    closes the connection unserved, and ``serve`` raises. ``draw``: the verifier's sample every session's ``Register`` is
-    answered with (`Proxy`). ``tree``: each session's coins are the challenger's coin tree of that spec, sampled by
-    ``source`` at its ``Hello`` (`LiveCoinPart`). ``lean``: Lean's ``flock-zk-server``, each session's send check
-    (`LeanZkServer`, one process a session, closed when it ends); a session it cannot start on ``schedule`` makes ``serve``
-    raise before it serves anything."""
+    outer prover cannot open as given (other than `Refused`: the caller's fault, such as a schedule for other
+    statements) closes the connection unserved, and ``serve`` raises. ``draw``: the verifier's sample every session's
+    ``Register`` is answered with (`Proxy`). ``tree``: each session's coins are the challenger's coin tree of that spec,
+    sampled by ``source`` at its ``Hello`` (`LiveCoinPart`). ``lean``: Lean's ``flock-zk-server``, each session's send
+    check (`LeanZkServer`, one process a session, closed when it ends); a session it cannot start on ``schedule`` makes
+    ``serve`` raise before it serves anything."""
     host, port = listen.rsplit(":", 1)
     res: list[dict] = []
     if zk_server is not None and parts is None:
@@ -1667,7 +1667,7 @@ def main(argv=None) -> int:
     ap.add_argument("--stacked", type=int, metavar="M_R", help="--schedule-for: the stacked table R's stream, R of 2^M_R cells")
     ap.add_argument("--sparse", metavar="NU,ELL,S_LOG,T_LOG", help="--schedule-for: each rep's sparse stream at this RecSparse shape")
     ap.add_argument("--schedule-of", help="print the schedule of a challenger's record (public.json) and exit")
-    ap.add_argument("--zk-server", metavar="DIR", help="the ZK server's state: each session opens a recursive session on it")
+    ap.add_argument("--zk-server", metavar="DIR", help="the outer prover's state: each session opens a recursive session on it")
     ap.add_argument("--stream", default="rec", help="the stream the recursive sessions are on (--zk-server)")
     ap.add_argument("--parts", metavar="L0,L1,...,alg",
                     help="each recursive session's V* statements in their order, the only order served (required with --zk-server)")

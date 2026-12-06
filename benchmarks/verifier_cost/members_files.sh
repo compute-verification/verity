@@ -6,7 +6,7 @@
 # two disagree or a member's files are not held. The case is MF_CASE's (a driver's case-v2.json), or the one
 # members_files.py makes: a stand-in window of MEMBERS members (default 300) over two templates
 # (benchmarks/one_stage/members_standin.py's), audited on Flock's prover (check_build.sh bin: the machine must hold the
-# Flock checkout and the toolchain check's flock-circuit-build step leaves), this tree's Lean verifier and ZK server.
+# Flock checkout and the toolchain check's flock-circuit-build step leaves), this tree's Lean verifier and outer prover.
 # MEMBERS may name several sizes ("300 1200"): a window, a case and its rows each, so the rows at one N are the pass
 # against the window's members at a fixed count of members handed. A stand-in window's program does not grow with its
 # members (its root holds the templates' nodes), so these rows do not vary the program's size.

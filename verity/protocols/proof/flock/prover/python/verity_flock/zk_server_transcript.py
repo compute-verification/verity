@@ -1,17 +1,18 @@
-"""The ZK server's transcript (``verity/firewall-transcript/v0``): what the inner phase's ZK server (`rec_live.Proxy`) sends
-its challenger, in order, each item tagged with the case of the ZK server's contract it falls under, with
-the ZK server's own decision beside it. ``flock-zk-server contract`` (``Flock.ZkServer.Contract.run`` in the Lean verifier)
+"""The outer prover's transcript (``verity/firewall-transcript/v0``): what the inner phase's outer prover (`rec_live.Proxy`) sends
+its challenger, in order, each item tagged with the case of the outer prover's contract it falls under, with
+the outer prover's own decision beside it. ``flock-zk-server contract`` (``Flock.ZkServer.Contract.run`` in the Lean verifier)
 decides the same transcript, held to the verifier's public input (``verity/firewall-public/v0``, `public`), never to
 anything the transcript says of itself; `zk_server_agree.py` compares the two.
 
-The recorder watches the ZK server from outside: a challenger that keeps every call made to it (`RecordingCoins`), a salt
-source that keeps every salt it hands out (`Tape`), and every answer the ZK server gives the workers (`InnerRun.handle`). It
+The recorder watches the outer prover from outside: a challenger that keeps every call made to it (`RecordingCoins`), a salt
+source that keeps every salt it hands out (`Tape`), and every answer the outer prover gives the workers (`InnerRun.handle`). It
 splits each call into what the schedule fixes (its shape: ``fixed`` items) and the commitments it carries (``commit``
-items, one a node of a salted top or a message row, each with the message the ZK server's own records say it commits to;
-a round's copies of a level-0 top carry none, Commit committed them), and each coin answer into
+items, one a node of a salted top or a message row, each with the message the outer prover's own records say it commits
+to; a round's copies of a level-0 top carry none, Commit committed them), and each coin answer into
 the challenger's coins, the salt it sent with them to open its commitment (when it committed to them), and the coins the
 workers received (``coins``). A salt any answer to the workers contains is
-exposed. Nothing here trusts the ZK server's checks: a call it should have refused is in the transcript as it was made.
+exposed. Nothing here trusts the outer prover's checks: a call it should have refused is in the transcript as it was
+made.
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ INST = hm96.SHA512
 def public(schedule, relations=(), statement=None, computes=(), coins=None) -> dict:
     """The verifier's public input `flock-zk-server contract --public` reads (`Flock.ZkServer.Contract.PublicInput`): the
     session's schedule (or ``None``), the relations the verifier checks on masked values, the values the public statement
-    fixes (name to bytes), the names of the values the ZK server fixes by its own computation, and the challenger's
+    fixes (name to bytes), the names of the values the outer prover fixes by its own computation, and the challenger's
     commitments to its coins, if it made any (`rec_live.LiveCoinPart.commit_coins`: hex, per stream and round)."""
     out = {"kind": PUBLIC_FORMAT, "schedule": schedule, "relations": list(relations),
            "statement": {k: v.hex() for k, v in (statement or {}).items()}, "computes": list(computes)}
@@ -47,7 +48,7 @@ def row_message(row: list[int]) -> bytes:
 
 
 class Tape:
-    """The ZK server's salt source, keeping each salt it hands out, in order: salt number ``i`` is ``salts[i]``."""
+    """The outer prover's salt source, keeping each salt it hands out, in order: salt number ``i`` is ``salts[i]``."""
 
     def __init__(self, fresh: Callable[[], bytes] = INST.fresh_salt):
         self.fresh = fresh
@@ -60,8 +61,8 @@ class Tape:
 
 
 class RecordingCoins(RL.LiveCoinPart):
-    """The challenger, keeping every call the ZK server makes to it as it was made (before the challenger judges it); a
-    call the challenger refused also carries its reason (``refused``)."""
+    """The challenger, keeping every call the outer prover makes to it as it was made (before the challenger judges it);
+    a call the challenger refused also carries its reason (``refused``)."""
 
     def __init__(self, rand=None):
         super().__init__(rand) if rand else super().__init__()
@@ -100,11 +101,11 @@ class RecordingCoins(RL.LiveCoinPart):
 
 
 class InnerRun:
-    """One inner run through a ZK server: ``handle`` answers the workers' requests as the ZK server does and keeps what
-    the transcript needs. ``proxy`` is the ZK server under test (`rec_live.Proxy` or a subclass). The challenger's coins are
-    live, as `rec_live.serve`'s are, unless ``commit``: then it commits to them before the run
+    """One inner run through an outer prover: ``handle`` answers the workers' requests as the outer prover does and
+    keeps what the transcript needs. ``proxy`` is the outer prover under test (`rec_live.Proxy` or a subclass). The
+    challenger's coins are live, as `rec_live.serve`'s are, unless ``commit``: then it commits to them before the run
     (`rec_live.LiveCoinPart.commit_coins`, each commitment under a salt from ``coin_salt``, the challenger's own, never the
-    ZK server's tape). ``coins`` is the challenger under test (`RecordingCoins` or a subclass)."""
+    outer prover's tape). ``coins`` is the challenger under test (`RecordingCoins` or a subclass)."""
 
     def __init__(self, schedule: dict, rand=None, fresh: Callable[[], bytes] = INST.fresh_salt, proxy=RL.Proxy,
                  coin_salt: Callable[[], bytes] = INST.fresh_salt, commit: bool = False, coins=None):
@@ -124,7 +125,7 @@ class InnerRun:
         self.answers.append(resp)
         for c in self.coins.calls[before:]:
             if c["call"] == "roots":
-                # the ZK server's roots record as of this call: a later Commit overwrites it
+                # the outer prover's roots record as of this call: a later Commit overwrites it
                 c["mine"] = {t: dict(v) for t, v in self.proxy.roots.items()}
         d = RL.decode_resp(resp)
         if d[0] == RL.RESP_COINS:
@@ -136,13 +137,13 @@ class InnerRun:
         return resp
 
     def accepted(self) -> bool:
-        """The ZK server's decision: the session ended with Finish, and the challenger's record says so."""
+        """The outer prover's decision: the session ended with Finish, and the challenger's record says so."""
         return self.coins.end == "finish" and self.proxy.stopped is None
 
     def public(self) -> dict:
         """The inner session's public input: its schedule and the challenger's commitments to its coins, if it committed to
-        them, and no relation, statement value or value of the ZK server's own (the inner phase masks nothing and fixes
-        everything it sends by the schedule)."""
+        them, and no relation, statement value or value of the outer prover's own (the inner phase masks nothing and
+        fixes everything it sends by the schedule)."""
         return public(self.schedule, coins=self.commitments)
 
     def transcript(self) -> dict:

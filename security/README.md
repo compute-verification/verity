@@ -36,18 +36,18 @@ incorrect set of the trace the extractor recovers.
    - Folds into: `RecordCustodyZKJPLaw` (the record is live) into Core's challenger premises.
 2. **The recursion.** `Claims.RecGeneric.CompilerKS` (`Definitions/Flock/Recursive/Generic.lean`, proved in
    `Proofs/Flock/RecGeneric/OuterProof.lean`): for every Π_in its repetition extractor shows knowledge sound, binding
-   ZK server and knowledge-sound Π_out, the compiled verifier is knowledge sound wherever the compiler's contract holds;
-   its premises are its domain. Deployed, `Flock.Guarantees.RecursiveKS` (`Proofs/Flock/Recursive/KSStatement.lean`):
-   for every decoder within Flock's list-decoding radius and every dense statement, Pr[the recursive verifier accepts ∧
-   the extractor recovers no witness] ≤ κ + √(γ·Pr[B]) plus the inner verifier's bad-abort, forked-coin and first-coin
-   terms.
+   outer prover and knowledge-sound Π_out, the compiled verifier is knowledge sound wherever the compiler's contract
+   holds; its premises are its domain. Deployed, `Flock.Guarantees.RecursiveKS`
+   (`Proofs/Flock/Recursive/KSStatement.lean`): for every decoder within Flock's list-decoding radius and every dense
+   statement, Pr[the recursive verifier accepts ∧ the extractor recovers no witness] ≤ κ + √(γ·Pr[B]) plus the inner
+   verifier's bad-abort, forked-coin and first-coin terms.
    - Domain: the dense statements (`RecDeploy.DenseAt`); the decoders within the radius (`Claims.Flock.ListWithin`; the
      deployed ones meet it).
    - Real: SHA-512 collision resistance bounds Pr[B], and `Claims.Hm96Hiding` bounds δ₁.
    - Open: none.
-3. **Zero knowledge of the ZK server's session loop.** `Flock.Guarantees.SessionLoopZKDeployed`
-   (`Proofs/Flock/SessionLoop/Statement.lean`): at the ZK server's session loop on the deployed tables, for every t > 0,
-   every V* with one more round than the verifier and every event E, Pr[E(real)] ≤ 2·(Pr[E(sim)] + 8(t+1)·n_L(x)·δ₁ +
+3. **Zero knowledge of the outer prover's session loop.** `Flock.Guarantees.SessionLoopZKDeployed`
+   (`Proofs/Flock/SessionLoop/Statement.lean`): at the outer prover's session loop on the deployed tables, for every t >
+   0, every V* with one more round than the verifier and every event E, Pr[E(real)] ≤ 2·(Pr[E(sim)] + 8(t+1)·n_L(x)·δ₁ +
    2·3^(−t) + 4t·3^t·Pr[fork collision]), with δ₁ hm96's hiding gap at the pinned key. For the recursive audit,
    `Flock.Guarantees.RecursiveZK` (`Proofs/Flock/Recursive/Statements.lean`): if the outer session is
    ε_o-zero-knowledge, every event of the view released at a stop from a public family St is at most |St| times as
@@ -56,8 +56,8 @@ incorrect set of the trace the extractor recovers.
    - Real: `Claims.Hm96Hiding` bounds δ₁ and δ_{K*}, and SHA-512 collision resistance the fork term; at the operating
      system's bytes, `UniformRandomBytesTest` (`recursiveZK_os_gap`).
    - Open: `SwCausalOn`, the tables' side's one unproved premise; per worker, `LoopInnerRound0`, `LiveRoundEq` and
-     `FillRoundEq`; `Loop.Src` (the loop's inputs from its host are the tape's), the prover-side ZK server's randomness,
-     which no party the verifier trusts holds; and `OuterViewZK`.
+     `FillRoundEq`; `Loop.Src` (the loop's inputs from its host are the tape's), the prover-side outer prover's
+     randomness, which no party the verifier trusts holds; and `OuterViewZK`.
 4. **Composed soundness.** `Verity.SoundnessOf` (`Properties/Verity/Soundness.lean`) at any list of ids, proved
    as `Verity.soundness_at_of_targets` (`Proofs/Properties/Verity/Soundness.lean`); `Verity.Soundness` and
    `Verity.RemoteSoundness` are it at onsite's and remote's (remote's with the two statements on the committed files

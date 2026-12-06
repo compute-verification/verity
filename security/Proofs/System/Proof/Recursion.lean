@@ -4,7 +4,7 @@ public import Definitions.System.Proof.Recursion
 public import Proofs.Model.Argument
 
 /-!
-# Recursion and the ZK server: the proof
+# Recursion and the outer prover: the proof
 
 `ReleaseDeclared` is `Stands` at the sampled audit.
 -/

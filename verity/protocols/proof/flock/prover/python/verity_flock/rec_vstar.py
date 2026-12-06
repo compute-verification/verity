@@ -226,7 +226,7 @@ def query_rounds(public: dict, stream: str, qs: list[int]) -> list[dict]:
 
 @dataclass(frozen=True)
 class Top:
-    """A tree's top as the ZK server committed it: its nodes and their salts (the prover's, ``private.json``) and each node's
+    """A tree's top as the outer prover committed it: its nodes and their salts (the prover's, ``private.json``) and each node's
     ``b || c`` (the challenger's record, public)."""
 
     nodes: tuple[bytes, ...]
@@ -357,8 +357,8 @@ GOAL = "proofs/recursion-vstar-of-record"
 
 def session_twin(inner: Path, circuit: Path | None = None) -> dict:
     """`check_twin` over the inner session directory ``inner`` and, where it has the stacked table R, R's, with the
-    registration ``circuit``'s META binds held to the staged top (`registered`); a ZK server refusal is a refusal. The
-    Python twin of V*'s verdict on the session, for tests only."""
+    registration ``circuit``'s META binds held to the staged top (`registered`); an outer prover refusal is a refusal.
+    The Python twin of V*'s verdict on the session, for tests only."""
     try:
         public, private, proofs = load(Path(inner))
         res = check_twin(public, private, proofs)

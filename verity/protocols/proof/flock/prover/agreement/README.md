@@ -48,7 +48,7 @@ the verifier follows upstream because the paper is silent are listed below.
 | `--zk` sessions: the mask slot, and Δ and regions kept off it | `Flock.Zk` (`shapeOk`, `maskFree`, `SLOT_LOG_MIN`) |
 | plain leaves, a recursive session's inner statement | `Tags.withPlainLeaves`, `Registered.checkDescription` |
 | fail-closed: the forms the soundness proof covers | `Flock.ProvedScope` (`check`, `checkP`, `scopeOkI`, `sampleLaw`, `programHeld`, `programBound`) |
-| the ZK server's contract, frames, coins, `Hello` and session loop | `Flock.ZkServer` and `Flock/ZkServer/` |
+| the outer prover's contract, frames, coins, `Hello` and session loop | `Flock.ZkServer` and `Flock/ZkServer/` |
 
 `verify` fails closed: after every check passes, `Flock.ProvedScope` refuses each statement form, sampling design or setting
 the soundness theorem doesn't cover, with `refused: <why>: a statement form the soundness proof does not cover`, so a
@@ -209,7 +209,7 @@ sample); `unit-cut`, `cut-check`, `qword-program`, `qcall-program`, `input-ids`,
 `partition-object` (the partition and program checks); `net-check`, `region-words`, `typed-expand`, `typed-rows`, `circuit-type` and `layout`
 (statement setup); `archive-put` (the object store); `evaluate`; and `rec-inner`, `rec-statements`, `rec-transcript` and
 `rec-record` (the recursion). The other executables are `flock-zk-server` (`contract`, `frame`, `tap`, `coins`, `hello`,
-`session`, `finish`: the ZK server), `flock-rows`, `flock-witness`, `flock-rec-opening` and
+`session`, `finish`: the outer prover), `flock-rows`, `flock-witness`, `flock-rec-opening` and
 `flock-rec-sparse`.
 
 ## Agreement with upstream
@@ -304,7 +304,7 @@ Each holds one Lean part to its Python or Rust counterpart, or generates inputs 
 | `record_text.py` | `verity_flock.record_text`, loaded by path (`check.AGREEMENT_READS`) |
 | `zk_mutants.py` | `--zk` session mutants |
 | `template_query_agree.py`, `partition_object_agree.py`, `qword_agree.py`, `qword_program_agree.py`, `qcall_agree.py`, `cut_check_agree.py`, `unit_cut_agree.py`, `layout_agree.py`, `circuit_type_agree.py` | each Lean part against its Python counterpart in `verity` |
-| `zk_server_agree.py`, `zk_server_controls.sh`, `zk_server_finish_agree.py`, `zk_server_finish_agree.sh` | the ZK server's contract and session loop against the inner phase's proxy, and each tamper control held to a visible refusal |
+| `zk_server_agree.py`, `zk_server_controls.sh`, `zk_server_finish_agree.py`, `zk_server_finish_agree.sh` | the outer prover's contract and session loop against the inner phase's proxy, and each tamper control held to a visible refusal |
 | `tool.py` | the agreement job's store declaration: `ci-pod.sh` with its settings, the shipped bundle as its input |
 
 `vectors.json` lists the honest sessions, the record-level negatives, the forgeries and the replayable and live sets; the

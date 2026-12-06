@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The proof subprotocol (prove_subprotocol.py) on a CPU machine, on hidden_zk's builds (its job.sh, sourced: Flock's flock-circuit and the
-# Lean verity-verify-proof, cached under $SUBPROTOCOL_CACHE) with the ZK server's Lean frame and the SPOT verifier built in the
+# Lean verity-verify-proof, cached under $SUBPROTOCOL_CACHE) with the outer prover's Lean frame and the SPOT verifier built in the
 # tree. From a clone:
 #   SUBPROTOCOL_CACHE=/workspace/research/cache/pouw-hidden-zk bash benchmarks/one_stage/prove_subprotocol.sh
 #   (a job run from a clone of the tree, 8 CPUs, 32 GB)
@@ -17,7 +17,7 @@
 # kept however the job ends, a timeout or a cancel included.
 set -uo pipefail
 PUBF=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/public_files.py
-# a job written for prove_leg.sh (LEG_*) or before the ZK server's rename sets keys nothing reads: refused by name
+# a job written for prove_leg.sh (LEG_*) or before the outer prover's rename sets keys nothing reads: refused by name
 for o in LEG_FIREWALL:SUBPROTOCOL_ZK_SERVER SUBPROTOCOL_FIREWALL:SUBPROTOCOL_ZK_SERVER \
     LEG_CACHE:SUBPROTOCOL_CACHE LEG_CENSUS:SUBPROTOCOL_CENSUS LEG_DEFS:SUBPROTOCOL_DEFS LEG_KS:SUBPROTOCOL_KS \
     LEG_LOWER_REFUSED:SUBPROTOCOL_LOWER_REFUSED LEG_MEM_GB:SUBPROTOCOL_MEM_GB LEG_N:SUBPROTOCOL_N \

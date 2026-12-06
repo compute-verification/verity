@@ -227,7 +227,7 @@ means = "the training detection protocols: inference_only"
 
 [[tree]]
 path = "verity/protocols/proof/flock/"
-means = "the proof system: its Lean verifier and the ZK server, and its prover"
+means = "the proof system: its Lean verifier and the outer prover, and its prover"
 protocol = true
 
 [[tree]]
@@ -245,7 +245,7 @@ means = "the challenger's program, which the auditor's device runs"
 
 [[tree]]
 path = "verity/protocols/proof/recursion/"
-means = "one proof system's verifier proved in another's proofs, and the ZK server's release side"
+means = "one proof system's verifier proved in another's proofs, and the outer prover's release side"
 protocol = true
 
 [[tree]]

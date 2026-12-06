@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Flock's zero-knowledge session cost on the run's GPU (zk_cost.py): A6's W8A8 coordinates in statements of 1-512 units, sessions
-# by `flock-circuit prove --zk --gpu` with and without the ZK server's send check, the Lean verifier on them, and the fit. Run
+# by `flock-circuit prove --zk --gpu` with and without the outer prover's send check, the Lean verifier on them, and the fit. Run
 # from the verity tree on a GPU node, as a GPU host job (the GPU taken by gpu-lease around the sessions only):
 #   bash benchmarks/one_stage/zk_cost.sh
 #   (a job run from a clone of the tree, on a GPU host, 32 CPUs, 96 GB, up to 240 min)
@@ -13,7 +13,7 @@
 #      whose datasheet peak divides: rtx-pro-6000-server, or h200-sxm-141gb on an H200; the overhead step refuses one whose
 #      arch isn't the run's GPU's)
 #      LEASE_MAX_MIN=30 (one GPU lease a point)
-#      ZK_VERIFY=0 (no Lean verify: the sessions' prices alone, each accepted by its ZK server)
+#      ZK_VERIFY=0 (no Lean verify: the sessions' prices alone, each accepted by its outer prover)
 #      FLOCK_WORK=/workspace/jobs/proof-throughput (the CUDA prover's build and venv, as proof_throughput's job.sh keeps them)
 #      PT_WORK=/workspace/cache/proof-throughput (the Lean verifier's build, as its verify.sh keeps it)
 # Kept in $OUT: the records (stage, prove and verify .jsonl), the fit (fit.json, fit.md, observations.json) and the logs;
@@ -65,7 +65,7 @@ OUT=$O/lean bash benchmarks/proof_throughput/verify.sh BUILD_ONLY=1 PT_WORK="$PT
 wait
 BIN=$(sed -n 's/^BINARY=//p' "$O/build.txt" | tail -1)
 LEAN=$(sed -n 's/.*BUILD_ONLY: \(\S*\) .*/\1/p' "$O/lean/job.log" 2>/dev/null | tail -1)
-# the ZK server's Lean frame (FC_ZK_SERVER=1 spawns it per rep), built in the same package as verity-verify-proof
+# the outer prover's Lean frame (FC_ZK_SERVER=1 spawns it per rep), built in the same package as verity-verify-proof
 export FC_ZK_SERVER_LEAN=${LEAN%/*}/flock-zk-server
 if [ -x "$LEAN" ] && [ ! -x "$FC_ZK_SERVER_LEAN" ]; then
   command -v lake > /dev/null || export PATH="$HOME/.elan/bin:$PATH"

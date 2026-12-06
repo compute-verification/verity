@@ -10,7 +10,7 @@ zero-knowledge proofs of their proof blocks, and the served session's runbook. E
   (`record.py`), as a job whose resources are in the script's header.
 - Every other `.sh` here is a job on a node, its command and resources in its header (`capture_loopback.sh`, on a
   machine where the job may capture). The proving jobs build Flock's `flock-circuit`, the Lean `verity-verify-proof` and the
-  Lean ZK server with `benchmarks/pouw/hidden_zk/job.sh`.
+  Lean outer prover with `benchmarks/pouw/hidden_zk/job.sh`.
 - Every run is published, with its report and outputs, as an Attempt in the evidence store
   (`tools/research/src/research/store/README.md`). Results are read from there, never from this README.
 - The tests: `uv run tools/check/suites.py verity-network-traces` (`.agents/skills/testing/SKILL.md` says where).
@@ -33,7 +33,7 @@ zero-knowledge proofs of their proof blocks, and the served session's runbook. E
   the chain's reads of a relay run, and network attestation's `prover/network_attester_zk.py` reads the relay's bucket rows
   in the proof system.
 - **Proofs in zero knowledge.** Each driver, in network attestation's `prover/`, proves its
-  proof blocks with Flock `prove --zk` behind the Lean ZK server and holds them by the Lean
+  proof blocks with Flock `prove --zk` behind the Lean outer prover and holds them by the Lean
   `verity-verify-proof verify --zk`: `scan_zk.py` (the step-indexed scan), `scan_period.py` (the
   scan's answers held by `NetworkCheck.Period`). `leak_scan.py`, in
   `prover/` too, is the scan of what the verifier received that every one of them runs.

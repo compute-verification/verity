@@ -449,8 +449,8 @@ def test_the_flags_reach_the_audit():
 
 
 def test_behind_the_zk_server_the_checks_run_one_at_a_time_and_a_flag_above_one_says_it_changes_nothing(capsys):
-    """`a5.checks_at_once`: the flag's own number outside the ZK server; one on a proof server, as before; one behind
-    the ZK server, with one printed line where the flag asked for more, and none where it asked for one."""
+    """`a5.checks_at_once`: the flag's own number outside the outer prover; one on a proof server, as before; one behind
+    the outer prover, with one printed line where the flag asked for more, and none where it asked for one."""
     assert a5.checks_at_once(3, False, False) == 3 and a5.checks_at_once(3, True, False) == 1
     assert a5.checks_at_once(1, False, True) == 1 and capsys.readouterr().out == ""
     assert a5.checks_at_once(3, False, True) == 1 and a5.checks_at_once(2, True, True) == 1

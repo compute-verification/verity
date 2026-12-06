@@ -13,7 +13,7 @@
 # WINDOW=served, A5_WINDOW the window it committed before sampling (`serving_rows.readers`); A5_SUBCIRCUIT is the template's input set
 # for the lowering (default rope-head/d64/neox-bf16, the fixture's RoPEHead_v1{D=64}). FLOCK_CHALLENGER=0: each server samples its
 # session's coin tree itself instead of taking it from a challenger of its own.
-# ZK_SERVER=1: every session's prover runs behind the Lean ZK server's send check (a5.py --zk-server, the core protocols'
+# ZK_SERVER=1: every session's prover runs behind the Lean outer prover's send check (a5.py --zk-server, the core protocols'
 #   path); by default each runs `prove --zk` itself, as SPOT[Flock]'s proof server does (Figure 1's dev arm).
 # Kept in $OUT: a5's records and logs, the public files, the session (its proofs and record), each challenger's record and
 # audit, the binaries' sha256 and the circuit's pin; never a prover's file (inst-*, m*-private.bin, v*-private.bin: the rows

@@ -17,8 +17,8 @@ Code:
   with its own `profile` and domain tags. It has two statements, the circuit statement and the templated one; the typed
   statement has no wide form, and `--wide-leaf` refuses it. A table of 2^32 to 2^35 bits commits level 0 as `2^(m − 25)` lanes, 2^19 leaves at
   every size, and the levels after it are `m = 31`'s; a smaller table keeps fast100's parameters. The patch adds the four
-  Ligerito configs to upstream, Fast100's own derivation at that `initial_k`, selected by `log_batch_size`. Behind the ZK
-  server the Lean session loop is set up under the statement's wide name (`verity/flock-circuit+wide-leaf` or
+  Ligerito configs to upstream, Fast100's own derivation at that `initial_k`, selected by `log_batch_size`. Behind the outer
+  prover the Lean session loop is set up under the statement's wide name (`verity/flock-circuit+wide-leaf` or
   `verity/flock-circuit/tmpl+wide-leaf`, `wide_leaf::lean_statement`); an `FC_ZK_SERVER_STATEMENT` naming any other, and a
   seed-injection build, which has no wide name, are refused before the loop starts. The Lean verifier takes a wide
   statement only under `--zk` and outside a recursive session, so a plain `--wide-leaf` session is accepted by the Rust
@@ -105,9 +105,9 @@ the zerocheck label and the opening's label. Level 0 is masked between `verity-f
 **Randomness.** Everything comes from `ProverRng`, and in a proving build every sample is the OS's own bytes (`getrandom`),
 read where it is sampled. `f128s(stream, index, n)` reads `16n` fresh bytes, whatever its
 address, so each value below is sampled once and kept where it is used again: level 0's hiding for the table's session (the
-device's commit and the ZK server's recheck take the same), each rep's pads in the rep's state, and each block's mask words
-with the table's witness. Under the outer ZK server (§10.4) Lean reads all of them from the OS: each rep's frame in the
-Lean session loop samples the rep's `h`, `mu`, `pad_h`, `pad_mu`, `τ`'s salt and the pads tree's salts
+device's commit and the outer prover's recheck take the same), each rep's pads in the rep's state, and each block's mask words
+with the table's witness. Under the outer outer prover (§10.4) Lean reads all of them from the OS: each rep's frame in
+the Lean session loop samples the rep's `h`, `mu`, `pad_h`, `pad_mu`, `τ`'s salt and the pads tree's salts
 (`Flock.ZkServer.Frame.Draws`, in the layout below with the same two products) and keeps them, the prover getting only the
 pads tree's root; the loop samples each table's mask-slot words, which it writes into the witness it commits, and the
 table's level-0 hiding and salts, which the prover takes in place of its own (§10.2); the Lean finish samples each rep's
@@ -148,7 +148,7 @@ of `Σ m_i X^i`. The code is evaluated at the `N = 8 · next_pow2(L_h)` points `
 gives RoPE `N = 4096`. There are two rows, `C(h ‖ pad_h)` and `C(mu ‖ pad_mu)`. Leaf `j` is the `hm96-sha512/v1` leaf of
 `x = SHA-512(bytes(C_h[j]) ‖ bytes(C_mu[j]))`. Its salt is leaf `j` of a fresh tree from the proof's `LeafSalts`: 192
 bytes read from the OS (`getrandom`), as every leaf salt is. The tree's id comes from `next_id()`, so it is never 0 and never
-reused. Nodes are `SHA-512(left ‖ right)`. The 64-byte root is the item after `verity-flock-zk-pads-v0`. Under the ZK server
+reused. Nodes are `SHA-512(left ‖ right)`. The 64-byte root is the item after `verity-flock-zk-pads-v0`. Under the outer prover
 the rep's Lean frame samples the leaf salts and computes the root itself (`Flock.ZkServer.Frame.padsRoot`), and the prover's
 tree over the frame's samples must have that root.
 
@@ -329,7 +329,7 @@ is the minimum.
   leftover-hash-lemma argument over the Hankel family, which uses no property of SHA-512). Caps, paths and roots are
   functions of the leaves, so they inherit the bound. It needs:
   - uniform, independent salts, never reused: every leaf's 192 bytes are read from the OS (`getrandom`), each tree's once
-    (`LeafSalts`: level 0's are kept for the session, and a tree whose salts the ZK server's Lean finish sampled is kept until the device's tree takes them), and
+    (`LeafSalts`: level 0's are kept for the session, and a tree whose salts the outer prover's Lean finish sampled is kept until the device's tree takes them), and
     `next_id()` is never 0 and never repeats (level 0 is the one tree both reps share, each leaf salted once); the pads
     trees and τ's commitment have their own salts;
   - the pinned key outside the `2^-64` fraction of bad keys: the common-reference-string step under `hash-derived-key`.
@@ -430,7 +430,7 @@ degenerate coins as they open (the Claim above).
   sampled here would give; a refused, broken or bad opening ends the challenger's session, and no coin is flipped again.
 - Every answer is the round's `n` coins, `T_n`, the salt and the path (`Spec::opening_words(n)`), so an opening reveals only
   the coins the round uses. The prover checks every opening against the root before it uses a coin (`coin_tree::Checked`,
-  or under the ZK server the Lean session loop, §10.4) and stops at one that does not open, before it answers anything that
+  or under the outer prover the Lean session loop, §10.4) and stops at one that does not open, before it answers anything that
   depends on it.
 - This replaces Flock's circuit prover's step 0 (a seed commitment with derived streams): no PRF. The prover's refusals (`β = 0`, the mask
   rank, dependent `ρ`, an outer coin `r_j = 1`) stay functions of committed coins.
@@ -522,44 +522,44 @@ barrier is accepted by the verifier and caught by the order check), `zk_tables_s
 simulates and replays every table's streams in the prover's order. `zk_rewind_stats.py` tests each table's proofs and
 relations as their own classes, and fails any value that table j shares with table 0 in every view (`across_tables`).
 
-## 10. The ZK server's send check: nothing leaves the GPU that the ZK server did not fix
+## 10. The outer prover's send check: nothing leaves the GPU that the outer prover did not fix
 
-In a recursive session the developer runs a **ZK server** it trusts between its workers, which nobody trusts, and the
+In a recursive session the developer runs a **outer prover** it trusts between its workers, which nobody trusts, and the
 auditor (the challenger and the verifier). The workers may run any kernel; the question is what they can make leave. A
-**free choice** is any bit a worker can vary that reaches the auditor, or the proof bytes, without the ZK server having either
+**free choice** is any bit a worker can vary that reaches the auditor, or the proof bytes, without the outer prover having either
 computed it itself or held it to a relation that leaves the worker nothing to choose. The send check is the rule, per
-message kind, by which the ZK server removes every free choice.
+message kind, by which the outer prover removes every free choice.
 
 Where the boundary runs:
 - **Inner phase** (`rec/inner-transcript/v1`, ZK off): the whole circuit prover is the worker, and `verity_flock.rec_live`'s
-  proxy is the ZK server, its send check Lean's `flock-zk-server live` (`rec_live --lean`). The challenger receives only the
+  proxy is the outer prover, its send check Lean's `flock-zk-server live` (`rec_live --lean`). The challenger receives only the
   public schedule and salted hashes (§10.3).
 - **Outer phase** (`flock-circuit prove --zk --gpu`): the device (`flock_cuda_prove_circuit`) is the worker; the host side
-  of `flock-circuit` (the masking challenger, the live stream, the send check, and the session's Lean finish it relays) is the ZK server. The
-  device reaches the ZK server through three channels: each round's frames (`rounds(content, n)`, at its squeeze), the
-  level-0 root (`hook(root)`, at the session's `Commit`), and the returned `(R1csProofLigerito, Commitment)`. The ZK server
-  checks all three. The device holds the witness, the level-0 hiding (`Level0Zk`: padding and extra lanes) and the salts of
-  the trees it builds (level 0's and levels 1+'s, which the host hands it tree by tree), but never the pads `h`, `mu`, their
-  padding, the pads tree's salts or the inner proof's randomness, which the rep's Lean frame samples and keeps (§10.4:
-  neither the device nor `flock-circuit`'s host side receives them). Holding the salts it does fixes nothing it sends:
-  every hiding leaf and path that leaves is the recheck's or a recomputed tree's (§10.1), and the pads tree is the ZK
-  server's own.
+  of `flock-circuit` (the masking challenger, the live stream, the send check, and the session's Lean finish it relays) is the outer prover. The
+  device reaches the outer prover through three channels: each round's frames (`rounds(content, n)`, at its squeeze),
+  the level-0 root (`hook(root)`, at the session's `Commit`), and the returned `(R1csProofLigerito, Commitment)`. The
+  outer prover checks all three. The device holds the witness, the level-0 hiding (`Level0Zk`: padding and extra lanes)
+  and the salts of the trees it builds (level 0's and levels 1+'s, which the host hands it tree by tree), but never the
+  pads `h`, `mu`, their padding, the pads tree's salts or the inner proof's randomness, which the rep's Lean frame
+  samples and keeps (§10.4: neither the device nor `flock-circuit`'s host side receives them). Holding the salts it does
+  fixes nothing it sends: every hiding leaf and path that leaves is the recheck's or a recomputed tree's (§10.1), and
+  the pads tree is the outer prover's own.
 
 ### 10.1 The rule, outer phase (one rep, in §1's order)
 
-Five kinds of answer: **constant** (the ZK server holds the only allowed value), **recomputed** (the ZK server computes the value
-from the host witness, its own randomness and the coins, and refuses any other), **masked** (the ZK server adds a pad the device
-never sees), **the ZK server's own** (the device never touches it), and **relation** (a check that fixes nothing by itself,
+Five kinds of answer: **constant** (the outer prover holds the only allowed value), **recomputed** (the outer prover computes the value
+from the host witness, its own randomness and the coins, and refuses any other), **masked** (the outer prover adds a pad the device
+never sees), **the outer prover's own** (the device never touches it), and **relation** (a check that fixes nothing by itself,
 kept as an early tripwire).
 
 | item (§1) | rule | why the device has no free choice |
 |---|---|---|
-| the frame skeleton: domain, every label, each item's op, kind and length, every round's coin count | constant | a function of the statement's shape; the ZK server refuses any other label or item |
-| statement digest (`bind_statement`) | constant | the digest of the statement the ZK server loaded |
+| the frame skeleton: domain, every label, each item's op, kind and length, every round's coin count | constant | a function of the statement's shape; the outer prover refuses any other label or item |
+| statement digest (`bind_statement`) | constant | the digest of the statement the outer prover loaded |
 | witness cap: `Commit`'s root, `bind_statement`'s cap, Ligerito level 0's `bytes cap` | recomputed | the level-0 recheck (§10.2): the Lean verifier's commitment of the host witness under the session's level-0 salts and hiding |
-| pads label and root | the ZK server's own | the Lean frame samples the pads and the pads tree's salts, computes the root, and inserts both after the zerocheck's label; only the root reaches the prover |
+| pads label and root | the outer prover's own | the Lean frame samples the pads and the pads tree's salts, computes the root, and inserts both after the zerocheck's label; only the root reaches the prover |
 | masked algebraic values: `round1_ab'`, `round1_c'`, `G_j`, `final_a'`, `final_b'`, `q_j`, `z_partial'` | masked | the wire carries `v + h` with `h` uniform and the Lean frame's alone, so it is uniform whatever `v` is, and a worker, which never holds `h`, cannot pick what leaves. `v` enters the view only through §4's rows, which the Lean finish evaluates on the pads at the rep's end; a `v` that breaks a row stops the session at its `Finish` |
-| `final_c'` | the ZK server's own | the inner proof sends it, from the host |
+| `final_c'` | the outer prover's own | the inner proof sends it, from the host |
 | `s_hat_v` of the masked claims (ab, c) | recomputed | `Σ_x eq(p_w, x) z[128x + v]` over the host witness (§6), whose mask slot holds the words the Lean session loop sampled and wrote into it (§10.2), so no worker picks the words that hide it; the claim points are coins |
 | `s_hat_v` of the region claims | recomputed | `Stmt::region_s_hat_v`, from public data |
 | Ligerito's `target` | recomputed | a function of the `s_hat_v` and the opening's coins (`r''`, `γ`) |
@@ -568,10 +568,10 @@ kept as an early tripwire).
 | `T'^r` | recomputed | `T'^r = ⟨w^r, y_1'^r⟩ = ⟨w^r, y_1^r⟩ + ρ^r_0 e^r_0 + ρ^r_1 e^r_1` with the honest `e^r = ⟨w^r, R^r⟩`: `w^r` from the coins and claims, `y_1^r` the fold of the host witness's lanes, `R^r` the host's extra lanes. The lane-phase relation alone (`claim_k + ρe + T'`, on the device's unmasked values) does not fix it: a device that shifts `e` by `δ` and `T'` by `ρδ` keeps the relation and sends 256 bits of its choice |
 | `ybar^r` | recomputed | `zk::ybar` from the session's level-0 padding (host), `w^r` and `ρ^r` |
 | levels 1+: the code-switch message, every cap, OOD value, sumcheck message and nonce | recomputed | functions of `y_1'^r`, the coins and the salts the host expands for trees `1..R` |
-| the inner proof: `[ρ, σ]`, `τ`'s commitment, `Y`, its openings | the ZK server's own | `[ρ, σ]` and `Y`: the rep's Lean frame computes them from its samples and the coins and refuses an inner round that is not them (`innerOwn`); the rest the rep's proof file, which the Lean finish computes (§10.4), from the pads on the host, over §4's rows replayed from the passed values with the lincheck's comb the ZK server folds itself: a device's comb would choose the rows the inner proof proves, so the ZK server drops it (the outer proof never carries it; the verifier folds its own) |
-| the proof bytes | recomputed | every transcript field equals what the ZK server passed; level 0's rows and paths are the recheck tree's at the queries the coins fix; levels 1+'s are the recomputed trees' |
+| the inner proof: `[ρ, σ]`, `τ`'s commitment, `Y`, its openings | the outer prover's own | `[ρ, σ]` and `Y`: the rep's Lean frame computes them from its samples and the coins and refuses an inner round that is not them (`innerOwn`); the rest the rep's proof file, which the Lean finish computes (§10.4), from the pads on the host, over §4's rows replayed from the passed values with the lincheck's comb the outer prover folds itself: a device's comb would choose the rows the inner proof proves, so the outer prover drops it (the outer proof never carries it; the verifier folds its own) |
+| the proof bytes | recomputed | every transcript field equals what the outer prover passed; level 0's rows and paths are the recheck tree's at the queries the coins fix; levels 1+'s are the recomputed trees' |
 
-So the rule is: **the ZK server masks the algebraic phase and level 0's lane rounds, and recomputes the polynomial
+So the rule is: **the outer prover masks the algebraic phase and level 0's lane rounds, and recomputes the polynomial
 commitment's outputs** (the level-0 commitment, the opening's `s_hat_v` and `target`, and everything from `T'` on), and
 folds the lincheck's comb for its own relation check, as the verifier does. It does not recompute the zerocheck or the
 lincheck, the bulk of the device's arithmetic. What it recomputes is a CPU Ligerito: the commitment over the whole
@@ -588,24 +588,24 @@ sends the device's round there.
 
 **A refusal stops the session at its `Finish`, never before.** When a check fails mid-session (a round off the statement's
 in its place, the device's level-0 root, the end check on the returned proof, a row that fails on the pads), the
-ZK server keeps the reason and keeps releasing the statement's schedule in the device's place, and nothing of the refused
+outer prover keeps the reason and keeps releasing the statement's schedule in the device's place, and nothing of the refused
 item leaves:
 - in the algebraic phase, the statement's next round with every value `0`, which leaves masked as its pads alone
   (`Flock.ZkServer.Frame` zeroes every algebraic value of a stopped rep, whatever round it is given);
-- in the opening, the loop's own opening round, the ZK server's computation (an honest device's round);
+- in the opening, the loop's own opening round, the outer prover's computation (an honest device's round);
 - at `Commit`, the recheck's root;
-- for the returned proof, the ZK server's own (the passed values and the Lean finish's opening, as on any rep), and the inner
+- for the returned proof, the outer prover's own (the passed values and the Lean finish's opening, as on any rep), and the inner
   proof speaks on schedule without its self-check (§5), as masking's simulator's does.
 
 A device that sends more rounds than the statement has gets coins back and nothing leaves; one that returns early has the
-rest of the schedule released by the ZK server itself. A failed rep's rounds from its failure on reach the loop as no
+rest of the schedule released by the outer prover itself. A failed rep's rounds from its failure on reach the loop as no
 device round (the place's squeeze alone), and every rep of the session stops at its first failure: from then on the
 loop hands no rep's frame a device round, whatever the device sent (`Flock.ZkServer.Frames.Sessions.stopped`), so each
 frame fails each of its rounds, releasing the statement's round in its place. Then the session's `Finish` goes
 without its proofs, and the auditor
 sees the stop there. What leaves before `Finish` has the form and the distribution of an honest session's, wherever the
 check failed: under pads `h + v` a stopped rep releases byte for byte what the honest rep with values `v` releases under `h`
-(`tests/test_zk_server_frame.py`). So a stop the ZK server makes reveals one bit a session (stop at `Finish` or not), and
+(`tests/test_zk_server_frame.py`). So a stop the outer prover makes reveals one bit a session (stop at `Finish` or not), and
 `log₂ Σ_{i≤b} C(m, i)` bits over `m` sessions with at most `b` stopped (the claims' `ZkServer.zk_deferred` and
 `stream_leak_deferred`). Where the release ends is the prover's choice, though: the Lean loop
 (`Flock.ZkServer.Session.relay`) ends it where the prover closes its connection or sends a frame the loop can't read, and
@@ -613,29 +613,30 @@ closes the auditor's connection there, so the auditor sees how many of the sessi
 also leaks its end position: a session of `M` messages has up to `M + 1` stops beside its finish, `log₂(M + 2)` bits rather
 than one. It is counted by position: a recursive session's stops number `1 + Σ_p (M_p + 1)`, and the bound that holds at a prover
 that cuts is §10.5's (its table's first row a recursive session, and its bound over a stream); no guarantee of the lock
-states that count. A ZK server that refuses is evidence against its rack. It
+states that count. An outer prover that refuses is evidence against its rack. It
 never stops serving for good after failed sessions: a worker chooses its sessions' verdicts, so the leak is bounded per
 outcome of each session, and is not capped over a monitoring period (`Flock.Guarantees.SessionLoopZKAnyDeployed`).
 
 What the deferral costs: a bad worker is caught only at its session's `Finish`, one session's latency later than at its
-first bad message, and the rest of a doomed session's device and ZK server work is spent for nothing (the ZK server's share
+first bad message, and the rest of a doomed session's device and outer prover work is spent for nothing (the outer prover's share
 is the Lean finish's opening and inner proof, which it runs on every session anyway). Timing (when a message leaves) is not in
 this rule; the network attester covers it.
 
 **A worker that fails is a failed check like any other.** The device runs on a thread of its own (`zk_server::run_worker`),
-and the ZK server serves its rounds and its `Commit` on the session's thread, so where a rep ends never depends on its worker.
+and the outer prover serves its rounds and its `Commit` on the session's thread, so where a rep ends never depends on its worker.
 Each way the worker can fail fails the rep (`ZK-SERVER-REFUSED: the device failed: …`):
 - an error it returns (a nonzero return code, its return code 240's claim of degenerate coins among them);
 - output that does not decode;
 - a panic;
-- silence past the ZK server's deadline (`FC_ZK_SERVER_DEADLINE_S` seconds between two of its asks, an hour by default).
+- silence past the outer prover's deadline (`FC_ZK_SERVER_DEADLINE_S` seconds between two of its asks, an hour by
+  default).
 
-The ZK server then releases the rest of the schedule itself, takes the `Commit` with the recheck's root if the worker never
-reached it, and stops at `Finish`. A worker the ZK server gave up may still run, but nothing it asks later is answered. A tree
+The outer prover then releases the rest of the schedule itself, takes the `Commit` with the recheck's root if the worker never
+reached it, and stops at `Finish`. A worker the outer prover gave up may still run, but nothing it asks later is answered. A tree
 the device samples at another size than the Lean finish's gets salts of its own (`LeafSalts` keeps the finish's salts by tree
 id and size), so its opening fails the check, and nothing panics.
 
-The stops the coins decide are the ZK server's own, taken from the public coins and never from the worker:
+The stops the coins decide are the outer prover's own, taken from the public coins and never from the worker:
 - a zerocheck outer coin 1: the rep's Lean frame, from the coins the stream answered (`Flock.ZkServer.Frame.Masker.answer`);
 - the mask slot's rank at the opening: the Lean frame, over the claim points it computes from the table's coins
   (`claimPoints`, `maskRank`);
@@ -643,10 +644,10 @@ The stops the coins decide are the ZK server's own, taken from the public coins 
   masked value (`rhoCoins`, `Flock.Zk.rhoIndependent`), and level 0 closes only after all four;
 - β = 0 in the inner proof: the Lean frame, at the inner proof's third round (`innerCoins`). The inner proof's four rounds
   leave through the rep's Lean frame, unmasked, in the form it fixes (`innerOwn`): `[ρ, σ]` and `Y` are the frame's own,
-  from its samples and the coins, and of the other two rounds only `final_c'` and `τ`'s commitment are the ZK server's. The
+  from its samples and the coins, and of the other two rounds only `final_c'` and `τ`'s commitment are the outer prover's. The
   frame's `finish` comes after them.
 
-Rust's own versions of the first two (`Masking::refuse_outer`, `mask_rank_ok`) still run under the ZK server, as
+Rust's own versions of the first two (`Masking::refuse_outer`, `mask_rank_ok`) still run under the outer prover, as
 cross-checks that record instead of stopping (`Masking::defer`); the last two are also the Lean finish's, whose opening and
 inner proof read the same coins after the frame. A rep any of them refuses where the Lean frame went on is refused
 (`ZK-SERVER-REFUSED: Rust's masking refused the rep …`, `the Lean finish's opening refused the rep's coins …`) or, at the
@@ -660,12 +661,12 @@ after both reps' Lean frames answer `ok` at their `finish`, and the proofs a pro
 
 ### 10.2 The level-0 recheck
 
-Before the session's `Commit` the ZK server recomputes the level-0 commitment itself, from the host witness
-(`FC_HOST_WITNESS=1`: the ZK server assembles the witness on the host and uploads it whole, so the witness the recheck
-commits is its own; the assembly is counted in the session's prove time, as the device's witness kernel is without it),
-the table's level-0 hiding and its level-0 salts. The root of record is the Lean verifier's (`Flock.ZkServer.Link`'s
-commitment), the Lean session loop's, below. Rust commits
-nothing of level 0 under the ZK server: the Lean finish keeps the table's tree for the reps' openings (§10.4). A root that is
+Before the session's `Commit` the outer prover recomputes the level-0 commitment itself, from the host witness
+(`FC_HOST_WITNESS=1`: the outer prover assembles the witness on the host and uploads it whole, so the witness the
+recheck commits is its own; the assembly is counted in the session's prove time, as the device's witness kernel is
+without it), the table's level-0 hiding and its level-0 salts. The root of record is the Lean verifier's
+(`Flock.ZkServer.Link`'s commitment), the Lean session loop's, below. Rust commits
+nothing of level 0 under the outer prover: the Lean finish keeps the table's tree for the reps' openings (§10.4). A root that is
 not whole digests is refused before anything of the table leaves (`ZK-SERVER-REFUSED: level-0 recheck`). When the device's
 root differs, the recheck's root leaves in the `Commit` and the session stops at its `Finish` (`ZK-SERVER-REFUSED: level-0
 root`, §10.1). Its cost is reported per statement as `ZK_SERVER` lines (`t.zk_server_recheck` wall seconds and
@@ -687,11 +688,11 @@ into its own witness's mask slot (`z`, `a` and `b`, whose circuit is the identit
 commits the codeword the loop did; the loop's root is the root of record. A worker that keeps words of its own in the slot
 commits another codeword, and the session stops at its `Finish` (`zk_worker_level0`'s `own-mask`).
 
-**The value commitments' salts are the ZK server's.** A statement's hm96 trees that commit a value (its public file's
-`frame_v3` roots under a hiding commitment's schema, but a row's at known content, below) are committed by the ZK
-server's value service (`core-zk-server values --state DIR --salt-key FILE`,
-`Flock.ZkServer.Values` on the ZK server's record in `DIR`), which holds the server's 64-byte salt key `k` and derives
-each leaf's salt from it: leaf `i` of
+**The value commitments' salts are the outer prover's.** A statement's hm96 trees that commit a value (its public file's
+`frame_v3` roots under a hiding commitment's schema, but a row's at known content, below) are committed by the outer
+prover's value service (`core-zk-server values --state DIR --salt-key FILE`,
+`Flock.ZkServer.Values` on the outer prover's record in `DIR`), which holds the server's 64-byte salt key `k` and
+derives each leaf's salt from it: leaf `i` of
 table `j` of the commit session `s` takes `y = SHA-512(k ‖ L ‖ s ‖ be32 j ‖ be64 i ‖ ctr)` for `ctr` 0, 1 and 2
 (`Salts.saltOf`, `L` the SHA-512 of `verity/zk-server/value-salt/v1\0`). The serving stack sends each row's unsalted
 64-byte digest and nothing else (`commit J D₀ N₀ S₀ …`, its body the digests, table-major; a body of any other length, a
@@ -703,8 +704,8 @@ root ‖ tag`) and the rows (each `be32 t ‖ be64 i`), every tag checked (`salt
 file's (`flock-circuit --salt-refs REFS`, the service's address in `FC_ZK_SERVER_VALUES`).
 
 The stack registers one commit session of the service's current epoch, the sessions it opened since its last
-registration (`register S`, `Salts.Epoch`). The service numbers the registration on the ZK server's record, the next of
-0, 1, 2, … with no gap, and appends its record there whole in the step that numbers it (a `register` event, under
+registration (`register S`, `Salts.Epoch`). The service numbers the registration on the outer prover's record, the next
+of 0, 1, 2, … with no gap, and appends its record there whole in the step that numbers it (a `register` event, under
 `record.lock`: `Core.ZkServer.register`). The record is `be64 n ‖ be64 m ‖ be32 T ‖` the session's `T` table refs `‖` a
 record tag, SHA-512 under `k` of `n`, `m` and the table refs (`Salts.recordOf`), and the service answers it (`ok M LEN`,
 then the record). It then opens a new epoch: a session registers once, and only in the epoch that opened it, and a
@@ -723,7 +724,7 @@ sample, so the service commits it apart (`interior J D₀ N₀ S₀ …`, the co
 `s`, each leaf's 192-byte salt and the session's own 64-byte key `ks`, and holds the salts and `ks` by session while it
 runs, answering the salts to `salts` with an interior table's tag checked under its session's `ks`; a service started
 again holds none. The tables' tags and the registration's record tag are under `ks`. At `register S` the service writes
-`ks` on the registration's `register` event in the ZK server's record (`key`), with `ks`'s tag: SHA-512 under `k` of
+`ks` on the registration's `register` event in the outer prover's record (`key`), with `ks`'s tag: SHA-512 under `k` of
 `ks` and the record (`key_tag`, `Salts.keyTagOf`, its label the SHA-512 of
 `verity/zk-server/interior-key-tag/v1\0`). The release side checks the record tag under `ks` only where `ks` is 64 bytes,
 so the tagged message splits into key and record one way, and that tag is the server's
@@ -734,8 +735,8 @@ registration is numbered, appended and admitted as any other.
 **Who reads an interior session's key.** `ks` and its tag are witness, never public. The tag is a MAC under `k`:
 released, it would put bytes that depend on `k` in the auditor's view, which sampling `ks` from the OS keeps out of it.
 `ks` is the key of the session's tags: whoever holds it can forge table refs the service takes as that session's. So
-both live only on the ZK server's record, `record.jsonl` in its state directory. Only the ZK server's own OS user reads
-that record: the value service and the session loop, and the tools the ZK server runs as that user
+both live only on the outer prover's record, `record.jsonl` in its state directory. Only the outer prover's own OS user
+reads that record: the value service and the session loop, and the tools the outer prover runs as that user
 (`verity_flock.zk_server`). `core-zk-server values` makes the state directory that user's alone (mode 0700) before it
 serves, and serves nothing where it can't. No process sends the record to the auditor (§10.5). Of an interior
 registration the auditor may hold the registration's record, its roots and its tags under `ks`, and never `ks` or its
@@ -778,8 +779,8 @@ stop. So a session that passes holds exactly the listed trees as known content, 
 trees pass so nor a bit of them.
 
 The list is the verifier's word only where the answer to `Register` is the auditor's. That holds under two things the
-texts state of the deployment. The first is that the ZK server is the only exit: nothing of the workers', which run
-the serving stack, reaches the verifier except in the ZK server's release (the reference deployment's element of that
+texts state of the deployment. The first is that the outer prover is the only exit: nothing of the workers', which run
+the serving stack, reaches the verifier except in the outer prover's release (the reference deployment's element of that
 name in `verity/protocols/proof/recursion/verifier/zk_server/README.md`, which says none of its elements is in place yet, and
 ARCHITECTURE.md's "The reference deployment"). The second is the salt key's limit: the release side checks a
 statement's value commitments only where it is given the key, and nothing yet requires the key of a deployment's loop
@@ -789,33 +790,33 @@ proves it, and no named assumption carries it. This rule is the first text to re
 own: elsewhere it is the shape of the auditor's view in the zero-knowledge guarantees, as that README says.
 
 Three limits. Without `--salt-key` the loop checks no statement's value commitments and admits no registration: nothing
-yet requires the key of a deployment's loop. The ZK server numbers one sequence of registrations for all its
+yet requires the key of a deployment's loop. The outer prover numbers one sequence of registrations for all its
 streams: a skip counts on the stream of the statement that passed it over. And the epoch is the service's process's: a
 service started again opens a new epoch, in which the session of the one it cut short never registers, so each restart
-of the service mid-epoch, the ZK server's own act (`zk-server-own-user`), gives a stack one more session for that
+of the service mid-epoch, the outer prover's own act (`zk-server-own-user`), gives a stack one more session for that
 registration.
 
 The tags, the record tags and the count mean what they say only while nothing the stack runs reads the key, the epoch or
 the record: the key file is created its owner's alone, the state directory is made so, and the service and the loop run
-under the ZK server's own OS user, which no worker and no serving stack shares (`zk-server-own-user`,
+under the outer prover's own OS user, which no worker and no serving stack shares (`zk-server-own-user`,
 `Verity.Assumptions.ZkServerOwnUser`; the selftest runs them all under one).
 
 ### 10.3 The rule, inner phase (`rec_live`)
 
 | item | rule | why the circuit prover has no free choice |
 |---|---|---|
-| `Hello` | constant | the ZK server compares the prover's, Σ aside, with the pinned schedule's as canonical JSON (`rec_live.canonical`: sorted keys, no spaces, so `2` and `2.0` differ) and forwards the schedule's own, never the prover's text or object |
+| `Hello` | constant | the outer prover compares the prover's, Σ aside, with the pinned schedule's as canonical JSON (`rec_live.canonical`: sorted keys, no spaces, so `2` and `2.0` differ) and forwards the schedule's own, never the prover's text or object |
 | `Commit`'s level-0 roots | salted | each 64-byte node of each root reaches the challenger as a registered row's `b ‖ c` (`rec_live.top_rows`: its 32 u16 words, then 32 zero words; `hm96-sha512/row/v1`) under its own fresh 192-byte salt; the roots and salts stay in `private.json` |
-| `Commit`'s tables and their order | constant | the pinned schedule's `roots`, each with its node count, in the schedule's order (their names, sorted: `Flock.ZkServer.Schedule.tables`); the ZK server refuses any other order, so the order carries nothing of the prover's |
+| `Commit`'s tables and their order | constant | the pinned schedule's `roots`, each with its node count, in the schedule's order (their names, sorted: `Flock.ZkServer.Schedule.tables`); the outer prover refuses any other order, so the order carries nothing of the prover's |
 | a round's caps (its `BYTES` frames that commit a tree) | salted, or counted | a fresh top as the roots, one fresh salt per node; a copy of a level-0 top committed at `Commit` (the rep's binding round's cap, which must be `root_B`, and Ligerito's first absorb) is counted (`level0`), never committed again. Copies are by position, never by value: the round's first `level0` caps, as the schedule names them, must each be its table's top committed at `Commit`, and every other cap is a fresh top, whatever its value (`Flock.ZkServer.copiesOf`) |
 | a round's free message | salted | `c_k`, its one row committed under a fresh salt (as before) |
-| `Register` | constant | the ZK server answers it itself with the verifier's sample, every proof block of the population (`rec_live --draw FILE`, `rec_live.full_draw`: the stratified sampling design at `K = N`, so each stratum's `k` is its size), and the record holds that sample as `unit_draw` from the session's start; `verify --stratified N --program --partition` derives the same sample and refuses any other |
+| `Register` | constant | the outer prover answers it itself with the verifier's sample, every proof block of the population (`rec_live --draw FILE`, `rec_live.full_draw`: the stratified sampling design at `K = N`, so each stratum's `k` is its size), and the record holds that sample as `unit_draw` from the session's start; `verify --stratified N --program --partition` derives the same sample and refuses any other |
 | statement digest, labels, domain, nonces | dropped | public constants or functions of the hidden statement; never forwarded |
-| `Link`'s `y` | constant `0` | the schedule fixes its length (`link.y` elements of 16 bytes); the ZK server refuses any other byte length, and any nonzero byte |
-| the order of `Hello`, `Commit`, `Link` and `Finish` | constant | the ZK server itself refuses a `Commit` before `Hello` or after the first, a `Link` before `Commit` or after the first, and a `Finish` before the schedule's last round (counted from its own streams, never by reading the challenger), each before any call on the challenger: a request out of its place reaches the challenger as a plain stop at the same point |
-| stream names, `Open`'s parent and position, each round's coin count, its fresh tops' node counts (`tops`), its copies of a level-0 top (`level0`) and its message rows (`commits`: one, or none for a round without a free message) | constant | the pinned schedule's; the ZK server refuses any other. The challenger's record lists the streams by name, as the schedule does, never in the order the prover opened them. An `Open` may come any time before its stream's first round, so the ZK server keeps it and opens the stream at the challenger just before that round: neither the challenger's calls nor its record show whether or when the `Open` came, and a stream is listed from its first round |
+| `Link`'s `y` | constant `0` | the schedule fixes its length (`link.y` elements of 16 bytes); the outer prover refuses any other byte length, and any nonzero byte |
+| the order of `Hello`, `Commit`, `Link` and `Finish` | constant | the outer prover itself refuses a `Commit` before `Hello` or after the first, a `Link` before `Commit` or after the first, and a `Finish` before the schedule's last round (counted from its own streams, never by reading the challenger), each before any call on the challenger: a request out of its place reaches the challenger as a plain stop at the same point |
+| stream names, `Open`'s parent and position, each round's coin count, its fresh tops' node counts (`tops`), its copies of a level-0 top (`level0`) and its message rows (`commits`: one, or none for a round without a free message) | constant | the pinned schedule's; the outer prover refuses any other. The challenger's record lists the streams by name, as the schedule does, never in the order the prover opened them. An `Open` may come any time before its stream's first round, so the outer prover keeps it and opens the stream at the challenger just before that round: neither the challenger's calls nor its record show whether or when the `Open` came, and a stream is listed from its first round |
 | how the session ends | `finish` or `stop` | every session served is written and counted toward `--sessions`, with `end` `finish` or `stop` (a refusal, or a session that ends without `Finish`: closed, reset or cut inside a frame), never why |
-| a request the ZK server cannot read, or the ZK server's own fault | refusal | any exception while handling a request stops the session (`ZK-SERVER-REFUSED: a request the ZK server cannot read (…)`), never the ZK server |
+| a request the outer prover cannot read, or the outer prover's own fault | refusal | any exception while handling a request stops the session (`ZK-SERVER-REFUSED: a request the ZK server cannot read (…)`), never the outer prover |
 
 The schedule is `rec_live --schedule FILE`, and the proxy refuses to serve without one. `rec_live --schedule-for STATEMENT`
 derives it before any session from `flock-circuit statement`'s record of the public file alone (`schedule_for`: `dense_m`,
@@ -834,16 +835,16 @@ received, `end: "stop"`) is written.
 A salted node's opening (node and salt) is the prover's. V*'s inputs (`rec_vstar.tops`) read the clear tops from
 `private.json` and refuse `ZK-SERVER-REFUSED: tree top` when one does not open its commit string in `public.json`, or when the
 record's tops are not salted. The outer circuit climbs to the committed tops: `rec_outer` registers each level's tops
-(`TopValue`) under the ZK server's very salts, and the verifier builds its entry from the recorded `b ‖ c` alone. A node is
+(`TopValue`) under the outer prover's very salts, and the verifier builds its entry from the recorded `b ‖ c` alone. A node is
 committed as a registered row is, so climbing costs `RecOpen` no hashing of its own: the verifier
-builds a registered value from the challenger's `b ‖ c` (one row a node, under the ZK server's salts), and each opening's
-`out` reads the row of the node it climbs to. The ZK server pays one SHA-512 a node more than for a bare node (the row
-digest).
+builds a registered value from the challenger's `b ‖ c` (one row a node, under the outer prover's salts), and each opening's
+`out` reads the row of the node it climbs to. The outer prover pays one SHA-512 a node more than for a bare node (the
+row digest).
 
 The rule is also a Lean program, `Flock.ZkServer.run` (`../verifier/Flock/ZkServer.lean`, the executable
-`flock-zk-server`): the pinned schedule, the worker's requests and the ZK server's salts in, the challenger's record out. Its
+`flock-zk-server`): the pinned schedule, the worker's requests and the outer prover's salts in, the challenger's record out. Its
 message type is the contract: each message is the schedule's own value, a count it fixes, zeros, or commitments under the
-ZK server's salts, so nothing a worker sends reaches the challenger any other way. `tests/test_zk_server_agreement.py` holds
+outer prover's salts, so nothing a worker sends reaches the challenger any other way. `tests/test_zk_server_agreement.py` holds
 `rec_live`'s proxy to it byte for byte (the record without the coins it flipped), on an honest session and on every prefix,
 drop, duplicate, swap, forgery and seeded byte flip of one. One difference is deliberate: Lean's JSON keeps no number's
 spelling, so `flock-zk-server` refuses any `Hello` with a fraction or an exponent, where the proxy compares Python's canonical
@@ -859,7 +860,7 @@ live session generated, on every case and every whole placement of the `Open`s. 
 the first line also gives the tree's spec: the prover's `Hello` names the tree, with a nonce of its own the session never
 uses, and `Flock.ZkServer.treeHello` holds `coins` without its nonce to the spec and hands `step` the `Hello` without
 `coins`, so the challenger's live-coin part gets the live-coin session's messages; the same test holds the proxy, the relay and `run` to
-one another on the tree's sessions. Lean's ZK server refuses a binding round of a registered top, so `rec_session.serve`'s
+one another on the tree's sessions. Lean's outer prover refuses a binding round of a registered top, so `rec_session.serve`'s
 sessions, with their stacked table's registered top, keep the Python check that the test holds to `run`.
 
 In the Lean analysis (`security/Proofs/Flock/Recursive/`), `ZkServerTemplate.run_blank` proves that a session `run` finishes
@@ -876,7 +877,7 @@ session that doesn't stop sends the transcript at the commitment strings of the 
 
 ### 10.4 The prototype (`FC_ZK_SERVER=1`)
 
-`flock-circuit prove --zk` with `FC_ZK_SERVER=1` runs the ZK server (`zk_server.rs`, and `ZkServer` in `flock-circuit.rs`) on the GPU path and
+`flock-circuit prove --zk` with `FC_ZK_SERVER=1` runs the outer prover (`zk_server.rs`, and `ZkServer` in `flock-circuit.rs`) on the GPU path and
 the CPU path alike, for a statement of one table on the device and of one or several (`--session-tables`) on the CPU; it
 refuses to start without `FC_HOST_WITNESS=1`: a session asked for the device with no `FC_HOST_WITNESS` is refused by the
 recheck's name before anything of its table leaves, with the device's level walk asked for (`FC_UNIT_WALK=1`) as without
@@ -886,16 +887,16 @@ pipeline built ahead for it is waited for and dropped. It leaves after `Hello` (
 a session asked for the device, with `FC_UNIT_WALK=1` and without it). It is stricter than
 §10.1 in one place: the session loop recomputes the whole opening, level 0's lane rounds included, in lock step with the
 device (`Drive.openStep`, below). Each of the device's opening rounds must equal the loop's byte for byte, and the opening
-that leaves is the loop's. The lincheck's folded comb is the ZK server's (the Lean finish folds it), and `final_c'` is
-computed from the passed values. The algebraic phase's rounds are held to the statement's scheduled rounds (domain,
+that leaves is the loop's. The lincheck's folded comb is the outer prover's (the Lean finish folds it), and `final_c'`
+is computed from the passed values. The algebraic phase's rounds are held to the statement's scheduled rounds (domain,
 labels, each item's op, kind and length, the coin counts). At the end the returned proof must have the statement's shape (each
-zerocheck and lincheck vector's length), the replay of the values the ZK server passed must give the proof's exposed values, and
+zerocheck and lincheck vector's length), the replay of the values the outer prover passed must give the proof's exposed values, and
 the zerocheck and lincheck that leave are rebuilt from the passed values (`zk_veil::from_exposed`), as the opening that leaves
 is the loop's: nothing of the device's returned proof leaves.
 
 Every round that leaves is computed in Lean, from randomness Lean samples, and the coins' refusals are Lean's. Each rep's
 frame (`Flock.ZkServer.Frame` in the Lean verifier) runs in the session loop below (`FC_ZK_SERVER_LEAN` names the
-`flock-zk-server` binary, by default the Lean verifier's build in the checkout, and a session behind the ZK server refuses to start
+`flock-zk-server` binary, by default the Lean verifier's build in the checkout, and a session behind the outer prover refuses to start
 without it), and the prover runs one `flock-zk-server tap` for its other samples (§2), started before its first sample.
 
 The session's `Hello` is Lean's too: the loop's, on the statement's files (`--statement`, `--circuit`, `--public`,
@@ -1005,10 +1006,10 @@ proof files (`FinishIs`, `Loop.finishIs`). The frames refusing every coin fault 
 (`frameUnrefused_ofLoop`), and from it, `FinishIs` and the tables admitting unrefused coins, proved at the deployed
 tables, `FinalRoundEq` follows (`finalRoundEq_ofLoop`). The other bytes it releases the theorem still reads only through
 named hypotheses: the worker's passed rounds and the stand-in rounds are the session's (`LiveRoundEq`, `FillRoundEq`) and
-the inner proof's round 0 is the ZK server's own (`LoopInnerRound0`), and of the tables' side the switched round
+the inner proof's round 0 is the outer prover's own (`LoopInnerRound0`), and of the tables' side the switched round
 encoding causal at the coins the loop computes at (`SwCausalOn` at `Loop.SwOk`: no zerocheck outer coin `1`, which the
 frames refuse) is a premise; the rest of it (`Tables`, `Complete`, `DummyReg`, `Causal`, `TapeOK`) is proved at the
-deployed tables (`Loop.tables_dataE` and its siblings). Until those are proved, the ZK server is not yet proved
+deployed tables (`Loop.tables_dataE` and its siblings). Until those are proved, the outer prover is not yet proved
 zero-knowledge.
 
 The frame's protocol, which the loop steps on its own requests (`Frame.Req`) and `flock-zk-server frame` serves on its
@@ -1032,7 +1033,7 @@ standard input (`tests/test_zk_server_frame.py`):
   while they are owed. In the session loop they are the coins the loop opened for the round (`Frames.coins`). A zerocheck outer coin 1, level 0's `ρ_0, ρ_1` dependent over F128 (the four words after its last
   masked value) and the inner proof's `β = 0` are answered `stop WHY`.
 - **the inner proof**: its four rounds (`ε`, the batching coins, `β`, the queries), after the opening's, are the
-  ZK server's own and come alone (`round N LEN`), which the frame takes nowhere else: the Lean finish proves it
+  outer prover's own and come alone (`round N LEN`), which the frame takes nowhere else: the Lean finish proves it
   (`inner J R LEN`, below), and each of its rounds goes through the rep's frame before it leaves, and the frame takes one inner proof, after the opening
   ended, and no round after its fourth. It takes each round only in the form it fixes (`innerOwn`): the inner label,
   `final_c'` and `ε`'s squeeze; `[ρ, σ] = [ε h_fa + h_tx, h_fb + h_ty]` and the batching coins; `τ`'s 64-byte commitment
@@ -1049,8 +1050,8 @@ A `stop` ends the rep where the coins stand, as an honest prover's refusal does.
 runs on the device's rounds: its inner challenger (`zk_server::Gate`) drops what it would send and hands the stream the
 device's round unmasked, which the rep's frame checks and masks; the inner proof's rounds go through it the same way. The
 recheck, the opening, `final_c'`, `τ`'s commitment and the inner proof's openings are Lean's (the loop's and its finish's),
-and the inner proof's `[ρ, σ]` and `Y` the frame's (the values the ZK server fixes, `ZkServerComputes`). Each rep's rank
-check logs `FRAMERANK` (the frame's) beside `ZKRANK` (Rust's reference, over Rust's claim points).
+and the inner proof's `[ρ, σ]` and `Y` the frame's (the values the outer prover fixes, `ZkServerComputes`). Each rep's
+rank check logs `FRAMERANK` (the frame's) beside `ZKRANK` (Rust's reference, over Rust's claim points).
 
 **The proof file is the Lean finish's.** Each session has one Lean finish (`Flock.ZkServer.Finish`), the loop's own (a
 connection to its frames port, `finish LEN` and the sample Register answered, `Finish.serveLoop`), at the statement the
@@ -1062,31 +1063,31 @@ table's level-0 request (`table J LEN`: the witness, extra lanes, paddings and l
 itself, from the OS (`salts J R 0`, `192·2^d` bytes a level), and hands them to the prover, whose device trees at those
 levels take them (`LeafSalts::preset`), and so do the loop's opening rounds: no salt of the rep's proof file comes from the
 prover. The loop's finish samples them only once the rep's frame took the coins of its algebraic phase's last round
-(`Finish.Own.algebraEnded`): the loop then answers the rep's `place` with `salts` until they are sampled, and the ZK server
+(`Finish.Own.algebraEnded`): the loop then answers the rep's `place` with `salts` until they are sampled, and the outer prover
 asks for them at the round that opens the opening, before the device builds its first tree past level 0. A `salts`
 request before then, on any finish the prover opens, is refused, so no round of the algebraic phase can depend on them,
 and so is one after they were sampled: the loop keeps a rep's salts once, whichever of its finishes generated them, so the
 prover never holds two samples of them.
 No request carries the rep's samples: the loop's finish proves each rep with the ones its frame took
-(`Finish.drawsOf`, from `Frames.ownOf`), and refuses a rep no frame holds. After the rep's end check the ZK server sends
-the finish the rep's request with the coins of its PIOP and opening (`inner J R LEN`: the values the frame took, the
-extra claims' points and the coins), and the finish answers the constraints it replayed (`cons LEN`, which the ZK server
-holds to the statement's relations, `relations_held`), then each round of its inner proof, which leaves through the
-rep's frame, and last the names of the constraints that fail on the rep's pads (`Finish.namesBytes`, the bucket's
+(`Finish.drawsOf`, from `Frames.ownOf`), and refuses a rep no frame holds. After the rep's end check the outer prover
+sends the finish the rep's request with the coins of its PIOP and opening (`inner J R LEN`: the values the frame took,
+the extra claims' points and the coins), and the finish answers the constraints it replayed (`cons LEN`, which the outer
+prover holds to the statement's relations, `relations_held`), then each round of its inner proof, which leaves through
+the rep's frame, and last the names of the constraints that fail on the rep's pads (`Finish.namesBytes`, the bucket's
 `constraints_failing_on_pads`). A constraint's value on the pads is its check on the unmasked values and the coins (each
 masked value's pad cancels), so the names tell the prover nothing of the pads. Where the finish refuses the request (or
-the ZK server its constraints), the ZK server fails the rep and sends each inner round the finish did not as no device
-round, its squeeze alone at the round's coin count (`ε`, a batching coin a constraint, `β`, the queries): the frame
-fails each and its own round stands in, so the rep stops in the frame and the session stops at its `Finish`, every round
-on schedule. The finish ends at a refusal, so a later rep's requests find none. Then, where none fails, the finish gets
-the rep's request again with every round's coins (`rep J R LEN`) and computes the rep's whole proof file from it, the
-rep's samples and its own salts: where that request's inputs and coins are the ones the `inner` request took, the file
-encodes the proof that request computed (`Finish.Kept`), which is the same proof. The loop's finish serves only that
-file: it refuses a `rep` request no `inner` request answers, and a `table` request (the host's level-0 data), so every
-file it serves was computed live on the loop's level 0 (`Finish.serve`'s `liveOnly`). `flock-zk-server finish` alone, the
-offline cross-check, samples each rep's samples itself at its `salts` request and still computes a file from the `rep`
-request's inputs. That file is the one that leaves; Rust
-computes no opening, inner proof or proof file of a rep behind the ZK server. A rep that a check failed, or whose frame stopped
+the outer prover its constraints), the outer prover fails the rep and sends each inner round the finish did not as no
+device round, its squeeze alone at the round's coin count (`ε`, a batching coin a constraint, `β`, the queries): the
+frame fails each and its own round stands in, so the rep stops in the frame and the session stops at its `Finish`, every
+round on schedule. The finish ends at a refusal, so a later rep's requests find none. Then, where none fails, the finish
+gets the rep's request again with every round's coins (`rep J R LEN`) and computes the rep's whole proof file from it,
+the rep's samples and its own salts: where that request's inputs and coins are the ones the `inner` request took, the
+file encodes the proof that request computed (`Finish.Kept`), which is the same proof. The loop's finish serves only
+that file: it refuses a `rep` request no `inner` request answers, and a `table` request (the host's level-0 data), so
+every file it serves was computed live on the loop's level 0 (`Finish.serve`'s `liveOnly`). `flock-zk-server finish`
+alone, the offline cross-check, samples each rep's samples itself at its `salts` request and still computes a file from
+the `rep` request's inputs. That file is the one that leaves; Rust
+computes no opening, inner proof or proof file of a rep behind the outer prover. A rep that a check failed, or whose frame stopped
 it, leaves no proof file, so the finish never gets its `rep` request. The bucket's `t.lean_finish` is the request's wall
 seconds, and `t.zk_inner` the inner proof's.
 
@@ -1095,9 +1096,9 @@ seconds, and `t.zk_inner` the inner proof's.
 fails against the loop's. Its own checks (the device's level-0 root against the recheck's, the end check on the returned
 proof against the values the frame took, `relations_held` on the constraints the finish replays) can only refuse more. It moves the rest: the
 rounds and coins between the device, the frames and the session loop, and the finish's proof files as the session's
-`Proof`s. Under the ZK server Rust's level-0 commitment (`commit_zk`) and opening are the worker's values only, held
+`Proof`s. Under the outer prover Rust's level-0 commitment (`commit_zk`) and opening are the worker's values only, held
 to the Lean's and never released, and Rust computes no proof file (`zk_finish`). As what leaves, they remain only on the
-unserved `--zk` path, which no ZK server serves.
+unserved `--zk` path, which no outer prover serves.
 
 **What the worker sees.** `flock-circuit`, the device and the host process around it alike, never receives a rep's
 pads: the rep's frame answers its start with the pads' root alone, the masking challenger runs on zero pads and hands the
@@ -1107,17 +1108,17 @@ choosing finds it leave as that word plus a pad it never saw, and the session st
 below). What the worker still sees is level 0's hiding: every lane's padding, the four extra lanes and the level-0 salts the
 loop sampled for each table (§10.2), because the device's level-0 commitment needs them, beside each rep's salts for
 levels ≥ 1, which its trees take and which it gets only once the rep's algebraic phase ended. None of them leaves the
-worker a free choice: the ZK server rechecks the device's
+worker a free choice: the outer prover rechecks the device's
 level-0 root against its own commitment of the host witness under that hiding and those salts (§10.2), and every byte of
 the opening, level 0's values included, must equal the loop's own opening round (`Drive.openStep`) byte for byte, so
-nothing of level 0 the worker sends leaves except as the ZK server computed it. The worker also sees the mask slot's
+nothing of level 0 the worker sends leaves except as the outer prover computed it. The worker also sees the mask slot's
 words, which the loop samples and writes into the witness it commits (§10.2), and which leave the worker no free choice
 either: a worker that keeps words of its own there commits another codeword, and the session stops at its `Finish`
 (`zk_worker_level0`). Of the verifier's messages it sees only the coins, stripped of their openings: never `Hello`'s
 answer, the coin tree's root and the session key, in whose place it receives the loop's id for the session, four words
 the loop samples, which it names the session by on the loop's frames port.
 
-In a session of several tables each table has a ZK server of its own in turn: its salt context and recheck, and its reps'
+In a session of several tables each table has an outer prover of its own in turn: its salt context and recheck, and its reps'
 frames in the loop, one table's ending before the next table's begins. A later table's level-0 root leaves in table 0's `Commit`, before any
 stream opens, and it is the Lean root of the host witness under the table's level-0 hiding and salts (the loop's, else the
 Lean finish's of the table's level-0 request, the recheck's own computation), so no root the device computed is in that
@@ -1128,14 +1129,14 @@ carried … where the recheck has …`), and the table's device root is then hel
 `FC_ZK_SERVER_TAMPER` makes the device dishonest in one named way. Each is refused by name, and none stops the session
 before its `Finish` (§10.1): the tampered message never leaves (a masked value leaves as `v + h`, uniform whatever `v` is),
 every stream runs its schedule, and `Finish` goes without proofs, the auditor's verdict not accepted after as many rounds
-as an honest session's. The prover's record has the refusal: `prover_stopped` the ZK server's, where its own checks caught
+as an honest session's. The prover's record has the refusal: `prover_stopped` the outer prover's, where its own checks caught
 it, and the verdict's `why` the loop's `PROVER-STOPPED: the Lean frame stopped table I rep R` where the rep's frame stopped
 it (both, for some). `../agreement/zk_server_controls.sh` runs each control through the loop and holds it to that outcome,
 after an honest session that must be accepted with no rep's frame stopped and no `prover_stopped`. For `opening`,
 `opening-frame`, `cut-tree` and the inner rounds (`FC_INNER_TAMPER`, §10.4) it requires the frame's stop and admits, never
-requires, the ZK server's
+requires, the outer prover's
 `ZK-SERVER-REFUSED: the proof's exposed value 0 is not the one the ZK server passed` beside it: the session stops at its
-first failure, every rep with it (§10.1), so the ZK server's own check of the proof against the values the frame passed may
+first failure, every rep with it (§10.1), so the outer prover's own check of the proof against the values the frame passed may
 refuse it too. `later-NAME` is `NAME`
 on every table of a several-table session but the first, and is refused
 the same way at the second table:
@@ -1145,18 +1146,18 @@ the same way at the second table:
 | `root` | flips a bit of its level-0 root | `ZK-SERVER-REFUSED: level-0 root: the device committed … where the recheck has …` |
 | `witness` | proves a witness one bit off the host's | `ZK-SERVER-REFUSED: level-0 root: …` |
 | `label` | flips a label byte in the algebraic phase | the frame's stop at the round; `ZK-SERVER-REFUSED: the proof's exposed value 0 is not the one the ZK server passed` |
-| `opening` | flips an observed value in the opening's first round | the frame's stop at the round; the ZK server's `ZK-SERVER-REFUSED: the proof's exposed value 0 is not the one the ZK server passed` may come with it |
+| `opening` | flips an observed value in the opening's first round | the frame's stop at the round; the outer prover's `ZK-SERVER-REFUSED: the proof's exposed value 0 is not the one the ZK server passed` may come with it |
 | `opening-frame` | flips an observed value in the opening's second round | as `opening` |
 | `algebra` | flips a masked value, in its frame and its proof alike | `ZK-SERVER-REFUSED: circuit: the constraints … fail on a rep's pads` |
 | `steer` | sets each rep's first masked value to a word of its own, in its frame and its proof alike | as `algebra`; the word reaches the verifier in no request |
 | `algebra-proof` | flips a masked value in its returned proof only | `ZK-SERVER-REFUSED: the proof's exposed value 0 is not the one the ZK server passed` |
-| `shape` | appends a value to its returned proof's `round1_ab`, past the ones the ZK server compares | `ZK-SERVER-REFUSED: the proof's shape (…) is [65, 64, …] where the statement's is [64, 64, …]` |
+| `shape` | appends a value to its returned proof's `round1_ab`, past the ones the outer prover compares | `ZK-SERVER-REFUSED: the proof's shape (…) is [65, 64, …] where the statement's is [64, 64, …]` |
 | `cut-rc` | returns an error at its round `FC_ZK_SERVER_CUT_AT` | `ZK-SERVER-REFUSED: the device failed: CUDA circuit prover returned error 1` |
 | `cut-rc240` | claims degenerate coins (return code 240) at that round, on coins that are not | `ZK-SERVER-REFUSED: the device failed: PROVER-STOPPED: degenerate coins: …` |
 | `cut-panic` | panics at that round | `ZK-SERVER-REFUSED: the device failed: panicked: the worker panics at its round …` |
 | `cut-silent` | falls silent at that round (it ticks the deadline's injected clock, so no test waits on the wall clock) | `ZK-SERVER-REFUSED: the device failed: silent past the ZK server's deadline` |
 | `cut-decode` | returns output that does not decode, from the rep that holds that round | `ZK-SERVER-REFUSED: the device failed: the device's output does not decode: …` |
-| `cut-tree` | samples its first tree at or after that round one leaf larger than the statement's (the CPU device: its trees sample through the salt context) | the frame's stop at the opening round that differs; cut at round 0, the ZK server's `ZK-SERVER-REFUSED: the proof's exposed value 0 is not the one the ZK server passed` may come with it |
+| `cut-tree` | samples its first tree at or after that round one leaf larger than the statement's (the CPU device: its trees sample through the salt context) | the frame's stop at the opening round that differs; cut at round 0, the outer prover's `ZK-SERVER-REFUSED: the proof's exposed value 0 is not the one the ZK server passed` may come with it |
 
 `FC_ZK_SERVER_CUT_AT` counts the table's device rounds over both reps (default 0; a rep's bucket has the count so far as
 `firewall_device_rounds`, which leaves out the rounds the host's inner proof sends), and a `cut-` control fires once a table.
@@ -1211,7 +1212,7 @@ rep. The selftest's `zk_worker_inner` holds each mode to that, beside an honest 
 | `1` | `[ρ, σ]` | the same |
 | `2` | `τ`'s commitment | the same |
 | `3` | `Y` | the same |
-| `final-c` | none: the finish refuses the rep's `inner` request (`its zerocheck c_eval constraint fails`), and the ZK server fails the rep and sends its four inner rounds as no device round | the frame fails each, its own round leaving in its place: `PROVER-STOPPED: the Lean frame stopped table T rep R`; the same |
+| `final-c` | none: the finish refuses the rep's `inner` request (`its zerocheck c_eval constraint fails`), and the outer prover fails the rep and sends its four inner rounds as no device round | the frame fails each, its own round leaving in its place: `PROVER-STOPPED: the Lean frame stopped table T rep R`; the same |
 
 The selftest's `zk_worker_pads` holds the worker's view to the pads' absence, beside an honest session: under
 `FC_ZK_SERVER_TAMPER=steer` the worker sets each rep's first masked value to a word of its own, in its round and its proof
@@ -1230,9 +1231,9 @@ live-coin part received) and `--what unsalted` (a record of clear tops), refused
 A recursive session is the inner phase's session and the outer phase's sessions, one per V* statement (at K = 4096 eight: the
 levels L0–L6 and the algebra). With §10.1 and §10.3, every message of a session that reaches the auditor is fixed, and so is
 their order: `Hello`, `Commit`, `Link`, each stream's `Open` and rounds, the proofs, `Finish` (`Ping` and `Register` change
-no record: the inner ZK server answers `Register` itself, with the full sample the record already holds). An inner `Open` may come any
-time before its stream's first round, but the ZK server passes it to the challenger only at that round (§10.3), so where it
-came never reaches the auditor. A `Commit`, `Link` or `Finish` out of its place is refused by the ZK server before any call
+no record: the inner outer prover answers `Register` itself, with the full sample the record already holds). An inner `Open` may come any
+time before its stream's first round, but the outer prover passes it to the challenger only at that round (§10.3), so where it
+came never reaches the auditor. A `Commit`, `Link` or `Finish` out of its place is refused by the outer prover before any call
 on the challenger (§10.3), so it reaches the auditor as a plain stop. An outer session through the Lean session loop
 (§10.4) is fixed the same way: `Register`, `Hello`, the first rep stream's `Open`, `Commit`, `Link`, then each rep stream's
 rounds and the next one's `Open`, the proofs, `Finish`, each frame that carries no coin once, at its place; anything else
@@ -1243,20 +1244,20 @@ connection). The auditor sees every stop:
 - inner phase: `rec_live` writes every session it serves, with `end` `finish` or `stop` (a refusal and a session that ends
   without `Finish` alike, never why), and counts it toward `--sessions` (§10.3);
 - outer phase: `flock-circuit serve` writes every connection's record, finished or not, and counts it toward `--sessions`.
-  Without the ZK server's relay, the outer prover sends `Finish` after a refusal and a crash or a cut does not, so an outer
-  record also shows which of the two ended it. Through the relay a stop the ZK server makes reaches serve as a cut, never
+  Without the outer prover's relay, the outer proof's prover sends `Finish` after a refusal and a crash or a cut does not, so an outer
+  record also shows which of the two ended it. Through the relay a stop the outer prover makes reaches serve as a cut, never
   `Finish` (below), so the record shows where the session stopped and not how; a rejecting verdict is serve's own;
-- not the ZK server's own record. `record.jsonl` (`verity_flock.zk_server`, `firewall/v0`, in the ZK server's state directory)
-  stays with the developer, beside the ZK server: it holds more than the auditor's records do (each stop's `why`, every
-  `refused` attempt with its part, every `wait` for the slot, each interior registration's own key, §10.2). The auditor
-  sees serve's and `rec_live`'s records only.
+- not the outer prover's own record. `record.jsonl` (`verity_flock.zk_server`, `firewall/v0`, in the outer prover's state directory)
+  stays with the developer, beside the outer prover: it holds more than the auditor's records do (each stop's `why`,
+  every `refused` attempt with its part, every `wait` for the slot, each interior registration's own key, §10.2). The
+  auditor sees serve's and `rec_live`'s records only.
   `firewall.json`, which `rec_live` writes beside each inner session's record, names the recursive session and nothing
   else.
 
 **A stop ends the recursive session** (`verity_flock.zk_server`). `rec_live --zk-server DIR --parts L0,…,alg --budget b` opens a
 recursive session for each inner session it serves, with its V* statements in their order, public and fixed from K (L0–L6
 and the algebra at K = 4096), recorded in the `open` event (`firewall.json`, beside the session's record, names it), and
-records its finish or its stop. Every outer session reaches the challenger through the ZK server's relay (`python -m
+records its finish or its stop. Every outer session reaches the challenger through the outer prover's relay (`python -m
 verity_flock.zk_server relay --state DIR --session ID --part NAME --to SERVE`, between `flock-circuit prove --zk` and
 `serve`), which serves it only while its recursive session is open, its inner session finished, and nothing of it stopped,
 and only for the recursive session's next statement not yet released, once. A request for any other statement (a later
@@ -1303,15 +1304,15 @@ one session (`--warm 0 --runs 1`: each statement is served once), refuses `FC_VE
 session's verdict), and reports the outcome the loop recorded. `verity_flock.zk_server` stays as the inner side
 (`rec_live`'s opens, finishes and inner stops) and as the tests' relay. These decisions across sessions (whether a
 recursive session's next outer session goes on, and when its proofs leave) are outside `ZkServerComputes`, in either
-language: that assumption covers the values one session's transcript reports the ZK server fixed. The Lean loop
+language: that assumption covers the values one session's transcript reports the outer prover fixed. The Lean loop
 decides them on the record, session by session, before anything leaves; the tests' Python relay decides its own unchecked,
 and refuses a schedule.
 
 **Outer proofs as independent sessions.** AGENTS.md's rule: each staged statement
 is fixed before any session flips coins and gets exactly one session; each session flips its own live coins in its own
-ZK server pass; no statement reads another session's transcript or coins; every session is recorded and every verdict counts.
+outer prover pass; no statement reads another session's transcript or coins; every session is recorded and every verdict counts.
 Sessions may therefore run at once (pod 85's `STEP=oprove`, `OPROVE_JOBS`, which enforces the rule). This relay is stricter:
-it has one slot across streams and protocols (`slot.lock` in its state directory, which every relay process of the ZK server
+it has one slot across streams and protocols (`slot.lock` in its state directory, which every relay process of the outer prover
 shares). An outer session takes it at its first request other than `Ping` and holds it until the session is released or
 fails; a session that asks meanwhile waits (`wait`) and takes it after, so in the record each `slot` is followed by its
 session's outcome before the next `slot`. Through it the auditor's outer sessions run in sequence, never interleaved, the
@@ -1331,11 +1332,11 @@ session at K = 4096 (2 reps a session): the inner session's 286 messages (139 ro
 | a stop | what it reveals, at most | at K = 4096 |
 |---|---|---|
 | ends the recursive session, its statements and their order fixed before it (only the next unreleased one served, a statement never opened a stop where it stands) | `log₂(1 + Σ_p (M_p + 1))` | 11.19 bits (`log₂ 2336`) |
-| ends the recursive session, the statements and their order left to the worker (a ZK server that only ends it at its first stop) | `log₂((M_inner + 1) + 2ⁿ + 2ⁿ⁻¹ Σ_outer M_p)` for n outer statements, plus the order's `log₂ n!` | 18.00 bits (`log₂ 261663`), plus up to 15.30 (`log₂ 8!`) |
+| ends the recursive session, the statements and their order left to the worker (an outer prover that only ends it at its first stop) | `log₂((M_inner + 1) + 2ⁿ + 2ⁿ⁻¹ Σ_outer M_p)` for n outer statements, plus the order's `log₂ n!` | 18.00 bits (`log₂ 261663`), plus up to 15.30 (`log₂ 8!`) |
 | ends its own session only (each V* statement against its own `serve`, no relay) | `Σ_p log₂(s_p + 2)`, `s_p = M_p` stops inner and `2 M_p` outer | 80.1 bits (72.1 = `Σ_p log₂(M_p + 1)` without the outer's `Finish` bit and the never-opened sessions) |
 
 The first row holds wherever the inner phase runs `rec_live --zk-server --parts --budget` and the outer phase runs through the
-ZK server (`flock-circuit prove --zk-server-state`, or the tests' relay; `tests/test_zk_server_release.py` and
+outer prover (`flock-circuit prove --zk-server-state`, or the tests' relay; `tests/test_zk_server_release.py` and
 `tests/verity/protocols/proof/recursion/verifier/zk_server`, a rule a test). The rules as `admit` and `Decision.after` run them are proved
 properties (`Properties.ZkServer`): only the next statement not yet released is admitted, and only before any stop; a
 statement asked out of its turn is the stop at the next one; the first stop ends the recursive session; proofs leave
@@ -1350,35 +1351,35 @@ served.
 **A stream stops at its failure budget.** `rec_live --zk-server DIR --budget b` opens each recursive session on its stream
 with the failure budget b, a public parameter of the deployment and at least 1 (`zk_server.open` and Lean's `openSession`
 refuse a lesser one, at which every open would be refused), the same at every open of the stream (`zk_server.open` refuses
-another). `rec_live` refuses a ZK server without a budget, or with one below 1, before it listens: a stream without a
-budget bounds none of its recursive sessions. A failure is a recursive
+another). `rec_live` refuses an outer prover without a budget, or with one below 1, before it listens: a stream without
+a budget bounds none of its recursive sessions. A failure is a recursive
 session's stop (a missed time and a statement never opened included), a refusal of a recursive session that had
 neither stopped nor released its last statement, or a registration a statement of the stream passed over (rule 5, §10.2),
-on a stream that had not stopped; at the b-th, the ZK server refuses every
+on a stream that had not stopped; at the b-th, the outer prover refuses every
 outer session of the stream and every open, and `rec_live` closes the next connection before anything is served. A
-recursive session is unended while it has neither stopped nor released its last statement, and the ZK server refuses an
-open while the stream's unended recursive sessions and its failures together reach b, so at most b of a stream's recursive
-sessions ever have a statement not released: each is unended, or stopped and so a failure, since a stop is recorded only
-of a recursive session opened (`card_unrel_le_budget`, `Proofs.Flock.Recursive.StopCountBudget`, at every order of the
-record's ops `openSession`, `finish`, `stop`, `release`, `slot`, `admit` and `wait`, and `card_unreleased_le_budget` at
-every run of `StopCount.run`; rule 5's `register` and `admitReads` are not yet among the ops the proof runs: they open
-nothing, their stops and skips are failures like any other, and a `known` event is none). A recursive session the worker
-abandons, asking for no statement after some release, ends where it stands for the challenger (its next proof never
-comes, `late`); the ZK server records no stop until a request comes, but the session stays unended and holds one of the
-b. b is the challenger's stream's `budget` (`Stream(budget=...)`,
+recursive session is unended while it has neither stopped nor released its last statement, and the outer prover refuses
+an open while the stream's unended recursive sessions and its failures together reach b, so at most b of a stream's
+recursive sessions ever have a statement not released: each is unended, or stopped and so a failure, since a stop is
+recorded only of a recursive session opened (`card_unrel_le_budget`, `Proofs.Flock.Recursive.StopCountBudget`, at every
+order of the record's ops `openSession`, `finish`, `stop`, `release`, `slot`, `admit` and `wait`, and
+`card_unreleased_le_budget` at every run of `StopCount.run`; rule 5's `register` and `admitReads` are not yet among the
+ops the proof runs: they open nothing, their stops and skips are failures like any other, and a `known` event is none).
+A recursive session the worker abandons, asking for no statement after some release, ends where it stands for the
+challenger (its next proof never comes, `late`); the outer prover records no stop until a request comes, but the session
+stays unended and holds one of the b. b is the challenger's stream's `budget` (`Stream(budget=...)`,
 `verity/protocols/proof/spot/verifier/service.py`, bound into the stream's digest), and the two must agree in three
-places: the same b, the same stream (one ZK server stream a challenger stream), and one recursive session a proof session
+places: the same b, the same stream (one outer prover stream a challenger stream), and one recursive session a proof session
 of the challenger's: one registration's, or the consecutive registrations one `Stream.session` covers (at most the stream's
-`rounds`, at most 4). So each ZK server failure but a skip is a `reject` or `late` there for each round the session
-covers, and a skip, which the challenger never sees, only brings the ZK server's end sooner: the challenger's count is
-never below the ZK server's stops and refusals, and it holds at most `budget` minus its failures registrations open, so
-neither ends past b. An honest stream, which passes over no registration, is never refused an open: each of its unended
-recursive sessions covers a registration still open, since the relay releases a session's last statement before the ZK
-server delivers the session and the challenger closes its rounds, so at an open fewer than min(`rounds`, b) are unended
-(`test_an_honest_stream_is_never_refused_an_open`, in Lean and Python, at `rounds` 1 to 4 and b 1 to 4). b is how many
-failures stop the stream and, at min(`rounds`, b), how many of an honest stream's recursive sessions are unended at once.
-A stop shows the challenger a cut or a missing
-proof, which is `late` or `reject`; a session the ZK server refuses after its stop sends nothing, and is no further failure
+`rounds`, at most 4). So each outer prover failure but a skip is a `reject` or `late` there for each round the session
+covers, and a skip, which the challenger never sees, only brings the outer prover's end sooner: the challenger's count
+is never below the outer prover's stops and refusals, and it holds at most `budget` minus its failures registrations
+open, so neither ends past b. An honest stream, which passes over no registration, is never refused an open: each of its
+unended recursive sessions covers a registration still open, since the relay releases a session's last statement before
+the outer prover delivers the session and the challenger closes its rounds, so at an open fewer than min(`rounds`, b)
+are unended (`test_an_honest_stream_is_never_refused_an_open`, in Lean and Python, at `rounds` 1 to 4 and b 1 to 4). b
+is how many failures stop the stream and, at min(`rounds`, b), how many of an honest stream's recursive sessions are
+unended at once. A stop shows the challenger a cut or a missing
+proof, which is `late` or `reject`; a session the outer prover refuses after its stop sends nothing, and is no further failure
 on either side.
 
 **Proofs leave at public times.** `rec_live --parts L0,...,alg --release-windows-ms w0,...,w7` gives each recursive
@@ -1394,7 +1395,7 @@ j follows part j − 1's verdict by its session's end to end, so a window is siz
 Two limits. L0's window counts from the connection's accept, so on top of L0's session it must cover the inner session and
 the V* stage (`InnerFold`). And the slot is shared: two recursive sessions whose outer phases overlap in time take turns at
 it, so the later one misses its times. That is a failure, never an early release, but an honest operator must space
-recursive sessions so their outer phases don't overlap, and nothing enforces that yet. A ZK server on cores of its own would
+recursive sessions so their outer phases don't overlap, and nothing enforces that yet. An outer prover on cores of its own would
 take the recheck and serve's verify off the prover's cores, so co-tenant load could not turn an honest session into a
 missed time and spend the budget.
 
@@ -1412,17 +1413,17 @@ with q_j the number of forms failure j can take, one for a registration passed o
 record. The registrations' part is
 `Verity.Guarantees.RegisteredStreamLeakage`'s; the rest is counted here. The figures below are a stream with no
 registrations (r = 0). A refusal of the outer send check is one symbol: it stops its session at
-the session's `Finish`, after every round of the schedule (§10.1), so a stream whose failures are all the ZK server's reveals
+the session's `Finish`, after every round of the schedule (§10.1), so a stream whose failures are all the outer prover's reveals
 `log₂ Σ_{i≤b} C(n, i)` bits (at n = 1000: 9.97 at b = 1, 35.3 at b = 4), and each session one bit. Any other failure
 is not one symbol today: the challenger sees where its session was cut, inner or outer (a cut, crash or hang of the
 worker's, the inner phase's refusals, a missed time), so `q_j ≤ 1 + Σ_p (M_p + 1) = 2336` at K = 4096, the first row's
 11.19 bits, and the bound that holds for those is `log₂ Σ_{i≤b} C(n, i) + 11.19 b` bits (for n = 1000: 9.97 + 11.19 =
 21.2 bits at b = 1, 35.3 + 44.8 = 80.0 at b = 4). An outer session is interactive: the challenger answers each message
-with its coins, so every message before a cut has reached it, and so has where the cut fell; the ZK server takes the cut's place out only for the stops it makes itself, by releasing
+with its coins, so every message before a cut has reached it, and so has where the cut fell; the outer prover takes the cut's place out only for the stops it makes itself, by releasing
 the schedule in their place. Not counted in the bound: timing
 inside a session. The release time fixes when each outer session's proofs and `Finish` leave, not the pace of its rounds
 before them, which reach `serve` as the prover makes them, nor when a stop's cut comes (a missed time's comes when the late
-session is ready). Holding every cut until its statement's release time is the ZK server's to do and would take the cut's
+session is ready). Holding every cut until its statement's release time is the outer prover's to do and would take the cut's
 time out; it is not done yet.
 
 **The record fails closed.** Each call reads `record.jsonl` under `record.lock`. The Lean release side reads it whole
@@ -1430,15 +1431,15 @@ every time (`Core.ZkServer.Record.read`). The Python relay reads only the lines 
 was last brought up to date, which it keeps beside the record in `index-py/`, since each of its processes serves a
 session or a few. It reads the record again from its start when it was replaced, cut shorter or no longer holds the last
 bytes read, when the machine has booted since its index was written, when a writer of the index ended mid-write, or when
-a file of it won't read; it reads the record whole when its last line has no newline yet, a line is one the ZK server
+a file of it won't read; it reads the record whole when its last line has no newline yet, a line is one the outer prover
 doesn't write or a name is over 100 bytes. An edit further back that leaves the record no shorter isn't seen by it, nor
 is a file of the index edited by hand that still reads. A
-torn last line (a writer killed inside its append) fails every call of either ZK server, so nothing is served or released
+torn last line (a writer killed inside its append) fails every call of either outer prover, so nothing is served or released
 until the developer repairs the record; neither skips an event it can't read, since a skipped `stop` would serve a
 stopped recursive session. The Python relay reports such a fault as its connection's outcome `error`.
 
 **Retries.** Every stop is recorded and counted, in both phases, so the auditor knows how many times a recursive session was
 run, and each run it allows reveals its own ending: `r` stopped runs before an accepted one reveal at most `r + 1` times the
 row's bound. The stream's budget bounds them: a stream has at most b failed recursive sessions before it stops, whoever
-asks for the next run, so the bound over the stream counts every retry, and a stream whose ZK server stops b times runs
-nothing more. b is a public parameter of the deployment, so the bound is quoted at the deployed b.
+asks for the next run, so the bound over the stream counts every retry, and a stream whose outer prover stops b times
+runs nothing more. b is a public parameter of the deployment, so the bound is quoted at the deployed b.

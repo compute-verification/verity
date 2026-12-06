@@ -142,7 +142,7 @@ def test_passes_prove_each_types_sizes_in_abba_order():
 
 
 def test_a_sessions_cpu_seconds_are_its_own_not_its_processes():
-    # the ZK server's statement build is in its tree's seconds before the prover starts, the prover's in its first session's
+    # the outer prover's statement build is in its tree's seconds before the prover starts, the prover's in its first session's
     marks = [{"t": 0.0, "load1": 1.0, "cpu": [(300.0, 20.0, 0), (0.0, 0.0, 0)]},
              {"t": 400.0, "load1": 2.0, "cpu": [(310.0, 21.0, 0), (350.0, 30.0, 0)]},
              {"t": 500.0, "load1": 3.0, "cpu": [(312.0, 23.0, 1), (400.0, 31.5, 0)]}]

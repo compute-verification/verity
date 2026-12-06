@@ -12,7 +12,7 @@ each template's units the budget certifies.
   is committed).
 * **Its cost** comes from `CALIBRATION`: zk_served `--zk` cold sessions on Genoa proofs slots, every one accepted by
   the live verifier and by Lean. Prove wall time is scaled to a 42-core slot by thread count, with the peak summed
-  over the prover, the live verifier and the ZK server. Lean `verify --zk` (one core) and staging are counted apart.
+  over the prover, the live verifier and the outer prover. Lean `verify --zk` (one core) and staging are counted apart.
   Past m = 30 time is extrapolated at 2.2x and memory at 2x per m, and a statement takes as many 120 GB slots as its
   memory needs. No statement is smaller than k_log `PACK_LOG` (m = 25), so a smaller unit costs the m = 25 point.
 * **The plan**: every template samples k = ceil(ln(S/1%)/share), rounded up to fill its last statement and at most n.

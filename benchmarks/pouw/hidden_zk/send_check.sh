@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# The ZK server's send check (FC_ZK_SERVER=1, the Lean flock-zk-server's session loop) against the host's witness alone, per proved
+# The outer prover's send check (FC_ZK_SERVER=1, the Lean flock-zk-server's session loop) against the host's witness alone, per proved
 # witness bit. Per SC_PLAN entry ROLE:K:N (job.sh's staging, N instances, all sampled), SC_REPS rounds of one loopback --zk CPU
 # session per arm, the arms' order rotated each round:
 #   nofw  FC_HOST_WITNESS=1
 #   fw    + FC_ZK_SERVER=1 through this tree's flock-zk-server (beside job.sh's verity-verify-proof, built if missing)
 #   fw-b  the same through SC_ZK_SERVER_B, another build of flock-zk-server, when it is set
-# Each ZK server process runs under bash's `time` in a subshell that outlives the prover's kill of its child, so its own CPU
+# Each outer prover process runs under bash's `time` in a subshell that outlives the prover's kill of its child, so its own CPU
 # seconds and wall are recorded. Run from the source tree's root (`research run --cwd source`, 16 CPUs, 48 GB):
 #   SC_PLAN="hidden:256:1 hidden:256:128 hidden:256:256" SC_REPS=3 bash benchmarks/pouw/hidden_zk/send_check.sh
 # Results in $RESEARCH_RUN_DIR/out: send_check.tsv (a row a session: m, k_log, the session's wall, the verdict, the frame
-# stops, the prover's phase seconds, the ZK server processes' CPU seconds and the session process's wall) and send_check.json
-# (per config and arm the medians, and per ZK server arm the least-squares seconds a proved bit, 2^m, over the configs: the
-# ZK server's CPU and the session's wall over nofw's).
+# stops, the prover's phase seconds, the outer prover processes' CPU seconds and the session process's wall) and send_check.json
+# (per config and arm the medians, and per outer prover arm the least-squares seconds a proved bit, 2^m, over the configs: the
+# outer prover's CPU and the session's wall over nofw's).
 set -uo pipefail
 SRC=$(pwd)
 PLAN=${SC_PLAN:-"hidden:256:1 hidden:256:128 hidden:256:256"}
@@ -69,7 +69,7 @@ for p in $PLAN; do
       rc=$?
       kill $srv 2>/dev/null; wait $srv 2>/dev/null
       rm -rf "$D/sessions-$arm-$rep"
-      # each ZK server process's record, once it has seen its stdin close
+      # each outer prover process's record, once it has seen its stdin close
       for _ in $(seq 1 240); do
         [ "$(cat "$T/starts" 2>/dev/null | wc -l)" -le "$(ls "$T" | grep -c '^fwt\.[0-9]*\.[a-z]*$')" ] && break; sleep 0.5
       done

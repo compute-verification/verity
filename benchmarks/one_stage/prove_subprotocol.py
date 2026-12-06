@@ -1,4 +1,4 @@
-"""The proof subprotocol: units through Flock `prove --zk` behind the Lean ZK server and the Lean verifier, one call
+"""The proof subprotocol: units through Flock `prove --zk` behind the Lean outer prover and the Lean verifier, one call
 (`prove_units`) that stages each member's units, registers them, takes the verifier's sample, proves each sampled member's
 units in one `--zk` session, verifies it with Lean `verity-verify-proof verify --zk` (with `--registered` when the units read
 registered values), opens the rows the verifier holds its own copy of, and records every verdict in the one-stage audit
@@ -31,8 +31,8 @@ it.
   session submitted before any is collected. The run's server (`proof_server`, the CLI's ``--gpus``) serves every subprotocol
   inside it; a subprotocol outside one runs its own CPU server. Under ``FLOCK_CHALLENGER=1`` a subprotocol runs a server of its own whose
   verifiers take their coin trees from challengers, and closes it before its verdicts, since a challenger's audit holds
-  every session it served at once. Behind the ZK server (``FC_ZK_SERVER=1``, its Lean frame ``FC_ZK_SERVER_LEAN``, when
-  `Tools.zk_server` names one) a session is one `serve --zk --draw-file` / `prove --zk` process pair instead
+  every session it served at once. Behind the outer prover (``FC_ZK_SERVER=1``, its Lean frame ``FC_ZK_SERVER_LEAN``,
+  when `Tools.zk_server` names one) a session is one `serve --zk --draw-file` / `prove --zk` process pair instead
   (`a0.session`).
 * **The verdict of record** is Lean's `verify --zk --archive --partition --program [--registered]` on the session, run on the
   server's verdict pool as each session ends, off the provers' path. A unit is accepted when its session's Lean and M0
@@ -43,7 +43,8 @@ it.
 Negatives (`negatives`), each refused at the proof layer:
 
     tampered-unit     a unit whose committed output word is wrong, proved with the prover's self-check skipped: the
-                      ZK server's Lean recheck stops it; unserved, Lean `verify --zk` refuses the proof that reaches it
+                      outer prover's Lean recheck stops it; unserved, Lean `verify --zk` refuses the proof that reaches
+                      it
     tampered-public   a unit staged on a held row other than the verifier's copy: its proof verifies, its opening fails
     tampered-root     a docket whose first root is not the statement's: refused before the sample
     incorrect-block        a member's session checked against another member's circuit (that stratum's committed pin)
@@ -133,11 +134,11 @@ class Member:
 
 @dataclass(frozen=True)
 class Tools:
-    """The binaries: M0's ``flock-circuit`` (the proving build), the Lean ``verity-verify-proof``, the Lean ZK server's frame
-    ``flock-zk-server`` (None: proved without the ZK server), and with ``structural`` (a layout mode, ``iv/hybrid/4``)
-    ``tmpl_unit``, `flock-tmpl-unit`, which places a templated statement's unit rows for its prover: each member is then
-    staged as `struct_lower`'s template (`UnitStager`'s ``structural``) where it lowers, and flat where it doesn't, its
-    record's ``form`` saying why."""
+    """The binaries: M0's ``flock-circuit`` (the proving build), the Lean ``verity-verify-proof``, the Lean outer prover's frame
+    ``flock-zk-server`` (None: proved without the outer prover), and with ``structural`` (a layout mode,
+    ``iv/hybrid/4``) ``tmpl_unit``, `flock-tmpl-unit`, which places a templated statement's unit rows for its prover:
+    each member is then staged as `struct_lower`'s template (`UnitStager`'s ``structural``) where it lowers, and flat
+    where it doesn't, its record's ``form`` saying why."""
 
     bin: str
     lean: str
@@ -164,7 +165,8 @@ _SERVER: ProofServer | None = None
 def proof_server(tools: Tools, out: Path, devices: Sequence[int] | None = None, verify_ahead: int = 2):
     """SPOT's proof server for every subprotocol run inside: ``devices``' GPUs (None: one CPU prover), its processes' logs under
     ``out`` and, once it closes, ``server.json`` (its devices, each type's device and each process's exit). Its sessions
-    run as SPOT's proof server runs them (`a0.DIRECT`: no ZK server, the witness built where the prover builds it)."""
+    run as SPOT's proof server runs them (`a0.DIRECT`: no outer prover, the witness built where the prover builds
+    it)."""
     global _SERVER
     ps = ProofServer(tools.bin, out, devices=devices, verify_ahead=verify_ahead, env=a0.DIRECT)
     _SERVER = ps
@@ -356,8 +358,8 @@ def opened(s: dict, local: list[int], m: Member) -> dict:
 
 def _session(m: Member, s: dict, h: Any, local: list[int], tools: Tools, sdir: Path) -> tuple[dict | None, dict | None, dict, float | None]:
     """Member ``m``'s session record, its prover's record, its verdict of record and its seconds: from the proof server
-    (``h``, the session submitted there), else one serve/prove process pair behind the ZK server or a challenger of its
-    own (`a0.session`), verified then."""
+    (``h``, the session submitted there), else one serve/prove process pair behind the outer prover or a challenger of
+    its own (`a0.session`), verified then."""
     if h is None:
         env = {"FC_ZK_SERVER": "1", "FC_ZK_SERVER_LEAN": tools.zk_server, **a0.zk_server_env(s)} if tools.zk_server else {}
         if m.forge:
@@ -1073,7 +1075,7 @@ def main(argv=None) -> int:
     s = sub.add_parser("standin", help="the stand-in members through the subprotocol, and the negatives")
     s.add_argument("--bin", required=True)
     s.add_argument("--lean", required=True)
-    s.add_argument("--zk-server", default=None, help="flock-zk-server: prove behind the ZK server")
+    s.add_argument("--zk-server", default=None, help="flock-zk-server: prove behind the outer prover")
     s.add_argument("--out", required=True, type=Path)
     s.add_argument("--n", type=int, default=4)
     s.add_argument("--ks", default="128,256")
@@ -1083,7 +1085,7 @@ def main(argv=None) -> int:
     d = sub.add_parser("defs", help="vLLM's served Definitions at Llama shapes through the subprotocol (`served`), and the negatives")
     d.add_argument("--bin", default=None)
     d.add_argument("--lean", default=None)
-    d.add_argument("--zk-server", default=None, help="flock-zk-server: prove behind the ZK server")
+    d.add_argument("--zk-server", default=None, help="flock-zk-server: prove behind the outer prover")
     d.add_argument("--out", required=True, type=Path)
     d.add_argument("--shape", action="append", required=True, help="family:model[:arg] (`served`); repeatable")
     d.add_argument("--negatives", action="store_true")

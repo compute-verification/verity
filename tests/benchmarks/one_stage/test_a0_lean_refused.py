@@ -1,5 +1,5 @@
 """What a negative may count as Lean refusing a proof (`a0.lean_refused`): a verdict of Lean's own on a proof it read. A
-refusal at setup, or for want of a file of the session (`a0.NO_SESSION_FILES`: the prover sent no proof, or the ZK server
+refusal at setup, or for want of a file of the session (`a0.NO_SESSION_FILES`: the prover sent no proof, or the outer prover
 held it back), is a verdict on no proof; `a0.lean_read_no_proof` names the second, for a negative that passes on it by
 name. The verdicts are the shapes `a0.lean_verify` returns."""
 from __future__ import annotations

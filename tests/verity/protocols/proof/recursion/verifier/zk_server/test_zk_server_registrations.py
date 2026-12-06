@@ -1,9 +1,9 @@
-"""Rule 5 through the Lean ZK server's processes: `core-zk-server values --state DIR` numbers each registration on the
-ZK server's record (`ZkServer.Record.register`), its record `be64 n` first and its record tag over that number, and
-`core-zk-server session --salt-key FILE` admits the registrations a statement's value commitments read, each once and
-oldest first (`admitReads`), at the auditor's answer to its outer session's `Register` and before the prover receives
-it. A statement that reads one passed over, or whose roots no registration of the server's holds, or holds under
-another key, is its recursive session's stop, and of it only `Register` reaches the auditor. An interior session's
+"""Rule 5 through the Lean outer prover's processes: `core-zk-server values --state DIR` numbers each registration on
+the outer prover's record (`ZkServer.Record.register`), its record `be64 n` first and its record tag over that number,
+and `core-zk-server session --salt-key FILE` admits the registrations a statement's value commitments read, each once
+and oldest first (`admitReads`), at the auditor's answer to its outer session's `Register` and before the prover
+receives it. A statement that reads one passed over, or whose roots no registration of the server's holds, or holds
+under another key, is its recursive session's stop, and of it only `Register` reaches the auditor. An interior session's
 registration is under a key the service drew for the session, which the record holds beside it with that key's tag
 under the server's key. A tree the verifier lists after the sample in that answer is known content: it reads no
 registration and is recorded, the loop cuts the list off before the prover receives the answer, and a list that is not
@@ -276,7 +276,7 @@ def _registered(state: Path) -> list[tuple[int, dict]]:
 
 
 def _put(state: Path, at: int, ev: dict) -> None:
-    """The record with its line `at` the event `ev`, as the ZK server writes it."""
+    """The record with its line `at` the event `ev`, as the outer prover writes it."""
     lines = (state / "record.jsonl").read_text().splitlines()
     lines[at] = json.dumps(ev, sort_keys=True)
     (state / "record.jsonl").write_text("\n".join(lines) + "\n")
@@ -351,8 +351,8 @@ def known_list(*entries: bytes) -> bytes:
 
 
 class Server:
-    """A ZK server's state with one registration, a table at each of `TREES` (`roots`), `sessions` recursive sessions
-    of one statement open on it, and Python's record of the same ops."""
+    """An outer prover's state with one registration, a table at each of `TREES` (`roots`), `sessions` recursive
+    sessions of one statement open on it, and Python's record of the same ops."""
 
     def __init__(self, exe: Path, tmp: Path, sessions: int):
         self.exe, self.tmp, self.state, self.key = exe, tmp, tmp / "state", tmp / "salt.key"

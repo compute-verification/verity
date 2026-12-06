@@ -5,7 +5,7 @@ over two engine steps, under the stratified sampling design), its run ``<ROOT>/r
 serving records before each step's coin, `row_tables.step_roots`) and audited by `a5.audit` as rank 0 of a one-rank
 step on the auditor's challenger's coins, a local session on ``ROOT``: the window's `service.Stream` (its ``row-table``
 Value a tree over roots of row-seg leaves), `tables.check_row_tables` against those step roots before the sample, M0's
-`--zk` session of each sampled chunk (behind the ZK server under ``--zk-server``), the Lean verifier, the stream's outcome and the
+`--zk` session of each sampled chunk (behind the outer prover under ``--zk-server``), the Lean verifier, the stream's outcome and the
 negatives. No TP window of record has row tables yet (`tp.serving_rows.window_of_record` names no serve-time context),
 so this window stands in for one. Each chunk's public file is a shared-row file, which Lean's verifier covers
 only with its own registered reads: a5 gives each sampled chunk's verify the reads of its one table (`a5`'s module

@@ -214,7 +214,7 @@ uv run python benchmarks/spot_figures/record.py stamp META.json [--out DIR]  # a
     outputs under one-stage, outside the budget; the token ids under two-stage and request-level, inside it.
   - Every caption says who the deployment's parties are and what its bounds rest on (`ROLES`, `TRUST`). Its parties
     are SPOT[Flock]'s three roles: the inference server serves and commits its values; the proof server replays each
-    sampled replay block and proves it with `flock-circuit prove --zk`, with no ZK server and no recursion (the
+    sampled replay block and proves it with `flock-circuit prove --zk`, with no outer prover and no recursion (the
     `proof_overhead` card's `dev` arm); and the verifier samples on the challenger's live coins and decides with the Lean
     verifier. The network attester, which stamps each request's release order and bucket at ingress, is a layer of
     its own. The bounds are soundness alone, resting on SHA-512's collision resistance, uniform verifier randomness and

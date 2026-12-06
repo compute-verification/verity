@@ -1,10 +1,10 @@
 """An audit's seconds a member outside its prover's clock and in Lean's verify before its first check, split by what is
 read: where a member's time goes that is neither proving nor checking, on an audit `a5.audit` ran (its ``out``), each
-session behind the ZK server or not.
+session behind the outer prover or not.
 
     python benchmarks/one_stage/member_seconds.py wrap DIR PROVER VERIFIER LOOP
         # a stamping wrapper of each binary under DIR, named by its role (`PROGRAMS`: the prover, Lean's verifier and
-        # the ZK server's Lean loop), their three paths printed: give the audit these
+        # the outer prover's Lean loop), their three paths printed: give the audit these
     python benchmarks/one_stage/member_seconds.py measure ROOT --stamped DIR [--reps 3] [--no-alone]
         # every audit under ROOT (a directory holding session-m<k>/): <audit>/member-seconds.json and a MEMBER-SECONDS line;
         # run it before the audit's logs are copied, which loses their modification times
@@ -15,11 +15,11 @@ session behind the ZK server or not.
   binary, so a process keeps its pid and its signals. A process's end is its log's modification time, which the audit
   writes when the process exits (`a0.run`).
 * **The session** (`session`), per member with a process pair. Before the prover's clock: the verifier's process ahead of
-  the prover's (its load, then the audit's poll for ``SERVING``), the prover's own load to where it starts the ZK
-  server's Lean loop, and from there to the clock (the loop's reads, the connection and its pings). The clock's start is
+  the prover's (its load, then the audit's poll for ``SERVING``), the prover's own load to where it starts the outer
+  prover's Lean loop, and from there to the clock (the loop's reads, the connection and its pings). The clock's start is
   the prover's exit less ``e2e_s`` and its wait on the verdict after the clock (``wait_s`` less ``wait_e2e_s``), so the
   prover's exit is counted before the clock. Each side's load is its ``statement ... built in`` line.
-* **The kept prover** (`kept_prover`). Behind the ZK server the audit's proof server proves the members on one
+* **The kept prover** (`kept_prover`). Behind the outer prover the audit's proof server proves the members on one
   `prove --zk --stream` process, which starts a Lean session loop for each at its turn, and one verifier a template
   (`a5.proof_server`): such a member has no process pair, so no figure of the bullet above but its loop's start and its
   ``LIVE`` line's, which is in the prover's log under its label.
@@ -68,7 +68,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from verity.protocols.proof.spot.verifier.one_stage import lean_child as LC
 
 #: the audit's three programs by role, which names each one's wrapper and its stamps, whatever its binary is called:
-#: the prover, Lean's verifier and the ZK server's Lean loop
+#: the prover, Lean's verifier and the outer prover's Lean loop
 PROGRAMS = PROVER, VERIFIER, LOOP = ("prover", "verifier", "loop")
 #: the verifier's command that checks a session's sample, and the names its `verify` gives its setup's line
 SAMPLE_CHECK, SETUP = "draw-test", ("setup (drawn)", "setup")
@@ -473,7 +473,7 @@ def main(argv=None) -> int:
     sp = ap.add_subparsers(dest="cmd", required=True)
     w = sp.add_parser("wrap", help="a stamping wrapper of each binary")
     w.add_argument("dir", type=Path)
-    w.add_argument("binaries", nargs=3, metavar="BIN", help="the prover, Lean's verifier and the ZK server's Lean loop, in that order")
+    w.add_argument("binaries", nargs=3, metavar="BIN", help="the prover, Lean's verifier and the outer prover's Lean loop, in that order")
     m = sp.add_parser("measure", help="every audit under ROOT")
     m.add_argument("root", type=Path)
     m.add_argument("--stamped", type=Path, required=True, help="wrap's DIR")

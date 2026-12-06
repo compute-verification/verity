@@ -27,8 +27,8 @@ Finish the relay runs each rep's sparse phase as a stream of its own, each its r
 opens the registered R at both reps' registered claims with ``flock-circuit stacked`` on a connection of its own into the
 same session (`Relay.stacked_phase`), whose binding round absorbs the circuit reps' statement digest, and only then passes
 the prover's Finish on. The prover's Hello and Commit pass as they are, the circuit table's alone: R's root is the salted
-top of its stream's binding round (`rec_live.stacked_rounds`), which the ZK server holds to the registered top, so the
-verifier's record has the statement's Hello, the bytes of the prover's own record.
+top of its stream's binding round (`rec_live.stacked_rounds`), which the outer prover holds to the registered top, so
+the verifier's record has the statement's Hello, the bytes of the prover's own record.
 
 `serve` writes the proxy's directory (`rec_live.Proxy.write`: ``public.json``, ``private.json`` and ``session/``, whose rounds
 are the verifier's, z_partial's of no coins then h's) and ``prover/``: ``session.json``, the session as the prover ran it
@@ -373,7 +373,7 @@ class Relay:
         """The registered R (`stage_stacked`) opened at both reps' registered claims (`rec_sparse.registered_claim`, each
         checked to be R's value there, the sparse phase's claim) by ``flock-circuit stacked --points P.json
         --statement-digest D --verifier`` on a connection of its own into the same session, whose binding round absorbs the
-        circuit reps' statement digest ``D`` (the ZK server's `rec_live.Proxy.statement_digest`) and commits R's root, the
+        circuit reps' statement digest ``D`` (the outer prover's `rec_live.Proxy.statement_digest`) and commits R's root, the
         registered top; its Finish is answered here, the prover's goes on to the proxy."""
         from . import rec_sparse as SP
 

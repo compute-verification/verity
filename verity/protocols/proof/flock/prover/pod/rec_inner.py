@@ -30,7 +30,7 @@ statement staged as M0's ``verity/flock-circuit`` over RoPE d64, proved by the u
                                                              the recursive session's parts (V*'s statements as 85 names them,
                                                              in rec-statements' order) and its release windows (85's RELEASE)
     python rec_inner.py release-report --state DIR --session ID [--times FILE ...]
-                                                             that session on the ZK server's record against its schedule:
+                                                             that session on the outer prover's record against its schedule:
                                                              each part's release time, when the Lean loop decided it, the
                                                              slack and the outcome; exit 1 unless every part was released
     python rec_inner.py tree-held --challenger DIR SESSION...
@@ -327,7 +327,7 @@ def release_windows_ms(parts: list[str], spec: str) -> list[int]:
 
 
 def release_report(state: Path, session: str, times: list[dict]) -> dict:
-    """The recursive session ``session`` on the ZK server's record in ``state`` against its release schedule: each part's
+    """The recursive session ``session`` on the outer prover's record in ``state`` against its release schedule: each part's
     window, its release time, when the Lean session loop decided it (``times``, its ``FIREWALL-TIMES`` lines), the
     slack between them, and its outcome on the record. ``ok`` when the inner session finished and every part was released,
     in order, at its scheduled time, with no stop and no refusal."""

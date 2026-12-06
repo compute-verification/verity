@@ -40,7 +40,7 @@ It needs no GPU.
 
 | Party | Where it runs | What it does |
 | --- | --- | --- |
-| Prover | The developer's machines | Serves, commits, and opens the sampled tiles' A and B rows; proving them through Flock behind the ZK server is not served. Nothing it runs is trusted. |
+| Prover | The developer's machines | Serves, commits, and opens the sampled tiles' A and B rows; proving them through Flock behind the outer prover is not served. Nothing it runs is trusted. |
 | Challenger | The auditor's device | Commits each execution phase's challenges before it begins, and opens each one once. |
 | Verifier | The auditor's own check | The Lean `pouw-pearlplus`: decides each Pearl+ run on its opened tiles. H1's `pouw-verifier` is not served. |
 

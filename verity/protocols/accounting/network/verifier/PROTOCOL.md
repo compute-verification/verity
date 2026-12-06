@@ -40,7 +40,7 @@ Where each part is stated in Lean:
 
 N2's count check reads the head leaf of N2's commitment and holds the head to the network attester's grid and digest. Another
 check that reads the same leaf is tied to N2's only under three conditions, each of which holds:
-1. The root is registered before either check's coins or samples (the ZK server's registration: `TransferBlocks.commit`).
+1. The root is registered before either check's coins or samples (the outer prover's registration: `TransferBlocks.commit`).
 2. The leaf index, 2 + d, is fixed by the execution phase's direction (`service.HEADS`), which is public structure, not
    something the prover chooses.
 3. SHA-512 is collision resistant, as hiding commitments in frame-v3-sha512 trees already assume.
@@ -1030,7 +1030,7 @@ Each assumption, and what breaks without it:
     it decoded. Then the count holds whatever bytes the prover sent. Wherever the raw string itself is consumed (the
     digest the registration binds, or a seed or coin derived from it), `decode` must refuse whatever `encode` would
     not produce: padding bits, a trailing byte, a non-minimal integer, an unused enumeration value. Or the auditor's
-    side re-encodes the decoded advice rather than forwarding the prover's bytes, as the Flock ZK server relay
+    side re-encodes the decoded advice rather than forwarding the prover's bytes, as the Flock outer prover relay
     re-encodes a round.
   - Each execution phase's part is self-delimiting, and their charges sum to the whole encoding.
   - Each field is charged to an execution phase no later than the first one whose rows it can change. Then the first m
@@ -1436,8 +1436,8 @@ memory operations as records, sorted once, as `verity_vllm.compiler.advice_check
   things: each read returns the latest write before it under its key (or none, for a miss), and each append finds
   none. Two alternatives cost more:
   - A permutation argument (a grand product of γ − fingerprint over the step proof blocks' records and over the sorted
-    ones) needs a live coin γ flipped after both lists are committed, which is a second round through the ZK server per
-    session. Its fingerprint takes about 20K ANDs a record a side, 3.3e8 at E = 2^13, which is no cheaper than the
+    ones) needs a live coin γ flipped after both lists are committed, which is a second round through the outer prover
+    per session. Its fingerprint takes about 20K ANDs a record a side, 3.3e8 at E = 2^13, which is no cheaper than the
     sort.
   - A multiset hash (each record's SHA-512, summed) needs no coin, but costs a compression of about 62K ANDs a
     record a side: about 1e9 at E = 2^13, five times the sort.
@@ -2092,7 +2092,7 @@ closes it.
 **Demonstration** (`verity/protocols/accounting/network/prover/network_attester_zk.py`). A toy proof block, `WardenRowIdentity{B}` at B a row's S·B
 bytes, takes one row's bits through two NOTs. Each proof block reads one of a connection's cells, so its row is that cell's
 bucket. Its port is registered against the network attester's egress root of a `network_attester_serve` run, proved by Flock `prove --zk`
-behind the ZK server, and held by Lean `verify --zk --registered`. The members:
+behind the outer prover, and held by Lean `verify --zk --registered`. The members:
 - the sender's output and the receiver's input are accepted;
 - rows under the prover's own root are refused, and so is the prover's registration of it under the network attester's
   attestation;

@@ -37,7 +37,7 @@ machine learning; the bound on training that the amounts give is `Definitions.Mo
     to the computation (`DeclaredBut`: computed as declared but for `B` proof blocks; `ProofsDeclared`), from the
     sampling layer's theorem and the premise that what the audit commits is what the machines computed
     (`CommittedComputed`).
-  * `Proof.Recursion`: behind a verdict that stands for the audit's, an outer proof's or the ZK server's release,
+  * `Proof.Recursion`: behind a verdict that stands for the audit's, an outer proof's or the outer prover's release,
     it enforces the same (`ReleaseDeclared`). That the verdict stands for the audit's is a premise
     (`ReleaseStands`), which no theorem gives.
 * `Accounting`, the accounting layer:

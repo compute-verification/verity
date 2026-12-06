@@ -1,8 +1,8 @@
-"""`flock-circuit prove --zk --stream -` behind the ZK server (`ZK_SERVER`, live PROTOCOL.md §10.4), on real builds.
+"""`flock-circuit prove --zk --stream -` behind the outer prover (`ZK_SERVER`, live PROTOCOL.md §10.4), on real builds.
 Three members, sessions of `plain_hidden.py`'s statement at its two committed input sets, each on a sample of its own,
 are proved through SPOT's proof server (`verity_flock.proof_server`: one kept `prove --stream` process, its verifier on a
 challenger), all three submitted before the first is awaited; and each member once more as the process pair a session
-behind the ZK server otherwise is, one `serve` and one `prove` process on a challenger of their own.
+behind the outer prover otherwise is, one `serve` and one `prove` process on a challenger of their own.
 
 * **A member through the stream is the process pair's member, less the seconds** (`differ`). A session's coins,
   commitments and proofs are its own, so no two sessions are equal byte for byte. What is held of the stream's record
@@ -47,11 +47,11 @@ from verity_flock import challengers as CH
 from verity_flock.proof_server import ProofServer, Statement
 
 LEAN = Path(__file__).resolve().parents[6] / "verity" / "protocols" / "proof" / "flock" / "verifier"
-#: the Lean verifier, and the ZK server's Lean: its tap and its session loop
+#: the Lean verifier, and the outer prover's Lean: its tap and its session loop
 VERIFY = LEAN / ".lake" / "build" / "bin" / "verity-verify-proof"
 LOOP = LEAN / ".lake" / "build" / "bin" / "flock-zk-server"
 BIN = settings.flock_circuit()
-#: what puts a `--zk` prover behind the ZK server
+#: what puts a `--zk` prover behind the outer prover
 ZK_SERVER = {"FC_ZK_SERVER": "1"}
 real = pytest.mark.skipif(BIN is None or shutil.which("lake") is None,
                           reason="FLOCK_CIRCUIT names no proving build of flock-circuit, or there is no Lean toolchain")

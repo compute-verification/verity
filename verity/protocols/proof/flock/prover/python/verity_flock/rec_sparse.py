@@ -31,7 +31,7 @@ sends a round's coefficients without ``c_1 = claim + Σ_{i >= 2} c_i``, characte
 **Ports.** Every port is u16 words, an F element 8 of them (``lo || hi``) as `rec_residuals` has it, and a port of n elements
 ``P(n) = 64 ⌈n / 8⌉`` words (whole M0 rows), its words past the elements unread.
 
-* ``h``, ``pre<j>``, ``v2``, ``sc<j>``, ``u``, ``vt``: the rep's sparse-phase messages, one port each, as the ZK server committed
+* ``h``, ``pre<j>``, ``v2``, ``sc<j>``, ``u``, ``vt``: the rep's sparse-phase messages, one port each, as the outer prover committed
   them (each a row the statement reads under the challenger's record, as `rec_residuals`' ``m<i>``). ``h`` is the inner
   session's h round (`rec_algebra.h_round`, absorbed before r′ and ζ_c), which the rep's algebra (`rec_residuals.InnerRepCheck`)
   reads at the same row for its lincheck check L4′.
@@ -49,7 +49,7 @@ phase accepts at a τ inside the bucket.
 **Cost.** One Gf128Mul (2,187 ANDs) for each product with a message or a computed value in it (`products`): 64 (H1), 2 a round
 (H2), 1 (``ŵ · v2``), deg a round (H3), d + 1 (``α u_a``, Φ's 2 ELL factors and ``Ũ(r_s)``), P' and with T > 1 2T (H4), and
 ``128 (T - 1)`` ANDs a slot for the selects (a demultiplexer of ``eq(r_s, σ)`` by τ_σ's bits). Everything that only coins
-decide is the verifier's (`verifier_row`), so no product has two public operands. The ZK server commitments of the messages and
+decide is the verifier's (`verifier_row`), so no product has two public operands. The outer prover commitments of the messages and
 the reads of ``claim`` and ``tau`` are the statement's row reads, outside this Definition.
 
 `sparse_ref` is the reference on words. The body computes the products of a message by a verifier value as one

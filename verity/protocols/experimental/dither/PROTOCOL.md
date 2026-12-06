@@ -29,7 +29,7 @@ sampling rate.
 Under "One proof system" (`AGENTS.md`), Dither owns what is committed, which proof blocks need proofs, the public Program
 each must pass, and what it does with the outcome. Coins, selection, timing, proving, verifying and the record are the
 service's. The second half of this document states what Dither needs from the service, each need as a requirement on the
-challenger, the network attester or the ZK server, with the premise it makes true.
+challenger, the network attester or the outer prover, with the premise it makes true.
 
 ## Terms
 
@@ -475,10 +475,11 @@ k_exfil. Dither needs these of the challenger and the network attester:
 ### Timing
 
 - T = 1 week and Δ = 30 s.
-- **Answers.** Each selected execution phase's answer is one outer proof, which the ZK server releases on its own. Its
-  statement, the proof block's Program on the call's committed values, is fixed by the value-root receipt and the check
-  coin before its run's challenge phase. A replica's answers are a stream of one-statement batches, run concurrently
-  beside its later execution phases and never serialized. τ_ans includes the wait for the ZK server's release slot.
+- **Answers.** Each selected execution phase's answer is one outer proof, which the outer prover releases on its own.
+  Its statement, the proof block's Program on the call's committed values, is fixed by the value-root receipt and the
+  check coin before its run's challenge phase. A replica's answers are a stream of one-statement batches, run
+  concurrently beside its later execution phases and never serialized. τ_ans includes the wait for the outer prover's
+  release slot.
 - **No q(Δ + τ_ans) ≤ T.** `Timed` covers any number of execution phases, with answers beside later ones: their
   execution and verification phases telescope to T. Selections arrive about every 43.8 s a replica (T/q).
 - **τ_ans isn't set.** v3.1's 10 s on an "8 s latency floor" rested on no measured Dither proof block. τ_ans is to be
@@ -595,7 +596,7 @@ week and 4.76e26 a year at H200 V4, and 1.70e26 and 7.32e26 at RTX PRO 6000 V4.
   the one-hash rule's exception for transport, always XORed with the SHA-512 chain key's PRF output and never on pair
   links. The premise here is the zero-knowledge one: it lets the prover's own machines read a private frame, so where
   a coin must not reach an outside machine early, `CoinsConfidential` still needs the MVP's placement.
-- **The ZK server** (with Flock's ZK server):
+- **The outer prover** (with Flock's outer prover):
   - that it proves a replica's answers concurrently, and its release schedule. If it can't, queued check coins are the
     fix, and `Timed` must then read the check coin's time apart from the selection's;
   - main's batch rule fixes every staged statement before any run's challenge phase. Dither's statements are staged
