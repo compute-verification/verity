@@ -133,7 +133,7 @@ The rules in force, each stated as itself; the friction skill has the standing r
   subprotocol is a protocol and none is on top: nothing orchestrates. The parties are the prover, the verifier and the
   attester; a party's part in one session of one subprotocol is its subparty, and the prover's two in a proof are the
   inner prover and the outer prover (written in Lean). Nothing is split inside a subprotocol, only by party. The runtime
-  (`verity/runtime`) runs any protocol, whole or one subprotocol alone, in one process or one a machine, and hands each
+  (`verity/runtime`) runs any protocol, whole or one subprotocol alone, in one process or one per machine, and hands each
   algorithm its random string, the time and its channels. The placement (which machine runs each subparty) is no part of
   the protocol or the hardware description and changes no message. The transcript is one ordered log, and the verdict
   the Lean verifier's function of it. The accounting layer gives the policy layer verified properties of blocks, and
