@@ -509,7 +509,7 @@ POUB = Session(("verity.protocols.accounting.memory.poub.verifier.p2_parties:PRO
 #: the halves of each other subprotocol's definition whose parties run on the runtime: SPOT's four parties, and the
 #: streamed wipe's memory attester and prover
 HALVES: dict[str, tuple[str, ...]] = {
-    "sampled-proofs": ("verity.protocols.proof.spot.verifier.parties:PROTOCOL",),
+    SP.COMPONENT: ("verity.protocols.proof.spot.verifier.parties:PROTOCOL",),
     "wipe": ("verity.protocols.accounting.memory.pous.attester.wipe_challenger:PROTOCOL",
              "verity.protocols.accounting.memory.pous.prover.wipe_prover:PROTOCOL")}
 

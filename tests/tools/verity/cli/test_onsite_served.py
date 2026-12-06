@@ -140,10 +140,10 @@ def test_each_application_compiles_to_one_session_of_each_subprotocol_that_runs_
     got = {name: K.compile(R.load(ROOT / "applications" / f"{name}.toml", REG), REG.components, T.definitions())
            for name in ("remote", "onsite_full")}
     assert got["remote"].manifest.protocol == "verity/remote/v1" and got["onsite_full"].manifest.protocol == T.ONSITE
-    assert list(got["remote"].subparties()) == [f"sampled-proofs.{p}" for p in (T.CHALLENGER, T.ZK_SERVER, T.WORKERS,
-                                                                                T.VERIFIER)]
+    assert list(got["remote"].subparties()) == [f"{T.SP.COMPONENT}.{p}" for p in (T.CHALLENGER, T.ZK_SERVER, T.WORKERS,
+                                                                                 T.VERIFIER)]
     assert {s: d.manifest.protocol for s, d in got["onsite_full"].subprotocols.items()} == {
-        "sampled-proofs": T.SP.ID, "pous": T.CS.ID, "bandwidth": T.P2.ID, "wipe": T.WP.ID}
+        T.SP.COMPONENT: T.SP.ID, "pous": T.CS.ID, "bandwidth": T.P2.ID, "wipe": T.WP.ID}
     assert sorted(set(PROTOCOLS) - set(got["onsite_full"].subprotocols)) == ["inference-only", "network-attester",
                                                                            "pearl-plus"]
     for name, d in T.definitions().items():

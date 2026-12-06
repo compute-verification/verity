@@ -152,6 +152,11 @@ class GivenCoins:
         return [Send(S.OWNER, Message("Coins", body=self.given.pop() if self.given else self.entropy(n)))]
 
 
+def runtime_sources() -> dict:
+    """The challenger's sources on the runtime: a clock that reads what `Clock` does, and `serve`'s coins and entropy."""
+    return {"clock": S.VirtualClock(S.VirtualTime(Clock()()), 1_000), "coins": GivenCoins(S.SeededCoins(b"hiding").draw)}
+
+
 def test_the_runtime_runs_the_same_parties_to_the_same_session() -> None:
     """`Challenger` and `Prover` in the deployment layer's runtime, on `serve`'s coins and a clock that reads what
     `Clock` does, its hiding key and salts sampled from one seeded stream, sign the session `serve` signs over the stream,
@@ -161,12 +166,10 @@ def test_the_runtime_runs_the_same_parties_to_the_same_session() -> None:
                               entropy=S.SeededCoins(b"hiding").draw)
     capabilities = {CS.CHALLENGER: {"signer": ts.TestSigner(b"same key", 2), "log": ts.session_log()},
                     CS.PROVER: {"store": lambda i: blocks[i]}}
-    clock = S.VirtualClock(S.VirtualTime(Clock()()), 1_000)
     both = CP.PROTOCOL | CR.PROTOCOL
     r = deploy_run({"protocol": CS.ID, "params": CS.request_of("n0", point, published.root)},
                    [CS.CHALLENGER, CS.PROVER], "live", None, protocols={CS.ID: both},
-                   capabilities=capabilities, authenticate=False,
-                   sources={CS.CHALLENGER: {"clock": clock, "coins": GivenCoins(S.SeededCoins(b"hiding").draw)}})
+                   capabilities=capabilities, authenticate=False, sources={CS.CHALLENGER: runtime_sources()})
     assert r.status == "completed", r.outcomes
     assert r.outcomes[CS.CHALLENGER] == {"outcome": {"public_key": ts.TestSigner(b"same key", 2).public_key.hex(),
                                                      "session": old.to_json(), "session_id": sid.hex()},

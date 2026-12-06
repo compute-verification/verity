@@ -40,8 +40,7 @@ def test_one_process_runs_the_rounds_and_the_wipe_and_each_session_is_accepted()
                       ROUNDS_PROVER: {"store": lambda i: blocks[i]},
                       WIPE_CHALLENGER: W.challenger_capabilities(b"wipe key", W.PARAMS),
                       WIPE_PROVER: {"store": WS.Prover}},
-        sources={ROUNDS_CHALLENGER: {"clock": S.VirtualClock(S.VirtualTime(R.Clock()()), 1_000),
-                                     "coins": R.GivenCoins(S.SeededCoins(b"hiding").draw)},
+        sources={ROUNDS_CHALLENGER: R.runtime_sources(),
                  WIPE_CHALLENGER: {"clock": S.VirtualClock(S.VirtualTime(W.T0), W.STEP), "coins": S.SeededCoins(W.SEED)}})
     assert r.status == "completed", r.outcomes
     rounds = r.outcomes[ROUNDS_CHALLENGER]["outcome"]
