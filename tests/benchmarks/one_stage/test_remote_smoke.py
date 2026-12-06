@@ -14,11 +14,12 @@
 The table is no row Pearl+ credits, the challenger is local and Pearl+'s sample is a test session's: the run shows
 the path, and its size carries no guarantee.
 
-Slow, and far past a minute in `check`: about a quarter of an hour on four cores. Every other test of ``remote-v1``
-hands it cases a test wrote (the composition difftest's, `test_composite`'s on a stub executable), and every other
-test of a driver stops at that driver's own verdict. Only here does each step read what the step before it wrote,
-so only here does a break between them show: a docket the audit doesn't chain after W, a registered read the Lean
-verifier refuses, a file a case's blobs don't list, a tie the composite holds two cases to."""
+About a quarter of an hour on four cores, so it stays out of every check but the nightly cold one, which runs it by
+name with VERITY_SLOW=1 (check.py's `OPT_IN`), and runs wherever else VERITY_SLOW asks. Every other test of
+``remote-v1`` hands it cases a test wrote (the composition difftest's, `test_composite`'s on a stub executable), and
+every other test of a driver stops at that driver's own verdict. Only here does each step read what the step before
+it wrote, so only here does a break between them show: a docket the audit doesn't chain after W, a registered read
+the Lean verifier refuses, a file a case's blobs don't list, a tie the composite holds two cases to."""
 from __future__ import annotations
 
 import importlib.util
@@ -32,6 +33,10 @@ import pytest
 
 pytest.importorskip("torch")
 
+import verity_difftest as D
+from verity.commitments import docket_digest as DD
+from verity_difftest import settings as opt
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 PEARL_PLUS_PACKAGE = ROOT / "verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus"
@@ -44,6 +49,8 @@ DRAWS = 3
 DEVELOPMENT = ("a smoke run on a CPU: a two-member window tied to Pearl+'s W by a table registered beside Pearl+'s "
                "own, the challenger local and Pearl+'s sample a seeded test session's")
 pytestmark = [pytest.mark.slow, pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")]
+OPT_IN = pytest.mark.skipif(opt.get("VERITY_SLOW") != "1",
+                            reason="about a quarter of an hour on four cores: VERITY_SLOW=1")
 
 
 def _module(name: str, path: Path):
@@ -63,10 +70,8 @@ import served_cases as SC  # noqa: E402
 binaries = A.binaries
 
 
+@OPT_IN
 def test_remotes_verifier_of_record_accepts_one_honest_run(tmp_path, binaries, capsys):
-    import verity_difftest as D
-    from verity.commitments import docket_digest as DD
-
     passes = tmp_path / "pearl"
     path = T.proved_pass(passes / "pass-00000", H100, live=0, tile=(64, 64), k=1024, k_min=1024)[0]
     w = T.PWR.record([json.loads(path.read_text())])
