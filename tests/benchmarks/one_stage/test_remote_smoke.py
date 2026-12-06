@@ -1,14 +1,14 @@
-"""One honest run that remote's Lean verifier of record (``remote-v1``) accepts, every case made by the drivers.
+"""One honest run that remote's Lean verifier (``remote-v1``) accepts, every case made by the drivers.
 
 * **Pearl+'s pass** is the pouw suite's `proved_pass` at the served size (k = 1,024 in 64 x 64 tiles, ``k_min`` 1,024,
   its salt coin a live session's), so its work is credited. W is Pearl+'s window record over it.
 * **The window** is `test_audit_two_members`' two members, tied to W: its K = 128 proof block reads ``sw`` from a
   table W registers beside Pearl+'s own, and its docket is chained right after W. Both members are sampled
-  (`RATE`), each proved by Flock's prover behind the ZK server and verified by the Lean verifier
+  (`RATE`), each proved by Flock's prover behind the outer prover and verified by the Lean verifier
   (``records_audit.py audit --tie W``).
 * **Pearl+'s case** is its Python verdict held to W on a seeded sample session's coin, the Lean's
   (``pouw-pearlplus --tie W``) and ``served_passes.py case``.
-* **The cases** are `served_cases.py`'s from the audit (sampled proofs and the inference-only policy, α and Γ read
+* **The cases** are `served_cases.py`'s from the audit (SPOT's and the inference-only policy's, α and Γ read
   off the division) and Pearl+'s parts; `composite.py` composes them and runs ``remote-v1``.
 
 The table is no row Pearl+ credits, the challenger is local and Pearl+'s sample is a test session's: the run shows
@@ -45,7 +45,7 @@ H100 = "pearl-c-h100-v1-h3"
 TABLE = "tied-table/0"
 #: the rate that samples both members: a template is a stratum, and the table's reader is sampled like any proof block
 RATE = "stratified-rate:1/1"
-DRAWS = 3
+SAMPLED = 3
 DEVELOPMENT = ("a smoke run on a CPU: a two-member window tied to Pearl+'s W by a table registered beside Pearl+'s "
                "own, the challenger local and Pearl+'s sample a seeded test session's")
 pytestmark = [pytest.mark.slow, pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")]
@@ -71,7 +71,7 @@ binaries = A.binaries
 
 
 @OPT_IN
-def test_remotes_verifier_of_record_accepts_one_honest_run(tmp_path, binaries, capsys):
+def test_remotes_lean_verifier_accepts_one_honest_run(tmp_path, binaries, capsys):
     passes = tmp_path / "pearl"
     path = T.proved_pass(passes / "pass-00000", H100, live=0, tile=(64, 64), k=1024, k_min=1024)[0]
     w = T.PWR.record([json.loads(path.read_text())])
@@ -84,13 +84,13 @@ def test_remotes_verifier_of_record_accepts_one_honest_run(tmp_path, binaries, c
 
     shutil.copyfile(path.parent / "coins.json", passes / "coins.json")
     record, verify, lean = passes / "coin.json", passes / "verify.json", passes / "lean.json"
-    r = T.VR.verify_passes([path], DRAWS, 1, "test", T.VR.epoch_coins(passes / "coins.json"), None, window=w,
+    r = T.VR.verify_passes([path], SAMPLED, 1, "test", T.VR.epoch_coins(passes / "coins.json"), None, window=w,
                            record=record, draw=T.challenger_sample())
     assert r["answer"]["verdict"] == "accept", r["line"]
     verify.write_text(json.dumps({"schema": SP.SCHEMA, "passes_dir": str(passes), "served_run": None, "class": None,
                                   "tie_record": str(wfile), "coin_record": str(record), **r}, default=str))
     p = subprocess.run([D.build(PEARL_PLUS_PACKAGE, "pouw-pearlplus"), "--coins", passes / "coins.json", "--draws",
-                        str(DRAWS), "--record", record, "--tie", wfile, path], capture_output=True, text=True)
+                        str(SAMPLED), "--record", record, "--tie", wfile, path], capture_output=True, text=True)
     lean.write_text(p.stdout)
     got = json.loads(p.stdout)
     assert got["verdict"] == "accept" and got["work"]["credited"] > 0, (got, p.stderr[-2000:])

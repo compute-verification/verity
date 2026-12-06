@@ -11,7 +11,7 @@
 # Decode's FP8 linear's two cuts are sized for real in ANDs a token (`test_flashinfer_decode_cut`: its units lowered by `m1_families.estimate`).
 # Two tests prove: `test_audit_two_members` takes two members of a tiny window through the records audit on the real
 # prover, ZK server and Lean verifier, and `test_remote_smoke` takes that window, tied to a Pearl+ pass's window record,
-# through the audit, the cases and remote's Lean verifier of record (`remote-v1`), in the nightly cold check alone
+# through the audit, the cases and remote's Lean verifier (`remote-v1`), in the nightly cold check alone
 # (check.py's `OPT_IN`).
 [tool.pytest.ini_options]
 testpaths = ["."]
