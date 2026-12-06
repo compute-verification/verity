@@ -5027,10 +5027,12 @@ def _depth(crossed: list[dict], c: dict) -> int:
 
 
 #: the invariant tests the preflight runs on the merged tree, from the root, each a common way a train breaks: a module string
-#: naming a module only an unlanded PR adds, stale Lake pins, a doc path, a workspace member without its REAL_ROOTS entry, and
-#: `check`'s preflight-lints on test_repository.py (a report-genre name)
+#: naming a module only an unlanded PR adds, stale Lake pins, a doc path, a workspace member without its REAL_ROOTS entry,
+#: `check`'s preflight-lints on test_repository.py (a report-genre name), and a second path around a shared interface (a table
+#: keyed by scheme names outside `schemes.py`)
 PREFLIGHT_TEST_PATHS = ("tests/test_module_strings.py", "tests/test_pins.py", "tests/test_doc_paths.py",
-                        "tests/test_repository.py", "tests/tools/research/test_pythonpath.py")
+                        "tests/test_repository.py", "tests/test_interfaces_ratchet.py",
+                        "tests/tools/research/test_pythonpath.py")
 
 
 def _by_suite(paths: tuple[str, ...]) -> tuple[tuple[str, tuple[str, ...]], ...]:
