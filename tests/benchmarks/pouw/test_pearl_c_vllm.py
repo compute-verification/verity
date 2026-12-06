@@ -1152,7 +1152,7 @@ def kept_leaves(d, tree: MerkleTree, schema: str = ROW_SCHEMA) -> list[bytes]:
 def proved_pass(tmp_path: Path, scheme: str, round_: int = 0, key: bytes | None = None,
                 live: int | None = None, seed: int = 11, spike: float | None = None, bad_b: int | None = None,
                 tile: tuple[int, int] = (16, 16), zero_a: int | None = None,
-                load: tuple[int, int] | None = None, k: int = 128, filler: int | None = None):
+                load: tuple[int, int] | None = None, k: int = 128, filler: int | None = None, k_min: int = 32):
     """Two matmuls of a test instance (k = 128, 16 x 16 tiles), one with 12 filler rows and one liveness-failing row, proved by
     the scheme's reference prover and written in the device run's layout, for each promoted device scheme (hm96 trees, their
     salts the prover's, kept in the pass's salts files beside the rows; the unpromoted record's debit isn't stated, so
@@ -1167,8 +1167,9 @@ def proved_pass(tmp_path: Path, scheme: str, round_: int = 0, key: bytes | None 
     the rows: under another, the weights are others, and so is the salt the one coin gives them.  With `spike`, credited
     row 9 of the first call holds one entry `spike` times its every-8th entries' RMS (ρ's positions), off them.  With
     `bad_b`, that row of the second call's weight fails liveness as the first call's row 5 does, and is excluded.  `tile`
-    is the instance's tile: at 64 x 64 each weight has 64 rows and each matmul is one tile, partial down its rows, k_min 32
-    keeping it a test instance.  With `zero_a`, that real row of the first call is all +0: it fails liveness and is
+    is the instance's tile: at 64 x 64 each weight has 64 rows and each matmul is one tile, partial down its rows, `k_min` 32
+    keeping it a test instance (at `k_min` = `k` = 1,024 it is the served size, whose work is credited).  With `zero_a`,
+    that real row of the first call is all +0: it fails liveness and is
     excluded, its U is +0 and so is every word of its served y.  With `load` (rows, committed rows), both calls are of
     that many real rows in that many committed ones, as a round of a class's fixed load is (`verify_run.held_to_load`),
     the first call's failing row its row 1.  `k` is the calls' depth.  With `filler` (an FP32 word of a BF16 value), the first
@@ -1176,7 +1177,7 @@ def proved_pass(tmp_path: Path, scheme: str, round_: int = 0, key: bytes | None 
     row is not zero."""
     if key is None:
         key = bytes([1]) * 32 if SchemeId.parse(scheme).device == "h100" else bytes(32)
-    s = pouw_schemes.get(scheme, k_min=32, tile=tile)
+    s = pouw_schemes.get(scheme, k_min=k_min, tile=tile)
     rng = np.random.default_rng(seed)
     n0, n1 = max(16, tile[1]), max(32, tile[1])
     wrows = {0: bf16_words(rng, n0, k), 1: bf16_words(rng, n1, k)}
@@ -1240,7 +1241,7 @@ def proved_pass(tmp_path: Path, scheme: str, round_: int = 0, key: bytes | None 
     leaves = [prover.digest(t) for t in range(count)]
     dt = transcript_domain(epoch, count, s.commitment_hash)
     head = {"schema": CC.MANIFEST_SCHEMA, "run": RUN, "entry": f"pouw:{scheme}", "scheme": scheme,
-            "instance": {"k_min": 32, "tile": list(tile)},
+            "instance": {"k_min": k_min, "tile": list(tile)},
             "coins": coins[0].to_json(), "salt_opening": coins[1].to_json(), "salt": epoch.salt.hex(),
             **({} if live is None else {"pass_index": live}),
             "records_root": PW.records_root(epoch.salt, epoch.weights_root, splits, records).hex(),
@@ -2050,6 +2051,20 @@ def test_the_run_verdict_credits_no_given_up_row_and_refuses_a_give_up_past_v_ex
         path.write_text(json.dumps({**man, "matmuls": [{**x, "voluntary_a": given} if x is u else x for x in man["matmuls"]]}))
         r = VR.verify_passes([path], 3, 1, "test", coins, b"verifier" * 4, test_instance=True)
         assert r["answer"]["verdict"] == "reject" and why in r["answer"]["reason"] and "source" not in r, r["line"]
+
+
+def challenger_sample(entropy: int = 7, after: bytes | None = None):
+    """`bench_arm.LiveDraw`'s sample on the run's commitment C from a seeded sample session (`window.draw_challenger`): its
+    coin ``pouw/draw`` 0, opened after C (or `after`), and the record's ``draw`` naming it."""
+    def draw(root: bytes, asking) -> tuple[bytes, dict]:
+        ch = Wd.draw_challenger(0, random.Random(entropy).randbytes)
+        session = {"session": "s20261104T120000Z-dr01", "seq": 3, "peer": "vy-dc-h200", "by": "vllm", "period": None}
+        asking({"reserved": session})
+        o = ch.open(Wd.DRAW, 0, root if after is None else after)
+        return o.coin, {"from": VR.DRAW_CHALLENGER, "label": Wd.DRAW, "index": 0, "reserved": session,
+                        "session": {"session": session["session"], "root": root.hex()},
+                        "commitment": ch.commitment.to_json(), "opening": o.to_json()}
+    return draw
 
 
 def window_record(*paths: Path, version: int = 2) -> dict:

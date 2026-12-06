@@ -9,8 +9,9 @@
 # window pick, missing pieces and block record on toy serve dirs, and a5_tp.sh's store of each session's circuits and
 # tables on a dry run's toy scratch (`test_a5_tp_store`, through `adapters/vllm/verity_vllm`'s `ops/store_trees.sh`).
 # Decode's FP8 linear's two cuts are sized for real in ANDs a token (`test_flashinfer_decode_cut`: its units lowered by `m1_families.estimate`).
-# One test proves: `test_audit_two_members` takes two members of a tiny window through the records audit on the real
-# prover, ZK server and Lean verifier.
+# Two tests prove: `test_audit_two_members` takes two members of a tiny window through the records audit on the real
+# prover, ZK server and Lean verifier, and `test_remote_smoke` takes that window, tied to a Pearl+ pass's window record,
+# through the audit, the cases and remote's Lean verifier of record (`remote-v1`).
 [tool.pytest.ini_options]
 testpaths = ["."]
 pythonpath = ["../../.."]   # the repository root: its tests import others' as `tests.X`, the tests of X
@@ -23,6 +24,7 @@ untraced = [
     "test_a0_archive_once.py",
     "test_audit_one_member.py",
     "test_audit_two_members.py",
+    "test_remote_smoke.py",
     "test_a0_verify_members.py",
     "test_a5_memo.py", "test_a5_case_v2.py",
     "test_a5_outputs.py",

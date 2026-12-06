@@ -52,6 +52,7 @@ import numpy as np
 import pytest
 
 from verity.commitments import coin_tree as CT
+from verity.commitments import docket_digest as DD
 from verity.protocols.proof.spot.verifier.challenger import challenger as C
 from verity.protocols.proof.spot.verifier import service as S
 from verity.protocols.proof.spot.verifier.one_stage import members as M, proofs as PF
@@ -111,11 +112,13 @@ def _kept_prover(out: Path) -> list[str]:
     return [Path(json.loads(x[5:])["label"]).name for x in log.read_text().splitlines() if x.startswith("LIVE\t")]
 
 
-def _window(d: Path, own: str | None = None) -> Path:
+def _window(d: Path, own: str | None = None, tie: dict | None = None) -> Path:
     """The window (module docstring) written to ``d``. ``own``: the K = 128 proof block reads
     its ``sw`` from a value of that name the Program takes, registered afresh under the run root as one 32-bit word, the
     width it is read at, and the window is in the run-inputs form (`IF.Circuit`'s ``run_inputs``), the one whose
-    positions give a registered input node its rows (`Flock.OneCircuit.pos`)."""
+    positions give a registered input node its rows (`Flock.OneCircuit.pos`). ``tie``: an earlier record W, which
+    registers that value first instead (its entry is added to W's ``registered``), the window's docket chained right
+    after W."""
     rng = np.random.default_rng(0)
     data = []
     for k in KS:
@@ -128,13 +131,17 @@ def _window(d: Path, own: str | None = None) -> Path:
     circuit = IF.Circuit("two-members", tuple((t, 1) for t in TEMPLATES), registered=reg, run_inputs=own is not None)
     values = {} if own is None else {own: RV.Registered.commit(program_digest(circuit.program()[0]), own,
                                                                 [data[0][3].view(np.uint32).tolist()], word_bits=32,
-                                                                schema=REG.SCHEMA_V2, window=RUN)}
+                                                                schema=REG.SCHEMA_V2,
+                                                                window=RUN if tie is None else None)}
+    if tie is not None:
+        tie["registered"].append(values[own].entry())
     win = IF.Window(circuit, RUN, RND.parse_design(DESIGN), 4, registered=values)
     for t, k, (x, w, sx, sw) in zip(TEMPLATES, KS, data):
         ins = [x.view(np.uint8), sx.view(np.uint32), w.view(np.uint8), sw.view(np.uint32)]
         out = np.asarray(evaluate_batch(t, *ins, kernel="reference"), dtype=np.uint16)
         win.record(t, ins, [out])
-    win.write(win.close(salts_of=fixed(win)), d, {"label": "test"}, registrar=DK)
+    win.write(win.close(salts_of=fixed(win)), d, {"label": "test"}, registrar=DK,
+              previous=None if tie is None else DD.digest(tie))
     return d
 
 
