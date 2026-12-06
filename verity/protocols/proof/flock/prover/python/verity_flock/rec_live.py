@@ -1667,7 +1667,7 @@ def main(argv=None) -> int:
     ap.add_argument("--stacked", type=int, metavar="M_R", help="--schedule-for: the stacked table R's stream, R of 2^M_R cells")
     ap.add_argument("--sparse", metavar="NU,ELL,S_LOG,T_LOG", help="--schedule-for: each rep's sparse stream at this RecSparse shape")
     ap.add_argument("--schedule-of", help="print the schedule of a challenger's record (public.json) and exit")
-    ap.add_argument("--zk-server", metavar="DIR", help="the ZK server's state: each session opens a recursive session on it")
+    ap.add_argument("--zk-server", metavar="DIR", help="the outer prover's state: each session opens a recursive session on it")
     ap.add_argument("--stream", default="rec", help="the stream the recursive sessions are on (--zk-server)")
     ap.add_argument("--parts", metavar="L0,L1,...,alg",
                     help="each recursive session's V* statements in their order, the only order served (required with --zk-server)")

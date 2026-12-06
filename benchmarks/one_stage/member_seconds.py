@@ -473,7 +473,7 @@ def main(argv=None) -> int:
     sp = ap.add_subparsers(dest="cmd", required=True)
     w = sp.add_parser("wrap", help="a stamping wrapper of each binary")
     w.add_argument("dir", type=Path)
-    w.add_argument("binaries", nargs=3, metavar="BIN", help="the prover, Lean's verifier and the ZK server's Lean loop, in that order")
+    w.add_argument("binaries", nargs=3, metavar="BIN", help="the prover, Lean's verifier and the outer prover's Lean loop, in that order")
     m = sp.add_parser("measure", help="every audit under ROOT")
     m.add_argument("root", type=Path)
     m.add_argument("--stamped", type=Path, required=True, help="wrap's DIR")

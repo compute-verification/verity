@@ -825,7 +825,7 @@ def main() -> int:
                     "node's sessions")
     ap.add_argument("--draws", default="1,8,64,c", help="stage: the sample sizes a statement is proved at, c meaning all its units")
     ap.add_argument("--points", default=None, help="prove: only these indices of plan.json (one GPU lease a point)")
-    ap.add_argument("--arms", default="fw,nofw", help="fw: the ZK server's send check on (the design's path); nofw: off; "
+    ap.add_argument("--arms", default="fw,nofw", help="fw: the outer prover's send check on (the design's path); nofw: off; "
                                                       "dev: off, the device's witness")
     ap.add_argument("--cold", type=int, default=2, help="one-session prover processes a point and arm")
     ap.add_argument("--warm", type=int, default=1)

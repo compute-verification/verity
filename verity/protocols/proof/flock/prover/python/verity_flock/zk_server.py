@@ -1020,7 +1020,7 @@ def main(argv=None) -> int:
     r.add_argument("--listen", default="127.0.0.1:0")
     r.add_argument("--sessions", type=int, default=1)
     r.add_argument("--proofs", type=int, default=PROOFS, help="the session's proofs, one a rep: Finish is forwarded only after them")
-    rc = sub.add_parser("record", help="print the ZK server's record")
+    rc = sub.add_parser("record", help="print the outer prover's record")
     rc.add_argument("--state", required=True)
     a = ap.parse_args(argv)
     fw = ZkServer(Path(a.state))

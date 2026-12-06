@@ -2757,7 +2757,7 @@ def main() -> int:
     ap.add_argument("--tmpl-unit-bin", help="flock-tmpl-unit: places a templated member circuit's unit rows (`a0.templated`), which its prover and verifier read")
     ap.add_argument("--gpus", type=cards,
                     help="the proof server's cards, their indices comma-separated (0,1), as nvidia-smi numbers them: "
-                         "a prover a card, behind the ZK server (--zk-server) or not; default the CPU. CUDA_DEVICE_ORDER "
+                         "a prover a card, behind the outer prover (--zk-server) or not; default the CPU. CUDA_DEVICE_ORDER "
                          "is set to PCI_BUS_ID for the provers, so CUDA numbers the cards as nvidia-smi does. A plain "
                          "session proves on the CPU and refuses --gpus (`devices_refusal`)")
     ap.add_argument("--out", required=True)
@@ -2767,7 +2767,7 @@ def main() -> int:
     ap.add_argument("--archive-link", action="store_true", help=ARCHIVE_LINK_HELP)
     lean_options(ap)
     ap.add_argument("--session-timeout", type=float, default=14400,
-                    help="each sampled member's prover limit in seconds, and each template's compose: one ZK server session of a MoE "
+                    help="each sampled member's prover limit in seconds, and each template's compose: one outer prover session of a MoE "
                          "w2 coordinate chunk (MoeExpertFp8GemmW_v2{N=1}, k_log 26) takes ~8 min, and over an hour on a loaded "
                          "machine, as does composing a 64-key SparseMlaHeadBlock_v1 in lookup slots")
     a = ap.parse_args()
