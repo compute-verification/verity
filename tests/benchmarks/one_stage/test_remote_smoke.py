@@ -1,4 +1,4 @@
-"""One honest run that remote's Lean verifier (``remote-v1``) accepts, every case made by the drivers.
+"""One honest run that remote's Lean verifier (``remote-v1``) accepts, every case made by a served run's programs.
 
 * **Pearl+'s pass** is the pouw suite's `proved_pass` at the served size (k = 1,024 in 64 x 64 tiles, ``k_min`` 1,024,
   its salt coin a live session's), so its work is credited. W is Pearl+'s window record over it.
@@ -17,9 +17,9 @@ the path, and its size carries no guarantee.
 About a quarter of an hour on four cores, so it stays out of every check but the nightly cold one, which runs it by
 name with VERITY_SLOW=1 (check.py's `OPT_IN`), and runs wherever else VERITY_SLOW asks. Every other test of
 ``remote-v1`` hands it cases a test wrote (the composition difftest's, `test_composite`'s on a stub executable), and
-every other test of a driver stops at that driver's own verdict. Only here does each step read what the step before
-it wrote, so only here does a break between them show: a docket the audit doesn't chain after W, a registered read
-the Lean verifier refuses, a file a case's blobs don't list, a tie the composite holds two cases to."""
+every other test of a served run's program stops at that program's own verdict. Only here does each step read what
+the step before it wrote, so only here does a break between them show: a docket the audit doesn't chain after W, a
+registered read the Lean verifier refuses, a file a case's blobs don't list, a tie the composite holds two cases to."""
 from __future__ import annotations
 
 import importlib.util
