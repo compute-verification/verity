@@ -49,7 +49,7 @@ inductive Specification (PP X W : Type) : Type → Type → Type 1
   /-- a round, with the kinds `Msg` of its message and `Out` of its output, and then the rounds after it. `P`
   reads the transcript beneath, the auxiliary input, the rounds before and the round's randomness. `V` reads the
   transcript beneath, the messages before the round and the round's message. `deadline` reads the verifier's
-  timestamps before the round, in order, and `sentAt` those and the round's `received_at`. -/
+  timestamps before the round, in order, and `sentAt` those and the tick the round's message was received. -/
   | round {A B : Type} (ΩP ΩV Msg Out : Type) [Fintype ΩP] [Nonempty ΩP] [Fintype ΩV] [Nonempty ΩV]
       (P : PP → X → W → A → ΩP → Msg) (V : PP → X → B → Msg → Out)
       (deadline : PP → List ℕ → Option ℕ) (sentAt : PP → List ℕ → ℕ)
@@ -68,8 +68,8 @@ def Messages : {A B : Type} → Specification PP X W A B → Type
   | _, B, .done => B
   | _, _, @round _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ rest => rest.Messages
 
-/-- **The transcripts**: the messages, and the verifier's timestamps in order,
-`(received_at_1, sent_at_1, …, received_at_n, sent_at_n)`. -/
+/-- **The transcripts**: the messages, and the verifier's timestamps in order, two a round: when it received the
+message and when it sent the random string. -/
 def Transcript {A B : Type} (S : Specification PP X W A B) : Type := S.Messages × List ℕ
 
 /-- **The outputs**, `(o_1, …, o_n)`. -/
@@ -88,9 +88,9 @@ def before : {A B : Type} → (S : Specification PP X W A B) → S.Messages → 
   | _, _, @round _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ rest, t => (rest.before t).1
 
 /-- **The verifier's side** at the public parameters `pp`, after the messages `b` and the verifier's timestamps
-`ts`: in each round it takes a message, with the tick at which the message reaches it, and writes the message's
-`received_at`; it samples the round's random string and writes its `sent_at`, the tick the round's `sentAt` gives.
-It ends with the transcript, and reads no transcript beneath. -/
+`ts`: in each round it takes a message, with the tick at which the message reaches it, and writes that timestamp;
+it samples the round's random string and writes the timestamp the round's `sentAt` gives. It ends with the
+transcript, and reads no transcript beneath. -/
 def game : {A B : Type} → (S : Specification PP X W A B) → PP → B → List ℕ → Game S.Transcript
   | _, _, .done, _, b, ts => .ret (b, ts)
   | _, _, @round _ _ _ _ _ _ ΩV Msg _ _ _ _ _ _ _ _ sentAt rest, pp, b, ts =>
@@ -104,8 +104,8 @@ def outputs : {A B : Type} → (S : Specification PP X W A B) → PP → X → S
   | _, _, @round _ _ _ _ _ _ _ _ _ _ _ _ _ _ V _ _ rest, pp, x, t =>
     (V pp x (rest.before t).1 (rest.before t).2.message, rest.outputs pp x t)
 
-/-- **The transcript is on time**: after the verifier's timestamps `ts`, each round left has its `received_at`
-and its `sent_at` among the timestamps left, and its `received_at` is no later than its deadline. -/
+/-- **The transcript is on time**: after the verifier's timestamps `ts`, each round left has its two timestamps
+among those left, and its message was received no later than its deadline. -/
 def onTime : {A B : Type} → Specification PP X W A B → PP → List ℕ → List ℕ → Prop
   | _, _, .done, _, _, _ => True
   | _, _, @round _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ deadline _ rest, pp, ts, a :: s :: left =>

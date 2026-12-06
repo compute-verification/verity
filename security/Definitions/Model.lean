@@ -27,7 +27,7 @@ predicate on a computation alone, at public parameters, and none reads another.
   sound layers (`Layer.SoundIn`) that excludes the prohibited computations (`Parameters.Excludes`), an accepted
   run is not prohibited, outside their errors added. A configuration is a value of the public parameters.
 * `Specification`: a protocol specification, its rounds each a prover's and a verifier's randomness space and
-  function, a deadline and a `sent_at`; the verifier's side, its outputs, whether a transcript is on time and the
+  function, a deadline and a `sentAt`; the verifier's side, its outputs, whether a transcript is on time and the
   honest prover, which the specification gives; a subprotocol, a specification with an enforced set and an
   error; the protocol as subprotocols applied in order (`ProtocolCompiler.Stack`); and the rule that takes each one's
   guarantee in its own game to the protocol's soundness (`StackSound`).
