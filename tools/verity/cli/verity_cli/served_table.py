@@ -506,6 +506,22 @@ POUB = Session(("verity.protocols.accounting.memory.poub.verifier.p2_parties:PRO
                BANDWIDTH_VERIFIER, starts=P2.starts())
 
 
+#: the halves of each other subprotocol's definition whose parties run on the runtime: SPOT's four parties, and the
+#: streamed wipe's memory attester and prover
+HALVES: dict[str, tuple[str, ...]] = {
+    "sampled-proofs": ("verity.protocols.proof.spot.verifier.parties:PROTOCOL",),
+    "wipe": ("verity.protocols.accounting.memory.pous.attester.wipe_challenger:PROTOCOL",
+             "verity.protocols.accounting.memory.pous.prover.wipe_prover:PROTOCOL")}
+
+
+def definitions() -> dict[str, ProtocolDef]:
+    """What `verity.config.compile` takes for this table: by its subprotocol's name, the definition of each whose
+    parties run on the runtime (`POUS`, `POUB`, `HALVES`). The others' parties run in the served window's runner and
+    its checks, and a configuration compiles to no session of them."""
+    return {"bandwidth": POUB.protocol(), "pous": POUS.protocol(),
+            **{n: reduce(or_, map(_protocol_def, halves)) for n, halves in HALVES.items()}}
+
+
 def _local_gate(cfg: Mapping[str, Any], state: Path, machines: Sequence[str] = ()) -> None:
     """The network attester's bindings where `verity run` starts it: the front's local gate, this tree's gate on the
     workload's machine under a key made for the run, its peer that machine as the configuration names it."""

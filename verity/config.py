@@ -37,6 +37,9 @@ party (``pin-protocol``), and a second pin of one party for one subprotocol (``r
 configuration holds its pins sorted by party and subprotocol, and no ``pin`` key when the file states none, so a
 configuration without pins hashes as one of a format without them would. The pins are inside what the hash covers.
 
+`compile` gives the protocol a checked configuration states: its listed subprotocols' definitions (`ProtocolDef`),
+each a session of one protocol, which the runtime runs whole, or any of them alone.
+
 The canonical form is canonical JSON of the checked configuration (sorted keys, no whitespace, UTF-8, no float), and its
 hash is SHA-512 of that form without the transport-only fields (`TRANSPORT`: a party's address and listen port, and
 which side of a channel dials), so moving a listener changes no hash.
@@ -52,7 +55,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from verity.protocol import Channel, Role
+from verity.protocol import Channel, ProtocolDef, Role, composed
 from verity.channel import Refused
 
 FORMAT = "verity/config/v0"
@@ -278,6 +281,17 @@ def composite(names: Sequence[str], components: Mapping[str, Component]) -> str:
     covered = " and ".join(f"{c} ({', '.join(w)})" for c, w in COMPOSITES.items())
     raise Refused("composite", f"{', '.join(taken) or 'nothing'} is no composite's subprotocols: protocol soundness "
                                f"covers only {covered}")
+
+
+def compile(cfg: Mapping[str, Any], components: Mapping[str, Component],
+            definitions: Mapping[str, ProtocolDef]) -> ProtocolDef:
+    """The protocol the checked configuration ``cfg`` states, as a run takes it: under its composite's id, one session of
+    each listed subprotocol ``definitions`` defines, by the subprotocol's name, each the definition its checked
+    parameters choose (`ProtocolDef.chosen`). A listed subprotocol with no definition has no party that runs on the
+    runtime, and no session here; the definitions are handed in, as the declarations are."""
+    listed = [n for n in cfg["protocols"] if n in definitions]
+    return composed(composite(cfg["protocols"], components),
+                    {n: definitions[n].chosen(cfg["params"][components[n].id]) for n in listed})
 
 
 def _table(where: str, v: Any) -> dict[str, Any]:
