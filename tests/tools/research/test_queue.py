@@ -3018,6 +3018,7 @@ PREFLIGHT_FILES = {
     "tests/test_pins.py": _invariant("BROKEN_PIN", 1),
     "tests/test_doc_paths.py": _invariant("BROKEN_DOC_PATH", 1),
     "tests/test_repository.py": _invariant("REPORT_GENRE_NAME", 1),
+    "tests/test_interfaces_ratchet.py": _invariant("SECOND_PATH", 1),
     "tests/tools/research/test_pythonpath.py": _invariant("BROKEN_REAL_ROOTS", 3),
     "tests/test_no_wall_clock.py": _invariant("WALL_CLOCK", 1),
     "tests/adapters/vllm/tests/lint/test_p03_one_evaluator.py": _invariant("VLLM_LINT", 5),
@@ -3293,6 +3294,9 @@ PREFLIGHT_REFUSALS = {
     # a report-genre name fails a candidate's preflight-lints
     "repository lint": ({"REPORT_GENRE_NAME": ""}, "the invariant tests in . fail on the merged tree: FAILED "
                         "tests/test_repository.py::test_report_genre_name_absent"),
+    # a table keyed by scheme names outside schemes.py fails the interfaces ratchet in the root suite
+    "interfaces ratchet": ({"SECOND_PATH": ""}, "the invariant tests in . fail on the merged tree: FAILED "
+                           "tests/test_interfaces_ratchet.py::test_second_path_absent"),
     "stale lock": ({"LOCK_STALE.txt": ""}, "`uv sync --locked` on the merged tree: error: The lockfile at `uv.lock` needs to be "
                    "updated"),
     # time.perf_counter in a test fixture, or numpy's rng in vllm (P3), costs a candidate its check
