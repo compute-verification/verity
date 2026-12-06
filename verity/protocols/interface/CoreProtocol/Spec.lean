@@ -53,48 +53,88 @@ def given {W : Type} (input : W) : (p : Party) → p.Reads W
 
 end Party
 
-/-- What a party holds of a run, in the run's order: each round's message where the party sent or received it, and the
-bit of each run inside it where the party is the verifier. -/
-abbrev Held := Array (Option ByteArray)
+/-- A message a party holds, with its own clock's reading when it sent or received it. -/
+structure Stamped where
+  bytes : ByteArray
+  time : Nat
 
 /-- The verifier's bit. -/
 def ACCEPT : ByteArray := ⟨#[1]⟩
 
 def REJECT : ByteArray := ⟨#[0]⟩
 
-/-- **A message**, one kind for every party. `compute` is its sender's function of what the sender is given, what it
-holds of the run and `randomness` fresh bytes: it gives the message, or it aborts with its reason. A random string is
-a message whose function returns its randomness (`Message.random`). -/
+/-- What a party holds of a run, in the run's order: each round's message where the party sent or received it, and the
+bit of each run inside it where the party is the verifier. -/
+abbrev Held := Array (Option Stamped)
+
+namespace Held
+
+/-- Entry `i`'s bytes, empty where the party holds none. -/
+def bytes (held : Held) (i : Nat) : ByteArray := (held[i]?.join.map (·.bytes)).getD .empty
+
+/-- The party's last timestamp in the run. -/
+def last (held : Held) : Option Nat := held.foldl (fun t e => (e.map (·.time)).or t) none
+
+/-- Every entry is a run's bit, and it is accept. -/
+def accepts (held : Held) : Bool := held.all fun e => e.map (·.bytes) == some ACCEPT
+
+end Held
+
+/-- What a party's function reads. Its device gives it the last three. -/
+structure View (Given : Type) where
+  given : Given
+  /-- What the party holds of the run so far. -/
+  held : Held
+  /-- Fresh bytes, as many as the message's `randomness`. -/
+  randomness : ByteArray
+  /-- Its clock's reading. -/
+  now : Nat
+  /-- What its device stores under the spec's id. -/
+  kept : Option ByteArray
+
+/-- **A message**, one kind for every party. `compute` is its sender's function: it gives the message, or it aborts
+with its reason. A random string is a message whose function returns its randomness (`Message.random`). -/
 structure Message (W : Type) where
   sender : Party
   receivers : List Party
   /-- Its length, in bytes. -/
   size : Nat
   randomness : Nat := 0
-  /-- Ticks on a receiver's clock, after its last timestamp, by which the message reaches it; `none`: no deadline. -/
+  /-- Ticks on a receiver's clock, after its last timestamp in the run, by which the message reaches it. -/
   deadline : Option Nat := none
-  compute : sender.Reads W → Held → (randomness : ByteArray) → V ByteArray
+  /-- A function of the sender's device, by name: the message is that function of what `compute` gives. -/
+  program : Option String := none
+  /-- The sender's device stores the message under the spec's id, in place of what it stored there. -/
+  kept : Bool := false
+  compute : View (sender.Reads W) → V ByteArray
 
 namespace Message
 
 def random {W : Type} (sender : Party) (receivers : List Party) (size : Nat) : Message W :=
-  { sender, receivers, size, randomness := size, compute := fun _ _ r => pure r }
+  { sender, receivers, size, randomness := size, compute := fun view => pure view.randomness }
 
 /-- The party sends or receives the message. -/
 def holds {W : Type} (m : Message W) (p : Party) : Bool := p == m.sender || m.receivers.contains p
 
+/-- The order after the message reads it: every party of the run holds it, and no two receivers can hold different
+bytes, which a sender the auditor does not trust could send them. -/
+def read {W : Type} (m : Message W) (parties : List Party) : Bool :=
+  parties.all m.holds && (m.receivers.length ≤ 1 || m.sender.trustedBy == .auditor)
+
 end Message
 
-/-- **A spec's order**: its rounds, and the runs of the specs it imports, with `W` the type of the prover's input. -/
+/-- **A spec's order**: its rounds, and the runs of the specs it imports, with `W` the type of the prover's input.
+Runs that follow one another may interleave, and a round waits for every run before it. -/
 inductive Order : Type → Type 1 where
-  /-- A round: one message. The order after it reads the message where every party of the run holds it. -/
+  /-- A round: one message. The order after it reads the message where `Message.read` holds. -/
   | round {W : Type} (message : Message W) (next : Option ByteArray → Order W) : Order W
-  /-- A run of an imported spec, whose order is `inner`, among `parties`, where its prover's input is `input` of this
-  one's. Its bit is the verifier's to hold, and no other party's. -/
-  | run {W W' : Type} (input : W → W') (parties : List Party) (inner : Order W') (next : Order W) : Order W
-  /-- The last round, the verifier's. Its message is the run's bit: accept where `check` accepts what the verifier
-  holds, and else `check`'s refusal by name. -/
-  | last {W : Type} (check : Held → V Unit) : Order W
+  /-- A run of the imported spec `id`, whose order is `inner`, among `parties`, where its prover's input is `input` of
+  this one's. Its bit is the verifier's to hold, and no other party's. -/
+  | run {W W' : Type} (id : String) (input : W → W') (parties : List Party) (inner : Order W') (next : Order W) :
+    Order W
+  /-- The last round, the verifier's. Its message is the run's bit: accept where `check` accepts, and else `check`'s
+  refusal by name. -/
+  | last {W : Type} (check : View Unit → V Unit) : Order W
 
 /-- **A spec**: one run of a protocol. It declares three types, its parameters, its statement and the prover's input,
 and its order is a function of the first two. -/
@@ -112,7 +152,7 @@ structure Spec where
 `input` gives `S`'s prover its input from the importing spec's. -/
 def Spec.run (S : Spec) (pp : S.Params) (x : S.Statement) {W : Type} (input : W → S.Input) (next : Order W) :
     Order W :=
-  .run input S.parties (S.order pp x) next
+  .run S.id input S.parties (S.order pp x) next
 
 namespace Specs
 
@@ -151,6 +191,6 @@ def Spec.list (specs : List Spec) : Spec where
   parties := (.verifier :: specs.flatMap (·.parties)).eraseDups
   order pp x :=
     Specs.runs specs pp x (fun input => input)
-      (.last fun held => if held.all (· == some ACCEPT) then pure () else throw LIST)
+      (.last fun view => if view.held.accepts then pure () else throw LIST)
 
 end Core

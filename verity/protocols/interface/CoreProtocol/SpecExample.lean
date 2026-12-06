@@ -1,0 +1,541 @@
+module
+
+public import CoreProtocol.Host
+public import Base.Hash
+meta import CoreProtocol.Host
+meta import Base.Hash
+
+/-!
+Toy specs, and toy specs that import another, which the `#guard`s run. None is Verity's.
+-/
+
+@[expose] public section
+
+namespace Core.Example
+
+open Flock (V)
+open Lean (Json)
+
+def xor (a b : ByteArray) : ByteArray := ⟨Array.zipWith (· ^^^ ·) a.data b.data⟩
+
+def ECHO_VALUES : String := "echo: the first message is not the values"
+
+def ECHO_ANSWER : String := "echo: the third message is not the first under the random string"
+
+def ECHO_ZERO : String := "echo: the prover answers no random string that is all zero"
+
+/-- A spec of two parties. The statement is the values, which are the prover's input too. The prover sends them, the
+verifier sends a random string of their length, and the prover answers with the values XOR the random string. It
+aborts where the random string is all zero. -/
+def echo : Spec where
+  id := "example/echo"
+  Params := Unit
+  Statement := ByteArray
+  Input := ByteArray
+  parties := [.prover, .verifier]
+  order _ values :=
+    .round { sender := .prover, receivers := [.verifier], size := values.size, compute := fun view => pure view.given }
+      fun _ =>
+    .round (.random .verifier [.prover] values.size) fun _ =>
+    .round { sender := .prover, receivers := [.verifier], size := values.size,
+             compute := fun view =>
+               if (view.held.bytes 1).data.all (· == 0) then throw ECHO_ZERO
+               else pure (xor (view.held.bytes 0) (view.held.bytes 1)) }
+      fun _ =>
+    .last fun view =>
+      if view.held.bytes 0 != values then throw ECHO_VALUES
+      else if view.held.bytes 2 != xor (view.held.bytes 0) (view.held.bytes 1) then throw ECHO_ANSWER
+      else pure ()
+
+def OPENED : String := "opened: the message is not the statement"
+
+/-- A spec of two parties and one round before the last: the prover sends the statement's values, which are its
+input, and the verifier compares. -/
+def opened : Spec where
+  id := "example/opened"
+  Params := Unit
+  Statement := ByteArray
+  Input := ByteArray
+  parties := [.prover, .verifier]
+  order _ values :=
+    .round { sender := .prover, receivers := [.verifier], size := values.size, compute := fun view => pure view.given }
+      fun _ =>
+    .last fun view => if view.held.bytes 0 != values then throw OPENED else pure ()
+
+structure AuditParams where
+  /-- How many blocks the attester asks for. -/
+  challenges : Nat
+  /-- Bytes in a block. -/
+  block : Nat
+  /-- Ticks the prover has to answer a challenge. -/
+  deadline : Nat
+
+def MEMORY : Party := .attester "memory"
+
+/-- Bytes in a random string that names a block. -/
+def INDEX : Nat := 2
+
+/-- The block that the random string `r` names among `n`. -/
+def index (r : ByteArray) (n : Nat) : Nat := r.foldl (fun a b => a * 256 + b.toNat) 0 % n
+
+/-- The record of a run's challenges: every random string with its answer, in order. -/
+def record (pp : AuditParams) (held : Held) : ByteArray :=
+  (held.extract 0 (2 * pp.challenges)).foldl (fun acc e => acc ++ (e.map (·.bytes)).getD .empty) .empty
+
+def AUDIT_RECORD : String := "audit: the prover's record is not the one the attester's digest names"
+
+def AUDIT_BLOCK : String := "audit: an answer is not the statement's block"
+
+/-- `audit`'s order with `left` challenges to go. -/
+def auditOrder (pp : AuditParams) (digests : Array ByteArray) : (left : Nat) → Order ByteArray
+  | left + 1 =>
+    .round (.random MEMORY [.prover] INDEX) fun _ =>
+    .round { sender := .prover, receivers := [MEMORY], size := pp.block, deadline := some pp.deadline,
+             compute := fun view =>
+               let j := index (view.held.bytes (view.held.size - 1)) digests.size
+               pure (view.given.extract (j * pp.block) ((j + 1) * pp.block)) }
+      fun _ => auditOrder pp digests left
+  | 0 =>
+    .round { sender := MEMORY, receivers := [.verifier], size := 64,
+             compute := fun view => pure (Flock.Sha512.hash (record pp view.held)) }
+      fun _ =>
+    .round { sender := .prover, receivers := [.verifier], size := pp.challenges * (INDEX + pp.block),
+             compute := fun view => pure (record pp view.held) }
+      fun _ =>
+    .last fun view => do
+      let answers := view.held.bytes (2 * pp.challenges + 1)
+      if Flock.Sha512.hash answers != view.held.bytes (2 * pp.challenges) then throw AUDIT_RECORD
+      for j in [0:pp.challenges] do
+        let start := j * (INDEX + pp.block)
+        let r := answers.extract start (start + INDEX)
+        let block := answers.extract (start + INDEX) (start + INDEX + pp.block)
+        if digests[index r digests.size]? != some (Flock.Sha512.hash block) then throw AUDIT_BLOCK
+
+/-- A spec of three parties, with the shape of a memory audit. The statement is the SHA-512 of each block of a store,
+and the prover's input is the store. For each challenge the attester sends the prover a random string, which names a
+block, and the prover answers with the block by the deadline. The attester then sends the verifier the SHA-512 of its
+record, and the prover sends the verifier the record, which stands where a protocol of Verity's has a zero-knowledge
+proof. The verifier checks the record against the attester's digest, and each answer against the statement. -/
+def audit : Spec where
+  id := "example/audit"
+  Params := AuditParams
+  Statement := Array ByteArray
+  Input := ByteArray
+  parties := [.prover, MEMORY, .verifier]
+  order pp digests := auditOrder pp digests pp.challenges
+
+/-- The parameters of a spec that imports one other: its own, then those of the spec it imports. -/
+structure Repeated (Inner : Type) where
+  /-- How many runs of the imported spec. -/
+  times : Nat := 2
+  inner : Inner
+
+def REPEATED : String := "repeated: a run is rejected"
+
+/-- A toy spec that imports `S`: `times` runs of `S` on one statement, and the verifier accepts where every one of
+them ended with accept. -/
+def repeated (S : Spec) : Spec where
+  id := s!"repeated({S.id})"
+  Params := Repeated S.Params
+  Statement := S.Statement
+  Input := S.Input
+  parties := S.parties
+  order pp x :=
+    (List.range pp.times).foldr (fun _ rest => S.run pp.inner x (fun input => input) rest)
+      (.last fun view => if view.held.accepts then pure () else throw REPEATED)
+
+structure Sampled (Inner : Type) where
+  /-- Blocks in the trace. -/
+  blocks : Nat
+  /-- Bytes in a block. -/
+  block : Nat
+  /-- How many blocks the verifier samples. -/
+  samples : Nat := 2
+  inner : Inner
+
+def SAMPLED : String := "sampled: a sampled block's run is rejected"
+
+/-- A toy spec that imports `S`, with SPOT's shape. The prover sends the trace, which is its input. The verifier
+sends a random string, which names the sampled blocks. Then there is one run of `S` for each sampled block, on the
+statement `statement block`, where the prover's input is `input block`. The verifier accepts where every one of those
+runs ended with accept. -/
+def sampled (S : Spec) (statement : ByteArray → S.Statement) (input : ByteArray → S.Input) : Spec :=
+  let parties := (Party.prover :: .verifier :: S.parties).eraseDups
+  { id := s!"sampled({S.id})"
+    Params := Sampled S.Params
+    Statement := Unit
+    Input := ByteArray
+    parties
+    order := fun pp _ =>
+      .round { sender := .prover, receivers := parties.erase .prover, size := pp.blocks * pp.block,
+               compute := fun view => pure view.given }
+        fun trace =>
+      .round (.random .verifier (parties.erase .verifier) (pp.samples * INDEX)) fun coins =>
+        let block (k : Nat) : ByteArray :=
+          let j := index ((coins.getD .empty).extract (k * INDEX) ((k + 1) * INDEX)) pp.blocks
+          (trace.getD .empty).extract (j * pp.block) ((j + 1) * pp.block)
+        (List.range pp.samples).foldr
+          (fun k rest => S.run pp.inner (statement (block k)) (fun _ => input (block k)) rest)
+          (.last fun view =>
+            if Held.accepts (view.held.extract 2 view.held.size) then pure () else throw SAMPLED) }
+
+/-- A check's refusal, `none` when it accepts. -/
+def refusal {α : Type} : V α → Option String
+  | .ok _ => none
+  | .error e => some e
+
+/-- A record's refusals and aborts, in order. -/
+def refusals (r : Run) : List (Path × Party × String) := r.refusals.toList.map fun f => (f.run, f.party, f.reason)
+
+/-- A message a move sends, with its run and its place. -/
+def sends : Move → Option (Path × Nat × ByteArray)
+  | .send run place _ bytes _ _ => some (run, place, bytes)
+  | _ => none
+
+/-- The fresh bytes a move asks the device for. -/
+def draws : Move → Option Nat
+  | .draw n => some n
+  | _ => none
+
+/-- A move waits, with the time by which the awaited message is late. -/
+def waits : Move → Option (Option Nat)
+  | .wait wake => some wake
+  | _ => none
+
+/-- An entry of a log that a `verdict` is asked for. -/
+def entry (place : Nat) (sender : Party) (bytes : ByteArray) (run : Path := []) (time : Nat := 0) : Entry :=
+  ⟨run, place, sender, [if sender == .verifier then .prover else .verifier], bytes, time⟩
+
+/-- An algorithm that runs `honest`, but for its message at `place` of the run `run`, where it sends `bytes`. -/
+def deviating (honest : Algorithm) (run : Path) (place : Nat) (bytes : ByteArray) : Algorithm := fun log device =>
+  match honest log device with
+  | .send run' place' receivers sent program kept =>
+    .send run' place' receivers (if run' == run && place' == place then bytes else sent) program kept
+  | move => move
+
+/-- A device whose every fresh string is `coins`, and whose clock reads the number of messages so far. -/
+def fixed (coins : ByteArray) : Party → Nat → Device := fun _ i => { randomness := fun _ => some coins, now := i }
+
+/-- A device for the guards: after `i` messages its fresh bytes are the byte `i + 1` repeated, and its clock reads
+`i`. -/
+def counting : Party → Nat → Device := fun _ i =>
+  { randomness := fun n => some ⟨Array.replicate n (i + 1).toUInt8⟩, now := i }
+
+def v : ByteArray := ⟨#[1, 2]⟩
+def c : ByteArray := ⟨#[7, 9]⟩
+def zero : ByteArray := ⟨#[0, 0]⟩
+
+/-- The honest run of `echo` on the statement `values`, where the prover's input is `v` and the verifier's random
+string is `coins`. -/
+def echoRun (values coins : ByteArray) : Run := echo.honest () values (Party.given v) (fixed coins) 8
+
+#guard (echoRun v c).bit
+#guard (echoRun v c).log.map (·.bytes) == #[v, c, xor v c, ACCEPT]
+#guard (echoRun v c).log.map (·.place) == #[0, 1, 2, 3]
+#guard refusals (echoRun v c) == []
+#guard !(echoRun c c).bit
+#guard refusals (echoRun c c) == [([], .verifier, ECHO_VALUES)]
+#guard (echoRun c c).log.map (·.bytes) == #[v, c, xor v c, REJECT]
+#guard !(echoRun v zero).bit
+#guard refusals (echoRun v zero) == [([], .prover, ECHO_ZERO)]
+#guard (echoRun v zero).log.size == 2
+#guard sends (build echo () .prover v v #[] {}) == some ([], 0, v)
+#guard waits (build echo () .verifier v () #[] {}) == some none
+#guard draws (build echo () .verifier v () #[entry 0 .prover v] {}) == some 2
+#guard sends (build echo () .verifier v () #[entry 0 .prover v] { randomness := fun _ => some c }) == some ([], 1, c)
+#guard refusal (echo.verdict () v ((echoRun v c).log.of .verifier) 8) == none
+#guard refusal (echo.verdict () v #[entry 0 .prover v, entry 1 .verifier c, entry 2 .prover (xor v c)] 8) == none
+#guard refusal (echo.verdict () v #[entry 0 .prover v, entry 1 .verifier c, entry 2 .prover v] 8) == some ECHO_ANSWER
+#guard refusal (echo.verdict () v #[entry 0 .prover v, entry 1 .verifier c] 8) == some STOPPED
+#guard refusal (echo.verdict () v #[entry 0 .prover ⟨#[7]⟩] 8) == some (sizeRefusal 0 1 2)
+#guard refusal (echo.verdict () v #[entry 0 .verifier v] 8) == some (senderRefusal 0)
+
+def blocks : Array ByteArray := #[⟨#[1, 2]⟩, ⟨#[3, 4]⟩, ⟨#[5, 6]⟩]
+def store : ByteArray := blocks.foldl (· ++ ·) .empty
+def altered : ByteArray := ⟨#[1, 2, 3, 4, 5, 7]⟩
+def digests : Array ByteArray := blocks.map Flock.Sha512.hash
+def pp : AuditParams := { challenges := 2, block := 2, deadline := 5 }
+
+/-- The honest run of `audit` where the prover's input is the store `held`. -/
+def auditRun (held : ByteArray) : Run := audit.honest pp digests (Party.given held) counting 16
+
+#guard (auditRun store).bit
+#guard (auditRun store).log.size == 7
+#guard ((auditRun store).log.of .verifier).map (·.place) == #[4, 5, 6]
+#guard ((auditRun store).log.of MEMORY).map (·.place) == #[0, 1, 2, 3, 4]
+#guard ((auditRun store).log.of .prover).map (·.place) == #[0, 1, 2, 3, 5]
+#guard refusal (audit.verdict pp digests ((auditRun store).log.of .verifier) 8) == none
+#guard !(auditRun altered).bit
+#guard refusals (auditRun altered) == [([], .verifier, AUDIT_BLOCK)]
+#guard refusal (audit.verdict pp digests
+    #[entry 4 MEMORY (Flock.Sha512.hash store), entry 5 .prover ⟨Array.replicate 8 0⟩] 8) == some AUDIT_RECORD
+
+/-- The honest run of `repeated echo`, where each random string is `coins`. -/
+def repeatedRun (pp : Repeated Unit) (coins : ByteArray) : Run :=
+  (repeated echo).honest pp v (Party.given v) (fixed coins) 64
+
+#guard (repeated echo).id == "repeated(example/echo)"
+#guard (repeatedRun { inner := () } c).bit
+#guard (repeatedRun { inner := () } c).log.map (·.run) == #[[0], [0], [0], [0], [1], [1], [1], [1], []]
+#guard (repeatedRun { inner := () } c).log.map (·.bytes) == #[v, c, xor v c, ACCEPT, v, c, xor v c, ACCEPT, ACCEPT]
+#guard (repeatedRun { times := 3, inner := () } c).log.size == 13
+#guard ((repeated (repeated echo)).honest { inner := { inner := () } } v (Party.given v) (fixed c) 64).bit
+#guard ((repeated (repeated echo)).honest { inner := { inner := () } } v (Party.given v) (fixed c) 64).log.any
+  (·.run == [1, 1])
+#guard refusals ((repeated echo).honest { inner := () } c (Party.given v) (fixed c) 64)
+  == [([0], .verifier, ECHO_VALUES), ([1], .verifier, ECHO_VALUES), ([], .verifier, REPEATED)]
+
+/-- A list of three specs, of two, three and two parties. -/
+def three : Spec := .list [echo, audit, repeated echo]
+
+/-- The honest run of `three`, where the prover's input to `audit` is the store `held`. -/
+def threeRun (held : ByteArray) : Run :=
+  three.honest ((), pp, { times := 3, inner := () }, ()) (v, digests, v, ()) (Party.given (v, held, v, ())) counting 128
+
+#guard three.id == "[example/echo, example/audit, repeated(example/echo)]"
+#guard three.parties == [.verifier, .prover, MEMORY]
+#guard (threeRun store).bit
+#guard refusals (threeRun store) == []
+#guard ((threeRun store).log.filter (·.sender == MEMORY)).all (·.run == [1])
+#guard (((threeRun store).log.filter (·.run.length == 1)).map (·.run)).toList.eraseDups == [[0], [1], [2]]
+#guard (sends (build three ((), pp, { times := 3, inner := () }, ()) MEMORY (v, digests, v, ()) .empty #[]
+    (counting MEMORY 0))) == some ([1], 0, ⟨#[1, 1]⟩)
+#guard !(threeRun altered).bit
+#guard refusals (threeRun altered) == [([1], .verifier, AUDIT_BLOCK), ([], .verifier, LIST)]
+#guard ((Spec.list []).honest () () (Party.given ()) counting 4).bit
+
+/-- A device for the guards: after `i` messages its fresh bytes are `i`, `i + 1` and so on, and its clock reads `i`. -/
+def rising : Party → Nat → Device := fun _ i =>
+  { randomness := fun n => some ⟨(Array.range n).map fun k => (i + k).toUInt8⟩, now := i }
+
+def trace : ByteArray := ⟨#[1, 2, 3, 4, 5, 6]⟩
+def sampling : Sampled Unit := { blocks := 3, block := 2, inner := () }
+def sampledEcho : Spec := sampled echo (fun block => block) (fun block => block)
+
+/-- A run of `sampledEcho` where the prover's algorithm is `prover` of the honest one on the trace `held`. -/
+def sampledRun (held : ByteArray) (prover : Algorithm → Algorithm := fun honest => honest) : Run :=
+  interaction sampledEcho.parties
+    (fun p => if p == .prover then prover (build sampledEcho sampling p () (Party.given held p))
+      else build sampledEcho sampling p () (Party.given held p))
+    rising 64
+
+#guard sampledEcho.id == "sampled(example/echo)"
+#guard (sampledRun trace).bit
+#guard (sampledRun trace).log.size == 11
+#guard ((sampledRun trace).log.filter fun e => e.place == 0 && !e.run.isEmpty).map (·.bytes)
+  == #[⟨#[1, 2]⟩, ⟨#[3, 4]⟩]
+#guard refusals (sampledRun ⟨#[1, 2, 3]⟩) == [([], .prover, sizeRefusal 0 3 6)]
+#guard refusals (sampledRun trace fun honest => deviating honest [] 0 ⟨#[1, 2, 3]⟩)
+  == [([], .verifier, sizeRefusal 0 3 6)]
+#guard refusals (sampledRun trace fun honest => deviating honest [3] 2 zero)
+  == [([3], .verifier, ECHO_ANSWER), ([], .verifier, SAMPLED)]
+#guard !(sampledRun trace fun honest => deviating honest [3] 2 zero).bit
+#guard refusals (sampledRun trace fun honest log device =>
+    if log.isEmpty then .send [2] 3 [.verifier] ACCEPT none none else honest log device)
+  == [([2], .verifier, orderRefusal 3), ([], .verifier, SAMPLED)]
+#guard refusals (sampledRun trace fun _ _ _ => .done none) == [([], .verifier, STOPPED)]
+#guard refusals (sampledRun trace fun _ _ _ => .abort [] 0 "mine") == [([], .prover, "mine")]
+#guard refusals (sampledRun trace fun _ _ _ => .output [] 0 (pure ())) == [([], .prover, OUTPUT)]
+
+/-- The honest run of `sampled S` on `trace`, where a sampled block is the statement of its run of `S` and the
+prover's input to it. -/
+def sampledOver (S : Spec) (inner : S.Params) (block : ByteArray → S.Statement) (input : ByteArray → S.Input) :
+    Run :=
+  (sampled S block input).honest { blocks := 3, block := 2, inner } () (Party.given trace) rising 128
+
+#guard (sampledOver echo () (fun b => b) (fun b => b)).log.map (·.bytes) == (sampledRun trace).log.map (·.bytes)
+#guard (sampledOver opened () (fun b => b) (fun b => b)).bit
+#guard (sampledOver opened () (fun b => b) (fun b => b)).log.size == 7
+#guard (sampledOver (repeated echo) { inner := () } (fun b => b) (fun b => b)).bit
+#guard (sampledOver audit pp (fun _ => digests) (fun _ => store)).bit
+#guard ((sampledOver audit pp (fun _ => digests) (fun _ => store)).log.filter (·.sender == MEMORY)).all
+  (·.run.length == 1)
+#guard refusals (sampledOver opened () (fun _ => zero) (fun b => b))
+  == [([2], .verifier, OPENED), ([3], .verifier, OPENED), ([], .verifier, SAMPLED)]
+
+
+/-! A deadline. The attester's clock reads ten ticks a message, so the prover's answer reaches it ten ticks after its
+challenge, and `pp`'s deadline is five. -/
+
+/-- `counting`, but for the attester's clock, which reads `ticks` a message. -/
+def slow (ticks : Nat) : Party → Nat → Device := fun p i =>
+  if p == MEMORY then { counting p i with now := ticks * i } else counting p i
+
+#guard (audit.honest pp digests (Party.given store) (slow 5) 16).bit
+#guard refusals (audit.honest pp digests (Party.given store) (slow 10) 16) == [([], MEMORY, lateRefusal 1)]
+#guard !(audit.honest pp digests (Party.given store) (slow 10) 16).bit
+#guard refusals (interaction audit.parties
+    (fun p => if p == .prover then fun _ _ => .wait none else build audit pp p digests (Party.given store p))
+    (slow 10) 16) == [([], MEMORY, lateRefusal 1)]
+#guard waits (build audit pp MEMORY digests .empty #[⟨[], 0, MEMORY, [.prover], zero, 7⟩] { now := 9 })
+  == some (some 12)
+
+/-! The order of messages. A party holds a message that comes before the order reaches its place. At a run's last
+round it aborts on a message the order never reached, and on the second of two at one place. -/
+
+/-- A run of `echo` where the prover's algorithm is `prover` of the honest one. -/
+def echoWith (prover : Algorithm → Algorithm) : Run :=
+  interaction echo.parties (fun p => if p == .prover then prover (build echo () p v (Party.given v p)) else build echo () p v (Party.given v p))
+    (fixed c) 16
+
+#guard refusals (echoWith fun honest log device =>
+    if log.size == 1 then .send [] 0 [.verifier] v none none else honest log device)
+  == [([], .verifier, orderRefusal 0)]
+#guard refusals (echoWith fun honest log device =>
+    if log.isEmpty then .send [] 9 [.verifier] v none none else honest log device)
+  == [([], .verifier, orderRefusal 9)]
+#guard refusals (echoWith fun honest log device =>
+    if log.isEmpty then .send [5] 0 [.verifier] v none none else honest log device)
+  == [([], .verifier, orderRefusal 0)]
+#guard refusal (echo.verdict () v #[entry 2 .prover (xor v c), entry 0 .prover v, entry 1 .verifier c] 8) == none
+
+/-! Runs that follow one another interleave: while the prover waits in the first run of `repeated echo`, it sends in
+the second, and it waits at the round after both. -/
+
+#guard sends (build (repeated echo) { inner := () } .prover v v #[entry 0 .prover v [0]] {}) == some ([1], 0, v)
+#guard waits (build (repeated echo) { inner := () } .prover v v #[entry 0 .prover v [0], entry 0 .prover v [1]] {})
+  == some none
+#guard sends (build (repeated echo) { inner := () } .prover v v
+    #[entry 0 .prover v [0], entry 0 .prover v [1], entry 1 .verifier c [1]] {}) == some ([1], 2, xor v c)
+#guard refusal ((repeated echo).verdict { inner := () } v
+    #[entry 0 .prover v [0], entry 0 .prover v [1], entry 1 .verifier c [1], entry 1 .verifier c [0],
+      entry 2 .prover (xor v c) [1], entry 2 .prover (xor v c) [0]] 8) == none
+
+/-! A message to two receivers. The order reads it only from a sender the auditor trusts. -/
+
+def SHARED : String := "shared: the order does not read the message"
+
+/-- `sender` sends one byte to the two other parties, and the verifier accepts where the order reads it. -/
+def shared (sender : Party) : Spec where
+  id := "example/shared"
+  Params := Unit
+  Statement := Unit
+  Input := Unit
+  parties := [.prover, MEMORY, .verifier]
+  order _ _ :=
+    .round { sender, receivers := [Party.prover, MEMORY, .verifier].erase sender, size := 1,
+             compute := fun _ => pure ⟨#[7]⟩ }
+      fun message => .last fun _ => if message.isSome then pure () else throw SHARED
+
+#guard ((shared MEMORY).honest () () (Party.given ()) counting 4).bit
+#guard refusals ((shared .prover).honest () () (Party.given ()) counting 4) == [([], .verifier, SHARED)]
+
+/-! What a party keeps between runs. -/
+
+def COUNTED : String := "counted: the attester's count is not the statement's"
+
+/-- The attester keeps a count of its runs: it stores one more than what its device stores, and sends the verifier
+the count. The statement is the count. -/
+def counted : Spec where
+  id := "example/counted"
+  Params := Unit
+  Statement := Nat
+  Input := Unit
+  parties := [MEMORY, .verifier]
+  order _ count :=
+    .round { sender := MEMORY, receivers := [], size := 1, kept := true,
+             compute := fun view => pure ⟨#[((view.kept.map (·.foldl (fun _ b => b) 0)).getD 0) + 1]⟩ }
+      fun _ =>
+    .round { sender := MEMORY, receivers := [.verifier], size := 1, compute := fun view => pure (view.held.bytes 0) }
+      fun _ =>
+    .last fun view => if view.held.bytes 1 == ⟨#[count.toUInt8]⟩ then pure () else throw COUNTED
+
+/-- A run of `counted` on the statement `count`, where the attester's device stores `kept`. -/
+def countedRun (count : Nat) (kept : List (Party × String × ByteArray) := []) : Run :=
+  counted.honest () count (Party.given ()) (fun p i =>
+    { counting p i with kept := fun id => (kept.find? fun k => k.1 == p && k.2.1 == id).map (·.2.2) }) 8
+
+#guard (countedRun 1).bit
+#guard (countedRun 1).kept.map (·.2.1) == ["example/counted"]
+#guard (countedRun 2 (countedRun 1).kept).bit
+#guard (countedRun 3 (countedRun 2 (countedRun 1).kept).kept).bit
+#guard refusals (countedRun 1 (countedRun 1).kept) == [([], .verifier, COUNTED)]
+#guard ((countedRun 1).log.of .verifier).map (·.place) == #[1, 2]
+
+/-! A function of the device. The loop gives the bytes, and the device sends its function of them. -/
+
+def SIGNED : String := "signed: the message is not the statement under the key"
+
+/-- The attester sends the statement under its device's key, with the device's function `sign`. A toy: the verifier
+checks with the same key, which is the spec's parameter. -/
+def signed : Spec where
+  id := "example/signed"
+  Params := ByteArray
+  Statement := ByteArray
+  Input := Unit
+  parties := [MEMORY, .verifier]
+  order key x :=
+    .round { sender := MEMORY, receivers := [.verifier], size := 64, program := some "sign",
+             compute := fun _ => pure x }
+      fun _ => .last fun view => if view.held.bytes 0 == Flock.Sha512.hash (key ++ x) then pure () else throw SIGNED
+
+/-- `counting`, with the function `sign` under `key`. -/
+def signing (key : ByteArray) : Party → Nat → Device := fun p i =>
+  { counting p i with program := fun name m =>
+      if name == "sign" then pure (Flock.Sha512.hash (key ++ m)) else throw (programRefusal name) }
+
+#guard (signed.honest c v (Party.given ()) (signing c) 4).bit
+#guard refusals (signed.honest c v (Party.given ()) (signing v) 4) == [([], .verifier, SIGNED)]
+#guard refusals (signed.honest c v (Party.given ()) counting 4) == [([], MEMORY, programRefusal "sign")]
+#guard refusals (signed.honest c v (Party.given ()) (fun p i => { counting p i with program := fun _ m => pure m }) 4)
+  == [([], .verifier, sizeRefusal 0 2 64)]
+
+/-! The toys with their texts, which `core-spec-example` hosts. -/
+
+def hex (j : Json) : V ByteArray := do Flock.unhex (← Flock.J.asStr j "hex")
+
+def unit : Json → V Unit := fun _ => pure ()
+
+def hostedEcho : Hosted := { spec := echo, params := unit, statement := hex, input := pure }
+
+def hostedOpened : Hosted := { spec := opened, params := unit, statement := hex, input := pure }
+
+def hostedAudit : Hosted where
+  spec := audit
+  params j := do
+    pure { challenges := ← Flock.J.nat j "challenges" "audit", block := ← Flock.J.nat j "block" "audit",
+           deadline := ← Flock.J.nat j "deadline" "audit" }
+  statement j := do (← Flock.J.asArr j "audit").mapM hex
+  input := pure
+
+def hostedRepeated (h : Hosted) : Hosted where
+  spec := repeated h.spec
+  params j := do
+    pure { times := ← Flock.J.nat j "times" "repeated", inner := ← h.params (← Flock.J.get j "inner" "repeated") }
+  statement := h.statement
+  input := h.input
+
+def hostedSampled : Hosted where
+  spec := sampledEcho
+  params j := do
+    pure { blocks := ← Flock.J.nat j "blocks" "sampled", block := ← Flock.J.nat j "block" "sampled",
+           samples := ← Flock.J.nat j "samples" "sampled", inner := () }
+  statement := unit
+  input := pure
+
+def hostedCounted : Hosted where
+  spec := counted
+  params := unit
+  statement j := Flock.J.asNat j "counted"
+  input _ := pure ()
+
+def hostedSigned : Hosted := { spec := signed, params := hex, statement := hex, input := fun _ => pure () }
+
+def HOSTED : List Hosted :=
+  [hostedEcho, hostedOpened, hostedAudit, hostedRepeated hostedEcho, hostedSampled, hostedCounted, hostedSigned,
+   .list [hostedEcho, hostedAudit, hostedRepeated hostedEcho]]
+
+#guard HOSTED.map (·.spec.id) == ["example/echo", "example/opened", "example/audit", "repeated(example/echo)",
+  "sampled(example/echo)", "example/counted", "example/signed", three.id]
+#guard Hosted.answer HOSTED
+    "{\"ask\":\"move\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"prover\",\"given\":\"0102\",\"log\":[],\"now\":0}"
+  == "{\"bytes\":\"0102\",\"kept\":null,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[]}"
+#guard Hosted.answer HOSTED
+    "{\"ask\":\"move\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"verifier\",\"log\":[{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"0102\",\"time\":3}],\"now\":3}"
+  == "{\"bytes\":2,\"move\":\"draw\"}"
+#guard Hosted.answer HOSTED "{\"ask\":\"move\",\"spec\":\"example/none\"}" == "{\"error\":\"spec: example/none is none here\"}"
+#guard Hosted.answer HOSTED
+    "{\"ask\":\"honest\",\"spec\":\"example/opened\",\"params\":null,\"statement\":\"0102\",\"given\":\"0102\",\"coins\":7,\"fuel\":8}"
+  == "{\"bit\":true,\"log\":[{\"bytes\":\"0102\",\"place\":0,\"receivers\":[\"verifier\"],\"run\":[],\"sender\":\"prover\",\"time\":0},{\"bytes\":\"01\",\"place\":1,\"receivers\":[],\"run\":[],\"sender\":\"verifier\",\"time\":1}],\"refusals\":[]}"
+
+end Core.Example
