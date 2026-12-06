@@ -471,6 +471,27 @@ def test_every_party_here_accepts(tmp_path, capsys):
         f"{p}.transcript" for p in ("challenger", "firewall", "verifier", "workers")}
 
 
+def test_the_compiled_protocol_runs_on_the_runtime_and_each_subparty_ends_as_the_live_run_s_party(tmp_path):
+    """`compile`'s protocol for the configuration, every subparty in this process: the step-0 table defines SPOT's
+    parties alone, so it is one session of SPOT, and each subparty's outcome is the live run's party's."""
+    cfg = config()
+    assert run(tmp_path, registry(), cfg=cfg)[0] == 0
+    state = tmp_path / "state"
+    live = D.live(cfg, state, D.ROLES, machine=lambda c, s: StandIn(c, s, {}))
+    protocol = K.compile(K.check(cfg, REG.components, REG.workloads), REG.components, {SP.COMPONENT: SP.PROTOCOL})
+    every, m = list(protocol.subparties()), StandIn(cfg, state, {})
+    assert every == [f"{SP.COMPONENT}.{p}" for p in D.ROLES]
+    blocks = D.run_of(state)["periods"]
+    got = D.runtime.run({"protocol": protocol.manifest.protocol,
+                         "params": {SP.COMPONENT: SP.params_of(blocks, cfg["protocols"], D.coins_of(cfg, True))}},
+                        every, "live", tmp_path / "compiled", protocols={protocol.manifest.protocol: protocol},
+                        keys={s: D.PartyKey() for s in every}, verify=D.verify,
+                        capabilities={f"{SP.COMPONENT}.{p}": m.capabilities(p) for p in D.ROLES})
+    assert got.status == live.status == "completed"
+    assert got.outcomes == {f"{SP.COMPONENT}.{p}": o for p, o in live.outcomes.items()}
+    assert [v["verdict"] for v in got.outcomes[f"{SP.COMPONENT}.{SP.VERIFIER}"]["outcome"]["verdicts"]] == ["accept"]
+
+
 @pytest.mark.parametrize("who", ONSITE[1:])
 def test_a_subprotocol_that_rejects_rejects(tmp_path, who):
     rc, lines = run(tmp_path, registry({(who, 0): "reject"}))
