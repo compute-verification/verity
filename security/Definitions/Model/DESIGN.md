@@ -24,7 +24,7 @@ GPUs and the world outside. More GPUs, the host's compute and a switch are more 
 | Clause | Statement | Lean | Read by |
 | --- | --- | --- | --- |
 | Latency | a gate reads only gates placed no later than the latency between their leaves allows | `Causal` | `ReadsAccounted`, of which it reads the order of the two gates alone |
-| Work | at the computation's pricing, the gates at a location over an interval of ticks cost at most its compute a tick | `WorkWithin` | `RemoteNoTraining`, at each window's work |
+| Work | at the computation's pricing, the gates at a location over an interval of ticks cost at most its compute a tick | `WorkWithin` | `remote`'s fact about sets (`remote_excludes`), at each window's work |
 | Memory | at every tick a location's leaves hold, with what is in flight between them, at most its memory | `HeldWithin` | `MemoryAccounted`, at the cut that opens each window |
 | Bandwidth | each link delivers at most its capacity a tick, each way | `DeliveredWithin` | `CoveredCount`, of which it reads where each link ends and that a link of no capacity delivers nothing; `CountAtCapacity` |
 
@@ -116,9 +116,9 @@ processors), the sideband buses, and the limits the firmware sets (the clocks, t
   die alone. PCIe and NVLink end at the die too, and no audit counts them: at a frame of dies `LinksAccounted`
   charges their capacity whole, beside what the certificate leaves of the memory link's.
 - **Three audits, two frames.** Work and memory are at the device (the die and its device memory), bandwidth at the
-  die. `ReadsNoTraining` takes a frame of dies beside a frame of devices under one stack, bandwidth's amount at
-  the one and memory's at the other; no statement takes work with them, and no deployment's statement is at the
-  two frames.
+  die. A frame of dies beside a frame of devices, bandwidth's amount at the one and memory's at the other, is a
+  value of the public parameters (`Parameters`), which the one statement covers; no statement takes work with
+  them, and no configuration is at the two frames.
 - **The audits' premises.** Memory's slot takes that the audit's schedule is the one the run induces on the
   device, and the premises of the audit's own guarantee, among them its device model at its deadline, which is not
   derived from `H`'s latency. Work's tie and bandwidth's take a prover of the scheme's game, within its bounds,

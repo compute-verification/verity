@@ -162,10 +162,6 @@ theorem Stands : Guarantees.Stands := by
     (Game.value_mono (fun a ha => not_imp.1 ha.2) (I.run P)).trans (henf P)
   exact (SoundAnd (I.run P) _ _ _ _ _ (hacc P) h2).mono (fun _ h => h) (fun _ h => h.2 h.1) le_rfl
 
-theorem Thresholded : Guarantees.Thresholded := by
-  intro α C I p ok D henf hD P
-  exact (Game.value_mono (fun a ha => ⟨ha.1.1, fun hM => ha.2 (hD a ha.1.2 hM)⟩) (I.run P)).trans (henf P)
-
 theorem Fixed : Guarantees.Fixed := by
   intro α C I p h P
   obtain ⟨Ω, _, _, out, hat, henf⟩ := h P
@@ -203,8 +199,73 @@ theorem Argument : Guarantees.Argument := by
   exact (Game.value_mono (fun a ha => ⟨ha.1, fun hE => ha.2 (hex a ha.1 _ hE)⟩) (I.run P)).trans (henf P)
 
 theorem Secure : Guarantees.Secure := by
-  intro α C I ps H B h hex
-  exact Argument I (Layer.all ps) H B (Composed I ps h) hex
+  intro α C I pp h hex
+  exact Argument I pp.protocol pp.feasible pp.prohibited (Composed I pp.enabled h) hex
+
+/-- The protocol is sound for a finite family of layers as one, where it is for each. -/
+theorem enforces_over {α ι : Type} {C : Type u} [Fintype ι] (I : Interaction.{u, v} α C) (p : ι → Layer α C)
+    (h : ∀ k, (p k).Enforces I) : (Layer.over p).Enforces I := by
+  classical
+  intro P
+  refine (enforces_all I (Finset.univ.toList.map p) (fun q hq => ?_) P).mono (fun a ha q hq => ?_)
+    (fun a ha k => ha _ (List.mem_map.2 ⟨k, Finset.mem_toList.2 (Finset.mem_univ k), rfl⟩)) (le_of_eq ?_)
+  · obtain ⟨k, -, rfl⟩ := List.mem_map.1 hq
+    exact h k
+  · obtain ⟨k, -, rfl⟩ := List.mem_map.1 hq
+    exact ha k
+  · change ((Finset.univ.toList.map p).map (·.error)).sum = ∑ k, (p k).error
+    rw [List.map_map, Finset.sum_map_toList]
+    rfl
+
+end SecurityProofs
+
+/-- The protocol is sound for a layer with a check added, where it is for the layer. -/
+theorem Layer.Enforces.check {α : Type} {C : Type u} {I : Interaction.{u, v} α C} {p : Layer α C}
+    (h : p.Enforces I) (ok : α → Prop) : (p.check ok).Enforces I :=
+  fun P => (h P).mono (fun _ ha => ha.1) (fun _ ha => ha) le_rfl
+
+/-- A stack of layers the protocol is sound for alone is a stack of sound layers. -/
+theorem Layer.soundIn_of_enforces {α : Type} {C : Type u} {I : Interaction.{u, v} α C} {ps : List (Layer α C)}
+    (h : ∀ p ∈ ps, p.Enforces I) : Layer.SoundIn ps I :=
+  fun below p above e => (h p (by rw [e]; simp)).soundOver below
+
+/-- A stack of sound layers with a layer sound on it. -/
+theorem Layer.SoundIn.snoc {α : Type} {C : Type u} {I : Interaction.{u, v} α C} {ps : List (Layer α C)}
+    {q : Layer α C} (h : Layer.SoundIn ps I) (hq : q.SoundOver I ps) : Layer.SoundIn (ps ++ [q]) I := by
+  intro below p above e
+  rcases List.append_eq_append_iff.1 e with ⟨a', rfl, e'⟩ | ⟨c', rfl, e'⟩
+  · cases a' with
+    | nil =>
+      simp only [List.nil_append, List.cons.injEq] at e'
+      obtain ⟨rfl, -⟩ := e'
+      simpa using hq
+    | cons x a'' => simp at e'
+  · cases c' with
+    | nil =>
+      simp only [List.nil_append, List.cons.injEq] at e'
+      obtain ⟨rfl, -⟩ := e'
+      simpa using hq
+    | cons x c'' =>
+      simp only [List.cons_append, List.cons.injEq] at e'
+      obtain ⟨rfl, -⟩ := e'
+      exact h below p c'' rfl
+
+/-- A stack of sound layers with layers the protocol is sound for alone. -/
+theorem Layer.SoundIn.append {α : Type} {C : Type u} {I : Interaction.{u, v} α C} {ps qs : List (Layer α C)}
+    (h : Layer.SoundIn ps I) (hq : ∀ q ∈ qs, q.Enforces I) : Layer.SoundIn (ps ++ qs) I := by
+  intro below p above e
+  rcases List.append_eq_append_iff.1 e with ⟨a', rfl, e'⟩ | ⟨c', rfl, e'⟩
+  · exact (hq p (by rw [e']; simp)).soundOver _
+  · cases c' with
+    | nil =>
+      have e'' : qs = p :: above := by simpa using e'.symm
+      exact (hq p (by rw [e'']; exact List.mem_cons_self)).soundOver _
+    | cons x c'' =>
+      simp only [List.cons_append, List.cons.injEq] at e'
+      obtain ⟨rfl, -⟩ := e'
+      exact h below p c'' rfl
+
+namespace SecurityProofs
 
 theorem Passes : Guarantees.Passes := by
   intro α C I P ps η

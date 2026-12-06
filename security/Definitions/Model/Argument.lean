@@ -41,7 +41,7 @@ proof may use the transcript and the sets beneath it, and nothing above it. The 
 (`Layer.all`), with the errors added. A layer that is sound alone is sound in every stack. The stack with no layer
 accepts every transcript and enforces nothing.
 
-Guarantees are built from guarantees in four more ways, and errors only add:
+Guarantees are built from guarantees in five more ways, and errors only add:
 
 * behind a verdict (`Layer.behind`, `Guarantees.Stands`): a verdict that is sound for a layer's verdict is sound for
   its set. Compilation is this rule: the auditor reads an outer proof that the inner verifier accepted, or a release
@@ -50,8 +50,10 @@ Guarantees are built from guarantees in four more ways, and errors only add:
   guarantee about all the units: those that are wrong are a set the sample would have hit.
 * at its own coins (`Guarantees.OwnCoins`): a guarantee over one part's coins, at every value of the others', is
   one over all the run's coins, for a prover who sends no message.
-* weakened: a stricter verdict, a larger set, a larger error. An amount read off a set is one
-  (`Guarantees.Thresholded`).
+* weakened: a stricter verdict, a larger set, a larger error. A check the verifier adds to a layer's verdict is one
+  (`Layer.check`): an amount an audit reports, compared with a public threshold.
+* as one (`Layer.over`): a finite family of layers, one at each window, is one layer, its verdict and its set all
+  of theirs and its error theirs added.
 
 A guarantee is proved one prover at a time (`Guarantees.Fixed`): against a prover the run is its coins alone,
 the transcript a function of them (`Interaction.AtCoins`), and a guarantee at those coins for each prover is
@@ -67,10 +69,12 @@ accepts, no feasible computation in it is prohibited, the verifier accepts while
 and prohibited with probability at most the error. The feasible set `𝓗` is the hardware's, and it meets the
 enforced set in this step alone.
 
-`Guarantees.Secure` is the two together, the one statement every configuration's is an instance of. The public
-parameters fix the subprotocols that are enabled, in order; where each is sound on the ones before it and no
-feasible computation in all their sets is prohibited,
-`Pr_r[V(t_r) = 1 ∧ M_r ∈ 𝓗 ∩ 𝓑(t_r)] ≤ δ_1 + … + δ_n` for every prover.
+`Guarantees.Secure` is the two together, the one statement, over every value of the public parameters
+(`Parameters`). The public parameters fix the subprotocols that are enabled, in order, the feasible computations
+and the prohibited ones; the protocol at them is the enabled subprotocols together (`Parameters.protocol`). Where
+each is sound on the ones before it (`Layer.SoundIn`) and no feasible computation in all their sets is prohibited
+(`Parameters.Excludes`), `Pr_r[V(t_r) = 1 ∧ M_r ∈ 𝓗 ∩ 𝓑(t_r)] ≤ δ_1 + … + δ_n` for every prover
+(`Parameters.Secure`). A configuration is a value of the public parameters, and its statement this one at it.
 
 Nothing here names a subprotocol, a hardware or a prohibited computation. `Definitions.Model` gives `H`, `B` and the
 sets that exclude `B` on `H`, and `Definitions.System` the layers.
@@ -166,6 +170,16 @@ def all (ps : List (Layer α C)) : Layer α C where
   enforced a := {M | ∀ p ∈ ps, M ∈ p.enforced a}
   error := (ps.map (·.error)).sum
 
+/-- **The layers of a finite family, as one**: it accepts where each does, its set is the intersection of theirs
+and its error is theirs added. A subprotocol run at each window is one. -/
+noncomputable def over {ι : Type} [Fintype ι] (p : ι → Layer α C) : Layer α C :=
+  ⟨fun a => ∀ k, (p k).verdict a, fun a => {M | ∀ k, M ∈ (p k).enforced a}, ∑ k, (p k).error⟩
+
+/-- **The layer with a check added**: it accepts where `p` does and the check `ok` of the transcript passes. An
+amount in the transcript is compared with a public threshold so. -/
+def check (p : Layer α C) (ok : α → Prop) : Layer α C :=
+  ⟨fun a => p.verdict a ∧ ok a, p.enforced, p.error⟩
+
 /-- **A sound layer**: `p` on the layers `below`, in the run `I`. For every prover, the verifier accepts in
 `below` and in `p` while the prover's computation is in every set of `below` and outside `p`'s, with probability at
 most `p`'s error. -/
@@ -173,15 +187,15 @@ def SoundOver (p : Layer α C) (I : Interaction.{u, v} α C) (below : List (Laye
   ∀ P, Sound (I.run P) (fun a => (all below).verdict a ∧ p.verdict a)
     (fun a => I.circuit P a ∈ (all below).enforced a → I.circuit P a ∈ p.enforced a) p.error
 
+/-- **A stack of sound layers**, in the run `I`: each layer of `ps` is sound on the ones before it. -/
+def SoundIn (ps : List (Layer α C)) (I : Interaction.{u, v} α C) : Prop :=
+  ∀ (below : List (Layer α C)) (p : Layer α C) (above : List (Layer α C)),
+    ps = below ++ p :: above → p.SoundOver I below
+
 /-- **The layer behind a verdict**: `verdict'` in place of its verdict, the same set, and to its error added
 the error `κ` with which `verdict'` is sound for its verdict. -/
 def behind (p : Layer α C) (verdict' : α → Prop) (κ : ℝ≥0∞) : Layer α C :=
   ⟨verdict', p.enforced, κ + p.error⟩
-
-/-- **The layer at a threshold**: it accepts where `p` does and the check `ok` of the transcript passes, and its
-set is the one set `D`, a public parameter, at every transcript. -/
-def threshold (p : Layer α C) (ok : α → Prop) (D : Set C) : Layer α C :=
-  ⟨fun a => p.verdict a ∧ ok a, fun _ => D, p.error⟩
 
 /-- **The layer at transcripts `β`** that `f` takes into `α`. -/
 def comap {β : Type} (f : β → α) (p : Layer α C) : Layer β C :=
@@ -195,15 +209,48 @@ def attester {R : Type*} (verdict : α → Prop) (obs : C → R) (record : α �
 
 end Layer
 
+/-- **Public parameters** `pp`, as the security argument reads them: the subprotocols they enable, in order, each
+at its own parameters; the feasible computations `𝓗`; and the prohibited computations `𝓑`, which a count in the
+transcript may fix. A configuration is a value of them. -/
+structure Parameters (α : Type) (C : Type*) where
+  /-- the subprotocols `pp` enables, in order -/
+  enabled : List (Layer α C)
+  /-- the feasible computations `𝓗` -/
+  feasible : Set C
+  /-- the prohibited computations `𝓑` at a transcript -/
+  prohibited : α → Set C
+
+namespace Parameters
+
+variable {α : Type} {C : Type u}
+
+/-- **The protocol at `pp`**: every subprotocol `pp` enables. -/
+abbrev protocol (pp : Parameters α C) : Layer α C := Layer.all pp.enabled
+
+/-- **No feasible computation in every enabled subprotocol's set is prohibited**, `𝓗 ∩ ⋂ 𝓔_k ∩ 𝓑 = ∅`, at every
+transcript the protocol accepts. It is a statement about sets, with no coin or probability in it. -/
+def Excludes (pp : Parameters α C) : Prop :=
+  ∀ a, pp.protocol.verdict a → ∀ M ∈ pp.protocol.enforced a, M ∈ pp.feasible → M ∉ pp.prohibited a
+
+/-- **What the protocol at `pp` is to enforce**, as one layer: it accepts where every enabled subprotocol does,
+its set is the computations that are not both feasible and prohibited, and its error is the subprotocols' added. -/
+def security (pp : Parameters α C) : Layer α C :=
+  ⟨pp.protocol.verdict, fun a => {M | M ∈ pp.feasible → M ∉ pp.prohibited a}, pp.protocol.error⟩
+
+/-- **The protocol at `pp` is secure** in the run `I`: for every prover,
+`Pr_r[V(pp, t_r) = 1 ∧ M_r ∈ 𝓗 ∩ 𝓑(t_r)] ≤ δ_1 + … + δ_n`. -/
+abbrev Secure (pp : Parameters α C) (I : Interaction.{u, v} α C) : Prop := pp.security.Enforces I
+
+end Parameters
+
 namespace Guarantees
 
 /-- **The composition claim.** In one run `I`: where each layer of the stack `ps` is sound on the layers
-beneath it, the ones before it in `ps`, the protocol is sound for the intersection of their sets, with the errors
-added. -/
+beneath it, the ones before it in `ps` (`Layer.SoundIn`), the protocol is sound for the intersection of their
+sets, with the errors added. -/
 def Composed : Prop :=
   ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (ps : List (Layer α C)),
-    (∀ (below : List (Layer α C)) (p : Layer α C) (above : List (Layer α C)),
-      ps = below ++ p :: above → p.SoundOver I below) → (Layer.all ps).Enforces I
+    Layer.SoundIn ps I → (Layer.all ps).Enforces I
 
 /-- **A verdict that is sound for a layer's verdict is sound for its set.** Where against every prover the
 run is sound for "`p` accepts" under the verdict `verdict'` with error `κ`, and the protocol is sound for
@@ -211,13 +258,6 @@ run is sound for "`p` accepts" under the verdict `verdict'` with error `κ`, and
 def Stands : Prop :=
   ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Layer α C) (verdict' : α → Prop) (κ : ℝ≥0∞),
     (∀ P, Sound (I.run P) verdict' p.verdict κ) → p.Enforces I → (p.behind verdict' κ).Enforces I
-
-/-- **A layer whose set is read off the transcript gives a public one.** Where the protocol is sound for `p`'s
-set and, at every transcript that passes the check `ok`, the set is within `D`, it is sound for `D` at the
-threshold, with the same error. An amount an audit reports becomes a threshold the verifier compares it with. -/
-def Thresholded : Prop :=
-  ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (p : Layer α C) (ok : α → Prop) (D : Set C),
-    p.Enforces I → (∀ a, ok a → p.enforced a ⊆ D) → (p.threshold ok D).Enforces I
 
 /-- **A check of a sample is a guarantee about every unit.** The run: the prover commits (`g`, with output
 `a`), which fixes the units `bad a` at which the committed values are wrong; the verifier flips the coins of the
@@ -280,17 +320,13 @@ def Argument : Prop :=
     p.Enforces I → (∀ a, p.verdict a → ∀ M ∈ p.enforced a, M ∈ H → M ∉ B a) →
     ∀ P, Sound (I.run P) p.verdict (fun a => I.circuit P a ∈ H → I.circuit P a ∉ B a) p.error
 
-/-- **An accepted run is not prohibited**, at any list of subprotocols: `Composed`, then `Argument`. `ps` is the
-subprotocols the public parameters enable, in order. Where each is sound on the ones before it and, at every
-transcript they all accept, no computation in `H` that is in all their sets is in `B`, for every prover
-`Pr_r[V(t_r) = 1 ∧ M_r ∈ H ∩ B(t_r)] ≤ δ_1 + … + δ_n`. -/
+/-- **An accepted run is not prohibited**, at every value of the public parameters: `Composed`, then `Argument`.
+Where each subprotocol `pp` enables is sound on the ones before it and no feasible computation in all their sets
+is prohibited (`Parameters.Excludes`), the protocol at `pp` is secure. A configuration's statement is this at its
+value of `pp`. -/
 def Secure : Prop :=
-  ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (ps : List (Layer α C)) (H : Set C) (B : α → Set C),
-    (∀ (below : List (Layer α C)) (p : Layer α C) (above : List (Layer α C)),
-      ps = below ++ p :: above → p.SoundOver I below) →
-    (∀ a, (Layer.all ps).verdict a → ∀ M ∈ (Layer.all ps).enforced a, M ∈ H → M ∉ B a) →
-    ∀ P, Sound (I.run P) (Layer.all ps).verdict (fun a => I.circuit P a ∈ H → I.circuit P a ∉ B a)
-      (Layer.all ps).error
+  ∀ {α : Type} {C : Type u} (I : Interaction.{u, v} α C) (pp : Parameters α C),
+    Layer.SoundIn pp.enabled I → pp.Excludes → pp.Secure I
 
 end Guarantees
 

@@ -451,13 +451,13 @@ None of these is assumed silently; each would restate the conclusion:
 | SPOT | `Flock.Guarantees.SampledKSLiveV3`, `Claims.Sampling.RelS` | Proved; the step from F ∈ M_δ to the credit-weighted φ is open |
 | PoUW | `ResourceAccounting.Guarantees.Compose.CircuitCredit` | Proved; nothing derives Φ_D from it, or shows each credited gate distinct |
 | The inference-only policy | `InferenceOnlyVerifier.Properties.SecurityProofs.DescWitnesses`, `InferenceOnly.CompliesRate`, `InferenceOnly.Complies` | Proved at its rate, with each block within (c, k) on the unrolled check's verdict (the lemma `InferenceOnlyCheck.Properties.SecurityProofs.refines`); the step to a (c, k)-partition of the registered circuit itself is open, and k_F (what incorrect proof blocks inject) and k_a (the advice's share) are unbounded |
-| Onsite's k_S | `Pous.Guarantees.StreamedWipe`, `NetTiming.Guarantees.MonitoringPeriodLeakAccepted` | Proved per wipe and per period; the wipe enforces `ReadsNoTraining`'s bound on what a server carries in where it is at the machines (`Verity.Guarantees.WipeCarried`), and the period's leak is taken to no set |
+| Onsite's k_S | `Pous.Guarantees.StreamedWipe`, `NetTiming.Guarantees.MonitoringPeriodLeakAccepted` | Proved per wipe and per period; the wipe enforces the bound `onsite` reads on what a server carries in where it is at the machines (`Verity.Guarantees.WipeCarried`), and the period's leak is taken to no set |
 | Accounting | the assignment of a run's counted multiplications not yet in Lean | Open |
 | Rate ceiling ζ̄ | not yet in Lean | Open |
 | The floor | not in Lean | Open |
 | Slowdown | not in Lean | Open |
-| The security argument | `Verity.Layer`, `Verity.Guarantees.Composed`, `Verity.Guarantees.Argument` | Proved, not in the lock: each subprotocol is a layer, sound given those beneath it; a stack is sound with the errors added, and what is left is excluded (`Definitions/DESIGN.md`) |
-| An accepted run is no training circuit | `Verity.Guarantees.RemoteSecure` (`RemoteRegisteredSecure` of the prover who registers the declared circuit), `Verity.Guarantees.OnsiteSecure` (`OnsiteWipeSecure` at the wipe) | Proved, not in the lock, one for each list `run` accepts; each subprotocol's tie to the machines is a named premise, and on site PoUS's audit at a cut at tick 0; witnesses at small runs (`Proofs/System/Run/Witness.lean`) |
+| The security argument | `Verity.Layer`, `Verity.Parameters`, `Verity.Guarantees.Secure` (`Composed`, then `Argument`) | Proved, not in the lock: one statement over every value of the public parameters, which name the enabled subprotocols. Each subprotocol is a layer, sound given those beneath it; a stack is sound with the errors added, and what is left is excluded (`Definitions/DESIGN.md`) |
+| An accepted run is no training circuit | `Verity.Guarantees.RemoteSecure` (`RemoteRegisteredSecure` of the prover who registers the declared circuit), `Verity.Guarantees.OnsiteSecure` (`OnsiteWipeSecure` at the wipe) | Proved, not in the lock: the one statement at the two configurations, `remote` and `onsite`, the two lists `run` accepts; each subprotocol's tie to the machines is a named premise, and on site PoUS's audit at a cut at tick 0; witnesses at small runs (`Proofs/System/Run/Witness.lean`) |
 
 ## Three trees
 

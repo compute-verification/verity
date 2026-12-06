@@ -23,12 +23,12 @@ beneath it (`Layer.SoundOver`). The files are laid out
 as the protocols are under `verity/protocols/`, and change with a subprotocol and with nothing of the hardware or of
 machine learning; the bound on training that the amounts give is `Definitions.Model`'s.
 
-* `Run`: a run every subprotocol accepts is no training circuit, outside their errors added, at the policy with an
-  audit of work at each window (`RemoteNoTraining`) and at what each server of any frames carries in and is
-  delivered, under one stack (`ReadsNoTraining`), and the two at the subprotocols each deployment runs (`RemoteSecure`,
-  `OnsiteSecure`, and `OnsiteWipeSecure` at the wipe); `RemoteRegisteredSecure` is the first of the prover who
-  registers the declared circuit.
-  * `Run.Verdict`: the deployment's compiled verifier, one check of everything the developer sent, as one
+* `Run`: the two configurations, each a value of the public parameters (`Verity.Parameters`): `remote`, the proof
+  layer, the policy and an audit of work at each window, and `onsite`, the attesters' coverage, a subprotocol of
+  memory and the attester's count at each window. Each statement is the one statement (`Parameters.Secure`) at
+  one of them: `RemoteSecure`, `OnsiteSecure`, and `OnsiteWipeSecure` at the wipe; `RemoteRegisteredSecure` is the
+  first of the prover who registers the declared circuit.
+  * `Run.Verdict`: a configuration's compiled verifier, one check of everything the developer sent, as one
     layer: where it is sound in its game for its subprotocols' claims, and the claims are about what the
     machines computed (`ClaimsComputed`), it enforces the circuits in every subprotocol's set (`VerdictEnforces`).
 * `Proof`, the proof layer:

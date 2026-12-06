@@ -17,10 +17,9 @@ bits held the width of a state (`used_held`) and bits delivered the widths read 
 `registeredHeldAtLeast_eq`, `carriedAtMost_eq`, `registeredDeliveredAtLeast_eq`, `deliveredAtMost_eq`). What a
 location carries across a tick is among what it holds (`carried_le_held`).
 
-`Exhausted` is the argument (`Argument`) at the others with each audit at its threshold (`Thresholded`), together
-(`Composed`): a prohibited computation in every set needs more outside a part than `OutsideBounded` leaves it.
-What the prohibited computations need passes to fewer computations and to smaller amounts (`Needs.mono`), and a
-subprotocol that enforces a set within the part's is a proof of use (`audit_enforces`).
+`Exhausted` is `Needs` at what `OutsideBounded` leaves: a prohibited computation within the limits needs more
+outside a part than the limit less the part's use. What the prohibited computations need passes to fewer
+computations and to smaller amounts (`Needs.mono`).
 -/
 
 @[expose] public section
@@ -150,12 +149,6 @@ theorem Needs.mono {L E : Type*} {ι : Type*} {q : ι → Quantity L E} {S : ι 
   obtain ⟨k, hk⟩ := h M ⟨hD hM.1, hM.2⟩
   exact ⟨k, fun hle => hk (le_trans (show (q k).used M (S k M)ᶜ ≤ Z k from hle) (hZ k))⟩
 
-/-- A subprotocol that enforces a set within "the part uses at least the amount" is a proof of use. -/
-theorem audit_enforces {L E : Type*} {α : Type} (I : Interaction.{_, v} α (Computation L E))
-    (p : Layer α (Computation L E)) (q : Quantity L E) (S : Part L E) (amount : α → ℕ) (h : p.Enforces I)
-    (hsub : ∀ a, p.enforced a ⊆ q.AtLeast S (amount a)) : (q.audit S p.verdict amount p.error).Enforces I :=
-  fun P => (h P).mono (fun _ ha => ha) (fun a ha => hsub a ha) le_rfl
-
 /-- A limit on a quantity bounds it outside every part. -/
 theorem atMost_subset_outsideAtMost {L E : Type*} (q : Quantity L E) (S : Part L E) (Y : ℕ) :
     q.AtMost Y ⊆ q.OutsideAtMost S Y := by
@@ -195,33 +188,9 @@ theorem Limits : Guarantees.Limits := by
     congr
 
 theorem Exhausted : Guarantees.Exhausted := by
-  classical
-  intro L E α ι _ I others q S verdict amount δ Y X H B hlim hoth haud hneed P
-  let th : ι → Layer α (Computation L E) := fun k =>
-    ((q k).audit (S k) (verdict k) (amount k) (δ k)).threshold (fun a => X k ≤ amount k a)
-      ((q k).AtLeast (S k) (X k))
-  let ps : List (Layer α (Computation L E)) := others ++ Finset.univ.toList.map th
-  have hth : ∀ k, th k ∈ ps := fun k =>
-    List.mem_append_right _ (List.mem_map.2 ⟨k, Finset.mem_toList.2 (Finset.mem_univ k), rfl⟩)
-  have henf : (Layer.all ps).Enforces I :=
-    Verity.SecurityProofs.enforces_append I _ _ hoth (Verity.SecurityProofs.enforces_all I _ fun p hp => by
-      obtain ⟨k, -, rfl⟩ := List.mem_map.1 hp
-      exact Verity.SecurityProofs.Thresholded I _ _ _ (haud k) fun a ha M hM => le_trans ha hM)
-  have herr : (Layer.all ps).error = (others.map (·.error)).sum + ∑ k, δ k := by
-    change ((others ++ Finset.univ.toList.map th).map (·.error)).sum = _
-    rw [List.map_append, List.sum_append, List.map_map, Finset.sum_map_toList]
-    rfl
-  have hex : ∀ a, ∀ M ∈ (Layer.all ps).enforced a, M ∈ H → M ∉ B a := by
-    intro a M hM hH hB
-    have hoth' : M ∈ (Layer.all others).enforced a := fun p hp => hM p (List.mem_append_left _ hp)
-    obtain ⟨k, hk⟩ := hneed a M ⟨⟨hH, hoth'⟩, hB⟩
-    exact hk (OutsideBounded (q k) (S k) (Y k) (X k) ⟨hlim a k ⟨hH, hoth'⟩, hM _ (hth k)⟩)
-  refine (Verity.SecurityProofs.Argument I (Layer.all ps) H B henf (fun a _ => hex a) P).mono (fun a ha p hp => ?_)
-    (fun _ h => h) herr.le
-  rcases List.mem_append.1 hp with hp | hp
-  · exact ha.1 p hp
-  · obtain ⟨k, -, rfl⟩ := List.mem_map.1 hp
-    exact ha.2 k
+  intro L E ι q S Y X D B hlim hneed M hD hX hB
+  obtain ⟨k, hk⟩ := hneed M ⟨hD, hB⟩
+  exact hk (OutsideBounded (q k) (S k) (Y k) (X k) ⟨hlim k hD, hX k⟩)
 
 theorem Exhausted_honest : Guarantees.Exhausted_honest := by
   have hW := Witness.served_work 0 0

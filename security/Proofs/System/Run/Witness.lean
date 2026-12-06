@@ -64,11 +64,11 @@ outside the server, each bit a registered input, read by one gate of the server 
 every coin and the links deliver the device's ingress, the store's `N b` bits. The gates' values are not the game's
 store: no premise of the tie asks it.
 
-`ReadsNoTraining_honest` is at two registered inputs, one on the server's leaf and one on the leaf outside, and one
-gate of the server that reads both (`both`), on the hardware `hw 1 1 1`. Its stack is a subprotocol that enforces
-the registered bit the server holds and one that enforces the registered bit its link delivers: the first leaves
-nothing of the server's memory and the second nothing of its link, so the verifier accepts at the thresholds `0`
-and `0`.
+`accounted_honest` is the limits' leftovers at one run (`MemoryAccounted`, `LinksAccounted`): two registered
+inputs, one on the server's leaf and one on the leaf outside, and one gate of the server that reads both (`both`),
+on the hardware `hw 1 1 1`. Its stack is a subprotocol that enforces the registered bit the server holds and one
+that enforces the registered bit its link delivers: the first leaves nothing of the server's memory and the second
+nothing of its link, so thresholds of `0` and `0` hold.
 
 PoUW's tie has one, `PouwWorkRun_honest` (`PearlCAudited`): the toy run, each of its two gates using `137,472`
 units, the run Pearl-C's game against the honest program on one unit of shape `1 × 1024 × 128`, whose reference
@@ -178,7 +178,7 @@ theorem RemoteSecure_honest :
       Game.value (fun a => ¬ ((a.1.1 = true ∧ CompliesNested 1 2 5 Toy.d) ∧
         ∀ (_ : Fin ToyRun.frame.n) (_ : Fin ToyRun.frame.cuts.J), a.2 = true ∧ 2 ≤ 2)) (toyAudit.run ()) = 0 ∧
       ∀ a, toyAudit.circuit () a ∈ WorkWithin toyHardware ∩ Priced ∩ FanInAtMost 2 := by
-  obtain ⟨hon, -, -, -, -, hcomplies, hfeasible⟩ := RemoteNoTraining_honest
+  obtain ⟨hon, -, -, -, -, hcomplies, hfeasible⟩ := remote_honest
   refine ⟨hon, le_of_eq ?_, toyAnalysis_knowledge, toyAnalysis_binding, toyAudit_committed, toyWork_enforces, ?_,
     fun _ => hfeasible⟩
   · rw [toy_undeclaredWork]
@@ -1112,13 +1112,13 @@ bit of the registered inputs in each window. -/
 abbrev bothBandwidth : Layer Unit (Computation Bool Unit) :=
   ⟨fun _ => True, fun _ => {M | ∀ i j, M ∈ RegisteredDeliveredAtLeast frame i j 1}, 0⟩
 
-/-- **`ReadsNoTraining`'s honest lemma**: its premises hold together at a run the verifier accepts and whose
-circuit is feasible. At `idle both` on the hardware `hw 1 1 1` over the frame's window, with the feasible
-computations within the latencies, the memory and the links, every gate holding one bit: the protocol is sound for
-the stack of `bothSpace` and `bothBandwidth`; a feasible computation in the stack's set carries at most the
-server's memory less the bit held and is delivered at most what its link carries in the window less the bit
-delivered; the two are nothing, so the verifier accepts at the thresholds `0` and `0`; and `both` is feasible. -/
-theorem ReadsNoTraining_honest :
+/-- **The limits' leftovers hold together** at a run whose circuit is feasible. At `idle both` on the hardware
+`hw 1 1 1` over the frame's window, with the feasible computations within the latencies, the memory and the links,
+every gate holding one bit: the protocol is sound for the stack of `bothSpace` and `bothBandwidth`; a feasible
+computation in the stack's set carries at most the server's memory less the bit held and is delivered at most what
+its link carries in the window less the bit delivered; the two are nothing, so thresholds of `0` and `0` hold; and
+`both` is feasible. -/
+theorem accounted_honest :
     Causal (hw 1 1 1) ∩ Boolean ∩ HeldWithin (hw 1 1 1) ∩ DeliveredWithin (hw 1 1 1) ⊆
         Causal (hw 1 1 1) ∩ Boolean ∧
       (Layer.all [bothSpace, bothBandwidth]).Enforces (idle both) ∧

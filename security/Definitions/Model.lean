@@ -21,8 +21,11 @@ predicate on a computation alone, at public parameters, and none reads another.
 
 * `Argument`: one run of the protocol, the prover against the attester and the verifier, whose one outcome is
   the transcript; the attester, an honest party; a layer, a sound layer and the composition claim, the other ways
-  guarantees are built from guarantees, the security argument for any sets of computations, and the one statement
-  every configuration's is an instance of (`Secure`).
+  guarantees are built from guarantees, and the security argument for any sets of computations; the public
+  parameters (`Parameters`), which name the enabled subprotocols, the feasible computations and the prohibited
+  ones; and the one statement, over every value of them (`Secure`): where the enabled subprotocols are a stack of
+  sound layers (`Layer.SoundIn`) that excludes the prohibited computations (`Parameters.Excludes`), an accepted
+  run is not prohibited, outside their errors added. A configuration is a value of the public parameters.
 * `Specification`: a protocol specification, its rounds each a prover's and a verifier's randomness space and
   function, a deadline and a `sent_at`; the verifier's side, its outputs, whether a transcript is on time and the
   honest prover, which the specification gives; a subprotocol, a specification with an enforced set and an
@@ -43,7 +46,7 @@ predicate on a computation alone, at public parameters, and none reads another.
   uses at most a limit, the declared circuit's gates use at least an amount, the gates outside it use at most what
   is left (`OutsideBounded`); the hardware's limits on work, bits held and bits delivered (`Limits`); what the
   prohibited computations need outside the declared circuit (`Needs`); and the argument at any resources and any
-  prohibited computations (`Exhausted`).
+  prohibited computations, a fact about sets (`Exhausted`).
 * `Goals`: the goals beside soundness, as definitions: completeness, over every auxiliary input, with the rule
   that builds it for a list of subprotocols, non-interference, efficiency and privacy.
 * `Witness`: the one small run the model's witnesses are stated at.
