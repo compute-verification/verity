@@ -317,7 +317,7 @@ guarantee is over a joint run of the audits, not a game of its own.
 | Registration | at each registration `θ` the check passes, the set the subprotocol at `θ` enforces | `RegisteredFirst`, at any family of subprotocols; `RemoteRegisteredSecure` at `remote`'s | the order alone: the registration is sent before any coin (`Interaction.registerFirst`); the check is any predicate of the registration |
 | `run` at `remote` | no training circuit of more than `Y` MACs | `RemoteSecure`, the one statement at `remote`; of the prover who registers the declared circuit, `RemoteRegisteredSecure`; at Flock's session, `RemoteFlockSecure`, and with each window's audit Pearl-C's, `RemoteFlockPearlCSecure`; behind a release, `RemoteReleaseSecure` | the proof layer, the policy and an audit of work at each window, PoUW's at Pearl-C; `WorkWithin`, `Priced` and `FanInAtMost`, assumed; behind a release, `ReleaseStands` |
 | `run` at `onsite` | the same | `OnsiteSecure`, the one statement at `onsite` at the bits held, and with each window's audit PoUS's period, `OnsitePousSecure`; over a period of PoUS's sessions, `OnsitePousPooledSecure`; `OnsiteWipeSecure` at the wipe; at a registration log, the developer's hardware as one server, `OnsiteLogSecure` and `OnsiteWipeLogSecure` | PoUS and the attester at each window, with the attesters' coverage of the wires, PoUS at a cut at tick 0 a premise; `Causal`, `Boolean` and `DeliveredWithin`, assumed, and `HeldWithin` and `Frame.On` at the bits held |
-| `run`'s compiled verifier | the circuits in every subprotocol's set, at the sets its subprotocols' claims put the circuit in | `VerdictEnforces`; `Vocab.enforces` at a composite's compiled verifier; with the argument, `Vocab.remote_secure` and `Vocab.onsite_secure` | the composite's soundness in its own game (`Vocab.SoundnessAt`, from its subprotocols' targets); `ClaimsComputed`, a premise: a claim that holds of a play holds of what the machines computed |
+| `run`'s compiled verifier | the circuits in every subprotocol's set, at the sets its subprotocols' claims put the circuit in | `VerdictEnforces`; `Vocab.enforces` at a composite's compiled verifier; the one statement at the configuration that enables it alone (`Parameters.ofClaims`), `Vocab.secure`, and at the two lists `Vocab.remote_secure` and `Vocab.onsite_secure` | the composite's soundness in its own game (`Vocab.SoundnessAt`, from its subprotocols' targets); `ClaimsComputed`, a premise: a claim that holds of a play holds of what the machines computed |
 
 `RemoteSecure` and `OnsiteSecure` are the one statement (`Secure`) at the two configurations, `remote` and
 `onsite`, the two lists of protocols `run` accepts. Each is its enabled subprotocols, a stack of sound layers
@@ -440,14 +440,15 @@ coverage. A developer who runs both configurations is bounded by both.
   (`Flock.RecSetup.RECURSION_REFUSED`), so no accepted run is behind a release; the recursion's knowledge soundness
   is stated (`Flock.Guarantees.RecursiveKS`) and not proved; and the ZK server's own theorems are about zero
   knowledge and its order of release, which narrow nothing.
-- **`run`'s compiled verdict.** `VerdictEnforces` makes a composite's compiled verifier one layer, at whatever
-  sets its subprotocols' claims put the circuit in (`ClaimsComputed`). With that premise, and where no feasible
-  computation in every set is prohibited, the argument closes at the compiled verifier of each list
-  (`Vocab.remote_secure`, `Vocab.onsite_secure`). No statement gives the premise at the configurations' sets: the
-  compiled claims are on the committed files (the share of units unbound in the extractor's transcript, MACs on
-  the run's tiles, bits held on average), and the sets are on the machines' gates at the frame's windows. So `RemoteSecure` and `OnsiteSecure` read each subprotocol's verdict and threshold off the
-  output, and no statement says the compiled verifier accepts only where they hold. The compiled errors are
-  functions of the strategy's cost, and the configurations' are numbers.
+- **`run`'s compiled verdict.** `VerdictEnforces` makes a composite's compiled verifier one layer, at whatever sets
+  its subprotocols' claims put the circuit in (`ClaimsComputed`). With that premise, and where no feasible computation
+  in every set is prohibited, the one statement holds at the configuration that enables the compiled verifier of each
+  list alone (`Parameters.ofClaims`; `Vocab.remote_secure`, `Vocab.onsite_secure`). No statement gives the premise at
+  the configurations' sets: the compiled claims are on the committed files (the share of units unbound in the
+  extractor's transcript, MACs on the run's tiles, bits held on average), and the sets are on the machines' gates at
+  the frame's windows. So `RemoteSecure` and `OnsiteSecure` read each subprotocol's verdict and threshold off the
+  output, and no statement says the compiled verifier accepts only where they hold. The compiled errors are functions
+  of the strategy's cost, and the configurations' are numbers.
 - **Coverage, one server at a time.** The check of the hardware description asks for an auditor's device on every
   link into the developer's hardware, and for none on a link between two of its hosts. So `CoverageEnters` is at
   the frame whose one server is all of the developer's leaves, where the bound's `n` is one and its `k_S` is the

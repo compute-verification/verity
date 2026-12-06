@@ -31,6 +31,7 @@ machine learning; the bound on training that the amounts give is `Definitions.Mo
   * `Run.Verdict`: a configuration's compiled verifier, one check of everything the developer sent, as one
     layer: where it is sound in its game for its subprotocols' claims, and the claims are about what the
     machines computed (`ClaimsComputed`), it enforces the circuits in every subprotocol's set (`VerdictEnforces`).
+    Alone it is a configuration (`Parameters.ofClaims`).
 * `Proof`, the proof layer:
   * `Proof.Spot`: the sampled audit of the declared circuit's proof blocks enforces the set that ties that circuit
     to the computation (`DeclaredBut`: computed as declared but for `B` proof blocks; `ProofsDeclared`), from the

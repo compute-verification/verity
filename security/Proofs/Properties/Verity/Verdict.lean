@@ -15,10 +15,11 @@ committed files and the commitment (`Vocab.game`), the verdict is the compiled v
 passed the commit phase's check, the claims are the composite's subprotocols' (`Vocab.Holds`) and the errors theirs
 at a strategy (`Vocab.error`), so its hypothesis on the game is `Vocab.SoundnessAt`.
 
-With the argument that acceptance excludes the prohibited computations (`Vocab.secure`): where no feasible
-computation in every subprotocol's set is prohibited, the compiled verifier accepts while the strategy's computation
-is feasible and prohibited with probability at most `δ`. `Vocab.remote_secure` and `Vocab.onsite_secure` are it at
-the two lists `run` accepts, the verifier's soundness from its subprotocols' targets.
+The compiled verifier alone is a configuration (`Parameters.ofClaims`), and `Vocab.secure` is the one statement
+(`Secure`) at it: where no feasible computation in every subprotocol's set is prohibited, the compiled verifier
+accepts while the strategy's computation is feasible and prohibited with probability at most `δ`.
+`Vocab.remote_secure` and `Vocab.onsite_secure` are it at the two lists `run` accepts, the verifier's soundness
+from its subprotocols' targets.
 
 The policy's compiled check reaches the argument's (`compliesNested_of_policyHeld`): what remote's acceptance
 establishes of the policy's case (`Properties.Remote.PolicyHeld`) gives, at every circuit the registered program
@@ -50,20 +51,23 @@ theorem Vocab.enforces (V : Vocab d α) (k : Verity.Registration.Composite) (θ 
   SecurityProofs.VerdictEnforces _ _ _ _ _ δ circuit D
     (fun σ => (Game.prob_mono (fun _ ho => ⟨ho.1.1, ho.1.2, ho.2⟩) _ _).trans (hS θ F c σ)) hC
 
-/-- **An accepted run of a composite's compiled verifier is not prohibited.** With `Vocab.enforces`'s premises,
-and where at every exchange no computation of `H` that is in every subprotocol's set is in `B`: for every strategy
-whose errors add to at most `δ`, composite `k`'s compiled verifier accepts files that passed the commit phase's
-check while the strategy's computation is in `H` and in `B` with probability at most `δ`. -/
+/-- **An accepted run of a composite's compiled verifier is not prohibited**: the one statement at the
+configuration that enables the compiled verifier alone. With `Vocab.enforces`'s premises, and where at every
+exchange no computation of `H` that is in every subprotocol's set is in `B`: for every strategy whose errors add to
+at most `δ`, composite `k`'s compiled verifier accepts files that passed the commit phase's check while the
+strategy's computation is in `H` and in `B` with probability at most `δ`. -/
 theorem Vocab.secure (V : Vocab d α) (k : Verity.Registration.Composite) (θ : ByteArray) (F : Array ByteArray)
     (c : ByteArray) (δ : ℝ≥0∞) {C : Type u} (circuit : Game.Strategy (V.game θ F c) → Exchange → C)
     (D : Subprotocol → Exchange → Set C) (H : Set C) (B : Exchange → Set C) (hS : V.SoundnessAt k)
     (hC : Guarantees.ClaimsComputed (V.game θ F c) (subprotocols k) (V.Holds k θ F c) circuit D)
-    (hex : ∀ o M, (∀ a ∈ subprotocols k, M ∈ D a o) → M ∈ H → M ∉ B o)
-    (P : (Interaction.atGame (V.game θ F c) (subprotocols k) (fun a σ => V.error a θ F c σ) δ circuit).Program) :
-    Sound ((Interaction.atGame (V.game θ F c) (subprotocols k) (fun a σ => V.error a θ F c σ) δ circuit).run P)
-      (fun o => Accepts k o.sent ∧ V.Registered o.params o.files)
-      (fun o => circuit P.1 o ∈ H → circuit P.1 o ∉ B o) δ :=
-  SecurityProofs.Argument _ _ H B (V.enforces k θ F c δ circuit D hS hC) (fun o _ => hex o) P
+    (hex : ∀ o M, (∀ a ∈ subprotocols k, M ∈ D a o) → M ∈ H → M ∉ B o) :
+    (Parameters.ofClaims (fun o => Accepts k o.sent ∧ V.Registered o.params o.files) (subprotocols k) D δ H
+      B).Secure (Interaction.atGame (V.game θ F c) (subprotocols k) (fun a σ => V.error a θ F c σ) δ circuit) :=
+  SecurityProofs.Secure _ _
+    (Layer.soundIn_of_enforces fun p hp => by
+      rw [List.mem_singleton.1 hp]
+      exact V.enforces k θ F c δ circuit D hS hC)
+    fun o _ M hM => hex o M (hM _ List.mem_cons_self)
 
 /-- **`Vocab.secure` at remote's list**, its compiled verifier's soundness from SPOT's and PoUW's targets
 (`remote_soundness_of_subprotocols`). -/
@@ -71,14 +75,11 @@ theorem Vocab.remote_secure (V : Vocab d α) (θ : ByteArray) (F : Array ByteArr
     {C : Type u} (circuit : Game.Strategy (V.game θ F c) → Exchange → C) (D : Subprotocol → Exchange → Set C)
     (H : Set C) (B : Exchange → Set C) (hspot : V.SpotSound .remote) (hpouw : V.PouwSound .remote)
     (hC : Guarantees.ClaimsComputed (V.game θ F c) (subprotocols .remote) (V.Holds .remote θ F c) circuit D)
-    (hex : ∀ o M, (∀ a ∈ subprotocols .remote, M ∈ D a o) → M ∈ H → M ∉ B o)
-    (P : (Interaction.atGame (V.game θ F c) (subprotocols .remote) (fun a σ => V.error a θ F c σ) δ
-      circuit).Program) :
-    Sound ((Interaction.atGame (V.game θ F c) (subprotocols .remote) (fun a σ => V.error a θ F c σ) δ
-        circuit).run P)
-      (fun o => Accepts .remote o.sent ∧ V.Registered o.params o.files)
-      (fun o => circuit P.1 o ∈ H → circuit P.1 o ∉ B o) δ :=
-  V.secure .remote θ F c δ circuit D H B (remote_soundness_of_subprotocols ι α d V hspot hpouw) hC hex P
+    (hex : ∀ o M, (∀ a ∈ subprotocols .remote, M ∈ D a o) → M ∈ H → M ∉ B o) :
+    (Parameters.ofClaims (fun o => Accepts .remote o.sent ∧ V.Registered o.params o.files) (subprotocols .remote)
+      D δ H B).Secure
+        (Interaction.atGame (V.game θ F c) (subprotocols .remote) (fun a σ => V.error a θ F c σ) δ circuit) :=
+  V.secure .remote θ F c δ circuit D H B (remote_soundness_of_subprotocols ι α d V hspot hpouw) hC hex
 
 /-- **`Vocab.secure` at onsite's list**, its compiled verifier's soundness from its seven subprotocols' targets
 (`soundness_of_subprotocols`). -/
@@ -88,15 +89,12 @@ theorem Vocab.onsite_secure (V : Vocab d α) (θ : ByteArray) (F : Array ByteArr
     (hpolicy : V.InferenceOnlySound .onsite) (hpous : V.PousSound .onsite)
     (hpoub : V.BandwidthAuditSound .onsite) (hnet : V.NetworkAttesterSound .onsite) (hwipe : V.WipeSound .onsite)
     (hC : Guarantees.ClaimsComputed (V.game θ F c) (subprotocols .onsite) (V.Holds .onsite θ F c) circuit D)
-    (hex : ∀ o M, (∀ a ∈ subprotocols .onsite, M ∈ D a o) → M ∈ H → M ∉ B o)
-    (P : (Interaction.atGame (V.game θ F c) (subprotocols .onsite) (fun a σ => V.error a θ F c σ) δ
-      circuit).Program) :
-    Sound ((Interaction.atGame (V.game θ F c) (subprotocols .onsite) (fun a σ => V.error a θ F c σ) δ
-        circuit).run P)
-      (fun o => Accepts .onsite o.sent ∧ V.Registered o.params o.files)
-      (fun o => circuit P.1 o ∈ H → circuit P.1 o ∉ B o) δ :=
+    (hex : ∀ o M, (∀ a ∈ subprotocols .onsite, M ∈ D a o) → M ∈ H → M ∉ B o) :
+    (Parameters.ofClaims (fun o => Accepts .onsite o.sent ∧ V.Registered o.params o.files) (subprotocols .onsite)
+      D δ H B).Secure
+        (Interaction.atGame (V.game θ F c) (subprotocols .onsite) (fun a σ => V.error a θ F c σ) δ circuit) :=
   V.secure .onsite θ F c δ circuit D H B
-    (soundness_of_subprotocols ι α d V hspot hpouw hpolicy hpous hpoub hnet hwipe) hC hex P
+    (soundness_of_subprotocols ι α d V hspot hpouw hpolicy hpous hpoub hnet hwipe) hC hex
 
 section Policy
 
