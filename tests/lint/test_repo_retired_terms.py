@@ -160,7 +160,7 @@ DOC_TERMS = {
     "draw, drawn, redraw": "the sample, sampled proof block (verb: sample; coins are flipped)",
     "verity example, verity demo": "verity run NAME",
     "components, the composite's product": "subprotocols, composition",
-    "firewall": "ZK server",
+    "firewall": "the outer prover",
     "warden, network warden": "the network attester (what keeps the older name, a format's value or a name a caller "
                               "outside the tree gives, stays in backticks: tests/lint/retired_terms.md)",
     "flock-verify, remote check, naming the verifier": "verity verify proof, verity verify remote (a command someone runs today "
@@ -198,9 +198,9 @@ DOC_TERMS = {
     "uplink tap, the auditor's tap": "the network attester, and its records network attestations",
     "timed verifier": "the memory attester",
     "network transparency": "network accounting",
-    "prover gateway, verifier gateway": "the ZK server; the challenger",
+    "prover gateway, verifier gateway": "the outer prover; the challenger",
     "batch verifier": "the verifier",
-    "GPU workers": "workers",
+    "GPU workers": "the inner prover",
     "escape probability": "miss probability",
     "post-landing run, postland": "after-landing run",
     "Commit window": "Commit period",
@@ -255,6 +255,8 @@ DOC_TERMS = {
     "squaring ceiling": "the device's maximum squaring rate",
     "one-stage form, two-stage form, per-member form, rows form, basic form": "variant: the one-stage variant, ...",
     "card assumption, card table": "the device assumption, a data sheet",
+    "ZK server": "the outer prover",
+    "top-level protocol": "none: `compile` returns the protocol and the runtime runs it",
 }
 _SPACE = r"(?:[ \t]+|-|[ \t]*\n[ \t]*)"
 _DOC_TERM = re.compile(rf"(?i:\b(?:(?:wrong|incorrect|isolation|replay){_SPACE}units?|(?:physical|thread|KV){_SPACE}blocks?"
@@ -296,7 +298,8 @@ _DOC_TERM = re.compile(rf"(?i:\b(?:(?:wrong|incorrect|isolation|replay){_SPACE}u
                        rf"|novel{_SPACE}communication{_SPACE}intensity|execution{_SPACE}phases?|fresh{_SPACE}inputs?"
                        rf"|registered{_SPACE}circuits?|subcircuit{_SPACE}templates?|an{_SPACE}accepts?"
                        rf"|ahead{_SPACE}of{_SPACE}its{_SPACE}proof|squaring{_SPACE}ceilings?|card{_SPACE}(?:assumptions?|tables?)"
-                       rf"|(?:one{_SPACE}stage|two{_SPACE}stage|per{_SPACE}member|rows|basic){_SPACE}forms?)\b)|\bIUs?\b|\bNCI\b"
+                       rf"|(?:one{_SPACE}stage|two{_SPACE}stage|per{_SPACE}member|rows|basic){_SPACE}forms?"
+                       rf"|ZK{_SPACE}servers?|top{_SPACE}level{_SPACE}protocols?)\b)|\bIUs?\b|\bNCI\b"
                        rf"|(?i:\bC-Flock\b|\bnetlists?\b|\bverifiers?{_SPACE}of{_SPACE}record\b)|\bM0\b|\bIRs?\b"
                        rf"|\bcommit{_SPACE}periods?\b")
 _CODE = re.compile(r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[^\n]*$|(`+)[\s\S]*?(?<!`)\2(?!`)", re.M | re.S)
@@ -788,7 +791,7 @@ GLOSSARY_EXAMPLE = """# Glossary
 | "C-Flock"; the stored label `C-Flock` | Flock |
 | "law", "draw law"; `law` record keys, the Lean's `Law` | sampling design |
 | "draw" (noun, verb), "drawn unit"; `DrawIsCoin`, `Remote.Draw.Session`, `--draw`, until renamed | the sample |
-| "firewall"; `flock-firewall`, `Flock.Firewall`, `FC_FIREWALL*`, until renamed | the ZK server |
+| "firewall"; `flock-firewall`, `Flock.Firewall`, `FC_FIREWALL*`, until renamed | the outer prover |
 | "proof unit", "unit class", and "unit" alone meaning one | proof block |
 | "components", "product" for a composite's parts | subprotocols; composition |
 | "stage", outside "one-stage" | phase |

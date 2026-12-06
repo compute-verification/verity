@@ -1,4 +1,5 @@
-"""The top-level protocol `run`, first version: one monitoring period, its order of stages written once (`run_period`).
+"""A served monitoring period's order of stages, written once (`run_period`), which stands until each stage is an
+algorithm on the runtime; no protocol is on top.
 It holds the public parameters (`PublicParameters`), the state between windows (`PeriodState`), and the wipe's and
 compilation's temporary protocols; a caller supplies each other stage's body (`Stages`). It decides no verdict itself.
 """

@@ -361,7 +361,7 @@ developer who runs both configurations is bounded by both.
 - **The memory attester's links.** A memory attester's link to a host crosses the developer's boundary, so the
   coverage's set is at the network attesters' and the memory attesters' leaves together (`Site.auditors`), and the
   count on site is one record of what both devices' links deliver. No statement divides it between them.
-- **The hardware from the log.** The hardware is a public parameter of `run`, and the Lean folds its description
+- **The hardware from the log.** The hardware is a public parameter, and the Lean folds its description
   from the registration log (`Site.ofLog`). `CoverageEnters` takes a hardware whose links are the description's. No
   statement builds the rest of it (compute, memory, latencies, capacities, `Frame.On`) from the description, and
   that the machines have no link it lacks is assumed with `DeliveredWithin`.

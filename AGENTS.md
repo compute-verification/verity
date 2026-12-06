@@ -14,15 +14,15 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
 
 - `verity/`: the distribution `verity` (the root `pyproject.toml`; `verity/README.md` outlines it). Import from the
   owning module (`from verity.circuits import Program`); `verity` re-exports nothing.
-  - `verity/protocols/`: the four protocols (Design rules), a directory each, and three beside them:
+  - `verity/protocols/`: the three layers (Design rules), a directory each, and four beside them:
     - `proof/`: the proof layer: `flock`, with `spot` and `recursion` on it, `spot_flock` on those and
       `spot_flock_recursion` on top, what the other protocols call to prove.
     - `accounting/`: the accounting layer: `compute/pouw`, `memory/pous`, `memory/poub` and `network`, each attester
       inside its accounting protocol. Compilation, which comes first, has no directory yet.
     - `policy/`: the policy layer, `training_detection/inference_only`.
-    - `run/`: the top-level protocol. Its `verifier/` holds its Lean (`lean/`), the two lists of protocols it accepts
-      (`remote/`, an auditor with no devices at the datacenter; `onsite/`, one with devices there) and the auditor
-      device's challenger service (`live_challenger/`).
+    - `run/`: no protocol: the whole run's verifier. Its `verifier/` holds the Lean that makes the subprotocols'
+      verdicts one (`lean/`), the two lists of subprotocols it accepts (`remote/`, an auditor with no devices at the
+      datacenter; `onsite/`, one with devices there) and the auditor device's challenger service (`live_challenger/`).
     - `registration/`: the registration protocol (its site log's types are still in `interface/`).
     - `interface/`: the Lean interface each protocol's verifier implements.
     - `experimental/`: the protocols being tried that no application lists (`dither/`, `pearl_c4/`).
@@ -30,10 +30,10 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
     Inside a protocol, `verifier/` is trusted code (its Lean verifier, `lean/`, and while one stands, a Python copy that
     is to go), `prover/` is what its prover builds and its verifier doesn't read, and `attester/` is the
     auditor's device (the network attester, the memory attester).
-    `flock/` is the proof system: its Lean verifier and the ZK server (`flock/verifier/`, `Flock.ZkServer`), its prover
+    `flock/` is the proof system: its Lean verifier and the outer prover (`flock/verifier/`, `Flock.ZkServer`), its prover
     (`flock/prover/`: `verity_flock`, its own distribution) and the agreement with upstream's verifier
     (`flock/prover/agreement/`). `spot/verifier/` is SPOT, with the integrity profile (`profile`).
-    `spot_flock/verifier/lean/` is SPOT[Flock], the argument SPOT builds over Flock: what stands on `run`'s two lists
+    `spot_flock/verifier/lean/` is SPOT[Flock], the argument SPOT builds over Flock: what stands on the two lists
     for the proofs, with the recursive audit. The inference-only policy's verifier (`inference_only/verifier/lean/`),
     `spot_flock/`, `remote/` and `onsite/` are Lean only; the policy's Python is its
     manifest alone (`inference_only/verifier/parties.py`: the verifier, no channel). Code the move brought from `benchmarks/`, which the listing below
@@ -51,10 +51,10 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
     only the primitives defining work needs.
   - `verity/commitments/`: the commitment schemes, with `crypto`, `randomness` (the one challenge derivation), `lms`
     and `identity` (Lean), `attest` (an auditor's device's signed period roots) and `periods` (what an adapter hands
-    the prover for each execution phase).
-  - Six files directly under `verity/` (`party.py`, `channel.py` for the messages every party speaks, `device.py`,
-    `protocol.py`, `config.py`, which reads a configuration, and `errors.py`) and `verity/runtime/`, which runs parties
-    over channels. `verity_config`, its own distribution, is `tools/config/`.
+    the prover for each epoch).
+  - Six files directly under `verity/`, the shared interface (`party.py`, `channel.py`, `device.py`, `protocol.py`,
+    `config.py` and `errors.py`), and `verity/runtime/`, the one runtime. `verity_config`, its own distribution, is
+    `tools/config/`.
   - `tools/difftest/`: the differential tests that hold the Python to each Lean (`verity_difftest`).
 - `calibration/`: the cards, the probes and the measurements that choose parameters. `calibration/hardware/` is the
   data sheets, and data only: `cards/` (one TOML data sheet per GPU, host or server model, or time
@@ -128,15 +128,16 @@ The team's agents run these remotely (the team skill).
 
 The rules in force, each stated as itself; the friction skill has the standing rulings stated nowhere else.
 
-- **Four protocols, and `run` orders them.** The proof layer (`verity/protocols/proof`), the accounting layer
-  (`verity/protocols/accounting`: compilation first, then compute, memory and network; each attester is part of an
-  accounting protocol), the policy layer (`verity/protocols/policy`) and one top-level protocol, `run`
-  (`verity/protocols/run`). The accounting layer gives the policy layer verified properties of blocks, and nothing
-  else. `run` is the orchestrator: it passes the public parameters in, calls every protocol in order,
-  passes what they give between them and between periods, and holds the top-level state; it has no logic of its own.
-  One `run` covers one monitoring period and loops over its execution phases. Hardware is a public parameter of `run`,
-  not registration. Registration is a protocol because its verifier can reject (the simplest rule: one registration,
-  on day one); the Lean still folds the hardware from the registration log (`Site.ofLog`).
+- **A protocol is its parties' algorithms, and one runtime runs it.** `verity.config.compile` takes the public
+  parameters and returns the protocol: each party's algorithm for each subprotocol they enable, with the channels. A
+  subprotocol is a protocol and none is on top: nothing orchestrates. The parties are the prover, the verifier and the
+  attester; a party's part in one session of one subprotocol is its subparty, and the prover's two in a proof are the
+  inner prover and the outer prover (written in Lean). Nothing is split inside a subprotocol, only by party. The runtime
+  (`verity/runtime`) runs any protocol, whole or one subprotocol alone, in one process or one a machine, and hands each
+  algorithm its random string, the time and its channels. The placement (which machine runs each subparty) is no part of
+  the protocol or the hardware description and changes no message. The transcript is one ordered log, and the verdict
+  the Lean verifier's function of it. The accounting layer gives the policy layer verified properties of blocks, and
+  nothing else. Where `main` differs: ARCHITECTURE.md's section 7.
 - **The workload is the developer's private input:** a compiler (a function from advice to a circuit and its
   partitions), the advice and the trace (the compiled circuit's values). Requests are advice: the advice's length is
   the number, in log space, of choices the prover made after registration about what its registered circuit is. A
@@ -156,7 +157,7 @@ The rules in force, each stated as itself; the friction skill has the standing r
   with useful work. An author supplies the workload, the design and δ; an accept reports ε at δ. The other protocols
   stand on the same C and commitment: PoUW credits blocks of C, the exfiltration, infiltration and inference-only limits
   are corollaries of SPOT's guarantee computed from C's description, the memory and network audits tie C's registered
-  inputs and external gates to the machine, and `run`'s one verdict reads every protocol's. Where `main` differs (an
+  inputs and external gates to the machine, and the one verdict reads every subprotocol's. Where `main` differs (an
   optional wiring check between blocks, one-stage and two-stage forms side by side with no two-level audit accepted in Lean,
   guarantees proved on their own) is ARCHITECTURE.md's section 7.
 - **Circuits and values.** A circuit holds only gates. Everything a program or a request brings, every intermediate and
@@ -174,14 +175,14 @@ The rules in force, each stated as itself; the friction skill has the standing r
   16-bit limit). A plain path, Flock without `--zk`, stays for a deployment whose values needn't be hidden: it
   works end to end beside the zero-knowledge paths, tests cover both, its guarantee is soundness alone, and
   `verity verify proof` refuses a plain session past what the plain theorem covers (one table today).
-- **One proof system, in layers,** for PoUW, PoUS and network attestation: the workers behind the ZK server, the
-  challenger and the verifier. Flock, the argument system, proves one statement; the sampling layer (SPOT) samples
+- **One proof system, in layers,** for PoUW, PoUS and network attestation: the inner prover behind the outer prover,
+  the challenger and the verifier. Flock, the argument system, proves one statement; the sampling layer (SPOT) samples
   blocks on live coins and owns the selection and the integrity profile; the recursion layer's outer proofs stand for
-  the developer's proofs; the ZK layer (the ZK server) is the only exit to the auditor. A protocol states what is
+  the developer's proofs; the ZK layer (the outer prover) is the only exit to the auditor. A protocol states what is
   committed, which blocks need proofs, the public Program each must pass and what it does with the outcome; the layers
   and `verity.commitments` own commitments, live coins, the record, the selection, proving and verifying. A protocol
   carries no policy parameter: it surfaces what its sample established (ε at δ), and the model's size is public. These
-  core protocols wrap SPOT[Flock], the sampled proof system, in the recursion layer and the ZK server. SPOT[Flock] on
+  core protocols wrap SPOT[Flock], the sampled proof system, in the recursion layer and the outer prover. SPOT[Flock] on
   its own (the research release and its post) has none of that: an inference server serves and
   commits its values, a proof server replays the sampled requests and proves them, and the verifier (the challenger and
   the Lean verifier) checks them. The proof server talks only to the verifier, and bits sent to the verifier are not
@@ -197,16 +198,16 @@ The rules in force, each stated as itself; the friction skill has the standing r
   party's sessions only, its key always XORed with a SHA-512 one (never below hash-only) and never on pair links
   (`ind-cca/ml-kem-1024`).
 - **Live coins only.** No Fiat–Shamir, except at two rates where live coins are impractical: PoUB's pass seeds
-  inside an execution phase, from its live challenge and the previous pass's root; and PoUW's noise seeds, which hash
-  the execution phase's live salt (`pouw.salt`) and commitments fixed before the noise is used. Under Pearl+, a fixed
-  operand's seed is s512("seed-B", salt ‖ root_B), once per fixed operand and execution phase, and an activation row's is
+  inside an epoch, from its live challenge and the previous pass's root; and PoUW's noise seeds, which hash
+  the epoch's live salt (`pouw.salt`) and commitments fixed before the noise is used. Under Pearl+, a fixed
+  operand's seed is s512("seed-B", salt ‖ root_B), once per fixed operand and epoch, and an activation row's is
   s512("seed-A", salt ‖ its row digest ‖ root_B ‖ call index, row). Grinding is priced where the developer picks after
   the salt: Pearl+'s guarantee charges it as oracle queries in TT_OUT's game, with no μ^m term. H1's
   seed is one per matmul, seed_j = SHA-512(tag ‖ salt ‖ position ‖ root(A_j) ‖ root(B_j)), which a sampled proof block's
   proof derives, and its guarantee prices grinding at μ^m a try for a steer that needs m noised coordinates. No
-  retries: a failed proof is a visible failure, and nothing resamples. In the core protocols, outer proofs go through the ZK server as independent
-  sessions: each staged statement is fixed before any session flips coins and gets exactly one session, with its own live
-  coins in its own ZK server pass; no statement reads another session's transcript or coins; every session is recorded and
+  retries: a failed proof is a visible failure, and nothing resamples. In the core protocols each of the outer prover's
+  statements is fixed before any session flips coins and gets exactly one session, with its own live coins; no
+  statement reads another session's transcript or coins; every session is recorded and
   every verdict counts (provisional).
 - **Output accounting: every output bit is explained, certified or charged.** What leaves (y, the network attester's record of
   every byte out, timing included) must be a function of what came in (x, certified), registered information (weights,
@@ -269,15 +270,15 @@ The rules in force, each stated as itself; the friction skill has the standing r
   choices, a registered compiler (a circuit with a public length cap) and the advice it compiles, a bit string Verity
   never interprets, whose length is charged; the values, committed in a `verity.commitments` scheme and registered
   before any coin (under a two-stage sampling design, a sampled replay block's interior between its two stages); and on a
-  sample, the sampled proof blocks' openings, to the prover behind the ZK server.
+  sample, the sampled proof blocks' openings, to the inner prover.
 - **Results are per monitoring period, over all compute.** The time length of interest is the monitoring
-  period (Glossary), not the execution phase or the demo. Every result, in a report, a
+  period (Glossary), not the epoch or the demo. Every result, in a report, a
   table, a PR or a message, is presented for monitoring periods of one week, one month and one year, and over
   all compute, in AND gates: the world's (*adversary resource model*), a datacenter's beside it, though a demo checks
-  one. The datacenter's size (from `calibration/census/`) and the execution phase's length are stated parameters, and a
+  one. The datacenter's size (from `calibration/census/`) and the epoch's length are stated parameters, and a
   figure scaled from one machine says which parts are proved and which are scaled. Give each bound as its pooled total over
-  the period and as a share of the compute it covers, beside the per-execution-phase figure, never instead of it: a
-  per-execution-phase δ that looks weak is not the result.
+  the period and as a share of the compute it covers, beside the per-epoch figure, never instead of it: a
+  per-epoch δ that looks weak is not the result.
 
 ## Tests
 
@@ -367,7 +368,7 @@ that holds it. Nobody is asked first, and a superseded PR is not left open as a 
   proof change.
 - **The math is modular.** Soundness and zero knowledge are each one theorem in layers, each layer proved once over the
   guarantee of the layer below: one session's knowledge soundness for sampling, sampling's for recursion and for an
-  audit, an audit's for an accounting bound, and every protocol's for `run`'s verdict. Each configuration
+  audit, an audit's for an accounting bound, and every subprotocol's for the one verdict. Each configuration
   (zero-knowledge, plain, recursive) and each protocol instantiates those theorems: each deployed guarantee is to be an
   instance of a layer theorem, not a proof of its own (today most are proved on their own), and a proof that redoes a
   layer is refactored onto the shared one. The ZK, sampling and recursion layers are each to be one generic compiler,
@@ -377,7 +378,7 @@ that holds it. Nobody is asked first, and a superseded PR is not left open as a 
   which every area and protocol reads; an area defines only its own, and no new Lean or Python adds a second definition
   (`tests/test_lean_vocabulary.py`).
 - **Lean is code or security analysis.** Code stays with its subsystem and never requires `security/`: Flock's
-  executable verifier and the ZK server (`verity/protocols/proof/flock/verifier/`, with the release side in
+  executable verifier and the outer prover (`verity/protocols/proof/flock/verifier/`, with the release side in
   `verity/protocols/proof/recursion/verifier/zk_server/`), the PoUS grader, the network attester's program, the inference-only policy's verifier and
   PoUB's verifier, each in its protocol's `lean/` with a difftest. Under `FC_ZK_SERVER=1` every byte that leaves is
   computed by `Flock.ZkServer`; the ZK theorem (`Flock.zk_server_lean_loop`) still reads the released bytes through

@@ -1,9 +1,12 @@
 # run
 
-`run` is the top-level protocol: it establishes one verdict a monitoring period over every protocol an application
-lists, from those protocols' own verifiers, whose answers the Lean composite combines; `run` decides none itself. It
-takes the public parameters and the workload, holds the run's state between periods (`--state`), and runs each
-protocol's parties in the order its table gives.
+`run` is no protocol: it holds the verifier of a whole run, which establishes one verdict a monitoring period over
+every subprotocol an application enables, from those subprotocols' own verifiers, whose answers the Lean composite
+joins; it decides none itself. The protocol is what `compile` returns from the public parameters
+(`verity.config.compile`): each party's algorithm for each subprotocol they enable, which the runtime runs
+(`verity/runtime`). What else stands here is a served period's order, until each step is an algorithm on the runtime:
+`verity run` takes the public parameters and the workload, holds the run's state between periods (`--state`), and runs
+each subprotocol's parties in the order its table gives.
 
 Its Lean statement: `Properties.Composition.AcceptMeans` (`security/Properties/Composition.lean`).
 
@@ -16,12 +19,12 @@ Not yet: compilation accepts every circuit, the wipe is the adapter's launcher's
 
 | piece | what it is | where |
 | --- | --- | --- |
-| `verity run` | reads an application, places its parties on machines and runs them for each period | `tools/verity/cli/verity_cli/run.py` |
+| `verity run` | reads an application, checks its placement and runs its parties for each period | `tools/verity/cli/verity_cli/run.py` |
 | the period's order | `run_period`: the stages in their order, the public parameters, the state between windows | `period.py` |
 | the parties' table | each listed protocol's entry for each party of the served window, each stage's body and the steps' two lists (`ACCOUNTING`, `POLICY`) | `tools/verity/cli/verity_cli/served_table.py` |
 | the accounting protocols' declarations | each protocol's name to the module that declares it | `schemes.py` |
-| the Lean verifier | the composition: one verdict rule over any list of protocols | `verifier/lean/` |
-| its two composites | onsite's and remote's lists of protocols | `verifier/onsite/`, `verifier/remote/` |
+| the Lean verifier | the composition: one verdict rule over any list of subprotocols | `verifier/lean/` |
+| its two composites | onsite's and remote's lists of subprotocols | `verifier/onsite/`, `verifier/remote/` |
 | the auditor's device | the challenger service: each session's coins, its signed record written before the first | `verifier/live_challenger/` |
 | its circuits, its device code | none of its own: each protocol brings its own | |
 
@@ -55,6 +58,6 @@ rule: any protocol's reject rejects, and an accept needs every protocol's accept
 uv run verity run applications/remote.toml --dry-run
 ~~~
 
-It runs nothing and needs no GPU: it prints a `PLAN` line for each of the four parties (workers, challenger, ZK server,
-verifier: its machine and each protocol's entry), a `CHANNEL` line for each of the five channels, and a `DRY` line of
+It runs nothing and needs no GPU: it prints a `PLAN` line for each of the configuration's four parties (its
+machine and each protocol's entry), a `CHANNEL` line for each of the five channels, and a `DRY` line of
 the counts, the configuration's hash and no unbound binding.
