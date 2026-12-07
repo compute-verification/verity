@@ -57,7 +57,7 @@ def test_one_honest_run_of_each_spec_is_accepted(id):
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
 
 
-@pytest.mark.parametrize("id", [L.ECHO, L.AUDITED, L.SAMPLED, L.THREE])
+@pytest.mark.parametrize("id", [L.ECHO, L.AUDITED, L.SAMPLED, L.THREE, L.REC_SAMPLED])
 def test_the_runtime_sends_the_messages_of_the_model(id):
     spec = L.spec(id)
     r = one_process(id, sources={p: {"coins": Sevens(b"")} for p in spec.parties})

@@ -67,7 +67,7 @@ structure AuditParams where
   challenges : Nat
   /-- Bytes in a block. -/
   block : Nat
-  /-- Ticks the prover has to answer a challenge. -/
+  /-- How long the prover has to answer a challenge. -/
   deadline : Nat
 
 def MEMORY : Party := .attester "memory"
@@ -137,8 +137,8 @@ def SAMPLED : String := "sampled: a sampled block's run is rejected"
 
 /-- A toy spec that imports `S`, with SPOT's shape. The prover sends the trace, which is its input. The verifier
 sends a random string, which names the sampled blocks. Then there is one run of `S` for each sampled block, on the
-statement `statement block`, where the prover's input is `input block`. The verifier accepts where every one of those
-runs ended with accept. -/
+statement `statement block`, where the prover's input is `input` of that block of its own trace. The verifier accepts
+where every one of those runs ended with accept. -/
 def sampled (S : Spec) (statement : ByteArray → S.Statement) (input : ByteArray → S.Input) : Spec :=
   let parties := (Party.prover :: .verifier :: S.parties).eraseDups
   { id := s!"sampled({S.id})"
@@ -151,10 +151,11 @@ def sampled (S : Spec) (statement : ByteArray → S.Statement) (input : ByteArra
                compute := fun view => pure view.given }
         fun trace =>
       .round (.random .verifier (parties.erase .verifier) (pp.samples * INDEX)) fun coins =>
-        let block (k : Nat) : ByteArray :=
+        let block (trace : ByteArray) (k : Nat) : ByteArray :=
           let j := index ((coins.getD .empty).extract (k * INDEX) ((k + 1) * INDEX)) pp.blocks
-          (trace.getD .empty).extract (j * pp.block) ((j + 1) * pp.block)
-        S.each pp.inner ((List.range pp.samples).map fun k => statement (block k)) (fun _ k => input (block k))
+          trace.extract (j * pp.block) ((j + 1) * pp.block)
+        S.each pp.inner ((List.range pp.samples).map fun k => statement (block (trace.getD .empty) k))
+          (fun held k => input (block held k))
           (.last fun view =>
             if Held.accepts (view.held.extract 2 view.held.size) then pure () else throw SAMPLED) }
 

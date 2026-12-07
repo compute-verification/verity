@@ -8,6 +8,7 @@ public import CoreProtocol.Live
 public import CoreProtocol.Protocol.Canonical
 public import CoreProtocol.Record
 public import CoreProtocol.ProtocolSpec
+public import CoreProtocol.Rec
 public import CoreProtocol.Cli
 public import CoreProtocol.Example
 public import CoreProtocol.Blobs

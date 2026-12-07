@@ -168,13 +168,14 @@ port, are what makes a verifier proven. All protocols share one Lake package for
 `CoreProtocol/Example.lean` is a toy protocol whose `#guard`s pin every path of `answer` and `case`, and the decoders'
 round trips and refusals; `core-protocol-example` runs it.
 
-## A spec, and the one loop every party runs (`CoreProtocol/Spec.lean`, `Build.lean`, `Subparties.lean`, `Host.lean`)
+## A spec, and the one loop every party runs (`CoreProtocol/Spec.lean`, `Build.lean`, `Subparties.lean`, `Host.lean`, `Rec.lean`)
 
 A spec (`Core.Spec`) is one run of a protocol: its parties and its rounds in order (`Core.Order`). A round is one
 message (`Core.Message`): its sender, its receivers, its size, the coins it takes, its times, and the function of
 what its sender holds that computes it, which may abort. The last round is the verifier's, and its message is the
 run's bit. A spec imports another by a run of it in its own order (`Order.run`, `Spec.run`), and holds of that run
-only its bit. Two specs import others and add no round but their last: a list of specs is the spec that runs each in
+only its bit. The run's prover is given a function of the importing spec's prover's input (`Spec.run`), and in
+`Order.run` also of what that prover holds of the importing run when the run starts. Two specs import others and add no round but their last: a list of specs is the spec that runs each in
 turn (`Spec.list`), and a spec over a family is the spec that runs it once for each member, its statement a statement
 of the imported spec for each (`Spec.over`; in another spec's order, `Spec.each`). A spec on another statement
 (`Spec.on`) runs at the statement a function gives of its own, so a list whose entries state one value holds that
@@ -238,7 +239,30 @@ send what the party sends (`Subparties.together`, `#guard`s on the toys). `open`
 makes its moves in the message's run (`to`), and `hold` answers with the party's others that hold the message
 (`share`).
 
-`CoreProtocol/SpecExample.lean` holds toy specs whose `#guard`s pin each rule above, and `core-spec-example` hosts them.
+**Recursion over a spec (`CoreProtocol/Rec.lean`).** `Rec.spec S C Out` is `S` under recursion, written once for
+every spec `S` between a prover and a verifier, every commitment scheme `C` (`Rec.Com`) and every argument system's
+spec `Out`. Its statement and its prover's input are `S`'s. Where `S`'s prover sends the verifier a message, the prover
+makes the message and flips a salt, each a message to no one, and sends the commitment to the message under the salt,
+by the message's deadline; the verifier's rounds stay. Each run, `S`'s and every run inside it, ends with one run of
+`Out` on the run's claim (`Rec.Claim`): the commitments and the verifier's messages on the way from the first round to
+the run's last (`Rec.Step`), and what is proved of openings of those commitments (`Rec.holds`): they open them, each
+opened message has its round's length, and the run's check accepts at the opened messages. The verifier accepts a run
+where its run of `Out` and every run inside it accepted. `claim` gives `Out`'s statement from a claim and `prove` its
+prover's input from the openings, so `Out` reads `S`'s verifier as data. What it asks of `S`:
+
+- **Rounds that the prover's messages do not choose.** The order goes on after a message of the prover's as at a
+  message of zeros of that length, so the run's rounds are public; what is proved walks `S`'s order at the opened
+  messages. A prover's function reads the prover's own messages from what the prover holds, never from the order.
+- **A check of messages alone.** What is proved gives the check no timestamp, no clock and nothing a device keeps,
+  and every run inside the run as accepted.
+- **A prover and a verifier, and public coins.** A spec with another party, and a message the verifier sends no one,
+  are each the verifier's refusal by name (`Rec.PARTIES`, `Rec.COINS`).
+
+Run as subparties, the prover in the runs of `Out` is the outer prover. It is given nothing: it reads the messages and
+the salts from what the prover's first subparty shares with it.
+
+`CoreProtocol/SpecExample.lean` holds toy specs whose `#guard`s pin each rule above, `CoreProtocol/RecExample.lean`
+those under recursion with a toy commitment scheme and a toy outer argument system, and `core-spec-example` hosts them.
 
 **A protocol's check as a spec (`CoreProtocol/ProtocolSpec.lean`).** `P.spec` is the spec whose last round is `P`'s
 check (`Protocol.checked`): the prover sends the commitment, then the evidence, then the blobs where the check reads any
