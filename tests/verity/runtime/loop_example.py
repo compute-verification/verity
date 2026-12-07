@@ -25,11 +25,11 @@ KEY = bytes([7, 9])
 DEADLINE = 60_000_000_000
 AUDIT = {"challenges": 2, "block": 2, "deadline": DEADLINE}
 ECHO, OPENED, AUDITED = "example/echo", "example/opened", "example/audit"
-REPEATED, SAMPLED = "repeated(example/echo)", "sampled(example/echo)"
+OVER, SAMPLED = "over(example/echo)", "sampled(example/echo)"
 COUNTED, SIGNED, WINDOWED = "example/counted", "example/signed", "example/windowed"
 #: ns: the window, and how long after it the second answer may still come
 WINDOW = {"window": 50_000_000, "deadline": 10_000_000}
-THREE = "[example/echo, example/audit, repeated(example/echo)]"
+THREE = "[example/echo, example/audit, over(example/echo)]"
 
 
 def sign(message: bytes) -> bytes:
@@ -41,12 +41,12 @@ RUNS: dict[str, tuple[Any, Any, dict[str, dict[str, Any]]]] = {
     ECHO: (None, V.hex(), {"prover": {"given": V}}),
     OPENED: (None, V.hex(), {"prover": {"given": V}}),
     AUDITED: (AUDIT, DIGESTS, {"prover": {"given": STORE}}),
-    REPEATED: ({"times": 2, "inner": None}, V.hex(), {"prover": {"given": V}}),
+    OVER: (None, [V.hex(), V.hex()], {"prover": {"given": V}}),
     SAMPLED: ({"blocks": 3, "block": 2, "samples": 2}, None, {"prover": {"given": STORE}}),
     COUNTED: (None, 1, {}),
     SIGNED: (KEY.hex(), V.hex(), {MEMORY: {"programs": {SIGNED: {"sign": sign}}}}),
     WINDOWED: (WINDOW, None, {"prover": {"given": V}}),
-    THREE: ([None, AUDIT, {"times": 3, "inner": None}], [V.hex(), DIGESTS, V.hex()],
+    THREE: ([None, AUDIT, None], [V.hex(), DIGESTS, [V.hex()] * 3],
             {"prover": {"given": json.dumps([V.hex(), STORE.hex(), V.hex()]).encode()}}),
 }
 

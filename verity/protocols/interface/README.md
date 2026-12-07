@@ -173,10 +173,13 @@ round trips and refusals; `core-protocol-example` runs it.
 A spec (`Core.Spec`) is one run of a protocol: its parties and its rounds in order (`Core.Order`). A round is one
 message (`Core.Message`): its sender, its receivers, its size, the coins it takes, its times, and the function of
 what its sender holds that computes it, which may abort. The last round is the verifier's, and its message is the
-run's bit. A spec imports another by a run of it in its own order (`Order.run`, `Spec.run`); a list of specs is the
-spec that runs each in turn (`Spec.list`). A spec on another statement (`Spec.on`) runs at the statement a function
-gives of its own, so a list whose entries state one value holds that value once; and a spec's last round can also hold
-a function of its parameters, its statement and what the verifier holds of the run (`Spec.also`).
+run's bit. A spec imports another by a run of it in its own order (`Order.run`, `Spec.run`), and holds of that run
+only its bit. Two specs import others and add no round but their last: a list of specs is the spec that runs each in
+turn (`Spec.list`), and a spec over a family is the spec that runs it once for each member, its statement a statement
+of the imported spec for each (`Spec.over`; in another spec's order, `Spec.each`). A spec on another statement
+(`Spec.on`) runs at the statement a function gives of its own, so a list whose entries state one value holds that
+value once; and a spec's last round can also hold a function of its parameters, its statement and what the verifier
+holds of the run (`Spec.also`).
 
 `build S pp p x given` is party `p`'s algorithm for the spec `S` at public parameters `pp`: one loop
 (`Order.walk`), the same for every party and every spec. Given the messages its device has received and sent, each

@@ -124,26 +124,6 @@ def audit : Spec where
   parties := [.prover, MEMORY, .verifier]
   order pp digests := auditOrder pp digests pp.challenges
 
-/-- The parameters of a spec that imports one other: its own, then those of the spec it imports. -/
-structure Repeated (Inner : Type) where
-  /-- How many runs of the imported spec. -/
-  times : Nat := 2
-  inner : Inner
-
-def REPEATED : String := "repeated: a run is rejected"
-
-/-- A toy spec that imports `S`: `times` runs of `S` on one statement, and the verifier accepts where every one of
-them ended with accept. -/
-def repeated (S : Spec) : Spec where
-  id := s!"repeated({S.id})"
-  Params := Repeated S.Params
-  Statement := S.Statement
-  Input := S.Input
-  parties := S.parties
-  order pp x :=
-    (List.range pp.times).foldr (fun _ rest => S.run pp.inner x (fun input => input) rest)
-      (.last fun view => if view.held.accepts then pure () else throw REPEATED)
-
 structure Sampled (Inner : Type) where
   /-- Blocks in the trace. -/
   blocks : Nat
@@ -174,8 +154,7 @@ def sampled (S : Spec) (statement : ByteArray → S.Statement) (input : ByteArra
         let block (k : Nat) : ByteArray :=
           let j := index ((coins.getD .empty).extract (k * INDEX) ((k + 1) * INDEX)) pp.blocks
           (trace.getD .empty).extract (j * pp.block) ((j + 1) * pp.block)
-        (List.range pp.samples).foldr
-          (fun k rest => S.run pp.inner (statement (block k)) (fun _ => input (block k)) rest)
+        S.each pp.inner ((List.range pp.samples).map fun k => statement (block k)) (fun _ k => input (block k))
           (.last fun view =>
             if Held.accepts (view.held.extract 2 view.held.size) then pure () else throw SAMPLED) }
 
@@ -275,42 +254,46 @@ def auditRun (held : ByteArray) : Run := audit.honest pp digests (Party.given he
 #guard refusal (audit.verdict pp digests
     #[entry 4 MEMORY (Flock.Sha512.hash store), entry 5 .prover ⟨Array.replicate 8 0⟩] 8) == some AUDIT_RECORD
 
-/-- The honest run of `repeated echo`, where each random string is `coins`. -/
-def repeatedRun (pp : Repeated Unit) (coins : ByteArray) : Run :=
-  (repeated echo).honest pp v (Party.given v) (fixed coins) 64
+/-! A spec over a family (`Spec.over`): one run for each member, each on its own statement and with its own input. -/
 
-#guard (repeated echo).id == "repeated(example/echo)"
-#guard (repeatedRun { inner := () } c).bit
-#guard (repeatedRun { inner := () } c).log.map (·.run) == #[[0], [0], [0], [0], [1], [1], [1], [1], []]
-#guard (repeatedRun { inner := () } c).log.map (·.bytes) == #[v, c, xor v c, ACCEPT, v, c, xor v c, ACCEPT, ACCEPT]
-#guard (repeatedRun { times := 3, inner := () } c).log.size == 13
-#guard ((repeated (repeated echo)).honest { inner := { inner := () } } v (Party.given v) (fixed c) 64).bit
-#guard ((repeated (repeated echo)).honest { inner := { inner := () } } v (Party.given v) (fixed c) 64).log.any
-  (·.run == [1, 1])
-#guard refusals ((repeated echo).honest { inner := () } c (Party.given v) (fixed c) 64)
-  == [([0], .verifier, ECHO_VALUES), ([1], .verifier, ECHO_VALUES), ([], .verifier, REPEATED)]
+/-- The honest run of `echo.over` on `members`, where member `k`'s prover holds `held k` and each random string is
+`coins`. -/
+def overRun (members : List ByteArray) (coins : ByteArray) (held : Nat → ByteArray := fun k => members.getD k v) :
+    Run :=
+  echo.over.honest () members (Party.given held) (fixed coins) 64
+
+#guard echo.over.id == "over(example/echo)" && echo.over.parties == [.verifier, .prover]
+#guard (overRun [v, v] c).bit
+#guard (overRun [v, v] c).log.map (·.run) == #[[0], [0], [0], [0], [1], [1], [1], [1], []]
+#guard (overRun [v, v] c).log.map (·.bytes) == #[v, c, xor v c, ACCEPT, v, c, xor v c, ACCEPT, ACCEPT]
+#guard (overRun [v, c] ⟨#[1, 1]⟩).log.map (·.bytes)
+  == #[v, ⟨#[1, 1]⟩, xor v ⟨#[1, 1]⟩, ACCEPT, c, ⟨#[1, 1]⟩, xor c ⟨#[1, 1]⟩, ACCEPT, ACCEPT]
+#guard (overRun [v, v, v] c).log.size == 13
+#guard (overRun [] c).bit && (overRun [] c).log.size == 1
+#guard (echo.over.over.honest () [[v, v], [v, v]] (Party.given fun _ _ => v) (fixed c) 64).bit
+#guard (echo.over.over.honest () [[v, v], [v, v]] (Party.given fun _ _ => v) (fixed c) 64).log.any (·.run == [1, 1])
+#guard refusals (overRun [v, c] c fun _ => v) == [([1], .verifier, ECHO_VALUES), ([], .verifier, OVER)]
 
 /-- A list of three specs, of two, three and two parties. -/
-def three : Spec := .list [echo, audit, repeated echo]
+def three : Spec := .list [echo, audit, echo.over]
 
 /-- The honest run of `three`, where the prover's input to `audit` is the store `held`. -/
 def threeRun (held : ByteArray) : Run :=
-  three.honest ((), pp, { times := 3, inner := () }, ()) (v, digests, v, ()) (Party.given (v, held, v, ())) counting 128
+  three.honest ((), pp, (), ()) (v, digests, [v, v, v], ()) (Party.given (v, held, fun _ => v, ())) counting 128
 
-#guard three.id == "[example/echo, example/audit, repeated(example/echo)]"
+#guard three.id == "[example/echo, example/audit, over(example/echo)]"
 #guard three.parties == [.verifier, .prover, MEMORY]
 #guard (threeRun store).bit
 #guard refusals (threeRun store) == []
 #guard ((threeRun store).log.filter (·.sender == MEMORY)).all (·.run == [1])
 #guard (((threeRun store).log.filter (·.run.length == 1)).map (·.run)).toList.eraseDups == [[0], [1], [2]]
-#guard (sends (build three ((), pp, { times := 3, inner := () }, ()) MEMORY (v, digests, v, ()) .empty #[]
-    (counting MEMORY 0))) == some ([1], 0, ⟨#[1, 1]⟩)
+#guard (sends (build three ((), pp, (), ()) MEMORY (v, digests, [v, v, v], ()) .empty #[] (counting MEMORY 0)))
+  == some ([1], 0, ⟨#[1, 1]⟩)
 #guard !(threeRun altered).bit
 #guard refusals (threeRun altered) == [([1], .verifier, AUDIT_ANSWER), ([], .verifier, LIST)]
 -- before any message, the verifier waits in all three runs: for the prover in the first and third, and for the
 -- attester in the second
-#guard senders (build three ((), pp, { times := 3, inner := () }, ()) .verifier (v, digests, v, ()) () #[] {})
-  == [.prover, MEMORY]
+#guard senders (build three ((), pp, (), ()) .verifier (v, digests, [v, v, v], ()) () #[] {}) == [.prover, MEMORY]
 #guard ((Spec.list []).honest () () (Party.given ()) counting 4).bit
 
 /-- Two specs on one value: the list's statement holds it once, and each entry's statement is built from it. -/
@@ -365,7 +348,7 @@ def sampledOver (S : Spec) (inner : S.Params) (block : ByteArray → S.Statement
 #guard (sampledOver echo () (fun b => b) (fun b => b)).log.map (·.bytes) == (sampledRun trace).log.map (·.bytes)
 #guard (sampledOver opened () (fun b => b) (fun b => b)).bit
 #guard (sampledOver opened () (fun b => b) (fun b => b)).log.size == 7
-#guard (sampledOver (repeated echo) { inner := () } (fun b => b) (fun b => b)).bit
+#guard (sampledOver echo.over () (fun b => [b, b]) (fun b _ => b)).bit
 #guard (sampledOver audit pp (fun _ => digests) (fun _ => store)).bit
 #guard ((sampledOver audit pp (fun _ => digests) (fun _ => store)).log.filter (·.sender == MEMORY)).all
   (·.run.length == 1)
@@ -410,15 +393,15 @@ def echoWith (prover : Algorithm → Algorithm) : Run :=
   == [([], .verifier, orderRefusal 0)]
 #guard refusal (echo.verdict () v #[entry 2 .prover (xor v c), entry 0 .prover v, entry 1 .verifier c] 8) == none
 
-/-! Runs that follow one another interleave: while the prover waits in the first run of `repeated echo`, it sends in
-the second, and it waits at the round after both. -/
+/-! Runs that follow one another interleave: while the prover waits in the first run of `echo.over`, it sends in the
+second, and it waits at the round after both. -/
 
-#guard sends (build (repeated echo) { inner := () } .prover v v #[entry 0 .prover v [0]] {}) == some ([1], 0, v)
-#guard waits (build (repeated echo) { inner := () } .prover v v #[entry 0 .prover v [0], entry 0 .prover v [1]] {})
+#guard sends (build echo.over () .prover [v, v] (fun _ => v) #[entry 0 .prover v [0]] {}) == some ([1], 0, v)
+#guard waits (build echo.over () .prover [v, v] (fun _ => v) #[entry 0 .prover v [0], entry 0 .prover v [1]] {})
   == some none
-#guard sends (build (repeated echo) { inner := () } .prover v v
+#guard sends (build echo.over () .prover [v, v] (fun _ => v)
     #[entry 0 .prover v [0], entry 0 .prover v [1], entry 1 .verifier c [1]] {}) == some ([1], 2, xor v c)
-#guard refusal ((repeated echo).verdict { inner := () } v
+#guard refusal (echo.over.verdict () [v, v]
     #[entry 0 .prover v [0], entry 0 .prover v [1], entry 1 .verifier c [1], entry 1 .verifier c [0],
       entry 2 .prover (xor v c) [1], entry 2 .prover (xor v c) [0]] 8) == none
 
@@ -573,12 +556,15 @@ def hostedAudit : Hosted where
   statement j := do (← Flock.J.asArr j "audit").mapM hex
   input := pure
 
-def hostedRepeated (h : Hosted) : Hosted where
-  spec := repeated h.spec
-  params j := do
-    pure { times := ← Flock.J.nat j "times" "repeated", inner := ← h.params (← Flock.J.get j "inner" "repeated") }
-  statement := h.statement
-  input := h.input
+/-- `h` over a family, with its texts: the statement is an array, a member each, and every member's prover is given
+the prover's input. -/
+def hostedOver (h : Hosted) : Hosted where
+  spec := h.spec.over
+  params := h.params
+  statement j := do pure (← (← Flock.J.asArr j "over").mapM h.statement).toList
+  input bytes := do
+    let input ← h.input bytes
+    pure fun _ => input
 
 def hostedSampled : Hosted where
   spec := sampledEcho
@@ -604,10 +590,10 @@ def hostedWindowed : Hosted where
   input := pure
 
 def HOSTED : List Hosted :=
-  [hostedEcho, hostedOpened, hostedAudit, hostedRepeated hostedEcho, hostedSampled, hostedCounted, hostedSigned,
-   hostedWindowed, .list [hostedEcho, hostedAudit, hostedRepeated hostedEcho]]
+  [hostedEcho, hostedOpened, hostedAudit, hostedOver hostedEcho, hostedSampled, hostedCounted, hostedSigned,
+   hostedWindowed, .list [hostedEcho, hostedAudit, hostedOver hostedEcho]]
 
-#guard HOSTED.map (·.spec.id) == ["example/echo", "example/opened", "example/audit", "repeated(example/echo)",
+#guard HOSTED.map (·.spec.id) == ["example/echo", "example/opened", "example/audit", "over(example/echo)",
   "sampled(example/echo)", "example/counted", "example/signed", "example/windowed", three.id]
 /-- The answers to `lines`, asked of one process in order. -/
 def asked (lines : List String) : List String :=
