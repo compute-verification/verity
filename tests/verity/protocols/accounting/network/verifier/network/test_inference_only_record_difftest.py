@@ -34,7 +34,7 @@ template. The fifteenth is a history table: a table over no registered parameter
 whatever pins and registers the rest. The sixteenth is what the prover chose of an execution phase's input bits: the
 rows no declaration fills, the reads of a parameter that is not θ and the ports of an opening that is not held, over
 every slot's units, with an opening's ports off the count only where the opening is held. The seventeenth is that a row
-format is held to the registration log: a value read in leaves of another width than 16 bits is registered in leaves of
+format is held to what is registered: a value read in leaves of another width than 16 bits is registered in leaves of
 that width. The eighteenth is the row an opening may declare: the first of its reader's two outputs, the second
 its verdict, of a reader of six input rows, by which nothing is filled or counted. The nineteenth is the opening whose
 row is its verdict's own output: refused with the declarations, under its reader's pin and under none. The twentieth is
@@ -45,8 +45,8 @@ reader's Definition pinned, with table reads of the table's root and domain id o
 not, `input_count` counts that opening's ports registered and the form counts them fresh, and the test holds the two
 apart by exactly those bits. The interface states no layout and no leaf's width: a record the form refuses for a
 pinned reader's roles (`reader-layout`, `reader-roles`) or for a wire's leaves (`leaf-widths`) is one the interface
-takes. It states no row format and does not read the registration log: it refuses a record that states row formats,
-which the tenth leaves out (`_formatted`), and takes one the form refuses for its formats against the log (`formats`).
+takes. It states no row format and does not read what is registered: it refuses a record that states row formats,
+which the tenth leaves out (`_formatted`), and takes one the form refuses for its formats against it (`formats`).
 The form reads a history table's keys and its name and nothing of its writer, rows and runs: a record
 whose history the interface refuses for those (`LOOSE`) is one the form takes.
 
@@ -87,7 +87,7 @@ RUN = json.loads((LEAN / "lean-audit.json").read_text())["runs"]["InferenceOnlyV
 #: the random cases the quick tests read, enough of them to reach every way of `BROKEN`
 SEEDS = range(500)
 #: the form's own refusals of a record `verity.commitments.periods.interface` takes: a wire's leaves, a pinned reader's
-#: layout, and the row formats held to the registration log, which the interface does not read
+#: layout, and the row formats held to what is registered, which the interface does not read
 OWN = ("leaf-widths", "formats", "reader-layout", "reader-roles")
 #: the cases on a text the form reads nothing of, each with the stage that refuses it: a record that lists its
 #: members, and the text of no wire and nothing else
@@ -171,7 +171,7 @@ def test_the_generator_covers_what_it_says(random_cases, shaped):
 
 
 def test_the_served_shape(shaped):
-    """The verdicts on a served class's shape: accepted with the weights registered at the start of the deployment, a
+    """The verdicts on a served class's shape: accepted with the weights registered as θ, a
     block's fresh bits then its scan state's alone; refused by the rate rule, and by the count on its fresh bits,
     with none registered or committed, under another root, with an opening that reads no root, with an opening whose
     reader is another Definition under the pinned one's name, and with one wire from the next slot."""
@@ -378,8 +378,8 @@ def test_a_units_rows_are_input_gates_of_its_own(shaped, monkeypatch):
 def test_what_the_form_exports_of_a_row(shaped):
     """Of each row the form exports its unit's slot, and why the row is held: a read of a θ parameter, a table read
     of a θ table's root or domain id, or a row opened from a θ table by a pinned reader, with the pin. A row has a
-    reason exactly where its class is θ. At the served class's shape with the weights registered at the start of the
-    deployment: every weight row a read, the embedding read's root and domain id rows table reads, its opened rows
+    reason exactly where its class is θ. At the served class's shape with the weights registered as
+    θ: every weight row a read, the embedding read's root and domain id rows table reads, its opened rows
     opened under the one pin, and the scan state, which no deployment registers, with no reason."""
     m = shaped["2x3 registered"]
     case, c = m["case"], m["circuit"]
@@ -400,7 +400,7 @@ def test_what_the_form_exports_of_a_row(shaped):
     assert why[embed, "root"] == {("table", table, param, True)}
     assert why[embed, "domain"] == {("table", table, param, False)}
     assert why[embed, "row"] == why[embed, "salt"] == why[embed, "path"] == {("opened", table, param, pin)}
-    # with none registered at the start of the deployment nothing is held, and the slots are the same
+    # with none registered as θ nothing is held, and the slots are the same
     none = shaped["2x3 none registered"]["case"]
     assert ref.exported(none["instance"], none["trusted"], rows) == [[s, None] for s, _ in got]
 
@@ -558,14 +558,14 @@ def test_a_root_node_of_a_composite_is_no_input(shaped):
         assert ref.check_detail(case["instance"], case["trusted"]) == {"error": stage}
 
 
-def test_a_row_format_is_held_to_the_registration_log(shaped):
+def test_a_row_format_is_held_to_what_is_registered(shaped):
     """A record states the leaf width of a registered value whose rows are not 16-bit leaves (`registered.formats`),
-    and the form holds it to the registration log: the run's own record registers the value in leaves of that width,
-    or the log's first record does (θ, at that width). Held, the scan state in 32-bit leaves, of either schema, and a
-    weight registered in 32-bit leaves are what they are in 16-bit ones: the verdict and every count of the accepted
-    case. The same records with another width, with the format dropped, with a format the log does not register, or
+    and the form holds it to what is registered: the run's own record registers the value in leaves of that width,
+    or a θ item of the registration log does (θ, at that width). Held, the scan state in 32-bit leaves, of either
+    schema, and a weight registered in 32-bit leaves are what they are in 16-bit ones: the verdict and every count of
+    the accepted case. The same records with another width, with the format dropped, with a format nothing registers, or
     with the value's entry stating 16 bits over the same rows and words are refused (`formats`); a format the form's
-    shape refuses is refused with the declarations (`inputs`). A weight the first record registers in 32-bit leaves
+    shape refuses is refused with the declarations (`inputs`). A weight a θ item registers in 32-bit leaves
     with no format in the record is no θ: its rows are fresh."""
     got = {what: vectors.results(shaped[what]["case"]) for what in FORMATS}
     held = vectors.results(shaped["2x3 registered"]["case"])
@@ -700,13 +700,12 @@ def test_the_reference_reads_a_record_as_the_interface_does(random_cases, shaped
         total = {k: sum(e[k]) for k in ("inputs", "fresh", *ref.KINDS)}
         assert total["inputs"] == sum(total[k] for k in ref.KINDS)
         assert total["fresh"] == sum(total[k] for k in ref.FRESH)
-        # θ, as the interface holds a parameter: the log's first record's root for it is the run's own
+        # θ, as the interface holds a parameter: its θ item's root is the run's own
         T = ref.reference.trusted_of(tr)
         theta = sorted(p for p in x.params if ref.theta(T, x.params, p, ref.width_of(doc, p)))
         assert theta == m["theta"]
         roots = T["log"][T["run"]]["window"].get("registered_roots", {})
-        pins = {p: T["log"][0]["registered"][k]["root"] for p in theta
-                for k in [max(k for k, en in enumerate(T["log"][0]["registered"]) if en["value"] == p)]}
+        pins = {p: ref.reference.item_of(T["theta"], p)["root"] for p in theta}
         assert sorted(IF.held_params(pins, roots)) == theta
         if "order" in inst and "order" not in doc:
             doc = doc | {"order": inst["order"]}
@@ -778,7 +777,7 @@ def test_a_blocks_rows(shaped):
 
 def test_a_history_is_a_table_over_no_registered_parameter(shaped):
     """A history table is a table of its own name over a parameter of that name, which is no registered parameter's:
-    the log's first record registers no such value, so no row read of it is θ. The served shape's record with one that
+    no θ item registers such a value, so no row read of it is θ. The served shape's record with one that
     no row reads counts as the accepted case does. With its table reads and its opening naming the history in place of
     the weights' table, under the same pin and the same registered weights, every row they fill is fresh (the table
     reads' `unregistered`, the opening's ports `openings`) and the rate refuses, in gates, in rows and by the count.

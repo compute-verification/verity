@@ -1,7 +1,8 @@
 """The difftest of θ's provenance check (`InferenceOnlyCheck.Theta`): the Python half.
 
 `verity/protocols/policy/training_detection/inference_only/verifier/lean/scripts/theta_difftest_vectors.py` writes 1,218 declarations with θ, θ's
-provenance and the service's trusted input (the deployment's registration log, the run and its parameters), each expanded
+provenance and the service's trusted input (the runs' records, the run, its parameters and the registration log's θ
+items), each expanded
 gate by gate where the policy check gives a verdict, and `scripts/inference_only_reference.py`'s `check_theta` on each. `check`
 runs the Lean half in its Lean audit (`runs` in that package's `lean-audit.json`): `InferenceOnlyCheck/ThetaDifftestMain.lean`
 fails unless `InferenceOnlyCheck.Theta.check` gives Python's result on every case and `InferenceOnlyCheck.Theta.checkUnrolled` the same
@@ -10,8 +11,8 @@ its pass on the Lean package's files alone, so the first test is what says the d
 reference write. The second checks that the random cases reach every refusal code and an acceptance, the third that each
 pinned case gets the code it was built for, gate by gate as well, the fourth that a run's own record binds the Program
 checked with θ empty (two served windows), the fifth that an entry of the `output` kind is refused as any unknown
-kind is, and the sixth that θ cites the log's first record, from the first run and from a later one, and never a record
-registered mid-deployment.
+kind is, and the sixth that θ holds what the registration log registers, from the first run and from a later one, and
+never a value only a run's record registers.
 """
 
 from __future__ import annotations
@@ -63,12 +64,13 @@ def test_the_random_cases_reach_every_code():
 
 
 def test_the_pinned_cases_get_their_codes():
-    """Two accepted, one per refusal code, an entry of the `output` kind, θ holding an input bound per run
-    (`theta-not-registered`), a field of another JSON type than the string or null the check compares it with (`TYPED`),
+    """Two accepted, one per refusal code, a value only the runs' first record registers, an entry of the `output`
+    kind, θ holding an input bound per run (`theta-not-registered`), a field of another JSON type than the string or null the check compares it with (`TYPED`),
     then two served windows, two accepted and two `run-program`; the unrolled check on each expansion gives the
     same."""
     pinned = vectors.pinned()
-    assert [p["malformed"] for p in pinned] == [None, None, *vectors.CODES, "theta-provenance", "theta-not-registered",
+    assert [p["malformed"] for p in pinned] == [None, None, *vectors.CODES, "theta-unregistered", "theta-provenance",
+                                                "theta-not-registered",
                                                 *(code for _, code in vectors.TYPED), None, None, "run-program",
                                                 "run-program"]
     for p in pinned:
@@ -114,10 +116,10 @@ def test_a_windows_record_binds_its_program_whatever_theta():
 
 
 def test_an_output_entry_is_refused_as_an_unknown_kind():
-    """θ holds registered public data only, never an earlier run's output. The pinned `output` entry
-    cites a port that an earlier record of the log holds under the root the run registers the parameter with, in the form
-    the check took until then: it is refused `theta-provenance`, the code of an entry of an unknown kind, while the same
-    record's registered value of that root, cited as `registered`, is accepted."""
+    """θ holds registered public data only, never a run's output. The pinned `output` entry cites a port that an
+    earlier record of the log holds under the root the run registers the parameter with: it is refused
+    `theta-provenance`, the code of an entry of an unknown kind, while the registration log's θ item of that root, cited
+    as `registered`, is accepted."""
     [p] = [p for p in vectors.pinned() if any(e.get("kind") == "output" for e in p["case"]["instance"].get("provenance", []))]
     inst, tr = p["case"]["instance"], p["case"]["trusted"]
     t, out = next((t, e) for t, e in enumerate(inst["provenance"]) if e["kind"] == "output")
@@ -128,34 +130,33 @@ def test_an_output_entry_is_refused_as_an_unknown_kind():
     assert reference.check_theta(inst, tr)["error"] == "theta-provenance"
     unknown = inst | {"provenance": [*inst["provenance"][:t], out | {"kind": "weights"}, *inst["provenance"][t + 1:]]}
     assert reference.check_theta(unknown, tr)["error"] == "theta-provenance"
-    value = next(e["value"] for e in src["registered"] if e["root"] == out["root"])
-    registered = {"kind": "registered", "registration": out["record"], "value": value, "root": out["root"]}
+    value = next(e["value"] for e in tr["theta"] if e["root"] == out["root"])
+    registered = {"kind": "registered", "value": value, "root": out["root"]}
     fixed = inst | {"provenance": [*inst["provenance"][:t], registered, *inst["provenance"][t + 1:]]}
     assert reference.check_theta(fixed, tr) == reference.check_desc(inst)
 
 
-def test_theta_cites_the_first_record_of_the_deployments_log():
-    """One registration log is one deployment, and θ cites its first record. The two pinned
-    acceptances cite it from the deployment's first run, whose own record it is, and from its third. The pinned
-    `theta-not-at-deployment-start` case cites, from the third run, the second record, which registers the same value
-    under the same root and precedes the run's own, so the rule it replaces (a record before the run's own) took it; cited
-    at the log's first record instead, it is accepted."""
+def test_theta_holds_what_the_registration_log_registers():
+    """θ holds the registration log's θ items, whatever the runs' records register. The two pinned acceptances are of
+    the first run and of the third, each entry naming a θ item under its root. The pinned run-registered case names,
+    from the third run, a value the runs' first record registers under the cited root, as a window registers a table,
+    and that no θ item holds: it is refused `theta-unregistered`, and with that record's entry among the θ items it is
+    accepted."""
     pinned = vectors.pinned()
     first, third = pinned[0], pinned[1]
-    [mid] = [p for p in pinned if p["malformed"] == "theta-not-at-deployment-start"]
+    [by_run] = [p for p in pinned[2 + len(vectors.CODES):] if p["malformed"] == "theta-unregistered"]
     for p, run in ((first, 0), (third, 2)):
         inst, tr = p["case"]["instance"], p["case"]["trusted"]
         digests = [reference.record_digest(r) for r in tr["log"]]
         assert tr["log"][0]["previous"] is None and digests.index(tr["run"]) == run
-        assert inst["provenance"] and all(e["registration"] == digests[0] for e in inst["provenance"])
+        assert inst["provenance"] and all(reference.item_of(tr["theta"], e["value"])["root"] == e["root"]
+                                          for e in inst["provenance"])
         assert reference.check_theta(inst, tr) == reference.check_desc(inst)
-    inst, tr = mid["case"]["instance"], mid["case"]["trusted"]
+    inst, tr = by_run["case"]["instance"], by_run["case"]["trusted"]
     digests = [reference.record_digest(r) for r in tr["log"]]
-    t, e = next((t, e) for t, e in enumerate(inst["provenance"]) if e["registration"] != digests[0])
-    assert digests.index(e["registration"]) == 1 and digests.index(tr["run"]) == 2
-    assert reference.last_with(tr["log"][1], "registered", "value", e["value"])["root"] == e["root"]
-    out = reference.check_theta(inst, tr)
-    assert out["error"] == "theta-not-at-deployment-start"
-    first_record = e | {"registration": digests[0]}
-    fixed = inst | {"provenance": [*inst["provenance"][:t], first_record, *inst["provenance"][t + 1:]]}
-    assert reference.check_theta(fixed, tr) == reference.check_desc(inst)
+    [e] = [e for e in inst["provenance"] if reference.item_of(tr["theta"], e["value"]) is None]
+    held = reference.last_with(tr["log"][0], "registered", "value", e["value"])
+    assert held["root"] == e["root"] and digests.index(tr["run"]) == 2
+    assert reference.check_theta(inst, tr)["error"] == "theta-unregistered"
+    fixed = tr | {"theta": [*tr["theta"], {"kind": "theta", **held}]}
+    assert reference.check_theta(inst, fixed) == reference.check_desc(inst)

@@ -28,7 +28,7 @@ counted, whatever its slot. The kind `free` is the rest, the rows no declaration
 
 Nothing the record declares ties such a row to a value fixed before the phase, computed in it or received in it. The
 other four kinds are not the prover's alone: `inside` and `crossWires` are outputs of the phase's own units, `theta`
-is registered at the start of the deployment, and `ingress` is the phase's ingress as the record declares it.
+is what the registration log registers as θ, and `ingress` is the phase's ingress as the record declares it.
 
 The rule for an opening is the rate rule's own, `Record.openingHeld`: an opening's ports are off this count only
 where the opening is held, and every port of any other opening is on it. So a reader that is not pinned has every

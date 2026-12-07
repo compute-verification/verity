@@ -11,8 +11,8 @@ public import Proofs.Properties.InferenceOnly.RecordTemplates
 chained log and names the run, one of the log's records, by its digest; the run names the Program and the record's
 text by their SHA-512s; and the reason the check gives for each row it holds is good (`Properties.Record.Good`).
 
-The log and the run are the trusted input's own (`front_trusted`, `trusted_run`). A reason's parameter is θ
-(`heldAt_theta`, `case_theta`, `isTheta_root`), and the log is not empty since it holds the run. For a row held as an
+The log, the run and the θ items are the trusted input's own (`front_trusted`, `trusted_run`). A reason's parameter is
+θ (`heldAt_theta`, `case_theta`, `isTheta_root`). For a row held as an
 opening's port (`heldAt_opened`, with `read_pin` and `pinOf_some`): the pin is one of the instance's and is the
 reader's closure digest in the Program's descriptor; the reader's template is one of the text's, whose id is its
 Definition's key in the Program's index (`tmpl_index`); that Definition has the layout, by which the port is an
@@ -80,13 +80,13 @@ theorem form_provenance : Provenance form := by
   have hP : c.f.P = P := Except.ok.inj ((decode_of_read hread').symm.trans hdec)
   subst hP
   obtain ⟨hT, hprog, hcirc⟩ := front_trusted hf
-  obtain ⟨hlog, hch, hrun, rdig, hdig, hname⟩ := trusted_run hT
-  have htheta : ∀ p, c.isTheta p = true → IsTheta c.f.T.log c.f.T.log[c.f.T.run]! p := by
+  obtain ⟨hlog, hch, hrun, ⟨rdig, hdig, hname⟩, hitems⟩ := trusted_run hT
+  have htheta : ∀ p, c.isTheta p = true → IsTheta c.f.T.theta c.f.T.log[c.f.T.run]! p := by
     intro p hp
     obtain ⟨leaves, hl⟩ := case_theta hc hp
-    exact ⟨Nat.zero_lt_of_lt hrun, isTheta_root hl⟩
-  refine ⟨c.f.T.log, c.f.T.log[c.f.T.run]!, ⟨hlog, hch, c.f.T.run, hrun, rfl, rdig, hdig, hname⟩,
-    ⟨hprog, hcirc⟩, ?_⟩
+    exact isTheta_root hl
+  refine ⟨c.f.T.log, c.f.T.log[c.f.T.run]!, c.f.T.theta, ⟨hlog, hch, c.f.T.run, hrun, rfl, rdig, hdig, hname⟩,
+    hitems, ⟨hprog, hcirc⟩, ?_⟩
   intro r h hheld
   have hheld' : c.heldAt r = some h := hheld
   have hth := htheta _ (heldAt_theta hheld')

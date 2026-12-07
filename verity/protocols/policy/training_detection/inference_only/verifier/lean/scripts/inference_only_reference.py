@@ -31,12 +31,12 @@ is the private record's, never published; `check_count` is what the count publis
     check_theta(instance, trusted) -> the same, then θ's provenance (`InferenceOnlyCheck.Theta`)
 
 `check_theta` is `check_desc` followed by the check of each θ entry's `provenance` against the trusted input (the
-deployment's registration log, the run's own record and the program function's parameters), with `InferenceOnlyCheck.Theta`'s
-codes in its order; `check_theta_unrolled` is `check` followed by the same, on an instance expanded by
+runs' registration records, the run's own record, the program function's parameters and the registration log's θ
+items), with `InferenceOnlyCheck.Theta`'s codes in its order; `check_theta_unrolled` is `check` followed by the same, on an instance expanded by
 `expand_theta`. The run's own record names the Program checked (its `program` is the descriptor's digest), whatever θ
 is, and is refused `run-program` otherwise. θ holds registered public data only: an entry of any kind but `registered`,
-an earlier run's `output` among them, is refused `theta-provenance`. One log is one deployment, and every entry cites its
-first record, the first run's own included; any other record is refused `theta-not-at-deployment-start`.
+a run's `output` among them, is refused `theta-provenance`, and an entry whose value the registration log has no θ item
+for, whatever a run's record registers, is refused `theta-unregistered`.
 """
 from __future__ import annotations
 
@@ -500,8 +500,8 @@ def check_count(inst) -> dict:
 
 # θ's provenance (`InferenceOnlyCheck.Theta`): after the policy check, each θ entry against the trusted input
 
-TRUSTED_KEYS = {"log", "run", "params"}
-REGISTERED_KEYS = {"kind", "registration", "value", "root"}
+TRUSTED_KEYS = {"log", "run", "params", "theta"}
+REGISTERED_KEYS = {"kind", "value", "root"}
 
 
 def record_digest(rec: dict) -> str:
@@ -546,7 +546,7 @@ def owners(program, params) -> list[int | None] | None:
 
 def trusted_of(tr) -> dict:
     """The trusted input: the log with each record's digest (R6's chain), the run's position, the program function's
-    parameters; `trusted` otherwise."""
+    parameters and the registration log's θ items; `trusted` otherwise."""
     if not (isinstance(tr, dict) and set(tr) == TRUSTED_KEYS and isinstance(tr["log"], list)):
         raise Malformed("trusted")
     digests: list[str] = []
@@ -568,9 +568,14 @@ def trusted_of(tr) -> dict:
             params.append((p[0], type_from_json(p[1])))
         except (ValueError, TypeError, KeyError, IndexError) as e:
             raise Malformed("trusted") from e
-    if len({n for n, _ in params}) != len(params):
+    if len({n for n, _ in params}) != len(params) or not isinstance(tr["theta"], list):
         raise Malformed("trusted")
-    return {"log": tr["log"], "digests": digests, "run": digests.index(run), "params": params}
+    return {"log": tr["log"], "digests": digests, "run": digests.index(run), "params": params, "theta": tr["theta"]}
+
+
+def item_of(items: list, value: str):
+    """The θ item of `items` for `value`, the first of that name (`InferenceOnlyCheck.Theta.itemOf`)."""
+    return next((e for e in items if isinstance(e, dict) and e.get("value") == value), None)
 
 
 def last_with(rec: dict, field: str, key: str, value: str):
@@ -609,13 +614,10 @@ def provenance(inst, tr, node) -> None:
         raise Malformed("run-program")
     for t, p in zip(inst["theta"], prov, strict=True):
         k = node(offs, t)
-        D = p["registration"]
-        if D not in T["digests"]:
-            raise Malformed("theta-record-unknown")
-        if T["digests"].index(D) != 0:
-            raise Malformed("theta-not-at-deployment-start")
-        e = last_with(T["log"][0], "registered", "value", p["value"])
-        if e is None or e.get("root") != p["root"]:
+        e = item_of(T["theta"], p["value"])
+        if e is None:
+            raise Malformed("theta-unregistered")
+        if e.get("root") != p["root"]:
             raise Malformed("theta-root")
         if own[k] is None:
             raise Malformed("theta-unbound")

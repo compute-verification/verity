@@ -8,25 +8,28 @@ public import InferenceOnlyVerifier.Desc
 `InferenceOnlyCheck.Desc.evaluate` takes θ as given: every entry is a registered input node (`theta-not-registered`), but nothing
 says what value it holds, so a developer could put values computed on unregistered hardware in θ and read them for free.
 `InferenceOnly.Assumptions.ThetaRegistered` states what θ must hold: registered public data, registered at the start of the
-deployment. An output of an earlier run, certified or not, is never θ (registration happens at the start
-of a deployment and essentially never changes). One registration log is one deployment, and θ holds what its first
-record registers: the first run's θ cites its own record, which opens the log, and every
-later run's cites that same record, so new public data takes a new log, a new deployment the auditor sees as such.
+deployment. An output of a run, certified or not, is never θ (registration happens at the start
+of a deployment and essentially never changes). θ holds what the deployment's registration log registers as θ
+(`Core.Registration`, `verity/registration/log/v1`: its information entries' θ items, each value once, by its root),
+whatever the runs' own records register: new public data takes a new log, a new deployment the auditor sees as such.
 `evaluate` checks it: the policy check (`InferenceOnlyCheck.Desc.evaluate`) first, unchanged, then each θ entry's provenance
-against what the proof system holds.
+against what the verifier holds.
 
 ## The instance and the trusted input
 
 The instance is `InferenceOnlyCheck.Desc`'s with one more field:
-* `provenance`: one object per θ entry, in θ's order, each `{"kind": "registered", "registration": D, "value": V,
-  "root": R}`: registered public data, the value `V` that the registration record with digest `D`, the log's first,
-  registers (its `registered` list, `verity/registration/v2`) under the root `R`. There is no other kind.
+* `provenance`: one object per θ entry, in θ's order, each `{"kind": "registered", "value": V, "root": R}`:
+  registered public data, the value `V` that the registration log registers as θ under the root `R`. There is no other
+  kind.
 
 The trusted input, beside the instance, is what the service holds, never the prover's word: an object of exactly
-* `log`: the deployment's registration records, oldest first, as the service's R6 keeps them (each record's `previous`
-  the digest of the one before, `null` for the first, which opens the deployment; the digest
-  `SHA-512(format || 0 || canon(record))`, `digest`);
-* `run`: the digest of the run under check's own record, the log's first for the deployment's first run;
+* `log`: the runs' registration records, oldest first, as the service's R6 keeps them (each record's `previous`
+  the digest of the one before, `null` for the first; the digest `SHA-512(format || 0 || canon(record))`, `digest`).
+  Of it the check reads the run's own record alone: which record opens it decides nothing;
+* `run`: the digest of the run under check's own record;
+* `theta`: the registration log's θ items, as its view publishes them (`Core.Registration.View.toJson`'s `theta`, each
+  `{"kind": "theta", "value", "root", "leaves", "words", "domain"}` with `word_bits` where it is 32 and
+  `checkpoint_sha512` where the log gives one), of a log registration's check accepted;
 * `params`: the verifier's own copy of its program function's parameters, `[[name, type], ...]` as a body's params are
   written. The descriptor names no parameters (`verity/circuits/PROTOCOL.md` §5.1: the root starts with each
   parameter's input nodes, in parameter order), so these say which parameter each θ node holds a part of: they must
@@ -53,20 +56,18 @@ statements (`InferenceOnlyCheck.Properties`) stand as they are:
   run's record is the registration that SPOT commits to, so it names the Program checked even when θ is empty
   and no entry reads it;
 * then θ entry by entry:
-  - `theta-record-unknown`: `D` is the digest of no record of the log;
-  - `theta-not-at-deployment-start`: `D` is a record of the log other than its first. It replaces the rule that `D`
-    precede the run's own record: the first record is at or before every run's own, the first run's being that record
-    itself, so this one code is the whole timing rule;
-  - `theta-root`: `D` registers no value `V` whose root is `R` (its last entry for `V`, as Python's dict reads it);
+  - `theta-unregistered`: the registration log has no θ item for the value `V` (`itemOf`). So a value a run's record
+    registers and the registration log does not, a window's table among them, is never θ;
+  - `theta-root`: the θ item for `V` is not under the root `R`;
   - `theta-unbound`: `params` don't lower onto the root's input nodes, or the run's record has no `registered` entry for
     `p` whose root is `R`;
-  - `theta-width`: `D`'s rows and words don't give `p`'s `n_p` gates of `w` bits, rounded up to whole u16 words.
+  - `theta-width`: the item's rows and words don't give `p`'s `n_p` gates of `w` bits, rounded up to whole u16 words.
 
 ## Cost
 
-O(log + params' input nodes + θ · (log + one record)): one digest per record of the log, one comparison of the run's
-record's program, one lowering of the parameters onto the root body's input nodes, and per θ entry lookups in two
-records. Nothing here walks a gate.
+O(log + params' input nodes + θ · (θ items + one record)): one digest per record of the log, one comparison of the
+run's record's program, one lowering of the parameters onto the root body's input nodes, and per θ entry one lookup
+among the θ items and one in the run's record. Nothing here walks a gate.
 -/
 
 @[expose] public section
@@ -179,15 +180,20 @@ def countsOf (offs : Array Nat) (own : Array (Option Nat)) (n : Nat) : Array Nat
 
 /-! ## The trusted input -/
 
-def TRUSTED_KEYS : Array String := #["log", "params", "run"]
+def TRUSTED_KEYS : Array String := #["log", "params", "run", "theta"]
 
-/-- The trusted input, read: the log and each record's digest, the run's position in the log, and the program function's
-parameters. -/
+/-- The trusted input, read: the log and each record's digest, the run's position in the log, the program function's
+parameters, and the registration log's θ items. -/
 structure Trusted where
   log : Array Json
   digests : Array String
   run : Nat
   params : Array (String × Ty)
+  theta : Array Json
+
+/-- The θ item of `items` for the value `v`. The registration log registers a value once (`duplicate-information`), so
+the first is the only one of an accepted log. -/
+def itemOf (items : Array Json) (v : String) : Option Json := items.find? fun e => strAt e "value" == some v
 
 /-- Whether a record's `previous` is `d`, the digest of the record before it, or `null` where there is none. -/
 def prevIs (prev : Json) : Option String → Bool
@@ -220,25 +226,25 @@ def trustedOf (tr : Json) : Except String Trusted := do
   let .arr ps := getD tr "params" | throw "trusted"
   let params ← ps.mapM paramOf
   if (params.map (·.1)).toList.eraseDups.length != params.size then throw "trusted"
-  return { log, digests, run := r, params }
+  let .arr theta := getD tr "theta" | throw "trusted"
+  return { log, digests, run := r, params, theta }
 
 /-! ## Provenance -/
 
-/-- One θ entry's provenance: the registration record `D` it cites, the value `V` and the root `R`. -/
+/-- One θ entry's provenance: the value `V` and the root `R`. -/
 structure Prov where
-  registration : String
   value : String
   root : String
   deriving Inhabited
 
-def REGISTERED_KEYS : Array String := #["kind", "registration", "root", "value"]
+def REGISTERED_KEYS : Array String := #["kind", "root", "value"]
 
 /-- An entry of `provenance`: of the `registered` form, every field a string. An entry of any other kind is none. -/
 def provOf (p : Json) : Option Prov := do
   match ← strAt p "kind" with
   | "registered" =>
     guard (keys? p == some REGISTERED_KEYS)
-    pure { registration := ← strAt p "registration", value := ← strAt p "value", root := ← strAt p "root" }
+    pure { value := ← strAt p "value", root := ← strAt p "root" }
   | _ => none
 
 /-- `provenance`: one entry per θ entry (`theta-provenance` otherwise). -/
@@ -249,7 +255,8 @@ def provenanceOf (j : Json) (n : Nat) : Except String (Array Prov) := do
     | some q => pure q
     | none => throw "theta-provenance"
 
-/-- A registered entry's rows (`leaves`), `words` and `word_bits` (16 where the key is absent), each a natural. -/
+/-- A registered entry's or a θ item's rows (`leaves`), `words` and `word_bits` (16 where the key is absent), each a
+natural. -/
 def dims (e : Json) : Option (Nat × Nat × Nat) := do
   let r ← natOf? (getD e "leaves")
   let w ← natOf? (getD e "words")
@@ -262,9 +269,7 @@ def dims (e : Json) : Option (Nat × Nat × Nat) := do
 input `T`, each root node's parameter `own` and each parameter's gate count `counts`. -/
 def entryStep (T : Trusted) (own : Array (Option Nat)) (counts : Array Nat) (k width : Nat) (p : Prov) :
     Except String Unit := do
-  let some d := T.digests.findIdx? (· == p.registration) | throw "theta-record-unknown"
-  if d != 0 then throw "theta-not-at-deployment-start"
-  let some e := lastWith T.log[0]! "registered" "value" p.value | throw "theta-root"
+  let some e := itemOf T.theta p.value | throw "theta-unregistered"
   if strAt e "root" != some p.root then throw "theta-root"
   let run := T.log[T.run]!
   let some (some i) := own[k]? | throw "theta-unbound"
@@ -311,14 +316,14 @@ def evaluateUnrolled (j tr : Json) : Except String Json := do
 /-- The fix a refusal's `message` gives, for the codes of θ's provenance. -/
 def fixOf : String → Option String
   | "theta-provenance" => some ("give `provenance`, one entry per theta entry in theta's order: {kind: registered, " ++
-      "registration, value, root}; theta holds registered public data only, never an earlier run's output")
-  | "trusted" => some ("the trusted input is the service's: {log: the deployment's registration records in R6's " ++
-      "chain, run: the run's own record's digest, params: [[name, type], ...]}")
+      "value, root}; theta holds registered public data only, never a run's output")
+  | "trusted" => some ("the trusted input is the service's: {log: the runs' registration records in R6's chain, " ++
+      "run: the run's own record's digest, params: [[name, type], ...], theta: the registration log's theta items}")
   | "run-program" => some ("register the run under the Program checked: the run's own record's program is the " ++
       "Program's SHA-512, whatever theta is")
-  | "theta-record-unknown" => some "cite a record of the prover's registration log by its digest"
-  | "theta-not-at-deployment-start" => some "cite the registration log's first record"
-  | "theta-root" => some "cite the root the record registers for that value"
+  | "theta-unregistered" => some ("cite a value the deployment's registration log registers as theta; a value a " ++
+      "run's record registers is not one")
+  | "theta-root" => some "cite the root the registration log registers that value under"
   | "theta-unbound" => some ("register the theta node's parameter in the run's own record under the cited root (R7: " ++
       "a value keeps its root)")
   | "theta-width" => some "the cited value's rows, words and word bits must give the theta node's parameter"
