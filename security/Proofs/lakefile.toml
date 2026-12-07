@@ -192,4 +192,5 @@ roots = ["Proofs.Core", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowd
   "Proofs.Properties.Verity.Recursive.ScheduleSession",
   "Proofs.Properties.Spec", "Proofs.Properties.Spec.Log", "Proofs.Properties.Spec.Walk", "Proofs.Properties.Spec.Loop", "Proofs.Properties.Spec.List", "Proofs.Properties.Spec.Stated",
   "Proofs.Properties.Spec.Sound", "Proofs.Properties.Spec.ListSound",
-  "Proofs.Properties.Spec.ListStep"]
+  "Proofs.Properties.Spec.ListStep",
+  "Proofs.Properties.Spec.ListOne"]

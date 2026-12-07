@@ -5,6 +5,7 @@
   "Proofs.Properties.Spec.Sound",
   "Proofs.Properties.Spec.ListSound",
   "Proofs.Properties.Spec.ListStep",
+  "Proofs.Properties.Spec.ListOne",
   "Proofs.Core",
   "Proofs.Core.Rec",
   "Proofs.Core.CanonicalJson",
