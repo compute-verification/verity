@@ -38,6 +38,7 @@ from the registry, path by path: `research msg owners PATH`.
 | `InferenceOnly/`, `InferenceOnly.lean` | What the inference-only check's verdicts mean (`InferenceOnlyCheck`) |
 | `Pous/`, `Pous.lean` | PoUS's setup, timed audit, period and wipe (`PousCheck`, `MemoryChallenger`) |
 | `Pouw/`, `Pouw.lean` | PoUW's execution phase, its check, commitments, credit and period (`PouwWindow`, `PouwVerifier`) |
+| `Spec/`, `Spec.lean` | A spec on the one loop: what a list's verdict and a stated spec's accept, and the game of a spec's order with its honest run (`CoreProtocol`) |
 | `Spot/`, `Spot.lean` | SPOT's one-stage audit: its verdict, sample, plan check and wires (`Spot`) |
 | `System/` | A protocol's audit of the machines at its deployed check, over a run (`Definitions/System`): PoUS's period |
 | `Verity/` | Soundness at a composite's compiled verifier ([README](Verity/README.md)) |
