@@ -17,7 +17,7 @@ in, by spec id, where it has no state directory). A party with a state directory
 from one run to the next.
 
 A party finishes with the run's bit where it is the verifier (refused ``rejected`` for 0), refused ``abort`` where the
-loop aborts, and with nothing where the run is over for it.
+loop aborts or a party whose message it waits for has left the run, and with nothing where the run is over for it.
 """
 
 from __future__ import annotations
@@ -160,6 +160,8 @@ class LoopParty:
         self.flipping = False
         self.alarm: int | None = None
         self.asked = self.answered = 0
+        #: the peers whose channels have closed
+        self.left: set[str] = set()
         #: a computed message that waits for the clock's reading: its move, its bytes, and which reading it waits for
         self.sending: tuple[Mapping[str, Any], bytes, int] | None = None
         return [self._read()]
@@ -182,6 +184,8 @@ class LoopParty:
             yield Finish({"channel": r.channel, "detail": m.fields["detail"]}, m.fields["name"])
             return
         if m.type == "Closed":
+            self.left.add(r.channel)
+            yield from self._moves()
             return
         if m.type in ("ClockReading", "ClockTimer"):
             self.now = max(self.now, m.fields["ns"])
@@ -255,6 +259,8 @@ class LoopParty:
                     out.append(Send("coins", Message("CoinsDraw", {"n": move["bytes"]})))
                 return out
             elif kind == "wait":
+                if left := sorted(self.left.intersection(move["senders"])):
+                    return [*out, Finish({"left": left}, "abort")]
                 if move["wake"] is not None and move["wake"] != self.alarm:
                     self.alarm = move["wake"]
                     out.append(Timer(move["wake"] + 1))

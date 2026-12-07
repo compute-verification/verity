@@ -81,7 +81,9 @@ def Move.json : Move → Json
   | .abort run place reason =>
     Json.mkObj [("move", "abort"), ("run", Hosted.path run), ("place", place), ("reason", reason)]
   | .flip bytes => Json.mkObj [("move", "flip"), ("bytes", bytes)]
-  | .wait wake => Json.mkObj [("move", "wait"), ("wake", (wake.map fun t => (t : Json)).getD .null)]
+  | .wait wake senders =>
+    Json.mkObj [("move", "wait"), ("wake", (wake.map fun t => (t : Json)).getD .null),
+      ("senders", .arr (senders.toArray.map fun s => (s.name : Json)))]
   | .done bit => Json.mkObj [("move", "done"), ("bit", Hosted.text (bit.map fun b => Flock.hexOf b.bytes))]
 
 /-- A hex string under `key`, or none where the request has none or `null` there. -/

@@ -83,8 +83,8 @@ inductive Move where
   /-- Its next message needs `bytes` fresh bytes of its device. -/
   | flip (bytes : Nat)
   /-- The next message is another party's, which is late past `wake` on its clock, or its own, which it sends past
-  `wake`. -/
-  | wait (wake : Option Nat)
+  `wake`. `senders` are the parties whose messages it waits for, in the run and in the runs it goes on into. -/
+  | wait (wake : Option Nat) (senders : List Party)
   /-- The run is over for it. `bit` is the run's bit, which the verifier holds and no other party. -/
   | done (bit : Option Stamped)
 
@@ -100,7 +100,7 @@ def under (place : Nat) : Move → Move
 /-- Where a move is in the order: its run, then its place. -/
 def position : Move → List Nat
   | .send run place .. | .output run place _ | .abort run place _ => run ++ [place]
-  | .flip _ | .wait _ | .done _ => []
+  | .flip _ | .wait _ _ | .done _ => []
 
 end Move
 
@@ -109,6 +109,14 @@ def sooner : Option Nat → Option Nat → Option Nat
   | some a, some b => some (min a b)
   | some a, none | none, some a => some a
   | none, none => none
+
+/-- What a party waits for: when to wake, and the parties whose messages it waits for. -/
+abbrev Waits := Option Nat × List Party
+
+/-- A wait, joined to those of the runs before it. -/
+def Waits.and (wake : Option Nat) (senders : List Party) : Option Waits → Waits
+  | some (earlier, others) => (sooner earlier wake, others ++ senders.filter (!others.contains ·))
+  | none => (wake, senders)
 
 def senderRefusal (place : Nat) : String := s!"message {place}: its sender is not the order's"
 
@@ -129,11 +137,11 @@ loop over that spec's order, on that run's log (`build_run`). While it waits in 
 runs that follow, and it stops at the next round. At the last round, a message it received that the order never
 reached is the verifier's refusal, and any other party's abort. -/
 def Order.walk {W : Type} (p : Party) (device : Device) :
-    Order W → String → List Party → p.Reads W → Log → Held → (waits : Option (Option Nat)) → Move
+    Order W → String → List Party → p.Reads W → Log → Held → (waits : Option Waits) → Move
   | .round m next, id, parties, given, log, held, waits =>
     let place := held.size
     if !m.holds p then (next none).walk p device id parties given log (held.push none) waits
-    else if let some wake := waits then .wait wake
+    else if let some (wake, senders) := waits then .wait wake senders
     else
       let base := held.base m.since
       let due : Option Nat := if m.sender == p then none else m.deadline.bind fun d => base.map (· + d)
@@ -148,7 +156,7 @@ def Order.walk {W : Type} (p : Party) (device : Device) :
             (held.push (some ⟨e.bytes, e.time⟩)) none
       | none =>
         if h : m.sender = p then
-          if start.any (device.now ≤ ·) then .wait start
+          if start.any (device.now ≤ ·) then .wait start []
           else match (if m.randomness == 0 then some .empty else device.randomness m.randomness) with
           | none => .flip m.randomness
           | some randomness =>
@@ -158,19 +166,19 @@ def Order.walk {W : Type} (p : Party) (device : Device) :
               else .send [] place m.receivers bytes id m.program m.kept
             | .error reason => .abort [] place reason
         else if due.any (· < device.now) then .abort [] place (lateRefusal place)
-        else .wait due
+        else .wait due [m.sender]
   | .run inner input inside order next, id, parties, given, log, held, waits =>
     let place := held.size
     match (if inside.contains p then
         order.walk p device inner inside (Party.Reads.map input p given) (log.inside place) #[] none
       else .done none) with
     | .done bit => next.walk p device id parties given (log.outside place) (held.push bit) waits
-    | .wait wake => next.walk p device id parties given (log.outside place) (held.push none)
-        (some (sooner waits.join wake))
+    | .wait wake senders => next.walk p device id parties given (log.outside place) (held.push none)
+        (some (Waits.and wake senders waits))
     | move => move.under place
   | .last check, id, _, _, log, held, waits =>
     let place := held.size
-    if let some wake := waits then .wait wake
+    if let some (wake, senders) := waits then .wait wake senders
     else if p != .verifier then
       match log.find? (·.sender != p) with
       | some stray => .abort stray.run stray.place (orderRefusal stray.place)
@@ -196,15 +204,15 @@ def build (S : Spec) (pp : S.Params) (p : Party) (x : S.Statement) (given : p.Re
 used. -/
 theorem build_run (S : Spec) (pp : S.Params) (x : S.Statement) {W : Type} (input : W → S.Input) (next : Order W)
     (p : Party) (device : Device) (id : String) (parties : List Party) (given : p.Reads W) (log : Log) (held : Held)
-    (waits : Option (Option Nat)) :
+    (waits : Option Waits) :
     (S.run pp x input next).walk p device id parties given log held waits =
       match (if S.parties.contains p then
           build S pp p x (Party.Reads.map input p given) (log.inside held.size) device
         else .done none) with
       | .done bit => next.walk p device id parties given (log.outside held.size) (held.push bit) waits
-      | .wait wake =>
+      | .wait wake senders =>
         next.walk p device id parties given (log.outside held.size) (held.push none)
-          (some (sooner waits.join wake))
+          (some (Waits.and wake senders waits))
       | move => move.under held.size := by
   rw [Spec.run, Order.walk, build]
 
@@ -251,7 +259,7 @@ where
       let all := parties.map fun p => (p, algorithm p (holds run p) (now run p))
       let moves := all.filter fun (_, move) =>
         match move with
-        | .flip _ | .wait _ | .done _ => false
+        | .flip _ | .wait _ _ | .done _ => false
         | _ => true
       let first : Option (Party × Move) := moves.foldl (init := none) fun first next =>
         match first with
@@ -278,7 +286,7 @@ where
       | some (p, .output path _ _) => { run with refusals := run.refusals.push ⟨path, p, OUTPUT⟩ }
       | some (p, .abort path _ reason) => { run with refusals := run.refusals.push ⟨path, p, reason⟩ }
       | _ =>
-        if all.any fun (_, move) => move matches .wait (some _) then go fuel { run with ticks := run.ticks + 1 }
+        if all.any fun (_, move) => move matches .wait (some _) _ then go fuel { run with ticks := run.ticks + 1 }
         else { run with refusals := run.refusals.push ⟨[], .verifier, STOPPED⟩ }
 
 namespace Spec

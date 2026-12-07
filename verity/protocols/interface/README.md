@@ -192,6 +192,8 @@ run's bit, abort, or done. What the loop holds a party to:
   it received that the order never reached is the verifier's refusal and any other party's abort.
 - **Runs.** While a party waits in one run, the loop goes on into the runs that follow it, up to the next round of the
   spec that imports them.
+- **A party that leaves.** A wait names the parties whose messages it waits for. Where one of them has left the run,
+  its messages can never come, and the runtime has the waiting party abort.
 - **Several receivers.** The order reads such a message only from a sender the auditor trusts.
 - **Kept.** A message marked `kept` is what its sender's device stores under the spec's id for the next run.
 - **A device's program.** A message that names a `program` is that program of the sender's device, applied to what the

@@ -199,8 +199,13 @@ def flips : Move → Option Nat
 
 /-- A move waits, with the time by which the awaited message is late. -/
 def waits : Move → Option (Option Nat)
-  | .wait wake => some wake
+  | .wait wake _ => some wake
   | _ => none
+
+/-- The parties whose messages a move waits for. -/
+def senders : Move → List Party
+  | .wait _ senders => senders
+  | _ => []
 
 /-- An entry of a log that a `verdict` is asked for. -/
 def entry (place : Nat) (sender : Party) (bytes : ByteArray) (run : Path := []) (time : Nat := 0) : Entry :=
@@ -302,6 +307,10 @@ def threeRun (held : ByteArray) : Run :=
     (counting MEMORY 0))) == some ([1], 0, ⟨#[1, 1]⟩)
 #guard !(threeRun altered).bit
 #guard refusals (threeRun altered) == [([1], .verifier, AUDIT_ANSWER), ([], .verifier, LIST)]
+-- before any message, the verifier waits in all three runs: for the prover in the first and third, and for the
+-- attester in the second
+#guard senders (build three ((), pp, { times := 3, inner := () }, ()) .verifier (v, digests, v, ()) () #[] {})
+  == [.prover, MEMORY]
 #guard ((Spec.list []).honest () () (Party.given ()) counting 4).bit
 
 /-- Two specs on one value: the list's statement holds it once, and each entry's statement is built from it. -/
@@ -375,10 +384,12 @@ def slow (ticks : Nat) : Party → Nat → Device := fun p i =>
 #guard refusals (audit.honest pp digests (Party.given store) (slow 10) 16) == [([], MEMORY, lateRefusal 1)]
 #guard !(audit.honest pp digests (Party.given store) (slow 10) 16).bit
 #guard refusals (interaction audit.parties
-    (fun p => if p == .prover then fun _ _ => .wait none else build audit pp p digests (Party.given store p))
+    (fun p => if p == .prover then fun _ _ => .wait none [] else build audit pp p digests (Party.given store p))
     (slow 10) 16) == [([], MEMORY, lateRefusal 1)]
 #guard waits (build audit pp MEMORY digests .empty #[⟨[], 0, MEMORY, [.prover], zero, 7⟩] { now := 9 })
   == some (some 12)
+#guard senders (build audit pp MEMORY digests .empty #[⟨[], 0, MEMORY, [.prover], zero, 7⟩] { now := 9 })
+  == [.prover]
 
 /-! The order of messages. A party holds a message that comes before the order reaches its place. At a run's last
 round it aborts on a message the order never reached, and on the second of two at one place. -/
@@ -612,7 +623,8 @@ def asked (lines : List String) : List String :=
     "{\"ask\":\"next\",\"now\":0}",
     "{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"0102\",\"time\":3}}",
     "{\"ask\":\"next\",\"now\":3}"]
-  == ["{\"open\":true}", "{\"move\":\"wait\",\"wake\":null}", "{\"held\":1}", "{\"bytes\":2,\"move\":\"flip\"}"]
+  == ["{\"open\":true}", "{\"move\":\"wait\",\"senders\":[\"prover\"],\"wake\":null}", "{\"held\":1}",
+    "{\"bytes\":2,\"move\":\"flip\"}"]
 #guard asked ["{\"ask\":\"next\",\"now\":0}", "{\"ask\":\"open\",\"spec\":\"example/none\"}"]
   == ["{\"error\":\"open: no party's part is open\"}", "{\"error\":\"spec: example/none is none here\"}"]
 #guard asked ["{\"ask\":\"open\",\"spec\":\"example/counted\",\"params\":null,\"statement\":0,\"party\":\"verifier\"}",

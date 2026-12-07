@@ -95,11 +95,13 @@ def test_a_party_keeps_what_the_spec_says_from_one_run_to_the_next(tmp_path):
 
 def test_a_message_past_its_deadline_is_the_receivers_abort():
     """Each link takes 1 ms, so an answer reaches the attester 2 ms after its challenge, and the deadline is 1 ms: the
-    attester's timer wakes it, and it aborts."""
+    attester's timer wakes it, and it aborts. The prover and the verifier wait for its messages, so each aborts when
+    it has left."""
     r = one_process(L.AUDITED, conf=L.config(L.AUDITED, params={**L.AUDIT, "deadline": 1_000_000}))
     assert r.outcomes[L.MEMORY] == {"outcome": {"run": [], "place": 1, "reason": "message 1: it is past its deadline"},
                                     "refused": "abort"}
-    assert r.outcomes["verifier"]["refused"] is not None
+    left = {"outcome": {"left": [L.MEMORY]}, "refused": "abort"}
+    assert r.outcomes["prover"] == left and r.outcomes["verifier"] == left
 
 
 def test_a_device_has_its_functions_under_the_spec_s_id():
