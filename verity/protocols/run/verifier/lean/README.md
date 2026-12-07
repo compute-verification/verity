@@ -35,7 +35,9 @@ the run (`Entry.ofCheck`), which every entry of `Composition.list id ss ties com
 of the list: each subprotocol's commitment is the first message of its own run. `Core.Remote.V1.list`,
 `Core.Onsite.list` and `Core.Onsite.countedList` are the three, read off the `tied`, ties and components the protocols
 read, and `remote-v1 spec`, `onsite spec` and `onsite-counted spec` host them (`ids`, `serve`). Pearl+'s run is its
-own rounds in remote's list and in onsite's (`Core.Remote.V1.workOf`). In onsite's list so are the network period,
+own rounds in remote's list and in onsite's (`Core.Remote.V1.workOf`), on the salt session of the salt's run
+(`PouwVerifier.PearlPlus.RunSpec.salt`), which opens the execution phase before the list's run: the window record the
+passes fix under that salt is a value the list's statement states. In onsite's list so are the network period,
 with the network attester a party, and PoUS, PoUB and the wipe, with the memory attester a party
 (`Core.Onsite.entries`). The policy's and SPOT's entries, and every entry of `countedList`, are checks. `onsite spec`
 also hosts PoUS's, PoUB's and the wipe's entries alone, as a list on one statement that states the

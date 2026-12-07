@@ -28,7 +28,7 @@ The library of the package `pouw_pearlplus` and the root of its Lean check (`roo
 * `Credit`, the run's credit at Pearl's assumption; `Check`, the run verdict (`verify_passes`); `Open`, the prover's
   openings from a pass's files and the verdict as JSON; `Protocol`, the verdict as a core protocol,
   `verity/pouw/pearl-plus/v1`, which remote's composite of record reads as its work component; `RunSpec`, the run as
-  a spec, whose last round is that check.
+  two specs: the salt's, and the run's on the salt session, whose last round is that check.
 
 `PouwPearlPlus.Main`, the `pouw-pearlplus` executable's entry point, is not imported here.
 -/
