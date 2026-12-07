@@ -201,18 +201,18 @@ private def specRun (params evidence : String) (commitment : ByteArray := specRo
 #guard (Protocol.unframe ⟨#[0, 0, 0]⟩).toOption.isNone
 
 /-! The example with live coins: over `n` units, its evidence `{"coins": HEX, "passed": 0 | 1, "unit": i}` records
-the one coin its unit was drawn at, and the check at a coin holds the unit to it. Its spec has the verifier draw the
+the one coin its unit was sampled at, and the check at a coin holds the unit to it. Its spec has the verifier flip the
 coin once it holds the root. -/
 
-structure Drawn where
+structure AtCoin where
   coins : ByteArray
   unit : Nat
   passed : Nat
 
-def NOT_DRAWN : String := "the unit is not the one the coin draws"
+def NOT_SAMPLED : String := "the unit is not the one the coin samples"
 
-def checkAt (n : Nat) (root : ByteArray) (ξ : ByteArray) (e : Drawn) : Outcome Nat Integrity :=
-  if ξ.size != 1 || e.unit != (ξ.get! 0).toNat % n then .reject NOT_DRAWN
+def checkAt (n : Nat) (root : ByteArray) (ξ : ByteArray) (e : AtCoin) : Outcome Nat Integrity :=
+  if ξ.size != 1 || e.unit != (ξ.get! 0).toNat % n then .reject NOT_SAMPLED
   else if e.passed == 0 then .reject s!"unit {e.unit} failed"
   else .accept e.unit
     { programs := #[Flock.hexOf root], prescribed := #[], linked := true, covered := #[],
@@ -223,7 +223,7 @@ def sampled : Protocol where
   id := "verity/example/sampled/v0"
   Params := Nat
   Commitment := ByteArray
-  Evidence := Drawn
+  Evidence := AtCoin
   Public := Nat
   Profile := Integrity
   params j := field j "units"
@@ -247,7 +247,7 @@ def liveSpec : Spec := sampled.liveSpec live (fun _ _ => 1) id
 
 def liveHosted : Hosted := sampled.hostedLiveSpec live (fun _ _ => 1) id
 
-/-- The honest prover's evidence at the coin `ξ`, over `n` units: the unit it draws, which passed where `passed`. -/
+/-- The honest prover's evidence at the coin `ξ`, over `n` units: the unit it samples, which passed where `passed`. -/
 private def answerAt (n : Nat) (passed : Nat) (ξ : ByteArray) : V ByteArray :=
   pure s!"\{\"coins\":\"{Flock.hexOf ξ}\",\"passed\":{passed},\"unit\":{(ξ.get! 0).toNat % n}}".toUTF8
 
@@ -262,13 +262,13 @@ private def liveRun (evidence : ByteArray → V ByteArray) (coin : UInt8 := 5) :
 -- the verifier's coin is 5, so over 3 units the unit is 2
 #guard liveRun (answerAt 3 1) == (true, [])
 #guard liveRun (answerAt 3 0) == (false, ["verity/example/sampled/v0: reject: unit 2 failed"])
--- evidence fixed before the coin, for the unit another coin draws, is refused at the verifier's coin
-#guard liveRun (fun _ => answerAt 3 1 ⟨#[4]⟩) == (false, [s!"verity/example/sampled/v0: reject: {NOT_DRAWN}"])
+-- evidence fixed before the coin, for the unit another coin samples, is refused at the verifier's coin
+#guard liveRun (fun _ => answerAt 3 1 ⟨#[4]⟩) == (false, [s!"verity/example/sampled/v0: reject: {NOT_SAMPLED}"])
 #guard liveRun (fun _ => answerAt 3 1 ⟨#[4]⟩) 4 == (true, [])
 -- the coins the evidence records are not read: the check is at the coin the verifier drew
 #guard liveRun (fun _ => pure "{\"coins\":\"04\",\"passed\":1,\"unit\":2}".toUTF8) == (true, [])
 -- the record of that run is refused where the check reads the coins from it
 #guard (sampled.answer "{\"units\":3}".toUTF8 specRoot "{\"coins\":\"04\",\"passed\":1,\"unit\":2}".toUTF8).reason ==
-  some NOT_DRAWN
+  some NOT_SAMPLED
 
 end Core.Example
