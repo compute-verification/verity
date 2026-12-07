@@ -544,7 +544,7 @@ theorem listV_high (hb : below specs pp x k device σL = false)
             exact hnd b hb'
         generalize entryV device S ppS xS σS r = a at hp hnd' ⊢
         rcases a with _ | _ | _ | _ | ⟨w, s⟩ | b <;> simp_all [passes]
-      obtain ⟨w, s, hws⟩ := LM.2 (by simp [ahead, hf]) hw
+      obtain ⟨w, s, hws⟩ := LM.2.1 (by simp [ahead, hf]) hw
       simp only [listV]; rw [hws]; exact high_wait k w s
 
 omit hk hv h in
@@ -613,9 +613,43 @@ theorem listV_wait (hb : below specs pp x k device σL = false)
     rw [hf] at hsw
     simp [verifierMove, ahead, ← hsw]
   | none =>
-    obtain ⟨w', s', hws'⟩ := LM.2 (by simp [ahead, hf]) ⟨w, s, hws⟩
+    obtain ⟨w', s', hws'⟩ := LM.2.1 (by simp [ahead, hf]) ⟨w, s, hws⟩
     rw [hf] at hsw
     exact .inr ⟨w', s', hws', by simp [verifierMove, ahead, ← hsw]⟩
+
+/-- **A message of the list verifier** is in an entry's run, of an id that entry uses. -/
+theorem listV_send (r : Nat → Option ByteArray) {run : Path} {place : Nat} {rs : List Party} {bytes : ByteArray}
+    {spec : String} {pg : Option String} {kp : Bool}
+    (hs : listV specs pp x device σL r = .send run place rs bytes spec pg kp) :
+    ∃ j rest, run = j :: rest ∧ ∃ hj : j < (entries specs pp x).length,
+      Uses (entries specs pp x)[j].1 (entries specs pp x)[j].2.1 (entries specs pp x)[j].2.2 spec := by
+  have LM := list_move specs pp x k device S ppS xS hk hv σL σS h.shared h.arrival h.count h.kept r noTurn noTurn
+  simp only [moveAt] at LM
+  cases hf : firstAt (movesWith specs pp x k device σL r (entryV device S ppS xS σS r)) with
+  | none =>
+    obtain ⟨_, _, ho⟩ := LM.2.2 (by simp [ahead, hf]) (by simp only [listV] at hs; rw [hs]; rfl)
+    simp only [listV] at hs; rw [hs] at ho; cases ho
+  | some jb =>
+    obtain ⟨j, b⟩ := jb
+    have hl := LM.1 (b.under j) (by simp [ahead, hf])
+    simp only [listV] at hs
+    rw [hs] at hl
+    obtain ⟨hj, hb, _, _⟩ := (movesWith_some specs pp x k device σL r _ j b).mp hf
+    rcases b with ⟨rest, pl, rs', by', sp', pg', kp'⟩ | _ | _ | _ | _ | _ <;> simp [Move.under] at hl
+    obtain ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ := hl
+    refine ⟨j, rest, rfl, hj, ?_⟩
+    by_cases hjk : j = k
+    · subst hjk
+      rw [if_pos rfl] at hb
+      have hE : (entries specs pp x)[j] = ⟨S, ppS, xS⟩ := by
+        rw [List.getElem?_eq_getElem hj] at hk; exact Option.some.inj hk
+      rw [hE]
+      exact walk_spec _ _ _ _ _ _ _ _ _ _ _ _ _ _ hb.symm
+    · rw [if_neg hjk] at hb
+      unfold entryMove at hb
+      split at hb
+      · exact walk_spec _ _ _ _ _ _ _ _ _ _ _ _ _ _ hb.symm
+      · cases hb
 
 end LMoves
 

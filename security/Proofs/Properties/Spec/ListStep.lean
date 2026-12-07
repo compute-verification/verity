@@ -36,15 +36,23 @@ theorem walk_runs_last (d : Device) (check : View Unit → Flock.V Unit) :
     let r := (Specs.runs specs pps xs input (.last check)).walk .verifier d sid parties () M h w
     let ms := ((entries specs pps xs).zipIdx h.size).map fun (E, j) => (j, entryMove E j M d)
     (∀ m, ahead ms = some m → r = m) ∧
-      (ahead ms = none → (w.isSome ∨ ms.any (fun (_, m) => m matches .wait _ _)) → ∃ wake senders, r = .wait wake senders)
+      (ahead ms = none → (w.isSome ∨ ms.any (fun (_, m) => m matches .wait _ _)) → ∃ wake senders, r = .wait wake senders) ∧
+      (ahead ms = none → real r = true → ∃ place result, r = .output [] place result)
   | [], _, _, _, _, sid, parties, M, h, w => by
     simp only [Specs.runs, entries, List.zipIdx_nil, List.map_nil, ahead, firstAt, List.find?_nil, Option.map_none,
       reduceCtorEq, false_implies, implies_true, List.any_nil, Bool.false_eq_true, or_false, true_and]
-    intro _ hw
-    rw [walk_last]
-    rcases w with _ | ⟨wake, senders⟩
-    · simp at hw
-    · exact ⟨wake, senders, rfl⟩
+    refine ⟨fun _ hw => ?_, fun _ hre => ?_⟩
+    · rw [walk_last]
+      rcases w with _ | ⟨wake, senders⟩
+      · simp at hw
+      · exact ⟨wake, senders, rfl⟩
+    · rw [walk_last] at hre ⊢
+      rcases w with _ | ⟨wake, senders⟩
+      · simp only [lastMove_verifier] at hre ⊢
+        split
+        · rename_i hf; rw [hf] at hre; cases hre
+        · exact ⟨_, _, rfl⟩
+      · cases hre
   | S :: rest, (pp, pps), (x, xs), _, input, sid, parties, M, h, w => by
     intro r ms
     have hr : r = (Order.run S.id (fun w _ => (input w).1) S.parties (S.order pp x)
@@ -67,17 +75,19 @@ theorem walk_runs_last (d : Device) (check : View Unit → Flock.V Unit) :
       simp only [Array.size_push] at ih
       rw [ahead_cons]
       simp only [passes, ite_true]
-      refine ⟨fun m hm => hr.trans (ih.1 m hm), fun hn _ => ?_⟩
-      obtain ⟨wake', senders', h'⟩ := ih.2 hn (.inl rfl)
-      exact ⟨wake', senders', hr.trans h'⟩
+      refine ⟨fun m hm => hr.trans (ih.1 m hm), fun hn _ => ?_, fun hn hre => ?_⟩
+      · obtain ⟨wake', senders', h'⟩ := ih.2.1 hn (.inl rfl)
+        exact ⟨wake', senders', hr.trans h'⟩
+      · rw [hr] at hre ⊢; exact ih.2.2 hn hre
     · have ih := walk_runs_last d check rest pps xs (fun w => (input w).2) sid parties (M.outside h.size)
         (h.push bit) w
       simp only [Array.size_push] at ih
       rw [ahead_cons]
       simp only [passes, ite_true]
-      refine ⟨fun m hm => hr.trans (ih.1 m hm), fun hn hw => ?_⟩
-      obtain ⟨wake', senders', h'⟩ := ih.2 hn (by simpa [List.any_cons] using hw)
-      exact ⟨wake', senders', hr.trans h'⟩
+      refine ⟨fun m hm => hr.trans (ih.1 m hm), fun hn hw => ?_, fun hn hre => ?_⟩
+      · obtain ⟨wake', senders', h'⟩ := ih.2.1 hn (by simpa [List.any_cons] using hw)
+        exact ⟨wake', senders', hr.trans h'⟩
+      · rw [hr] at hre ⊢; exact ih.2.2 hn hre
     all_goals
       rw [ahead_cons]
       simp only [passes, Bool.false_eq_true, ite_false, Option.some.injEq, reduceCtorEq, false_implies, and_true]
@@ -710,7 +720,8 @@ theorem list_move (S : Spec) (ppS : S.Params) (xS : S.Statement) (hk : (entries 
     let mL := moveAt (fun p g => build (Spec.list specs) pp p x g) device σL turnL ρ .verifier
     let mS := moveAt (fun p g => build S ppS p xS g) device σS turnS ρ .verifier
     (∀ m', ahead (movesWith specs pp x k device σL ρ mS) = some m' → mL = m') ∧
-      (ahead (movesWith specs pp x k device σL ρ mS) = none → (∃ w s, mS = .wait w s) → ∃ w s, mL = .wait w s) := by
+      (ahead (movesWith specs pp x k device σL ρ mS) = none → (∃ w s, mS = .wait w s) → ∃ w s, mL = .wait w s) ∧
+      (ahead (movesWith specs pp x k device σL ρ mS) = none → real mL = true → ∃ place result, mL = .output [] place result) := by
   intro mL mS
   have hms : ((entries specs pp x).zipIdx (0 : Nat)).map (fun (E, j) =>
       (j, entryMove E j (holdsAt device σL .verifier) (deviceAt device σL .verifier ρ))) =
@@ -732,7 +743,7 @@ theorem list_move (S : Spec) (ppS : S.Params) (xS : S.Statement) (hk : (entries 
   have h := walk_runs_last (deviceAt device σL .verifier ρ) (fun view => if view.held.accepts then pure () else throw LIST)
     specs pp x (fun input => input) (Spec.list specs).id (Spec.list specs).parties (holdsAt device σL .verifier) #[] none
   simp only [Array.size_empty, hms] at h
-  refine ⟨fun m' hm' => h.1 m' hm', fun hn hw => h.2 hn (.inr ?_)⟩
+  refine ⟨fun m' hm' => h.1 m' hm', fun hn hw => h.2.1 hn (.inr ?_), fun hn hre => h.2.2 hn hre⟩
   obtain ⟨w, s, hws⟩ := hw
   rw [List.any_eq_true]
   have hkl : k < (entries specs pp x).length := by
