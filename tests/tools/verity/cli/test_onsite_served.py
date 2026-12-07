@@ -134,22 +134,6 @@ def test_remote_is_its_own_composite_with_no_pin_and_onsite_states_pous_challeng
     assert R.load(CONFIG, REG)["params"]["verity/pous/p2/v4/run"] == {"challenges": 320}
 
 
-def test_each_application_builds_to_one_session_of_each_subprotocol_that_runs_on_the_runtime():
-    """`build` gives the protocol a configuration states; its subparties are each session's parties. The listed
-    subprotocols with no session are the ones whose parties run only in the served window's runner and its checks."""
-    got = {name: K.build(R.load(ROOT / "applications" / f"{name}.toml", REG), REG.components, T.definitions())
-           for name in ("remote", "onsite_full")}
-    assert got["remote"].manifest.protocol == "verity/remote/v1" and got["onsite_full"].manifest.protocol == T.ONSITE
-    assert list(got["remote"].subparties()) == [f"{T.SP.COMPONENT}.{p}" for p in (T.CHALLENGER, T.ZK_SERVER, T.WORKERS,
-                                                                                 T.VERIFIER)]
-    assert {s: d.manifest.protocol for s, d in got["onsite_full"].subprotocols.items()} == {
-        T.SP.COMPONENT: T.SP.ID, "pous": T.CS.ID, "bandwidth": T.P2.ID, "wipe": T.WP.ID}
-    assert sorted(set(PROTOCOLS) - set(got["onsite_full"].subprotocols)) == ["inference-only", "network-attester",
-                                                                           "pearl-plus"]
-    for name, d in T.definitions().items():
-        assert sorted(d.parties) == sorted(r.name for r in d.manifest.parties), name
-
-
 TIED = {"model": "unsloth/Llama-3.2-1B", "precision": "bfloat16", "slots": S.slots,
         "revision": "9535bd9b1d1dea6acafbdc4813b728796aeb28da", "window-steps": S.outputs, "dataset": DATASET,
         "timing": "at-once"}

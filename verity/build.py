@@ -37,8 +37,8 @@ party (``pin-protocol``), and a second pin of one party for one subprotocol (``r
 configuration holds its pins sorted by party and subprotocol, and no ``pin`` key when the file states none, so a
 configuration without pins hashes as one of a format without them would. The pins are inside what the hash covers.
 
-`build` gives the protocol a checked configuration states: its listed subprotocols' definitions (`ProtocolDef`),
-each a session of one protocol, which the runtime runs whole, or any of them alone.
+`build` gives the protocol a checked configuration states, as the runtime runs it: the list of its subprotocols, one
+spec, each party of which is the one loop (`verity.runtime.loop`).
 
 The canonical form is canonical JSON of the checked configuration (sorted keys, no whitespace, UTF-8, no float), and its
 hash is SHA-512 of that form without the transport-only fields (`TRANSPORT`: a party's address and listen port, and
@@ -55,8 +55,9 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from verity.protocol import Channel, ProtocolDef, Role, composed
+from verity.protocol import Channel, ProtocolDef, Role
 from verity.channel import Refused
+from verity.runtime import loop
 
 FORMAT = "verity/config/v0"
 #: the transport-only fields, by table: hashed out, so that they can change without changing the configuration
@@ -283,15 +284,11 @@ def composite(names: Sequence[str], components: Mapping[str, Component]) -> str:
                                f"covers only {covered}")
 
 
-def build(cfg: Mapping[str, Any], components: Mapping[str, Component],
-          definitions: Mapping[str, ProtocolDef]) -> ProtocolDef:
-    """The protocol the checked configuration ``cfg`` states, as a run takes it: under its composite's id, one session of
-    each listed subprotocol ``definitions`` defines, by the subprotocol's name, each the definition its checked
-    parameters choose (`ProtocolDef.chosen`). A listed subprotocol with no definition has no party that runs on the
-    runtime, and no session here; the definitions are handed in, as the declarations are."""
-    listed = [n for n in cfg["protocols"] if n in definitions]
-    return composed(composite(cfg["protocols"], components),
-                    {n: definitions[n].chosen(cfg["params"][components[n].id]) for n in listed})
+def build(cfg: Mapping[str, Any], components: Mapping[str, Component], host: Sequence[str]) -> ProtocolDef:
+    """The protocol the checked configuration ``cfg`` states, as a run takes it: the list of its subprotocols, the spec
+    under its composite's id that the command ``host`` hosts (`product spec`, `Core.Composites.lists`), each party of it
+    the one loop (`verity.runtime.loop.protocol`). The command is handed in, as the declarations are."""
+    return loop.protocol(loop.Hosted.of(tuple(host), composite(cfg["protocols"], components)))
 
 
 def _table(where: str, v: Any) -> dict[str, Any]:

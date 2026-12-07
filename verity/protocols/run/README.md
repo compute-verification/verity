@@ -3,8 +3,8 @@
 `run` is no protocol: it holds the verifier of a whole run, which establishes one verdict a monitoring period over
 every subprotocol an application enables, from those subprotocols' own verifiers, whose answers the Lean composite
 joins; it decides none itself. The protocol is what `build` returns from the public parameters
-(`verity.build.build`): each party's algorithm for each subprotocol they enable, which the runtime runs
-(`verity/runtime`). What else stands here is a served period's order, until each step is an algorithm on the runtime:
+(`verity.build.build`): the list of the subprotocols they enable, a spec, each party of which the runtime runs on
+the one loop (`verity/runtime`). What else stands here is a served period's order, until each step is an algorithm on the runtime:
 `verity run` takes the public parameters and the workload, holds the run's state between periods (`--state`), and runs
 each subprotocol's parties in the order its table gives.
 
