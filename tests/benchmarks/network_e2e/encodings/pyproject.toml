@@ -46,7 +46,8 @@ inputs = ["verity/lean_process.py", "verity/protocols/proof/spot/verifier/one_st
           "verity/protocols/proof/spot/prover/workload.py",
           # the registry of schemes (`run.schemes`) loads every declared scheme, the sampled proofs' among them, whose
           # declaration reads SPOT's parties, its challenger and its one-stage docket, and the configuration's types
-          "verity/build.py", "verity/party.py", "verity/protocols/proof/spot/verifier/parties.py",
+          "verity/build.py", "verity/runtime/__init__.py", "verity/runtime/loop.py", "verity/party.py",
+          "verity/protocols/proof/spot/verifier/parties.py",
           "verity/protocols/proof/spot/verifier/challenger/__init__.py",
           "verity/protocols/proof/spot/verifier/challenger/challenger.py",
           "verity/protocols/proof/spot/verifier/challenger/coins.py",

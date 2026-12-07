@@ -148,7 +148,8 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_c
           "verity/protocols/accounting/compute/pouw/scheme.py", "verity/hooks.py", "verity/protocol.py",
           # served_step.undeclared names every declared scheme with an option, so run.schemes.load imports each
           # declaration (test_pearl_c_vllm_run); Pearl+'s imports the adapters' pearl_plus_op and messages
-          "verity/build.py", "verity/party.py", "verity/release.py", "verity/protocols/experimental/dither",
+          "verity/build.py", "verity/runtime/__init__.py", "verity/runtime/loop.py", "verity/party.py", "verity/release.py",
+          "verity/protocols/experimental/dither",
           "verity/protocols/accounting/memory/poub/scheme.py", "verity/protocols/accounting/memory/poub/verifier",
           "verity/protocols/accounting/memory/pous",
           "verity/protocols/policy/__init__.py", "verity/protocols/policy/training_detection/__init__.py",
