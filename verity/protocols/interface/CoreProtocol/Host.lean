@@ -273,4 +273,11 @@ def Hosted.list (entries : List Hosted) : Hosted where
     let text ← (String.fromUTF8? bytes).elim (throw "list.input: it is not UTF-8") pure
     Hosteds.input entries (← Flock.J.asArr (← Flock.JsonParse.parse text) "list.input").toList
 
+/-- `h` on another statement (`Spec.on`), read from JSON by `statement`. -/
+def Hosted.on (h : Hosted) (id : String) {X : Type} (statement : Json → V X) (each : X → h.spec.Statement) : Hosted where
+  spec := h.spec.on id each
+  params := h.params
+  statement := statement
+  input := h.input
+
 end Core

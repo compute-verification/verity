@@ -10,6 +10,7 @@
    "imports": [
     "CoreComposition.Blobs",
     "CoreComposition.Cases",
+    "CoreComposition.List",
     "CoreComposition.Tie",
     "InferenceOnlyVerifier.Protocol",
     "PouwVerifier.Period",

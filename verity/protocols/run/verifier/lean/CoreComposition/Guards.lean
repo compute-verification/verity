@@ -1,10 +1,12 @@
 module
 
 public import CoreComposition.Cases
+public import CoreComposition.List
 public import CoreComposition.Same
 public import CoreComposition.Stubs
 public import CoreComposition.Tie
 meta import CoreComposition.Cases
+meta import CoreComposition.List
 meta import CoreComposition.Same
 meta import CoreComposition.Stubs
 meta import CoreComposition.Tie
@@ -14,7 +16,9 @@ The `#guard`s that pin the composition's verdict rule on a product of two stubs,
 k = 2): every pair of the subprotocols' verdicts, any rejection rejecting the whole; a commitment that doesn't bind their digests; and
 every way the cases can fail to fit the composition. Then three stubs `a`, `b` and `c` of which `a` and `c` must commit
 to one record (`same`): a pair that didn't refused whatever the subprotocols answer. Then the same three with `a` and `b`
-also on one store (`tiedSame`): two stores refused unless `same` rejects already.
+also on one store (`tiedSame`): two stores refused unless `same` rejects already. Then the same three as a spec
+(`list`), whose statement states the record and the store once: the honest run on the same cases, and each
+subprotocol's refusal of a case that names another value.
 -/
 
 @[expose] public section
@@ -149,5 +153,56 @@ private def answerT (xs : List Stubbed) (c : ByteArray := commitmentOf tiedToy x
 -- a commitment that doesn't decode rejects as its subprotocol
 #guard (answerT [accepts "a", { accepts "b" with root := ByteArray.empty }, accepts "c"]).reason ==
   some "b reject: commitment: a root is 32 bytes, not 0"
+
+open Lean (Json)
+open Flock (V)
+
+private def listToy : Hosted :=
+  list "verity/toy/v3" ["a", "c"] [⟨"store", [reads "a", reads "b"]⟩] [Stub.stub "a", Stub.stub "b", Stub.stub "c"]
+
+private def root (b : Nat) : ByteArray := ⟨(List.replicate 32 b.toUInt8).toArray⟩
+
+private def published (x : Stubbed) : Json :=
+  Protocol.outputs ((Stub.stub x.id).answer (stubParams x).toUTF8 x.root (stubEvidence x).toUTF8)
+
+private def given (x : Stubbed) : String :=
+  "{\"commitment\":\"" ++ Flock.hexOf x.root ++ "\",\"evidence\":\"" ++ Flock.hexOf (stubEvidence x).toUTF8 ++ "\"}"
+
+/-- The refusals of `listToy`'s honest run on the cases `xs`, each with its run, on the statement that states
+`values` and, for each stub, what `outputs` gives of it; none where the verifier accepts. -/
+private def refusals (xs : List Stubbed) (values : List (String × ByteArray) := [("record", root 7), ("store", root 7)])
+    (outputs : Stubbed → Json := published) : List (List Nat × String) :=
+  let run : V Json := do
+    let params ← xs.mapM fun x => Flock.JsonParse.parse (stubParams x)
+    let inputs := "[" ++ ",".intercalate (xs.map fun x => "\"" ++ Flock.hexOf (given x).toUTF8 ++ "\"") ++ "]"
+    listToy.honest <| Json.mkObj [("params", .arr params.toArray),
+      ("statement", Json.mkObj [("outputs", Json.mkObj (xs.map fun x => (x.id, outputs x))),
+        ("values", Json.mkObj (values.map fun (what, value) => (what, Flock.hexOf value)))]),
+      ("given", Flock.hexOf inputs.toUTF8), ("coins", (0 : Nat)), ("fuel", (64 : Nat))]
+  match run with
+  | .error why => [([], why)]
+  | .ok answer =>
+    let listed := ((answer.getObjVal? "refusals").toOption.bind fun r => (r.getArr?).toOption).getD #[]
+    let all := listed.toList.map fun r =>
+      (((r.getObjValAs? (List Nat) "run").toOption).getD [], ((r.getObjValAs? String "reason").toOption).getD "")
+    if (answer.getObjValAs? Bool "bit").toOption == some true then all else if all.isEmpty then [([], "no bit")] else all
+
+#guard listToy.spec.id == "verity/toy/v3" && listToy.spec.parties == [.verifier, .prover]
+-- the three on one record and one store, each publishing what the statement states: accepted
+#guard refusals [accepts "a", accepts "b", accepts "c"] == []
+-- `b` on another store, `c` on another record: its own last round refuses, and so the list's
+#guard refusals [accepts "a", stray (accepts "b"), accepts "c"] == [([1], STRAY "store" "b"), ([], LIST)]
+#guard refusals [accepts "a", accepts "b", stray (accepts "c")] == [([2], STRAY "record" "c"), ([], LIST)]
+-- a statement that states another store: both that name the store refuse
+#guard refusals [accepts "a", accepts "b", accepts "c"] [("record", root 7), ("store", root 9)]
+  == [([0], STRAY "store" "a"), ([1], STRAY "store" "b"), ([], LIST)]
+#guard refusals [accepts "a", accepts "b", accepts "c"] [("record", root 7)]
+  == [([0], UNSTATED "store"), ([1], UNSTATED "store"), ([], LIST)]
+-- an undecided subprotocol is no accept, and one that publishes another thing than the statement's is refused
+#guard match refusals [accepts "a", undecided "b", accepts "c"] with
+  | [([1], why), ([], last)] => why.startsWith "b: undecided: " && last == LIST
+  | _ => false
+#guard refusals [accepts "a", accepts "b", accepts "c"] (outputs := fun _ => .null)
+  == [([0], s!"a: {Protocol.OUTPUTS}"), ([1], s!"b: {Protocol.OUTPUTS}"), ([2], s!"c: {Protocol.OUTPUTS}"), ([], LIST)]
 
 end Core.Composition.Guards

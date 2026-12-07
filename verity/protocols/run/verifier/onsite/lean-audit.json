@@ -11,6 +11,7 @@
    "imports": [
     "CoreComposition.Blobs",
     "CoreComposition.Cases",
+    "CoreComposition.List",
     "CoreComposition.Tie",
     "CoreRemote",
     "MemoryAttester.WipeCount",

@@ -44,6 +44,7 @@ module
 
 public import CoreComposition.Blobs
 public import CoreComposition.Cases
+public import CoreComposition.List
 public import CoreComposition.Tie
 public import CoreRemote
 public import MemoryAttester.WipeCount
@@ -59,6 +60,7 @@ public import Spot.OneStageZk
 public import VStarRecursive.Sampled
 meta import CoreComposition.Blobs
 meta import CoreComposition.Cases
+meta import CoreComposition.List
 meta import CoreComposition.Tie
 meta import CoreRemote
 meta import MemoryAttester.WipeCount
@@ -104,6 +106,15 @@ to (`Core.Remote.V1.executionPhase`). -/
 def ties : List Tie := [store, Core.Remote.V1.run, Core.Remote.V1.executionPhase]
 
 def protocol : BlobProtocol := tiedSameB "verity/onsite/v1" tied ties components
+
+/-- **Onsite as a spec** (`Composition.list`): one run of each subprotocol's spec, on one statement, which states
+the record, the window and the store once. -/
+def list : Hosted := Composition.list "verity/onsite/v1" tied ties components
+
+#guard list.spec.id == protocol.id && list.spec.parties == [.verifier, .prover]
+-- the values each subprotocol's statement names, in the subprotocols' order: the network period's and the wipe's none
+#guard components.map (fun P => (readers tied ties P.toProtocol).map (·.1)) ==
+  [[], ["record", "record", "window"], ["store"], ["record", "window"], ["store"], ["record"], []]
 
 /-- A case its subprotocol's own `answer` refuses: empty parameters, commitment and evidence. -/
 private def refused (P : BlobProtocol) : Case :=

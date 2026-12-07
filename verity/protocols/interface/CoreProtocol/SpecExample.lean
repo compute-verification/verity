@@ -304,6 +304,16 @@ def threeRun (held : ByteArray) : Run :=
 #guard refusals (threeRun altered) == [([1], .verifier, AUDIT_ANSWER), ([], .verifier, LIST)]
 #guard ((Spec.list []).honest () () (Party.given ()) counting 4).bit
 
+/-- Two specs on one value: the list's statement holds it once, and each entry's statement is built from it. -/
+def tied : Spec := (Spec.list [echo, opened]).on "example/tied" fun (values : ByteArray) => (values, values, ())
+
+def tiedRun (first second : ByteArray) : Run := tied.honest ((), (), ()) v (Party.given (first, second, ())) counting 64
+
+#guard tied.id == "example/tied" && tied.parties == [.verifier, .prover]
+#guard (tiedRun v v).bit
+#guard refusals (tiedRun v c) == [([1], .verifier, OPENED), ([], .verifier, LIST)]
+#guard refusals (tiedRun c v) == [([0], .verifier, ECHO_VALUES), ([], .verifier, LIST)]
+
 /-- A device for the guards: after `i` messages its fresh bytes are `i`, `i + 1` and so on, and its clock reads `i`. -/
 def rising : Party → Nat → Device := fun _ i =>
   { randomness := fun n => some ⟨(Array.range n).map fun k => (i + k).toUInt8⟩, now := i }

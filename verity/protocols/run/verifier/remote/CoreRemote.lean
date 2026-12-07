@@ -52,6 +52,7 @@ module
 
 public import CoreComposition.Blobs
 public import CoreComposition.Cases
+public import CoreComposition.List
 public import CoreComposition.Tie
 public import InferenceOnlyVerifier.Protocol
 public import PouwVerifier.Period
@@ -61,6 +62,7 @@ public import Spot.OneStageZk
 public import VStarRecursive.Sampled
 meta import CoreComposition.Blobs
 meta import CoreComposition.Cases
+meta import CoreComposition.List
 meta import CoreComposition.Tie
 meta import InferenceOnlyVerifier.Protocol
 meta import PouwVerifier.Period
@@ -485,6 +487,16 @@ def executionPhase : Tie :=
 def ties : List Tie := [run, executionPhase]
 
 def protocol : BlobProtocol := tiedSameB "verity/remote/v1" tied ties components
+
+/-- **Remote as a spec** (`Composition.list`): one run of each subprotocol's spec, on one statement, which states
+the record and the window once. -/
+def list : Hosted := Composition.list "verity/remote/v1" tied ties components
+
+#guard list.spec.id == protocol.id && list.spec.parties == [.verifier, .prover]
+-- the values each subprotocol's statement names: the policy's the record (its commitment and Pearl+'s run) and the
+-- window, Pearl+'s both, SPOT's the record
+#guard components.map (fun P => (readers tied ties P.toProtocol).map (·.1)) ==
+  [["record", "record", "window"], ["record", "window"], ["record"]]
 
 private def answerV1 (xs : List Case) : Answer := Cases.answerCases (protocol.on #[]) xs ⟨(List.replicate 64 0).toArray⟩
 

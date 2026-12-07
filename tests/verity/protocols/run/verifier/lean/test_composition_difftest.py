@@ -987,7 +987,9 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
     compiled check accepts as its Python does; and a Pearl+ run whose commitment names R and W, as remote's `run` and
     `window` ties need, with params Pearl+ refuses (no digest). Remote rejects, naming Pearl+ and SPOT and not the
     policy; dropping the policy names it missing, and a policy whose α is far too small rejects in its check and in
-    remote, which names it.
+    remote, which names it. Remote's list (`remote-v1 spec`, `Core.Remote.V1.list`) on the same window: the policy's
+    run is accepted on the statement's record and window, Pearl+'s and SPOT's are rejected, and on a statement that
+    states another record the policy's run is rejected too.
 
     Remote never accepts on the CPU, and needn't here: the accept path is the served record's (the compiled composite
     on a served run, `served_verdicts.py record --composite`). SPOT accepts only a session `verity verify proof`
@@ -1006,6 +1008,7 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
     rc, got = _checked(inference_only, tmp_path, "policy", _bare(policy), [])
     want = R.INFERENCE_ONLY.answer(_bare(policy))
     assert (rc, got) == (0, want) and got["verdict"] == R.ACCEPT, (rc, got, want)
+    published = {"profile": want["profile"], "public": want["public"]}
 
     run = canonical({"manifests": [{}], "record": record.hex(),
                      "window": {"dropped": [], "record": w, "rounds": None}}).encode()
@@ -1035,6 +1038,23 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
         assert (rc, want["verdict"]) == (1, R.REJECT) and _but_reason(got) == _but_reason(want), (name, rc, got, want)
         assert all(n in got["reason"] for n in named), (name, got["reason"])
         assert name == "weak-policy" or f"{R.INFERENCE_ONLY.id} reject" not in got["reason"], (name, got["reason"])
+
+    entries = [policy, pearl, audit]
+    given = [json.dumps({"commitment": c["root"].hex(), "evidence": c["evidence"].hex(),
+                         "blobs": [b.hex() for b in BLOBS]}).encode().hex() for c in entries]
+
+    def refused(stated: bytes) -> dict[tuple[int, ...], str]:
+        ask = {"ask": "honest", "spec": R.REMOTE_V1.id, "params": [c["params"] for c in entries],
+               "statement": {"outputs": {R.INFERENCE_ONLY.id: published},
+                             "values": {"record": stated.hex(), "window": DD.digest(w)}},
+               "given": json.dumps(given).encode().hex(), "coins": 0, "fuel": 64}
+        out = subprocess.run([v1, "spec", "serve"], input=json.dumps(ask) + "\n", capture_output=True, text=True, check=True)
+        answer = json.loads(out.stdout)
+        assert answer["bit"] is False, answer
+        return {tuple(r["run"]): r["reason"] for r in answer["refusals"]}
+
+    assert sorted(refused(record)) == [(), (1,), (2,)], refused(record)
+    assert refused(bytes(64))[(0,)] == f"record: {R.INFERENCE_ONLY.id}'s case names another value than the statement's"
 
 
 @pytest.mark.slow

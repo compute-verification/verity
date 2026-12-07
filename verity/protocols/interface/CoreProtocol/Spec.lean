@@ -170,6 +170,11 @@ def Spec.run (S : Spec) (pp : S.Params) (x : S.Statement) {W : Type} (input : W 
     Order W :=
   .run S.id input S.parties (S.order pp x) next
 
+/-- **`S` on another statement**, under the id `id`: its order at `x` is `S`'s at the statement `each` gives of `x`.
+Where the specs that `S` imports state one value, `S` on the statement that holds the value once states it for each. -/
+def Spec.on (S : Spec) (id : String) {X : Type} (each : X → S.Statement) : Spec :=
+  { S with id, Statement := X, order := fun pp x => S.order pp (each x) }
+
 namespace Specs
 
 /-- The parameters of a list of specs: each entry's own. -/

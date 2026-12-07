@@ -174,7 +174,8 @@ A spec (`Core.Spec`) is one run of a protocol: its parties and its rounds in ord
 message (`Core.Message`): its sender, its receivers, its size, the coins it takes, its times, and the function of
 what its sender holds that computes it, which may abort. The last round is the verifier's, and its message is the
 run's bit. A spec imports another by a run of it in its own order (`Order.run`, `Spec.run`); a list of specs is the
-spec that runs each in turn (`Spec.list`).
+spec that runs each in turn (`Spec.list`). A spec on another statement (`Spec.on`) runs at the statement a function
+gives of its own, so a list whose entries state one value holds that value once.
 
 `build S pp p x given` is party `p`'s algorithm for the spec `S` at public parameters `pp`: one loop
 (`Order.walk`), the same for every party and every spec. Given the messages its device has received and sent, each
@@ -213,7 +214,9 @@ check (`Protocol.checked`): the prover sends the commitment, then the evidence, 
 (`BlobProtocol.spec`, the blobs one message), and the verifier's bit is 1 where `P.answer` accepts them under the run's
 parameters and publishes the run's statement (`Protocol.outputs`: its public outputs and its profile). A refusal is the
 answer's reason, and undecided is no accept. It holds no round that makes the evidence: the rounds of a protocol whose
-evidence comes from an attester are its own spec's to state.
+evidence comes from an attester are its own spec's to state. `Protocol.stated` is the same rounds on any statement
+type, its last round a function of the parameters, the statement, the commitment, the evidence and the blobs: a
+composition's list states each subprotocol's tied values with it (`Core.Composition.entry`).
 
 Where the check reads live coins (`Core.Live`), `P.liveSpec` puts them in the order (`Protocol.live`): the prover sends
 the commitment, the verifier then flips the coins and sends them, the prover's device answers them with the evidence

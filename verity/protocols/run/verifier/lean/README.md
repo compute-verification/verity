@@ -23,6 +23,18 @@ The rule and the formats are written once, over any list of subprotocols, and th
 differ in their id and subprotocols. Each composite's executable is the core CLI (`onsite id | check | serve`,
 `remote id | check | serve`), and its `serve` is what the difftest drives.
 
+**A composition as a spec (`List.lean`).** `Composition.list id ss ties components` is the list of the subprotocols'
+specs on one statement (`Core.Spec.list`, `Core.Spec.on`): one run of each subprotocol's spec, and then the verifier's
+bit, 1 where every run was accepted, so an undecided subprotocol is no accept. A tie is no check of the list's. The
+list's statement (`Statement`) holds the record of `ss` (`RECORD`) and each tie's value once, by name, with what each
+subprotocol's check publishes; each subprotocol's statement is built from it; and that subprotocol's last round
+(`entry`) accepts where its check accepts and publishes its outputs and its own case names the statement's values
+(`named`; a case that names another is a `STRAY`). The composition's commitment, the binding of the digests, is no
+message of the list: each subprotocol's commitment is the first message of its own run. `Core.Remote.V1.list` and
+`Core.Onsite.list` are the two, read off the `tied`, `ties` and `components` the protocols read, and `remote-v1 spec`
+and `onsite spec` host them (`ids`, `serve`). Onsite's counted composite has no list, and a list holds one run of
+each subprotocol: no registration read once at its head, and no loop over a monitoring period's epochs.
+
 These are the only composites a verifier runs. `product IDS id | check | serve` (`verity/protocols/run/verifier/onsite/CoreComposites.lean`,
 `Core.Composites.ofIds`), which `verity run`'s verifier runs over a configuration's subprotocols, is each composite's
 CLI for its subprotocols, in any order, and refuses every other set, since protocol soundness covers only onsite and
