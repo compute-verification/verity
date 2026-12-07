@@ -1527,6 +1527,76 @@ theorem rel_next_same (q : Party) (mv : Move) (hq : q = .verifier ∨ q = .prove
             exact lookup_agree_cons h.replay.kept _ q' id hq'
         all_goals exact h.replay.kept q' id hq'
 
+/-- **The simulation goes on where the entry's step is its own** (the prover's message to no one, or a wait) and the
+list's makes no move inside entry `k`, the one the rebuilt list's step makes. -/
+theorem rel_next_out (RS RL : Run) (c : ByteArray)
+    (hJ : (plan specs pp x k device P σL).kind = .junk ∨ RS.log = σS.run.log)
+    (hS : (∃ e : Entry, RS.log = σS.run.log.push e ∧ e.sender = .prover ∧ e.receivers = [] ∧
+        RS.waits = σS.run.waits ∧ RS.kept = σS.run.kept) ∨
+      (RS.log = σS.run.log ∧ RS.waits = σS.run.waits + 1 ∧ RS.kept = σS.run.kept))
+    (hRL : step (sendAt device σL (plan specs pp x k device P σL).turn) (plan specs pp x k device P σL).turn.first
+      [(.verifier, verifierMove specs pp x k device σL (rF (plan specs pp x k device P σL) c) (.wait none [])),
+        (.prover, (plan specs pp x k device P σL).turn.move)] σL.run = .inr RL)
+    (hout : RL.log.size + RL.waits = σL.run.log.size + σL.run.waits + 1 ∧ Log.inside RL.log k = Log.inside σL.run.log k ∧
+      ∀ id, Uses S ppS xS id → lookup RL.kept .verifier id = lookup σL.run.kept .verifier id) :
+    Rel specs pp x k (Uses S ppS xS) device P
+      (nextOf device σL (plan specs pp x k device P σL).turn RL
+        (back c (plan specs pp x k device P σL).need (plan specs pp x k device P σL).turn.flip))
+      (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c) := by
+  have hc := h.count
+  obtain ⟨hcL, hinL, hkL⟩ := hout
+  have hsS : shared RS.log = shared σS.run.log ∧ RS.log.size + RS.waits = σS.run.log.size + σS.run.waits + 1 ∧
+      RS.kept = σS.run.kept := by
+    rcases hS with ⟨e, h1, h2, h3, h4, h5⟩ | ⟨h1, h2, h3⟩
+    · exact ⟨by rw [h1, shared_push_hidden _ _ h2 h3], by simp [h1, h4]; omega, h5⟩
+    · exact ⟨by rw [h1], by simp [h1, h2]; omega, h3⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · simp only [nextOf]
+    rw [hsS.1, hinL, h.shared]
+  · simp only [nextOf]
+    omega
+  · intro id hu
+    simp only [nextOf]
+    rw [hsS.2.2, hkL id hu]
+    exact h.kept id hu
+  · intro t
+    simp only [nextOf, turnOf]
+    rw [hc]
+    split
+    · rfl
+    · exact h.arrival t
+  · show Agree k (Uses S ppS xS) (replay specs pp x k device P
+      (seenAt device (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c) :: seenAt device σS :: σS.seen)) _
+    rw [replay_cons, plan_agree specs pp x k device P h.replay hdisj]
+    have hran : ¬ ((seenAt device (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c)).messages =
+        (seenAt device σS).messages + 1 ∧ (plan specs pp x k device P σL).kind ≠ .junk) := by
+      rintro ⟨hm, hk⟩
+      rcases hJ with hJ | hJ
+      · exact hk hJ
+      · simp [seenAt, nextOf, hJ] at hm
+    have hsend := sendAt_count device (replay specs pp x k device P (seenAt device σS :: σS.seen)) σL
+      (by rw [forall₂_size h.replay.log, h.replay.waits]) (plan specs pp x k device P σL).turn
+    have hvm := verifierMove_agree specs pp x k device h.replay hdisj (rF (plan specs pp x k device P σL) c)
+      (.wait none [])
+    obtain ⟨R', hR', hl, hw, hk⟩ := step_agree h.replay.log h.replay.waits h.replay.kept hRL
+    have hrun : (advance specs pp x k device (replay specs pp x k device P (seenAt device σS :: σS.seen))
+        (plan specs pp x k device P σL) (seenAt device σS)
+        (seenAt device (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c))).run = R' := by
+      rw [advance_run_list specs pp x k device _ _ _ _ hran]
+      have : listStep specs pp x k device (replay specs pp x k device P (seenAt device σS :: σS.seen))
+          (plan specs pp x k device P σL).turn
+          (rF (plan specs pp x k device P σL)
+            (seenAt device (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c)).coins) = .inr R' := by
+        simp only [listStep]
+        rw [show (seenAt device (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c)).coins = c from rfl,
+          hvm, hsend]
+        exact hR'
+      rw [this]
+    refine agree_next specs pp x k device h.replay _ _ _ RL ?_ ?_ ?_
+    · rw [hrun]; exact hl
+    · rw [hrun]; exact hw
+    · rw [hrun]; exact hk
+
 end RelNext
 
 end Core.Spec.ListSim
