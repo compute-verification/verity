@@ -47,9 +47,9 @@ def label (key : ByteArray) (i : Nat) : ByteArray := Sha512.hash (LABEL_TAG ++ k
 def fill (key : ByteArray) (n : Nat) : ByteArray := (List.range n).foldl (fun out i => out ++ label key i) .empty
 
 /-- Coin `j` of `streamed_wipe.sample_indices(coin, server, session, n, k)`, uniform in `[0, n)`. -/
-def coinIndex (coin server session : ByteArray) (n j : Nat) : V Nat := do
-  if coin.isEmpty || n == 0 then throw "a wipe's coins take a nonempty secret and at least one label"
-  let k := FlockSoundness.Randomness.derive coin COIN_DOMAIN
+def coinIndex (secret server session : ByteArray) (n j : Nat) : V Nat := do
+  if secret.isEmpty || n == 0 then throw "a wipe's coins take a nonempty secret and at least one label"
+  let k := FlockSoundness.Randomness.derive secret COIN_DOMAIN
     [("server", .bytes server), ("session", .bytes session), ("n", .int n)]
   match FlockSoundness.Randomness.uniform k n [.int j] DRAW_BYTES with
   | some i => pure i
