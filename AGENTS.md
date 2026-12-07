@@ -36,7 +36,7 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
     `spot_flock/verifier/lean/` is SPOT[Flock], the argument SPOT builds over Flock: what stands on the two lists
     for the proofs, with the recursive audit. The inference-only policy's verifier (`inference_only/verifier/lean/`),
     `spot_flock/`, `remote/` and `onsite/` are Lean only; the policy's Python is its
-    manifest alone (`inference_only/verifier/parties.py`: the verifier, no channel). Code the move brought from `benchmarks/`, which the listing below
+    manifest (`inference_only/verifier/parties.py`: the verifier, no channel), `scheme.py` and its Lean's scripts. Code the move brought from `benchmarks/`, which the listing below
     keeps apart from `verity`'s places (a distribution of its own each, `poub/verifier/poub_session/` a place of its
     own): `pouw/prover/clear/`, `pouw/verifier/receipts/`, `poub/attester/live_verifier/`, `poub/verifier/poub_session/`
     and `run/verifier/live_challenger/`.
@@ -52,9 +52,10 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
   - `verity/commitments/`: the commitment schemes, with `crypto`, `randomness` (the one challenge derivation), `lms`
     and `identity` (Lean), `attest` (an auditor's device's signed period roots) and `periods` (what an adapter hands
     the prover for each epoch).
-  - Six files directly under `verity/`, the shared interface (`party.py`, `channel.py`, `device.py`, `protocol.py`,
-    `build.py` and `errors.py`), and `verity/runtime/`, the one runtime. `verity_config`, its own distribution, is
-    `tools/config/`.
+  - Files directly under `verity/`: the shared interface (`party.py`, `channel.py`, `device.py`, `protocol.py`,
+    `build.py` and `errors.py`), served events (`hooks.py`), a Lean verifier's launch (`lean_process.py`), a
+    free port (`ports.py`) and a network attester's release formats (`release.py`); and `verity/runtime/`, the
+    runtime. `verity_config`, its own distribution, is `tools/config/`.
   - `tools/difftest/`: the differential tests that hold the Python to each Lean (`verity_difftest`).
 - `calibration/`: the cards, the probes and the measurements that choose parameters. `calibration/hardware/` is the
   data sheets, and data only: `cards/` (one TOML data sheet per GPU, host or server model, or time
@@ -113,7 +114,7 @@ protocol or adapter imports it; `circuits/` imports nothing and `commitments/` o
 `security/` or the hardware data; inside `verity/protocols/`, flock is at the bottom, spot and recursion on it,
 spot_flock and the audits on those, and run on top; no protocol imports a configuration.
 
-`verity` is the one command: `verity check [tests|lean|circuits]`, `verity bench|run NAME`, `verity verify proof ARGS`,
+`verity` is the one command: `verity check [tests|lean|circuits]`, `verity bench NAME`, `verity run CONFIG`, `verity verify proof ARGS`,
 `verity --help`.
 
 ~~~text
@@ -130,7 +131,7 @@ The rules in force, each stated as itself; the friction skill has the standing r
 
 - **A protocol is written once, as a spec, and one loop runs every party.** A spec (`Core.Spec`) is one run: its parties
   and its rounds in order, each round one message, the last the verifier's: the run's bit. A spec may import specs and
-  hold runs of them, as SPOT, the ZK layer, the recursion layer and a period's list do; none is on top and nothing
+  hold runs of them, as SPOT, the recursion layer and a list do; none is on top and nothing
   orchestrates. `build` gives each party its algorithm, the one loop over the order (`Core.Order.walk`), the prover's
   too. A message is a Lean function of what its sender holds, or a function of its device that the spec names; an abort
   ends the run rejected. The parties are the prover, the verifier and the attesters; a layer above the spec splits one
@@ -157,9 +158,8 @@ The rules in force, each stated as itself; the friction skill has the standing r
   with useful work. An author supplies the workload, the design and δ; an accept reports ε at δ. The other protocols
   stand on the same C and commitment: PoUW credits blocks of C, the exfiltration, infiltration and inference-only limits
   are corollaries of SPOT's guarantee computed from C's description, the memory and network audits tie C's registered
-  inputs and external gates to the machine, and the one verdict reads every subprotocol's. Where `main` differs (an
-  optional wiring check between blocks, one-stage and two-stage forms side by side with no two-level audit accepted in Lean,
-  guarantees proved on their own) is ARCHITECTURE.md's section 7.
+  inputs and external gates to the machine, and the one verdict reads every subprotocol's. Where `main` differs:
+  ARCHITECTURE.md's section 7.
 - **Circuits and values.** A circuit holds only gates. Everything a program or a request brings, every intermediate and
   every output, is a value, touched only inside a zero-knowledge proof. Only the values on wires that cross a block
   boundary are committed, each under a hiding leaf; the values inside a block never are. Each such wire is to have one

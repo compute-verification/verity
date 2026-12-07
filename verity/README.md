@@ -34,10 +34,12 @@ query_ast.evaluate(program, "//GemmCoordinate")   # its 8 output coordinates, ea
 | `circuits/base/`, `circuits/lean/`, `commitments/lean/` | The three base Lean packages: bytes, hashes and parsing; the circuit format; frame-v3 and the sampling of proof blocks. Flock's verifier and every package that requires it load them, and they require nothing above them. |
 | [`runtime/`](runtime/README.md) | Runs a protocol's parties over channels and keeps each party's log of the run. It knows no protocol. |
 | `party.py`, `channel.py`, `protocol.py`, `errors.py` | An algorithm (a next-message machine, what a subparty runs), what its messages declare, what a protocol is (its parties and messages) with the placement check, and the shared exception classes. |
+| `hooks.py` | The events a served workload emits to the schemes, each holding handles, never bytes, and the requests a scheme files before the workload runs. |
+| `release.py` | The formats of a network attester's release of a request: its headers and its watermark. |
 | `ports.py` | A loopback port the OS has free now (`free_port`), for a local session or server. |
 | `lean_process.py` | How a compiled Lean verifier whose answer can become a verdict is started (`LEAN_ABORT_ON_PANIC` set) and read (a panic line on its error stream refuses the answer, whatever the exit status). |
 | `device.py` | The registered hardware (the Site) and the readers of the data sheets in [`calibration/hardware/`](../calibration/hardware/README.md). The site log it is folded from and the check each entry passes are registration's (`protocols/registration/verifier/site_log.py`). |
-| `build.py` | The configuration a run starts from (`verity run CONFIG`), and `build`, from it to its protocol: one session of each subprotocol it enables. |
+| `build.py` | The configuration a run starts from (`verity run CONFIG`), and `build`, from it to the list of the subprotocols it enables, as one spec on the runtime's loop. |
 
 The three layers, with registration and the whole run's verifier beside them; no protocol is on top:
 
@@ -47,9 +49,9 @@ The three layers, with registration and the whole run's verifier beside them; no
 | Registration | `protocols/registration/` | [The registration log and its check](protocols/registration/README.md), run once, before any challenge |
 | Accounting layer | `protocols/accounting/` | [`compute/pouw/`](protocols/accounting/compute/pouw/verifier/README.md), [`memory/pous/`](protocols/accounting/memory/pous/README.md) and [`memory/poub/`](protocols/accounting/memory/poub/README.md), [`network/`](protocols/accounting/network/verifier/README.md) (the network attester) |
 | Policy layer | `protocols/policy/` | [`training_detection/inference_only/`](protocols/policy/training_detection/inference_only/README.md), whose verifier is Lean only (`verifier/lean/`) |
-| The whole run's verifier | `protocols/run/` | The Lean that makes every enabled subprotocol's verdict one (`verifier/lean/`), with [`remote`](protocols/run/verifier/remote/README.md) and `onsite`, each a list of subprotocols on one registration; `period.py` still writes a served period's order; `verifier/live_challenger/` is the auditor host's challenger service |
+| The whole run's verifier | `protocols/run/` | The Lean that makes every enabled subprotocol's verdict one (`verifier/lean/`), with [`remote`](protocols/run/verifier/remote/README.md) and `onsite`, each a list of subprotocols on one registration (`Core.Remote.V1.list`, `Core.Onsite.list`); `period.py` still writes a served period's order; `verifier/live_challenger/` is the auditor host's challenger service |
 | Being tried | `protocols/experimental/` | `dither/`, [`pearl_c4/`](protocols/experimental/pearl_c4/README.md) |
-| Shared | [`protocols/interface/`](protocols/interface/README.md) | The Lean interface each protocol's verifier implements |
+| Shared | [`protocols/interface/`](protocols/interface/README.md) | The spec format (`Core.Spec`) and `build`, the one loop, in Lean, beside the interface each protocol's check implements |
 
 Nine directories here are distributions of their own, each with its own import root (`tests/import_order.toml`'s
 `[[distribution]]`), all under `protocols/`: `proof/flock/`, `run/verifier/live_challenger/`, and under
