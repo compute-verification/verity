@@ -434,4 +434,189 @@ theorem firstAt_below' (σ : State) (hb : below specs pp x k device σ = true) (
 
 end Moves
 
+/-- A turn whose fields no lemma reads. -/
+def noTurn : Turn := ⟨.done none, false, 0, fun _ => 0, fun _ => .empty, fun _ _ b => pure b⟩
+
+theorem high_under (k j : Nat) (b : Move) (hj : k < j) : High k (b.under j) := by
+  intro i rest h
+  cases b <;> simp_all [Move.under, Move.position]
+
+theorem high_wait (k : Nat) (w : Option Nat) (s : List Party) : High k (.wait w s) := by
+  intro i rest h; simp [Move.position] at h
+
+theorem not_inEntry_of_high {k : Nat} {a : Move} (h : High k a) : inEntry k a = false := by
+  by_contra hc
+  obtain ⟨r, hr⟩ := position_inEntry a k (by simpa using hc)
+  exact absurd (h k r hr) (Nat.lt_irrefl k)
+
+section LMoves
+
+variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+  (device : Party → Nat → Device)
+
+/-- The list verifier's move at `σ` with the randomness `r`. -/
+abbrev listV (σ : State) (r : Nat → Option ByteArray) : Move :=
+  build (Spec.list specs) pp .verifier x () (holdsAt device σ .verifier) (deviceAt device σ .verifier r)
+
+/-- Entry `k`'s verifier's move at `σ` in the entry's game with the randomness `r`. -/
+abbrev entryV (S : Spec) (ppS : S.Params) (xS : S.Statement) (σ : State) (r : Nat → Option ByteArray) : Move :=
+  build S ppS .verifier xS () (holdsAt device σ .verifier) (deviceAt device σ .verifier r)
+
+theorem entryV_passes (S : Spec) (ppS : S.Params) (xS : S.Statement) (σ : State) (r : Nat → Option ByteArray)
+    (h : passes (entryV device S ppS xS σ fun _ => none) = true) :
+    entryV device S ppS xS σ r = entryV device S ppS xS σ fun _ => none := by
+  exact build_passes _ _ _ _ (deviceAt device σ .verifier fun _ => none) r h
+
+theorem entryV_rand (S : Spec) (ppS : S.Params) (xS : S.Statement) (σ : State) (r : Nat → Option ByteArray)
+    (h : ∀ n, entryV device S ppS xS σ (fun _ => none) ≠ .flip n) :
+    entryV device S ppS xS σ r = entryV device S ppS xS σ fun _ => none := by
+  exact build_rand _ _ _ _ (deviceAt device σ .verifier fun _ => none) r h
+
+theorem entryV_flip (S : Spec) (ppS : S.Params) (xS : S.Statement) (σ : State) (r : Nat → Option ByteArray) (n : Nat)
+    (h : entryV device S ppS xS σ (fun _ => none) = .flip n) (hr : (r n).isSome) :
+    real (entryV device S ppS xS σ r) = true := by
+  exact build_flip _ _ _ _ (deviceAt device σ .verifier fun _ => none) r n h hr
+
+theorem passes_of_not_real {a : Move} (h : real a = false) (hf : ∀ n, a ≠ .flip n) : passes a = true := by
+  rcases a with _ | _ | _ | n | _ | _ <;> simp_all [real, passes]
+
+variable {specs pp x k device} (S : Spec) (ppS : S.Params) (xS : S.Statement)
+  (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hv : S.parties.contains .verifier = true)
+  {P : Prover} {σL σS : State} (h : Rel specs pp x k (Uses S ppS xS) device P σL σS)
+include hk hv h
+
+omit hv h in
+theorem k_lt : k < (entries specs pp x).length := by
+  by_contra hc
+  rw [List.getElem?_eq_none (by omega)] at hk
+  cases hk
+
+omit hk hv h in
+/-- Entry `k`'s verifier's move with randomness that has the bytes it flips is not a flip. -/
+theorem entryV_not_flip (r : Nat → Option ByteArray)
+    (hr : ∀ n, entryV device S ppS xS σS (fun _ => none) = .flip n → (r n).isSome) :
+    ∀ n, entryV device S ppS xS σS r ≠ .flip n := by
+  intro n hn
+  by_cases hf : ∃ m, entryV device S ppS xS σS (fun _ => none) = .flip m
+  · obtain ⟨m, hm⟩ := hf
+    have := entryV_flip device S ppS xS σS r m hm (hr m hm)
+    rw [hn] at this; cases this
+  · push_neg at hf
+    rw [entryV_rand device S ppS xS σS r hf] at hn
+    exact hf n hn
+
+/-- **Where the list verifier moves in no entry before `k`**, its move is entry `k`'s verifier's where that one is
+real, and else one after `k` or none. -/
+theorem listV_high (hb : below specs pp x k device σL = false)
+    (hnd : ∀ b, entryV device S ppS xS σS (fun _ => none) ≠ .done b) (r : Nat → Option ByteArray)
+    (hr : ∀ n, entryV device S ppS xS σS (fun _ => none) = .flip n → (r n).isSome) :
+    (real (entryV device S ppS xS σS r) = true ∧ listV specs pp x device σL r = (entryV device S ppS xS σS r).under k) ∨
+      (real (entryV device S ppS xS σS r) = false ∧ High k (listV specs pp x device σL r)) := by
+  have LM := list_move specs pp x k device S ppS xS hk hv σL σS h.shared h.arrival h.count h.kept r noTurn noTurn
+  simp only [moveAt] at LM
+  have hkl := k_lt S ppS xS hk
+  by_cases hre : real (entryV device S ppS xS σS r) = true
+  · left
+    refine ⟨hre, LM.1 _ ?_⟩
+    simp only [ahead, firstAt_k specs pp x k device σL hb hkl r _ (passes_of_real hre), Option.map_some]
+  · right
+    simp only [Bool.not_eq_true] at hre
+    refine ⟨hre, ?_⟩
+    have hnf := entryV_not_flip S ppS xS r hr
+    have hp := passes_of_not_real hre hnf
+    cases hf : firstAt (movesWith specs pp x k device σL r (entryV device S ppS xS σS r)) with
+    | some jb =>
+      obtain ⟨j, b⟩ := jb
+      have hj := firstAt_high specs pp x k device σL hb r _ hp j b hf
+      have := LM.1 (b.under j) (by simp [ahead, hf])
+      simp only [listV]; rw [this]
+      exact high_under k j b hj
+    | none =>
+      have hw : ∃ w s, entryV device S ppS xS σS r = .wait w s := by
+        have hnd' : ∀ b, entryV device S ppS xS σS r ≠ .done b := by
+          intro b hb'
+          by_cases hf : ∃ m, entryV device S ppS xS σS (fun _ => none) = .flip m
+          · obtain ⟨m, hm⟩ := hf
+            have := entryV_flip device S ppS xS σS r m hm (hr m hm)
+            rw [hb'] at this; cases this
+          · push_neg at hf
+            rw [entryV_rand device S ppS xS σS r hf] at hb'
+            exact hnd b hb'
+        generalize entryV device S ppS xS σS r = a at hp hnd' ⊢
+        rcases a with _ | _ | _ | _ | ⟨w, s⟩ | b <;> simp_all [passes]
+      obtain ⟨w, s, hws⟩ := LM.2 (by simp [ahead, hf]) hw
+      simp only [listV]; rw [hws]; exact high_wait k w s
+
+omit hk hv h in
+/-- Entry `k`'s verifier's move that is no message, bit or abort, on randomness with the bytes it flips, is a wait,
+where its move is never done. -/
+theorem entryV_wait (hnd : ∀ b, entryV device S ppS xS σS (fun _ => none) ≠ .done b) (r : Nat → Option ByteArray)
+    (hr : ∀ n, entryV device S ppS xS σS (fun _ => none) = .flip n → (r n).isSome)
+    (hre : real (entryV device S ppS xS σS r) = false) : ∃ w s, entryV device S ppS xS σS r = .wait w s := by
+  have hnf := entryV_not_flip S ppS xS r hr
+  have hnd' : ∀ b, entryV device S ppS xS σS r ≠ .done b := by
+    intro b hb'
+    by_cases hf : ∃ m, entryV device S ppS xS σS (fun _ => none) = .flip m
+    · obtain ⟨m, hm⟩ := hf
+      have := entryV_flip device S ppS xS σS r m hm (hr m hm)
+      rw [hb'] at this; cases this
+    · push_neg at hf
+      rw [entryV_rand device S ppS xS σS r hf] at hb'
+      exact hnd b hb'
+  generalize entryV device S ppS xS σS r = a at hre hnf hnd' ⊢
+  rcases a with _ | _ | _ | n | ⟨w, s⟩ | b <;> simp_all [real]
+
+/-- **Where the list verifier moves in an entry `j` before `k`**, on randomness with the bytes it flips there, its
+move is a real one in `j`, whatever entry `k`'s is. -/
+theorem listV_below (hb : below specs pp x k device σL = true) (r : Nat → Option ByteArray)
+    (hr : ∀ n, verifierMove specs pp x k device σL (fun _ => none) (.wait none []) = .flip n → (r n).isSome) :
+    ∃ j b, j < k ∧ real b = true ∧ listV specs pp x device σL r = b.under j ∧
+      verifierMove specs pp x k device σL r (.wait none []) = b.under j := by
+  have LM := list_move specs pp x k device S ppS xS hk hv σL σS h.shared h.arrival h.count h.kept r noTurn noTurn
+  simp only [moveAt] at LM
+  obtain ⟨j, b, hjk, hbr, hall⟩ := firstAt_below' specs pp x k device σL hb r hr
+  exact ⟨j, b, hjk, hbr, LM.1 _ (by simp [ahead, hall]), by simp [verifierMove, ahead, hall]⟩
+
+omit hk hv h in
+/-- Where the list verifier moves in no entry before `k`, its move with entry `k`'s waiting is after `k`, if real. -/
+theorem verifierMove_high (hb : below specs pp x k device σL = false) (r : Nat → Option ByteArray) :
+    High k (verifierMove specs pp x k device σL r (.wait none [])) := by
+  cases hf : firstAt (movesWith specs pp x k device σL r (.wait none [])) with
+  | some jb =>
+    obtain ⟨j, b⟩ := jb
+    have hj := firstAt_high specs pp x k device σL hb r _ rfl j b hf
+    simp only [verifierMove, ahead, hf, Option.map_some, Option.getD_some]
+    exact high_under k j b hj
+  | none =>
+    simp only [verifierMove, ahead, hf, Option.map_none, Option.getD_none]
+    exact high_wait k _ _
+
+/-- **Where entry `k`'s verifier makes no real move** and the list verifier moves in no entry before `k`, the list
+verifier's move is its move with entry `k`'s waiting, but where that one is a wait at once and the list's another. -/
+theorem listV_wait (hb : below specs pp x k device σL = false)
+    (hnd : ∀ b, entryV device S ppS xS σS (fun _ => none) ≠ .done b) (r : Nat → Option ByteArray)
+    (hr : ∀ n, entryV device S ppS xS σS (fun _ => none) = .flip n → (r n).isSome)
+    (hre : real (entryV device S ppS xS σS r) = false) :
+    (∃ (j : Nat) (b : Move), k < j ∧ listV specs pp x device σL r = b.under j ∧
+        verifierMove specs pp x k device σL r (.wait none []) = b.under j) ∨
+      (∃ w s, listV specs pp x device σL r = .wait w s ∧
+        verifierMove specs pp x k device σL r (.wait none []) = .wait (some 0) []) := by
+  have LM := list_move specs pp x k device S ppS xS hk hv σL σS h.shared h.arrival h.count h.kept r noTurn noTurn
+  simp only [moveAt] at LM
+  obtain ⟨w, s, hws⟩ := entryV_wait S ppS xS hnd r hr hre
+  have hp : passes (entryV device S ppS xS σS r) = true := by rw [hws]; rfl
+  have hsw := firstAt_swap specs pp x k device σL r _ (.wait none []) hp rfl
+  cases hf : firstAt (movesWith specs pp x k device σL r (entryV device S ppS xS σS r)) with
+  | some jb =>
+    obtain ⟨j, b⟩ := jb
+    refine .inl ⟨j, b, firstAt_high specs pp x k device σL hb r _ hp j b hf, LM.1 _ (by simp [ahead, hf]), ?_⟩
+    rw [hf] at hsw
+    simp [verifierMove, ahead, ← hsw]
+  | none =>
+    obtain ⟨w', s', hws'⟩ := LM.2 (by simp [ahead, hf]) ⟨w, s, hws⟩
+    rw [hf] at hsw
+    exact .inr ⟨w', s', hws', by simp [verifierMove, ahead, ← hsw]⟩
+
+end LMoves
+
 end Core.Spec.ListSim
