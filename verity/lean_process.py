@@ -103,11 +103,8 @@ def run(cmd: Sequence[str], *, env: Mapping[str, str] | None = None, ok_statuses
 
 
 def _reap(p: subprocess.Popen, stderr) -> None:
-    for stream in (p.stdin, p.stdout):
-        try:
-            stream.close()
-        except OSError:
-            pass
+    p.stdin.close()
+    p.stdout.close()
     if p.poll() is None:
         p.kill()
     p.wait()
@@ -124,24 +121,29 @@ class Served:
         self._ok = ok_statuses
         self._stderr = tempfile.TemporaryFile()
         self._p = subprocess.Popen(list(cmd), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._stderr,
-                                   text=True, env=lean_env(env))
+                                   env=lean_env(env))
         self._reap = weakref.finalize(self, _reap, self._p, self._stderr)
 
     def _refuse_panic(self) -> None:
         self._stderr.seek(0)
         refuse_panic(self._stderr.read())
 
+    def _ended(self) -> LeanExit:
+        self.close()
+        return LeanExit(f"{LEAN_EXIT}: it ended in place of an answer")
+
     def ask(self, line: str) -> str:
         """The answer to ``line``, one line. A refusal ends the process."""
+        data = memoryview((line + "\n").encode())
         try:
-            self._p.stdin.write(line + "\n")
-            self._p.stdin.flush()
-        except (BrokenPipeError, ValueError):
-            pass
-        answer = self._p.stdout.readline()
+            # written past the pipe's buffer, so that closing it has nothing left to write to a process that ended
+            while data:
+                data = data[self._p.stdin.raw.write(data):]
+        except BrokenPipeError as e:
+            raise self._ended() from e
+        answer = self._p.stdout.readline().decode()
         if not answer.endswith("\n"):
-            self.close()
-            raise LeanExit(f"{LEAN_EXIT}: it ended in place of an answer")
+            raise self._ended()
         try:
             self._refuse_panic()
         except LeanPanic:
@@ -153,10 +155,7 @@ class Served:
         """End the process; a second call does nothing."""
         if not self._reap.alive:
             return
-        try:
-            self._p.stdin.close()
-        except OSError:
-            pass
+        self._p.stdin.close()
         self._p.wait()
         try:
             self._refuse_panic()
