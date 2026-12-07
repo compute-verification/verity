@@ -1,6 +1,6 @@
 module
 
-public import MemoryAttester.WipeProtocol
+public import MemoryAttester.WipeSpec
 
 /-! `wipe-protocol`: the command line of `MemoryChallenger.WipeProtocol.protocol`, `verity/wipe/v0`, the
 streamed-label wipe's verdict under S1's LMS, held to the served node NAME and the fill floor BYTES the card file
@@ -11,8 +11,13 @@ outcome line for each. Each refuses by name a case of another server than NAME, 
 BYTES (`underFilled`); `serve` or `check` without both is refused by name (`unheld`). An accepted wipe's outcome
 publishes `foreign_bits` and `eps` among its fields (`certify`), and a session not yet signed is undecided.
 `tests/test_wipe_protocol.py` drives it on its named wipes, and `wipe_run.py` runs it on a period's wipe case when the
-period names it among its tools. -/
+period names it among its tools. After `spec` it hosts the wipe's run as a spec (`WipeSpec.spec`) as the
+runtime asks for it (`Core.Hosted.main`: `ids`, `serve`). -/
 
 @[expose] public section
 
-def main (args : List String) : IO UInt32 := MemoryAttester.WipeProtocol.main args
+open MemoryAttester in
+def main (args : List String) : IO UInt32 :=
+  match args with
+  | "spec" :: rest => Core.Hosted.main [WipeSpec.hosted WipeProtocol.protocol] rest
+  | _ => WipeProtocol.main args

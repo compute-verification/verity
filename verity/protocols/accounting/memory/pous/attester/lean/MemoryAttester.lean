@@ -9,6 +9,7 @@ public import MemoryAttester.Judge
 public import MemoryAttester.StreamedWipe
 public import MemoryAttester.WipeJudge
 public import MemoryAttester.WipeProtocol
+public import MemoryAttester.WipeSpec
 public import MemoryAttester.WipeCount
 public import MemoryAttester.SetupRecord
 public import MemoryAttester.InProofs
@@ -25,8 +26,9 @@ crypto, and each verdict behind the core protocol interface (`Core.Protocol`).
 * `Verdict`, the check of a signed session of PoUS's timed rounds against the commitment published before it; `Judge`,
   that verdict on a record as its caller holds it; `Protocol`, the same verdict as a core protocol;
 * `StreamedWipe`, the streamed-label wipe's formats and its check of a signed session; `WipeJudge`, that verdict on a
-  record as its caller holds it; `WipeProtocol`, the wipe as a core protocol (`verity/wipe/v0`); `WipeCount`, what a
-  composition's tie reads off the wipe's case and the wipe's check with its count held;
+  record as its caller holds it; `WipeProtocol`, the wipe as a core protocol (`verity/wipe/v0`); `WipeSpec`, the
+  wipe's run as a spec, whose last round is that check; `WipeCount`, what a composition's tie reads off the wipe's
+  case and the wipe's check with its count held;
 * `SetupRecord`, the setup's published outputs the memory challenger's device signs at setup, under a session's key
   and id, and its check against a session (`setupRecordOk`);
 * `InProofs`, the session's clear checks beside its proofs (`clearReasons`, `pous.verifier.session_proofs`'
