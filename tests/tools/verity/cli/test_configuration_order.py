@@ -1,4 +1,4 @@
-"""Each application's list attaches in its own order (`verity.protocols.accounting.scheme.order_refusals`)."""
+"""Each configuration's list attaches in its own order (`verity.protocols.accounting.scheme.order_refusals`)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -13,7 +13,7 @@ from verity_cli import run as R
 
 ROOT = Path(R.ROOT)
 REG = R.registry()
-APPLICATIONS = ("onsite_full", "remote")
+CONFIGURATIONS = ("onsite_full", "remote")
 
 
 def _raw(name: str) -> dict:
@@ -27,8 +27,8 @@ def _declared(names: list[str]) -> list[S.Scheme]:
     return [schemes.get(n) if n in schemes.DECLARATIONS else work for n in names]
 
 
-@pytest.mark.parametrize("name", APPLICATIONS)
-def test_an_applications_list_attaches_in_its_own_order(name: str) -> None:
+@pytest.mark.parametrize("name", CONFIGURATIONS)
+def test_a_configurations_list_attaches_in_its_own_order(name: str) -> None:
     assert S.order_refusals(_declared(_raw(name)["protocols"])) == []
 
 

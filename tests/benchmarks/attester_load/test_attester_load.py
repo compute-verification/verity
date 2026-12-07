@@ -16,7 +16,7 @@ _spec = importlib.util.spec_from_file_location("attester_load_run", ROOT / "benc
 R = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(R)
 
-#: the onsite application's schedule (`network_attester.W63K4`)
+#: onsite's schedule (`network_attester.W63K4`)
 W63K4 = {"cell_bytes": 512, "slots": 4, "bucket_ms": 100, "delay": 27, "lanes": 4, "queue": 4, "window": 32,
          "ingress_cells": 47, "ingress_buckets": 12, "egress_cells": 5, "every": 16}
 STAMP = {"card": "none", "gpus": [], "driver": None, "cuda": None, "node": "test", "commit": None}
@@ -45,7 +45,7 @@ def written(monkeypatch, doc: dict, out: Path) -> tuple[int, list[dict]]:
     return n, json.loads(result.read_text())["measurements"] if result.exists() else []
 
 
-def test_the_default_schedule_is_the_application_s() -> None:
+def test_the_default_schedule_is_the_configuration_s() -> None:
     assert R.schedule("w63k4", {}) == W63K4
     assert R.schedule("w63k4", {"delay": 4, "bucket_ms": None}) == W63K4 | {"delay": 4}
 

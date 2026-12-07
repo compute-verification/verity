@@ -15,7 +15,7 @@ Not yet: compilation, which comes first, has no directory and accepts every circ
 | piece | what it is | where |
 | --- | --- | --- |
 | a scheme | what a protocol declares to the layer (its blocks and each one's cost, its conditions on the log, its charges, its settings) and the bound it gets back | `scheme.py` |
-| the declarations | each scheme's name, the one an application lists, to the module that registers it | `../run/schemes.py` |
+| the declarations | each scheme's name, the one a configuration lists, to the module that registers it | `../run/schemes.py` |
 | PoUW | compute: credits the registered model's matrix products (`pearl-plus`) | `compute/pouw/` |
 | PoUS and the memory wipe | memory: the bits of the registered values the memory held through a session (`pous`), and the wipe (`wipe`) | `memory/pous/` |
 | PoUB | memory: the bits of a registered store read from memory, epoch by epoch (`bandwidth`, `poub`) | `memory/poub/` |
@@ -24,7 +24,7 @@ Not yet: compilation, which comes first, has no directory and accepts every circ
 
 ## What varies
 
-| implementation | `applications/remote.toml` | `applications/onsite_full.toml` |
+| implementation | `benchmarks/runs/remote.toml` | `benchmarks/runs/onsite_full.toml` |
 | --- | --- | --- |
 | `pearl-plus` | exists | exists |
 | `pous` | never written | exists |
@@ -33,7 +33,7 @@ Not yet: compilation, which comes first, has no directory and accepts every circ
 | `poub` | never written | never written |
 | `network-attester` | never written | exists |
 
-exists: the application lists the scheme; never written: it does not.
+exists: the configuration lists the scheme; never written: it does not.
 
 A new implementation supplies: one `scheme.py` that registers a `Scheme` under its name, a line of `DECLARATIONS`,
 its Lean check under its `verifier/lean/` and, for an auditor's device, its `attester/`.
@@ -43,7 +43,7 @@ challenger's coins and the one sampling design over all blocks, which the proof 
 ## Interfaces
 
 - From the workload: the one declared circuit and its committed values (`verity/commitments/periods/interface.py`).
-- From `run`: each scheme's settings (the application's `[params]`), the coins and the order of the period's stages.
+- From `run`: each scheme's settings (the configuration's `[params]`), the coins and the order of the period's stages.
 - It gives: each scheme's `Bound` (`bound`) and the first-level blocks it credits (`credited`), which the integrity
   profile takes.
 

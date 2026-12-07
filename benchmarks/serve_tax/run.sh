@@ -38,7 +38,7 @@
 # and FIND_LOAD in the environment are refused. --find-load serves stock alone over the profile's ladder (its users
 # or requests in flight, benchmarks/production.toml) and prints where its output
 # tokens a second stop rising: the file's line, the version to raise and the pin test's digest
-# (OUT/find_load.json); it edits no file. --feature NAME [KEY=VALUE ...] names an application's component and its
+# (OUT/find_load.json); it edits no file. --feature NAME [KEY=VALUE ...] names a configuration's component and its
 # settings as its [params] lines state them (--feature sampled-proofs levels=2; serve_tax.feature), refused by name
 # where verity config check's components have no such name or setting; the arm ARM that serves it is served with stock in turn at the profile's one load, two lifetimes of three reps each, and writes
 # the run's result through the kit's report: its three lines, the first our extra card time a token under the model's

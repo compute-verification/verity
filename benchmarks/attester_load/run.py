@@ -414,7 +414,7 @@ def write(doc: dict, out: Path) -> int:
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="verity bench attester_load", description=__doc__.splitlines()[0])
     ap.add_argument("--class", dest="scan_class", default="w63k4", help="the scan class whose schedule the network "
-                    "attester runs (w63 or w63k4; default w63k4, the onsite application's)")
+                    "attester runs (w63 or w63k4; default w63k4, onsite's)")
     for name in ("cell-bytes", "slots", "bucket-ms", "delay", "lanes", "queue", "window", "ingress-cells",
                  "ingress-buckets", "egress-cells", "every"):
         ap.add_argument(f"--{name}", type=int, help="this parameter of the schedule in place of the class's")

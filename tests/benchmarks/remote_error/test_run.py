@@ -1,4 +1,4 @@
-"""SPOT's cryptographic error in the remote application: its arithmetic against hand-computed cases, the parameters it
+"""SPOT's cryptographic error in remote: its arithmetic against hand-computed cases, the parameters it
 reads against their files, each term's Lean names against the tree, each basis against its parameters' kinds and the lock,
 and what its output and a research run say."""
 from __future__ import annotations
@@ -32,7 +32,7 @@ def test_figures_by_hand_on_a_one_gpu_fleet() -> None:
     assert f["week"]["total_log2"] == round(R.log2(week * Fraction(9, 2 ** 10)), 2)
 
 
-def test_the_parameters_the_application_determines_are_read_from_their_files() -> None:
+def test_the_parameters_the_configuration_determines_are_read_from_their_files() -> None:
     s = R.schedule()
     assert (s["m_max"], s["queries"], s["levels"], s["k0"], s["log_len"]) == (35, 277, 7, 6, 23)
     assert (s["k_pad"], s["inner_log_inv_rate"], s["rounds_log"]) == (192, 3, 9)

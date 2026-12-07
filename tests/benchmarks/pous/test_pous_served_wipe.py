@@ -563,15 +563,15 @@ def test_settings_the_scheme_refuses_are_refused_by_name_before_any_lease(node, 
     assert not (tmp_path / "lease.log").exists() and not (tmp_path / "party.json").exists()
 
 
-def test_a_setting_the_application_states_is_the_applications(node, tmp_path) -> None:
-    """A setting the application's configuration states for the wipe (VERITY_PROTOCOLS_CONFIG's ``wipe``) that the
+def test_a_setting_the_configuration_states_is_the_configurations(node, tmp_path) -> None:
+    """A setting the configuration states for the wipe (VERITY_PROTOCOLS_CONFIG's ``wipe``) that the
     launcher's settings state otherwise is refused by name, before any lease; stated alike, or only by the
-    application, it stands."""
+    configuration, it stands."""
     d = tmp_path / "wipe"
     app = {"private": str(tmp_path / "p"), "wipe": {"reads": W.READS + 1, "idle_mib": 1024}}
     why = _refused(_wipe(node | {"VERITY_PROTOCOLS_CONFIG": json.dumps(app)}, d), d)
-    assert why == ("the application's configuration states ['reads'] for the wipe, and the launcher's settings state "
-                   "them otherwise: the application's stand")
+    assert why == ("the configuration states ['reads'] for the wipe, and the launcher's settings state "
+                   "them otherwise: the configuration's stand")
     assert not (tmp_path / "lease.log").exists()
     app["wipe"]["reads"] = W.READS
     r = _wipe(node | {"VERITY_PROTOCOLS_CONFIG": json.dumps(app), "GPU_LEASE_UUID": CARD}, d)

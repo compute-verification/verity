@@ -1,4 +1,4 @@
-"""SPOT's cryptographic error in the remote application, its part of the composite `verity/remote/v1`'s soundness
+"""SPOT's cryptographic error in remote, its part of the composite `verity/remote/v1`'s soundness
 error: the chance that, for a prover making at most T SHA-512 calls, SPOT's cryptography is fooled, per window and
 pooled over the monitoring periods, over one datacenter and over the world's compute:
 
@@ -15,8 +15,8 @@ cryptography, not sampling, bounds, and SPOT's forgery term. PoUW's and the infe
 (`OPEN`), and SPOT's sampling term is not this figure.
 
 Each parameter says its kind (`KINDS`) and where its value comes from, and each term's basis follows from the kinds of the
-parameters it reads (`basis`): ``formula proved, value evaluated here`` where every one is determined by the remote
-application or chosen freely, ``assumed`` where one is an assumption or a value the tree doesn't determine. The free
+parameters it reads (`basis`): ``formula proved, value evaluated here`` where every one is determined by remote's
+configuration or chosen freely, ``assumed`` where one is an assumption or a value the tree doesn't determine. The free
 parameters are chosen to minimize the total where the bound has a minimum (k, and ρ with it), and `sensitivity` shows the
 total at two other choices of each.
 
@@ -46,8 +46,8 @@ from verity.protocol import MONITORING_PERIODS
 ROOT = Path(__file__).resolve().parents[2]
 CENSUS = ROOT / "calibration" / "census"
 LOCKS = (ROOT / "security" / "lean-audit.json", ROOT / "security" / "Properties" / "lean-audit.json")
-#: the remote application's configuration, whose sampling design the sample follows
-APPLICATION = ROOT / "benchmarks" / "runs" / "remote.toml"
+#: remote's configuration, whose sampling design the sample follows
+CONFIGURATION = ROOT / "benchmarks" / "runs" / "remote.toml"
 #: the measured SHA-512 rate the adversary's rate is stated against
 HASH_CARD = ROOT / "benchmarks" / "spot_figures" / "cards" / "commitment.all.json"
 #: the lock guarantee whose δ these terms are, and the composite's union bound it instantiates
@@ -80,9 +80,9 @@ SHA512_BLOCK = 128
 
 #: what a parameter is: what decides its value
 KINDS = {
-    "a": "determined by the remote application's parameters, computed from the file it names",
-    "a, upper bound": "determined by the remote application's parameters; an upper bound computed from the files it names",
-    "a, not derived": "determined by the remote application's parameters, which the tree doesn't hold; a stated value",
+    "a": "determined by remote's parameters, computed from the file it names",
+    "a, upper bound": "determined by remote's parameters; an upper bound computed from the files it names",
+    "a, not derived": "determined by remote's parameters, which the tree doesn't hold; a stated value",
     "b": "a free parameter of the bound, which the theorem quantifies over",
     "c": "an assumption about the adversary",
     "assumption": "a named assumption at a stated level",
@@ -172,11 +172,11 @@ def inner_n(m: int, k_log: int, k0: int, k_pad: int, inner_log_inv_rate: int) ->
 
 
 def design() -> tuple[int, int, int]:
-    """The remote application's sampling design `rate:NUM/DEN[:T]`, as (NUM, DEN, T)."""
-    text = tomllib.loads(APPLICATION.read_text(encoding="utf-8"))["service"]["law"]
+    """Remote's sampling design `rate:NUM/DEN[:T]`, as (NUM, DEN, T)."""
+    text = tomllib.loads(CONFIGURATION.read_text(encoding="utf-8"))["service"]["law"]
     m = re.fullmatch(r"rate:(\d+)/(\d+)(?::(\d+))?", text)
     if m is None:
-        raise SystemExit(f"{APPLICATION.relative_to(ROOT)}: sampling design {text!r} is no rate design, which this figure reads")
+        raise SystemExit(f"{CONFIGURATION.relative_to(ROOT)}: sampling design {text!r} is no rate design, which this figure reads")
     return int(m.group(1)), int(m.group(2)), int(m.group(3) or 1)
 
 
@@ -203,11 +203,11 @@ def params(blocks: int | None = None) -> dict[str, Param]:
         k = tables * -(-(num * blocks) // (den * tables))
         positions = min(slots, k * max_rows)
         pos_src += (f"; with {blocks} proof blocks registered, the sample is ceil({num}·N/{den}) = {k} of them "
-                    f"({APPLICATION.relative_to(ROOT)}'s sampling design, Spot.Rate.count), each reading at most MAX_ROWS = {max_rows} rows "
+                    f"({CONFIGURATION.relative_to(ROOT)}'s sampling design, Spot.Rate.count), each reading at most MAX_ROWS = {max_rows} rows "
                     f"({COMPOSER})")
     else:
         pos_src += (f"; the exact count is K · (rows a sampled block reads), K = ceil({num}·N/{den}) by "
-                    f"{APPLICATION.relative_to(ROOT)}'s sampling design, and N, the class circuit's proof blocks, is a lowering's "
+                    f"{CONFIGURATION.relative_to(ROOT)}'s sampling design, and N, the class circuit's proof blocks, is a lowering's "
                     "output the tree doesn't hold (--blocks N takes it)")
     stated = ("a stated value: the finders the guarantee's constructions build must run within it (Live's qF, qS, tL and "
               f"qM, {S}), so the verifier's code fixes it, but the tree holds no count of it, and `sensitivity` shows the "
@@ -456,7 +456,7 @@ def shown(x: Fraction) -> str:
 def markdown(r: dict[str, Any]) -> str:
     over, period = HEADLINE
     head = r["fleets"][over]["periods"][period]
-    lines = [f"SPOT's cryptographic error in the remote application: {r['description']}.", "",
+    lines = [f"SPOT's cryptographic error in remote: {r['description']}.", "",
              f"Over the {over}'s {period}: log₂ total {head['total_log2']}, without the forgery term "
              f"{head['total_without_forgery_log2']}.", ""]
     lines += [f"- {x}" for x in r["open"]] + [""]

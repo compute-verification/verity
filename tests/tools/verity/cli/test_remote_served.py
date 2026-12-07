@@ -24,7 +24,7 @@ from verity_vllm.inputs import serves
 ROOT = Path(R.ROOT)
 CONFIG = ROOT / "benchmarks" / "runs" / "remote.toml"
 S = serves.SERVES
-DATASET = serves.application(str(CONFIG))[0]
+DATASET = serves.configuration(str(CONFIG))[0]
 WINDOW = {"SLOTS": str(S.slots), "WINDOW_STEPS": str(S.outputs), "V3C_CLASS": S.window_class, "CLASSES": S.window_class}
 ONSITE = ROOT / "benchmarks" / "runs" / "onsite_full.toml"
 REG = R.registry()

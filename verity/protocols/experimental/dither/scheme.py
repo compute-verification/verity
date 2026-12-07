@@ -13,7 +13,7 @@ from typing import Any
 from verity.protocols.accounting.scheme import Block, Charge, Lacks, Order, Scheme, register
 
 #: why dither fills no field a configuration, a launcher or a record reads
-_NOT_RUN = Lacks("experimental: no application lists dither and it has no verifier")
+_NOT_RUN = Lacks("experimental: no configuration lists dither and it has no verifier")
 #: `Pouw.Dither.Prover.epsWorkSound`: the error of `Pouw.Guarantees.Dither.WorkSound`, over every term of ε_skip
 _EPS = "Pouw.Dither.Prover.epsWorkSound"
 

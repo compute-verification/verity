@@ -1,10 +1,10 @@
 """Every resource scheme, by name: the one table from a scheme's name to the module that declares it, which a reader
-(an application's table, the adapter, the benchmarks, the composition's `credited`) reads instead of importing each
+(a configuration's table, the adapter, the benchmarks, the composition's `credited`) reads instead of importing each
 scheme's package by name. The prover and the verifier read the same table, so no verdict is given under a name the
 verifier never registered.
 
 A new scheme adds its name here, one line; `get` imports its module on first use, which registers it
-(`verity.protocols.accounting.scheme.register`), so a reader loads only the schemes an application lists;
+(`verity.protocols.accounting.scheme.register`), so a reader loads only the schemes a configuration lists;
 `load` imports every module and returns the registry.
 
 `KEYS` is a second copy of declared facts: beside each name, the values a reader looks a scheme up by before anything
@@ -31,7 +31,7 @@ from verity.protocols.accounting.scheme import Scheme
 _COMPUTE = "verity.protocols.accounting.compute"
 _MEMORY = "verity.protocols.accounting.memory"
 
-#: each scheme's name, the name an application lists, to the module that registers it when imported
+#: each scheme's name, the name a configuration lists, to the module that registers it when imported
 DECLARATIONS: Mapping[str, str] = MappingProxyType({
     "bandwidth": f"{_MEMORY}.poub.scheme",
     "dither": "verity.protocols.experimental.dither.scheme",

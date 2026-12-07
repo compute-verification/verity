@@ -40,7 +40,7 @@ under a research run, the `command` the run was launched as (its `job.json`'s, a
 command's measurement from any other run's; a measurement with
 no value (`value` None) may say why (`why`, held only where given), and any measurement may carry keys of its
 benchmark's own (`extra`), such as what its number rests on. Each held only where given, `parameters` names the
-security parameters its value depends on, each by name with its `value`, `from` (the application's file or name it
+security parameters its value depends on, each by name with its `value`, `from` (the configuration's file or name it
 was read from) and, where given, its `basis`, and `calibration` the calibration numbers it uses, each its `path` under
 `calibration/` and the `key` read; a metric `kit_report.NEEDS` lists needs them. **A mark** says how the value was had, one of `MARKS`,
 which every measurement gives, one with no value the mark it would have had: ``"measured"``, computed from a run of
@@ -128,7 +128,7 @@ TRIAL_LINE = "a trial run ({var}): its {n} measurements are in {path}, and none 
 #: what a metric's `needs` (`kit_report.NEEDS`) may list, each with the measurement's field that names it and its form
 NEEDED = {"parameter": "parameters", "calibration": "calibration"}
 NEEDS_FIX = {"parameter": "{NAME: {'value': V, 'from': 'benchmarks/runs/APP.toml'}} (the security parameter's value, from "
-                          "the application it is read from)",
+                          "the configuration it is read from)",
              "calibration": "[{'path': 'calibration/...', 'key': 'KEY'}] (each calibration number it uses, by its file "
                             "and the key read)"}
 #: the directory every calibration number a measurement names is under
@@ -625,7 +625,7 @@ def _text(x: Any) -> bool:
 
 
 def _parameters(name: str, given: Any) -> dict:
-    shape = ("{NAME: {'value': a number or a string, 'from': the application's file or name it was read from, "
+    shape = ("{NAME: {'value': a number or a string, 'from': the configuration's file or name it was read from, "
              "'basis': how it was had, where given}}")
     if not isinstance(given, Mapping) or not given:
         raise ValueError(f"{name}'s parameters are {shape}, not {given!r}")

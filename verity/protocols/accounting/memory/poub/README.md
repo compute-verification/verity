@@ -5,9 +5,9 @@ memory. It establishes it from a store committed before any coin, passes over it
 committed by its root before the epoch's deadline, and openings of sampled receipts checked against the store.
 
 Two declarations exist in `scheme.py`, each its own protocol with its own verifier and store, and no setting turns one
-into the other: `bandwidth` (PoUB-P2, `verity/remote-bandwidth/p2/v0`) over PoUS's store `C*`, the one an application
+into the other: `bandwidth` (PoUB-P2, `verity/remote-bandwidth/p2/v0`) over PoUS's store `C*`, the one a configuration
 lists; and `poub` (the remote session, `verity/remote-bandwidth/v0`) over the node's own store, re-keyed each lifetime
-with probation (`refresh`), which no application lists and which holds the design against stacking.
+with probation (`refresh`), which no configuration lists and which holds the design against stacking.
 
 The guarantee: `Properties.Poub.Line.LineHeld` (`security/Properties/Poub/Remote/Line.lean`), deployed, is `poub`'s; `bandwidth`'s `SketchBoundP2` is drafted.
 

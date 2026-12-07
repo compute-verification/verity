@@ -43,7 +43,7 @@ def test_feature_names_an_applications_component_and_its_settings_as_verity_conf
     """`--feature NAME [KEY=VALUE ...]`: the name one of `verity config check`'s components, each setting checked by that
     component's own check (its defaults filled), refused by name otherwise; the arm found by `Arm.feature`."""
     table = S.components()
-    with pytest.raises(SystemExit, match="^--feature record: no component of that name; an application's components: "
+    with pytest.raises(SystemExit, match="^--feature record: no component of that name; a configuration's components: "
                                          + ", ".join(sorted(table)) + "$"):
         FEATURE(["record"], "compiled")
     with pytest.raises(SystemExit, match=r"^--feature pearl-plus: unknown-key: pearl-plus has no setting \['levels'\]: "

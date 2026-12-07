@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Does: serves ONE window of the vLLM adapter's statement (`verity_vllm.inputs.serves`: its model, revision, precision and window
-#   class), the input dataset at the timing APPLICATION names (default benchmarks/runs/remote.toml), through its door, through serve-openai with its rows-sha512 Commit, no scheme, and seals it, each
+#   class), the input dataset at the timing CONFIGURATION names (default benchmarks/runs/remote.toml), through its door, through serve-openai with its rows-sha512 Commit, no scheme, and seals it, each
 #   window's close planning its class circuit and leaving the card's part of its record (the acquired units' strings,
 #   made where they are committed, under the window's key: close_record.Record.handoff) and, with RECORD_IN_LEASE=1, the
 #   record too (RECORD=0: the plan alone); then, the lease released, on this host's processors: opens the sealed bundle
@@ -11,9 +11,9 @@
 # Needs: PY (default /workspace/venv312/bin/python, refused by name where it does not exist: pass the node's), gpu-lease (it leases one card for the serve alone, at most
 #   LEASE_MIN minutes, default 30), HF_HOME (default /workspace/hf) holding the model; CUDA_HOME (CUDA $TOOLKIT, default
 #   12.9, machine.py's; TOOLKIT=13.0 on the H200, as served_verdicts.sh takes there),
-#   CARD_SKU (machine.py sku), PYTHONPATH and VERITY_PROTOCOLS_CONFIG are set here. APPLICATION (benchmarks/runs/NAME.toml),
-#   read once, gives the dataset, the timing and the class `verity run` gives. WIPE_CMD, set only where the application
-#   lists the wipe, and refused without APPLICATION, wipes the leased card before serve-openai starts, its answer in the serve's pieces/wipe (unset: no wipe).
+#   CARD_SKU (machine.py sku), PYTHONPATH and VERITY_PROTOCOLS_CONFIG are set here. CONFIGURATION (benchmarks/runs/NAME.toml),
+#   read once, gives the dataset, the timing and the class `verity run` gives. WIPE_CMD, set only where the configuration
+#   lists the wipe, and refused without CONFIGURATION, wipes the leased card before serve-openai starts, its answer in the serve's pieces/wipe (unset: no wipe).
 # Writes: the serve's directory, the private directory (keys, salts) and every log under SR, outside the run's directory
 #   (named private in the run's private-paths.json); under $OUT/window, named private too, the window's registration.json
 #   and circuit.json and the deployment registration (it carries the Program digest); under $OUT smoke.txt: the reader's
@@ -23,7 +23,8 @@
 set -euo pipefail
 [ -z "${PEARLPLUS_TIE:-}" ] || [ "$PEARLPLUS_TIE" = 0 ] || { echo "h100_smoke.sh: PEARLPLUS_TIE is retired (the window commit takes no tie); unset it" >&2; exit 3; }
 [ -z "${CLASS:-}" ] || { echo "h100_smoke.sh: CLASS is retired (the class is the adapter's statement's, verity_vllm.inputs.serves); unset it" >&2; exit 3; }
-[ -z "${DATASET:-}" ] || { echo "h100_smoke.sh: DATASET is retired (the dataset is APPLICATION's, benchmarks/runs/NAME.toml); unset it" >&2; exit 3; }
+[ -z "${DATASET:-}" ] || { echo "h100_smoke.sh: DATASET is retired (the dataset is CONFIGURATION's, benchmarks/runs/NAME.toml); unset it" >&2; exit 3; }
+[ -z "${APPLICATION:-}" ] || { echo "h100_smoke.sh: APPLICATION is retired (the configuration is CONFIGURATION, benchmarks/runs/NAME.toml); unset it" >&2; exit 3; }
 [ -z "${SCHEME:-}" ] || { echo "h100_smoke.sh: SCHEME is retired (the smoke serves with no scheme; Pearl+ is served_verdicts.sh's POUW=pearlplus); unset it" >&2; exit 3; }
 SELF=adapters/vllm/tools/served_run/h100_smoke.sh
 TREE=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd); cd "$TREE"
@@ -40,26 +41,26 @@ DEVELOPMENT_DESIGN=${DEVELOPMENT_DESIGN:-0} DEV_CLASS=4,27,2 DEV_LAW=rate:4/3654
 MNBT=${MNBT:-512} LAW=${LAW:-rate:1/3481648} WC_TIMEOUT=${WC_TIMEOUT:-90m} FIN_TIMEOUT=${FIN_TIMEOUT:-120m}
 RECORD_IN_LEASE=${RECORD_IN_LEASE:-0}
 export PYTHONPATH=$TREE:$TREE/library/datasets:$TREE/adapters/vllm:$TREE/adapters/torch:$TREE/tools/config:$TREE/verity/protocols/proof/flock/prover/python:$TREE/tools/research/src
-[ -z "${WIPE_CMD:-}" ] || [ -n "${APPLICATION:-}" ] || { echo "SMOKE REFUSED application: WIPE_CMD is set where an application" \
-  "lists the wipe, so name it: APPLICATION=benchmarks/runs/NAME.toml"; exit 3; }
-APPLICATION=${APPLICATION:-benchmarks/runs/remote.toml}
+[ -z "${WIPE_CMD:-}" ] || [ -n "${CONFIGURATION:-}" ] || { echo "SMOKE REFUSED configuration: WIPE_CMD is set where a" \
+  "configuration lists the wipe, so name it: CONFIGURATION=benchmarks/runs/NAME.toml"; exit 3; }
+CONFIGURATION=${CONFIGURATION:-benchmarks/runs/remote.toml}
 # the window class (S,P,O: slots, prompt ids, outputs) the serve's arena is sized from, and the model, from the adapter's
-# statement; the dataset and its timing from APPLICATION, which the door reads through before the lease
+# statement; the dataset and its timing from CONFIGURATION, which the door reads through before the lease
 SAID_ERR=$(mktemp)
-SAID=$("$PY" adapters/vllm/tools/served_run/inputs.py application "$APPLICATION" 2> "$SAID_ERR") \
+SAID=$("$PY" adapters/vllm/tools/served_run/inputs.py configuration "$CONFIGURATION" 2> "$SAID_ERR") \
   || { echo "SMOKE REFUSED dataset: ${SAID:-$(tail -n 5 "$SAID_ERR")}"; rm -f "$SAID_ERR"; exit 3; }
 rm -f "$SAID_ERR"
 read -r MODEL REV PRECISION CLASS DATASET TIMING CAP_BITS <<< "${SAID%%$'\n'*}"
 CAP=${CAP:-$CAP_BITS}
-if [ -n "${WIPE_CMD:-}" ]; then  # the wipe reads the application's pins and configuration as the road hands them to a piece
-  WIPE_ENV=$(PYTHONPATH=$TREE/tools/verity/cli:$PYTHONPATH "$PY" - "$APPLICATION" <<'PINS'
+if [ -n "${WIPE_CMD:-}" ]; then  # the wipe reads the configuration's pins and hash as the road hands them to a piece
+  WIPE_ENV=$(PYTHONPATH=$TREE/tools/verity/cli:$PYTHONPATH "$PY" - "$CONFIGURATION" <<'PINS'
 import shlex, sys
 from pathlib import Path
 from verity_cli import run, served_table
 for k, v in served_table.pins_and_configuration(run.load(Path(sys.argv[1]), run.registry())).items():
     print(f"export {k}={shlex.quote(v)}")
 PINS
-  ) || { echo "SMOKE REFUSED application: $APPLICATION's pins and configuration can't be read for the wipe"; exit 3; }
+  ) || { echo "SMOKE REFUSED configuration: $CONFIGURATION's pins and hash can't be read for the wipe"; exit 3; }
   eval "$WIPE_ENV"
 fi
 echo "${SAID#*$'\n'}"
@@ -243,7 +244,7 @@ EOF
   exit 0
 fi
 
-if [ "${1:-}" = card ]; then  # under the lease: the wipe where the application lists it, the serve, the load and the server's stop
+if [ "${1:-}" = card ]; then  # under the lease: the wipe where the configuration lists it, the serve, the load and the server's stop
   if [ -n "${WIPE_CMD:-}" ]; then  # the wipe's command as served_verdicts.sh's serve() calls it, before the engine loads
     mkdir -p "$D/pieces/wipe"; rc=0
     timeout -k 1m "${WIPE_TIMEOUT:-20m}" bash -c "$WIPE_CMD" _ "$D" all "$D/pieces/wipe" > "$SR/wipe.log" 2>&1 || rc=$?
@@ -322,7 +323,7 @@ print(f"WINDOW-COMMIT window {k} class {cls}: reads {o.get('reads')}, failed {o.
       f"units served {u['served']}, computed {u['computed']}, evaluated {u['evaluated']}; registration written, its digest kept in SR (it binds the circuit's own digest)")
 s = int(cls.split(",")[0])
 print(f"CLASS {cls}: {math.log2(int(mnbt) // s):.2f} bits leave with it (its prompt length, one of the {int(mnbt) // s} "
-      f"that fit {s} slots in {mnbt} tokens a step; its slots and outputs are the application's)")
+      f"that fit {s} slots in {mnbt} tokens a step; its slots and outputs are the configuration's)")
 open(f"{sr}/registration.digest", "w").write(DD.digest(json.load(open(reg))) + "\n")
 EOF
 )" || { say "$said; SMOKE FAILED counts: no WINDOW-ROWS line or registration ($SR/window-commit.err)"; exit 1; }

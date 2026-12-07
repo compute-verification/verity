@@ -38,7 +38,7 @@ from verity_cli import run as R
 ROOT = Path(R.ROOT)
 CONFIG = ROOT / "benchmarks" / "runs" / "onsite_full.toml"
 S = serves.SERVES
-DATASET = serves.application(str(CONFIG))[0]
+DATASET = serves.configuration(str(CONFIG))[0]
 REG = R.registry()
 T = sys.modules["served_table"]
 #: onsite's components, as its file lists them, and by their rows in the record
@@ -670,7 +670,7 @@ def test_a_component_declaring_a_channel_to_an_undeclared_party_is_refused():
 
 
 def test_the_bandwidth_audit_listed_before_storage_is_refused_by_order():
-    """The bandwidth audit reads the store PoUS binds on the same exchange, so the application lists ``pous`` first."""
+    """The bandwidth audit reads the store PoUS binds on the same exchange, so the configuration lists ``pous`` first."""
     cfg = K.parse(CONFIG.read_text())
     names = cfg["protocols"]
     assert names.index("pous") < names.index("bandwidth")
@@ -743,10 +743,10 @@ def test_the_workloads_piece_is_the_prover_nodes_first(capsys):
     assert rc == 0 and (got["plan"][0]["party"], first["component"]) == (T.WORKERS, T.SERVED_WINDOW)
 
 
-def test_an_application_stating_no_law_is_refused_by_name_and_its_window_is_the_adapters_class():
+def test_a_configuration_stating_no_law_is_refused_by_name_and_its_window_is_the_adapters_class():
     with pytest.raises(Refused) as e:
         T.public({"workload": {"params": {}}, "service": {}})
-    assert (e.value.name, e.value.detail) == ("params", "the application file states no [service] law")
+    assert (e.value.name, e.value.detail) == ("params", "the configuration file states no [service] law")
     assert T.public(R.load(ROOT / "benchmarks" / "runs" / "remote.toml", REG)).window == "1,1,1"
 
 

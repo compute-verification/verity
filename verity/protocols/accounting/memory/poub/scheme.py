@@ -3,7 +3,7 @@ registered when this module is imported (`verity.protocols.run.schemes.DECLARATI
 
 They are two protocols, each with its own verifier and its own store, and no setting turns one into the other:
 
-- `BANDWIDTH` (``bandwidth``, the name onsite's applications list): PoUB-P2, ``verity/remote-bandwidth/p2/v0``, over
+- `BANDWIDTH` (``bandwidth``, the name onsite's configuration lists): PoUB-P2, ``verity/remote-bandwidth/p2/v0``, over
   PoUS's registered C*. Its prover reads PoUS's store and the receipts PoUS's decode computed: it attaches through no
   hook of the served run and has no setting.
 - `POUB` (``poub``, the adapter's option and the benchmarks' session): the remote session ``verity/remote-bandwidth/v0``

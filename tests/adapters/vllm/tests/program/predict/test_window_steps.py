@@ -24,17 +24,17 @@ from verity_vllm.program.predict.close_record import Record
 
 ROOT = Path(__file__).parents[6]
 COMPILER = {"name": "c", "digest": "cd" * 64}
-#: what a card's serve writes in serve.json beside the application's checkpoint and its device (`serve_seal.target_of`), the
+#: what a card's serve writes in serve.json beside the configuration's checkpoint and its device (`serve_seal.target_of`), the
 #: default profile standing in for the card's
 SERVED = {"execution": "bi-eager", "default_seed": DEFAULT_SEED,
           "engine": {"execution": "bi-eager", "engine_kwargs": {"max_num_batched_tokens": 512}}}
 PROGRAM, WORKLOAD = "a1" * 64, "12" * 64
 
 
-def _serve_dir(tmp_path, monkeypatch, application):
+def _serve_dir(tmp_path, monkeypatch, configuration):
     """TINY's window at class 2,4,2 closed as a serve's close leaves it (`Record.handoff`, then `Record.make` from the
     handoff alone, as close_record's finish does after the lease), under ``tmp_path/serve``; what only a card's serve writes
-    beside it (its configuration of ``application``'s checkpoint, its requests, seal, commit verdict, advice registration
+    beside it (its configuration of ``configuration``'s checkpoint, its requests, seal, commit verdict, advice registration
     and predict row's Build) stood in."""
     d = tmp_path / "serve"
     low, units, served, plan, binding, compiled = _close(d, monkeypatch)
@@ -43,7 +43,7 @@ def _serve_dir(tmp_path, monkeypatch, application):
     got = rec.make(plan, 0, compiled, low, units, served, SimpleNamespace(rc=binding.rc, com=None), handoff=Path(h["out"]))
     line = {"window": 0, "advice": "ef" * 64, "handoff": {"out": h["out"]}, "record": {"pending": "made after the lease"}}
     (d / "plans.jsonl").write_text(json.dumps(line) + "\n")
-    params = RUN.load(ROOT / "benchmarks" / "runs" / f"{application}.toml", RUN.registry())["workload"]["params"]
+    params = RUN.load(ROOT / "benchmarks" / "runs" / f"{configuration}.toml", RUN.registry())["workload"]["params"]
     checkpoint = {k: params[k] for k in ("model", "revision", "precision")}
     (d / "serve.json").write_text(json.dumps({"scheme": "rows-sha512", **checkpoint, **SERVED,
                                               "target": TargetProfile.default().to_json()}))
@@ -64,17 +64,17 @@ def _serve_dir(tmp_path, monkeypatch, application):
     return d
 
 
-def _road(tmp_path, monkeypatch, application, d, law=None, **env):
-    """``application``'s runner as `verity run`'s accounting and policy stages launch it on a node whose environment names
+def _road(tmp_path, monkeypatch, configuration, d, law=None, **env):
+    """``configuration``'s runner as `verity run`'s accounting and policy stages launch it on a node whose environment names
     the serve dir, the auditor's sampling design ``law`` where given: the accounting call's exit, both calls' lines in that
     order and its public record (``state/out``)."""
-    cfg = RUN.load(ROOT / "benchmarks" / "runs" / f"{application}.toml", RUN.registry())
+    cfg = RUN.load(ROOT / "benchmarks" / "runs" / f"{configuration}.toml", RUN.registry())
     if law is not None:
         cfg = {**cfg, "service": {**cfg["service"], "law": law}}
     for k, v in {"D": str(d), "PRED": str(tmp_path / "predicted"), "SERVE_ROOT": str(tmp_path), "WINDOW_CLASS": "2,4,2",
                  "VENV": sys.prefix, "CUDA_HOME": str(tmp_path / "no-cuda"), "HF_HOME": str(tmp_path / "hf"), **env}.items():
         monkeypatch.setenv(k, v)
-    state = tmp_path / f"state-{application}"
+    state = tmp_path / f"state-{configuration}"
     rc = ST.served_window(cfg, state, {}, ST.ACCOUNTING, "served-window")
     if rc in ST.ENDED:
         ST.served_window(cfg, state, {}, ST.POLICY, "policy")
@@ -164,7 +164,7 @@ def test_the_window_steps_runs_remote_from_the_record_and_publishes_no_descripti
     assert end.endswith("no proof is made, and Lean verifies nothing; no sampled verdict, so no δ or ε: the sampled proofs did not run; the circuit digest is kept private and NO public value fixes it before the coins"), end
     assert [x for x in lines.splitlines() if x.startswith("CLASS ")] == [
         "CLASS 2,4,2: 8.00 bits leave with it (its prompt length, one of the 256 that fit 2 slots in 512 tokens a step; its "
-        "slots and outputs are the application's)"], lines
+        "slots and outputs are the configuration's)"], lines
     assert "prove_path.py window-circuit: truncated: a 8-bit field at bit 0 of 0" in err, err
     counts = [x for x in lines.splitlines() if x.startswith("BLOCK-COUNTS")]
     assert counts and not [x for x in counts if "refused" in x], (counts, [f.read_text()[-600:] for f in d.glob("block-counts-*.err")])
@@ -195,22 +195,22 @@ def _preflight(tmp_path, steps=("steps", "preflight"), **env):
     return p.returncode, p.stdout + p.stderr
 
 
-def test_compute_accounting_is_held_to_the_application_list_both_ways(tmp_path):
-    """Where the application lists compute accounting, no scheme is refused by name; where it lists none, a scheme set
+def test_compute_accounting_is_held_to_the_configuration_list_both_ways(tmp_path):
+    """Where the configuration lists compute accounting, no scheme is refused by name; where it lists none, a scheme set
     is refused too."""
-    rc, out = _preflight(tmp_path, APPLICATION_PROTOCOLS="sampled-proofs pearl-plus inference-only", POUW="")
-    assert rc == 3 and "PREFLIGHT: the application lists compute accounting (pearl-plus), and POUW names no scheme" in out, out
-    rc, out = _preflight(tmp_path, APPLICATION_PROTOCOLS="sampled-proofs network-attester wipe", POUW="pearlplus")
-    assert rc == 3 and ("PREFLIGHT: POUW=pearlplus names a compute-accounting scheme, and the application lists no "
+    rc, out = _preflight(tmp_path, CONFIGURATION_PROTOCOLS="sampled-proofs pearl-plus inference-only", POUW="")
+    assert rc == 3 and "PREFLIGHT: the configuration lists compute accounting (pearl-plus), and POUW names no scheme" in out, out
+    rc, out = _preflight(tmp_path, CONFIGURATION_PROTOCOLS="sampled-proofs network-attester wipe", POUW="pearlplus")
+    assert rc == 3 and ("PREFLIGHT: POUW=pearlplus names a compute-accounting scheme, and the configuration lists no "
                         "compute accounting") in out, out
     for protocols, pouw in (("sampled-proofs pearl-plus", "pearlplus"), ("sampled-proofs wipe", "")):
-        rc, out = _preflight(tmp_path, APPLICATION_PROTOCOLS=protocols, POUW=pouw)
+        rc, out = _preflight(tmp_path, CONFIGURATION_PROTOCOLS=protocols, POUW=pouw)
         assert "compute accounting" not in out and "the window's record lacks" in out, out
 
 
 def test_the_window_steps_refuses_by_name_each_thing_its_record_lacks(tmp_path):
     """An empty serve dir: the preflight names every file it wanted, and nothing named ROW."""
-    rc, out = _preflight(tmp_path, POUW="pearlplus", APPLICATION_PROTOCOLS="sampled-proofs pearl-plus")
+    rc, out = _preflight(tmp_path, POUW="pearlplus", CONFIGURATION_PROTOCOLS="sampled-proofs pearl-plus")
     assert rc == 3, out
     assert ("PREFLIGHT: the window's record lacks WINDOW_CLASS, the class the serve took (its --window-class): "
             "serve.json's window_class, absent from a serve made before it recorded it, so pass WINDOW_CLASS=S,P,O; "
@@ -228,7 +228,7 @@ def _from_serve_dir(tmp_path, record):
     (d / "serve.json").write_text(json.dumps(record))
     env = {k: v for k, v in os.environ.items() if k not in ("PRED", "WINDOW_CLASS", "SERVE_ROOT")}
     env |= {"D": str(d), "OUT": str(tmp_path / "out"), "VENV": sys.prefix, "PRODUCT": "remote", "CUDA_HOME": str(tmp_path),
-            "PEARLC_CHALLENGER_GATE": "", "POUW": "pearlplus", "APPLICATION_PROTOCOLS": "sampled-proofs pearl-plus"}
+            "PEARLC_CHALLENGER_GATE": "", "POUW": "pearlplus", "CONFIGURATION_PROTOCOLS": "sampled-proofs pearl-plus"}
     p = subprocess.run(["bash", "benchmarks/one_stage/served_verdicts.sh", "steps", "preflight"], cwd=ROOT, env=env,
                        capture_output=True, text=True)
     return p.returncode, p.stdout + p.stderr
@@ -247,13 +247,13 @@ def test_the_serve_dir_alone_gives_the_class_and_the_predicted_build_it_took(tmp
     assert rc == 3 and "WINDOW_CLASS, the class the serve took" in out and "PRED/predicted.json" in out, out
 
 
-def test_a_run_naming_no_application_is_refused_by_name(tmp_path):
-    """The runner is `verity run`'s, which hands it the application's list: with none, what it lists can't be checked, so
+def test_a_run_naming_no_configuration_is_refused_by_name(tmp_path):
+    """The runner is `verity run`'s, which hands it the configuration's list: with none, what it lists can't be checked, so
     the run is refused before the window's preflight, compute accounting's scheme set or not."""
     for pouw in ("", "pearlplus"):
-        rc, out = _preflight(tmp_path, (), APPLICATION_PROTOCOLS=None, POUW=pouw)
+        rc, out = _preflight(tmp_path, (), CONFIGURATION_PROTOCOLS=None, POUW=pouw)
         assert rc == 3 and out.strip().splitlines()[-1] == (
-            "PREFLIGHT: the runner is verity run's: no application was named (APPLICATION_PROTOCOLS), so what it lists "
+            "PREFLIGHT: the runner is verity run's: no configuration was named (CONFIGURATION_PROTOCOLS), so what it lists "
             "cannot be checked"), out
 
 
@@ -261,13 +261,13 @@ def test_a_run_naming_no_step_is_refused_by_name(tmp_path):
     """The steps and their order are `verity run`'s stages': a run naming none, an unknown one or one twice is refused
     before the window's preflight and any step."""
     for steps in ((), ("steps",)):
-        rc, out = _preflight(tmp_path, steps, APPLICATION_PROTOCOLS="sampled-proofs", POUW="")
+        rc, out = _preflight(tmp_path, steps, CONFIGURATION_PROTOCOLS="sampled-proofs", POUW="")
         assert rc == 3 and out.strip().splitlines()[-1] == (
             "PREFLIGHT: the runner's steps and their order are verity run's stages': none was named (served_verdicts.sh "
             "steps STEP...)"), out
     for steps, line in ((("steps", "preflight", "seal", "preflight"), "the step preflight is named twice"),
                         (("steps", "seal", "audit"), "the window has no step audit")):
-        rc, out = _preflight(tmp_path, steps, APPLICATION_PROTOCOLS="sampled-proofs", POUW="")
+        rc, out = _preflight(tmp_path, steps, CONFIGURATION_PROTOCOLS="sampled-proofs", POUW="")
         assert rc == 3 and out.strip().splitlines()[-1] == f"PREFLIGHT: {line}: nothing run", out
 
 
@@ -381,7 +381,7 @@ def test_an_undecided_verdict_is_refused_by_its_own_line_and_a_decided_refusal_r
 
 
 def test_a_listed_pearl_plus_whose_piece_refuses_is_refused_by_its_sentence_and_an_unlisted_one_is_no_step(tmp_path):
-    """Pearl+ is a step where the application lists it (POUW=pearlplus): a piece that answers no verdict is refused by
+    """Pearl+ is a step where the configuration lists it (POUW=pearlplus): a piece that answers no verdict is refused by
     its own sentence (its refused.txt), not hidden; with POUW empty it is no step at all, and a road whose every step ran
     exits 0."""
     sentence = "pearlplus-no-verdict: served_passes.py serve wrote no document"

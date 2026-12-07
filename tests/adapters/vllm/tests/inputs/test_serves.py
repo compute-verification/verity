@@ -1,5 +1,5 @@
-"""The adapter's one statement (`verity_vllm.inputs.serves.SERVES`) and its door, on processors: the remote applications' input
-dataset passes it whole, and each record or application it can't take is refused by name before anything is sent."""
+"""The adapter's one statement (`verity_vllm.inputs.serves.SERVES`) and its door, on processors: remote's input
+dataset passes it whole, and each record or configuration it can't take is refused by name before anything is sent."""
 from __future__ import annotations
 
 import subprocess
@@ -15,7 +15,7 @@ from verity_vllm.pipeline.advice_windows import CAP_BITS
 ROOT = Path(__file__).resolve().parents[5]
 INPUTS = str(ROOT / "adapters/vllm/tools/served_run/inputs.py")
 S = serves.SERVES
-DATASET = serves.application(str(ROOT / "benchmarks/runs/remote.toml"))[0]
+DATASET = serves.configuration(str(ROOT / "benchmarks/runs/remote.toml"))[0]
 BODY = {"model": S.model, "user": "u.0", "prompt": [128000] * S.prompt, "max_tokens": S.outputs, "temperature": 0.0,
         "stream": True, "ignore_eos": True}
 
@@ -48,7 +48,7 @@ def test_the_door_refuses_the_first_record_it_cannot_take_by_name(kind, records,
     assert serves.refusal(e.value) == (name, said)
 
 
-def test_an_application_the_statement_is_not_and_a_timing_it_cannot_read_are_refused_by_name():
+def test_a_configuration_the_statement_is_not_and_a_timing_it_cannot_read_are_refused_by_name():
     s = serves.SERVES
     assert serves.served(s.model, s.revision, s.precision, s.slots, s.outputs) is s
     with pytest.raises(serves.Refused) as e:
@@ -72,16 +72,16 @@ def test_the_command_prints_the_statement_and_the_doors_answer():
     assert p.returncode == 3 and p.stdout.startswith("REFUSED unknown-dataset: no input dataset 'no_such_dataset'")
 
 
-def test_an_application_gives_its_dataset_and_timing_once_the_statement_takes_it(tmp_path):
+def test_a_configuration_gives_its_dataset_and_timing_once_the_statement_takes_it(tmp_path):
     good = tmp_path / "good.toml"
     good.write_text('[workload.params]\nmodel = "unsloth/Llama-3.2-1B"\nrevision = "9535bd9b1d1dea6acafbdc4813b728796aeb28da"\n'
                     f'precision = "bfloat16"\nslots = {S.slots}\nwindow-steps = {S.outputs}\ndataset = "{DATASET}"\ntiming = "rate:2"\n')
-    assert serves.application(str(good)) == (DATASET, "rate:2")
-    p = subprocess.run([sys.executable, INPUTS, "application", str(good)], capture_output=True, text=True)
+    assert serves.configuration(str(good)) == (DATASET, "rate:2")
+    p = subprocess.run([sys.executable, INPUTS, "configuration", str(good)], capture_output=True, text=True)
     first, door, _ = p.stdout.split("\n")
     assert p.returncode == 0 and first.split()[3:] == [S.window_class, DATASET, "rate:2", str(CAP_BITS)] and door.startswith(f"DOOR {DATASET}: ")
     varied = tmp_path / "varied.toml"
     varied.write_text(good.read_text().replace(f'dataset = "{DATASET}"\ntiming = "rate:2"\n', 'load = "varied"\n'))
     with pytest.raises(serves.Refused) as e:
-        serves.application(str(varied))
-    assert e.value.what == "application" and "names no model, window, dataset and timing" in str(e.value)
+        serves.configuration(str(varied))
+    assert e.value.what == "configuration" and "names no model, window, dataset and timing" in str(e.value)

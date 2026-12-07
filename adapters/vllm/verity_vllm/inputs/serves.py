@@ -55,12 +55,12 @@ TIMINGS = ("at-once", "rate:R")
 
 def refusal(e: Exception) -> tuple[str, str]:
     """The name and text of a refusal: the door's (`Refused`: ``kind``, ``not-served``, ``model``, ``prompt``,
-    ``positions``, ``steps``, ``sampling``, ``slots``, ``timing``, ``application``) or the input dataset's read's."""
+    ``positions``, ``steps``, ``sampling``, ``slots``, ``timing``, ``configuration``) or the input dataset's read's."""
     return (e.what, "; ".join(e.reasons)) if isinstance(e, Refused) else (getattr(e, "name", type(e).__name__), str(e))
 
 
 def served(model: str, revision: str, precision: str, slots: int, steps: int) -> Serves:
-    """`SERVES`, where an application's workload is it: the model at its revision and precision, the class's slots and
+    """`SERVES`, where a configuration's workload is it: the model at its revision and precision, the class's slots and
     its outputs as the window's steps. Refused (``not-served``) otherwise."""
     said, want = (model, revision, precision, slots, steps), (SERVES.model, SERVES.revision, SERVES.precision,
                                                                SERVES.slots, SERVES.outputs)
@@ -113,16 +113,16 @@ def door(kind: str, records: Iterable[Any], s: Serves | None = None) -> list[dic
     return out
 
 
-def application(path: str) -> tuple[str, str]:
-    """The input dataset and timing an application (``benchmarks/runs/NAME.toml``) names in its ``[workload.params]``, once
-    `served` takes its model and window; refused (``application``) when it names no dataset and timing."""
+def configuration(path: str) -> tuple[str, str]:
+    """The input dataset and timing a configuration (``benchmarks/runs/NAME.toml``) names in its ``[workload.params]``, once
+    `served` takes its model and window; refused (``configuration``) when it names no dataset and timing."""
     import tomllib
     try:
         params = tomllib.loads(open(path, encoding="utf-8").read())["workload"]["params"]
         served(params["model"], params["revision"], params["precision"], params["slots"], params["window-steps"])
         return params["dataset"], params["timing"]
     except (OSError, tomllib.TOMLDecodeError, KeyError, TypeError) as e:
-        raise Refused(what="application", reasons=f"{path} names no model, window, dataset and timing in [workload.params] "
+        raise Refused(what="configuration", reasons=f"{path} names no model, window, dataset and timing in [workload.params] "
                                      f"({type(e).__name__}: {e})") from e
 
 
@@ -136,4 +136,4 @@ def door_line(name: str, said: str) -> str:
     return f"DOOR {name}: {n} records the class {SERVES.window_class} takes; identity {timed.identity}"
 
 
-__all__ = ["SERVES", "TIMINGS", "Refused", "Serves", "application", "door", "door_line", "refusal", "served", "timing", "window_class_parts"]
+__all__ = ["SERVES", "TIMINGS", "Refused", "Serves", "configuration", "door", "door_line", "refusal", "served", "timing", "window_class_parts"]

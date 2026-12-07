@@ -70,11 +70,11 @@ from verity.commitments.domains import ONSITE_PROTOCOL
 
 FORMAT = "verity/block-record/v2"
 EXTENDS = ("verity/all-protocols-period/v1", "verity/all-protocols-window/v1")
-#: the onsite application, whose components the record's subprotocols are (`RUNNER_KEYS`)
-ONSITE_APPLICATION = Path(__file__).resolve().parents[4] / "benchmarks" / "runs" / "onsite_full.toml"
+#: onsite, whose components the record's subprotocols are (`RUNNER_KEYS`)
+ONSITE_CONFIGURATION = Path(__file__).resolve().parents[4] / "benchmarks" / "runs" / "onsite_full.toml"
 #: the stored format's word for a verifier row (a declaration's ``record``) where it isn't the row's own, and for a row
 #: the format keeps although its component charges nothing: the words the stored records read, kept so their bytes
-#: stay. It isn't a scheme's name (the application's word) nor its row (the verifier's): network-attester's row is
+#: stay. It isn't a scheme's name (the configuration's word) nor its row (the verifier's): network-attester's row is
 #: ``communication``, stored as ``certifier``, which stored fixtures read
 STORED: Mapping[str, str] = {"communication": "certifier", "work": "pouw", "space": "pous", "integrity": "integrity"}
 #: keys and a label stored records hold under their older words: a record's subprotocols, an integrity quantity's (and
@@ -83,12 +83,12 @@ BY_SUBPROTOCOL, SAMPLED, INTEGRITY_UNIT = "legs", "drawn", "wrong units"
 
 
 def _runner_keys() -> dict[str, str]:
-    """Each subprotocol's verifier row, by its key in the record: the onsite application's components in its order,
+    """Each subprotocol's verifier row, by its key in the record: onsite's components in its order,
     each through its declared ``record`` and `STORED`. A component that charges nothing (``resource`` a `Lacks`) is a
     subprotocol only where `STORED` keeps its row; one no scheme declares only under a word of `STORED`, whose row
     that entry gives."""
     out: dict[str, str] = {}
-    for name in tomllib.loads(ONSITE_APPLICATION.read_text())["protocols"]:
+    for name in tomllib.loads(ONSITE_CONFIGURATION.read_text())["protocols"]:
         if name not in schemes.DECLARATIONS:
             row = next((r for r, word in STORED.items() if word == name), None)
             if row is None:
@@ -103,7 +103,7 @@ def _runner_keys() -> dict[str, str]:
     return out
 
 
-#: the runner's protocol keys, by subprotocol (`_runner_keys`), and the subprotocols, in the onsite application's order
+#: the runner's protocol keys, by subprotocol (`_runner_keys`), and the subprotocols, in onsite's order
 RUNNER_KEYS = _runner_keys()
 SUBPROTOCOLS = tuple(RUNNER_KEYS)
 #: the subprotocols no declared scheme reads (`Scheme.reader`): the sampled proofs, undeclared, and the work row, H1's,
