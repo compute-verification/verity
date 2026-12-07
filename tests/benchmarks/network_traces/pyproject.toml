@@ -45,7 +45,7 @@ untraced = [
 # default the sampling plan's: the break-even planner's case, which it builds from Figure 1's lines (figure1.py,
 # total_cost.py, the second stage's bound it imports and the cards they read); where asked, the census's request and
 # GPU peak at the workload card's MACs a token.
-# block_record derives the record's subprotocols from the onsite application
+# block_record derives the record's subprotocols from onsite's configuration
 inputs = ["benchmarks/runs/onsite_full.toml",
           "calibration/hardware/cards", "calibration/census/deployments.json", "calibration/census/adversary.json", "calibration/census/hardware.json",
           "benchmarks/slowdown/data/reference.toml", "benchmarks/slowdown/data/hardware.toml",

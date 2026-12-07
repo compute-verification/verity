@@ -371,7 +371,7 @@ def test_the_remote_window_composes_off_the_node_and_passes_the_placement_hold_o
 
 @pytest.mark.parametrize("product", ["remote", "onsite"])
 @pytest.mark.parametrize("hold", ["", "1"])
-def test_an_applications_command_leaves_where_its_record_is_composed_to_the_runner(tmp_path, product, hold):
+def test_a_runs_command_leaves_where_its_record_is_composed_to_the_runner(tmp_path, product, hold):
     settings_tree(tmp_path)
     got = run(tmp_path, "settings", f"some/{PLACEMENT['row'][:14]}", "--", "bash", "-c",
               'echo "${COMPOSE_OFF_NODE-unset}|$PRODUCT|${VERITY_HOLD_PLACEMENT-unset}|$COMPOSE_NODE"',

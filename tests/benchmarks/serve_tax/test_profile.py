@@ -38,7 +38,7 @@ def an_h200(monkeypatch: pytest.MonkeyPatch):
                         else FEATURE(words, stock))
 
 
-def test_feature_names_an_applications_component_and_its_settings_as_verity_config_check_reads_them(
+def test_feature_names_a_configurations_component_and_its_settings_as_verity_config_check_reads_them(
         monkeypatch: pytest.MonkeyPatch):
     """`--feature NAME [KEY=VALUE ...]`: the name one of `verity config check`'s components, each setting checked by that
     component's own check (its defaults filled), refused by name otherwise; the arm found by `Arm.feature`."""

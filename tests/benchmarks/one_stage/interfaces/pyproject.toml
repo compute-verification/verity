@@ -7,5 +7,5 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 
 [tool.verity.tests]
 # `calibration/census/deployments.json`: the reference deployment test_block_record holds the block record's to.
-# block_record derives the record's subprotocols from the onsite application
+# block_record derives the record's subprotocols from onsite's configuration
 inputs = ["benchmarks/runs/onsite_full.toml", "verity", "calibration/census/deployments.json", "benchmarks/one_stage/interfaces"]

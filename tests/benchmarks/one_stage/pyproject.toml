@@ -92,7 +92,7 @@ parts = 7
 # `security/lean-audit.json` and `security/Properties/lean-audit.json`: onsite_record's guarantees the tight K rests on
 # and the discharges of its premises, each at the statement whose hypotheses and antecedents it names (`RESTS_ON`,
 # `DISCHARGES`), which the locks record by digest and no other way.
-# block_record derives the record's subprotocols from the onsite application
+# block_record derives the record's subprotocols from onsite's configuration
 # `adapters/vllm/workloads/SHA256SUMS`: the workloads' digests verity_vllm's config reads as the served window's circuit loads
 # the serve step's reach walks `verity_vllm.inputs.serves`, whose door imports the input datasets
 inputs = ["tests/verity/circuits/stand_in.py", "library/datasets/input_datasets", "tests/verity/protocols/proof/flock/prover/lean/TmplUnit.lean",
