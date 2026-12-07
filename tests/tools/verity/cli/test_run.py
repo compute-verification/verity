@@ -434,14 +434,14 @@ def registry(verdicts: dict | None = None, attester_rc: int = 0) -> R.Registry:
                       functools.partial(D.live, machine=lambda c, s: StandIn(c, s, verdicts or {})))
 
 
-def run(tmp: Path, reg: R.Registry, *args: str, cfg: dict | None = None, named: bool = False) -> tuple[int, list[dict]]:
+def run(tmp: Path, reg: R.Registry, *args: str, cfg: dict | None = None, here: bool = False) -> tuple[int, list[dict]]:
     path = tmp / "config.toml"
     path.write_text(K.render(cfg or config()))
     s = tmp / "state"
     s.mkdir(exist_ok=True)
     if not (s / "tools.json").exists():
         (s / "tools.json").write_text(json.dumps({"product": str(stand_in_product(tmp))}))
-    rc = R.run_main([path.stem if named else str(path), "--state", str(s), *args], reg, in_process=True)
+    rc = R.run_main([str(path), "--state", str(s), *(["--here"] if here else []), *args], reg, in_process=True)
     lines = (s / "record" / "verdicts.jsonl").read_text().splitlines() if (s / "record" / "verdicts.jsonl").exists() else []
     return rc, [json.loads(x) for x in lines]
 
@@ -693,17 +693,15 @@ def test_verity_run_stops_before_any_party_when_the_verifier_doesnt_build(tmp_pa
     assert "refused verifier: lake build exited 1" in captured.err
 
 
-@pytest.mark.parametrize("named", [False, True])
-def test_an_application_runs_the_trees_commit_and_a_deployments_own_file_names_a_mismatch_unmet(tmp_path, capsys,
-                                                                                                monkeypatch, named):
+@pytest.mark.parametrize("here", [False, True])
+def test_a_run_here_runs_the_trees_commit_and_one_without_names_a_mismatch_unmet(tmp_path, capsys, monkeypatch, here):
     ran = "b" * 40
     monkeypatch.setattr(R, "head", lambda: ran)
-    monkeypatch.setattr(R, "APPLICATIONS", tmp_path)
-    rc, lines = run(tmp_path, registry(), named=named)
+    rc, lines = run(tmp_path, registry(), here=here)
     assert R.config_main(["hash", str(tmp_path / "config.toml")], REG) == 0
     file_hash = capsys.readouterr().out.splitlines()[-1]
     assert rc == 0 and [(x["configuration"], x["program"]) for x in lines] == [(file_hash, ran)]
-    assert (f"the program is the running tree's {ran}, not the configured {COMMIT}" in lines[0]["simulated"]) is not named
+    assert (f"the program is the running tree's {ran}, not the configured {COMMIT}" in lines[0]["simulated"]) is not here
     assert json.loads((tmp_path / "state" / "run.json").read_text())["program"] == ran
 
 
@@ -723,23 +721,6 @@ def test_a_state_of_another_configuration_is_refused(tmp_path, capsys):
     assert run(tmp_path, registry())[0] == 0
     rc, _ = run(tmp_path, registry(), "--periods", "2")
     assert rc == 2 and "refused state" in capsys.readouterr().err
-
-
-@pytest.mark.parametrize("name", ["onsite_toy", "onsite-toy"])
-def test_verity_run_name_reads_the_applications_file_of_that_name(tmp_path, capsys, monkeypatch, name):
-    monkeypatch.setattr(R, "APPLICATIONS", tmp_path)
-    (tmp_path / "onsite_toy.toml").write_text(K.render(config()))
-    assert R.run_main([name, "--dry-run"], registry()) == 0
-    assert said(capsys.readouterr().out, "DRY")[0]["configuration"] == K.digest(R.load(tmp_path / "onsite_toy.toml", REG))
-
-
-def test_a_name_that_is_no_application_is_refused_with_the_applications_names(tmp_path, capsys, monkeypatch):
-    monkeypatch.setattr(R, "APPLICATIONS", tmp_path)
-    for name in ("remote", "onsite_toy"):
-        (tmp_path / f"{name}.toml").write_text(K.render(config()))
-    assert R.run_main(["nosuch", "--dry-run"], registry()) == 2
-    assert capsys.readouterr().err == ("verity run: refused application: nosuch is neither a configuration's path nor an "
-                                       "application's name: NAME is one of onsite_toy, remote\n")
 
 
 def test_verity_run_with_no_table_is_refused_by_name(tmp_path, capsys, monkeypatch):

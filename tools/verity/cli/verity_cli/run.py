@@ -1,18 +1,17 @@
 """`verity run` and `verity config`: a configuration's parties, run on this host, and the file itself
 (`verity.build`).
 
-    verity run CONFIG|NAME [--party ROLE ...] [--on MACHINE ...] [--periods N] [--state DIR] [--bindings FILE] [--dry-run]
+    verity run CONFIG [--here] [--party ROLE ...] [--on MACHINE ...] [--periods N] [--state DIR] [--bindings FILE] [--dry-run]
     verity config new --workload W --protocols P,... [--on MACHINE] [--out FILE]
     verity config check CONFIG
     verity config hash CONFIG
 
-`verity run` reads CONFIG, a configuration's path, or NAME, an application's, `applications/NAME.toml` (a - in NAME is
-a _; one that is neither is refused by name, ``application``, with the applications' names). It checks the
+`verity run` reads CONFIG, a configuration's path (remote's and onsite's are in `benchmarks/runs/`). It checks the
 configuration, refusing any set of subprotocols that is no composite's (``composite``, `verity.build.COMPOSITES`:
 onsite and remote, whose work is Pearl+'s run verdict, the only two protocol soundness covers; H1's development
 composite is refused), then runs
-the parties it places on the machines this host stands for (``--on``, once for each, default ``local``, and for NAME each
-of the application's machines), or only the ``--party`` ones, for ``--periods`` periods (default 1), in the shared state
+the parties it places on the machines this host stands for (``--on``, once for each, default ``local``, and under
+``--here`` every machine the configuration places a party on), or only the ``--party`` ones, for ``--periods`` periods (default 1), in the shared state
 ``--state`` (default a new directory under the system's temporary one). The parties are those of the static table
 `REGISTRY` names: the served window's (`tools/verity/cli/verity_cli/served_table.py`);
 `verity_cli`'s tests also run the toy's (`tests/tools/verity/cli/step0.py`). With no table, `verity run` and
@@ -92,8 +91,7 @@ remote's has ``answer_from`` only for a component whose declaration says what of
 ``coins`` is ``simulated`` when the challenger's host is one a prover's party is on (its machine, or two machines this
 host stands for), else ``development`` (the keys are made for the run). ``simulated`` names each premise the placement
 leaves unmet (a party that sends coins on a developer's party's host: `Faithful` and `Secret`), and a configured program
-commit that isn't the running tree's, except for NAME, whose application runs with the running tree's commit as its
-program.
+commit that isn't the running tree's, except under ``--here``, which runs the running tree's commit as the program.
 
 The transcripts: an entry's messages are the files it wrote into the state, one line a file
 (``STATE/transcripts/<party>.jsonl``: its path, bytes, SHA-512 and kind, ``public`` under ``record/`` and ``public/``,
@@ -131,7 +129,6 @@ from verity.commitments.crypto import lms
 from . import VERIFIER as LEAN_VERIFIER, settings, verify_proof_exe, verify_proof_path
 
 ROOT = Path(__file__).resolve().parents[4]
-APPLICATIONS = ROOT / "applications"
 #: the static table: the directory on its import path, and its module (module docstring)
 REGISTRY: tuple[Path, str] | None = (Path(__file__).resolve().parent, "served_table")
 #: the bindings `begin` keeps beside the run (module docstring)
@@ -696,24 +693,16 @@ def hooks_of(cfg: Mapping[str, Any], reg: Registry) -> set[str]:
     return set().union(*(reg.components[c].needs for c in cfg["protocols"]))
 
 
-def application(arg: str) -> Path:
-    if (path := Path(arg)).is_file() or path.suffix or len(path.parts) > 1:
-        return path
-    if (named := APPLICATIONS / f"{arg.replace('-', '_')}.toml").is_file():
-        return named
-    names = sorted(p.stem for p in APPLICATIONS.glob("*.toml"))
-    raise Refused("application", f"{arg} is neither a configuration's path nor an application's name: NAME is one of "
-                                 f"{', '.join(names) or 'none'}")
-
-
 def run_main(argv: Sequence[str], reg: Registry | None = None, in_process: bool = False) -> int:
     ap = argparse.ArgumentParser(prog="verity run", description="Run a configuration's parties on this "
                                  "host (module docstring of verity_cli.run).")
-    ap.add_argument("config", metavar="CONFIG|NAME", help="a configuration's path, or an application's name "
-                    "(applications/NAME.toml)")
+    ap.add_argument("config", metavar="CONFIG", help="a configuration's path")
+    ap.add_argument("--here", action="store_true", help="this host stands for every machine the configuration places a "
+                    "party on, and the program is the running tree's commit")
     ap.add_argument("--party", action="append", default=[], metavar="ROLE", help="only this party (repeatable)")
     ap.add_argument("--on", dest="machines", action="append", default=[], metavar="MACHINE", help="a machine's name "
-                    f"in the configuration that this host stands for (repeatable; default {K.LOCAL})")
+                    f"in the configuration that this host stands for (repeatable; default {K.LOCAL}, or under --here "
+                    "every machine the configuration places a party on)")
     ap.add_argument("--periods", type=int, default=1, metavar="N", help="the run's periods (default 1)")
     ap.add_argument("--state", metavar="DIR", help="the parties' shared state (default a new temporary directory)")
     ap.add_argument("--bindings", metavar="FILE", help="the bindings: hosts, addresses and gate commands (TOML)")
@@ -723,11 +712,10 @@ def run_main(argv: Sequence[str], reg: Registry | None = None, in_process: bool 
         ap.error(f"--periods is at least 1, not {a.periods}")
     try:
         reg = reg or registry()
-        config = application(a.config)
+        config = Path(a.config)
         cfg = load(config, reg)
         bound = bindings(Path(a.bindings) if a.bindings else None, cfg, reg)
-        named = config != Path(a.config)
-        machines = list(dict.fromkeys(a.machines or (placed(cfg).values() if named else [K.LOCAL])))
+        machines = list(dict.fromkeys(a.machines or (placed(cfg).values() if a.here else [K.LOCAL])))
         if a.dry_run:
             at = placed(cfg)
             if not a.machines and (unknown := [p for p in a.party if p not in at]):
@@ -750,7 +738,7 @@ def run_main(argv: Sequence[str], reg: Registry | None = None, in_process: bool 
     say("RUN", {"state": str(state), "parties": chosen, "configuration": K.digest(cfg), "periods": a.periods})
     runner = (InProcess(cfg, reg, state, set(placed(cfg).values()) <= set(machines)) if in_process else
               Processes(config, state, machines))
-    program = {**cfg, "program": {**cfg["program"], "commit": ran}} if named and ran else cfg
+    program = {**cfg, "program": {**cfg["program"], "commit": ran}} if a.here and ran else cfg
     return execute(cfg, reg, state, chosen, runner, unmet(program, reg, ran, machines), machines, starts)
 
 

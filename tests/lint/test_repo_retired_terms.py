@@ -158,7 +158,7 @@ DOC_TERMS = {
     "isolation unit, IU": "inference block",
     "replay unit": "replay block",
     "draw, drawn, redraw": "the sample, sampled proof block (verb: sample; coins are flipped)",
-    "verity example, verity demo": "verity run NAME",
+    "verity example, verity demo": "verity run CONFIG",
     "components, the composite's product": "subprotocols, composition",
     "firewall": "the outer prover",
     "warden, network warden": "the network attester (what keeps the older name, a format's value or a name a caller "
