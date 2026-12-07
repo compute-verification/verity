@@ -101,7 +101,7 @@ def Order.subparty {W : Type} (p : Party) (device : Device) (parts : Subparties)
     let here := path ++ [place]
     match (match (if inside.contains p then parts.side k here mode else none) with
       | some mode =>
-        order.subparty p device parts k inner inside (Party.Reads.map input p given) (log.inside place) #[] here mode none
+        order.subparty p device parts k inner inside (Party.Reads.map (input · held) p given) (log.inside place) #[] here mode none
       | none => .done none) with
     | .done bit => next.subparty p device parts k id parties given (log.outside place) (held.push bit) path mode waits
     | .wait wake senders =>

@@ -201,7 +201,7 @@ def Order.walk {W : Type} (p : Party) (device : Device) :
   | .run inner input inside order next, id, parties, given, log, held, waits =>
     let place := held.size
     match (if inside.contains p then
-        order.walk p device inner inside (Party.Reads.map input p given) (log.inside place) #[] none
+        order.walk p device inner inside (Party.Reads.map (input · held) p given) (log.inside place) #[] none
       else .done none) with
     | .done bit => next.walk p device id parties given (log.outside place) (held.push bit) waits
     | .wait wake senders => next.walk p device id parties given (log.outside place) (held.push none)

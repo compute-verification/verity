@@ -148,9 +148,10 @@ inductive Order : Type → Type 1 where
   /-- A round: one message. The order after it reads the message where `Message.read` holds. -/
   | round {W : Type} (message : Message W) (next : Option ByteArray → Order W) : Order W
   /-- A run of the imported spec `id`, whose order is `inner`, among `parties`, where its prover's input is `input` of
-  this one's. Its bit is the verifier's to hold, and no other party's. -/
-  | run {W W' : Type} (id : String) (input : W → W') (parties : List Party) (inner : Order W') (next : Order W) :
-    Order W
+  this one's and of what the prover holds of this run when that one starts. Its bit is the verifier's to hold, and no
+  other party's. -/
+  | run {W W' : Type} (id : String) (input : W → Held → W') (parties : List Party) (inner : Order W')
+      (next : Order W) : Order W
   /-- The last round, the verifier's. Its message is the run's bit: accept where `check` accepts, and else `check`'s
   refusal by name. -/
   | last {W : Type} (check : View Unit → V Unit) : Order W
@@ -171,7 +172,7 @@ structure Spec where
 `input` gives `S`'s prover its input from the importing spec's. -/
 def Spec.run (S : Spec) (pp : S.Params) (x : S.Statement) {W : Type} (input : W → S.Input) (next : Order W) :
     Order W :=
-  .run S.id input S.parties (S.order pp x) next
+  .run S.id (fun w _ => input w) S.parties (S.order pp x) next
 
 /-- **`S` on another statement**, under the id `id`: its order at `x` is `S`'s at the statement `each` gives of `x`.
 Where the specs that `S` imports state one value, `S` on the statement that holds the value once states it for each. -/
