@@ -9,8 +9,8 @@ other byte is Lean's. Each run is accepted, the second by its last round, on the
 publishes, which the Python verdict gives on the pass at a seeded sample session's coin, and so is each matrix
 multiplication's.
 
-About three minutes on four cores, most of it proving the pass. The spec's `#guard`s hold its coins and its refusal;
-only here do its rounds meet the runtime, the prover's device and the check's accept at the served size."""
+About nine minutes on four cores. The specs' `#guard`s hold their coins and their refusals;
+only here do their rounds meet the runtime, the prover's device and the last rounds' accept at the served size."""
 
 from __future__ import annotations
 
