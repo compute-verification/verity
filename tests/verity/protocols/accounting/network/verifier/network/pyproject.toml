@@ -16,6 +16,7 @@ untraced = [
     "test_network_check_protocol.py",
     "test_network_load_agreement.py",
     "test_network_period_protocol.py",
+    "test_network_run_spec.py",
     "test_network_records_protocol.py",
     "test_network_rows_agreement.py",
     "test_network_span_protocol.py",
