@@ -25,7 +25,7 @@ theorem entryMove_outside (E : (S : Spec) × S.Params × S.Statement) {j a : Nat
 
 theorem ahead_cons (j : Nat) (m : Move) (ms : List (Nat × Move)) :
     ahead ((j, m) :: ms) = if passes m then ahead ms else some (m.under j) := by
-  unfold ahead
+  unfold ahead firstAt
   cases h : passes m <;> simp [h]
 
 /-- **The list verifier's move**: the first entry's move its walk does not go on past, and else, where an entry
@@ -38,7 +38,7 @@ theorem walk_runs_last (d : Device) (check : View Unit → Flock.V Unit) :
     (∀ m, ahead ms = some m → r = m) ∧
       (ahead ms = none → (w.isSome ∨ ms.any (fun (_, m) => m matches .wait _ _)) → ∃ wake senders, r = .wait wake senders)
   | [], _, _, _, _, sid, parties, M, h, w => by
-    simp only [Specs.runs, entries, List.zipIdx_nil, List.map_nil, ahead, List.find?_nil, Option.map_none,
+    simp only [Specs.runs, entries, List.zipIdx_nil, List.map_nil, ahead, firstAt, List.find?_nil, Option.map_none,
       reduceCtorEq, false_implies, implies_true, List.any_nil, Bool.false_eq_true, or_false, true_and]
     intro _ hw
     rw [walk_last]
@@ -355,35 +355,26 @@ section Plan
 variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
   (device : Party → Nat → Device) (P : Prover)
 
-theorem verifierMove_agree {uses : String → Prop} {τ σ : State} (h : Agree k uses τ σ)
+theorem movesWith_agree {uses : String → Prop} {τ σ : State} (h : Agree k uses τ σ)
     (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ uses i)
     (r : Nat → Option ByteArray) (mk : Move) :
-    verifierMove specs pp x k device τ r mk = verifierMove specs pp x k device σ r mk := by
-  simp only [verifierMove]
-  congr 2
+    movesWith specs pp x k device τ r mk = movesWith specs pp x k device σ r mk := by
+  simp only [movesWith]
   refine List.map_congr_left fun ⟨E, j⟩ hE => ?_
   by_cases hj : j = k
   · simp [hj]
   · simp only [hj, ite_false, entryMove_agree device h E hj (hdisj E j hE hj) r]
 
+theorem verifierMove_agree {uses : String → Prop} {τ σ : State} (h : Agree k uses τ σ)
+    (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ uses i)
+    (r : Nat → Option ByteArray) (mk : Move) :
+    verifierMove specs pp x k device τ r mk = verifierMove specs pp x k device σ r mk := by
+  simp only [verifierMove, movesWith_agree specs pp x k device h hdisj]
+
 theorem below_agree {uses : String → Prop} {τ σ : State} (h : Agree k uses τ σ)
     (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ uses i) :
     below specs pp x k device τ = below specs pp x k device σ := by
-  simp only [below]
-  have key : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx.filter (·.2 < k) →
-      entryMove E j (holdsAt device τ .verifier) (deviceAt device τ .verifier fun _ => none) =
-        entryMove E j (holdsAt device σ .verifier) (deviceAt device σ .verifier fun _ => none) := by
-    intro E j hE
-    have hm := List.mem_filter.mp hE
-    have hj : j ≠ k := by simp at hm; omega
-    exact entryMove_agree device h E hj (hdisj E j hm.1 hj) _
-  apply Bool.eq_iff_iff.mpr
-  simp only [List.any_eq_true]
-  constructor
-  · rintro ⟨⟨E, j⟩, hE, hb⟩
-    exact ⟨⟨E, j⟩, hE, by rw [← key E j hE]; exact hb⟩
-  · rintro ⟨⟨E, j⟩, hE, hb⟩
-    exact ⟨⟨E, j⟩, hE, by rw [key E j hE]; exact hb⟩
+  simp only [below, movesWith_agree specs pp x k device h hdisj]
 
 /-- **What the prover against entry `k` plans depends on what it can tell of the list's state.** -/
 theorem plan_agree {uses : String → Prop} {τ σ : State} (h : Agree k uses τ σ)
@@ -637,5 +628,121 @@ theorem walk_spec (d : Device) {W : Type} (O : Order W) :
     · simp only [lastMove_verifier] at hw
       split at hw <;> cases hw
     · cases hw
+
+theorem firstAt_map_none {α : Type} (f0 f1 : α → Nat × Move) :
+    ∀ l : List α, (∀ e ∈ l, passes (f0 e).2 = true → f1 e = f0 e) → firstAt (l.map f0) = none →
+      firstAt (l.map f1) = none
+  | [], _, _ => rfl
+  | e :: rest, h, h0 => by
+    simp only [firstAt, List.map_cons, List.find?_cons] at h0 ⊢
+    by_cases hp : passes (f0 e).2 = true
+    · rw [h e (by simp) hp]
+      simp only [hp, Bool.not_true] at h0 ⊢
+      exact firstAt_map_none f0 f1 rest (fun e' he' => h e' (by simp [he'])) h0
+    · simp [hp] at h0
+
+theorem firstAt_map_some {α : Type} (f0 f1 : α → Nat × Move) :
+    ∀ l : List α, (∀ e ∈ l, passes (f0 e).2 = true → f1 e = f0 e) → ∀ j a, firstAt (l.map f0) = some (j, a) →
+      (∀ e ∈ l, f0 e = (j, a) → passes (f1 e).2 = false) →
+      ∃ e ∈ l, f0 e = (j, a) ∧ firstAt (l.map f1) = some (f1 e)
+  | [], _, _, _, h0, _ => by simp [firstAt] at h0
+  | e :: rest, h, j, a, h0, hc => by
+    simp only [firstAt, List.map_cons, List.find?_cons] at h0 ⊢
+    by_cases hp : passes (f0 e).2 = true
+    · rw [h e (by simp) hp]
+      simp only [hp, Bool.not_true] at h0 ⊢
+      obtain ⟨e', he', h1, h2⟩ := firstAt_map_some f0 f1 rest (fun e' he' => h e' (by simp [he'])) j a h0
+        (fun e' he' => hc e' (by simp [he']))
+      exact ⟨e', by simp [he'], h1, h2⟩
+    · simp only [hp, Bool.not_false] at h0
+      have he : f0 e = (j, a) := by simpa using h0
+      have h1 := hc e (by simp) he
+      exact ⟨e, by simp, he, by simp [h1]⟩
+
+theorem firstAt_zipIdx_ge {α : Type} (g : α → Nat → Move) :
+    ∀ (es : List α) (n j : Nat) (a : Move), firstAt ((es.zipIdx n).map fun (e, j) => (j, g e j)) = some (j, a) → n ≤ j
+  | [], _, _, _, h => by simp [firstAt] at h
+  | e :: rest, n, j, a, h => by
+    simp only [firstAt, List.zipIdx_cons, List.map_cons, List.find?_cons] at h
+    split at h
+    · simp only [Option.some.injEq, Prod.mk.injEq] at h; omega
+    · have := firstAt_zipIdx_ge g rest (n + 1) j a h; omega
+
+theorem firstAt_below {α : Type} (k : Nat) (g1 g2 : α → Nat → Move) (hg : ∀ e j, j ≠ k → g1 e j = g2 e j) :
+    ∀ (es : List α) (n j : Nat) (a : Move), firstAt ((es.zipIdx n).map fun (e, j) => (j, g1 e j)) = some (j, a) →
+      j < k → firstAt ((es.zipIdx n).map fun (e, j) => (j, g2 e j)) = some (j, a)
+  | [], _, _, _, h, _ => by simp [firstAt] at h
+  | e :: rest, n, j, a, h, hj => by
+    by_cases hn : n = k
+    · have := firstAt_zipIdx_ge g1 (e :: rest) n j a h; omega
+    · simp only [firstAt, List.zipIdx_cons, List.map_cons, List.find?_cons, hg e n hn] at h ⊢
+      split at h
+      · exact h
+      · exact firstAt_below k g1 g2 hg rest (n + 1) j a h hj
+
+theorem firstOf_two (a b : Move) :
+    firstOf [(.verifier, a), (.prover, b)] =
+      if real a ∧ real b then (if b.position < a.position then some (.prover, b) else some (.verifier, a))
+      else if real a then some (.verifier, a) else if real b then some (.prover, b) else none := by
+  cases a <;> cases b <;> simp [firstOf, real]
+
+theorem pickOf_two (first : Bool) (a b : Move) :
+    pickOf first [(.verifier, a), (.prover, b)] =
+      if first ∧ real b then some (.prover, b)
+      else if real a ∧ real b then (if b.position < a.position then some (.prover, b) else some (.verifier, a))
+      else if real a then some (.verifier, a) else if real b then some (.prover, b) else none := by
+  unfold pickOf
+  rw [firstOf_two]
+  cases first <;> cases a <;> cases b <;> simp [firstOf, real]
+
+section LV
+
+variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+  (device : Party → Nat → Device)
+
+theorem list_move (S : Spec) (ppS : S.Params) (xS : S.Statement) (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩)
+    (hv : S.parties.contains .verifier = true) (σL σS : State)
+    (hsh : shared σS.run.log = shared (σL.run.log.inside k))
+    (har : ∀ t, σS.arrival t .verifier = σL.arrival t .verifier)
+    (hcount : σS.run.log.size + σS.run.waits = σL.run.log.size + σL.run.waits)
+    (hkept : ∀ id, Uses S ppS xS id → lookup σS.run.kept .verifier id = lookup σL.run.kept .verifier id)
+    (ρ : Nat → Option ByteArray) (turnL turnS : Turn) :
+    let mL := moveAt (fun p g => build (Spec.list specs) pp p x g) device σL turnL ρ .verifier
+    let mS := moveAt (fun p g => build S ppS p xS g) device σS turnS ρ .verifier
+    (∀ m', ahead (movesWith specs pp x k device σL ρ mS) = some m' → mL = m') ∧
+      (ahead (movesWith specs pp x k device σL ρ mS) = none → (∃ w s, mS = .wait w s) → ∃ w s, mL = .wait w s) := by
+  intro mL mS
+  have hms : ((entries specs pp x).zipIdx (0 : Nat)).map (fun (E, j) =>
+      (j, entryMove E j (holdsAt device σL .verifier) (deviceAt device σL .verifier ρ))) =
+      movesWith specs pp x k device σL ρ mS := by
+    refine List.map_congr_left fun ⟨E, j⟩ hE => ?_
+    by_cases hj : j = k
+    · subst hj
+      have hE' := (List.mem_zipIdx hE)
+      have : E = ⟨S, ppS, xS⟩ := by
+        have h3 := hE'.2.2
+        simp only [Nat.sub_zero] at h3
+        rw [h3]
+        have hl : j < (entries specs pp x).length := by have := hE'.2.1; omega
+        rw [List.getElem?_eq_getElem hl] at hk
+        exact Option.some.inj hk
+      subst this
+      simp only [ite_true, entry_move device S ppS xS j σL σS hsh har hcount hkept ρ turnS, hv, mS]
+    · simp only [hj, ite_false]
+  have h := walk_runs_last (deviceAt device σL .verifier ρ) (fun view => if view.held.accepts then pure () else throw LIST)
+    specs pp x (fun input => input) (Spec.list specs).id (Spec.list specs).parties (holdsAt device σL .verifier) #[] none
+  simp only [Array.size_empty, hms] at h
+  refine ⟨fun m' hm' => h.1 m' hm', fun hn hw => h.2 hn (.inr ?_)⟩
+  obtain ⟨w, s, hws⟩ := hw
+  rw [List.any_eq_true]
+  have hkl : k < (entries specs pp x).length := by
+    by_contra hc
+    rw [List.getElem?_eq_none (by omega)] at hk
+    cases hk
+  refine ⟨(k, mS), List.mem_map.mpr ⟨((entries specs pp x)[k], k), List.mem_zipIdx_iff_getElem?.mpr ?_, by simp⟩, ?_⟩
+  · simp
+  · simp [hws]
+
+end LV
 
 end Core.Spec.ListSim

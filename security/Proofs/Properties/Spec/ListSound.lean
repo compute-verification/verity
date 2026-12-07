@@ -75,9 +75,11 @@ def real : Move → Bool
   | .send .. | .output .. | .abort .. => true
   | _ => false
 
+/-- The first entry, by place, whose move the walk does not go on past. -/
+def firstAt (moves : List (Nat × Move)) : Option (Nat × Move) := moves.find? fun (_, m) => !passes m
+
 /-- The first move, by place, that the walk does not go on past, as a move of the list. -/
-def ahead (moves : List (Nat × Move)) : Option Move :=
-  (moves.find? fun (_, m) => !passes m).map fun (j, m) => m.under j
+def ahead (moves : List (Nat × Move)) : Option Move := (firstAt moves).map fun (j, m) => m.under j
 
 /-- A move of the list in entry `k`, as the entry's. -/
 def strip : Move → Move
@@ -113,19 +115,21 @@ section Sim
 variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
   (device : Party → Nat → Device) (P : Prover)
 
+/-- The moves of the list verifier's walk in each entry at `σ` with the randomness `r`, where entry `k`'s is `mk`. -/
+def movesWith (σ : State) (r : Nat → Option ByteArray) (mk : Move) : List (Nat × Move) :=
+  (entries specs pp x).zipIdx.map fun (E, j) =>
+    (j, if j = k then mk else entryMove E j (holdsAt device σ .verifier) (deviceAt device σ .verifier r))
+
 /-- The list verifier's move at `σ` with the randomness `r`, where entry `k`'s is `mk`: the first entry's that the walk
 does not go on past, and else a wait. -/
 def verifierMove (σ : State) (r : Nat → Option ByteArray) (mk : Move) : Move :=
-  let held := holdsAt device σ .verifier
-  let d := deviceAt device σ .verifier r
-  let moves := (entries specs pp x).zipIdx.map fun (E, j) => (j, if j = k then mk else entryMove E j held d)
-  (ahead moves).getD (.wait (some 0) [])
+  (ahead (movesWith specs pp x k device σ r mk)).getD (.wait (some 0) [])
 
 /-- The list verifier moves in an entry before `k` at `σ`. -/
 def below (σ : State) : Bool :=
-  let held := holdsAt device σ .verifier
-  let d := deviceAt device σ .verifier fun _ => none
-  ((entries specs pp x).zipIdx.filter (·.2 < k)).any fun (E, j) => !passes (entryMove E j held d)
+  match firstAt (movesWith specs pp x k device σ (fun _ => none) (.wait none [])) with
+  | some (j, _) => decide (j < k)
+  | none => false
 
 /-- How the prover against entry `k` spends a step: on the list prover's move in `k` (`forward`), on a message to no
 one ahead of entry `k`'s verifier (`junk`), or on a wait behind it (`low`). -/
@@ -195,7 +199,7 @@ it had `prev` of the entry's run at the step and has `now` after it. Where its s
 the entry's run waited, the list's step is the one the list's turn makes with entry `k`'s verifier not moving; else it
 is the entry's message. The list prover's bytes are `now`'s after the list verifier's. -/
 def advance (σ : State) (p : Plan) (prev now : Seen) : State :=
-  let r : Nat → Option ByteArray := fun n => if p.need ≠ 0 ∧ n = p.need then some (front now.coins p.need) else none
+  let r : Nat → Option ByteArray := fun n => if n = p.need then some (front now.coins p.need) else none
   let ran := now.messages = prev.messages + 1 ∧ p.kind ≠ .junk
   let run := if ran then entryStep k σ p prev now
     else match listStep specs pp x k device σ p.turn r with
