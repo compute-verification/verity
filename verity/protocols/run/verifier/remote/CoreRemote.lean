@@ -294,7 +294,7 @@ private def sampledEvidence (rec : Json) : Json :=
 private def policyOn (log : Array Json) (rec : Json) : Case :=
   { id := InferenceOnlyVerifier.Protocol.protocolId,
     params := textOf (Json.mkObj [("alpha", jsonOf "[961,1]"), ("gamma", 15), ("log", Json.arr log),
-      ("parameters", signature), ("program", descriptor)]),
+      ("parameters", signature), ("program", descriptor), ("theta", Json.arr #[])]),
     commitment := (textOf rec).toUTF8,
     evidence := r#"{"owner":["input","input","input",0],"provenance":[],"theta":[]}"#.toUTF8 }
 
@@ -504,8 +504,8 @@ def entries : List Composition.Entry :=
   let checked (P : BlobProtocol) := Composition.Entry.ofCheck tied ties P
   [checked InferenceOnlyVerifier.Protocol.protocol, workOf tied ties, checked VStar.Recursive.Sampled.protocol]
 
-/-- **Remote as a spec** (`Composition.listOf`): one run of each of `entries`, on one statement, which states the
-record and the window once. -/
+/-- **Remote as a spec** (`Composition.listOf`): the prover says the statement, which states the record and the
+window once, and then there is one run of each of `entries` on it. -/
 def list : Hosted := Composition.listOf "verity/remote/v1" entries
 
 #guard list.spec.id == protocol.id && list.spec.parties == [.verifier, .prover]

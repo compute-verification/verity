@@ -12,7 +12,8 @@ party to. Where its own next message has an earliest time, its alarm wakes it pa
 `verifier`, an attester's own name), each with a clock and coins, a channel between every two, and one message, `Round`:
 a round's message, with its run and its place in that run's order. A run's parameters are ``{"params": ..., "statement":
 ...}``, the spec's own as its executable reads them. What a party's machine gives it is `Identity.capabilities`:
-``given`` (the prover's input or what an attester observes, bytes; a list's prover's is `frame` of each entry's),
+``given`` (the prover's input or what an attester observes, bytes; a list's prover's is `frame` of each entry's, and
+where the statement is the prover's first message, `stated` of the statement and the rest),
 ``programs`` (its device's functions, bytes to
 bytes, by name under the id of the spec that names them) and ``kept`` (a mapping the party's kept messages are stored
 in, by spec id, where it has no state directory). A party with a state directory keeps them there, in ``kept.json``,
@@ -146,6 +147,12 @@ def frame(blobs: Sequence[bytes]) -> bytes:
     """Byte strings as one, each after its length (`Core.Protocol.frame`): the blobs as the one message a spec
     carries them in, and a list's prover's input, each entry's."""
     return b"".join(len(b).to_bytes(8, "big") + b for b in blobs)
+
+
+def stated(statement: Any, given: bytes) -> bytes:
+    """The prover's input in a spec whose statement is its first message (`Core.Hosted.stated`): the statement, as the
+    JSON text the prover says, and then ``given``, the prover's input after it."""
+    return frame([json.dumps(statement, separators=(",", ":")).encode(), given])
 
 
 def manifest(spec: Hosted) -> Manifest:

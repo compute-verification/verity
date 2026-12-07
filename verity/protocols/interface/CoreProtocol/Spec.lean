@@ -54,7 +54,8 @@ def given {W : Type} (input : W) : (p : Party) → p.Reads W
 
 end Party
 
-/-- A message a party holds, with its own clock's reading when it sent or received it. -/
+/-- A message a party holds, with its own clock's reading when it sent or received it. Every time of a spec is in
+the clock's unit, which on a device is the nanosecond. -/
 structure Stamped where
   bytes : ByteArray
   time : Nat
@@ -108,10 +109,10 @@ structure Message (W : Type) where
   /-- Where false, `size` is the most the message may be, and its length is the sender's to choose. -/
   exact : Bool := true
   randomness : Nat := 0
-  /-- Ticks on a receiver's clock, after its last timestamp in the run, by which the message reaches it. -/
+  /-- How long after a receiver's last timestamp in the run the message may reach it, on that receiver's clock. -/
   deadline : Option Nat := none
-  /-- Ticks on the sender's clock, after its last timestamp in the run, that pass before it sends the message. No
-  receiver checks them. -/
+  /-- How long after the sender's last timestamp in the run the sender waits before it sends the message, on its own
+  clock. No receiver checks it. -/
   earliest : Option Nat := none
   /-- The place of an earlier message of the run: `deadline` and `earliest` count from a party's timestamp of that
   message, where it holds it, in place of its last. -/
@@ -210,6 +211,12 @@ def runs :
   | S :: rest, (pp, pps), (x, xs), _, input, next =>
     S.run pp x (fun w => (input w).1) (runs rest pps xs (fun w => (input w).2) next)
 
+/-- `P` of each entry at its parameters, its statement and its place in `runs`, the first's `place`. -/
+def All (P : (S : Spec) → S.Params → S.Statement → Nat → Prop) :
+    (specs : List Spec) → Params specs → Statement specs → (place : Nat) → Prop
+  | [], _, _, _ => True
+  | S :: rest, (pp, pps), (x, xs), place => P S pp x place ∧ All P rest pps xs (place + 1)
+
 end Specs
 
 def LIST : String := "list: an entry's run is rejected"
@@ -246,5 +253,45 @@ def Spec.over (S : Spec) : Spec where
   parties := (.verifier :: S.parties).eraseDups
   order pp members :=
     S.each pp members (fun input => input) (.last fun view => if view.held.accepts then pure () else throw OVER)
+
+def STATED : String := "stated: the run on the statement is rejected"
+
+def UNSTATED : String := "stated: the order does not read the statement"
+
+def statementRefusal (why : String) : String := s!"stated: the first message is no statement: {why}"
+
+def RELAYED : String := "stated: the verifier's relay is not the first message"
+
+/-- **`S` with its statement said in the run**, under `id`: a spec that imports `S`, and whose own statement is empty.
+The prover's first message is `S`'s statement, as the bytes that `read` reads and at most `most` of them, and the
+prover's input is those bytes and then `S`'s. Where the run has a party besides those two, the verifier then sends
+every party the statement: an order reads no message that a prover sends two receivers (`Message.read`). Then there is
+one run of `S` on the statement, and the verifier's bit is that run's where its relay is the first message: the
+verdict reads the relay from the record, and nothing else ties the two. -/
+def Spec.stated (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteArray → V S.Statement) : Spec :=
+  let parties := (S.parties ++ [Party.prover, .verifier]).eraseDups
+  let on (said : Nat) (pp : S.Params) : Option ByteArray → Order (ByteArray × S.Input)
+    | none => .last fun _ => throw UNSTATED
+    | some bytes =>
+      match read bytes with
+      | .error why => .last fun _ => throw (statementRefusal why)
+      | .ok x =>
+        S.run pp x (·.2) <| .last fun view =>
+          if said > 1 && view.held.bytes 1 != view.held.bytes 0 then throw RELAYED
+          else if Held.accepts (view.held.extract said view.held.size) then pure () else throw STATED
+  { id
+    Params := S.Params
+    Statement := Unit
+    Input := ByteArray × S.Input
+    parties
+    order := fun pp _ =>
+      .round { sender := .prover, receivers := [.verifier], size := most pp, exact := false,
+               compute := fun view => pure view.given.1 }
+        fun said =>
+      if parties.length ≤ 2 then on 1 pp said
+      else
+        .round { sender := .verifier, receivers := parties.erase .verifier, size := most pp, exact := false,
+                 compute := fun view => pure (view.held.bytes 0) }
+          (on 2 pp) }
 
 end Core

@@ -68,8 +68,9 @@ def _files(case: dict, where: Path) -> list[str]:
         Path(logs[-1]).write_text(json.dumps(rec))
     (where / "limits.json").write_text(json.dumps({"alpha": inst["alpha"], "gamma": inst["gamma"]}))
     (where / "count.json").write_text(json.dumps(case["count"]))
+    (where / "theta.json").write_text(json.dumps(tr["theta"]))
     return ["--program", str(where / "program.json"), "--record", str(where / "circuit.json"), "--log", *logs,
-            "--limits", str(where / "limits.json"), "--count", str(where / "count.json")]
+            "--theta", str(where / "theta.json"), "--limits", str(where / "limits.json"), "--count", str(where / "count.json")]
 
 
 def _restated(case: dict, doc: dict) -> dict:
@@ -139,23 +140,21 @@ def test_the_script_reads_a_runs_files_as_the_case_they_make(shaped, tmp_path):
 
 
 def test_each_option_makes_the_case_it_says(shaped, tmp_path):
-    """`--unregister` leaves one weight the record reads out of the log's first record, the chain made again, and
+    """`--unregister` leaves one weight the record reads out of the θ items, the runs' records as they were, and
     both rules refuse its fresh bits; `--no-pins` gives no pin, so the opening's ports are fresh too; a record with
     a key of `registered` the form refuses is the made case again once `--drop registered.KEY` takes the key out and
     points the run's record at the new text; and a key or a value the files lack is refused by name."""
     made = shaped[SERVED]["case"]
     args = _files(made, tmp_path / "run")
     _, held = _written(args, tmp_path / "out", "served")
-    first = {e["value"]: e for e in made["trusted"]["log"][0]["registered"]}
+    first = {e["value"]: e for e in made["trusted"]["theta"]}
     params = json.loads(made["instance"]["record"])["registered"]["params"]
     smallest = min((n, p) for p, n in params.items() if p in first)[1]
     largest = max((n, p) for p, n in params.items() if p in first)[1]
     for how, value in (("smallest", smallest), ("largest", largest), (largest, largest)):
         case, got = _written(args, tmp_path / "out", f"less-{how.replace('/', '-')}", "--unregister", how)
-        log = case["trusted"]["log"]
-        assert [e["value"] for e in log[0]["registered"]] == [v for v in first if v != value]
-        assert [r["previous"] for r in log] == [None, *map(ref.reference.record_digest, log[:-1])]
-        assert case["trusted"]["run"] == ref.reference.record_digest(log[-1])
+        assert [e["value"] for e in case["trusted"]["theta"]] == [v for v in first if v != value]
+        assert {k: case["trusted"][k] for k in ("log", "run")} == {k: made["trusted"][k] for k in ("log", "run")}
         assert (got["check"]["failure"], got["count"]["failure"]) == ("nci", "fresh"), how
         assert got["check"]["unregistered"] > held["check"]["unregistered"], how
     case, got = _written(args, tmp_path / "out", "no-pins", "--no-pins")
@@ -169,8 +168,9 @@ def test_each_option_makes_the_case_it_says(shaped, tmp_path):
     limits = {"alpha": inst["alpha"], "gamma": inst["gamma"]}
     with pytest.raises(ValueError, match="registered has no such key"):
         script.served_case(inst["program"], inst["record"], log, limits, drop=("registered.nothing",))
-    with pytest.raises(ValueError, match="registers no such value"):
-        script.served_case(inst["program"], inst["record"], log, limits, unregister="weights/nothing")
+    with pytest.raises(ValueError, match="no θ item registers such a value"):
+        script.served_case(inst["program"], inst["record"], log, limits, theta=made["trusted"]["theta"],
+                           unregister="weights/nothing")
     with pytest.raises(ValueError, match="has no format for nothing"):
         script.served_case(inst["program"], inst["record"], log, limits, formats=("nothing=-",))
 

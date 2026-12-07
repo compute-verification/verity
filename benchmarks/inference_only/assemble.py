@@ -2,7 +2,7 @@
 serve wrote, for `report.py --from`: the step between a serve under the Pearl+ tie and the record check.
 
     python benchmarks/inference_only/assemble.py --from DIR [--first FILE ...] [--registration R] [--pins WREG]
-        [--day YYYY-MM-DD] [--circuit FILE] [--phi FILE] [--window FILE]
+        [--theta FILE] [--day YYYY-MM-DD] [--circuit FILE] [--phi FILE] [--window FILE]
 
 ``DIR`` is the serve's run directory or its `out/`, holding what the tied serve writes (`SERVED`): the class circuit
 record (`record/circuit-record.json`), the serve's φ as stated before it served (`record/serve-phi.json`), Pearl+'s
@@ -14,8 +14,10 @@ commits, the `circuit.json` window-commit writes beside it. It writes (`record.R
   and its Pearl+ scheme by the call the serve's circuit record was written by (`program_of`), and refused unless its
   digest is the circuit record's ``program`` and, with ``--registration``, R's.
 * **The circuit record** (`registered/circuit.json`): the serve's, byte for byte; one already there must be the same.
-* **The registration log** (`registered/log.jsonl`, one record a line): the ``--first`` records (the deployment's
-  registration of the weights, first), W, and with ``--registration`` the window's registration R chained right after
+* **The θ items** (`registered/theta.json`, `record.THETA`), with ``--theta``: the registration log's θ items, a JSON
+  list, as the log's view publishes them. Without them the record check takes no weight as θ (`NO_THETA`).
+* **The registration log** (`registered/log.jsonl`, one record a line): the ``--first`` records (the records W
+  follows, first), W, and with ``--registration`` the window's registration R chained right after
   W, the chain held from its first record (each record's ``previous`` the digest of the one before, the first's none)
   and R binding the circuit record (`interface.tied_record`: its SHA-512, program, partition and run). Without R no
   record of the log names the Program, and the record check refuses the record (`NO_REGISTRATION`).
@@ -52,6 +54,8 @@ SERVED = {"circuit": "record/circuit-record.json", "phi": "record/serve-phi.json
 LIMITS = R.OUT_FILES["limits"]
 NO_REGISTRATION = ("no registration chained after W names the Program (--registration R, the window's registration "
                    "that `prove_path.py window-commit --pearl-passes` writes), so the record check refuses the record")
+NO_THETA = ("no θ items of the registration log (--theta), so the record check takes no weight as θ and counts every "
+            "weight read as fresh bits")
 NO_COUNT = ("since no registration R binds the circuit record (--registration R), so nothing holds it to the registered "
             "circuit and it is not counted")
 
@@ -121,7 +125,7 @@ def chained(log: Sequence[Mapping[str, Any]]) -> None:
 
 
 def assemble(served: Path, first: Sequence[Path] = (), registration: Path | None = None, pins: Path | None = None,
-             day: str | None = None, named: Mapping[str, Path] | None = None,
+             day: str | None = None, named: Mapping[str, Path] | None = None, theta: Path | None = None,
              build: Callable[[Mapping[str, Any], tuple[int, int, int], str], str] = program_of,
              counted: Callable[..., None] = count) -> list[str]:
     """The tied serve's files under ``served`` assembled (module docstring), each of `SERVED` at its place there
@@ -153,6 +157,9 @@ def assemble(served: Path, first: Sequence[Path] = (), registration: Path | None
             raise Refused(f"R: {e}") from None
         log.append(reg)
     chained(log)
+    items = None if theta is None else _json(theta)
+    if items is not None and not (isinstance(items, list) and all(isinstance(e, dict) for e in items)):
+        raise Refused(f"--theta {theta}: not a JSON list of θ items")
     text = build(_json(files["phi"]), cls, scheme)
     if (got := program_digest(text)) != want:
         raise Refused(f"the Program rebuilt from the serve's φ, class {','.join(map(str, cls))} and {scheme} has digest "
@@ -177,6 +184,11 @@ def assemble(served: Path, first: Sequence[Path] = (), registration: Path | None
                                                   for r in log))
     said.append(f"registered/log.jsonl: {len(first)} first record(s), W"
                 + (", R chained right after W" if registration is not None else f"; {NO_REGISTRATION}"))
+    if items is None:
+        said.append(f"{R.THETA}: none, {NO_THETA}")
+    else:
+        (out / R.THETA).write_text(json.dumps(items, separators=(",", ":"), sort_keys=True) + "\n")
+        said.append(f"{R.THETA}: {len(items)} θ item(s) of the registration log")
     if bounds is not None:
         (out / LIMITS).write_text(json.dumps(bounds, indent=1, sort_keys=True) + "\n")
         said.append(f"{LIMITS}: alpha = {bounds['alpha'][0]}/{bounds['alpha'][1]} and gamma = {bounds['gamma']}, "
@@ -201,10 +213,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--from", dest="served", type=Path, required=True, metavar="DIR",
                     help="the tied serve's run directory, or its out/")
     ap.add_argument("--first", type=Path, nargs="+", default=[], metavar="FILE",
-                    help="the registration records W follows, the first first: the deployment's registration of the weights")
+                    help="the registration records W follows, the first first")
     ap.add_argument("--registration", type=Path, metavar="R", help="the window's registration, chained right after W")
     ap.add_argument("--pins", type=Path, metavar="WREG", help="the verifier's pins: the committer's weights registration (none: every weight read "
                          "counts as fresh)")
+    ap.add_argument("--theta", type=Path, metavar="FILE",
+                    help="the registration log's θ items, a JSON list, as its view publishes them (none: the record "
+                         "check takes no weight as θ)")
     ap.add_argument("--day", help="the UTC day served, YYYY-MM-DD (default the policy's written_utc day)")
     for what in ("circuit", "phi", "window"):
         ap.add_argument(f"--{what}", type=Path, metavar="FILE",
@@ -212,7 +227,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     a = ap.parse_args(argv)
     try:
         said = assemble(a.served, a.first, a.registration, a.pins, a.day,
-                        {x: getattr(a, x) for x in ("circuit", "phi", "window") if getattr(a, x) is not None})
+                        {x: getattr(a, x) for x in ("circuit", "phi", "window") if getattr(a, x) is not None}, a.theta)
     except (Refused, R.Refused) as e:
         print(f"assemble: refused: {e}", file=sys.stderr)
         return 2

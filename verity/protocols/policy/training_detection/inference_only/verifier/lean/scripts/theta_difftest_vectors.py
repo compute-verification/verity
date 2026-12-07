@@ -11,20 +11,20 @@ results. The Lean audit runs `InferenceOnlyCheck/ThetaDifftestMain.lean` on the 
 
 Case `seed`'s declaration, for the first `COUNT`, is one of `difftest_vectors`' shapes with each parameter bound at
 registration with probability 0.6, divided into one inference block, with `Γ` and `α` large enough that the policy check gives a
-verdict. θ is a random set of its registered input nodes. Its trusted input is a deployment's log in R6's chain: up to
-three records before the run's own, so the run is the deployment's first in a quarter of the cases, and up to one after.
-Each parameter holding a θ node is registered in the run's record under the root its provenance cites: the log's first
-record's registered value of the same root and shape (one entry, when the run's record is that first record and the
-value is the parameter's name). The records carry decoy values and ports. Just under half the cases are broken in one
-way, each refused with one of `CODES`; an entry of another kind (`output` among them) is `theta-provenance`, one citing a
-later record that registers the same value under the same root is `theta-not-at-deployment-start`, and a run's own
+verdict. θ is a random set of its registered input nodes. Its trusted input is the runs' records in R6's chain (up to
+three before the run's own, so the run is the first in a quarter of the cases, and up to one after) and the
+registration log's θ items. Each parameter holding a θ node is registered in the run's record under the root its
+provenance cites, the root of the registration log's θ item of the cited value and the same shape. The records and
+the items carry decoys. Just under half the cases are broken in one way, each refused with one of `CODES`; an entry of
+another kind (`output` among them) is `theta-provenance`, one whose value the registration log has no item for is
+`theta-unregistered`, in half of them a value the runs' first record registers under the cited root, and a run's own
 record naming another Program is `run-program`, whatever θ is. The data ends with `pinned()`: on a declaration worked by
-hand, two cases the check accepts (the first record cited from the deployment's first run and from its third), one
-negative per code, an entry of the `output` kind θ no longer takes (`theta-provenance`), `theta-not-registered`, two of
-a field of another JSON type than the string or null the check compares it with (`TYPED`): the cited entry's root a
-number (`theta-root`) and a record's `previous` neither its predecessor's digest nor null (`trusted`); then two served
-windows with θ empty (`windows()`), each accepted on its own log, and each one's log with the other's Program, refused
-`run-program`.
+hand, two cases the check accepts (from the first run and from the third), one negative per code, a value only the
+runs' first record registers (`theta-unregistered`), an entry of the `output` kind θ does not take
+(`theta-provenance`), `theta-not-registered`, two of a field of another JSON type than the string or null the check
+compares it with (`TYPED`): the cited item's root a number (`theta-root`) and a record's `previous` neither its
+predecessor's digest nor null (`trusted`); then two served windows with θ empty (`windows()`), each accepted on its own
+log, and each one's log with the other's Program, refused `run-program`.
 """
 from __future__ import annotations
 
@@ -55,8 +55,8 @@ vectors = _load("difftest_vectors")
 reference = vectors.reference
 
 COUNT = 1200
-CODES = ["theta-provenance", "trusted", "run-program", "theta-record-unknown", "theta-not-at-deployment-start",
-         "theta-root", "theta-unbound", "theta-width"]
+CODES = ["theta-provenance", "trusted", "run-program", "theta-unregistered", "theta-root", "theta-unbound",
+         "theta-width"]
 PROTOCOL = "verity/sampled-proofs/one-stage/v1"
 # pinned breaks of a field's JSON type, and the code each is refused with
 TYPED = [("root-type", "theta-root"), ("previous-type", "trusted")]
@@ -124,11 +124,17 @@ def _entry(value: str, root: str, rows: int, words: int, bits: int, domain: str)
             **({"word_bits": bits} if bits != 16 else {})}
 
 
+def _item(value: str, root: str, rows: int, words: int, bits: int, domain: str) -> dict:
+    """A θ item as the registration log's view publishes it (`Core.Registration.Item.toJson`)."""
+    return {"kind": "theta", **_entry(value, root, rows, words, bits, domain)}
+
+
 def build(rng, text: str, params: list, theta_pick, bad: str | None, run_at: int | None = None) -> dict:
     """A case on the declaration `text`: θ the registered input nodes `theta_pick` chooses, its provenance and the trusted
     input, the run's own record at position `run_at` of the log (0 to 3 at random when None), broken as `bad` names
     (None: not broken; "output": one entry a port of the log's first record under the cited root and the run's rows, in
-    the `output` form the check once took). Returns the case with what it was made from."""
+    the `output` form; "run-registered": the cited value registered by the runs' first record under the cited root and
+    by no θ item). Returns the case with what it was made from."""
     desc = json.loads(text)
     program = codec.decode_program(desc, reference.declared(desc))
     typed = [(n, type_from_json(t)) for n, t in params]
@@ -156,6 +162,7 @@ def build(rng, text: str, params: list, theta_pick, bad: str | None, run_at: int
         for _ in range(rng.randint(0, 2)):
             r["roots"].append({"port": f"q{rng.randrange(9)}", "root": _hex(rng), "leaves": rng.randint(1, 8),
                                "domain": _hex(rng)})
+    items = [_item(f"y{n}", _hex(rng), 1, 1, 16, _hex(rng)) for n in rng.sample(range(9), rng.randint(0, 2))]
     cited: dict[int, dict] = {}
     for i in sorted({own[k] for k in theta}):
         name = params[i][0]
@@ -164,25 +171,25 @@ def build(rng, text: str, params: list, theta_pick, bad: str | None, run_at: int
         root, words = _hex(rng), _divisor(rng, counts[i])
         value = name if rng.random() < 0.7 else f"w{i}"
         rows = counts[i] // words
-        recs[0]["registered"].append(_entry(value, root, rows, words, bits, _hex(rng)))
+        items.append(_item(value, root, rows, words, bits, _hex(rng)))
         cited[i] = {"value": value, "root": root, "rows": rows, "words": words, "bits": bits}
-        if run_at != 0 or value != name:
-            recs[run_at]["registered"].append(_entry(name, root, rows, words, bits, _hex(rng)))
+        recs[run_at]["registered"].append(_entry(name, root, rows, words, bits, _hex(rng)))
     for i, (name, _) in enumerate(params):
         if i not in cited and any(own[k] == i and reg[k] for k in range(len(nodes))):
             recs[run_at]["registered"].append(_entry(name, _hex(rng), 1, max(counts[i], 1), 16, _hex(rng)))
     for r in recs:
         rng.shuffle(r["registered"])
         rng.shuffle(r["roots"])
+    rng.shuffle(items)
 
     entries = [cited[own[k]] for k in theta]
     target = rng.randrange(len(theta)) if theta else None
     i_t = own[theta[target]] if theta else None
-    later = unbound = None
+    unbound = None
     # breaks of a record's contents come before the chain, so the chain still holds
     if bad == "theta-width" and theta:
         c = cited[i_t]
-        e = next(e for e in recs[0]["registered"] if e["value"] == c["value"] and e["root"] == c["root"])
+        e = next(e for e in items if e["value"] == c["value"])
         if rng.random() < 0.5:
             e["leaves"] += 1
         elif "word_bits" in e:
@@ -192,34 +199,29 @@ def build(rng, text: str, params: list, theta_pick, bad: str | None, run_at: int
     elif bad == "output" and theta:
         c = cited[i_t]
         recs[0]["roots"].append({"port": f"out{i_t}", "root": c["root"], "leaves": c["rows"], "domain": _hex(rng)})
-    elif bad == "theta-not-at-deployment-start" and theta and len(recs) > 1:
-        # a record after the first registers the cited value as the first does: only the record's position is wrong
+    elif bad in ("theta-unregistered", "run-registered") and theta:
+        # no θ item for the cited value; in half the cases, and in the pinned one, the runs' first record registers it
+        # under the cited root, as a window's table is registered
         c = cited[i_t]
-        later = rng.randrange(1, run_at) if run_at > 1 else rng.randrange(1, len(recs))
-        if not any(e["value"] == c["value"] and e["root"] == c["root"] for e in recs[later]["registered"]):
-            recs[later]["registered"].append(_entry(c["value"], c["root"], c["rows"], c["words"], c["bits"], _hex(rng)))
+        items = [e for e in items if e["value"] != c["value"]]
+        if bad == "run-registered" or rng.random() < 0.5:
+            recs[0]["registered"].append(_entry(c["value"], c["root"], c["rows"], c["words"], c["bits"], _hex(rng)))
     elif bad == "run-program":
         # the run's own record another Program's, as one window's record beside another window's Program is
         recs[run_at]["program"] = _hex(rng)
     elif bad == "theta-unbound" and theta:
-        # when the run's record is the first and registers the cited value under the parameter's own name, the run's
-        # entry is the cited one, and only the parameter's name in the trusted input can be wrong without breaking
-        # theta-root first
-        shared = run_at == 0 and cited[i_t]["value"] == params[i_t][0]
-        unbound = "rename" if shared else rng.choice(["root", "missing", "rename"])
+        unbound = rng.choice(["root", "missing", "rename"])
         mine = [e for e in recs[run_at]["registered"] if e["value"] == params[i_t][0]]
         if unbound == "root":
             mine[-1]["root"] = _hex(rng)
         elif unbound == "missing":
             recs[run_at]["registered"] = [e for e in recs[run_at]["registered"] if e["value"] != params[i_t][0]]
     elif bad == "theta-root" and theta and rng.random() < 0.5:
-        c = cited[i_t]
-        recs[0]["registered"] = [e for e in recs[0]["registered"] if e["value"] != c["value"]]
+        next(e for e in items if e["value"] == cited[i_t]["value"])["root"] = _hex(rng)
     elif bad == "root-type" and theta:
-        # the cited entry's root a JSON number: the check compares it with the cited string as a string (`strOf?`)
+        # the cited item's root a JSON number: the check compares it with the cited string as a string (`strOf?`)
         c = cited[i_t]
-        e = next(e for e in recs[0]["registered"] if e["value"] == c["value"] and e["root"] == c["root"])
-        e["root"] = int(c["root"][:12], 16)
+        next(e for e in items if e["value"] == c["value"])["root"] = int(c["root"][:12], 16)
     prev = None
     digests = []
     for r in recs:
@@ -227,9 +229,8 @@ def build(rng, text: str, params: list, theta_pick, bad: str | None, run_at: int
         prev = reference.record_digest(r)
         digests.append(prev)
 
-    inst["provenance"] = [{"kind": "registered", "registration": digests[0], "value": c["value"], "root": c["root"]}
-                          for c in entries]
-    trusted = {"log": recs, "run": digests[run_at], "params": copy.deepcopy(params)}
+    inst["provenance"] = [{"kind": "registered", "value": c["value"], "root": c["root"]} for c in entries]
+    trusted = {"log": recs, "run": digests[run_at], "params": copy.deepcopy(params), "theta": items}
 
     p = inst["provenance"][target] if theta else None
     if bad == "theta-provenance":
@@ -239,7 +240,7 @@ def build(rng, text: str, params: list, theta_pick, bad: str | None, run_at: int
         elif how == "short":
             inst["provenance"] = inst["provenance"][:-1]
         elif how == "long":
-            inst["provenance"] = [{"kind": "registered", "registration": digests[0], "value": "x", "root": _hex(rng)}]
+            inst["provenance"] = [{"kind": "registered", "value": "x", "root": _hex(rng)}]
         elif how == "kind":
             p["kind"] = rng.choice(["output", "weights", 1])
         elif how == "extra":
@@ -250,8 +251,10 @@ def build(rng, text: str, params: list, theta_pick, bad: str | None, run_at: int
         c = cited[i_t]
         inst["provenance"][target] = {"kind": "output", "record": digests[0], "port": f"out{i_t}", "root": c["root"]}
     elif bad == "trusted":
-        how = rng.choice(["chain", "run", "keys", "params", "type"])
-        if how == "chain":
+        how = rng.choice(["chain", "run", "keys", "params", "type", "theta"])
+        if how == "theta":
+            trusted["theta"] = rng.choice([None, {}, "theta"])
+        elif how == "chain":
             trusted["log"][rng.randrange(len(recs))]["previous"] = _hex(rng)
         elif how == "run":
             trusted["run"] = _hex(rng)
@@ -268,11 +271,8 @@ def build(rng, text: str, params: list, theta_pick, bad: str | None, run_at: int
     elif bad == "theta-unbound" and unbound == "rename":
         # the trusted input names the target's parameter otherwise, so the run's record registers no entry for it
         trusted["params"][i_t][0] = f"{params[i_t][0]}'"
-    elif bad == "theta-record-unknown" and theta:
-        p["registration"] = _hex(rng)
-    elif bad == "theta-not-at-deployment-start" and later is not None:
-        p["registration"] = digests[later]
-    elif bad == "theta-root" and theta:
+    elif bad == "theta-root" and theta and p["root"] == next(
+            (e.get("root") for e in items if e["value"] == p["value"]), None):
         p["root"] = _hex(rng)
     return {"case": {"instance": inst, "trusted": trusted}, "malformed": bad, "theta": len(theta)}
 
@@ -289,15 +289,14 @@ def case(seed: int) -> dict:
 
 
 def pinned() -> list[dict]:
-    """On `hand()`, θ = [a, c]. Two cases accepted, each citing the log's first record: from the deployment's first run,
-    whose own record that is, and from its third. Then one per code, each the first broken one of its kind the seeds give,
-    `theta-not-at-deployment-start` from the third run citing the second record, which registers the same value under the
-    same root before the run's own (a registration mid-deployment); one entry of the `output` kind from the third run
-    (`theta-provenance`); θ holding b, bound per run (`theta-not-registered`); and `TYPED`'s, from the third run."""
+    """On `hand()`, θ = [a, c]. Two cases accepted: from the first run and from the third. Then one per code, each the
+    first broken one of its kind the seeds give; from the third run, a value the runs' first record registers under the
+    cited root and no θ item does (`theta-unregistered`), and one entry of the `output` kind (`theta-provenance`); θ
+    holding b, bound per run (`theta-not-registered`); and `TYPED`'s, from the third run."""
     text, params = hand()
     out = []
     plan = [(None, None, 0), (None, None, 2),
-            *((c, c, 2 if c == "theta-not-at-deployment-start" else None) for c in CODES),
+            *((c, c, None) for c in CODES), ("run-registered", "theta-unregistered", 2),
             ("output", "theta-provenance", 2)]
     for bad, code, at in plan:
         for seed in range(1000):

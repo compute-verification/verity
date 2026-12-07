@@ -34,16 +34,16 @@ theorem ProtocolAccepts : Properties.ProtocolAccepts := by
 
 theorem unparsed_refused :
     (InferenceOnlyVerifier.Theta.evaluate
-      (InferenceOnlyVerifier.Protocol.instanceOf ⟨.null, 1, #[], Json.arr #[], ""⟩ ⟨Json.arr #[], Json.arr #[], Json.arr #[]⟩)
-      (InferenceOnlyVerifier.Protocol.trustedOf ⟨.null, 1, #[], Json.arr #[], ""⟩ ⟨.null, "", .empty⟩)).toBool = false := by
+      (InferenceOnlyVerifier.Protocol.instanceOf ⟨.null, 1, #[], Json.arr #[], "", Json.arr #[]⟩ ⟨Json.arr #[], Json.arr #[], Json.arr #[]⟩)
+      (InferenceOnlyVerifier.Protocol.trustedOf ⟨.null, 1, #[], Json.arr #[], "", Json.arr #[]⟩ ⟨.null, "", .empty⟩)).toBool = false := by
   decide +kernel
 
 /-- **`ProtocolAccepts` fails without `InferenceOnlyCheck.Protocol.check`.** At a case whose α is no fraction, which a verifier that
 accepted every case would accept, the check of record gives no verdict at all: its conclusion's first part fails. -/
 theorem ProtocolAccepts_nontrivial :
     ∀ out, ¬ InferenceOnlyVerifier.Theta.evaluate
-      (InferenceOnlyVerifier.Protocol.instanceOf ⟨.null, 1, #[], Json.arr #[], ""⟩ ⟨Json.arr #[], Json.arr #[], Json.arr #[]⟩)
-      (InferenceOnlyVerifier.Protocol.trustedOf ⟨.null, 1, #[], Json.arr #[], ""⟩ ⟨.null, "", .empty⟩) = .ok out := by
+      (InferenceOnlyVerifier.Protocol.instanceOf ⟨.null, 1, #[], Json.arr #[], "", Json.arr #[]⟩ ⟨Json.arr #[], Json.arr #[], Json.arr #[]⟩)
+      (InferenceOnlyVerifier.Protocol.trustedOf ⟨.null, 1, #[], Json.arr #[], "", Json.arr #[]⟩ ⟨.null, "", .empty⟩) = .ok out := by
   intro out h
   have := unparsed_refused
   rw [h] at this

@@ -269,7 +269,7 @@ def as_component(C, case: dict) -> dict:
 
 @functools.cache
 def _declaration(program: str) -> tuple[dict, dict] | None:
-    """The policy's params but the log, and its evidence, for the registered circuit `program` (descriptor text) of a
+    """The policy's params but the log, with no θ item, and its evidence, for the registered circuit `program` (descriptor text) of a
     program the one-stage audit knows (`ONE_STAGE.PROGRAMS`), as the provenance difftest's declarations make them
     (`theta_difftest_vectors.build`): its program function's parameters, every gate in one inference block with Γ its
     gates and α over what any gate reads, and no registered information. None for another program."""
@@ -280,7 +280,7 @@ def _declaration(program: str) -> tuple[dict, dict] | None:
     desc = json.loads(program)
     gates = NR.codec.decode_program(desc, NR.declared(desc)).root.gates
     inputs, _, _ = NR.root_nodes(program)
-    params = {"alpha": [64 * gates + 1, 1], "gamma": gates, "program": program,
+    params = {"alpha": [64 * gates + 1, 1], "gamma": gates, "program": program, "theta": [],
               "parameters": [[n, t.to_json()] for n, t in OS.PROGRAMS[digest].fn.signature()[0]]}
     return params, {"owner": ["input" if i else 0 for i in inputs], "provenance": [], "theta": []}
 
@@ -988,8 +988,8 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
     `window` ties need, with params Pearl+ refuses (no digest). Remote rejects, naming Pearl+ and SPOT and not the
     policy; dropping the policy names it missing, and a policy whose α is far too small rejects in its check and in
     remote, which names it. Remote's list (`remote-v1 spec`, `Core.Remote.V1.list`) on the same window: the policy's
-    run is accepted on the statement's record and window, Pearl+'s and SPOT's are rejected, and on a statement that
-    states another record the policy's run is rejected too.
+    run is accepted on the record and window of the statement the prover says, Pearl+'s and SPOT's are rejected, and
+    where the prover says another record the policy's run is rejected too.
 
     Remote never accepts on the CPU, and needn't here: the accept path is the served record's (the compiled composite
     on a served run, `served_verdicts.py record --composite`). SPOT accepts only a session `verity verify proof`
@@ -1051,20 +1051,21 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
     params = [policy["params"], {"coins": coins, "epoch": 0, "samples": 1}, audit["params"]]
 
     def refused(stated: bytes) -> dict[tuple[int, ...], str]:
-        ask = {"ask": "honest", "spec": R.REMOTE_V1.id, "params": params,
-               "statement": {"outputs": {R.INFERENCE_ONLY.id: published},
-                             "values": {"record": stated.hex(), "window": DD.digest(w)}},
-               "given": given.hex(), "coins": 0, "fuel": 64}
+        statement = {"outputs": {R.INFERENCE_ONLY.id: published},
+                     "values": {"record": stated.hex(), "window": DD.digest(w)}}
+        ask = {"ask": "honest", "spec": R.REMOTE_V1.id, "params": params, "statement": None,
+               "given": framed([json.dumps(statement).encode(), given]).hex(), "coins": 0, "fuel": 64}
         out = subprocess.run([v1, "spec", "serve"], input=json.dumps(ask) + "\n", capture_output=True, text=True, check=True)
         answer = json.loads(out.stdout)
         assert answer.get("bit") is False, answer
         return {tuple(r["run"]): r["reason"] for r in answer["refusals"]}
 
-    # this ask gives Pearl+'s prover no device, so the list's run stops at its run's first message
-    stops = {(1,): f"device: it has no function passes of {R.PEARL_PLUS.id}"}
+    # the entries' runs are inside the run on the statement the prover says; this ask gives Pearl+'s prover no device,
+    # so the list's run stops at its run's first message
+    stops = {(1, 1): f"device: it has no function passes of {R.PEARL_PLUS.id}"}
     assert refused(record) == stops
     assert refused(bytes(64)) == {
-        (0,): f"record: {R.INFERENCE_ONLY.id}'s case names another value than the statement's", **stops}
+        (1, 0): f"record: {R.INFERENCE_ONLY.id}'s case names another value than the statement's", **stops}
 
 
 @pytest.mark.slow

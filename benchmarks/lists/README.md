@@ -33,7 +33,8 @@ two members, the smallest accepted monitoring period).
 ## Interfaces
 
 - From the workload: nothing; the phase is made here.
-- From `run`: the list's id, its parameters and statement, each party's capabilities, the simulated transport.
+- From `run`: the list's id, its parameters, each party's capabilities, the simulated transport. The statement is in
+  no configuration: the prover says it as the run's first message.
 - It gives: each party's outcome and the seconds of the phase, the build and the run; exit 0 where the verifier's bit is
   accept.
 

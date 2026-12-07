@@ -142,15 +142,15 @@ def entries : List Composition.Entry :=
   [communication, checked InferenceOnlyVerifier.Protocol.protocol, space, Core.Remote.V1.workOf tied ties, bandwidth,
     checked VStar.Recursive.Sampled.protocol, wiped]
 
-/-- **Onsite as a spec** (`Composition.listOf`): one run of each of `entries`, on one statement, which states the
-record, the window and the store once. -/
+/-- **Onsite as a spec** (`Composition.listOf`): the prover says the statement, which states the record, the window
+and the store once, the verifier sends it to every party, and then there is one run of each of `entries` on it. -/
 def list : Hosted := listOf "verity/onsite/v1" entries
 
 #guard list.spec.id == protocol.id &&
   list.spec.parties == [.verifier, .prover, .attester "network", .attester "memory"]
 
-/-- **Onsite's memory accounting as a spec**: one run each of `space`, `bandwidth` and `wiped`, on one statement, which
-states the store once. -/
+/-- **Onsite's memory accounting as a spec**: one run each of `space`, `bandwidth` and `wiped`, on the statement the
+prover says, which states the store once. -/
 def memory : Hosted := listOf "verity/onsite/memory/v1" [space, bandwidth, wiped]
 
 #guard memory.spec.parties == [.verifier, .prover, .attester "memory"]
@@ -390,8 +390,8 @@ def countedTies : List Tie := ties ++ wipeNode :: wipeCount
 /-- Onsite with the wipe's count held to the network attester's count over the span between its two marks. -/
 def counted : BlobProtocol := tiedSameB COUNTED_ID tied countedTies countedComponents
 
-/-- **`counted` as a spec** (`Composition.list`): one run of each of its subprotocols' specs, on one statement, which
-states onsite's values and the node, the two marks' messages and the count once. -/
+/-- **`counted` as a spec** (`Composition.list`): one run of each of its subprotocols' specs, on the statement the
+prover says, which states onsite's values and the node, the two marks' messages and the count once. -/
 def countedList : Hosted := Composition.list COUNTED_ID tied countedTies countedComponents
 
 #guard countedList.spec.id == counted.id && countedList.spec.parties == [.verifier, .prover]

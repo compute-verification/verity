@@ -68,9 +68,9 @@ theorem pinnedOpens_of {F : Form} (hpins : DigestPins) (hprov : Provenance F) (h
     PinnedOpens F := by
   intro Opens text₀ j₀ P₀ k₀ d₀ key pin hof hdec₀ hparse₀ hdig₀ hk₀ hd₀ hopens j tr c P pj r name p hread hdec
     hparse htid hheld
-  obtain ⟨log, run, -, -, hgood⟩ := hprov j tr c P pj hread hdec hparse
+  obtain ⟨log, run, items, -, -, -, hgood⟩ := hprov j tr c P pj hread hdec hparse
   obtain ⟨-, -, hdig, -⟩ :
-      IsTheta log run p ∧ pin ∈ (F.inst c).pins ∧ closureDigest pj r.tid = .ok pin ∧ _ := hgood r _ hheld
+      IsTheta items run p ∧ pin ∈ (F.inst c).pins ∧ closureDigest pj r.tid = .ok pin ∧ _ := hgood r _ hheld
   rw [htid] at hdig
   by_cases hex : ∃ k, P.index[key]? = some k
   · obtain ⟨k, hk⟩ := hex
@@ -92,9 +92,9 @@ theorem pin_listed {F : Form} (hown : Owns F) (hprov : Provenance F) {j tr : Jso
     (hdec : Flock.Program.decode (F.inst c).program.toUTF8 = .ok P)
     (hparse : Flock.JsonParse.parse (F.inst c).program = .ok pj) (hheld : F.held c r = some (.opened name p pin)) :
     ∃ ps : Array Json, j.getObjVal? "pins" = .ok (.arr ps) ∧ Json.str pin ∈ ps := by
-  obtain ⟨log, run, -, -, hgood⟩ := hprov j tr c P pj hread hdec hparse
+  obtain ⟨log, run, items, -, -, -, hgood⟩ := hprov j tr c P pj hread hdec hparse
   obtain ⟨-, hmem, -⟩ :
-      IsTheta log run p ∧ pin ∈ (F.inst c).pins ∧ closureDigest pj r.tid = .ok pin ∧ _ := hgood r _ hheld
+      IsTheta items run p ∧ pin ∈ (F.inst c).pins ∧ closureDigest pj r.tid = .ok pin ∧ _ := hgood r _ hheld
   obtain ⟨-, -, -, -, -, hpins⟩ := hown j tr c hread
   exact ⟨_, hpins, List.mem_toArray.mpr (List.mem_map.mpr ⟨pin, hmem, rfl⟩)⟩
 

@@ -181,16 +181,23 @@ of the imported spec for each (`Spec.over`; in another spec's order, `Spec.each`
 value once; and a spec's last round can also hold a function of its parameters, its statement and what the verifier
 holds of the run (`Spec.also`).
 
+A statement is a message. A spec's `order pp x` is its order after its statement `x` is said. Where the spec that holds
+a run has said `x` in a round of its own, the run starts there (`Spec.run pp x`). Where none has, the run is of
+`Spec.stated`: the prover's first message is the statement, the verifier sends it to the run's other parties where
+there are any, the rest is one run of the spec on it, and the bit is that run's where the verifier's relay is the first
+message. The statement is then no parameter of the run: the record holds it as the run's first message.
+
 `build S pp p x given` is party `p`'s algorithm for the spec `S` at public parameters `pp`: one loop
 (`Order.walk`), the same for every party and every spec. Given the messages its device has received and sent, each
 with the device's timestamp, and the device (`Core.Device`: its clock, its coins, what it keeps between runs, its
 programs), it answers with one `Core.Move`: send a message, flip coins, wait (until a time, or for a message), give the
 run's bit, abort, or done. What the loop holds a party to:
 
-- **Time.** The clock is the device's. A message with a deadline is due that many ticks after the receiver's last
-  timestamp in the run, on the receiver's clock; a later one is the receiver's abort. A message with an earliest time
-  is sent past that many ticks after the sender's last timestamp, on the sender's clock, and no receiver checks it.
-  Where the message names an earlier one (`since`), both count from the party's timestamp of that one.
+- **Time.** The clock is the device's, and every time of a spec is in its unit, on a device the nanosecond. A
+  message with a deadline is due that long after the receiver's last timestamp in the run, on the receiver's clock; a
+  later one is the receiver's abort. A message with an earliest time is sent once that long has passed since the
+  sender's last timestamp, on the sender's clock, and no receiver checks it. Where the message names an earlier one
+  (`since`), both count from the party's timestamp of that one. No party reads another's clock.
 - **Order.** A party holds a message that arrives before the order reaches its place. At a run's last round a message
   it received that the order never reached is the verifier's refusal and any other party's abort.
 - **Runs.** While a party waits in one run, the loop goes on into the runs that follow it, up to the next round of the
@@ -204,9 +211,10 @@ run's bit, abort, or done. What the loop holds a party to:
   name to two programs.
 
 `Core.interaction` runs every party's loop against one another, `Spec.honest` is that run with every party honest, and
-`Spec.verdict` is the verifier's bit from what it holds. `Core.Hosted` is a spec with its codecs, and `Hosted.main specs`
-is the command line that answers one request a line. One process holds one party's part in one run (`Core.Opened`):
-`open` names the spec, its parameters and statement, the party and what it is given; `hold` adds a message the party
+`Spec.verdictAt` is the verifier's bit from what it holds at a reading of its clock (`Spec.verdict` at the latest
+time among its entries), its own entries to no one, the runs' bits, left out. `Core.Hosted` is a spec with its codecs,
+and `Hosted.main specs` is the command line that answers one request a line. One process holds one party's part in one
+run (`Core.Opened`): `open` names the spec, its parameters and statement, the party and what it is given; `hold` adds a message the party
 sent or received, so its bytes cross once; `keep` stores a message its device keeps; and `next` is the loop's next
 move at the device's clock and fresh bytes. A request is one line, and its bytes are hex in it; where `open` or `hold`
 names a file (`file`), the file's bytes are what is given or the message, so a line never holds the hex of a long one. With no session it answers a spec's parties (`parties`), the verdict and
