@@ -11,7 +11,7 @@ with probation (`refresh`), which no application lists and which holds the desig
 
 The guarantee: `Properties.Poub.Line.LineHeld` (`security/Properties/Poub/Remote/Line.lean`), deployed, is `poub`'s; `bandwidth`'s `SketchBoundP2` is drafted.
 
-Not yet: openings and plans reach the verifier in the clear, no session proves its opening unit, the requirement link and the stacking property are inputs to the ledger, and nothing starts either from `run`.
+Not yet: openings and plans reach the verifier in the clear, no session proves its opening unit, the requirement link and the stacking property are inputs to the ledger, and nothing starts either from `run`. The served `bandwidth` session is `verifier/p2_parties.py`'s and not the run's spec, whose coins are the stream with no End message and whose Roots fall due from each window's first Run.
 
 ## Pieces
 
@@ -20,6 +20,7 @@ Not yet: openings and plans reach the verifier in the clear, no session proves i
 | the declarations | `BANDWIDTH` and `POUB`: names, protocols, parties, settings, each one's own term | `scheme.py` |
 | the prover | `bandwidth`: passes over PoUS's `C*` on the card that serves from it; `poub`: a binder keeping the node store current from the served run, and its passes | `prover/p2_stage/`, `prover/binder.py`, `prover/node_store/`, `prover/commit_session.py` |
 | the Lean verifier | `poub-p2-protocol` (`Poub.P2Protocol`); `poub-verifier` and `poub-protocol` (`Poub.Verifier`, `Poub.Protocol`): the session an event a line, then its case | `verifier/lean/` |
+| the run's spec | `Poub.P2RunSpec`, hosted by `poub-p2-protocol spec`: `bandwidth`'s run among the prover, the memory attester and the verifier, the attester's coins, boundaries and signed log Lean's, and the verifier's last round `poub-p2-protocol`'s check. The devices give the store's run and open (`programs`) and the signature | `verifier/lean/Poub/P2RunSpec.lean`, `prover/p2_party_prover.py` |
 | the verifier party | the verifier and its challenger: coins, deadlines, sampled receipts, the ledger | `verifier/p2_parties.py`, `verifier/session_parties.py`, `verifier/audit.py`, `verifier/ledger.py` |
 | the auditor's device | the host that runs the verifier party, behind one gate | `attester/live_verifier/host.py` |
 | its circuits | `BlockOpeningUnit_v2`: a sampled receipt's opening, `poub`'s only | `verifier/commitments/gates/block_check.py` |
