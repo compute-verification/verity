@@ -17,7 +17,7 @@ from verity.channel import Refused
 from verity_cli import run as R
 
 ROOT = Path(R.ROOT)
-CONFIG = ROOT / "applications" / "onsite_full.toml"
+CONFIG = ROOT / "benchmarks" / "runs" / "onsite_full.toml"
 REG = R.registry()
 T = sys.modules["served_table"]
 LINE = ["c" * 40, "b" * 40, "a" * 40]

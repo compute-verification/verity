@@ -1,5 +1,5 @@
 """The sampled proofs' declaration in the one table (`verity.protocols.run.schemes`): a component that charges
-nothing, under the composed id the accepted applications list. The party's manifest and its registration records run
+nothing, under the composed id the accepted configurations list. The party's manifest and its registration records run
 under ``verity/sampled-proofs/one-stage/v1`` (`verity.protocols.proof.spot.verifier.parties.MANIFEST`), its copy of
 these parties and channels.
 

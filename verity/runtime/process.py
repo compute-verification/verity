@@ -6,6 +6,7 @@ imports no protocol, so the spec names the code the child loads, each as `module
 
 - `protocols`: `{id: "module:attr"}`, each a `ProtocolDef`;
 - `keys`: a callable that gives a party's key (`keys(party)`), and `verify`, the peer-key check;
+- `capabilities`: a callable that gives what a party's machine gives it (`capabilities(party)`);
 - `path`: directories to put on `sys.path` first (a protocol defined in a test suite, say);
 
 and the run's own fields: `config`, `parties_here`, `mode`, `state_dir`, `seed` (hex, or null), `clock_step_ns`, and
@@ -40,11 +41,13 @@ def main() -> int:
     protocols = {pid: _load(ref) for pid, ref in spec["protocols"].items()}
     keys = _load(spec["keys"]) if spec.get("keys") else None
     seed = spec.get("seed")
+    capabilities = _load(spec["capabilities"]) if spec.get("capabilities") else None
     result = run(spec["config"], spec["parties_here"], spec["mode"], spec.get("state_dir"), protocols=protocols,
                  keys=None if keys is None else {p: keys(p) for p in spec["parties_here"]},
                  verify=_load(spec["verify"]) if spec.get("verify") else None,
                  seed=None if seed is None else bytes.fromhex(seed), clock_step_ns=spec.get("clock_step_ns", 0),
-                 dial_to=spec.get("dial", {}), authenticate=spec.get("authenticate", True))
+                 dial_to=spec.get("dial", {}), authenticate=spec.get("authenticate", True),
+                 capabilities=None if capabilities is None else {p: capabilities(p) for p in spec["parties_here"]})
     sys.stdout.write(json.dumps(result.summary(), sort_keys=True) + "\n")
     sys.stdout.flush()
     return 0

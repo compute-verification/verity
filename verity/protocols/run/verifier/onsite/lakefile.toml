@@ -84,7 +84,8 @@ root = "OnsiteMain"
 name = "onsite-counted"
 root = "OnsiteCountedMain"
 
-# The composite a configuration's subprotocols make, onsite or remote, and no other: `product IDS id | check | serve`
+# The composite a configuration's subprotocols make, onsite or remote, and no other: `product IDS id | check | serve`,
+# and each composite as a spec, the list of its subprotocols: `product spec ids | serve`
 # (CoreComposites.lean).
 [[lean_lib]]
 name = "CoreComposites"

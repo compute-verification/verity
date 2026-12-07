@@ -4,7 +4,7 @@ The hardware description's capacities: what each GPU, host, server and time base
 number with its source. Every guarantee assumes the real hardware is within these files, and the calibration probes
 measure devices against them.
 
-Not yet: an application's file names no hardware description, and four sets of helpers besides the kit wrap `load_card`.
+Not yet: a configuration's file names no hardware description, and four sets of helpers besides the kit wrap `load_card`.
 
 ## Pieces
 
@@ -20,9 +20,9 @@ Not yet: an application's file names no hardware description, and four sets of h
 
 ## What varies
 
-The device. Each cell is served (an application runs on it), exists, or never written.
+The device. Each cell is served (a configuration in `benchmarks/runs/` runs on it), exists, or never written.
 
-| GPU card | Card | Node file | Architecture | Device model | Probe point | Application |
+| GPU card | Card | Node file | Architecture | Device model | Probe point | Configuration |
 |---|---|---|---|---|---|---|
 | `h100-sxm-80gb` | exists | exists (one card) | `sm_90a` | never written | exists | served |
 | `h200-sxm-141gb` | exists | exists (one card) | `sm_90a` | exists | exists | served |

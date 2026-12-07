@@ -41,6 +41,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from verity.commitments.identity import canonical_json_bytes
 from verity.protocols.accounting.memory.pous.attester import challenger_session
 from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
 from verity.protocols.accounting.memory.pous.verifier import run as R
@@ -50,7 +51,6 @@ from verity.protocols.accounting.memory.pous.verifier.period import (
     SESSION_DOMAIN,
     SETUP_WORKERS,
     Run,
-    W,
     answer,
     case,
     deployment,
@@ -138,12 +138,29 @@ def setup_store(store: bytes, coins: bytes, point: R.Point | None = None, *, wor
         raise ValueError(f"the store is {len(store)} bytes, past the point's payload of {q.w_bytes}")
     w = bytes(store) + bytes(q.w_bytes - len(store))
     commitment = setup.commit(q, w)
-    salt = setup.sample_salt(coins, commitment)
+    return _encoded(point, w, commitment, setup.sample_salt(coins, commitment), workers)
+
+
+def _encoded(point: R.Point, w: bytes, commitment: bytes, salt: bytes, workers: int) -> EncodedStore:
+    q = point.params
     encoded = encode(q, salt, w, workers)
     root = setup.verifier_key_from_encoding(q, None, commitment, salt, encoded).root
     blocks = tuple(b for seg in encoded for b in seg)
     return EncodedStore(point, R.Setup(q.blocks, commitment, root, salt), blocks,
                         b"".join(mc.block_digest(b) for b in blocks), setup_case(q, commitment, salt, encoded))
+
+
+def programs(held: EncodedStore) -> dict[str, Callable[[bytes], bytes]]:
+    """The prover's device functions in the run's spec (`PousVerifier.RunSpec`), on the store `held` a setup before the
+    run left: `block` gives the block of `C*` the index it is handed names; `evidence` gives the run's evidence, that
+    setup's among it, around the session it is handed."""
+    setup_of = held.setup_case
+
+    def evidence(session: bytes) -> bytes:
+        return canonical_json_bytes({"digests": held.digests.hex(), "session": json.loads(session),
+                                     "setup": {"commitment": setup_of["commitment"], "evidence": setup_of["evidence"]}})
+
+    return {"block": lambda index: held.blocks[int.from_bytes(index, "big")], "evidence": evidence}
 
 
 def audit(node: str, held: EncodedStore, coins: bytes, *, signer: mc.Signer | None = None, log: mc.SessionLog | None = None,
@@ -380,5 +397,5 @@ def subprotocol(period_dir: Path, node: str, out: Path, *, side_of: Callable[...
     return answer
 
 
-__all__ = ["LEDGER_SCHEMAS", "EncodedStore", "Prover", "Session", "audit", "cite", "cited", "encode", "honest", "subprotocol",
-           "records", "run", "setup_store"]
+__all__ = ["LEDGER_SCHEMAS", "EncodedStore", "Prover", "Session", "audit", "cite", "cited", "encode", "honest", "programs",
+           "subprotocol", "records", "run", "setup_store"]

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""One application run, measured by the run itself: `verity run CONFIG ARGS` in this process, then how many of its
+"""One run of remote or onsite at a configuration, measured by the run itself: `verity run CONFIG ARGS` in this process, then how many of its
 verdicts accept of how many it gave, and its minutes where every one accepts (`metrics.toml`), each under a member
 naming the model, the card, the configuration, the coins its verdicts state (`coins`) and where its record was composed
 (`composed`).
 
-    research run --on NODE --project verity --source . --cwd clone -- uv run python benchmarks/application_runs/run.py CONFIG [ARGS]
+    research run --on NODE --project verity --source . --cwd clone -- uv run python benchmarks/runs/run.py CONFIG [ARGS]
 """
 from __future__ import annotations
 
@@ -18,14 +18,14 @@ from pathlib import Path
 
 from verity_bench import kit
 
-ACCEPTED = "vllm/application-verdicts-accepted"
-MINUTES = "vllm/application-minutes"
+ACCEPTED = "vllm/run-verdicts-accepted"
+MINUTES = "vllm/run-minutes"
 #: the runner's report beside `verity run`'s lines in its state, which alone says where the record was composed
 REPORT = Path("record") / "onsite" / "verdicts.json"
 clock = time.monotonic
 
 
-def application(argv: list[str]) -> int:
+def verity_run(argv: list[str]) -> int:
     from verity_cli import run
 
     return run.run_main(argv)
@@ -95,17 +95,17 @@ def main(argv: list[str] | None = None) -> int:
     if "--state" in a.rest:
         ap.error("--state is the run's own: the record it measures is read from there")
     card = kit.host_stamp()["card"]
-    with tempfile.TemporaryDirectory(prefix="application-run-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="run-") as tmp:
         state = Path(tmp) / "state"
         t0 = clock()
-        rc = application([str(a.config), "--state", str(state), *a.rest])
+        rc = verity_run([str(a.config), "--state", str(state), *a.rest])
         minutes = round((clock() - t0) / 60, 1)
         f = state / "record" / "verdicts.jsonl"
         lines = [json.loads(x) for x in f.read_text().splitlines()] if f.is_file() else []
         on = json.loads((state / REPORT).read_text()).get("composed_on") if (state / REPORT).is_file() else None
     who = member(a.config, card, lines, on)
     text, doc, points = measured(lines, minutes, rc, who, on)
-    kit.report("application_run", f"application_run: {who}: {text}", doc, points)
+    kit.report("run", f"run: {who}: {text}", doc, points)
     return rc
 
 

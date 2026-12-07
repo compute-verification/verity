@@ -306,7 +306,7 @@ def unset(monkeypatch):
 
 def test_handed_pins_reach_the_scheme_exactly_and_read_only(unset):
     """The launcher's ``pins`` reach ``ctx["pins"]`` entry for entry, as mappings the scheme can't change; ``()`` is
-    an application that pins nothing, distinct from None, none handed."""
+    a configuration that pins nothing, distinct from None, none handed."""
     seen, probe = _seeing()
     M.Exchange().attach(probe, pins=[PIN], configuration="c" * 64)
     got = seen[0]["pins"]
@@ -358,7 +358,7 @@ def test_a_scheme_that_reads_its_pin_gets_the_settings_and_refuses_by_name_witho
     pin reaches it through the exchange alone, and with none handed it refuses by name."""
     def attach(ex, ctx):
         if not ctx["pins"]:
-            raise ValueError("wipe: no pin was handed to it (ctx['pins'], the application's [[pin]] entries)")
+            raise ValueError("wipe: no pin was handed to it (ctx['pins'], the configuration's [[pin]] entries)")
         return [p["key-sha512"] for p in ctx["pins"] if p["party"] == "memory-challenger"]
 
     wipe = NS(name="wipe", settings={}, check_settings=lambda s: None, attach=attach, requests=lambda ctx: ())

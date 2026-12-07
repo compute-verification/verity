@@ -3,7 +3,8 @@
  "roots": ["VStarRecursive"],
  "exempt": {
   "CallerMain": "the spot-flock-caller executable's entry point: Difftest.serve with one function, caller, which parses the one-stage parameters and returns VStar.Recursive.Caller.check's codes, audited under VStarRecursive",
-  "SampledTwoDescMain": "a test's executable, sampled-two-desc: the descriptor check on one play and on the play with two templates of one name, printing the first clause that fails; no party runs it and nothing dispatches to it"
+  "SampledTwoDescMain": "a test's executable, sampled-two-desc: the descriptor check on one play and on the play with two templates of one name, printing the first clause that fails; no party runs it and nothing dispatches to it",
+  "FlockRunMain": "the flock-run executable's entry point: Core.Hosted.main on VStar.FlockRun.hosted after spec, and statementOf on the files it names after statement, audited under VStarRecursive"
  },
  "layers": {
   "VStarRecursive": {

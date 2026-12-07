@@ -14,6 +14,7 @@ public import PouwPearlPlus.Grid
 public import PouwPearlPlus.Open
 public import PouwPearlPlus.Protocol
 public import PouwPearlPlus.Refusals
+public import PouwPearlPlus.RunSpec
 
 /-!
 # Pearl+'s run verdict, as executable Lean
@@ -26,7 +27,8 @@ The library of the package `pouw_pearlplus` and the root of its Lean check (`roo
   the tile rule on an opened tile; `Tile`, the verdict on one sampled tile; `Tie`, the passes held to the window record;
 * `Credit`, the run's credit at Pearl's assumption; `Check`, the run verdict (`verify_passes`); `Open`, the prover's
   openings from a pass's files and the verdict as JSON; `Protocol`, the verdict as a core protocol,
-  `verity/pouw/pearl-plus/v1`, which remote's composite of record reads as its work component.
+  `verity/pouw/pearl-plus/v1`, which remote's composite of record reads as its work component; `RunSpec`, the run as
+  two specs: the salt's, and the run's on the salt session, whose last round is that check.
 
 `PouwPearlPlus.Main`, the `pouw-pearlplus` executable's entry point, is not imported here.
 -/

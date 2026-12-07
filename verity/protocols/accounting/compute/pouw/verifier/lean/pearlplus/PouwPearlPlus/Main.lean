@@ -1,6 +1,7 @@
 module
 
 public import PouwPearlPlus.Open
+public import PouwPearlPlus.RunSpec
 
 /-!
 # `pouw-pearlplus`: the run verdict from a served run's retained passes
@@ -8,6 +9,9 @@ public import PouwPearlPlus.Open
     pouw-pearlplus --coins COINS.json --draws T (--source HEX | --record RECORD.json | both)
       [--over-cap uncredited|reject] [--test-instance] [--tie W.json [--class SLOTS,PROMPT,OUTPUTS]] [--of-record]
       [--draw-live LIVE.json] [--salt-live SALT.json] MANIFEST...
+    pouw-pearlplus spec ids | spec serve
+
+`spec` hosts the run's two specs (`RunSpec.saltHosted`, `RunSpec.hosted`) for the runtime.
 
 prints the verdict as one JSON object: `verdict` (`accept` or `reject`), `reason`, `refused` (`[code, why]` or null),
 `commitment` and `source` (hex, once the passes load and the coin is fixed), `over_cap` (the rule on a tile over its
@@ -87,6 +91,7 @@ def readJson (path : String) : IO Json := do
   | .error e => throw (IO.userError s!"{path}: {e}")
 
 def main (argv : List String) : IO UInt32 := do
+  if let "spec" :: rest := argv then return ← Core.Hosted.main [RunSpec.saltHosted, RunSpec.hosted] rest
   let a ← IO.ofExcept (parse argv {})
   let some coinsPath := a.coins | throw (IO.userError "--coins COINS.json is required")
   if a.load.isSome && a.tie.isNone then

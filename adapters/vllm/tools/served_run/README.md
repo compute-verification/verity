@@ -25,7 +25,7 @@ PoUW's verdict on the served run credits nothing. The challenger's gate holds a 
 run is a development run. And an H1 commitment's served execution blocks aren't yet a `verity/pouw/period/v1` case, the form
 remote's PoUW subprotocol reads. So the remote verdict can't accept on this run yet, and the run's record stays `pending`.
 
-Its run is `moved` (`applications/README.md`, `remote.toml`'s row): it has no passing run of record. Its proof level
+Its run is `moved` (`benchmarks/runs/README.md`, `remote.toml`'s row): it has no passing run of record. Its proof level
 is none. SPOT's guarantee, `Flock.Guarantees.SampledKSLiveV3`, is proved: when the verifier accepts a `--zk`
 session, the committed trace is outside the sampling relation with probability at most δ plus the proof system's
 errors. But the remote protocol's composed theorem, `Verity.remote_soundness_of_subprotocols`, takes its three subprotocols'
@@ -153,12 +153,12 @@ run starts. FLAGs go to the recorder (`--timeout 200m` to end with the row); `--
    base) as `NAME=value` lines, which name no address; with `-- CMD`, CMD run under them wherever its environment sets
    none, after the node's env files (`env_files`, each mode 600) are read and each `${NAME}` they or the environment
    set is filled in, the INT8 pin linked and the venv's CUDA headers found. The window run's `served_verdicts.sh` runs
-   so. The settings name no `COMPOSE_OFF_NODE`, so where an application's record is composed is `served_verdicts.sh`'s
-   default, by its product and `VERITY_HOLD_PLACEMENT`. An application's command takes no bindings: every party runs on node A, the challenger with coins of its own. For a run
-   on the auditor's coins, `uv run bash run.sh bindings applications/X.toml` prints `verity run --bindings` for that application:
+   so. The settings name no `COMPOSE_OFF_NODE`, so where a configuration's record is composed is `served_verdicts.sh`'s
+   default, by its product and `VERITY_HOLD_PLACEMENT`. A configuration's command takes no bindings: every party runs on node A, the challenger with coins of its own. For a run
+   on the auditor's coins, `uv run bash run.sh bindings benchmarks/runs/X.toml` prints `verity run --bindings` for that configuration:
    node A's `bindings` values, each to every party whose piece reads its key, the addresses such `${NAME}`s.
    With `CARD=N`, every `gpu-lease` CMD starts leases card N alone, by a `gpu-lease` first on its PATH (`pin_card.sh`,
-   the window's too), and `PORT` reaches CMD as given, so two applications on one node each keep their own card and
+   the window's too), and `PORT` reaches CMD as given, so two runs on one node each keep their own card and
    endpoint port; with no `CARD`, a lease takes any free card.
 
 6. `CARD=N CORES=A-B run.sh device-pin --env NODE=<node>`: `device-pin.sh`, the node's cuBLAS device pin probed on that

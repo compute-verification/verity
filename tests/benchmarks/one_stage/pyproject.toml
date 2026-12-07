@@ -9,10 +9,11 @@
 # window pick, missing pieces and block record on toy serve dirs, and a5_tp.sh's store of each session's circuits and
 # tables on a dry run's toy scratch (`test_a5_tp_store`, through `adapters/vllm/verity_vllm`'s `ops/store_trees.sh`).
 # Decode's FP8 linear's two cuts are sized for real in ANDs a token (`test_flashinfer_decode_cut`: its units lowered by `m1_families.estimate`).
-# Two tests prove: `test_audit_two_members` takes two members of a tiny window through the records audit on the real
-# inner prover, outer prover and Lean verifier, and `test_remote_smoke` takes that window, tied to a Pearl+ pass's window record,
-# through the audit, the cases and remote's Lean verifier (`remote-v1`), in the nightly cold check alone
-# (check.py's `OPT_IN`).
+# Three tests prove: `test_audit_two_members` takes two members of a tiny window through the records audit on the real
+# inner prover, outer prover and Lean verifier, `test_remote_smoke` takes that window, tied to a Pearl+ pass's window record,
+# through the audit, the cases and remote's Lean verifier (`remote-v1`), and `test_lists` takes it through remote's list
+# and onsite's on the runtime (`remote-v1 spec`, `onsite spec`) after one run of Pearl+'s salt spec, the last two in the
+# nightly cold check alone (check.py's `OPT_IN`).
 [tool.pytest.ini_options]
 testpaths = ["."]
 pythonpath = ["../../.."]   # the repository root: its tests import others' as `tests.X`, the tests of X
@@ -26,6 +27,7 @@ untraced = [
     "test_audit_one_member.py",
     "test_audit_two_members.py",
     "test_remote_smoke.py",
+    "test_lists.py",
     "test_a0_verify_members.py",
     "test_a5_memo.py", "test_a5_case_v2.py",
     "test_a5_outputs.py",
@@ -92,15 +94,17 @@ parts = 7
 # `security/lean-audit.json` and `security/Properties/lean-audit.json`: onsite_record's guarantees the tight K rests on
 # and the discharges of its premises, each at the statement whose hypotheses and antecedents it names (`RESTS_ON`,
 # `DISCHARGES`), which the locks record by digest and no other way.
-# block_record derives the record's subprotocols from the onsite application
+# block_record derives the record's subprotocols from onsite's configuration
 # `adapters/vllm/workloads/SHA256SUMS`: the workloads' digests verity_vllm's config reads as the served window's circuit loads
 # the serve step's reach walks `verity_vllm.inputs.serves`, whose door imports the input datasets
 inputs = ["tests/verity/circuits/stand_in.py", "library/datasets/input_datasets", "tests/verity/protocols/proof/flock/prover/lean/TmplUnit.lean",
-  "adapters/vllm/verity_vllm/program/predict/window_record.py", "applications/onsite_full.toml",
+  "adapters/vllm/verity_vllm/program/predict/window_record.py", "benchmarks/runs/onsite_full.toml",
   "tools/config/verity_config", "verity/protocols/accounting/compute/pouw/prover/clear",
   "verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c",
           "benchmarks/pouw/pearl_c_sm120", "benchmarks/pouw/pearl_c_sm90", "benchmarks/pouw/pearl_c_vllm",
           "tests/benchmarks/pouw/test_pearl_c_vllm.py", "tests/benchmarks/pouw/test_pearl_c_hash_decode.py",
+          # the prover's device of Pearl+'s run spec, which test_lists runs the lists with
+          "tests/benchmarks/pouw/pearlplus_lean/test_run_spec.py",
           "tests/benchmarks/pouw/test_pearl_c_sm90_prefill.py", "benchmarks/pouw/run_result.py",
           "benchmarks/pouw/settings.py", "verity", "calibration/hardware/cards",
           # inference_only's session reads its H200 card's architecture through the kit (`kit.gpu_target`), and the

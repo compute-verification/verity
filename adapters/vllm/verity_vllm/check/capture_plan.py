@@ -49,9 +49,9 @@ from verity_vllm.records.capture import (
 #: the query's Value families (`query.required.CallMember.family`) the plan captures, by capture class
 CLASS_OF_FAMILY = {"instance_outputs": MODULE_OUTPUT, "call_boundaries": CALL_BOUNDARY, "scale_products": SCALE_PRODUCTS,
                    "run_values": RUN_VALUE}
-#: the families no served application captures, with why
+#: the families no served configuration captures, with why
 NOT_SERVED = {"tp_rank_partials": "a tensor-parallel rank's partial, and the multi-GPU model is not served",
-              "moe_block_stream": "a fused-MoE block's plane, and no application serves MoE"}
+              "moe_block_stream": "a fused-MoE block's plane, and no configuration serves MoE"}
 
 #: a call boundary's op path: its module, then its fx node, its op counted over the request (`naming`: ``row_quant``,
 #: ``row_quant_1``, ...)

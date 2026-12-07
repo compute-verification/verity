@@ -67,12 +67,9 @@ class Prover:
         if kind == "hold":
             self.store.hold(v["registration"])
         elif kind == "run":
-            root = self.store.run(released_of(v["challenge"]), v["t"], v["i"], bytes.fromhex(v["previous"]))
-            out = [Send(P2.VERIFIER, Message("Root", body=P2.line_of("root", root.hex())))]
+            out = [Send(P2.VERIFIER, Message("Root", body=_root(self.store, v)))]
         elif kind == "open":
-            opened = self.store.open(v["t"], [tuple(d) for d in v["draws"]])
-            line = P2.line_of("openings", [P2.opening_json(o) for o in opened])
-            out = [Send(P2.VERIFIER, Message("Openings", body=line))]
+            out = [Send(P2.VERIFIER, Message("Openings", body=_openings(self.store, v)))]
         elif kind == "end":
             self.store.end(C.LiveCommitment.from_json(v["commitment"]),
                            [C.LiveOpening.from_json(o) for o in v["openings"]])
@@ -84,6 +81,35 @@ class Prover:
             return [Finish(v)]
         self.log(f"{kind} answered")
         return out
+
+
+def programs(store: Peer) -> dict[str, Callable[[bytes], bytes]]:
+    """The prover's device functions in the run's spec (`Poub.P2RunSpec`), over `store`: `run` is handed the hold line
+    and a run line and gives the pass's root line, holding the registration at its first call; `open` is handed an
+    open line and gives the openings line."""
+    held: list[bool] = []
+
+    def run(lines: bytes) -> bytes:
+        hold, asked = lines.splitlines(keepends=True)
+        if not held:
+            store.hold(P2.message(hold, "hold")["registration"])
+            held.append(True)
+        return _root(store, P2.message(asked, "run"))
+
+    def open_(line: bytes) -> bytes:
+        return _openings(store, P2.message(line, "open"))
+
+    return {"run": run, "open": open_}
+
+
+def _root(store: Peer, v: Mapping[str, Any]) -> bytes:
+    root = store.run(released_of(v["challenge"]), v["t"], v["i"], bytes.fromhex(v["previous"]))
+    return P2.line_of("root", root.hex())
+
+
+def _openings(store: Peer, v: Mapping[str, Any]) -> bytes:
+    opened = store.open(v["t"], [tuple(d) for d in v["draws"]])
+    return P2.line_of("openings", [P2.opening_json(o) for o in opened])
 
 
 def start(configuration: Mapping[str, Any], bound: Mapping[str, Any], state: Path | None) -> Start:
@@ -107,4 +133,4 @@ def prove(f_in: BinaryIO, f_out: BinaryIO, prover: Peer, request: Mapping[str, A
     return P2.drive(Prover(), dict(request), identity, f_in, f_out, peer=P2.VERIFIER).outcome
 
 
-__all__ = ["PROTOCOL", "Peer", "Prover", "STARTS", "prove", "released_of", "start"]
+__all__ = ["PROTOCOL", "Peer", "Prover", "STARTS", "programs", "prove", "released_of", "start"]

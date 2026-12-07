@@ -23,6 +23,7 @@ untraced = [
     "test_verdict.py",
     "test_wipe_count.py",
     "test_wipe_protocol.py",
+    "test_wipe_spec.py",
     "test_wipe_verdict.py",
 ]
 # Test-only: `lake` builds this package and, through its path requires, Flock's verifier's Lean, core's randomness, LMS,

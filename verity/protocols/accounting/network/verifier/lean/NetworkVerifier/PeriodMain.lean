@@ -1,9 +1,14 @@
 module
 
-public import NetworkVerifier.Period
+public import NetworkVerifier.RunSpec
 
-/-! The `network-period` executable: `Core.Protocol.main` of `NetworkVerifier.Period.protocol`, audited under `NetworkVerifier`. -/
+/-! The `network-period` executable: `Core.Protocol.main` of `NetworkVerifier.Period.protocol`, audited under `NetworkVerifier`,
+and after `spec` the run over one monitoring period as a spec (`RunSpec.spec`) as the runtime asks for it
+(`Core.Hosted.main`: `ids`, `serve`). -/
 
 @[expose] public section
 
-def main (args : List String) : IO UInt32 := NetworkVerifier.Period.protocol.main args
+def main (args : List String) : IO UInt32 :=
+  match args with
+  | "spec" :: rest => Core.Hosted.main [NetworkVerifier.RunSpec.hosted] rest
+  | _ => NetworkVerifier.Period.protocol.main args

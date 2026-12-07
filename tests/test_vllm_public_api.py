@@ -58,7 +58,7 @@ PUBLIC = {
     "verity_vllm": "I1: the pinned engine (LLM), its pin, its spec, its target and the serving device's target and execution",
     "verity_vllm.engine.spec": "I1: engine spec documents",
     "verity_vllm.inputs.serves": "I1: what the adapter serves (SERVES: its model, vocabulary and window class) and the door "
-                                 "an input dataset passes before it is sent, which `verity run` reads an application's "
+                                 "an input dataset passes before it is sent, which `verity run` reads a configuration's "
                                  "dataset through",
     "verity_vllm.settings": "I1: the record of the value settings in force in an environment (record): each variable set "
                             "there that can change what is computed or committed, a credential by name only, and their "

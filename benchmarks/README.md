@@ -7,9 +7,9 @@
 | `harness/` | benchmarks | verity-bench: specs, recorded served runs against stock vLLM, the served table, the kit | `verity-bench --help` |
 | `overhead/` | benchmarks | γ of a PoUW scheme over stock at a card's operating points | `verity bench overhead` |
 | `served_commit/` | circuits | what committing every step's values adds to served vLLM | `verity bench served_commit` |
-| `application_runs/` | vllm | one application run's accepting verdicts and minutes | `verity bench application_runs` |
-| `application_census/` | — | where each application in applications/ stops under `verity run` | `verity bench application_census` |
-| `demo_minutes/` | vllm | the onsite application's minutes from first command to verdict | `onsite_minutes.py` |
+| `runs/` | vllm | the two configurations, `remote.toml` and `onsite_full.toml` ([`runs/`](runs/README.md)), and one run of remote or onsite at one: its accepting verdicts and minutes | `verity bench runs CONFIG` |
+| `run_census/` | — | where the run at each configuration in `runs/` stops under `verity run` | `verity bench run_census` |
+| `demo_minutes/` | vllm | a run of onsite's minutes from first command to verdict | `onsite_minutes.py` |
 | `dsa_topk/` | proofs | the DSA indexer's top-k as a function of its logits: determinism and cost | `verity bench dsa_topk` |
 | `replay_ladder/` | proofs | replaying a saturated window gives the served tokens, across dense and MoE models | `verity bench replay_ladder` |
 | `serve_tax/` | vllm | each serving change's cost over stock compiled vLLM, and the serving cost | `verity bench serve_tax` |
@@ -39,7 +39,7 @@
 | `exfiltration/` | benchmarks | GLM-5.3's exfiltration capacity in GB over a monitoring period | `verity bench exfiltration` |
 | `verifier_cost/` | proofs | a verifier's time against the size of the circuit it reads | `verity bench verifier_cost` |
 | `recursion_e2e/` | benchmarks | refuses by name: the old recursion's benchmark is gone; its metrics keep their readings | `verity bench recursion_e2e` |
-| `remote_error/` | soundness | SPOT's cryptographic error in the remote application, at its parameters | `verity bench remote_error` |
+| `remote_error/` | soundness | SPOT's cryptographic error in remote, at its configuration's parameters | `verity bench remote_error` |
 | `lean_records/` | — | a records run of security/Proofs under two versions of the Lean tools | `guard.py` |
 | `compile_cost/` | circuits | what compiling a class-G window's Programs costs, by phase | `verity bench compile_cost` |
 | `../calibration/circuit_properties/` | training | structural properties of a Boolean circuit's counted operations | `verity calibrate circuit_properties` |

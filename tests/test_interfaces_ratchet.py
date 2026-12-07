@@ -10,8 +10,8 @@ ratchet's count, naming apart what a ruling keeps (``KEPT``). Tests (``tests/``,
   that compares against a scheme's name (``DECLARATIONS``' keys, the old ``pouw``, ``certifier``,
   ``network-certifier``, and the components still to declare, ``TO_DECLARE``), keys a mapping by it, indexes by it, or reads it with ``.get``, ``.pop`` or ``.setdefault``;
   a membership test counts every name in its literal. Python is read by token, so a docstring or comment never counts.
-- ``scheme_package_imports``: an import of a scheme's package under ``benchmarks/``, ``calibration/``, ``tools/`` or
-  ``applications/``. The vLLM adapter's are `tests/test_boundaries.py`'s ``RESOURCE_ACCOUNTING_IMPORTERS``
+- ``scheme_package_imports``: an import of a scheme's package under ``benchmarks/``, ``calibration/`` or ``tools/``.
+  The vLLM adapter's are `tests/test_boundaries.py`'s ``RESOURCE_ACCOUNTING_IMPORTERS``
   (``test_the_vllm_adapter_imports_no_resource_accounting_protocol``), not repeated here.
 - ``messages_one_sided``: a class of `verity/hooks.py`, Protocol types included, that code (an import from
   ``verity.hooks`` or an attribute of the module, read by ``ast``) names in fewer than two areas (``AREAS``).
@@ -64,7 +64,7 @@ SCRIPT = (".py", ".sh")
 SHELL_CARD = re.compile(r"(?<![\w-])sm_?\d{2,3}a?(?![\w-])|(?<![\w-])sm_\$\{?\w|\b(?:H100|H200|B200)\b|RTX PRO 6000")
 SCHEME_IMPORT = re.compile(r"^\s*(?:from|import)\s+verity\.protocols\.(?:accounting\.(?:compute|memory|network)"
                            r"|experimental\.dither)\b")
-SCHEME_IMPORTERS = ("benchmarks/", "calibration/", "tools/", "applications/")
+SCHEME_IMPORTERS = ("benchmarks/", "calibration/", "tools/")
 #: {file: the scheme names that are another word there}: a rounding mode or a design called dither, a card's memory bandwidth
 NOT_SCHEMES = {"benchmarks/ppl/steps.py": {"dither"}, "calibration/pouw/theory/checked_strip.py": {"dither"},
                "verity/device.py": {"bandwidth"}}

@@ -1,0 +1,290 @@
+"""A party of a spec on the runtime (`verity.runtime.loop`): the toy specs of `CoreProtocol.SpecExample`, each party
+asking the Lean loop for its moves. One honest run of each is accepted; the messages are the model's (`Core.interaction`)
+under the same coins; another placement sends the same messages; a party keeps what the spec says from one run to the
+next; a message past its deadline is the receiver's abort, counted from the sender's reading of its clock after it
+computed the message before; a message with an earliest time is sent past it, counted from the message it names; and
+the process that holds a party's part in a run is refused as a Lean process started
+for one request is."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import sys
+
+import loop_example as L
+import pytest
+
+from verity import lean_process
+from verity.channel import Message
+from verity.party import Finish, Identity, Received, Timer
+from verity.runtime import loop
+from verity.runtime import sources as S
+from verity.runtime.framing import decode
+from verity.runtime.runner import run
+from verity.runtime.transcript import PartyLog
+
+pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
+SEED = b"verity/runtime/loop tests"
+
+
+class Sevens(S.SeededCoins):
+    """Coins that are all the byte 7, which the model's run is asked for too."""
+
+    def draw(self, n: int) -> bytes:
+        return bytes([7]) * n
+
+
+def one_process(id: str, state=None, conf=None, **kw):
+    spec = L.spec(id)
+    return run(conf or L.config(id), spec.parties, "simulated", state, protocols={id: loop.protocol(spec)}, seed=SEED,
+               authenticate=False, capabilities={p: L.capabilities(p, id) for p in spec.parties}, **kw)
+
+
+def rounds(id: str, party: str, t: PartyLog) -> list[tuple[str, int, str, str, str]]:
+    """The rounds' messages `party` sent: each one's run, place, sender, receiver and bytes."""
+    registry = loop.manifest(L.spec(id)).registry
+    sent = [(e.channel, decode(registry, e.data)) for e in t if e.dir == "out" and e.channel in L.spec(id).parties]
+    return sorted((m.fields["run"], m.fields["place"], party, to, m.body.hex()) for to, m in sent)
+
+
+@pytest.mark.parametrize("id", sorted(L.RUNS))
+def test_one_honest_run_of_each_spec_is_accepted(id):
+    r = one_process(id)
+    assert r.status == "completed", r.outcomes
+    assert sorted(r.outcomes) == sorted(L.spec(id).parties)
+    assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
+
+
+@pytest.mark.parametrize("id", [L.ECHO, L.AUDITED, L.SAMPLED, L.THREE])
+def test_the_runtime_sends_the_messages_of_the_model(id):
+    spec = L.spec(id)
+    r = one_process(id, sources={p: {"coins": Sevens(b"")} for p in spec.parties})
+    pp, x, machines = L.RUNS[id]
+    model = spec.ask("honest", params=pp, statement=x, given=machines["prover"]["given"].hex(), coins=7, fuel=256)
+    assert model["bit"] is True and model["refusals"] == []
+    want = sorted((".".join(map(str, e["run"])), e["place"], e["sender"], to, e["bytes"])
+                  for e in model["log"] for to in e["receivers"])
+    got = sorted(m for p in spec.parties for m in rounds(id, p, r.transcripts[p]))
+    assert got == want and len(got) > 2
+
+
+def test_another_placement_sends_the_same_messages(tmp_path):
+    """Every party of the list in one process, then the prover in a process of its own over TCP: each party sends the
+    same rounds."""
+    spec = L.spec(L.THREE)
+    one = one_process(L.THREE, tmp_path / "one")
+    here = [p for p in spec.parties if p != loop.PROVER]
+    split = run(L.config(L.THREE), here, "live", tmp_path / "split", protocols={L.THREE: L.PROTOCOL}, seed=SEED,
+                authenticate=False, processes={loop.PROVER: L.PROCESS})
+    assert (one.status, split.status) == ("completed", "completed"), (one.outcomes, split.outcomes)
+    assert split.outcomes == one.outcomes
+    for p in here:
+        assert rounds(L.THREE, p, split.transcripts[p]) == rounds(L.THREE, p, one.transcripts[p]), p
+    theirs = PartyLog.read(tmp_path / f"split/runs/1/process-{loop.PROVER}/runs/1/{loop.PROVER}.transcript")
+    assert rounds(L.THREE, loop.PROVER, theirs) == rounds(L.THREE, loop.PROVER, one.transcripts[loop.PROVER])
+
+
+def test_a_party_keeps_what_the_spec_says_from_one_run_to_the_next(tmp_path):
+    first = one_process(L.COUNTED, tmp_path)
+    second = one_process(L.COUNTED, tmp_path, L.config(L.COUNTED, statement=2))
+    again = one_process(L.COUNTED, tmp_path, L.config(L.COUNTED, statement=2))
+    assert [r.outcomes["verifier"]["outcome"]["bit"] for r in (first, second, again)] == [True, True, False]
+    assert again.outcomes["verifier"]["refused"] == "rejected"
+
+
+def test_a_message_past_its_deadline_is_the_receivers_abort():
+    """Each link takes 1 ms, so an answer reaches the attester 2 ms after its challenge, and the deadline is 1 ms: the
+    attester's timer wakes it, and it aborts. The prover and the verifier wait for its messages, so each aborts when
+    it has left."""
+    r = one_process(L.AUDITED, conf=L.config(L.AUDITED, params={**L.AUDIT, "deadline": 1_000_000}))
+    assert r.outcomes[L.MEMORY] == {"outcome": {"run": [], "place": 1, "reason": "message 1: it is past its deadline"},
+                                    "refused": "abort"}
+    left = {"outcome": {"left": [L.MEMORY]}, "refused": "abort"}
+    assert r.outcomes["prover"] == left and r.outcomes["verifier"] == left
+
+
+def test_a_device_has_its_functions_under_the_spec_s_id():
+    """A function of the name the spec gives, which the device has under another spec's id, is not the spec's."""
+    spec = L.spec(L.SIGNED)
+    r = run(L.config(L.SIGNED), spec.parties, "simulated", None, protocols={L.SIGNED: loop.protocol(spec)}, seed=SEED,
+            authenticate=False, capabilities={L.MEMORY: {"programs": {"example/other": {"sign": L.sign}}}})
+    assert r.outcomes[L.MEMORY] == {"outcome": {"spec": L.SIGNED, "program": "sign"}, "refused": "no-program"}
+    assert r.outcomes["verifier"]["refused"] is not None
+
+
+def reading(ns: int) -> Received:
+    return Received("clock", Message("ClockReading", {"ns": ns}))
+
+
+def kinds(actions) -> list[tuple[str, object]]:
+    return [("timer", a.at) if isinstance(a, Timer) else ("finish", a.refused) if isinstance(a, Finish) else
+            (a.channel, a.message.type) for a in actions]
+
+
+def test_a_sent_message_carries_the_clock_s_reading_after_it_is_computed():
+    """The attester's clock reads 100 before it computes its challenge and 5 ms after. The deadline is 1 ms, and the
+    answer arrives 1 ms after the later reading: it is on time, so the attester goes on to its next challenge."""
+    spec, later = L.spec(L.AUDITED), 5_000_000
+    party = loop.LoopParty(spec, L.MEMORY)
+    params = {"params": {**L.AUDIT, "deadline": 1_000_000}, "statement": L.DIGESTS}
+    try:
+        assert kinds(party.start(params, Identity(L.MEMORY))) == [("clock", "ClockRead")]
+        assert kinds(party.on(reading(100))) == [("coins", "CoinsDraw")]
+        assert kinds(party.on(Received("coins", Message("Coins", body=bytes(2))))) == [("clock", "ClockRead")]
+        assert kinds(party.on(reading(later))) == [("prover", "Round"), ("timer", later + 1_000_000 + 1)]
+        answer = Message("Round", {"run": "", "place": 1}, L.BLOCKS[0])
+        assert kinds(party.on(Received("prover", answer, later + 1_000_000))) == [("coins", "CoinsDraw")]
+    finally:
+        party.opened.close()
+
+
+def test_a_message_leaves_at_its_reading_before_the_executable_is_told_of_it():
+    """The attester gives its challenge as its first action on the reading, having asked its executable nothing since:
+    what the executable takes to hold the message and find the next move is in no deadline the attester holds."""
+    party = loop.LoopParty(L.spec(L.AUDITED), L.MEMORY)
+    try:
+        list(party.start({"params": L.AUDIT, "statement": L.DIGESTS}, Identity(L.MEMORY)))
+        list(party.on(reading(100)))
+        list(party.on(Received("coins", Message("Coins", body=bytes(2)))))
+        asked, ask = [], party.opened.ask
+        party.opened.ask = lambda what, **request: asked.append(what) or ask(what, **request)
+        actions = party.on(reading(100))
+        assert kinds([next(actions)]) == [("prover", "Round")] and asked == []
+        list(actions)
+        assert asked == ["hold", "next"]
+    finally:
+        party.opened.close()
+
+
+def test_a_message_with_an_earliest_time_is_sent_past_it_counted_from_the_message_it_names():
+    """The attester asks at 100 and again 2 ms later. The second answer is due the window and the deadline after the
+    first ask, and the attester's alarm wakes it for its close past the window after the first ask."""
+    party, first = loop.LoopParty(L.spec(L.WINDOWED), L.MEMORY), 100
+    closes = first + L.WINDOW["window"]
+
+    def answer(place: int, at: int) -> Received:
+        return Received("prover", Message("Round", {"run": "", "place": place}, L.V), at)
+
+    try:
+        assert kinds(party.start({"params": L.WINDOW, "statement": None}, Identity(L.MEMORY))) == [("clock", "ClockRead")]
+        assert kinds(party.on(reading(first))) == [("coins", "CoinsDraw")]
+        assert kinds(party.on(Received("coins", Message("Coins", body=bytes(2))))) == [("clock", "ClockRead")]
+        assert kinds(party.on(reading(first))) == [("prover", "Round")]
+        assert kinds(party.on(answer(1, first + 1_000_000))) == [("coins", "CoinsDraw")]
+        assert kinds(party.on(Received("coins", Message("Coins", body=bytes(2))))) == [("clock", "ClockRead")]
+        assert kinds(party.on(reading(first + 2_000_000))) == [("prover", "Round"),
+                                                               ("timer", closes + L.WINDOW["deadline"] + 1)]
+        assert kinds(party.on(answer(3, first + 3_000_000))) == [("timer", closes + 1)]
+        woken = Received("clock", Message("ClockTimer", {"ns": closes + 1}))
+        assert kinds(party.on(woken)) == [("clock", "ClockRead")]
+        assert kinds(party.on(reading(closes + 2))) == [("verifier", "Round"), ("finish", None)]
+    finally:
+        party.opened.close()
+
+
+EXAMPLE = "verity/example/v0"
+SAMPLED = "verity/example/sampled/v0/live"
+ROOT = bytes(32)
+
+
+def example(id: str) -> loop.Hosted:
+    """A spec of the example protocols' (`CoreProtocol.Example`), which `core-protocol-example spec` hosts."""
+    return loop.Hosted.of((str(L.D.build(L.INTERFACE, "core-protocol-example")), "spec"), id)
+
+
+def example_run(spec: loop.Hosted, params, statement, prover):
+    conf = {"protocol": spec.id, "params": {"params": params, "statement": statement},
+            "party": [{"name": p, "machine": "local"} for p in spec.parties]}
+    return run(conf, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=SEED,
+               authenticate=False, capabilities={loop.PROVER: prover})
+
+
+def test_a_protocol_s_check_is_the_last_round_of_its_spec():
+    """The prover sends a root and the evidence, and the statement is what the check publishes of them."""
+    spec, good, bad = example(EXAMPLE), b'{"drawn":2,"passed":2}', b'{"drawn":2,"passed":1}'
+    case = L.D.canonical({"commitment": ROOT.hex(), "evidence": good.hex(), "params": {"k": 2}})
+    answer = json.loads(lean_process.run([spec.command[0], "serve"], input=case + "\n").stdout)
+    assert answer["verdict"] == "accept"
+    accepted = example_run(spec, {"k": 2}, loop.outputs(answer), {"given": loop.checked(ROOT, good)})
+    assert accepted.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
+    refused = example_run(spec, {"k": 2}, loop.outputs(answer), {"given": loop.checked(ROOT, bad)})
+    assert refused.outcomes["verifier"] == {
+        "outcome": {"bit": False, "reason": "verity/example/v0: reject: 1 of 2 drawn units failed"},
+        "refused": "rejected"}
+    other = example_run(spec, {"k": 2}, {"profile": answer["profile"], "public": {"passed": 3}},
+                        {"given": loop.checked(ROOT, good)})
+    assert other.outcomes["verifier"]["outcome"]["bit"] is False
+
+
+def test_a_live_check_s_coins_are_the_verifier_s_flipped_after_the_commitment():
+    """The verifier flips its coin once it holds the root, and the prover's program answers that coin. Evidence made
+    for the coin 0 passes only where the verifier flips a coin of the same unit."""
+    spec, seen = example(SAMPLED), []
+
+    def evidence(coins: bytes) -> bytes:
+        seen.append(coins)
+        return json.dumps({"coins": coins.hex(), "passed": 1, "unit": coins[0] % 3}, separators=(",", ":")).encode()
+
+    r = example_run(spec, {"units": 3}, None, {"given": ROOT, "programs": {spec.id: {"evidence": evidence}}})
+    assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
+    assert len(seen) == 1 and len(seen[0]) == 1
+    fixed = example_run(spec, {"units": 3}, None,
+                        {"given": ROOT, "programs": {spec.id: {"evidence": lambda _: evidence(b"\0")}}})
+    assert fixed.outcomes["verifier"]["outcome"]["bit"] is (seen[0][0] % 3 == 0)
+
+
+PANIC_LINE = "PANIC at Core.build CoreProtocol.Build:1:2: index out of bounds"
+
+
+def served(tmp_path, body: str) -> lean_process.Served:
+    exe = tmp_path / "fake-lean"
+    exe.write_text(f"#!{sys.executable}\nimport sys\n{body}")
+    exe.chmod(0o755)
+    return lean_process.Served([str(exe)])
+
+
+def test_a_kept_process_answers_each_line_and_ends_at_close(tmp_path):
+    child = served(tmp_path, "for line in sys.stdin:\n    print(line.strip() + '!', flush=True)\n")
+    assert [child.ask("a"), child.ask("b")] == ["a!\n", "b!\n"]
+    child.close()
+    child.close()
+
+
+def test_a_kept_process_s_answer_beside_a_panic_is_refused_by_name(tmp_path):
+    child = served(tmp_path, f"for line in sys.stdin:\n    print({PANIC_LINE!r}, file=sys.stderr, flush=True)\n"
+                             "    print('{}', flush=True)\n")
+    with pytest.raises(lean_process.LeanPanic) as e:
+        child.ask("{}")
+    assert str(e.value) == f"{lean_process.LEAN_PANIC}: {PANIC_LINE}"
+
+
+def test_a_kept_process_that_ends_in_place_of_an_answer_is_refused(tmp_path):
+    child = served(tmp_path, "sys.stdin.readline()\n")
+    with pytest.raises(lean_process.LeanExit, match="it ended in place of an answer"):
+        child.ask("{}")
+    aborted = served(tmp_path, "sys.stdin.readline()\nsys.exit(134)\n")
+    with pytest.raises(lean_process.LeanExit, match=r"status 134 \(abort\)"):
+        aborted.ask("{}")
+
+
+def test_a_kept_process_that_ends_at_another_status_is_refused_at_close(tmp_path):
+    child = served(tmp_path, "for line in sys.stdin:\n    print('{}', flush=True)\nsys.exit(3)\n")
+    assert child.ask("{}") == "{}\n"
+    with pytest.raises(lean_process.LeanExit, match="status 3"):
+        child.close()
+
+
+def test_a_party_s_process_has_ended_once_the_party_finishes(monkeypatch):
+    kept = []
+    start = lean_process.Served.__init__
+
+    def started(self, *a, **kw):
+        start(self, *a, **kw)
+        kept.append(self)
+
+    monkeypatch.setattr(lean_process.Served, "__init__", started)
+    r = one_process(L.ECHO)
+    assert r.status == "completed" and len(kept) == len(L.spec(L.ECHO).parties)
+    assert [child._p.returncode for child in kept] == [0] * len(kept)
+

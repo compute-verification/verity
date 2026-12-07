@@ -1,0 +1,125 @@
+module
+
+public import CoreProtocol.Host
+public import Spot.Draw
+public import Spot.Levels
+
+/-!
+# SPOT's run as a spec
+
+SPOT over the spec `X` of any argument system: at each level the prover commits and the verifier's coins sample the
+level's units, `X` runs once on the statement the samples make, and the verifier's bit is that run's.
+-/
+
+@[expose] public section
+
+namespace Spot.RunSpec
+
+open Lean (Json)
+open Flock (V)
+open Core (Party Held Message Order Spec Hosted)
+
+/-- A level: how many units its coins sample among and their sampling design, both fixed before any coin, and the
+length of the prover's commitment at it. -/
+structure Level where
+  /-- Bytes in the prover's commitment. -/
+  commitment : Nat
+  population : Nat
+  design : Flock.Draw.SamplingDesign
+
+/-- What a level leaves: the prover's commitment, and the units the verifier's coins sample. -/
+structure Sampled where
+  commitment : ByteArray
+  units : Array Nat
+
+structure Params (Inner : Type) where
+  /-- The levels, the coarsest first. -/
+  levels : List Level
+  /-- The argument system's own. -/
+  inner : Inner
+
+/-- The coins the verifier flips at a level: the bytes its sample reads where no stream runs out
+(`Flock.Draw.drawWith`). -/
+def Level.coins (l : Level) : Nat :=
+  match l.design with
+  | .subset k => 2 * k * Flock.Draw.width l.population + 64
+  | .bernoulli _ den => 2 * l.population * Flock.Draw.width den + 64
+  | .stratified _ strata => strata.foldl (fun n s => n + s.need) 0
+  | .work _ strata => strata.foldl (fun n s => n + s.toStratum.need) 0
+
+/-- The prover's device's function that gives a level's commitment, of `asked`. -/
+def COMMIT : String := "commit"
+
+/-- What the prover's device is handed for a level's commitment: the units sampled at each level before it, as
+`{"sampled": [[unit, ...], ...]}`. -/
+def asked (before : Array Sampled) : ByteArray :=
+  (Json.mkObj [("sampled", .arr (before.map fun s => .arr (s.units.map fun (u : Nat) => (u : Json))))]).compress.toUTF8
+
+def UNREAD : String := "spot: the order does not read a level's commitment and its coins"
+
+def REJECTED : String := "spot: the run on the sampled units is rejected"
+
+def sampleRefusal (why : String) : String := s!"spot: a level's coins give no sample: {why}"
+
+/-- Why more than one level is refused: no soundness theorem covers such a run's accept. -/
+def levelsRefusal (levels : Nat) : String :=
+  if levels == 2 then Levels.TWO_LEVELS_REFUSED
+  else s!"levels-not-proved: the parameters name {levels} levels, and an audit is accepted at one level"
+
+/-- **SPOT's order at `levels`**, after the levels that left `before`. At a level the prover's device commits
+(`COMMIT`), and the verifier then flips the level's coins and sends them: they sample the level's units
+(`Draw.sampleUnits`). After the last level there is one run of `X`, on the statement `statement` gives of what the
+levels left, where the prover's input is `input` of it. The verifier's bit is that run's. Where the order cannot read
+a level's two messages, which it can among a prover and a verifier, the verifier refuses. -/
+def levelsOrder (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
+    (input : W → Array Sampled → X.Input) (parties : List Party) (inner : X.Params) (x : S) :
+    List Level → Array Sampled → Order W
+  | [], before =>
+    X.run inner (statement x before) (fun w => input w before) <|
+      .last fun view =>
+        if Held.accepts (view.held.extract (2 * before.size) view.held.size) then pure () else throw REJECTED
+  | l :: rest, before =>
+    .round { sender := .prover, receivers := parties.erase .prover, size := l.commitment, program := some COMMIT,
+             compute := fun _ => pure (asked before) }
+      fun commitment =>
+    .round (.random .verifier (parties.erase .verifier) l.coins) fun coins =>
+      match commitment, coins with
+      | some c, some ξ =>
+        match Draw.sampleUnits l.design l.population ξ with
+        | .ok (units, _) => levelsOrder X statement input parties inner x rest (before.push ⟨c, units⟩)
+        | .error why => .last fun _ => throw (sampleRefusal why)
+      | _, _ => .last fun _ => throw UNREAD
+
+/-- **SPOT over `X`**, written once for every argument system's spec. Its statement is of type `S` and its prover's
+input of type `W`; `statement` and `input` give `X`'s from them and from what the levels left. Its order is
+`levelsOrder` at the parameters' levels. More than one level is the verifier's refusal by name, before any message. -/
+def spec (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
+    (input : W → Array Sampled → X.Input) : Spec :=
+  let parties := (Party.prover :: .verifier :: X.parties).eraseDups
+  { id := s!"spot({X.id})"
+    Params := Params X.Params
+    Statement := S
+    Input := W
+    parties
+    order := fun pp x =>
+      if pp.levels.length > 1 then .last fun _ => throw (levelsRefusal pp.levels.length)
+      else levelsOrder X statement input parties pp.inner x pp.levels #[] }
+
+/-- A level from its text, `{"commitment", "population", "design"}`, its design a one-stage sampling design's object
+(`Draw.flockSamplingDesign`). -/
+def levelOf (j : Json) : V Level := do
+  let population ← Flock.J.nat j "population" "level"
+  pure { commitment := ← Flock.J.nat j "commitment" "level", population,
+         design := ← Draw.flockSamplingDesign (← Flock.J.get j "design" "level") population }
+
+/-- SPOT over a spec with its texts: the parameters are `{"levels": [level, ...], "inner": X's}`. -/
+def hosted (X : Hosted) {S W : Type} (statement : S → Array Sampled → X.spec.Statement)
+    (input : W → Array Sampled → X.spec.Input) (read : Json → V S) (given : ByteArray → V W) : Hosted where
+  spec := spec X.spec statement input
+  params j := do
+    pure { levels := (← (← Flock.J.arr j "levels" "spot").mapM levelOf).toList
+           inner := ← X.params (← Flock.J.get j "inner" "spot") }
+  statement := read
+  input := given
+
+end Spot.RunSpec

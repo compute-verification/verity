@@ -5,7 +5,7 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 
 [tool.verity.tests]
 # test files that start a program the read guard can't trace (lake): keyed on the suite's whole tree
-untraced = ["test_registration_difftest.py", "test_site_difftest.py"]
+untraced = ["test_registration_difftest.py", "test_registration_spec.py", "test_site_difftest.py"]
 # Test-only: the reference is the Site's Python mirror, `verity.device` (with what it imports and the data sheets it
 # reads), the site log's, `site_log.py`, and the log's, `registration.py`; `lake` builds this package against the core protocol interface and the difftest harness, both required by
 # path, and through them the base packages.
@@ -15,7 +15,9 @@ inputs = ["verity/__init__.py", "verity/device.py", "verity/channel.py", "verity
           "verity/protocols/__init__.py", "verity/protocols/accounting/__init__.py",
           "verity/protocols/registration/__init__.py", "verity/protocols/registration/verifier/__init__.py",
           "verity/protocols/registration/verifier/registration.py", "verity/protocols/registration/verifier/site_log.py",
-          "verity/protocols/registration/verifier/lean"]
+          "verity/protocols/registration/verifier/lean",
+# The log's run as a spec (`test_registration_spec.py`) goes through the runtime and the party that asks the Lean loop.
+          "verity/runtime", "verity/party.py", "verity/protocol.py", "verity/lean_process.py", "verity/commitments"]
 # Build outputs the tests run (`check` runs this suite after its Lean steps): the Site's difftest server and the log's
 # check.
 artifacts = ["verity/protocols/registration/verifier/lean/.lake/build/bin/site-difftest",

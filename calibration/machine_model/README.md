@@ -22,7 +22,7 @@ Not yet: a census arrives by hand, with no command that takes a probe's output i
 
 ## What varies
 
-The device. Each cell is exists or never written; no application reads the model.
+The device. Each cell is exists or never written; no configuration reads the model.
 
 | Device | Card | Census and vectors | Designs | Lean sheet | Lean headline |
 |---|---|---|---|---|---|

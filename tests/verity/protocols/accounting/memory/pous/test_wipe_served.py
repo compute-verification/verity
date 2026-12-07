@@ -36,8 +36,8 @@ def test_its_settings_and_facts_are_period_json_s_wipe_with_none_unset() -> None
         "foreign_bytes": "fM", "placement": "simulated"}
 
 
-def test_an_application_states_the_protocols_parameters_alone() -> None:
-    """What an application states, and its hash covers, changes what the wipe proves: which memory it fills and how
+def test_a_configuration_states_the_protocols_parameters_alone() -> None:
+    """What a configuration states, and its hash covers, changes what the wipe proves: which memory it fills and how
     much (``store``, ``tier``, ``segments``, ``reserve_bytes``), the deadline a read and the reads. Where and how a node
     runs it (its card, links, disks, challenger's address, streamer, the cheats and the rehearsals) is a launcher's."""
     assert set(WIPE.settings) == {"store", "tier", "segments", "reserve_bytes", "limit_ns", "reads"}
@@ -86,7 +86,7 @@ def _ctx(tmp_path, given=None, **launcher):
     (BOUND, {"process": H.ENGINE}, "it runs in its piece's process, before any engine is on the card, not in 'engine'"),
     (BOUND, {"side_of": None}, "no challenger's side was handed to it"),
     (BOUND, {"private": None}, "no private directory was handed to it"),
-    (BOUND, {"pins": None}, "no pin was handed to it (ctx['pins'], the application's [[pin]] entries)"),
+    (BOUND, {"pins": None}, "no pin was handed to it (ctx['pins'], the configuration's [[pin]] entries)"),
     (BOUND, {"pins": [PIN | {"protocol": "pous"}]}, "the pins handed to it give the memory-challenger no key for the wipe"),
     (BOUND, {"wipe_stream": "/exec/wipe_stream"}, "wipe_stream is the streamer of a memory attester on this node; one on "
                                                   "its own host (host, address, command) builds its own"),
@@ -174,7 +174,7 @@ def test_the_judge_answers_once_ready_returns_built_unless_its_launcher_hands_it
 def test_the_period_names_the_judge_and_the_streamer_its_launcher_built(tmp_path, monkeypatch, launcher, tools) -> None:
     """The launcher's judge and streamer, built where programs run, are `period.json`'s ``tools``, which the memory
     attester on this node runs (`wipe_run.subprotocol`); without them it builds its own. Neither is a setting, so no
-    application's hash reads them."""
+    configuration's hash reads them."""
     seen = []
 
     def subprotocol(period, node, out, *, side_of, ready):

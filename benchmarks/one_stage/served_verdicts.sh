@@ -584,10 +584,10 @@ case $POUW in
   '') ;;
   *) say "PREFLIGHT: POUW is pearlplus, not $POUW"; exit 3 ;;
 esac
-if [ -n "${APPLICATION_PROTOCOLS+x}" ]; then  # the application's list, as verity run hands it the runner
-  case " $APPLICATION_PROTOCOLS " in
-    *" pearl-plus "*) [ -n "$POUW" ] || { say "PREFLIGHT: the application lists compute accounting (pearl-plus), and POUW names no scheme: run it under its application's hooks (verity run), which set POUW=pearlplus"; exit 3; } ;;
-    *) [ -z "$POUW" ] || { say "PREFLIGHT: POUW=$POUW names a compute-accounting scheme, and the application lists no compute accounting: unset POUW, or run an application that lists pearl-plus"; exit 3; } ;;
+if [ -n "${CONFIGURATION_PROTOCOLS+x}" ]; then  # the configuration's list, as verity run hands it the runner
+  case " $CONFIGURATION_PROTOCOLS " in
+    *" pearl-plus "*) [ -n "$POUW" ] || { say "PREFLIGHT: the configuration lists compute accounting (pearl-plus), and POUW names no scheme: run it under its configuration's hooks (verity run), which set POUW=pearlplus"; exit 3; } ;;
+    *) [ -z "$POUW" ] || { say "PREFLIGHT: POUW=$POUW names a compute-accounting scheme, and the configuration lists no compute accounting: unset POUW, or run a configuration that lists pearl-plus"; exit 3; } ;;
   esac
 fi
 for v in H1_GATE H1_TIE H1_CIRCUITS H1_STATEMENTS H1_LIVE_EVIDENCE H1_RECEIPTS H1_PROTOCOLS_CONFIG; do
@@ -1928,7 +1928,7 @@ f.write_text(json.dumps({**doc, "schema": "private-paths/v1", "private": list(do
                          "names": sorted({*doc.get("names", []), *names})}, indent=1) + "\n")
 EOF
 }
-road_pieces() {  # Pearl+, PoUS and the bandwidth audit, where the application lists them: each through its owner's
+road_pieces() {  # Pearl+, PoUS and the bandwidth audit, where the configuration lists them: each through its owner's
   # launcher as step 4 runs it, each taking its own gpu-lease; on a node with no card nvidia-smi lists, each refused as
   # needing one. A piece ran only where it exited 0 and its own answer has a verdict: a piece that answers nothing ran nothing
   local only=() c step owner card=
@@ -2100,7 +2100,7 @@ t = ((json.load(open(sys.argv[1])).get("engine") or {}).get("engine_kwargs") or 
 s = int(c.split(",")[0])
 print(f"CLASS {c}: its bits are not counted: serve.json records no engine.engine_kwargs.max_num_batched_tokens" if not t else
       f"CLASS {c}: {math.log2(int(t) // s):.2f} bits leave with it (its prompt length, one of the {int(t) // s} that fit {s} "
-      f"slots in {t} tokens a step; its slots and outputs are the application's)")
+      f"slots in {t} tokens a step; its slots and outputs are the configuration's)")
 EOF
 )" ;;
     advice)
@@ -2229,8 +2229,8 @@ elif [ "${1:-}" = v3c ]; then  # V3c alone on an existing serve dir serves nothi
   [ -e "$PY" ] || { say "PREFLIGHT: no python under VENV (VENV, which a node without vLLM's venv sets to the tree's .venv)"; exit 3; }
 else
   tie_refused || exit 3
-  [ -n "${APPLICATION_PROTOCOLS+x}" ] \
-    || { say "PREFLIGHT: the runner is verity run's: no application was named (APPLICATION_PROTOCOLS), so what it lists cannot be checked"; exit 3; }
+  [ -n "${CONFIGURATION_PROTOCOLS+x}" ] \
+    || { say "PREFLIGHT: the runner is verity run's: no configuration was named (CONFIGURATION_PROTOCOLS), so what it lists cannot be checked"; exit 3; }
   [ "${1:-}" = steps ] && [ $# -gt 1 ] \
     || { say "PREFLIGHT: the runner's steps and their order are verity run's stages': none was named (served_verdicts.sh steps STEP...)"; exit 3; }
   steps_named "${@:2}" || exit 3

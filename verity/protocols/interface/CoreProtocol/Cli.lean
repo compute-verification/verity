@@ -7,6 +7,8 @@ a composition, a service):
   <exe> serve                                reads cases from stdin, one canonical JSON object per line,
                                              `{"commitment": hex, "evidence": hex, "params": <params JSON>}`, and
                                              writes one outcome line per case, flushed, until end of input
+  <exe> spec serve                           the protocol's spec (`Protocol.spec`), as the runtime asks for it: a
+                                             party's next move, one request a line (`Hosted.main`)
 
 `check` exits 0 on accept, 1 on reject and 2 on undecided. Every command exits 64 on a usage error and 70 when an
 outcome can't be written canonically. In `serve` a malformed case line is answered as a rejection, with no
@@ -16,6 +18,7 @@ module
 
 public import CoreProtocol.Protocol
 public import CoreProtocol.Protocol.Canonical
+public import CoreProtocol.ProtocolSpec
 meta import CoreProtocol.Protocol
 meta import CoreProtocol.Protocol.Canonical
 
@@ -86,8 +89,9 @@ def Protocol.main (P : Protocol) (args : List String) : IO UInt32 := do
     | some v => return exitOf v
     | none => return 70
   | ["serve"] => serveLoop P (← IO.getStdin)
+  | "spec" :: rest => Hosted.main [P.hosted] rest
   | _ =>
-    IO.eprintln s!"usage: {P.id} id | check PARAMS COMMITMENT EVIDENCE | serve"
+    IO.eprintln s!"usage: {P.id} id | check PARAMS COMMITMENT EVIDENCE | serve | spec ids | spec serve"
     return 64
 
 /-! `Canonical`'s reader against `canonicalJson`, which a case read to its end gets the answer of. -/

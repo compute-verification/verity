@@ -1,13 +1,17 @@
 module
 
-public import PousVerifier.RunProtocol
+public import PousVerifier.RunSpec
 
 /-! `pous-run-protocol`: the run's core protocol command line (`Core.Protocol.main`: `id`, `check`, `serve`), under S1's
-LMS; after `--test`, the same under the test signers' schemes. -/
+LMS, and after `spec` the run's spec (`RunSpec.spec`) as the runtime asks for it (`Core.Hosted.main`: `ids`, `serve`);
+after `--test`, the same under the test signers' schemes. -/
 
 @[expose] public section
 
+open PousVerifier in
 def main (args : List String) : IO UInt32 :=
   match args with
-  | "--test" :: rest => PousVerifier.RunProtocol.testProtocol.main rest
-  | _ => PousVerifier.RunProtocol.protocol.main args
+  | "--test" :: "spec" :: rest => Core.Hosted.main [RunSpec.hosted RunProtocol.testProtocol] rest
+  | "--test" :: rest => RunProtocol.testProtocol.main rest
+  | "spec" :: rest => Core.Hosted.main [RunSpec.hosted RunProtocol.protocol] rest
+  | _ => RunProtocol.protocol.main args

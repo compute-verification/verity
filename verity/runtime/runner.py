@@ -8,16 +8,7 @@ parties (`party`: `name`, `machine`, and `key`, the public key a handshake check
 (`machine`: `name`, `owner`, `provides`; `link`: `ends`, `latency_ms`, `via`) and its hash (`hash`, else SHA-512 of its
 canonical JSON). `protocols[id]` is the protocol's `ProtocolDef`, its manifest and its parties' code, which the caller
 loads from a static table: core imports no protocol. The run takes the definition it chooses for the configuration's
-`params` (`ProtocolDef.chosen`).
-
-A protocol made of subprotocols (`verity.protocol.composed`) runs as one. Its parties are its subparties, one for each
-party of each session, named `SESSION.PARTY`: `parties_here` names them, and so do `party`, `keys`, `sources`,
-`capabilities`, `processes`, `playback`, `adversaries` and `dial_to`. A subparty is hosted as a party of its own
-subprotocol: under that manifest, its session's parameters (`params[SESSION]`) and its peers' names there, so a
-subprotocol alone runs as it runs among the others. Every subparty here is on the run's one loop; which process runs
-which is the caller's placement, and changes no message a subparty sends.
-
-The modes:
+`params` (`ProtocolDef.chosen`). The modes:
 
 - `simulated`: every party in this process on in-memory channels, each frame arriving after its channel's latency in
   virtual time, every clock virtual and every coin seeded; byte-identical transcripts on every rerun;
@@ -50,7 +41,7 @@ import json
 import os
 import select
 import subprocess
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -61,7 +52,7 @@ from verity.runtime.handshake import NONCE_BYTES, Handshake, Verify
 
 from . import sources as S
 from .channels import Adversary, MemoryPipe, Pipe, Playback, TcpListen, dial
-from verity.protocol import SOURCES, PlaceResult, ProtocolDef, SubParty, placed, site_of
+from verity.protocol import SOURCES, Manifest, PlaceResult, ProtocolDef, place, site_of
 from verity.party import Action, Finish, Identity, Key, Party, Received, LogEntry, Send, Timer
 from .transcript import Entry, PartyLog, record
 
@@ -188,9 +179,9 @@ class Host:
             return
         self._act(lambda: self.party.on(Received(channel, msg)))
 
-    def _act(self, step: Callable[[], list[Action]], refused: Finish | None = None) -> None:
-        """`step`'s actions, done in order. A party that raises has died, and its run fails by name; one that raises on
-        being told of a refusal finishes with that refusal (`refused`)."""
+    def _act(self, step: Callable[[], Iterable[Action]], refused: Finish | None = None) -> None:
+        """`step`'s actions, each done as `step` gives it. A party that raises has died, and its run fails by name; one
+        that raises on being told of a refusal finishes with that refusal (`refused`)."""
         try:
             for a in step():
                 if self.finished is not None:
@@ -464,7 +455,7 @@ def replay(protocol: ProtocolDef, name: str, party: Party, recorded: PartyLog, i
     if start.get("party") != name:
         raise Refused("divergence", f"the transcript is {start.get('party')}'s, not {name}'s")
     new = PartyLog(name)
-    host = Host(name, party, identity, start["params"], new, _endpoints(_subparty(protocol, name), {}, None))
+    host = Host(name, party, identity, start["params"], new, _endpoints(protocol.manifest, name, {}, None))
     host.start()
     j, why = 0, None
     while why is None:
@@ -495,24 +486,14 @@ def replay(protocol: ProtocolDef, name: str, party: Party, recorded: PartyLog, i
     return RunResult("replay", _status(outcomes, why), outcomes, {name: new}, why)
 
 
-def _subparty(protocol: ProtocolDef, name: str) -> SubParty:
-    """The party a run of `protocol` hosts as `name` (`ProtocolDef.subparties`)."""
-    at = protocol.subparties()
-    if name not in at:
-        raise Refused("unknown-party", f"{protocol.manifest.protocol} has no party {name!r}: its parties are {list(at)}")
-    return at[name]
-
-
-def _endpoints(sub: SubParty, pipes: Mapping[str, Pipe], handshakes: Mapping[str, Handshake] | None
+def _endpoints(manifest: Manifest, name: str, pipes: Mapping[str, Pipe], handshakes: Mapping[str, Handshake] | None
                ) -> dict[str, Endpoint]:
-    """`sub`'s endpoints, each by its peer's name in their own protocol; `pipes` and `handshakes` are by the peer's
-    name in the run."""
-    m, name = sub.protocol.manifest, sub.party
-    out = {peer: Endpoint(peer, pipes.get(sub.prefix + peer), m.sends(peer, name), m.sends(name, peer),
-                          (handshakes or {}).get(sub.prefix + peer))
-           for peer in m.peers(name)}
+    role = manifest.role(name)
+    out = {peer: Endpoint(peer, pipes.get(peer), manifest.sends(peer, name), manifest.sends(name, peer),
+                          (handshakes or {}).get(peer))
+           for peer in manifest.peers(name)}
     for need in SOURCES:
-        if need in m.role(name).needs:
+        if need in role.needs:
             out[need] = Endpoint(need, pipes.get(need), S.ANSWERS[need], S.ASKS[need])
     return out
 
@@ -579,9 +560,9 @@ def run(config: Mapping[str, Any], parties_here: Sequence[str], mode: str, state
     elsewhere listens; `capabilities[party]` its local capabilities; `replay_dir` holds the transcripts a replay reads."""
     if mode not in MODES:
         raise ValueError(f"a mode is one of {MODES}, not {mode!r}")
-    _, protocol = protocol_of(config, protocols)
-    at = {p: _subparty(protocol, p) for p in parties_here}
-    here = list(at)
+    pid, protocol = protocol_of(config, protocols)
+    m = protocol.manifest
+    here = [m.role(p).name for p in parties_here]
     entries = {p["name"]: p for p in config.get("party", ())}
     conf = configuration_hash(config)
     keys, playback, processes = dict(keys or {}), dict(playback or {}), dict(processes or {})
@@ -597,8 +578,8 @@ def run(config: Mapping[str, Any], parties_here: Sequence[str], mode: str, state
         src = Path(replay_dir) if replay_dir is not None else None
         if src is None:
             raise ValueError("a replay reads its transcripts from replay_dir")
-        results = [replay(protocol, p, at[p].protocol.parties[at[p].party](),
-                          PartyLog.read(src / f"{p}.transcript", p), identity(p)) for p in here]
+        results = [replay(protocol, p, protocol.parties[p](), PartyLog.read(src / f"{p}.transcript", p), identity(p))
+                   for p in here]
         outcomes = {k: v for r in results for k, v in r.outcomes.items()}
         why = next((r.divergence for r in results if r.divergence), None)
         return RunResult("replay", _status(outcomes, why), outcomes,
@@ -606,8 +587,8 @@ def run(config: Mapping[str, Any], parties_here: Sequence[str], mode: str, state
 
     placement = None
     if "machine" in config:
-        placement = placed(protocol, site_of(config["machine"], config.get("link", ())),
-                           {p["name"]: p["machine"] for p in config.get("party", ())}, simulated=mode == "simulated")
+        placement = place(m, site_of(config["machine"], config.get("link", ())),
+                          {p["name"]: p["machine"] for p in config.get("party", ())}, simulated=mode == "simulated")
     runs = _Runs(state) if state is not None else None
     tdir = None if runs is None else state / "runs" / str(runs.n)
     time = S.VirtualTime()
@@ -615,13 +596,11 @@ def run(config: Mapping[str, Any], parties_here: Sequence[str], mode: str, state
     pipes: dict[str, dict[str, Pipe]] = {p: {} for p in here}
     child_dial: dict[str, dict[str, str]] = {}
     for a in here:
-        m, mine = at[a].protocol.manifest, at[a].party
-        for theirs in m.peers(mine):
-            b = at[a].prefix + theirs
+        for b in m.peers(a):
             if b in here:
                 if b in pipes[a]:
                     continue
-                ab, ba = m.channel(mine, theirs), m.channel(theirs, mine)
+                ab, ba = m.channel(a, b), m.channel(b, a)
                 lat = [0 if c is None or c.latency_ms is None or mode != "simulated" else c.latency_ms * 1_000_000
                        for c in (ab, ba)]
                 pipes[a][b], pipes[b][a] = MemoryPipe.pair(time, *lat)
@@ -641,8 +620,7 @@ def run(config: Mapping[str, Any], parties_here: Sequence[str], mode: str, state
         if snd in pipes and rcv in pipes[snd]:
             pipes[snd][rcv] = Adversary(pipes[snd][rcv], **spec)
     for a in here:
-        m = at[a].protocol.manifest
-        role = m.role(at[a].party)
+        role = m.role(a)
         given = (sources or {}).get(a, {})
         clock, clock_name = None, None
         for need in SOURCES:
@@ -660,20 +638,18 @@ def run(config: Mapping[str, Any], parties_here: Sequence[str], mode: str, state
             pipes[a][need] = mine
             rt.sources.append(_Source(a, need, src, theirs))
         handshakes = {}
-        for b in (at[a].prefix + peer for peer in m.peers(at[a].party)):
+        for b in m.peers(a):
             if not authenticate or isinstance(pipes[a][b], Playback):
                 continue
             if keys.get(a) is None or verify is None:
                 raise Refused("no-key", f"{a}'s channels authenticate with its party key, and it has none here")
             nonce = S.seeded(seed, a, b, "nonce").draw(NONCE_BYTES) if seed is not None else os.urandom(NONCE_BYTES)
             peer_key = entries.get(b, {}).get("key")
-            handshakes[b] = Handshake(party=a, peer=b, protocol=m.protocol, version=m.version, configuration=conf,
-                                      nonce=nonce, key=keys[a], verify=verify,
-                                      peer_key=None if peer_key is None else bytes.fromhex(peer_key))
+            handshakes[b] = Handshake(party=a, peer=b, protocol=pid, version=m.version, configuration=conf, nonce=nonce,
+                                      key=keys[a], verify=verify, peer_key=None if peer_key is None else bytes.fromhex(peer_key))
         t = PartyLog(a, None if tdir is None else tdir / f"{a}.transcript")
-        rt.hosts[a] = Host(a, at[a].protocol.parties[at[a].party](), identity(a, clock_name),
-                           at[a].params(config.get("params", {})), t, _endpoints(at[a], pipes[a], handshakes),
-                           rt.transmit, rt.finished, clock)
+        rt.hosts[a] = Host(a, protocol.parties[a](), identity(a, clock_name), config.get("params", {}), t,
+                           _endpoints(m, a, pipes[a], handshakes), rt.transmit, rt.finished, clock)
     from .process import spawn  # here, since process imports this module
 
     for b, spec in sorted(processes.items()):

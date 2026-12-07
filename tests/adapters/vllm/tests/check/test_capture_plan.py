@@ -57,7 +57,7 @@ def test_each_row_names_each_members_capture_class():
 
 
 @pytest.mark.parametrize("family,why", [("tp_rank_partials", "multi-GPU model is not served"),
-                                        ("moe_block_stream", "no application serves MoE"),
+                                        ("moe_block_stream", "no configuration serves MoE"),
                                         ("fa2_hidden_m1_stream", "has no class for")])
 def test_a_value_the_plan_does_not_capture_is_refused_by_name(family, why):
     pi = _Index([_row("model.layers.0.mlp", [("out", 8, "bf16")])], [{"out": family}])

@@ -47,9 +47,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from verity import config as K
+from verity import build as K
 from verity.commitments.crypto import lms
-from verity.config import Component, Workload
+from verity.build import Component, Workload
 from verity.protocol import Channel, ProtocolDef, Role, Starter
 from verity.protocols.run import period, schemes
 from verity.lean_process import lean_env
@@ -142,15 +142,15 @@ def _tied(scheme: Scheme, cid: str, params: Mapping[str, Any]) -> dict[str, Any]
 
 
 _COMMIT = re.compile(r"[0-9a-f]{40}")
-#: the served window's loads (served_verdicts.sh's LOAD) an application names by ``load``; ``front``, network-accounting's:
+#: the served window's loads (served_verdicts.sh's LOAD) a configuration names by ``load``; ``front``, network-accounting's:
 #: the network attester's front's group is the run's one load and its audited window
 LOADS = ("varied", "front")
-#: an application's load: ``load`` (one of `LOADS`), or an input ``dataset`` the adapter plays at its ``timing``
+#: a configuration's load: ``load`` (one of `LOADS`), or an input ``dataset`` the adapter plays at its ``timing``
 LOAD_KEYS = (("load",), ("dataset", "timing"))
 
 
 def _door(params: Mapping[str, Any]) -> None:
-    """The adapter's statement and its door (`verity_vllm.inputs.serves`) over the application's ``dataset`` at its ``timing``,
+    """The adapter's statement and its door (`verity_vllm.inputs.serves`) over the configuration's ``dataset`` at its ``timing``,
     read through without the engine or a tokenizer; refused by the door's name."""
     import input_datasets
     from verity_vllm.inputs import serves
@@ -506,23 +506,6 @@ POUB = Session(("verity.protocols.accounting.memory.poub.verifier.p2_parties:PRO
                BANDWIDTH_VERIFIER, starts=P2.starts())
 
 
-#: the halves of SPOT's definition, whose four parties run on the runtime, and of the streamed wipe's, its memory
-#: attester and prover
-SPOT_HALVES = ("verity.protocols.proof.spot.verifier.parties:PROTOCOL",)
-WIPE_HALVES = ("verity.protocols.accounting.memory.pous.attester.wipe_challenger:PROTOCOL",
-               "verity.protocols.accounting.memory.pous.prover.wipe_prover:PROTOCOL")
-
-
-def definitions() -> dict[str, ProtocolDef]:
-    """What `verity.config.compile` takes for this table: under its declared scheme's name (`schemes.get`), the
-    definition of each subprotocol whose parties run on the runtime (`POUB`, `POUS`, `SPOT_HALVES`, `WIPE_HALVES`). The
-    others' parties run in the served window's runner and its checks, and a configuration compiles to no session of
-    them."""
-    spot, wipe = (reduce(or_, map(_protocol_def, halves)) for halves in (SPOT_HALVES, WIPE_HALVES))
-    return {schemes.get(name).name: definition for name, definition in (
-        ("bandwidth", POUB.protocol()), ("pous", POUS.protocol()), (SP.COMPONENT, spot), ("wipe", wipe))}
-
-
 def _local_gate(cfg: Mapping[str, Any], state: Path, machines: Sequence[str] = ()) -> None:
     """The network attester's bindings where `verity run` starts it: the front's local gate, this tree's gate on the
     workload's machine under a key made for the run, its peer that machine as the configuration names it."""
@@ -813,14 +796,14 @@ def composite(env: Mapping[str, str]) -> dict[str, str]:
 
 def served_window(cfg: Mapping[str, Any], state: Path, bindings: Mapping[str, Any], steps: Sequence[str],
                   log: str) -> int:
-    """The served window's runner on ``steps`` in their order, its lines in ``state/logs/<log>.log``, with every listed piece's hooks, the application's list (``APPLICATION_PROTOCOLS``)
+    """The served window's runner on ``steps`` in their order, its lines in ``state/logs/<log>.log``, with every listed piece's hooks, the configuration's list (``CONFIGURATION_PROTOCOLS``)
     and no composite unless the caller asks for one (`composite`), its public record in ``state/out``; its serve dir stays where the runner keeps it on the node (its
     ``D`` and ``SERVE_ROOT``, from the environment). The bindings' table for the workload (``[workers.served-window]``)
     is this machine's settings for the runner, under the pieces' hooks: a setting the configuration's pieces set is
     theirs."""
     node = {k: str(v) for k, v in bindings.get(WORKERS, {}).get(SERVED_WINDOW, {}).items()}
     env = lean_env({**os.environ, **node, **variables(cfg, bindings)})
-    env |= {**composite(env), "OUT": str(state / "out"), "APPLICATION_PROTOCOLS": " ".join(cfg["protocols"])}
+    env |= {**composite(env), "OUT": str(state / "out"), "CONFIGURATION_PROTOCOLS": " ".join(cfg["protocols"])}
     (state / "logs").mkdir(parents=True, exist_ok=True)
     with open(state / "logs" / f"{log}.log", "w") as f:
         return subprocess.run(["bash", str(ROOT / RUNNER), "steps", *steps], cwd=ROOT, env=env,
@@ -856,7 +839,7 @@ PHASE = "phase.json"
 
 
 def onsite_check(cfg: Mapping[str, Any], state: Path) -> dict[str, Any]:
-    """The verifier's onsite line over what the application's serving step published in ``state``'s ``out/`` and
+    """The verifier's onsite line over what the run's serving step published in ``state``'s ``out/`` and
     nothing else: the record (``record/verdicts.json``) of the execution phase ``serve/phase.json`` names, the line's
     ``block`` its seal's SHA-512, in `verity_cli.run`'s verdict form: its verdicts as the record has them, each row's
     ``answer_from`` (printed, deciding nothing) saying who wrote it. Under ``VERITY_HOLD_PLACEMENT=1``
@@ -1040,13 +1023,13 @@ class ServedWorkload(NamedTuple):
 
 
 def public(cfg: Mapping[str, Any]) -> period.PublicParameters:
-    """`run`'s public parameters as the application file states them: the window its class as the adapter states it
+    """`run`'s public parameters as the configuration file states them: the window its class as the adapter states it
     for the file's input dataset (`verity_vllm.inputs.serves.served`), and the sampling design its ``[service] law``.
-    No key states the hardware or the policy's limits, nor the class of a window an application names no dataset for.
+    No key states the hardware or the policy's limits, nor the class of a window a configuration names no dataset for.
     Refused by name (``params``) where the file states no law."""
     w = cfg["workload"]["params"]
     if (law := cfg.get("service", {}).get("law")) is None:
-        raise Refused("params", "the application file states no [service] law")
+        raise Refused("params", "the configuration file states no [service] law")
     window = None
     if "dataset" in w:
         from verity_vllm.inputs import serves
@@ -1054,7 +1037,7 @@ def public(cfg: Mapping[str, Any]) -> period.PublicParameters:
     return period.PublicParameters(hardware=None, limits=None, window=window, sampling_design=law)
 
 
-#: what registration says where no runtime party is listed, which is every application today
+#: what registration says where no runtime party is listed, which is every configuration today
 REGISTRATION_PERFORMS_NOTHING = "registration performed nothing: no runtime party is listed"
 
 

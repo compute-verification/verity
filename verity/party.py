@@ -3,7 +3,7 @@
 `security/Definitions/Core/Interaction.lean` states parties this way: `Prover.next` gives the next message from the messages so far
 and the prover's tape, `Verifier.next` the next from the prover's messages and its coins. A `Party` is that function as an
 object the runtime drives: `start(params, identity)` and then `on(received)` for each message that reaches it, each
-returning the actions it takes:
+giving the actions it takes, which the runtime does one by one as the party gives them:
 
 - `Send(channel, message)`: a message to the party at the other end of `channel` (a peer's name, or a source's:
   `clock`, `coins`);
@@ -25,7 +25,7 @@ and the name of the clock its clock source reads.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -113,7 +113,7 @@ type Action = Send | Timer | LogEntry | Finish
 class Party(Protocol):
     def start(self, params: Params, identity: Identity) -> list[Action]: ...
 
-    def on(self, msg: Received) -> list[Action]: ...
+    def on(self, msg: Received) -> Iterable[Action]: ...
 
 
 __all__ = ["Action", "Finish", "Identity", "Key", "Params", "Party", "Received", "LogEntry", "Send", "Timer"]

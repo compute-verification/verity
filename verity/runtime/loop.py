@@ -1,0 +1,295 @@
+"""A party of a spec as the runtime runs it. The loop is Lean's (`Core.Order.walk`, in
+`verity/protocols/interface/CoreProtocol/Build.lean`): `LoopParty` starts the executable that hosts the spec
+(`Core.Hosted.main`) once for its part in a run, tells it each message the party sends or receives, asks it for the
+party's next move and does what the move says. A request is one line, which holds hex only of what is short: bytes over
+`INLINE` go in a file the line names. It carries the messages, reads the party's clock, flips its coins,
+stores what the party keeps and calls its device's functions, by spec id and name. It computes no message and decides
+nothing. A message the party sends carries its clock's reading from after the message is computed and leaves at that
+reading, before the executable is told of it, so the time its own computing takes is in no deadline it holds another
+party to. Where its own next message has an earliest time, its alarm wakes it past that time.
+
+`protocol(spec)` is the spec as a run takes it (`ProtocolDef`): its parties by their names in the spec (`prover`,
+`verifier`, an attester's own name), each with a clock and coins, a channel between every two, and one message, `Round`:
+a round's message, with its run and its place in that run's order. A run's parameters are ``{"params": ..., "statement":
+...}``, the spec's own as its executable reads them. What a party's machine gives it is `Identity.capabilities`:
+``given`` (the prover's input or what an attester observes, bytes; a list's prover's is `frame` of each entry's),
+``programs`` (its device's functions, bytes to
+bytes, by name under the id of the spec that names them) and ``kept`` (a mapping the party's kept messages are stored
+in, by spec id, where it has no state directory). A party with a state directory keeps them there, in ``kept.json``,
+from one run to the next.
+
+A party finishes with the run's bit where it is the verifier (refused ``rejected`` for 0), refused ``abort`` where the
+loop aborts or a party whose message it waits for has left the run, and with nothing where the run is over for it.
+"""
+
+from __future__ import annotations
+
+import json
+import tempfile
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from verity import lean_process
+from verity.channel import Body, Int, Message, Schema, Str
+from verity.party import Action, Finish, Identity, LogEntry, Received, Send, Timer
+from verity.protocol import Channel, Manifest, ProtocolDef, Role
+
+PROVER, VERIFIER = "prover", "verifier"
+KEPT = "kept.json"
+#: the most fresh bytes one message takes, which is the most the coins source gives at once
+MAX_COINS = 1 << 16
+#: the most bytes a request's line holds as hex
+INLINE = 1 << 16
+
+
+class NoAnswer(RuntimeError):
+    """The executable that hosts a spec answered a request with an error."""
+
+
+@dataclass(frozen=True)
+class Hosted:
+    """A spec that the executable `command` hosts: its id and its parties. `max_body` bounds a message, and
+    `latency_ms` is each channel's latency in a simulated run."""
+
+    command: tuple[str, ...]
+    id: str
+    parties: tuple[str, ...]
+    max_body: int = 1 << 26
+    latency_ms: int | None = 1
+
+    @staticmethod
+    def of(command: tuple[str, ...], id: str, **kw: Any) -> Hosted:
+        """The spec `id` of `command`, with the parties the executable says it has."""
+        return Hosted(tuple(command), id, tuple(ask(command, {"ask": "parties", "spec": id})), **kw)
+
+    def ask(self, what: str, **request: Any) -> Any:
+        return ask(self.command, {"ask": what, "spec": self.id, **request})
+
+
+def _line(request: Mapping[str, Any]) -> str:
+    return json.dumps(request, separators=(",", ":"))
+
+
+def _answer(line: str) -> Any:
+    answer = json.loads(line)
+    if isinstance(answer, dict) and "error" in answer:
+        raise NoAnswer(answer["error"])
+    return answer
+
+
+def ask(command: tuple[str, ...], request: Mapping[str, Any]) -> Any:
+    """One request's answer from a hosting executable, started for it."""
+    return _answer(lean_process.run([*command, "serve"], input=_line(request) + "\n").stdout)
+
+
+class _Opened:
+    """A party's part in one run, as one process of the spec's executable holds it (`Core.Opened`)."""
+
+    def __init__(self, spec: Hosted, given: bytes, **opened: Any) -> None:
+        self.child = lean_process.Served([*spec.command, "serve"])
+        self.files: tempfile.TemporaryDirectory | None = None
+        self.ask("open", spec=spec.id, **self._carried("given", given), **opened)
+
+    def ask(self, what: str, **request: Any) -> Any:
+        return _answer(self.child.ask(_line({"ask": what, **request})))
+
+    def _carried(self, key: str, data: bytes) -> dict[str, str]:
+        """`data` as a request carries it: hex under `key`, or the file of it the request names (``file``). The
+        process reads the file before it answers, so one file serves every request."""
+        if len(data) <= INLINE:
+            return {key: data.hex()}
+        if self.files is None:
+            self.files = tempfile.TemporaryDirectory(prefix="verity-loop-")
+        (path := Path(self.files.name) / "bytes").write_bytes(data)
+        return {"file": str(path)}
+
+    def hold(self, entry: Mapping[str, Any], data: bytes) -> None:
+        """Add the message `entry`, whose bytes are `data`, to what the party holds."""
+        carried = self._carried("bytes", data)
+        self.ask("hold", **({"entry": {**entry, **carried}} if "bytes" in carried else {"entry": entry, **carried}))
+
+    def close(self) -> None:
+        self.child.close()
+        if self.files is not None:
+            self.files.cleanup()
+
+
+def checked(commitment: bytes, evidence: bytes, blobs: Sequence[bytes] = ()) -> bytes:
+    """The prover's input (``given``) in the spec of a protocol whose verifier checks a commitment and evidence, with
+    the blobs it reads beside them (`Core.Protocol.checked`, which the protocol's executable hosts under ``spec``)."""
+    return frame([commitment, evidence, *blobs])
+
+
+def outputs(answer: Mapping[str, Any]) -> dict[str, Any]:
+    """The statement of a check's spec: what the check's answer publishes (`Core.Protocol.outputs`)."""
+    return {"profile": answer["profile"], "public": answer["public"]}
+
+
+def frame(blobs: Sequence[bytes]) -> bytes:
+    """Byte strings as one, each after its length (`Core.Protocol.frame`): the blobs as the one message a spec
+    carries them in, and a list's prover's input, each entry's."""
+    return b"".join(len(b).to_bytes(8, "big") + b for b in blobs)
+
+
+def manifest(spec: Hosted) -> Manifest:
+    roles = tuple(Role(p, "developer" if p == PROVER else "auditor", needs=("clock", "coins")) for p in spec.parties)
+    channels = tuple(Channel(a, b, ("Round",), latency_ms=spec.latency_ms)
+                     for a in spec.parties for b in spec.parties if a != b)
+    round_ = Schema("Round", 1, "private", {"run": Str(256, r"(\d+(\.\d+)*)?"), "place": Int()},
+                    Body(max=spec.max_body))
+    return Manifest(spec.id, 1, "verity.runtime.loop:PARAMS", roles, channels, (round_,))
+
+
+PARAMS = {"params": None, "statement": None}
+"""The shape of a run's parameters: the spec's parameters and its statement, as its executable reads them."""
+
+
+def protocol(spec: Hosted) -> ProtocolDef:
+    return ProtocolDef(manifest(spec), {p: (lambda p=p: LoopParty(spec, p)) for p in spec.parties})
+
+
+class _Kept:
+    """What a party's device stores between runs, by spec id."""
+
+    def __init__(self, state: Path | None, fallback: Any) -> None:
+        self.path = None if state is None else state / KEPT
+        self.held = fallback if fallback is not None else {}
+        if self.path is not None and self.path.exists():
+            self.held = json.loads(self.path.read_text())
+
+    def put(self, id: str, data: bytes) -> None:
+        self.held[id] = data.hex()
+        if self.path is not None:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps(self.held, sort_keys=True))
+
+
+class LoopParty:
+    def __init__(self, spec: Hosted, party: str) -> None:
+        self.spec, self.party = spec, party
+
+    def start(self, params: Mapping[str, Any], identity: Identity) -> list[Action]:
+        self.params, self.statement = params.get("params"), params.get("statement")
+        machine = identity.capabilities
+        self.given: bytes = machine.get("given", b"")
+        self.programs: Mapping[str, Mapping[str, Any]] = machine.get("programs", {})
+        self.kept = _Kept(identity.state, machine.get("kept"))
+        self.opened = _Opened(self.spec, self.given, params=self.params, statement=self.statement, party=self.party,
+                                kept=self.kept.held)
+        self.now = 0
+        self.coins: bytes | None = None
+        self.flipping = False
+        self.alarm: int | None = None
+        self.asked = self.answered = 0
+        #: the peers whose channels have closed
+        self.left: set[str] = set()
+        #: a computed message that waits for the clock's reading: its move, its bytes, and which reading it waits for
+        self.sending: tuple[Mapping[str, Any], bytes, int] | None = None
+        return [self._read()]
+
+    def _read(self) -> Action:
+        self.asked += 1
+        return Send("clock", Message("ClockRead"))
+
+    def on(self, r: Received) -> Iterator[Action]:
+        """The party's actions on `r`, each given when it is ready. The process that holds its part ends, and its exit
+        is checked, before the party finishes."""
+        for a in self._on(r):
+            if isinstance(a, Finish):
+                self.opened.close()
+            yield a
+
+    def _on(self, r: Received) -> Iterator[Action]:
+        m = r.message
+        if m.type == "Refused":
+            yield Finish({"channel": r.channel, "detail": m.fields["detail"]}, m.fields["name"])
+            return
+        if m.type == "Closed":
+            self.left.add(r.channel)
+            yield from self._moves()
+            return
+        if m.type in ("ClockReading", "ClockTimer"):
+            self.now = max(self.now, m.fields["ns"])
+            if m.type == "ClockReading":
+                self.answered += 1
+                if self.sending is not None and self.answered >= self.sending[2]:
+                    yield from self._sent()
+            yield from self._moves()
+            return
+        if m.type == "Coins":
+            self.coins, self.flipping = m.body, False
+            yield from self._moves()
+            return
+        run = [int(n) for n in m.fields["run"].split(".")] if m.fields["run"] else []
+        self.opened.hold({"run": run, "place": m.fields["place"], "sender": r.channel, "receivers": [self.party],
+                          "time": self.now if r.at is None else r.at}, m.body)
+        if r.at is None:
+            yield self._read()
+            return
+        self.now = max(self.now, r.at)
+        yield from self._moves()
+
+    def _hold(self, move: Mapping[str, Any], receivers: list[str], data: bytes) -> None:
+        self.opened.hold({"run": move["run"], "place": move["place"], "sender": self.party, "receivers": receivers,
+                          "time": self.now}, data)
+
+    def _sent(self) -> Iterator[Action]:
+        """The message that waited for the clock, sent at the reading."""
+        assert self.sending is not None
+        move, data, _ = self.sending
+        self.sending = None
+        self.coins = None
+        head = {"run": ".".join(map(str, move["run"])), "place": move["place"]}
+        for to in move["receivers"]:
+            yield Send(to, Message("Round", head, data))
+        self._hold(move, move["receivers"], data)
+        if move["kept"]:
+            self.kept.put(move["spec"], data)
+            self.opened.ask("keep", id=move["spec"], bytes=data.hex())
+
+    def _moves(self) -> list[Action]:
+        """The party's moves until it waits on another party, on its device or on nothing more."""
+        out: list[Action] = []
+        while self.sending is None:
+            move = self.opened.ask("next", now=self.now,
+                                    randomness=None if self.coins is None else self.coins.hex())
+            kind = move["move"]
+            if kind == "send":
+                data = bytes.fromhex(move["bytes"])
+                if (name := move["program"]) is not None:
+                    if name not in (of := self.programs.get(move["spec"], {})):
+                        return [*out, Finish({"spec": move["spec"], "program": name}, "no-program")]
+                    data = of[name](data)
+                out.append(self._read())
+                self.sending = (move, data, self.asked)
+            elif kind == "output":
+                self._hold(move, [], b"\x01" if move["bit"] else b"\x00")
+                verdict = {"run": move["run"], "bit": move["bit"], "reason": move["reason"]}
+                out.append(LogEntry(verdict, "output"))
+                if not move["run"]:
+                    return [*out, Finish({"bit": move["bit"], "reason": move["reason"]},
+                                         None if move["bit"] else "rejected")]
+            elif kind == "abort":
+                return [*out, Finish({k: move[k] for k in ("run", "place", "reason")}, "abort")]
+            elif kind == "flip":
+                if move["bytes"] > MAX_COINS:
+                    return [*out, Finish({"bytes": move["bytes"]}, "coins")]
+                if not self.flipping:
+                    self.flipping = True
+                    out.append(Send("coins", Message("CoinsDraw", {"n": move["bytes"]})))
+                return out
+            elif kind == "wait":
+                if left := sorted(self.left.intersection(move["senders"])):
+                    return [*out, Finish({"left": left}, "abort")]
+                if move["wake"] is not None and move["wake"] != self.alarm:
+                    self.alarm = move["wake"]
+                    out.append(Timer(move["wake"] + 1))
+                return out
+            else:
+                return [*out, Finish({"bit": move["bit"]})]
+        return out
+
+
+__all__ = ["Hosted", "LoopParty", "NoAnswer", "PARAMS", "ask", "manifest", "protocol"]

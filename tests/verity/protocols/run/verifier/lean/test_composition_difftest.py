@@ -24,7 +24,7 @@ session's proofs granted (R7's domains and outputs, R6's previous) and that remo
 finds a window on the window's own registration stray. `product IDS serve` over each composite's subprotocols, the
 composite `verity run`'s verifier runs, is held to the same reference, and `product IDS id` names remote and onsite for
 their subprotocols and refuses every other set: the same two composites a configuration may list
-(`verity.config.COMPOSITES`). Onsite's development composite with the wipe's count held (`onsite-counted serve`) is held
+(`verity.build.COMPOSITES`). Onsite's development composite with the wipe's count held (`onsite-counted serve`) is held
 to the same reference with the count over the wipe's span and the counted wipe in its subprotocols
 (`test_onsite_counted_refusals_agree`); its wipe's ties are `test_wipe_count_ties.py`'s."""
 
@@ -51,7 +51,7 @@ import verity_difftest as D
 from verity_difftest import canonical
 from verity_difftest import settings as opt
 
-from verity import config as K
+from verity import build as K
 from verity.protocols.proof.spot.verifier import parties as SPP
 from verity.circuits.types import Array, Value
 from verity.commitments import domains as DM
@@ -987,7 +987,9 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
     compiled check accepts as its Python does; and a Pearl+ run whose commitment names R and W, as remote's `run` and
     `window` ties need, with params Pearl+ refuses (no digest). Remote rejects, naming Pearl+ and SPOT and not the
     policy; dropping the policy names it missing, and a policy whose α is far too small rejects in its check and in
-    remote, which names it.
+    remote, which names it. Remote's list (`remote-v1 spec`, `Core.Remote.V1.list`) on the same window: the policy's
+    run is accepted on the statement's record and window, Pearl+'s and SPOT's are rejected, and on a statement that
+    states another record the policy's run is rejected too.
 
     Remote never accepts on the CPU, and needn't here: the accept path is the served record's (the compiled composite
     on a served run, `served_verdicts.py record --composite`). SPOT accepts only a session `verity verify proof`
@@ -1006,6 +1008,7 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
     rc, got = _checked(inference_only, tmp_path, "policy", _bare(policy), [])
     want = R.INFERENCE_ONLY.answer(_bare(policy))
     assert (rc, got) == (0, want) and got["verdict"] == R.ACCEPT, (rc, got, want)
+    published = {"profile": want["profile"], "public": want["public"]}
 
     run = canonical({"manifests": [{}], "record": record.hex(),
                      "window": {"dropped": [], "record": w, "rounds": None}}).encode()
@@ -1035,6 +1038,33 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
         assert (rc, want["verdict"]) == (1, R.REJECT) and _but_reason(got) == _but_reason(want), (name, rc, got, want)
         assert all(n in got["reason"] for n in named), (name, got["reason"])
         assert name == "weak-policy" or f"{R.INFERENCE_ONLY.id} reject" not in got["reason"], (name, got["reason"])
+
+    entries = [policy, pearl, audit]
+    def framed(parts: list[bytes]) -> bytes:
+        """Byte strings as one, each after its length (`Core.Protocol.frame`)."""
+        return b"".join(len(b).to_bytes(8, "big") + b for b in parts)
+
+    given = framed([framed([c["root"], c["evidence"], *BLOBS]) for c in entries])
+
+    # Pearl+'s entry is its run on a salt session, whose commitment its parameters hold
+    coins = {"epoch": 0, "families": [["pouw/salt", 1]], "root": "00" * 64, "scheme": "verity/pouw/epoch-coins/live/v1"}
+    params = [policy["params"], {"coins": coins, "epoch": 0, "samples": 1}, audit["params"]]
+
+    def refused(stated: bytes) -> dict[tuple[int, ...], str]:
+        ask = {"ask": "honest", "spec": R.REMOTE_V1.id, "params": params,
+               "statement": {"outputs": {R.INFERENCE_ONLY.id: published},
+                             "values": {"record": stated.hex(), "window": DD.digest(w)}},
+               "given": given.hex(), "coins": 0, "fuel": 64}
+        out = subprocess.run([v1, "spec", "serve"], input=json.dumps(ask) + "\n", capture_output=True, text=True, check=True)
+        answer = json.loads(out.stdout)
+        assert answer.get("bit") is False, answer
+        return {tuple(r["run"]): r["reason"] for r in answer["refusals"]}
+
+    # this ask gives Pearl+'s prover no device, so the list's run stops at its run's first message
+    stops = {(1,): f"device: it has no function passes of {R.PEARL_PLUS.id}"}
+    assert refused(record) == stops
+    assert refused(bytes(64)) == {
+        (0,): f"record: {R.INFERENCE_ONLY.id}'s case names another value than the statement's", **stops}
 
 
 @pytest.mark.slow
@@ -1083,7 +1113,7 @@ def test_onsite_refuses_p2_named_as_the_generic_bandwidth_audit(onsite_server, r
 
 def test_product_names_only_the_composites():
     """`product IDS id` is each composite over its subprotocols, in any order (onsite, and remote v1 with Pearl+'s
-    run), exactly the configuration's composites (`verity.config.COMPOSITES`, by the ids `SUBPROTOCOLS`
+    run), exactly the configuration's composites (`verity.build.COMPOSITES`, by the ids `SUBPROTOCOLS`
     gives their names), and refuses every other set of their subprotocols, H1's development composite's and onsite's
     with PoUW's period as its work among them, and the wipe (exit 64), and remote's plain sibling by name."""
     exe = D.build(ONSITE_PACKAGE, "product")

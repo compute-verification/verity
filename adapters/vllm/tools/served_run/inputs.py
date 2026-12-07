@@ -3,7 +3,7 @@ sender.
 
     inputs.py statement                  # MODEL REVISION PRECISION CLASS CAP_BITS, one line
     inputs.py door NAME [TIMING]         # the door over the input dataset NAME at TIMING (default at-once): its identity
-    inputs.py application FILE           # MODEL REVISION PRECISION CLASS DATASET TIMING CAP_BITS of applications/NAME.toml, then the door's line
+    inputs.py configuration FILE         # MODEL REVISION PRECISION CLASS DATASET TIMING CAP_BITS of a configuration (benchmarks/runs/NAME.toml), then the door's line
     inputs.py tokenize --port P --dataset NAME     # the dataset's prompts, decoded, against the file's and the endpoint's ids
     inputs.py send --port P --dataset NAME --timing T [--release RUN] --out FILE    # the one sender
 
@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     door = sub.add_parser("door")
     door.add_argument("dataset")
     door.add_argument("timing", nargs="?", default="at-once")
-    sub.add_parser("application").add_argument("file")
+    sub.add_parser("configuration").add_argument("file")
     send = sub.add_parser("send")
     send.add_argument("--port", type=int, required=True)
     send.add_argument("--dataset", required=True, help="the input dataset's name (input_datasets.open)")
@@ -45,8 +45,8 @@ def main(argv: list[str] | None = None) -> int:
     if a.command == "send":
         return sender.send(a.port, a.dataset, a.timing, release=a.release, out=a.out)
     try:
-        if a.command == "application":
-            name, timing = serves.application(a.file)
+        if a.command == "configuration":
+            name, timing = serves.configuration(a.file)
             door_said = serves.door_line(name, timing)
             said = [" ".join((s.model, s.revision, s.precision, s.window_class, name, timing, str(CAP_BITS))), door_said]
         else:

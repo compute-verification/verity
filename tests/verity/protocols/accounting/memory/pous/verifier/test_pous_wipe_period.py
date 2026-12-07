@@ -569,7 +569,7 @@ def test_a_session_signed_under_another_key_than_the_pinned_one_is_rejected(tmp_
 
 
 @pytest.mark.parametrize("pins, why", [
-    (None, "no pin was handed to it (ctx['pins'], the application's [[pin]] entries)"),
+    (None, "no pin was handed to it (ctx['pins'], the configuration's [[pin]] entries)"),
     ([], "the pins handed to it give the memory-challenger no key for the wipe")])
 def test_a_challenger_on_its_own_host_with_no_key_pinned_is_refused(tmp_path, monkeypatch, pins, why) -> None:
     """With no pin the verifier would trust the key the session came with, which only a challenger whose key the run

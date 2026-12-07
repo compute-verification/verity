@@ -168,7 +168,7 @@ REQUEST_SCHEMA = "research/request/v0.1"
 HIDDEN_ADDRESSES = "hidden_addresses"
 #: the launch's environment variables whose values launch.json keeps beside every name, so a run can be repeated from its record;
 #: any other name is kept with no value, since a value may be a secret or an address
-ENV_VALUES_KEPT = frozenset({"APPLICATION", "WINDOW_CLASS", "TOOLKIT", "PY", "VENV", "D", "PRED", "SERVE_ROOT", "HF_HOME", "CUDA_HOME",
+ENV_VALUES_KEPT = frozenset({"CONFIGURATION", "WINDOW_CLASS", "TOOLKIT", "PY", "VENV", "D", "PRED", "SERVE_ROOT", "HF_HOME", "CUDA_HOME",
                              "ONEDNN_MAX_CPU_ISA", "MKL_ENABLE_INSTRUCTIONS", "MNBT", "DRY"})
 
 

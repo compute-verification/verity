@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""The onsite application's minutes from its first command to its verdict, read off its two runs' records: the metric
+"""Onsite's minutes from its first command to its verdict, read off its two runs' records: the metric
 ``vllm/onsite-demo-minutes`` (`benchmarks/demo_minutes/metrics.toml`). Standard library only.
 
     research run --cwd source -- python3 benchmarks/demo_minutes/onsite_minutes.py PROVER_RUN AUDITOR_RUN
         [--runs-dir DIR] [--main REF]
 
-A run of record runs the application's two commands each under
+A run of record runs onsite's two commands each under
 ``research run``: PROVER_RUN is the prover node's, AUDITOR_RUN the auditor device's, whose log (``stdout.log``) holds
 the period's ``VERDICT`` line. The minutes run from PROVER_RUN's ``started_utc`` to AUDITOR_RUN's ``ended_utc``. Finding
 the runs, the served commit (the prover node's run's), what is refused and what is written are `run_minutes.py`'s,
@@ -23,7 +23,7 @@ from pathlib import Path
 
 METRIC = "vllm/onsite-demo-minutes"
 HERE = Path(__file__).resolve().parent
-ONSITE = HERE.parents[1] / "applications" / "onsite_full.toml"
+ONSITE = HERE.parents[1] / "benchmarks" / "runs" / "onsite_full.toml"
 
 
 def _reader():
@@ -40,7 +40,7 @@ R = _reader()
 
 
 def checks() -> tuple[str, ...]:
-    """The goal's checks: the subprotocols the onsite application lists (its ``protocols``), the names a ``VERDICT``
+    """The goal's checks: the subprotocols onsite lists (its ``protocols``), the names a ``VERDICT``
     line's ``components`` give them."""
     return tuple(tomllib.loads(ONSITE.read_text())["protocols"])
 
