@@ -3,7 +3,8 @@
 (`Core.Hosted.main`) once for its part in a run, tells it each message the party sends or receives, asks it for the
 party's next move and does what the move says. It carries the messages, reads the party's clock, draws its fresh
 bytes, stores what the party keeps and calls its device's functions by name. It computes no message and decides
-nothing.
+nothing. A message the party sends carries its clock's reading from after the message is computed, so the time its
+own computing takes is in no deadline it holds another party to.
 
 `protocol(spec)` is the spec as a run takes it (`ProtocolDef`): its parties by their names in the spec (`prover`,
 `verifier`, an attester's own name), each with a clock and coins, a channel between every two, and one message, `Round`:
@@ -156,7 +157,14 @@ class LoopParty:
         self.drawn: bytes | None = None
         self.drawing = False
         self.alarm: int | None = None
-        return [Send("clock", Message("ClockRead"))]
+        self.asked = self.answered = 0
+        #: a computed message that waits for the clock's reading: its move, its bytes, and which reading it waits for
+        self.sending: tuple[Mapping[str, Any], bytes, int] | None = None
+        return [self._read()]
+
+    def _read(self) -> Action:
+        self.asked += 1
+        return Send("clock", Message("ClockRead"))
 
     def on(self, r: Received) -> list[Action]:
         """The party's actions on `r`. The process that holds its part ends, and its exit is checked, before the party
@@ -174,6 +182,10 @@ class LoopParty:
             return []
         if m.type in ("ClockReading", "ClockTimer"):
             self.now = max(self.now, m.fields["ns"])
+            if m.type == "ClockReading":
+                self.answered += 1
+                if self.sending is not None and self.answered >= self.sending[2]:
+                    return [*self._sent(), *self._moves()]
             return self._moves()
         if m.type == "Coins":
             self.drawn, self.drawing = m.body, False
@@ -183,7 +195,7 @@ class LoopParty:
                                         "receivers": [self.party], "bytes": m.body.hex(),
                                         "time": self.now if r.at is None else r.at})
         if r.at is None:
-            return [Send("clock", Message("ClockRead"))]
+            return [self._read()]
         self.now = max(self.now, r.at)
         return self._moves()
 
@@ -191,10 +203,23 @@ class LoopParty:
         self.session.ask("hold", entry={"run": move["run"], "place": move["place"], "sender": self.party,
                                         "receivers": receivers, "bytes": data.hex(), "time": self.now})
 
+    def _sent(self) -> list[Action]:
+        """The message that waited for the clock, sent at the reading."""
+        assert self.sending is not None
+        move, data, _ = self.sending
+        self.sending = None
+        self._hold(move, move["receivers"], data)
+        if move["kept"] is not None:
+            self.kept.put(move["kept"], data)
+            self.session.ask("keep", id=move["kept"], bytes=data.hex())
+        self.drawn = None
+        head = {"run": ".".join(map(str, move["run"])), "place": move["place"]}
+        return [Send(to, Message("Round", head, data)) for to in move["receivers"]]
+
     def _moves(self) -> list[Action]:
         """The party's moves until it waits on another party, on its device or on nothing more."""
         out: list[Action] = []
-        while True:
+        while self.sending is None:
             move = self.session.ask("next", now=self.now,
                                     randomness=None if self.drawn is None else self.drawn.hex())
             kind = move["move"]
@@ -204,13 +229,8 @@ class LoopParty:
                     if name not in self.programs:
                         return [*out, Finish({"program": name}, "no-program")]
                     data = self.programs[name](data)
-                self._hold(move, move["receivers"], data)
-                if move["kept"] is not None:
-                    self.kept.put(move["kept"], data)
-                    self.session.ask("keep", id=move["kept"], bytes=data.hex())
-                self.drawn = None
-                head = {"run": ".".join(map(str, move["run"])), "place": move["place"]}
-                out += [Send(to, Message("Round", head, data)) for to in move["receivers"]]
+                out.append(self._read())
+                self.sending = (move, data, self.asked)
             elif kind == "output":
                 self._hold(move, [], b"\x01" if move["bit"] else b"\x00")
                 verdict = {"run": move["run"], "bit": move["bit"], "reason": move["reason"]}
@@ -234,6 +254,7 @@ class LoopParty:
                 return out
             else:
                 return [*out, Finish({"bit": move["bit"]})]
+        return out
 
 
 __all__ = ["Hosted", "LoopParty", "NoAnswer", "PARAMS", "ask", "manifest", "protocol"]

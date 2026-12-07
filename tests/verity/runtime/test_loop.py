@@ -1,8 +1,9 @@
 """A party of a spec on the runtime (`verity.runtime.loop`): the toy specs of `CoreProtocol.SpecExample`, each party
 asking the Lean loop for its moves. One honest run of each is accepted; the messages are the model's (`Core.interaction`)
 under the same coins; another placement sends the same messages; a party keeps what the spec says from one run to the
-next; a message past its deadline is the receiver's abort; and the process that holds a party's part in a run is refused
-as a Lean process started for one request is."""
+next; a message past its deadline is the receiver's abort, counted from the sender's reading of its clock after it
+computed the message before; and the process that holds a party's part in a run is refused as a Lean process started
+for one request is."""
 
 from __future__ import annotations
 
@@ -14,6 +15,8 @@ import loop_example as L
 import pytest
 
 from verity import lean_process
+from verity.channel import Message
+from verity.party import Identity, Received, Timer
 from verity.runtime import loop
 from verity.runtime import sources as S
 from verity.runtime.framing import decode
@@ -96,6 +99,30 @@ def test_a_message_past_its_deadline_is_the_receivers_abort():
     assert r.outcomes[L.MEMORY] == {"outcome": {"run": [], "place": 1, "reason": "message 1: it is past its deadline"},
                                     "refused": "abort"}
     assert r.outcomes["verifier"]["refused"] is not None
+
+
+def test_a_sent_message_carries_the_clock_s_reading_after_it_is_computed():
+    """The attester's clock reads 100 before it computes its challenge and 5 ms after. The deadline is 1 ms, and the
+    answer arrives 1 ms after the later reading: it is on time, so the attester goes on to its next challenge."""
+    spec, later = L.spec(L.AUDITED), 5_000_000
+    party = loop.LoopParty(spec, L.MEMORY)
+    params = {"params": {**L.AUDIT, "deadline": 1_000_000}, "statement": L.DIGESTS}
+
+    def reading(ns: int) -> Received:
+        return Received("clock", Message("ClockReading", {"ns": ns}))
+
+    def kinds(actions) -> list[tuple[str, object]]:
+        return [("timer", a.at) if isinstance(a, Timer) else (a.channel, a.message.type) for a in actions]
+
+    try:
+        assert kinds(party.start(params, Identity(L.MEMORY))) == [("clock", "ClockRead")]
+        assert kinds(party.on(reading(100))) == [("coins", "CoinsDraw")]
+        assert kinds(party.on(Received("coins", Message("Coins", body=bytes(2))))) == [("clock", "ClockRead")]
+        assert kinds(party.on(reading(later))) == [("prover", "Round"), ("timer", later + 1_000_000 + 1)]
+        answer = Message("Round", {"run": "", "place": 1}, L.BLOCKS[0])
+        assert kinds(party.on(Received("prover", answer, later + 1_000_000))) == [("coins", "CoinsDraw")]
+    finally:
+        party.session.close()
 
 
 EXAMPLE = "verity/example/v0"
