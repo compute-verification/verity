@@ -7,7 +7,9 @@ public import Proofs.Properties.Spec.ListStep
 
 The move each game's step makes where the prover against entry `k` follows its plan at the list's state: the list's
 step and the entry's make the same move inside entry `k`, or the entry's is its own message to no one or a wait while
-the list's makes none inside entry `k`.
+the list's makes none inside entry `k`. `one_step` is the simulation one step on, coin for coin: where both steps go
+on, the simulation relates the next states (`Rel`), the entry's prover's device having flipped the list verifier's
+bytes and the list prover's side by side.
 -/
 
 @[expose] public section

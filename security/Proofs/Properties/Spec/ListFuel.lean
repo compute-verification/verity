@@ -6,7 +6,11 @@ public import Proofs.Properties.Spec.ListOne
 # A list's soundness from an entry's: the induction over the fuel
 
 `prob_two` unfolds one step of the game of two parties, the verifier and the prover, as an average over the coins the
-verifier flips (`flipAvg`) of the value once the step is made (`afterVal`).
+verifier flips (`flipAvg`) of the value once the step is made (`afterVal`). `prob_couple` writes the list's step as an
+average over entry `k`'s coins, and `probS_succ` the entry's against the prover against entry `k`. `prob_le` is the
+induction over the fuel, under an invariant of the simulation (`Invariant`), and `listSoundFor_of_invariant` is
+`ListSoundFor`'s form, for an entry `k` between the verifier and the prover in that order, wherever such an invariant
+holds from the start.
 -/
 
 @[expose] public section
@@ -113,10 +117,6 @@ theorem flipAvg_mono (a : Move) (f g : (Nat → Option ByteArray) → ℝ≥0∞
       simp [Flip.randomness]
   · rename_i hn
     exact h _ fun m hm => absurd hm (hn m)
-
-theorem flip_randomness_front (n : Nat) (bytes : ByteArray) :
-    (fun m => if m = n then some (front bytes n) else none) = fun m => if m = n then some (front bytes n) else none :=
-  rfl
 
 /-- A step that ends the run leaves its bit, or is the verifier's bit of the run itself. -/
 theorem step_inl_out {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {first : Bool}
