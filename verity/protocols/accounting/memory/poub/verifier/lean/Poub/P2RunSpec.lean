@@ -92,20 +92,20 @@ def SECRET : Nat := 64
 def ROOT_LINE : Nat := 256
 
 /-! The attester's coins, as `p2_parties.Challenger` takes them from its secret (`coins.local` on `period._Stream`):
-the stream is SHA-512 in counter mode over its base, and the challenger draws each coin's 64 bytes and its 192-byte
+the stream is SHA-512 in counter mode over its base, and the challenger takes each coin's 64 bytes and its 192-byte
 salt from it in turn, the W challenges first and then each window's sample of `Session.sampleCoins` coins. -/
 
 def STREAM_DOMAIN : ByteArray := "verity/remote-bandwidth-period/challenger/v1".toUTF8.push 0
 
 def WINDOW_DOMAIN : ByteArray := "verity/remote-bandwidth/window/v1".toUTF8.push 0
 
-/-- The stream's blocks each coin's draw takes: its 64 bytes and its salt's 192. -/
-def DRAW_BLOCKS : Nat := 4
+/-- The stream's blocks each coin takes: its 64 bytes and its salt's 192. -/
+def COIN_BLOCKS : Nat := 4
 
 def streamBase (node secret : ByteArray) : ByteArray := sha512 (STREAM_DOMAIN ++ node ++ secret)
 
 /-- The challenger's coin at position `p` of its layout, whole. -/
-def coinAt (base : ByteArray) (p : Nat) : ByteArray := sha512 (base ++ Flock.be64 (DRAW_BLOCKS * p).toUInt64)
+def coinAt (base : ByteArray) (p : Nat) : ByteArray := sha512 (base ++ Flock.be64 (COIN_BLOCKS * p).toUInt64)
 
 def challenge (base : ByteArray) (t : Nat) : ByteArray := coinAt base t
 
@@ -157,7 +157,7 @@ def REJECTED : String := "poub-p2: the attester's session rejected the run"
 def REFUSED : String := "poub-p2: the attester's session refused an event"
 
 def rejected (f : Session.Failed) : String :=
-  s!"{REJECTED}: {f.failure.name} at window {f.window}{(f.at?.map fun (i, q) => s!", draw [{i}, {q}]").getD ""}"
+  s!"{REJECTED}: {f.failure.name} at window {f.window}{(f.at?.map fun (i, q) => s!", sample [{i}, {q}]").getD ""}"
 
 /-- One entry of the log through the session, as the verifier's process answers it (`P2Protocol.step`): refused by
 name where the process refuses it, the session after it otherwise. -/
@@ -232,14 +232,14 @@ def boundary (pp : Params) (t : Nat) (held : Held) (now : Nat) : V ByteArray := 
   let _ ← stepped r (.boundary now) next
   pure .empty
 
-/-- Window `t`'s samples, once its roots are final, drawn on its sample's coins: `{"open": {"draws", "t"}}`. -/
+/-- Window `t`'s samples, once its roots are final, sampled on its sample's coins, as an open line. -/
 def opening (pp : Params) (t : Nat) (held : Held) (now : Nat) : V ByteArray := do
   let r ← session pp held
   match ← stepped r (.close t now) (some (sample pp.auditor r.base t)) with
-  | .sampled draws =>
-    pure (line "open" (Json.mkObj [("draws", .arr (draws.map fun (i, p) => .arr #[toJson i, toJson p])),
+  | .sampled picked =>
+    pure (line "open" (Json.mkObj [("draws", .arr (picked.map fun (i, p) => .arr #[toJson i, toJson p])),
       ("t", toJson t)]))
-  | _ => throw s!"{REFUSED}: window {t}'s close drew no samples"
+  | _ => throw s!"{REFUSED}: window {t}'s close sampled nothing"
 
 def COMPLETE : String := "poub-p2: the attester's session has a window not yet verified"
 
@@ -372,7 +372,7 @@ def BASE : ByteArray :=
 #guard hexOf (windowRoot (sha512 "reg".toUTF8)) == "611f4936f04388d71734ec48847fe86b3d529990a8cafcfd2a84207cb8e6e6d03a3b064aa2bcbff704c1e4fbad8293d848ad5ce95223446bd19042d246f4a140"
 
 /-! A session refuses what comes out of its turn, and its record waits on every window: a window's openings before
-any window is open to draw, on a store of one unit, and that session's record. -/
+any window is open to sample, on a store of one unit, and that session's record. -/
 
 def ONE : P2Session.Held := ⟨⟨"node".toUTF8, 4, 1, .empty, .empty, .empty, 16⟩, Plan.whole 1⟩
 
@@ -385,6 +385,6 @@ def refusal : V Session.State → Option String
 #guard refusal (advance ONE FRESH (.openings 0 "{\"openings\":[]}\n".toUTF8)) ==
   some s!"{REFUSED}: the window has no draws awaiting openings"
 #guard refusal (do complete FRESH; pure FRESH) == some COMPLETE
-#guard rejected ⟨0, .receipt, some (3, 1)⟩ == s!"{REJECTED}: receipt at window 0, draw [3, 1]"
+#guard rejected ⟨0, .receipt, some (3, 1)⟩ == s!"{REJECTED}: receipt at window 0, sample [3, 1]"
 
 end Poub.P2RunSpec

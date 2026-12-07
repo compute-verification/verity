@@ -47,15 +47,15 @@ def spec() -> loop.Hosted:
 def statement(reg: p2.Registration, auditor: dict) -> dict:
     """What the check publishes of an honest run held to `auditor` over every unit of `reg`, in simulated time."""
     windows, per = auditor["windows"], auditor["passes"] * reg.blocks
-    draws = min(auditor["samples"], per)
-    b = pooled.bound([(per, draws)] * windows, DELTA)
+    sampled = min(auditor["samples"], per)
+    b = pooled.bound([(per, sampled)] * windows, DELTA)
     wrong = -(-b.wrong.numerator // b.wrong.denominator)
     receipts = windows * per
-    profile = {"bound": b.to_json(), "delta": str(DELTA), "draws": [draws] * windows, "plan_units": reg.blocks,
+    profile = {"bound": b.to_json(), "delta": str(DELTA), "draws": [sampled] * windows, "plan_units": reg.blocks,
                "receipts": receipts, "registration": reg.digest.hex(), "unit_bytes": p2.UNIT_BYTES,
                "units": reg.blocks, "windows": windows, "wrong": wrong}
     span = windows * (auditor["window_ns"] + 1) + auditor["deadline_ns"]
-    public = {"eps": str(Fraction(2**24 + windows * draws, 2**64)), "q_bytes": (receipts - wrong) * p2.UNIT_BYTES,
+    public = {"eps": str(Fraction(2**24 + windows * sampled, 2**64)), "q_bytes": (receipts - wrong) * p2.UNIT_BYTES,
               "span_ns": span}
     return {"profile": profile, "public": public}
 
