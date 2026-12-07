@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-pytestmark = [pytest.mark.slow, pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")]
+pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
 
 
 def _module(name: str, path: Path):
@@ -22,6 +22,15 @@ def _module(name: str, path: Path):
     return sys.modules[name]
 
 
-def test_each_run_is_accepted_and_sends_the_models_messages(tmp_path):
-    L = _module("loop_run", ROOT / "benchmarks" / "loop" / "run.py")
-    assert L.guard(tmp_path) == []
+@pytest.fixture(scope="module")
+def bench():
+    return _module("loop_run", ROOT / "benchmarks" / "loop" / "run.py")
+
+
+def test_the_long_toy_is_accepted_and_sends_the_models_messages(bench, tmp_path):
+    assert bench.guard(tmp_path, ("long",)) == []
+
+
+@pytest.mark.slow
+def test_each_memory_run_is_accepted_and_sends_the_models_messages(bench, tmp_path):
+    assert bench.guard(tmp_path, tuple(bench.R.CASES)) == []

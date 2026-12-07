@@ -224,14 +224,14 @@ def _recorded(machine: dict, table: dict) -> dict:
     return {**machine, "programs": programs}
 
 
-def guard(tmp: Path) -> list[str]:
+def guard(tmp: Path, kinds: tuple[str, ...] = ("long", *R.CASES)) -> list[str]:
     """The long toy and each memory run at its smallest size on the simulated clock, every party's coins the byte 7:
     what fails of accepted, and of every party sending the messages of the model's honest run under the same coins
     (`Core.Hosted.honest`), each device's functions the outputs the run's devices gave. The model's clock reads the
     count of messages, so the attester's record, which holds its clock's readings, is not the run's, and the model has
     no signature of it and stops there: every message it sent before the record is the run's."""
     failed = []
-    for kind in ("long", *R.CASES):
+    for kind in kinds:
         (out := tmp / f"guard-{kind}").mkdir()
         case = long_case(4, out) if kind == "long" else R.CASES[kind](SMALL[kind], out)
         table: dict = {}
