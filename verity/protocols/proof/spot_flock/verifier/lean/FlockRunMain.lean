@@ -38,4 +38,4 @@ def main (args : List String) : IO UInt32 := do
       printed ((Spot.Draw.sampleUnits (.subset k) n src).map fun (u, _) => Lean.toJson u)
     | _, _, _ => IO.eprintln "units K POPULATION HEX" *> pure 64
   | _ => IO.eprintln ("usage: spec (ids | serve) | statement TAGS CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...] | " ++
-      "spot-statement TAGS K CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...]") *> pure 64
+      "spot-statement TAGS K CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...] | units K POPULATION HEX") *> pure 64

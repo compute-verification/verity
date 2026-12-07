@@ -526,6 +526,8 @@ def record (pp : Params) (x : Statement) (p : Places) (held : Held) : V (String 
     let some q := proofOf (held.bytes p.proofs[k]!) | throw s!"{REQUEST}the prover's proof of rep {k} is not a Proof"
     pure q.bytes
   let linked := c.rootF ++ rootB ++ pts ++ y
+  -- `sigma` is the prover's `root_F`: Σ depends on the sample, so the statement has none, and `Record.decode` holds
+  -- both fields to the setup's (S4, S6)
   let text ← canon (Json.mkObj [
     ("aborted", Json.null),
     ("coin_tree", Json.mkObj [("key", Json.str (hexOf (keyOf (coinSlice p held 0 KEY)))), ("nonce", Json.str (hexOf ν)),
