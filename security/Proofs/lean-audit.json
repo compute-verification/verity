@@ -339,7 +339,13 @@
   "Proofs.Properties.Verity.Recursive.ScheduleInner",
   "Proofs.Properties.Verity.Recursive.ScheduleSession",
   "Proofs.Properties.Verity.Sampled.PortsHeld",
-  "Proofs.Properties.Spot.RootsRecord"
+  "Proofs.Properties.Spot.RootsRecord",
+  "Proofs.Properties.Spec",
+  "Proofs.Properties.Spec.Log",
+  "Proofs.Properties.Spec.Walk",
+  "Proofs.Properties.Spec.Loop",
+  "Proofs.Properties.Spec.List",
+  "Proofs.Properties.Spec.Stated"
  ],
  "exempt": {
   "Proofs.Pouw.Bulk": "the bulk FP8 conformance test, under `runs`: compiled evaluation of the pins' predicates, a test and not a proof",
