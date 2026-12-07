@@ -49,8 +49,7 @@ RUNS: dict[str, tuple[Any, Any, dict[str, dict[str, Any]]]] = {
     WINDOWED: (WINDOW, None, {"prover": {"given": V}}),
     THREE: ([None, AUDIT, None], [V.hex(), DIGESTS, [V.hex()] * 3],
             {"prover": {"given": loop.frame([V, STORE, V])}}),
-    STATED: ({"statement": 16, "inner": None}, None,
-             {"prover": {"given": loop.frame([json.dumps(V.hex()).encode(), V])}}),
+    STATED: (None, None, {"prover": {"given": loop.frame([json.dumps(V.hex()).encode(), V])}}),
 }
 
 

@@ -365,13 +365,13 @@ def Hosted.list (entries : List Hosted) : Hosted where
 
 def STATED_INPUT : String := "stated: the prover's input is not the statement's text and then the spec's input"
 
-/-- `h` with its statement said in the run (`Spec.stated`): the statement's bytes are the JSON text that `h` reads.
-The parameters are `{"statement": the most bytes it may be, "inner": h's}`, and the prover's input is the statement's
-text and then `h`'s input, each after its length (`Protocol.frame`). -/
-def Hosted.stated (h : Hosted) : Hosted where
-  spec := h.spec.stated fun bytes => do h.statement (← Flock.JsonParse.parse ((String.fromUTF8? bytes).getD ""))
-  params j := do
-    pure { statement := ← Flock.J.nat j "statement" "stated", inner := ← h.params (← Flock.J.get j "inner" "stated") }
+/-- `h` with its statement said in the run (`Spec.stated`), under `id`: the statement's bytes are the JSON text that
+`h` reads, at most `most` of them. The prover's input is the statement's text and then `h`'s input, each after its
+length (`Protocol.frame`). -/
+def Hosted.stated (h : Hosted) (id : String) (most : h.spec.Params → Nat) : Hosted where
+  spec := h.spec.stated id most fun bytes => do
+    h.statement (← Flock.JsonParse.parse ((String.fromUTF8? bytes).getD ""))
+  params := h.params
   statement _ := pure ()
   input bytes := do
     match ← Protocol.unframe bytes with
