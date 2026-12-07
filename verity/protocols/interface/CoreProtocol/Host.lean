@@ -47,7 +47,9 @@ def given (h : Hosted) : (p : Party) → ByteArray → V (p.Reads h.spec.Input)
 
 end Hosted
 
-def Entry.ofJson (j : Json) : V Entry := do
+/-- A message as a request gives it. Its bytes are `file` where the request names a file of them, else the hex under
+`bytes`. -/
+def Entry.ofJson (j : Json) (file : Option ByteArray := none) : V Entry := do
   let run ← (← Flock.J.arr j "run" "entry").mapM (Flock.J.asNat · "entry.run")
   let receivers ← (← Flock.J.arr j "receivers" "entry").mapM fun r => do
     pure (Party.ofName (← Flock.J.asStr r "entry.receivers"))
@@ -56,7 +58,9 @@ def Entry.ofJson (j : Json) : V Entry := do
     place := ← Flock.J.nat j "place" "entry"
     sender := Party.ofName (← Flock.J.str j "sender" "entry")
     receivers := receivers.toList
-    bytes := ← Flock.unhex (← Flock.J.str j "bytes" "entry")
+    bytes := ← match file with
+      | some bytes => pure bytes
+      | none => do Flock.unhex (← Flock.J.str j "bytes" "entry")
     time := ← Flock.J.nat j "time" "entry" }
 
 def Hosted.text (s : Option String) : Json := (s.map Json.str).getD .null
@@ -150,9 +154,10 @@ namespace Opened
 
 def NONE : String := "open: no party's part is open"
 
-/-- The part a request opens: the spec, its parameters and statement, the party, what it is given (`given`) and
-what its device stores from earlier runs (`kept`: under each spec's id, hex). -/
-def of (specs : List Hosted) (request : Json) : Except String Opened :=
+/-- The part a request opens: the spec, its parameters and statement, the party, what it is given (`file` where the
+request names a file of it, else the hex under `given`) and what its device stores from earlier runs (`kept`: under
+each spec's id, hex). -/
+def of (specs : List Hosted) (request : Json) (file : Option ByteArray := none) : Except String Opened :=
   match Flock.J.str request "spec" "request" with
   | .error e => .error e
   | .ok id =>
@@ -163,8 +168,10 @@ def of (specs : List Hosted) (request : Json) : Except String Opened :=
         let pp ← h.params (← Flock.J.get request "params" "request")
         let x ← h.statement (← Flock.J.get request "statement" "request")
         let p := Party.ofName (← Flock.J.str request "party" "request")
-        let given ← h.given p ((← Hosted.bytesAt request "given").getD .empty)
-        pure (pp, x, ⟨p, given⟩)
+        let bytes ← match file with
+          | some bytes => pure bytes
+          | none => do pure ((← Hosted.bytesAt request "given").getD .empty)
+        pure (pp, x, ⟨p, ← h.given p bytes⟩)
       match read with
       | .error e => .error e
       | .ok (pp, x, ⟨p, given⟩) =>
@@ -184,22 +191,29 @@ end Opened
 
 namespace Hosted
 
+/-- The file a request names (`file`: a path), whose bytes stand for the hex of what `open` gives the party or of the
+message `hold` adds: a line holds hex only of what is short. -/
+def fileOf (request : V Json) : Option String :=
+  request.toOption.bind fun j => (j.getObjValAs? String "file").toOption
+
 /-- One request's answer, as a line, and the part after it. `open` starts a party's part in a run; `hold` adds a
-message it sent or received to what it holds; `keep` stores a message its device keeps; `next` is its next move. -/
-def step (specs : List Hosted) (opened : Option Opened) (line : String) : String × Option Opened :=
+message it sent or received to what it holds; `keep` stores a message its device keeps; `next` is its next move.
+`file` is the bytes of the file the request names. -/
+def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file : Option ByteArray := none) :
+    String × Option Opened :=
   let said (j : Json) (opened : Option Opened) := (j.compress, opened)
   let refused (e : String) := said (Json.mkObj [("error", e)]) opened
   let asked : V (Json × String) := do
-    let request ← Flock.JsonParse.parse line
+    let request ← request
     pure (request, ← Flock.J.str request "ask" "request")
   match asked, opened with
   | .error e, _ => refused e
   | .ok (request, "open"), _ =>
-    match Opened.of specs request with
+    match Opened.of specs request file with
     | .ok s => said (Json.mkObj [("open", true)]) (some s)
     | .error e => refused e
   | .ok (request, "hold"), some s =>
-    match (do Entry.ofJson (← Flock.J.get request "entry" "request") : V Entry) with
+    match (do Entry.ofJson (← Flock.J.get request "entry" "request") file : V Entry) with
     | .ok entry => said (Json.mkObj [("held", ((s.log.size + 1 : Nat) : Json))]) (some { s with log := s.log.push entry })
     | .error e => refused e
   | .ok (request, "keep"), some s =>
@@ -221,13 +235,19 @@ def step (specs : List Hosted) (opened : Option Opened) (line : String) : String
     | .error e => refused e
 
 /-- One request's answer where no part is open. -/
-def answer (specs : List Hosted) (line : String) : String := (step specs none line).1
+def answer (specs : List Hosted) (line : String) : String := (step specs none (Flock.JsonParse.parse line)).1
 
 partial def serve (specs : List Hosted) (stdin stdout : IO.FS.Stream) (opened : Option Opened := none) :
     IO Unit := do
   let line ← stdin.getLine
   if line.isEmpty then return
-  let (out, opened) := step specs opened line
+  let request := Flock.JsonParse.parse line
+  let file ← match fileOf request with
+    | some path => (IO.FS.readBinFile path).toBaseIO
+    | none => pure (.ok .empty)
+  let (out, opened) := match file with
+    | .ok bytes => step specs opened request ((fileOf request).map fun _ => bytes)
+    | .error e => ((Json.mkObj [("error", s!"file: {e}")]).compress, opened)
   stdout.putStrLn out
   stdout.flush
   serve specs stdin stdout opened
@@ -241,8 +261,30 @@ def main (specs : List Hosted) (args : List String) : IO UInt32 := do
 
 end Hosted
 
-/-! A list's texts: its parameters and its statement are arrays, one entry each, and the prover's input is the JSON
-array of each entry's input in hex. -/
+namespace Protocol
+
+def FRAME : String := "blobs: not each after its length in 8 bytes"
+
+/-- Byte strings as one: each after its length, 8 bytes, the most significant first. -/
+def frame (blobs : Array ByteArray) : ByteArray :=
+  blobs.foldl (fun out b => out ++ Flock.be64 b.size.toUInt64 ++ b) .empty
+
+def unframe (bytes : ByteArray) : V (Array ByteArray) := do
+  let mut out := #[]
+  let mut i := 0
+  for _ in [0:bytes.size] do
+    if i == bytes.size then break
+    if bytes.size < i + 8 then throw FRAME
+    let n := (bytes.extract i (i + 8)).foldl (fun n b => n * 256 + b.toNat) 0
+    if bytes.size < i + 8 + n then throw FRAME
+    out := out.push (bytes.extract (i + 8) (i + 8 + n))
+    i := i + 8 + n
+  pure out
+
+end Protocol
+
+/-! A list's texts: its parameters and its statement are arrays, one entry each, and the prover's input is each
+entry's input after its length (`Protocol.frame`). -/
 
 namespace Hosteds
 
@@ -260,9 +302,9 @@ def statement : (hs : List Hosted) → List Json → V (Specs.Statement (specs h
   | h :: rest, j :: js => do pure (← h.statement j, ← statement rest js)
   | _, _ => throw LENGTH
 
-def input : (hs : List Hosted) → List Json → V (Specs.Input (specs hs))
+def input : (hs : List Hosted) → List ByteArray → V (Specs.Input (specs hs))
   | [], [] => pure ()
-  | h :: rest, j :: js => do pure (← h.input (← Flock.unhex (← Flock.J.asStr j "list.input")), ← input rest js)
+  | h :: rest, b :: bs => do pure (← h.input b, ← input rest bs)
   | _, _ => throw LENGTH
 
 end Hosteds
@@ -272,9 +314,7 @@ def Hosted.list (entries : List Hosted) : Hosted where
   spec := .list (Hosteds.specs entries)
   params j := do Hosteds.params entries (← Flock.J.asArr j "list.params").toList
   statement j := do Hosteds.statement entries (← Flock.J.asArr j "list.statement").toList
-  input bytes := do
-    let text ← (String.fromUTF8? bytes).elim (throw "list.input: it is not UTF-8") pure
-    Hosteds.input entries (← Flock.J.asArr (← Flock.JsonParse.parse text) "list.input").toList
+  input bytes := do Hosteds.input entries (← Protocol.unframe bytes).toList
 
 /-- `h` on another statement (`Spec.on`), read from JSON by `statement`. -/
 def Hosted.on (h : Hosted) (id : String) {X : Type} (statement : Json → V X) (each : X → h.spec.Statement) : Hosted where

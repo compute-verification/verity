@@ -208,7 +208,8 @@ run's bit, abort, or done. What the loop holds a party to:
 is the command line that answers one request a line. One process holds one party's part in one run (`Core.Opened`):
 `open` names the spec, its parameters and statement, the party and what it is given; `hold` adds a message the party
 sent or received, so its bytes cross once; `keep` stores a message its device keeps; and `next` is the loop's next
-move at the device's clock and fresh bytes. With no session it answers a spec's parties (`parties`), the verdict and
+move at the device's clock and fresh bytes. A request is one line, and its bytes are hex in it; where `open` or `hold`
+names a file (`file`), the file's bytes are what is given or the message, so a line never holds the hex of a long one. With no session it answers a spec's parties (`parties`), the verdict and
 the honest run. `verity.runtime.loop` is the party that asks it.
 
 A message's `size` is its length, or, where it is not `exact`, the most it may be: its length is then its sender's to
@@ -220,7 +221,9 @@ choose.
 check (`Protocol.checked`): the prover sends the commitment, then the evidence, then the blobs where the check reads any
 (`BlobProtocol.spec`, the blobs one message), and the verifier's bit is 1 where `P.answer` accepts them under the run's
 parameters and publishes the run's statement (`Protocol.outputs`: its public outputs and its profile). A refusal is the
-answer's reason, and undecided is no accept. It holds no round that makes the evidence: the rounds of a protocol whose
+answer's reason, and undecided is no accept. Its prover is given the commitment, the evidence and each blob, each
+after its length (`Protocol.frame`), and a list's prover each entry's input, framed the same. It holds no round that
+makes the evidence: the rounds of a protocol whose
 evidence comes from an attester are its own spec's to state.
 
 Where the check reads live coins (`Core.Live`), `P.liveSpec` puts them in the order (`Protocol.live`): the prover sends

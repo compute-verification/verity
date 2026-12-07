@@ -193,8 +193,9 @@ private def specRun (params evidence : String) (commitment : ByteArray := specRo
 
 #guard Hosted.answer [protocol.hosted] "{\"ask\":\"parties\",\"spec\":\"verity/example/v0\"}" ==
   "[\"prover\",\"verifier\"]"
-#guard ((Protocol.given "{\"blobs\":[\"09\"],\"commitment\":\"0707\",\"evidence\":\"7b7d\"}".toUTF8).toOption.map
+#guard ((Protocol.given (Protocol.frame #[⟨#[7, 7]⟩, "{}".toUTF8, ⟨#[9]⟩])).toOption.map
   fun g => (g.commitment.data, g.evidence.data, g.blobs.map (·.data))) == some (#[7, 7], "{}".toUTF8.data, #[#[9]])
+#guard (Protocol.given (Protocol.frame #[⟨#[7, 7]⟩])).toOption.isNone
 #guard ((Protocol.unframe (Protocol.frame #[⟨#[1, 2]⟩, .empty, ⟨#[3]⟩])).toOption.map (·.map (·.data))) ==
   some #[#[1, 2], #[], #[3]]
 #guard (Protocol.unframe ⟨#[0, 0, 0, 0, 0, 0, 0, 2, 1]⟩).toOption.isNone

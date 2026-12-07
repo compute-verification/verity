@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import functools
 import hashlib
-import json
 from pathlib import Path
 from typing import Any
 
@@ -47,7 +46,7 @@ RUNS: dict[str, tuple[Any, Any, dict[str, dict[str, Any]]]] = {
     SIGNED: (KEY.hex(), V.hex(), {MEMORY: {"programs": {SIGNED: {"sign": sign}}}}),
     WINDOWED: (WINDOW, None, {"prover": {"given": V}}),
     THREE: ([None, AUDIT, None], [V.hex(), DIGESTS, [V.hex()] * 3],
-            {"prover": {"given": json.dumps([V.hex(), STORE.hex(), V.hex()]).encode()}}),
+            {"prover": {"given": loop.frame([V, STORE, V])}}),
 }
 
 

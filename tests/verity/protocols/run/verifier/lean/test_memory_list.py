@@ -40,10 +40,12 @@ LABELS, READS = 4, 3
 LIMIT_NS = 3_000_000
 
 
-def test_one_honest_run_of_the_three_on_one_store_is_accepted() -> None:
+def entries() -> tuple[list[dict], dict[str, dict], str, dict[str, dict], dict[str, dict]]:
+    """PoUS's, PoUB-P2's and the wipe's entries on the committed store -> each one's parameters, in that order; what
+    each one's check publishes, by id; the store's root, hex; and the prover's and the memory attester's programs, by
+    id."""
     T = R.module("p2_party_sessions", POUB_TESTS / "test_p2_party.py")
     bandwidth = R.module("p2_run_spec", POUB_TESTS / "test_p2_run_spec.py")
-    spec = loop.Hosted.of((str(D.build(ROOT / "verity/protocols/run/verifier/onsite", "onsite")), "spec"), ID)
     store = periods._committed(T)
     held, reg, signer = periods._held(store), store.registration, T.signer()
     held = dataclasses.replace(held, point=dataclasses.replace(held.point, limit_ns=LIMIT_NS))
@@ -58,15 +60,21 @@ def test_one_honest_run_of_the_three_on_one_store_is_accepted() -> None:
     outputs = {pous.PROTOCOL: {"profile": pous.profile(held.point), "public": pous.certify(held.point)},
                p2_parties.ID: bandwidth.statement(reg, p2_parties.SESSION),
                WP.PROTOCOL: {"profile": WP.profile(wipe, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(wipe)}}
-    statement = {"outputs": outputs, "values": {"store": reg.root.hex()}}
-    config = {"protocol": spec.id, "params": {"params": params, "statement": statement},
-              "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     prover = {pous.PROTOCOL: period_prover.programs(held), WP.PROTOCOL: wipe_prover.programs(wipe),
               p2_parties.ID: p2_party_prover.programs(T.Prover(store, T.Clock()))}
+    return params, outputs, reg.root.hex(), prover, dict.fromkeys(outputs, mc.programs(signer))
+
+
+def test_one_honest_run_of_the_three_on_one_store_is_accepted() -> None:
+    spec = loop.Hosted.of((str(D.build(ROOT / "verity/protocols/run/verifier/onsite", "onsite")), "spec"), ID)
+    params, outputs, store, prover, attester = entries()
+    statement = {"outputs": outputs, "values": {"store": store}}
+    config = {"protocol": spec.id, "params": {"params": params, "statement": statement},
+              "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)},
             seed=b"onsite's memory list", authenticate=False,
-            capabilities={"prover": {"programs": prover, "given": json.dumps([""] * len(params)).encode()},
-                          ATTESTER: {"programs": dict.fromkeys(outputs, mc.programs(signer))}})
+            capabilities={"prover": {"programs": prover, "given": loop.frame([b""] * len(params))},
+                          ATTESTER: {"programs": attester}})
     assert spec.parties == ("verifier", "prover", ATTESTER)
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}

@@ -1040,21 +1040,31 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
         assert name == "weak-policy" or f"{R.INFERENCE_ONLY.id} reject" not in got["reason"], (name, got["reason"])
 
     entries = [policy, pearl, audit]
-    given = [json.dumps({"commitment": c["root"].hex(), "evidence": c["evidence"].hex(),
-                         "blobs": [b.hex() for b in BLOBS]}).encode().hex() for c in entries]
+    def framed(parts: list[bytes]) -> bytes:
+        """Byte strings as one, each after its length (`Core.Protocol.frame`)."""
+        return b"".join(len(b).to_bytes(8, "big") + b for b in parts)
+
+    given = framed([framed([c["root"], c["evidence"], *BLOBS]) for c in entries])
+
+    # Pearl+'s entry is its run on a salt session, whose commitment its parameters hold
+    coins = {"epoch": 0, "families": [["pouw/salt", 1]], "root": "00" * 64, "scheme": "verity/pouw/epoch-coins/live/v1"}
+    params = [policy["params"], {"coins": coins, "epoch": 0, "samples": 1}, audit["params"]]
 
     def refused(stated: bytes) -> dict[tuple[int, ...], str]:
-        ask = {"ask": "honest", "spec": R.REMOTE_V1.id, "params": [c["params"] for c in entries],
+        ask = {"ask": "honest", "spec": R.REMOTE_V1.id, "params": params,
                "statement": {"outputs": {R.INFERENCE_ONLY.id: published},
                              "values": {"record": stated.hex(), "window": DD.digest(w)}},
-               "given": json.dumps(given).encode().hex(), "coins": 0, "fuel": 64}
+               "given": given.hex(), "coins": 0, "fuel": 64}
         out = subprocess.run([v1, "spec", "serve"], input=json.dumps(ask) + "\n", capture_output=True, text=True, check=True)
         answer = json.loads(out.stdout)
-        assert answer["bit"] is False, answer
+        assert answer.get("bit") is False, answer
         return {tuple(r["run"]): r["reason"] for r in answer["refusals"]}
 
-    assert sorted(refused(record)) == [(), (1,), (2,)], refused(record)
-    assert refused(bytes(64))[(0,)] == f"record: {R.INFERENCE_ONLY.id}'s case names another value than the statement's"
+    # this ask gives Pearl+'s prover no device, so the list's run stops at its run's first message
+    stops = {(1,): f"device: it has no function passes of {R.PEARL_PLUS.id}"}
+    assert refused(record) == stops
+    assert refused(bytes(64)) == {
+        (0,): f"record: {R.INFERENCE_ONLY.id}'s case names another value than the statement's", **stops}
 
 
 @pytest.mark.slow

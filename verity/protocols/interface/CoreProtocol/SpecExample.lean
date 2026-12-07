@@ -595,11 +595,13 @@ def HOSTED : List Hosted :=
 
 #guard HOSTED.map (·.spec.id) == ["example/echo", "example/opened", "example/audit", "over(example/echo)",
   "sampled(example/echo)", "example/counted", "example/signed", "example/windowed", three.id]
-/-- The answers to `lines`, asked of one process in order. -/
-def asked (lines : List String) : List String :=
-  (lines.foldl (fun (out, opened) line =>
-    let (answer, opened) := Hosted.step HOSTED opened line
+/-- The answers to `lines`, asked of one process in order, each with the bytes of the file it names. -/
+def askedWith (lines : List (String × Option ByteArray)) : List String :=
+  (lines.foldl (fun (out, opened) (line, file) =>
+    let (answer, opened) := Hosted.step HOSTED opened (Flock.JsonParse.parse line) file
     (out ++ [answer], opened)) (([] : List String), none)).1
+
+def asked (lines : List String) : List String := askedWith (lines.map (·, none))
 
 #guard asked ["{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"prover\",\"given\":\"0102\"}",
     "{\"ask\":\"next\",\"now\":0}"]
@@ -611,6 +613,17 @@ def asked (lines : List String) : List String :=
     "{\"ask\":\"next\",\"now\":3}"]
   == ["{\"open\":true}", "{\"move\":\"wait\",\"senders\":[\"prover\"],\"wake\":null}", "{\"held\":1}",
     "{\"bytes\":2,\"move\":\"flip\"}"]
+-- a request that names a file takes the file's bytes for the hex: what `open` gives the party, and the message `hold` adds
+#guard askedWith [("{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"prover\",\"file\":\"f\"}", some ⟨#[1, 2]⟩),
+    ("{\"ask\":\"next\",\"now\":0}", none)]
+  == ["{\"open\":true}",
+    "{\"bytes\":\"0102\",\"kept\":false,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/echo\"}"]
+#guard askedWith [("{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"verifier\"}", none),
+    ("{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"time\":3},\"file\":\"f\"}", some ⟨#[1, 2]⟩),
+    ("{\"ask\":\"next\",\"now\":3}", none)]
+  == ["{\"open\":true}", "{\"held\":1}", "{\"bytes\":2,\"move\":\"flip\"}"]
+#guard Hosted.fileOf (Flock.JsonParse.parse "{\"ask\":\"hold\",\"file\":\"/tmp/f\"}") == some "/tmp/f"
+#guard (Hosted.fileOf (Flock.JsonParse.parse "{\"ask\":\"hold\"}")).isNone
 #guard asked ["{\"ask\":\"next\",\"now\":0}", "{\"ask\":\"open\",\"spec\":\"example/none\"}"]
   == ["{\"error\":\"open: no party's part is open\"}", "{\"error\":\"spec: example/none is none here\"}"]
 #guard asked ["{\"ask\":\"open\",\"spec\":\"example/counted\",\"params\":null,\"statement\":0,\"party\":\"verifier\"}",

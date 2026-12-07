@@ -1,7 +1,8 @@
 """A party of a spec as the runtime runs it. The loop is Lean's (`Core.Order.walk`, in
 `verity/protocols/interface/CoreProtocol/Build.lean`): `LoopParty` starts the executable that hosts the spec
 (`Core.Hosted.main`) once for its part in a run, tells it each message the party sends or receives, asks it for the
-party's next move and does what the move says. It carries the messages, reads the party's clock, flips its coins,
+party's next move and does what the move says. A request is one line, which holds hex only of what is short: bytes over
+`INLINE` go in a file the line names. It carries the messages, reads the party's clock, flips its coins,
 stores what the party keeps and calls its device's functions, by spec id and name. It computes no message and decides
 nothing. A message the party sends carries its clock's reading from after the message is computed and leaves at that
 reading, before the executable is told of it, so the time its own computing takes is in no deadline it holds another
@@ -11,7 +12,8 @@ party to. Where its own next message has an earliest time, its alarm wakes it pa
 `verifier`, an attester's own name), each with a clock and coins, a channel between every two, and one message, `Round`:
 a round's message, with its run and its place in that run's order. A run's parameters are ``{"params": ..., "statement":
 ...}``, the spec's own as its executable reads them. What a party's machine gives it is `Identity.capabilities`:
-``given`` (the prover's input or what an attester observes, bytes), ``programs`` (its device's functions, bytes to
+``given`` (the prover's input or what an attester observes, bytes; a list's prover's is `frame` of each entry's),
+``programs`` (its device's functions, bytes to
 bytes, by name under the id of the spec that names them) and ``kept`` (a mapping the party's kept messages are stored
 in, by spec id, where it has no state directory). A party with a state directory keeps them there, in ``kept.json``,
 from one run to the next.
@@ -23,6 +25,7 @@ loop aborts or a party whose message it waits for has left the run, and with not
 from __future__ import annotations
 
 import json
+import tempfile
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,6 +40,8 @@ PROVER, VERIFIER = "prover", "verifier"
 KEPT = "kept.json"
 #: the most fresh bytes one message takes, which is the most the coins source gives at once
 MAX_COINS = 1 << 16
+#: the most bytes a request's line holds as hex
+INLINE = 1 << 16
 
 
 class NoAnswer(RuntimeError):
@@ -82,22 +87,39 @@ def ask(command: tuple[str, ...], request: Mapping[str, Any]) -> Any:
 class _Opened:
     """A party's part in one run, as one process of the spec's executable holds it (`Core.Opened`)."""
 
-    def __init__(self, spec: Hosted, **opened: Any) -> None:
+    def __init__(self, spec: Hosted, given: bytes, **opened: Any) -> None:
         self.child = lean_process.Served([*spec.command, "serve"])
-        self.ask("open", spec=spec.id, **opened)
+        self.files: tempfile.TemporaryDirectory | None = None
+        self.ask("open", spec=spec.id, **self._carried("given", given), **opened)
 
     def ask(self, what: str, **request: Any) -> Any:
         return _answer(self.child.ask(_line({"ask": what, **request})))
 
+    def _carried(self, key: str, data: bytes) -> dict[str, str]:
+        """`data` as a request carries it: hex under `key`, or the file of it the request names (``file``). The
+        process reads the file before it answers, so one file serves every request."""
+        if len(data) <= INLINE:
+            return {key: data.hex()}
+        if self.files is None:
+            self.files = tempfile.TemporaryDirectory(prefix="verity-loop-")
+        (path := Path(self.files.name) / "bytes").write_bytes(data)
+        return {"file": str(path)}
+
+    def hold(self, entry: Mapping[str, Any], data: bytes) -> None:
+        """Add the message `entry`, whose bytes are `data`, to what the party holds."""
+        carried = self._carried("bytes", data)
+        self.ask("hold", **({"entry": {**entry, **carried}} if "bytes" in carried else {"entry": entry, **carried}))
+
     def close(self) -> None:
         self.child.close()
+        if self.files is not None:
+            self.files.cleanup()
 
 
 def checked(commitment: bytes, evidence: bytes, blobs: Sequence[bytes] = ()) -> bytes:
     """The prover's input (``given``) in the spec of a protocol whose verifier checks a commitment and evidence, with
     the blobs it reads beside them (`Core.Protocol.checked`, which the protocol's executable hosts under ``spec``)."""
-    given = {"commitment": commitment.hex(), "evidence": evidence.hex(), "blobs": [b.hex() for b in blobs]}
-    return json.dumps(given, separators=(",", ":")).encode()
+    return frame([commitment, evidence, *blobs])
 
 
 def outputs(answer: Mapping[str, Any]) -> dict[str, Any]:
@@ -106,7 +128,8 @@ def outputs(answer: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def frame(blobs: Sequence[bytes]) -> bytes:
-    """Blobs as the one message a spec carries them in (`Core.Protocol.frame`)."""
+    """Byte strings as one, each after its length (`Core.Protocol.frame`): the blobs as the one message a spec
+    carries them in, and a list's prover's input, each entry's."""
     return b"".join(len(b).to_bytes(8, "big") + b for b in blobs)
 
 
@@ -153,8 +176,8 @@ class LoopParty:
         self.given: bytes = machine.get("given", b"")
         self.programs: Mapping[str, Mapping[str, Any]] = machine.get("programs", {})
         self.kept = _Kept(identity.state, machine.get("kept"))
-        self.opened = _Opened(self.spec, params=self.params, statement=self.statement, party=self.party,
-                                given=self.given.hex(), kept=self.kept.held)
+        self.opened = _Opened(self.spec, self.given, params=self.params, statement=self.statement, party=self.party,
+                                kept=self.kept.held)
         self.now = 0
         self.coins: bytes | None = None
         self.flipping = False
@@ -200,9 +223,8 @@ class LoopParty:
             yield from self._moves()
             return
         run = [int(n) for n in m.fields["run"].split(".")] if m.fields["run"] else []
-        self.opened.ask("hold", entry={"run": run, "place": m.fields["place"], "sender": r.channel,
-                                        "receivers": [self.party], "bytes": m.body.hex(),
-                                        "time": self.now if r.at is None else r.at})
+        self.opened.hold({"run": run, "place": m.fields["place"], "sender": r.channel, "receivers": [self.party],
+                          "time": self.now if r.at is None else r.at}, m.body)
         if r.at is None:
             yield self._read()
             return
@@ -210,8 +232,8 @@ class LoopParty:
         yield from self._moves()
 
     def _hold(self, move: Mapping[str, Any], receivers: list[str], data: bytes) -> None:
-        self.opened.ask("hold", entry={"run": move["run"], "place": move["place"], "sender": self.party,
-                                        "receivers": receivers, "bytes": data.hex(), "time": self.now})
+        self.opened.hold({"run": move["run"], "place": move["place"], "sender": self.party, "receivers": receivers,
+                          "time": self.now}, data)
 
     def _sent(self) -> Iterator[Action]:
         """The message that waited for the clock, sent at the reading."""

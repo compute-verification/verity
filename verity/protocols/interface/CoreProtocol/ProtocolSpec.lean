@@ -38,24 +38,6 @@ def accepted (a : Answer) (x : Json) : V Unit := do
   if a.verdict != .accept then throw (refusal a)
   if (← Flock.canon (outputs a)) != (← Flock.canon x) then throw s!"{a.protocol}: {OUTPUTS}"
 
-def FRAME : String := "blobs: not each after its length in 8 bytes"
-
-/-- Byte strings as one: each after its length, 8 bytes, the most significant first. -/
-def frame (blobs : Array ByteArray) : ByteArray :=
-  blobs.foldl (fun out b => out ++ Flock.be64 b.size.toUInt64 ++ b) .empty
-
-def unframe (bytes : ByteArray) : V (Array ByteArray) := do
-  let mut out := #[]
-  let mut i := 0
-  for _ in [0:bytes.size] do
-    if i == bytes.size then break
-    if bytes.size < i + 8 then throw FRAME
-    let n := (bytes.extract i (i + 8)).foldl (fun n b => n * 256 + b.toNat) 0
-    if bytes.size < i + 8 + n then throw FRAME
-    out := out.push (bytes.extract (i + 8) (i + 8 + n))
-    i := i + 8 + n
-  pure out
-
 /-- A check as a last round reads it: the parameters, the commitment, the coins, the evidence and the blobs. -/
 abbrev Check := ByteArray → ByteArray → ByteArray → ByteArray → Array ByteArray → Answer
 
@@ -127,17 +109,13 @@ answer at the coins the verifier flipped (`answerAt`), read by `ofBytes`. -/
 def liveSpec (P : Protocol) (L : Live P) (coins : ByteArray → ByteArray → Nat) (ofBytes : ByteArray → L.Coins) : Spec :=
   live (LIVE P.id) coins (fun pp c ξ e _ => P.answerAt L pp c (ofBytes ξ) e) false
 
-/-- The prover's input from its text, `{"commitment": HEX, "evidence": HEX}`, with `"blobs": [HEX, ...]` where it
-has any. -/
+def GIVEN : String := "input: not the commitment, the evidence and the blobs, each after its length"
+
+/-- The prover's input from its bytes: `frame` of the commitment, the evidence and then each blob. -/
 def given (bytes : ByteArray) : V Given := do
-  let text ← (String.fromUTF8? bytes).elim (throw "input: it is not UTF-8") pure
-  let j ← Flock.JsonParse.parse text
-  let blobs ← match j.getObjVal? "blobs" with
-    | .ok (.arr bs) => bs.mapM fun b => do Flock.unhex (← Flock.J.asStr b "input.blobs")
-    | .ok _ => throw "input.blobs: not a list of hex strings"
-    | .error _ => pure #[]
-  pure { commitment := ← Flock.unhex (← Flock.J.str j "commitment" "input"),
-         evidence := ← Flock.unhex (← Flock.J.str j "evidence" "input"), blobs }
+  let parts ← unframe bytes
+  if parts.size < 2 then throw GIVEN
+  pure { commitment := parts[0]!, evidence := parts[1]!, blobs := parts.extract 2 parts.size }
 
 /-- A check's spec with its texts: the parameters are the protocol's JSON, and the statement is `outputs`' JSON. -/
 def hostedChecked (id : String) (check : Check) (blobs : Bool) : Hosted where
