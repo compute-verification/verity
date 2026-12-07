@@ -184,8 +184,8 @@ holds of the run (`Spec.also`).
 A statement is a message. A spec's `order pp x` is its order after its statement `x` is said. Where the spec that holds
 a run has said `x` in a round of its own, the run starts there (`Spec.run pp x`). Where none has, the run is of
 `Spec.stated`: the prover's first message is the statement, the verifier sends it to the run's other parties where
-there are any, the rest is one run of the spec on it, and the bit is that run's. The statement is then no parameter of
-the run: the record holds it as the run's first message.
+there are any, the rest is one run of the spec on it, and the bit is that run's where the verifier's relay is the first
+message. The statement is then no parameter of the run: the record holds it as the run's first message.
 
 `build S pp p x given` is party `p`'s algorithm for the spec `S` at public parameters `pp`: one loop
 (`Order.walk`), the same for every party and every spec. Given the messages its device has received and sent, each
@@ -211,9 +211,10 @@ run's bit, abort, or done. What the loop holds a party to:
   name to two programs.
 
 `Core.interaction` runs every party's loop against one another, `Spec.honest` is that run with every party honest, and
-`Spec.verdict` is the verifier's bit from what it holds. `Core.Hosted` is a spec with its codecs, and `Hosted.main specs`
-is the command line that answers one request a line. One process holds one party's part in one run (`Core.Opened`):
-`open` names the spec, its parameters and statement, the party and what it is given; `hold` adds a message the party
+`Spec.verdictAt` is the verifier's bit from what it holds at a reading of its clock (`Spec.verdict` at the latest
+time among its entries), its own entries to no one, the runs' bits, left out. `Core.Hosted` is a spec with its codecs,
+and `Hosted.main specs` is the command line that answers one request a line. One process holds one party's part in one
+run (`Core.Opened`): `open` names the spec, its parameters and statement, the party and what it is given; `hold` adds a message the party
 sent or received, so its bytes cross once; `keep` stores a message its device keeps; and `next` is the loop's next
 move at the device's clock and fresh bytes. A request is one line, and its bytes are hex in it; where `open` or `hold`
 names a file (`file`), the file's bytes are what is given or the message, so a line never holds the hex of a long one. With no session it answers a spec's parties (`parties`), the verdict and
