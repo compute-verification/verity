@@ -118,6 +118,67 @@ theorem flip_randomness_front (n : Nat) (bytes : ByteArray) :
     (fun m => if m = n then some (front bytes n) else none) = fun m => if m = n then some (front bytes n) else none :=
   rfl
 
+/-- A step that ends the run leaves its bit, or is the verifier's bit of the run itself. -/
+theorem step_inl_out {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {first : Bool}
+    {ms : List (Party × Move)} {run R : Run} (h : step send first ms run = .inl R) :
+    R.bit = run.bit ∨ ∃ place result, pickOf first ms = some (.verifier, .output [] place result) ∧
+      R.bit = result.isOk := by
+  unfold step at h
+  split at h
+  · split at h
+    · cases h
+    · cases h; exact .inl rfl
+  · rename_i path place result hp
+    cases path with
+    | nil =>
+      simp only [List.isEmpty_nil, ite_true, Sum.inl.injEq] at h
+      subst h
+      exact .inr ⟨place, result, hp, rfl⟩
+    | cons _ _ => simp at h
+  · cases h; exact .inl rfl
+  · cases h; exact .inl rfl
+  · split at h
+    · cases h
+    · cases h; exact .inl rfl
+
+/-- A step that goes on leaves the run's bit. -/
+theorem step_inr_bit {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {first : Bool}
+    {ms : List (Party × Move)} {run R : Run} (h : step send first ms run = .inr R) : R.bit = run.bit := by
+  unfold step at h
+  split at h
+  · split at h
+    · cases h; rfl
+    · cases h
+  · rename_i path place result hp
+    cases path with
+    | nil => simp at h
+    | cons _ _ =>
+      simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false, Sum.inr.injEq] at h
+      subst h; rfl
+  · cases h
+  · cases h
+  · split at h
+    · cases h; rfl
+    · cases h
+
+/-- The prover's message to no one, sent as its bytes, goes on. -/
+theorem step_junk_inr {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {first : Bool}
+    {ms : List (Party × Move)} {run : Run} (hp : pickOf first ms = some (.prover, junk))
+    (hs : send .prover "" none .empty = .ok .empty) : ∃ R, step send first ms run = .inr R := by
+  unfold step
+  rw [hp]
+  dsimp only [junk]
+  rw [hs]
+  exact ⟨_, rfl⟩
+
+/-- Where no party moves and one waits, the step goes on. -/
+theorem step_wait_inr {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {first : Bool}
+    {ms : List (Party × Move)} {run : Run} (hp : pickOf first ms = none) (hw : waiting ms = true) :
+    ∃ R, step send first ms run = .inr R := by
+  unfold step
+  rw [hp]
+  simp [hw]
+
 end Two
 
 section Coupling
@@ -336,6 +397,94 @@ theorem prob_couple (fuel : Nat) :
       rw [hfl]
       simp only [stepL, hr]
       rw [Game.avg_const]
+
+include h in
+omit hk hv in
+/-- **The entry's game, one step**, against the prover against entry `k`, whose turn is the one its plan at the list's
+state gives. -/
+theorem probS_succ (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i →
+      ¬ Uses S ppS xS i) (fuel : Nat) :
+    probS specs pp x k device P S ppS xS G (fuel + 1) σS =
+      flipAvg (entryV device S ppS xS σS (fun _ => none)) fun ρ =>
+        afterVal (EvS G) (fun RS => Game.avg fun c : Flip (turnOf (plan specs pp x k device P σL)).flip =>
+            probS specs pp x k device P S ppS xS G fuel
+              (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c.bytes))
+          (stepS specs pp x k device P S ppS xS σL σS ρ) := by
+  have ht : (proverOf specs pp x k device P).turn device σS = turnOf (plan specs pp x k device P σL) := by
+    show turnOf (plan specs pp x k device P (replay specs pp x k device P (seenAt device σS :: σS.seen))) = _
+    rw [plan_agree specs pp x k device P h.replay hdisj]
+  unfold probS
+  rw [prob_two, ht]
+  rfl
+
+section OneEnd
+
+variable (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i →
+      ¬ Uses S ppS xS i)
+  (ρS : Nat → Option ByteArray) (hρS : ∀ n, entryV device S ppS xS σS (fun _ => none) = .flip n → (ρS n).isSome)
+  (c : ByteArray)
+
+include hk hv h hnd hρS
+
+/-- **Where the entry's step ends its run**, both steps make the same move: where the list's ends its run too, its bit
+is unchanged; where it goes on, the move is entry `k`'s verifier's bit, pushed in both. -/
+theorem one_end (RS : Run) (h1 : stepS specs pp x k device P S ppS xS σL σS ρS = .inl RS) :
+    (∀ RL, stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρS c) = .inl RL →
+      RL.bit = σL.run.bit) ∧
+    (∀ RL, stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρS c) = .inr RL →
+      ∃ (place : Nat) (result : Flock.V Unit), RS.bit = result.isOk ∧
+        RS.log = σS.run.log.push ⟨[], place, .verifier, [], if result.isOk then ACCEPT else REJECT,
+          σS.run.log.size + σS.run.waits⟩ ∧
+        RL.log = σL.run.log.push ⟨[k], place, .verifier, [], if result.isOk then ACCEPT else REJECT,
+          σS.run.log.size + σS.run.waits⟩) := by
+  have hsend := sendAt_turnOf device σS σL (plan specs pp x k device P σL) h.count
+  have hsend' : ∀ q spec pg bytes, sendAt device σS (turnOf (plan specs pp x k device P σL)) q spec pg bytes =
+      sendAt device σL (plan specs pp x k device P σL).turn q spec pg bytes := fun q spec pg bytes => by rw [hsend]
+  have same : ∀ q mv,
+      pickOf (turnOf (plan specs pp x k device P σL)).first
+        [(.verifier, entryV device S ppS xS σS ρS), (.prover, (turnOf (plan specs pp x k device P σL)).move)] =
+          some (q, mv) →
+      pickOf (plan specs pp x k device P σL).turn.first
+        [(.verifier, listV specs pp x device σL (listCoins specs pp x k device P S ppS xS σL σS ρS c)),
+          (.prover, (plan specs pp x k device P σL).turn.move)] = some (q, mv.under k) →
+      (∀ RL, stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρS c) = .inl RL →
+        RL.bit = σL.run.bit) ∧
+      (∀ RL, stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρS c) = .inr RL →
+        ∃ (place : Nat) (result : Flock.V Unit), RS.bit = result.isOk ∧
+          RS.log = σS.run.log.push ⟨[], place, .verifier, [], if result.isOk then ACCEPT else REJECT,
+            σS.run.log.size + σS.run.waits⟩ ∧
+          RL.log = σL.run.log.push ⟨[k], place, .verifier, [], if result.isOk then ACCEPT else REJECT,
+            σS.run.log.size + σS.run.waits⟩) := by
+    intro q mv hS hL
+    refine ⟨fun RL h2 => same_inl_bit hL RL h2, fun RL h2 => ?_⟩
+    simp only [stepL] at h2
+    rcases same_inl (hsend' q) h.count hS hL RS h1 with ⟨RL', h2'⟩ | ⟨RL', place, result, h2', _, _, hb, hlS, hlL⟩
+    · rw [h2] at h2'; cases h2'
+    · rw [h2] at h2'
+      cases h2'
+      exact ⟨place, result, hb, hlS, hlL⟩
+  cases hpk : (plan specs pp x k device P σL).kind with
+  | forward =>
+    obtain ⟨q, mv, hS, hL⟩ := pick_fwd S ppS xS hk hv h hnd ρS hρS c hpk
+    exact same q mv hS hL
+  | low =>
+    by_cases hre : real (entryV device S ppS xS σS ρS) = true
+    · obtain ⟨hS, hL⟩ := pick_lowR S ppS xS hk hv h hnd ρS hρS c hpk hre
+      exact same _ _ hS hL
+    · simp only [Bool.not_eq_true] at hre
+      obtain ⟨hS, hw, -⟩ := pick_lowW S ppS xS hk hv h hnd ρS hρS c hpk hre
+      obtain ⟨R, hR⟩ := step_wait_inr (send := sendAt device σS (turnOf (plan specs pp x k device P σL)))
+        (run := σS.run) hS hw
+      simp only [stepS] at h1
+      rw [hR] at h1; cases h1
+  | junk =>
+    obtain ⟨hS, -⟩ := pick_junk S ppS xS hk hv h hnd ρS hρS c hpk
+    obtain ⟨R, hR⟩ := step_junk_inr (send := sendAt device σS (turnOf (plan specs pp x k device P σL)))
+      (run := σS.run) hS rfl
+    simp only [stepS] at h1
+    rw [hR] at h1; cases h1
+
+end OneEnd
 
 end Fuel
 
