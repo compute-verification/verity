@@ -22,7 +22,7 @@ Not yet: the outer (recursive) proof, which the first version leaves out; a two-
 | members | a window's statements, one a member | `spot/verifier/one_stage/members.py` |
 | SPOT's Lean verifier | the audit's verdict of record (`spot-one-stage-zk`, `spot-verifier`) | `spot/verifier/lean/` |
 | the challenger | the session's live coins | `spot/verifier/challenger/` |
-| the parties | challenger, inference server, proof server, verifier (`SPOT_PROTOCOL`) | `spot/verifier/parties.py` |
+| the parties | challenger, outer prover, workers, verifier (`PROTOCOL`); SPOT[Flock]'s own (`SPOT_MANIFEST`) | `spot/verifier/parties.py` |
 | the integrity profile | ε at δ over the proof blocks, and what applications read off it | `spot/verifier/profile.py`, `spot/verifier/consumers.py` |
 | SPOT[Flock] | the Lean check compose's two lists run | `spot_flock/verifier/lean/` |
 | the agreement | the Lean verifier against upstream's Rust verifier | `flock/prover/agreement/` |
