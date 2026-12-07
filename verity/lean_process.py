@@ -11,6 +11,8 @@ import os
 import re
 import signal
 import subprocess
+import tempfile
+import weakref
 from collections.abc import Collection, Mapping, Sequence
 
 #: the Lean runtime's switch: set, a panic (an index past the end among them) ends the process with exit 1 where it would
@@ -98,3 +100,66 @@ def run(cmd: Sequence[str], *, env: Mapping[str, str] | None = None, ok_statuses
     refuse_panic(p.stderr)
     refuse_exit(p.returncode, ok_statuses)
     return p
+
+
+def _reap(p: subprocess.Popen, stderr) -> None:
+    for stream in (p.stdin, p.stdout):
+        try:
+            stream.close()
+        except OSError:
+            pass
+    if p.poll() is None:
+        p.kill()
+    p.wait()
+    stderr.close()
+
+
+class Served:
+    """A Lean executable that answers each line of its input with one line, kept running in `lean_env` of ``env`` until
+    `close`. `ask` and `close` raise `LeanPanic` where its standard error holds a panic line, and `LeanExit` where it
+    ended in place of an answer or with a status that is not one of ``ok_statuses``, as `run` does for one request."""
+
+    def __init__(self, cmd: Sequence[str], *, env: Mapping[str, str] | None = None,
+                 ok_statuses: Collection[int] = OK) -> None:
+        self._ok = ok_statuses
+        self._stderr = tempfile.TemporaryFile()
+        self._p = subprocess.Popen(list(cmd), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._stderr,
+                                   text=True, env=lean_env(env))
+        self._reap = weakref.finalize(self, _reap, self._p, self._stderr)
+
+    def _refuse_panic(self) -> None:
+        self._stderr.seek(0)
+        refuse_panic(self._stderr.read())
+
+    def ask(self, line: str) -> str:
+        """The answer to ``line``, one line. A refusal ends the process."""
+        try:
+            self._p.stdin.write(line + "\n")
+            self._p.stdin.flush()
+        except (BrokenPipeError, ValueError):
+            pass
+        answer = self._p.stdout.readline()
+        if not answer.endswith("\n"):
+            self.close()
+            raise LeanExit(f"{LEAN_EXIT}: it ended in place of an answer")
+        try:
+            self._refuse_panic()
+        except LeanPanic:
+            self._reap()
+            raise
+        return answer
+
+    def close(self) -> None:
+        """End the process; a second call does nothing."""
+        if not self._reap.alive:
+            return
+        try:
+            self._p.stdin.close()
+        except OSError:
+            pass
+        self._p.wait()
+        try:
+            self._refuse_panic()
+            refuse_exit(self._p.returncode, self._ok)
+        finally:
+            self._reap()

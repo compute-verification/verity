@@ -1,8 +1,9 @@
 """A party of a spec as the runtime runs it. The loop is Lean's (`Core.Order.walk`, in
-`verity/protocols/interface/CoreProtocol/Build.lean`): `LoopParty` asks the executable that hosts the spec
-(`Core.Hosted.main`) for the party's next move, one request a move, and does what the move says. It carries the
-messages, reads the party's clock, draws its fresh bytes, stores what the party keeps and calls its device's functions
-by name. It computes no message and decides nothing.
+`verity/protocols/interface/CoreProtocol/Build.lean`): `LoopParty` starts the executable that hosts the spec
+(`Core.Hosted.main`) once for its part in a run, tells it each message the party sends or receives, asks it for the
+party's next move and does what the move says. It carries the messages, reads the party's clock, draws its fresh
+bytes, stores what the party keeps and calls its device's functions by name. It computes no message and decides
+nothing.
 
 `protocol(spec)` is the spec as a run takes it (`ProtocolDef`): its parties by their names in the spec (`prover`,
 `verifier`, an attester's own name), each with a clock and coins, a channel between every two, and one message, `Round`:
@@ -59,13 +60,34 @@ class Hosted:
         return ask(self.command, {"ask": what, "spec": self.id, **request})
 
 
-def ask(command: tuple[str, ...], request: Mapping[str, Any]) -> Any:
-    """One request's answer from a hosting executable."""
-    line = json.dumps(request, separators=(",", ":"))
-    answer = json.loads(lean_process.run([*command, "serve"], input=line + "\n").stdout)
+def _line(request: Mapping[str, Any]) -> str:
+    return json.dumps(request, separators=(",", ":"))
+
+
+def _answer(line: str) -> Any:
+    answer = json.loads(line)
     if isinstance(answer, dict) and "error" in answer:
         raise NoAnswer(answer["error"])
     return answer
+
+
+def ask(command: tuple[str, ...], request: Mapping[str, Any]) -> Any:
+    """One request's answer from a hosting executable, started for it."""
+    return _answer(lean_process.run([*command, "serve"], input=_line(request) + "\n").stdout)
+
+
+class _Session:
+    """A party's part in one run, as one process of the spec's executable holds it (`Core.Session`)."""
+
+    def __init__(self, spec: Hosted, **opened: Any) -> None:
+        self.child = lean_process.Served([*spec.command, "serve"])
+        self.ask("open", spec=spec.id, **opened)
+
+    def ask(self, what: str, **request: Any) -> Any:
+        return _answer(self.child.ask(_line({"ask": what, **request})))
+
+    def close(self) -> None:
+        self.child.close()
 
 
 def checked(commitment: bytes, evidence: bytes, blobs: Sequence[bytes] = ()) -> bytes:
@@ -128,7 +150,8 @@ class LoopParty:
         self.given: bytes = machine.get("given", b"")
         self.programs: Mapping[str, Any] = machine.get("programs", {})
         self.kept = _Kept(identity.state, machine.get("kept"))
-        self.log: list[dict[str, Any]] = []
+        self.session = _Session(self.spec, params=self.params, statement=self.statement, party=self.party,
+                                given=self.given.hex(), kept=self.kept.held)
         self.now = 0
         self.drawn: bytes | None = None
         self.drawing = False
@@ -136,6 +159,14 @@ class LoopParty:
         return [Send("clock", Message("ClockRead"))]
 
     def on(self, r: Received) -> list[Action]:
+        """The party's actions on `r`. The process that holds its part ends, and its exit is checked, before the party
+        finishes."""
+        actions = self._on(r)
+        if any(isinstance(a, Finish) for a in actions):
+            self.session.close()
+        return actions
+
+    def _on(self, r: Received) -> list[Action]:
         m = r.message
         if m.type == "Refused":
             return [Finish({"channel": r.channel, "detail": m.fields["detail"]}, m.fields["name"])]
@@ -148,24 +179,24 @@ class LoopParty:
             self.drawn, self.drawing = m.body, False
             return self._moves()
         run = [int(n) for n in m.fields["run"].split(".")] if m.fields["run"] else []
-        self.log.append({"run": run, "place": m.fields["place"], "sender": r.channel, "receivers": [self.party],
-                         "bytes": m.body.hex(), "time": self.now if r.at is None else r.at})
+        self.session.ask("hold", entry={"run": run, "place": m.fields["place"], "sender": r.channel,
+                                        "receivers": [self.party], "bytes": m.body.hex(),
+                                        "time": self.now if r.at is None else r.at})
         if r.at is None:
             return [Send("clock", Message("ClockRead"))]
         self.now = max(self.now, r.at)
         return self._moves()
 
     def _hold(self, move: Mapping[str, Any], receivers: list[str], data: bytes) -> None:
-        self.log.append({"run": move["run"], "place": move["place"], "sender": self.party, "receivers": receivers,
-                         "bytes": data.hex(), "time": self.now})
+        self.session.ask("hold", entry={"run": move["run"], "place": move["place"], "sender": self.party,
+                                        "receivers": receivers, "bytes": data.hex(), "time": self.now})
 
     def _moves(self) -> list[Action]:
         """The party's moves until it waits on another party, on its device or on nothing more."""
         out: list[Action] = []
         while True:
-            move = self.spec.ask("move", params=self.params, statement=self.statement, party=self.party,
-                                 given=self.given.hex(), log=self.log, now=self.now,
-                                 randomness=None if self.drawn is None else self.drawn.hex(), kept=self.kept.held)
+            move = self.session.ask("next", now=self.now,
+                                    randomness=None if self.drawn is None else self.drawn.hex())
             kind = move["move"]
             if kind == "send":
                 data = bytes.fromhex(move["bytes"])
@@ -176,6 +207,7 @@ class LoopParty:
                 self._hold(move, move["receivers"], data)
                 if move["kept"] is not None:
                     self.kept.put(move["kept"], data)
+                    self.session.ask("keep", id=move["kept"], bytes=data.hex())
                 self.drawn = None
                 head = {"run": ".".join(map(str, move["run"])), "place": move["place"]}
                 out += [Send(to, Message("Round", head, data)) for to in move["receivers"]]

@@ -1,12 +1,14 @@
 """A party of a spec on the runtime (`verity.runtime.loop`): the toy specs of `CoreProtocol.SpecExample`, each party
 asking the Lean loop for its moves. One honest run of each is accepted; the messages are the model's (`Core.interaction`)
 under the same coins; another placement sends the same messages; a party keeps what the spec says from one run to the
-next; and a message past its deadline is the receiver's abort."""
+next; a message past its deadline is the receiver's abort; and the process that holds a party's part in a run is refused
+as a Lean process started for one request is."""
 
 from __future__ import annotations
 
 import json
 import shutil
+import sys
 
 import loop_example as L
 import pytest
@@ -144,3 +146,59 @@ def test_a_live_check_s_coins_are_the_verifier_s_drawn_after_the_commitment():
     assert len(seen) == 1 and len(seen[0]) == 1
     fixed = example_run(spec, {"units": 3}, None, {"given": ROOT, "programs": {"evidence": lambda _: evidence(b"\0")}})
     assert fixed.outcomes["verifier"]["outcome"]["bit"] is (seen[0][0] % 3 == 0)
+
+
+PANIC_LINE = "PANIC at Core.build CoreProtocol.Build:1:2: index out of bounds"
+
+
+def served(tmp_path, body: str) -> lean_process.Served:
+    exe = tmp_path / "fake-lean"
+    exe.write_text(f"#!{sys.executable}\nimport sys\n{body}")
+    exe.chmod(0o755)
+    return lean_process.Served([str(exe)])
+
+
+def test_a_kept_process_answers_each_line_and_ends_at_close(tmp_path):
+    child = served(tmp_path, "for line in sys.stdin:\n    print(line.strip() + '!', flush=True)\n")
+    assert [child.ask("a"), child.ask("b")] == ["a!\n", "b!\n"]
+    child.close()
+    child.close()
+
+
+def test_a_kept_process_s_answer_beside_a_panic_is_refused_by_name(tmp_path):
+    child = served(tmp_path, f"for line in sys.stdin:\n    print({PANIC_LINE!r}, file=sys.stderr, flush=True)\n"
+                             "    print('{}', flush=True)\n")
+    with pytest.raises(lean_process.LeanPanic) as e:
+        child.ask("{}")
+    assert str(e.value) == f"{lean_process.LEAN_PANIC}: {PANIC_LINE}"
+
+
+def test_a_kept_process_that_ends_in_place_of_an_answer_is_refused(tmp_path):
+    child = served(tmp_path, "sys.stdin.readline()\n")
+    with pytest.raises(lean_process.LeanExit, match="it ended in place of an answer"):
+        child.ask("{}")
+    aborted = served(tmp_path, "sys.stdin.readline()\nsys.exit(134)\n")
+    with pytest.raises(lean_process.LeanExit, match=r"status 134 \(abort\)"):
+        aborted.ask("{}")
+
+
+def test_a_kept_process_that_ends_at_another_status_is_refused_at_close(tmp_path):
+    child = served(tmp_path, "for line in sys.stdin:\n    print('{}', flush=True)\nsys.exit(3)\n")
+    assert child.ask("{}") == "{}\n"
+    with pytest.raises(lean_process.LeanExit, match="status 3"):
+        child.close()
+
+
+def test_a_party_s_process_has_ended_once_the_party_finishes(monkeypatch):
+    kept = []
+    start = lean_process.Served.__init__
+
+    def started(self, *a, **kw):
+        start(self, *a, **kw)
+        kept.append(self)
+
+    monkeypatch.setattr(lean_process.Served, "__init__", started)
+    r = one_process(L.ECHO)
+    assert r.status == "completed" and len(kept) == len(L.spec(L.ECHO).parties)
+    assert [child._p.returncode for child in kept] == [0] * len(kept)
+

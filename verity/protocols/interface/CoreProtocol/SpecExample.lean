@@ -527,13 +527,26 @@ def HOSTED : List Hosted :=
 
 #guard HOSTED.map (·.spec.id) == ["example/echo", "example/opened", "example/audit", "repeated(example/echo)",
   "sampled(example/echo)", "example/counted", "example/signed", three.id]
-#guard Hosted.answer HOSTED
-    "{\"ask\":\"move\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"prover\",\"given\":\"0102\",\"log\":[],\"now\":0}"
-  == "{\"bytes\":\"0102\",\"kept\":null,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[]}"
-#guard Hosted.answer HOSTED
-    "{\"ask\":\"move\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"verifier\",\"log\":[{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"0102\",\"time\":3}],\"now\":3}"
-  == "{\"bytes\":2,\"move\":\"draw\"}"
-#guard Hosted.answer HOSTED "{\"ask\":\"move\",\"spec\":\"example/none\"}" == "{\"error\":\"spec: example/none is none here\"}"
+/-- The answers to `lines`, asked of one process in order. -/
+def asked (lines : List String) : List String :=
+  (lines.foldl (fun (out, session) line =>
+    let (answer, session) := Hosted.step HOSTED session line
+    (out ++ [answer], session)) (([] : List String), none)).1
+
+#guard asked ["{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"prover\",\"given\":\"0102\"}",
+    "{\"ask\":\"next\",\"now\":0}"]
+  == ["{\"open\":true}",
+    "{\"bytes\":\"0102\",\"kept\":null,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[]}"]
+#guard asked ["{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"verifier\"}",
+    "{\"ask\":\"next\",\"now\":0}",
+    "{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"0102\",\"time\":3}}",
+    "{\"ask\":\"next\",\"now\":3}"]
+  == ["{\"open\":true}", "{\"move\":\"wait\",\"wake\":null}", "{\"held\":1}", "{\"bytes\":2,\"move\":\"draw\"}"]
+#guard asked ["{\"ask\":\"next\",\"now\":0}", "{\"ask\":\"open\",\"spec\":\"example/none\"}"]
+  == ["{\"error\":\"session: none is open\"}", "{\"error\":\"spec: example/none is none here\"}"]
+#guard asked ["{\"ask\":\"open\",\"spec\":\"example/counted\",\"params\":null,\"statement\":0,\"party\":\"verifier\"}",
+    "{\"ask\":\"keep\",\"id\":\"example/counted\",\"bytes\":\"zz\"}"]
+  == ["{\"open\":true}", "{\"error\":\"" ++ (match Flock.unhex "zz" with | .error e => e | .ok _ => "") ++ "\"}"]
 #guard Hosted.answer HOSTED
     "{\"ask\":\"honest\",\"spec\":\"example/opened\",\"params\":null,\"statement\":\"0102\",\"given\":\"0102\",\"coins\":7,\"fuel\":8}"
   == "{\"bit\":true,\"log\":[{\"bytes\":\"0102\",\"place\":0,\"receivers\":[\"verifier\"],\"run\":[],\"sender\":\"prover\",\"time\":0},{\"bytes\":\"01\",\"place\":1,\"receivers\":[],\"run\":[],\"sender\":\"verifier\",\"time\":1}],\"refusals\":[]}"

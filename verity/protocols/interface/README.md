@@ -195,8 +195,11 @@ run's bit, abort, or done. What the loop holds a party to:
 
 `Core.interaction` runs every party's loop against one another, `Spec.honest` is that run with every party honest, and
 `Spec.verdict` is the verifier's bit from what it holds. `Core.Hosted` is a spec with its codecs, and `Hosted.main specs`
-is the command line that answers, one request a line, the loop's next move for a party (`move`), a spec's parties
-(`parties`), the verdict and the honest run. `verity.runtime.loop` is the party that asks it.
+is the command line that answers one request a line. One process holds one party's part in one run (`Core.Session`):
+`open` names the spec, its parameters and statement, the party and what it is given; `hold` adds a message the party
+sent or received, so its bytes cross once; `keep` stores a message its device keeps; and `next` is the loop's next
+move at the device's clock and fresh bytes. With no session it answers a spec's parties (`parties`), the verdict and
+the honest run. `verity.runtime.loop` is the party that asks it.
 
 A message's `size` is its length, or, where it is not `exact`, the most it may be: its length is then its sender's to
 choose.
