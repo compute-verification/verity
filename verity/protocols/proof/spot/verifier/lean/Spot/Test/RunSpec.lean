@@ -16,7 +16,7 @@ namespace Spot.Test.RunSpec
 open Lean (Json)
 open Flock (V)
 open Core (Party Held Order Spec Hosted Device Run)
-open Core.Example (refusals rising audit)
+open Core.SpecExample (refusals rising audit)
 open Spot.RunSpec
 
 /-- Bytes in a block of the toy's trace. -/

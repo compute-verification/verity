@@ -11,7 +11,7 @@ Toy specs, and toy specs that import another, which the `#guard`s run. None is V
 
 @[expose] public section
 
-namespace Core.Example
+namespace Core.SpecExample
 
 open Flock (V)
 open Lean (Json)
@@ -633,4 +633,4 @@ def asked (lines : List String) : List String := askedWith (lines.map (·, none)
     "{\"ask\":\"honest\",\"spec\":\"example/opened\",\"params\":null,\"statement\":\"0102\",\"given\":\"0102\",\"coins\":7,\"fuel\":8}"
   == "{\"bit\":true,\"log\":[{\"bytes\":\"0102\",\"place\":0,\"receivers\":[\"verifier\"],\"run\":[],\"sender\":\"prover\",\"time\":0},{\"bytes\":\"01\",\"place\":1,\"receivers\":[],\"run\":[],\"sender\":\"verifier\",\"time\":1}],\"refusals\":[]}"
 
-end Core.Example
+end Core.SpecExample
