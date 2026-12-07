@@ -137,6 +137,24 @@ def test_a_sent_message_carries_the_clock_s_reading_after_it_is_computed():
         party.opened.close()
 
 
+def test_a_message_leaves_at_its_reading_before_the_executable_is_told_of_it():
+    """The attester gives its challenge as its first action on the reading, having asked its executable nothing since:
+    what the executable takes to hold the message and find the next move is in no deadline the attester holds."""
+    party = loop.LoopParty(L.spec(L.AUDITED), L.MEMORY)
+    try:
+        list(party.start({"params": L.AUDIT, "statement": L.DIGESTS}, Identity(L.MEMORY)))
+        list(party.on(reading(100)))
+        list(party.on(Received("coins", Message("Coins", body=bytes(2)))))
+        asked, ask = [], party.opened.ask
+        party.opened.ask = lambda what, **request: asked.append(what) or ask(what, **request)
+        actions = party.on(reading(100))
+        assert kinds([next(actions)]) == [("prover", "Round")] and asked == []
+        list(actions)
+        assert asked == ["hold", "next"]
+    finally:
+        party.opened.close()
+
+
 def test_a_message_with_an_earliest_time_is_sent_past_it_counted_from_the_message_it_names():
     """The attester asks at 100 and again 2 ms later. The second answer is due the window and the deadline after the
     first ask, and the attester's alarm wakes it for its close past the window after the first ask."""

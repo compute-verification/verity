@@ -50,7 +50,7 @@ import json
 import os
 import select
 import subprocess
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -188,9 +188,9 @@ class Host:
             return
         self._act(lambda: self.party.on(Received(channel, msg)))
 
-    def _act(self, step: Callable[[], list[Action]], refused: Finish | None = None) -> None:
-        """`step`'s actions, done in order. A party that raises has died, and its run fails by name; one that raises on
-        being told of a refusal finishes with that refusal (`refused`)."""
+    def _act(self, step: Callable[[], Iterable[Action]], refused: Finish | None = None) -> None:
+        """`step`'s actions, each done as `step` gives it. A party that raises has died, and its run fails by name; one
+        that raises on being told of a refusal finishes with that refusal (`refused`)."""
         try:
             for a in step():
                 if self.finished is not None:

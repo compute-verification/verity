@@ -3,9 +3,9 @@
 (`Core.Hosted.main`) once for its part in a run, tells it each message the party sends or receives, asks it for the
 party's next move and does what the move says. It carries the messages, reads the party's clock, flips its coins,
 stores what the party keeps and calls its device's functions, by spec id and name. It computes no message and decides
-nothing. A message the party sends carries its clock's reading from after the message is computed, so the time its
-own computing takes is in no deadline it holds another party to. Where its own next message has an earliest time, its
-alarm wakes it past that time.
+nothing. A message the party sends carries its clock's reading from after the message is computed and leaves at that
+reading, before the executable is told of it, so the time its own computing takes is in no deadline it holds another
+party to. Where its own next message has an earliest time, its alarm wakes it past that time.
 
 `protocol(spec)` is the spec as a run takes it (`ProtocolDef`): its parties by their names in the spec (`prover`,
 `verifier`, an attester's own name), each with a clock and coins, a channel between every two, and one message, `Round`:
@@ -23,7 +23,7 @@ loop aborts, and with nothing where the run is over for it.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -168,55 +168,60 @@ class LoopParty:
         self.asked += 1
         return Send("clock", Message("ClockRead"))
 
-    def on(self, r: Received) -> list[Action]:
-        """The party's actions on `r`. The process that holds its part ends, and its exit is checked, before the party
-        finishes."""
-        actions = self._on(r)
-        if any(isinstance(a, Finish) for a in actions):
-            self.opened.close()
-        return actions
+    def on(self, r: Received) -> Iterator[Action]:
+        """The party's actions on `r`, each given when it is ready. The process that holds its part ends, and its exit
+        is checked, before the party finishes."""
+        for a in self._on(r):
+            if isinstance(a, Finish):
+                self.opened.close()
+            yield a
 
-    def _on(self, r: Received) -> list[Action]:
+    def _on(self, r: Received) -> Iterator[Action]:
         m = r.message
         if m.type == "Refused":
-            return [Finish({"channel": r.channel, "detail": m.fields["detail"]}, m.fields["name"])]
+            yield Finish({"channel": r.channel, "detail": m.fields["detail"]}, m.fields["name"])
+            return
         if m.type == "Closed":
-            return []
+            return
         if m.type in ("ClockReading", "ClockTimer"):
             self.now = max(self.now, m.fields["ns"])
             if m.type == "ClockReading":
                 self.answered += 1
                 if self.sending is not None and self.answered >= self.sending[2]:
-                    return [*self._sent(), *self._moves()]
-            return self._moves()
+                    yield from self._sent()
+            yield from self._moves()
+            return
         if m.type == "Coins":
             self.coins, self.flipping = m.body, False
-            return self._moves()
+            yield from self._moves()
+            return
         run = [int(n) for n in m.fields["run"].split(".")] if m.fields["run"] else []
         self.opened.ask("hold", entry={"run": run, "place": m.fields["place"], "sender": r.channel,
                                         "receivers": [self.party], "bytes": m.body.hex(),
                                         "time": self.now if r.at is None else r.at})
         if r.at is None:
-            return [self._read()]
+            yield self._read()
+            return
         self.now = max(self.now, r.at)
-        return self._moves()
+        yield from self._moves()
 
     def _hold(self, move: Mapping[str, Any], receivers: list[str], data: bytes) -> None:
         self.opened.ask("hold", entry={"run": move["run"], "place": move["place"], "sender": self.party,
                                         "receivers": receivers, "bytes": data.hex(), "time": self.now})
 
-    def _sent(self) -> list[Action]:
+    def _sent(self) -> Iterator[Action]:
         """The message that waited for the clock, sent at the reading."""
         assert self.sending is not None
         move, data, _ = self.sending
         self.sending = None
+        self.coins = None
+        head = {"run": ".".join(map(str, move["run"])), "place": move["place"]}
+        for to in move["receivers"]:
+            yield Send(to, Message("Round", head, data))
         self._hold(move, move["receivers"], data)
         if move["kept"]:
             self.kept.put(move["spec"], data)
             self.opened.ask("keep", id=move["spec"], bytes=data.hex())
-        self.coins = None
-        head = {"run": ".".join(map(str, move["run"])), "place": move["place"]}
-        return [Send(to, Message("Round", head, data)) for to in move["receivers"]]
 
     def _moves(self) -> list[Action]:
         """The party's moves until it waits on another party, on its device or on nothing more."""
