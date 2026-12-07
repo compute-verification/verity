@@ -225,7 +225,7 @@ private def heldWith (run : String) : Held :=
 private def window : String :=
   "{\"dropped\":[],\"record\":{\"format\":\"verity/registration/v2\",\"registered\":[]},\"rounds\":null}"
 
--- passes that do not load leave no root for the sample's coin to open after: the verifier refuses before it flips it
+-- passes that do not load leave no root for the sample's coin to open after: the verifier refuses before it opens it
 #guard match runRoot TOY (heldWith "{}") with
   | .error why => why == s!"{NO_SAMPLE}: keys are not manifests, record, window"
   | .ok _ => false
