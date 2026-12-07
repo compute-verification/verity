@@ -96,7 +96,7 @@ parts = 7
 # `adapters/vllm/workloads/SHA256SUMS`: the workloads' digests verity_vllm's config reads as the served window's circuit loads
 # the serve step's reach walks `verity_vllm.inputs.serves`, whose door imports the input datasets
 inputs = ["tests/verity/circuits/stand_in.py", "library/datasets/input_datasets", "tests/verity/protocols/proof/flock/prover/lean/TmplUnit.lean",
-  "adapters/vllm/verity_vllm/program/predict/window_record.py", "applications/onsite_full.toml",
+  "adapters/vllm/verity_vllm/program/predict/window_record.py", "benchmarks/runs/onsite_full.toml",
   "tools/config/verity_config", "verity/protocols/accounting/compute/pouw/prover/clear",
   "verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c",
           "benchmarks/pouw/pearl_c_sm120", "benchmarks/pouw/pearl_c_sm90", "benchmarks/pouw/pearl_c_vllm",

@@ -17,7 +17,7 @@ APPLICATIONS = ("onsite_full", "remote")
 
 
 def _raw(name: str) -> dict:
-    return K.parse((ROOT / "applications" / f"{name}.toml").read_text())
+    return K.parse((ROOT / "benchmarks" / "runs" / f"{name}.toml").read_text())
 
 
 def _declared(names: list[str]) -> list[S.Scheme]:

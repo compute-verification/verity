@@ -49,7 +49,7 @@ inputs = ["verity/lean_process.py", "verity/protocols/proof/spot/verifier/one_st
           # test_pous_p2_bandwidth.py loads it and runs it as a script
           # block_record.py (test_pous_served_piece.py, test_pous_served_case.py load it) derives the record's subprotocols
           # from the onsite application, so it loads each scheme the application lists by its declaration
-          "applications/onsite_full.toml", "verity/protocols/proof/spot/scheme.py", "verity/protocols/proof/spot/verifier/parties.py",
+          "benchmarks/runs/onsite_full.toml", "verity/protocols/proof/spot/scheme.py", "verity/protocols/proof/spot/verifier/parties.py",
           # Pearl+ is declared on the onsite application since main's stack, so block_record.py loads its declaration too
           "verity/protocols/accounting/compute/pouw/scheme.py", "verity/protocols/accounting/compute/pouw/prover/__init__.py", "verity/protocols/accounting/compute/pouw/prover/workload.py",
           "verity/protocols/accounting/compute/pouw/prover/schemes/__init__.py", "verity/protocols/accounting/compute/pouw/prover/serving/__init__.py", "verity/protocols/accounting/compute/pouw/verifier/kernel_schemes.py",

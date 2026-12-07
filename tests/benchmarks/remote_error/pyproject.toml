@@ -29,4 +29,4 @@ inputs = ["calibration/census/deployments.json", "calibration/census/adversary.j
           "verity/protocols/proof/flock/verifier/Flock/Zk.lean",
           "verity/protocols/proof/flock/verifier/Flock/Schedule.lean",
           "security/Proofs/Flock/Soundness/Discharge/ZkBind/Rate.lean", "verity/commitments/periods/interface.py",
-          "applications/remote.toml", "benchmarks/spot_figures/cards/commitment.all.json"]
+          "benchmarks/runs/remote.toml", "benchmarks/spot_figures/cards/commitment.all.json"]

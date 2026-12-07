@@ -3,7 +3,7 @@ sender.
 
     inputs.py statement                  # MODEL REVISION PRECISION CLASS CAP_BITS, one line
     inputs.py door NAME [TIMING]         # the door over the input dataset NAME at TIMING (default at-once): its identity
-    inputs.py application FILE           # MODEL REVISION PRECISION CLASS DATASET TIMING CAP_BITS of applications/NAME.toml, then the door's line
+    inputs.py application FILE           # MODEL REVISION PRECISION CLASS DATASET TIMING CAP_BITS of benchmarks/runs/NAME.toml, then the door's line
     inputs.py tokenize --port P --dataset NAME     # the dataset's prompts, decoded, against the file's and the endpoint's ids
     inputs.py send --port P --dataset NAME --timing T [--release RUN] --out FILE    # the one sender
 

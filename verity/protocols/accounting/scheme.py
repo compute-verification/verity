@@ -63,7 +63,7 @@ the integrity profile's ``credited`` takes.
 A served run offers every scheme the same five hooks (`verity.hooks.HOOKS`), and a scheme names those it attaches
 through (`Scheme.hooks`).
 
-A scheme's `name` is the name a configuration lists (`protocols = [...]` in `applications/NAME.toml`, which
+A scheme's `name` is the name a configuration lists (`protocols = [...]` in `benchmarks/runs/NAME.toml`, which
 `verity.build.Component.name` declares), so changing schemes is changing that name. Its `protocol` is the id of the
 Lean check that decides it (`Core.Protocol.id`), and `resource` is the part of the registered hardware its bound is
 about, as `Core.Account.Part` names it.

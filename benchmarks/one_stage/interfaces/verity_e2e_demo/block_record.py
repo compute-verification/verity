@@ -71,7 +71,7 @@ from verity.commitments.domains import ONSITE_PROTOCOL
 FORMAT = "verity/block-record/v2"
 EXTENDS = ("verity/all-protocols-period/v1", "verity/all-protocols-window/v1")
 #: the onsite application, whose components the record's subprotocols are (`RUNNER_KEYS`)
-ONSITE_APPLICATION = Path(__file__).resolve().parents[4] / "applications" / "onsite_full.toml"
+ONSITE_APPLICATION = Path(__file__).resolve().parents[4] / "benchmarks" / "runs" / "onsite_full.toml"
 #: the stored format's word for a verifier row (a declaration's ``record``) where it isn't the row's own, and for a row
 #: the format keeps although its component charges nothing: the words the stored records read, kept so their bytes
 #: stay. It isn't a scheme's name (the application's word) nor its row (the verifier's): network-attester's row is

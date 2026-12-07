@@ -15,7 +15,7 @@ from verity_cli import served_table as T
 from verity_vllm.inputs import serves
 
 ROOT = Path(__file__).resolve().parents[4]
-REMOTE = ROOT / "applications" / "remote.toml"
+REMOTE = ROOT / "benchmarks" / "runs" / "remote.toml"
 REG = R.registry()
 
 

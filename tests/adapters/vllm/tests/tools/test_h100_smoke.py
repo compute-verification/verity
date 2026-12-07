@@ -19,13 +19,13 @@ from verity_vllm.inputs import serves
 
 ROOT = Path(__file__).resolve().parents[5]
 S = serves.SERVES
-DATASET = serves.application(str(ROOT / "applications/remote.toml"))[0]
+DATASET = serves.application(str(ROOT / "benchmarks/runs/remote.toml"))[0]
 SMOKE = Path("adapters/vllm/tools/served_run/h100_smoke.sh")
 VERDICTS = ROOT / "benchmarks/one_stage/served_verdicts.sh"
 #: the script's ``PYTHONPATH`` (its ``$TREE`` entries) holds these, linked to the real ones, so its own blocks import the
 #: library and the adapter from the tree as on a node, whatever the test's environment installs
 PATH_PARTS = ("verity", "tools/verity/cli", "adapters/vllm/verity_vllm", "adapters/torch", "tools/config", "tools/research", "library/datasets",
-              "applications", "adapters/vllm/tools/served_run/inputs.py")
+              "benchmarks/runs", "adapters/vllm/tools/served_run/inputs.py")
 ROW = re.search(r"^ROW=(\S+)", (ROOT / SMOKE).read_text(), re.M).group(1)
 
 #: the stand-in ``PY``: each call's argv (and, for the serve, its config) as one JSON line in ``$STUB_LOG``; the
@@ -117,7 +117,7 @@ def test_the_serve_follows_the_statement_and_the_load_is_the_dataset_through_the
 
 
 def application(tmp_path: Path, **params: str) -> str:
-    text = (ROOT / "applications/remote.toml").read_text()
+    text = (ROOT / "benchmarks/runs/remote.toml").read_text()
     for k, v in params.items():
         text = re.sub(rf'^{k} = ".*"$', f'{k} = "{v}"', text, count=1, flags=re.M)
     tmp_path.mkdir(parents=True, exist_ok=True)
@@ -251,7 +251,7 @@ def test_the_wipe_gets_the_pins_and_configuration_the_road_hands_a_piece(tmp_pat
     import shlex
 
     from verity_cli import run, served_table
-    app = ROOT / "applications/onsite_full.toml"
+    app = ROOT / "benchmarks/runs/onsite_full.toml"
     p, calls = run_dry(tmp_path, APPLICATION=str(app), WIPE_CMD="true")
     assert p.returncode == 0 and "SMOKE DRY OK" in p.stdout, p.stdout[-2000:] + p.stderr[-2000:]
     said = next(c["said"] for c in calls if "said" in c)

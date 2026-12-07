@@ -23,7 +23,7 @@ from pathlib import Path
 
 METRIC = "vllm/onsite-demo-minutes"
 HERE = Path(__file__).resolve().parent
-ONSITE = HERE.parents[1] / "applications" / "onsite_full.toml"
+ONSITE = HERE.parents[1] / "benchmarks" / "runs" / "onsite_full.toml"
 
 
 def _reader():

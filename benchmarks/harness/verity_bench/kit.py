@@ -127,7 +127,7 @@ TRIAL, TRIAL_FILE = "VERITY_BENCH_TRIAL", "trial-measurements.json"
 TRIAL_LINE = "a trial run ({var}): its {n} measurements are in {path}, and none reaches a metric's line"
 #: what a metric's `needs` (`kit_report.NEEDS`) may list, each with the measurement's field that names it and its form
 NEEDED = {"parameter": "parameters", "calibration": "calibration"}
-NEEDS_FIX = {"parameter": "{NAME: {'value': V, 'from': 'applications/APP.toml'}} (the security parameter's value, from "
+NEEDS_FIX = {"parameter": "{NAME: {'value': V, 'from': 'benchmarks/runs/APP.toml'}} (the security parameter's value, from "
                           "the application it is read from)",
              "calibration": "[{'path': 'calibration/...', 'key': 'KEY'}] (each calibration number it uses, by its file "
                             "and the key read)"}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Does: serves ONE window of the vLLM adapter's statement (`verity_vllm.inputs.serves`: its model, revision, precision and window
-#   class), the input dataset at the timing APPLICATION names (default applications/remote.toml), through its door, through serve-openai with its rows-sha512 Commit, no scheme, and seals it, each
+#   class), the input dataset at the timing APPLICATION names (default benchmarks/runs/remote.toml), through its door, through serve-openai with its rows-sha512 Commit, no scheme, and seals it, each
 #   window's close planning its class circuit and leaving the card's part of its record (the acquired units' strings,
 #   made where they are committed, under the window's key: close_record.Record.handoff) and, with RECORD_IN_LEASE=1, the
 #   record too (RECORD=0: the plan alone); then, the lease released, on this host's processors: opens the sealed bundle
@@ -11,7 +11,7 @@
 # Needs: PY (default /workspace/venv312/bin/python, refused by name where it does not exist: pass the node's), gpu-lease (it leases one card for the serve alone, at most
 #   LEASE_MIN minutes, default 30), HF_HOME (default /workspace/hf) holding the model; CUDA_HOME (CUDA $TOOLKIT, default
 #   12.9, machine.py's; TOOLKIT=13.0 on the H200, as served_verdicts.sh takes there),
-#   CARD_SKU (machine.py sku), PYTHONPATH and VERITY_PROTOCOLS_CONFIG are set here. APPLICATION (applications/NAME.toml),
+#   CARD_SKU (machine.py sku), PYTHONPATH and VERITY_PROTOCOLS_CONFIG are set here. APPLICATION (benchmarks/runs/NAME.toml),
 #   read once, gives the dataset, the timing and the class `verity run` gives. WIPE_CMD, set only where the application
 #   lists the wipe, and refused without APPLICATION, wipes the leased card before serve-openai starts, its answer in the serve's pieces/wipe (unset: no wipe).
 # Writes: the serve's directory, the private directory (keys, salts) and every log under SR, outside the run's directory
@@ -23,7 +23,7 @@
 set -euo pipefail
 [ -z "${PEARLPLUS_TIE:-}" ] || [ "$PEARLPLUS_TIE" = 0 ] || { echo "h100_smoke.sh: PEARLPLUS_TIE is retired (the window commit takes no tie); unset it" >&2; exit 3; }
 [ -z "${CLASS:-}" ] || { echo "h100_smoke.sh: CLASS is retired (the class is the adapter's statement's, verity_vllm.inputs.serves); unset it" >&2; exit 3; }
-[ -z "${DATASET:-}" ] || { echo "h100_smoke.sh: DATASET is retired (the dataset is APPLICATION's, applications/NAME.toml); unset it" >&2; exit 3; }
+[ -z "${DATASET:-}" ] || { echo "h100_smoke.sh: DATASET is retired (the dataset is APPLICATION's, benchmarks/runs/NAME.toml); unset it" >&2; exit 3; }
 [ -z "${SCHEME:-}" ] || { echo "h100_smoke.sh: SCHEME is retired (the smoke serves with no scheme; Pearl+ is served_verdicts.sh's POUW=pearlplus); unset it" >&2; exit 3; }
 SELF=adapters/vllm/tools/served_run/h100_smoke.sh
 TREE=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd); cd "$TREE"
@@ -41,8 +41,8 @@ MNBT=${MNBT:-512} LAW=${LAW:-rate:1/3481648} WC_TIMEOUT=${WC_TIMEOUT:-90m} FIN_T
 RECORD_IN_LEASE=${RECORD_IN_LEASE:-0}
 export PYTHONPATH=$TREE:$TREE/library/datasets:$TREE/adapters/vllm:$TREE/adapters/torch:$TREE/tools/config:$TREE/verity/protocols/proof/flock/prover/python:$TREE/tools/research/src
 [ -z "${WIPE_CMD:-}" ] || [ -n "${APPLICATION:-}" ] || { echo "SMOKE REFUSED application: WIPE_CMD is set where an application" \
-  "lists the wipe, so name it: APPLICATION=applications/NAME.toml"; exit 3; }
-APPLICATION=${APPLICATION:-applications/remote.toml}
+  "lists the wipe, so name it: APPLICATION=benchmarks/runs/NAME.toml"; exit 3; }
+APPLICATION=${APPLICATION:-benchmarks/runs/remote.toml}
 # the window class (S,P,O: slots, prompt ids, outputs) the serve's arena is sized from, and the model, from the adapter's
 # statement; the dataset and its timing from APPLICATION, which the door reads through before the lease
 SAID_ERR=$(mktemp)

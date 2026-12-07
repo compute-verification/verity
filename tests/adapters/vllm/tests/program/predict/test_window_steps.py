@@ -43,7 +43,7 @@ def _serve_dir(tmp_path, monkeypatch, application):
     got = rec.make(plan, 0, compiled, low, units, served, SimpleNamespace(rc=binding.rc, com=None), handoff=Path(h["out"]))
     line = {"window": 0, "advice": "ef" * 64, "handoff": {"out": h["out"]}, "record": {"pending": "made after the lease"}}
     (d / "plans.jsonl").write_text(json.dumps(line) + "\n")
-    params = RUN.load(ROOT / "applications" / f"{application}.toml", RUN.registry())["workload"]["params"]
+    params = RUN.load(ROOT / "benchmarks" / "runs" / f"{application}.toml", RUN.registry())["workload"]["params"]
     checkpoint = {k: params[k] for k in ("model", "revision", "precision")}
     (d / "serve.json").write_text(json.dumps({"scheme": "rows-sha512", **checkpoint, **SERVED,
                                               "target": TargetProfile.default().to_json()}))
@@ -68,7 +68,7 @@ def _road(tmp_path, monkeypatch, application, d, law=None, **env):
     """``application``'s runner as `verity run`'s accounting and policy stages launch it on a node whose environment names
     the serve dir, the auditor's sampling design ``law`` where given: the accounting call's exit, both calls' lines in that
     order and its public record (``state/out``)."""
-    cfg = RUN.load(ROOT / "applications" / f"{application}.toml", RUN.registry())
+    cfg = RUN.load(ROOT / "benchmarks" / "runs" / f"{application}.toml", RUN.registry())
     if law is not None:
         cfg = {**cfg, "service": {**cfg["service"], "law": law}}
     for k, v in {"D": str(d), "PRED": str(tmp_path / "predicted"), "SERVE_ROOT": str(tmp_path), "WINDOW_CLASS": "2,4,2",

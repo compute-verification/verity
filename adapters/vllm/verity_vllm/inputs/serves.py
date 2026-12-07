@@ -114,7 +114,7 @@ def door(kind: str, records: Iterable[Any], s: Serves | None = None) -> list[dic
 
 
 def application(path: str) -> tuple[str, str]:
-    """The input dataset and timing an application (``applications/NAME.toml``) names in its ``[workload.params]``, once
+    """The input dataset and timing an application (``benchmarks/runs/NAME.toml``) names in its ``[workload.params]``, once
     `served` takes its model and window; refused (``application``) when it names no dataset and timing."""
     import tomllib
     try:

@@ -15,7 +15,7 @@ from verity_vllm.pipeline.advice_windows import CAP_BITS
 ROOT = Path(__file__).resolve().parents[5]
 INPUTS = str(ROOT / "adapters/vllm/tools/served_run/inputs.py")
 S = serves.SERVES
-DATASET = serves.application(str(ROOT / "applications/remote.toml"))[0]
+DATASET = serves.application(str(ROOT / "benchmarks/runs/remote.toml"))[0]
 BODY = {"model": S.model, "user": "u.0", "prompt": [128000] * S.prompt, "max_tokens": S.outputs, "temperature": 0.0,
         "stream": True, "ignore_eos": True}
 

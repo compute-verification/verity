@@ -43,7 +43,6 @@ order = [
     ["library/datasets"],
     ["adapters"],
     ["tools"],
-    ["applications"],
     ["benchmarks", "calibration"],
     [".", "tests"],
     ["infra"],
