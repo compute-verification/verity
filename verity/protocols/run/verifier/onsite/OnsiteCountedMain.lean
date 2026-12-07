@@ -5,4 +5,8 @@ public import CoreOnsite
 
 @[expose] public section
 
-def main (args : List String) : IO UInt32 := Core.Onsite.counted.main args
+/-- `onsite-counted`: `Core.Onsite.counted` on the core protocol command line, and after `spec` the same as a spec,
+`Core.Onsite.countedList`. -/
+def main : List String → IO UInt32
+  | "spec" :: rest => Core.Hosted.main [Core.Onsite.countedList] rest
+  | args => Core.Onsite.counted.main args

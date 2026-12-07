@@ -347,6 +347,16 @@ def countedTies : List Tie := ties ++ wipeNode :: wipeCount
 /-- Onsite with the wipe's count held to the network attester's count over the span between its two marks. -/
 def counted : BlobProtocol := tiedSameB COUNTED_ID tied countedTies countedComponents
 
+/-- **`counted` as a spec** (`Composition.list`): one run of each of its subprotocols' specs, on one statement, which
+states onsite's values and the node, the two marks' messages and the count once. -/
+def countedList : Hosted := Composition.list COUNTED_ID tied countedTies countedComponents
+
+#guard countedList.spec.id == counted.id && countedList.spec.parties == [.verifier, .prover]
+-- the count over the span and the wipe name the same five values
+#guard countedComponents.map (fun P => (readers tied countedTies P.toProtocol).map (·.1)) ==
+  [["node", "start mark", "start message", "end message", "egress"], [], ["record", "record", "window"], ["store"],
+    ["record", "window"], ["store"], ["record"], ["node", "start mark", "start message", "end message", "egress"]]
+
 #guard orderedB countedComponents
 #guard countedComponents.map (·.id) == ["verity/certifier/span/v0", "verity/certifier/v0", "verity/inference-only/v0",
   "verity/pous/p2/v4/run", "verity/pouw/pearl-plus/v1", "verity/remote-bandwidth/p2/v0", "verity/sampled-proofs/v1",

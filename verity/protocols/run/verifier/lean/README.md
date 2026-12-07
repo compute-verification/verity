@@ -30,9 +30,9 @@ list's statement (`Statement`) holds the record of `ss` (`RECORD`) and each tie'
 subprotocol's check publishes; each subprotocol's statement is built from it; and that subprotocol's last round
 (`entry`) accepts where its check accepts and publishes its outputs and its own case names the statement's values
 (`named`; a case that names another is a `STRAY`). The composition's commitment, the binding of the digests, is no
-message of the list: each subprotocol's commitment is the first message of its own run. `Core.Remote.V1.list` and
-`Core.Onsite.list` are the two, read off the `tied`, `ties` and `components` the protocols read, and `remote-v1 spec`
-and `onsite spec` host them (`ids`, `serve`). Onsite's counted composite has no list, and a list holds one run of
+message of the list: each subprotocol's commitment is the first message of its own run. `Core.Remote.V1.list`,
+`Core.Onsite.list` and `Core.Onsite.countedList` are the three, read off the `tied`, ties and components the protocols
+read, and `remote-v1 spec`, `onsite spec` and `onsite-counted spec` host them (`ids`, `serve`). A list holds one run of
 each subprotocol: no registration read once at its head, and no loop over a monitoring period's epochs.
 
 These are the only composites a verifier runs. `product IDS id | check | serve` (`verity/protocols/run/verifier/onsite/CoreComposites.lean`,

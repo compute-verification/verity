@@ -1,6 +1,6 @@
 """Remote and onsite as specs: after `spec`, each composite's executable hosts its list (`Core.Remote.V1.list`,
-`Core.Onsite.list`) under the composite's id, with the verifier and the prover as its parties. The list's rule and each
-refusal it adds are its package's `#guard`s (`CoreComposition/Guards.lean`)."""
+`Core.Onsite.list`, `Core.Onsite.countedList`) under the composite's id, with the verifier and the prover as its
+parties. The list's rule and each refusal it adds are its package's `#guard`s (`CoreComposition/Guards.lean`)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,8 @@ import pytest
 import verity_difftest as D
 
 ROOT = Path(__file__).resolve().parents[6]
-LISTS = {"verity/onsite/v1": ("verity/protocols/run/verifier/onsite", "onsite"),
+LISTS = {"verity/onsite/counted/v1": ("verity/protocols/run/verifier/onsite", "onsite-counted"),
+         "verity/onsite/v1": ("verity/protocols/run/verifier/onsite", "onsite"),
          "verity/remote/v1": ("verity/protocols/run/verifier/remote", "remote-v1")}
 
 
