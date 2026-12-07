@@ -150,30 +150,17 @@ def _encoded(point: R.Point, w: bytes, commitment: bytes, salt: bytes, workers: 
                         b"".join(mc.block_digest(b) for b in blocks), setup_case(q, commitment, salt, encoded))
 
 
-def programs(store: bytes, point: R.Point, *, workers: int = 1) -> dict[str, Callable[[bytes], bytes]]:
-    """The prover's device functions for the node's `store` at `point`. The setup's, before a run: `commit` gives the
-    commitment to `W`, and `setup` encodes `C*` under the salt it is handed and gives what setup publishes. The run's
-    spec's (`PousVerifier.RunSpec`), on the last setup: `block` gives the block of `C*` the index it is handed names,
-    and `evidence` gives the run's evidence around the session it is handed. A setup the verifier would refuse raises
-    `ValueError`."""
-    q = point.params
-    if len(store) > q.w_bytes:
-        raise ValueError(f"the store is {len(store)} bytes, past the point's payload of {q.w_bytes}")
-    w = bytes(store) + bytes(q.w_bytes - len(store))
-    commitment = setup.commit(q, w)
-    held: list[EncodedStore] = []
-
-    def set_up(salt: bytes) -> bytes:
-        held.append(_encoded(point, w, commitment, salt, workers))
-        return canonical_json_bytes(held[-1].published.to_json())
+def programs(held: EncodedStore) -> dict[str, Callable[[bytes], bytes]]:
+    """The prover's device functions in the run's spec (`PousVerifier.RunSpec`), on the store `held` a setup before the
+    run left: `block` gives the block of `C*` the index it is handed names; `evidence` gives the run's evidence, that
+    setup's among it, around the session it is handed."""
+    setup_of = held.setup_case
 
     def evidence(session: bytes) -> bytes:
-        setup_of = held[-1].setup_case
-        return canonical_json_bytes({"digests": held[-1].digests.hex(), "session": json.loads(session),
+        return canonical_json_bytes({"digests": held.digests.hex(), "session": json.loads(session),
                                      "setup": {"commitment": setup_of["commitment"], "evidence": setup_of["evidence"]}})
 
-    return {"commit": lambda _: commitment, "setup": set_up, "evidence": evidence,
-            "block": lambda index: held[-1].blocks[int.from_bytes(index, "big")]}
+    return {"block": lambda index: held.blocks[int.from_bytes(index, "big")], "evidence": evidence}
 
 
 def audit(node: str, held: EncodedStore, coins: bytes, *, signer: mc.Signer | None = None, log: mc.SessionLog | None = None,
