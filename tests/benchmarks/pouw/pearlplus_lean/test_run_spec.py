@@ -36,7 +36,7 @@ PROTOCOL = "verity/pouw/pearl-plus/v1"
 H100 = "pearl-c-h100-v1-h3"
 #: the served size, the smallest whose work the check credits
 SIZE = {"tile": (64, 64), "k": 1024, "k_min": 1024}
-PASS_INDEX, EPOCH, DRAWS = 0, 0, 3
+PASS_INDEX, EPOCH, SAMPLES = 0, 0, 3
 pytestmark = [pytest.mark.slow, pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")]
 
 
@@ -122,20 +122,21 @@ def statement(tmp: Path) -> dict:
     `profileJson`), from the Python verdict's credit on a seeded salt session's pass and a seeded sample session's
     coin: every sample lands on a credited tile, and none over its inert-work bound."""
     path = T.proved_pass(tmp, H100, live=PASS_INDEX, **SIZE)[0]
-    r = T.VR.verify_passes([path], DRAWS, 1, "test", T.VR.epoch_coins(path.parent / "coins.json"), None,
+    r = T.VR.verify_passes([path], SAMPLES, 1, "test", T.VR.epoch_coins(path.parent / "coins.json"), None,
                            window=T.PWR.record([json.loads(path.read_text())]), record=tmp / "coin.json",
                            draw=T.challenger_sample())
     assert r["answer"]["verdict"] == "accept", r["line"]
     work, profile = r["answer"]["public"]["work"], r["answer"]["profile"]
     assert work["over_cap_draws"] == 0
     public = {k: work[k] for k in ("checked_macs", "credited", "credited_tiles", "epsilon", "rho")}
-    return {"profile": {"draws": DRAWS, "drawn": DRAWS, "passes": 1}, "public": {**public, "delta": profile["delta"]}}
+    return {"profile": {"draws": SAMPLES, "drawn": SAMPLES, "passes": 1},
+            "public": {**public, "delta": profile["delta"]}}
 
 
 def test_one_honest_run_is_accepted(tmp_path) -> None:
     spec = loop.Hosted.of((str(D.build(PACKAGE, "pouw-pearlplus")), "spec"), PROTOCOL)
     assert spec.parties == ("prover", "verifier")
-    params = {"draws": DRAWS, "epoch": EPOCH, "pass_index": PASS_INDEX}
+    params = {"samples": SAMPLES, "epoch": EPOCH, "pass_index": PASS_INDEX}
     config = {"protocol": spec.id, "params": {"params": params, "statement": statement(tmp_path / "before")},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     device = Device(tmp_path / "run")
