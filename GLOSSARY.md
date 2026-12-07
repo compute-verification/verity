@@ -102,7 +102,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Pairs within reach** (training): π(S) = Σ_m |S ∩ W_m|·|S ∩ X_m|, the weight–activation pairs of one matmul in S, and Π_θ(k) the most of them k wires can cut off from the inputs outside θ. Code: `Slowdown.Cut.Work.pi`.
 - **Parameter**, **public parameter**: a value a protocol's behaviour depends on and does not fix: a sampling rate, a period's length, a size class, the hardware. A protocol holds none: a configuration sets them, `build` reads them, and calibration chooses them.
 - **Partition**: a division of a program's computed gates into proof blocks, given as a named query a verifier evaluates (`Q_call`, `Q_word`). Code: `verity.circuits.partition_object`.
-- **Party**, **subparty**: the prover (the developer's), the verifier and the attesters (the auditor's); a subparty is a part of one, split off above the spec. Code: `Core.Party`.
+- **Party**, **subparty**: the prover (the developer's), the verifier and the attesters (the auditor's); a subparty is a part of one, split off above the spec: the party in some of the spec's runs, on a device of its own. Code: `Core.Party`, `Core.Subparties`.
 - **Pass** (landing): a part of `verity check`, reused while its declared inputs are unchanged; a verdict is a review's.
 - **Period**: a span of time; from the longest, a monitoring period, an attestation period, an epoch and a tick.
 - **Phase**: a protocol's three steps: commit; challenge, where the challenger sends live challenges; and response, where the prover sends openings and proofs.

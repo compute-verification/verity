@@ -20,6 +20,12 @@ from one run to the next.
 
 A party finishes with the run's bit where it is the verifier (refused ``rejected`` for 0), refused ``abort`` where the
 loop aborts or a party whose message it waits for has left the run, and with nothing where the run is over for it.
+
+A party may run as its subparties (`Hosted.subparties`, Lean's `Core.Subparties`): each a role of its own, with its
+own clock, coins, functions and given bytes, that makes the party's moves in the runs it names. The party's first
+subparty has the party's name and makes the rest. The executable says which subparty of a receiver a message goes to
+and which of the party's others hold a message, and a subparty tells those of it (`Share`), with its own clock's
+reading. A subparty that is refused tells the party's others (`Left`), which finish refused by the same name.
 """
 
 from __future__ import annotations
@@ -27,12 +33,12 @@ from __future__ import annotations
 import json
 import tempfile
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from verity import lean_process
-from verity.channel import Body, Int, Message, Schema, Str
+from verity.channel import Body, Int, List, Message, Schema, Str
 from verity.party import Action, Finish, Identity, LogEntry, Received, Send, Timer
 from verity.protocol import Channel, Manifest, ProtocolDef, Role
 
@@ -51,13 +57,20 @@ class NoAnswer(RuntimeError):
 @dataclass(frozen=True)
 class Hosted:
     """A spec that the executable `command` hosts: its id and its parties. `max_body` bounds a message, and
-    `latency_ms` is each channel's latency in a simulated run."""
+    `latency_ms` is each channel's latency in a simulated run. `subparties` are, under a party's name, its
+    subparties after the first, by name: the runs each is the party in, a run a place in each order from the
+    outermost, or None for every place."""
 
     command: tuple[str, ...]
     id: str
     parties: tuple[str, ...]
     max_body: int = 1 << 26
     latency_ms: int | None = 1
+    subparties: Mapping[str, Mapping[str, Sequence[Sequence[int | None]]]] = field(default_factory=dict)
+
+    def roles(self) -> dict[str, tuple[str, int]]:
+        """Each role's party and which of the party's subparties it is: the first has the party's name."""
+        return {name: (p, k) for p in self.parties for k, name in enumerate((p, *self.subparties.get(p, {})))}
 
     @staticmethod
     def of(command: tuple[str, ...], id: str, **kw: Any) -> Hosted:
@@ -105,10 +118,12 @@ class _Opened:
         (path := Path(self.files.name) / "bytes").write_bytes(data)
         return {"file": str(path)}
 
-    def hold(self, entry: Mapping[str, Any], data: bytes) -> None:
-        """Add the message `entry`, whose bytes are `data`, to what the party holds."""
+    def hold(self, entry: Mapping[str, Any], data: bytes) -> list[int]:
+        """Add the message `entry`, whose bytes are `data`, to what the subparty holds. The answer is the party's
+        other subparties that hold it too."""
         carried = self._carried("bytes", data)
-        self.ask("hold", **({"entry": {**entry, **carried}} if "bytes" in carried else {"entry": entry, **carried}))
+        return self.ask("hold", **({"entry": {**entry, **carried}} if "bytes" in carried
+                                   else {"entry": entry, **carried}))["share"]
 
     def close(self) -> None:
         self.child.close()
@@ -134,12 +149,16 @@ def frame(blobs: Sequence[bytes]) -> bytes:
 
 
 def manifest(spec: Hosted) -> Manifest:
-    roles = tuple(Role(p, "developer" if p == PROVER else "auditor", needs=("clock", "coins")) for p in spec.parties)
-    channels = tuple(Channel(a, b, ("Round",), latency_ms=spec.latency_ms)
-                     for a in spec.parties for b in spec.parties if a != b)
-    round_ = Schema("Round", 1, "private", {"run": Str(256, r"(\d+(\.\d+)*)?"), "place": Int()},
-                    Body(max=spec.max_body))
-    return Manifest(spec.id, 1, "verity.runtime.loop:PARAMS", roles, channels, (round_,))
+    of = {r: p for r, (p, _) in spec.roles().items()}
+    roles = tuple(Role(r, "developer" if p == PROVER else "auditor", needs=("clock", "coins")) for r, p in of.items())
+    channels = tuple(Channel(a, b, ("Share", "Left") if of[a] == of[b] else ("Round",), latency_ms=spec.latency_ms)
+                     for a in of for b in of if a != b)
+    at = {"run": Str(256, r"(\d+(\.\d+)*)?"), "place": Int()}
+    round_ = Schema("Round", 1, "private", at, Body(max=spec.max_body))
+    share = Schema("Share", 1, "private", {**at, "sender": Str(64), "receivers": List(Str(64)), "time": Int()},
+                   Body(max=spec.max_body))
+    left = Schema("Left", 1, "structure", {"refused": Str(64)})
+    return Manifest(spec.id, 1, "verity.runtime.loop:PARAMS", roles, channels, (round_, share, left))
 
 
 PARAMS = {"params": None, "statement": None}
@@ -147,7 +166,7 @@ PARAMS = {"params": None, "statement": None}
 
 
 def protocol(spec: Hosted) -> ProtocolDef:
-    return ProtocolDef(manifest(spec), {p: (lambda p=p: LoopParty(spec, p)) for p in spec.parties})
+    return ProtocolDef(manifest(spec), {r: (lambda r=r: LoopParty(spec, r)) for r in spec.roles()})
 
 
 class _Kept:
@@ -167,8 +186,16 @@ class _Kept:
 
 
 class LoopParty:
-    def __init__(self, spec: Hosted, party: str) -> None:
-        self.spec, self.party = spec, party
+    """The role `role` of `spec`: a party, or one of its subparties."""
+
+    def __init__(self, spec: Hosted, role: str) -> None:
+        self.spec, self.role = spec, role
+        roles = spec.roles()
+        self.party, self.subparty = roles[role]
+        #: each role's party, and the role of each subparty of each party
+        self.of = {r: p for r, (p, _) in roles.items()}
+        self.roles = {at: r for r, at in roles.items()}
+        self.others = [r for r, p in self.of.items() if p == self.party and r != role]
 
     def start(self, params: Mapping[str, Any], identity: Identity) -> list[Action]:
         self.params, self.statement = params.get("params"), params.get("statement")
@@ -177,7 +204,8 @@ class LoopParty:
         self.programs: Mapping[str, Mapping[str, Any]] = machine.get("programs", {})
         self.kept = _Kept(identity.state, machine.get("kept"))
         self.opened = _Opened(self.spec, self.given, params=self.params, statement=self.statement, party=self.party,
-                                kept=self.kept.held)
+                                kept=self.kept.held, subparty=self.subparty,
+                                subparties={p: list(named.values()) for p, named in self.spec.subparties.items()})
         self.now = 0
         self.coins: bytes | None = None
         self.flipping = False
@@ -195,10 +223,13 @@ class LoopParty:
 
     def on(self, r: Received) -> Iterator[Action]:
         """The party's actions on `r`, each given when it is ready. The process that holds its part ends, and its exit
-        is checked, before the party finishes."""
+        is checked, before the party finishes. A subparty that is refused tells the party's others first."""
         for a in self._on(r):
             if isinstance(a, Finish):
                 self.opened.close()
+                if a.refused is not None:
+                    for other in self.others:
+                        yield Send(other, Message("Left", {"refused": a.refused}))
             yield a
 
     def _on(self, r: Received) -> Iterator[Action]:
@@ -209,6 +240,9 @@ class LoopParty:
         if m.type == "Closed":
             self.left.add(r.channel)
             yield from self._moves()
+            return
+        if m.type == "Left":
+            yield Finish({"subparty": r.channel}, m.fields["refused"])
             return
         if m.type in ("ClockReading", "ClockTimer"):
             self.now = max(self.now, m.fields["ns"])
@@ -223,17 +257,31 @@ class LoopParty:
             yield from self._moves()
             return
         run = [int(n) for n in m.fields["run"].split(".")] if m.fields["run"] else []
-        self.opened.hold({"run": run, "place": m.fields["place"], "sender": r.channel, "receivers": [self.party],
-                          "time": self.now if r.at is None else r.at}, m.body)
+        if m.type == "Share":
+            self.opened.hold({"run": run, **{k: m.fields[k] for k in ("place", "sender", "receivers", "time")}}, m.body)
+            yield from self._moves()
+            return
+        yield from self._hold({"run": run, "place": m.fields["place"], "sender": self.of[r.channel],
+                               "receivers": [self.party], "time": self.now if r.at is None else r.at}, m.body)
         if r.at is None:
             yield self._read()
             return
         self.now = max(self.now, r.at)
         yield from self._moves()
 
-    def _hold(self, move: Mapping[str, Any], receivers: list[str], data: bytes) -> None:
-        self.opened.hold({"run": move["run"], "place": move["place"], "sender": self.party, "receivers": receivers,
-                          "time": self.now}, data)
+    def _hold(self, entry: Mapping[str, Any], data: bytes) -> list[Action]:
+        """Hold a message the subparty sent or received, and tell the party's others that hold it of it."""
+        head = {**entry, "run": ".".join(map(str, entry["run"]))}
+        return [Send(self.roles[self.party, k], Message("Share", head, data)) for k in self.opened.hold(entry, data)]
+
+    def _made(self, move: Mapping[str, Any], receivers: list[str], data: bytes) -> list[Action]:
+        return self._hold({"run": move["run"], "place": move["place"], "sender": self.party, "receivers": receivers,
+                           "time": self.now}, data)
+
+    def _gone(self, party: str) -> bool:
+        """Every other role of `party` has left the run."""
+        roles = [r for r, p in self.of.items() if p == party and r != self.role]
+        return bool(roles) and self.left.issuperset(roles)
 
     def _sent(self) -> Iterator[Action]:
         """The message that waited for the clock, sent at the reading."""
@@ -243,8 +291,8 @@ class LoopParty:
         self.coins = None
         head = {"run": ".".join(map(str, move["run"])), "place": move["place"]}
         for to in move["receivers"]:
-            yield Send(to, Message("Round", head, data))
-        self._hold(move, move["receivers"], data)
+            yield Send(self.roles[to, move["to"][to]], Message("Round", head, data))
+        yield from self._made(move, move["receivers"], data)
         if move["kept"]:
             self.kept.put(move["spec"], data)
             self.opened.ask("keep", id=move["spec"], bytes=data.hex())
@@ -265,7 +313,7 @@ class LoopParty:
                 out.append(self._read())
                 self.sending = (move, data, self.asked)
             elif kind == "output":
-                self._hold(move, [], b"\x01" if move["bit"] else b"\x00")
+                out.extend(self._made(move, [], b"\x01" if move["bit"] else b"\x00"))
                 verdict = {"run": move["run"], "bit": move["bit"], "reason": move["reason"]}
                 out.append(LogEntry(verdict, "output"))
                 if not move["run"]:
@@ -281,7 +329,7 @@ class LoopParty:
                     out.append(Send("coins", Message("CoinsDraw", {"n": move["bytes"]})))
                 return out
             elif kind == "wait":
-                if left := sorted(self.left.intersection(move["senders"])):
+                if left := sorted(filter(self._gone, move["senders"])):
                     return [*out, Finish({"left": left}, "abort")]
                 if move["wake"] is not None and move["wake"] != self.alarm:
                     self.alarm = move["wake"]

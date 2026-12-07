@@ -538,6 +538,78 @@ def windowHeld (count : Nat) : Log :=
 #guard waits (build windowed WINDOW MEMORY () .empty (windowHeld 4) { now := 17 }) == some (some 17)
 #guard sends (build windowed WINDOW MEMORY () .empty (windowHeld 4) { now := 18 }) == some ([], 4, ACCEPT)
 
+/-! A party as its subparties (`CoreProtocol.Subparties`). Run together, they send what the party sends. -/
+
+/-- The honest run of `S`, where party `p` is its subparties `parts` run together. -/
+def subpartiesRun (S : Spec) (pp : S.Params) (x : S.Statement) (given : (p : Party) → p.Reads S.Input) (p : Party)
+    (parts : Subparties) (device : Party → Nat → Device) (fuel : Nat) : Run :=
+  interaction S.parties
+    (fun q => if q == p then parts.together fun k => subparty S pp q x (given q) parts k
+      else build S pp q x (given q))
+    device fuel
+
+/-- A run's messages, in order: each one's run, place, sender and bytes. -/
+def messages (r : Run) : List (Path × Nat × Party × ByteArray) :=
+  r.log.toList.map fun e => (e.run, e.place, e.sender, e.bytes)
+
+/-- The party in every run that `sampled` imports. -/
+def PROOFS : Subparties := [[[none]]]
+
+/-- The party in the first entry of `three`, and the party in the third. -/
+def ENTRIES : Subparties := [[[some 0]], [[some 2]]]
+
+/-- The party in the third entry's second run, and the party in the rest of the third entry. -/
+def NESTED : Subparties := [[[some 2, some 1]], [[some 2]]]
+
+/-- What the prover in `sampledEcho`'s runs is shared of the run itself: the trace and the random string. -/
+def sampledHeld : Log := #[entry 0 .prover trace, entry 1 .verifier ⟨#[0, 1, 0, 2]⟩]
+
+def threeIn (p : Party) (parts : Subparties) : Run :=
+  subpartiesRun three ((), pp, (), ()) (v, digests, [v, v, v], ()) (Party.given (v, store, fun _ => v, ())) p parts
+    counting 128
+
+#guard Runs.has [none, some 1] [4, 1] && !Runs.has [none, some 1] [4] && !Runs.has [none] [4, 1]
+#guard Runs.over [none] [4, 1] && Runs.over [] [4] && !Runs.over [some 2] [] && Runs.under [some 2, none] [2]
+#guard [PROOFS.owner [], PROOFS.owner [3], PROOFS.owner [3, 0]] == [0, 1, 1]
+-- a run is the subparty's that names the innermost run that holds it, and the earlier one's where two name the same
+#guard Subparties.owner [[[some 2]], [[some 2, none]], [[none]]] [2, 0, 5] == 2
+#guard Subparties.owner [[[some 2]], [[some 2, none]], [[none]]] [2] == 1
+#guard Subparties.owner [[[some 2]], [[some 2, none]], [[none]]] [1, 0] == 3
+#guard ENTRIES.shares 0 [0] == [1] && ENTRIES.shares 1 [0] == [0] && ENTRIES.shares 0 [1] == []
+-- a subparty holds the rounds of the runs its own are inside, which the first one shares with it
+#guard ENTRIES.shares 0 [] == [1, 2] && PROOFS.shares 1 [2] == [0]
+#guard messages (subpartiesRun sampledEcho sampling () (Party.given trace) .prover PROOFS rising 64)
+  == messages (sampledRun trace)
+#guard messages (subpartiesRun sampledEcho sampling () (Party.given trace) .verifier PROOFS rising 64)
+  == messages (sampledRun trace)
+#guard (subpartiesRun sampledEcho sampling () (Party.given trace) .verifier PROOFS rising 64).bit
+#guard messages (threeIn .prover ENTRIES) == messages (threeRun store)
+#guard messages (threeIn .verifier ENTRIES) == messages (threeRun store)
+#guard messages (threeIn MEMORY [[[some 1]]]) == messages (threeRun store)
+#guard messages (threeIn .verifier NESTED) == messages (threeRun store) && (threeIn .verifier NESTED).bit
+-- the first subparty alone makes no move in another's runs, so the run stops
+#guard refusals (interaction sampledEcho.parties
+    (fun q => if q == .prover then subparty sampledEcho sampling q () (Party.given trace q) PROOFS 0
+      else build sampledEcho sampling q () (Party.given trace q)) rising 64) == [([], .verifier, STOPPED)]
+-- the prover in the runs waits for the run's two rounds, and then sends in its first run
+#guard senders (subparty sampledEcho sampling .prover () trace PROOFS 1 #[] {}) == [.prover]
+#guard senders (subparty sampledEcho sampling .prover () trace PROOFS 1 (sampledHeld.extract 0 1) {}) == [.prover]
+#guard sends (subparty sampledEcho sampling .prover () trace PROOFS 1 sampledHeld {}) == some ([2], 0, ⟨#[3, 4]⟩)
+#guard sends (build sampledEcho sampling .prover () trace sampledHeld {}) == some ([2], 0, ⟨#[3, 4]⟩)
+-- the first subparty waits for the one in the runs, and for no other party
+#guard senders (subparty sampledEcho sampling .prover () trace PROOFS 0 sampledHeld {}) == [.prover]
+-- the fresh bytes of a message are flipped by the subparty that sends it
+#guard flips (subparty sampledEcho sampling .verifier () () PROOFS 1
+    (sampledHeld.push (entry 0 .prover ⟨#[3, 4]⟩ [2])) {}) == some 2
+#guard senders (subparty sampledEcho sampling .verifier () () PROOFS 0
+    (sampledHeld.push (entry 0 .prover ⟨#[3, 4]⟩ [2])) {}) == [.verifier]
+-- a subparty is over once the order is past its runs
+#guard (subparty three ((), pp, (), ()) .prover (v, digests, [v, v, v], ()) (v, store, fun _ => v, ()) ENTRIES 1
+    (ENTRIES.held 1 ((threeRun store).log.of .prover)) {}) matches .done none
+-- the verifier's first subparty reads the bit of another's run from what that one shares, and computes none
+#guard senders (subparty three ((), pp, (), ()) .verifier (v, digests, [v, v, v], ()) () [[[some 0]]] 0
+    (((threeRun store).log.of .verifier).filter fun e => !(e.run == [0] && e.place == 3)) {}) == [.verifier]
+
 /-! The toys with their texts, which `core-spec-example` hosts. -/
 
 def hex (j : Json) : V ByteArray := do Flock.unhex (← Flock.J.asStr j "hex")
@@ -606,22 +678,22 @@ def asked (lines : List String) : List String := askedWith (lines.map (·, none)
 #guard asked ["{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"prover\",\"given\":\"0102\"}",
     "{\"ask\":\"next\",\"now\":0}"]
   == ["{\"open\":true}",
-    "{\"bytes\":\"0102\",\"kept\":false,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/echo\"}"]
+    "{\"bytes\":\"0102\",\"kept\":false,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/echo\",\"to\":{\"verifier\":0}}"]
 #guard asked ["{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"verifier\"}",
     "{\"ask\":\"next\",\"now\":0}",
     "{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"0102\",\"time\":3}}",
     "{\"ask\":\"next\",\"now\":3}"]
-  == ["{\"open\":true}", "{\"move\":\"wait\",\"senders\":[\"prover\"],\"wake\":null}", "{\"held\":1}",
+  == ["{\"open\":true}", "{\"move\":\"wait\",\"senders\":[\"prover\"],\"wake\":null}", "{\"held\":1,\"share\":[]}",
     "{\"bytes\":2,\"move\":\"flip\"}"]
 -- a request that names a file takes the file's bytes for the hex: what `open` gives the party, and the message `hold` adds
 #guard askedWith [("{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"prover\",\"file\":\"f\"}", some ⟨#[1, 2]⟩),
     ("{\"ask\":\"next\",\"now\":0}", none)]
   == ["{\"open\":true}",
-    "{\"bytes\":\"0102\",\"kept\":false,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/echo\"}"]
+    "{\"bytes\":\"0102\",\"kept\":false,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/echo\",\"to\":{\"verifier\":0}}"]
 #guard askedWith [("{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"verifier\"}", none),
     ("{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"time\":3},\"file\":\"f\"}", some ⟨#[1, 2]⟩),
     ("{\"ask\":\"next\",\"now\":3}", none)]
-  == ["{\"open\":true}", "{\"held\":1}", "{\"bytes\":2,\"move\":\"flip\"}"]
+  == ["{\"open\":true}", "{\"held\":1,\"share\":[]}", "{\"bytes\":2,\"move\":\"flip\"}"]
 #guard Hosted.fileOf (Flock.JsonParse.parse "{\"ask\":\"hold\",\"file\":\"/tmp/f\"}") == some "/tmp/f"
 #guard (Hosted.fileOf (Flock.JsonParse.parse "{\"ask\":\"hold\"}")).isNone
 #guard asked ["{\"ask\":\"next\",\"now\":0}", "{\"ask\":\"open\",\"spec\":\"example/none\"}"]

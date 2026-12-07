@@ -4,10 +4,11 @@ under the same coins; another placement sends the same messages; a party keeps w
 next; a message past its deadline is the receiver's abort, counted from the sender's reading of its clock after it
 computed the message before; a message with an earliest time is sent past it, counted from the message it names; and
 the process that holds a party's part in a run is refused as a Lean process started
-for one request is."""
+for one request is; and a party run as its subparties sends the messages the party sends, and is refused as one."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import shutil
 import sys
@@ -181,6 +182,61 @@ def test_a_message_with_an_earliest_time_is_sent_past_it_counted_from_the_messag
         assert kinds(party.on(reading(closes + 2))) == [("verifier", "Round"), ("finish", None)]
     finally:
         party.opened.close()
+
+
+#: the prover in every run that the spec imports
+PROOFS = {"prover": {"proofs": [[None]]}}
+#: the prover in the list's first entry and in its third, the verifier in the third and in that one's second run, and
+#: the attester in the second
+ENTRIES = {"prover": {"first": [[0]], "third": [[2]]}, "verifier": {"member": [[2, 1]], "family": [[2]]},
+           L.MEMORY: {"audit": [[1]]}}
+
+
+def in_subparties(spec: loop.Hosted, conf=None, **kw):
+    """One run of `spec`, each subparty given what its party is."""
+    roles = spec.roles()
+    conf = {**(conf or L.config(spec.id)), "party": [{"name": r, "machine": "local"} for r in roles]}
+    return run(conf, tuple(roles), "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=SEED,
+               authenticate=False, capabilities={r: L.capabilities(p, spec.id) for r, (p, _) in roles.items()}, **kw)
+
+
+def sent(spec: loop.Hosted, role: str, t: PartyLog) -> list[tuple[str, int, str, str, str]]:
+    """The rounds' messages the role `role` sent: each one's run, place, sender, receiver and bytes, by party."""
+    registry, of = loop.manifest(spec).registry, spec.roles()
+    out = [(of[e.channel][0], decode(registry, e.data)) for e in t if e.dir == "out" and e.channel in of]
+    return sorted((m.fields["run"], m.fields["place"], of[role][0], to, m.body.hex()) for to, m in out
+                  if m.type == "Round")
+
+
+@pytest.mark.parametrize(("id", "subparties", "runs"), [
+    (L.SAMPLED, PROOFS, {"prover": {""}, "proofs": {"2", "3"}, "verifier": {"", "2", "3"}}),
+    (L.THREE, ENTRIES, {"prover": {"1"}, "first": {"0"}, "third": {"2.0", "2.1", "2.2"}, "verifier": {"0"},
+                        "member": {"2.1"}, "family": {"2.0", "2.2"}, L.MEMORY: set(), "audit": {"1"}})])
+def test_a_party_s_subparties_send_the_messages_of_the_party(id, subparties, runs):
+    """Each subparty flips its own coins, and the model's party flips the same. `runs` are the runs each sends in."""
+    spec = dataclasses.replace(L.spec(id), subparties=subparties)
+    r = in_subparties(spec, sources={role: {"coins": Sevens(b"")} for role in spec.roles()})
+    assert r.status == "completed", r.outcomes
+    assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
+    pp, x, machines = L.RUNS[id]
+    model = spec.ask("honest", params=pp, statement=x, given=machines["prover"]["given"].hex(), coins=7, fuel=256)
+    want = sorted((".".join(map(str, e["run"])), e["place"], e["sender"], to, e["bytes"])
+                  for e in model["log"] for to in e["receivers"])
+    by_role = {role: sent(spec, role, r.transcripts[role]) for role in spec.roles()}
+    assert sorted(m for ms in by_role.values() for m in ms) == want
+    assert {role: {m[0] for m in ms} for role, ms in by_role.items()} == runs
+
+
+def test_a_subparty_that_is_refused_takes_the_party_s_others_with_it():
+    """The attester in the audit aborts on the late answer, as the attester in one piece does. Its first subparty
+    finishes refused the same way, and the prover and the verifier see that the attester has left."""
+    conf = L.config(L.THREE, params=[None, {**L.AUDIT, "deadline": 1_000_000}, None])
+    r = in_subparties(dataclasses.replace(L.spec(L.THREE), subparties={L.MEMORY: {"audit": [[1]]}}), conf)
+    assert r.outcomes["audit"] == {"outcome": {"run": [1], "place": 1, "reason": "message 1: it is past its deadline"},
+                                   "refused": "abort"}
+    assert r.outcomes[L.MEMORY] == {"outcome": {"subparty": "audit"}, "refused": "abort"}
+    left = {"outcome": {"left": [L.MEMORY]}, "refused": "abort"}
+    assert r.outcomes["prover"] == left and r.outcomes["verifier"] == left
 
 
 EXAMPLE = "verity/example/v0"

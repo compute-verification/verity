@@ -168,7 +168,7 @@ port, are what makes a verifier proven. All protocols share one Lake package for
 `CoreProtocol/Example.lean` is a toy protocol whose `#guard`s pin every path of `answer` and `case`, and the decoders'
 round trips and refusals; `core-protocol-example` runs it.
 
-## A spec, and the one loop every party runs (`CoreProtocol/Spec.lean`, `Build.lean`, `Host.lean`)
+## A spec, and the one loop every party runs (`CoreProtocol/Spec.lean`, `Build.lean`, `Subparties.lean`, `Host.lean`)
 
 A spec (`Core.Spec`) is one run of a protocol: its parties and its rounds in order (`Core.Order`). A round is one
 message (`Core.Message`): its sender, its receivers, its size, the coins it takes, its times, and the function of
@@ -214,6 +214,22 @@ the honest run. `verity.runtime.loop` is the party that asks it.
 
 A message's `size` is its length, or, where it is not `exact`, the most it may be: its length is then its sender's to
 choose.
+
+**A party as its subparties (`CoreProtocol/Subparties.lean`).** A layer over `build`: no spec names a subparty, and no
+run's value reads one. A party's subparties (`Core.Subparties`) are devices that each run the party in some of the
+spec's runs: the first in the run itself, and each other in the runs it names by where they are (`Core.Runs`: in each
+order from the outermost, a place or every place) and in the runs inside them. A run is the one's that names the
+innermost run holding it. `subparty S pp p x given parts k` is subparty `k`'s algorithm (`Order.subparty`). In a run of
+its own it is the loop: the same step at a round (`Message.step`) and the same last move (`lastMove`). In any other run
+it makes no move: it reads a round from the message that the subparty making the party's moves there shares with it,
+and waits for that subparty until then. A subparty holds the messages of its own runs, of the runs around them and of
+the runs inside them, and the first holds every one (`Subparties.holds`). A shared message keeps the timestamp of the
+subparty that sent or received it, so a deadline that counts from a message of another subparty's run counts on that
+one's clock. With no other subparty the first is `build` (`subparty_build`), and run together a party's subparties
+send what the party sends (`Subparties.together`, `#guard`s on the toys). `open` takes each party's subparties
+(`subparties`) and which of them the process holds (`subparty`); a `send` then says which subparty of each receiver
+makes its moves in the message's run (`to`), and `hold` answers with the party's others that hold the message
+(`share`).
 
 `CoreProtocol/SpecExample.lean` holds toy specs whose `#guard`s pin each rule above, and `core-spec-example` hosts them.
 
