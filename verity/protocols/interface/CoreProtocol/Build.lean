@@ -49,8 +49,8 @@ def message (log : Log) (place : Nat) : Option Entry := log.find? fun e => e.run
 
 /-- The log without `message place`. -/
 def without (log : Log) (place : Nat) : Log :=
-  match log.findIdx? fun e => e.run.isEmpty && e.place == place with
-  | some i => log.extract 0 i ++ log.extract (i + 1) log.size
+  match log.findFinIdx? fun e => e.run.isEmpty && e.place == place with
+  | some i => log.eraseIdx i
   | none => log
 
 end Log

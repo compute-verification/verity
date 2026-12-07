@@ -74,7 +74,7 @@ namespace Held
 def bytes (held : Held) (i : Nat) : ByteArray := (held[i]?.join.map (·.bytes)).getD .empty
 
 /-- The party's last timestamp in the run. -/
-def last (held : Held) : Option Nat := held.foldl (fun t e => (e.map (·.time)).or t) none
+def last (held : Held) : Option Nat := held.findSomeRev? fun e => e.map (·.time)
 
 /-- The party's timestamp that a message's times count from: of the entry at `since`, or its last. -/
 def base (held : Held) : (since : Option Nat) → Option Nat
