@@ -1291,4 +1291,48 @@ theorem pick_junk (hpk : (plan specs pp x k device P σL).kind = .junk) :
 
 end KPicks
 
+section Replay
+
+/-- What the prover's device stores after the entry's message `e` where the prover against entry `k`'s plan is `p`. -/
+def keptOf (p : Plan) (e : Entry) (kept : List (Party × String × ByteArray)) : List (Party × String × ByteArray) :=
+  match p.kind, p.turn.move with
+  | .forward, .send _ _ _ _ spec _ true => if e.sender = .prover then (.prover, spec, e.bytes) :: kept else kept
+  | _, _ => kept
+
+/-- The entry the list's log gets for the entry's message `e`: `e` inside entry `k` where the prover holds it, and
+else a message of entry `k`'s verifier to no one at `e`'s time. -/
+def entryOf (k : Nat) (e : Entry) : Entry :=
+  if e.sender = .prover ∨ Party.prover ∈ e.receivers then { e with run := k :: e.run } else ⟨[k], 0, .verifier, [], .empty, e.time⟩
+
+/-- **The list's run the prover against entry `k` rebuilds** where the entry's run pushed `e`. -/
+theorem entryStep_push (device : Party → Nat → Device) (k : Nat) (τ σS : State) (p : Plan) (RS : Run) (e : Entry)
+    (arr : Nat → Party → Nat) (seen : List Seen) (coins : ByteArray)
+    (hRS : RS.log = σS.run.log.push e) (hw : RS.waits = σS.run.waits) (he : e.time = σS.run.log.size + σS.run.waits) :
+    let R := entryStep k τ p (seenAt device σS) (seenAt device ⟨RS, arr, seen, coins⟩)
+    R.log = τ.run.log.push (entryOf k e) ∧ R.waits = τ.run.waits ∧ R.kept = keptOf p e τ.run.kept := by
+  intro R
+  have hheld : (seenAt device ⟨RS, arr, seen, coins⟩).held =
+      if e.sender == .prover || e.receivers.contains .prover then
+        (seenAt device σS).held.push { e with time := (device .prover e.time).now }
+      else (seenAt device σS).held := by
+    simp only [seenAt, interaction.holds, Log.of, hRS, Array.filter_push]
+    split <;> simp
+  have ht : (seenAt device σS).messages + (seenAt device σS).waits = e.time := by simp [seenAt, he]
+  by_cases hp : e.sender = .prover ∨ Party.prover ∈ e.receivers
+  · have hb : (e.sender == .prover || e.receivers.contains .prover) = true := by
+      rcases hp with hp | hp <;> simp [hp]
+    simp only [R, entryStep, ht, hheld, hb, ite_true, Array.size_push, Array.back?_push]
+    refine ⟨by simp [entryOf, hp], trivial, ?_⟩
+    simp only [keptOf]
+    rfl
+  · have hb : (e.sender == .prover || e.receivers.contains .prover) = false := by
+      simp only [not_or] at hp; simp [hp.1, hp.2]
+    simp only [R, entryStep, ht, hheld, hb, Bool.false_eq_true, ite_false, Nat.ne_add_one]
+    refine ⟨by simp [entryOf, hp], trivial, ?_⟩
+    simp only [not_or] at hp
+    simp only [keptOf]
+    split <;> simp_all
+
+end Replay
+
 end Core.Spec.ListSim
