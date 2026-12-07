@@ -130,7 +130,7 @@ section Simulate
 variable (T : Spec) (ppT : T.Params) (xT : T.Statement) (S : Spec) (pp : S.Params) (x : S.Statement) (k : Nat)
   (now : Nat) (kept : String → Option ByteArray)
 
-/-- What the outer walk on `L` says of the run of `S` at place `k`: an accept of the outer run read that run's bit as
+/-- What the outer walk on `L` says of the run of `S` at place `k`: an accepted outer run read that run's bit as
 accept, and a move inside that run is the run's own. -/
 def Tracks (L : Log) : Prop :=
   (∀ q, build T ppT .verifier xT () L { now, kept } = .output [] q (.ok ()) →
@@ -304,7 +304,7 @@ theorem runs_accept (hc : ∀ view, check view = .ok () → Held.accepts (view.h
       cases hw'
     | _ => simp [Move.under] at hw
 
-/-- **What the walk over the runs of a list says of each entry**: an accept read the entry's bit as accept, and a
+/-- **What the walk over the runs of a list says of each entry**: an accepted run read the entry's bit as accept, and a
 move inside the entry's run is the run's own. -/
 theorem runs_track (hc : ∀ view, check view = .ok () → Held.accepts (view.held.extract h0 view.held.size) = true) :
     ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statement specs) {W : Type}

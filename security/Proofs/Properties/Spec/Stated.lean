@@ -5,7 +5,7 @@ public import Proofs.Properties.Spec.Loop
 /-!
 # A stated spec's verdict
 
-`stated_verdictAt`: an accept of `S.stated` read the first message, and the relay where there is one, before any
+`stated_verdictAt`: an accepted run of `S.stated` read the first message, and the relay where there is one, before any
 entry the loop records, so on every log the loop reaches the walk is the run of `S` on the statement read
 (`stated_two_ok`, `stated_three_ok`), which tracks (`prefix_tracks`); the last check's reading of the relay as the
 first message holds of the held entries (`runs_held`).

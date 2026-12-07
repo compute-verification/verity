@@ -12,7 +12,7 @@ public import Mathlib.Logic.Function.Basic
 `Spec.game` is the run of a spec (`Core.interaction` over `build`) as a `Verity.Game` whose result is the run
 (`Core.Run`). The prover is the one adversary: at each step of the loop it sends its turn (`Turn`), its move, when that
 move's message reaches each receiver on the receiver's clock, what each attester observes, and its device's functions.
-The verifier and every attester play the algorithm `build` gives them, and each random string one of them draws is a
+The verifier and every attester play the algorithm `build` gives them, and each random string one of them flips is a
 coin of the game, uniform over strings of that many bytes (`Flip`). The prover's randomness is inside its strategy.
 Each step then goes on as `interaction.go`'s does (`step`).
 
