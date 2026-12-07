@@ -103,14 +103,14 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Pairs within reach** (training): π(S) = Σ_m |S ∩ W_m|·|S ∩ X_m|, the weight–activation pairs of one matmul in S, and Π_θ(k) the most of them k wires can cut off from the inputs outside θ. Code: `Slowdown.Cut.Work.pi`.
 - **Parameter**, **public parameter**: a value a protocol's behaviour depends on and does not fix: a sampling rate, a period's length, a size class, the hardware. A protocol holds none: an application sets them, `build` reads them, and calibration chooses them.
 - **Partition**: a division of a program's computed gates into proof blocks, given as a named query a verifier evaluates (`Q_call`, `Q_word`). Code: `verity.circuits.partition_object`.
-- **Party**, **subparty**: the prover (the developer's), the verifier and the attesters (the auditor's); a subparty is a part of one, split off above the spec. Code: `Core.Party`, `verity.protocol.SubParty`.
+- **Party**, **subparty**: the prover (the developer's), the verifier and the attesters (the auditor's); a subparty is a part of one, split off above the spec. Code: `Core.Party`.
 - **Pass** (landing): a part of `verity check`, reused while its declared inputs are unchanged; a verdict is a review's.
 - **Period**: a span of time; from the longest, a monitoring period, an attestation period, an epoch and a tick.
 - **Phase**: a protocol's three steps: commit; challenge, where the challenger sends live challenges; and response, where the prover sends openings and proofs.
 - **Physical layer**: the interpretation of the logical layer on registered hardware, ending in the joint ledger. Code: `ResourceAccounting.Guarantees.Fit`.
 - **Pinned** (circuits): fixed before the run, and of an instruction, its silicon model matched every hardware probe. Code: `verity.circuits.silicon.instructions`.
 - **Place** (Site): a registered location or the outside, where a gate is placed; a link ends only at a host, a network attester, a challenger or the outside. Code: `Site.places`, `Site.linkEnd`.
-- **Placement**: which machine runs each party: the runtime's input, which changes no message. Code: `verity.protocol.placed`.
+- **Placement**: which machine runs each party: the runtime's input, which changes no message. Code: `verity.protocol.place`.
 - **Policy**: a condition the verifier checks from the declared circuit and its registered information alone, a protocol with no rounds, such as inference-only. Code: `InferenceOnly.Complies`, `InferenceOnlyVerifier`.
 - **Policy layer**: the policies (`verity/protocols/policy`), on the accounting layer's verified properties of blocks.
 - **Pool** (jobs): a node's named set of run slots (`research run --pool NAME`).
