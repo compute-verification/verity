@@ -68,6 +68,12 @@ def ask(command: tuple[str, ...], request: Mapping[str, Any]) -> Any:
     return answer
 
 
+def checked(commitment: bytes, evidence: bytes) -> bytes:
+    """The prover's input (``given``) in the spec of a protocol whose verifier checks a commitment and evidence
+    (`Core.Protocol.spec`, which the protocol's executable hosts under ``spec``)."""
+    return json.dumps({"commitment": commitment.hex(), "evidence": evidence.hex()}, separators=(",", ":")).encode()
+
+
 def manifest(spec: Hosted) -> Manifest:
     roles = tuple(Role(p, "developer" if p == PROVER else "auditor", needs=("clock", "coins")) for p in spec.parties)
     channels = tuple(Channel(a, b, ("Round",), latency_ms=spec.latency_ms)

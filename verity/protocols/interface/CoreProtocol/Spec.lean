@@ -99,6 +99,8 @@ structure Message (W : Type) where
   receivers : List Party
   /-- Its length, in bytes. -/
   size : Nat
+  /-- Where false, `size` is the most the message may be, and its length is the sender's to choose. -/
+  exact : Bool := true
   randomness : Nat := 0
   /-- Ticks on a receiver's clock, after its last timestamp in the run, by which the message reaches it. -/
   deadline : Option Nat := none
@@ -112,6 +114,9 @@ namespace Message
 
 def random {W : Type} (sender : Party) (receivers : List Party) (size : Nat) : Message W :=
   { sender, receivers, size, randomness := size, compute := fun view => pure view.randomness }
+
+/-- A message of `n` bytes has the order's length. -/
+def fits {W : Type} (m : Message W) (n : Nat) : Bool := if m.exact then n == m.size else n ≤ m.size
 
 /-- The party sends or receives the message. -/
 def holds {W : Type} (m : Message W) (p : Party) : Bool := p == m.sender || m.receivers.contains p

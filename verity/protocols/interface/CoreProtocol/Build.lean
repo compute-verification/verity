@@ -134,7 +134,7 @@ def Order.walk {W : Type} (p : Party) (device : Device) :
       match log.message place with
       | some e =>
         if e.sender != m.sender then .abort [] place (senderRefusal place)
-        else if e.sender != p && e.bytes.size != m.size then .abort [] place (sizeRefusal place e.bytes.size m.size)
+        else if e.sender != p && !m.fits e.bytes.size then .abort [] place (sizeRefusal place e.bytes.size m.size)
         else if due.any (· < e.time) then .abort [] place (lateRefusal place)
         else
           (next (if m.read parties then some e.bytes else none)).walk p device id parties given (log.without place)
@@ -146,7 +146,7 @@ def Order.walk {W : Type} (p : Party) (device : Device) :
           | some randomness =>
             match m.compute { given := h ▸ given, held, randomness, now := device.now, kept := device.kept id } with
             | .ok bytes =>
-              if m.program.isNone && bytes.size != m.size then .abort [] place (sizeRefusal place bytes.size m.size)
+              if m.program.isNone && !m.fits bytes.size then .abort [] place (sizeRefusal place bytes.size m.size)
               else .send [] place m.receivers bytes m.program (if m.kept then some id else none)
             | .error reason => .abort [] place reason
         else if due.any (· < device.now) then .abort [] place (lateRefusal place)

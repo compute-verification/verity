@@ -6,6 +6,7 @@ public import CoreProtocol.Protocol
 import Lean.Data.Json.FromToJson.Basic
 meta import CoreProtocol.Cli
 meta import CoreProtocol.Profile
+meta import CoreProtocol.ProtocolSpec
 
 /-!
 A toy protocol that exercises every path of the interface: the `#guard`s below pin its outcomes, and
@@ -160,5 +161,29 @@ private def profileRefusal (s : String) : String :=
   "\"programs\":[]}") == "profile: not in the form toJson writes"
 #guard profileRefusal ("{\"covered\":[],\"delta\":\"1\",\"drawn\":{\"x\":1},\"levels\":[],\"linked\":true,\"prescribed\":[]," ++
   "\"programs\":[]}") == "profile: not in the form toJson writes"
+
+/-! The example protocol's spec: its honest run ends as the protocol's answer does. -/
+
+private def specRoot : ByteArray := ⟨(List.replicate 32 (7 : UInt8)).toArray⟩
+
+private def specRun (params evidence : String) (commitment : ByteArray := specRoot) : Bool × List String :=
+  let run := protocol.spec.honest params.toUTF8 () (Party.given (commitment, evidence.toUTF8)) (fun _ i => { now := i }) 8
+  (run.bit, run.refusals.toList.map (·.reason))
+
+#guard specRun "{\"k\":2}" "{\"drawn\":2,\"passed\":2}" == (true, [])
+#guard specRun "{\"k\":2}" "{\"drawn\":2,\"passed\":1}" ==
+  (false, ["verity/example/v0: reject: 1 of 2 drawn units failed"])
+#guard specRun "{\"k\":3}" "{\"drawn\":2,\"passed\":2}" ==
+  (false, ["verity/example/v0: undecided: 2 of the 3 units drawn"])
+#guard specRun "{\"k\":2}" "{\"drawn\":2,\"passed\":2}" ⟨#[7]⟩ ==
+  (false, ["verity/example/v0: reject: commitment: a root is 32 bytes, not 1"])
+-- parameters that are not canonical JSON are the protocol's refusal, and so the run's
+#guard specRun "{\"k\": 2}" "{\"drawn\":2,\"passed\":2}" ==
+  (false, [Protocol.refusal (protocol.answer "{\"k\": 2}".toUTF8 specRoot "{\"drawn\":2,\"passed\":2}".toUTF8)])
+
+#guard Hosted.answer [protocol.hosted] "{\"ask\":\"parties\",\"spec\":\"verity/example/v0\"}" ==
+  "[\"prover\",\"verifier\"]"
+#guard ((Protocol.input "{\"commitment\":\"0707\",\"evidence\":\"7b7d\"}".toUTF8).toOption.map
+  fun (c, e) => (c.data, e.data)) == some (#[7, 7], "{}".toUTF8.data)
 
 end Core.Example

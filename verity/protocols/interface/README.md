@@ -198,8 +198,17 @@ run's bit, abort, or done. What the loop holds a party to:
 is the command line that answers, one request a line, the loop's next move for a party (`move`), a spec's parties
 (`parties`), the verdict and the honest run. `verity.runtime.loop` is the party that asks it.
 
-These modules are not in the package's root (`CoreProtocol.lean`): a spec's package imports them by name.
+A message's `size` is its length, or, where it is not `exact`, the most it may be: its length is then its sender's to
+choose.
+
 `CoreProtocol/SpecExample.lean` holds toy specs whose `#guard`s pin each rule above, and `core-spec-example` hosts them.
+
+**A protocol's check as a spec (`CoreProtocol/ProtocolSpec.lean`).** `P.spec` is the spec whose last round is `P`'s
+check: the prover sends the commitment, then the evidence, and the verifier's bit is 1 where `P.answer` accepts them
+under the run's parameters; a refusal is the answer's reason, and undecided is no accept. It holds no round that makes
+the evidence: the rounds of a protocol whose evidence comes from an attester or from live coins are its own spec's to
+state. `Protocol.main` answers `spec ids` and `spec serve` (`Hosted.main`) with it, so every protocol's executable
+hosts its spec, and `verity.runtime.loop.checked` is the prover's input to it.
 
 ## Ticks, spans and monitoring periods (`CoreProtocol/Period.lean`)
 

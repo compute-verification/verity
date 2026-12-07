@@ -92,3 +92,24 @@ def test_a_message_past_its_deadline_is_the_receivers_abort():
     assert r.outcomes[L.MEMORY] == {"outcome": {"run": [], "place": 1, "reason": "message 1: it is past its deadline"},
                                     "refused": "abort"}
     assert r.outcomes["verifier"]["refused"] is not None
+
+
+def checked_run(evidence: bytes):
+    """One run of the example protocol's spec (`Core.Protocol.spec` of `CoreProtocol.Example`, which
+    `core-protocol-example spec` hosts): the prover sends a root and `evidence`, and the last round is the check."""
+    spec = loop.Hosted.of((str(L.D.build(L.INTERFACE, "core-protocol-example")), "spec"), "verity/example/v0")
+    conf = {"protocol": spec.id, "params": {"params": {"k": 2}, "statement": None},
+            "party": [{"name": p, "machine": "local"} for p in spec.parties]}
+    given = loop.checked(bytes(32), evidence)
+    return run(conf, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=SEED,
+               authenticate=False, capabilities={loop.PROVER: {"given": given}})
+
+
+def test_a_protocol_s_check_is_the_last_round_of_its_spec():
+    accepted = checked_run(b'{"drawn":2,"passed":2}')
+    assert accepted.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
+    refused = checked_run(b'{"drawn":2,"passed":1}')
+    assert refused.outcomes["verifier"] == {
+        "outcome": {"bit": False, "reason": "verity/example/v0: reject: 1 of 2 drawn units failed"},
+        "refused": "rejected"}
+
