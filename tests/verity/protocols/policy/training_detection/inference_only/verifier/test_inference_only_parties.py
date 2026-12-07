@@ -48,7 +48,7 @@ def test_it_places_the_verifier_on_the_auditors_machine(m) -> None:
 
 
 @pytest.mark.parametrize(("m", "params"), [
-    (IO.MANIFEST, ["alpha", "gamma", "log", "parameters", "program"]),
+    (IO.MANIFEST, ["alpha", "gamma", "log", "parameters", "program", "theta"]),
 ], ids=["v0"])
 def test_its_id_its_check_and_its_parameters_keys_are_the_leans(m, params) -> None:
     exe, command, argument = m.params.split()

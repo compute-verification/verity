@@ -109,7 +109,7 @@ The statement's form is the causal game, the committed files, one fixed extracto
 * **The inference-only policy's claim is on the Program its check judges.** Every case of the policy in what the prover
   sent (`PolicyCase`: its parameters, its record and its evidence as they decode) is
   `Properties.Remote.PolicyHeld`: the record names the Program the parameters carry by its SHA-512, θ holds what the
-  log's first record registers, and the Program lays out a registered circuit whose inference blocks each have at most
+  registration log's θ items register, and the Program lays out a registered circuit whose inference blocks each have at most
   `Γ` gates and read at most `α` fresh input bits per gate, `Γ` and `α` the policy's own parameters. The claim reads
   the play's messages alone: no field of the vocabulary enters it, and it says nothing of the committed files' circuit
   until two missing checks hold the case's wires to the committed record's and the case's unit to the committed `Γ`'s
@@ -883,7 +883,7 @@ check, whose verdict decides there), is `rowsHeld`, the clause in rows that the 
 clause there would read a case no check of `k` accepted, or none. Where `k` lists v0 and not the rows check (onsite,
 remote), it is on the Program v0's compiled check judges: every case of the policy in the play's messages
 (`PolicyCase`) is `Properties.Remote.PolicyHeld`. The record names, by its SHA-512, the Program the parameters carry;
-θ holds what the log's first record registers; and that Program lays out a registered circuit whose inference blocks
+θ holds what the registration log's θ items register; and that Program lays out a registered circuit whose inference blocks
 each have at most `Γ` gates and read at most `α` fresh input bits per gate, on every parse and layout, with
 `Γ` and `α` the parameters the composite names for the policy. It reads no field of the vocabulary.
 

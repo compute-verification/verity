@@ -1,18 +1,21 @@
 """A served run's files as one case of the record form, and the reference's verdict on it.
 
 The form (the Lean's `Record`) reads an instance (the Program's text, the circuit record's text, Γ, α and the pins)
-and the trusted input (the deployment's registration log and the digest of the run's own record); its count
+and the trusted input (the runs' registration records, the digest of the run's own and the registration log's θ
+items); its count
 (`RecordCount`) reads the count's limits beside them. A served run writes each as a file. This reads those
 files as they are and writes the case, ``NAME.case.json`` (a line of the record difftest's cases, which
 ``lake exe inference-only-record-check`` reads), and the reference's two verdicts on it, ``NAME.reference.json``:
 ``{"check", "count"}``, `inference_only_record_reference.check_detail` and `count`, what `inference-only-record-check` prints.
 
     python served_record_case.py --program P --record C --log FIRST ... RUN --limits L --out DIR --name NAME
-        [--count B] [--unregister smallest|largest|PARAMETER] [--drop registered.KEY] [--format P=JSON|P=-]
+        [--theta T] [--count B] [--unregister smallest|largest|PARAMETER] [--drop registered.KEY] [--format P=JSON|P=-]
         [--no-pins] [--case-only]
 
 - ``--program``: the Program's v1 descriptor. ``--record``: the circuit record, the bytes the run's record commits.
-- ``--log``: the registration log's records, the first first and the run's own last.
+- ``--log``: the runs' registration records, the first first and the run's own last.
+- ``--theta``: the registration log's θ items, a JSON list, as its view publishes them (`core-registration`'s public
+  output on the deployment's log); without it there are none, and no parameter is θ.
 - ``--limits``: ``{"alpha": [num, den], "gamma": Γ}``, the limits the run fixed; other keys are not read.
 - ``--count``: ``{"table", "c", "k", "n"}``, the count's limits; without it they are empty and the count refuses them.
 - The pins are the closure digests of the Definitions the record's openings name as their readers; ``--no-pins``
@@ -21,9 +24,8 @@ files as they are and writes the case, ``NAME.case.json`` (a line of the record 
 
 Three options make a case the run did not write, and the case's name should say so:
 
-- ``--unregister``: the log's first record without one parameter's entry and each later record's ``previous``
-  made again, so the deployment never registered it. ``smallest`` and ``largest`` choose by words among the
-  parameters the record reads that the first record registers.
+- ``--unregister``: the θ items without one parameter's, so the registration log never registered it. ``smallest``
+  and ``largest`` choose by words among the parameters the record reads that a θ item registers.
 - ``--drop registered.KEY``: the record without that key of its ``registered``, and the run's own record pointed
   at the new text. The run committed no such text: a stand-in, to read what the form says past that key.
 - ``--format P=JSON``: the record with parameter P's row format (``registered.formats``) that JSON object, or with
@@ -68,11 +70,12 @@ def rechained(log: list[dict]) -> list[dict]:
 
 
 def served_case(program: str, record: str, log: list[dict], limits: dict, count: dict | None = None, *,
-                unregister: str | None = None, drop: tuple[str, ...] = (), formats: tuple[str, ...] = (),
-                pins: bool = True) -> tuple[dict, list[str]]:
+                theta: list[dict] | tuple[dict, ...] = (), unregister: str | None = None, drop: tuple[str, ...] = (),
+                formats: tuple[str, ...] = (), pins: bool = True) -> tuple[dict, list[str]]:
     """The case the files make, and what of it the run did not write (empty for the run's own). `program` and
-    `record` are the files' text, `log` their records in order, the run's own last."""
-    doc, log = json.loads(record), list(log)
+    `record` are the files' text, `log` their records in order, the run's own last, and `theta` the registration
+    log's θ items."""
+    doc, log, theta = json.loads(record), list(log), list(theta)
     changed = []
 
     def restated(what: str) -> None:
@@ -104,22 +107,22 @@ def served_case(program: str, record: str, log: list[dict], limits: dict, count:
             stated[p] = json.loads(f)
         restated(f"with {p}'s format {f}")
     if unregister:
-        first = {e.get("value") for e in log[0]["registered"]}
-        read = sorted((n, p) for p, n in doc["registered"]["params"].items() if p in first)
+        held = {e.get("value") for e in theta}
+        read = sorted((n, p) for p, n in doc["registered"]["params"].items() if p in held)
         name = {"smallest": read[0][1], "largest": read[-1][1]}.get(unregister, unregister) if read else unregister
-        kept = [e for e in log[0]["registered"] if e.get("value") != name]
-        if len(kept) == len(log[0]["registered"]):
-            raise ValueError(f"--unregister {name}: the log's first record registers no such value")
-        log[0] = {**log[0], "registered": kept}
-        changed.append(f"the log's first record without {name} ({doc['registered']['params'].get(name)} words in the "
-                       f"record), {len(kept)} entries left")
+        kept = [e for e in theta if e.get("value") != name]
+        if len(kept) == len(theta):
+            raise ValueError(f"--unregister {name}: no θ item registers such a value")
+        theta = kept
+        changed.append(f"the θ items without {name} ({doc['registered']['params'].get(name)} words in the record), "
+                       f"{len(kept)} items left")
     if changed:
         log = rechained(log)
     readers = sorted({o["reader"] for o in doc.get("registered", {}).get("openings", [])})
     desc = json.loads(program)
     inst = {"program": program, "record": record, "gamma": limits["gamma"], "alpha": limits["alpha"],
             "pins": sorted({ref.closure_digest(desc, t) for t in readers}) if pins else []}
-    tr = {"log": log, "run": reference.record_digest(log[-1]), "params": []}
+    tr = {"log": log, "run": reference.record_digest(log[-1]), "params": [], "theta": theta}
     case = {"instance": inst, "trusted": tr, "spot": None, "rows": [],
             "count": {k: (count or NO_COUNT)[k] for k in ref.LIMITS}}
     return case, changed
@@ -141,6 +144,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--program", type=Path, required=True)
     ap.add_argument("--record", type=Path, required=True)
     ap.add_argument("--log", type=Path, nargs="+", required=True)
+    ap.add_argument("--theta", type=Path)
     ap.add_argument("--limits", type=Path, required=True)
     ap.add_argument("--count", type=Path)
     ap.add_argument("--unregister")
@@ -157,13 +161,13 @@ def main(argv: list[str] | None = None) -> int:
         case, changed = served_case(
             a.program.read_text(), record, [json.loads(p.read_text()) for p in a.log], json.loads(a.limits.read_text()),
             json.loads(a.count.read_text()) if a.count else None,
-            unregister=a.unregister, drop=tuple(a.drop), formats=tuple(a.format), pins=not a.no_pins)
+            theta=json.loads(a.theta.read_text()) if a.theta else (), unregister=a.unregister, drop=tuple(a.drop), formats=tuple(a.format), pins=not a.no_pins)
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2
     inst, tr = case["instance"], case["trusted"]
     print(f"case {a.name}: record SHA-512 {hashlib.sha512(record.encode()).hexdigest()[:16]}…, log of {len(tr['log'])} "
-          f"records, {len(inst['pins'])} pins; changed from the run's files: {'; '.join(changed) or 'nothing'}")
+          f"records, {len(tr['theta'])} θ items, {len(inst['pins'])} pins; changed from the run's files: {'; '.join(changed) or 'nothing'}")
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{a.name}.case.json").write_text(line(case))
     if a.case_only:

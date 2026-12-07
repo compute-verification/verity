@@ -26,8 +26,8 @@ the check of record, `InferenceOnlyCheck.Theta.evaluate`: the policy check at th
 (`InferenceOnlyCheck.Desc.evaluate`), then θ's provenance against the registration log through the run's record.
 
 * `AcceptInferenceOnly`: on every input remote's check accepts, the policy's and SPOT's records have
-  one digest, which every Commit record the period's windows name has, the record the policy's case commits to names the registered circuit by its SHA-512, θ holds what the log's first record
-  registers (`InferenceOnlyCheck.Properties.ProvenanceHeld`), and the instance the policy checked, expanded gate by gate
+  one digest, which every Commit record the period's windows name has, the record the policy's case commits to names the registered circuit by its SHA-512, θ holds what the registration log's θ items
+  register (`InferenceOnlyCheck.Properties.ProvenanceHeld`), and the instance the policy checked, expanded gate by gate
   (`InferenceOnlyCheck.Properties.Expands`), has a parse and a registered circuit the program lays out with θ, whose inference
   blocks `d.𝓘` its owners are; on every such parse, `program`, `Γ` and `α = num / den` are the policy's parameters
   (`VerifierOwn`), and every such registered circuit's inference blocks meet the policy (`PolicyMet`): every one has
@@ -86,8 +86,8 @@ def VerifierOwn (p : InferenceOnlyVerifier.Protocol.Params) (i : InferenceOnlyVe
     ∃ a b, p.alpha = .arr #[a, b] ∧ InferenceOnlyVerifier.natOf? a = some i.num ∧ InferenceOnlyVerifier.natOf? b = some i.den
 
 /-- What the policy's case establishes, decoded as its parameters `p`, the run's record `c` and the evidence `e`: the
-registered circuit decodes to `P`; the record registers `P` by its SHA-512; θ holds what the log's first record
-registers; the instance the policy checked has an expansion gate by gate with a parse and a registered circuit `P`
+registered circuit decodes to `P`; the record registers `P` by its SHA-512; θ holds what the registration log's θ items
+register; the instance the policy checked has an expansion gate by gate with a parse and a registered circuit `P`
 lays out with the θ it names, whose inference blocks `d.𝓘` its owners are, which meet the policy; and on every such
 expansion and parse, the parse carries the policy's parameters and every such registered circuit's inference blocks
 meet the policy at its `Γ` and `α`. -/
@@ -152,7 +152,7 @@ the run's record's;
 every Commit record the
 period's windows name, when they decode, has digest `r` (a period whose windows don't decode is the period's own
 refusal, `PouwVerifier.Period.check`, which this doesn't read); the policy's case is `CaseHeld`: the record names the
-registered circuit by its SHA-512, θ holds what the log's first record registers, the instance checked has a parse, a
+registered circuit by its SHA-512, θ holds what the registration log's θ items register, the instance checked has a parse, a
 declaration the registered circuit lays out and a division, every parse carries the policy's `program`, `Γ` and `α`,
 and every declaration the registered circuit lays out, with the declared division, meets the policy; and SPOT's case is `StageHeld`: it is in the one-stage form, its record names, by its SHA-512, the program of one-stage
 v2's verifier, and keeps the caller's facts against that verifier, or it is in the two-stage form and keeps the caller's

@@ -1,4 +1,4 @@
-"""The record form's difftest data: execution phases' circuit records with their Programs, registration logs and limits,
+"""The record form's difftest data: execution phases' circuit records with their Programs, registered values and limits,
 for `InferenceOnlyCheck/RecordDifftestMain.lean`.
 
     python scripts/record_difftest_vectors.py <verity checkout> --out DIR [--count N]
@@ -24,15 +24,15 @@ first unit, which cross slots as the two layouts fall, the cuts' first units a s
 more than one leaf, each unit the writer's unit of its rank in its own slot, or consecutive units wrapping once past
 the writer's last into two runs of unequal length; written unit by unit and merged into runs
 (`verity.commitments.periods.interface.coalesce`, as a lowering states them); registered reads, a table with its table reads and
-opening, and ingress; a registration log in R6's chain whose first record registers some of the parameters, under the
-root the run's own record commits or another; row formats (`formats`): 32-bit leaves, of either schema, of
-parameters the run's own record or the first one registers in those leaves, and 16-bit leaves in segment rows of
-parameters the first one registers; and pins of most templates' Definitions, among other digests. Two in
+opening, and ingress; the runs' records in R6's chain and the registration log's θ items, which register some of the
+parameters, under the root the run's own record commits or another; row formats (`formats`): 32-bit leaves, of either
+schema, of parameters the run's own record or a θ item registers in those leaves, and 16-bit leaves in segment rows of
+parameters a θ item registers; and pins of most templates' Definitions, among other digests. Two in
 five are broken in one way, each refused at one stage (`BROKEN`, every way in turn, `WAYS`). Then `shaped()`:
 circuits in the shape of a served class (`lowered`: a slot scan, an embedding read through a table opening, a norm,
 matmul rows over registered weights, an attention template per position reading every earlier position's rows by a
 cut, a mix, a selection and a token feed reading its own earlier units), at two slots and three positions and at the
-served class's four slots and 35, with the weights registered at the start of the deployment and with none, under
+served class's four slots and 35, with the weights registered as θ and with none, under
 another root, with the opening's root read dropped, with the opening's reader another Definition under the pinned
 one's name whose verdict is a constant 1, with one wire from the next slot, and with the order given beside the
 record; and the negative vectors of a pinned reader's layout (the form's `layoutOf`), one a role: the key listed
@@ -442,7 +442,7 @@ def searched(S: int, g: dict[str, list[tuple[int, int, int]]], w) -> bool | None
     return True
 
 
-# The registration log
+# The trusted input
 
 
 def _hex(rng) -> str:
@@ -462,10 +462,10 @@ def _entries(rng, held: dict[str, tuple]) -> list[dict]:
 
 def trusted(rng, digest: str, text: str, held: dict[str, tuple], roots: dict[str, str],
             before: int = 2, after: int = 0, ran: dict[str, tuple] | None = None) -> dict:
-    """A deployment's registration log in R6's chain and the run's digest: the first record registers each value of
-    `held` (`_entries`), `before - 1` records follow it, then the run's own, of the Program `digest` and the record
-    `text`, committing the registered parameters under `roots` and registering each value of `ran`; `after` records
-    follow. With `before` 0 the run's record opens the log, and registers `held` itself, before `ran`."""
+    """The runs' records in R6's chain, the run's digest and the registration log's θ items, one for each value of
+    `held` (`_entries`): `before` records, then the run's own, of the Program `digest` and the record `text`,
+    committing the registered parameters under `roots` and registering each value of `ran`; `after` records follow.
+    With `before` 0 the run's record opens the chain, and registers `held` itself, before `ran`."""
     entries = _entries(rng, held)
     run = {"format": V2, "protocol": "verity/sampled-proofs/one-stage/v1", "program": digest,
            "window": {"circuit": digest_of(text), "registered_roots": dict(roots)}, "registered": _entries(rng, ran or {})}
@@ -474,11 +474,12 @@ def trusted(rng, digest: str, text: str, held: dict[str, tuple], roots: dict[str
         rec = copy.deepcopy(run) if k == before else {"format": V2, "registered": [
             {"value": f"decoy/{k}/{j}", "root": _hex(rng), "leaves": rng.randint(1, 9), "words": rng.randint(1, 9),
              "domain": _hex(rng), "word_bits": 32} for j in range(rng.randint(0, 2))]}
-        if k == 0:
+        if k == 0 == before:
             rec["registered"] = entries + rec["registered"]
         rec["previous"] = reference.record_digest(log[-1]) if log else None
         log.append(rec)
-    return {"log": log, "run": reference.record_digest(log[before]), "params": []}
+    return {"log": log, "run": reference.record_digest(log[before]), "params": [],
+            "theta": [{"kind": "theta", **e} for e in entries]}
 
 
 # Random circuits
@@ -869,9 +870,9 @@ SEG32 = {"row_schema": "hm96-sha512/row-seg/v1", "word_bits": 32}
 #: a row format (`registered.formats`) and the registration beside it: the stage that refuses the case (None where it
 #: is not refused), the circuit (`lowered(2, 3)` where None, else `passed_on` of that way with its one weight held
 #: and committed) and what `shaped`'s `one` takes besides: the record's `formats`, the parameters the run's own record
-#: registers (`ran`, each with its leaves' bits), the weights the log's first record registers in 32-bit leaves
+#: registers (`ran`, each with its leaves' bits), the weights a θ item registers in 32-bit leaves
 #: (`wide`) and the width an entry states where it is not that of its leaves (`stated`). The scan state is the run's
-#: own input: no record before the run's registers it.
+#: own input: no θ item registers it.
 FORMATS: dict[str, tuple] = {
     "the scan state in 32-bit leaves, its format right": (None, None, {"formats": {"scan-state": SEG32},
                                                                        "ran": {"scan-state": 32}}),
@@ -919,7 +920,7 @@ def shaped() -> list[dict]:
     fresh and the rate refuses (`inference_only`), the count `fresh`. Then at two slots and three positions: the query weights
     under another root than the run commits, the opening with no table read of its root, the opening's reader another
     Definition under `Embed`'s name whose verdict is a constant 1, and one wire from the next slot, each refused the
-    same way; the order given beside the record, and a deployment whose first record is the run's own, each accepted.
+    same way; the order given beside the record, and a chain whose first record is the run's own, each accepted.
 
     Then a pinned reader's layout, at two slots and three positions under the same policy and pin. `Embed`'s token left
     unwired is free and the rate refuses. With the token then listed among the opening's ports the record is refused
@@ -958,7 +959,7 @@ def shaped() -> list[dict]:
     less, one named by no string, and histories that are no list are refused with the declarations (`inputs`).
 
     Then a row format (`FORMATS`), each at two slots and three positions under the same policy and pin but the last,
-    a `passed_on` weight under the policy of exactly what its blocks hold. A format the registration log holds is
+    a `passed_on` weight under the policy of exactly what its blocks hold. A format what is registered holds is
     taken; one it does not is refused (`formats`), and the case is counted without that stage; one the form's shape
     refuses is edited into the accepted record and refused with the declarations (`inputs`).
 
@@ -979,7 +980,7 @@ def shaped() -> list[dict]:
             (`_unlisted`); with `pinned`, its pins then those; `broken`, the stage that refuses it; `refused`, that
             stage where it refuses the circuit as built. With `formats`, its record's row formats; `ran`, the
             parameters the run's own record registers, each in leaves of the bits it gives; `wide`, the `held`
-            weights the log's first record registers in 32-bit leaves; `stated`, the width a parameter's entry states
+            weights a θ item registers in 32-bit leaves; `stated`, the width a parameter's entry states
             where it is not that of its leaves (`_registered`)."""
             rng = random.Random(50_000 + 100 * n + seed)
             roots = {p: _hex(rng) for p in c.params}
@@ -1244,7 +1245,7 @@ def finish(rng, c: Circuit, held: dict[str, tuple], roots: dict[str, str], pins:
                      "count": {"table": table, **{k: limits["count"][k] for k in ("c", "k", "n")}},
                      "block_rows": rows_rule},
             "circuit": c, "inside": inside, "ran": sorted(ran or {}),
-            "theta": sorted(p for p, (root, n, w, *bits) in {**held, **(ran if before == 0 else {})}.items()
+            "theta": sorted(p for p, (root, n, w, *bits) in held.items()
                             if roots.get(p) == root and n * w * _width(c, p) == 16 * c.params[p]
                             and (bits or [16])[0] == _width(c, p))}
 
@@ -1354,12 +1355,11 @@ def _wide(c: Circuit, p: str) -> bool:
 
 
 def formats(fr, c: Circuit, held: dict[str, tuple], roots: dict[str, str], before: int) -> tuple[dict, dict]:
-    """A random circuit's row formats, chosen with `fr`, and the registration they need: the log's first record's values
-    `held` and the run's own record's (`ran`). About a third of the registered parameters that `_wide` allows and the
-    run commits get a 32-bit format, of either schema, registered in 32-bit leaves by the run's own record or else by
-    the first record (θ, at its width); about a third of those `held` registers as θ in 16-bit leaves get a 16-bit
-    format in `hm96-sha512/row-seg/v1` rows. Where the run's record opens the log (`before` 0) it registers `held`
-    too, and the form holds each of its entries to the record (`Record.formatsHeld`): only those `held` registers
+    """A random circuit's row formats, chosen with `fr`, and the registration they need: the θ items' values `held`
+    and the run's own record's (`ran`). About a third of the registered parameters that `_wide` allows and the run
+    commits get a 32-bit format, of either schema, registered in 32-bit leaves by the run's own record or else by a θ
+    item (θ, at its width); about a third of those `held` registers as θ in 16-bit leaves get a 16-bit format in
+    `hm96-sha512/row-seg/v1` rows. Where the run's record opens the chain (`before` 0) it registers `held` too, and the form holds each of its entries to the record (`Record.formatsHeld`): only those `held` registers
     under the root the run commits and in the record's leaves stay."""
     if before == 0:
         held = {p: h for p, h in held.items() if roots.get(p) == h[0] and h[1] * h[2] == c.params[p]}
@@ -1385,7 +1385,7 @@ def _turns() -> dict[int, int]:
 
 
 def case(seed: int) -> dict:
-    """Case `seed`: below `COUNT` a random circuit with a random registration log, two in five of them broken, each
+    """Case `seed`: below `COUNT` a random circuit with random records and θ items, two in five of them broken, each
     in the way `WAYS` gives its turn among the broken, so every way comes up; on the first of the seed's circuits
     that has what that way breaks. Then `shaped()`'s."""
     if seed >= COUNT:
@@ -1616,7 +1616,7 @@ def _commit(case: dict, record: str, program: str | None = None) -> None:
 
 def _misformat(rng, made: dict, doc: dict, how: str) -> bool:
     """Break the case's row formats (`registered.formats`) in the way `how` names: the `inputs` ways give a format the
-    form's shape refuses, and the `formats` ways one the registration log does not hold (`Record.formatsHeld`); False
+    form's shape refuses, and the `formats` ways one what is registered does not hold (`Record.formatsHeld`); False
     where the circuit has no parameter to break that way."""
     case, c = made["case"], made["circuit"]
     tr = case["trusted"]
@@ -2158,7 +2158,7 @@ EDGED = {
 
 
 def edged_case(what: str) -> dict:
-    """The case of toy `what` (`EDGED`): its instance under no pin, every limit the largest, a registration log of no
+    """The case of toy `what` (`EDGED`): its instance under no pin, every limit the largest, records and θ items of no
     registered value, and every input row of every unit."""
     make, root, record, _ = EDGED[what]
     c = make()

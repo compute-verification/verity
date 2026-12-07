@@ -5,8 +5,8 @@ public import InferenceOnlyVerifier.Count
 
 /-! `inference-only-verifier [--unrolled] INSTANCE TRUSTED`: the verdict on one instance, as JSON on stdout. By default the instance is
 `InferenceOnlyVerifier.Desc`'s (θ and the owners per root node) with θ's `provenance`, checked at the size of the description and then
-against the trusted input `TRUSTED` (the deployment's registration log, the run's record and the program function's
-parameters: `InferenceOnlyVerifier.Theta`); `--unrolled` reads one of `InferenceOnlyVerifier.Check` (per gate) and runs the unrolled
+against the trusted input `TRUSTED` (the runs' registration records, the run's record, the program function's
+parameters and the registration log's θ items: `InferenceOnlyVerifier.Theta`); `--unrolled` reads one of `InferenceOnlyVerifier.Check` (per gate) and runs the unrolled
 check, the reference the description-sized one is held to. `inference-only-verifier --policy [--unrolled] INSTANCE` runs the policy
 check alone, without θ's provenance: a measurement of `InferenceOnlyVerifier.Desc` (`benchmarks/verifier_cost/`), not the check of
 record. `inference-only-verifier --count INSTANCE` runs the count of `(c, k)`-inference blocks on one of `InferenceOnlyVerifier.Count` and prints

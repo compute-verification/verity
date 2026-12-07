@@ -4,7 +4,8 @@ difftest harness's `ProtocolPort`.
 
 The reference decodes the protocol's formats (`InferenceOnlyCheck/Protocol.lean`'s module docstring), checks that the run's
 record names the registered circuit (`names`), rebuilds the policy's check's instance and trusted input (the params' log
-with the run's own record, the commitment, appended, and that record's digest the run) and runs `check_theta`, which
+with the run's own record, the commitment, appended, that record's digest the run, and the params' θ items) and runs
+`check_theta`, which
 `InferenceOnlyCheck.ThetaDifftest` holds `InferenceOnlyCheck.Theta.check` to. The cases are θ's provenance difftest's declarations
 (`theta_difftest_vectors.case`), split at the run's own record into the protocol's params, commitment and evidence,
 then at most one change (`MUTATIONS`): the division made to fail (`gamma` 0, so every inference block is over its gate
@@ -32,7 +33,7 @@ LEAN = Path(__file__).resolve().parents[7] / "verity" / "protocols" / "policy" /
 pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
 
 ID = "verity/inference-only/v0"
-PARAMS_KEYS = ["alpha", "gamma", "log", "parameters", "program"]
+PARAMS_KEYS = ["alpha", "gamma", "log", "parameters", "program", "theta"]
 EVIDENCE_KEYS = ["owner", "provenance", "theta"]
 NONCOMPLIANT = "the division does not comply"
 UNNAMED = "the run's registration record is not the declared circuit's: its program is not the circuit's SHA-512"
@@ -101,7 +102,7 @@ def check(p: dict, c: tuple[dict, str], e: dict) -> tuple:
         return "reject", UNNAMED
     instance = {"alpha": p["alpha"], "gamma": p["gamma"], "owner": e["owner"], "program": p["program"],
                 "provenance": e["provenance"], "theta": e["theta"]}
-    trusted = {"log": [*p["log"], record], "params": p["parameters"], "run": run}
+    trusted = {"log": [*p["log"], record], "params": p["parameters"], "run": run, "theta": p["theta"]}
     out = NR.check_theta(instance, trusted)
     if "error" in out:
         return "reject", out["error"]
@@ -148,7 +149,7 @@ def split(seed: int) -> dict | None:
         return None
     k = digests.index(tr["run"])
     return {"params": {"alpha": inst["alpha"], "gamma": inst["gamma"], "log": log[:k], "parameters": tr["params"],
-                       "program": inst["program"]},
+                       "program": inst["program"], "theta": tr.get("theta")},
             "record": log[k], "evidence": {key: inst.get(key) for key in EVIDENCE_KEYS}, "malformed": v["malformed"]}
 
 
@@ -272,7 +273,7 @@ def test_each_change_takes_its_path():
     out = reference(case_of(honest[0], "honest"))
     inst = {**{k: s["params"][k] for k in ("alpha", "gamma", "program")}, **s["evidence"]}
     trusted = {"log": [*s["params"]["log"], s["record"]], "params": s["params"]["parameters"],
-               "run": NR.record_digest(s["record"])}
+               "run": NR.record_digest(s["record"]), "theta": s["params"]["theta"]}
     verdict = NR.check_theta(inst, trusted)
     assert out["profile"] == {"blocks": verdict["ius"], "gates": verdict["gates"]} and out["public"] == {}
     assert out["commitment"] == NR.record_digest(s["record"])

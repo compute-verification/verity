@@ -63,8 +63,8 @@ it complies (`InferenceOnly.CompliesRate`). It follows from four statements abou
 `Rates`: that it does is the guarantee `InferenceOnlyCheck.Guarantees.ServedComplies` (`Proofs.Properties.InferenceOnly.Record`).
 
 **Provenance** (`Provenance`): the run's own record names this Program and this record by their SHA-512s, and every
-row the check holds is a registered read or a table read of a parameter that the log's first record registers under
-the root the run commits it under, or a port of an opening whose reader is pinned (`Good`). A pin is a Definition's
+row the check holds is a registered read or a table read of a parameter that a θ item of the registration log
+registers under the root the run commits it under, or a port of an opening whose reader is pinned (`Good`). A pin is a Definition's
 closure digest (`Flock.DefinitionDigest.closureDigest`) that the instance lists (`Carries`). A pinned reader's
 roles, which of its ports are the key, the root, the domain id, the opened rows and the verdict, are the check's
 layout of its Definition (`Form.layout`), never the record's word, so that an opening's key is never a row it
@@ -85,8 +85,8 @@ takes; that the rows and outputs of the templates the text's readers lay the uni
 (`Spot.RecordText.templatesOf`) are the wiring's (`Templates`), two definitions held to one Program with no lemma
 between them, though the two number a template's units alike (`unitAt_iff`, `Proofs.Properties.InferenceOnly.Record`);
 anything of SPOT's audit, which reads neither reader; that a unit's verdict output is 1 (a statement about the
-committed values, the proof block's); that equal roots hold equal rows, or that the data the log's first record
-registers was public.
+committed values, the proof block's); that equal roots hold equal rows, or that the data the registration log's θ items
+register was public.
 -/
 
 @[expose] public section
@@ -96,7 +96,7 @@ namespace InferenceOnlyVerifier.Properties.Record
 open Lean (Json)
 open Flock.Program (Prog Scope Ref Ty Defn Node fieldsOf)
 open Flock.TemplateQuery (TRange)
-open InferenceOnlyVerifier.Theta (getD strAt digest lastWith)
+open InferenceOnlyVerifier.Theta (getD strAt digest itemOf)
 open Spot.RecordText (Row Held outerOf)
 open Spot.Bits (bitsOf)
 open Flock.DefinitionDigest (canonicalEntry definitionDigest closureDigest)
@@ -371,10 +371,10 @@ def Complies (F : Form) : Prop :=
 
 /-! ## Provenance -/
 
-/-- The registered parameter `p` is θ: the log's first record registers a value of its name (its last entry of that
-name) under the root the run's own record commits `p` under. -/
-def IsTheta (log : Array Json) (run : Json) (p : String) : Prop :=
-  0 < log.size ∧ ∃ e R, lastWith log[0]! "registered" "value" p = some e ∧ strAt e "root" = some R ∧
+/-- The registered parameter `p` is θ: the θ items `items` hold an item of its name (the first of that name) under
+the root the run's own record commits `p` under. -/
+def IsTheta (items : Array Json) (run : Json) (p : String) : Prop :=
+  ∃ e R, itemOf items p = some e ∧ strAt e "root" = some R ∧
     strAt (getD (getD run "window") "registered_roots") p = some R
 
 /-- The trusted input `tr` holds the registration log `log`, in R6's chain (`Chained`), and names `run`, one of its
@@ -388,14 +388,14 @@ def RunNames (run : Json) (P : Prog) (record : String) : Prop :=
   strAt run "program" = some (Flock.hexOf P.sha512) ∧
     strAt (getD run "window") "circuit" = some (Flock.hexOf (Flock.Sha512.hash record.toUTF8))
 
-/-- The reason the check gives for holding row `r` of the record `c` is good, against the log, the run, the Program
+/-- The reason the check gives for holding row `r` of the record `c` is good, against the θ items, the run, the Program
 `P` and its descriptor `pj`. A read's parameter is θ. An opening's pin is the instance's and is the reader's closure
 digest in `pj`; the reader's Definition has a layout, by which the port is an opened one and the key is none, and the
 same unit's root and domain ports are table reads of the same table's root and domain id. -/
-def Good (F : Form) (c : F.Case) (P : Prog) (pj : Json) (log : Array Json) (run : Json) (r : Row) : Held → Prop
-  | .read p => IsTheta log run p
-  | .table _ p _ => IsTheta log run p
-  | .opened name p pin => IsTheta log run p ∧ pin ∈ (F.inst c).pins ∧ closureDigest pj r.tid = .ok pin ∧
+def Good (F : Form) (c : F.Case) (P : Prog) (pj : Json) (items : Array Json) (run : Json) (r : Row) : Held → Prop
+  | .read p => IsTheta items run p
+  | .table _ p _ => IsTheta items run p
+  | .opened name p pin => IsTheta items run p ∧ pin ∈ (F.inst c).pins ∧ closureDigest pj r.tid = .ok pin ∧
       ∃ k d ro, P.index[r.tid]? = some k ∧ P.defs[k]? = some d ∧ F.layout d = some ro ∧
         r.port ∈ ro.opened ∧ ro.key ∉ ro.opened ∧
         (∀ row < (F.wiring c).cutsOf r.tid ro.root,
@@ -404,12 +404,12 @@ def Good (F : Form) (c : F.Case) (P : Prog) (pj : Json) (log : Array Json) (run 
           F.held c ⟨r.tid, r.unit, ro.domain, row⟩ = some (.table name p false)
 
 /-- **Every row the check holds is registered.** For a record the check reads, the trusted input's run names its
-Program and its text, and each held row's reason is `Good`. -/
+Program and its text, and each held row's reason is `Good` against the trusted input's θ items. -/
 def Provenance (F : Form) : Prop :=
   ∀ (j tr : Json) (c : F.Case) (P : Prog) (pj : Json), F.read j tr = .ok c →
     Flock.Program.decode (F.inst c).program.toUTF8 = .ok P → Flock.JsonParse.parse (F.inst c).program = .ok pj →
-    ∃ log run, TrustedRun tr log run ∧ RunNames run P (F.inst c).record ∧
-      ∀ r h, F.held c r = some h → Good F c P pj log run r h
+    ∃ log run items, TrustedRun tr log run ∧ getD tr "theta" = .arr items ∧ RunNames run P (F.inst c).record ∧
+      ∀ r h, F.held c r = some h → Good F c P pj items run r h
 
 /-! ## A pin fixes the Definition -/
 
