@@ -363,6 +363,21 @@ def Hosted.list (entries : List Hosted) : Hosted where
   statement j := do Hosteds.statement entries (← Flock.J.asArr j "list.statement").toList
   input bytes := do Hosteds.input entries (← Protocol.unframe bytes).toList
 
+def STATED_INPUT : String := "stated: the prover's input is not the statement's text and then the spec's input"
+
+/-- `h` with its statement said in the run (`Spec.stated`): the statement's bytes are the JSON text that `h` reads.
+The parameters are `{"statement": the most bytes it may be, "inner": h's}`, and the prover's input is the statement's
+text and then `h`'s input, each after its length (`Protocol.frame`). -/
+def Hosted.stated (h : Hosted) : Hosted where
+  spec := h.spec.stated fun bytes => do h.statement (← Flock.JsonParse.parse ((String.fromUTF8? bytes).getD ""))
+  params j := do
+    pure { statement := ← Flock.J.nat j "statement" "stated", inner := ← h.params (← Flock.J.get j "inner" "stated") }
+  statement _ := pure ()
+  input bytes := do
+    match ← Protocol.unframe bytes with
+    | #[statement, input] => pure (statement, ← h.input input)
+    | _ => throw STATED_INPUT
+
 /-- `h` on another statement (`Spec.on`), read from JSON by `statement`. -/
 def Hosted.on (h : Hosted) (id : String) {X : Type} (statement : Json → V X) (each : X → h.spec.Statement) : Hosted where
   spec := h.spec.on id each

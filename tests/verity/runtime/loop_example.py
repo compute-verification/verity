@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,7 @@ COUNTED, SIGNED, WINDOWED = "example/counted", "example/signed", "example/window
 #: ns: the window, and how long after it the second answer may still come
 WINDOW = {"window": 50_000_000, "deadline": 10_000_000}
 THREE = "[example/echo, example/audit, over(example/echo)]"
+STATED = "stated(example/echo)"
 
 
 def sign(message: bytes) -> bytes:
@@ -47,6 +49,8 @@ RUNS: dict[str, tuple[Any, Any, dict[str, dict[str, Any]]]] = {
     WINDOWED: (WINDOW, None, {"prover": {"given": V}}),
     THREE: ([None, AUDIT, None], [V.hex(), DIGESTS, [V.hex()] * 3],
             {"prover": {"given": loop.frame([V, STORE, V])}}),
+    STATED: ({"statement": 16, "inner": None}, None,
+             {"prover": {"given": loop.frame([json.dumps(V.hex()).encode(), V])}}),
 }
 
 

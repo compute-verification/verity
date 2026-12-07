@@ -181,6 +181,12 @@ of the imported spec for each (`Spec.over`; in another spec's order, `Spec.each`
 value once; and a spec's last round can also hold a function of its parameters, its statement and what the verifier
 holds of the run (`Spec.also`).
 
+A statement is a message. A spec's `order pp x` is its order after its statement `x` is said. Where the spec that holds
+a run has said `x` in a round of its own, the run starts there (`Spec.run pp x`). Where none has, the run is of
+`Spec.stated`: the prover's first message is the statement, the verifier sends it to the run's other parties where
+there are any, the rest is one run of the spec on it, and the bit is that run's. The statement is then no parameter of
+the run: the record holds it as the run's first message.
+
 `build S pp p x given` is party `p`'s algorithm for the spec `S` at public parameters `pp`: one loop
 (`Order.walk`), the same for every party and every spec. Given the messages its device has received and sent, each
 with the device's timestamp, and the device (`Core.Device`: its clock, its coins, what it keeps between runs, its

@@ -306,6 +306,57 @@ def tiedRun (first second : ByteArray) : Run := tied.honest ((), (), ()) v (Part
 #guard refusals (tiedRun v c) == [([1], .verifier, OPENED), ([], .verifier, LIST)]
 #guard refusals (tiedRun c v) == [([0], .verifier, ECHO_VALUES), ([], .verifier, LIST)]
 
+/-! A spec with its statement said in the run (`Spec.stated`): the prover's first message is the statement, the run
+after it is the spec's on that statement, and the verifier's bit is that run's. -/
+
+def statedEcho : Spec := echo.stated pure
+
+/-- The honest run of `statedEcho` where the prover says the statement `said` and holds `v`, and the statement may
+be `most` bytes. -/
+def statedRun (said : ByteArray) (most : Nat := 8) : Run :=
+  statedEcho.honest { statement := most, inner := () } () (Party.given (said, v)) (fixed c) 16
+
+#guard statedEcho.id == "stated(example/echo)" && statedEcho.parties == [.prover, .verifier]
+#guard (statedRun v).bit && refusals (statedRun v) == []
+#guard (statedRun v).log.map (·.run) == #[[], [1], [1], [1], [1], []]
+#guard (statedRun v).log.map (·.bytes) == #[v, v, c, xor v c, ACCEPT, ACCEPT]
+#guard ((statedRun v).log.inside 1).map (·.bytes) == (echoRun v c).log.map (·.bytes)
+-- a prover that says one statement and holds another
+#guard refusals (statedRun c) == [([1], .verifier, ECHO_VALUES), ([], .verifier, STATED)]
+#guard refusals (statedRun v 1) == [([], .prover, sizeRefusal 0 2 1)]
+
+def DIGESTS : String := "digests: not 64 bytes each"
+
+/-- `audit`'s statement from bytes: the digests, one after another. -/
+def digestsOf (bytes : ByteArray) : V (Array ByteArray) :=
+  if bytes.size % 64 != 0 then throw DIGESTS
+  else pure ((Array.range (bytes.size / 64)).map fun i => bytes.extract (64 * i) (64 * i + 64))
+
+def statedAudit : Spec := audit.stated digestsOf
+
+def auditSaid : ByteArray := digests.foldl (· ++ ·) .empty
+
+def statedAuditRun (said : ByteArray) : Run :=
+  statedAudit.honest { statement := 256, inner := pp } () (Party.given (said, store)) counting 32
+
+#guard statedAudit.parties == [.prover, .verifier, MEMORY]
+#guard (statedAuditRun auditSaid).bit && (statedAuditRun auditSaid).log.size == 10
+-- with an attester in the run, the verifier sends every party the statement the prover said
+#guard ((statedAuditRun auditSaid).log.extract 0 2).map (fun e => (e.sender, e.receivers, e.bytes == auditSaid))
+  == #[(.prover, [.verifier], true), (.verifier, [.prover, MEMORY], true)]
+#guard ((statedAuditRun auditSaid).log.extract 2 9).all (·.run == [2])
+#guard refusals (statedAuditRun (auditSaid.extract 0 100)) == [([], .verifier, statementRefusal DIGESTS)]
+
+/-- Two entries on one statement, which the prover says once. -/
+def statedTied : Spec := tied.stated pure
+
+def statedTiedRun (said first second : ByteArray) : Run :=
+  statedTied.honest { statement := 8, inner := ((), (), ()) } () (Party.given (said, first, second, ())) counting 64
+
+#guard (statedTiedRun v v v).bit
+#guard refusals (statedTiedRun c v c)
+  == [([1, 0], .verifier, ECHO_VALUES), ([1], .verifier, LIST), ([], .verifier, STATED)]
+
 /-- A device for the guards: after `i` messages its fresh bytes are `i`, `i + 1` and so on, and its clock reads `i`. -/
 def rising : Party → Nat → Device := fun _ i =>
   { randomness := fun n => some ⟨(Array.range n).map fun k => (i + k).toUInt8⟩, now := i }
@@ -663,10 +714,17 @@ def hostedWindowed : Hosted where
 
 def HOSTED : List Hosted :=
   [hostedEcho, hostedOpened, hostedAudit, hostedOver hostedEcho, hostedSampled, hostedCounted, hostedSigned,
-   hostedWindowed, .list [hostedEcho, hostedAudit, hostedOver hostedEcho]]
+   hostedWindowed, .list [hostedEcho, hostedAudit, hostedOver hostedEcho], hostedEcho.stated]
 
 #guard HOSTED.map (·.spec.id) == ["example/echo", "example/opened", "example/audit", "over(example/echo)",
-  "sampled(example/echo)", "example/counted", "example/signed", "example/windowed", three.id]
+  "sampled(example/echo)", "example/counted", "example/signed", "example/windowed", three.id, statedEcho.id]
+-- the prover's input is the statement's text and then the spec's input, each after its length
+#guard (Hosted.answer HOSTED ("{\"ask\":\"honest\",\"spec\":\"stated(example/echo)\","
+    ++ "\"params\":{\"statement\":16,\"inner\":null},\"statement\":null,\"given\":\""
+    ++ Flock.hexOf (Protocol.frame #["\"0102\"".toUTF8, v]) ++ "\",\"coins\":7,\"fuel\":16}")).startsWith "{\"bit\":true,"
+#guard Hosted.answer HOSTED ("{\"ask\":\"honest\",\"spec\":\"stated(example/echo)\","
+    ++ "\"params\":{\"statement\":16,\"inner\":null},\"statement\":null,\"given\":\"0102\",\"coins\":7,\"fuel\":16}")
+  == "{\"error\":\"" ++ Protocol.FRAME ++ "\"}"
 /-- The answers to `lines`, asked of one process in order, each with the bytes of the file it names. -/
 def askedWith (lines : List (String × Option ByteArray)) : List String :=
   (lines.foldl (fun (out, opened) (line, file) =>

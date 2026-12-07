@@ -247,4 +247,46 @@ def Spec.over (S : Spec) : Spec where
   order pp members :=
     S.each pp members (fun input => input) (.last fun view => if view.held.accepts then pure () else throw OVER)
 
+/-- The parameters of a spec whose statement is said in the run. -/
+structure Stated (Inner : Type) where
+  /-- The most bytes the statement may be. -/
+  statement : Nat
+  inner : Inner
+
+def STATED : String := "stated: the run on the statement is rejected"
+
+def UNSTATED : String := "stated: the order does not read the statement"
+
+def statementRefusal (why : String) : String := s!"stated: the first message is no statement: {why}"
+
+/-- **`S` with its statement said in the run**: a spec that imports `S`, and whose own statement is empty. The
+prover's first message is `S`'s statement, as the bytes that `read` reads, and the prover's input is those bytes and
+then `S`'s. Where the run has a party besides those two, the verifier then sends every party the statement: an order
+reads no message that a prover sends two receivers (`Message.read`). Then there is one run of `S` on the statement,
+and the verifier's bit is that run's. -/
+def Spec.stated (S : Spec) (read : ByteArray → V S.Statement) : Spec :=
+  let parties := (Party.prover :: .verifier :: S.parties).eraseDups
+  let on (said : Nat) (pp : S.Params) : Option ByteArray → Order (ByteArray × S.Input)
+    | none => .last fun _ => throw UNSTATED
+    | some bytes =>
+      match read bytes with
+      | .error why => .last fun _ => throw (statementRefusal why)
+      | .ok x =>
+        S.run pp x (·.2) <| .last fun view =>
+          if Held.accepts (view.held.extract said view.held.size) then pure () else throw STATED
+  { id := s!"stated({S.id})"
+    Params := Stated S.Params
+    Statement := Unit
+    Input := ByteArray × S.Input
+    parties
+    order := fun pp _ =>
+      .round { sender := .prover, receivers := [.verifier], size := pp.statement, exact := false,
+               compute := fun view => pure view.given.1 }
+        fun said =>
+      if parties.length ≤ 2 then on 1 pp.inner said
+      else
+        .round { sender := .verifier, receivers := parties.erase .verifier, size := pp.statement, exact := false,
+                 compute := fun view => pure (view.held.bytes 0) }
+          (on 2 pp.inner) }
+
 end Core
