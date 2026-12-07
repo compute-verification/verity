@@ -219,4 +219,124 @@ theorem listV_rand (hn : ∀ n, listV specs pp x device σL (fun _ => none) ≠ 
 
 end Coupling
 
+theorem avg_split_rand (a b : Nat) (X : (Nat → Option ByteArray) → ByteArray → ℝ≥0∞) :
+    Game.avg (fun c : Flip (a + b) => X (fun m => if m = a then some (front c.bytes a) else none) (back c.bytes a b)) =
+      Game.avg fun c₁ : Flip a => Game.avg fun c₂ : Flip b => X c₁.randomness c₂.bytes :=
+  avg_front_back a b fun u v => X (fun m => if m = a then some u else none) v
+
+section Fuel
+
+variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+  (device : Party → Nat → Device) (P : Prover) (S : Spec) (ppS : S.Params) (xS : S.Statement) (G : Run → Prop)
+
+/-- The list's run is accepted while `G` fails of entry `k`'s run inside it, up to its bit. -/
+def EvL : Run → Prop := fun run => run.bit = true ∧ ¬ G (resultOf (run.log.inside k))
+
+/-- The entry's run is accepted while `G` fails of it, up to its bit. -/
+def EvS : Run → Prop := fun run => run.bit = true ∧ ¬ G (resultOf run.log)
+
+/-- The list's game from `σ` for `fuel` steps against `P`: the probability of `EvL`. -/
+noncomputable def probL (fuel : Nat) (σ : State) : ℝ≥0∞ :=
+  Game.prob (EvL k G) (gameOf [.verifier, .prover] (fun p g => build (Spec.list specs) pp p x g) device fuel σ)
+    (playOf [.verifier, .prover] (fun p g => build (Spec.list specs) pp p x g) device P fuel σ)
+
+/-- The entry's game from `σ` for `fuel` steps against the prover against entry `k`: the probability of `EvS`. -/
+noncomputable def probS (fuel : Nat) (σ : State) : ℝ≥0∞ :=
+  Game.prob (EvS G) (gameOf [.verifier, .prover] (fun p g => build S ppS p xS g) device fuel σ)
+    (playOf [.verifier, .prover] (fun p g => build S ppS p xS g) device (proverOf specs pp x k device P) fuel σ)
+
+/-- The list's step at `σL` with the list verifier's randomness `r`. -/
+abbrev stepL (σL : State) (r : Nat → Option ByteArray) : Run ⊕ Run :=
+  step (sendAt device σL (plan specs pp x k device P σL).turn) (plan specs pp x k device P σL).turn.first
+    [(.verifier, listV specs pp x device σL r), (.prover, (plan specs pp x k device P σL).turn.move)] σL.run
+
+/-- The entry's step at `σS`, where the list's state is `σL`, with entry `k`'s verifier's randomness `ρ`. -/
+abbrev stepS (σL σS : State) (ρ : Nat → Option ByteArray) : Run ⊕ Run :=
+  step (sendAt device σS (turnOf (plan specs pp x k device P σL))) (turnOf (plan specs pp x k device P σL)).first
+    [(.verifier, entryV device S ppS xS σS ρ), (.prover, (turnOf (plan specs pp x k device P σL)).move)] σS.run
+
+variable {specs pp x k device P S ppS xS}
+
+theorem need_eq {σ : State} {n : Nat}
+    (h : verifierMove specs pp x k device σ (fun _ => none) (.wait none []) = .flip n) :
+    (plan specs pp x k device P σ).need = n := by
+  unfold plan
+  simp only [h]
+
+variable (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hv : S.parties.contains .verifier = true)
+  {σL σS : State} (h : Rel specs pp x k (Uses S ppS xS) device P σL σS)
+  (hnd : ∀ b, entryV device S ppS xS σS (fun _ => none) ≠ .done b)
+
+include hk hv h hnd in
+/-- **The list's game as the entry's coins give it**: the list verifier's coins are entry `k`'s verifier's where it
+flips and the list verifier moves in no entry before `k`, and else the front of the bytes flipped for the prover
+against entry `k`; the list prover's are the back of those. -/
+theorem prob_couple (fuel : Nat) :
+    probL specs pp x k device P G (fuel + 1) σL =
+      flipAvg (entryV device S ppS xS σS (fun _ => none)) fun ρ =>
+        Game.avg fun c : Flip ((plan specs pp x k device P σL).need + (plan specs pp x k device P σL).turn.flip) =>
+          afterVal (EvL k G) (fun RL => probL specs pp x k device P G fuel
+              (nextOf device σL (plan specs pp x k device P σL).turn RL
+                (back c.bytes (plan specs pp x k device P σL).need (plan specs pp x k device P σL).turn.flip)))
+            (stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρ c.bytes)) := by
+  unfold probL
+  rw [prob_two]
+  change flipAvg (listV specs pp x device σL fun _ => none) (fun r => afterVal (EvL k G) (fun R =>
+      Game.avg fun c : Flip (plan specs pp x k device P σL).turn.flip => probL specs pp x k device P G fuel
+        (nextOf device σL (plan specs pp x k device P σL).turn R c.bytes))
+      (stepL specs pp x k device P σL r)) = _
+  by_cases hI : (∃ m, entryV device S ppS xS σS (fun _ => none) = .flip m) ∧ below specs pp x k device σL = false
+  · obtain ⟨⟨m, hm⟩, hb⟩ := hI
+    rw [listV_flip S ppS xS hk hv h hb m hm, hm]
+    simp only [flipAvg]
+    congr 1
+    funext c₀
+    have hc : ∀ cb, listCoins specs pp x k device P S ppS xS σL σS c₀.randomness cb = c₀.randomness := by
+      intro cb; simp [listCoins, hm, hb]
+    simp only [hc]
+    rw [avg_afterVal]
+    congr 1
+    funext RL
+    exact (avg_back _ _ fun b => probL specs pp x k device P G fuel
+      (nextOf device σL (plan specs pp x k device P σL).turn RL b)).symm
+  · have hII : (∀ n, entryV device S ppS xS σS (fun _ => none) ≠ .flip n) ∨ below specs pp x k device σL = true := by
+      cases hb : below specs pp x k device σL with
+      | true => exact .inr rfl
+      | false => exact .inl fun n hn => hI ⟨⟨n, hn⟩, hb⟩
+    have hco : ∀ ρ cb, listCoins specs pp x k device P S ppS xS σL σS ρ cb = rF (plan specs pp x k device P σL) cb := by
+      intro ρ cb
+      rcases hII with hf | hb
+      · exact coins_rF S ppS xS ρ cb hf
+      · exact coins_below S ppS xS ρ cb hb
+    simp only [hco]
+    rw [flipAvg_const]
+    have e := avg_split_rand (plan specs pp x k device P σL).need (plan specs pp x k device P σL).turn.flip
+      fun r b => afterVal (EvL k G) (fun RL => probL specs pp x k device P G fuel
+        (nextOf device σL (plan specs pp x k device P σL).turn RL b)) (stepL specs pp x k device P σL r)
+    refine Eq.trans ?_ e.symm
+    conv_rhs => enter [1, c₁]; rw [avg_afterVal]
+    by_cases hf : ∃ n, listV specs pp x device σL (fun _ => none) = .flip n
+    · obtain ⟨n, hn⟩ := hf
+      have hneed := need_eq (P := P) (listV_flip_need S ppS xS hk hv h hnd hII n hn)
+      rw [hn]
+      simp only [flipAvg]
+      revert e
+      generalize (plan specs pp x k device P σL).need = N at hneed ⊢
+      subst hneed
+      intro _
+      rfl
+    · have hr := listV_rand (specs := specs) (pp := pp) (x := x) (device := device) (σL := σL)
+        (fun n hn => hf ⟨n, hn⟩)
+      have hfl : ∀ f, flipAvg (listV specs pp x device σL fun _ => none) f = f fun _ => none := by
+        intro f
+        unfold flipAvg
+        split
+        · rename_i n hn; exact absurd ⟨n, hn⟩ hf
+        · rfl
+      rw [hfl]
+      simp only [stepL, hr]
+      rw [Game.avg_const]
+
+end Fuel
+
 end Core.Spec.ListSim
