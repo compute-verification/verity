@@ -86,6 +86,22 @@ def Entry.ofCheck (same : List String) (ties : List Tie) (P : BlobProtocol) : En
       input := Protocol.given }
   stated := id
 
+/-- The entry of a subprotocol's own rounds: `h`, the spec of `P`'s run, whose statement `outputs` gives of what
+`P`'s check publishes and whose case (its params, its commitment and its evidence) `case` reads from its parameters and
+what the verifier holds of the run. -/
+def Entry.ofRun (same : List String) (ties : List Tie) (P : Protocol) (h : Hosted) (outputs : Json → h.spec.Statement)
+    (case : h.spec.Params → Held → V (ByteArray × ByteArray × ByteArray)) : Entry where
+  hosted :=
+    { spec := entry h.spec outputs
+        (fun pp held => do
+          let (params, commitment, evidence) ← case pp held
+          pure { id := P.id, params := (String.fromUTF8? params).getD "", commitment, evidence })
+        (readers same ties P)
+      params := h.params
+      statement := Stated.ofJson
+      input := h.input }
+  stated := id
+
 /-- **A list's statement**: each tied value once, by name, and what each subprotocol's check publishes, by id. -/
 structure Statement where
   values : List (String × ByteArray)

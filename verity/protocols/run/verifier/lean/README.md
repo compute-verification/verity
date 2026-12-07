@@ -29,13 +29,15 @@ run was accepted, so an undecided subprotocol is no accept. A tie is no check of
 (`Statement`) holds each tied value once, by name, with what each subprotocol's check publishes, and each entry's
 statement is built from it. An entry (`entry`, `Entry`) is any spec whose last round also holds its own case, read from
 what the verifier holds of the run, to the statement's values (`Core.Spec.also`, `named`; a case that names another is
-a `STRAY`): a spec with rounds of its own, or a subprotocol's check on a case made before the run (`Entry.ofCheck`),
-which every entry of `Composition.list id ss ties components` is, the record of `ss` (`RECORD`) and each tie of `ties`
-its values. The composition's commitment, the binding of the digests, is no message of the list: each subprotocol's
-commitment is the first message of its own run. `Core.Remote.V1.list`,
+a `STRAY`): a subprotocol's own rounds (`Entry.ofRun`, the case read from the run), or its check on a case made before
+the run (`Entry.ofCheck`), which every entry of `Composition.list id ss ties components` is, the record of `ss`
+(`RECORD`) and each tie of `ties` its values. The composition's commitment, the binding of the digests, is no message
+of the list: each subprotocol's commitment is the first message of its own run. `Core.Remote.V1.list`,
 `Core.Onsite.list` and `Core.Onsite.countedList` are the three, read off the `tied`, ties and components the protocols
-read, and `remote-v1 spec`, `onsite spec` and `onsite-counted spec` host them (`ids`, `serve`). A list holds one run of
-each subprotocol: no registration read once at its head, and no loop over a monitoring period's epochs.
+read, and `remote-v1 spec`, `onsite spec` and `onsite-counted spec` host them (`ids`, `serve`). In onsite's list PoUS,
+PoUB and the wipe are their own rounds, with the memory attester a party (`Core.Onsite.entries`); every other entry of
+the three is a check. A list holds one run of each subprotocol: no registration read once at its head, and no loop
+over a monitoring period's epochs.
 
 These are the only composites a verifier runs. `product IDS id | check | serve` (`verity/protocols/run/verifier/onsite/CoreComposites.lean`,
 `Core.Composites.ofIds`), which `verity run`'s verifier runs over a configuration's subprotocols, is each composite's

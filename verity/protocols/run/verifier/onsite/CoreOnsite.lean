@@ -49,12 +49,15 @@ public import CoreComposition.Tie
 public import CoreRemote
 public import MemoryAttester.WipeCount
 public import MemoryAttester.WipeProtocol
+public import MemoryAttester.WipeSpec
 public import InferenceOnlyVerifier.Protocol
 public import NetworkVerifier.Period
 public import NetworkVerifier.Span
 public import PousVerifier.RunProtocol
+public import PousVerifier.RunSpec
 public import PouwPearlPlus.Protocol
 public import Poub.P2Protocol
+public import Poub.P2RunSpec
 public import Spot.OneStage
 public import Spot.OneStageZk
 public import VStarRecursive.Sampled
@@ -65,12 +68,15 @@ meta import CoreComposition.Tie
 meta import CoreRemote
 meta import MemoryAttester.WipeCount
 meta import MemoryAttester.WipeProtocol
+meta import MemoryAttester.WipeSpec
 meta import InferenceOnlyVerifier.Protocol
 meta import NetworkVerifier.Period
 meta import NetworkVerifier.Span
 meta import PousVerifier.RunProtocol
+meta import PousVerifier.RunSpec
 meta import PouwPearlPlus.Protocol
 meta import Poub.P2Protocol
+meta import Poub.P2RunSpec
 meta import Spot.OneStage
 meta import Spot.OneStageZk
 meta import VStarRecursive.Sampled
@@ -107,11 +113,25 @@ def ties : List Tie := [store, Core.Remote.V1.run, Core.Remote.V1.executionPhase
 
 def protocol : BlobProtocol := tiedSameB "verity/onsite/v1" tied ties components
 
-/-- **Onsite as a spec** (`Composition.list`): one run of each subprotocol's spec, on one statement, which states
-the record, the window and the store once. -/
-def list : Hosted := Composition.list "verity/onsite/v1" tied ties components
+/-- Onsite's entries, in the subprotocols' order. PoUS's, PoUB's and the wipe's are their runs' own rounds, among the
+prover, the memory attester and the verifier; each other subprotocol's is its check on a case made before the run. -/
+def entries : List Composition.Entry :=
+  let checked (P : BlobProtocol) := Composition.Entry.ofCheck tied ties P
+  [checked NetworkVerifier.Period.protocol, checked InferenceOnlyVerifier.Protocol.protocol,
+    .ofRun tied ties PousVerifier.RunProtocol.protocol (PousVerifier.RunSpec.hosted PousVerifier.RunProtocol.protocol)
+      id PousVerifier.RunSpec.case,
+    checked PouwVerifier.PearlPlus.Protocol.protocol,
+    .ofRun tied ties Poub.P2Protocol.protocol (Poub.P2RunSpec.hosted Poub.P2Protocol.protocol) id Poub.P2RunSpec.case,
+    checked VStar.Recursive.Sampled.protocol,
+    .ofRun tied ties MemoryAttester.WipeProtocol.protocol
+      (MemoryAttester.WipeSpec.hosted MemoryAttester.WipeProtocol.protocol) id MemoryAttester.WipeSpec.case]
 
-#guard list.spec.id == protocol.id && list.spec.parties == [.verifier, .prover]
+/-- **Onsite as a spec** (`Composition.listOf`): one run of each of `entries`, on one statement, which states the
+record, the window and the store once. -/
+def list : Hosted := listOf "verity/onsite/v1" entries
+
+#guard list.spec.id == protocol.id && list.spec.parties == [.verifier, .prover, .attester "memory"]
+#guard entries.map (·.hosted.spec.id) == components.map (·.id)
 -- the values each subprotocol's statement names, in the subprotocols' order: the network period's and the wipe's none
 #guard components.map (fun P => (readers tied ties P.toProtocol).map (·.1)) ==
   [[], ["record", "record", "window"], ["store"], ["record", "window"], ["store"], ["record"], []]

@@ -170,12 +170,17 @@ def relayed (pp : Params) (held : Held) : V ByteArray := do
     publicKey := ← hexField s "public_key" "signature", signature := ← hexField s "signature" "signature" }
   text (WipeProtocol.Evidence.toJson ⟨some session, none⟩)
 
-/-- **The last round.** `P`'s check accepts the evidence against the commitment the verifier's parameters and session
-id make, and publishes the statement `x`. -/
-def check (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit := do
+/-- The run's case as the check reads it, from what the verifier holds: the check's params at its session id, the
+commitment its parameters and session id make, and the evidence the prover relayed. -/
+def case (pp : Params) (held : Held) : V (ByteArray × ByteArray × ByteArray) := do
   let session := held.bytes SESSION_AT
-  let params ← text (WipeProtocol.Params.toJson ⟨pp.server, session, pp.trusted⟩)
-  Core.Protocol.accepted (P.answer params (← text (commitment pp session).toJson) (held.bytes (recordAt pp + 2))) x
+  pure (← text (WipeProtocol.Params.toJson ⟨pp.server, session, pp.trusted⟩), ← text (commitment pp session).toJson,
+    held.bytes (recordAt pp + 2))
+
+/-- **The last round.** `P`'s check accepts the run's `case` and publishes the statement `x`. -/
+def check (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit := do
+  let (params, committed, evidence) ← case pp held
+  Core.Protocol.accepted (P.answer params committed evidence) x
 
 /-- A message of the attester's to the prover that Lean computes whole. -/
 def fromAttester (size : Nat) (compute : Held → V ByteArray) (exact : Bool := true) : Message Unit :=

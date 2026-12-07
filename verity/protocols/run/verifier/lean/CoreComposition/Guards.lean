@@ -226,16 +226,11 @@ def returning : Spec where
              compute := fun view => pure (view.held.bytes 1) } fun back =>
     .last fun _ => if back == coin then pure () else throw RETURNED
 
-/-- `returning` as an entry: its case's commitment is the store its prover named. -/
-def rounds : Entry where
-  hosted :=
-    { spec := entry returning id
-        (fun _ held => pure { id := "d", params := "", commitment := held.bytes 0, evidence := .empty })
-        [("store", fun k => some [k.commitment])]
-      params := fun _ => pure ()
-      statement := Stated.ofJson
-      input := fun store => pure store }
-  stated := id
+/-- `returning` as an entry (`Entry.ofRun`): its case's commitment is the store its prover named. -/
+def rounds : Entry :=
+  .ofRun [] [⟨"store", [("d", fun k => some [k.commitment])]⟩] (Stub.stub "d")
+    { spec := returning, params := fun _ => pure (), statement := fun j => pure j, input := fun store => pure store }
+    id fun _ held => pure (.empty, held.bytes 0, .empty)
 
 private def listRounds : Hosted :=
   listOf "verity/toy/v4" [rounds, Entry.ofCheck [] [⟨"store", [reads "b"]⟩] (Stub.stub "b")]

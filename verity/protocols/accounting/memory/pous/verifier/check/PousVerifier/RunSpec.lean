@@ -1,6 +1,6 @@
 /-
 PoUS's run as a spec: the setup, the memory attester's challenge phase message by message, and the verifier's last
-round, the run's check (`RunProtocol`) at the salt and the session the verifier drew.
+round, the run's check (`RunProtocol`) at the salt and the session the verifier flipped.
 -/
 module
 
@@ -171,18 +171,23 @@ def relayed (pp : Params) (held : Held) : V ByteArray := do
 
 def COMMITTED : String := "pous: the setup's commitment to W is not the prover's first message"
 
-def SALTED : String := "pous: the setup's salt is not the one the verifier drew"
+def SALTED : String := "pous: the setup's salt is not the one the verifier flipped"
+
+/-- The run's case as the check reads it, from what the verifier holds: the check's params at the session the
+verifier flipped, the setup's public outputs and the evidence the prover relayed. -/
+def case (pp : Params) (held : Held) : V (ByteArray × ByteArray × ByteArray) := do
+  pure (← text (RunProtocol.Params.toJson ⟨pp.point, sessionOf held, pp.trusted⟩), held.bytes SETUP_AT,
+    held.bytes (recordAt pp + 2))
 
 /-- **The last round.** The setup's public outputs name the commitment the prover sent first and the salt the
-verifier drew after it, and `P`'s check (`RunProtocol.check` under `P`'s signature schemes) accepts the evidence at
-the session the verifier drew and publishes the statement `x`. -/
+verifier flipped after it, and `P`'s check (`RunProtocol.check` under `P`'s signature schemes) accepts the run's `case`
+and publishes the statement `x`. -/
 def check (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit := do
   let pub ← RunProtocol.decodeCommitment (held.bytes SETUP_AT)
   if pub.commitment != held.bytes W_AT then throw COMMITTED
   if pub.salt != held.bytes SALT_AT then throw SALTED
-  let session := sessionOf held
-  let params ← text (RunProtocol.Params.toJson ⟨pp.point, session, pp.trusted⟩)
-  Core.Protocol.accepted (P.answer params (held.bytes SETUP_AT) (held.bytes (recordAt pp + 2))) x
+  let (params, setup, evidence) ← case pp held
+  Core.Protocol.accepted (P.answer params setup evidence) x
 
 /-- A message of the attester's to the prover that Lean computes whole. -/
 def fromAttester (compute : Held → V ByteArray) : Message Unit :=

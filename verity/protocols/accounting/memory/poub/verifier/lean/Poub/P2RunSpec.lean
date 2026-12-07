@@ -286,11 +286,15 @@ def checkParams (pp : Params) (id : ByteArray) : V ByteArray := do
     ("session", .str (hexOf id)), ("store_root", .str (hexOf pp.storeRoot)),
     ("trusted", .arr (pp.trusted.map fun k => .str (hexOf k)))])
 
-/-- **The last round.** `P`'s check accepts the evidence the prover relays, at the verifier's params and the run's
-id, and publishes the statement `x`. -/
+/-- The run's case as the check reads it, from what the verifier holds: the check's params at the run's id, the
+registration and the evidence the prover relayed. -/
+def case (pp : Params) (held : Held) : V (ByteArray × ByteArray × ByteArray) := do
+  pure (← checkParams pp (held.bytes ID_AT), pp.registration, held.bytes (placeOf pp.auditor .evidence))
+
+/-- **The last round.** `P`'s check accepts the run's `case` and publishes the statement `x`. -/
 def check (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit := do
-  let evidence := held.bytes (placeOf pp.auditor .evidence)
-  Core.Protocol.accepted (P.answer (← checkParams pp (held.bytes ID_AT)) pp.registration evidence) x
+  let (params, registration, evidence) ← case pp held
+  Core.Protocol.accepted (P.answer params registration evidence) x
 
 /-- A message of the attester's to the prover. -/
 def fromAttester (compute : Held → Nat → V ByteArray) : Message Unit :=
