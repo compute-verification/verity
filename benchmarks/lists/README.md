@@ -7,7 +7,7 @@ the one loop and the verifier accepts; it is no served run and reports no overhe
 The guarantee: none of its own; each entry's is its subprotocol's, and the list's is `Core.Remote.V1.list`'s or
 `Core.Onsite.list`'s accept (`verity/protocols/run/verifier/`).
 
-Not yet: the prover's devices are small CPU stand-ins for the served provers, and three of them load test modules by path.
+Not yet: the prover's devices are small CPU stand-ins for the served provers, and they load three modules by path, two of them test modules.
 
 ## Pieces
 
@@ -17,7 +17,7 @@ Not yet: the prover's devices are small CPU stand-ins for the served provers, an
 | the epoch | Pearl+'s salt run and one pass, the two-member window tied to W, its audit and cases | `run.py`'s `phase` |
 | Pearl+'s device | one pass at k = 1,024 in 64 x 64 tiles, and the run's rounds | `benchmarks/pouw/pearl_c_vllm/run_spec_device.py` |
 | the two-member window | its window, binaries and records audit | `benchmarks/one_stage/two_members.py` |
-| the lists | `product spec`, the lists' Lean | `verity/protocols/run/verifier/onsite/` |
+| the lists | the lists' Lean (`Core.Remote.V1.list`, `Core.Onsite.list`) and `product spec`, which hosts both | `verity/protocols/run/verifier/remote/CoreRemote.lean`, `verity/protocols/run/verifier/onsite/` |
 
 ## What varies
 
@@ -26,7 +26,9 @@ Not yet: the prover's devices are small CPU stand-ins for the served provers, an
 | remote's | verifier, prover | the inference-only policy, Pearl+, SPOT |
 | onsite's | verifier, prover, network attester, memory attester | remote's, communication, space, bandwidth, the wipe |
 
-A new list supplies: its subprotocols' names in `verity.build.COMPOSITES` and each entry's case.
+A new list supplies: its Lean list (`Composition.listOf` of its entries, among `Core.Composites.lists`), its
+subprotocols' names in `verity.build.COMPOSITES`, which remains until the served command runs the spec, and each
+entry's case.
 Fixed for every list: the public parameters, named once at the top of `run.py` (one pass at the smallest served size,
 two members, the smallest accepted monitoring period).
 
