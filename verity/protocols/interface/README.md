@@ -220,6 +220,8 @@ whatever coins the evidence records. It has no statement, since what such a chec
 
 `Protocol.main` and `BlobProtocol.main` answer `spec ids` and `spec serve` (`Hosted.main`), so every protocol's
 executable hosts its spec; `verity.runtime.loop.checked` is the prover's input to it and `loop.outputs` its statement.
+A protocol whose rounds are written hosts that spec in its place, with the same last round: PoUS's run
+(`PousVerifier.RunSpec`).
 
 ## Ticks, spans and monitoring periods (`CoreProtocol/Period.lean`)
 

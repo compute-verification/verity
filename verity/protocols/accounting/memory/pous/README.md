@@ -6,7 +6,7 @@ attester's salt, the store `C*` encoded under that salt, and the memory attester
 
 The guarantee: `Pous.Guarantees.P2SlackFamilyUncond` (`security/Definitions/Pous/Guarantees/P2.lean`).
 
-Not yet: setup's check runs on the developer's node, PoUS starts after the serve and loads the weights again, and no field of the policy reads what it gives.
+Not yet: setup's check runs on the developer's node, PoUS starts after the serve and loads the weights again, and no field of the policy reads what it gives. The served session is `attester/challenger_party.py`'s and not the run's spec, which runs at a small point.
 
 The memory wipe is a protocol of its own (`wipe`) whose files share this directory: `*/wipe_*` and `WIPE` in `scheme.py`.
 
@@ -17,6 +17,7 @@ The memory wipe is a protocol of its own (`wipe`) whose files share this directo
 | the declaration | `POUS`: the name `pous`, the option `pous:p2-16448/v4`, its hooks, parties and settings | `scheme.py` |
 | the prover | commits the registered values, encodes `C*` on the card, decodes each due block's weight from `C*`, answers the timed reads | `prover/served.py`, `prover/weight_store.py`, `prover/period_prover.py` |
 | the Lean verifier | `pous-run-protocol`: setup's decode of `C*` against the commitment, then the signed session at its point | `verifier/check/` |
+| the run's spec | `PousVerifier.RunSpec`: the setup's rounds, the memory attester's challenge phase message by message, and the verifier's last round, that check. The attester's messages are Lean's; the devices give the store's functions and the signature (`programs`) | `verifier/check/PousVerifier/RunSpec.lean`, `prover/period_prover.py`, `attester/memory_attester.py` |
 | the auditor's device | the memory attester: the salt, a coin tree committed before the session, each answer timed on its clock, the session signed | `attester/challenger_session.py`, `attester/memory_attester.py`, `attester/lean/` |
 | the reference | the codecs behind one API, setup, the timed audit and the period's answer, in Python | `verifier/` |
 | its circuits | `PousP2SetupCheck_v2`, one unit a store block; the session's, decode's, answer's and verdict's circuit templates | `prover/setup_circuit.py`, `prover/*_circuit.py` |
