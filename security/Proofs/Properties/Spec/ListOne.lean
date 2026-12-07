@@ -524,6 +524,126 @@ theorem step_congr {send : Party → String → Option String → ByteArray → 
     · cases hr
     · cases hr
 
+section Same
+
+variable {k : Nat} {sendS sendL : Party → String → Option String → ByteArray → Flock.V ByteArray} {fS fL : Bool}
+  {msS msL : List (Party × Move)} {runS runL : Run} {q : Party} {mv : Move}
+  (hsend : ∀ spec pg bytes, sendS q spec pg bytes = sendL q spec pg bytes)
+  (hc : runS.log.size + runS.waits = runL.log.size + runL.waits)
+  (hS : pickOf fS msS = some (q, mv)) (hL : pickOf fL msL = some (q, mv.under k))
+
+include hL in
+/-- Where the list's step makes a move inside entry `k` and ends the run, its bit is unchanged. -/
+theorem same_inl_bit (RL : Run) (h : step sendL fL msL runL = .inl RL) : RL.bit = runL.bit := by
+  rcases step_inl_bit h with h | ⟨place, result, hp⟩
+  · exact h
+  · rw [hL] at hp
+    rcases mv with _ | _ | _ | _ | _ | _ <;> simp [Move.under] at hp
+
+include hsend hc hS hL in
+/-- **Where both steps make the same move**, the entry's inside entry `k` of the list's, and both go on, each pushes
+the same message, the list's inside entry `k`, and each device stores the same. -/
+theorem same_inr (RS RL : Run) (h1 : step sendS fS msS runS = .inr RS) (h2 : step sendL fL msL runL = .inr RL) :
+    ∃ e : Entry, RS.log = runS.log.push e ∧ RL.log = runL.log.push { e with run := k :: e.run } ∧
+      RS.waits = runS.waits ∧ RL.waits = runL.waits ∧ e.sender = q ∧ e.time = runS.log.size + runS.waits ∧
+      ((∃ spec pg kp, mv = .send e.run e.place e.receivers e.bytes spec pg kp ∨
+          ∃ bytes, mv = .send e.run e.place e.receivers bytes spec pg kp) ∨
+        (q = .verifier ∧ e.receivers = [] ∧ ∃ result, mv = .output e.run e.place result)) ∧
+      ((RS.kept = runS.kept ∧ RL.kept = runL.kept) ∨
+        ∃ run place rs bytes spec pg, mv = .send run place rs bytes spec pg true ∧
+          RS.kept = (q, spec, e.bytes) :: runS.kept ∧ RL.kept = (q, spec, e.bytes) :: runL.kept) := by
+  unfold step at h1 h2
+  rw [hS] at h1
+  rw [hL] at h2
+  rcases mv with ⟨run, place, rs, bytes, spec, pg, kp⟩ | ⟨run, place, result⟩ | ⟨run, place, reason⟩ | _ | _ | _
+  · dsimp only [Move.under] at h1 h2
+    rw [← hsend] at h2
+    cases hs : sendS q spec pg bytes with
+    | error e => rw [hs] at h1; cases h1
+    | ok sent =>
+      rw [hs] at h1 h2
+      simp only [Sum.inr.injEq] at h1 h2
+      subst h1 h2
+      refine ⟨⟨run, place, q, rs, sent, runS.log.size + runS.waits⟩, rfl, by simp [hc], rfl, rfl, rfl, rfl,
+        .inl ⟨spec, pg, kp, .inr ⟨bytes, rfl⟩⟩, ?_⟩
+      cases kp
+      · exact .inl ⟨rfl, rfl⟩
+      · exact .inr ⟨run, place, rs, bytes, spec, pg, rfl, rfl, rfl⟩
+  · cases q with
+    | verifier =>
+      simp only [Move.under, List.isEmpty_cons, Bool.false_eq_true, ite_false, Sum.inr.injEq] at h2
+      cases run with
+      | nil => simp at h1
+      | cons j r =>
+        simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false, Sum.inr.injEq] at h1
+        subst h1 h2
+        exact ⟨⟨j :: r, place, .verifier, [], if result.isOk then ACCEPT else REJECT, runS.log.size + runS.waits⟩,
+          rfl, by simp [hc], rfl, rfl, rfl, rfl, .inr ⟨rfl, rfl, result, rfl⟩, .inl ⟨rfl, rfl⟩⟩
+    | prover => simp at h1
+    | attester n => simp at h1
+  · cases h1
+  · exact absurd (pickOf_real hS) (by simp [real])
+  · exact absurd (pickOf_real hS) (by simp [real])
+  · exact absurd (pickOf_real hS) (by simp [real])
+
+include hsend hS hL in
+/-- Where both steps make the same move and the entry's goes on, so does the list's. -/
+theorem same_goes_on (RS : Run) (h1 : step sendS fS msS runS = .inr RS) : ∃ RL, step sendL fL msL runL = .inr RL := by
+  unfold step at h1 ⊢
+  rw [hS] at h1
+  rw [hL]
+  rcases mv with ⟨run, place, rs, bytes, spec, pg, kp⟩ | ⟨run, place, result⟩ | ⟨run, place, reason⟩ | _ | _ | _
+  · dsimp only [Move.under] at h1 ⊢
+    rw [← hsend]
+    cases hs : sendS q spec pg bytes with
+    | error e => rw [hs] at h1; cases h1
+    | ok sent => exact ⟨_, rfl⟩
+  · cases q with
+    | verifier => simp [Move.under]
+    | prover => simp at h1
+    | attester n => simp at h1
+  · cases h1
+  · exact absurd (pickOf_real hS) (by simp [real])
+  · exact absurd (pickOf_real hS) (by simp [real])
+  · exact absurd (pickOf_real hS) (by simp [real])
+
+include hsend hc hS hL in
+/-- **Where both steps make the same move and the entry's ends the run**, the list's ends it too, or the move is the
+verifier's bit of the entry's run, which the list pushes inside entry `k` and goes on. -/
+theorem same_inl (RS : Run) (h1 : step sendS fS msS runS = .inl RS) :
+    (∃ RL, step sendL fL msL runL = .inl RL) ∨
+      ∃ RL place result, step sendL fL msL runL = .inr RL ∧ q = .verifier ∧ mv = .output [] place result ∧
+        RS.bit = result.isOk ∧
+        RS.log = runS.log.push ⟨[], place, .verifier, [], if result.isOk then ACCEPT else REJECT,
+          runS.log.size + runS.waits⟩ ∧
+        RL.log = runL.log.push ⟨[k], place, .verifier, [], if result.isOk then ACCEPT else REJECT,
+          runS.log.size + runS.waits⟩ := by
+  unfold step at h1 ⊢
+  rw [hS] at h1
+  rw [hL]
+  rcases mv with ⟨run, place, rs, bytes, spec, pg, kp⟩ | ⟨run, place, result⟩ | ⟨run, place, reason⟩ | _ | _ | _
+  · dsimp only [Move.under] at h1 ⊢
+    rw [← hsend]
+    cases hs : sendS q spec pg bytes with
+    | error e => exact .inl ⟨_, rfl⟩
+    | ok sent => rw [hs] at h1; cases h1
+  · cases q with
+    | verifier =>
+      cases run with
+      | nil =>
+        simp only [List.isEmpty_nil, ite_true, Sum.inl.injEq] at h1
+        subst h1
+        refine .inr ⟨_, place, result, rfl, rfl, rfl, rfl, rfl, by simp [hc]⟩
+      | cons j r => simp at h1
+    | prover => exact .inl ⟨_, rfl⟩
+    | attester n => exact .inl ⟨_, rfl⟩
+  · exact .inl ⟨_, rfl⟩
+  · exact absurd (pickOf_real hS) (by simp [real])
+  · exact absurd (pickOf_real hS) (by simp [real])
+  · exact absurd (pickOf_real hS) (by simp [real])
+
+end Same
+
 section LMoves
 
 variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
