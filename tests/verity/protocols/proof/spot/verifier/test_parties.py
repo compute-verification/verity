@@ -97,7 +97,7 @@ class Machine:
 def go(m: Machine, *, blocks: int = 1, components=REMOTE, coins: str = "simulated", params=None,
        state=None, here=ROLES):
     params = params if params is not None else P.params_of(blocks, list(components), coins)
-    return run({"protocol": P.ID, "params": params}, here, "simulated", state, protocols=P.PROTOCOLS,
+    return run({"protocol": P.ID, "params": params}, here, "simulated", state, protocols={P.ID: P.PROTOCOL},
                capabilities=m.caps(), seed=b"sampled proofs' parties", authenticate=False)
 
 
@@ -208,7 +208,7 @@ def test_the_verifier_replays_from_its_own_transcript(tmp_path):
     r = go(m, state=tmp_path)
     assert r.status == "completed"
     again = run({"protocol": P.ID, "params": P.params_of(1, list(REMOTE), "simulated")}, [P.VERIFIER], "replay",
-                None, protocols=P.PROTOCOLS, capabilities={P.VERIFIER: Machine().caps()[P.VERIFIER]},
+                None, protocols={P.ID: P.PROTOCOL}, capabilities={P.VERIFIER: Machine().caps()[P.VERIFIER]},
                 replay_dir=tmp_path / "runs" / "1")
     assert (again.status, again.divergence) == ("completed", None)
     assert again.outcomes[P.VERIFIER] == r.outcomes[P.VERIFIER]
