@@ -196,7 +196,9 @@ theorem honest_gameOf (given : (p : Party) → p.Reads W) :
     · have hr := h (coinsAt i r fun _ _ _ => none)
       rw [go_succ, ← key, hs] at hr
       exact hr
-    · refine honest_gameOf given fuel _ ?_ Ev fun rand => ?_
+    · show Game.avg _ = 1
+      refine (congrArg Game.avg (funext fun c => ?_)).trans (Verity.Game.avg_const 1)
+      refine honest_gameOf given fuel _ ?_ Ev fun rand => ?_
       · funext t q
         show (if _ then _ else _) = 0
         split
