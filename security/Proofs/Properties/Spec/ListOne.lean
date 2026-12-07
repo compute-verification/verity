@@ -1020,4 +1020,75 @@ theorem listV_send (r : Nat → Option ByteArray) {run : Path} {place : Nat} {rs
 
 end LMoves
 
+section Kinds
+
+variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+  (device : Party → Nat → Device) (P : Prover)
+
+/-- The list verifier's randomness as the prover against entry `k` has it, where its plan is `p` and its device then
+flipped `c`. -/
+def rF (p : Plan) (c : ByteArray) : Nat → Option ByteArray := fun n => if n = p.need then some (front c p.need) else none
+
+/-- **The coins the two games share**: where entry `k`'s verifier flips and the list verifier moves in no entry before
+`k`, the list verifier's randomness is entry `k`'s verifier's, `ρS`; else it is what the prover against entry `k` is
+flipped, `c`. -/
+def listCoins (S : Spec) (ppS : S.Params) (xS : S.Statement) (σL σS : State) (ρS : Nat → Option ByteArray)
+    (c : ByteArray) : Nat → Option ByteArray :=
+  match entryV device S ppS xS σS (fun _ => none) with
+  | .flip _ => if below specs pp x k device σL = false then ρS else rF (plan specs pp x k device P σL) c
+  | _ => rF (plan specs pp x k device P σL) c
+
+theorem kind_forward (σ : State) (hpk : (plan specs pp x k device P σ).kind = .forward) :
+    real (plan specs pp x k device P σ).turn.move = true ∧ inEntry k (plan specs pp x k device P σ).turn.move = true ∧
+      ((plan specs pp x k device P σ).turn.first = true ∨ below specs pp x k device σ = false) := by
+  simp only [plan] at hpk ⊢
+  split at hpk
+  · rename_i hc; simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hc; exact ⟨hc.1.1, hc.1.2, hc.2⟩
+  · split at hpk <;> cases hpk
+
+theorem kind_junk (σ : State) (hpk : (plan specs pp x k device P σ).kind = .junk) :
+    ¬ (real (plan specs pp x k device P σ).turn.move = true ∧ inEntry k (plan specs pp x k device P σ).turn.move = true ∧
+      ((plan specs pp x k device P σ).turn.first = true ∨ below specs pp x k device σ = false)) ∧
+    (below specs pp x k device σ = true ∨ (real (plan specs pp x k device P σ).turn.move = true ∧
+      ((plan specs pp x k device P σ).turn.first = true ∨ beats k (plan specs pp x k device P σ).turn.move = true))) := by
+  simp only [plan] at hpk ⊢
+  split at hpk
+  · cases hpk
+  · rename_i hc
+    split at hpk
+    · rename_i hc'
+      simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at hc hc'
+      exact ⟨fun ⟨a, b, c⟩ => hc ⟨⟨a, b⟩, c⟩, hc'⟩
+    · cases hpk
+
+theorem kind_low (σ : State) (hpk : (plan specs pp x k device P σ).kind = .low) :
+    below specs pp x k device σ = false ∧
+      (real (plan specs pp x k device P σ).turn.move = true →
+        inEntry k (plan specs pp x k device P σ).turn.move = false ∧ (plan specs pp x k device P σ).turn.first = false ∧
+          beats k (plan specs pp x k device P σ).turn.move = false) := by
+  simp only [plan] at hpk ⊢
+  split at hpk
+  · cases hpk
+  · rename_i hc
+    split at hpk
+    · cases hpk
+    · rename_i hc'
+      simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', not_or, not_and] at hc hc'
+      refine ⟨by simpa using hc'.1, fun hr => ?_⟩
+      have h1 := hc'.2 hr
+      simp only [Bool.not_eq_true] at h1
+      refine ⟨?_, h1.1, h1.2⟩
+      by_contra hin
+      simp only [Bool.not_eq_false] at hin
+      exact (hc ⟨hr, hin⟩).2 (by simpa using hc'.1)
+
+theorem rF_need (σ : State) (c : ByteArray) :
+    ∀ n, verifierMove specs pp x k device σ (fun _ => none) (.wait none []) = .flip n →
+      (rF (plan specs pp x k device P σ) c n).isSome := by
+  intro n hn
+  have : (plan specs pp x k device P σ).need = n := by simp only [plan, hn]
+  simp [rF, this]
+
+end Kinds
+
 end Core.Spec.ListSim
