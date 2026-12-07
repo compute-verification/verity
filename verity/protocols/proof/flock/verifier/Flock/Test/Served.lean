@@ -3,8 +3,8 @@
 `verity/flock-circuit+plain-leaves`, `verity/flock-circuit+wide-leaf` or the templated `verity/flock-circuit/tmpl` and
 `verity/flock-circuit/tmpl+wide-leaf` on the challenger's keyed coin tree. Every
 other version `Tags.all` knows (the superseded hm96 versions and the selftest builds' `+seed-injection` ones among them)
-and a plain session on seed coins are refused, each with its reason; a typed version is refused earlier by
-`ProvedScope.check`, and the version is named first. A version `Tags.all` no longer holds is no name `Tags.byName?` finds,
+and a plain session on seed coins are refused, and so are fresh coins, each with its reason; a typed version is refused
+earlier by `ProvedScope.check`, and the version is named first. A version `Tags.all` no longer holds is no name `Tags.byName?` finds,
 so `verify` refuses it as an unknown statement before it reads a file.
 -/
 module
@@ -58,6 +58,8 @@ def TAKEN : String :=
 #guard why Tags.circuit .seed == SEED_COINS
 #guard why Tags.circuitPlainLeaves .seed == SEED_COINS
 #guard why tmpl .seed == SEED_COINS
+#guard why Tags.circuit .fresh == FRESH_COINS
+#guard why Tags.circuitPlainLeaves .fresh == FRESH_COINS
 #guard why Tags.circuitSelftest tree == "refused: verity/flock-circuit+seed-injection, a selftest build's statement, " ++
   "whose coins the prover injected: verify takes only " ++ TAKEN
 #guard why Tags.circuit967b8d06Selftest .seed == "refused: verity/flock-circuit@967b8d06+seed-injection, a selftest " ++
