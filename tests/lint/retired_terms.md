@@ -20,6 +20,9 @@
 
   An R1CS block is never a proof block; `units_per_vu`, `vus_per_block` and `blocks_real` keep their names.
 - Flock's **Merkle cap** (`cap`, `caps`, `recursiveCaps`) is the row of a commitment tree's nodes that stands in for its root, the 2^c nodes at depth c (`Flock.Level.cap`), which a proof's rows open to (`Flock.merkleCheck`); it is not Pearl's "cap" (Older names).
+- A Lean package's **spec** is every declaration a reader must trust to read its guarantees (the Lean check's word,
+  and a lock's), and SPOT's `Spec` (`verity.protocols.proof.spot.verifier.service`) is what a protocol states to the
+  proof system; a protocol's spec, `Core.Spec`, is the Glossary's first sense.
 - "Candidate C" and "Candidate V" in older notes are the QuickSilver VOLE research backend, since deleted, not Flock.
 - A **pipeline stage** is one buffered step of a CTA's software pipeline, the operands it loads ahead of the tensor cores
   (CUTLASS's `Stages`, Triton's `num_stages`).
