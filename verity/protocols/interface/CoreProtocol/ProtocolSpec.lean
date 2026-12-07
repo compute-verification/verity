@@ -75,26 +75,20 @@ structure Given where
   evidence : ByteArray
   blobs : Array ByteArray := #[]
 
-/-- **The spec of a check on the statement type `X`.** The parameters are the protocol's, as canonical JSON. The
-prover sends the commitment, the evidence, and where `blobs` holds the blobs as one message; the verifier's bit is 1
-where `holds` accepts the parameters, the statement, the commitment, the evidence and the blobs. -/
-def stated (id : String) (X : Type) (blobs : Bool)
-    (holds : ByteArray → X → ByteArray → ByteArray → Array ByteArray → V Unit) : Spec where
+/-- **The spec of a check.** The parameters are the protocol's, as canonical JSON, and the statement is what the check
+publishes (`outputs`). The prover sends the commitment, the evidence, and where `blobs` holds the blobs as one
+message; the verifier's bit is 1 where `check` accepts them and publishes the statement. -/
+def checked (id : String) (check : Check) (blobs : Bool) : Spec where
   id := id
   Params := ByteArray
-  Statement := X
+  Statement := Json
   Input := Given
   parties := [.prover, .verifier]
   order pp x :=
     .round (sent fun g => pure g.commitment) fun commitment =>
     .round (sent fun g => pure g.evidence) fun evidence =>
     ending (if blobs then some (sent fun g => pure (frame g.blobs)) else none) fun bs =>
-      holds pp x (commitment.getD .empty) (evidence.getD .empty) bs
-
-/-- **The spec of a check** (`stated`): the statement is what the check publishes (`outputs`), and the verifier's bit
-is 1 where `check` accepts and publishes the statement. -/
-def checked (id : String) (check : Check) (blobs : Bool) : Spec :=
-  stated id Json blobs fun pp x c e bs => accepted (check pp c .empty e bs) x
+      accepted (check pp (commitment.getD .empty) .empty (evidence.getD .empty) bs) x
 
 /-- The device's function that gives the prover's evidence from the coins, and the one that gives its blobs. -/
 def EVIDENCE : String := "evidence"

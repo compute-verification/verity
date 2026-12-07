@@ -175,6 +175,17 @@ Where the specs that `S` imports state one value, `S` on the statement that hold
 def Spec.on (S : Spec) (id : String) {X : Type} (each : X → S.Statement) : Spec :=
   { S with id, Statement := X, order := fun pp x => S.order pp (each x) }
 
+/-- `order`, where the last round also holds `extra`: the verifier accepts where its check and `extra` accept. -/
+def Order.also {W : Type} (extra : View Unit → V Unit) : Order W → Order W
+  | .round message next => .round message fun got => (next got).also extra
+  | .run id input parties inner next => .run id input parties inner (next.also extra)
+  | .last check => .last fun view => do check view; extra view
+
+/-- **`S` with a last round that also holds `extra`**, a function of its parameters, its statement and what the
+verifier holds of the run. -/
+def Spec.also (S : Spec) (extra : S.Params → S.Statement → Held → V Unit) : Spec :=
+  { S with order := fun pp x => (S.order pp x).also fun view => extra pp x view.held }
+
 namespace Specs
 
 /-- The parameters of a list of specs: each entry's own. -/

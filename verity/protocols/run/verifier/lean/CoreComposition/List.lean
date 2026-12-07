@@ -49,12 +49,13 @@ def named (readers : List Reader) (values : List (String × ByteArray)) (k : Cas
     let some got := read k | throw (UNREAD what k.id)
     if got.any (· != value) then throw (STRAY what k.id)
 
-/-- **A subprotocol's spec in a list**: its check's spec (`Core.Protocol.stated`). Its last round accepts where `P`
-accepts and publishes the statement's outputs, and its case names the statement's value at each of `readers`. -/
-def entry (P : BlobProtocol) (readers : List Reader) : Spec :=
-  Protocol.stated P.id Stated true fun pp x commitment evidence blobs => do
-    Protocol.accepted (P.answer pp commitment evidence blobs) x.outputs
-    named readers x.values { id := P.id, params := (String.fromUTF8? pp).getD "", commitment, evidence }
+/-- **A subprotocol's spec in a list**: `S` on the statement the list gives it, where `S`'s own is what `outputs`
+gives of the outputs it states. Its last round also holds its case, which `case` reads from its parameters and what
+the verifier holds of the run, to the statement's value at each of `readers`. -/
+def entry (S : Spec) (outputs : Json → S.Statement) (case : S.Params → Held → V Case) (readers : List Reader) :
+    Spec :=
+  (S.on S.id fun (x : Stated) => outputs x.outputs).also fun pp x held => do
+    named readers x.values (← case pp held)
 
 /-- The values of a statement's text: under each name, hex. -/
 def valuesOf (j : Json) (ctx : String) : V (List (String × ByteArray)) := do
@@ -63,13 +64,27 @@ def valuesOf (j : Json) (ctx : String) : V (List (String × ByteArray)) := do
     pure (what, ← Flock.unhex (← Flock.J.asStr value s!"{ctx}.values"))
   | _ => throw s!"{ctx}.values: not an object"
 
-/-- An entry with its texts: its parameters are the subprotocol's JSON, its statement is `{"outputs", "values"}`, and
-the prover's input is `Core.Protocol.given`'s. -/
-def hostedEntry (same : List String) (ties : List Tie) (P : BlobProtocol) : Hosted where
-  spec := entry P (readers same ties P.toProtocol)
-  params j := do pure (← Flock.canon j).toUTF8
-  statement j := do pure { outputs := ← Flock.J.get j "outputs" "statement", values := ← valuesOf j "statement" }
-  input := Protocol.given
+/-- What a subprotocol's run states, from its text `{"outputs", "values"}`. -/
+def Stated.ofJson (j : Json) : V Stated := do
+  pure { outputs := ← Flock.J.get j "outputs" "statement", values := ← valuesOf j "statement" }
+
+/-- **An entry of a list, with its texts**: a spec on the statement the list gives it. -/
+structure Entry where
+  hosted : Hosted
+  stated : Stated → hosted.spec.Statement
+
+/-- The entry of a subprotocol's check on a case made before the run (`Core.Protocol.checked`): the prover sends the
+commitment, the evidence and the blobs, and the case is those with the parameters. -/
+def Entry.ofCheck (same : List String) (ties : List Tie) (P : BlobProtocol) : Entry where
+  hosted :=
+    { spec := entry (Protocol.checked P.id (fun pp c _ e blobs => P.answer pp c e blobs) true) id
+        (fun pp held => pure { id := P.id, params := (String.fromUTF8? pp).getD "", commitment := held.bytes 0,
+                               evidence := held.bytes 1 })
+        (readers same ties P.toProtocol)
+      params := fun j => do pure (← Flock.canon j).toUTF8
+      statement := Stated.ofJson
+      input := Protocol.given }
+  stated := id
 
 /-- **A list's statement**: each tied value once, by name, and what each subprotocol's check publishes, by id. -/
 structure Statement where
@@ -82,17 +97,22 @@ def Statement.ofJson (j : Json) : V Statement := do
   | .obj kvs => pure { values := ← valuesOf j "statement", outputs := kvs.toArray.toList }
   | _ => throw "statement.outputs: not an object"
 
-/-- Each subprotocol's statement, from the list's: its own outputs, and the list's values. -/
-def statements (same : List String) (ties : List Tie) (x : Statement) :
-    (cs : List BlobProtocol) → Specs.Statement (Hosteds.specs (cs.map (hostedEntry same ties)))
+/-- Each entry's statement, from the list's: its own outputs, and the list's values. -/
+def statements (x : Statement) : (es : List Entry) → Specs.Statement (Hosteds.specs (es.map Entry.hosted))
   | [] => ()
-  | P :: rest => ({ outputs := (x.outputs.lookup P.id).getD .null, values := x.values }, statements same ties x rest)
+  | e :: rest =>
+    (e.stated { outputs := (x.outputs.lookup e.hosted.spec.id).getD .null, values := x.values }, statements x rest)
 
-/-- **The list of a composition, as a spec with its texts**, under the composition's id: one run of each
-subprotocol's spec of `cs`, on the statement the list's statement gives it, and then the verifier's bit. The
-subprotocols of `same` commit to one record, `RECORD`, and each tie of `ties` is one value of the statement. The
-parameters and the prover's input are a list's (`Core.Hosted.list`). -/
+/-- **A list of entries, as a spec with its texts**, under `id`: one run of each entry's spec, on the statement the
+list's statement gives it, and then the verifier's bit. The parameters and the prover's input are a list's
+(`Core.Hosted.list`). -/
+def listOf (id : String) (es : List Entry) : Hosted :=
+  (Hosted.list (es.map Entry.hosted)).on id Statement.ofJson fun x => statements x es
+
+/-- **The list of a composition**, under the composition's id: each subprotocol of `cs` by its check
+(`Entry.ofCheck`). The subprotocols of `same` commit to one record, `RECORD`, and each tie of `ties` is one value of
+the statement. -/
 def list (id : String) (same : List String) (ties : List Tie) (cs : List BlobProtocol) : Hosted :=
-  (Hosted.list (cs.map (hostedEntry same ties))).on id Statement.ofJson fun x => statements same ties x cs
+  listOf id (cs.map (Entry.ofCheck same ties))
 
 end Core.Composition

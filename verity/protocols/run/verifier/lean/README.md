@@ -23,14 +23,16 @@ The rule and the formats are written once, over any list of subprotocols, and th
 differ in their id and subprotocols. Each composite's executable is the core CLI (`onsite id | check | serve`,
 `remote id | check | serve`), and its `serve` is what the difftest drives.
 
-**A composition as a spec (`List.lean`).** `Composition.list id ss ties components` is the list of the subprotocols'
-specs on one statement (`Core.Spec.list`, `Core.Spec.on`): one run of each subprotocol's spec, and then the verifier's
-bit, 1 where every run was accepted, so an undecided subprotocol is no accept. A tie is no check of the list's. The
-list's statement (`Statement`) holds the record of `ss` (`RECORD`) and each tie's value once, by name, with what each
-subprotocol's check publishes; each subprotocol's statement is built from it; and that subprotocol's last round
-(`entry`) accepts where its check accepts and publishes its outputs and its own case names the statement's values
-(`named`; a case that names another is a `STRAY`). The composition's commitment, the binding of the digests, is no
-message of the list: each subprotocol's commitment is the first message of its own run. `Core.Remote.V1.list`,
+**A composition as a spec (`List.lean`).** `Composition.listOf id entries` is the list of its entries' specs on one
+statement (`Core.Spec.list`, `Core.Spec.on`): one run of each entry's spec, and then the verifier's bit, 1 where every
+run was accepted, so an undecided subprotocol is no accept. A tie is no check of the list's. The list's statement
+(`Statement`) holds each tied value once, by name, with what each subprotocol's check publishes, and each entry's
+statement is built from it. An entry (`entry`, `Entry`) is any spec whose last round also holds its own case, read from
+what the verifier holds of the run, to the statement's values (`Core.Spec.also`, `named`; a case that names another is
+a `STRAY`): a spec with rounds of its own, or a subprotocol's check on a case made before the run (`Entry.ofCheck`),
+which every entry of `Composition.list id ss ties components` is, the record of `ss` (`RECORD`) and each tie of `ties`
+its values. The composition's commitment, the binding of the digests, is no message of the list: each subprotocol's
+commitment is the first message of its own run. `Core.Remote.V1.list`,
 `Core.Onsite.list` and `Core.Onsite.countedList` are the three, read off the `tied`, ties and components the protocols
 read, and `remote-v1 spec`, `onsite spec` and `onsite-counted spec` host them (`ids`, `serve`). A list holds one run of
 each subprotocol: no registration read once at its head, and no loop over a monitoring period's epochs.

@@ -168,17 +168,16 @@ private def published (x : Stubbed) : Json :=
 private def given (x : Stubbed) : String :=
   "{\"commitment\":\"" ++ Flock.hexOf x.root ++ "\",\"evidence\":\"" ++ Flock.hexOf (stubEvidence x).toUTF8 ++ "\"}"
 
-/-- The refusals of `listToy`'s honest run on the cases `xs`, each with its run, on the statement that states
-`values` and, for each stub, what `outputs` gives of it; none where the verifier accepts. -/
-private def refusals (xs : List Stubbed) (values : List (String × ByteArray) := [("record", root 7), ("store", root 7)])
-    (outputs : Stubbed → Json := published) : List (List Nat × String) :=
+/-- The refusals of `h`'s honest run, each with its run, on the statement that states `values` and `outputs`, where
+the entries' provers are given `inputs`; none where the verifier accepts. -/
+private def refusalsOf (h : Hosted) (params : V (List Json)) (outputs : List (String × Json))
+    (values : List (String × ByteArray)) (inputs : List ByteArray) : List (List Nat × String) :=
   let run : V Json := do
-    let params ← xs.mapM fun x => Flock.JsonParse.parse (stubParams x)
-    let inputs := "[" ++ ",".intercalate (xs.map fun x => "\"" ++ Flock.hexOf (given x).toUTF8 ++ "\"") ++ "]"
-    listToy.honest <| Json.mkObj [("params", .arr params.toArray),
-      ("statement", Json.mkObj [("outputs", Json.mkObj (xs.map fun x => (x.id, outputs x))),
+    let given := "[" ++ ",".intercalate (inputs.map fun i => "\"" ++ Flock.hexOf i ++ "\"") ++ "]"
+    h.honest <| Json.mkObj [("params", .arr (← params).toArray),
+      ("statement", Json.mkObj [("outputs", Json.mkObj outputs),
         ("values", Json.mkObj (values.map fun (what, value) => (what, Flock.hexOf value)))]),
-      ("given", Flock.hexOf inputs.toUTF8), ("coins", (0 : Nat)), ("fuel", (64 : Nat))]
+      ("given", Flock.hexOf given.toUTF8), ("coins", (0 : Nat)), ("fuel", (64 : Nat))]
   match run with
   | .error why => [([], why)]
   | .ok answer =>
@@ -186,6 +185,12 @@ private def refusals (xs : List Stubbed) (values : List (String × ByteArray) :=
     let all := listed.toList.map fun r =>
       (((r.getObjValAs? (List Nat) "run").toOption).getD [], ((r.getObjValAs? String "reason").toOption).getD "")
     if (answer.getObjValAs? Bool "bit").toOption == some true then all else if all.isEmpty then [([], "no bit")] else all
+
+/-- `listToy`'s refusals on the cases `xs`, where each stub's stated outputs are what `outputs` gives of it. -/
+private def refusals (xs : List Stubbed) (values : List (String × ByteArray) := [("record", root 7), ("store", root 7)])
+    (outputs : Stubbed → Json := published) : List (List Nat × String) :=
+  refusalsOf listToy (xs.mapM fun x => Flock.JsonParse.parse (stubParams x)) (xs.map fun x => (x.id, outputs x)) values
+    (xs.map fun x => (given x).toUTF8)
 
 #guard listToy.spec.id == "verity/toy/v3" && listToy.spec.parties == [.verifier, .prover]
 -- the three on one record and one store, each publishing what the statement states: accepted
@@ -204,5 +209,46 @@ private def refusals (xs : List Stubbed) (values : List (String × ByteArray) :=
   | _ => false
 #guard refusals [accepts "a", accepts "b", accepts "c"] (outputs := fun _ => .null)
   == [([0], s!"a: {Protocol.OUTPUTS}"), ([1], s!"b: {Protocol.OUTPUTS}"), ([2], s!"c: {Protocol.OUTPUTS}"), ([], LIST)]
+
+def RETURNED : String := "d: the coin did not come back"
+
+/-- A spec with rounds of its own: the prover names a store, the verifier flips a coin, and the prover returns it. -/
+def returning : Spec where
+  id := "d"
+  Params := Unit
+  Statement := Json
+  Input := ByteArray
+  parties := [.prover, .verifier]
+  order _ _ :=
+    .round (Protocol.sent fun store => pure store) fun _ =>
+    .round (.random .verifier [.prover] 1) fun coin =>
+    .round { sender := .prover, receivers := [.verifier], size := 1,
+             compute := fun view => pure (view.held.bytes 1) } fun back =>
+    .last fun _ => if back == coin then pure () else throw RETURNED
+
+/-- `returning` as an entry: its case's commitment is the store its prover named. -/
+def rounds : Entry where
+  hosted :=
+    { spec := entry returning id
+        (fun _ held => pure { id := "d", params := "", commitment := held.bytes 0, evidence := .empty })
+        [("store", fun k => some [k.commitment])]
+      params := fun _ => pure ()
+      statement := Stated.ofJson
+      input := fun store => pure store }
+  stated := id
+
+private def listRounds : Hosted :=
+  listOf "verity/toy/v4" [rounds, Entry.ofCheck [] [⟨"store", [reads "b"]⟩] (Stub.stub "b")]
+
+private def roundsRefusals (store : ByteArray) (x : Stubbed) : List (List Nat × String) :=
+  refusalsOf listRounds (do pure [Json.null, ← Flock.JsonParse.parse (stubParams x)]) [(x.id, published x)]
+    [("store", root 7)] [store, (given x).toUTF8]
+
+-- an entry may be a spec with rounds of its own: its run is accepted where what its verifier holds names the
+-- statement's store, and refused where it names another
+#guard listRounds.spec.parties == [.verifier, .prover]
+#guard roundsRefusals (root 7) (accepts "b") == []
+#guard roundsRefusals (root 9) (accepts "b") == [([0], STRAY "store" "d"), ([], LIST)]
+#guard roundsRefusals (root 7) (stray (accepts "b")) == [([1], STRAY "store" "b"), ([], LIST)]
 
 end Core.Composition.Guards
