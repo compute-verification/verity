@@ -524,6 +524,13 @@ theorem step_congr {send : Party → String → Option String → ByteArray → 
     · cases hr
     · cases hr
 
+/-- What the devices store after a step that sends `e` by `q`'s move `mv`. -/
+def keptMv (q : Party) (mv : Move) (e : Entry) (kept : List (Party × String × ByteArray)) :
+    List (Party × String × ByteArray) :=
+  match mv with
+  | .send _ _ _ _ spec _ true => (q, spec, e.bytes) :: kept
+  | _ => kept
+
 section Same
 
 variable {k : Nat} {sendS sendL : Party → String → Option String → ByteArray → Flock.V ByteArray} {fS fL : Bool}
@@ -549,9 +556,7 @@ theorem same_inr (RS RL : Run) (h1 : step sendS fS msS runS = .inr RS) (h2 : ste
       ((∃ spec pg kp, mv = .send e.run e.place e.receivers e.bytes spec pg kp ∨
           ∃ bytes, mv = .send e.run e.place e.receivers bytes spec pg kp) ∨
         (q = .verifier ∧ e.receivers = [] ∧ ∃ result, mv = .output e.run e.place result)) ∧
-      ((RS.kept = runS.kept ∧ RL.kept = runL.kept) ∨
-        ∃ run place rs bytes spec pg, mv = .send run place rs bytes spec pg true ∧
-          RS.kept = (q, spec, e.bytes) :: runS.kept ∧ RL.kept = (q, spec, e.bytes) :: runL.kept) := by
+      RS.kept = keptMv q mv e runS.kept ∧ RL.kept = keptMv q mv e runL.kept := by
   unfold step at h1 h2
   rw [hS] at h1
   rw [hL] at h2
@@ -566,9 +571,7 @@ theorem same_inr (RS RL : Run) (h1 : step sendS fS msS runS = .inr RS) (h2 : ste
       subst h1 h2
       refine ⟨⟨run, place, q, rs, sent, runS.log.size + runS.waits⟩, rfl, by simp [hc], rfl, rfl, rfl, rfl,
         .inl ⟨spec, pg, kp, .inr ⟨bytes, rfl⟩⟩, ?_⟩
-      cases kp
-      · exact .inl ⟨rfl, rfl⟩
-      · exact .inr ⟨run, place, rs, bytes, spec, pg, rfl, rfl, rfl⟩
+      cases kp <;> exact ⟨rfl, rfl⟩
   · cases q with
     | verifier =>
       simp only [Move.under, List.isEmpty_cons, Bool.false_eq_true, ite_false, Sum.inr.injEq] at h2
@@ -578,7 +581,7 @@ theorem same_inr (RS RL : Run) (h1 : step sendS fS msS runS = .inr RS) (h2 : ste
         simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false, Sum.inr.injEq] at h1
         subst h1 h2
         exact ⟨⟨j :: r, place, .verifier, [], if result.isOk then ACCEPT else REJECT, runS.log.size + runS.waits⟩,
-          rfl, by simp [hc], rfl, rfl, rfl, rfl, .inr ⟨rfl, rfl, result, rfl⟩, .inl ⟨rfl, rfl⟩⟩
+          rfl, by simp [hc], rfl, rfl, rfl, rfl, .inr ⟨rfl, rfl, result, rfl⟩, rfl, rfl⟩
     | prover => simp at h1
     | attester n => simp at h1
   · cases h1
@@ -1305,13 +1308,13 @@ def entryOf (k : Nat) (e : Entry) : Entry :=
   if e.sender = .prover ∨ Party.prover ∈ e.receivers then { e with run := k :: e.run } else ⟨[k], 0, .verifier, [], .empty, e.time⟩
 
 /-- **The list's run the prover against entry `k` rebuilds** where the entry's run pushed `e`. -/
-theorem entryStep_push (device : Party → Nat → Device) (k : Nat) (τ σS : State) (p : Plan) (RS : Run) (e : Entry)
-    (arr : Nat → Party → Nat) (seen : List Seen) (coins : ByteArray)
-    (hRS : RS.log = σS.run.log.push e) (hw : RS.waits = σS.run.waits) (he : e.time = σS.run.log.size + σS.run.waits) :
-    let R := entryStep k τ p (seenAt device σS) (seenAt device ⟨RS, arr, seen, coins⟩)
+theorem entryStep_push (device : Party → Nat → Device) (k : Nat) (τ σS σ' : State) (p : Plan) (e : Entry)
+    (hRS : σ'.run.log = σS.run.log.push e) (hw : σ'.run.waits = σS.run.waits)
+    (he : e.time = σS.run.log.size + σS.run.waits) :
+    let R := entryStep k τ p (seenAt device σS) (seenAt device σ')
     R.log = τ.run.log.push (entryOf k e) ∧ R.waits = τ.run.waits ∧ R.kept = keptOf p e τ.run.kept := by
   intro R
-  have hheld : (seenAt device ⟨RS, arr, seen, coins⟩).held =
+  have hheld : (seenAt device σ').held =
       if e.sender == .prover || e.receivers.contains .prover then
         (seenAt device σS).held.push { e with time := (device .prover e.time).now }
       else (seenAt device σS).held := by
@@ -1381,6 +1384,149 @@ theorem advance_run_list (σ : State) (p : Plan) (prev now : Seen)
   simp only [advance, hran, ite_false]
   rfl
 
+theorem sendAt_turnOf (device : Party → Nat → Device) (σS σL : State) (p : Plan)
+    (h : σS.run.log.size + σS.run.waits = σL.run.log.size + σL.run.waits) :
+    sendAt device σS (turnOf p) = sendAt device σL p.turn := by
+  funext q spec pg bytes
+  cases pg <;> simp [sendAt, turnOf, h]
+
+theorem keptOf_not_prover (p : Plan) (e : Entry) (kept : List (Party × String × ByteArray)) (h : e.sender ≠ .prover) :
+    keptOf p e kept = kept := by
+  unfold keptOf
+  split <;> simp_all
+
+/-- The prover's message to no one, where the step makes it and goes on, is pushed and stored nowhere. -/
+theorem step_junk {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {first : Bool}
+    {ms : List (Party × Move)} {run R : Run} (hp : pickOf first ms = some (.prover, junk))
+    (h : step send first ms run = .inr R) :
+    ∃ e : Entry, R.log = run.log.push e ∧ e.sender = .prover ∧ e.receivers = [] ∧ R.waits = run.waits ∧
+      R.kept = run.kept := by
+  unfold step at h
+  rw [hp] at h
+  dsimp only [junk] at h
+  cases hs : send .prover "" none .empty with
+  | error _ => rw [hs] at h; cases h
+  | ok sent =>
+    rw [hs] at h
+    simp only [Sum.inr.injEq] at h
+    subst h
+    exact ⟨_, rfl, rfl, rfl, rfl, by simp⟩
+
+/-- Where no party moves and one waits, the step is a wait. -/
+theorem step_none {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {first : Bool}
+    {ms : List (Party × Move)} {run R : Run} (hp : pickOf first ms = none) (h : step send first ms run = .inr R) :
+    R.log = run.log ∧ R.waits = run.waits + 1 ∧ R.kept = run.kept := by
+  unfold step at h
+  rw [hp] at h
+  simp only at h
+  split at h
+  · simp only [Sum.inr.injEq] at h; subst h; simp
+  · cases h
+
+theorem replay_cons (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+    (device : Party → Nat → Device) (P : Prover) (now prev : Seen) (rest : List Seen) :
+    replay specs pp x k device P (now :: prev :: rest) =
+      advance specs pp x k device (replay specs pp x k device P (prev :: rest))
+        (plan specs pp x k device P (replay specs pp x k device P (prev :: rest))) prev now := rfl
+
 end Next
+
+section RelNext
+
+variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+  {device : Party → Nat → Device} {P : Prover} (S : Spec) (ppS : S.Params) (xS : S.Statement)
+  {σL σS : State} (h : Rel specs pp x k (Uses S ppS xS) device P σL σS)
+  (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i)
+
+include h hdisj
+
+/-- **The simulation goes on where both steps make the same move**, the entry's inside entry `k` of the list's. -/
+theorem rel_next_same (q : Party) (mv : Move) (hq : q = .verifier ∨ q = .prover)
+    (hkind : (plan specs pp x k device P σL).kind ≠ .junk)
+    (hpq : q = .prover → (plan specs pp x k device P σL).kind = .forward ∧
+      (plan specs pp x k device P σL).turn.move = mv.under k)
+    (hvq : q = .verifier → ∀ run place rs bytes spec pg kp, mv = .send run place rs bytes spec pg kp → Uses S ppS xS spec)
+    (RS RL : Run) (e : Entry) (hRS : RS.log = σS.run.log.push e)
+    (hRL : RL.log = σL.run.log.push { e with run := k :: e.run }) (hwS : RS.waits = σS.run.waits)
+    (hwL : RL.waits = σL.run.waits) (hes : e.sender = q) (het : e.time = σS.run.log.size + σS.run.waits)
+    (hkS : RS.kept = keptMv q mv e σS.run.kept) (hkL : RL.kept = keptMv q mv e σL.run.kept)
+    (c : ByteArray) :
+    Rel specs pp x k (Uses S ppS xS) device P
+      (nextOf device σL (plan specs pp x k device P σL).turn RL
+        (back c (plan specs pp x k device P σL).need (plan specs pp x k device P σL).turn.flip))
+      (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c) := by
+  have hc := h.count
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · simp only [nextOf]
+    rw [hRS, hRL, inside_push_in, shared_push, shared_push, h.shared]
+  · simp only [nextOf, hRS, hRL, hwS, hwL, Array.size_push]
+    omega
+  · intro id hu
+    simp only [nextOf]
+    rw [hkS, hkL]
+    unfold keptMv
+    split
+    · rw [lookup_cons, lookup_cons]
+      split
+      · rfl
+      · exact h.kept id hu
+    · exact h.kept id hu
+  · intro t
+    simp only [nextOf, turnOf]
+    rw [hc]
+    split
+    · rfl
+    · exact h.arrival t
+  · show Agree k (Uses S ppS xS) (replay specs pp x k device P
+      (seenAt device (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c) :: seenAt device σS :: σS.seen)) _
+    rw [replay_cons, plan_agree specs pp x k device P h.replay hdisj]
+    have hran : (seenAt device (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c)).messages =
+        (seenAt device σS).messages + 1 ∧ (plan specs pp x k device P σL).kind ≠ .junk :=
+      ⟨by simp [seenAt, nextOf, hRS], hkind⟩
+    obtain ⟨hl, hw, hk⟩ := entryStep_push device k (replay specs pp x k device P (seenAt device σS :: σS.seen)) σS
+      (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c) (plan specs pp x k device P σL) e hRS hwS het
+    refine agree_next specs pp x k device h.replay _ _ _ RL ?_ ?_ ?_
+    · rw [advance_run_ran specs pp x k device _ _ _ _ hran]
+      rw [hl, hRL]
+      refine forall₂_push h.replay.log ?_
+      unfold entryOf
+      split
+      · exact .inl rfl
+      · rename_i hnp
+        simp only [not_or] at hnp
+        have hqv : q = .verifier := by
+          rcases hq with hq | hq
+          · exact hq
+          · exact absurd (hes.trans hq) hnp.1
+        refine .inr ⟨⟨rfl, rfl, by simp⟩, ⟨rfl, hes.trans hqv, hnp.2⟩, het.symm ▸ rfl⟩
+    · rw [advance_run_ran specs pp x k device _ _ _ _ hran]
+      rw [hw, hwL]; exact h.replay.waits
+    · rw [advance_run_ran specs pp x k device _ _ _ _ hran]
+      rw [hk]
+      intro q' id hq'
+      rcases hq with rfl | rfl
+      · rw [keptOf_not_prover _ _ _ (by rw [hes]; decide), hkL]
+        unfold keptMv
+        split
+        · rename_i run place rs bytes spec pg
+          rw [lookup_cons]
+          split
+          · rename_i hc'
+            obtain ⟨rfl, rfl⟩ := hc'
+            exact absurd ⟨rfl, hvq rfl run place rs bytes _ pg true rfl⟩ hq'
+          · exact h.replay.kept q' id hq'
+        · exact h.replay.kept q' id hq'
+      · obtain ⟨hfw, hm⟩ := hpq rfl
+        rw [hkL]
+        unfold keptOf keptMv
+        rw [hfw, hm]
+        rcases mv with ⟨run, place, rs, bytes, spec, pg, kp⟩ | _ | _ | _ | _ | _
+        · cases kp
+          · exact h.replay.kept q' id hq'
+          · simp only [Move.under, hes, ite_true]
+            exact lookup_agree_cons h.replay.kept _ q' id hq'
+        all_goals exact h.replay.kept q' id hq'
+
+end RelNext
 
 end Core.Spec.ListSim
