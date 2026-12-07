@@ -2,6 +2,7 @@
  "format": 2,
  "roots": [
   "Properties.Spec.Game",
+  "Properties.Spec.Sound",
   "Properties.Pouw",
   "Properties.Pouw.Check",
   "Properties.Pouw.Commit",

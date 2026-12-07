@@ -366,7 +366,7 @@ def rising : Party → Nat → Device := fun _ i =>
   { randomness := fun n => some ⟨(Array.range n).map fun k => (i + k).toUInt8⟩, now := i }
 
 def trace : ByteArray := ⟨#[1, 2, 3, 4, 5, 6]⟩
-def sampling : Sampled Unit := { blocks := 3, block := 2, inner := () }
+def sampling : Sampled echo.Params := { blocks := 3, block := 2, inner := () }
 def sampledEcho : Spec := sampled echo (fun block => block) (fun block => block)
 
 /-- A run of `sampledEcho` where the prover's algorithm is `prover` of the honest one on the trace `held`. -/

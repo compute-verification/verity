@@ -28,14 +28,14 @@ theorem go_succ (parties : List Party) (algorithm : Party → Algorithm) (device
     interaction.go parties algorithm device (fuel + 1) run =
       match step (fun p spec program bytes => match program with
           | some name => (interaction.now device run p).program spec name bytes
-          | none => pure bytes)
+          | none => pure bytes) false
         (parties.map fun p => (p, algorithm p (interaction.holds device run p) (interaction.now device run p))) run with
       | .inl r => r
       | .inr r => interaction.go parties algorithm device fuel r := by
   rw [interaction.go.eq_2]
   generalize hF : List.foldl _ _ _ = f
   generalize hW : List.any _ _ = w
-  have hF' : firstOf (parties.map fun p => (p, algorithm p (interaction.holds device run p)
+  have hF' : pickOf false (parties.map fun p => (p, algorithm p (interaction.holds device run p)
       (interaction.now device run p))) = f := hF
   have hW' : waiting (parties.map fun p => (p, algorithm p (interaction.holds device run p)
       (interaction.now device run p))) = w := hW
@@ -57,8 +57,8 @@ theorem go_succ (parties : List Party) (algorithm : Party → Algorithm) (device
   all_goals cases w <;> rfl
 
 /-- **A step that goes on adds one message or one wait.** -/
-theorem step_inr (send : Party → String → Option String → ByteArray → Flock.V ByteArray)
-    (moves : List (Party × Move)) (run run' : Run) (h : step send moves run = .inr run') :
+theorem step_inr (send : Party → String → Option String → ByteArray → Flock.V ByteArray) (first : Bool)
+    (moves : List (Party × Move)) (run run' : Run) (h : step send first moves run = .inr run') :
     run'.log.size + run'.waits = run.log.size + run.waits + 1 := by
   unfold step at h
   repeat' split at h
@@ -84,7 +84,7 @@ theorem go_withCoins (parties : List Party) (algorithm : Party → Algorithm) (d
     · rfl
     · next r hs =>
       exact go_withCoins parties algorithm device rand₁ rand₂ fuel r fun p t ht =>
-        h p t (by have := step_inr _ _ _ _ hs; omega)
+        h p t (by have := step_inr _ _ _ _ _ hs; omega)
 
 section Loop
 
@@ -105,11 +105,11 @@ randomness `r` the game's coins gave it at the step. -/
 theorem step_honest (given : (p : Party) → p.Reads W) (st : State) (h : st.arrival = fun _ _ => 0)
     (r : Party → Nat → Option ByteArray) (rand : Party → Nat → Nat → Option ByteArray) :
     let d := withCoins device (coinsAt (st.run.log.size + st.run.waits) r rand)
-    step (sendAt device st (honestTurn alg device given st))
+    step (sendAt device st (honestTurn alg device given st)) (honestTurn alg device given st).first
         (parties.map fun p => (p, moveAt alg device st (honestTurn alg device given st) (r p) p)) st.run =
       step (fun p spec program bytes => match program with
           | some name => (interaction.now d st.run p).program spec name bytes
-          | none => pure bytes)
+          | none => pure bytes) false
         (parties.map fun p => (p, alg p (given p) (interaction.holds d st.run p) (interaction.now d st.run p))) st.run := by
   intro d
   have hsend : sendAt device st (honestTurn alg device given st) = fun p spec program bytes => match program with
@@ -135,6 +135,7 @@ theorem step_honest (given : (p : Party) → p.Reads W) (st : State) (h : st.arr
       rw [holdsAt_honest device st h (coinsAt (st.run.log.size + st.run.waits) r rand), hdev (by simp)]
       rfl
   rw [hsend, hmoves]
+  rfl
 
 /-- A game that, at every randomness a step's coins give, has its result in `Ev` with probability 1 has it after the
 coins too. -/
@@ -188,9 +189,9 @@ theorem honest_gameOf (given : (p : Party) → p.Reads W) :
     refine prob_flips_bind _ _ _ Ev (fun r => ?_) _ _
     have key := fun rand => step_honest parties alg device given st h0 r rand
     refine prob_after _ _ Ev _
-      (fun run (hs : step (sendAt device st turn)
+      (fun run (hs : step (sendAt device st turn) turn.first
           (parties.map fun p => (p, moveAt alg device st turn (r p) p)) st.run = .inl run) => ?_)
-      (fun run (hs : step (sendAt device st turn)
+      (fun run (hs : step (sendAt device st turn) turn.first
           (parties.map fun p => (p, moveAt alg device st turn (r p) p)) st.run = .inr run) => ?_)
     · have hr := h (coinsAt i r fun _ _ _ => none)
       rw [go_succ, ← key, hs] at hr
@@ -205,7 +206,7 @@ theorem honest_gameOf (given : (p : Party) → p.Reads W) :
         rw [go_succ, ← key, hs] at hr
         dsimp only at hr
         rwa [go_withCoins parties _ device (coinsAt i r rand) rand fuel run fun p t ht => by
-          have := step_inr _ _ _ _ hs
+          have := step_inr _ _ _ _ _ hs
           simp only [coinsAt, i]
           split
           · omega

@@ -63,7 +63,7 @@ def blockAt (trace : ByteArray) (i : Nat) : ByteArray := trace.extract (i * BLOC
 def commitment (trace : ByteArray) (before : Array (Array Nat)) : ByteArray :=
   (selected (trace.size / BLOCK) before).foldl (fun out i => out ++ Flock.Sha512.hash (blockAt trace i)) .empty
 
-/-- The statement of `reveal`'s run: the digests the last level's commitment holds at its sampled units. -/
+/-- The statement of `reveal`'s run: the digests the last level's commitment holds at the blocks it samples. -/
 def digests (_ : Unit) (left : Array Sampled) : Array ByteArray :=
   match left.back? with
   | some last => last.units.map fun u => last.commitment.extract (u * DIGEST) ((u + 1) * DIGEST)
