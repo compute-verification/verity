@@ -17,6 +17,7 @@
     "Spot.OneStage",
     "Spot.OneStageZk",
     "PouwPearlPlus.Protocol",
+    "PouwPearlPlus.RunSpec",
     "VStarRecursive.Sampled"
    ],
    "except": [],

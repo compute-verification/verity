@@ -19,6 +19,7 @@
     "MemoryAttester.WipeSpec",
     "InferenceOnlyVerifier.Protocol",
     "NetworkVerifier.Period",
+    "NetworkVerifier.RunSpec",
     "NetworkVerifier.Span",
     "PousVerifier.RunProtocol",
     "PousVerifier.RunSpec",

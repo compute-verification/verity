@@ -52,6 +52,7 @@ public import MemoryAttester.WipeProtocol
 public import MemoryAttester.WipeSpec
 public import InferenceOnlyVerifier.Protocol
 public import NetworkVerifier.Period
+public import NetworkVerifier.RunSpec
 public import NetworkVerifier.Span
 public import PousVerifier.RunProtocol
 public import PousVerifier.RunSpec
@@ -71,6 +72,7 @@ meta import MemoryAttester.WipeProtocol
 meta import MemoryAttester.WipeSpec
 meta import InferenceOnlyVerifier.Protocol
 meta import NetworkVerifier.Period
+meta import NetworkVerifier.RunSpec
 meta import NetworkVerifier.Span
 meta import PousVerifier.RunProtocol
 meta import PousVerifier.RunSpec
@@ -127,24 +129,31 @@ def wiped : Composition.Entry :=
   .ofRun tied ties MemoryAttester.WipeProtocol.protocol
     (MemoryAttester.WipeSpec.hosted MemoryAttester.WipeProtocol.protocol) id MemoryAttester.WipeSpec.case
 
-/-- Onsite's entries, in the subprotocols' order. `space`, `bandwidth` and `wiped` are their runs' own rounds; each
-other subprotocol's is its check on a case made before the run. -/
+/-- Communication's entry: network attestation's run over the monitoring period by its own rounds, among the prover,
+the network attester and the verifier. -/
+def communication : Composition.Entry :=
+  .ofRun tied ties NetworkVerifier.Period.protocol NetworkVerifier.RunSpec.hosted id NetworkVerifier.RunSpec.case
+
+/-- Onsite's entries, in the subprotocols' order. Communication's, `space`, work's (`Core.Remote.V1.workOf`),
+`bandwidth` and `wiped` are their runs' own rounds; the policy's and SPOT's are each its check on a case made before
+the run. -/
 def entries : List Composition.Entry :=
   let checked (P : BlobProtocol) := Composition.Entry.ofCheck tied ties P
-  [checked NetworkVerifier.Period.protocol, checked InferenceOnlyVerifier.Protocol.protocol, space,
-    checked PouwVerifier.PearlPlus.Protocol.protocol, bandwidth, checked VStar.Recursive.Sampled.protocol, wiped]
+  [communication, checked InferenceOnlyVerifier.Protocol.protocol, space, Core.Remote.V1.workOf tied ties, bandwidth,
+    checked VStar.Recursive.Sampled.protocol, wiped]
 
 /-- **Onsite as a spec** (`Composition.listOf`): one run of each of `entries`, on one statement, which states the
 record, the window and the store once. -/
 def list : Hosted := listOf "verity/onsite/v1" entries
 
-#guard list.spec.id == protocol.id && list.spec.parties == [.verifier, .prover, .attester "memory"]
+#guard list.spec.id == protocol.id &&
+  list.spec.parties == [.verifier, .prover, .attester "network", .attester "memory"]
 
 /-- **Onsite's memory accounting as a spec**: one run each of `space`, `bandwidth` and `wiped`, on one statement, which
 states the store once. -/
 def memory : Hosted := listOf "verity/onsite/memory/v1" [space, bandwidth, wiped]
 
-#guard memory.spec.parties == list.spec.parties
+#guard memory.spec.parties == [.verifier, .prover, .attester "memory"]
 #guard entries.map (·.hosted.spec.id) == components.map (·.id)
 -- the values each subprotocol's statement names, in the subprotocols' order: the network period's and the wipe's none
 #guard components.map (fun P => (readers tied ties P.toProtocol).map (·.1)) ==

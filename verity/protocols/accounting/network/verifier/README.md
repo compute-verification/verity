@@ -8,6 +8,7 @@ manifest (`parties`). Each module's docstring states its part.
 
 `lean/` is the Lake package `network_check`: the executables `network-check`, `network-records`, `network-period` and
 `network-rows` (each `id | check PARAMS COMMITMENT EVIDENCE | serve`), which `run`'s `onsite` Lean requires by path.
+`network-period spec` hosts the run over one monitoring period as a spec (`NetworkVerifier.RunSpec`).
 `PROTOCOL.md` is the scheme's description, and `protocol/` its parts.
 
 Try it:

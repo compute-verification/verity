@@ -34,9 +34,11 @@ the run (`Entry.ofCheck`), which every entry of `Composition.list id ss ties com
 (`RECORD`) and each tie of `ties` its values. The composition's commitment, the binding of the digests, is no message
 of the list: each subprotocol's commitment is the first message of its own run. `Core.Remote.V1.list`,
 `Core.Onsite.list` and `Core.Onsite.countedList` are the three, read off the `tied`, ties and components the protocols
-read, and `remote-v1 spec`, `onsite spec` and `onsite-counted spec` host them (`ids`, `serve`). In onsite's list PoUS,
-PoUB and the wipe are their own rounds, with the memory attester a party (`Core.Onsite.entries`); every other entry of
-the three is a check. `onsite spec` also hosts those three entries alone, as a list on one statement that states the
+read, and `remote-v1 spec`, `onsite spec` and `onsite-counted spec` host them (`ids`, `serve`). Pearl+'s run is its
+own rounds in remote's list and in onsite's (`Core.Remote.V1.workOf`). In onsite's list so are the network period,
+with the network attester a party, and PoUS, PoUB and the wipe, with the memory attester a party
+(`Core.Onsite.entries`). The policy's and SPOT's entries, and every entry of `countedList`, are checks. `onsite spec`
+also hosts PoUS's, PoUB's and the wipe's entries alone, as a list on one statement that states the
 store once (`Core.Onsite.memory`, `verity/onsite/memory/v1`). `product spec` hosts the two composites' lists
 (`Core.Composites.lists`), which is what `verity.build.build` gives a configuration's parties to walk. A list holds one
 run of each subprotocol: no registration read once at its head, and no loop over a monitoring period's epochs.
