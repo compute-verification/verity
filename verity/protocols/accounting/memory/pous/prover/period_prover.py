@@ -151,10 +151,11 @@ def _encoded(point: R.Point, w: bytes, commitment: bytes, salt: bytes, workers: 
 
 
 def programs(store: bytes, point: R.Point, *, workers: int = 1) -> dict[str, Callable[[bytes], bytes]]:
-    """The prover's device functions in the run's spec (`PousVerifier.RunSpec`), for the node's `store` at `point`:
-    `commit` gives the commitment to `W`; `setup` encodes `C*` under the salt it is handed and gives what setup
-    publishes; `block` gives the block of `C*` the index it is handed names; `evidence` gives the run's evidence around
-    the session it is handed. A setup the verifier would refuse raises `ValueError`."""
+    """The prover's device functions for the node's `store` at `point`. The setup's, before a run: `commit` gives the
+    commitment to `W`, and `setup` encodes `C*` under the salt it is handed and gives what setup publishes. The run's
+    spec's (`PousVerifier.RunSpec`), on the last setup: `block` gives the block of `C*` the index it is handed names,
+    and `evidence` gives the run's evidence around the session it is handed. A setup the verifier would refuse raises
+    `ValueError`."""
     q = point.params
     if len(store) > q.w_bytes:
         raise ValueError(f"the store is {len(store)} bytes, past the point's payload of {q.w_bytes}")

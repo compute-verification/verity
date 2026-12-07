@@ -1,10 +1,11 @@
 """PoUS's run as a spec on the runtime (`PousVerifier.RunSpec`, which `pous-run-protocol spec` hosts, here under the
 test signers' schemes): the prover, the memory attester and the verifier each ask the Lean loop for their moves. The
-prover's device holds the store and the attester's the signing key (`period_prover.programs`,
-`memory_attester.programs`); every other byte is Lean's. One honest run at a small point is accepted by the run's
-check, on the statement that says what the check publishes, and the record the attester signed has its own clock's
-readings: each block reached it one link's latency each way after it sent the index. Where the limit is shorter than
-that, the attester aborts at the first timed block, since a warm-up has no deadline."""
+prover's device holds the store, set up before the run under the verifier's salt, and the attester's the signing key
+(`period_prover.programs`, `memory_attester.programs`); every other byte is Lean's. One honest run at a small point,
+on what that setup published, is accepted by the run's check, on the statement that says what the check publishes,
+and the record the attester signed has its own clock's readings: each block reached it one link's latency each way
+after it sent the index. Where the limit is shorter than that, the attester aborts at the first timed block, since a
+warm-up has no deadline."""
 
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from test_run import LEAN, M
 
 from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
 from verity.protocols.accounting.memory.pous.prover import period_prover
-from verity.protocols.accounting.memory.pous.verifier import period
+from verity.protocols.accounting.memory.pous.verifier import period, setup
 from verity.runtime import loop
 from verity.runtime.runner import run
 
@@ -33,16 +34,18 @@ ATTESTER = "memory"
 
 
 def one_run(limit_ns: int):
-    """One run at the small point with `K` timed rounds within `limit_ns`: the run, the spec, and the evidence the
-    prover's device gave."""
+    """One run at the small point with `K` timed rounds within `limit_ns`, on the store's setup: the run, the spec, and
+    the evidence the prover's device gave."""
     spec = loop.Hosted.of((str(D.build(LEAN, "pous-run-protocol")), "--test", "spec"), TEST_ID)
     point = period.point_for(len(STORE), period.W, period.C0, k=K, limit_ns=limit_ns)
     signer = M.test_signer(M.SECRETS[0], 2, 1)
-    params = {"point": period.point_json(point), "trusted": [signer.public_key.hex()], "warmups": WARMUPS}
+    programs, evidence = period_prover.programs(STORE, point), []
+    published = json.loads(programs["setup"](setup.sample_salt(b"the verifier's secret", programs["commit"](b""))))
+    params = {"point": period.point_json(point), "setup": published, "trusted": [signer.public_key.hex()],
+              "warmups": WARMUPS}
     statement = {"profile": period.profile(point), "public": period.certify(point)}
     config = {"protocol": spec.id, "params": {"params": params, "statement": statement},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
-    programs, evidence = period_prover.programs(STORE, point), []
     prover = {**programs, "evidence": lambda session: evidence.append(programs["evidence"](session)) or evidence[-1]}
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"pous run spec",
             authenticate=False, capabilities={"prover": {"programs": prover}, ATTESTER: {"programs": mc.programs(signer)}})
@@ -56,7 +59,7 @@ def test_one_honest_run_is_accepted_and_its_record_has_the_attester_s_timestamps
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
     sent = Counter((p, e.channel) for p in spec.parties for e in r.transcripts[p]
                    if e.dir == "out" and e.channel in spec.parties)
-    assert sent == {("prover", "verifier"): 3, ("verifier", "prover"): 2, ("verifier", ATTESTER): 1,
+    assert sent == {("prover", "verifier"): 1, ("verifier", "prover"): 1, ("verifier", ATTESTER): 1,
                     (ATTESTER, "prover"): 1 + WARMUPS + K + 2, ("prover", ATTESTER): WARMUPS + K}
     rounds = json.loads(evidence[0])["session"]["signed"]["rounds"]
     assert [each["receipt_ns"] - each["send_ns"] for each in rounds] == [ROUND_TRIP_NS] * K
@@ -64,7 +67,7 @@ def test_one_honest_run_is_accepted_and_its_record_has_the_attester_s_timestamps
 
 def test_a_block_past_the_limit_is_the_attester_s_abort_and_a_warm_up_is_not_timed() -> None:
     r, _, evidence = one_run(ROUND_TRIP_NS - 1_000_000)
-    first_timed_block = 6 + 2 * WARMUPS + 1
+    first_timed_block = 3 + 2 * WARMUPS + 1
     assert r.outcomes[ATTESTER] == {"outcome": {"run": [], "place": first_timed_block,
                                                 "reason": f"message {first_timed_block}: it is past its deadline"},
                                     "refused": "abort"}
