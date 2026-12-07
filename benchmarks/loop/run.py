@@ -33,6 +33,7 @@ from verity.protocols.accounting.memory.pous.verifier import period  # noqa: E40
 from verity.runtime import loop  # noqa: E402
 from verity.runtime import sources as S  # noqa: E402
 from verity.channel import Message  # noqa: E402
+from verity.party import Send  # noqa: E402
 from verity.runtime.framing import decode, encode  # noqa: E402
 from verity.runtime.runner import run  # noqa: E402
 
@@ -107,15 +108,15 @@ def move(ns=NS, asks: int = ASKS) -> dict:
 def placed(case: R.Case, mode: str):
     """One run of `case`: in `live`, the prover in a process of its own; in `simulated`, every party here."""
     here = [p for p in case.spec.parties if mode == "simulated" or p != loop.PROVER]
-    caps = {p: case.capabilities(p) for p in here}
+    given = {p: case.capabilities(p) for p in here}
     if mode == "simulated":
         return run(case.config, here, mode, None, protocols={case.spec.id: case.protocol}, seed=SEED,
-                   authenticate=False, capabilities=caps)
+                   authenticate=False, capabilities=given)
     os.environ[R.ENV] = json.dumps({"kind": case.kind, "size": case.size, "out": str(case.out)})
     child = {"protocols": {case.spec.id: "loop_runs:PROTOCOL"}, "capabilities": "loop_runs:capabilities",
              "path": [str(HERE)]}
     return run(case.config, here, mode, None, protocols={case.spec.id: case.protocol}, authenticate=False,
-               processes={loop.PROVER: child}, capabilities=caps)
+               processes={loop.PROVER: child}, capabilities=given)
 
 
 def _verdict(r) -> str:
@@ -201,8 +202,8 @@ def _model(spec: loop.Hosted, log: list[dict]) -> Counter:
 class Sevens(S.SeededCoins):
     """Coins that are all the byte 7, which the model's run is asked for too."""
 
-    def draw(self, n: int) -> bytes:
-        return bytes([7]) * n
+    def on(self, msg):
+        return [Send(S.OWNER, Message("Coins", body=bytes([7]) * msg.message.fields["n"]))]
 
 
 def long_case(n: int, out: Path) -> R.Case:
@@ -234,9 +235,9 @@ def guard(tmp: Path) -> list[str]:
         (out := tmp / f"guard-{kind}").mkdir()
         case = long_case(4, out) if kind == "long" else R.CASES[kind](SMALL[kind], out)
         table: dict = {}
-        caps = {p: _recorded(case.capabilities(p), table) for p in case.spec.parties} if kind != "long" else {}
+        given = {p: _recorded(case.capabilities(p), table) for p in case.spec.parties} if kind != "long" else {}
         r = run(case.config, case.spec.parties, "simulated", None, protocols={case.spec.id: case.protocol}, seed=SEED,
-                authenticate=False, capabilities=caps, sources={p: {"coins": Sevens(b"")} for p in case.spec.parties})
+                authenticate=False, capabilities=given, sources={p: {"coins": Sevens(b"")} for p in case.spec.parties})
         if (verdict := _verdict(r)) != "accepted":
             failed.append(f"{kind}: {verdict}")
             continue
