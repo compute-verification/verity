@@ -1599,4 +1599,131 @@ theorem rel_next_out (RS RL : Run) (c : ByteArray)
 
 end RelNext
 
+section OneStep
+
+variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+  {device : Party → Nat → Device} {P : Prover} (S : Spec) (ppS : S.Params) (xS : S.Statement)
+  (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hv : S.parties.contains .verifier = true)
+  {σL σS : State} (h : Rel specs pp x k (Uses S ppS xS) device P σL σS)
+  (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i)
+  (hnd : ∀ b, entryV device S ppS xS σS (fun _ => none) ≠ .done b)
+  (ρS : Nat → Option ByteArray) (hρS : ∀ n, entryV device S ppS xS σS (fun _ => none) = .flip n → (ρS n).isSome)
+  (c : ByteArray)
+
+include hk hv h hdisj in
+/-- A message the list verifier sends in an entry besides `k` is of no id entry `k` uses. -/
+theorem out_uses (r : Nat → Option ByteArray) (mv : Move) (hL : mv = listV specs pp x device σL r)
+    (hj : ∃ j b, j ≠ k ∧ mv = Move.under j b) :
+    ∀ run' place rs bytes spec pg, mv = .send run' place rs bytes spec pg true → ¬ Uses S ppS xS spec := by
+  intro run' place rs bytes spec pg hmv
+  obtain ⟨j, b, hjk, hb⟩ := hj
+  obtain ⟨j', rest, hrun, hj', hu⟩ := listV_send S ppS xS hk hv h r (hL ▸ hmv)
+  have hjj : j' = j := by
+    rw [hmv] at hb
+    rcases b with _ | _ | _ | _ | _ | _ <;> simp [Move.under] at hb
+    rw [hrun] at hb; exact (List.cons.inj hb.1).1
+  subst hjj
+  exact hdisj _ j' (List.mem_zipIdx_iff_getElem?.mpr (by simp [hj'])) hjk spec hu
+
+include hk hv h hdisj in
+/-- A message entry `k`'s verifier sends, as the list's inside entry `k`, is of an id entry `k` uses. -/
+theorem in_uses (r : Nat → Option ByteArray) (mv : Move) (hL : mv.under k = listV specs pp x device σL r) :
+    ∀ run place rs bytes spec pg kp, mv = .send run place rs bytes spec pg kp → Uses S ppS xS spec := by
+  intro run place rs bytes spec pg kp hmv
+  rw [hmv] at hL
+  obtain ⟨j, rest, hrun, hj, hu⟩ := listV_send S ppS xS hk hv h r hL.symm
+  simp only [List.cons.injEq] at hrun
+  obtain ⟨hjk, -⟩ := hrun
+  have hk' : (entries specs pp x)[j]? = some ⟨S, ppS, xS⟩ := hjk ▸ hk
+  rw [List.getElem?_eq_getElem hj] at hk'
+  rw [Option.some.inj hk'] at hu
+  exact hu
+
+include hk hv h hdisj hnd hρS
+
+/-- **One step of the simulation**, coin for coin: where the entry's step with entry `k`'s verifier's randomness `ρS`
+goes on, and the list's with the coins the two share goes on, the simulation goes on at the next states, the entry's
+prover's device having flipped `c`. -/
+theorem one_step (RS RL : Run)
+    (h1 : step (sendAt device σS (turnOf (plan specs pp x k device P σL))) (turnOf (plan specs pp x k device P σL)).first
+      [(.verifier, entryV device S ppS xS σS ρS), (.prover, (turnOf (plan specs pp x k device P σL)).move)] σS.run =
+        .inr RS)
+    (h2 : step (sendAt device σL (plan specs pp x k device P σL).turn) (plan specs pp x k device P σL).turn.first
+      [(.verifier, listV specs pp x device σL (listCoins specs pp x k device P S ppS xS σL σS ρS c)),
+        (.prover, (plan specs pp x k device P σL).turn.move)] σL.run = .inr RL) :
+    Rel specs pp x k (Uses S ppS xS) device P
+      (nextOf device σL (plan specs pp x k device P σL).turn RL
+        (back c (plan specs pp x k device P σL).need (plan specs pp x k device P σL).turn.flip))
+      (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c) := by
+  have hsend := sendAt_turnOf device σS σL (plan specs pp x k device P σL) h.count
+  have hsend' : ∀ q spec pg bytes, sendAt device σS (turnOf (plan specs pp x k device P σL)) q spec pg bytes =
+      sendAt device σL (plan specs pp x k device P σL).turn q spec pg bytes := fun q spec pg bytes => by rw [hsend]
+  -- where both steps make the same move `mv`, by `q`
+  have same : ∀ q mv,
+      pickOf (turnOf (plan specs pp x k device P σL)).first
+        [(.verifier, entryV device S ppS xS σS ρS), (.prover, (turnOf (plan specs pp x k device P σL)).move)] =
+          some (q, mv) →
+      pickOf (plan specs pp x k device P σL).turn.first
+        [(.verifier, listV specs pp x device σL (listCoins specs pp x k device P S ppS xS σL σS ρS c)),
+          (.prover, (plan specs pp x k device P σL).turn.move)] = some (q, mv.under k) →
+      (plan specs pp x k device P σL).kind ≠ .junk →
+      (q = .prover → (plan specs pp x k device P σL).kind = .forward ∧
+        (plan specs pp x k device P σL).turn.move = mv.under k) →
+      Rel specs pp x k (Uses S ppS xS) device P
+        (nextOf device σL (plan specs pp x k device P σL).turn RL
+          (back c (plan specs pp x k device P σL).need (plan specs pp x k device P σL).turn.flip))
+        (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c) := by
+    intro q mv hS hL hkind hpq
+    obtain ⟨e, hRS, hRL, hwS, hwL, hes, het, _, hkS, hkL⟩ :=
+      same_inr (hsend' q) h.count hS hL RS RL h1 h2
+    have hmem := pickOf_mem hL
+    simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hmem
+    have hq : q = .verifier ∨ q = .prover := by
+      rcases hmem with ⟨hq, _⟩ | ⟨hq, _⟩
+      · exact .inl hq
+      · exact .inr hq
+    have hvq : q = .verifier → ∀ run place rs bytes spec pg kp, mv = .send run place rs bytes spec pg kp →
+        Uses S ppS xS spec := by
+      intro hqv
+      rcases hmem with ⟨_, hm⟩ | ⟨hq', _⟩
+      · exact in_uses S ppS xS hk hv h hdisj _ mv hm
+      · rw [hqv] at hq'; cases hq'
+    exact rel_next_same S ppS xS h hdisj q mv hq hkind hpq hvq RS RL e hRS hRL hwS hwL hes het hkS hkL c
+  cases hpk : (plan specs pp x k device P σL).kind with
+  | forward =>
+    obtain ⟨q, mv, hS, hL⟩ := pick_fwd S ppS xS hk hv h hnd ρS hρS c hpk
+    refine same q mv hS hL (by rw [hpk]; decide) fun hqp => ⟨hpk, ?_⟩
+    subst hqp
+    have hm := pickOf_mem hS
+    simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
+    rcases hm with ⟨h', _⟩ | ⟨_, hm⟩
+    · cases h'
+    · have hmv : (turnOf (plan specs pp x k device P σL)).move = strip (plan specs pp x k device P σL).turn.move := by
+        simp [turnOf, hpk]
+      rw [hm, hmv, under_strip k _ (kind_forward specs pp x k device P σL hpk).2.1]
+  | low =>
+    by_cases hre : real (entryV device S ppS xS σS ρS) = true
+    · obtain ⟨hS, hL⟩ := pick_lowR S ppS xS hk hv h hnd ρS hρS c hpk hre
+      exact same _ _ hS hL (by rw [hpk]; decide) fun hqp => by cases hqp
+    · simp only [Bool.not_eq_true] at hre
+      obtain ⟨hS, _, _, hstep, hp⟩ := pick_lowW S ppS xS hk hv h hnd ρS hρS c hpk hre
+      obtain ⟨hl, hw, hkp⟩ := step_none hS h1
+      refine rel_next_out S ppS xS h hdisj RS RL c (.inr hl) (.inr ⟨hl, hw, hkp⟩) (hstep _ _ _ h2)
+        (step_out (fun q mv hq => ⟨(hp q mv hq).1, fun run' place rs bytes spec pg hqv hmv => ?_⟩) h2)
+      obtain ⟨hL, j, b, hj, hb⟩ := (hp q mv hq).2 hqv
+      exact out_uses S ppS xS hk hv h hdisj _ mv hL ⟨j, b, by omega, hb⟩ run' place rs bytes spec pg hmv
+  | junk =>
+    obtain ⟨hS, q, mv, hL, hV, hin, hqv⟩ := pick_junk S ppS xS hk hv h hnd ρS hρS c hpk
+    obtain ⟨e, hl, hes, her, hw, hkp⟩ := step_junk hS h1
+    have hstep := step_congr (hL.trans hV.symm) (fun hn => by rw [hL] at hn; cases hn) h2
+    refine rel_next_out S ppS xS h hdisj RS RL c (.inl hpk) (.inl ⟨e, hl, hes, her, hw, hkp⟩) hstep
+      (step_out (fun q' mv' hq => ?_) h2)
+    rw [hL] at hq
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hq)
+    refine ⟨hin, fun run' place rs bytes spec pg hqv' hmv => ?_⟩
+    obtain ⟨hL', hj⟩ := hqv hqv'
+    exact out_uses S ppS xS hk hv h hdisj _ mv hL' hj run' place rs bytes spec pg hmv
+
+end OneStep
+
 end Core.Spec.ListSim
