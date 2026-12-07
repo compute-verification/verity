@@ -1,5 +1,5 @@
-"""The rules of a `metrics.toml`, enforced across the tree: every `benchmarks/`, `calibration/`, `applications/`, `infra/` and
-`tools/` directory or loop declares the numbers its lead is held to in a `metrics.toml` beside the code that records them,
+"""The rules of a `metrics.toml`, enforced across the tree: every `benchmarks/`, `calibration/`, `infra/` and `tools/`
+directory or loop declares the numbers its lead is held to in a `metrics.toml` beside the code that records them,
 one `[[metric]]` per number. The console's Metrics tab reads every one on `main`. A value is a preserved run's measurement
 named by the row's `id` in its `result.json` (the kit's writer), or a loop's reading sent through `research.metrics`.
 
@@ -311,7 +311,7 @@ def test_a_row_that_breaks_a_rule_is_refused() -> None:
     assert _problems({**good, "id": "vllm/serving-cost-glm53", "runs": "control"}, {"vllm"}, here) == []
     assert _problems({**good, "owner": "nobody", "command": "echo"}, {"vllm"}, here) == [
         f"owner 'nobody' is no handle in {HANDLES}",
-        "its command names no script under benchmarks/, calibration/, applications/, infra/ or tools/"]
+        "its command names no script under benchmarks/, calibration/, infra/ or tools/"]
     assert _problems({**good, "id": "vllm/serving-cost-glm53"}, {"vllm"}, "benchmarks/landing") == [
         "nothing under benchmarks/landing/ records a measurement named 'vllm/serving-cost-glm53'"]
 
@@ -361,12 +361,12 @@ def test_an_axis_is_one_sentence() -> None:
 
 
 def test_a_row_sits_beside_the_code_that_records_it() -> None:
-    row = {"id": "vllm/application-minutes", "title": "Application run time", "owner": "vllm", "unit": "minutes",
-           "axis": "Minutes from the start of one application run to its verdicts.", "better": "lower",
-           "command": "research run --cwd clone -- uv run python benchmarks/application_runs/run.py CONFIG", "every": "1d"}
-    assert _problems(row, {"vllm"}, "benchmarks/application_runs") == []
+    row = {"id": "vllm/run-minutes", "title": "Run time to verdicts", "owner": "vllm", "unit": "minutes",
+           "axis": "Minutes from the start of one run to its verdicts.", "better": "lower",
+           "command": "research run --cwd clone -- uv run python benchmarks/runs/run.py CONFIG", "every": "1d"}
+    assert _problems(row, {"vllm"}, "benchmarks/runs") == []
     assert _problems(row, {"vllm"}, "benchmarks/serve_tax") == [
-        "nothing under benchmarks/serve_tax/ records a measurement named 'vllm/application-minutes'"]
+        "nothing under benchmarks/serve_tax/ records a measurement named 'vllm/run-minutes'"]
 
 
 def test_a_row_a_loop_sends_sits_beside_the_loop_and_may_be_due_in_minutes() -> None:
@@ -381,19 +381,19 @@ def test_a_row_a_loop_sends_sits_beside_the_loop_and_may_be_due_in_minutes() -> 
         "every is '30s', not a count of minutes, hours or days such as 5m, 12h or 7d")
 
 
-def test_a_row_under_demos_is_found_and_held_to_the_same_rules(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / "applications" / "remote").mkdir(parents=True)
-    (tmp_path / "applications" / "remote" / NAME).write_text("", encoding="utf-8")
+def test_a_row_under_calibration_is_found_and_held_to_the_same_rules(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "calibration" / "remote").mkdir(parents=True)
+    (tmp_path / "calibration" / "remote" / NAME).write_text("", encoding="utf-8")
     monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
-    assert _files() == ["applications/remote/metrics.toml"]
+    assert _files() == ["calibration/remote/metrics.toml"]
     row = {"id": "vllm/remote-demo-minutes", "title": "Remote demo run time", "owner": "vllm", "unit": "minutes",
            "axis": "Minutes from the first command to the verdict.", "better": "lower",
-           "command": "bash applications/remote/no-such-run.sh", "every": "7d"}
-    assert _problems(row, {"vllm"}, "applications/remote") == ["its command's script applications/remote/no-such-run.sh doesn't exist"]
+           "command": "bash calibration/remote/no-such-run.sh", "every": "7d"}
+    assert _problems(row, {"vllm"}, "calibration/remote") == ["its command's script calibration/remote/no-such-run.sh doesn't exist"]
     assert _problems({**row, "title": "Remote demo", "every": "weekly"}, {"vllm"}, "benchmarks/serve_tax") == [
         "title 'Remote demo' is 2 words, not 3 to 6: make it a plain headline and say the rest in axis",
         "every is 'weekly', not a count of minutes, hours or days such as 5m, 12h or 7d",
-        "its command's script applications/remote/no-such-run.sh doesn't exist"]
+        "its command's script calibration/remote/no-such-run.sh doesn't exist"]
 
 
 def test_a_row_in_a_file_another_handle_owns_is_refused() -> None:

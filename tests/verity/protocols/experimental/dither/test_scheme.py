@@ -40,5 +40,5 @@ def test_attach_waits_on_its_kernels() -> None:
 def test_it_says_why_it_declares_no_tables_output_format_y_commitment_or_salt_root() -> None:
     for field in ("tables", "output_format", "product_family", "y_committed", "salt_open_root",
                   "kernels", "keeps_weight_copy"):
-        with pytest.raises(LookupError, match=f"dither declares no {field}: experimental: no application lists dither"):
+        with pytest.raises(LookupError, match=f"dither declares no {field}: experimental: no configuration lists dither"):
             S.declared(DS.DITHER, field)

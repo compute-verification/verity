@@ -21,7 +21,7 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
     """`IngressPrompt_v2` at a small layout (3 ids under a 1,000-entry vocabulary) and at a served one (16 ids under a
     128,256-entry vocabulary, 6-character fields); `IngressSampled_v1` at the same two with a 6-byte and a 16-byte id;
     `ScanSlots_v5` at TINY's class's scan state row (lane 1 of 2, KO 2, 4 prompt ids), the class of record's (lane 3 of 4,
-    KO 64, 1,024) and the remote application's (lane 0 of 4, KO 2, 27, ``ScanSlots_v5:4:2:27``), and its `ScanSlotsBits_v1`
+    KO 64, 1,024) and remote's (lane 0 of 4, KO 2, 27, ``ScanSlots_v5:4:2:27``), and its `ScanSlotsBits_v1`
     at each."""
     from verity.circuits.defs import bind
 

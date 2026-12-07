@@ -165,7 +165,7 @@ SETTINGS: dict[str, Setting] = _declare(
     S("VERITY_PIN", one, False, VALUE, "1: the host committer's worker pins its CPU affinity"),
     S("VERITY_PINNED_EXACT", flag, True, VALUE, "the pinned pool allocates exactly what is asked, not rounded up"),
     S("VERITY_PINNED_POPULATE_THREADS", int, None, VALUE, "helper threads that fault a fresh pinned pool in (`commit --pinned-populate-threads`)"),
-    S("VERITY_PINS", json.loads, None, VALUE, "the application's [[pin]] entries as JSON (`verity run`'s runner sets it), "
+    S("VERITY_PINS", json.loads, None, VALUE, "the configuration's [[pin]] entries as JSON (`verity run`'s runner sets it), "
       "which `messages.Exchange.attach` hands each scheme, read-only, as ctx['pins']; unset, none were given"),
     S("VERITY_RETAIN", lowered, None, VALUE, "where raw copies are retained: host, device, gpu, none or sample; unset, the committer's; "
       "empty is refused", empty=True),
@@ -212,7 +212,7 @@ SETTINGS: dict[str, Setting] = _declare(
     S("VERITY_LEASE_STARTED", str, None, WHERE, "the lease marker a leased Commit takes its GPUs by (the row sets it)"),
     S("VERITY_MANIFEST_JOBS", int, None, VALUE, "concurrent component builds of the required-value manifest"),
     S("VERITY_PROTOCOLS", csv, (), VALUE, "the schemes attached by name inside vLLM's own server (`pipeline.scheme_plugin`), "
-      "comma-separated, an application's protocols line; unset, none"),
+      "comma-separated, a configuration's protocols line; unset, none"),
     S("VERITY_PROTOCOLS_CONFIG", json.loads, {}, VALUE, "VERITY_PROTOCOLS's JSON object: feed, the directory the server's "
       "front and its engine share (required with a scheme); the engine's out, the run output its schemes' reports go "
       "under, and private, the directory each scheme's own goes under (serve-openai's too); gate, infra's challenger gate command; and each "

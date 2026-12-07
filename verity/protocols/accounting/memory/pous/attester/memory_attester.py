@@ -393,7 +393,7 @@ UNCHECKED = MappingProxyType({
                  "the developer's check, built and not yet in force as the auditor's"),
 })
 COMMITTED = Path(__file__).resolve().parents[6] / "tools" / "verity" / "cli" / "verity_cli" / "configurations.toml"
-"""The committed configurations' hashes, each application's configuration by its path: the only configurations under which
+"""The committed configurations' hashes, each configuration by its path: the only configurations under which
 `trusted_device` says `PREMISE` holds."""
 
 

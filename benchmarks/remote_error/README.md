@@ -1,6 +1,6 @@
 # remote_error
 
-SPOT's cryptographic error in the remote application: SPOT's part of the cryptographic soundness error of the
+SPOT's cryptographic error in remote: SPOT's part of the cryptographic soundness error of the
 composite `verity/remote/v1` (SPOT, PoUW's Pearl+ run verdict and the inference-only policy), for a prover making at
 most T SHA-512 calls. Bound's formula proved in Lean under the open premises its lock lists; value evaluated in
 Python; SPOT's part only. A security figure, computed from parameters, not measured.
@@ -42,13 +42,13 @@ remote composite's error is the union bound over its subprotocols' errors (`Veri
   `open`, sampling's `excluded`. Each term names the Lean declarations it reads.
 - **Parameters, by kind.** Each says its kind and its source in the output; `run.py` reads each value of kind (a) from
   its file and fails, naming the file, when the file no longer says it.
-  - (a) determined by the remote application's parameters, computed from the file:
+  - (a) determined by remote's parameters, computed from the file:
     - `positions`, the commit strings a window's sample reads (Σ_p ratio_p): an **upper bound**, 2^(m_max − SLOT_LOG).
       The session proves one `--zk` table (`Verity.Sampled.LiveSpec.count`) of at most 2^m_max bits, m_max the largest m
       `Flock.Zk.queries0` accepts (`verity/protocols/proof/flock/verifier/Flock/Zk.lean`), and each row a sampled proof
       block reads or writes takes an hm96 slot of 2^SLOT_LOG bits (`verity/commitments/periods/interface.py`). The exact
-      count is K times the rows a sampled block reads, with K = ceil(NUM·N/DEN) by the remote application's sampling design
-      (`applications/remote.toml`) and at most MAX_ROWS rows a block. N, the served class's circuit's proof blocks (`verity_vllm.inputs.serves.SERVES`), is the output
+      count is K times the rows a sampled block reads, with K = ceil(NUM·N/DEN) by remote's sampling design
+      (`benchmarks/runs/remote.toml`) and at most MAX_ROWS rows a block. N, the served class's circuit's proof blocks (`verity_vllm.inputs.serves.SERVES`), is the output
       of lowering it, which the tree doesn't hold; `--blocks N` takes it and gives min(the bound, K·MAX_ROWS).
     - `N` (the inner proof's), `innerN` at `Flock.Zk.PadLayout`'s largest length: `Flock/Zk.lean`, with the statement
       in `security/Proofs/Flock/Soundness/Discharge/ZkExec/Statements.lean`.

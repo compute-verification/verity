@@ -6,7 +6,7 @@ acquisition over the row's capture plan (`check.capture_plan.captured` over the 
 Programs) of the row's Build of record (``--row-build``, ``verity-vllm predict row``'s, `serve_row`), built at the serve's start:
 the sources of the values no module returns (`commit_attach.attach_of_plan`) and the plan's hook sets, a shared module's k-th
 call bound as its k-th path (`RuntimeTree.aliases`, sealed as the context's ``op_path_aliases``), and the arena sized from the
-window class the application declares (``--window-class``, `arena_envelope`). Then `served_record.StepInputPort` (each step's
+window class the configuration declares (``--window-class``, `arena_envelope`). Then `served_record.StepInputPort` (each step's
 stream starts with its input ids, then its positions, each padded to ``--max-num-batched-tokens``: the port network attestation's
 served-rows tie's Definition reads; no proof of it runs, so today the rows registered at serve time are the
 prover's word) and `served_record.SamplerInputsSource` are attached and the arena sized; under ``--seal`` it registers
@@ -138,10 +138,10 @@ def window_class_of(opts: Any) -> SimpleNamespace:
 
 
 def class_refusal(opts: Any) -> str | None:
-    """Why the Commit can't size its arena (None: it can): the bound is the window class the application declares
+    """Why the Commit can't size its arena (None: it can): the bound is the window class the configuration declares
     (``--window-class``), and the engine's limits admit no more than it, slots a step and positions a sequence."""
     if not opts.window_class:
-        return (f"--scheme {ROWS} sizes the Commit's arena from the window class the application declares: pass --window-class "
+        return (f"--scheme {ROWS} sizes the Commit's arena from the window class the configuration declares: pass --window-class "
                 "S,P,O (the class verity_vllm.inputs.serves.SERVES states)")
     try:
         cls = window_class_of(opts)
@@ -190,7 +190,7 @@ def committer(opts: Any, llm: Any, label: str = "serve-openai") -> Any:
     """The server's committer over ``llm`` under ``opts.scheme`` (module docstring), its run ``label:<run id>``, refused unless the
     scheme may commit (`scheme_refusal`) and it retains on the host (the served record is read back from there). Its capture
     plan is the row's Build of record's (`capture_plan.rows_of_build` for the seal's binder, `capture_plan.of_build` for the
-    acquisition, whose prompt ids the step-input port carries), and its arena is sized from the window class the application declares."""
+    acquisition, whose prompt ids the step-input port carries), and its arena is sized from the window class the configuration declares."""
     if why := scheme_refusal(opts):
         raise UsageError(why)
     from verity_vllm import settings

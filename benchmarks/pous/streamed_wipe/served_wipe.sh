@@ -9,8 +9,8 @@
 # `S.settings`) and this node's facts (`wipe_served.FACTS`, handed in the attach's context, the rest at their defaults),
 # any other key refused; by default the auditor's memory attester through infra's wipe gate (vy-auditor-2, `DEFAULT`
 # below). The pins and the configuration's hash are the attach's own reading (VERITY_PINS, VERITY_CONFIGURATION,
-# `Exchange.attach`). A setting the application's configuration
-# states (VERITY_PROTOCOLS_CONFIG's `wipe`) is the application's: SETTINGS stating it otherwise is refused. The control
+# `Exchange.attach`). A setting the configuration
+# states (VERITY_PROTOCOLS_CONFIG's `wipe`) is the configuration's: SETTINGS stating it otherwise is refused. The control
 # link is the node's own (`ip route`) unless SETTINGS names `links`; a `disk.paths` directory gets a scratch directory of
 # the run's inside it, removed when the wipe ends. With `run_keys` the memory attester is this node's, under a key made for
 # the run in SERVE_DIR/private/run-keys/wipe (0700), removed when the wipe ends: a rehearsal. A memory attester on this
@@ -102,8 +102,8 @@ try:
 except (OSError, ValueError) as e:
     refused(f"the wipe's settings are one JSON object, or a file holding one: {e}")
 if clash := sorted(k for k in set(doc) & set(app) if doc[k] != app[k]):
-    refused(f"the application's configuration states {clash} for the wipe, and the launcher's settings state them "
-            "otherwise: the application's stand")
+    refused(f"the configuration states {clash} for the wipe, and the launcher's settings state them "
+            "otherwise: the configuration's stand")
 doc = {**doc, **app}
 if "links" not in doc and ctrl:
     dev, src, mbps = ctrl.split(" ")

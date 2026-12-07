@@ -31,7 +31,7 @@ def stand_in(monkeypatch: pytest.MonkeyPatch, lines: list[dict] | None, rc: int,
              report: dict | None = STATED) -> list[list[str]]:
     seen = []
 
-    def application(argv: list[str]) -> int:
+    def verity_run(argv: list[str]) -> int:
         seen.append(argv)
         state = Path(argv[argv.index("--state") + 1])
         if lines is not None:
@@ -42,7 +42,7 @@ def stand_in(monkeypatch: pytest.MonkeyPatch, lines: list[dict] | None, rc: int,
             (state / R.REPORT).write_text(json.dumps(report))
         return rc
 
-    monkeypatch.setattr(R, "application", application)
+    monkeypatch.setattr(R, "verity_run", verity_run)
     return seen
 
 
@@ -68,7 +68,7 @@ def test_an_accepting_run_writes_its_count_and_minutes_under_its_member(here, mo
     assert {x["member"] for x in m.values()} == {MEMBER}
     assert [x["composed_on"] for x in m.values()] == [ON, ON]
     assert {x["mark"] for x in m.values()} == {"measured"}
-    doc = json.loads((here.parent / "run" / "out" / "application_run.json").read_text())
+    doc = json.loads((here.parent / "run" / "out" / "run.json").read_text())
     assert (doc["accepted"], doc["of"], doc["minutes"], doc["verdicts"], doc["composed_on"]) == (4, 4, 75.0, [line()], ON)
 
 

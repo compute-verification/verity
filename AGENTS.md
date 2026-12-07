@@ -25,7 +25,7 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
       datacenter; `onsite/`, one with devices there) and the auditor device's challenger service (`live_challenger/`).
     - `registration/`: the registration protocol (its site log's types are still in `interface/`).
     - `interface/`: the spec format and `build`, in Lean, beside the interface each check implements.
-    - `experimental/`: the protocols being tried that no application lists (`dither/`, `pearl_c4/`).
+    - `experimental/`: the protocols being tried that no configuration lists (`dither/`, `pearl_c4/`).
 
     Inside a protocol, `verifier/` is trusted code (its Lean verifier, `lean/`, and while one stands, a Python copy that
     is to go), `prover/` is what its prover builds and its verifier doesn't read, and `attester/` is the
@@ -64,13 +64,13 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
 - `adapters/`: one directory per serving system, holding its adapter (Design rules). `adapters/vllm/` (`verity_vllm`)
   builds each served workload's circuit and commits its values while serving. It sits on `adapters/torch/`
   (`verity_torch`), the translator from PyTorch to circuits, which also traces a training step.
-- `applications/`: one file per application, the configuration `verity run` reads (`applications/README.md`, one table
-  of them); an application holds no code.
-- `library/`: what applications and benchmarks share and Verity never looks at. Nothing under `verity/` imports it, and
+- `library/`: what adapters and benchmarks share and Verity never looks at. Nothing under `verity/` imports it, and
   it may import `verity`. `library/datasets/` holds the input datasets (`input_datasets`, its own distribution): one read
   API over definitions.
-- `benchmarks/`: the measuring side: reproducible workloads and measurements, among them `one_stage/`, the one-stage audit
-  end to end, GPU probes, and `calibration/census/`, data that `verity` only takes as parameters.
+- `benchmarks/`: the measuring side: reproducible workloads and measurements, among them `runs/`, which holds the two
+  configurations `verity run` reads (`remote.toml`, `onsite_full.toml`; its README, one table of them) and runs remote or
+  onsite at them, `one_stage/`, the one-stage audit end to end, GPU probes, and `calibration/census/`, data that `verity`
+  only takes as parameters.
 - `tools/verity/`: the `verity` command (`cli/`), `circuit_check/`, `graph/` (the check as a graph of tasks) and `lean/`
   (the Lean check); `tools/check/`: the one check.
 - `artifacts.json`: the fixture registry, every replicated fixture by `art:` id (no root `fixtures/`: each file sits beside
@@ -291,7 +291,7 @@ No test reads wall-clock time (no sleeps, clock readings or timeouts: wait on th
 about a minute to `check` says in its docstring what it catches that a cheaper one can't.
 
 **No dishonest runs.** That a cheating prover fails, the guarantees say and the Lean proofs establish; nobody runs one
-end to end to see it. No benchmark, application or served run has a dishonest arm, and no gate or goal asks for one. An
+end to end to see it. No benchmark or served run has a dishonest arm, and no gate or goal asks for one. An
 end-to-end run is one honest run the verifier accepts, a smoke test; a benchmark measures. A verifier's named refusal
 keeps one small test or Lean `#guard` in its package's suite. A demo of a refused cheat waits for Daniel to ask.
 

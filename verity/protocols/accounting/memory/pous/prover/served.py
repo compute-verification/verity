@@ -7,7 +7,7 @@ weight store (`weight_store`), and the adapter's hooks emit the events and answe
 * ``declared``: PoUS's settings, `Declared.settings["pous"]`, which `scheme.settings` checked (``challenges``,
   `check_settings`); what the launcher passes in ``ctx`` is checked when it is attached (`launcher_refusals`): the
   auditor's coin source (``salt_source``), ``libp2v1.so``'s directory (``p2_lib``) and ``experimental``, none of them an
-  application's setting, since a coin fixed in an application would be no live coin and a path is the machine's;
+  configuration's setting, since a coin fixed in a configuration would be no live coin and a path is the machine's;
 * ``memory``: at `RegisteredValues`, ``W`` is the values a block reads as its weight operand (``operands``), in the order
   of their blocks' keys; the commitment to it
   (`weight_store.commit`) before any salt exists, the salt from the auditor's coin flipped after it

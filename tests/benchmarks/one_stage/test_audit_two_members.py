@@ -211,7 +211,7 @@ def _evidence_hex(evidence: dict) -> str:
 
 @pytest.fixture(scope="module")
 def road(tmp_path_factory, binaries) -> tuple[Path, int, dict, Path, str]:
-    """The honest window's one audit as the application's road runs it (`served_door_prove.sh`): on the local
+    """The honest window's one audit as a run's road runs it (`served_door_prove.sh`): on the local
     challenger's session under a key at the deployed parameters -> (the window, then `_audit`'s four)."""
     tmp = tmp_path_factory.mktemp("road")
     window = _window(tmp / "window")

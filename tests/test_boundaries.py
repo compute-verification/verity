@@ -82,7 +82,7 @@ INTEGRATION_SITES = _integration_sites()
 #: repository's own directories.
 FORBIDDEN_EXTERNAL = ("verity_sp1", "verity_vllm", "verity_numerical", "verity_flock", "verity_torch", "verity_cli", "verity_difftest",
                       "circuit_check", "research", "cluster", "sp1", "vllm", "torch", "jax", "onnx", "archive", "backends",
-                      "benchmarks", "examples", "frontends", "infra", "integrations", "tools", "veritor", "adapters", "applications", "input_datasets", "library")
+                      "benchmarks", "examples", "frontends", "infra", "integrations", "tools", "veritor", "adapters", "input_datasets", "library")
 #: ``verity``'s third-party dependencies (the root's ``pyproject.toml``); anything else it imports is the stdlib or
 #: ``verity``.
 DEPENDENCIES = {"numpy"}
@@ -182,7 +182,7 @@ TEST_ONLY: dict[str, tuple[str, str]] = {}
 #: process (the layout's ``verity/runtime/``, ``tests/tree.toml``).
 RUNTIME = ("verity.runtime", *sorted(f"verity.runtime.{p.stem}" for p in (ROOT / "verity" / "runtime").glob("*.py")
                                      if p.stem != "__init__"))
-#: The trees whose files import no module of the runtime: only what starts a run does (an application, a benchmark, the `verity`
+#: The trees whose files import no module of the runtime: only what starts a run does (a benchmark, the `verity`
 #: command), and it hands a protocol's file the stream, the side or the driver it needs.
 RUNTIME_FREE = ("verity/protocols/", "adapters/")
 #: Files of ``RUNTIME_FREE``, outside its tests, that import the runtime all the same, each with its owner and what it
@@ -615,12 +615,25 @@ PATH_LOADERS = {"spec_from_file_location", "SourceFileLoader", "run_path", "adds
 #: Calls whose result is a path built from their arguments.
 PATH_CALLS = {"Path", "PurePath", "str", "fspath", "join", "joinpath", "abspath", "realpath", "normpath", "expanduser"}
 BENCHMARKS_PATH = re.compile(r"(?:^|[/\\])(?:benchmarks|calibration)(?:[/\\]|$)")
+#: The suffixes of a file that is read as data, never imported: a path ending in one reaches no module.
+DATA_SUFFIXES = (".toml", ".json")
+
+
+def _data_file(e: ast.AST) -> bool:
+    """Whether ``e`` is a path whose last literal part names a data file (``DATA_SUFFIXES``)."""
+    if isinstance(e, ast.Constant):
+        return isinstance(e.value, str) and e.value.endswith(DATA_SUFFIXES)
+    if isinstance(e, ast.BinOp):
+        return _data_file(e.right)
+    return isinstance(e, ast.JoinedStr) and bool(e.values) and _data_file(e.values[-1])
 
 
 def _into_benchmarks(e: ast.AST, names: Set[str] = frozenset(), constants: Set[str] = frozenset()) -> bool:
     """Whether ``e`` is a path into ``benchmarks/``: a string naming the directory, one of ``names``, an attribute read of
     one of ``constants`` (another module's), or a path built from one (``/``, ``+``, an f-string, ``Path``, ``str``,
-    ``os.path.join``, ``.parent``, ``.parents[2]``, ``.resolve()``).  A container is not a path."""
+    ``os.path.join``, ``.parent``, ``.parents[2]``, ``.resolve()``).  A container is not a path, nor is a data file's."""
+    if _data_file(e):
+        return False
     if isinstance(e, ast.Constant):
         return isinstance(e.value, str) and bool(BENCHMARKS_PATH.search(e.value))
     if isinstance(e, ast.Name):
@@ -822,7 +835,8 @@ def test_a_benchmarks_import_is_found() -> None:
     from another file's constant, a call to another file's loader (whose load follows a nested function), that constant
     read in a file importing its module (also as ``import a.b as X``) and ``runpy.run_path`` are each found; a path into
     another directory, a mere mention of ``benchmarks/``, ``benchmarks/``'s own files, that constant read in a file that
-    doesn't import its module, and a standard-library function named like a loader (``subprocess.run``) are not.  A loader
+    doesn't import its module, a standard-library function named like a loader (``subprocess.run``) and a loader handed a
+    data file (``.toml``) are not.  A loader
     called on a local module named like a standard-library one (``from x import tool as platform``) is found."""
     texts = {
         "x/names.py": ("import verity_bench.vllm\nfrom calibration.tc_probe import tool\nimport importlib\n"
@@ -844,6 +858,8 @@ def test_a_benchmarks_import_is_found() -> None:
         "x/aliased.py": "import sys\nimport x.config as C\nsys.path.insert(0, str(C.SESSION))\n",
         "x/other.py": "import sys\nfrom y import settings\nsys.path.insert(0, str(settings.SESSION))\n",
         "x/local.py": "from x import config, tool as platform\nplatform.run(config.SESSION)\n",
+        "x/data.py": ("from pathlib import Path\nfrom x import loader\nCONFIG = Path('/r') / 'benchmarks' / 'runs' / 'remote.toml'\n"
+                      "loader.load(CONFIG)\nloader.load(f'benchmarks/runs/{CONFIG.stem}.toml')\n"),
     }
     found = _benchmarks_importers(texts, {"benchmarks", "calibration", "verity_bench", "datacenter"})
     assert found == {
@@ -992,7 +1008,7 @@ def test_a_runtime_import_is_found() -> None:
                                         "from verity.party import Party\n"),
         "verity/protocols/x/c.py": "import verity.runtime\nfrom verity import runtime\n",
         "verity/protocols/x/tests/test_a.py": f"from {module} import run\n",
-        "applications/d/run.py": f"from {package} import {name}\n",
+        "benchmarks/d/run.py": f"from {package} import {name}\n",
     }
     assert _runtime_importers(texts) == {
         "adapters/y/z.py": [f"1: {RUNTIME[-1]}"],
@@ -1932,8 +1948,8 @@ ORDER_TREE = {
     "verity/protocols/proof/spot/lean/lakefile.toml": 'name = "spot"\n[[lean_lib]]\nname = "Spot"\n',
     "verity/protocols/proof/spot/lean/Spot/X.lean": "",
     BY_PATH: ("import sys\nfrom pathlib import Path\n"
-              f"sys.path.insert(0, str(Path(__file__).resolve().parents[{BY_PATH.count('/')}] / 'applications' / 'e2e'))\nimport prof\n"),
-    "applications/e2e/prof.py": "",
+              f"sys.path.insert(0, str(Path(__file__).resolve().parents[{BY_PATH.count('/')}] / 'benchmarks' / 'e2e'))\nimport prof\n"),
+    "benchmarks/e2e/prof.py": "",
     "tools/lazy.py": "def f():\n    from benchmarks.probe import run\n",
     "benchmarks/probe/run.py": "import tools.lazy\n",
     "benchmarks/probe/tests/test_run.py": "import infra.cluster.usage\n",
@@ -1993,7 +2009,7 @@ def test_the_listing_checks_find_what_they_refuse(tmp_path: Path) -> None:
         ("verity/commitments/periods", "verity/protocols/proof/flock"): ["verity/commitments/periods/package_above.py"],
         ("verity/protocols/proof/flock/verifier", "verity/protocols/proof/spot"): ["verity/protocols/proof/flock/verifier/Flock/V.lean", "verity/protocols/proof/flock/verifier/lakefile.toml"],
         ("verity/protocols/proof/flock", "verity/protocols/accounting/compute/pouw"): ["verity/protocols/proof/flock/prover/stage.py"],
-        ("verity/protocols/proof/spot", "applications"): ["verity/protocols/proof/spot/by_path.py"],
+        ("verity/protocols/proof/spot", "benchmarks"): ["verity/protocols/proof/spot/by_path.py"],
         ("tools", "benchmarks"): ["tools/lazy.py"],
         ("tools", "infra"): ["tools/tests/test_console.py"],
         ("benchmarks", "infra"): ["benchmarks/probe/tests/test_run.py"],
@@ -2029,7 +2045,7 @@ def test_the_listing_checks_find_what_they_refuse(tmp_path: Path) -> None:
                                   device, prover, verifier, "verity/protocols/proof/spot"]), list(found)
     assert [sorted(x) for x in found["verity/circuits"]] == [["verity/runtime"], [], []], found["verity/circuits"]
     assert [sorted(x) for x in found["verity/runtime"]] == [["verity/circuits"], [], []], found["verity/runtime"]
-    assert [sorted(x) for x in found["verity/protocols/proof/spot"]] == [["applications/e2e"], [], []], found["verity/protocols/proof/spot"]
+    assert [sorted(x) for x in found["verity/protocols/proof/spot"]] == [["benchmarks/e2e"], [], []], found["verity/protocols/proof/spot"]
     assert [sorted(x) for x in found[prover]] == [[verifier], [], []], found[prover]
     direct, reach, loaders = found[verifier]
     assert sorted(direct) == ["verity/circuits", "verity/commitments/crypto", prover], direct
@@ -2082,8 +2098,8 @@ def test_the_listing_checks_find_what_they_refuse(tmp_path: Path) -> None:
     with pytest.raises(AssertionError, match=f"gains no load.*\n\\s*{verifier} reaches verity/runtime: {verifier}/check.py -> "):
         _hold_places(loads, files, without(verifier, reaches="verity/runtime"))
     aside = Load("verity/circuits/in_function.py", "verity/protocols/proof/spot/by_path.py", 3, "python import", "verity.protocols.proof.spot.by_path")
-    with pytest.raises(AssertionError, match=f"gains no load(.|\n)*{verifier} reaches applications/e2e: {verifier} -> verity/circuits -> "
-                                             f"verity/protocols/proof/spot -> applications/e2e\n\\s*{verifier} reaches verity/protocols/proof/spot: "):
+    with pytest.raises(AssertionError, match=f"gains no load(.|\n)*{verifier} reaches benchmarks/e2e: {verifier} -> verity/circuits -> "
+                                             f"verity/protocols/proof/spot -> benchmarks/e2e\n\\s*{verifier} reaches verity/protocols/proof/spot: "):
         _hold_places((*loads, aside), files, also("verity/circuits", loads="verity/protocols/proof/spot"))
     with pytest.raises(AssertionError, match=f"only shrinks.*\n\\s*{device} is loaded by {prover}/tests/test_build.py:1: "):
         _hold_places(loads, files, without(device, loaded_by=f"{prover}/tests/test_build.py"))

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The served window on its node (`run.sh window`): `verity run` of APPLICATION's workers under the card's lease, then
+# The served window on its node (`run.sh window`): `verity run` of CONFIGURATION's workers under the card's lease, then
 # its hand-off packed.
 set -uo pipefail
-for v in APPLICATION CARD CORES END COMPOSE_OFF_NODE COMPOSE_NODE ROW REPO REV VENV CUDA_HOME HF_HOME SERVE_ROOT FLOCK_WORK HIDDEN_SO; do
+for v in CONFIGURATION CARD CORES END COMPOSE_OFF_NODE COMPOSE_NODE ROW REPO REV VENV CUDA_HOME HF_HOME SERVE_ROOT FLOCK_WORK HIDDEN_SO; do
   [ -n "${!v:-}" ] || { echo "window.sh: no $v: start it with \`adapters/vllm/tools/served_run/run.sh window\`"; exit 2; }
 done
 IN=${RESEARCH_RUN_DIR:?run under research run}/inputs OUT=$RESEARCH_RUN_DIR/out
@@ -36,7 +36,7 @@ D=/dev/shm/vllm-served-run/${RESEARCH_RUN_ID:?run under research run}; export D
 echo "$D" > "$OUT/serve_dir.txt"
 t0=$(date +%s)
 # its state is the run dir, so the runner's public record (its state's out/) is OUT
-bash adapters/vllm/tools/served_run/run.sh settings "$REPO" -- uv run verity run "$APPLICATION" --on prover-node \
+bash adapters/vllm/tools/served_run/run.sh settings "$REPO" -- uv run verity run "$CONFIGURATION" --on prover-node \
   --party workers --state "$RESEARCH_RUN_DIR" ${BINDINGS:+--bindings "$BINDINGS"} > "$OUT/verity_run.log" 2>&1
 rc=$?
 log "verity run exit $rc after $(( ($(date +%s) - t0) / 60 )) min; its lines in out/verdicts.txt, the runner's in logs/"

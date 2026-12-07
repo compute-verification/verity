@@ -235,7 +235,7 @@ T95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8:
 
 
 class Feature(NamedTuple):
-    """An application's component by its name (`verity config check`'s components, `served_table.MANIFESTS`) and its
+    """A configuration's component by its name (`verity config check`'s components, `served_table.MANIFESTS`) and its
     settings, each as its ``[params."<id>"]`` states it."""
 
     name: str
@@ -282,7 +282,7 @@ class Arm:
     attester: bool = False
     #: what of a served deployment the arm leaves off, in words (`parts_of`)
     off: tuple[str, ...] = ()
-    #: the application's component the arm serves and the settings it serves it at, as ``--feature`` names them
+    #: the configuration's component the arm serves and the settings it serves it at, as ``--feature`` names them
     #: (`feature_of`): what a profile's job finds the arm by
     feature: Feature | None = None
     #: the schemes its server turns on by name inside vLLM's own server (`scheme_plugin.register`), each at the job's
@@ -4444,7 +4444,7 @@ def profile_features(stock: str) -> list[str]:
 
 
 def components() -> dict:
-    """The components an application names and how each checks its settings: `verity config check`'s
+    """The components a configuration names and how each checks its settings: `verity config check`'s
     (`verity_cli.served_table.MANIFESTS`, each a `verity.build.Component` whose ``params`` checks its
     ``[params."<id>"]``)."""
     cli = str(ROOT / "tools/verity/cli")
@@ -4468,14 +4468,14 @@ def settings_of(name: str, params: dict[str, Any]) -> dict[str, Any] | Exception
 
 
 def feature_of(words: Sequence[str]) -> Feature:
-    """``--feature NAME [KEY=VALUE ...]`` as an application states it: NAME one of its components (`components`),
+    """``--feature NAME [KEY=VALUE ...]`` as a configuration states it: NAME one of its components (`components`),
     each KEY=VALUE a line of that component's ``[params."<id>"]``, VALUE read as TOML (a bare word that isn't TOML is a
     string), the settings as the component's own check returns them (`settings_of`). Refused by name for a name no
     component has or a setting the component refuses."""
     name, *given = words
     table = components()
     if name not in table:
-        raise SystemExit(f"--feature {name}: no component of that name; an application's components: "
+        raise SystemExit(f"--feature {name}: no component of that name; a configuration's components: "
                          f"{', '.join(sorted(table))}")
     params: dict[str, Any] = {}
     for w in given:
@@ -5088,7 +5088,7 @@ def main(argv: list[str] | None = None) -> int:
     pr.add_argument("--profile", required=True, choices=tuple(PROFILE))
     pr.add_argument("--model-id", required=True, choices=sorted(MODELS))
     pr.add_argument("--feature", nargs="+", metavar=("NAME", "KEY=VALUE"),
-                    help="an application's component by its name, with its settings as its [params] lines state them "
+                    help="a configuration's component by its name, with its settings as its [params] lines state them "
                     "(sampled-proofs levels=2), served beside stock at the profile's load by the arm of ours that serves "
                     "it (`feature`); a name no component has, or a setting it doesn't declare, is refused by name"),
     pr.add_argument("--find-load", action="store_true", help="stock alone over the ladder: where it saturates")

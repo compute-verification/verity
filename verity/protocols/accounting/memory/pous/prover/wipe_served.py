@@ -2,7 +2,7 @@
 before the attach returns. The engine core's process attaches its schemes just before its model runner loads the model
 (`scheme_plugin.attach`), so the wipe ends before any workload byte reaches the card.
 
-Its settings (the declaration's ``settings``, which an application states and its hash covers) are the protocol's
+Its settings (the declaration's ``settings``, which a configuration states and its hash covers) are the protocol's
 parameters alone, what changes what the wipe proves: `period.json`'s ``wipe`` keys ``store``, ``tier``, ``segments``,
 ``reserve_bytes``, ``limit_ns`` and ``reads`` (`wipe_run.CONFIG`), with CONFIG's None as ``0`` or ``""``.
 
@@ -28,7 +28,7 @@ The scheme hands it ``party``, the memory challenger's party name (``MEMORY_ATTE
 the facts:
 
 - ``side_of``: the runtime's `Side.of`, which no protocol imports;
-- ``pins``: the application's ``[[pin]]`` entries, read-only. Its ``memory-challenger`` pin for ``wipe`` is the one
+- ``pins``: the configuration's ``[[pin]]`` entries, read-only. Its ``memory-challenger`` pin for ``wipe`` is the one
   key the verifier trusts, and all of them are the deployment's pins (`period.deployment`);
 - ``configuration``: the committed configuration's hash, or absent;
 - ``trusted``: a key the run pins for the wipe itself (the launcher's ``WIPE_KEY_SHA512``), trusted in place of the pins'
@@ -70,7 +70,7 @@ NAME = "wipe"
 SMI = "nvidia-smi"
 #: the value of each setting or fact that stands for CONFIG's None, which the declaration's and FACTS' defaults read
 UNSET = {"segments": 0, "tier": "", "threads": 0, "egress_bits": -1, "reads": 0, "disk": {}, "dram": {}}
-#: the launcher's facts, at the values its launcher hands by default: never in an application
+#: the launcher's facts, at the values its launcher hands by default: never in a configuration
 FACTS = {k: wipe_run.CONFIG[k] for k in ("device", "links", "foreign_bytes")} | {
     k: UNSET[k] for k in ("threads", "egress_bits", "disk", "dram")} | {
     "streamer": "native", "idle_mib": 1024, "host": "", "address": "", "command": [], "run_keys": False,
@@ -132,7 +132,7 @@ def check(values: Mapping[str, Any]) -> str | None:
 
 
 def pin_of(pins: Any, party: str) -> str | None:
-    """The memory challenger's (``party``'s) ``key-sha512`` for the wipe among the application's ``[[pin]]`` entries, or
+    """The memory challenger's (``party``'s) ``key-sha512`` for the wipe among the configuration's ``[[pin]]`` entries, or
     None."""
     return next((p["key-sha512"] for p in pins if (p.get("party"), p.get("protocol")) == (party, NAME)), None)
 
@@ -203,7 +203,7 @@ def refusals(ctx: Mapping[str, Any]) -> tuple[str, ...]:
                    "command) builds its own")
     if not s["run_keys"]:
         if ctx.get("pins") is None:
-            out.append("no pin was handed to it (ctx['pins'], the application's [[pin]] entries)")
+            out.append("no pin was handed to it (ctx['pins'], the configuration's [[pin]] entries)")
         elif "party" in ctx and pin_of(ctx["pins"], ctx["party"]) is None and not ctx.get("trusted"):
             out.append(f"the pins handed to it give the {ctx['party']} no key for the wipe")
         if not s["host"]:

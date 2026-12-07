@@ -2,7 +2,7 @@
 
 Dither is PoUW's no-fold design, being tried: it credits the noised segments of a served model's int8 matrix
 products, from running sums committed under hiding leaves while each call runs and live coins that pick which the
-prover proves. No application lists it and it has no verifier; `PROTOCOL.md` is its specification while experimental.
+prover proves. No configuration lists it and it has no verifier; `PROTOCOL.md` is its specification while experimental.
 
 The guarantee: `Pouw.Guarantees.Dither.WorkSound` (`security/Definitions/Pouw/Guarantees/Dither.lean`).
 
@@ -33,7 +33,7 @@ Fixed for every implementation: the committed layout, the two Definitions and th
 ## Interfaces
 
 - From the workload: each call's int8 activations and the registered weights, with the operand root and the seeds.
-- From `run`: nothing yet; no application lists it.
+- From `run`: nothing yet; no configuration lists it.
 - It gives: a block's cost in multiply-adds (`scheme.py`) and a tile's checked values (`prover/pouw_scheme.py`).
 
 ## Try it

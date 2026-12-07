@@ -1,4 +1,4 @@
-# SPOT's cryptographic error in the remote application (benchmarks/remote_error/README.md): `run.py`, which evaluates the
+# SPOT's cryptographic error in remote (benchmarks/remote_error/README.md): `run.py`, which evaluates the
 # remote guarantee's cryptographic terms of SPOT at its parameters. Not a package: a script, and the suite that tests it.
 [tool.pytest.ini_options]
 testpaths = ["."]
@@ -9,8 +9,8 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 [tool.verity.tests]
 # run.py reads the census's reference fleets, the monitoring periods (`verity.protocol.MONITORING_PERIODS`, which imports
 # the wire), the locks' records of the guarantee, and writes a research run's result through the harness kit (stdlib only
-# with verity_config); the parameters it reads from the Lean verifier, the proofs, the composer's sizes, the remote
-# application's configuration and the commitment card; the tests read the Lean files the terms name
+# with verity_config); the parameters it reads from the Lean verifier, the proofs, the composer's sizes, remote's
+# configuration and the commitment card; the tests read the Lean files the terms name
 inputs = ["calibration/census/deployments.json", "calibration/census/adversary.json",
           "security/lean-audit.json", "security/Properties/lean-audit.json",
           "verity/protocol.py", "verity/channel.py", "verity/__init__.py", "verity/errors.py", "tools/config/verity_config",
@@ -29,4 +29,4 @@ inputs = ["calibration/census/deployments.json", "calibration/census/adversary.j
           "verity/protocols/proof/flock/verifier/Flock/Zk.lean",
           "verity/protocols/proof/flock/verifier/Flock/Schedule.lean",
           "security/Proofs/Flock/Soundness/Discharge/ZkBind/Rate.lean", "verity/commitments/periods/interface.py",
-          "applications/remote.toml", "benchmarks/spot_figures/cards/commitment.all.json"]
+          "benchmarks/runs/remote.toml", "benchmarks/spot_figures/cards/commitment.all.json"]

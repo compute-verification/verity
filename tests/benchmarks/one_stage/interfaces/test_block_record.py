@@ -469,9 +469,9 @@ def test_a_period_s_blocks_are_core_s_block_count() -> None:
         assert p["blocks"] == block_count(p["seconds"], window_s, machines)
 
 
-def test_the_subprotocols_are_the_onsite_applications_components_through_their_rows_and_the_stored_words() -> None:
-    """`SUBPROTOCOLS` and `RUNNER_KEYS` are the onsite application's components through each declaration's ``record``
-    and the format's `STORED`, in the application's order; the schema, data on disk, requires exactly them, as a set (a
+def test_the_subprotocols_are_onsites_components_through_their_rows_and_the_stored_words() -> None:
+    """`SUBPROTOCOLS` and `RUNNER_KEYS` are onsite's components through each declaration's ``record``
+    and the format's `STORED`, in the configuration's order; the schema, data on disk, requires exactly them, as a set (a
     stored record's legs are a mapping, written with sorted keys)."""
     import tomllib
 
@@ -479,7 +479,7 @@ def test_the_subprotocols_are_the_onsite_applications_components_through_their_r
     legs = SCHEMA["properties"]["legs"]
     assert set(legs["required"]) == set(legs["properties"]) == set(R.SUBPROTOCOLS)
     assert R.SUBPROTOCOLS == tuple(R.RUNNER_KEYS) == R.PRODUCTS["onsite"]
-    listed = tomllib.loads(R.ONSITE_APPLICATION.read_text())["protocols"]
+    listed = tomllib.loads(R.ONSITE_CONFIGURATION.read_text())["protocols"]
     rows = [schemes.get(n).record if n in schemes.DECLARATIONS else R.RUNNER_KEYS.get(n) for n in listed]
     assert [r for r in rows if r in R.RUNNER_KEYS.values()] == list(R.RUNNER_KEYS.values())
     io, spot = schemes.get("inference-only"), schemes.get("sampled-proofs")
@@ -492,7 +492,7 @@ def test_the_subprotocols_are_the_onsite_applications_components_through_their_r
 def test_a_component_no_scheme_declares_is_a_subprotocol_only_under_a_stored_word(tmp_path, monkeypatch) -> None:
     app = tmp_path / "onsite.toml"
     app.write_text('protocols = ["pouw", "nonesuch"]\n')
-    monkeypatch.setattr(R, "ONSITE_APPLICATION", app)
+    monkeypatch.setattr(R, "ONSITE_CONFIGURATION", app)
     with pytest.raises(ValueError, match="nonesuch: no scheme declares it and block_record.STORED has no row stored"):
         R._runner_keys()
     app.write_text('protocols = ["pouw"]\n')
