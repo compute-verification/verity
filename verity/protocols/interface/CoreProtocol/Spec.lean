@@ -212,6 +212,12 @@ def runs :
   | S :: rest, (pp, pps), (x, xs), _, input, next =>
     S.run pp x (fun w => (input w).1) (runs rest pps xs (fun w => (input w).2) next)
 
+/-- `P` of each entry at its parameters, its statement and its place in `runs`, the first's `place`. -/
+def All (P : (S : Spec) → S.Params → S.Statement → Nat → Prop) :
+    (specs : List Spec) → Params specs → Statement specs → (place : Nat) → Prop
+  | [], _, _, _ => True
+  | S :: rest, (pp, pps), (x, xs), place => P S pp x place ∧ All P rest pps xs (place + 1)
+
 end Specs
 
 def LIST : String := "list: an entry's run is rejected"
@@ -255,11 +261,14 @@ def UNSTATED : String := "stated: the order does not read the statement"
 
 def statementRefusal (why : String) : String := s!"stated: the first message is no statement: {why}"
 
+def RELAYED : String := "stated: the verifier's relay is not the first message"
+
 /-- **`S` with its statement said in the run**, under `id`: a spec that imports `S`, and whose own statement is empty.
 The prover's first message is `S`'s statement, as the bytes that `read` reads and at most `most` of them, and the
 prover's input is those bytes and then `S`'s. Where the run has a party besides those two, the verifier then sends
 every party the statement: an order reads no message that a prover sends two receivers (`Message.read`). Then there is
-one run of `S` on the statement, and the verifier's bit is that run's. -/
+one run of `S` on the statement, and the verifier's bit is that run's where its relay is the first message: the
+verdict reads the relay from the record, and nothing else ties the two. -/
 def Spec.stated (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteArray → V S.Statement) : Spec :=
   let parties := (S.parties ++ [Party.prover, .verifier]).eraseDups
   let on (said : Nat) (pp : S.Params) : Option ByteArray → Order (ByteArray × S.Input)
@@ -269,7 +278,8 @@ def Spec.stated (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteA
       | .error why => .last fun _ => throw (statementRefusal why)
       | .ok x =>
         S.run pp x (·.2) <| .last fun view =>
-          if Held.accepts (view.held.extract said view.held.size) then pure () else throw STATED
+          if said > 1 && view.held.bytes 1 != view.held.bytes 0 then throw RELAYED
+          else if Held.accepts (view.held.extract said view.held.size) then pure () else throw STATED
   { id
     Params := S.Params
     Statement := Unit
