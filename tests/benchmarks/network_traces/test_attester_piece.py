@@ -147,7 +147,7 @@ def test_each_configuration_listing_the_network_attester_gets_not_run_from_the_p
     """The command the launch hands the piece refuses with `NOT_RUN` before any step: DIR holds `REFUSED` alone and
     no answer. The record reads it as the attester refused by that sentence: undecided, the window pending, never
     accepted and never a reject."""
-    cfg = tomllib.loads((ROOT / "applications" / f"{name}.toml").read_text())
+    cfg = tomllib.loads((ROOT / "benchmarks" / "runs" / f"{name}.toml").read_text())
     assert "network-attester" in cfg["protocols"]
     hooks = NS._attester_hooks(cfg, {}, {"gate": "local", "peer": "node"}, {})
     assert shlex.split(hooks["CERTIFIER_CMD"])[2] == "piece" and "CERTIFIER_CHAIN_CMD" not in hooks, hooks

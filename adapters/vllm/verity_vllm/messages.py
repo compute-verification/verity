@@ -37,7 +37,7 @@ type Subscriber = Callable[[Any], None]
 
 
 def _pins(entries: Any) -> tuple[Mapping[str, str], ...]:
-    """The application's ``[[pin]]`` entries, read-only (`Exchange.attach`'s ``ctx["pins"]``)."""
+    """The configuration's ``[[pin]]`` entries, read-only (`Exchange.attach`'s ``ctx["pins"]``)."""
     return tuple(MappingProxyType(dict(p)) for p in entries)
 
 _KEYS = itertools.count()
@@ -90,8 +90,8 @@ class Exchange:
         (`commit_coins.ChallengerGate.call`), or None where the launcher holds none.  ``ctx["private"]`` is the scheme's
         own directory under the launcher's ``private`` (``private/<scheme's name>``, made here), outside every run
         output, where it keeps what never leaves the node across servers; None where the launcher holds none.
-        ``ctx["pins"]`` is the application's ``[[pin]]`` entries, read-only, as the launcher's ``pins`` gives them or
-        else as it was given them (``VERITY_PINS``), ``()`` for an application that pins nothing and None where neither
+        ``ctx["pins"]`` is the configuration's ``[[pin]]`` entries, read-only, as the launcher's ``pins`` gives them or
+        else as it was given them (``VERITY_PINS``), ``()`` for a configuration that pins nothing and None where neither
         is given; ``ctx["configuration"]`` the committed configuration's hash likewise (``configuration``,
         ``VERITY_CONFIGURATION``); a keyword and a setting that differ are refused (`ValueError`).
         A scheme that `weight_copy` refuses beside those already attached, in either order, is refused by name

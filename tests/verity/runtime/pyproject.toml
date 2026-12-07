@@ -4,6 +4,8 @@ testpaths = ["."]
 markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 
 [tool.verity.tests]
+# test files that start a program the read guard can't trace (lake, and the executable it builds): keyed on the suite's whole tree
+untraced = ["test_loop.py"]
 # What the tests import of `verity`: the deployment layer, the wire it reads frames with, and S1's LMS for the parties'
 # test keys (the handshake signs with them). The parties and the manifest are named by their files, so they stay inputs
 # wherever they sit.
@@ -12,4 +14,8 @@ inputs = ["verity/__init__.py", "verity/errors.py", "verity/channel.py",
           "verity/protocol.py",
           "verity/commitments/crypto",
           "verity/runtime/__init__.py",
-          "verity/commitments/__init__.py", "verity/commitments/identity.py", "verity/commitments/indexed.py", "verity/commitments/limits.py", "verity/commitments/merkle.py", "verity/commitments/scheme.py", "verity/runtime"]
+          "verity/commitments/__init__.py", "verity/commitments/identity.py", "verity/commitments/indexed.py", "verity/commitments/limits.py", "verity/commitments/merkle.py", "verity/commitments/scheme.py", "verity/runtime",
+# The loop's tests run the toy specs' parties on the Lean loop: `core-spec-example`, which the difftest harness
+# (`verity_difftest`) builds in the interface's package, with the base packages that package requires (under
+# `verity/circuits` and `verity/commitments`), and `verity.lean_process` starts.
+          "verity/lean_process.py", "tools/difftest", "verity/protocols/interface", "verity/circuits", "verity/commitments"]

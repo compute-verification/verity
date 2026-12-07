@@ -44,7 +44,7 @@ serve from what it did write, before `--from DIR` reads it:
 
 ~~~sh
 uv run python benchmarks/inference_only/assemble.py --from DIR [--first FILE ...] [--registration R] [--pins WREG] \
-    [--circuit FILE] [--phi FILE] [--window FILE]
+    [--theta FILE] [--circuit FILE] [--phi FILE] [--window FILE]
 ~~~
 
 `--circuit`, `--phi` and `--window` name the serve's circuit record, φ and W where it keeps them elsewhere than its
@@ -56,7 +56,9 @@ writes beside it.
   (`prove_path.py class-circuit`: `window_circuit.class_circuit`). It is refused unless its digest is the circuit
   record's `program` and R's.
 - **The circuit record** (`registered/circuit.json`) is the serve's own, byte for byte.
-- **The log** (`registered/log.jsonl`) is the `--first` records (the deployment's registration of the weights, first),
+- **The θ items** (`registered/theta.json`) are `--theta`'s: the registration log's θ items, as the log's view
+  publishes them. Without them the record check takes no weight as θ, and the step says so.
+- **The log** (`registered/log.jsonl`) is the `--first` records (the records W follows, first),
   then W (`record/window-record.json`), then `--registration R`, the window's registration chained right after W. The
   chain is held from its first record, and R must name the Program and the circuit record's SHA-512. Without R no record
   names the Program, so the check refuses the record.

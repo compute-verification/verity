@@ -17,7 +17,7 @@ WIPE_BY_LAUNCHER = "the wipe is started by the adapter's launcher today"
 
 @dataclass(frozen=True)
 class PublicParameters:
-    """`run`'s public parameters, read from the application file once, the window as its class ``S,P,O``. ``None``
+    """`run`'s public parameters, read from the configuration file once, the window as its class ``S,P,O``. ``None``
     where nothing the file names states one (the hardware, the policy's limits): no default stands in for it."""
 
     hardware: Any

@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from verity.runtime import runner as runtime
-from verity.config import Component, Workload
+from verity.build import Component, Workload
 from verity.protocol import Channel, Role
 from verity.protocols.accounting.network.verifier import parties as NC
 from verity.protocols.accounting.network.verifier.network_attester import NetworkAttesterParams

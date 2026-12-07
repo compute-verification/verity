@@ -1,7 +1,7 @@
 """`h100_smoke.sh`, dry, over a stand-in tree whose ``PY`` records what the script hands it: the serve, the load and the
 window commit it would start. The serve's limits follow the adapter's statement (`verity_vllm.inputs.serves`), the load is the
-input dataset at the timing ``APPLICATION`` names, through the one sender after the door passed it, and the window commit is
-the applications' launcher's (`served_verdicts.sh`'s window_commit()), on the sealed window, off the card."""
+input dataset at the timing ``CONFIGURATION`` names, through the one sender after the door passed it, and the window commit is
+the runs' launcher's (`served_verdicts.sh`'s window_commit()), on the sealed window, off the card."""
 from __future__ import annotations
 
 import hashlib
@@ -19,13 +19,13 @@ from verity_vllm.inputs import serves
 
 ROOT = Path(__file__).resolve().parents[5]
 S = serves.SERVES
-DATASET = serves.application(str(ROOT / "applications/remote.toml"))[0]
+DATASET = serves.configuration(str(ROOT / "benchmarks/runs/remote.toml"))[0]
 SMOKE = Path("adapters/vllm/tools/served_run/h100_smoke.sh")
 VERDICTS = ROOT / "benchmarks/one_stage/served_verdicts.sh"
 #: the script's ``PYTHONPATH`` (its ``$TREE`` entries) holds these, linked to the real ones, so its own blocks import the
 #: library and the adapter from the tree as on a node, whatever the test's environment installs
 PATH_PARTS = ("verity", "tools/verity/cli", "adapters/vllm/verity_vllm", "adapters/torch", "tools/config", "tools/research", "library/datasets",
-              "applications", "adapters/vllm/tools/served_run/inputs.py")
+              "benchmarks/runs", "adapters/vllm/tools/served_run/inputs.py")
 ROW = re.search(r"^ROW=(\S+)", (ROOT / SMOKE).read_text(), re.M).group(1)
 
 #: the stand-in ``PY``: each call's argv (and, for the serve, its config) as one JSON line in ``$STUB_LOG``; the
@@ -35,7 +35,7 @@ STUB = r'''
 import json, os, subprocess, sys
 a = sys.argv[1:]
 rec = {"argv": a}
-if a[:2] == ["adapters/vllm/tools/served_run/inputs.py", "application"]:
+if a[:2] == ["adapters/vllm/tools/served_run/inputs.py", "configuration"]:
     sys.exit(subprocess.run([sys.executable, *a]).returncode)
 if a[:1] == ["-"]:
     body = sys.stdin.read()
@@ -116,28 +116,28 @@ def test_the_serve_follows_the_statement_and_the_load_is_the_dataset_through_the
     assert "1,24,4" not in (ROOT / SMOKE).read_text() and ".tie" not in (ROOT / SMOKE).read_text()
 
 
-def application(tmp_path: Path, **params: str) -> str:
-    text = (ROOT / "applications/remote.toml").read_text()
+def configuration(tmp_path: Path, **params: str) -> str:
+    text = (ROOT / "benchmarks/runs/remote.toml").read_text()
     for k, v in params.items():
         text = re.sub(rf'^{k} = ".*"$', f'{k} = "{v}"', text, count=1, flags=re.M)
     tmp_path.mkdir(parents=True, exist_ok=True)
-    (tmp_path / "app.toml").write_text(text)
-    return str(tmp_path / "app.toml")
+    (tmp_path / "config.toml").write_text(text)
+    return str(tmp_path / "config.toml")
 
 
-def test_the_dataset_its_timing_and_the_class_are_the_applications(tmp_path):
-    p, calls = run_dry(tmp_path / "rate", APPLICATION=application(tmp_path / "rate", timing="rate:2"))
+def test_the_dataset_its_timing_and_the_class_are_the_configurations(tmp_path):
+    p, calls = run_dry(tmp_path / "rate", CONFIGURATION=configuration(tmp_path / "rate", timing="rate:2"))
     assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]
     serve, load, _ = served(calls, p.stdout)
     assert [opt(load, k) for k in ("--dataset", "--timing")] == [DATASET, "rate:2"]
     assert opt(serve["argv"][1:], "--window-class") == S.window_class
     p, calls = run_dry(tmp_path / "wipe", WIPE_CMD="true")
-    assert p.returncode == 3 and "SMOKE REFUSED application: WIPE_CMD is set" in p.stdout, p.stdout + p.stderr
+    assert p.returncode == 3 and "SMOKE REFUSED configuration: WIPE_CMD is set" in p.stdout, p.stdout + p.stderr
     assert not any(c["argv"][1:2] == ["serve-openai"] for c in calls)
 
 
 def test_a_dataset_the_door_refuses_and_a_class_past_the_engines_step_are_refused_before_the_serve(tmp_path):
-    p, calls = run_dry(tmp_path / "unknown", APPLICATION=application(tmp_path / "unknown", dataset="no_such_dataset"))
+    p, calls = run_dry(tmp_path / "unknown", CONFIGURATION=configuration(tmp_path / "unknown", dataset="no_such_dataset"))
     assert p.returncode == 3 and "SMOKE REFUSED dataset: REFUSED unknown-dataset" in p.stdout, p.stdout + p.stderr
     assert not any(c["argv"][1:2] == ["serve-openai"] for c in calls)
     narrow = S.slots * S.prompt - 1
@@ -148,7 +148,7 @@ def test_a_dataset_the_door_refuses_and_a_class_past_the_engines_step_are_refuse
 
 def test_a_missing_interpreter_is_refused_by_name_with_the_fix_and_an_interpreter_that_errs_is_never_an_empty_refusal(tmp_path):
     """``PY`` that does not exist on the node is refused first, naming it and the fix; one that exists but fails on the
-    application's door refuses with what it printed on stderr, not an empty reason."""
+    configuration's door refuses with what it printed on stderr, not an empty reason."""
     gone = tmp_path / "no-such-venv" / "bin" / "python"
     p, calls = run_dry(tmp_path / "gone", PY=str(gone))
     assert p.returncode == 3 and not calls, p.stdout + p.stderr
@@ -162,7 +162,7 @@ def test_a_missing_interpreter_is_refused_by_name_with_the_fix_and_an_interprete
     assert "SMOKE REFUSED dataset: ModuleNotFoundError: no module named verity_x" in p.stdout, p.stdout + p.stderr
 
 
-def test_the_window_commit_is_the_applications_launchers_entry_off_the_card(tmp_path):
+def test_the_window_commit_is_the_runs_launchers_entry_off_the_card(tmp_path):
     p, calls = run_dry(tmp_path)
     assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]
     _, _, commit = served(calls, p.stdout)
@@ -217,7 +217,7 @@ def test_the_development_design_is_refused_by_name_on_a_class_other_than_the_one
 
 def test_the_launcher_refuses_the_retired_tie_and_scheme_by_name(tmp_path):
     for var, value in (("PEARLPLUS_TIE", "1"), ("SCHEME", "pearl-plus"), ("CLASS", S.window_class),
-                       ("DATASET", DATASET)):
+                       ("DATASET", DATASET), ("APPLICATION", "benchmarks/runs/remote.toml")):
         env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "DRY": "1", var: value}
         p = subprocess.run(["bash", str(ROOT / SMOKE)], env=env, capture_output=True, text=True)
         assert p.returncode == 3 and f"h100_smoke.sh: {var} is retired" in p.stderr, p.stdout + p.stderr
@@ -251,10 +251,10 @@ def test_the_wipe_gets_the_pins_and_configuration_the_road_hands_a_piece(tmp_pat
     import shlex
 
     from verity_cli import run, served_table
-    app = ROOT / "applications/onsite_full.toml"
-    p, calls = run_dry(tmp_path, APPLICATION=str(app), WIPE_CMD="true")
+    config = ROOT / "benchmarks/runs/onsite_full.toml"
+    p, calls = run_dry(tmp_path, CONFIGURATION=str(config), WIPE_CMD="true")
     assert p.returncode == 0 and "SMOKE DRY OK" in p.stdout, p.stdout[-2000:] + p.stderr[-2000:]
     said = next(c["said"] for c in calls if "said" in c)
-    want = served_table.pins_and_configuration(run.load(app, run.registry()))
+    want = served_table.pins_and_configuration(run.load(config, run.registry()))
     assert said.splitlines() == [f"export {k}={shlex.quote(v)}" for k, v in want.items()]
     assert json.loads(want["VERITY_PINS"]) and any(x["protocol"] == "wipe" for x in json.loads(want["VERITY_PINS"]))

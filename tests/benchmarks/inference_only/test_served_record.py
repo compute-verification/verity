@@ -80,26 +80,28 @@ def made(case: dict, where: Path, *, accept: bool = False, credited: float = 0.9
     case's, or ``limits``; its policy is the case's count limits (``n`` in place of its n) on class `CLASS`, k by kind
     made of the linears' outputs and a scan state row of 16 bits (none where not ``kinds``). Its PoUW row is a development accept, or with ``accept`` Pearl+'s accept of record
     crediting ``credited`` of the ``macs`` it counts (default the class's linears), its window record the run's
-    registration's previous (``tie`` "same"), another, or none. With ``unregister`` its log's first record registers
-    no entry for the smallest parameter the record reads, as the case script's ``--unregister smallest`` makes it.
-    With ``registered`` the Program, the circuit record and the log are in its out/ (`record.REGISTERED`), and the
-    options are ``--from`` with the run's directory alone."""
+    registration's previous (``tie`` "same"), another, or none. Its out/ holds the case's θ items (`record.THETA`);
+    with ``unregister`` they hold none for the smallest parameter the record reads, as the case script's
+    ``--unregister smallest`` makes them. With ``registered`` the Program, the circuit record and the log are in its
+    out/ (`record.REGISTERED`), and the options are ``--from`` with the run's directory alone."""
     inst, tr = case["instance"], case["trusted"]
     run, out = where / "run", where / "out"
     (out / "record").mkdir(parents=True)
     run.mkdir()
-    log = tr["log"]
+    log, theta = tr["log"], tr["theta"]
     if unregister:
         made_case, _ = _script().served_case(inst["program"], inst["record"], log,
-                                             {"alpha": inst["alpha"], "gamma": inst["gamma"]}, unregister="smallest")
-        log = made_case["trusted"]["log"]
+                                             {"alpha": inst["alpha"], "gamma": inst["gamma"]}, theta=theta,
+                                             unregister="smallest")
+        theta = made_case["trusted"]["theta"]
     (run / "program.json").write_text(inst["program"])
     (run / "circuit.json").write_text(inst["record"])
     logs = [run / f"log{k}.json" for k in range(len(log))]
     for path, rec in zip(logs, log):
         path.write_text(json.dumps(rec))
+    (out / "registered").mkdir()
+    (out / R.THETA).write_text(json.dumps(theta))
     if registered:
-        (out / "registered").mkdir()
         (out / R.REGISTERED["program"]).write_text(inst["program"])
         (out / R.REGISTERED["circuit"]).write_text(inst["record"])
         (out / R.REGISTERED["log"]).write_text("".join(json.dumps(rec) + "\n" for rec in log))
@@ -430,7 +432,7 @@ def test_a_run_that_registered_no_files_where_served_reads_them_is_named(case, t
 
 
 def test_a_weight_left_unregistered_is_refused_by_the_count(case, stand_in, tmp_path, capsys) -> None:
-    """The log's first record without the smallest parameter the record reads: the count refuses the record, and so
+    """The θ items without the smallest parameter the record reads: the count refuses the record, and so
     does the rate rule, and there is no number, whatever PoUW's accept credits."""
     rec = _main(made(case, tmp_path, accept=True, tie=None, unregister=True), stand_in)["record"]
     assert {line: rec["check"][line]["complies"] for line in R.PUBLIC} == {"check": False, "count": False}

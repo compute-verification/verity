@@ -533,7 +533,7 @@ no `.git` needed. A tree that none of these names is refused before anything is 
   file. A profile whose load is still `not found yet` refuses `--feature` until that line is in: every load is, GLM-5.3's
   coding-agent load on the H200 among them. The production run `r20261117-112411-576f` stays a point at 4 users: its
   +2.11 points over prod-trace (+2.27% against stock) are the cost at 4 users, a load no ladder found.
-- `--feature NAME [KEY=VALUE ...]` names an application's component and its settings as the application's
+- `--feature NAME [KEY=VALUE ...]` names a configuration's component and its settings as the configuration's
   `protocols` and `[params."<id>"]` lines state them (`--feature pearl-plus`, `--feature sampled-proofs levels=2`):
   the name one of `verity config check`'s components, each setting checked by that component's own check. A name no
   component has, or a setting it doesn't declare, is refused by name. The job serves the arm of ours whose `feature`

@@ -10,12 +10,14 @@
    "imports": [
     "CoreComposition.Blobs",
     "CoreComposition.Cases",
+    "CoreComposition.List",
     "CoreComposition.Tie",
     "InferenceOnlyVerifier.Protocol",
     "PouwVerifier.Period",
     "Spot.OneStage",
     "Spot.OneStageZk",
     "PouwPearlPlus.Protocol",
+    "PouwPearlPlus.RunSpec",
     "VStarRecursive.Sampled"
    ],
    "except": [],

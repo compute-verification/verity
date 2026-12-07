@@ -33,7 +33,7 @@ is a line of `verity.protocols.run.schemes.DECLARATIONS`, from which every reade
   schemes (one for each value of its parameters) and its code, which `bound` evaluates at parameters its caller gives;
   unsaid, `bound` refuses.
 - code only: ``name`` (the configuration's), ``protocol`` (`Core.Protocol.id`), ``resource`` (`Core.Account.Part`),
-  ``settings`` (typed defaults, the application's ``[params]`` over them through `settings`, which is the one place
+  ``settings`` (typed defaults, the configuration's ``[params]`` over them through `settings`, which is the one place
   they are checked, with ``check_settings``; `verity.hooks.Declared.settings` carries them into the served run),
   ``hooks``, ``ports`` (each with its `Layout` at a public shape when an adapter's circuit reads it, `Port.layout`),
   ``option``, ``requires``, and what it does on a served run: ``requests(ctx)``, the requests it makes of the run
@@ -47,7 +47,7 @@ is a line of `verity.protocols.run.schemes.DECLARATIONS`, from which every reade
   by role rather than by name (``admission``: with ``admit`` in its ``ctx``, `attach` installs and returns its gate;
   ``cut``: an execution phase's circuit is cut at the blocks it computes, reading the values each call commits there in
   place of their computation).
-  ``ctx`` is a mapping: ``settings``, the scheme's own (`settings`, the application's over its defaults); ``build``,
+  ``ctx`` is a mapping: ``settings``, the scheme's own (`settings`, the configuration's over its defaults); ``build``,
   the key of the build it attaches to (one per exchange); ``gate``, the auditor device's challenger gate in its own
   words, ``gate(*words) -> answer`` (``open --session S --root R`` opens a reserved session on a root; a scheme forms
   its own requests of it), or None where the launcher holds none; ``private``, the scheme's own directory
@@ -63,8 +63,8 @@ the integrity profile's ``credited`` takes.
 A served run offers every scheme the same five hooks (`verity.hooks.HOOKS`), and a scheme names those it attaches
 through (`Scheme.hooks`).
 
-A scheme's `name` is the name a configuration lists (`protocols = [...]` in `applications/NAME.toml`, which
-`verity.config.Component.name` declares), so changing schemes is changing that name. Its `protocol` is the id of the
+A scheme's `name` is the name a configuration lists (`protocols = [...]` in `benchmarks/runs/NAME.toml`, which
+`verity.build.Component.name` declares), so changing schemes is changing that name. Its `protocol` is the id of the
 Lean check that decides it (`Core.Protocol.id`), and `resource` is the part of the registered hardware its bound is
 about, as `Core.Account.Part` names it.
 """
@@ -364,7 +364,7 @@ class Scheme:
     bindings: each binding's name to (scheme, party), the state directory of that party's run of a scheme among
     ``depends`` on the same machine; empty where none reads any. ``answers``, the entry (``module:attribute``) of the functions
     that answer its kept session in a process with no exchange (`Answers`, read through `answering`). ``tie``, the
-    parameters an application that ties its workload to this scheme states over its settings' defaults. ``unchecked``,
+    parameters a configuration that ties its workload to this scheme states over its settings' defaults. ``unchecked``,
     what of its run no auditor-side entry checks yet, by name, each with its sentence, which its row's stated source
     says on every check's line whatever the verdict; empty means nothing is listed for the scheme, not that everything
     is checked, and the line says nothing for it. ``catalog``, by a part's name, each module of the scheme's package that
@@ -520,7 +520,7 @@ class Scheme:
 def settings(scheme: Scheme, given: Mapping[str, Any]) -> dict[str, Any]:
     """``scheme``'s settings with ``given`` over its defaults, the one place a setting is checked: refuses a key it
     doesn't have, a value of another type than its default's, and what its ``check_settings`` refuses. Every setting is
-    returned, its default included: what a run used is what an application's hash covers (`verity.config.check` fills
+    returned, its default included: what a run used is what a configuration's hash covers (`verity.build.check` fills
     the defaults), so stating a default moves no hash and changing a default in code does."""
     if unknown := sorted(set(given) - set(scheme.settings)):
         raise ValueError(f"{scheme.name} has no setting {unknown}: its settings are {sorted(scheme.settings)}")
@@ -711,7 +711,7 @@ def register_process(name: str, start: Callable[..., Any]) -> Callable[..., Any]
 def order_refusals(listed: Sequence[Scheme]) -> list[str]:
     """Every reason ``listed``, a configuration's schemes in its order, can't attach in that order, from what each
     declares, each as `verity.channel.Refused` prints it; empty: it attaches in its own order, which nothing reorders.
-    A scheme is listed after each listed one it ``depends`` on (``order``, as `verity.config.check` names it; one not
+    A scheme is listed after each listed one it ``depends`` on (``order``, as `verity.build.check` names it; one not
     listed is the configuration's ``requires``, since a serve attaches only part of it), and storage (``needs`` the
     workload's ``store``) before useful work (``resource`` compute): where two listed schemes wrap one site the
     earlier listed is the outer, and storage hands useful work the weight (``outer``)."""

@@ -25,8 +25,8 @@ public import Circuits.DefinitionDigest
 `InferenceOnlyCheck.Theta.check` (the `inference-only-check` exe) is the verifier's check that a declared division of a declaration into
 inference blocks meets `InferenceOnly.CompliesRate Γ α` (`security/Definitions/InferenceOnly.lean`), for inference blocks aligned to the root's Calls, at
 the cost of the descriptor: `InferenceOnlyCheck.Desc.check`, one summary per Definition, never a walk over the unrolled circuit
-(AGENTS.md "Design rules"), then each θ entry's provenance, registered public data that the first record of the
-deployment's registration log registers and never an earlier run's output, against the service's log
+(AGENTS.md "Design rules"), then each θ entry's provenance, registered public data that the deployment's registration log
+registers as θ and never a run's output, against the log's θ items
 (`InferenceOnlyCheck.Theta`; `InferenceOnlyCheck.ThetaDifftest` holds it to the Python reference).
 `InferenceOnlyCheck.check` is the same check gate by gate, with the input format and its mapping to the definition's circuit in
 `InferenceOnlyCheck.Check`'s docstring, kept as the reference: `InferenceOnlyCheck.Difftest` holds it to the Python reference, and

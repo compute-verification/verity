@@ -99,14 +99,6 @@ signer and sessions) is its own check. The auditor's ledger (`Spot.Challenger.le
 protocol whose acceptance isn't a sampling design over proof blocks (a timed storage audit, a certificate check) declares its
 own profile type and JSON.
 
-## The profile (`CoreProtocol/Profile.lean`)
-
-`Core.Integrity` is `verity.protocols.proof.spot.verifier.profile.IntegrityProfile.to_json`: `programs`, `prescribed`,
-`linked`, `covered`, the `levels` coarse to fine (name, query, size, and sample: `{"bernoulli":"p"}`, `{"subset":k}` or
-`{"law":"stratified","strata":[...]}`), `delta` and `drawn`. The one change is that δ is an exact ratio, not a float. A
-protocol whose acceptance isn't a sampling design over proof blocks (a timed storage audit, a certificate check) declares its
-own profile type and JSON.
-
 ## The registration log
 
 The registration log's check (`Core.Registration`) is registration's, the accounting protocol that runs once
@@ -175,6 +167,98 @@ port, are what makes a verifier proven. All protocols share one Lake package for
 
 `CoreProtocol/Example.lean` is a toy protocol whose `#guard`s pin every path of `answer` and `case`, and the decoders'
 round trips and refusals; `core-protocol-example` runs it.
+
+## A spec, and the one loop every party runs (`CoreProtocol/Spec.lean`, `Build.lean`, `Subparties.lean`, `Host.lean`)
+
+A spec (`Core.Spec`) is one run of a protocol: its parties and its rounds in order (`Core.Order`). A round is one
+message (`Core.Message`): its sender, its receivers, its size, the coins it takes, its times, and the function of
+what its sender holds that computes it, which may abort. The last round is the verifier's, and its message is the
+run's bit. A spec imports another by a run of it in its own order (`Order.run`, `Spec.run`), and holds of that run
+only its bit. Two specs import others and add no round but their last: a list of specs is the spec that runs each in
+turn (`Spec.list`), and a spec over a family is the spec that runs it once for each member, its statement a statement
+of the imported spec for each (`Spec.over`; in another spec's order, `Spec.each`). A spec on another statement
+(`Spec.on`) runs at the statement a function gives of its own, so a list whose entries state one value holds that
+value once; and a spec's last round can also hold a function of its parameters, its statement and what the verifier
+holds of the run (`Spec.also`).
+
+A statement is a message. A spec's `order pp x` is its order after its statement `x` is said. Where the spec that holds
+a run has said `x` in a round of its own, the run starts there (`Spec.run pp x`). Where none has, the run is of
+`Spec.stated`: the prover's first message is the statement, the verifier sends it to the run's other parties where
+there are any, the rest is one run of the spec on it, and the bit is that run's where the verifier's relay is the first
+message. The statement is then no parameter of the run: the record holds it as the run's first message.
+
+`build S pp p x given` is party `p`'s algorithm for the spec `S` at public parameters `pp`: one loop
+(`Order.walk`), the same for every party and every spec. Given the messages its device has received and sent, each
+with the device's timestamp, and the device (`Core.Device`: its clock, its coins, what it keeps between runs, its
+programs), it answers with one `Core.Move`: send a message, flip coins, wait (until a time, or for a message), give the
+run's bit, abort, or done. What the loop holds a party to:
+
+- **Time.** The clock is the device's, and every time of a spec is in its unit, on a device the nanosecond. A
+  message with a deadline is due that long after the receiver's last timestamp in the run, on the receiver's clock; a
+  later one is the receiver's abort. A message with an earliest time is sent once that long has passed since the
+  sender's last timestamp, on the sender's clock, and no receiver checks it. Where the message names an earlier one
+  (`since`), both count from the party's timestamp of that one. No party reads another's clock.
+- **Order.** A party holds a message that arrives before the order reaches its place. At a run's last round a message
+  it received that the order never reached is the verifier's refusal and any other party's abort.
+- **Runs.** While a party waits in one run, the loop goes on into the runs that follow it, up to the next round of the
+  spec that imports them.
+- **A party that leaves.** A wait names the parties whose messages it waits for. Where one of them has left the run,
+  its messages can never come, and the runtime has the waiting party abort.
+- **Several receivers.** The order reads such a message only from a sender the auditor trusts.
+- **Kept.** A message marked `kept` is what its sender's device stores under the spec's id for the next run.
+- **A device's program.** A message that names a `program` is that program of the sender's device, applied to what the
+  Lean function computes. A device has its programs under a spec's id, so two specs that a third imports may give one
+  name to two programs.
+
+`Core.interaction` runs every party's loop against one another, `Spec.honest` is that run with every party honest, and
+`Spec.verdictAt` is the verifier's bit from what it holds at a reading of its clock (`Spec.verdict` at the latest
+time among its entries), its own entries to no one, the runs' bits, left out. `Core.Hosted` is a spec with its codecs,
+and `Hosted.main specs` is the command line that answers one request a line. One process holds one party's part in one
+run (`Core.Opened`): `open` names the spec, its parameters and statement, the party and what it is given; `hold` adds a message the party
+sent or received, so its bytes cross once; `keep` stores a message its device keeps; and `next` is the loop's next
+move at the device's clock and fresh bytes. A request is one line, and its bytes are hex in it; where `open` or `hold`
+names a file (`file`), the file's bytes are what is given or the message, so a line never holds the hex of a long one. With no session it answers a spec's parties (`parties`), the verdict and
+the honest run. `verity.runtime.loop` is the party that asks it.
+
+A message's `size` is its length, or, where it is not `exact`, the most it may be: its length is then its sender's to
+choose.
+
+**A party as its subparties (`CoreProtocol/Subparties.lean`).** A layer over `build`: no spec names a subparty, and no
+run's value reads one. A party's subparties (`Core.Subparties`) are devices that each run the party in some of the
+spec's runs: the first in the run itself, and each other in the runs it names by where they are (`Core.Runs`: in each
+order from the outermost, a place or every place) and in the runs inside them. A run is the one's that names the
+innermost run holding it. `subparty S pp p x given parts k` is subparty `k`'s algorithm (`Order.subparty`). In a run of
+its own it is the loop: the same step at a round (`Message.step`) and the same last move (`lastMove`). In any other run
+it makes no move: it reads a round from the message that the subparty making the party's moves there shares with it,
+and waits for that subparty until then. A subparty holds the messages of its own runs, of the runs around them and of
+the runs inside them, and the first holds every one (`Subparties.holds`). A shared message keeps the timestamp of the
+subparty that sent or received it, so a deadline that counts from a message of another subparty's run counts on that
+one's clock. With no other subparty the first is `build` (`subparty_build`), and run together a party's subparties
+send what the party sends (`Subparties.together`, `#guard`s on the toys). `open` takes each party's subparties
+(`subparties`) and which of them the process holds (`subparty`); a `send` then says which subparty of each receiver
+makes its moves in the message's run (`to`), and `hold` answers with the party's others that hold the message
+(`share`).
+
+`CoreProtocol/SpecExample.lean` holds toy specs whose `#guard`s pin each rule above, and `core-spec-example` hosts them.
+
+**A protocol's check as a spec (`CoreProtocol/ProtocolSpec.lean`).** `P.spec` is the spec whose last round is `P`'s
+check (`Protocol.checked`): the prover sends the commitment, then the evidence, then the blobs where the check reads any
+(`BlobProtocol.spec`, the blobs one message), and the verifier's bit is 1 where `P.answer` accepts them under the run's
+parameters and publishes the run's statement (`Protocol.outputs`: its public outputs and its profile). A refusal is the
+answer's reason, and undecided is no accept. Its prover is given the commitment, the evidence and each blob, each
+after its length (`Protocol.frame`), and a list's prover each entry's input, framed the same. It holds no round that
+makes the evidence: the rounds of a protocol whose
+evidence comes from an attester are its own spec's to state.
+
+Where the check reads live coins (`Core.Live`), `P.liveSpec` puts them in the order (`Protocol.live`): the prover sends
+the commitment, the verifier then flips the coins and sends them, the prover's device answers them with the evidence
+(its function `evidence`), and the last round is the check at the coins the verifier flipped (`Protocol.answerAt`),
+whatever coins the evidence records. It has no statement, since what such a check publishes may depend on the coins.
+
+`Protocol.main` and `BlobProtocol.main` answer `spec ids` and `spec serve` (`Hosted.main`), so every protocol's
+executable hosts its spec; `verity.runtime.loop.checked` is the prover's input to it and `loop.outputs` its statement.
+A protocol whose rounds are written hosts that spec in its place, with the same last round: PoUS's run
+(`PousVerifier.RunSpec`).
 
 ## Ticks, spans and monitoring periods (`CoreProtocol/Period.lean`)
 

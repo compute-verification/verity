@@ -4,7 +4,7 @@ The harness establishes one measurement per recorded run: a value with its unit 
 `partial`), taken once on a stated card. It builds that from a spec or a runner a benchmark brings, the machine's record
 and the GPU lease, and reads the vLLM adapter only through its public interfaces.
 
-Not yet: a served overhead is not `verity run` of an application against stock vLLM, and the launching layer builds the
+Not yet: a served overhead is not `verity run` of a configuration against stock vLLM, and the launching layer builds the
 lease's command line itself.
 
 ## Pieces

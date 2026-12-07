@@ -6,6 +6,7 @@ public import CoreProtocol.Protocol
 import Lean.Data.Json.FromToJson.Basic
 meta import CoreProtocol.Cli
 meta import CoreProtocol.Profile
+meta import CoreProtocol.ProtocolSpec
 
 /-!
 A toy protocol that exercises every path of the interface: the `#guard`s below pin its outcomes, and
@@ -160,5 +161,116 @@ private def profileRefusal (s : String) : String :=
   "\"programs\":[]}") == "profile: not in the form toJson writes"
 #guard profileRefusal ("{\"covered\":[],\"delta\":\"1\",\"drawn\":{\"x\":1},\"levels\":[],\"linked\":true,\"prescribed\":[]," ++
   "\"programs\":[]}") == "profile: not in the form toJson writes"
+
+/-! The example protocol's spec: its honest run ends as the protocol's answer does, on the statement that says what
+the answer publishes. -/
+
+private def specRoot : ByteArray := ⟨(List.replicate 32 (7 : UInt8)).toArray⟩
+
+private def published (params evidence : String) (commitment : ByteArray := specRoot) : Json :=
+  Protocol.outputs (protocol.answer params.toUTF8 commitment evidence.toUTF8)
+
+private def specRun (params evidence : String) (commitment : ByteArray := specRoot)
+    (x : Json := published params evidence commitment) : Bool × List String :=
+  let run := protocol.spec.honest params.toUTF8 x (Party.given { commitment, evidence := evidence.toUTF8 })
+    (fun _ i => { now := i }) 8
+  (run.bit, run.refusals.toList.map (·.reason))
+
+#guard specRun "{\"k\":2}" "{\"drawn\":2,\"passed\":2}" == (true, [])
+#guard specRun "{\"k\":2}" "{\"drawn\":2,\"passed\":1}" ==
+  (false, ["verity/example/v0: reject: 1 of 2 drawn units failed"])
+#guard specRun "{\"k\":3}" "{\"drawn\":2,\"passed\":2}" ==
+  (false, ["verity/example/v0: undecided: 2 of the 3 units drawn"])
+#guard specRun "{\"k\":2}" "{\"drawn\":2,\"passed\":2}" ⟨#[7]⟩ ==
+  (false, ["verity/example/v0: reject: commitment: a root is 32 bytes, not 1"])
+-- parameters that are not canonical JSON are the protocol's refusal, and so the run's
+#guard specRun "{\"k\": 2}" "{\"drawn\":2,\"passed\":2}" ==
+  (false, [Protocol.refusal (protocol.answer "{\"k\": 2}".toUTF8 specRoot "{\"drawn\":2,\"passed\":2}".toUTF8)])
+-- an accepted check that publishes something other than the statement is no accept
+#guard specRun "{\"k\":2}" "{\"drawn\":3,\"passed\":3}" specRoot (published "{\"k\":2}" "{\"drawn\":2,\"passed\":2}") ==
+  (false, [s!"verity/example/v0: {Protocol.OUTPUTS}"])
+#guard (specRun "{\"k\":2}" "{\"drawn\":2,\"passed\":2}" specRoot .null).1 == false
+
+#guard Hosted.answer [protocol.hosted] "{\"ask\":\"parties\",\"spec\":\"verity/example/v0\"}" ==
+  "[\"prover\",\"verifier\"]"
+#guard ((Protocol.given (Protocol.frame #[⟨#[7, 7]⟩, "{}".toUTF8, ⟨#[9]⟩])).toOption.map
+  fun g => (g.commitment.data, g.evidence.data, g.blobs.map (·.data))) == some (#[7, 7], "{}".toUTF8.data, #[#[9]])
+#guard (Protocol.given (Protocol.frame #[⟨#[7, 7]⟩])).toOption.isNone
+#guard ((Protocol.unframe (Protocol.frame #[⟨#[1, 2]⟩, .empty, ⟨#[3]⟩])).toOption.map (·.map (·.data))) ==
+  some #[#[1, 2], #[], #[3]]
+#guard (Protocol.unframe ⟨#[0, 0, 0, 0, 0, 0, 0, 2, 1]⟩).toOption.isNone
+#guard (Protocol.unframe ⟨#[0, 0, 0]⟩).toOption.isNone
+
+/-! The example with live coins: over `n` units, its evidence `{"coins": HEX, "passed": 0 | 1, "unit": i}` records
+the one coin its unit was sampled at, and the check at a coin holds the unit to it. Its spec has the verifier flip the
+coin once it holds the root. -/
+
+structure AtCoin where
+  coins : ByteArray
+  unit : Nat
+  passed : Nat
+
+def NOT_SAMPLED : String := "the unit is not the one the coin samples"
+
+def checkAt (n : Nat) (root : ByteArray) (ξ : ByteArray) (e : AtCoin) : Outcome Nat Integrity :=
+  if ξ.size != 1 || e.unit != (ξ.get! 0).toNat % n then .reject NOT_SAMPLED
+  else if e.passed == 0 then .reject s!"unit {e.unit} failed"
+  else .accept e.unit
+    { programs := #[Flock.hexOf root], prescribed := #[], linked := true, covered := #[],
+      levels := #[{ name := "unit", query := none, size := n, draw := some (.subset 1) }],
+      delta := ⟨1, 2⟩, drawn := #[("unit", 1)] }
+
+def sampled : Protocol where
+  id := "verity/example/sampled/v0"
+  Params := Nat
+  Commitment := ByteArray
+  Evidence := AtCoin
+  Public := Nat
+  Profile := Integrity
+  params j := field j "units"
+  commitment b := if b.size = 32 then .ok b else .error s!"a root is 32 bytes, not {b.size}"
+  evidence b := do
+    let j ← canonicalJson b
+    pure ⟨← Flock.unhex (← Flock.J.str j "coins" "evidence"), ← field j "unit", ← field j "passed"⟩
+  digest root := root
+  check n root e := atCoins (pure e.coins) (fun ξ => checkAt n root ξ e)
+  publicJson n := Json.mkObj [("unit", Json.num n)]
+  profileJson := Integrity.toJson
+
+def live : Live sampled where
+  Coins := ByteArray
+  coins _ _ e := pure e.coins
+  checkAt := checkAt
+  factors _ _ _ := rfl
+
+/-- One coin, whatever the root. -/
+def liveSpec : Spec := sampled.liveSpec live (fun _ _ => 1) id
+
+def liveHosted : Hosted := sampled.hostedLiveSpec live (fun _ _ => 1) id
+
+/-- The honest prover's evidence at the coin `ξ`, over `n` units: the unit it samples, which passed where `passed`. -/
+private def answerAt (n : Nat) (passed : Nat) (ξ : ByteArray) : V ByteArray :=
+  pure s!"\{\"coins\":\"{Flock.hexOf ξ}\",\"passed\":{passed},\"unit\":{(ξ.get! 0).toNat % n}}".toUTF8
+
+private def liveRun (evidence : ByteArray → V ByteArray) (coin : UInt8 := 5) : Bool × List String :=
+  let device : Party → Nat → Device := fun _ i =>
+    { now := i, randomness := fun n => some ⟨Array.replicate n coin⟩,
+      program := fun id name ξ =>
+        if name == Protocol.EVIDENCE then evidence ξ else throw (programRefusal id name) }
+  let run := liveSpec.honest "{\"units\":3}".toUTF8 () (Party.given specRoot) device 12
+  (run.bit, run.refusals.toList.map (·.reason))
+
+#guard liveSpec.id == "verity/example/sampled/v0/live"
+-- the verifier's coin is 5, so over 3 units the unit is 2
+#guard liveRun (answerAt 3 1) == (true, [])
+#guard liveRun (answerAt 3 0) == (false, ["verity/example/sampled/v0: reject: unit 2 failed"])
+-- evidence fixed before the coin, for the unit another coin samples, is refused at the verifier's coin
+#guard liveRun (fun _ => answerAt 3 1 ⟨#[4]⟩) == (false, [s!"verity/example/sampled/v0: reject: {NOT_SAMPLED}"])
+#guard liveRun (fun _ => answerAt 3 1 ⟨#[4]⟩) 4 == (true, [])
+-- the coins the evidence records are not read: the check is at the coin the verifier flipped
+#guard liveRun (fun _ => pure "{\"coins\":\"04\",\"passed\":1,\"unit\":2}".toUTF8) == (true, [])
+-- the record of that run is refused where the check reads the coins from it
+#guard (sampled.answer "{\"units\":3}".toUTF8 specRoot "{\"coins\":\"04\",\"passed\":1,\"unit\":2}".toUTF8).reason ==
+  some NOT_SAMPLED
 
 end Core.Example

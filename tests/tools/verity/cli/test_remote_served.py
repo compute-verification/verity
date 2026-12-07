@@ -1,4 +1,4 @@
-"""Remote's configuration (`applications/remote.toml`) under the table (`served_table.py`): `verity run --dry-run` resolves
+"""Remote's configuration (`benchmarks/runs/remote.toml`) under the table (`served_table.py`): `verity run --dry-run` resolves
 every party, Pearl+'s included, and without bindings Pearl+'s coins are an in-process challenger's on the workload's
 machine, which the verifier's line says, with no key blocking and no placeholder reaching the runner; a part of Pearl+'s
 live challenger is refused by name; under onsite, Pearl+ in H1's place is refused until onsite's composite lists it,
@@ -16,17 +16,17 @@ from pathlib import Path
 
 import pytest
 
-from verity import config as K
+from verity import build as K
 from verity.protocols.proof.spot.verifier import parties as SP
 from verity_cli import run as R
 from verity_vllm.inputs import serves
 
 ROOT = Path(R.ROOT)
-CONFIG = ROOT / "applications" / "remote.toml"
+CONFIG = ROOT / "benchmarks" / "runs" / "remote.toml"
 S = serves.SERVES
-DATASET = serves.application(str(CONFIG))[0]
+DATASET = serves.configuration(str(CONFIG))[0]
 WINDOW = {"SLOTS": str(S.slots), "WINDOW_STEPS": str(S.outputs), "V3C_CLASS": S.window_class, "CLASSES": S.window_class}
-ONSITE = ROOT / "applications" / "onsite_full.toml"
+ONSITE = ROOT / "benchmarks" / "runs" / "onsite_full.toml"
 REG = R.registry()
 T = sys.modules["served_table"]
 PP = SP.IDS["pearl-plus"]

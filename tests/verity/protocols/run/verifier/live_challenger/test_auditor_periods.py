@@ -419,8 +419,8 @@ REG = f"--registration {REGISTRATION}"
 
 
 def test_an_inference_only_periods_open_commits_its_policy_and_registration_as_given_and_another_open_none(host, signer):
-    """The inference-only check's params read α as ``[N, D]`` and Γ as a natural (`InferenceOnlyCheck.Protocol`), and θ's
-    provenance cites the deployment's first registration record by its digest: an inference-only period's open signs
+    """The inference-only check's params read α as ``[N, D]`` and Γ as a natural (`InferenceOnlyCheck.Protocol`), and an open
+    with a policy commits the digest of the deployment's first registration record: an inference-only period's open signs
     them before window 0's first coin under the id of the protocol that reads them, as whoever opened it gave them
     (`by`), α never reduced and no natural rounded; an open with none of them signs no policy, and the ledger's check
     reads both as it read them before."""

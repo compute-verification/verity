@@ -13,8 +13,8 @@ Of the trusted input and the run (`front_trusted`, `trusted_run`): `front` reads
 chained and whose run is one of the log's records, named by its digest; and it holds the run's `program` and its
 window's `circuit` to the SHA-512s of the Program and of the record's text.
 
-Of θ (`isTheta_root`, `case_theta`, `heldAt_theta`): a parameter the case holds as θ is registered in the log's first
-record, its last entry of that name, under the root the run's own record commits it under; and the parameter of
+Of θ (`isTheta_root`, `case_theta`, `heldAt_theta`): a parameter the case holds as θ is registered by a θ item of the
+trusted input, the first of that name, under the root the run's own record commits it under; and the parameter of
 every reason `heldAt` gives is θ.
 
 Of a reader's roles:
@@ -43,7 +43,7 @@ namespace InferenceOnlyVerifier.Properties.Record.SecurityProofs
 
 open Lean (Json)
 open Flock.Program (Prog Defn)
-open InferenceOnlyVerifier.Theta (getD strAt digest lastWith Trusted trustedOf)
+open InferenceOnlyVerifier.Theta (getD strAt digest itemOf Trusted trustedOf)
 open InferenceOnlyVerifier.Properties (Chained)
 open InferenceOnlyVerifier.Record (Case Front Layout front finish rolesOf layoutOf pinOf isTheta openingHeld covered)
 open InferenceOnlyVerifier.Record.SecurityProofs (read_front finish_text mem_of_lookup)
@@ -64,21 +64,22 @@ theorem front_trusted {j tr : Json} {f : Front} (h : front j tr = .ok f) :
   rename_i hT hprog hcirc _ _ _ _
   exact ⟨hT, by simpa using hprog, by simpa using hcirc⟩
 
-/-- **A trusted input's log is chained and holds its run**, which the trusted input names by its digest. -/
+/-- **A trusted input's log is chained and holds its run**, which the trusted input names by its digest; and its θ
+items are the trusted input's. -/
 theorem trusted_run {tr : Json} {T : Trusted} (h : trustedOf tr = .ok T) :
     getD tr "log" = .arr T.log ∧ Chained T.log ∧ T.run < T.log.size ∧
-      ∃ r, digest T.log[T.run]! = .ok r ∧ strAt tr "run" = some r := by
-  obtain ⟨hlog, hch, hsz, hdig, ⟨r, hr, hidx⟩, -⟩ := trustedOf_ok tr T h
+      (∃ r, digest T.log[T.run]! = .ok r ∧ strAt tr "run" = some r) ∧ getD tr "theta" = .arr T.theta := by
+  obtain ⟨hlog, hch, hsz, hdig, ⟨r, hr, hidx⟩, -, hitems⟩ := trustedOf_ok tr T h
   obtain ⟨hlt, hrun⟩ := findIdx_eq _ _ _ hidx
   rw [hsz] at hlt
-  exact ⟨hlog, hch, hlt, r, by rw [hdig _ hlt, hrun], hr⟩
+  exact ⟨hlog, hch, hlt, ⟨r, by rw [hdig _ hlt, hrun], hr⟩, hitems⟩
 
 /-! ## θ -/
 
-/-- **A θ parameter is registered under the run's root**: the log's first record registers a value of its name (its
-last entry of that name) under the root the run's own record commits it under. -/
+/-- **A θ parameter is registered under the run's root**: a θ item of the trusted input holds its name (the first of
+that name) under the root the run's own record commits it under. -/
 theorem isTheta_root {T : Trusted} {leaves b : Nat} {p : String} (h : isTheta T leaves b p = true) :
-    ∃ e R, lastWith T.log[0]! "registered" "value" p = some e ∧ strAt e "root" = some R ∧
+    ∃ e R, itemOf T.theta p = some e ∧ strAt e "root" = some R ∧
       strAt (getD (getD T.log[T.run]! "window") "registered_roots") p = some R := by
   unfold isTheta at h
   split at h

@@ -52,7 +52,7 @@ from verity_vllm.program.predict.build import Unexpressible
 from verity_vllm.program.predict.window_builder import Row
 from verity_vllm.program.predict.window_class import PearlTables, WindowClass
 
-#: the scheme the remote application's Pearl+ serves under, on the H200
+#: the scheme remote's Pearl+ serves under, on the H200
 SCHEME = "pearl-c-h100-v1-h3"
 PEARL = PearlTables(SCHEME, words=16)
 #: each position's cut linears' K and N, calls 0 to 7 in node order: each layer's q/k/v, o, gate/up and down

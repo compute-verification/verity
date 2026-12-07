@@ -58,7 +58,7 @@ def test_every_census_file_validates_against_its_schema_with_unique_ids(name: st
 
 
 def test_the_census_encodes_no_units() -> None:
-    """The census holds workloads and subcircuits, never replay or proof blocks, which applications choose per run
+    """The census holds workloads and subcircuits, never replay or proof blocks, which configurations choose per run
     (``calibration/census/README.md``)."""
     text = " ".join((census.ROOT / f"{n}.json").read_text(encoding="utf-8") for n in FILES)
     ids = [e["id"] for n in FILES for e in census.raw(n)]

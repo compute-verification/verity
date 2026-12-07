@@ -14,7 +14,8 @@ each session's record and proofs), which are too large for canonical JSON.
   them, the same check on no blobs, so a composition of `Protocol`s takes it unchanged;
 * `BlobProtocol.answer`: `Protocol.answer` with `checkBlobs` on the caller's blobs in place of `check`;
 * `BlobProtocol.main`: `Protocol.main`'s command line, whose `check` takes the blobs' files after the evidence and whose
-  `serve` case may carry `"blobs": [hex, ...]`.
+  `serve` case may carry `"blobs": [hex, ...]`;
+* `BlobProtocol.spec`: the protocol as a spec (`Protocol.checked`), the blobs the prover's third message.
 
 A protocol without blobs needs none of this: `Protocol` and `Protocol.answer` are unchanged.
 -/
@@ -90,9 +91,17 @@ partial def BlobProtocol.serveLoop (P : BlobProtocol) (stdin : IO.FS.Stream) : I
     IO.eprintln s!"{P.id}: the outcome is not canonical JSON: {e}"
     return 70
 
+/-- **A blob protocol's spec** (`Protocol.checked`): the prover sends the commitment, the evidence and the blobs, and
+the verifier's bit is `P.answer` on them. -/
+def BlobProtocol.spec (P : BlobProtocol) : Spec := Protocol.checked P.id (fun pp c _ e bs => P.answer pp c e bs) true
+
+def BlobProtocol.hosted (P : BlobProtocol) : Hosted :=
+  Protocol.hostedChecked P.id (fun pp c _ e bs => P.answer pp c e bs) true
+
 def BlobProtocol.main (P : BlobProtocol) (args : List String) : IO UInt32 := do
   match args with
   | ["id"] => IO.println P.id; return 0
+  | "spec" :: rest => Hosted.main [P.hosted] rest
   | "check" :: params :: commitment :: evidence :: blobs =>
     let bs ← blobs.toArray.mapM fun (f : String) => IO.FS.readBinFile f
     let a := P.answer (← IO.FS.readBinFile params) (← IO.FS.readBinFile commitment) (← IO.FS.readBinFile evidence) bs
@@ -107,7 +116,7 @@ def BlobProtocol.main (P : BlobProtocol) (args : List String) : IO UInt32 := do
       return 70
   | ["serve"] => P.serveLoop (← IO.getStdin)
   | _ =>
-    IO.eprintln s!"usage: {P.id} id | check PARAMS COMMITMENT EVIDENCE [BLOB ...] | serve"
+    IO.eprintln s!"usage: {P.id} id | check PARAMS COMMITMENT EVIDENCE [BLOB ...] | serve | spec ids | spec serve"
     return 64
 
 end Core

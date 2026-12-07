@@ -120,7 +120,7 @@ def test_the_tied_window_runs_with_the_settings_the_tree_writes(tmp_path):
     design = next(k for k, v in tie.items() if "stratified-rate:" in v)
     assert {k: env[k] for k in tie} == {**tie, design: "stratified-rate:1/2097152"}
     assert (env["POUW"], env["V3C_CLASS"], env["PRECISION"]) == ("pearlplus", "4,32,4", "bfloat16")
-    assert "PEARLPLUS_TIE" not in env, "the application's Pearl+ is untied: the window commit takes no tie"
+    assert "PEARLPLUS_TIE" not in env, "the configuration's Pearl+ is untied: the window commit takes no tie"
     assert env["H1_PEER"] == env["PP_PEER"] == "vy-spot-glm53" and "COMPOSITE" not in env
     assert int(env["V3C_AUDIT_MEM_GB"]) > 2015, "the records audit defers off node A, which has 2015 GB"
     piece, lean = 60 * int(env["POUW_TIMEOUT"].removesuffix("m")), int(env["PEARLPLUS_LEAN_TIMEOUT"])
@@ -371,7 +371,7 @@ def test_the_remote_window_composes_off_the_node_and_passes_the_placement_hold_o
 
 @pytest.mark.parametrize("product", ["remote", "onsite"])
 @pytest.mark.parametrize("hold", ["", "1"])
-def test_an_applications_command_leaves_where_its_record_is_composed_to_the_runner(tmp_path, product, hold):
+def test_a_runs_command_leaves_where_its_record_is_composed_to_the_runner(tmp_path, product, hold):
     settings_tree(tmp_path)
     got = run(tmp_path, "settings", f"some/{PLACEMENT['row'][:14]}", "--", "bash", "-c",
               'echo "${COMPOSE_OFF_NODE-unset}|$PRODUCT|${VERITY_HOLD_PLACEMENT-unset}|$COMPOSE_NODE"',
@@ -465,7 +465,7 @@ def test_a_card_with_no_gpu_lease_on_the_node_runs_nothing(tmp_path):
 
 @pytest.mark.parametrize("demo", ["remote"])
 def test_the_bindings_bind_every_party_of_the_demo_by_the_env_files_names(tmp_path, demo):
-    path = HERE.parents[3] / "applications" / f"{demo}.toml"
+    path = HERE.parents[3] / "benchmarks" / "runs" / f"{demo}.toml"
     got = subprocess.run(["bash", str(HERE / "run.sh"), "bindings", str(path)], capture_output=True, text=True, check=False,
                          env={**os.environ, "PATH": f"{Path(sys.executable).parent}:{os.environ['PATH']}"})
     assert got.returncode == 0, got.stderr

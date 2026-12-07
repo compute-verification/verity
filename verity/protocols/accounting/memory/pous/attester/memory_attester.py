@@ -79,6 +79,7 @@ from __future__ import annotations
 import fcntl
 import gc
 import hashlib
+import json
 import logging
 import os
 import re
@@ -284,6 +285,18 @@ class Signer(Protocol):
     def sign(self, session: bytes, record: bytes) -> bytes: ...
 
 
+def programs(signer: Signer) -> dict[str, Callable[[bytes], bytes]]:
+    """The memory attester's device functions in the run's spec (`PousVerifier.RunSpec`): `sign` signs the 32-byte
+    session id and the record's digest it is handed after it, and gives the signature with its scheme and its key."""
+
+    def sign(named: bytes) -> bytes:
+        signed = {"public_key": signer.public_key.hex(), "scheme": signer.scheme,
+                  "signature": signer.sign(named[:32], named[32:]).hex()}
+        return json.dumps(signed, sort_keys=True, separators=(",", ":")).encode()
+
+    return {"sign": sign}
+
+
 type Verify = Callable[[bytes, bytes, bytes, bytes], bool]
 """`verify(public_key, session, record, signature)`."""
 
@@ -380,7 +393,7 @@ UNCHECKED = MappingProxyType({
                  "the developer's check, built and not yet in force as the auditor's"),
 })
 COMMITTED = Path(__file__).resolve().parents[6] / "tools" / "verity" / "cli" / "verity_cli" / "configurations.toml"
-"""The committed configurations' hashes, each application's configuration by its path: the only configurations under which
+"""The committed configurations' hashes, each configuration by its path: the only configurations under which
 `trusted_device` says `PREMISE` holds."""
 
 
@@ -906,5 +919,5 @@ __all__ = ["CLOCK_RESOLUTION_NS", "COIN_DOMAIN", "COMMITTED", "HM96", "LMS", "MA
            "TEST_PREFIX", "CoinOpening", "CoinTree", "LmsSigner", "MemoryAttester", "Round", "SaltLog",
            "SessionCommitment", "SessionLog", "SessionLogError", "SetupRecord", "SignedSession", "SignedSetupRecord",
            "Signer", "Verdict", "Verify", "block_digest", "coin_digest", "coin_key", "collector_paused",
-           "covering_certificate", "lms_verify", "message", "records_digest", "register", "resolution_of",
+           "covering_certificate", "lms_verify", "message", "programs", "records_digest", "register", "resolution_of",
            "setup_record_message", "setup_record_ok", "sign_setup_record", "verdict", "verify_coin"]

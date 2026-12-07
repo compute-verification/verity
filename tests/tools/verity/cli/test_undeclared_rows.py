@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from verity import config as K
+from verity import build as K
 from verity.channel import Refused
 from verity.protocols.run import schemes
 from verity.protocols.accounting.scheme import Launch
@@ -46,7 +46,7 @@ def test_the_bandwidth_audit_without_storage_is_refused_by_name() -> None:
 @pytest.mark.parametrize(("name", "why"), [("nonesuch", "nonesuch is no declared scheme"),
                                            ("dither", "dither is declared, but served_table.PIECES has no pieces")])
 def test_the_launch_data_refuses_a_name_it_has_no_pieces_for_by_name(name: str, why: str) -> None:
-    cfg = R.load(R.ROOT / "applications" / "onsite_full.toml", REG)
+    cfg = R.load(R.ROOT / "benchmarks" / "runs" / "onsite_full.toml", REG)
     cfg["protocols"] = [*cfg["protocols"], name]
     for read in (lambda: T.pieces(cfg, T.WORKERS), lambda: T.variables(cfg, {}), lambda: T.unbound(cfg, {})):
         with pytest.raises(Refused, match=why):

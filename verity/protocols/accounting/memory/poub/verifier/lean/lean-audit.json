@@ -1,11 +1,12 @@
 {
  "format": 2,
- "roots": ["Poub", "Poub.Difftest", "Poub.Verifier", "Poub.Protocol", "Poub.P2Protocol"],
+ "roots": ["Poub", "Poub.Difftest", "Poub.Verifier", "Poub.Protocol", "Poub.P2Protocol",
+  "Poub.P2RunSpec"],
  "exempt": {
   "Poub.DifftestMain": "the poub-difftest executable's entry point, one line; it serves Poub.Difftest.table, audited under Poub.Difftest, through the difftest server's line protocol: a test and not a proof",
   "Poub.VerifierMain": "the poub-verifier executable's entry point, one line; it runs Poub.Verifier.serve, audited under Poub.Verifier",
   "Poub.ProtocolMain": "the poub-protocol executable's entry point, one line; its command is Core.Protocol.main of Poub.Protocol.protocol, audited under Poub.Protocol and CoreProtocol",
-  "Poub.P2ProtocolMain": "the poub-p2-protocol executable's entry point, one line; its command is Core.Protocol.main of Poub.P2Protocol.protocol, audited under Poub.P2Protocol and CoreProtocol"
+  "Poub.P2ProtocolMain": "the poub-p2-protocol executable's entry point, one line; its command is Core.Protocol.main of Poub.P2Protocol.protocol, and after spec Core.Hosted.main of Poub.P2RunSpec.hosted, audited under Poub.P2Protocol, Poub.P2RunSpec and CoreProtocol"
  },
  "layers": {
   "Poub": {

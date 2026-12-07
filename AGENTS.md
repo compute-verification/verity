@@ -24,8 +24,8 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
       verdicts one (`lean/`), the two lists of subprotocols it accepts (`remote/`, an auditor with no devices at the
       datacenter; `onsite/`, one with devices there) and the auditor device's challenger service (`live_challenger/`).
     - `registration/`: the registration protocol (its site log's types are still in `interface/`).
-    - `interface/`: the Lean interface each protocol's verifier implements.
-    - `experimental/`: the protocols being tried that no application lists (`dither/`, `pearl_c4/`).
+    - `interface/`: the spec format and `build`, in Lean, beside the interface each check implements.
+    - `experimental/`: the protocols being tried that no configuration lists (`dither/`, `pearl_c4/`).
 
     Inside a protocol, `verifier/` is trusted code (its Lean verifier, `lean/`, and while one stands, a Python copy that
     is to go), `prover/` is what its prover builds and its verifier doesn't read, and `attester/` is the
@@ -53,7 +53,7 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
     and `identity` (Lean), `attest` (an auditor's device's signed period roots) and `periods` (what an adapter hands
     the prover for each epoch).
   - Six files directly under `verity/`, the shared interface (`party.py`, `channel.py`, `device.py`, `protocol.py`,
-    `config.py` and `errors.py`), and `verity/runtime/`, the one runtime. `verity_config`, its own distribution, is
+    `build.py` and `errors.py`), and `verity/runtime/`, the one runtime. `verity_config`, its own distribution, is
     `tools/config/`.
   - `tools/difftest/`: the differential tests that hold the Python to each Lean (`verity_difftest`).
 - `calibration/`: the cards, the probes and the measurements that choose parameters. `calibration/hardware/` is the
@@ -64,13 +64,13 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
 - `adapters/`: one directory per serving system, holding its adapter (Design rules). `adapters/vllm/` (`verity_vllm`)
   builds each served workload's circuit and commits its values while serving. It sits on `adapters/torch/`
   (`verity_torch`), the translator from PyTorch to circuits, which also traces a training step.
-- `applications/`: one file per application, the configuration `verity run` reads (`applications/README.md`, one table
-  of them); an application holds no code.
-- `library/`: what applications and benchmarks share and Verity never looks at. Nothing under `verity/` imports it, and
+- `library/`: what adapters and benchmarks share and Verity never looks at. Nothing under `verity/` imports it, and
   it may import `verity`. `library/datasets/` holds the input datasets (`input_datasets`, its own distribution): one read
   API over definitions.
-- `benchmarks/`: the measuring side: reproducible workloads and measurements, among them `one_stage/`, the one-stage audit
-  end to end, GPU probes, and `calibration/census/`, data that `verity` only takes as parameters.
+- `benchmarks/`: the measuring side: reproducible workloads and measurements, among them `runs/`, which holds the two
+  configurations `verity run` reads (`remote.toml`, `onsite_full.toml`; its README, one table of them) and runs remote or
+  onsite at them, `one_stage/`, the one-stage audit end to end, GPU probes, and `calibration/census/`, data that `verity`
+  only takes as parameters.
 - `tools/verity/`: the `verity` command (`cli/`), `circuit_check/`, `graph/` (the check as a graph of tasks) and `lean/`
   (the Lean check); `tools/check/`: the one check.
 - `artifacts.json`: the fixture registry, every replicated fixture by `art:` id (no root `fixtures/`: each file sits beside
@@ -128,15 +128,15 @@ The team's agents run these remotely (the team skill).
 
 The rules in force, each stated as itself; the friction skill has the standing rulings stated nowhere else.
 
-- **A protocol is its parties' algorithms, and one runtime runs it.** `verity.config.compile` takes the public
-  parameters and returns the protocol: each party's algorithm for each subprotocol they enable, with the channels. A
-  subprotocol is a protocol and none is on top: nothing orchestrates. The parties are the prover, the verifier and the
-  attester; a party's part in one session of one subprotocol is its subparty, and the prover's two in a proof are the
-  inner prover and the outer prover (written in Lean). Nothing is split inside a subprotocol, only by party. The runtime
-  (`verity/runtime`) runs any protocol, whole or one subprotocol alone, in one process or one per machine, and hands each
-  algorithm its random string, the time and its channels. The placement (which machine runs each subparty) is no part of
-  the protocol or the hardware description and changes no message. The transcript is one ordered log, and the verdict
-  the Lean verifier's function of it. The accounting layer gives the policy layer verified properties of blocks, and
+- **A protocol is written once, as a spec, and one loop runs every party.** A spec (`Core.Spec`) is one run: its parties
+  and its rounds in order, each round one message, the last the verifier's: the run's bit. A spec may import specs and
+  hold runs of them, as SPOT, the ZK layer, the recursion layer and a period's list do; none is on top and nothing
+  orchestrates. `build` gives each party its algorithm, the one loop over the order (`Core.Order.walk`), the prover's
+  too. A message is a Lean function of what its sender holds, or a function of its device that the spec names; an abort
+  ends the run rejected. The parties are the prover, the verifier and the attesters; a layer above the spec splits one
+  into subparties and changes no message. The runtime (`verity/runtime`) runs any spec: it carries the messages, reads
+  each party's clock, flips its coins and stores what its device keeps. The placement is its input, no part of a
+  spec or the hardware description. The accounting layer gives the policy layer verified properties of blocks, and
   nothing else. Where `main` differs: ARCHITECTURE.md's section 7.
 - **The workload is the developer's private input:** a compiler (a function from advice to a circuit and its
   partitions), the advice and the trace (the compiled circuit's values). Requests are advice: the advice's length is
@@ -174,7 +174,7 @@ The rules in force, each stated as itself; the friction skill has the standing r
   from 16 to 262,144 bits, and its output bits count in leakage (provisional; `SIZE_CLASS_MAX` = 16 restores the
   16-bit limit). A plain path, Flock without `--zk`, stays for a deployment whose values needn't be hidden: it
   works end to end beside the zero-knowledge paths, tests cover both, its guarantee is soundness alone, and
-  `verity verify proof` refuses a plain session past what the plain theorem covers (one table today).
+  `verity verify proof` refuses a plain run past what the plain theorem covers (one table today).
 - **One proof system, in layers,** for PoUW, PoUS and network attestation: the inner prover behind the outer prover,
   the challenger and the verifier. Flock, the argument system, proves one statement; the sampling layer (SPOT) samples
   blocks on live coins and owns the selection and the integrity profile; the recursion layer's outer proofs stand for
@@ -182,10 +182,10 @@ The rules in force, each stated as itself; the friction skill has the standing r
   committed, which blocks need proofs, the public Program each must pass and what it does with the outcome; the layers
   and `verity.commitments` own commitments, live coins, the record, the selection, proving and verifying. A protocol
   carries no policy parameter: it surfaces what its sample established (ε at δ), and the model's size is public. These
-  core protocols wrap SPOT[Flock], the sampled proof system, in the recursion layer and the outer prover. SPOT[Flock] on
-  its own (the research release and its post) has none of that: an inference server serves and
-  commits its values, a proof server replays the sampled requests and proves them, and the verifier (the challenger and
-  the Lean verifier) checks them. The proof server talks only to the verifier, and bits sent to the verifier are not
+  core protocols wrap SPOT[Flock], the sampled proof system, in the recursion layer and the outer prover. SPOT takes
+  its argument system at build (SPOT(X) for any X) and knows one prover, not how it is split: the research release's
+  inference server, which serves and commits its values, and its proof server, which replays the sampled requests,
+  proves them and talks only to the verifier, are the prover's subparties. Bits sent to the verifier are not
   exfiltration. The demonstration adds the network attester as a separate layer: it stamps each request's release order
   and bucket at ingress, which the certified tick admits by, so the scheduler's choice of batch is no longer advice.
   SPOT[Flock] reads that stamp as a certified input and never imports network attestation, which has its own code, guarantee
@@ -206,8 +206,8 @@ The rules in force, each stated as itself; the friction skill has the standing r
   seed is one per matmul, seed_j = SHA-512(tag ‖ salt ‖ position ‖ root(A_j) ‖ root(B_j)), which a sampled proof block's
   proof derives, and its guarantee prices grinding at μ^m a try for a steer that needs m noised coordinates. No
   retries: a failed proof is a visible failure, and nothing resamples. In the core protocols each of the outer prover's
-  statements is fixed before any session flips coins and gets exactly one session, with its own live coins; no
-  statement reads another session's transcript or coins; every session is recorded and
+  statements is fixed before any run flips coins and gets exactly one run, with its own live coins; no
+  statement reads another run's transcript or coins; every run is recorded and
   every verdict counts (provisional).
 - **Output accounting: every output bit is explained, certified or charged.** What leaves (y, the network attester's record of
   every byte out, timing included) must be a function of what came in (x, certified), registered information (weights,
@@ -291,7 +291,7 @@ No test reads wall-clock time (no sleeps, clock readings or timeouts: wait on th
 about a minute to `check` says in its docstring what it catches that a cheaper one can't.
 
 **No dishonest runs.** That a cheating prover fails, the guarantees say and the Lean proofs establish; nobody runs one
-end to end to see it. No benchmark, application or served run has a dishonest arm, and no gate or goal asks for one. An
+end to end to see it. No benchmark or served run has a dishonest arm, and no gate or goal asks for one. An
 end-to-end run is one honest run the verifier accepts, a smoke test; a benchmark measures. A verifier's named refusal
 keeps one small test or Lean `#guard` in its package's suite. A demo of a refused cheat waits for Daniel to ask.
 
@@ -367,7 +367,7 @@ that holds it. Nobody is asked first, and a superseded PR is not left open as a 
   accept. Circuit inputs and outputs use one canonical format, proved in general, so a new workload needs no verifier or
   proof change.
 - **The math is modular.** Soundness and zero knowledge are each one theorem in layers, each layer proved once over the
-  guarantee of the layer below: one session's knowledge soundness for sampling, sampling's for recursion and for an
+  guarantee of the layer below: one run's knowledge soundness for sampling, sampling's for recursion and for an
   audit, an audit's for an accounting bound, and every subprotocol's for the one verdict. Each configuration
   (zero-knowledge, plain, recursive) and each protocol instantiates those theorems: each deployed guarantee is to be an
   instance of a layer theorem, not a proof of its own (today most are proved on their own), and a proof that redoes a

@@ -77,7 +77,7 @@ is a fault of the machine: it leaves the party, and the run fails by name (the r
 The run's parameters are its execution phases (``blocks``) and what its coins are (``coins``: ``simulated`` when the
 challenger's host is a machine the prover's parties share, else ``development``, a key made for the session); the core
 deployment's (`params_of`) also list the configuration's subprotocols (``components``: exactly one composite's, by name,
-`SUBPROTOCOLS`, `verity.config.COMPOSITES`), SPOT[Flock]'s its ``levels``, 2 for two stages and absent for one
+`SUBPROTOCOLS`, `verity.build.COMPOSITES`), SPOT[Flock]'s its ``levels``, 2 for two stages and absent for one
 (`spot_params_of`).
 
 Every verifier takes block ``i``'s coins only once its registration and the challenger's address are in, in order of the
@@ -123,7 +123,7 @@ from typing import Any
 
 from verity.commitments import docket_digest as DD
 from verity.commitments import domains as DM
-from verity.config import COMPOSITES
+from verity.build import COMPOSITES
 from verity.protocol import Channel, Manifest, ProtocolDef, Role
 from verity.party import Finish, Identity, Received, LogEntry, Send
 from verity.channel import Body, Hex, Int, Message, Schema, Str

@@ -11,8 +11,10 @@ is refused by name until its soundness is proved (`plainRefusal`): `Verity.Plain
 as a hypothesis, and no compiled check carries the rows check's id.
 
     product IDS id | check PARAMS COMMITMENT EVIDENCE | serve        IDS: the subprotocols' ids, comma-separated
+    product spec ids | serve                                         the composites as specs (`lists`)
 
-The command after `IDS` is the core CLI's (`CoreProtocol.Cli`), of the composite `ofIds IDS`.
+The command after `IDS` is the core CLI's (`CoreProtocol.Cli`), of the composite `ofIds IDS`. After `spec` it hosts each
+composite's list under the composite's id (`Core.Hosted.main`), which is what a party of a configuration's run walks.
 -/
 module
 
@@ -63,14 +65,23 @@ def ofIds (ids : List String) : Except String BlobProtocol :=
         .error (s!"[{", ".intercalate ids}] is no composite's subprotocols ({"; ".intercalate named})" ++
           ": protocol soundness covers only those composites")
 
-/-- `product IDS ...`: the core CLI of `ofIds IDS`; 64 when `IDS` is refused or missing. -/
+/-- The composites as specs, each the list of its subprotocols, under the composite's id. -/
+def lists : List Hosted := [Core.Onsite.list, Core.Remote.V1.list]
+
+#guard lists.map (·.spec.id) == composites.map (·.1.id)
+
+/-- `product IDS ...`: the core CLI of `ofIds IDS`; 64 when `IDS` is refused or missing. `product spec ...` hosts
+`lists`. -/
 def main (args : List String) : IO UInt32 := do
   match args with
+  | "spec" :: rest => Core.Hosted.main lists rest
   | ids :: rest =>
     match ofIds ((ids.splitOn ",").filter (· ≠ "")) with
     | .ok P => P.main rest
     | .error e => IO.eprintln s!"product: {e}"; return 64
-  | [] => IO.eprintln "usage: product IDS id | check PARAMS COMMITMENT EVIDENCE | serve"; return 64
+  | [] =>
+    IO.eprintln "usage: product IDS id | check PARAMS COMMITMENT EVIDENCE | serve, or product spec ids | serve"
+    return 64
 
 private def idOf (ids : List String) : Option String := (ofIds ids).toOption.map (·.id)
 

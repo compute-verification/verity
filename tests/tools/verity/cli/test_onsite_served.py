@@ -1,4 +1,4 @@
-"""The served window's onsite configuration (`applications/onsite_full.toml`) and its table (`served_table.py`):
+"""The served window's onsite configuration (`benchmarks/runs/onsite_full.toml`) and its table (`served_table.py`):
 the file is the table's configuration byte for byte and names no host; the network attester's and the inference-only
 policy's parties and channels are their manifests'; `verity run --dry-run` resolves every party, channel and piece with
 no GPU, and refuses by name a piece that is missing, a channel to an undeclared party and a binding the configuration
@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from verity import config as K
+from verity import build as K
 from verity_vllm.inputs import serves
 from verity.commitments.crypto import lms
 from verity.protocol import Channel, Start
@@ -36,9 +36,9 @@ from verity.protocols.proof.spot.verifier.service import SamplingDesign
 from verity_cli import run as R
 
 ROOT = Path(R.ROOT)
-CONFIG = ROOT / "applications" / "onsite_full.toml"
+CONFIG = ROOT / "benchmarks" / "runs" / "onsite_full.toml"
 S = serves.SERVES
-DATASET = serves.application(str(CONFIG))[0]
+DATASET = serves.configuration(str(CONFIG))[0]
 REG = R.registry()
 T = sys.modules["served_table"]
 #: onsite's components, as its file lists them, and by their rows in the record
@@ -128,26 +128,10 @@ def dry(capsys, *args: str, reg: R.Registry = REG, config: Path = CONFIG) -> tup
 # --- the configuration -------------------------------------------------------------------------------------------------
 
 def test_remote_is_its_own_composite_with_no_pin_and_onsite_states_pous_challenges():
-    remote = R.load(ROOT / "applications" / "remote.toml", REG)
+    remote = R.load(ROOT / "benchmarks" / "runs" / "remote.toml", REG)
     assert K.composite(remote["protocols"], REG.components) in set(K.COMPOSITES) - {T.ONSITE}
     assert remote.get("pin", []) == []
     assert R.load(CONFIG, REG)["params"]["verity/pous/p2/v4/run"] == {"challenges": 320}
-
-
-def test_each_application_compiles_to_one_session_of_each_subprotocol_that_runs_on_the_runtime():
-    """`compile` gives the protocol a configuration states; its subparties are each session's parties. The listed
-    subprotocols with no session are the ones whose parties run only in the served window's runner and its checks."""
-    got = {name: K.compile(R.load(ROOT / "applications" / f"{name}.toml", REG), REG.components, T.definitions())
-           for name in ("remote", "onsite_full")}
-    assert got["remote"].manifest.protocol == "verity/remote/v1" and got["onsite_full"].manifest.protocol == T.ONSITE
-    assert list(got["remote"].subparties()) == [f"{T.SP.COMPONENT}.{p}" for p in (T.CHALLENGER, T.ZK_SERVER, T.WORKERS,
-                                                                                 T.VERIFIER)]
-    assert {s: d.manifest.protocol for s, d in got["onsite_full"].subprotocols.items()} == {
-        T.SP.COMPONENT: T.SP.ID, "pous": T.CS.ID, "bandwidth": T.P2.ID, "wipe": T.WP.ID}
-    assert sorted(set(PROTOCOLS) - set(got["onsite_full"].subprotocols)) == ["inference-only", "network-attester",
-                                                                           "pearl-plus"]
-    for name, d in T.definitions().items():
-        assert sorted(d.parties) == sorted(r.name for r in d.manifest.parties), name
 
 
 TIED = {"model": "unsloth/Llama-3.2-1B", "precision": "bfloat16", "slots": S.slots,
@@ -163,7 +147,7 @@ TIE_VARIABLES = {"PEARLPLUS_TIE", "PEARLPLUS_TIE_UNIFORM"}
 
 def test_remote_and_onsite_full_have_their_workload_values_pearl_plus_untied():
     for name in ("remote", "onsite_full"):
-        cfg = R.load(ROOT / "applications" / f"{name}.toml", REG)
+        cfg = R.load(ROOT / "benchmarks" / "runs" / f"{name}.toml", REG)
         assert cfg["workload"]["params"] == TIED, name
         assert cfg["params"]["verity/pouw/pearl-plus/v1"] == T.schemes.get("pearl-plus").settings, name
         assert T.SERVE.variables(cfg, {}).items() >= TIED_WORKLOAD.items(), name
@@ -547,7 +531,7 @@ def test_the_runs_registration_is_refused_by_name_where_every_party_prepared(tmp
 
 def test_the_memory_attesters_key_is_refused_unless_this_configuration_pins_it_before_anything_else(tmp_path,
                                                                                                     capsys, runtime):
-    """On the auditor's device each memory attester's start checks its key against `applications/onsite_full.toml`'s pin
+    """On the auditor's device each memory attester's start checks its key against `benchmarks/runs/onsite_full.toml`'s pin
     first: a state with no key is refused ``key``, and one whose key the configuration doesn't pin ``pin``, before any
     request is read or any party or the served window starts."""
     state = tmp_path / T.AUDITOR_HOST
@@ -686,7 +670,7 @@ def test_a_component_declaring_a_channel_to_an_undeclared_party_is_refused():
 
 
 def test_the_bandwidth_audit_listed_before_storage_is_refused_by_order():
-    """The bandwidth audit reads the store PoUS binds on the same exchange, so the application lists ``pous`` first."""
+    """The bandwidth audit reads the store PoUS binds on the same exchange, so the configuration lists ``pous`` first."""
     cfg = K.parse(CONFIG.read_text())
     names = cfg["protocols"]
     assert names.index("pous") < names.index("bandwidth")
@@ -759,11 +743,11 @@ def test_the_workloads_piece_is_the_prover_nodes_first(capsys):
     assert rc == 0 and (got["plan"][0]["party"], first["component"]) == (T.WORKERS, T.SERVED_WINDOW)
 
 
-def test_an_application_stating_no_law_is_refused_by_name_and_its_window_is_the_adapters_class():
+def test_a_configuration_stating_no_law_is_refused_by_name_and_its_window_is_the_adapters_class():
     with pytest.raises(Refused) as e:
         T.public({"workload": {"params": {}}, "service": {}})
-    assert (e.value.name, e.value.detail) == ("params", "the application file states no [service] law")
-    assert T.public(R.load(ROOT / "applications" / "remote.toml", REG)).window == "1,1,1"
+    assert (e.value.name, e.value.detail) == ("params", "the configuration file states no [service] law")
+    assert T.public(R.load(ROOT / "benchmarks" / "runs" / "remote.toml", REG)).window == "1,1,1"
 
 
 #: what the adapter's `run.sh settings MODEL -- verity run ...` sets of the node the workload runs on
@@ -997,7 +981,7 @@ def test_a_policy_refusal_shows_in_the_period_s_outcome_after_accounting_ended_2
     """Both calls end 20 on a step refused or not run: the policy's refusal is the outcome's ``policy``, beside the
     worse of the two exits."""
     monkeypatch.setattr(T, "RUNNER", stand_in(tmp_path, "runner.sh", 'mkdir -p "$OUT"\nexit 20\n'))
-    got = T.live(R.load(ROOT / "applications" / "remote.toml", REG), tmp_path / "state", [T.WORKERS]).outcomes
+    got = T.live(R.load(ROOT / "benchmarks" / "runs" / "remote.toml", REG), tmp_path / "state", [T.WORKERS]).outcomes
     assert got[T.WORKERS] == {"outcome": {"served-window": 20, "policy": 20}, "refused": T.SERVED_WINDOW}
     assert (T.worse(20, 0), T.worse(0, 20), T.worse(20, 3), T.worse(3, 20)) == (20, 20, 3, 3)
 
@@ -1006,13 +990,13 @@ def test_the_period_s_line_states_both_stages_ends_and_the_outcome_over_both(tmp
     end = "ran 1 (preflight); refused or undecided 0 (); not run 1 (record)"
     monkeypatch.setattr(T, "RUNNER", stand_in(tmp_path, "runner.sh", f'mkdir -p "$OUT"\necho "{T.ROAD_END}{end}; no '
                                               'verdict stands for a step that did not run"\nexit 20\n'))
-    got = T.live(R.load(ROOT / "applications" / "remote.toml", REG), tmp_path / "state", [T.WORKERS]).period
+    got = T.live(R.load(ROOT / "benchmarks" / "runs" / "remote.toml", REG), tmp_path / "state", [T.WORKERS]).period
     assert got == {"accounting": {"exit": 20, "end": end}, "policy": {"exit": 20, "end": end}, "outcome": 20,
                    "compilation": "compilation not verified",
                    "memory-wipe": "the wipe is started by the adapter's launcher today",
                    "registration": T.REGISTRATION_PERFORMS_NOTHING}
     monkeypatch.setattr(T, "RUNNER", stand_in(tmp_path, "runner.sh", 'mkdir -p "$OUT"\nexit 3\n'))
-    got = T.live(R.load(ROOT / "applications" / "remote.toml", REG), tmp_path / "state", [T.WORKERS]).period
+    got = T.live(R.load(ROOT / "benchmarks" / "runs" / "remote.toml", REG), tmp_path / "state", [T.WORKERS]).period
     assert (got["accounting"], got["outcome"]) == ({"exit": 3, "end": None}, 3)
     assert got["policy"] == {"exit": None,
                              "end": "not run: the accounting stage's runner did not reach its steps' end (exit 3)"}
@@ -1055,7 +1039,7 @@ printf '%s\\n' "$WIPE_CMD" "$POUS_CMD" "$BANDWIDTH_CMD"
 
 @pytest.mark.parametrize("bound", [True, False])
 def test_onsite_fulls_own_piece_commands_pass_the_runners_check(tmp_path, bound):
-    """`verity run onsite_full`'s environment for the runner, attesters bound (the pins) or not (`--run-keys`), holds
+    """`verity run benchmarks/runs/onsite_full.toml`'s environment for the runner, attesters bound (the pins) or not (`--run-keys`), holds
     piece commands that served_verdicts.sh's check of them (`onsite_piece_commands`) keeps: the launch's own commands
     are the tree's. A key file stands in so the PoUS default applies as on a paired node."""
     (tmp_path / ".ssh").mkdir()

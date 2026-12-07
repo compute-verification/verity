@@ -1,10 +1,12 @@
 module
 
 public import CoreComposition.Cases
+public import CoreComposition.List
 public import CoreComposition.Same
 public import CoreComposition.Stubs
 public import CoreComposition.Tie
 meta import CoreComposition.Cases
+meta import CoreComposition.List
 meta import CoreComposition.Same
 meta import CoreComposition.Stubs
 meta import CoreComposition.Tie
@@ -14,7 +16,9 @@ The `#guard`s that pin the composition's verdict rule on a product of two stubs,
 k = 2): every pair of the subprotocols' verdicts, any rejection rejecting the whole; a commitment that doesn't bind their digests; and
 every way the cases can fail to fit the composition. Then three stubs `a`, `b` and `c` of which `a` and `c` must commit
 to one record (`same`): a pair that didn't refused whatever the subprotocols answer. Then the same three with `a` and `b`
-also on one store (`tiedSame`): two stores refused unless `same` rejects already.
+also on one store (`tiedSame`): two stores refused unless `same` rejects already. Then the same three as a spec
+(`list`), whose statement states the record and the store once: the honest run on the same cases, and each
+subprotocol's refusal of a case that names another value.
 -/
 
 @[expose] public section
@@ -149,5 +153,99 @@ private def answerT (xs : List Stubbed) (c : ByteArray := commitmentOf tiedToy x
 -- a commitment that doesn't decode rejects as its subprotocol
 #guard (answerT [accepts "a", { accepts "b" with root := ByteArray.empty }, accepts "c"]).reason ==
   some "b reject: commitment: a root is 32 bytes, not 0"
+
+open Lean (Json)
+open Flock (V)
+
+private def listToy : Hosted :=
+  list "verity/toy/v3" ["a", "c"] [⟨"store", [reads "a", reads "b"]⟩] [Stub.stub "a", Stub.stub "b", Stub.stub "c"]
+
+private def root (b : Nat) : ByteArray := ⟨(List.replicate 32 b.toUInt8).toArray⟩
+
+private def published (x : Stubbed) : Json :=
+  Protocol.outputs ((Stub.stub x.id).answer (stubParams x).toUTF8 x.root (stubEvidence x).toUTF8)
+
+private def given (x : Stubbed) : ByteArray := Protocol.frame #[x.root, (stubEvidence x).toUTF8]
+
+/-- The refusals of `h`'s honest run, each with its run, where the prover says the statement that states `values` and
+`outputs` and the entries' provers are given `inputs`; none where the verifier accepts. -/
+private def refusalsOf (h : Hosted) (params : V (List Json)) (outputs : List (String × Json))
+    (values : List (String × ByteArray)) (inputs : List ByteArray) : List (List Nat × String) :=
+  let statement := Json.mkObj [("outputs", Json.mkObj outputs),
+    ("values", Json.mkObj (values.map fun (what, value) => (what, Flock.hexOf value)))]
+  let run : V Json := do
+    h.honest <| Json.mkObj [("params", .arr (← params).toArray), ("statement", Json.null),
+      ("given", Flock.hexOf (Protocol.frame #[statement.compress.toUTF8, Protocol.frame inputs.toArray])),
+      ("coins", (0 : Nat)), ("fuel", (64 : Nat))]
+  match run with
+  | .error why => [([], why)]
+  | .ok answer =>
+    let listed := ((answer.getObjVal? "refusals").toOption.bind fun r => (r.getArr?).toOption).getD #[]
+    let all := listed.toList.map fun r =>
+      (((r.getObjValAs? (List Nat) "run").toOption).getD [], ((r.getObjValAs? String "reason").toOption).getD "")
+    if (answer.getObjValAs? Bool "bit").toOption == some true then all else if all.isEmpty then [([], "no bit")] else all
+
+/-- `listToy`'s refusals on the cases `xs`, where each stub's stated outputs are what `outputs` gives of it. -/
+private def refusals (xs : List Stubbed) (values : List (String × ByteArray) := [("record", root 7), ("store", root 7)])
+    (outputs : Stubbed → Json := published) : List (List Nat × String) :=
+  refusalsOf listToy (xs.mapM fun x => Flock.JsonParse.parse (stubParams x)) (xs.map fun x => (x.id, outputs x)) values
+    (xs.map given)
+
+#guard listToy.spec.id == "verity/toy/v3" && listToy.spec.parties == [.verifier, .prover]
+-- the three on one record and one store, each publishing what the statement states: accepted
+#guard refusals [accepts "a", accepts "b", accepts "c"] == []
+-- `b` on another store, `c` on another record: its own last round refuses, and so the list's
+#guard refusals [accepts "a", stray (accepts "b"), accepts "c"]
+  == [([1, 1], STRAY "store" "b"), ([1], LIST), ([], STATED)]
+#guard refusals [accepts "a", accepts "b", stray (accepts "c")]
+  == [([1, 2], STRAY "record" "c"), ([1], LIST), ([], STATED)]
+-- a prover that says another store: both that name the store refuse
+#guard refusals [accepts "a", accepts "b", accepts "c"] [("record", root 7), ("store", root 9)]
+  == [([1, 0], STRAY "store" "a"), ([1, 1], STRAY "store" "b"), ([1], LIST), ([], STATED)]
+#guard refusals [accepts "a", accepts "b", accepts "c"] [("record", root 7)]
+  == [([1, 0], UNSTATED "store"), ([1, 1], UNSTATED "store"), ([1], LIST), ([], STATED)]
+-- an undecided subprotocol is no accept, and one that publishes another thing than the statement's is refused
+#guard match refusals [accepts "a", undecided "b", accepts "c"] with
+  | [([1, 1], why), ([1], list), ([], last)] => why.startsWith "b: undecided: " && list == LIST && last == STATED
+  | _ => false
+#guard refusals [accepts "a", accepts "b", accepts "c"] (outputs := fun _ => .null)
+  == [([1, 0], s!"a: {Protocol.OUTPUTS}"), ([1, 1], s!"b: {Protocol.OUTPUTS}"), ([1, 2], s!"c: {Protocol.OUTPUTS}"),
+      ([1], LIST), ([], STATED)]
+
+def RETURNED : String := "d: the coin did not come back"
+
+/-- A spec with rounds of its own: the prover names a store, the verifier flips a coin, and the prover returns it. -/
+def returning : Spec where
+  id := "d"
+  Params := Unit
+  Statement := Json
+  Input := ByteArray
+  parties := [.prover, .verifier]
+  order _ _ :=
+    .round (Protocol.sent fun store => pure store) fun _ =>
+    .round (.random .verifier [.prover] 1) fun coin =>
+    .round { sender := .prover, receivers := [.verifier], size := 1,
+             compute := fun view => pure (view.held.bytes 1) } fun back =>
+    .last fun _ => if back == coin then pure () else throw RETURNED
+
+/-- `returning` as an entry (`Entry.ofRun`): its case's commitment is the store its prover named. -/
+def rounds : Entry :=
+  .ofRun [] [⟨"store", [("d", fun k => some [k.commitment])]⟩] (Stub.stub "d")
+    { spec := returning, params := fun _ => pure (), statement := fun j => pure j, input := fun store => pure store }
+    id fun _ held => pure (.empty, held.bytes 0, .empty)
+
+private def listRounds : Hosted :=
+  listOf "verity/toy/v4" [rounds, Entry.ofCheck [] [⟨"store", [reads "b"]⟩] (Stub.stub "b")]
+
+private def roundsRefusals (store : ByteArray) (x : Stubbed) : List (List Nat × String) :=
+  refusalsOf listRounds (do pure [Json.null, ← Flock.JsonParse.parse (stubParams x)]) [(x.id, published x)]
+    [("store", root 7)] [store, given x]
+
+-- an entry may be a spec with rounds of its own: its run is accepted where what its verifier holds names the
+-- statement's store, and refused where it names another
+#guard listRounds.spec.parties == [.verifier, .prover]
+#guard roundsRefusals (root 7) (accepts "b") == []
+#guard roundsRefusals (root 9) (accepts "b") == [([1, 0], STRAY "store" "d"), ([1], LIST), ([], STATED)]
+#guard roundsRefusals (root 7) (stray (accepts "b")) == [([1, 1], STRAY "store" "b"), ([1], LIST), ([], STATED)]
 
 end Core.Composition.Guards

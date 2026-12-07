@@ -22,7 +22,7 @@ from verity_vllm import messages as M
 from verity_vllm.pipeline import scheme_plugin as SP
 from verity_vllm.pipeline import serve_learn as sl
 
-#: the least settings each scheme needs to attach, as an application gives them (Pearl+'s passes retained besides, as
+#: the least settings each scheme needs to attach, as a configuration gives them (Pearl+'s passes retained besides, as
 #: `serve_openai.listed` holds them)
 SETTINGS = {"pearl-plus": {"coins": "in-process", "kernel": "stand-in"},
             "network-attester": {"bucket_us": 1000, "sat_us": 100, "free_us": 10}}

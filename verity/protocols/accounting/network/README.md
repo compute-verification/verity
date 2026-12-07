@@ -37,7 +37,7 @@ the named assumption `trusted-device`.
 
 ## What varies
 
-| what varies | on `onsite_full.toml`'s road, the one application that lists the attester |
+| what varies | on `onsite_full.toml`'s road, the one configuration that lists the attester |
 | --- | --- |
 | admission order | `arrival` served; `release-order` exists; `tick` exists |
 | framing | `ids` served (`--protocol ids`; the id relay of `benchmarks/network_e2e`); plain HTTP exists |
@@ -53,7 +53,7 @@ Fixed for every implementation: the grid, the signed records, the scan's Definit
 
 - From the workload: the served bytes at the attester's ports and, under `ids`, requests as token ids.
 - From `run`: the session and its key, the period's execution phases, the coins that sample the scan's blocks.
-- It gives: today, the attester's piece's file naming NOT RUN, which the application's verdict reads as pending; when
+- It gives: today, the attester's piece's file naming NOT RUN, which the configuration's verdict reads as pending; when
   run, the Lean period check's verdict on the period, which `run`'s verdict reads.
 
 ## Try it

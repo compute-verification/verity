@@ -20,6 +20,7 @@ public import PousVerifier.Difftest
 public import PousVerifier.TimedAudit
 public import PousVerifier.Run
 public import PousVerifier.RunProtocol
+public import PousVerifier.RunSpec
 public import PousVerifier.SignedRun
 public import PousVerifier.Verdict
 public import PousVerifier.VerdictDifftest
@@ -38,7 +39,7 @@ of the setup and a memory challenger's session, reading the formats the Python r
 * `Wire` and `Audit`, a setup and one timed audit, verified to its `FINAL` frame; `Certificate`, the certificate gate
   and the StorageProfile; `TimedAudit`, the timed audit's verdict on its record;
 * `Run`, the setup's public outputs and the memory challenger's signed session, joined, and `RunProtocol`, that check
-  as a core protocol;
+  as a core protocol; `RunSpec`, the run as a spec, whose last round is that check;
 * `SignedRun`, the run on the memory challenger's signed setup record and one Merkle path per round in place of its
   table, as a core protocol;
 * `Verdict`, the proof block whose one output is a memory challenger's session verdict, as code;

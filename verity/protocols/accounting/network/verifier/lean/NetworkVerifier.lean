@@ -9,6 +9,7 @@ public import NetworkVerifier.RecordsGrid
 public import NetworkVerifier.RecordsBytes
 public import NetworkVerifier.ScanOk
 public import NetworkVerifier.Period
+public import NetworkVerifier.RunSpec
 public import NetworkVerifier.ConnectionRowsGuards
 public import NetworkVerifier.TransferBlocks
 public import NetworkVerifier.Load

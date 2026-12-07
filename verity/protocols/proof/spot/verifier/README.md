@@ -9,7 +9,10 @@ is the architecture; each rule, format and refusal is in its module's docstring 
 - the sample and its designs: `one_stage/draw.py`, `Flock.Draw`; the levels: `levels.py`, `Spot.Levels`;
 - the audit record and the profile: `one_stage/audit.py`, `profile.py`, `Spot.Record`;
 - the stream and the fleet: `service.py`, `lean/Spot/Stream.lean`, `lean/Spot/Fleet.lean`;
-- the coins: `challenger/coins.py`, `lean/Spot/Challenger.lean`; the parties: `parties.py`; readers: `consumers.py`.
+- the coins: `challenger/coins.py`, `lean/Spot/Challenger.lean`; the parties: `parties.py`; readers: `consumers.py`;
+- SPOT's rounds as a spec over any argument system's spec: `lean/Spot/RunSpec.lean` (`spot-spec-example` hosts it
+  over a toy argument system). The spec has one prover; the one that commits and the one that proves are its
+  subparties, the second the prover in the argument system's run (`Core.Subparties`, the interface's).
 
 The challenger's premises: `ChallengerLogsCoins`, `FlipsAfterRecorded` and `VerifierReadsLog`
 (`security/Definitions/Core/Assumptions/Challenger.lean`), `CoinsConfidential` (`Pouw.Assumptions.CoinsConfidential`),

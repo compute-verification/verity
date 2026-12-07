@@ -18,7 +18,7 @@ give (`instanceOf`) and the trusted input its params and commitment give (`trust
 
 With `Properties.Composition`'s `AnswerAccepts` and `AcceptMeans` it takes an accepted onsite or remote answer to an
 accepted check of record; `ThetaProvenance` (`Properties.InferenceOnly.Theta`) and `DescWitnesses` (`Properties.InferenceOnly.Desc.Verdict`)
-say what that verdict means: θ holds what the deployment's first record registers, and the declaration complies.
+say what that verdict means: θ holds what the registration log's θ items register, and the declaration complies.
 
 Proved as `InferenceOnlyCheck.Properties.SecurityProofs.ProtocolAccepts : InferenceOnlyCheck.Properties.ProtocolAccepts` in
 `Proofs.Properties.InferenceOnly.Protocol`.
