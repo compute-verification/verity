@@ -17,7 +17,7 @@ namespace Spot.Test.RunSpec
 open Lean (Json)
 open Flock (V)
 open Core (Party Held Order Spec Hosted Device Run)
-open Core.Example (refusals rising audit recOf hostedRec MOST)
+open Core.SpecExample (refusals rising audit recOf hostedRec MOST)
 open Spot.RunSpec
 
 /-- Bytes in a block of the toy's trace. -/
@@ -238,7 +238,7 @@ def hostedRevealed : Hosted :=
 def hostedReveal : Hosted := hosted hostedRevealed digests blocks (fun _ => pure ()) pure
 
 /-- SPOT over `reveal` under recursion, with the same texts. -/
-def hostedRec : Hosted := hosted (Core.Example.hostedRec hostedRevealed) digests blocks (fun _ => pure ()) pure
+def hostedRec : Hosted := hosted (Core.SpecExample.hostedRec hostedRevealed) digests blocks (fun _ => pure ()) pure
 
 def HOSTED : List Hosted := [hostedReveal, hostedRec]
 

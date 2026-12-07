@@ -14,7 +14,7 @@ None is Verity's.
 
 @[expose] public section
 
-namespace Core.Example
+namespace Core.SpecExample
 
 open Flock (V)
 open Lean (Json)
@@ -206,4 +206,4 @@ def REC_HOSTED : List Hosted := [hostedRec hostedEcho, hostedRec hostedSampled]
     ++ "\"params\":{\"inner\":null,\"outer\":64},\"statement\":\"0102\",\"given\":\"0102\",\"coins\":7,\"fuel\":64}")
   ).startsWith "{\"bit\":true,"
 
-end Core.Example
+end Core.SpecExample
