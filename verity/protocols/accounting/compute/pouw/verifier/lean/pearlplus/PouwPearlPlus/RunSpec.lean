@@ -58,11 +58,11 @@ def SALT_OPEN : Nat := 3
 
 def RUN : Nat := 4
 
-def DRAW_FLIP : Nat := 5
+def SAMPLE_FLIP : Nat := 5
 
-def DRAW_COINS : Nat := 6
+def SAMPLE_COINS : Nat := 6
 
-def DRAW_OPEN : Nat := 7
+def SAMPLE_OPEN : Nat := 7
 
 def EVIDENCE_AT : Nat := 8
 
@@ -97,7 +97,7 @@ def text (j : Json) : V ByteArray := do pure (← Flock.canon j).toUTF8
 
 def saltSession (pp : Params) (held : Held) : V Session := session PouwWindow.SALT pp.epoch (held.bytes SALT_FLIP)
 
-def drawSession (pp : Params) (held : Held) : V Session := session PouwWindow.DRAW pp.epoch (held.bytes DRAW_FLIP)
+def sampleSession (pp : Params) (held : Held) : V Session := session PouwWindow.DRAW pp.epoch (held.bytes SAMPLE_FLIP)
 
 def NO_SAMPLE : String := "the run's commitment: its passes do not load, so no sample's coin opens after it"
 
@@ -119,8 +119,8 @@ def opened (held : Held) (coins opening : Nat) (extra : List (String × Json) :=
 
 /-- The verifier's coin record, as the check's params carry it: the sample's coin opened after C, and C. -/
 def record (held : Held) : V Json := do
-  let c ← Core.canonicalJson (held.bytes DRAW_COINS)
-  let o ← LiveOpening.ofJson (← Core.canonicalJson (held.bytes DRAW_OPEN))
+  let c ← Core.canonicalJson (held.bytes SAMPLE_COINS)
+  let o ← LiveOpening.ofJson (← Core.canonicalJson (held.bytes SAMPLE_OPEN))
   pure (Json.mkObj [("commitment", .str (Flock.hexOf o.after)),
     ("draw", Json.mkObj [("commitment", c), ("from", .str DRAW_CHALLENGER), ("opening", o.toJson)]),
     ("schema", .str COIN_SCHEMA), ("source", .str (Flock.hexOf o.coin))])
@@ -163,10 +163,10 @@ def order (pp : Params) (x : Json) : Order ByteArray :=
     text ((← saltSession pp held).opening (epochOpenRoot (held.bytes ROOT) pp.passIndex)).toJson) fun _ =>
   .round (fromProver PASSES fun held => opened held SALT_COINS SALT_OPEN [("pass_index", pp.passIndex)]) fun _ =>
   .round (.random .verifier [] FRESH) fun _ =>
-  .round (toProver fun held => do text (← drawSession pp held).commitment.toJson) fun _ =>
-  .round (toProver fun held => do text ((← drawSession pp held).opening (← runRoot pp held)).toJson) fun _ =>
-  .round (fromProver EVIDENCE fun held => opened held DRAW_COINS DRAW_OPEN) fun _ =>
-  .round (fromProver BLOBS fun held => opened held DRAW_COINS DRAW_OPEN) fun _ =>
+  .round (toProver fun held => do text (← sampleSession pp held).commitment.toJson) fun _ =>
+  .round (toProver fun held => do text ((← sampleSession pp held).opening (← runRoot pp held)).toJson) fun _ =>
+  .round (fromProver EVIDENCE fun held => opened held SAMPLE_COINS SAMPLE_OPEN) fun _ =>
+  .round (fromProver BLOBS fun held => opened held SAMPLE_COINS SAMPLE_OPEN) fun _ =>
   .last fun view => do check pp x view.held (← Core.Protocol.unframe (view.held.bytes BLOBS_AT))
 
 /-- **Pearl+'s run as a spec**, under the protocol's id: the statement is what the check publishes
@@ -186,7 +186,7 @@ def hosted : Hosted where
   input b := pure b
 
 /-! A session's commitment is the Python challenger's on the same fresh bytes, and its coin opens under it after what
-the verifier names, a salt coin as the passes' load reads it and a sample's coin as the coin record's draw. -/
+the verifier names, a salt coin as the passes' load reads it and a sample's coin as the coin record reads it. -/
 
 private def counting (start : Nat) : ByteArray := ⟨(Array.range FRESH).map fun i => ((start + i) % 256).toUInt8⟩
 
@@ -211,7 +211,7 @@ private def sampled (s : Session) : CoinRecord :=
 
 #guard (do pure (drawReason (sampled (← session PouwWindow.DRAW 3 (counting 100))) AFTER)).toOption == some none
 
-#guard (decodeParams (Json.mkObj [("draws", (3 : Nat))])).toOption.isNone
+#guard (decodeParams (Json.mkObj [("epoch", (1 : Nat))])).toOption.isNone
 private def PARAMS : Json := Json.mkObj [("epoch", (1 : Nat)), ("pass_index", (2 : Nat)), ("samples", (3 : Nat))]
 
 #guard (do pure (← decodeParams PARAMS).samples).toOption == some 3
