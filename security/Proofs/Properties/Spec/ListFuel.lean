@@ -553,4 +553,83 @@ end Induction
 
 end Fuel
 
+section Sound
+
+variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+  (device : Party → Nat → Device) (P : Prover) (S : Spec) (ppS : S.Params) (xS : S.Statement) (G : Run → Prop)
+
+/-- **An invariant of the simulation** against entry `k`: entry `k`'s verifier is never done and the list verifier
+never accepts where it holds, the list's run has bit 0 there, it goes on with the simulation, and once the entry's run
+ends the list's game has `EvL` with probability at most the entry's end has `EvS`. -/
+structure Invariant (J : State → State → Prop) : Prop where
+  nd : ∀ σL σS, J σL σS → Rel specs pp x k (Uses S ppS xS) device P σL σS →
+    ∀ b, entryV device S ppS xS σS (fun _ => none) ≠ .done b
+  bit : ∀ σL σS, J σL σS → σL.run.bit = false
+  acc : ∀ σL σS, J σL σS → Rel specs pp x k (Uses S ppS xS) device P σL σS →
+    ∀ r place (result : Flock.V Unit), listV specs pp x device σL r = .output [] place result → result.isOk = false
+  next : ∀ σL σS ρ c RS RL, J σL σS → Rel specs pp x k (Uses S ppS xS) device P σL σS →
+    (∀ n, entryV device S ppS xS σS (fun _ => none) = .flip n → (ρ n).isSome) →
+    stepS specs pp x k device P S ppS xS σL σS ρ = .inr RS →
+    stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρ c) = .inr RL →
+    J (nextOf device σL (plan specs pp x k device P σL).turn RL
+        (back c (plan specs pp x k device P σL).need (plan specs pp x k device P σL).turn.flip))
+      (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c)
+  after : ∀ σL σS ρ c RS RL, J σL σS → Rel specs pp x k (Uses S ppS xS) device P σL σS →
+    stepS specs pp x k device P S ppS xS σL σS ρ = .inl RS →
+    stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρ c) = .inr RL →
+    ∀ fuel, probL specs pp x k device P G fuel (nextOf device σL (plan specs pp x k device P σL).turn RL
+        (back c (plan specs pp x k device P σL).need (plan specs pp x k device P σL).turn.flip)) ≤
+      Game.prob (EvS G) (.ret RS) PUnit.unit
+
+theorem entries_fst : ∀ (specs : List Spec) (pp : Specs.Params specs) (x : Specs.Statement specs),
+    (entries specs pp x).map Sigma.fst = specs
+  | [], _, _ => rfl
+  | S :: rest, (pp, pps), (x, xs) => by simp [entries, entries_fst rest pps xs]
+
+theorem rel_empty (uses : String → Prop) : Rel specs pp x k uses device P {} {} where
+  shared := by simp [Log.inside]
+  count := rfl
+  kept := fun _ _ => rfl
+  arrival := fun _ => rfl
+  replay := ⟨by simp [replay], rfl, fun _ _ _ => rfl, rfl, rfl, rfl⟩
+
+variable {specs pp x k S ppS xS}
+
+/-- **The list is sound for what entry `k` is sound for**, against the list prover `P`, where entry `k` is between the
+verifier and the prover in that order, no other entry uses an id entry `k` uses, and an invariant of the simulation
+holds from the start. -/
+theorem list_sound_of_invariant (h2 : ∀ S ∈ specs, ∀ p ∈ S.parties, p = .prover ∨ p = .verifier)
+    (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hparts : S.parties = [.verifier, .prover])
+    (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i)
+    (δ : ℝ≥0∞) (fuel : Nat)
+    (hS : S.SoundFor ppS xS device fuel (fun run => G (resultOf run.log)) δ)
+    (J : State → State → Prop) (hJ : Invariant specs pp x k device P S ppS xS G J) (h0 : J {} {}) :
+    Game.prob (fun run => run.bit = true ∧ ¬ G (resultOf (run.log.inside k)))
+      ((Spec.list specs).game pp x device fuel) ((Spec.list specs).play pp x device fuel P) ≤ δ := by
+  have hSmem : S ∈ specs := by
+    have hmem := List.mem_of_getElem? hk
+    have := List.mem_map_of_mem (f := Sigma.fst) hmem
+    rwa [entries_fst specs pp x] at this
+  have hpar : (Spec.list specs).parties = [.verifier, .prover] :=
+    list_parties specs h2 ⟨S, hSmem, by rw [hparts]; simp⟩
+  have hv : S.parties.contains .verifier = true := by rw [hparts]; rfl
+  have hL : Game.prob (fun run => run.bit = true ∧ ¬ G (resultOf (run.log.inside k)))
+      ((Spec.list specs).game pp x device fuel) ((Spec.list specs).play pp x device fuel P) =
+      probL specs pp x k device P G fuel {} := by
+    unfold probL Spec.game Spec.play
+    rw [hpar]
+    rfl
+  have hSg : probS specs pp x k device P S ppS xS G fuel {} =
+      Game.prob (fun run => run.bit = true ∧ ¬ G (resultOf run.log)) (S.game ppS xS device fuel)
+        (S.play ppS xS device fuel (proverOf specs pp x k device P)) := by
+    unfold probS Spec.game Spec.play
+    rw [hparts]
+    rfl
+  rw [hL]
+  refine (prob_le G hk hv hdisj J hJ.nd hJ.bit hJ.acc hJ.next hJ.after fuel {} {} h0 (rel_empty _ _ _ _ _ _ _)).trans ?_
+  rw [hSg]
+  exact (soundFor_iff S ppS xS device fuel _ δ).mp hS _
+
+end Sound
+
 end Core.Spec.ListSim
