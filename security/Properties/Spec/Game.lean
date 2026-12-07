@@ -16,10 +16,13 @@ The verifier and every attester play the algorithm `build` gives them, and each 
 coin of the game, uniform over strings of that many bytes (`Flip`). The prover's randomness is inside its strategy.
 Each step then goes on as `interaction.go`'s does (`step`).
 
+A strategy of the game may read every coin. A prover (`Prover`) is a turn for each thing it can have of a run, the
+messages it holds among them, so its strategy (`playOf`) reads a coin only once a message sent to it holds it.
+
 `Spec.HonestPlays` states that the game is the loop: against the honest prover's strategy, every run the game ends
 with is the honest run (`Spec.honest`) on devices that give the honest parties the coins the game flipped.
 `Spec.interactionOf` and `Spec.layer` are the spec's run and verdict as the model reads them (`Verity.Interaction`,
-`Verity.Layer`), and `Spec.SecureAt` is the model's `Guarantees.Secure` at the spec's layer.
+`Verity.Layer`), its provers the `Prover`s, and `Spec.SecureAt` is the model's `Guarantees.Secure` at the spec's layer.
 -/
 
 @[expose] public section
@@ -195,6 +198,31 @@ def honestOf (given : (p : Party) → p.Reads W) : (fuel : Nat) → (st : State)
     ⟨honestTurn alg device given st,
       Game.Strategy.bind _ _ (flipsStrategy _ _ _) fun _ => afterStrategy _ (fun _ => honestOf given fuel _) _⟩
 
+/-- **A prover**: its turn as a function of what it has of the run: the messages it holds, on its own clock; how many
+messages and waits the run has had; and what its device has stored, by spec. It reads no coin that the verifier or an
+attester has sent it no message of. -/
+abbrev Prover : Type := Log → Nat → (String → Option ByteArray) → Turn
+
+/-- The prover `P`'s turn at `st`, on what it has of the run. -/
+def Prover.turn (P : Prover) (st : State) : Turn :=
+  P (interaction.holds device st.run .prover) (st.run.log.size + st.run.waits)
+    fun id => (st.run.kept.find? fun k => k.1 == Party.prover && k.2.1 == id).map (·.2.2)
+
+/-- **The prover `P`'s strategy** in `gameOf`: at every step, its turn on what it has of the run (`Prover.turn`). -/
+def playOf (P : Prover) : (fuel : Nat) → (st : State) → (gameOf parties alg device fuel st).Strategy
+  | 0, _ => PUnit.unit
+  | fuel + 1, st =>
+    ⟨P.turn device st,
+      Game.Strategy.bind _ _ (flipsStrategy _ _ _) fun _ => afterStrategy _ (fun _ => playOf P fuel _) _⟩
+
+/-- **The honest prover**: at every step, the honest prover's turn (`honestTurn`). -/
+def honestProver (given : (p : Party) → p.Reads W) : Prover := fun held count kept =>
+  let d := device .prover count
+  { move := alg .prover (given .prover) held { d with kept := fun id => (kept id).or (d.kept id) }
+    arrival := fun _ => 0
+    observed := fun n => given (.attester n)
+    program := d.program }
+
 end Loop
 
 variable (S : Spec)
@@ -233,13 +261,19 @@ def HonestPlays : Prop :=
     (∀ rand, Ev (S.honest pp x given (withCoins device rand) fuel)) →
       Game.prob Ev (S.game pp x device fuel) (S.honestStrategy pp x given device fuel) = 1
 
-/-- **The run of `S` as the model reads it** (`Verity.Interaction`): its game, every strategy of it a prover, and
-`circuit` the actual computation of a prover at a run, which a spec does not hold. -/
+/-- **The prover `P`'s strategy** in `S.game`. -/
+def play (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat) (P : Prover) :
+    (S.game pp x device fuel).Strategy :=
+  playOf S.parties (fun p given => build S pp p x given) device P fuel {}
+
+/-- **The run of `S` as the model reads it** (`Verity.Interaction`): its game, the provers (`Prover`), each playing on
+what it has of the run alone, and `circuit` the actual computation of a prover at a run, which a spec does not hold.
+A strategy of the game may read every coin; a prover reads those it is sent. -/
 def interactionOf {C : Type*} (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat)
-    (circuit : (S.game pp x device fuel).Strategy → Run → C) : Verity.Interaction Run C where
+    (circuit : Prover → Run → C) : Verity.Interaction Run C where
   game := S.game pp x device fuel
-  Program := (S.game pp x device fuel).Strategy
-  play P := P
+  Program := Prover
+  play := S.play pp x device fuel
   circuit := circuit
 
 /-- **The layer of a spec** on its runs: its verdict is the run's bit, with the enforced set `enforced` and the error
@@ -249,11 +283,11 @@ def layer {C : Type*} (enforced : Run → Set C) (error : ℝ≥0∞) : Verity.L
 
 /-- **The model's security argument at a spec's layer** (`Verity.Guarantees.Secure`): where the run of `S` is sound
 for its layer's set and, at every run whose bit is 1, no feasible computation in the set is prohibited, the protocol
-whose one subprotocol is `S` is secure: for every strategy of the prover, the probability over the game's coins that
-the run's bit is 1 while the prover's computation is feasible and prohibited is at most the layer's error. -/
+whose one subprotocol is `S` is secure: for every prover, the probability over the game's coins that the run's bit is 1
+while the prover's computation is feasible and prohibited is at most the layer's error. -/
 def SecureAt : Prop :=
   ∀ (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat) {C : Type}
-    (circuit : (S.game pp x device fuel).Strategy → Run → C) (enforced : Run → Set C) (error : ℝ≥0∞)
+    (circuit : Prover → Run → C) (enforced : Run → Set C) (error : ℝ≥0∞)
     (feasible : Set C) (prohibited : Run → Set C),
     (Spec.layer enforced error).Enforces (S.interactionOf pp x device fuel circuit) →
     (∀ run, run.bit = true → ∀ M ∈ enforced run, M ∈ feasible → M ∉ prohibited run) →

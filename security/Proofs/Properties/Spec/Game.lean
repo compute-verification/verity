@@ -10,7 +10,8 @@ public import Proofs.Model.Argument
 (`step_inr`). So a run on devices `withCoins device rand` reads `rand` only from its own count of messages and waits on
 (`go_withCoins`). Against the honest prover's turn, a step of the game is the loop's on devices that give each honest
 party the coins the game flipped at it (`step_honest`), and a game whose result is the loop's at every coin has it with
-probability 1 (`honest_gameOf`, by induction on the fuel), which is `honestPlays`. `secureAt` is
+probability 1 (`honest_gameOf`, by induction on the fuel), which is `honestPlays`. The honest strategy is the honest
+prover's (`play_honest`), so it reads only what the prover has of the run. `secureAt` is
 `Verity.SecurityProofs.Secure` at the spec's layer.
 -/
 
@@ -210,7 +211,30 @@ theorem honest_gameOf (given : (p : Party) → p.Reads W) :
           · omega
           · rfl] at hr
 
+/-- The honest prover's turn is `honestTurn`. -/
+theorem turn_honest (given : (p : Party) → p.Reads W) (st : State) :
+    (honestProver alg device given).turn device st = honestTurn alg device given st := rfl
+
+/-- **The honest prover's strategy is the honest strategy**: `honestOf` reads only what the prover has of the run. -/
+theorem playOf_honest (given : (p : Party) → p.Reads W) :
+    ∀ (fuel : Nat) (st : State),
+      playOf parties alg device (honestProver alg device given) fuel st = honestOf parties alg device given fuel st
+  | 0, _ => rfl
+  | fuel + 1, st => by
+    have ih : playOf parties alg device (honestProver alg device given) fuel
+        = honestOf parties alg device given fuel := funext (playOf_honest given fuel)
+    unfold playOf honestOf
+    rw [ih]
+    rfl
+
 end Loop
+
+/-- **The honest prover of `S` plays `S`'s honest strategy.** -/
+theorem play_honest (S : Spec) (pp : S.Params) (x : S.Statement) (given : (p : Party) → p.Reads S.Input)
+    (device : Party → Nat → Device) (fuel : Nat) :
+    S.play pp x device fuel (honestProver (fun p given => build S pp p x given) device given)
+      = S.honestStrategy pp x given device fuel :=
+  playOf_honest S.parties (fun p given => build S pp p x given) device given fuel {}
 
 theorem honestPlays : HonestPlays := by
   intro S pp x given device fuel Ev h
