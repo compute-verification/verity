@@ -1,14 +1,17 @@
 """The prover's device for Flock's run as a spec (`VStar.FlockRun`): its two programs, over the statement's files and one
-`flock-circuit prove` process that speaks its wire to the device as to its verifier."""
+`flock-circuit prove` process that speaks its wire to the device as to its verifier; under SPOT (`VStar.SpotFlockRun`),
+the level's commitment."""
 from __future__ import annotations
 
+import hashlib
 import select
 import socket
 import struct
 import subprocess
 from typing import IO
 
-FILE, NEXT = "file", "next"
+FILE, NEXT, COMMIT = "file", "next", "commit"
+PUBLIC = 1
 PING = 9
 OK = b"\x01"
 
@@ -19,6 +22,7 @@ class Device:
 
     def __init__(self, files: list[bytes], prove: list[str], log: IO[bytes] | None = None):
         self.bundle = b"".join(files)
+        self._public = files[PUBLIC]
         self._listener = socket.create_server(("127.0.0.1", 0))
         host, port = self._listener.getsockname()[:2]
         self._command = [*prove, "--verifier", f"{host}:{port}"]
@@ -47,6 +51,11 @@ class Device:
             if frame[:1] != bytes([PING]):
                 return frame
             self._send(OK)
+
+    def commit(self, asked: bytes) -> bytes:
+        """The level's commitment: SHA-512 of the public file, the registered population's instances, as the prover
+        registers it before any coin."""
+        return hashlib.sha512(self._public).digest()
 
     def programs(self) -> dict:
         return {FILE: self.file, NEXT: self.next}

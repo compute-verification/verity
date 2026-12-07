@@ -1,23 +1,41 @@
 module
 
-public import VStarRecursive.FlockRun
+public import VStarRecursive.SpotFlockRun
 
-/-! `flock-run`: after `spec`, Flock's run as a spec (`VStar.FlockRun.spec`) as the runtime asks for it
-(`Core.Hosted.main`: `ids`, `serve`). `statement TAGS CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...]` prints the run's
-statement of those files under the tags `TAGS` (`statementOf`), a lookup table named by its file's name. -/
+/-! `flock-run`: after `spec`, Flock's run as a spec (`VStar.FlockRun.spec`) and SPOT over it
+(`VStar.SpotFlockRun.spec`) as the runtime asks for them (`Core.Hosted.main`: `ids`, `serve`).
+`statement TAGS CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...]` prints Flock's run's statement of those files under the tags
+`TAGS` at no sample (`FlockRun.statementOf`), a lookup table named by its file's name; `spot-statement TAGS K FILES...`
+prints SPOT's at a level of `K` units (`SpotFlockRun.statementOf`); `units K POPULATION HEX` prints the units a `subset K`
+level samples of `POPULATION` from the coins `HEX` (`Spot.Draw.sampleUnits`). -/
 
 @[expose] public section
 
-open VStar.FlockRun in
+def readFiles (paths : List String) : IO (Array (String × ByteArray)) := do
+  let names := ["circuit", "public", "partition", "program"]
+  (List.range paths.length).zip paths |>.toArray.mapM fun (i, p) => do
+    let name : String := (names[i]?).getD ((System.FilePath.mk p).fileName.getD p)
+    pure (name, ← IO.FS.readBinFile p)
+
+def printed (x : Flock.V Lean.Json) : IO UInt32 :=
+  match x with
+  | .ok j => do IO.println (← IO.ofExcept (Flock.canon j)); pure 0
+  | .error e => do IO.eprintln e; pure 1
+
+open VStar in
 def main (args : List String) : IO UInt32 := do
   match args with
-  | "spec" :: rest => Core.Hosted.main [hosted] rest
+  | "spec" :: rest => Core.Hosted.main [FlockRun.hosted, SpotFlockRun.hosted] rest
   | "statement" :: tags :: paths =>
-    let names := ["circuit", "public", "partition", "program"]
-    let files ← (List.range paths.length).zip paths |>.toArray.mapM fun (i, p) => do
-      let name : String := (names[i]?).getD ((System.FilePath.mk p).fileName.getD p)
-      pure (name, ← IO.FS.readBinFile p)
-    match statementOf ⟨tags, 1⟩ files with
-    | .ok x => IO.println (← IO.ofExcept (Flock.canon x.toJson)) *> pure 0
-    | .error e => IO.eprintln e *> pure 1
-  | _ => IO.eprintln "usage: spec (ids | serve) | statement TAGS CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...]" *> pure 64
+    printed ((FlockRun.statementOf ⟨tags, 1⟩ (← readFiles paths) none).map (·.toJson))
+  | "spot-statement" :: tags :: k :: paths =>
+    match k.toNat? with
+    | some k => printed ((SpotFlockRun.statementOf ⟨tags, 1⟩ (← readFiles paths) k).map (·.toJson))
+    | none => IO.eprintln s!"K: {k} is not a number" *> pure 64
+  | ["units", k, population, hex] =>
+    match k.toNat?, population.toNat?, Flock.unhex hex with
+    | some k, some n, .ok src =>
+      printed ((Spot.Draw.sampleUnits (.subset k) n src).map fun (u, _) => Lean.toJson u)
+    | _, _, _ => IO.eprintln "units K POPULATION HEX" *> pure 64
+  | _ => IO.eprintln ("usage: spec (ids | serve) | statement TAGS CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...] | " ++
+      "spot-statement TAGS K CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...]") *> pure 64
