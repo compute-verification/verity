@@ -87,20 +87,26 @@ def sendAt (st : State) (turn : Turn) (p : Party) (spec : String) : Option Strin
     (if p = .prover then turn.program else (device p (st.run.log.size + st.run.waits)).program) spec name bytes
   | none, bytes => pure bytes
 
-/-- **One step of the run**, `interaction.go`'s, once every party's move (`moves`) is known: of the parties that move,
-the one earliest in the order does, and `send` gives the bytes its message is sent as. `.inl` is the run it ends
-with, and `.inr` the run that goes on. -/
-def step (send : Party → String → Option String → ByteArray → V ByteArray) (moves : List (Party × Move))
-    (run : Run) : Run ⊕ Run :=
+/-- The move a step makes: of the parties that move, the one earliest in the order, the first in `moves` of those. -/
+def firstOf (moves : List (Party × Move)) : Option (Party × Move) :=
   let movers := moves.filter fun (_, move) =>
     match move with
     | .flip _ | .wait _ _ | .done _ => false
     | _ => true
-  let first : Option (Party × Move) := movers.foldl (init := none) fun first next =>
+  movers.foldl (init := none) fun first next =>
     match first with
     | some earlier => if next.2.position < earlier.2.position then some next else some earlier
     | none => some next
-  match first with
+
+/-- Some party waits for its clock. -/
+def waiting (moves : List (Party × Move)) : Bool := moves.any fun (_, move) => move matches .wait (some _) _
+
+/-- **One step of the run**, `interaction.go`'s, once every party's move (`moves`) is known: the move `firstOf` picks
+is made, and `send` gives the bytes its message is sent as. `.inl` is the run it ends with, and `.inr` the run that
+goes on. -/
+def step (send : Party → String → Option String → ByteArray → V ByteArray) (moves : List (Party × Move))
+    (run : Run) : Run ⊕ Run :=
+  match firstOf moves with
   | some (p, .send path place receivers bytes spec program kept) =>
     match send p spec program bytes with
     | .ok sent =>
@@ -119,7 +125,7 @@ def step (send : Party → String → Option String → ByteArray → V ByteArra
   | some (p, .output path _ _) => .inl { run with refusals := run.refusals.push ⟨path, p, OUTPUT⟩ }
   | some (p, .abort path _ reason) => .inl { run with refusals := run.refusals.push ⟨path, p, reason⟩ }
   | _ =>
-    if moves.any fun (_, move) => move matches .wait (some _) _ then .inr { run with waits := run.waits + 1 }
+    if waiting moves then .inr { run with waits := run.waits + 1 }
     else .inl { run with refusals := run.refusals.push ⟨[], .verifier, STOPPED⟩ }
 
 /-- Where party `p`'s move is to flip `n` bytes, the game flips them, and `k` goes on with `p`'s randomness those
