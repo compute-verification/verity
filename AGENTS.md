@@ -112,7 +112,7 @@ or loaded by file (`BENCHMARKS_IMPORTERS` names today's importers); a number a p
 file citing an `art:` id. Target, not yet enforced: the layout's own rules. The runtime imports no protocol, and no
 protocol or adapter imports it; `circuits/` imports nothing and `commitments/` only `circuits/`; no code imports
 `security/` or the hardware data; inside `verity/protocols/`, flock is at the bottom, spot and recursion on it,
-spot_flock and the audits on those, and run on top; no protocol imports a configuration.
+spot_flock and the audits on those, and run last; no protocol imports a configuration.
 
 `verity` is the one command: `verity check [tests|lean|circuits]`, `verity bench NAME`, `verity run CONFIG`, `verity verify proof ARGS`,
 `verity --help`.
