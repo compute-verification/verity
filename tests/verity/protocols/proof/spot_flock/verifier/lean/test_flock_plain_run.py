@@ -16,7 +16,7 @@ import pytest
 import verity_difftest as D
 from test_flock_run import CHUNK, FILES, LEAN, _load, prover  # noqa: F401
 from verity_flock import circuit as FC
-from verity_flock.run_device import PlainDevice
+from verity_flock.run_device import COMMIT, PlainDevice
 
 from verity.runtime import loop
 from verity.runtime.framing import decode
@@ -25,6 +25,10 @@ from verity.runtime.runner import run
 ID = "verity/flock-plain-run/v1"
 TAGS = "verity/flock-circuit+plain-leaves"
 REC_ID = f"rec({ID},example/sha512,example/shown)"
+SPOT_ID = f"spot({ID})"
+REC_SPOT_ID = f"rec({SPOT_ID},example/sha512,example/shown)"
+#: the smallest level
+K = 1
 #: the most bytes of a `Commit`, a `Link` or a round's message, and of a proof's
 MESSAGE, PROOF = 1 << 16, 1 << 20
 #: the toy outer argument system's most bytes (`Core.Example.shown`)
@@ -47,14 +51,15 @@ def prove(prover: Path, staged: Path) -> list[str]:
             "--tables", str(staged / "tables"), "--runs", "1", "--warm", "0"]
 
 
-def test_the_executable_hosts_the_plain_run_and_its_recursion_with_two_parties() -> None:
+def test_the_executable_hosts_the_plain_runs_and_their_recursions_with_two_parties() -> None:
     exe = str(D.build(LEAN, "flock-run"))
-    for id_ in (ID, REC_ID):
+    for id_ in (ID, REC_ID, SPOT_ID, REC_SPOT_ID):
         assert loop.Hosted.of((exe, "spec"), id_).parties == ("prover", "verifier")
 
 
-def _statement(exe: Path, staged: Path) -> dict:
-    return json.loads(subprocess.run([str(exe), "plain-statement", TAGS, *(str(staged / f) for f in FILES)],
+def _statement(exe: Path, staged: Path, *spot: str) -> dict:
+    command = ["spot-plain-statement", TAGS, *spot] if spot else ["plain-statement", TAGS]
+    return json.loads(subprocess.run([str(exe), *command, *(str(staged / f) for f in FILES)],
                                      capture_output=True, text=True, check=True).stdout)
 
 
@@ -64,10 +69,11 @@ def _run(exe: Path, id_: str, params: dict, statement: dict, prover: Path, stage
         device = PlainDevice([(staged / f).read_bytes() for f in FILES], prove(prover, staged), out)
         config = {"protocol": spec.id, "params": {"params": params, "statement": statement},
                   "party": [{"name": p, "machine": "local"} for p in spec.parties]}
-        programs = device.programs()
+        programs = {ID: device.programs(), REC_ID: device.programs(), SPOT_ID: {COMMIT: device.commit},
+                    REC_SPOT_ID: {COMMIT: device.commit}}
         try:
             r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=seed,
-                    authenticate=False, capabilities={"prover": {"programs": {ID: programs, REC_ID: programs}}})
+                    authenticate=False, capabilities={"prover": {"programs": programs}})
         finally:
             device.close()
     assert r.status == "completed", r.outcomes
@@ -113,10 +119,40 @@ def test_one_honest_plain_run_under_recursion_is_accepted(prover: Path, staged: 
     statement = _statement(exe, staged)
     spec, r = _run(exe, REC_ID, {"inner": INNER, "outer": OUTER}, statement, prover, staged, tmp_path / "prover.log",
                    b"flock plain run under recursion")
+    _only_commitments(_received(spec, r), "", -(-sum(f["bytes"] for f in statement["files"]) // CHUNK) + 4)
+
+
+def _only_commitments(got: list, run_: str, least: int) -> None:
+    """Every message of the prover's in the run `run_` reaches the verifier as its commitment alone, and what the
+    transcript keeps as a digest comes after them, in the outer argument system's run."""
+    inner = [i for i, (r, _) in enumerate(got) if r == run_]
+    assert len(inner) >= least and all(len(got[i][1]) == COMMITMENT for i in inner)
+    assert all(r is not None for r, _ in got[:inner[-1] + 1])
+
+
+def _level(statement: dict) -> dict:
+    return {"commitment": COMMITMENT, "population": statement["population"], "design": {"law": "subset", "k": K}}
+
+
+@pytest.mark.slow
+def test_one_honest_spot_run_over_the_plain_run_is_accepted(prover: Path, staged: Path, tmp_path: Path) -> None:
+    exe = D.build(LEAN, "flock-run")
+    statement = _statement(exe, staged, str(K))
+    params = {"levels": [_level(statement)], "inner": INNER}
+    _run(exe, SPOT_ID, params, statement, prover, staged, tmp_path / "prover.log", b"spot flock plain run")
+
+
+@pytest.mark.slow
+def test_one_honest_spot_run_over_the_plain_run_under_recursion_is_accepted(prover: Path, staged: Path,
+                                                                             tmp_path: Path) -> None:
+    exe = D.build(LEAN, "flock-run")
+    statement = _statement(exe, staged, str(K))
+    params = {"inner": {"levels": [_level(statement)], "inner": INNER}, "outer": OUTER}
+    spec, r = _run(exe, REC_SPOT_ID, params, statement, prover, staged, tmp_path / "prover.log",
+                   b"spot flock plain run under recursion")
     got = _received(spec, r)
-    inner = [i for i, (run_, _) in enumerate(got) if run_ == ""]
-    files = -(-sum(f["bytes"] for f in statement["files"]) // CHUNK)
-    # every message of the prover's reaches the verifier as its commitment alone; what the transcript keeps as a digest
-    # comes after them, in the outer argument system's run
-    assert len(inner) >= files + 4 and all(len(got[i][1]) == COMMITMENT for i in inner)
-    assert all(run_ is not None for run_, _ in got[:inner[-1] + 1])
+    runs = Counter(r for r, _ in got if r)
+    flock = max((r for r in runs if "." not in r), key=runs.__getitem__)
+    # the level's commitment, then Flock's plain run inside, each message of the prover's as its commitment alone
+    _only_commitments(got, "", 1)
+    _only_commitments(got, flock, -(-sum(f["bytes"] for f in statement["files"]) // CHUNK) + 4)

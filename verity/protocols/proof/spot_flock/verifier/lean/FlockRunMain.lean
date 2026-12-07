@@ -1,15 +1,16 @@
 module
 
 public import VStarRecursive.SpotFlockRun
-public import VStarRecursive.FlockPlainRun
+public import VStarRecursive.SpotFlockPlainRun
 
 /-! `flock-run`: after `spec`, Flock's run as a spec (`VStar.FlockRun.spec`), SPOT over it (`VStar.SpotFlockRun.spec`),
-Flock's plain run (`VStar.FlockPlainRun.spec`) and the plain run under recursion with the toys
-(`VStar.FlockPlainRun.recSpec`) as the runtime asks for them (`Core.Hosted.main`: `ids`, `serve`).
+Flock's plain run (`VStar.FlockPlainRun.spec`), SPOT over it (`VStar.SpotFlockPlainRun.spec`) and each of the two under
+recursion with the toys (`recSpec`) as the runtime asks for them (`Core.Hosted.main`: `ids`, `serve`).
 `statement TAGS CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...]` prints Flock's run's statement of those files under the tags
 `TAGS` at no sample (`FlockRun.statementOf`), a lookup table named by its file's name, and `plain-statement` the plain
 run's (`FlockPlainRun.statementOf`); `spot-statement TAGS K FILES...`
-prints SPOT's at a level of `K` units (`SpotFlockRun.statementOf`); `units K POPULATION HEX` prints the units a `subset K`
+prints SPOT's at a level of `K` units (`SpotFlockRun.statementOf`), and `spot-plain-statement` SPOT's over the plain
+run; `units K POPULATION HEX` prints the units a `subset K`
 level samples of `POPULATION` from the coins `HEX` (`Spot.Draw.sampleUnits`). -/
 
 @[expose] public section
@@ -29,7 +30,8 @@ open VStar in
 def main (args : List String) : IO UInt32 := do
   match args with
   | "spec" :: rest =>
-    Core.Hosted.main [FlockRun.hosted, SpotFlockRun.hosted, FlockPlainRun.hosted, FlockPlainRun.hostedRec] rest
+    Core.Hosted.main [FlockRun.hosted, SpotFlockRun.hosted, FlockPlainRun.hosted, FlockPlainRun.hostedRec,
+      SpotFlockPlainRun.hosted, SpotFlockPlainRun.hostedRec] rest
   | "statement" :: tags :: paths =>
     printed ((FlockRun.statementOf ⟨tags, 1⟩ (← readFiles paths) none).map (·.toJson))
   | "plain-statement" :: tags :: paths =>
@@ -38,11 +40,15 @@ def main (args : List String) : IO UInt32 := do
     match k.toNat? with
     | some k => printed ((SpotFlockRun.statementOf ⟨tags, 1⟩ (← readFiles paths) k).map (·.toJson))
     | none => IO.eprintln s!"K: {k} is not a number" *> pure 64
+  | "spot-plain-statement" :: tags :: k :: paths =>
+    match k.toNat? with
+    | some k => printed ((SpotFlockPlainRun.statementOf ⟨tags, 1⟩ (← readFiles paths) k).map (·.toJson))
+    | none => IO.eprintln s!"K: {k} is not a number" *> pure 64
   | ["units", k, population, hex] =>
     match k.toNat?, population.toNat?, Flock.unhex hex with
     | some k, some n, .ok src =>
       printed ((Spot.Draw.sampleUnits (.subset k) n src).map fun (u, _) => Lean.toJson u)
     | _, _, _ => IO.eprintln "units K POPULATION HEX" *> pure 64
   | _ => IO.eprintln ("usage: spec (ids | serve) | (statement | plain-statement) TAGS CIRCUIT PUBLIC PARTITION PROGRAM " ++
-      "[TABLE...] | " ++
-      "spot-statement TAGS K CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...] | units K POPULATION HEX") *> pure 64
+      "[TABLE...] | (spot-statement | spot-plain-statement) TAGS K CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...] | " ++
+      "units K POPULATION HEX") *> pure 64
