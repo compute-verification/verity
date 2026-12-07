@@ -119,7 +119,7 @@ def remote(phase: tuple) -> tuple[list, dict, dict, list[bytes], dict]:
                SC.SAMPLED: loop.outputs(sampled_answer)}
     return ([policy["params"], work, sampled["params"]], outputs,
             {"record": device.record, "window": DD.digest(device.w)}, [policy_given, b"", sampled_given],
-            {RS.PROTOCOL: device.programs()})
+            device.programs())
 
 
 def built(id: str) -> ProtocolDef:
