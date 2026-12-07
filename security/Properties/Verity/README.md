@@ -8,6 +8,10 @@ every list, and onsite, remote and remote's plain sibling are three of them (`Co
 the composite's subprotocols in one game, from each subprotocol's **target**, which it takes as a hypothesis until that
 subprotocol's own proof discharges it. This page says where it is, what it reads and what it rests on.
 
+A composite here is the older format (`Core.Protocol`), which remains until the served command runs the spec. Over a
+spec and its loop, the game and a spec's soundness are stated (`security/Properties/Spec/`), and a list's soundness
+from its entries' (`Core.Spec.ListSoundFor`) is stated and not yet proved.
+
 **Imports.** These modules import what the `Properties.Verity` entry of `layers` lists
 (`security/Properties/lean-audit.json`): the composites' compiled code, the definitions and the composition's
 properties, never a proof. Their proofs (`security/Proofs/Properties/Verity/`) import them, and so do two readers of
