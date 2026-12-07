@@ -6,5 +6,6 @@ public import VStarRecursive.Sampled
 public import VStarRecursive.SampledTwo
 public import VStarRecursive.FlockRun
 public import VStarRecursive.SpotFlockRun
+public import VStarRecursive.FlockPlainRun
 
 @[expose] public section
