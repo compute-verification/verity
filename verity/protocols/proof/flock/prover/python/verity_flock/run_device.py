@@ -1,0 +1,91 @@
+"""The prover's device for Flock's run as a spec (`VStar.FlockRun`): its two programs, over the statement's files and one
+`flock-circuit prove` process that speaks its wire to the device as to its verifier."""
+from __future__ import annotations
+
+import select
+import socket
+import struct
+import subprocess
+from typing import IO
+
+FILE, NEXT = "file", "next"
+PING = 9
+OK = b"\x01"
+
+
+class Device:
+    """`files` are the statement's files in its order; `prove` is the prover's command line but its `--verifier`, which
+    the device adds as its own address. The process starts at the first `NEXT`."""
+
+    def __init__(self, files: list[bytes], prove: list[str], log: IO[bytes] | None = None):
+        self.bundle = b"".join(files)
+        self._listener = socket.create_server(("127.0.0.1", 0))
+        host, port = self._listener.getsockname()[:2]
+        self._command = [*prove, "--verifier", f"{host}:{port}"]
+        self._log = log
+        self._process: subprocess.Popen | None = None
+        self._conn: socket.socket | None = None
+
+    def file(self, handed: bytes) -> bytes:
+        """The statement's bytes at the offset and length `handed` names (`be64 ‖ be64`)."""
+        offset, length = struct.unpack(">QQ", handed)
+        return self.bundle[offset:offset + length]
+
+    def next(self, answer: bytes) -> bytes:
+        """Write the verifier's `answer` to the prover, nothing before its first request, and give its next request; the
+        device answers its `Ping`s itself."""
+        if self._conn is None:
+            if answer:
+                raise ValueError("an answer before the prover's first request")
+            self._process = subprocess.Popen(self._command, stdin=subprocess.DEVNULL, stdout=self._log,
+                                             stderr=self._log)
+            self._conn = self._accept()
+        else:
+            self._send(answer)
+        while True:
+            frame = self._recv()
+            if frame[:1] != bytes([PING]):
+                return frame
+            self._send(OK)
+
+    def programs(self) -> dict:
+        return {FILE: self.file, NEXT: self.next}
+
+    def close(self) -> int | None:
+        """End the prover's process, which waits for the verdict that the run's last round keeps; its exit status."""
+        if self._conn is not None:
+            self._conn.close()
+        self._listener.close()
+        if self._process is None:
+            return None
+        if self._process.poll() is None:
+            self._process.kill()
+        return self._process.wait()
+
+    def _accept(self) -> socket.socket:
+        while True:
+            ready, _, _ = select.select([self._listener], [], [], 1.0)
+            if ready:
+                conn, _ = self._listener.accept()
+                return conn
+            if self._process is not None and self._process.poll() is not None:
+                raise ConnectionError(f"the prover exited {self._process.returncode} before it connected")
+
+    def _send(self, frame: bytes) -> None:
+        assert self._conn is not None
+        self._conn.sendall(struct.pack("<I", len(frame)) + frame)
+
+    def _exact(self, n: int) -> bytes:
+        assert self._conn is not None
+        out = bytearray()
+        while len(out) < n:
+            b = self._conn.recv(min(n - len(out), 1 << 20))
+            if not b:
+                status = None if self._process is None else self._process.poll()
+                raise ConnectionError(f"the prover closed its connection (exit {status})")
+            out += b
+        return bytes(out)
+
+    def _recv(self) -> bytes:
+        (n,) = struct.unpack("<I", self._exact(4))
+        return self._exact(n)
