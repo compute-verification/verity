@@ -104,7 +104,7 @@ def table (pp : Params) : String := (tagsOf pp).table
 
 def coinSpec (pp : Params) : CoinTree.Spec := Zk.coinSpec #[table pp]
 
-/-- The link points' coins: the session stream's one round. -/
+/-- The link points' coins: the one round of the stream named `session`. -/
 def links (x : Statement) : Nat := 2 * x.mPts
 
 /-- Each rep stream's rounds' coin counts. -/
@@ -124,8 +124,8 @@ def put (b : ByteArray) : ByteArray := u32le b.size ++ b
 
 def OK : ByteArray := ⟨#[1]⟩
 
-/-- `Resp::Draw("null")`: the session's unit sample, none. -/
-def DRAW_NULL : ByteArray := ⟨#[6]⟩ ++ put "null".toUTF8
+/-- The answer to `Register`, `Resp` tag 6 with the text `null`: the run samples no units. -/
+def NO_SAMPLE : ByteArray := ⟨#[6]⟩ ++ put "null".toUTF8
 
 /-- `Resp::Coins` of the bytes `b`, whole words. -/
 def coinsFrame (b : ByteArray) : ByteArray := ⟨#[2]⟩ ++ u32le (b.size / 16) ++ b
@@ -228,7 +228,7 @@ def commitOf (b : ByteArray) : Option Commit := do
   let (publics, c) ← namedList c
   if c.done then some ⟨rootF, roots, publics⟩ else none
 
-/-! The coin tree (`coin-tree/hm96-sha512/v2`), built by the verifier from its coins: the session key, then for each
+/-! The coin tree (`coin-tree/hm96-sha512/v2`), built by the verifier from its coins: the tree's key, then for each
 stream and each of its rounds the round's block of coins and its salt, in that order. -/
 
 def KEY : Nat := 256
@@ -579,9 +579,9 @@ def order (pp : Params) (x : Statement) : Order Unit :=
     .round { sender := .prover, receivers := [.verifier], size := cs[i]!.2, program := some FILE,
              compute := fun _ => pure (be64 cs[i]!.1.toUInt64 ++ be64 cs[i]!.2.toUInt64) } fun _ => rest) <|
   .round (request none) fun _ =>
-  .round (answer DRAW_NULL.size fun held => do
+  .round (answer NO_SAMPLE.size fun held => do
     expect held p.register "Register" isRegister
-    pure DRAW_NULL) fun _ =>
+    pure NO_SAMPLE) fun _ =>
   .round (request (some (p.register + 1))) fun _ =>
   (List.range (coinMessages ct)).foldr (fun i rest =>
     .round (.random .verifier [] (flipSize ct i)) fun _ => rest) <|
