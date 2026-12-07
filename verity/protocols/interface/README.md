@@ -247,7 +247,8 @@ makes the message and flips a salt, each a message to no one, and sends the comm
 by the message's deadline; the verifier's rounds stay. Each run, `S`'s and every run inside it, ends with one run of
 `Out` on the run's claim (`Rec.Claim`): the commitments and the verifier's messages on the way from the first round to
 the run's last (`Rec.Step`), and what is proved of openings of those commitments (`Rec.holds`): they open them, each
-opened message has its round's length, and the run's check accepts at the opened messages. The verifier accepts a run
+under a salt of the scheme's length, each opened message has its round's length, and the run's check accepts at the
+opened messages. The verifier accepts a run
 where its run of `Out` and every run inside it accepted. `claim` gives `Out`'s statement from a claim and `prove` its
 prover's input from the openings, so `Out` reads `S`'s verifier as data. What it asks of `S`:
 
@@ -262,8 +263,12 @@ prover's input from the openings, so `Out` reads `S`'s verifier as data. What it
 Run as subparties, the prover in the runs of `Out` is the outer prover. It is given nothing: it reads the messages and
 the salts from what the prover's first subparty shares with it.
 
+`Rec.hm96` (`CoreProtocol/Rec/Hm96.lean`) is the tree's hiding commitment as a scheme: the commit string of
+`hm96-sha512/v1` under its default key, on a message's SHA-512 digest.
+
 `CoreProtocol/SpecExample.lean` holds toy specs whose `#guard`s pin each rule above, `CoreProtocol/RecExample.lean`
-those under recursion with a toy commitment scheme and a toy outer argument system, and `core-spec-example` hosts them.
+those under recursion with a toy commitment scheme and a toy outer argument system, and with `Rec.hm96`, and
+`core-spec-example` hosts the toys.
 
 **A protocol's check as a spec (`CoreProtocol/ProtocolSpec.lean`).** `P.spec` is the spec whose last round is `P`'s
 check (`Protocol.checked`): the prover sends the commitment, then the evidence, then the blobs where the check reads any

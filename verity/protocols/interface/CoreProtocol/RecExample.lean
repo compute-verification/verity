@@ -1,8 +1,10 @@
 module
 
 public import CoreProtocol.Rec
+public import CoreProtocol.Rec.Hm96
 public import CoreProtocol.SpecExample
 meta import CoreProtocol.Rec
+meta import CoreProtocol.Rec.Hm96
 meta import CoreProtocol.SpecExample
 
 /-!
@@ -90,6 +92,11 @@ def salt (byte : UInt8) : ByteArray := ⟨Array.replicate 8 byte⟩
 #guard refusals (recEchoRun v fun honest => deviating honest [] 0 ⟨#[1, 2, 3]⟩)
   == [([7], .verifier, Rec.SIZE), ([], .verifier, Rec.OUTER)]
 #guard !(recEchoRun v fun honest => deviating honest [] 2 (sha.commit c (salt 2))).bit
+-- a salt that is not of the scheme's length, where the toy's commitment to another message under it is the same
+#guard sha.commit (⟨#[2]⟩ ++ v) ⟨Array.replicate 7 2⟩ == sha.commit v (salt 2)
+#guard refusals (recEchoRun v fun honest => deviating honest [7] 0
+    (Protocol.frame #[⟨#[2]⟩ ++ v, ⟨Array.replicate 7 2⟩, xor v ⟨#[4, 4]⟩, salt 6]))
+  == [([7], .verifier, Rec.OPENED), ([], .verifier, Rec.OUTER)]
 
 -- a spec with an attester, and one whose verifier sends a message to no one, are refused by name
 #guard refusals ((recOf audit).honest (pp, MOST) digests (Party.given store) counting 8)
@@ -155,6 +162,21 @@ def recStatedRun (said : ByteArray) : Run := recStated.honest ((), MOST) () (Par
 #guard ((recStatedRun v).log.filter fun e => e.receivers.contains .verifier && e.run.length < 2).all (·.bytes != v)
 #guard refusals (recStatedRun c)
   == [([3, 7], .verifier, ECHO_VALUES), ([3], .verifier, Rec.OUTER), ([], .verifier, Rec.INNER)]
+
+/-- The echo under recursion with `hm96-sha512/v1` as the commitment scheme. -/
+def recHm96 : Spec := Rec.spec echo Rec.hm96 shown (fun _ _ claim => claim) id
+
+def recHm96Run : Run := recHm96.honest ((), (1024 : Nat)) v (Party.given v) counting 64
+
+#guard recHm96.id == "rec(example/echo,hm96-sha512/v1,example/shown)"
+#guard Rec.hm96.size == 128 && Rec.hm96.salt == 192
+-- the commit string `verity.commitments.hm96` gives for the message `verity` and the salt of the bytes 0 to 191
+#guard Flock.hexOf (Flock.Sha512.hash (Rec.hm96.commit "verity".toUTF8 ⟨(Array.range 192).map (·.toUInt8)⟩))
+  == "909ac96cd9dfe070e808bc99c8a5bc1687a4536a00c219058d50c069c1b4fbd8\
+      13e7825540d883e338a30be0d035bd45d95403638723f55f837840edce90e3c3"
+#guard recHm96Run.bit && refusals recHm96Run == []
+#guard lengths recHm96Run .prover == #[2, 192, 128, 2, 2, 192, 128]
+#guard lengths recHm96Run .verifier == #[128, 2, 128, 1]
 
 /-! The prover as two subparties (`CoreProtocol.Subparties`): one in the outer argument system's runs, which the
 other shares its messages and salts with. Run together, they send what the prover sends. -/
