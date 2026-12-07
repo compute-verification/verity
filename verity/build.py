@@ -284,11 +284,13 @@ def composite(names: Sequence[str], components: Mapping[str, Component]) -> str:
                                f"covers only {covered}")
 
 
-def build(cfg: Mapping[str, Any], components: Mapping[str, Component], host: Sequence[str]) -> ProtocolDef:
+def build(cfg: Mapping[str, Any], components: Mapping[str, Component], host: Sequence[str],
+          **bounds: Any) -> ProtocolDef:
     """The protocol the checked configuration ``cfg`` states, as a run takes it: the list of its subprotocols, the spec
     under its composite's id that the command ``host`` hosts (`product spec`, `Core.Composites.lists`), each party of it
-    the one loop (`verity.runtime.loop.protocol`). The command is handed in, as the declarations are."""
-    return loop.protocol(loop.Hosted.of(tuple(host), composite(cfg["protocols"], components)))
+    the one loop (`verity.runtime.loop.protocol`). The command is handed in, as the declarations are, and ``bounds``
+    are the run's own (`verity.runtime.loop.Hosted`'s: ``max_body``, ``latency_ms``)."""
+    return loop.protocol(loop.Hosted.of(tuple(host), composite(cfg["protocols"], components), **bounds))
 
 
 def _table(where: str, v: Any) -> dict[str, Any]:

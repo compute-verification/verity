@@ -1,5 +1,6 @@
-"""One honest run of remote's list and one of onsite's that its Lean verifier accepts (`Core.Remote.V1.list`, which
-`remote-v1 spec` hosts, and `Core.Onsite.list`, which `onsite spec` hosts), on the runtime, on a CPU.
+"""One honest run of remote's list and one of onsite's that its Lean verifier accepts (`Core.Remote.V1.list` and
+`Core.Onsite.list`, which `product spec` hosts), each built from its subprotocols' names (`verity.build.build`) and run
+on the runtime, on a CPU.
 
 Both are on one execution phase (`phase`, which each xdist worker makes for itself). It opens with one run of Pearl+'s
 salt spec. The prover's device serves a pass under the coin that run opens (`test_run_spec`'s `Device`: k = 1,024 in
@@ -35,7 +36,9 @@ import pytest
 pytest.importorskip("torch")
 
 import verity_difftest as D
+from verity import build as K
 from verity.commitments import docket_digest as DD
+from verity.protocol import ProtocolDef
 from verity.runtime import loop
 from verity.runtime.runner import run
 from verity_difftest import settings as opt
@@ -43,7 +46,6 @@ from verity_difftest import settings as opt
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 PEARL_PLUS_PACKAGE = ROOT / "verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus"
-REMOTE_PACKAGE = ROOT / "verity/protocols/run/verifier/remote"
 ONSITE_PACKAGE = ROOT / "verity/protocols/run/verifier/onsite"
 REMOTE, ONSITE = "verity/remote/v1", "verity/onsite/v1"
 NETWORK, MEMORY = "network", "memory"
@@ -120,13 +122,23 @@ def remote(phase: tuple) -> tuple[list, dict, dict, list[bytes], dict]:
             {RS.PROTOCOL: device.programs()})
 
 
-def accepted(spec: loop.Hosted, params: list, outputs: dict, values: dict, capabilities: dict, seed: bytes) -> None:
-    """One run of the list `spec` on the statement that states `values` and `outputs`: the verifier's bit is accept,
-    and each entry's."""
-    config = {"protocol": spec.id, "params": {"params": params, "statement": {"outputs": outputs, "values": values}},
-              "party": [{"name": p, "machine": "local"} for p in spec.parties]}
-    r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=seed,
-            authenticate=False, capabilities=capabilities)
+def built(id: str) -> ProtocolDef:
+    """The list `id`, as a configuration that lists its subprotocols builds it."""
+    names = K.COMPOSITES[id]
+    return K.build({"protocols": list(names)}, {n: K.Component(n, n, ()) for n in names},
+                   (str(D.build(ONSITE_PACKAGE, "product")), "spec"), max_body=MAX_BODY)
+
+
+def accepted(id: str, parties: tuple, params: list, outputs: dict, values: dict, capabilities: dict,
+             seed: bytes) -> None:
+    """One run of the list `id`, whose parties are `parties`, on the statement that states `values` and `outputs`: the
+    verifier's bit is accept, and each entry's."""
+    protocol = built(id)
+    assert tuple(protocol.parties) == parties
+    config = {"protocol": id, "params": {"params": params, "statement": {"outputs": outputs, "values": values}},
+              "party": [{"name": p, "machine": "local"} for p in parties]}
+    r = run(config, parties, "simulated", None, protocols={id: protocol}, seed=seed, authenticate=False,
+            capabilities=capabilities)
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
     bits = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record"]
@@ -136,10 +148,8 @@ def accepted(spec: loop.Hosted, params: list, outputs: dict, values: dict, capab
 @OPT_IN
 def test_remotes_list_accepts_one_honest_run(phase):
     params, outputs, values, given, programs = remote(phase)
-    spec = loop.Hosted.of((str(D.build(REMOTE_PACKAGE, "remote-v1")), "spec"), REMOTE, max_body=MAX_BODY)
-    assert spec.parties == ("verifier", "prover")
-    accepted(spec, params, outputs, values, {"prover": {"given": loop.frame(given), "programs": programs}},
-             b"remote's list")
+    accepted(REMOTE, ("verifier", "prover"), params, outputs, values,
+             {"prover": {"given": loop.frame(given), "programs": programs}}, b"remote's list")
 
 
 @OPT_IN
@@ -156,11 +166,10 @@ def test_onsites_list_accepts_one_honest_run(phase):
     evidence = json.loads(bytes.fromhex(period["evidence"]))
     (space, bandwidth, wiped), memory, store, memory_prover, memory_attester = ML.entries()
 
-    spec = loop.Hosted.of((str(D.build(ONSITE_PACKAGE, "onsite")), "spec"), ONSITE, max_body=MAX_BODY)
-    assert spec.parties == ("verifier", "prover", NETWORK, MEMORY)
     given = loop.frame([b"", policy_given, b"", b"", b"", sampled_given, b""])
     prover = {PC.ID: NR.prover_programs(bytes.fromhex(period["commitment"]), evidence), **programs, **memory_prover}
-    accepted(spec, [period["params"], policy, space, work, bandwidth, sampled, wiped],
+    accepted(ONSITE, ("verifier", "prover", NETWORK, MEMORY),
+             [period["params"], policy, space, work, bandwidth, sampled, wiped],
              {PC.ID: loop.outputs(communication), **outputs, **memory}, {**values, "store": store},
              {"prover": {"given": given, "programs": prover},
               NETWORK: {"programs": {PC.ID: NR.attester_programs(evidence)}}, MEMORY: {"programs": memory_attester}},
