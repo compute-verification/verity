@@ -1,7 +1,7 @@
 /-
 A protocol of the older interface (`Core.Protocol`) as a spec: the prover sends the commitment and then the evidence,
 and the verifier's last round is the protocol's check. Where the check reads live coins (`Core.Live`), the verifier
-draws them once it holds the commitment, and the evidence follows them. The rounds that produce the evidence are not
+flips them once it holds the commitment, and the evidence follows them. The rounds that produce the evidence are not
 in it.
 -/
 module
@@ -20,7 +20,7 @@ open Flock (V)
 namespace Protocol
 
 /-- The most bytes a commitment, the evidence, or the blobs together may be. -/
-def CAP : Nat := 2 ^ 40
+def MOST : Nat := 2 ^ 40
 
 /-- Why the last round refuses: the answer's verdict and its reason. -/
 def refusal (a : Answer) : String := s!"{a.protocol}: {a.verdict.name}: {a.reason.getD ""}"
@@ -60,7 +60,7 @@ abbrev Check := ByteArray → ByteArray → ByteArray → ByteArray → Array By
 
 /-- A message of the prover's to the verifier, of no fixed length. -/
 def sent {W : Type} (compute : W → V ByteArray) (program : Option String := none) : Message W :=
-  { sender := .prover, receivers := [.verifier], size := CAP, exact := false, program,
+  { sender := .prover, receivers := [.verifier], size := MOST, exact := false, program,
     compute := fun view => compute view.given }
 
 /-- The rounds after the evidence: the blobs, where the check reads any, and the verifier's bit, `check` of them. -/
@@ -96,7 +96,7 @@ def EVIDENCE : String := "evidence"
 def BLOBS : String := "blobs"
 
 /-- **The spec of a check at live coins.** The prover sends the commitment, which it is given. The verifier then
-draws `coins pp commitment` fresh bytes and sends them. The prover's device answers them with the evidence
+flips `coins pp commitment` fresh bytes and sends them. The prover's device answers them with the evidence
 (`EVIDENCE`), and where `blobs` holds with the blobs as one message (`BLOBS`). The verifier's bit is 1 where `check`
 accepts at those coins. It has no statement: what such a check publishes may depend on the coins. -/
 def live (id : String) (coins : ByteArray → ByteArray → Nat) (check : Check) (blobs : Bool) : Spec where
@@ -108,8 +108,8 @@ def live (id : String) (coins : ByteArray → ByteArray → Nat) (check : Check)
   order pp _ :=
     .round (sent pure) fun commitment =>
     let c := commitment.getD .empty
-    .round (.random .verifier [.prover] (coins pp c)) fun drawn =>
-    let ξ := drawn.getD .empty
+    .round (.random .verifier [.prover] (coins pp c)) fun flipped =>
+    let ξ := flipped.getD .empty
     .round (sent (fun _ => pure ξ) (some EVIDENCE)) fun evidence =>
     ending (if blobs then some (sent (fun _ => pure ξ) (some BLOBS)) else none) fun bs =>
       let a := check pp c ξ (evidence.getD .empty) bs

@@ -171,7 +171,7 @@ round trips and refusals; `core-protocol-example` runs it.
 ## A spec, and the one loop every party runs (`CoreProtocol/Spec.lean`, `Build.lean`, `Host.lean`)
 
 A spec (`Core.Spec`) is one run of a protocol: its parties and its rounds in order (`Core.Order`). A round is one
-message (`Core.Message`): its sender, its receivers, its size, the coins it draws, a deadline, and the function of
+message (`Core.Message`): its sender, its receivers, its size, the coins it takes, a deadline, and the function of
 what its sender holds that computes it, which may abort. The last round is the verifier's, and its message is the
 run's bit. A spec imports another by a run of it in its own order (`Order.run`, `Spec.run`); a list of specs is the
 spec that runs each in turn (`Spec.list`).
@@ -179,7 +179,7 @@ spec that runs each in turn (`Spec.list`).
 `build S pp p x given` is party `p`'s algorithm for the spec `S` at public parameters `pp`: one loop
 (`Order.walk`), the same for every party and every spec. Given the messages its device has received and sent, each
 with the device's timestamp, and the device (`Core.Device`: its clock, its coins, what it keeps between runs, its
-programs), it answers with one `Core.Move`: send a message, draw coins, wait (until a time, or for a message), give the
+programs), it answers with one `Core.Move`: send a message, flip coins, wait (until a time, or for a message), give the
 run's bit, abort, or done. What the loop holds a party to:
 
 - **Time.** The clock is the device's. A message with a deadline is due that many ticks after the receiver's last
@@ -214,7 +214,7 @@ answer's reason, and undecided is no accept. It holds no round that makes the ev
 evidence comes from an attester are its own spec's to state.
 
 Where the check reads live coins (`Core.Live`), `P.liveSpec` puts them in the order (`Protocol.live`): the prover sends
-the commitment, the verifier then draws the coins and sends them, the prover's device answers them with the evidence
+the commitment, the verifier then flips the coins and sends them, the prover's device answers them with the evidence
 (its function `evidence`), and the last round is the check at the coins the verifier drew (`Protocol.answerAt`),
 whatever coins the evidence records. It has no statement, since what such a check publishes may depend on the coins.
 

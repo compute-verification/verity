@@ -159,9 +159,9 @@ def test_a_protocol_s_check_is_the_last_round_of_its_spec():
     assert other.outcomes["verifier"]["outcome"]["bit"] is False
 
 
-def test_a_live_check_s_coins_are_the_verifier_s_drawn_after_the_commitment():
-    """The verifier draws its coin once it holds the root, and the prover's program answers that coin. Evidence made
-    for the coin 0 passes only where the verifier draws a coin of the same unit."""
+def test_a_live_check_s_coins_are_the_verifier_s_flipped_after_the_commitment():
+    """The verifier flips its coin once it holds the root, and the prover's program answers that coin. Evidence made
+    for the coin 0 passes only where the verifier flips a coin of the same unit."""
     spec, seen = example(SAMPLED), []
 
     def evidence(coins: bytes) -> bytes:

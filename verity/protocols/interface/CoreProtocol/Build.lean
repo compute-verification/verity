@@ -58,7 +58,7 @@ def programRefusal (name : String) : String := s!"device: it has no function {na
 
 /-- What a party's device gives it at a move. -/
 structure Device where
-  /-- `n` fresh bytes, or none where the party has yet to draw them. -/
+  /-- `n` fresh bytes, or none where the device has yet to flip them. -/
   randomness : Nat → Option ByteArray := fun _ => none
   /-- Its clock's reading. -/
   now : Nat := 0
@@ -78,7 +78,7 @@ inductive Move where
   /-- It aborts: it stops and sends nothing after. -/
   | abort (run : Path) (place : Nat) (reason : String)
   /-- Its next message needs `bytes` fresh bytes of its device. -/
-  | draw (bytes : Nat)
+  | flip (bytes : Nat)
   /-- The next message is another party's. Past `wake` on its clock, that message is late. -/
   | wait (wake : Option Nat)
   /-- The run is over for it. `bit` is the run's bit, which the verifier holds and no other party. -/
@@ -96,7 +96,7 @@ def under (place : Nat) : Move → Move
 /-- Where a move is in the order: its run, then its place. -/
 def position : Move → List Nat
   | .send run place .. | .output run place _ | .abort run place _ => run ++ [place]
-  | .draw _ | .wait _ | .done _ => []
+  | .flip _ | .wait _ | .done _ => []
 
 end Move
 
@@ -142,7 +142,7 @@ def Order.walk {W : Type} (p : Party) (device : Device) :
       | none =>
         if h : m.sender = p then
           match (if m.randomness == 0 then some .empty else device.randomness m.randomness) with
-          | none => .draw m.randomness
+          | none => .flip m.randomness
           | some randomness =>
             match m.compute { given := h ▸ given, held, randomness, now := device.now, kept := device.kept id } with
             | .ok bytes =>
@@ -239,7 +239,7 @@ where
     | fuel + 1, run =>
       let moves := parties.filterMap fun p =>
         match algorithm p (holds run p) (now run p) with
-        | .draw _ | .wait _ | .done _ => none
+        | .flip _ | .wait _ | .done _ => none
         | move => some (p, move)
       let first : Option (Party × Move) := moves.foldl (init := none) fun first next =>
         match first with

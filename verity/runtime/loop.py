@@ -1,8 +1,8 @@
 """A party of a spec as the runtime runs it. The loop is Lean's (`Core.Order.walk`, in
 `verity/protocols/interface/CoreProtocol/Build.lean`): `LoopParty` starts the executable that hosts the spec
 (`Core.Hosted.main`) once for its part in a run, tells it each message the party sends or receives, asks it for the
-party's next move and does what the move says. It carries the messages, reads the party's clock, draws its fresh
-bytes, stores what the party keeps and calls its device's functions by name. It computes no message and decides
+party's next move and does what the move says. It carries the messages, reads the party's clock, flips its coins,
+stores what the party keeps and calls its device's functions by name. It computes no message and decides
 nothing. A message the party sends carries its clock's reading from after the message is computed, so the time its
 own computing takes is in no deadline it holds another party to.
 
@@ -33,8 +33,8 @@ from verity.protocol import Channel, Manifest, ProtocolDef, Role
 
 PROVER, VERIFIER = "prover", "verifier"
 KEPT = "kept.json"
-#: the most fresh bytes one message draws, which is the most the coins source gives at once
-MAX_DRAW = 1 << 16
+#: the most fresh bytes one message takes, which is the most the coins source gives at once
+MAX_COINS = 1 << 16
 
 
 class NoAnswer(RuntimeError):
@@ -154,8 +154,8 @@ class LoopParty:
         self.session = _Session(self.spec, params=self.params, statement=self.statement, party=self.party,
                                 given=self.given.hex(), kept=self.kept.held)
         self.now = 0
-        self.drawn: bytes | None = None
-        self.drawing = False
+        self.coins: bytes | None = None
+        self.flipping = False
         self.alarm: int | None = None
         self.asked = self.answered = 0
         #: a computed message that waits for the clock's reading: its move, its bytes, and which reading it waits for
@@ -188,7 +188,7 @@ class LoopParty:
                     return [*self._sent(), *self._moves()]
             return self._moves()
         if m.type == "Coins":
-            self.drawn, self.drawing = m.body, False
+            self.coins, self.flipping = m.body, False
             return self._moves()
         run = [int(n) for n in m.fields["run"].split(".")] if m.fields["run"] else []
         self.session.ask("hold", entry={"run": run, "place": m.fields["place"], "sender": r.channel,
@@ -212,7 +212,7 @@ class LoopParty:
         if move["kept"] is not None:
             self.kept.put(move["kept"], data)
             self.session.ask("keep", id=move["kept"], bytes=data.hex())
-        self.drawn = None
+        self.coins = None
         head = {"run": ".".join(map(str, move["run"])), "place": move["place"]}
         return [Send(to, Message("Round", head, data)) for to in move["receivers"]]
 
@@ -221,7 +221,7 @@ class LoopParty:
         out: list[Action] = []
         while self.sending is None:
             move = self.session.ask("next", now=self.now,
-                                    randomness=None if self.drawn is None else self.drawn.hex())
+                                    randomness=None if self.coins is None else self.coins.hex())
             kind = move["move"]
             if kind == "send":
                 data = bytes.fromhex(move["bytes"])
@@ -240,11 +240,11 @@ class LoopParty:
                                          None if move["bit"] else "rejected")]
             elif kind == "abort":
                 return [*out, Finish({k: move[k] for k in ("run", "place", "reason")}, "abort")]
-            elif kind == "draw":
-                if move["bytes"] > MAX_DRAW:
-                    return [*out, Finish({"bytes": move["bytes"]}, "draw")]
-                if not self.drawing:
-                    self.drawing = True
+            elif kind == "flip":
+                if move["bytes"] > MAX_COINS:
+                    return [*out, Finish({"bytes": move["bytes"]}, "coins")]
+                if not self.flipping:
+                    self.flipping = True
                     out.append(Send("coins", Message("CoinsDraw", {"n": move["bytes"]})))
                 return out
             elif kind == "wait":

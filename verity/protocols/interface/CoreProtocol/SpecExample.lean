@@ -84,7 +84,7 @@ def record (pp : AuditParams) (held : Held) : ByteArray :=
 
 def AUDIT_RECORD : String := "audit: the prover's record is not the one the attester's digest names"
 
-def AUDIT_BLOCK : String := "audit: an answer is not the statement's block"
+def AUDIT_ANSWER : String := "audit: an answer is not the statement's block"
 
 /-- `audit`'s order with `left` challenges to go. -/
 def auditOrder (pp : AuditParams) (digests : Array ByteArray) : (left : Nat) → Order ByteArray
@@ -109,7 +109,7 @@ def auditOrder (pp : AuditParams) (digests : Array ByteArray) : (left : Nat) →
         let start := j * (INDEX + pp.block)
         let r := answers.extract start (start + INDEX)
         let block := answers.extract (start + INDEX) (start + INDEX + pp.block)
-        if digests[index r digests.size]? != some (Flock.Sha512.hash block) then throw AUDIT_BLOCK
+        if digests[index r digests.size]? != some (Flock.Sha512.hash block) then throw AUDIT_ANSWER
 
 /-- A spec of three parties, with the shape of a memory audit. The statement is the SHA-512 of each block of a store,
 and the prover's input is the store. For each challenge the attester sends the prover a random string, which names a
@@ -193,8 +193,8 @@ def sends : Move → Option (Path × Nat × ByteArray)
   | _ => none
 
 /-- The fresh bytes a move asks the device for. -/
-def draws : Move → Option Nat
-  | .draw n => some n
+def flips : Move → Option Nat
+  | .flip n => some n
   | _ => none
 
 /-- A move waits, with the time by which the awaited message is late. -/
@@ -241,7 +241,7 @@ def echoRun (values coins : ByteArray) : Run := echo.honest () values (Party.giv
 #guard (echoRun v zero).log.size == 2
 #guard sends (build echo () .prover v v #[] {}) == some ([], 0, v)
 #guard waits (build echo () .verifier v () #[] {}) == some none
-#guard draws (build echo () .verifier v () #[entry 0 .prover v] {}) == some 2
+#guard flips (build echo () .verifier v () #[entry 0 .prover v] {}) == some 2
 #guard sends (build echo () .verifier v () #[entry 0 .prover v] { randomness := fun _ => some c }) == some ([], 1, c)
 #guard refusal (echo.verdict () v ((echoRun v c).log.of .verifier) 8) == none
 #guard refusal (echo.verdict () v #[entry 0 .prover v, entry 1 .verifier c, entry 2 .prover (xor v c)] 8) == none
@@ -266,7 +266,7 @@ def auditRun (held : ByteArray) : Run := audit.honest pp digests (Party.given he
 #guard ((auditRun store).log.of .prover).map (·.place) == #[0, 1, 2, 3, 5]
 #guard refusal (audit.verdict pp digests ((auditRun store).log.of .verifier) 8) == none
 #guard !(auditRun altered).bit
-#guard refusals (auditRun altered) == [([], .verifier, AUDIT_BLOCK)]
+#guard refusals (auditRun altered) == [([], .verifier, AUDIT_ANSWER)]
 #guard refusal (audit.verdict pp digests
     #[entry 4 MEMORY (Flock.Sha512.hash store), entry 5 .prover ⟨Array.replicate 8 0⟩] 8) == some AUDIT_RECORD
 
@@ -301,7 +301,7 @@ def threeRun (held : ByteArray) : Run :=
 #guard (sends (build three ((), pp, { times := 3, inner := () }, ()) MEMORY (v, digests, v, ()) .empty #[]
     (counting MEMORY 0))) == some ([1], 0, ⟨#[1, 1]⟩)
 #guard !(threeRun altered).bit
-#guard refusals (threeRun altered) == [([1], .verifier, AUDIT_BLOCK), ([], .verifier, LIST)]
+#guard refusals (threeRun altered) == [([1], .verifier, AUDIT_ANSWER), ([], .verifier, LIST)]
 #guard ((Spec.list []).honest () () (Party.given ()) counting 4).bit
 
 /-- A device for the guards: after `i` messages its fresh bytes are `i`, `i + 1` and so on, and its clock reads `i`. -/
@@ -541,7 +541,7 @@ def asked (lines : List String) : List String :=
     "{\"ask\":\"next\",\"now\":0}",
     "{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"0102\",\"time\":3}}",
     "{\"ask\":\"next\",\"now\":3}"]
-  == ["{\"open\":true}", "{\"move\":\"wait\",\"wake\":null}", "{\"held\":1}", "{\"bytes\":2,\"move\":\"draw\"}"]
+  == ["{\"open\":true}", "{\"move\":\"wait\",\"wake\":null}", "{\"held\":1}", "{\"bytes\":2,\"move\":\"flip\"}"]
 #guard asked ["{\"ask\":\"next\",\"now\":0}", "{\"ask\":\"open\",\"spec\":\"example/none\"}"]
   == ["{\"error\":\"session: none is open\"}", "{\"error\":\"spec: example/none is none here\"}"]
 #guard asked ["{\"ask\":\"open\",\"spec\":\"example/counted\",\"params\":null,\"statement\":0,\"party\":\"verifier\"}",

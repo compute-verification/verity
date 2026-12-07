@@ -79,7 +79,7 @@ def Move.json : Move → Json
         | .ok _ => Json.null)]
   | .abort run place reason =>
     Json.mkObj [("move", "abort"), ("run", Hosted.path run), ("place", place), ("reason", reason)]
-  | .draw bytes => Json.mkObj [("move", "draw"), ("bytes", bytes)]
+  | .flip bytes => Json.mkObj [("move", "flip"), ("bytes", bytes)]
   | .wait wake => Json.mkObj [("move", "wait"), ("wake", (wake.map fun t => (t : Json)).getD .null)]
   | .done bit => Json.mkObj [("move", "done"), ("bit", Hosted.text (bit.map fun b => Flock.hexOf b.bytes))]
 
@@ -168,11 +168,11 @@ def of (specs : List Hosted) (request : Json) : Except String Session :=
         .ok { h, pp, x, p, given, kept := (request.getObjVal? "kept").toOption.getD (Json.mkObj []) }
 
 /-- **The party's next move**: `build` on what the session holds, at its clock's reading (`now`) and with the fresh
-bytes it drew (`randomness`). -/
+bytes its device flipped (`randomness`). -/
 def next (s : Session) (request : Json) : V Move := do
-  let drawn ← Hosted.bytesAt request "randomness"
+  let coins ← Hosted.bytesAt request "randomness"
   let device : Device := {
-    randomness := fun n => drawn.filter (·.size == n)
+    randomness := fun n => coins.filter (·.size == n)
     now := ← Flock.J.nat request "now" "request"
     kept := fun id => (Hosted.bytesAt s.kept id).toOption.join }
   pure (build s.h.spec s.pp s.p s.x s.given s.log device)
