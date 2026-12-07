@@ -1,6 +1,7 @@
 {
  "format": 2,
  "roots": [
+  "Properties.Spec.Game",
   "Properties.Pouw",
   "Properties.Pouw.Check",
   "Properties.Pouw.Commit",
@@ -2297,6 +2298,17 @@
   "Properties.Poub.Subprotocol.HonestLogAccepted": "not an assumption about the world but an unproved fact about code: the compiled check (`poub-protocol`) and the Python verifier both accept the honest one-window log `HonestLog.Case` holds (`test_honest_log.py`), and the kernel doesn't evaluate it, since `Flock.unhex` is quadratic on a list-backed array and `Session.close`'s `receiptSample` fails `decide +kernel` for a cause not yet found; until Lean proves it, the honest witness of `lineHeldAtSubprotocol` takes it."
  },
  "layers": {
+  "Properties.Spec": {
+   "imports": [
+    "CoreProtocol",
+    "Definitions.Core.Game",
+    "Definitions.Model",
+    "Properties.Spec",
+    "Mathlib"
+   ],
+   "except": [],
+   "why": "a spec's order as a game is stated over the spec and its loop as the code builds them (`CoreProtocol`), the one game and its sequencing (`Definitions.Core.Game`), the one interaction and layer (`Definitions.Model`) and Mathlib, never over a proof"
+  },
   "Properties.Pouw": {
    "imports": ["PouwWindow", "PouwVerifier", "PouwCommit"],
    "except": [
