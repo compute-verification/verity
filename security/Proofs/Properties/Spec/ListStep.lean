@@ -279,4 +279,160 @@ theorem entry_move (device : Party → Nat → Device) (S : Spec) (ppS : S.Param
     rfl
   · rfl
 
+/-- Two entries of the list's log the prover against entry `k` cannot tell apart. -/
+abbrev Same (k : Nat) (e e' : Entry) : Prop := e = e' ∨ (Hidden k e ∧ Hidden k e' ∧ e.time = e'.time)
+
+theorem forall₂_size {k : Nat} {l l' : Log} (h : List.Forall₂ (Same k) l.toList l'.toList) : l.size = l'.size := by
+  have := h.length_eq
+  simpa using this
+
+theorem forall₂_of_prover {k : Nat} {l l' : Log} (h : List.Forall₂ (Same k) l.toList l'.toList) :
+    l.of .prover = l'.of .prover := by
+  apply Array.ext'
+  simp only [Log.of, Array.toList_filter]
+  generalize l.toList = a, l'.toList = b at h
+  induction h with
+  | nil => rfl
+  | @cons e e' t t' hr _ ih =>
+    rcases hr with rfl | ⟨⟨_, hs, hp⟩, ⟨_, hs', hp'⟩, _⟩
+    · rw [List.filter_cons, List.filter_cons, ih]
+    · have h1 : (e.sender == .prover || e.receivers.contains .prover) = false := by simp [hs, hp]
+      have h2 : (e'.sender == .prover || e'.receivers.contains .prover) = false := by simp [hs', hp']
+      rw [List.filter_cons, List.filter_cons, h1, h2, ih]
+      rfl
+
+theorem forall₂_inside {k j : Nat} (hj : j ≠ k) {l l' : Log} (h : List.Forall₂ (Same k) l.toList l'.toList) :
+    l.inside j = l'.inside j := by
+  apply Array.ext'
+  simp only [Log.inside, Array.toList_filterMap]
+  generalize l.toList = a, l'.toList = b at h
+  induction h with
+  | nil => rfl
+  | @cons e e' t t' hr _ ih =>
+    rcases hr with rfl | ⟨⟨hk, _, _⟩, ⟨hk', _, _⟩, _⟩
+    · rw [List.filterMap_cons, List.filterMap_cons, ih]
+    · rcases e with ⟨_ | ⟨a, r⟩, _, _, _, _, _⟩ <;> simp at hk
+      rcases e' with ⟨_ | ⟨a', r'⟩, _, _, _, _, _⟩ <;> simp at hk'
+      subst hk hk'
+      have hb : (a' == j) = false := by simpa using Ne.symm hj
+      rw [List.filterMap_cons, List.filterMap_cons]
+      simp only [hb, Bool.false_eq_true, ite_false]
+      exact ih
+
+theorem seenAt_agree (device : Party → Nat → Device) {k : Nat} {uses : String → Prop} {τ σ : State}
+    (h : Agree k uses τ σ) : seenAt device τ = seenAt device σ := by
+  have hk : ∀ id, lookup τ.run.kept .prover id = lookup σ.run.kept .prover id :=
+    fun id => h.kept .prover id (by simp)
+  simp only [seenAt, interaction.holds, forall₂_of_prover h.log, forall₂_size h.log, h.waits, h.coins]
+  congr 1
+  funext id
+  exact hk id
+
+theorem entryMove_agree (device : Party → Nat → Device) {k : Nat} {uses : String → Prop} {τ σ : State}
+    (h : Agree k uses τ σ) (E : (S : Spec) × S.Params × S.Statement) {j : Nat} (hj : j ≠ k)
+    (hE : ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ uses i) (r : Nat → Option ByteArray) :
+    entryMove E j (holdsAt device τ .verifier) (deviceAt device τ .verifier r) =
+      entryMove E j (holdsAt device σ .verifier) (deviceAt device σ .verifier r) := by
+  unfold entryMove
+  split
+  · have hheld : (holdsAt device τ .verifier).inside j = (holdsAt device σ .verifier).inside j := by
+      unfold holdsAt
+      rw [inside_map, inside_map, of_inside, of_inside, forall₂_inside hj h.log, h.arrival]
+    have hd : deviceAt device τ .verifier r = { deviceAt device σ .verifier r with
+        kept := fun id => (lookup τ.run.kept .verifier id).or
+          ((device .verifier (σ.run.log.size + σ.run.waits)).kept id) } := by
+      simp only [deviceAt, forall₂_size h.log, h.waits, lookup]
+    simp only [build]
+    rw [hheld, hd]
+    refine walk_kept _ _ _ _ _ _ _ _ fun i hi => ?_
+    simp only [deviceAt]
+    rw [h.kept .verifier i fun ⟨_, hu⟩ => hE i hi hu]
+    rfl
+  · rfl
+
+section Plan
+
+variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+  (device : Party → Nat → Device) (P : Prover)
+
+theorem verifierMove_agree {uses : String → Prop} {τ σ : State} (h : Agree k uses τ σ)
+    (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ uses i)
+    (r : Nat → Option ByteArray) (mk : Move) :
+    verifierMove specs pp x k device τ r mk = verifierMove specs pp x k device σ r mk := by
+  simp only [verifierMove]
+  congr 2
+  refine List.map_congr_left fun ⟨E, j⟩ hE => ?_
+  by_cases hj : j = k
+  · simp [hj]
+  · simp only [hj, ite_false, entryMove_agree device h E hj (hdisj E j hE hj) r]
+
+theorem below_agree {uses : String → Prop} {τ σ : State} (h : Agree k uses τ σ)
+    (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ uses i) :
+    below specs pp x k device τ = below specs pp x k device σ := by
+  simp only [below]
+  have key : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx.filter (·.2 < k) →
+      entryMove E j (holdsAt device τ .verifier) (deviceAt device τ .verifier fun _ => none) =
+        entryMove E j (holdsAt device σ .verifier) (deviceAt device σ .verifier fun _ => none) := by
+    intro E j hE
+    have hm := List.mem_filter.mp hE
+    have hj : j ≠ k := by simp at hm; omega
+    exact entryMove_agree device h E hj (hdisj E j hm.1 hj) _
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.any_eq_true]
+  constructor
+  · rintro ⟨⟨E, j⟩, hE, hb⟩
+    exact ⟨⟨E, j⟩, hE, by rw [← key E j hE]; exact hb⟩
+  · rintro ⟨⟨E, j⟩, hE, hb⟩
+    exact ⟨⟨E, j⟩, hE, by rw [key E j hE]; exact hb⟩
+
+/-- **What the prover against entry `k` plans depends on what it can tell of the list's state.** -/
+theorem plan_agree {uses : String → Prop} {τ σ : State} (h : Agree k uses τ σ)
+    (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ uses i) :
+    plan specs pp x k device P τ = plan specs pp x k device P σ := by
+  simp only [plan, seenAt_agree device h, h.seen, below_agree specs pp x k device h hdisj,
+    verifierMove_agree specs pp x k device h hdisj]
+
+end Plan
+
+theorem eraseDups_provers (l : List Party) (hl : ∀ p ∈ l, p = .prover) (hne : l ≠ []) : l.eraseDups = [.prover] := by
+  match l, hne with
+  | a :: rest, _ =>
+    have ha := hl a (by simp)
+    subst ha
+    rw [List.eraseDups_cons]
+    have : rest.filter (fun b => !b == Party.prover) = [] := by
+      rw [List.filter_eq_nil_iff]
+      intro b hb
+      simp [hl b (by simp [hb])]
+    rw [this]
+    rfl
+
+theorem list_parties (specs : List Spec) (h2 : ∀ S ∈ specs, ∀ p ∈ S.parties, p = .prover ∨ p = .verifier)
+    (hp : ∃ S ∈ specs, Party.prover ∈ S.parties) :
+    (Spec.list specs).parties = [.verifier, .prover] := by
+  simp only [Spec.list]
+  rw [List.eraseDups_cons]
+  congr 1
+  apply eraseDups_provers
+  · intro p hpm
+    simp only [List.mem_filter, List.mem_flatMap] at hpm
+    obtain ⟨⟨S, hS, hpS⟩, hne⟩ := hpm
+    rcases h2 S hS p hpS with h | h
+    · exact h
+    · subst h; simp at hne
+  · obtain ⟨S, hS, hpS⟩ := hp
+    intro hnil
+    have : Party.prover ∈ (specs.flatMap (·.parties)).filter (fun b => !b == Party.verifier) := by
+      simp only [List.mem_filter, List.mem_flatMap]
+      exact ⟨⟨S, hS, hpS⟩, by decide⟩
+    rw [hnil] at this
+    simp at this
+
+theorem proverOf_turn (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+    (device : Party → Nat → Device) (P : Prover) {uses : String → Prop} {σL σS : State}
+    (h : Rel specs pp x k uses device P σL σS)
+    (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ uses i) :
+    (proverOf specs pp x k device P).turn device σS = turnOf (plan specs pp x k device P σL) := by
+  simp only [Prover.turn, proverOf, plan_agree specs pp x k device P h.replay hdisj]
+
 end Core.Spec.ListSim
