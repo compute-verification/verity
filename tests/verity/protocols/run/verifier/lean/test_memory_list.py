@@ -1,0 +1,74 @@
+"""Onsite's memory accounting as a list on the runtime (`Core.Onsite.memory`, which `onsite spec` hosts): one run each
+of PoUS, PoUB-P2 and the wipe, by their own rounds, among the prover, the memory attester and the verifier. The store is
+the committed 9-block `C*` of PoUB's fixture, set up for PoUS and registered for PoUB-P2 on that setup (`periods`), so
+the root PoUS's parameters name is the root PoUB's registration names, and the list's statement states it once. The
+prover's device gives the store's functions and the wipe's fill, and the attester's one signing key at S1's deployed
+parameters; every other byte is Lean's. One honest run in simulated time is accepted: each subprotocol's own check
+accepts its run on the statement of what it publishes, and PoUS's and PoUB's last rounds hold their cases to the
+statement's store."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import shutil
+from pathlib import Path
+
+import periods
+import pytest
+import reference as R
+import verity_difftest as D
+
+from verity.protocols.accounting.memory.poub.prover import p2_party_prover
+from verity.protocols.accounting.memory.poub.verifier import p2_parties
+from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
+from verity.protocols.accounting.memory.pous.prover import period_prover, wipe_prover
+from verity.protocols.accounting.memory.pous.verifier import period as pous
+from verity.protocols.accounting.memory.pous.verifier import streamed_wipe as sw
+from verity.protocols.accounting.memory.pous.verifier import wipe_period as WP
+from verity.runtime import loop
+from verity.runtime.runner import run
+
+pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
+
+ROOT = Path(__file__).resolve().parents[6]
+ID = "verity/onsite/memory/v1"
+ATTESTER = "memory"
+POUB_TESTS = ROOT / "tests/verity/protocols/accounting/memory/poub/verifier/lean"
+LABELS, READS = 4, 3
+#: ns: each link takes 1 ms in a simulated run, so an answer reaches the attester 2 ms after it asked
+LIMIT_NS = 3_000_000
+
+
+def test_one_honest_run_of_the_three_on_one_store_is_accepted() -> None:
+    T = R.module("p2_party_sessions", POUB_TESTS / "test_p2_party.py")
+    bandwidth = R.module("p2_run_spec", POUB_TESTS / "test_p2_run_spec.py")
+    spec = loop.Hosted.of((str(D.build(ROOT / "verity/protocols/run/verifier/onsite", "onsite")), "spec"), ID)
+    store = periods._committed(T)
+    held, reg, signer = periods._held(store), store.registration, T.signer()
+    held = dataclasses.replace(held, point=dataclasses.replace(held.point, limit_ns=LIMIT_NS))
+    trusted = [signer.public_key.hex()]
+    wipe = sw.WipeParams(LABELS, READS, 1, LIMIT_NS, (("gpu", LABELS * sw.LABEL_BYTES),))
+    params = [
+        {"point": pous.point_json(held.point), "setup": held.published.to_json(), "trusted": trusted, "warmups": 1},
+        {"auditor": p2_parties.SESSION, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
+         "store_root": reg.root.hex(), "trusted": trusted},
+        {"k": READS, "labels": LABELS, "limit_ns": LIMIT_NS, "server": T.NODE.hex(),
+         "tiers": [[t, b] for t, b in wipe.tiers], "trusted": trusted}]
+    outputs = {pous.PROTOCOL: {"profile": pous.profile(held.point), "public": pous.certify(held.point)},
+               p2_parties.ID: bandwidth.statement(reg, p2_parties.SESSION),
+               WP.PROTOCOL: {"profile": WP.profile(wipe, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(wipe)}}
+    statement = {"outputs": outputs, "values": {"store": reg.root.hex()}}
+    config = {"protocol": spec.id, "params": {"params": params, "statement": statement},
+              "party": [{"name": p, "machine": "local"} for p in spec.parties]}
+    prover = {**period_prover.programs(held), **p2_party_prover.programs(T.Prover(store, T.Clock())),
+              **wipe_prover.programs(wipe)}
+    r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)},
+            seed=b"onsite's memory list", authenticate=False,
+            capabilities={"prover": {"programs": prover, "given": json.dumps([""] * len(params)).encode()},
+                          ATTESTER: {"programs": mc.programs(signer)}})
+    assert spec.parties == ("verifier", "prover", ATTESTER)
+    assert r.status == "completed", r.outcomes
+    assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
+    bits = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record"]
+    assert sorted((b["run"], b["bit"]) for b in bits) == [([], True), ([0], True), ([1], True), ([2], True)]

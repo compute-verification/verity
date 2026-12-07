@@ -36,8 +36,9 @@ of the list: each subprotocol's commitment is the first message of its own run. 
 `Core.Onsite.list` and `Core.Onsite.countedList` are the three, read off the `tied`, ties and components the protocols
 read, and `remote-v1 spec`, `onsite spec` and `onsite-counted spec` host them (`ids`, `serve`). In onsite's list PoUS,
 PoUB and the wipe are their own rounds, with the memory attester a party (`Core.Onsite.entries`); every other entry of
-the three is a check. A list holds one run of each subprotocol: no registration read once at its head, and no loop
-over a monitoring period's epochs.
+the three is a check. `onsite spec` also hosts those three entries alone, as a list on one statement that states the
+store once (`Core.Onsite.memory`, `verity/onsite/memory/v1`). A list holds one run of each subprotocol: no
+registration read once at its head, and no loop over a monitoring period's epochs.
 
 These are the only composites a verifier runs. `product IDS id | check | serve` (`verity/protocols/run/verifier/onsite/CoreComposites.lean`,
 `Core.Composites.ofIds`), which `verity run`'s verifier runs over a configuration's subprotocols, is each composite's
