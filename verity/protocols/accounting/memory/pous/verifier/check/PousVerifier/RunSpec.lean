@@ -80,6 +80,8 @@ def INDEX : Nat := 8
 for each coin, and its record's salt. -/
 def drawBytes (k : Nat) : Nat := SOURCE + HM96.keyBytes + k * HM96.saltBytes + RECORD_SALT_BYTES
 
+def sessionOf (held : Held) : ByteArray := (held.bytes SESSION_AT).extract 0 SESSION_ID
+
 structure Drawn where
   source : ByteArray
   key : ByteArray
@@ -107,7 +109,7 @@ structure Phase where
 /-- The attester's challenge phase: the session id and the setup's root are the verifier's, the coins its own draw. -/
 def phase (pp : Params) (held : Held) : V Phase := do
   let named := held.bytes SESSION_AT
-  let session := named.extract 0 SESSION_ID
+  let session := sessionOf held
   let drawn := Drawn.of pp.point.k (held.bytes DRAW_AT)
   let q := pp.point.params
   let tree ← CoinTree.draw drawn.source session q.blocks pp.point.k drawn.key drawn.salts
@@ -116,11 +118,20 @@ def phase (pp : Params) (held : Held) : V Phase := do
       named.extract SESSION_ID named.size⟩
     tree, recordSalt := drawn.recordSalt }
 
-/-- The block the attester names in timed round `j`. -/
-def index (pp : Params) (j : Nat) (held : Held) : V Nat := do
-  let drawn := Drawn.of pp.point.k (held.bytes DRAW_AT)
-  let session := (held.bytes SESSION_AT).extract 0 SESSION_ID
-  pure (← sampleIndices drawn.source session pp.point.params.blocks pp.point.k)[j]!
+/-- The attester's draw, which it sends no one: its fresh bytes, and after them the index of each timed round, which
+it derives from them once. -/
+def draw (pp : Params) : Message Unit :=
+  { sender := ATTESTER, receivers := [], size := drawBytes pp.point.k + pp.point.k * INDEX
+    randomness := drawBytes pp.point.k
+    compute := fun view => do
+      let drawn := Drawn.of pp.point.k view.randomness
+      let indices ← sampleIndices drawn.source (sessionOf view.held) pp.point.params.blocks pp.point.k
+      pure (indices.foldl (fun bytes i => bytes ++ Flock.be64 i.toUInt64) view.randomness) }
+
+/-- The block the attester names in timed round `j`, as it sends it. -/
+def index (pp : Params) (j : Nat) (held : Held) : ByteArray :=
+  let first := drawBytes pp.point.k + j * INDEX
+  (held.bytes DRAW_AT).extract first (first + INDEX)
 
 /-- The party's timestamp of entry `i`. -/
 def stamp (held : Held) (i : Nat) : Nat := (held[i]?.join.map (·.time)).getD 0
@@ -169,7 +180,7 @@ def check (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit :=
   let pub ← RunProtocol.decodeCommitment (held.bytes SETUP_AT)
   if pub.commitment != held.bytes W_AT then throw COMMITTED
   if pub.salt != held.bytes SALT_AT then throw SALTED
-  let session := (held.bytes SESSION_AT).extract 0 SESSION_ID
+  let session := sessionOf held
   let params ← text (RunProtocol.Params.toJson ⟨pp.point, session, pp.trusted⟩)
   Core.Protocol.accepted (P.answer params (held.bytes SETUP_AT) (held.bytes (recordAt pp + 2))) x
 
@@ -180,15 +191,15 @@ def fromAttester (compute : Held → V ByteArray) : Message Unit :=
 
 /-- One exchange: the attester names a block, and the prover's device answers with it, by `deadline` on the
 attester's clock after it sent the index. -/
-def exchange (pp : Params) (index : Held → V Nat) (deadline : Option Nat) (next : Order Unit) : Order Unit :=
-  .round { sender := ATTESTER, receivers := [.prover], size := INDEX,
-           compute := fun view => do pure (Flock.be64 (← index view.held).toUInt64) } fun _ =>
+def exchange (pp : Params) (index : Held → ByteArray) (deadline : Option Nat) (next : Order Unit) : Order Unit :=
+  .round { sender := ATTESTER, receivers := [.prover], size := INDEX
+           compute := fun view => pure (index view.held) } fun _ =>
   .round { sender := .prover, receivers := [ATTESTER], size := pp.point.params.blockBytes, deadline,
            program := some BLOCK, compute := fun view => pure (view.held.bytes (view.held.size - 1)) } fun _ =>
   next
 
-def exchanges (pp : Params) (count : Nat) (index : Nat → Held → V Nat) (deadline : Option Nat) (next : Order Unit) :
-    Order Unit :=
+def exchanges (pp : Params) (count : Nat) (index : Nat → Held → ByteArray) (deadline : Option Nat)
+    (next : Order Unit) : Order Unit :=
   (List.range count).foldr (fun i rest => exchange pp (index i) deadline rest) next
 
 /-- **PoUS's order.** The prover sends its commitment to `W`. The verifier draws the setup's salt. The prover sends
@@ -207,9 +218,9 @@ def order (P : Core.Protocol) (pp : Params) (x : Json) : Order Unit :=
            randomness := SESSION_ID,
            compute := fun view => do
              pure (view.randomness ++ (← RunProtocol.decodeCommitment (view.held.bytes SETUP_AT)).root) } fun _ =>
-  .round (.random ATTESTER [] (drawBytes pp.point.k)) fun _ =>
+  .round (draw pp) fun _ =>
   .round (fromAttester fun held => do text (← phase pp held).commitment.toJson) fun _ =>
-  exchanges pp pp.warmups (fun _ _ => pure 0) none <|
+  exchanges pp pp.warmups (fun _ _ => Flock.be64 0) none <|
   exchanges pp pp.point.k (index pp) (some pp.point.limitNs) <|
   .round (fromAttester (record pp)) fun _ =>
   .round { fromAttester (signed pp) with program := some SIGN } fun _ =>
@@ -240,17 +251,23 @@ private def TOY : Params := ⟨⟨⟨64, 3, 4, 1⟩, 3, 1000⟩, #[], 1⟩
 
 private def bytesOf (n : Nat) (b : UInt8) : ByteArray := ⟨Array.replicate n b⟩
 
-private def attesterHeld (draw : ByteArray) : Held :=
-  #[none, none, none, some ⟨bytesOf SESSION_ID 5 ++ bytesOf Merkle.DIGEST 6, 0⟩, some ⟨draw, 0⟩]
+private def NAMED : Held := #[none, none, none, some ⟨bytesOf SESSION_ID 5 ++ bytesOf Merkle.DIGEST 6, 0⟩]
 
-private def opens (draw : ByteArray) : Bool :=
-  match phase TOY (attesterHeld draw) with
-  | .ok ph => (List.range TOY.point.k).all fun j => verifyCoin ph.commitment (ph.tree.opening j)
+/-- What the attester holds after its draw of the fresh bytes `fresh`. -/
+private def attesterHeld (fresh : ByteArray) : V Held := do
+  pure (NAMED.push (some ⟨← (draw TOY).compute ⟨ByteArray.empty, NAMED, fresh, 0, none⟩, 0⟩))
+
+/-- Each coin opens under the attester's commitment, and the index it names in each timed round is that coin's. -/
+private def opens (fresh : ByteArray) : Bool :=
+  match (do
+    let held ← attesterHeld fresh
+    pure (held, ← phase TOY held) : V (Held × Phase)) with
+  | .ok (held, ph) => (List.range TOY.point.k).all fun j =>
+      verifyCoin ph.commitment (ph.tree.opening j) && index TOY j held == Flock.be64 ph.tree.indices[j]!.toUInt64
   | .error _ => false
 
 #guard opens (bytesOf (drawBytes TOY.point.k) 0xff)
 #guard opens (bytesOf (drawBytes TOY.point.k) 0x01)
-#guard (index TOY 0 (attesterHeld (bytesOf (drawBytes TOY.point.k) 9))).toOption.all (· < TOY.point.params.blocks)
 
 private def verifierHeld (w salt : ByteArray) (pub : SetupProtocol.Public) : Held :=
   #[some ⟨w, 0⟩, some ⟨salt, 0⟩, some ⟨(Flock.canon pub.toJson).toOption.getD "" |>.toUTF8, 0⟩]
