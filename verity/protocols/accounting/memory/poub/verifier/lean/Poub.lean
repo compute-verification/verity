@@ -35,7 +35,8 @@ to (`audit.py` and what it calls, by `tests/`):
 The modules the executables are built on are not imported here, and each is a root of the Lean check of its own
 (`roots` in `lean-audit.json`): `Poub.Difftest` (`poub-difftest`), `Poub.Verifier`
 (`poub-verifier`), `Poub.Protocol` (`poub-protocol`) and `Poub.P2Protocol`
-(`poub-p2-protocol`), with the bytes of P2's close and their lemmas (`Poub.P2Close`).
+(`poub-p2-protocol`), with the bytes of P2's close and their lemmas (`Poub.P2Close`), and `Poub.P2RunSpec`, the
+P2 session's run as a spec, which `poub-p2-protocol spec` hosts.
 -/
 
 @[expose] public section

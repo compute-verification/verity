@@ -1,0 +1,390 @@
+/-
+PoUB-P2's run as a spec: the memory attester runs the bandwidth session over PoUS's store window by window and signs
+its log, the prover relays the case, and the verifier's last round is the session's check (`P2Protocol`) at the run's
+id.
+-/
+module
+
+public import Poub.P2Protocol
+meta import Poub.P2Protocol
+
+@[expose] public section
+
+namespace Poub.P2RunSpec
+
+open Lean (Json ToJson toJson)
+open Flock
+open Core (Party Held Message Order Spec Hosted)
+
+/-- The memory attester. -/
+def ATTESTER : Party := .attester "memory"
+
+/-! The device's functions the spec names. The prover's: `RUN` is handed the hold line and a run line and gives the
+root line of that pass; `OPEN` is handed an open line and gives the openings line of the samples it names. The
+attester's: `SIGN` gives its signature of the run's id and the close record it is handed after it, as
+`{"public_key", "scheme", "signature"}`. -/
+
+def RUN : String := "run"
+
+def OPEN : String := "open"
+
+def SIGN : String := "sign"
+
+structure Params where
+  notBeforeNs : Nat
+  /-- The root of `C*` PoUS's setup published. -/
+  storeRoot : ByteArray
+  /-- The memory attesters' keys the check accepts a close under. -/
+  trusted : Array ByteArray
+  /-- The registration file with its plan, canonical JSON: the session's commitment. -/
+  registration : ByteArray
+  /-- The session's parameters, which the attester holds the request to. -/
+  auditor : P2Session.Auditor
+
+def hexAt (j : Json) (k : String) : V ByteArray := do unhex (← J.str j k "params")
+
+def decodeParams (j : Json) : V Params := do
+  pure { notBeforeNs := ← J.nat j "not_before_ns" "params", storeRoot := ← hexAt j "store_root"
+         trusted := ← (← J.arr j "trusted" "params").mapM fun k => do unhex (← J.asStr k "params.trusted")
+         registration := (← canon (← J.get j "registration" "params")).toUTF8
+         auditor := ← P2Session.Auditor.ofJson (← J.get j "auditor" "params") }
+
+/-- What a place of the order holds. Window `t`'s first run starts it and its boundary follows its last root; window
+`t`'s samples are opened after window `t + 1`'s first root, the last window's after its deadline. -/
+inductive Kind where
+  | id
+  | coins
+  | hold
+  | run (t i : Nat)
+  | root (t i : Nat)
+  | boundary (t : Nat)
+  | opening (t : Nat)
+  | openings (t : Nat)
+  | record
+  | signature
+  | evidence
+  deriving BEq, Inhabited, Repr
+
+def layout (a : P2Session.Auditor) : Array Kind := Id.run do
+  let mut out : Array Kind := #[.id, .coins, .hold]
+  for t in [0:a.windows] do
+    for i in [0:a.passes] do
+      out := (out.push (.run t i)).push (.root t i)
+      if i == 0 && t > 0 then out := (out.push (.opening (t - 1))).push (.openings (t - 1))
+    out := out.push (.boundary t)
+  out := (out.push (.opening (a.windows - 1))).push (.openings (a.windows - 1))
+  out ++ #[.record, .signature, .evidence]
+
+def placeOf (a : P2Session.Auditor) (k : Kind) : Nat := ((layout a).findIdx? (· == k)).getD 0
+
+def ID_AT : Nat := 0
+
+def COINS_AT : Nat := 1
+
+def HOLD_AT : Nat := 2
+
+def RUN_ID : Nat := 32
+
+/-- The attester's coins: one secret, from which each challenge and each sample's coins are derived. -/
+def SECRET : Nat := 64
+
+/-- The most bytes a root's line may be. -/
+def ROOT_LINE : Nat := 256
+
+/-! The attester's coins, as `p2_parties.Challenger` takes them from its secret (`coins.local` on `period._Stream`):
+the stream is SHA-512 in counter mode over its base, and the challenger draws each coin's 64 bytes and its 192-byte
+salt from it in turn, the W challenges first and then each window's sample of `Session.sampleCoins` coins. -/
+
+def STREAM_DOMAIN : ByteArray := "verity/remote-bandwidth-period/challenger/v1".toUTF8.push 0
+
+def WINDOW_DOMAIN : ByteArray := "verity/remote-bandwidth/window/v1".toUTF8.push 0
+
+/-- The stream's blocks each coin's draw takes: its 64 bytes and its salt's 192. -/
+def DRAW_BLOCKS : Nat := 4
+
+def streamBase (node secret : ByteArray) : ByteArray := sha512 (STREAM_DOMAIN ++ node ++ secret)
+
+/-- The challenger's coin at position `p` of its layout, whole. -/
+def coinAt (base : ByteArray) (p : Nat) : ByteArray := sha512 (base ++ Flock.be64 (DRAW_BLOCKS * p).toUInt64)
+
+def challenge (base : ByteArray) (t : Nat) : ByteArray := coinAt base t
+
+/-- Window `t`'s sample's coins, whole, in order. -/
+def sample (a : P2Session.Auditor) (base : ByteArray) (t : Nat) : ByteArray :=
+  let m := Session.sampleCoins a.samples 1
+  (List.range m).foldl (fun out j => out ++ coinAt base (a.windows + t * m + j)) .empty
+
+/-- R, the root chal_0 is released after (`coins.window_root` at the session's index 0). -/
+def windowRoot (digest : ByteArray) : ByteArray := sha512 (WINDOW_DOMAIN ++ digest ++ Flock.be64 0)
+
+def text (j : Json) : V ByteArray := do pure (← canon j).toUTF8
+
+def line (key : String) (v : Json) : ByteArray := ((Json.mkObj [(key, v)]).compress ++ "\n").toUTF8
+
+/-- The prover's request: the registration's node and the auditor's session. -/
+def requestJ (a : P2Session.Auditor) (h : P2Session.Held) : Json :=
+  Json.mkObj (("node", .str (hexOf h.reg.node)) :: P2Session.SESSION_KEYS.map fun (k, f) => (k, toJson (f a)))
+
+def eventJ (kind : String) (now : Nat) (t : Option Nat) (coin : Option ByteArray) : Json :=
+  Json.mkObj [("coin", (coin.map fun c => Json.str (hexOf c)).getD .null), ("op", "p2_event"),
+    ("event", Json.mkObj ([("kind", Json.str kind), ("now", toJson now)] ++ (t.map fun t => [("t", toJson t)]).getD []))]
+
+/-- The log the attester keeps and signs, from what it holds: each entry `P2Protocol` replays, its clock's readings
+its own timestamps (a window's start or boundary when it sent the message, a root when it received it), and its coins
+those its secret gives. -/
+def entries (a : P2Session.Auditor) (h : P2Session.Held) (held : Held) : Array Json := Id.run do
+  let base := streamBase h.reg.node (held.bytes COINS_AT)
+  let kinds := layout a
+  let mut out := #[]
+  for k in [0:held.size] do
+    if let some e := held[k]?.join then
+      match kinds[k]? with
+      | some (.run 0 0) => out := out.push (eventJ "start" e.time none (some (challenge base 0)))
+      | some (.root t i) =>
+        out := out.push (Json.mkObj [("i", toJson i), ("line", .str (hexOf e.bytes)), ("now", toJson e.time),
+          ("op", "p2_root"), ("t", toJson t)])
+      | some (.boundary t) =>
+        out := out.push (eventJ "boundary" e.time none
+          (if t + 1 < a.windows then some (challenge base (t + 1)) else none))
+      | some (.opening t) => out := out.push (eventJ "close" e.time (some t) (some (sample a base t)))
+      | some (.openings t) =>
+        out := out.push (Json.mkObj [("line", .str (hexOf e.bytes)), ("op", "p2_openings"), ("t", toJson t)])
+      | _ => pure ()
+  out
+
+def REJECTED : String := "poub-p2: the attester's session rejected the run"
+
+def REFUSED : String := "poub-p2: the attester's session refused an event"
+
+def rejected (f : Session.Failed) : String :=
+  s!"{REJECTED}: {f.failure.name} at window {f.window}{(f.at?.map fun (i, q) => s!", draw [{i}, {q}]").getD ""}"
+
+/-- One entry of the log through the session, as the verifier's process answers it (`P2Protocol.step`): refused by
+name where the process refuses it, the session after it otherwise. -/
+def advance (h : P2Session.Held) (s : Session.State) : P2Protocol.Op → V Session.State
+  | .event e coin => do
+    let read := match e with
+      | .close .. => id
+      | _ => (·.extract 0 Codec.COIN_BYTES)
+    match ← Verifier.eventOn 2 1 s e (coin.map read) with
+    | (.refused why, _) => throw s!"{REFUSED}: {why}"
+    | (_, s) => pure s
+  | .root t i now l =>
+    match P2Session.receive h s t i l now with
+    | (.refused why, _) => throw s!"{REFUSED}: {why}"
+    | (_, s) => pure s
+  | .openings t l =>
+    match P2Session.verify P2Protocol.CHUNK h s t l with
+    | (.refused why, _) => throw s!"{REFUSED}: {why}"
+    | (_, s) => pure s
+  | .fail => pure (P2Session.fail s).2
+
+/-- The session as the attester holds it: its store (`P2Session.heldOf`), the request held to the auditor's session,
+and its log replayed (`advance`); `REJECTED`, naming the failure, once the session rejected. -/
+structure Running where
+  held : P2Session.Held
+  state : Session.State
+  log : Array Json
+  base : ByteArray
+
+def session (pp : Params) (held : Held) : V Running := do
+  let h ← P2Session.heldOf pp.registration
+  let params ← P2Session.requestOf h pp.auditor (requestJ pp.auditor h)
+  let log := entries pp.auditor h held
+  let s ← (← log.mapM P2Protocol.lineOf).foldlM (fun s l => advance h s l.op)
+    (P2Session.init h params (Array.replicate (2 * params.windows) .empty) pp.notBeforeNs)
+  if let some f := s.failed then throw (rejected f)
+  pure ⟨h, s, log, streamBase h.reg.node (held.bytes COINS_AT)⟩
+
+/-- Event `e` at the attester's clock, with its coin as the process reads it, through the session `r`. -/
+def stepped (r : Running) (e : Session.Event) (coin : Option ByteArray) : V Session.Result := do
+  let (res, s) ← Verifier.eventOn 2 1 r.state e coin
+  if let .refused why := res then throw s!"{REFUSED}: {why}"
+  if let some f := s.failed then throw (rejected f)
+  pure res
+
+def lastRoot (s : Session.State) : ByteArray := (s.windows.toList.reverse.findSome? (·.roots.back?)).getD .empty
+
+/-- The hold: the registration with its plan, sent once the request is held to the auditor's session. -/
+def hold (pp : Params) (held : Held) : V ByteArray := do
+  let _ ← session pp held
+  pure (line "hold" (Json.mkObj [("registration", ← Core.canonicalJson pp.registration)]))
+
+/-- Pass `i` of window `t`: its challenge as the prover is sent it (`coins.Released`: chal_t, after the last root
+before it left, R for chal_0) and the root the pass reads after. Window 0's first run is the session's start, refused
+before the clock floor. -/
+def run (pp : Params) (t i : Nat) (held : Held) (now : Nat) : V ByteArray := do
+  let r ← session pp held
+  if t == 0 && i == 0 then
+    let _ ← stepped r (.start now) (some ((challenge r.base 0).extract 0 Codec.COIN_BYTES))
+  let previous := if t == 0 && i == 0 then r.held.reg.digest else lastRoot r.state
+  let after := if t == 0 then windowRoot r.held.reg.digest
+    else (r.state.windows[t - 1]?.bind (·.roots.back?)).getD .empty
+  let released := Json.mkObj [("after", .str (hexOf after)), ("coin", .str (hexOf (challenge r.base t))),
+    ("epoch", toJson (0 : Nat)), ("index", toJson t), ("label", "poub/challenge")]
+  pure (line "run" (Json.mkObj [("challenge", released), ("i", toJson i), ("previous", .str (hexOf previous)),
+    ("t", toJson t)]))
+
+/-- Window `t`'s boundary, refused before the window's stated length after its challenge left. -/
+def boundary (pp : Params) (t : Nat) (held : Held) (now : Nat) : V ByteArray := do
+  let r ← session pp held
+  let next := if t + 1 < pp.auditor.windows then some ((challenge r.base (t + 1)).extract 0 Codec.COIN_BYTES) else none
+  let _ ← stepped r (.boundary now) next
+  pure .empty
+
+/-- Window `t`'s samples, once its roots are final, drawn on its sample's coins: `{"open": {"draws", "t"}}`. -/
+def opening (pp : Params) (t : Nat) (held : Held) (now : Nat) : V ByteArray := do
+  let r ← session pp held
+  match ← stepped r (.close t now) (some (sample pp.auditor r.base t)) with
+  | .sampled draws =>
+    pure (line "open" (Json.mkObj [("draws", .arr (draws.map fun (i, p) => .arr #[toJson i, toJson p])),
+      ("t", toJson t)]))
+  | _ => throw s!"{REFUSED}: window {t}'s close drew no samples"
+
+def COMPLETE : String := "poub-p2: the attester's session has a window not yet verified"
+
+/-- Whether every window of the session is verified, refused by name where one is not. -/
+def complete (s : Session.State) : V Unit := if s.outcome == some "accepted" then pure () else throw COMPLETE
+
+/-- The attester's record: its log, once every window is verified. -/
+def record (pp : Params) (held : Held) : V ByteArray := do
+  let r ← session pp held
+  complete r.state
+  text (.arr r.log)
+
+/-- The case's head (`P2Protocol.headOf`) at the params' clock floor. -/
+def headOf (pp : Params) : V ByteArray := do
+  pure (P2Protocol.headOf ⟨pp.notBeforeNs, .null, .empty, pp.storeRoot, pp.trusted⟩
+    (← P2Protocol.decodeCommitment pp.registration))
+
+/-- The close's chain and its count of lines over a log. -/
+def chained (pp : Params) (log : Array Json) : V (ByteArray × Nat) := do
+  let lines ← log.mapM P2Protocol.lineOf
+  pure (P2Close.chainOf (#[← headOf pp] ++ lines.map (·.bytes)), lines.size)
+
+/-- What the attester's device signs: the run's id, then the close record of its log (`P2Close.closeRecord`). -/
+def signed (pp : Params) (held : Held) : V ByteArray := do
+  let r ← session pp held
+  let (chain, n) ← chained pp r.log
+  pure (held.bytes ID_AT ++ P2Close.closeRecord n chain)
+
+/-- The evidence as the prover relays it, from the attester's record and signature it holds: `{"close", "log"}`, as
+the check reads it (`P2Protocol.decodeEvidence`). -/
+def relayed (pp : Params) (recordAt : Nat) (held : Held) : V ByteArray := do
+  let log ← J.asArr (← Core.canonicalJson (held.bytes recordAt)) "record"
+  let s ← Core.canonicalJson (held.bytes (recordAt + 1))
+  let (chain, n) ← chained pp log
+  text (Json.mkObj [("close", Json.mkObj [("chain", .str (hexOf chain)), ("lines", toJson n),
+      ("public_key", ← J.get s "public_key" "signature"), ("signature", ← J.get s "signature" "signature")]),
+    ("log", .arr log)])
+
+/-- The check's params (`P2Protocol.decodeParams`): the verifier's, with the request the auditor's session gives and
+the run's id. -/
+def checkParams (pp : Params) (id : ByteArray) : V ByteArray := do
+  let h ← P2Session.heldOf pp.registration
+  text (Json.mkObj [("not_before_ns", toJson pp.notBeforeNs), ("request", requestJ pp.auditor h),
+    ("session", .str (hexOf id)), ("store_root", .str (hexOf pp.storeRoot)),
+    ("trusted", .arr (pp.trusted.map fun k => .str (hexOf k)))])
+
+/-- **The last round.** `P`'s check accepts the evidence the prover relays, at the verifier's params and the run's
+id, and publishes the statement `x`. -/
+def check (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit := do
+  let evidence := held.bytes (placeOf pp.auditor .evidence)
+  Core.Protocol.accepted (P.answer (← checkParams pp (held.bytes ID_AT)) pp.registration evidence) x
+
+/-- A message of the attester's to the prover. -/
+def fromAttester (compute : Held → Nat → V ByteArray) : Message Unit :=
+  { sender := ATTESTER, receivers := [.prover], size := Core.Protocol.MOST, exact := false,
+    compute := fun view => compute view.held view.now }
+
+def message (pp : Params) : Kind → Message Unit
+  | .id => .random .verifier [ATTESTER, .prover] RUN_ID
+  | .coins => .random ATTESTER [] SECRET
+  | .hold => fromAttester fun held _ => hold pp held
+  | .run t i => fromAttester (run pp t i)
+  | .root t i =>
+    { sender := .prover, receivers := [ATTESTER], size := ROOT_LINE, exact := false,
+      deadline := some (pp.auditor.windowNs + pp.auditor.deadlineNs), since := some (placeOf pp.auditor (.run t 0)),
+      program := some RUN,
+      compute := fun view => pure (view.held.bytes HOLD_AT ++ view.held.bytes (placeOf pp.auditor (.run t i))) }
+  | .boundary t =>
+    { sender := ATTESTER, receivers := [], size := 0, earliest := some pp.auditor.windowNs,
+      since := some (placeOf pp.auditor (.run t 0)), compute := fun view => boundary pp t view.held view.now }
+  | .opening t =>
+    let last := t + 1 == pp.auditor.windows
+    { fromAttester (opening pp t) with
+      earliest := if last then some pp.auditor.deadlineNs else none
+      since := if last then some (placeOf pp.auditor (.boundary t)) else none }
+  | .openings t =>
+    { sender := .prover, receivers := [ATTESTER], size := Core.Protocol.MOST, exact := false, program := some OPEN,
+      compute := fun view => pure (view.held.bytes (placeOf pp.auditor (.opening t))) }
+  | .record => fromAttester fun held _ => record pp held
+  | .signature => { fromAttester fun held _ => signed pp held with program := some SIGN }
+  | .evidence =>
+    { sender := .prover, receivers := [.verifier], size := Core.Protocol.MOST, exact := false,
+      compute := fun view => relayed pp (placeOf pp.auditor .record) view.held }
+
+/-- **PoUB-P2's order.** The verifier flips the run's id and sends it to the attester and the prover. The attester
+flips its secret, which it sends no one, and sends the prover the registration. In each window, for each pass, the
+attester sends the pass's challenge and the prover's device answers with its root, by the window's length and its
+allowance after the window's first run, on the attester's clock; the attester's boundary leaves no sooner than the
+window's length after that run; after the next window's first root, or the last window's deadline, the attester
+sends the window's samples and the prover's device opens them. The attester sends its log and its signature of the
+close, the prover relays the case's evidence to the verifier, and the verifier's bit is `check`. -/
+def order (P : Core.Protocol) (pp : Params) (x : Json) : Order Unit :=
+  (layout pp.auditor).foldr (fun k rest => .round (message pp k) fun _ => rest) (.last fun view => check P pp x view.held)
+
+/-- **PoUB-P2's run as a spec**, under `P`'s id: the statement is what `P`'s check publishes (`Core.Protocol.outputs`),
+and the prover is given nothing, since each of its messages is its device's function or the relayed case. -/
+def spec (P : Core.Protocol) : Spec where
+  id := P.id
+  Params := Params
+  Statement := Json
+  Input := Unit
+  parties := [.prover, ATTESTER, .verifier]
+  order := order P
+
+def hosted (P : Core.Protocol) : Hosted where
+  spec := spec P
+  params := decodeParams
+  statement j := pure j
+  input _ := pure ()
+
+/-! The order at the auditor's `SESSION`: three rounds before the first run, each window's passes, boundary and
+openings, and the case's three rounds. The coins are the Python challenger's on the same secret (`p2_parties.Challenger`
+over `period._Stream`), at two windows and four samples a window, three coins a sample. -/
+
+#guard (layout P2Session.SESSION).size == 3 + 6 * (2 * 4 + 1) + 5 * 2 + 2 + 3
+#guard placeOf P2Session.SESSION (.boundary 0) == 3 + 2 * 4
+#guard placeOf P2Session.SESSION (.opening 0) == placeOf P2Session.SESSION (.root 1 0) + 1
+#guard (layout P2Session.SESSION)[placeOf P2Session.SESSION .evidence + 1]? == none
+
+def TWO : P2Session.Auditor := { P2Session.SESSION with windows := 2, samples := 4 }
+def BASE : ByteArray :=
+  streamBase "p2-node-under-test".toUTF8 ⟨Array.replicate 64 7⟩
+
+#guard Session.sampleCoins TWO.samples 1 == 3
+#guard hexOf (challenge BASE 0) == "abd677e7e93af063a7b997fb2b9a524aaf7bd1cdd803d4fcbe76a5dca20447455ce8bdd827bb0471fe2fa5651f3d953c5c33f8ec0841b1d63a3048d752f5a51b"
+#guard hexOf (challenge BASE 1) == "f7e3c7ea23da3b0afe6e0a540d6a911e929829f11a606051765fb1272824a1f3dd234f0ba9190c3a84c232aab5bda0b861547123766ab3454c61128ae52df89d"
+#guard (sample TWO BASE 1).size == 192
+#guard hexOf ((sample TWO BASE 1).extract 0 16) == "48d1037879fe562d0f9c2a5c248a3eed"
+#guard hexOf ((sample TWO BASE 1).extract 176 192) == "826dc5195e735940b10e87d7e024eb77"
+#guard hexOf (windowRoot (sha512 "reg".toUTF8)) == "611f4936f04388d71734ec48847fe86b3d529990a8cafcfd2a84207cb8e6e6d03a3b064aa2bcbff704c1e4fbad8293d848ad5ce95223446bd19042d246f4a140"
+
+/-! A session refuses what comes out of its turn, and its record waits on every window: a window's openings before
+any window is open to draw, on a store of one unit, and that session's record. -/
+
+def ONE : P2Session.Held := ⟨⟨"node".toUTF8, 4, 1, .empty, .empty, .empty, 16⟩, Plan.whole 1⟩
+
+def FRESH : Session.State := P2Session.init ONE P2Session.SESSION.params (Array.replicate 12 .empty) 0
+
+def refusal : V Session.State → Option String
+  | .error why => some why
+  | .ok _ => none
+
+#guard refusal (advance ONE FRESH (.openings 0 "{\"openings\":[]}\n".toUTF8)) ==
+  some s!"{REFUSED}: the window has no draws awaiting openings"
+#guard refusal (do complete FRESH; pure FRESH) == some COMPLETE
+#guard rejected ⟨0, .receipt, some (3, 1)⟩ == s!"{REJECTED}: receipt at window 0, draw [3, 1]"
+
+end Poub.P2RunSpec
