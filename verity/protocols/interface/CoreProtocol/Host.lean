@@ -68,10 +68,10 @@ def Entry.json (e : Entry) : Json :=
     ("time", e.time)]
 
 def Move.json : Move → Json
-  | .send run place receivers bytes program kept =>
+  | .send run place receivers bytes spec program kept =>
     Json.mkObj [("move", "send"), ("run", Hosted.path run), ("place", place),
       ("receivers", .arr (receivers.toArray.map fun r => (r.name : Json))), ("bytes", Flock.hexOf bytes),
-      ("program", Hosted.text program), ("kept", Hosted.text kept)]
+      ("spec", spec), ("program", Hosted.text program), ("kept", kept)]
   | .output run place result =>
     Json.mkObj [("move", "output"), ("run", Hosted.path run), ("place", place), ("bit", result.isOk),
       ("reason", match result with

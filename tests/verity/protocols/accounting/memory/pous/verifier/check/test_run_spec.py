@@ -48,7 +48,8 @@ def one_run(limit_ns: int):
     programs, evidence = period_prover.programs(held), []
     prover = {**programs, "evidence": lambda session: evidence.append(programs["evidence"](session)) or evidence[-1]}
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"pous run spec",
-            authenticate=False, capabilities={"prover": {"programs": prover}, ATTESTER: {"programs": mc.programs(signer)}})
+            authenticate=False, capabilities={"prover": {"programs": {spec.id: prover}},
+                                              ATTESTER: {"programs": {spec.id: mc.programs(signer)}}})
     return r, spec, evidence
 
 

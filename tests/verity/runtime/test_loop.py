@@ -102,6 +102,15 @@ def test_a_message_past_its_deadline_is_the_receivers_abort():
     assert r.outcomes["verifier"]["refused"] is not None
 
 
+def test_a_device_has_its_functions_under_the_spec_s_id():
+    """A function of the name the spec gives, which the device has under another spec's id, is not the spec's."""
+    spec = L.spec(L.SIGNED)
+    r = run(L.config(L.SIGNED), spec.parties, "simulated", None, protocols={L.SIGNED: loop.protocol(spec)}, seed=SEED,
+            authenticate=False, capabilities={L.MEMORY: {"programs": {"example/other": {"sign": L.sign}}}})
+    assert r.outcomes[L.MEMORY] == {"outcome": {"spec": L.SIGNED, "program": "sign"}, "refused": "no-program"}
+    assert r.outcomes["verifier"]["refused"] is not None
+
+
 def reading(ns: int) -> Received:
     return Received("clock", Message("ClockReading", {"ns": ns}))
 
@@ -197,10 +206,11 @@ def test_a_live_check_s_coins_are_the_verifier_s_flipped_after_the_commitment():
         seen.append(coins)
         return json.dumps({"coins": coins.hex(), "passed": 1, "unit": coins[0] % 3}, separators=(",", ":")).encode()
 
-    r = example_run(spec, {"units": 3}, None, {"given": ROOT, "programs": {"evidence": evidence}})
+    r = example_run(spec, {"units": 3}, None, {"given": ROOT, "programs": {spec.id: {"evidence": evidence}}})
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
     assert len(seen) == 1 and len(seen[0]) == 1
-    fixed = example_run(spec, {"units": 3}, None, {"given": ROOT, "programs": {"evidence": lambda _: evidence(b"\0")}})
+    fixed = example_run(spec, {"units": 3}, None,
+                        {"given": ROOT, "programs": {spec.id: {"evidence": lambda _: evidence(b"\0")}}})
     assert fixed.outcomes["verifier"]["outcome"]["bit"] is (seen[0][0] % 3 == 0)
 
 

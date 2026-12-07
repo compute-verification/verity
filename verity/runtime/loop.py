@@ -2,7 +2,7 @@
 `verity/protocols/interface/CoreProtocol/Build.lean`): `LoopParty` starts the executable that hosts the spec
 (`Core.Hosted.main`) once for its part in a run, tells it each message the party sends or receives, asks it for the
 party's next move and does what the move says. It carries the messages, reads the party's clock, flips its coins,
-stores what the party keeps and calls its device's functions by name. It computes no message and decides
+stores what the party keeps and calls its device's functions, by spec id and name. It computes no message and decides
 nothing. A message the party sends carries its clock's reading from after the message is computed, so the time its
 own computing takes is in no deadline it holds another party to. Where its own next message has an earliest time, its
 alarm wakes it past that time.
@@ -11,9 +11,10 @@ alarm wakes it past that time.
 `verifier`, an attester's own name), each with a clock and coins, a channel between every two, and one message, `Round`:
 a round's message, with its run and its place in that run's order. A run's parameters are ``{"params": ..., "statement":
 ...}``, the spec's own as its executable reads them. What a party's machine gives it is `Identity.capabilities`:
-``given`` (the prover's input or what an attester observes, bytes), ``programs`` (its device's functions by name, bytes
-to bytes) and ``kept`` (a mapping the party's kept messages are stored in, by spec id, where it has no state directory).
-A party with a state directory keeps them there, in ``kept.json``, from one run to the next.
+``given`` (the prover's input or what an attester observes, bytes), ``programs`` (its device's functions, bytes to
+bytes, by name under the id of the spec that names them) and ``kept`` (a mapping the party's kept messages are stored
+in, by spec id, where it has no state directory). A party with a state directory keeps them there, in ``kept.json``,
+from one run to the next.
 
 A party finishes with the run's bit where it is the verifier (refused ``rejected`` for 0), refused ``abort`` where the
 loop aborts, and with nothing where the run is over for it.
@@ -150,7 +151,7 @@ class LoopParty:
         self.params, self.statement = params.get("params"), params.get("statement")
         machine = identity.capabilities
         self.given: bytes = machine.get("given", b"")
-        self.programs: Mapping[str, Any] = machine.get("programs", {})
+        self.programs: Mapping[str, Mapping[str, Any]] = machine.get("programs", {})
         self.kept = _Kept(identity.state, machine.get("kept"))
         self.opened = _Opened(self.spec, params=self.params, statement=self.statement, party=self.party,
                                 given=self.given.hex(), kept=self.kept.held)
@@ -210,9 +211,9 @@ class LoopParty:
         move, data, _ = self.sending
         self.sending = None
         self._hold(move, move["receivers"], data)
-        if move["kept"] is not None:
-            self.kept.put(move["kept"], data)
-            self.opened.ask("keep", id=move["kept"], bytes=data.hex())
+        if move["kept"]:
+            self.kept.put(move["spec"], data)
+            self.opened.ask("keep", id=move["spec"], bytes=data.hex())
         self.coins = None
         head = {"run": ".".join(map(str, move["run"])), "place": move["place"]}
         return [Send(to, Message("Round", head, data)) for to in move["receivers"]]
@@ -227,9 +228,9 @@ class LoopParty:
             if kind == "send":
                 data = bytes.fromhex(move["bytes"])
                 if (name := move["program"]) is not None:
-                    if name not in self.programs:
-                        return [*out, Finish({"program": name}, "no-program")]
-                    data = self.programs[name](data)
+                    if name not in (of := self.programs.get(move["spec"], {})):
+                        return [*out, Finish({"spec": move["spec"], "program": name}, "no-program")]
+                    data = of[name](data)
                 out.append(self._read())
                 self.sending = (move, data, self.asked)
             elif kind == "output":

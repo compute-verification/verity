@@ -254,7 +254,8 @@ private def answerAt (n : Nat) (passed : Nat) (ξ : ByteArray) : V ByteArray :=
 private def liveRun (evidence : ByteArray → V ByteArray) (coin : UInt8 := 5) : Bool × List String :=
   let device : Party → Nat → Device := fun _ i =>
     { now := i, randomness := fun n => some ⟨Array.replicate n coin⟩,
-      program := fun name ξ => if name == Protocol.EVIDENCE then evidence ξ else throw (programRefusal name) }
+      program := fun id name ξ =>
+        if name == Protocol.EVIDENCE then evidence ξ else throw (programRefusal id name) }
   let run := liveSpec.honest "{\"units\":3}".toUTF8 () (Party.given specRoot) device 12
   (run.bit, run.refusals.toList.map (·.reason))
 

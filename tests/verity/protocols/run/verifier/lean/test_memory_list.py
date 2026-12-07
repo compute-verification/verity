@@ -61,12 +61,12 @@ def test_one_honest_run_of_the_three_on_one_store_is_accepted() -> None:
     statement = {"outputs": outputs, "values": {"store": reg.root.hex()}}
     config = {"protocol": spec.id, "params": {"params": params, "statement": statement},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
-    prover = {**period_prover.programs(held), **p2_party_prover.programs(T.Prover(store, T.Clock())),
-              **wipe_prover.programs(wipe)}
+    prover = {pous.PROTOCOL: period_prover.programs(held), WP.PROTOCOL: wipe_prover.programs(wipe),
+              p2_parties.ID: p2_party_prover.programs(T.Prover(store, T.Clock()))}
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)},
             seed=b"onsite's memory list", authenticate=False,
             capabilities={"prover": {"programs": prover, "given": json.dumps([""] * len(params)).encode()},
-                          ATTESTER: {"programs": mc.programs(signer)}})
+                          ATTESTER: {"programs": dict.fromkeys(outputs, mc.programs(signer))}})
     assert spec.parties == ("verifier", "prover", ATTESTER)
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}

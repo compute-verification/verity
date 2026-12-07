@@ -43,8 +43,8 @@ def one_run(limit_ns: int):
     config = {"protocol": spec.id, "params": {"params": params, "statement": statement},
               "party": [{"name": party, "machine": "local"} for party in spec.parties]}
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"wipe spec",
-            authenticate=False, capabilities={"prover": {"programs": wipe_prover.programs(p)},
-                                              ATTESTER: {"programs": mc.programs(signer)}})
+            authenticate=False, capabilities={"prover": {"programs": {spec.id: wipe_prover.programs(p)}},
+                                              ATTESTER: {"programs": {spec.id: mc.programs(signer)}}})
     return r, spec
 
 

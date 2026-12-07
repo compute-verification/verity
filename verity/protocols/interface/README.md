@@ -195,7 +195,8 @@ run's bit, abort, or done. What the loop holds a party to:
 - **Several receivers.** The order reads such a message only from a sender the auditor trusts.
 - **Kept.** A message marked `kept` is what its sender's device stores under the spec's id for the next run.
 - **A device's program.** A message that names a `program` is that program of the sender's device, applied to what the
-  Lean function computes.
+  Lean function computes. A device has its programs under a spec's id, so two specs that a third imports may give one
+  name to two programs.
 
 `Core.interaction` runs every party's loop against one another, `Spec.honest` is that run with every party honest, and
 `Spec.verdict` is the verifier's bit from what it holds. `Core.Hosted` is a spec with its codecs, and `Hosted.main specs`

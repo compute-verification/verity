@@ -189,7 +189,7 @@ def refusals (r : Run) : List (Path × Party × String) := r.refusals.toList.map
 
 /-- A message a move sends, with its run and its place. -/
 def sends : Move → Option (Path × Nat × ByteArray)
-  | .send run place _ bytes _ _ => some (run, place, bytes)
+  | .send run place _ bytes .. => some (run, place, bytes)
   | _ => none
 
 /-- The fresh bytes a move asks the device for. -/
@@ -209,8 +209,8 @@ def entry (place : Nat) (sender : Party) (bytes : ByteArray) (run : Path := []) 
 /-- An algorithm that runs `honest`, but for its message at `place` of the run `run`, where it sends `bytes`. -/
 def deviating (honest : Algorithm) (run : Path) (place : Nat) (bytes : ByteArray) : Algorithm := fun log device =>
   match honest log device with
-  | .send run' place' receivers sent program kept =>
-    .send run' place' receivers (if run' == run && place' == place then bytes else sent) program kept
+  | .send run' place' receivers sent spec program kept =>
+    .send run' place' receivers (if run' == run && place' == place then bytes else sent) spec program kept
   | move => move
 
 /-- A device whose every fresh string is `coins`, and whose clock reads the number of messages so far. -/
@@ -341,7 +341,7 @@ def sampledRun (held : ByteArray) (prover : Algorithm → Algorithm := fun hones
   == [([3], .verifier, ECHO_ANSWER), ([], .verifier, SAMPLED)]
 #guard !(sampledRun trace fun honest => deviating honest [3] 2 zero).bit
 #guard refusals (sampledRun trace fun honest log device =>
-    if log.isEmpty then .send [2] 3 [.verifier] ACCEPT none none else honest log device)
+    if log.isEmpty then .send [2] 3 [.verifier] ACCEPT "" none false else honest log device)
   == [([2], .verifier, orderRefusal 3), ([], .verifier, SAMPLED)]
 #guard refusals (sampledRun trace fun _ _ _ => .done none) == [([], .verifier, STOPPED)]
 #guard refusals (sampledRun trace fun _ _ _ => .abort [] 0 "mine") == [([], .prover, "mine")]
@@ -389,13 +389,13 @@ def echoWith (prover : Algorithm → Algorithm) : Run :=
     (fixed c) 16
 
 #guard refusals (echoWith fun honest log device =>
-    if log.size == 1 then .send [] 0 [.verifier] v none none else honest log device)
+    if log.size == 1 then .send [] 0 [.verifier] v "" none false else honest log device)
   == [([], .verifier, orderRefusal 0)]
 #guard refusals (echoWith fun honest log device =>
-    if log.isEmpty then .send [] 9 [.verifier] v none none else honest log device)
+    if log.isEmpty then .send [] 9 [.verifier] v "" none false else honest log device)
   == [([], .verifier, orderRefusal 9)]
 #guard refusals (echoWith fun honest log device =>
-    if log.isEmpty then .send [5] 0 [.verifier] v none none else honest log device)
+    if log.isEmpty then .send [5] 0 [.verifier] v "" none false else honest log device)
   == [([], .verifier, orderRefusal 0)]
 #guard refusal (echo.verdict () v #[entry 2 .prover (xor v c), entry 0 .prover v, entry 1 .verifier c] 8) == none
 
@@ -479,15 +479,18 @@ def signed : Spec where
              compute := fun _ => pure x }
       fun _ => .last fun view => if view.held.bytes 0 == Flock.Sha512.hash (key ++ x) then pure () else throw SIGNED
 
-/-- `counting`, with the function `sign` under `key`. -/
-def signing (key : ByteArray) : Party → Nat → Device := fun p i =>
-  { counting p i with program := fun name m =>
-      if name == "sign" then pure (Flock.Sha512.hash (key ++ m)) else throw (programRefusal name) }
+/-- `counting`, with the function `sign` under `key` for the spec `id`. -/
+def signing (key : ByteArray) (id : String := signed.id) : Party → Nat → Device := fun p i =>
+  { counting p i with program := fun spec name m =>
+      if spec == id && name == "sign" then pure (Flock.Sha512.hash (key ++ m)) else throw (programRefusal spec name) }
 
 #guard (signed.honest c v (Party.given ()) (signing c) 4).bit
 #guard refusals (signed.honest c v (Party.given ()) (signing v) 4) == [([], .verifier, SIGNED)]
-#guard refusals (signed.honest c v (Party.given ()) counting 4) == [([], MEMORY, programRefusal "sign")]
-#guard refusals (signed.honest c v (Party.given ()) (fun p i => { counting p i with program := fun _ m => pure m }) 4)
+#guard refusals (signed.honest c v (Party.given ()) counting 4) == [([], MEMORY, programRefusal signed.id "sign")]
+-- a function of that name which the device has for another spec is not this spec's
+#guard refusals (signed.honest c v (Party.given ()) (signing c "example/other") 4)
+  == [([], MEMORY, programRefusal signed.id "sign")]
+#guard refusals (signed.honest c v (Party.given ()) (fun p i => { counting p i with program := fun _ _ m => pure m }) 4)
   == [([], .verifier, sizeRefusal 0 2 64)]
 
 /-! Times that count from a named message. -/
@@ -604,7 +607,7 @@ def asked (lines : List String) : List String :=
 #guard asked ["{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"prover\",\"given\":\"0102\"}",
     "{\"ask\":\"next\",\"now\":0}"]
   == ["{\"open\":true}",
-    "{\"bytes\":\"0102\",\"kept\":null,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[]}"]
+    "{\"bytes\":\"0102\",\"kept\":false,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/echo\"}"]
 #guard asked ["{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"verifier\"}",
     "{\"ask\":\"next\",\"now\":0}",
     "{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"0102\",\"time\":3}}",

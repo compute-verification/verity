@@ -115,7 +115,8 @@ structure Message (W : Type) where
   /-- The place of an earlier message of the run: `deadline` and `earliest` count from a party's timestamp of that
   message, where it holds it, in place of its last. -/
   since : Option Nat := none
-  /-- A function of the sender's device, by name: the message is that function of what `compute` gives. -/
+  /-- A function the sender's device has for the spec, by name: the message is that function of what `compute`
+  gives. -/
   program : Option String := none
   /-- The sender's device stores the message under the spec's id, in place of what it stored there. -/
   kept : Bool := false

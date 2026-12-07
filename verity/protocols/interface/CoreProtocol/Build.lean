@@ -54,7 +54,7 @@ def without (log : Log) (place : Nat) : Log :=
 
 end Log
 
-def programRefusal (name : String) : String := s!"device: it has no function {name}"
+def programRefusal (id name : String) : String := s!"device: it has no function {name} of {id}"
 
 /-- What a party's device gives it at a move. -/
 structure Device where
@@ -64,15 +64,17 @@ structure Device where
   now : Nat := 0
   /-- What it stores under a spec's id. -/
   kept : String → Option ByteArray := fun _ => none
-  /-- Its functions, by name. The loop runs none: where a message names one, the device sends that function of the
-  bytes the loop gives. -/
-  program : String → ByteArray → V ByteArray := fun name _ => throw (programRefusal name)
+  /-- Its functions, by a spec's id and the name the spec gives. The loop runs none: where a message names one, the
+  device sends that function of the bytes the loop gives. -/
+  program : String → String → ByteArray → V ByteArray := fun id name _ => throw (programRefusal id name)
 
 /-- What a party does next. -/
 inductive Move where
-  /-- It sends its message of the round at `place` of the run `run`: `bytes`, or where `program` names a function of
-  its device, that function of `bytes`. Its device stores the message under the id `kept`. -/
-  | send (run : Path) (place : Nat) (receivers : List Party) (bytes : ByteArray) (program kept : Option String)
+  /-- It sends its message of the round at `place` of the run `run`, a run of the spec `spec`: `bytes`, or where
+  `program` names a function its device has for `spec`, that function of `bytes`. Where `kept`, its device stores the
+  message under `spec`. -/
+  | send (run : Path) (place : Nat) (receivers : List Party) (bytes : ByteArray) (spec : String)
+      (program : Option String) (kept : Bool)
   /-- The verifier sends the bit of the run `run`, its last round: accept, or its refusal by name. -/
   | output (run : Path) (place : Nat) (result : V Unit)
   /-- It aborts: it stops and sends nothing after. -/
@@ -89,7 +91,7 @@ namespace Move
 
 /-- The move of a run, as a move of the run that holds it at `place`. -/
 def under (place : Nat) : Move → Move
-  | .send run inner receivers bytes program kept => .send (place :: run) inner receivers bytes program kept
+  | .send run inner receivers bytes spec program kept => .send (place :: run) inner receivers bytes spec program kept
   | .output run inner result => .output (place :: run) inner result
   | .abort run inner reason => .abort (place :: run) inner reason
   | move => move
@@ -152,7 +154,7 @@ def Order.walk {W : Type} (p : Party) (device : Device) :
             match m.compute { given := h ▸ given, held, randomness, now := device.now, kept := device.kept id } with
             | .ok bytes =>
               if m.program.isNone && !m.fits bytes.size then .abort [] place (sizeRefusal place bytes.size m.size)
-              else .send [] place m.receivers bytes m.program (if m.kept then some id else none)
+              else .send [] place m.receivers bytes id m.program m.kept
             | .error reason => .abort [] place reason
         else if due.any (· < device.now) then .abort [] place (lateRefusal place)
         else .wait due
@@ -255,16 +257,14 @@ where
         | some earlier => if next.2.position < earlier.2.position then some next else some earlier
         | none => some next
       match first with
-      | some (p, .send path place receivers bytes program kept) =>
+      | some (p, .send path place receivers bytes spec program kept) =>
         match (match program with
-          | some name => (now run p).program name bytes
+          | some name => (now run p).program spec name bytes
           | none => pure bytes) with
         | .ok sent =>
           go fuel { run with
             log := run.log.push ⟨path, place, p, receivers, sent, run.log.size + run.ticks⟩
-            kept := match kept with
-              | some id => (p, id, sent) :: run.kept
-              | none => run.kept }
+            kept := if kept then (p, spec, sent) :: run.kept else run.kept }
         | .error reason => { run with refusals := run.refusals.push ⟨path, p, reason⟩ }
       | some (.verifier, .output path place result) =>
         let run := { run with
@@ -304,7 +304,7 @@ where
       | .output [] _ result => result
       | .output run place result =>
         go fuel (log.push ⟨run, place, .verifier, [], if result.isOk then ACCEPT else REJECT, now⟩)
-      | .send run place [] bytes none _ => go fuel (log.push ⟨run, place, .verifier, [], bytes, now⟩)
+      | .send run place [] bytes _ none _ => go fuel (log.push ⟨run, place, .verifier, [], bytes, now⟩)
       | .abort _ _ reason => throw reason
       | _ => throw STOPPED
 

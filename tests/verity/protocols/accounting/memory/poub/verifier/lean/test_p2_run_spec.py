@@ -68,8 +68,8 @@ def one_run(spec: loop.Hosted, store, auditor: dict, **kw):
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     device = p2_party_prover.programs(Prover(store, Clock(), **kw))
     return run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"p2 run spec",
-               authenticate=False, capabilities={"prover": {"programs": device},
-                                                 ATTESTER: {"programs": mc.programs(signer())}})
+               authenticate=False, capabilities={"prover": {"programs": {spec.id: device}},
+                                                 ATTESTER: {"programs": {spec.id: mc.programs(signer())}}})
 
 
 def test_one_honest_run_at_the_auditors_session_is_accepted(spec, store) -> None:
