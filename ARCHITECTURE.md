@@ -41,8 +41,8 @@ flowchart LR
 3. **Three layers, and no protocol on top.** The proof layer is the proof system (Flock), with sampling (SPOT) and recursion on it, which any protocol calls to prove a statement about committed values; it takes the circuit, its pieces and the sampling rule as given, and reads no registration. The accounting layer measures resources: compilation first, then compute (PoUW), memory (PoUS and PoUB) and network (network attestation), each attester part of its accounting protocol. It gives the policy layer verified properties of blocks, and nothing else. The policy layer holds one protocol, inference-only. Nothing orchestrates them: `build` gives each party of a spec its algorithm, the one loop over the spec's order, and one runtime runs it over a monitoring period, epoch by epoch. A layer above the spec splits a party into subparties; the prover's two in a proof are the inner prover and the outer prover, which is written in Lean. Runs of imported specs go in parallel, and subprotocols on different devices. The placement, which machine runs each party, is the runtime's input, apart from the spec and from the hardware description, and changes no message. The transcript is one ordered log, and the run's bit is the verifier's function of it. Hardware is a public parameter, not registration. Registration is a protocol, run once before any period, because its verifier can reject (the simplest rule: one registration, on day one). Remote and onsite are two values of the public parameters, each a list of subprotocols.
 4. **Verity knows circuits and values, never models.** Only an adapter names PyTorch, vLLM or a model, and Verity's values are bit strings, not typed tensors. A new serving system is a new adapter and changes nothing in `verity/`. The workload is the developer's private input: a compiler (a function from advice to a circuit and its partitions), the advice (requests among it; its length is the number, in log space, of choices the prover made after registration about its registered circuit) and the trace (the compiled circuit's values). The adapter holds the compiler, written in the circuit language, finds the engine's values and calls Verity's commitment functions; everything soundness or zero knowledge rests on is in `verity/`. A workload reads its circuit's inputs from an input dataset, and Verity quantifies over all of them.
 5. **What decides is Lean. What must be fast is Python and CUDA. Public facts are TOML.** Python never returns accept or reject and never re-implements a verifier.
-6. **Parameters flow one way.** A protocol is pure logic: it takes every parameter as a public input and holds none. `security/` states and proves what holds as a function of the parameters. Calibration chooses the parameters, and each value carries its source: a data sheet, a measurement of ours, or a named premise. Nothing imports calibration code. An application is one file that sets every parameter of a run, with which subprotocols run and the placement; `verity run NAME` runs it.
-7. **Benchmarks measure performance and cost, and nothing else.** A benchmark never decides a verdict and never chooses a parameter: a run that chooses one, or tests an assumption a parameter rests on, is calibration. What a guarantee gives at an application's parameters is a security figure, not a benchmark. Every benchmark's numbers show on one dashboard.
+6. **Parameters flow one way.** A protocol is pure logic: it takes every parameter as a public input and holds none. `security/` states and proves what holds as a function of the parameters. Calibration chooses the parameters, and each value carries its source: a data sheet, a measurement of ours, or a named premise. Nothing imports calibration code. A configuration is one file that sets every parameter of a run, with which subprotocols run and the placement; `verity run PATH` runs it.
+7. **Benchmarks measure performance and cost, and nothing else.** A benchmark never decides a verdict and never chooses a parameter: a run that chooses one, or tests an assumption a parameter rests on, is calibration. What a guarantee gives at a configuration's parameters is a security figure, not a benchmark. Every benchmark's numbers show on one dashboard.
 8. **Trust follows the directory.** What the auditor runs and must trust is each protocol's `verifier/` and `attester/`. What a reader checks to believe a guarantee is its statement and its named assumptions in `security/`, and that Lean's kernel accepted its proof, which the check does again on every change. Nothing else in the repository is trusted.
 9. **What a guarantee may rest on.** That SHA-512 resists collisions, that Lean's kernel is right, that the auditor's verifier and devices are honest and sample uniformly random challenges, and the few assumptions approved by name. Anything else a guarantee needs is an open premise with an owner and a date, printed beside the figure.
 10. **GPU code implements and never defines.** A kernel computes what its owner states: a commitment, a protocol's circuit, an operation the adapter serves. It lives beside the prover or adapter that runs it, a run names it by the hash of its binary, and a benchmark measures the same binary the served run loads.
@@ -91,12 +91,11 @@ The compiler is the adapter's, written in the circuit language and registered up
 | **The spec format and `build`** `verity/protocols/interface/` | A spec's type (parties, messages, the order), and `build`: the one loop every party of every spec runs, in Lean. | A spec and its public parameters. | Each party's algorithm, and the run's bit as the verifier's function of what it holds. | Any one protocol. |
 | **Party, channel, device, protocol, build** five files in `verity/` | The shared interface in Python: an algorithm, what two parties exchange, the hardware description, what a protocol is (its parties and messages, what a placement must meet), and `build`, from the public parameters to the protocol. | Nothing. | Types every protocol uses, and the protocol `build` gives a configuration. | Any one protocol. |
 | **Runtime** `verity/runtime/` | Runs any spec's parties, whole or one subprotocol alone, in one process in a test and one process a machine in a deployment: it carries the messages, reads each party's clock, flips its coins, stores what its device keeps, calls its device's functions and writes the transcript. | A spec and a placement. | The transcript. | Any protocol's rules. |
-| **Hardware** `calibration/hardware/`, to move to library/hardware/ | One data sheet per GPU, host or server model: what one device can do in a second and what it holds. Each figure names its source and says whether it is a ceiling or a measurement. Data, no code. The auditor brings it. | The vendor's published figures and our own measurements, written in by hand. | Figures an application gives as public parameters. Today the protocols take a device's capacity from the registration. | Everything. It never holds a figure the audited device reports about itself. |
-| **Library** `library/` | What applications and benchmarks share and Verity never looks at: `datasets/`, the input datasets a workload reads its circuit's inputs from through one read API, timing a view over one; to come, `circuits/` (every workload circuit Definition) and `hardware/` (the data sheets). | Definitions of datasets and circuits; it may import `verity`. | Records, circuits and figures, to applications, adapters and benchmarks. | Nothing under `verity/` uses it. |
-| **Applications** `applications/` | One file each, a configuration: its subprotocols, its adapter and its placement. The remote application, and the onsite application at three sizes: network, compute (the default) and full. An application holds no code and is never tuned. | All of the above. | A run anyone can repeat with one command. | Nothing uses an application. |
+| **Hardware** `calibration/hardware/`, to move to library/hardware/ | One data sheet per GPU, host or server model: what one device can do in a second and what it holds. Each figure names its source and says whether it is a ceiling or a measurement. Data, no code. The auditor brings it. | The vendor's published figures and our own measurements, written in by hand. | Figures a configuration gives as public parameters. Today the protocols take a device's capacity from the registration. | Everything. It never holds a figure the audited device reports about itself. |
+| **Library** `library/` | What adapters and benchmarks share and Verity never looks at: `datasets/`, the input datasets a workload reads its circuit's inputs from through one read API, timing a view over one; to come, `circuits/` (every workload circuit Definition) and `hardware/` (the data sheets). | Definitions of datasets and circuits; it may import `verity`. | Records, circuits and figures, to adapters and benchmarks. | Nothing under `verity/` uses it. |
 | **Security** `security/` | Lean, in three parts: what each protocol guarantees, written to be read; what ties each guarantee to the verifier's own Lean code; and the proofs. A statement never reads a proof. | The verifiers' Lean. | Guarantees, each with its named assumptions and its open premises; one composition theorem for any list of protocols; and the error budget, each failure chance summed over a week, a month and a year (above 1 it prints "no bound at this period"). | Nothing in the system uses it. |
 | **The Lean check and the guarantee record** `tools/`, and one record file beside each Lean package | Has Lean's kernel check every proof again. Refuses a missing proof, an added axiom or a way around the kernel. Records each guarantee's statement and every premise it rests on. | Every Lean file: each protocol's `verifier/`, and `security/`. | Pass or fail, to the check. For each guarantee the deployed system rests on, the open premises still under it, to the dashboard. | What a proof is about. It decides no verdict. |
-| **Benchmarks** `benchmarks/` | Each benchmark is one command that records named numbers, each marked measured or modeled. Each benchmark's directory declares its numbers: name, owner, unit, command, and how often it should run. | The system, as a user. | Numbers, in the evidence store. | It never decides a verdict, and nothing uses a benchmark. |
+| **Benchmarks** `benchmarks/` | Each benchmark is one command that records named numbers, each marked measured or modeled. Each benchmark's directory declares its numbers: name, owner, unit, command, and how often it should run. `runs/` holds remote's and onsite's configurations (their subprotocols, adapter and placement, no code) and runs remote or onsite at them. | The system, as a user. | Numbers, in the evidence store. | It never decides a verdict, and nothing uses a benchmark. |
 | **The training slowdown** its bound in `security/`, its calculator in `benchmarks/slowdown/` | What an accepted period buys: the least factor by which a training run hidden inside declared inference is slowed. | From the verdict: the policy that held and the compute left uncredited. From `calibration/hardware/`: the data sheets. As stated parameters: the share of hardware that is unregistered, and the reference training run. | The slowdown for a week, a month and a year, with the premises it rests on, to the dashboard. | A model, a value, any protocol's insides. Nothing in the system uses it. |
 | **Dashboard** (the team's website, not this repository) | Shows every maintained benchmark's numbers under its owner: value, unit, measured or modeled, the run and commit, and age. The proofs' status sits beside them. | From `main`, read-only: each benchmark's declared numbers and who owns each. From the evidence store: every run's record, the Lean run's included. | The page to its reader, and the same report to every agent. | Verity's code. It never runs a benchmark or Lean, never computes or edits a number, and nothing in the repository reads it. |
 | **Tools** `tools/` | The `verity` command and the check. The check runs everything that can fail on one commit: every test suite, the Lean build and its proof audit, and the circuit checker. | A commit. | A verdict for each step: pass or fail, and which test failed. | What a change means. It never trusts a developer's word that something passed, and nothing in the system uses it. |
@@ -117,7 +116,6 @@ An arrow reads "uses". Nothing points upward.
 ```mermaid
 flowchart TD
     bench["benchmarks/<br/>measure and record"]
-    apps["applications/<br/>one file per application"]
     hw["calibration/hardware/<br/>data sheets, read by a run"]
     subgraph adapters["adapters/"]
         vllm["vllm/"]
@@ -135,15 +133,11 @@ flowchart TD
         circuits["circuits/"]
     end
     security["security/<br/>guarantees and proofs"]
-    bench --> apps
+    bench --> runtime
     bench --> protocols
     bench -- "public interface only" --> vllm
-    apps --> runtime
-    apps --> vllm
-    apps --> protocols
-    apps -. "reads" .-> hw
-    apps --> lib["library/<br/>input datasets"]
-    bench --> lib
+    bench -. "reads" .-> hw
+    bench --> lib["library/<br/>input datasets"]
     vllm --> torch
     vllm -- "workload side only" --> protocols
     torch --> commitments
@@ -226,7 +220,7 @@ verity/
     registration/  runs once, before any challenge: the circuit compiler, the commitments to other information
     policy/        training_detection/inference_only, on accounting/
     run/           the whole run's verifier: every enabled subprotocol's verdict as one; remote and onsite
-    experimental/  a protocol being tried, which no application lists: dither, pearl_c4
+    experimental/  a protocol being tried, which no configuration lists: dither, pearl_c4
     interface/     the spec format and build in Lean, with the shape of every protocol's check, the registered
                    hardware's type and the account, which every protocol's package reads
   circuits/        the circuit language; ops/ holds the circuits a protocol names
@@ -234,16 +228,16 @@ verity/
 adapters/
   torch/
   vllm/            on torch/: its compiler, its value acquisition and its completeness tests
-library/           what applications and benchmarks share, which Verity never looks at
+library/           what adapters and benchmarks share, which Verity never looks at
   datasets/        the input datasets, one read API
   circuits/        every workload circuit Definition
   hardware/        data only: one data sheet per GPU or host model
-applications/             one file per application, the configuration `verity run` reads. An application holds no code
-  README.md        one table: the file, what it shows, its command, how far it runs and is proved
-  remote.toml      SPOT, PoUW and the inference-only policy
-  onsite_full.toml       SPOT, PoUW, the inference-only policy, the network attester, the memory wipe, PoUS and PoUB
 security/          Lean: what each protocol guarantees, and the proofs
 benchmarks/        every measurement, each one command, each on the dashboard
+  runs/            remote's and onsite's configurations, which `verity run` reads, and a run of remote or onsite at one
+    README.md      one table: the file, what it shows, its command, how far it runs and is proved
+    remote.toml    SPOT, PoUW and the inference-only policy
+    onsite_full.toml  SPOT, PoUW, the inference-only policy, the network attester, the memory wipe, PoUS and PoUB
 tools/             the verity command, the check, the test harnesses
 tests/             the rules of the whole tree, as tests
 ```
@@ -252,7 +246,7 @@ Not in it: `fixtures/` (each file goes beside its reader), an archive directory 
 
 The rules that keep the parts apart. A test enforces each one:
 
-1. Nothing in `verity/` uses `adapters/`, `applications/` or `library/`, or names PyTorch, vLLM or a model. `library/` may use `verity/`.
+1. Nothing in `verity/` uses `adapters/`, `benchmarks/` or `library/`, or names PyTorch, vLLM or a model. `library/` may use `verity/`.
 2. No code uses `security/` or library/hardware/. A run reads the data sheets and passes them in.
 3. `runtime/` uses no protocol, and no protocol or adapter uses `runtime/`. Only what starts a run does.
 4. `party.py`, `channel.py` and `device.py` use nothing. `protocol.py` uses only those three. `build.py` uses only `protocol.py`.
@@ -287,7 +281,7 @@ Each difference's owner and day are in `tests/tree.toml` (its `[[not_yet]]` line
 | The network attester's developer side | Its serving loop and keys are in `attester/`, which the auditor's device starts. Its developer side hangs off one edge, its scheme's `ATTESTER_PIECE` (`network/scheme.py`'s `launch_attester`, its `Launch.entry`): about 6,800 lines of `benchmarks/network_traces/`, which start the proof drivers in `prover/` on about 4,900 lines of `benchmarks/one_stage/` (`proof_drivers.install`), which rule 9 forbids | network attestation's `prover/` |
 | vLLM's scheduler and the advice format, which rule 1 keeps out of `verity/` | The modules that restate the scheduler (the replay step and chain, the compile slices, the cache step, the served rows, tie and statics, the advice check) are in `adapters/vllm/verity_vllm/compiler/`. The advice's format is the adapter's (`pipeline/advice_code/`). Its hiding commitment is `verity/commitments/advice.py`, and the three files of its charge are in `verity/protocols/interface/charge/` (`arith_encode.py`, `charge_chain.py`, `window_charge.py`) | The charge's three stay until network attestation takes the advice through an interface: the trusted tie service reads the format, and the charge is mirrored in network attestation's Lean (`AdviceV1`, `WindowCharge`), so moving it changes a Lean statement |
 | The areas of `security/` | named before the carve | each carries its protocol's name, and the accounting area holds one protocol's files |
-| Hardware figures | `verity/device.py` holds the data sheets' readers (`load_card`, `load_node`), which read the directory their caller names; `verity` names none | an application gives them as public parameters, and nothing under `verity/` reads a data sheet |
+| Hardware figures | `verity/device.py` holds the data sheets' readers (`load_card`, `load_node`), which read the directory their caller names; `verity` names none | a configuration gives them as public parameters, and nothing under `verity/` reads a data sheet |
 | Security figures | computed by directories under `benchmarks/` | not under `benchmarks/`; where they go is not decided |
 
 **Code that has to be written**
@@ -297,8 +291,8 @@ Each difference's owner and day are in `tests/tree.toml` (its `[[not_yet]]` line
 | Every protocol has parties | SPOT, PoUW, PoUS, PoUB, network attestation and the inference-only policy declare theirs; the proofs below SPOT and registration don't |
 | The messages between workload and prover as one stated list | Function calls and files; 15 files with no settled name or place |
 | PoUW's serving code and GPU kernels in one package under `verity/protocols/accounting/compute/pouw/`, reached by one call | The serving code is in `verity/protocols/accounting/compute/pouw/prover/serving/` (12,000 lines), reached by `run_matmul`. The adapter keeps the option with its H1 hooks, the serve loops (`serve_h1`, `serve_tie`), Pearl's row GEMM (`gemm_rows`), H1's commit at acquire, the ncp-v2 replay check and the GPU row-table commit (3,500 lines); the last two still import modules below `serving`. Kernel checks are under `benchmarks/` |
-| Benchmarks and applications reach the adapter through its public interface only | 133 modules are reached past it |
-| Each application is one file under `applications/` that `verity run` starts: `remote.toml` and `onsite_full.toml` | The two files are there and `applications/` holds nothing else. `verity run` resolves both, as dry runs with no party live. Its table writes each file and reads back only the pins, where the file should be the source the code reads |
+| Benchmarks reach the adapter through its public interface only | 133 modules are reached past it |
+| Each configuration is one file under `benchmarks/runs/` that `verity run` starts: `remote.toml` and `onsite_full.toml` | The two files are there beside the runs' benchmark (`run.py`, `metrics.toml`, `README.md`). `verity run` resolves both, as dry runs with no party live. Its table writes each file and reads back only the pins, where the file should be the source the code reads |
 | Dither and the FP4 variant (Pearl-C4) are protocols being tried, under `verity/protocols/experimental/` | Dither's kernels and circuit are there, and Pearl-C4's scheme, circuit and vectors, research only with no kernel; PoUW's own circuits share its row schemas and word primitives |
 | The team's platform is in its own repository, today's `compute-verification/infra` | `infra/`, the run recorder and the agents' guard are in this one until their day in `tests/tree.toml`. The move tool stays, since its maps are this tree's records |
 | Python never returns accept or reject, and no Python copy of a Lean verifier stays | Several protocols still decide in Python, and the copies stand with their generators and difftests |
@@ -312,10 +306,10 @@ Each difference's owner and day are in `tests/tree.toml` (its `[[not_yet]]` line
 | No subparty joins verdicts: the one verdict is the Lean verifier's function of the transcript | SPOT's `verifier` joins the subprotocols' verdicts on the runtime (`verity/protocols/proof/spot/verifier/parties.py`) |
 | The parties are the prover, the verifier and the attester, and the prover's two in a proof are named the inner prover and the outer prover everywhere | A manifest's and a configuration's party names are subparties' (`workers`, `firewall`, `challenger`, `memory-challenger`), and code, wire formats, Lean and locks keep the older names (`tests/lint/retired_terms.md`) |
 | The security model has the auditor's devices as parties, each with a key the auditor pins and its whole signing history | The run's model has the network attester as a party, honest by its definition, with no key or history (`Verity.Interaction.Attester`); the memory attester is no party, and in the compiled verifier's game only the challenger is one |
-| A device's figures have one source: the data sheet an application gives | Written in two places that disagree (the H200's tensor rate at two clocks) |
+| A device's figures have one source: the data sheet a configuration gives | Written in two places that disagree (the H200's tensor rate at two clocks) |
 | "Registration" names one thing: SPOT's own record of a run takes another name | SPOT's prose, its Lean (`Spot.Docket`), its module (`one_stage/docket.py`) and the names it alone defines call it the docket. Its Python still calls the docket `registration` where the name is one other lanes' functions share (`rows.registration`, `network_attester_rows.registration`, the network attester service's). Its CLI flags and subcommands (`--registration`, `--window-registration`, `weights-registration`, `public-registration`), file names, formats and keys keep the word: they are wire words that scripts and records already carry |
 | The circuit checker is handed the served circuits and names none | It names them |
-| The compiler cuts a period's circuit into pieces wired to each other | For the applications' model the pieces are wired only where the eight GPUs combine results, so the audit's second round runs over a stand-in |
+| The compiler cuts a period's circuit into pieces wired to each other | For the configurations' model the pieces are wired only where the eight GPUs combine results, so the audit's second round runs over a stand-in |
 | A wire that crosses a block boundary has one commitment, which every block reading or writing it shares | Each block commits its own rows, and a wiring check (`HmLinks`) ties them only where an audit's case names a wiring; an accept without one covers each sampled block on its own inputs |
 | SPOT has one form, with levels the auditor fixes before any coin: one level the basic form, two the default | SPOT's Python runs one stage (`verifier/one_stage/`) and refuses a two-stage docket by name; the Lean's two-stage form is separate code, and no two-level audit is accepted in Lean |
 | Each deployed guarantee is an instance of a layer theorem (session, sampling, recursion, the composition), for soundness and for zero knowledge | Most are proved on their own |
