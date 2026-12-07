@@ -759,6 +759,63 @@ theorem step_agree {k : Nat} {uses : String → Prop} {send : Party → String �
         exact ⟨{ τr with waits := τr.waits + 1 }, by simp [hwt], hlog, by simp [hw], hkp⟩
       · cases h
 
+/-- **A step that makes no move inside entry `k`** leaves entry `k`'s run and what the verifier stores under an id
+entry `k` uses, and counts one message or wait. -/
+theorem step_out {k : Nat} {uses : String → Prop} {send : Party → String → Option String → ByteArray → Flock.V ByteArray}
+    {first : Bool} {ms : List (Party × Move)} {run R : Run}
+    (hp : ∀ q mv, pickOf first ms = some (q, mv) → inEntry k mv = false ∧
+      ∀ run' place rs bytes spec pg, q = .verifier → mv = .send run' place rs bytes spec pg true → ¬ uses spec)
+    (h : step send first ms run = .inr R) :
+    R.log.size + R.waits = run.log.size + run.waits + 1 ∧ Log.inside R.log k = Log.inside run.log k ∧
+      ∀ id, uses id → lookup R.kept .verifier id = lookup run.kept .verifier id := by
+  unfold step at h
+  rcases hpk : pickOf first ms with _ | ⟨q, mv⟩
+  · rw [hpk] at h
+    simp only at h
+    split at h
+    · simp only [Sum.inr.injEq] at h; subst h; simp; omega
+    · cases h
+  · rw [hpk] at h
+    obtain ⟨hin, hkp⟩ := hp q mv hpk
+    rcases mv with ⟨run', place, rs, bytes, spec, pg, kp⟩ | ⟨run', place, result⟩ | ⟨run', place, reason⟩ | _ | _ | _
+    · dsimp only at h
+      cases hs : send q spec pg bytes with
+      | error e => rw [hs] at h; cases h
+      | ok sent =>
+        rw [hs] at h
+        simp only [Sum.inr.injEq] at h
+        subst h
+        have hh : run'.head? ≠ some k := by
+          cases run' with
+          | nil => simp
+          | cons j r => simpa [inEntry] using hin
+        refine ⟨by simp; omega, inside_push_out _ _ _ hh, fun id hu => ?_⟩
+        cases kp
+        · rfl
+        · simp only [ite_true]
+          rw [lookup_cons]
+          split
+          · rename_i hq
+            obtain ⟨rfl, rfl⟩ := hq
+            exact absurd hu (hkp run' place rs bytes spec pg rfl rfl)
+          · rfl
+    · cases q with
+      | verifier =>
+        dsimp only at h
+        cases run' with
+        | nil => simp at h
+        | cons j r =>
+          simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false, Sum.inr.injEq] at h
+          subst h
+          have hh : (j :: r).head? ≠ some k := by simpa [inEntry] using hin
+          exact ⟨by simp; omega, inside_push_out _ _ _ hh, fun _ _ => rfl⟩
+      | prover => cases h
+      | attester n => cases h
+    · cases h
+    · exact absurd (pickOf_real hpk) (by simp [real])
+    · exact absurd (pickOf_real hpk) (by simp [real])
+    · exact absurd (pickOf_real hpk) (by simp [real])
+
 section LMoves
 
 variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
