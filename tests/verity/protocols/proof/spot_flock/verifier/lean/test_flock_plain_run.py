@@ -18,6 +18,7 @@ from test_flock_run import CHUNK, FILES, LEAN, _load, prover  # noqa: F401
 from verity_flock import circuit as FC
 from verity_flock.run_device import COMMIT, PlainDevice
 
+from verity.commitments.randomness import parse_design
 from verity.runtime import loop
 from verity.runtime.framing import decode
 from verity.runtime.runner import run
@@ -131,7 +132,7 @@ def _only_commitments(got: list, run_: str, least: int) -> None:
 
 
 def _level(statement: dict) -> dict:
-    return {"commitment": COMMITMENT, "population": statement["population"], "design": {"law": "subset", "k": K}}
+    return {"commitment": COMMITMENT, "population": statement["population"], "design": parse_design(f"subset:{K}")}
 
 
 @pytest.mark.slow
