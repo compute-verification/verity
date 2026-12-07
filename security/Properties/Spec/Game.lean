@@ -277,7 +277,8 @@ One step: the prover sends its turn (`Turn`): its move, whether it moves first, 
 on the receiver's clock, what each attester observes and its device's functions. Each honest party whose move is to
 flip `n` bytes (`Move.flip`) gets `n` bytes uniform and independent of everything before, once a step. Every party then
 moves, and of those that move, the prover where it asked to move first, and else the one earliest in the order, does
-(`step`); where none can and one waits for its clock, that is a wait. -/
+(`step`); where none can and one waits for its clock, that is a wait. Where the run goes on, the prover's device then
+flips the bytes its turn asks for, which it alone reads at its next turn. -/
 def game (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat) : Game Run :=
   gameOf S.parties (fun p given => build S pp p x given) device fuel {}
 

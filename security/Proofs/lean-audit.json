@@ -3,6 +3,7 @@
  "roots": [
   "Proofs.Properties.Spec.Game",
   "Proofs.Properties.Spec.Sound",
+  "Proofs.Properties.Spec.ListSound",
   "Proofs.Core",
   "Proofs.Core.Rec",
   "Proofs.Core.CanonicalJson",
