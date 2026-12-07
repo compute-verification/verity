@@ -72,11 +72,12 @@ structure File where
   sha512 : ByteArray
   deriving Inhabited, BEq
 
-/-- **The statement**: its files, and what the live run reads of the setup before it holds them: `Σ`, the link points' `m`,
-and the shape of each rep stream's rounds (the table's `m`, `kLog` and claims, `Session.repCoins`). -/
+/-- **The statement**: its files; the sample its units are, none or the object a record's `unit_draw` holds; and what
+the live run reads of the setup at that sample before it holds the files: the link points' `m`, and the shape of each
+rep stream's rounds (the table's `m`, `kLog` and claims, `Session.repCoins`). -/
 structure Statement where
   files : Array File
-  sigma : ByteArray
+  sample : Option Json
   mPts : Nat
   m : Nat
   kLog : Nat
@@ -87,15 +88,20 @@ def Statement.toJson (x : Statement) : Json :=
   Json.mkObj [("claims", Lean.toJson x.claims),
     ("files", Json.arr (x.files.map fun f => Json.mkObj [("bytes", Lean.toJson f.bytes), ("name", Json.str f.name),
       ("sha512", Json.str (hexOf f.sha512))])),
-    ("k_log", Lean.toJson x.kLog), ("m", Lean.toJson x.m), ("m_pts", Lean.toJson x.mPts), ("sigma", Json.str (hexOf x.sigma))]
+    ("k_log", Lean.toJson x.kLog), ("m", Lean.toJson x.m), ("m_pts", Lean.toJson x.mPts),
+    ("sample", x.sample.getD Json.null)]
 
 def decodeStatement (j : Json) : V Statement := do
   let files ← (← J.arr j "files" "statement").mapM fun f => do
     pure (⟨← J.str f "name" "statement.files", ← J.nat f "bytes" "statement.files",
       ← unhex (← J.str f "sha512" "statement.files")⟩ : File)
   if files.size < 4 then throw "statement.files: fewer than the circuit, the public file, the partition and the program"
-  pure ⟨files, ← unhex (← J.str j "sigma" "statement"), ← J.nat j "m_pts" "statement", ← J.nat j "m" "statement",
-    ← J.nat j "k_log" "statement", ← J.nat j "claims" "statement"⟩
+  let sample := match j.getObjVal? "sample" with
+    | .ok Json.null => none
+    | .ok d => some d
+    | .error _ => none
+  pure ⟨files, sample, ← J.nat j "m_pts" "statement", ← J.nat j "m" "statement", ← J.nat j "k_log" "statement",
+    ← J.nat j "claims" "statement"⟩
 
 def tagsOf (pp : Params) : Tags := (Tags.byName? pp.tags).getD default
 
@@ -111,10 +117,6 @@ def links (x : Statement) : Nat := 2 * x.mPts
 def repPlan (pp : Params) (x : Statement) : Array Nat :=
   (ZkServer.Session.repCoins (tagsOf pp).wideLeaf x.m x.kLog x.claims).toOption.getD #[]
 
-/-- The verifier's own `Hello` (R7), the coin tree's nonce aside. -/
-def hello (pp : Params) (x : Statement) : V String :=
-  helloOf (tagsOf pp) x.sigma x.mPts (.tree (coinSpec pp)) #[table pp]
-
 /-! The wire, as the prover's `flock-live` speaks it: a frame is its tag, then its fields; a field of bytes is `u32le` of
 its length, then the bytes. -/
 
@@ -124,8 +126,10 @@ def put (b : ByteArray) : ByteArray := u32le b.size ++ b
 
 def OK : ByteArray := ⟨#[1]⟩
 
-/-- The answer to `Register`, `Resp` tag 6 with the text `null`: the run samples no units. -/
-def NO_SAMPLE : ByteArray := ⟨#[6]⟩ ++ put "null".toUTF8
+/-- The answer to `Register`, `Resp` tag 6 with the sample's text: the statement's sample in canonical JSON, or `null`
+where the run samples no units. -/
+def sampleFrame (x : Statement) : V ByteArray := do
+  pure (⟨#[6]⟩ ++ put (← canon (x.sample.getD Json.null)).toUTF8)
 
 /-- `Resp::Coins` of the bytes `b`, whole words. -/
 def coinsFrame (b : ByteArray) : ByteArray := ⟨#[2]⟩ ++ u32le (b.size / 16) ++ b
@@ -480,9 +484,10 @@ def filesOf (x : Statement) (p : Places) (count : Nat) (held : Held) : V (Array 
   if at_ != all.size then throw s!"{FILES}the files run past the statement's"
   pure out
 
-/-- What the run's shape reads of the setup, beside the statement's: the verifier's `Hello` and the rep streams' rounds. -/
-def shapeOk (pp : Params) (x : Statement) (helloSetup : String) (planSetup : Array (String × Nat)) : V Unit := do
-  if (← hello pp x) != helloSetup then throw s!"{SHAPE}the statement's Hello is not the setup's"
+/-- What the live run read of the setup in the statement, held to the setup's: the link points' `m` and the rep
+streams' rounds. -/
+def shapeOk (pp : Params) (x : Statement) (mPtsSetup : Nat) (planSetup : Array (String × Nat)) : V Unit := do
+  if x.mPts != mPtsSetup then throw s!"{SHAPE}the statement's link points are not the setup's"
   let own := #[0, 1].flatMap fun k => (repPlan pp x).map (s!"{table pp}/rep{k}", ·)
   if own != planSetup then throw s!"{SHAPE}the statement's rep rounds are not the setup's"
 
@@ -533,14 +538,14 @@ def record (pp : Params) (x : Statement) (p : Places) (held : Held) : V (String 
       ("publics", Json.mkObj (publics.toList.map fun (n, b) => (n, Json.str (hexOf b)))),
       ("publics_sha512", Json.mkObj (publics.toList.map fun (n, b) => (n, hexDigest b))),
       ("root_b", Json.mkObj [(t, Json.str (hexOf rootB))]), ("root_b_sha512", Json.mkObj [(t, hexDigest rootB)]),
-      ("root_f", Json.str (hexOf c.rootF)), ("root_f_sha512", hexDigest c.rootF), ("sigma", Json.str (hexOf x.sigma)),
+      ("root_f", Json.str (hexOf c.rootF)), ("root_f_sha512", hexDigest c.rootF), ("sigma", Json.str (hexOf c.rootF)),
       ("y", Json.arr (f128Hexes y))]),
     ("link_mode", Json.str "exchange"),
     ("link_sha512", hexDigest linked),
     ("proof_sha512", Json.arr ((Array.range 2).map fun k =>
       Json.mkObj [("sha512", hexDigest proofs[k]!), ("stream", Json.str s!"{t}/rep{k}")])),
     ("streams", Json.arr streams),
-    ("unit_draw", Json.null)])
+    ("unit_draw", x.sample.getD Json.null)])
   pure (text, proofs)
 
 /-- **The last round.** The verifier sets the statement up from the files the prover sent, held to the statement's
@@ -561,11 +566,11 @@ def check (pp : Params) (x : Statement) (p : Places) (count : Nat) (held : Held)
     program := some files[3]! }
   let (text, proofs) ← record pp x p held
   let (spec, sts) ← Witness.setupOf I text
-  shapeOk pp x spec.hello (ZkServer.Session.planOf spec sts)
+  shapeOk pp x spec.mPts (ZkServer.Session.planOf spec sts)
   Zk.verify spec (sts.map Setup.ofCircuit) text proofs
 
 /-- **Flock's run.** The prover sends the statement's files. Then each request of its prover's, as `flock-live` frames it,
-and the verifier's answer: `Register` (no sample); `Hello`, after which the verifier flips the coin tree's key and every
+and the verifier's answer: `Register`, answered with the statement's sample; `Hello`, after which the verifier flips the coin tree's key and every
 round's coins and salts in its own rounds and builds the tree, which it sends no one, and answers the root and the key;
 the first rep's `Open`; `Commit`, answered with the link points' opening; `Link`; each rep's rounds, each answered with
 its coins' opening; the second rep's `Open` between them; the two proofs; `Finish`. The prover checks every answer
@@ -579,16 +584,13 @@ def order (pp : Params) (x : Statement) : Order Unit :=
     .round { sender := .prover, receivers := [.verifier], size := cs[i]!.2, program := some FILE,
              compute := fun _ => pure (be64 cs[i]!.1.toUInt64 ++ be64 cs[i]!.2.toUInt64) } fun _ => rest) <|
   .round (request none) fun _ =>
-  .round (answer NO_SAMPLE.size fun held => do
+  .round (answer (sampleFrame x |>.toOption.getD .empty).size fun held => do
     expect held p.register "Register" isRegister
-    pure NO_SAMPLE) fun _ =>
+    sampleFrame x) fun _ =>
   .round (request (some (p.register + 1))) fun _ =>
   (List.range (coinMessages ct)).foldr (fun i rest =>
     .round (.random .verifier [] (flipSize ct i)) fun _ => rest) <|
   .round { sender := .verifier, receivers := [], size := treeBytes ct, compute := fun view => do
-      let some h := helloText (view.held.bytes p.hello) | throw s!"{REQUEST}the prover's request at {p.hello} is not Hello"
-      let own ← (JsonParse.parse (← hello pp x)).mapError (s!"the verifier's Hello: {·}")
-      let _ ← CoinTree.checkHello own h
       pure (tree ct (← nonceOf p view.held) (coinSlice p view.held 0 (coinBytes ct))) } fun _ =>
   .round (answer 325 fun held => pure (answerOf ct (coinSlice p held 0 KEY) (held.bytes p.tree))) fun _ =>
   .round (request (some p.answer) fun held => do let _ ← answered p held) fun _ =>
@@ -636,9 +638,10 @@ def hosted : Hosted where
   statement := decodeStatement
   input _ := pure ()
 
-/-- The statement of the files `files`, each a name and its bytes (the circuit, the public file, the partition, the
-program, then any lookup tables), under the tags `pp.tags`: what `Witness.setupOf` sets up from them. -/
-def statementOf (pp : Params) (files : Array (String × ByteArray)) : V Statement := do
+/-- The setup of the files `files`, each a name and its bytes (the circuit, the public file, the partition, the program,
+then any lookup tables), under the tags `pp.tags`, at the sample `sample`: what `Witness.setupOf` sets up from them and
+a record whose `unit_draw` is the sample. -/
+def setupAt (pp : Params) (files : Array (String × ByteArray)) (sample : Option Json) : V (SessionSpec × Stmt) := do
   if files.size < 4 then throw "a statement needs the circuit, the public file, the partition and the program"
   let partition ← match String.fromUTF8? files[2]!.2 with
     | some s => (JsonParse.parse s).mapError (s!"the partition is not JSON: {·}")
@@ -651,11 +654,16 @@ def statementOf (pp : Params) (files : Array (String × ByteArray)) : V Statemen
     tables := files.toList.drop 4
     partition := some partition
     program := some files[3]!.2 }
-  let (spec, sts) ← Witness.setupOf I ""
+  let (spec, sts) ← Witness.setupOf I (← canon (Json.mkObj [("unit_draw", sample.getD Json.null)]))
   let some st := sts[0]? | throw "the setup has no table"
+  pure (spec, st)
+
+/-- The statement of the files `files` at the sample `sample` (`setupAt`). -/
+def statementOf (pp : Params) (files : Array (String × ByteArray)) (sample : Option Json) : V Statement := do
+  let (spec, st) ← setupAt pp files sample
   pure {
     files := files.map fun (n, b) => ⟨n, b.size, Sha512.hash b⟩
-    sigma := spec.sigma
+    sample
     mPts := spec.mPts
     m := st.m
     kLog := st.c.kLog
@@ -697,7 +705,7 @@ private def errorOf {α} (v : V α) : String := match v with
 #guard (errorOf (expect #[some ⟨⟨#[6]⟩, 0⟩] 0 "Register" isRegister)).startsWith REQUEST
 
 private def TOY_FILES : Statement :=
-  { files := #[⟨"circuit", 2, Sha512.hash ⟨#[1, 2]⟩⟩], sigma := .empty, mPts := 0, m := 0, kLog := 0, claims := 0 }
+  { files := #[⟨"circuit", 2, Sha512.hash ⟨#[1, 2]⟩⟩], sample := none, mPts := 0, m := 0, kLog := 0, claims := 0 }
 
 private def TOY_PLACES : Places :=
   { files := 0, register := 0, hello := 0, coins := 0, tree := 0, answer := 0, commit := 0, link := 0, opens := #[],
@@ -708,6 +716,10 @@ private def TOY_PLACES : Places :=
 
 private def TOY_PARAMS : Params := ⟨"verity/flock-circuit", 1⟩
 
-#guard (errorOf (shapeOk TOY_PARAMS TOY_FILES "{}" #[])).startsWith SHAPE
+#guard (errorOf (shapeOk TOY_PARAMS TOY_FILES 1 #[])).startsWith SHAPE
+#guard (errorOf (shapeOk TOY_PARAMS TOY_FILES 0 #[("circuit/rep0", 1)])).startsWith SHAPE
+#guard (sampleFrame TOY_FILES).toOption == some (⟨#[6]⟩ ++ put "null".toUTF8)
+#guard (sampleFrame { TOY_FILES with sample := some (Json.mkObj [("law", "subset"), ("k", 1)]) }).toOption ==
+  some (⟨#[6]⟩ ++ put "{\"k\":1,\"law\":\"subset\"}".toUTF8)
 
 end VStar.FlockRun

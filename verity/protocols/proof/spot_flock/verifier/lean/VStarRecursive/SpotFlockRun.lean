@@ -1,0 +1,68 @@
+/-
+SPOT over Flock as a spec: `Spot.RunSpec.spec` at `VStar.FlockRun.spec`. The level's coins sample the units of the
+registered population, and Flock's run proves the statement at that sample.
+-/
+module
+
+public import Spot.RunSpec
+public import VStarRecursive.FlockRun
+meta import Spot.RunSpec
+meta import VStarRecursive.FlockRun
+
+@[expose] public section
+
+namespace VStar.SpotFlockRun
+
+open Lean (Json)
+open Flock
+open Spot.RunSpec (Sampled)
+
+/-- SPOT's statement: Flock's at no sample, with its shape at the level's sample size (`FlockRun.statementOf`), and the
+registered population's size. -/
+structure Statement where
+  flock : FlockRun.Statement
+  population : Nat
+  deriving Inhabited
+
+def Statement.toJson (x : Statement) : Json := x.flock.toJson.setObjVal! "population" (Lean.toJson x.population)
+
+def decodeStatement (j : Json) : V Statement := do
+  let flock ← FlockRun.decodeStatement j
+  if flock.sample.isSome then throw "statement.sample: SPOT's statement has no sample; the level's coins make it"
+  pure ⟨flock, ← J.nat j "population" "statement"⟩
+
+/-- A record's `unit_draw` for the subset `units` of `population`. -/
+def sampleOf (population : Nat) (units : Array Nat) : Json :=
+  Json.mkObj [("k", Lean.toJson units.size), ("law", Json.str "subset"), ("population", Lean.toJson population),
+    ("units", Json.arr (units.map fun (u : Nat) => (u : Json)))]
+
+/-- Flock's statement at the units the last level sampled; at no level, Flock's at no sample. -/
+def statement (x : Statement) (left : Array Sampled) : FlockRun.Statement :=
+  match left.back? with
+  | some last => { x.flock with sample := some (sampleOf x.population last.units) }
+  | none => x.flock
+
+/-- SPOT's statement of the files `files` for a level of `k` units: the population is the setup's at no sample, and
+the shape is the setup's at the first `k` units, as at every subset of `k`. -/
+def statementOf (pp : FlockRun.Params) (files : Array (String × ByteArray)) (k : Nat) : V Statement := do
+  let population := (← FlockRun.setupAt pp files none).2.n
+  if k == 0 || k > population then throw s!"a level of {k} units of a population of {population}"
+  let x ← FlockRun.statementOf pp files (some (sampleOf population (Array.range k)))
+  pure ⟨{ x with sample := none }, population⟩
+
+def spec : Core.Spec := Spot.RunSpec.spec FlockRun.spec statement (fun (_ : Unit) _ => ())
+
+def hosted : Core.Hosted :=
+  Spot.RunSpec.hosted FlockRun.hosted statement (fun (_ : Unit) _ => ()) decodeStatement (fun _ => pure ())
+
+#guard spec.id == s!"spot({FlockRun.ID})" && spec.parties == [.prover, .verifier]
+#guard (sampleOf 32 #[3, 9]).compress == "{\"k\":2,\"law\":\"subset\",\"population\":32,\"units\":[3,9]}"
+#guard (statement ⟨default, 32⟩ #[⟨.empty, #[1, 4]⟩]).sample.map (·.compress) == some (sampleOf 32 #[1, 4]).compress
+#guard (statement ⟨default, 32⟩ #[]).sample.isNone
+private def FOUR : FlockRun.Statement :=
+  { (default : FlockRun.Statement) with files := #["circuit", "public", "partition", "program"].map (⟨·, 0, .empty⟩) }
+
+#guard (decodeStatement (Statement.toJson ⟨FOUR, 2⟩)).isOk
+#guard (decodeStatement (Statement.toJson ⟨{ FOUR with sample := some (sampleOf 2 #[0]) }, 2⟩)).isOk == false
+
+end VStar.SpotFlockRun
