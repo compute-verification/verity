@@ -449,6 +449,81 @@ theorem not_inEntry_of_high {k : Nat} {a : Move} (h : High k a) : inEntry k a = 
   obtain ⟨r, hr⟩ := position_inEntry a k (by simpa using hc)
   exact absurd (h k r hr) (Nat.lt_irrefl k)
 
+theorem pickOf_real {first : Bool} {ms : List (Party × Move)} {q : Party} {mv : Move}
+    (h : pickOf first ms = some (q, mv)) : real mv = true := by
+  have key : ∀ (l : List (Party × Move)) (init : Option (Party × Move)),
+      (∀ x, init = some x → real x.2 = true) → (∀ x ∈ l, real x.2 = true) →
+      ∀ x, l.foldl (init := init) (fun first next => match first with
+        | some earlier => if next.2.position < earlier.2.position then some next else some earlier
+        | none => some next) = some x → real x.2 = true := by
+    intro l
+    induction l with
+    | nil => intro init hi _ x hx; exact hi x hx
+    | cons a l ih =>
+      intro init hi hl x hx
+      refine ih _ ?_ (fun y hy => hl y (by simp [hy])) x hx
+      intro y hy
+      cases init with
+      | none => cases hy; exact hl a (by simp)
+      | some e =>
+        simp only at hy
+        split at hy
+        · cases hy; exact hl a (by simp)
+        · cases hy; exact hi _ rfl
+  have hf : ∀ (l : List (Party × Move)) x, firstOf l = some x → real x.2 = true := by
+    intro l x hx
+    refine key _ none (by simp) (fun y hy => ?_) x hx
+    have := (List.mem_filter.mp hy).2
+    rcases y with ⟨_, _ | _ | _ | _ | _ | _⟩ <;> first | rfl | cases this
+  unfold pickOf at h
+  split at h
+  · rcases ho : firstOf (ms.filter fun (p, _) => p == .prover) with _ | y
+    · rw [ho] at h; exact hf ms _ h
+    · rw [ho] at h; cases h; exact hf _ _ ho
+  · exact hf ms _ h
+
+/-- A step that ends the run leaves its bit, but where it is the verifier's bit of the run itself. -/
+theorem step_inl_bit {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {first : Bool}
+    {ms : List (Party × Move)} {run R : Run} (h : step send first ms run = .inl R) :
+    R.bit = run.bit ∨ ∃ place result, pickOf first ms = some (.verifier, .output [] place result) := by
+  unfold step at h
+  split at h
+  · split at h
+    · cases h
+    · cases h; exact .inl rfl
+  · rename_i path place result hp
+    cases path with
+    | nil => exact .inr ⟨place, result, hp⟩
+    | cons _ _ => simp at h
+  · cases h; exact .inl rfl
+  · cases h; exact .inl rfl
+  · split at h
+    · cases h
+    · cases h; exact .inl rfl
+
+/-- A step that goes on is fixed by the move it makes, and by whether some party waits where it makes none. -/
+theorem step_congr {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {first first' : Bool}
+    {ms ms' : List (Party × Move)} {run R : Run} (hp : pickOf first ms = pickOf first' ms')
+    (hw : pickOf first ms = none → waiting ms = true → waiting ms' = true)
+    (h : step send first ms run = .inr R) : step send first' ms' run = .inr R := by
+  unfold step at h ⊢
+  rw [hp] at h hw
+  rcases hpk : pickOf first' ms' with _ | ⟨q, mv⟩
+  · rw [hpk] at h
+    simp only at h ⊢
+    split at h
+    · rename_i hwt; rw [hw hpk hwt]; exact h
+    · cases h
+  · rw [hpk] at h
+    have hr := pickOf_real hpk
+    rcases mv with _ | _ | _ | _ | _ | _
+    · exact h
+    · cases q <;> exact h
+    · exact h
+    · cases hr
+    · cases hr
+    · cases hr
+
 section LMoves
 
 variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
