@@ -155,7 +155,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Slowdown lower bound**: the bound on unverified training beside verified compute, in counted operations, the one place 𝓜's resources appear.
 - **Spec**: one run of a protocol, as written: its parties and its rounds in order, the last the verifier's; it may import specs. A Lean package's spec: the declarations a reader must trust. Code: `Core.Spec`.
 - **SPOT**: the Sample-and-PrOve Transform: from a proof system Π knowledge sound for one proof block, SPOT[Π] commits every proof block and proves the sampled ones; SPOT[Flock] is deployed. Code: `Claims.SamplingGeneric`, `Claims.Sampling`.
-- **Statement**: what a protocol or policy needs shown about the trace, as a circuit with the commitment scheme binding its inputs and outputs; it is proved on a sample of its proof blocks.
+- **Statement**: what a run's bit is about. It is a message: the run's first, which the prover says, or one of the spec that holds the run. A protocol's or policy's is what it needs shown about the trace, as a circuit with the commitment scheme binding its inputs and outputs; it is proved on a sample of its proof blocks. Code: `Core.Spec.stated`.
 - **Subtree** (Site): a registered location with every location under it, whose egress limit is its registered links' capacity out. Code: `Site.under`, `ResourceAccounting.Guarantees.EgressRegistered`.
 - **Suspect** (landing): a PR of a failed candidate whose change touches what a failure its base doesn't share names; a lone suspect is ejected, and several are bisected.
 - **Tolerance**: how much declared use could be wrong without the sample showing it, except with small probability.
