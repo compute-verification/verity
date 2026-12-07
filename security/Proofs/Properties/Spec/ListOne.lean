@@ -1091,4 +1091,204 @@ theorem rF_need (σ : State) (c : ByteArray) :
 
 end Kinds
 
+section KPicks
+
+variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+  {device : Party → Nat → Device} {P : Prover} (S : Spec) (ppS : S.Params) (xS : S.Statement)
+  (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hv : S.parties.contains .verifier = true)
+  {σL σS : State} (h : Rel specs pp x k (Uses S ppS xS) device P σL σS)
+  (hnd : ∀ b, entryV device S ppS xS σS (fun _ => none) ≠ .done b)
+  (ρS : Nat → Option ByteArray) (hρS : ∀ n, entryV device S ppS xS σS (fun _ => none) = .flip n → (ρS n).isSome)
+  (c : ByteArray)
+
+include hρS in
+theorem coins_hr (hb : below specs pp x k device σL = false) :
+    ∀ n, entryV device S ppS xS σS (fun _ => none) = .flip n →
+      (listCoins specs pp x k device P S ppS xS σL σS ρS c n).isSome := by
+  intro n hn
+  simp only [listCoins, hn, hb, ite_true]
+  exact hρS n hn
+
+include hρS in
+theorem coins_eq (hb : below specs pp x k device σL = false) :
+    entryV device S ppS xS σS (listCoins specs pp x k device P S ppS xS σL σS ρS c) =
+      entryV device S ppS xS σS ρS := by
+  by_cases hf : ∃ n, entryV device S ppS xS σS (fun _ => none) = .flip n
+  · obtain ⟨n, hn⟩ := hf
+    simp only [listCoins, hn, hb, ite_true]
+  · push_neg at hf
+    rw [entryV_rand device S ppS xS σS (listCoins specs pp x k device P S ppS xS σL σS ρS c) hf,
+      entryV_rand device S ppS xS σS ρS hf]
+
+theorem coins_rF (hf : ∀ n, entryV device S ppS xS σS (fun _ => none) ≠ .flip n) :
+    listCoins specs pp x k device P S ppS xS σL σS ρS c = rF (plan specs pp x k device P σL) c := by
+  unfold listCoins
+  split
+  · rename_i n hn; exact absurd hn (hf n)
+  · rfl
+
+theorem coins_below (hb : below specs pp x k device σL = true) :
+    listCoins specs pp x k device P S ppS xS σL σS ρS c = rF (plan specs pp x k device P σL) c := by
+  unfold listCoins
+  split
+  · simp [hb]
+  · rfl
+
+include hk hv h hnd hρS
+
+/-- **Forward**: both steps make the list prover's move inside entry `k`, or both entry `k`'s verifier's. -/
+theorem pick_fwd (hpk : (plan specs pp x k device P σL).kind = .forward) :
+    ∃ q mv, pickOf (turnOf (plan specs pp x k device P σL)).first
+        [(.verifier, entryV device S ppS xS σS ρS), (.prover, (turnOf (plan specs pp x k device P σL)).move)] =
+          some (q, mv) ∧
+      pickOf (plan specs pp x k device P σL).turn.first
+        [(.verifier, listV specs pp x device σL (listCoins specs pp x k device P S ppS xS σL σS ρS c)),
+          (.prover, (plan specs pp x k device P σL).turn.move)] = some (q, mv.under k) := by
+  obtain ⟨hr, hin, hfb⟩ := kind_forward specs pp x k device P σL hpk
+  have hmv : (turnOf (plan specs pp x k device P σL)).move = strip (plan specs pp x k device P σL).turn.move := by
+    simp [turnOf, hpk]
+  have hfs : (turnOf (plan specs pp x k device P σL)).first = (plan specs pp x k device P σL).turn.first := by
+    simp [turnOf, hpk]
+  rw [hmv, hfs]
+  by_cases hf : (plan specs pp x k device P σL).turn.first = true
+  · rw [hf]
+    refine ⟨.prover, strip (plan specs pp x k device P σL).turn.move,
+      pick_first _ _ (by rw [real_strip]; exact hr), ?_⟩
+    rw [under_strip k _ hin]
+    exact pick_first _ _ hr
+  · have hb : below specs pp x k device σL = false := by simpa [hf] using hfb
+    simp only [Bool.not_eq_true] at hf
+    rw [hf]
+    have ha := listV_high S ppS xS hk hv h hb hnd _ (coins_hr S ppS xS ρS hρS c hb (P := P))
+    rw [coins_eq S ppS xS ρS hρS c hb (P := P)] at ha
+    exact pick_forward k _ _ _ hr hin ha
+
+/-- **Low, where entry `k`'s verifier moves**: both steps make its move. -/
+theorem pick_lowR (hpk : (plan specs pp x k device P σL).kind = .low)
+    (hre : real (entryV device S ppS xS σS ρS) = true) :
+    pickOf (turnOf (plan specs pp x k device P σL)).first
+        [(.verifier, entryV device S ppS xS σS ρS), (.prover, (turnOf (plan specs pp x k device P σL)).move)] =
+          some (.verifier, entryV device S ppS xS σS ρS) ∧
+      pickOf (plan specs pp x k device P σL).turn.first
+        [(.verifier, listV specs pp x device σL (listCoins specs pp x k device P S ppS xS σL σS ρS c)),
+          (.prover, (plan specs pp x k device P σL).turn.move)] =
+        some (.verifier, (entryV device S ppS xS σS ρS).under k) := by
+  obtain ⟨hb, hm⟩ := kind_low specs pp x k device P σL hpk
+  have hmv : (turnOf (plan specs pp x k device P σL)).move = .wait (some 0) [] := by simp [turnOf, hpk]
+  have hfs : (turnOf (plan specs pp x k device P σL)).first = false := by simp [turnOf, hpk]
+  rw [hmv, hfs]
+  have ha := listV_high S ppS xS hk hv h hb hnd _ (coins_hr S ppS xS ρS hρS c hb (P := P))
+  rw [coins_eq S ppS xS ρS hρS c hb (P := P)] at ha
+  rcases ha with ⟨_, hL⟩ | ⟨hre', _⟩
+  · rw [hL]
+    exact pick_low k _ _ (fun hr => high_of k _ (hm hr).1 (hm hr).2.2) hre _ (fun hr => (hm hr).2.1)
+  · rw [hre] at hre'; cases hre'
+
+/-- **Low, where entry `k`'s verifier makes no real move**: the entry's run waits, and the list's step is the one
+with entry `k`'s verifier waiting, outside entry `k`. -/
+theorem pick_lowW (hpk : (plan specs pp x k device P σL).kind = .low)
+    (hre : real (entryV device S ppS xS σS ρS) = false) :
+    pickOf (turnOf (plan specs pp x k device P σL)).first
+        [(.verifier, entryV device S ppS xS σS ρS), (.prover, (turnOf (plan specs pp x k device P σL)).move)] = none ∧
+      waiting [(.verifier, entryV device S ppS xS σS ρS), (.prover, (turnOf (plan specs pp x k device P σL)).move)] =
+        true ∧
+      listCoins specs pp x k device P S ppS xS σL σS ρS c = rF (plan specs pp x k device P σL) c ∧
+      (∀ send run R, step send (plan specs pp x k device P σL).turn.first
+          [(.verifier, listV specs pp x device σL (listCoins specs pp x k device P S ppS xS σL σS ρS c)),
+            (.prover, (plan specs pp x k device P σL).turn.move)] run = .inr R →
+        step send (plan specs pp x k device P σL).turn.first
+          [(.verifier, verifierMove specs pp x k device σL (rF (plan specs pp x k device P σL) c) (.wait none [])),
+            (.prover, (plan specs pp x k device P σL).turn.move)] run = .inr R) ∧
+      (∀ q mv, pickOf (plan specs pp x k device P σL).turn.first
+          [(.verifier, listV specs pp x device σL (listCoins specs pp x k device P S ppS xS σL σS ρS c)),
+            (.prover, (plan specs pp x k device P σL).turn.move)] = some (q, mv) →
+        inEntry k mv = false ∧ (q = .verifier →
+          mv = listV specs pp x device σL (listCoins specs pp x k device P S ppS xS σL σS ρS c) ∧
+            ∃ j b, k < j ∧ mv = Move.under j b)) := by
+  obtain ⟨hb, hm⟩ := kind_low specs pp x k device P σL hpk
+  have hmv : (turnOf (plan specs pp x k device P σL)).move = .wait (some 0) [] := by simp [turnOf, hpk]
+  have hfs : (turnOf (plan specs pp x k device P σL)).first = false := by simp [turnOf, hpk]
+  have hf : ∀ n, entryV device S ppS xS σS (fun _ => none) ≠ .flip n := by
+    intro n hn
+    have := entryV_flip device S ppS xS σS ρS n hn (hρS n hn)
+    rw [hre] at this; cases this
+  have hco := coins_rF S ppS xS ρS c hf (σL := σL) (specs := specs) (pp := pp) (x := x) (k := k) (P := P)
+  have hSr : entryV device S ppS xS σS (rF (plan specs pp x k device P σL) c) = entryV device S ppS xS σS ρS := by
+    rw [entryV_rand device S ppS xS σS (rF (plan specs pp x k device P σL) c) hf, entryV_rand device S ppS xS σS ρS hf]
+  have hW := listV_wait S ppS xS hk hv h hb hnd (rF (plan specs pp x k device P σL) c) (fun n hn => absurd hn (hf n))
+    (by rw [hSr]; exact hre)
+  rw [hmv, hco]
+  have hw0 : real (Move.wait (some 0) []) = false := rfl
+  refine ⟨by rw [pickOf_two]; simp [hre, hw0], by simp [waiting], rfl, ?_, ?_⟩
+  · intro send run R hR
+    rcases hW with ⟨j, b, _, hL, hV⟩ | ⟨w, s', hL, hV⟩
+    · rw [hV, ← hL]; exact hR
+    · refine step_congr ?_ (fun _ _ => by simp [waiting, hV]) hR
+      rw [hL, hV, pickOf_two, pickOf_two]
+      have h1 : real (Move.wait w s') = false := rfl
+      simp [h1, hw0]
+  · intro q mv hp
+    have hmem := pickOf_mem hp
+    have hrm := pickOf_real hp
+    simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hmem
+    rcases hmem with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · refine ⟨?_, fun _ => ⟨rfl, ?_⟩⟩
+      · rcases hW with ⟨j, b, hj, hL, _⟩ | ⟨w, s', hL, _⟩
+        · rw [hL]; exact not_inEntry_of_high (high_under k j b hj)
+        · rw [hL] at hrm; cases hrm
+      · rcases hW with ⟨j, b, hj, hL, _⟩ | ⟨w, s', hL, _⟩
+        · exact ⟨j, b, hj, hL⟩
+        · rw [hL] at hrm; cases hrm
+    · exact ⟨(hm hrm).1, fun hq => by cases hq⟩
+
+/-- **Junk**: the entry's step is the prover's message to no one, and the list's makes a move outside entry `k`, the
+one it makes with entry `k`'s verifier waiting. -/
+theorem pick_junk (hpk : (plan specs pp x k device P σL).kind = .junk) :
+    pickOf (turnOf (plan specs pp x k device P σL)).first
+        [(.verifier, entryV device S ppS xS σS ρS), (.prover, (turnOf (plan specs pp x k device P σL)).move)] =
+          some (.prover, junk) ∧
+      ∃ q mv, pickOf (plan specs pp x k device P σL).turn.first
+          [(.verifier, listV specs pp x device σL (listCoins specs pp x k device P S ppS xS σL σS ρS c)),
+            (.prover, (plan specs pp x k device P σL).turn.move)] = some (q, mv) ∧
+        pickOf (plan specs pp x k device P σL).turn.first
+          [(.verifier, verifierMove specs pp x k device σL (rF (plan specs pp x k device P σL) c) (.wait none [])),
+            (.prover, (plan specs pp x k device P σL).turn.move)] = some (q, mv) ∧
+        inEntry k mv = false ∧ (q = .verifier →
+          mv = listV specs pp x device σL (listCoins specs pp x k device P S ppS xS σL σS ρS c) ∧
+            ∃ j b, j ≠ k ∧ mv = Move.under j b) := by
+  obtain ⟨hnf, hbr⟩ := kind_junk specs pp x k device P σL hpk
+  have hmv : (turnOf (plan specs pp x k device P σL)).move = junk := by simp [turnOf, hpk]
+  have hfs : (turnOf (plan specs pp x k device P σL)).first = true := by simp [turnOf, hpk]
+  rw [hmv, hfs]
+  refine ⟨pick_first _ _ rfl, ?_⟩
+  cases hb : below specs pp x k device σL with
+  | true =>
+    rw [coins_below S ppS xS ρS c hb (P := P) (σS := σS)]
+    obtain ⟨j, b, hjk, hbr', hL, hV⟩ := listV_below S ppS xS hk hv h hb _ (rF_need specs pp x k device P σL c)
+    rw [hL, hV]
+    have hrb : real (b.under j) = true := by rw [real_under]; exact hbr'
+    obtain ⟨q, mv, hp, hin⟩ := pick_junk_below k _ (b.under j) _ hrb ⟨j, b.position, position_under b j hbr', hjk⟩
+      (fun ⟨a1, a2, a3⟩ => hnf ⟨a1, a2, .inl a3⟩)
+    refine ⟨q, mv, hp, hp, hin, fun hq => ?_⟩
+    subst hq
+    have hmem := pickOf_mem hp
+    simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hmem
+    rcases hmem with ⟨_, rfl⟩ | ⟨h1, _⟩
+    · exact ⟨rfl, j, b, by omega, rfl⟩
+    · cases h1
+  | false =>
+    rcases hbr with hbr | ⟨hr, hfb⟩
+    · rw [hb] at hbr; cases hbr
+    have hin : inEntry k (plan specs pp x k device P σL).turn.move = false := by
+      by_contra hc
+      simp only [Bool.not_eq_false] at hc
+      exact hnf ⟨hr, hc, .inr hb⟩
+    have ha := listV_high S ppS xS hk hv h hb hnd _ (coins_hr S ppS xS ρS hρS c hb (P := P))
+    rw [coins_eq S ppS xS ρS hρS c hb (P := P)] at ha
+    refine ⟨.prover, _, pick_junk_beats k _ _ _ _ hr hin hfb ha,
+      pick_junk_beats k _ (.wait none []) _ _ hr hin hfb (.inr ⟨rfl, verifierMove_high hb _⟩), hin,
+      fun hq => by cases hq⟩
+
+end KPicks
+
 end Core.Spec.ListSim
