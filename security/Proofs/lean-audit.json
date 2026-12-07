@@ -1,6 +1,7 @@
 {
  "format": 2,
  "roots": [
+  "Proofs.Properties.Spec.Game",
   "Proofs.Core",
   "Proofs.Core.Rec",
   "Proofs.Core.CanonicalJson",
