@@ -1,0 +1,19 @@
+# `benchmarks/loop/run.py --guard`: the long toy and the three memory runs at their smallest sizes on the simulated clock,
+# each accepted with every party's messages the model's. Not a package: its tests run in the workspace environment.
+[tool.pytest.ini_options]
+testpaths = ["."]
+markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
+
+[tool.verity.tests]
+# the guard runs lake and the hosted Lean processes, which the read guard can't trace
+untraced = ["test_guard.py"]
+# What the guard reads: the benchmark, `verity` (the interface's and the memory specs' Lean packages, the runtime), the
+# difftest harness, and the memory test modules whose signers, stores and statements its runs take, loaded by path.
+inputs = ["benchmarks/loop",
+          "verity",
+          "tools/difftest",
+          "tests/verity/protocols/accounting/memory/pous/verifier/check",
+          "tests/verity/protocols/accounting/memory/pous/verifier",
+          "tests/verity/protocols/accounting/memory/pous/attester/lean",
+          "tests/verity/protocols/accounting/memory/poub/verifier/lean",
+          "tests/verity/tests"]

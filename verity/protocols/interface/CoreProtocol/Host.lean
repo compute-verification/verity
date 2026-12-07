@@ -113,15 +113,26 @@ def verdict (h : Hosted) (request : Json) : V Json := do
     | .ok _ => Json.mkObj [("bit", true), ("reason", Json.null)]
     | .error reason => Json.mkObj [("bit", false), ("reason", reason)]
 
-/-- **The honest run** in the model, where each fresh byte is `coins` and each clock reads the number of messages so
-far: its bit, its log and its refusals. -/
+/-- A device's function as a request's table gives it (`programs`: under a spec's id and the function's name, each
+input's hex to its output's), refused where the table has no entry for the input. -/
+def programOf (request : Json) (id name : String) (bytes : ByteArray) : V ByteArray :=
+  let said := (request.getObjVal? "programs").toOption.bind fun t =>
+    ((t.getObjVal? id).toOption.bind fun t => (t.getObjVal? name).toOption).bind fun t =>
+      (bytesAt t (Flock.hexOf bytes)).toOption.join
+  match said with
+  | some out => pure out
+  | none => throw (programRefusal id name)
+
+/-- **The honest run** in the model, where each fresh byte is `coins`, each clock reads the number of messages so
+far and each device's functions are the request's table (`programOf`): its bit, its log and its refusals. -/
 def honest (h : Hosted) (request : Json) : V Json := do
   let pp ← h.params (← Flock.J.get request "params" "request")
   let x ← h.statement (← Flock.J.get request "statement" "request")
   let input ← h.input ((← bytesAt request "given").getD .empty)
   let coins ← Flock.J.nat request "coins" "request"
   let run := h.spec.honest pp x (Party.given input)
-    (fun _ i => { randomness := fun n => some ⟨Array.replicate n coins.toUInt8⟩, now := i })
+    (fun _ i => { randomness := fun n => some ⟨Array.replicate n coins.toUInt8⟩, now := i,
+                  program := programOf request })
     (← Flock.J.nat request "fuel" "request")
   pure <| Json.mkObj [("bit", run.bit), ("log", .arr (run.log.map (·.json))),
     ("refusals", .arr (run.refusals.map fun r =>

@@ -593,6 +593,31 @@ def windowHeld (count : Nat) : Log :=
 #guard waits (build windowed WINDOW MEMORY () .empty (windowHeld 4) { now := 17 }) == some (some 17)
 #guard sends (build windowed WINDOW MEMORY () .empty (windowHeld 4) { now := 18 }) == some ([], 4, ACCEPT)
 
+/-! A long order, for the loop's benchmark: rounds of one byte, the prover's and the verifier's in turn. -/
+
+/-- The rounds from the `k`-th, `left` of them, and the last round, which accepts. Round `k`'s byte is `k`'s low
+byte. -/
+def longOrder : (left k : Nat) → Order Unit
+  | 0, _ => .last fun _ => pure ()
+  | left + 1, k =>
+    .round { sender := if k % 2 == 0 then .prover else .verifier,
+             receivers := [if k % 2 == 0 then .verifier else .prover], size := 1,
+             compute := fun _ => pure ⟨#[k.toUInt8]⟩ }
+      fun _ => longOrder left (k + 1)
+
+/-- A spec of two parties whose order is `n` rounds of one byte, the statement `n`. -/
+def long : Spec where
+  id := "example/long"
+  Params := Unit
+  Statement := Nat
+  Input := Unit
+  parties := [.prover, .verifier]
+  order _ n := longOrder n 0
+
+#guard (long.honest () (5 : Nat) (Party.given ()) counting 16).bit
+#guard (long.honest () (5 : Nat) (Party.given ()) counting 16).log.map (·.sender)
+  == #[.prover, .verifier, .prover, .verifier, .prover, .verifier]
+
 /-! A party as its subparties (`CoreProtocol.Subparties`). Run together, they send what the party sends. -/
 
 /-- The honest run of `S`, where party `p` is its subparties `parts` run together. -/
@@ -716,12 +741,20 @@ def hostedWindowed : Hosted where
   statement := unit
   input := pure
 
+def hostedLong : Hosted where
+  spec := long
+  params := unit
+  statement j := Flock.J.asNat j "long"
+  input _ := pure ()
+
 def HOSTED : List Hosted :=
   [hostedEcho, hostedOpened, hostedAudit, hostedOver hostedEcho, hostedSampled, hostedCounted, hostedSigned,
-   hostedWindowed, .list [hostedEcho, hostedAudit, hostedOver hostedEcho], hostedEcho.stated statedEcho.id fun _ => 16]
+   hostedWindowed, .list [hostedEcho, hostedAudit, hostedOver hostedEcho], hostedEcho.stated statedEcho.id fun _ => 16,
+   hostedLong]
 
 #guard HOSTED.map (·.spec.id) == ["example/echo", "example/opened", "example/audit", "over(example/echo)",
-  "sampled(example/echo)", "example/counted", "example/signed", "example/windowed", three.id, statedEcho.id]
+  "sampled(example/echo)", "example/counted", "example/signed", "example/windowed", three.id, statedEcho.id,
+  long.id]
 -- the prover's input is the statement's text and then the spec's input, each after its length
 #guard (Hosted.answer HOSTED ("{\"ask\":\"honest\",\"spec\":\"stated(example/echo)\","
     ++ "\"params\":null,\"statement\":null,\"given\":\""
