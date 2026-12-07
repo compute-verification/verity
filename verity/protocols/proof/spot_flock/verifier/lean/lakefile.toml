@@ -38,3 +38,8 @@ root = "CallerMain"
 [[lean_exe]]
 name = "sampled-two-desc"
 root = "SampledTwoDescMain"
+
+# Flock's run as a spec (`VStar.FlockRun`), hosted for the runtime after `spec`; `statement` prints a run's statement.
+[[lean_exe]]
+name = "flock-run"
+root = "FlockRunMain"
