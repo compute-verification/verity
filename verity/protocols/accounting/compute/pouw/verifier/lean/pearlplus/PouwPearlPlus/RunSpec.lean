@@ -2,14 +2,17 @@
 Pearl+'s run as two specs, each with one coin session of the verifier's, flipped in private and opened after what the
 prover sent before it. The salt's (`salt`) opens the execution phase: the salt coin, opened after the fixed operands'
 root. The run's (`spec`) closes it, on the salt session's commitment as a parameter: the passes the prover served
-under the salt, the sample's coin, opened after the run's commitment, the prover's files, and the verifier's last
-round, the run's check (`Protocol.protocol`) on the case the verifier holds.
+under the salt, the sample's coin, opened after the run's commitment, the prover's claim of which opened tiles are over
+their inert-work bound, one run of `over(matmul)` on the matrix multiplications the sample touches
+(`MatmulSpec.over`), and the verifier's last round, which publishes the run's credit at the claim.
 -/
 module
 
 public import PouwPearlPlus.Protocol
+public import PouwPearlPlus.MatmulSpec
 public import CoreProtocol.ProtocolSpec
 meta import PouwPearlPlus.Protocol
+meta import PouwPearlPlus.MatmulSpec
 meta import CoreProtocol.ProtocolSpec
 
 @[expose] public section
@@ -23,15 +26,13 @@ open Spot.Challenger (LiveCommitment LiveOpening)
 open Core (Party Held Message Order Spec Hosted)
 
 /-! The prover's device's functions the run's spec names, each of canonical JSON. `PASSES`, of the salt session's
-`{"commitment"}`, gives the run's commitment C: the passes it served and retained under that session's coin. Of the
-sample session's `{"commitment", "opening"}`, `EVIDENCE` gives the evidence for the sample's coin opened, and `BLOBS`
-the files it names, as one message (`Core.Protocol.frame`). -/
+`{"commitment"}`, gives the run's commitment C: the passes it served and retained under that session's coin. `OVER`,
+of `{"tiles": [[pass, position, tile], …]}`, the tiles the sample opens with each one's matrix multiplication, gives
+`{"over": [[pass, tile], …]}`, those of them over their inert-work bound. -/
 
 def PASSES : String := "passes"
 
-def EVIDENCE : String := "evidence"
-
-def BLOBS : String := "blobs"
+def OVER : String := "over"
 
 /-- The salt's parameters. -/
 structure SaltParams where
@@ -82,9 +83,9 @@ def SAMPLE_COINS : Nat := 2
 
 def SAMPLE_OPEN : Nat := 3
 
-def EVIDENCE_AT : Nat := 4
+def CLAIMS : Nat := 4
 
-def BLOBS_AT : Nat := 5
+def MATMULS : Nat := 5
 
 /-- The fixed operands' root, a SHA-512 digest. -/
 def ROOT_BYTES : Nat := 64
@@ -130,30 +131,92 @@ def runRoot (pp : Params) (held : Held) : V ByteArray := do
   | .ok ps => pure (runCommitment ps)
   | .error why => throw s!"{NO_SAMPLE}: {why}"
 
-/-- A device function's input: the sample session's commitment and its opening, as the verifier sent them. -/
-def opened (held : Held) : V ByteArray := do
-  text (Json.mkObj [("commitment", ← Core.canonicalJson (held.bytes SAMPLE_COINS)),
-    ("opening", ← Core.canonicalJson (held.bytes SAMPLE_OPEN))])
-
-/-- The verifier's coin record, as the check's params carry it: the sample's coin opened after C, and C. -/
-def record (held : Held) : V Json := do
-  let c ← Core.canonicalJson (held.bytes SAMPLE_COINS)
-  let o ← LiveOpening.ofJson (← Core.canonicalJson (held.bytes SAMPLE_OPEN))
+/-- The verifier's coin record, as the check's params carry it: the sample's coin opened after C, and C, from the sample
+session's commitment and its opening as the verifier sent them. -/
+def record (coins opening : ByteArray) : V Json := do
+  let c ← Core.canonicalJson coins
+  let o ← LiveOpening.ofJson (← Core.canonicalJson opening)
   pure (Json.mkObj [("commitment", .str (Flock.hexOf o.after)),
     ("draw", Json.mkObj [("commitment", c), ("from", .str DRAW_CHALLENGER), ("opening", o.toJson)]),
     ("schema", .str COIN_SCHEMA), ("source", .str (Flock.hexOf o.coin))])
 
-/-- The run's case as the check reads it, from what the verifier holds: the params (the salt session's commitment, the
-number of samples and the coin record), the commitment and the evidence the prover sent. -/
-def case (pp : Params) (held : Held) : V (ByteArray × ByteArray × ByteArray) := do
-  let params ← text (Json.mkObj [("coins", pp.coins.toJson), ("draws", pp.samples), ("record", ← record held)])
-  pure (params, held.bytes RUN, held.bytes EVIDENCE_AT)
+/-- The params the check reads (the salt session's commitment, the number of samples and the coin record). -/
+def paramsText (pp : Params) (coins opening : ByteArray) : V ByteArray := do
+  text (Json.mkObj [("coins", pp.coins.toJson), ("draws", pp.samples), ("record", ← record coins opening)])
 
-/-- **The last round.** The check (`Protocol.protocol` on the blobs) accepts the run's `case` and publishes the
-statement `x`. -/
-def check (pp : Params) (x : Json) (held : Held) (blobs : Array ByteArray) : V Unit := do
-  let (params, commitment, evidence) ← case pp held
-  Core.Protocol.accepted (Protocol.protocol.answer params commitment evidence blobs) x
+/-- The run's case as a list's entry reads it, from what the verifier holds: the params, the commitment the prover
+sent, and no evidence, which the run has no message of: its files are its matrix multiplications' runs'. -/
+def case (pp : Params) (held : Held) : V (ByteArray × ByteArray × ByteArray) := do
+  pure (← paramsText pp (held.bytes SAMPLE_COINS) (held.bytes SAMPLE_OPEN), held.bytes RUN, .empty)
+
+/-- A refusal of the run's, in the check's form (`Core.Protocol.refusal`). -/
+def refused (why : String) : String := s!"{Protocol.protocolId}: reject: {why}"
+
+/-- The check's params, the commitment and the plan (`plan`: the passes loaded and tied, the coin record held to C,
+and the tiles the sample opens), from the run's commitment and the sample session's commitment and opening. -/
+def planOf (pp : Params) (run coins opening : ByteArray) : V (Protocol.Params × Protocol.Commitment × Plan) := do
+  let p ← (do Protocol.paramsOf (← Core.canonicalJson (← paramsText pp coins opening))).mapError (refused s!"params: {·}")
+  let c ← (Protocol.commitmentOf run).mapError (refused s!"commitment: {·}")
+  match plan (Protocol.inputOf p c) with
+  | .ok pl => pure (p, c, pl)
+  | .error r => throw (refused r.reason)
+
+/-- Each tile the plan opens, with its matrix multiplication's position: none where its pass does not number it. -/
+def placed (pl : Plan) : List (Nat × Nat × Option Nat) :=
+  pl.todo.map fun (i, tid) => (i, tid, ((pl.passes.getD i default).tile? tid).map (·.1))
+
+/-- The device function `OVER`'s input. -/
+def asked (pl : Plan) : V ByteArray :=
+  text (Json.mkObj [("tiles", .arr ((placed pl).filterMap fun (i, tid, pos) =>
+    pos.map fun pos => Json.arr #[(i : Nat), (pos : Nat), (tid : Nat)]).toArray)])
+
+def CLAIMED : String := "claims: not {\"over\": [[pass, tile], …]} in canonical JSON"
+
+def UNOPENED (i tid : Nat) : String := s!"claims: pass {i} tile {tid} is no tile the sample opens"
+
+/-- The prover's claim: the tiles the sample opens that are over their inert-work bound, each (pass, tile). -/
+def claimsOf (pl : Plan) (bytes : ByteArray) : V (List (Nat × Nat)) := do
+  let j ← (Core.canonicalJson bytes).mapError fun _ => CLAIMED
+  unless Protocol.keys? j == some ["over"] do throw CLAIMED
+  let some (.arr xs) := get? j "over" | throw CLAIMED
+  let pairs ← xs.toList.mapM fun x => match x with
+    | .arr #[i, tid] => match i.getNat?.toOption, tid.getNat?.toOption with
+      | some i, some tid => pure (i, tid)
+      | _, _ => throw CLAIMED
+    | _ => throw CLAIMED
+  match pairs.find? (!pl.todo.contains ·) with
+  | some (i, tid) => throw (UNOPENED i tid)
+  | none => pure pairs
+
+/-- **The matrix multiplications the sample touches**, as `over(matmul)`'s members: for each (pass, position) among the
+plan's tiles in their order, the pass's manifest and the pass, the position, its tiles each once, and those of them
+the claim says are over their bound. -/
+def members (c : Protocol.Commitment) (pl : Plan) (claims : List (Nat × Nat)) : List MatmulSpec.Statement :=
+  let tiles := (placed pl).filterMap fun (i, tid, pos) => pos.map fun pos => (i, pos, tid)
+  (tiles.map fun (i, pos, _) => (i, pos)).eraseDups.map fun (i, pos) =>
+    let ts := (tiles.filterMap fun (j, q, tid) => if j == i && q == pos then some tid else none).eraseDups
+    { manifest := c.manifests.getD i .null, pass := pl.passes.getD i default, position := pos, tiles := ts,
+      over := ts.filter fun tid => claims.contains (i, tid) }
+
+def MATMULS_REJECTED : String := "matmuls: a matrix multiplication's run is rejected"
+
+def UNPLACED (i tid : Nat) : String :=
+  s!"pass {i} tile {tid}: tile does not match the verifier's own enumeration"
+
+/-- What the run publishes (`Core.Protocol.outputs` of the check's answer): the credit at X_O, the samples on tiles the
+claim says are over their bound, and the profile. -/
+def outputs (p : Protocol.Params) (pl : Plan) (claims : List (Nat × Nat)) : Json :=
+  let credit := creditAtAssumption pl.passes p.draws (pl.picks.countP claims.contains) DELTA
+  Json.mkObj [("profile", Protocol.profileJson { draws := p.draws, drawn := pl.drawn, passes := pl.passes.length }),
+    ("public", Protocol.publicJson credit)]
+
+/-- **The last round.** The run of `over(matmul)` ended with accept, the plan numbers each tile it opens, and what the
+run publishes at the claim is the statement `x`. -/
+def check (p : Protocol.Params) (pl : Plan) (claims : List (Nat × Nat)) (x : Json) (held : Held) : V Unit := do
+  unless held.bytes MATMULS == Core.ACCEPT do throw MATMULS_REJECTED
+  if let some (i, tid, _) := (placed pl).find? (·.2.2.isNone) then throw (refused (UNPLACED i tid))
+  if (← Flock.canon (outputs p pl claims)) != (← Flock.canon x) then
+    throw s!"{Protocol.protocolId}: {Core.Protocol.OUTPUTS}"
 
 /-- A message of the verifier's to the prover that Lean computes whole. -/
 def toProver {W : Type} (compute : Held → V ByteArray) : Message W :=
@@ -197,16 +260,24 @@ def saltHosted : Hosted where
 
 /-- **The run's order.** The prover's device sends the run's commitment C, of the passes it served and retained under
 the salt session's coin. The verifier flips the sample session's coin in private, sends its commitment, and opens it
-after C's root (`runCommitment`). The prover's device sends the evidence for the sample and then its files, and the
-verifier's bit is `check`. -/
+after C's root (`runCommitment`). The prover's device claims which tiles the sample opens are over their inert-work
+bound (`OVER`). Then one run of `over(matmul)` on the matrix multiplications the sample touches (`members`), and the
+verifier's bit is `check`. Where no plan stands, the last round follows the opening and refuses with the plan's
+reason. -/
 def order (pp : Params) (x : Json) : Order Unit :=
-  .round (fromProver PASSES fun _ => text (Json.mkObj [("commitment", pp.coins.toJson)])) fun _ =>
+  .round (fromProver PASSES fun _ => text (Json.mkObj [("commitment", pp.coins.toJson)])) fun run =>
   .round (.random .verifier [] FRESH) fun _ =>
-  .round (toProver fun held => do text (← sampleSession pp held).commitment.toJson) fun _ =>
-  .round (toProver fun held => do text ((← sampleSession pp held).opening (← runRoot pp held)).toJson) fun _ =>
-  .round (fromProver EVIDENCE opened) fun _ =>
-  .round (fromProver BLOBS opened) fun _ =>
-  .last fun view => do check pp x view.held (← Core.Protocol.unframe (view.held.bytes BLOBS_AT))
+  .round (toProver fun held => do text (← sampleSession pp held).commitment.toJson) fun coins =>
+  .round (toProver fun held => do text ((← sampleSession pp held).opening (← runRoot pp held)).toJson) fun opening =>
+  match planOf pp (run.getD .empty) (coins.getD .empty) (opening.getD .empty) with
+  | .error why => .last fun _ => throw why
+  | .ok (p, c, pl) =>
+    .round (fromProver OVER fun _ => asked pl) fun claimed =>
+    match claimsOf pl (claimed.getD .empty) with
+    | .error why => .last fun _ => throw why
+    | .ok claims =>
+      MatmulSpec.over.run () (members c pl claims) (fun _ _ => ()) <|
+      .last fun view => check p pl claims x view.held
 
 /-- **Pearl+'s run as a spec**, under the protocol's id, on the salt session whose commitment its parameters hold: the
 statement is what the check publishes (`Core.Protocol.outputs`), and the prover is given nothing. -/
@@ -279,5 +350,40 @@ private def window : String :=
     "\",\"window\":" ++ window ++ "}") with
   | .error why => why.startsWith s!"{NO_SAMPLE}: "
   | .ok _ => false
+
+/-- A plan that opens tile 5 of pass 0 and tile 7 of pass 1, of no passes. -/
+private def planned : Plan :=
+  { passes := [], root := .empty, source := .empty, todo := [(0, 5), (1, 7)], drawn := 1, picks := [(0, 5)] }
+
+private def claimRefusal (claims : String) : Option String :=
+  match claimsOf planned claims.toUTF8 with
+  | .error why => some why
+  | .ok _ => none
+
+-- the claim names tiles the sample opens, each [pass, tile], in canonical JSON
+#guard (claimsOf planned "{\"over\":[[1,7]]}".toUTF8).toOption == some [(1, 7)]
+#guard claimRefusal "{\"over\":[]}" == none
+#guard claimRefusal "{\"over\": []}" == some CLAIMED
+#guard claimRefusal "{\"over\":[[1]]}" == some CLAIMED
+#guard claimRefusal "{\"under\":[]}" == some CLAIMED
+#guard claimRefusal "{\"over\":[[1,5]]}" == some (UNOPENED 1 5)
+-- a tile no pass numbers has no matrix multiplication's run, and the plan's own position is none
+private def unrun : Protocol.Commitment :=
+  { manifests := [], record := .empty, window := .null, windowDigest := .empty, rounds := none, dropped := [],
+    bytes := .empty }
+
+#guard (members unrun planned []).isEmpty
+#guard (placed planned).all (·.2.2.isNone)
+
+/-- What the verifier holds at the last round where the run of `over(matmul)` ended with `bit`. -/
+private def heldAt (bit : ByteArray) : Held := (Array.replicate MATMULS none).push (some ⟨bit, 0⟩)
+
+private def lastRefusal (bit : ByteArray) : Option String :=
+  match check { coins := .live ⟨"", 0, [], .empty⟩, draws := 1, record := { commitment := .empty, source := .empty } } planned [] .null (heldAt bit) with
+  | .error why => some why
+  | .ok _ => none
+
+#guard lastRefusal Core.REJECT == some MATMULS_REJECTED
+#guard lastRefusal Core.ACCEPT == some (refused (UNPLACED 0 5))
 
 end PouwVerifier.PearlPlus.RunSpec

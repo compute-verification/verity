@@ -3,9 +3,11 @@ each, the prover and the verifier ask the Lean loop for their moves, and the ver
 flip, its commitment and opening Lean's. In the salt's run the prover is given the fixed operands' root, and the
 verifier opens the salt coin after it. The prover's device then serves one pass at the served size (the pouw suite's
 `proved_pass`: k = 1,024 in 64 x 64 tiles) under that coin. The run's is on the salt session's commitment, the
-verifier's own message of the salt's run: the device gives the pass, then the evidence and the files for the sample.
-Every other byte is Lean's. Each run is accepted, the second by the run's check, on the statement of what the check
-publishes, which the Python verdict gives on the pass at a seeded sample session's coin.
+verifier's own message of the salt's run: the device gives the pass, then which tiles the sample opens are over their
+inert-work bound, and in each run of one matrix multiplication (`MatmulSpec`) the files its tiles open from. Every
+other byte is Lean's. Each run is accepted, the second by its last round, on the statement of what the check
+publishes, which the Python verdict gives on the pass at a seeded sample session's coin, and so is each matrix
+multiplication's.
 
 About three minutes on four cores, most of it proving the pass. The spec's `#guard`s hold its coins and its refusal;
 only here do its rounds meet the runtime, the prover's device and the check's accept at the served size."""
@@ -36,6 +38,9 @@ ROOT = Path(__file__).resolve().parents[4]
 PACKAGE = ROOT / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "verifier" / "lean" / "pearlplus"
 PROTOCOL = "verity/pouw/pearl-plus/v1"
 SALT = PROTOCOL + "/salt"
+MATMUL = "verity/pouw/pearl-plus/matmul/v1"
+#: the place of the run of over(matmul) in the run's order
+MATMULS = 5
 H100 = "pearl-c-h100-v1-h3"
 #: the served size, the smallest whose work the check credits
 SIZE = {"tile": (64, 64), "k": 1024, "k_min": 1024}
@@ -72,24 +77,6 @@ def fixed_root(tmp: Path) -> bytes:
     with patch.object(T, "weights_root", root), patch.object(T, "live_coin", coin), pytest.raises(_Stop):
         T.proved_pass(tmp, H100, live=PASS_INDEX, **SIZE)
     return seen["root"]
-
-
-def named(path: Path) -> list[str]:
-    """Every file the pass's manifest names, by its path beside the manifest."""
-    out: set[str] = set()
-
-    def walk(j) -> None:
-        if isinstance(j, dict):
-            if isinstance(j.get("path"), str):
-                out.add(j["path"])
-            for v in j.values():
-                walk(v)
-        elif isinstance(j, list):
-            for v in j:
-                walk(v)
-
-    walk(json.loads(path.read_text()))
-    return sorted(out)
 
 
 def received(spec: loop.Hosted, log, place: int) -> bytes:
@@ -140,15 +127,24 @@ class Device:
         return canonical({"manifests": self.manifests(), "record": record,
                           "window": {"dropped": [], "record": self.w, "rounds": None}})
 
-    def evidence(self, data: bytes) -> bytes:
-        return canonical({"files": [{f: hashlib.sha512((p.parent / f).read_bytes()).hexdigest() for f in named(p)}
-                                    for p in self.paths]})
+    def over(self, data: bytes) -> bytes:
+        """The tiles the sample opens, each (pass, position, tile) -> those over their inert-work bound, as the
+        Python verdict's replay of each finds them."""
+        todo = [tuple(t) for t in json.loads(data)["tiles"]]
+        passes = [T.VR.load(p, T.VR.epoch_coins(p.parent / "coins.json")) for p in self.paths]
+        verdicts, _ = T.VR.replay(passes, todo, 1)
+        return canonical({"over": [[i, tid] for i, tid, _, _, over, _ in verdicts if over]})
 
-    def blobs(self, data: bytes) -> bytes:
-        return loop.frame([(p.parent / f).read_bytes() for p in self.paths for f in named(p)])
+    def files(self, data: bytes) -> bytes:
+        """The files at `paths` beside the pass whose manifest's SHA-512 is `manifest`, each after its length."""
+        asked = json.loads(data)
+        (path,) = [p for p in self.paths if hashlib.sha512(canonical(json.loads(p.read_text()))).hexdigest()
+                   == asked["manifest"]]
+        return loop.frame([(path.parent / f).read_bytes() for f in asked["paths"]])
 
     def programs(self) -> dict:
-        return {"passes": self.passes, "evidence": self.evidence, "blobs": self.blobs}
+        """The device's functions, by the id of the spec that names them."""
+        return {PROTOCOL: {"passes": self.passes, "over": self.over}, MATMUL: {"files": self.files}}
 
     def statement(self) -> dict:
         """What the check publishes of the pass (`Protocol.publicJson` and `profileJson`), from the Python verdict's
@@ -177,9 +173,13 @@ def test_one_honest_run_of_each_is_accepted(tmp_path) -> None:
     config = {"protocol": spec.id, "params": {"params": params, "statement": device.statement()},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"pearl+ run spec",
-            authenticate=False, capabilities={"prover": {"programs": {spec.id: device.programs()}}})
+            authenticate=False, capabilities={"prover": {"programs": device.programs()}})
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
+    bits = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record"]
+    members = sorted(tuple(b["run"]) for b in bits if len(b["run"]) == 2)
+    assert members and all(b["bit"] for b in bits), bits
+    assert sorted({tuple(b["run"]) for b in bits} - set(members)) == [(), (MATMULS,)]
     sent = Counter((p, e.channel) for p in spec.parties for e in r.transcripts[p]
                    if e.dir == "out" and e.channel in spec.parties)
-    assert sent == {("prover", "verifier"): 3, ("verifier", "prover"): 2}
+    assert sent == {("prover", "verifier"): 2 + len(members), ("verifier", "prover"): 2}
