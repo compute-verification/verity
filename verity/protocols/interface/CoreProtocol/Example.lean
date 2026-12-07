@@ -265,7 +265,7 @@ private def liveRun (evidence : ByteArray → V ByteArray) (coin : UInt8 := 5) :
 -- evidence fixed before the coin, for the unit another coin samples, is refused at the verifier's coin
 #guard liveRun (fun _ => answerAt 3 1 ⟨#[4]⟩) == (false, [s!"verity/example/sampled/v0: reject: {NOT_SAMPLED}"])
 #guard liveRun (fun _ => answerAt 3 1 ⟨#[4]⟩) 4 == (true, [])
--- the coins the evidence records are not read: the check is at the coin the verifier drew
+-- the coins the evidence records are not read: the check is at the coin the verifier flipped
 #guard liveRun (fun _ => pure "{\"coins\":\"04\",\"passed\":1,\"unit\":2}".toUTF8) == (true, [])
 -- the record of that run is refused where the check reads the coins from it
 #guard (sampled.answer "{\"units\":3}".toUTF8 specRoot "{\"coins\":\"04\",\"passed\":1,\"unit\":2}".toUTF8).reason ==

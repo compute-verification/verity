@@ -611,7 +611,7 @@ def asked (lines : List String) : List String :=
     "{\"ask\":\"next\",\"now\":3}"]
   == ["{\"open\":true}", "{\"move\":\"wait\",\"wake\":null}", "{\"held\":1}", "{\"bytes\":2,\"move\":\"flip\"}"]
 #guard asked ["{\"ask\":\"next\",\"now\":0}", "{\"ask\":\"open\",\"spec\":\"example/none\"}"]
-  == ["{\"error\":\"session: none is open\"}", "{\"error\":\"spec: example/none is none here\"}"]
+  == ["{\"error\":\"open: no party's part is open\"}", "{\"error\":\"spec: example/none is none here\"}"]
 #guard asked ["{\"ask\":\"open\",\"spec\":\"example/counted\",\"params\":null,\"statement\":0,\"party\":\"verifier\"}",
     "{\"ask\":\"keep\",\"id\":\"example/counted\",\"bytes\":\"zz\"}"]
   == ["{\"open\":true}", "{\"error\":\"" ++ (match Flock.unhex "zz" with | .error e => e | .ok _ => "") ++ "\"}"]

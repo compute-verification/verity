@@ -122,7 +122,7 @@ def spec (P : Protocol) : Spec := checked P.id (fun pp c _ e _ => P.answer pp c 
 def LIVE (id : String) : String := s!"{id}/live"
 
 /-- **A live protocol's spec** (`live`), under the id `LIVE` of the protocol's: the last round is the protocol's
-answer at the coins the verifier drew (`answerAt`), read by `ofBytes`. -/
+answer at the coins the verifier flipped (`answerAt`), read by `ofBytes`. -/
 def liveSpec (P : Protocol) (L : Live P) (coins : ByteArray → ByteArray → Nat) (ofBytes : ByteArray → L.Coins) : Spec :=
   live (LIVE P.id) coins (fun pp c ξ e _ => P.answerAt L pp c (ofBytes ξ) e) false
 

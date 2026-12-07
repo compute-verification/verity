@@ -125,7 +125,7 @@ def test_a_sent_message_carries_the_clock_s_reading_after_it_is_computed():
         answer = Message("Round", {"run": "", "place": 1}, L.BLOCKS[0])
         assert kinds(party.on(Received("prover", answer, later + 1_000_000))) == [("coins", "CoinsDraw")]
     finally:
-        party.session.close()
+        party.opened.close()
 
 
 def test_a_message_with_an_earliest_time_is_sent_past_it_counted_from_the_message_it_names():
@@ -151,7 +151,7 @@ def test_a_message_with_an_earliest_time_is_sent_past_it_counted_from_the_messag
         assert kinds(party.on(woken)) == [("clock", "ClockRead")]
         assert kinds(party.on(reading(closes + 2))) == [("verifier", "Round"), ("finish", None)]
     finally:
-        party.session.close()
+        party.opened.close()
 
 
 EXAMPLE = "verity/example/v0"

@@ -120,7 +120,7 @@ def honest (h : Hosted) (request : Json) : V Json := do
     ("refusals", .arr (run.refusals.map fun r =>
       Json.mkObj [("run", path r.run), ("party", r.party.name), ("reason", r.reason)]))]
 
-/-- The answer to a request that reads no session: a spec's parties, the verifier's bit from a log, the honest run. -/
+/-- The answer to a request that reads no opened part: a spec's parties, the verifier's bit from a log, the honest run. -/
 def answerOf (specs : List Hosted) (request : Json) : V Json := do
   let id ← Flock.J.str request "spec" "request"
   let some h := specs.find? (·.spec.id == id) | throw s!"spec: {id} is none here"
@@ -134,7 +134,7 @@ end Hosted
 
 /-- One party's part in one run, as the process that hosts the spec holds it between requests: what the party is
 given, the messages it holds, and what its device stores. -/
-structure Session where
+structure Opened where
   h : Hosted
   pp : h.spec.Params
   x : h.spec.Statement
@@ -143,13 +143,13 @@ structure Session where
   log : Array Entry := #[]
   kept : Json := Json.mkObj []
 
-namespace Session
+namespace Opened
 
-def NONE : String := "session: none is open"
+def NONE : String := "open: no party's part is open"
 
-/-- The session a request opens: the spec, its parameters and statement, the party, what it is given (`given`) and
+/-- The part a request opens: the spec, its parameters and statement, the party, what it is given (`given`) and
 what its device stores from earlier runs (`kept`: under each spec's id, hex). -/
-def of (specs : List Hosted) (request : Json) : Except String Session :=
+def of (specs : List Hosted) (request : Json) : Except String Opened :=
   match Flock.J.str request "spec" "request" with
   | .error e => .error e
   | .ok id =>
@@ -167,9 +167,9 @@ def of (specs : List Hosted) (request : Json) : Except String Session :=
       | .ok (pp, x, ⟨p, given⟩) =>
         .ok { h, pp, x, p, given, kept := (request.getObjVal? "kept").toOption.getD (Json.mkObj []) }
 
-/-- **The party's next move**: `build` on what the session holds, at its clock's reading (`now`) and with the fresh
+/-- **The party's next move**: `build` on what the part holds, at its clock's reading (`now`) and with the fresh
 bytes its device flipped (`randomness`). -/
-def next (s : Session) (request : Json) : V Move := do
+def next (s : Opened) (request : Json) : V Move := do
   let coins ← Hosted.bytesAt request "randomness"
   let device : Device := {
     randomness := fun n => coins.filter (·.size == n)
@@ -177,22 +177,22 @@ def next (s : Session) (request : Json) : V Move := do
     kept := fun id => (Hosted.bytesAt s.kept id).toOption.join }
   pure (build s.h.spec s.pp s.p s.x s.given s.log device)
 
-end Session
+end Opened
 
 namespace Hosted
 
-/-- One request's answer, as a line, and the session after it. `open` starts a party's part in a run; `hold` adds a
+/-- One request's answer, as a line, and the part after it. `open` starts a party's part in a run; `hold` adds a
 message it sent or received to what it holds; `keep` stores a message its device keeps; `next` is its next move. -/
-def step (specs : List Hosted) (session : Option Session) (line : String) : String × Option Session :=
-  let said (j : Json) (session : Option Session) := (j.compress, session)
-  let refused (e : String) := said (Json.mkObj [("error", e)]) session
+def step (specs : List Hosted) (opened : Option Opened) (line : String) : String × Option Opened :=
+  let said (j : Json) (opened : Option Opened) := (j.compress, opened)
+  let refused (e : String) := said (Json.mkObj [("error", e)]) opened
   let asked : V (Json × String) := do
     let request ← Flock.JsonParse.parse line
     pure (request, ← Flock.J.str request "ask" "request")
-  match asked, session with
+  match asked, opened with
   | .error e, _ => refused e
   | .ok (request, "open"), _ =>
-    match Session.of specs request with
+    match Opened.of specs request with
     | .ok s => said (Json.mkObj [("open", true)]) (some s)
     | .error e => refused e
   | .ok (request, "hold"), some s =>
@@ -209,25 +209,25 @@ def step (specs : List Hosted) (session : Option Session) (line : String) : Stri
     | .error e => refused e
   | .ok (request, "next"), some s =>
     match s.next request with
-    | .ok move => said move.json session
+    | .ok move => said move.json opened
     | .error e => refused e
-  | .ok (_, "hold"), none | .ok (_, "keep"), none | .ok (_, "next"), none => refused Session.NONE
+  | .ok (_, "hold"), none | .ok (_, "keep"), none | .ok (_, "next"), none => refused Opened.NONE
   | .ok (request, _), _ =>
     match answerOf specs request with
-    | .ok j => said j session
+    | .ok j => said j opened
     | .error e => refused e
 
-/-- One request's answer where no session is open. -/
+/-- One request's answer where no part is open. -/
 def answer (specs : List Hosted) (line : String) : String := (step specs none line).1
 
-partial def serve (specs : List Hosted) (stdin stdout : IO.FS.Stream) (session : Option Session := none) :
+partial def serve (specs : List Hosted) (stdin stdout : IO.FS.Stream) (opened : Option Opened := none) :
     IO Unit := do
   let line ← stdin.getLine
   if line.isEmpty then return
-  let (out, session) := step specs session line
+  let (out, opened) := step specs opened line
   stdout.putStrLn out
   stdout.flush
-  serve specs stdin stdout session
+  serve specs stdin stdout opened
 
 /-- The command of an executable that hosts `specs`: `ids`, or `serve`, which answers each line of its input. -/
 def main (specs : List Hosted) (args : List String) : IO UInt32 := do

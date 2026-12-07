@@ -78,8 +78,8 @@ def ask(command: tuple[str, ...], request: Mapping[str, Any]) -> Any:
     return _answer(lean_process.run([*command, "serve"], input=_line(request) + "\n").stdout)
 
 
-class _Session:
-    """A party's part in one run, as one process of the spec's executable holds it (`Core.Session`)."""
+class _Opened:
+    """A party's part in one run, as one process of the spec's executable holds it (`Core.Opened`)."""
 
     def __init__(self, spec: Hosted, **opened: Any) -> None:
         self.child = lean_process.Served([*spec.command, "serve"])
@@ -152,7 +152,7 @@ class LoopParty:
         self.given: bytes = machine.get("given", b"")
         self.programs: Mapping[str, Any] = machine.get("programs", {})
         self.kept = _Kept(identity.state, machine.get("kept"))
-        self.session = _Session(self.spec, params=self.params, statement=self.statement, party=self.party,
+        self.opened = _Opened(self.spec, params=self.params, statement=self.statement, party=self.party,
                                 given=self.given.hex(), kept=self.kept.held)
         self.now = 0
         self.coins: bytes | None = None
@@ -172,7 +172,7 @@ class LoopParty:
         finishes."""
         actions = self._on(r)
         if any(isinstance(a, Finish) for a in actions):
-            self.session.close()
+            self.opened.close()
         return actions
 
     def _on(self, r: Received) -> list[Action]:
@@ -192,7 +192,7 @@ class LoopParty:
             self.coins, self.flipping = m.body, False
             return self._moves()
         run = [int(n) for n in m.fields["run"].split(".")] if m.fields["run"] else []
-        self.session.ask("hold", entry={"run": run, "place": m.fields["place"], "sender": r.channel,
+        self.opened.ask("hold", entry={"run": run, "place": m.fields["place"], "sender": r.channel,
                                         "receivers": [self.party], "bytes": m.body.hex(),
                                         "time": self.now if r.at is None else r.at})
         if r.at is None:
@@ -201,7 +201,7 @@ class LoopParty:
         return self._moves()
 
     def _hold(self, move: Mapping[str, Any], receivers: list[str], data: bytes) -> None:
-        self.session.ask("hold", entry={"run": move["run"], "place": move["place"], "sender": self.party,
+        self.opened.ask("hold", entry={"run": move["run"], "place": move["place"], "sender": self.party,
                                         "receivers": receivers, "bytes": data.hex(), "time": self.now})
 
     def _sent(self) -> list[Action]:
@@ -212,7 +212,7 @@ class LoopParty:
         self._hold(move, move["receivers"], data)
         if move["kept"] is not None:
             self.kept.put(move["kept"], data)
-            self.session.ask("keep", id=move["kept"], bytes=data.hex())
+            self.opened.ask("keep", id=move["kept"], bytes=data.hex())
         self.coins = None
         head = {"run": ".".join(map(str, move["run"])), "place": move["place"]}
         return [Send(to, Message("Round", head, data)) for to in move["receivers"]]
@@ -221,7 +221,7 @@ class LoopParty:
         """The party's moves until it waits on another party, on its device or on nothing more."""
         out: list[Action] = []
         while self.sending is None:
-            move = self.session.ask("next", now=self.now,
+            move = self.opened.ask("next", now=self.now,
                                     randomness=None if self.coins is None else self.coins.hex())
             kind = move["move"]
             if kind == "send":
