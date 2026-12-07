@@ -2396,7 +2396,7 @@
   "Properties.Spec": {
    "imports": ["CoreProtocol", "Definitions.Core.Game", "Definitions.Model", "Properties.Spec", "Mathlib"],
    "except": [],
-   "why": "a spec's order as a game is stated over the spec and its loop as the code builds them (`CoreProtocol`), the one game and its sequencing (`Definitions.Core.Game`), the one interaction and layer (`Definitions.Model`) and Mathlib, never over a proof"
+   "why": "a spec's order as a game is stated over the spec and its loop as the code builds them (`CoreProtocol`), the one game and its sequencing (`Definitions.Core.Game`), the one interaction and layer (`Definitions.Model`) and Mathlib, never over a proof; what the verifier's loop establishes of a spec that imports others is stated against the interface's own functions (`Core.Spec.verdictAt`, `Core.Spec.list`, `Core.Spec.stated`, `Core.Log.inside`), never over a proof"
   },
   "Properties.Challenger": {
    "imports": ["CoreProtocol", "Spot", "Flock", "Lms", "Lean"],
