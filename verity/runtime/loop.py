@@ -19,7 +19,7 @@ loop aborts, and with nothing where the run is over for it.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -68,10 +68,21 @@ def ask(command: tuple[str, ...], request: Mapping[str, Any]) -> Any:
     return answer
 
 
-def checked(commitment: bytes, evidence: bytes) -> bytes:
-    """The prover's input (``given``) in the spec of a protocol whose verifier checks a commitment and evidence
-    (`Core.Protocol.spec`, which the protocol's executable hosts under ``spec``)."""
-    return json.dumps({"commitment": commitment.hex(), "evidence": evidence.hex()}, separators=(",", ":")).encode()
+def checked(commitment: bytes, evidence: bytes, blobs: Sequence[bytes] = ()) -> bytes:
+    """The prover's input (``given``) in the spec of a protocol whose verifier checks a commitment and evidence, with
+    the blobs it reads beside them (`Core.Protocol.checked`, which the protocol's executable hosts under ``spec``)."""
+    given = {"commitment": commitment.hex(), "evidence": evidence.hex(), "blobs": [b.hex() for b in blobs]}
+    return json.dumps(given, separators=(",", ":")).encode()
+
+
+def outputs(answer: Mapping[str, Any]) -> dict[str, Any]:
+    """The statement of a check's spec: what the check's answer publishes (`Core.Protocol.outputs`)."""
+    return {"profile": answer["profile"], "public": answer["public"]}
+
+
+def frame(blobs: Sequence[bytes]) -> bytes:
+    """Blobs as the one message a spec carries them in (`Core.Protocol.frame`)."""
+    return b"".join(len(b).to_bytes(8, "big") + b for b in blobs)
 
 
 def manifest(spec: Hosted) -> Manifest:

@@ -5,11 +5,13 @@ next; and a message past its deadline is the receiver's abort."""
 
 from __future__ import annotations
 
+import json
 import shutil
 
 import loop_example as L
 import pytest
 
+from verity import lean_process
 from verity.runtime import loop
 from verity.runtime import sources as S
 from verity.runtime.framing import decode
@@ -94,22 +96,51 @@ def test_a_message_past_its_deadline_is_the_receivers_abort():
     assert r.outcomes["verifier"]["refused"] is not None
 
 
-def checked_run(evidence: bytes):
-    """One run of the example protocol's spec (`Core.Protocol.spec` of `CoreProtocol.Example`, which
-    `core-protocol-example spec` hosts): the prover sends a root and `evidence`, and the last round is the check."""
-    spec = loop.Hosted.of((str(L.D.build(L.INTERFACE, "core-protocol-example")), "spec"), "verity/example/v0")
-    conf = {"protocol": spec.id, "params": {"params": {"k": 2}, "statement": None},
+EXAMPLE = "verity/example/v0"
+SAMPLED = "verity/example/sampled/v0/live"
+ROOT = bytes(32)
+
+
+def example(id: str) -> loop.Hosted:
+    """A spec of the example protocols' (`CoreProtocol.Example`), which `core-protocol-example spec` hosts."""
+    return loop.Hosted.of((str(L.D.build(L.INTERFACE, "core-protocol-example")), "spec"), id)
+
+
+def example_run(spec: loop.Hosted, params, statement, prover):
+    conf = {"protocol": spec.id, "params": {"params": params, "statement": statement},
             "party": [{"name": p, "machine": "local"} for p in spec.parties]}
-    given = loop.checked(bytes(32), evidence)
     return run(conf, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=SEED,
-               authenticate=False, capabilities={loop.PROVER: {"given": given}})
+               authenticate=False, capabilities={loop.PROVER: prover})
 
 
 def test_a_protocol_s_check_is_the_last_round_of_its_spec():
-    accepted = checked_run(b'{"drawn":2,"passed":2}')
+    """The prover sends a root and the evidence, and the statement is what the check publishes of them."""
+    spec, good, bad = example(EXAMPLE), b'{"drawn":2,"passed":2}', b'{"drawn":2,"passed":1}'
+    case = L.D.canonical({"commitment": ROOT.hex(), "evidence": good.hex(), "params": {"k": 2}})
+    answer = json.loads(lean_process.run([spec.command[0], "serve"], input=case + "\n").stdout)
+    assert answer["verdict"] == "accept"
+    accepted = example_run(spec, {"k": 2}, loop.outputs(answer), {"given": loop.checked(ROOT, good)})
     assert accepted.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
-    refused = checked_run(b'{"drawn":2,"passed":1}')
+    refused = example_run(spec, {"k": 2}, loop.outputs(answer), {"given": loop.checked(ROOT, bad)})
     assert refused.outcomes["verifier"] == {
         "outcome": {"bit": False, "reason": "verity/example/v0: reject: 1 of 2 drawn units failed"},
         "refused": "rejected"}
+    other = example_run(spec, {"k": 2}, {"profile": answer["profile"], "public": {"passed": 3}},
+                        {"given": loop.checked(ROOT, good)})
+    assert other.outcomes["verifier"]["outcome"]["bit"] is False
 
+
+def test_a_live_check_s_coins_are_the_verifier_s_drawn_after_the_commitment():
+    """The verifier draws its coin once it holds the root, and the prover's program answers that coin. Evidence made
+    for the coin 0 passes only where the verifier draws a coin of the same unit."""
+    spec, seen = example(SAMPLED), []
+
+    def evidence(coins: bytes) -> bytes:
+        seen.append(coins)
+        return json.dumps({"coins": coins.hex(), "passed": 1, "unit": coins[0] % 3}, separators=(",", ":")).encode()
+
+    r = example_run(spec, {"units": 3}, None, {"given": ROOT, "programs": {"evidence": evidence}})
+    assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
+    assert len(seen) == 1 and len(seen[0]) == 1
+    fixed = example_run(spec, {"units": 3}, None, {"given": ROOT, "programs": {"evidence": lambda _: evidence(b"\0")}})
+    assert fixed.outcomes["verifier"]["outcome"]["bit"] is (seen[0][0] % 3 == 0)

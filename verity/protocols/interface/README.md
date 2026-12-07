@@ -204,11 +204,19 @@ choose.
 `CoreProtocol/SpecExample.lean` holds toy specs whose `#guard`s pin each rule above, and `core-spec-example` hosts them.
 
 **A protocol's check as a spec (`CoreProtocol/ProtocolSpec.lean`).** `P.spec` is the spec whose last round is `P`'s
-check: the prover sends the commitment, then the evidence, and the verifier's bit is 1 where `P.answer` accepts them
-under the run's parameters; a refusal is the answer's reason, and undecided is no accept. It holds no round that makes
-the evidence: the rounds of a protocol whose evidence comes from an attester or from live coins are its own spec's to
-state. `Protocol.main` answers `spec ids` and `spec serve` (`Hosted.main`) with it, so every protocol's executable
-hosts its spec, and `verity.runtime.loop.checked` is the prover's input to it.
+check (`Protocol.checked`): the prover sends the commitment, then the evidence, then the blobs where the check reads any
+(`BlobProtocol.spec`, the blobs one message), and the verifier's bit is 1 where `P.answer` accepts them under the run's
+parameters and publishes the run's statement (`Protocol.outputs`: its public outputs and its profile). A refusal is the
+answer's reason, and undecided is no accept. It holds no round that makes the evidence: the rounds of a protocol whose
+evidence comes from an attester are its own spec's to state.
+
+Where the check reads live coins (`Core.Live`), `P.liveSpec` puts them in the order (`Protocol.live`): the prover sends
+the commitment, the verifier then draws the coins and sends them, the prover's device answers them with the evidence
+(its function `evidence`), and the last round is the check at the coins the verifier drew (`Protocol.answerAt`),
+whatever coins the evidence records. It has no statement, since what such a check publishes may depend on the coins.
+
+`Protocol.main` and `BlobProtocol.main` answer `spec ids` and `spec serve` (`Hosted.main`), so every protocol's
+executable hosts its spec; `verity.runtime.loop.checked` is the prover's input to it and `loop.outputs` its statement.
 
 ## Ticks, spans and monitoring periods (`CoreProtocol/Period.lean`)
 

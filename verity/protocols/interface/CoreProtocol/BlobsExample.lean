@@ -4,6 +4,7 @@ public import CoreProtocol.Blobs
 public import CoreProtocol.Example
 meta import CoreProtocol.Blobs
 meta import CoreProtocol.Example
+meta import CoreProtocol.ProtocolSpec
 
 /-!
 A toy `BlobProtocol` whose `#guard`s pin `Blobs` and `BlobProtocol.answer` and `case`: `Example.protocol`'s parameters and
@@ -72,5 +73,17 @@ private def caseLine (blobs : Option String) : String :=
 #guard (protocol.case (caseLine none)).verdict == .reject
 #guard (protocol.case (caseLine (some "[1]"))).verdict == .reject
 #guard (protocol.case (caseLine (some "\"x\""))).reason == some "case: the case's blobs are not a list of hex strings"
+
+/-! The protocol's spec: the blobs are the prover's third message, and the last round finds each by its digest. -/
+
+private def specRun (blobs : Array String) : Bool × List String :=
+  let x := Protocol.outputs (protocol.answer "{\"k\":2}".toUTF8 root (evidence (digestOf "passed")) #["passed".toUTF8])
+  let run := protocol.spec.honest "{\"k\":2}".toUTF8 x
+    (Party.given { commitment := root, evidence := evidence (digestOf "passed"), blobs := blobs.map String.toUTF8 })
+    (fun _ i => { now := i }) 10
+  (run.bit, run.refusals.toList.map (·.reason))
+
+#guard specRun #["other", "passed"] == (true, [])
+#guard specRun #[] == (false, [s!"verity/example/v0: reject: report: no blob has the SHA-512 {digestOf "passed"}"])
 
 end Core.BlobsExample
