@@ -630,6 +630,60 @@ theorem list_sound_of_invariant (h2 : ∀ S ∈ specs, ∀ p ∈ S.parties, p = 
   rw [hSg]
   exact (soundFor_iff S ppS xS device fuel _ δ).mp hS _
 
+theorem all_iff (Q : (S : Spec) → S.Params → S.Statement → Nat → Prop) :
+    ∀ (specs : List Spec) (pp : Specs.Params specs) (x : Specs.Statement specs) (n : Nat),
+      Specs.All Q specs pp x n ↔ ∀ j (hj : j < (entries specs pp x).length),
+        Q (entries specs pp x)[j].1 (entries specs pp x)[j].2.1 (entries specs pp x)[j].2.2 (n + j)
+  | [], _, _, _ => by simp [Specs.All, entries]
+  | S :: rest, (pp, pps), (x, xs), n => by
+    simp only [Specs.All, all_iff Q rest pps xs (n + 1), entries, List.length_cons]
+    constructor
+    · rintro ⟨h0, hr⟩ j hj
+      cases j with
+      | zero => simpa using h0
+      | succ j =>
+        have := hr j (by omega)
+        simpa [Nat.add_assoc, Nat.add_comm 1 j] using this
+    · intro h
+      refine ⟨by simpa using h 0 (by omega), fun j hj => ?_⟩
+      have := h (j + 1) (by omega)
+      simpa [Nat.add_assoc, Nat.add_comm 1 j] using this
+
+/-- **A list is sound for what an entry is sound for**, where an invariant of the simulation holds: `ListSoundFor`
+with entry `k` between the verifier and the prover in that order and an invariant from the start against every list
+prover. -/
+theorem listSoundFor_of_invariant (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement)
+    (k : Nat) (G : Run → Prop) (δ : ℝ≥0∞) (h2 : ∀ S ∈ specs, ∀ p ∈ S.parties, p = .prover ∨ p = .verifier) :
+    Specs.All (fun S ppS xS j => j = k → S.parties = [.verifier, .prover] →
+      (∀ device fuel, S.SoundFor ppS xS device fuel (fun run => G (resultOf run.log)) δ) →
+      Specs.All (fun S' pp' x' j' => j' ≠ k → ∀ i, Uses S' pp' x' i → ¬ Uses S ppS xS i) specs pp x 0 →
+      (∀ device P, ∃ J, J {} {} ∧ Invariant specs pp x k device P S ppS xS G J) →
+      ∀ device fuel, (Spec.list specs).SoundFor pp x device fuel (fun run => G (resultOf (run.log.inside k))) δ)
+      specs pp x 0 := by
+  refine (all_iff _ specs pp x 0).mpr ?_
+  intro j hj hjk hparts hS hall hInv device fuel
+  rw [Nat.zero_add] at hjk
+  subst hjk
+  rw [soundFor_iff]
+  intro P
+  obtain ⟨J, h0, hJ⟩ := hInv device P
+  have hk : (entries specs pp x)[j]? =
+      some ⟨(entries specs pp x)[j].1, (entries specs pp x)[j].2.1, (entries specs pp x)[j].2.2⟩ :=
+    List.getElem?_eq_getElem hj
+  have hdisj : ∀ E j', (E, j') ∈ (entries specs pp x).zipIdx → j' ≠ j → ∀ i, Uses E.1 E.2.1 E.2.2 i →
+      ¬ Uses (entries specs pp x)[j].1 (entries specs pp x)[j].2.1 (entries specs pp x)[j].2.2 i := by
+    intro E j' hE hj'
+    have hE' := List.mem_zipIdx_iff_getElem?.mp hE
+    have hj'l : j' < (entries specs pp x).length := by
+      by_contra hc
+      rw [List.getElem?_eq_none (by omega)] at hE'
+      cases hE'
+    rw [List.getElem?_eq_getElem hj'l] at hE'
+    cases Option.some.inj hE'
+    have := (all_iff _ specs pp x 0).mp hall j' hj'l
+    exact this (by omega)
+  exact list_sound_of_invariant device P G h2 hk hparts hdisj δ fuel (hS device fuel) J hJ h0
+
 end Sound
 
 end Core.Spec.ListSim
