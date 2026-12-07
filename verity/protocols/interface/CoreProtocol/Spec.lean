@@ -75,6 +75,11 @@ def bytes (held : Held) (i : Nat) : ByteArray := (held[i]?.join.map (·.bytes)).
 /-- The party's last timestamp in the run. -/
 def last (held : Held) : Option Nat := held.foldl (fun t e => (e.map (·.time)).or t) none
 
+/-- The party's timestamp that a message's times count from: of the entry at `since`, or its last. -/
+def base (held : Held) : (since : Option Nat) → Option Nat
+  | some place => held[place]?.join.map (·.time)
+  | none => held.last
+
 /-- Every entry is a run's bit, and it is accept. -/
 def accepts (held : Held) : Bool := held.all fun e => e.map (·.bytes) == some ACCEPT
 
@@ -104,6 +109,12 @@ structure Message (W : Type) where
   randomness : Nat := 0
   /-- Ticks on a receiver's clock, after its last timestamp in the run, by which the message reaches it. -/
   deadline : Option Nat := none
+  /-- Ticks on the sender's clock, after its last timestamp in the run, that pass before it sends the message. No
+  receiver checks them. -/
+  earliest : Option Nat := none
+  /-- The place of an earlier message of the run: `deadline` and `earliest` count from a party's timestamp of that
+  message, where it holds it, in place of its last. -/
+  since : Option Nat := none
   /-- A function of the sender's device, by name: the message is that function of what `compute` gives. -/
   program : Option String := none
   /-- The sender's device stores the message under the spec's id, in place of what it stored there. -/

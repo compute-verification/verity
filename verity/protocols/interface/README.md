@@ -171,7 +171,7 @@ round trips and refusals; `core-protocol-example` runs it.
 ## A spec, and the one loop every party runs (`CoreProtocol/Spec.lean`, `Build.lean`, `Host.lean`)
 
 A spec (`Core.Spec`) is one run of a protocol: its parties and its rounds in order (`Core.Order`). A round is one
-message (`Core.Message`): its sender, its receivers, its size, the coins it takes, a deadline, and the function of
+message (`Core.Message`): its sender, its receivers, its size, the coins it takes, its times, and the function of
 what its sender holds that computes it, which may abort. The last round is the verifier's, and its message is the
 run's bit. A spec imports another by a run of it in its own order (`Order.run`, `Spec.run`); a list of specs is the
 spec that runs each in turn (`Spec.list`).
@@ -183,7 +183,9 @@ programs), it answers with one `Core.Move`: send a message, flip coins, wait (un
 run's bit, abort, or done. What the loop holds a party to:
 
 - **Time.** The clock is the device's. A message with a deadline is due that many ticks after the receiver's last
-  timestamp in the run, on the receiver's clock; a later one is the receiver's abort.
+  timestamp in the run, on the receiver's clock; a later one is the receiver's abort. A message with an earliest time
+  is sent past that many ticks after the sender's last timestamp, on the sender's clock, and no receiver checks it.
+  Where the message names an earlier one (`since`), both count from the party's timestamp of that one.
 - **Order.** A party holds a message that arrives before the order reaches its place. At a run's last round a message
   it received that the order never reached is the verifier's refusal and any other party's abort.
 - **Runs.** While a party waits in one run, the loop goes on into the runs that follow it, up to the next round of the

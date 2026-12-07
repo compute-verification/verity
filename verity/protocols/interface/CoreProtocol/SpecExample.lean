@@ -480,6 +480,57 @@ def signing (key : ByteArray) : Party → Nat → Device := fun p i =>
 #guard refusals (signed.honest c v (Party.given ()) (fun p i => { counting p i with program := fun _ m => pure m }) 4)
   == [([], .verifier, sizeRefusal 0 2 64)]
 
+/-! Times that count from a named message. -/
+
+structure WindowParams where
+  /-- Ticks on the attester's clock, after its first ask, that pass before it closes the window. -/
+  window : Nat
+  /-- Ticks after those in which the second answer still reaches the attester. -/
+  deadline : Nat
+
+def WINDOWED : String := "windowed: the attester's message is not its close"
+
+/-- A toy with the shape of a window. The attester asks twice, and the prover answers each ask with its input. The
+second answer is late past `window + deadline` ticks after the first ask, whenever the attester asked again, and the
+attester tells the verifier the window is closed past `window` ticks after its first ask. -/
+def windowed : Spec where
+  id := "example/windowed"
+  Params := WindowParams
+  Statement := Unit
+  Input := ByteArray
+  parties := [.prover, MEMORY, .verifier]
+  order pp _ :=
+    let ask (next : Order ByteArray) : Order ByteArray := .round (.random MEMORY [.prover] INDEX) fun _ => next
+    let answer (deadline : Option Nat) (next : Order ByteArray) : Order ByteArray :=
+      .round { sender := .prover, receivers := [MEMORY], size := 2, deadline, since := some 0,
+               compute := fun view => pure view.given }
+        fun _ => next
+    ask <| answer none <| ask <| answer (some (pp.window + pp.deadline)) <|
+    .round { sender := MEMORY, receivers := [.verifier], size := 1, earliest := some pp.window, since := some 0,
+             compute := fun _ => pure ACCEPT }
+      fun _ =>
+    .last fun view => if view.held.bytes 4 == ACCEPT then pure () else throw WINDOWED
+
+def WINDOW : WindowParams := { window := 10, deadline := 3 }
+
+def windowRun (device : Party → Nat → Device) : Run := windowed.honest WINDOW () (Party.given v) device 64
+
+/-- What the attester holds of a run of `windowed` after `count` messages: it asked at 7 and at 9, and each answer
+reached it a tick later. -/
+def windowHeld (count : Nat) : Log :=
+  (#[⟨[], 0, MEMORY, [.prover], zero, 7⟩, ⟨[], 1, .prover, [MEMORY], v, 8⟩, ⟨[], 2, MEMORY, [.prover], zero, 9⟩,
+     ⟨[], 3, .prover, [MEMORY], v, 10⟩] : Log).extract 0 count
+
+#guard (windowRun counting).bit
+#guard (windowRun counting).ticks == 7
+#guard (windowRun counting).log.map (·.time) == #[0, 1, 2, 3, 11, 12]
+#guard (windowRun (slow 4)).bit && (windowRun (slow 4)).ticks == 0
+#guard refusals (windowRun (slow 5)) == [([], MEMORY, lateRefusal 3)]
+#guard waits (build windowed WINDOW MEMORY () .empty (windowHeld 3) { now := 20 }) == some (some 20)
+#guard (build windowed WINDOW MEMORY () .empty (windowHeld 3) { now := 21 }) matches .abort [] 3 _
+#guard waits (build windowed WINDOW MEMORY () .empty (windowHeld 4) { now := 17 }) == some (some 17)
+#guard sends (build windowed WINDOW MEMORY () .empty (windowHeld 4) { now := 18 }) == some ([], 4, ACCEPT)
+
 /-! The toys with their texts, which `core-spec-example` hosts. -/
 
 def hex (j : Json) : V ByteArray := do Flock.unhex (← Flock.J.asStr j "hex")
@@ -521,12 +572,19 @@ def hostedCounted : Hosted where
 
 def hostedSigned : Hosted := { spec := signed, params := hex, statement := hex, input := fun _ => pure () }
 
+def hostedWindowed : Hosted where
+  spec := windowed
+  params j := do
+    pure { window := ← Flock.J.nat j "window" "windowed", deadline := ← Flock.J.nat j "deadline" "windowed" }
+  statement := unit
+  input := pure
+
 def HOSTED : List Hosted :=
   [hostedEcho, hostedOpened, hostedAudit, hostedRepeated hostedEcho, hostedSampled, hostedCounted, hostedSigned,
-   .list [hostedEcho, hostedAudit, hostedRepeated hostedEcho]]
+   hostedWindowed, .list [hostedEcho, hostedAudit, hostedRepeated hostedEcho]]
 
 #guard HOSTED.map (·.spec.id) == ["example/echo", "example/opened", "example/audit", "repeated(example/echo)",
-  "sampled(example/echo)", "example/counted", "example/signed", three.id]
+  "sampled(example/echo)", "example/counted", "example/signed", "example/windowed", three.id]
 /-- The answers to `lines`, asked of one process in order. -/
 def asked (lines : List String) : List String :=
   (lines.foldl (fun (out, session) line =>

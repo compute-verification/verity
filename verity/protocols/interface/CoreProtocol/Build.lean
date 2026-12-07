@@ -79,7 +79,8 @@ inductive Move where
   | abort (run : Path) (place : Nat) (reason : String)
   /-- Its next message needs `bytes` fresh bytes of its device. -/
   | flip (bytes : Nat)
-  /-- The next message is another party's. Past `wake` on its clock, that message is late. -/
+  /-- The next message is another party's, which is late past `wake` on its clock, or its own, which it sends past
+  `wake`. -/
   | wait (wake : Option Nat)
   /-- The run is over for it. `bit` is the run's bit, which the verifier holds and no other party. -/
   | done (bit : Option Stamped)
@@ -119,7 +120,8 @@ def orderRefusal (place : Nat) : String := s!"message {place}: the order has no 
 entries before. The place of an entry of the order is `held.size`.
 
 It skips a round it is no party to. It checks the sender, the size and the deadline of a message it receives. Where
-the next message is its own, it computes it with the message's function. At a run of an imported spec it is the same
+the next message is its own, it waits for its clock where the message has an earliest time, and computes it with the
+message's function. At a run of an imported spec it is the same
 loop over that spec's order, on that run's log (`build_run`). While it waits in a run (`waits`), it goes on into the
 runs that follow, and it stops at the next round. At the last round, a message it received that the order never
 reached is the verifier's refusal, and any other party's abort. -/
@@ -130,7 +132,9 @@ def Order.walk {W : Type} (p : Party) (device : Device) :
     if !m.holds p then (next none).walk p device id parties given log (held.push none) waits
     else if let some wake := waits then .wait wake
     else
-      let due : Option Nat := if m.sender == p then none else m.deadline.bind fun d => held.last.map (· + d)
+      let base := held.base m.since
+      let due : Option Nat := if m.sender == p then none else m.deadline.bind fun d => base.map (· + d)
+      let start : Option Nat := m.earliest.bind fun t => base.map (· + t)
       match log.message place with
       | some e =>
         if e.sender != m.sender then .abort [] place (senderRefusal place)
@@ -141,7 +145,8 @@ def Order.walk {W : Type} (p : Party) (device : Device) :
             (held.push (some ⟨e.bytes, e.time⟩)) none
       | none =>
         if h : m.sender = p then
-          match (if m.randomness == 0 then some .empty else device.randomness m.randomness) with
+          if start.any (device.now ≤ ·) then .wait start
+          else match (if m.randomness == 0 then some .empty else device.randomness m.randomness) with
           | none => .flip m.randomness
           | some randomness =>
             match m.compute { given := h ▸ given, held, randomness, now := device.now, kept := device.kept id } with
@@ -208,10 +213,12 @@ structure Refusal where
   deriving DecidableEq, Repr
 
 /-- What a run leaves: its value, the verifier's bit, and its record, which no definition reads. An entry's time is
-its number in the log. -/
+the number of messages and ticks before it. -/
 structure Run where
   bit : Bool := false
   log : Log := #[]
+  /-- Ticks that passed while no party could move and one waited for its clock. -/
+  ticks : Nat := 0
   refusals : Array Refusal := #[]
   /-- What each party's device stores, under which id, the newest first. -/
   kept : List (Party × String × ByteArray) := []
@@ -221,9 +228,10 @@ def STOPPED : String := "run: it stops before its last round"
 def OUTPUT : String := "run: a party that is not the verifier sends a bit"
 
 /-- **A run**: the algorithms of `parties` run against each other, where `device p i` is what party `p`'s device gives
-it after `i` messages. Each message reaches its receivers at once, and of the parties that can move, the one earliest
-in the order does. The run ends at the verifier's bit of the run itself, which is its value. It ends with the value 0
-where a party aborts or no party moves. Any algorithm can stand for a party; `build` gives the honest one. -/
+it after `i` messages and ticks. Each message reaches its receivers at once, and of the parties that can move, the one
+earliest in the order does. Where none can and one waits for its clock, a tick passes. The run ends at the verifier's
+bit of the run itself, which is its value. It ends with the value 0 where a party aborts or no party moves. Any
+algorithm can stand for a party; `build` gives the honest one. -/
 def interaction (parties : List Party) (algorithm : Party → Algorithm) (device : Party → Nat → Device) (fuel : Nat) :
     Run :=
   go fuel {}
@@ -232,15 +240,16 @@ where
   holds (run : Run) (p : Party) : Log := (run.log.of p).map fun e => { e with time := (device p e.time).now }
   /-- `p`'s device now, with what the run has had it store. -/
   now (run : Run) (p : Party) : Device :=
-    let d := device p run.log.size
+    let d := device p (run.log.size + run.ticks)
     { d with kept := fun id => ((run.kept.find? fun k => k.1 == p && k.2.1 == id).map (·.2.2)).or (d.kept id) }
   go : Nat → Run → Run
     | 0, run => run
     | fuel + 1, run =>
-      let moves := parties.filterMap fun p =>
-        match algorithm p (holds run p) (now run p) with
-        | .flip _ | .wait _ | .done _ => none
-        | move => some (p, move)
+      let all := parties.map fun p => (p, algorithm p (holds run p) (now run p))
+      let moves := all.filter fun (_, move) =>
+        match move with
+        | .flip _ | .wait _ | .done _ => false
+        | _ => true
       let first : Option (Party × Move) := moves.foldl (init := none) fun first next =>
         match first with
         | some earlier => if next.2.position < earlier.2.position then some next else some earlier
@@ -248,25 +257,28 @@ where
       match first with
       | some (p, .send path place receivers bytes program kept) =>
         match (match program with
-          | some name => (device p run.log.size).program name bytes
+          | some name => (now run p).program name bytes
           | none => pure bytes) with
         | .ok sent =>
           go fuel { run with
-            log := run.log.push ⟨path, place, p, receivers, sent, run.log.size⟩
+            log := run.log.push ⟨path, place, p, receivers, sent, run.log.size + run.ticks⟩
             kept := match kept with
               | some id => (p, id, sent) :: run.kept
               | none => run.kept }
         | .error reason => { run with refusals := run.refusals.push ⟨path, p, reason⟩ }
       | some (.verifier, .output path place result) =>
         let run := { run with
-          log := run.log.push ⟨path, place, .verifier, [], if result.isOk then ACCEPT else REJECT, run.log.size⟩
+          log := run.log.push
+            ⟨path, place, .verifier, [], if result.isOk then ACCEPT else REJECT, run.log.size + run.ticks⟩
           refusals := match result with
             | .error reason => run.refusals.push ⟨path, .verifier, reason⟩
             | .ok _ => run.refusals }
         if path.isEmpty then { run with bit := result.isOk } else go fuel run
       | some (p, .output path _ _) => { run with refusals := run.refusals.push ⟨path, p, OUTPUT⟩ }
       | some (p, .abort path _ reason) => { run with refusals := run.refusals.push ⟨path, p, reason⟩ }
-      | _ => { run with refusals := run.refusals.push ⟨[], .verifier, STOPPED⟩ }
+      | _ =>
+        if all.any fun (_, move) => move matches .wait (some _) then go fuel { run with ticks := run.ticks + 1 }
+        else { run with refusals := run.refusals.push ⟨[], .verifier, STOPPED⟩ }
 
 namespace Spec
 

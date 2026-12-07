@@ -4,7 +4,8 @@
 party's next move and does what the move says. It carries the messages, reads the party's clock, flips its coins,
 stores what the party keeps and calls its device's functions by name. It computes no message and decides
 nothing. A message the party sends carries its clock's reading from after the message is computed, so the time its
-own computing takes is in no deadline it holds another party to.
+own computing takes is in no deadline it holds another party to. Where its own next message has an earliest time, its
+alarm wakes it past that time.
 
 `protocol(spec)` is the spec as a run takes it (`ProtocolDef`): its parties by their names in the spec (`prover`,
 `verifier`, an attester's own name), each with a clock and coins, a channel between every two, and one message, `Round`:
