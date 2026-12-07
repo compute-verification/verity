@@ -405,12 +405,12 @@ def sampledOver (S : Spec) (inner : S.Params) (block : ByteArray → S.Statement
   == [([2], .verifier, OPENED), ([3], .verifier, OPENED), ([], .verifier, SAMPLED)]
 
 
-/-! A deadline. The attester's clock reads ten ticks a message, so the prover's answer reaches it ten ticks after its
-challenge, and `pp`'s deadline is five. -/
+/-! A deadline. The attester's clock reads ten a message, so the prover's answer reaches it ten after its challenge,
+and `pp`'s deadline is five. -/
 
-/-- `counting`, but for the attester's clock, which reads `ticks` a message. -/
-def slow (ticks : Nat) : Party → Nat → Device := fun p i =>
-  if p == MEMORY then { counting p i with now := ticks * i } else counting p i
+/-- `counting`, but for the attester's clock, which reads `rate` a message. -/
+def slow (rate : Nat) : Party → Nat → Device := fun p i =>
+  if p == MEMORY then { counting p i with now := rate * i } else counting p i
 
 #guard (audit.honest pp digests (Party.given store) (slow 5) 16).bit
 #guard refusals (audit.honest pp digests (Party.given store) (slow 10) 16) == [([], MEMORY, lateRefusal 1)]
@@ -539,16 +539,16 @@ def signing (key : ByteArray) (id : String := signed.id) : Party → Nat → Dev
 /-! Times that count from a named message. -/
 
 structure WindowParams where
-  /-- Ticks on the attester's clock, after its first ask, that pass before it closes the window. -/
+  /-- How long after its first ask the attester closes the window, on its own clock. -/
   window : Nat
-  /-- Ticks after those in which the second answer still reaches the attester. -/
+  /-- How long after that the second answer still reaches the attester. -/
   deadline : Nat
 
 def WINDOWED : String := "windowed: the attester's message is not its close"
 
 /-- A toy with the shape of a window. The attester asks twice, and the prover answers each ask with its input. The
-second answer is late past `window + deadline` ticks after the first ask, whenever the attester asked again, and the
-attester tells the verifier the window is closed past `window` ticks after its first ask. -/
+second answer is late past `window + deadline` after the first ask, whenever the attester asked again, and the
+attester tells the verifier the window is closed past `window` after its first ask. -/
 def windowed : Spec where
   id := "example/windowed"
   Params := WindowParams
@@ -578,9 +578,9 @@ def windowHeld (count : Nat) : Log :=
      ⟨[], 3, .prover, [MEMORY], v, 10⟩] : Log).extract 0 count
 
 #guard (windowRun counting).bit
-#guard (windowRun counting).ticks == 7
+#guard (windowRun counting).waits == 7
 #guard (windowRun counting).log.map (·.time) == #[0, 1, 2, 3, 11, 12]
-#guard (windowRun (slow 4)).bit && (windowRun (slow 4)).ticks == 0
+#guard (windowRun (slow 4)).bit && (windowRun (slow 4)).waits == 0
 #guard refusals (windowRun (slow 5)) == [([], MEMORY, lateRefusal 3)]
 #guard waits (build windowed WINDOW MEMORY () .empty (windowHeld 3) { now := 20 }) == some (some 20)
 #guard (build windowed WINDOW MEMORY () .empty (windowHeld 3) { now := 21 }) matches .abort [] 3 _

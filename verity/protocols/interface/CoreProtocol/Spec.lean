@@ -54,7 +54,8 @@ def given {W : Type} (input : W) : (p : Party) → p.Reads W
 
 end Party
 
-/-- A message a party holds, with its own clock's reading when it sent or received it. -/
+/-- A message a party holds, with its own clock's reading when it sent or received it. Every time of a spec is in
+the clock's unit, which on a device is the nanosecond. -/
 structure Stamped where
   bytes : ByteArray
   time : Nat
@@ -108,10 +109,10 @@ structure Message (W : Type) where
   /-- Where false, `size` is the most the message may be, and its length is the sender's to choose. -/
   exact : Bool := true
   randomness : Nat := 0
-  /-- Ticks on a receiver's clock, after its last timestamp in the run, by which the message reaches it. -/
+  /-- How long after a receiver's last timestamp in the run the message may reach it, on that receiver's clock. -/
   deadline : Option Nat := none
-  /-- Ticks on the sender's clock, after its last timestamp in the run, that pass before it sends the message. No
-  receiver checks them. -/
+  /-- How long after the sender's last timestamp in the run the sender waits before it sends the message, on its own
+  clock. No receiver checks it. -/
   earliest : Option Nat := none
   /-- The place of an earlier message of the run: `deadline` and `earliest` count from a party's timestamp of that
   message, where it holds it, in place of its last. -/

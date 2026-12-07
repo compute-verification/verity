@@ -193,10 +193,11 @@ with the device's timestamp, and the device (`Core.Device`: its clock, its coins
 programs), it answers with one `Core.Move`: send a message, flip coins, wait (until a time, or for a message), give the
 run's bit, abort, or done. What the loop holds a party to:
 
-- **Time.** The clock is the device's. A message with a deadline is due that many ticks after the receiver's last
-  timestamp in the run, on the receiver's clock; a later one is the receiver's abort. A message with an earliest time
-  is sent past that many ticks after the sender's last timestamp, on the sender's clock, and no receiver checks it.
-  Where the message names an earlier one (`since`), both count from the party's timestamp of that one.
+- **Time.** The clock is the device's, and every time of a spec is in its unit, on a device the nanosecond. A
+  message with a deadline is due that long after the receiver's last timestamp in the run, on the receiver's clock; a
+  later one is the receiver's abort. A message with an earliest time is sent once that long has passed since the
+  sender's last timestamp, on the sender's clock, and no receiver checks it. Where the message names an earlier one
+  (`since`), both count from the party's timestamp of that one. No party reads another's clock.
 - **Order.** A party holds a message that arrives before the order reaches its place. At a run's last round a message
   it received that the order never reached is the verifier's refusal and any other party's abort.
 - **Runs.** While a party waits in one run, the loop goes on into the runs that follow it, up to the next round of the
