@@ -7,7 +7,8 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 # test files that start a program the read guard can't trace (git, lake, a compiler, a shell): keyed on the suite's whole tree
 untraced = ["test_flock_run.py"]
 # `lake build flock-run`: this package and those it requires by path; the statement's stager and its input sets, loaded by
-# file; the prover's build script and the difftest's build lock
+# file, whose templates are Definitions of the vLLM adapter's registry; the prover's build script and the difftest's
+# build lock
 inputs = [
     "verity/protocols/proof/spot_flock/verifier/lean",
     "verity/protocols/proof/spot/verifier/lean",
@@ -22,5 +23,7 @@ inputs = [
     "tests/verity/protocols/proof/flock/prover/plain_hidden.py",
     "tests/verity/protocols/proof/flock/prover/synthetic_sets.py",
     "tests/verity/protocols/proof/flock/prover/fixtures/synthetic_sets",
+    "adapters/vllm/verity_vllm/__init__.py",
+    "adapters/vllm/verity_vllm/definitions",
     "tools/difftest/python/verity_difftest",
 ]
