@@ -53,6 +53,9 @@ def without (log : Log) (place : Nat) : Log :=
   | some i => log.eraseIdx i
   | none => log
 
+/-- The log without the verifier's entries to no one: its bits, and its messages to no one. -/
+def withoutOwn (log : Log) : Log := log.filter fun e => e.sender != .verifier || !e.receivers.isEmpty
+
 end Log
 
 def programRefusal (id name : String) : String := s!"device: it has no function {name} of {id}"
@@ -164,7 +167,8 @@ def Message.step {W : Type} (m : Message W) (p : Party) (device : Device) (id : 
       else .wait due [m.sender]
 
 /-- **A party's move at a run's last round**, the entry `held.size` of the order: a message it received that the
-order never reached is the verifier's refusal, and any other party's abort. -/
+order never reached is the verifier's refusal, and any other party's abort. The run's bit is the verifier's entry to
+no one there. -/
 def lastMove (p : Party) (device : Device) (id : String) (check : View Unit → V Unit) (log : Log) (held : Held) :
     Move :=
   let place := held.size
@@ -173,7 +177,7 @@ def lastMove (p : Party) (device : Device) (id : String) (check : View Unit → 
     | some stray => .abort stray.run stray.place (orderRefusal stray.place)
     | none => .done none
   else
-    match log.find? fun e => e.run.isEmpty && e.place == place && e.sender == p with
+    match log.find? fun e => e.run.isEmpty && e.place == place && e.sender == p && e.receivers.isEmpty with
     | some bit => .done (some ⟨bit.bytes, bit.time⟩)
     | none =>
       .output [] place <|
@@ -318,16 +322,16 @@ def honest (pp : S.Params) (x : S.Statement) (given : (p : Party) → p.Reads S.
     (fuel : Nat) : Run :=
   interaction S.parties (fun p => build S pp p x (given p)) device fuel
 
-/-- **The verifier's bit as a function of what it holds**: the messages it received and those it sent, labelled, with
-its timestamps. The verifier's algorithm is run over them, and it computes each run's bit again. -/
-def verdict (pp : S.Params) (x : S.Statement) (held : Log) (fuel : Nat)
+/-- **The verifier's bit at the clock's reading `now`**, as a function of what it holds: the messages it received and
+those it sent, labelled, with its timestamps. The verifier's algorithm is run over them, its clock reading `now`, and
+it computes again each run's bit and each message it sends to no one (`Log.withoutOwn`). -/
+def verdictAt (pp : S.Params) (x : S.Statement) (now : Nat) (held : Log) (fuel : Nat)
     (kept : String → Option ByteArray := fun _ => none) : V Unit :=
-  go fuel (held.filter fun e => e.sender != .verifier || !e.receivers.isEmpty)
+  go fuel held.withoutOwn
 where
   go : Nat → Log → V Unit
     | 0, _ => throw STOPPED
     | fuel + 1, log =>
-      let now := log.foldl (fun t e => max t e.time) 0
       match build S pp .verifier x () log { now, kept } with
       | .output [] _ result => result
       | .output run place result =>
@@ -335,6 +339,12 @@ where
       | .send run place [] bytes _ none _ => go fuel (log.push ⟨run, place, .verifier, [], bytes, now⟩)
       | .abort _ _ reason => throw reason
       | _ => throw STOPPED
+
+/-- **The verifier's bit as a function of what it holds**: `verdictAt` with its clock at its latest timestamp of what
+the verdict reads. -/
+def verdict (pp : S.Params) (x : S.Statement) (held : Log) (fuel : Nat)
+    (kept : String → Option ByteArray := fun _ => none) : V Unit :=
+  S.verdictAt pp x (held.withoutOwn.foldl (fun t e => max t e.time) 0) held fuel kept
 
 end Spec
 

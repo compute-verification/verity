@@ -211,6 +211,12 @@ def runs :
   | S :: rest, (pp, pps), (x, xs), _, input, next =>
     S.run pp x (fun w => (input w).1) (runs rest pps xs (fun w => (input w).2) next)
 
+/-- `P` of each entry at its parameters, its statement and its place in `runs`, the first's `place`. -/
+def All (P : (S : Spec) → S.Params → S.Statement → Nat → Prop) :
+    (specs : List Spec) → Params specs → Statement specs → (place : Nat) → Prop
+  | [], _, _, _ => True
+  | S :: rest, (pp, pps), (x, xs), place => P S pp x place ∧ All P rest pps xs (place + 1)
+
 end Specs
 
 def LIST : String := "list: an entry's run is rejected"
