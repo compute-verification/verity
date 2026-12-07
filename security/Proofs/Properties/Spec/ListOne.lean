@@ -1335,4 +1335,52 @@ theorem entryStep_push (device : Party → Nat → Device) (k : Nat) (τ σS : S
 
 end Replay
 
+section Next
+
+variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+  (device : Party → Nat → Device)
+
+/-- The list game's state after a step at `σ` in which the list prover's turn was `turn`, the run went on as `R`
+and the list prover's device flipped `coins`. -/
+def nextOf (σ : State) (turn : Turn) (R : Run) (coins : ByteArray) : State :=
+  ⟨R, fun t q => if t = σ.run.log.size + σ.run.waits then turn.arrival q else σ.arrival t q,
+    seenAt device σ :: σ.seen, coins⟩
+
+theorem sendAt_count (σ τ : State) (h : σ.run.log.size + σ.run.waits = τ.run.log.size + τ.run.waits) (turn : Turn) :
+    sendAt device σ turn = sendAt device τ turn := by
+  funext q spec pg bytes
+  cases pg <;> simp [sendAt, h]
+
+/-- **The rebuilt list state agrees with the list game's next one** where their runs agree. -/
+theorem agree_next {uses : String → Prop} {τ σL : State} (hA : Agree k uses τ σL) (p : Plan) (prev now : Seen) (RL : Run)
+    (hlog : List.Forall₂ (Same k) (advance specs pp x k device τ p prev now).run.log.toList RL.log.toList)
+    (hw : (advance specs pp x k device τ p prev now).run.waits = RL.waits)
+    (hkp : ∀ q id, ¬ (q = .verifier ∧ uses id) →
+      lookup (advance specs pp x k device τ p prev now).run.kept q id = lookup RL.kept q id) :
+    Agree k uses (advance specs pp x k device τ p prev now)
+      (nextOf device σL p.turn RL (back now.coins p.need p.turn.flip)) where
+  log := hlog
+  waits := hw
+  kept := hkp
+  arrival := by
+    funext t q
+    simp only [advance, nextOf, forall₂_size hA.log, hA.waits, hA.arrival]
+  seen := by simp only [advance, nextOf, seenAt_agree device hA, hA.seen]
+  coins := rfl
+
+theorem advance_run_ran (σ : State) (p : Plan) (prev now : Seen)
+    (hran : now.messages = prev.messages + 1 ∧ p.kind ≠ .junk) :
+    (advance specs pp x k device σ p prev now).run = entryStep k σ p prev now := by
+  simp only [advance, hran, ne_eq, not_false_eq_true, and_self, ite_true]
+
+theorem advance_run_list (σ : State) (p : Plan) (prev now : Seen)
+    (hran : ¬ (now.messages = prev.messages + 1 ∧ p.kind ≠ .junk)) :
+    (advance specs pp x k device σ p prev now).run =
+      match listStep specs pp x k device σ p.turn (rF p now.coins) with
+      | .inl run | .inr run => run := by
+  simp only [advance, hran, ite_false]
+  rfl
+
+end Next
+
 end Core.Spec.ListSim
