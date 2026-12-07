@@ -1,7 +1,6 @@
 """The streamed wipe's memory attester, on the challenger host: its side of one wipe (`WipeMemoryAttester`, the
-steps `streamed_wipe`'s docstring states), that side as a process of its own over `wipe_party`'s wire (`serve`, `report`,
-`main`), and as a party of the deployment layer (`verity.runtime`), `MemoryAttesterParty`, over the messages
-`verity.protocols.accounting.memory.pous.verifier.wipe_parties` declares.
+steps `streamed_wipe`'s docstring states), and that side as a process of its own over `wipe_party`'s wire (`serve`,
+`report`, `main`).
 
 `python -m verity.protocols.accounting.memory.pous.attester.wipe_challenger --device DIR [--listen HOST:PORT] [--reads K]
 [--streamer build|PATH [--threads T]]` is the challenger's side (`main`, which `wipe_party.command` starts): it reads the
@@ -10,24 +9,7 @@ prover (`serve`) and prints its report (`report`). With `--streamer` the fill is
 CPUs and gated before the side listens, and the report adds the streamer's gate (`streamer`) and its figures for the
 fill (`fill`).
 
-The party drives the same `WipeMemoryAttester` as `serve`, in the same order: the
-labels' secret and the session id from its coins (64 bytes, the secret first), the fill's start and end, each batch's
-send and receipt on its clock, the coin secret sampled when the first batch is revealed, the session signed once it
-ends. It is given no egress count and signs none. On the same coins, clock readings and key it signs the same bytes as
-`serve`. Its header names the raw monotonic clock (`streamed_wipe.CLOCK`), so it refuses by name (`clock`), before any
-coin and unsigned, a clock source that reads another real clock (`Identity.clock`): the runtime's own real clock reads
-`CLOCK_MONOTONIC`, which time synchronisation slews, and the run that starts it hands it
-`RealClock(streamed_wipe.raw_clock_ns, streamed_wipe.CLOCK)` instead. Virtual time (a simulated or seeded run) and a
-replay name no clock, and it signs their readings under the header's name, as `WipeMemoryAttester` signs
-a clock a test injects. Its machine gives it `signing-key` (`capabilities["signer"]`, a
-`memory_attester.Signer`, with `capabilities["log"]`, its session log) and the reads it times
-(`capabilities["reads"]`, `wipe_party.READS` when none, as `wipe_party`'s `--reads`). The run's parameters are
-`wipe_party.request_of`'s request, which names no reads: the challenger chooses them, never the prover. The challenger
-finishes with `report` (private: what it signs is witness), refused by name, and unsigned, when the prover
-leaves (`closed`), sends a frame the wire refuses, or answers a batch with another count of labels (`schema`);
-parameters that name the reads are refused `schema` before any fill. It streams the fill `WINDOW` frames at a time,
-letting the prover take each window before the next, so neither side holds more of it than that. `PROTOCOL` declares
-its one role, and `start` how a deployment starts it on the auditor's device: first, in its state directory, its key,
+`start` is how a deployment starts the challenger on the auditor's device: first, in its state directory, its key,
 refused unless the configuration pins it for the wipe (`onsite.signer`), then its session log and the wipe's request
 (`wipe_parties.deployed_request`).
 """
@@ -46,9 +28,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, BinaryIO
 
-from verity.party import Finish, Identity, Received, LogEntry, Send, Timer
-from verity.protocol import ProtocolDef, Start
-from verity.channel import Message, Phase, Refused
+from verity.protocol import Start
 from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
 from verity.protocols.accounting.memory.pous.attester import onsite
 from verity.protocols.accounting.memory.pous.attester import wipe_stream
@@ -77,13 +57,9 @@ from verity.protocols.accounting.memory.pous.verifier import wipe_party as WP
 from verity.protocols.accounting.memory.pous.verifier.wipe_parties import (
     CHALLENGER,
     COMPONENT,
-    MANIFEST,
-    PROVER,
     deployed_request,
 )
 
-WINDOW = 8
-"""Fill frames sent before the challenger lets the prover take them."""
 logger = logging.getLogger(__name__)
 
 
@@ -276,131 +252,13 @@ def report(c: WipeMemoryAttester, public_key: bytes, window: tuple[int, int] | N
     return out
 
 
-def _read() -> Send:
-    return Send("clock", Message("ClockRead"))
-
-
-class MemoryAttesterParty:
-    """The memory attester: one wipe, on its clock and coins (module docstring). `chunk` labels a fill frame."""
-
-    def __init__(self, chunk: int = WP.CHUNK) -> None:
-        self.chunk = chunk
-        self.c: WipeMemoryAttester | None = None
-        self._reading: int | None = None
-        self._then: Callable[[], list[Any]] | None = None
-
-    def start(self, params: dict[str, Any], identity: Identity) -> list[Any]:
-        given = identity.capabilities
-        self.signer, self.log = given["signer"], given["log"]
-        if identity.clock not in (None, sw.CLOCK):
-            return [Finish({"ended": None, "signed": None, "detail": (
-                f"the wipe's header names {sw.CLOCK}, and this challenger's clock source reads {identity.clock}: the run "
-                f"that starts it gives it sources={{{CHALLENGER!r}: {{'clock': RealClock(streamed_wipe.raw_clock_ns, "
-                "streamed_wipe.CLOCK)}}")}, "clock", kind="private")]
-        try:
-            self.request, self.wp = dict(params), WP.params_of(params, given.get("reads", WP.READS))
-        except ValueError:
-            return self._finish("schema")
-        self.phase = Phase("Coins")
-        return [Send("coins", Message("CoinsDraw", {"n": 64 + mc.RECORD_SALT_BYTES}))]
-
-    def _clock(self) -> int:
-        """The reading the challenger asked its clock for, used once: `WipeMemoryAttester` reads it
-        here."""
-        if self._reading is None:
-            raise RuntimeError("the wipe read its clock without a fresh reading")
-        out, self._reading = self._reading, None
-        return out
-
-    def _after_reading(self, then: Callable[[], list[Any]]) -> list[Any]:
-        self._then = then
-        return [_read()]
-
-    def on(self, r: Received) -> list[Any]:
-        m = r.message
-        if m.type == "ClockReading":
-            self._reading, then, self._then = m.fields["ns"], self._then, None
-            return then()
-        if m.type == "ClockTimer":
-            return self._stream()
-        if m.type in ("Refused", "Closed"):
-            return self._finish(m.fields["name"] if m.type == "Refused" else "closed")
-        try:
-            self.phase.check(m)
-        except Refused as e:
-            return self._finish(e.name)
-        if m.type == "Coins" and self.c is None:
-            secret, session, salt = m.body[:32], m.body[32:64], m.body[64:]
-            self.c = WipeMemoryAttester(secret, self.request["node"].encode(), session, self.wp, self.signer,
-                                             log=self.log, clock=self._clock, salt=salt)
-            self.phase.expect()
-            return [LogEntry({"commitment": self.c.commitment.to_json()}, "structure"),
-                    *self._after_reading(self._fill_start)]
-        if m.type == "FillAck":
-            self.phase.expect("Coins")
-            return [Send("coins", Message("CoinsDraw", {"n": 32}))]
-        if m.type == "Coins":
-            # The coin secret `serve` samples from the OS on revealing the first batch, sampled from this party's coins.
-            self.c._coin_secret = m.body
-            self.phase.expect()
-            return self._after_reading(self._challenge)
-        if len(m.body) != sw.LABEL_BYTES * len(self._open):
-            return self._finish("schema")
-        self._answers = m.body
-        self.phase.expect()
-        return self._after_reading(self._receive)
-
-    def _fill_start(self) -> list[Any]:
-        self._fill = self.c.fill(self.chunk)
-        self._next = next(self._fill)
-        return self._stream()
-
-    def _stream(self) -> list[Any]:
-        out: list[Any] = []
-        while self._next is not None and len(out) < WINDOW:
-            first, data = self._next
-            count = len(data) // sw.LABEL_BYTES
-            out.append(Send(PROVER, Message("Fill", {"first": first, "count": count}, data)))
-            if first + count == self.wp.labels:
-                self._next = None
-                return out + self._after_reading(self._fill_end)
-            self._next = next(self._fill)
-        return out + [Timer(0)]
-
-    def _fill_end(self) -> list[Any]:
-        for _ in self._fill:
-            raise RuntimeError("the fill streamed past its last label")
-        self.phase.expect("FillAck")
-        return [Send(PROVER, Message("FillDone"))]
-
-    def _challenge(self) -> list[Any]:
-        self._open = self.c.challenge()
-        self.phase.expect("Answer")
-        return [Send(PROVER, Message("Read", {"indices": list(self._open)}))]
-
-    def _receive(self) -> list[Any]:
-        self.c.receive(self._answers)
-        if self.c.ended is None:
-            return self._after_reading(self._challenge)
-        self.c.close()
-        return [Send(PROVER, Message("End")), *self._finish(None)]
-
-    def _finish(self, refused: str | None) -> list[Any]:
-        if self.c is None:
-            return [Finish({"ended": None, "signed": None}, refused or "closed", kind="private")]
-        return [Finish(report(self.c, self.signer.public_key), refused, kind="private")]
-
-
 def start(configuration: Mapping[str, Any], bound: Mapping[str, Any], state: Path | None) -> Start:
-    """The challenger's start on the auditor's device (`ProtocolDef.starts`, module docstring)."""
+    """The challenger's start on the auditor's device (module docstring)."""
     signer = onsite.signer(state, onsite.pin(configuration, CHALLENGER, COMPONENT))
     if not (state / "sessions").exists():
         mc.SessionLog.create(state / "sessions")
     log = mc.SessionLog(state / "sessions")
     return Start(deployed_request(configuration, bound), {"signer": signer, "log": log, "reads": WP.READS})
-
-
-PROTOCOL = ProtocolDef(MANIFEST, {CHALLENGER: MemoryAttesterParty}, {CHALLENGER: start})
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -444,7 +302,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-__all__ = ["PROTOCOL", "WINDOW", "MemoryAttesterParty", "WipeMemoryAttester", "main", "report", "serve", "start"]
+__all__ = ["WipeMemoryAttester", "main", "report", "serve", "start"]
 
 if __name__ == "__main__":
     sys.exit(main())
