@@ -35,6 +35,9 @@ theorem real_strip (m : Move) : real (strip m) = real m := by
 theorem real_eq_false_passes {a : Move} (h : passes a = true) : real a = false := by
   cases a <;> simp_all [passes, real]
 
+theorem passes_of_real {a : Move} (h : real a = true) : passes a = false := by
+  cases a <;> simp_all [passes, real]
+
 theorem pick_first (a b : Move) (hb : real b = true) : pickOf true [(.verifier, a), (.prover, b)] = some (.prover, b) := by
   rw [pickOf_two]; simp [hb]
 
@@ -195,5 +198,240 @@ theorem pick_junk_beats (k : Nat) (m aS aL : Move) (f : Bool) (hr : real m = tru
           | cons j rest => rw [← hp]; exact hpos j rest hp (.inr (hH j rest hp))
       simp [hr, hra, hlt]
     · simp [hr, hra]
+
+theorem firstAt_zipIdx_some {α : Type*} (g : α → Nat → Move) (l : List α) (j : Nat) (a : Move) :
+    firstAt ((l.zipIdx).map fun (e, j) => (j, g e j)) = some (j, a) ↔
+      ∃ h : j < l.length, a = g l[j] j ∧ passes a = false ∧ ∀ i (hi : i < j), passes (g l[i] i) = true := by
+  unfold firstAt
+  rw [List.find?_eq_some_iff_getElem]
+  constructor
+  · rintro ⟨hp, i, hi, he, hall⟩
+    simp only [List.length_map, List.length_zipIdx] at hi
+    simp only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add, Prod.mk.injEq] at he
+    obtain ⟨rfl, rfl⟩ := he
+    refine ⟨hi, rfl, by simpa using hp, fun i' hi' => ?_⟩
+    have := hall i' hi'
+    simp only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add] at this
+    simpa using this
+  · rintro ⟨h, rfl, hp, hall⟩
+    refine ⟨by simpa using hp, j, by simpa using h, by simp, fun i' hi' => ?_⟩
+    simp only [List.getElem_map, List.getElem_zipIdx, Nat.zero_add]
+    simpa using hall i' hi'
+
+theorem firstAt_zipIdx_none {α : Type*} (g : α → Nat → Move) (l : List α) :
+    firstAt ((l.zipIdx).map fun (e, j) => (j, g e j)) = none ↔ ∀ i (hi : i < l.length), passes (g l[i] i) = true := by
+  unfold firstAt
+  rw [List.find?_eq_none]
+  constructor
+  · intro h i hi
+    have := h (i, g l[i] i) (List.mem_map.mpr ⟨(l[i], i), List.mem_zipIdx_iff_getElem?.mpr (by simp [hi]), rfl⟩)
+    simpa using this
+  · rintro h ⟨j, a⟩ hm
+    obtain ⟨⟨e, i⟩, he, hx⟩ := List.mem_map.mp hm
+    simp only [Prod.mk.injEq] at hx
+    obtain ⟨rfl, rfl⟩ := hx
+    obtain ⟨hi, rfl⟩ : ∃ hi : i < l.length, e = l[i] := by
+      have := List.mem_zipIdx_iff_getElem?.mp he
+      rw [List.getElem?_eq_some_iff] at this
+      obtain ⟨hi, h2⟩ := this
+      exact ⟨hi, h2.symm⟩
+    simpa using h i hi
+
+theorem deviceAt_rand (device : Party → Nat → Device) (σ : State) (p : Party) (r : Nat → Option ByteArray) :
+    deviceAt device σ p r = { deviceAt device σ p (fun _ => none) with randomness := r } := rfl
+
+theorem build_passes (S : Spec) (pp : S.Params) (x : S.Statement) (held : Log) (d : Device)
+    (r : Nat → Option ByteArray) (h : passes (build S pp .verifier x () held { d with randomness := fun _ => none }) = true) :
+    build S pp .verifier x () held { d with randomness := r } =
+      build S pp .verifier x () held { d with randomness := fun _ => none } :=
+  walk_randomness d r _ _ _ _ _ _ h
+
+theorem build_rand (S : Spec) (pp : S.Params) (x : S.Statement) (held : Log) (d : Device)
+    (r : Nat → Option ByteArray) (h : ∀ n, build S pp .verifier x () held { d with randomness := fun _ => none } ≠ .flip n) :
+    build S pp .verifier x () held { d with randomness := r } =
+      build S pp .verifier x () held { d with randomness := fun _ => none } :=
+  walk_randomness' d r _ _ _ _ _ _ h
+
+theorem build_flip (S : Spec) (pp : S.Params) (x : S.Statement) (held : Log) (d : Device)
+    (r : Nat → Option ByteArray) (n : Nat)
+    (h : build S pp .verifier x () held { d with randomness := fun _ => none } = .flip n) (hr : (r n).isSome) :
+    real (build S pp .verifier x () held { d with randomness := r }) = true :=
+  walk_flip d r _ _ _ _ _ _ n h hr
+
+theorem entryMove_passes (E : (S : Spec) × S.Params × S.Statement) (j : Nat) (held : Log) (d : Device)
+    (r : Nat → Option ByteArray) (h : passes (entryMove E j held { d with randomness := fun _ => none }) = true) :
+    entryMove E j held { d with randomness := r } = entryMove E j held { d with randomness := fun _ => none } := by
+  unfold entryMove at h ⊢
+  split
+  · rw [if_pos (by assumption)] at h; exact build_passes _ _ _ _ d r h
+  · rfl
+
+theorem entryMove_rand (E : (S : Spec) × S.Params × S.Statement) (j : Nat) (held : Log) (d : Device)
+    (r : Nat → Option ByteArray) (h : ∀ n, entryMove E j held { d with randomness := fun _ => none } ≠ .flip n) :
+    entryMove E j held { d with randomness := r } = entryMove E j held { d with randomness := fun _ => none } := by
+  unfold entryMove at h ⊢
+  split
+  · rw [if_pos (by assumption)] at h; exact build_rand _ _ _ _ d r h
+  · rfl
+
+theorem entryMove_flip (E : (S : Spec) × S.Params × S.Statement) (j : Nat) (held : Log) (d : Device)
+    (r : Nat → Option ByteArray) (n : Nat) (h : entryMove E j held { d with randomness := fun _ => none } = .flip n)
+    (hr : (r n).isSome) : real (entryMove E j held { d with randomness := r }) = true := by
+  unfold entryMove at h ⊢
+  split
+  · rw [if_pos (by assumption)] at h; exact build_flip _ _ _ _ d r n h hr
+  · rw [if_neg (by assumption)] at h; cases h
+
+section Moves
+
+variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+  (device : Party → Nat → Device)
+
+theorem movesWith_some (σ : State) (r : Nat → Option ByteArray) (mk : Move) (j : Nat) (a : Move) :
+    firstAt (movesWith specs pp x k device σ r mk) = some (j, a) ↔
+      ∃ h : j < (entries specs pp x).length,
+        a = (if j = k then mk else
+          entryMove (entries specs pp x)[j] j (holdsAt device σ .verifier) (deviceAt device σ .verifier r)) ∧
+        passes a = false ∧ ∀ i (hi : i < j), passes (if i = k then mk else
+          entryMove (entries specs pp x)[i] i (holdsAt device σ .verifier) (deviceAt device σ .verifier r)) = true :=
+  firstAt_zipIdx_some (fun E j => if j = k then mk else
+    entryMove E j (holdsAt device σ .verifier) (deviceAt device σ .verifier r)) _ j a
+
+theorem movesWith_none (σ : State) (r : Nat → Option ByteArray) (mk : Move) :
+    firstAt (movesWith specs pp x k device σ r mk) = none ↔
+      ∀ i (hi : i < (entries specs pp x).length), passes (if i = k then mk else
+        entryMove (entries specs pp x)[i] i (holdsAt device σ .verifier) (deviceAt device σ .verifier r)) = true :=
+  firstAt_zipIdx_none (fun E j => if j = k then mk else
+    entryMove E j (holdsAt device σ .verifier) (deviceAt device σ .verifier r)) _
+
+theorem entryMove_at_passes (σ : State) (r : Nat → Option ByteArray) (E : (S : Spec) × S.Params × S.Statement) (j : Nat)
+    (h : passes (entryMove E j (holdsAt device σ .verifier) (deviceAt device σ .verifier fun _ => none)) = true) :
+    entryMove E j (holdsAt device σ .verifier) (deviceAt device σ .verifier r) =
+      entryMove E j (holdsAt device σ .verifier) (deviceAt device σ .verifier fun _ => none) := by
+  rw [deviceAt_rand device σ .verifier r]
+  exact entryMove_passes E j _ _ r h
+
+theorem entryMove_at_rand (σ : State) (r : Nat → Option ByteArray) (E : (S : Spec) × S.Params × S.Statement) (j : Nat)
+    (h : ∀ n, entryMove E j (holdsAt device σ .verifier) (deviceAt device σ .verifier fun _ => none) ≠ .flip n) :
+    entryMove E j (holdsAt device σ .verifier) (deviceAt device σ .verifier r) =
+      entryMove E j (holdsAt device σ .verifier) (deviceAt device σ .verifier fun _ => none) := by
+  rw [deviceAt_rand device σ .verifier r]
+  exact entryMove_rand E j _ _ r h
+
+theorem entryMove_at_flip (σ : State) (r : Nat → Option ByteArray) (E : (S : Spec) × S.Params × S.Statement) (j : Nat)
+    (n : Nat) (h : entryMove E j (holdsAt device σ .verifier) (deviceAt device σ .verifier fun _ => none) = .flip n)
+    (hr : (r n).isSome) : real (entryMove E j (holdsAt device σ .verifier) (deviceAt device σ .verifier r)) = true := by
+  rw [deviceAt_rand device σ .verifier r]
+  exact entryMove_flip E j _ _ r n h hr
+
+/-- Where the list verifier moves in no entry before `k`, every entry's move before `k` passes, on any randomness. -/
+theorem passes_before (σ : State) (hb : below specs pp x k device σ = false) (r : Nat → Option ByteArray) (i : Nat)
+    (hi : i < (entries specs pp x).length) (hik : i < k) :
+    passes (entryMove (entries specs pp x)[i] i (holdsAt device σ .verifier) (deviceAt device σ .verifier r)) = true := by
+  have h0 : passes (entryMove (entries specs pp x)[i] i (holdsAt device σ .verifier)
+      (deviceAt device σ .verifier fun _ => none)) = true := by
+    unfold below at hb
+    cases h : firstAt (movesWith specs pp x k device σ (fun _ => none) (.wait none [])) with
+    | none =>
+      have := (movesWith_none specs pp x k device σ _ _).mp h i hi
+      rwa [if_neg (by omega)] at this
+    | some ja =>
+      obtain ⟨j, a⟩ := ja
+      rw [h] at hb
+      simp only [decide_eq_false_iff_not, Nat.not_lt] at hb
+      obtain ⟨_, _, _, hall⟩ := (movesWith_some specs pp x k device σ _ _ j a).mp h
+      have := hall i (by omega)
+      rwa [if_neg (by omega)] at this
+  rw [entryMove_at_passes device σ r _ _ h0]
+  exact h0
+
+/-- Where the list verifier moves in no entry before `k` and entry `k`'s move does not pass, the walk stops at `k`. -/
+theorem firstAt_k (σ : State) (hb : below specs pp x k device σ = false) (hkl : k < (entries specs pp x).length)
+    (r : Nat → Option ByteArray) (mk : Move) (hmk : passes mk = false) :
+    firstAt (movesWith specs pp x k device σ r mk) = some (k, mk) := by
+  refine (movesWith_some specs pp x k device σ r mk k mk).mpr ⟨hkl, by simp, hmk, fun i hi => ?_⟩
+  rw [if_neg (by omega)]
+  exact passes_before specs pp x k device σ hb r i (by omega) hi
+
+/-- Where the list verifier moves in no entry before `k` and entry `k`'s move passes, the walk stops after `k`, if
+anywhere. -/
+theorem firstAt_high (σ : State) (hb : below specs pp x k device σ = false) (r : Nat → Option ByteArray) (mk : Move)
+    (hmk : passes mk = true) :
+    ∀ j b, firstAt (movesWith specs pp x k device σ r mk) = some (j, b) → k < j := by
+  intro j b h
+  obtain ⟨hj, hb', hp, _⟩ := (movesWith_some specs pp x k device σ r mk j b).mp h
+  by_contra hc
+  rcases Nat.lt_or_ge j k with hlt | hge
+  · rw [hb', if_neg (by omega), passes_before specs pp x k device σ hb r j hj hlt] at hp
+    cases hp
+  · have : j = k := by omega
+    subst this
+    rw [hb', if_pos rfl, hmk] at hp
+    cases hp
+
+/-- Two moves of entry `k` that pass leave the walk's first stop where it was. -/
+theorem firstAt_swap (σ : State) (r : Nat → Option ByteArray) (mk mk' : Move) (h : passes mk = true)
+    (h' : passes mk' = true) :
+    firstAt (movesWith specs pp x k device σ r mk) = firstAt (movesWith specs pp x k device σ r mk') := by
+  cases h1 : firstAt (movesWith specs pp x k device σ r mk) with
+  | none =>
+    symm
+    refine (movesWith_none specs pp x k device σ r mk').mpr fun i hi => ?_
+    have := (movesWith_none specs pp x k device σ r mk).mp h1 i hi
+    by_cases hik : i = k
+    · simp [hik, h']
+    · simpa [hik] using this
+  | some ja =>
+    obtain ⟨j, a⟩ := ja
+    obtain ⟨hj, ha, hpa, hall⟩ := (movesWith_some specs pp x k device σ r mk j a).mp h1
+    have hjk : j ≠ k := by rintro rfl; rw [ha, if_pos rfl, h] at hpa; cases hpa
+    symm
+    refine (movesWith_some specs pp x k device σ r mk' j a).mpr ⟨hj, by rw [ha, if_neg hjk, if_neg hjk], hpa,
+      fun i hi => ?_⟩
+    have := hall i hi
+    by_cases hik : i = k
+    · simp [hik, h']
+    · simpa [hik] using this
+
+/-- Where the list verifier moves in an entry `j` before `k`, its move there with randomness that has the bytes it
+flips is a real one, and the walk stops there whatever entry `k`'s move is. -/
+theorem firstAt_below' (σ : State) (hb : below specs pp x k device σ = true) (r : Nat → Option ByteArray)
+    (hr : ∀ n, verifierMove specs pp x k device σ (fun _ => none) (.wait none []) = .flip n → (r n).isSome) :
+    ∃ j b, j < k ∧ real b = true ∧ ∀ mk, firstAt (movesWith specs pp x k device σ r mk) = some (j, b) := by
+  unfold below at hb
+  cases h : firstAt (movesWith specs pp x k device σ (fun _ => none) (.wait none [])) with
+  | none => rw [h] at hb; cases hb
+  | some ja =>
+    obtain ⟨j, a⟩ := ja
+    rw [h] at hb
+    simp only [decide_eq_true_eq] at hb
+    obtain ⟨hj, ha, hpa, hall⟩ := (movesWith_some specs pp x k device σ _ _ j a).mp h
+    rw [if_neg (by omega)] at ha
+    let b := entryMove (entries specs pp x)[j] j (holdsAt device σ .verifier) (deviceAt device σ .verifier r)
+    have hbr : real b = true := by
+      by_cases hf : ∃ n, a = .flip n
+      · obtain ⟨n, rfl⟩ := hf
+        have hv : verifierMove specs pp x k device σ (fun _ => none) (.wait none []) = .flip n := by
+          simp only [verifierMove, ahead, h, Option.map_some, Option.getD_some]; rfl
+        exact entryMove_at_flip device σ r _ j n ha.symm (hr n hv)
+      · push_neg at hf
+        have : b = a := by
+          rw [ha]; exact entryMove_at_rand device σ r _ j (fun n hn => hf n (ha.trans hn))
+        rw [this]
+        rcases a with _ | _ | _ | n | _ | _
+        · rfl
+        · rfl
+        · rfl
+        · exact absurd rfl (hf n)
+        · cases hpa
+        · cases hpa
+    refine ⟨j, b, hb, hbr, fun mk => (movesWith_some specs pp x k device σ r mk j b).mpr
+      ⟨hj, by rw [if_neg (by omega)], passes_of_real hbr, fun i hi => ?_⟩⟩
+    have := hall i hi
+    rw [if_neg (by omega)] at this ⊢
+    rw [entryMove_at_passes device σ r _ _ this]
+    exact this
+
+end Moves
 
 end Core.Spec.ListSim
