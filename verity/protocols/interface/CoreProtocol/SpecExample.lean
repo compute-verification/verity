@@ -344,6 +344,11 @@ def statedAuditRun (said : ByteArray) : Run :=
   == #[(.prover, [.verifier], true), (.verifier, [.prover, MEMORY], true)]
 #guard ((statedAuditRun auditSaid).log.extract 2 9).all (·.run == [2])
 #guard refusals (statedAuditRun (auditSaid.extract 0 100)) == [([], .verifier, statementRefusal DIGESTS)]
+#guard refusal (statedAudit.verdict pp () ((statedAuditRun auditSaid).log.of .verifier) 32) == none
+-- a record whose relay is not the first message
+#guard refusal (statedAudit.verdict pp ()
+  (((statedAuditRun auditSaid).log.of .verifier).modify 0 fun e => { e with bytes := e.bytes.extract 0 64 }) 32)
+  == some RELAYED
 
 /-- Two entries on one statement, which the prover says once. -/
 def statedTied : Spec := tied.stated "stated(example/tied)" (fun _ => 8) pure

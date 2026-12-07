@@ -260,11 +260,14 @@ def UNSTATED : String := "stated: the order does not read the statement"
 
 def statementRefusal (why : String) : String := s!"stated: the first message is no statement: {why}"
 
+def RELAYED : String := "stated: the verifier's relay is not the first message"
+
 /-- **`S` with its statement said in the run**, under `id`: a spec that imports `S`, and whose own statement is empty.
 The prover's first message is `S`'s statement, as the bytes that `read` reads and at most `most` of them, and the
 prover's input is those bytes and then `S`'s. Where the run has a party besides those two, the verifier then sends
 every party the statement: an order reads no message that a prover sends two receivers (`Message.read`). Then there is
-one run of `S` on the statement, and the verifier's bit is that run's. -/
+one run of `S` on the statement, and the verifier's bit is that run's where its relay is the first message: the
+verdict reads the relay from the record, and nothing else ties the two. -/
 def Spec.stated (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteArray → V S.Statement) : Spec :=
   let parties := (S.parties ++ [Party.prover, .verifier]).eraseDups
   let on (said : Nat) (pp : S.Params) : Option ByteArray → Order (ByteArray × S.Input)
@@ -274,7 +277,8 @@ def Spec.stated (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteA
       | .error why => .last fun _ => throw (statementRefusal why)
       | .ok x =>
         S.run pp x (·.2) <| .last fun view =>
-          if Held.accepts (view.held.extract said view.held.size) then pure () else throw STATED
+          if said > 1 && view.held.bytes 1 != view.held.bytes 0 then throw RELAYED
+          else if Held.accepts (view.held.extract said view.held.size) then pure () else throw STATED
   { id
     Params := S.Params
     Statement := Unit
