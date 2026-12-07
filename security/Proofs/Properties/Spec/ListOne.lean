@@ -644,6 +644,121 @@ theorem same_inl (RS : Run) (h1 : step sendS fS msS runS = .inl RS) :
 
 end Same
 
+theorem inside_push_in (L : Log) (k : Nat) (e : Entry) :
+    Log.inside (L.push { e with run := k :: e.run }) k = (L.inside k).push e := by
+  simp [Log.inside]
+
+theorem inside_push_out (L : Log) (k : Nat) (e : Entry) (h : e.run.head? ≠ some k) :
+    Log.inside (L.push e) k = L.inside k := by
+  rcases e with ⟨_ | ⟨j, run⟩, place, sender, receivers, bytes, time⟩
+  · simp [Log.inside]
+  · have : j ≠ k := by simpa using h
+    simp [Log.inside, this]
+
+theorem shared_push (L : Log) (e : Entry) :
+    shared (L.push e) = if e.sender != .prover || e.receivers.any (· != .prover) then (shared L).push e else shared L := by
+  simp only [shared, Array.filter_push]
+
+theorem shared_push_hidden (L : Log) (e : Entry) (hs : e.sender = .prover) (hr : e.receivers = []) :
+    shared (L.push e) = shared L := by
+  rw [shared_push]; simp [hs, hr]
+
+theorem lookup_cons (kept : List (Party × String × ByteArray)) (q : Party) (spec : String) (b : ByteArray) (p : Party)
+    (id : String) : lookup ((q, spec, b) :: kept) p id = if q = p ∧ spec = id then some b else lookup kept p id := by
+  simp only [lookup, List.find?_cons]
+  by_cases h : q = p ∧ spec = id
+  · obtain ⟨rfl, rfl⟩ := h; simp
+  · have : (q == p && spec == id) = false := by
+      simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne]; tauto
+    simp [this, h]
+
+theorem holds_push (device : Party → Nat → Device) (run : Run) (e : Entry) (p : Party) :
+    interaction.holds device { run with log := run.log.push e } p =
+      if e.sender == p || e.receivers.contains p then
+        (interaction.holds device run p).push { e with time := (device p e.time).now }
+      else interaction.holds device run p := by
+  simp only [interaction.holds, Log.of, Array.filter_push]
+  split <;> simp
+
+theorem forall₂_push {k : Nat} {l l' : Log} {e e' : Entry} (h : List.Forall₂ (Same k) l.toList l'.toList)
+    (he : Same k e e') : List.Forall₂ (Same k) (l.push e).toList (l'.push e').toList := by
+  simp only [Array.toList_push]
+  exact List.rel_append h (.cons he .nil)
+
+theorem lookup_agree_cons {uses : String → Prop} {kept kept' : List (Party × String × ByteArray)}
+    (h : ∀ p id, ¬ (p = .verifier ∧ uses id) → lookup kept p id = lookup kept' p id) (x : Party × String × ByteArray) :
+    ∀ p id, ¬ (p = .verifier ∧ uses id) → lookup (x :: kept) p id = lookup (x :: kept') p id := by
+  intro p id hp
+  obtain ⟨q, spec, b⟩ := x
+  rw [lookup_cons, lookup_cons]
+  split
+  · rfl
+  · exact h p id hp
+
+/-- **A step on two runs that agree** but for what entry `k`'s verifier does not show the prover makes the same move
+on both, and the runs it goes on with agree. -/
+theorem step_agree {k : Nat} {uses : String → Prop} {send : Party → String → Option String → ByteArray → Flock.V ByteArray}
+    {first : Bool} {ms : List (Party × Move)} {τr σr R : Run}
+    (hlog : List.Forall₂ (Same k) τr.log.toList σr.log.toList) (hw : τr.waits = σr.waits)
+    (hkp : ∀ p id, ¬ (p = .verifier ∧ uses id) → lookup τr.kept p id = lookup σr.kept p id)
+    (h : step send first ms σr = .inr R) :
+    ∃ R', step send first ms τr = .inr R' ∧ List.Forall₂ (Same k) R'.log.toList R.log.toList ∧ R'.waits = R.waits ∧
+      ∀ p id, ¬ (p = .verifier ∧ uses id) → lookup R'.kept p id = lookup R.kept p id := by
+  have hsz := forall₂_size hlog
+  unfold step at h ⊢
+  rcases hpk : pickOf first ms with _ | ⟨q, mv⟩
+  · rw [hpk] at h
+    simp only at h ⊢
+    split at h
+    · rename_i hwt
+      simp only [Sum.inr.injEq] at h
+      subst h
+      exact ⟨{ τr with waits := τr.waits + 1 }, by simp [hwt], hlog, by simp [hw], hkp⟩
+    · cases h
+  · rw [hpk] at h
+    rcases mv with ⟨run, place, rs, bytes, spec, pg, kp⟩ | ⟨run, place, result⟩ | ⟨run, place, reason⟩ | _ | _ | _
+    · dsimp only at h ⊢
+      cases hs : send q spec pg bytes with
+      | error e => rw [hs] at h; cases h
+      | ok sent =>
+        rw [hs] at h
+        simp only [Sum.inr.injEq] at h
+        subst h
+        refine ⟨_, rfl, forall₂_push hlog (.inl (by simp [hsz, hw])), hw, ?_⟩
+        cases kp
+        · exact hkp
+        · exact lookup_agree_cons hkp _
+    · cases q with
+      | verifier =>
+        dsimp only at h ⊢
+        cases run with
+        | nil => simp at h
+        | cons j r =>
+          simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false, Sum.inr.injEq] at h ⊢
+          subst h
+          exact ⟨_, rfl, forall₂_push hlog (.inl (by simp [hsz, hw])), hw, hkp⟩
+      | prover => cases h
+      | attester n => cases h
+    · cases h
+    · simp only at h ⊢
+      split at h
+      · rename_i hwt
+        simp only [Sum.inr.injEq] at h; subst h
+        exact ⟨{ τr with waits := τr.waits + 1 }, by simp [hwt], hlog, by simp [hw], hkp⟩
+      · cases h
+    · simp only at h ⊢
+      split at h
+      · rename_i hwt
+        simp only [Sum.inr.injEq] at h; subst h
+        exact ⟨{ τr with waits := τr.waits + 1 }, by simp [hwt], hlog, by simp [hw], hkp⟩
+      · cases h
+    · simp only at h ⊢
+      split at h
+      · rename_i hwt
+        simp only [Sum.inr.injEq] at h; subst h
+        exact ⟨{ τr with waits := τr.waits + 1 }, by simp [hwt], hlog, by simp [hw], hkp⟩
+      · cases h
+
 section LMoves
 
 variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
