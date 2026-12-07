@@ -62,7 +62,7 @@ def entries : (specs : List Spec) → Specs.Params specs → Specs.Statement spe
   | S :: rest, (pp, pps), (x, xs) => ⟨S, pp, x⟩ :: entries rest pps xs
 
 /-- The move of the list verifier's walk in the entry `E` at place `j`, on what the verifier holds of the list's run. -/
-def inner (E : (S : Spec) × S.Params × S.Statement) (j : Nat) (held : Log) (d : Device) : Move :=
+def entryMove (E : (S : Spec) × S.Params × S.Statement) (j : Nat) (held : Log) (d : Device) : Move :=
   if E.1.parties.contains .verifier then build E.1 E.2.1 .verifier E.2.2 () (held.inside j) d else .done none
 
 /-- The walk goes on past an entry whose move is this. -/
@@ -118,14 +118,14 @@ does not go on past, and else a wait. -/
 def verifierMove (σ : State) (r : Nat → Option ByteArray) (mk : Move) : Move :=
   let held := holdsAt device σ .verifier
   let d := deviceAt device σ .verifier r
-  let moves := (entries specs pp x).zipIdx.map fun (E, j) => (j, if j = k then mk else inner E j held d)
+  let moves := (entries specs pp x).zipIdx.map fun (E, j) => (j, if j = k then mk else entryMove E j held d)
   (ahead moves).getD (.wait (some 0) [])
 
 /-- The list verifier moves in an entry before `k` at `σ`. -/
 def below (σ : State) : Bool :=
   let held := holdsAt device σ .verifier
   let d := deviceAt device σ .verifier fun _ => none
-  ((entries specs pp x).zipIdx.filter (·.2 < k)).any fun (E, j) => !passes (inner E j held d)
+  ((entries specs pp x).zipIdx.filter (·.2 < k)).any fun (E, j) => !passes (entryMove E j held d)
 
 /-- How the prover against entry `k` spends a step: on the list prover's move in `k` (`forward`), on a message to no
 one ahead of entry `k`'s verifier (`junk`), or on a wait behind it (`low`). -/

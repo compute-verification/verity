@@ -4,6 +4,7 @@
   "Proofs.Properties.Spec.Game",
   "Proofs.Properties.Spec.Sound",
   "Proofs.Properties.Spec.ListSound",
+  "Proofs.Properties.Spec.ListStep",
   "Proofs.Core",
   "Proofs.Core.Rec",
   "Proofs.Core.CanonicalJson",
