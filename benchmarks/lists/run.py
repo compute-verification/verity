@@ -112,7 +112,7 @@ def phase(tmp: Path) -> tuple:
 
 def remote(phase: tuple) -> tuple[list, dict, dict, list[bytes], dict]:
     """Remote's three entries on `phase` -> each one's parameters; what each one's check publishes, by id; the values
-    the statement states; each one's input; and the prover's programs, by id."""
+    the entries name alike; each one's input; and the prover's programs, by id."""
     device, coins, (policy, policy_answer, policy_given), (sampled, sampled_answer, sampled_given) = phase
     work = {"coins": coins, "epoch": RS.EPOCH, "samples": RS.SAMPLES}
     outputs = {SC.INFERENCE_ONLY: loop.outputs(policy_answer), RS.PROTOCOL: device.statement(),
@@ -122,14 +122,16 @@ def remote(phase: tuple) -> tuple[list, dict, dict, list[bytes], dict]:
             device.programs())
 
 
-def arguments(id: str, phase: tuple) -> tuple[list, dict, dict, dict]:
-    """The list `id`'s run on `phase` -> its entries' parameters, what each one's check publishes, the values the
-    statement states, and each party's capabilities. Onsite's adds communication's entry, network attestation's run over
+def arguments(id: str, phase: tuple) -> tuple[list, dict]:
+    """The list `id`'s run on `phase` -> its entries' parameters and each party's capabilities. The prover's input
+    opens with the statement it says as the run's first message (`loop.stated`): what each entry's check publishes, by
+    id, and the values the entries name alike. Onsite's adds communication's entry, network attestation's run over
     `period_case`'s smallest accepted monitoring period, and space's, bandwidth's and the wipe's on the memory list's
     committed store."""
     params, outputs, values, given, programs = remote(phase)
     if id == REMOTE:
-        return params, outputs, values, {"prover": {"given": loop.frame(given), "programs": programs}}
+        said = loop.stated({"outputs": outputs, "values": values}, loop.frame(given))
+        return params, {"prover": {"given": said, "programs": programs}}
     # the memory entries' and the network period's helpers import their neighbours by name
     sys.path[:0] = [str(LISTS), str(PERIOD)]
     ML = _module("test_memory_list", LISTS / "test_memory_list.py")
@@ -143,9 +145,11 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict, dict, dict]:
     evidence = json.loads(bytes.fromhex(period["evidence"]))
     (space, bandwidth, wiped), memory, store, memory_prover, memory_attester = ML.entries()
     prover = {PC.ID: NR.prover_programs(bytes.fromhex(period["commitment"]), evidence), **programs, **memory_prover}
+    said = loop.stated({"outputs": {PC.ID: loop.outputs(communication), **outputs, **memory},
+                        "values": {**values, "store": store}},
+                       loop.frame([b"", policy_given, b"", b"", b"", sampled_given, b""]))
     return ([period["params"], policy, space, work, bandwidth, sampled, wiped],
-            {PC.ID: loop.outputs(communication), **outputs, **memory}, {**values, "store": store},
-            {"prover": {"given": loop.frame([b"", policy_given, b"", b"", b"", sampled_given, b""]), "programs": prover},
+            {"prover": {"given": said, "programs": prover},
              NETWORK: {"programs": {PC.ID: NR.attester_programs(evidence)}}, MEMORY: {"programs": memory_attester}})
 
 
@@ -156,13 +160,19 @@ def built(id: str) -> ProtocolDef:
                    (str(D.build(ONSITE_PACKAGE, "product")), "spec"), max_body=MAX_BODY)
 
 
-def run_list(id: str, protocol: ProtocolDef, args: tuple[list, dict, dict, dict]) -> RunResult:
+def place(id: str) -> int:
+    """The place of the entries' runs in the list `id`'s order: after the statement, and after the verifier's copy of
+    it where the run has an attester."""
+    return 1 if len(PARTIES[id]) == 2 else 2
+
+
+def run_list(id: str, protocol: ProtocolDef, args: tuple[list, dict]) -> RunResult:
     """One run of the list `id`, built as `protocol`, on `arguments`' `args`, every party in this process on the
     simulated transport."""
-    params, outputs, values, capabilities = args
+    params, capabilities = args
     parties = PARTIES[id]
     _need(tuple(protocol.parties) == parties, f"the list's parties are {tuple(protocol.parties)}")
-    config = {"protocol": id, "params": {"params": params, "statement": {"outputs": outputs, "values": values}},
+    config = {"protocol": id, "params": {"params": params, "statement": None},
               "party": [{"name": p, "machine": "local"} for p in parties]}
     return run(config, parties, "simulated", None, protocols={id: protocol}, seed=SEEDS[id], authenticate=False,
                capabilities=capabilities)

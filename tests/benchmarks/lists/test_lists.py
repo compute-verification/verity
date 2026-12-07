@@ -50,9 +50,11 @@ def _accepted(id: str, phase: tuple) -> None:
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
     assert L.accepted(r)
     bits = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record"]
-    # an entry's own runs (Pearl+'s run of over(matmul) and its members) record below the entry's place
-    assert sorted((b["run"], b["bit"]) for b in bits if len(b["run"]) <= 1) == \
-        [([], True)] + [([k], True) for k in range(len(args[0]))]
+    # the entries' runs are inside the run on the statement, and an entry's own runs (Pearl+'s run of over(matmul) and
+    # its members) record below the entry's place
+    at = L.place(id)
+    assert sorted((b["run"], b["bit"]) for b in bits if len(b["run"]) <= 2) == \
+        [([], True), ([at], True)] + [([at, k], True) for k in range(len(args[0]))]
     assert all(b["bit"] for b in bits), bits
 
 

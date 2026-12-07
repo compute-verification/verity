@@ -504,8 +504,8 @@ def entries : List Composition.Entry :=
   let checked (P : BlobProtocol) := Composition.Entry.ofCheck tied ties P
   [checked InferenceOnlyVerifier.Protocol.protocol, workOf tied ties, checked VStar.Recursive.Sampled.protocol]
 
-/-- **Remote as a spec** (`Composition.listOf`): one run of each of `entries`, on one statement, which states the
-record and the window once. -/
+/-- **Remote as a spec** (`Composition.listOf`): the prover says the statement, which states the record and the
+window once, and then there is one run of each of `entries` on it. -/
 def list : Hosted := Composition.listOf "verity/remote/v1" entries
 
 #guard list.spec.id == protocol.id && list.spec.parties == [.verifier, .prover]

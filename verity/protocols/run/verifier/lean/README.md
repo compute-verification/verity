@@ -24,10 +24,12 @@ differ in their id and subprotocols. Each composite's executable is the core CLI
 `remote id | check | serve`), and its `serve` is what the difftest drives.
 
 **A composition as a spec (`List.lean`).** `Composition.listOf id entries` is the list of its entries' specs on one
-statement (`Core.Spec.list`, `Core.Spec.on`): one run of each entry's spec, and then the verifier's bit, 1 where every
-run was accepted, so an undecided subprotocol is no accept. A tie is no check of the list's. The list's statement
-(`Statement`) holds each tied value once, by name, with what each subprotocol's check publishes, and each entry's
-statement is built from it. An entry (`entry`, `Entry`) is any spec whose last round also holds its own case, read from
+statement (`Core.Spec.list`, `Core.Spec.on`), which the prover says as the run's first message (`Core.Spec.stated`;
+where an attester is in the run, the verifier then sends it to every party): one run of each entry's spec, and then
+the verifier's bit, 1 where every run was accepted, so an undecided subprotocol is no accept. A tie is no check of the
+list's. The list's statement (`Statement`) holds each tied value once, by name, with what each subprotocol's check
+publishes, and each entry's statement is built from it. A run's parameters hold no statement: the record holds it as
+the run's first message, and the bit is about it. An entry (`entry`, `Entry`) is any spec whose last round also holds its own case, read from
 what the verifier holds of the run, to the statement's values (`Core.Spec.also`, `named`; a case that names another is
 a `STRAY`): a subprotocol's own rounds (`Entry.ofRun`, the case read from the run), or its check on a case made before
 the run (`Entry.ofCheck`), which every entry of `Composition.list id ss ties components` is, the record of `ss`
