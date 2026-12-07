@@ -486,6 +486,71 @@ theorem one_end (RS : Run) (h1 : stepS specs pp x k device P S ppS xS σL σS ρ
 
 end OneEnd
 
+section Induction
+
+variable (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hv : S.parties.contains .verifier = true)
+  (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i)
+  (J : State → State → Prop)
+  (hJnd : ∀ σL σS, J σL σS → Rel specs pp x k (Uses S ppS xS) device P σL σS →
+    ∀ b, entryV device S ppS xS σS (fun _ => none) ≠ .done b)
+  (hJbit : ∀ σL σS, J σL σS → σL.run.bit = false)
+  (hJacc : ∀ σL σS, J σL σS → Rel specs pp x k (Uses S ppS xS) device P σL σS →
+    ∀ r place (result : Flock.V Unit), listV specs pp x device σL r = .output [] place result → result.isOk = false)
+  (hJnext : ∀ σL σS ρ c RS RL, J σL σS → Rel specs pp x k (Uses S ppS xS) device P σL σS →
+    (∀ n, entryV device S ppS xS σS (fun _ => none) = .flip n → (ρ n).isSome) →
+    stepS specs pp x k device P S ppS xS σL σS ρ = .inr RS →
+    stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρ c) = .inr RL →
+    J (nextOf device σL (plan specs pp x k device P σL).turn RL
+        (back c (plan specs pp x k device P σL).need (plan specs pp x k device P σL).turn.flip))
+      (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c))
+  (hJafter : ∀ σL σS ρ c RS RL, J σL σS → Rel specs pp x k (Uses S ppS xS) device P σL σS →
+    stepS specs pp x k device P S ppS xS σL σS ρ = .inl RS →
+    stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρ c) = .inr RL →
+    ∀ fuel, probL specs pp x k device P G fuel (nextOf device σL (plan specs pp x k device P σL).turn RL
+        (back c (plan specs pp x k device P σL).need (plan specs pp x k device P σL).turn.flip)) ≤
+      Game.prob (EvS G) (.ret RS) PUnit.unit)
+
+include hk hv hdisj hJnd hJbit hJacc hJnext hJafter in
+/-- **The induction over the fuel**: from states the simulation relates and at which `J` holds, the list's game has
+`EvL` with probability at most the entry's game has `EvS`, where `J` goes on with the simulation, entry `k`'s verifier
+is never done and the list verifier never accepts while `J` holds, and once the entry's run ends the list's game is
+bounded by its end. -/
+theorem prob_le : ∀ fuel σL σS, J σL σS → Rel specs pp x k (Uses S ppS xS) device P σL σS →
+    probL specs pp x k device P G fuel σL ≤ probS specs pp x k device P S ppS xS G fuel σS
+  | 0, σL, σS, hJ, _ => by
+    have hb := hJbit σL σS hJ
+    simp [probL, gameOf, playOf, Game.prob, EvL, hb]
+  | fuel + 1, σL, σS, hJ, h => by
+    have hnd := hJnd σL σS hJ h
+    rw [prob_couple G hk hv h hnd, probS_succ G h hdisj]
+    refine flipAvg_mono _ _ _ fun ρ hρ => ?_
+    cases hs : stepS specs pp x k device P S ppS xS σL σS ρ with
+    | inl RS =>
+      refine (Game.avg_mono fun c => ?_).trans (Game.avg_const _).le
+      cases hl : stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρ c.bytes) with
+      | inl RL =>
+        have hb := (one_end hk hv h hnd ρ hρ c.bytes RS hs).1 RL hl
+        simp [afterVal, Game.prob, EvL, hb, hJbit σL σS hJ]
+      | inr RL => exact hJafter σL σS ρ c.bytes RS RL hJ h hs hl fuel
+    | inr RS =>
+      refine Game.avg_mono fun c => ?_
+      cases hl : stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρ c.bytes) with
+      | inl RL =>
+        have hb : RL.bit = false := by
+          rcases step_inl_out hl with hb | ⟨place, result, hp, hb⟩
+          · rw [hb]; exact hJbit σL σS hJ
+          · have hm := pickOf_mem hp
+            simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
+            rcases hm with ⟨-, hm⟩ | ⟨hq, -⟩
+            · rw [hb]; exact hJacc σL σS hJ h _ place result hm.symm
+            · cases hq
+        simp [afterVal, Game.prob, EvL, hb]
+      | inr RL =>
+        exact prob_le fuel _ _ (hJnext σL σS ρ c.bytes RS RL hJ h hρ hs hl)
+          (one_step S ppS xS hk hv h hdisj hnd ρ hρ c.bytes RS RL hs hl)
+
+end Induction
+
 end Fuel
 
 end Core.Spec.ListSim
