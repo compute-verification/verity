@@ -132,7 +132,7 @@ def built(id: str) -> ProtocolDef:
 def accepted(id: str, parties: tuple, params: list, outputs: dict, values: dict, capabilities: dict,
              seed: bytes) -> None:
     """One run of the list `id`, whose parties are `parties`, on the statement that states `values` and `outputs`: the
-    verifier's bit is accept, and each entry's."""
+    verifier's bit is accept, and so is each entry's and each run's inside one."""
     protocol = built(id)
     assert tuple(protocol.parties) == parties
     config = {"protocol": id, "params": {"params": params, "statement": {"outputs": outputs, "values": values}},
@@ -142,7 +142,8 @@ def accepted(id: str, parties: tuple, params: list, outputs: dict, values: dict,
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
     bits = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record"]
-    assert sorted((b["run"], b["bit"]) for b in bits) == [([], True)] + [([k], True) for k in range(len(params))]
+    assert all(b["bit"] for b in bits), bits
+    assert sorted(b["run"] for b in bits if len(b["run"]) <= 1) == [[]] + [[k] for k in range(len(params))]
 
 
 @OPT_IN
