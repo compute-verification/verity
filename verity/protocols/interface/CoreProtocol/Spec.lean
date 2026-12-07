@@ -1,10 +1,11 @@
-/-
-A spec: one run of a protocol written statically, as its parties and its rounds in order. Every protocol is a value of
-`Spec`, and a spec imports another by holding runs of it in its order.
--/
 module
 
 public import Base.Bytes
+
+/-!
+A spec: one run of a protocol written statically, as its parties and its rounds in order. Every protocol is a value of
+`Spec`, and a spec imports another by holding runs of it in its order.
+-/
 
 @[expose] public section
 

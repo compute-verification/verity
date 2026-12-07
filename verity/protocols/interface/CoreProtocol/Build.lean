@@ -1,10 +1,11 @@
-/-
-`build`: a spec at its parameters to each party's algorithm, the one loop over the spec's order. A run is those
-algorithms run against each other, and its value is the verifier's bit.
--/
 module
 
 public import CoreProtocol.Spec
+
+/-!
+`build`: a spec at its parameters to each party's algorithm, the one loop over the spec's order. A run is those
+algorithms run against each other, and its value is the verifier's bit.
+-/
 
 @[expose] public section
 

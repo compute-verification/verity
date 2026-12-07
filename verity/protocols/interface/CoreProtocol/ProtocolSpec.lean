@@ -1,14 +1,15 @@
-/-
-A protocol of the older interface (`Core.Protocol`) as a spec: the prover sends the commitment and then the evidence,
-and the verifier's last round is the protocol's check. Where the check reads live coins (`Core.Live`), the verifier
-flips them once it holds the commitment, and the evidence follows them. The rounds that produce the evidence are not
-in it.
--/
 module
 
 public import CoreProtocol.Live
 public import CoreProtocol.Host
 public import Base.Bytes
+
+/-!
+A protocol of the older interface (`Core.Protocol`) as a spec: the prover sends the commitment and then the evidence,
+and the verifier's last round is the protocol's check. Where the check reads live coins (`Core.Live`), the verifier
+flips them once it holds the commitment, and the evidence follows them. The rounds that produce the evidence are not
+in it.
+-/
 
 @[expose] public section
 

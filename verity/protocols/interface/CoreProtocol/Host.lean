@@ -1,13 +1,14 @@
-/-
-The loop as the runtime asks for it: a party's part in a run held by one process, one line of JSON for each request
-and one for its answer.
--/
 module
 
 public import CoreProtocol.Build
 public import Base.Canon
 public import Base.JsonParse
 public import Lean.Data.Json
+
+/-!
+The loop as the runtime asks for it: a party's part in a run held by one process, one line of JSON for each request
+and one for its answer.
+-/
 
 @[expose] public section
 

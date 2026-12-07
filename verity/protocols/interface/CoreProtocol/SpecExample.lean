@@ -600,9 +600,9 @@ def HOSTED : List Hosted :=
   "sampled(example/echo)", "example/counted", "example/signed", "example/windowed", three.id]
 /-- The answers to `lines`, asked of one process in order. -/
 def asked (lines : List String) : List String :=
-  (lines.foldl (fun (out, session) line =>
-    let (answer, session) := Hosted.step HOSTED session line
-    (out ++ [answer], session)) (([] : List String), none)).1
+  (lines.foldl (fun (out, opened) line =>
+    let (answer, opened) := Hosted.step HOSTED opened line
+    (out ++ [answer], opened)) (([] : List String), none)).1
 
 #guard asked ["{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"prover\",\"given\":\"0102\"}",
     "{\"ask\":\"next\",\"now\":0}"]
