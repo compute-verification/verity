@@ -1,6 +1,6 @@
 /-
 Pearl+'s run as two specs, each with one coin session of the verifier's, flipped in private and opened after what the
-prover sent before it. The salt's (`salt`) opens the execution phase: the salt coin, opened after the fixed operands'
+prover sent before it. The salt's (`salt`) opens the epoch: the salt coin, opened after the fixed operands'
 root. The run's (`spec`) closes it, on the salt session's commitment as a parameter: the passes the prover served
 under the salt, the sample's coin, opened after the run's commitment, the prover's claim of which opened tiles are over
 their inert-work bound, one run of `over(matmul)` on the matrix multiplications the sample touches
@@ -243,7 +243,7 @@ def saltOrder (pp : SaltParams) : Order ByteArray :=
 def SALT_ID : String := s!"{Protocol.protocolId}/salt"
 
 /-- **The salt's run as a spec**: it has no statement, and the prover is given the fixed operands' root. The prover's
-device serves the execution phase's passes under the coin it opens. -/
+device serves the epoch's passes under the coin it opens. -/
 def salt : Spec where
   id := SALT_ID
   Params := SaltParams

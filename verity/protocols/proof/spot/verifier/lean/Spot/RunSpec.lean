@@ -57,7 +57,7 @@ def asked (before : Array Sampled) : ByteArray :=
 
 def UNREAD : String := "spot: the order does not read a level's commitment and its coins"
 
-def REJECTED : String := "spot: the run on the sampled units is rejected"
+def REJECTED : String := "spot: the run on the sample is rejected"
 
 def sampleRefusal (why : String) : String := s!"spot: a level's coins give no sample: {why}"
 
