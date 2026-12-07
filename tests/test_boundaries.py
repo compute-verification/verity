@@ -615,12 +615,25 @@ PATH_LOADERS = {"spec_from_file_location", "SourceFileLoader", "run_path", "adds
 #: Calls whose result is a path built from their arguments.
 PATH_CALLS = {"Path", "PurePath", "str", "fspath", "join", "joinpath", "abspath", "realpath", "normpath", "expanduser"}
 BENCHMARKS_PATH = re.compile(r"(?:^|[/\\])(?:benchmarks|calibration)(?:[/\\]|$)")
+#: The suffixes of a file that is read as data, never imported: a path ending in one reaches no module.
+DATA_SUFFIXES = (".toml", ".json")
+
+
+def _data_file(e: ast.AST) -> bool:
+    """Whether ``e`` is a path whose last literal part names a data file (``DATA_SUFFIXES``)."""
+    if isinstance(e, ast.Constant):
+        return isinstance(e.value, str) and e.value.endswith(DATA_SUFFIXES)
+    if isinstance(e, ast.BinOp):
+        return _data_file(e.right)
+    return isinstance(e, ast.JoinedStr) and bool(e.values) and _data_file(e.values[-1])
 
 
 def _into_benchmarks(e: ast.AST, names: Set[str] = frozenset(), constants: Set[str] = frozenset()) -> bool:
     """Whether ``e`` is a path into ``benchmarks/``: a string naming the directory, one of ``names``, an attribute read of
     one of ``constants`` (another module's), or a path built from one (``/``, ``+``, an f-string, ``Path``, ``str``,
-    ``os.path.join``, ``.parent``, ``.parents[2]``, ``.resolve()``).  A container is not a path."""
+    ``os.path.join``, ``.parent``, ``.parents[2]``, ``.resolve()``).  A container is not a path, nor is a data file's."""
+    if _data_file(e):
+        return False
     if isinstance(e, ast.Constant):
         return isinstance(e.value, str) and bool(BENCHMARKS_PATH.search(e.value))
     if isinstance(e, ast.Name):
@@ -822,7 +835,8 @@ def test_a_benchmarks_import_is_found() -> None:
     from another file's constant, a call to another file's loader (whose load follows a nested function), that constant
     read in a file importing its module (also as ``import a.b as X``) and ``runpy.run_path`` are each found; a path into
     another directory, a mere mention of ``benchmarks/``, ``benchmarks/``'s own files, that constant read in a file that
-    doesn't import its module, and a standard-library function named like a loader (``subprocess.run``) are not.  A loader
+    doesn't import its module, a standard-library function named like a loader (``subprocess.run``) and a loader handed a
+    data file (``.toml``) are not.  A loader
     called on a local module named like a standard-library one (``from x import tool as platform``) is found."""
     texts = {
         "x/names.py": ("import verity_bench.vllm\nfrom calibration.tc_probe import tool\nimport importlib\n"
@@ -844,6 +858,8 @@ def test_a_benchmarks_import_is_found() -> None:
         "x/aliased.py": "import sys\nimport x.config as C\nsys.path.insert(0, str(C.SESSION))\n",
         "x/other.py": "import sys\nfrom y import settings\nsys.path.insert(0, str(settings.SESSION))\n",
         "x/local.py": "from x import config, tool as platform\nplatform.run(config.SESSION)\n",
+        "x/data.py": ("from pathlib import Path\nfrom x import loader\nCONFIG = Path('/r') / 'benchmarks' / 'runs' / 'remote.toml'\n"
+                      "loader.load(CONFIG)\nloader.load(f'benchmarks/runs/{CONFIG.stem}.toml')\n"),
     }
     found = _benchmarks_importers(texts, {"benchmarks", "calibration", "verity_bench", "datacenter"})
     assert found == {
