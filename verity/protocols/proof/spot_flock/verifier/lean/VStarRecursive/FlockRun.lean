@@ -653,18 +653,14 @@ def inputsOf (pp : Params) (files : Array (String × ByteArray)) (why : String :
     partition := some partition
     program := some files[3]!.2 }
 
-/-- **The setup's checks `verify` makes**, in its order, of the statement `sts` the run set up from `I` under `tags` at
-the sample `sample`, with no registered reads, known reads, identifier or recursion of the verifier's own. `zk`: `verify
---zk`'s. The program's own check (`Registered.checkProgram`) comes before the setup. -/
-def setupChecks (zk : Bool) (I : Witness.Inputs) (tags : Tags) (sts : Array Stmt) (sample : Option Json) : V Unit := do
-  for st in sts do
-    checkRegistered st (← Registered.withPositions st.c st.pub I.program none)
-    checkIdentifier st none
-  Registered.checkFull none sample
-  sts.forM fun st => Registered.checkCover st.c I.program I.partition none #[]
-  sts.forM fun st => KnownRead.check st.c #[]
-  if zk then sts.forM Zk.shapeOk
-  if sample.isSome then ProvedScope.sampleDesign zk tags false sample
+/-- **The setup and its checks, as `verify` makes them** (`Refusals.setup`), of the inputs `I` under `tags` on the coins
+`coins` at the sample `sample`, with no registered reads, known reads, identifier or recursion of the verifier's own.
+`zk`: `verify --zk`'s. -/
+def setupChecks (zk : Bool) (I : Witness.Inputs) (tags : Tags) (coins : Coins) (sample : Option Json) :
+    V (SessionSpec × Array Stmt) :=
+  Refusals.setup TemplateQuery.Desc.parse Program.decode zk false (ProvedScope.circuitOf tags I.circuitFile I.tables) tags
+    I.circuitFile I.publicFile .empty coins I.tables I.count sample I.partition I.program none none none none none none
+    #[] #[] #[] none (pure ()) (fun _ => pure ()) (fun _ => pure ())
 
 /-- **The refusals `verify` makes once its checks pass** (`Refusals.after`), of the statement `sts` the run set up from
 `I` under `tags` at the sample `sample`, with the record `text` and no recursion. `coins`: the session's, none where the
@@ -679,7 +675,7 @@ def refusals (zk : Bool) (I : Witness.Inputs) (tags : Tags) (sts : Array Stmt) (
     zk I.publicFile I.count coins
 
 /-- **The last round.** The verifier sets the statement up from the files the prover sent, held to the statement's
-digests, as `verify --zk` does (`Witness.setupOf`), with its checks (`setupChecks`), holds the statement's shape to it,
+digests, with its checks, as `verify --zk` does (`setupChecks`), holds the statement's shape to it,
 and accepts when `Flock.Zk.verify` accepts the record it built and the two proofs and `verify --zk` refuses nothing
 after it (`refusals`). -/
 def checkBy (src : Source) (pp : Params) (x : Statement) (p : Places) (count : Nat) (held : Held) : V Unit := do
@@ -688,10 +684,9 @@ def checkBy (src : Source) (pp : Params) (x : Statement) (p : Places) (count : N
   let (text, proofs) ← recordBy src pp x p held
   let tags := Witness.zkTags I
   let sample := if tags.hm96Rows then Witness.recordDraw text else none
+  if let some why := ProvedScope.plainLeavesWhy I.tags true then throw why
   if let some why := ProvedScope.wideLeafWhy I.tags true false then throw why
-  Registered.checkProgram I.program false
-  let (spec, sts) ← Witness.setupOf I text
-  setupChecks true I tags sts sample
+  let (spec, sts) ← setupChecks true I tags (Witness.zkCoins I) sample
   shapeOk pp x spec.mPts (ZkServer.Session.planOf spec sts)
   Zk.verify spec (sts.map Setup.ofCircuit) text proofs
   refusals true I tags sts sample text (some (Witness.zkCoins I))

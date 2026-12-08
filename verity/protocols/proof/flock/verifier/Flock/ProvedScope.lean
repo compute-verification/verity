@@ -729,6 +729,13 @@ def wideLeafWhy (tags : Tags) (zk recursive : Bool) : Option String :=
   else if recursive then some s!"refused: {tags.name}, a wide-leaf statement, in a recursive session: its checks read fast100, the other statement version's schedule"
   else none
 
+/-- **Where a statement with plain SHA-512 leaves (`Tags.plainLeaves`) is taken**: without `--zk`. The zero-knowledge
+verifier's hiding needs `hm96-sha512/v1` leaves. -/
+def plainLeavesWhy (tags : Tags) (zk : Bool) : Option String :=
+  if zk && tags.plainLeaves then
+    some s!"refused: {tags.name}, a statement with plain SHA-512 leaves (flock-leaf/sha512-unsalted): --zk's hiding needs hm96-sha512/v1 leaves"
+  else none
+
 def versionWhy (tags : Tags) : Option String :=
   if served.contains tags.name then none
   else
