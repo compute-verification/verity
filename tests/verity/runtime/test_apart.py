@@ -52,7 +52,7 @@ def test_each_party_started_alone_in_its_own_process_meets_the_others_and_the_ru
     for p in parties:
         (spec := tmp_path / f"{p}.json").write_text(json.dumps({
             "config": config, "parties_here": [p], "mode": "live", "state_dir": str(tmp_path / p),
-            "protocol": "loop_example:protocol", "keys": "deploy_example:PartyKey", "verify": "deploy_example:verify",
+            "protocol": f"loop_example:{'checked' if loop.CHECK_ALL else 'protocol'}", "keys": "deploy_example:PartyKey", "verify": "deploy_example:verify",
             "capabilities": "loop_example:capabilities", "device": id, "path": [str(L.HERE)]}))
         children[p] = subprocess.Popen([sys.executable, "-m", "verity.runtime.process", str(spec)],
                                        stdout=subprocess.PIPE)
