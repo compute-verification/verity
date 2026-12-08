@@ -796,7 +796,7 @@ def test_the_served_vocabulary_binds_the_norm_and_gptj_rope_roles():
                          "op; vLLM serves a prefill by its prefill backend 'FlashAttnMLAPrefill'")),
     ("heads", "no observed query heads per rank for 'layers.0.self_attn.attn', the decode threshold its prefill backend"),
     ("impl", "runs 'FlashMLASparseImpl'; SparseMla_v1 states FLASH_ATTN_MLA_SPARSE"),
-    ("target", "SparseMla_v1 is FA3 at compute capability 9.0; the target is"),
+    ("target", "no registered sparse_mla kernel on ampere (cc 8.0; GemmTarget.kernels)"),
 ])
 def test_each_attention_precondition_refuses_by_name(case, needle, served, monkeypatch):
     model = _model(order=(False, True) if case == "shared-first" else (True, False))
@@ -967,7 +967,7 @@ def test_a_prefill_fa3_splits_derives_by_attention_split(dense, monkeypatch):
     ("prefill-scale", "prefill backend scale 0.5 is not the call's"),
     ("scale", "scale 0.5 is not f32(D^-0.5) at D=32, the word Attention_v4 folds in"),
     ("head", "FA3's split count of a 2-row prefill: FA3 head dim 32: not modelled"),
-    ("target", "Attention_v4 is FA3 at compute capability 9.0 under check-inf-per-iteration; the target is"),
+    ("target", "no registered dense_mha_prefill kernel on ampere (cc 8.0; GemmTarget.kernels)"),
     ("chunked", "a dense-MHA prefill of 2 rows after 1 history rows runs over a chunked context"),
     ("past-topk", "a call of 2 query rows is a prefill (decode threshold 1 at 2 query heads per rank) that reached the top-k MQA op"),
 ])

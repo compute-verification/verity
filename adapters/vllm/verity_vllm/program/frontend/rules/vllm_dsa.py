@@ -53,6 +53,7 @@ from verity_torch.frontend.strided_views import _tensor_type
 from verity_vllm.definitions.registry import dsa
 from verity_vllm.definitions.registry.sparse_mla import SPARSE_MLA_GLM53
 from verity_vllm.definitions.registry.sparse_mla_split import launch_num_splits
+from verity_vllm.program.frontend import targets as TG
 from verity_vllm.program.frontend.rules.vllm_bindings.observations import (
     _OBSERVED,
     active_target_profile,
@@ -605,9 +606,8 @@ class DsaIndexerAttnRule(StateRule):
             return "numerics_unregistered: SparseMla_v1 takes its scale as a static; no registered-values twin"
         if (r := _observed_sparse_mla(layer)):
             return r
-        tp = active_target_profile()
-        if tp.compute_capability != (9, 0):
-            return f"numerics_unregistered: SparseMla_v1 is FA3 at compute capability 9.0; the target is {tp.capability_str}"
+        if (r := TG.kernel_refusal(active_target_profile(), "sparse_mla", "fa3")):
+            return r
         pos = _positions(ctx, a["positions"])
         if isinstance(pos, str):
             return pos

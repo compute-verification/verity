@@ -161,12 +161,10 @@ class _Calls:
 
     def router(self, xs: list[Refs], w: Coll) -> list[Refs]:
         """`GateLinear`'s f32 logits on the tier vLLM dispatches (`LlBf16GemmRule`, `CublasRouterRule`)."""
-        from verity_vllm.definitions.registry.bf16_gemm_check import (
-            DEFAULT_LL_BF16_FMA,
-            dispatch_sm90,
-        )
+        from verity_vllm.definitions.registry.bf16_gemm_check import DEFAULT_LL_BF16_FMA
+        from verity_vllm.program.frontend import targets as TG
         M, (N, K) = self.launch.tokens(len(xs)), _arr_shape(w.type)
-        tier, st = dispatch_sm90(M, K, N)
+        tier, st = TG.router_gemm_tier(self.net.tp, M, K, N)
         if tier == "cublas":
             return self.cublas(xs, w, f32=True)
         if tier == "dotprod":

@@ -30,6 +30,7 @@ from verity_torch.frontend.rules.common import known, refuse_cached_prefix, shap
 from verity_vllm.definitions.numerics import flashmla_twin
 from verity_vllm.definitions.registry import dsa, dsa_ds_mla, flashmla
 from verity_vllm.definitions.registry.flashmla_dsv32 import FLASHMLA_GLM53
+from verity_vllm.program.frontend import targets as TG
 from verity_vllm.program.frontend.rules.vllm_bindings.observations import (
     _OBSERVED,
     active_target_profile,
@@ -210,10 +211,8 @@ class DsaFlashMlaAttnRule(StateRule):
             return "numerics_unregistered: FlashMlaV32Decode_v1 takes its scale as a static; no registered-values twin"
         if (r := _observed_flashmla(layer)):
             return r
-        tp = active_target_profile()
-        if tp.compute_capability != (9, 0):
-            return (f"numerics_unregistered: FlashMlaV32Decode_v1 is FlashMLA's Hopper kernel at compute capability 9.0; the target is "
-                    f"{tp.capability_str}")
+        if (r := TG.kernel_refusal(active_target_profile(), "sparse_mla_fp8", "flashmla")):
+            return r
         pos = _positions(ctx, a["positions"])
         if isinstance(pos, str):
             return pos

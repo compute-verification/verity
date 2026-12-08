@@ -178,12 +178,10 @@ class StepNeeds:
         return self.kind(role, K=K, N=N, DOT=self.net.dot, **route[1])
 
     def _router(self, M: int, w: tuple[int, str]) -> Need:
-        from verity_vllm.definitions.registry.bf16_gemm_check import (
-            DEFAULT_LL_BF16_FMA,
-            dispatch_sm90,
-        )
+        from verity_vllm.definitions.registry.bf16_gemm_check import DEFAULT_LL_BF16_FMA
+        from verity_vllm.program.frontend import targets as TG
         N, K = self._shape[w]
-        tier, st = dispatch_sm90(M, K, N)
+        tier, st = TG.router_gemm_tier(self.tp, M, K, N)
         if tier == "cublas":
             return self._cublas(M, w, f32=True)
         if tier == "dotprod":

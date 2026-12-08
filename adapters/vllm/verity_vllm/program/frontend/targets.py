@@ -48,6 +48,7 @@ from verity_vllm.definitions.registry import (
     fp8_vocab,
     nvfp4,
 )
+from verity_vllm.definitions.registry import bf16_gemm_check as BC
 from verity_vllm.definitions.registry import cuda_rmsnorm as CR
 from verity_vllm.definitions.registry import dense as DN
 from verity_vllm.definitions.registry import fa2_check_inf as F2
@@ -147,6 +148,37 @@ def gemm_target(profile: TargetProfile, arch_family: Any = ...) -> GemmTarget:
         raise UnregisteredTarget(str(e)) from e
 
 
+def kernel_of(profile: TargetProfile, launch: str) -> str:
+    """The kernel vLLM runs for `launch` on the declared target (`GemmTarget.kernels`); `UnregisteredTarget` where the target
+    registers none."""
+    gt = gemm_target(profile)
+    if launch not in gt.kernels:
+        raise UnregisteredTarget(f"numerics_unregistered: no registered {launch} kernel on {gt.key} (cc {profile.capability_str}; "
+                                 f"GemmTarget.kernels)")
+    return gt.kernels[launch]
+
+
+def kernel_refusal(profile: TargetProfile, launch: str, kernel: str | None = None) -> str | None:
+    """None when the declared target registers `kernel` (None: any kernel) for `launch` (`kernel_of`), else why not."""
+    try:
+        got = kernel_of(profile, launch)
+    except UnregisteredTarget as e:
+        return str(e)
+    if kernel is None or got == kernel:
+        return None
+    return f"numerics_unregistered: {launch} on cc {profile.capability_str} runs {got!r}, not {kernel!r} (GemmTarget.kernels)"
+
+
+#: `GateLinear`'s tier dispatch by the name a `GemmTarget.kernels["router_gemm"]` carries: (M, K, N) -> (kernel, statics)
+ROUTER_TIERS: dict[str, Any] = {"cutedsl_ll_bf16": BC.dispatch_sm90}
+
+
+def router_gemm_tier(profile: TargetProfile, M: int, K: int, N: int) -> tuple[str, dict]:
+    """The tier vLLM's `GateLinear` runs for a bf16 router GEMM of M tokens over [N, K] on the declared target: ``("dotprod" |
+    "splitk" | "cublas", statics)``; `UnregisteredTarget` where the target registers none."""
+    return ROUTER_TIERS[kernel_of(profile, "router_gemm")](M, K, N)
+
+
 def tensor_core_dot(profile: TargetProfile) -> PrimitiveDefinition:
     """The registered k16 step primitive of the declared target (the `GemmTarget.dot` record's primitive)."""
     name = gemm_target(profile).dot
@@ -193,11 +225,11 @@ def moe_expert_gemm_spec(profile: TargetProfile, E: int, K: int, N: int, *, rout
 
 def moe_tuned_tile_refusal(profile: TargetProfile, kb: Any) -> str | None:
     """None when a tuned bf16 `fused_moe_kernel` tile (vLLM's per-device table, which batch invariance does not override) is one the
-    Definitions model on the declared target: cc 9.0, where every tile's `tl.dot` is the k16 step `moe_expert_dot` names (wgmma or MMA
-    v2, both Hopper's) and a row's chain does not depend on the tile, and BLOCK_SIZE_K a multiple of that step; else why not.  The
-    Build's rule and the fold's are this one."""
-    if tuple(profile.compute_capability) != (9, 0):
-        return (f"numerics_unregistered: a tuned bf16 expert launch is modelled on cc 9.0 only, not on cc {profile.capability_str}")
+    Definitions model on the declared target: one whose `GemmTarget.kernels` registers ``bf16_moe_tuned_tile`` (cc 9.0: every tile's
+    `tl.dot` is the k16 step `moe_expert_dot` names, wgmma or MMA v2, both Hopper's, and a row's chain does not depend on the tile),
+    and BLOCK_SIZE_K a multiple of that step; else why not.  The Build's rule and the fold's are this one."""
+    if (why := kernel_refusal(profile, "bf16_moe_tuned_tile", "target_dot")) is not None:
+        return why
     if not isinstance(kb, int) or isinstance(kb, bool) or kb <= 0 or kb % 16:
         return f"numerics_unregistered: BLOCK_SIZE_K={kb!r} is not a multiple of the k16 step"
     return None
@@ -215,17 +247,24 @@ def moe_expert_fp8_dot(profile: TargetProfile) -> PrimitiveDefinition:
     return dot
 
 
+def _fp8_moe_tile_rules() -> dict[str, Any]:
+    """The tile -> e4m3 step rule by the name a `GemmTarget.kernels["fp8_moe_tuned_tile"]` carries: (BM, BN, warps, SWAP_AB) -> step."""
+    from verity_vllm.definitions.registry import fp8_moe
+    return {"triton_mma_rule": fp8_moe.sm90_dot}
+
+
 def moe_expert_fp8_launch_dot(profile: TargetProfile, bm: int, bn: int, warps: int, swap: bool) -> PrimitiveDefinition:
     """The registered e4m3 k32 step of one block-FP8 fused-MoE launch.
 
-    A tuned cc 9.0 launch is tile-dependent: use `fp8_moe.sm90_dot`, the Triton 3.7.1 lowering rule.  Other
-    registered targets and batch-invariant cc 9.0 launches use their target-wide `GemmTarget.fp8_moe_dot`.
+    A tuned launch on a target whose `GemmTarget.kernels` registers ``fp8_moe_tuned_tile`` is tile-dependent: its step is that
+    kernel's rule (`_fp8_moe_tile_rules`; cc 9.0's is `fp8_moe.sm90_dot`, the Triton 3.7.1 lowering rule).  Other registered targets
+    and batch-invariant launches use their target-wide `GemmTarget.fp8_moe_dot`.
     """
     target_dot = moe_expert_fp8_dot(profile)
-    if profile.batch_invariant or tuple(profile.compute_capability) != (9, 0):
+    rule = gemm_target(profile).kernels.get("fp8_moe_tuned_tile")
+    if profile.batch_invariant or rule is None:
         return target_dot
-    from verity_vllm.definitions.registry import fp8_moe
-    dot = fp8_moe.sm90_dot(int(bm), int(bn), int(warps), bool(swap))
+    dot = _fp8_moe_tile_rules()[rule](int(bm), int(bn), int(warps), bool(swap))
     if dot not in FP8_DOTS.values():
         raise UnregisteredTarget(f"block-FP8 fused-MoE tile {bm}x{bn}, {warps} warps, SWAP_AB={swap}: "
                                  f"Triton's step {getattr(dot, 'id', dot)!r} has no registered primitive")
@@ -234,17 +273,17 @@ def moe_expert_fp8_launch_dot(profile: TargetProfile, bm: int, bn: int, warps: i
 
 def moe_fp8_tuned_tile_refusal(profile: TargetProfile, bm: Any, bn: Any, kb: Any, warps: Any, swap: Any) -> str | None:
     """None when a tuned (not batch-invariant) block-FP8 `fused_moe_kernel` tile is one the Definitions model on the declared target:
-    cc 9.0, SWAP_AB = `enable_swap_ab` (BLOCK_SIZE_M < 64 and BLOCK_SIZE_N >= 64, vLLM d9105ea80 fused_moe/utils.py:628-633), BLOCK_SIZE_K
-    a multiple of the k32 step, and a step selected by `fp8_moe.sm90_dot` with a registered primitive; else why not.  The Build's
-    rule and the fold's are this one."""
-    if tuple(profile.compute_capability) != (9, 0):
-        return (f"numerics_unregistered: a tuned (not batch-invariant) block-FP8 expert launch is modelled on cc 9.0 only, not on "
-                f"cc {profile.capability_str}")
+    one whose `GemmTarget.kernels` registers ``fp8_moe_tuned_tile``, SWAP_AB = `enable_swap_ab` (BLOCK_SIZE_M < 64 and BLOCK_SIZE_N >= 64,
+    vLLM d9105ea80 fused_moe/utils.py:628-633), BLOCK_SIZE_K a multiple of the k32 step, and a step selected by that kernel's rule
+    (`moe_expert_fp8_launch_dot`) with a registered primitive; else why not.  The Build's rule and the fold's are this one."""
+    if (why := kernel_refusal(profile, "fp8_moe_tuned_tile")) is not None:
+        return why
     if not all(isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in (bm, bn, kb, warps)):
         return f"tiling BLOCK_SIZE_M/N/K={bm!r}/{bn!r}/{kb!r}, num_warps={warps!r} are not positive integers"
     want = bm < 64 and bn >= 64
     if swap is not want:
-        return f"numerics_unregistered: SWAP_AB={swap!r} is not enable_swap_ab(BLOCK_SIZE_M={bm}, BLOCK_SIZE_N={bn}) = {want} on cc 9.0"
+        return (f"numerics_unregistered: SWAP_AB={swap!r} is not enable_swap_ab(BLOCK_SIZE_M={bm}, BLOCK_SIZE_N={bn}) = {want} on cc "
+                f"{profile.capability_str}")
     if kb % 32:
         return f"numerics_unregistered: BLOCK_SIZE_K={kb} is not a multiple of the k32 step"
     try:
@@ -690,7 +729,8 @@ def describe(profile: TargetProfile) -> dict[str, Any]:
             "evidence": {"gemm": list(gt.evidence), **t["evidence"]}}
 
 
-__all__ = ["TARGETS", "DOTS", "FP8_DOTS", "FP4_DOTS", "UnregisteredTarget", "target_family", "gemm_target", "tensor_core_dot",
+__all__ = ["TARGETS", "DOTS", "FP8_DOTS", "FP4_DOTS", "ROUTER_TIERS", "UnregisteredTarget", "target_family", "gemm_target", "kernel_of",
+           "kernel_refusal", "router_gemm_tier", "tensor_core_dot",
            "moe_expert_dot", "moe_expert_gemm_spec", "moe_tuned_tile_refusal", "moe_expert_fp8_dot", "moe_expert_fp8_launch_dot",
            "moe_expert_fp8_gemm_spec", "gemm_bias_dot", "gemm_bias_spec", "tuned_gemm_table",
            "check_flash_attn_registered", "fa3_kblock_n", "fa3_tile_m", "fa3_check_inf", "fa3_masked_from", "fa2_check_inf", "fa2_masked_from", "attention_geometry", "uses_accepted_kinds", "gemm_spec",

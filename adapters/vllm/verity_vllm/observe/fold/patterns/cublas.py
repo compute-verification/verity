@@ -43,7 +43,7 @@ class CublasLinear:
         if node.is_triton or base_op(node.op) != "aten.linear":
             return None
         tp, _recorded = target_of(ctx)
-        if tp.batch_invariant or tuple(tp.compute_capability) != (9, 0):
+        if tp.batch_invariant or _targets().kernel_refusal(tp, "bf16_linear", "cublas") is not None:
             return None
         from verity_vllm.definitions.registry import bf16_gemm_check
         from verity_vllm.program.frontend.rules.vllm_bindings.observations import active_device_name
@@ -90,7 +90,7 @@ class CublasMmF32Out:
         if node.is_triton or node.op != "aten.mm.dtype":
             return None
         tp, _recorded = target_of(ctx)
-        if tp.batch_invariant or tuple(tp.compute_capability) != (9, 0):
+        if tp.batch_invariant or _targets().kernel_refusal(tp, "bf16_f32out", "cublas") is not None:
             return None
         from verity_vllm.program.frontend.rules.vllm_bindings.bf16_gemm import (
             f32out_route,
@@ -114,7 +114,7 @@ class CublasMmF32Out:
         roots = [r for r in ctx.roots_of(w) if r.role == "weight"]
         if not roots:
             return unsupported(node, "the mm's weight is not a checkpoint parameter (weight Root)", w=repr(w))
-        route = f32out_route(M, K, N)
+        route = f32out_route(tp, M, K, N)
         if isinstance(route, str):
             return unsupported(node, route)
         _phase, role, statics = route

@@ -56,7 +56,8 @@ def test_a_tuned_bf16_tile_is_modelled_on_cc90_at_any_k16_multiple():
         assert T.moe_tuned_tile_refusal(tuned, kb) is None
     assert T.moe_tuned_tile_refusal(TargetProfile.default().with_overrides(compute_capability=(9, 0), batch_invariant=True), 64) is None
     assert "multiple of the k16 step" in T.moe_tuned_tile_refusal(tuned, 40)
-    assert "cc 9.0 only" in T.moe_tuned_tile_refusal(TargetProfile.default().with_overrides(compute_capability=(12, 0), batch_invariant=False), 128)
+    assert "no registered bf16_moe_tuned_tile kernel on blackwell_consumer (cc 12.0" in T.moe_tuned_tile_refusal(
+        TargetProfile.default().with_overrides(compute_capability=(12, 0), batch_invariant=False), 128)
 
 
 def test_the_dot_forms_with_the_ampere_step_are_the_v1_definitions():
