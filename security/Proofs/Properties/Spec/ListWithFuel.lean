@@ -1101,4 +1101,42 @@ theorem invW_stop {σL σS : State} (G : Run → Prop) (hJ : InvW S ppS xS devic
 
 end InvW
 
+section After
+
+/-- **Once entry `k`'s run ends while the list's goes on**, the list's game has `EvL` with probability at most the
+entry's end has `EvS`, from states the simulation relates and at which `InvW` holds. -/
+def AfterWith : Prop :=
+  ∀ (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat) (S : Spec)
+    (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Device) (P : Prover) (G : Run → Prop),
+    (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩ → Party.prover ∈ S.parties → Party.verifier ∈ S.parties →
+    (∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i) →
+    ∀ σL σS ρS (c : ByteArray) RS RL, InvW S ppS xS device σL σS →
+    Rel specs pp x k S (Uses S ppS xS) device P σL σS →
+    (∀ q ∈ S.parties, q ≠ .prover → ∀ n, entryAt S ppS xS device σS (plan specs pp x k device P σL).turn
+      (fun _ => none) q = .flip n → (ρS q n).isSome) →
+    stepS specs pp x k device P S ppS xS σL σS ρS = .inl RS →
+    stepL specs pp x k device P σL (coupled specs pp x k device P S ppS xS σL σS ρS c) = .inr RL →
+    ∀ fuel, probL specs pp x k device P G fuel (nextOf device σL (plan specs pp x k device P σL).turn RL
+        (back c ((plan specs pp x k device P σL).needs specs) (plan specs pp x k device P σL).turn.flip)) ≤
+      Game.prob (EvS G) (.ret RS) PUnit.unit
+
+theorem invariantWith_of (hA : AfterWith) : InvariantWith := by
+  intro specs pp x k S ppS xS device P G hk hP hv hdisj
+  refine ⟨InvW S ppS xS device, invW_empty S ppS xS, ?_⟩
+  exact {
+    nd := fun _ _ hJ _ b => invW_nd hv hJ.2.2.2 _ _ b
+    bit := fun _ _ hJ => hJ.1
+    acc := fun _ _ hJ h r place result hout => absurd hout (invW_acc hk hv h hJ.2.2.2 _ r place result)
+    next := fun _ _ ρS c RS RL hJ _ _ hs hl => invW_next hJ ρS c RS RL hs hl
+    stop := fun _ _ _ _ _ RL hJ h _ _ hl hE => absurd hE (invW_stop hk hv G hJ h _ RL hl)
+    after := fun σL σS ρS c RS RL hJ h hρ hs hl fuel =>
+      hA specs pp x k S ppS xS device P G hk hP hv hdisj σL σS ρS c RS RL hJ h hρ hs hl fuel }
+
+/-- **A list is sound for what an entry is sound for, where entries have attesters**, wherever a list's game that goes
+on past entry `k`'s run's end has `EvL` no more often than that end has `EvS`. -/
+theorem listSoundWith_of_after (hA : AfterWith) : ListSoundWith :=
+  listSoundWith_of_invariant (invariantWith_of hA)
+
+end After
+
 end Core.Spec.ListWith
