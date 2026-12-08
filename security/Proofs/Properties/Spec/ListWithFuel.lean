@@ -1208,6 +1208,8 @@ end DoneW
 
 section After
 
+open Properties.Spec.Loop
+
 /-- **Once entry `k`'s run ends while the list's goes on**, the list's game has `EvL` with probability at most the
 entry's end has `EvS`, from states the simulation relates and at which `InvW` holds. -/
 def AfterWith : Prop :=
@@ -1241,6 +1243,88 @@ theorem invariantWith_of (hA : AfterWith) : InvariantWith := by
 on past entry `k`'s run's end has `EvL` no more often than that end has `EvS`. -/
 theorem listSoundWith_of_after (hA : AfterWith) : ListSoundWith :=
   listSoundWith_of_invariant (invariantWith_of hA)
+
+/-- **Once entry `k`'s run ends while the list's goes on**, the list's game has `EvL` no more often than that end has
+`EvS`. -/
+theorem after_with : AfterWith := by
+  intro specs pp x k S ppS xS device P G hk hP hv hdisj σL σS ρS c RS RL hJ h hρS hs hl fuel
+  have hSmem : S ∈ specs := by
+    have := List.mem_map_of_mem (f := Sigma.fst) (List.mem_of_getElem? hk)
+    rwa [entries_fst specs pp x] at this
+  have hLP : Party.prover ∈ (Spec.list specs).parties := (mem_list_parties specs _).mpr (.inr ⟨_, hSmem, hP⟩)
+  have hSH : ∀ q ∈ S.parties, q ≠ .prover → q ∈ honest specs := fun q hq hqp =>
+    mem_honest.mpr ⟨(mem_list_parties specs q).mpr (.inr ⟨_, hSmem, hq⟩), hqp⟩
+  have hnd := invW_nd (device := device) hv hJ.2.2.2 (plan specs pp x k device P σL).turn (fun _ => none)
+  by_cases hE : EvS G RS
+  · exact (Game.prob_le_one _ _ _).trans (by simp [Game.prob, hE])
+  refine (doneW_le hk device P G fuel _ ?_).trans (by simp)
+  have hρL : ∀ q ∈ honest specs, ∀ n, listMove specs pp x device q σL (plan specs pp x k device P σL).turn
+      (fun _ => none) = .flip n → (coupled specs pp x k device P S ppS xS σL σS ρS c q n).isSome := by
+    intro q hq n hn
+    rcases flip_cases hk h q hq with ⟨hf, m, hm, hlm⟩ | ⟨hf, hneed⟩
+    · rw [hlm] at hn
+      cases hn
+      have hqp : q ≠ .prover := fun e => prover_not_honest specs (e ▸ hq)
+      have hqS : q ∈ S.parties := by
+        by_contra hc
+        simp [entryAt, hc] at hm
+      simp only [coupled, hf, ite_true]
+      exact hρS q hqS hqp _ hm
+    · simp only [coupled, hf, Bool.false_eq_true, ite_false]
+      rw [← hneed n hn]
+      exact randOf_some _ _ _ 0 q hq
+  have hρ1 : ∀ q ∈ honest specs, belowOf specs pp x k device q σL (plan specs pp x k device P σL).turn.observed = false →
+      ∀ n, entryAt S ppS xS device σS (plan specs pp x k device P σL).turn (fun _ => none) q = .flip n →
+        coupled specs pp x k device P S ppS xS σL σS ρS c q = ρS q := by
+    intro q hq hb n hn
+    simp [coupled, fromEntry, hb, hn, flipSize]
+  have hρ2 : ∀ q ∈ honest specs, (belowOf specs pp x k device q σL (plan specs pp x k device P σL).turn.observed = true ∨
+      ∀ n, entryAt S ppS xS device σS (plan specs pp x k device P σL).turn (fun _ => none) q ≠ .flip n) →
+        coupled specs pp x k device P S ppS xS σL σS ρS c q =
+          randOf (plan specs pp x k device P σL).need c (honest specs) 0 q := by
+    intro q hq hII
+    have hf : fromEntry specs pp x k device P S ppS xS σL σS q = false := by
+      rcases hII with hb | hnf
+      · simp [fromEntry, hb]
+      · cases he : entryAt S ppS xS device σS (plan specs pp x k device P σL).turn (fun _ => none) q <;>
+          simp_all [fromEntry, flipSize]
+    simp [coupled, hf]
+  obtain ⟨place, result, hout, hbS, hlogS, hlogL⟩ := one_end S ppS xS hk hP hLP hSH h hdisj hnd ρS
+    (coupled specs pp x k device P S ppS xS σL σS ρS c) c hρS hρL hρ1 hρ2 RS RL hs hl
+  have hout' : build S ppS .verifier xS () (holdsAt device σS .verifier)
+      (deviceAt device σS .verifier (ρS .verifier)) = .output [] place result := by
+    have hc : S.parties.contains .verifier = true := List.contains_iff_mem.mpr hv
+    simpa [entryAt, hc, hv, moveAt] using hout
+  have HN := holdsAt_next device σL (plan specs pp x k device P σL).turn RL
+    (back c ((plan specs pp x k device P σL).needs specs) (plan specs pp x k device P σL).turn.flip) .verifier
+    hJ.2.1
+  obtain ⟨e', hr, hpl, hsd, hrc, hby, -, hH1⟩ := HN.2 _ hlogL
+  refine ⟨(step_inr_bit hl).trans hJ.1, times_next hJ.2.1 hl, some ⟨e'.bytes, e'.time⟩, fun d => ?_, ?_⟩
+  · rw [hH1 (by simp), Log.inside_push_self e' (r := []) hr,
+      ← holdsAt_entry device σL σS k h.shared (h.arrival _ hv (by decide))]
+    have hw := walk_bit _ (S.order ppS xS) S.id S.parties _ #[] none place result { e' with run := [] } rfl hpl hsd hrc
+      hout'
+    exact (walk_done_stable _ (S.order ppS xS) S.id S.parties _ #[] none _ hw d).1
+  · intro t hbt
+    simp only [Option.some.injEq, Stamped.mk.injEq] at hbt
+    have hacc : (if result.isOk then ACCEPT else REJECT) = ACCEPT := hby.symm.trans hbt.1
+    have hok : result.isOk = true := by
+      cases hr' : result.isOk
+      · rw [hr'] at hacc
+        simp [ACCEPT, REJECT] at hacc
+      · rfl
+    have hG : G (resultOf RS.log) := by
+      by_contra hn
+      exact hE ⟨hbS.trans hok, hn⟩
+    have hin : RL.log.inside k = (σL.run.log.inside k).push ⟨[], place, .verifier, [],
+        if result.isOk then ACCEPT else REJECT, σS.run.log.size + σS.run.waits⟩ := by
+      rw [hlogL]; exact Log.inside_push_self _ rfl
+    show G (resultOf (RL.log.inside k))
+    rw [hin, ← resultOf_push_congr _ _ _ h.shared, ← hlogS]
+    exact hG
+
+/-- **A list is sound for what an entry is sound for, where entries have attesters.** -/
+theorem listSoundWith : ListSoundWith := listSoundWith_of_after after_with
 
 end After
 
