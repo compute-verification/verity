@@ -18,6 +18,8 @@ ROOT = Path(__file__).resolve().parents[4]
 REMOTE = ROOT / "benchmarks" / "runs" / "remote_list.toml"
 ONSITE = ROOT / "benchmarks" / "runs" / "onsite_list.toml"
 REG = R.registry((Path(__file__).parent, "step0"))
+#: remote's subprotocols, in its configuration's order
+NAMES = K.parse(REMOTE.read_text())["protocols"]
 
 
 @pytest.fixture(autouse=True)
@@ -81,7 +83,7 @@ def test_each_check_refuses_the_others_format():
     with pytest.raises(Refused) as e:
         K.check(remote(), REG.components, REG.workloads)
     assert e.value.name == "unknown-version"
-    v0 = K.new("toy", ["sampled-proofs", "pearl-plus", "inference-only"], REG.components, REG.workloads, "a" * 40)
+    v0 = K.new("toy", NAMES, REG.components, REG.workloads, "a" * 40)
     with pytest.raises(Refused) as e:
         K.check_list(v0, R.list_parties)
     assert e.value.name == "unknown-version"
@@ -89,10 +91,9 @@ def test_each_check_refuses_the_others_format():
 
 def test_config_new_writes_a_lists_configuration(tmp_path):
     out = tmp_path / "new.toml"
-    assert R.config_main(["new", "--protocols", "sampled-proofs,pearl-plus,inference-only", "--on", "box", "--out",
-                          str(out)], REG) == 0
+    assert R.config_main(["new", "--protocols", ",".join(NAMES), "--on", "box", "--out", str(out)], REG) == 0
     cfg = R.load(out, REG)
-    assert cfg == {"format": K.LIST_FORMAT, "protocols": ["sampled-proofs", "pearl-plus", "inference-only"],
+    assert cfg == {"format": K.LIST_FORMAT, "protocols": NAMES,
                    "party": [{"name": "verifier", "machine": "box", "principal": "auditor"},
                              {"name": "prover", "machine": "box", "principal": "developer"}]}
 

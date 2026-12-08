@@ -44,7 +44,7 @@ spec, each party of which is the one loop (`verity.runtime.loop`).
 A configuration of a list on the loop is of the format ``verity/config/v1`` (`LIST_FORMAT`), checked by `check_list`:
 
     format = "verity/config/v1"
-    protocols = ["sampled-proofs", "pearl-plus", "inference-only"]    a composite's subprotocols, by their names
+    protocols = [NAME, ...]                          a composite's subprotocols, by their names (`COMPOSITES`)
     [[party]]   name, machine, principal, address    each party of the list's spec, as `build` gives it
 
 It has no channel (the spec's order says who sends to whom), no workload (what a run is about is the prover's first
