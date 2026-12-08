@@ -1326,6 +1326,12 @@ theorem after_with : AfterWith := by
 /-- **A list is sound for what an entry is sound for, where entries have attesters.** -/
 theorem listSoundWith : ListSoundWith := listSoundWith_of_after after_with
 
+/-- **A list is sound for what an entry is sound for**, where entry `k`'s parties are the verifier and the prover. -/
+theorem listSoundFor : ListSoundFor := by
+  intro specs pp x k G δ _
+  refine (all_iff _ specs pp x 0).mpr fun j hj hjk hparts hS hall => ?_
+  exact (all_iff _ specs pp x 0).mp (listSoundWith specs pp x k G δ) j hj hjk (hparts.mem_iff.mpr (by simp)) hS hall
+
 end After
 
 end Core.Spec.ListWith
