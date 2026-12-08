@@ -73,6 +73,17 @@ def _need(ok: bool, said: object) -> None:
         raise RuntimeError(said)
 
 
+def recorded(record: dict):
+    """The auditor's device's function `coins-record` (`VStar.Recursive.SampledRun.COINS`) over the challenger's record
+    `record` of one sample's coins, as the audit's evidence carries it (`challenger_session.evidence`): of ``{after}``,
+    that record in canonical JSON where its coins were released after ``after``; refused otherwise."""
+    def answer(asked: bytes) -> bytes:
+        after = json.loads(asked)["after"]
+        _need(record["segment"]["after"] == after, f"the challenger released no coins after {after[:16]}…")
+        return json.dumps(record, sort_keys=True, separators=(",", ":")).encode()
+    return answer
+
+
 def _case(d: Path) -> tuple[dict, dict, bytes]:
     """A case directory of `served_cases`: the case, its Lean answer, and the prover's input in its check's spec."""
     case, answer = json.loads((d / "case.json").read_text()), json.loads((d / "answer.json").read_text())
@@ -114,6 +125,17 @@ def phase(tmp: Path) -> tuple:
     return device, coins, policy, sampled
 
 
+def coins_record(phase: tuple) -> dict:
+    """The challenger's record of the sample's coins in `phase`'s audit, as SPOT's evidence carries it."""
+    return json.loads(bytes.fromhex(phase[3][0]["evidence"]))["coins"]
+
+
+def verifier_programs(record: dict) -> dict:
+    """The auditor's device's functions in a list's run, by id: SPOT's run's coins (`recorded`) over the challenger's
+    record `record` (`coins_record`)."""
+    return {SC.SAMPLED: {"coins-record": recorded(record)}}
+
+
 def remote(phase: tuple) -> tuple[list, dict, dict, list[bytes]]:
     """Remote's three entries on `phase` -> each one's parameters; what each one's check publishes, by id; the values
     the entries name alike; and each one's input."""
@@ -132,19 +154,21 @@ def _neighbours():
             _module("test_network_run_spec", PERIOD / "test_network_run_spec.py"))
 
 
-def programs(id: str, device: RS.Device) -> dict[str, dict]:
-    """Each party's programs on the list `id`, by the id of the spec that names them: the prover's device's, and on
-    site's the network period's (`period_case`'s smallest accepted one) and the memory list's committed store's, which
-    are the same in every process that builds them."""
+def programs(id: str, device: RS.Device, record: dict) -> dict[str, dict]:
+    """Each party's programs on the list `id`, by the id of the spec that names them: the prover's device's, the
+    auditor's device's over the challenger's record `record` (`verifier_programs`), and on site's the network period's
+    (`period_case`'s smallest accepted one) and the memory list's committed store's, which are the same in every
+    process that builds them."""
+    verifier = verifier_programs(record)
     if id == REMOTE:
-        return {"prover": device.programs()}
+        return {"prover": device.programs(), "verifier": verifier}
     ML, NR = _neighbours()
     period = NR.PC.build(*PERIOD_CASE, small=True)
     evidence = json.loads(bytes.fromhex(period["evidence"]))
     *_, memory_prover, memory_attester = ML.entries()
     return {"prover": {NR.PC.ID: NR.prover_programs(bytes.fromhex(period["commitment"]), evidence),
                        **device.programs(), **memory_prover},
-            NETWORK: {NR.PC.ID: NR.attester_programs(evidence)}, MEMORY: memory_attester}
+            "verifier": verifier, NETWORK: {NR.PC.ID: NR.attester_programs(evidence)}, MEMORY: memory_attester}
 
 
 def arguments(id: str, phase: tuple) -> tuple[list, dict]:
@@ -152,12 +176,13 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     opens with the statement it says as the run's first message (`loop.stated`): what each entry's check publishes, by
     id, and the values the entries name alike. Onsite's adds communication's entry, network attestation's run over
     `period_case`'s smallest accepted monitoring period, and space's, bandwidth's and the wipe's on the memory list's
-    committed store."""
+    committed store. The auditor's device answers SPOT's run's coins (`verifier_programs`)."""
     params, outputs, values, given = remote(phase)
-    each = programs(id, phase[0])
+    each = programs(id, phase[0], coins_record(phase))
     if id == REMOTE:
         said = loop.stated({"outputs": outputs, "values": values}, loop.frame(given))
-        return params, {"prover": {"given": said, "programs": each["prover"]}}
+        return params, {"prover": {"given": said, "programs": each["prover"]},
+                        "verifier": {"programs": each["verifier"]}}
     ML, NR = _neighbours()
     PC = NR.PC
     policy, work, sampled = params
@@ -170,7 +195,7 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
                         "values": {**values, "store": store}},
                        loop.frame([b"", policy_given, b"", b"", b"", sampled_given, b""]))
     return ([period["params"], policy, space, work, bandwidth, sampled, wiped],
-            {"prover": {"given": said, "programs": each["prover"]},
+            {"prover": {"given": said, "programs": each["prover"]}, "verifier": {"programs": each["verifier"]},
              NETWORK: {"programs": each[NETWORK]}, MEMORY: {"programs": each[MEMORY]}})
 
 
@@ -188,13 +213,14 @@ def protocol(config: dict) -> ProtocolDef:
 
 def capabilities(party: str, device: str) -> dict:
     """What `party`'s device gives it, in a process of its own, from the file `device` that `run_apart` writes: the
-    prover's device rebuilt from the epoch's files, with its input; every other party's programs (`programs`)."""
+    prover's device rebuilt from the epoch's files, with its input; every other party's programs (`programs`), the
+    auditor's device's over the challenger's record the file holds."""
     d = json.loads(Path(device).read_text())
     prover = RS.Device(Path(d["device"]["tmp"]))
     prover.paths = [Path(p) for p in d["device"]["paths"]]
     prover.coins, prover.w, prover.record = d["device"]["coins"], d["device"]["w"], d["device"]["record"]
     given = {"given": bytes.fromhex(d["given"])} if party == "prover" else {}
-    return {"programs": programs(d["list"], prover).get(party, {}), **given}
+    return {"programs": programs(d["list"], prover, d["coins"]).get(party, {}), **given}
 
 
 def place(id: str) -> int:
@@ -220,17 +246,18 @@ def _address() -> str:
         return "{}:{}".format(*s.getsockname()[:2])
 
 
-def run_apart(id: str, args: tuple[list, dict], device: RS.Device, out: Path) -> dict:
+def run_apart(id: str, args: tuple[list, dict], phase: tuple, out: Path) -> dict:
     """One run of the list `id` on `arguments`' `args`, each party in a process of its own started from the
     configuration, its name, its test key and its device (`capabilities`), meeting the others over loopback TCP at the
     configuration's addresses -> each process's run summary (`RunResult.summary`), by party."""
     params, given = args
+    device = phase[0]
     keys = _module("deploy_example", KEYS / "deploy_example.py")
     config = {"protocol": id, "params": {"params": params, "statement": None},
               "party": [{"name": p, "machine": "local", "address": _address(), "key": keys.PartyKey(p).public_key.hex()}
                         for p in PARTIES[id]]}
     (dev := out / "device.json").write_text(json.dumps({
-        "list": id, "given": given["prover"]["given"].hex(),
+        "list": id, "given": given["prover"]["given"].hex(), "coins": coins_record(phase),
         "device": {"tmp": str(device.tmp), "paths": [str(p) for p in device.paths], "coins": device.coins,
                    "w": device.w, "record": device.record}}))
     (parties := out / "parties").mkdir(exist_ok=True)
@@ -278,7 +305,7 @@ def main(argv: list[str] | None = None) -> int:
         seconds["build"] = clock() - t
         t = clock()
         if a.apart:
-            summaries = run_apart(id, args, epoch[0], out)
+            summaries = run_apart(id, args, epoch, out)
             outcomes = {p: s["outcomes"][p] for p, s in summaries.items()}
             ok = all(s["status"] == "completed" for s in summaries.values()) and outcomes["verifier"] == ACCEPT
         else:

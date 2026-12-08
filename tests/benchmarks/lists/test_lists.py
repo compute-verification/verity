@@ -7,6 +7,7 @@ suite, and the composition difftest's list never accepts; only here do a list's 
 one list among its parties."""
 from __future__ import annotations
 
+import dataclasses
 import importlib.util
 import json
 import shutil
@@ -17,7 +18,11 @@ import pytest
 
 pytest.importorskip("torch")
 
+import verity_difftest as D
 from verity_difftest import settings as opt
+
+from verity.runtime import loop
+from verity.runtime.runner import run
 
 ROOT = Path(__file__).resolve().parents[3]
 pytestmark = [pytest.mark.slow, pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")]
@@ -33,6 +38,7 @@ def _module(name: str, path: Path):
 
 
 L = _module("lists_run", ROOT / "benchmarks" / "lists" / "run.py")
+FLOCK_RUN = ROOT / "verity" / "protocols" / "proof" / "spot_flock" / "verifier" / "lean"
 
 
 @pytest.fixture(scope="module")
@@ -66,3 +72,20 @@ def test_remotes_list_accepts_one_honest_run(phase):
 @OPT_IN
 def test_onsites_list_accepts_one_honest_run(phase):
     _accepted(L.ONSITE, phase)
+
+
+@OPT_IN
+def test_spots_run_accepts_one_honest_run(phase):
+    """SPOT's run by its own rounds (`VStar.Recursive.SampledRun`) on the phase's case alone: the auditor's device
+    answers the challenger's record of the coins released after the registration record, and the last round, SPOT's
+    check, accepts."""
+    sampled, answer, given = phase[3]
+    spec = dataclasses.replace(loop.Hosted.of((str(D.build(FLOCK_RUN, "flock-run")), "spec"), L.SC.SAMPLED),
+                               max_body=L.MAX_BODY)
+    config = {"protocol": spec.id, "params": {"params": sampled["params"], "statement": loop.outputs(answer)},
+              "party": [{"name": p, "machine": "local"} for p in spec.parties]}
+    r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"spot's run",
+            authenticate=False, capabilities={"prover": {"given": given},
+                                              "verifier": {"programs": L.verifier_programs(L.coins_record(phase))}})
+    assert r.status == "completed", r.outcomes
+    assert r.outcomes["verifier"] == L.ACCEPT

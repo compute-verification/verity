@@ -1,5 +1,5 @@
 """The challenger as the verifier's device in SPOT over Flock's run with every coin the device's
-(`VStar.SpotFlockRun.deviceSpec`): its functions, bytes to bytes, over one session of a challenger: ``coins``, a
+(`VStar.SpotFlockRun.deviceSpec`): its functions, bytes to bytes, over the challenger of one run: ``coins``, a
 level's coins (`coins.ChallengerCoins`), and ``tree`` and ``tree-open``, Flock's coin tree (`remote.RemoteChallenger.tree`,
 `tree_open`), answered in the frame the run's order holds the prover to."""
 from __future__ import annotations
@@ -22,8 +22,9 @@ def _frame(words: bytes) -> bytes:
 
 
 class Device:
-    """The functions of the verifier's device over the challenger's session `challenger`, a level's coins from its
-    family `family`. `levels` holds the levels' segments (`ChallengerCoins.segments`), settled once the session closes."""
+    """The functions of the verifier's device over the challenger `challenger` of one run, a level's coins from its
+    family `family`. `levels` holds the levels' segments (`ChallengerCoins.segments`), settled once the run's challenger
+    closes."""
 
     def __init__(self, challenger: RemoteChallenger, family: str) -> None:
         self.challenger = challenger
