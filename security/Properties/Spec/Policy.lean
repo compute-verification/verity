@@ -12,7 +12,8 @@ the policy's answer. `Policy.RunHeld`: what the verifier holds of a run at place
 decodes with the parameters under the policy's own decoders to a case that `Properties.Remote.PolicyHeld` holds of.
 `Policy.Holds`: the spec is sound at 0 for `RunHeld` of its run up to its bit (`Core.Spec.resultOf`), at every parameters,
 statement, device family and fuel. `Policy.EntryHolds`: so is the policy's entry in remote's list
-(`Core.Composition.Entry.ofCheck`).
+(`Core.Composition.Entry.ofCheck`). `Policy.ListHolds`: so is the list of remote's three entries, for the policy's run
+inside it.
 -/
 
 @[expose] public section
@@ -50,5 +51,14 @@ fuel. -/
 def EntryHolds : Prop :=
   ∀ (pp : ByteArray) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat),
     entry.SoundFor pp x device fuel (fun run => RunHeld pp (resultOf run.log)) 0
+
+/-- Remote's three entries' specs: the policy's, Pearl+'s and SPOT's. -/
+abbrev specs : List Spec := Hosteds.specs (Remote.V1.entries.map Composition.Entry.hosted)
+
+/-- **The list of remote's entries is sound at 0** for `RunHeld` of the policy's run inside it, up to its bit, on
+every device family and for every fuel. -/
+def ListHolds : Prop :=
+  ∀ (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (device : Party → Nat → Device) (fuel : Nat),
+    (Spec.list specs).SoundFor pp x device fuel (fun run => RunHeld pp.1 (resultOf (run.log.inside 0))) 0
 
 end Properties.Spec.Policy
