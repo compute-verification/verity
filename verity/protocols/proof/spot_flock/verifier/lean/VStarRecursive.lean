@@ -9,6 +9,7 @@ public import VStarRecursive.FlockRun
 public import VStarRecursive.SpotFlockRun
 public import VStarRecursive.FlockPlainFrames
 public import VStarRecursive.FlockPlainRun
+public import VStarRecursive.FlockPlainInner
 public import VStarRecursive.SpotFlockPlainRun
 public import VStarRecursive.SampledRun
 

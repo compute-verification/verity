@@ -2,8 +2,9 @@
 holds the statement's files and the real CPU prover's process on fresh coins (`verity_flock.run_device.PlainDevice`),
 every other byte is Lean's. One honest run of `plain_hidden.py`'s statement, staged with plain leaves and run under
 `Tags.circuitPlainLeaves`, is accepted under the simulated clock, and so is one of the run under recursion with `main`'s
-row commitment (`FlockPlainFrames.rowCom`) and the toy outer argument system (`Core.SpecExample.shown`), and SPOT's
-over it with the toys. The prover is `check_build.sh bin`'s, as for `test_flock_run.py`, and the test skips where that
+row commitment (`FlockPlainFrames.rowCom`) and the toy outer argument system (`Core.SpecExample.shown`), SPOT's
+over it with the toys, and one with its coins from the challenger's tree (`FlockPlainRun.deviceSpec`), whose verifier's
+messages give the inner records the recursive audit reads (`flock-run plain-inner`). The prover is `check_build.sh bin`'s, as for `test_flock_run.py`, and the test skips where that
 has nothing to build on. Each named refusal is a `#guard` in the module, and a wide-leaf statement's is a run refused at
 its last round. Each request of the honest run's, cut into its rows and built back from them and the statement's
 shape (`VStar.FlockPlainFrames`, `flock-run plain-frames`), is the request. No cheaper test holds the real prover's plain
@@ -18,16 +19,19 @@ from pathlib import Path
 
 import pytest
 import verity_difftest as D
-from test_flock_run import CHUNK, FILES, LEAN, _load, prover  # noqa: F401
+from test_flock_run import CHUNK, FILES, LEAN, _load, challenger, prover, released  # noqa: F401
 from verity_flock import circuit as FC
 from verity_flock.run_device import COMMIT, PlainDevice
 
 from verity.commitments.randomness import parse_design
+from verity.protocols.proof.spot.verifier.challenger import challenger_session as AC
+from verity.protocols.proof.spot.verifier.challenger.challenger_device import Device as ChallengerDevice
 from verity.runtime import loop
 from verity.runtime.framing import decode
 from verity.runtime.runner import run
 
 ID = "verity/flock-plain-run/v1"
+DEVICE_ID = "verity/flock-plain-run/device/v1"
 TAGS = "verity/flock-circuit+plain-leaves"
 REC_ID = f"rec({ID},hm96-sha512/row/v1,example/shown)"
 SPOT_ID = f"spot({ID})"
@@ -148,6 +152,49 @@ def test_one_honest_plain_run_is_accepted(prover: Path, staged: Path, tmp_path: 
     # after each round, at most FLIP bytes a message
     rows = sent[("prover", "verifier")] - files - 2
     assert rows > 0 and sent[("verifier", "prover")] > 1
+
+
+@pytest.mark.slow
+def test_an_honest_plain_run_on_the_challengers_tree_gives_the_inner_bytes_the_audit_reads(
+        prover: Path, staged: Path, tmp_path: Path) -> None:
+    """The plain run with its coins from the challenger's tree (`FlockPlainRun.deviceSpec`) is accepted, and what its
+    verifier held, each message by its place, gives the challenger's record and the inner run's record that the recursive
+    audit's readers read (`flock-run plain-inner`). No cheaper test holds the openings the challenger answers to the
+    records a part's verdict decodes."""
+    exe = D.build(LEAN, "flock-run")
+    statement = _statement(exe, staged)
+    spec = loop.Hosted.of((str(exe), "spec"), DEVICE_ID)
+    local, client = challenger(tmp_path)
+    with open(tmp_path / "prover.log", "wb") as log:
+        device = PlainDevice([(staged / f).read_bytes() for f in FILES], prove(prover, staged), log)
+        config = {"protocol": spec.id, "params": {"params": INNER, "statement": statement},
+                  "party": [{"name": p, "machine": "local"} for p in spec.parties]}
+        try:
+            r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)},
+                    seed=b"flock plain run on the tree", authenticate=False,
+                    capabilities={"prover": {"programs": {spec.id: device.programs()}},
+                                  "verifier": {"programs": {spec.id: ChallengerDevice(client, AC.FAMILY).programs()}}})
+        finally:
+            device.close()
+    released(local, client, tmp_path / "released")
+    assert r.status == "completed", r.outcomes
+    assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
+    registry = loop.manifest(spec).registry
+    held: dict[int, bytes] = {}
+    for e in r.transcripts["verifier"]:
+        if e.channel == "prover" and e.dir in ("in", "out") and not e.elided:
+            m = decode(registry, e.data)
+            held[m.fields["place"]] = m.body
+    (tmp_path / "statement.json").write_text(json.dumps(statement))
+    (tmp_path / "held.bin").write_bytes(b"".join(struct.pack("<I", len(b)) + b
+                                                 for b in (held.get(i, b"") for i in range(max(held) + 1))))
+    out = subprocess.run([str(exe), "plain-inner", TAGS, str(CHUNK), str(tmp_path / "statement.json"),
+                          str(tmp_path / "held.bin"), *(str(staged / f) for f in FILES)],
+                         capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout)
+    # both reps' rounds, each with its commit strings, and the link's two points
+    assert len(got["commits"]) == 2 and min(got["commits"]) > 0 and got["link_points"] == 2
 
 
 @pytest.mark.slow
