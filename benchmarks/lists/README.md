@@ -7,7 +7,7 @@ the one loop and the verifier accepts; it is no served run and reports no overhe
 The guarantee: none of its own; each entry's is its subprotocol's, and the list's is `Core.Remote.V1.list`'s or
 `Core.Onsite.list`'s accept (`verity/protocols/run/verifier/`).
 
-Not yet: the prover's devices are small CPU stand-ins for the served provers, and they load three modules by path, two of them test modules; `--apart`'s parties sign with the runtime tests' keys (`deploy_example.PartyKey`).
+Not yet: the prover's devices are small CPU stand-ins for the served provers, and they load three modules by path, two of them test modules.
 
 ## Pieces
 
@@ -39,10 +39,14 @@ two members, the smallest accepted monitoring period).
   no configuration: the prover says it as the run's first message.
 - The prover runs as one subparty for each entry (`run.py`'s `subparties`, the run's own, passed to
   `verity.build.build`), so a long move in one entry delays no other's.
-- With `--apart`, from `verity.runtime.process`: each party, and each subparty, in a process of its own, started
-  from the configuration (each one's address and the public key of its test key), its name and its device (`run.py`'s
-  `capabilities`, which rebuilds the party's programs and the prover's device from the epoch's files), the processes
-  meeting over loopback TCP, authenticated, on real clocks.
+- With `--apart`, from `verity run` (`verity_cli.run.run_main`): the list's configuration in `benchmarks/runs/`
+  (`remote_list.toml`, `onsite_list.toml`) at free loopback ports, and the bindings `run.py`'s `deployment` writes
+  beside the epoch (`bindings.toml`: the run's parameters, `params.json`; each party's device, `run.py`'s
+  `capabilities` over `device.json`, which rebuilds the party's programs and the prover's device from the epoch's
+  files; and the subparties at their addresses). `verity run` starts each party and subparty in a process of its own,
+  with a key it makes for the run, the processes meeting over loopback TCP, authenticated, on real clocks; the same
+  bindings run the committed file by hand (`verity run benchmarks/runs/remote_list.toml --here --bindings
+  OUT/bindings.toml`).
 - It gives: each party's outcome and the seconds of the phase, the build and the run; exit 0 where the verifier's bit is
   accept.
 

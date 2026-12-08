@@ -6,7 +6,8 @@
     verity config check CONFIG
     verity config hash CONFIG
 
-`verity run` reads CONFIG, a configuration's path (remote's and onsite's are in `benchmarks/runs/`). It checks the
+`verity run` reads CONFIG, a configuration's path (remote's and onsite's are in `benchmarks/runs/`; a list's, the
+last section). It checks the
 configuration, refusing any set of subprotocols that is no composite's (``composite``, `verity.build.COMPOSITES`:
 onsite and remote, whose work is Pearl+'s run verdict, the only two protocol soundness covers; H1's development
 composite is refused), then runs
@@ -101,7 +102,31 @@ deployment layer's, under ``STATE/runs/``.
 The exit code is 0 when every period's verdict accepts and no party was refused, 1 when one rejects, 2 otherwise (a
 party that failed or was refused, and the verifier gave no verdict). `verity config check` prints ``ok HASH`` or
 ``refused NAME: DETAIL`` (exit 2), and `verity config new` writes a configuration that states only its choices, its
-program the running tree's commit.
+program the running tree's commit; without ``--workload``, a list's.
+
+A list's configuration (`verity/config/v1`, `verity.build.check_list`) runs the list's spec on the loop instead, the
+path picked by the format alone. Its parties are the spec's (`list_parties`, asked of `product spec`, `LIST_HOST`,
+built where it isn't), and ``--bindings FILE`` is TOML of these, each path from the file's directory:
+
+    params = "PATH"                              the run's parameters: {"params": [each entry's], "statement": null}
+    path = ["DIR", ...]                          directories on each party's process's sys.path
+    [party.P]  device, data, key                 device: module:attr, called (role, data) for what P's device gives
+                                                 it (`verity.runtime.process`'s capabilities and device); key: its file
+    [party.P.subparties.S]  address, runs, key   a subparty of P: where it listens, the runs it is P in, its key
+
+A key file is of the form `run_keys` writes (`RunKey`). Where every role runs here, `verity run` makes each role's
+(``STATE/parties/<role>/key.json``); where one runs elsewhere, every role's comes from the bindings (a public half,
+``public_key``, for a role elsewhere), so that every machine states one configuration to the handshake. ``--dry-run``
+prints a ``PLAN`` line for each party (its machine, address, device and subparties) and a ``DRY`` line with what is
+unbound (the parameters, a party's device, a role's address or key), refused ``unbound`` under ``--bindings``, as a run
+is before any party starts. A run starts every role of the parties placed here at once, each in a process of its own
+(``python -m verity.runtime.process STATE/processes/<role>.json``, its summary in ``STATE/logs/<role>.out``, the rest
+in ``.log``), waits for each and prints its ``PARTY`` line, and where the verifier runs here the ``VERDICT`` line from
+the verifier's outcome in its run's summary: ``product`` the list's id, ``components`` each entry's verdict by its run's
+place in the list (``1.0``) from the verifier's record, ``coins`` ``simulated`` where an auditor's party shares a host
+with a developer's (each named in ``simulated``), else ``development``, and ``block`` and ``registration`` null. A
+list's run is one run (else refused ``periods``). The exit code is 0 where the verifier accepts and every role here
+completed, 1 where it rejects, 2 otherwise.
 """
 from __future__ import annotations
 
