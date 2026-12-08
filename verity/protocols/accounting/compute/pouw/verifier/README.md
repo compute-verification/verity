@@ -91,8 +91,9 @@ for that executable to check. The remote protocol's front door is
 ## What runs
 
 The verifier is Lean, the source of truth for what PoUW checks: four Lake packages under `lean/`: the three below and `lean/pearlplus` (`pouw_pearlplus`).
-Pearl+'s run is also written as specs there (`PouwVerifier.PearlPlus.RunSpec`): the salt's run, and the run on it,
-whose rounds are the run's commitment, the sample's coin, the prover's claim of which opened tiles are over their
+Pearl+'s run is also written as a spec there (`PouwVerifier.PearlPlus.RunSpec`), with two runs for an epoch: before
+it is served, the salt coin, whose commitment the verifier's device keeps; after, whose rounds are that kept
+commitment, the run's commitment, the sample's coin, the prover's claim of which opened tiles are over their
 inert-work bound, and one run of `over` of PoUW of one matrix multiplication (`MatmulSpec`, id
 `verity/pouw/pearl-plus/matmul/v1`: the files its tiles open from, then each tile's check) on the matrix
 multiplications the sample touches; its last round publishes the credit at that claim.
