@@ -352,6 +352,6 @@ def reason(runs: Sequence[Mapping[str, Any]], roots: Sequence[bytes], heads: Seq
     return None
 
 
-__all__ = ["CHALLENGER", "ChallengePhase", "ChallengerGate", "FAMILIES", "GateOptions", "IDENTITIES", "IN_PROCESS", "POSITIONS", "REPLAY",
-           "ROOT_BYTES", "SCHEME_TAG", "draw", "families", "identities", "of_options", "positions", "reason", "replay_challenge", "tp_draw",
-           "tp_keys"]
+__all__ = ["CHALLENGER", "COINS_PIPE", "ChallengePhase", "ChallengerGate", "FAMILIES", "GateOptions", "IDENTITIES", "IN_PROCESS",
+           "POSITIONS", "REPLAY", "ROOT_BYTES", "ROOT_PIPE", "SCHEME_TAG", "SaltPipes", "draw", "families", "identities", "of_options",
+           "positions", "reason", "replay_challenge", "tp_draw", "tp_keys"]

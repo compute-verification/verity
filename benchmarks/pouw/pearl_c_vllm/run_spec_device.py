@@ -89,6 +89,18 @@ def salted(exe: str, root: bytes, seed: bytes, kept: dict, state: Path | None = 
     return coins, opening
 
 
+def after(exe: str, device: Device, seed: bytes, kept: dict | None = None, state: Path | None = None):
+    """One run of Pearl+'s spec after the epoch is served, on the prover's device `device`, at the statement of what
+    the check publishes (`Device.statement`) -> the run's result. The verifier's device holds what the run before
+    serving kept: `kept`, or the kept store in its state directory `state`."""
+    spec = loop.Hosted.of((exe, "spec"), PROTOCOL)
+    config = {"protocol": spec.id, "params": {"params": AFTER, "statement": device.statement()},
+              "party": [{"name": p, "machine": "local"} for p in spec.parties]}
+    verifier = {} if kept is None else {"kept": kept}
+    return run(config, spec.parties, "simulated", state, protocols={spec.id: loop.protocol(spec)}, seed=seed,
+               authenticate=False, capabilities={"prover": {"programs": device.programs()}, "verifier": verifier})
+
+
 class Device:
     """The prover's device: it serves and retains the passes under the salt coin it was handed, in `tmp` in the layout
     the scheme retains an epoch in (``served.json``, ``coins.json`` and each ``pass-NNNNN/``), and gives the passes and

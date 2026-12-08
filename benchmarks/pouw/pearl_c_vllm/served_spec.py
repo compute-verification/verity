@@ -1,0 +1,119 @@
+"""Pearl+'s spec (`run_spec_device`) on an epoch a served engine retained, in two commands.
+
+    python served_spec.py salt --pipes DIR --exe EXE --state STATE --out FILE
+    python served_spec.py after --epoch DIR --w W --exe EXE --state STATE --out FILE
+
+``salt`` makes the engine's two salt pipes in DIR (`commit_coins.SaltPipes`, serve-openai's ``--salt-pipes DIR``) and
+answers its first ask: on the weights' root the engine sends, one run of Pearl+'s spec before the epoch is served
+(`run_spec_device.salted`), the verifier's state in STATE, and back to the engine the commitment, the opening and the
+salt epoch as the prover received them. Every later ask is answered with a refusal, since the verifier's device keeps one
+salt commitment until the run after serving. ``after`` rebuilds the prover's device from the epoch the scheme retained in
+DIR and its window record W (`Device.of`) and runs Pearl+'s spec after serving against the verifier's state in STATE.
+Each writes its seconds to FILE, ``after`` the verifier's outcome too, and prints one line; neither writes a coin, a salt
+or a root."""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+from verity_vllm.pipeline.commit_coins import COINS_PIPE, ROOT_PIPE
+
+HERE = Path(__file__).resolve().parent
+#: what a later ask is answered with: the salt pipe's reader refuses a line without the three fields
+ONE_EPOCH = "the job's run before serving opens one epoch: the verifier's device keeps one salt commitment"
+
+
+def _module(name: str, path: Path):
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, path)
+        sys.modules[name] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sys.modules[name])
+    return sys.modules[name]
+
+
+RS = _module("pearl_c_vllm_run_spec_device", HERE / "run_spec_device.py")
+
+
+def pipes(directory: Path) -> None:
+    """The two named pipes of `directory`, owner-only."""
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for name in (ROOT_PIPE, COINS_PIPE):
+        os.mkfifo(directory / name, 0o600)
+
+
+def answer(directory: Path, exe: str, state: Path) -> float:
+    """The engine's first ask over the pipes in `directory` answered by one run before serving -> its seconds, from the
+    root read to the answer written. Where the run is not accepted the engine is answered with why, and this raises."""
+    with open(directory / ROOT_PIPE) as f:
+        root = bytes.fromhex(f.readline().strip())
+    t = time.perf_counter()
+    try:
+        coins, opening = RS.salted(exe, root, os.urandom(64), {}, state)
+    except Exception as e:
+        with open(directory / COINS_PIPE, "w") as f:
+            f.write(json.dumps({"refused": str(e)[:300]}) + "\n")
+        raise
+    s = time.perf_counter() - t
+    with open(directory / COINS_PIPE, "w") as f:
+        f.write(json.dumps({"commitment": coins, "opening": opening, "pass_index": RS.PASS_INDEX}) + "\n")
+    return s
+
+
+def refuse_more(directory: Path) -> None:
+    """Every later ask over the pipes in `directory` answered with `ONE_EPOCH`, until this process is stopped."""
+    while True:
+        with open(directory / ROOT_PIPE) as f:
+            f.readline()
+        with open(directory / COINS_PIPE, "w") as f:
+            f.write(json.dumps({"refused": ONE_EPOCH}) + "\n")
+
+
+def salt(args: argparse.Namespace) -> int:
+    directory = Path(args.pipes)
+    pipes(directory)
+    s = answer(directory, args.exe, Path(args.state))
+    Path(args.out).write_text(json.dumps({"before_s": s}) + "\n")
+    print(f"SALT the run before serving accepted, in {s:.2f} s; its coin sent to the engine", flush=True)
+    refuse_more(directory)
+    return 0
+
+
+def after(args: argparse.Namespace) -> int:
+    t = time.perf_counter()
+    device = RS.Device.of(Path(args.epoch), json.loads(Path(args.w).read_text()))
+    r = RS.after(args.exe, device, os.urandom(64), state=Path(args.state))
+    s = time.perf_counter() - t
+    outcome = r.outcomes.get("verifier")
+    bits = [json.loads(e.data) for e in r.transcripts.get("verifier", ()) if e.dir == "record"]
+    doc = {"after_s": s, "status": r.status, "verifier": outcome, "passes": len(device.paths),
+           "runs": [{"run": b["run"], "bit": b["bit"]} for b in bits]}
+    Path(args.out).write_text(json.dumps(doc, indent=1) + "\n")
+    accepted = r.status == "completed" and outcome == {"outcome": {"bit": True, "reason": None}, "refused": None}
+    print(f"VERDICT Pearl+'s run after serving: {'accept' if accepted else 'reject'} ({r.status}, {json.dumps(outcome)}) "
+          f"over {len(device.paths)} retained passes, {len(bits)} runs' bits recorded, in {s:.0f} s", flush=True)
+    return 0 if accepted else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("salt")
+    s.add_argument("--pipes", required=True, help="the directory the two salt pipes are made in (serve-openai's --salt-pipes)")
+    a = sub.add_parser("after")
+    a.add_argument("--epoch", required=True, help="the retained epoch: served.json, coins.json, retention.json, pass-NNNNN/")
+    a.add_argument("--w", required=True, help="the window record W served_passes.py retain --window-record wrote")
+    for q in (s, a):
+        q.add_argument("--exe", required=True, help="pouw-pearlplus, built")
+        q.add_argument("--state", required=True, help="the verifier's state directory, kept from the run before serving")
+        q.add_argument("--out", required=True)
+    args = p.parse_args(argv)
+    return salt(args) if args.cmd == "salt" else after(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
