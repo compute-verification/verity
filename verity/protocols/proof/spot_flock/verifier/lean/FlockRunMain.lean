@@ -7,7 +7,7 @@ public import VStarRecursive.SampledRun
 /-! `flock-run`: after `spec`, Flock's run as a spec (`VStar.FlockRun.spec`), SPOT over it (`VStar.SpotFlockRun.spec`), the
 two with the verifier's device's coin tree (`deviceSpec`),
 Flock's plain run (`VStar.FlockPlainRun.spec`), SPOT over it (`VStar.SpotFlockPlainRun.spec`) and each of the two under
-recursion with the toys (`recSpec`), and SPOT's run whose last round is SPOT's check (`VStar.Recursive.SampledRun.spec`),
+recursion (`recSpec`: the plain run's with `main`'s row commitment, SPOT's with the toys), and SPOT's run whose last round is SPOT's check (`VStar.Recursive.SampledRun.spec`),
 as the runtime asks for them (`Core.Hosted.main`: `ids`, `serve`).
 `statement TAGS CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...]` prints Flock's run's statement of those files under the tags
 `TAGS` at the sample of every unit (`fullStatement`), which `verify`'s refusals require (`ProvedScope.sampleDesign`), a

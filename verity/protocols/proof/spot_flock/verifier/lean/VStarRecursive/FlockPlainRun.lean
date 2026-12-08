@@ -268,10 +268,13 @@ def hosted : Hosted where
   statement := FlockRun.decodeStatement
   input _ := pure ()
 
-/-- The plain run under recursion with the toy commitment scheme and the toy outer argument system. -/
-def recSpec : Spec := Core.SpecExample.recOf spec
+/-- The plain run under recursion with `main`'s row commitment (`FlockPlainFrames.rowCom`) and the toy outer argument
+system. -/
+def recSpec : Spec := Core.Rec.spec spec FlockPlainFrames.rowCom Core.SpecExample.shown (fun _ _ claim => claim) id
 
-def hostedRec : Hosted := Core.SpecExample.hostedRec hosted
+def hostedRec : Hosted :=
+  Core.Rec.hosted hosted FlockPlainFrames.rowCom Core.SpecExample.shown (fun j => Flock.J.asNat j "shown")
+    (fun _ _ claim => claim) id
 
 /-! The order's places, the verifier's messages, and the named refusals. -/
 
@@ -291,7 +294,7 @@ private def rounds : Nat → Order Unit → List (Party × List Party)
 private def ROUNDS : List (Party × List Party) := rounds (1 <<< 16) (order TOY_PARAMS TOY)
 
 #guard spec.id == ID && spec.parties == [.prover, .verifier]
-#guard recSpec.id == s!"rec({ID},example/sha512,example/shown)" && recSpec.parties == [.prover, .verifier]
+#guard recSpec.id == s!"rec({ID},hm96-sha512/row/v1,example/shown)" && recSpec.parties == [.prover, .verifier]
 #guard (plan TOY).size > 0 && (plan TOY).all (· != 0) && reps TOY == (plan TOY).size
 -- every message of the verifier's before its last round is coins it sends the prover
 #guard ROUNDS.all fun (s, r) => s == .prover && r == [.verifier] || s == .verifier && r == [.prover]
