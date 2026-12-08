@@ -175,14 +175,18 @@ if fetched:
     else:
         local = Path(fetch(ent))
         print("downloaded", local, flush=True)
-ok = True
-for f, sha in shas.items():
+def digest(f):
     h = hashlib.sha256()
     with open(local / f, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 24), b""):
             h.update(chunk)
-    good = h.hexdigest() == sha; ok &= good
-    print(("OK  " if good else "BAD ") + str(local / f), flush=True)
+    return h.hexdigest()
+from concurrent.futures import ThreadPoolExecutor   # hashlib releases the GIL: a checkpoint of many shards hashes on many cores
+ok = True
+with ThreadPoolExecutor(min(16, os.cpu_count() or 1)) as pool:
+    for (f, sha), got in zip(shas.items(), pool.map(digest, shas)):
+        good = got == sha; ok &= good
+        print(("OK  " if good else "BAD ") + str(local / f), flush=True)
 if ok and fetched:
     staged.write_text(f"{ent['repo']} {ent['revision']} {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {local}\n")
 sys.exit(0 if ok else 1)
