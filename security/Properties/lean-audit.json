@@ -352,24 +352,24 @@
    "digest": "7cd98059132acf87bd14441c25138b437e0d648c2b17a702b514ab94afa83af3",
    "issue": "LEAN-186",
    "due": "2026-11-30",
-   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it",
-   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies"
+   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies",
+   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it"
   },
   "InferenceOnlyVerifier.Record.SecurityProofs.FinishTemplates": {
    "owner": "@lean",
    "digest": "dc042cebba9492d66b8f90e04c476416813d109b8bf2d0a6416c5c464366d6f6",
    "issue": "LEAN-186",
    "due": "2026-11-30",
-   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it",
-   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies"
+   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies",
+   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it"
   },
   "InferenceOnlyVerifier.Record.SecurityProofs.OwnRowsEdges": {
    "owner": "@lean",
    "digest": "64a7bfcac47f049ea671a449263f210b1e46fa74773e1a851d1790476d77b20d",
    "issue": "LEAN-186",
    "due": "2026-11-30",
-   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it",
-   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies"
+   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies",
+   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it"
   },
   "MemoryAttester.Properties.CountRan": {
    "owner": "@network-accounting",
@@ -924,11 +924,11 @@
   },
   "Verity.Vocab.ReadsByPath": {
    "owner": "@lean",
-   "digest": "4b1190adc2485e92681dc156007ace4d9269c94561de97786f2c3ca5bff55f7a",
+   "digest": "2d0fa8826c165e7a7a395b646ce8ebc09b4c0df0145c1f778b959869ee108fdb",
    "issue": "LEAN-238",
    "due": "2026-11-24",
-   "why": "remote soundness concludes the policy on the case as sent; its conclusion on the committed files waits on it",
-   "waits": "Verity.remote_soundness_of_subprotocols"
+   "waits": "Verity.remote_soundness_of_subprotocols",
+   "why": "remote soundness concludes the policy on the case as sent; its conclusion on the committed files waits on it"
   },
   "Verity.Vocab.SpotSound": {
    "owner": "@proofs",
@@ -21657,15 +21657,16 @@
    }
   },
   "Flock.Statement": {
-   "digest": "8b93cc994c6b4a26fef778d264e131dfbf00e17dcfc1199384bce021b018c767",
+   "digest": "7421ee34a8b2573d1029e4a9d057bfb7fcfaa284feb62d5e859dddcd291f2632",
    "definitions": {
     "Flock.Circuit.outRegion": "f6b4ca14f0b034c2ccce2bf66760224485048945db798082919a76c8d1989047",
     "Flock.Coins": "8abc721264730cb40980b5bfa53b29d67f70dde81fe4513cd5f00b6cd17f76a8",
-    "Flock.Coins.casesOn": "664867dd8aee4cc20ebd9d8210ea20a7244663342606b86b1b9340a22822e88a",
-    "Flock.Coins.rec": "f7157c0f8a236483be651a1c0127de30e6e38ea1cdc7d384b30a00a631e393fb",
+    "Flock.Coins.casesOn": "1e9f33aed04d96e8d245ac14c644a1a39bc9ae1573aed27963681c6d29babc6a",
+    "Flock.Coins.fresh": "1cb557e8b9fb9c5fd4a07b858452abeadfde8702914e63ef46fd7e35ef54fef7",
+    "Flock.Coins.rec": "db473e18e4c05a1b15774396aa403c443d3388da03f9d0306903011c0aca1c31",
     "Flock.Coins.seed": "edd532500c01b77787dac10e0053a293a9030fe85bbc21708082cb52a3e56280",
     "Flock.Coins.tree": "22aec660da817f7a20e8dfd8e6202ecc58120455cbd0fbbdbb4e8767ddba659a",
-    "Flock.Coins.tree?": "0f76dc225e9075cd41f5bd08d5bccb960e2407e8a30248b3e69a2ab8508c8201",
+    "Flock.Coins.tree?": "64781f5c5302509800ac3215abeaaf2bf7d543d6b9e3eaf31440d2e81fa41b58",
     "Flock.Stmt": "27fb37f0f9296621e8318d636a6f635d50f964cf0200088d9092b504901f2153",
     "Flock.Stmt.addDelta": "5e7f3690c19545d2c6c5a5c041c5f0ec296774248d700695f7c71111490b4eb7",
     "Flock.Stmt.baseOf": "b84fa68bcec42cb2d21605d62863dad343c7ae138eb2a8e271b13d7bb7cb6976",
@@ -21708,7 +21709,7 @@
     "Flock.Stmt.wideLeaf": "16f25a50ddf3f8cf1d00cc2dcb94e129cfdd72d4cf7ad1c1dfaf610d9d7442b3",
     "Flock.checkInRange": "af916f3d8a80fd126a8ab2c23e640312ee6e2805bf9c39038e26b57296a5ef41",
     "Flock.checkRegionBytes": "fd9ee558fd6e1251b4990ac06dcc008f14d7049fe15e04764a52189ad46d8dac",
-    "Flock.helloOf": "8db312e3148601fab91e2b3a8654ad679352a476a9e3f808151effc7eb85fd39",
+    "Flock.helloOf": "eeaa7f41d3b8a3855014d51acab333c9d901e78edbc84871e86b3c7b110f670a",
     "Flock.identityBytes": "b909667c353f0306771b85b309b889fc68daa9085509da007e3d9f8cd116dc3c",
     "Flock.instInhabitedStmt": "36553d28b0205165c2b1939d9bd18c1c28b8eee43e10f71075f3051bb01db7a0",
     "Flock.instInhabitedStmt.default": "69746fdadc99b28ed08dff66c1dfe7a4610ca4fd06a2205aac8810c3366216cd"
