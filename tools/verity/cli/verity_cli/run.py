@@ -1011,10 +1011,7 @@ def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], state: Path, chos
     for r, child in children.items():
         rc = child.wait()
         lines = (state / "logs" / f"{r}.out").read_text().strip().splitlines()
-        try:
-            summaries[r] = json.loads(lines[-1]) if rc == 0 and lines else None
-        except ValueError:
-            summaries[r] = None
+        summaries[r] = json.loads(lines[-1]) if rc == 0 and lines and lines[-1].startswith("{") else None
         o = (summaries[r] or {}).get("outcomes", {}).get(r, {})
         say("PARTY", {"party": r, "exit": rc, "refused": o.get("refused") if summaries[r] else "party-died"})
         if summaries[r] is None or o.get("refused") is not None:
