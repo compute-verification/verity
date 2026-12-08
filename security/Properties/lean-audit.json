@@ -6,6 +6,7 @@
   "Properties.Spec.Accepted",
   "Properties.Spec.Weaken",
   "Properties.Spec.Policy",
+  "Properties.Spec.Entry",
   "Properties.Pouw",
   "Properties.Pouw.Check",
   "Properties.Pouw.Commit",

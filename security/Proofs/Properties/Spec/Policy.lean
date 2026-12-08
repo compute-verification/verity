@@ -2,6 +2,7 @@ module
 
 public import Properties.Spec.Policy
 public import Proofs.Properties.Spec.Accepted
+public import Proofs.Properties.Spec.Entry
 public import Proofs.Properties.Composition
 public import Proofs.Properties.Remote
 
@@ -12,8 +13,9 @@ The verifier's walk of the policy's spec accepts only where it read the commitme
 and the policy's answer on them accepts (`walk_accept`), so the policy's check accepts what they decode to
 (`Properties.Composition.answer_accepts_iff`) and `PolicyHeld` holds of it (`Properties.Remote.SecurityProofs.policyHeld`).
 What the verifier held then is what it holds of the run's log up to its bit but that bit, its times aside
-(`Core.Spec.Accepted`), so it has the same messages at those places (`message_held`). That is `sound`, by
-`Core.Spec.soundOfAccepted`.
+(`Core.Spec.Accepted`), so it has the same messages at those places (`message_held`). That is `holds`, by
+`Core.Spec.soundOfAccepted`; the entry's last round holds the spec's check and more (`Core.Spec.alsoAccepted`), on
+the statement's outputs, which is `entryHolds`.
 -/
 
 @[expose] public section
@@ -128,9 +130,9 @@ theorem message_held {log : Log} {τ : Entry → Nat} {p : Nat} {c : Entry}
   | none => rw [hm] at h; cases h
   | some c' => rw [hm] at h; cases h; exact ⟨c', message_pop hm, rfl⟩
 
-theorem sound : Sound := by
-  intro pp x device fuel
-  refine soundOfAccepted spec pp x (RunHeld pp) (fun log hA => ?_) device fuel
+/-- An accepting last move of the policy's spec, on a run's log up to its bit, gives `RunHeld` of the run. -/
+theorem runHeld_of_accepted {pp : ByteArray} {x : Json} {log : Log} (hA : Accepted spec pp x (resultOf log).log) :
+    RunHeld pp (resultOf log) := by
   obtain ⟨held, d, place, τ, rfl, h⟩ := hA
   obtain ⟨c, e, hc, he, bs, hv⟩ := walk_accept h
   rw [message_without_ne (by decide)] at he
@@ -140,5 +142,21 @@ theorem sound : Sound := by
   obtain ⟨p, cc, ee, hp, hcc, hee, pub, prof, hch⟩ :=
     (Properties.Composition.answer_accepts_iff _ _ _ _).mp hv
   exact ⟨c', e', hc', he', p, cc, ee, hp, hcc, hee, Properties.Remote.SecurityProofs.policyHeld hch⟩
+
+theorem holds : Holds := fun pp x =>
+  soundOfAccepted spec pp x (RunHeld pp) fun _ => runHeld_of_accepted
+
+/-- An accepting last move of a subprotocol's spec in a list is one of the subprotocol's own spec, on the outputs
+the list's statement gives it. -/
+theorem entry_accepted (S : Spec) (outputs : Json → S.Statement) (case : S.Params → Held → Flock.V Composition.Case)
+    (readers : List Composition.Reader) (pp : S.Params) (x : Composition.Stated) (log : Log)
+    (h : Accepted (Composition.entry S outputs case readers) pp x log) : Accepted S pp (outputs x.outputs) log :=
+  alsoAccepted (S.on S.id fun x : Composition.Stated => outputs x.outputs) _ pp x log h
+
+theorem entryHolds : EntryHolds := fun pp x =>
+  soundOfAccepted entry pp x (RunHeld pp) fun _ hA => by
+    simp only [entry, Composition.Entry.ofCheck] at hA
+    have h := entry_accepted spec _root_.id _ _ pp x _ hA
+    exact runHeld_of_accepted h
 
 end Properties.Spec.Policy

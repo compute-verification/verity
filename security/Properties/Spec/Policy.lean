@@ -10,8 +10,9 @@ public import Properties.Remote
 (`Core.Composition.Entry.ofCheck`): the prover sends the commitment, the evidence and the blobs, and the last round is
 the policy's answer. `Policy.RunHeld`: what the verifier holds of a run at places 0 and 1, the commitment and the evidence,
 decodes with the parameters under the policy's own decoders to a case that `Properties.Remote.PolicyHeld` holds of.
-`Policy.Sound`: the spec is sound at 0 for `RunHeld` of its run up to its bit (`Core.Spec.resultOf`), at every parameters,
-statement, device family and fuel.
+`Policy.Holds`: the spec is sound at 0 for `RunHeld` of its run up to its bit (`Core.Spec.resultOf`), at every parameters,
+statement, device family and fuel. `Policy.EntryHolds`: so is the policy's entry in remote's list
+(`Core.Composition.Entry.ofCheck`).
 -/
 
 @[expose] public section
@@ -36,8 +37,18 @@ def RunHeld (pp : ByteArray) (run : Run) : Prop :=
 
 /-- **The policy's spec is sound at 0** for `RunHeld` of its run up to its bit, on every device family and for every
 fuel. -/
-def Sound : Prop :=
+def Holds : Prop :=
   ∀ (pp : ByteArray) (x : Json) (device : Party → Nat → Device) (fuel : Nat),
     spec.SoundFor pp x device fuel (fun run => RunHeld pp (resultOf run.log)) 0
+
+/-- **The policy's entry in remote's list**, its spec on the statement the list gives it. -/
+abbrev entry : Spec :=
+  (Composition.Entry.ofCheck Remote.V1.tied Remote.V1.ties InferenceOnlyVerifier.Protocol.protocol).hosted.spec
+
+/-- **The policy's entry is sound at 0** for `RunHeld` of its run up to its bit, on every device family and for every
+fuel. -/
+def EntryHolds : Prop :=
+  ∀ (pp : ByteArray) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat),
+    entry.SoundFor pp x device fuel (fun run => RunHeld pp (resultOf run.log)) 0
 
 end Properties.Spec.Policy

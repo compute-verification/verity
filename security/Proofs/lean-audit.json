@@ -20,6 +20,7 @@
   "Proofs.Properties.Spec.Accepted",
   "Proofs.Properties.Spec.Weaken",
   "Proofs.Properties.Spec.Policy",
+  "Proofs.Properties.Spec.Entry",
   "Proofs.Core",
   "Proofs.Core.Rec",
   "Proofs.Core.CanonicalJson",
