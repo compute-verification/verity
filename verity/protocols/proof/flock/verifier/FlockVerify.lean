@@ -936,8 +936,8 @@ def verifyCmdBy (readers : ByteArray → ProgramRead.Readers) (circuits : Circui
     IO.eprintln "verify --zk: --plain-tables is the plain path's (without --zk)"; return 2
   if zk && (argOf args "--coins").isSome then
     IO.eprintln "verify --zk: a --zk session's coins are its keyed coin tree, so --coins (a plain session's) does not apply"; return 2
-  if zk && tags.plainLeaves then
-    IO.eprintln s!"verify --zk: refused: {tags.name}, a statement with plain SHA-512 leaves (flock-leaf/sha512-unsalted): --zk's hiding needs hm96-sha512/v1 leaves"
+  if let some why := ProvedScope.plainLeavesWhy tags zk then
+    IO.eprintln s!"verify --zk: {why}"
     return 2
   if let some why := ProvedScope.wideLeafWhy tags zk (args.any (·.startsWith "--rec-")) then
     IO.eprintln s!"verify: {why}"

@@ -684,6 +684,7 @@ and accepts when `Flock.Zk.verify` accepts the record it built and the two proof
 after it (`refusals`). -/
 def checkBy (src : Source) (pp : Params) (x : Statement) (p : Places) (count : Nat) (held : Held) : V Unit := do
   let files ← filesOf x p.files count held
+  if let some why := ProvedScope.plainLeavesWhy I.tags true then throw why
   let I ← inputsOf pp (x.files.zip files |>.map fun (f, b) => (f.name, b)) FILES
   let (text, proofs) ← recordBy src pp x p held
   let tags := Witness.zkTags I

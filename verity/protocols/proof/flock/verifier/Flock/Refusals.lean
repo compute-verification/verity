@@ -86,3 +86,7 @@ private def at_ (scope : V Unit := pure ()) (stmtTags : Tags := Tags.circuit) (m
 end Refusals
 
 end Flock
+-- `verify --zk` refuses a statement with plain SHA-512 leaves, which the plain verifier takes
+#guard (ProvedScope.plainLeavesWhy Tags.circuitPlainLeaves true).isSome
+#guard (ProvedScope.plainLeavesWhy Tags.circuitPlainLeaves false).isNone && (ProvedScope.plainLeavesWhy Tags.circuit true).isNone
+
