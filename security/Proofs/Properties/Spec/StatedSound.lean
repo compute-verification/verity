@@ -1092,6 +1092,143 @@ theorem inside_push (L : Log) (e : Entry) (k : Nat) :
       simp only [hb, Bool.false_eq_true, ite_false]
       exact Array.filterMap_push_none (by simp [hb]) (by simp)
 
+theorem of_push_not {L : Log} {e : Entry} {q : Party} (h : (e.sender == q || e.receivers.contains q) = false) :
+    Log.of (L.push e) q = L.of q := by
+  rw [of_push, h]
+  rfl
+
+theorem of_push_to {L : Log} {e : Entry} {q : Party} (h : (e.sender == q || e.receivers.contains q) = true) :
+    Log.of (L.push e) q = (L.of q).push e := by
+  rw [of_push, h]
+  rfl
+
+theorem rep_swE {e : Entry} {t c : Nat} (hs : e.sender = .prover) (ht : e.time = c) (hne : ¬(e.time = t ∧ e.run = [])) :
+    (⟨sw e.run, e.place, .prover, if e.time = t ∧ e.run = [] then [] else e.receivers, e.bytes, c⟩ : Entry) = swE e := by
+  rw [if_neg hne]
+  rcases e with ⟨r, pl, s, rc, b, tm⟩
+  simp only at hs ht
+  subst hs ht
+  rfl
+
+variable (device : Party → Nat → Device)
+
+theorem Pre.next {st : State} {R : Run} (h : Pre st) (hp : PushOrWait st.run R) (turn : Turn) (c : ByteArray) :
+    Pre (nextOf device st turn R c) := by
+  have hR : (nextOf device st turn R c).run = R := rfl
+  have hv : ∀ e : Entry, e.sender = .prover → (e.sender == Party.verifier) = false := fun e he => by rw [he]; rfl
+  have harr : ∀ u, R.log.size + R.waits = st.run.log.size + st.run.waits + 1 →
+      R.log.size + R.waits ≤ u → (nextOf device st turn R c).arrival u = fun _ => 0 := by
+    intro u hc hu
+    funext q
+    simp only [nextOf, if_neg (show u ≠ st.run.log.size + st.run.waits by omega)]
+    rw [h.arr u (by omega)]
+  rcases hp with ⟨e, t, hL, hs, ht, hw, hk, htk, hb⟩ | ⟨hL, hw, hk, hb⟩
+  · have hc : R.log.size + R.waits = st.run.log.size + st.run.waits + 1 := by rw [hL, hw]; simp; omega
+    have hrep := replay_push h.times e ht
+    refine ⟨hb.trans h.bit, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro e' he'
+      rw [hR, hL] at he'
+      rcases Array.mem_push.mp he' with he' | rfl
+      · exact h.senders e' he'
+      · exact hs
+    · intro k hk'
+      rw [hR, hk] at hk'
+      rcases List.mem_append.mp hk' with hk' | hk'
+      · exact htk k hk'
+      · exact h.kept k hk'
+    · intro e' he'
+      rw [hR, hL] at he'
+      rw [hR, hc]
+      rcases Array.mem_push.mp he' with he' | rfl
+      · exact Nat.lt_succ_of_lt (h.times e' he')
+      · omega
+    · intro u hu
+      exact harr u hc hu
+    · intro u
+      rw [hR, hc, hL, hrep u, inside_push, inside_push, ← h.inside u]
+      rcases e with ⟨_ | ⟨_ | _ | a, r⟩, pl, sd, rc, b, tm⟩
+      · rfl
+      · simp [sw]
+      · simp only at hs ht
+        subst hs ht
+        simp [sw]
+      · simp [sw]
+    · unfold OfV
+      rw [hR, hc, hL]
+      have hO := h.ofv
+      unfold OfV at hO
+      have hsv := hv e hs
+      cases hto : e.receivers.contains .verifier with
+      | false =>
+        have hnotin : Party.verifier ∉ e.receivers := by simpa using hto
+        have hn : (e.sender == Party.verifier || e.receivers.contains .verifier) = false := by
+          simpa [hsv] using hnotin
+        rw [of_push_not hn]
+        revert hO
+        cases hm : (st.run.log.of .verifier).message 0 with
+        | none =>
+          intro hO u hu
+          rw [replay_push h.times e ht, of_push_not (by split <;> simp [hnotin]), hO u (by omega)]
+        | some e₀ =>
+          intro hO
+          dsimp only
+          rw [replay_push h.times e ht, of_push_not (by split <;> simp [hnotin]), hO]
+      | true =>
+        have hin : Party.verifier ∈ e.receivers := by simpa using hto
+        have hn : (e.sender == Party.verifier || e.receivers.contains .verifier) = true := by simp [hin]
+        rw [of_push_to hn]
+        revert hO
+        cases hm : (st.run.log.of .verifier).message 0 with
+        | none =>
+          intro hO
+          cases hat : Log.At 0 e with
+          | true =>
+            rw [Log.message_push_none e hm hat]
+            have he0 : e.run = [] := by simp [Log.At] at hat; exact hat.1
+            dsimp only
+            rw [replay_push h.times e ht, of_push_not (by simp [ht, he0]), ht, hO _ (le_refl _),
+              Log.without_push_none e hm hat]
+          | false =>
+            rw [Log.message_push_ne e hat, hm]
+            intro u hu
+            have hne : ¬(e.time = u ∧ e.run = []) := fun h' => by omega
+            rw [replay_push h.times e ht, rep_swE hs ht hne, of_push_to (by simp [hin]), hO u (by omega),
+              Array.map_push]
+        | some e₀ =>
+          intro hO
+          have hsm : ((st.run.log.of .verifier).message 0).isSome := by rw [hm]; rfl
+          rw [Log.message_push_of e hsm, hm]
+          dsimp only
+          have hlt : e₀.time < st.run.log.size + st.run.waits :=
+            h.times e₀ (Array.mem_filter.mp (Log.message_mem hm).1).1
+          have hne : ¬(e.time = e₀.time ∧ e.run = []) := fun h' => by omega
+          rw [replay_push h.times e ht, rep_swE hs ht hne, of_push_to (by simp [hin]), hO,
+            Log.without_push_of e hsm, Array.map_push]
+  · have hc : R.log.size + R.waits = st.run.log.size + st.run.waits + 1 := by rw [hL, hw]; omega
+    have hrep := replay_wait h.times
+    refine ⟨hb.trans h.bit, by rw [hR, hL]; exact h.senders, by rw [hR, hk]; exact h.kept, ?_, ?_, ?_, ?_⟩
+    · intro e' he'
+      rw [hR, hL] at he'
+      rw [hR, hc]
+      exact Nat.lt_succ_of_lt (h.times e' he')
+    · intro u hu
+      exact harr u hc hu
+    · intro u
+      rw [hR, hc, hL, hrep u, inside_push, ← h.inside u]
+    · unfold OfV
+      rw [hR, hc, hL]
+      have hO := h.ofv
+      unfold OfV at hO
+      revert hO
+      cases (st.run.log.of .verifier).message 0 with
+      | none =>
+        intro hO u hu
+        rw [replay_wait h.times, of_push_not (by rfl), hO u (by omega)]
+      | some e₀ =>
+        intro hO
+        dsimp only
+        rw [replay_wait h.times, of_push_not (by rfl), hO]
+
 end Pre
 
 end Core.Spec
