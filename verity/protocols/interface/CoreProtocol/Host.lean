@@ -478,4 +478,14 @@ def Hosted.on (h : Hosted) (id : String) {X : Type} (statement : Json → V X) (
   input := h.input
   entries := h.entries
 
+/-- `h` taking its parameters and its statement from others (`Spec.taking`), read from JSON by `params` and
+`statement`. -/
+def Hosted.taking (h : Hosted) (id : String) {P X : Type} (params : Json → V P) (statement : Json → V X)
+    (each : P → X → V (h.spec.Params × h.spec.Statement)) : Hosted where
+  spec := h.spec.taking id each
+  params := params
+  statement := statement
+  input := h.input
+  entries := h.entries
+
 end Core

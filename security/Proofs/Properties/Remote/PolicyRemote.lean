@@ -7,9 +7,10 @@ public import Proofs.Properties.Spec.StatedList
 # Remote's spec is sound for the policy's run: the proofs
 
 Remote's spec is its list of entries on the statement its first round says, stated (`listOn`, `readOf`), between the
-prover and the verifier. The list is sound for `RunHeld` of the policy's run (`listHolds`), so the stated spec is sound
-for it of the policy's run inside the list's run up to its bit (`Core.Spec.statedListSound`); what the verifier holds of
-that prefix it holds of the whole run (`runHeld_prefix`), which is `RemoteHeld` (`remoteHolds`).
+prover and the verifier. The list is sound for `RunHeld` of the policy's run at the parameters the policy's entry takes
+from the statement (`listHolds`), so the stated spec is sound for it of the policy's run inside the list's run up to its
+bit, on the statement the verifier read (`Core.Spec.statedListSound`); what the verifier holds of that prefix it holds
+of the whole run (`runHeld_prefix`), which is `RemoteHeld` (`remoteHolds`).
 -/
 
 @[expose] public section
@@ -21,8 +22,8 @@ open Lean (Json)
 
 /-- The list of remote's entries on the statement its text gives. -/
 abbrev listOn : Hosted :=
-  (Hosted.list (Remote.V1.entries.map Composition.Entry.hosted)).on
-    (Hosted.list (Remote.V1.entries.map Composition.Entry.hosted)).spec.id Composition.Statement.ofJson
+  (Hosted.list (Remote.V1.entries.map Composition.Entry.listed)).on
+    (Hosted.list (Remote.V1.entries.map Composition.Entry.listed)).spec.id Composition.Statement.ofJson
     fun x => Composition.statements x Remote.V1.entries
 
 /-- How remote's spec reads the statement the prover says. -/
@@ -66,9 +67,10 @@ theorem runHeld_inside {pp : ByteArray} (L : Log)
 theorem remoteHolds : RemoteHolds := by
   intro pp x device fuel
   have h := statedListSound specs _ (fun x => Composition.statements x Remote.V1.entries) "verity/remote/v1"
-    (fun _ => Composition.STATEMENT) readOf pp 0 (fun _ R => RunHeld pp.1 R) 0 rfl remote_parties (by decide)
-    (fun x device fuel => listHolds pp _ device fuel) device fuel
+    (fun _ => Composition.STATEMENT) readOf pp 0
+    (fun x R => ∃ q, policy.paramsIn pp.1 (x.stated policy.hosted.spec.id) = .ok q ∧ RunHeld q R) 0 rfl
+    remote_parties (by decide) (fun x device fuel => listHolds pp _ device fuel) device fuel
   exact soundForMono remote pp x device fuel _ _ 0 0
-    (fun run ⟨_, _, _, _, hR⟩ => runHeld_inside (run.log.inside 1) hR) le_rfl h
+    (fun run ⟨e, he, x, hx, q, hq, hR⟩ => ⟨e, he, x, hx, q, hq, runHeld_inside (run.log.inside 1) hR⟩) le_rfl h
 
 end Properties.Remote.Policy

@@ -63,6 +63,14 @@ TABLE = "tied-table/0"
 RATE = "stratified-rate:1/1"
 #: the network attester's monitoring period: `period_case`'s smallest accepted one
 PERIOD_CASE = ("rows-honest", 0)
+#: what each entry's parameters take from the list's statement, each key with its name there (the entry's `takes` in
+#: `Core.Remote.V1` and `Core.Onsite`); bandwidth's are the memory list's (`test_memory_list.entries`)
+TAKES = {SC.INFERENCE_ONLY: {"log": "log", "parameters": "parameters", "program": "program_text"},
+         SC.SAMPLED: {"leaf_layer": "leaf_layer", "log": "log", "outputs": "registered_outputs",
+                      "parameters": "parameters", "partition": "partition", "ports": "ports", "program": "program",
+                      "query": "query", "registered": "registered", "row_schemas": "row_schemas",
+                      "window_root": "window_root", "work_table": "work_table"},
+         "verity/certifier/v0": {"audits": "audits", "circuit": "circuit", "program": "scan_program", "scan": "scan"}}
 ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
 #: every role's address in a run by `verity run`, which binds a port for each
 LOOPBACK = "127.0.0.1:0"
@@ -177,15 +185,30 @@ def verifier_programs(record: dict) -> dict:
     return {SC.SAMPLED: {"coins-record": recorded(record)}}
 
 
-def remote(phase: tuple) -> tuple[list, dict, dict, list[bytes]]:
-    """Remote's three entries on `phase` -> each one's parameters; what each one's check publishes, by id; the values
-    the entries name alike; and each one's input."""
+def served(ids: list[str], params: list) -> tuple[list, dict]:
+    """Each entry's parameters, by its id in `ids`, less what it takes from the list's statement (`TAKES`), and what
+    serving made, by its name there, each value once; an entry made at another value of a name is refused."""
+    out, said = [], {}
+    for e, p in zip(ids, params, strict=True):
+        takes = TAKES.get(e, {})
+        for key, name in takes.items():
+            _need(name not in said or said[name] == p[key], f"{e}: its {key} is not the {name} another entry states")
+            said[name] = p[key]
+        out.append({k: v for k, v in p.items() if k not in takes})
+    return out, said
+
+
+def remote(phase: tuple) -> tuple[list, dict, dict, dict, list[bytes]]:
+    """Remote's three entries on `phase` -> each one's parameters less what serving made (`served`); what each one's
+    check publishes, by id; the values the entries name alike; what serving made, by its name in the statement; and each
+    one's input."""
     device, _, (policy, policy_answer, policy_given), (sampled, sampled_answer, sampled_given) = phase
     work = RS.AFTER
     outputs = {SC.INFERENCE_ONLY: loop.outputs(policy_answer), RS.PROTOCOL: device.statement(),
                SC.SAMPLED: loop.outputs(sampled_answer)}
-    return ([policy["params"], work, sampled["params"]], outputs,
-            {"record": device.record, "window": DD.digest(device.w)}, [policy_given, b"", sampled_given])
+    params, said = served([SC.INFERENCE_ONLY, RS.PROTOCOL, SC.SAMPLED], [policy["params"], work, sampled["params"]])
+    return (params, outputs, {"record": device.record, "window": DD.digest(device.w)}, said,
+            [policy_given, b"", sampled_given])
 
 
 def _neighbours():
@@ -215,14 +238,14 @@ def programs(id: str, device: RS.Device, record: dict) -> dict[str, dict]:
 def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     """The list `id`'s run on `phase` -> its entries' parameters and each party's capabilities. The prover's input
     opens with the statement it says as the run's first message (`loop.stated`): what each entry's check publishes, by
-    id, and the values the entries name alike. Onsite's adds communication's entry, network attestation's run over
+    id, the values the entries name alike, and what serving made, by its name (`served`). Onsite's adds communication's entry, network attestation's run over
     `period_case`'s smallest accepted monitoring period, and space's, bandwidth's and the wipe's on the memory list's
     committed store. The auditor's device answers SPOT's run's coins (`verifier_programs`), and the verifier's device
     keeps what it kept in the run before serving (`phase`)."""
-    params, outputs, values, given = remote(phase)
+    params, outputs, values, made, given = remote(phase)
     each = programs(id, phase[0], coins_record(phase))
     if id == REMOTE:
-        said = loop.stated({"outputs": outputs, "values": values}, loop.frame(given))
+        said = loop.stated({"outputs": outputs, "values": values, "served": made}, loop.frame(given))
         return params, {"prover": {"given": said, "programs": each["prover"]},
                         "verifier": {"programs": each["verifier"], "kept": phase[1]}}
     ML, NR = _neighbours()
@@ -232,11 +255,12 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     period = PC.build(*PERIOD_CASE, small=True)
     communication = PC.reference(period)
     _need(communication["verdict"] == PC.ACCEPT, communication)
-    (space, bandwidth, wiped), memory, store, _, _ = ML.entries()
+    (space, bandwidth, wiped), memory, store, stored, _, _ = ML.entries()
+    (period_params,), heard = served([PC.ID], [period["params"]])
     said = loop.stated({"outputs": {PC.ID: loop.outputs(communication), **outputs, **memory},
-                        "values": {**values, "store": store}},
+                        "values": {**values, "store": store}, "served": {**made, **heard, **stored}},
                        loop.frame([b"", policy_given, b"", b"", b"", sampled_given, b""]))
-    return ([period["params"], policy, space, work, bandwidth, sampled, wiped],
+    return ([period_params, policy, space, work, bandwidth, sampled, wiped],
             {"prover": {"given": said, "programs": each["prover"]},
              "verifier": {"programs": each["verifier"], "kept": phase[1]},
              NETWORK: {"programs": each[NETWORK]}, MEMORY: {"programs": each[MEMORY]}})

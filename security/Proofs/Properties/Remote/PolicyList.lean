@@ -6,9 +6,12 @@ public import Proofs.Properties.Spec.ListWithFuel
 /-!
 # The list of remote's entries is sound for the policy's run: the proofs
 
-The policy's entry uses its own id alone (`uses_policy`); Pearl+'s uses its own, that of `over(matmul)` and that of one
-matrix multiplication (`uses_work`), and SPOT's its own (`uses_sampled`), none of them the policy's. With the policy's
-entry sound (`entryHolds`) and among the prover's, the list is sound for it (`Core.Spec.ListWith.listSoundWith`).
+Each entry as the list holds it takes its parameters and its statement from the list's (`Core.Spec.taking`), so it uses
+only what its own spec uses at some parameters and statement (`uses_taking`). The policy's entry uses its own id alone
+(`uses_policy`); Pearl+'s uses its own, that of `over(matmul)` and that of one matrix multiplication (`uses_work`), and
+SPOT's its own (`uses_sampled`), none of them the policy's. The policy's entry is sound at the parameters it takes
+(`listedHolds`, by `Core.Spec.takingSound` and `entryHolds`, or `Core.Spec.takingRefused` where it takes none), and
+among the prover's, so the list is sound for it (`Core.Spec.ListWith.listSoundWith`).
 -/
 
 @[expose] public section
@@ -70,7 +73,24 @@ theorem names_each {i : String} (S : Spec) (pp : S.Params) {W : Type} (input : W
     · exact .inr (.inl ⟨_, h⟩)
     · exact ih h
 
-theorem uses_policy {pp : entry.Params} {x : entry.Statement} {i : String} (h : Uses entry pp x i) :
+/-- What a spec taking its parameters and its statement from others uses, its own spec uses at some of them. -/
+theorem uses_taking {S : Spec} {P X : Type} {each : P → X → Flock.V (S.Params × S.Statement)} {pp : P} {x : X}
+    {i : String} (h : Uses (S.taking S.id each) pp x i) : i = S.id ∨ ∃ pp' x', Names i (S.order pp' x') := by
+  rcases h with h | h
+  · exact .inl h
+  · simp only [Spec.taking] at h
+    split at h
+    · exact .inr ⟨_, _, h⟩
+    · exact absurd h not_names_last
+
+/-- An entry as its list holds it uses its own id, or what its spec's order names at some parameters and statement. -/
+theorem uses_listed {e : Composition.Entry} {pp : Json} {x : Composition.Stated} {i : String}
+    (h : Uses e.listed.spec pp x i) : i = e.hosted.spec.id ∨ ∃ pp' x', Uses e.hosted.spec pp' x' i := by
+  rcases uses_taking h with h | ⟨pp', x', h⟩
+  · exact .inl h
+  · exact .inr ⟨pp', x', .inr h⟩
+
+theorem uses_entry {pp : entry.Params} {x : entry.Statement} {i : String} (h : Uses entry pp x i) :
     i = InferenceOnlyVerifier.Protocol.protocolId := by
   rcases h with h | h
   · exact h
@@ -82,7 +102,13 @@ theorem uses_policy {pp : entry.Params} {x : entry.Statement} {i : String} (h : 
     obtain ⟨_, h⟩ := names_round h
     exact not_names_last h
 
-theorem uses_work {pp : (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).hosted.spec.Params}
+theorem uses_policy {pp : Json} {x : Composition.Stated} {i : String} (h : Uses policy.listed.spec pp x i) :
+    i = InferenceOnlyVerifier.Protocol.protocolId := by
+  rcases uses_listed h with h | ⟨_, _, h⟩
+  · exact h
+  · exact uses_entry h
+
+theorem uses_spec_work {pp : (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).hosted.spec.Params}
     {x : (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).hosted.spec.Statement} {i : String}
     (h : Uses (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).hosted.spec pp x i) :
     i = PouwVerifier.PearlPlus.Protocol.protocolId ∨ i = PouwVerifier.PearlPlus.MatmulSpec.over.id ∨
@@ -112,7 +138,15 @@ theorem uses_work {pp : (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).hosted.
       · exact absurd h not_names_last
     · exact absurd h not_names_last
 
-theorem uses_sampled {pp : (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).hosted.spec.Params}
+theorem uses_work {pp : Json} {x : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).listed.spec pp x i) :
+    i = PouwVerifier.PearlPlus.Protocol.protocolId ∨ i = PouwVerifier.PearlPlus.MatmulSpec.over.id ∨
+      i = PouwVerifier.PearlPlus.MatmulSpec.ID := by
+  rcases uses_listed h with h | ⟨_, _, h⟩
+  · exact .inl h
+  · exact uses_spec_work h
+
+theorem uses_spec_sampled {pp : (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).hosted.spec.Params}
     {x : (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).hosted.spec.Statement} {i : String}
     (h : Uses (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).hosted.spec pp x i) :
     i = VStar.Recursive.Sampled.PROTOCOL := by
@@ -129,20 +163,52 @@ theorem uses_sampled {pp : (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).h
     obtain ⟨_, h⟩ := names_round h
     exact not_names_last h
 
-/-- Remote's three entries' specs: the policy's, Pearl+'s and SPOT's. -/
-abbrev specs : List Spec := Hosteds.specs (Remote.V1.entries.map Composition.Entry.hosted)
+theorem uses_sampled {pp : Json} {x : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).listed.spec pp x i) :
+    i = VStar.Recursive.Sampled.PROTOCOL := by
+  rcases uses_listed h with h | ⟨_, _, h⟩
+  · exact h
+  · exact uses_spec_sampled h
 
-/-- **The list of remote's entries is sound at 0** for `RunHeld` of the policy's run inside it, up to its bit, on
-every device family and for every fuel. -/
+/-- The policy's parameters and statement, as its entry in remote's list takes them (`Core.Composition.Entry.listed`). -/
+abbrev policyEach (pp : Json) (x : Composition.Stated) : Flock.V (entry.Params × entry.Statement) := do
+  pure (← policy.paramsIn pp x, policy.stated x)
+
+/-- **The policy's entry, as remote's list holds it, is sound at 0** for `RunHeld` of its run up to its bit at the
+parameters it takes from the statement, on every device family and for every fuel. -/
+theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+    policy.listed.spec.SoundFor pp x device fuel
+      (fun run => ∃ q, policy.paramsIn pp x = .ok q ∧ RunHeld q (resultOf run.log)) 0 := by
+  obtain ⟨q, hq⟩ | ⟨why, hq⟩ : (∃ q, policy.paramsIn pp x = .ok q) ∨ ∃ why, policy.paramsIn pp x = .error why := by
+    cases policy.paramsIn pp x
+    · exact .inr ⟨_, rfl⟩
+    · exact .inl ⟨_, rfl⟩
+  · have h := takingSound entry policyEach pp x q (policy.stated x) device fuel _ 0
+      (by show (do pure (← policy.paramsIn pp x, policy.stated x) : Flock.V _) = _; rw [hq]; rfl)
+      (entryHolds q (policy.stated x) device fuel)
+    exact soundForMono (entry.taking entry.id policyEach) pp x device fuel (fun run => RunHeld q (resultOf run.log))
+      (fun run => ∃ q, policy.paramsIn pp x = .ok q ∧ RunHeld q (resultOf run.log)) 0 0 (fun _ h => ⟨q, hq, h⟩)
+      le_rfl h
+  · refine takingRefused entry entry.id policyEach pp x why device fuel _ ?_
+    show (do pure (← policy.paramsIn pp x, policy.stated x) : Flock.V _) = _
+    rw [hq]; rfl
+
+/-- Remote's three entries' specs, as its list holds them: the policy's, Pearl+'s and SPOT's. -/
+abbrev specs : List Spec := Hosteds.specs (Remote.V1.entries.map Composition.Entry.listed)
+
+/-- **The list of remote's entries is sound at 0** for `RunHeld` of the policy's run inside it, up to its bit, at the
+parameters the policy's entry takes from its statement, on every device family and for every fuel. -/
 def ListHolds : Prop :=
   ∀ (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (device : Party → Nat → Device) (fuel : Nat),
-    (Spec.list specs).SoundFor pp x device fuel (fun run => RunHeld pp.1 (resultOf (run.log.inside 0))) 0
+    (Spec.list specs).SoundFor pp x device fuel
+      (fun run => ∃ q, policy.paramsIn pp.1 x.1 = .ok q ∧ RunHeld q (resultOf (run.log.inside 0))) 0
 
 theorem listHolds : ListHolds := by
   intro ⟨p0, p1, p2, ⟨⟩⟩ ⟨x0, x1, x2, ⟨⟩⟩ device fuel
-  have h := ListWith.listSoundWith specs (p0, p1, p2, ()) (x0, x1, x2, ()) 0 (RunHeld p0) 0
-  refine h.1 rfl (by decide) (fun device fuel => entryHolds p0 x0 device fuel) ⟨fun h => absurd rfl h, ?_, ?_, trivial⟩
-    device fuel
+  have h := ListWith.listSoundWith specs (p0, p1, p2, ()) (x0, x1, x2, ()) 0
+    (fun R => ∃ q, policy.paramsIn p0 x0 = .ok q ∧ RunHeld q R) 0
+  refine h.1 rfl (by decide) (fun device fuel => listedHolds p0 x0 device fuel)
+    ⟨fun h => absurd rfl h, ?_, ?_, trivial⟩ device fuel
   · intro _ i hi hp
     rw [uses_policy hp] at hi
     rcases uses_work hi with h | h | h <;> exact absurd h (by decide)
