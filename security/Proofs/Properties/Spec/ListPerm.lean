@@ -10,6 +10,10 @@ public import Mathlib.Data.String.Basic
 order of the parties and a party listed twice change nothing. A step's coins are one average whatever order its
 honest parties flip in (`flipsAvg_perm`), and its move is the real move before every other (`Before`), which
 `firstMove` picks whatever the order of the moves (`firstMove_same`).
+
+A list's parties are the verifier and every entry's, none twice (`mem_list_parties`, `nodup_list_parties`), and what
+a party besides the prover holds of an entry's run is what it holds of the list's inside that entry
+(`holdsAt_entry_of`).
 -/
 
 @[expose] public section
@@ -325,6 +329,38 @@ theorem prob_same {l l' : List Party} (hl : ∀ p, p ∈ l ↔ p ∈ l') (P : Pr
     funext c
     exact prob_same hl P Ev fuel _
 
+/-- **A spec's game is the game of any list of its members.** -/
+theorem game_same (S : Spec) (pp : S.Params) (x : S.Statement) {l : List Party} (hl : ∀ p, p ∈ S.parties ↔ p ∈ l)
+    (fuel : Nat) (P : Prover) (Ev : Run → Prop) :
+    Game.prob Ev (S.game pp x device fuel) (S.play pp x device fuel P) =
+      Game.prob Ev (gameOf l (fun p g => build S pp p x g) device fuel {})
+        (playOf l (fun p g => build S pp p x g) device P fuel {}) :=
+  prob_same _ device hl P Ev fuel {}
+
 end Game
+
+section Parties
+
+theorem mem_list_parties (specs : List Spec) (p : Party) :
+    p ∈ (Spec.list specs).parties ↔ p = .verifier ∨ ∃ S ∈ specs, p ∈ S.parties := by
+  simp [Spec.list, List.mem_eraseDups, List.mem_flatMap]
+
+theorem nodup_list_parties (specs : List Spec) : (Spec.list specs).parties.Nodup :=
+  nodup_eraseDups _ _ le_rfl
+
+/-- What a party besides the prover holds of entry `k`'s run is what it holds of the list's run inside entry `k`,
+where the two runs share their entries a party besides the prover holds and its arrival times. -/
+theorem holdsAt_entry_of (device : Party → Nat → Device) (σL σS : State) (k : Nat) {q : Party} (hq : q ≠ .prover)
+    (hsh : shared σS.run.log = shared (σL.run.log.inside k)) (har : ∀ t, σS.arrival t q = σL.arrival t q) :
+    holdsAt device σS q = (holdsAt device σL q).inside k := by
+  unfold holdsAt
+  have hof : σS.run.log.of q = (σL.run.log.inside k).of q := by
+    rw [← shared_of _ _ hq, hsh, shared_of _ _ hq]
+  rw [inside_map, of_inside, hof]
+  congr 1
+  funext e
+  simp [har]
+
+end Parties
 
 end Core.Spec.ListSim
