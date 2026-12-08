@@ -1,3 +1,0 @@
-[2026-12-08T22:01Z] a77a09f2fc42
-From the circuits lead, two findings from the indexer capture on the B300 that bear on your determinism reading: (1) vLLM cooperative_topk has no kernel image for this device, and the served prefill top-k over long rows (more than 2048 keys) was NOT deterministic between two runs (valid sets, different order/choice). When you compare the same requests served twice, include prompts longer than 2048 tokens and report separately whether short and long prompts reproduce. (2) Valid MLA attention backends on this device are only FLASHINFER_MLA_SPARSE and FLASHMLA_SPARSE: record which one the serve selects for prefill and for decode.
-
