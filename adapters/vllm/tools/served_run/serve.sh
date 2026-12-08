@@ -42,10 +42,20 @@ CARD=0 CORES=${CORES:-0} bash adapters/vllm/tools/served_run/device-pin.sh > "$O
 export STARTUP_S=${STARTUP_S:-3600}
 # a Slurm job ends at its own time: the arm starts no pass the replay would then have no time for
 [ -z "${SLURM_JOB_END_TIME:-}" ] || STOP_AT=${STOP_AT:-$(date -u -d "@$((SLURM_JOB_END_TIME - ${REPLAY_MIN:-40} * 60))" +%FT%TZ)}
-REPLAY_MODES=${REPLAY_MODES:-compiled compiled} bash benchmarks/prod_repro/run.sh --client vllm-bench --model glm53 \
+REPLAY_MODES=${REPLAY_MODES:-compiled compiled} setsid bash benchmarks/prod_repro/run.sh --client vllm-bench --model glm53 \
   --stock none --arms prod-routes --ours prod-routes --load "$LOAD" --pass-prompts "${LOAD%%=*}=${PASS_PROMPTS:-4}" \
-  --reps "$REPS" --replay "$PASS" ${STOP_AT:+--stop-at "$STOP_AT"} > "$OUT/prod_repro.log" 2>&1
-rc=$?
+  --reps "$REPS" --replay "$PASS" ${STOP_AT:+--stop-at "$STOP_AT"} > "$OUT/prod_repro.log" 2>&1 &
+pr=$!
+# research run gives a command 10 min less than its Slurm job and 20 s from SIGTERM to SIGKILL: prod_repro's group (its
+# server or replay) is stopped first, with the time its report, the served-twice reading and the summary take
+if [ -n "${SLURM_JOB_END_TIME:-}" ]; then
+  ( sleep $((SLURM_JOB_END_TIME - ${END_MARGIN_MIN:-15} * 60 - $(date +%s))); kill -TERM -- "-$pr" ) 2>/dev/null &
+  watch=$!
+fi
+trap 'kill -TERM -- "-$pr"' TERM
+wait $pr; rc=$?
+while kill -0 "$pr" 2>/dev/null; do wait $pr; rc=$?; done
+[ -z "${watch:-}" ] || kill "$watch" 2>/dev/null
 log "prod_repro exit $rc: $(tail -n 1 "$OUT/prod_repro.log" | cut -c1-300)"
 if [ "$REPS" -ge 2 ]; then
   "$VENV/bin/python" benchmarks/prod_repro/prod_repro.py twice "$OUT/prod-routes" --load "$PASS" > "$OUT/served_twice.json" 2> "$OUT/served_twice.err"
