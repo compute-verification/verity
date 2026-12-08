@@ -148,15 +148,42 @@ def run_ragged(T: int) -> dict[str, Any]:
     return {"T": T, "out_shape": list(o.shape), "cubins": LOADED[before:], "finite": bool(torch.isfinite(o.float()).all().item())}
 
 
+def run_masked(T: int) -> dict[str, Any]:
+    """FA4's masked MHA as `SparseMLACommonImpl._run_masked_mha` calls it for a pure prefill of T tokens, each token's top-k
+    a fixed random set of at most TOPK earlier tokens."""
+    import types
+
+    import torch
+    from vllm.model_executor.layers.attention.sparse_mla_attention import GLOBAL_TOPK_MASK_MAX_BYTES, SparseMLACommonImpl
+
+    gen = torch.Generator(device="cuda").manual_seed(7)
+    q = torch.randn(T, NH, NOPE + DR, generator=gen, device="cuda").to(torch.bfloat16)
+    k = torch.randn(T, NH, NOPE + DR, generator=gen, device="cuda").to(torch.bfloat16)
+    v = torch.randn(T, NH, VH, generator=gen, device="cuda").to(torch.bfloat16)
+    s = torch.rand(T, T, generator=gen, device="cuda").masked_fill(torch.ones(T, T, device="cuda", dtype=torch.bool).triu(1), -1.0)
+    val, idx = s.topk(min(TOPK, T), dim=1)
+    idx = torch.where(val >= 0, idx, -1).to(torch.int32)
+    cu = torch.tensor([0, T], dtype=torch.int32, device="cuda")
+    ws = torch.zeros(GLOBAL_TOPK_MASK_MAX_BYTES // 4, dtype=torch.int32, device="cuda")
+    o = SparseMLACommonImpl._run_masked_mha(types.SimpleNamespace(scale=SCALE), q, k, v, cu, cu, T, T, [idx], [T], causal=True,
+                                            topk_mask_workspace=ws)
+    torch.cuda.synchronize()
+    return {"T": T, "out_shape": list(o.shape), "finite": bool(torch.isfinite(o.float()).all().item())}
+
+
 def dump(outdir: Path) -> dict[str, Any]:
+    import flashinfer
     from flashinfer.jit import env as fenv
 
     tool = shutil.which("cuobjdump")
     dest = outdir / "cubins"
     dest.mkdir(parents=True, exist_ok=True)
     rec: dict[str, Any] = {"cuobjdump": tool}
-    for name in sorted(set(LOADED)):
-        src = Path(fenv.FLASHINFER_CUBIN_DIR) / name
+    cubin_dir = Path(fenv.FLASHINFER_CUBIN_DIR)
+    names = set(LOADED) | {str(p.relative_to(cubin_dir)) for p in cubin_dir.rglob("*.cubin")
+                           if ("HQk576HV512" in p.name and "Sparse" in p.name) or ("HQk256HV256" in p.name and "Ragged" in p.name)}
+    for name in sorted(names):
+        src = cubin_dir / name
         if not src.exists() or not name.endswith(".cubin"):
             rec[name] = "not a local cubin"
             continue
@@ -165,7 +192,33 @@ def dump(outdir: Path) -> dict[str, Any]:
         r = subprocess.run([tool, "-sass", str(tgt)], capture_output=True, text=True) if tool else None
         if r is not None:
             tgt.with_suffix(".sass").write_text(r.stdout + r.stderr)
-        rec[name] = {"bytes": src.stat().st_size, "sass_lines": None if r is None else r.stdout.count("\n")}
+        rec[name] = {"bytes": src.stat().st_size, "loaded": name in LOADED, "sass_lines": None if r is None else r.stdout.count("\n")}
+    srcs = outdir / "src"
+    for pkg, sub in ((flashinfer, "data/include/flashinfer/trtllm/fmha"), (None, "flash_attn/cute")):
+        try:
+            if pkg is None:
+                import flash_attn.cute as fc
+
+                root = Path(fc.__file__).parent
+            else:
+                root = Path(pkg.__file__).parent / sub
+            if root.exists():
+                shutil.copytree(root, srcs / sub.replace("/", "_"), dirs_exist_ok=True,
+                                ignore=shutil.ignore_patterns("*.so", "*.cubin", "__pycache__"))
+                rec[f"src {sub}"] = str(root)
+        except Exception as e:  # noqa: BLE001
+            rec[f"src {sub}"] = _err(e)
+    csrc = Path(flashinfer.__file__).parent / "data" / "csrc"
+    for f in csrc.rglob("*fmha*"):
+        if f.is_file():
+            (srcs / "csrc").mkdir(parents=True, exist_ok=True)
+            shutil.copy(f, srcs / "csrc" / f.name)
+    fa4 = Path(os.environ["CUTE_DSL_DUMP_DIR"])
+    for f in sorted(fa4.rglob("*.cubin")):
+        r = subprocess.run([tool, "-sass", str(f)], capture_output=True, text=True) if tool else None
+        if r is not None:
+            f.with_suffix(".sass").write_text(r.stdout + r.stderr)
+    rec["fa4_dump"] = sorted(str(p.relative_to(fa4)) for p in fa4.rglob("*") if p.is_file())[:200]
     return rec
 
 
@@ -180,6 +233,8 @@ def main() -> int:
     os.environ.setdefault("TRITON_CACHE_DIR", str(work / "triton"))
     os.environ.setdefault("FLASHINFER_WORKSPACE_BASE", str(work))
     os.environ.setdefault("VLLM_ENABLE_V1_MULTIPROCESSING", "0")
+    (outdir / "fa4").mkdir(exist_ok=True)
+    os.environ.update(CUTE_DSL_KEEP_PTX="1", CUTE_DSL_KEEP_CUBIN="1", CUTE_DSL_DUMP_DIR=str(outdir / "fa4"))
     rec: dict[str, Any] = {}
     step(rec, "versions", versions)
     from vllm.config import VllmConfig, set_current_vllm_config
@@ -191,6 +246,8 @@ def main() -> int:
             step(rec, f"decode_b{b}_{valid[0]}", lambda b=b, valid=valid: run_decode(b, valid))
         for T in (256, 2048):
             step(rec, f"ragged_T{T}", lambda T=T: run_ragged(T))
+        for T in (3000, 4096):
+            step(rec, f"masked_T{T}", lambda T=T: run_masked(T))
         step(rec, "dump", lambda: dump(outdir))
     (outdir / "probe.json").write_text(json.dumps(rec, indent=1, default=str) + "\n")
     shutil.rmtree(work, ignore_errors=True)
