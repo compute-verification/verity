@@ -1,6 +1,6 @@
-"""The prover's device of Pearl+'s run as specs on the runtime (`PouwVerifier.PearlPlus.RunSpec`, which `pouw-pearlplus
-spec` hosts): the salt's run (`salted`), and a device that serves one pass at the served size under the coin that run
-opens and answers the run's rounds (`Device`). The pass is the pouw suite's `proved_pass` (k = 1,024 in 64 x 64 tiles),
+"""The prover's device of Pearl+'s run as a spec on the runtime (`PouwVerifier.PearlPlus.RunSpec`, which `pouw-pearlplus
+spec` hosts): the run before the epoch is served (`salted`), and a device that serves one pass at the served size under
+the coin that run opens and answers the rounds of the run after (`Device`). The pass is the pouw suite's `proved_pass` (k = 1,024 in 64 x 64 tiles),
 which this loads from its test module by path."""
 from __future__ import annotations
 
@@ -18,12 +18,13 @@ from verity.runtime.runner import run
 
 ROOT = Path(__file__).resolve().parents[3]
 PROTOCOL = "verity/pouw/pearl-plus/v1"
-SALT = PROTOCOL + "/salt"
 MATMUL = "verity/pouw/pearl-plus/matmul/v1"
 H100 = "pearl-c-h100-v1-h3"
 #: the served size, the smallest whose work the check credits
 SIZE = {"tile": (64, 64), "k": 1024, "k_min": 1024}
 PASS_INDEX, EPOCH, SAMPLES = 0, 0, 3
+#: the parameters of the run after the epoch is served
+AFTER = {"after": {"epoch": EPOCH, "samples": SAMPLES}}
 
 
 def _module(name: str, path: Path):
@@ -68,18 +69,21 @@ def received(spec: loop.Hosted, log, place: int) -> bytes:
     return m.body
 
 
-def salted(exe: str, root: bytes, seed: bytes) -> tuple[dict, dict]:
-    """One run of the salt's spec, where the prover is given the fixed operands' root `root` -> the salt session's
-    commitment and its coin's opening, as the prover received them. Refuses unless the verifier accepts."""
-    spec = loop.Hosted.of((exe, "spec"), SALT)
+def salted(exe: str, root: bytes, seed: bytes, kept: dict, state: Path | None = None) -> tuple[dict, dict]:
+    """One run of Pearl+'s spec before the epoch is served, where the prover is given the fixed operands' root `root`
+    -> the salt session's commitment and its coin's opening, as the prover received them. The verifier's device keeps
+    the commitment in `kept`, its kept store by spec id, and with `state` in ``STATE/verifier/kept.json`` too, where a
+    later run of the verifier with that state directory reads it. Refuses unless the verifier accepts."""
+    spec = loop.Hosted.of((exe, "spec"), PROTOCOL)
     if spec.parties != ("prover", "verifier"):
-        raise RuntimeError(f"the salt's spec has the parties {spec.parties}")
-    config = {"protocol": spec.id, "params": {"params": {"epoch": EPOCH, "pass_index": PASS_INDEX}, "statement": None},
+        raise RuntimeError(f"Pearl+'s spec has the parties {spec.parties}")
+    before = {"before": {"epoch": EPOCH, "pass_index": PASS_INDEX}}
+    config = {"protocol": spec.id, "params": {"params": before, "statement": None},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
-    r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=seed,
-            authenticate=False, capabilities={"prover": {"given": root}})
+    r = run(config, spec.parties, "simulated", state, protocols={spec.id: loop.protocol(spec)}, seed=seed,
+            authenticate=False, capabilities={"prover": {"given": root}, "verifier": {"kept": kept}})
     if r.status != "completed" or r.outcomes["verifier"] != {"outcome": {"bit": True, "reason": None}, "refused": None}:
-        raise RuntimeError(f"the salt's run is not accepted: {r.status} {r.outcomes}")
+        raise RuntimeError(f"the run before serving is not accepted: {r.status} {r.outcomes}")
     coins, opening = (json.loads(received(spec, r.transcripts["prover"], place)) for place in (1, 3))
     return coins, opening
 
