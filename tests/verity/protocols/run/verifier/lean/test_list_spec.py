@@ -5,7 +5,7 @@ verifier and the prover, and each attester of an entry that is its run's own rou
 two, for PoUS, PoUB and the wipe, and the network attester in onsite's, for the network period. Pearl+'s run, its own
 rounds in remote's and onsite's, is between the prover and the verifier. A configuration that names a list builds
 to it on the one loop (`verity.build.build`). The list's rule and each refusal it adds are its package's `#guard`s
-(`CoreComposition/Guards.lean`)."""
+(`CoreComposition/Guards.lean`). The host answers a list's entries, by id, in its order."""
 
 from __future__ import annotations
 
@@ -47,3 +47,15 @@ def test_a_configuration_builds_to_the_list_it_names_on_the_loop(id: str) -> Non
     built = K.build({"protocol": id}, (str(D.build(ROOT / ONSITE, "product")), "spec"))
     assert built.manifest.protocol == id and tuple(built.parties) == PARTIES[id]
     assert all(isinstance(party(), loop.LoopParty) for party in built.parties.values())
+
+
+#: each list's entries, in its order, as `product spec` answers them
+ENTRIES = {"verity/onsite/v1": ("verity/certifier/v0", "verity/inference-only/v0", "verity/pous/p2/v4/run",
+                                "verity/pouw/pearl-plus/v1", "verity/remote-bandwidth/p2/v0", "verity/sampled-proofs/v1",
+                                "verity/wipe/v0"),
+           "verity/remote/v1": ("verity/inference-only/v0", "verity/pouw/pearl-plus/v1", "verity/sampled-proofs/v1")}
+
+
+@pytest.mark.parametrize("id", HOSTS[(ONSITE, "product")])
+def test_the_host_answers_a_lists_entries_in_its_order(id: str) -> None:
+    assert loop.Hosted.of((str(D.build(ROOT / ONSITE, "product")), "spec"), id).entries == ENTRIES[id]

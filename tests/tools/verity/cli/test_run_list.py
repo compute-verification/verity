@@ -12,6 +12,7 @@ import pytest
 
 from verity import build as K
 from verity.channel import Refused
+from verity.runtime.transcript import PartyLog
 from verity_cli import run as R
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -33,7 +34,7 @@ def remote() -> dict:
 
 def refused(cfg) -> str:
     with pytest.raises(Refused) as e:
-        K.check_list(cfg, R.list_parties)
+        K.check_list(cfg, R.list_parties, R.list_entries)
     return e.value.name
 
 
@@ -68,6 +69,7 @@ REFUSALS = {
     "repeated-party": lambda c: c["party"].append(dict(c["party"][0])),
     "principal": lambda c: c["party"][0].update(principal="developer"),
     "address": lambda c: c["party"][0].update(address="nowhere"),
+    "unknown-entry": lambda c: c.update(params={"verity/pouw/v1": {"epoch": 1}}),
 }
 
 
@@ -76,6 +78,45 @@ def test_a_lists_configuration_is_refused_by_name(name):
     cfg = remote()
     REFUSALS[name](cfg)
     assert refused(cfg) == name
+
+
+def test_a_lists_parameters_are_checked_in_its_order_and_hashed(tmp_path):
+    cfg = remote()
+    bare = K.digest(K.check_list(cfg, R.list_parties, R.list_entries))
+    cfg["params"] = {"verity/sampled-proofs/v1": {"delta": 3}, "verity/inference-only/v0": {"gamma": 7},
+                     "verity/pouw/pearl-plus/v1": {}}
+    got = K.check_list(cfg, R.list_parties, R.list_entries)
+    assert list(got["params"]) == ["verity/inference-only/v0", "verity/sampled-proofs/v1"]
+    assert K.digest(got) != bare
+    (f := tmp_path / "params.toml").write_text(K.render(got))
+    assert K.check_list(K.parse(f.read_text()), R.list_parties, R.list_entries) == got
+    cfg["params"]["verity/inference-only/v0"] = {"gamma": 8}
+    assert K.digest(K.check_list(cfg, R.list_parties, R.list_entries)) != K.digest(got)
+
+
+def run_params(tmp_path: Path, each: object) -> str:
+    (f := tmp_path / "params.json").write_text(json.dumps({"params": each, "statement": None}))
+    return str(f)
+
+
+def test_the_runs_parameters_are_the_configurations_and_the_bindings_for_each_entry(tmp_path):
+    cfg = {**remote(), "params": {"verity/inference-only/v0": {"alpha": "1/2", "gamma": 7},
+                                  "verity/sampled-proofs/v1": {"delta": 3}}}
+    got = R.list_params(cfg, run_params(tmp_path, [{"log": []}, {"coins": "c"}, {"setup": "s"}]))
+    assert got == {"params": [{"alpha": "1/2", "gamma": 7, "log": []}, {"coins": "c"}, {"delta": 3, "setup": "s"}],
+                   "statement": None}
+
+
+@pytest.mark.parametrize(("each", "name"), [
+    ([{"gamma": 9}, {}, {}], "restated"),
+    ([{}, {}], "entries"),
+    ({"verity/inference-only/v0": {}}, "entries"),
+    (["text", {}, {}], "binding")])
+def test_the_runs_parameters_are_refused_by_name(each, name, tmp_path):
+    cfg = {**remote(), "params": {"verity/inference-only/v0": {"gamma": 7}}}
+    with pytest.raises(Refused) as e:
+        R.list_params(cfg, run_params(tmp_path, each))
+    assert e.value.name == name
 
 
 def test_each_check_refuses_the_others_format():
@@ -202,6 +243,18 @@ def test_the_verdict_is_the_verifiers_outcome_and_an_abort_rejects(outcome, refu
     assert (line["verdict"], line["reason"]) == (verdict, reason)
 
 
+def test_the_verdicts_components_are_each_entrys_by_its_id(tmp_path):
+    log = PartyLog(R.VERIFIER, tmp_path / "roles" / R.VERIFIER / "runs" / "1" / f"{R.VERIFIER}.transcript")
+    for run, bit in (([1, 0], True), ([1, 2], False), ([1, 1], True), ([], True)):
+        log.append("record", "", "output", json.dumps({"run": run, "bit": bit, "reason": None}).encode())
+    log.close()
+    summary = {"outcomes": {"verifier": {"outcome": {"bit": True}, "refused": None}}, "run": 1}
+    entries = R.list_entries("verity/remote/v1")
+    line = R.list_verdict(R.load(REMOTE, REG), {"configuration": "c", "run": "local"}, summary, tmp_path, [], entries)
+    assert line["components"] == {"verity/inference-only/v0": "accept", "verity/pouw/pearl-plus/v1": "accept",
+                                  "verity/sampled-proofs/v1": "reject"}
+
+
 def test_the_commands_run_key_signs_for_the_handshake(tmp_path):
     R.run_keys(tmp_path, ["prover"])
     key = R.party_key("prover", str(tmp_path / "parties" / "prover" / "key.json"))
@@ -211,3 +264,23 @@ def test_the_commands_run_key_signs_for_the_handshake(tmp_path):
     with pytest.raises(Refused) as e:
         public.sign(b"hello")
     assert e.value.name == "key"
+
+
+
+def test_each_role_here_is_handed_a_socket_bound_at_its_address_and_port_0_only_where_every_role_runs_here(tmp_path):
+    cfg = R.load(REMOTE, REG)
+    for p in cfg["party"]:
+        p["address"] = "127.0.0.1:0"
+    (tmp_path / "params.json").write_text('{"params": [{}, {}, {}], "statement": null}')
+    bound = {"params": str(tmp_path / "params.json"), "party": {}, "path": []}
+    roles = R.list_roles(cfg, bound)
+    R.run_keys(tmp_path, list(roles))
+    listening = R.list_listen(roles, list(roles))
+    config = R.list_config(cfg, bound, {r: str(tmp_path / "parties" / r / "key.json") for r in roles}, listening)
+    at = {r: "{}:{}".format(*s.getsockname()[:2]) for r, s in listening.items()}
+    assert {p["name"]: p["address"] for p in config["party"]} == at and len(set(at.values())) == 2
+    for s in listening.values():
+        s.close()
+    with pytest.raises(Refused) as e:
+        R.list_listen(roles, ["prover"])
+    assert e.value.name == "address"

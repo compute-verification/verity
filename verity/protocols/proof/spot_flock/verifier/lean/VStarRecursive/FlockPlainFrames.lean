@@ -231,17 +231,21 @@ def commitFrame (sigma : ByteArray) (table : String) (rows : List ByteArray) : B
 /-- **The `Link`**: `y`, the two link points' zero elements. -/
 def linkFrame : ByteArray := putReq (.link ⟨Array.replicate 32 0⟩)
 
+/-- The empty message is no row, and `commit_rows` refuses the empty row. -/
+def EMPTY : String := "FLOCK-PLAIN-FRAMES-EMPTY: the row commitment commits to no empty message"
+
 /-- **`main`'s row commitment as recursion's commitment scheme.** A message of whole words, one or more, is committed as
-its row (`wordsOf`) is (`hm96-sha512/row/v1`: `ZkServer.rowDigest`'s commit string, `commit_rows`'); any other is
-committed as `Core.Rec.hm96` commits a message, whose digest input, odd or empty, is no row's. -/
+its row (`wordsOf`) is (`hm96-sha512/row/v1`: `ZkServer.rowDigest`'s commit string, `commit_rows`'); the empty message
+is refused (`EMPTY`); any other, of odd length, is committed as `Core.Rec.hm96` commits a message, whose digest input is
+no row's. -/
 def rowCom : Core.Rec.Com where
   id := "hm96-sha512/row/v1"
   size := Core.Rec.hm96.size
   salt := Core.Rec.hm96.salt
   commit message salt :=
-    if message.size > 0 && message.size % 2 == 0 then
-      Flock.Hm96.Default512.commitString (ZkServer.rowDigest (wordsOf message)) salt
+    if message.size % 2 == 0 then Flock.Hm96.Default512.commitString (ZkServer.rowDigest (wordsOf message)) salt
     else Core.Rec.hm96.commit message salt
+  refusal message := if message.isEmpty then some EMPTY else none
 
 /-! The rounds' coins are `FlockPlainRun.plan`'s, and the rows of a toy round go back to its frame. -/
 
@@ -271,6 +275,7 @@ private def errorOf {α} (v : V α) : String := match v with
   | .error e => e
 
 #guard (errorOf (roundFrame TOY 0 0 [⟨#[1]⟩])).startsWith ROWS
+#guard rowCom.refusal .empty == some EMPTY && rowCom.refusal ⟨#[0, 0]⟩ == none && rowCom.refusal ⟨#[1]⟩ == none
 #guard (errorOf (roundRows TOY 0 0 ⟨#[6]⟩)).startsWith FRAME
 
 end VStar.FlockPlainFrames

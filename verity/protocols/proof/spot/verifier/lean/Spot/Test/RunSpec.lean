@@ -168,8 +168,9 @@ attester is the verifier's refusal. -/
     { levels := [level 4 2], inner := { challenges := 1, block := 2, deadline := 5 } } () (Party.given trace)
     (device trace) 32) == [([], .verifier, UNREAD)]
 
-/-! SPOT over the toy under recursion (`Core.Rec.spec`): the verifier holds a commitment where it held the sampled
-blocks, and the run's bit is that of the toy outer argument system's run. -/
+/-! SPOT over the toy under recursion (`Core.Rec.spec`): the sampled blocks come after the verifier's last coins, so
+the verifier holds nothing where it held them and only the outer prover is given them, and the run's bit is that of the
+toy outer argument system's run. -/
 
 def spotRec : Spec := spec (recOf reveal) digests blocks
 
@@ -179,16 +180,17 @@ def recRun (held : ByteArray) (committed : ByteArray := held) (coins : Option By
 
 #guard spotRec.id == "spot(rec(example/reveal,example/sha512,example/shown))"
 #guard (recRun trace).bit && refusals (recRun trace) == []
-#guard (recRun trace).log.map (·.run) == #[[], [], [2], [2], [2], [2, 3], [2, 3], [2], []]
-#guard ((recRun trace).log.filter fun e => e.run == [2] && e.receivers.contains .verifier).map (·.bytes.size) == #[64]
+#guard (recRun trace).log.map (·.run) == #[[], [], [2], [2, 1], [2, 1], [2], []]
+#guard ((recRun trace).log.filter fun e => e.run == [2] && e.sender == .prover).map (·.receivers) == #[[]]
 #guard (recRun incorrect (coins := first)).bit
 #guard refusals (recRun incorrect (coins := second))
-  == [([2, 3], .verifier, REVEAL_BLOCK), ([2], .verifier, Core.Rec.OUTER), ([], .verifier, REJECTED)]
+  == [([2, 1], .verifier, REVEAL_BLOCK), ([2], .verifier, Core.Rec.OUTER), ([], .verifier, REJECTED)]
 #guard refusals (recRun trace (committed := incorrect) (coins := second))
-  == [([2, 3], .verifier, REVEAL_DIGEST), ([2], .verifier, Core.Rec.OUTER), ([], .verifier, REJECTED)]
+  == [([2, 1], .verifier, REVEAL_DIGEST), ([2], .verifier, Core.Rec.OUTER), ([], .verifier, REJECTED)]
 
-/-! Recursion over SPOT over the toy: every message of the prover's, a level's commitment among them, reaches the
-verifier as a commitment, and SPOT's run and the toy's each end with a run of the toy outer argument system. -/
+/-! Recursion over SPOT over the toy: a level's commitment, before the verifier's coins, reaches the verifier as a
+commitment; the sampled blocks, after the toy's last coins, reach no one; and SPOT's run and the toy's each end with a
+run of the toy outer argument system. -/
 
 def recSpot : Spec := recOf spotReveal
 
@@ -200,15 +202,17 @@ def spotRun (held : ByteArray) (committed : ByteArray := held) (coins : Option B
 
 #guard recSpot.id == "rec(spot(example/reveal),example/sha512,example/shown)"
 #guard (spotRun trace).bit && refusals (spotRun trace) == []
-#guard (spotRun trace).log.map (·.run) == #[[], [], [], [], [4], [4], [4], [4, 3], [4, 3], [4], [5], [5], []]
--- in SPOT's run and in the toy's, the verifier is sent a commitment where it was sent the level's commitment or the blocks
+#guard (spotRun trace).log.map (·.run) == #[[], [], [], [], [4], [4, 1], [4, 1], [4], [5], [5], []]
+-- in SPOT's run the verifier is sent a commitment where it was sent the level's commitment, and in the toy's nothing
+-- where it was sent the blocks
 #guard ((spotRun trace).log.filter fun e => e.run.length < 2 && e.run != [5] && e.sender == .prover
-    && e.receivers.contains .verifier).map (·.bytes.size) == #[64, 64]
+    && e.receivers.contains .verifier).map (·.bytes.size) == #[64]
+#guard ((spotRun trace).log.filter fun e => e.run == [4] && e.sender == .prover).map (·.receivers) == #[[]]
 #guard (spotRun incorrect (coins := first)).bit
 #guard refusals (spotRun incorrect (coins := second))
-  == [([4, 3], .verifier, REVEAL_BLOCK), ([4], .verifier, Core.Rec.OUTER), ([], .verifier, Core.Rec.INNER)]
+  == [([4, 1], .verifier, REVEAL_BLOCK), ([4], .verifier, Core.Rec.OUTER), ([], .verifier, Core.Rec.INNER)]
 #guard refusals (spotRun trace (committed := incorrect) (coins := second))
-  == [([4, 3], .verifier, REVEAL_DIGEST), ([4], .verifier, Core.Rec.OUTER), ([], .verifier, Core.Rec.INNER)]
+  == [([4, 1], .verifier, REVEAL_DIGEST), ([4], .verifier, Core.Rec.OUTER), ([], .verifier, Core.Rec.INNER)]
 
 def AGAIN : String := "again: the prover did not send the statement"
 

@@ -14,7 +14,8 @@ Not yet: the prover's devices are small CPU stand-ins for the served provers, an
 | piece | what it is | where |
 | --- | --- | --- |
 | the run | the epoch, the list built, the run, one JSON line | `run.py` |
-| the epoch | Pearl+'s run before serving and one pass, the two-member window tied to W, its audit and cases | `run.py`'s `phase` |
+| the epoch | Pearl+'s run before serving and one pass, the two-member window tied to W and its audit, written in the served layout | `run.py`'s `phase` |
+| the epoch read | a serve directory in the served layout (Pearl+'s retained epoch `pearl/wk/`, W in `pearlplus/wk/registration.json`, the audit in `v3c-w*/audit`) read into the prover's device and the cases | `run.py`'s `served` |
 | Pearl+'s device | one pass at k = 1,024 in 64 x 64 tiles, and the run's rounds | `benchmarks/pouw/pearl_c_vllm/run_spec_device.py` |
 | the two-member window | its window, binaries and records audit | `benchmarks/one_stage/two_members.py` |
 | the lists | the lists' Lean (`Core.Remote.V1.list`, `Core.Onsite.list`) and `product spec`, which hosts both | `verity/protocols/run/verifier/remote/CoreRemote.lean`, `verity/protocols/run/verifier/onsite/` |
@@ -29,19 +30,23 @@ Not yet: the prover's devices are small CPU stand-ins for the served provers, an
 A new list supplies: its Lean list (`Composition.listOf` of its entries, among `Core.Composites.lists`) and each
 entry's case.
 Fixed for every list: the public parameters, named once at the top of `run.py` (one pass at the smallest served size,
-two members, the smallest accepted monitoring period).
+two members, the smallest accepted monitoring period). The auditor's parameters of each entry are the list's
+configuration's (`[params."ENTRY-ID"]` in `benchmarks/runs/*_list.toml`, `run.py`'s `auditor`): the policy's case is
+made at its α and Γ, and every other entry's epoch is held to them, a value made otherwise refused (`run.py`'s `bound`).
 
 ## Interfaces
 
-- From the workload: nothing; the phase is made here.
+- From the workload: nothing, where the epoch is made here; with `--served D`, the serve directory D in the served
+  layout, and the verifier's state the run before serving left in `OUT/verifier`.
 - From `run`: the list's id, its parameters, each party's capabilities (the verifier's `kept`, what its device kept
   in Pearl+'s run before serving), the simulated transport. The statement is in
   no configuration: the prover says it as the run's first message.
 - The prover runs as one subparty for each entry (`run.py`'s `subparties`, the run's own, passed to
   `verity.build.build`), so a long move in one entry delays no other's.
 - With `--apart`, from `verity run` (`verity_cli.run.run_main`): the list's configuration in `benchmarks/runs/`
-  (`remote_list.toml`, `onsite_list.toml`) at free loopback ports, and the bindings `run.py`'s `deployment` writes
-  beside the epoch (`bindings.toml`: the run's parameters, `params.json`; each party's device, `run.py`'s
+  (`remote_list.toml`, `onsite_list.toml`) at loopback's port 0, which `verity run` binds for each role and hands its
+  process, and the bindings `run.py`'s `deployment` writes
+  beside the epoch (`bindings.toml`: the rest of the run's parameters, `params.json`; each party's device, `run.py`'s
   `capabilities` over `device.json`, which rebuilds the party's programs and the prover's device from the epoch's
   files; the verifier's state directory, `VERIFIER_STATE`, where the run before serving left the salt session's
   commitment its device keeps; and the subparties at their addresses). `verity run` starts each party and subparty in a process of its own,
@@ -58,6 +63,7 @@ verity bench lists remote [--out DIR]
 verity bench lists onsite
 verity bench lists remote --apart
 verity bench lists onsite --apart
+verity bench lists remote --apart --out DIR --served D
 ~~~
 
 One JSON line: `list`, `outcomes` (the verifier's `{"bit": true, "reason": null}` where it accepts) and `seconds`.

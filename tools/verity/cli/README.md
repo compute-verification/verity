@@ -50,9 +50,10 @@ docstring); the served table starts none yet, so the gate's still come from `--b
 
 ## Running a list on the loop
 
-A list's configuration (`benchmarks/runs/remote_list.toml`, `onsite_list.toml`) places the list's own parties, and its
-bindings give each party's device, its subparties and the run's parameters, which the lists benchmark writes beside the
-epoch it makes:
+A list's configuration (`benchmarks/runs/remote_list.toml`, `onsite_list.toml`) places the list's own parties and
+states the auditor's parameters of each entry (`[params."ENTRY-ID"]`), and its bindings give each party's device, its
+subparties and the rest of the run's parameters, which the lists benchmark writes beside the epoch it makes. Each role
+here listens on a socket `verity run` binds at its address and hands its process, so an address may be port 0:
 
     verity bench lists remote --apart --out OUT
     verity run benchmarks/runs/remote_list.toml --here --bindings OUT/bindings.toml --state STATE
