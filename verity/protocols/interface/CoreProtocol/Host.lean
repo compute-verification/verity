@@ -241,6 +241,24 @@ def said (s : Opened) (move : Move) : Json :=
     move.json.setObjVal! "to" (Json.mkObj (receivers.map fun r => (r.name, (((s.subpartiesOf r).owner run : Nat) : Json))))
   | _ => move.json
 
+/-- Where a request for a move (`next`, or the `next` a `hold` carries) names a file the process may write (`write`) and
+a bound (`inline`), a send move's bytes past the bound: the file and the bytes it is to hold. -/
+def written (asked : Json) : Move → Option (String × ByteArray)
+  | .send _ _ _ bytes .. => do
+    let path ← (asked.getObjValAs? String "write").toOption
+    let bound ← (asked.getObjValAs? Nat "inline").toOption
+    if bytes.size > bound then some (path, bytes) else none
+  | _ => none
+
+/-- The move as the answer to `asked` says it (`said`), with the bytes `written` puts in a file named under `file` in
+place of their hex, and that file's write. -/
+def answered (s : Opened) (asked : Json) (move : Move) : Json × Option (String × ByteArray) :=
+  match written asked move, move with
+  | some (path, bytes), .send run place receivers _ spec program kept =>
+    (((s.said (.send run place receivers .empty spec program kept)).setObjVal! "bytes" .null).setObjVal! "file" path,
+      some (path, bytes))
+  | _, _ => (s.said move, none)
+
 /-- The subparty holding `entry` after its log: its cursor holds it too, unless the entry is of a run the cursor has
 passed, where the cursor goes back to the order's start. -/
 def hold (s : Opened) (entry : Entry) : Opened :=
@@ -292,10 +310,12 @@ def fileOf (request : V Json) : Option String :=
 /-- One request's answer, as a line, and the subparty after it. `open` starts a subparty in a run; `hold` adds a
 message to what it holds, and answers with the party's other subparties that hold the message too (`share`) and, where
 it carries what `next` does (`next`: the clock's reading and the fresh bytes), with the next move after it (`next`);
-`keep` stores a message its device keeps; `next` is its next move. `file` is the bytes of the file the request names. -/
+`keep` stores a message its device keeps; `next` is its next move. `file` is the bytes of the file the request names;
+the last of the three is the file the answer names and the bytes to write to it before the answer leaves
+(`Opened.answered`). -/
 def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file : Option ByteArray := none) :
-    String × Option Opened :=
-  let said (j : Json) (opened : Option Opened) := (j.compress, opened)
+    String × Option Opened × Option (String × ByteArray) :=
+  let said (j : Json) (opened : Option Opened) := (j.compress, opened, none)
   let refused (e : String) := said (Json.mkObj [("error", e)]) opened
   let asked : V (Json × String) := do
     let request ← request
@@ -315,7 +335,9 @@ def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file
       | some asked =>
         let s' := (s.hold entry).advance
         match s'.next asked with
-        | .ok move => said (Json.mkObj (held ++ [("next", s'.said move)])) (some s')
+        | .ok move =>
+          let (j, write) := s'.answered asked move
+          (Json.mkObj (held ++ [("next", j)]) |>.compress, some s', write)
         | .error e => said (Json.mkObj [("error", e)]) (some s')
     | .error e => refused e
   | .ok (request, "keep"), some s =>
@@ -329,7 +351,9 @@ def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file
   | .ok (request, "next"), some s =>
     let s := s.advance
     match s.next request with
-    | .ok move => said (s.said move) (some s)
+    | .ok move =>
+      let (j, write) := s.answered request move
+      (j.compress, some s, write)
     | .error e => refused e
   | .ok (_, "hold"), none | .ok (_, "keep"), none | .ok (_, "next"), none => refused Opened.NONE
   | .ok (request, _), _ =>
@@ -348,9 +372,15 @@ partial def serve (specs : List Hosted) (stdin stdout : IO.FS.Stream) (opened : 
   let file ← match fileOf request with
     | some path => (IO.FS.readBinFile path).toBaseIO
     | none => pure (.ok .empty)
-  let (out, opened) := match file with
+  let (out, opened, write) := match file with
     | .ok bytes => step specs opened request ((fileOf request).map fun _ => bytes)
-    | .error e => ((Json.mkObj [("error", s!"file: {e}")]).compress, opened)
+    | .error e => ((Json.mkObj [("error", s!"file: {e}")]).compress, opened, none)
+  let out ← match write with
+    | some (path, bytes) => do
+      match ← (IO.FS.writeBinFile path bytes).toBaseIO with
+      | .ok () => pure out
+      | .error e => pure (Json.mkObj [("error", s!"write: {e}")]).compress
+    | none => pure out
   stdout.putStrLn out
   stdout.flush
   serve specs stdin stdout opened
