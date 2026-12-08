@@ -3,6 +3,7 @@ parameters and what each party's machine gives it. `core-spec-example` hosts the
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import hashlib
 import json
@@ -11,6 +12,7 @@ from typing import Any
 
 import verity_difftest as D
 
+from verity.protocol import ProtocolDef
 from verity.runtime import loop
 
 INTERFACE = Path(__file__).resolve().parents[3] / "verity" / "protocols" / "interface"
@@ -78,6 +80,17 @@ def config(id: str, **params: Any) -> dict:
 
 def capabilities(party: str, id: str = THREE) -> dict[str, Any]:
     return RUNS[id][2].get(party, {})
+
+
+def protocol(config: dict) -> ProtocolDef:
+    """The configuration's spec as a run takes it, for a party started alone (`verity.runtime.process`'s
+    ``protocol``)."""
+    return loop.protocol(spec(config["protocol"]))
+
+
+def checked(config: dict) -> ProtocolDef:
+    """`protocol`, its moves checked against the walk of the whole log (`Hosted.check`)."""
+    return loop.protocol(dataclasses.replace(spec(config["protocol"]), check=True))
 
 
 PROTOCOL = loop.protocol(spec(THREE))

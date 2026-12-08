@@ -3,7 +3,8 @@ and channel:
 
 - `MemoryPipe`: in one process, for tests and for the parties of one machine; in a simulated run each frame arrives
   after its channel's latency in `VirtualTime`;
-- `TcpPipe` (`dial`, `TcpListen`): a TCP stream, for live runs across processes and machines;
+- `TcpPipe` (`dial`, or a `Listener`'s end, `Listened`): a TCP stream, for live runs across processes and machines;
+  a party listens once, at one address, for every peer that dials it;
 - `Playback`: the transcript reader. It plays a recorded party's side of one channel: what it sent arrives, and what
   the live party sends must be what it received, or the run stops at the first divergence (`Refused('divergence')`);
 - `Adversary`: drops, delays, reorders or corrupts what one end sends, each by its seed.
@@ -21,12 +22,15 @@ import bisect
 import random
 import select
 import socket
+import time
 from collections import deque
+from collections.abc import Sequence
 from typing import Protocol
 
 from verity.channel import MAX_HEAD, Refused
 
-from .framing import HEADER, FrameReader
+from .framing import HEADER, FrameReader, decode
+from .handshake import REGISTRY as HANDSHAKE
 from .sources import VirtualTime
 from .transcript import PartyLog
 
@@ -206,68 +210,164 @@ class EndedPipe:
         pass
 
 
-def dial(address: str, max_head: int = MAX_HEAD, max_body: int = 1 << 32) -> TcpPipe | EndedPipe:
-    """A `TcpPipe` to `HOST:PORT`, or an `EndedPipe` when the connect fails (a peer that resets the connection before
-    the dialer resumes from the handshake makes a blocking connect raise `ConnectionResetError`)."""
+def split_address(address: str) -> tuple[str, int]:
+    """`HOST:PORT` as its host and port, split at the last colon."""
     host, sep, port = address.rpartition(":")
-    if not sep or not port.isdigit():
+    if not sep or not host or not port.isdigit() or int(port) > 65535:
         raise ValueError(f"an address is HOST:PORT, not {address!r}")
-    try:
-        sock = socket.create_connection((host, int(port)))
-    except OSError as e:
-        return EndedPipe(f"{type(e).__name__} on connecting: {e}")
-    return TcpPipe(sock, max_head, max_body)
+    return host, int(port)
 
 
-class TcpListen:
-    """A `TcpPipe` that listens on `HOST:PORT` (port 0: any) for its one connection. Frames sent before it arrives are
-    held, then sent in order."""
+#: s: how long a dial that waits for its peer to listen waits between two connects
+DIAL_WAIT_S = 0.05
 
-    def __init__(self, address: str = "127.0.0.1:0", max_head: int = MAX_HEAD, max_body: int = 1 << 32) -> None:
-        host, _, port = address.rpartition(":")
-        self.server = socket.create_server((host, int(port)))
+
+def dial(address: str, max_head: int = MAX_HEAD, max_body: int = 1 << 32, *,
+         wait: bool = False) -> TcpPipe | EndedPipe:
+    """A `TcpPipe` to `HOST:PORT`, or an `EndedPipe` when the connect fails (a peer that resets the connection before
+    the dialer resumes from the handshake makes a blocking connect raise `ConnectionResetError`). With `wait`, a
+    connect the peer refuses (it is not listening yet) is made again until it is not refused."""
+    host, port = split_address(address)
+    while True:
+        try:
+            sock = socket.create_connection((host, port))
+        except ConnectionRefusedError as e:
+            if not wait:
+                return EndedPipe(f"{type(e).__name__} on connecting: {e}")
+            time.sleep(DIAL_WAIT_S)
+            continue
+        except OSError as e:
+            return EndedPipe(f"{type(e).__name__} on connecting: {e}")
+        return TcpPipe(sock, max_head, max_body)
+
+
+class Listener:
+    """One party's socket listening at `HOST:PORT` (port 0: any) for one connection from each of `peers`, the pipe to
+    each its end (`ends[peer]`). With one peer its first connection is that peer's. With several, a connection is the
+    peer its first frame, the handshake's `Hello`, names as its party, which the handshake then holds to the peer's
+    key; a connection whose first frame names no peer still awaited is closed (`dropped`). It stops listening once every end has
+    its connection or is closed."""
+
+    def __init__(self, address: str, peers: Sequence[str], max_head: int = MAX_HEAD, max_body: int = 1 << 32) -> None:
+        self.server: socket.socket | None = socket.create_server(split_address(address))
         self.address = "{}:{}".format(*self.server.getsockname()[:2])
-        self.pipe: TcpPipe | None = None
-        self._held: list[bytes] = []
+        self.ends = {p: Listened(self, p) for p in peers}
+        self.unnamed: list[tuple[socket.socket, FrameReader, bytearray]] = []
+        #: why each connection this listener closed was closed
+        self.dropped: list[str] = []
         self._bounds = (max_head, max_body)
-        self._shut = False
 
-    def _accept(self) -> TcpPipe | None:
-        if self._shut:
-            return None
-        if self.pipe is None:
-            if not select.select([self.server], [], [], 0)[0]:
-                return None
-            self.server.setblocking(False)
+    def filenos(self) -> list[int]:
+        return [] if self.server is None else [self.server.fileno(), *(c.fileno() for c, _, _ in self.unnamed)]
+
+    def poll(self) -> None:
+        """Take the connections that have arrived, and give each its end once it says whose it is."""
+        if self.server is None:
+            return
+        while select.select([self.server], [], [], 0)[0]:
             conn, _ = self.server.accept()
+            if len(self.ends) == 1:
+                self._attach(next(iter(self.ends)), conn, b"")
+            else:
+                self.unnamed.append((conn, FrameReader(HANDSHAKE.max_head, HANDSHAKE.max_body), bytearray()))
+        still = []
+        for conn, reader, raw in self.unnamed:
+            peer, why = None, None
+            while peer is None and why is None and select.select([conn], [], [], 0)[0]:
+                try:
+                    data = conn.recv(1 << 16)
+                except OSError as e:
+                    why = f"{type(e).__name__} on receiving its hello: {e}"
+                    break
+                if not data:
+                    why = "it ended before its hello"
+                    break
+                raw.extend(data)
+                reader.feed(data)
+                try:
+                    f = reader.next()
+                    msg = None if f is None else decode(HANDSHAKE, f)
+                except Refused as e:
+                    why = f"its first frame is no hello ({e.name}: {e.detail})"
+                    break
+                if msg is not None and msg.type != "Hello":
+                    why = f"its first frame is a {msg.type}, not a hello"
+                elif msg is not None:
+                    peer = msg.fields["party"]
+            if peer is not None:
+                self._attach(peer, conn, bytes(raw))
+            elif why is not None:
+                self._drop(conn, why)
+            else:
+                still.append((conn, reader, raw))
+        self.unnamed = still
+        self._done()
+
+    def _drop(self, conn: socket.socket, why: str) -> None:
+        self.dropped.append(why)
+        conn.close()
+
+    def _attach(self, peer: str, conn: socket.socket, raw: bytes) -> None:
+        end = self.ends.get(peer)
+        if end is None or not end.waiting:
+            self._drop(conn, f"its hello names {peer}, from whom this listener awaits no connection")
+            return
+        end.pipe = TcpPipe(conn, *self._bounds)
+        end.pipe._reader.feed(raw)
+        for f in end.held:
+            end.pipe.send(f)
+        end.held.clear()
+
+    def _done(self) -> None:
+        if self.server is not None and not any(e.waiting for e in self.ends.values()):
             self.server.close()
-            self.pipe = TcpPipe(conn, *self._bounds)
-            for f in self._held:
-                self.pipe.send(f)
-            self._held.clear()
-        return self.pipe
+            self.server = None
+            for conn, _, _ in self.unnamed:
+                conn.close()
+            self.unnamed = []
+
+
+class Listened:
+    """A `Listener`'s end for one peer: a `TcpPipe` once the peer's connection arrives. Frames sent before it arrives
+    are held, then sent in order."""
+
+    def __init__(self, listener: Listener, peer: str) -> None:
+        self.listener, self.peer = listener, peer
+        self.pipe: TcpPipe | None = None
+        self.held: list[bytes] = []
+        self.shut = False
+
+    @property
+    def waiting(self) -> bool:
+        return self.pipe is None and not self.shut
 
     def send(self, frame: bytes) -> None:
-        if self._accept() is None:
-            self._held.append(bytes(frame))
-        else:
+        if self.pipe is None:
+            self.listener.poll()
+        if self.pipe is not None:
             self.pipe.send(frame)
+        elif not self.shut:
+            self.held.append(bytes(frame))
 
     def take(self) -> bytes | None:
-        p = self._accept()
-        return None if p is None else p.take()
+        if self.pipe is None:
+            self.listener.poll()
+        return None if self.pipe is None else self.pipe.take()
 
     def due(self) -> int | None:
         return None
 
     def fileno(self) -> int | None:
-        if self._shut:
-            return None
-        return self.server.fileno() if self.pipe is None else self.pipe.fileno()
+        return self.pipe.fileno() if self.pipe is not None else None
+
+    def filenos(self) -> list[int]:
+        if self.pipe is not None:
+            return [] if (fd := self.pipe.fileno()) is None else [fd]
+        return [] if self.shut else self.listener.filenos()
 
     @property
     def closed(self) -> bool:
-        return self._shut or (self.pipe is not None and self.pipe.closed)
+        return self.shut or (self.pipe is not None and self.pipe.closed)
 
     @property
     def ended(self) -> str | None:
@@ -275,19 +375,26 @@ class TcpListen:
 
     def peer_gone(self) -> None:
         """The process that was to connect has ended: what it left in the backlog is still read, and with nothing
-        there the listener closes."""
-        self._accept()
+        there this end closes."""
+        self.listener.poll()
         if self.pipe is None:
             self.close()
 
     def close(self) -> None:
-        """Before its connection: stop listening, and nothing will arrive."""
+        """Before its connection: stop waiting for it, and nothing will arrive."""
         if self.pipe is None:
-            self._shut = True
-            self._held.clear()
-            self.server.close()
+            self.shut = True
+            self.held.clear()
+            self.listener._done()
         else:
             self.pipe.close()
+
+
+def filenos(pipe: Pipe) -> list[int]:
+    """What the runtime waits on for `pipe`: its stream, or what its listener waits on before its connection."""
+    if (more := getattr(pipe, "filenos", None)) is not None:
+        return more()
+    return [] if (fd := pipe.fileno()) is None else [fd]
 
 
 class Playback:
@@ -390,6 +497,9 @@ class Adversary:
     def fileno(self) -> int | None:
         return self.pipe.fileno()
 
+    def filenos(self) -> list[int]:
+        return filenos(self.pipe)
+
     @property
     def closed(self) -> bool:
         return self.pipe.closed
@@ -402,4 +512,5 @@ class Adversary:
         self.pipe.close()
 
 
-__all__ = ["Adversary", "MemoryPipe", "Pipe", "Playback", "TcpListen", "TcpPipe", "dial"]
+__all__ = ["Adversary", "Listened", "Listener", "MemoryPipe", "Pipe", "Playback", "TcpPipe", "dial", "filenos",
+           "split_address"]

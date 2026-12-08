@@ -48,7 +48,8 @@ def program(n: int = N) -> tuple[Program, dict]:
             P.template_instance_query(template))
 
 
-def stage(out: Path, seed: int = SEED, n: int = N, vus_per_block: int | None = None) -> dict:
+def stage(out: Path, seed: int = SEED, n: int = N, vus_per_block: int | None = None,
+          leaf_scheme: dict | None = None) -> dict:
     import numpy as np
     from verity_flock import circuit as FC
     from verity_flock import subcircuit_templates as TM
@@ -61,7 +62,7 @@ def stage(out: Path, seed: int = SEED, n: int = N, vus_per_block: int | None = N
     s = InputSet.open(synthetic_set(TM.rope_head(64), N, seed, out / "set")["path"])
     low = FC.lowering_for_set(s)
     text = FC.compose(low, s.subcircuit, vus_per_block=vus_per_block, partition=P.digest(part), program=P.program_digest(prog),
-                      statics=FC.set_statics(s))
+                      statics=FC.set_statics(s), leaf_scheme=leaf_scheme)
     (out / "circuit.txt").write_text(text)
     (out / "program.json").write_bytes(canonical_json(encode_program(prog)))
     (out / "partition.json").write_text(json.dumps(part))

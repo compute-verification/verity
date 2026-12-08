@@ -7,7 +7,7 @@ the one loop and the verifier accepts; it is no served run and reports no overhe
 The guarantee: none of its own; each entry's is its subprotocol's, and the list's is `Core.Remote.V1.list`'s or
 `Core.Onsite.list`'s accept (`verity/protocols/run/verifier/`).
 
-Not yet: the prover's devices are small CPU stand-ins for the served provers, and they load three modules by path, two of them test modules.
+Not yet: the prover's devices are small CPU stand-ins for the served provers, and they load three modules by path, two of them test modules; `--apart`'s parties sign with the runtime tests' keys (`deploy_example.PartyKey`).
 
 ## Pieces
 
@@ -37,6 +37,10 @@ two members, the smallest accepted monitoring period).
 - From the workload: nothing; the phase is made here.
 - From `run`: the list's id, its parameters, each party's capabilities, the simulated transport. The statement is in
   no configuration: the prover says it as the run's first message.
+- With `--apart`, from `verity.runtime.process`: each party in a process of its own, started from the configuration
+  (each party's address and the public key of its test key), its name and its device (`run.py`'s `capabilities`,
+  which rebuilds the party's programs and the prover's device from the epoch's files), the processes meeting over
+  loopback TCP, authenticated, on real clocks.
 - It gives: each party's outcome and the seconds of the phase, the build and the run; exit 0 where the verifier's bit is
   accept.
 
@@ -45,6 +49,8 @@ two members, the smallest accepted monitoring period).
 ~~~sh
 verity bench lists remote [--out DIR]
 verity bench lists onsite
+verity bench lists remote --apart
+verity bench lists onsite --apart
 ~~~
 
 One JSON line: `list`, `outcomes` (the verifier's `{"bit": true, "reason": null}` where it accepts) and `seconds`.

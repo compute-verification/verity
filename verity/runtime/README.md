@@ -11,7 +11,10 @@ party code runs live, simulated, replayed, or live against recorded counterparts
 Nothing is retried: every failure the runtime sees finishes the party refused by name, and a party that dies fails its run.
 
 Which process runs which party is the placement: every party in one process (a test), or each machine's in its own
-(`parties_here`). The placement changes no message a party sends. `verity.build.build` gives the protocol a checked
+(`parties_here`). The placement changes no message a party sends. Parties in other processes meet over TCP at the
+addresses the configuration gives them (`party`'s `address`, `HOST:PORT`): of two peers, the one with no address, or
+else the later in the configuration's party order, dials the other (`runner.dials`), and a party listens once, at its
+address, for every peer that dials it, each connection named by its handshake's hello. `verity.build.build` gives the protocol a checked
 configuration states: the list of its subprotocols, a spec on the loop (`loop`).
 
 ## Interface
@@ -40,13 +43,15 @@ machine's clock and its name, `MONOTONIC` by default, which the party reads as `
 
 Internal, which no code outside this directory imports and `runner.run` reaches from its arguments:
 
-- `channels` (`channels.py`): the pipes, untrusted by both ends: in memory, over TCP, `Playback` (a recorded side)
-  and `Adversary` (drops, delays, reorders or corrupts frames).
+- `channels` (`channels.py`): the pipes, untrusted by both ends: in memory, over TCP (`dial`, and a `Listener`'s end
+  for each peer), `Playback` (a recorded side) and `Adversary` (drops, delays, reorders or corrupts frames).
 - `transcript` (`transcript.py`): `PartyLog` and `record`, which outside code reads as a `RunResult`'s `transcripts`
   and `record()`.
 - the rest of `sources` (`sources.py`, clocks and coins as parties on the same machine): their messages, and
   `OsCoins`, which a run with no seed attaches itself, as it attaches `RealClock()`.
-- `process.spawn` (`process.py`): a party in a process of its own on this machine, over TCP to the run that spawned it.
+- `process` (`process.py`): a party in a process of its own, spawned over TCP to the run that spawned it (`spawn`), or
+  started alone (`python -m verity.runtime.process SPEC.json`) from the configuration, its name, its key, its
+  protocol and its device, each as data or `module:attr`.
 - `framing` (`framing.py`): a message's frame under its registry (`encode`) and the parse of one as adversarial
   (`decode`, `split`, `parse`, `FrameReader`, `frames`), each rule broken refused by name; and `handshake`
   (`handshake.py`), the signed exchange that opens every channel between parties.
@@ -61,7 +66,8 @@ PoUS's rounds' and PoUB's parties) through `runner.run`.
   and `verity/protocols/accounting/memory/pous/attester/wipe_challenger.py` with `verity/protocols/accounting/memory/pous/prover/wipe_prover.py`:
   protocols' parties on the runtime, the two sides of each in its own file.
 - `tests/verity/runtime/deploy_example.py`: a two-party protocol the tests run every way the runtime runs one;
-  `test_deploy.py` and `test_stream.py` beside it are the suite (`uv run tools/check/suites.py verity/runtime`).
+  `test_deploy.py` and `test_stream.py` beside it are the suite (`uv run tools/check/suites.py verity/runtime`), with
+  `test_apart.py`: every party of a toy spec started alone in its own process, meeting over loopback TCP.
 - `tests/verity/runtime/loop_example.py`: the interface's toy specs on the runtime, and `test_loop.py`: an honest run
   of each, the runtime's messages against the Lean model's, another placement sending the same messages, and a party
   run as its subparties sending them too.

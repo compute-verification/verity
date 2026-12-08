@@ -18,7 +18,8 @@
     "Spot.OneStageZk",
     "PouwPearlPlus.Protocol",
     "PouwPearlPlus.RunSpec",
-    "VStarRecursive.Sampled"
+    "VStarRecursive.Sampled",
+    "VStarRecursive.SampledRun"
    ],
    "except": [],
    "why": "the program is code: the core interface, C-Flock's Lean and its components' ports, no Mathlib and nothing of Security"

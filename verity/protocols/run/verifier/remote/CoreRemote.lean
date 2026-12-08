@@ -61,6 +61,7 @@ public import PouwPearlPlus.RunSpec
 public import Spot.OneStage
 public import Spot.OneStageZk
 public import VStarRecursive.Sampled
+public import VStarRecursive.SampledRun
 meta import CoreComposition.Blobs
 meta import CoreComposition.Cases
 meta import CoreComposition.List
@@ -72,6 +73,7 @@ meta import PouwPearlPlus.RunSpec
 meta import Spot.OneStage
 meta import Spot.OneStageZk
 meta import VStarRecursive.Sampled
+meta import VStarRecursive.SampledRun
 
 @[expose] public section
 
@@ -498,11 +500,17 @@ def workOf (same : List String) (ties : List Tie) : Composition.Entry :=
   .ofRun same ties PouwVerifier.PearlPlus.Protocol.protocol.toProtocol PouwVerifier.PearlPlus.RunSpec.hosted id
     PouwVerifier.PearlPlus.RunSpec.case
 
-/-- v1's entries, in the subprotocols' order. Work's is its run's own rounds; the policy's and SPOT's are each its
-check on a case made before the run. -/
+/-- SPOT's entry in a list whose subprotocols `same` commit to one record and which `ties` tie: SPOT's run by its own
+rounds (`VStar.Recursive.SampledRun`), whose last round is SPOT's check on the case the run's messages make, at the
+coins the auditor's device answers after the registration record. -/
+def sampledOf (same : List String) (ties : List Tie) : Composition.Entry :=
+  .ofRun same ties VStar.Recursive.Sampled.protocol.toProtocol VStar.Recursive.SampledRun.hosted id
+    VStar.Recursive.SampledRun.case
+
+/-- v1's entries, in the subprotocols' order. Work's and SPOT's are their runs' own rounds; the policy's is its check on
+a case made before the run. -/
 def entries : List Composition.Entry :=
-  let checked (P : BlobProtocol) := Composition.Entry.ofCheck tied ties P
-  [checked InferenceOnlyVerifier.Protocol.protocol, workOf tied ties, checked VStar.Recursive.Sampled.protocol]
+  [Composition.Entry.ofCheck tied ties InferenceOnlyVerifier.Protocol.protocol, workOf tied ties, sampledOf tied ties]
 
 /-- **Remote as a spec** (`Composition.listOf`): the prover says the statement, which states the record and the
 window once, and then there is one run of each of `entries` on it. -/

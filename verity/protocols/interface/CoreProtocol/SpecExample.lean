@@ -765,7 +765,7 @@ def HOSTED : List Hosted :=
 /-- The answers to `lines`, asked of one process in order, each with the bytes of the file it names. -/
 def askedWith (lines : List (String × Option ByteArray)) : List String :=
   (lines.foldl (fun (out, opened) (line, file) =>
-    let (answer, opened) := Hosted.step HOSTED opened (Flock.JsonParse.parse line) file
+    let (answer, opened, _) := Hosted.step HOSTED opened (Flock.JsonParse.parse line) file
     (out ++ [answer], opened)) (([] : List String), none)).1
 
 def asked (lines : List String) : List String := askedWith (lines.map (·, none))
@@ -789,6 +789,19 @@ def asked (lines : List String) : List String := askedWith (lines.map (·, none)
     ("{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"time\":3},\"file\":\"f\"}", some ⟨#[1, 2]⟩),
     ("{\"ask\":\"next\",\"now\":3}", none)]
   == ["{\"open\":true}", "{\"held\":1,\"share\":[]}", "{\"bytes\":2,\"move\":\"flip\"}"]
+/-- The echo's prover's answer to the `next` request `line`, and the file it writes before the answer leaves. -/
+def echoNext (line : String) : String × Option (String × List UInt8) :=
+  let (_, opened, _) := Hosted.step HOSTED none (Flock.JsonParse.parse
+    "{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"prover\",\"given\":\"0102\"}")
+  let (answer, _, write) := Hosted.step HOSTED opened (Flock.JsonParse.parse line)
+  (answer, write.map fun (path, bytes) => (path, bytes.toList))
+-- a send's bytes past the bound a request states go to the file it names, which the answer names in place of the hex
+#guard echoNext "{\"ask\":\"next\",\"now\":0,\"write\":\"w\",\"inline\":1}"
+  == ("{\"bytes\":null,\"file\":\"w\",\"kept\":false,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/echo\",\"to\":{\"verifier\":0}}",
+    some ("w", [1, 2]))
+#guard echoNext "{\"ask\":\"next\",\"now\":0,\"write\":\"w\",\"inline\":2}"
+  == ("{\"bytes\":\"0102\",\"kept\":false,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/echo\",\"to\":{\"verifier\":0}}",
+    none)
 /-- The long toy's prover, opened with `check` or not, asked for its move after each of the first `n` messages. -/
 def longAsked (check : Bool) (n : Nat) : List String :=
   asked (s!"\{\"ask\":\"open\",\"spec\":\"example/long\",\"params\":null,\"statement\":6,\"party\":\"prover\",\"check\":{check}}"

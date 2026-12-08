@@ -69,72 +69,6 @@ hash to its key. `parsed` is an argument, so it is computed before the wait, whi
 @[noinline] def awaitArchive (parsed : V Circuit) (check : Option (String × Task Bool)) : IO (Option (V Circuit)) :=
   return if check.all (·.2.get) then some parsed else none
 
-/-- A recursive session's inner statement's registered reads (`Tags.withPlainLeaves`, a plain-leaves statement): with the verifier's own
-registered reads, a circuit that names each port once (`Registered.namesOnce`) and its description read from the
-developer's registration (`Registered.checkDescription`); without, a statement that names registered reads is refused, as
-`Registered.check` refuses one. -/
-def checkDescription (st : Stmt) (registered : Option (Array Registered.Port)) : V Unit :=
-  match registered with
-  | some own => Registered.namesOnce st.c >>= fun _ => Registered.checkDescription st.c st.pub own
-  | none => Registered.check st.c st.pub none false
-
-/-- A statement's identifier (`Flock.HmRow`): the public header's `identifier`, a JSON object Flock does not read, must be the
-verifier's own `--identifier F` (`own`, its RFC 8785 form) in RFC 8785 form: `canon`'s, on the domain where it is RFC 8785
-(`Program.domainError`). The public digest binds the header, so Σ binds the identifier; a header with one and no `F`, or
-`F` and a header with none, refuses. -/
-def checkIdentifier (st : Stmt) (own : Option String) : V Unit :=
-  match st.pub.header.getObjVal? "identifier", own with
-  | .error _, none => pure ()
-  | .error _, some _ => throw "identifier: the verifier holds an identifier (--identifier F), and the public header names none"
-  | .ok j, own => do
-    let .obj _ := j | throw "identifier: the public header's identifier is not a JSON object"
-    if let some e := Program.domainError j "identifier" then
-      throw s!"identifier: the public header's identifier is outside canonical JSON's RFC 8785 domain: {e}"
-    let some own := own | throw "identifier: the public header names an identifier; pass the verifier's own (--identifier F)"
-    if (← canon j) != own then throw "identifier: the public header's identifier is not the verifier's own (--identifier F)"
-
-/-- The statement of `tags` from its inputs; an `hm96-sha512/row/v1` statement needs no compression circuit and, for a sampled
-session, is the sampled proof blocks' statement over the registered population (`Flock.Draw`). -/
-def buildStmt (tags : Tags) (circuitB pubB compB : ByteArray) (coins : Coins) (tables : List (String × ByteArray))
-    (draw : Option Lean.Json := none) (partition : Option Lean.Json := none) (program : Option ByteArray := none)
-    (registered : Option (Array Registered.Port) := none) (publicInputs : Option ByteArray := none)
-    (identifier : Option String := none) : V Stmt :=
-  if publicInputs.isSome && !tags.hiddenOutputs then
-    throw s!"--public-inputs: a {tags.name} statement has no public input ports (only a statement with hidden outputs has them)"
-  else if tags.hm96Rows then do
-    let st ← if tags.hiddenOutputs then Stmt.setupHidden tags circuitB pubB coins tables draw partition program publicInputs
-      else Stmt.setupH tags circuitB pubB coins tables draw partition program
-    if tags.plainLeaves then checkDescription st registered
-    else checkRegistered st (← Registered.withPositions st.c st.pub program registered)
-    checkIdentifier st identifier
-    return st
-  else do
-    if registered.isSome then throw s!"{tags.name}: registered reads are an hm96-sha512 row statement's"
-    Stmt.setup tags (Blake3Row.leaf (← Comp.load Blake3Row.spec compB)) circuitB pubB coins tables
-
-/-- `buildStmt` for a session of `count` tables (`Stmt.setupTables`): the session and each table's statement. `work` is the
-verifier's own `K` and work table, which a work sample's sampling design is held to, `stratified` its own `K` for a stratified sample,
-`closure` its closure map, and `publicInputs` its own recomputation of the public input words. `registered` is the
-verifier's own registered reads, which every table's statement is held to (`Registered.check`), and `identifier` its own
-identifier (`checkIdentifier`). -/
-def buildSession (tags : Tags) (circuitB pubB compB : ByteArray) (coins : Coins) (tables : List (String × ByteArray))
-    (count : Nat) (draw : Option Lean.Json := none) (partition : Option Lean.Json := none) (program : Option ByteArray := none)
-    (work : Option (Nat × Array (String × Nat × Nat)) := none) (stratified : Option Nat := none)
-    (closure : Option (Std.HashMap Nat (Array Nat)) := none) (registered : Option (Array Registered.Port) := none)
-    (publicInputs : Option ByteArray := none) (identifier : Option String := none) : V (SessionSpec × Array Stmt) :=
-  if tags.hm96Rows then do
-    let (spec, sts) ← Stmt.setupTables tags circuitB pubB coins count tables draw partition program work stratified closure
-      publicInputs
-    for st in sts do
-      checkRegistered st (← Registered.withPositions st.c st.pub program registered)
-      checkIdentifier st identifier
-    Registered.checkFull registered draw
-    return (spec, sts)
-  else if count > 1 then throw s!"{tags.name}: one table per session"
-  else do
-    let st ← buildStmt tags circuitB pubB compB coins tables draw partition program registered publicInputs identifier
-    return (st.spec, #[st])
-
 theorem buildStmt_named (tags : Tags) (circuitB pubB compB : ByteArray) (coins : Coins) (tables : List (String × ByteArray))
     (draw partition : Option Lean.Json) (program : Option ByteArray) (registered : Option (Array Registered.Port))
     (publicInputs : Option ByteArray) (identifier : Option String) :
@@ -182,26 +116,6 @@ theorem zk_verify_eq_verifyWith_of_buildSession (tags : Tags) (circuitB pubB com
   Zk.verify_eq_verifyWith_of_returns (buildSession_named tags circuitB pubB compB coins tables count draw partition program
     work stratified closure registered publicInputs identifier) h record proofs
 
-/-- `buildSession` on the circuit `ProvedScope.circuitOf` returns (`parsed`), which `verifyCmd` parses once for the scope
-check and every setup: a statement with hidden outputs sets up on it (`Stmt.setupTablesOf`), any other as `buildSession`
-does (`buildSessionOf_eq`). -/
-def buildSessionOf (parsed : V Circuit) (tags : Tags) (circuitB pubB compB : ByteArray) (coins : Coins)
-    (tables : List (String × ByteArray)) (count : Nat) (draw : Option Lean.Json := none) (partition : Option Lean.Json := none)
-    (program : Option ByteArray := none) (work : Option (Nat × Array (String × Nat × Nat)) := none)
-    (stratified : Option Nat := none) (closure : Option (Std.HashMap Nat (Array Nat)) := none)
-    (registered : Option (Array Registered.Port) := none) (publicInputs : Option ByteArray := none)
-    (identifier : Option String := none) : V (SessionSpec × Array Stmt) :=
-  if tags.hiddenOutputs && tags.hm96Rows then do
-    let (spec, sts) ← Stmt.setupTablesOf parsed tags circuitB pubB coins count tables draw partition program work stratified
-      closure publicInputs
-    for st in sts do
-      checkRegistered st (← Registered.withPositions st.c st.pub program registered)
-      checkIdentifier st identifier
-    Registered.checkFull registered draw
-    return (spec, sts)
-  else buildSession tags circuitB pubB compB coins tables count draw partition program work stratified closure registered
-    publicInputs identifier
-
 /-- **`verifyCmd`'s one parse sets up what `buildSession` sets up**: `buildSessionOf` on `ProvedScope.circuitOf`'s circuit is
 `buildSession`. -/
 theorem buildSessionOf_eq (tags : Tags) (circuitB pubB compB : ByteArray) (coins : Coins)
@@ -218,26 +132,6 @@ theorem buildSessionOf_eq (tags : Tags) (circuitB pubB compB : ByteArray) (coins
     ↓reduceIte]
   unfold buildSession
   simp only [hr, ↓reduceIte, ProvedScope.circuitOf, hh, Stmt.setupTables_eq]
-
-/-- `buildSessionOf`, the verifier's program read by `readDesc` and `readProg` where a statement with hidden outputs sets up
-(`Stmt.setupTablesBy`); any other sets up as `buildSession` does. -/
-def buildSessionBy (readDesc : ByteArray → V TemplateQuery.Desc) (readProg : ByteArray → V Program.Prog)
-    (parsed : V Circuit) (tags : Tags) (circuitB pubB compB : ByteArray) (coins : Coins)
-    (tables : List (String × ByteArray)) (count : Nat) (draw : Option Lean.Json := none) (partition : Option Lean.Json := none)
-    (program : Option ByteArray := none) (work : Option (Nat × Array (String × Nat × Nat)) := none)
-    (stratified : Option Nat := none) (closure : Option (Std.HashMap Nat (Array Nat)) := none)
-    (registered : Option (Array Registered.Port) := none) (publicInputs : Option ByteArray := none)
-    (identifier : Option String := none) : V (SessionSpec × Array Stmt) :=
-  if tags.hiddenOutputs && tags.hm96Rows then do
-    let (spec, sts) ← Stmt.setupTablesBy readDesc readProg parsed tags circuitB pubB coins count tables draw partition
-      program work stratified closure publicInputs
-    for st in sts do
-      checkRegistered st (← Registered.withPositions st.c st.pub program registered)
-      checkIdentifier st identifier
-    Registered.checkFull registered draw
-    return (spec, sts)
-  else buildSession tags circuitB pubB compB coins tables count draw partition program work stratified closure registered
-    publicInputs identifier
 
 /-- **`verifyCmd`'s one reading of its program sets up what `buildSessionOf` sets up**: `buildSessionBy` at the readings a
 `ProgramRead` keeps, of whatever bytes, is `buildSessionOf`. -/
@@ -951,8 +845,8 @@ def verifyCmdBy (readers : ByteArray → ProgramRead.Readers) (circuits : Circui
     IO.eprintln "verify --zk: --plain-tables is the plain path's (without --zk)"; return 2
   if zk && (argOf args "--coins").isSome then
     IO.eprintln "verify --zk: a --zk session's coins are its keyed coin tree, so --coins (a plain session's) does not apply"; return 2
-  if zk && tags.plainLeaves then
-    IO.eprintln s!"verify --zk: refused: {tags.name}, a statement with plain SHA-512 leaves (flock-leaf/sha512-unsalted): --zk's hiding needs hm96-sha512/v1 leaves"
+  if let some why := ProvedScope.plainLeavesWhy tags zk then
+    IO.eprintln s!"verify --zk: {why}"
     return 2
   if let some why := ProvedScope.wideLeafWhy tags zk (args.any (·.startsWith "--rec-")) then
     IO.eprintln s!"verify: {why}"
@@ -1063,34 +957,28 @@ def verifyCmdBy (readers : ByteArray → ProgramRead.Readers) (circuits : Circui
   -- what it is with the program read anew (`ProgramRead.readers_of`, `buildSessionBy_read`, `…checkProgramBy_read`)
   let read := readers (program.getD ByteArray.empty)
   let setupOf := fun (draw : Option Lean.Json) =>
-    match (do
-        Registered.checkProgramBy read.desc program registered.isSome
-        RecSetup.checkInner recInner recCoins recBound
-        RecLinkPart.checkShape recInner recLinks
-        RecBudget.regs recInner registered
-        RecBudget.statements recInner
-        let r ← buildSessionBy read.desc read.prog parsed tags circuitB pubB compB coins tables count draw partition
-          program work stratified closure registered publicInputs (identifier.map Prod.snd)
-        if let some own := registered then r.2.forM fun (st : Stmt) => RegBound.check st.c st.pub program own bound declared
-        r.2.forM fun (st : Stmt) => Registered.checkCoverBy read.prog st.c program partition registered params
-        r.2.forM fun (st : Stmt) => KnownRead.check st.c known
-        RecSetup.checks recInner recCommits stmtTags tables r.2 circuitB partition program registered recPart
-          recBindings recRows
-        RecSetup.oneFull recInner r.2
-        RecBudget.table recInner r.2
-        if zk then r.2.forM Zk.shapeOk
-        r.2.forM (RecCoins.check · registered (RecCoins.Source.atC3 recCoins recInner recCommits)
-          (RecSetup.c3 recInner recCommits))
-        r.2.forM (RecVStar.checkPubRows · registered recCommits (recInner.bind (·.sparse)))
-        if let (some i, some lk) := (recInner, recLink) then RecVStar.checkLinkRounds i lk
-        r.2.forM (RecVStar.checkTopRows · registered recLink)
-        r.2.forM (RecCoins.checkLink · registered (RecCoins.Source.atC3 recCoins recInner recCommits) recLink)
-        r.2.forM (RecLinkPart.check · registered recCoins recLinks)
-        if recInner.isSome then RecVStar.checkLabels draw count r.2
-        pure r) with
-    | .ok (spec, sts) => (if draw.isSome then ProvedScope.sampleDesign zk tags plainTables draw else .ok ()).map fun () =>
-        (spec, sts, (sts[0]?.map (·.partition)).getD Lean.Json.null, registeredOpenings sts registered)
-    | .error e => Except.error s!"setup: {e}"
+    (Refusals.setup read.desc read.prog zk plainTables parsed tags circuitB pubB compB coins tables count draw partition
+        program work stratified closure registered publicInputs (identifier.map Prod.snd) known params bound declared
+        (do
+          RecSetup.checkInner recInner recCoins recBound
+          RecLinkPart.checkShape recInner recLinks
+          RecBudget.regs recInner registered
+          RecBudget.statements recInner)
+        (fun (sts : Array Stmt) => do
+          RecSetup.checks recInner recCommits stmtTags tables sts circuitB partition program registered recPart
+            recBindings recRows
+          RecSetup.oneFull recInner sts
+          RecBudget.table recInner sts)
+        (fun (sts : Array Stmt) => do
+          sts.forM (RecCoins.check · registered (RecCoins.Source.atC3 recCoins recInner recCommits)
+            (RecSetup.c3 recInner recCommits))
+          sts.forM (RecVStar.checkPubRows · registered recCommits (recInner.bind (·.sparse)))
+          if let (some i, some lk) := (recInner, recLink) then RecVStar.checkLinkRounds i lk
+          sts.forM (RecVStar.checkTopRows · registered recLink)
+          sts.forM (RecCoins.checkLink · registered (RecCoins.Source.atC3 recCoins recInner recCommits) recLink)
+          sts.forM (RecLinkPart.check · registered recCoins recLinks)
+          if recInner.isSome then RecVStar.checkLabels draw count sts)).map fun (spec, sts) =>
+      (spec, sts, (sts[0]?.map (·.partition)).getD Lean.Json.null, registeredOpenings sts registered)
   let handed := program.map read.digest  -- `some none`: bytes that are no descriptor
   let header := (publicHeader pubB).bind headerDigest
   let ksParsed := if tags.hiddenOutputs then parsed else HmOut.parse tags circuitB tables
@@ -1146,19 +1034,13 @@ def verifyCmdBy (readers : ByteArray → ProgramRead.Readers) (circuits : Circui
     -- `ProvedScope.served` or a plain session on seed coins (`ProvedScope.servedForm`), then under `agree` upstream's
     -- plain files, which `verify` refuses whatever else holds, then a recursive session's (`RecSetup.notRecursive`)
     let refusals : String × Array Setup → Except String Unit := fun (record, tabs) => do
-      scope
-      ProvedScope.sizesOk zk (tabs.map Setup.m)
-      if draw.isNone then ProvedScope.sampleDesign zk tags plainTables draw
-      RecSetup.fullSample recInner (recPart.isSome || recBindings.isSome || recRows.isSome) draw record
-      RecSetup.innerSampled recCoins
-      RecSetup.denseOnly recInner
-      RecSetup.zkOnly zk (args.any (·.startsWith "--rec-"))
-      ProvedScope.programHeld program
-      ProvedScope.programBound parsed handed
-      RecordText.check record
-      ksFiles
-      if zk && recInner.isNone then KsScope.checkOf ksParsed tags pubB count draw
-      ProvedScope.servedForm stmtTags coins
+      Refusals.after scope zk plainTables tags stmtTags (tabs.map Setup.m) draw
+        (do
+          RecSetup.fullSample recInner (recPart.isSome || recBindings.isSome || recRows.isSome) draw record
+          RecSetup.innerSampled recCoins
+          RecSetup.denseOnly recInner
+          RecSetup.zkOnly zk (args.any (·.startsWith "--rec-")))
+        program parsed ksParsed handed record ksFiles (zk && recInner.isNone) pubB count (some coins)
       if stmtTags.upstreamPlain then throw UPSTREAM_PLAIN
       RecSetup.notRecursive (args.any (·.startsWith "--rec-"))
     if let some k := coinKey then coinKeys := coinKeys.push k

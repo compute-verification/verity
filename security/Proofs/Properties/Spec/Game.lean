@@ -33,7 +33,7 @@ theorem go_succ (parties : List Party) (algorithm : Party → Algorithm) (device
       | .inl r => r
       | .inr r => interaction.go parties algorithm device fuel r := by
   rw [interaction.go.eq_2]
-  generalize hF : List.foldl _ _ _ = f
+  generalize hF : firstMove _ = f
   generalize hW : List.any _ _ = w
   have hF' : pickOf false (parties.map fun p => (p, algorithm p (interaction.holds device run p)
       (interaction.now device run p))) = f := hF
@@ -196,7 +196,9 @@ theorem honest_gameOf (given : (p : Party) → p.Reads W) :
     · have hr := h (coinsAt i r fun _ _ _ => none)
       rw [go_succ, ← key, hs] at hr
       exact hr
-    · refine honest_gameOf given fuel _ ?_ Ev fun rand => ?_
+    · show Game.avg _ = 1
+      refine (congrArg Game.avg (funext fun c => ?_)).trans (Verity.Game.avg_const 1)
+      refine honest_gameOf given fuel _ ?_ Ev fun rand => ?_
       · funext t q
         show (if _ then _ else _) = 0
         split

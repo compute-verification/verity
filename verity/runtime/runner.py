@@ -13,7 +13,8 @@ loads from a static table: core imports no protocol. The run takes the definitio
 - `simulated`: every party in this process on in-memory channels, each frame arriving after its channel's latency in
   virtual time, every clock virtual and every coin seeded; byte-identical transcripts on every rerun;
 - `live`: the parties here in this process, the rest in local processes (`processes`, `process.py`) or elsewhere over
-  TCP; real clocks and the OS's coins, unless `seed` asks for virtual and seeded ones;
+  TCP, meeting at the addresses the configuration gives its parties (`party`'s `address`, `HOST:PORT`; who dials whom
+  is `dials`'); real clocks and the OS's coins, unless `seed` asks for virtual and seeded ones;
 - `mixed`: live, with some counterparts played back from their transcripts (`playback`, `channels.Playback`), which
   stops the run at the first divergence;
 - `replay`: each party here re-run from its own transcript (`replay`), stopping by name at the first entry that differs.
@@ -51,7 +52,7 @@ from verity.runtime.framing import decode, encode, parse, split
 from verity.runtime.handshake import NONCE_BYTES, Handshake, Verify
 
 from . import sources as S
-from .channels import Adversary, MemoryPipe, Pipe, Playback, TcpListen, dial
+from .channels import Adversary, Listened, Listener, MemoryPipe, Pipe, Playback, dial, filenos
 from verity.protocol import SOURCES, Manifest, PlaceResult, ProtocolDef, place, site_of
 from verity.party import Action, Finish, Identity, Key, Party, Received, LogEntry, Send, Timer
 from .transcript import Entry, PartyLog, record
@@ -309,7 +310,7 @@ class Runtime:
         self.ended.add(name)
         for p in pipes:
             p = p.pipe if isinstance(p, Adversary) else p
-            if isinstance(p, TcpListen):
+            if isinstance(p, Listened):
                 p.peer_gone()
 
     def transmit(self, ep: Endpoint, frame: bytes) -> None:
@@ -379,7 +380,7 @@ class Runtime:
         live = {s.owner for s in self.sources} & {n for n, h in self.hosts.items() if h.finished is None}
         clocks = [s for s in self.sources if s.need == "clock" and s.owner in live and s.source.alarm() is not None]
         real = [s for s in clocks if not s.source.virtual]
-        streams = [fd for p in pipes if (fd := p.fileno()) is not None]
+        streams = [fd for p in pipes for fd in filenos(p)]
         kids = {self.children[n][0].stdout.fileno(): n for n in self.children if n not in self.ended} if streams else {}
         if streams or real:
             timeout = None if not real else max(0, min(s.source.alarm() - s.source.now() for s in real)) / 1e9
@@ -509,6 +510,18 @@ def configuration_hash(config: Mapping[str, Any]) -> bytes:
     return bytes.fromhex(h) if isinstance(h, str) else hashlib.sha512(canonical(dict(config))).digest()
 
 
+def dials(entries: Mapping[str, Mapping[str, Any]], a: str, b: str) -> bool:
+    """Whether `a` dials its peer `b`, by the configuration's parties `entries` alone, so the same on both sides: `b`
+    states an address, and `a` states none or comes after `b` in the configuration's party order. A party that
+    doesn't dial a peer listens for it at its own address, once for every such peer."""
+    if "address" not in entries.get(b, {}):
+        return False
+    if "address" not in entries.get(a, {}):
+        return True
+    order = list(entries)
+    return order.index(a) > order.index(b)
+
+
 def protocol_of(config: Mapping[str, Any], protocols: Mapping[str, ProtocolDef]) -> tuple[str, ProtocolDef]:
     ids = [config["protocol"]] if "protocol" in config else list(config.get("protocols", ()))
     if len(ids) != 1:
@@ -557,7 +570,10 @@ def run(config: Mapping[str, Any], parties_here: Sequence[str], mode: str, state
     gives a party's sources by need instead; `playback` plays a counterpart from its transcript; `processes` runs a
     counterpart in a local process (`process.spawn`'s spec less what this run fills in); `adversaries[(sender, receiver)]`
     tampers with what `sender` sends `receiver` (`channels.Adversary`'s arguments); `dial_to[peer]` is where a peer
-    elsewhere listens; `capabilities[party]` its local capabilities; `replay_dir` holds the transcripts a replay reads."""
+    elsewhere listens, which this run dials whatever the configuration says; `capabilities[party]` its local
+    capabilities; `replay_dir` holds the transcripts a replay reads. A peer elsewhere that none of these names is met at
+    the configuration's addresses (`dials`): a dial waits for its peer to listen, and a party listening for several
+    peers is refused ``unnamed-peers`` without authentication, which names each connection's peer."""
     if mode not in MODES:
         raise ValueError(f"a mode is one of {MODES}, not {mode!r}")
     pid, protocol = protocol_of(config, protocols)
@@ -595,6 +611,9 @@ def run(config: Mapping[str, Any], parties_here: Sequence[str], mode: str, state
     rt = Runtime(time)
     pipes: dict[str, dict[str, Pipe]] = {p: {} for p in here}
     child_dial: dict[str, dict[str, str]] = {}
+    bound = m.registry.max_body + (1 << 17)
+    listening: dict[str, list[str]] = {}
+    dialing: list[tuple[str, str]] = []
     for a in here:
         for b in m.peers(a):
             if b in here:
@@ -607,15 +626,28 @@ def run(config: Mapping[str, Any], parties_here: Sequence[str], mode: str, state
             elif b in playback:
                 pipes[a][b] = Playback(playback[b], a)
             elif b in processes:
-                listen = TcpListen("127.0.0.1:0", max_body=m.registry.max_body + (1 << 17))
-                pipes[a][b] = listen
-                child_dial.setdefault(b, {})[a] = listen.address
+                listener = Listener("127.0.0.1:0", [b], max_body=bound)
+                pipes[a][b] = listener.ends[b]
+                child_dial.setdefault(b, {})[a] = listener.address
             elif dial_to and b in dial_to:
-                pipes[a][b] = dial(dial_to[b], max_body=m.registry.max_body + (1 << 17))
-            elif "listen" in entries.get(a, {}):
-                pipes[a][b] = TcpListen(entries[a]["listen"], max_body=m.registry.max_body + (1 << 17))
+                pipes[a][b] = dial(dial_to[b], max_body=bound)
+            elif dials(entries, a, b):
+                dialing.append((a, b))
+            elif "address" in entries.get(a, {}):
+                listening.setdefault(a, []).append(b)
             else:
-                raise Refused("no-address", f"{a} runs here and its peer {b} elsewhere, and neither says where to meet")
+                raise Refused("no-address", f"{a} runs here and its peer {b} elsewhere, and the configuration gives "
+                                            "neither an address")
+    for a, peers in listening.items():
+        if len(peers) > 1 and not authenticate:
+            raise Refused("unnamed-peers", f"{a} listens at {entries[a]['address']} for {', '.join(peers)}, and without "
+                                           "authentication a connection has no hello saying which of them it is: run "
+                                           "with authentication (keys and verify)")
+        listener = Listener(entries[a]["address"], peers, max_body=bound)
+        for b in peers:
+            pipes[a][b] = listener.ends[b]
+    for a, b in dialing:
+        pipes[a][b] = dial(entries[b]["address"], max_body=bound, wait=True)
     for (snd, rcv), spec in (adversaries or {}).items():
         if snd in pipes and rcv in pipes[snd]:
             pipes[snd][rcv] = Adversary(pipes[snd][rcv], **spec)
@@ -691,4 +723,4 @@ def run(config: Mapping[str, Any], parties_here: Sequence[str], mode: str, state
 
 
 __all__ = ["ARRIVED", "FAILED", "MODES", "RUNTIME", "Diverged", "Endpoint", "Host", "RunResult", "Runtime",
-           "configuration_hash", "protocol_of", "replay", "run"]
+           "configuration_hash", "dials", "protocol_of", "replay", "run"]

@@ -42,27 +42,52 @@ def statement (x : Statement) (left : Array Sampled) : FlockRun.Statement :=
   | some last => { x.flock with sample := some (sampleOf x.population last.units) }
   | none => x.flock
 
-/-- SPOT's statement of the files `files` for a level of `k` units: the population is the setup's at no sample, and
-the shape is the setup's at the first `k` units, as at every subset of `k`. -/
-def statementOf (pp : FlockRun.Params) (files : Array (String × ByteArray)) (k : Nat) : V Statement := do
-  let population := (← FlockRun.setupAt pp files none).2.n
+/-- SPOT's statement of the files `files` for a level of `k` units under the setup `setup`: the population is the
+setup's at no sample, and the shape is the setup's at the first `k` units, as at every subset of `k`. -/
+def statementBy (setup : FlockRun.SetupOf) (pp : FlockRun.Params) (files : Array (String × ByteArray)) (k : Nat) :
+    V Statement := do
+  let population := (← FlockRun.setupBy setup pp files none).2.n
   if k == 0 || k > population then throw s!"a level of {k} units of a population of {population}"
-  let x ← FlockRun.statementOf pp files (some (sampleOf population (Array.range k)))
+  let x ← FlockRun.statementBy setup pp files (some (sampleOf population (Array.range k)))
   pure ⟨{ x with sample := none }, population⟩
 
-def spec : Core.Spec := Spot.RunSpec.spec FlockRun.spec statement (fun (_ : Unit) _ => ())
+def statementOf : FlockRun.Params → Array (String × ByteArray) → Nat → V Statement := statementBy FlockRun.zkSetup
+
+/-- The population SPOT's levels must sample among (`Spot.RunSpec.POPULATION`): the statement's. -/
+def population (x : Statement) : Option Nat := some x.population
+
+/-- What SPOT's level commits to (`Spot.RunSpec.COMMITMENT`): the SHA-512 of the statement's public file, the registered
+population's instances, before any coin. -/
+def commitment (x : Statement) : Option ByteArray :=
+  (x.flock.files.find? (·.name == "public")).map (·.sha512)
+
+def spec : Core.Spec := Spot.RunSpec.spec FlockRun.spec statement (fun (_ : Unit) _ => ()) population commitment
 
 def hosted : Core.Hosted :=
-  Spot.RunSpec.hosted FlockRun.hosted statement (fun (_ : Unit) _ => ()) decodeStatement (fun _ => pure ())
+  Spot.RunSpec.hosted FlockRun.hosted statement (fun (_ : Unit) _ => ()) decodeStatement (fun _ => pure ()) population
+    commitment
+
+/-- SPOT over Flock's run with every coin the verifier's device's: the level's (`Spot.RunSpec.Coins.device`) and the
+coin tree's (`FlockRun.deviceSpec`). -/
+def deviceSpec : Core.Spec :=
+  Spot.RunSpec.specBy .device FlockRun.deviceSpec statement (fun (_ : Unit) _ => ()) population commitment
+
+def deviceHosted : Core.Hosted :=
+  Spot.RunSpec.hostedBy .device FlockRun.deviceHosted statement (fun (_ : Unit) _ => ()) decodeStatement
+    (fun _ => pure ()) population commitment
 
 #guard spec.id == s!"spot({FlockRun.ID})" && spec.parties == [.prover, .verifier]
 #guard (sampleOf 32 #[3, 9]).compress == "{\"k\":2,\"law\":\"subset\",\"population\":32,\"units\":[3,9]}"
 #guard (statement ⟨default, 32⟩ #[⟨.empty, #[1, 4]⟩]).sample.map (·.compress) == some (sampleOf 32 #[1, 4]).compress
 #guard (statement ⟨default, 32⟩ #[]).sample.isNone
+#guard deviceSpec.id == s!"spot/device({FlockRun.ID_DEVICE})" && deviceSpec.parties == [.prover, .verifier]
 private def FOUR : FlockRun.Statement :=
   { (default : FlockRun.Statement) with files := #["circuit", "public", "partition", "program"].map (⟨·, 0, .empty⟩) }
 
+#guard Spot.RunSpec.levelsReason [⟨64, 3, .subset 1⟩] (population ⟨FOUR, 2⟩) == some Spot.RunSpec.POPULATION
 #guard (decodeStatement (Statement.toJson ⟨FOUR, 2⟩)).isOk
+#guard (commitment ⟨FOUR, 2⟩).map (·.size) == some 0
+#guard Spot.RunSpec.commitmentReason (commitment ⟨FOUR, 2⟩) #[⟨⟨#[7]⟩, #[0]⟩] == some Spot.RunSpec.COMMITMENT
 #guard (decodeStatement (Statement.toJson ⟨{ FOUR with sample := some (sampleOf 2 #[0]) }, 2⟩)).isOk == false
 
 end VStar.SpotFlockRun
