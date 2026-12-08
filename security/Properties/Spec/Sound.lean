@@ -15,6 +15,8 @@ form `Verity.Sound`, at the game against the prover's strategy (`Spec.play`).
   the two, each once, and that is sound for `G` makes the list sound for `G` of that entry's run inside the list's run (`Spec.resultOf` of `Log.inside`), at the
   same error. The entry's run is read up to the verifier's bit of it: after that bit the prover can still send
   messages labelled inside it.
+* `ListSoundWith`: `ListSoundFor` where entries may have attesters, entry `k`'s parties the verifier, the prover and
+  any attesters, none twice.
 -/
 
 @[expose] public section
@@ -86,5 +88,17 @@ def ListSoundFor : Prop :=
         Specs.All (fun S' pp' x' j' => j' ≠ k → ∀ i, Uses S' pp' x' i → ¬ Uses S ppS xS i) specs pp x 0 →
         ∀ device fuel, (Spec.list specs).SoundFor pp x device fuel (fun run => G (resultOf (run.log.inside k))) δ)
         specs pp x 0
+
+/-- **A list is sound for what an entry is sound for, where entries have attesters.** `ListSoundFor` without its
+hypothesis on the other entries' parties: entry `k`'s parties have no duplicate and hold the verifier and the prover,
+with any attesters, in any order, and every other entry may have any parties. -/
+def ListSoundWith : Prop :=
+  ∀ (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat) (G : Run → Prop)
+    (δ : ℝ≥0∞),
+    Specs.All (fun S ppS xS j => j = k → S.parties.Nodup → .verifier ∈ S.parties → .prover ∈ S.parties →
+      (∀ device fuel, S.SoundFor ppS xS device fuel (fun run => G (resultOf run.log)) δ) →
+      Specs.All (fun S' pp' x' j' => j' ≠ k → ∀ i, Uses S' pp' x' i → ¬ Uses S ppS xS i) specs pp x 0 →
+      ∀ device fuel, (Spec.list specs).SoundFor pp x device fuel (fun run => G (resultOf (run.log.inside k))) δ)
+      specs pp x 0
 
 end Core.Spec
