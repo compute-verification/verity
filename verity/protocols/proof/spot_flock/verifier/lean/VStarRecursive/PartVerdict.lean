@@ -38,12 +38,39 @@ structure PartOwn where
   program : ByteArray
   registered : Option Json
 
+def exactly (j : Json) (ks : Array String) (what : String) : V Unit :=
+  if keys? j != some (sortStrings ks) then throw s!"the keys of {what} are not {", ".intercalate (sortStrings ks).toList}"
+  else pure ()
+
+def digest? (s : String) : Bool := s.length == 128 && isHex s
+
+def digestOf (j : Json) (what : String) : V String := do
+  let .str d := j | throw s!"{what} is not a SHA-512 digest (128 lowercase hex)"
+  if !digest? d then throw s!"{what} is not a SHA-512 digest (128 lowercase hex)"
+  pure d
+
+def objOrNull (j : Json) (what : String) : V (Option Json) :=
+  match j with
+  | .null => pure none
+  | o@(.obj _) => pure (some o)
+  | _ => throw s!"{what} is not an object or null"
+
+/-- A part as the verifier's own inputs name it: exactly `{"bindings", "circuit", "partition", "program",
+"registered"}`. -/
+def partOwnOf (j : Json) : V PartOwn := do
+  exactly j #["bindings", "circuit", "partition", "program", "registered"] "a part"
+  let circuit ← digestOf (getD j "circuit") "a part's circuit"
+  let (bindings@(.obj _), partition@(.obj _), programJ@(.obj _)) := (getD j "bindings", getD j "partition", getD j "program")
+    | throw "a part's bindings, partition and program are not objects"
+  pure { bindings, circuit, partition, programJ, program := (← Flock.canon programJ).toUTF8,
+         registered := ← objOrNull (getD j "registered") "a part's registered" }
+
 /-- The verifier's own inputs: the inner statement's circuit, public file, sample and registration digests, its program
 and partition, and the parts. -/
 structure Own where
   circuit : String
   pub : String
-  draw : String
+  sample : String
   docket : Option String
   programJ : Json
   program : ByteArray
@@ -169,7 +196,7 @@ def innerHeld (o : Own) (pr : Proofs) (bs : Core.Blobs) : V InnerHeld := do
   fits recordB "rec inner session: the record"
   let some record := String.fromUTF8? recordB
     | throw "rec inner session: the record is not UTF-8"
-  let sampleB ← bs.get o.draw "the inner statement's draw"
+  let sampleB ← bs.get o.sample "the inner statement's draw"
   (innerOk o circuitB pubB sampleB).mapError (s!"rec inner statement: Flock's plain verifier refuses it: " ++ ·)
   let src : Flock.RecCoins.Source := .files
     { circuit := circuitB, pub := pubB, partition := o.partition, record,

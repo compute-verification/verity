@@ -6,11 +6,13 @@ public import VStarRecursive.SampledRun
 public import VStarRecursive.FlockPlainInner
 public import VStarRecursive.InnerFold
 public import VStarRecursive.PartVerdict
+public import VStarRecursive.RecOuter
 
 /-! `flock-run`: after `spec`, Flock's run as a spec (`VStar.FlockRun.spec`), SPOT over it (`VStar.SpotFlockRun.spec`), the
 two with the verifier's device's coin tree (`deviceSpec`),
 Flock's plain run (`VStar.FlockPlainRun.spec`) and on the device's coin tree (`deviceSpec`), SPOT over it (`VStar.SpotFlockPlainRun.spec`) and each of the two under
-recursion (`recSpec`: the plain run's with `main`'s row commitment, SPOT's with the toys), and SPOT's run whose last round is SPOT's check (`VStar.Recursive.SampledRun.spec`),
+recursion (`recSpec`: the plain run's with `main`'s row commitment, SPOT's with the toys), the plain run on the device's
+coin tree under recursion with the outer spec that proves V*'s parts (`VStar.RecOuter.recSpec`), and SPOT's run whose last round is SPOT's check (`VStar.Recursive.SampledRun.spec`),
 as the runtime asks for them (`Core.Hosted.main`: `ids`, `serve`).
 `statement TAGS CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...]` prints Flock's run's statement of those files under the tags
 `TAGS` at the sample of every unit (`fullStatement`), which `verify`'s refusals require (`ProvedScope.sampleDesign`), a
@@ -97,7 +99,7 @@ def main (args : List String) : IO UInt32 := do
   | "spec" :: rest =>
     Core.Hosted.main [FlockRun.hosted, SpotFlockRun.hosted, FlockRun.deviceHosted, SpotFlockRun.deviceHosted,
       FlockPlainRun.hosted, FlockPlainRun.hostedRec, FlockPlainRun.deviceHosted, SpotFlockPlainRun.hosted, SpotFlockPlainRun.hostedRec,
-      VStar.Recursive.SampledRun.hosted] rest
+      VStar.Recursive.SampledRun.hosted, VStar.RecOuter.hostedRec] rest
   | "statement" :: tags :: paths =>
     printed ((fullStatement FlockRun.zkSetup ⟨tags, 1⟩ (← readFiles paths)).map (·.toJson))
   | "plain-statement" :: tags :: paths =>

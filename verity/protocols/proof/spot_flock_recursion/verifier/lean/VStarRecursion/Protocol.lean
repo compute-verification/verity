@@ -82,35 +82,10 @@ structure Evidence where
   base : OneStage.Evidence
   proofs : Proofs
 
-private def exactly (j : Json) (ks : Array String) (what : String) : V Unit :=
-  if keys? j != some (sortStrings ks) then throw s!"the keys of {what} are not {", ".intercalate (sortStrings ks).toList}"
-  else pure ()
-
-private def digest? (s : String) : Bool := s.length == 128 && isHex s
-
-private def digestOf (j : Json) (what : String) : V String := do
-  let .str d := j | throw s!"{what} is not a SHA-512 digest (128 lowercase hex)"
-  if !digest? d then throw s!"{what} is not a SHA-512 digest (128 lowercase hex)"
-  pure d
-
-private def objOrNull (j : Json) (what : String) : V (Option Json) :=
-  match j with
-  | .null => pure none
-  | o@(.obj _) => pure (some o)
-  | _ => throw s!"{what} is not an object or null"
-
 private def without (j : Json) (k : String) : List (String × Json) :=
   match j with
   | .obj kvs => (kvs.toArray.filter (·.1 != k)).toList
   | _ => []
-
-private def partOwnOf (j : Json) : V PartOwn := do
-  exactly j #["bindings", "circuit", "partition", "program", "registered"] "a part"
-  let circuit ← digestOf (getD j "circuit") "a part's circuit"
-  let (bindings@(.obj _), partition@(.obj _), programJ@(.obj _)) := (getD j "bindings", getD j "partition", getD j "program")
-    | throw "a part's bindings, partition and program are not objects"
-  pure { bindings, circuit, partition, programJ, program := (← Flock.canon programJ).toUTF8,
-         registered := ← objOrNull (getD j "registered") "a part's registered" }
 
 /-- The params' `recursive`, with v1's program and partition the inner statement's. -/
 def ownOf (rec_ programJ : Json) (partition : Option Json) : V Own := do
@@ -124,7 +99,7 @@ def ownOf (rec_ programJ : Json) (partition : Option Json) : V Own := do
   let some partition := partition
     | throw "partition is null: the inner statement is set up against the verifier's own partition object"
   let .arr ps := getD rec_ "parts" | throw "recursive: parts is not a list"
-  pure { circuit, pub, draw, docket, programJ, program := (← Flock.canon programJ).toUTF8, partition,
+  pure { circuit, pub, sample := draw, docket, programJ, program := (← Flock.canon programJ).toUTF8, partition,
          parts := ← ps.mapM partOwnOf }
 
 def paramsOfJson (j : Json) : V Params := do
@@ -214,7 +189,7 @@ part's (`partsSize`). -/
 def statementSize (h : InnerHeld) (o : Own) (pr : Proofs) (bs : Core.Blobs) : V Nat := do
   let circuitB ← bs.get o.circuit "the inner circuit"
   let pubB ← bs.get o.pub "the inner public file"
-  let sampleB ← bs.get o.draw "the inner statement's draw"
+  let sampleB ← bs.get o.sample "the inner statement's draw"
   let regB ← o.docket.mapM fun d => bs.get d "rec inner registration"
   let partitionB ← canonBytes o.partition
   let shapeB ← canonBytes h.shape.toJson

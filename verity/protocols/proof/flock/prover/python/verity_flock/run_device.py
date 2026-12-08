@@ -135,6 +135,10 @@ class PlainDevice(Device):
 INNER_FILES = ("circuit.txt", "pub.bin", "partition.json", "program.json")
 #: a V* part's files in Flock's run's order
 PART_FILES = ("circuit.txt", "pub.bin", "partition.json", "program.json")
+#: the statement a V* part's run proves (`Recursive.STATEMENT`)
+PART_TAGS = "verity/flock-circuit"
+#: the outer spec's programs (`VStar.RecOuter`)
+STAGE, INNER_FILE, ROWS, PART, REGISTERED = "rec-stage", "rec-inner-file", "rec-rows", "rec-part", "rec-registered"
 
 
 class OuterDevice(PlainDevice):
@@ -196,6 +200,31 @@ class OuterDevice(PlainDevice):
         if self._part is not None:
             self._part.close()
         return super().close()
+
+    def outer_programs(self) -> dict:
+        """The outer spec's programs (`VStar.RecOuter`): `STAGE` of the openings it is handed (each message and salt
+        `u32le`-framed), the inner statement's bytes, the shared rows, and part `j`'s statement (`be64 j`), Flock's
+        run's of its staged files (`flock-run statement`), and its registered reads (nothing for a part with none)."""
+        return {STAGE: self._stage, INNER_FILE: lambda handed: Device.file(self, handed),
+                ROWS: lambda _: (self.work / "rows.json").read_bytes(), PART: self._statement,
+                REGISTERED: self._registered}
+
+    def _stage(self, handed: bytes) -> bytes:
+        parts, at = [], 0
+        while at < len(handed):
+            (n,) = struct.unpack_from("<I", handed, at)
+            parts.append(handed[at + 4:at + 4 + n])
+            at += 4 + n
+        self.stage(list(zip(parts[::2], parts[1::2], strict=True)))
+        return b""
+
+    def _registered(self, handed: bytes) -> bytes:
+        f = self.parts[_u64(handed)][1] / "registered.json"
+        return f.read_bytes() if f.is_file() else b""
+
+    def _statement(self, handed: bytes) -> bytes:
+        _, d = self.parts[_u64(handed)]
+        return self._lean("statement", PART_TAGS, *(d / f for f in PART_FILES)).strip().encode()
 
     def stage(self, openings: list[tuple[bytes, bytes]]) -> list[tuple[str, Path]]:
         """V*'s parts over the inner run, from `openings`, the openings of the run's commitments in its order (the files'
