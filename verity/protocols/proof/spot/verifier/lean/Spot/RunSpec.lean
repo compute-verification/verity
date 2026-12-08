@@ -200,9 +200,9 @@ private def levelText (l : Level) : Json :=
   Json.mkObj [("commitment", Lean.toJson l.commitment), ("population", Lean.toJson l.population),
     ("design", l.design.toJson)]
 
-#guard match levelOf (levelText ⟨64, 4, .bernoulli 1 2⟩) with
-  | .error e => e == Draw.BERNOULLI
-  | .ok _ => false
+#guard match levelOf (levelText ⟨64, 4, .bernoulli 1 2⟩), OneStage.coveredDesign (.bernoulli 1 2) with
+  | .error e, .error refused => e == refused
+  | _, _ => false
 #guard (levelOf (levelText ⟨64, 4, .subset 1⟩)).isOk
 
 end Spot.RunSpec
