@@ -69,6 +69,17 @@ def _need(ok: bool, said: object) -> None:
         raise RuntimeError(said)
 
 
+def recorded(record: dict):
+    """The auditor's device's function `coins-record` (`VStar.Recursive.SampledRun.COINS`) over the challenger's record
+    `record` of one sample's coins, as the audit's evidence carries it (`challenger_session.evidence`): of ``{after}``,
+    that record in canonical JSON where its coins were released after ``after``; refused otherwise."""
+    def answer(asked: bytes) -> bytes:
+        after = json.loads(asked)["after"]
+        _need(record["segment"]["after"] == after, f"the challenger released no coins after {after[:16]}…")
+        return json.dumps(record, sort_keys=True, separators=(",", ":")).encode()
+    return answer
+
+
 def _case(d: Path) -> tuple[dict, dict, bytes]:
     """A case directory of `served_cases`: the case, its Lean answer, and the prover's input in its check's spec."""
     case, answer = json.loads((d / "case.json").read_text()), json.loads((d / "answer.json").read_text())
@@ -110,6 +121,12 @@ def phase(tmp: Path) -> tuple:
     return device, coins, policy, sampled
 
 
+def verifier_programs(phase: tuple) -> dict:
+    """The auditor's device's functions in a list's run on `phase`, by id: SPOT's run's coins (`recorded`)."""
+    sampled = phase[3][0]
+    return {SC.SAMPLED: {"coins-record": recorded(json.loads(bytes.fromhex(sampled["evidence"]))["coins"])}}
+
+
 def remote(phase: tuple) -> tuple[list, dict, dict, list[bytes], dict]:
     """Remote's three entries on `phase` -> each one's parameters; what each one's check publishes, by id; the values
     the entries name alike; each one's input; and the prover's programs, by id."""
@@ -127,11 +144,11 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     opens with the statement it says as the run's first message (`loop.stated`): what each entry's check publishes, by
     id, and the values the entries name alike. Onsite's adds communication's entry, network attestation's run over
     `period_case`'s smallest accepted monitoring period, and space's, bandwidth's and the wipe's on the memory list's
-    committed store."""
+    committed store. The auditor's device answers SPOT's run's coins (`verifier_programs`)."""
     params, outputs, values, given, programs = remote(phase)
     if id == REMOTE:
         said = loop.stated({"outputs": outputs, "values": values}, loop.frame(given))
-        return params, {"prover": {"given": said, "programs": programs}}
+        return params, {"prover": {"given": said, "programs": programs}, "verifier": {"programs": verifier_programs(phase)}}
     # the memory entries' and the network period's helpers import their neighbours by name
     sys.path[:0] = [str(LISTS), str(PERIOD)]
     ML = _module("test_memory_list", LISTS / "test_memory_list.py")
@@ -149,7 +166,7 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
                         "values": {**values, "store": store}},
                        loop.frame([b"", policy_given, b"", b"", b"", sampled_given, b""]))
     return ([period["params"], policy, space, work, bandwidth, sampled, wiped],
-            {"prover": {"given": said, "programs": prover},
+            {"prover": {"given": said, "programs": prover}, "verifier": {"programs": verifier_programs(phase)},
              NETWORK: {"programs": {PC.ID: NR.attester_programs(evidence)}}, MEMORY: {"programs": memory_attester}})
 
 
