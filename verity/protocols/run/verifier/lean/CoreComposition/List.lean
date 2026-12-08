@@ -183,8 +183,9 @@ def statements (x : Statement) : (es : List Entry) → Specs.Statement (Hosteds.
   | [] => ()
   | e :: rest => (x.stated e.hosted.spec.id, statements x rest)
 
-/-- The most bytes a list's statement may be. -/
-def STATEMENT : Nat := 1 <<< 20
+/-- The most bytes a list's statement may be: a message's most on the runtime, since what serving made, the registered
+Program among it, is in it. -/
+def STATEMENT : Nat := 1 <<< 28
 
 /-- **A list of entries, as a spec with its texts**, under `id`: the prover says the list's statement
 (`Core.Spec.stated`), and then there is one run of each entry's spec, on the statement the list's statement gives it,
