@@ -7,7 +7,6 @@ suite, and the composition difftest's list never accepts; only here do a list's 
 one list among its parties."""
 from __future__ import annotations
 
-import dataclasses
 import importlib.util
 import json
 import shutil
@@ -80,8 +79,7 @@ def test_spots_run_accepts_one_honest_run(phase):
     answers the challenger's record of the coins released after the registration record, and the last round, SPOT's
     check, accepts."""
     sampled, answer, given = phase[3]
-    spec = dataclasses.replace(loop.Hosted.of((str(D.build(FLOCK_RUN, "flock-run")), "spec"), L.SC.SAMPLED),
-                               max_body=L.MAX_BODY)
+    spec = loop.Hosted.of((str(D.build(FLOCK_RUN, "flock-run")), "spec"), L.SC.SAMPLED)
     config = {"protocol": spec.id, "params": {"params": sampled["params"], "statement": loop.outputs(answer)},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"spot's run",
