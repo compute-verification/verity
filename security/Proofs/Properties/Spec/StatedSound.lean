@@ -1269,6 +1269,122 @@ theorem Pre.next {st : State} {R : Run} (h : Pre st) (hp : PushOrWait st.run R) 
 
 variable {id : String}
 
+section Prefix
+
+variable (st₀ : State) (t₀ : Nat)
+
+/-- The list game's state after `j` steps of the replay. -/
+def preState : Nat → State
+  | 0 => {}
+  | j + 1 => nextOf device (preState j) (preTurn st₀ t₀ j)
+      { (preState j).run with log := (preState j).run.log.push (preEntry st₀.run.log t₀ j) } ByteArray.empty
+
+theorem replay_succ (L : Log) (c t : Nat) : replay L (c + 1) t = (replay L c t).push (preEntry L t c) := by
+  simp [replay, List.range_succ]
+
+theorem preState_facts : ∀ j, (preState device st₀ t₀ j).run.log = replay st₀.run.log j t₀ ∧
+    (preState device st₀ t₀ j).run.waits = 0 ∧ (preState device st₀ t₀ j).run.kept = [] ∧
+    (preState device st₀ t₀ j).run.bit = false ∧
+    (∀ t, (preState device st₀ t₀ j).arrival t = if t < j then st₀.arrival t else fun _ => 0) ∧
+    ∀ s ∈ (preState device st₀ t₀ j).seen, s.messages + s.waits < j
+  | 0 => by
+    refine ⟨by simp [preState, replay], rfl, rfl, rfl, fun t => ?_, by simp [preState]⟩
+    simp only [Nat.not_lt_zero, ite_false]
+    rfl
+  | j + 1 => by
+    obtain ⟨hl, hw, hk, hb, ha, hs⟩ := preState_facts j
+    have hc : (preState device st₀ t₀ j).run.log.size + (preState device st₀ t₀ j).run.waits = j := by
+      simp [hl, hw, size_replay]
+    refine ⟨by simp only [preState, nextOf]; rw [hl, replay_succ], hw, hk, hb, fun t => ?_, ?_⟩
+    · funext q
+      simp only [preState, nextOf, hc, ha]
+      by_cases h1 : t = j
+      · subst h1
+        simp [preTurn]
+      · by_cases h2 : t < j
+        · simp [h1, h2, show t < j + 1 by omega]
+        · simp [h1, h2, show ¬ t < j + 1 by omega]
+    · intro s hs'
+      simp only [preState, nextOf, List.mem_cons] at hs'
+      rcases hs' with rfl | hs'
+      · simp only [seenAt]
+        omega
+      · exact Nat.lt_succ_of_lt (hs s hs')
+
+theorem preState_count (j : Nat) :
+    (preState device st₀ t₀ j).run.log.size + (preState device st₀ t₀ j).run.waits = j := by
+  obtain ⟨hl, hw, -⟩ := preState_facts device st₀ t₀ j
+  simp [hl, hw, size_replay]
+
+theorem preEntry_eta (L : Log) (t j : Nat) :
+    (⟨(preEntry L t j).run, (preEntry L t j).place, .prover, (preEntry L t j).receivers, (preEntry L t j).bytes, j⟩ :
+      Entry) = preEntry L t j := by
+  unfold preEntry
+  split <;> rfl
+
+theorem flip_zero_bytes {n : Nat} (hn : n = 0) (c : Flip n) : c.bytes = ByteArray.empty := by
+  subst hn
+  unfold Flip.bytes
+  rw [Array.ofFn_zero]
+  rfl
+
+variable (P : Prover) (x₀ : S.Statement)
+
+theorem listProver_pre {j : Nat} (hj : j < count₀ st₀) :
+    (listProver device P st₀ t₀).turn device (preState device st₀ t₀ j) = preTurn st₀ t₀ j := by
+  unfold Prover.turn listProver
+  show (if (seenAt device (preState device st₀ t₀ j)).messages + (seenAt device (preState device st₀ t₀ j)).waits <
+    count₀ st₀ then _ else _) = _
+  have hc := preState_count device st₀ t₀ j
+  split
+  · show preTurn st₀ t₀ ((preState device st₀ t₀ j).run.log.size + (preState device st₀ t₀ j).run.waits) = _
+    rw [hc]
+  · rename_i h
+    exact absurd (by simp only [seenAt]; omega) h
+
+/-- **A step of the replay is fixed**: whatever the list's verifier flips, the list prover's message is the step's. -/
+theorem pre_step {j : Nat} (hj : j < count₀ st₀) (Ev : Run → Prop) (f : Nat) :
+    Game.prob Ev (gameOf [.verifier, .prover] (algL pp x₀) device (f + 1) (preState device st₀ t₀ j))
+        (playOf [.verifier, .prover] (algL pp x₀) device (listProver device P st₀ t₀) (f + 1) (preState device st₀ t₀ j)) =
+      Game.prob Ev (gameOf [.verifier, .prover] (algL pp x₀) device f (preState device st₀ t₀ (j + 1)))
+        (playOf [.verifier, .prover] (algL pp x₀) device (listProver device P st₀ t₀) f (preState device st₀ t₀ (j + 1))) := by
+  rw [prob_step, listProver_pre device st₀ t₀ P hj, flipsAvg_sizes]
+  have hc := preState_count device st₀ t₀ j
+  have hstep : ∀ r : Party → Nat → Option ByteArray,
+      step (sendAt device (preState device st₀ t₀ j) (preTurn st₀ t₀ j)) (preTurn st₀ t₀ j).first
+        ([Party.verifier, .prover].map fun p => (p, moveAt (algL pp x₀) device (preState device st₀ t₀ j)
+          (preTurn st₀ t₀ j) (r p) p)) (preState device st₀ t₀ j).run =
+      .inr { (preState device st₀ t₀ j).run with
+        log := (preState device st₀ t₀ j).run.log.push (preEntry st₀.run.log t₀ j) } := by
+    intro r
+    unfold step
+    simp only [List.map_cons, List.map_nil]
+    rw [pickOf_two, pick2_first (by rfl)]
+    simp only [moveAt, preTurn, preMove, sendAt]
+    show Sum.inr _ = _
+    rw [hc, preEntry_eta]
+    rfl
+  simp only [hstep, afterVal]
+  rw [sizesAvg_const]
+  calc _ = Game.avg (fun _ : Flip (preTurn st₀ t₀ j).flip =>
+        Game.prob Ev (gameOf [.verifier, .prover] (algL pp x₀) device f (preState device st₀ t₀ (j + 1)))
+          (playOf [.verifier, .prover] (algL pp x₀) device (listProver device P st₀ t₀) f
+            (preState device st₀ t₀ (j + 1)))) :=
+        congrArg Game.avg (funext fun c => by rw [flip_zero_bytes (n := (preTurn st₀ t₀ j).flip) rfl c]; rfl)
+    _ = _ := Game.avg_const _
+
+theorem pre_iter (Ev : Run → Prop) : ∀ j, j ≤ count₀ st₀ → ∀ f,
+    Game.prob Ev (gameOf [.verifier, .prover] (algL pp x₀) device (j + f) {})
+        (playOf [.verifier, .prover] (algL pp x₀) device (listProver device P st₀ t₀) (j + f) {}) =
+      Game.prob Ev (gameOf [.verifier, .prover] (algL pp x₀) device f (preState device st₀ t₀ j))
+        (playOf [.verifier, .prover] (algL pp x₀) device (listProver device P st₀ t₀) f (preState device st₀ t₀ j))
+  | 0, _, f => by rw [Nat.zero_add]; rfl
+  | j + 1, hj, f => by
+    rw [show j + 1 + f = j + (f + 1) by omega, pre_iter Ev j (by omega) (f + 1),
+      pre_step pp device st₀ t₀ P x₀ (by omega) Ev f]
+
+end Prefix
+
 theorem said0_cases (d : Device) (L : Log) :
     ((said0 S most pp).step .verifier d id (statedParties S) () L #[] = .move (.wait none [.prover])) ∨
     (∃ r pl why, (said0 S most pp).step .verifier d id (statedParties S) () L #[] = .move (.abort r pl why)) ∨
