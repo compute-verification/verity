@@ -2,7 +2,7 @@ module
 
 public import Proofs.Properties.Spec.ListWithOne
 public import Proofs.Properties.Spec.ListPerm
-public import Proofs.Properties.Spec.Loop
+public import Proofs.Properties.Spec.ListInv
 
 /-!
 # A list's soundness from an entry's where entries have attesters: the coins of a step
@@ -989,5 +989,116 @@ simulation holds from the start. -/
 theorem listSoundWith_of_invariant (hI : InvariantWith) : ListSoundWith := listSoundWith_of hI rejects_without
 
 end Reject
+
+section InvW
+
+open Properties.Spec.Loop
+
+variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+  {device : Party → Nat → Device} {P : Prover} (S : Spec) (ppS : S.Params) (xS : S.Statement)
+
+/-- **The invariant of the simulation**: the list's run has bit 0, every entry of either run is before its count, and
+every message entry `k`'s verifier holds that it sends to no one in the run itself is before `reach`. -/
+def InvW (device : Party → Nat → Device) (σL σS : State) : Prop :=
+  σL.run.bit = false ∧ (∀ e ∈ σL.run.log, e.time < σL.run.log.size + σL.run.waits) ∧
+    (∀ e ∈ σS.run.log, e.time < σS.run.log.size + σS.run.waits) ∧
+    Fresh S.parties (S.order ppS xS) (holdsAt device σS .verifier)
+
+theorem invW_empty : InvW S ppS xS device {} {} :=
+  ⟨rfl, fun _ he => by simp at he, fun _ he => by simp at he, fun _ he => by simp [holdsAt, Log.of] at he⟩
+
+variable {S ppS xS} (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hv : Party.verifier ∈ S.parties)
+
+/-- Where the invariant holds, entry `k`'s verifier is never done, on any randomness. -/
+theorem invW_walk {σS : State} (hF : Fresh S.parties (S.order ppS xS) (holdsAt device σS .verifier))
+    (r : Nat → Option ByteArray) (b : Option Stamped) :
+    build S ppS .verifier xS () (holdsAt device σS .verifier) (deviceAt device σS .verifier r) ≠ .done b :=
+  fresh_not_done S.parties (S.order ppS xS) _ hF _ S.id b
+
+include hv in
+theorem invW_nd {σS : State} (hF : Fresh S.parties (S.order ppS xS) (holdsAt device σS .verifier)) (turn : Turn)
+    (r : Nat → Option ByteArray) (b : Option Stamped) : entryAt S ppS xS device σS turn r .verifier ≠ .done b := by
+  have hc : S.parties.contains .verifier = true := List.contains_iff_mem.mpr hv
+  simp only [entryAt, hc, ite_true, moveAt]
+  exact invW_walk hF r b
+
+include hk hv in
+/-- Where the invariant holds, the list verifier never sends the bit of the list's run. -/
+theorem invW_acc {σL σS : State} (h : Rel specs pp x k S (Uses S ppS xS) device P σL σS)
+    (hF : Fresh S.parties (S.order ppS xS) (holdsAt device σS .verifier)) (turn : Turn) (r : Nat → Option ByteArray)
+    (place : Nat) (result : Flock.V Unit) : listMove specs pp x device .verifier σL turn r ≠ .output [] place result := by
+  intro hout
+  have hc : S.parties.contains .verifier = true := List.contains_iff_mem.mpr hv
+  have LM := list_move specs pp x k device S ppS xS hk hc σL σS h.shared (h.arrival _ hv (by decide)) h.count
+    (h.kept _ hv (by decide)) r turn turn
+  simp only [moveAt] at LM
+  unfold listMove at hout
+  simp only [moveAt] at hout
+  have hnd := invW_walk (device := device) hF r
+  generalize build S ppS .verifier xS () (holdsAt device σS .verifier) (deviceAt device σS .verifier r) = mS at LM hnd
+  cases hA : ahead (movesWith specs pp x k device σL r mS) with
+  | some m' =>
+    have h1 := LM.1 m' hA
+    unfold ahead at hA
+    obtain ⟨⟨j, a⟩, -, rfl⟩ := Option.map_eq_some_iff.mp hA
+    exact under_output_nil (h1.symm.trans hout)
+  | none =>
+    have hf : firstAt (movesWith specs pp x k device σL r mS) = none := by
+      unfold ahead at hA
+      exact Option.map_eq_none_iff.mp hA
+    have hp := (movesWith_none specs pp x k device σL r _).mp hf k (k_lt S ppS xS hk)
+    simp only [ite_true] at hp
+    have hw : ∃ w s, mS = .wait w s := by
+      rcases mS with _ | _ | _ | _ | ⟨w, s⟩ | b
+      all_goals first | exact ⟨_, _, rfl⟩ | exact (hnd _ rfl).elim | simp [passes] at hp
+    obtain ⟨w, s, hws⟩ := LM.2.1 hA hw
+    rw [hws] at hout
+    cases hout
+
+/-- **The invariant goes on with the simulation.** -/
+theorem invW_next {σL σS : State} (hJ : InvW S ppS xS device σL σS) (ρS : Party → Nat → Option ByteArray)
+    (c : ByteArray) (RS RL : Run)
+    (hs : stepS specs pp x k device P S ppS xS σL σS ρS = .inr RS)
+    (hl : stepL specs pp x k device P σL (coupled specs pp x k device P S ppS xS σL σS ρS c) = .inr RL) :
+    InvW S ppS xS device (nextOf device σL (plan specs pp x k device P σL).turn RL
+        (back c ((plan specs pp x k device P σL).needs specs) (plan specs pp x k device P σL).turn.flip))
+      (nextOf device σS (turnOf specs (plan specs pp x k device P σL)) RS c) := by
+  obtain ⟨hbit, htL, ht, hF⟩ := hJ
+  refine ⟨(step_inr_bit hl).trans hbit, times_next htL hl, times_next ht hs, ?_⟩
+  have HN := holdsAt_next device σS (turnOf specs (plan specs pp x k device P σL)) RS c .verifier ht
+  rcases step_inr_log hs with ⟨hlog, -⟩ | ⟨q, mv, e, hp, hlog, -, -, hq, hpu⟩
+  · rw [HN.1 hlog]; exact hF
+  · obtain ⟨e', hr, hpl, hsd, hrc, -, hH0, hH1⟩ := HN.2 e hlog
+    cases hb : (e.sender == Party.verifier || e.receivers.contains .verifier)
+    · rw [hH0 hb]; exact hF
+    · rw [hH1 hb]
+      by_cases ho : Own e'
+      · have hoe : Own e := ⟨hr ▸ ho.1, hsd ▸ ho.2.1, hrc ▸ ho.2.2⟩
+        have hqv : q = .verifier := hq.symm.trans hoe.2.1
+        subst hqv
+        rcases hpu with ⟨rs, bytes, s, pg, kp, hmv⟩ | ⟨hne, -⟩
+        · obtain ⟨q', -, hq'⟩ := List.mem_map.mp (pickOf_mem hp)
+          simp only [Prod.mk.injEq] at hq'
+          obtain ⟨rfl, hm⟩ := hq'
+          rw [hmv, hoe.1] at hm
+          exact fresh_push_own S.parties (S.order ppS xS) _ hF _ S.id e.place rs bytes s pg kp hm e'
+            (hr.trans hoe.1) hpl
+        · exact absurd hoe.1 hne
+      · exact fresh_push_other S.parties (S.order ppS xS) _ hF e' ho
+
+include hk hv in
+/-- Where the invariant holds, a list's step that ends the run leaves it rejected. -/
+theorem invW_stop {σL σS : State} (G : Run → Prop) (hJ : InvW S ppS xS device σL σS)
+    (h : Rel specs pp x k S (Uses S ppS xS) device P σL σS) (ρ : Party → Nat → Option ByteArray) (RL : Run)
+    (hl : stepL specs pp x k device P σL ρ = .inl RL) : ¬ EvL k G RL := by
+  rintro ⟨hb1, -⟩
+  rcases step_inl_out hl with hb | ⟨place, result, hp, -⟩
+  · rw [hb, hJ.1] at hb1; cases hb1
+  · obtain ⟨q', -, hq'⟩ := List.mem_map.mp (pickOf_mem hp)
+    simp only [Prod.mk.injEq] at hq'
+    obtain ⟨rfl, hm⟩ := hq'
+    exact invW_acc hk hv h hJ.2.2.2 _ _ place result hm
+
+end InvW
 
 end Core.Spec.ListWith
