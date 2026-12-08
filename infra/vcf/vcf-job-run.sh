@@ -2,20 +2,20 @@
 # vcf-job-run.sh NAME PARTITION MINUTES JOBSCRIPT [SBATCH_ARG...]: run on the control pod, deployed as /data/vcf/vcf-job-run.sh.
 # Submits JOBSCRIPT as one Slurm batch job on VCF's cluster under the account its key names, waits for it, copies its output to OUT
 # (default /data/vcf-jobs/NAME-STAMP/) on the pod, and removes the job's directory under the account's home. Only the pod holds
-# the key; nothing of ours but JOBSCRIPT and SEND's payload is sent there. MINUTES is at most 30 (an unreserved job); a job
+# the key; nothing of ours but JOBSCRIPT and SEND's payload is sent there. MINUTES is at most 240; a job
 # still pending after PEND_MIN minutes (default 20) is cancelled. sacct.txt records its node, submit, start and end.
 # With SEND (a payload.sh archive), vcf-publish.sh beside it then publishes each run directory the job left under
 # result/runs/ to the evidence store with run custody.
 #   SEND=/data/vcf/payloads/x.tar.gz vcf-job-run.sh native-peak main 30 /data/vcf/vcf-bench.sh --gres=gpu:1 --cpus-per-task=16 --mem=64G
 set -u
 NAME=${1:?name}; PART=${2:?partition}; MIN=${3:?minutes}; JOB=${4:?job script}; shift 4
-[ "$MIN" -le 30 ] 2>/dev/null || { echo "MINUTES: a whole number, at most 30" >&2; exit 2; }
+[ "$MIN" -le 240 ] 2>/dev/null || { echo "MINUTES: a whole number, at most 240" >&2; exit 2; }
 [ -f "$JOB" ] || { echo "no job script at $JOB" >&2; exit 2; }
 case "$NAME" in *[!A-Za-z0-9_-]*) echo "NAME: letters, digits, - and _ only" >&2; exit 2;; esac
 PEND=${PEND_MIN:-20}
-H=vcf.lucidcomputing.ai; U=daniel_reuter; KEY=/data/state/secrets/vcf-b300-login
-WANT='SHA256:025kTncRbW96LL+49dZHfO7+TivsfEWBHJurRwyT208'
-KH=/data/state/vcf-known-hosts
+H=login.verifiable.studio; U=daniel_reuter; KEY=/data/state/secrets/vcf-b300-login
+WANT='SHA256:c3MF4tUfCJIPPyQgLNM8Tf6mPuhvEQLXyi/khc+8R8s'
+KH=/data/state/vcf-studio-known-hosts
 if [ ! -s "$KH" ]; then
   T=$(mktemp); ssh-keyscan -T 15 -t ed25519 "$H" > "$T" 2>/dev/null
   [ "$(ssh-keygen -lf "$T" 2>/dev/null | awk '{print $2}' | head -n 1)" = "$WANT" ] || { rm -f "$T"; echo "the host's key is not the one recorded: stopped" >&2; exit 3; }
