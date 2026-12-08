@@ -593,6 +593,31 @@ def windowHeld (count : Nat) : Log :=
 #guard waits (build windowed WINDOW MEMORY () .empty (windowHeld 4) { now := 17 }) == some (some 17)
 #guard sends (build windowed WINDOW MEMORY () .empty (windowHeld 4) { now := 18 }) == some ([], 4, ACCEPT)
 
+/-! A long order, for the loop's benchmark: rounds of one byte, the prover's and the verifier's in turn. -/
+
+/-- The rounds from the `k`-th, `left` of them, and the last round, which accepts. Round `k`'s byte is `k`'s low
+byte. -/
+def longOrder : (left k : Nat) → Order Unit
+  | 0, _ => .last fun _ => pure ()
+  | left + 1, k =>
+    .round { sender := if k % 2 == 0 then .prover else .verifier,
+             receivers := [if k % 2 == 0 then .verifier else .prover], size := 1,
+             compute := fun _ => pure ⟨#[k.toUInt8]⟩ }
+      fun _ => longOrder left (k + 1)
+
+/-- A spec of two parties whose order is `n` rounds of one byte, the statement `n`. -/
+def long : Spec where
+  id := "example/long"
+  Params := Unit
+  Statement := Nat
+  Input := Unit
+  parties := [.prover, .verifier]
+  order _ n := longOrder n 0
+
+#guard (long.honest () (5 : Nat) (Party.given ()) counting 16).bit
+#guard (long.honest () (5 : Nat) (Party.given ()) counting 16).log.map (·.sender)
+  == #[.prover, .verifier, .prover, .verifier, .prover, .verifier]
+
 /-! A party as its subparties (`CoreProtocol.Subparties`). Run together, they send what the party sends. -/
 
 /-- The honest run of `S`, where party `p` is its subparties `parts` run together. -/
@@ -716,12 +741,20 @@ def hostedWindowed : Hosted where
   statement := unit
   input := pure
 
+def hostedLong : Hosted where
+  spec := long
+  params := unit
+  statement j := Flock.J.asNat j "long"
+  input _ := pure ()
+
 def HOSTED : List Hosted :=
   [hostedEcho, hostedOpened, hostedAudit, hostedOver hostedEcho, hostedSampled, hostedCounted, hostedSigned,
-   hostedWindowed, .list [hostedEcho, hostedAudit, hostedOver hostedEcho], hostedEcho.stated statedEcho.id fun _ => 16]
+   hostedWindowed, .list [hostedEcho, hostedAudit, hostedOver hostedEcho], hostedEcho.stated statedEcho.id fun _ => 16,
+   hostedLong]
 
 #guard HOSTED.map (·.spec.id) == ["example/echo", "example/opened", "example/audit", "over(example/echo)",
-  "sampled(example/echo)", "example/counted", "example/signed", "example/windowed", three.id, statedEcho.id]
+  "sampled(example/echo)", "example/counted", "example/signed", "example/windowed", three.id, statedEcho.id,
+  long.id]
 -- the prover's input is the statement's text and then the spec's input, each after its length
 #guard (Hosted.answer HOSTED ("{\"ask\":\"honest\",\"spec\":\"stated(example/echo)\","
     ++ "\"params\":null,\"statement\":null,\"given\":\""
@@ -756,6 +789,20 @@ def asked (lines : List String) : List String := askedWith (lines.map (·, none)
     ("{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"time\":3},\"file\":\"f\"}", some ⟨#[1, 2]⟩),
     ("{\"ask\":\"next\",\"now\":3}", none)]
   == ["{\"open\":true}", "{\"held\":1,\"share\":[]}", "{\"bytes\":2,\"move\":\"flip\"}"]
+/-- The long toy's prover, opened with `check` or not, asked for its move after each of the first `n` messages. -/
+def longAsked (check : Bool) (n : Nat) : List String :=
+  asked (s!"\{\"ask\":\"open\",\"spec\":\"example/long\",\"params\":null,\"statement\":6,\"party\":\"prover\",\"check\":{check}}"
+    :: (List.range n).flatMap fun k =>
+      [s!"\{\"ask\":\"hold\",\"entry\":\{\"run\":[],\"place\":{k},\"sender\":\"{if k % 2 == 0 then "prover" else "verifier"}\",\"receivers\":[\"{if k % 2 == 0 then "verifier" else "prover"}\"],\"bytes\":\"{Flock.hexOf ⟨#[k.toUInt8]⟩}\",\"time\":{k}}}",
+       "{\"ask\":\"next\",\"now\":9}"])
+-- the move from the cursor is the walk's of every message held: checked at each move, and the same unchecked
+#guard longAsked true 4 == longAsked false 4
+#guard (longAsked true 4).getLast? == some
+  "{\"bytes\":\"04\",\"kept\":false,\"move\":\"send\",\"place\":4,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/long\",\"to\":{\"verifier\":0}}"
+-- a `hold` that carries `next` answers with the move a `next` after it would
+#guard asked ["{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"verifier\"}",
+    "{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"0102\",\"time\":3},\"next\":{\"now\":3}}"]
+  == ["{\"open\":true}", "{\"held\":1,\"next\":{\"bytes\":2,\"move\":\"flip\"},\"share\":[]}"]
 #guard Hosted.fileOf (Flock.JsonParse.parse "{\"ask\":\"hold\",\"file\":\"/tmp/f\"}") == some "/tmp/f"
 #guard (Hosted.fileOf (Flock.JsonParse.parse "{\"ask\":\"hold\"}")).isNone
 #guard asked ["{\"ask\":\"next\",\"now\":0}", "{\"ask\":\"open\",\"spec\":\"example/none\"}"]
