@@ -85,9 +85,11 @@ def REJECTED : String := "spot: the run on the sample is rejected"
 
 def sampleRefusal (why : String) : String := s!"spot: a level's coins give no sample: {why}"
 
-/-- Why more than one level is refused: no soundness theorem covers such a run's accept. -/
+/-- Why any count of levels but one is refused: an audit samples at least one level (`levels-not-positive`, the name
+main's `Sampled.levelsOf` refuses it by), and no soundness theorem covers the accept of a run at more. -/
 def levelsRefusal (levels : Nat) : String :=
-  if levels == 2 then Levels.TWO_LEVELS_REFUSED
+  if levels == 0 then "levels-not-positive: the parameters name no level: an audit samples at least one level"
+  else if levels == 2 then Levels.TWO_LEVELS_REFUSED
   else s!"levels-not-proved: the parameters name {levels} levels, and an audit is accepted at one level"
 
 /-- What the levels left, each commitment the message the prover holds at its level's place, where it holds one. -/
@@ -127,7 +129,8 @@ def levelsOrder (X : Spec) {S W : Type} (statement : S → Array Sampled → X.S
 
 /-- **SPOT over `X`**, written once for every argument system's spec. Its statement is of type `S` and its prover's
 input of type `W`; `statement` and `input` give `X`'s from them and from what the levels left. Its order is
-`levelsOrder` at the parameters' levels. More than one level is the verifier's refusal by name, before any message. -/
+`levelsOrder` at the parameters' levels. Any count of levels but one is the verifier's refusal by name
+(`levelsRefusal`), before any message. -/
 def specBy (src : Coins) (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
     (input : W → Array Sampled → X.Input) : Spec :=
   let parties := (Party.prover :: .verifier :: X.parties).eraseDups
@@ -139,7 +142,7 @@ def specBy (src : Coins) (X : Spec) {S W : Type} (statement : S → Array Sample
     Input := W
     parties
     order := fun pp x =>
-      if pp.levels.length > 1 then .last fun _ => throw (levelsRefusal pp.levels.length)
+      if pp.levels.length != 1 then .last fun _ => throw (levelsRefusal pp.levels.length)
       else levelsOrderBy src X statement input parties pp.inner x pp.levels #[] }
 
 /-- SPOT over `X` with the verifier's own coins (`specBy`). -/
