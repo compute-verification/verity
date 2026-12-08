@@ -19,9 +19,7 @@ no definition here names them. A run is the whole execution over one monitoring 
 | Declared circuit `D` | some of the transcript's messages: the developer's own record of its computation, declared part by part, registered data first | as a message, the circuit the transcript holds (`RegisteredCircuit`), θ sent before any coin (`Interaction.registerFirst`); in `M`, the gates `Computation.declared` and the input gates `Computation.registered` |
 | Actual computation `M` | everything the developer's hardware computes in the run. It is read off the prover, and the transcript does not hold it | `Computation`; `Interaction.circuit` |
 | Attester | it observes the actual computation at the boundary where it sits and writes its record in the transcript. It is honest: its record is what it observed | `Interaction.Attester`; the protocol is sound, with no error, for the computations of which the record is the observation (`Guarantees.Attested`, proved) |
-| Protocol specification | the rounds a subprotocol adds: each a prover's and a verifier's randomness space and function, a deadline and the time its random string is sent (`sentAt`). Its functions read the transcript of the protocol beneath | `Specification`; the verifier's side is derived from it (`Specification.game`: every message it sends is the random string it sampled), with its outputs (`Specification.outputs`), whether a transcript is on time (`Specification.onTime`) and the honest prover (`Specification.honest`) |
-| Subprotocol | a compiler of protocols: it takes a protocol and gives one that does everything the one beneath does and adds rounds, with an enforced set `𝓔` and an error `δ` | `ProtocolCompiler`; applied to a protocol, `ProtocolCompiler.after`. The protocol is the subprotocols `pp` enables applied in order to the protocol with no rounds (`ProtocolCompiler.Stack`) |
-| A subprotocol in a run | what soundness reads of it: its verdict, its enforced set at each transcript, its error | `Layer`; `ProtocolCompiler.layer` gives it |
+| A subprotocol in a run | what soundness reads of it: its verdict, its enforced set at each transcript, its error | `Layer` |
 | Soundness | `Pr_r[V(t_r) = 1 ∧ M_r ∉ 𝓔(t_r)] ≤ δ`, for every prover | `Layer.Enforces`, which is `Verity.Sound` at the run against each prover |
 | Sound layer | the same for layer `j`, among the runs where `M` is in every set beneath it | `Layer.SoundOver` |
 | Composition claim | a stack of sound layers is sound for `𝓔_1 ∩ … ∩ 𝓔_k` with error `δ_1 + … + δ_k` | `Guarantees.Composed`, proved (`sound_stack`) |
@@ -32,33 +30,6 @@ no definition here names them. A run is the whole execution over one monitoring 
 The declared circuit by the end of interval `e` is the registered compiler's output on θ and the advice so far
 (`RegisteredCircuit.upTo`), and it only grows: `D_e` contains `D_(e-1)` (`DeclaredGrows`, proved). `D_0` is the
 registered compiler's output at setup; that it has no computed gate is not required of it.
-
-A specification lists its rounds, and both sides are read off it. A round has the prover's and the verifier's
-randomness spaces and functions, which read contents and never a timestamp, and two times, the deadline of its
-message and the time its random string is sent (`deadline`, `sentAt`), which read the public parameters and the
-verifier's earlier timestamps and never a content. In each round the verifier takes a message and writes the tick
-it received it, outputs its function of the messages so far, and sends the random string it samples, writing the
-tick it sent it; its clock never goes back (`Specification.stamp`). A subprotocol accepts a transcript whose
-outputs accept and whose messages each met their deadline (`ProtocolCompiler.accepted`). The tick at which a
-message reaches the verifier is given with the message, so soundness is over every timing of the prover's
-messages; the honest prover (`Specification.honest`) is given those ticks. The shape is static: the number of
-rounds, the randomness spaces, the kinds of message and the rules for the times depend on no message.
-
-A subprotocol's own guarantee is about its own game, against every strategy. One game runs another (`Game.Extends`)
-where whatever a prover brings about in the second's transcript while it plays the first, a prover that plays the
-second alone brings about. A protocol with rounds after it or beside it is still run, and rounds after a protocol
-run their own game at its transcript (`Game.extends_beneath`, `Game.extends_beside`, `Game.extends_after`). So the
-protocol that is subprotocols applied in order runs each one's game, by construction, and each one's guarantee
-with its step from the transcript to the actual computation (`ProtocolCompiler.Stack.Tied`) gives the protocol's
-soundness for all their sets (`Guarantees.StackSound`, proved).
-
-Four things are not there yet. No subprotocol of `Definitions.System` is given by a specification: each is a
-`Layer` whose verdict is a predicate on the transcript, and the game its own guarantee is stated in is written by
-hand. A guarantee that reads the prover and not the transcript alone, an extractor's or a count of queries, does
-not pass through `Game.Extends`: it reaches the run by its tie (`Interaction.Plays`), which assumes that the run
-is that game. A specification's messages are the prover's and the verifier's: the attester's record is a message
-of the run's game, with the attester's honesty beside it. And completeness is not stated over time: the honest
-prover is given the ticks at which its messages reach the verifier, and no subprotocol is shown complete.
 
 Every notion of security is a set of computations.
 

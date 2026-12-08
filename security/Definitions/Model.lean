@@ -9,7 +9,6 @@ public import Definitions.Model.Declared
 public import Definitions.Model.Circuits
 public import Definitions.Model.Resources
 public import Definitions.Model.Goals
-public import Definitions.Model.Specification
 
 /-!
 # The model (trusted)
@@ -26,11 +25,6 @@ predicate on a computation alone, at public parameters, and none reads another.
   ones; and the one statement, over every value of them (`Secure`): where the enabled subprotocols are a stack of
   sound layers (`Layer.SoundIn`) that excludes the prohibited computations (`Parameters.Excludes`), an accepted
   run is not prohibited, outside their errors added. A configuration is a value of the public parameters.
-* `Specification`: a protocol specification, its rounds each a prover's and a verifier's randomness space and
-  function, a deadline and a `sentAt`; the verifier's side, its outputs, whether a transcript is on time and the
-  honest prover, which the specification gives; a subprotocol, a specification with an enforced set and an
-  error; the protocol as subprotocols applied in order (`ProtocolCompiler.Stack`); and the rule that takes each one's
-  guarantee in its own game to the protocol's soundness (`StackSound`).
 * `Declared`: the declared circuit by the end of each interval, which only grows (`DeclaredGrows`).
 * `Computation`: a computation, everything the machines did, and the frame of servers and windows it is measured at.
 * `Hardware`: `𝓗`, the computations a hardware can run, a clause for each of its limits.
