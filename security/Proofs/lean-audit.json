@@ -16,6 +16,7 @@
   "Proofs.Properties.Spec.ListWithKinds",
   "Proofs.Properties.Spec.ListWithAgree",
   "Proofs.Properties.Spec.ListWithOne",
+  "Proofs.Properties.Spec.ListWithFuel",
   "Proofs.Core",
   "Proofs.Core.Rec",
   "Proofs.Core.CanonicalJson",
