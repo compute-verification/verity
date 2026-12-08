@@ -39,7 +39,9 @@ the keys where the k-th key lies outside them (`VERITY_DSA_TOPK=canonical-bisect
 output never depends on what the fast kernel wrote. GLM-5.3's indexer
 runs eagerly between CUDA-graph pieces (vLLM's `eager_break_during_capture`), so the wrappers run on every call; under a
 plain CUDA graph the pass is captured with the op, and what the wrappers decide on the host reads only shapes. A `cooperative_topk` call whose
-`max_seq_len` is at most `k` launches nothing: vLLM passes the batch's longest sequence there.
+`max_seq_len` is at most `k` launches nothing: vLLM passes the batch's longest sequence there. The pin's wheel holds a
+`cooperative_topk` image only for compute capabilities 9.0 and 10.0 (`COOPERATIVE_CCS`), yet vLLM calls it on a B300 (10.3)
+too, where it raises "no kernel image"; there the wrapper calls `persistent_topk` instead, as vLLM does past its gate.
 
 `python dsa_topk.py site DIR` writes the plugin's entry point into `DIR`; a server or replay with `DIR` on its
 `PYTHONPATH` loads it. `VERITY_DSA_TOPK_LOG=DIR` keeps each process's counters in `DIR/dsa_topk.PID.json`, from the
