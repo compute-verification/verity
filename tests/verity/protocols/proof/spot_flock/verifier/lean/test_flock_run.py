@@ -6,9 +6,13 @@ a machine with no Flock checkout, not its Rust toolchain or not its crates the t
 is a `#guard` in the module. It takes over a minute, the prover's build and the statement's staging most of it: no
 cheaper test holds the real prover's wire to the spec's order, its coin openings and the record the verifier builds.
 SPOT over it (`VStar.SpotFlockRun`) runs the same statement at a level of `subset K` of its instances: the units the
-prover proves are the ones the level's coins sample."""
+prover proves are the ones the level's coins sample. With every coin the verifier's device's (`deviceSpec`), the
+device is the live challenger's own code (`challenger_device.Device` on a development session, `local_challenger.Local`,
+under a test key): one honest run of each is accepted, and the challenger's release log holds the level's coins, the tree
+and each opening, in that order."""
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import shutil
@@ -21,6 +25,9 @@ import pytest
 import verity_difftest as D
 from verity_flock.run_device import COMMIT, Device
 
+from verity.protocols.proof.spot.prover.audit.local_challenger import Local
+from verity.protocols.proof.spot.verifier.challenger import challenger as Ch, challenger_session as AC, remote as R
+from verity.protocols.proof.spot.verifier.challenger.challenger_device import Device as ChallengerDevice
 from verity.runtime import loop
 from verity.runtime.framing import decode
 from verity.runtime.runner import run
@@ -33,6 +40,8 @@ STAGER = ROOT / "tests" / "verity" / "protocols" / "proof" / "flock" / "prover"
 NOTHING_TO_BUILD_ON = 3
 ID = "verity/flock-run/v1"
 SPOT_ID = f"spot({ID})"
+DEVICE_ID = "verity/flock-run/device/v1"
+SPOT_DEVICE_ID = f"spot/device({DEVICE_ID})"
 #: the smallest level the zero-knowledge form proves
 K = 1
 TAGS = "verity/flock-circuit"
@@ -74,9 +83,14 @@ def prove(prover: Path, stage: Path) -> list[str]:
             "--tables", str(stage / "tables"), "--runs", "1", "--warm", "0"]
 
 
+def level_of(population: int) -> dict:
+    """SPOT's one level: `subset K` of `population` units, under a 64-byte commitment."""
+    return {"commitment": 64, "population": population, "design": {"law": "subset", "k": K}}
+
+
 def test_the_executable_hosts_both_runs_with_two_parties() -> None:
     exe = str(D.build(LEAN, "flock-run"))
-    for id_ in (ID, SPOT_ID):
+    for id_ in (ID, SPOT_ID, DEVICE_ID, SPOT_DEVICE_ID):
         assert loop.Hosted.of((exe, "spec"), id_).parties == ("prover", "verifier")
 
 
@@ -114,7 +128,7 @@ def test_one_honest_spot_run_proves_the_units_its_coins_sample(prover: Path, sta
                                           capture_output=True, text=True, check=True).stdout)
     population = statement["population"]
     spec = loop.Hosted.of((str(exe), "spec"), SPOT_ID)
-    level = {"commitment": 64, "population": population, "design": {"law": "subset", "k": K}}
+    level = level_of(population)
     with open(tmp_path / "prover.log", "wb") as log:
         device = Device([(stage / f).read_bytes() for f in FILES], prove(prover, stage), log)
         config = {"protocol": spec.id,
@@ -137,3 +151,94 @@ def test_one_honest_spot_run_proves_the_units_its_coins_sample(prover: Path, sta
     (answer,) = [m.body for m in got if m.fields["run"] != "" and m.body[:1] == b"\x06"]
     sample = json.loads(answer[5:])
     assert sample == {"k": K, "law": "subset", "population": population, "units": sampled} and len(sampled) == K
+
+
+#: how many coins the challenger's family of a level's coins holds
+LEVEL_COINS = 4
+
+
+def challenger(tmp_path: Path) -> tuple[Local, R.RemoteChallenger]:
+    """A withheld development session of the challenger, opened on a root of this test's own, and its client."""
+    local = Local(tmp_path / "challenger", [])
+    address, secret, _ = local.open(hashlib.sha512(b"flock run").hexdigest(), [["window", 1], [AC.FAMILY, LEVEL_COINS]],
+                                    withhold=True)
+    return local, R.RemoteChallenger.connect(address, bytes.fromhex(secret))
+
+
+def released(local: Local, client: R.RemoteChallenger, dest: Path) -> list[dict]:
+    """The session closed, and its release log's lines after its head."""
+    client.close()
+    directory, *_ = local.finish(dest)
+    return [json.loads(x) for x in (directory / Ch.LOG_FILE).read_text().split("\n") if x][1:]
+
+
+@pytest.mark.slow
+def test_one_honest_run_with_the_challengers_coin_tree_is_accepted(prover: Path, stage: Path, tmp_path: Path) -> None:
+    exe = D.build(LEAN, "flock-run")
+    statement = json.loads(subprocess.run([str(exe), "statement", TAGS, *(str(stage / f) for f in FILES)],
+                                          capture_output=True, text=True, check=True).stdout)
+    spec = loop.Hosted.of((str(exe), "spec"), DEVICE_ID)
+    local, client = challenger(tmp_path)
+    with open(tmp_path / "prover.log", "wb") as log:
+        device = Device([(stage / f).read_bytes() for f in FILES], prove(prover, stage), log)
+        config = {"protocol": spec.id, "params": {"params": {"chunk": CHUNK, "tags": TAGS}, "statement": statement},
+                  "party": [{"name": p, "machine": "local"} for p in spec.parties]}
+        try:
+            r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"flock run",
+                    authenticate=False,
+                    capabilities={"prover": {"programs": {spec.id: device.programs()}},
+                                  "verifier": {"programs": {spec.id: ChallengerDevice(client, AC.FAMILY).programs()}}})
+        finally:
+            device.close()
+    assert r.status == "completed", r.outcomes
+    assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
+    sent = Counter((p, e.channel) for p in spec.parties for e in r.transcripts[p]
+                   if e.dir == "out" and e.channel in spec.parties)
+    rounds = sent[("verifier", "prover")] - 8
+    lines = released(local, client, tmp_path / "evidence")
+    # the tree, the link points and each rep round's coins, each opened by the challenger
+    assert [d["event"] for d in lines if d["event"] in (Ch.TREE_EVENT, Ch.OPEN_EVENT)] == \
+        [Ch.TREE_EVENT] + [Ch.OPEN_EVENT] * (1 + rounds)
+
+
+@pytest.mark.slow
+def test_one_honest_spot_run_with_every_coin_the_challengers_is_accepted(prover: Path, stage: Path,
+                                                                         tmp_path: Path) -> None:
+    exe = D.build(LEAN, "flock-run")
+    statement = json.loads(subprocess.run([str(exe), "spot-statement", TAGS, str(K), *(str(stage / f) for f in FILES)],
+                                          capture_output=True, text=True, check=True).stdout)
+    population = statement["population"]
+    spec = loop.Hosted.of((str(exe), "spec"), SPOT_DEVICE_ID)
+    local, client = challenger(tmp_path)
+    verifier = ChallengerDevice(client, AC.FAMILY)
+    with open(tmp_path / "prover.log", "wb") as log:
+        device = Device([(stage / f).read_bytes() for f in FILES], prove(prover, stage), log)
+        config = {"protocol": spec.id,
+                  "params": {"params": {"levels": [level_of(population)], "inner": {"chunk": CHUNK, "tags": TAGS}},
+                             "statement": statement},
+                  "party": [{"name": p, "machine": "local"} for p in spec.parties]}
+        try:
+            r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)},
+                    seed=b"spot flock run", authenticate=False,
+                    capabilities={"prover": {"programs": {spec.id: {COMMIT: device.commit},
+                                                          DEVICE_ID: device.programs()}},
+                                  "verifier": {"programs": {spec.id: {"coins": verifier.coins},
+                                                            DEVICE_ID: verifier.programs()}}})
+        finally:
+            device.close()
+    assert r.status == "completed", r.outcomes
+    assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
+    registry = loop.manifest(spec).registry
+    got = [decode(registry, e.data) for e in r.transcripts["prover"] if e.dir == "in" and e.channel == "verifier"]
+    (coins,) = [m.body for m in got if m.fields["run"] == "" and m.fields["place"] == 1]
+    sampled = json.loads(subprocess.run([str(exe), "units", str(K), str(population), coins.hex()], capture_output=True,
+                                        text=True, check=True).stdout)
+    (answer,) = [m.body for m in got if m.fields["run"] != "" and m.body[:1] == b"\x06"]
+    assert json.loads(answer[5:])["units"] == sampled and len(sampled) == K
+    lines = released(local, client, tmp_path / "evidence")
+    verifier.levels.settle()
+    (segment,) = verifier.levels.segments
+    # the level's coins are the family's, opened after the prover's commitment before the coin tree is sampled
+    assert b"".join(o.coin for o in segment.openings)[:len(coins)] == coins and segment.label == AC.FAMILY
+    events = [(d["event"], d.get("label")) for d in lines]
+    assert events.index((Ch.TREE_EVENT, None)) > max(i for i, (_, label) in enumerate(events) if label == AC.FAMILY)

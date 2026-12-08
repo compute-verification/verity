@@ -19,11 +19,12 @@ open Flock
 def statementOf : FlockRun.Params → Array (String × ByteArray) → Nat → V SpotFlockRun.Statement :=
   SpotFlockRun.statementBy FlockPlainRun.plainSetup
 
-def spec : Core.Spec := Spot.RunSpec.spec FlockPlainRun.spec SpotFlockRun.statement (fun (_ : Unit) _ => ())
+def spec : Core.Spec :=
+  Spot.RunSpec.spec FlockPlainRun.spec SpotFlockRun.statement (fun (_ : Unit) _ => ()) SpotFlockRun.population
 
 def hosted : Core.Hosted :=
   Spot.RunSpec.hosted FlockPlainRun.hosted SpotFlockRun.statement (fun (_ : Unit) _ => ())
-    SpotFlockRun.decodeStatement (fun _ => pure ())
+    SpotFlockRun.decodeStatement (fun _ => pure ()) SpotFlockRun.population
 
 def recSpec : Core.Spec := Core.SpecExample.recOf spec
 

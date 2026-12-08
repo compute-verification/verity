@@ -130,8 +130,10 @@ def second : ByteArray := ⟨(Array.range (level 4 2).coins).map fun i => if i %
 #guard refusals (run trace (coins := some ⟨Array.replicate 100 255⟩))
   == [([], .verifier, sampleRefusal Draw.RAN_OUT)]
 #guard refusals (run ⟨#[1, 2, 3]⟩) == [([], .verifier, Core.sizeRefusal 0 0 (4 * DIGEST))]
--- at no level, the argument system runs on the statement of no sample
-#guard (spotReveal.honest { levels := [], inner := () } () (Party.given trace) (device trace) 32).log.size == 3
+-- no level is refused by name before any message, as main refuses it (`levels-not-positive`)
+#guard refusals (spotReveal.honest { levels := [], inner := () } () (Party.given trace) (device trace) 32)
+  == [([], .verifier, levelsRefusal 0)]
+#guard (levelsRefusal 0).startsWith "levels-not-positive:"
 
 /-! More than one level is refused by name before any message. The order at two levels is written: the second
 level's units are sampled among the first's. -/

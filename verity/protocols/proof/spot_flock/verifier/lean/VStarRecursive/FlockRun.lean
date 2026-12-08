@@ -1,7 +1,7 @@
 /-
 One run of Flock, the argument system, as a spec: the prover's wire requests as its device's programs, the verifier's
-coin tree flipped in its own rounds and opened round by round, and the verifier's last round `Flock.Zk.verify` on the
-record it builds from what it holds.
+coin tree flipped in its own rounds and opened round by round, or sampled and opened by its device, the challenger, and
+the verifier's last round `Flock.Zk.verify` on the record it builds from what it holds.
 -/
 module
 
@@ -11,12 +11,14 @@ public import Flock.Refusals
 public import Flock.WitnessZk
 public import Flock.ZkServer.Coins
 public import Flock.ZkServer.SessionPlan
+public import Spot.ChallengerTrees
 meta import CoreProtocol.Host
 meta import Flock.KnownRead
 meta import Flock.Refusals
 meta import Flock.WitnessZk
 meta import Flock.ZkServer.Coins
 meta import Flock.ZkServer.SessionPlan
+meta import Spot.ChallengerTrees
 
 @[expose] public section
 
@@ -27,6 +29,9 @@ open Flock
 open Core (Party Held Message Order Spec Hosted)
 
 def ID : String := "verity/flock-run/v1"
+
+/-- Flock's run with the coin tree of the verifier's device (`Source.device`). -/
+def ID_DEVICE : String := "verity/flock-run/device/v1"
 
 def MOST : Nat := 2 ^ 40
 
@@ -373,14 +378,33 @@ structure Places where
   proofs : Array Nat
   finish : Nat
 
-/-- The places of the order's messages (`order`). -/
-def places (pp : Params) (x : Statement) : Places :=
+/-- Where the run's coin tree comes from. -/
+inductive Source where
+  /-- The verifier flips the tree's key and every round's coins and salts in its own rounds, and keeps the tree. -/
+  | own
+  /-- The verifier's device, the challenger: it samples the tree under the prover's nonce (`TREE`) and opens each round
+  after what the round follows (`OPEN`), so the verifier holds no coin before its opening. -/
+  | device
+  deriving BEq, Inhabited
+
+/-- The verifier's device's function that samples the coin tree, of `{"nonce", "spec"}`: `Hello`'s answer, the tree's
+root and key (`answerOf`'s form). -/
+def TREE : String := "tree"
+
+/-- The verifier's device's function that opens a round, of `{"after", "n", "round", "stream", "tree"}`: the opening
+(`openingFrom`'s form). -/
+def OPEN : String := "tree-open"
+
+/-- The places of the order's messages (`orderBy src`): with the device's tree, `Hello`'s answer follows `Hello`. -/
+def placesBy (src : Source) (pp : Params) (x : Statement) : Places :=
   let ct := coinSpec pp
   let register := (chunks pp x).size
   let hello := register + 2
   let coins := hello + 1
   let tree := coins + coinMessages ct
-  let answer := tree + 1
+  let answer := match src with
+    | .own => tree + 1
+    | .device => hello + 1
   let open0 := answer + 1
   let commit := open0 + 2
   let link := commit + 2
@@ -388,6 +412,9 @@ def places (pp : Params) (x : Statement) : Places :=
   let proof0 := open1 + 2 + 2 * (repPlan pp x).size
   { files := 0, register, hello, coins, tree, answer, commit, link, opens := #[open0, open1],
     rounds := #[link + 2, open1 + 2], proofs := #[proof0, proof0 + 2], finish := proof0 + 4 }
+
+/-- The places of the order's messages (`order`). -/
+def places : Params → Statement → Places := placesBy .own
 
 /-- Rep `k`'s `j`-th round's request. -/
 def Places.round (p : Places) (k j : Nat) : Nat := p.rounds[k]! + 2 * j
@@ -448,25 +475,62 @@ def opened (pp : Params) (p : Places) (s r n i : Nat) (held : Held) : V Unit := 
   | .ok _ => pure ()
   | .error e => throw s!"{ZkServer.Coins.STOP}{e}"
 
-def OPEN_SIZE : Nat := 1
-
 def openingSize (ct : CoinTree.Spec) (n : Nat) : Nat := 5 + 16 * ZkServer.Coins.openingWords ct n
+
+/-- What the verifier hands its device for `Hello`'s answer (`TREE`): the prover's nonce and the tree's spec. -/
+def treeAsked (pp : Params) (p : Places) (held : Held) : V ByteArray := do
+  let ν ← nonceOf p held
+  pure (← canon (Json.mkObj [("nonce", Json.str (hexOf ν)), ("spec", (coinSpec pp).toJson)])).toUTF8
+
+/-- What the verifier hands its device for the opening of `n` coins of stream `s`'s round `r` after `after` (`OPEN`),
+under the tree `Hello`'s answer names. -/
+def openAsked (pp : Params) (p : Places) (held : Held) (s r n : Nat) (after : ByteArray) : V ByteArray := do
+  let (_, _, root) ← answered p held
+  pure (← canon (Json.mkObj [("after", Json.str (hexOf after)), ("n", Lean.toJson n), ("round", Lean.toJson r),
+    ("stream", Json.str ((coinSpec pp).streams[s]?.getD "")), ("tree", Json.str (hexOf root))])).toUTF8
+
+/-- `Hello`'s answer: the root and key of the tree the verifier keeps, or its device's (`TREE`). -/
+def helloAnswer (src : Source) (pp : Params) (p : Places) : Message Unit :=
+  match src with
+  | .own => answer 325 fun held => pure (answerOf (coinSpec pp) (coinSlice p held 0 KEY) (held.bytes p.tree))
+  | .device => { answer 325 (treeAsked pp p) with program := some TREE }
+
+/-- The verifier's opening of `n` coins of stream `s`'s round `r`, after its check `asked` of the prover's request:
+under the tree it keeps, or by its device (`OPEN`) after `after`. -/
+def openingBy (src : Source) (pp : Params) (p : Places) (s r n : Nat) (asked : Held → V Unit)
+    (after : Held → V ByteArray) : Message Unit :=
+  let size := openingSize (coinSpec pp) n
+  match src with
+  | .own => answer size fun held => do asked held; opening pp p held s r n
+  | .device => { answer size (fun held => do asked held; openAsked pp p held s r n (← after held)) with program := some OPEN }
+
+/-- What the link points are opened after: `Spot.Challenger.linkAfter` of the prover's `Commit`. -/
+def linkAfterOf (p : Places) (held : Held) : V ByteArray := do
+  let some c := commitOf (held.bytes p.commit) | throw s!"{REQUEST}the prover's Commit is not a Commit"
+  pure (Spot.Challenger.linkAfter c.rootF c.roots)
+
+/-- What rep `k`'s round `j` is opened after: the SHA-512 of the prover's content of the round. -/
+def roundAfterOf (p : Places) (k j : Nat) (held : Held) : V ByteArray := do
+  let some r := roundOf (held.bytes (p.round k j)) | throw s!"{REQUEST}rep {k} round {j} is not a Round"
+  pure (Sha512.hash r.content)
+
+def OPEN_SIZE : Nat := 1
 
 /-- Rep `k`'s rounds, each the prover's `Round` and the verifier's opening of its coins; the first request's check is
 `first`, each after it checks the opening before it. -/
-def repRounds (pp : Params) (x : Statement) (p : Places) (k : Nat) (next : Order Unit) : Order Unit :=
-  let ct := coinSpec pp
+def repRoundsBy (src : Source) (pp : Params) (x : Statement) (p : Places) (k : Nat) (next : Order Unit) :
+    Order Unit :=
   let name := s!"{table pp}/rep{k}"
   let plan := repPlan pp x
   (List.range plan.size).foldr (fun j rest =>
     .round (request (some (p.round k j - 1)) fun held =>
       if j == 0 then pure () else opened pp p (1 + k) (j - 1) plan[j - 1]! (p.round k j - 1) held) fun _ =>
-    .round (answer (openingSize ct plan[j]!) fun held => do
-      expect held (p.round k j) s!"{name}'s round {j} of {plan[j]!} coins" fun b =>
+    .round (openingBy src pp p (1 + k) j plan[j]!
+      (fun held => expect held (p.round k j) s!"{name}'s round {j} of {plan[j]!} coins" fun b =>
         match roundOf b with
         | some r => r.stream == name && r.n == plan[j]!
-        | none => false
-      opening pp p held (1 + k) j plan[j]!) fun _ =>
+        | none => false)
+      (roundAfterOf p k j)) fun _ =>
     rest) next
 
 /-- The prover's check before its request after rep `k`'s rounds: the last round's opening. -/
@@ -544,7 +608,8 @@ def recordText (t : String) (x : Statement) (hello : String) (coinTree : Option 
     ("unit_draw", x.sample.getD Json.null)]))
 
 /-- **The record**, built from what the verifier holds, in the form `Flock.Record.decode` reads. -/
-def record (pp : Params) (x : Statement) (p : Places) (held : Held) : V (String × Array ByteArray) := do
+def recordBy (src : Source) (pp : Params) (x : Statement) (p : Places) (held : Held) :
+    V (String × Array ByteArray) := do
   let ct := coinSpec pp
   let t := table pp
   let some h := helloText (held.bytes p.hello) | throw s!"{REQUEST}the prover's Hello is not a Hello"
@@ -564,9 +629,14 @@ def record (pp : Params) (x : Statement) (p : Places) (held : Held) : V (String 
   let proofs ← (Array.range 2).mapM fun k => do
     let some q := proofOf (held.bytes p.proofs[k]!) | throw s!"{REQUEST}the prover's proof of rep {k} is not a Proof"
     pure q.bytes
-  let coinTree := Json.mkObj [("key", Json.str (hexOf (keyOf (coinSlice p held 0 KEY)))), ("nonce", Json.str (hexOf ν)),
-    ("root", Json.str (hexOf (rootOf ct tr))), ("spec", ct.toJson)]
+  let (key, root) ← match src with
+    | .own => pure (keyOf (coinSlice p held 0 KEY), rootOf ct tr)
+    | .device => do let (_, key, root) ← answered p held; pure (key, root)
+  let coinTree := Json.mkObj [("key", Json.str (hexOf key)), ("nonce", Json.str (hexOf ν)),
+    ("root", Json.str (hexOf root)), ("spec", ct.toJson)]
   pure (← recordText t x h (some coinTree) c rootB pts y streams proofs, proofs)
+
+def record : Params → Statement → Places → Held → V (String × Array ByteArray) := recordBy .own
 
 /-- What a setup reads of the files `files`, each a name and its bytes (the circuit, the public file, the partition, the
 program, then any lookup tables), under the tags `pp.tags`; a refusal starts with `why`. -/
@@ -612,10 +682,10 @@ def refusals (zk : Bool) (I : Witness.Inputs) (tags : Tags) (sts : Array Stmt) (
 digests, as `verify --zk` does (`Witness.setupOf`), with its checks (`setupChecks`), holds the statement's shape to it,
 and accepts when `Flock.Zk.verify` accepts the record it built and the two proofs and `verify --zk` refuses nothing
 after it (`refusals`). -/
-def check (pp : Params) (x : Statement) (p : Places) (count : Nat) (held : Held) : V Unit := do
+def checkBy (src : Source) (pp : Params) (x : Statement) (p : Places) (count : Nat) (held : Held) : V Unit := do
   let files ← filesOf x p.files count held
   let I ← inputsOf pp (x.files.zip files |>.map fun (f, b) => (f.name, b)) FILES
-  let (text, proofs) ← record pp x p held
+  let (text, proofs) ← recordBy src pp x p held
   let tags := Witness.zkTags I
   let sample := if tags.hm96Rows then Witness.recordDraw text else none
   if let some why := ProvedScope.wideLeafWhy I.tags true false then throw why
@@ -626,17 +696,31 @@ def check (pp : Params) (x : Statement) (p : Places) (count : Nat) (held : Held)
   Zk.verify spec (sts.map Setup.ofCircuit) text proofs
   refusals true I tags sts sample text (some (Witness.zkCoins I))
 
+def check : Params → Statement → Places → Nat → Held → V Unit := checkBy .own
+
+/-- The verifier's own coin tree: it flips the tree's key and every round's coins and salts in its own rounds and builds
+the tree, which it sends no one, then `next`. -/
+def ownTree (ct : CoinTree.Spec) (p : Places) (next : Order Unit) : Order Unit :=
+  (List.range (coinMessages ct)).foldr (fun i rest =>
+    .round (.random .verifier [] (flipSize ct i)) fun _ => rest) <|
+  .round { sender := .verifier, receivers := [], size := treeBytes ct, compute := fun view => do
+      pure (tree ct (← nonceOf p view.held) (coinSlice p view.held 0 (coinBytes ct))) } fun _ =>
+  next
+
 /-- **Flock's run.** The prover sends the statement's files. Then each request of its prover's, as `flock-live` frames it,
-and the verifier's answer: `Register`, answered with the statement's sample; `Hello`, after which the verifier flips the coin tree's key and every
-round's coins and salts in its own rounds and builds the tree, which it sends no one, and answers the root and the key;
-the first rep's `Open`; `Commit`, answered with the link points' opening; `Link`; each rep's rounds, each answered with
-its coins' opening; the second rep's `Open` between them; the two proofs; `Finish`. The prover checks every answer
-before its next request. The verifier's bit is `check`. -/
-def order (pp : Params) (x : Statement) : Order Unit :=
+and the verifier's answer: `Register`, answered with the statement's sample; `Hello`, answered with the coin tree's root
+and key (`helloAnswer`), the verifier's own tree (`ownTree`) or its device's; the first rep's `Open`; `Commit`, answered
+with the link points' opening; `Link`; each rep's rounds, each answered with its coins' opening (`openingBy`); the second
+rep's `Open` between them; the two proofs; `Finish`. The prover checks every answer before its next request. The
+verifier's bit is `checkBy`. -/
+def orderBy (src : Source) (pp : Params) (x : Statement) : Order Unit :=
   let ct := coinSpec pp
-  let p := places pp x
+  let p := placesBy src pp x
   let cs := chunks pp x
   let t := table pp
+  let coins : Order Unit → Order Unit := match src with
+    | .own => ownTree ct p
+    | .device => id
   (List.range cs.size).foldr (fun i rest =>
     .round { sender := .prover, receivers := [.verifier], size := cs[i]!.2, program := some FILE,
              compute := fun _ => pure (be64 cs[i]!.1.toUInt64 ++ be64 cs[i]!.2.toUInt64) } fun _ => rest) <|
@@ -645,29 +729,25 @@ def order (pp : Params) (x : Statement) : Order Unit :=
     expect held p.register "Register" isRegister
     sampleFrame x) fun _ =>
   .round (request (some (p.register + 1))) fun _ =>
-  (List.range (coinMessages ct)).foldr (fun i rest =>
-    .round (.random .verifier [] (flipSize ct i)) fun _ => rest) <|
-  .round { sender := .verifier, receivers := [], size := treeBytes ct, compute := fun view => do
-      pure (tree ct (← nonceOf p view.held) (coinSlice p view.held 0 (coinBytes ct))) } fun _ =>
-  .round (answer 325 fun held => pure (answerOf ct (coinSlice p held 0 KEY) (held.bytes p.tree))) fun _ =>
+  coins <|
+  .round (helloAnswer src pp p) fun _ =>
   .round (request (some p.answer) fun held => do let _ ← answered p held) fun _ =>
   .round (answer OPEN_SIZE fun held => do
     expect held p.opens[0]! s!"the Open of {t}/rep0" fun b => (openOf b).any (·.stream == s!"{t}/rep0")
     pure OK) fun _ =>
   .round (request (some (p.opens[0]! + 1))) fun _ =>
-  .round (answer (openingSize ct (links x)) fun held => do
-    expect held p.commit "Commit" fun b => (commitOf b).isSome
-    opening pp p held 0 0 (links x)) fun _ =>
+  .round (openingBy src pp p 0 0 (links x) (fun held => expect held p.commit "Commit" fun b => (commitOf b).isSome)
+    (linkAfterOf p)) fun _ =>
   .round (request (some (p.commit + 1)) (opened pp p 0 0 (links x) (p.commit + 1))) fun _ =>
   .round (answer OPEN_SIZE fun held => do
     expect held p.link "Link" fun b => (linkBytes b).isSome
     pure OK) fun _ =>
-  repRounds pp x p 0 <|
+  repRoundsBy src pp x p 0 <|
   .round (request (some (p.opens[1]! - 1)) (afterRep pp x p 0)) fun _ =>
   .round (answer OPEN_SIZE fun held => do
     expect held p.opens[1]! s!"the Open of {t}/rep1" fun b => (openOf b).any (·.stream == s!"{t}/rep1")
     pure OK) fun _ =>
-  repRounds pp x p 1 <|
+  repRoundsBy src pp x p 1 <|
   .round (request (some (p.proofs[0]! - 1)) (afterRep pp x p 1)) fun _ =>
   .round (answer OPEN_SIZE fun held => do
     expect held p.proofs[0]! s!"the proof of {t}/rep0" fun b => (proofOf b).any fun q => q.table == t && q.rep == 0
@@ -679,7 +759,9 @@ def order (pp : Params) (x : Statement) : Order Unit :=
   .round { (request (some (p.finish - 1))) with size := 1 } fun _ =>
   .last fun view => do
     expect view.held p.finish "Finish" isFinish
-    check pp x p cs.size view.held
+    checkBy src pp x p cs.size view.held
+
+def order : Params → Statement → Order Unit := orderBy .own
 
 def spec : Spec where
   id := ID
@@ -689,8 +771,24 @@ def spec : Spec where
   parties := [.prover, .verifier]
   order := order
 
+/-- Flock's run whose coin tree is the verifier's device's: the challenger samples it under the prover's nonce and opens
+each round after what it follows, so the verifier flips no coin of its own. -/
+def deviceSpec : Spec where
+  id := ID_DEVICE
+  Params := Params
+  Statement := Statement
+  Input := Unit
+  parties := [.prover, .verifier]
+  order := orderBy .device
+
 def hosted : Hosted where
   spec := spec
+  params := decodeParams
+  statement := decodeStatement
+  input _ := pure ()
+
+def deviceHosted : Hosted where
+  spec := deviceSpec
   params := decodeParams
   statement := decodeStatement
   input _ := pure ()
