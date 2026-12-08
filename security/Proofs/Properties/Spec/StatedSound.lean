@@ -898,4 +898,82 @@ theorem Rel.next {σT σL : State} {RT RL : Run} (hst : Start st₀ preL e₀) (
 
 end Rel
 
+section Coupled
+
+variable {S : Spec} (id : String) (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement) (pp : S.Params)
+  (G : S.Statement → Run → Prop)
+
+/-- The stated spec's accepted runs where the first message the verifier holds reads to no statement whose `G` holds of
+the run of `S` inside. -/
+def StatedBad (R : Run) : Prop :=
+  R.bit = true ∧ ¬ ∃ e, (R.log.of .verifier).message 0 = some e ∧ ∃ x, read e.bytes = .ok x ∧ G x (resultOf (R.log.inside 1))
+
+abbrev algT : (p : Party) → p.Reads (S.stated id most read).Input → Algorithm :=
+  fun p given => build (S.stated id most read) pp p () given
+
+abbrev algL (x₀ : S.Statement) : (p : Party) → p.Reads (Spec.list [S]).Input → Algorithm :=
+  fun p given => build (Spec.list [S]) ((pp, ()) : (Spec.list [S]).Params) p ((x₀, ()) : (Spec.list [S]).Statement) given
+
+theorem inside_push_nil (L : Log) (e : Entry) (he : e.run = []) (k : Nat) : Log.inside (L.push e) k = L.inside k := by
+  simp [Log.inside, Array.filterMap_push, he]
+
+variable {device : Party → Nat → Device} {st₀ : State} {preL : Log} {e₀ : Entry} {x₀ : S.Statement}
+
+theorem bad_of_bad {σT σL : State} {RT RL : Run} (hst : Start st₀ preL e₀) (h : Rel device st₀ preL σT σL)
+    (hr : read e₀.bytes = .ok x₀) {eT eL : Entry} (hT : RT.log = σT.run.log.push eT) (hL : RL.log = σL.run.log.push eL)
+    (heT : eT.run = []) (heL : eL.run = []) (hbit : RL.bit = true) (hbad : StatedBad read G RT) :
+    RL.bit = true ∧ ¬ G x₀ (resultOf (RL.log.inside 0)) := by
+  obtain ⟨sfx, h1, h2, -⟩ := h.log
+  refine ⟨hbit, fun hG => hbad.2 ⟨e₀, ?_, x₀, hr, ?_⟩⟩
+  · rw [hT, h1, ← Array.append_push, of_append, message_append_of _ (by rw [hst.msg]; rfl), hst.msg]
+  · rw [hT, h1, ← Array.append_push, inside_append, inside_push_nil _ _ heT, ← hst.inside, ← inside_sw,
+      ← inside_append, ← h2, ← inside_push_nil _ _ heL, ← hL]
+    exact hG
+
+/-- **The stated run from related states is accepted badly no more often than the list's**, against the list prover
+that plays the stated prover `P`. -/
+theorem stated_le_list (P : Prover) (t₀ : Nat) (hst : Start st₀ preL e₀) (hlen : (statedParties S).length ≤ 2)
+    (hpv : ∀ q ∈ statedParties S, q = .prover ∨ q = .verifier) (hfit : e₀.bytes.size ≤ most pp)
+    (hr : read e₀.bytes = .ok x₀) :
+    ∀ fuel σT σL, Rel device st₀ preL σT σL →
+      Game.prob (StatedBad read G) (gameOf [.verifier, .prover] (algT id most read pp) device fuel σT)
+          (playOf [.verifier, .prover] (algT id most read pp) device P fuel σT) ≤
+        Game.prob (fun R => R.bit = true ∧ ¬ G x₀ (resultOf (R.log.inside 0)))
+          (gameOf [.verifier, .prover] (algL pp x₀) device fuel σL)
+          (playOf [.verifier, .prover] (algL pp x₀) device (listProver device P st₀ t₀) fuel σL) := by
+  have e2 : ∀ σT σL r, Rel device st₀ preL σT σL →
+      stepOf [.verifier, .prover] (algL pp x₀) device (listProver device P st₀ t₀) σL r =
+        step (sendAt device σT (P.turn device σT)) ((P.turn device σT).first || least (P.turn device σT).move)
+          [(.verifier, moveAt (algL pp x₀) device σL (mainTurn (P.turn device σT)) (r .verifier) .verifier),
+            (.prover, swM (P.turn device σT).move)] σL.run := by
+    intro σT σL r h
+    unfold stepOf
+    rw [h.turn P t₀, sendAt_main (h.count hst)]
+    rfl
+  have key := fun σT σL (h : Rel device st₀ preL σT σL) (r : Party → Nat → Option ByteArray) =>
+    step_two (sendAt device σT (P.turn device σT)) σT.run σL.run (h.count hst) h.bitT (P.turn device σT).first _ _
+      (P.turn device σT).move (h.vrel (id := id) hst hlen hpv hfit hr (r .verifier))
+  refine prob_couple [.verifier, .prover] (algT id most read pp) (algL pp x₀) device P (listProver device P st₀ t₀) _ _
+    (Rel device st₀ preL) (fun σT σL h hb => by simp [StatedBad, h.bitT] at hb) ?_ ?_ ?_ ?_
+  · intro σT σL h p hp
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
+    rcases hp with rfl | rfl
+    · exact (h.vrel (id := id) hst hlen hpv hfit hr (fun _ => none)).flipSize
+    · show flipSize (P.turn device σT).move = flipSize ((listProver device P st₀ t₀).turn device σL).move
+      rw [h.turn P t₀]
+      exact (flipSize_swM _).symm
+  · intro σT σL h
+    rw [h.turn P t₀]
+    rfl
+  · intro σT σL h r RT hstep hbad
+    obtain ⟨RL, hRL, hbit, eT, eL, hT, hL, heT, heL⟩ := (key σT σL h r).2 RT hstep hbad.1
+    exact ⟨RL, (e2 σT σL r h).trans (by rw [← h.turn P t₀]; exact hRL), bad_of_bad read G hst h hr hT hL heT heL hbit hbad⟩
+  · intro σT σL h r RT hstep
+    obtain ⟨RL, hRL, hn⟩ := (key σT σL h r).1 RT hstep
+    refine ⟨RL, (e2 σT σL r h).trans (by rw [← h.turn P t₀]; exact hRL), fun c => ?_⟩
+    rw [h.turn P t₀]
+    exact h.next hst hn _ c
+
+end Coupled
+
 end Core.Spec
