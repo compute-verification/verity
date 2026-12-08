@@ -2,9 +2,11 @@
 """One run of remote's list or onsite's (`Core.Remote.V1.list`, `Core.Onsite.list`, which `product spec` hosts), built
 from its subprotocols' names (`verity.build.build`), every party on the runtime's one loop, on a CPU at cheap public
 parameters; prints one JSON line (the list's id, each party's outcome, the seconds of each stage) and exits 0 where the
-verifier's bit is accept.
+verifier's bit is accept. With `--apart`, each party runs in a process of its own (`verity.runtime.process`), started
+from the configuration, its name, its test key and its device, the processes meeting over loopback TCP, on real clocks
+and the operating system's coins.
 
-    verity bench lists remote|onsite [--out DIR]
+    verity bench lists remote|onsite [--out DIR] [--apart]
 """
 from __future__ import annotations
 
@@ -13,6 +15,8 @@ import contextlib
 import importlib.util
 import io
 import json
+import socket
+import subprocess
 import sys
 import tempfile
 import time
@@ -36,6 +40,8 @@ PEARL_PLUS_PACKAGE = ROOT / "verity/protocols/accounting/compute/pouw/verifier/l
 ONSITE_PACKAGE = ROOT / "verity/protocols/run/verifier/onsite"
 LISTS = ROOT / "tests/verity/protocols/run/verifier/lean"
 PERIOD = ROOT / "tests/verity/protocols/accounting/network/verifier/network"
+#: the runtime tests' party keys (`deploy_example.PartyKey`)
+KEYS = ROOT / "tests/verity/runtime"
 REMOTE, ONSITE = "verity/remote/v1", "verity/onsite/v1"
 NAMES = {"remote": REMOTE, "onsite": ONSITE}
 NETWORK, MEMORY = "network", "memory"
@@ -47,8 +53,6 @@ TABLE = "tied-table/0"
 RATE = "stratified-rate:1/1"
 #: the network attester's monitoring period: `period_case`'s smallest accepted one
 PERIOD_CASE = ("rows-honest", 0)
-#: the most bytes of a message: SPOT's blobs are one
-MAX_BODY = 1 << 28
 ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
 clock = time.monotonic
 
@@ -110,16 +114,37 @@ def phase(tmp: Path) -> tuple:
     return device, coins, policy, sampled
 
 
-def remote(phase: tuple) -> tuple[list, dict, dict, list[bytes], dict]:
+def remote(phase: tuple) -> tuple[list, dict, dict, list[bytes]]:
     """Remote's three entries on `phase` -> each one's parameters; what each one's check publishes, by id; the values
-    the entries name alike; each one's input; and the prover's programs, by id."""
+    the entries name alike; and each one's input."""
     device, coins, (policy, policy_answer, policy_given), (sampled, sampled_answer, sampled_given) = phase
     work = {"coins": coins, "epoch": RS.EPOCH, "samples": RS.SAMPLES}
     outputs = {SC.INFERENCE_ONLY: loop.outputs(policy_answer), RS.PROTOCOL: device.statement(),
                SC.SAMPLED: loop.outputs(sampled_answer)}
     return ([policy["params"], work, sampled["params"]], outputs,
-            {"record": device.record, "window": DD.digest(device.w)}, [policy_given, b"", sampled_given],
-            device.programs())
+            {"record": device.record, "window": DD.digest(device.w)}, [policy_given, b"", sampled_given])
+
+
+def _neighbours():
+    """The memory entries' and the network period's helpers, which import their neighbours by name."""
+    sys.path[:0] = [str(d) for d in (LISTS, PERIOD) if str(d) not in sys.path]
+    return (_module("test_memory_list", LISTS / "test_memory_list.py"),
+            _module("test_network_run_spec", PERIOD / "test_network_run_spec.py"))
+
+
+def programs(id: str, device: RS.Device) -> dict[str, dict]:
+    """Each party's programs on the list `id`, by the id of the spec that names them: the prover's device's, and on
+    site's the network period's (`period_case`'s smallest accepted one) and the memory list's committed store's, which
+    are the same in every process that builds them."""
+    if id == REMOTE:
+        return {"prover": device.programs()}
+    ML, NR = _neighbours()
+    period = NR.PC.build(*PERIOD_CASE, small=True)
+    evidence = json.loads(bytes.fromhex(period["evidence"]))
+    *_, memory_prover, memory_attester = ML.entries()
+    return {"prover": {NR.PC.ID: NR.prover_programs(bytes.fromhex(period["commitment"]), evidence),
+                       **device.programs(), **memory_prover},
+            NETWORK: {NR.PC.ID: NR.attester_programs(evidence)}, MEMORY: memory_attester}
 
 
 def arguments(id: str, phase: tuple) -> tuple[list, dict]:
@@ -128,36 +153,48 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     id, and the values the entries name alike. Onsite's adds communication's entry, network attestation's run over
     `period_case`'s smallest accepted monitoring period, and space's, bandwidth's and the wipe's on the memory list's
     committed store."""
-    params, outputs, values, given, programs = remote(phase)
+    params, outputs, values, given = remote(phase)
+    each = programs(id, phase[0])
     if id == REMOTE:
         said = loop.stated({"outputs": outputs, "values": values}, loop.frame(given))
-        return params, {"prover": {"given": said, "programs": programs}}
-    # the memory entries' and the network period's helpers import their neighbours by name
-    sys.path[:0] = [str(LISTS), str(PERIOD)]
-    ML = _module("test_memory_list", LISTS / "test_memory_list.py")
-    NR = _module("test_network_run_spec", PERIOD / "test_network_run_spec.py")
+        return params, {"prover": {"given": said, "programs": each["prover"]}}
+    ML, NR = _neighbours()
     PC = NR.PC
     policy, work, sampled = params
     policy_given, _, sampled_given = given
     period = PC.build(*PERIOD_CASE, small=True)
     communication = PC.reference(period)
     _need(communication["verdict"] == PC.ACCEPT, communication)
-    evidence = json.loads(bytes.fromhex(period["evidence"]))
-    (space, bandwidth, wiped), memory, store, memory_prover, memory_attester = ML.entries()
-    prover = {PC.ID: NR.prover_programs(bytes.fromhex(period["commitment"]), evidence), **programs, **memory_prover}
+    (space, bandwidth, wiped), memory, store, _, _ = ML.entries()
     said = loop.stated({"outputs": {PC.ID: loop.outputs(communication), **outputs, **memory},
                         "values": {**values, "store": store}},
                        loop.frame([b"", policy_given, b"", b"", b"", sampled_given, b""]))
     return ([period["params"], policy, space, work, bandwidth, sampled, wiped],
-            {"prover": {"given": said, "programs": prover},
-             NETWORK: {"programs": {PC.ID: NR.attester_programs(evidence)}}, MEMORY: {"programs": memory_attester}})
+            {"prover": {"given": said, "programs": each["prover"]},
+             NETWORK: {"programs": each[NETWORK]}, MEMORY: {"programs": each[MEMORY]}})
 
 
 def built(id: str) -> ProtocolDef:
     """The list `id`, as a configuration that lists its subprotocols builds it."""
     names = K.COMPOSITES[id]
     return K.build({"protocols": list(names)}, {n: K.Component(n, n, ()) for n in names},
-                   (str(D.build(ONSITE_PACKAGE, "product")), "spec"), max_body=MAX_BODY)
+                   (str(D.build(ONSITE_PACKAGE, "product")), "spec"))
+
+
+def protocol(config: dict) -> ProtocolDef:
+    """The list the configuration names, for a party started alone (`verity.runtime.process`'s ``protocol``)."""
+    return built(config["protocol"])
+
+
+def capabilities(party: str, device: str) -> dict:
+    """What `party`'s device gives it, in a process of its own, from the file `device` that `run_apart` writes: the
+    prover's device rebuilt from the epoch's files, with its input; every other party's programs (`programs`)."""
+    d = json.loads(Path(device).read_text())
+    prover = RS.Device(Path(d["device"]["tmp"]))
+    prover.paths = [Path(p) for p in d["device"]["paths"]]
+    prover.coins, prover.w, prover.record = d["device"]["coins"], d["device"]["w"], d["device"]["record"]
+    given = {"given": bytes.fromhex(d["given"])} if party == "prover" else {}
+    return {"programs": programs(d["list"], prover).get(party, {}), **given}
 
 
 def place(id: str) -> int:
@@ -178,6 +215,42 @@ def run_list(id: str, protocol: ProtocolDef, args: tuple[list, dict]) -> RunResu
                capabilities=capabilities)
 
 
+def _address() -> str:
+    with socket.create_server(("127.0.0.1", 0)) as s:
+        return "{}:{}".format(*s.getsockname()[:2])
+
+
+def run_apart(id: str, args: tuple[list, dict], device: RS.Device, out: Path) -> dict:
+    """One run of the list `id` on `arguments`' `args`, each party in a process of its own started from the
+    configuration, its name, its test key and its device (`capabilities`), meeting the others over loopback TCP at the
+    configuration's addresses -> each process's run summary (`RunResult.summary`), by party."""
+    params, given = args
+    keys = _module("deploy_example", KEYS / "deploy_example.py")
+    config = {"protocol": id, "params": {"params": params, "statement": None},
+              "party": [{"name": p, "machine": "local", "address": _address(), "key": keys.PartyKey(p).public_key.hex()}
+                        for p in PARTIES[id]]}
+    (dev := out / "device.json").write_text(json.dumps({
+        "list": id, "given": given["prover"]["given"].hex(),
+        "device": {"tmp": str(device.tmp), "paths": [str(p) for p in device.paths], "coins": device.coins,
+                   "w": device.w, "record": device.record}}))
+    (parties := out / "parties").mkdir(exist_ok=True)
+    children = {}
+    for p in PARTIES[id]:
+        (spec := parties / f"{p}.json").write_text(json.dumps({
+            "config": config, "parties_here": [p], "mode": "live", "state_dir": str(parties / p),
+            "protocol": "run:protocol", "keys": "deploy_example:PartyKey",
+            "verify": "deploy_example:verify", "capabilities": "run:capabilities", "device": str(dev),
+            "path": [str(HERE), str(KEYS)]}))
+        with open(parties / f"{p}.out", "wb") as said:
+            children[p] = subprocess.Popen([sys.executable, "-m", "verity.runtime.process", str(spec)], stdout=said)
+    summaries = {}
+    for p, child in children.items():
+        lines = (parties / f"{p}.out").read_bytes().decode().strip().splitlines() if child.wait() == 0 else []
+        _need(bool(lines), f"{p}'s process exited {child.returncode}; its output is {parties / f'{p}.out'}")
+        summaries[p] = json.loads(lines[-1])
+    return summaries
+
+
 def accepted(r: RunResult) -> bool:
     return r.status == "completed" and r.outcomes.get("verifier") == ACCEPT
 
@@ -186,6 +259,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("list", choices=sorted(NAMES))
     ap.add_argument("--out", type=Path, help="where the epoch's files are written (default: a temporary directory)")
+    ap.add_argument("--apart", action="store_true", help="each party in a process of its own, over loopback TCP")
     a = ap.parse_args(argv)
     id, seconds = NAMES[a.list], {}
     with contextlib.ExitStack() as stack:
@@ -193,7 +267,8 @@ def main(argv: list[str] | None = None) -> int:
         out.mkdir(parents=True, exist_ok=True)
         t = clock()
         try:
-            args = arguments(id, phase(out))
+            epoch = phase(out)
+            args = arguments(id, epoch)
         except TM.Missing as e:
             print(f"lists: {e}", file=sys.stderr)
             return 1
@@ -202,11 +277,17 @@ def main(argv: list[str] | None = None) -> int:
         protocol = built(id)
         seconds["build"] = clock() - t
         t = clock()
-        r = run_list(id, protocol, args)
+        if a.apart:
+            summaries = run_apart(id, args, epoch[0], out)
+            outcomes = {p: s["outcomes"][p] for p, s in summaries.items()}
+            ok = all(s["status"] == "completed" for s in summaries.values()) and outcomes["verifier"] == ACCEPT
+        else:
+            r = run_list(id, protocol, args)
+            outcomes, ok = r.outcomes, accepted(r)
         seconds["run"] = clock() - t
-    print(json.dumps({"list": id, "outcomes": r.outcomes, "seconds": {k: round(v, 1) for k, v in seconds.items()}},
+    print(json.dumps({"list": id, "outcomes": outcomes, "seconds": {k: round(v, 1) for k, v in seconds.items()}},
                      default=str))
-    return 0 if accepted(r) else 1
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

@@ -7,7 +7,8 @@
     [service]   law                                  the proof system's sampling design (no ε, δ or threshold)
     [program]   commit                               the commit of the auditor-trusted code the parties run
     [params."<id>"]                                  a listed subprotocol's public structural parameters
-    [[party]]   name, machine, principal             machine: `local`, or a name `verity run --on` gives
+    [[party]]   name, machine, principal, address    machine: `local`, or a name `verity run --on` gives;
+                                                     address: `HOST:PORT`, where the party listens (`runner.dials`)
     [[pin]]     party, protocol, scheme, key-sha512  an auditor's device key, optional: see below
     [[channel]] from, to, messages, after            after: the messages sent before this channel's
 
@@ -41,8 +42,8 @@ configuration without pins hashes as one of a format without them would. The pin
 spec, each party of which is the one loop (`verity.runtime.loop`).
 
 The canonical form is canonical JSON of the checked configuration (sorted keys, no whitespace, UTF-8, no float), and its
-hash is SHA-512 of that form without the transport-only fields (`TRANSPORT`: a party's address and listen port, and
-which side of a channel dials), so moving a listener changes no hash.
+hash is SHA-512 of that form without the transport-only fields (`TRANSPORT`: a party's address), so moving a listener
+changes no hash.
 """
 
 from __future__ import annotations
@@ -61,13 +62,13 @@ from verity.runtime import loop
 
 FORMAT = "verity/config/v0"
 #: the transport-only fields, by table: hashed out, so that they can change without changing the configuration
-TRANSPORT = {"party": ("address", "listen"), "channel": ("dial",)}
+TRANSPORT = {"party": ("address",)}
 TOP = ("channel", "format", "params", "party", "pin", "program", "protocols", "service", "workload")
 #: the top-level keys a file must state: the rest default (``params``: each subprotocol's own; ``pin``: none)
 REQUIRED = ("channel", "format", "party", "program", "protocols", "service", "workload")
 PARTY = ("machine", "name", "principal", *TRANSPORT["party"])
 PIN = ("key-sha512", "party", "protocol", "scheme")
-CHANNEL = ("after", "from", "messages", "to", *TRANSPORT["channel"])
+CHANNEL = ("after", "from", "messages", "to")
 #: the signature schemes a pinned key may be of, by id: LMS over SHA-512 (`verity.commitments.domains`'s
 #: ``LMS_SHA512_N64_W1_H20``, which this module doesn't load)
 SCHEMES = ("lms-sha512/n64-w1-h20/v0",)
@@ -299,6 +300,11 @@ def _table(where: str, v: Any) -> dict[str, Any]:
     return dict(v)
 
 
+def _address(v: Any) -> bool:
+    host, sep, port = v.rpartition(":") if isinstance(v, str) else ("", "", "")
+    return bool(sep and host and port.isdigit() and 0 < int(port) < 65536)
+
+
 def _parties(entries: Any, declared_parties: Mapping[str, Role]) -> dict[str, dict]:
     if not isinstance(entries, list):
         raise Refused("type", "[[party]] is an array of tables")
@@ -315,10 +321,9 @@ def _parties(entries: Any, declared_parties: Mapping[str, Role]) -> dict[str, di
             raise Refused("principal", f"{name} is the {principal}'s, not the {p['principal']}'s")
         if not _NAME.fullmatch(_str(f"party {name} machine", p["machine"])):
             raise Refused("machine", f"party {name}: machine {p['machine']!r} is {LOCAL!r} or a lowercase name")
-        if "listen" in p and (type(p["listen"]) is not int or not 0 < p["listen"] < 65536):
-            raise Refused("listen", f"party {name}: listen is a port, not {p['listen']!r}")
-        if "address" in p:
-            _str(f"party {name} address", p["address"])
+        if "address" in p and not _address(p["address"]):
+            raise Refused("address", f"party {name}: address is HOST:PORT, a port from 1 to 65535, not "
+                                     f"{p['address']!r}")
         got[name] = dict(p)
     if missing := sorted(set(declared_parties) - set(got)):
         raise Refused("missing-party", ", ".join(missing))
@@ -374,8 +379,6 @@ def _channels(entries: Any, declared_channels: Mapping[tuple[str, str], Channel]
         if set(messages) != set(want.messages) or set(after) != set(want.after):
             raise Refused("channel", f"{key[0]} -> {key[1]} carries {list(want.messages)} after {list(want.after)}, "
                                      f"not {list(messages)} after {list(after)}")
-        if "dial" in c and c["dial"] not in ("from", "to"):
-            raise Refused("dial", f"{key[0]} -> {key[1]}: dial is 'from' or 'to', not {c['dial']!r}")
         out.append({**dict(c), "messages": list(messages), "after": list(after)})
     if missing := sorted(set(declared_channels) - seen):
         raise Refused("missing-channel", ", ".join(f"{a} -> {b}" for a, b in missing))

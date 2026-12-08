@@ -111,12 +111,11 @@ REFUSALS = {
     "missing-party": lambda c: c["party"].remove(party(c, "firewall")),
     "repeated-party": lambda c: c["party"].append(dict(party(c, "firewall"))),
     "machine": lambda c: party(c, "workers").update(machine="Local Box"),
-    "listen": lambda c: party(c, "verifier").update(listen=70000),
+    "address": lambda c: party(c, "verifier").update(address="10.0.0.1:70000"),
     "undeclared-channel": lambda c: c["channel"].append({"from": "workers", "to": "challenger", "messages": ["coins"]}),
     "channel": lambda c: channel(c, "challenger", "verifier").update(messages=["coins"]),
     "missing-channel": lambda c: c["channel"].remove(channel(c, "firewall", "verifier")),
     "repeated-channel": lambda c: c["channel"].append(dict(channel(c, "firewall", "verifier"))),
-    "dial": lambda c: channel(c, "firewall", "verifier").update(dial="both"),
     "placement": lambda c: party(c, "network-attester").update(machine="auditor-2"),
     "pin-hash": lambda c: c.update(pin=[PIN | {"key-sha512": "5A" * 64}]),
     "pin-scheme": lambda c: c.update(pin=[PIN | {"scheme": "ed25519"}]),
@@ -202,14 +201,13 @@ def test_the_toml_syntax_is_refused_by_name():
 
 def test_the_hash_leaves_out_the_transport_and_fills_the_defaults():
     base = K.digest(K.check(config(), REG.components, REG.workloads))
-    moved = edit(lambda c: (party(c, "challenger").update(address="10.0.0.2", listen=7000),
-                            channel(c, "challenger", "verifier").update(dial="to")))
+    moved = edit(lambda c: party(c, "challenger").update(address="10.0.0.2:7000"))
     assert K.digest(K.check(moved, REG.components, REG.workloads)) == base
     stated = edit(lambda c: c["workload"].update(params={"steps": 2}))
     assert K.digest(K.check(stated, REG.components, REG.workloads)) == base
     changed = edit(lambda c: c["workload"].update(params={"steps": 3}))
     assert K.digest(K.check(changed, REG.components, REG.workloads)) != base
-    assert set(K.TRANSPORT["party"]) <= set(K.PARTY) and set(K.TRANSPORT["channel"]) <= set(K.CHANNEL)
+    assert set(K.TRANSPORT) == {"party"} and set(K.TRANSPORT["party"]) <= set(K.PARTY)
 
 
 #: The onsite configuration's hash with neither the network attester's bound on a response's tokens nor its lengths
@@ -554,18 +552,18 @@ def test_a_party_placed_elsewhere_is_refused(tmp_path, capsys):
     assert rc == 2 and "refused machine" in capsys.readouterr().err
 
 
-def test_parties_apart_meet_only_at_a_configured_listen_port(tmp_path, capsys):
+def test_parties_apart_meet_only_at_a_configured_address(tmp_path, capsys):
     auditor = config(challenger="auditor-1", network_attester="auditor-1", verifier="auditor-1")
     rc, _ = run(tmp_path, registry(), "--on", "auditor-1", cfg=auditor)
     captured = capsys.readouterr()
     assert rc == 2 and said(captured.out) == [{"party": "network-attester", "exit": 0}]
-    assert "refused listen: the verifier dials firewall, workers" in captured.err
+    assert "refused address: the verifier dials firewall, workers" in captured.err
     prover = tmp_path / "prover"
     prover.mkdir()
     rc, _ = run(prover, registry(), cfg=auditor)
-    assert rc == 2 and "refused listen: firewall, workers listen for the verifier" in capsys.readouterr().err
-    party(auditor, "firewall").update(address="10.0.0.5", listen=7001)
-    party(auditor, "workers").update(listen=7002)
+    assert rc == 2 and "refused address: firewall, workers listen for the verifier" in capsys.readouterr().err
+    party(auditor, "firewall").update(address="10.0.0.5:7001")
+    party(auditor, "workers").update(address="127.0.0.1:7002")
     assert D.listening(K.check(auditor, REG.components, REG.workloads)) == {"firewall": "10.0.0.5:7001",
                                                                            "workers": "127.0.0.1:7002"}
 

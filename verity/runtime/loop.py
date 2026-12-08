@@ -59,6 +59,10 @@ class NoAnswer(RuntimeError):
     """The executable that hosts a spec answered a request with an error."""
 
 
+#: the most bytes of a message of a spec's run: SPOT's blobs are one
+MAX_BODY = 1 << 28
+
+
 @dataclass(frozen=True)
 class Hosted:
     """A spec that the executable `command` hosts: its id and its parties. `max_body` bounds a message, and
@@ -70,7 +74,7 @@ class Hosted:
     command: tuple[str, ...]
     id: str
     parties: tuple[str, ...]
-    max_body: int = 1 << 26
+    max_body: int = MAX_BODY
     latency_ms: int | None = 1
     subparties: Mapping[str, Mapping[str, Sequence[Sequence[int | None]]]] = field(default_factory=dict)
     check: bool = False
