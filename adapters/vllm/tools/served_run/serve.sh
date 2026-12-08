@@ -38,6 +38,8 @@ CARD=0 CORES=${CORES:-0} bash adapters/vllm/tools/served_run/device-pin.sh > "$O
   && log "device pin: $(tail -n 1 "$OUT/device_pin.log" | cut -c1-200)" \
   || log "device pin: refused ($(grep -m1 -E 'Error|refused|Unmodelled' "$OUT/device_pin.log" | cut -c1-300))"
 
+# a cold engine on a card whose kernels it compiles and captures first comes up in tens of minutes
+export STARTUP_S=${STARTUP_S:-3600}
 # a Slurm job ends at its own time: the arm starts no pass the replay would then have no time for
 [ -z "${SLURM_JOB_END_TIME:-}" ] || STOP_AT=${STOP_AT:-$(date -u -d "@$((SLURM_JOB_END_TIME - ${REPLAY_MIN:-40} * 60))" +%FT%TZ)}
 REPLAY_MODES=${REPLAY_MODES:-compiled compiled} bash benchmarks/prod_repro/run.sh --client vllm-bench --model glm53 \
