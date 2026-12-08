@@ -8,7 +8,6 @@ from __future__ import annotations
 import functools
 import importlib.util
 import json
-import os
 import sys
 import tempfile
 from dataclasses import dataclass
@@ -16,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import verity_difftest as D
+from verity_config.settings import of
 
 from verity.runtime import loop
 
@@ -219,7 +219,7 @@ CAPABILITIES = {"pous": _pous_capabilities, "wipe": _wipe_capabilities, "p2": _p
 @functools.cache
 def here() -> Case:
     """The run `ENV` names, in the prover's process."""
-    said = json.loads(os.environ[ENV])
+    said = json.loads(of(__file__).get(ENV))
     return CASES[said["kind"]](said["size"], Path(said["out"]))
 
 

@@ -12,6 +12,7 @@ untraced = ["test_guard.py"]
 inputs = ["benchmarks/loop",
           "verity",
           "tools/difftest",
+          "tools/config/verity_config",
           "tests/verity/protocols/accounting/memory/pous/verifier/check",
           "tests/verity/protocols/accounting/memory/pous/verifier",
           "tests/verity/protocols/accounting/memory/pous/attester/lean",
