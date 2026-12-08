@@ -126,7 +126,8 @@ the verifier's outcome in its run's summary: ``product`` the list's id, ``compon
 place in the list (``1.0``) from the verifier's record, ``coins`` ``simulated`` where an auditor's party shares a host
 with a developer's (each named in ``simulated``), else ``development``, and ``block`` and ``registration`` null. A
 list's run is one run (else refused ``periods``). The exit code is 0 where the verifier accepts and every role here
-completed, 1 where it rejects, 2 otherwise.
+completed, 1 where it rejects (an abort ends the run rejected, its reason the outcome's or ``left: PARTY``), 2
+otherwise.
 """
 from __future__ import annotations
 
@@ -940,8 +941,11 @@ def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mappin
     """The verdict line (module docstring) from the verifier's outcome in its run's summary, each entry's from the
     verifier's record of its run."""
     o = (summary or {}).get("outcomes", {}).get(VERIFIER) or {"outcome": None, "refused": "absent"}
-    verdict = ("accept" if o["refused"] is None and (o["outcome"] or {}).get("bit") is True else
-               "reject" if o["refused"] == "rejected" else "error")
+    out = o["outcome"] or {}
+    verdict = ("accept" if o["refused"] is None and out.get("bit") is True else
+               "reject" if o["refused"] in ("rejected", "abort") else "error")
+    reason = (out.get("reason") or ("left: " + ", ".join(out["left"]) if "left" in out else o["refused"])
+              if verdict == "reject" else o["refused"] if verdict == "error" else out.get("reason"))
     components = {}
     if summary is not None and summary.get("run") is not None:
         f = state / "roles" / VERIFIER / "runs" / str(summary["run"]) / f"{VERIFIER}.transcript"
@@ -953,8 +957,7 @@ def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mappin
     auditor = {p["name"]: at[p["name"]] for p in cfg["party"] if p["principal"] == K.AUDITOR}
     return {"block": None, "coins": "simulated" if premises else "development", "coins_on": auditor,
             "components": components, "configuration": run["configuration"], "product": cfg_id(cfg),
-            "program": run.get("program"), "reason": (o["outcome"] or {}).get("reason") if verdict != "error"
-            else o["refused"], "registration": None, "run": run["run"], "simulated": list(premises),
+            "program": run.get("program"), "reason": reason, "registration": None, "run": run["run"], "simulated": list(premises),
             "verdict": verdict}
 
 

@@ -184,6 +184,18 @@ def test_a_list_is_one_run(capsys, tmp_path):
     assert "refused periods" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(("outcome", "refused", "verdict", "reason"), [
+    ({"bit": True}, None, "accept", None),
+    ({"run": [2, 6], "place": 6, "reason": "message 6: it is past its deadline"}, "abort", "reject",
+     "message 6: it is past its deadline"),
+    ({"left": ["prover"]}, "abort", "reject", "left: prover"),
+    (None, "absent", "error", "absent")])
+def test_the_verdict_is_the_verifiers_outcome_and_an_abort_rejects(outcome, refused, verdict, reason, tmp_path):
+    summary = {"outcomes": {"verifier": {"outcome": outcome, "refused": refused}}, "run": None}
+    line = R.list_verdict(R.load(REMOTE, REG), {"configuration": "c", "run": "local"}, summary, tmp_path, [])
+    assert (line["verdict"], line["reason"]) == (verdict, reason)
+
+
 def test_the_commands_run_key_signs_for_the_handshake(tmp_path):
     R.run_keys(tmp_path, ["prover"])
     key = R.party_key("prover", str(tmp_path / "parties" / "prover" / "key.json"))
