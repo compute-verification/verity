@@ -26,7 +26,7 @@ date -u +"start %FT%TZ card $card: $procs compute processes, $used MiB"
 if (( procs > 0 || used >= 1024 )); then echo "card $card is not idle: starting nothing"; exit 75; fi
 
 mkdir -p "$out"
-export PYTHONPATH=$root:$tree${PYTHONPATH:+:$PYTHONPATH}
+export PYTHONPATH=$(cd "$here/../.." && pwd -P):$root:$tree${PYTHONPATH:+:$PYTHONPATH}
 cd "$root"
 set +e
 taskset -c "$cores" "$lease" 1 --on "$card" --cores "$cores" --max-min "${MAX_MIN:-30}" -- \
