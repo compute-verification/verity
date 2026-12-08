@@ -41,7 +41,7 @@ NAMES = {"remote": REMOTE, "onsite": ONSITE}
 NETWORK, MEMORY = "network", "memory"
 PARTIES = {REMOTE: ("verifier", "prover"), ONSITE: ("verifier", "prover", NETWORK, MEMORY)}
 SEEDS = {REMOTE: b"remote's list", ONSITE: b"onsite's list"}
-SALT_SEED = b"the execution phase's salt"
+SALT_SEED = b"the epoch's salt"
 TABLE = "tied-table/0"
 #: the rate that samples both members: a template is a stratum, and the table's reader is sampled like any proof block
 RATE = "stratified-rate:1/1"

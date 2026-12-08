@@ -118,7 +118,7 @@ def configuration(path: str) -> tuple[str, str]:
     `served` takes its model and window; refused (``configuration``) when it names no dataset and timing."""
     import tomllib
     try:
-        params = tomllib.loads(open(path, encoding="utf-8").read())["workload"]["params"]
+        params = tomllib.loads(Path(path).read_text(encoding="utf-8"))["workload"]["params"]
         served(params["model"], params["revision"], params["precision"], params["slots"], params["window-steps"])
         return params["dataset"], params["timing"]
     except (OSError, tomllib.TOMLDecodeError, KeyError, TypeError) as e:
