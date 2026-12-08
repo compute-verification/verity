@@ -22,6 +22,7 @@
   "Proofs.Properties.Spec.Policy",
   "Proofs.Properties.Spec.Entry",
   "Proofs.Properties.Spec.PolicyList",
+  "Proofs.Properties.Spec.PolicyRemote",
   "Proofs.Core",
   "Proofs.Core.Rec",
   "Proofs.Core.CanonicalJson",
