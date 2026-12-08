@@ -4,11 +4,13 @@ every other byte is Lean's. One honest run of `plain_hidden.py`'s statement, sta
 `Tags.circuitPlainLeaves`, is accepted under the simulated clock, and so is one of the run under recursion with the toy commitment scheme and the toy outer argument system
 (`Core.Example.recOf`). The prover is `check_build.sh bin`'s, as for `test_flock_run.py`, and the test skips where that
 has nothing to build on. Each named refusal is a `#guard` in the module, and a wide-leaf statement's is a run refused at
-its last round. No cheaper test holds the real prover's plain
+its last round. Each request of the honest run's, cut into its rows and built back from them and the statement's
+shape (`VStar.FlockPlainFrames`, `flock-run plain-frames`), is the request. No cheaper test holds the real prover's plain
 wire to the spec's order and the record the verifier builds from its own coins."""
 from __future__ import annotations
 
 import json
+import struct
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -38,6 +40,8 @@ OUTER = 1 << 26
 COMMITMENT = 64
 #: the most coins the verifier flips in one message (`FlockRun.FLIP`)
 FLIP = 1 << 16
+#: a `Round` request's tag
+ROUND = 4
 
 
 @pytest.fixture(scope="module")
@@ -65,10 +69,11 @@ def _statement(exe: Path, staged: Path, *spot: str) -> dict:
                                      capture_output=True, text=True, check=True).stdout)
 
 
-def _run(exe: Path, id_: str, params: dict, statement: dict, prover: Path, staged: Path, log: Path, seed: bytes):
+def _run(exe: Path, id_: str, params: dict, statement: dict, prover: Path, staged: Path, log: Path, seed: bytes,
+         device_of=PlainDevice):
     spec = loop.Hosted.of((str(exe), "spec"), id_)
     with open(log, "wb") as out:
-        device = PlainDevice([(staged / f).read_bytes() for f in FILES], prove(prover, staged), out)
+        device = device_of([(staged / f).read_bytes() for f in FILES], prove(prover, staged), out)
         config = {"protocol": spec.id, "params": {"params": params, "statement": statement},
                   "party": [{"name": p, "machine": "local"} for p in spec.parties]}
         programs = {ID: device.programs(), REC_ID: device.programs(), SPOT_ID: {COMMIT: device.commit},
@@ -138,6 +143,29 @@ def test_one_honest_plain_run_is_accepted(prover: Path, staged: Path, tmp_path: 
     # Commit and after each round, at most FLIP bytes a message
     rounds = sent[("prover", "verifier")] - files - 4
     assert rounds > 0 and rounds % 2 == 0 and sent[("verifier", "prover")] >= 1 + rounds
+
+
+@pytest.mark.slow
+def test_each_request_of_an_honest_plain_run_is_built_back_from_its_rows(prover: Path, staged: Path,
+                                                                          tmp_path: Path) -> None:
+    exe = D.build(LEAN, "flock-run")
+    statement = _statement(exe, staged)
+    kept: list[bytes] = []
+
+    class Kept(PlainDevice):
+        def _next(self, answer, own, env=None):
+            frame = super()._next(answer, own, env)
+            kept.append(frame)
+            return frame
+
+    _run(exe, ID, INNER, statement, prover, staged, tmp_path / "prover.log", b"flock plain run's rows", Kept)
+    (tmp_path / "statement.json").write_text(json.dumps(statement))
+    (tmp_path / "requests.bin").write_bytes(b"".join(struct.pack("<I", len(f)) + f for f in kept))
+    out = subprocess.run([str(exe), "plain-frames", TAGS, str(tmp_path / "statement.json"), str(tmp_path / "requests.bin"),
+                          *(str(staged / f) for f in FILES)], capture_output=True, text=True, check=True)
+    rounds = sum(1 for f in kept if f[0] == ROUND)
+    # the Commit, the Link and every round of both reps
+    assert rounds > 0 and json.loads(out.stdout) == {"not_rebuilt": [], "requests": 2 + rounds}
 
 
 @pytest.mark.slow

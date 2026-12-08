@@ -8,9 +8,11 @@ module
 public import CoreProtocol.RecExample
 public import Flock.RecVStar
 public import VStarRecursive.FlockRun
+public import VStarRecursive.FlockPlainFrames
 meta import CoreProtocol.RecExample
 meta import Flock.RecVStar
 meta import VStarRecursive.FlockRun
+meta import VStarRecursive.FlockPlainFrames
 
 @[expose] public section
 
@@ -161,6 +163,39 @@ def check (pp : Params) (x : Statement) (p : Places) (count : Nat) (held : Held)
   let sample := if I.tags.hm96Rows then Witness.recordDraw text else none
   Flock.verify spec (sts.map Flock.Setup.ofCircuit) text proofs
   FlockRun.refusals false I I.tags sts sample text none
+
+/-- The shape of the run's rounds (`FlockPlainFrames.Shape`) at the statement `x`, its setup `spec`, `st`, and
+`root_B`. -/
+def shapeOf (pp : Params) (x : Statement) (spec : SessionSpec) (st : Flock.Stmt) (rootB : ByteArray) :
+    FlockPlainFrames.Shape :=
+  let t := FlockRun.table pp.toParams
+  { table := t, domain := spec.domain t, digest := (Setup.ofCircuit st).digest, rootB, m := x.m, kLog := x.kLog,
+    claims := x.claims }
+
+/-- **The prover's requests from their rows**, at the statement `x` of the files `files`: the `Commit`, the `Link` and
+each rep's rounds in `reqs`, each cut into its rows and built back (`FlockPlainFrames`), and the places of those that
+are not the request they were cut from. -/
+def rebuilt (pp : Params) (x : Statement) (files : Array (String × ByteArray)) (reqs : Array ByteArray) :
+    V (Nat × Array Nat) := do
+  let I ← FlockRun.inputsOf pp.toParams files FlockRun.FILES
+  let (spec, sts) ← FlockRun.setupChecks false I I.tags .fresh (x.sample.map Flock.norm)
+  let some st := sts[0]? | throw "the setup has no table"
+  let t := FlockRun.table pp.toParams
+  let some commit := reqs[0]? | throw "no Commit"
+  let rows ← FlockPlainFrames.commitRows commit t
+  let sh := shapeOf pp x spec st (FlockPlainFrames.rootOf rows)
+  let n := (FlockPlainFrames.rounds sh).size
+  let mut bad := #[]
+  if FlockPlainFrames.commitFrame spec.sigma t rows != commit then bad := bad.push 0
+  if reqs[1]? != some FlockPlainFrames.linkFrame then bad := bad.push 1
+  for k in [0:2] do
+    for j in [0:n] do
+      let i := 2 + k * n + j
+      let f := reqs[i]?.getD .empty
+      match FlockPlainFrames.roundRows sh k j f with
+      | .ok rows => if (FlockPlainFrames.roundFrame sh k j rows).toOption != some f then bad := bad.push i
+      | .error _ => bad := bad.push i
+  pure (2 + 2 * n, bad)
 
 /-- **Flock's plain run.** The prover sends the statement's files; then its `Commit`, after which the verifier flips the
 link points and sends them; its `Link`; each rep's rounds, each the prover's message and then the coins the verifier

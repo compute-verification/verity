@@ -11,7 +11,9 @@ recursion with the toys (`recSpec`), and SPOT's run whose last round is SPOT's c
 as the runtime asks for them (`Core.Hosted.main`: `ids`, `serve`).
 `statement TAGS CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...]` prints Flock's run's statement of those files under the tags
 `TAGS` at the sample of every unit (`fullStatement`), which `verify`'s refusals require (`ProvedScope.sampleDesign`), a
-lookup table named by its file's name, and `plain-statement` the plain run's; `spot-statement TAGS K FILES...`
+lookup table named by its file's name, and `plain-statement` the plain run's; `plain-frames TAGS STATEMENT REQUESTS
+FILES...` cuts the plain run's requests in `REQUESTS` (each its `u32le` length, then its frame) into their rows and builds
+them back (`FlockPlainRun.rebuilt`); `spot-statement TAGS K FILES...`
 prints SPOT's at a level of `K` units (`SpotFlockRun.statementOf`), and `spot-plain-statement` SPOT's over the plain
 run; `units K POPULATION HEX` prints the units a `subset K`
 level samples of `POPULATION` from the coins `HEX` (`Spot.Draw.sampleUnits`). -/
@@ -54,11 +56,26 @@ def main (args : List String) : IO UInt32 := do
     match k.toNat? with
     | some k => printed ((SpotFlockPlainRun.statementOf ⟨tags, 1⟩ (← readFiles paths) k).map (·.toJson))
     | none => IO.eprintln s!"K: {k} is not a number" *> pure 64
+  | "plain-frames" :: tags :: statement :: requests :: paths =>
+    let x ← IO.ofExcept ((Flock.JsonParse.parse (← IO.FS.readFile statement)).bind FlockRun.decodeStatement)
+    let b ← IO.FS.readBinFile requests
+    let reqs := Id.run do
+      let mut out := #[]
+      let mut at_ := 0
+      for _ in [0:b.size] do
+        if at_ + 4 > b.size then break
+        let n := (Flock.u32OfLE b at_).toNat
+        out := out.push (b.extract (at_ + 4) (at_ + 4 + n))
+        at_ := at_ + 4 + n
+      return out
+    printed ((FlockPlainRun.rebuilt { tags, chunk := 1, message := 0, proof := 0 } x (← readFiles paths) reqs).map
+      fun (n, bad) => Lean.Json.mkObj [("requests", Lean.toJson n), ("not_rebuilt", Lean.toJson bad)])
   | ["units", k, population, hex] =>
     match k.toNat?, population.toNat?, Flock.unhex hex with
     | some k, some n, .ok src =>
       printed ((Spot.Draw.sampleUnits (.subset k) n src).map fun (u, _) => Lean.toJson u)
     | _, _, _ => IO.eprintln "units K POPULATION HEX" *> pure 64
   | _ => IO.eprintln ("usage: spec (ids | serve) | (statement | plain-statement) TAGS CIRCUIT PUBLIC PARTITION PROGRAM " ++
-      "[TABLE...] | (spot-statement | spot-plain-statement) TAGS K CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...] | " ++
+      "[TABLE...] | plain-frames TAGS STATEMENT REQUESTS CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...] | " ++
+      "(spot-statement | spot-plain-statement) TAGS K CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...] | " ++
       "units K POPULATION HEX") *> pure 64
