@@ -129,7 +129,7 @@ means = "what a protocol declares"
 
 [[tree]]
 path = "verity/build.py"
-means = "reads a configuration, the file `verity run CONFIG` takes (a .toml in benchmarks/runs/), and builds its protocol"
+means = "reads a configuration, the file `verity run CONFIG` takes (a .toml in benchmarks/runs/), and builds the list of its subprotocols, as a spec on the loop"
 
 [[tree]]
 path = "verity/errors.py"
@@ -153,7 +153,7 @@ means = "runs parties over channels (pipes, framing, handshake)"
 
 [[tree]]
 path = "verity/protocols/"
-means = "the protocols, in two layers on the proofs, each group a directory of its own, and compose on top"
+means = "the protocols, in three layers, the proof, accounting and policy layers, each a directory of its own, with registration and the whole run's verifier beside them; no protocol is on top"
 
 [[tree]]
 path = "verity/circuits/"
@@ -234,7 +234,7 @@ protocol = true
 
 [[tree]]
 path = "verity/protocols/proof/spot_flock/"
-means = "SPOT[Flock], the argument SPOT builds over Flock: the caller's check and the one-stage and two-stage forms; what stands on compose's lists for the proofs"
+means = "SPOT[Flock], the argument SPOT builds over Flock: the caller's check and the one-stage and two-stage forms; what stands on remote's and onsite's lists for the proofs"
 protocol = true
 
 [[tree]]
@@ -294,8 +294,7 @@ protocol = true
 
 [[tree]]
 path = "verity/protocols/run/"
-means = "the protocol on top of the audits that holds several quantities on one registration, their named values tied by key; remote's and onsite's lists of protocols inside it"
-protocol = true
+means = "no protocol: the whole run's verifier, which makes the subprotocols' verdicts one on one registration, their named values tied by key; remote's and onsite's lists, each a spec, inside it"
 
 [[tree]]
 path = "verity/protocols/run/period.py"
@@ -311,7 +310,7 @@ means = "experimental/NAME/, a whole directory no configuration lists; made with
 
 [[tree]]
 path = "verity/protocols/interface/"
-means = "the shape every protocol's check has in Lean (Core.Protocol, its command line and its outcome), with the registered hardware's type, the account and the periods, which every protocol's package reads"
+means = "the spec format (Core.Spec) and build, the one loop, in Lean; the shape every protocol's check has (Core.Protocol, its command line and its outcome), which remains until the served command runs the spec; and the registered hardware's type, the account and the periods, which every protocol's package reads"
 
 [[tree]]
 path = "verity/protocols/__init__.py"

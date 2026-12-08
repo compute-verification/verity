@@ -83,7 +83,7 @@ its own case, its commitment binds the subprotocols' commitments, the policy and
 record, and Pearl+'s run commitment names that record (`Core.Remote.V1.run`); any one's rejection rejects it
 (`Core.Composition.tiedSameB`, `verity/protocols/run/verifier/lean/README.md`). H1's development executable
 (`Core.Remote.protocol`, `verity/remote/v0`, which no configuration names) has PoUW's credit period check, `PouwVerifier.Period.protocol`
-(`verity/pouw/period/v1`), as onsite does, in Pearl+'s place, every execution phase of the credit period naming the record as its
+(`verity/pouw/period/v1`), in Pearl+'s place, every execution phase of the credit period naming the record as its
 Commit record (`Core.Remote.executionPhases`). H1's serving side is deleted, so nothing serves an H1 execution phase
 for that executable to check. The remote protocol's front door is
 `verity/protocols/run/verifier/remote/`; PoUW is also a subprotocol of the onsite protocol (`verity/protocols/run/verifier/onsite`).
@@ -97,8 +97,8 @@ inert-work bound, and one run of `over` of PoUW of one matrix multiplication (`M
 `verity/pouw/pearl-plus/matmul/v1`: the files its tiles open from, then each tile's check) on the matrix
 multiplications the sample touches; its last round publishes the credit at that claim.
 
-- `lean/check` (`pouw_verifier`): `PouwVerifier.Period.protocol` (`verity/pouw/period/v1`), the `Core.Protocol` both the
-  onsite and the remote protocol compose, and `PouwVerifier.protocol` (`verity/pouw/v1`), one execution phase's check,
+- `lean/check` (`pouw_verifier`): `PouwVerifier.Period.protocol` (`verity/pouw/period/v1`), the `Core.Protocol` that
+  remote's development composite (`Core.Remote.protocol`) composes and neither onsite nor remote v1 does, and `PouwVerifier.protocol` (`verity/pouw/v1`), one execution phase's check,
   which neither composes. `PouwVerifier.check` decides one execution phase from its registration (the commitment) and the proof
   system's answer to it (the evidence); `PouwVerifier.Credit` decides what a served execution phase, and a credit period, credits. Its executable is `pouw-verifier` (`id | check | serve`, the core interface's commands).
 - `lean/window` (`pouw_window`): what an execution phase registers and makes public: its grid level, its sample size K′, its

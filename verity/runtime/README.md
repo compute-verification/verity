@@ -1,7 +1,10 @@
 # The party runtime (`verity.runtime`)
 
 The party runtime runs a protocol's parties on the machines a configuration assigns them, over channels between them,
-and keeps each party's log of the run. It knows no protocol: a protocol hands it a manifest and its parties' code, and it
+and keeps each party's log of the run. A protocol is its spec (`Core.Spec`,
+`verity/protocols/interface/CoreProtocol/Spec.lean`), and the runtime runs every party of a spec as the one loop
+(`loop.py`). A manifest with hand-written parties, `Component` and `COMPOSITES`, below, is what remains until the served
+command runs the spec. It knows no protocol: it is handed a spec, or a manifest and its parties' code, and it
 reads no message's meaning (what a message declares is `verity.channel`'s; its frame is `framing`'s). A party does no I/O and reads no
 ambient clock or randomness: its clock readings and coins are messages from sources the runtime attaches, so the same
 party code runs live, simulated, replayed, or live against recorded counterparts, and a replay reproduces it exactly.

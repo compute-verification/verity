@@ -82,7 +82,8 @@ def heldAt : List Step → List ByteArray → Held → Held
   | .into :: steps, opened, _ => heldAt steps opened #[]
 
 /-- **What an outer proof proves** of the run that `steps` lead to in the inner order `order`: `openings` open the
-commitments on the way, each opened message has its round's length, and the run's check accepts at the messages. The
+commitments on the way, each under a salt of the scheme's length, each opened message has its round's length, and the
+run's check accepts at the messages. The
 check is of messages alone: it is given no timestamp, no clock and nothing a device stores, and every run inside the
 run as accepted. -/
 def holds (C : Com) {W : Type} (order : Order W) (steps : List Step) (openings : Openings) : V Unit := do
@@ -90,7 +91,8 @@ def holds (C : Com) {W : Type} (order : Order W) (steps : List Step) (openings :
     | .hidden commitment => some commitment
     | _ => none
   if commitments.length != openings.length then throw OPENINGS
-  if !(commitments.zip openings).all fun (commitment, message, salt) => C.commit message salt == commitment then
+  if !(commitments.zip openings).all fun (commitment, message, salt) =>
+      salt.size == C.salt && C.commit message salt == commitment then
     throw OPENED
   let opened := openings.map (·.1)
   (← reach order steps opened)

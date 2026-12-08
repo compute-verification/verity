@@ -2,10 +2,10 @@
 
 This Lean package is PoUW's verifier. It holds two checks, each a core protocol: one decides a single execution phase
 from its registration and the proof system's answer to it, and the other credits a whole credit period, all or nothing,
-as the PoUW subprotocol the onsite protocol composes. Each refuses at the first of PoUW's rules a case breaks. The
-Python beside them in [the verifier](../../README.md) (`core_check.py`, `period_check.py`, `credit.py`) is their
-reference, held to them answer for answer by the difftests, and [`pouw_window`](../window/README.md) is the execution
-phase they read.
+as the PoUW subprotocol of remote's development composite (`Core.Remote.components`). Each refuses at the first of
+PoUW's rules a case breaks. The Python beside them in [the verifier](../../README.md) (`core_check.py`,
+`period_check.py`, `credit.py`) is their reference, held to them answer for answer by the difftests, and
+[`pouw_window`](../window/README.md) is the execution phase they read.
 
 ## Try it
 

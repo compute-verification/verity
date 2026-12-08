@@ -1,8 +1,10 @@
-# core_composition: the onsite and remote protocols as compositions of subprotocols
+# core_composition: the onsite and remote lists of subprotocols
 
-Compose's two configurations, onsite and remote, are each one verdict over a list of subprotocols. Three Lake packages
-hold them, each on the core interface (`../../../interface`) by path, with no Mathlib: `core_composition` also on the base
-package (`core_base`: canonical JSON, bytes and SHA-512), onsite and remote also on Flock's verifier and their
+Onsite and remote are each a list of subprotocols, a spec run on the one loop (`Composition.listOf`, `List.lean`;
+`Core.Remote.V1.list`, `Core.Onsite.list`): the paragraph "A composition as a spec" below. The composite of the older
+format, `product` and `tiedSameB` over `Core.Protocol`, described first, is what remains until the served command runs
+the spec. Each is one verdict over its subprotocols. Three Lake packages hold them, each on the core interface
+(`../../../interface`) by path, with no Mathlib: `core_composition` also on the base package (`core_base`: canonical JSON, bytes and SHA-512), onsite and remote also on Flock's verifier and their
 subprotocols' packages:
 
 - `core_composition` (here, lib `CoreComposition`, namespace `Core.Composition`): `product id subprotocols`, the
@@ -38,7 +40,7 @@ of the list: each subprotocol's commitment is the first message of its own run. 
 `Core.Onsite.list` and `Core.Onsite.countedList` are the three, read off the `tied`, ties and components the protocols
 read, and `remote-v1 spec`, `onsite spec` and `onsite-counted spec` host them (`ids`, `serve`). Pearl+'s run is its
 own rounds in remote's list and in onsite's (`Core.Remote.V1.workOf`), on the salt session of the salt's run
-(`PouwVerifier.PearlPlus.RunSpec.salt`), which opens the execution phase before the list's run: the window record the
+(`PouwVerifier.PearlPlus.RunSpec.salt`), which opens the epoch before the list's run: the window record the
 passes fix under that salt is a value the list's statement states. In onsite's list so are the network period,
 with the network attester a party, and PoUS, PoUB and the wipe, with the memory attester a party
 (`Core.Onsite.entries`). The policy's and SPOT's entries, and every entry of `countedList`, are checks. `onsite spec`
@@ -94,21 +96,21 @@ subprotocol accepts its own case, and the commitment is `bind` of the subprotoco
 
 | subprotocol | onsite | remote | `Core.Protocol` | id |
 | --- | --- | --- | --- | --- |
-| network attestation (over the period: its execution phases of transfer blocks certified and proved, and the bound `K` on what left the site) | yes | | `NetworkCheck.Period.protocol` (`network_check`, `../../../accounting/network/verifier/lean`) | `verity/certifier/v0` |
+| network attestation (over the period: its execution phases of transfer blocks certified and proved, and the bound `K` on what left the site) | yes | | `NetworkVerifier.Period.protocol` (`network_check`, `../../../accounting/network/verifier/lean`) | `verity/certifier/v0` |
 | SPOT (the audit on the proofs themselves, one-stage v2's, which it reads as blobs; one-stage v1 and the recursive audit, which its soundness doesn't cover, refused, and the two-stage audit read and checked, accepted while its switch is on, ahead of its proof) | yes | yes | `VStar.Recursive.Sampled.protocol` (`core_vstar_recursive`, `../../../proof/spot_flock/verifier/lean`) | `verity/sampled-proofs/v1` |
 | PoUW (Pearl+'s run verdict: a workload's retained passes sampled at δ, its credit at Pearl's assumption) | yes | yes | `PouwVerifier.PearlPlus.Protocol.protocol` (`pouw_pearlplus`, `../../../accounting/compute/pouw/verifier/lean/pearlplus`) | `verity/pouw/pearl-plus/v1` |
 | PoUW's period credit (the period's windows credited all or nothing), remote's development composite's work | | | `PouwVerifier.Period.protocol` (`pouw_verifier`, `../../../accounting/compute/pouw/verifier/lean/check`) | `verity/pouw/period/v1` |
-| the inference-only policy (its check: the registered circuit's division into inference blocks within their gate and unregistered-input budgets, and the provenance of the registered information) | yes | yes | `InferenceOnlyCheck.Protocol.protocol` (`inference_only_check`, `../../../policy/training_detection/inference_only/verifier/lean`) | `verity/inference-only/v0` |
-| PoUS (its check of a run) | yes | | `PousCheck.RunProtocol.protocol` (`pous_check`, `../../../accounting/memory/pous/verifier/check`) | `verity/pous/p2/v4/run` |
+| the inference-only policy (its check: the registered circuit's division into inference blocks within their gate and unregistered-input budgets, and the provenance of the registered information) | yes | yes | `InferenceOnlyVerifier.Protocol.protocol` (`inference_only_check`, `../../../policy/training_detection/inference_only/verifier/lean`) | `verity/inference-only/v0` |
+| PoUS (its check of a run) | yes | | `PousVerifier.RunProtocol.protocol` (`pous_check`, `../../../accounting/memory/pous/verifier/check`) | `verity/pous/p2/v4/run` |
 | PoUB-P2 (its session over PoUS's store) | yes | | `Poub.P2Protocol.protocol` (`poub`, `../../../accounting/memory/poub/verifier/lean`) | `verity/remote-bandwidth/p2/v0` |
-| the wipe (the memory attester's streamed-label wipe of the period) | yes | | `MemoryChallenger.WipeProtocol.protocol` (`core_memory_challenger`, `../../../accounting/memory/pous/attester/lean`) | `verity/wipe/v0` |
+| the wipe (the memory attester's streamed-label wipe of the period) | yes | | `MemoryAttester.WipeProtocol.protocol` (`core_memory_challenger`, `../../../accounting/memory/pous/attester/lean`) | `verity/wipe/v0` |
 
 Every subprotocol of both products is ported to its own `Core.Protocol`.
 
 A subprotocol without a port is a stub, `Core.Example.protocol` under an id that says so (`Stubs.lean`). A port replaces
 its stub in `Core.Onsite.components` and `Core.Remote.components` with its own `Core.Protocol` value, its package a
 `[[require]]` of each product, keeping each list in the order of its ids (`ordered`, which each product's `#guard`
-checks), and deletes the stub. The difftest's reference (`tests/reference.py`) replaces the stub's mirror with the port's
+checks), and deletes the stub. The difftest's reference (`tests/verity/protocols/run/verifier/lean/reference.py`) replaces the stub's mirror with the port's
 own Python (`Ported`), or its Python's answers on cases made once (`Recorded`), and its cases come from the port's own
 difftest or its period hook.
 
@@ -116,14 +118,14 @@ The inference-only policy has no rounds and reads no coins. Its case is the regi
 the registration log before the run (params), the run's own registration record (commitment: its digest is the one
 SPOT's audit commits to) and the division with θ and θ's provenance (evidence). It accepts exactly
 when the record names the registered circuit (its `program` is the circuit's SHA-512, as SPOT's audit asks of its
-own record) and the policy's check (`InferenceOnlyCheck.Theta.evaluate`) finds that the division complies. Each product ties
+own record) and the policy's check (`InferenceOnlyVerifier.Theta.evaluate`) finds that the division complies. Each product ties
 the policy's record to SPOT's (one record, below), so the circuit the policy checked is the one SPOT
 audited.
 
 A stated exception: the policy's v0 publishes the division and each inference block's profile (its gates and
 unregistered-input bits) in the clear. Both products compose it for one run of record only, as an exception to
 everything-zero-knowledge, and v1's private form (the division committed under hiding leaves, compliance proved, a
-padded profile) replaces it. `tests/test_inference_only_not_composed.py` refuses any protocol that publishes
+padded profile) replaces it. `tests/verity/protocols/run/verifier/lean/test_inference_only_not_composed.py` refuses any protocol that publishes
 private data among the products' subprotocols unless its `KNOWN` lists it with its reason, and `KNOWN` only shrinks;
 `benchmarks/one_stage/composite.py` writes the exception's line into the record it renders.
 
@@ -140,10 +142,10 @@ all commit to the first one's digest reject it whatever the subprotocols answer 
 committed D'`); one whose commitment doesn't decode rejects as a subprotocol. Its formats are the product's. Each
 product is one:
 
-- remote, `tiedSameB "verity/remote/v1" [verity/inference-only/v0, verity/sampled-proofs/v1] [run] components`
-  (and its development composite, the same over `verity/remote/v0` with `[windows]`), whose policy and SPOT
+- remote, `tiedSameB "verity/remote/v1" [verity/inference-only/v0, verity/sampled-proofs/v1] [run, executionPhase] components`
+  (and its development composite, the same over `verity/remote/v0` with `[executionPhases]`), whose policy and SPOT
   each commit to the run's registration record (in either form, the one-stage audit's);
-- onsite, `tiedSameB "verity/onsite/v1" [verity/inference-only/v0, verity/sampled-proofs/v1] [store, run, window]
+- onsite, `tiedSameB "verity/onsite/v1" [verity/inference-only/v0, verity/sampled-proofs/v1] [store, run, executionPhase]
   components` (`Core.Onsite.ties`), whose policy and SPOT each commit to the run's registration record (in
   either form, the one-stage audit's).
 
@@ -156,12 +158,14 @@ A tie (`Tie`, `Tie.lean`) is the values each named subprotocol reads off its own
 evidence's) with its own decoder, which must all be one value (`Tie.strays`: `what: s and t named different values`,
 neither value, which can be witness). `tiedSame id ss ties components`
 (`tiedSameB` over blobs) is `same` with its ties held (`holdTies`): a verdict of `same` that isn't a reject becomes a
-reject when a tie strays, and a reject stays itself. Onsite's ties are remote's `Core.Remote.windows` (below), read
-from `core_remote` rather than restated, then `Core.Onsite.store`, which puts PoUS and PoUB-P2 on one store: the root
+reject when a tie strays, and a reject stays itself. Onsite's ties are `Core.Onsite.store` and remote v1's two (below), read
+from `core_remote` rather than restated; `Core.Onsite.store` puts PoUS and PoUB-P2 on one store: the root
 of `C*` PoUS's setup published (its commitment's `root`) and the root PoUB-P2's registration names (its commitment's
 `root`; the case's params' `store_root`, which `Poub.P2Protocol` refuses unless it is that root, is PoUS's). PoUB's generic session (`verity/remote-bandwidth/v0`), whose payload
 root is its own salted tree's, is not a subprotocol. Once the log exists, both read the store's hardware entry.
-Remote's one tie, `Core.Remote.windows`, puts every window of PoUW's period on the policy's record: the digest of the
+Remote v1's ties put Pearl+'s run on the policy's record (`Core.Remote.V1.run`) and the policy's record right after the
+window record Pearl+ holds the run's passes to (`Core.Remote.V1.executionPhase`). Its development composite's one tie,
+`Core.Remote.executionPhases`, puts every window of PoUW's period on the policy's record: the digest of the
 record the policy's commitment is, and the digest of each window's Commit record as the period's credit reads it
 (`PouwVerifier.Credit.commitOf?`). The period's own commitment is the auditor's ledger, so it can't join `same`.
 
@@ -169,7 +173,7 @@ record the policy's commitment is, and the digest of each window's Commit record
 
 `uv run tools/check/suites.py verity-core-composition` builds `onsite` and `remote` and drives each one's `serve`
 through the harness's `ProtocolPort` (`../../../../../tools/difftest/python/verity_difftest`), holding every field of each outcome but its reason, on
-refusals only (no accepting onsite or remote run is compared), to `tests/reference.py`: the composition rule above, over the harness's framing of the core interface
+refusals only (no accepting onsite or remote run is compared), to `tests/verity/protocols/run/verifier/lean/reference.py`: the composition rule above, over the harness's framing of the core interface
 (`verity_difftest.protocol.answer`), and each subprotocol's own Python, which that subprotocol's own difftest holds its
 Lean to:
 
@@ -186,7 +190,7 @@ Lean to:
   the protocol's decoders, on θ's provenance difftest's declarations with at most one change, from its `drawn`, or on
   the one-stage audit's own registered circuit and record (`policy_on`);
 - the wipe: its mirror, `wipe_protocol_case.answer`, on signed wipes from its `case`;
-- PoUS and PoUB-P2: their Python verifiers' answers on one committed `C*` (`tests/periods.py`: `pous.period_prover.audit`
+- PoUS and PoUB-P2: their Python verifiers' answers on one committed `C*` (`tests/verity/protocols/run/verifier/lean/periods.py`: `pous.period_prover.audit`
   signed at its deployed parameters, honest and cheating, and an honest run on another store; PoUB-P2's sessions over
   that `C*`, honest, cheating and unverified, as `p2_case` answers them), whose Lean their packages' difftests hold to
   those verifiers (`../../../../../tests/verity/protocols/accounting/memory/pous/verifier/check/test_run_protocol.py`, `../../../../../tests/verity/protocols/accounting/memory/poub/verifier/lean/test_p2_case.py`).
@@ -201,7 +205,7 @@ ties' refusals are pinned by each product's `#guard`s. `test_spot_refuses_one_st
 onsite refusing v1 by name with every other subprotocol aimed at acceptance, in Lean and Python. Often the tied
 subprotocols are put on one record (`one_record`), and otherwise they mostly commit to two, which the product refuses.
 On one record the policy declares the one-stage audit's own circuit on its record, which it accepts. An honest period's
-windows each name their own Commit record, not the audit's, so remote's development `windows` tie refuses them,
+windows each name their own Commit record, not the audit's, so remote's development `executionPhases` tie refuses them,
 and a period whose windows are put on the audit's record (`windows_on`) refuses itself.
 `test_remote_refuses_two_records_and_else_keeps_the_products_verdict` shows that the record checks change no other
 verdict of remote's. Onsite's PoUS and PoUB-P2 cases are on one store, but for PoUS's honest run on another

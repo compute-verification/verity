@@ -17,7 +17,7 @@ namespace Spot.Test.RunSpec
 open Lean (Json)
 open Flock (V)
 open Core (Party Held Order Spec Hosted Device Run)
-open Core.Example (refusals rising audit recOf hostedRec MOST)
+open Core.SpecExample (refusals rising audit recOf hostedRec MOST)
 open Spot.RunSpec
 
 /-- Bytes in a block of the toy's trace. -/
@@ -63,7 +63,7 @@ def blockAt (trace : ByteArray) (i : Nat) : ByteArray := trace.extract (i * BLOC
 def commitment (trace : ByteArray) (before : Array (Array Nat)) : ByteArray :=
   (selected (trace.size / BLOCK) before).foldl (fun out i => out ++ Flock.Sha512.hash (blockAt trace i)) .empty
 
-/-- The statement of `reveal`'s run: the digests the last level's commitment holds at its sampled units. -/
+/-- The statement of `reveal`'s run: the digests the last level's commitment holds at the blocks it samples. -/
 def digests (_ : Unit) (left : Array Sampled) : Array ByteArray :=
   match left.back? with
   | some last => last.units.map fun u => last.commitment.extract (u * DIGEST) ((u + 1) * DIGEST)
@@ -238,7 +238,7 @@ def hostedRevealed : Hosted :=
 def hostedReveal : Hosted := hosted hostedRevealed digests blocks (fun _ => pure ()) pure
 
 /-- SPOT over `reveal` under recursion, with the same texts. -/
-def hostedRec : Hosted := hosted (Core.Example.hostedRec hostedRevealed) digests blocks (fun _ => pure ()) pure
+def hostedRec : Hosted := hosted (Core.SpecExample.hostedRec hostedRevealed) digests blocks (fun _ => pure ()) pure
 
 def HOSTED : List Hosted := [hostedReveal, hostedRec]
 

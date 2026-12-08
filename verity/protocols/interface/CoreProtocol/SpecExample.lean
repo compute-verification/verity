@@ -11,7 +11,7 @@ Toy specs, and toy specs that import another, which the `#guard`s run. None is V
 
 @[expose] public section
 
-namespace Core.Example
+namespace Core.SpecExample
 
 open Flock (V)
 open Lean (Json)
@@ -366,7 +366,7 @@ def rising : Party → Nat → Device := fun _ i =>
   { randomness := fun n => some ⟨(Array.range n).map fun k => (i + k).toUInt8⟩, now := i }
 
 def trace : ByteArray := ⟨#[1, 2, 3, 4, 5, 6]⟩
-def sampling : Sampled Unit := { blocks := 3, block := 2, inner := () }
+def sampling : Sampled echo.Params := { blocks := 3, block := 2, inner := () }
 def sampledEcho : Spec := sampled echo (fun block => block) (fun block => block)
 
 /-- A run of `sampledEcho` where the prover's algorithm is `prover` of the honest one on the trace `held`. -/
@@ -767,4 +767,4 @@ def asked (lines : List String) : List String := askedWith (lines.map (·, none)
     "{\"ask\":\"honest\",\"spec\":\"example/opened\",\"params\":null,\"statement\":\"0102\",\"given\":\"0102\",\"coins\":7,\"fuel\":8}"
   == "{\"bit\":true,\"log\":[{\"bytes\":\"0102\",\"place\":0,\"receivers\":[\"verifier\"],\"run\":[],\"sender\":\"prover\",\"time\":0},{\"bytes\":\"01\",\"place\":1,\"receivers\":[],\"run\":[],\"sender\":\"verifier\",\"time\":1}],\"refusals\":[]}"
 
-end Core.Example
+end Core.SpecExample

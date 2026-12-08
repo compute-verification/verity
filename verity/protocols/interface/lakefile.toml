@@ -1,8 +1,8 @@
 # The interface every core protocol implements: its parameters, commitment and evidence read from canonical bytes, one
 # check, and an outcome (verdict, public outputs, profile) written as canonical JSON. Its modules import the base
-# package (`core_base`: canonical JSON, bytes and hashes) and the difftest harness's Lean, and nothing else; none
-# imports the commitments' package (`core_commitments`), which it still requires. Each protocol's package requires this
-# one; none needs Mathlib. It also holds the code's ticks, spans and monitoring period (`CoreProtocol.Period`), whose
+# package (`core_base`: canonical JSON, bytes and hashes) and the difftest harness's Lean, and of the commitments'
+# package (`core_commitments`) only `CoreProtocol.Rec.Hm96` imports a module, the hiding commitment recursion commits
+# with. Each protocol's package requires this one; none needs Mathlib. It also holds the code's ticks, spans and monitoring period (`CoreProtocol.Period`), whose
 # difftest port `core-periods-difftest` serves through the difftest harness's Lean, as `core-canonical-json-difftest`
 # serves `Core.canonicalJson`'s answer under each JSON parser.
 name = "core_protocol"
