@@ -47,8 +47,8 @@ NAMES = {"remote": REMOTE, "onsite": ONSITE}
 NETWORK, MEMORY = "network", "memory"
 PARTIES = {REMOTE: ("verifier", "prover"), ONSITE: ("verifier", "prover", NETWORK, MEMORY)}
 #: each list's entries, in its order
-ENTRIES = {REMOTE: ("inference-only", "pearl-plus", "sampled-proofs"),
-           ONSITE: ("network-attester", "inference-only", "pous", "pearl-plus", "bandwidth", "sampled-proofs", "wipe")}
+ENTRIES = {REMOTE: ("policy", "work", "spot"),
+           ONSITE: ("communication", "policy", "space", "work", "bandwidth", "spot", "wipe")}
 #: the parties that run as subparties, one for each entry, so that a long move in one entry delays no other's
 SPLIT = ("prover",)
 SEEDS = {REMOTE: b"remote's list", ONSITE: b"onsite's list"}
