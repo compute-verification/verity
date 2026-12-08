@@ -12,6 +12,7 @@ import pytest
 
 from verity import build as K
 from verity.channel import Refused
+from verity.runtime.transcript import PartyLog
 from verity_cli import run as R
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -232,6 +233,18 @@ def test_the_verdict_is_the_verifiers_outcome_and_an_abort_rejects(outcome, refu
     summary = {"outcomes": {"verifier": {"outcome": outcome, "refused": refused}}, "run": None}
     line = R.list_verdict(R.load(REMOTE, REG), {"configuration": "c", "run": "local"}, summary, tmp_path, [])
     assert (line["verdict"], line["reason"]) == (verdict, reason)
+
+
+def test_the_verdicts_components_are_each_entrys_by_its_id(tmp_path):
+    log = PartyLog(R.VERIFIER, tmp_path / "roles" / R.VERIFIER / "runs" / "1" / f"{R.VERIFIER}.transcript")
+    for run, bit in (([1, 0], True), ([1, 2], False), ([1, 1], True), ([], True)):
+        log.append("record", "", "output", json.dumps({"run": run, "bit": bit, "reason": None}).encode())
+    log.close()
+    summary = {"outcomes": {"verifier": {"outcome": {"bit": True}, "refused": None}}, "run": 1}
+    entries = R.list_entries("verity/remote/v1")
+    line = R.list_verdict(R.load(REMOTE, REG), {"configuration": "c", "run": "local"}, summary, tmp_path, [], entries)
+    assert line["components"] == {"verity/inference-only/v0": "accept", "verity/pouw/pearl-plus/v1": "accept",
+                                  "verity/sampled-proofs/v1": "reject"}
 
 
 def test_the_commands_run_key_signs_for_the_handshake(tmp_path):

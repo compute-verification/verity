@@ -126,8 +126,8 @@ is before any party starts. A run starts every role of the parties placed here a
 (``python -m verity.runtime.process STATE/processes/<role>.json``, its summary in ``STATE/logs/<role>.out``, the rest
 in ``.log``), each handed a socket listening at its address that `verity run` binds (``listen_fd``), so that an
 address may be port 0 where every role runs here (else refused ``address``); it waits for each and prints its
-``PARTY`` line, and where the verifier runs here the ``VERDICT`` line from the verifier's outcome in its run's summary: ``product`` the list's id, ``components`` each entry's verdict by its run's
-place in the list (``1.0``) from the verifier's record, ``coins`` ``simulated`` where an auditor's party shares a host
+``PARTY`` line, and where the verifier runs here the ``VERDICT`` line from the verifier's outcome in its run's summary: ``product`` the list's id, ``components`` each entry's verdict by the
+entry's id (the spec's, as `product spec` answers a list's ``entries``) from the verifier's record, ``coins`` ``simulated`` where an auditor's party shares a host
 with a developer's (each named in ``simulated``), else ``development``, and ``block`` and ``registration`` null. A
 list's run is one run (else refused ``periods``). The exit code is 0 where the verifier accepts and every role here
 completed, 1 where it rejects (an abort ends the run rejected, its reason the outcome's or ``left: PARTY``), 2
@@ -992,9 +992,9 @@ def list_config(cfg: Mapping[str, Any], bound: Mapping[str, Any], keys: Mapping[
 
 
 def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mapping[str, Any] | None,
-                 state: Path, premises: Sequence[str]) -> dict[str, Any]:
+                 state: Path, premises: Sequence[str], entries: Sequence[str] = ()) -> dict[str, Any]:
     """The verdict line (module docstring) from the verifier's outcome in its run's summary, each entry's from the
-    verifier's record of its run."""
+    verifier's record of its run, by the id of the entry (``entries``, in the list's order) the run is of."""
     o = (summary or {}).get("outcomes", {}).get(VERIFIER) or {"outcome": None, "refused": "absent"}
     out = o["outcome"] or {}
     verdict = ("accept" if o["refused"] is None and out.get("bit") is True else
@@ -1006,8 +1006,8 @@ def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mappin
         f = state / "roles" / VERIFIER / "runs" / str(summary["run"]) / f"{VERIFIER}.transcript"
         if f.is_file():
             bits = [json.loads(e.data) for e in PartyLog.read(f, VERIFIER) if e.dir == "record" and e.kind == "output"]
-            components = {".".join(map(str, b["run"])): "accept" if b["bit"] else "reject"
-                          for b in bits if "run" in b and len(b["run"]) == 2}
+            components = {entries[b["run"][1]]: "accept" if b["bit"] else "reject"
+                          for b in bits if "run" in b and len(b["run"]) == 2 and b["run"][1] < len(entries)}
     at = placed(cfg)
     auditor = {p["name"]: at[p["name"]] for p in cfg["party"] if p["principal"] == K.AUDITOR}
     return {"block": None, "coins": "simulated" if premises else "development", "coins_on": auditor,
@@ -1077,7 +1077,7 @@ def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], state: Path, chos
     failed = any(s is None or s["status"] != "completed" for s in summaries.values())
     if VERIFIER not in here:
         return 2 if failed else 0
-    line = list_verdict(cfg, run, summaries[VERIFIER], state, list_unmet(cfg, machines))
+    line = list_verdict(cfg, run, summaries[VERIFIER], state, list_unmet(cfg, machines), list_entries(cfg["protocol"]))
     say("VERDICT", line)
     (state / "record").mkdir(parents=True, exist_ok=True)
     (state / "record" / "verdicts.jsonl").write_text(json.dumps(line, sort_keys=True) + "\n")
