@@ -1,0 +1,3 @@
+[2026-12-08T19:21Z] 4e366ef8721f
+From the circuits lead, a fact about the node that matters for TP8: the GPUs run in confidential-computing mode (nvidia-smi conf-compute -q: CC State ON, Multi-GPU Mode NVLE, CPU CC Capabilities INTEL TDX; RmProfilingAdminOnly 1). The profiler cannot start with any CUPTI I tried, so do not spend time on it. Check early, with a small 8-GPU job before staging weights, that the TP8 collectives work under NVLE: which all-reduce the engine selects (MNNVL / multimem symmetric memory / custom all-reduce over P2P / NCCL), whether torch symmetric memory and P2P initialise, and save `nvidia-smi conf-compute -q`, `nvidia-smi topo -m` and `nvidia-smi nvlink -s` to $OUT. Report any collective that is refused or falls back.
+
