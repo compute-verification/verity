@@ -14,6 +14,8 @@ from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 SKIP = {".lake", ".git", ".venv", "node_modules", "__pycache__"}
 #: the Lean tools' test fixtures, which no audit reads (`modules.FIXTURES`): trees laid out as this one's, roots and all
@@ -421,6 +423,9 @@ def test_the_four_names_exceptions_only_shrink():
           "`four_names_except`", "state the guarantee as `X.SecurityProofs.G : X.Guarantees.G` (`check.py --lift` writes it)")
 
 
+_NESTING = re.compile(r"/-|-/")
+
+
 def _blanked(src: str) -> tuple[str, dict[int, bool]]:
     """``src`` with its comments and string literals blanked to spaces (line breaks kept, so offsets and lines stay), and
     {where each comment ends: whether it is a doc comment (`/--`)}."""
@@ -434,19 +439,16 @@ def _blanked(src: str) -> tuple[str, dict[int, bool]]:
             j = len(src) if j < 0 else j
         elif m[0] == "/-":
             depth = 1
-            while j < len(src) and depth:
-                if src.startswith("/-", j):
-                    depth, j = depth + 1, j + 2
-                elif src.startswith("-/", j):
-                    depth, j = depth - 1, j + 2
-                else:
-                    j += 1
+            while depth and (k := _NESTING.search(src, j)) is not None:
+                depth, j = depth + (1 if k[0] == "/-" else -1), k.end()
+            j = j if not depth else len(src)
             ends[j] = src.startswith("/--", m.start())
         elif m[0] == '"':
             while j < len(src) and src[j] != '"':
                 j += 2 if src[j] == "\\" else 1
             j = min(j + 1, len(src))
-        out.append(re.sub(r"[^\n]", " ", src[m.start():j]))
+        span = src[m.start():j]
+        out.append(re.sub(r"[^\n]", " ", span) if "\n" in span else " " * len(span))
         i = j
     out.append(src[i:])
     return "".join(out), ends
@@ -454,11 +456,14 @@ def _blanked(src: str) -> tuple[str, dict[int, bool]]:
 
 #: a scope's opening or closing, or a declaration, at the start of a line of blanked source (`_blanked`)
 _SCOPED = re.compile(r"^[ \t]*(?:(?P<namespace>namespace)[ \t]+(?P<ns>\S+)"
-                     r"|(?:@\[[^\]\n]*\][ \t]*)?(?:(?:public|private|noncomputable)[ \t]+)*(?P<section>section|mutual)\b"
+                     r"|(?:@\[[^\]\n]*\][ \t]*)?(?P<secmods>(?:(?:public|private|noncomputable)[ \t]+)*)(?P<section>section|mutual)\b"
                      r"[ \t]*(?P<sec>[^\s]*)|(?P<end>end)\b[ \t]*(?P<closes>[^\s]*)"
                      r"|(?:@\[[^\]\n]*\][ \t]*)*(?P<mods>(?:(?:private|protected|noncomputable|partial|unsafe|nonrec|public"
                      r"|meta)[ \t]+)*)(?P<kind>theorem|lemma|def|abbrev|structure|class[ \t]+inductive|inductive|class"
                      r"|instance|opaque)[ \t]+(?P<name>[^\s(:{\[]+))", re.MULTILINE)
+#: a line break before a line `_SCOPED` may match: its first character after blanks starts one of its words or `@[`. A
+#: search led by the literal line break runs several times faster than `_SCOPED`'s `^` tried at every character
+_LINE = re.compile(r"\n[ \t]*[@acdeilmnopstu]")
 
 
 class Declaration(NamedTuple):
@@ -471,24 +476,28 @@ class Declaration(NamedTuple):
     #: whether a doc comment (`/-- … -/`) heads it, attributes between them aside
     documented: bool
     private: bool
+    #: whether it carries `public` or sits in a scope opened `public` (`public section`), which in a `module` file is
+    #: what exports it
+    public: bool
 
 
 def declarations(src: str) -> list[Declaration]:
     """Each declaration of Lean source ``src`` that names itself, outside comments."""
     code, ends = _blanked(src)
-    scopes: list[tuple[str, int]] = []
+    scopes: list[tuple[str, int, bool]] = []
     out, at, line = [], 0, 1
-    for m in _SCOPED.finditer(code):
+    for m in (m for s in _LINE.finditer("\n" + code) if (m := _SCOPED.match(code, s.start()))):
+        public = bool(scopes) and scopes[-1][2]
         if m["namespace"]:
-            scopes.append((m["ns"], len(m["ns"].split("."))))
+            scopes.append((m["ns"], len(m["ns"].split(".")), public))
         elif m["section"]:
-            scopes.append(("", len(m["sec"].split(".")) if m["sec"] else 1))
+            scopes.append(("", len(m["sec"].split(".")) if m["sec"] else 1, public or "public" in m["secmods"].split()))
         elif m["end"]:
             n = len(m["closes"].split(".")) if m["closes"] else 1
             while scopes and n > 0:
                 n -= scopes.pop()[1]
         else:
-            ns = ".".join(s for s, _ in scopes if s)
+            ns = ".".join(s for s, _, _ in scopes if s)
             written = m["name"].rstrip(".")
             name = written.removeprefix("_root_.") if written.startswith("_root_.") or not ns else f"{ns}.{written}"
             j = m.start() + len(m[0]) - len(m[0].lstrip())
@@ -500,8 +509,9 @@ def declarations(src: str) -> list[Declaration]:
                     break
                 j = k
             line, at = line + code.count("\n", at, m.start()), m.start()
-            out.append(Declaration(name, written, m["kind"].split()[-1], line, ends.get(j, False),
-                                   "private" in m["mods"].split()))
+            mods = m["mods"].split()
+            out.append(Declaration(name, written, m["kind"].split()[-1], line, ends.get(j, False), "private" in mods,
+                                   public or "public" in mods))
     return out
 
 
@@ -529,6 +539,51 @@ def _lean_files() -> dict[Path, Path]:
 @functools.cache
 def _text(f: Path) -> str:
     return f.read_text()
+
+
+#: `declarations` and the import header once per text: the packages' roots reach many of the same modules
+_declared = functools.cache(declarations)
+_headers = functools.cache(lambda: _load("lean_headers", ROOT / "tools" / "verity" / "lean" / "headers.py"))
+
+
+@functools.cache
+def _header(src: str):
+    return _headers().header(src)
+
+
+def shared_names(roots: list[str], source) -> list[str]:
+    """`NAME: A and B` for each name two modules export that are reached from ``roots`` along public imports, ``source``
+    giving a module's text (None outside the tree). Theorems, which Lean merges when their types agree, and anonymous
+    instances, named only once elaborated, are left out."""
+    owner: dict[str, str] = {}
+    seen, todo, out = set(), list(roots), set()
+    while todo:
+        m = todo.pop()
+        if m in seen or (src := source(m)) is None or (h := _header(src)) is None:
+            continue
+        seen.add(m)
+        todo += [i.module for i in h.imports if i.public or not h.module]
+        for d in _declared(src):
+            if d.kind not in ("theorem", "lemma") and not d.private and (d.public or not h.module) \
+                    and (o := owner.setdefault(d.name, m)) != m:
+                out.add(f"{d.name}: {min(o, m)} and {max(o, m)}")
+    return sorted(out)
+
+
+def test_no_two_modules_a_package_root_loads_declare_one_name():
+    """An import of a package's roots, as its audit's facts step makes, loads every module they reach along public
+    imports at once, so a name two of them declare fails it (`shared_names`), though each module builds alone."""
+    homes = [h for p in lake_packages() for h in _module_roots(p)]
+
+    @functools.cache
+    def source(m: str) -> str | None:
+        f = next((p for s, r in homes if (m == r or m.startswith(r + "."))
+                  and (p := s / (m.replace(".", "/") + ".lean")).is_file()), None)
+        return None if f is None else _text(f)
+    bad = [f"{_rel(p)}: {c}" for p in lake_packages() for c in shared_names(_lock(p).get("roots", []), source)]
+    assert not bad, ("two modules that an import of the package's roots loads together declare one name, which Lean "
+                     "refuses there (`environment already contains`): rename one, or give one module a namespace of its "
+                     "own; `verity lean try FILE --siblings` confirms it on a built tree:\n  " + "\n  ".join(bad))
 
 
 def undocumented(read: dict[str, set[str]], sources: dict[str, tuple[str, str]]) -> list[str]:
@@ -709,8 +764,6 @@ def test_every_cap_merges_key_by_key():
 def test_a_cap_fails_above_its_count_and_warns_below_it_beyond_its_room():
     """`_held` on toy counts: a count above its cap fails, naming the check's fix, and a cap above its count by more than
     its room only warns, naming the value to lower it to."""
-    import pytest
-
     with pytest.raises(AssertionError, match=r"`x` grew in \{'A': '3 > 2'\}: say less"):
         _held("CAP", {"A": 2}, {"A": 3}, "`x`", "say less")
     with pytest.warns(UserWarning, match=r"`x` in A is 1, under its cap of 2: lower CAP\['A'\] to 1"):
@@ -740,6 +793,29 @@ def test_declarations_reads_names_scopes_and_doc_comments():
     assert got == [("A.B.f", "def", 4, True, False), ("A.B.g", "def", 5, False, False), ("A.B.t", "theorem", 8, False, True),
                    ("A.B.C.D", "structure", 11, False, False), ("A.B.s", "def", 14, False, False),
                    ("E", "inductive", 17, True, False), ("k.l", "theorem", 19, False, False), ("m", "abbrev", 21, False, False)]
+
+
+def test_a_name_two_modules_a_root_loads_declare_is_named():
+    """`shared_names` on toy modules: a `def` two modules in one namespace export is named with both; one that a module
+    declares `private` or doesn't export, a theorem stated in both, and one only modules off the roots' public imports
+    declare are not."""
+    def body(*decls: str) -> str:
+        return "module\n@[expose] public section\nnamespace X\n" + "".join(d + "\n" for d in decls) + "end X\n"
+    sources = {
+        "R": "module\npublic import A\npublic meta import B\nimport N\nimport all M\npublic import Mathlib.Logic\n",
+        "A": "module\npublic import P\npublic import U\n" + body("def f : Nat := 1", "def g : Nat := 1",
+                                                             "theorem t : True := trivial"),
+        "B": body("def f : Nat := 2", "theorem t : True := trivial"),
+        "P": body("private def g : Nat := 2"),
+        "U": "module\nnamespace X\ndef f : Nat := 3\ndef g : Nat := 3\nend X\n",
+        "N": body("def n : Nat := 1"),
+        "M": body("def n : Nat := 2"),
+        "W": "module\npublic def X.f : Nat := 4\n",
+    }
+    assert shared_names(["R"], sources.get) == ["X.f: A and B"]
+    assert shared_names(["N", "M"], sources.get) == ["X.n: M and N"]
+    assert shared_names(["U", "W"], sources.get) == []
+    assert shared_names(["A", "W"], sources.get) == ["X.f: A and W"]
 
 
 def test_a_read_definition_without_a_doc_comment_is_named():

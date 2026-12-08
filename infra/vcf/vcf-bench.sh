@@ -44,7 +44,7 @@ export PATH="$W/tree/.venv/bin:$PATH"
 # what the record names as the machine: a node of VCF's cluster, shared with its other users, with no lease or slot of
 # ours; Slurm's --mem is its memory limit
 REMOTE=$(.venv/bin/python -c 'import json, os, sys; e = os.environ.get
-print(json.dumps({"machine": sys.argv[1], "site": "vcf-slurm", "host": "vcf.lucidcomputing.ai", "slurm_job": e("SLURM_JOB_ID"),
+print(json.dumps({"machine": sys.argv[1], "site": "vcf-slurm", "host": "login.verifiable.studio", "slurm_job": e("SLURM_JOB_ID"),
                   "partition": e("SLURM_JOB_PARTITION"), "cpus": e("SLURM_CPUS_PER_TASK"), "gpus": e("SLURM_JOB_GPUS"),
                   "mem_mb": e("SLURM_MEM_PER_NODE"), "lease": None, "slot": None, "node_shared": True}))' "${VCF_MACHINE:-vcf-$NODE}")
 .venv/bin/research run --runs-dir "$J/result/runs" --local-only "VCF's cluster holds no store key: vcf-job-run.sh publishes the run dir with its custody" \
