@@ -11,7 +11,7 @@ commitment, the sample's commitment and opening and the prover's claim at their 
 `over(matmul)` inside ended with the verifier's accept, and the last round's check accepts (`walk_accept`). What the
 verifier held then is what it holds of the run's log up to its bit but that bit, its times aside (`Core.Spec.Accepted`),
 so it has the same messages at those places and holds that accept (`message_held`, `mem_held`). That is `holds`, by
-`Core.Spec.soundOfAccepted`; `planned` adds `PlanMeans` of the plan `plan` gives.
+`Core.Spec.soundOfAccepted`; `planned` adds what holds of every plan `plan` gives (`planned _ h` at `h : PlanMeans`).
 -/
 
 @[expose] public section
@@ -133,10 +133,9 @@ theorem runHeld_of_accepted {pp : RunSpec.After} {x : Json} {log : Log} (hA : Ac
 theorem holds : Holds := fun pp x =>
   soundOfAccepted spec pp x (RunHeld pp x) fun _ => runHeld_of_accepted
 
-theorem planned : Planned := fun hPM pp x =>
+theorem planned : Planned := fun Q hQ pp x =>
   soundOfAccepted spec pp x
-    (fun run => RunHeld pp x run ∧ PlanMeant pp run)
-    fun _ hA => ⟨runHeld_of_accepted hA,
-      fun _ _ _ ⟨_, _, _, _, _, _, _, _, _, _, hpl⟩ => hPM _ _ (planOf_plan hpl)⟩
+    (fun run => RunHeld pp x run ∧ ∀ p c pl, PlanHeld pp run p c pl → Q (Protocol.inputOf p c) pl)
+    fun _ hA => ⟨runHeld_of_accepted hA, fun _ _ _ ⟨_, _, _, _, _, _, _, _, _, _, hpl⟩ => hQ _ _ (planOf_plan hpl)⟩
 
 end Properties.Remote.Work

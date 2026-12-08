@@ -12,7 +12,8 @@ list hosts for work. `Work.PlanHeld`: the kept salt commitment, the run's commit
 opening the verifier holds give the check's params, its commitment and the plan (`RunSpec.planOf`). `Work.RunHeld`: so,
 `plan` accepts the check's input, the prover's claim decodes, the verifier holds accept for the run of `over(matmul)`
 inside it, every tile the plan opens is placed, and the statement is what the run publishes. `Work.Holds`: the spec is
-sound at 0 for `RunHeld`; `Work.Planned` adds `PlanMeans`'s conclusion of the plan (`Work.PlanMeant`).
+sound at 0 for `RunHeld`; `Work.Planned` adds, of the plan, whatever holds of every plan `plan` gives
+(`PlanMeans`'s conclusion among them).
 -/
 
 @[expose] public section
@@ -57,27 +58,13 @@ def Holds : Prop :=
   ∀ (pp : RunSpec.After) (x : Json) (device : Party → Nat → Device) (fuel : Nat),
     spec.SoundFor pp x device fuel (fun run => RunHeld pp x (resultOf run.log)) 0
 
-/-- **What `PlanMeans` concludes of the plan a run opens**, at the check's input `i` its params and commitment give. -/
-def PlanMeant (pp : RunSpec.After) (run : Run) : Prop :=
-  ∀ p c pl, PlanHeld pp run p c pl →
-    let i := PouwVerifier.PearlPlus.Protocol.inputOf p c
-    passesPlaced i.manifests i.rounds = none ∧ i.manifests.mapM (load i.coins) = .ok pl.passes ∧
-    (∀ p ∈ pl.passes, p.salt = pl.passes[0]!.salt) ∧
-    (i.testInstance = false →
-      ∀ p ∈ pl.passes, p.scheme.kMin = K_MIN ∧ p.scheme.tileM = TILE ∧ p.scheme.tileN = TILE) ∧
-    pl.root = runCommitment pl.passes ∧
-    (∀ h, i.held = some h →
-      h.commitment = pl.root ∧ pl.source = h.source ∧ (i.source = none ∨ i.source = some h.source)) ∧
-    (i.held = none → i.source = some pl.source) ∧
-    ∃ key drawn, PouwVerifier.PearlPlus.drawKey pl.source pl.root = .ok key ∧
-      PouwVerifier.PearlPlus.draw pl.passes key i.draws = .ok drawn ∧
-      pl.todo = todo pl.passes drawn ∧ pl.drawn = drawn.length ∧ pl.picks = drawn
-
-/-- **An accepted run's plan is what `PlanMeans` says**: under `PlanMeans`, the run after serving is sound at 0 for
-`RunHeld` and `PlanMeant`. -/
+/-- **An accepted run's plan has what every plan `plan` gives has**: for each `Q` of every plan `plan` gives on its
+input (`PlanMeans`'s conclusion, where `PlanMeans` holds), the run after serving is sound at 0 for `RunHeld` and `Q`
+of the plan it opens at the check's input. -/
 def Planned : Prop :=
-  Properties.Pouw.PearlPlus.PlanMeans →
+  ∀ Q : Input → Plan → Prop, (∀ i pl, plan i = .ok pl → Q i pl) →
   ∀ (pp : RunSpec.After) (x : Json) (device : Party → Nat → Device) (fuel : Nat),
-    spec.SoundFor pp x device fuel (fun run => RunHeld pp x (resultOf run.log) ∧ PlanMeant pp (resultOf run.log)) 0
+    spec.SoundFor pp x device fuel (fun run => RunHeld pp x (resultOf run.log) ∧
+      ∀ p c pl, PlanHeld pp (resultOf run.log) p c pl → Q (PouwVerifier.PearlPlus.Protocol.inputOf p c) pl) 0
 
 end Properties.Remote.Work
