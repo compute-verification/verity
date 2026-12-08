@@ -5,7 +5,7 @@ public import Proofs.Properties.Spec.Sound
 public import Proofs.Properties.Spec.ListInv
 
 /-!
-# A run's bit is its last round's accept: the proofs
+# A run's bit is its last round's check: the proofs
 
 `prob_gameOf_eq_zero`: where an invariant of the run holds at the start, every step that goes on keeps it, and no run
 the game holds or ends with under it has the event, the game has the event with probability 0. Under the invariant
