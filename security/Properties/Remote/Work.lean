@@ -13,7 +13,8 @@ opening the verifier holds give the check's params, its commitment and the plan 
 `plan` accepts the check's input, the prover's claim decodes, the verifier holds accept for the run of `over(matmul)`
 inside it, every tile the plan opens is placed, and the statement is what the run publishes. `Work.Holds`: the spec is
 sound at 0 for `RunHeld`; `Work.Planned` adds, of the plan, whatever holds of every plan `plan` gives
-(`PlanMeans`'s conclusion among them).
+(`PlanMeans`'s conclusion among them). `Work.UnitHolds`: one matrix multiplication's spec (`MatmulSpec.spec`) is sound
+at 0 for `UnitHeld`, each statement tile opened and checked as the statement says of its inert-work bound.
 -/
 
 @[expose] public section
@@ -66,5 +67,33 @@ def Planned : Prop :=
   ∀ (pp : RunSpec.After) (x : Json) (device : Party → Nat → Device) (fuel : Nat),
     spec.SoundFor pp x device fuel (fun run => RunHeld pp x (resultOf run.log) ∧
       ∀ p c pl, PlanHeld pp (resultOf run.log) p c pl → Q (PouwVerifier.PearlPlus.Protocol.inputOf p c) pl) 0
+
+/-! ## One matrix multiplication -/
+
+/-- The file of a manifest entry among the files the prover sent, as the unit's check finds it: by its path among the
+tiles' entries (`MatmulSpec.entries`), `held` to its entry. -/
+def fileOf (x : MatmulSpec.Statement) (got : Array ByteArray) (spec : Json) : Except String ByteArray := do
+  let some data := ((MatmulSpec.entries x).map MatmulSpec.pathOf |>.zip got.toList).lookup (MatmulSpec.pathOf spec)
+    | throw s!"FileNotFoundError: {MatmulSpec.pathOf spec}"
+  held spec data
+
+/-- **What the unit's run establishes**: the verifier holds the prover's files at place 0, one for each of the tiles'
+entries; the pass has the statement's matrix multiplication; and each statement tile is the verifier's own tile of
+it, opens from those files, and `checkTile` on the fixed operand's noise (`noiseOf`) passes it where the statement
+says it is not over its inert-work bound, and finds it over that bound where the statement says it is. -/
+def UnitHeld (x : MatmulSpec.Statement) (run : Run) : Prop :=
+  ∃ files : Entry, (run.log.of .verifier).message 0 = some files ∧
+    ∃ got, Core.Protocol.unframe files.bytes = .ok got ∧ got.size = (MatmulSpec.entries x).length ∧
+      (∃ r, x.pass.records[x.position]? = some r) ∧
+      ∀ tid ∈ x.tiles, ∃ rows cols o, x.pass.tile? tid = some (x.position, rows, cols) ∧
+        opening x.manifest x.pass (fileOf x got) tid = .ok o ∧
+        (tid ∉ x.over ∧ checkTile x.pass (Properties.Pouw.PearlPlus.noiseOf x.pass tid) tid o = .pass ∨
+          tid ∈ x.over ∧ ∃ why, checkTile x.pass (Properties.Pouw.PearlPlus.noiseOf x.pass tid) tid o =
+            .overInertBound why)
+
+/-- **The unit is sound at 0** for `UnitHeld` of its run up to its bit, on every device family and for every fuel. -/
+def UnitHolds : Prop :=
+  ∀ (x : MatmulSpec.Statement) (device : Party → Nat → Device) (fuel : Nat),
+    MatmulSpec.spec.SoundFor () x device fuel (fun run => UnitHeld x (resultOf run.log)) 0
 
 end Properties.Remote.Work

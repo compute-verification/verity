@@ -12,6 +12,8 @@ commitment, the sample's commitment and opening and the prover's claim at their 
 verifier held then is what it holds of the run's log up to its bit but that bit, its times aside (`Core.Spec.Accepted`),
 so it has the same messages at those places and holds that accept (`message_held`, `mem_held`). That is `holds`, by
 `Core.Spec.soundOfAccepted`; `planned` adds what holds of every plan `plan` gives (`planned _ h` at `h : PlanMeans`).
+The unit's walk accepts only where its check accepts the files it read (`unit_walk`, `unit_check_ok`), which is
+`unitHolds`; each of its tiles is then in `TileAcceptMeans`'s hypothesis (`unit_tile`).
 -/
 
 @[expose] public section
@@ -138,5 +140,109 @@ theorem planned : Planned := fun Q hQ pp x =>
     (fun run => RunHeld pp x run ∧ ∀ p c pl, PlanHeld pp run p c pl → Q (Protocol.inputOf p c) pl)
     fun _ hA => ⟨runHeld_of_accepted hA,
       fun _ _ _ ⟨_, _, _, _, _, _, _, _, _, _, hpl⟩ => hQ _ _ (planOf_plan hpl)⟩
+
+/-! ## One matrix multiplication -/
+
+/-- The unit's check accepts only where the files are one for each of the tiles' entries, the pass has the
+statement's matrix multiplication, and each tile is of it, opens from the files and keeps what the statement says. -/
+theorem unit_check_ok {x : MatmulSpec.Statement} {files : ByteArray} (h : MatmulSpec.check x files = .ok ()) :
+    ∃ got, Core.Protocol.unframe files = .ok got ∧ got.size = (MatmulSpec.entries x).length ∧
+      ∃ r, x.pass.records[x.position]? = some r ∧
+      ∀ tid ∈ x.tiles, ∃ rows cols o, x.pass.tile? tid = some (x.position, rows, cols) ∧
+        opening x.manifest x.pass (fileOf x got) tid = .ok o ∧
+        MatmulSpec.reason x tid (checkTile x.pass (Words.fixedNoise x.pass.salt
+          ((x.pass.weightRoots.lookup r.matmul.weight).getD .empty) r.matmul.k) tid o) = none := by
+  unfold MatmulSpec.check at h
+  cases hu : Core.Protocol.unframe files with
+  | error e => simp [hu, bind, Except.bind] at h
+  | ok got =>
+  by_cases hs : (got.size == (MatmulSpec.entries x).length) = true
+  swap
+  · simp [hu, hs, bind, Except.bind] at h
+  cases hr : x.pass.records[x.position]? with
+  | none => simp [hu, hs, hr, bind, Except.bind] at h
+  | some r =>
+  refine ⟨got, rfl, by simpa using hs, r, rfl, ?_⟩
+  simp [hu, hs, hr, bind, Except.bind] at h
+  split at h
+  swap
+  · cases h
+  rename_i hall
+  intro tid htid
+  have ht := hall tid htid
+  split at ht
+  · rename_i pos rows cols htile
+    split at ht
+    · rename_i hpos
+      subst hpos
+      split at ht
+      · cases ht
+      · rename_i o ho
+        exact ⟨rows, cols, o, htile, ho, ht⟩
+    · cases ht
+  · cases ht
+
+/-- A tile's outcome the unit's check takes passes where the statement says it is not over its bound, and is over it
+where the statement says it is. -/
+theorem reason_none {x : MatmulSpec.Statement} {tid : Nat} {out : TileOutcome}
+    (h : MatmulSpec.reason x tid out = none) :
+    tid ∉ x.over ∧ out = .pass ∨ tid ∈ x.over ∧ ∃ why, out = .overInertBound why := by
+  cases out with
+  | pass =>
+    cases hc : x.over.contains tid
+    · exact .inl ⟨by simpa using hc, rfl⟩
+    · simp [MatmulSpec.reason] at h
+      exact absurd (List.contains_iff_mem.mp hc) h
+  | overInertBound why =>
+    cases hc : x.over.contains tid
+    · simp [MatmulSpec.reason] at h
+      exact absurd hc (by simpa using h)
+    · exact .inr ⟨by simpa using hc, why, rfl⟩
+  | fail why => simp [MatmulSpec.reason] at h
+
+/-- On a tile of the statement's matrix multiplication, the unit's check's noise is `noiseOf`'s. -/
+theorem noiseOf_at {p : Pass} {tid pos : Nat} {rows cols : List Nat} {r : UnitRecord}
+    (ht : p.tile? tid = some (pos, rows, cols)) (hr : p.records[pos]? = some r) :
+    Properties.Pouw.PearlPlus.noiseOf p tid =
+      Words.fixedNoise p.salt ((p.weightRoots.lookup r.matmul.weight).getD .empty) r.matmul.k := by
+  unfold Properties.Pouw.PearlPlus.noiseOf
+  simp [ht, getElem!_def, hr]
+
+/-- An accepting walk of the unit read the prover's files at place 0, and its check accepts them. -/
+theorem unit_walk {x : MatmulSpec.Statement} {M : Log} {d : Device} {q : Nat}
+    (h : build MatmulSpec.spec () .verifier x () M d = .output [] q (.ok ())) :
+    ∃ e, M.message 0 = some e ∧ MatmulSpec.check x e.bytes = .ok () := by
+  simp only [build, MatmulSpec.spec, MatmulSpec.order] at h
+  obtain ⟨-, e, he, h⟩ := walk_read h rfl rfl
+  obtain ⟨-, hc⟩ := last_ok h
+  exact ⟨e, he, by simpa [Held.bytes] using hc⟩
+
+/-- An accepting last move of the unit, on a run's log up to its bit, gives `UnitHeld` of the run. -/
+theorem unitHeld_of_accepted {x : MatmulSpec.Statement} {log : Log}
+    (hA : Accepted MatmulSpec.spec () x (resultOf log).log) : UnitHeld x (resultOf log) := by
+  obtain ⟨held, d, place, τ, rfl, h⟩ := hA
+  obtain ⟨e, he, hc⟩ := unit_walk h
+  obtain ⟨e', he', heb⟩ := message_held he
+  obtain ⟨got, hu, hs, r, hr, hall⟩ := unit_check_ok hc
+  refine ⟨e', he', got, heb ▸ hu, hs, ⟨r, hr⟩, fun tid htid => ?_⟩
+  obtain ⟨rows, cols, o, ht, ho, hre⟩ := hall tid htid
+  rw [← noiseOf_at ht hr] at hre
+  exact ⟨rows, cols, o, ht, ho, (reason_none hre).imp (fun ⟨a, b⟩ => ⟨a, b⟩) id⟩
+
+theorem unitHolds : UnitHolds := fun x =>
+  soundOfAccepted MatmulSpec.spec () x (UnitHeld x) fun _ => unitHeld_of_accepted
+
+/-- **Each tile of an accepted unit's run is in `TileAcceptMeans`'s hypothesis**: its outcome on `noiseOf` is `.pass`
+at no bound and `.overInertBound why` at `some why`, and the bound is `none` just where the statement says the tile is
+not over it. -/
+theorem unit_tile {x : MatmulSpec.Statement} {run : Run} (h : UnitHeld x run) {tid : Nat} (htid : tid ∈ x.tiles) :
+    ∃ got o, ∃ bound : Option String, opening x.manifest x.pass (fileOf x got) tid = .ok o ∧
+      checkTile x.pass (Properties.Pouw.PearlPlus.noiseOf x.pass tid) tid o =
+        (match bound with | none => .pass | some why => .overInertBound why) ∧ (bound = none ↔ tid ∉ x.over) := by
+  obtain ⟨-, -, got, -, -, -, hall⟩ := h
+  obtain ⟨-, -, o, -, ho, hc⟩ := hall tid htid
+  rcases hc with ⟨hn, hp⟩ | ⟨hm, why, hw⟩
+  · exact ⟨got, o, none, ho, hp, by simp [hn]⟩
+  · exact ⟨got, o, some why, ho, hw, by simp [hm]⟩
 
 end Properties.Remote.Work
