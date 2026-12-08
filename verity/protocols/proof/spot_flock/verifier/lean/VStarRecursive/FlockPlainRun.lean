@@ -194,9 +194,9 @@ def hosted : Hosted where
   input _ := pure ()
 
 /-- The plain run under recursion with the toy commitment scheme and the toy outer argument system. -/
-def recSpec : Spec := Core.Example.recOf spec
+def recSpec : Spec := Core.SpecExample.recOf spec
 
-def hostedRec : Hosted := Core.Example.hostedRec hosted
+def hostedRec : Hosted := Core.SpecExample.hostedRec hosted
 
 /-! The order's places, the verifier's messages, and the named refusals. -/
 

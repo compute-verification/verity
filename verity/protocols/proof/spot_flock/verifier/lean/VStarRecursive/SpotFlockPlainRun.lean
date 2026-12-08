@@ -25,9 +25,9 @@ def hosted : Core.Hosted :=
   Spot.RunSpec.hosted FlockPlainRun.hosted SpotFlockRun.statement (fun (_ : Unit) _ => ())
     SpotFlockRun.decodeStatement (fun _ => pure ())
 
-def recSpec : Core.Spec := Core.Example.recOf spec
+def recSpec : Core.Spec := Core.SpecExample.recOf spec
 
-def hostedRec : Core.Hosted := Core.Example.hostedRec hosted
+def hostedRec : Core.Hosted := Core.SpecExample.hostedRec hosted
 
 #guard spec.id == s!"spot({FlockPlainRun.ID})" && spec.parties == [.prover, .verifier]
 #guard recSpec.id == s!"rec(spot({FlockPlainRun.ID}),example/sha512,example/shown)" &&
