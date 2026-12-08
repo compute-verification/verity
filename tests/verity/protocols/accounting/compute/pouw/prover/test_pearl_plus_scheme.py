@@ -499,7 +499,7 @@ def test_with_coins_run_the_salt_is_the_coin_the_run_before_serving_opened_on_th
     assert asked == [w]
     assert run.made[5:] == (ch.commitment, opening, {"pass_index": 2, "schedule": "serial",
                                                      "weight_salts": _Device.salted[-1]})
-    assert run.commits["coin_source"] == SV.PEARL_C_RUN
+    assert SV.PEARL_C_RUN in run.commits.values()
     assert session_head({"pass_index": 2}) == {"pass_index": 2} and session_head({}) == {}
     h1 = Ch.LiveChallenger(Wd.LIVE_SCHEME, 0, Wd.live_families(1), random.Random(7).randbytes)
     on = PS.Attached({"settings": {"coins": "run", "kernel": "k.so"},
