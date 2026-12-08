@@ -3,6 +3,9 @@ module
 public import CoreProtocol.Host
 public import Spot.Draw
 public import Spot.Levels
+public import Spot.OneStage
+meta import Spot.Draw
+meta import Spot.OneStage
 
 /-!
 # SPOT's run as a spec
@@ -151,11 +154,11 @@ def spec (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statemen
   specBy .own X statement input
 
 /-- A level from its text, `{"commitment", "population", "design"}`, its design a one-stage sampling design's object
-(`Draw.flockSamplingDesign`). -/
+(`Draw.flockSamplingDesign`) that main's check covers (`OneStage.coveredDesign`: no Bernoulli one, at any rate). -/
 def levelOf (j : Json) : V Level := do
   let population ← Flock.J.nat j "population" "level"
   pure { commitment := ← Flock.J.nat j "commitment" "level", population,
-         design := ← Draw.flockSamplingDesign (← Flock.J.get j "design" "level") population }
+         design := ← OneStage.coveredDesign (← Draw.flockSamplingDesign (← Flock.J.get j "design" "level") population) }
 
 /-- SPOT over a spec with its texts: the parameters are `{"levels": [level, ...], "inner": X's}`. -/
 def hostedBy (src : Coins) (X : Hosted) {S W : Type} (statement : S → Array Sampled → X.spec.Statement)
@@ -171,5 +174,12 @@ def hostedBy (src : Coins) (X : Hosted) {S W : Type} (statement : S → Array Sa
 def hosted (X : Hosted) {S W : Type} (statement : S → Array Sampled → X.spec.Statement)
     (input : W → Array Sampled → X.spec.Input) (read : Json → V S) (given : ByteArray → V W) : Hosted :=
   hostedBy .own X statement input read given
+
+#guard match levelOf (Json.mkObj [("commitment", 64), ("population", 4),
+    ("design", Json.mkObj [("law", "bernoulli"), ("p", "1/2")])]) with
+  | .error e => e == Draw.BERNOULLI
+  | .ok _ => false
+#guard (levelOf (Json.mkObj [("commitment", 64), ("population", 4),
+  ("design", Json.mkObj [("law", "subset"), ("k", 1)])])).isOk
 
 end Spot.RunSpec
