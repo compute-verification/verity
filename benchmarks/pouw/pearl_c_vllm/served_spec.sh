@@ -30,7 +30,7 @@ if [ "${1:-}" = card ]; then  # under the lease: serve-openai under Pearl+ on th
   S=$2 D=$2/serve
   (cd adapters/vllm && exec "$PY" -m verity_vllm.pipeline.cli serve-openai --model "$MODEL" --revision "$REV" --out "$D" \
     --port "$PORT" --precision bfloat16 --row-build "$S/predicted" --max-num-seqs "$REQUESTS" \
-    --max-model-len $((PROMPT + OUTPUTS + 8)) --window-steps $((OUTPUTS + 8)) \
+    --max-model-len $((PROMPT + OUTPUTS)) --window-steps "$OUTPUTS" --window-class "$REQUESTS,$PROMPT,$OUTPUTS" \
     --protocols pearl-plus --salt-pipes "$S/private/salt" --protocols-config "$(cat "$S/protocols-config.json")") \
     > "$S/serve.log" 2>&1 &
   server=$!
