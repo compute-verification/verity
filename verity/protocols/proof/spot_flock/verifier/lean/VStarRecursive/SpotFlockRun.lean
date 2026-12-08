@@ -56,19 +56,25 @@ def statementOf : FlockRun.Params → Array (String × ByteArray) → Nat → V 
 /-- The population SPOT's levels must sample among (`Spot.RunSpec.POPULATION`): the statement's. -/
 def population (x : Statement) : Option Nat := some x.population
 
-def spec : Core.Spec := Spot.RunSpec.spec FlockRun.spec statement (fun (_ : Unit) _ => ()) population
+/-- What SPOT's level commits to (`Spot.RunSpec.COMMITMENT`): the SHA-512 of the statement's public file, the registered
+population's instances, before any coin. -/
+def commitment (x : Statement) : Option ByteArray :=
+  (x.flock.files.find? (·.name == "public")).map (·.sha512)
+
+def spec : Core.Spec := Spot.RunSpec.spec FlockRun.spec statement (fun (_ : Unit) _ => ()) population commitment
 
 def hosted : Core.Hosted :=
   Spot.RunSpec.hosted FlockRun.hosted statement (fun (_ : Unit) _ => ()) decodeStatement (fun _ => pure ()) population
+    commitment
 
 /-- SPOT over Flock's run with every coin the verifier's device's: the level's (`Spot.RunSpec.Coins.device`) and the
 coin tree's (`FlockRun.deviceSpec`). -/
 def deviceSpec : Core.Spec :=
-  Spot.RunSpec.specBy .device FlockRun.deviceSpec statement (fun (_ : Unit) _ => ()) population
+  Spot.RunSpec.specBy .device FlockRun.deviceSpec statement (fun (_ : Unit) _ => ()) population commitment
 
 def deviceHosted : Core.Hosted :=
   Spot.RunSpec.hostedBy .device FlockRun.deviceHosted statement (fun (_ : Unit) _ => ()) decodeStatement
-    (fun _ => pure ()) population
+    (fun _ => pure ()) population commitment
 
 #guard spec.id == s!"spot({FlockRun.ID})" && spec.parties == [.prover, .verifier]
 #guard (sampleOf 32 #[3, 9]).compress == "{\"k\":2,\"law\":\"subset\",\"population\":32,\"units\":[3,9]}"
@@ -80,6 +86,8 @@ private def FOUR : FlockRun.Statement :=
 
 #guard Spot.RunSpec.levelsReason [⟨64, 3, .subset 1⟩] (population ⟨FOUR, 2⟩) == some Spot.RunSpec.POPULATION
 #guard (decodeStatement (Statement.toJson ⟨FOUR, 2⟩)).isOk
+#guard (commitment ⟨FOUR, 2⟩).map (·.size) == some 0
+#guard Spot.RunSpec.commitmentReason (commitment ⟨FOUR, 2⟩) #[⟨⟨#[7]⟩, #[0]⟩] == some Spot.RunSpec.COMMITMENT
 #guard (decodeStatement (Statement.toJson ⟨{ FOUR with sample := some (sampleOf 2 #[0]) }, 2⟩)).isOk == false
 
 end VStar.SpotFlockRun
