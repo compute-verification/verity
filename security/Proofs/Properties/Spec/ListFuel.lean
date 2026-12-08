@@ -432,7 +432,8 @@ theorem one_end (RS : Run) (h1 : stepS specs pp x k device P S ppS xS σL σS ρ
     (∀ RL, stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρS c) = .inl RL →
       RL.bit = σL.run.bit) ∧
     (∀ RL, stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρS c) = .inr RL →
-      ∃ (place : Nat) (result : Flock.V Unit), RS.bit = result.isOk ∧
+      ∃ (place : Nat) (result : Flock.V Unit), entryV device S ppS xS σS ρS = .output [] place result ∧
+        RS.bit = result.isOk ∧
         RS.log = σS.run.log.push ⟨[], place, .verifier, [], if result.isOk then ACCEPT else REJECT,
           σS.run.log.size + σS.run.waits⟩ ∧
         RL.log = σL.run.log.push ⟨[k], place, .verifier, [], if result.isOk then ACCEPT else REJECT,
@@ -450,7 +451,8 @@ theorem one_end (RS : Run) (h1 : stepS specs pp x k device P S ppS xS σL σS ρ
       (∀ RL, stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρS c) = .inl RL →
         RL.bit = σL.run.bit) ∧
       (∀ RL, stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρS c) = .inr RL →
-        ∃ (place : Nat) (result : Flock.V Unit), RS.bit = result.isOk ∧
+        ∃ (place : Nat) (result : Flock.V Unit), entryV device S ppS xS σS ρS = .output [] place result ∧
+          RS.bit = result.isOk ∧
           RS.log = σS.run.log.push ⟨[], place, .verifier, [], if result.isOk then ACCEPT else REJECT,
             σS.run.log.size + σS.run.waits⟩ ∧
           RL.log = σL.run.log.push ⟨[k], place, .verifier, [], if result.isOk then ACCEPT else REJECT,
@@ -458,11 +460,16 @@ theorem one_end (RS : Run) (h1 : stepS specs pp x k device P S ppS xS σL σS ρ
     intro q mv hS hL
     refine ⟨fun RL h2 => same_inl_bit hL RL h2, fun RL h2 => ?_⟩
     simp only [stepL] at h2
-    rcases same_inl (hsend' q) h.count hS hL RS h1 with ⟨RL', h2'⟩ | ⟨RL', place, result, h2', _, _, hb, hlS, hlL⟩
+    rcases same_inl (hsend' q) h.count hS hL RS h1 with ⟨RL', h2'⟩ | ⟨RL', place, result, h2', hq, hmv, hb, hlS, hlL⟩
     · rw [h2] at h2'; cases h2'
     · rw [h2] at h2'
       cases h2'
-      exact ⟨place, result, hb, hlS, hlL⟩
+      subst hq hmv
+      have hm := pickOf_mem hS
+      simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
+      rcases hm with ⟨-, hm⟩ | ⟨hq, -⟩
+      · exact ⟨place, result, hm.symm, hb, hlS, hlL⟩
+      · cases hq
   cases hpk : (plan specs pp x k device P σL).kind with
   | forward =>
     obtain ⟨q, mv, hS, hL⟩ := pick_fwd S ppS xS hk hv h hnd ρS hρS c hpk
@@ -504,6 +511,7 @@ variable (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hv : S.parties
         (back c (plan specs pp x k device P σL).need (plan specs pp x k device P σL).turn.flip))
       (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c))
   (hJafter : ∀ σL σS ρ c RS RL, J σL σS → Rel specs pp x k (Uses S ppS xS) device P σL σS →
+    (∀ n, entryV device S ppS xS σS (fun _ => none) = .flip n → (ρ n).isSome) →
     stepS specs pp x k device P S ppS xS σL σS ρ = .inl RS →
     stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρ c) = .inr RL →
     ∀ fuel, probL specs pp x k device P G fuel (nextOf device σL (plan specs pp x k device P σL).turn RL
@@ -531,7 +539,7 @@ theorem prob_le : ∀ fuel σL σS, J σL σS → Rel specs pp x k (Uses S ppS x
       | inl RL =>
         have hb := (one_end hk hv h hnd ρ hρ c.bytes RS hs).1 RL hl
         simp [afterVal, Game.prob, EvL, hb, hJbit σL σS hJ]
-      | inr RL => exact hJafter σL σS ρ c.bytes RS RL hJ h hs hl fuel
+      | inr RL => exact hJafter σL σS ρ c.bytes RS RL hJ h hρ hs hl fuel
     | inr RS =>
       refine Game.avg_mono fun c => ?_
       cases hl : stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρ c.bytes) with
@@ -575,6 +583,7 @@ structure Invariant (J : State → State → Prop) : Prop where
         (back c (plan specs pp x k device P σL).need (plan specs pp x k device P σL).turn.flip))
       (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c)
   after : ∀ σL σS ρ c RS RL, J σL σS → Rel specs pp x k (Uses S ppS xS) device P σL σS →
+    (∀ n, entryV device S ppS xS σS (fun _ => none) = .flip n → (ρ n).isSome) →
     stepS specs pp x k device P S ppS xS σL σS ρ = .inl RS →
     stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρ c) = .inr RL →
     ∀ fuel, probL specs pp x k device P G fuel (nextOf device σL (plan specs pp x k device P σL).turn RL

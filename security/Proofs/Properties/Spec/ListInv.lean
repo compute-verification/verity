@@ -240,23 +240,19 @@ end Front
 
 section Steps
 
-/-- **A step that goes on** is a wait, or pushes one entry of the party whose move it makes, at the run's count; an
-entry the verifier sends to no one in the run itself is its message of the run itself there. -/
+/-- **A step that goes on** is a wait, or pushes the entry of the move it makes (`Pushed`), its party's, at the run's
+count. -/
 theorem step_inr_log {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {first : Bool}
     {ms : List (Party × Move)} {run R : Run} (h : step send first ms run = .inr R) :
     (R.log = run.log ∧ R.waits = run.waits + 1) ∨
       ∃ (q : Party) (mv : Move) (e : Entry), pickOf first ms = some (q, mv) ∧ R.log = run.log.push e ∧ R.waits = run.waits ∧
-        e.time = run.log.size + run.waits ∧ e.sender = q ∧
-        (Own e → ∃ rs bytes s pg kp, mv = .send [] e.place rs bytes s pg kp) := by
+        e.time = run.log.size + run.waits ∧ e.sender = q ∧ Pushed mv e := by
   unfold step at h
   split at h
   · rename_i p path place receivers bytes spec program kept hp
     split at h
     · cases h
-      refine .inr ⟨p, _, _, hp, rfl, rfl, rfl, rfl, fun ho => ?_⟩
-      have hr : path = [] := ho.1
-      subst hr
-      exact ⟨_, _, _, _, _, rfl⟩
+      exact .inr ⟨p, _, _, hp, rfl, rfl, rfl, rfl, .inl ⟨_, _, _, _, _, rfl⟩⟩
     · cases h
   · rename_i path place result hp
     cases path with
@@ -264,8 +260,7 @@ theorem step_inr_log {send : Party → String → Option String → ByteArray �
     | cons j rest =>
       simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false, Sum.inr.injEq] at h
       subst h
-      refine .inr ⟨.verifier, _, _, hp, rfl, rfl, rfl, rfl, fun ho => ?_⟩
-      exact absurd ho.1 (by simp)
+      exact .inr ⟨.verifier, _, _, hp, rfl, rfl, rfl, rfl, .inr ⟨by simp, _, rfl⟩⟩
   · cases h
   · cases h
   · split at h
@@ -288,7 +283,9 @@ theorem holdsAt_next (σ : State) (turn : Turn) (R : Run) (c : ByteArray) (p : P
     (ht : ∀ e ∈ σ.run.log, e.time < σ.run.log.size + σ.run.waits) :
     (R.log = σ.run.log → holdsAt device (nextOf device σ turn R c) p = holdsAt device σ p) ∧
     (∀ e, R.log = σ.run.log.push e → ∃ e' : Entry, e'.run = e.run ∧ e'.place = e.place ∧ e'.sender = e.sender ∧
-      e'.receivers = e.receivers ∧ (holdsAt device (nextOf device σ turn R c) p = holdsAt device σ p ∨
+      e'.receivers = e.receivers ∧ e'.bytes = e.bytes ∧
+      ((e.sender == p || e.receivers.contains p) = false → holdsAt device (nextOf device σ turn R c) p = holdsAt device σ p) ∧
+      ((e.sender == p || e.receivers.contains p) = true →
         holdsAt device (nextOf device σ turn R c) p = (holdsAt device σ p).push e')) := by
   have hmap : (σ.run.log.of p).map (stamp device (nextOf device σ turn R c).arrival p) =
       (σ.run.log.of p).map (stamp device σ.arrival p) := by
@@ -301,10 +298,27 @@ theorem holdsAt_next (σ : State) (turn : Turn) (R : Run) (c : ByteArray) (p : P
   · rw [holdsAt_eq, holdsAt_eq, show (nextOf device σ turn R c).run.log = σ.run.log.push e from hR]
     simp only [Log.of, Array.filter_push]
     simp only [Log.of] at hmap
-    split
-    · rw [Array.map_push, hmap]
-      exact ⟨stamp device (nextOf device σ turn R c).arrival p e, rfl, rfl, rfl, rfl, .inr rfl⟩
-    · exact ⟨e, rfl, rfl, rfl, rfl, .inl hmap⟩
+    refine ⟨stamp device (nextOf device σ turn R c).arrival p e, rfl, rfl, rfl, rfl, rfl, fun hf => ?_, fun ht => ?_⟩
+    · rw [if_neg (by simpa using hf)]; exact hmap
+    · rw [if_pos ht, Array.map_push, hmap]
+
+/-- Where every entry is before the count, so it is after a step that goes on. -/
+theorem times_next {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {first : Bool}
+    {ms : List (Party × Move)} {run R : Run} (ht : ∀ e ∈ run.log, e.time < run.log.size + run.waits)
+    (h : step send first ms run = .inr R) : ∀ e ∈ R.log, e.time < R.log.size + R.waits := by
+  rcases step_inr_log h with ⟨hlog, hw⟩ | ⟨q, mv, e, -, hlog, hw, he, -, -⟩
+  · intro e' he'
+    rw [hlog] at he' ⊢
+    rw [hw]
+    have := ht e' he'
+    omega
+  · intro e' he'
+    rw [hlog] at he'
+    rw [hlog, hw, Array.size_push]
+    rcases Array.mem_push.mp he' with he' | rfl
+    · have := ht e' he'
+      omega
+    · omega
 
 end Steps
 
@@ -313,19 +327,20 @@ section Inv
 variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
   {device : Party → Nat → Device} {P : Prover} (S : Spec) (ppS : S.Params) (xS : S.Statement)
 
-/-- **The invariant of the simulation**: the list's run has bit 0, every entry of the entry's run is before its count,
-and every message entry `k`'s verifier holds that it sends to no one in the run itself is before `reach`. -/
+/-- **The invariant of the simulation**: the list's run has bit 0, every entry of either run is before its count, and
+every message entry `k`'s verifier holds that it sends to no one in the run itself is before `reach`. -/
 def Inv (device : Party → Nat → Device) (σL σS : State) : Prop :=
-  σL.run.bit = false ∧ (∀ e ∈ σS.run.log, e.time < σS.run.log.size + σS.run.waits) ∧
+  σL.run.bit = false ∧ (∀ e ∈ σL.run.log, e.time < σL.run.log.size + σL.run.waits) ∧
+    (∀ e ∈ σS.run.log, e.time < σS.run.log.size + σS.run.waits) ∧
     Fresh S.parties (S.order ppS xS) (holdsAt device σS .verifier)
 
 theorem inv_empty : Inv S ppS xS device {} {} :=
-  ⟨rfl, fun _ he => by simp at he, fun _ he => by simp [holdsAt, Log.of] at he⟩
+  ⟨rfl, fun _ he => by simp at he, fun _ he => by simp at he, fun _ he => by simp [holdsAt, Log.of] at he⟩
 
 /-- Where the invariant holds, entry `k`'s verifier is never done, on any randomness. -/
 theorem inv_nd {σL σS : State} (hJ : Inv S ppS xS device σL σS) (r : Nat → Option ByteArray) (b : Option Stamped) :
     entryV device S ppS xS σS r ≠ .done b :=
-  fresh_not_done S.parties (S.order ppS xS) _ hJ.2.2 _ S.id b
+  fresh_not_done S.parties (S.order ppS xS) _ hJ.2.2.2 _ S.id b
 
 variable (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hv : S.parties.contains .verifier = true)
   {σL σS : State} (h : Rel specs pp x k (Uses S ppS xS) device P σL σS)
@@ -358,8 +373,6 @@ theorem inv_acc (hJ : Inv S ppS xS device σL σS) (r : Nat → Option ByteArray
     rw [hws] at hout
     cases hout
 
-include h in
-omit hk hv in
 /-- **The invariant goes on with the simulation.** -/
 theorem inv_next (hJ : Inv S ppS xS device σL σS) (ρ : Nat → Option ByteArray) (c : ByteArray) (RS RL : Run)
     (hs : stepS specs pp x k device P S ppS xS σL σS ρ = .inr RS)
@@ -367,41 +380,29 @@ theorem inv_next (hJ : Inv S ppS xS device σL σS) (ρ : Nat → Option ByteArr
     Inv S ppS xS device (nextOf device σL (plan specs pp x k device P σL).turn RL
         (back c (plan specs pp x k device P σL).need (plan specs pp x k device P σL).turn.flip))
       (nextOf device σS (turnOf (plan specs pp x k device P σL)) RS c) := by
-  obtain ⟨hbit, ht, hF⟩ := hJ
-  refine ⟨(step_inr_bit hl).trans hbit, ?_, ?_⟩
-  · simp only [nextOf]
-    rcases step_inr_log hs with ⟨hlog, hw⟩ | ⟨q, mv, e, -, hlog, hw, he, -, -⟩
-    · intro e' he'
-      rw [hlog] at he' ⊢
-      rw [hw]
-      have := ht e' he'
-      omega
-    · intro e' he'
-      rw [hlog] at he'
-      rw [hlog, hw, Array.size_push]
-      rcases Array.mem_push.mp he' with he' | rfl
-      · have := ht e' he'
-        omega
-      · omega
-  · have HN := holdsAt_next device σS (turnOf (plan specs pp x k device P σL)) RS c .verifier ht
-    rcases step_inr_log hs with ⟨hlog, -⟩ | ⟨q, mv, e, hp, hlog, -, -, hq, hown⟩
-    · rw [HN.1 hlog]; exact hF
-    · obtain ⟨e', hr, hpl, hsd, hrc, hH | hH⟩ := HN.2 e hlog
-      · rw [hH]; exact hF
-      · rw [hH]
-        by_cases ho : Own e'
-        · have hoe : Own e := ⟨hr ▸ ho.1, hsd ▸ ho.2.1, hrc ▸ ho.2.2⟩
-          obtain ⟨rs, bytes, s, pg, kp, hmv⟩ := hown hoe
-          have hqv : q = .verifier := hq.symm.trans hoe.2.1
-          subst hqv
-          have hm := pickOf_mem hp
+  obtain ⟨hbit, htL, ht, hF⟩ := hJ
+  refine ⟨(step_inr_bit hl).trans hbit, times_next htL hl, times_next ht hs, ?_⟩
+  have HN := holdsAt_next device σS (turnOf (plan specs pp x k device P σL)) RS c .verifier ht
+  rcases step_inr_log hs with ⟨hlog, -⟩ | ⟨q, mv, e, hp, hlog, -, -, hq, hpu⟩
+  · rw [HN.1 hlog]; exact hF
+  · obtain ⟨e', hr, hpl, hsd, hrc, -, hH0, hH1⟩ := HN.2 e hlog
+    cases hb : (e.sender == Party.verifier || e.receivers.contains .verifier)
+    · rw [hH0 hb]; exact hF
+    · rw [hH1 hb]
+      by_cases ho : Own e'
+      · have hoe : Own e := ⟨hr ▸ ho.1, hsd ▸ ho.2.1, hrc ▸ ho.2.2⟩
+        have hqv : q = .verifier := hq.symm.trans hoe.2.1
+        subst hqv
+        rcases hpu with ⟨rs, bytes, s, pg, kp, hmv⟩ | ⟨hne, -⟩
+        · have hm := pickOf_mem hp
           simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
           rcases hm with ⟨-, hm⟩ | ⟨hq', -⟩
-          · rw [hmv] at hm
+          · rw [hmv, hoe.1] at hm
             exact fresh_push_own S.parties (S.order ppS xS) _ hF _ S.id e.place rs bytes s pg kp hm.symm e'
               (hr.trans hoe.1) hpl
           · cases hq'
-        · exact fresh_push_other S.parties (S.order ppS xS) _ hF e' ho
+        · exact absurd hoe.1 hne
+      · exact fresh_push_other S.parties (S.order ppS xS) _ hF e' ho
 
 end Inv
 
