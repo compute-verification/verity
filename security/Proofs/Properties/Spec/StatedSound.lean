@@ -779,6 +779,81 @@ theorem Rel.deviceV {σT σL : State} (hst : Start st₀ preL e₀) (h : Rel dev
     simp [hst.kept k hk]]
   simp
 
+theorem find_append_or {α β : Type} (A B : List α) (q : α → Bool) (g : α → β) :
+    ((A ++ B).find? q).map g = ((A.find? q).map g).or ((B.find? q).map g) := by
+  rw [List.find?_append]
+  cases A.find? q <;> rfl
+
+/-- **What the list prover's turn reads is the stated prover's**, past the replay. -/
+theorem trS_seenAt {σT σL : State} (hst : Start st₀ preL e₀)
+    (hlog : ∃ sfx : Log, σT.run.log = st₀.run.log ++ sfx ∧ σL.run.log = preL ++ sfx.map swE)
+    (hw : σT.run.waits = σL.run.waits + st₀.run.waits) (hk : σT.run.kept = σL.run.kept ++ st₀.run.kept)
+    (hc : σT.coins = σL.coins) (hne : σL.run.log.size + σL.run.waits ≠ count₀ st₀) :
+    trS device st₀ (seenAt device σL) = seenAt device σT := by
+  obtain ⟨sfx, h1, h2⟩ := hlog
+  have hp : Log.of preL .prover = preL := by
+    unfold Log.of
+    rw [Array.filter_eq_self]
+    intro e he
+    simp [hst.psenders e he]
+  unfold trS
+  rw [if_neg (show (seenAt device σL).messages + (seenAt device σL).waits ≠ count₀ st₀ from hne)]
+  simp only [seenAt, interaction.holds, h1, h2, hw, hk, hc, of_append, Array.map_append, hp, of_sw]
+  congr 1
+  · rw [Array.extract_append, Array.extract_eq_empty_of_le (by simp [hst.size, count₀]), Array.empty_append,
+      Array.size_map, hst.size, Nat.sub_self]
+    simp [Function.comp_def, swE, sw_sw, hst.size]
+    congr 1
+    rw [← Array.size_map (f := fun e : Entry => ({ e with time := (device Party.prover e.time).now } : Entry))
+      (xs := sfx.of .prover)]
+    exact Array.extract_size
+  all_goals first
+    | (simp only [Array.size_append, Array.size_map, hst.size, count₀]; omega)
+    | (funext id; rw [find_append_or])
+
+theorem Rel.vrel {S : Spec} {id : String} {most : S.Params → Nat} {read : ByteArray → Flock.V S.Statement}
+    {pp : S.Params} {x₀ : S.Statement} {σT σL : State} (hst : Start st₀ preL e₀) (h : Rel device st₀ preL σT σL)
+    (hlen : (statedParties S).length ≤ 2) (hpv : ∀ q ∈ statedParties S, q = .prover ∨ q = .verifier)
+    (hfit : e₀.bytes.size ≤ most pp) (hr : read e₀.bytes = .ok x₀) (r : Nat → Option ByteArray) :
+    VRel (build (S.stated id most read) pp .verifier () () (holdsAt device σT .verifier) (deviceAt device σT .verifier r))
+      (build (Spec.list [S]) ((pp, ()) : (Spec.list [S]).Params) .verifier ((x₀, ()) : (Spec.list [S]).Statement) ()
+        (holdsAt device σL .verifier) (deviceAt device σL .verifier r)) := by
+  have he₀ := hst.senders e₀ (Array.mem_filter.mp (Log.message_mem hst.msg).1).1
+  rw [stated_verifier _ hlen hpv (h.msgV hst) he₀ hfit hr, h.holdsV hst, ← h.deviceV hst r]
+  refine verifier_rel S id pp x₀ _ _ _ (by simp) fun e he hrun => ?_
+  obtain ⟨sfx, h1, -, hsfx⟩ := h.log
+  rw [holdsAt_eq, h1] at he
+  obtain ⟨e', he', rfl⟩ := Array.mem_map.mp (Log.mem_without he)
+  have hm := (Array.mem_filter.mp he').1
+  rcases Array.mem_append.mp hm with hm | hm
+  · simp [stamp, hst.senders e' hm]
+  · simp [stamp, hsfx e' hm hrun]
+
+theorem Rel.turn {σT σL : State} (P : Prover) (t₀ : Nat) (h : Rel device st₀ preL σT σL) :
+    (listProver device P st₀ t₀).turn device σL = mainTurn (P.turn device σT) := by
+  unfold Prover.turn listProver
+  show (if (seenAt device σL).messages + (seenAt device σL).waits < count₀ st₀ then _ else _) = _
+  split
+  · rename_i hlt
+    exact absurd hlt (Nat.not_lt.mpr h.ge)
+  · rw [h.seen]
+
+theorem sendAt_main {σT σL : State} (hc : σT.run.log.size + σT.run.waits = σL.run.log.size + σL.run.waits)
+    (t : Turn) : sendAt device σL (mainTurn t) = sendAt device σT t := by
+  rw [sendAt_count device σL σT hc.symm]
+  rfl
+
+theorem flipSize_under (m : Move) (k : Nat) : flipSize (m.under k) = flipSize m := by
+  cases m <;> rfl
+
+theorem flipSize_swM (m : Move) : flipSize (swM m) = flipSize m := by
+  cases m <;> rfl
+
+theorem VRel.flipSize {a b : Move} (h : VRel a b) : flipSize a = flipSize b := by
+  rcases h with ⟨i, rfl, rfl⟩ | ⟨r, r', rfl, rfl, -⟩
+  · rw [flipSize_under, flipSize_under]
+  · rfl
+
 end Rel
 
 end Core.Spec
