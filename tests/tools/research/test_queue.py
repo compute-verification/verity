@@ -3022,8 +3022,8 @@ PREFLIGHT_FILES = {
     "tests/test_lean_packages.py": ("from pathlib import Path\n\nROOT = Path(__file__).resolve().parents[1]\n\n\n"
                                     "def test_no_two_modules_a_package_root_loads_declare_one_name():\n"
                                     "    assert not (ROOT / 'SHARED_NAME').exists()\n\n\n"
-                                    "def test_a_cap_the_preflight_leaves_to_the_check():\n"
-                                    "    assert not (ROOT / 'CAP_GREW').exists()\n"),
+                                    "def test_the_preflight_leaves_to_the_check():\n"
+                                    "    assert not (ROOT / 'LEFT_TO_THE_CHECK').exists()\n"),
     "tests/tools/research/test_pythonpath.py": _invariant("BROKEN_REAL_ROOTS", 3),
     "tests/test_no_wall_clock.py": _invariant("WALL_CLOCK", 1),
     "tests/adapters/vllm/tests/lint/test_p03_one_evaluator.py": _invariant("VLLM_LINT", 5),
@@ -3422,7 +3422,7 @@ def test_the_preflight_runs_only_the_test_a_node_id_names_of_its_file(world, cap
     from research.queue import MarkOnly, StoreLabels, ready
 
     _preflight_main(world)
-    world.gh.put(2, h2 := world.change({"CAP_GREW": ""}), ready=False)
+    world.gh.put(2, h2 := world.change({"LEFT_TO_THE_CHECK": ""}), ready=False)
     assert ready(world.gh, world.store, 2, "lane-2", MarkOnly(), preflight=_preflight(world)) == 0, capsys.readouterr().err
     assert "nothing refused" in next(s for s in world.logs if "preflight: #2" in s), world.logs
     assert StoreLabels(world.store, log=world.logs.append).ready(2, h2) is True and _no_worktree_left(world)
