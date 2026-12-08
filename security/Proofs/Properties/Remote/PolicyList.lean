@@ -90,7 +90,10 @@ theorem uses_work {pp : (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).hosted.
   rcases h with h | h
   · exact .inl h
   · have h := names_also _ _ h
-    simp only [PouwVerifier.PearlPlus.RunSpec.hosted, PouwVerifier.PearlPlus.RunSpec.spec] at h
+    simp only [PouwVerifier.PearlPlus.RunSpec.afterServingHosted, PouwVerifier.PearlPlus.RunSpec.afterServing] at h
+    obtain ⟨_, h⟩ := names_round h
+    split at h
+    · exact absurd h not_names_last
     obtain ⟨_, h⟩ := names_round h
     obtain ⟨_, h⟩ := names_round h
     obtain ⟨_, h⟩ := names_round h
