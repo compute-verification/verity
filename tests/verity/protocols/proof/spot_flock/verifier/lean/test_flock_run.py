@@ -3,7 +3,8 @@ ask the Lean loop for their moves. The prover's device holds the statement's fil
 (`verity_flock.run_device`), every other byte is Lean's. One honest run of `plain_hidden.py`'s statement, the smallest
 that runs, is accepted under the simulated clock. The prover is built by `check_build.sh bin`, which fetches nothing: on
 a machine with no Flock checkout, not its Rust toolchain or not its crates the test skips, saying so. Each named refusal
-is a `#guard` in the module. It takes over a minute, the prover's build and the statement's staging most of it: no
+is a `#guard` in the module, and each of the setup's refusals a statement can reach with the honest run's shape is a run
+whose served files change in one place, refused at its last round with that refusal's message. It takes over a minute, the prover's build and the statement's staging most of it: no
 cheaper test holds the real prover's wire to the spec's order, its coin openings and the record the verifier builds.
 SPOT over it (`VStar.SpotFlockRun`) runs the same statement at a level of `subset K` of its instances: the units the
 prover proves are the ones the level's coins sample. With every coin the verifier's device's (`deviceSpec`), the
@@ -151,6 +152,113 @@ def test_one_honest_spot_run_proves_the_units_its_coins_sample(prover: Path, sta
     (answer,) = [m.body for m in got if m.fields["run"] != "" and m.body[:1] == b"\x06"]
     sample = json.loads(answer[5:])
     assert sample == {"k": K, "law": "subset", "population": population, "units": sampled} and len(sampled) == K
+
+
+def _header(stage: Path, **fields) -> bytes:
+    """The staged public file with `fields` added to its header, its first line."""
+    head, rest = (stage / "pub-32.bin").read_bytes().split(b"\n", 1)
+    return json.dumps({**json.loads(head), **fields}, separators=(",", ":")).encode() + b"\n" + rest
+
+
+def _mask_slot(stage: Path, out: Path) -> Path:
+    """The staged files with the circuit's mask slot at slot_log 12, at the address it has at 14, and the public file
+    `FC.write` builds for that circuit: the run's shape is the honest one's, so the run reaches its last round."""
+    from verity_flock import circuit as FC
+    from verity_flock.input_sets import InputSet
+
+    out.mkdir()
+    for f in FILES[2:]:
+        shutil.copy(stage / f, out / f)
+    old = '{"count":1,"net":"mask","pos0":160,"slot_log":14,"type":"mask"}'
+    text = (stage / "circuit.txt").read_text()
+    assert text.count(old) == 1
+    text = text.replace(old, '{"count":1,"net":"mask","pos0":640,"slot_log":12,"type":"mask"}')
+    (out / "circuit.txt").write_text(text)
+    (sets,) = (stage / "set" / "sets").iterdir()
+    FC.write(text, InputSet.open(sets), 0, 32, out / "inst-32.bin", out / "pub-32.bin", list(range(32)))
+    return out
+
+
+def _last_round_reason(prover: Path, stage: Path, served: list[bytes], tags: str, log: Path) -> str:
+    """The reason the run refuses at its last round when the prover's device serves `served` as the statement's files
+    and the params name `tags`, the real prover proving the staged statement."""
+    exe = D.build(LEAN, "flock-run")
+    paths = []
+    for name, data in zip(FILES, served):
+        (log.parent / f"served-{name}").write_bytes(data)
+        paths.append(str(log.parent / f"served-{name}"))
+    statement = json.loads(subprocess.run([str(exe), "statement", TAGS, *paths], capture_output=True, text=True,
+                                          check=True).stdout)
+    spec = loop.Hosted.of((str(exe), "spec"), ID)
+    with open(log, "wb") as out:
+        device = Device(served, prove(prover, stage), out)
+        config = {"protocol": spec.id, "params": {"params": {"chunk": CHUNK, "tags": tags}, "statement": statement},
+                  "party": [{"name": p, "machine": "local"} for p in spec.parties]}
+        try:
+            r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"flock run",
+                    authenticate=False, capabilities={"prover": {"programs": {spec.id: device.programs()}}})
+        finally:
+            device.close()
+    assert r.status == "refused" and r.outcomes["verifier"]["refused"] == "rejected", r.outcomes
+    sent = Counter((p, e.channel) for p in spec.parties for e in r.transcripts[p]
+                   if e.dir == "out" and e.channel in spec.parties)
+    files = -(-sum(f["bytes"] for f in statement["files"]) // CHUNK)
+    # every message of the honest run's was sent, so the refusal is the last round's
+    rounds = sent[("verifier", "prover")] - 8
+    assert sent[("prover", "verifier")] == files + 9 + rounds and rounds > 0
+    return r.outcomes["verifier"]["outcome"]["reason"]
+
+
+def _staged(stage: Path) -> list[bytes]:
+    return [(stage / f).read_bytes() for f in FILES]
+
+
+@pytest.mark.slow
+def test_the_last_round_refuses_an_identifier_the_verifier_holds_none_of(prover: Path, stage: Path,
+                                                                        tmp_path: Path) -> None:
+    served = _staged(stage)
+    served[1] = _header(stage, identifier={"model": "x"})
+    assert _last_round_reason(prover, stage, served, TAGS, tmp_path / "prover.log") == \
+        "setup: identifier: the public header names an identifier; pass the verifier's own (--identifier F)"
+
+
+@pytest.mark.slow
+def test_the_last_round_refuses_registered_reads_without_registered_roots(prover: Path, stage: Path,
+                                                                         tmp_path: Path) -> None:
+    served = _staged(stage)
+    served[1] = _header(stage, registered={})
+    assert _last_round_reason(prover, stage, served, TAGS, tmp_path / "prover.log") == \
+        "setup: registered reads: the statement reads registered values, and the verifier holds no registered roots" \
+        " (--registered)"
+
+
+@pytest.mark.slow
+def test_the_last_round_refuses_a_mask_slot_zk_cannot_hide_in(prover: Path, stage: Path, tmp_path: Path) -> None:
+    files = _mask_slot(stage, tmp_path / "mask")
+    assert _last_round_reason(prover, stage, _staged(files), TAGS, tmp_path / "prover.log") == \
+        "setup: slot_log = 12: --zk needs a mask slot of slot_log >= 13"
+
+
+@pytest.mark.slow
+def test_the_last_round_refuses_plain_leaves(prover: Path, stage: Path, tmp_path: Path) -> None:
+    tags = "verity/flock-circuit+plain-leaves"
+    assert _last_round_reason(prover, stage, _staged(stage), tags, tmp_path / "prover.log") == \
+        f"refused: {tags}, a statement with plain SHA-512 leaves (flock-leaf/sha512-unsalted): --zk's hiding needs" \
+        " hm96-sha512/v1 leaves"
+
+
+def test_spot_over_the_run_with_no_level_is_refused_by_name(stage: Path) -> None:
+    exe = D.build(LEAN, "flock-run")
+    statement = json.loads(subprocess.run([str(exe), "spot-statement", TAGS, str(K), *(str(stage / f) for f in FILES)],
+                                          capture_output=True, text=True, check=True).stdout)
+    spec = loop.Hosted.of((str(exe), "spec"), SPOT_ID)
+    config = {"protocol": spec.id, "params": {"params": {"levels": [], "inner": {"chunk": CHUNK, "tags": TAGS}},
+                                              "statement": statement},
+              "party": [{"name": p, "machine": "local"} for p in spec.parties]}
+    r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"spot flock run",
+            authenticate=False)
+    assert r.outcomes["verifier"] == {"outcome": {"bit": False, "reason": "levels-not-positive: the parameters name no"
+                                                  " level: an audit samples at least one level"}, "refused": "rejected"}
 
 
 #: how many coins the challenger's family of a level's coins holds

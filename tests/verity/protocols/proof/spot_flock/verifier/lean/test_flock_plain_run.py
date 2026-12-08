@@ -3,7 +3,8 @@ holds the statement's files and the real CPU prover's process on fresh coins (`v
 every other byte is Lean's. One honest run of `plain_hidden.py`'s statement, staged with plain leaves and run under
 `Tags.circuitPlainLeaves`, is accepted under the simulated clock, and so is one of the run under recursion with the toy commitment scheme and the toy outer argument system
 (`Core.Example.recOf`). The prover is `check_build.sh bin`'s, as for `test_flock_run.py`, and the test skips where that
-has nothing to build on. Each named refusal is a `#guard` in the module. No cheaper test holds the real prover's plain
+has nothing to build on. Each named refusal is a `#guard` in the module, and a wide-leaf statement's is a run refused at
+its last round. No cheaper test holds the real prover's plain
 wire to the spec's order and the record the verifier builds from its own coins."""
 from __future__ import annotations
 
@@ -80,6 +81,31 @@ def _run(exe: Path, id_: str, params: dict, statement: dict, prover: Path, stage
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
     return spec, r
+
+
+@pytest.mark.slow
+def test_the_last_round_refuses_a_wide_leaf_statement(prover: Path, staged: Path, tmp_path: Path) -> None:
+    exe = D.build(LEAN, "flock-run")
+    statement = _statement(exe, staged)
+    tags = "verity/flock-circuit+wide-leaf"
+    spec = loop.Hosted.of((str(exe), "spec"), ID)
+    with open(tmp_path / "prover.log", "wb") as out:
+        device = PlainDevice([(staged / f).read_bytes() for f in FILES], prove(prover, staged), out)
+        config = {"protocol": spec.id, "params": {"params": {**INNER, "tags": tags}, "statement": statement},
+                  "party": [{"name": p, "machine": "local"} for p in spec.parties]}
+        try:
+            r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)},
+                    seed=b"flock plain run", authenticate=False, capabilities={"prover": {"programs": {ID: device.programs()}}})
+        finally:
+            device.close()
+    assert r.outcomes["verifier"] == {"outcome": {"bit": False, "reason": f"refused: {tags}, a wide-leaf statement,"
+                                                  " without --zk: the plain verifier reads fast100, the other statement"
+                                                  " version's schedule"}, "refused": "rejected"}
+    sent = Counter((p, e.channel) for p in spec.parties for e in r.transcripts[p]
+                   if e.dir == "out" and e.channel in spec.parties)
+    # every message of the honest run's was sent, so the refusal is the last round's
+    rounds = sent[("prover", "verifier")] - -(-sum(f["bytes"] for f in statement["files"]) // CHUNK) - 4
+    assert rounds > 0 and rounds % 2 == 0 and sent[("verifier", "prover")] >= 1 + rounds
 
 
 def _received(spec, r) -> list[tuple[str, bytes | None]]:
