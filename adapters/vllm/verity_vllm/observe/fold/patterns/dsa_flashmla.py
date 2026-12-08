@@ -8,11 +8,11 @@ from dataclasses import dataclass
 
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns.dsa_cache import (
-    RECORD_SMS,
     DsMlaCache,
     _module,
     _module_state,
     _state,
+    record_sms,
 )
 from verity_vllm.observe.fold.patterns.geometry import GeometryError, is_row_major
 from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
@@ -114,8 +114,9 @@ class DsaFlashMlaDecode:
             return unsupported(node, "FlashMLA indices are not its layer's request-index conversion", indices=page,
                                established=ms.get("page_table"))
         tp = target_of(ctx)[0]
-        if int(tp.num_sms) != RECORD_SMS:
-            return unsupported(node, "GLM-5.3 FlashMLA split plan is pinned to the record target's 132-SM launch", num_sms=tp.num_sms)
+        if int(tp.num_sms) not in record_sms():
+            return unsupported(node, f"GLM-5.3 FlashMLA split plan is pinned to the record target's "
+                                     f"{' or '.join(map(str, record_sms()))}-SM launch", num_sms=tp.num_sms)
         entries, consts = [], []
         for req, position in ctx.start.rows:
             n = int(position) + 1
