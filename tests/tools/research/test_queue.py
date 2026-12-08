@@ -3019,6 +3019,11 @@ PREFLIGHT_FILES = {
     "tests/test_doc_paths.py": _invariant("BROKEN_DOC_PATH", 1),
     "tests/test_repository.py": _invariant("REPORT_GENRE_NAME", 1),
     "tests/test_interfaces_ratchet.py": _invariant("SECOND_PATH", 1),
+    "tests/test_lean_packages.py": ("from pathlib import Path\n\nROOT = Path(__file__).resolve().parents[1]\n\n\n"
+                                    "def test_no_two_modules_a_package_root_loads_declare_one_name():\n"
+                                    "    assert not (ROOT / 'SHARED_NAME').exists()\n\n\n"
+                                    "def test_a_cap_the_preflight_leaves_to_the_check():\n"
+                                    "    assert not (ROOT / 'CAP_GREW').exists()\n"),
     "tests/tools/research/test_pythonpath.py": _invariant("BROKEN_REAL_ROOTS", 3),
     "tests/test_no_wall_clock.py": _invariant("WALL_CLOCK", 1),
     "tests/adapters/vllm/tests/lint/test_p03_one_evaluator.py": _invariant("VLLM_LINT", 5),
@@ -3297,6 +3302,9 @@ PREFLIGHT_REFUSALS = {
     # a table keyed by scheme names outside schemes.py fails the interfaces ratchet in the root suite
     "interfaces ratchet": ({"SECOND_PATH": ""}, "the invariant tests in . fail on the merged tree: FAILED "
                            "tests/test_interfaces_ratchet.py::test_second_path_absent"),
+    # a name two modules of a Lean package's roots declare, which the records run's audit refuses an hour in
+    "lean shared name": ({"SHARED_NAME": ""}, "the invariant tests in . fail on the merged tree: FAILED "
+                         "tests/test_lean_packages.py::test_no_two_modules_a_package_root_loads_declare_one_name"),
     "stale lock": ({"LOCK_STALE.txt": ""}, "`uv sync --locked` on the merged tree: error: The lockfile at `uv.lock` needs to be "
                    "updated"),
     # time.perf_counter in a test fixture, or numpy's rng in vllm (P3), costs a candidate its check
@@ -3405,6 +3413,18 @@ def test_the_preflight_runs_a_lint_only_on_a_change_that_reaches_what_it_judges(
     _preflight_main(world)
     world.gh.put(2, h2 := world.change({"pkg/notes.txt": "x\n", "VLLM_LINT": ""}), ready=False)
     assert ready(world.gh, world.store, 2, "lane-2", MarkOnly(), preflight=_preflight(world)) == 0, capsys.readouterr().err
+    assert StoreLabels(world.store, log=world.logs.append).ready(2, h2) is True and _no_worktree_left(world)
+
+
+def test_the_preflight_runs_only_the_test_a_node_id_names_of_its_file(world, capsys):
+    """`PREFLIGHT_TEST_PATHS` names one test of tests/test_lean_packages.py: a head failing another test of that file is
+    marked, and the candidate's check runs the rest."""
+    from research.queue import MarkOnly, StoreLabels, ready
+
+    _preflight_main(world)
+    world.gh.put(2, h2 := world.change({"CAP_GREW": ""}), ready=False)
+    assert ready(world.gh, world.store, 2, "lane-2", MarkOnly(), preflight=_preflight(world)) == 0, capsys.readouterr().err
+    assert "nothing refused" in next(s for s in world.logs if "preflight: #2" in s), world.logs
     assert StoreLabels(world.store, log=world.logs.append).ready(2, h2) is True and _no_worktree_left(world)
 
 

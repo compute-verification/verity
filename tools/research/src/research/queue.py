@@ -5028,15 +5028,18 @@ def _depth(crossed: list[dict], c: dict) -> int:
 
 #: the invariant tests the preflight runs on the merged tree, from the root, each a common way a train breaks: a module string
 #: naming a module only an unlanded PR adds, stale Lake pins, a doc path, a workspace member without its REAL_ROOTS entry,
-#: `check`'s preflight-lints on test_repository.py (a report-genre name), and a second path around a shared interface (a table
-#: keyed by scheme names outside `schemes.py`)
+#: `check`'s preflight-lints on test_repository.py (a report-genre name), a second path around a shared interface (a table
+#: keyed by scheme names outside `schemes.py`), and a name two modules of a Lean package's roots both declare, which its
+#: records run's audit refuses an hour in (one test of its file, by node id)
 PREFLIGHT_TEST_PATHS = ("tests/test_module_strings.py", "tests/test_pins.py", "tests/test_doc_paths.py",
                         "tests/test_repository.py", "tests/test_interfaces_ratchet.py",
+                        "tests/test_lean_packages.py::test_no_two_modules_a_package_root_loads_declare_one_name",
                         "tests/tools/research/test_pythonpath.py")
 
 
 def _by_suite(paths: tuple[str, ...]) -> tuple[tuple[str, tuple[str, ...]], ...]:
-    """`paths` grouped by the directory pytest runs each in (the part before `tests/`), each relative to it."""
+    """`paths` grouped by the directory pytest runs each in (the part before `tests/`), each relative to it; a path may
+    name one test of its file (`FILE::TEST`)."""
     groups: dict[str, list[str]] = {}
     for path in paths:
         d, sep, rest = path.rpartition("tests/")
@@ -6084,7 +6087,7 @@ class Preflight:
         py = self.python or str(wt / ".venv" / "bin" / "python")
         run = lambda argv, cwd: self._run(argv, cwd, deadline)                         # noqa: E731
         for d, files in PREFLIGHT_TESTS:
-            if want(f"tests:{d}") and (present := [f for f in files if (wt / d / f).is_file()]):
+            if want(f"tests:{d}") and (present := [f for f in files if (wt / d / f.partition("::")[0]).is_file()]):
                 got(f"tests:{d}", pytest_failures(run, py, wt / d, present))
         lints = [(path, reach) for path, reach in PREFLIGHT_LINTS if want(f"tests:{path}") and (wt / path).exists()]
         changed = _out(self.repo, "diff", "--name-only", base, tree).split() if lints else []
@@ -6965,7 +6968,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--no-preflight", action="store_true",
                     help="ready: skip the preflight: the head merged onto the branch `Preflight._fetch` fetches must merge cleanly, contain "
                          "no open PR that isn't admitted, and pass `pins.py --stale`, the invariant tests (module strings, pins, "
-                         "doc paths, pythonpath) and the lints its change reaches, in a temporary "
+                         "doc paths, repository, interfaces ratchet, a Lean package's shared names, pythonpath) and the "
+                         "lints its change reaches, in a temporary "
                          f"worktree, in about {PREFLIGHT_CHECKS_S:g} s, and build the Lean modules that are or import what it "
                          f"changes (at most {PREFLIGHT_LEAN_MODULES}, in {PREFLIGHT_LEAN_S:g} s, on a warm Lean tree: here on a "
                          f"node, else on the first of {', '.join(PREFLIGHT_LEAN_ON)} that starts the build, whatever the tier; "
