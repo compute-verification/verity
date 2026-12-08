@@ -55,6 +55,30 @@ def COMMIT : String := "commit"
 def asked (before : Array Sampled) : ByteArray :=
   (Json.mkObj [("sampled", .arr (before.map fun s => .arr (s.units.map fun (u : Nat) => (u : Json))))]).compress.toUTF8
 
+/-- Where a level's coins come from. -/
+inductive Coins where
+  /-- The verifier flips them. -/
+  | own
+  /-- The verifier's device, the challenger: its family's coins opened after the prover's commitment (`DRAW`). -/
+  | device
+  deriving BEq, Inhabited
+
+/-- The verifier's device's function that gives a level's coins, of `{"after", "n"}`: the first `n` bytes of its
+family's coins opened after `after`, the prover's commitment at the level. -/
+def DRAW : String := "draw"
+
+/-- What the verifier hands its device for a level's coins (`DRAW`). -/
+def drawAsked (commitment : ByteArray) (n : Nat) : ByteArray :=
+  (Json.mkObj [("after", Json.str (Flock.hexOf commitment)), ("n", Lean.toJson n)]).compress.toUTF8
+
+/-- The verifier's coins at level `l`, after the prover's commitment `commitment`: its own flips, or its device's. -/
+def coinsMessage {W : Type} (src : Coins) (parties : List Party) (l : Level) (commitment : Option ByteArray) :
+    Message W :=
+  match src with
+  | .own => .random .verifier (parties.erase .verifier) l.coins
+  | .device => { sender := .verifier, receivers := parties.erase .verifier, size := l.coins, program := some DRAW,
+                 compute := fun _ => pure (drawAsked (commitment.getD .empty) l.coins) }
+
 def UNREAD : String := "spot: the order does not read a level's commitment and its coins"
 
 def REJECTED : String := "spot: the run on the sample is rejected"
@@ -71,12 +95,12 @@ def own (before : Array Sampled) (held : Held) : Array Sampled :=
   before.mapIdx fun i s => { s with commitment := ((held[2 * i]?.join).map (·.bytes)).getD s.commitment }
 
 /-- **SPOT's order at `levels`**, after the levels that left `before`. At a level the prover's device commits
-(`COMMIT`), and the verifier then flips the level's coins and sends them: they sample the level's units
-(`Draw.sampleUnits`). After the last level there is one run of `X`, on the statement `statement` gives of what the
-levels left, where the prover's input is `input` of it with the commitments the prover itself holds (`own`). The
+(`COMMIT`), and the verifier then sends the level's coins, its own flips or its device's (`coinsMessage`): they sample
+the level's units (`Draw.sampleUnits`). After the last level there is one run of `X`, on the statement `statement` gives
+of what the levels left, where the prover's input is `input` of it with the commitments the prover itself holds (`own`). The
 verifier's bit is that run's. Where the order cannot read a level's two messages, which it can among a prover and a
 verifier, the verifier refuses. -/
-def levelsOrder (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
+def levelsOrderBy (src : Coins) (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
     (input : W → Array Sampled → X.Input) (parties : List Party) (inner : X.Params) (x : S) :
     List Level → Array Sampled → Order W
   | [], before =>
@@ -87,28 +111,41 @@ def levelsOrder (X : Spec) {S W : Type} (statement : S → Array Sampled → X.S
     .round { sender := .prover, receivers := parties.erase .prover, size := l.commitment, program := some COMMIT,
              compute := fun _ => pure (asked before) }
       fun commitment =>
-    .round (.random .verifier (parties.erase .verifier) l.coins) fun coins =>
+    .round (coinsMessage src parties l commitment) fun coins =>
       match commitment, coins with
       | some c, some ξ =>
         match Draw.sampleUnits l.design l.population ξ with
-        | .ok (units, _) => levelsOrder X statement input parties inner x rest (before.push ⟨c, units⟩)
+        | .ok (units, _) => levelsOrderBy src X statement input parties inner x rest (before.push ⟨c, units⟩)
         | .error why => .last fun _ => throw (sampleRefusal why)
       | _, _ => .last fun _ => throw UNREAD
+
+/-- `levelsOrderBy` with the verifier's own coins. -/
+def levelsOrder (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
+    (input : W → Array Sampled → X.Input) (parties : List Party) (inner : X.Params) (x : S) :
+    List Level → Array Sampled → Order W :=
+  levelsOrderBy .own X statement input parties inner x
 
 /-- **SPOT over `X`**, written once for every argument system's spec. Its statement is of type `S` and its prover's
 input of type `W`; `statement` and `input` give `X`'s from them and from what the levels left. Its order is
 `levelsOrder` at the parameters' levels. More than one level is the verifier's refusal by name, before any message. -/
-def spec (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
+def specBy (src : Coins) (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
     (input : W → Array Sampled → X.Input) : Spec :=
   let parties := (Party.prover :: .verifier :: X.parties).eraseDups
-  { id := s!"spot({X.id})"
+  { id := match src with
+      | .own => s!"spot({X.id})"
+      | .device => s!"spot/device({X.id})"
     Params := Params X.Params
     Statement := S
     Input := W
     parties
     order := fun pp x =>
       if pp.levels.length > 1 then .last fun _ => throw (levelsRefusal pp.levels.length)
-      else levelsOrder X statement input parties pp.inner x pp.levels #[] }
+      else levelsOrderBy src X statement input parties pp.inner x pp.levels #[] }
+
+/-- SPOT over `X` with the verifier's own coins (`specBy`). -/
+def spec (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
+    (input : W → Array Sampled → X.Input) : Spec :=
+  specBy .own X statement input
 
 /-- A level from its text, `{"commitment", "population", "design"}`, its design a one-stage sampling design's object
 (`Draw.flockSamplingDesign`). -/
@@ -118,13 +155,18 @@ def levelOf (j : Json) : V Level := do
          design := ← Draw.flockSamplingDesign (← Flock.J.get j "design" "level") population }
 
 /-- SPOT over a spec with its texts: the parameters are `{"levels": [level, ...], "inner": X's}`. -/
-def hosted (X : Hosted) {S W : Type} (statement : S → Array Sampled → X.spec.Statement)
+def hostedBy (src : Coins) (X : Hosted) {S W : Type} (statement : S → Array Sampled → X.spec.Statement)
     (input : W → Array Sampled → X.spec.Input) (read : Json → V S) (given : ByteArray → V W) : Hosted where
-  spec := spec X.spec statement input
+  spec := specBy src X.spec statement input
   params j := do
     pure { levels := (← (← Flock.J.arr j "levels" "spot").mapM levelOf).toList
            inner := ← X.params (← Flock.J.get j "inner" "spot") }
   statement := read
   input := given
+
+/-- SPOT over a spec with its texts, with the verifier's own coins (`hostedBy`). -/
+def hosted (X : Hosted) {S W : Type} (statement : S → Array Sampled → X.spec.Statement)
+    (input : W → Array Sampled → X.spec.Input) (read : Json → V S) (given : ByteArray → V W) : Hosted :=
+  hostedBy .own X statement input read given
 
 end Spot.RunSpec
