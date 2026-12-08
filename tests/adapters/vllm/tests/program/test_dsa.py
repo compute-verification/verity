@@ -11,7 +11,9 @@
 * two served index-K rows (`data/dsa_glm53_kslots.npz`): the row and its scale are the bytes the H200 wrote into its cache block
   where vLLM's block layout puts them, and a 132-byte slot reading is off at the scale word (run A8's disagreement);
 * the short-row top-k against `i < len ? i : -1`;
-* the logit against eight an H200 computed (`data/dsa_h200_logits.npz`): `DsaMqaLogit_v3`'s words, none of them v1's.
+* the logit against eight an H200 computed (`data/dsa_h200_logits.npz`): `DsaMqaLogit_v3`'s words, none of them v1's;
+* `DsaMqaLogitBlackwell_v1` against a model of DeepGEMM's sm100 epilogue, and against eight a B300 computed
+  (`data/dsa_b300_logits.npz`), none of them v3's.
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ import numpy as np
 import pytest
 from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
+from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32 as DOT_SM100
 from verity.circuits.ops.prims import HopperE4m3QgmmaDot32 as DOT
 
 from tests.program.test_fp8_moe import _ffma, _fmul, _q, _rn
@@ -248,6 +251,27 @@ def logit(q: list[list[int]], w: list[int], k: list[int], ks: int, contracted: b
     return _butterfly(lane, _fadd, (1, 2))
 
 
+def logit_sm100(q: list[list[int]], w: list[int], k: list[int], ks: int, dot=DOT_SM100) -> int:
+    """DeepGEMM's sm100 MQA logits epilogue for one (token, key) (sm100_mqa_logits.cuh:470-489, f32 weights) over ``dot``'s
+    accumulators (tcgen05's k32 step by default): the key's thread holds every head; `sum_0` and `sum_1` are two float2s from
+    +0, each `transform` an FFMA2 of `acc + |acc|` (an FADD2) with the weight pair, j = 0, 4, ... into heads (j, j + 1) and
+    (j + 2, j + 3); then `sum = sum_0 + sum_1` (FADD2) and `(sum.x + sum.y) / 2 * scale_kv`."""
+    H, Dd = len(q), len(k)
+    x = []
+    for h in range(H):
+        acc = 0
+        for s in range(0, Dd, 32):
+            acc = dot.evaluate(acc, *k[s:s + 32], *q[h][s:s + 32])
+        x.append(_fadd(acc, acc & ~SIGN & M32))
+    sum0, sum1 = [0, 0], [0, 0]
+    for j in range(0, H, 4):
+        sum0 = [_ffma(x[j + i], w[j + i], sum0[i]) for i in (0, 1)]
+        sum1 = [_ffma(x[j + 2 + i], w[j + 2 + i], sum1[i]) for i in (0, 1)]
+    total = [_fadd(sum0[i], sum1[i]) for i in (0, 1)]
+    reduced = _fadd(total[0], total[1])
+    return _fmul(_rn(_q(reduced) / 2, reduced & SIGN), ks)
+
+
 # --- inputs ----------------------------------------------------------------------------------------------------------------------
 
 def _bf16(rng, n: int, scale: float = 1.0) -> list[int]:
@@ -279,6 +303,10 @@ LOGIT_V1 = bind(D.DsaMqaLogit, H=32, D=128)
 #: prefill and four paged (``paged``), each the first ones of its kind where `DsaMqaLogit_v1` differs: q (8, 32, 128) and k (8, 128)
 #: e4m3 bytes, w (8, 32) and ks (8,) f32 words, the kernel's logit (8,)
 H200_LOGITS = Path(__file__).parent / "data" / "dsa_h200_logits.npz"
+#: eight (token, key) logits of a B300's DeepGEMM sm100 paged kernel (property glm53_mtp_indexer_logits_capture), four of its
+#: case ``edges`` and four of ``batch`` (``case`` 0 and 1), each refuting `DsaMqaLogit_v3` and the sm100 epilogue over Hopper's
+#: step; the H200 file's other arrays
+B300_LOGITS = Path(__file__).parent / "data" / "dsa_b300_logits.npz"
 #: two tokens' index-K rows as an H200 served them (GLM-5.3 TP8 rank 0, layer 0's `_fused_norm_rope_kernel` at step 0):
 #: k (2, 128) bf16, w and b (128,) f32 words, cs (2, 64) bf16, ``offsets``
 #: their slots' offsets in index-K cache block 5 (slots 320 and 321), and ``block``, that block's 8448 bytes after the launch
@@ -468,6 +496,33 @@ def test_logits_are_the_logit_per_key() -> None:
     sc = [D.f32_bits(0.5), D.f32_bits(0.125), D.f32_bits(4.0)]
     got = _flat(evaluate(bind(D.DsaMqaLogitsV3, N=N, H=32, D=128), [v for r in q for v in r], w, [v for r in ks for v in r], sc))
     assert got == [logit(q, w, ks[n], sc[n]) for n in range(N)]
+    got = _flat(evaluate(bind(D.DsaMqaLogitsBlackwell, N=N, H=32, D=128), [v for r in q for v in r], w, [v for r in ks for v in r],
+                         sc))
+    assert got == [logit_sm100(q, w, ks[n], sc[n]) for n in range(N)]
+
+
+@pytest.mark.parametrize("H,Dd", [(32, 128), (8, 64)])
+def test_the_blackwell_logit_matches_the_sm100_epilogue_model(H: int, Dd: int) -> None:
+    fn = bind(D.DsaMqaLogitBlackwell, H=H, D=Dd)
+    rng = np.random.default_rng(16)
+    for _ in range(4):
+        q = [_e4m3_row(rng, Dd) for _ in range(H)]
+        w, k, ks = _f32(rng, H, 0.0, 0.05), _e4m3_row(rng, Dd), D.f32_bits(2.0 ** int(rng.integers(-12, 4)))
+        assert evaluate(fn, [v for r in q for v in r], w, k, ks)[0] == logit_sm100(q, w, k, ks)
+
+
+def test_the_b300s_logits_are_the_blackwell_logit_and_refute_v3() -> None:
+    """Every kept logit of a B300's DeepGEMM sm100 kernel is `DsaMqaLogitBlackwell_v1`'s word, and none is `DsaMqaLogit_v3`'s nor
+    the sm100 epilogue's over Hopper's k32 step: the B300 differs in both its step and its epilogue."""
+    z = np.load(B300_LOGITS)
+    assert sorted(z["case"].tolist()) == [0] * 4 + [1] * 4
+    fn = bind(D.DsaMqaLogitBlackwell, H=32, D=128)
+    for q, w, k, ks, want in zip(z["q"], z["w"], z["k"], z["ks"], z["logit"]):
+        args = (q.reshape(-1).tolist(), w.tolist(), k.tolist(), int(ks))
+        assert evaluate(fn, *args)[0] == int(want)
+        assert evaluate(LOGIT, *args)[0] != int(want)
+        assert logit_sm100(q.tolist(), w.tolist(), k.tolist(), int(ks)) == int(want)
+        assert logit_sm100(q.tolist(), w.tolist(), k.tolist(), int(ks), dot=DOT) != int(want)
 
 
 @pytest.mark.parametrize("TOPK", [16, 2048])
