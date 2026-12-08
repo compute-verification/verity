@@ -71,8 +71,9 @@ def test_the_run_reads_the_configuration_it_is_given_and_refuses_another_lists(t
     (given := tmp_path / "given.toml").write_text(L.K.render(cfg))
     assert L.configuration(L.REMOTE)[0] == L.CONFIGS[L.REMOTE]
     assert L.auditor(L.REMOTE, given)[L.SC.INFERENCE_ONLY]["gamma"] == gamma + 1
+    (other := tmp_path / "other.toml").write_text(L.K.render({**cfg, "protocol": L.ONSITE}))
     with pytest.raises(RuntimeError, match="not the list 'verity/remote/v1'"):
-        L.auditor(L.REMOTE, L.CONFIGS[L.ONSITE])
+        L.auditor(L.REMOTE, other)
 
 
 @OPT_IN
