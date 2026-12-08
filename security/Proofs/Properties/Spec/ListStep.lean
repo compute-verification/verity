@@ -162,59 +162,6 @@ theorem step_randomness {W : Type} (m : Message W) (d : Device) (r : Nat → Opt
         · simp [h0] at hs
     · simp only [hp, dite_false]
 
-/-- A move the walk goes on past, with no randomness, is the walk's move with any. -/
-theorem walk_randomness (d : Device) (r : Nat → Option ByteArray) {W : Type} (O : Order W) :
-    ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits),
-    passes (O.walk .verifier { d with randomness := fun _ => none } id parties () M h w) = true →
-    O.walk .verifier { d with randomness := r } id parties () M h w =
-      O.walk .verifier { d with randomness := fun _ => none } id parties () M h w := by
-  induction O with
-  | round m next ih =>
-    intro id parties M h w hw
-    rw [walk_round] at hw
-    rw [walk_round, walk_round]
-    split
-    · rename_i hh
-      simp only [hh, ite_true] at hw
-      exact ih none id parties M _ w hw
-    · rename_i hh
-      simp only [hh] at hw
-      rcases w with _ | ⟨wake, senders⟩
-      · simp only at hw ⊢
-        have hs : ∀ n, m.step .verifier { d with randomness := fun _ => none } id parties () M h ≠ .move (.flip n) := by
-          intro n hn
-          rw [hn] at hw
-          simp [passes] at hw
-        rw [step_randomness m d r id parties M h hs]
-        split
-        · rfl
-        · rename_i r' L' h' hs'
-          rw [hs'] at hw
-          exact ih r' id parties L' h' none hw
-      · rfl
-  | run rid input rparties inner next ihInner ihNext =>
-    intro id parties M h w hw
-    rw [walk_run] at hw
-    rw [walk_run, walk_run]
-    have hin : passes (innerOf { d with randomness := fun _ => none } rid rparties inner (M.inside h.size)) = true →
-        innerOf { d with randomness := r } rid rparties inner (M.inside h.size) =
-          innerOf { d with randomness := fun _ => none } rid rparties inner (M.inside h.size) := by
-      unfold innerOf
-      split
-      · exact ihInner rid rparties _ #[] none
-      · intro; rfl
-    generalize hx : innerOf { d with randomness := fun _ => none } rid rparties inner (M.inside h.size) = x at hw hin
-    rcases x with _ | _ | _ | _ | _ | _
-    all_goals first
-      | (simp [Move.under, passes] at hw; done)
-      | (rw [hin rfl]; exact ihNext id parties _ _ _ hw)
-  | last check =>
-    intro id parties M h w hw
-    rw [walk_last, walk_last]
-    rcases w with _ | ⟨wake, senders⟩
-    · simp only [lastMove_verifier]
-    · rfl
-
 theorem of_inside (L : Log) (k : Nat) (p : Party) : (L.of p).inside k = (L.inside k).of p := by
   apply Array.ext'
   simp only [Log.of, Log.inside, Array.toList_filter, Array.toList_filterMap]
@@ -454,100 +401,6 @@ theorem walk_randomness' (d : Device) (r : Nat → Option ByteArray) {W : Type} 
 theorem real_under (m : Move) (k : Nat) : real (m.under k) = real m := by
   cases m <;> rfl
 
-/-- Where the walk with no randomness flips `n` bytes, it makes a message, a bit or an abort once its device has
-them. -/
-theorem walk_flip (d : Device) (r : Nat → Option ByteArray) {W : Type} (O : Order W) :
-    ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits) (n : Nat),
-    O.walk .verifier { d with randomness := fun _ => none } id parties () M h w = .flip n → (r n).isSome →
-    real (O.walk .verifier { d with randomness := r } id parties () M h w) = true := by
-  induction O with
-  | round m next ih =>
-    intro id parties M h w n hw hr
-    rw [walk_round] at hw
-    rw [walk_round]
-    split
-    · rename_i hh
-      simp only [hh, ite_true] at hw
-      exact ih none id parties M _ w n hw hr
-    · rename_i hh
-      simp only [hh] at hw
-      rcases w with _ | ⟨wake, senders⟩
-      · simp only at hw ⊢
-        cases hst : m.step .verifier { d with randomness := fun _ => none } id parties () M h with
-        | on r' L' h' =>
-          have hs : ∀ n, m.step .verifier { d with randomness := fun _ => none } id parties () M h ≠ .move (.flip n) := by
-            intro n hn; rw [hn] at hst; cases hst
-          rw [step_randomness m d r id parties M h hs, hst]
-          rw [hst] at hw
-          exact ih r' id parties L' h' none n hw hr
-        | move mv =>
-          rw [hst] at hw
-          simp only at hw
-          subst hw
-          unfold Message.step at hst ⊢
-          cases hM : M.message h.size with
-          | some e =>
-            simp only [hM] at hst
-            repeat' (split at hst)
-            all_goals cases hst
-          | none =>
-            simp only [hM] at hst ⊢
-            by_cases hp : m.sender = .verifier
-            · simp only [hp, dite_true] at hst ⊢
-              split at hst
-              · cases hst
-              · rename_i hst'
-                simp only [hst', Bool.false_eq_true, ite_false]
-                by_cases h0 : (m.randomness == 0) = true
-                · simp only [h0, ite_true] at hst
-                  repeat' (split at hst)
-                  all_goals (cases hst)
-                · simp only [h0, Bool.false_eq_true, ite_false] at hst ⊢
-                  injection hst with h1
-                  injection h1 with h2
-                  obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hr
-                  rw [h2, hb]
-                  simp only
-                  split
-                  · split <;> rfl
-                  · rfl
-            · simp only [hp, dite_false] at hst
-              revert hst
-              split <;> (try split) <;> simp
-      · cases hw
-  | run rid input rparties inner next ihInner ihNext =>
-    intro id parties M h w n hw hr
-    rw [walk_run] at hw
-    rw [walk_run]
-    unfold innerOf at hw ⊢
-    by_cases hc : rparties.contains .verifier = true
-    · simp only [hc, ite_true] at hw ⊢
-      generalize hx : inner.walk .verifier { d with randomness := fun _ => none } rid rparties () (M.inside h.size) #[] none = x at hw
-      rcases x with _ | _ | _ | n' | _ | _
-      all_goals first
-        | (simp [Move.under] at hw; done)
-        | skip
-      · simp only [Move.under] at hw
-        cases hw
-        have := ihInner rid rparties _ #[] none n hx hr
-        generalize inner.walk .verifier { d with randomness := r } rid rparties () (M.inside h.size) #[] none = y at this
-        rcases y with _ | _ | _ | _ | _ | _ <;> simp_all [real, Move.under]
-      · rw [walk_randomness' d r inner rid rparties _ #[] none (by simp [hx])]
-        rw [hx]
-        exact ihNext id parties _ _ _ n hw hr
-      · rw [walk_randomness' d r inner rid rparties _ #[] none (by simp [hx])]
-        rw [hx]
-        exact ihNext id parties _ _ _ n hw hr
-    · simp only [hc, Bool.false_eq_true, ite_false] at hw ⊢
-      exact ihNext id parties _ _ _ n hw hr
-  | last check =>
-    intro id parties M h w n hw hr
-    rw [walk_last] at hw
-    rcases w with _ | ⟨wake, senders⟩
-    · simp only [lastMove_verifier] at hw
-      split at hw <;> cases hw
-    · cases hw
-
 /-- A message the walk sends is of its spec or of one its order names. -/
 theorem walk_spec (d : Device) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits) (run : Path) (place : Nat)
@@ -597,21 +450,6 @@ theorem walk_spec (d : Device) {W : Type} (O : Order W) :
     · simp only [lastMove_verifier] at hw
       split at hw <;> cases hw
     · cases hw
-
-theorem firstMove_two (a b : Move) :
-    firstMove [(.verifier, a), (.prover, b)] =
-      if real a ∧ real b then (if b.position < a.position then some (.prover, b) else some (.verifier, a))
-      else if real a then some (.verifier, a) else if real b then some (.prover, b) else none := by
-  cases a <;> cases b <;> simp [firstMove, pickNext, Party.ahead, real]
-
-theorem pickOf_two (first : Bool) (a b : Move) :
-    pickOf first [(.verifier, a), (.prover, b)] =
-      if first ∧ real b then some (.prover, b)
-      else if real a ∧ real b then (if b.position < a.position then some (.prover, b) else some (.verifier, a))
-      else if real a then some (.verifier, a) else if real b then some (.prover, b) else none := by
-  unfold pickOf
-  rw [firstMove_two]
-  cases first <;> cases a <;> cases b <;> simp [firstMove, pickNext, real]
 
 section LV
 

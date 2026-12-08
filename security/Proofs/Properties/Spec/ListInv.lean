@@ -325,23 +325,6 @@ theorem times_next {send : Party → String → Option String → ByteArray → 
 
 end Steps
 
-section Inv
-
-variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
-  {device : Party → Nat → Device} {P : Prover} (S : Spec) (ppS : S.Params) (xS : S.Statement)
-
-/-- **The invariant of the simulation**: the list's run has bit 0, every entry of either run is before its count, and
-every message entry `k`'s verifier holds that it sends to no one in the run itself is before `reach`. -/
-def Inv (device : Party → Nat → Device) (σL σS : State) : Prop :=
-  σL.run.bit = false ∧ (∀ e ∈ σL.run.log, e.time < σL.run.log.size + σL.run.waits) ∧
-    (∀ e ∈ σS.run.log, e.time < σS.run.log.size + σS.run.waits) ∧
-    Fresh S.parties (S.order ppS xS) (holdsAt device σS .verifier)
-
-variable (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hv : S.parties.contains .verifier = true)
-  {σL σS : State} (h : Rel specs pp x k (Uses S ppS xS) device P σL σS)
-
-end Inv
-
 section Stable
 
 theorem walk_waits_not_done (d : Device) {W : Type} (O : Order W) :
@@ -573,10 +556,6 @@ def Done (S : Spec) (ppS : S.Params) (xS : S.Statement) (k : Nat) (device : Part
   σ.run.bit = false ∧ (∀ e ∈ σ.run.log, e.time < σ.run.log.size + σ.run.waits) ∧
     ∃ b : Option Stamped, (∀ d, build S ppS .verifier xS () ((holdsAt device σ .verifier).inside k) d = .done b) ∧
       ∀ t, b = some ⟨ACCEPT, t⟩ → G (resultOf (σ.run.log.inside k))
-
-variable (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hv : S.parties.contains .verifier = true)
-  {device : Party → Nat → Device} {P : Prover} {σL σS : State}
-  (h : Rel specs pp x k (Uses S ppS xS) device P σL σS)
 
 end After
 
