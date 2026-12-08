@@ -1,0 +1,233 @@
+module
+
+public import Proofs.Properties.Remote.Policy
+public import Proofs.Properties.Spec.StatedList
+
+/-!
+# Remote's entries, as its list holds them: what each uses, and what its soundness gives
+
+Each entry as the list holds it takes its parameters and its statement from the list's (`Core.Spec.taking`), so it uses
+only what its own spec uses at some parameters and statement (`uses_taking`). The policy's entry uses its own id alone
+(`uses_policy`); Pearl+'s uses its own, that of `over(matmul)` and that of one matrix multiplication (`uses_work`), and
+SPOT's its own (`uses_sampled`). An entry is sound at the parameters it takes where its spec is sound at every
+parameters (`listedSound`, by `Core.Spec.takingSound`, or `Core.Spec.takingRefused` where it takes none). What the
+verifier holds of an entry's run up to its bit inside a list's run up to its bit, it holds of the beginning of the
+entry's run inside the list's run (`held_inside`).
+-/
+
+@[expose] public section
+
+namespace Properties.Remote
+
+open Core Core.Spec
+open Lean (Json)
+
+theorem names_round {i : String} {W : Type} {m : Message W} {next : Option ByteArray → Order W}
+    (h : Names i (Order.round m next)) : ∃ r, Names i (next r) := by
+  cases h
+  exact ⟨_, ‹_›⟩
+
+theorem not_names_last {i : String} {W : Type} {check : View Unit → Flock.V Unit} :
+    ¬ Names i (Order.last check : Order W) := by
+  intro h
+  cases h
+
+theorem names_run {i : String} {W W' : Type} {id : String} {input : W → Held → W'} {parties : List Party}
+    {inner : Order W'} {next : Order W} (h : Names i (Order.run id input parties inner next)) :
+    i = id ∨ Names i inner ∨ Names i next := by
+  cases h
+  · exact .inl rfl
+  · exact .inr (.inl ‹_›)
+  · exact .inr (.inr ‹_›)
+
+theorem names_also {i : String} {W : Type} (extra : View Unit → Flock.V Unit) (O : Order W) :
+    Names i (O.also extra) → Names i O := by
+  induction O with
+  | round m next ih =>
+    intro h
+    rw [Order.also] at h
+    obtain ⟨r, h⟩ := names_round h
+    exact .round m next r (ih r h)
+  | run id input parties inner next _ ihn =>
+    intro h
+    rw [Order.also] at h
+    rcases names_run h with rfl | h | h
+    · exact .here input parties inner next
+    · exact .inner id input parties inner next h
+    · exact .next id input parties inner next (ihn h)
+  | last check =>
+    intro h
+    rw [Order.also] at h
+    exact absurd h not_names_last
+
+/-- A run of `S` for each member names `S`'s id, an id that `S`'s order names, or one that `next` names. -/
+theorem names_each {i : String} (S : Spec) (pp : S.Params) {W : Type} (input : W → Nat → S.Input) (next : Order W)
+    (L : List (S.Statement × Nat)) :
+    Names i (L.foldr (fun (x, k) rest => S.run pp x (fun w => input w k) rest) next) →
+      i = S.id ∨ (∃ x, Names i (S.order pp x)) ∨ Names i next := by
+  induction L with
+  | nil => exact fun h => .inr (.inr h)
+  | cons a L ih =>
+    intro h
+    rcases names_run h with h | h | h
+    · exact .inl h
+    · exact .inr (.inl ⟨_, h⟩)
+    · exact ih h
+
+/-- What a spec taking its parameters and its statement from others uses, its own spec uses at some of them. -/
+theorem uses_taking {S : Spec} {P X : Type} {each : P → X → Flock.V (S.Params × S.Statement)} {pp : P} {x : X}
+    {i : String} (h : Uses (S.taking S.id each) pp x i) : i = S.id ∨ ∃ pp' x', Names i (S.order pp' x') := by
+  rcases h with h | h
+  · exact .inl h
+  · simp only [Spec.taking] at h
+    split at h
+    · exact .inr ⟨_, _, h⟩
+    · exact absurd h not_names_last
+
+/-- An entry as its list holds it uses its own id, or what its spec's order names at some parameters and statement. -/
+theorem uses_listed {e : Composition.Entry} {pp : Json} {x : Composition.Stated} {i : String}
+    (h : Uses e.listed.spec pp x i) : i = e.hosted.spec.id ∨ ∃ pp' x', Uses e.hosted.spec pp' x' i := by
+  rcases uses_taking h with h | ⟨pp', x', h⟩
+  · exact .inl h
+  · exact .inr ⟨pp', x', .inr h⟩
+
+theorem uses_entry {pp : Policy.entry.Params} {x : Policy.entry.Statement} {i : String}
+    (h : Uses Policy.entry pp x i) : i = InferenceOnlyVerifier.Protocol.protocolId := by
+  rcases h with h | h
+  · exact h
+  · exfalso
+    have h := names_also _ _ h
+    obtain ⟨_, h⟩ := names_round h
+    obtain ⟨_, h⟩ := names_round h
+    simp only [Protocol.ending, ite_true] at h
+    obtain ⟨_, h⟩ := names_round h
+    exact not_names_last h
+
+theorem uses_policy {pp : Json} {x : Composition.Stated} {i : String} (h : Uses Policy.policy.listed.spec pp x i) :
+    i = InferenceOnlyVerifier.Protocol.protocolId := by
+  rcases uses_listed h with h | ⟨_, _, h⟩
+  · exact h
+  · exact uses_entry h
+
+theorem uses_spec_work {pp : (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).hosted.spec.Params}
+    {x : (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).hosted.spec.Statement} {i : String}
+    (h : Uses (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).hosted.spec pp x i) :
+    i = PouwVerifier.PearlPlus.Protocol.protocolId ∨ i = PouwVerifier.PearlPlus.MatmulSpec.over.id ∨
+      i = PouwVerifier.PearlPlus.MatmulSpec.ID := by
+  rcases h with h | h
+  · exact .inl h
+  · have h := names_also _ _ h
+    simp only [PouwVerifier.PearlPlus.RunSpec.afterServingHosted, PouwVerifier.PearlPlus.RunSpec.afterServing] at h
+    obtain ⟨_, h⟩ := names_round h
+    split at h
+    · exact absurd h not_names_last
+    obtain ⟨_, h⟩ := names_round h
+    obtain ⟨_, h⟩ := names_round h
+    obtain ⟨_, h⟩ := names_round h
+    obtain ⟨_, h⟩ := names_round h
+    split at h
+    · exact absurd h not_names_last
+    obtain ⟨_, h⟩ := names_round h
+    split at h
+    · exact absurd h not_names_last
+    rcases names_run h with h | h | h
+    · exact .inr (.inl h)
+    · rcases names_each _ _ _ _ _ h with h | ⟨_, h⟩ | h
+      · exact .inr (.inr h)
+      · obtain ⟨_, h⟩ := names_round h
+        exact absurd h not_names_last
+      · exact absurd h not_names_last
+    · exact absurd h not_names_last
+
+theorem uses_work {pp : Json} {x : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).listed.spec pp x i) :
+    i = PouwVerifier.PearlPlus.Protocol.protocolId ∨ i = PouwVerifier.PearlPlus.MatmulSpec.over.id ∨
+      i = PouwVerifier.PearlPlus.MatmulSpec.ID := by
+  rcases uses_listed h with h | ⟨_, _, h⟩
+  · exact .inl h
+  · exact uses_spec_work h
+
+theorem uses_spec_sampled {pp : (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).hosted.spec.Params}
+    {x : (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).hosted.spec.Statement} {i : String}
+    (h : Uses (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).hosted.spec pp x i) :
+    i = VStar.Recursive.Sampled.PROTOCOL := by
+  rcases h with h | h
+  · exact h
+  · exfalso
+    have h := names_also _ _ h
+    simp only [VStar.Recursive.SampledRun.hosted, VStar.Recursive.SampledRun.spec] at h
+    obtain ⟨_, h⟩ := names_round h
+    split at h
+    · exact not_names_last h
+    obtain ⟨_, h⟩ := names_round h
+    obtain ⟨_, h⟩ := names_round h
+    obtain ⟨_, h⟩ := names_round h
+    exact not_names_last h
+
+theorem uses_sampled {pp : Json} {x : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).listed.spec pp x i) :
+    i = VStar.Recursive.Sampled.PROTOCOL := by
+  rcases uses_listed h with h | ⟨_, _, h⟩
+  · exact h
+  · exact uses_spec_sampled h
+
+/-- **An entry, as its list holds it, is sound at 0** for `G` of its run up to its bit at the parameters it takes from
+the statement, where its spec is sound at 0 for `G` at every parameters, on the statement the entry gives. -/
+theorem listedSound (e : Composition.Entry) (G : e.hosted.spec.Params → Composition.Stated → Run → Prop)
+    (hS : ∀ q x device fuel,
+      e.hosted.spec.SoundFor q (e.stated x) device fuel (fun run => G q x (resultOf run.log)) 0)
+    (pp : Json) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+    e.listed.spec.SoundFor pp x device fuel (fun run => ∃ q, e.paramsIn pp x = .ok q ∧ G q x (resultOf run.log)) 0 := by
+  obtain ⟨q, hq⟩ | ⟨why, hq⟩ : (∃ q, e.paramsIn pp x = .ok q) ∨ ∃ why, e.paramsIn pp x = .error why := by
+    cases e.paramsIn pp x
+    · exact .inr ⟨_, rfl⟩
+    · exact .inl ⟨_, rfl⟩
+  · have he : (fun pp x => do pure (← e.paramsIn pp x, e.stated x) : Json → Composition.Stated → Flock.V _) pp x =
+        .ok (q, e.stated x) := by simp only [hq]; rfl
+    have h1 := takingSound e.hosted.spec (fun pp x => do pure (← e.paramsIn pp x, e.stated x)) pp x q (e.stated x)
+      device fuel (fun run => G q x (resultOf run.log)) 0 he (hS q x device fuel)
+    have h2 := soundForMono (e.hosted.spec.taking e.hosted.spec.id
+      (fun pp x => do pure (← e.paramsIn pp x, e.stated x))) pp x device fuel (fun run => G q x (resultOf run.log))
+      (fun run => ∃ q, e.paramsIn pp x = .ok q ∧ G q x (resultOf run.log)) 0 0 (fun _ h => ⟨q, hq, h⟩) le_rfl h1
+    exact h2
+  · have he : (fun pp x => do pure (← e.paramsIn pp x, e.stated x) : Json → Composition.Stated → Flock.V _) pp x =
+        .error why := by simp only [hq]; rfl
+    exact takingRefused e.hosted.spec e.hosted.spec.id (fun pp x => do pure (← e.paramsIn pp x, e.stated x)) pp x why
+      device fuel _ he
+
+/-- The list of remote's entries on the statement its text gives. -/
+abbrev listOn : Hosted :=
+  (Hosted.list (Remote.V1.entries.map Composition.Entry.listed)).on
+    (Hosted.list (Remote.V1.entries.map Composition.Entry.listed)).spec.id Composition.Statement.ofJson
+    fun x => Composition.statements x Remote.V1.entries
+
+/-- How remote's spec reads the statement the prover says. -/
+abbrev readOf (bytes : ByteArray) : Flock.V listOn.spec.Statement := do
+  listOn.statement (← Flock.JsonParse.parse ((String.fromUTF8? bytes).getD ""))
+
+theorem remote_parties : (listOn.spec.parties ++ [Party.prover, Party.verifier]).eraseDups.length ≤ 2 := by decide
+
+theorem toBit_prefix (L : Log) : ∃ C, toBit L ++ C = L := by
+  unfold toBit
+  split
+  · rename_i j _
+    refine ⟨L.extract (L.size - j) L.size, ?_⟩
+    rw [Array.extract_append_extract, Nat.zero_min, Nat.max_eq_right (Nat.sub_le _ _)]
+    simp
+  · exact ⟨L, by simp⟩
+
+/-- What the verifier holds of entry `k`'s run up to its bit, inside a list's run up to its bit, begins what it holds
+of entry `k`'s run inside the list's run. -/
+theorem held_inside (L : Log) (k : Nat) :
+    ∃ C, (resultOf ((resultOf L).log.inside k)).log.of .verifier ++ C = (L.inside k).of .verifier := by
+  obtain ⟨C₁, h₁⟩ := toBit_prefix (shared L)
+  obtain ⟨C₂, h₂⟩ := toBit_prefix (shared ((resultOf L).log.inside k))
+  refine ⟨C₂.of .verifier ++ (C₁.inside k).of .verifier, ?_⟩
+  have hL : (((resultOf L).log.inside k).of .verifier) ++ (C₁.inside k).of .verifier = (L.inside k).of .verifier := by
+    rw [← of_append, ← inside_append, show (resultOf L).log = toBit (shared L) from rfl, h₁, ← ListSim.of_inside,
+      of_shared, ListSim.of_inside]
+  rw [← hL, ← Array.append_assoc, ← of_append]
+  change (toBit (shared ((resultOf L).log.inside k)) ++ C₂).of _ ++ _ = _
+  rw [h₂, of_shared]
+
+end Properties.Remote
