@@ -190,11 +190,12 @@ def STATEMENT : Nat := 1 <<< 28
 /-- **A list of entries, as a spec with its texts**, under `id`: the prover says the list's statement
 (`Core.Spec.stated`), and then there is one run of each entry's spec, on the statement the list's statement gives it,
 and the verifier's bit. The parameters are a list's (`Core.Hosted.list`), each entry's the auditor's, to which the
-entry adds what it takes from the statement (`Entry.listed`), and the prover's input is the statement's text and then
-a list's. -/
+entry adds what it takes from the statement (`Entry.listed`; the list answers them as its `takes`), and the prover's
+input is the statement's text and then a list's. -/
 def listOf (id : String) (es : List Entry) : Hosted :=
   let entries := Hosted.list (es.map Entry.listed)
-  (entries.on entries.spec.id Statement.ofJson fun x => statements x es).stated id fun _ => STATEMENT
+  { (entries.on entries.spec.id Statement.ofJson fun x => statements x es).stated id fun _ => STATEMENT with
+    takes := es.map fun e => (e.hosted.spec.id, e.takes) }
 
 /-- **The list of a composition**, under the composition's id: each subprotocol of `cs` by its check
 (`Entry.ofCheck`). The subprotocols of `same` commit to one record, `RECORD`, and each tie of `ties` is one value of

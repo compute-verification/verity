@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import importlib.util
 import io
 import json
@@ -63,14 +64,6 @@ TABLE = "tied-table/0"
 RATE = "stratified-rate:1/1"
 #: the network attester's monitoring period: `period_case`'s smallest accepted one
 PERIOD_CASE = ("rows-honest", 0)
-#: what each entry's parameters take from the list's statement, each key with its name there (the entry's `takes` in
-#: `Core.Remote.V1` and `Core.Onsite`); bandwidth's are the memory list's (`test_memory_list.entries`)
-TAKES = {SC.INFERENCE_ONLY: {"log": "log", "parameters": "parameters", "program": "program_text"},
-         SC.SAMPLED: {"leaf_layer": "leaf_layer", "log": "log", "outputs": "registered_outputs",
-                      "parameters": "parameters", "partition": "partition", "ports": "ports", "program": "program",
-                      "query": "query", "registered": "registered", "row_schemas": "row_schemas",
-                      "window_root": "window_root", "work_table": "work_table"},
-         "verity/certifier/v0": {"audits": "audits", "circuit": "circuit", "program": "scan_program", "scan": "scan"}}
 ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
 #: every role's address in a run by `verity run`, which binds a port for each
 LOOPBACK = "127.0.0.1:0"
@@ -185,12 +178,19 @@ def verifier_programs(record: dict) -> dict:
     return {SC.SAMPLED: {"coins-record": recorded(record)}}
 
 
-def taken(ids: list[str], params: list) -> tuple[list, dict]:
-    """Each entry's parameters, by its id in `ids`, less what it takes from the list's statement (`TAKES`), and what
-    serving made, by its name there, each value once; an entry made at another value of a name is refused."""
-    out, said = [], {}
+@functools.cache
+def hosted(id: str) -> loop.Hosted:
+    """The list `id` as `product spec` hosts it."""
+    return loop.Hosted.of((str(D.build(ONSITE_PACKAGE, "product")), "spec"), id)
+
+
+def taken(id: str, ids: list[str], params: list) -> tuple[list, dict]:
+    """Each entry's parameters, by its id in `ids`, less what it takes from the list `id`'s statement, as the list
+    answers it (`Core.Hosted.takes`), and what serving made, by its name there, each value once; an entry made at
+    another value of a name is refused."""
+    out, said, listed = [], {}, hosted(id).ask("takes")
     for e, p in zip(ids, params, strict=True):
-        takes = TAKES.get(e, {})
+        takes = listed.get(e, {})
         for key, name in takes.items():
             _need(name not in said or said[name] == p[key], f"{e}: its {key} is not the {name} another entry states")
             said[name] = p[key]
@@ -198,15 +198,15 @@ def taken(ids: list[str], params: list) -> tuple[list, dict]:
     return out, said
 
 
-def remote(phase: tuple) -> tuple[list, dict, dict, dict, list[bytes]]:
-    """Remote's three entries on `phase` -> each one's parameters less what serving made (`taken`); what each one's
-    check publishes, by id; the values the entries name alike; what serving made, by its name in the statement; and each
-    one's input."""
+def remote(id: str, phase: tuple) -> tuple[list, dict, dict, dict, list[bytes]]:
+    """Remote's three entries on `phase`, in the list `id` -> each one's parameters less what serving made (`taken`);
+    what each one's check publishes, by id; the values the entries name alike; what serving made, by its name in the
+    statement; and each one's input."""
     device, _, (policy, policy_answer, policy_given), (sampled, sampled_answer, sampled_given) = phase
     work = RS.AFTER
     outputs = {SC.INFERENCE_ONLY: loop.outputs(policy_answer), RS.PROTOCOL: device.statement(),
                SC.SAMPLED: loop.outputs(sampled_answer)}
-    params, said = taken([SC.INFERENCE_ONLY, RS.PROTOCOL, SC.SAMPLED], [policy["params"], work, sampled["params"]])
+    params, said = taken(id, [SC.INFERENCE_ONLY, RS.PROTOCOL, SC.SAMPLED], [policy["params"], work, sampled["params"]])
     return (params, outputs, {"record": device.record, "window": DD.digest(device.w)}, said,
             [policy_given, b"", sampled_given])
 
@@ -242,7 +242,7 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     `period_case`'s smallest accepted monitoring period, and space's, bandwidth's and the wipe's on the memory list's
     committed store. The auditor's device answers SPOT's run's coins (`verifier_programs`), and the verifier's device
     keeps what it kept in the run before serving (`phase`)."""
-    params, outputs, values, made, given = remote(phase)
+    params, outputs, values, made, given = remote(id, phase)
     each = programs(id, phase[0], coins_record(phase))
     if id == REMOTE:
         said = loop.stated({"outputs": outputs, "values": values, "served": made}, loop.frame(given))
@@ -256,7 +256,7 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     communication = PC.reference(period)
     _need(communication["verdict"] == PC.ACCEPT, communication)
     (space, bandwidth, wiped), memory, store, stored, _, _ = ML.entries()
-    (period_params,), heard = taken([PC.ID], [period["params"]])
+    (period_params,), heard = taken(id, [PC.ID], [period["params"]])
     said = loop.stated({"outputs": {PC.ID: loop.outputs(communication), **outputs, **memory},
                         "values": {**values, "store": store}, "served": {**made, **heard, **stored}},
                        loop.frame([b"", policy_given, b"", b"", b"", sampled_given, b""]))
@@ -315,7 +315,7 @@ def run_list(id: str, protocol: ProtocolDef, args: tuple[list, dict]) -> RunResu
 
 def entries(id: str) -> tuple[str, ...]:
     """The ids of the list `id`'s entries, in its order, as `product spec` answers them."""
-    return loop.Hosted.of((str(D.build(ONSITE_PACKAGE, "product")), "spec"), id).entries
+    return hosted(id).entries
 
 
 def bound(id: str, params: list) -> list:

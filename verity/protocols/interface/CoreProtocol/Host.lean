@@ -31,13 +31,16 @@ def ofName (s : String) : Party :=
 end Party
 
 /-- A spec with its texts: its parameters and its statement read from JSON, and the prover's input from bytes.
-`entries` are the ids of its entries where it is a list, in the list's order, and none where it is no list. -/
+`entries` are the ids of its entries where it is a list, in the list's order, and none where it is no list. `takes`
+are, under an entry's id, the keys of the entry's parameters that it takes from the list's statement, each with its
+name there. -/
 structure Hosted where
   spec : Spec
   params : Json → V spec.Params
   statement : Json → V spec.Statement
   input : ByteArray → V spec.Input
   entries : List String := []
+  takes : List (String × List (String × String)) := []
 
 namespace Hosted
 
@@ -140,17 +143,19 @@ def honest (h : Hosted) (request : Json) : V Json := do
     ("refusals", .arr (run.refusals.map fun r =>
       Json.mkObj [("run", path r.run), ("party", r.party.name), ("reason", r.reason)]))]
 
-/-- The answer to a request that reads no opened part: a spec's parties, its entries' ids (`entries`), the verifier's
-bit from a log, the honest run. -/
+/-- The answer to a request that reads no opened part: a spec's parties, its entries' ids (`entries`), what each
+entry's parameters take from the statement (`takes`), the verifier's bit from a log, the honest run. -/
 def answerOf (specs : List Hosted) (request : Json) : V Json := do
   let id ← Flock.J.str request "spec" "request"
   let some h := specs.find? (·.spec.id == id) | throw s!"spec: {id} is none here"
   match ← Flock.J.str request "ask" "request" with
   | "parties" => pure (.arr (h.spec.parties.toArray.map fun p => (p.name : Json)))
   | "entries" => pure (.arr (h.entries.toArray.map Json.str))
+  | "takes" => pure (Json.mkObj (h.takes.map fun (id, keys) =>
+      (id, Json.mkObj (keys.map fun (key, name) => (key, .str name)))))
   | "verdict" => h.verdict request
   | "honest" => h.honest request
-  | ask => throw s!"ask: {ask} is none of open, hold, keep, next, parties, entries, verdict, honest"
+  | ask => throw s!"ask: {ask} is none of open, hold, keep, next, parties, entries, takes, verdict, honest"
 
 end Hosted
 
@@ -469,6 +474,7 @@ def Hosted.stated (h : Hosted) (id : String) (most : h.spec.Params → Nat) : Ho
     | #[statement, input] => pure (statement, ← h.input input)
     | _ => throw STATED_INPUT
   entries := h.entries
+  takes := h.takes
 
 /-- `h` on another statement (`Spec.on`), read from JSON by `statement`. -/
 def Hosted.on (h : Hosted) (id : String) {X : Type} (statement : Json → V X) (each : X → h.spec.Statement) : Hosted where
@@ -477,6 +483,7 @@ def Hosted.on (h : Hosted) (id : String) {X : Type} (statement : Json → V X) (
   statement := statement
   input := h.input
   entries := h.entries
+  takes := h.takes
 
 /-- `h` taking its parameters and its statement from others (`Spec.taking`), read from JSON by `params` and
 `statement`. -/
@@ -487,5 +494,6 @@ def Hosted.taking (h : Hosted) (id : String) {P X : Type} (params : Json → V P
   statement := statement
   input := h.input
   entries := h.entries
+  takes := h.takes
 
 end Core
