@@ -95,7 +95,7 @@ _LOGIT_V1_CONF = (f"superseded by DsaMqaLogit_v3 / DsaMqaLogits_v3: refuted on a
 _LOGIT_CONF = ("exact-model-tested; H200 (sm_90, 132 SMs; vLLM d9105ea80, DeepGEMM 8b1392b9): the operands and logits of property "
                "glm53_dsa_capture ({run_record}), every one of the 19,513 prefill and 7,292 paged logits equal "
                "(tests/program/data/dsa_h200_logits.npz keeps eight that refute v1)").format(run_record=_DSA["run_record"])
-_LOGIT_SM100_CONF = ("model-untested: read from DeepGEMM 8b1392b9's sm100_mqa_logits.cuh; tests/properties/glm53_dsa_capture_gpu.py "
+_LOGIT_SM100_CONF = ("model-untested: read from DeepGEMM 8b1392b9's cc 10.x MQA logits kernel; tests/properties/glm53_dsa_capture_gpu.py "
                      "and glm53_mtp_indexer_logits_capture_gpu.py are its hardware check on a B300 (cc 10.3)")
 _TOPK_CONF = ("model-untested: read from vLLM d9105ea80 sampler.cu:388-412 and cooperative_topk.cuh:494-501; "
               "tests/properties/glm53_dsa_capture_gpu.py is its hardware check")
