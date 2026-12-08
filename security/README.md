@@ -8,7 +8,9 @@ step stands in Lean. The composed protocol here is the older composite (`Core.Pr
 command runs the spec: over a spec and its loop, `Properties/Spec/` states the game, and a list's soundness from an entry's
 whose parties may be any and hold the prover (`Core.Spec.ListSoundWith`) is proved
 (`Core.Spec.ListWith.listSoundWith`), with the verifier and the prover alone (`Core.Spec.ListSoundFor`) its corollary
-(`Core.Spec.ListWith.listSoundFor`); no lock lists them.
+(`Core.Spec.ListWith.listSoundFor`). The first guarantee over a spec is the inference-only policy's: its spec, and
+remote's for the policy's run inside its list, are sound at 0 for the policy's property of what the verifier holds
+(`Properties.Remote.Policy.Holds`, `RemoteHolds`). No lock lists any of them.
 
 ## Start here
 
