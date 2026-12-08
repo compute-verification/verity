@@ -12,7 +12,12 @@ events, at decode and prefill shapes. ``stress.py plugin --out DIR``, in a proce
 `dsa_topk.site` wrote and with ``VERITY_DSA_TOPK=canonical``, loads the plugin as vLLM does (``load_general_plugins``)
 and runs each case through the indexer's own entry points (``vllm._custom_ops`` for the prefill and decode selectors,
 ``torch.ops._C`` for the other two), writing ``DIR/plugin.json``: which ops the plugin wrapped, the wrapper's calls per
-op, and per case whether its outputs agree with each other and with the reference.
+op, and per case whether its outputs agree with each other and with the reference. ``stress.py nondet --out DIR`` runs
+each unpatched selector many times on one input and writes ``DIR/nondet.json``: per case the rows whose set, or only
+whose order, varies between runs, and whether a varying set has a tie across the k-th key (`nondet`). ``stress.py
+share --out DIR`` writes ``DIR/share.json``: the pass's added time beside the indexer's logits and selector at served
+prefill and decode shapes (`share`). On a device the pin built no ``cooperative_topk`` for, every mode's
+``cooperative_topk`` is the ``persistent_topk`` call the plugin makes there (`real_ops`).
 """
 from __future__ import annotations
 
@@ -35,6 +40,16 @@ import dsa_topk
 K = 2048
 WS = 1024 * 1024  # vLLM's RADIX_TOPK_WORKSPACE_SIZE
 DEV = torch.device("cuda")
+
+
+def real_ops() -> SimpleNamespace:
+    """vLLM's ops, ``cooperative_topk`` on a device with no image of it the ``persistent_topk`` call the plugin makes
+    in its place (`dsa_topk.cooperative_built`)."""
+    real = SimpleNamespace(**{op: getattr(torch.ops._C, op) for op in dsa_topk.OPS})
+    if not dsa_topk.cooperative_built(DEV):
+        p = real.persistent_topk
+        real.cooperative_topk = lambda x, ln, o, ws, k, msl: p(x, ln, o, ws, k, x.shape[1])
+    return real
 
 
 def _gen(seed: int) -> torch.Generator:
@@ -205,7 +220,7 @@ def up_to_ties(case: Case, got: torch.Tensor, ref: torch.Tensor) -> dict:
 def check(args) -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    real = SimpleNamespace(**{op: getattr(torch.ops._C, op) for op in dsa_topk.OPS})
+    real = real_ops()
     canon_ns = SimpleNamespace(**vars(real))
     canon = dsa_topk.install(canon_ns)
     busy = Busy()
@@ -297,6 +312,64 @@ def compare(args) -> None:
               f" {s['unpatched_rows_bad']}")
 
 
+#: `nondet`'s keys a row, and the decode selectors' logits width (GLM-5.3's max_model_len)
+NONDET_KEYS = (2049, 4096, 16384, 65536)
+DECODE_WIDTH = 131072
+
+
+def nondet(args) -> None:
+    """Each unpatched selector `--reps` times on one input, its output filled with another word before each run:
+    per row, whether its set or only its order differs from the first run's, whether every run's set is a top-k set up
+    to keys tied at the k-th (`up_to_ties`) and is the canonical one, and whether a row whose set varies has a tie
+    across the k-th. Writes ``OUT/nondet.json``."""
+    real = real_ops()
+    ws = torch.zeros(WS, dtype=torch.uint8, device=DEV)
+    rows_out = []
+    for di, dist in enumerate(args.dists.split(",")):
+        for n in NONDET_KEYS:
+            for op, rows in (("top_k_per_row_prefill", 64), ("persistent_topk", 16), ("persistent_topk", 64),
+                             ("persistent_topk", 128), ("top_k_per_row_decode", 16)):
+                x = logits(dist, rows, n if op == "top_k_per_row_prefill" else DECODE_WIDTH, 100 * di + n % 97)
+                ln = torch.full((rows,), n, dtype=torch.int32, device=DEV)
+                if op == "top_k_per_row_prefill":
+                    case = prefill(op, x, torch.zeros_like(ln), ln)
+                elif op == "persistent_topk":
+                    case = Case(op, op, x, torch.zeros_like(ln), ln,
+                                lambda ns, out, x=x, ln=ln: ns.persistent_topk(x, ln, out, ws, K, x.shape[1]))
+                else:
+                    case = decode(op, x, ln.reshape(rows, 1), 1)
+                ref = dsa_topk.reference_rows(case.x, case.lo, case.n, K)
+                outs = []
+                for rep in range(args.reps):
+                    out = torch.full((rows, K), -7 - rep, dtype=torch.int32, device=DEV)
+                    case.call(real, out)
+                    outs.append(out)
+                torch.cuda.synchronize()
+                o = torch.stack(outs)
+                s = o.sort(dim=2).values
+                set_var = (s != s[:1]).any(2).any(0)
+                order_var = (o != o[:1]).any(2).any(0) & ~set_var
+                ties = [up_to_ties(case, g, ref) for g in outs]
+                key = dsa_topk.keys(x)[:, :n]
+                tau = key.gather(1, ref.long()).min(1, keepdim=True).values
+                straddles = (key == tau).sum(1) > (key.gather(1, ref.long()) == tau).sum(1)
+                row = {"op": op, "rows": rows, "keys": n, "dist": dist, "reps": args.reps,
+                       "distinct_outputs": len({digest(g) for g in outs}),
+                       "rows_set_varies": int(set_var.sum()), "rows_only_order_varies": int(order_var.sum()),
+                       "rows_set_varies_without_tie": int((set_var & ~straddles).sum()),
+                       "rows_tie_straddles_kth": int(straddles.sum()),
+                       "rows_set_not_canonical_any_run": int((s != ref[None]).any(2).any(0).sum()),
+                       "rows_ascending_any_run": int((o[:, :, 1:] > o[:, :, :-1]).all(2).any(0).sum()),
+                       "every_run_up_to_ties": all(t["set_ok"] and t["short_ok"] for t in ties)}
+                rows_out.append(row)
+                print(json.dumps(row), flush=True)
+                del x, case, outs, o, s
+            torch.cuda.empty_cache()
+    Path(args.out).mkdir(parents=True, exist_ok=True)
+    (Path(args.out) / "nondet.json").write_text(json.dumps({"device": torch.cuda.get_device_name(), "rows": rows_out},
+                                                           indent=1) + "\n")
+
+
 def device_us(fn, iters: int, trials: int = 7) -> float:
     """The device's time a call, the median of ``trials`` batches of ``iters`` calls queued behind a sleep (so the
     host's launch time stays off the device's timeline)."""
@@ -346,6 +419,97 @@ def time_cases() -> list[Case]:
     return out
 
 
+#: GLM-5.3's indexer (32 heads of 128) and cache block, and the served prefill chunk of a long prompt
+# (engine_classes.CLASS_G_SERVED's long_prefill_token_threshold)
+IDX_H, IDX_D, BLOCK_TOKENS, CHUNK = 32, 128, 64, 256
+
+
+def _e4m3(*shape: int, seed: int) -> torch.Tensor:
+    return (torch.randn(*shape, generator=_gen(seed), device=DEV) * 0.5).to(torch.float8_e4m3fn)
+
+
+def share(args) -> None:
+    """The canonical pass's device time against the indexer's own at GLM-5.3's served shapes: a prompt of ``P`` tokens
+    prefilled in chunks of `CHUNK` (each chunk's `fp8_fp4_mqa_logits` and `top_k_per_row_prefill`), and a decode step of
+    ``B`` rows at a context of ``n`` keys (`fp8_fp4_paged_mqa_logits` at max_model_len `DECODE_WIDTH`, then the selector
+    vLLM calls: ``cooperative_topk`` at most 64 rows, else ``persistent_topk``). Writes ``OUT/share.json``: per shape the
+    logits, the unpatched selector and the canonical one, a call each (the prefill: the whole prompt), and the pass's
+    added time as a share of the indexer's (logits and unpatched selector)."""
+    from vllm.utils.deep_gemm import fp8_fp4_mqa_logits, fp8_fp4_paged_mqa_logits, get_paged_mqa_logits_metadata
+    from vllm.utils.platform_utils import num_compute_units
+
+    real = real_ops()
+    canon_ns = SimpleNamespace(**vars(real))
+    canon = dsa_topk.install(canon_ns)
+    ws = torch.zeros(WS, dtype=torch.uint8, device=DEV)
+    sms = num_compute_units(torch.cuda.current_device())
+    rows = []
+
+    def measure(name: str, logit_fn, topk_fn, iters: int, **info) -> None:
+        o = topk_fn.out
+        t = {"logits_us": device_us(logit_fn, iters),
+             "unpatched_us": device_us(lambda: topk_fn(real, o), iters),
+             "canonical_us": device_us(lambda: topk_fn(canon_ns, o), iters)}
+        t["added_us"] = t["canonical_us"] - t["unpatched_us"]
+        t["share_of_indexer"] = t["added_us"] / (t["logits_us"] + t["unpatched_us"])
+        rows.append({"case": name, **info, **t})
+        print(json.dumps(rows[-1]), flush=True)
+
+    def prefill(prompt: int) -> None:
+        k = _e4m3(prompt, IDX_D, seed=prompt)
+        kscale = torch.rand(prompt, generator=_gen(prompt + 1), device=DEV) + 0.5
+        q = _e4m3(CHUNK, IDX_H, IDX_D, seed=prompt + 2)
+        w = torch.randn(CHUNK, IDX_H, generator=_gen(prompt + 3), device=DEV)
+        chunks = []
+        for c0 in range(0, prompt, CHUNK):
+            ks = torch.zeros(CHUNK, dtype=torch.int32, device=DEV)
+            ke = torch.arange(c0 + 1, c0 + CHUNK + 1, dtype=torch.int32, device=DEV)
+            n = c0 + CHUNK
+            chunks.append((n, ks, ke, fp8_fp4_mqa_logits((q, None), (k[:n], kscale[:n]), w, ks, ke, clean_logits=False)))
+        out = torch.empty((CHUNK, K), dtype=torch.int32, device=DEV)
+
+        def logit_fn() -> None:
+            for n, ks, ke, _ in chunks:
+                fp8_fp4_mqa_logits((q, None), (k[:n], kscale[:n]), w, ks, ke, clean_logits=False)
+
+        def topk_fn(ns, o) -> None:
+            for _, ks, ke, x in chunks:
+                ns.top_k_per_row_prefill(x, ks, ke, o, CHUNK, x.stride(0), x.stride(1), K)
+        topk_fn.out = out
+        measure(f"prefill-{prompt}", logit_fn, topk_fn, max(2, args.iters // max(1, prompt // 4096)), prompt=prompt,
+                chunk=CHUNK, calls=len(chunks))
+
+    for prompt in (4096, 16384, 65536):
+        prefill(prompt)
+        torch.cuda.empty_cache()
+    blocks = DECODE_WIDTH // BLOCK_TOKENS
+    cache = torch.full((blocks, BLOCK_TOKENS, 1, IDX_D + 4), 0x38, dtype=torch.uint8, device=DEV)
+    for b in (1, 8, 64, 128, 512):
+        for n in (16384, 65536):
+            q = _e4m3(b, 1, IDX_H, IDX_D, seed=b)
+            w = torch.randn(b, IDX_H, generator=_gen(b + 1), device=DEV)
+            sl = torch.full((b, 1), n, dtype=torch.int32, device=DEV)
+            bt = torch.arange(blocks, dtype=torch.int32, device=DEV).repeat(b, 1).contiguous()
+            sched = get_paged_mqa_logits_metadata(sl, BLOCK_TOKENS, sms)
+
+            def logit_fn() -> torch.Tensor:
+                return fp8_fp4_paged_mqa_logits((q, None), cache, w, sl, bt, sched, max_model_len=DECODE_WIDTH,
+                                                clean_logits=False)
+            x = logit_fn()
+            op = "cooperative_topk" if b <= 64 else "persistent_topk"
+            msl = n if op == "cooperative_topk" else x.shape[1]
+
+            def topk_fn(ns, o, x=x, op=op, msl=msl, sl=sl) -> None:
+                getattr(ns, op)(x, sl, o, ws, K, msl)
+            topk_fn.out = torch.empty((b, K), dtype=torch.int32, device=DEV)
+            measure(f"decode-{b}x{n}", logit_fn, topk_fn, args.iters, rows=b, keys=n, op=op,
+                    rerouted=not dsa_topk.cooperative_built(DEV) and op == "cooperative_topk")
+            del x
+    Path(args.out).mkdir(parents=True, exist_ok=True)
+    (Path(args.out) / "share.json").write_text(json.dumps({"device": torch.cuda.get_device_name(), "sms": sms,
+                                                          "rows": rows, "canon": canon.record()}, indent=1) + "\n")
+
+
 def variant(spec: str) -> dsa_topk.Canon:
     """``BLOCK:WARPS:SEG_MIN_KEYS[:FILL]`` (``SEG_MIN_KEYS`` ``off``: one program a row), or ``default``."""
     if spec == "default":
@@ -358,7 +522,7 @@ def variant(spec: str) -> dsa_topk.Canon:
 def time_(args) -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    real = SimpleNamespace(**{op: getattr(torch.ops._C, op) for op in dsa_topk.OPS})
+    real = real_ops()
     arms = {}
     for spec in args.variants.split(","):
         ns = SimpleNamespace(**vars(real))
@@ -502,7 +666,7 @@ def guesses(x: torch.Tensor, m: int) -> dict[str, torch.Tensor]:
 def units(args) -> None:
     import units as U
 
-    real = SimpleNamespace(**{op: getattr(torch.ops._C, op) for op in dsa_topk.OPS})
+    real = real_ops()
     canons = {p: dsa_topk.Canon(**dsa_topk.MODES[m]) for m, p in U.PASSES.items()}
     ws = torch.zeros(WS, dtype=torch.uint8, device=DEV)
     cache: dict = {}
@@ -583,7 +747,7 @@ def definition(args) -> None:
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    real = SimpleNamespace(**{op: getattr(torch.ops._C, op) for op in dsa_topk.OPS})
+    real = real_ops()
     passes = {}
     for mode, kw in dsa_topk.MODES.items():
         ns = SimpleNamespace(**vars(real))
@@ -661,7 +825,7 @@ def definition(args) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("mode", choices=("check", "compare", "time", "plugin", "definition", "units"))
+    p.add_argument("mode", choices=("check", "compare", "time", "plugin", "definition", "units", "nondet", "share"))
     p.add_argument("--out", required=True)
     p.add_argument("--tag", default="0")
     p.add_argument("--reps", type=int, default=4)
@@ -672,10 +836,10 @@ def main() -> None:
                                     "(default: OUT/result.json)")
     p.add_argument("--shapes", choices=("decode", "prefill"), default="decode", help="stress.py units: the shapes")
     args = p.parse_args()
-    if args.mode in ("check", "time", "units"):
+    if args.mode in ("check", "time", "units", "nondet", "share"):
         import vllm._custom_ops  # noqa: F401
     {"check": check, "compare": compare, "time": time_, "plugin": plugin, "definition": definition,
-     "units": units}[args.mode](args)
+     "units": units, "nondet": nondet, "share": share}[args.mode](args)
 
 
 if __name__ == "__main__":
