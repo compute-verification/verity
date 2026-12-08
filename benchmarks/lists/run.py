@@ -185,7 +185,7 @@ def verifier_programs(record: dict) -> dict:
     return {SC.SAMPLED: {"coins-record": recorded(record)}}
 
 
-def served(ids: list[str], params: list) -> tuple[list, dict]:
+def taken(ids: list[str], params: list) -> tuple[list, dict]:
     """Each entry's parameters, by its id in `ids`, less what it takes from the list's statement (`TAKES`), and what
     serving made, by its name there, each value once; an entry made at another value of a name is refused."""
     out, said = [], {}
@@ -199,14 +199,14 @@ def served(ids: list[str], params: list) -> tuple[list, dict]:
 
 
 def remote(phase: tuple) -> tuple[list, dict, dict, dict, list[bytes]]:
-    """Remote's three entries on `phase` -> each one's parameters less what serving made (`served`); what each one's
+    """Remote's three entries on `phase` -> each one's parameters less what serving made (`taken`); what each one's
     check publishes, by id; the values the entries name alike; what serving made, by its name in the statement; and each
     one's input."""
     device, _, (policy, policy_answer, policy_given), (sampled, sampled_answer, sampled_given) = phase
     work = RS.AFTER
     outputs = {SC.INFERENCE_ONLY: loop.outputs(policy_answer), RS.PROTOCOL: device.statement(),
                SC.SAMPLED: loop.outputs(sampled_answer)}
-    params, said = served([SC.INFERENCE_ONLY, RS.PROTOCOL, SC.SAMPLED], [policy["params"], work, sampled["params"]])
+    params, said = taken([SC.INFERENCE_ONLY, RS.PROTOCOL, SC.SAMPLED], [policy["params"], work, sampled["params"]])
     return (params, outputs, {"record": device.record, "window": DD.digest(device.w)}, said,
             [policy_given, b"", sampled_given])
 
@@ -238,7 +238,7 @@ def programs(id: str, device: RS.Device, record: dict) -> dict[str, dict]:
 def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     """The list `id`'s run on `phase` -> its entries' parameters and each party's capabilities. The prover's input
     opens with the statement it says as the run's first message (`loop.stated`): what each entry's check publishes, by
-    id, the values the entries name alike, and what serving made, by its name (`served`). Onsite's adds communication's entry, network attestation's run over
+    id, the values the entries name alike, and what serving made, by its name (`taken`). Onsite's adds communication's entry, network attestation's run over
     `period_case`'s smallest accepted monitoring period, and space's, bandwidth's and the wipe's on the memory list's
     committed store. The auditor's device answers SPOT's run's coins (`verifier_programs`), and the verifier's device
     keeps what it kept in the run before serving (`phase`)."""
@@ -256,7 +256,7 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     communication = PC.reference(period)
     _need(communication["verdict"] == PC.ACCEPT, communication)
     (space, bandwidth, wiped), memory, store, stored, _, _ = ML.entries()
-    (period_params,), heard = served([PC.ID], [period["params"]])
+    (period_params,), heard = taken([PC.ID], [period["params"]])
     said = loop.stated({"outputs": {PC.ID: loop.outputs(communication), **outputs, **memory},
                         "values": {**values, "store": store}, "served": {**made, **heard, **stored}},
                        loop.frame([b"", policy_given, b"", b"", b"", sampled_given, b""]))
