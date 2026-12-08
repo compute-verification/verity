@@ -2,6 +2,7 @@ module
 
 public import Proofs.Properties.Spec.ListWithOne
 public import Proofs.Properties.Spec.ListPerm
+public import Proofs.Properties.Spec.Loop
 
 /-!
 # A list's soundness from an entry's where entries have attesters: the coins of a step
@@ -887,5 +888,106 @@ theorem listSoundWith_of (hI : InvariantWith) (hR : RejectsWithout) : ListSoundW
     exact zero_le
 
 end Sound
+
+section Reject
+
+open Properties.Spec.Loop
+
+/-- Where the walk over the runs of a list accepts, every entry holds the verifier. -/
+theorem runs_accept_all (d : Device) (id : String) (parties : List Party) (check : View Unit → Flock.V Unit)
+    (hc : ∀ view, check view = .ok () → Held.accepts (view.held.extract 0 view.held.size) = true) :
+    ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statement specs) {W : Type}
+      (input : W → Specs.Input specs) (L : Log) (h : Held) (w : Option Waits) (q : Nat),
+    (Specs.runs specs pps xs input (.last check)).walk .verifier d id parties () L h w = .output [] q (.ok ()) →
+      ∀ E ∈ entries specs pps xs, Party.verifier ∈ E.1.parties
+  | [], _, _, _, _, _, _, _, _, _ => fun E hE => by simp [entries] at hE
+  | S :: rest, (pp, pps), (x, xs), W, input, L, h, w, q, hw => by
+    simp only [Specs.runs, Spec.run] at hw
+    rw [walk_run] at hw
+    intro E hE
+    simp only [entries, List.mem_cons] at hE
+    rcases hE with rfl | hE
+    · by_contra hv
+      have hv' : S.parties.contains .verifier = false :=
+        Bool.eq_false_iff.mpr fun hc' => hv (List.contains_iff_mem.mp hc')
+      have hin : innerOf d S.id S.parties (S.order pp x) (L.inside h.size) = .done none := by
+        unfold innerOf
+        simp only [hv', Bool.false_eq_true, ite_false]
+      rw [hin] at hw
+      have ha := (runs_accept d id parties check 0 hc rest pps xs _ _ _ w q (by simp) hw).2
+      rw [extract_push_size h none 0 (Nat.zero_le _), accepts_push] at ha
+      simp at ha
+    · generalize innerOf d S.id S.parties (S.order pp x) (L.inside h.size) = x0 at hw
+      cases x0 with
+      | done bit => exact runs_accept_all d id parties check hc rest pps xs _ _ _ w q hw E hE
+      | wait wake senders => exact runs_accept_all d id parties check hc rest pps xs _ _ _ _ q hw E hE
+      | _ => simp [Move.under] at hw
+
+/-- Where entry `k` does not hold the verifier, the list verifier never accepts. -/
+theorem list_rejects {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+    {S : Spec} {ppS : S.Params} {xS : S.Statement} (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩)
+    (hv : Party.verifier ∉ S.parties) (L : Log) (d : Device) (q : Nat) :
+    build (Spec.list specs) pp .verifier x () L d ≠ .output [] q (.ok ()) := by
+  intro hw
+  have hc : ∀ view : View Unit,
+      (if view.held.accepts then pure () else throw LIST : Flock.V Unit) = .ok () →
+      Held.accepts (view.held.extract 0 view.held.size) = true := by
+    intro view hv
+    rw [Array.extract_eq_self_of_le (Nat.le_refl _)]
+    by_cases ha : view.held.accepts = true
+    · exact ha
+    · simp [ha, throw, throwThe, MonadExceptOf.throw] at hv
+  exact hv (runs_accept_all d (Spec.list specs).id (Spec.list specs).parties _ hc specs pp x (fun i => i) L #[] none q
+    hw _ (List.mem_of_getElem? hk))
+
+theorem sizesAvg_const (sz : Party → Option Nat) :
+    ∀ ps r (X : ℝ≥0∞), sizesAvg sz ps r (fun _ => X) = X
+  | [], _, _ => rfl
+  | p :: ps, r, X => by
+    rw [sizesAvg_cons]
+    simp only [sizesAvg_const sz ps]
+    exact avgOpt_const _ _ _
+
+/-- **A list whose entry `k` lacks the verifier is never accepted.** -/
+theorem rejects_without : RejectsWithout := by
+  intro specs pp x k S ppS xS device fuel P G hk hv
+  refine le_antisymm ?_ zero_le
+  suffices H : ∀ fuel σ, σ.run.bit = false →
+      Game.prob (fun run => run.bit = true ∧ ¬ G (resultOf (run.log.inside k)))
+        (gameOf (Spec.list specs).parties (fun p g => build (Spec.list specs) pp p x g) device fuel σ)
+        (playOf (Spec.list specs).parties (fun p g => build (Spec.list specs) pp p x g) device P fuel σ) ≤ 0 from
+    H fuel {} rfl
+  intro fuel
+  induction fuel with
+  | zero => intro σ hb; simp [gameOf, playOf, Game.prob, hb]
+  | succ fuel ih =>
+    intro σ hb
+    rw [prob_step]
+    refine (flipsAvg_mono _ _ ((nodup_eraseDups _ _ le_rfl).filter _) _ (fun _ => 0) fun ρ _ => ?_).trans
+      (by rw [flipsAvg_sizes, sizesAvg_const])
+    cases hs : step (sendAt device σ (P.turn device σ)) (P.turn device σ).first
+        ((Spec.list specs).parties.map fun p => (p, moveAt (fun p g => build (Spec.list specs) pp p x g) device σ
+          (P.turn device σ) (ρ p) p)) σ.run with
+    | inl R =>
+      have hR : R.bit = false := by
+        rcases step_inl_out hs with hb' | ⟨place, result, hp, hb'⟩
+        · rw [hb', hb]
+        · have hm := pickOf_mem hp
+          obtain ⟨q, _, hq⟩ := List.mem_map.mp hm
+          simp only [Prod.mk.injEq] at hq
+          obtain ⟨rfl, hmv⟩ := hq
+          rw [hb']
+          cases result with
+          | error e => rfl
+          | ok u => exact absurd hmv (list_rejects hk hv _ _ place)
+      simp [afterVal, Game.prob, hR]
+    | inr R =>
+      exact (Game.avg_mono fun c => ih _ ((step_inr_bit hs).trans hb)).trans (Game.avg_const 0).le
+
+/-- **A list is sound for what an entry is sound for, where entries have attesters**, wherever an invariant of the
+simulation holds from the start. -/
+theorem listSoundWith_of_invariant (hI : InvariantWith) : ListSoundWith := listSoundWith_of hI rejects_without
+
+end Reject
 
 end Core.Spec.ListWith
