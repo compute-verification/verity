@@ -67,6 +67,13 @@ HF_HOME = "/scratch/daniel_reuter/verity-b300/hf"
 STAGE = "/dev/shm"
 # the node is a confidential VM, whose torch profiler reads no device events: the route capture profiles no step
 ROUTECAP_PER_CLASS = "0"
+# a job's $HOME is made fresh: what the engine compiles and fetches (vLLM's graphs and autotune files, FlashInfer's JIT
+# and cubins, DeepGEMM's JIT, Triton) goes to caches under the environment, as serve_tax keeps another build's
+VLLM_CACHE_ROOT = "/scratch/daniel_reuter/verity-b300/venv312/cache/vllm"
+FLASHINFER_WORKSPACE_BASE = "/scratch/daniel_reuter/verity-b300/venv312/cache"
+TRTLLM_DG_CACHE_DIR = "/scratch/daniel_reuter/verity-b300/venv312/cache/tensorrt_llm"
+DG_JIT_CACHE_DIR = "/scratch/daniel_reuter/verity-b300/venv312/cache/deep_gemm"
+TRITON_CACHE_DIR = "/scratch/daniel_reuter/verity-b300/venv312/cache/triton"
 
 [node.vcf-b300-cc-1.research]
 # the control pod publishes a Slurm run with its own key, so no custody flag; a job pending 20 min is cancelled

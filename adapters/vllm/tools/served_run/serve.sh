@@ -51,4 +51,5 @@ if [ "$REPS" -ge 2 ]; then
 fi
 "$VENV/bin/python" benchmarks/route_capture/routes.py summary "$OUT/prod-routes/routes" > "$OUT/routes_summary.json" 2> "$OUT/routes_summary.err" \
   || log "routes: no summary ($(tail -n 1 "$OUT/routes_summary.err" | cut -c1-200))"
+[ -z "${FLASHINFER_WORKSPACE_BASE:-}" ] || log "kernel caches: $(du -sh "$FLASHINFER_WORKSPACE_BASE" 2>/dev/null | cut -f1) in $FLASHINFER_WORKSPACE_BASE"
 exit $rc
