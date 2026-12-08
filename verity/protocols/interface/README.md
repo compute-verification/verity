@@ -174,7 +174,7 @@ port, are what makes a verifier proven. All protocols share one Lake package for
 `CoreProtocol/Example.lean` is a toy protocol whose `#guard`s pin every path of `answer` and `case`, and the decoders'
 round trips and refusals; `core-protocol-example` runs it.
 
-## A spec, and the one loop every party runs (`CoreProtocol/Spec.lean`, `Build.lean`, `Subparties.lean`, `Host.lean`, `Rec.lean`)
+## A spec, and the one loop every party runs (`CoreProtocol/Spec.lean`, `Build.lean`, `Subparties.lean`, `Cursor.lean`, `Host.lean`, `Rec.lean`)
 
 A spec (`Core.Spec`) is one run of a protocol: its parties and its rounds in order (`Core.Order`). A round is one
 message (`Core.Message`): its sender, its receivers, its size, the coins it takes, its times, and the function of
@@ -223,7 +223,8 @@ time among its entries), its own entries to no one, the runs' bits, left out. `C
 and `Hosted.main specs` is the command line that answers one request a line. One process holds one party's part in one
 run (`Core.Opened`): `open` names the spec, its parameters and statement, the party and what it is given; `hold` adds a message the party
 sent or received, so its bytes cross once; `keep` stores a message its device keeps; and `next` is the loop's next
-move at the device's clock and fresh bytes. A request is one line, and its bytes are hex in it; where `open` or `hold`
+move at the device's clock and fresh bytes, walked from where the walk stands (`Core.Cursor`),
+which is the walk of every message held (`Opened.walk`); `open` with `check` walks both and refuses a move they differ on. A request is one line, and its bytes are hex in it; where `open` or `hold`
 names a file (`file`), the file's bytes are what is given or the message, so a line never holds the hex of a long one. With no session it answers a spec's parties (`parties`), the verdict and
 the honest run. `verity.runtime.loop` is the party that asks it.
 

@@ -142,7 +142,8 @@ def test_a_sent_message_carries_the_clock_s_reading_after_it_is_computed():
 
 def test_a_message_leaves_at_its_reading_before_the_executable_is_told_of_it():
     """The attester gives its challenge as its first action on the reading, having asked its executable nothing since:
-    what the executable takes to hold the message and find the next move is in no deadline the attester holds."""
+    what the executable takes to hold the message and find the next move, in the one request that holds it, is in no
+    deadline the attester holds."""
     party = loop.LoopParty(L.spec(L.AUDITED), L.MEMORY)
     try:
         list(party.start({"params": L.AUDIT, "statement": L.DIGESTS}, Identity(L.MEMORY)))
@@ -153,7 +154,7 @@ def test_a_message_leaves_at_its_reading_before_the_executable_is_told_of_it():
         actions = party.on(reading(100))
         assert kinds([next(actions)]) == [("prover", "Round")] and asked == []
         list(actions)
-        assert asked == ["hold", "next"]
+        assert asked == ["hold"]
     finally:
         party.opened.close()
 
@@ -246,7 +247,7 @@ ROOT = bytes(32)
 
 def example(id: str) -> loop.Hosted:
     """A spec of the example protocols' (`CoreProtocol.Example`), which `core-protocol-example spec` hosts."""
-    return loop.Hosted.of((str(L.D.build(L.INTERFACE, "core-protocol-example")), "spec"), id)
+    return loop.Hosted.of((str(L.D.build(L.INTERFACE, "core-protocol-example")), "spec"), id, check=True)
 
 
 def example_run(spec: loop.Hosted, params, statement, prover):
