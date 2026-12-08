@@ -14,6 +14,7 @@
   "Proofs.Properties.Spec.ListWithPick",
   "Proofs.Properties.Spec.ListWithMoves",
   "Proofs.Properties.Spec.ListWithKinds",
+  "Proofs.Properties.Spec.ListWithAgree",
   "Proofs.Core",
   "Proofs.Core.Rec",
   "Proofs.Core.CanonicalJson",
