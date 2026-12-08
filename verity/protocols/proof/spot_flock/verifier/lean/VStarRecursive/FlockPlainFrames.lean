@@ -6,9 +6,11 @@ recursion commits; the `Commit`'s are `root_B`'s nodes, and the `Link` has none.
 -/
 module
 
+public import CoreProtocol.Rec.Hm96
 public import Flock.RecVStar
 public import Flock.ZkServer
 public import VStarRecursive.FlockRun
+meta import CoreProtocol.Rec.Hm96
 meta import Flock.RecVStar
 meta import Flock.ZkServer
 meta import VStarRecursive.FlockRun
@@ -228,6 +230,18 @@ def commitFrame (sigma : ByteArray) (table : String) (rows : List ByteArray) : B
 
 /-- **The `Link`**: `y`, the two link points' zero elements. -/
 def linkFrame : ByteArray := putReq (.link ⟨Array.replicate 32 0⟩)
+
+/-- **`main`'s row commitment as recursion's commitment scheme.** A message of whole words, one or more, is committed as
+its row (`wordsOf`) is (`hm96-sha512/row/v1`: `ZkServer.rowDigest`'s commit string, `commit_rows`'); any other is
+committed as `Core.Rec.hm96` commits a message, whose digest input, odd or empty, is no row's. -/
+def rowCom : Core.Rec.Com where
+  id := "hm96-sha512/row/v1"
+  size := Core.Rec.hm96.size
+  salt := Core.Rec.hm96.salt
+  commit message salt :=
+    if message.size > 0 && message.size % 2 == 0 then
+      Flock.Hm96.Default512.commitString (ZkServer.rowDigest (wordsOf message)) salt
+    else Core.Rec.hm96.commit message salt
 
 /-! The rounds' coins are `FlockPlainRun.plan`'s, and the rows of a toy round go back to its frame. -/
 
