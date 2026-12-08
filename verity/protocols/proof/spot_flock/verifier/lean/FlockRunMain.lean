@@ -3,7 +3,8 @@ module
 public import VStarRecursive.SpotFlockRun
 public import VStarRecursive.SpotFlockPlainRun
 
-/-! `flock-run`: after `spec`, Flock's run as a spec (`VStar.FlockRun.spec`), SPOT over it (`VStar.SpotFlockRun.spec`),
+/-! `flock-run`: after `spec`, Flock's run as a spec (`VStar.FlockRun.spec`), SPOT over it (`VStar.SpotFlockRun.spec`), the
+two with the verifier's device's coin tree (`deviceSpec`),
 Flock's plain run (`VStar.FlockPlainRun.spec`), SPOT over it (`VStar.SpotFlockPlainRun.spec`) and each of the two under
 recursion with the toys (`recSpec`) as the runtime asks for them (`Core.Hosted.main`: `ids`, `serve`).
 `statement TAGS CIRCUIT PUBLIC PARTITION PROGRAM [TABLE...]` prints Flock's run's statement of those files under the tags
@@ -30,8 +31,8 @@ open VStar in
 def main (args : List String) : IO UInt32 := do
   match args with
   | "spec" :: rest =>
-    Core.Hosted.main [FlockRun.hosted, SpotFlockRun.hosted, FlockPlainRun.hosted, FlockPlainRun.hostedRec,
-      SpotFlockPlainRun.hosted, SpotFlockPlainRun.hostedRec] rest
+    Core.Hosted.main [FlockRun.hosted, SpotFlockRun.hosted, FlockRun.deviceHosted, SpotFlockRun.deviceHosted,
+      FlockPlainRun.hosted, FlockPlainRun.hostedRec, SpotFlockPlainRun.hosted, SpotFlockPlainRun.hostedRec] rest
   | "statement" :: tags :: paths =>
     printed ((FlockRun.statementOf ⟨tags, 1⟩ (← readFiles paths) none).map (·.toJson))
   | "plain-statement" :: tags :: paths =>
