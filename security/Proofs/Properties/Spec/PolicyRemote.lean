@@ -4,6 +4,14 @@ public import Proofs.Properties.Spec.PolicyList
 
 /-!
 # Remote's spec is sound for the policy's run: the proofs
+
+Remote's spec says the list's statement in its first round, then runs the list on it, and its last round accepts where
+the list's bit is accept (`remote_run`, `remote_accept`). The verifier's walk outputs the list's bit, accept, only where
+it holds the policy's bit, accept (`remote_policy_bit`), and the policy's bit, accept, only where the policy's answer
+accepts on what it holds of the policy's run at places 0 and 1 (`remote_policy_accept`); it sends nothing to no one in
+either run (`remote_no_send_list`, `remote_no_send_policy`). So every run of the game keeps `Kept`: its bit is 0, an
+own entry of the verifier at `[1]` that is accept means one at `[1, 0]`, and that one means `RemoteHeld`; and a run that
+ends with bit 1 has `RemoteHeld` (`remoteHolds`, by `Core.Spec.prob_gameOf_eq_zero`).
 -/
 
 @[expose] public section
@@ -588,5 +596,183 @@ theorem remote_no_send_policy {pp : remote.Params} {M : Log} {d : Device} {place
   split at hm
   · exact entry_no_send hm
   · cases hm
+
+section Game
+
+variable (device : Party → Nat → Device)
+
+theorem message_append (A B : Log) (p : Nat) : Log.message (A ++ B) p = (A.message p).or (B.message p) := by
+  simp only [Log.message, Array.find?_append]
+
+theorem inside_append (A B : Log) (k : Nat) : Log.inside (A ++ B) k = A.inside k ++ B.inside k := by
+  apply Array.ext'
+  simp only [Log.inside, Array.toList_filterMap, Array.toList_append, List.filterMap_append]
+
+theorem of_append (A B : Log) (p : Party) : Log.of (A ++ B) p = A.of p ++ B.of p := by
+  apply Array.ext'
+  simp only [Log.of, Array.toList_filter, Array.toList_append, List.filter_append]
+
+theorem remoteHeld_append {pp : ByteArray} {A : Log} (B : Log) (h : RemoteHeld pp { log := A }) :
+    RemoteHeld pp { log := A ++ B } := by
+  obtain ⟨c, e, hc, he, rest⟩ := h
+  refine ⟨c, e, ?_, ?_, rest⟩
+  · show Log.message (Log.of ((Log.inside (A ++ B) 1).inside 0) .verifier) 0 = some c
+    rw [inside_append, inside_append, of_append, message_append]
+    rw [show Log.message (Log.of ((A.inside 1).inside 0) .verifier) 0 = some c from hc]
+    rfl
+  · show Log.message (Log.of ((Log.inside (A ++ B) 1).inside 0) .verifier) 1 = some e
+    rw [inside_append, inside_append, of_append, message_append]
+    rw [show Log.message (Log.of ((A.inside 1).inside 0) .verifier) 1 = some e from he]
+    rfl
+
+theorem remoteHeld_push {pp : ByteArray} {A : Log} (e : Entry) (h : RemoteHeld pp { log := A }) :
+    RemoteHeld pp { log := A.push e } := by
+  rw [← Array.append_singleton]
+  exact remoteHeld_append _ h
+
+theorem into_stamp (arrival : Nat → Party → Nat) (k : Nat) (e : Entry) :
+    Log.Into k (ListSim.stamp device arrival .verifier e) = (Log.Into k e).map (ListSim.stamp device arrival .verifier) := by
+  unfold Log.Into ListSim.stamp
+  cases hr : e.run with
+  | nil => simp
+  | cons j r =>
+    simp only
+    split <;> rfl
+
+theorem inside_stamp (arrival : Nat → Party → Nat) (L : Log) (k : Nat) :
+    Log.inside (L.map (ListSim.stamp device arrival .verifier)) k =
+      (L.inside k).map (ListSim.stamp device arrival .verifier) := by
+  rw [Log.inside_eq, Log.inside_eq, Array.filterMap_map, Array.map_filterMap]
+  congr 1
+  funext e
+  exact into_stamp device arrival k e
+
+/-- An own entry of the verifier in what it holds is one of the log's. -/
+theorem ownAt_of_held {st : State} {r : List Nat} {e : Entry} (he : e ∈ holdsAt device st .verifier)
+    (ho : OwnAt r e) : ∃ e₀ ∈ st.run.log, OwnAt r e₀ := by
+  rw [ListSim.holdsAt_eq] at he
+  obtain ⟨e₀, he₀, rfl⟩ := Array.mem_map.mp he
+  exact ⟨e₀, (Array.mem_filter.mp he₀).1, ho⟩
+
+theorem message_stamp (arrival : Nat → Party → Nat) (L : Log) (p : Nat) :
+    Log.message (L.map (ListSim.stamp device arrival .verifier)) p =
+      (L.message p).map (ListSim.stamp device arrival .verifier) := by
+  rw [Log.message_eq, Log.message_eq, Array.find?_map]
+  rfl
+
+/-- **Where the policy's answer accepts on what the verifier holds of its run at places 0 and 1**, `RemoteHeld` holds
+of the run. -/
+theorem remoteHeld_of_held {st : State} {pp : ByteArray} {c e : Entry} {bs : Array ByteArray}
+    (hc : (((holdsAt device st .verifier).inside 1).inside 0).message 0 = some c)
+    (he : (((holdsAt device st .verifier).inside 1).inside 0).message 1 = some e)
+    (hv : ((InferenceOnlyVerifier.Protocol.protocol : BlobProtocol).answer pp c.bytes e.bytes bs).verdict = .accept) :
+    RemoteHeld pp { log := st.run.log } := by
+  rw [ListSim.holdsAt_eq, inside_stamp, inside_stamp, message_stamp] at hc he
+  rw [ListSim.of_inside, ListSim.of_inside] at hc he
+  obtain ⟨c', hc', rfl⟩ := Option.map_eq_some_iff.mp hc
+  obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.mp he
+  obtain ⟨p, cc, ee, hp, hcc, hee, pub, prof, hch⟩ :=
+    (Properties.Composition.answer_accepts_iff _ _ _ _).mp hv
+  exact ⟨c', e', hc', he', p, cc, ee, hp, hcc, hee, Properties.Remote.SecurityProofs.policyHeld hch⟩
+
+/-- The entry the game pushes for the verifier's output is accept only where the output accepts. -/
+theorem step_output_entry {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {first : Bool}
+    {ms : List (Party × Move)} {run R : Run} {e : Entry} {path : List Nat} {place : Nat} {res : Flock.V Unit}
+    (h : step send first ms run = .inr R) (hp : pickOf first ms = some (.verifier, .output path place res))
+    (hl : R.log = run.log.push e) (hb : e.bytes = ACCEPT) : res = .ok () := by
+  unfold step at h
+  rw [hp] at h
+  simp only at h
+  split at h
+  · cases h
+  · cases h
+    have he := congrArg Array.back? hl
+    simp only [Array.back?_push, Option.some.injEq] at he
+    rw [← he] at hb
+    rcases res with why | ⟨⟩
+    · simp [Except.isOk, Except.toBool, ACCEPT, REJECT] at hb
+    · rfl
+
+/-- What remote's runs keep: the bit is 0, the list's bit accept means the policy's is, and the policy's bit accept
+means `RemoteHeld`. -/
+def Kept (pp : ByteArray) (run : Run) : Prop :=
+  run.bit = false ∧ ((∃ e ∈ run.log, OwnAt [1] e) → ∃ e ∈ run.log, OwnAt [1, 0] e) ∧
+    ((∃ e ∈ run.log, OwnAt [1, 0] e) → RemoteHeld pp { log := run.log })
+
+theorem remoteHolds : RemoteHolds := by
+  intro pp x device fuel
+  refine (soundFor_iff remote pp x device fuel _ 0).mpr fun P => le_of_eq ?_
+  refine prob_gameOf_eq_zero remote.parties (fun p given => build remote pp p x given) device P (Kept pp.1) _
+    (fun run hi h => by rw [hi.1] at h; cases h.1) ?_ ?_ fuel {} ⟨rfl, fun ⟨_, he, _⟩ => by simp at he, fun ⟨_, he, _⟩ => by simp at he⟩
+  · intro st turn r R hi h
+    have hb := ListSim.step_inr_bit h
+    rcases ListSim.step_inr_log h with ⟨hl, -⟩ | ⟨q, mv, e, hp, hl, -, -, hs, hpu⟩
+    · refine ⟨hb.trans hi.1, ?_, ?_⟩ <;> rw [hl]
+      · exact hi.2.1
+      · exact hi.2.2
+    have hmv : ∀ q' mv', pickOf turn.first (remote.parties.map fun p =>
+        (p, moveAt (fun p given => build remote pp p x given) device st turn (r p) p)) = some (q', mv') →
+        q' = .verifier → build remote pp .verifier () () (holdsAt device st .verifier)
+          (deviceAt device st .verifier (r .verifier)) = mv' := by
+      intro q' mv' hp' hq'
+      obtain ⟨q'', -, hq⟩ := List.mem_map.mp (ListSim.pickOf_mem hp')
+      simp only [Prod.mk.injEq] at hq
+      obtain ⟨rfl, hq⟩ := hq
+      subst hq'
+      exact hq
+    have hV1 : OwnAt [1] e → ∃ e' ∈ st.run.log, OwnAt [1, 0] e' := by
+      intro ho
+      have hq : q = .verifier := hs ▸ ho.2.1
+      subst hq
+      rcases hpu with ⟨rs, bytes, s', pg, kp, rfl⟩ | ⟨-, res, rfl⟩
+      · exact (remote_no_send_list (ho.1 ▸ hmv _ _ hp rfl)).elim
+      · have hres := step_output_entry h hp hl ho.2.2.2
+        subst hres
+        obtain ⟨e', he', ho'⟩ := remote_policy_bit (ho.1 ▸ hmv _ _ hp rfl)
+        exact ownAt_of_held device he' ho'
+    have hV2 : OwnAt [1, 0] e → RemoteHeld pp.1 { log := st.run.log } := by
+      intro ho
+      have hq : q = .verifier := hs ▸ ho.2.1
+      subst hq
+      rcases hpu with ⟨rs, bytes, s', pg, kp, rfl⟩ | ⟨-, res, rfl⟩
+      · exact (remote_no_send_policy (ho.1 ▸ hmv _ _ hp rfl)).elim
+      · have hres := step_output_entry h hp hl ho.2.2.2
+        subst hres
+        obtain ⟨c, e', hc, he', bs, hv⟩ := remote_policy_accept (ho.1 ▸ hmv _ _ hp rfl)
+        exact remoteHeld_of_held device hc he' hv
+    refine ⟨hb.trans hi.1, ?_, ?_⟩
+    · rw [hl]
+      intro ⟨e'', he'', ho''⟩
+      rcases Array.mem_push.mp he'' with he'' | rfl
+      · obtain ⟨e₁, he₁, ho₁⟩ := hi.2.1 ⟨e'', he'', ho''⟩
+        exact ⟨e₁, Array.mem_push_of_mem _ he₁, ho₁⟩
+      · obtain ⟨e₁, he₁, ho₁⟩ := hV1 ho''
+        exact ⟨e₁, Array.mem_push_of_mem _ he₁, ho₁⟩
+    · rw [hl]
+      intro ⟨e'', he'', ho''⟩
+      rcases Array.mem_push.mp he'' with he'' | rfl
+      · exact remoteHeld_push _ (hi.2.2 ⟨e'', he'', ho''⟩)
+      · exact remoteHeld_push _ (hV2 ho'')
+  · intro st turn r R hi h ⟨hbit, hG⟩
+    rcases ListSim.step_inl_log h with hb | ⟨place, result, hp, hbit', hlog⟩
+    · rw [hb, hi.1] at hbit
+      cases hbit
+    apply hG
+    have hok : result = .ok () := by
+      rw [hbit] at hbit'
+      rcases result with _ | ⟨⟩
+      · simp [Except.isOk, Except.toBool] at hbit'
+      · rfl
+    subst hok
+    obtain ⟨q, -, hq⟩ := List.mem_map.mp (ListSim.pickOf_mem hp)
+    simp only [Prod.mk.injEq] at hq
+    obtain ⟨rfl, hq⟩ := hq
+    obtain ⟨e, he, ho⟩ := remote_accept hq
+    have := hi.2.2 (hi.2.1 (ownAt_of_held device he ho))
+    show RemoteHeld pp.1 { log := R.log }
+    rw [hlog]
+    exact remoteHeld_push _ this
+
+end Game
 
 end Properties.Spec.Policy
