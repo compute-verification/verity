@@ -61,6 +61,9 @@ RATE = "stratified-rate:1/1"
 #: the network attester's monitoring period: `period_case`'s smallest accepted one
 PERIOD_CASE = ("rows-honest", 0)
 ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
+#: what on site's statement adds to PoUB-P2's span in simulated time, as a divisor of it: the statement states a bound
+#: on the span, and on a real clock a window's boundary leaves some time after the window's length
+SPAN_ALLOWANCE = 10
 #: every role's address in a run by `verity run`, which binds a port for each
 LOOPBACK = "127.0.0.1:0"
 clock = time.monotonic
@@ -211,6 +214,8 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     communication = PC.reference(period)
     _need(communication["verdict"] == PC.ACCEPT, communication)
     (space, bandwidth, wiped), memory, store, _, _ = ML.entries()
+    span = memory[ML.p2_parties.ID]["public"]
+    span["span_ns"] += span["span_ns"] // SPAN_ALLOWANCE
     said = loop.stated({"outputs": {PC.ID: loop.outputs(communication), **outputs, **memory},
                         "values": {**values, "store": store}},
                        loop.frame([b"", policy_given, b"", b"", b"", sampled_given, b""]))
