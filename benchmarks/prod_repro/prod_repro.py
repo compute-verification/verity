@@ -764,18 +764,26 @@ def tokens(dirs: list[Path], ours: str, load: str, rep: int, replay_dir: Path, s
             "engine_ready_s": rec["engine_ready_s"]}
 
 
-def twice(arm_dir: Path, load: str, reps: tuple[int, int] = (1, 2)) -> dict:
+def twice(arm_dir: Path, load: str, reps: tuple[int, int] = (1, 2), long_from: int = 2048) -> dict:
     """The same requests served in two reps of ``load`` by one arm: the served ids of each prompt the two reps share,
-    matched by its prompt ids, and how many requests and tokens differ (`replay.token_diff`). A rep's window is the
-    replay's (`replay.window`), read from the ids the arm's server kept."""
+    matched by its prompt ids, and how many requests and tokens differ (`replay.token_diff`), over all of them and apart
+    for prompts of at most and of more than ``long_from`` tokens (a sparse-attention indexer's top-k, past which it
+    selects). A rep's window is the replay's (`replay.window`), read from the ids the arm's server kept."""
     a, b = ({tuple(r["prompt_ids"]): r["served"] for r in R.window(arm_dir, load, rep)["requests"]} for rep in reps)
     shared = sorted(a.keys() & b.keys())
     first = {str(i): a[p] for i, p in enumerate(shared)}
     diff = R.token_diff(first, {str(i): b[p] for i, p in enumerate(shared)})
-    return {"arm": arm_dir.name, "load": load, "reps": list(reps), "requests": [len(a), len(b)], "shared_prompts": len(shared),
-            "tokens": sum(map(len, first.values())), "requests_differing": len(diff),
-            "tokens_differing": sum(d["positions"] for d in diff),
-            "differing": [{k: d[k] for k in ("tokens", "tokens_replayed", "first_position", "positions")} for d in diff]}
+
+    def counts(ids: set[str]) -> dict:
+        d = [x for x in diff if x["request"] in ids]
+        return {"shared_prompts": len(ids), "tokens": sum(len(first[i]) for i in ids), "requests_differing": len(d),
+                "tokens_differing": sum(x["positions"] for x in d)}
+
+    long = {str(i) for i, p in enumerate(shared) if len(p) > long_from}
+    return {"arm": arm_dir.name, "load": load, "reps": list(reps), "requests": [len(a), len(b)], **counts(set(first)),
+            f"prompt_at_most_{long_from}": counts(set(first) - long), f"prompt_over_{long_from}": counts(long),
+            "differing": [{"prompt_tokens": len(shared[int(d["request"])]),
+                           **{k: d[k] for k in ("tokens", "tokens_replayed", "first_position", "positions")}} for d in diff]}
 
 
 # ----------------------------------------------------------------------------------------------------------- the cost

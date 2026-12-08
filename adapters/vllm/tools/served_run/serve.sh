@@ -47,7 +47,7 @@ rc=$?
 log "prod_repro exit $rc: $(tail -n 1 "$OUT/prod_repro.log" | cut -c1-300)"
 if [ "$REPS" -ge 2 ]; then
   "$VENV/bin/python" benchmarks/prod_repro/prod_repro.py twice "$OUT/prod-routes" --load "$PASS" > "$OUT/served_twice.json" 2> "$OUT/served_twice.err"
-  log "served twice: exit $? $(python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); print({k: r[k] for k in ("shared_prompts", "tokens", "requests_differing", "tokens_differing")})' "$OUT/served_twice.json" 2>/dev/null || tail -n 1 "$OUT/served_twice.err")"
+  log "served twice: exit $? $(python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); print({k: r[k] for k in ("shared_prompts", "tokens", "requests_differing", "tokens_differing", "prompt_at_most_2048", "prompt_over_2048")})' "$OUT/served_twice.json" 2>/dev/null || tail -n 1 "$OUT/served_twice.err")"
 fi
 "$VENV/bin/python" benchmarks/route_capture/routes.py summary "$OUT/prod-routes/routes" > "$OUT/routes_summary.json" 2> "$OUT/routes_summary.err" \
   || log "routes: no summary ($(tail -n 1 "$OUT/routes_summary.err" | cut -c1-200))"
