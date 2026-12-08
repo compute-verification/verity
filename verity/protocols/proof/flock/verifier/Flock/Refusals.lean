@@ -83,10 +83,10 @@ private def at_ (scope : V Unit := pure ()) (stmtTags : Tags := Tags.circuit) (m
 #guard errorOf (at_ (coins := some .fresh)) == ProvedScope.FRESH_COINS
 #guard errorOf (at_ (coins := some .seed)) == ProvedScope.SEED_COINS
 
-end Refusals
-
-end Flock
 -- `verify --zk` refuses a statement with plain SHA-512 leaves, which the plain verifier takes
 #guard (ProvedScope.plainLeavesWhy Tags.circuitPlainLeaves true).isSome
 #guard (ProvedScope.plainLeavesWhy Tags.circuitPlainLeaves false).isNone && (ProvedScope.plainLeavesWhy Tags.circuit true).isNone
 
+end Refusals
+
+end Flock
