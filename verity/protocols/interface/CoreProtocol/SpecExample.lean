@@ -799,6 +799,10 @@ def longAsked (check : Bool) (n : Nat) : List String :=
 #guard longAsked true 4 == longAsked false 4
 #guard (longAsked true 4).getLast? == some
   "{\"bytes\":\"04\",\"kept\":false,\"move\":\"send\",\"place\":4,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/long\",\"to\":{\"verifier\":0}}"
+-- a `hold` that carries `next` answers with the move a `next` after it would
+#guard asked ["{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"verifier\"}",
+    "{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"0102\",\"time\":3},\"next\":{\"now\":3}}"]
+  == ["{\"open\":true}", "{\"held\":1,\"next\":{\"bytes\":2,\"move\":\"flip\"},\"share\":[]}"]
 #guard Hosted.fileOf (Flock.JsonParse.parse "{\"ask\":\"hold\",\"file\":\"/tmp/f\"}") == some "/tmp/f"
 #guard (Hosted.fileOf (Flock.JsonParse.parse "{\"ask\":\"hold\"}")).isNone
 #guard asked ["{\"ask\":\"next\",\"now\":0}", "{\"ask\":\"open\",\"spec\":\"example/none\"}"]
