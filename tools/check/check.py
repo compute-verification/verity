@@ -491,11 +491,12 @@ def train_gb(priority: bool, pool: str | None, parts: list[str] | None, combinin
 #: memory.peak) plus 15%, up to the next 10 GiB, or where a row says so the memory its suites' workers need or the slice it
 #: must fit. Every other row is at most 230, so that three shards fit a 755 GB machine's check slice and its third slot opens,
 #: except `lean-suites:verity-flock:3/6`, measured at twice its 140 GiB peak plus 15% once verity-vllm's third sits on that
-#: shard, and the Lean floors (`tools/verity/lean/reserve.json`): the agreement at its peak plus 15%, and security/Proofs.
-#: ci.toml's plans place the parts; slot.py books the larger of this and the slot line's book= (`booked`), and no grant
-#: passes the booking (`slot_mem_gb`)
+#: shard, the agreement beside it, and security/Proofs' floor (`tools/verity/lean/reserve.json`). ci.toml's plans place the
+#: parts; slot.py books the larger of this and the slot line's book= (`booked`), and no grant passes the booking (`slot_mem_gb`)
 SHARD_ASKS_GIB: tuple[tuple[tuple[str, ...], int], ...] = (
-    (("lean-agreement",), 470),                                  # the agreement beside lean-build, Flock suite: 406 + 15%
+    # the agreement sizes its verifier processes to the memory it is given (`session_jobs`), so it books the 330 of the Flock
+    # suites beside it: a booking of its own peak kept its shard from starting beside any other
+    (("lean-agreement",), 330),
     # security/Proofs replayed beside pytest, suites: 282 + 15%, over the replay's floor (`reserve.json`'s REPLAY_ARKLIB_GIB)
     (("lean-audit:security/Proofs",), 330),
     # circuit-check, off the merge gate, runs in what `cc_mem_gb` leaves beside the rest and is granted the slot once alone
