@@ -31,6 +31,15 @@ theorem avg_flip_le {n₁ n₂ : Nat} (h : n₁ = n₂) (f g : ByteArray → ℝ
   subst h
   exact Game.avg_mono fun c => hfg c.bytes
 
+theorem sizesAvg_congr (sz₁ sz₂ : Party → Option Nat) :
+    ∀ (ps : List Party), (∀ p ∈ ps, sz₁ p = sz₂ p) → ∀ r F, sizesAvg sz₁ ps r F = sizesAvg sz₂ ps r F
+  | [], _, _, _ => rfl
+  | p :: ps, h, r, F => by
+    simp only [sizesAvg, h p (by simp)]
+    split
+    · exact congrArg Game.avg (funext fun c => sizesAvg_congr sz₁ sz₂ ps (fun q hq => h q (by simp [hq])) _ F)
+    · exact sizesAvg_congr sz₁ sz₂ ps (fun q hq => h q (by simp [hq])) _ F
+
 variable {W₁ W₂ : Type} (l : List Party) (alg₁ : (p : Party) → p.Reads W₁ → Algorithm)
   (alg₂ : (p : Party) → p.Reads W₂ → Algorithm) (device : Party → Nat → Device) (P₁ P₂ : Prover)
   (Ev₁ Ev₂ : Run → Prop) (J : State → State → Prop)
@@ -41,7 +50,7 @@ second's does, and goes on only where the second's goes on to related states, th
 probability at most the second has it. -/
 theorem prob_couple
     (hret : ∀ σ₁ σ₂, J σ₁ σ₂ → ¬ Ev₁ σ₁.run)
-    (hflip : ∀ σ₁ σ₂, J σ₁ σ₂ → ∀ p, flipSize (moveAt alg₁ device σ₁ (P₁.turn device σ₁) (fun _ => none) p) =
+    (hflip : ∀ σ₁ σ₂, J σ₁ σ₂ → ∀ p ∈ l, flipSize (moveAt alg₁ device σ₁ (P₁.turn device σ₁) (fun _ => none) p) =
       flipSize (moveAt alg₂ device σ₂ (P₂.turn device σ₂) (fun _ => none) p))
     (hcoin : ∀ σ₁ σ₂, J σ₁ σ₂ → (P₁.turn device σ₁).flip = (P₂.turn device σ₂).flip)
     (hend : ∀ σ₁ σ₂, J σ₁ σ₂ → ∀ r R₁, stepOf l alg₁ device P₁ σ₁ r = .inl R₁ → Ev₁ R₁ →
@@ -54,10 +63,8 @@ theorem prob_couple
   | 0, σ₁, σ₂, hJ => by simp [gameOf, playOf, Game.prob, hret σ₁ σ₂ hJ]
   | fuel + 1, σ₁, σ₂, hJ => by
     rw [prob_step, prob_step, flipsAvg_sizes, flipsAvg_sizes]
-    have hsz : (fun p => flipSize (moveAt alg₁ device σ₁ (P₁.turn device σ₁) (fun _ => none) p)) =
-        fun p => flipSize (moveAt alg₂ device σ₂ (P₂.turn device σ₂) (fun _ => none) p) :=
-      funext (hflip σ₁ σ₂ hJ)
-    rw [hsz]
+    rw [sizesAvg_congr _ (fun p => flipSize (moveAt alg₂ device σ₂ (P₂.turn device σ₂) (fun _ => none) p)) _
+      (fun p hp => hflip σ₁ σ₂ hJ p (List.mem_of_mem_filter hp |> List.mem_eraseDups.mp))]
     refine sizesAvg_mono _ _ _ _ _ fun r => ?_
     have hl := hend σ₁ σ₂ hJ r
     have hr := hgo σ₁ σ₂ hJ r
@@ -568,5 +575,210 @@ theorem step_two (f : Bool) (a b pm : Move) (hab : VRel a b) :
           exact out_last send runT runL hc hbit hok hT hL
 
 end Step
+
+section Logs
+
+theorem log_push_ind {C : Log → Prop} (empty : C #[]) (push : ∀ L a, C L → C (L.push a)) : ∀ L, C L := by
+  intro L
+  rcases L with ⟨l⟩
+  induction l using List.reverseRecOn with
+  | nil => exact empty
+  | append_singleton l a ih => simpa using push l.toArray a ih
+
+theorem message_map (L : Log) (f : Entry → Entry) (hf : ∀ e, (f e).run = e.run ∧ (f e).place = e.place) (p : Nat) :
+    Log.message (L.map f) p = (L.message p).map f := by
+  simp only [Log.message_eq, Array.find?_map]
+  rw [show Log.At p ∘ f = Log.At p from funext fun e => by simp [Log.At, (hf e).1, (hf e).2]]
+
+theorem without_map (f : Entry → Entry) (hf : ∀ e, (f e).run = e.run ∧ (f e).place = e.place) (p : Nat) :
+    ∀ L : Log, Log.without (L.map f) p = (L.without p).map f := by
+  intro L
+  induction L using log_push_ind with
+  | empty => simp [Log.without_eq]
+  | push L a ih =>
+    have hat : Log.At p (f a) = Log.At p a := by simp [Log.At, (hf a).1, (hf a).2]
+    rw [Array.map_push]
+    cases hm : L.message p with
+    | some e =>
+      have hs : (L.message p).isSome := by simp [hm]
+      have hs' : (Log.message (L.map f) p).isSome := by simp [message_map L f hf, hm]
+      rw [Log.without_push_of _ hs, Log.without_push_of _ hs', ih, Array.map_push]
+    | none =>
+      have hm' : Log.message (L.map f) p = none := by simp [message_map L f hf, hm]
+      cases ha : Log.At p a with
+      | true =>
+        rw [Log.without_push_none _ hm ha, Log.without_push_none _ hm' (hat.trans ha)]
+      | false =>
+        rw [Log.without_push_ne _ ha, Log.without_push_ne _ (hat.trans ha), ih, Array.map_push]
+
+theorem message_append_of {A : Log} {p : Nat} (B : Log) (h : (A.message p).isSome) :
+    Log.message (A ++ B) p = A.message p := by
+  simp only [Log.message_eq, Array.find?_append] at *
+  cases hf : A.find? (Log.At p) <;> simp_all
+
+theorem without_append_of {A : Log} {p : Nat} (h : (A.message p).isSome) :
+    ∀ B : Log, Log.without (A ++ B) p = A.without p ++ B := by
+  intro B
+  induction B using log_push_ind with
+  | empty => simp
+  | push B b ih =>
+    rw [← Array.push_append, ← Array.push_append, Log.without_push_of _ (by rw [message_append_of B h]; exact h), ih]
+
+theorem of_append (A B : Log) (q : Party) : Log.of (A ++ B) q = A.of q ++ B.of q := by
+  simp [Log.of, Array.filter_append]
+
+theorem inside_append (A B : Log) (k : Nat) : Log.inside (A ++ B) k = A.inside k ++ B.inside k := by
+  simp [Log.inside, Array.filterMap_append]
+
+theorem stamp_swE (device : Party → Nat → Device) (arrival : Nat → Party → Nat) (p : Party) (e : Entry) :
+    stamp device arrival p (swE e) = swE (stamp device arrival p e) := rfl
+
+end Logs
+
+section Said
+
+variable {S : Spec} {id : String} {most : S.Params → Nat} {read : ByteArray → Flock.V S.Statement} {pp : S.Params}
+
+theorem said0_step (d : Device) (hpv : ∀ q ∈ statedParties S, q = .prover ∨ q = .verifier) {L : Log} {e : Entry}
+    (hm : L.message 0 = some e) (hs : e.sender = .prover) (hf : e.bytes.size ≤ most pp) :
+    (said0 S most pp).step .verifier d id (statedParties S) () L #[] =
+      .on (some e.bytes) (L.without 0) (#[].push (some ⟨e.bytes, e.time⟩)) := by
+  have hread : (said0 S most pp).read (statedParties S) = true := by
+    simp only [Message.read, Bool.and_eq_true, List.all_eq_true]
+    refine ⟨fun q hq => ?_, by simp⟩
+    rcases hpv q hq with rfl | rfl <;> simp [Message.holds]
+  unfold Message.step
+  simp only [Array.size_empty, hm, hs, bne_self_eq_false, Bool.false_eq_true,
+    ite_false, Message.fits, hread, ite_true]
+  simp [hf]
+
+/-- **The stated verifier's move once it holds the statement**: the walk of the run of `S` on it, at place 1. -/
+theorem stated_verifier (d : Device) (hlen : (statedParties S).length ≤ 2)
+    (hpv : ∀ q ∈ statedParties S, q = .prover ∨ q = .verifier) {L : Log} {e : Entry} {x : S.Statement}
+    (hm : L.message 0 = some e) (hs : e.sender = .prover) (hf : e.bytes.size ≤ most pp) (hr : read e.bytes = .ok x) :
+    build (S.stated id most read) pp .verifier () () L d =
+      runAt S id pp d x 1 (L.without 0) (#[].push (some ⟨e.bytes, e.time⟩)) :=
+  stated_two_ok hlen (said0_step d hpv hm hs hf) hr
+
+end Said
+
+section Prover
+
+variable (device : Party → Nat → Device) (P : Prover) (st₀ : State) (t₀ : Nat)
+
+/-- The messages and waits of the stated spec's run when its statement is fixed. -/
+abbrev count₀ : Nat := st₀.run.log.size + st₀.run.waits
+
+/-- The list prover's move at its step `j` before the statement is fixed: the stated run's message at that step, with
+its path swapped, to no one where it is the statement (at time `t₀`), and else a message to no one. -/
+def preMove (j : Nat) : Move :=
+  match st₀.run.log.toList.find? (·.time == j) with
+  | some e => .send (sw e.run) e.place (if e.time = t₀ then [] else e.receivers) e.bytes "" none false
+  | none => .send [] 0 [] .empty "" none false
+
+def preTurn (j : Nat) : Turn where
+  move := preMove st₀ t₀ j
+  first := true
+  flip := 0
+  arrival := st₀.arrival j
+  observed := fun _ => .empty
+  program := fun _ _ bytes => pure bytes
+
+/-- What the stated prover has of its run where the list prover has `s`. -/
+def trS (s : Seen) : Seen :=
+  if s.messages + s.waits = count₀ st₀ then seenAt device st₀
+  else
+    { held := (seenAt device st₀).held ++ (s.held.extract (count₀ st₀) s.held.size).map swE
+      messages := s.messages - count₀ st₀ + st₀.run.log.size
+      waits := s.waits + st₀.run.waits
+      kept := fun id => (s.kept id).or ((seenAt device st₀).kept id)
+      coins := s.coins }
+
+/-- What the stated prover has had of its run where the list prover has had `l`. -/
+def trList (l : List Seen) : List Seen :=
+  (l.filter fun s => count₀ st₀ ≤ s.messages + s.waits).map (trS device st₀) ++ st₀.seen
+
+/-- The list prover's turn for the stated prover's: its move with its path swapped, first where it is `least`. -/
+def mainTurn (t : Turn) : Turn := { t with move := swM t.move, first := t.first || least t.move }
+
+/-- **The list prover** for the stated prover `P` from the stated run's state `st₀`: it replays `st₀`'s run, and then
+plays `P` on what `P` would have of the stated run. -/
+def listProver : Prover := fun l =>
+  let s := l.headD ⟨#[], 0, 0, fun _ => none, .empty⟩
+  if s.messages + s.waits < count₀ st₀ then preTurn st₀ t₀ (s.messages + s.waits)
+  else mainTurn (P (trList device st₀ l))
+
+end Prover
+
+section Rel
+
+variable (device : Party → Nat → Device) (st₀ : State) (preL : Log) (e₀ : Entry)
+
+/-- **The stated run's state `σT` beside the list's `σL`**, the stated run having been at `st₀` where the list's had
+replayed it as `preL`: since then both pushed the same entries, the list's with their paths swapped, and stored the
+same, and the stated prover has what the list prover's turn reads of the run (`trList`). -/
+structure Rel (σT σL : State) : Prop where
+  log : ∃ sfx : Log, σT.run.log = st₀.run.log ++ sfx ∧ σL.run.log = preL ++ sfx.map swE ∧
+    ∀ e ∈ sfx, e.run = [] → e.sender = .prover
+  waits : σT.run.waits = σL.run.waits + st₀.run.waits
+  kept : σT.run.kept = σL.run.kept ++ st₀.run.kept
+  arr : σT.arrival = σL.arrival
+  bitT : σT.run.bit = false
+  bitL : σL.run.bit = false
+  seen : trList device st₀ (seenAt device σL :: σL.seen) = seenAt device σT :: σT.seen
+  ge : count₀ st₀ ≤ σL.run.log.size + σL.run.waits
+
+/-- What the stated run at `st₀` and the list's replay `preL` of it share: every message is the prover's, the
+verifier holds `e₀` as its first message, and the replay holds what the stated run does, its paths swapped, but for
+`e₀`. -/
+structure Start : Prop where
+  senders : ∀ e ∈ st₀.run.log, e.sender = .prover
+  psenders : ∀ e ∈ preL, e.sender = .prover
+  kept : ∀ k ∈ st₀.run.kept, k.1 = .prover
+  size : preL.size = count₀ st₀
+  ofv : Log.of preL .verifier = ((st₀.run.log.of .verifier).without 0).map swE
+  inside : preL.inside 0 = st₀.run.log.inside 1
+  msg : (st₀.run.log.of .verifier).message 0 = some e₀
+
+variable {device st₀ preL e₀}
+
+theorem stamp_run (arrival : Nat → Party → Nat) (p : Party) :
+    ∀ e, (stamp device arrival p e).run = e.run ∧ (stamp device arrival p e).place = e.place := fun _ => ⟨rfl, rfl⟩
+
+theorem Rel.count {σT σL : State} (hst : Start st₀ preL e₀) (h : Rel device st₀ preL σT σL) :
+    σT.run.log.size + σT.run.waits = σL.run.log.size + σL.run.waits := by
+  obtain ⟨sfx, h1, h2, -⟩ := h.log
+  rw [h1, h2, h.waits]
+  simp only [Array.size_append, Array.size_map, hst.size, count₀]
+  omega
+
+theorem Rel.msgV {σT σL : State} (hst : Start st₀ preL e₀) (h : Rel device st₀ preL σT σL) :
+    (holdsAt device σT .verifier).message 0 = some (stamp device σT.arrival .verifier e₀) := by
+  obtain ⟨sfx, h1, -, -⟩ := h.log
+  rw [holdsAt_eq, h1, of_append, Array.map_append, message_append_of _ (by rw [message_map _ _ (stamp_run _ _), hst.msg]; rfl),
+    message_map _ _ (stamp_run _ _), hst.msg]
+  rfl
+
+theorem Rel.holdsV {σT σL : State} (hst : Start st₀ preL e₀) (h : Rel device st₀ preL σT σL) :
+    holdsAt device σL .verifier = ((holdsAt device σT .verifier).without 0).map swE := by
+  obtain ⟨sfx, h1, h2, -⟩ := h.log
+  rw [holdsAt_eq, holdsAt_eq, h1, h2, of_append, of_append, hst.ofv, of_sw, Array.map_append, Array.map_append,
+    without_append_of (by rw [message_map _ _ (stamp_run _ _), hst.msg]; rfl), without_map _ (stamp_run _ _),
+    Array.map_append, h.arr, Array.map_map, Array.map_map, Array.map_map, Array.map_map]
+  rfl
+
+theorem Rel.deviceV {σT σL : State} (hst : Start st₀ preL e₀) (h : Rel device st₀ preL σT σL)
+    (r : Nat → Option ByteArray) : deviceAt device σT .verifier r = deviceAt device σL .verifier r := by
+  unfold deviceAt
+  simp only [h.count hst, h.kept, List.find?_append]
+  congr 3
+  funext id
+  rw [show st₀.run.kept.find? (fun k => k.1 == Party.verifier && k.2.1 == id) = none from by
+    rw [List.find?_eq_none]
+    intro k hk
+    simp [hst.kept k hk]]
+  simp
+
+end Rel
 
 end Core.Spec
