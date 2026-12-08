@@ -5,4 +5,6 @@
 # give reads that it matched the pins its machine was handed, any other file's a rehearsal, either with no bound. A
 # second lane's configuration puts its line in this same file, and no change touches another configuration's line.
 "benchmarks/runs/onsite_full.toml" = "1b5ce0fd961759db6520418f3427f39e89e5f5594ccc0b92c3f6ce53f1ab14edcd891ace4fca6910133fcf91fec84263c5bc9810454bb685e7a8ca7f983ee7e9"
+"benchmarks/runs/onsite_list.toml" = "f2389201336a5ffdb501c1777a0772071112ddb9ba9e52826ab6c8e85fdc0ae9864b3a986f37f67f778d13ba684bbb611756b0d733134d4c6b6af97d88d60cf1"
 "benchmarks/runs/remote.toml" = "0c22b2d2055d561d73e391bcb497bf40981415553e03213c4517b30610be9cae173779940c7a67f6d6e4e874768ccbf1b96db87bb3dab2a43404acc2430fe6b3"
+"benchmarks/runs/remote_list.toml" = "9bce6c4ee908ef1e3e094013b20a89f34c327a39cf51c78331fe60933144bffa2377ab23f557ddfaa54132ba314d0e0c8647d08bcefd9ace3e0dcfd1d2fc73d8"

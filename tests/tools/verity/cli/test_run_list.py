@@ -1,0 +1,194 @@
+"""`verity config` and `verity run` on a list's configuration (`verity/config/v1`, `verity.build.check_list`): the
+committed files check and hash, their parties read from the list's spec through a stand-in for `product spec`
+(`list_host.py`), each refusal by name, `config new` of a list, the dry run's plan, the bindings' refusals, and a run
+refused before any party starts. No Lean is built and no party runs."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+from verity import build as K
+from verity.channel import Refused
+from verity_cli import run as R
+
+ROOT = Path(__file__).resolve().parents[4]
+REMOTE = ROOT / "benchmarks" / "runs" / "remote_list.toml"
+ONSITE = ROOT / "benchmarks" / "runs" / "onsite_list.toml"
+REG = R.registry((Path(__file__).parent, "step0"))
+
+
+@pytest.fixture(autouse=True)
+def stand_in_host(monkeypatch):
+    monkeypatch.setattr(R, "list_host", lambda: (sys.executable, str(Path(__file__).parent / "list_host.py")))
+
+
+def remote() -> dict:
+    return K.parse(REMOTE.read_text())
+
+
+def refused(cfg) -> str:
+    with pytest.raises(Refused) as e:
+        K.check_list(cfg, R.list_parties)
+    return e.value.name
+
+
+def test_the_lists_parties_are_their_specs():
+    assert R.list_parties("verity/remote/v1") == {"verifier": "auditor", "prover": "developer"}
+    assert R.list_parties("verity/onsite/v1") == {"verifier": "auditor", "prover": "developer", "network": "auditor",
+                                                  "memory": "auditor"}
+
+
+@pytest.mark.parametrize("path", [REMOTE, ONSITE])
+def test_a_lists_configuration_checks_and_hashes_without_its_addresses(path, capsys, tmp_path):
+    assert R.config_main(["check", str(path)], REG) == 0
+    digest = K.digest(R.load(path, REG))
+    assert capsys.readouterr().out == f"ok {digest}\n"
+    assert R.config_main(["hash", str(path)], REG) == 0
+    assert capsys.readouterr().out == f"{digest}\n"
+    moved = K.parse(path.read_text())
+    moved["party"][0]["address"] = "10.0.0.9:9000"
+    (f := tmp_path / "moved.toml").write_text(K.render(moved))
+    assert K.digest(R.load(f, REG)) == digest
+
+
+REFUSALS = {
+    "unknown-key": lambda c: c.update(channel=[]),
+    "missing-key": lambda c: c.pop("party"),
+    "unknown-version": lambda c: c.update(format="verity/config/v9"),
+    "unknown-format": lambda c: c.update(format="other/v1"),
+    "no-protocol": lambda c: c.update(protocols=[]),
+    "unknown-protocol": lambda c: c["protocols"].append("h1"),
+    "composite": lambda c: c["protocols"].remove("pearl-plus"),
+    "unknown-party": lambda c: c["party"].append({"name": "challenger", "machine": "local", "principal": "auditor"}),
+    "missing-party": lambda c: c["party"].pop(),
+    "repeated-party": lambda c: c["party"].append(dict(c["party"][0])),
+    "principal": lambda c: c["party"][0].update(principal="developer"),
+    "address": lambda c: c["party"][0].update(address="nowhere"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(REFUSALS))
+def test_a_lists_configuration_is_refused_by_name(name):
+    cfg = remote()
+    REFUSALS[name](cfg)
+    assert refused(cfg) == name
+
+
+def test_each_check_refuses_the_others_format():
+    with pytest.raises(Refused) as e:
+        K.check(remote(), REG.components, REG.workloads)
+    assert e.value.name == "unknown-version"
+    v0 = K.new("toy", ["sampled-proofs", "pearl-plus", "inference-only"], REG.components, REG.workloads, "a" * 40)
+    with pytest.raises(Refused) as e:
+        K.check_list(v0, R.list_parties)
+    assert e.value.name == "unknown-version"
+
+
+def test_config_new_writes_a_lists_configuration(tmp_path):
+    out = tmp_path / "new.toml"
+    assert R.config_main(["new", "--protocols", "sampled-proofs,pearl-plus,inference-only", "--on", "box", "--out",
+                          str(out)], REG) == 0
+    cfg = R.load(out, REG)
+    assert cfg == {"format": K.LIST_FORMAT, "protocols": ["sampled-proofs", "pearl-plus", "inference-only"],
+                   "party": [{"name": "verifier", "machine": "box", "principal": "auditor"},
+                             {"name": "prover", "machine": "box", "principal": "developer"}]}
+
+
+def lines(out: str, what: str) -> list[dict]:
+    return [json.loads(x[len(what) + 1:]) for x in out.splitlines() if x.startswith(what + " ")]
+
+
+def bindings(tmp_path: Path, text: str) -> Path:
+    (f := tmp_path / "bindings.toml").write_text(text)
+    return f
+
+
+FULL = """params = "params.json"
+path = ["lists"]
+
+[party.verifier]
+device = "run:capabilities"
+data = "device.json"
+
+[party.prover]
+device = "run:capabilities"
+data = "device.json"
+
+[party.prover.subparties.prover-work]
+address = "127.0.0.1:7403"
+runs = [[1, 1]]
+"""
+
+
+def test_the_dry_run_plans_each_party_and_names_what_is_unbound(capsys):
+    assert R.run_main([str(REMOTE), "--dry-run"], REG) == 0
+    out = capsys.readouterr().out
+    assert lines(out, "PLAN") == [
+        {"party": "verifier", "machine": "auditor-remote", "address": "127.0.0.1:7401", "device": None, "subparties": {}},
+        {"party": "prover", "machine": "prover-node", "address": "127.0.0.1:7402", "device": None, "subparties": {}}]
+    assert lines(out, "DRY") == [{"configuration": K.digest(R.load(REMOTE, REG)), "parties": 2,
+                                  "unbound": ["params", "verifier.device", "prover.device"]}]
+
+
+def test_the_dry_run_with_the_bindings_plans_each_device_and_subparty(capsys, tmp_path):
+    f = bindings(tmp_path, FULL)
+    assert R.run_main([str(REMOTE), "--dry-run", "--on", "prover-node", "--bindings", str(f)], REG) == 2
+    out = capsys.readouterr().out
+    assert lines(out, "PLAN") == [{"party": "prover", "machine": "prover-node", "address": "127.0.0.1:7402",
+                                   "device": {"device": "run:capabilities", "data": str(tmp_path / "device.json")},
+                                   "subparties": {"prover-work": "127.0.0.1:7403"}}]
+    # a role elsewhere makes every role's key the bindings', and the bindings leave them unbound
+    assert lines(out, "DRY")[0]["unbound"] == ["verifier.key", "prover.key", "prover-work.key"]
+
+
+def test_the_dry_run_refuses_what_the_bindings_leave_unbound(capsys, tmp_path):
+    f = bindings(tmp_path, FULL.replace('params = "params.json"\n', ""))
+    assert R.run_main([str(REMOTE), "--dry-run", "--bindings", str(f)], REG) == 2
+    assert "refused unbound" in capsys.readouterr().err
+
+
+BAD_BINDINGS = {
+    "a party the configuration lacks": "[party.challenger]\ndevice = \"m:f\"\n",
+    "an unknown key": "[party.prover]\nhost = \"box\"\n",
+    "a device that is no module:attr": "[party.prover]\ndevice = \"capabilities\"\n",
+    "a subparty named as a party": "[party.prover.subparties.verifier]\naddress = \"127.0.0.1:1\"\nruns = [[1]]\n",
+    "a subparty with no address": "[party.prover.subparties.prover-work]\nruns = [[1, 1]]\n",
+    "a subparty whose runs are no places": "[party.prover.subparties.prover-work]\naddress = \"127.0.0.1:1\"\n"
+                                           "runs = [1]\n",
+}
+
+
+@pytest.mark.parametrize("why", sorted(BAD_BINDINGS))
+def test_bindings_are_refused_by_name(why, tmp_path):
+    with pytest.raises(Refused) as e:
+        R.list_bindings(bindings(tmp_path, BAD_BINDINGS[why]), R.load(REMOTE, REG))
+    assert e.value.name == "binding"
+
+
+def test_a_run_with_a_party_unbound_is_refused_before_any_party_starts(capsys, tmp_path):
+    f = bindings(tmp_path, FULL)
+    assert R.run_main([str(REMOTE), "--on", "prover-node", "--bindings", str(f), "--state", str(tmp_path / "s")],
+                      REG) == 2
+    assert "refused unbound: the bindings don't bind verifier.key, prover.key, prover-work.key" in capsys.readouterr().err
+    assert not (tmp_path / "s").exists()
+
+
+def test_a_list_is_one_run(capsys, tmp_path):
+    f = bindings(tmp_path, FULL)
+    assert R.run_main([str(REMOTE), "--here", "--periods", "2", "--bindings", str(f), "--state", str(tmp_path / "s")],
+                      REG) == 2
+    assert "refused periods" in capsys.readouterr().err
+
+
+def test_the_commands_run_key_signs_for_the_handshake(tmp_path):
+    R.run_keys(tmp_path, ["prover"])
+    key = R.party_key("prover", str(tmp_path / "parties" / "prover" / "key.json"))
+    public = R.RunKey(tmp_path / "public" / "prover" / "key.json")
+    assert public.public_key == key.public_key
+    assert R.verify_key(public.public_key, b"hello", key.sign(b"hello"))
+    with pytest.raises(Refused) as e:
+        public.sign(b"hello")
+    assert e.value.name == "key"

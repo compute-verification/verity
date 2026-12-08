@@ -7,7 +7,8 @@ names the code the process loads, each as `module:attr`:
 
 - `protocol`: a callable that gives the configuration's `ProtocolDef` (`protocol(config)`), or `protocols`:
   `{id: "module:attr"}`, each a `ProtocolDef`;
-- `keys`: a callable that gives a party's key (`keys(party)`), and `verify`, the peer-key check;
+- `keys`: a callable that gives a party's key (`keys(party)`, or `keys(party, key)` where the spec has `key`: data the
+  key is read from), and `verify`, the peer-key check;
 - `capabilities`: a callable that gives what a party's device gives it (`capabilities(party)`, or
   `capabilities(party, device)` where the spec has `device`: data the device starts from);
 - `path`: directories to put on `sys.path` first (a protocol defined in a test suite, say);
@@ -57,11 +58,12 @@ def main(argv: list[str] | None = None) -> int:
     config = _load(spec["config"]) if isinstance(spec["config"], str) else spec["config"]
     here = spec["parties_here"]
     keys = _load(spec["keys"]) if spec.get("keys") else None
+    key = (spec["key"],) if "key" in spec else ()
     seed = spec.get("seed")
     capabilities = _load(spec["capabilities"]) if spec.get("capabilities") else None
     device = (spec["device"],) if "device" in spec else ()
     result = run(config, here, spec["mode"], spec.get("state_dir"), protocols=protocols(spec, config),
-                 keys=None if keys is None else {p: keys(p) for p in here},
+                 keys=None if keys is None else {p: keys(p, *key) for p in here},
                  verify=_load(spec["verify"]) if spec.get("verify") else None,
                  seed=None if seed is None else bytes.fromhex(seed), clock_step_ns=spec.get("clock_step_ns", 0),
                  dial_to=spec.get("dial", {}), authenticate=spec.get("authenticate", True),

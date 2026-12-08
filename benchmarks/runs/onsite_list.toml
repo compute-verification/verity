@@ -1,0 +1,30 @@
+# Onsite's list on the loop (verity/onsite/v1): remote's subprotocols, the network attester, PoUS, PoUB and the memory
+# wipe, one spec whose parties are the verifier, the prover, the network attester and the memory attester.
+# `verity run THIS --here --bindings FILE`, the bindings giving each party's device and the run's parameters
+# (`benchmarks/lists/run.py onsite --apart` writes them).
+format = "verity/config/v1"
+protocols = ["sampled-proofs", "network-attester", "pearl-plus", "pous", "bandwidth", "inference-only", "wipe"]
+
+[[party]]
+name = "verifier"
+machine = "auditor-host"
+principal = "auditor"
+address = "127.0.0.1:7411"
+
+[[party]]
+name = "prover"
+machine = "prover-node"
+principal = "developer"
+address = "127.0.0.1:7412"
+
+[[party]]
+name = "network"
+machine = "gate-host"
+principal = "auditor"
+address = "127.0.0.1:7413"
+
+[[party]]
+name = "memory"
+machine = "auditor-host"
+principal = "auditor"
+address = "127.0.0.1:7414"
