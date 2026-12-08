@@ -47,14 +47,14 @@ def checkDescription (st : Stmt) (registered : Option (Array Registered.Port)) :
 /-- The statement of `tags` from its inputs; an `hm96-sha512/row/v1` statement needs no compression circuit and, for a sampled
 session, is the sampled proof blocks' statement over the registered population (`Flock.Draw`). -/
 def buildStmt (tags : Tags) (circuitB pubB compB : ByteArray) (coins : Coins) (tables : List (String × ByteArray))
-    (draw : Option Lean.Json := none) (partition : Option Lean.Json := none) (program : Option ByteArray := none)
+    (sample : Option Lean.Json := none) (partition : Option Lean.Json := none) (program : Option ByteArray := none)
     (registered : Option (Array Registered.Port) := none) (publicInputs : Option ByteArray := none)
     (identifier : Option String := none) : V Stmt :=
   if publicInputs.isSome && !tags.hiddenOutputs then
     throw s!"--public-inputs: a {tags.name} statement has no public input ports (only a statement with hidden outputs has them)"
   else if tags.hm96Rows then do
-    let st ← if tags.hiddenOutputs then Stmt.setupHidden tags circuitB pubB coins tables draw partition program publicInputs
-      else Stmt.setupH tags circuitB pubB coins tables draw partition program
+    let st ← if tags.hiddenOutputs then Stmt.setupHidden tags circuitB pubB coins tables sample partition program publicInputs
+      else Stmt.setupH tags circuitB pubB coins tables sample partition program
     if tags.plainLeaves then checkDescription st registered
     else checkRegistered st (← Registered.withPositions st.c st.pub program registered)
     checkIdentifier st identifier
@@ -69,61 +69,61 @@ verifier's own `K` and work table, which a work sample's sampling design is held
 verifier's own registered reads, which every table's statement is held to (`Registered.check`), and `identifier` its own
 identifier (`checkIdentifier`). -/
 def buildSession (tags : Tags) (circuitB pubB compB : ByteArray) (coins : Coins) (tables : List (String × ByteArray))
-    (count : Nat) (draw : Option Lean.Json := none) (partition : Option Lean.Json := none) (program : Option ByteArray := none)
+    (count : Nat) (sample : Option Lean.Json := none) (partition : Option Lean.Json := none) (program : Option ByteArray := none)
     (work : Option (Nat × Array (String × Nat × Nat)) := none) (stratified : Option Nat := none)
     (closure : Option (Std.HashMap Nat (Array Nat)) := none) (registered : Option (Array Registered.Port) := none)
     (publicInputs : Option ByteArray := none) (identifier : Option String := none) : V (SessionSpec × Array Stmt) :=
   if tags.hm96Rows then do
-    let (spec, sts) ← Stmt.setupTables tags circuitB pubB coins count tables draw partition program work stratified closure
+    let (spec, sts) ← Stmt.setupTables tags circuitB pubB coins count tables sample partition program work stratified closure
       publicInputs
     for st in sts do
       checkRegistered st (← Registered.withPositions st.c st.pub program registered)
       checkIdentifier st identifier
-    Registered.checkFull registered draw
+    Registered.checkFull registered sample
     return (spec, sts)
   else if count > 1 then throw s!"{tags.name}: one table per session"
   else do
-    let st ← buildStmt tags circuitB pubB compB coins tables draw partition program registered publicInputs identifier
+    let st ← buildStmt tags circuitB pubB compB coins tables sample partition program registered publicInputs identifier
     return (st.spec, #[st])
 
 /-- `buildSession` on the circuit `ProvedScope.circuitOf` returns (`parsed`), which `verifyCmd` parses once for the scope
 check and every setup: a statement with hidden outputs sets up on it (`Stmt.setupTablesOf`), any other as `buildSession`
 does (`buildSessionOf_eq`). -/
 def buildSessionOf (parsed : V Circuit) (tags : Tags) (circuitB pubB compB : ByteArray) (coins : Coins)
-    (tables : List (String × ByteArray)) (count : Nat) (draw : Option Lean.Json := none) (partition : Option Lean.Json := none)
+    (tables : List (String × ByteArray)) (count : Nat) (sample : Option Lean.Json := none) (partition : Option Lean.Json := none)
     (program : Option ByteArray := none) (work : Option (Nat × Array (String × Nat × Nat)) := none)
     (stratified : Option Nat := none) (closure : Option (Std.HashMap Nat (Array Nat)) := none)
     (registered : Option (Array Registered.Port) := none) (publicInputs : Option ByteArray := none)
     (identifier : Option String := none) : V (SessionSpec × Array Stmt) :=
   if tags.hiddenOutputs && tags.hm96Rows then do
-    let (spec, sts) ← Stmt.setupTablesOf parsed tags circuitB pubB coins count tables draw partition program work stratified
+    let (spec, sts) ← Stmt.setupTablesOf parsed tags circuitB pubB coins count tables sample partition program work stratified
       closure publicInputs
     for st in sts do
       checkRegistered st (← Registered.withPositions st.c st.pub program registered)
       checkIdentifier st identifier
-    Registered.checkFull registered draw
+    Registered.checkFull registered sample
     return (spec, sts)
-  else buildSession tags circuitB pubB compB coins tables count draw partition program work stratified closure registered
+  else buildSession tags circuitB pubB compB coins tables count sample partition program work stratified closure registered
     publicInputs identifier
 
 /-- `buildSessionOf`, the verifier's program read by `readDesc` and `readProg` where a statement with hidden outputs sets up
 (`Stmt.setupTablesBy`); any other sets up as `buildSession` does. -/
 def buildSessionBy (readDesc : ByteArray → V TemplateQuery.Desc) (readProg : ByteArray → V Program.Prog)
     (parsed : V Circuit) (tags : Tags) (circuitB pubB compB : ByteArray) (coins : Coins)
-    (tables : List (String × ByteArray)) (count : Nat) (draw : Option Lean.Json := none) (partition : Option Lean.Json := none)
+    (tables : List (String × ByteArray)) (count : Nat) (sample : Option Lean.Json := none) (partition : Option Lean.Json := none)
     (program : Option ByteArray := none) (work : Option (Nat × Array (String × Nat × Nat)) := none)
     (stratified : Option Nat := none) (closure : Option (Std.HashMap Nat (Array Nat)) := none)
     (registered : Option (Array Registered.Port) := none) (publicInputs : Option ByteArray := none)
     (identifier : Option String := none) : V (SessionSpec × Array Stmt) :=
   if tags.hiddenOutputs && tags.hm96Rows then do
-    let (spec, sts) ← Stmt.setupTablesBy readDesc readProg parsed tags circuitB pubB coins count tables draw partition
+    let (spec, sts) ← Stmt.setupTablesBy readDesc readProg parsed tags circuitB pubB coins count tables sample partition
       program work stratified closure publicInputs
     for st in sts do
       checkRegistered st (← Registered.withPositions st.c st.pub program registered)
       checkIdentifier st identifier
-    Registered.checkFull registered draw
+    Registered.checkFull registered sample
     return (spec, sts)
-  else buildSession tags circuitB pubB compB coins tables count draw partition program work stratified closure registered
+  else buildSession tags circuitB pubB compB coins tables count sample partition program work stratified closure registered
     publicInputs identifier
 
 namespace Refusals
