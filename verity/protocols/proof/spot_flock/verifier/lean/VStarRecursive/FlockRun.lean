@@ -618,6 +618,7 @@ def check (pp : Params) (x : Statement) (p : Places) (count : Nat) (held : Held)
   let (text, proofs) ← record pp x p held
   let tags := Witness.zkTags I
   let sample := if tags.hm96Rows then Witness.recordDraw text else none
+  if let some why := ProvedScope.wideLeafWhy I.tags true false then throw why
   Registered.checkProgram I.program false
   let (spec, sts) ← Witness.setupOf I text
   setupChecks true I tags sts sample
