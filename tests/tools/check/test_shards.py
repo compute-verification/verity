@@ -143,8 +143,8 @@ def test_the_3_pod_plan_runs_pytest_in_two_shards_by_suite_neither_beside_a_buil
         assert argv[2:2 + len(held[k - 1])] == held[k - 1] and argv[argv.index("--jobs") + 1] == jobs, argv
     assert CHECK.shard_ask_gib(shards[0], []) == 330 and CHECK.shard_ask_gib([p for p in shards[0] if "lean-audit" not in p], []) == 230
     assert CHECK.shard_ask_gib(shards[0], [], lean=False) == 230
-    # the lean-build shard holds verity-vllm's third, so its row stays the measured 330, and the agreement the measured 470
-    assert CHECK.shard_ask_gib(shards[1], []) == 330 and CHECK.shard_ask_gib(shards[1], ["lean-agreement"]) == 470
+    # the lean-build shard holds verity-vllm's third, so its row stays the measured 330, and the agreement books the same
+    assert CHECK.shard_ask_gib(shards[1], []) == 330 and CHECK.shard_ask_gib(shards[1], ["lean-agreement"]) == 330
 
 
 @pytest.mark.parametrize("n", sorted(D.plans()))
@@ -904,7 +904,7 @@ def test_a_train_shards_launch_asks_its_slot_for_what_its_steps_take(monkeypatch
     assert CHECK.SLOT.RUN_MEM_ENV not in env("--deferred", steps, "--shard", "1/3"), "a lane's check books its slot line alone"
     assert CHECK.SLOT.RUN_MEM_ENV not in (whole := env("--priority")) and CHECK.SLOT.MIN_MEM_ENV in whole
     build = ["lean-build", "lean-audit:security/Properties", "lean-agreement"]
-    assert CHECK.shard_ask_gib(build, ["lean-agreement"]) == 470 and CHECK.shard_ask_gib(build, []) == 130
+    assert CHECK.shard_ask_gib(build, ["lean-agreement"]) == 330 and CHECK.shard_ask_gib(build, []) == 130
     assert all(CHECK.SLOT.gib(float(CHECK.ask_gb(g))) == g for _, g in CHECK.SHARD_ASKS_GIB)
     for n in D.plans():
         for k in range(1, n + 1):
