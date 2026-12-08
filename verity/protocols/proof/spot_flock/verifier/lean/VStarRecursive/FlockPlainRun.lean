@@ -158,10 +158,10 @@ def check (pp : Params) (x : Statement) (p : Places) (count : Nat) (held : Held)
   let some st := sts[0]? | throw "the setup has no table"
   shapeOk x spec st
   let (text, proofs) ← record pp x p spec held
-  let draw := if I.tags.hm96Rows then Witness.recordDraw text else none
-  FlockRun.setupChecks false I I.tags sts draw
+  let sample := if I.tags.hm96Rows then Witness.recordDraw text else none
+  FlockRun.setupChecks false I I.tags sts sample
   Flock.verify spec (sts.map Flock.Setup.ofCircuit) text proofs
-  FlockRun.refusals false I I.tags sts draw text none
+  FlockRun.refusals false I I.tags sts sample text none
 
 /-- **Flock's plain run.** The prover sends the statement's files; then its `Commit`, after which the verifier flips the
 link points and sends them; its `Link`; each rep's rounds, each the prover's message and then the coins the verifier
@@ -235,5 +235,14 @@ private def errorOf {α} (v : V α) : String := match v with
 
 #guard (errorOf (read #[some ⟨⟨#[6]⟩, 0⟩] 0 "a Commit" FlockRun.commitOf)).startsWith MESSAGE
 #guard (errorOf (shapeOk TOY default default)).startsWith SHAPE
+
+private def TOY_INPUTS : Witness.Inputs :=
+  { tags := Tags.circuitPlainLeaves, circuitFile := .empty, publicFile := .empty, count := 1, tables := [],
+    partition := none, program := none }
+
+-- a sample is held to a sampling design at setup, as `verify` holds it
+#guard errorOf (FlockRun.setupChecks false TOY_INPUTS Tags.circuitPlainLeaves #[] (some (Json.str "x"))) ==
+  errorOf (ProvedScope.sampleDesign false Tags.circuitPlainLeaves false (some (Json.str "x")))
+#guard errorOf (ProvedScope.sampleDesign false Tags.circuitPlainLeaves false (some (Json.str "x"))) != ""
 
 end VStar.FlockPlainRun
