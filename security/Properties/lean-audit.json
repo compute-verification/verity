@@ -4,6 +4,7 @@
   "Properties.Spec.Game",
   "Properties.Spec.Sound",
   "Properties.Remote.Policy",
+  "Properties.Remote.Work",
   "Properties.Pouw",
   "Properties.Pouw.Check",
   "Properties.Pouw.Commit",
@@ -2499,10 +2500,11 @@
     "Properties.Spot",
     "VStarRecursive.Caller",
     "Properties.Remote",
-    "Properties.Spec"
+    "Properties.Spec",
+    "Properties.Pouw.PearlPlus"
    ],
    "except": [],
-   "why": "remote's acceptance is stated over the composite's own function (CoreRemote), the composition's properties, the shared definitions and the policy's properties it reads, never over a proof; what a run of remote's spec establishes of the policy's run inside it (`Properties.Remote.Policy`) is stated over remote's own properties and a spec's order as a game (`Properties.Spec`)"
+   "why": "remote's acceptance is stated over the composite's own function (CoreRemote), the composition's properties, the shared definitions and the policy's properties it reads, never over a proof; what a run of remote's spec establishes of the policy's run inside it (`Properties.Remote.Policy`) is stated over remote's own properties and a spec's order as a game (`Properties.Spec`); what a run of Pearl+'s spec after serving establishes (`Properties.Remote.Work`) is stated over the plan's own property (`Properties.Pouw.PearlPlus`)"
   },
   "Properties.Core.Period": {
    "imports": ["CoreProtocol.Period", "Definitions.Core.Period"],

@@ -23,6 +23,8 @@
   "Proofs.Properties.Spec.Entry",
   "Proofs.Properties.Remote.PolicyList",
   "Proofs.Properties.Remote.PolicyRemote",
+  "Proofs.Properties.Spec.Held",
+  "Proofs.Properties.Remote.Work",
   "Proofs.Properties.Spec.Also",
   "Proofs.Properties.Spec.StatedSound",
   "Proofs.Properties.Spec.StatedList",
