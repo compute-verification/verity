@@ -18,6 +18,7 @@
   "Proofs.Properties.Spec.ListWithOne",
   "Proofs.Properties.Spec.ListWithFuel",
   "Proofs.Properties.Spec.Accepted",
+  "Proofs.Properties.Spec.Weaken",
   "Proofs.Core",
   "Proofs.Core.Rec",
   "Proofs.Core.CanonicalJson",
