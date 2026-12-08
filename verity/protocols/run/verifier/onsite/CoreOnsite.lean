@@ -135,12 +135,11 @@ def communication : Composition.Entry :=
   .ofRun tied ties NetworkVerifier.Period.protocol NetworkVerifier.RunSpec.hosted id NetworkVerifier.RunSpec.case
 
 /-- Onsite's entries, in the subprotocols' order. Communication's, `space`, work's (`Core.Remote.V1.workOf`),
-`bandwidth` and `wiped` are their runs' own rounds; the policy's and SPOT's are each its check on a case made before
-the run. -/
+`bandwidth`, SPOT's (`Core.Remote.V1.sampledOf`) and `wiped` are their runs' own rounds; the policy's is its check on a
+case made before the run. -/
 def entries : List Composition.Entry :=
-  let checked (P : BlobProtocol) := Composition.Entry.ofCheck tied ties P
-  [communication, checked InferenceOnlyVerifier.Protocol.protocol, space, Core.Remote.V1.workOf tied ties, bandwidth,
-    checked VStar.Recursive.Sampled.protocol, wiped]
+  [communication, Composition.Entry.ofCheck tied ties InferenceOnlyVerifier.Protocol.protocol, space,
+    Core.Remote.V1.workOf tied ties, bandwidth, Core.Remote.V1.sampledOf tied ties, wiped]
 
 /-- **Onsite as a spec** (`Composition.listOf`): the prover says the statement, which states the record, the window
 and the store once, the verifier sends it to every party, and then there is one run of each of `entries` on it. -/
