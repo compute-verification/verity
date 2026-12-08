@@ -3,8 +3,8 @@
 (`Core.Hosted.main`) once for its part in a run, tells it each message the party sends or receives, asks it for the
 party's next move and does what the move says. The executable walks from where the walk stands (`Core.Cursor`, which
 moves as the walk of every message held, `Core.Opened.walk`); under `check` (`Hosted.check`, or `CHECK_ALL`) it
-also walks every message held at each move, and refuses a move the two differ on. A request is one line, which holds hex only of what is short: bytes over
-`INLINE` go in a file the line names. It carries the messages, reads the party's clock, flips its coins,
+also walks every message held at each move, and refuses a move the two differ on. A request and its answer are each one line, which holds hex only of what is short:
+bytes over `INLINE` go in a file the line names. It carries the messages, reads the party's clock, flips its coins,
 stores what the party keeps and calls its device's functions, by spec id and name. It computes no message and decides
 nothing. A message the party sends carries its clock's reading from after the message is computed and leaves at that
 reading, before the executable is told of it, so the time its own computing takes is in no deadline it holds another
@@ -120,10 +120,29 @@ class _Opened:
         process reads the file before it answers, so one file serves every request."""
         if len(data) <= INLINE:
             return {key: data.hex()}
+        (path := self._dir() / "bytes").write_bytes(data)
+        return {"file": str(path)}
+
+    def _dir(self) -> Path:
         if self.files is None:
             self.files = tempfile.TemporaryDirectory(prefix="verity-loop-")
-        (path := Path(self.files.name) / "bytes").write_bytes(data)
-        return {"file": str(path)}
+        return Path(self.files.name)
+
+    def _writes(self) -> dict[str, Any]:
+        """What a request for a move carries so that a send's bytes past `INLINE` come in a file (`Opened.answered`)."""
+        return {"write": str(self._dir() / "said"), "inline": INLINE}
+
+    @staticmethod
+    def _read(move: Any) -> Any:
+        """`move` with a send's bytes under ``data``, read from the file its answer names before another request can
+        overwrite it."""
+        if move is not None and move["move"] == "send":
+            move["data"] = Path(move["file"]).read_bytes() if move.get("file") else bytes.fromhex(move["bytes"])
+        return move
+
+    def next(self, **asking: Any) -> Any:
+        """The subparty's next move, at what ``asking`` carries (the clock's reading and the fresh bytes)."""
+        return self._read(self.ask("next", **asking, **self._writes()))
 
     def hold(self, entry: Mapping[str, Any], data: bytes, next: Mapping[str, Any] | None = None,
              ) -> tuple[list[int], Any]:
@@ -132,8 +151,9 @@ class _Opened:
         answer after the message is held."""
         carried = self._carried("bytes", data)
         said = self.ask("hold", **({"entry": {**entry, **carried}} if "bytes" in carried
-                                   else {"entry": entry, **carried}), **({} if next is None else {"next": next}))
-        return said["share"], said.get("next")
+                                   else {"entry": entry, **carried}),
+                        **({} if next is None else {"next": {**next, **self._writes()}}))
+        return said["share"], self._read(said.get("next"))
 
     def close(self) -> None:
         self.child.close()
@@ -335,10 +355,10 @@ class LoopParty:
         """The party's moves until it waits on another party, on its device or on nothing more."""
         out: list[Action] = []
         while self.sending is None:
-            move, self.ahead = self.ahead or self.opened.ask("next", **self._asking()), None
+            move, self.ahead = self.ahead or self.opened.next(**self._asking()), None
             kind = move["move"]
             if kind == "send":
-                data = bytes.fromhex(move["bytes"])
+                data = move["data"]
                 if (name := move["program"]) is not None:
                     if name not in (of := self.programs.get(move["spec"], {})):
                         return [*out, Finish({"spec": move["spec"], "program": name}, "no-program")]

@@ -70,6 +70,12 @@ def test_the_runtime_sends_the_messages_of_the_model(id):
     assert got == want and len(got) > 2
 
 
+def test_a_send_s_bytes_past_the_bound_come_in_a_file_and_read_back_the_same(monkeypatch):
+    """With no byte inline, every send's bytes come in the file the request names: the run still sends the model's."""
+    monkeypatch.setattr(loop, "INLINE", 0)
+    test_the_runtime_sends_the_messages_of_the_model(L.ECHO)
+
+
 def test_another_placement_sends_the_same_messages(tmp_path):
     """Every party of the list in one process, then the prover in a process of its own over TCP: each party sends the
     same rounds."""

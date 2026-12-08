@@ -153,6 +153,7 @@ it, and accepts when `Flock.verify` accepts the record it built and the two proo
 def check (pp : Params) (x : Statement) (p : Places) (count : Nat) (held : Held) : V Unit := do
   let files ← FlockRun.filesOf x 0 count held
   let I ← FlockRun.inputsOf pp.toParams (x.files.zip files |>.map fun (f, b) => (f.name, b)) FlockRun.FILES
+  if let some why := ProvedScope.wideLeafWhy I.tags false false then throw why
   Registered.checkProgram I.program false
   let (spec, sts) ← plainSetup I x.sample
   let some st := sts[0]? | throw "the setup has no table"
