@@ -24,21 +24,31 @@ a = ex2((m - m') * scale_log2), b = ex2((m_i - m') * scale_log2) (FTZ), l = fma(
 out = bf16(acc * rcp(l)).  How the head dimension of V is split over CTAs changes no word.
 
 Registered functions (all `Name_v1`):
-  SparseMlaBlackwellTile{DR,DV,NVIS,FIRST,BN,DOT,SCALE}   (q: DV+DR bf16, kv: BN x (DV+DR) bf16, m, l[32], o[DV]) -> (m, l[32],
-                                                          o[DV]); a CTA's first tile (FIRST) takes q and kv only
+  SparseMlaBlackwellDots{DR,DV,NK,DOT}                    (q_nope: DV bf16, q_rope: DR bf16, kv: NK x (DV+DR) bf16) -> NK f32:
+                                                          the scores of NK keys
+  SparseMlaBlackwellSoftmax{NVIS,FIRST,BN,SCALE}          (s: NVIS f32, m, l[32]) -> (m, l[32], pb: NVIS bf16, corr); a tile's
+                                                          softmax (FIRST takes no state and returns no corr)
+  SparseMlaBlackwellValues{NVIS,FIRST,BN,DOT,G,C}         (pb: NVIS bf16, kv: NVIS x G bf16, corr, o[G]) -> o[G]; a tile's
+                                                          P V steps on columns [C G, (C + 1) G) of O
   SparseMlaBlackwellSplitEnd{NL,DV}                       (l[NL], o[DV]) -> (l, DV bf16): a CTA's sum and partial O
   SparseMlaBlackwellMerge{NSPLIT,DV,SCALE}                (m: NSPLIT f32, l: NSPLIT f32, o: NSPLIT x DV bf16) -> DV bf16
   SparseMlaBlackwellEnd{NL,DV}                            (l[NL], o[DV]) -> DV bf16: the persistent kernel's epilogue
   SparseMlaBlackwellHead{T,NS,DR,DV,BN,DOT,SCALE}         (q_nope: DV bf16, q_rope: DR bf16, kv: T x (DV+DR) bf16) -> DV bf16
   SparseMlaBlackwell{T,NS,NH,DR,DV,BN,DOT,SCALE}          (q_nope: NH x DV, q_rope: NH x DR, kv: T x (DV+DR)) -> NH x DV bf16
+
+A head is written as the units serving stages it as (`head_chain`, ``CUTS``), each within a Flock block at the served statics:
+per tile, its scores in Dots units of at most `DOT_KEYS` keys, its softmax, and its O in Values units of `cols` columns; then
+each column block's ends.  A tile of 128 keys at DV = 512 is no unit: its gates and the key rows it reads take a block of 2^28.
 """
 from __future__ import annotations
+
+import math
 
 from verity.circuits.defs import bind, composite
 from verity.circuits.ops.gemm import DotBf16 as DotBf16V2
 from verity.circuits.ops.prims import const
 from verity.circuits.ops.scalar import I32Eq, SelectF32
-from verity.circuits.refs import Coll, array_of, concat, strided_view, tuple_of
+from verity.circuits.refs import Coll, array_of, concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
 from verity_vllm.definitions.registry import hopper
@@ -94,9 +104,13 @@ def cta_tiles(T: int, NS: int, BN: int) -> list[tuple[int, int]]:
     return [(min(c * per, tiles), min((c + 1) * per, tiles)) for c in range(n)]
 
 
-def check_tile_statics(DR: int, DV: int, NVIS: int, BN: int) -> None:
-    if DR % 16 or DV % 16 or BN % 32 or not 1 <= NVIS <= BN:
-        raise ValueError(f"SparseMlaBlackwellTile: DR={DR}, DV={DV} must be multiples of 16, BN={BN} of 32, 1 <= NVIS={NVIS} <= BN")
+#: keys a Dots unit scores at most, and the widest column block a Values unit takes
+DOT_KEYS, COLS = 64, 256
+
+
+def cols(DV: int) -> int:
+    """The columns of each of a head's Values units."""
+    return math.gcd(DV, COLS)
 
 
 def lane_of(k: int) -> tuple[int, int]:
@@ -104,12 +118,26 @@ def lane_of(k: int) -> tuple[int, int]:
     return WARP_LANES * (k // 32) + k % 8, (k % 32) // 8
 
 
-def tile(st: M.Steps, S, dot, DOT, q, kv, m_prev=None, l_prev=None, o_prev=None):
-    """`SparseMlaBlackwellTile`'s body: ``dot`` the S chain (`DotBf16{K = DV + DR}`), ``DOT`` the P V step."""
-    B, DR, DV, NVIS, FIRST, BN = st.B, S.DR, S.DV, S.NVIS, S.FIRST, S.BN
-    check_tile_statics(DR, DV, NVIS, BN)
-    KW = DR + DV
-    s = [B.call(dot, q, kv[c]) for c in range(NVIS)]
+def _dots_type(S, bf16=BF16, f32=F32):
+    return ((("q_nope", Array(S.DV, bf16)), ("q_rope", Array(S.DR, bf16)), ("kv", Array(S.NK, Array(S.DR + S.DV, bf16)))),
+            Array(S.NK, f32))
+
+
+@composite("SparseMlaBlackwellDots", 1, ["DR", "DV", "NK", "DOT"], _dots_type, conformance=_CONF)
+def SparseMlaBlackwellDots(B, S, q_nope, q_rope, kv):
+    """The scores of NK keys: each the bf16 k16 chain over [q_nope | q_rope] . [kv_c | k_pe] from +0 (`DotBf16_v2{K = DV + DR}`)."""
+    if S.DR % 16 or S.DV % 16 or S.NK < 1:
+        raise ValueError(f"SparseMlaBlackwellDots: DR={S.DR}, DV={S.DV} must be multiples of 16 and NK={S.NK} >= 1")
+    q = Coll(Array(S.DR + S.DV, BF16), concat([q_nope.refs, q_rope.refs]))
+    dot = bind(DotBf16V2, K=S.DR + S.DV, DOT=S.DOT)
+    return array_of([B.call(dot, q, kv[c]) for c in range(S.NK)])
+
+
+def softmax(st: M.Steps, S, s, m_prev=None, l_prev=None):
+    """`SparseMlaBlackwellSoftmax`'s body on the scores ``s`` of a tile's NVIS visible keys."""
+    NVIS, FIRST, BN = S.NVIS, S.FIRST, S.BN
+    if BN % 32 or not 1 <= NVIS <= BN:
+        raise ValueError(f"SparseMlaBlackwellSoftmax: BN={BN} must be a multiple of 32 and 1 <= NVIS={NVIS} <= BN")
     neg_max = st.word(NEG_MAX)
     m_new = s[0]
     for c in range(1, NVIS):
@@ -122,38 +150,49 @@ def tile(st: M.Steps, S, dot, DOT, q, kv, m_prev=None, l_prev=None, o_prev=None)
     m_use = st.sel(st.eq(m_new, neg_max), zero, m_new)
     scale = st.word(M.scale_log2_bits(S.SCALE))
     neg_ms = st.mul(m_use, st.word(M.scale_log2_bits(S.SCALE) ^ 0x80000000))
-    p = [(st.fma_ftz if lane_of(c)[1] == 0 else st.fma)(s[c], scale, neg_ms) for c in range(NVIS)]
-    p = [st.ex2(x) for x in p]
+    p = [st.ex2((st.fma_ftz if lane_of(c)[1] == 0 else st.fma)(s[c], scale, neg_ms)) for c in range(NVIS)]
     corr = None if FIRST else st.ex2(st.mul(st.add(m_prev, st.sub_ftz(st.word(0x80000000), m_new)), scale))
     lanes = []
     for ln in range(WARP_LANES * BN // 32):
         keys = [32 * (ln // WARP_LANES) + 8 * j + ln % WARP_LANES for j in range(4)]
-        acc = (p[keys[0]] if keys[0] < NVIS else zero) if FIRST else st.fma(corr, l_prev[ln], p[keys[0]] if keys[0] < NVIS else zero)
+        p0 = p[keys[0]] if keys[0] < NVIS else zero
+        acc = p0 if FIRST else st.fma(corr, l_prev[ln], p0)
         for k in keys[1:]:
             if k < NVIS:
                 acc = st.add(acc, p[k])
         lanes.append(acc)
-    pb = [st.cvt(x) for x in p]
-    o = [zero] * DV if FIRST else [st.mul(o_prev[d], corr) for d in range(DV)]
-    for ks in range(BN // 16):
-        k0 = 16 * ks
-        prow = Coll(Array(16, st.bf16), concat([(pb[k0 + j] if k0 + j < NVIS else st.zero16()).refs for j in range(16)]))
-        vt = Coll(Array(DV, Array(16, st.bf16)), concat([strided_view(kv, k0 * KW + d, 1, KW, 1, 16) for d in range(DV)]))
-        o = list(B.batch(DOT, array_of(o), prow, vt, axes=(0, None, 0)))
-    return tuple_of(m_new, array_of(lanes), array_of(o))
+    return tuple_of(m_new, array_of(lanes), array_of([st.cvt(x) for x in p]), *(() if FIRST else (corr,)))
 
 
-def _tile_type(S, bf16=BF16, f32=F32):
-    KW, NL = S.DR + S.DV, WARP_LANES * S.BN // 32
-    state = () if S.FIRST else (("m_prev", f32), ("l_prev", Array(NL, f32)), ("o_prev", Array(S.DV, f32)))
-    return ((("q", Array(KW, bf16)), ("kv", Array(S.BN, Array(KW, bf16)))) + state, Tuple(f32, Array(NL, f32), Array(S.DV, f32)))
+def _softmax_type(S, bf16=BF16, f32=F32):
+    NL = WARP_LANES * S.BN // 32
+    state = () if S.FIRST else (("m_prev", f32), ("l_prev", Array(NL, f32)))
+    return ((("s", Array(S.NVIS, f32)),) + state, Tuple(f32, Array(NL, f32), Array(S.NVIS, bf16), *(() if S.FIRST else (f32,))))
 
 
-@composite("SparseMlaBlackwellTile", 1, ["DR", "DV", "NVIS", "FIRST", "BN", "DOT", "SCALE"], _tile_type, conformance=_CONF)
-def SparseMlaBlackwellTile(B, S, q, kv, m_prev=None, l_prev=None, o_prev=None):
-    """One BN-key tile of the TRT-LLM-gen sparse MLA kernel's online softmax for one head (the module docstring's steps), its NVIS
-    visible keys first and the rest zero rows; FIRST: a CTA's first tile, from (-FLT_MAX, +0, +0)."""
-    return tile(word_steps(B), S, bind(DotBf16V2, K=S.DR + S.DV, DOT=S.DOT), S.DOT, q, kv, m_prev, l_prev, o_prev)
+@composite("SparseMlaBlackwellSoftmax", 1, ["NVIS", "FIRST", "BN", "SCALE"], _softmax_type, conformance=_CONF)
+def SparseMlaBlackwellSoftmax(B, S, s, m_prev=None, l_prev=None):
+    """A tile's online softmax on its NVIS visible keys' scores (the rest masked), from the running max and lanes before it or,
+    FIRST, a CTA's first tile, from (-FLT_MAX, +0): the running max, the lanes, bf16(P) of each visible key and, past the first,
+    the correction every column of O takes."""
+    return softmax(word_steps(B), S, s, m_prev, l_prev)
+
+
+def _values_type(S, bf16=BF16, f32=F32):
+    state = () if S.FIRST else (("corr", f32), ("o_prev", Array(S.G, f32)))
+    return ((("pb", Array(S.NVIS, bf16)), ("kv", Array(S.NVIS, Array(S.G, bf16)))) + state, Array(S.G, f32))
+
+
+@composite("SparseMlaBlackwellValues", 1, ["NVIS", "FIRST", "BN", "DOT", "G", "C"], _values_type, conformance=_CONF)
+def SparseMlaBlackwellValues(B, S, pb, kv, corr=None, o_prev=None):
+    """G columns of a tile's O: those columns of the O before times the correction (zero in a CTA's first tile), then += bf16(P)
+    kv_c over the tile's BN / 16 k-steps, each issued, the keys past NVIS zero rows.  Unit C reads columns [C G, (C + 1) G) of
+    the keys' kv_c and of the O before."""
+    if S.BN % 16 or not 1 <= S.NVIS <= S.BN or S.G < 1 or S.C < 0:
+        raise ValueError(f"SparseMlaBlackwellValues: BN={S.BN} must be a multiple of 16, 1 <= NVIS={S.NVIS} <= BN, G={S.G} >= 1 "
+                         f"and C={S.C} >= 0")
+    st = word_steps(B)
+    return array_of(M.values(st, S, S.DOT, pb, M._padded(st, kv, S.NVIS, S.BN, S.G), corr, o_prev, S.G, every_step=True))
 
 
 def lane_sum(st: M.Steps, l) -> object:
@@ -224,38 +263,55 @@ def SparseMlaBlackwellMerge(B, S, m, l, o):
 
 
 def head(st: M.Steps, S, q_nope, q_rope, kv):
-    """`SparseMlaBlackwellHead`'s body."""
+    """`SparseMlaBlackwellHead`'s body: `head_chain`'s units, called."""
     B, T, NS, DR, DV, BN = st.B, S.T, S.NS, S.DR, S.DV, S.BN
-    KW, NL = DR + DV, WARP_LANES * BN // 32
-    q = Coll(Array(KW, st.bf16), concat([q_nope.refs, q_rope.refs]))
+    G, NL, ctas = cols(DV), WARP_LANES * BN // 32, cta_tiles(T, NS, BN)
+    nb = DV // G
+    blocks = [kv[lo:hi] for lo, hi in ((c * G, (c + 1) * G) for c in range(nb))]
 
     def run(t0: int, t1: int):
-        m = l = o = None
+        m = l = None
+        o: list = [None] * nb
         for t in range(t0, t1):
             lo, hi = t * BN, min(T, (t + 1) * BN)
-            kvb = M._padded(st, kv[lo:hi], hi - lo, BN, KW)
-            fn = bind(SparseMlaBlackwellTile, DR=DR, DV=DV, NVIS=hi - lo, FIRST=t == t0, BN=BN, DOT=S.DOT, SCALE=S.SCALE)
-            r = B.call(fn, q, kvb) if t == t0 else B.call(fn, q, kvb, m, l, o)
-            m, l, o = r[0], r[1], r[2]
+            first = t == t0
+            s = []
+            for k in range(lo, hi, DOT_KEYS):
+                nk = min(hi, k + DOT_KEYS) - k
+                s += list(B.call(bind(SparseMlaBlackwellDots, DR=DR, DV=DV, NK=nk, DOT=S.DOT), q_nope, q_rope, kv[k:k + nk]))
+            sm = bind(SparseMlaBlackwellSoftmax, NVIS=hi - lo, FIRST=first, BN=BN, SCALE=S.SCALE)
+            r = B.call(sm, array_of(s)) if first else B.call(sm, array_of(s), m, l)
+            m, l, pb = r[0], r[1], r[2]
+            for c in range(nb):
+                vals = bind(SparseMlaBlackwellValues, NVIS=hi - lo, FIRST=first, BN=BN, DOT=S.DOT, G=G, C=c)
+                rows = Coll(Array(hi - lo, Array(G, st.bf16)), concat([kv[k][c * G:(c + 1) * G].refs for k in range(lo, hi)]))
+                o[c] = B.call(vals, pb, rows) if first else B.call(vals, pb, rows, r[3], o[c])
         return m, l, o
 
-    ctas = cta_tiles(T, NS, BN)
     if NS == 1:
         _, l, o = run(*ctas[0])
-        return B.call(bind(SparseMlaBlackwellEnd, NL=NL, DV=DV), l, o)
-    ms, ls, os = [], [], []
+        end = bind(SparseMlaBlackwellEnd, NL=NL, DV=G)
+        return concat_cols(st, [B.call(end, l, o[c]) for c in range(nb)], DV)
+    ms, ls, os = [], [[] for _ in range(nb)], [[] for _ in range(nb)]
     for t0, t1 in ctas:
         if t0 == t1:
             ms.append(st.word(NEG_MAX))
-            ls.append(st.word(0))
-            os.append(array_of([st.zero16()] * DV))
+            for c in range(nb):
+                ls[c].append(st.word(0))
+                os[c].append(array_of([st.zero16()] * G))
             continue
         m, l, o = run(t0, t1)
-        e = B.call(bind(SparseMlaBlackwellSplitEnd, NL=NL, DV=DV), l, o)
         ms.append(m)
-        ls.append(e[0])
-        os.append(e[1])
-    return B.call(bind(SparseMlaBlackwellMerge, NSPLIT=len(ctas), DV=DV, SCALE=S.SCALE), array_of(ms), array_of(ls), array_of(os))
+        for c in range(nb):
+            e = B.call(bind(SparseMlaBlackwellSplitEnd, NL=NL, DV=G), l, o[c])
+            ls[c].append(e[0])
+            os[c].append(e[1])
+    mg = bind(SparseMlaBlackwellMerge, NSPLIT=len(ctas), DV=G, SCALE=S.SCALE)
+    return concat_cols(st, [B.call(mg, array_of(ms), array_of(ls[c]), array_of(os[c])) for c in range(nb)], DV)
+
+
+def concat_cols(st: M.Steps, parts: list, DV: int):
+    return Coll(Array(DV, st.bf16), concat([p.refs for p in parts]))
 
 
 def _head_type(S, bf16=BF16):
@@ -266,8 +322,9 @@ def _head_type(S, bf16=BF16):
 @composite("SparseMlaBlackwellHead", 1, ["T", "NS", "DR", "DV", "BN", "DOT", "SCALE"], _head_type, conformance=_CONF)
 def SparseMlaBlackwellHead(B, S, q_nope, q_rope, kv):
     """One query head over its row's T selected KV rows under a launch's CTA bound NS (`ctas_kv`): each CTA's tiles
-    (`cta_tiles`) as `SparseMlaBlackwellTile_v1`s, the last partial one zero-padded; at NS = 1 `SparseMlaBlackwellEnd_v1`,
-    else each CTA's `SparseMlaBlackwellSplitEnd_v1` and `SparseMlaBlackwellMerge_v1` over them."""
+    (`cta_tiles`), each its `SparseMlaBlackwellDots_v1`, `SparseMlaBlackwellSoftmax_v1` and `SparseMlaBlackwellValues_v1` on
+    each column block; on each column block, at NS = 1 `SparseMlaBlackwellEnd_v1`, else each CTA's
+    `SparseMlaBlackwellSplitEnd_v1` and `SparseMlaBlackwellMerge_v1` over them."""
     return head(word_steps(B), S, q_nope, q_rope, kv)
 
 
@@ -283,5 +340,35 @@ def SparseMlaBlackwell(B, S, q_nope, q_rope, kv):
     return B.batch(hd, q_nope, q_rope, kv, axes=(0, 0, None))
 
 
-SPARSE_MLA_BLACKWELL_COMPOSITES = [SparseMlaBlackwellTile, SparseMlaBlackwellEnd, SparseMlaBlackwellSplitEnd,
-                                   SparseMlaBlackwellMerge, SparseMlaBlackwellHead, SparseMlaBlackwell]
+def head_chain(row) -> list[tuple[object, int]]:
+    """The units a `SparseMlaBlackwell_v1` or `SparseMlaBlackwellHead_v1` binding ``row`` is cut into (its body's Calls), each
+    Definition bound and how many of it."""
+    defn = getattr(row, "defn", None)
+    if defn not in (SparseMlaBlackwell, SparseMlaBlackwellHead):
+        raise ValueError(f"head_chain cuts a SparseMlaBlackwell_v1 or SparseMlaBlackwellHead_v1 binding, not {row!r}")
+    S = row.bindings
+    T, NS, DR, DV, BN = (int(S[k]) for k in ("T", "NS", "DR", "DV", "BN"))
+    NH = int(S["NH"]) if defn is SparseMlaBlackwell else 1
+    G, NL = cols(DV), WARP_LANES * BN // 32
+    nb = DV // G
+    out: list[tuple[object, int]] = []
+    ctas = cta_tiles(T, NS, BN)
+    for t0, t1 in ctas:
+        for t in range(t0, t1):
+            lo, hi = t * BN, min(T, (t + 1) * BN)
+            out += [(bind(SparseMlaBlackwellDots, DR=DR, DV=DV, NK=min(hi, k + DOT_KEYS) - k, DOT=S["DOT"]), NH)
+                    for k in range(lo, hi, DOT_KEYS)]
+            out.append((bind(SparseMlaBlackwellSoftmax, NVIS=hi - lo, FIRST=t == t0, BN=BN, SCALE=S["SCALE"]), NH))
+            out += [(bind(SparseMlaBlackwellValues, NVIS=hi - lo, FIRST=t == t0, BN=BN, DOT=S["DOT"], G=G, C=c), NH)
+                    for c in range(nb)]
+        if NS > 1 and t0 < t1:
+            out.append((bind(SparseMlaBlackwellSplitEnd, NL=NL, DV=G), NH * nb))
+    end = (bind(SparseMlaBlackwellEnd, NL=NL, DV=G) if NS == 1 else
+           bind(SparseMlaBlackwellMerge, NSPLIT=len(ctas), DV=G, SCALE=S["SCALE"]))
+    return M.merged(out + [(end, NH * nb)])
+
+
+SPARSE_MLA_BLACKWELL_COMPOSITES = [SparseMlaBlackwellDots, SparseMlaBlackwellSoftmax, SparseMlaBlackwellValues,
+                                   SparseMlaBlackwellEnd, SparseMlaBlackwellSplitEnd, SparseMlaBlackwellMerge, SparseMlaBlackwellHead, SparseMlaBlackwell]
+#: each family serving stages as its cut, never whole (circuit-check's ``block`` holds each unit to the Flock block)
+CUTS = {"SparseMlaBlackwell_v1": head_chain, "SparseMlaBlackwellHead_v1": head_chain}
