@@ -12,13 +12,14 @@ public import Mathlib.Logic.Function.Basic
 `Spec.game` is the run of a spec (`Core.interaction` over `build`) as a `Verity.Game` whose result is the run
 (`Core.Run`). The prover is the one adversary: at each step of the loop it sends its turn (`Turn`), its move, whether
 that move is made ahead of every other party's, when that move's message reaches each receiver on the receiver's clock,
-what each attester observes, and its device's functions.
+what each attester observes, its device's functions, and how many bytes its device flips for it before its next turn.
 The verifier and every attester play the algorithm `build` gives them, and each random string one of them flips is a
-coin of the game, uniform over strings of that many bytes (`Flip`). The prover's randomness is inside its strategy.
+coin of the game, uniform over strings of that many bytes (`Flip`); so are the bytes flipped for the prover.
 Each step then goes on as `interaction.go`'s does (`step`).
 
-A strategy of the game may read every coin. A prover (`Prover`) is a turn for each thing it can have of a run, the
-messages it holds among them, so its strategy (`playOf`) reads a coin only once a message sent to it holds it.
+A strategy of the game may read every coin. A prover (`Prover`) is a turn for each thing it can have had of a run at
+its turns, the messages it holds and the bytes flipped for it among them, so its strategy (`playOf`) reads another
+party's coin only once a message sent to it holds it.
 
 `Spec.HonestPlays` states that the game is the loop: against the honest prover's strategy, every run the game ends
 with is the honest run (`Spec.honest`) on devices that give the honest parties the coins the game flipped.
@@ -51,15 +52,30 @@ structure Turn where
   /-- The prover's move, where it sends, gives a bit or aborts, is the step's, wherever it is in the order: on the
   runtime a prover sends when it chooses, and a receiver holds a message that arrives before the order reaches it. -/
   first : Bool
+  /-- How many fresh bytes the prover's device flips for it before its next turn, which no other party reads. -/
+  flip : Nat
   arrival : Party → Nat
   observed : String → ByteArray
   program : String → String → ByteArray → V ByteArray
 
-/-- What the game holds between steps: the run so far, and, at each step the prover sent a message, when it reaches
-each receiver (`Turn.arrival`). -/
+/-- **What the prover has of the run at one of its turns**: the messages it holds, on its own clock; how many messages
+and how many waits the run has had; what its device has stored, by spec; and the bytes its device flipped for it since
+its last turn. -/
+structure Seen where
+  held : Log
+  messages : Nat
+  waits : Nat
+  kept : String → Option ByteArray
+  coins : ByteArray
+
+/-- What the game holds between steps: the run so far; at each step the prover sent a message, when it reaches each
+receiver (`Turn.arrival`); what the prover had at each of its turns before, the newest first; and the bytes flipped for
+the prover since its last turn. -/
 structure State where
   run : Run := {}
   arrival : Nat → Party → Nat := fun _ _ => 0
+  seen : List Seen := []
+  coins : ByteArray := .empty
 
 section Loop
 
@@ -95,21 +111,10 @@ def sendAt (st : State) (turn : Turn) (p : Party) (spec : String) : Option Strin
     (if p = .prover then turn.program else (device p (st.run.log.size + st.run.waits)).program) spec name bytes
   | none, bytes => pure bytes
 
-/-- The move a step makes: of the parties that move, the one earliest in the order, the first in `moves` of those. -/
-def firstOf (moves : List (Party × Move)) : Option (Party × Move) :=
-  let movers := moves.filter fun (_, move) =>
-    match move with
-    | .flip _ | .wait _ _ | .done _ => false
-    | _ => true
-  movers.foldl (init := none) fun first next =>
-    match first with
-    | some earlier => if next.2.position < earlier.2.position then some next else some earlier
-    | none => some next
-
 /-- The move a step makes where the prover asks to move first (`first`): the prover's, where it moves, and else the
-one `firstOf` picks. -/
+one `firstMove` picks. -/
 def pickOf (first : Bool) (moves : List (Party × Move)) : Option (Party × Move) :=
-  (if first then firstOf (moves.filter fun (p, _) => p == .prover) else none).or (firstOf moves)
+  (if first then firstMove (moves.filter fun (p, _) => p == .prover) else none).or (firstMove moves)
 
 /-- Some party waits for its clock. -/
 def waiting (moves : List (Party × Move)) : Bool := moves.any fun (_, move) => move matches .wait (some _) _
@@ -160,16 +165,26 @@ def after (g : Run → Game Run) : Run ⊕ Run → Game Run
   | .inl run => .ret run
   | .inr run => g run
 
+/-- What the prover has of the run at `st`. -/
+def seenAt (st : State) : Seen where
+  held := interaction.holds device st.run .prover
+  messages := st.run.log.size
+  waits := st.run.waits
+  kept id := (st.run.kept.find? fun k => k.1 == Party.prover && k.2.1 == id).map (·.2.2)
+  coins := st.coins
+
 /-- **The run among `parties` as a game**, from `st`, for at most `fuel` steps, the honest parties playing `alg` on
 the devices `device` but for their randomness. At each step the prover sends its turn; each honest party, once each,
 flips the coins its move asks for (`flips`); every party moves (`moveAt`) and the step is made (`step`), first the
-prover's where its turn asks, the prover's message reaching each receiver when its turn says. -/
+prover's where its turn asks, the prover's message reaching each receiver when its turn says; where the run goes on,
+the bytes the turn asks for are flipped for the prover. -/
 def gameOf : Nat → State → Game Run
   | 0, st => .ret st.run
   | fuel + 1, st => .send Turn fun turn =>
     (flips (fun p r => moveAt alg device st turn r p) (parties.eraseDups.filter (· != Party.prover)) fun _ _ => none).bind fun r =>
-      after (fun run => gameOf fuel
-          ⟨run, fun t q => if t = st.run.log.size + st.run.waits then turn.arrival q else st.arrival t q⟩)
+      after (fun run => .coin (Flip turn.flip) fun c => gameOf fuel
+          ⟨run, fun t q => if t = st.run.log.size + st.run.waits then turn.arrival q else st.arrival t q,
+            seenAt device st :: st.seen, c.bytes⟩)
         (step (sendAt device st turn) turn.first (parties.map fun p => (p, moveAt alg device st turn (r p) p))
           st.run)
 
@@ -189,6 +204,9 @@ def flipsStrategy (move : Party → (Nat → Option ByteArray) → Move) :
   | [], _ => PUnit.unit
   | p :: ps, r => flipThenStrategy r p (flips move ps) (flipsStrategy move ps) (move p fun _ => none)
 
+def coinStrategy {α C : Type} [Fintype C] [Nonempty C] {k : C → Game α} (s : (c : C) → (k c).Strategy) :
+    (Game.coin C k).Strategy := s
+
 def afterStrategy (g : Run → Game Run) (s : (run : Run) → (g run).Strategy) : (o : Run ⊕ Run) → (after g o).Strategy
   | .inl _ => PUnit.unit
   | .inr run => s run
@@ -199,6 +217,7 @@ observing what `given` gives it, and its device's functions. -/
 def honestTurn (given : (p : Party) → p.Reads W) (st : State) : Turn where
   move := alg .prover (given .prover) (interaction.holds device st.run .prover) (interaction.now device st.run .prover)
   first := false
+  flip := 0
   arrival _ := 0
   observed n := given (.attester n)
   program := (interaction.now device st.run .prover).program
@@ -208,30 +227,29 @@ def honestOf (given : (p : Party) → p.Reads W) : (fuel : Nat) → (st : State)
   | 0, _ => PUnit.unit
   | fuel + 1, st =>
     ⟨honestTurn alg device given st,
-      Game.Strategy.bind _ _ (flipsStrategy _ _ _) fun _ => afterStrategy _ (fun _ => honestOf given fuel _) _⟩
+      Game.Strategy.bind _ _ (flipsStrategy _ _ _) fun _ => afterStrategy _ (fun _ => coinStrategy fun _ => honestOf given fuel _) _⟩
 
-/-- **A prover**: its turn as a function of what it has of the run: the messages it holds, on its own clock; how many
-messages and waits the run has had; and what its device has stored, by spec. It reads no coin that the verifier or an
-attester has sent it no message of. -/
-abbrev Prover : Type := Log → Nat → (String → Option ByteArray) → Turn
+/-- **A prover**: its turn as a function of what it had of the run at each of its turns, the newest first (`Seen`).
+It reads a coin of the verifier or an attester only through a message sent to it, and every byte flipped for it. -/
+abbrev Prover : Type := List Seen → Turn
 
-/-- The prover `P`'s turn at `st`, on what it has of the run. -/
-def Prover.turn (P : Prover) (st : State) : Turn :=
-  P (interaction.holds device st.run .prover) (st.run.log.size + st.run.waits)
-    fun id => (st.run.kept.find? fun k => k.1 == Party.prover && k.2.1 == id).map (·.2.2)
+/-- The prover `P`'s turn at `st`, on what it has had of the run. -/
+def Prover.turn (P : Prover) (st : State) : Turn := P (seenAt device st :: st.seen)
 
 /-- **The prover `P`'s strategy** in `gameOf`: at every step, its turn on what it has of the run (`Prover.turn`). -/
 def playOf (P : Prover) : (fuel : Nat) → (st : State) → (gameOf parties alg device fuel st).Strategy
   | 0, _ => PUnit.unit
   | fuel + 1, st =>
     ⟨P.turn device st,
-      Game.Strategy.bind _ _ (flipsStrategy _ _ _) fun _ => afterStrategy _ (fun _ => playOf P fuel _) _⟩
+      Game.Strategy.bind _ _ (flipsStrategy _ _ _) fun _ => afterStrategy _ (fun _ => coinStrategy fun _ => playOf P fuel _) _⟩
 
 /-- **The honest prover**: at every step, the honest prover's turn (`honestTurn`). -/
-def honestProver (given : (p : Party) → p.Reads W) : Prover := fun held count kept =>
-  let d := device .prover count
-  { move := alg .prover (given .prover) held { d with kept := fun id => (kept id).or (d.kept id) }
+def honestProver (given : (p : Party) → p.Reads W) : Prover := fun seen =>
+  let now := seen.headD ⟨#[], 0, 0, fun _ => none, .empty⟩
+  let d := device .prover (now.messages + now.waits)
+  { move := alg .prover (given .prover) now.held { d with kept := fun id => (now.kept id).or (d.kept id) }
     first := false
+    flip := 0
     arrival := fun _ => 0
     observed := fun n => given (.attester n)
     program := d.program }
@@ -248,7 +266,8 @@ One step: the prover sends its turn (`Turn`): its move, whether it moves first, 
 on the receiver's clock, what each attester observes and its device's functions. Each honest party whose move is to
 flip `n` bytes (`Move.flip`) gets `n` bytes uniform and independent of everything before, once a step. Every party then
 moves, and of those that move, the prover where it asked to move first, and else the one earliest in the order, does
-(`step`); where none can and one waits for its clock, that is a wait. -/
+(`step`), a tie going to the party `Party.ahead` puts first; where none can and one waits for its clock, that is a wait. Where the run goes on, the prover's device then
+flips the bytes its turn asks for, which it alone reads at its next turn. -/
 def game (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat) : Game Run :=
   gameOf S.parties (fun p given => build S pp p x given) device fuel {}
 

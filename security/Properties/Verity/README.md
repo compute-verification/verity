@@ -10,7 +10,8 @@ subprotocol's own proof discharges it. This page says where it is, what it reads
 
 A composite here is the older format (`Core.Protocol`), which remains until the served command runs the spec. Over a
 spec and its loop, the game and a spec's soundness are stated (`security/Properties/Spec/`), and a list's soundness
-from its entries' (`Core.Spec.ListSoundFor`) is stated and not yet proved.
+from an entry's whose parties are the verifier and the prover, each once (`Core.Spec.ListSoundFor`), is proved
+(`Core.Spec.ListSim.listSoundFor`); no lock lists it.
 
 **Imports.** These modules import what the `Properties.Verity` entry of `layers` lists
 (`security/Properties/lean-audit.json`): the composites' compiled code, the definitions and the composition's

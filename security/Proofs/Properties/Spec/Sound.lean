@@ -103,7 +103,8 @@ theorem prob_gameOf_le (P : Prover) (stop : State → Prop) (Ev : Run → Prop) 
         fun _ _ => none).bind _) (Game.Strategy.bind _ _ (flipsStrategy _ _ _) _) ≤ δ
     refine prob_flips_bind_le _ _ _ Ev δ (fun r => ?_) _ _
     exact prob_after_le _ _ Ev δ _ (fun run h => hend st turn r run hs h)
-      (fun run _ => prob_gameOf_le P stop Ev δ hstop hrun hend fuel _)
+      (fun run _ => (Verity.Game.avg_mono fun c => prob_gameOf_le P stop Ev δ hstop hrun hend fuel _).trans
+        (Verity.Game.avg_const δ).le)
 
 end Loop
 
