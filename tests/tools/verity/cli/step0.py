@@ -240,37 +240,35 @@ def deployment(config: Mapping[str, Any], local: bool, at: Mapping[str, str]) ->
     listening one listens at."""
     return {"protocol": SP.ID,
             "params": SP.params_of(config["workload"]["blocks"], config["protocols"], coins_of(config, local)),
-            "party": [{"name": p, **({"listen": at[p]} if p in at and p in SPOKES else {})} for p in ROLES]}
+            "party": [{"name": p, **({"address": at[p]} if p in at and p in SPOKES else {})} for p in ROLES]}
 
 
 def listening(cfg: Mapping[str, Any]) -> dict[str, str]:
-    """Where each of SPOT's listening parties listens for the verifier: its ``address`` (default loopback) and
-    its ``listen`` port, for those the configuration gives one."""
-    return {p["name"]: f"{p.get('address', '127.0.0.1')}:{p['listen']}" for p in cfg["party"]
-            if p["name"] in SPOKES and "listen" in p}
+    """Where each of SPOT's listening parties listens for the verifier: its ``address``, for those the configuration
+    gives one."""
+    return {p["name"]: p["address"] for p in cfg["party"] if p["name"] in SPOKES and "address" in p}
 
 
 def live(cfg: Mapping[str, Any], state: Path, here: Sequence[str],
          machine: Callable[[Mapping[str, Any], Path], Machine] = Machine) -> runtime.RunResult:
     """The live run of SPOT's parties ``here`` (`verity.runtime.runner.run`) on ``machine``: every one
     of them in this process when all four are here, else each listening one at its configured address (`listening`)
-    and the verifier dialing those that run elsewhere; refused by name (``listen``) when one the verifier needs has
+    and the verifier dialing those that run elsewhere; refused by name (``address``) when one the verifier needs has
     none. Its transcripts and record are under ``STATE/runs/<local|here joined by +>/``."""
     local, at = set(here) == set(ROLES), listening(cfg)
     view = {"protocols": list(cfg["protocols"]), "workload": {"blocks": run_of(state)["periods"]},
             "party": [p for p in cfg["party"] if p["name"] in ROLES]}
-    dial = {} if local or SP.VERIFIER not in here else {p: at[p] for p in SPOKES if p not in here and p in at}
     if not local and (missing := [p for p in SPOKES if p not in here and SP.VERIFIER in here and p not in at]):
-        raise Refused("listen", f"the verifier dials {', '.join(missing)}, which run elsewhere, and the configuration "
-                                "gives them no listen port")
+        raise Refused("address", f"the verifier dials {', '.join(missing)}, which run elsewhere, and the configuration "
+                                 "gives them no address")
     if not local and (silent := [p for p in SPOKES if p in here and p not in at]):
-        raise Refused("listen", f"{', '.join(silent)} listen for the verifier, which runs elsewhere, and the "
-                                "configuration gives them no listen port")
+        raise Refused("address", f"{', '.join(silent)} listen for the verifier, which runs elsewhere, and the "
+                                 "configuration gives them no address")
     m = machine(cfg, state)
     return runtime.run(deployment(view, local, {} if local else at), list(here), "live",
                        state / "runs" / ("local" if local else "+".join(here)), protocols=SP.PROTOCOLS,
                        keys={p: PartyKey() for p in here}, verify=verify,
-                       capabilities={p: m.capabilities(p) for p in here}, dial_to=dial or None)
+                       capabilities={p: m.capabilities(p) for p in here})
 
 
 PIECES: dict[str, dict[str, Entry | str]] = {

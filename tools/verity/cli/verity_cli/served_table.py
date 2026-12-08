@@ -715,7 +715,7 @@ def deployment(cfg: Mapping[str, Any], piece: Piece, protocol: ProtocolDef, addr
     s, at = piece.session, {p["name"]: p for p in cfg["party"]}
     return {"protocol": protocol.manifest.protocol, "hash": K.digest(cfg), "params": dict(params),
             "party": [{"name": r, "principal": at[c]["principal"], "machine": at[c]["machine"],
-                       **({"listen": address} if c == s.listener else {})} for c, r in sorted(s.roles.items())]}
+                       **({"address": address} if c == s.listener else {})} for c, r in sorted(s.roles.items())]}
 
 
 def request_bound(protocol: ProtocolDef, params: Mapping[str, Any]) -> None:
