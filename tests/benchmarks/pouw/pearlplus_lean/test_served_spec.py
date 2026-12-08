@@ -20,7 +20,6 @@ pytest.importorskip("torch")
 import verity_difftest as D
 from verity_vllm.pipeline.commit_coins import SaltPipes
 
-from verity.commitments.live_coin import LiveCommitment
 from verity.protocols.accounting.compute.pouw.prover import serving as SV
 from verity.runtime import loop
 
@@ -53,4 +52,4 @@ def test_the_engines_salt_coin_is_the_run_before_servings_over_its_pipes(tmp_pat
     assert opening.after == SV.epoch_open_root(root, k)
     kept = json.loads((state / "verifier" / loop.KEPT).read_text())
     assert list(kept) == [SS.RS.PROTOCOL]
-    assert LiveCommitment.from_json(json.loads(bytes.fromhex(kept[SS.RS.PROTOCOL]))) == commitment
+    assert json.loads(bytes.fromhex(kept[SS.RS.PROTOCOL])) == commitment.to_json()
