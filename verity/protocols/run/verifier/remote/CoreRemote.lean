@@ -518,6 +518,7 @@ def list : Hosted := Composition.listOf "verity/remote/v1" entries
 
 #guard list.spec.id == protocol.id && list.spec.parties == [.verifier, .prover]
 #guard entries.map (·.hosted.spec.id) == components.map (·.id)
+#guard list.entries == components.map (·.id)
 -- the values each subprotocol's statement names: the policy's the record (its commitment and Pearl+'s run) and the
 -- window, Pearl+'s both, SPOT's the record
 #guard components.map (fun P => (readers tied ties P.toProtocol).map (·.1)) ==

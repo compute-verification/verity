@@ -109,7 +109,9 @@ A list's configuration (`verity/config/v1`, `verity.build.check_list`) runs the 
 path picked by the format alone. Its parties are the spec's (`list_parties`, asked of `product spec`, `LIST_HOST`,
 built where it isn't), and ``--bindings FILE`` is TOML of these, each path from the file's directory:
 
-    params = "PATH"                              the run's parameters: {"params": [each entry's], "statement": null}
+    params = "PATH"                              the run's parameters: {"params": [each entry's], "statement": null},
+                                                 each entry's with its keys in the configuration (``[params."ID"]``)
+                                                 added, none of which it restates (else refused ``restated``)
     path = ["DIR", ...]                          directories on each party's process's sys.path
     [party.P]  device, data, key, state          device: module:attr, called (role, data) for what P's device gives
                                                  it (`verity.runtime.process`'s capabilities and device); key: its file;
@@ -124,9 +126,11 @@ prints a ``PLAN`` line for each party (its machine, address, device and subparti
 unbound (the parameters, a party's device, a role's address or key), refused ``unbound`` under ``--bindings``, as a run
 is before any party starts. A run starts every role of the parties placed here at once, each in a process of its own
 (``python -m verity.runtime.process STATE/processes/<role>.json``, its summary in ``STATE/logs/<role>.out``, the rest
-in ``.log``), waits for each and prints its ``PARTY`` line, and where the verifier runs here the ``VERDICT`` line from
-the verifier's outcome in its run's summary: ``product`` the list's id, ``components`` each entry's verdict by its run's
-place in the list (``1.0``) from the verifier's record, ``coins`` ``simulated`` where an auditor's party shares a host
+in ``.log``), each handed a socket listening at its address that `verity run` binds (``listen_fd``), so that an
+address may be port 0 where every role runs here (else refused ``address``); it waits for each and prints its
+``PARTY`` line, and where the verifier runs here the ``VERDICT`` line from the verifier's outcome in its run's summary:
+``product`` the list's id, ``components`` each entry's verdict by the entry's id (the spec's, as `product spec`
+answers a list's ``entries``) from the verifier's record, ``coins`` ``simulated`` where an auditor's party shares a host
 with a developer's (each named in ``simulated``), else ``development``, and ``block`` and ``registration`` null. A
 list's run is one run (else refused ``periods``). The exit code is 0 where the verifier accepts and every role here
 completed, 1 where it rejects (an abort ends the run rejected, its reason the outcome's or ``left: PARTY``), 2
@@ -141,6 +145,7 @@ import json
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -155,6 +160,7 @@ from verity import build as K
 from verity.channel import Refused
 from verity.commitments.crypto import lms
 from verity.runtime import loop
+from verity.runtime.channels import split_address
 from verity.runtime.transcript import PartyLog
 
 from . import VERIFIER as LEAN_VERIFIER, settings, verify_proof_exe, verify_proof_path
@@ -253,7 +259,7 @@ def load(path: Path, reg: Registry) -> dict[str, Any]:
     parties (`list_parties`), any other against the table's declarations."""
     cfg = K.parse(path.read_text())
     if K.format_of(cfg) == K.LIST_FORMAT:
-        return K.check_list(cfg, list_parties)
+        return K.check_list(cfg, list_parties, list_entries)
     return K.check(cfg, reg.components, reg.workloads)
 
 
@@ -816,6 +822,38 @@ def list_parties(id: str) -> dict[str, str]:
         raise Refused("unknown-protocol", f"{id}: {e}") from None
 
 
+def list_entries(id: str) -> tuple[str, ...]:
+    """The ids of the list ``id``'s entries, in its order, as its spec has them (`loop.Hosted`'s ``entries``)."""
+    try:
+        return loop.Hosted.of(list_host(), id).entries
+    except loop.NoAnswer as e:
+        raise Refused("unknown-protocol", f"{id}: {e}") from None
+
+
+def list_params(cfg: Mapping[str, Any], path: str) -> dict[str, Any]:
+    """The run's parameters: the bindings' file at ``path`` (module docstring), each entry's parameters with its table's
+    in the configuration (``[params."ENTRY-ID"]``) added. Refused by name where the file's ``params`` is no list of one
+    for each entry (``entries``), where an entry the configuration states keys of has parameters that are no object
+    (``binding``), and where the file states a key the configuration states (``restated``): the auditor's parameter is
+    not the bindings' to restate."""
+    got = json.loads(Path(path).read_text())
+    ids, tables = list_entries(cfg["protocol"]), cfg.get("params", {})
+    each = got.get("params") if isinstance(got, Mapping) else None
+    if not isinstance(each, list) or len(each) != len(ids):
+        raise Refused("entries", f"{path}: params is a list of the parameters of each of the list's {len(ids)} entries "
+                                 f"({', '.join(ids)}), not {type(each).__name__ if not isinstance(each, list) else len(each)}")
+    out = []
+    for e, mine in zip(ids, each):
+        table = tables.get(e, {})
+        if table and not isinstance(mine, Mapping):
+            raise Refused("binding", f"{path}: {e}'s parameters are no object, and the configuration states keys of them")
+        if both := sorted(set(table) & set(mine or {})):
+            raise Refused("restated", f"{path} states {e}'s {', '.join(both)}, which the configuration states: the "
+                                      "auditor's parameter is not the bindings' to restate")
+        out.append({**mine, **table} if table else mine)
+    return {**got, "params": out}
+
+
 class RunKey:
     """A key in the form `run_keys` writes (``params`` and ``seed``; or ``public_key`` alone, for a party elsewhere),
     each signature at the next leaf."""
@@ -879,7 +917,7 @@ def list_bindings(path: Path | None, cfg: Mapping[str, Any]) -> dict[str, Any]:
         for sub, s in keys(f"[party.{party}.subparties]", t.get("subparties", {}),
                            [n for n in t.get("subparties", {}) if n not in parties]).items():
             s = keys(f"[party.{party}.subparties.{sub}]", s, LIST_SUBPARTY)
-            if not K._address(s.get("address")):
+            if not K._address(s.get("address"), 0):
                 raise Refused("binding", f"{path}: {party}'s subparty {sub} listens at an address, HOST:PORT")
             runs = s.get("runs")
             if not isinstance(runs, list) or not all(isinstance(r, list) and all(type(x) is int for x in r)
@@ -939,21 +977,36 @@ def list_dry(cfg: Mapping[str, Any], bound: Mapping[str, Any], chosen: Sequence[
     return unbound
 
 
-def list_config(cfg: Mapping[str, Any], bound: Mapping[str, Any], keys: Mapping[str, str]) -> dict[str, Any]:
+def list_listen(roles: Mapping[str, Mapping[str, Any]], here: Sequence[str]) -> dict[str, socket.socket]:
+    """A socket listening at each role's address here, which `list_run` opens and hands to the role's process, so that
+    the address its peers dial is the one bound (port 0: any). Port 0 is refused (``address``) where a role runs
+    elsewhere, which can't learn the port bound."""
+    if any(split_address(roles[r]["address"])[1] == 0 for r in here) and set(roles) - set(here):
+        raise Refused("address", f"{', '.join(r for r in roles if r not in here)} run elsewhere, and an address of port "
+                                 "0 is bound only where every role runs here")
+    return {r: socket.create_server(split_address(roles[r]["address"])) for r in here}
+
+
+def list_config(cfg: Mapping[str, Any], bound: Mapping[str, Any], keys: Mapping[str, str],
+                listening: Mapping[str, socket.socket] | None = None) -> dict[str, Any]:
     """The run's configuration as the runtime reads it: the list's id, the run's parameters, the deployment's
-    subparties, and each role with its machine, address and the public half of its key (``keys``: its key's file)."""
+    subparties, and each role with its machine, address (where it is ``listening``, the address bound) and the public
+    half of its key (``keys``: its key's file)."""
+    at = {r: "{}:{}".format(*s.getsockname()[:2]) for r, s in (listening or {}).items()}
     return {"protocol": cfg["protocol"],
-            "params": json.loads(Path(bound["params"]).read_text()),
+            "params": list_params(cfg, bound["params"]),
             "subparties": {p: {sub: s["runs"] for sub, s in t["subparties"].items()}
                            for p, t in bound["party"].items() if t.get("subparties")},
-            "party": [{"name": r, "machine": x["machine"], "address": x["address"],
+            "party": [{"name": r, "machine": x["machine"], "address": at.get(r, x["address"]),
                        "key": RunKey(Path(keys[r])).public_key.hex()} for r, x in list_roles(cfg, bound).items()]}
 
 
 def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mapping[str, Any] | None,
-                 state: Path, premises: Sequence[str], own: Path | None = None) -> dict[str, Any]:
+                 state: Path, premises: Sequence[str], entries: Sequence[str] = (),
+                 own: Path | None = None) -> dict[str, Any]:
     """The verdict line (module docstring) from the verifier's outcome in its run's summary, each entry's from the
-    verifier's record of its run in its state directory `own` (``STATE/roles/verifier`` where None)."""
+    verifier's record of its run in its state directory `own` (``STATE/roles/verifier`` where None), by the id of the
+    entry (``entries``, in the list's order) the run is of."""
     o = (summary or {}).get("outcomes", {}).get(VERIFIER) or {"outcome": None, "refused": "absent"}
     out = o["outcome"] or {}
     verdict = ("accept" if o["refused"] is None and out.get("bit") is True else
@@ -965,8 +1018,8 @@ def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mappin
         f = (own or state / "roles" / VERIFIER) / "runs" / str(summary["run"]) / f"{VERIFIER}.transcript"
         if f.is_file():
             bits = [json.loads(e.data) for e in PartyLog.read(f, VERIFIER) if e.dir == "record" and e.kind == "output"]
-            components = {".".join(map(str, b["run"])): "accept" if b["bit"] else "reject"
-                          for b in bits if "run" in b and len(b["run"]) == 2}
+            components = {entries[b["run"][1]]: "accept" if b["bit"] else "reject"
+                          for b in bits if "run" in b and len(b["run"]) == 2 and b["run"][1] < len(entries)}
     at = placed(cfg)
     auditor = {p["name"]: at[p["name"]] for p in cfg["party"] if p["principal"] == K.AUDITOR}
     return {"block": None, "coins": "simulated" if premises else "development", "coins_on": auditor,
@@ -1002,7 +1055,8 @@ def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], state: Path, chos
     keys = {r: list_key(bound, r, x["party"]) for r, x in roles.items()}
     run_keys(state, [r for r in here if keys[r] is None])
     keys = {r: k or str(state / "parties" / r / "key.json") for r, k in keys.items()}
-    config = list_config(cfg, bound, keys)
+    listening = list_listen(roles, here)
+    config = list_config(cfg, bound, keys, listening)
     ran = head()
     run = begin(cfg, state, periods, machines, (), bound, ran)
     say("RUN", {"state": str(state), "parties": list(chosen), "roles": here, "configuration": run["configuration"],
@@ -1016,10 +1070,12 @@ def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], state: Path, chos
             "config": config, "parties_here": [r], "mode": "live", "state_dir": str(list_state(state, bound, r, roles[r]["party"])),
             "protocol": "verity_cli.run:list_protocol", "keys": "verity_cli.run:party_key", "key": keys[r],
             "verify": "verity_cli.run:verify_key", "capabilities": mine["device"],
+            "listen_fd": {r: listening[r].fileno()},
             **({"device": mine["data"]} if "data" in mine else {}), "path": bound["path"]}))
         with open(state / "logs" / f"{r}.out", "wb") as out, open(state / "logs" / f"{r}.log", "wb") as log:
             children[r] = subprocess.Popen([sys.executable, "-m", "verity.runtime.process", str(spec)], cwd=ROOT,
-                                           stdout=out, stderr=log)
+                                           stdout=out, stderr=log, pass_fds=[listening[r].fileno()])
+        listening[r].close()
     summaries: dict[str, dict[str, Any] | None] = {}
     for r, child in children.items():
         rc = child.wait()
@@ -1033,7 +1089,7 @@ def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], state: Path, chos
     failed = any(s is None or s["status"] != "completed" for s in summaries.values())
     if VERIFIER not in here:
         return 2 if failed else 0
-    line = list_verdict(cfg, run, summaries[VERIFIER], state, list_unmet(cfg, machines),
+    line = list_verdict(cfg, run, summaries[VERIFIER], state, list_unmet(cfg, machines), list_entries(cfg["protocol"]),
                         list_state(state, bound, VERIFIER, VERIFIER))
     say("VERDICT", line)
     (state / "record").mkdir(parents=True, exist_ok=True)

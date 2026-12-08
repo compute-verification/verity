@@ -29,7 +29,9 @@ Not yet: the prover's devices are small CPU stand-ins for the served provers, an
 A new list supplies: its Lean list (`Composition.listOf` of its entries, among `Core.Composites.lists`) and each
 entry's case.
 Fixed for every list: the public parameters, named once at the top of `run.py` (one pass at the smallest served size,
-two members, the smallest accepted monitoring period).
+two members, the smallest accepted monitoring period). The auditor's parameters of each entry are the list's
+configuration's (`[params."ENTRY-ID"]` in `benchmarks/runs/*_list.toml`, `run.py`'s `auditor`): the policy's case is
+made at its α and Γ, and every other entry's epoch is held to them, a value made otherwise refused (`run.py`'s `bound`).
 
 ## Interfaces
 
@@ -40,8 +42,9 @@ two members, the smallest accepted monitoring period).
 - The prover runs as one subparty for each entry (`run.py`'s `subparties`, the run's own, passed to
   `verity.build.build`), so a long move in one entry delays no other's.
 - With `--apart`, from `verity run` (`verity_cli.run.run_main`): the list's configuration in `benchmarks/runs/`
-  (`remote_list.toml`, `onsite_list.toml`) at free loopback ports, and the bindings `run.py`'s `deployment` writes
-  beside the epoch (`bindings.toml`: the run's parameters, `params.json`; each party's device, `run.py`'s
+  (`remote_list.toml`, `onsite_list.toml`) at loopback's port 0, which `verity run` binds for each role and hands its
+  process, and the bindings `run.py`'s `deployment` writes
+  beside the epoch (`bindings.toml`: the rest of the run's parameters, `params.json`; each party's device, `run.py`'s
   `capabilities` over `device.json`, which rebuilds the party's programs and the prover's device from the epoch's
   files; the verifier's state directory, `VERIFIER_STATE`, where the run before serving left the salt session's
   commitment its device keeps; and the subparties at their addresses). `verity run` starts each party and subparty in a process of its own,

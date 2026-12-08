@@ -13,8 +13,8 @@ worker_gb = 6
 # What the benchmark's run reads: `verity` (the lists' Lean packages, the runtime, the build), the one-stage audit and its
 # cases (`benchmarks/one_stage`, with every input of that suite), Pearl+'s device (`benchmarks/pouw/pearl_c_vllm`, over the
 # pouw suite's `proved_pass`), and the test modules it loads by path: the memory list's entries and the poub tests they
-# load, and network attestation's period case and programs, with what each suite of theirs declares; and `verity run`
-# (`verity_cli`), which `--apart` calls.
+# load, and network attestation's period case and programs, with what each suite of theirs declares; the remote list's
+# configuration, whose policy parameters the policy's case is made at; and `verity run` (`verity_cli`), which `--apart` calls.
 inputs = ["benchmarks/lists",
           "tools/verity/cli/verity_cli",
           "tests/verity/protocols/run/verifier/lean",
@@ -25,6 +25,7 @@ inputs = ["benchmarks/lists",
           "tests/verity/protocols/proof/flock/prover/lean/TmplUnit.lean",
           "adapters/vllm/verity_vllm/program/predict/window_record.py",
           "benchmarks/runs/onsite_full.toml",
+          "benchmarks/runs/remote_list.toml",
           "tools/config/verity_config",
           "benchmarks/pouw/pearl_c_sm120",
           "benchmarks/pouw/pearl_c_sm90",

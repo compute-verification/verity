@@ -15,7 +15,6 @@ import contextlib
 import importlib.util
 import io
 import json
-import socket
 import sys
 import tempfile
 import time
@@ -62,6 +61,8 @@ RATE = "stratified-rate:1/1"
 #: the network attester's monitoring period: `period_case`'s smallest accepted one
 PERIOD_CASE = ("rows-honest", 0)
 ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
+#: every role's address in a run by `verity run`, which binds a port for each
+LOOPBACK = "127.0.0.1:0"
 clock = time.monotonic
 
 
@@ -99,14 +100,22 @@ def _case(d: Path) -> tuple[dict, dict, bytes]:
     return case, answer, loop.checked(bytes.fromhex(case["commitment"]), bytes.fromhex(case["evidence"]), blobs)
 
 
-def phase(tmp: Path, state: Path | None = None) -> tuple:
+def auditor(id: str) -> dict[str, dict]:
+    """The auditor's parameters of the list `id`'s entries, by the entry's id: its configuration's tables (`CONFIGS`),
+    fixed before the epoch is made."""
+    return K.parse(CONFIGS[id].read_text()).get("params", {})
+
+
+def phase(tmp: Path, state: Path | None = None, policy: dict | None = None) -> tuple:
     """One epoch up to a list's run -> the prover's device, which holds W and the digest of R; the verifier's kept
     store, which holds the salt session's commitment; and the policy's and SPOT's cases (`_case`). It opens with one run
     of Pearl+'s spec before the epoch is served, the verifier's state directory `state` where it has one
     (`RS.salted`), and the device serves one pass under the coin that run opens; W is Pearl+'s window record over it.
     The window is `two_members`' two members tied to W, its docket R chained right after W, both members sampled and
-    proved on a local challenger's coins, and the policy's and SPOT's cases are `served_cases`' of that audit. Refuses
-    with `two_members.Missing` where a binary the audit needs is not on this machine."""
+    proved on a local challenger's coins, and the policy's and SPOT's cases are `served_cases`' of that audit, the
+    policy's at the auditor's α and Γ (`policy`, default remote's configuration's). Refuses with `two_members.Missing`
+    where a binary the audit needs is not on this machine."""
+    policy = auditor(REMOTE)[SC.INFERENCE_ONLY] if policy is None else policy
     (built_here := tmp / "flock-circuit").mkdir(exist_ok=True)
     binaries = TM.binaries(built_here)
     device = RS.Device(tmp / "pearl")
@@ -124,8 +133,8 @@ def phase(tmp: Path, state: Path | None = None) -> tuple:
     (log := tmp / "log.json").write_text(json.dumps([w]))
     cases = tmp / "cases"
     with contextlib.redirect_stdout(io.StringIO()) as out:
-        _need(SC.main(["--audit", str(audit), "--private", str(cases), "--from-division", "--log", str(log)]) == 0,
-              out.getvalue()[-4000:])
+        _need(SC.main(["--audit", str(audit), "--private", str(cases), "--alpha", "/".join(map(str, policy["alpha"])),
+                       "--gamma", str(policy["gamma"]), "--log", str(log)]) == 0, out.getvalue()[-4000:])
     made = [json.loads(x[5:]) for x in out.getvalue().splitlines() if x.startswith("CASE ")]
     verdicts = {c["protocol"]: c["verdict"] for c in made}
     _need(verdicts == dict.fromkeys((SC.V1, SC.SAMPLED, SC.INFERENCE_ONLY), "accept"), verdicts)
@@ -260,27 +269,42 @@ def run_list(id: str, protocol: ProtocolDef, args: tuple[list, dict]) -> RunResu
                capabilities={r: capabilities[p] for r, p in of.items() if p in capabilities})
 
 
-def _address() -> str:
-    with socket.create_server(("127.0.0.1", 0)) as s:
-        return "{}:{}".format(*s.getsockname()[:2])
+def entries(id: str) -> tuple[str, ...]:
+    """The ids of the list `id`'s entries, in its order, as `product spec` answers them."""
+    return loop.Hosted.of((str(D.build(ONSITE_PACKAGE, "product")), "spec"), id).entries
+
+
+def bound(id: str, params: list) -> list:
+    """Each entry's parameters of the list `id`'s run (`arguments`) less the keys its configuration states (`auditor`),
+    which `verity run` adds back: the bindings' parameters. An entry whose epoch was made at another value of such a
+    key is refused, naming both."""
+    tables = auditor(id)
+    out = []
+    for e, p in zip(entries(id), params, strict=True):
+        table = tables.get(e, {})
+        differ = {k: (p.get(k), v) for k, v in table.items() if p.get(k) != v}
+        _need(not differ, f"{e}: the epoch is made at {differ} (its value, the configuration's)")
+        out.append({k: v for k, v in p.items() if k not in table} if table else p)
+    return out
 
 
 def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path) -> tuple[Path, Path]:
     """The list `id`'s run on `arguments`' `args` as `verity run` takes it -> its configuration, `CONFIGS`' file with
-    each party at a free loopback port (an address is out of its hash), and its bindings: the run's parameters, each
-    party's device (`capabilities`, from the file `device.json` written here), the verifier's state directory
-    (`VERIFIER_STATE`, where the run before serving left what its device keeps), and the prover's and the memory
-    attester's subparties (`subparties`), each at a free loopback port."""
+    each party at loopback's port 0 (an address is out of its hash; `verity run` binds each and hands it to the party's
+    process), and its bindings: the run's parameters less the configuration's (`bound`), each party's device
+    (`capabilities`, from the file `device.json` written here), the verifier's state directory (`VERIFIER_STATE`, where
+    the run before serving left what its device keeps), and the prover's and the memory attester's subparties
+    (`subparties`), each at loopback's port 0."""
     params, given = args
     device = phase[0]
     (out / "device.json").write_text(json.dumps({
         "list": id, "given": given["prover"]["given"].hex(), "coins": coins_record(phase),
         "device": {"tmp": str(device.tmp), "paths": [str(p) for p in device.paths], "coins": device.coins,
                    "w": device.w, "record": device.record}}))
-    (out / "params.json").write_text(json.dumps({"params": params, "statement": None}))
+    (out / "params.json").write_text(json.dumps({"params": bound(id, params), "statement": None}))
     cfg = K.parse(CONFIGS[id].read_text())
     for p in cfg["party"]:
-        p["address"] = _address()
+        p["address"] = LOOPBACK
     (config := out / CONFIGS[id].name).write_text(K.render(cfg))
     lines = ['params = "params.json"', f"path = [{json.dumps(str(HERE))}]"]
     for p in PARTIES[id]:
@@ -288,7 +312,7 @@ def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path) -> tup
         if p == "verifier":
             lines.append(f'state = "{VERIFIER_STATE}"')
         for sub, runs in subparties(id).get(p, {}).items():
-            lines += ["", f"[party.{p}.subparties.{sub}]", f'address = "{_address()}"', f"runs = {json.dumps(runs)}"]
+            lines += ["", f"[party.{p}.subparties.{sub}]", f'address = "{LOOPBACK}"', f"runs = {json.dumps(runs)}"]
     (bindings := out / "bindings.toml").write_text("\n".join(lines) + "\n")
     return config, bindings
 
@@ -322,7 +346,7 @@ def main(argv: list[str] | None = None) -> int:
         out.mkdir(parents=True, exist_ok=True)
         t = clock()
         try:
-            epoch = phase(out, out / VERIFIER_STATE if a.apart else None)
+            epoch = phase(out, out / VERIFIER_STATE if a.apart else None, auditor(id)[SC.INFERENCE_ONLY])
             args = arguments(id, epoch)
         except TM.Missing as e:
             print(f"lists: {e}", file=sys.stderr)
