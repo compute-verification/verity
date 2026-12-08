@@ -55,6 +55,9 @@ SEEDS = {REMOTE: b"remote's list", ONSITE: b"onsite's list"}
 SALT_SEED = b"the epoch's salt"
 #: the verifier's state directory under `--apart`, from the epoch's directory: the run before serving and the list's
 VERIFIER_STATE = "verifier"
+#: the served layout in a serve directory (`served`): Pearl+'s retained epochs and its window records, each window's
+#: under ``wk``, and the window `phase` makes
+PEARL, W_RECORDS, WINDOW = "pearl", "pearlplus", "w0"
 TABLE = "tied-table/0"
 #: the rate that samples both members: a template is a stratum, and the table's reader is sampled like any proof block
 RATE = "stratified-rate:1/1"
@@ -107,41 +110,60 @@ def auditor(id: str) -> dict[str, dict]:
 
 
 def phase(tmp: Path, state: Path | None = None, policy: dict | None = None) -> tuple:
-    """One epoch up to a list's run -> the prover's device, which holds W and the digest of R; the verifier's kept
-    store, which holds the salt session's commitment; and the policy's and SPOT's cases (`_case`). It opens with one run
-    of Pearl+'s spec before the epoch is served, the verifier's state directory `state` where it has one
-    (`RS.salted`), and the device serves one pass under the coin that run opens; W is Pearl+'s window record over it.
-    The window is `two_members`' two members tied to W, its docket R chained right after W, both members sampled and
-    proved on a local challenger's coins, and the policy's and SPOT's cases are `served_cases`' of that audit, the
-    policy's at the auditor's α and Γ (`policy`, default remote's configuration's). Refuses with `two_members.Missing`
-    where a binary the audit needs is not on this machine."""
-    policy = auditor(REMOTE)[SC.INFERENCE_ONLY] if policy is None else policy
+    """One epoch up to a list's run, made on this machine in `tmp` in the served layout (`served`'s) and read back by
+    `served`. It opens with one run of Pearl+'s spec before the epoch is served, the verifier's state directory `state`
+    where it has one (`RS.salted`), and the device serves one pass under the coin that run opens; W is Pearl+'s window
+    record over it. The window is `two_members`' two members tied to W, its docket R chained right after W, both members
+    sampled and proved on a local challenger's coins. Refuses with `two_members.Missing` where a binary the audit needs
+    is not on this machine."""
     (built_here := tmp / "flock-circuit").mkdir(exist_ok=True)
     binaries = TM.binaries(built_here)
-    device = RS.Device(tmp / "pearl")
+    device = RS.Device(tmp / PEARL / WINDOW)
     kept: dict = {}
     coins, opening = RS.salted(str(D.build(PEARL_PLUS_PACKAGE, "pouw-pearlplus")), RS.fixed_root(tmp / "root"),
                                SALT_SEED, kept, state)
     w = device.serve(coins, opening)
 
-    window = TM.window(tmp / "window", own=TABLE, tie=w)
-    (wfile := tmp / "w.json").write_text(json.dumps(w))
-    _need(json.loads((window / "registration.json").read_text())["previous"] == DD.digest(w), "R is not chained after W")
-    rc, row, audit, said = TM.audit(tmp, window, binaries, "--deployed-key", "--tie", str(wfile), design=RATE)
+    audited = tmp / f"v3c-{WINDOW}"
+    window = TM.window(audited / "window", own=TABLE, tie=w)
+    (wfile := tmp / W_RECORDS / WINDOW / "registration.json").parent.mkdir(parents=True, exist_ok=True)
+    wfile.write_text(json.dumps(w))
+    rc, row, _, said = TM.audit(audited, window, binaries, "--deployed-key", "--tie", str(wfile), design=RATE)
     _need(rc == 0 and row.get("ok") is True and row["draw"] == [0, 1], said)
+    return served(tmp, kept, policy)
 
-    (log := tmp / "log.json").write_text(json.dumps([w]))
-    cases = tmp / "cases"
+
+def served(d: Path, kept: dict, policy: dict | None = None) -> tuple:
+    """One epoch up to a list's run, from the serve directory `d` in the served path's layout -> the prover's device,
+    which holds W and the digest of R; the verifier's kept store `kept`, which holds the salt session's commitment; and
+    the policy's and SPOT's cases (`_case`). `d` holds Pearl+'s one retained epoch of window k (``pearl/wk/``:
+    ``served.json``, ``coins.json``, ``pass-NNNNN/``), its window record W (``pearlplus/wk/registration.json``), and the
+    window's records audit, tied to W, under ``v3c-w*/audit``; the cases are `served_cases`' of that audit
+    (``--serve-dir``), the policy's at the auditor's α and Γ (`policy`, default remote's configuration's) on the log of
+    records before R, walked back from R."""
+    policy = auditor(REMOTE)[SC.INFERENCE_ONLY] if policy is None else policy
+    epochs = sorted(d.glob(f"{PEARL}/w*"))
+    _need(len(epochs) == 1, f"{d} holds {len(epochs)} of Pearl+'s retained epochs ({PEARL}/w*), not one")
+    device = RS.Device.of(epochs[0], json.loads((d / W_RECORDS / epochs[0].name / "registration.json").read_text()))
+    w = device.w
+
+    cases = d / "private" / "cases"
     with contextlib.redirect_stdout(io.StringIO()) as out:
-        _need(SC.main(["--audit", str(audit), "--private", str(cases), "--alpha", "/".join(map(str, policy["alpha"])),
-                       "--gamma", str(policy["gamma"]), "--log", str(log)]) == 0, out.getvalue()[-4000:])
+        _need(SC.main(["--serve-dir", str(d), "--private", str(cases), "--alpha", "/".join(map(str, policy["alpha"])),
+                       "--gamma", str(policy["gamma"])]) == 0, out.getvalue()[-4000:])
     made = [json.loads(x[5:]) for x in out.getvalue().splitlines() if x.startswith("CASE ")]
     verdicts = {c["protocol"]: c["verdict"] for c in made}
-    _need(verdicts == dict.fromkeys((SC.V1, SC.SAMPLED, SC.INFERENCE_ONLY), "accept"), verdicts)
+    _need(all(verdicts.get(p) == "accept" for p in (SC.V1, SC.SAMPLED, SC.INFERENCE_ONLY)), verdicts)
     policy, sampled = _case(cases / SC.DIRS[SC.INFERENCE_ONLY]), _case(cases / SC.DIRS[SC.SAMPLED])
+    _need(json.loads(bytes.fromhex(policy[0]["commitment"]))["previous"] == DD.digest(w), "R is not chained after W")
     device.record = policy[1]["commitment"]
     _need(sampled[1]["commitment"] == device.record, "SPOT's case and the policy's name two records")
     return device, kept, policy, sampled
+
+
+def kept_of(state: Path) -> dict:
+    """The verifier's kept store, by spec id, as the run before serving left it in the state directory `state`."""
+    return json.loads((state / "verifier" / loop.KEPT).read_text())
 
 
 def coins_record(phase: tuple) -> dict:
@@ -240,13 +262,11 @@ def built(id: str) -> ProtocolDef:
 
 def capabilities(role: str, device: str) -> dict:
     """What `role`'s device gives it, in a process of its own, from the file `device` that `deployment` writes: its
-    party's. The prover's device is rebuilt from the epoch's files, with its input; every other party's programs
-    (`programs`), the auditor's device's over the challenger's record the file holds."""
+    party's. The prover's device is rebuilt from its epoch's directory (`RS.Device.of`), with its input; every other
+    party's programs (`programs`), the auditor's device's over the challenger's record the file holds."""
     d = json.loads(Path(device).read_text())
     party = roles(d["list"])[role]
-    prover = RS.Device(Path(d["device"]["tmp"]))
-    prover.paths = [Path(p) for p in d["device"]["paths"]]
-    prover.coins, prover.w, prover.record = d["device"]["coins"], d["device"]["w"], d["device"]["record"]
+    prover = RS.Device.of(Path(d["device"]["epoch"]), d["device"]["w"], d["device"]["record"])
     given = {"given": bytes.fromhex(d["given"])} if party == "prover" else {}
     return {"programs": programs(d["list"], prover, d["coins"]).get(party, {}), **given}
 
@@ -299,8 +319,7 @@ def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path) -> tup
     device = phase[0]
     (out / "device.json").write_text(json.dumps({
         "list": id, "given": given["prover"]["given"].hex(), "coins": coins_record(phase),
-        "device": {"tmp": str(device.tmp), "paths": [str(p) for p in device.paths], "coins": device.coins,
-                   "w": device.w, "record": device.record}}))
+        "device": {"epoch": str(device.tmp), "w": device.w, "record": device.record}}))
     (out / "params.json").write_text(json.dumps({"params": bound(id, params), "statement": None}))
     cfg = K.parse(CONFIGS[id].read_text())
     for p in cfg["party"]:
@@ -339,14 +358,20 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("list", choices=sorted(NAMES))
     ap.add_argument("--out", type=Path, help="where the epoch's files are written (default: a temporary directory)")
     ap.add_argument("--apart", action="store_true", help="each party in a process of its own, over loopback TCP")
+    ap.add_argument("--served", type=Path, metavar="D", help="the epoch served in the serve directory D, in the served "
+                    "layout (`served`), whose run before serving left the verifier's state in OUT/verifier (with --out)")
     a = ap.parse_args(argv)
+    if a.served and not a.out:
+        ap.error("--served reads the verifier's state the run before serving left in OUT/verifier: give --out")
     id, seconds = NAMES[a.list], {}
     with contextlib.ExitStack() as stack:
         out = a.out or Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="lists-")))
         out.mkdir(parents=True, exist_ok=True)
         t = clock()
         try:
-            epoch = phase(out, out / VERIFIER_STATE if a.apart else None, auditor(id)[SC.INFERENCE_ONLY])
+            policy = auditor(id)[SC.INFERENCE_ONLY]
+            epoch = (served(a.served, kept_of(out / VERIFIER_STATE), policy) if a.served else
+                     phase(out, out / VERIFIER_STATE if a.apart else None, policy))
             args = arguments(id, epoch)
         except TM.Missing as e:
             print(f"lists: {e}", file=sys.stderr)
