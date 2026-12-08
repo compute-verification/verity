@@ -1,19 +1,21 @@
 """The prover's device for Flock's run as a spec (`VStar.FlockRun`): its two programs, over the statement's files and one
 `flock-circuit prove` process that speaks its wire to the device as to its verifier; under SPOT (`VStar.SpotFlockRun`),
-the level's commitment."""
+the level's commitment; for Flock's plain run (`VStar.FlockPlainRun`), `PlainDevice`."""
 from __future__ import annotations
 
 import hashlib
+import os
 import select
 import socket
 import struct
 import subprocess
 from typing import IO
 
-FILE, NEXT, COMMIT = "file", "next", "commit"
+FILE, NEXT, COMMIT, PLAIN = "file", "next", "commit", "plain"
 PUBLIC = 1
 PING = 9
 OK = b"\x01"
+HELLO, OPEN, REGISTER = 1, 3, 10
 
 
 class Device:
@@ -38,19 +40,22 @@ class Device:
     def next(self, answer: bytes) -> bytes:
         """Write the verifier's `answer` to the prover, nothing before its first request, and give its next request; the
         device answers its `Ping`s itself."""
+        return self._next(answer, {PING: OK})
+
+    def _next(self, answer: bytes, own: dict[int, bytes], env: dict[str, str] | None = None) -> bytes:
         if self._conn is None:
             if answer:
                 raise ValueError("an answer before the prover's first request")
             self._process = subprocess.Popen(self._command, stdin=subprocess.DEVNULL, stdout=self._log,
-                                             stderr=self._log)
+                                             stderr=self._log, env=env)
             self._conn = self._accept()
         else:
             self._send(answer)
         while True:
             frame = self._recv()
-            if frame[:1] != bytes([PING]):
+            if not frame or frame[0] not in own:
                 return frame
-            self._send(OK)
+            self._send(own[frame[0]])
 
     def commit(self, asked: bytes) -> bytes:
         """The level's commitment: SHA-512 of the public file, the registered population's instances, as the prover
@@ -98,3 +103,30 @@ class Device:
     def _recv(self) -> bytes:
         (n,) = struct.unpack("<I", self._exact(4))
         return self._exact(n)
+
+
+class PlainDevice(Device):
+    """The device of Flock's plain run: its prover runs on fresh coins (`FC_COINS=fresh`), and the device answers the
+    requests that are no message of the run's itself: `Register` with the sample's frame it is handed, `Hello`, `Open`
+    and `Ping` with `Ok`."""
+
+    def plain(self, handed: bytes) -> bytes:
+        """Write the answer `handed` holds to the prover and give its next request (`FlockPlainRun.PLAIN`)."""
+        answer, register = _unframe(handed)
+        own = {PING: OK, HELLO: OK, OPEN: OK, REGISTER: register}
+        return self._next(answer, own, {**os.environ, "FC_COINS": "fresh"})
+
+    def programs(self) -> dict:
+        return {FILE: self.file, PLAIN: self.plain}
+
+
+def _unframe(handed: bytes) -> tuple[bytes, bytes]:
+    """The two parts of `Core.Protocol.frame`'s bytes, each after its big-endian 8-byte length."""
+    parts, at = [], 0
+    while at < len(handed):
+        (n,) = struct.unpack_from(">Q", handed, at)
+        parts.append(handed[at + 8:at + 8 + n])
+        at += 8 + n
+    if len(parts) != 2 or at != len(handed):
+        raise ValueError("the plain program is handed two framed parts")
+    return parts[0], parts[1]

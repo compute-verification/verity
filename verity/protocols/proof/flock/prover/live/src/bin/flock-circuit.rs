@@ -152,6 +152,9 @@ enum CoinMode {
     /// at Hello, the Hello answered with the root and session key, each round's coins opened against it. The prover checks
     /// each opening ([`flock_live::coin_tree::Checked`]) unless a ZK server does ([`zk_server_checks_coins`])
     Tree,
+    /// `fresh`: coins the verifier flips after each of the prover's messages and sends as they are, under no commitment: the
+    /// Hello names none and is answered `Ok`. Only a run's spec, whose verifier flipped them, reads them (`VStar.FlockPlainRun`)
+    Fresh,
 }
 
 /// The recursion's inner phase (`verity_flock.rec_live`): its ZK server adds its own streams to the session's tree
@@ -166,7 +169,9 @@ fn coin_mode() -> CoinMode {
     match std::env::var("FC_COINS").as_deref() {
         Err(_) | Ok("") => CoinMode::Seed,
         Ok("tree") => CoinMode::Tree,
-        Ok(v) => refuse(format!("FC_COINS={v}: \"tree\" (the challenger's keyed coin tree), or unset for the seed")),
+        Ok("fresh") => CoinMode::Fresh,
+        Ok(v) => refuse(format!("FC_COINS={v}: \"tree\" (the challenger's keyed coin tree), \"fresh\" (a run's verifier's coins, \
+                                 under no commitment), or unset for the seed")),
     }
 }
 
@@ -4197,6 +4202,7 @@ fn session_proved(st: &Arc<Stmt>, inst: &Arc<Instances>, t: SharedTransport, pla
         config_of(&tabs).hello()
     };
     let tree = is_zk(st) || plain_tree(st);
+    let fresh = !tree && !plan.lean_session && coin_mode() == CoinMode::Fresh;
     let mut commit: Vec<F128> = Vec::new();
     let (device, host_units, mapped, hm96) = witness_mode(st, plan);
     // the ZK server rechecks a host witness: a session whose witness the device would build is refused by the recheck's own
@@ -4373,10 +4379,12 @@ fn session_proved(st: &Arc<Stmt>, inst: &Arc<Instances>, t: SharedTransport, pla
             // M0's seed commitment (4 words), the keyed coin tree's root and session key (20; `coin_tree::Checked` checked them,
             // or the ZK server did), or under the Lean session loop, which checked them, the loop's id for the session in their
             // place (4, `Session.idFrame`)
-            Resp::Coins(c) if c.len() == if tree && !plan.lean_session { 20 } else { 4 } => commit = c,
+            Resp::Coins(c) if !fresh && c.len() == if tree && !plan.lean_session { 20 } else { 4 } => commit = c,
+            Resp::Ok if fresh => {}
             r => return Err(format!("hello: step 0 expects {}, got {r:?}",
                                     if plan.lean_session { "the Lean session loop's id for the session" }
                                     else if tree { "the verifier's coin-tree root and session key" }
+                                    else if fresh { "Ok (fresh coins)" }
                                     else { "the verifier's seed commitment" })),
         }
         if no_recheck {

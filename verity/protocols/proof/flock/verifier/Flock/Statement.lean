@@ -179,12 +179,15 @@ inductive Coins where
   | seed
   /-- the verifier's keyed coin tree (`Flock.CoinTree`): `Hello`'s `coins` is its spec, with the prover's nonce -/
   | tree (spec : CoinTree.Spec)
+  /-- coins the verifier flips after each of the prover's messages and sends as they are, under no commitment: `Hello`
+  names none. Only a run's spec, whose verifier flipped them, reads them (`ProvedScope.FRESH_COINS`). -/
+  | fresh
   deriving BEq, Inhabited
 
-/-- The keyed coin tree the coins name, which `Hello`'s `coins` carries (`helloOf`); none for a seed's. -/
+/-- The keyed coin tree the coins name, which `Hello`'s `coins` carries (`helloOf`); none for a seed's or fresh coins. -/
 def Coins.tree? : Coins → Option CoinTree.Spec
   | .tree s => some s
-  | .seed => none
+  | .seed | .fresh => none
 
 /-- Everything a session needs about the statement. -/
 structure Stmt where
@@ -229,6 +232,7 @@ def helloOf (tags : Tags) (sigma : ByteArray) (mPts : Nat) (coins : Coins) (tabl
   let base := match coins with
     | .seed => base ++ [("coins", Json.str tags.coinScheme)]
     | .tree s => base ++ [("coins", s.coins "")]
+    | .fresh => base
   let base := if tags.hm96Rows then base ++ [("digests", Json.str "sha512")] else base
   canon (Json.mkObj (if tags.retainRounds then base ++ [("rounds", Json.str "bytes retained")] else base))
 

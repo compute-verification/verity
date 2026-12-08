@@ -42,13 +42,16 @@ def statement (x : Statement) (left : Array Sampled) : FlockRun.Statement :=
   | some last => { x.flock with sample := some (sampleOf x.population last.units) }
   | none => x.flock
 
-/-- SPOT's statement of the files `files` for a level of `k` units: the population is the setup's at no sample, and
-the shape is the setup's at the first `k` units, as at every subset of `k`. -/
-def statementOf (pp : FlockRun.Params) (files : Array (String × ByteArray)) (k : Nat) : V Statement := do
-  let population := (← FlockRun.setupAt pp files none).2.n
+/-- SPOT's statement of the files `files` for a level of `k` units under the setup `setup`: the population is the
+setup's at no sample, and the shape is the setup's at the first `k` units, as at every subset of `k`. -/
+def statementBy (setup : FlockRun.SetupOf) (pp : FlockRun.Params) (files : Array (String × ByteArray)) (k : Nat) :
+    V Statement := do
+  let population := (← FlockRun.setupBy setup pp files none).2.n
   if k == 0 || k > population then throw s!"a level of {k} units of a population of {population}"
-  let x ← FlockRun.statementOf pp files (some (sampleOf population (Array.range k)))
+  let x ← FlockRun.statementBy setup pp files (some (sampleOf population (Array.range k)))
   pure ⟨{ x with sample := none }, population⟩
+
+def statementOf : FlockRun.Params → Array (String × ByteArray) → Nat → V Statement := statementBy FlockRun.zkSetup
 
 def spec : Core.Spec := Spot.RunSpec.spec FlockRun.spec statement (fun (_ : Unit) _ => ())
 

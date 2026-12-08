@@ -78,21 +78,6 @@ def checkDescription (st : Stmt) (registered : Option (Array Registered.Port)) :
   | some own => Registered.namesOnce st.c >>= fun _ => Registered.checkDescription st.c st.pub own
   | none => Registered.check st.c st.pub none false
 
-/-- A statement's identifier (`Flock.HmRow`): the public header's `identifier`, a JSON object Flock does not read, must be the
-verifier's own `--identifier F` (`own`, its RFC 8785 form) in RFC 8785 form: `canon`'s, on the domain where it is RFC 8785
-(`Program.domainError`). The public digest binds the header, so Σ binds the identifier; a header with one and no `F`, or
-`F` and a header with none, refuses. -/
-def checkIdentifier (st : Stmt) (own : Option String) : V Unit :=
-  match st.pub.header.getObjVal? "identifier", own with
-  | .error _, none => pure ()
-  | .error _, some _ => throw "identifier: the verifier holds an identifier (--identifier F), and the public header names none"
-  | .ok j, own => do
-    let .obj _ := j | throw "identifier: the public header's identifier is not a JSON object"
-    if let some e := Program.domainError j "identifier" then
-      throw s!"identifier: the public header's identifier is outside canonical JSON's RFC 8785 domain: {e}"
-    let some own := own | throw "identifier: the public header names an identifier; pass the verifier's own (--identifier F)"
-    if (← canon j) != own then throw "identifier: the public header's identifier is not the verifier's own (--identifier F)"
-
 /-- The statement of `tags` from its inputs; an `hm96-sha512/row/v1` statement needs no compression circuit and, for a sampled
 session, is the sampled proof blocks' statement over the registered population (`Flock.Draw`). -/
 def buildStmt (tags : Tags) (circuitB pubB compB : ByteArray) (coins : Coins) (tables : List (String × ByteArray))
@@ -1146,19 +1131,13 @@ def verifyCmdBy (readers : ByteArray → ProgramRead.Readers) (circuits : Circui
     -- `ProvedScope.served` or a plain session on seed coins (`ProvedScope.servedForm`), then under `agree` upstream's
     -- plain files, which `verify` refuses whatever else holds, then a recursive session's (`RecSetup.notRecursive`)
     let refusals : String × Array Setup → Except String Unit := fun (record, tabs) => do
-      scope
-      ProvedScope.sizesOk zk (tabs.map Setup.m)
-      if draw.isNone then ProvedScope.sampleDesign zk tags plainTables draw
-      RecSetup.fullSample recInner (recPart.isSome || recBindings.isSome || recRows.isSome) draw record
-      RecSetup.innerSampled recCoins
-      RecSetup.denseOnly recInner
-      RecSetup.zkOnly zk (args.any (·.startsWith "--rec-"))
-      ProvedScope.programHeld program
-      ProvedScope.programBound parsed handed
-      RecordText.check record
-      ksFiles
-      if zk && recInner.isNone then KsScope.checkOf ksParsed tags pubB count draw
-      ProvedScope.servedForm stmtTags coins
+      Refusals.after scope zk plainTables tags stmtTags (tabs.map Setup.m) draw
+        (do
+          RecSetup.fullSample recInner (recPart.isSome || recBindings.isSome || recRows.isSome) draw record
+          RecSetup.innerSampled recCoins
+          RecSetup.denseOnly recInner
+          RecSetup.zkOnly zk (args.any (·.startsWith "--rec-")))
+        program parsed ksParsed handed record ksFiles (zk && recInner.isNone) pubB count (some coins)
       if stmtTags.upstreamPlain then throw UPSTREAM_PLAIN
       RecSetup.notRecursive (args.any (·.startsWith "--rec-"))
     if let some k := coinKey then coinKeys := coinKeys.push k

@@ -449,6 +449,10 @@ before the session's first coin, not bounds state by state.
 - **`tree` coins** (`--zk`, `--coins tree`; `coin-tree/hm96-sha512/v2`): the `--zk` headlines' coins, and a plain
   one's under `--coins tree`. Soundness pays `N·2^-256` for the commitment's statistical hiding (A6, tree coins); zero
   knowledge uses its binding (`cr/sha-512`).
+- **`fresh` coins** (`FC_COINS=fresh`; Flock's plain run as a spec, `VStar.FlockPlainRun`): the verifier flips each
+  round's coins after the prover's message and sends them as they are, under no commitment, as the model's coin nodes
+  sample them. A record file's coins have no custody, so `verity-verify-proof` refuses them by name
+  (`ProvedScope.FRESH_COINS`); only the run's last round, which holds the coins its verifier flipped, reads them.
 - **The random-oracle model is not used.** Its version of the compiled bound is only a cross-check.
 - **Quantum provers.** The oracle layer holds against them, but the compiled theorem is classical. The
   compiled protocol is post-quantum sound only asymptotically, and only if SHA-512 is collapsing, which is a conjecture
