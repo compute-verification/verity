@@ -66,6 +66,9 @@ def challenge : List Item := .squeeze 2 2 :: msg
 
 def oodIntro (dim : Nat) : List Item := [.squeeze 2 dim, .observe 1 1] ++ msg ++ [.nonce, .squeeze 1 1]
 
+/-- The log2 of a level's tree top's nodes: its first stratum (`fast100`). -/
+def topLog (lv : Level) : Nat := lv.strata.getD 0 0
+
 def queryLevel (lv : Level) : List Item := [.nonce, .squeeze 2 lv.q, .nonce, .squeeze 2 (Nat.log2 (lv.q - 1) + 1)]
 
 /-- **A rep's calls**, at `m`, `kLog` and `claims` on the schedule `sch`: `bindAndZerocheck`, `lincheck`, `ringSwitch`
@@ -84,13 +87,13 @@ def calls (m kLog claims : Nat) (sch : Schedule) : List Item := Id.run do
   let mut out := zerocheck ++ lincheck ++ ringSwitch ++
     [.label "flock-ligerito-basis-f256-split-v0", .observe 1 1, .level0, .squeeze 2 sch.n, .observe 1 1, .nonce,
       .squeeze 1 1] ++ msg ++ (List.replicate sch.k0 challenge).flatten ++
-    [.top (2 ^ (lv 1).cap)] ++ oodIntro split ++ oodIntro split ++ queryLevel (lv 0) ++ msg ++ [.nonce, .squeeze 1 1]
+    [.top (2 ^ topLog (lv 1))] ++ oodIntro split ++ oodIntro split ++ queryLevel (lv 0) ++ msg ++ [.nonce, .squeeze 1 1]
   for i in [0:R] do
     out := out ++ (List.replicate 4 challenge).flatten
     let ext := split - 4
     if i + 1 < R then
       split := ext + 1
-      out := out ++ [.top (2 ^ (lv (i + 2)).cap)] ++ oodIntro split ++ oodIntro split ++ queryLevel (lv (i + 1)) ++ msg ++
+      out := out ++ [.top (2 ^ topLog (lv (i + 2)))] ++ oodIntro split ++ oodIntro split ++ queryLevel (lv (i + 1)) ++ msg ++
         [.nonce, .squeeze 1 1]
     else
       out := out ++ List.replicate (2 ^ (ext + 1)) (.observe 1 1) ++ queryLevel (lv R) ++ [.nonce, .squeeze 1 1]
@@ -193,8 +196,8 @@ def roundRows (sh : Shape) (rep j : Nat) (frame : ByteArray) : V (List ByteArray
   let some round := (rounds sh)[j]? | throw s!"{FRAME}rep {rep} has no round {j}"
   let some r := FlockRun.roundOf frame | throw s!"{FRAME}rep {rep}'s round {j} is not a Round"
   if r.stream != stream sh rep || r.n != coinsOf round then throw s!"{FRAME}rep {rep}'s round {j} is not the shape's"
-  let s ← split r.content (j == 0)
-  pure ((messageRows s.free ++ (s.caps.toList.drop (copiesOf round)).flatMap topRows).map rowBytes)
+  let ⟨tops, free, _⟩ ← split r.content (j == 0)
+  pure ((messageRows free ++ (tops.toList.drop (copiesOf round)).flatMap topRows).map rowBytes)
 
 /-- `root_B`'s rows, a node each. -/
 def commitRows (frame : ByteArray) (table : String) : V (List ByteArray) := do
