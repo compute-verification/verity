@@ -819,4 +819,73 @@ end Induction
 
 end Fuel
 
+section Sound
+
+theorem rel_empty_with (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+    (S : Spec) (uses : String → Prop) (device : Party → Nat → Device) (P : Prover) :
+    Rel specs pp x k S uses device P {} {} where
+  shared := by simp [Log.inside]
+  count := rfl
+  kept := fun _ _ _ _ _ => rfl
+  arrival := fun _ _ _ _ => rfl
+  replay := ⟨by simp [replay], rfl, fun _ _ _ => rfl, rfl, rfl, rfl⟩
+
+/-- Where entry `k` holds the prover and the verifier, and no other entry uses an id it uses, an invariant of the
+simulation holds from the start, against every list prover. -/
+def InvariantWith : Prop :=
+  ∀ (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat) (S : Spec)
+    (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Device) (P : Prover) (G : Run → Prop),
+    (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩ → Party.prover ∈ S.parties → Party.verifier ∈ S.parties →
+    (∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i) →
+    ∃ J : State → State → Prop, J {} {} ∧ @Invariant specs pp x k device P S ppS xS G J
+
+/-- Where entry `k` does not hold the verifier, the list's run is never accepted while `G` fails of entry `k`'s run
+inside it. -/
+def RejectsWithout : Prop :=
+  ∀ (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat) (S : Spec)
+    (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Device) (fuel : Nat) (P : Prover) (G : Run → Prop),
+    (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩ → Party.verifier ∉ S.parties →
+    Game.prob (fun run => run.bit = true ∧ ¬ G (resultOf (run.log.inside k)))
+      ((Spec.list specs).game pp x device fuel) ((Spec.list specs).play pp x device fuel P) = 0
+
+/-- **A list is sound for what an entry is sound for, where entries have attesters**, wherever an invariant of the
+simulation holds from the start and a list whose entry `k` lacks the verifier never accepts. -/
+theorem listSoundWith_of (hI : InvariantWith) (hR : RejectsWithout) : ListSoundWith := by
+  intro specs pp x k G δ
+  refine (all_iff _ specs pp x 0).mpr fun j hj hjk hP hS hall device fuel => ?_
+  rw [Nat.zero_add] at hjk
+  subst hjk
+  have hk : (entries specs pp x)[j]? =
+      some ⟨(entries specs pp x)[j].1, (entries specs pp x)[j].2.1, (entries specs pp x)[j].2.2⟩ :=
+    List.getElem?_eq_getElem hj
+  have hdisj : ∀ E j', (E, j') ∈ (entries specs pp x).zipIdx → j' ≠ j → ∀ i, Uses E.1 E.2.1 E.2.2 i →
+      ¬ Uses (entries specs pp x)[j].1 (entries specs pp x)[j].2.1 (entries specs pp x)[j].2.2 i := by
+    intro E j' hE hj'
+    have hE' := List.mem_zipIdx_iff_getElem?.mp hE
+    have hj'l : j' < (entries specs pp x).length := by
+      by_contra hc
+      rw [List.getElem?_eq_none (by omega)] at hE'
+      cases hE'
+    rw [List.getElem?_eq_getElem hj'l] at hE'
+    cases Option.some.inj hE'
+    have := (all_iff _ specs pp x 0).mp hall j' hj'l
+    exact this (by omega)
+  rw [soundFor_iff]
+  intro P
+  by_cases hv : Party.verifier ∈ (entries specs pp x)[j].1.parties
+  · obtain ⟨J, h0, hJ⟩ := hI specs pp x j _ _ _ device P G hk hP hv hdisj
+    have hSmem : (entries specs pp x)[j].1 ∈ specs := by
+      have := List.mem_map_of_mem (f := Sigma.fst) (List.getElem_mem hj)
+      rwa [entries_fst specs pp x] at this
+    have hLP : Party.prover ∈ (Spec.list specs).parties :=
+      (mem_list_parties specs _).mpr (.inr ⟨_, hSmem, hP⟩)
+    have hSH : ∀ q ∈ (entries specs pp x)[j].1.parties, q ≠ .prover → q ∈ honest specs := fun q hq hqp =>
+      mem_honest.mpr ⟨(mem_list_parties specs q).mpr (.inr ⟨_, hSmem, hq⟩), hqp⟩
+    have hle := prob_le G hk hP hLP hSH hdisj hJ fuel {} {} h0 (rel_empty_with _ _ _ _ _ _ _ _)
+    exact hle.trans ((soundFor_iff _ _ _ device fuel _ δ).mp (hS device fuel) _)
+  · rw [hR specs pp x j _ _ _ device fuel P G hk hv]
+    exact zero_le
+
+end Sound
+
 end Core.Spec.ListWith
