@@ -2,7 +2,8 @@
 # GLM-5.3 served on its node at vLLM's production settings (`run.sh serve`): the checkpoint staged in STAGE where the node
 # holds none, the node's cuBLAS device pin, then prod_repro's serve of arm prod-routes (prod, the recipe's line, with the
 # step record, each request's ids and the route capture) under LOAD, REPS passes, and the first pass replayed twice;
-# last, the tokens the two served passes gave the same prompts. Everything under out/: device_pin.json, prod_repro.{txt,json},
+# last, the tokens the two served passes gave the same prompts. Everything under out/: nvidia-smi.*.txt (confidential
+# computing, topology, NVLink), device_pin.json, prod_repro.{txt,json},
 # prod-routes/ (its server's log, routes/), replay-compiled*/, served_twice.json, routes_summary.json.
 set -uo pipefail
 for v in VENV CUDA_HOME LOAD REPS; do
@@ -17,6 +18,7 @@ export PYTHONPATH=$TREE:$TREE/adapters/vllm:$TREE/adapters/torch:$TREE/tools/con
 made=()
 trap '[ ${#made[@]} = 0 ] || rm -rf "${made[@]}"' EXIT
 log "serve of GLM-5.3 from $(git rev-parse HEAD 2>/dev/null || echo "${RESEARCH_SOURCE_SHA:-?}") on $(hostname): $(nvidia-smi --query-gpu=name --format=csv,noheader | sort | uniq -c | xargs)"
+for q in "conf-compute -q" "topo -m" "nvlink -s"; do nvidia-smi $q > "$OUT/nvidia-smi.${q%% *}.txt" 2>&1; done
 
 if [ -z "${CHECKPOINT:-}" ] && [ -n "${STAGE:-}" ]; then
   H=$(mktemp -d "$STAGE/verity-glm53.XXXXXX") || exit 2
