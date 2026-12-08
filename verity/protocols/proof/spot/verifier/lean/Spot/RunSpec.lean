@@ -4,7 +4,6 @@ public import CoreProtocol.Host
 public import Spot.Draw
 public import Spot.Levels
 public import Spot.OneStage
-meta import Spot.Draw
 meta import Spot.OneStage
 
 /-!
@@ -109,9 +108,9 @@ def own (before : Array Sampled) (held : Held) : Array Sampled :=
   before.mapIdx fun i s => { s with commitment := ((held[2 * i]?.join).map (·.bytes)).getD s.commitment }
 
 /-- **SPOT's order at `levels`**, after the levels that left `before`. At a level the prover's device commits
-(`COMMIT`), and the verifier then sends the level's coins, its own flips or its device's (`coinsMessage`): they sample
-the level's units (`Draw.sampleUnits`). After the last level there is one run of `X`, on the statement `statement` gives
-of what the levels left, where the prover's input is `input` of it with the commitments the prover itself holds (`own`). The
+(`COMMIT`), and the verifier then sends the level's coins (`coinsMessage`): they sample the level's units
+(`Draw.sampleUnits`). After the last level there is one run of `X`, on the statement `statement` gives of what the
+levels left, where the prover's input is `input` of it with the commitments the prover itself holds (`own`). The
 verifier's bit is that run's. Where the order cannot read a level's two messages, which it can among a prover and a
 verifier, the verifier refuses. -/
 def levelsOrderBy (src : Coins) (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
@@ -164,11 +163,17 @@ def spec (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statemen
   specBy .own X statement input population
 
 /-- A level from its text, `{"commitment", "population", "design"}`, its design a one-stage sampling design's object
-(`Draw.flockSamplingDesign`) that main's check covers (`OneStage.coveredDesign`: no Bernoulli one, at any rate). -/
-def levelOf (j : Json) : V Level := do
+(`Draw.flockSamplingDesign`). -/
+def levelOfText (j : Json) : V Level := do
   let population ← Flock.J.nat j "population" "level"
   pure { commitment := ← Flock.J.nat j "commitment" "level", population,
-         design := ← OneStage.coveredDesign (← Draw.flockSamplingDesign (← Flock.J.get j "design" "level") population) }
+         design := ← Draw.flockSamplingDesign (← Flock.J.get j "design" "level") population }
+
+/-- A level from its text (`levelOfText`), its design one main's check covers (`OneStage.coveredDesign`: no Bernoulli
+one, at any rate). -/
+def levelOf (j : Json) : V Level := do
+  let l ← levelOfText j
+  pure { l with design := ← OneStage.coveredDesign l.design }
 
 /-- SPOT over a spec with its texts: the parameters are `{"levels": [level, ...], "inner": X's}`. -/
 def hostedBy (src : Coins) (X : Hosted) {S W : Type} (statement : S → Array Sampled → X.spec.Statement)
@@ -191,11 +196,13 @@ def hosted (X : Hosted) {S W : Type} (statement : S → Array Sampled → X.spec
 #guard levelsReason [⟨64, 4, .subset 1⟩] (some 4) == none && levelsReason [⟨64, 4, .subset 1⟩] none == none
 #guard levelsReason [] (some 4) == some (levelsRefusal 0)
 
-#guard match levelOf (Json.mkObj [("commitment", 64), ("population", 4),
-    ("design", Json.mkObj [("law", "bernoulli"), ("p", "1/2")])]) with
+private def levelText (l : Level) : Json :=
+  Json.mkObj [("commitment", Lean.toJson l.commitment), ("population", Lean.toJson l.population),
+    ("design", l.design.toJson)]
+
+#guard match levelOf (levelText ⟨64, 4, .bernoulli 1 2⟩) with
   | .error e => e == Draw.BERNOULLI
   | .ok _ => false
-#guard (levelOf (Json.mkObj [("commitment", 64), ("population", 4),
-  ("design", Json.mkObj [("law", "subset"), ("k", 1)])])).isOk
+#guard (levelOf (levelText ⟨64, 4, .subset 1⟩)).isOk
 
 end Spot.RunSpec
