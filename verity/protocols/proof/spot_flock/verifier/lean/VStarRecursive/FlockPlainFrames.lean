@@ -106,11 +106,20 @@ def roundsOf (items : List Item) : Array (Array Item) :=
     | _ => (done, cur.push it)) (#[], #[])
   if open_.isEmpty then done else done.push open_
 
-/-- **A rep's rounds** at the shape: each its calls, the last a squeeze of its coins. Every rep has the same. -/
-def rounds (sh : Shape) : Array (Array Item) :=
-  match fast100 sh.m with
-  | some sch => roundsOf (calls sh.m sh.kLog sh.claims sch)
+/-- **A rep's rounds** at `m`, `kLog` and `claims`: each its calls, the last a squeeze of its coins. Every rep has the
+same. -/
+def roundsAt (m kLog claims : Nat) : Array (Array Item) :=
+  match fast100 m with
+  | some sch => roundsOf (calls m kLog claims sch)
   | none => #[]
+
+def rounds (sh : Shape) : Array (Array Item) := roundsAt sh.m sh.kLog sh.claims
+
+/-- `root_B`'s nodes at `m`: level 0's top's. -/
+def rootNodes (m : Nat) : Nat :=
+  match fast100 m with
+  | some sch => 2 ^ topLog (sch.levels.getD 0 default)
+  | none => 0
 
 /-- A round's coins: its last call's. -/
 def coinsOf (round : Array Item) : Nat :=
@@ -136,11 +145,15 @@ def rowBytes (row : Array Nat) : ByteArray :=
 def wordsOf (b : ByteArray) : Array Nat :=
   (Array.range ((b.size + 1) / 2)).map fun i => (b.get! (2 * i)).toNat + 256 * (b.get! (2 * i + 1)).toNat
 
+/-- A row's bytes, `ROW_WORDS` words: a tree top's node's, or a block of a free elements' row's. -/
+def ROW_BYTES : Nat := 2 * ZkServer.ROW_WORDS
+
 /-- The bytes of a round's rows, in order: its free elements' row where it has free elements, then a row a node of each
 of its fresh tops (`ZkServer.ROW_WORDS` words each). -/
 def rowSizes (round : Array Item) : List Nat :=
   let e := elementsOf round
-  (if e == 0 then [] else [2 * ((8 * e + 63) / 64 * 64)]) ++ (topsOf round).flatMap fun nodes => List.replicate nodes 128
+  (if e == 0 then [] else [(16 * e + ROW_BYTES - 1) / ROW_BYTES * ROW_BYTES]) ++
+    (topsOf round).flatMap fun nodes => List.replicate nodes ROW_BYTES
 
 /-- A free element's 16 bytes from words `8 i` to `8 i + 7` of the row. -/
 def elementBytes (row : Array Nat) (i : Nat) : ByteArray :=

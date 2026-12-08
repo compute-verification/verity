@@ -33,8 +33,8 @@ SPOT_ID = f"spot({ID})"
 REC_SPOT_ID = f"rec({SPOT_ID},example/sha512,example/shown)"
 #: the smallest level
 K = 1
-#: the most bytes of a `Commit`, a `Link` or a round's message, and of a proof's
-MESSAGE, PROOF = 1 << 16, 1 << 20
+#: the most bytes of a proof's message
+PROOF = 1 << 20
 #: the toy outer argument system's most bytes (`Core.Example.shown`)
 OUTER = 1 << 26
 COMMITMENT = 64
@@ -108,9 +108,9 @@ def test_the_last_round_refuses_a_wide_leaf_statement(prover: Path, staged: Path
                                                   " version's schedule"}, "refused": "rejected"}
     sent = Counter((p, e.channel) for p in spec.parties for e in r.transcripts[p]
                    if e.dir == "out" and e.channel in spec.parties)
-    # every message of the honest run's was sent, so the refusal is the last round's
-    rounds = sent[("prover", "verifier")] - -(-sum(f["bytes"] for f in statement["files"]) // CHUNK) - 4
-    assert rounds > 0 and rounds % 2 == 0 and sent[("verifier", "prover")] >= 1 + rounds
+    # the files, the rows and the two proofs were sent, so the refusal is the last round's
+    rows = sent[("prover", "verifier")] - -(-sum(f["bytes"] for f in statement["files"]) // CHUNK) - 2
+    assert rows > 0 and sent[("verifier", "prover")] > 0
 
 
 def _received(spec, r) -> list[tuple[str, bytes | None]]:
@@ -128,7 +128,7 @@ def _received(spec, r) -> list[tuple[str, bytes | None]]:
     return got
 
 
-INNER = {"chunk": CHUNK, "tags": TAGS, "message": MESSAGE, "proof": PROOF}
+INNER = {"chunk": CHUNK, "tags": TAGS, "proof": PROOF}
 
 
 @pytest.mark.slow
@@ -139,10 +139,10 @@ def test_one_honest_plain_run_is_accepted(prover: Path, staged: Path, tmp_path: 
     sent = Counter((p, e.channel) for p in spec.parties for e in r.transcripts[p]
                    if e.dir == "out" and e.channel in spec.parties)
     files = -(-sum(f["bytes"] for f in statement["files"]) // CHUNK)
-    # the prover sends the files, its Commit, its Link, each round and the two proofs; the verifier, coins after the
-    # Commit and after each round, at most FLIP bytes a message
-    rounds = sent[("prover", "verifier")] - files - 4
-    assert rounds > 0 and rounds % 2 == 0 and sent[("verifier", "prover")] >= 1 + rounds
+    # the prover sends the files, its requests' rows and the two proofs; the verifier, coins after the Commit and
+    # after each round, at most FLIP bytes a message
+    rows = sent[("prover", "verifier")] - files - 2
+    assert rows > 0 and sent[("verifier", "prover")] > 1
 
 
 @pytest.mark.slow

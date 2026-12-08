@@ -11,7 +11,7 @@ import struct
 import subprocess
 from typing import IO
 
-FILE, NEXT, COMMIT, PLAIN = "file", "next", "commit", "plain"
+FILE, NEXT, COMMIT, ROW = "file", "next", "commit", "row"
 PUBLIC = 1
 PING = 9
 OK = b"\x01"
@@ -106,27 +106,58 @@ class Device:
 
 
 class PlainDevice(Device):
-    """The device of Flock's plain run: its prover runs on fresh coins (`FC_COINS=fresh`), and the device answers the
-    requests that are no message of the run's itself: `Register` with the sample's frame it is handed, `Hello`, `Open`
-    and `Ping` with `Ok`."""
+    """The device of Flock's plain run: its prover runs on fresh coins (`FC_COINS=fresh`), the device answers the
+    requests that are no message of the run's itself (`Register` with the sample's frame it is handed, `Hello`, `Open`
+    and `Ping` with `Ok`), and it cuts each of the prover's requests into its rows."""
 
-    def plain(self, handed: bytes) -> bytes:
-        """Write the answer `handed` holds to the prover and give its next request (`FlockPlainRun.PLAIN`)."""
-        answer, register = _unframe(handed)
+    _rows: list[bytes]
+
+    def row(self, handed: bytes) -> bytes:
+        """Write each answer `handed` holds to the prover, reading its next request after each, and give row `index` of
+        the last request read (`FlockPlainRun.ROW`)."""
+        answers, register, index, first, copies = _unframe(handed, 5)
         own = {PING: OK, HELLO: OK, OPEN: OK, REGISTER: register}
-        return self._next(answer, own, {**os.environ, "FC_COINS": "fresh"})
+        env = {**os.environ, "FC_COINS": "fresh"}
+        if answers:
+            for answer in _unframe(answers):
+                request = self._next(answer, own, env)
+            self._rows = _rows(request, _u64(first) == 1, _u64(copies))
+        return self._rows[_u64(index)]
 
     def programs(self) -> dict:
-        return {FILE: self.file, PLAIN: self.plain}
+        return {FILE: self.file, ROW: self.row}
 
 
-def _unframe(handed: bytes) -> tuple[bytes, bytes]:
-    """The two parts of `Core.Protocol.frame`'s bytes, each after its big-endian 8-byte length."""
+def _rows(request: bytes, first: bool, copies: int) -> list[bytes]:
+    """A request's rows (`FlockPlainFrames`): `root_B`'s nodes' of a `Commit`, a `Round`'s free elements' and its tops'
+    after its first `copies`, which are `root_B`'s, none of a `Link`, and a proof's whole frame."""
+    from . import rec_live as RL
+
+    tag, *fields = RL.decode_req(request)
+    if tag == RL.REQ_COMMIT:
+        (_, root_b), = fields[1]
+        words = RL.top_rows(root_b)
+    elif tag == RL.REQ_ROUND:
+        s = RL.split_round(fields[1], first)
+        words = RL.message_rows(s.free) + [r for top in s.caps[copies:] for r in RL.top_rows(top)]
+    elif tag == RL.REQ_LINK:
+        words = []
+    else:
+        return [request]
+    return [struct.pack(f"<{len(r)}H", *r) for r in words]
+
+
+def _u64(b: bytes) -> int:
+    return struct.unpack(">Q", b)[0]
+
+
+def _unframe(handed: bytes, count: int | None = None) -> list[bytes]:
+    """The parts of `Core.Protocol.frame`'s bytes, each after its big-endian 8-byte length, `count` of them if given."""
     parts, at = [], 0
     while at < len(handed):
         (n,) = struct.unpack_from(">Q", handed, at)
         parts.append(handed[at + 8:at + 8 + n])
         at += 8 + n
-    if len(parts) != 2 or at != len(handed):
-        raise ValueError("the plain program is handed two framed parts")
-    return parts[0], parts[1]
+    if at != len(handed) or count is not None and len(parts) != count:
+        raise ValueError(f"the row program is handed {count} framed parts")
+    return parts

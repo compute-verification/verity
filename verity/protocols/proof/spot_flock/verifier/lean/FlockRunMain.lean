@@ -68,7 +68,7 @@ def main (args : List String) : IO UInt32 := do
         out := out.push (b.extract (at_ + 4) (at_ + 4 + n))
         at_ := at_ + 4 + n
       return out
-    printed ((FlockPlainRun.rebuilt { tags, chunk := 1, message := 0, proof := 0 } x (← readFiles paths) reqs).map
+    printed ((FlockPlainRun.rebuilt { tags, chunk := 1, proof := 0 } x (← readFiles paths) reqs).map
       fun (n, bad) => Lean.Json.mkObj [("requests", Lean.toJson n), ("not_rebuilt", Lean.toJson bad)])
   | ["units", k, population, hex] =>
     match k.toNat?, population.toNat?, Flock.unhex hex with
