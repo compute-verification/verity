@@ -28,9 +28,9 @@ def bench():
 
 
 def test_the_long_toy_is_accepted_and_sends_the_models_messages(bench, tmp_path):
-    assert bench.guard(tmp_path, ("long",)) == []
+    assert bench.guard(tmp_path, (bench.TOY,)) == []
 
 
 @pytest.mark.slow
 def test_each_memory_run_is_accepted_and_sends_the_models_messages(bench, tmp_path):
-    assert bench.guard(tmp_path, tuple(bench.R.CASES)) == []
+    assert bench.guard(tmp_path, bench.R.RUNS) == []
