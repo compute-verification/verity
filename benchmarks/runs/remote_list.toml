@@ -17,7 +17,6 @@ samples = 3
 [params."verity/sampled-proofs/v1"]
 anchors = []
 delta = "1/2"
-law = {k = 1, law = "stratified"}
 levels = 1
 scheme = "frame-v3-sha512/hm96-sha512"
 
