@@ -1581,6 +1581,54 @@ theorem stop_le (hlen : (statedParties S).length ≤ 2) (hprov : .prover ∈ S.p
     · exact .inl rfl
     · exact .inr hprov
 
+theorem waiting_at {st : State} (hlen : (statedParties S).length ≤ 2) (hI : Pre st) (hns : ¬ Stop most read pp st)
+    (r : Nat → Option ByteArray) :
+    Waiting (build (S.stated id most read) pp .verifier () () (holdsAt device st .verifier)
+      (deviceAt device st .verifier r)) := by
+  refine verifier_pre most read pp hlen (fun e he => ?_) (fun ⟨e, x, hm, hf, hr⟩ => ?_) _
+  · rw [holdsAt_eq] at he
+    obtain ⟨e', he', rfl⟩ := Array.mem_map.mp he
+    exact hI.senders e' (Array.mem_filter.mp he').1
+  · rw [holdsAt_eq, message_map _ _ (stamp_run _ _)] at hm
+    cases hm' : (st.run.log.of .verifier).message 0 with
+    | none => rw [hm'] at hm; cases hm
+    | some e' =>
+      rw [hm'] at hm
+      cases hm
+      exact hns ⟨e', x, hm', hf, hr⟩
+
 end Two
+
+/-- **A stated spec with two parties is sound for its spec's property of the run inside**: where `S`'s parties are
+among the prover and the verifier and hold the prover, and `S` is sound at `δ` for `G x` on every statement `x`, on
+every device family and fuel, the stated spec is sound at `δ` for: the verifier's first message reads to a statement
+`x`, and `G x` holds of the run of `S` inside. -/
+def StatedSoundTwo : Prop :=
+  ∀ (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement) (pp : S.Params)
+    (G : S.Statement → Run → Prop) (δ : ℝ≥0∞),
+    (S.parties ++ [Party.prover, .verifier]).eraseDups.length ≤ 2 → .prover ∈ S.parties →
+    (∀ x device fuel, S.SoundFor pp x device fuel (fun run => G x (resultOf run.log)) δ) →
+    ∀ device fuel, (S.stated id most read).SoundFor pp () device fuel
+      (fun run => ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, read e.bytes = .ok x ∧
+        G x (resultOf (run.log.inside 1))) δ
+
+theorem statedSoundTwo : StatedSoundTwo := by
+  intro S id most read pp G δ hlen hprov hS device fuel
+  refine (soundFor_iff _ _ _ _ _ _ _).mpr fun P => ?_
+  have hpv := parties_two hlen
+  refine le_of_eq_of_le (prob_same _ _ (l' := [.verifier, .prover]) (fun q => ?_) _ _ _ _) ?_
+  · show q ∈ statedParties S ↔ _
+    simp only [List.mem_cons, List.not_mem_nil, or_false]
+    constructor
+    · intro hq
+      exact (hpv q hq).elim .inr .inl
+    · rintro (rfl | rfl) <;> simp [statedParties, List.mem_eraseDups]
+  refine prob_gameOf_le_inv [.verifier, .prover] device (algT id most read pp) P Pre (Stop most read pp)
+    (StatedBad read G) δ (fun fuel st hI hs => stop_le id most read pp G δ device hlen hprov hS P fuel hI hs)
+    (fun st hI _ hb => by simp [StatedBad, hI.bit] at hb) (fun st r R hI hns hstep hb => ?_)
+    (fun st r R hI hns hstep c => hI.next device (step_pre (waiting_at id most read pp device hlen hI hns _) hstep) _ c)
+    fuel {} pre_empty
+  have := step_pre_inl (waiting_at id most read pp device hlen hI hns _) hI.bit hstep
+  simp [StatedBad, this] at hb
 
 end Core.Spec
