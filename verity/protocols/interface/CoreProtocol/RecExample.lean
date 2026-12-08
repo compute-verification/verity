@@ -67,36 +67,40 @@ def salt (byte : UInt8) : ByteArray := ⟨Array.replicate 8 byte⟩
 
 #guard recEcho.id == "rec(example/echo,example/sha512,example/shown)" && recEcho.parties == [.prover, .verifier]
 #guard (recEchoRun v).bit && refusals (recEchoRun v) == []
--- the prover holds each of its messages and its salt, and the verifier the commitment in their place
-#guard lengths (recEchoRun v) .prover == #[2, 8, 64, 2, 2, 8, 64]
-#guard lengths (recEchoRun v) .verifier == #[64, 2, 64, 1]
-#guard ((recEchoRun v).log.filter (·.run == [])).map (·.place) == #[0, 1, 2, 3, 4, 5, 6, 8]
+-- the prover holds its first message and its salt, and the verifier the commitment in their place; the answer, after
+-- the verifier's last coins, is withheld: the prover holds it, and only the outer prover is given it
+#guard lengths (recEchoRun v) .prover == #[2, 8, 64, 2, 2]
+#guard lengths (recEchoRun v) .verifier == #[64, 2, 1]
+#guard ((recEchoRun v).log.filter (·.run == [])).map (·.place) == #[0, 1, 2, 3, 4, 6]
 #guard ((recEchoRun v).log.filter fun e => e.run == [] && e.place == 2).map (·.bytes) == #[sha.commit v (salt 2)]
-#guard ((recEchoRun v).log.filter fun e => e.run == [] && e.place == 6).map (·.bytes)
-  == #[sha.commit (xor v ⟨#[4, 4]⟩) (salt 6)]
+#guard ((recEchoRun v).log.filter fun e => e.run == [] && e.place == 4).map (·.receivers) == #[[]]
 -- each run ends with one run of the outer argument system, on the commitments and the verifier's messages
-#guard ((recEchoRun v).log.filter (·.run == [7])).map (·.place) == #[0, 1]
-#guard ((recEchoRun v).log.filter fun e => e.run == [7] && e.place == 0).map (·.bytes)
-  == #[Protocol.frame #[v, salt 2, xor v ⟨#[4, 4]⟩, salt 6]]
+#guard ((recEchoRun v).log.filter (·.run == [5])).map (·.place) == #[0, 1]
+#guard ((recEchoRun v).log.filter fun e => e.run == [5] && e.place == 0).map (·.bytes)
+  == #[Protocol.frame #[v, salt 2, xor v ⟨#[4, 4]⟩, .empty]]
 #guard refusal (recEcho.verdict ((), MOST) v ((recEchoRun v).log.of .verifier) 16) == none
 -- what is proved is the inner check: the statement, and the answer under the random string
-#guard refusals (recEchoRun c) == [([7], .verifier, ECHO_VALUES), ([], .verifier, Rec.OUTER)]
+#guard refusals (recEchoRun c) == [([5], .verifier, ECHO_VALUES), ([], .verifier, Rec.OUTER)]
 #guard refusals (recEchoRun v fun honest => deviating honest [] 4 zero)
-  == [([7], .verifier, ECHO_ANSWER), ([], .verifier, Rec.OUTER)]
+  == [([5], .verifier, ECHO_ANSWER), ([], .verifier, Rec.OUTER)]
 -- a commitment the openings do not open
 #guard refusals (recEchoRun v fun honest => deviating honest [] 2 (sha.commit c (salt 2)))
-  == [([7], .verifier, Rec.OPENED), ([], .verifier, Rec.OUTER)]
-#guard refusals (recEchoRun v fun honest => deviating honest [7] 0 (Protocol.frame #[v, salt 2]))
-  == [([7], .verifier, Rec.OPENINGS), ([], .verifier, Rec.OUTER)]
+  == [([5], .verifier, Rec.OPENED), ([], .verifier, Rec.OUTER)]
+#guard refusals (recEchoRun v fun honest => deviating honest [5] 0 (Protocol.frame #[v, salt 2]))
+  == [([5], .verifier, Rec.OPENINGS), ([], .verifier, Rec.OUTER)]
+-- a withheld message given under a salt
+#guard refusals (recEchoRun v fun honest =>
+    deviating honest [5] 0 (Protocol.frame #[v, salt 2, xor v ⟨#[4, 4]⟩, salt 6]))
+  == [([5], .verifier, Rec.OPENED), ([], .verifier, Rec.OUTER)]
 -- a message longer than its round's, which its commitment hides
 #guard refusals (recEchoRun v fun honest => deviating honest [] 0 ⟨#[1, 2, 3]⟩)
-  == [([7], .verifier, Rec.SIZE), ([], .verifier, Rec.OUTER)]
+  == [([5], .verifier, Rec.SIZE), ([], .verifier, Rec.OUTER)]
 #guard !(recEchoRun v fun honest => deviating honest [] 2 (sha.commit c (salt 2))).bit
 -- a salt that is not of the scheme's length, where the toy's commitment to another message under it is the same
 #guard sha.commit (⟨#[2]⟩ ++ v) ⟨Array.replicate 7 2⟩ == sha.commit v (salt 2)
-#guard refusals (recEchoRun v fun honest => deviating honest [7] 0
-    (Protocol.frame #[⟨#[2]⟩ ++ v, ⟨Array.replicate 7 2⟩, xor v ⟨#[4, 4]⟩, salt 6]))
-  == [([7], .verifier, Rec.OPENED), ([], .verifier, Rec.OUTER)]
+#guard refusals (recEchoRun v fun honest => deviating honest [5] 0
+    (Protocol.frame #[⟨#[2]⟩ ++ v, ⟨Array.replicate 7 2⟩, xor v ⟨#[4, 4]⟩, .empty]))
+  == [([5], .verifier, Rec.OPENED), ([], .verifier, Rec.OUTER)]
 
 -- a spec with an attester, and one whose verifier sends a message to no one, are refused by name
 #guard refusals ((recOf audit).honest (pp, MOST) digests (Party.given store) counting 8)
@@ -114,6 +118,24 @@ def kept : Spec where
 #guard (kept.honest () () (Party.given ()) counting 8).bit
 #guard refusals ((recOf kept).honest ((), MOST) () (Party.given ()) counting 8) == [([], .verifier, Rec.COINS)]
 
+/-- The prover sends a byte, then the verifier sends one, and flips a coin unless that byte is zero: the walk from the
+prover's message reads the verifier's as zeros, so the prover's message is withheld, and the coin comes after it. -/
+def late : Spec where
+  id := "example/late"
+  Params := Unit
+  Statement := Unit
+  Input := Unit
+  parties := [.prover, .verifier]
+  order _ _ :=
+    .round { sender := .prover, receivers := [.verifier], size := 1, compute := fun _ => pure ⟨#[1]⟩ } fun _ =>
+    .round { sender := .verifier, receivers := [.prover], size := 1, compute := fun _ => pure ⟨#[1]⟩ } fun read =>
+    if read.map (·.data) == some #[0] then .last fun _ => pure ()
+    else .round (.random .verifier [.prover] 1) fun _ => .last fun _ => pure ()
+
+#guard (late.honest () () (Party.given ()) counting 8).bit
+-- coins after a withheld message, on a way the walk did not take, are refused by name
+#guard refusals ((recOf late).honest ((), MOST) () (Party.given ()) counting 8) == [([], .verifier, Rec.LATE)]
+
 /-- The sampled toy under recursion: the trace is committed to, and each sampled block's statement with it. -/
 def recSampled : Spec := recOf sampledEcho
 
@@ -127,14 +149,15 @@ def recSampledRun (held : ByteArray) (prover : Algorithm → Algorithm := fun ho
 #guard recSampled.id == "rec(sampled(example/echo),example/sha512,example/shown)"
 #guard (recSampledRun trace).bit && refusals (recSampledRun trace) == []
 #guard lengths (recSampledRun trace) .verifier == #[64, 4, 1]
-#guard ((recSampledRun trace).log.map (·.run)).toList.eraseDups == [[], [4], [4, 7], [5], [5, 7], [6]]
-#guard lengths (recSampledRun trace) .verifier [4] == #[64, 2, 64, 1]
+#guard ((recSampledRun trace).log.map (·.run)).toList.eraseDups == [[], [4], [4, 5], [5], [5, 5], [6]]
+#guard lengths (recSampledRun trace) .verifier [4] == #[64, 2, 1]
 -- a run inside is proved from the openings above it too: the trace's, which holds its statement
-#guard ((recSampledRun trace).log.filter fun e => e.run == [4, 7] && e.place == 0).all fun e =>
+#guard ((recSampledRun trace).log.filter fun e => e.run == [4, 5] && e.place == 0).size == 1
+#guard ((recSampledRun trace).log.filter fun e => e.run == [4, 5] && e.place == 0).all fun e =>
   ((Protocol.unframe e.bytes).toOption.map fun parts => parts.size == 6 && parts[0]! == trace) == some true
 -- a block of another trace than the committed one
 #guard refusals (recSampledRun trace fun honest => deviating honest [4] 0 zero)
-  == [([4, 7], .verifier, ECHO_VALUES), ([4], .verifier, Rec.OUTER), ([], .verifier, Rec.INNER)]
+  == [([4, 5], .verifier, ECHO_VALUES), ([4], .verifier, Rec.OUTER), ([], .verifier, Rec.INNER)]
 #guard !(recSampledRun trace fun honest => deviating honest [4] 0 zero).bit
 
 /-- The sampled toy over the toy under recursion: the trace is in the clear, and each sampled block's run is under
@@ -147,7 +170,7 @@ def sampledRecRun : Run :=
 #guard sampledRec.id == "sampled(rec(example/echo,example/sha512,example/shown))"
 #guard sampledRecRun.bit && refusals sampledRecRun == []
 #guard lengths sampledRecRun .verifier == #[6, 4, 1]
-#guard lengths sampledRecRun .verifier [2] == #[64, 2, 64, 1]
+#guard lengths sampledRecRun .verifier [2] == #[64, 2, 1]
 
 /-- A statement said in the run, under recursion: the verifier holds a commitment to it, and each run's check is
 proved at the statement the commitment opens to. Its length is the parameters' to fix. -/
@@ -158,10 +181,10 @@ def recStatedRun (said : ByteArray) : Run := recStated.honest ((), MOST) () (Par
 
 #guard (recStatedRun v).bit && refusals (recStatedRun v) == []
 #guard lengths (recStatedRun v) .verifier == #[64, 1]
-#guard lengths (recStatedRun v) .verifier [3] == #[64, 2, 64, 1]
+#guard lengths (recStatedRun v) .verifier [3] == #[64, 2, 1]
 #guard ((recStatedRun v).log.filter fun e => e.receivers.contains .verifier && e.run.length < 2).all (·.bytes != v)
 #guard refusals (recStatedRun c)
-  == [([3, 7], .verifier, ECHO_VALUES), ([3], .verifier, Rec.OUTER), ([], .verifier, Rec.INNER)]
+  == [([3, 5], .verifier, ECHO_VALUES), ([3], .verifier, Rec.OUTER), ([], .verifier, Rec.INNER)]
 
 /-- The echo under recursion with `hm96-sha512/v1` as the commitment scheme. -/
 def recHm96 : Spec := Rec.spec echo Rec.hm96 shown (fun _ _ claim => claim) id
@@ -175,23 +198,23 @@ def recHm96Run : Run := recHm96.honest ((), (1024 : Nat)) v (Party.given v) coun
   == "909ac96cd9dfe070e808bc99c8a5bc1687a4536a00c219058d50c069c1b4fbd8\
       13e7825540d883e338a30be0d035bd45d95403638723f55f837840edce90e3c3"
 #guard recHm96Run.bit && refusals recHm96Run == []
-#guard lengths recHm96Run .prover == #[2, 192, 128, 2, 2, 192, 128]
-#guard lengths recHm96Run .verifier == #[128, 2, 128, 1]
+#guard lengths recHm96Run .prover == #[2, 192, 128, 2, 2]
+#guard lengths recHm96Run .verifier == #[128, 2, 1]
 
 /-! The prover as two subparties (`CoreProtocol.Subparties`): one in the outer argument system's runs, which the
 other shares its messages and salts with. Run together, they send what the prover sends. -/
 
 /-- The prover in `recEcho`'s run of the outer argument system. -/
-def OUTER_ECHO : Subparties := [[[some 7]]]
+def OUTER_ECHO : Subparties := [[[some 5]]]
 
 /-- The prover in each of `recSampled`'s runs of the outer argument system. -/
-def OUTER_SAMPLED : Subparties := [[[none, some 7], [some 6]]]
+def OUTER_SAMPLED : Subparties := [[[none, some 5], [some 6]]]
 
 #guard messages (subpartiesRun recEcho ((), MOST) v (Party.given v) .prover OUTER_ECHO counting 64)
   == messages (recEchoRun v)
 #guard messages (subpartiesRun recSampled (sampling, MOST) () (Party.given trace) .prover OUTER_SAMPLED rising 256)
   == messages (recSampledRun trace)
-#guard [OUTER_SAMPLED.owner [], OUTER_SAMPLED.owner [4], OUTER_SAMPLED.owner [4, 7], OUTER_SAMPLED.owner [6]]
+#guard [OUTER_SAMPLED.owner [], OUTER_SAMPLED.owner [4], OUTER_SAMPLED.owner [4, 5], OUTER_SAMPLED.owner [6]]
   == [0, 0, 1, 1]
 
 /-! The toys under recursion with their texts, which `core-spec-example` hosts. -/

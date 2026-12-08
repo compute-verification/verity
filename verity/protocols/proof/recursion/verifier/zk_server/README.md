@@ -1,7 +1,8 @@
 # The outer prover
 
 The outer prover is the developer's only path from its inner prover to the auditor, trusted by the developer and by no
-one else: it commits every message the inner prover sends, masks, checks or fixes everything else, and releases Π_out's
+one else: it commits every message the inner prover sends before the last coin (its proofs, after it, are its own
+witness), masks, checks or fixes everything else, and releases Π_out's
 zero-knowledge proofs that V_in accepts, on a fixed schedule. Flock's live protocol (`verity/protocols/proof/flock/prover/live/PROTOCOL.md`, §10) says what
 it computes. Its Lean is two packages: `Flock.ZkServer` in Flock's Lean verifier (`flock-zk-server`: the session loop,
 each rep's frame, the tap and the coin check), and this one, `core_zk_server`, the release side (§10.5: the record
