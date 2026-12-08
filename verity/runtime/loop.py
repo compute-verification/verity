@@ -1,7 +1,9 @@
 """A party of a spec as the runtime runs it. The loop is Lean's (`Core.Order.walk`, in
 `verity/protocols/interface/CoreProtocol/Build.lean`): `LoopParty` starts the executable that hosts the spec
 (`Core.Hosted.main`) once for its part in a run, tells it each message the party sends or receives, asks it for the
-party's next move and does what the move says. A request is one line, which holds hex only of what is short: bytes over
+party's next move and does what the move says. The executable walks from where the walk stands (`Core.Cursor`, which
+moves as the walk of every message held, `Core.Opened.walk`); under `check` (`Hosted.check`, or `CHECK_ALL`) it
+also walks every message held at each move, and refuses a move the two differ on. A request is one line, which holds hex only of what is short: bytes over
 `INLINE` go in a file the line names. It carries the messages, reads the party's clock, flips its coins,
 stores what the party keeps and calls its device's functions, by spec id and name. It computes no message and decides
 nothing. A message the party sends carries its clock's reading from after the message is computed and leaves at that
@@ -49,6 +51,8 @@ KEPT = "kept.json"
 MAX_COINS = 1 << 16
 #: the most bytes a request's line holds as hex
 INLINE = 1 << 16
+#: True checks every spec's moves as `Hosted.check` does (`tests/verity/runtime/loop_check.py` sets it)
+CHECK_ALL = False
 
 
 class NoAnswer(RuntimeError):
@@ -60,7 +64,8 @@ class Hosted:
     """A spec that the executable `command` hosts: its id and its parties. `max_body` bounds a message, and
     `latency_ms` is each channel's latency in a simulated run. `subparties` are, under a party's name, its
     subparties after the first, by name: the runs each is the party in, a run a place in each order from the
-    outermost, or None for every place."""
+    outermost, or None for every place. `check` has the executable walk every message held at each move as well,
+    and refuse a move that differs from the one from where the walk stands."""
 
     command: tuple[str, ...]
     id: str
@@ -68,6 +73,7 @@ class Hosted:
     max_body: int = 1 << 26
     latency_ms: int | None = 1
     subparties: Mapping[str, Mapping[str, Sequence[Sequence[int | None]]]] = field(default_factory=dict)
+    check: bool = False
 
     def roles(self) -> dict[str, tuple[str, int]]:
         """Each role's party and which of the party's subparties it is: the first has the party's name."""
@@ -212,7 +218,8 @@ class LoopParty:
         self.kept = _Kept(identity.state, machine.get("kept"))
         self.opened = _Opened(self.spec, self.given, params=self.params, statement=self.statement, party=self.party,
                                 kept=self.kept.held, subparty=self.subparty,
-                                subparties={p: list(named.values()) for p, named in self.spec.subparties.items()})
+                                subparties={p: list(named.values()) for p, named in self.spec.subparties.items()},
+                                **({"check": True} if self.spec.check or CHECK_ALL else {}))
         self.now = 0
         self.coins: bytes | None = None
         self.flipping = False

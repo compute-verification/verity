@@ -789,6 +789,16 @@ def asked (lines : List String) : List String := askedWith (lines.map (·, none)
     ("{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"time\":3},\"file\":\"f\"}", some ⟨#[1, 2]⟩),
     ("{\"ask\":\"next\",\"now\":3}", none)]
   == ["{\"open\":true}", "{\"held\":1,\"share\":[]}", "{\"bytes\":2,\"move\":\"flip\"}"]
+/-- The long toy's prover, opened with `check` or not, asked for its move after each of the first `n` messages. -/
+def longAsked (check : Bool) (n : Nat) : List String :=
+  asked (s!"\{\"ask\":\"open\",\"spec\":\"example/long\",\"params\":null,\"statement\":6,\"party\":\"prover\",\"check\":{check}}"
+    :: (List.range n).flatMap fun k =>
+      [s!"\{\"ask\":\"hold\",\"entry\":\{\"run\":[],\"place\":{k},\"sender\":\"{if k % 2 == 0 then "prover" else "verifier"}\",\"receivers\":[\"{if k % 2 == 0 then "verifier" else "prover"}\"],\"bytes\":\"{Flock.hexOf ⟨#[k.toUInt8]⟩}\",\"time\":{k}}}",
+       "{\"ask\":\"next\",\"now\":9}"])
+-- the move from the cursor is the walk's of every message held: checked at each move, and the same unchecked
+#guard longAsked true 4 == longAsked false 4
+#guard (longAsked true 4).getLast? == some
+  "{\"bytes\":\"04\",\"kept\":false,\"move\":\"send\",\"place\":4,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/long\",\"to\":{\"verifier\":0}}"
 #guard Hosted.fileOf (Flock.JsonParse.parse "{\"ask\":\"hold\",\"file\":\"/tmp/f\"}") == some "/tmp/f"
 #guard (Hosted.fileOf (Flock.JsonParse.parse "{\"ask\":\"hold\"}")).isNone
 #guard asked ["{\"ask\":\"next\",\"now\":0}", "{\"ask\":\"open\",\"spec\":\"example/none\"}"]
