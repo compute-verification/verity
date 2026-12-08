@@ -26,8 +26,7 @@ import verity_difftest as D
 from verity_flock.run_device import COMMIT, Device
 
 from verity.protocols.proof.spot.prover.audit.local_challenger import Local
-from verity.protocols.proof.spot.verifier.challenger import challenger as Ch, remote as R
-from verity.protocols.proof.spot.verifier.challenger.challenger_device import DRAW as DRAW_PROGRAM
+from verity.protocols.proof.spot.verifier.challenger import challenger as Ch, challenger_session as AC, remote as R
 from verity.protocols.proof.spot.verifier.challenger.challenger_device import Device as ChallengerDevice
 from verity.runtime import loop
 from verity.runtime.framing import decode
@@ -154,15 +153,14 @@ def test_one_honest_spot_run_proves_the_units_its_coins_sample(prover: Path, sta
     assert sample == {"k": K, "law": "subset", "population": population, "units": sampled} and len(sampled) == K
 
 
-#: the challenger family a level's coins come from, and how many coins it holds
-DRAW = "draw"
-DRAW_COINS = 4
+#: how many coins the challenger's family of a level's coins holds
+LEVEL_COINS = 4
 
 
 def challenger(tmp_path: Path) -> tuple[Local, R.RemoteChallenger]:
     """A withheld development session of the challenger, opened on a root of this test's own, and its client."""
     local = Local(tmp_path / "challenger", [])
-    address, secret, _ = local.open(hashlib.sha512(b"flock run").hexdigest(), [["window", 1], [DRAW, DRAW_COINS]],
+    address, secret, _ = local.open(hashlib.sha512(b"flock run").hexdigest(), [["window", 1], [AC.FAMILY, LEVEL_COINS]],
                                     withhold=True)
     return local, R.RemoteChallenger.connect(address, bytes.fromhex(secret))
 
@@ -189,7 +187,7 @@ def test_one_honest_run_with_the_challengers_coin_tree_is_accepted(prover: Path,
             r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"flock run",
                     authenticate=False,
                     capabilities={"prover": {"programs": {spec.id: device.programs()}},
-                                  "verifier": {"programs": {spec.id: ChallengerDevice(client).programs()}}})
+                                  "verifier": {"programs": {spec.id: ChallengerDevice(client, AC.FAMILY).programs()}}})
         finally:
             device.close()
     assert r.status == "completed", r.outcomes
@@ -212,7 +210,7 @@ def test_one_honest_spot_run_with_every_coin_the_challengers_is_accepted(prover:
     population = statement["population"]
     spec = loop.Hosted.of((str(exe), "spec"), SPOT_DEVICE_ID)
     local, client = challenger(tmp_path)
-    verifier = ChallengerDevice(client, DRAW)
+    verifier = ChallengerDevice(client, AC.FAMILY)
     with open(tmp_path / "prover.log", "wb") as log:
         device = Device([(stage / f).read_bytes() for f in FILES], prove(prover, stage), log)
         config = {"protocol": spec.id,
@@ -224,7 +222,7 @@ def test_one_honest_spot_run_with_every_coin_the_challengers_is_accepted(prover:
                     seed=b"spot flock run", authenticate=False,
                     capabilities={"prover": {"programs": {spec.id: {COMMIT: device.commit},
                                                           DEVICE_ID: device.programs()}},
-                                  "verifier": {"programs": {spec.id: {DRAW_PROGRAM: verifier.draw},
+                                  "verifier": {"programs": {spec.id: {"coins": verifier.coins},
                                                             DEVICE_ID: verifier.programs()}}})
         finally:
             device.close()
@@ -238,9 +236,9 @@ def test_one_honest_spot_run_with_every_coin_the_challengers_is_accepted(prover:
     (answer,) = [m.body for m in got if m.fields["run"] != "" and m.body[:1] == b"\x06"]
     assert json.loads(answer[5:])["units"] == sampled and len(sampled) == K
     lines = released(local, client, tmp_path / "evidence")
-    verifier.coins.settle()
-    (segment,) = verifier.coins.segments
-    # the level's coins are the draw family's, opened after the prover's commitment before the coin tree is sampled
-    assert b"".join(o.coin for o in segment.openings)[:len(coins)] == coins and segment.label == DRAW
+    verifier.levels.settle()
+    (segment,) = verifier.levels.segments
+    # the level's coins are the family's, opened after the prover's commitment before the coin tree is sampled
+    assert b"".join(o.coin for o in segment.openings)[:len(coins)] == coins and segment.label == AC.FAMILY
     events = [(d["event"], d.get("label")) for d in lines]
-    assert events.index((Ch.TREE_EVENT, None)) > max(i for i, (_, label) in enumerate(events) if label == DRAW)
+    assert events.index((Ch.TREE_EVENT, None)) > max(i for i, (_, label) in enumerate(events) if label == AC.FAMILY)

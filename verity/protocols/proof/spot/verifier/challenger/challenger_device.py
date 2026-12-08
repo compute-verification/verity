@@ -1,6 +1,6 @@
 """The challenger as the verifier's device in SPOT over Flock's run with every coin the device's
-(`VStar.SpotFlockRun.deviceSpec`): its functions, bytes to bytes, over one session of a challenger: ``draw``, a level's
-coins (`coins.ChallengerCoins`), and ``tree`` and ``tree-open``, Flock's coin tree (`remote.RemoteChallenger.tree`,
+(`VStar.SpotFlockRun.deviceSpec`): its functions, bytes to bytes, over one session of a challenger: ``coins``, a
+level's coins (`coins.ChallengerCoins`), and ``tree`` and ``tree-open``, Flock's coin tree (`remote.RemoteChallenger.tree`,
 `tree_open`), answered in the frame the run's order holds the prover to."""
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from verity.protocols.proof.spot.verifier.challenger.challenger import LiveRecor
 from verity.protocols.proof.spot.verifier.challenger.coins import ChallengerCoins
 from verity.protocols.proof.spot.verifier.challenger.remote import RemoteChallenger
 
-DRAW = "draw"
+COINS = "coins"
 TREE = "tree"
 OPEN = "tree-open"
 
@@ -23,20 +23,20 @@ def _frame(words: bytes) -> bytes:
 
 class Device:
     """The functions of the verifier's device over the challenger's session `challenger`, a level's coins from its
-    family `family`. `coins` holds the levels' segments (`ChallengerCoins.segments`), settled once the session closes."""
+    family `family`. `levels` holds the levels' segments (`ChallengerCoins.segments`), settled once the session closes."""
 
-    def __init__(self, challenger: RemoteChallenger, family: str = "draw") -> None:
+    def __init__(self, challenger: RemoteChallenger, family: str) -> None:
         self.challenger = challenger
-        self.coins = ChallengerCoins(LiveRecord(challenger, family))
+        self.levels = ChallengerCoins(LiveRecord(challenger, family))
 
     def programs(self) -> dict[str, Callable[[bytes], bytes]]:
         return {TREE: self.tree, OPEN: self.tree_open}
 
-    def draw(self, asked: bytes) -> bytes:
+    def coins(self, asked: bytes) -> bytes:
         """The first ``n`` bytes of the family's coins opened after ``after``, the prover's commitment at the level."""
         a = json.loads(asked)
-        self.coins.commit(bytes.fromhex(a["after"]))
-        return self.coins(a["n"])
+        self.levels.commit(bytes.fromhex(a["after"]))
+        return self.levels(a["n"])
 
     def tree(self, asked: bytes) -> bytes:
         """`Hello`'s answer of the tree the challenger samples of ``{nonce, spec}``: its root, then its key."""
@@ -52,4 +52,4 @@ class Device:
         return _frame(b"".join(w.to_bytes(16, "little") for w in words))
 
 
-__all__ = ["DRAW", "Device", "OPEN", "TREE"]
+__all__ = ["COINS", "Device", "OPEN", "TREE"]

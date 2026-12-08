@@ -59,16 +59,16 @@ def asked (before : Array Sampled) : ByteArray :=
 inductive Coins where
   /-- The verifier flips them. -/
   | own
-  /-- The verifier's device, the challenger: its family's coins opened after the prover's commitment (`DRAW`). -/
+  /-- The verifier's device, the challenger: its family's coins opened after the prover's commitment (`COINS`). -/
   | device
   deriving BEq, Inhabited
 
 /-- The verifier's device's function that gives a level's coins, of `{"after", "n"}`: the first `n` bytes of its
 family's coins opened after `after`, the prover's commitment at the level. -/
-def DRAW : String := "draw"
+def COINS : String := "coins"
 
-/-- What the verifier hands its device for a level's coins (`DRAW`). -/
-def drawAsked (commitment : ByteArray) (n : Nat) : ByteArray :=
+/-- What the verifier hands its device for a level's coins (`COINS`). -/
+def coinsAsked (commitment : ByteArray) (n : Nat) : ByteArray :=
   (Json.mkObj [("after", Json.str (Flock.hexOf commitment)), ("n", Lean.toJson n)]).compress.toUTF8
 
 /-- The verifier's coins at level `l`, after the prover's commitment `commitment`: its own flips, or its device's. -/
@@ -76,8 +76,8 @@ def coinsMessage {W : Type} (src : Coins) (parties : List Party) (l : Level) (co
     Message W :=
   match src with
   | .own => .random .verifier (parties.erase .verifier) l.coins
-  | .device => { sender := .verifier, receivers := parties.erase .verifier, size := l.coins, program := some DRAW,
-                 compute := fun _ => pure (drawAsked (commitment.getD .empty) l.coins) }
+  | .device => { sender := .verifier, receivers := parties.erase .verifier, size := l.coins, program := some COINS,
+                 compute := fun _ => pure (coinsAsked (commitment.getD .empty) l.coins) }
 
 def UNREAD : String := "spot: the order does not read a level's commitment and its coins"
 
