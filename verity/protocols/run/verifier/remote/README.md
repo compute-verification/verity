@@ -4,7 +4,10 @@ The remote protocol audits a datacenter whose auditor has no devices at the site
 hardware computes, and the auditor checks it from outside with live coins and a Lean verifier. It composes three
 subprotocols into one verdict over one commitment: SPOT (the committed values satisfy the registered circuit,
 except on few proof blocks), PoUW (the hardware's time went to the registered circuit) and the inference-only policy (the
-registered circuit is inference, not training).
+registered circuit is inference, not training). Remote is a spec, `Core.Remote.V1.list` (`CoreRemote.lean`): the prover
+says the statement, then there is one run of each subprotocol's spec on it, every party on the one loop; `remote-v1 spec`
+and `product spec` host it, and `verity bench lists remote` runs it. The composite this page describes below
+(`V1.protocol`, a `tiedSameB` over `Core.Protocol`) is what remains until the served command runs the spec.
 
 **Remote is `verity/remote/v1`.** Its PoUW subprotocol is Pearl+'s run verdict (`verity/pouw/pearl-plus/v1`), and
 `Core.Composites.ofIds`, which names the composite a configuration's verifier runs, refuses v0's subprotocols.
@@ -27,6 +30,8 @@ names, `Session*` means a run of a subprotocol.
 - `RemoteChallenger` (`verity/protocols/proof/spot/verifier/challenger/remote.py`), a remote challenger's client.
 
 ## Parties
+
+These are a deployment's parties. The list's spec has two, the prover and the verifier.
 
 - **The developer** (the prover) runs the datacenter. It registers, reports its advice, commits its values and proves the sampled
   proof blocks behind the outer prover. Nothing it runs or hosts is trusted, and neither is the audited hardware or its
@@ -53,7 +58,7 @@ names, `Session*` means a run of a subprotocol.
 | SPOT ([README](../../../proof/spot/verifier/README.md)) | the committed values satisfy the registered circuit outside the blocks the sample misses | `VStar.Recursive.Sampled.protocol` (`verity/protocols/proof/spot_flock/verifier/lean`), one-stage, recursive or two-stage by its `form` | `verity/sampled-proofs/v1` |
 | PoUW ([README](../../../accounting/compute/pouw/verifier/README.md)) | a run's credited MACs at Pearl's assumption, at δ over a work-weighted sample | `PouwVerifier.PearlPlus.Protocol.protocol` (`verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus`) | `verity/pouw/pearl-plus/v1` |
 | PoUW, v0 | the period's credited work, execution phases all or nothing | `PouwVerifier.Period.protocol` (`verity/protocols/accounting/compute/pouw/verifier/lean/check`) | `verity/pouw/period/v1` |
-| The inference-only policy ([README](../../../policy/training_detection/inference_only/verifier/README.md)) | the registered circuit divides into inference blocks within their gate and unregistered-input budgets; θ is registered | `InferenceOnlyCheck.Protocol.protocol` (`verity/protocols/policy/training_detection/inference_only/verifier/lean`) | `verity/inference-only/v0` |
+| The inference-only policy ([README](../../../policy/training_detection/inference_only/verifier/README.md)) | the registered circuit divides into inference blocks within their gate and unregistered-input budgets; θ is registered | `InferenceOnlyVerifier.Protocol.protocol` (`verity/protocols/policy/training_detection/inference_only/verifier/lean`) | `verity/inference-only/v0` |
 
 The code is `CoreRemote.lean`: `V1.protocol = tiedSameB "verity/remote/v1" tied ties components`
 (`ties = [run, executionPhase]`; the executable `remote-v1`, `RemoteV1Main.lean`), which
@@ -484,7 +489,8 @@ The min-cut bound, `Slowdown.Cut.Guarantees.CountHE`:
 ## The configuration
 
 **No run of record of the remote verifier yet:** `remote-v1 check` (to be `verity verify remote`) has none. Remote's configuration
-is `benchmarks/runs/remote.toml` (`benchmarks/runs/README.md`), every party of which `verity run --dry-run` resolves. The vLLM served
+is `benchmarks/runs/remote.toml` (`benchmarks/runs/README.md`), every party of which `verity run --dry-run` resolves; `verity bench lists remote` runs
+remote's list on the loop at cheap public parameters (`benchmarks/lists/README.md`). The vLLM served
 run runs both halves on one served run, PoUW's as a development run:
 
 - the vLLM served run (`adapters/vllm/tools/served_run/README.md`): Llama-3.2-1B INT8 served by vLLM on one H200, its

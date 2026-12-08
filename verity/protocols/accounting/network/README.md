@@ -34,6 +34,7 @@ the named assumption `trusted-device`.
 | the engine's admission | when the engine may take a request: by arrival, release order or tick | `prover/admission.py` |
 | the Lean verifier | the signatures, the openings of the signed rows, the period's check | `verifier/lean/` (`network-period`, `network-records`, `network-rows`) |
 | the scheme | what the network attester attaches to a serve | `scheme.py` |
+| the run's spec | one monitoring period's run as a spec (`NetworkVerifier.RunSpec`), which `network-period spec` hosts | `verifier/lean/NetworkVerifier/RunSpec.lean` |
 
 ## What varies
 

@@ -1,9 +1,9 @@
 # Flock
 
 Flock's executable verifier, `verity-verify-proof` (run as `verity verify proof`) and the other executables `lakefile.toml`
-builds, in Lean 4 at the toolchain `lean-toolchain` pins. What it checks, its commands
-and its agreement with upstream's Rust verifier are in `verity/protocols/proof/flock/prover/agreement/README.md`; its guarantees are in
-`security/Definitions/Flock/Guarantees/` and `security/Proofs/Flock/`.
+builds, in Lean 4 at the toolchain `lean-toolchain` pins; one run of Flock as a spec is `VStar.FlockRun` (`spot_flock/`).
+What it checks, its commands and its agreement with upstream's Rust verifier are in `verity/protocols/proof/flock/prover/agreement/README.md`;
+its guarantees are in `security/Definitions/Flock/Guarantees/` and `security/Proofs/Flock/`.
 
 It fetches nothing. It requires, by path, the three base packages every Lean package of the tree loads:
 `verity/circuits/base` (`Base`: bytes, SHA-512, canonical JSON and the JSON parser), `circuits` (`Circuits`: the

@@ -1,10 +1,16 @@
-# core_protocol: the interface every core protocol implements
+# core_protocol: the spec format, the one loop, and the interface every core protocol's check implements
+
+A protocol is written once as a spec (`Core.Spec`, `CoreProtocol/Spec.lean`), and `Core.build` (`Build.lean`) gives
+every party of it the one loop, which an executable hosts (`Host.lean`) and `verity/runtime/loop.py` drives (the
+section "A spec, and the one loop every party runs"). `Core.Protocol`, described first, is what remains until the
+served command runs the spec.
 
 This is a Lake package (`CoreProtocol`, namespace `Core`). Its modules import the base package (`core_base`) for
-canonical JSON, bytes and hashes, and the difftest harness's Lean for its periods' port, and nothing else: no Mathlib,
-no sample and nothing of Flock's verifier. Its lakefile still requires the commitments' package (`core_commitments`),
-which no module here imports. A protocol's port is its own package. It requires this one by path, defines one
-`Core.Protocol` value, and makes its executable `def main (args) := myProtocol.main args`.
+canonical JSON, bytes and hashes, and the difftest harness's Lean for its periods' port, and one module
+(`CoreProtocol/Rec/Hm96.lean`) the commitments' package (`core_commitments`) for the hiding commitment recursion
+commits under; nothing else: no Mathlib, no sample and nothing of Flock's verifier. A protocol's port is its own
+package. It requires this one by path, defines one `Core.Protocol` value, and makes its executable
+`def main (args) := myProtocol.main args`.
 
 ## The interface (`CoreProtocol/Protocol.lean`)
 
