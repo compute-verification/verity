@@ -168,6 +168,9 @@ def stand_ins(monkeypatch):
     monkeypatch.setitem(sys.modules, "torch", TORCH)
     monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
     sys.modules["vllm"].__version__ = "0.28.1rc1.dev472+gd9105ea80"
+    inventory = types.ModuleType("verity_vllm.engine.meta_inventory")
+    inventory.rank_inventory = lambda runner: {"rank": 0, "selections": {"runner": type(runner).__name__}}
+    monkeypatch.setitem(sys.modules, "verity_vllm.engine.meta_inventory", inventory)
     monkeypatch.setattr(RC, "_RECORDER", [])
     monkeypatch.setattr(RC, "_INSTALLED", [])
     Profiler.started = []
@@ -199,6 +202,7 @@ def test_v1_steps_are_recorded_and_the_first_of_each_class_profiled(stand_ins, t
     assert ops["ops"][0] == {"op": "aten::mm", "shapes": [[8, 2]], "count": 9}
     engine = json.loads((tmp_path / "engine.rank0.json").read_text())
     assert engine["index_topk"] == 2048 and "FULL_AND_PIECEWISE" in engine["compilation_config"]
+    assert json.loads((tmp_path / "inventory.rank0.json").read_text())["selections"] == {"runner": "GPUModelRunner"}
     assert not (tmp_path / "errors.rank0.log").exists()
 
     s = routes.summary(tmp_path)
