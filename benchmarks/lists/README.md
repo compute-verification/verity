@@ -39,7 +39,8 @@ two members, the smallest accepted monitoring period).
 - The prover runs as one subparty for each entry (`run.py`'s `subparties`, the run's own, passed to
   `verity.build.build`), so a long move in one entry delays no other's.
 - With `--apart`, from `verity run` (`verity_cli.run.run_main`): the list's configuration in `benchmarks/runs/`
-  (`remote_list.toml`, `onsite_list.toml`) at free loopback ports, and the bindings `run.py`'s `deployment` writes
+  (`remote_list.toml`, `onsite_list.toml`) at loopback's port 0, which `verity run` binds for each role and hands its
+  process, and the bindings `run.py`'s `deployment` writes
   beside the epoch (`bindings.toml`: the run's parameters, `params.json`; each party's device, `run.py`'s
   `capabilities` over `device.json`, which rebuilds the party's programs and the prover's device from the epoch's
   files; and the subparties at their addresses). `verity run` starts each party and subparty in a process of its own,
