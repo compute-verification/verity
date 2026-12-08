@@ -1,14 +1,17 @@
 """Flock's plain run as a spec on the runtime (`VStar.FlockPlainRun`, which `flock-run spec` hosts): the prover's device
 holds the statement's files and the real CPU prover's process on fresh coins (`verity_flock.run_device.PlainDevice`),
 every other byte is Lean's. One honest run of `plain_hidden.py`'s statement, staged with plain leaves and run under
-`Tags.circuitPlainLeaves`, is accepted under the simulated clock, and so is one of the run under recursion with the toy commitment scheme and the toy outer argument system
-(`Core.Example.recOf`). The prover is `check_build.sh bin`'s, as for `test_flock_run.py`, and the test skips where that
+`Tags.circuitPlainLeaves`, is accepted under the simulated clock, and so is one of the run under recursion with `main`'s
+row commitment (`FlockPlainFrames.rowCom`) and the toy outer argument system (`Core.SpecExample.shown`), and SPOT's
+over it with the toys. The prover is `check_build.sh bin`'s, as for `test_flock_run.py`, and the test skips where that
 has nothing to build on. Each named refusal is a `#guard` in the module, and a wide-leaf statement's is a run refused at
-its last round. No cheaper test holds the real prover's plain
+its last round. Each request of the honest run's, cut into its rows and built back from them and the statement's
+shape (`VStar.FlockPlainFrames`, `flock-run plain-frames`), is the request. No cheaper test holds the real prover's plain
 wire to the spec's order and the record the verifier builds from its own coins."""
 from __future__ import annotations
 
 import json
+import struct
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -26,18 +29,23 @@ from verity.runtime.runner import run
 
 ID = "verity/flock-plain-run/v1"
 TAGS = "verity/flock-circuit+plain-leaves"
-REC_ID = f"rec({ID},example/sha512,example/shown)"
+REC_ID = f"rec({ID},hm96-sha512/row/v1,example/shown)"
 SPOT_ID = f"spot({ID})"
 REC_SPOT_ID = f"rec({SPOT_ID},example/sha512,example/shown)"
+#: the plain run's id inside SPOT's under recursion with the toys
+SPOT_INNER_ID = f"rec({ID},example/sha512,example/shown)"
 #: the smallest level
 K = 1
-#: the most bytes of a `Commit`, a `Link` or a round's message, and of a proof's
-MESSAGE, PROOF = 1 << 16, 1 << 20
+#: the most bytes of a proof's message
+PROOF = 1 << 20
 #: the toy outer argument system's most bytes (`Core.Example.shown`)
 OUTER = 1 << 26
-COMMITMENT = 64
+#: the bytes of a commitment: the toy scheme's, and `main`'s row commitment's, a commit string
+COMMITMENT, ROW_COMMITMENT = 64, 128
 #: the most coins the verifier flips in one message (`FlockRun.FLIP`)
 FLIP = 1 << 16
+#: a `Round` request's tag
+ROUND = 4
 
 
 @pytest.fixture(scope="module")
@@ -65,13 +73,15 @@ def _statement(exe: Path, staged: Path, *spot: str) -> dict:
                                      capture_output=True, text=True, check=True).stdout)
 
 
-def _run(exe: Path, id_: str, params: dict, statement: dict, prover: Path, staged: Path, log: Path, seed: bytes):
+def _run(exe: Path, id_: str, params: dict, statement: dict, prover: Path, staged: Path, log: Path, seed: bytes,
+         device_of=PlainDevice):
     spec = loop.Hosted.of((str(exe), "spec"), id_)
     with open(log, "wb") as out:
-        device = PlainDevice([(staged / f).read_bytes() for f in FILES], prove(prover, staged), out)
+        device = device_of([(staged / f).read_bytes() for f in FILES], prove(prover, staged), out)
         config = {"protocol": spec.id, "params": {"params": params, "statement": statement},
                   "party": [{"name": p, "machine": "local"} for p in spec.parties]}
-        programs = {ID: device.programs(), REC_ID: device.programs(), SPOT_ID: {COMMIT: device.commit},
+        programs = {ID: device.programs(), REC_ID: device.programs(), SPOT_INNER_ID: device.programs(),
+                    SPOT_ID: {COMMIT: device.commit},
                     REC_SPOT_ID: {COMMIT: device.commit}}
         try:
             r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=seed,
@@ -103,9 +113,9 @@ def test_the_last_round_refuses_a_wide_leaf_statement(prover: Path, staged: Path
                                                   " version's schedule"}, "refused": "rejected"}
     sent = Counter((p, e.channel) for p in spec.parties for e in r.transcripts[p]
                    if e.dir == "out" and e.channel in spec.parties)
-    # every message of the honest run's was sent, so the refusal is the last round's
-    rounds = sent[("prover", "verifier")] - -(-sum(f["bytes"] for f in statement["files"]) // CHUNK) - 4
-    assert rounds > 0 and rounds % 2 == 0 and sent[("verifier", "prover")] >= 1 + rounds
+    # the files, the rows and the two proofs were sent, so the refusal is the last round's
+    rows = sent[("prover", "verifier")] - -(-sum(f["bytes"] for f in statement["files"]) // CHUNK) - 2
+    assert rows > 0 and sent[("verifier", "prover")] > 0
 
 
 def _received(spec, r) -> list[tuple[str, bytes | None]]:
@@ -123,7 +133,7 @@ def _received(spec, r) -> list[tuple[str, bytes | None]]:
     return got
 
 
-INNER = {"chunk": CHUNK, "tags": TAGS, "message": MESSAGE, "proof": PROOF}
+INNER = {"chunk": CHUNK, "tags": TAGS, "proof": PROOF}
 
 
 @pytest.mark.slow
@@ -134,10 +144,33 @@ def test_one_honest_plain_run_is_accepted(prover: Path, staged: Path, tmp_path: 
     sent = Counter((p, e.channel) for p in spec.parties for e in r.transcripts[p]
                    if e.dir == "out" and e.channel in spec.parties)
     files = -(-sum(f["bytes"] for f in statement["files"]) // CHUNK)
-    # the prover sends the files, its Commit, its Link, each round and the two proofs; the verifier, coins after the
-    # Commit and after each round, at most FLIP bytes a message
-    rounds = sent[("prover", "verifier")] - files - 4
-    assert rounds > 0 and rounds % 2 == 0 and sent[("verifier", "prover")] >= 1 + rounds
+    # the prover sends the files, its requests' rows and the two proofs; the verifier, coins after the Commit and
+    # after each round, at most FLIP bytes a message
+    rows = sent[("prover", "verifier")] - files - 2
+    assert rows > 0 and sent[("verifier", "prover")] > 1
+
+
+@pytest.mark.slow
+def test_each_request_of_an_honest_plain_run_is_built_back_from_its_rows(prover: Path, staged: Path,
+                                                                          tmp_path: Path) -> None:
+    exe = D.build(LEAN, "flock-run")
+    statement = _statement(exe, staged)
+    kept: list[bytes] = []
+
+    class Kept(PlainDevice):
+        def _next(self, answer, own, env=None):
+            frame = super()._next(answer, own, env)
+            kept.append(frame)
+            return frame
+
+    _run(exe, ID, INNER, statement, prover, staged, tmp_path / "prover.log", b"flock plain run's rows", Kept)
+    (tmp_path / "statement.json").write_text(json.dumps(statement))
+    (tmp_path / "requests.bin").write_bytes(b"".join(struct.pack("<I", len(f)) + f for f in kept))
+    out = subprocess.run([str(exe), "plain-frames", TAGS, str(tmp_path / "statement.json"), str(tmp_path / "requests.bin"),
+                          *(str(staged / f) for f in FILES)], capture_output=True, text=True, check=True)
+    rounds = sum(1 for f in kept if f[0] == ROUND)
+    # the Commit, the Link and every round of both reps
+    assert rounds > 0 and json.loads(out.stdout) == {"not_rebuilt": [], "requests": 2 + rounds}
 
 
 @pytest.mark.slow
@@ -146,14 +179,15 @@ def test_one_honest_plain_run_under_recursion_is_accepted(prover: Path, staged: 
     statement = _statement(exe, staged)
     spec, r = _run(exe, REC_ID, {"inner": INNER, "outer": OUTER}, statement, prover, staged, tmp_path / "prover.log",
                    b"flock plain run under recursion")
-    _only_commitments(_received(spec, r), "", -(-sum(f["bytes"] for f in statement["files"]) // CHUNK) + 4)
+    _only_commitments(_received(spec, r), "", -(-sum(f["bytes"] for f in statement["files"]) // CHUNK) + 4,
+                      ROW_COMMITMENT)
 
 
-def _only_commitments(got: list, run_: str, least: int) -> None:
+def _only_commitments(got: list, run_: str, least: int, size: int = COMMITMENT) -> None:
     """Every message of the prover's in the run `run_` reaches the verifier as its commitment alone, and what the
     transcript keeps as a digest comes after them, in the outer argument system's run."""
     inner = [i for i, (r, _) in enumerate(got) if r == run_]
-    assert len(inner) >= least and all(len(got[i][1]) == COMMITMENT for i in inner)
+    assert len(inner) >= least and all(len(got[i][1]) == size for i in inner)
     assert all(r is not None for r, _ in got[:inner[-1] + 1])
 
 
