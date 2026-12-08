@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import MANIFESTS, RowEngine, row_file
+from verity_vllm.config import RowEngine, row_file
 from verity_vllm.engine.profiles.dense_generic import HF_CONFIG_DIR
 from verity_vllm.engine.profiles.devices import fused_moe_config
 
@@ -33,8 +33,6 @@ from .common import Unexpressible, _arr_shape, kind
 from .phi import Phi
 
 __all__ = ["Need", "StepNeeds", "workload_phi"]
-
-_CAPTURE_MAP = "glm-moe-dsa-eager-hopper-tp8-v0.json"
 
 
 @dataclass(frozen=True)
@@ -65,9 +63,15 @@ def workload_phi(row: str, case: str) -> Phi:
     return S.phi_of({"row": row, "workload": w}, hf_home=str(home))
 
 
-def _routes_of_definitions() -> dict[str, str]:
-    """Each Definition name (version dropped) -> its route in the capture map's `programs`."""
-    progs = json.loads((MANIFESTS / "capture-maps" / _CAPTURE_MAP).read_text())["programs"]
+def _routes_of_definitions(repo: str, world: int, device: str | None) -> dict[str, str]:
+    """Each Definition name (version dropped) -> its route in the `programs` of the capture map of `repo` at `world` ranks of
+    `device` (`capture_map.of_checkpoint`); `Unexpressible` where no map is."""
+    from verity_vllm.commit import capture_map as CM
+    cmap = CM.of_checkpoint(repo, world, device)
+    if cmap is None:
+        raise Unexpressible(f"vocabulary cannot express: no capture map of {repo} at TP{world} on {device!r} "
+                            f"(capture_map.of_checkpoint), whose programs name each Definition's route")
+    progs = cmap["programs"]
     out = {"GumbelTopPTokenSelectSharedGreedy": "token-select", "GumbelTopPTokenSelect": "token-select"}
     for route, p in progs.items():
         for d in p.get("definitions") or ():
@@ -89,7 +93,7 @@ class StepNeeds:
                                 f"`dsa`'s Program, which this mirror does not write)")
         self.C, self.tp, self.W = self.net.C, self.net.tp, self.net.world
         self._shape = {key: _arr_shape(t) for _, t, key in self.net._leaves if key is not None}
-        self._routes = _routes_of_definitions()
+        self._routes = _routes_of_definitions(str(phi.model.get("repo")), self.W, self.net.device)
         self._memo: dict[tuple, Need] = {}
         C = self.C
         self.H, self.EPS, self.G = int(C["H"]), float(C["EPS"]), int(C["FP8_BLOCK"])
