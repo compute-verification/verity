@@ -12,7 +12,7 @@ written and allocated (`use_tensors`, `tensors.Tensors`); without them the host 
 module when first read. A run closes with ``finish()``; its ``commits`` and ``details`` are what it publishes.
 
 To manage a window: `in_process_coins` (coins held in this process, which credit nothing), `reserve_salt` and `gate_of`
-(a salt session at infra's gate), `PearlCKernel` (Pearl-C's kernel, loaded), `ready_verifier` (the Lean verifier's
+(a salt session at infra's gate), `given_salt` (the salt coin Pearl+'s run before serving opened), `PearlCKernel` (Pearl-C's kernel, loaded), `ready_verifier` (the Lean verifier's
 executable, built), and `served_passes`, `coins_of` and `SERVED_SCHEMA` (what a served Pearl-C window records). A
 workload's own GPU commitments build on the row-table kernels: `row_table_host_lib`, `row_table_nvcc`, `hm_tables`,
 `leaf_prefixes` and the other ``row_table``/``ROW_TABLE`` names. The rest of `__all__` names the runs, their schemes and
@@ -34,6 +34,7 @@ _LAZY = {
     "PearlC": (f"{_PROVER}.schemes.pearl_c", "PearlC"),
     "reserve_salt": (f"{_SERVING}.coins.window", "reserve_salt"),
     "gate_of": (f"{_SERVING}.coins.window", "gate_of"),
+    "given_salt": (f"{_SERVING}.coins.window", "given_salt"),
     "served_passes": (f"{_SERVING}.pearl_c.window", "served_passes"),
     "coins_of": (f"{_SERVING}.pearl_c.window", "coins_of"),
     "SERVED_SCHEMA": (f"{_SERVING}.pearl_c.window", "SERVED_SCHEMA"),
@@ -52,6 +53,7 @@ _LAZY = {
     "NO_DRAW_SESSION": (f"{_SERVING}.coins.window", "NO_DRAW_SESSION"),
     "PEARL_C_CALL_CAPACITY": (f"{_SERVING}.pearl_c", "CALL_CAPACITY"),
     "PEARL_C_CHALLENGER": (f"{_SERVING}.pearl_c.window", "CHALLENGER"),
+    "PEARL_C_RUN": (f"{_SERVING}.pearl_c.window", "RUN"),
     "ROUND0": (f"{_SERVING}.coins.requests", "ROUND0"),
     "SCHEDULES": (f"{_POUW}.verifier.serving", "SCHEDULES"),
     "Shape": (f"{_POUW}.verifier.protocol", "Shape"),

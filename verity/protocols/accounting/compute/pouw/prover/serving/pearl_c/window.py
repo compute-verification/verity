@@ -60,6 +60,8 @@ from verity.protocols.accounting.compute.pouw.prover.serving.pearl_c.served_reco
 WORD_BITS = 32
 #: a pass's ``coin_source`` when its salt coin is the auditor device's challenger's, not held in-process
 CHALLENGER = "challenger"
+#: a pass's ``coin_source`` when its salt coin is the one Pearl+'s run before serving opened to the prover
+RUN = "run"
 #: W's version, its ``window`` header's ``version``: 2 registers each weight's B rows; a W that states none is version 1,
 #: written before W registered them, whose values are its calls' alone
 VERSION = 2
