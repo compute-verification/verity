@@ -54,8 +54,8 @@ A party that is an entry of the table, a function of the
 configuration, the state and whether every party is on this host, runs next, each in a process of its own, one after
 another in the table's order, its output in ``STATE/logs/<party>.log``; one that fails stops the run. Then the table's live parties here
 (SPOT's, the core parties) run together in one live run of the deployment layer (the table's ``live``): in
-this process when all of them are here, else meeting the rest over TCP at the configuration's ``address`` and
-``listen``. Each prints a ``PARTY`` line as it finishes, with its exit code or the name it was refused by. A live run
+this process when all of them are here, else meeting the rest over TCP at each party's ``address`` in the
+configuration. Each prints a ``PARTY`` line as it finishes, with its exit code or the name it was refused by. A live run
 that states its period's line (its ``period``) has it printed as the run's last line, ``PERIOD``.
 
 When the verifier runs here, each period's verdict is its own: the composite of the listed subprotocols (remote or
