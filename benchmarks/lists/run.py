@@ -47,8 +47,6 @@ TABLE = "tied-table/0"
 RATE = "stratified-rate:1/1"
 #: the network attester's monitoring period: `period_case`'s smallest accepted one
 PERIOD_CASE = ("rows-honest", 0)
-#: the most bytes of a message: SPOT's blobs are one
-MAX_BODY = 1 << 28
 ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
 clock = time.monotonic
 
@@ -157,7 +155,7 @@ def built(id: str) -> ProtocolDef:
     """The list `id`, as a configuration that lists its subprotocols builds it."""
     names = K.COMPOSITES[id]
     return K.build({"protocols": list(names)}, {n: K.Component(n, n, ()) for n in names},
-                   (str(D.build(ONSITE_PACKAGE, "product")), "spec"), max_body=MAX_BODY)
+                   (str(D.build(ONSITE_PACKAGE, "product")), "spec"))
 
 
 def place(id: str) -> int:
