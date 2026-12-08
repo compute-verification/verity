@@ -6,5 +6,6 @@ PARTIES = {"verity/remote/v1": ["verifier", "prover"], "verity/onsite/v1": ["ver
 
 for line in sys.stdin:
     asked = json.loads(line)
-    said = PARTIES[asked["spec"]] if asked["ask"] == "parties" else {"error": f"the stand-in answers no {asked['ask']}"}
+    said = ({"error": f"spec: {asked['spec']} is none here"} if asked["spec"] not in PARTIES else
+            PARTIES[asked["spec"]] if asked["ask"] == "parties" else {"error": f"the stand-in answers no {asked['ask']}"})
     print(json.dumps(said), flush=True)

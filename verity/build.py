@@ -38,19 +38,19 @@ party (``pin-protocol``), and a second pin of one party for one subprotocol (``r
 configuration holds its pins sorted by party and subprotocol, and no ``pin`` key when the file states none, so a
 configuration without pins hashes as one of a format without them would. The pins are inside what the hash covers.
 
-`build` gives the protocol a checked configuration states, as the runtime runs it: the list of its subprotocols, one
-spec, each party of which is the one loop (`verity.runtime.loop`).
-
 A configuration of a list on the loop is of the format ``verity/config/v1`` (`LIST_FORMAT`), checked by `check_list`:
 
     format = "verity/config/v1"
-    protocols = [NAME, ...]                          a composite's subprotocols, by their names (`COMPOSITES`)
+    protocol = ID                                    the list, by its spec's id (``verity/remote/v1``)
     [[party]]   name, machine, principal, address    each party of the list's spec, as `build` gives it
 
 It has no channel (the spec's order says who sends to whom), no workload (what a run is about is the prover's first
 message) and no parameters (a run's are its entries', which no file states before the epoch is made). `check_list`
-refuses by name what `check` does of the keys, the format, the subprotocols, the composite and the parties, and a
-party the list's spec doesn't have (``unknown-party``) or lacks (``missing-party``).
+refuses by name what `check` does of the keys, the format and the parties, an id that is no list's
+(``unknown-protocol``), and a party the list's spec doesn't have (``unknown-party``) or lacks (``missing-party``).
+
+`build` gives the protocol a checked list's configuration states, as the runtime runs it: the list, one spec, each
+party of which is the one loop (`verity.runtime.loop`).
 
 The canonical form is canonical JSON of the checked configuration (sorted keys, no whitespace, UTF-8, no float), and its
 hash is SHA-512 of that form without the transport-only fields (`TRANSPORT`: a party's address), so moving a listener
@@ -77,7 +77,7 @@ LIST_FORMAT = "verity/config/v1"
 TRANSPORT = {"party": ("address",)}
 TOP = ("channel", "format", "params", "party", "pin", "program", "protocols", "service", "workload")
 #: a list's configuration's keys, each required
-LIST_TOP = ("format", "party", "protocols")
+LIST_TOP = ("format", "party", "protocol")
 #: the top-level keys a file must state: the rest default (``params``: each subprotocol's own; ``pin``: none)
 REQUIRED = ("channel", "format", "party", "program", "protocols", "service", "workload")
 PARTY = ("machine", "name", "principal", *TRANSPORT["party"])
@@ -306,30 +306,15 @@ def _format(cfg: Any, want: str) -> str:
 
 def check_list(cfg: Mapping[str, Any], parties: Callable[[str], Mapping[str, str]]) -> dict[str, Any]:
     """The list's configuration ``cfg`` (module docstring) checked, or `Refused` by name. ``parties(id)`` gives the
-    parties of the list ``id``, each with its principal, as its spec has them (`build`'s `ProtocolDef`)."""
+    parties of the list ``id``, each with its principal, as its spec has them (`build`'s `ProtocolDef`), and refuses
+    an id that is no list's (``unknown-protocol``)."""
     fmt = _format(cfg, LIST_FORMAT)
     _keys("the configuration", cfg, LIST_TOP, LIST_TOP)
     _plain("the configuration", cfg)
-    names, id = _list_of(cfg["protocols"])
+    id = _str("protocol", cfg["protocol"])
     got = _parties(cfg["party"], {p: Role(p, principal) for p, principal in parties(id).items()},
                    f"the spec of {id} has no such party")
-    return {"format": fmt, "protocols": list(names), "party": list(got.values())}
-
-
-def _list_of(protocols: Any) -> tuple[tuple[str, ...], str]:
-    """A list's subprotocols, by name, and the id of the composite they make; refused by name."""
-    names = _names("protocols", protocols)
-    if not names:
-        raise Refused("no-protocol", "protocols lists no subprotocol")
-    known = {n for want in COMPOSITES.values() for n in want}
-    if unknown := [n for n in names if n not in known]:
-        raise Refused("unknown-protocol", f"{', '.join(unknown)} (known: {', '.join(sorted(known))})")
-    return names, composite(names, listed(names))
-
-
-def listed(names: Sequence[str]) -> dict[str, Component]:
-    """The subprotocols ``names`` as a list's configuration takes them: each the composite's, declaring nothing."""
-    return {n: Component(n, n, ()) for n in names}
+    return {"format": fmt, "protocol": id, "party": list(got.values())}
 
 
 def composite(names: Sequence[str], components: Mapping[str, Component]) -> str:
@@ -343,14 +328,13 @@ def composite(names: Sequence[str], components: Mapping[str, Component]) -> str:
                                f"covers only {covered}")
 
 
-def build(cfg: Mapping[str, Any], components: Mapping[str, Component], host: Sequence[str],
-          **bounds: Any) -> ProtocolDef:
-    """The protocol the checked configuration ``cfg`` states, as a run takes it: the list of its subprotocols, the spec
-    under its composite's id that the command ``host`` hosts (`product spec`, `Core.Composites.lists`), each party of it
-    the one loop (`verity.runtime.loop.protocol`). The command is handed in, as the declarations are, and ``bounds``
-    are the run's own (`verity.runtime.loop.Hosted`'s: ``max_body``, ``latency_ms``, and ``subparties``, the
-    subparties a party runs as, which the deployment says and no spec names)."""
-    return loop.protocol(loop.Hosted.of(tuple(host), composite(cfg["protocols"], components), **bounds))
+def build(cfg: Mapping[str, Any], host: Sequence[str], **bounds: Any) -> ProtocolDef:
+    """The protocol the list's configuration ``cfg`` states (``protocol``), as a run takes it: the spec under that id
+    that the command ``host`` hosts (`product spec`, `Core.Composites.lists`), each party of it the one loop
+    (`verity.runtime.loop.protocol`). The command is handed in, and ``bounds`` are the run's own
+    (`verity.runtime.loop.Hosted`'s: ``max_body``, ``latency_ms``, and ``subparties``, the subparties a party runs as,
+    which the deployment says and no spec names)."""
+    return loop.protocol(loop.Hosted.of(tuple(host), cfg["protocol"], **bounds))
 
 
 def _table(where: str, v: Any) -> dict[str, Any]:
@@ -489,12 +473,10 @@ def new(workload: str, protocols: Sequence[str], components: Mapping[str, Compon
     return cfg
 
 
-def new_list(protocols: Sequence[str], parties: Callable[[str], Mapping[str, str]], machine: str = LOCAL
-             ) -> dict[str, Any]:
-    """A list's configuration of ``protocols``, every party of its spec (``parties``, as for `check_list`) on
+def new_list(id: str, parties: Callable[[str], Mapping[str, str]], machine: str = LOCAL) -> dict[str, Any]:
+    """The configuration of the list ``id``, every party of its spec (``parties``, as for `check_list`) on
     ``machine``. Refused by name like `check_list`, which it passes."""
-    names, id = _list_of(list(protocols))
-    return check_list({"format": LIST_FORMAT, "protocols": list(names),
+    return check_list({"format": LIST_FORMAT, "protocol": id,
                        "party": [{"name": p, "machine": machine, "principal": principal}
                                  for p, principal in parties(id).items()]}, parties)
 
@@ -536,7 +518,7 @@ def _render_table(lines: list[str], name: str, table: Mapping[str, Any]) -> None
 def render(cfg: Mapping[str, Any], header: Sequence[str] = ()) -> str:
     """``cfg`` as TOML text that `parse` reads back to ``cfg``, after ``header``'s comment lines."""
     lines = [f"# {h}" if h else "#" for h in header]
-    lines += [f"{k} = {_value(cfg[k])}" for k in ("format", "protocols")]
+    lines += [f"{k} = {_value(cfg[k])}" for k in ("format", "protocol", "protocols") if k in cfg]
     for k in (k for k in ("workload", "service", "program") if k in cfg):
         _render_table(lines, k, cfg[k])
     for pid, p in cfg.get("params", {}).items():
@@ -549,4 +531,4 @@ def render(cfg: Mapping[str, Any], header: Sequence[str] = ()) -> str:
 
 __all__ = ["AUDITOR", "CHANNEL", "COMPOSITES", "FORMAT", "LOCAL", "PARTY", "PIN", "REQUIRED", "SCHEMES", "TOP",
            "TRANSPORT", "LIST_FORMAT", "LIST_TOP", "Component", "Workload", "canonical", "check", "check_list", "composite",
-           "declared", "digest", "format_of", "hashed", "listed", "new", "new_list", "parse", "render"]
+           "declared", "digest", "format_of", "hashed", "new", "new_list", "parse", "render"]

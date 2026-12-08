@@ -3,9 +3,8 @@
 it (`Core.Onsite.memory`), and `product` hosts both composites' (`Core.Composites.lists`). A list's parties are the
 verifier and the prover, and each attester of an entry that is its run's own rounds: the memory attester in onsite's
 two, for PoUS, PoUB and the wipe, and the network attester in onsite's, for the network period. Pearl+'s run, its own
-rounds in remote's and onsite's, is between the prover and the verifier. A configuration that lists a composite's
-subprotocols builds to that list on the one loop
-(`verity.build.build`). The list's rule and each refusal it adds are its package's `#guard`s
+rounds in remote's and onsite's, is between the prover and the verifier. A configuration that names a list builds
+to it on the one loop (`verity.build.build`). The list's rule and each refusal it adds are its package's `#guard`s
 (`CoreComposition/Guards.lean`)."""
 
 from __future__ import annotations
@@ -43,10 +42,8 @@ def test_an_executable_hosts_its_lists(host: tuple[str, str]) -> None:
         assert loop.Hosted.of((str(exe), "spec"), id).parties == PARTIES[id]
 
 
-@pytest.mark.parametrize("id", sorted(K.COMPOSITES))
-def test_a_configuration_builds_to_its_composite_s_list_on_the_loop(id: str) -> None:
-    names = K.COMPOSITES[id]
-    built = K.build({"protocols": list(names)}, {n: K.Component(n, n, ()) for n in names},
-                    (str(D.build(ROOT / ONSITE, "product")), "spec"))
+@pytest.mark.parametrize("id", HOSTS[(ONSITE, "product")])
+def test_a_configuration_builds_to_the_list_it_names_on_the_loop(id: str) -> None:
+    built = K.build({"protocol": id}, (str(D.build(ROOT / ONSITE, "product")), "spec"))
     assert built.manifest.protocol == id and tuple(built.parties) == PARTIES[id]
     assert all(isinstance(party(), loop.LoopParty) for party in built.parties.values())

@@ -2,7 +2,7 @@
 # spec whose parties are the verifier, off the site, and the prover. `verity run THIS --here --bindings FILE`, the
 # bindings giving each party's device and the run's parameters (`benchmarks/lists/run.py remote --apart` writes them).
 format = "verity/config/v1"
-protocols = ["sampled-proofs", "pearl-plus", "inference-only"]
+protocol = "verity/remote/v1"
 
 [[party]]
 name = "verifier"

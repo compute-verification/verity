@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[4]
 REMOTE = ROOT / "benchmarks" / "runs" / "remote_list.toml"
 ONSITE = ROOT / "benchmarks" / "runs" / "onsite_list.toml"
 REG = R.registry((Path(__file__).parent, "step0"))
-#: remote's subprotocols, in its configuration's order
-NAMES = K.parse(REMOTE.read_text())["protocols"]
+#: remote's configuration of the format the table's parties run
+V0 = ROOT / "benchmarks" / "runs" / "remote.toml"
 
 
 @pytest.fixture(autouse=True)
@@ -61,9 +61,8 @@ REFUSALS = {
     "missing-key": lambda c: c.pop("party"),
     "unknown-version": lambda c: c.update(format="verity/config/v9"),
     "unknown-format": lambda c: c.update(format="other/v1"),
-    "no-protocol": lambda c: c.update(protocols=[]),
-    "unknown-protocol": lambda c: c["protocols"].append("h1"),
-    "composite": lambda c: c["protocols"].remove("pearl-plus"),
+    "type": lambda c: c.update(protocol=["verity/remote/v1"]),
+    "unknown-protocol": lambda c: c.update(protocol="verity/remote/v9"),
     "unknown-party": lambda c: c["party"].append({"name": "challenger", "machine": "local", "principal": "auditor"}),
     "missing-party": lambda c: c["party"].pop(),
     "repeated-party": lambda c: c["party"].append(dict(c["party"][0])),
@@ -83,17 +82,16 @@ def test_each_check_refuses_the_others_format():
     with pytest.raises(Refused) as e:
         K.check(remote(), REG.components, REG.workloads)
     assert e.value.name == "unknown-version"
-    v0 = K.new("toy", NAMES, REG.components, REG.workloads, "a" * 40)
     with pytest.raises(Refused) as e:
-        K.check_list(v0, R.list_parties)
+        K.check_list(K.parse(V0.read_text()), R.list_parties)
     assert e.value.name == "unknown-version"
 
 
 def test_config_new_writes_a_lists_configuration(tmp_path):
     out = tmp_path / "new.toml"
-    assert R.config_main(["new", "--protocols", ",".join(NAMES), "--on", "box", "--out", str(out)], REG) == 0
+    assert R.config_main(["new", "--list", "verity/remote/v1", "--on", "box", "--out", str(out)], REG) == 0
     cfg = R.load(out, REG)
-    assert cfg == {"format": K.LIST_FORMAT, "protocols": NAMES,
+    assert cfg == {"format": K.LIST_FORMAT, "protocol": "verity/remote/v1",
                    "party": [{"name": "verifier", "machine": "box", "principal": "auditor"},
                              {"name": "prover", "machine": "box", "principal": "developer"}]}
 

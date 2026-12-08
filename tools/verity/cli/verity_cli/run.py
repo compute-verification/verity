@@ -3,6 +3,7 @@
 
     verity run CONFIG [--here] [--party ROLE ...] [--on MACHINE ...] [--periods N] [--state DIR] [--bindings FILE] [--dry-run]
     verity config new --workload W --protocols P,... [--on MACHINE] [--out FILE]
+    verity config new --list ID [--on MACHINE] [--out FILE]
     verity config check CONFIG
     verity config hash CONFIG
 
@@ -102,7 +103,7 @@ deployment layer's, under ``STATE/runs/``.
 The exit code is 0 when every period's verdict accepts and no party was refused, 1 when one rejects, 2 otherwise (a
 party that failed or was refused, and the verifier gave no verdict). `verity config check` prints ``ok HASH`` or
 ``refused NAME: DETAIL`` (exit 2), and `verity config new` writes a configuration that states only its choices, its
-program the running tree's commit; without ``--workload``, a list's.
+program the running tree's commit; with ``--list ID``, a list's.
 
 A list's configuration (`verity/config/v1`, `verity.build.check_list`) runs the list's spec on the loop instead, the
 path picked by the format alone. Its parties are the spec's (`list_parties`, asked of `product spec`, `LIST_HOST`,
@@ -151,6 +152,7 @@ from typing import Any
 from verity import build as K
 from verity.channel import Refused
 from verity.commitments.crypto import lms
+from verity.runtime import loop
 from verity.runtime.transcript import PartyLog
 
 from . import VERIFIER as LEAN_VERIFIER, settings, verify_proof_exe, verify_proof_path
@@ -800,13 +802,16 @@ def list_host(root: Path = ROOT, run: Callable[..., Any] = subprocess.run) -> tu
 def list_protocol(config: Mapping[str, Any]) -> Any:
     """The list a run's configuration names (``protocol``), with its ``subparties``: `verity.build.build`'s
     `ProtocolDef`, as `verity.runtime.process` loads it."""
-    names = list(K.COMPOSITES[config["protocol"]])
-    return K.build({"protocols": names}, K.listed(names), list_host(), subparties=config.get("subparties", {}))
+    return K.build(config, list_host(), subparties=config.get("subparties", {}))
 
 
 def list_parties(id: str) -> dict[str, str]:
-    """The parties of the list ``id``, each with its principal, as its spec has them."""
-    return {r.name: r.principal for r in list_protocol({"protocol": id}).manifest.parties}
+    """The parties of the list ``id``, each with its principal, as its spec has them; an id the host has no spec
+    under is refused (``unknown-protocol``)."""
+    try:
+        return {r.name: r.principal for r in list_protocol({"protocol": id}).manifest.parties}
+    except loop.NoAnswer as e:
+        raise Refused("unknown-protocol", f"{id}: {e}") from None
 
 
 class RunKey:
@@ -928,7 +933,7 @@ def list_dry(cfg: Mapping[str, Any], bound: Mapping[str, Any], chosen: Sequence[
 def list_config(cfg: Mapping[str, Any], bound: Mapping[str, Any], keys: Mapping[str, str]) -> dict[str, Any]:
     """The run's configuration as the runtime reads it: the list's id, the run's parameters, the deployment's
     subparties, and each role with its machine, address and the public half of its key (``keys``: its key's file)."""
-    return {"protocol": cfg_id(cfg),
+    return {"protocol": cfg["protocol"],
             "params": json.loads(Path(bound["params"]).read_text()),
             "subparties": {p: {sub: s["runs"] for sub, s in t["subparties"].items()}
                            for p, t in bound["party"].items() if t.get("subparties")},
@@ -956,13 +961,9 @@ def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mappin
     at = placed(cfg)
     auditor = {p["name"]: at[p["name"]] for p in cfg["party"] if p["principal"] == K.AUDITOR}
     return {"block": None, "coins": "simulated" if premises else "development", "coins_on": auditor,
-            "components": components, "configuration": run["configuration"], "product": cfg_id(cfg),
+            "components": components, "configuration": run["configuration"], "product": cfg["protocol"],
             "program": run.get("program"), "reason": reason, "registration": None, "run": run["run"], "simulated": list(premises),
             "verdict": verdict}
-
-
-def cfg_id(cfg: Mapping[str, Any]) -> str:
-    return K.composite(cfg["protocols"], K.listed(cfg["protocols"]))
 
 
 def list_unmet(cfg: Mapping[str, Any], machines: Sequence[str]) -> list[str]:
@@ -1066,7 +1067,7 @@ HEADER = ("The deployment configuration of {protocols} on the {workload} workloa
           "on {machine}: `verity run` this file. Parameters it doesn't state are their declarations' defaults.")
 
 
-LIST_HEADER = ("The configuration of the list of {protocols} on the loop (`verity config new`), every party on {machine}:",
+LIST_HEADER = ("The configuration of the list {protocols} on the loop (`verity config new`), every party on {machine}:",
                "`verity run THIS --bindings FILE`, the bindings giving each party's device and the run's parameters.")
 
 
@@ -1074,9 +1075,10 @@ def config_main(argv: Sequence[str], reg: Registry | None = None) -> int:
     ap = argparse.ArgumentParser(prog="verity config", description="Write, check or hash a configuration.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("new", help="a configuration that states only its choices")
-    p.add_argument("--workload", help="the workload (without it, the configuration of the subprotocols' list on the "
-                   f"loop, {K.LIST_FORMAT})")
-    p.add_argument("--protocols", required=True, help="the subprotocols, comma-separated: remote's "
+    p.add_argument("--list", metavar="ID", help=f"the list, by its spec's id: its configuration on the loop "
+                   f"({K.LIST_FORMAT}), in place of --workload and --protocols")
+    p.add_argument("--workload", help="the workload")
+    p.add_argument("--protocols", help="the subprotocols, comma-separated: remote's "
                    "(sampled-proofs,pearl-plus,inference-only) or onsite's")
     p.add_argument("--on", dest="machine", default=K.LOCAL, metavar="MACHINE", help=f"every party's machine (default {K.LOCAL})")
     p.add_argument("--commit", help="the program's commit (default the running tree's HEAD)")
@@ -1087,14 +1089,15 @@ def config_main(argv: Sequence[str], reg: Registry | None = None) -> int:
     try:
         reg = reg or registry()
         if a.cmd == "new":
-            protocols = [x for x in a.protocols.split(",") if x]
-            if a.workload is None:
-                cfg, header = K.new_list(protocols, list_parties, a.machine), LIST_HEADER
+            if (a.list is None) == (a.workload is None or a.protocols is None) or (a.list and (a.workload or a.protocols)):
+                ap.error("new takes --list ID, or --workload W and --protocols P,...")
+            if a.list is not None:
+                cfg, header, said = K.new_list(a.list, list_parties, a.machine), LIST_HEADER, a.list
             else:
-                cfg, header = K.new(a.workload, protocols, reg.components, reg.workloads, a.commit or head() or "",
-                                    a.machine), HEADER
-            text = K.render(cfg, [h.format(protocols=" and ".join(protocols), workload=a.workload, machine=a.machine)
-                                  for h in header])
+                protocols = [x for x in a.protocols.split(",") if x]
+                cfg, header, said = K.new(a.workload, protocols, reg.components, reg.workloads, a.commit or head() or "",
+                                          a.machine), HEADER, " and ".join(protocols)
+            text = K.render(cfg, [h.format(protocols=said, workload=a.workload, machine=a.machine) for h in header])
             if a.out:
                 Path(a.out).write_text(text)
             else:

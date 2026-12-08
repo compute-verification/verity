@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One run of remote's list or onsite's (`Core.Remote.V1.list`, `Core.Onsite.list`, which `product spec` hosts), built
-from its subprotocols' names (`verity.build.build`), every party on the runtime's one loop, on a CPU at cheap public
+from its id (`verity.build.build`), every party on the runtime's one loop, on a CPU at cheap public
 parameters; prints one JSON line (the list's id, each party's outcome, the seconds of each stage) and exits 0 where the
 verifier's bit is accept. With `--apart`, the run is `verity run`'s (`verity_cli.run.run_main`) of the list's
 configuration in `benchmarks/runs/` with the bindings written here (`deployment`): each party, and each subparty, in a
@@ -219,10 +219,8 @@ def roles(id: str) -> dict[str, str]:
 
 
 def built(id: str) -> ProtocolDef:
-    """The list `id`, as a configuration that lists its subprotocols builds it, with the run's own `subparties`."""
-    names = K.COMPOSITES[id]
-    return K.build({"protocols": list(names)}, {n: K.Component(n, n, ()) for n in names},
-                   (str(D.build(ONSITE_PACKAGE, "product")), "spec"), subparties=subparties(id))
+    """The list `id`, as a configuration that names it builds it, with the run's own `subparties`."""
+    return K.build({"protocol": id}, (str(D.build(ONSITE_PACKAGE, "product")), "spec"), subparties=subparties(id))
 
 
 def capabilities(role: str, device: str) -> dict:
