@@ -1046,9 +1046,7 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
 
     given = framed([framed([c["root"], c["evidence"], *BLOBS]) for c in entries])
 
-    # Pearl+'s entry is its run on a salt session, whose commitment its parameters hold
-    coins = {"epoch": 0, "families": [["pouw/salt", 1]], "root": "00" * 64, "scheme": "verity/pouw/epoch-coins/live/v1"}
-    params = [policy["params"], {"coins": coins, "epoch": 0, "samples": 1}, audit["params"]]
+    params = [policy["params"], {"after": {"epoch": 0, "samples": 1}}, audit["params"]]
 
     def refused(stated: bytes) -> dict[tuple[int, ...], str]:
         statement = {"outputs": {R.INFERENCE_ONLY.id: published},
@@ -1060,9 +1058,9 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
         assert answer.get("bit") is False, answer
         return {tuple(r["run"]): r["reason"] for r in answer["refusals"]}
 
-    # the entries' runs are inside the run on the statement the prover says; this ask gives Pearl+'s prover no device,
-    # so the list's run stops at its run's first message
-    stops = {(1, 1): f"device: it has no function passes of {R.PEARL_PLUS.id}"}
+    # the entries' runs are inside the run on the statement the prover says; this ask's verifier keeps no salt
+    # commitment, so the list's run stops at the first message of Pearl+'s run
+    stops = {(1, 1): f"{R.PEARL_PLUS.id}: the verifier's device keeps no salt commitment"}
     assert refused(record) == stops
     assert refused(bytes(64)) == {
         (1, 0): f"record: {R.INFERENCE_ONLY.id}'s case names another value than the statement's", **stops}
