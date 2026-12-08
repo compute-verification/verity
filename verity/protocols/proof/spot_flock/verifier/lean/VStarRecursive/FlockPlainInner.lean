@@ -70,33 +70,46 @@ def restW (y : List F128) (streams : List (String × Nat)) (rows : Nat) : List U
 def rowsAt (sl : Array Slot) (p : Places) (held : Held) (i : Nat) : List ByteArray :=
   (List.range (sl[i]!.sizes.length)).map fun k => held.bytes (p.rows[i]! + k)
 
-/-- **The challenger's live-coin part's record** of the plain run on the device's tree `ct`, from what the verifier
-holds `held`: the setup's `Hello` (`helloOf`), `Commit`'s level-0 top and the link points, and each rep's rounds, each
-its tops, its copies of level 0, its commit string and its coins (`FlockPlainRun.entryRows`), in `rec_live`'s bytes. -/
-def transcript (pp : Params) (x : Statement) (spec : SessionSpec) (held : Held)
-    (ct : CoinTree.Spec := FlockPlainRun.treeSpec) : V String := do
-  let sl := FlockPlainRun.slots pp x
-  let p := FlockPlainRun.placesBy .device pp x
+/-- **The challenger's live-coin part's record** of the plain run, from each request's commitments `rows` and coins
+`coins`: the setup's `Hello` (`helloOf`), `Commit`'s level-0 top and the link points, and each rep's rounds, each its
+tops, its copies of level 0, its commit string and its coins (`FlockPlainRun.entryRows`), in `rec_live`'s bytes. -/
+def transcriptBy (pp : Params) (x : Statement) (spec : SessionSpec) (rows : Nat → List ByteArray)
+    (coins : Nat → V ByteArray) : V String := do
   let t := FlockRun.table pp.toParams
   let n := FlockPlainRun.reps x
   let roundsOf := FlockPlainFrames.roundsAt x.m x.kLog x.claims
   let rounds ← ((List.range 2).flatMap fun k => (List.range n).map (k, ·)).mapM fun (k, j) => do
     let i := 2 + k * n + j
     let round := roundsOf[j]!
-    let (tops, free) := FlockPlainRun.entryRows round (rowsAt sl p held i)
+    let (tops, free) := FlockPlainRun.entryRows round (rows i)
     pure ({ stream := s!"{t}/rep{k}".toUTF8.toList, k := j, tops := tops.map (·.map (·.data.toList)),
             level0 := FlockPlainFrames.copiesOf round, commits := free.map (·.data.toList),
             n := FlockPlainFrames.coinsOf round,
-            coins := ← coinsOf (← FlockPlainRun.coinsBy .device sl x p i held ct) } : RecRecord.Round)
+            coins := ← coinsOf (← coins i) } : RecRecord.Round)
   let r : RecRecord.Record :=
     { rounds, kind := RecVStar.TRANSCRIPT_FORMAT.toUTF8.toList, tops := "hm96-sha512/v1/node-row".toUTF8.toList,
-      hello := ← helloOf spec, roots := [(t.toUTF8.toList, (rowsAt sl p held 0).map (·.data.toList))],
-      points := ← coinsOf (← FlockPlainRun.coinsBy .device sl x p 0 held ct) }
+      hello := ← helloOf spec, roots := [(t.toUTF8.toList, (rows 0).map (·.data.toList))],
+      points := ← coinsOf (← coins 0) }
   let y ← coinsOf (FlockRun.linkBytes FlockPlainFrames.linkFrame |>.getD .empty)
-  let rows := (rounds.map (·.commits.length)).sum
-  let bytes := RecRecord.recordFullW r (restW y [(s!"{t}/rep0", n), (s!"{t}/rep1", n)] rows)
+  let messageRows := (rounds.map (·.commits.length)).sum
+  let bytes := RecRecord.recordFullW r (restW y [(s!"{t}/rep0", n), (s!"{t}/rep1", n)] messageRows)
   let some s := String.fromUTF8? ⟨bytes.toArray⟩ | throw "the challenger's record is not UTF-8"
   pure s
+
+/-- Request `i`'s commitments, from the openings of the run's commitments in their order (`Core.Rec.holds`'): the
+files' chunks', then each request's rows'. -/
+def committedRows (pp : Params) (x : Statement) (openings : Core.Rec.Openings) (i : Nat) : List ByteArray :=
+  let sl := FlockPlainRun.slots pp x
+  let at_ := (FlockRun.chunks pp.toParams x).size + ((sl.extract 0 i).map (·.sizes.length)).sum
+  ((openings.drop at_).take (sl[i]?.map (·.sizes.length) |>.getD 0)).map fun (m, s) =>
+    FlockPlainFrames.rowCom.commit m s
+
+/-- `transcriptBy` on the device's tree `ct`, from what the verifier holds `held`. -/
+def transcript (pp : Params) (x : Statement) (spec : SessionSpec) (held : Held)
+    (ct : CoinTree.Spec := FlockPlainRun.treeSpec) : V String :=
+  let sl := FlockPlainRun.slots pp x
+  let p := FlockPlainRun.placesBy .device pp x
+  transcriptBy pp x spec (rowsAt sl p held) (FlockPlainRun.coinsBy .device sl x p · held ct)
 
 /-- **The inner run's record** on the device's tree `ct`, from what the verifier holds `held`, in the form
 `Flock.Record.decode` reads at the inner statement's setup `spec`, `st`: the setup's `Hello` with the tree's nonce and the
@@ -222,5 +235,24 @@ private def reads : V (List Bool) := do
     sess.points.toList.flatMap (·.toList) == points]
 
 #guard reads.toOption == some (List.replicate 10 true)
+
+private def ROW (i : Nat) : ByteArray := Sha512.hash (be64 i.toUInt64) ++ Sha512.hash (be64 (i + 7).toUInt64)
+
+private def SALT (i : Nat) : ByteArray := (Sha512.hash (be64 (i + 99).toUInt64)).extract 0 FlockPlainFrames.rowCom.salt
+
+/-- The toy way with each commitment of a row and a salt of its own, and those openings in the way's order. -/
+private def OPENED : List Step × Core.Rec.Openings :=
+  let way := WAY.zipIdx.map fun
+    | (.hidden _, i) => .hidden (FlockPlainFrames.rowCom.commit (ROW i) (SALT i))
+    | (s, _) => s
+  (way, WAY.zipIdx.filterMap fun | (.hidden _, i) => some (ROW i, SALT i) | _ => none)
+
+-- the prover's commitments from its openings are the ones the verifier holds, request by request
+#guard (do
+  let spec ← SPEC
+  let held := heldOf OPENED.1
+  let coins := (FlockPlainRun.coinsBy .device SL TOY PL · held TOY_TREE)
+  pure ((← transcript TOY_PARAMS TOY spec held TOY_TREE) ==
+    (← transcriptBy TOY_PARAMS TOY spec (committedRows TOY_PARAMS TOY OPENED.2) coins)) : V Bool).toOption == some true
 
 end VStar.FlockPlainInner

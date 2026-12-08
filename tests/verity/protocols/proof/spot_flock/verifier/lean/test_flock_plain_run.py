@@ -21,7 +21,9 @@ import pytest
 import verity_difftest as D
 from test_flock_run import CHUNK, FILES, LEAN, _load, challenger, prover, released  # noqa: F401
 from verity_flock import circuit as FC
-from verity_flock.run_device import COMMIT, PlainDevice
+from verity_flock.run_device import COMMIT, OuterDevice, PlainDevice
+
+from verity.commitments import hm96
 
 from verity.commitments.randomness import parse_design
 from verity.protocols.proof.spot.verifier.challenger import challenger_session as AC
@@ -157,16 +159,19 @@ def test_one_honest_plain_run_is_accepted(prover: Path, staged: Path, tmp_path: 
 @pytest.mark.slow
 def test_an_honest_plain_run_on_the_challengers_tree_gives_the_inner_bytes_the_audit_reads(
         prover: Path, staged: Path, tmp_path: Path) -> None:
-    """The plain run with its coins from the challenger's tree (`FlockPlainRun.deviceSpec`) is accepted, and what its
+    """The plain run with its coins from the challenger's tree (`FlockPlainRun.deviceSpec`) is accepted; what its
     verifier held, each message by its place, gives the challenger's record and the inner run's record that the recursive
-    audit's readers read (`flock-run plain-inner`). No cheaper test holds the openings the challenger answers to the
-    records a part's verdict decodes."""
+    audit's readers read (`flock-run plain-inner`); and the outer prover's device stages V*'s parts over the run from the
+    openings of its messages (`OuterDevice.stage`). No cheaper test holds the openings the challenger answers to the
+    records a part's verdict decodes, or the outer prover's device to the inner run's bytes V*'s staging reads."""
     exe = D.build(LEAN, "flock-run")
     statement = _statement(exe, staged)
     spec = loop.Hosted.of((str(exe), "spec"), DEVICE_ID)
     local, client = challenger(tmp_path)
+    files = [(staged / f).read_bytes() for f in FILES]
     with open(tmp_path / "prover.log", "wb") as log:
-        device = PlainDevice([(staged / f).read_bytes() for f in FILES], prove(prover, staged), log)
+        device = OuterDevice(files, prove(prover, staged), log, flock_run=exe, statement=statement, tags=TAGS,
+                             chunk=CHUNK, work=tmp_path / "outer", part_prove=lambda d: [])
         config = {"protocol": spec.id, "params": {"params": INNER, "statement": statement},
                   "party": [{"name": p, "machine": "local"} for p in spec.parties]}
         try:
@@ -195,6 +200,13 @@ def test_an_honest_plain_run_on_the_challengers_tree_gives_the_inner_bytes_the_a
     got = json.loads(out.stdout)
     # both reps' rounds, each with its commit strings, and the link's two points
     assert len(got["commits"]) == 2 and min(got["commits"]) > 0 and got["link_points"] == 2
+    bundle = b"".join(files)
+    chunks = [bundle[i:i + CHUNK] for i in range(0, len(bundle), CHUNK)]
+    rows = [row for *_, rs in device.kept for row in rs]
+    openings = [(m, hm96.SHA512.fresh_salt()) for m in chunks + rows]
+    parts = device.stage(openings)
+    assert parts and all((d / f).is_file() for _, d in parts for f in ("circuit.txt", "inst.bin", "pub.bin"))
+    assert json.loads((tmp_path / "outer" / "rows.json").read_text())["ports"]
 
 
 @pytest.mark.slow
