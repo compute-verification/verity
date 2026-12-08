@@ -635,4 +635,188 @@ theorem prob_couple (fuel : Nat) :
 
 end Couple
 
+section Fuel
+
+theorem flipsAvg_mono_of (move : Party → (Nat → Option ByteArray) → Move) :
+    ∀ (ps : List Party), ps.Nodup → ∀ (r : Party → Nat → Option ByteArray)
+      (f g : (Party → Nat → Option ByteArray) → ℝ≥0∞),
+      (∀ ρ, (∀ p ∈ ps, ∀ n, move p (fun _ => none) = .flip n → (ρ p n).isSome) → (∀ q, q ∉ ps → ρ q = r q) →
+        f ρ ≤ g ρ) → flipsAvg move ps r f ≤ flipsAvg move ps r g
+  | [], _, r, _, _, h => h r (fun _ hp => absurd hp List.not_mem_nil) (fun _ _ => rfl)
+  | p :: ps, hn, r, f, g, h => by
+    have hp : p ∉ ps := (List.nodup_cons.mp hn).1
+    have hn' := (List.nodup_cons.mp hn).2
+    unfold flipsAvg
+    split
+    · rename_i n hm
+      refine Game.avg_mono fun c => flipsAvg_mono_of move ps hn' _ f g fun ρ hH hr => h ρ ?_ ?_
+      · intro p' hp' n' hn''
+        rcases List.mem_cons.mp hp' with heq | hp'
+        · rw [heq] at hn'' ⊢
+          rw [hm] at hn''
+          cases hn''
+          rw [hr p hp, Function.update_self]
+          simp [Flip.randomness]
+        · exact hH p' hp' n' hn''
+      · intro q hq
+        rw [hr q (fun h' => hq (List.mem_cons_of_mem _ h')),
+          Function.update_of_ne (fun e => hq (by rw [e]; exact List.mem_cons_self))]
+    · rename_i hm
+      refine flipsAvg_mono_of move ps hn' r f g fun ρ hH hr => h ρ ?_ ?_
+      · intro p' hp' n' hn''
+        rcases List.mem_cons.mp hp' with heq | hp'
+        · rw [heq] at hn''
+          exact absurd hn'' (hm n')
+        · exact hH p' hp' n' hn''
+      · intro q hq
+        exact hr q (fun h' => hq (List.mem_cons_of_mem _ h'))
+
+/-- **The coins of a step only grow a bound that holds wherever each party's randomness has the bytes it flips.** -/
+theorem flipsAvg_mono (move : Party → (Nat → Option ByteArray) → Move) (ps : List Party) (hn : ps.Nodup)
+    (f g : (Party → Nat → Option ByteArray) → ℝ≥0∞)
+    (h : ∀ ρ, (∀ p ∈ ps, ∀ n, move p (fun _ => none) = .flip n → (ρ p n).isSome) → f ρ ≤ g ρ) :
+    flipsAvg move ps (fun _ _ => none) f ≤ flipsAvg move ps (fun _ _ => none) g :=
+  flipsAvg_mono_of move ps hn _ f g fun ρ hH _ => h ρ hH
+
+variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+  {device : Party → Nat → Device} {P : Prover} {S : Spec} {ppS : S.Params} {xS : S.Statement} (G : Run → Prop)
+
+include G in
+/-- **The entry's game, one step**, against the prover against entry `k`, whose turn is the one its plan at the list's
+state gives. -/
+theorem probS_succ {σL σS : State} (h : Rel specs pp x k S (Uses S ppS xS) device P σL σS)
+    (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i)
+    (fuel : Nat) :
+    probS specs pp x k device P S ppS xS G (fuel + 1) σS =
+      flipsAvg (fun p r => moveAt (fun q g => build S ppS q xS g) device σS
+          (turnOf specs (plan specs pp x k device P σL)) r p)
+        (S.parties.eraseDups.filter (· != .prover)) (fun _ _ => none) fun ρS =>
+        afterVal (EvS G) (fun RS => Game.avg fun c : Flip (turnOf specs (plan specs pp x k device P σL)).flip =>
+            probS specs pp x k device P S ppS xS G fuel
+              (nextOf device σS (turnOf specs (plan specs pp x k device P σL)) RS c.bytes))
+          (stepS specs pp x k device P S ppS xS σL σS ρS) := by
+  have ht : (proverOf specs pp x k device P).turn device σS = turnOf specs (plan specs pp x k device P σL) := by
+    show turnOf specs (plan specs pp x k device P (replay specs pp x k device P (seenAt device σS :: σS.seen))) = _
+    rw [plan_agree specs pp x k device P h.replay hdisj (fun hp => hp.2 rfl)]
+  unfold probS
+  rw [prob_step, ht]
+
+section Induction
+
+variable (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hP : Party.prover ∈ S.parties)
+  (hLP : Party.prover ∈ (Spec.list specs).parties) (hSH : ∀ q ∈ S.parties, q ≠ .prover → q ∈ honest specs)
+  (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i)
+
+/-- **An invariant of the simulation** against entry `k`, where entry `k` is `S`: where it holds and the simulation
+relates the states, entry `k`'s verifier is not done and the list verifier does not accept; the simulation goes on
+with it; and where the entry's run ends, the list's game has `EvL` with probability at most the entry's end has `EvS`.
+The randomness the entry's coins give is `coupled`, each party of `S` having the bytes it flips. -/
+structure Invariant (J : State → State → Prop) : Prop where
+  nd : ∀ σL σS, J σL σS → Rel specs pp x k S (Uses S ppS xS) device P σL σS →
+    ∀ b, entryAt S ppS xS device σS (plan specs pp x k device P σL).turn (fun _ => none) .verifier ≠ .done b
+  bit : ∀ σL σS, J σL σS → σL.run.bit = false
+  acc : ∀ σL σS, J σL σS → Rel specs pp x k S (Uses S ppS xS) device P σL σS →
+    ∀ r place (result : Flock.V Unit), listMove specs pp x device .verifier σL (plan specs pp x k device P σL).turn r =
+      .output [] place result → result.isOk = false
+  next : ∀ σL σS ρS (c : ByteArray) RS RL, J σL σS → Rel specs pp x k S (Uses S ppS xS) device P σL σS →
+    (∀ q ∈ S.parties, q ≠ .prover → ∀ n, entryAt S ppS xS device σS (plan specs pp x k device P σL).turn
+      (fun _ => none) q = .flip n → (ρS q n).isSome) →
+    stepS specs pp x k device P S ppS xS σL σS ρS = .inr RS →
+    stepL specs pp x k device P σL (coupled specs pp x k device P S ppS xS σL σS ρS c) = .inr RL →
+    J (nextOf device σL (plan specs pp x k device P σL).turn RL
+        (back c ((plan specs pp x k device P σL).needs specs) (plan specs pp x k device P σL).turn.flip))
+      (nextOf device σS (turnOf specs (plan specs pp x k device P σL)) RS c)
+  stop : ∀ σL σS ρS (c : ByteArray) RS RL, J σL σS → Rel specs pp x k S (Uses S ppS xS) device P σL σS →
+    (∀ q ∈ S.parties, q ≠ .prover → ∀ n, entryAt S ppS xS device σS (plan specs pp x k device P σL).turn
+      (fun _ => none) q = .flip n → (ρS q n).isSome) →
+    stepS specs pp x k device P S ppS xS σL σS ρS = .inl RS →
+    stepL specs pp x k device P σL (coupled specs pp x k device P S ppS xS σL σS ρS c) = .inl RL →
+    EvL k G RL → EvS G RS
+  after : ∀ σL σS ρS (c : ByteArray) RS RL, J σL σS → Rel specs pp x k S (Uses S ppS xS) device P σL σS →
+    (∀ q ∈ S.parties, q ≠ .prover → ∀ n, entryAt S ppS xS device σS (plan specs pp x k device P σL).turn
+      (fun _ => none) q = .flip n → (ρS q n).isSome) →
+    stepS specs pp x k device P S ppS xS σL σS ρS = .inl RS →
+    stepL specs pp x k device P σL (coupled specs pp x k device P S ppS xS σL σS ρS c) = .inr RL →
+    ∀ fuel, probL specs pp x k device P G fuel (nextOf device σL (plan specs pp x k device P σL).turn RL
+        (back c ((plan specs pp x k device P σL).needs specs) (plan specs pp x k device P σL).turn.flip)) ≤
+      Game.prob (EvS G) (.ret RS) PUnit.unit
+
+variable {J : State → State → Prop} (hJ : @Invariant specs pp x k device P S ppS xS G J)
+
+include hk hP hLP hSH hdisj hJ in
+/-- **The induction over the fuel**: from states the simulation relates and at which an invariant holds, the list's
+game has `EvL` with probability at most the entry's game has `EvS`. -/
+theorem prob_le : ∀ fuel σL σS, J σL σS → Rel specs pp x k S (Uses S ppS xS) device P σL σS →
+    probL specs pp x k device P G fuel σL ≤ probS specs pp x k device P S ppS xS G fuel σS
+  | 0, σL, σS, hJσ, _ => by
+    have hb := hJ.bit σL σS hJσ
+    simp [probL, gameOf, playOf, Game.prob, EvL, hb]
+  | fuel + 1, σL, σS, hJσ, h => by
+    have hnd := hJ.nd σL σS hJσ h
+    have hkl := k_lt_of hk
+    rw [prob_couple G hk hSH h, probS_succ G h hdisj]
+    refine flipsAvg_mono _ _ ((nodup_eraseDups _ _ le_rfl).filter _) _ _ fun ρS hρ => ?_
+    have hρS : ∀ q ∈ S.parties, q ≠ .prover → ∀ n, entryAt S ppS xS device σS (plan specs pp x k device P σL).turn
+        (fun _ => none) q = .flip n → (ρS q n).isSome := by
+      intro q hq hqp n hn
+      refine hρ q (List.mem_filter.mpr ⟨List.mem_eraseDups.mpr hq, by simpa using hqp⟩) n ?_
+      rw [← hn, entryAt_turn S ppS xS device σS (turn := (plan specs pp x k device P σL).turn)
+        (turn' := turnOf specs (plan specs pp x k device P σL)) rfl _ hqp]
+      simp [entryAt, hq]
+    cases hs : stepS specs pp x k device P S ppS xS σL σS ρS with
+    | inl RS =>
+      refine (Game.avg_mono fun c => ?_).trans (Game.avg_const _).le
+      cases hl : stepL specs pp x k device P σL (coupled specs pp x k device P S ppS xS σL σS ρS c.bytes) with
+      | inl RL =>
+        have hE := hJ.stop σL σS ρS c.bytes RS RL hJσ h hρS hs hl
+        by_cases hEv : EvL k G RL
+        · simp [afterVal, Game.prob, hEv, hE hEv]
+        · simp [afterVal, Game.prob, hEv]
+      | inr RL => exact hJ.after σL σS ρS c.bytes RS RL hJσ h hρS hs hl fuel
+    | inr RS =>
+      refine Game.avg_mono fun c => ?_
+      cases hl : stepL specs pp x k device P σL (coupled specs pp x k device P S ppS xS σL σS ρS c.bytes) with
+      | inl RL =>
+        have hb : RL.bit = false := by
+          rcases step_inl_out hl with hb | ⟨place, result, hp, hb⟩
+          · rw [hb]; exact hJ.bit σL σS hJσ
+          · have hm := pickOf_mem hp
+            obtain ⟨q, _, hq⟩ := List.mem_map.mp hm
+            simp only [Prod.mk.injEq] at hq
+            obtain ⟨rfl, hmv⟩ := hq
+            rw [hb]
+            exact hJ.acc σL σS hJσ h _ place result hmv
+        simp [afterVal, Game.prob, EvL, hb]
+      | inr RL =>
+        have hcoup := fun q => coupled specs pp x k device P S ppS xS σL σS ρS c.bytes q
+        refine prob_le fuel _ _ (hJ.next σL σS ρS c.bytes RS RL hJσ h hρS hs hl) ?_
+        refine one_step S ppS xS hk hP hLP hSH h hdisj hnd ρS
+          (coupled specs pp x k device P S ppS xS σL σS ρS c.bytes) c.bytes hρS ?_ ?_ ?_ RS RL hs hl
+        · intro q hq n hn
+          rcases flip_cases hk h q hq with ⟨hf, m, hm, hlm⟩ | ⟨hf, hneed⟩
+          · rw [hlm] at hn
+            cases hn
+            have hqp : q ≠ .prover := fun e => prover_not_honest specs (e ▸ hq)
+            have hqS : q ∈ S.parties := by
+              by_contra hc
+              simp [entryAt, hc] at hm
+            simp only [coupled, hf, ite_true]
+            exact hρS q hqS hqp _ hm
+          · simp only [coupled, hf, Bool.false_eq_true, ite_false]
+            rw [← hneed n hn]
+            exact randOf_some _ _ _ 0 q hq
+        · intro q hq hb n hn
+          simp [coupled, fromEntry, hb, hn, flipSize]
+        · intro q hq hII
+          have hf : fromEntry specs pp x k device P S ppS xS σL σS q = false := by
+            rcases hII with hb | hnf
+            · simp [fromEntry, hb]
+            · cases he : entryAt S ppS xS device σS (plan specs pp x k device P σL).turn (fun _ => none) q <;>
+                simp_all [fromEntry, flipSize]
+          simp [coupled, hf]
+
+end Induction
+
+end Fuel
+
 end Core.Spec.ListWith
