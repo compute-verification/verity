@@ -95,6 +95,15 @@ def levelsRefusal (levels : Nat) : String :=
   else if levels == 2 then Levels.TWO_LEVELS_REFUSED
   else s!"levels-not-proved: the parameters name {levels} levels, and an audit is accepted at one level"
 
+def POPULATION : String := "spot-population: a level's population is not the statement's"
+
+/-- The refusal of the levels `levels` before any message, where the statement names its population `population`: any
+count of levels but one (`levelsRefusal`), or a level among a population other than the statement's (`POPULATION`). -/
+def levelsReason (levels : List Level) (population : Option Nat) : Option String :=
+  if levels.length != 1 then some (levelsRefusal levels.length)
+  else if levels.any fun l => population.any (· != l.population) then some POPULATION
+  else none
+
 /-- What the levels left, each commitment the message the prover holds at its level's place, where it holds one. -/
 def own (before : Array Sampled) (held : Held) : Array Sampled :=
   before.mapIdx fun i s => { s with commitment := ((held[2 * i]?.join).map (·.bytes)).getD s.commitment }
@@ -132,10 +141,10 @@ def levelsOrder (X : Spec) {S W : Type} (statement : S → Array Sampled → X.S
 
 /-- **SPOT over `X`**, written once for every argument system's spec. Its statement is of type `S` and its prover's
 input of type `W`; `statement` and `input` give `X`'s from them and from what the levels left. Its order is
-`levelsOrder` at the parameters' levels. Any count of levels but one is the verifier's refusal by name
-(`levelsRefusal`), before any message. -/
+`levelsOrder` at the parameters' levels. Any count of levels but one, or a level among a population other than the
+one `population` reads from the statement, is the verifier's refusal by name (`levelsReason`), before any message. -/
 def specBy (src : Coins) (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
-    (input : W → Array Sampled → X.Input) : Spec :=
+    (input : W → Array Sampled → X.Input) (population : S → Option Nat := fun _ => none) : Spec :=
   let parties := (Party.prover :: .verifier :: X.parties).eraseDups
   { id := match src with
       | .own => s!"spot({X.id})"
@@ -145,13 +154,14 @@ def specBy (src : Coins) (X : Spec) {S W : Type} (statement : S → Array Sample
     Input := W
     parties
     order := fun pp x =>
-      if pp.levels.length != 1 then .last fun _ => throw (levelsRefusal pp.levels.length)
-      else levelsOrderBy src X statement input parties pp.inner x pp.levels #[] }
+      match levelsReason pp.levels (population x) with
+      | some why => .last fun _ => throw why
+      | none => levelsOrderBy src X statement input parties pp.inner x pp.levels #[] }
 
 /-- SPOT over `X` with the verifier's own coins (`specBy`). -/
 def spec (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
-    (input : W → Array Sampled → X.Input) : Spec :=
-  specBy .own X statement input
+    (input : W → Array Sampled → X.Input) (population : S → Option Nat := fun _ => none) : Spec :=
+  specBy .own X statement input population
 
 /-- A level from its text, `{"commitment", "population", "design"}`, its design a one-stage sampling design's object
 (`Draw.flockSamplingDesign`) that main's check covers (`OneStage.coveredDesign`: no Bernoulli one, at any rate). -/
@@ -162,8 +172,9 @@ def levelOf (j : Json) : V Level := do
 
 /-- SPOT over a spec with its texts: the parameters are `{"levels": [level, ...], "inner": X's}`. -/
 def hostedBy (src : Coins) (X : Hosted) {S W : Type} (statement : S → Array Sampled → X.spec.Statement)
-    (input : W → Array Sampled → X.spec.Input) (read : Json → V S) (given : ByteArray → V W) : Hosted where
-  spec := specBy src X.spec statement input
+    (input : W → Array Sampled → X.spec.Input) (read : Json → V S) (given : ByteArray → V W)
+    (population : S → Option Nat := fun _ => none) : Hosted where
+  spec := specBy src X.spec statement input population
   params j := do
     pure { levels := (← (← Flock.J.arr j "levels" "spot").mapM levelOf).toList
            inner := ← X.params (← Flock.J.get j "inner" "spot") }
@@ -172,8 +183,13 @@ def hostedBy (src : Coins) (X : Hosted) {S W : Type} (statement : S → Array Sa
 
 /-- SPOT over a spec with its texts, with the verifier's own coins (`hostedBy`). -/
 def hosted (X : Hosted) {S W : Type} (statement : S → Array Sampled → X.spec.Statement)
-    (input : W → Array Sampled → X.spec.Input) (read : Json → V S) (given : ByteArray → V W) : Hosted :=
-  hostedBy .own X statement input read given
+    (input : W → Array Sampled → X.spec.Input) (read : Json → V S) (given : ByteArray → V W)
+    (population : S → Option Nat := fun _ => none) : Hosted :=
+  hostedBy .own X statement input read given population
+
+#guard levelsReason [⟨64, 4, .subset 1⟩] (some 5) == some POPULATION
+#guard levelsReason [⟨64, 4, .subset 1⟩] (some 4) == none && levelsReason [⟨64, 4, .subset 1⟩] none == none
+#guard levelsReason [] (some 4) == some (levelsRefusal 0)
 
 #guard match levelOf (Json.mkObj [("commitment", 64), ("population", 4),
     ("design", Json.mkObj [("law", "bernoulli"), ("p", "1/2")])]) with
