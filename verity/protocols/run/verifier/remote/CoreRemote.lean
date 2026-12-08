@@ -493,12 +493,12 @@ def ties : List Tie := [run, executionPhase]
 def protocol : BlobProtocol := tiedSameB "verity/remote/v1" tied ties components
 
 /-- Work's entry in a list whose subprotocols `same` commit to one record and which `ties` tie: Pearl+'s run by its
-own rounds, between the prover and the verifier, on the salt session of the salt's run (`RunSpec.salt`). That run
-opens the epoch, before the list's: the passes fix the window record under its salt, and the list's
-statement states that record's digest. -/
+own rounds, between the prover and the verifier, at the run after the epoch is served (`RunSpec.afterServing`), on
+the salt session's commitment the verifier's device kept from the run before. That run opens the epoch, before the
+list's: the passes fix the window record under its salt, and the list's statement states that record's digest. -/
 def workOf (same : List String) (ties : List Tie) : Composition.Entry :=
-  .ofRun same ties PouwVerifier.PearlPlus.Protocol.protocol.toProtocol PouwVerifier.PearlPlus.RunSpec.hosted id
-    PouwVerifier.PearlPlus.RunSpec.case
+  .ofRun same ties PouwVerifier.PearlPlus.Protocol.protocol.toProtocol PouwVerifier.PearlPlus.RunSpec.afterServingHosted
+    id PouwVerifier.PearlPlus.RunSpec.case
 
 /-- SPOT's entry in a list whose subprotocols `same` commit to one record and which `ties` tie: SPOT's run by its own
 rounds (`VStar.Recursive.SampledRun`), whose last round is SPOT's check on the case the run's messages make, at the
