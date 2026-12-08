@@ -14,7 +14,7 @@ as the runtime asks for them (`Core.Hosted.main`: `ids`, `serve`).
 lookup table named by its file's name, and `plain-statement` the plain run's; `plain-frames TAGS STATEMENT REQUESTS
 FILES...` cuts the plain run's requests in `REQUESTS` (each its `u32le` length, then its frame) into their rows and builds
 them back (`FlockPlainRun.rebuilt`); `row-commit PAIRS` prints the commitment (`FlockPlainFrames.rowCom`) of each
-message under its salt in `PAIRS` (each framed so, the message then its salt); `spot-statement TAGS K FILES...`
+message under its salt in `PAIRS` (each framed so, the message then its salt), `null` for one it refuses; `spot-statement TAGS K FILES...`
 prints SPOT's at a level of `K` units (`SpotFlockRun.statementOf`), and `spot-plain-statement` SPOT's over the plain
 run; `units K POPULATION HEX` prints the units a `subset K`
 level samples of `POPULATION` from the coins `HEX` (`Spot.Draw.sampleUnits`). -/
@@ -76,7 +76,8 @@ def main (args : List String) : IO UInt32 := do
   | ["row-commit", pairs] =>
     let b := framed (← IO.FS.readBinFile pairs)
     printed (pure (Lean.toJson ((List.range (b.size / 2)).map fun i =>
-      Flock.hexOf (FlockPlainFrames.rowCom.commit b[2 * i]! b[2 * i + 1]!))))
+      if (FlockPlainFrames.rowCom.refusal b[2 * i]!).isSome then none
+      else some (Flock.hexOf (FlockPlainFrames.rowCom.commit b[2 * i]! b[2 * i + 1]!)))))
   | ["units", k, population, hex] =>
     match k.toNat?, population.toNat?, Flock.unhex hex with
     | some k, some n, .ok src =>
