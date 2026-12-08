@@ -14,8 +14,10 @@ names the code the process loads, each as `module:attr`:
 - `path`: directories to put on `sys.path` first (a protocol defined in a test suite, say);
 
 and the run's own fields: `config` (the configuration, as data or as `module:attr`), `parties_here`, `mode`,
-`state_dir`, `seed` (hex, or null), `clock_step_ns`, `authenticate`, and `dial` (`{peer: "HOST:PORT"}`, where a peer
-listens whatever the configuration says; a spawned process's are the parties of the run that spawned it). A party
+`state_dir`, `seed` (hex, or null), `clock_step_ns`, `authenticate`, `dial` (`{peer: "HOST:PORT"}`, where a peer
+listens whatever the configuration says; a spawned process's are the parties of the run that spawned it), and
+`listen_fd` (`{party: FD}`, the listening socket its starter bound at the party's address and handed down, which the
+party listens on: so the address may be port 0, its configuration stating the bound one). A party
 started alone from the configuration, its name, its key and its device meets its peers at the configuration's
 addresses (`runner.dials`). The process exits 0 when its run concluded, refused or not, and nonzero when it couldn't
 run; the spawning run counts either way (`runtime.run`).
@@ -24,6 +26,7 @@ run; the spawning run counts either way (`runtime.run`).
 from __future__ import annotations
 
 import json
+import socket
 import subprocess
 import sys
 from collections.abc import Mapping
@@ -67,7 +70,8 @@ def main(argv: list[str] | None = None) -> int:
                  verify=_load(spec["verify"]) if spec.get("verify") else None,
                  seed=None if seed is None else bytes.fromhex(seed), clock_step_ns=spec.get("clock_step_ns", 0),
                  dial_to=spec.get("dial", {}), authenticate=spec.get("authenticate", True),
-                 capabilities=None if capabilities is None else {p: capabilities(p, *device) for p in here})
+                 capabilities=None if capabilities is None else {p: capabilities(p, *device) for p in here},
+                 listen={p: socket.socket(fileno=fd) for p, fd in spec.get("listen_fd", {}).items()})
     sys.stdout.write(json.dumps(result.summary(), sort_keys=True) + "\n")
     sys.stdout.flush()
     return 0

@@ -15,7 +15,6 @@ import contextlib
 import importlib.util
 import io
 import json
-import socket
 import sys
 import tempfile
 import time
@@ -60,6 +59,8 @@ RATE = "stratified-rate:1/1"
 #: the network attester's monitoring period: `period_case`'s smallest accepted one
 PERIOD_CASE = ("rows-honest", 0)
 ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
+#: every role's address in a run by `verity run`, which binds a port for each
+LOOPBACK = "127.0.0.1:0"
 clock = time.monotonic
 
 
@@ -254,16 +255,11 @@ def run_list(id: str, protocol: ProtocolDef, args: tuple[list, dict]) -> RunResu
                capabilities={r: capabilities[p] for r, p in of.items() if p in capabilities})
 
 
-def _address() -> str:
-    with socket.create_server(("127.0.0.1", 0)) as s:
-        return "{}:{}".format(*s.getsockname()[:2])
-
-
 def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path) -> tuple[Path, Path]:
     """The list `id`'s run on `arguments`' `args` as `verity run` takes it -> its configuration, `CONFIGS`' file with
-    each party at a free loopback port (an address is out of its hash), and its bindings: the run's parameters, each
-    party's device (`capabilities`, from the file `device.json` written here), and the prover's and the memory
-    attester's subparties (`subparties`), each at a free loopback port."""
+    each party at loopback's port 0 (an address is out of its hash; `verity run` binds each and hands it to the party's
+    process), and its bindings: the run's parameters, each party's device (`capabilities`, from the file `device.json`
+    written here), and the prover's and the memory attester's subparties (`subparties`), each at loopback's port 0."""
     params, given = args
     device = phase[0]
     (out / "device.json").write_text(json.dumps({
@@ -273,13 +269,13 @@ def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path) -> tup
     (out / "params.json").write_text(json.dumps({"params": params, "statement": None}))
     cfg = K.parse(CONFIGS[id].read_text())
     for p in cfg["party"]:
-        p["address"] = _address()
+        p["address"] = LOOPBACK
     (config := out / CONFIGS[id].name).write_text(K.render(cfg))
     lines = ['params = "params.json"', f"path = [{json.dumps(str(HERE))}]"]
     for p in PARTIES[id]:
         lines += ["", f"[party.{p}]", 'device = "run:capabilities"', 'data = "device.json"']
         for sub, runs in subparties(id).get(p, {}).items():
-            lines += ["", f"[party.{p}.subparties.{sub}]", f'address = "{_address()}"', f"runs = {json.dumps(runs)}"]
+            lines += ["", f"[party.{p}.subparties.{sub}]", f'address = "{LOOPBACK}"', f"runs = {json.dumps(runs)}"]
     (bindings := out / "bindings.toml").write_text("\n".join(lines) + "\n")
     return config, bindings
 

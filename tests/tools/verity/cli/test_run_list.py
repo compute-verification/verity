@@ -203,3 +203,23 @@ def test_the_commands_run_key_signs_for_the_handshake(tmp_path):
     with pytest.raises(Refused) as e:
         public.sign(b"hello")
     assert e.value.name == "key"
+
+
+
+def test_each_role_here_is_handed_a_socket_bound_at_its_address_and_port_0_only_where_every_role_runs_here(tmp_path):
+    cfg = R.load(REMOTE, REG)
+    for p in cfg["party"]:
+        p["address"] = "127.0.0.1:0"
+    (tmp_path / "params.json").write_text('{"params": [], "statement": null}')
+    bound = {"params": str(tmp_path / "params.json"), "party": {}, "path": []}
+    roles = R.list_roles(cfg, bound)
+    R.run_keys(tmp_path, list(roles))
+    listening = R.list_listen(roles, list(roles))
+    config = R.list_config(cfg, bound, {r: str(tmp_path / "parties" / r / "key.json") for r in roles}, listening)
+    at = {r: "{}:{}".format(*s.getsockname()[:2]) for r, s in listening.items()}
+    assert {p["name"]: p["address"] for p in config["party"]} == at and len(set(at.values())) == 2
+    for s in listening.values():
+        s.close()
+    with pytest.raises(Refused) as e:
+        R.list_listen(roles, ["prover"])
+    assert e.value.name == "address"

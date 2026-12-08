@@ -122,8 +122,9 @@ prints a ``PLAN`` line for each party (its machine, address, device and subparti
 unbound (the parameters, a party's device, a role's address or key), refused ``unbound`` under ``--bindings``, as a run
 is before any party starts. A run starts every role of the parties placed here at once, each in a process of its own
 (``python -m verity.runtime.process STATE/processes/<role>.json``, its summary in ``STATE/logs/<role>.out``, the rest
-in ``.log``), waits for each and prints its ``PARTY`` line, and where the verifier runs here the ``VERDICT`` line from
-the verifier's outcome in its run's summary: ``product`` the list's id, ``components`` each entry's verdict by its run's
+in ``.log``), each handed a socket listening at its address that `verity run` binds (``listen_fd``), so that an
+address may be port 0 where every role runs here (else refused ``address``); it waits for each and prints its
+``PARTY`` line, and where the verifier runs here the ``VERDICT`` line from the verifier's outcome in its run's summary: ``product`` the list's id, ``components`` each entry's verdict by its run's
 place in the list (``1.0``) from the verifier's record, ``coins`` ``simulated`` where an auditor's party shares a host
 with a developer's (each named in ``simulated``), else ``development``, and ``block`` and ``registration`` null. A
 list's run is one run (else refused ``periods``). The exit code is 0 where the verifier accepts and every role here
@@ -139,6 +140,7 @@ import json
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -153,6 +155,7 @@ from verity import build as K
 from verity.channel import Refused
 from verity.commitments.crypto import lms
 from verity.runtime import loop
+from verity.runtime.channels import split_address
 from verity.runtime.transcript import PartyLog
 
 from . import VERIFIER as LEAN_VERIFIER, settings, verify_proof_exe, verify_proof_path
@@ -877,7 +880,7 @@ def list_bindings(path: Path | None, cfg: Mapping[str, Any]) -> dict[str, Any]:
         for sub, s in keys(f"[party.{party}.subparties]", t.get("subparties", {}),
                            [n for n in t.get("subparties", {}) if n not in parties]).items():
             s = keys(f"[party.{party}.subparties.{sub}]", s, LIST_SUBPARTY)
-            if not K._address(s.get("address")):
+            if not K._address(s.get("address"), 0):
                 raise Refused("binding", f"{path}: {party}'s subparty {sub} listens at an address, HOST:PORT")
             runs = s.get("runs")
             if not isinstance(runs, list) or not all(isinstance(r, list) and all(type(x) is int for x in r)
@@ -930,14 +933,27 @@ def list_dry(cfg: Mapping[str, Any], bound: Mapping[str, Any], chosen: Sequence[
     return unbound
 
 
-def list_config(cfg: Mapping[str, Any], bound: Mapping[str, Any], keys: Mapping[str, str]) -> dict[str, Any]:
+def list_listen(roles: Mapping[str, Mapping[str, Any]], here: Sequence[str]) -> dict[str, socket.socket]:
+    """A socket listening at each role's address here, which `list_run` opens and hands to the role's process, so that
+    the address its peers dial is the one bound (port 0: any). Port 0 is refused (``address``) where a role runs
+    elsewhere, which can't learn the port bound."""
+    if any(split_address(roles[r]["address"])[1] == 0 for r in here) and set(roles) - set(here):
+        raise Refused("address", f"{', '.join(r for r in roles if r not in here)} run elsewhere, and an address of port "
+                                 "0 is bound only where every role runs here")
+    return {r: socket.create_server(split_address(roles[r]["address"])) for r in here}
+
+
+def list_config(cfg: Mapping[str, Any], bound: Mapping[str, Any], keys: Mapping[str, str],
+                listening: Mapping[str, socket.socket] | None = None) -> dict[str, Any]:
     """The run's configuration as the runtime reads it: the list's id, the run's parameters, the deployment's
-    subparties, and each role with its machine, address and the public half of its key (``keys``: its key's file)."""
+    subparties, and each role with its machine, address (where it is ``listening``, the address bound) and the public
+    half of its key (``keys``: its key's file)."""
+    at = {r: "{}:{}".format(*s.getsockname()[:2]) for r, s in (listening or {}).items()}
     return {"protocol": cfg["protocol"],
             "params": json.loads(Path(bound["params"]).read_text()),
             "subparties": {p: {sub: s["runs"] for sub, s in t["subparties"].items()}
                            for p, t in bound["party"].items() if t.get("subparties")},
-            "party": [{"name": r, "machine": x["machine"], "address": x["address"],
+            "party": [{"name": r, "machine": x["machine"], "address": at.get(r, x["address"]),
                        "key": RunKey(Path(keys[r])).public_key.hex()} for r, x in list_roles(cfg, bound).items()]}
 
 
@@ -993,7 +1009,8 @@ def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], state: Path, chos
     keys = {r: list_key(bound, r, x["party"]) for r, x in roles.items()}
     run_keys(state, [r for r in here if keys[r] is None])
     keys = {r: k or str(state / "parties" / r / "key.json") for r, k in keys.items()}
-    config = list_config(cfg, bound, keys)
+    listening = list_listen(roles, here)
+    config = list_config(cfg, bound, keys, listening)
     ran = head()
     run = begin(cfg, state, periods, machines, (), bound, ran)
     say("RUN", {"state": str(state), "parties": list(chosen), "roles": here, "configuration": run["configuration"],
@@ -1007,10 +1024,12 @@ def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], state: Path, chos
             "config": config, "parties_here": [r], "mode": "live", "state_dir": str(state / "roles" / r),
             "protocol": "verity_cli.run:list_protocol", "keys": "verity_cli.run:party_key", "key": keys[r],
             "verify": "verity_cli.run:verify_key", "capabilities": mine["device"],
+            "listen_fd": {r: listening[r].fileno()},
             **({"device": mine["data"]} if "data" in mine else {}), "path": bound["path"]}))
         with open(state / "logs" / f"{r}.out", "wb") as out, open(state / "logs" / f"{r}.log", "wb") as log:
             children[r] = subprocess.Popen([sys.executable, "-m", "verity.runtime.process", str(spec)], cwd=ROOT,
-                                           stdout=out, stderr=log)
+                                           stdout=out, stderr=log, pass_fds=[listening[r].fileno()])
+        listening[r].close()
     summaries: dict[str, dict[str, Any] | None] = {}
     for r, child in children.items():
         rc = child.wait()

@@ -313,7 +313,7 @@ def check_list(cfg: Mapping[str, Any], parties: Callable[[str], Mapping[str, str
     _plain("the configuration", cfg)
     id = _str("protocol", cfg["protocol"])
     got = _parties(cfg["party"], {p: Role(p, principal) for p, principal in parties(id).items()},
-                   f"the spec of {id} has no such party")
+                   f"the spec of {id} has no such party", least=0)
     return {"format": fmt, "protocol": id, "party": list(got.values())}
 
 
@@ -343,13 +343,14 @@ def _table(where: str, v: Any) -> dict[str, Any]:
     return dict(v)
 
 
-def _address(v: Any) -> bool:
+def _address(v: Any, least: int = 1) -> bool:
+    """Whether ``v`` is ``HOST:PORT``, its port from ``least`` to 65535 (a list's: from 0, a port its starter binds)."""
     host, sep, port = v.rpartition(":") if isinstance(v, str) else ("", "", "")
-    return bool(sep and host and port.isdigit() and 0 < int(port) < 65536)
+    return bool(sep and host and port.isdigit() and least <= int(port) < 65536)
 
 
 def _parties(entries: Any, declared_parties: Mapping[str, Role],
-             declares: str = "no listed subprotocol or the workload declares it") -> dict[str, dict]:
+             declares: str = "no listed subprotocol or the workload declares it", least: int = 1) -> dict[str, dict]:
     if not isinstance(entries, list):
         raise Refused("type", "[[party]] is an array of tables")
     got: dict[str, dict] = {}
@@ -365,8 +366,8 @@ def _parties(entries: Any, declared_parties: Mapping[str, Role],
             raise Refused("principal", f"{name} is the {principal}'s, not the {p['principal']}'s")
         if not _NAME.fullmatch(_str(f"party {name} machine", p["machine"])):
             raise Refused("machine", f"party {name}: machine {p['machine']!r} is {LOCAL!r} or a lowercase name")
-        if "address" in p and not _address(p["address"]):
-            raise Refused("address", f"party {name}: address is HOST:PORT, a port from 1 to 65535, not "
+        if "address" in p and not _address(p["address"], least):
+            raise Refused("address", f"party {name}: address is HOST:PORT, a port from {least} to 65535, not "
                                      f"{p['address']!r}")
         got[name] = dict(p)
     if missing := sorted(set(declared_parties) - set(got)):
