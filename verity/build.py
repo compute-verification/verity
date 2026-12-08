@@ -290,7 +290,8 @@ def build(cfg: Mapping[str, Any], components: Mapping[str, Component], host: Seq
     """The protocol the checked configuration ``cfg`` states, as a run takes it: the list of its subprotocols, the spec
     under its composite's id that the command ``host`` hosts (`product spec`, `Core.Composites.lists`), each party of it
     the one loop (`verity.runtime.loop.protocol`). The command is handed in, as the declarations are, and ``bounds``
-    are the run's own (`verity.runtime.loop.Hosted`'s: ``max_body``, ``latency_ms``)."""
+    are the run's own (`verity.runtime.loop.Hosted`'s: ``max_body``, ``latency_ms``, and ``subparties``, the
+    subparties a party runs as, which the deployment says and no spec names)."""
     return loop.protocol(loop.Hosted.of(tuple(host), composite(cfg["protocols"], components), **bounds))
 
 
