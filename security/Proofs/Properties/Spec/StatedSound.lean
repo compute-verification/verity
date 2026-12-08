@@ -1229,6 +1229,119 @@ theorem Pre.next {st : State} {R : Run} (h : Pre st) (hp : PushOrWait st.run R) 
         dsimp only
         rw [replay_wait h.times, of_push_not (by rfl), hO]
 
+variable {id : String}
+
+theorem said0_cases (d : Device) (L : Log) :
+    ((said0 S most pp).step .verifier d id (statedParties S) () L #[] = .move (.wait none [.prover])) ∨
+    (∃ r pl why, (said0 S most pp).step .verifier d id (statedParties S) () L #[] = .move (.abort r pl why)) ∨
+    ∃ e r h', L.message 0 = some e ∧ e.bytes.size ≤ most pp ∧ (r = none ∨ r = some e.bytes) ∧
+      (said0 S most pp).step .verifier d id (statedParties S) () L #[] = .on r (L.without 0) h' := by
+  cases hm : L.message 0 with
+  | none => exact .inl (by simp [Message.step, hm])
+  | some e =>
+    by_cases hs : e.sender = .prover
+    · by_cases hf : e.bytes.size ≤ most pp
+      · refine .inr (.inr ⟨e, if (said0 S most pp).read (statedParties S) then some e.bytes else none,
+          #[].push (some ⟨e.bytes, e.time⟩), rfl, hf, by split <;> simp, ?_⟩)
+        simp [Message.step, hm, hs, hf, Message.fits]
+      · exact .inr (.inl ⟨[], 0, sizeRefusal 0 e.bytes.size (most pp), by simp [Message.step, hm, hs, hf, Message.fits]⟩)
+    · exact .inr (.inl ⟨[], 0, senderRefusal 0, by simp [Message.step, hm, hs]⟩)
+
+/-- **The stated verifier before its statement**: it waits for the prover's first message, or refuses. -/
+theorem verifier_pre (hlen : (statedParties S).length ≤ 2) {L : Log} (hL : ∀ e ∈ L, e.sender = .prover)
+    (hns : ¬ ∃ e x, L.message 0 = some e ∧ e.bytes.size ≤ most pp ∧ read e.bytes = .ok x) (d : Device) :
+    build (S.stated id most read) pp .verifier () () L d = .wait none [.prover] ∨
+      (∃ r pl why, build (S.stated id most read) pp .verifier () () L d = .abort r pl why) ∨
+      ∃ pl why, build (S.stated id most read) pp .verifier () () L d = .output [] pl (.error why) := by
+  rcases said0_cases most pp (id := id) d L with hs | ⟨r, pl, why, hs⟩ | ⟨e, r, h', hm, hf, hr, hs⟩
+  · exact .inl (stated_move hs)
+  · exact .inr (.inl ⟨r, pl, why, stated_move hs⟩)
+  · rcases stated_two (read := read) hlen hs with ⟨b, x, rfl, hread, -⟩ | ⟨why, hb⟩
+    · rcases hr with hr | hr
+      · cases hr
+      · cases hr
+        exact absurd ⟨e, x, hm, hf, hread⟩ hns
+    · have hn : (L.without 0).find? (fun e => e.run.isEmpty && e.place == h'.size && e.sender == .verifier &&
+          e.receivers.isEmpty) = none := by
+        rw [Array.find?_eq_none]
+        intro e he
+        simp [hL e (Log.mem_without he)]
+      refine .inr (.inr ⟨h'.size, ?_⟩)
+      rw [hb]
+      unfold lastMove
+      simp only [bne_self_eq_false, Bool.false_eq_true, ite_false, hn]
+      cases (L.without 0).find? (·.sender != .verifier) with
+      | some stray => exact ⟨_, rfl⟩
+      | none => exact ⟨_, rfl⟩
+
+/-- The stated verifier's moves before its statement. -/
+def Waiting (a : Move) : Prop :=
+  a = .wait none [.prover] ∨ (∃ r pl why, a = .abort r pl why) ∨ ∃ pl why, a = .output [] pl (.error why)
+
+theorem pick2_cases (f : Bool) (a m : Move) :
+    pick2 f a m = some (.prover, m) ∨ pick2 f a m = some (.verifier, a) ∨ pick2 f a m = none := by
+  unfold pick2
+  split_ifs <;> simp
+
+theorem step_wait_cases {send : Party → String → Option String → ByteArray → Flock.V ByteArray}
+    {ms : List (Party × Move)} {run R : Run}
+    (h : (if waiting ms then (.inr { run with waits := run.waits + 1 } : Run ⊕ Run)
+      else .inl { run with refusals := run.refusals.push ⟨[], .verifier, STOPPED⟩ }) = .inr R) :
+    PushOrWait run R := by
+  split at h
+  · cases h
+    exact .inr ⟨rfl, rfl, rfl, rfl⟩
+  · cases h
+
+/-- **A step of the stated run before its statement goes on only where the prover sends, or where it waits.** -/
+theorem step_pre {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {f : Bool} {a pm : Move}
+    {run R : Run} (ha : Waiting a) (h : step send f [(.verifier, a), (.prover, pm)] run = .inr R) :
+    PushOrWait run R := by
+  unfold step at h
+  rw [pickOf_two] at h
+  rcases pick2_cases f a pm with hp | hp | hp <;> rw [hp] at h
+  · cases pm with
+    | send path place receivers bytes spec program kept =>
+      simp only at h
+      cases hs : send .prover spec program bytes with
+      | ok sent =>
+        rw [hs] at h
+        cases h
+        refine .inl ⟨_, if kept then [(.prover, spec, sent)] else [], rfl, rfl, rfl, rfl, kept_cons _ _ _, ?_, rfl⟩
+        cases kept <;> simp
+      | error => rw [hs] at h; cases h
+    | output => cases h
+    | abort => cases h
+    | flip => exact step_wait_cases (send := send) h
+    | wait => exact step_wait_cases (send := send) h
+    | done => exact step_wait_cases (send := send) h
+  · rcases ha with rfl | ⟨r, pl, why, rfl⟩ | ⟨pl, why, rfl⟩
+    · exact step_wait_cases (send := send) h
+    · cases h
+    · simp at h
+  · exact step_wait_cases (send := send) h
+
+theorem step_pre_inl {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {f : Bool} {a pm : Move}
+    {run R : Run} (ha : Waiting a) (hb : run.bit = false) (h : step send f [(.verifier, a), (.prover, pm)] run = .inl R) :
+    R.bit = false := by
+  unfold step at h
+  rw [pickOf_two] at h
+  rcases pick2_cases f a pm with hp | hp | hp <;> rw [hp] at h
+  · cases pm with
+    | send path place receivers bytes spec program kept =>
+      simp only at h
+      cases hs : send .prover spec program bytes with
+      | ok sent => rw [hs] at h; cases h
+      | error => rw [hs] at h; cases h; exact hb
+    | output => cases h; exact hb
+    | abort => cases h; exact hb
+    | _ => simp only at h; split at h <;> cases h; exact hb
+  · rcases ha with rfl | ⟨r, pl, why, rfl⟩ | ⟨pl, why, rfl⟩
+    · simp only at h; split at h <;> cases h; exact hb
+    · cases h; exact hb
+    · simp at h; cases h; rfl
+  · simp only at h; split at h <;> cases h; exact hb
+
 end Pre
 
 end Core.Spec
