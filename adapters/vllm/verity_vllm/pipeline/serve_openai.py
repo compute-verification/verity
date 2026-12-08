@@ -8,7 +8,7 @@
         [--no-seal-off-loop] [--no-seal-process] [--seal-hold-gb 64] [--seal-warm-gb 0] [--window-gb 32] [--disk-floor-gb GB (with --seal)]
         [--copy-records-to $OUT] [--switch-interval-ms 0.1] [--async-scheduling]
         [--protocols pearl-plus --precision bfloat16 --protocols-config JSON
-         [--challenger-gate CMD --challenger-peer NAME --challenger-lane LANE]]
+         [--challenger-gate CMD --challenger-peer NAME --challenger-lane LANE | --salt-pipes DIR]]
         [--remote-verifier HOST:PORT [--remote-kv-lib SO] [--remote-filler-gib 0]]
         [--day N --day-log LOG --day-program HEX [--day-blocks KEYS] [--day-params FILE]]
 
@@ -103,8 +103,9 @@ it is written before the pending seals too, and its ``final`` is true only once 
 (`listed`, `messages.attach_listed`), and releases each at shutdown before its report (`write_reports`): Pearl+ one epoch a Commit window,
 its passes, ``coins.json`` and ``served.json`` under ``pearl/w<k>/``, its report under ``schemes/pearl-plus/``. With
 ``--challenger-gate``, ``--challenger-peer`` and ``--challenger-lane`` each epoch's salt comes from a session of its own
-reserved under the lane, its epoch number kept in ``VERITY_PROTOCOLS_CONFIG``'s ``private``; without them it is in-process
-and credits nothing.
+reserved under the lane, its epoch number kept in ``VERITY_PROTOCOLS_CONFIG``'s ``private``; with ``--salt-pipes DIR``
+(under that ``private``) it is the coin the serving job's run of Pearl+'s spec before serving opened on the weights' root,
+through the job's two named pipes in DIR (`commit_coins.SaltPipes`); without either it is in-process and credits nothing.
 ``--day N`` declares day N's one circuit in ``--day-log`` before the model loads (`serve_day`).
 ``--remote-verifier HOST:PORT`` proves the engine's store (its weights, and ``--remote-filler-gib``) to
 PoUB's verifier in lockstep with the server's engine steps from its first, a pass a step (`serve_poub`): its
@@ -593,7 +594,8 @@ def listed(opts: Any, out: Path) -> list[tuple[Any, dict[str, Any]]]:
         raise UsageError(f"--protocols {opts.protocols}: " + "; ".join(
             f"{e}: {why}" if (why := retired(e.partition(":")[0])) else f"{e} names no declared scheme" for e in bad))
     g = opts.gate
-    held = {"challenger": "127.0.0.1:0" if g.challenger_gate else "", "coins": "" if g.challenger_gate else "in-process",
+    coins = "" if g.challenger_gate else "run" if g.salt_pipes else "in-process"
+    held = {"challenger": "127.0.0.1:0" if g.challenger_gate else "", "coins": coins,
             "lane": g.challenger_lane or "", "peer": g.challenger_peer or "", "transcript_dir": str(out / "pearl")}
     try:
         return [(s, {**option_settings(e, protocols_doc(opts)), **{k: v for k, v in held.items() if k in s.settings}})
@@ -611,6 +613,8 @@ def unlisted_refusal(opts: Any) -> str | None:
                 "auditor device's peers, where its challenger reaches the server (ssh -R)")
     if g.challenger_gate or g.challenger_lane:
         return "--challenger-gate, --challenger-peer and --challenger-lane reserve a listed scheme's sessions: they need --protocols"
+    if g.salt_pipes:
+        return "--salt-pipes carries a listed scheme's salt coin: it needs --protocols"
     if opts.protocols_config and admission_order(opts) == "arrival":
         return "--protocols-config without --protocols or an admission order"
     return None
@@ -632,6 +636,11 @@ def scheme_refusal(opts: Any, found: list[tuple[Any, dict[str, Any]]]) -> str | 
     if g.challenger_gate and not private():
         return (f"--challenger-gate under {opts.protocols}: VERITY_PROTOCOLS_CONFIG's private, the directory outside the run "
                 "output where each scheme keeps its salt epoch's number, as scheme_plugin's")
+    if g.salt_pipes and g.challenger_gate:
+        return "--salt-pipes and --challenger-gate are two sources of the salt coin: it has one"
+    if g.salt_pipes and not (private() and Path(g.salt_pipes).resolve().is_relative_to(Path(private()).resolve())):
+        return (f"--salt-pipes {g.salt_pipes}: a directory under VERITY_PROTOCOLS_CONFIG's private, outside the run "
+                "output, where the salt coin's exchange stays on the node")
     if (pearl := any(s.option for s, _ in found)) and opts.precision != "bfloat16":
         return f"--protocols {opts.protocols} reads the BF16 checkpoint's linears: it needs --precision bfloat16"
     if pearl and (not opts.commit or opts.scheme != "rows-sha512" or not opts.row_build):
@@ -799,10 +808,11 @@ def build(opts: Options, session: SR.ServeSession | None = None, row: Mapping[st
         engine_env.apply_target({"VERITY_RETAIN": "host", **SL.settings_of(opts)})
     scope = register_int8(opts.precision)
     if found := listed(opts, Path(opts.out)):
-        from verity_vllm.pipeline.commit_coins import ChallengerGate
+        from verity_vllm.pipeline.commit_coins import ChallengerGate, SaltPipes
         gate = ChallengerGate(opts.gate.challenger_gate) if opts.gate.challenger_gate else None
+        salt = {"salt": SaltPipes(opts.gate.salt_pipes)} if opts.gate.salt_pipes else {}
         M.attach_listed(M.build(), found, gate=gate and gate.call, ledger=gate and gate.ledger, private=private(),
-                        process=H.ENGINE)
+                        process=H.ENGINE, **salt)
     from verity_vllm.llm import LLM
 
     llm = RW.checked(opts, row, LLM(opts.model, revision=opts.revision, **one_gpu((dict if session is None else session.engine_args)(engine_options(opts)))))

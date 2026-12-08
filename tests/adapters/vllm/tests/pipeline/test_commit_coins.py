@@ -453,3 +453,35 @@ def test_an_open_answer_that_is_not_a_session_is_refused_as_the_gate_s_answer_wi
         CC.positions(SimpleNamespace(run_root=_root("run 0"), extra={}), coins)
     assert secret not in str(e.value) and str(e.value).endswith(" with a secret (not quoted)")
     assert asked == ["reserve", "open"] + ["status"] * (answer["commitment"] is None) and coins.client is None and coins.close() is None
+
+
+def test_the_salt_pipes_carry_the_root_out_and_the_runs_two_messages_back(tmp_path):
+    """`SaltPipes`: the weights' root goes out as one hex line, and the job's answer, the commitment and opening the
+    prover received and the run's salt epoch, comes back; an answer that is not that line, and a directory without the
+    two named pipes, are refused by name."""
+    import os
+
+    with pytest.raises(ValueError, match="is not a named pipe: the serving job makes both before the serve"):
+        CC.SaltPipes(tmp_path)
+    for name in (CC.ROOT_PIPE, CC.COINS_PIPE):
+        os.mkfifo(tmp_path / name, 0o600)
+    heard: list[str] = []
+
+    def job(answer: str) -> None:
+        with open(tmp_path / CC.ROOT_PIPE) as f:
+            heard.append(f.readline())
+        with open(tmp_path / CC.COINS_PIPE, "w") as f:
+            f.write(answer)
+
+    salt = CC.SaltPipes(tmp_path)
+    for answer, want in ((json.dumps({"commitment": {"c": 1}, "opening": {"o": 2}, "pass_index": 3}) + "\n",
+                          ({"c": 1}, {"o": 2}, 3)), ("refused\n", None)):
+        t = threading.Thread(target=job, args=(answer,))
+        t.start()
+        if want is None:
+            with pytest.raises(CoinError, match="the salt pipe answered 'refused', not one JSON line"):
+                salt(bytes(64))
+        else:
+            assert salt(bytes([7]) * 64) == want
+        t.join()
+    assert heard == ["07" * 64 + "\n", "00" * 64 + "\n"]

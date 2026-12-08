@@ -32,8 +32,10 @@ import json
 import re
 import secrets
 import shlex
+import stat
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -75,8 +77,8 @@ _HEX, HEX_WITHHELD = re.compile(r"[0-9a-fA-F]{32,}"), "(hex withheld)"
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
 class GateOptions:
-    """serve-openai's ``--challenger-gate``, ``--challenger-peer`` and ``--challenger-lane`` (its ``gate`` group,
-    `serve_openai.listed`)."""
+    """serve-openai's ``--challenger-gate``, ``--challenger-peer``, ``--challenger-lane`` and ``--salt-pipes`` (its
+    ``gate`` group, `serve_openai.listed`)."""
     challenger_gate: str | None = option("--challenger-gate", default=None, metavar="CMD",
                                          help="with --protocols: the auditor device's challenger gate, its command as one string "
                                               "(e.g. 'ssh -i KEY -o BatchMode=yes research@HOST'); each Pearl+ epoch reserves "
@@ -89,6 +91,11 @@ class GateOptions:
                                          help="with --challenger-gate under Pearl+: the lane whose gate key the gate's "
                                               "command holds, whose open period in the auditor's ledger each epoch's "
                                               "salt session joins (serving.reserve_salt)")
+    salt_pipes: str | None = option("--salt-pipes", default=None, metavar="DIR",
+                                    help="with --protocols, not with --challenger-gate: the directory under "
+                                         "VERITY_PROTOCOLS_CONFIG's private holding the serving job's two named pipes "
+                                         "(SaltPipes), through which each Pearl+ epoch's salt coin comes from the job's "
+                                         "run of Pearl+'s spec before serving")
 
 
 class ChallengerGate:
@@ -125,6 +132,36 @@ class ChallengerGate:
             return self._run(argv)
         p = subprocess.run(argv, capture_output=True, text=True, check=False)
         return p.returncode, p.stdout
+
+
+#: the two named pipes of a `SaltPipes` directory: the weights' root goes out on the first, the answer comes back on the
+#: second
+ROOT_PIPE, COINS_PIPE = "root", "coins"
+
+
+class SaltPipes:
+    """A scheme's ``ctx["salt"]`` over two named pipes in `directory`, which the serving job made and whose other ends
+    its own process holds: ``salt(root)`` writes the weights' root as one hex line to `ROOT_PIPE`, then reads one JSON
+    line ``{"commitment", "opening", "pass_index"}`` from `COINS_PIPE`, the two messages the prover received in the run
+    the job made on that root and its salt epoch. Each open and read blocks until the job's end is there."""
+
+    def __init__(self, directory: str | Path) -> None:
+        self.directory = Path(directory)
+        for name in (ROOT_PIPE, COINS_PIPE):
+            if not (self.directory / name).exists() or not stat.S_ISFIFO((self.directory / name).stat().st_mode):
+                raise ValueError(f"{self.directory / name} is not a named pipe: the serving job makes both before the serve")
+
+    def __call__(self, root: bytes) -> tuple[Any, Any, Any]:
+        with open(self.directory / ROOT_PIPE, "w") as f:
+            f.write(root.hex() + "\n")
+        with open(self.directory / COINS_PIPE) as f:
+            line = f.readline()
+        try:
+            doc = json.loads(line)
+            return doc["commitment"], doc["opening"], doc["pass_index"]
+        except (ValueError, KeyError, TypeError):
+            raise CoinError(f"the salt pipe answered {_HEX.sub(HEX_WITHHELD, line.strip())[:200]!r}, not one JSON line of "
+                            "commitment, opening and pass_index") from None
 
 
 class ChallengePhase:

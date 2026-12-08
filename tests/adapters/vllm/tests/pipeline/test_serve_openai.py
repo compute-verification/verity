@@ -277,6 +277,30 @@ def test_a_declared_schemes_option_is_refused_naming_its_name(tmp_path):
         so.listed(opts, tmp_path)
 
 
+def test_salt_pipes_take_pearl_plus_salt_from_the_run_before_serving_its_one_source(monkeypatch, tmp_path):
+    """``--salt-pipes DIR`` lists Pearl+ with ``coins`` ``run``, its salt the serving job's run's (`commit_coins.SaltPipes`);
+    beside ``--challenger-gate``, outside ``VERITY_PROTOCOLS_CONFIG``'s private, or with no scheme listed, refused."""
+    (pipes := tmp_path / "private" / "pearl-plus" / "salt").mkdir(parents=True)
+    monkeypatch.setenv("VERITY_PROTOCOLS_CONFIG", json.dumps({"private": str(tmp_path / "private")}))
+
+    def opts(*more: str) -> so.Options:
+        return cli.parse("serve-openai", ["--model", "m", "--revision", "r", "--out", str(tmp_path / "serve"),
+                                          "--precision", "bfloat16", *more], environ={})
+
+    def refusal(*more: str) -> str | None:
+        return so.scheme_refusal(opts("--protocols", "pearl-plus", *more), so.listed(opts("--protocols", "pearl-plus", *more),
+                                                                                    tmp_path))
+
+    [(scheme, given)] = so.listed(opts("--protocols", "pearl-plus", "--salt-pipes", str(pipes)), tmp_path)
+    assert (scheme.name, given["coins"], given["challenger"]) == ("pearl-plus", "run", "")
+    assert refusal("--salt-pipes", str(pipes), "--challenger-gate", "g", "--challenger-peer", "p") == (
+        "--salt-pipes and --challenger-gate are two sources of the salt coin: it has one")
+    assert refusal("--salt-pipes", str(tmp_path)).startswith(f"--salt-pipes {tmp_path}: a directory under "
+                                                             "VERITY_PROTOCOLS_CONFIG's private")
+    assert so.unlisted_refusal(opts("--salt-pipes", str(pipes))) == (
+        "--salt-pipes carries a listed scheme's salt coin: it needs --protocols")
+
+
 def test_the_served_commit_is_rows_sha512_alone(tmp_path):
     """rows-sha512 is the one served scheme: a committing run is refused before the model loads until it names its bench
     row's Build of record, and by the committer before it builds anything; vllm-v1 (SHA-256) is no longer a choice."""
