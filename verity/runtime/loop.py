@@ -265,6 +265,10 @@ class LoopParty:
             return
         if m.type in ("ClockReading", "ClockTimer"):
             self.now = max(self.now, m.fields["ns"])
+            # a wait's move changes only at its wake or on a message, so the timer of a wake a later wait replaced
+            # wakes no move
+            if m.type == "ClockTimer" and self.alarm is not None and m.fields.get("at", self.alarm + 1) != self.alarm + 1:
+                return
             if m.type == "ClockReading":
                 self.answered += 1
                 if self.sending is not None and self.answered >= self.sending[2]:
