@@ -4,9 +4,9 @@ from its subprotocols' names (`verity.build.build`), every party on the runtime'
 parameters; prints one JSON line (the list's id, each party's outcome, the seconds of each stage) and exits 0 where the
 verifier's bit is accept. With `--apart`, each party runs in a process of its own (`verity.runtime.process`), started
 from the configuration, its name, its test key and its device, the processes meeting over loopback TCP, on real clocks
-and the operating system's coins, or with `--seeded` on the runtime's virtual clocks and seeded coins.
+and the operating system's coins.
 
-    verity bench lists remote|onsite [--out DIR] [--apart [--seeded]]
+    verity bench lists remote|onsite [--out DIR] [--apart]
 """
 from __future__ import annotations
 
@@ -220,7 +220,7 @@ def _address() -> str:
         return "{}:{}".format(*s.getsockname()[:2])
 
 
-def run_apart(id: str, args: tuple[list, dict], device: RS.Device, out: Path, seeded: bool) -> dict:
+def run_apart(id: str, args: tuple[list, dict], device: RS.Device, out: Path) -> dict:
     """One run of the list `id` on `arguments`' `args`, each party in a process of its own started from the
     configuration, its name, its test key and its device (`capabilities`), meeting the others over loopback TCP at the
     configuration's addresses -> each process's run summary (`RunResult.summary`), by party."""
@@ -238,7 +238,7 @@ def run_apart(id: str, args: tuple[list, dict], device: RS.Device, out: Path, se
     for p in PARTIES[id]:
         (spec := parties / f"{p}.json").write_text(json.dumps({
             "config": config, "parties_here": [p], "mode": "live", "state_dir": str(parties / p),
-            "seed": SEEDS[id].hex() if seeded else None, "protocol": "run:protocol", "keys": "deploy_example:PartyKey",
+            "protocol": "run:protocol", "keys": "deploy_example:PartyKey",
             "verify": "deploy_example:verify", "capabilities": "run:capabilities", "device": str(dev),
             "path": [str(HERE), str(KEYS)]}))
         with open(parties / f"{p}.out", "wb") as said:
@@ -260,10 +260,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("list", choices=sorted(NAMES))
     ap.add_argument("--out", type=Path, help="where the epoch's files are written (default: a temporary directory)")
     ap.add_argument("--apart", action="store_true", help="each party in a process of its own, over loopback TCP")
-    ap.add_argument("--seeded", action="store_true", help="with --apart: the runtime's virtual clocks and seeded coins")
     a = ap.parse_args(argv)
-    if a.seeded and not a.apart:
-        ap.error("--seeded is a choice of --apart's")
     id, seconds = NAMES[a.list], {}
     with contextlib.ExitStack() as stack:
         out = a.out or Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="lists-")))
@@ -281,7 +278,7 @@ def main(argv: list[str] | None = None) -> int:
         seconds["build"] = clock() - t
         t = clock()
         if a.apart:
-            summaries = run_apart(id, args, epoch[0], out, a.seeded)
+            summaries = run_apart(id, args, epoch[0], out)
             outcomes = {p: s["outcomes"][p] for p, s in summaries.items()}
             ok = all(s["status"] == "completed" for s in summaries.values()) and outcomes["verifier"] == ACCEPT
         else:

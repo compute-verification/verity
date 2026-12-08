@@ -40,7 +40,7 @@ two members, the smallest accepted monitoring period).
 - With `--apart`, from `verity.runtime.process`: each party in a process of its own, started from the configuration
   (each party's address and the public key of its test key), its name and its device (`run.py`'s `capabilities`,
   which rebuilds the party's programs and the prover's device from the epoch's files), the processes meeting over
-  loopback TCP, authenticated, on real clocks or, with `--seeded`, on the runtime's virtual clocks.
+  loopback TCP, authenticated, on real clocks.
 - It gives: each party's outcome and the seconds of the phase, the build and the run; exit 0 where the verifier's bit is
   accept.
 
@@ -50,7 +50,7 @@ two members, the smallest accepted monitoring period).
 verity bench lists remote [--out DIR]
 verity bench lists onsite
 verity bench lists remote --apart
-verity bench lists onsite --apart [--seeded]
+verity bench lists onsite --apart
 ~~~
 
 One JSON line: `list`, `outcomes` (the verifier's `{"bit": true, "reason": null}` where it accepts) and `seconds`.
