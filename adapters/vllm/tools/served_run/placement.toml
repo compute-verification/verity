@@ -76,8 +76,9 @@ DG_JIT_CACHE_DIR = "/scratch/daniel_reuter/verity-b300/venv312/cache/deep_gemm"
 TRITON_CACHE_DIR = "/scratch/daniel_reuter/verity-b300/venv312/cache/triton"
 
 [node.vcf-b300-cc-1.research]
-# the control pod publishes a Slurm run with its own key, so no custody flag; a job pending 20 min is cancelled
-serve = ["--cwd", "source", "--gpus", "8", "--cpus", "96", "--mem-gb", "1500", "--max-min", "120"]
+# the control pod publishes a Slurm run with its own key, so no custody flag; a job pending 20 min is cancelled. The
+# memory holds the 704 GiB checkpoint on /dev/shm and the engine, and leaves room for other lanes' small jobs beside it
+serve = ["--cwd", "source", "--gpus", "8", "--cpus", "96", "--mem-gb", "1400", "--max-min", "120"]
 
 [run.setup]
 node = "${NODE:-vy-spot-glm53}"
