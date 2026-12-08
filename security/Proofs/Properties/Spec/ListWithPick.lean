@@ -478,3 +478,229 @@ theorem pick_aside (k : Nat) {hs : List Party} (hp : Party.prover ∉ hs) (aL aW
       · exact .inr (h hpr)
     obtain ⟨j, rest, hjp, hkj⟩ := after p hps hpr hc
     exact before_of_head hmi hjp (by rcases hik with h | ⟨h, _⟩ <;> omega)
+
+theorem pickOf_none_of {L : List (Party × Move)} {f : Bool} (h : ∀ y ∈ L, real y.2 = false) : pickOf f L = none := by
+  have hn : ∀ L' : List (Party × Move), (∀ y ∈ L', real y.2 = false) → firstMove L' = none := by
+    intro L' h'
+    rw [firstMove_real]
+    have : (L'.filter fun y => real y.2) = [] :=
+      List.eq_nil_iff_forall_not_mem.mpr fun y hy => by
+        rw [List.mem_filter] at hy; rw [h' y hy.1] at hy; cases hy.2
+    rw [this]; rfl
+  unfold pickOf
+  rw [hn L h, hn _ fun y hy => h y (List.mem_filter.mp hy).1]
+  cases f <;> rfl
+
+theorem real_of_pickOf {L : List (Party × Move)} (hL : Distinct L) {f : Bool} (h : pickOf f L = none) :
+    ∀ y ∈ L, real y.2 = false := by
+  intro y hy
+  cases hr : real y.2
+  · rfl
+  · exfalso
+    have hb := firstMove_best hL
+    have : firstMove L = none := by
+      unfold pickOf at h
+      cases hf : firstMove L
+      · rfl
+      · rw [hf] at h; cases f <;> simp_all
+    rw [this] at hb
+    simp only [Best] at hb
+    have hm : y ∈ L.filter fun y => real y.2 := List.mem_filter.mpr ⟨hy, hr⟩
+    rw [hb] at hm; cases hm
+
+/-- The move a step makes stays where its real moves only shrink and keep it. -/
+theorem pickOf_sub {L L' : List (Party × Move)} (hL : Distinct L) (hL' : Distinct L')
+    (hsub : ∀ y ∈ L', real y.2 = true → y ∈ L) {f : Bool} {r : Party × Move} (h : pickOf f L = some r)
+    (hr : r ∈ L') : pickOf f L' = some r := by
+  by_cases hp : f = true ∧ ∃ m, (Party.prover, m) ∈ L ∧ real m = true
+  · obtain ⟨hf, m, hm, hmr⟩ := hp
+    rw [hf, pickOf_prover hL hm hmr] at h
+    cases h
+    rw [hf]; exact pickOf_prover hL' hr hmr
+  · have e : pickOf f L = firstMove L := pickOf_firstMove fun hf m hm => by
+      cases h' : real m
+      · rfl
+      · exact absurd ⟨hf, m, hm, h'⟩ hp
+    have e' : pickOf f L' = firstMove L' := pickOf_firstMove fun hf m hm => by
+      cases h' : real m
+      · rfl
+      · exact absurd ⟨hf, m, hsub _ hm h', h'⟩ hp
+    have hrr : real r.2 = true := by rcases r with ⟨a, b⟩; exact pickOf_real h
+    rw [e] at h
+    rw [e']
+    have b := firstMove_best hL
+    rw [h] at b
+    have b' := firstMove_best hL'
+    rcases hf' : firstMove L' with _ | r'
+    · rw [hf'] at b'
+      simp only [Best] at b'
+      have : r ∈ L'.filter fun y => real y.2 := List.mem_filter.mpr ⟨hr, hrr⟩
+      rw [b'] at this; cases this
+    · rw [hf'] at b'
+      have hr'L : r' ∈ L.filter fun y => real y.2 := by
+        obtain ⟨h1, h2⟩ := List.mem_filter.mp b'.1
+        exact List.mem_filter.mpr ⟨hsub _ h1 h2, h2⟩
+      rcases b.2 r' hr'L with he | h1
+      · rw [he]
+      · rcases b'.2 r (List.mem_filter.mpr ⟨hr, hrr⟩) with he | h2
+        · rw [he]
+        · exact (before_asymm h1 h2).elim
+
+/-- **A step where the simulation's moves are the list's but for waits**: where each honest party's move is the
+simulation's, or the simulation's is a wait and the list's no move but an abort, the list's step is the simulation's
+or ends with the run's bit. -/
+theorem step_aside_wait {hs : List Party} (aL aW : Party → Move) (m : Move) (f : Bool)
+    (send : Party → String → Option String → ByteArray → Flock.V ByteArray) (run : Run)
+    (h : ∀ q ∈ hs, aL q = aW q ∨ (aW q = .wait (some 0) [] ∧ (real (aL q) = true → aborts (aL q) = true))) :
+    step send f (movesBy hs aL m) run = step send f (movesBy hs aW m) run ∨
+      ∃ R, step send f (movesBy hs aL m) run = .inl R ∧ R.bit = run.bit := by
+  have hsub : ∀ y ∈ movesBy hs aW m, real y.2 = true → y ∈ movesBy hs aL m := by
+    intro y hy hyr
+    obtain ⟨hy1, hy2⟩ := mem_movesBy.mp hy
+    refine mem_movesBy.mpr ⟨hy1, ?_⟩
+    rw [hy2]
+    by_cases hp : y.1 = .prover
+    · simp [hp]
+    · simp only [hp, ite_false] at hy2 ⊢
+      rcases h y.1 (hy1.resolve_right hp) with he | ⟨hw, _⟩
+      · rw [he]
+      · rw [hy2, hw] at hyr; cases hyr
+  have hdL := distinct_map (hs ++ [Party.prover]) fun q => if q = Party.prover then m else aL q
+  have hdW := distinct_map (hs ++ [Party.prover]) fun q => if q = Party.prover then m else aW q
+  change Distinct (movesBy hs aL m) at hdL
+  change Distinct (movesBy hs aW m) at hdW
+  have hend : ∀ R, step send f (movesBy hs aL m) run = .inl R → (∀ p mv, pickOf f (movesBy hs aL m) = some (p, mv) →
+      aborts mv = true) → R.bit = run.bit := by
+    intro R hR hab
+    unfold step at hR
+    rcases hpk : pickOf f (movesBy hs aL m) with _ | ⟨p, mv⟩
+    · rw [hpk] at hR
+      simp only at hR
+      split at hR
+      · cases hR
+      · cases hR; rfl
+    · rw [hpk] at hR
+      have := hab p mv hpk
+      rcases mv with _ | _ | _ | _ | _ | _ <;> simp [aborts] at this
+      simp only at hR; cases hR; rfl
+  rcases hpk : pickOf f (movesBy hs aL m) with _ | ⟨p, mv⟩
+  · have hnr := real_of_pickOf hdL hpk
+    have hpW : pickOf f (movesBy hs aW m) = none := pickOf_none_of fun y hy => by
+      cases hyr : real y.2
+      · rfl
+      · rw [hnr y (hsub y hy hyr)] at hyr; cases hyr
+    have hwt : waiting (movesBy hs aL m) = true → waiting (movesBy hs aW m) = true := by
+      unfold waiting
+      simp only [List.any_eq_true]
+      rintro ⟨y, hy, hyw⟩
+      obtain ⟨hy1, hy2⟩ := mem_movesBy.mp hy
+      by_cases hp : y.1 = .prover
+      · exact ⟨y, mem_movesBy.mpr ⟨hy1, by rw [hy2]; simp [hp]⟩, hyw⟩
+      · simp only [hp, ite_false] at hy2
+        have hys := hy1.resolve_right hp
+        rcases h y.1 hys with he | ⟨hw, _⟩
+        · exact ⟨y, mem_movesBy.mpr ⟨hy1, by rw [hy2, he]; simp [hp]⟩, hyw⟩
+        · exact ⟨(y.1, aW y.1), mem_movesBy.mpr ⟨hy1, by simp [hp]⟩, by simp [hw]⟩
+    by_cases hw : waiting (movesBy hs aL m) = true
+    · left
+      unfold step
+      rw [hpk, hpW]
+      simp only [hw, hwt hw, ite_true]
+    · right
+      unfold step
+      rw [hpk]
+      simp only [Bool.not_eq_true] at hw
+      simp only [hw, Bool.false_eq_true, ite_false]
+      exact ⟨_, rfl, rfl⟩
+  · by_cases hab : aborts mv = true
+    · right
+      rcases hst : step send f (movesBy hs aL m) run with R | R
+      · exact ⟨R, rfl, hend R hst fun p' mv' h' => by rw [hpk] at h'; cases h'; exact hab⟩
+      · exfalso
+        unfold step at hst
+        rw [hpk] at hst
+        rcases mv with _ | _ | _ | _ | _ | _ <;> simp [aborts] at hab
+        cases hst
+    · left
+      have hrr : real mv = true := pickOf_real hpk
+      have hmem : (p, mv) ∈ movesBy hs aW m := by
+        have hm := pickOf_mem hpk
+        obtain ⟨hy1, hy2⟩ := mem_movesBy.mp hm
+        refine mem_movesBy.mpr ⟨hy1, ?_⟩
+        by_cases hp : p = .prover
+        · simp only [hp, ite_true] at hy2 ⊢; exact hy2
+        · simp only [hp, ite_false] at hy2 ⊢
+          rcases h p (hy1.resolve_right hp) with he | ⟨_, hA⟩
+          · rw [hy2, he]
+          · simp only [Bool.not_eq_true] at hab
+            rw [hy2] at hrr hab
+            rw [hA hrr] at hab; cases hab
+      have := pickOf_sub hdL hdW hsub hpk hmem
+      unfold step
+      rw [hpk, this]
+      rcases mv with _ | _ | _ | _ | _ | _ <;> rcases p with _ | _ | _ <;> first | rfl | cases hrr
+
+theorem step_of_pick {L L' : List (Party × Move)} {f : Bool} (send : Party → String → Option String → ByteArray → Flock.V ByteArray)
+    (run : Run) {r : Party × Move} (h : pickOf f L = some r) (h' : pickOf f L' = some r) :
+    step send f L run = step send f L' run := by
+  unfold step
+  rw [h, h']
+  rcases r with ⟨p, mv⟩
+  have hrr := pickOf_real h
+  rcases mv with _ | _ | _ | _ | _ | _ <;> rcases p with _ | _ | _ <;> first | rfl | cases hrr
+
+/-- A step reads its moves as a set but for parties that have no move. -/
+theorem step_congr_done {L L' : List (Party × Move)} (hL : Distinct L) (hL' : Distinct L')
+    (h : ∀ y : Party × Move, (∀ b, y.2 ≠ .done b) → (y ∈ L ↔ y ∈ L'))
+    (send : Party → String → Option String → ByteArray → Flock.V ByteArray) (f : Bool) (run : Run) :
+    step send f L run = step send f L' run := by
+  have nd : ∀ y : Party × Move, real y.2 = true → ∀ b, y.2 ≠ .done b := by
+    intro y hy b hb; rw [hb] at hy; cases hy
+  have hp : pickOf f L = pickOf f L' := by
+    rcases hpk : pickOf f L with _ | r
+    · symm
+      have hn := real_of_pickOf hL hpk
+      exact pickOf_none_of fun y hy => by
+        cases hyr : real y.2
+        · rfl
+        · rw [hn y ((h y (nd y hyr)).mpr hy)] at hyr; cases hyr
+    · have hrr : real r.2 = true := by rcases r with ⟨a, b⟩; exact pickOf_real hpk
+      exact (pickOf_sub hL hL' (fun y hy hyr => (h y (nd y hyr)).mpr hy) hpk
+        ((h r (nd r hrr)).mp (pickOf_mem hpk))).symm
+  have hw : waiting L = waiting L' := by
+    unfold waiting
+    rw [Bool.eq_iff_iff]
+    simp only [List.any_eq_true]
+    have nw : ∀ y : Party × Move, (y.2 matches .wait (some _) _) = true → ∀ b, y.2 ≠ .done b := by
+      intro y hy b hb; rw [hb] at hy; cases hy
+    constructor
+    · rintro ⟨y, hy, hyw⟩; exact ⟨y, (h y (nw y hyw)).mp hy, hyw⟩
+    · rintro ⟨y, hy, hyw⟩; exact ⟨y, (h y (nw y hyw)).mpr hy, hyw⟩
+  unfold step
+  rw [hp, hw]
+
+/-- **The entry's step as the list's honest parties have it**: where the prover is among the entry's parties and every
+other is honest in the list, the entry's step is the one where each honest party not in the entry has no move. -/
+theorem step_entry {ps hs : List Party} (hP : Party.prover ∈ ps) (hS : ∀ q ∈ ps, q ≠ .prover → q ∈ hs)
+    (g : Party → Move) (send : Party → String → Option String → ByteArray → Flock.V ByteArray) (f : Bool) (run : Run) :
+    step send f (ps.map fun p => (p, g p)) run =
+      step send f (movesBy hs (fun q => if ps.contains q then g q else .done none) (g .prover)) run := by
+  refine step_congr_done (distinct_map _ _) (distinct_map _ _) (fun y hy => ?_) send f run
+  change y ∈ ps.map (fun p => (p, g p)) ↔ y ∈ movesBy hs _ _
+  rw [mem_movesBy]
+  rcases y with ⟨p, mv⟩
+  simp only [List.mem_map, Prod.mk.injEq]
+  constructor
+  · rintro ⟨p', hp', rfl, rfl⟩
+    by_cases hpp : p' = .prover
+    · subst hpp; exact ⟨.inr rfl, by simp⟩
+    · exact ⟨.inl (hS p' hp' hpp), by simp [hpp, hp']⟩
+  · rintro ⟨hp1, hp2⟩
+    by_cases hpp : p = .prover
+    · subst hpp; simp only [ite_true] at hp2; exact ⟨_, hP, rfl, hp2.symm⟩
+    · simp only [hpp, ite_false] at hp2
+      by_cases hc : ps.contains p = true
+      · simp only [hc, ite_true] at hp2
+        exact ⟨p, List.contains_iff_mem.mp hc, rfl, hp2.symm⟩
+      · simp only [hc, Bool.false_eq_true, ite_false] at hp2
+        exact absurd hp2 (hy none)
