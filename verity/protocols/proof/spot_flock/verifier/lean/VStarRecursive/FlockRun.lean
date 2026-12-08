@@ -584,27 +584,27 @@ def inputsOf (pp : Params) (files : Array (String × ByteArray)) (why : String :
     program := some files[3]!.2 }
 
 /-- **The setup's checks `verify` makes**, in its order, of the statement `sts` the run set up from `I` under `tags` at
-the sample `draw`, with no registered reads, known reads, identifier or recursion of the verifier's own. `zk`: `verify
+the sample `sample`, with no registered reads, known reads, identifier or recursion of the verifier's own. `zk`: `verify
 --zk`'s. The program's own check (`Registered.checkProgram`) comes before the setup. -/
-def setupChecks (zk : Bool) (I : Witness.Inputs) (tags : Tags) (sts : Array Stmt) (draw : Option Json) : V Unit := do
+def setupChecks (zk : Bool) (I : Witness.Inputs) (tags : Tags) (sts : Array Stmt) (sample : Option Json) : V Unit := do
   for st in sts do
     checkRegistered st (← Registered.withPositions st.c st.pub I.program none)
     checkIdentifier st none
-  Registered.checkFull none draw
+  Registered.checkFull none sample
   sts.forM fun st => Registered.checkCover st.c I.program I.partition none #[]
   sts.forM fun st => KnownRead.check st.c #[]
   if zk then sts.forM Zk.shapeOk
-  if draw.isSome then ProvedScope.sampleDesign zk tags false draw
+  if sample.isSome then ProvedScope.sampleDesign zk tags false sample
 
 /-- **The refusals `verify` makes once its checks pass** (`Refusals.after`), of the statement `sts` the run set up from
-`I` under `tags` at the sample `draw`, with the record `text` and no recursion. `coins`: the session's, none where the
+`I` under `tags` at the sample `sample`, with the record `text` and no recursion. `coins`: the session's, none where the
 run's verifier flipped them. -/
-def refusals (zk : Bool) (I : Witness.Inputs) (tags : Tags) (sts : Array Stmt) (draw : Option Json) (text : String)
+def refusals (zk : Bool) (I : Witness.Inputs) (tags : Tags) (sts : Array Stmt) (sample : Option Json) (text : String)
     (coins : Option Coins) : V Unit :=
   let parsed := ProvedScope.circuitOf tags I.circuitFile I.tables
   let ksParsed := if tags.hiddenOutputs then parsed else HmOut.parse tags I.circuitFile I.tables
   Refusals.after (ProvedScope.checkOf parsed tags zk I.publicFile I.count false false) zk false tags I.tags
-    (sts.map fun st => (Setup.ofCircuit st).m) draw (pure ()) I.program parsed ksParsed
+    (sts.map fun st => (Setup.ofCircuit st).m) sample (pure ()) I.program parsed ksParsed
     (I.program.map ProvedScope.programDigest) text (if zk then PortRoots.checkOf ksParsed tags I.publicFile else .ok ())
     zk I.publicFile I.count coins
 
@@ -617,13 +617,13 @@ def check (pp : Params) (x : Statement) (p : Places) (count : Nat) (held : Held)
   let I ← inputsOf pp (x.files.zip files |>.map fun (f, b) => (f.name, b)) FILES
   let (text, proofs) ← record pp x p held
   let tags := Witness.zkTags I
-  let draw := if tags.hm96Rows then Witness.recordDraw text else none
+  let sample := if tags.hm96Rows then Witness.recordDraw text else none
   Registered.checkProgram I.program false
   let (spec, sts) ← Witness.setupOf I text
-  setupChecks true I tags sts draw
+  setupChecks true I tags sts sample
   shapeOk pp x spec.mPts (ZkServer.Session.planOf spec sts)
   Zk.verify spec (sts.map Setup.ofCircuit) text proofs
-  refusals true I tags sts draw text (some (Witness.zkCoins I))
+  refusals true I tags sts sample text (some (Witness.zkCoins I))
 
 /-- **Flock's run.** The prover sends the statement's files. Then each request of its prover's, as `flock-live` frames it,
 and the verifier's answer: `Register`, answered with the statement's sample; `Hello`, after which the verifier flips the coin tree's key and every
