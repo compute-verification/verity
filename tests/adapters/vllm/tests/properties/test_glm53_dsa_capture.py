@@ -217,18 +217,25 @@ def _logit_operands(rng: np.random.Generator, n: int):
     return q, w, k, ks
 
 
-def test_the_logits_twin_is_the_reference() -> None:
+@pytest.mark.parametrize("major", sorted(X.LOGIT))
+def test_the_logits_twin_is_the_reference(major: int) -> None:
     q, w, k, ks = _logit_operands(np.random.default_rng(8), 12)
-    want, nonfin = X.logit_rows(q, w, k, ks)
-    fn = bind(dsa.DsaMqaLogitV3, H=X.H, D=X.D)
+    want, nonfin = X.logit_rows(q, w, k, ks, major)
+    fn = bind(X.LOGIT[major][0], H=X.H, D=X.D)
     assert not nonfin.any() and want[0] == want[1] == 0 and len(set(want.tolist())) > 8
     assert want.tolist() == [evaluate(fn, q[i].reshape(-1).tolist(), w[i].tolist(), k[i].tolist(), int(ks[i]))[0] for i in range(12)]
     k[3, 17] = 0x7F
-    assert X.logit_rows(q, w, k, ks)[1].tolist() == [i == 3 for i in range(12)]
+    assert X.logit_rows(q, w, k, ks, major)[1].tolist() == [i == 3 for i in range(12)]
 
 
-def _logits_job(tmp_path, *, flip: bool = False, nan: bool = False) -> list[dict]:
-    """A 6-token prefill (every key i <= r) and a decode of 3 keys of the last two tokens' queries, as `phase_logits` saves them."""
+def test_the_two_kernels_logits_differ() -> None:
+    q, w, k, ks = _logit_operands(np.random.default_rng(8), 12)
+    assert (X.logit_rows(q, w, k, ks, 9)[0] != X.logit_rows(q, w, k, ks, 10)[0]).sum() > 6
+
+
+def _logits_job(tmp_path, *, flip: bool = False, nan: bool = False, major: int = 9) -> list[dict]:
+    """A 6-token prefill (every key i <= r) and a decode of 3 keys of the last two tokens' queries, as `phase_logits` saves them
+    on a device of compute capability ``major``.x."""
     rng = np.random.default_rng(9)
     T = 6
     q, w, _, _ = _logit_operands(rng, T)
@@ -238,25 +245,32 @@ def _logits_job(tmp_path, *, flip: bool = False, nan: bool = False) -> list[dict
         k[2, 0] = 0xFF
     r = np.concatenate([np.full(i + 1, i) for i in range(T)])
     c = np.concatenate([np.arange(i + 1) for i in range(T)])
-    got = X.logit_rows(q[r], w[r], k[c], ks[c])[0]
+    got = X.logit_rows(q[r], w[r], k[c], ks[c], major)[0]
     rd, cd = np.array([4, 4, 4, 5, 5, 5]), np.array([0, 1, 2, 0, 1, 2])
-    gotd = X.logit_rows(q[rd], w[rd], k[cd], ks[cd])[0]
+    gotd = X.logit_rows(q[rd], w[rd], k[cd], ks[cd], major)[0]
     if flip:
         got[7] ^= 1
     paths = X._save(tmp_path / "logits", q=q, w=w, k=k, ks=ks, r=r, c=c, got=got, rd=rd, cd=cd, gotd=gotd)
-    jobs = [{"phase": "logits", "case": "prefill", "kind": "logits", "paths": paths, "keys": ["r", "c", "got"], "range": [a, b]}
-            for a, b in X._chunks(r.size, 8)]
+    jobs = [{"phase": "logits", "case": "prefill", "kind": "logits", "paths": paths, "keys": ["r", "c", "got"], "range": [a, b],
+             "major": major} for a, b in X._chunks(r.size, 8)]
     return jobs + [{"phase": "logits", "case": "decode", "kind": "logits", "paths": paths, "keys": ["rd", "cd", "gotd"],
-                    "range": [0, rd.size]}]
+                    "range": [0, rd.size], "major": major}]
 
 
-def test_the_logits_jobs_take_the_kernel_words(tmp_path) -> None:
-    res = [X.compare(j) for j in _logits_job(tmp_path)]
+@pytest.mark.parametrize("major", sorted(X.LOGIT))
+def test_the_logits_jobs_take_the_kernel_words(tmp_path, major: int) -> None:
+    res = [X.compare(j) for j in _logits_job(tmp_path, major=major)]
     assert _total(res) == {"words": 21 + 6, "mismatch": 0, "unresolved": 0, "reference": 2 * len(res), "twin_mismatch": 0}
-    res = [X.compare(j) for j in _logits_job(tmp_path, flip=True)]
+    res = [X.compare(j) for j in _logits_job(tmp_path, flip=True, major=major)]
     assert _total(res)["mismatch"] == 1 and res[0]["first_mismatch"]["row"] == 3 and res[0]["first_mismatch"]["key"] == 1
-    res = [X.compare(j) for j in _logits_job(tmp_path, nan=True)]
+    res = [X.compare(j) for j in _logits_job(tmp_path, nan=True, major=major)]
     assert _total(res)["unresolved"] == 4 + 2 and _total(res)["mismatch"] == 0
+
+
+def test_a_logits_job_on_a_device_with_no_definition_is_an_error(tmp_path) -> None:
+    jobs = _logits_job(tmp_path)
+    res = X.compare({**jobs[0], "major": 12})
+    assert "no MQA logits Definition for compute capability 12.x" in res["error"] and "words" not in res
 
 
 def test_the_logits_rerun_compares_the_words_each_row_writes() -> None:
@@ -413,7 +427,7 @@ def test_the_ptx_scan_wants_one_specialization_per_kernel(tmp_path) -> None:
 def test_the_programs_bind_at_glm53s_statics() -> None:
     got = X.bind_check()
     assert got["ok"] and "SparseMla_v1{T=2048,NH=8,...}" in got["bindings"] and "RoPEHeadGptJ_v2{D=64}" in got["bindings"]
-    assert "DsaMqaLogits_v3{N=64,H=32,D=128}" in got["bindings"]
+    assert "DsaMqaLogits_v3{N=64,H=32,D=128}" in got["bindings"] and "DsaMqaLogitsBlackwell_v1{N=64,H=32,D=128}" in got["bindings"]
 
 
 def test_the_statics_are_glm53s() -> None:
