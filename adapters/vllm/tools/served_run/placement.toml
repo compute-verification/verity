@@ -64,7 +64,7 @@ CUDA_HOME = "/scratch/daniel_reuter/verity-b300/cuda-12.9"
 CC_SHIM = "/scratch/daniel_reuter/verity-b300/gcc13/shim"
 HF_HOME = "/scratch/daniel_reuter/verity-b300/hf"
 # GLM-5.3's checkpoint is past the node's scratch quota: a serve stages it in memory here and removes it when it ends
-STAGE = "/dev/shm"
+CHECKPOINT_STAGE = "/dev/shm"
 # the node is a confidential VM, whose torch profiler reads no device events: the route capture profiles no step
 ROUTECAP_PER_CLASS = "0"
 # a job's $HOME is made fresh: what the engine compiles and fetches (vLLM's graphs and autotune files, FlashInfer's JIT

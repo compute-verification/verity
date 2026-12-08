@@ -280,8 +280,8 @@ def test_a_serve_on_the_slurm_node_takes_its_nodes_flags_and_paths_and_no_wrap(t
     assert words[words.index("--on") + 1] == "vcf-b300-cc-1"
     assert words[words.index("--source") + 2:words.index("--env")] == b300["research"]["serve"]
     assert not {"--custody-ttl", "--timeout", "--queue", "--wait"} & set(words)  # flags research's slurm provider refuses
-    assert {k: env[k] for k in ("VENV", "CUDA_HOME", "CC_SHIM", "STAGE", "LOAD", "REPS")} == {
-        **{k: b300[k] for k in ("VENV", "CUDA_HOME", "CC_SHIM", "STAGE")}, "LOAD": "agentic=4", "REPS": "2"}
+    assert {k: env[k] for k in ("VENV", "CUDA_HOME", "CC_SHIM", "CHECKPOINT_STAGE", "LOAD", "REPS")} == {
+        **{k: b300[k] for k in ("VENV", "CUDA_HOME", "CC_SHIM", "CHECKPOINT_STAGE")}, "LOAD": "agentic=4", "REPS": "2"}
     assert "research" not in env and words[words.index("--") + 1:] == ["bash", "adapters/vllm/tools/served_run/serve.sh"]
 
 

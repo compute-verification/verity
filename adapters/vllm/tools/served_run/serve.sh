@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# GLM-5.3 served on its node at vLLM's production settings (`run.sh serve`): the checkpoint staged in STAGE where the node
-# holds none, the node's cuBLAS device pin, then prod_repro's serve of arm prod-routes (prod, the recipe's line, with the
+# GLM-5.3 served on its node at vLLM's production settings (`run.sh serve`): the checkpoint staged in CHECKPOINT_STAGE
+# where the node holds none, the node's cuBLAS device pin, then prod_repro's serve of arm prod-routes (prod, the recipe's line, with the
 # step record, each request's ids and the route capture) under LOAD, REPS passes, and the first pass replayed twice;
 # last, the tokens the two served passes gave the same prompts. Everything under out/: nvidia-smi.*.txt (confidential
 # computing, topology, NVLink), device_pin.json, prod_repro.{txt,json},
@@ -20,8 +20,8 @@ trap '[ ${#made[@]} = 0 ] || rm -rf "${made[@]}"' EXIT
 log "serve of GLM-5.3 from $(git rev-parse HEAD 2>/dev/null || echo "${RESEARCH_SOURCE_SHA:-?}") on $(hostname): $(nvidia-smi --query-gpu=name --format=csv,noheader | sort | uniq -c | xargs)"
 for q in "conf-compute -q" "topo -m" "nvlink -s"; do nvidia-smi $q > "$OUT/nvidia-smi.${q%% *}.txt" 2>&1; done
 
-if [ -z "${CHECKPOINT:-}" ] && [ -n "${STAGE:-}" ]; then
-  H=$(mktemp -d "$STAGE/verity-glm53.XXXXXX") || exit 2
+if [ -z "${CHECKPOINT:-}" ] && [ -n "${CHECKPOINT_STAGE:-}" ]; then
+  H=$(mktemp -d "$CHECKPOINT_STAGE/verity-glm53.XXXXXX") || exit 2
   made+=("$H")
   t=$(date +%s)
   (cd adapters/vllm && WORK=${VENV%/*} HF_HOME=$H HF_XET_HIGH_PERFORMANCE=1 HF_XET_CHUNK_CACHE_SIZE_BYTES=0 \
@@ -31,7 +31,7 @@ if [ -z "${CHECKPOINT:-}" ] && [ -n "${STAGE:-}" ]; then
   log "checkpoint: staged in $H and every shard's sha256 the pin's, $(du -sh "$H" | cut -f1) in $(( $(date +%s) - t )) s"
 fi
 [ -z "${CHECKPOINT:-}" ] || export CHECKPOINT
-PRIVATE=${PRIVATE:-$(mktemp -d "${STAGE:-${TMPDIR:-/tmp}}/verity-serve-private.XXXXXX")} && made+=("$PRIVATE")
+PRIVATE=${PRIVATE:-$(mktemp -d "${CHECKPOINT_STAGE:-${TMPDIR:-/tmp}}/verity-serve-private.XXXXXX")} && made+=("$PRIVATE")
 export PRIVATE
 
 CARD=0 CORES=${CORES:-0} bash adapters/vllm/tools/served_run/device-pin.sh > "$OUT/device_pin.log" 2>&1 \
