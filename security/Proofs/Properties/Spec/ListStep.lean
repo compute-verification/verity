@@ -395,47 +395,6 @@ theorem plan_agree {uses : String → Prop} {τ σ : State} (h : Agree k uses τ
 
 end Plan
 
-theorem eraseDups_provers (l : List Party) (hl : ∀ p ∈ l, p = .prover) (hne : l ≠ []) : l.eraseDups = [.prover] := by
-  match l, hne with
-  | a :: rest, _ =>
-    have ha := hl a (by simp)
-    subst ha
-    rw [List.eraseDups_cons]
-    have : rest.filter (fun b => !b == Party.prover) = [] := by
-      rw [List.filter_eq_nil_iff]
-      intro b hb
-      simp [hl b (by simp [hb])]
-    rw [this]
-    rfl
-
-theorem list_parties (specs : List Spec) (h2 : ∀ S ∈ specs, ∀ p ∈ S.parties, p = .prover ∨ p = .verifier)
-    (hp : ∃ S ∈ specs, Party.prover ∈ S.parties) :
-    (Spec.list specs).parties = [.verifier, .prover] := by
-  simp only [Spec.list]
-  rw [List.eraseDups_cons]
-  congr 1
-  apply eraseDups_provers
-  · intro p hpm
-    simp only [List.mem_filter, List.mem_flatMap] at hpm
-    obtain ⟨⟨S, hS, hpS⟩, hne⟩ := hpm
-    rcases h2 S hS p hpS with h | h
-    · exact h
-    · subst h; simp at hne
-  · obtain ⟨S, hS, hpS⟩ := hp
-    intro hnil
-    have : Party.prover ∈ (specs.flatMap (·.parties)).filter (fun b => !b == Party.verifier) := by
-      simp only [List.mem_filter, List.mem_flatMap]
-      exact ⟨⟨S, hS, hpS⟩, by decide⟩
-    rw [hnil] at this
-    simp at this
-
-theorem proverOf_turn (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
-    (device : Party → Nat → Device) (P : Prover) {uses : String → Prop} {σL σS : State}
-    (h : Rel specs pp x k uses device P σL σS)
-    (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ uses i) :
-    (proverOf specs pp x k device P).turn device σS = turnOf (plan specs pp x k device P σL) := by
-  simp only [Prover.turn, proverOf, plan_agree specs pp x k device P h.replay hdisj]
-
 /-- A move the walk makes with no randomness that is not a flip is its move with any. -/
 theorem walk_randomness' (d : Device) (r : Nat → Option ByteArray) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits),
@@ -638,57 +597,6 @@ theorem walk_spec (d : Device) {W : Type} (O : Order W) :
     · simp only [lastMove_verifier] at hw
       split at hw <;> cases hw
     · cases hw
-
-theorem firstAt_map_none {α : Type} (f0 f1 : α → Nat × Move) :
-    ∀ l : List α, (∀ e ∈ l, passes (f0 e).2 = true → f1 e = f0 e) → firstAt (l.map f0) = none →
-      firstAt (l.map f1) = none
-  | [], _, _ => rfl
-  | e :: rest, h, h0 => by
-    simp only [firstAt, List.map_cons, List.find?_cons] at h0 ⊢
-    by_cases hp : passes (f0 e).2 = true
-    · rw [h e (by simp) hp]
-      simp only [hp, Bool.not_true] at h0 ⊢
-      exact firstAt_map_none f0 f1 rest (fun e' he' => h e' (by simp [he'])) h0
-    · simp [hp] at h0
-
-theorem firstAt_map_some {α : Type} (f0 f1 : α → Nat × Move) :
-    ∀ l : List α, (∀ e ∈ l, passes (f0 e).2 = true → f1 e = f0 e) → ∀ j a, firstAt (l.map f0) = some (j, a) →
-      (∀ e ∈ l, f0 e = (j, a) → passes (f1 e).2 = false) →
-      ∃ e ∈ l, f0 e = (j, a) ∧ firstAt (l.map f1) = some (f1 e)
-  | [], _, _, _, h0, _ => by simp [firstAt] at h0
-  | e :: rest, h, j, a, h0, hc => by
-    simp only [firstAt, List.map_cons, List.find?_cons] at h0 ⊢
-    by_cases hp : passes (f0 e).2 = true
-    · rw [h e (by simp) hp]
-      simp only [hp, Bool.not_true] at h0 ⊢
-      obtain ⟨e', he', h1, h2⟩ := firstAt_map_some f0 f1 rest (fun e' he' => h e' (by simp [he'])) j a h0
-        (fun e' he' => hc e' (by simp [he']))
-      exact ⟨e', by simp [he'], h1, h2⟩
-    · simp only [hp, Bool.not_false] at h0
-      have he : f0 e = (j, a) := by simpa using h0
-      have h1 := hc e (by simp) he
-      exact ⟨e, by simp, he, by simp [h1]⟩
-
-theorem firstAt_zipIdx_ge {α : Type} (g : α → Nat → Move) :
-    ∀ (es : List α) (n j : Nat) (a : Move), firstAt ((es.zipIdx n).map fun (e, j) => (j, g e j)) = some (j, a) → n ≤ j
-  | [], _, _, _, h => by simp [firstAt] at h
-  | e :: rest, n, j, a, h => by
-    simp only [firstAt, List.zipIdx_cons, List.map_cons, List.find?_cons] at h
-    split at h
-    · simp only [Option.some.injEq, Prod.mk.injEq] at h; omega
-    · have := firstAt_zipIdx_ge g rest (n + 1) j a h; omega
-
-theorem firstAt_below {α : Type} (k : Nat) (g1 g2 : α → Nat → Move) (hg : ∀ e j, j ≠ k → g1 e j = g2 e j) :
-    ∀ (es : List α) (n j : Nat) (a : Move), firstAt ((es.zipIdx n).map fun (e, j) => (j, g1 e j)) = some (j, a) →
-      j < k → firstAt ((es.zipIdx n).map fun (e, j) => (j, g2 e j)) = some (j, a)
-  | [], _, _, _, h, _ => by simp [firstAt] at h
-  | e :: rest, n, j, a, h, hj => by
-    by_cases hn : n = k
-    · have := firstAt_zipIdx_ge g1 (e :: rest) n j a h; omega
-    · simp only [firstAt, List.zipIdx_cons, List.map_cons, List.find?_cons, hg e n hn] at h ⊢
-      split at h
-      · exact h
-      · exact firstAt_below k g1 g2 hg rest (n + 1) j a h hj
 
 theorem firstMove_two (a b : Move) :
     firstMove [(.verifier, a), (.prover, b)] =

@@ -34,9 +34,6 @@ theorem under_strip (k : Nat) (m : Move) (h : inEntry k m = true) : (strip m).un
 theorem real_strip (m : Move) : real (strip m) = real m := by
   rcases m with ⟨_ | ⟨j, run⟩, _⟩ | ⟨_ | ⟨j, run⟩, _⟩ | ⟨_ | ⟨j, run⟩, _⟩ | _ | _ | _ <;> rfl
 
-theorem real_eq_false_passes {a : Move} (h : passes a = true) : real a = false := by
-  cases a <;> simp_all [passes, real]
-
 theorem passes_of_real {a : Move} (h : real a = true) : passes a = false := by
   cases a <;> simp_all [passes, real]
 
@@ -585,27 +582,6 @@ theorem same_inr (RS RL : Run) (h1 : step sendS fS msS runS = .inr RS) (h2 : ste
   · exact absurd (pickOf_real hS) (by simp [real])
   · exact absurd (pickOf_real hS) (by simp [real])
 
-include hsend hS hL in
-/-- Where both steps make the same move and the entry's goes on, so does the list's. -/
-theorem same_goes_on (RS : Run) (h1 : step sendS fS msS runS = .inr RS) : ∃ RL, step sendL fL msL runL = .inr RL := by
-  unfold step at h1 ⊢
-  rw [hS] at h1
-  rw [hL]
-  rcases mv with ⟨run, place, rs, bytes, spec, pg, kp⟩ | ⟨run, place, result⟩ | ⟨run, place, reason⟩ | _ | _ | _
-  · dsimp only [Move.under] at h1 ⊢
-    rw [← hsend]
-    cases hs : sendS q spec pg bytes with
-    | error e => rw [hs] at h1; cases h1
-    | ok sent => exact ⟨_, rfl⟩
-  · cases q with
-    | verifier => simp [Move.under]
-    | prover => simp at h1
-    | attester n => simp at h1
-  · cases h1
-  · exact absurd (pickOf_real hS) (by simp [real])
-  · exact absurd (pickOf_real hS) (by simp [real])
-  · exact absurd (pickOf_real hS) (by simp [real])
-
 include hsend hc hS hL in
 /-- **Where both steps make the same move and the entry's ends the run**, the list's ends it too, or the move is the
 verifier's bit of the entry's run, which the list pushes inside entry `k` and goes on. -/
@@ -670,14 +646,6 @@ theorem lookup_cons (kept : List (Party × String × ByteArray)) (q : Party) (sp
   · have : (q == p && spec == id) = false := by
       simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne]; tauto
     simp [this, h]
-
-theorem holds_push (device : Party → Nat → Device) (run : Run) (e : Entry) (p : Party) :
-    interaction.holds device { run with log := run.log.push e } p =
-      if e.sender == p || e.receivers.contains p then
-        (interaction.holds device run p).push { e with time := (device p e.time).now }
-      else interaction.holds device run p := by
-  simp only [interaction.holds, Log.of, Array.filter_push]
-  split <;> simp
 
 theorem forall₂_push {k : Nat} {l l' : Log} {e e' : Entry} (h : List.Forall₂ (Same k) l.toList l'.toList)
     (he : Same k e e') : List.Forall₂ (Same k) (l.push e).toList (l'.push e').toList := by
@@ -827,11 +795,6 @@ abbrev listV (σ : State) (r : Nat → Option ByteArray) : Move :=
 /-- Entry `k`'s verifier's move at `σ` in the entry's game with the randomness `r`. -/
 abbrev entryV (S : Spec) (ppS : S.Params) (xS : S.Statement) (σ : State) (r : Nat → Option ByteArray) : Move :=
   build S ppS .verifier xS () (holdsAt device σ .verifier) (deviceAt device σ .verifier r)
-
-theorem entryV_passes (S : Spec) (ppS : S.Params) (xS : S.Statement) (σ : State) (r : Nat → Option ByteArray)
-    (h : passes (entryV device S ppS xS σ fun _ => none) = true) :
-    entryV device S ppS xS σ r = entryV device S ppS xS σ fun _ => none := by
-  exact build_passes _ _ _ _ (deviceAt device σ .verifier fun _ => none) r h
 
 theorem entryV_rand (S : Spec) (ppS : S.Params) (xS : S.Statement) (σ : State) (r : Nat → Option ByteArray)
     (h : ∀ n, entryV device S ppS xS σ (fun _ => none) ≠ .flip n) :

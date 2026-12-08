@@ -83,74 +83,6 @@ theorem prob_two (P : Prover) (Ev : Run → Prop) (fuel : Nat) (st : State) :
   simp only [List.map_cons, List.map_nil, Function.update_self]
   rfl
 
-/-- **One step of the game of the prover and the verifier**, the prover listed first, against the prover `P`. -/
-theorem prob_two_swap (P : Prover) (Ev : Run → Prop) (fuel : Nat) (st : State) :
-    Game.prob Ev (gameOf [.prover, .verifier] alg device (fuel + 1) st)
-        (playOf [.prover, .verifier] alg device P (fuel + 1) st) =
-      flipAvg (moveAt alg device st (P.turn device st) (fun _ => none) .verifier) fun r =>
-        afterVal Ev (fun R => Game.avg fun c : Flip (P.turn device st).flip =>
-            Game.prob Ev (gameOf [.prover, .verifier] alg device fuel (nextOf device st (P.turn device st) R c.bytes))
-              (playOf [.prover, .verifier] alg device P fuel (nextOf device st (P.turn device st) R c.bytes)))
-          (step (sendAt device st (P.turn device st)) (P.turn device st).first
-            [(.prover, (P.turn device st).move),
-              (.verifier, moveAt alg device st (P.turn device st) r .verifier)] st.run) := by
-  refine (Game.prob_send Ev Turn _ _).trans ?_
-  refine (prob_flips_one _ .verifier _ _ Ev _ (by decide)).trans ?_
-  congr 1
-  funext ρ
-  dsimp only [playOf]
-  erw [prob_after_eq]
-  simp only [List.map_cons, List.map_nil, Function.update_self]
-  rfl
-
-theorem tie_swap {α : Type} (a b : List Nat) (u v : α) :
-    (if a < b then u else if b < a then v else u) = (if b < a then v else u) := by
-  by_cases h : b < a
-  · simp [h, List.lt_asymm h]
-  · simp [h]
-
-/-- A step picks the same move whichever of the verifier and the prover is listed first. -/
-theorem pickOf_swap (first : Bool) (a b : Move) :
-    pickOf first [(.prover, b), (.verifier, a)] = pickOf first [(.verifier, a), (.prover, b)] := by
-  rw [pickOf_two]
-  unfold pickOf
-  cases first <;> cases a <;> cases b <;> simp [firstMove, pickNext, Party.ahead, real, tie_swap]
-
-theorem step_swap (send : Party → String → Option String → ByteArray → Flock.V ByteArray) (first : Bool)
-    (a b : Move) (run : Run) :
-    step send first [(.prover, b), (.verifier, a)] run = step send first [(.verifier, a), (.prover, b)] run := by
-  have hw : waiting [(.prover, b), (.verifier, a)] = waiting [(.verifier, a), (.prover, b)] := by
-    simp [waiting, Bool.or_comm]
-  unfold step
-  rw [pickOf_swap, hw]
-
-/-- **The game of the prover and the verifier is the same whichever is listed first.** -/
-theorem prob_swap (P : Prover) (Ev : Run → Prop) : ∀ fuel st,
-    Game.prob Ev (gameOf [.prover, .verifier] alg device fuel st) (playOf [.prover, .verifier] alg device P fuel st) =
-      Game.prob Ev (gameOf [.verifier, .prover] alg device fuel st) (playOf [.verifier, .prover] alg device P fuel st)
-  | 0, _ => rfl
-  | fuel + 1, st => by
-    rw [prob_two_swap, prob_two]
-    congr 1
-    funext r
-    rw [step_swap]
-    congr 1
-    funext R
-    congr 1
-    funext c
-    exact prob_swap P Ev fuel _
-
-theorem perm_two {l : List Party} (h : l.Perm [.verifier, .prover]) :
-    l = [.verifier, .prover] ∨ l = [.prover, .verifier] := by
-  have hl := h.length_eq
-  match l, hl with
-  | [a, b], _ =>
-    have hn : [a, b].Nodup := h.nodup_iff.mpr (by decide)
-    have ha : a ∈ [Party.verifier, .prover] := h.subset (by simp)
-    have hb : b ∈ [Party.verifier, .prover] := h.subset (by simp)
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at ha hb
-    rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;> simp_all
-
 theorem avg_back (a b : Nat) (F : ByteArray → ℝ≥0∞) :
     Game.avg (fun c : Flip (a + b) => F (back c.bytes a b)) = Game.avg fun c : Flip b => F c.bytes := by
   rw [avg_flip_add]
@@ -663,51 +595,7 @@ theorem entries_fst : ∀ (specs : List Spec) (pp : Specs.Params specs) (x : Spe
   | [], _, _ => rfl
   | S :: rest, (pp, pps), (x, xs) => by simp [entries, entries_fst rest pps xs]
 
-theorem rel_empty (uses : String → Prop) : Rel specs pp x k uses device P {} {} where
-  shared := by simp [Log.inside]
-  count := rfl
-  kept := fun _ _ => rfl
-  arrival := fun _ => rfl
-  replay := ⟨by simp [replay], rfl, fun _ _ _ => rfl, rfl, rfl, rfl⟩
-
 variable {specs pp x k S ppS xS}
-
-/-- **The list is sound for what entry `k` is sound for**, against the list prover `P`, where entry `k`'s parties are the
-verifier and the prover, no other entry uses an id entry `k` uses, and an invariant of the simulation holds from the
-start. -/
-theorem list_sound_of_invariant (h2 : ∀ S ∈ specs, ∀ p ∈ S.parties, p = .prover ∨ p = .verifier)
-    (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hparts : S.parties.Perm [.verifier, .prover])
-    (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i)
-    (δ : ℝ≥0∞) (fuel : Nat)
-    (hS : S.SoundFor ppS xS device fuel (fun run => G (resultOf run.log)) δ)
-    (J : State → State → Prop) (hJ : Invariant specs pp x k device P S ppS xS G J) (h0 : J {} {}) :
-    Game.prob (fun run => run.bit = true ∧ ¬ G (resultOf (run.log.inside k)))
-      ((Spec.list specs).game pp x device fuel) ((Spec.list specs).play pp x device fuel P) ≤ δ := by
-  have hSmem : S ∈ specs := by
-    have hmem := List.mem_of_getElem? hk
-    have := List.mem_map_of_mem (f := Sigma.fst) hmem
-    rwa [entries_fst specs pp x] at this
-  have hpar : (Spec.list specs).parties = [.verifier, .prover] :=
-    list_parties specs h2 ⟨S, hSmem, hparts.mem_iff.mpr (by simp)⟩
-  have hv : S.parties.contains .verifier = true := by
-    rw [List.contains_iff_mem]; exact hparts.mem_iff.mpr (by simp)
-  have hL : Game.prob (fun run => run.bit = true ∧ ¬ G (resultOf (run.log.inside k)))
-      ((Spec.list specs).game pp x device fuel) ((Spec.list specs).play pp x device fuel P) =
-      probL specs pp x k device P G fuel {} := by
-    unfold probL Spec.game Spec.play
-    rw [hpar]
-    rfl
-  have hSg : probS specs pp x k device P S ppS xS G fuel {} =
-      Game.prob (fun run => run.bit = true ∧ ¬ G (resultOf run.log)) (S.game ppS xS device fuel)
-        (S.play ppS xS device fuel (proverOf specs pp x k device P)) := by
-    unfold probS Spec.game Spec.play
-    rcases perm_two hparts with h | h <;> rw [h]
-    · rfl
-    · exact (prob_swap _ device _ _ fuel {}).symm
-  rw [hL]
-  refine (prob_le G hk hv hdisj J hJ.nd hJ.bit hJ.acc hJ.next hJ.after fuel {} {} h0 (rel_empty _ _ _ _ _ _ _)).trans ?_
-  rw [hSg]
-  exact (soundFor_iff S ppS xS device fuel _ δ).mp hS _
 
 theorem all_iff (Q : (S : Spec) → S.Params → S.Statement → Nat → Prop) :
     ∀ (specs : List Spec) (pp : Specs.Params specs) (x : Specs.Statement specs) (n : Nat),
@@ -727,40 +615,6 @@ theorem all_iff (Q : (S : Spec) → S.Params → S.Statement → Nat → Prop) :
       refine ⟨by simpa using h 0 (by omega), fun j hj => ?_⟩
       have := h (j + 1) (by omega)
       simpa [Nat.add_assoc, Nat.add_comm 1 j] using this
-
-/-- **A list is sound for what an entry is sound for**, where an invariant of the simulation holds: `ListSoundFor` with
-an invariant from the start against every list prover. -/
-theorem listSoundFor_of_invariant (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement)
-    (k : Nat) (G : Run → Prop) (δ : ℝ≥0∞) (h2 : ∀ S ∈ specs, ∀ p ∈ S.parties, p = .prover ∨ p = .verifier) :
-    Specs.All (fun S ppS xS j => j = k → S.parties.Perm [.verifier, .prover] →
-      (∀ device fuel, S.SoundFor ppS xS device fuel (fun run => G (resultOf run.log)) δ) →
-      Specs.All (fun S' pp' x' j' => j' ≠ k → ∀ i, Uses S' pp' x' i → ¬ Uses S ppS xS i) specs pp x 0 →
-      (∀ device P, ∃ J, J {} {} ∧ Invariant specs pp x k device P S ppS xS G J) →
-      ∀ device fuel, (Spec.list specs).SoundFor pp x device fuel (fun run => G (resultOf (run.log.inside k))) δ)
-      specs pp x 0 := by
-  refine (all_iff _ specs pp x 0).mpr ?_
-  intro j hj hjk hparts hS hall hInv device fuel
-  rw [Nat.zero_add] at hjk
-  subst hjk
-  rw [soundFor_iff]
-  intro P
-  obtain ⟨J, h0, hJ⟩ := hInv device P
-  have hk : (entries specs pp x)[j]? =
-      some ⟨(entries specs pp x)[j].1, (entries specs pp x)[j].2.1, (entries specs pp x)[j].2.2⟩ :=
-    List.getElem?_eq_getElem hj
-  have hdisj : ∀ E j', (E, j') ∈ (entries specs pp x).zipIdx → j' ≠ j → ∀ i, Uses E.1 E.2.1 E.2.2 i →
-      ¬ Uses (entries specs pp x)[j].1 (entries specs pp x)[j].2.1 (entries specs pp x)[j].2.2 i := by
-    intro E j' hE hj'
-    have hE' := List.mem_zipIdx_iff_getElem?.mp hE
-    have hj'l : j' < (entries specs pp x).length := by
-      by_contra hc
-      rw [List.getElem?_eq_none (by omega)] at hE'
-      cases hE'
-    rw [List.getElem?_eq_getElem hj'l] at hE'
-    cases Option.some.inj hE'
-    have := (all_iff _ specs pp x 0).mp hall j' hj'l
-    exact this (by omega)
-  exact list_sound_of_invariant device P G h2 hk hparts hdisj δ fuel (hS device fuel) J hJ h0
 
 end Sound
 
