@@ -3,7 +3,8 @@
 and `hold`, at `n` entries of the order passed), and the memory specs' runs on real clocks, the verifier and the memory
 attester in this process and the prover in one of its own over TCP on the loopback interface (`pous`, `wipe`, `p2`).
 Prints one JSON object. `--guard` runs each of the three at its smallest size on the simulated clock in place of the
-numbers, and exits 0 where each is accepted and each party sent the model's messages (`guard`).
+numbers, and exits 0 where each is accepted and each party sent the model's messages (`guard`). What builds each run
+is `tests/benchmarks/loop/loop_runs.py`'s `RUNS`, loaded by file.
 
     verity bench loop [--only move,pous,wipe,p2] [--runs N] [--guard]
 """
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import statistics
@@ -22,34 +24,34 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import loop_runs as R  # noqa: E402
-import verity_difftest as D  # noqa: E402
+import verity_difftest as D
 
-from verity import lean_process  # noqa: E402
-from verity.protocols.accounting.memory.poub.verifier import p2_parties  # noqa: E402
-from verity.protocols.accounting.memory.pous.verifier import period  # noqa: E402
-from verity.runtime import loop  # noqa: E402
-from verity.runtime import sources as S  # noqa: E402
-from verity.channel import Message  # noqa: E402
-from verity.party import Send  # noqa: E402
-from verity.runtime.framing import decode, encode  # noqa: E402
-from verity.runtime.runner import run  # noqa: E402
+from verity import lean_process
+from verity.channel import Message
+from verity.party import Send
+from verity.runtime import loop
+from verity.runtime import sources as S
+from verity.runtime.framing import decode, encode
+from verity.runtime.runner import run
 
-INTERFACE = R.ROOT / "verity/protocols/interface"
+ROOT = Path(__file__).resolve().parents[2]
+#: where `loop_runs` is, on the prover's process's path too
+RUNS = ROOT / "tests/benchmarks/loop"
+
+
+def _module(name: str, path: Path):
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, path)
+        sys.modules[name] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sys.modules[name])
+    return sys.modules[name]
+
+
+R = _module("loop_runs", RUNS / "loop_runs.py")
+INTERFACE = ROOT / "verity/protocols/interface"
 LONG = "example/long"
 NS = (100, 1_000, 10_000)
 ASKS = 50
-#: `benchmarks/runs/onsite_full.toml`'s count of PoUS's timed rounds, the warm-ups and the deployed limit, over a store of
-#: 128 blocks of the small point: the registered point's setup takes far over a minute on a CPU
-SERVED = {"pous": {"store": 128 * 126, "challenges": 320, "warmups": 8, "limit_ns": period.LIMIT_NS},
-          "wipe": {"labels": 1 << 20, "reads": 2_152, "limit_ns": 20_000_000},
-          "p2": {"session": p2_parties.SESSION}}
-#: the smallest sizes that run each one's code; each link takes 1 ms on the simulated clock
-SMALL = {"pous": {"store": 48, "challenges": 3, "warmups": 1, "limit_ns": 3_000_000},
-         "wipe": {"labels": 4, "reads": 3, "limit_ns": 3_000_000},
-         "p2": {"session": p2_parties.SESSION}}
 ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
 SEED = b"verity/benchmarks/loop"
 clock = time.perf_counter_ns
@@ -112,9 +114,9 @@ def placed(case: R.Case, mode: str):
     if mode == "simulated":
         return run(case.config, here, mode, None, protocols={case.spec.id: case.protocol}, seed=SEED,
                    authenticate=False, capabilities=given)
-    os.environ[R.ENV] = json.dumps({"kind": case.kind, "size": case.size, "out": str(case.out)})
+    os.environ[R.ENV] = json.dumps({"kind": case.run.name, "size": case.size, "out": str(case.out)})
     child = {"protocols": {case.spec.id: "loop_runs:PROTOCOL"}, "capabilities": "loop_runs:capabilities",
-             "path": [str(HERE)]}
+             "path": [str(RUNS)]}
     return run(case.config, here, mode, None, protocols={case.spec.id: case.protocol}, authenticate=False,
                processes={loop.PROVER: child}, capabilities=given)
 
@@ -130,15 +132,15 @@ def _verdict(r) -> str:
     return f"{r.status}: {json.dumps(r.outcomes)[:300]}"
 
 
-def pous(runs: int, tmp: Path) -> dict:
-    """`runs` runs of PoUS's: how many were accepted, the attester's time of every timed answer of those, and of each
+def answered(kind: R.Run, runs: int, tmp: Path) -> dict:
+    """`runs` runs of `kind`: how many were accepted, the attester's time of every timed answer of those, and of each
     other the timed round whose answer the attester refused as late (from 0), or its refusal."""
-    size = SERVED["pous"]
+    size = kind.served()
     accepted, answers, late = 0, [], []
     first = 3 + 2 * size["warmups"] + 1
     for i in range(runs):
-        (out := tmp / f"pous-{i}").mkdir()
-        case = R.pous(size, out)
+        (out := tmp / f"{kind.name}-{i}").mkdir()
+        case = kind.case(size, out)
         r = placed(case, "live")
         if (verdict := _verdict(r)) == "accepted":
             accepted += 1
@@ -148,8 +150,7 @@ def pous(runs: int, tmp: Path) -> dict:
         place = (said.get("outcome") or {}).get("place")
         late.append((place - first) // 2 if said.get("refused") == "abort" and place is not None else verdict)
     d = sorted(answers)
-    return {"accepted": accepted, "runs": runs, "block_bytes": period.W // 8, "blocks": size["store"] // 126,
-            "challenges": size["challenges"], "warmups": size["warmups"], "limit_ns": size["limit_ns"],
+    return {"accepted": accepted, "runs": runs, **kind.shown(size), "challenges": size["challenges"], "warmups": size["warmups"], "limit_ns": size["limit_ns"],
             "answers": len(d), "late_rounds": late,
             **({"median_us": d[len(d) // 2] / 1000, "p90_us": d[int(len(d) * 0.9)] / 1000, "max_us": d[-1] / 1000}
                if d else {})}
@@ -172,13 +173,13 @@ def _fill_rate(transcript, fill: int) -> float | None:
     return None
 
 
-def one(kind: str, tmp: Path) -> dict:
-    (out := tmp / kind).mkdir()
-    case = R.CASES[kind](SERVED[kind], out)
+def one(kind: R.Run, tmp: Path) -> dict:
+    (out := tmp / kind.name).mkdir()
+    case = kind.case(kind.served(), out)
     t = time.monotonic()
     r = placed(case, "live")
     said = {"verdict": _verdict(r), "seconds": round(time.monotonic() - t, 1), "size": case.size}
-    if kind == "wipe":
+    if kind.fill:
         rate = _fill_rate(r.transcripts[R.ATTESTER], case.size["labels"] * 64)
         said["fill_bytes_per_s"] = None if rate is None else round(rate)
     return said
@@ -206,9 +207,13 @@ class Sevens(S.SeededCoins):
         return [Send(S.OWNER, Message("Coins", body=bytes([7]) * msg.message.fields["n"]))]
 
 
-def long_case(n: int, out: Path) -> R.Case:
+def _long(run: R.Run, size: dict, out: Path) -> R.Case:
     spec = loop.Hosted.of((str(D.build(INTERFACE, "core-spec-example")),), LONG)
-    return R.Case("long", {"n": n}, spec, R._config(spec, None, n), out)
+    return R.Case(run, size, spec, R._config(spec, None, size["n"]), out)
+
+
+#: the long toy's run of 4 rounds, whose parties' machines give nothing
+TOY = R.Run("long", lambda: {"n": 4}, lambda: {"n": 4}, _long, lambda case, party: {})
 
 
 def _recorded(machine: dict, table: dict) -> dict:
@@ -224,7 +229,7 @@ def _recorded(machine: dict, table: dict) -> dict:
     return {**machine, "programs": programs}
 
 
-def guard(tmp: Path, kinds: tuple[str, ...] = ("long", *R.CASES)) -> list[str]:
+def guard(tmp: Path, kinds: tuple[R.Run, ...] = (TOY, *R.RUNS)) -> list[str]:
     """The long toy and each memory run at its smallest size on the simulated clock, every party's coins the byte 7:
     what fails of accepted, and of every party sending the messages of the model's honest run under the same coins
     (`Core.Hosted.honest`), each device's functions the outputs the run's devices gave. The model's clock reads the
@@ -232,14 +237,14 @@ def guard(tmp: Path, kinds: tuple[str, ...] = ("long", *R.CASES)) -> list[str]:
     no signature of it and stops there: every message it sent before the record is the run's."""
     failed = []
     for kind in kinds:
-        (out := tmp / f"guard-{kind}").mkdir()
-        case = long_case(4, out) if kind == "long" else R.CASES[kind](SMALL[kind], out)
+        (out := tmp / f"guard-{kind.name}").mkdir()
+        case = kind.case(kind.small(), out)
         table: dict = {}
-        given = {p: _recorded(case.capabilities(p), table) for p in case.spec.parties} if kind != "long" else {}
+        given = {p: _recorded(case.capabilities(p), table) for p in case.spec.parties}
         r = run(case.config, case.spec.parties, "simulated", None, protocols={case.spec.id: case.protocol}, seed=SEED,
                 authenticate=False, capabilities=given, sources={p: {"coins": Sevens(b"")} for p in case.spec.parties})
         if (verdict := _verdict(r)) != "accepted":
-            failed.append(f"{kind}: {verdict}")
+            failed.append(f"{kind.name}: {verdict}")
             continue
         params = case.config["params"]
         model = case.spec.ask("honest", params=params["params"], statement=params["statement"], coins=7, fuel=1 << 16,
@@ -248,18 +253,19 @@ def guard(tmp: Path, kinds: tuple[str, ...] = ("long", *R.CASES)) -> list[str]:
         timed = [e for e in model["log"][-1:] if e["sender"] == R.ATTESTER
                  and any(f["party"] == R.ATTESTER for f in model["refusals"])]
         if not want or (want - got) - _model(case.spec, timed):
-            failed.append(f"{kind}: of the model's {want.total()} messages, {(want - got).total()} are not the run's")
+            failed.append(f"{kind.name}: of the model's {want.total()} messages, {(want - got).total()} are not the run's")
         if model["bit"] is True and got != want:
-            failed.append(f"{kind}: the model's run is accepted and the run's messages are not its")
-        print(json.dumps({"guard": kind, "messages": got.total(), "model": want.total(), "model_bit": model["bit"],
+            failed.append(f"{kind.name}: the model's run is accepted and the run's messages are not its")
+        print(json.dumps({"guard": kind.name, "messages": got.total(), "model": want.total(), "model_bit": model["bit"],
                           "model_refusals": model["refusals"]}), file=sys.stderr)
     return failed
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--only", default="move,pous,wipe,p2", help="which of move, pous, wipe, p2 (comma-separated)")
-    ap.add_argument("--runs", type=int, default=10, help="PoUS's runs")
+    names = ",".join(("move", *(r.name for r in R.RUNS)))
+    ap.add_argument("--only", default=names, help=f"which of {names} (comma-separated)")
+    ap.add_argument("--runs", type=int, default=10, help="the runs of each that reports its answers' times")
     ap.add_argument("--guard", action="store_true", help="run each at its smallest size on the simulated clock")
     a = ap.parse_args(argv)
     with tempfile.TemporaryDirectory(prefix="verity-loop-bench-") as d:
@@ -271,11 +277,9 @@ def main(argv: list[str] | None = None) -> int:
         only, said = a.only.split(","), {"cores": os.cpu_count()}
         if "move" in only:
             said["move"] = move()
-        if "pous" in only:
-            said["pous"] = pous(a.runs, tmp)
-        for kind in ("wipe", "p2"):
-            if kind in only:
-                said[kind] = one(kind, tmp)
+        for kind in R.RUNS:
+            if kind.name in only:
+                said[kind.name] = answered(kind, a.runs, tmp) if kind.answers else one(kind, tmp)
         print(json.dumps(said))
     return 0
 
