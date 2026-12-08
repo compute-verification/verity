@@ -430,6 +430,8 @@
         "tests/benchmarks/pouw/test_lean_headline_dc.py",
         "benchmarks/lists/",
         "tests/benchmarks/lists/",
+        "benchmarks/loop/",
+        "tests/benchmarks/loop/",
         "calibration/tensor_duty/",
         "security/Definitions/ResourceAccounting/Actual.lean",
         "security/Definitions/ResourceAccounting/Actual/",

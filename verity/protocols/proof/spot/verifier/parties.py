@@ -1,14 +1,14 @@
 """SPOT's parties on the deployment layer (`verity.runtime`), as roles and channels a deployment configuration
-declares, in three deployments, which the deployment layer's runtime runs (`verity.runtime.runner.run`; `PROTOCOLS` by
-id):
+declares, in three deployments, of which the deployment layer's runtime runs the core deployment's parties
+(`verity.runtime.runner.run`, `PROTOCOL`):
 
-- **SPOT[Flock] on its own** (`SPOT_ID`: `SPOT_MANIFEST`, `SPOT_PROTOCOL`), three roles. The inference server serves and
-  commits its values. The proof server replays the sampled proof blocks and proves them (`flock-circuit prove --zk`). The
-  verifier holds the challenger's live coins and signed log, with the challenger on its side, and runs the Lean verifier.
-  There is no outer prover and no recursion: the proof server talks only to the verifier.
-- **SPOT[Flock] in two stages**: `SPOT_ID` at ``levels`` 2 (`spot_params_of`), whose definition `SPOT_PROTOCOL`
-  chooses (`SPOT_TWO_MANIFEST`, `SPOT_TWO_PROTOCOL`), the same three roles under a two-stage sampling design. The sample samples replay blocks; the proof server replays them and registers their interiors
-  (the interior docket), and the verifier then samples the second stage on fresh coins and audits both stages.
+- **SPOT[Flock] on its own** (`SPOT_ID`: `SPOT_MANIFEST`), three roles. The inference server serves and commits its
+  values. The proof server replays the sampled proof blocks and proves them (`flock-circuit prove --zk`). The verifier
+  holds the challenger's live coins and signed log, with the challenger on its side, and runs the Lean verifier. There is
+  no outer prover and no recursion: the proof server talks only to the verifier.
+- **SPOT[Flock] in two stages**: `SPOT_ID` at ``levels`` 2 (`spot_params_of`; `SPOT_TWO_MANIFEST`), the same three roles
+  under a two-stage sampling design. The sample samples replay blocks; the proof server replays them and registers their
+  interiors (the interior docket), and the verifier then samples the second stage on fresh coins and audits both stages.
 - **The core deployment** (`ID`: `MANIFEST`, `PROTOCOL`), which wraps SPOT[Flock] for both composites (remote and onsite).
   Its workers are the inference server and the proof server on one machine, proving behind the outer prover, whose pin
   the verifier holds. Its verifier composes each block's audit with the composite's other subprotocols.
@@ -80,32 +80,21 @@ deployment's (`params_of`) also list the configuration's subprotocols (``compone
 `SUBPROTOCOLS`, `verity.build.COMPOSITES`), SPOT[Flock]'s its ``levels``, 2 for two stages and absent for one
 (`spot_params_of`).
 
-Every verifier takes block ``i``'s coins only once its registration and the challenger's address are in, in order of the
-blocks, so no coin is flipped for a block before its docket (live coins, after the commitment). SPOT[Flock]'s samples
-block ``i``'s sample then and sends it to the proof server, and audits the block once its proof is in. In two stages it
-samples block ``i``'s second stage only once the block's interior docket is in, so no second-stage coin is flipped
-before the interiors are committed, and audits the block once its proof is in. The core deployment's audits it once the
-outer prover's pin is in too. Each holds the audit's commitment to the docket it was sent, and in two stages the
-answer's ``interior`` to the interior docket the proof server sent: an accepting audit of another record rejects.
-Each block's line is an output entry of the record and the verifier's outcome:
+The core deployment's verifier takes block ``i``'s coins only once its registration, the challenger's address and the
+outer prover's pin are in, in order of the blocks, so no coin is flipped for a block before its docket (live coins, after
+the commitment), and audits the block then. It holds the audit's commitment to the docket it was sent: an accepting audit
+of another record rejects. Each block's line is an output entry of the record and the verifier's outcome:
 
-    SPOT[Flock]:  {"block": I, "coins": C, "registration": DIGEST, "verdict": V, "reason": R}
-    two stages:   {"block": I, "coins": C, "registration": DIGEST, "interior": DIGEST, "verdict": V, "reason": R}
-    core:         {"block": I, "coins": C, "components": {NAME: accept|reject|undecided|error|absent}, "product": ID,
-                   "registration": DIGEST, "verdict": V, "reason": R}
+    {"block": I, "coins": C, "components": {NAME: accept|reject|undecided|error|absent}, "product": ID,
+     "registration": DIGEST, "verdict": V, "reason": R}
 
-In the core deployment a listed subprotocol with no answer is ``absent``, its case `NO_CASE`, which its own decoders
-refuse, so the composite never accepts over it, and an accepting audit of another record has its case withheld from the
-composite. An audit or a product that is `Unavailable` is that block's ``error``, never a verdict (an audit's reason a
-private entry of the record); a sample or a second-stage sample that is `Unavailable` ends SPOT[Flock]'s verifier refused
-``draw`` or ``second``. A verifier refuses by name a block out of range or registered twice (``schema``,
-``out-of-phase``), a second address or pin, an interior docket that isn't a JSON object (``schema``) or is of a
-block not sampled or already registered, or a proof of a block not sampled (in two stages, not sampled a second time) or
-already proved (``out-of-phase``), and a peer that leaves before it said what the verifier waits on (``closed``); it
-tells the challenger ``Done`` before it finishes, however it finishes, and the challenger stops its host on ``Done`` or
-when the verifier leaves. The proof server refuses a sample, a second-stage sample or a replay of a block out of range
-(``schema``), sent twice, or, for a second-stage sample, of a block whose interior it hasn't registered (``out-of-phase``),
-and a peer that leaves before it sent what the proof server waits on (``closed``).
+A listed subprotocol with no answer is ``absent``, its case `NO_CASE`, which its own decoders refuse, so the composite
+never accepts over it, and an accepting audit of another record has its case withheld from the composite. An audit or a
+product that is `Unavailable` is that block's ``error``, never a verdict (an audit's reason a private entry of the
+record). The verifier refuses by name a block out of range or registered twice (``schema``, ``out-of-phase``), a second
+address or pin (``out-of-phase``), a docket that isn't a JSON object (``schema``), and a peer that leaves before it said
+what the verifier waits on (``closed``); it tells the challenger ``Done`` before it finishes, however it finishes, and
+the challenger stops its host on ``Done`` or when the verifier leaves.
 
 What stays the machine's (the capabilities above): the serving, the replay and the prover's sessions, the challenger's
 host (its LMS key, ledger and pins log) and the Lean verifier; in the core deployment also the records audit that runs
@@ -254,15 +243,6 @@ def _params(params: Mapping[str, Any]) -> dict[str, Any]:
     return params_of(params["blocks"], params["components"], params["coins"])
 
 
-def _spot_params(params: Mapping[str, Any]) -> dict[str, Any]:
-    if set(params) - {"levels"} != {"blocks", "coins"}:
-        raise ValueError(f"the parameters are blocks and coins, and levels where two, not {sorted(params)}")
-    out = spot_params_of(params["blocks"], params["coins"], params.get("levels", 1))
-    if out != dict(params):
-        raise ValueError("levels is named only where it is 2")
-    return out
-
-
 class Unavailable(Exception):
     """A capability's machine can't do its step; its message is the reason (module docstring)."""
 
@@ -340,98 +320,11 @@ class Workers:
         return []
 
 
-class InferenceServer:
-    """SPOT[Flock]'s inference server: each execution phase served, its docket sent to the verifier, then its replay
-    inputs to the proof server, which never answers."""
-
-    def start(self, params: Mapping[str, Any], identity: Identity) -> list[Any]:
-        return _serve(params, identity, _spot_params, [REGISTER, ("replay", PROOF_SERVER, "Replay")])
-
-    def on(self, r: Received) -> list[Any]:
-        return []
-
-
-class ProofServer:
-    """SPOT[Flock]'s proof server: each block proved once its replay inputs and its sample are in, and its proof sent to the
-    verifier (module docstring)."""
-
-    #: whether each block's interior is registered on its sample and the block proved on its second-stage sample
-    TWO = False
-
-    def start(self, params: Mapping[str, Any], identity: Identity) -> list[Any]:
-        caps = identity.capabilities
-        self.prove = caps["prove"]
-        self.interior = caps["interior"] if self.TWO else None
-        self.replays: dict[int, bytes] = {}
-        self.draws: dict[int, tuple[bytes, str]] = {}
-        self.interiors: dict[int, bytes] = {}
-        self.seconds: dict[int, tuple[bytes, str]] = {}
-        self.registered = self.proved = 0
-        try:
-            self.blocks = _spot_params(params)["blocks"]
-        except ValueError:
-            return [Finish({"proved": 0}, "schema")]
-        return []
-
-    def on(self, r: Received) -> list[Any]:
-        m = r.message
-        if m.type == "Refused":
-            return [Finish({"proved": self.proved}, m.fields["name"])]
-        last = self.seconds if self.TWO else self.draws
-        if m.type == "Closed":
-            waits = self.replays if r.channel == INFERENCE_SERVER else last
-            return [] if self.proved + len(waits) == self.blocks else [Finish({"proved": self.proved}, "closed")]
-        held = {"Replay": self.replays, "Draw": self.draws, "Second": self.seconds}[m.type]
-        i = m.fields["block"]
-        if i >= self.blocks:
-            return [Finish({"proved": self.proved}, "schema")]
-        if i in held or i < self.proved or (m.type == "Second" and i >= self.registered):
-            return [Finish({"proved": self.proved}, "out-of-phase")]
-        held[i] = m.body if m.type == "Replay" else (m.body, m.fields["address"])
-        out: list[Any] = []
-        while self.TWO and self.registered in self.replays and self.registered in self.draws:
-            i = self.registered
-            try:
-                interior = bytes(self.interior(i, self.replays[i], self.draws[i][0]))
-            except Unavailable as e:
-                return [*out, Finish({"proved": self.proved, "error": _why(e)}, "interior", kind="private")]
-            self.interiors[i] = interior
-            self.registered += 1
-            out.append(Send(VERIFIER, Message("Interior", {"block": i}, interior)))
-        while self.proved in self.replays and self.proved in last:
-            i = self.proved
-            replay, (sample, address) = self.replays.pop(i), self.draws.pop(i)
-            if self.TWO:
-                second, address = self.seconds.pop(i)
-                args: tuple[Any, ...] = (i, replay, sample, self.interiors.pop(i), second, address)
-            else:
-                args = (i, replay, sample, address)
-            try:
-                proof = bytes(self.prove(*args))
-            except Unavailable as e:
-                return [*out, Finish({"proved": i, "error": _why(e)}, "prove", kind="private")]
-            self.proved += 1
-            out.append(Send(VERIFIER, Message("Proof", {"block": i}, proof)))
-        if self.proved == self.blocks:
-            out.append(Finish({"proved": self.proved}))
-        return out
-
-
-class TwoStageProofServer(ProofServer):
-    """SPOT[Flock]'s proof server in two stages: each block's interior registered once its replay inputs and its sample are
-    in, and the block proved once its second-stage sample is in (module docstring)."""
-
-    TWO = True
-
-
 class _Verifier:
-    """What both deployments' verifiers share: their parameters, the challenger's address and each block's docket
-    held, a refusal by name, an accepting audit held to the docket it was sent, and ``Done`` told to the challenger
-    however it finishes (module docstring). A deployment's verifier adds its other messages (`_take`), what it waits on
-    from its other peers (`_said`) and its decisions (`_advance`)."""
-
-    #: the party whose dockets it holds
-    SERVER = WORKERS
+    """A verifier's parameters, the challenger's address and each block's docket held, a refusal by name, an accepting
+    audit held to the docket it was sent, and ``Done`` told to the challenger however it finishes (module docstring).
+    `Verifier` adds its other messages (`_take`), what it waits on from its other peers (`_said`) and its decisions
+    (`_advance`)."""
 
     def _start(self, params: Mapping[str, Any], parse: Callable[[Mapping[str, Any]], dict[str, Any]]) -> list[Any]:
         self.lines: list[dict[str, Any]] = []
@@ -474,24 +367,20 @@ class _Verifier:
 
     def _said(self, peer: str) -> bool:
         """Whether ``peer`` sent everything the verifier waits on from it."""
-        if peer == self.SERVER:
+        if peer == WORKERS:
             return len(self.registrations) == self.params["blocks"]
         return self.challenger is not None
 
     def _advance(self) -> list[Any]:
         raise NotImplementedError
 
-    def _held(self, answer: dict[str, Any], digest: str, interior: str | None = None) -> dict[str, Any]:
-        """``answer``, or a rejection when it accepts a commitment other than ``digest``, the docket's, or, given
-        ``interior``, the interior docket's digest, an interior other than it."""
+    def _held(self, answer: dict[str, Any], digest: str) -> dict[str, Any]:
+        """``answer``, or a rejection when it accepts a commitment other than ``digest``, the docket's."""
         if answer.get("verdict") != "accept":
             return answer
         if answer.get("commitment") != digest:
             return {"verdict": "reject", "commitment": answer.get("commitment"),
-                    "reason": f"the audit's commitment is not the registration the {self.SERVER.replace('-', ' ')} sent"}
-        if interior is not None and answer.get("interior") != interior:
-            return {"verdict": "reject", "commitment": answer.get("commitment"),
-                    "reason": "the audit's interior is not the interior registration the proof server sent"}
+                    "reason": "the audit's commitment is not the registration the workers sent"}
         return answer
 
     def _finish(self, refused: str | None) -> list[Any]:
@@ -574,121 +463,10 @@ class Verifier(_Verifier):
         return [*out, LogEntry(line, "output")]
 
 
-class SpotVerifier(_Verifier):
-    """SPOT[Flock]'s verifier: each block's sample sampled on the challenger's coins once its docket is in and sent to
-    the proof server, and the block audited once its proof is in (module docstring)."""
-
-    SERVER = INFERENCE_SERVER
-    #: whether each block is proved on a second-stage sample over its interior docket
-    TWO = False
-
-    def start(self, params: Mapping[str, Any], identity: Identity) -> list[Any]:
-        self.samples: list[bytes] = []
-        self.interiors: dict[int, tuple[bytes, dict[str, Any]]] = {}
-        self.seconds: list[bytes] = []
-        self.proofs: dict[int, bytes] = {}
-        caps = identity.capabilities
-        self.draw, self.audit = caps["draw"], caps["audit"]
-        self.second = caps["second"] if self.TWO else None
-        return self._start(params, _spot_params)
-
-    def _take(self, m: Message) -> str | None:
-        if m.type not in ("Interior", "Proof"):
-            return super()._take(m)
-        i = m.fields["block"]
-        if i >= self.params["blocks"]:
-            return "schema"
-        if m.type == "Interior":
-            if i >= len(self.samples) or i in self.interiors or i < len(self.lines):
-                return "out-of-phase"
-            if isinstance(record := _record(m.body), str):
-                return record
-            self.interiors[i] = (m.body, record)
-            return None
-        if i >= len(self.seconds if self.TWO else self.samples) or i in self.proofs or i < len(self.lines):
-            return "out-of-phase"
-        self.proofs[i] = m.body
-        return None
-
-    def _said(self, peer: str) -> bool:
-        if peer == PROOF_SERVER:
-            return len(self.lines) + len(self.proofs) == self.params["blocks"]
-        return super()._said(peer)
-
-    def _advance(self) -> list[Any]:
-        out: list[Any] = []
-        blocks = self.params["blocks"]
-        while len(self.samples) < blocks and len(self.samples) in self.registrations and self.challenger is not None:
-            i = len(self.samples)
-            try:
-                sample = bytes(self.draw(i, self.registrations[i][0], dict(self.challenger)))
-            except Unavailable as e:
-                return [*out, LogEntry({"block": i, "draw": "unavailable", "error": _why(e)}, "private"),
-                        *self._finish("draw")]
-            self.samples.append(sample)
-            out.append(Send(PROOF_SERVER, Message("Draw", {"block": i, "address": self.challenger["address"]}, sample)))
-        while self.TWO and len(self.seconds) < len(self.samples) and len(self.seconds) in self.interiors:
-            i = len(self.seconds)
-            try:
-                second = bytes(self.second(i, self.registrations[i][0], dict(self.challenger), self.samples[i],
-                                           self.interiors[i][0]))
-            except Unavailable as e:
-                return [*out, LogEntry({"block": i, "second": "unavailable", "error": _why(e)}, "private"),
-                        *self._finish("second")]
-            self.seconds.append(second)
-            out.append(Send(PROOF_SERVER, Message("Second", {"block": i, "address": self.challenger["address"]}, second)))
-        while len(self.lines) < blocks and len(self.lines) in self.proofs:
-            out += self._decide(len(self.lines))
-        if len(self.lines) == blocks:
-            out += self._finish(None)
-        return out
-
-    def _decide(self, i: int) -> list[LogEntry]:
-        """Block ``i``'s line as an output entry, after a private one saying why its audit was unavailable."""
-        raw, record = self.registrations[i]
-        digest = DD.digest(record)
-        args: tuple[Any, ...] = (i, raw, dict(self.challenger), self.samples[i], self.proofs.pop(i))
-        interior: dict[str, str] = {}
-        if self.TWO:
-            body, inner = self.interiors.pop(i)
-            interior = {"interior": DD.digest(inner)}
-            args = (*args, body, self.seconds[i])
-        out = []
-        try:
-            answer = self._held(self.audit(*args), digest, interior.get("interior"))
-        except Unavailable as e:
-            answer = {"verdict": "error"}
-            out.append(_unavailable(i, e))
-        reason = answer.get("reason")
-        line = {"block": i, "coins": self.params["coins"], "registration": digest, **interior,
-                "verdict": str(answer.get("verdict", "error")), "reason": None if reason is None else str(reason)}
-        self.lines.append(line)
-        return [*out, LogEntry(line, "output")]
-
-
-class TwoStageVerifier(SpotVerifier):
-    """SPOT[Flock]'s verifier in two stages: each block's sample sampled as SPOT[Flock]'s is, its second stage sampled on the
-    challenger's coins once its interior docket is in and sent to the proof server, and the block audited on both
-    stages once its proof is in (module docstring)."""
-
-    TWO = True
-
-
 PROTOCOL = ProtocolDef(MANIFEST, {CHALLENGER: Challenger, ZK_SERVER: ZkServer, WORKERS: Workers, VERIFIER: Verifier})
-def _spot_at(params: Mapping[str, Any]) -> ProtocolDef:
-    """SPOT[Flock]'s definition at the parameters' ``levels``: two stages at 2, else one."""
-    return SPOT_TWO_PROTOCOL if params.get("levels") == 2 else SPOT_PROTOCOL
-
-
-SPOT_PROTOCOL = ProtocolDef(SPOT_MANIFEST, {CHALLENGER: Challenger, INFERENCE_SERVER: InferenceServer,
-                                            PROOF_SERVER: ProofServer, VERIFIER: SpotVerifier}, choose=_spot_at)
-SPOT_TWO_PROTOCOL = ProtocolDef(SPOT_TWO_MANIFEST, {CHALLENGER: Challenger, INFERENCE_SERVER: InferenceServer,
-                                                    PROOF_SERVER: TwoStageProofServer, VERIFIER: TwoStageVerifier})
-PROTOCOLS = {ID: PROTOCOL, SPOT_ID: SPOT_PROTOCOL}
 
 
 __all__ = ["ABSENT", "CHALLENGER", "COINS", "COMPONENT", "COMPOSED", "ZK_SERVER", "ID", "IDS", "INFERENCE_SERVER", "MANIFEST",
-           "NO_CASE", "PROOF_SERVER", "PROTOCOL", "PROTOCOLS", "SPOT_ID", "SPOT_MANIFEST", "SPOT_PROTOCOL", "SPOT_SCHEMAS",
-           "SPOT_TWO_MANIFEST", "SPOT_TWO_PROTOCOL", "SUBPROTOCOLS", "VERIFIER", "VERSION", "WORKERS",
-           "Challenger", "ZkServer", "InferenceServer", "ProofServer", "SpotVerifier", "TwoStageProofServer",
-           "TwoStageVerifier", "Unavailable", "Verifier", "Workers", "ids_of", "params_of", "spot_params_of"]
+           "NO_CASE", "PROOF_SERVER", "PROTOCOL", "SPOT_ID", "SPOT_MANIFEST", "SPOT_SCHEMAS", "SPOT_TWO_MANIFEST",
+           "SUBPROTOCOLS", "VERIFIER", "VERSION", "WORKERS", "Challenger", "ZkServer", "Unavailable", "Verifier", "Workers",
+           "ids_of", "params_of", "spot_params_of"]
