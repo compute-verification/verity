@@ -179,6 +179,34 @@ def test_wrappers_dispatch(monkeypatch):
                            "cooperative_topk": 3}
 
 
+def test_cooperative_topk_with_no_image_runs_persistent_topk(monkeypatch):
+    """On a device the pin's wheel built no cooperative_topk for (a B300), the wrapper calls persistent_topk at the
+    logits' width, as vLLM does past its gate, and the pass then runs as for the cooperative call."""
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(dsa_topk, "_capturing", lambda: False)
+    monkeypatch.setattr(dsa_topk, "cooperative_built", lambda device: False)
+    log, canon = [], Recorder()
+    ns = fake_ns(log)
+    dsa_topk.install(ns, canon)
+    k, wide = 4, torch.zeros(3, 16)
+    lens, out, ws = torch.zeros(3, dtype=torch.int32), torch.empty(3, k, dtype=torch.int32), object()
+    ns.cooperative_topk(wide, lens, out, ws, k, 5)
+    assert [name for name, _ in log] == ["persistent_topk"]
+    assert log[0][1] == (wide, lens, out, ws, k, 16)
+    assert canon.runs == [("cooperative_topk", 1, dict(rows=3, ncols=16, ls0=16, ls1=1))]
+    assert canon.calls["cooperative_topk"] == 1 and canon.calls["persistent_topk"] == 0
+    assert canon.record(read=False)["rerouted"] == 1
+
+
+def test_cooperative_built_is_the_pins_capabilities(monkeypatch):
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(dsa_topk, "_COOPERATIVE", {})
+    caps = {0: (9, 0), 1: (10, 3), 2: (10, 0)}
+    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda d: caps[d.index])
+    assert [dsa_topk.cooperative_built(torch.device("cuda", i)) for i in caps] == [True, False, True]
+    assert dsa_topk.cooperative_built(torch.device("cpu"))
+
+
 def test_install_wraps_once_and_skips_absent_ops():
     log = []
     ns = fake_ns(log)
@@ -281,8 +309,8 @@ def test_register_is_off_unless_asked(monkeypatch):
 
 
 def logits(rows: int, cols: int):
-    """A call's logits as far as a wrapper reads them: their shape and strides."""
-    return SimpleNamespace(shape=(rows, cols), stride=lambda i: (cols, 1)[i])
+    """A call's logits as far as a wrapper reads them: their shape, strides and device."""
+    return SimpleNamespace(shape=(rows, cols), stride=lambda i: (cols, 1)[i], device=SimpleNamespace(type="cpu"))
 
 
 #: what else on the host could write a file, make or rename one, or sync one to the disk
@@ -305,7 +333,8 @@ def test_log_keeps_the_record_at_every_call_by_one_write_and_no_sync(monkeypatch
     path = tmp_path / f"dsa_topk.{os.getpid()}.json"
     assert [f.name for f in tmp_path.iterdir()] == [path.name]
     assert json.loads(path.read_text()) == {"pid": os.getpid(), "calls": dict.fromkeys(dsa_topk.OPS, 0),
-                                            "launches": dict.fromkeys(dsa_topk.OPS, 0), "rows": {}, "rows_at": 0}
+                                            "launches": dict.fromkeys(dsa_topk.OPS, 0), "rerouted": 0, "rows": {},
+                                            "rows_at": 0}
 
     k, wide, narrow, two = 4, logits(3, 16), logits(3, 4), SimpleNamespace(dim=lambda: 2)
     calls = [  # the op, its arguments, whether a capture is on, the rows the device has counted by then
@@ -427,8 +456,8 @@ def test_counts_outlive_their_process(tmp_path, end):
     assert [f.name for f in tmp_path.iterdir()] == [f"dsa_topk.{worker.pid}.json"]
     rec = json.loads((tmp_path / f"dsa_topk.{worker.pid}.json").read_text())
     assert rec["calls"] == {**dict.fromkeys(dsa_topk.OPS, 0), "persistent_topk": 5, "top_k_per_row_prefill": 2}
-    assert rec == {"pid": worker.pid, "calls": rec["calls"], "launches": dict.fromkeys(dsa_topk.OPS, 0), "rows": {},
-                   "rows_at": 0 if end == "killed" else 7}
+    assert rec == {"pid": worker.pid, "calls": rec["calls"], "launches": dict.fromkeys(dsa_topk.OPS, 0), "rerouted": 0,
+                   "rows": {}, "rows_at": 0 if end == "killed" else 7}
 
 
 class Copy:
