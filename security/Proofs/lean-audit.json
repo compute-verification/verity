@@ -12,6 +12,7 @@
   "Proofs.Properties.Spec.ListWith",
   "Proofs.Properties.Spec.ListWithStep",
   "Proofs.Properties.Spec.ListWithPick",
+  "Proofs.Properties.Spec.ListWithMoves",
   "Proofs.Core",
   "Proofs.Core.Rec",
   "Proofs.Core.CanonicalJson",

@@ -128,17 +128,195 @@ theorem walk_kept_of (q : Party) (d : Device) (kept : String → Option ByteArra
       simp only [hk id (.inl rfl)]
     · rfl
 
+theorem step_rand_of {W : Type} (q : Party) (m : Message W) (d : Device) (r : Nat → Option ByteArray) (id : String)
+    (parties : List Party) (g : q.Reads W) (M : Log) (h : Held)
+    (hs : ∀ n, m.step q { d with randomness := fun _ => none } id parties g M h ≠ .move (.flip n)) :
+    m.step q { d with randomness := r } id parties g M h = m.step q { d with randomness := fun _ => none } id parties g M h := by
+  unfold Message.step at hs ⊢
+  cases hM : M.message h.size with
+  | some e => simp only [hM]
+  | none =>
+    simp only [hM] at hs ⊢
+    by_cases hp : m.sender = q
+    · simp only [hp, dite_true] at hs ⊢
+      split
+      · rfl
+      · rename_i hst
+        simp only [hst] at hs ⊢
+        by_cases h0 : (m.randomness == 0) = true
+        · simp only [h0, ite_true]
+        · simp [h0] at hs
+    · simp only [hp, dite_false]
+
+/-- Any party's move with no randomness that is not a flip is its move with any. -/
+theorem walk_rand_of (q : Party) (d : Device) (r : Nat → Option ByteArray) {W : Type} (O : Order W) :
+    ∀ (id : String) (parties : List Party) (g : q.Reads W) (M : Log) (h : Held) (w : Option Waits),
+    (∀ n, O.walk q { d with randomness := fun _ => none } id parties g M h w ≠ .flip n) →
+    O.walk q { d with randomness := r } id parties g M h w =
+      O.walk q { d with randomness := fun _ => none } id parties g M h w := by
+  induction O with
+  | round m next ih =>
+    intro id parties g M h w hw
+    rw [walk_round_of] at hw
+    rw [walk_round_of, walk_round_of]
+    split
+    · rename_i hh
+      simp only [hh, ite_true] at hw
+      exact ih none id parties g M _ w hw
+    · rename_i hh
+      simp only [hh] at hw
+      rcases w with _ | ⟨wake, senders⟩
+      · simp only at hw ⊢
+        have hs : ∀ n, m.step q { d with randomness := fun _ => none } id parties g M h ≠ .move (.flip n) := by
+          intro n hn
+          rw [hn] at hw
+          exact hw n rfl
+        rw [step_rand_of q m d r id parties g M h hs]
+        split
+        · rfl
+        · rename_i r' L' h' hs'
+          rw [hs'] at hw
+          exact ih r' id parties g L' h' none hw
+      · rfl
+  | run rid input rparties inner next ihInner ihNext =>
+    intro id parties g M h w hw
+    rw [walk_run_of] at hw
+    rw [walk_run_of, walk_run_of]
+    have hin : (∀ n, (if rparties.contains q then inner.walk q { d with randomness := fun _ => none } rid rparties
+          (Party.Reads.map (input · h) q g) (M.inside h.size) #[] none else .done none) ≠ .flip n) →
+        (if rparties.contains q then inner.walk q { d with randomness := r } rid rparties
+          (Party.Reads.map (input · h) q g) (M.inside h.size) #[] none else .done none) =
+        (if rparties.contains q then inner.walk q { d with randomness := fun _ => none } rid rparties
+          (Party.Reads.map (input · h) q g) (M.inside h.size) #[] none else .done none) := by
+      split
+      · exact ihInner rid rparties _ _ #[] none
+      · intro; rfl
+    generalize hx : (if rparties.contains q then inner.walk q { d with randomness := fun _ => none } rid rparties
+      (Party.Reads.map (input · h) q g) (M.inside h.size) #[] none else Move.done none) = x at hw hin
+    rcases x with _ | _ | _ | n | _ | _
+    · rw [hin (by simp)]
+    · rw [hin (by simp)]
+    · rw [hin (by simp)]
+    · exact absurd rfl (hw n)
+    · rw [hin (by simp)]; exact ihNext id parties g _ _ _ hw
+    · rw [hin (by simp)]; exact ihNext id parties g _ _ _ hw
+  | last check =>
+    intro id parties g M h w hw
+    rw [walk_last_of, walk_last_of]
+    rcases w with _ | ⟨wake, senders⟩
+    · unfold lastMove; rfl
+    · rfl
+
+/-- Where any party's move with no randomness flips `n` bytes, it makes a message, a bit or an abort once its device
+has them. -/
+theorem walk_flip_of (q : Party) (d : Device) (r : Nat → Option ByteArray) {W : Type} (O : Order W) :
+    ∀ (id : String) (parties : List Party) (g : q.Reads W) (M : Log) (h : Held) (w : Option Waits) (n : Nat),
+    O.walk q { d with randomness := fun _ => none } id parties g M h w = .flip n → (r n).isSome →
+    real (O.walk q { d with randomness := r } id parties g M h w) = true := by
+  induction O with
+  | round m next ih =>
+    intro id parties g M h w n hw hr
+    rw [walk_round_of] at hw
+    rw [walk_round_of]
+    split
+    · rename_i hh
+      simp only [hh, ite_true] at hw
+      exact ih none id parties g M _ w n hw hr
+    · rename_i hh
+      simp only [hh] at hw
+      rcases w with _ | ⟨wake, senders⟩
+      · simp only at hw ⊢
+        cases hst : m.step q { d with randomness := fun _ => none } id parties g M h with
+        | on r' L' h' =>
+          have hs : ∀ n, m.step q { d with randomness := fun _ => none } id parties g M h ≠ .move (.flip n) := by
+            intro n hn; rw [hn] at hst; cases hst
+          rw [step_rand_of q m d r id parties g M h hs, hst]
+          rw [hst] at hw
+          exact ih r' id parties g L' h' none n hw hr
+        | move mv =>
+          rw [hst] at hw
+          simp only at hw
+          subst hw
+          unfold Message.step at hst ⊢
+          cases hM : M.message h.size with
+          | some e =>
+            simp only [hM] at hst
+            repeat' (split at hst)
+            all_goals cases hst
+          | none =>
+            simp only [hM] at hst ⊢
+            by_cases hp : m.sender = q
+            · simp only [hp, dite_true] at hst ⊢
+              split at hst
+              · cases hst
+              · rename_i hst'
+                simp only [hst', Bool.false_eq_true, ite_false]
+                by_cases h0 : (m.randomness == 0) = true
+                · simp only [h0, ite_true] at hst
+                  repeat' (split at hst)
+                  all_goals (cases hst)
+                · simp only [h0, Bool.false_eq_true, ite_false] at hst ⊢
+                  injection hst with h1
+                  injection h1 with h2
+                  obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hr
+                  rw [h2, hb]
+                  simp only
+                  split
+                  · split <;> rfl
+                  · rfl
+            · simp only [hp, dite_false] at hst
+              revert hst
+              split <;> (try split) <;> simp
+      · cases hw
+  | run rid input rparties inner next ihInner ihNext =>
+    intro id parties g M h w n hw hr
+    rw [walk_run_of] at hw
+    rw [walk_run_of]
+    by_cases hc : rparties.contains q = true
+    · simp only [hc, ite_true] at hw ⊢
+      generalize hx : inner.walk q { d with randomness := fun _ => none } rid rparties (Party.Reads.map (input · h) q g)
+        (M.inside h.size) #[] none = x at hw
+      rcases x with _ | _ | _ | n' | _ | _
+      all_goals first
+        | (simp [Move.under] at hw; done)
+        | skip
+      · simp only [Move.under] at hw
+        cases hw
+        have := ihInner rid rparties _ _ #[] none n hx hr
+        generalize inner.walk q { d with randomness := r } rid rparties (Party.Reads.map (input · h) q g)
+          (M.inside h.size) #[] none = y at this
+        rcases y with _ | _ | _ | _ | _ | _ <;> simp_all [real, Move.under]
+      · rw [walk_rand_of q d r inner rid rparties _ _ #[] none (by simp [hx])]
+        rw [hx]
+        exact ihNext id parties g _ _ _ n hw hr
+      · rw [walk_rand_of q d r inner rid rparties _ _ #[] none (by simp [hx])]
+        rw [hx]
+        exact ihNext id parties g _ _ _ n hw hr
+    · simp only [hc, Bool.false_eq_true, ite_false] at hw ⊢
+      exact ihNext id parties g _ _ _ n hw hr
+  | last check =>
+    intro id parties g M h w n hw hr
+    rw [walk_last_of] at hw
+    rcases w with _ | ⟨wake, senders⟩
+    · revert hw; unfold lastMove; dsimp only
+      split
+      · split <;> simp
+      · split <;> simp
+    · cases hw
+
 /-- A real last move is an abort or the verifier's bit. -/
 theorem lastMove_real (q : Party) (d : Device) (id : String) (check : View Unit → Flock.V Unit) (M : Log) (h : Held)
     (hr : real (lastMove q d id check M h) = true) :
     (∃ path place reason, lastMove q d id check M h = .abort path place reason) ∨
-      ∃ place result, lastMove q d id check M h = .output [] place result := by
+      q = .verifier ∧ ∃ result, lastMove q d id check M h = .output [] h.size result := by
   revert hr
   unfold lastMove
   dsimp only
   split
   · split <;> simp [real]
-  · split <;> simp [real]
+  · rename_i hv
+    simp only [bne_iff_ne, ne_eq, Decidable.not_not] at hv
+    split <;> simp [real, hv]
 
 /-- **A list party's move**: for any party but the prover, the first entry's move its walk does not go on past, and
 else, where an entry waits, a wait, and else an abort, the verifier's bit or no move. -/
@@ -152,7 +330,8 @@ theorem runs_walk (d : Device) (check : View Unit → Flock.V Unit) (q : Party) 
       (ahead ms = none → (w.isSome ∨ ms.any (fun (_, m) => m matches .wait _ _)) →
         ∃ wake senders, r = .wait wake senders) ∧
       (ahead ms = none → real r = true →
-        (∃ path place reason, r = .abort path place reason) ∨ ∃ place result, r = .output [] place result)
+        (∃ path place reason, r = .abort path place reason) ∨
+          q = .verifier ∧ ∃ result, r = .output [] (h.size + specs.length) result)
   | [], _, _, _, _, sid, parties, g, M, h, w => by
     simp only [Specs.runs, entries, List.zipIdx_nil, List.map_nil, ahead, firstAt, List.find?_nil, Option.map_none,
       reduceCtorEq, false_implies, implies_true, List.any_nil, Bool.false_eq_true, or_false, true_and]
@@ -163,7 +342,7 @@ theorem runs_walk (d : Device) (check : View Unit → Flock.V Unit) (q : Party) 
       · exact ⟨wake, senders, rfl⟩
     · rw [walk_last_of] at hre ⊢
       rcases w with _ | ⟨wake, senders⟩
-      · exact lastMove_real q d sid check M h hre
+      · simpa using lastMove_real q d sid check M h hre
       · cases hre
   | S :: rest, (pp, pps), (x, xs), _, input, sid, parties, g, M, h, w => by
     intro r ms
@@ -191,7 +370,8 @@ theorem runs_walk (d : Device) (check : View Unit → Flock.V Unit) (q : Party) 
       refine ⟨fun m hm => hr.trans (ih.1 m hm), fun hn _ => ?_, fun hn hre => ?_⟩
       · obtain ⟨wake', senders', h'⟩ := ih.2.1 hn (.inl rfl)
         exact ⟨wake', senders', hr.trans h'⟩
-      · rw [hr] at hre ⊢; exact ih.2.2 hn hre
+      · rw [hr] at hre ⊢
+        simpa [Nat.add_assoc, Nat.add_comm 1] using ih.2.2 hn hre
     · have ih := runs_walk d check q hq rest pps xs (fun w => (input w).2) sid parties g (M.outside h.size)
         (h.push bit) w
       simp only [Array.size_push] at ih
@@ -200,7 +380,8 @@ theorem runs_walk (d : Device) (check : View Unit → Flock.V Unit) (q : Party) 
       refine ⟨fun m hm => hr.trans (ih.1 m hm), fun hn hw => ?_, fun hn hre => ?_⟩
       · obtain ⟨wake', senders', h'⟩ := ih.2.1 hn (by simpa [List.any_cons] using hw)
         exact ⟨wake', senders', hr.trans h'⟩
-      · rw [hr] at hre ⊢; exact ih.2.2 hn hre
+      · rw [hr] at hre ⊢
+        simpa [Nat.add_assoc, Nat.add_comm 1] using ih.2.2 hn hre
     all_goals
       rw [ahead_cons]
       simp only [passes, Bool.false_eq_true, ite_false, Option.some.injEq, reduceCtorEq, false_implies, and_true]
@@ -231,7 +412,8 @@ theorem moveAt_list (q : Party) (hq : q ≠ .prover) (σ : State) (turn : Turn) 
     (∀ m, ahead ms = some m → mv = m) ∧
       (ahead ms = none → ms.any (fun (_, m) => m matches .wait _ _) → ∃ wake senders, mv = .wait wake senders) ∧
       (ahead ms = none → real mv = true →
-        (∃ path place reason, mv = .abort path place reason) ∨ ∃ place result, mv = .output [] place result) := by
+        (∃ path place reason, mv = .abort path place reason) ∨
+          q = .verifier ∧ ∃ result, mv = .output [] specs.length result) := by
   intro ms mv
   obtain ⟨g, hg, hmv⟩ : ∃ g : q.Reads (Spec.list specs).Input, (∀ n, q = .attester n → HEq g (turn.observed n)) ∧
       mv = build (Spec.list specs) pp q x g (holdsAt device σ q) (deviceAt device σ q r) := by
@@ -247,7 +429,10 @@ theorem moveAt_list (q : Party) (hq : q ≠ .prover) (σ : State) (turn : Turn) 
       refine List.map_congr_left fun ⟨E, j⟩ _ => ?_
       rw [innerAt_eq E turn.observed j _ _ q hq g hg]
     rw [← hms, hmv]
-    exact ⟨H.1, fun hn hw => H.2.1 hn (.inr hw), H.2.2⟩
+    refine ⟨H.1, fun hn hw => H.2.1 hn (.inr hw), fun hn hre => ?_⟩
+    have := H.2.2 hn hre
+    rw [Array.size_empty, Nat.zero_add] at this
+    exact this
 
 end Sim
 
