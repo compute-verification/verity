@@ -11,6 +11,7 @@ from typing import Any
 
 import verity_difftest as D
 
+from verity.protocol import ProtocolDef
 from verity.runtime import loop
 
 INTERFACE = Path(__file__).resolve().parents[3] / "verity" / "protocols" / "interface"
@@ -78,6 +79,12 @@ def config(id: str, **params: Any) -> dict:
 
 def capabilities(party: str, id: str = THREE) -> dict[str, Any]:
     return RUNS[id][2].get(party, {})
+
+
+def protocol(config: dict) -> ProtocolDef:
+    """The configuration's spec as a run takes it, for a party started alone (`verity.runtime.process`'s
+    ``protocol``)."""
+    return loop.protocol(spec(config["protocol"]))
 
 
 PROTOCOL = loop.protocol(spec(THREE))
