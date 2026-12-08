@@ -10,6 +10,7 @@
   "Proofs.Properties.Spec.ListInv",
   "Proofs.Properties.Spec.ListPerm",
   "Proofs.Properties.Spec.ListWith",
+  "Proofs.Properties.Spec.ListWithStep",
   "Proofs.Core",
   "Proofs.Core.Rec",
   "Proofs.Core.CanonicalJson",
