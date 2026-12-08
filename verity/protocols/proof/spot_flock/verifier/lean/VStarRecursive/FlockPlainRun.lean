@@ -236,4 +236,12 @@ private def errorOf {α} (v : V α) : String := match v with
 #guard (errorOf (read #[some ⟨⟨#[6]⟩, 0⟩] 0 "a Commit" FlockRun.commitOf)).startsWith MESSAGE
 #guard (errorOf (shapeOk TOY default default)).startsWith SHAPE
 
+private def TOY_INPUTS : Witness.Inputs :=
+  { tags := Tags.circuitPlainLeaves, circuitFile := .empty, publicFile := .empty, count := 1, tables := [],
+    partition := none, program := none }
+
+-- a drawn sample is held to a sampling design at setup, as `verify` holds it
+#guard (errorOf (FlockRun.setupChecks false TOY_INPUTS Tags.circuitPlainLeaves #[] (some (Json.str "x")))).startsWith
+  "refused: a draw that does not parse"
+
 end VStar.FlockPlainRun

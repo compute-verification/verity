@@ -2,6 +2,8 @@ module
 
 public import Flock.KsScope
 public import Flock.RecordText
+meta import Flock.KsScope
+meta import Flock.RecordText
 
 /-!
 What `verify` refuses of one session besides `verify` itself that a run of Flock as a spec refuses too: the statement's
@@ -53,6 +55,33 @@ def after (scope : V Unit) (zk plainTables : Bool) (tags stmtTags : Tags) (ms : 
   match coins with
   | some c => ProvedScope.servedForm stmtTags c
   | none => if let some why := ProvedScope.versionWhy stmtTags then throw why
+
+/-! Each refusal by its name, at the arguments a run of Flock as a spec gives: no recursion, no `--plain-tables`, and the
+coins none where its verifier flipped them. -/
+
+private def errorOf (v : V Unit) : String := match v with
+  | .ok _ => ""
+  | .error e => e
+
+private def DRAW : Json := Json.mkObj [("k", (1 : Nat)), ("law", "subset"), ("population", (1 : Nat)), ("units", Json.arr #[(0 : Nat)])]
+
+private def at_ (scope : V Unit := pure ()) (stmtTags : Tags := Tags.circuit) (ms : Array Nat := #[]) (draw : Option Json := some DRAW)
+    (program : Option ByteArray := some .empty) (parsed : V Circuit := .ok default) (record : String := "{}")
+    (coins : Option Coins := none) : V Unit :=
+  after scope false false Tags.circuit stmtTags ms draw (pure ()) program parsed parsed none record (pure ()) false .empty 1
+    coins
+
+#guard errorOf (at_) == ""
+#guard errorOf (at_ (scope := .error "form")) == "form"
+#guard (errorOf (at_ (ms := #[3]))).startsWith "refused: m = 3, below"
+#guard (errorOf (at_ (draw := none))).startsWith "refused: a session without a draw"
+#guard errorOf (at_ (program := none)) == ProvedScope.NO_PROGRAM
+#guard (errorOf (at_ (parsed := .error "x"))).startsWith "refused: a circuit that does not parse"
+#guard errorOf (at_ (record := "{ }")) == RecordText.refusal
+#guard (errorOf (at_ (stmtTags := { Tags.circuit with name := "verity/flock-circuit/v0" }))).endsWith
+  s!"verify takes only {", ".intercalate ProvedScope.served.dropLast} and {ProvedScope.served.getLastD ""}"
+#guard errorOf (at_ (coins := some .fresh)) == ProvedScope.FRESH_COINS
+#guard errorOf (at_ (coins := some .seed)) == ProvedScope.SEED_COINS
 
 end Refusals
 
