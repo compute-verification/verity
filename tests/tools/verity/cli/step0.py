@@ -266,7 +266,7 @@ def live(cfg: Mapping[str, Any], state: Path, here: Sequence[str],
                                  "configuration gives them no address")
     m = machine(cfg, state)
     return runtime.run(deployment(view, local, {} if local else at), list(here), "live",
-                       state / "runs" / ("local" if local else "+".join(here)), protocols=SP.PROTOCOLS,
+                       state / "runs" / ("local" if local else "+".join(here)), protocols={SP.ID: SP.PROTOCOL},
                        keys={p: PartyKey() for p in here}, verify=verify,
                        capabilities={p: m.capabilities(p) for p in here})
 

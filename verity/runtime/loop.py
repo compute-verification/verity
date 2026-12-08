@@ -1,7 +1,9 @@
 """A party of a spec as the runtime runs it. The loop is Lean's (`Core.Order.walk`, in
 `verity/protocols/interface/CoreProtocol/Build.lean`): `LoopParty` starts the executable that hosts the spec
 (`Core.Hosted.main`) once for its part in a run, tells it each message the party sends or receives, asks it for the
-party's next move and does what the move says. A request is one line, which holds hex only of what is short: bytes over
+party's next move and does what the move says. The executable walks from where the walk stands (`Core.Cursor`, which
+moves as the walk of every message held, `Core.Opened.walk`); under `check` (`Hosted.check`, or `CHECK_ALL`) it
+also walks every message held at each move, and refuses a move the two differ on. A request is one line, which holds hex only of what is short: bytes over
 `INLINE` go in a file the line names. It carries the messages, reads the party's clock, flips its coins,
 stores what the party keeps and calls its device's functions, by spec id and name. It computes no message and decides
 nothing. A message the party sends carries its clock's reading from after the message is computed and leaves at that
@@ -49,6 +51,8 @@ KEPT = "kept.json"
 MAX_COINS = 1 << 16
 #: the most bytes a request's line holds as hex
 INLINE = 1 << 16
+#: True checks every spec's moves as `Hosted.check` does (`tests/verity/runtime/loop_check.py` sets it)
+CHECK_ALL = False
 
 
 class NoAnswer(RuntimeError):
@@ -64,7 +68,8 @@ class Hosted:
     """A spec that the executable `command` hosts: its id and its parties. `max_body` bounds a message, and
     `latency_ms` is each channel's latency in a simulated run. `subparties` are, under a party's name, its
     subparties after the first, by name: the runs each is the party in, a run a place in each order from the
-    outermost, or None for every place."""
+    outermost, or None for every place. `check` has the executable walk every message held at each move as well,
+    and refuse a move that differs from the one from where the walk stands."""
 
     command: tuple[str, ...]
     id: str
@@ -72,6 +77,7 @@ class Hosted:
     max_body: int = MAX_BODY
     latency_ms: int | None = 1
     subparties: Mapping[str, Mapping[str, Sequence[Sequence[int | None]]]] = field(default_factory=dict)
+    check: bool = False
 
     def roles(self) -> dict[str, tuple[str, int]]:
         """Each role's party and which of the party's subparties it is: the first has the party's name."""
@@ -123,12 +129,15 @@ class _Opened:
         (path := Path(self.files.name) / "bytes").write_bytes(data)
         return {"file": str(path)}
 
-    def hold(self, entry: Mapping[str, Any], data: bytes) -> list[int]:
+    def hold(self, entry: Mapping[str, Any], data: bytes, next: Mapping[str, Any] | None = None,
+             ) -> tuple[list[int], Any]:
         """Add the message `entry`, whose bytes are `data`, to what the subparty holds. The answer is the party's
-        other subparties that hold it too."""
+        other subparties that hold it too, and where `next` is what a `next` request carries, the move it would
+        answer after the message is held."""
         carried = self._carried("bytes", data)
-        return self.ask("hold", **({"entry": {**entry, **carried}} if "bytes" in carried
-                                   else {"entry": entry, **carried}))["share"]
+        said = self.ask("hold", **({"entry": {**entry, **carried}} if "bytes" in carried
+                                   else {"entry": entry, **carried}), **({} if next is None else {"next": next}))
+        return said["share"], said.get("next")
 
     def close(self) -> None:
         self.child.close()
@@ -216,7 +225,8 @@ class LoopParty:
         self.kept = _Kept(identity.state, machine.get("kept"))
         self.opened = _Opened(self.spec, self.given, params=self.params, statement=self.statement, party=self.party,
                                 kept=self.kept.held, subparty=self.subparty,
-                                subparties={p: list(named.values()) for p, named in self.spec.subparties.items()})
+                                subparties={p: list(named.values()) for p, named in self.spec.subparties.items()},
+                                **({"check": True} if self.spec.check or CHECK_ALL else {}))
         self.now = 0
         self.coins: bytes | None = None
         self.flipping = False
@@ -226,6 +236,8 @@ class LoopParty:
         self.left: set[str] = set()
         #: a computed message that waits for the clock's reading: its move, its bytes, and which reading it waits for
         self.sending: tuple[Mapping[str, Any], bytes, int] | None = None
+        #: the next move, where the request that held the last message asked for it
+        self.ahead: Mapping[str, Any] | None = None
         return [self._read()]
 
     def _read(self) -> Action:
@@ -257,6 +269,10 @@ class LoopParty:
             return
         if m.type in ("ClockReading", "ClockTimer"):
             self.now = max(self.now, m.fields["ns"])
+            # a wait's move changes only at its wake or on a message, so the timer of a wake a later wait replaced
+            # wakes no move
+            if m.type == "ClockTimer" and self.alarm is not None and m.fields.get("at", self.alarm + 1) != self.alarm + 1:
+                return
             if m.type == "ClockReading":
                 self.answered += 1
                 if self.sending is not None and self.answered >= self.sending[2]:
@@ -269,25 +285,36 @@ class LoopParty:
             return
         run = [int(n) for n in m.fields["run"].split(".")] if m.fields["run"] else []
         if m.type == "Share":
-            self.opened.hold({"run": run, **{k: m.fields[k] for k in ("place", "sender", "receivers", "time")}}, m.body)
+            _, self.ahead = self.opened.hold(
+                {"run": run, **{k: m.fields[k] for k in ("place", "sender", "receivers", "time")}}, m.body,
+                self._asking() if self.sending is None else None)
             yield from self._moves()
             return
+        if r.at is not None:
+            self.now = max(self.now, r.at)
         yield from self._hold({"run": run, "place": m.fields["place"], "sender": self.of[r.channel],
-                               "receivers": [self.party], "time": self.now if r.at is None else r.at}, m.body)
+                               "receivers": [self.party], "time": self.now if r.at is None else r.at}, m.body,
+                              ahead=r.at is not None)
         if r.at is None:
             yield self._read()
             return
-        self.now = max(self.now, r.at)
         yield from self._moves()
 
-    def _hold(self, entry: Mapping[str, Any], data: bytes) -> list[Action]:
-        """Hold a message the subparty sent or received, and tell the party's others that hold it of it."""
-        head = {**entry, "run": ".".join(map(str, entry["run"]))}
-        return [Send(self.roles[self.party, k], Message("Share", head, data)) for k in self.opened.hold(entry, data)]
+    def _asking(self) -> dict[str, Any]:
+        """What a `next` request carries: the clock's reading and the fresh bytes."""
+        return {"now": self.now, "randomness": None if self.coins is None else self.coins.hex()}
 
-    def _made(self, move: Mapping[str, Any], receivers: list[str], data: bytes) -> list[Action]:
+    def _hold(self, entry: Mapping[str, Any], data: bytes, ahead: bool = False) -> list[Action]:
+        """Hold a message the subparty sent or received, and tell the party's others that hold it of it. Under
+        `ahead`, the same request asks for the next move, which `_moves` takes first: only where nothing the move
+        reads changes before it."""
+        head = {**entry, "run": ".".join(map(str, entry["run"]))}
+        share, self.ahead = self.opened.hold(entry, data, self._asking() if ahead and self.sending is None else None)
+        return [Send(self.roles[self.party, k], Message("Share", head, data)) for k in share]
+
+    def _made(self, move: Mapping[str, Any], receivers: list[str], data: bytes, ahead: bool = False) -> list[Action]:
         return self._hold({"run": move["run"], "place": move["place"], "sender": self.party, "receivers": receivers,
-                           "time": self.now}, data)
+                           "time": self.now}, data, ahead)
 
     def _gone(self, party: str) -> bool:
         """Every other role of `party` has left the run."""
@@ -303,7 +330,7 @@ class LoopParty:
         head = {"run": ".".join(map(str, move["run"])), "place": move["place"]}
         for to in move["receivers"]:
             yield Send(self.roles[to, move["to"][to]], Message("Round", head, data))
-        yield from self._made(move, move["receivers"], data)
+        yield from self._made(move, move["receivers"], data, ahead=not move["kept"])
         if move["kept"]:
             self.kept.put(move["spec"], data)
             self.opened.ask("keep", id=move["spec"], bytes=data.hex())
@@ -312,8 +339,7 @@ class LoopParty:
         """The party's moves until it waits on another party, on its device or on nothing more."""
         out: list[Action] = []
         while self.sending is None:
-            move = self.opened.ask("next", now=self.now,
-                                    randomness=None if self.coins is None else self.coins.hex())
+            move, self.ahead = self.ahead or self.opened.ask("next", **self._asking()), None
             kind = move["move"]
             if kind == "send":
                 data = bytes.fromhex(move["bytes"])
@@ -324,7 +350,7 @@ class LoopParty:
                 out.append(self._read())
                 self.sending = (move, data, self.asked)
             elif kind == "output":
-                out.extend(self._made(move, [], b"\x01" if move["bit"] else b"\x00"))
+                out.extend(self._made(move, [], b"\x01" if move["bit"] else b"\x00", ahead=True))
                 verdict = {"run": move["run"], "bit": move["bit"], "reason": move["reason"]}
                 out.append(LogEntry(verdict, "output"))
                 if not move["run"]:
