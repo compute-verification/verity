@@ -1,8 +1,25 @@
 # Remote's list on the loop (verity/remote/v1): SPOT, PoUW's Pearl+ run verdict and the inference-only policy, one
 # spec whose parties are the verifier, off the site, and the prover. `verity run THIS --here --bindings FILE`, the
-# bindings giving each party's device and the run's parameters (`benchmarks/lists/run.py remote --apart` writes them).
+# bindings giving each party's device and the rest of the run's parameters (`benchmarks/lists/run.py remote --apart`
+# writes them).
 format = "verity/config/v1"
 protocol = "verity/remote/v1"
+
+# The auditor's parameters of each entry, fixed before any serving; the bindings give the rest of each entry's.
+[params."verity/inference-only/v0"]
+alpha = [286, 1]
+gamma = 22
+
+[params."verity/pouw/pearl-plus/v1"]
+epoch = 0
+samples = 3
+
+[params."verity/sampled-proofs/v1"]
+anchors = []
+delta = "1/2"
+law = {k = 1, law = "stratified"}
+levels = 1
+scheme = "frame-v3-sha512/hm96-sha512"
 
 [[party]]
 name = "verifier"
