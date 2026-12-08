@@ -16,6 +16,7 @@ import importlib.util
 import io
 import json
 import socket
+import subprocess
 import sys
 import tempfile
 import time
@@ -26,7 +27,6 @@ from verity import build as K
 from verity.commitments import docket_digest as DD
 from verity.protocol import ProtocolDef
 from verity.runtime import loop
-from verity.runtime.process import spawn
 from verity.runtime.runner import RunResult, run
 
 HERE = Path(__file__).resolve().parent
@@ -233,16 +233,20 @@ def run_apart(id: str, args: tuple[list, dict], device: RS.Device, out: Path, se
         "list": id, "given": given["prover"]["given"].hex(),
         "device": {"tmp": str(device.tmp), "paths": [str(p) for p in device.paths], "coins": device.coins,
                    "w": device.w, "record": device.record}}))
-    children = {p: spawn({"config": config, "parties_here": [p], "mode": "live", "state_dir": str(out / "parties" / p),
-                          "seed": SEEDS[id].hex() if seeded else None, "protocol": "run:protocol",
-                          "keys": "deploy_example:PartyKey", "verify": "deploy_example:verify",
-                          "capabilities": "run:capabilities", "device": str(dev), "path": [str(HERE), str(KEYS)]})
-                for p in PARTIES[id]}
+    (parties := out / "parties").mkdir(exist_ok=True)
+    children = {}
+    for p in PARTIES[id]:
+        (spec := parties / f"{p}.json").write_text(json.dumps({
+            "config": config, "parties_here": [p], "mode": "live", "state_dir": str(parties / p),
+            "seed": SEEDS[id].hex() if seeded else None, "protocol": "run:protocol", "keys": "deploy_example:PartyKey",
+            "verify": "deploy_example:verify", "capabilities": "run:capabilities", "device": str(dev),
+            "path": [str(HERE), str(KEYS)]}))
+        with open(parties / f"{p}.out", "wb") as said:
+            children[p] = subprocess.Popen([sys.executable, "-m", "verity.runtime.process", str(spec)], stdout=said)
     summaries = {}
     for p, child in children.items():
-        said, _ = child.communicate()
-        lines = said.decode().strip().splitlines()
-        _need(child.returncode == 0 and lines, f"{p}'s process exited {child.returncode}")
+        lines = (parties / f"{p}.out").read_bytes().decode().strip().splitlines() if child.wait() == 0 else []
+        _need(bool(lines), f"{p}'s process exited {child.returncode}; its output is {parties / f'{p}.out'}")
         summaries[p] = json.loads(lines[-1])
     return summaries
 
