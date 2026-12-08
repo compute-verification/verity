@@ -447,7 +447,8 @@ def _blanked(src: str) -> tuple[str, dict[int, bool]]:
             while j < len(src) and src[j] != '"':
                 j += 2 if src[j] == "\\" else 1
             j = min(j + 1, len(src))
-        out.append(re.sub(r"[^\n]", " ", src[m.start():j]))
+        span = src[m.start():j]
+        out.append(re.sub(r"[^\n]", " ", span) if "\n" in span else " " * len(span))
         i = j
     out.append(src[i:])
     return "".join(out), ends
@@ -460,6 +461,9 @@ _SCOPED = re.compile(r"^[ \t]*(?:(?P<namespace>namespace)[ \t]+(?P<ns>\S+)"
                      r"|(?:@\[[^\]\n]*\][ \t]*)*(?P<mods>(?:(?:private|protected|noncomputable|partial|unsafe|nonrec|public"
                      r"|meta)[ \t]+)*)(?P<kind>theorem|lemma|def|abbrev|structure|class[ \t]+inductive|inductive|class"
                      r"|instance|opaque)[ \t]+(?P<name>[^\s(:{\[]+))", re.MULTILINE)
+#: a line break before a line `_SCOPED` may match: its first character after blanks starts one of its words or `@[`. A
+#: search led by the literal line break runs several times faster than `_SCOPED`'s `^` tried at every character
+_LINE = re.compile(r"\n[ \t]*[@acdeilmnopstu]")
 
 
 class Declaration(NamedTuple):
@@ -482,7 +486,7 @@ def declarations(src: str) -> list[Declaration]:
     code, ends = _blanked(src)
     scopes: list[tuple[str, int, bool]] = []
     out, at, line = [], 0, 1
-    for m in _SCOPED.finditer(code):
+    for m in (m for s in _LINE.finditer("\n" + code) if (m := _SCOPED.match(code, s.start()))):
         public = bool(scopes) and scopes[-1][2]
         if m["namespace"]:
             scopes.append((m["ns"], len(m["ns"].split(".")), public))
@@ -537,23 +541,25 @@ def _text(f: Path) -> str:
     return f.read_text()
 
 
-#: `declarations` once per text: the packages' roots reach many of the same modules
+#: `declarations` and the import header once per text: the packages' roots reach many of the same modules
 _declared = functools.cache(declarations)
+_headers = functools.cache(lambda: _load("lean_headers", ROOT / "tools" / "verity" / "lean" / "headers.py"))
+
+
+@functools.cache
+def _header(src: str):
+    return _headers().header(src)
 
 
 def shared_names(roots: list[str], source) -> list[str]:
-    """`NAME: A and B` for each name two modules declare that an import of ``roots`` loads together: the modules reached
-    from them along public imports (every import, in a file off the module system), ``source`` giving a module's text, or
-    None for one outside the tree. Lean refuses that import for any shared name but a theorem's stated twice with one type
-    (`finalizeImport`, `subsumesInfo` in the toolchain's `Lean/Environment.lean`), and a theorem's type, like an anonymous
-    instance's name, is known only once elaborated, so neither counts. A declaration a module doesn't export (`private`,
-    or in a `module` file neither `public` nor in a `public section`) can't clash."""
-    headers = _load("lean_headers", ROOT / "tools" / "verity" / "lean" / "headers.py")
+    """`NAME: A and B` for each name two modules export that are reached from ``roots`` along public imports, ``source``
+    giving a module's text (None outside the tree). Theorems, which Lean merges when their types agree, and anonymous
+    instances, named only once elaborated, are left out."""
     owner: dict[str, str] = {}
     seen, todo, out = set(), list(roots), set()
     while todo:
         m = todo.pop()
-        if m in seen or (src := source(m)) is None or (h := headers.header(src)) is None:
+        if m in seen or (src := source(m)) is None or (h := _header(src)) is None:
             continue
         seen.add(m)
         todo += [i.module for i in h.imports if i.public or not h.module]
@@ -564,7 +570,6 @@ def shared_names(roots: list[str], source) -> list[str]:
     return sorted(out)
 
 
-@pytest.mark.slow
 def test_no_two_modules_a_package_root_loads_declare_one_name():
     """An import of a package's roots, as its audit's facts step makes, loads every module they reach along public
     imports at once, so a name two of them declare fails it (`shared_names`), though each module builds alone."""
