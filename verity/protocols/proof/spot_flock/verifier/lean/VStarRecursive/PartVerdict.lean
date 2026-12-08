@@ -152,22 +152,22 @@ def innerOk (o : Own) (circuitB pubB sampleB : ByteArray) : V Unit := do
   let some tags := Flock.Tags.find? INNER_STATEMENT | throw s!"the statement {INNER_STATEMENT} is not known"
   let coins := Flock.Coins.seed
   let some t := String.fromUTF8? sampleB | throw "draw: not UTF-8"
-  let draw := some (Flock.norm (← (Flock.JsonParse.parse t).mapError fun e => s!"draw: not JSON: {e}"))
+  let sampled := some (Flock.norm (← (Flock.JsonParse.parse t).mapError fun e => s!"draw: not JSON: {e}"))
   let partition := some o.partition
   let program := some o.program
   let (_, n) ← Flock.HmRow.stratifiedSamplingDesign o.partition o.program 1
   if !tags.hm96Rows then
     throw s!"{tags.name}: refused: a statement without hm96-sha512 rows has no draw, and every claim is about a drawn session"
   Flock.RecSetup.checkInner none none (pure (none, none))
-  let (_, sts) ← Flock.Stmt.setupTables tags circuitB pubB coins 1 [] draw partition program none (some n) none none
+  let (_, sts) ← Flock.Stmt.setupTables tags circuitB pubB coins 1 [] sampled partition program none (some n) none none
   for st in sts do
     Flock.checkRegistered st none
     OneStageZk.checkIdentifier st
-  Flock.Registered.checkFull none draw
+  Flock.Registered.checkFull none sampled
   Flock.RecSetup.checks none none tags [] sts circuitB partition program none none none none
   sts.forM (Flock.RecCoins.check · none (Flock.RecCoins.Source.atC3 none none none) (Flock.RecSetup.c3 none none))
   sts.forM (Flock.RecVStar.checkPubRows · none none none)
-  Flock.ProvedScope.sampleDesign false tags false draw
+  Flock.ProvedScope.sampleDesign false tags false sampled
   Flock.ProvedScope.check tags false circuitB pubB [] 1 false false
 
 /-- How each part's setup is told to set the inner statement up (`--rec-inner-statement`, `--rec-inner-draw`), which
@@ -247,14 +247,14 @@ def partVerdict (h : InnerHeld) (j : Nat) (p : PartOwn) (s : PartProof) (bs : Co
   let recCommits := some h.commits
   let parsed := Flock.ProvedScope.circuitOf tags circuitB tables
   let scope := Flock.ProvedScope.checkOf parsed tags true pubB count false registered.isSome
-  let setupOf := fun (draw : Option Json) =>
+  let setupOf := fun (sampled : Option Json) =>
     match (do
         Flock.Registered.checkProgram program registered.isSome
         Flock.RecSetup.checkInner inner recCoins h.bound
         Flock.RecLinkPart.checkShape inner none
         Flock.RecBudget.regs inner registered
         Flock.RecBudget.statements inner
-        let r ← OneStageZk.buildSessionOf parsed tags circuitB pubB coins tables count draw partition program registered
+        let r ← OneStageZk.buildSessionOf parsed tags circuitB pubB coins tables count sampled partition program registered
         if complete then r.2.forM fun (st : Flock.Stmt) => Flock.Registered.checkComplete st.c (registered.getD #[])
         r.2.forM fun (st : Flock.Stmt) => Flock.Registered.checkCover st.c program partition registered regParams
         r.2.forM fun (st : Flock.Stmt) => Flock.KnownRead.check st.c known
@@ -270,15 +270,15 @@ def partVerdict (h : InnerHeld) (j : Nat) (p : PartOwn) (s : PartProof) (bs : Co
         r.2.forM (Flock.RecVStar.checkTopRows · registered (some h.link))
         r.2.forM (Flock.RecCoins.checkLink · registered (Flock.RecCoins.Source.atC3 recCoins inner recCommits) (some h.link))
         r.2.forM (Flock.RecLinkPart.check · registered recCoins none)
-        Flock.RecVStar.checkLabels draw count r.2
+        Flock.RecVStar.checkLabels sampled count r.2
         pure r) with
-    | .ok (spec, sts) => (if draw.isSome then Flock.ProvedScope.sampleDesign true tags false draw else .ok ()).map fun () =>
+    | .ok (spec, sts) => (if sampled.isSome then Flock.ProvedScope.sampleDesign true tags false sampled else .ok ()).map fun () =>
         (spec, sts.map Flock.Setup.ofCircuit)
     | .error e => Except.error s!"setup: {e}"
   let some record := String.fromUTF8? (← bs.get s.record s!"part {j}'s record")
     | throw s!"part {j}'s record is not UTF-8"
-  let draw := if tags.hm96Rows then Flock.Witness.recordDraw record else none
-  let st := setupOf draw
+  let sampled := if tags.hm96Rows then Flock.Witness.recordDraw record else none
+  let st := setupOf sampled
   let files : V (Array ByteArray) := do
     let (spec, _) ← st
     spec.repStreams.mapM fun (_, _, w) => do
@@ -291,8 +291,8 @@ def partVerdict (h : InnerHeld) (j : Nat) (p : PartOwn) (s : PartProof) (bs : Co
     Flock.Zk.verify spec tabs record proofs
     scope
     Flock.ProvedScope.sizesOk true (tabs.map (·.m))
-    if draw.isNone then Flock.ProvedScope.sampleDesign true tags false draw
-    Flock.RecSetup.fullSample inner true draw record
+    if sampled.isNone then Flock.ProvedScope.sampleDesign true tags false sampled
+    Flock.RecSetup.fullSample inner true sampled record
     Flock.RecSetup.innerSampled recCoins
     Flock.ProvedScope.programHeld program
     Flock.RecordText.check record
