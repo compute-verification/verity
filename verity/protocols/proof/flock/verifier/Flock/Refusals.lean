@@ -33,12 +33,13 @@ namespace Refusals
 
 open Lean (Json)
 
-/-- **The refusals after the checks**, in `verify`'s order, so that a reason is a refusal's only when every check passed.
-`scope` is the statement's form check (`ProvedScope.checkOf`, or `checkPOf` under `--plain-tables`) and `files` the `--zk`
-files' (`PortRoots.checkOf`), each made once for all sessions. `tags` are the tags the session is set up under,
-`stmtTags` the statement's, and `sample` the record's. `recursive` is the recursion's refusals, after the sample's. `ks`:
-`KsScope.checkOf` applies (`--zk` without `--rec-inner`). `coins` is none where the run's own verifier flipped the
-coins, which no record file carries, so only the version part of `ProvedScope.servedForm` reads the session. -/
+/-- **The refusals after the checks**, in `verify`'s order, so that a reason is a refusal's only when every check
+passed. `scope` is the statement's form check (`ProvedScope.checkOf`, or `checkPOf` under `--plain-tables`) and `files`
+the `--zk` files' (`PortRoots.checkOf`), each made once for all sessions. `tags` are the tags the session is set up
+under, `stmtTags` the statement's, and `sample` the record's. `recursive` is the recursion's refusals, after the
+sample's. `ks`: `KsScope.checkOf` applies (`--zk` without `--rec-inner`). `coins` is none where the run's own verifier
+flipped the coins, which no record file carries, so only the version part of `ProvedScope.servedForm` reads the
+session. -/
 def after (scope : V Unit) (zk plainTables : Bool) (tags stmtTags : Tags) (ms : Array Nat) (sample : Option Json)
     (recursive : V Unit) (program : Option ByteArray) (parsed ksParsed : V Circuit) (handed : Option (Option String))
     (record : String) (files : V Unit) (ks : Bool) (publicFile : ByteArray) (count : Nat) (coins : Option Coins) :
@@ -56,20 +57,18 @@ def after (scope : V Unit) (zk plainTables : Bool) (tags stmtTags : Tags) (ms : 
   | some c => ProvedScope.servedForm stmtTags c
   | none => if let some why := ProvedScope.versionWhy stmtTags then throw why
 
-/-! Each refusal by its name, at the arguments a run of Flock as a spec gives: no recursion, no `--plain-tables`, and the
-coins none where its verifier flipped them. -/
+/-! Each refusal by its name, at the arguments a run of Flock as a spec gives: no recursion, no `--plain-tables`, and
+the coins none where its verifier flipped them. -/
 
 private def errorOf (v : V Unit) : String := match v with
   | .ok _ => ""
   | .error e => e
 
-private def SAMPLE : Json := Json.mkObj [("k", (1 : Nat)), ("law", "subset"), ("population", (1 : Nat)), ("units", Json.arr #[(0 : Nat)])]
-
-private def at_ (scope : V Unit := pure ()) (stmtTags : Tags := Tags.circuit) (ms : Array Nat := #[]) (sample : Option Json := some SAMPLE)
-    (program : Option ByteArray := some .empty) (parsed : V Circuit := .ok default) (record : String := "{}")
-    (coins : Option Coins := none) : V Unit :=
-  after scope false false Tags.circuit stmtTags ms sample (pure ()) program parsed parsed none record (pure ()) false .empty 1
-    coins
+private def at_ (scope : V Unit := pure ()) (stmtTags : Tags := Tags.circuit) (ms : Array Nat := #[])
+    (sample : Option Json := some Json.null) (program : Option ByteArray := some .empty)
+    (parsed : V Circuit := .ok default) (record : String := "{}") (coins : Option Coins := none) : V Unit :=
+  after scope false false Tags.circuit stmtTags ms sample (pure ()) program parsed parsed none record (pure ()) false
+    .empty 1 coins
 
 #guard errorOf (at_) == ""
 #guard errorOf (at_ (scope := .error "form")) == "form"
