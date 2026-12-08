@@ -126,8 +126,9 @@ is before any party starts. A run starts every role of the parties placed here a
 (``python -m verity.runtime.process STATE/processes/<role>.json``, its summary in ``STATE/logs/<role>.out``, the rest
 in ``.log``), each handed a socket listening at its address that `verity run` binds (``listen_fd``), so that an
 address may be port 0 where every role runs here (else refused ``address``); it waits for each and prints its
-``PARTY`` line, and where the verifier runs here the ``VERDICT`` line from the verifier's outcome in its run's summary: ``product`` the list's id, ``components`` each entry's verdict by the
-entry's id (the spec's, as `product spec` answers a list's ``entries``) from the verifier's record, ``coins`` ``simulated`` where an auditor's party shares a host
+``PARTY`` line, and where the verifier runs here the ``VERDICT`` line from the verifier's outcome in its run's summary:
+``product`` the list's id, ``components`` each entry's verdict by the entry's id (the spec's, as `product spec`
+answers a list's ``entries``) from the verifier's record, ``coins`` ``simulated`` where an auditor's party shares a host
 with a developer's (each named in ``simulated``), else ``development``, and ``block`` and ``registration`` null. A
 list's run is one run (else refused ``periods``). The exit code is 0 where the verifier accepts and every role here
 completed, 1 where it rejects (an abort ends the run rejected, its reason the outcome's or ``left: PARTY``), 2

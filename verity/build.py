@@ -556,5 +556,5 @@ def render(cfg: Mapping[str, Any], header: Sequence[str] = ()) -> str:
 
 
 __all__ = ["AUDITOR", "CHANNEL", "COMPOSITES", "FORMAT", "LOCAL", "PARTY", "PIN", "REQUIRED", "SCHEMES", "TOP",
-           "TRANSPORT", "LIST_FORMAT", "LIST_REQUIRED", "LIST_TOP", "Component", "Workload", "canonical", "check", "check_list", "composite",
-           "declared", "digest", "format_of", "hashed", "list_params", "new", "new_list", "parse", "render"]
+           "TRANSPORT", "LIST_FORMAT", "LIST_REQUIRED", "LIST_TOP", "Component", "Workload", "canonical", "check",
+           "check_list", "composite", "declared", "digest", "format_of", "hashed", "list_params", "new", "new_list", "parse", "render"]
