@@ -7,10 +7,9 @@ public import Proofs.Properties.Spec.Walk
 # A list's soundness from an entry's: the loop's facts the simulation reads
 
 The list verifier's move is the first entry's move that its walk does not go on past (`walk_runs_last`), and entry
-`k`'s move in the list is the entry verifier's own where the two runs are related (`entry_move`): what it holds of
-entry `k` is what it holds of the entry's run (`holdsAt_entry`), and its walk reads its device's store only under the
-ids its order names (`walk_kept`). A move the walk goes on past is the same whatever randomness its device gives
-(`walk_randomness`).
+`k`'s move in the list is the entry verifier's own where the two runs are related (`entry_move`, `list_move`): what it
+holds of entry `k` is what it holds of the entry's run (`holdsAt_entry`), and its walk reads its device's store only
+under the ids its order names (`walk_kept`).
 -/
 
 @[expose] public section

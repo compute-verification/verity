@@ -4,18 +4,11 @@ public import Proofs.Properties.Spec.Sound
 public import Proofs.Core.Game.InterleaveBridge
 
 /-!
-# A list's soundness from an entry's: the simulation
+# A list's soundness from an entry's: the list verifier's moves
 
-A prover against the list (`Spec.list`) gives a prover against its entry `k` (`ListSim.proverOf`) that runs the list's
-run step for step beside the entry's: it plays the list prover and the list verifier's other entries itself, and it
-spends every step the entry's verifier does not move in on a message to no one (`Kind.junk`) or a wait (`Kind.low`),
-so that the entry's count of messages and waits is the list's at every step and the same devices serve both. The
-bytes the list verifier flips for another entry, and those the list prover asks for, are flipped for it, side by side
-in one coin (`Flip.split`).
-
-What it has of the list's run is the list's run but for the bytes, run and place of the messages entry `k`'s verifier
-sends to no party but itself (`Hidden`), and for what the list verifier's device stores under the ids entry `k` uses
-(`Agree`). `Rel` relates a state of the list's game to one of the entry's at which the simulation is that far.
+The coins of one step side by side in one coin (`Flip.split`), the list verifier's move in each entry (`movesWith`)
+and whether it moves in an entry before `k` (`below`), and how the prover against entry `k` spends a step (`Kind`,
+`Plan`), with the list's run after the entry's message (`entryStep`).
 -/
 
 @[expose] public section

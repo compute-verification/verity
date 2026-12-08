@@ -3,13 +3,12 @@ module
 public import Proofs.Properties.Spec.ListStep
 
 /-!
-# One step of the list's game and of the entry's
+# What the list's game and the entry's share at a step
 
-The move each game's step makes where the prover against entry `k` follows its plan at the list's state: the list's
-step and the entry's make the same move inside entry `k`, or the entry's is its own message to no one or a wait while
-the list's makes none inside entry `k`. `one_step` is the simulation one step on, coin for coin: where both steps go
-on, the simulation relates the next states (`Rel`), the entry's prover's device having flipped the list verifier's
-bytes and the list prover's side by side.
+Where the two steps make the same move, the entry's inside entry `k` of the list's, each pushes the same message
+(`same_inr`), or the entry's ends the run where the list's ends it too or pushes the entry verifier's bit inside entry
+`k` (`same_inl`). What a push does to the log inside entry `k`, to what the parties besides the prover share, and to
+what each device stores.
 -/
 
 @[expose] public section

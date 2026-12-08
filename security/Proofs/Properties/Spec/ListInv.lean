@@ -4,15 +4,14 @@ public import Proofs.Properties.Spec.ListFuel
 public import Proofs.Properties.Spec.Loop
 
 /-!
-# A list's soundness from an entry's: the invariant
+# A list's soundness from an entry's: the verifier's bit
 
 `reach` is where the verifier's walk stops among the rounds of the run itself: its first round the log has no message
 for, or its last. A push never moves it back, and a message the verifier sends to no one there moves it on, so every
 such message is before it (`Fresh`), and then the walk is never done: a bit it ends with is one of them at `reach`.
 
-`Inv` is the invariant of the simulation (`invariant_inv`). Once entry `k`'s verifier has its bit, the list verifier
-holds it on every later log (`walk_done_stable`, `Done`), so the list's game has an accepted run where `G` fails only
-where the entry's has (`inv_after`). `listSoundFor` proves `ListSoundFor`.
+Once entry `k`'s verifier has its bit, it holds it on every later log (`walk_done_stable`), and the list verifier's
+walk reads that bit as its accept of entry `k` (`list_track`, `Done`).
 -/
 
 @[expose] public section

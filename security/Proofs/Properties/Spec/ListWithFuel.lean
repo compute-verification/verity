@@ -5,13 +5,17 @@ public import Proofs.Properties.Spec.ListPerm
 public import Proofs.Properties.Spec.ListInv
 
 /-!
-# A list's soundness from an entry's where entries have attesters: the coins of a step
+# A list's soundness from an entry's where entries have attesters
 
 The coins of a step as independent bytes of a size per party (`sizesAvg`): the order the parties flip in changes
 nothing (`sizesAvg_perm`), bytes no party reads average out (`sizesAvg_ignore`), and the bytes each honest party
 of the list flips outside entry `k`, side by side in the prover's coin, are each party's own coin (`randOf_avg`).
 Where each party's randomness is one of two families' or read by no move, two independent families are one
 (`sizesAvg_merge`).
+
+The list's step is an average over entry `k`'s coins (`prob_couple`), and `prob_le` is the induction over the fuel under
+an invariant of the simulation (`Invariant`), which `InvW` is. Once entry `k`'s verifier has its bit, the list's game
+has `EvL` no more (`doneW_le`). `listSoundWith` proves `ListSoundWith`, and `listSoundFor` `ListSoundFor`.
 -/
 
 @[expose] public section

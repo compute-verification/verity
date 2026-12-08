@@ -3,14 +3,11 @@ module
 public import Proofs.Properties.Spec.ListOne
 
 /-!
-# A list's soundness from an entry's: the induction over the fuel
+# A list's soundness from an entry's: the value of a step
 
-`prob_two` unfolds one step of the game of two parties, the verifier and the prover, as an average over the coins the
-verifier flips (`flipAvg`) of the value once the step is made (`afterVal`). `prob_couple` writes the list's step as an
-average over entry `k`'s coins, and `probS_succ` the entry's against the prover against entry `k`. `prob_le` is the
-induction over the fuel, under an invariant of the simulation (`Invariant`), and `listSoundFor_of_invariant` is
-`ListSoundFor`'s form, for an entry `k` between the verifier and the prover in that order, wherever such an invariant
-holds from the start.
+The value once a step is made (`afterVal`), what a step that ends the run or goes on leaves of its bit (`step_inl_out`,
+`step_inr_bit`), the events the list's game and the entry's are bounded by (`EvL`, `EvS`), and `Specs.All` read by
+index (`all_iff`).
 -/
 
 @[expose] public section
