@@ -46,6 +46,11 @@ REMOTE, ONSITE = "verity/remote/v1", "verity/onsite/v1"
 NAMES = {"remote": REMOTE, "onsite": ONSITE}
 NETWORK, MEMORY = "network", "memory"
 PARTIES = {REMOTE: ("verifier", "prover"), ONSITE: ("verifier", "prover", NETWORK, MEMORY)}
+#: each list's entries, in its order
+ENTRIES = {REMOTE: ("inference-only", "pearl-plus", "sampled-proofs"),
+           ONSITE: ("network-attester", "inference-only", "pous", "pearl-plus", "bandwidth", "sampled-proofs", "wipe")}
+#: the parties that run as subparties, one for each entry, so that a long move in one entry delays no other's
+SPLIT = ("prover",)
 SEEDS = {REMOTE: b"remote's list", ONSITE: b"onsite's list"}
 SALT_SEED = b"the execution phase's salt"
 TABLE = "tied-table/0"
@@ -174,11 +179,23 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
              NETWORK: {"programs": each[NETWORK]}, MEMORY: {"programs": each[MEMORY]}})
 
 
+def subparties(id: str) -> dict[str, dict[str, list[list[int]]]]:
+    """Each party of `SPLIT` as its subparties in the list `id`: one for each entry, named after the party and the
+    entry, the entry's run its one run. The first, under the party's name, makes the list's own rounds."""
+    return {p: {f"{p}-{e}": [[place(id), k]] for k, e in enumerate(ENTRIES[id])} for p in SPLIT}
+
+
+def roles(id: str) -> dict[str, str]:
+    """Each role of the list `id`'s run (a party, or a subparty of it), and its party."""
+    split = subparties(id)
+    return {r: p for p in PARTIES[id] for r in (p, *split.get(p, {}))}
+
+
 def built(id: str) -> ProtocolDef:
-    """The list `id`, as a configuration that lists its subprotocols builds it."""
+    """The list `id`, as a configuration that lists its subprotocols builds it, with the run's own `subparties`."""
     names = K.COMPOSITES[id]
     return K.build({"protocols": list(names)}, {n: K.Component(n, n, ()) for n in names},
-                   (str(D.build(ONSITE_PACKAGE, "product")), "spec"))
+                   (str(D.build(ONSITE_PACKAGE, "product")), "spec"), subparties=subparties(id))
 
 
 def protocol(config: dict) -> ProtocolDef:
@@ -186,10 +203,12 @@ def protocol(config: dict) -> ProtocolDef:
     return built(config["protocol"])
 
 
-def capabilities(party: str, device: str) -> dict:
-    """What `party`'s device gives it, in a process of its own, from the file `device` that `run_apart` writes: the
-    prover's device rebuilt from the epoch's files, with its input; every other party's programs (`programs`)."""
+def capabilities(role: str, device: str) -> dict:
+    """What `role`'s device gives it, in a process of its own, from the file `device` that `run_apart` writes: its
+    party's. The prover's device is rebuilt from the epoch's files, with its input; every other party's programs
+    (`programs`)."""
     d = json.loads(Path(device).read_text())
+    party = roles(d["list"])[role]
     prover = RS.Device(Path(d["device"]["tmp"]))
     prover.paths = [Path(p) for p in d["device"]["paths"]]
     prover.coins, prover.w, prover.record = d["device"]["coins"], d["device"]["w"], d["device"]["record"]
@@ -207,12 +226,12 @@ def run_list(id: str, protocol: ProtocolDef, args: tuple[list, dict]) -> RunResu
     """One run of the list `id`, built as `protocol`, on `arguments`' `args`, every party in this process on the
     simulated transport."""
     params, capabilities = args
-    parties = PARTIES[id]
-    _need(tuple(protocol.parties) == parties, f"the list's parties are {tuple(protocol.parties)}")
+    of = roles(id)
+    _need(tuple(protocol.parties) == tuple(of), f"the list's roles are {tuple(protocol.parties)}")
     config = {"protocol": id, "params": {"params": params, "statement": None},
-              "party": [{"name": p, "machine": "local"} for p in parties]}
-    return run(config, parties, "simulated", None, protocols={id: protocol}, seed=SEEDS[id], authenticate=False,
-               capabilities=capabilities)
+              "party": [{"name": r, "machine": "local"} for r in of]}
+    return run(config, tuple(of), "simulated", None, protocols={id: protocol}, seed=SEEDS[id], authenticate=False,
+               capabilities={r: capabilities[p] for r, p in of.items() if p in capabilities})
 
 
 def _address() -> str:
@@ -221,21 +240,21 @@ def _address() -> str:
 
 
 def run_apart(id: str, args: tuple[list, dict], device: RS.Device, out: Path) -> dict:
-    """One run of the list `id` on `arguments`' `args`, each party in a process of its own started from the
+    """One run of the list `id` on `arguments`' `args`, each role in a process of its own started from the
     configuration, its name, its test key and its device (`capabilities`), meeting the others over loopback TCP at the
-    configuration's addresses -> each process's run summary (`RunResult.summary`), by party."""
+    configuration's addresses -> each process's run summary (`RunResult.summary`), by role."""
     params, given = args
     keys = _module("deploy_example", KEYS / "deploy_example.py")
     config = {"protocol": id, "params": {"params": params, "statement": None},
               "party": [{"name": p, "machine": "local", "address": _address(), "key": keys.PartyKey(p).public_key.hex()}
-                        for p in PARTIES[id]]}
+                        for p in roles(id)]}
     (dev := out / "device.json").write_text(json.dumps({
         "list": id, "given": given["prover"]["given"].hex(),
         "device": {"tmp": str(device.tmp), "paths": [str(p) for p in device.paths], "coins": device.coins,
                    "w": device.w, "record": device.record}}))
     (parties := out / "parties").mkdir(exist_ok=True)
     children = {}
-    for p in PARTIES[id]:
+    for p in roles(id):
         (spec := parties / f"{p}.json").write_text(json.dumps({
             "config": config, "parties_here": [p], "mode": "live", "state_dir": str(parties / p),
             "protocol": "run:protocol", "keys": "deploy_example:PartyKey",
