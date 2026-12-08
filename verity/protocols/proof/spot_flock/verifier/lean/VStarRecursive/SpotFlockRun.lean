@@ -58,17 +58,19 @@ def spec : Core.Spec := Spot.RunSpec.spec FlockRun.spec statement (fun (_ : Unit
 def hosted : Core.Hosted :=
   Spot.RunSpec.hosted FlockRun.hosted statement (fun (_ : Unit) _ => ()) decodeStatement (fun _ => pure ())
 
-/-- SPOT over Flock's run whose coin tree is the verifier's device's (`FlockRun.deviceSpec`). -/
-def deviceSpec : Core.Spec := Spot.RunSpec.spec FlockRun.deviceSpec statement (fun (_ : Unit) _ => ())
+/-- SPOT over Flock's run with every coin the verifier's device's: the level's (`Spot.RunSpec.Coins.device`) and the
+coin tree's (`FlockRun.deviceSpec`). -/
+def deviceSpec : Core.Spec := Spot.RunSpec.specBy .device FlockRun.deviceSpec statement (fun (_ : Unit) _ => ())
 
 def deviceHosted : Core.Hosted :=
-  Spot.RunSpec.hosted FlockRun.deviceHosted statement (fun (_ : Unit) _ => ()) decodeStatement (fun _ => pure ())
+  Spot.RunSpec.hostedBy .device FlockRun.deviceHosted statement (fun (_ : Unit) _ => ()) decodeStatement
+    (fun _ => pure ())
 
 #guard spec.id == s!"spot({FlockRun.ID})" && spec.parties == [.prover, .verifier]
 #guard (sampleOf 32 #[3, 9]).compress == "{\"k\":2,\"law\":\"subset\",\"population\":32,\"units\":[3,9]}"
 #guard (statement ⟨default, 32⟩ #[⟨.empty, #[1, 4]⟩]).sample.map (·.compress) == some (sampleOf 32 #[1, 4]).compress
 #guard (statement ⟨default, 32⟩ #[]).sample.isNone
-#guard deviceSpec.id == s!"spot({FlockRun.ID_DEVICE})" && deviceSpec.parties == [.prover, .verifier]
+#guard deviceSpec.id == s!"spot/device({FlockRun.ID_DEVICE})" && deviceSpec.parties == [.prover, .verifier]
 private def FOUR : FlockRun.Statement :=
   { (default : FlockRun.Statement) with files := #["circuit", "public", "partition", "program"].map (⟨·, 0, .empty⟩) }
 
