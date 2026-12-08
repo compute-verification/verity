@@ -181,14 +181,25 @@ def test_one_honest_plain_run_under_recursion_is_accepted(prover: Path, staged: 
                    b"flock plain run under recursion")
     _only_commitments(_received(spec, r), "", -(-sum(f["bytes"] for f in statement["files"]) // CHUNK) + 4,
                       ROW_COMMITMENT)
+    _withheld_after_last_coins(spec, r, "")
 
 
 def _only_commitments(got: list, run_: str, least: int, size: int = COMMITMENT) -> None:
-    """Every message of the prover's in the run `run_` reaches the verifier as its commitment alone, and what the
+    """Every message of the prover's in the run `run_` that reaches the verifier is a commitment alone, and what the
     transcript keeps as a digest comes after them, in the outer argument system's run."""
     inner = [i for i, (r, _) in enumerate(got) if r == run_]
     assert len(inner) >= least and all(len(got[i][1]) == size for i in inner)
     assert all(r is not None for r, _ in got[:inner[-1] + 1])
+
+
+def _withheld_after_last_coins(spec, r, run_: str) -> None:
+    """In the run `run_`, the verifier is sent nothing by the prover after it sends its last coins: the messages after
+    them, the proofs, are the outer prover's alone."""
+    registry = loop.manifest(spec).registry
+    order = [(e.dir, decode(registry, e.data).fields["run"]) for e in r.transcripts["verifier"]
+             if e.channel == "prover" and e.dir in ("in", "out") and not e.elided]
+    last_coins = max(i for i, (d, run) in enumerate(order) if d == "out" and run == run_)
+    assert ("in", run_) in order[:last_coins] and ("in", run_) not in order[last_coins:]
 
 
 def _level(statement: dict) -> dict:
@@ -214,6 +225,8 @@ def test_one_honest_spot_run_over_the_plain_run_under_recursion_is_accepted(prov
     got = _received(spec, r)
     runs = Counter(r for r, _ in got if r)
     flock = max((r for r in runs if "." not in r), key=runs.__getitem__)
-    # the level's commitment, then Flock's plain run inside, each message of the prover's as its commitment alone
+    # the level's commitment, then Flock's plain run inside, each message of the prover's before its run's last coins
+    # as its commitment alone
     _only_commitments(got, "", 1)
     _only_commitments(got, flock, -(-sum(f["bytes"] for f in statement["files"]) // CHUNK) + 4)
+    _withheld_after_last_coins(spec, r, flock)
