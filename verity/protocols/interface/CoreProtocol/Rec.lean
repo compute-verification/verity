@@ -63,13 +63,23 @@ def PARTIES : String := "rec: the inner spec has a party besides a prover and a 
 
 def LATE : String := "rec: the verifier flips coins or a run starts after a message of the prover's it withheld"
 
+/-- `n` bytes of zeros, built by appending halves, so a long message's zeros cost a few copies. -/
+def zeros (n : Nat) : ByteArray :=
+  if _ : n = 0 then .empty else
+    let half := zeros (n / 2)
+    if n % 2 == 1 then (half ++ half).push 0 else half ++ half
+termination_by n
+decreasing_by omega
+
+#guard (List.range 70).all fun n => zeros n == ⟨Array.replicate n 0⟩
+
 /-- Whether the run's way flips the verifier's coins or holds a run inside, where each message is read as zeros of its
 length, as the order under recursion reads a committed one. `Order` is inductive, so the walk ends on every order; it
 is the rule for a message after the verifier's last coins (`under`). -/
 def coinsAhead : {W : Type} → Order W → Bool
   | _, .last _ => false
   | _, .round m next =>
-    m.sender == .verifier && m.randomness > 0 || coinsAhead (next (some ⟨Array.replicate m.size 0⟩))
+    m.sender == .verifier && m.randomness > 0 || coinsAhead (next (some (zeros m.size)))
   | _, .run .. => true
 
 /-- The check of the run that `steps` lead to in the inner order `order`, where the commitments on the way open to the
@@ -137,6 +147,9 @@ structure Sofar where
   opens : Array (Nat × Option Nat) := #[]
   /-- Whether a message of the prover's on the way is withheld. -/
   late : Bool := false
+  /-- Whether the inner round just before is a committed message of the prover's, whose walk (`coinsAhead`) found
+  coins or a run ahead: the walk from the round here is the rest of that one and finds them too. -/
+  ahead : Bool := false
   /-- The places of the runs inside. -/
   runs : Array Nat := #[]
   /-- Places so far. -/
@@ -186,12 +199,11 @@ def under (C : Com) (Out : Spec) (pp : Out.Params) (name : String → String) (c
     (prove : Openings → Out.Input) (holds : List Step → Openings → V Unit) :
     {W : Type} → Order W → {U : Type} → (U → W) → (U → Openings) → Sofar → Order U
   | _, .round m next, _, given, above, s =>
-    if m.sender == .prover && !m.receivers.isEmpty &&
-        !coinsAhead (next (some ⟨Array.replicate m.size 0⟩)) then
+    if m.sender == .prover && !m.receivers.isEmpty && !s.ahead && !coinsAhead (next (some (zeros m.size))) then
       .round { sender := m.sender, receivers := [], size := m.size, exact := m.exact, randomness := m.randomness,
                earliest := m.earliest, since := m.since.map s.own, program := m.program, kept := m.kept,
                compute := fun v => m.compute (s.view m.sender given v) } fun _ =>
-      under C Out pp name claim prove holds (next (some ⟨Array.replicate m.size 0⟩)) given above
+      under C Out pp name claim prove holds (next (some (zeros m.size))) given above
         { s with steps := s.steps.push .withheld, places := s.places.push (s.size, s.size),
                  opens := s.opens.push (s.size, none), late := true, size := s.size + 1 }
     else if m.sender == .prover && !m.receivers.isEmpty then
@@ -205,8 +217,9 @@ def under (C : Com) (Out : Spec) (pp : Out.Params) (name : String → String) (c
                  if let some why := C.refusal (v.held.bytes s.size) then throw why
                  pure (C.commit (v.held.bytes s.size) (v.held.bytes (s.size + 1))) }
         fun commitment =>
-      under C Out pp name claim prove holds (next (commitment.map fun _ => ⟨Array.replicate m.size 0⟩)) given above
+      under C Out pp name claim prove holds (next (commitment.map fun _ => zeros m.size)) given above
         { s with steps := s.steps.push (match commitment with | some c => .hidden c | none => .unread),
+                 ahead := commitment.isSome,
                  places := s.places.push (s.size, s.size + 2),
                  opens := if commitment.isSome then s.opens.push (s.size, some (s.size + 1)) else s.opens,
                  size := s.size + 3 }
@@ -219,7 +232,7 @@ def under (C : Com) (Out : Spec) (pp : Out.Params) (name : String → String) (c
                compute := fun v => m.compute (s.view m.sender given v) } fun read =>
       under C Out pp name claim prove holds (next read) given above
         { s with steps := s.steps.push (match read with | some bytes => .read bytes | none => .unread),
-                 places := s.places.push (s.size, s.size), size := s.size + 1 }
+                 places := s.places.push (s.size, s.size), size := s.size + 1, ahead := false }
   | _, .run id input parties inner next, _, given, above, s =>
     if s.late then .last fun _ => throw LATE else
     .run (name id) (fun u held => (input (given u) (s.held .prover held), above u ++ s.openings held))
@@ -227,7 +240,7 @@ def under (C : Com) (Out : Spec) (pp : Out.Params) (name : String → String) (c
       (under C Out pp name claim prove holds inner (·.1) (·.2) { steps := s.steps.push .into })
       (under C Out pp name claim prove holds next given above
         { s with steps := s.steps.push .ran, places := s.places.push (s.size, s.size), runs := s.runs.push s.size,
-                 size := s.size + 1 })
+                 size := s.size + 1, ahead := false })
   | _, .last _, _, _, above, s =>
     .run Out.id (fun u held => prove (above u ++ s.openings held)) Out.parties
       (Out.order pp (claim ⟨s.steps.toList, holds s.steps.toList⟩)) <|
