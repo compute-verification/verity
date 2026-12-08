@@ -111,8 +111,10 @@ built where it isn't), and ``--bindings FILE`` is TOML of these, each path from 
 
     params = "PATH"                              the run's parameters: {"params": [each entry's], "statement": null}
     path = ["DIR", ...]                          directories on each party's process's sys.path
-    [party.P]  device, data, key                 device: module:attr, called (role, data) for what P's device gives
-                                                 it (`verity.runtime.process`'s capabilities and device); key: its file
+    [party.P]  device, data, key, state          device: module:attr, called (role, data) for what P's device gives
+                                                 it (`verity.runtime.process`'s capabilities and device); key: its file;
+                                                 state: P's state directory (else STATE/roles/P), where its device
+                                                 keeps what it keeps from one run to the next, whatever the configuration
     [party.P.subparties.S]  address, runs, key   a subparty of P: where it listens, the runs it is P in, its key
 
 A key file is of the form `run_keys` writes (`RunKey`). Where every role runs here, `verity run` makes each role's
@@ -783,7 +785,7 @@ def party_main(argv: Sequence[str]) -> int:
 LIST_HOST = ("verity/protocols/run/verifier/onsite", "product")
 #: the bindings of a list's run: the top level's keys, a party's, and a subparty's
 LIST_BINDINGS = ("params", "party", "path")
-LIST_PARTY = ("data", "device", "key", "subparties")
+LIST_PARTY = ("data", "device", "key", "state", "subparties")
 LIST_SUBPARTY = ("address", "key", "runs")
 
 
@@ -868,7 +870,7 @@ def list_bindings(path: Path | None, cfg: Mapping[str, Any]) -> dict[str, Any]:
         out["params"] = file("params", got["params"])
     for party, t in keys("[party]", got.get("party", {}), parties).items():
         t = keys(f"[party.{party}]", t, LIST_PARTY)
-        mine: dict[str, Any] = {k: file(f"party.{party}.{k}", t[k]) for k in ("data", "key") if k in t}
+        mine: dict[str, Any] = {k: file(f"party.{party}.{k}", t[k]) for k in ("data", "key", "state") if k in t}
         if "device" in t:
             if not isinstance(t["device"], str) or ":" not in t["device"]:
                 raise Refused("binding", f"{path}: party.{party}.device is module:attr, not {t['device']!r}")
@@ -899,6 +901,13 @@ def list_roles(cfg: Mapping[str, Any], bound: Mapping[str, Any]) -> dict[str, di
         for sub, s in bound["party"].get(p["name"], {}).get("subparties", {}).items():
             out[sub] = {"party": p["name"], "machine": p["machine"], "address": s["address"]}
     return out
+
+
+def list_state(state: Path, bound: Mapping[str, Any], role: str, party: str) -> Path:
+    """The role's state directory: the party's ``state`` binding for the role named after its party, so that runs of
+    other configurations share what its device keeps, else ``STATE/roles/<role>``."""
+    mine = bound["party"].get(party, {})
+    return Path(mine["state"]) if role == party and "state" in mine else state / "roles" / role
 
 
 def list_key(bound: Mapping[str, Any], role: str, party: str) -> str | None:
@@ -942,9 +951,9 @@ def list_config(cfg: Mapping[str, Any], bound: Mapping[str, Any], keys: Mapping[
 
 
 def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mapping[str, Any] | None,
-                 state: Path, premises: Sequence[str]) -> dict[str, Any]:
+                 state: Path, premises: Sequence[str], own: Path | None = None) -> dict[str, Any]:
     """The verdict line (module docstring) from the verifier's outcome in its run's summary, each entry's from the
-    verifier's record of its run."""
+    verifier's record of its run in its state directory `own` (``STATE/roles/verifier`` where None)."""
     o = (summary or {}).get("outcomes", {}).get(VERIFIER) or {"outcome": None, "refused": "absent"}
     out = o["outcome"] or {}
     verdict = ("accept" if o["refused"] is None and out.get("bit") is True else
@@ -953,7 +962,7 @@ def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mappin
               if verdict == "reject" else o["refused"] if verdict == "error" else out.get("reason"))
     components = {}
     if summary is not None and summary.get("run") is not None:
-        f = state / "roles" / VERIFIER / "runs" / str(summary["run"]) / f"{VERIFIER}.transcript"
+        f = (own or state / "roles" / VERIFIER) / "runs" / str(summary["run"]) / f"{VERIFIER}.transcript"
         if f.is_file():
             bits = [json.loads(e.data) for e in PartyLog.read(f, VERIFIER) if e.dir == "record" and e.kind == "output"]
             components = {".".join(map(str, b["run"])): "accept" if b["bit"] else "reject"
@@ -1004,7 +1013,7 @@ def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], state: Path, chos
     for r in here:
         mine = bound["party"][roles[r]["party"]]
         (spec := state / "processes" / f"{r}.json").write_text(json.dumps({
-            "config": config, "parties_here": [r], "mode": "live", "state_dir": str(state / "roles" / r),
+            "config": config, "parties_here": [r], "mode": "live", "state_dir": str(list_state(state, bound, r, roles[r]["party"])),
             "protocol": "verity_cli.run:list_protocol", "keys": "verity_cli.run:party_key", "key": keys[r],
             "verify": "verity_cli.run:verify_key", "capabilities": mine["device"],
             **({"device": mine["data"]} if "data" in mine else {}), "path": bound["path"]}))
@@ -1024,7 +1033,8 @@ def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], state: Path, chos
     failed = any(s is None or s["status"] != "completed" for s in summaries.values())
     if VERIFIER not in here:
         return 2 if failed else 0
-    line = list_verdict(cfg, run, summaries[VERIFIER], state, list_unmet(cfg, machines))
+    line = list_verdict(cfg, run, summaries[VERIFIER], state, list_unmet(cfg, machines),
+                        list_state(state, bound, VERIFIER, VERIFIER))
     say("VERDICT", line)
     (state / "record").mkdir(parents=True, exist_ok=True)
     (state / "record" / "verdicts.jsonl").write_text(json.dumps(line, sort_keys=True) + "\n")

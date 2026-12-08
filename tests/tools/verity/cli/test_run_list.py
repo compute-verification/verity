@@ -167,6 +167,14 @@ def test_bindings_are_refused_by_name(why, tmp_path):
     assert e.value.name == "binding"
 
 
+def test_a_partys_state_binding_is_the_state_directory_of_the_role_named_after_it(tmp_path):
+    f = bindings(tmp_path, FULL.replace('data = "device.json"\n', 'data = "device.json"\nstate = "kept"\n', 1))
+    bound, state = R.list_bindings(f, R.load(REMOTE, REG)), tmp_path / "s"
+    assert R.list_state(state, bound, "verifier", "verifier") == tmp_path / "kept"
+    assert R.list_state(state, bound, "prover", "prover") == state / "roles" / "prover"
+    assert R.list_state(state, bound, "prover-work", "prover") == state / "roles" / "prover-work"
+
+
 def test_a_run_with_a_party_unbound_is_refused_before_any_party_starts(capsys, tmp_path):
     f = bindings(tmp_path, FULL)
     assert R.run_main([str(REMOTE), "--on", "prover-node", "--bindings", str(f), "--state", str(tmp_path / "s")],
