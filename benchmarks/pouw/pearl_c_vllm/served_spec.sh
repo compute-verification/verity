@@ -62,7 +62,7 @@ cleanup() {
   [ -z "$SALT" ] || kill "$SALT" 2> /dev/null || true
   if [ "${KEEP_SCRATCH:-0}" = 1 ]; then say "scratch kept at $S"; else rm -rf "$S"; fi
 }
-trap cleanup EXIT
+trap cleanup EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
 export VERITY_PROTOCOLS_CONFIG="{\"private\": \"$S/private\"}" VERITY_RETAIN=host VLLM_BATCH_INVARIANT=1 PEARLC_BF16_ROWS=0
 export CARD_SKU=${CARD_SKU:-$("$PY" benchmarks/kernels/machine.py sku)} GPU_LEASE_WHO=${GPU_LEASE_WHO:-pearlplus-spec}
 export TORCH_EXTENSIONS_DIR=/workspace/research/cache/torch-extensions TRITON_CACHE_DIR=/workspace/research/cache/triton \
