@@ -42,12 +42,18 @@ A configuration of a list on the loop is of the format ``verity/config/v1`` (`LI
 
     format = "verity/config/v1"
     protocol = ID                                    the list, by its spec's id (``verity/remote/v1``)
-    [[party]]   name, machine, principal, address    each party of the list's spec, as `build` gives it
+    [params."ENTRY-ID"]                              the auditor's parameters of the list's entry ENTRY-ID: keys of
+                                                     the entry's parameters, fixed before any serving
+    [[party]]   name, machine, principal, address    each party of the list's spec, as `build` gives it; address: a
+                                                     port of 0 is one its starter binds (`verity run`)
 
-It has no channel (the spec's order says who sends to whom), no workload (what a run is about is the prover's first
-message) and no parameters (a run's are its entries', which no file states before the epoch is made). `check_list`
-refuses by name what `check` does of the keys, the format and the parties, an id that is no list's
-(``unknown-protocol``), and a party the list's spec doesn't have (``unknown-party``) or lacks (``missing-party``).
+It has no channel (the spec's order says who sends to whom) and no workload (what a run is about is the prover's first
+message). An entry's parameters in a run are its table's keys and the bindings' (`verity run`'s ``params``), which
+state none of its table's. `check_list` refuses by name what `check` does of the keys, the format and the parties, an
+id that is no list's (``unknown-protocol``), a party the list's spec doesn't have (``unknown-party``) or lacks
+(``missing-party``), and a table of parameters under an id that is no entry of the list (``unknown-entry``). The
+checked configuration holds the tables in the list's order, an empty one left out, and no ``params`` where it states
+none, so a file without them hashes as before; the tables are inside what the hash covers.
 
 `build` gives the protocol a checked list's configuration states, as the runtime runs it: the list, one spec, each
 party of which is the one loop (`verity.runtime.loop`).
@@ -76,8 +82,9 @@ LIST_FORMAT = "verity/config/v1"
 #: the transport-only fields, by table: hashed out, so that they can change without changing the configuration
 TRANSPORT = {"party": ("address",)}
 TOP = ("channel", "format", "params", "party", "pin", "program", "protocols", "service", "workload")
-#: a list's configuration's keys, each required
-LIST_TOP = ("format", "party", "protocol")
+#: a list's configuration's keys, and those required
+LIST_TOP = ("format", "params", "party", "protocol")
+LIST_REQUIRED = ("format", "party", "protocol")
 #: the top-level keys a file must state: the rest default (``params``: each subprotocol's own; ``pin``: none)
 REQUIRED = ("channel", "format", "party", "program", "protocols", "service", "workload")
 PARTY = ("machine", "name", "principal", *TRANSPORT["party"])
@@ -304,17 +311,33 @@ def _format(cfg: Any, want: str) -> str:
     return want
 
 
-def check_list(cfg: Mapping[str, Any], parties: Callable[[str], Mapping[str, str]]) -> dict[str, Any]:
+def check_list(cfg: Mapping[str, Any], parties: Callable[[str], Mapping[str, str]],
+               entries: Callable[[str], Sequence[str]] | None = None) -> dict[str, Any]:
     """The list's configuration ``cfg`` (module docstring) checked, or `Refused` by name. ``parties(id)`` gives the
     parties of the list ``id``, each with its principal, as its spec has them (`build`'s `ProtocolDef`), and refuses
-    an id that is no list's (``unknown-protocol``)."""
+    an id that is no list's (``unknown-protocol``); ``entries(id)`` its entries' ids in its order, asked only where
+    ``cfg`` states parameters."""
     fmt = _format(cfg, LIST_FORMAT)
-    _keys("the configuration", cfg, LIST_TOP, LIST_TOP)
+    _keys("the configuration", cfg, LIST_TOP, LIST_REQUIRED)
     _plain("the configuration", cfg)
     id = _str("protocol", cfg["protocol"])
     got = _parties(cfg["party"], {p: Role(p, principal) for p, principal in parties(id).items()},
                    f"the spec of {id} has no such party", least=0)
-    return {"format": fmt, "protocol": id, "party": list(got.values())}
+    params = list_params(cfg.get("params", {}), (lambda: entries(id)) if entries else lambda: ())
+    return {"format": fmt, "protocol": id, **({"params": params} if params else {}), "party": list(got.values())}
+
+
+def list_params(tables: Any, entries: Callable[[], Sequence[str]]) -> dict[str, dict[str, Any]]:
+    """A list's ``[params."ENTRY-ID"]`` tables checked against its entries (``entries()``), in the list's order, an
+    empty one left out; refused by name (``type``, ``unknown-entry``)."""
+    tables = _table("[params]", tables)
+    if not tables:
+        return {}
+    ids = list(entries())
+    if unknown := sorted(set(tables) - set(ids)):
+        raise Refused("unknown-entry", f"{', '.join(unknown)}: no entry of the list (its entries: "
+                                       f"{', '.join(ids) or 'none'})")
+    return {e: t for e in ids if e in tables and (t := _table(f'[params."{e}"]', tables[e]))}
 
 
 def composite(names: Sequence[str], components: Mapping[str, Component]) -> str:
@@ -505,6 +528,8 @@ def _value(v: Any) -> str:
         return json.dumps(v)
     if isinstance(v, list):
         return "[" + ", ".join(_value(x) for x in v) + "]"
+    if isinstance(v, Mapping):
+        return "{" + ", ".join(f"{_bare(k)} = {_value(x)}" for k, x in v.items()) + "}"
     raise TypeError(f"no TOML rendering of {v!r}")
 
 
@@ -531,5 +556,5 @@ def render(cfg: Mapping[str, Any], header: Sequence[str] = ()) -> str:
 
 
 __all__ = ["AUDITOR", "CHANNEL", "COMPOSITES", "FORMAT", "LOCAL", "PARTY", "PIN", "REQUIRED", "SCHEMES", "TOP",
-           "TRANSPORT", "LIST_FORMAT", "LIST_TOP", "Component", "Workload", "canonical", "check", "check_list", "composite",
-           "declared", "digest", "format_of", "hashed", "new", "new_list", "parse", "render"]
+           "TRANSPORT", "LIST_FORMAT", "LIST_REQUIRED", "LIST_TOP", "Component", "Workload", "canonical", "check", "check_list", "composite",
+           "declared", "digest", "format_of", "hashed", "list_params", "new", "new_list", "parse", "render"]

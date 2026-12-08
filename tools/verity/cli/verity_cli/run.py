@@ -109,7 +109,9 @@ A list's configuration (`verity/config/v1`, `verity.build.check_list`) runs the 
 path picked by the format alone. Its parties are the spec's (`list_parties`, asked of `product spec`, `LIST_HOST`,
 built where it isn't), and ``--bindings FILE`` is TOML of these, each path from the file's directory:
 
-    params = "PATH"                              the run's parameters: {"params": [each entry's], "statement": null}
+    params = "PATH"                              the run's parameters: {"params": [each entry's], "statement": null},
+                                                 each entry's with its keys in the configuration (``[params."ID"]``)
+                                                 added, none of which it restates (else refused ``restated``)
     path = ["DIR", ...]                          directories on each party's process's sys.path
     [party.P]  device, data, key                 device: module:attr, called (role, data) for what P's device gives
                                                  it (`verity.runtime.process`'s capabilities and device); key: its file
@@ -254,7 +256,7 @@ def load(path: Path, reg: Registry) -> dict[str, Any]:
     parties (`list_parties`), any other against the table's declarations."""
     cfg = K.parse(path.read_text())
     if K.format_of(cfg) == K.LIST_FORMAT:
-        return K.check_list(cfg, list_parties)
+        return K.check_list(cfg, list_parties, list_entries)
     return K.check(cfg, reg.components, reg.workloads)
 
 
@@ -817,6 +819,38 @@ def list_parties(id: str) -> dict[str, str]:
         raise Refused("unknown-protocol", f"{id}: {e}") from None
 
 
+def list_entries(id: str) -> tuple[str, ...]:
+    """The ids of the list ``id``'s entries, in its order, as its spec has them (`loop.Hosted`'s ``entries``)."""
+    try:
+        return loop.Hosted.of(list_host(), id).entries
+    except loop.NoAnswer as e:
+        raise Refused("unknown-protocol", f"{id}: {e}") from None
+
+
+def list_params(cfg: Mapping[str, Any], path: str) -> dict[str, Any]:
+    """The run's parameters: the bindings' file at ``path`` (module docstring), each entry's parameters with its table's
+    in the configuration (``[params."ENTRY-ID"]``) added. Refused by name where the file's ``params`` is no list of one
+    for each entry (``entries``), where an entry the configuration states keys of has parameters that are no object
+    (``binding``), and where the file states a key the configuration states (``restated``): the auditor's parameter is
+    not the bindings' to restate."""
+    got = json.loads(Path(path).read_text())
+    ids, tables = list_entries(cfg["protocol"]), cfg.get("params", {})
+    each = got.get("params") if isinstance(got, Mapping) else None
+    if not isinstance(each, list) or len(each) != len(ids):
+        raise Refused("entries", f"{path}: params is a list of the parameters of each of the list's {len(ids)} entries "
+                                 f"({', '.join(ids)}), not {type(each).__name__ if not isinstance(each, list) else len(each)}")
+    out = []
+    for e, mine in zip(ids, each):
+        table = tables.get(e, {})
+        if table and not isinstance(mine, Mapping):
+            raise Refused("binding", f"{path}: {e}'s parameters are no object, and the configuration states keys of them")
+        if both := sorted(set(table) & set(mine or {})):
+            raise Refused("restated", f"{path} states {e}'s {', '.join(both)}, which the configuration states: the "
+                                      "auditor's parameter is not the bindings' to restate")
+        out.append({**mine, **table} if table else mine)
+    return {**got, "params": out}
+
+
 class RunKey:
     """A key in the form `run_keys` writes (``params`` and ``seed``; or ``public_key`` alone, for a party elsewhere),
     each signature at the next leaf."""
@@ -950,7 +984,7 @@ def list_config(cfg: Mapping[str, Any], bound: Mapping[str, Any], keys: Mapping[
     half of its key (``keys``: its key's file)."""
     at = {r: "{}:{}".format(*s.getsockname()[:2]) for r, s in (listening or {}).items()}
     return {"protocol": cfg["protocol"],
-            "params": json.loads(Path(bound["params"]).read_text()),
+            "params": list_params(cfg, bound["params"]),
             "subparties": {p: {sub: s["runs"] for sub, s in t["subparties"].items()}
                            for p, t in bound["party"].items() if t.get("subparties")},
             "party": [{"name": r, "machine": x["machine"], "address": at.get(r, x["address"]),
