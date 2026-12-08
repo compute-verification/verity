@@ -6,7 +6,7 @@ verifier's bit is accept. With `--apart`, the run is `verity run`'s (`verity_cli
 configuration in `benchmarks/runs/` with the bindings written here (`deployment`): each party, and each subparty, in a
 process of its own, the processes meeting over loopback TCP, on real clocks and the operating system's coins.
 
-    verity bench lists remote|onsite [--out DIR] [--apart]
+    verity bench lists remote|onsite [--out DIR] [--apart] [--served D] [--config FILE]
 """
 from __future__ import annotations
 
@@ -103,10 +103,19 @@ def _case(d: Path) -> tuple[dict, dict, bytes]:
     return case, answer, loop.checked(bytes.fromhex(case["commitment"]), bytes.fromhex(case["evidence"]), blobs)
 
 
-def auditor(id: str) -> dict[str, dict]:
-    """The auditor's parameters of the list `id`'s entries, by the entry's id: its configuration's tables (`CONFIGS`),
-    fixed before the epoch is made."""
-    return K.parse(CONFIGS[id].read_text()).get("params", {})
+def configuration(id: str, config: Path | None = None) -> tuple[Path, dict]:
+    """The configuration of the list `id`'s run, `config` or else the list's own (`CONFIGS`), and its parsed tables.
+    Refused where it names another list."""
+    path = CONFIGS[id] if config is None else config
+    cfg = K.parse(path.read_text())
+    _need(cfg.get("protocol") == id, f"{path} configures {cfg.get('protocol')!r}, not the list {id!r}")
+    return path, cfg
+
+
+def auditor(id: str, config: Path | None = None) -> dict[str, dict]:
+    """The auditor's parameters of the list `id`'s entries, by the entry's id: its configuration's tables
+    (`configuration`), fixed before the epoch is made."""
+    return configuration(id, config)[1].get("params", {})
 
 
 def phase(tmp: Path, state: Path | None = None, policy: dict | None = None) -> tuple:
@@ -294,11 +303,11 @@ def entries(id: str) -> tuple[str, ...]:
     return loop.Hosted.of((str(D.build(ONSITE_PACKAGE, "product")), "spec"), id).entries
 
 
-def bound(id: str, params: list) -> list:
-    """Each entry's parameters of the list `id`'s run (`arguments`) less the keys its configuration states (`auditor`),
-    which `verity run` adds back: the bindings' parameters. An entry whose epoch was made at another value of such a
-    key is refused, naming both."""
-    tables = auditor(id)
+def bound(id: str, params: list, config: Path | None = None) -> list:
+    """Each entry's parameters of the list `id`'s run (`arguments`) less the keys its configuration `config` states
+    (`auditor`), which `verity run` adds back: the bindings' parameters. An entry whose epoch was made at another value
+    of such a key is refused, naming both."""
+    tables = auditor(id, config)
     out = []
     for e, p in zip(entries(id), params, strict=True):
         table = tables.get(e, {})
@@ -308,10 +317,11 @@ def bound(id: str, params: list) -> list:
     return out
 
 
-def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path) -> tuple[Path, Path]:
-    """The list `id`'s run on `arguments`' `args` as `verity run` takes it -> its configuration, `CONFIGS`' file with
-    each party at loopback's port 0 (an address is out of its hash; `verity run` binds each and hands it to the party's
-    process), and its bindings: the run's parameters less the configuration's (`bound`), each party's device
+def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path,
+               config: Path | None = None) -> tuple[Path, Path]:
+    """The list `id`'s run on `arguments`' `args` as `verity run` takes it -> its configuration, the file `config`
+    (`configuration`) with each party at loopback's port 0 (an address is out of its hash; `verity run` binds each and
+    hands it to the party's process), and its bindings: the run's parameters less the configuration's (`bound`), each party's device
     (`capabilities`, from the file `device.json` written here), the verifier's state directory (`VERIFIER_STATE`, where
     the run before serving left what its device keeps), and the prover's and the memory attester's subparties
     (`subparties`), each at loopback's port 0."""
@@ -320,11 +330,11 @@ def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path) -> tup
     (out / "device.json").write_text(json.dumps({
         "list": id, "given": given["prover"]["given"].hex(), "coins": coins_record(phase),
         "device": {"epoch": str(device.tmp), "w": device.w, "record": device.record}}))
-    (out / "params.json").write_text(json.dumps({"params": bound(id, params), "statement": None}))
-    cfg = K.parse(CONFIGS[id].read_text())
+    (out / "params.json").write_text(json.dumps({"params": bound(id, params, config), "statement": None}))
+    path, cfg = configuration(id, config)
     for p in cfg["party"]:
         p["address"] = LOOPBACK
-    (config := out / CONFIGS[id].name).write_text(K.render(cfg))
+    (config := out / path.name).write_text(K.render(cfg))
     lines = ['params = "params.json"', f"path = [{json.dumps(str(HERE))}]"]
     for p in PARTIES[id]:
         lines += ["", f"[party.{p}]", 'device = "run:capabilities"', 'data = "device.json"']
@@ -336,10 +346,12 @@ def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path) -> tup
     return config, bindings
 
 
-def run_apart(id: str, args: tuple[list, dict], phase: tuple, out: Path) -> tuple[int, dict]:
-    """One run of the list `id` on `arguments`' `args` by `verity run` (`deployment`), every role in a process of its
-    own meeting the others over loopback TCP -> its exit code, and each role's run summary (`RunResult.summary`)."""
-    config, bindings = deployment(id, args, phase, out)
+def run_apart(id: str, args: tuple[list, dict], phase: tuple, out: Path,
+              config: Path | None = None) -> tuple[int, dict]:
+    """One run of the list `id` on `arguments`' `args` by `verity run` (`deployment`, of the configuration `config`),
+    every role in a process of its own meeting the others over loopback TCP -> its exit code, and each role's run
+    summary (`RunResult.summary`)."""
+    config, bindings = deployment(id, args, phase, out, config)
     state = out / "state"
     rc = R.run_main([str(config), "--here", "--bindings", str(bindings), "--state", str(state)])
     summaries = {}
@@ -360,6 +372,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--apart", action="store_true", help="each party in a process of its own, over loopback TCP")
     ap.add_argument("--served", type=Path, metavar="D", help="the epoch served in the serve directory D, in the served "
                     "layout (`served`), whose run before serving left the verifier's state in OUT/verifier (with --out)")
+    ap.add_argument("--config", type=Path, metavar="FILE", help="the list's configuration, whose auditor's parameters "
+                    "the epoch is held to and which --apart runs (default: the list's in benchmarks/runs/)")
     a = ap.parse_args(argv)
     if a.served and not a.out:
         ap.error("--served reads the verifier's state the run before serving left in OUT/verifier: give --out")
@@ -369,7 +383,7 @@ def main(argv: list[str] | None = None) -> int:
         out.mkdir(parents=True, exist_ok=True)
         t = clock()
         try:
-            policy = auditor(id)[SC.INFERENCE_ONLY]
+            policy = auditor(id, a.config)[SC.INFERENCE_ONLY]
             epoch = (served(a.served, kept_of(out / VERIFIER_STATE), policy) if a.served else
                      phase(out, out / VERIFIER_STATE if a.apart else None, policy))
             args = arguments(id, epoch)
@@ -382,7 +396,7 @@ def main(argv: list[str] | None = None) -> int:
         seconds["build"] = clock() - t
         t = clock()
         if a.apart:
-            rc, summaries = run_apart(id, args, epoch, out)
+            rc, summaries = run_apart(id, args, epoch, out, a.config)
             outcomes = {p: s["outcomes"][p] for p, s in summaries.items()}
             ok = rc == 0 and outcomes.get("verifier") == ACCEPT
         else:

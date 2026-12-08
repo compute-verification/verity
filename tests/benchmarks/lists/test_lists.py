@@ -64,6 +64,17 @@ def _accepted(id: str, phase: tuple) -> None:
     assert all(b["bit"] for b in bits), bits
 
 
+def test_the_run_reads_the_configuration_it_is_given_and_refuses_another_lists(tmp_path):
+    cfg = L.K.parse(L.CONFIGS[L.REMOTE].read_text())
+    gamma = cfg["params"][L.SC.INFERENCE_ONLY]["gamma"]
+    cfg["params"][L.SC.INFERENCE_ONLY]["gamma"] = gamma + 1
+    (given := tmp_path / "given.toml").write_text(L.K.render(cfg))
+    assert L.configuration(L.REMOTE)[0] == L.CONFIGS[L.REMOTE]
+    assert L.auditor(L.REMOTE, given)[L.SC.INFERENCE_ONLY]["gamma"] == gamma + 1
+    with pytest.raises(RuntimeError, match="not the list 'verity/remote/v1'"):
+        L.auditor(L.REMOTE, L.CONFIGS[L.ONSITE])
+
+
 @OPT_IN
 def test_remotes_list_accepts_one_honest_run(phase):
     _accepted(L.REMOTE, phase)
