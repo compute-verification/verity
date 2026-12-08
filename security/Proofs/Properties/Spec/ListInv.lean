@@ -1,6 +1,7 @@
 module
 
 public import Proofs.Properties.Spec.ListFuel
+public import Proofs.Properties.Spec.Loop
 
 /-!
 # A list's soundness from an entry's: the invariant
@@ -8,6 +9,10 @@ public import Proofs.Properties.Spec.ListFuel
 `reach` is where the verifier's walk stops among the rounds of the run itself: its first round the log has no message
 for, or its last. A push never moves it back, and a message the verifier sends to no one there moves it on, so every
 such message is before it (`Fresh`), and then the walk is never done: a bit it ends with is one of them at `reach`.
+
+`Inv` is the invariant of the simulation (`invariant_inv`). Once entry `k`'s verifier has its bit, the list verifier
+holds it on every later log (`walk_done_stable`, `Done`), so the list's game has an accepted run where `G` fails only
+where the entry's has (`inv_after`). `listSoundFor` is the list's soundness from entry `k`'s.
 -/
 
 @[expose] public section
@@ -539,8 +544,9 @@ theorem walk_done_stable (d : Device) {W : Type} (O : Order W) :
       simp only [lastMove_verifier]
       split at hw
       · rename_i e0 hf
-        refine ⟨by first | exact hw | (rw [hf]; exact hw), fun e => ?_⟩
-        first | (rw [Array.find?_push, hf]; exact hw) | (simp only [Array.find?_push, hf]; exact hw)
+        refine ⟨hw, fun e => ?_⟩
+        rw [Array.find?_push, hf]
+        exact hw
       · cases hw
     · cases hw
 
@@ -588,6 +594,231 @@ theorem run_cons_of_head {e : Entry} {k : Nat} (h : e.run.head? = some k) : ∃ 
   | nil => simp [hr] at h
   | cons a r => rw [hr] at h; simp only [List.head?_cons, Option.some.injEq] at h; exact ⟨r, by rw [h]⟩
 
+theorem resultOf_push (L : Log) (e : Entry) (hs : e.sender = .prover) : resultOf (L.push e) = resultOf L := by
+  have h1 : toBit (shared (L.push e)) = toBit (shared L) := by
+    rw [shared_push]
+    split
+    · exact toBit_push _ _ (by simp [hs])
+    · rfl
+  simp only [resultOf, h1]
+
+theorem resultOf_push_congr (A B : Log) (e : Entry) (h : shared A = shared B) :
+    resultOf (A.push e) = resultOf (B.push e) := by
+  simp only [resultOf, shared_push, h]
+
 end Stable
+
+section After
+
+variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+  {S : Spec} {ppS : S.Params} {xS : S.Statement}
+
+/-- **What the list verifier's walk says of entry `k`**: an accepted run read the entry's bit as accept, and a move
+inside the entry's run is the entry verifier's. -/
+theorem list_track (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (L : Log) (d : Device) :
+    (∀ q, build (Spec.list specs) pp .verifier x () L d = .output [] q (.ok ()) →
+      ∃ t, build S ppS .verifier xS () (L.inside k) d = .done (some ⟨ACCEPT, t⟩)) ∧
+    ((build (Spec.list specs) pp .verifier x () L d).position.head? = some k →
+      build (Spec.list specs) pp .verifier x () L d = (build S ppS .verifier xS () (L.inside k) d).under k) := by
+  have hc : ∀ view : View Unit,
+      (if view.held.accepts then pure () else throw LIST : Flock.V Unit) = .ok () →
+      Held.accepts (view.held.extract 0 view.held.size) = true := by
+    intro view hv
+    rw [Array.extract_eq_self_of_le (Nat.le_refl _)]
+    by_cases ha : view.held.accepts = true
+    · exact ha
+    · simp [ha, throw, throwThe, MonadExceptOf.throw] at hv
+  have T := runs_track d (Spec.list specs).id (Spec.list specs).parties
+    (fun view => if view.held.accepts then pure () else throw LIST) 0 hc specs pp x (fun i => i) L #[] none
+    (Nat.le_refl _)
+  have hlt : k < (entries specs pp x).length := by
+    by_contra hc'
+    rw [List.getElem?_eq_none (by omega)] at hk
+    cases hk
+  have T' := (all_iff _ specs pp x _).mp T k hlt
+  have he : (entries specs pp x)[k] = ⟨S, ppS, xS⟩ := by
+    rw [List.getElem?_eq_getElem hlt] at hk
+    exact Option.some.inj hk
+  rw [he] at T'
+  simp only [Array.size_empty, Nat.zero_add] at T'
+  exact T'
+
+/-- **The list's state once entry `k`'s verifier has its bit**: the list's run has bit 0 and every entry before its
+count, entry `k`'s verifier's walk on what the list verifier holds of entry `k` ends with a bit on every device, and
+where that bit is accept, `G` holds of the entry's run in the list's. -/
+def Done (S : Spec) (ppS : S.Params) (xS : S.Statement) (k : Nat) (device : Party → Nat → Device) (G : Run → Prop) (σ : State) : Prop :=
+  σ.run.bit = false ∧ (∀ e ∈ σ.run.log, e.time < σ.run.log.size + σ.run.waits) ∧
+    ∃ b : Option Stamped, (∀ d, build S ppS .verifier xS () ((holdsAt device σ .verifier).inside k) d = .done b) ∧
+      ∀ t, b = some ⟨ACCEPT, t⟩ → G (resultOf (σ.run.log.inside k))
+
+theorem done_next (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) {device : Party → Nat → Device}
+    {G : Run → Prop} {σ : State} (hD : Done S ppS xS k device G σ) (turn : Turn) (r : Nat → Option ByteArray)
+    (R : Run) (c : ByteArray)
+    (hs : step (sendAt device σ turn) turn.first [(.verifier, listV specs pp x device σ r), (.prover, turn.move)]
+      σ.run = .inr R) :
+    Done S ppS xS k device G (nextOf device σ turn R c) := by
+  obtain ⟨hbit, ht, b, hb, hG⟩ := hD
+  have HN := holdsAt_next device σ turn R c .verifier ht
+  have hlogN : (nextOf device σ turn R c).run.log = R.log := rfl
+  rcases step_inr_log hs with ⟨hlog, -⟩ | ⟨q, mv, e, hp, hlog, -, -, hq, hpu⟩
+  · refine ⟨(step_inr_bit hs).trans hbit, times_next ht hs, b, ?_, ?_⟩
+    · rw [HN.1 hlog]; exact hb
+    · rw [hlogN, hlog]; exact hG
+  · have hnotk : q = .verifier → e.run.head? ≠ some k := by
+      intro hqv hhd
+      subst hqv
+      have hm := pickOf_mem hp
+      simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
+      rcases hm with ⟨-, hm⟩ | ⟨hq', -⟩
+      · have hpos := Pushed.position hpu
+        have htop : Entry.top e = k := by
+          obtain ⟨r', hr'⟩ := run_cons_of_head hhd
+          unfold Entry.top; rw [hr']; rfl
+        rw [hm, htop] at hpos
+        have hu := (list_track hk _ _).2 hpos
+        rw [hb] at hu
+        have hmd : mv = .done b := hm.trans (by simpa [Move.under] using hu)
+        rcases hpu with ⟨_, _, _, _, _, h1⟩ | ⟨_, _, h1⟩ <;> rw [hmd] at h1 <;> cases h1
+      · cases hq'
+    obtain ⟨e', hr, -, -, -, -, hH0, hH1⟩ := HN.2 e hlog
+    refine ⟨(step_inr_bit hs).trans hbit, times_next ht hs, b, ?_, ?_⟩
+    · have key : ∀ M : Log, (∀ d, build S ppS .verifier xS () (M.inside k) d = .done b) →
+          ∀ d, build S ppS .verifier xS () (Log.inside (M.push e') k) d = .done b := by
+        intro M hM d
+        by_cases hhd : e'.run.head? = some k
+        · obtain ⟨r', hr'⟩ := run_cons_of_head hhd
+          rw [Log.inside_push_self e' hr']
+          exact (walk_done_stable d (S.order ppS xS) S.id S.parties _ #[] none b (hM d) d).2 _
+        · rw [Log.inside_push_ne e' hhd]; exact hM d
+      cases hc : (e.sender == Party.verifier || e.receivers.contains .verifier)
+      · rw [hH0 hc]; exact hb
+      · rw [hH1 hc]; exact key _ hb
+    · intro t hbt
+      rw [hlogN, hlog]
+      by_cases hhd : e.run.head? = some k
+      · obtain ⟨r', hr'⟩ := run_cons_of_head hhd
+        rw [Log.inside_push_self e hr']
+        have hqp : q = .prover := by
+          have hm := pickOf_mem hp
+          simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
+          rcases hm with ⟨hq', -⟩ | ⟨hq', -⟩
+          · exact absurd hhd (hnotk hq')
+          · exact hq'
+        rw [resultOf_push _ { e with run := r' } (show e.sender = .prover by rw [hq, hqp])]
+        exact hG t hbt
+      · rw [Log.inside_push_ne e hhd]; exact hG t hbt
+
+/-- **Once entry `k`'s verifier has its bit**, the list's game never has `EvL`. -/
+theorem done_le (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (device : Party → Nat → Device) (P : Prover)
+    (G : Run → Prop) : ∀ fuel σ, Done S ppS xS k device G σ → probL specs pp x k device P G fuel σ ≤ 0
+  | 0, σ, hD => by simp [probL, gameOf, playOf, Game.prob, EvL, hD.1]
+  | fuel + 1, σ, hD => by
+    unfold probL
+    rw [prob_two]
+    refine (flipAvg_mono _ _ (fun _ => 0) fun r _ => ?_).trans (flipAvg_const _ 0).le
+    change afterVal (EvL k G) (fun R => Game.avg fun c : Flip (P.turn device σ).flip =>
+        probL specs pp x k device P G fuel (nextOf device σ (P.turn device σ) R c.bytes))
+      (step (sendAt device σ (P.turn device σ)) (P.turn device σ).first
+        [(.verifier, listV specs pp x device σ r), (.prover, (P.turn device σ).move)] σ.run) ≤ 0
+    cases hs : step (sendAt device σ (P.turn device σ)) (P.turn device σ).first
+        [(.verifier, listV specs pp x device σ r), (.prover, (P.turn device σ).move)] σ.run with
+    | inl R =>
+      have hE : ¬ EvL k G R := by
+        rintro ⟨hb1, hng⟩
+        rcases step_inl_log hs with hb | ⟨place, result, hp, hb, hlog⟩
+        · rw [hb, hD.1] at hb1; cases hb1
+        · have hm := pickOf_mem hp
+          simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
+          rcases hm with ⟨-, hm⟩ | ⟨hq', -⟩
+          · rw [hb1] at hb
+            cases result with
+            | error _ => simp [Except.isOk, Except.toBool] at hb
+            | ok u =>
+              obtain ⟨t, ht⟩ := (list_track hk _ _).1 place hm.symm
+              obtain ⟨-, -, b, hbD, hG⟩ := hD
+              rw [hbD] at ht
+              injection ht with ht'
+              rw [hlog, Log.inside_push_ne _ (by simp)] at hng
+              exact hng (hG t ht')
+          · cases hq'
+      simp [afterVal, Game.prob, hE]
+    | inr R =>
+      refine (Game.avg_mono fun c => ?_).trans (Game.avg_const 0).le
+      exact done_le hk device P G fuel _ (done_next hk hD _ r R c.bytes hs)
+
+variable (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hv : S.parties.contains .verifier = true)
+  {device : Party → Nat → Device} {P : Prover} {σL σS : State}
+  (h : Rel specs pp x k (Uses S ppS xS) device P σL σS)
+
+include hk hv h in
+/-- **Once entry `k`'s run ends**, the list's game has `EvL` with probability at most the entry's end has `EvS`. -/
+theorem inv_after (G : Run → Prop) (hJ : Inv S ppS xS device σL σS) (ρ : Nat → Option ByteArray) (c : ByteArray)
+    (RS RL : Run) (hρ : ∀ n, entryV device S ppS xS σS (fun _ => none) = .flip n → (ρ n).isSome)
+    (hs : stepS specs pp x k device P S ppS xS σL σS ρ = .inl RS)
+    (hl : stepL specs pp x k device P σL (listCoins specs pp x k device P S ppS xS σL σS ρ c) = .inr RL) (fuel : Nat) :
+    probL specs pp x k device P G fuel (nextOf device σL (plan specs pp x k device P σL).turn RL
+        (back c (plan specs pp x k device P σL).need (plan specs pp x k device P σL).turn.flip)) ≤
+      Game.prob (EvS G) (.ret RS) PUnit.unit := by
+  by_cases hE : EvS G RS
+  · exact (Game.prob_le_one _ _ _).trans (by simp [Game.prob, hE])
+  refine (done_le hk device P G fuel _ ?_).trans (by simp)
+  obtain ⟨place, result, hout, hbS, hlogS, hlogL⟩ :=
+    (one_end hk hv h (inv_nd S ppS xS hJ (fun _ => none)) ρ hρ c RS hs).2 RL hl
+  have HN := holdsAt_next device σL (plan specs pp x k device P σL).turn RL
+    (back c (plan specs pp x k device P σL).need (plan specs pp x k device P σL).turn.flip) .verifier hJ.2.1
+  obtain ⟨e', hr, hpl, hsd, hrc, hby, -, hH1⟩ := HN.2 _ hlogL
+  refine ⟨(step_inr_bit hl).trans hJ.1, times_next hJ.2.1 hl, some ⟨e'.bytes, e'.time⟩, fun d => ?_, ?_⟩
+  · rw [hH1 (by simp), Log.inside_push_self e' (r := []) hr,
+      ← holdsAt_entry device σL σS k h.shared h.arrival]
+    have hw := walk_bit _ (S.order ppS xS) S.id S.parties _ #[] none place result { e' with run := [] } rfl hpl hsd hrc
+      hout
+    exact (walk_done_stable _ (S.order ppS xS) S.id S.parties _ #[] none _ hw d).1
+  · intro t hbt
+    simp only [Option.some.injEq, Stamped.mk.injEq] at hbt
+    have hacc : (if result.isOk then ACCEPT else REJECT) = ACCEPT := hby.symm.trans hbt.1
+    have hok : result.isOk = true := by
+      cases hr' : result.isOk
+      · rw [hr'] at hacc
+        simp [ACCEPT, REJECT] at hacc
+      · rfl
+    have hG : G (resultOf RS.log) := by
+      by_contra hn
+      exact hE ⟨hbS.trans hok, hn⟩
+    have hin : RL.log.inside k = (σL.run.log.inside k).push ⟨[], place, .verifier, [],
+        if result.isOk then ACCEPT else REJECT, σS.run.log.size + σS.run.waits⟩ := by
+      rw [hlogL]; exact Log.inside_push_self _ rfl
+    show G (resultOf (RL.log.inside k))
+    rw [hin, ← resultOf_push_congr _ _ _ h.shared, ← hlogS]
+    exact hG
+
+omit hv h in
+include hk hv in
+theorem invariant_inv (G : Run → Prop) : Invariant specs pp x k device P S ppS xS G (Inv S ppS xS device) where
+  nd := fun _ _ hJ _ b => inv_nd S ppS xS hJ _ b
+  bit := fun _ _ hJ => hJ.1
+  acc := fun _ _ hJ h r place result hout => absurd hout (inv_acc S ppS xS hk hv h hJ r place result)
+  next := fun _ _ ρ c RS RL hJ _ _ hs hl => inv_next S ppS xS hJ ρ c RS RL hs hl
+  after := fun _ _ ρ c RS RL hJ h hρ hs hl fuel => inv_after hk hv h G hJ ρ c RS RL hρ hs hl fuel
+
+end After
+
+/-- **A list is sound for what entry `k` is sound for**, where entry `k` is between the verifier and the prover in
+that order. -/
+theorem listSoundFor (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+    (G : Run → Prop) (δ : ℝ≥0∞) (h2 : ∀ S ∈ specs, ∀ p ∈ S.parties, p = .prover ∨ p = .verifier) :
+    Specs.All (fun S ppS xS j => j = k → S.parties = [.verifier, .prover] →
+      (∀ device fuel, S.SoundFor ppS xS device fuel (fun run => G (resultOf run.log)) δ) →
+      Specs.All (fun S' pp' x' j' => j' ≠ k → ∀ i, Uses S' pp' x' i → ¬ Uses S ppS xS i) specs pp x 0 →
+      ∀ device fuel, (Spec.list specs).SoundFor pp x device fuel (fun run => G (resultOf (run.log.inside k))) δ)
+      specs pp x 0 := by
+  have H := (all_iff _ specs pp x 0).mp (listSoundFor_of_invariant specs pp x k G δ h2)
+  refine (all_iff _ specs pp x 0).mpr fun j hj hjk hparts hS hall => ?_
+  refine H j hj hjk hparts hS hall fun device P => ?_
+  rw [Nat.zero_add] at hjk
+  subst hjk
+  have hk : (entries specs pp x)[j]? =
+      some ⟨(entries specs pp x)[j].1, (entries specs pp x)[j].2.1, (entries specs pp x)[j].2.2⟩ := by
+    rw [List.getElem?_eq_getElem hj]
+  exact ⟨_, inv_empty _ _ _, invariant_inv hk (by rw [hparts]; rfl) G⟩
 
 end Core.Spec.ListSim
