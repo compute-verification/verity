@@ -194,4 +194,4 @@ roots = ["Proofs.Core", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowd
   "Proofs.Properties.Spec.List", "Proofs.Properties.Spec.Stated", "Proofs.Properties.Spec.Sound",
   "Proofs.Properties.Spec.ListSound", "Proofs.Properties.Spec.ListStep", "Proofs.Properties.Spec.ListOne",
   "Proofs.Properties.Spec.ListFuel", "Proofs.Properties.Spec.ListInv", "Proofs.Properties.Spec.ListPerm",
-  "Proofs.Properties.Spec.ListWith", "Proofs.Properties.Spec.ListWithStep"]
+  "Proofs.Properties.Spec.ListWith", "Proofs.Properties.Spec.ListWithStep", "Proofs.Properties.Spec.ListWithPick"]

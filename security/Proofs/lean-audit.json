@@ -11,6 +11,7 @@
   "Proofs.Properties.Spec.ListPerm",
   "Proofs.Properties.Spec.ListWith",
   "Proofs.Properties.Spec.ListWithStep",
+  "Proofs.Properties.Spec.ListWithPick",
   "Proofs.Core",
   "Proofs.Core.Rec",
   "Proofs.Core.CanonicalJson",
