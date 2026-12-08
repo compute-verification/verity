@@ -1,6 +1,5 @@
-"""`registry.sparse_mla_trtllm` (the TRT-LLM-gen sparse MLA decode kernel a B300 runs for GLM-5.3) against a model of the kernel
-written from its SASS: per thread lane, every key of every tile a CTA visits (masked ones and tiles past the row included), the
-merge's pads; the launch's CTA bound; and softmax attention within bf16 rounding."""
+"""`registry.sparse_mla_trtllm` (the TRT-LLM-gen sparse MLA decode kernel a B300 runs for GLM-5.3) against `trtllm_mla_model`, a
+model of the kernel written from its SASS; the launch's CTA bound; the cut; and softmax attention within bf16 rounding."""
 from __future__ import annotations
 
 import numpy as np
@@ -9,107 +8,10 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 from verity.circuits.ops.prims import HopperBF16WgmmaDot16 as DOT
 
-from tests.program.test_fp8_moe import _ffma, _fmul, _q, _rn
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry import sparse_mla as M
+from tests.program.trtllm_mla_model import kernel_model
 from verity_vllm.definitions.registry import sparse_mla_trtllm as X
 
 GLM = X.SPARSE_MLA_BLACKWELL_GLM53
-SIGN, NEG_MAX = 1 << 31, 0xFF7FFFFF
-
-
-# --- the model -------------------------------------------------------------------------------------------------------------------
-
-def _ftz(w: int) -> int:
-    return w & SIGN if (w >> 23) & 0xFF == 0 else w
-
-
-def _fadd(a: int, b: int) -> int:
-    return _rn(_q(a) + _q(b), a & b & SIGN)
-
-
-def _fmax_ftz(a: int, b: int) -> int:
-    a, b = _ftz(a), _ftz(b)
-    return a if _q(a) > _q(b) else b
-
-
-def _ex2(x: int) -> int:
-    return P.MufuEx2Ftz.evaluate(x)
-
-
-def _bf16(w: int) -> int:
-    return ((w + 0x7FFF + ((w >> 16) & 1)) >> 16) & 0xFFFF
-
-
-def _dot(acc: int, a: list[int], b: list[int]) -> int:
-    for k in range(0, len(a), 16):
-        acc = DOT.evaluate(acc, *a[k:k + 16], *b[k:k + 16])
-    return acc
-
-
-def _cta(q, kv, n: int, t0: int, t1: int, scale: int, DV: int, BN: int = 128):
-    """One CTA's tiles [t0, t1) as its threads run them: (m, l, o) at its end, l the sum of its 32 lanes."""
-    m, lanes, o = NEG_MAX, [0] * (BN // 4), [0] * DV
-    neg = scale ^ SIGN
-    for t in range(t0, t1):
-        keys = range(t * BN, (t + 1) * BN)
-        s = [_dot(0, kv[k], q) if k < n else NEG_MAX for k in keys]
-        m_new = m
-        for x in s:
-            m_new = _fmax_ftz(m_new, x)
-        neg_ms = _fmul(0 if m_new == NEG_MAX else m_new, neg)
-        p = [_ex2((lambda a, b, c: _ftz(_ffma(_ftz(a), _ftz(b), _ftz(c))) if (j % 32) < 8 else _ffma(a, b, c))(x, scale, neg_ms))
-             for j, x in enumerate(s)]
-        corr = _ex2(_fmul(_fadd(m, _ftz(m_new) ^ SIGN), scale))
-        for w in range(BN // 32):
-            for r in range(8):
-                L = 8 * w + r
-                acc = _ffma(corr, lanes[L], p[32 * w + r])
-                for j in (1, 2, 3):
-                    acc = _fadd(acc, p[32 * w + 8 * j + r])
-                lanes[L] = acc
-        o = [_fmul(x, corr) for x in o]
-        pb = [_bf16(x) for x in p]
-        for k0 in range(0, BN, 16):
-            for d in range(DV):
-                col = [kv[t * BN + k0 + j][d] if t * BN + k0 + j < n else 0 for j in range(16)]
-                o[d] = DOT.evaluate(o[d], *pb[k0:k0 + 16], *col)
-        m = m_new
-    tot = None
-    for w in range(BN // 32):
-        v = lanes[8 * w:8 * w + 8]
-        x = _fadd(_fadd(_fadd(v[0], v[4]), _fadd(v[2], v[6])), _fadd(_fadd(v[1], v[5]), _fadd(v[3], v[7])))
-        tot = x if tot is None else _fadd(tot, x)
-    return m, tot, o
-
-
-def kernel_model(qn, qr, kv, NS: int, scale_f: float = 0.0625, BN: int = 128) -> list[int]:
-    """The kernel on one head's row of n = len(kv) keys under a launch's CTA bound NS."""
-    q, n, DV = list(qn) + list(qr), len(kv), len(qn)
-    scale = M.scale_log2_bits(scale_f)
-    tiles = -(-n // BN)
-    nctas = min(tiles, NS)
-    per = -(-n // (BN * nctas))
-    if NS == 1:
-        _, l, o = _cta(q, kv, n, 0, tiles, scale, DV, BN)
-        inv = _ftz(P.MufuRcpFtz.evaluate(_ftz(l)))
-        return [_bf16(_fmul(x, inv)) for x in o]
-    parts = [_cta(q, kv, n, c * per, (c + 1) * per, scale, DV, BN) for c in range(nctas)]
-    parts = [(m, l, [_bf16(x) for x in o]) for m, l, o in parts]
-    m, l, acc = NEG_MAX, 0, [0] * DV
-    for i in range(-(-nctas // 4) * 4):
-        mi, li, oi = parts[min(i, nctas - 1)]
-        if i < nctas:
-            m_new = _fmax_ftz(mi, m)
-            a = _ex2(_ftz(_fmul(_ftz(_fadd(m, _ftz(m_new) ^ SIGN)), scale)))
-            b = _ex2(_ftz(_fmul(_ftz(_fadd(mi, _ftz(m_new) ^ SIGN)), scale)))
-        else:
-            m_new, a, b = m, 0x3F800000, 0
-        l = _ftz(_ffma(a, l, _ftz(_fmul(li, b))))
-        acc = [_ffma(x << 16, b, _fmul(y, a)) for x, y in zip(oi, acc)]
-        m = m_new
-    inv = P.MufuRcpFtz.evaluate(l)
-    return [_bf16(_fmul(x, inv)) for x in acc]
 
 
 # --- inputs ----------------------------------------------------------------------------------------------------------------------
@@ -157,6 +59,23 @@ def test_the_head_at_the_served_widths_is_the_kernel_model(T: int, NS: int) -> N
     qn, qr, kv = _case(T + NS, T, GLM["DR"], GLM["DV"])
     rows = [[int(x) for x in r] for r in kv]
     assert _head(T, NS, GLM["DR"], GLM["DV"], qn, qr, kv) == kernel_model(qn.tolist(), qr.tolist(), rows, NS)
+
+
+@pytest.mark.parametrize("T,NS", [(129, 8), (1100, 8), (2048, 1)])
+def test_the_cut_holds_each_tiles_units_and_each_column_blocks_ends(T: int, NS: int) -> None:
+    row = bind(X.SparseMlaBlackwell, T=T, NS=NS, **GLM)
+    by_name: dict[str, int] = {}
+    for u, n in X.head_chain(row):
+        by_name[u.base_id] = by_name.get(u.base_id, 0) + n
+    tiles, nb, NH = -(-T // 128), GLM["DV"] // X.cols(GLM["DV"]), GLM["NH"]
+    ctas = sum(t0 < t1 for t0, t1 in X.cta_tiles(T, NS, 128))
+    assert by_name.pop("SparseMlaBlackwellDots_v1") == NH * sum(-(-min(128, T - 128 * t) // X.DOT_KEYS) for t in range(tiles))
+    assert by_name.pop("SparseMlaBlackwellSoftmax_v1") == NH * tiles
+    assert by_name.pop("SparseMlaBlackwellValues_v1") == NH * tiles * nb
+    if NS == 1:
+        assert by_name == {"SparseMlaBlackwellEnd_v1": NH * nb}
+    else:
+        assert by_name == {"SparseMlaBlackwellSplitEnd_v1": NH * nb * ctas, "SparseMlaBlackwellMerge_v1": NH * nb}
 
 
 def test_a_token_is_its_heads() -> None:
