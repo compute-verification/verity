@@ -49,8 +49,9 @@ PARTIES = {REMOTE: ("verifier", "prover"), ONSITE: ("verifier", "prover", NETWOR
 #: each list's entries, in its order
 ENTRIES = {REMOTE: ("policy", "work", "spot"),
            ONSITE: ("communication", "policy", "space", "work", "bandwidth", "spot", "wipe")}
-#: the parties that run as subparties, one for each entry, so that a long move in one entry delays no other's
-SPLIT = ("prover",)
+#: the parties that run as subparties, one for each entry they are a party of (None: every entry), so that a long move
+#: in one entry delays no other's
+SPLIT = {"prover": None, MEMORY: ("space", "bandwidth", "wipe")}
 SEEDS = {REMOTE: b"remote's list", ONSITE: b"onsite's list"}
 SALT_SEED = b"the execution phase's salt"
 TABLE = "tied-table/0"
@@ -182,7 +183,8 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
 def subparties(id: str) -> dict[str, dict[str, list[list[int]]]]:
     """Each party of `SPLIT` as its subparties in the list `id`: one for each entry, named after the party and the
     entry, the entry's run its one run. The first, under the party's name, makes the list's own rounds."""
-    return {p: {f"{p}-{e}": [[place(id), k]] for k, e in enumerate(ENTRIES[id])} for p in SPLIT}
+    return {p: {f"{p}-{e}": [[place(id), k]] for k, e in enumerate(ENTRIES[id]) if of is None or e in of}
+            for p, of in SPLIT.items() if p in PARTIES[id]}
 
 
 def roles(id: str) -> dict[str, str]:
