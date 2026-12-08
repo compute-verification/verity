@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Properties.Spec.PolicyList
+public import Proofs.Properties.Remote.PolicyList
 
 /-!
 # Remote's spec is sound for the policy's run: the proofs
@@ -16,7 +16,7 @@ ends with bit 1 has `RemoteHeld` (`remoteHolds`, by `Core.Spec.prob_gameOf_eq_ze
 
 @[expose] public section
 
-namespace Properties.Spec.Policy
+namespace Properties.Remote.Policy
 
 open Core Core.Spec Properties.Spec.Loop
 open Lean (Json)
@@ -775,4 +775,4 @@ theorem remoteHolds : RemoteHolds := by
 
 end Game
 
-end Properties.Spec.Policy
+end Properties.Remote.Policy

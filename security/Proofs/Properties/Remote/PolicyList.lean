@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Properties.Spec.Policy
+public import Proofs.Properties.Remote.Policy
 public import Proofs.Properties.Spec.ListWithFuel
 
 /-!
@@ -13,7 +13,7 @@ entry sound (`entryHolds`) and among the prover's, the list is sound for it (`Co
 
 @[expose] public section
 
-namespace Properties.Spec.Policy
+namespace Properties.Remote.Policy
 
 open Core Core.Spec
 open Lean (Json)
@@ -126,6 +126,15 @@ theorem uses_sampled {pp : (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).h
     obtain ⟨_, h⟩ := names_round h
     exact not_names_last h
 
+/-- Remote's three entries' specs: the policy's, Pearl+'s and SPOT's. -/
+abbrev specs : List Spec := Hosteds.specs (Remote.V1.entries.map Composition.Entry.hosted)
+
+/-- **The list of remote's entries is sound at 0** for `RunHeld` of the policy's run inside it, up to its bit, on
+every device family and for every fuel. -/
+def ListHolds : Prop :=
+  ∀ (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (device : Party → Nat → Device) (fuel : Nat),
+    (Spec.list specs).SoundFor pp x device fuel (fun run => RunHeld pp.1 (resultOf (run.log.inside 0))) 0
+
 theorem listHolds : ListHolds := by
   intro ⟨p0, p1, p2, ⟨⟩⟩ ⟨x0, x1, x2, ⟨⟩⟩ device fuel
   have h := ListWith.listSoundWith specs (p0, p1, p2, ()) (x0, x1, x2, ()) 0 (RunHeld p0) 0
@@ -138,4 +147,4 @@ theorem listHolds : ListHolds := by
     rw [uses_policy hp] at hi
     exact absurd (uses_sampled hi) (by decide)
 
-end Properties.Spec.Policy
+end Properties.Remote.Policy

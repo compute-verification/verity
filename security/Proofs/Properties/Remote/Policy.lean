@@ -1,6 +1,6 @@
 module
 
-public import Properties.Spec.Policy
+public import Properties.Remote.Policy
 public import Proofs.Properties.Spec.Accepted
 public import Proofs.Properties.Spec.Entry
 public import Proofs.Properties.Composition
@@ -20,7 +20,7 @@ the statement's outputs, which is `entryHolds`.
 
 @[expose] public section
 
-namespace Properties.Spec.Policy
+namespace Properties.Remote.Policy
 
 open Core Core.Spec Properties.Spec.Loop
 open Lean (Json)
@@ -146,6 +146,16 @@ theorem runHeld_of_accepted {pp : ByteArray} {x : Json} {log : Log} (hA : Accept
 theorem holds : Holds := fun pp x =>
   soundOfAccepted spec pp x (RunHeld pp) fun _ => runHeld_of_accepted
 
+/-- **The policy's entry in remote's list**, its spec on the statement the list gives it. -/
+abbrev entry : Spec :=
+  (Composition.Entry.ofCheck Remote.V1.tied Remote.V1.ties InferenceOnlyVerifier.Protocol.protocol).hosted.spec
+
+/-- **The policy's entry is sound at 0** for `RunHeld` of its run up to its bit, on every device family and for every
+fuel. -/
+def EntryHolds : Prop :=
+  ∀ (pp : ByteArray) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat),
+    entry.SoundFor pp x device fuel (fun run => RunHeld pp (resultOf run.log)) 0
+
 /-- An accepting last move of a subprotocol's spec in a list is one of the subprotocol's own spec, on the outputs
 the list's statement gives it. -/
 theorem entry_accepted (S : Spec) (outputs : Json → S.Statement) (case : S.Params → Held → Flock.V Composition.Case)
@@ -159,4 +169,4 @@ theorem entryHolds : EntryHolds := fun pp x =>
     have h := entry_accepted spec _root_.id _ _ pp x _ hA
     exact runHeld_of_accepted h
 
-end Properties.Spec.Policy
+end Properties.Remote.Policy

@@ -1,10 +1,14 @@
 module
 
-public import Properties.Spec.Entry
+public import Proofs.Properties.Spec.Accepted
 public import Proofs.Properties.Spec.Walk
 
 /-!
-# A spec on another statement, and with a last round that also holds more: the proofs
+# A spec on another statement, and with a last round that also holds more
+
+`OnSound`: `S` on another statement under its own id (`Spec.on`) is sound where `S` is, on the statement each gives,
+at any error. `AlsoAccepted`: where the last move of `S` with more in its last round (`Spec.also`) accepts, the last
+move of `S` accepts, on the same log; so `S.also` is sound at 0 for every property `Accepted` of `S` gives.
 
 `S.on S.id each` is `S` at the statement `each` gives, in its game too (`onSound`). The verifier's walk of `O.also`
 is that of `O` but at the last round, whose check accepts only where `O`'s does (`walk_also`); that is `alsoAccepted`.
@@ -15,6 +19,17 @@ is that of `O` but at the last round, whose check accepts only where `O`'s does 
 namespace Core.Spec
 
 open Properties.Spec.Loop
+
+/-- **`S` on another statement under its own id is sound where `S` is**, on the statement `each` gives. -/
+def OnSound : Prop :=
+  ∀ (S : Spec) {X : Type} (each : X → S.Statement) (pp : S.Params) (x : X) (device : Party → Nat → Device)
+    (fuel : Nat) (G : Run → Prop) (δ : ENNReal),
+    S.SoundFor pp (each x) device fuel G δ → (S.on S.id each).SoundFor pp x device fuel G δ
+
+/-- **An accepting last move of `S.also extra` is one of `S`**, on the same log. -/
+def AlsoAccepted : Prop :=
+  ∀ (S : Spec) (extra : S.Params → S.Statement → Held → Flock.V Unit) (pp : S.Params) (x : S.Statement) (log : Log),
+    Accepted (S.also extra) pp x log → Accepted S pp x log
 
 theorem onSound : OnSound := fun _ _ _ _ _ _ _ _ _ h => h
 
