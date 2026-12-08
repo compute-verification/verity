@@ -76,8 +76,8 @@ def selection() -> dict[str, Any]:
             valid, invalid = current_platform.get_valid_backends(cap, cfg, num_heads=heads)
             out[f"decode kv={kv} heads={heads}"] = {"valid": [c.backend.name for c in sorted(valid, key=lambda c: c.priority)],
                                                    "invalid": {b.name: r for b, r in invalid.items()}}
-    pre = _auto_select_mla_prefill_backend(cap, MLAPrefillSelectorConfig(dtype=torch.bfloat16,
-                                                                         mla_dimensions=MLADimensions(NOPE, DR, VH)))
+    dims = MLADimensions(qk_nope_head_dim=NOPE, qk_rope_head_dim=DR, v_head_dim=VH)
+    pre = _auto_select_mla_prefill_backend(cap, MLAPrefillSelectorConfig(dtype=torch.bfloat16, mla_dimensions=dims))
     out["prefill_backend"] = pre.get_name()
     try:
         from vllm.vllm_flash_attn.flash_attn_interface import fa_version_unsupported_reason, is_fa_version_supported
