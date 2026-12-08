@@ -299,6 +299,8 @@ PRIVATE = "{private}"
 #: counters kept on the node
 TOPK = (("verity_dsa_topk = dsa_topk:register", "benchmarks/dsa_topk"),)
 TOPK_ENV = {"VERITY_DSA_TOPK": "canonical", "VERITY_DSA_TOPK_LOG": f"{PRIVATE}/topk-log"}
+#: the route capture's vLLM plugin, which records into the arm's ``routes/`` (`server_env`)
+ROUTES = (("verity_route_capture = route_capture_plugin:register", "benchmarks/route_capture"),)
 #: the boundary commitment's object (`verity_vllm.pipeline.boundary_windows.BoundaryWindows.of`): a replay block of
 #: one check a served id with the check template's body in place, a window closed when it drains
 ROWS = {"inline": True, "per_prompt": 0, "per_output": 1, "drained": True}
@@ -372,6 +374,9 @@ ARMS = {
                        "and copied", plugin=("record", "ids", "idle_reset"), env=TOPK_ENV, general=TOPK, published=True,
                        tick=True, edges=True, edge_dump=False, edge_busy=False,
                        off=("the network attester's egress pacing", "useful-work kernels", "commitment of values")),
+    "prod-routes": Arm("prod-trace", "+ the route capture (benchmarks/route_capture): each step's launch-shape class and "
+                       "CUDA-graph dispatch and the operators its graphs capture, in the arm's routes/",
+                       plugin=("record", "ids"), general=ROUTES, published=True),
     "prod-record-bisect": Arm("prod", "prod-record with the canonical top-k's every failed row bisected by one program "
                               "(VERITY_DSA_TOPK=canonical-bisect): what its refinement saves, read apart",
                               plugin=("record", "ids"), env={**TOPK_ENV, "VERITY_DSA_TOPK": "canonical-bisect"},
@@ -845,6 +850,8 @@ def server_env(arm: Arm, d: Path, site: Path, tick: dict | None, window_s: float
     env.update(_private(arm.env, private))
     if arm.env.get("VERITY_DSA_TOPK"):
         env["VERITY_DSA_TOPK_STEPS"] = str(d)
+    if ROUTES[0] in arm.general:
+        env["ROUTECAP_OUT"] = str(d / "routes")
     rows = {}
     if "boundary_rows" in arm.plugin:
         rows = {"window_s": window_s, **({"check": check} if check else {}), **_private(boundary_rows or arm.rows, private)}

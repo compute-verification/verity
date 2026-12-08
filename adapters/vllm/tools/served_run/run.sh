@@ -4,7 +4,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd "$HERE/../../../.."
 RUN=window
-case ${1:-} in window|compose|setup|copy|audit|settings|bindings|device-pin) RUN=$1; shift;; esac
+case ${1:-} in window|compose|setup|copy|audit|settings|bindings|device-pin|serve) RUN=$1; shift;; esac
 DRY=0 DEV=0 TIE=0
 while :; do
   case ${1:-} in --dry-run) DRY=1; shift;; --development) DEV=1; shift;; --tie) TIE=1; shift;; *) break;; esac
@@ -86,7 +86,7 @@ def git(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], capture_output=True, text=True, check=False)
 
 
-placed = {**{k: v for k, v in node.items() if not isinstance(v, dict)}, **r.get("env", {}),
+placed = {**{k: v for k, v in node.items() if not isinstance(v, (dict, list))}, **r.get("env", {}),
           **r.get("tie" if tie else "plain", {}).get("env", {}), **coins.get("env", {}), "PP_PEER": on,
           **({"H1_PEER": on} if r is placement["run"]["window"] else {})}
 # PRODUCT is the configuration's, and a launch parameter with no default the launch's
@@ -147,8 +147,9 @@ if run == "settings":
     print("\n".join(f"{k}={v}" for k, v in env.items()))
     sys.exit(0)
 wrap = [fill(w, f"{run} run's wrap") for w in r.get("wrap", [])]
+# a node whose scheduler places a job (Slurm) states a run's flags in place of the run's own
 print("\n".join(["research", "run", "--on", on, "--project", "verity", "--source", ".",
-                 *(fill(x, f"{run} run's research") for x in r["research"]),
+                 *(fill(x, f"{run} run's research") for x in node.get("research", {}).get(run, r["research"])),
                  *(x for name in send for x in ("--send", name)),
                  *(x for k, v in env.items() for x in ("--env", f"{k}={v}")), "--", *wrap, "bash", script]))
 EOF

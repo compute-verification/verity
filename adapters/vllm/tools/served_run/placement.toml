@@ -56,6 +56,21 @@ tied_row = "llama32-1b__bf16__h100__tp1__b4__i256__o32__mixed__greedy__bi-eager"
 
 [node.vy-nebius-cpu-14]
 
+[node.vcf-b300-cc-1]
+# the Beta 2 cluster's eight-B300 Slurm node: Slurm gives a job its cards, so it has no gpu-lease, and no /workspace
+VENV = "/scratch/daniel_reuter/verity-b300/venv312"
+CUDA_HOME = "/scratch/daniel_reuter/verity-b300/cuda-12.9"
+# first on PATH: DeepGEMM's JIT doesn't compile against the node's gcc 15 headers
+CC_SHIM = "/scratch/daniel_reuter/verity-b300/gcc13/shim"
+HF_HOME = "/scratch/daniel_reuter/verity-b300/hf"
+# GLM-5.3's checkpoint is past the node's scratch quota: a serve stages it in memory here and removes it when it ends
+STAGE = "/dev/shm"
+# the node is a confidential VM, whose torch profiler reads no device events: the route capture profiles no step
+ROUTECAP_PER_CLASS = "0"
+
+[node.vcf-b300-cc-1.research]
+serve = ["--cwd", "source", "--custody-ttl", "24h", "--gpus", "8", "--cpus", "96", "--mem-gb", "1500", "--max-min", "120"]
+
 [run.setup]
 node = "${NODE:-vy-spot-glm53}"
 research = ["--cwd", "clone", "--custody-ttl", "24h", "--timeout", "6h"]
@@ -116,6 +131,11 @@ main_line = true
 env = { PP_GATE_KEY = "~/.ssh/vllm_lane_ed25519", PP_CHALLENGER_KEY = "tests/benchmarks/pouw/fixtures/challenger-key.json" }
 
 [run.audit.coins.development]
+
+[run.serve]
+node = "${NODE:-vy-spot-glm53}"
+research = ["--cwd", "source", "--custody-ttl", "24h", "--timeout", "4h"]
+env = { LOAD = "${LOAD:-agentic=4}", REPS = "${REPS:-2}", GPU_LEASE_WHO = "vllm-served-run-serve" }
 
 [run.device-pin]
 node = "${NODE:-vy-spot-glm53}"

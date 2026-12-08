@@ -764,6 +764,20 @@ def tokens(dirs: list[Path], ours: str, load: str, rep: int, replay_dir: Path, s
             "engine_ready_s": rec["engine_ready_s"]}
 
 
+def twice(arm_dir: Path, load: str, reps: tuple[int, int] = (1, 2)) -> dict:
+    """The same requests served in two reps of ``load`` by one arm: the served ids of each prompt the two reps share,
+    matched by its prompt ids, and how many requests and tokens differ (`replay.token_diff`). A rep's window is the
+    replay's (`replay.window`), read from the ids the arm's server kept."""
+    a, b = ({tuple(r["prompt_ids"]): r["served"] for r in R.window(arm_dir, load, rep)["requests"]} for rep in reps)
+    shared = sorted(a.keys() & b.keys())
+    first = {str(i): a[p] for i, p in enumerate(shared)}
+    diff = R.token_diff(first, {str(i): b[p] for i, p in enumerate(shared)})
+    return {"arm": arm_dir.name, "load": load, "reps": list(reps), "requests": [len(a), len(b)], "shared_prompts": len(shared),
+            "tokens": sum(map(len, first.values())), "requests_differing": len(diff),
+            "tokens_differing": sum(d["positions"] for d in diff),
+            "differing": [{k: d[k] for k in ("tokens", "tokens_replayed", "first_position", "positions")} for d in diff]}
+
+
 # ----------------------------------------------------------------------------------------------------------- the cost
 
 def rep_dir(dirs: list[Path], r: dict, load: str) -> Path:
@@ -1744,7 +1758,15 @@ def main(argv: list[str] | None = None) -> int:
     q = sub.add_parser("carry", help="an earlier job's arm directory, as NAMED projects its records, into a replayed job's")
     q.add_argument("src", type=Path)
     q.add_argument("dst", type=Path)
+    q = sub.add_parser("twice", help="the tokens two reps of one pass served for the same prompts, on the node that served "
+                                     "them: the counts, as JSON")
+    q.add_argument("arm_dir", type=Path)
+    q.add_argument("--load", required=True, help="the pass, as the benchmark names it (LOAD@RUNG for vLLM's client)")
     a = ap.parse_args(argv)
+    if a.cmd == "twice":
+        r = twice(a.arm_dir, a.load)
+        print(json.dumps(r, indent=1))
+        return 0 if r["shared_prompts"] and not r["requests_differing"] else 1
     if a.cmd == "carry":
         try:
             carry(a.src, a.dst)
