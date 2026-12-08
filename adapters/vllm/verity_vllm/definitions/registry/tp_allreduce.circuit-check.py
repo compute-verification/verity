@@ -22,7 +22,7 @@ def _glm53_served(mnnvl: bool, multimem_rows: tuple[int, ...]) -> list[Any]:
 
     out: dict[str, Any] = {}
     for c in TA.CAPTURED:
-        if mnnvl and (c.N, c.world, c.device, c.route) == (GLM53_N, 8, None, "fi_ar_comm"):
+        if mnnvl and (c.N, c.world, c.device, c.route) == (GLM53_N, 8, TA.CAPTURE_DEVICE, "fi_ar_comm"):
             calls = [(M, rows) for M in range(c.lo, c.hi + 1) for rows in range(1, M + 1)]
         elif ((c.N, c.world, c.route) == (GLM53_N, 8, "symm_mem_comm")
               and (c.device, c.node) == (TA.UNSTATED_NODE[0], TA.UNSTATED_NODE[1:])):

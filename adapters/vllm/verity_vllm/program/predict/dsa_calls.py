@@ -87,6 +87,17 @@ class _Calls:
 
     # -- collectives (`collectives.AllReduceRule`, `FusedAllReduceRmsNormRule`)
 
+    def _ar_device(self) -> tuple[str, int]:
+        from verity_vllm.definitions.registry import tp_allreduce as AR
+        return AR.device_of(self.net.tp.compute_capability, self.net.tp.num_sms)
+
+    def _served_route(self, settings: dict, M: int, N: int, dev: tuple[str, int]) -> tuple[str | None, str]:
+        from verity_vllm.definitions.registry import tp_allreduce as AR
+        try:
+            return AR.served_route(settings, M, N, device=dev, world=self.net.world)
+        except KeyError as e:
+            _refuse(str(e.args[0]))
+
     def all_reduce(self, rows: list[Refs]) -> list[Refs]:
         """One all-reduce over the rows on the route vLLM takes at the launch's tokens (`tp_allreduce.served_route`), the captured one
         -> each row's sum."""
@@ -95,9 +106,9 @@ class _Calls:
             _ROUTE_KINDS,
         )
         n, N = len(rows), rows[0].count
-        M = self.launch.tokens(n)
-        setting, route = AR.served_route(self.net.settings, M, N)
-        c = AR.covered(setting, N, route, M) if setting else None
+        M, dev = self.launch.tokens(n), self._ar_device()
+        setting, route = self._served_route(self.net.settings, M, N, dev)
+        c = AR.covered(setting, N, route, M, world=self.net.world, device=dev) if setting else None
         if c is None:
             _refuse(f"an all-reduce of {M} x {N} on route {route!r} under {self.net.settings} (no capture covers it: tp_allreduce.covered)")
         try:
@@ -113,8 +124,9 @@ class _Calls:
         from verity_vllm.definitions.registry import tp_allreduce as AR
         M, N, W, s = self.launch.tokens(len(parts)), parts[0].count, self.net.world, self.net.settings
         if s["flashinfer"] and AR.fused_max_tokens(N, W) >= M:
-            setting, _ = AR.served_route(s, M, N)
-            c = AR.covered(setting, N, "fused", M) if setting else None
+            dev = self._ar_device()
+            setting, _ = self._served_route(s, M, N, dev)
+            c = AR.covered(setting, N, "fused", M, world=W, device=dev) if setting else None
             if c is None:
                 _refuse(f"a fused all-reduce + norm of {M} x {N} under {s} (no capture covers it: tp_allreduce.covered)")
             fn = self.k("all_reduce_rmsnorm_mnnvl", WORLD=W, N=N, SHOT=AR.mnnvl_shot(M, N, W), CLUSTER=AR.mnnvl_grid(M, N, int(self.net.tp.num_sms))[1], EPS=self.EPS,

@@ -197,8 +197,12 @@ class StepNeeds:
         from verity_vllm.program.frontend.rules.vllm_bindings.collectives import (
             _ROUTE_KINDS,
         )
-        setting, route = AR.served_route(self.net.settings, M, self.H)
-        c = AR.covered(setting, self.H, route, M) if setting else None
+        dev = AR.device_of(self.tp.compute_capability, self.tp.num_sms)
+        try:
+            setting, route = AR.served_route(self.net.settings, M, self.H, device=dev, world=self.W)
+        except KeyError as e:
+            return Need("tp-allreduce", _id("allreduce", N=self.H, M=M), f"no capture: {e.args[0]}", "at other statics")
+        c = AR.covered(setting, self.H, route, M, world=self.W, device=dev) if setting else None
         if c is None:
             return Need("tp-allreduce", _id(f"allreduce-{route}", N=self.H, M=M), "no capture", "at other statics")
         try:
@@ -211,8 +215,12 @@ class StepNeeds:
         from verity_vllm.definitions.registry import tp_allreduce as AR
         s = self.net.settings
         if s["flashinfer"] and AR.fused_max_tokens(self.H, self.W) >= M:
-            setting, _ = AR.served_route(s, M, self.H)
-            c = AR.covered(setting, self.H, "fused", M) if setting else None
+            dev = AR.device_of(self.tp.compute_capability, self.tp.num_sms)
+            try:
+                setting, _ = AR.served_route(s, M, self.H, device=dev, world=self.W)
+            except KeyError:
+                setting = None
+            c = AR.covered(setting, self.H, "fused", M, world=self.W, device=dev) if setting else None
             if c is None:
                 return [(Need("fused-allreduce-rmsnorm", _id("allreduce-rmsnorm-fused", N=self.H, M=M), "no capture",
                               "at other statics"), n)]

@@ -170,12 +170,16 @@ def capture_device(header) -> tuple[str, int] | None:
 def covered_route(header, world: int, M: int, N: int) -> T.Captured | None:
     """The captured route vLLM takes for one communicator all-reduce of [M,N] at the capture's settings, world, GPU and NCCL transport,
     which the Build binds as one call per request (`vllm_bindings.AllReduceRule`, `tp_allreduce.route_binding`), or None when the
-    capture's settings or `tp_allreduce.covered` name no route."""
+    capture's settings, its GPU's registered sizes (`tp_allreduce.symm_sizes`) or `tp_allreduce.covered` name no route."""
     settings = allreduce_settings(header)
     if settings is None:
         return None
-    setting, route = T.served_route(settings, M, N)
-    return (T.covered(setting, N, route, M, world=world, device=capture_device(header), transport=settings.get("nccl_transport"))
+    device = capture_device(header)
+    try:
+        setting, route = T.served_route(settings, M, N, device=device, world=world)
+    except KeyError:
+        return None
+    return (T.covered(setting, N, route, M, world=world, device=device, transport=settings.get("nccl_transport"))
             if setting is not None else None)
 
 
