@@ -33,6 +33,7 @@ COUNTED, SIGNED, WINDOWED = "example/counted", "example/signed", "example/window
 WINDOW = {"window": 50_000_000, "deadline": 10_000_000}
 THREE = "[example/echo, example/audit, over(example/echo)]"
 STATED = "stated(example/echo)"
+SIZED = "example/sized"
 REC, REC_SAMPLED = (f"rec({id},example/sha512,example/shown)" for id in (ECHO, SAMPLED))
 #: bytes: the most in the toy outer argument system's message
 SHOWN = 256
@@ -55,6 +56,7 @@ RUNS: dict[str, tuple[Any, Any, dict[str, dict[str, Any]]]] = {
     THREE: ([None, AUDIT, None], [V.hex(), DIGESTS, [V.hex()] * 3],
             {"prover": {"given": loop.frame([V, STORE, V])}}),
     STATED: (None, None, {"prover": {"given": loop.frame([json.dumps(V.hex()).encode(), V])}}),
+    SIZED: (len(V), V.hex(), {"prover": {"given": V}}),
     REC: ({"inner": None, "outer": SHOWN}, V.hex(), {"prover": {"given": V}}),
     REC_SAMPLED: ({"inner": {"blocks": 3, "block": 2, "samples": 2}, "outer": SHOWN}, None,
                   {"prover": {"given": STORE}}),

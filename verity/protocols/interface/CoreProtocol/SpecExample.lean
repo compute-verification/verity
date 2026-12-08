@@ -307,6 +307,23 @@ def tiedRun (first second : ByteArray) : Run := tied.honest ((), (), ()) v (Part
 #guard refusals (tiedRun v c) == [([1], .verifier, OPENED), ([], .verifier, LIST)]
 #guard refusals (tiedRun c v) == [([0], .verifier, ECHO_VALUES), ([], .verifier, LIST)]
 
+def SIZED : String := "sized: the statement is not the parameters' length"
+
+/-- `echo` taking a length and the values: its parameters and statement where the values are that long, and else the
+verifier's refusal. -/
+def sized : Spec :=
+  echo.taking "example/sized" fun (n : Nat) (values : ByteArray) =>
+    if values.size == n then pure ((), values) else throw SIZED
+
+def sizedRun (n : Nat) (values : ByteArray) : Run := sized.honest n values (Party.given v) (fixed c) 8
+
+#guard sized.id == "example/sized" && sized.parties == echo.parties
+#guard (sizedRun 2 v).bit && (sizedRun 2 v).log.map (·.bytes) == (echoRun v c).log.map (·.bytes)
+#guard refusals (sizedRun 2 c) == [([], .verifier, ECHO_VALUES)]
+-- where the function refuses, the order is the verifier's last round alone, and it refuses by that name
+#guard refusals (sizedRun 3 v) == [([], .verifier, SIZED)]
+#guard (sizedRun 3 v).log.map (·.bytes) == #[REJECT]
+
 /-! A spec with its statement said in the run (`Spec.stated`): the prover's first message is the statement, the run
 after it is the spec's on that statement, and the verifier's bit is that run's. -/
 
@@ -747,14 +764,19 @@ def hostedLong : Hosted where
   statement j := Flock.J.asNat j "long"
   input _ := pure ()
 
+/-- `sized`, with its texts: the parameters are the length, and the statement the values' hex. -/
+def hostedSized : Hosted :=
+  hostedEcho.taking sized.id (Flock.J.asNat · "sized") hex fun n values =>
+    if values.size == n then pure ((), values) else throw SIZED
+
 def HOSTED : List Hosted :=
   [hostedEcho, hostedOpened, hostedAudit, hostedOver hostedEcho, hostedSampled, hostedCounted, hostedSigned,
    hostedWindowed, .list [hostedEcho, hostedAudit, hostedOver hostedEcho], hostedEcho.stated statedEcho.id fun _ => 16,
-   hostedLong]
+   hostedLong, hostedSized]
 
 #guard HOSTED.map (·.spec.id) == ["example/echo", "example/opened", "example/audit", "over(example/echo)",
   "sampled(example/echo)", "example/counted", "example/signed", "example/windowed", three.id, statedEcho.id,
-  long.id]
+  long.id, sized.id]
 -- the prover's input is the statement's text and then the spec's input, each after its length
 #guard (Hosted.answer HOSTED ("{\"ask\":\"honest\",\"spec\":\"stated(example/echo)\","
     ++ "\"params\":null,\"statement\":null,\"given\":\""
