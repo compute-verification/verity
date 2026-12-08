@@ -136,6 +136,7 @@ theorem holds : Holds := fun pp x =>
 theorem planned : Planned := fun Q hQ pp x =>
   soundOfAccepted spec pp x
     (fun run => RunHeld pp x run ∧ ∀ p c pl, PlanHeld pp run p c pl → Q (Protocol.inputOf p c) pl)
-    fun _ hA => ⟨runHeld_of_accepted hA, fun _ _ _ ⟨_, _, _, _, _, _, _, _, _, _, hpl⟩ => hQ _ _ (planOf_plan hpl)⟩
+    fun _ hA => ⟨runHeld_of_accepted hA,
+      fun _ _ _ ⟨_, _, _, _, _, _, _, _, _, _, hpl⟩ => hQ _ _ (planOf_plan hpl)⟩
 
 end Properties.Remote.Work
