@@ -25,6 +25,7 @@
   "Proofs.Properties.Remote.PolicyRemote",
   "Proofs.Properties.Spec.Also",
   "Proofs.Properties.Spec.StatedSound",
+  "Proofs.Properties.Spec.StatedList",
   "Proofs.Core",
   "Proofs.Core.Rec",
   "Proofs.Core.CanonicalJson",
