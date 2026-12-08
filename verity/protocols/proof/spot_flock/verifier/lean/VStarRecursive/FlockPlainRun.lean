@@ -210,13 +210,14 @@ private def TOY : Statement :=
   { files := #["circuit", "public", "partition", "program"].map (⟨·, 3, .empty⟩), sample := none, mPts := 20, m := 22,
     kLog := 12, claims := 6 }
 
-/-- The senders and receivers of the order's rounds, each prover's message answered as one byte of zeros. -/
-private partial def rounds : Order Unit → List (Party × List Party)
-  | .round m next => (m.sender, m.receivers) :: rounds (next (some ⟨#[0]⟩))
-  | .run _ _ _ _ next => rounds next
-  | .last _ => []
+/-- The senders and receivers of the order's first `most` rounds, each prover's message answered as one byte of
+zeros. -/
+private def rounds : Nat → Order Unit → List (Party × List Party)
+  | most + 1, .round m next => (m.sender, m.receivers) :: rounds most (next (some ⟨#[0]⟩))
+  | most + 1, .run _ _ _ _ next => rounds most next
+  | _, _ => []
 
-private def ROUNDS : List (Party × List Party) := rounds (order TOY_PARAMS TOY)
+private def ROUNDS : List (Party × List Party) := rounds (1 <<< 16) (order TOY_PARAMS TOY)
 
 #guard spec.id == ID && spec.parties == [.prover, .verifier]
 #guard recSpec.id == s!"rec({ID},example/sha512,example/shown)" && recSpec.parties == [.prover, .verifier]
