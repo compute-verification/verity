@@ -406,4 +406,188 @@ theorem inv_next (hJ : Inv S ppS xS device σL σS) (ρ : Nat → Option ByteArr
 
 end Inv
 
+section Stable
+
+theorem walk_waits_not_done (d : Device) {W : Type} (O : Order W) :
+    ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (ws : Waits) (bit : Option Stamped),
+    O.walk .verifier d id parties () M h (some ws) ≠ .done bit := by
+  induction O with
+  | round m next ih =>
+    intro id parties M h ws bit hw
+    rw [walk_round] at hw
+    split at hw
+    · exact ih none id parties M _ ws bit hw
+    · obtain ⟨wake, senders⟩ := ws
+      simp at hw
+  | run rid input rparties inner next _ ihNext =>
+    intro id parties M h ws bit hw
+    rw [walk_run] at hw
+    generalize innerOf d rid rparties inner (M.inside h.size) = x at hw
+    split at hw
+    · exact ihNext id parties _ _ ws bit hw
+    · exact ihNext id parties _ _ _ bit hw
+    · rename_i hd _
+      exact absurd (under_done hw) (hd _)
+  | last check =>
+    intro id parties M h ws bit hw
+    rw [walk_last] at hw
+    obtain ⟨wake, senders⟩ := ws
+    simp at hw
+
+theorem step_dev_some {W : Type} {m : Message W} {p : Party} {d d' : Device} {id : String} {parties : List Party}
+    {g : p.Reads W} {M : Log} {h : Held} {e : Entry} (hM : M.message h.size = some e) :
+    m.step p d' id parties g M h = m.step p d id parties g M h := by
+  unfold Message.step
+  simp only [hM]
+
+/-- **A bit the walk ends with stays**, on any device and once the log has one more entry. -/
+theorem walk_done_stable (d : Device) {W : Type} (O : Order W) :
+    ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits) (bit : Option Stamped),
+    O.walk .verifier d id parties () M h w = .done bit → ∀ d' : Device,
+      O.walk .verifier d' id parties () M h w = .done bit ∧
+        ∀ e, O.walk .verifier d' id parties () (M.push e) h w = .done bit := by
+  induction O with
+  | round m next ih =>
+    intro id parties M h w bit hw d'
+    rw [walk_round] at hw
+    simp only [walk_round]
+    by_cases hh : (!m.holds .verifier) = true
+    · rw [if_pos hh] at hw
+      simp only [if_pos hh]
+      exact ih none id parties M _ w bit hw d'
+    · rw [if_neg hh] at hw
+      simp only [if_neg hh]
+      rcases w with _ | ⟨wake, senders⟩
+      · simp only at hw ⊢
+        cases hmsg : M.message h.size with
+        | none =>
+          cases hst : m.step .verifier d id parties () M h with
+          | move mv =>
+            rw [hst] at hw
+            simp only at hw
+            subst hw
+            rcases step_move_none hmsg hst with ⟨_, _, h1⟩ | ⟨_, h1⟩ | ⟨_, h1⟩ | ⟨_, _, h1⟩ <;> cases h1
+          | on r L' h' =>
+            obtain ⟨_, h1, _⟩ := step_on hst
+            rw [hmsg] at h1; cases h1
+        | some e0 =>
+          have hd : m.step .verifier d' id parties () M h = m.step .verifier d id parties () M h :=
+            step_dev_some hmsg
+          cases hst : m.step .verifier d id parties () M h with
+          | move mv =>
+            rw [hst] at hw
+            simp only at hw
+            subst hw
+            obtain ⟨_, h1⟩ := step_move_some hmsg hst
+            cases h1
+          | on r L' h' =>
+            rw [hst] at hw
+            simp only at hw
+            have IH := ih r id parties L' h' none bit hw d'
+            obtain ⟨_, _, hL', _, _⟩ := step_on hst
+            refine ⟨by rw [hd, hst]; exact IH.1, fun e => ?_⟩
+            rw [step_congr_some (m := m) (p := .verifier) (d := d') (g := ()) hmsg
+              ((Log.message_push_of e (by simp [hmsg])).trans hmsg), hd, hst]
+            simp only
+            rw [Log.without_push_of e (by simp [hmsg]), ← hL']
+            exact IH.2 e
+      · cases hw
+  | run rid input rparties inner next ihInner ihNext =>
+    intro id parties M h w bit hw d'
+    rw [walk_run] at hw
+    simp only [walk_run]
+    have hin : ∀ (L : Log) (b' : Option Stamped), innerOf d rid rparties inner L = .done b' →
+        innerOf d' rid rparties inner L = .done b' ∧ ∀ e, innerOf d' rid rparties inner (L.push e) = .done b' := by
+      intro L b' hL
+      unfold innerOf at hL ⊢
+      split
+      · rename_i hc
+        rw [if_pos hc] at hL
+        exact ihInner rid rparties L #[] none b' hL d'
+      · rename_i hc
+        rw [if_neg hc] at hL
+        exact ⟨hL, fun _ => hL⟩
+    generalize hx : innerOf d rid rparties inner (M.inside h.size) = x at hw
+    cases x with
+    | done b' =>
+      simp only at hw
+      have I := hin _ b' hx
+      have N := ihNext id parties _ _ w bit hw d'
+      refine ⟨by rw [I.1]; exact N.1, fun e => ?_⟩
+      by_cases hhd : e.run.head? = some h.size
+      · obtain ⟨r, hr⟩ : ∃ r, e.run = h.size :: r := by
+          cases hr : e.run with
+          | nil => simp [hr] at hhd
+          | cons a r => rw [hr] at hhd; simp only [List.head?_cons, Option.some.injEq] at hhd; exact ⟨r, by rw [hhd]⟩
+        rw [Log.inside_push_self e hr, Log.outside_push_self e hhd, I.2]
+        exact N.1
+      · rw [Log.inside_push_ne e hhd, Log.outside_push_ne e hhd, I.1]
+        exact N.2 e
+    | wait wake senders =>
+      simp only at hw
+      exact absurd hw (walk_waits_not_done d next id parties _ _ _ bit)
+    | _ =>
+      simp only at hw
+      exact absurd (under_done hw) (by simp)
+  | last check =>
+    intro id parties M h w bit hw d'
+    rw [walk_last] at hw
+    simp only [walk_last]
+    rcases w with _ | ⟨wake, senders⟩
+    · simp only at hw ⊢
+      rw [lastMove_verifier] at hw
+      simp only [lastMove_verifier]
+      split at hw
+      · rename_i e0 hf
+        refine ⟨by first | exact hw | (rw [hf]; exact hw), fun e => ?_⟩
+        first | (rw [Array.find?_push, hf]; exact hw) | (simp only [Array.find?_push, hf]; exact hw)
+      · cases hw
+    · cases hw
+
+/-- A step that ends the run leaves its bit, or is the verifier's bit of the run itself, pushed. -/
+theorem step_inl_log {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {first : Bool}
+    {ms : List (Party × Move)} {run R : Run} (h : step send first ms run = .inl R) :
+    R.bit = run.bit ∨ ∃ place result, pickOf first ms = some (.verifier, .output [] place result) ∧
+      R.bit = result.isOk ∧ R.log = run.log.push ⟨[], place, .verifier, [],
+        if result.isOk then ACCEPT else REJECT, run.log.size + run.waits⟩ := by
+  unfold step at h
+  split at h
+  · split at h
+    · cases h
+    · cases h; exact .inl rfl
+  · rename_i path place result hp
+    cases path with
+    | nil =>
+      simp only [List.isEmpty_nil, ite_true, Sum.inl.injEq] at h
+      subst h
+      exact .inr ⟨place, result, hp, rfl, rfl⟩
+    | cons _ _ => simp at h
+  · cases h; exact .inl rfl
+  · cases h; exact .inl rfl
+  · split at h
+    · cases h
+    · cases h; exact .inl rfl
+
+theorem toBit_push (L : Log) (e : Entry)
+    (he : (e.run.isEmpty && e.sender == .verifier && e.receivers.isEmpty) = false) : toBit (L.push e) = toBit L := by
+  unfold toBit
+  simp only [Array.toList_push, List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append,
+    List.cons_append, List.findIdx?_cons, he]
+  rw [if_neg (by simp)]
+  generalize List.findIdx? (fun e => List.isEmpty e.run && e.sender == Party.verifier && e.receivers.isEmpty)
+    L.toList.reverse = o
+  cases o with
+  | none => rfl
+  | some j =>
+    simp only [Option.map_some, Array.size_push, Nat.add_sub_add_right]
+    rw [Array.extract_push]
+    simp
+
+theorem run_cons_of_head {e : Entry} {k : Nat} (h : e.run.head? = some k) : ∃ r, e.run = k :: r := by
+  cases hr : e.run with
+  | nil => simp [hr] at h
+  | cons a r => rw [hr] at h; simp only [List.head?_cons, Option.some.injEq] at h; exact ⟨r, by rw [h]⟩
+
+end Stable
+
 end Core.Spec.ListSim
