@@ -147,16 +147,21 @@ def shapeOk (x : Statement) (spec : SessionSpec) (st : Flock.Stmt) : V Unit :=
   else throw s!"{SHAPE}the statement's link points or rep rounds are not the plain setup's"
 
 /-- **The last round.** The verifier sets the statement up from the files the prover sent, held to the statement's
-digests, on fresh coins (`plainSetup`), holds the statement's shape to it, and accepts when `Flock.verify` accepts the
-record it built and the two proofs. -/
+digests, on fresh coins (`plainSetup`), with `verify`'s checks (`FlockRun.setupChecks`), holds the statement's shape to
+it, and accepts when `Flock.verify` accepts the record it built and the two proofs and `verify` refuses nothing after it
+(`FlockRun.refusals`) but a record file's coins, which the verifier flipped here. -/
 def check (pp : Params) (x : Statement) (p : Places) (count : Nat) (held : Held) : V Unit := do
   let files ← FlockRun.filesOf x 0 count held
   let I ← FlockRun.inputsOf pp.toParams (x.files.zip files |>.map fun (f, b) => (f.name, b)) FlockRun.FILES
+  Registered.checkProgram I.program false
   let (spec, sts) ← plainSetup I x.sample
   let some st := sts[0]? | throw "the setup has no table"
   shapeOk x spec st
   let (text, proofs) ← record pp x p spec held
+  let draw := if I.tags.hm96Rows then Witness.recordDraw text else none
+  FlockRun.setupChecks false I I.tags sts draw
   Flock.verify spec (sts.map Flock.Setup.ofCircuit) text proofs
+  FlockRun.refusals false I I.tags sts draw text none
 
 /-- **Flock's plain run.** The prover sends the statement's files; then its `Commit`, after which the verifier flips the
 link points and sends them; its `Link`; each rep's rounds, each the prover's message and then the coins the verifier
