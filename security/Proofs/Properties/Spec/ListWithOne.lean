@@ -740,6 +740,126 @@ theorem one_step (RS RL : Run)
       exact outPick q mv (pickOf_mem hWp) (pickOf_real hWp) fun _ => hin
     · exact (abortL q mv hL hab).elim
 
+/-- **The step where the entry's run ends while the list's goes on**: the move is the entry verifier's bit of the
+entry's run, which the list pushes inside entry `k`. -/
+theorem one_end (RS RL : Run)
+    (h1 : step (sendAt device σS TS) (TS).first
+      (S.parties.map fun q => (q, moveAt (fun q g => build S ppS q xS g) device σS TS (ρS q) q)) σS.run = .inl RS)
+    (h2 : step (sendAt device σL (Pl).turn) (Pl).turn.first
+      ((Spec.list specs).parties.map fun q =>
+        (q, moveAt (fun q g => build (Spec.list specs) pp q x g) device σL (Pl).turn (ρL q) q)) σL.run = .inr RL) :
+    ∃ place result, entryAt S ppS xS device σS (Pl).turn (ρS .verifier) .verifier = .output [] place result ∧
+      RS.bit = result.isOk ∧
+      RS.log = σS.run.log.push ⟨[], place, .verifier, [], if result.isOk then ACCEPT else REJECT,
+        σS.run.log.size + σS.run.waits⟩ ∧
+      RL.log = σL.run.log.push ⟨[k], place, .verifier, [], if result.isOk then ACCEPT else REJECT,
+        σS.run.log.size + σS.run.waits⟩ := by
+  have hsend : ∀ q spec pg bytes, sendAt device σS TS q spec pg bytes = sendAt device σL (Pl).turn q spec pg bytes :=
+    fun q spec pg bytes => by rw [sendAt_turnOf specs device σS σL _ h.count]
+  have h1' : step (sendAt device σS TS) (TS).first
+      (movesBy (honest specs) (fun q => entryAt S ppS xS device σS (Pl).turn (ρS q) q) (TS).move) σS.run = .inl RS := by
+    rw [step_entry hP hSH] at h1
+    rw [← h1]
+    congr 1
+    exact movesBy_congr _ fun q _ hqp =>
+      entryAt_turn S ppS xS device σS (turn := (Pl).turn) (turn' := TS) rfl (ρS q) hqp
+  have h2' : step (sendAt device σL (Pl).turn) (Pl).turn.first
+      (movesBy (honest specs) (fun q => listMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) σL.run =
+        .inr RL := by
+    rw [list_step specs hLP] at h2
+    exact h2
+  have same : ∀ q mv,
+      pickOf (TS).first (movesBy (honest specs) (fun q => entryAt S ppS xS device σS (Pl).turn (ρS q) q) (TS).move) =
+        some (q, mv) →
+      pickOf (Pl).turn.first
+          (movesBy (honest specs) (fun q => listMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) =
+        some (q, mv.under k) →
+      ∃ place result, entryAt S ppS xS device σS (Pl).turn (ρS .verifier) .verifier = .output [] place result ∧
+        RS.bit = result.isOk ∧
+        RS.log = σS.run.log.push ⟨[], place, .verifier, [], if result.isOk then ACCEPT else REJECT,
+          σS.run.log.size + σS.run.waits⟩ ∧
+        RL.log = σL.run.log.push ⟨[k], place, .verifier, [], if result.isOk then ACCEPT else REJECT,
+          σS.run.log.size + σS.run.waits⟩ := by
+    intro q mv hS hL
+    rcases same_inl (hsend q) h.count hS hL RS h1' with ⟨RL', hRL'⟩ | ⟨RL', place, result, hRL', hqv, hmv, hb, hlS, hlL⟩
+    · rw [hRL'] at h2'; cases h2'
+    · rw [hRL'] at h2'
+      cases h2'
+      subst hqv
+      have hm := (mem_movesBy.mp (pickOf_mem hS)).2
+      simp only [reduceCtorEq, ite_false] at hm
+      exact ⟨place, result, hm.symm.trans hmv, hb, hlS, hlL⟩
+  have abortL : ∀ q mv, pickOf (Pl).turn.first
+      (movesBy (honest specs) (fun q => listMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) =
+        some (q, mv) → aborts mv = true → False := by
+    intro q mv hL hab
+    obtain ⟨R, hR⟩ := step_of_aborts (send := sendAt device σL (Pl).turn) (run := σL.run) hL hab
+    rw [hR] at h2'; cases h2'
+  cases hpk : (Pl).kind with
+  | forward =>
+    obtain ⟨hr, hin, hfb⟩ := kind_forward specs pp x k device P σL hpk
+    have hmv : (TS).move = strip (Pl).turn.move := by simp [turnOf, hpk]
+    have hfs : (TS).first = (Pl).turn.first := by simp [turnOf, hpk]
+    have key : ∃ q mv, pickOf (TS).first
+        (movesBy (honest specs) (fun q => entryAt S ppS xS device σS (Pl).turn (ρS q) q) (TS).move) = some (q, mv) ∧
+        pickOf (Pl).turn.first
+          (movesBy (honest specs) (fun q => listMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) =
+          some (q, mv.under k) := by
+      rw [hmv, hfs]
+      by_cases hf : (Pl).turn.first = true
+      · rw [hf]
+        refine ⟨.prover, strip (Pl).turn.move,
+          pickOf_prover (distinct_map _ _) (prover_mem_movesBy _ _ _) (by rw [real_strip]; exact hr), ?_⟩
+        rw [under_strip k _ hin]
+        exact pickOf_prover (distinct_map _ _) (prover_mem_movesBy _ _ _) hr
+      · have hb := hfb.resolve_left hf
+        have hl := lifts_all hk h.shared h.count h.kept h.arrival (Pl).turn hb ρL ρS hρL
+          fun q hq n hn => (hρ1 q hq (early_false specs pp x k device hb q hq) n hn).symm
+        obtain ⟨P1, _⟩ := pick_lifts k _ _ (strip (Pl).turn.move) (Pl).turn.move (Pl).turn.first (Pl).turn.first hl
+          (.inl ⟨by rw [real_strip]; exact hr, (under_strip k _ hin).symm⟩) (by rw [real_strip])
+        rcases hS : pickOf (Pl).turn.first
+            (movesBy (honest specs) (fun q => entryAt S ppS xS device σS (Pl).turn (ρS q) q) (strip (Pl).turn.move))
+          with _ | ⟨q, mv⟩
+        · have := real_of_pickOf (distinct_map _ _) hS _ (prover_mem_movesBy _ _ _)
+          simp only [real_strip] at this
+          rw [hr] at this; cases this
+        · rcases P1 q mv hS with hL | ⟨q', mv', hL, hab⟩
+          · exact ⟨q, mv, rfl, hL⟩
+          · exact (abortL q' mv' hL hab).elim
+    obtain ⟨q, mv, hS, hL⟩ := key
+    exact same q mv hS hL
+  | low =>
+    obtain ⟨hb, hm⟩ := kind_low specs pp x k device P σL hpk
+    have hmv : (TS).move = .wait (some 0) [] := by simp [turnOf, hpk]
+    have hfs : (TS).first = false := by simp [turnOf, hpk]
+    have hl := lifts_all hk h.shared h.count h.kept h.arrival (Pl).turn hb ρL ρS hρL
+      fun q hq n hn => (hρ1 q hq (early_false specs pp x k device hb q hq) n hn).symm
+    have hmL : Lifts k (TS).move (Pl).turn.move := by
+      rw [hmv]; exact .inr ⟨rfl, fun hr => .inl (high_of k _ (hm hr).1 (hm hr).2.2)⟩
+    have hf : ((TS).first = true ∧ real (TS).move = true) ↔ ((Pl).turn.first = true ∧ real (Pl).turn.move = true) := by
+      rw [hfs]
+      exact ⟨fun h => absurd h.1 (by simp), fun ⟨h1, h2⟩ => absurd h1 (by rw [(hm h2).2.1]; simp)⟩
+    obtain ⟨P1, _⟩ := pick_lifts k _ _ _ _ _ _ hl hmL hf
+    rcases hS : pickOf (TS).first
+        (movesBy (honest specs) (fun q => entryAt S ppS xS device σS (Pl).turn (ρS q) q) (TS).move) with _ | ⟨q, mv⟩
+    · have hw : waiting (movesBy (honest specs) (fun q => entryAt S ppS xS device σS (Pl).turn (ρS q) q)
+          (TS).move) = true := by
+        rw [hmv]; simp [waiting, movesBy, List.any_append]
+      obtain ⟨R, hR⟩ := step_wait_inr (send := sendAt device σS TS) (run := σS.run) hS hw
+      rw [hR] at h1'; cases h1'
+    · rcases P1 q mv hS with hL | ⟨q', mv', hL, hab⟩
+      · exact same q mv hS hL
+      · exact (abortL q' mv' hL hab).elim
+  | junk =>
+    have hmv : (TS).move = junk := by simp [turnOf, hpk]
+    have hfs : (TS).first = true := by simp [turnOf, hpk]
+    have hS : pickOf (TS).first
+        (movesBy (honest specs) (fun q => entryAt S ppS xS device σS (Pl).turn (ρS q) q) (TS).move) =
+          some (.prover, junk) := by
+      rw [hmv, hfs]; exact pickOf_prover (distinct_map _ _) (prover_mem_movesBy _ _ _) rfl
+    obtain ⟨R, hR⟩ := step_junk_inr (run := σS.run) hS (send := sendAt device σS TS) rfl
+    rw [hR] at h1'; cases h1'
+
 end OneStep
 
 end Core.Spec.ListWith
