@@ -1101,6 +1101,111 @@ theorem invW_stop {σL σS : State} (G : Run → Prop) (hJ : InvW S ppS xS devic
 
 end InvW
 
+section DoneW
+
+open Properties.Spec.Loop
+
+variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+  {S : Spec} {ppS : S.Params} {xS : S.Statement} (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩)
+
+theorem resultOf_push_ne (L : Log) (e : Entry) (hs : e.sender ≠ .verifier) : resultOf (L.push e) = resultOf L := by
+  have h1 : toBit (shared (L.push e)) = toBit (shared L) := by
+    rw [shared_push]
+    split
+    · exact toBit_push _ _ (by simp [hs])
+    · rfl
+  simp only [resultOf, h1]
+
+include hk in
+theorem doneW_next {device : Party → Nat → Device} {G : Run → Prop} {σ : State} (hD : Done S ppS xS k device G σ)
+    (turn : Turn) (ρ : Party → Nat → Option ByteArray) (R : Run) (c : ByteArray)
+    (hs : step (sendAt device σ turn) turn.first ((Spec.list specs).parties.map fun q =>
+      (q, moveAt (fun q g => build (Spec.list specs) pp q x g) device σ turn (ρ q) q)) σ.run = .inr R) :
+    Done S ppS xS k device G (nextOf device σ turn R c) := by
+  obtain ⟨hbit, ht, b, hb, hG⟩ := hD
+  have HN := holdsAt_next device σ turn R c .verifier ht
+  have hlogN : (nextOf device σ turn R c).run.log = R.log := rfl
+  rcases step_inr_log hs with ⟨hlog, -⟩ | ⟨q, mv, e, hp, hlog, -, -, hq, hpu⟩
+  · refine ⟨(step_inr_bit hs).trans hbit, times_next ht hs, b, ?_, ?_⟩
+    · rw [HN.1 hlog]; exact hb
+    · rw [hlogN, hlog]; exact hG
+  · have hnotk : q = .verifier → e.run.head? ≠ some k := by
+      intro hqv hhd
+      subst hqv
+      obtain ⟨q', -, hq'⟩ := List.mem_map.mp (pickOf_mem hp)
+      simp only [Prod.mk.injEq] at hq'
+      obtain ⟨rfl, hm⟩ := hq'
+      have hpos := Pushed.position hpu
+      have htop : Entry.top e = k := by
+        obtain ⟨r', hr'⟩ := run_cons_of_head hhd
+        unfold Entry.top; rw [hr']; rfl
+      rw [← hm, htop] at hpos
+      have hu := (list_track hk _ _).2 hpos
+      rw [hb] at hu
+      have hmd : mv = .done b := hm.symm.trans (by simp only [Move.under] at hu; exact hu)
+      rcases hpu with ⟨_, _, _, _, _, h1⟩ | ⟨_, _, h1⟩ <;> rw [hmd] at h1 <;> cases h1
+    obtain ⟨e', hr, -, -, -, -, hH0, hH1⟩ := HN.2 e hlog
+    refine ⟨(step_inr_bit hs).trans hbit, times_next ht hs, b, ?_, ?_⟩
+    · have key : ∀ M : Log, (∀ d, build S ppS .verifier xS () (M.inside k) d = .done b) →
+          ∀ d, build S ppS .verifier xS () (Log.inside (M.push e') k) d = .done b := by
+        intro M hM d
+        by_cases hhd : e'.run.head? = some k
+        · obtain ⟨r', hr'⟩ := run_cons_of_head hhd
+          rw [Log.inside_push_self e' hr']
+          exact (walk_done_stable d (S.order ppS xS) S.id S.parties _ #[] none b (hM d) d).2 _
+        · rw [Log.inside_push_ne e' hhd]; exact hM d
+      cases hc : (e.sender == Party.verifier || e.receivers.contains .verifier)
+      · rw [hH0 hc]; exact hb
+      · rw [hH1 hc]; exact key _ hb
+    · intro t hbt
+      rw [hlogN, hlog]
+      by_cases hhd : e.run.head? = some k
+      · obtain ⟨r', hr'⟩ := run_cons_of_head hhd
+        rw [Log.inside_push_self e hr']
+        have hqv : e.sender ≠ .verifier := fun he => hnotk (hq.symm.trans he) hhd
+        rw [resultOf_push_ne _ { e with run := r' } hqv]
+        exact hG t hbt
+      · rw [Log.inside_push_ne e hhd]; exact hG t hbt
+
+include hk in
+/-- **Once entry `k`'s verifier has its bit**, the list's game never has `EvL`. -/
+theorem doneW_le (device : Party → Nat → Device) (P : Prover) (G : Run → Prop) :
+    ∀ fuel σ, Done S ppS xS k device G σ → probL specs pp x k device P G fuel σ ≤ 0
+  | 0, σ, hD => by simp [probL, gameOf, playOf, Game.prob, EvL, hD.1]
+  | fuel + 1, σ, hD => by
+    unfold probL
+    rw [prob_step]
+    refine (flipsAvg_mono _ _ ((nodup_eraseDups _ _ le_rfl).filter _) _ (fun _ => 0) fun ρ _ => ?_).trans
+      (by rw [flipsAvg_sizes, sizesAvg_const])
+    cases hs : step (sendAt device σ (P.turn device σ)) (P.turn device σ).first
+        ((Spec.list specs).parties.map fun p => (p, moveAt (fun p g => build (Spec.list specs) pp p x g) device σ
+          (P.turn device σ) (ρ p) p)) σ.run with
+    | inl R =>
+      have hE : ¬ EvL k G R := by
+        rintro ⟨hb1, hng⟩
+        rcases step_inl_log hs with hb | ⟨place, result, hp, hb, hlog⟩
+        · rw [hb, hD.1] at hb1; cases hb1
+        · obtain ⟨q', -, hq'⟩ := List.mem_map.mp (pickOf_mem hp)
+          simp only [Prod.mk.injEq] at hq'
+          obtain ⟨rfl, hm⟩ := hq'
+          rw [hb1] at hb
+          cases result with
+          | error _ => simp [Except.isOk, Except.toBool] at hb
+          | ok u =>
+            obtain ⟨t, ht⟩ := (list_track hk _ _).1 place hm
+            obtain ⟨-, -, b, hbD, hG⟩ := hD
+            rw [hbD] at ht
+            injection ht with ht'
+            rw [hlog, Log.inside_push_ne _ (by simp)] at hng
+            exact hng (hG t ht')
+      simp [afterVal, Game.prob, hE]
+    | inr R =>
+      refine (Game.avg_mono fun c => ?_).trans (Game.avg_const 0).le
+      exact doneW_le device P G fuel _ (doneW_next hk hD _ ρ R c.bytes hs)
+
+end DoneW
+
+
 section After
 
 /-- **Once entry `k`'s run ends while the list's goes on**, the list's game has `EvL` with probability at most the
