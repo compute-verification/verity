@@ -669,12 +669,20 @@ variable (device : Party → Nat → Device) (P : Prover) (st₀ : State) (t₀ 
 /-- The messages and waits of the stated spec's run when its statement is fixed. -/
 abbrev count₀ : Nat := st₀.run.log.size + st₀.run.waits
 
-/-- The list prover's move at its step `j` before the statement is fixed: the stated run's message at that step, with
-its path swapped, to no one where it is the statement (at time `t₀`), and else a message to no one. -/
+/-- The entry the list's replay of the log `L` pushes at its step `j`: `L`'s message at time `j`, with its path
+swapped, to no one where it is the statement (the run itself's message at time `t₀`), and else a message to no
+one. -/
+def preEntry (L : Log) (t₀ j : Nat) : Entry :=
+  match L.toList.find? (·.time == j) with
+  | some e => ⟨sw e.run, e.place, .prover, if e.time = t₀ ∧ e.run = [] then [] else e.receivers, e.bytes, j⟩
+  | none => ⟨[], 0, .prover, [], .empty, j⟩
+
+/-- The list's replay of the log `L` over `c` steps. -/
+def replay (L : Log) (c t₀ : Nat) : Log := ((List.range c).map (preEntry L t₀)).toArray
+
 def preMove (j : Nat) : Move :=
-  match st₀.run.log.toList.find? (·.time == j) with
-  | some e => .send (sw e.run) e.place (if e.time = t₀ then [] else e.receivers) e.bytes "" none false
-  | none => .send [] 0 [] .empty "" none false
+  let e := preEntry st₀.run.log t₀ j
+  .send e.run e.place e.receivers e.bytes "" none false
 
 def preTurn (j : Nat) : Turn where
   move := preMove st₀ t₀ j
@@ -975,5 +983,115 @@ theorem stated_le_list (P : Prover) (t₀ : Nat) (hst : Start st₀ preL e₀) (
     exact h.next hst hn _ c
 
 end Coupled
+
+section Replay
+
+theorem find_push_lt {L : Log} {c j : Nat} (hL : ∀ e ∈ L, e.time < c) (e : Entry) (he : e.time = c) (hj : j < c) :
+    (L.push e).toList.find? (·.time == j) = L.toList.find? (·.time == j) := by
+  rw [Array.toList_push, List.find?_append]
+  cases L.toList.find? (·.time == j) <;> simp [he, Nat.ne_of_gt hj]
+
+theorem find_none {L : Log} {c : Nat} (hL : ∀ e ∈ L, e.time < c) : L.toList.find? (·.time == c) = none := by
+  rw [List.find?_eq_none]
+  intro e he
+  simpa using Nat.ne_of_lt (hL e (Array.mem_toList_iff.mp he))
+
+theorem replay_congr {L L' : Log} {c : Nat} (t : Nat) (h : ∀ j < c, L.toList.find? (·.time == j) = L'.toList.find? (·.time == j)) :
+    replay L c t = replay L' c t := by
+  unfold replay
+  congr 1
+  refine List.map_congr_left fun j hj => ?_
+  unfold preEntry
+  rw [h j (List.mem_range.mp hj)]
+
+theorem replay_push {L : Log} {c : Nat} (hL : ∀ e ∈ L, e.time < c) (e : Entry) (he : e.time = c) (t : Nat) :
+    replay (L.push e) (c + 1) t =
+      (replay L c t).push ⟨sw e.run, e.place, .prover, if e.time = t ∧ e.run = [] then [] else e.receivers, e.bytes, c⟩ := by
+  have h := replay_congr t fun j hj => find_push_lt hL e he hj
+  unfold replay at h ⊢
+  rw [List.range_succ, List.map_append, ← List.toArray_appendList, h]
+  simp only [List.map_cons, List.map_nil, List.toArray_appendList]
+  unfold preEntry
+  rw [Array.toList_push, List.find?_append, find_none hL]
+  simp [he]
+
+theorem replay_wait {L : Log} {c : Nat} (hL : ∀ e ∈ L, e.time < c) (t : Nat) :
+    replay L (c + 1) t = (replay L c t).push ⟨[], 0, .prover, [], .empty, c⟩ := by
+  unfold replay
+  rw [List.range_succ, List.map_append]
+  simp only [List.map_cons, List.map_nil]
+  unfold preEntry
+  rw [find_none hL]
+  simp
+
+theorem size_replay (L : Log) (c t : Nat) : (replay L c t).size = c := by
+  simp [replay]
+
+theorem replay_senders (L : Log) (c t : Nat) : ∀ e ∈ replay L c t, e.sender = .prover := by
+  intro e he
+  simp only [replay, List.mem_toArray, List.mem_map] at he
+  obtain ⟨j, -, rfl⟩ := he
+  unfold preEntry
+  split <;> rfl
+
+end Replay
+
+section Pre
+
+variable {S : Spec} (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement) (pp : S.Params)
+
+/-- The stated run's state where the verifier holds its first message, which fits and reads to a statement. -/
+def Stop (st : State) : Prop :=
+  ∃ e x, (st.run.log.of .verifier).message 0 = some e ∧ e.bytes.size ≤ most pp ∧ read e.bytes = .ok x
+
+/-- What the list's replay of the stated run's log holds of the verifier's. -/
+def OfV (st : State) : Prop :=
+  match (st.run.log.of .verifier).message 0 with
+  | none => ∀ t, st.run.log.size + st.run.waits ≤ t →
+      (replay st.run.log (st.run.log.size + st.run.waits) t).of .verifier = (st.run.log.of .verifier).map swE
+  | some e => (replay st.run.log (st.run.log.size + st.run.waits) e.time).of .verifier =
+      ((st.run.log.of .verifier).without 0).map swE
+
+/-- **The stated run before the verifier holds its statement**: no bit, every message and stored value the prover's,
+each at a time before now, no arrival set from now on, and the list's replay holding what the stated run does. -/
+structure Pre (st : State) : Prop where
+  bit : st.run.bit = false
+  senders : ∀ e ∈ st.run.log, e.sender = .prover
+  kept : ∀ k ∈ st.run.kept, k.1 = .prover
+  times : ∀ e ∈ st.run.log, e.time < st.run.log.size + st.run.waits
+  arr : ∀ t, st.run.log.size + st.run.waits ≤ t → st.arrival t = fun _ => 0
+  inside : ∀ t, (replay st.run.log (st.run.log.size + st.run.waits) t).inside 0 = st.run.log.inside 1
+  ofv : OfV st
+
+/-- A step that pushes a message of the prover's, or waits. -/
+def PushOrWait (run R : Run) : Prop :=
+  (∃ e t, R.log = run.log.push e ∧ e.sender = .prover ∧ e.time = run.log.size + run.waits ∧ R.waits = run.waits ∧
+    R.kept = t ++ run.kept ∧ (∀ k ∈ t, k.1 = .prover) ∧ R.bit = run.bit) ∨
+  (R.log = run.log ∧ R.waits = run.waits + 1 ∧ R.kept = run.kept ∧ R.bit = run.bit)
+
+theorem pre_empty : Pre ({} : State) := by
+  refine ⟨rfl, by simp, by simp, by simp, fun _ _ => rfl, fun t => by simp [replay, Log.inside], ?_⟩
+  simp [OfV, Log.of, Log.message, replay]
+
+theorem of_push (L : Log) (e : Entry) (q : Party) :
+    Log.of (L.push e) q = if (e.sender == q || e.receivers.contains q) then (L.of q).push e else L.of q := by
+  simp only [Log.of, Array.filter_push]
+
+theorem inside_push (L : Log) (e : Entry) (k : Nat) :
+    Log.inside (L.push e) k = match e.run with
+      | first :: rest => if first == k then (L.inside k).push { e with run := rest } else L.inside k
+      | [] => L.inside k := by
+  unfold Log.inside
+  rcases e with ⟨_ | ⟨a, r⟩, _, _, _, _, _⟩
+  · exact Array.filterMap_push_none rfl (by simp)
+  · by_cases h : a = k
+    · subst h
+      simp only [beq_self_eq_true, ite_true]
+      exact Array.filterMap_push_some (by simp) (by simp)
+    · have hb : (a == k) = false := by simpa using h
+      simp only [hb, Bool.false_eq_true, ite_false]
+      exact Array.filterMap_push_none (by simp [hb]) (by simp)
+
+end Pre
 
 end Core.Spec
