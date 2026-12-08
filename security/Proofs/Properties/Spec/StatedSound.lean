@@ -89,6 +89,44 @@ theorem prob_couple
           (playOf l alg₂ device P₂ fuel (nextOf device σ₂ (P₂.turn device σ₂) R₂ b)))
         fun b => prob_couple hret hflip hcoin hend hgo fuel _ _ (hJ' b)
 
+theorem flipsAvg_le (move : Party → (Nat → Option ByteArray) → Move) (ps : List Party) (r : Party → Nat → Option ByteArray)
+    (F : (Party → Nat → Option ByteArray) → ℝ≥0∞) (δ : ℝ≥0∞) (h : ∀ ρ, F ρ ≤ δ) : flipsAvg move ps r F ≤ δ := by
+  rw [flipsAvg_sizes]
+  exact (sizesAvg_mono _ ps r F (fun _ => δ) h).trans (sizesAvg_const _ ps r δ).le
+
+variable {W : Type} (alg : (p : Party) → p.Reads W → Algorithm)
+
+/-- **The game conditioned on the first state at which `stop` holds, along an invariant**: `prob_gameOf_le` where
+the hypotheses need hold only at states of the invariant `Inv`, which every step that goes on before `stop` keeps. -/
+theorem prob_gameOf_le_inv (P : Prover) (Inv stop : State → Prop) (Ev : Run → Prop) (δ : ℝ≥0∞)
+    (hstop : ∀ fuel st, Inv st → stop st →
+      Game.prob Ev (gameOf l alg device fuel st) (playOf l alg device P fuel st) ≤ δ)
+    (hrun : ∀ st, Inv st → ¬ stop st → ¬ Ev st.run)
+    (hend : ∀ st r R, Inv st → ¬ stop st → stepOf l alg device P st r = .inl R → ¬ Ev R)
+    (hgo : ∀ st r R, Inv st → ¬ stop st → stepOf l alg device P st r = .inr R →
+      ∀ c, Inv (nextOf device st (P.turn device st) R c)) :
+    ∀ fuel st, Inv st → Game.prob Ev (gameOf l alg device fuel st) (playOf l alg device P fuel st) ≤ δ
+  | 0, st, hI => by
+    by_cases hs : stop st
+    · exact hstop 0 st hI hs
+    · simp [gameOf, playOf, Game.prob, hrun st hI hs]
+  | fuel + 1, st, hI => by
+    by_cases hs : stop st
+    · exact hstop _ st hI hs
+    rw [prob_step]
+    refine flipsAvg_le _ _ _ _ δ fun r => ?_
+    have hl := hend st r
+    have hr := hgo st r
+    simp only [stepOf] at hl hr
+    generalize step (sendAt device st (P.turn device st)) (P.turn device st).first
+      (l.map fun p => (p, moveAt alg device st (P.turn device st) (r p) p)) st.run = o at hl hr
+    cases o with
+    | inl R => simp [afterVal, Game.prob, hl R hI hs rfl]
+    | inr R =>
+      simp only [afterVal]
+      exact (Game.avg_mono fun (c : Flip (P.turn device st).flip) => prob_gameOf_le_inv P Inv stop Ev δ hstop hrun hend hgo fuel _
+        (hr R hI hs rfl c.bytes)).trans (Game.avg_const δ).le
+
 end Couple
 
 section Swap
