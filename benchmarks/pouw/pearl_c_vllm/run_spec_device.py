@@ -120,7 +120,8 @@ class Device:
         (self.tmp / "coins.json").write_text(json.dumps(coins))
         (self.tmp / "served.json").write_text(json.dumps({"schema": SP.SERVED_SCHEMA, "passes": [
             {"pass": 0, "units": units, "manifest": str(path), "timed": True}]}))
-        self.paths, self.coins, self.w = [path], coins, T.PWR.record(self.manifests())
+        self.paths, self.coins = [path], coins
+        self.w = T.PWR.record(self.manifests())
         return self.w
 
     def manifests(self) -> list[dict]:
