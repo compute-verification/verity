@@ -33,7 +33,7 @@ theorem go_succ (parties : List Party) (algorithm : Party → Algorithm) (device
       | .inl r => r
       | .inr r => interaction.go parties algorithm device fuel r := by
   rw [interaction.go.eq_2]
-  generalize hF : List.foldl _ _ _ = f
+  generalize hF : firstMove _ = f
   generalize hW : List.any _ _ = w
   have hF' : pickOf false (parties.map fun p => (p, algorithm p (interaction.holds device run p)
       (interaction.now device run p))) = f := hF

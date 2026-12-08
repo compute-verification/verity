@@ -12,7 +12,7 @@ such message is before it (`Fresh`), and then the walk is never done: a bit it e
 
 `Inv` is the invariant of the simulation (`invariant_inv`). Once entry `k`'s verifier has its bit, the list verifier
 holds it on every later log (`walk_done_stable`, `Done`), so the list's game has an accepted run where `G` fails only
-where the entry's has (`inv_after`). `listSoundFor` is the list's soundness from entry `k`'s.
+where the entry's has (`inv_after`). `listSoundFor` proves `ListSoundFor`.
 -/
 
 @[expose] public section
@@ -802,15 +802,9 @@ theorem invariant_inv (G : Run → Prop) : Invariant specs pp x k device P S ppS
 
 end After
 
-/-- **A list is sound for what entry `k` is sound for**, where entry `k` is between the verifier and the prover in
-that order. -/
-theorem listSoundFor (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
-    (G : Run → Prop) (δ : ℝ≥0∞) (h2 : ∀ S ∈ specs, ∀ p ∈ S.parties, p = .prover ∨ p = .verifier) :
-    Specs.All (fun S ppS xS j => j = k → S.parties = [.verifier, .prover] →
-      (∀ device fuel, S.SoundFor ppS xS device fuel (fun run => G (resultOf run.log)) δ) →
-      Specs.All (fun S' pp' x' j' => j' ≠ k → ∀ i, Uses S' pp' x' i → ¬ Uses S ppS xS i) specs pp x 0 →
-      ∀ device fuel, (Spec.list specs).SoundFor pp x device fuel (fun run => G (resultOf (run.log.inside k))) δ)
-      specs pp x 0 := by
+/-- **A list is sound for what entry `k` is sound for.** -/
+theorem listSoundFor : ListSoundFor := by
+  intro specs pp x k G δ h2
   have H := (all_iff _ specs pp x 0).mp (listSoundFor_of_invariant specs pp x k G δ h2)
   refine (all_iff _ specs pp x 0).mpr fun j hj hjk hparts hS hall => ?_
   refine H j hj hjk hparts hS hall fun device P => ?_
@@ -819,6 +813,8 @@ theorem listSoundFor (specs : List Spec) (pp : (Spec.list specs).Params) (x : (S
   have hk : (entries specs pp x)[j]? =
       some ⟨(entries specs pp x)[j].1, (entries specs pp x)[j].2.1, (entries specs pp x)[j].2.2⟩ := by
     rw [List.getElem?_eq_getElem hj]
-  exact ⟨_, inv_empty _ _ _, invariant_inv hk (by rw [hparts]; rfl) G⟩
+  have hv : (entries specs pp x)[j].1.parties.contains .verifier = true := by
+    rw [List.contains_iff_mem]; exact hparts.mem_iff.mpr (by simp)
+  exact ⟨_, inv_empty _ _ _, invariant_inv hk hv G⟩
 
 end Core.Spec.ListSim

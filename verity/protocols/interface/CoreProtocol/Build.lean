@@ -261,9 +261,36 @@ def STOPPED : String := "run: it stops before its last round"
 
 def OUTPUT : String := "run: a party that is not the verifier sends a bit"
 
+/-- **The party a tie goes to**, of two whose moves are at one position: the verifier, then the attesters by name, then
+the prover. -/
+def Party.ahead : Party → Party → Bool
+  | .verifier, .verifier => false
+  | .verifier, _ => true
+  | .attester a, .attester b => decide (a < b)
+  | .attester _, .prover => true
+  | _, _ => false
+
+/-- Of the move picked so far and the next one, the one earlier in the order, or at one position the one whose party
+`Party.ahead` puts first. -/
+def pickNext : Option (Party × Move) → Party × Move → Option (Party × Move)
+  | some earlier, next =>
+    if next.2.position < earlier.2.position then some next
+    else if earlier.2.position < next.2.position then some earlier
+    else if next.1.ahead earlier.1 then some next else some earlier
+  | none, next => some next
+
+/-- **The move a step makes**: of the parties that move, the one earliest in the order (`pickNext`), whatever the
+order of `moves`. -/
+def firstMove (moves : List (Party × Move)) : Option (Party × Move) :=
+  (moves.filter fun (_, move) =>
+    match move with
+    | .flip _ | .wait _ _ | .done _ => false
+    | _ => true).foldl pickNext none
+
 /-- **A run**: the algorithms of `parties` run against each other, where `device p i` is what party `p`'s device gives
 it after `i` messages and waits. Each message reaches its receivers at once, and of the parties that can move, the one
-earliest in the order does. Where none can and one waits for its clock, that is one wait. The run ends at the verifier's
+earliest in the order does (`firstMove`), a tie going to the party `Party.ahead` puts first. Where none can and one
+waits for its clock, that is one wait. The run ends at the verifier's
 bit of the run itself, which is its value. It ends with the value 0 where a party aborts or no party moves. Any
 algorithm can stand for a party; `build` gives the honest one. -/
 def interaction (parties : List Party) (algorithm : Party → Algorithm) (device : Party → Nat → Device) (fuel : Nat) :
@@ -280,15 +307,7 @@ where
     | 0, run => run
     | fuel + 1, run =>
       let all := parties.map fun p => (p, algorithm p (holds run p) (now run p))
-      let moves := all.filter fun (_, move) =>
-        match move with
-        | .flip _ | .wait _ _ | .done _ => false
-        | _ => true
-      let first : Option (Party × Move) := moves.foldl (init := none) fun first next =>
-        match first with
-        | some earlier => if next.2.position < earlier.2.position then some next else some earlier
-        | none => some next
-      match first with
+      match firstMove all with
       | some (p, .send path place receivers bytes spec program kept) =>
         match (match program with
           | some name => (now run p).program spec name bytes

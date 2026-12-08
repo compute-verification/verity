@@ -111,21 +111,10 @@ def sendAt (st : State) (turn : Turn) (p : Party) (spec : String) : Option Strin
     (if p = .prover then turn.program else (device p (st.run.log.size + st.run.waits)).program) spec name bytes
   | none, bytes => pure bytes
 
-/-- The move a step makes: of the parties that move, the one earliest in the order, the first in `moves` of those. -/
-def firstOf (moves : List (Party × Move)) : Option (Party × Move) :=
-  let movers := moves.filter fun (_, move) =>
-    match move with
-    | .flip _ | .wait _ _ | .done _ => false
-    | _ => true
-  movers.foldl (init := none) fun first next =>
-    match first with
-    | some earlier => if next.2.position < earlier.2.position then some next else some earlier
-    | none => some next
-
 /-- The move a step makes where the prover asks to move first (`first`): the prover's, where it moves, and else the
-one `firstOf` picks. -/
+one `firstMove` picks. -/
 def pickOf (first : Bool) (moves : List (Party × Move)) : Option (Party × Move) :=
-  (if first then firstOf (moves.filter fun (p, _) => p == .prover) else none).or (firstOf moves)
+  (if first then firstMove (moves.filter fun (p, _) => p == .prover) else none).or (firstMove moves)
 
 /-- Some party waits for its clock. -/
 def waiting (moves : List (Party × Move)) : Bool := moves.any fun (_, move) => move matches .wait (some _) _

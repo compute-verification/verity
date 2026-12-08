@@ -11,8 +11,8 @@ form `Verity.Sound`, at the game against the prover's strategy (`Spec.play`).
 
 * `SoundEnforces`: a spec sound for `G`, where `G` of a run puts every prover's computation in the enforced set, is
   sound for that set at its layer (`Spec.layer`), which is `SecureAt`'s hypothesis.
-* `ListSoundFor`: in a list of specs whose every entry is between the prover and the verifier, an entry sound for `G`
-  makes the list sound for `G` of that entry's run inside the list's run (`Spec.resultOf` of `Log.inside`), at the
+* `ListSoundFor`: in a list of specs whose every entry is among the prover and the verifier, an entry whose parties are
+  the two, each once, and that is sound for `G` makes the list sound for `G` of that entry's run inside the list's run (`Spec.resultOf` of `Log.inside`), at the
   same error. The entry's run is read up to the verifier's bit of it: after that bit the prover can still send
   messages labelled inside it.
 -/
@@ -73,15 +73,15 @@ names. -/
 def Uses (S : Spec) (pp : S.Params) (x : S.Statement) (i : String) : Prop := i = S.id ∨ Names i (S.order pp x)
 
 /-- **A list is sound for what an entry is sound for.** For a list of specs whose every entry's parties are among the
-prover and the verifier, and an entry `k` with spec `S` at its parameters and statement in the list: where `S` is sound
-for `G` of the run up to its bit (`resultOf`) at `δ` on every device family and for every fuel, and no other entry
+prover and the verifier, and an entry `k` with spec `S` at its parameters and statement in the list whose parties are
+the verifier and the prover, each once: where `S` is sound for `G` of the run up to its bit (`resultOf`) at `δ` on every device family and for every fuel, and no other entry
 uses an id that `S` uses (`Uses`), the list is sound at `δ` for `G` of entry `k`'s run inside the list's run, up to
 the verifier's bit of it, on every device family and for every fuel. -/
 def ListSoundFor : Prop :=
   ∀ (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat) (G : Run → Prop)
     (δ : ℝ≥0∞),
     (∀ S ∈ specs, ∀ p ∈ S.parties, p = .prover ∨ p = .verifier) →
-      Specs.All (fun S ppS xS j => j = k →
+      Specs.All (fun S ppS xS j => j = k → S.parties.Perm [.verifier, .prover] →
         (∀ device fuel, S.SoundFor ppS xS device fuel (fun run => G (resultOf run.log)) δ) →
         Specs.All (fun S' pp' x' j' => j' ≠ k → ∀ i, Uses S' pp' x' i → ¬ Uses S ppS xS i) specs pp x 0 →
         ∀ device fuel, (Spec.list specs).SoundFor pp x device fuel (fun run => G (resultOf (run.log.inside k))) δ)

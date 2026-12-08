@@ -88,9 +88,7 @@ theorem pickOf_mem {first : Bool} {ms : List (Party × Move)} {q : Party} {mv : 
     (h : pickOf first ms = some (q, mv)) : (q, mv) ∈ ms := by
   have key : ∀ (l : List (Party × Move)) (init : Option (Party × Move)),
       (∀ x, init = some x → x ∈ ms) → (∀ x ∈ l, x ∈ ms) →
-      ∀ x, l.foldl (init := init) (fun first next => match first with
-        | some earlier => if next.2.position < earlier.2.position then some next else some earlier
-        | none => some next) = some x → x ∈ ms := by
+      ∀ x, l.foldl pickNext init = some x → x ∈ ms := by
     intro l
     induction l with
     | nil => intro init hi _ x hx; exact hi x hx
@@ -101,16 +99,15 @@ theorem pickOf_mem {first : Bool} {ms : List (Party × Move)} {q : Party} {mv : 
       cases init with
       | none => cases hy; exact hl a (by simp)
       | some e =>
-        simp only at hy
-        split at hy
-        · cases hy; exact hl a (by simp)
-        · cases hy; exact hi _ rfl
-  have hf : ∀ (l : List (Party × Move)), (∀ x ∈ l, x ∈ ms) → ∀ x, firstOf l = some x → x ∈ ms := by
+        simp only [pickNext] at hy
+        split_ifs at hy <;> cases hy
+        all_goals first | exact hl a (by simp) | exact hi _ rfl
+  have hf : ∀ (l : List (Party × Move)), (∀ x ∈ l, x ∈ ms) → ∀ x, firstMove l = some x → x ∈ ms := by
     intro l hl x hx
     exact key _ none (by simp) (fun y hy => hl y (List.mem_of_mem_filter hy)) x hx
   unfold pickOf at h
   split at h
-  · rcases ho : firstOf (ms.filter fun (p, _) => p == .prover) with _ | y
+  · rcases ho : firstMove (ms.filter fun (p, _) => p == .prover) with _ | y
     · rw [ho] at h; exact hf ms (fun _ h => h) _ h
     · rw [ho] at h; cases h; exact hf _ (fun y hy => List.mem_of_mem_filter hy) _ ho
   · exact hf ms (fun _ h => h) _ h
@@ -455,9 +452,7 @@ theorem pickOf_real {first : Bool} {ms : List (Party × Move)} {q : Party} {mv :
     (h : pickOf first ms = some (q, mv)) : real mv = true := by
   have key : ∀ (l : List (Party × Move)) (init : Option (Party × Move)),
       (∀ x, init = some x → real x.2 = true) → (∀ x ∈ l, real x.2 = true) →
-      ∀ x, l.foldl (init := init) (fun first next => match first with
-        | some earlier => if next.2.position < earlier.2.position then some next else some earlier
-        | none => some next) = some x → real x.2 = true := by
+      ∀ x, l.foldl pickNext init = some x → real x.2 = true := by
     intro l
     induction l with
     | nil => intro init hi _ x hx; exact hi x hx
@@ -468,18 +463,17 @@ theorem pickOf_real {first : Bool} {ms : List (Party × Move)} {q : Party} {mv :
       cases init with
       | none => cases hy; exact hl a (by simp)
       | some e =>
-        simp only at hy
-        split at hy
-        · cases hy; exact hl a (by simp)
-        · cases hy; exact hi _ rfl
-  have hf : ∀ (l : List (Party × Move)) x, firstOf l = some x → real x.2 = true := by
+        simp only [pickNext] at hy
+        split_ifs at hy <;> cases hy
+        all_goals first | exact hl a (by simp) | exact hi _ rfl
+  have hf : ∀ (l : List (Party × Move)) x, firstMove l = some x → real x.2 = true := by
     intro l x hx
     refine key _ none (by simp) (fun y hy => ?_) x hx
     have := (List.mem_filter.mp hy).2
     rcases y with ⟨_, _ | _ | _ | _ | _ | _⟩ <;> first | rfl | cases this
   unfold pickOf at h
   split at h
-  · rcases ho : firstOf (ms.filter fun (p, _) => p == .prover) with _ | y
+  · rcases ho : firstMove (ms.filter fun (p, _) => p == .prover) with _ | y
     · rw [ho] at h; exact hf ms _ h
     · rw [ho] at h; cases h; exact hf _ _ ho
   · exact hf ms _ h

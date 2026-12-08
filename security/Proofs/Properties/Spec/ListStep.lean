@@ -690,11 +690,11 @@ theorem firstAt_below {α : Type} (k : Nat) (g1 g2 : α → Nat → Move) (hg : 
       · exact h
       · exact firstAt_below k g1 g2 hg rest (n + 1) j a h hj
 
-theorem firstOf_two (a b : Move) :
-    firstOf [(.verifier, a), (.prover, b)] =
+theorem firstMove_two (a b : Move) :
+    firstMove [(.verifier, a), (.prover, b)] =
       if real a ∧ real b then (if b.position < a.position then some (.prover, b) else some (.verifier, a))
       else if real a then some (.verifier, a) else if real b then some (.prover, b) else none := by
-  cases a <;> cases b <;> simp [firstOf, real]
+  cases a <;> cases b <;> simp [firstMove, pickNext, Party.ahead, real]
 
 theorem pickOf_two (first : Bool) (a b : Move) :
     pickOf first [(.verifier, a), (.prover, b)] =
@@ -702,8 +702,8 @@ theorem pickOf_two (first : Bool) (a b : Move) :
       else if real a ∧ real b then (if b.position < a.position then some (.prover, b) else some (.verifier, a))
       else if real a then some (.verifier, a) else if real b then some (.prover, b) else none := by
   unfold pickOf
-  rw [firstOf_two]
-  cases first <;> cases a <;> cases b <;> simp [firstOf, real]
+  rw [firstMove_two]
+  cases first <;> cases a <;> cases b <;> simp [firstMove, pickNext, real]
 
 section LV
 
