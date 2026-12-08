@@ -1,6 +1,8 @@
 {
  "format": 2,
  "roots": [
+  "Properties.Spec.Game",
+  "Properties.Spec.Sound",
   "Properties.Pouw",
   "Properties.Pouw.Check",
   "Properties.Pouw.Commit",
@@ -124,7 +126,8 @@
   "Properties.Certifier.JointBridge.ServiceSoundOfSessions",
   "Properties.Registration.Premises",
   "Properties.Spot.PortsHeld",
-  "Properties.System.Accounting.Memory.Pous"
+  "Properties.System.Accounting.Memory.Pous",
+  "Properties.Spec"
  ],
  "proved_in": ["../Proofs"],
  "assumptions_module": ["Definitions.Assumptions", "Properties.Assumptions"],
@@ -349,24 +352,24 @@
    "digest": "7cd98059132acf87bd14441c25138b437e0d648c2b17a702b514ab94afa83af3",
    "issue": "LEAN-186",
    "due": "2026-11-30",
-   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies",
-   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it"
+   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it",
+   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies"
   },
   "InferenceOnlyVerifier.Record.SecurityProofs.FinishTemplates": {
    "owner": "@lean",
    "digest": "dc042cebba9492d66b8f90e04c476416813d109b8bf2d0a6416c5c464366d6f6",
    "issue": "LEAN-186",
    "due": "2026-11-30",
-   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies",
-   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it"
+   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it",
+   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies"
   },
   "InferenceOnlyVerifier.Record.SecurityProofs.OwnRowsEdges": {
    "owner": "@lean",
    "digest": "64a7bfcac47f049ea671a449263f210b1e46fa74773e1a851d1790476d77b20d",
    "issue": "LEAN-186",
    "due": "2026-11-30",
-   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies",
-   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it"
+   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it",
+   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies"
   },
   "MemoryAttester.Properties.CountRan": {
    "owner": "@network-accounting",
@@ -924,8 +927,8 @@
    "digest": "4b1190adc2485e92681dc156007ace4d9269c94561de97786f2c3ca5bff55f7a",
    "issue": "LEAN-238",
    "due": "2026-11-24",
-   "waits": "Verity.remote_soundness_of_subprotocols",
-   "why": "remote soundness concludes the policy on the case as sent; its conclusion on the committed files waits on it"
+   "why": "remote soundness concludes the policy on the case as sent; its conclusion on the committed files waits on it",
+   "waits": "Verity.remote_soundness_of_subprotocols"
   },
   "Verity.Vocab.SpotSound": {
    "owner": "@proofs",
@@ -2297,6 +2300,11 @@
   "Properties.Poub.Subprotocol.HonestLogAccepted": "not an assumption about the world but an unproved fact about code: the compiled check (`poub-protocol`) and the Python verifier both accept the honest one-window log `HonestLog.Case` holds (`test_honest_log.py`), and the kernel doesn't evaluate it, since `Flock.unhex` is quadratic on a list-backed array and `Session.close`'s `receiptSample` fails `decide +kernel` for a cause not yet found; until Lean proves it, the honest witness of `lineHeldAtSubprotocol` takes it."
  },
  "layers": {
+  "Properties.Spec": {
+   "imports": ["CoreProtocol", "Definitions.Core.Game", "Definitions.Model", "Properties.Spec", "Mathlib"],
+   "except": [],
+   "why": "a spec's order as a game is stated over the spec and its loop as the code builds them (`CoreProtocol`), the one game and its sequencing (`Definitions.Core.Game`), the one interaction and layer (`Definitions.Model`) and Mathlib, never over a proof; what the verifier's loop establishes of a spec that imports others is stated against the interface's own functions (`Core.Spec.verdictAt`, `Core.Spec.list`, `Core.Spec.stated`, `Core.Log.inside`), never over a proof"
+  },
   "Properties.Pouw": {
    "imports": ["PouwWindow", "PouwVerifier", "PouwCommit"],
    "except": [
@@ -15142,7 +15150,13 @@
    "Flock.Chain.PortsBind": "unstated: a block's openings and the statement's at one commitment give C's port values as the statement's port columns, or a SHA-512 collision; proved by Flock.Chain.portsBind from Flock.Chain.BlockIs, Flock.Chain.PortsOpenAt, Hash.StringCommitment.Binds and Verity.Partition.Rblk, with inline hypotheses, its statement reading Properties.Flock.Circuit.OfProgram outside `meaning`; not listed until those are placed. Owner @lean, due 2026-11-30.",
    "Flock.Chain.LowerEvalDoor": "unstated: LowerEval at the door: satisfied rows of the net the block's template unrolls to force each output column of the door's file to the bit the template's lift to bits gives on its input columns; proved by Flock.Chain.lowerEvalDoor from FlockSoundness.Built and FlockSoundness.Rows.Sat, with inline hypotheses, its statement reading Properties.Flock.EvalBool outside `meaning`; not listed until those are placed. Owner @lean, due 2026-11-30.",
    "Flock.Chain.DoorLengths": "unstated: at every unit of the block, the bits of a trace of C at its arguments and at its return leaves are exactly the input rows' and the return fields' bits; proved by Flock.Chain.doorLengths from Flock.Chain.UnitResolves and InferenceOnlyVerifier.Properties.GateOk, with inline hypotheses, its statement reading Properties.Flock.Circuit.OfProgram outside `meaning`; not listed until those are placed. Owner @lean, due 2026-11-30.",
-   "Flock.Chain.RestrictBodyAgrees": "unstated: the block's Program restrict P units of a decoded C whose root has no recut keeps C's word primitives evaluating as their Boolean Definitions; proved by Flock.Chain.restrictBodyAgrees from no named premise, with inline hypotheses, its statement reading Properties.Flock.DecodeBoolean outside `meaning`; not listed until those are placed. Owner @lean, due 2026-11-30."
+   "Flock.Chain.RestrictBodyAgrees": "unstated: the block's Program restrict P units of a decoded C whose root has no recut keeps C's word primitives evaluating as their Boolean Definitions; proved by Flock.Chain.restrictBodyAgrees from no named premise, with inline hypotheses, its statement reading Properties.Flock.DecodeBoolean outside `meaning`; not listed until those are placed. Owner @lean, due 2026-11-30.",
+   "Properties.Spec.ListAccepts": "unstated: where the verifier's loop accepts a list of specs it accepts each entry at its parameters and its statement, proved in security_proofs by Properties.Spec.listAccepts; a statement about the one spec format, which gets a guarantee entry once a deployed guarantee is stated over a spec",
+   "Properties.Spec.StatedAccepts": "unstated: where the verifier's loop accepts a spec whose statement is its first message, that message reads to a statement and the loop accepts the spec at it, proved in security_proofs by Properties.Spec.statedAccepts; a statement about the one spec format, which gets a guarantee entry once a deployed guarantee is stated over a spec",
+   "Core.Spec.HonestPlays": "unstated: against the honest prover's strategy a spec's game ends with the honest run, with probability 1 over its coins, proved in security_proofs by Core.Spec.honestPlays; it ties the game to the loop, and gets a guarantee entry once a deployed guarantee is stated over a spec's game",
+   "Core.Spec.SecureAt": "unstated: the model's security argument at a spec's layer, a spec sound for its layer's set is secure where no feasible computation in the set is prohibited, proved in security_proofs by Core.Spec.secureAt; a statement about every spec, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
+   "Core.Spec.SoundEnforces": "unstated: a spec sound for a property of runs that puts every prover's computation in the enforced set is sound for that set at its layer, proved in security_proofs by Core.Spec.soundEnforces; a statement about every spec, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
+   "Core.Spec.ListSoundFor": "unstated: a list of specs among the prover and the verifier is sound for what one of its entries is sound for, at the same error; stated here and not proved in this tree, and it gets a guarantee entry once its proof is in security_proofs and a deployed guarantee is stated over a list"
   },
   "conjectures": {
    "Pous.P2.Assumptions.P2RingAuditSecure": {

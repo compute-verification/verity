@@ -2,10 +2,14 @@
 `Spot.Test.RunSpec`'s `reveal`): the prover and the verifier each ask the Lean loop for their moves. The prover's
 device commits to each block of its trace, the verifier flips the level's coins, which sample two of the four blocks,
 the argument system runs once, on those two, and the verifier's bit is that run's. Two levels are the verifier's
-refusal by name, before the prover's device is asked for anything."""
+refusal by name, before the prover's device is asked for anything. SPOT knows one prover: the same run with the prover
+as two subparties, one that commits and one that is the prover in the argument system's run, sends the same messages.
+Over the toy under recursion (`Core.Rec.spec`), the verifier is sent a commitment where it was sent the sampled blocks,
+and the prover in the outer argument system's run is a third subparty, which is given nothing."""
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import shutil
@@ -23,9 +27,18 @@ pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean to
 
 PACKAGE = Path(__file__).resolve().parents[7] / "verity/protocols/proof/spot/verifier/lean"
 ID = "spot(example/reveal)"
+REC = "spot(rec(example/reveal,example/sha512,example/shown))"
 BLOCK = 4
 BLOCKS = [bytes([1, 2, 3, 6]), bytes(4), bytes([5, 5, 5, 15]), bytes([9, 1, 0, 10])]
 TRACE = b"".join(BLOCKS)
+#: the argument system's run is the third of SPOT's order at one level
+PROOF_SERVER = "proof-server"
+SUBPARTIES = {"prover": {PROOF_SERVER: [[2]]}}
+#: under recursion, the outer argument system's run is the fourth of the argument system's order
+OUTER_PROVER = "outer-prover"
+REC_SUBPARTIES = {"prover": {PROOF_SERVER: [[2]], OUTER_PROVER: [[2, 3]]}}
+#: bytes: the most in the toy outer argument system's message
+SHOWN = 256
 
 
 @pytest.fixture(scope="module")
@@ -33,11 +46,16 @@ def spec() -> loop.Hosted:
     return loop.Hosted.of((str(D.build(PACKAGE, "spot-spec-example")),), ID)
 
 
+@pytest.fixture(scope="module")
+def rec() -> loop.Hosted:
+    return loop.Hosted.of((str(D.build(PACKAGE, "spot-spec-example")),), REC)
+
+
 def level(population: int, k: int) -> dict:
     return {"commitment": 64 * population, "population": population, "design": {"law": "subset", "k": k}}
 
 
-def one_run(spec: loop.Hosted, level_list: list[dict]):
+def one_run(spec: loop.Hosted, level_list: list[dict], inner=None):
     """One run at `level_list`, with what the prover's device was handed for each commitment."""
     handed: list[dict] = []
 
@@ -45,17 +63,20 @@ def one_run(spec: loop.Hosted, level_list: list[dict]):
         handed.append(json.loads(asked))
         return b"".join(hashlib.sha512(b).digest() for b in BLOCKS)
 
-    config = {"protocol": spec.id, "params": {"params": {"levels": level_list, "inner": None}, "statement": None},
-              "party": [{"name": p, "machine": "local"} for p in spec.parties]}
-    r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"spot run spec",
-            authenticate=False, capabilities={"prover": {"given": TRACE, "programs": {spec.id: {"commit": commit}}}})
+    roles = tuple(spec.roles())
+    config = {"protocol": spec.id, "params": {"params": {"levels": level_list, "inner": inner}, "statement": None},
+              "party": [{"name": r, "machine": "local"} for r in roles]}
+    machines = {"prover": {"given": TRACE, "programs": {spec.id: {"commit": commit}}}, PROOF_SERVER: {"given": TRACE},
+                OUTER_PROVER: {"given": b""}}
+    r = run(config, roles, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"spot run spec",
+            authenticate=False, capabilities={role: machines[role] for role in roles if role in machines})
     return r, handed
 
 
-def sent(spec: loop.Hosted, r) -> list[tuple[str, int, bytes]]:
-    """The messages the prover sent the verifier: each one's run, place and bytes."""
+def sent(spec: loop.Hosted, r, role: str = "prover") -> list[tuple[str, int, bytes]]:
+    """The messages `role` sent the verifier: each one's run, place and bytes."""
     registry = loop.manifest(spec).registry
-    out = [decode(registry, e.data) for e in r.transcripts["prover"] if e.dir == "out" and e.channel == "verifier"]
+    out = [decode(registry, e.data) for e in r.transcripts[role] if e.dir == "out" and e.channel == "verifier"]
     return sorted((m.fields["run"], m.fields["place"], m.body) for m in out)
 
 
@@ -71,7 +92,38 @@ def test_one_honest_run_at_one_level_is_accepted(spec) -> None:
     assert len(units) == 2 and units[0] < units[1]
 
 
+def test_the_prover_as_two_subparties_sends_the_messages_of_the_prover(spec) -> None:
+    whole, _ = one_run(spec, [level(4, 2)])
+    split = dataclasses.replace(spec, subparties=SUBPARTIES)
+    r, handed = one_run(split, [level(4, 2)])
+    assert r.status == "completed", r.outcomes
+    assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
+    assert handed == [{"sampled": []}]
+    commitment, revealed = sent(spec, whole)
+    assert sent(split, r) == [commitment] and sent(split, r, PROOF_SERVER) == [revealed]
+
+
 def test_two_levels_are_refused_by_name_before_any_message(spec) -> None:
     r, handed = one_run(spec, [level(4, 2), level(2, 1)])
     assert r.outcomes["verifier"]["outcome"] == {"bit": False, "reason": levels.TWO_LEVELS_REFUSED}
     assert handed == [] and sent(spec, r) == []
+
+
+def test_over_the_toy_under_recursion_the_verifier_is_sent_a_commitment_to_the_blocks(rec) -> None:
+    inner = {"inner": None, "outer": SHOWN}
+    whole, _ = one_run(rec, [level(4, 2)], inner)
+    assert whole.status == "completed", whole.outcomes
+    assert whole.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
+    (_, _, commitment), (run, place, hidden), (outer, first, openings) = sent(rec, whole)
+    assert len(commitment) == 4 * 64 and (run, place, len(hidden)) == ("2", 2, 64)
+    size = int.from_bytes(openings[:8], "big")
+    blocks, salt = openings[8:8 + size], openings[16 + size:]
+    assert loop.frame([blocks, salt]) == openings
+    assert (outer, first) == ("2.3", 0) and hidden == hashlib.sha512(salt + blocks).digest()
+    assert all(blocks[i:i + BLOCK] in BLOCKS for i in range(0, 2 * BLOCK, BLOCK)) and len(blocks) == 2 * BLOCK
+    split = dataclasses.replace(rec, subparties=REC_SUBPARTIES)
+    r, _ = one_run(split, [level(4, 2)], inner)
+    assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
+    assert [len(sent(split, r, role)) for role in ("prover", PROOF_SERVER, OUTER_PROVER)] == [1, 1, 1]
+    assert [(m[0], m[1]) for role in ("prover", PROOF_SERVER, OUTER_PROVER) for m in sent(split, r, role)] == [
+        ("", 0), ("2", 2), ("2.3", 0)]

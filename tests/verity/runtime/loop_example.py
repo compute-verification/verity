@@ -1,10 +1,11 @@
-"""The toy specs of `CoreProtocol.SpecExample` as the runtime runs them (`verity.runtime.loop`), each with a run's
+"""The toy specs of `CoreProtocol.SpecExample` and `CoreProtocol.RecExample` as the runtime runs them (`verity.runtime.loop`), each with a run's
 parameters and what each party's machine gives it. `core-spec-example` hosts them."""
 
 from __future__ import annotations
 
 import functools
 import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,10 @@ COUNTED, SIGNED, WINDOWED = "example/counted", "example/signed", "example/window
 #: ns: the window, and how long after it the second answer may still come
 WINDOW = {"window": 50_000_000, "deadline": 10_000_000}
 THREE = "[example/echo, example/audit, over(example/echo)]"
+STATED = "stated(example/echo)"
+REC, REC_SAMPLED = (f"rec({id},example/sha512,example/shown)" for id in (ECHO, SAMPLED))
+#: bytes: the most in the toy outer argument system's message
+SHOWN = 256
 
 
 def sign(message: bytes) -> bytes:
@@ -47,6 +52,10 @@ RUNS: dict[str, tuple[Any, Any, dict[str, dict[str, Any]]]] = {
     WINDOWED: (WINDOW, None, {"prover": {"given": V}}),
     THREE: ([None, AUDIT, None], [V.hex(), DIGESTS, [V.hex()] * 3],
             {"prover": {"given": loop.frame([V, STORE, V])}}),
+    STATED: (None, None, {"prover": {"given": loop.frame([json.dumps(V.hex()).encode(), V])}}),
+    REC: ({"inner": None, "outer": SHOWN}, V.hex(), {"prover": {"given": V}}),
+    REC_SAMPLED: ({"inner": {"blocks": 3, "block": 2, "samples": 2}, "outer": SHOWN}, None,
+                  {"prover": {"given": STORE}}),
 }
 
 
@@ -57,7 +66,7 @@ def command() -> tuple[str, ...]:
 
 @functools.cache
 def spec(id: str) -> loop.Hosted:
-    return loop.Hosted.of(command(), id)
+    return loop.Hosted.of(command(), id, check=True)
 
 
 def config(id: str, **params: Any) -> dict:

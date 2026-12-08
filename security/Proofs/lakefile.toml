@@ -69,7 +69,7 @@ roots = ["Proofs.Core", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowd
   "Proofs.Flock.SpotFlock.AddressFacts.OfRuns", "Proofs.Flock.SpotFlock.AddressFacts.Connected",
   "Proofs.Flock.SpotFlock.Honest.Instance", "Proofs.Flock.SpotFlock.Honest.Wiring",
   "Proofs.Flock.SpotFlock.SampleBelow",
-  "Proofs.Properties.Pouw", "Proofs.Properties.Pouw.Check",
+  "Proofs.Properties.Spec.Game", "Proofs.Properties.Pouw", "Proofs.Properties.Pouw.Check",
   "Proofs.Properties.Pouw.Commit", "Proofs.Properties.Pouw.LiveSalt", "Proofs.Properties.Pouw.LiveSalt.Ledger",
   "Proofs.Properties.Pouw.LiveSalt.Canon", "Proofs.Properties.Pouw.LiveSalt.Coin", "Proofs.Properties.Pouw.Strata",
   "Proofs.Properties.Pouw.PearlPlus", "Proofs.Properties.Pouw.PearlPlus.Open",
@@ -189,4 +189,6 @@ roots = ["Proofs.Core", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowd
   "Proofs.Properties.Verity.Majority", "Proofs.Properties.Verity.Recursive.Assumptions",
   "Proofs.Properties.Verity.Recursive.Compiled", "Proofs.Properties.Verity.Recursive.PartVerdict",
   "Proofs.Properties.Verity.Recursive.ScheduleRun", "Proofs.Properties.Verity.Recursive.ScheduleInner",
-  "Proofs.Properties.Verity.Recursive.ScheduleSession"]
+  "Proofs.Properties.Verity.Recursive.ScheduleSession",
+  "Proofs.Properties.Spec", "Proofs.Properties.Spec.Log", "Proofs.Properties.Spec.Walk", "Proofs.Properties.Spec.Loop", "Proofs.Properties.Spec.List", "Proofs.Properties.Spec.Stated",
+  "Proofs.Properties.Spec.Sound"]

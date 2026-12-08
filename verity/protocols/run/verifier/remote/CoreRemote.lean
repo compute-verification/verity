@@ -492,7 +492,7 @@ def protocol : BlobProtocol := tiedSameB "verity/remote/v1" tied ties components
 
 /-- Work's entry in a list whose subprotocols `same` commit to one record and which `ties` tie: Pearl+'s run by its
 own rounds, between the prover and the verifier, on the salt session of the salt's run (`RunSpec.salt`). That run
-opens the execution phase, before the list's: the passes fix the window record under its salt, and the list's
+opens the epoch, before the list's: the passes fix the window record under its salt, and the list's
 statement states that record's digest. -/
 def workOf (same : List String) (ties : List Tie) : Composition.Entry :=
   .ofRun same ties PouwVerifier.PearlPlus.Protocol.protocol.toProtocol PouwVerifier.PearlPlus.RunSpec.hosted id
@@ -504,8 +504,8 @@ def entries : List Composition.Entry :=
   let checked (P : BlobProtocol) := Composition.Entry.ofCheck tied ties P
   [checked InferenceOnlyVerifier.Protocol.protocol, workOf tied ties, checked VStar.Recursive.Sampled.protocol]
 
-/-- **Remote as a spec** (`Composition.listOf`): one run of each of `entries`, on one statement, which states the
-record and the window once. -/
+/-- **Remote as a spec** (`Composition.listOf`): the prover says the statement, which states the record and the
+window once, and then there is one run of each of `entries` on it. -/
 def list : Hosted := Composition.listOf "verity/remote/v1" entries
 
 #guard list.spec.id == protocol.id && list.spec.parties == [.verifier, .prover]

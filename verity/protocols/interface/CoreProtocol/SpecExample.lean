@@ -67,7 +67,7 @@ structure AuditParams where
   challenges : Nat
   /-- Bytes in a block. -/
   block : Nat
-  /-- Ticks the prover has to answer a challenge. -/
+  /-- How long the prover has to answer a challenge. -/
   deadline : Nat
 
 def MEMORY : Party := .attester "memory"
@@ -137,8 +137,8 @@ def SAMPLED : String := "sampled: a sampled block's run is rejected"
 
 /-- A toy spec that imports `S`, with SPOT's shape. The prover sends the trace, which is its input. The verifier
 sends a random string, which names the sampled blocks. Then there is one run of `S` for each sampled block, on the
-statement `statement block`, where the prover's input is `input block`. The verifier accepts where every one of those
-runs ended with accept. -/
+statement `statement block`, where the prover's input is `input` of that block of its own trace. The verifier accepts
+where every one of those runs ended with accept. -/
 def sampled (S : Spec) (statement : ByteArray → S.Statement) (input : ByteArray → S.Input) : Spec :=
   let parties := (Party.prover :: .verifier :: S.parties).eraseDups
   { id := s!"sampled({S.id})"
@@ -151,10 +151,11 @@ def sampled (S : Spec) (statement : ByteArray → S.Statement) (input : ByteArra
                compute := fun view => pure view.given }
         fun trace =>
       .round (.random .verifier (parties.erase .verifier) (pp.samples * INDEX)) fun coins =>
-        let block (k : Nat) : ByteArray :=
+        let block (trace : ByteArray) (k : Nat) : ByteArray :=
           let j := index ((coins.getD .empty).extract (k * INDEX) ((k + 1) * INDEX)) pp.blocks
-          (trace.getD .empty).extract (j * pp.block) ((j + 1) * pp.block)
-        S.each pp.inner ((List.range pp.samples).map fun k => statement (block k)) (fun _ k => input (block k))
+          trace.extract (j * pp.block) ((j + 1) * pp.block)
+        S.each pp.inner ((List.range pp.samples).map fun k => statement (block (trace.getD .empty) k))
+          (fun held k => input (block held k))
           (.last fun view =>
             if Held.accepts (view.held.extract 2 view.held.size) then pure () else throw SAMPLED) }
 
@@ -306,12 +307,66 @@ def tiedRun (first second : ByteArray) : Run := tied.honest ((), (), ()) v (Part
 #guard refusals (tiedRun v c) == [([1], .verifier, OPENED), ([], .verifier, LIST)]
 #guard refusals (tiedRun c v) == [([0], .verifier, ECHO_VALUES), ([], .verifier, LIST)]
 
+/-! A spec with its statement said in the run (`Spec.stated`): the prover's first message is the statement, the run
+after it is the spec's on that statement, and the verifier's bit is that run's. -/
+
+def statedEcho : Spec := echo.stated "stated(example/echo)" (fun _ => 8) pure
+
+/-- The honest run of `statedEcho` where the prover says the statement `said` and holds `v`. -/
+def statedRun (said : ByteArray) : Run := statedEcho.honest () () (Party.given (said, v)) (fixed c) 16
+
+#guard statedEcho.id == "stated(example/echo)" && statedEcho.parties == echo.parties
+#guard (statedRun v).bit && refusals (statedRun v) == []
+#guard (statedRun v).log.map (·.run) == #[[], [1], [1], [1], [1], []]
+#guard (statedRun v).log.map (·.bytes) == #[v, v, c, xor v c, ACCEPT, ACCEPT]
+#guard ((statedRun v).log.inside 1).map (·.bytes) == (echoRun v c).log.map (·.bytes)
+-- a prover that says one statement and holds another
+#guard refusals (statedRun c) == [([1], .verifier, ECHO_VALUES), ([], .verifier, STATED)]
+#guard refusals (statedRun ⟨Array.replicate 9 0⟩) == [([], .prover, sizeRefusal 0 9 8)]
+
+def DIGESTS : String := "digests: not 64 bytes each"
+
+/-- `audit`'s statement from bytes: the digests, one after another. -/
+def digestsOf (bytes : ByteArray) : V (Array ByteArray) :=
+  if bytes.size % 64 != 0 then throw DIGESTS
+  else pure ((Array.range (bytes.size / 64)).map fun i => bytes.extract (64 * i) (64 * i + 64))
+
+def statedAudit : Spec := audit.stated "stated(example/audit)" (fun _ => 256) digestsOf
+
+def auditSaid : ByteArray := digests.foldl (· ++ ·) .empty
+
+def statedAuditRun (said : ByteArray) : Run :=
+  statedAudit.honest pp () (Party.given (said, store)) counting 32
+
+#guard statedAudit.parties == audit.parties && audit.parties.length == 3
+#guard (statedAuditRun auditSaid).bit && (statedAuditRun auditSaid).log.size == 10
+-- with an attester in the run, the verifier sends every party the statement the prover said
+#guard ((statedAuditRun auditSaid).log.extract 0 2).map (fun e => (e.sender, e.receivers, e.bytes == auditSaid))
+  == #[(.prover, [.verifier], true), (.verifier, [.prover, MEMORY], true)]
+#guard ((statedAuditRun auditSaid).log.extract 2 9).all (·.run == [2])
+#guard refusals (statedAuditRun (auditSaid.extract 0 100)) == [([], .verifier, statementRefusal DIGESTS)]
+#guard refusal (statedAudit.verdict pp () ((statedAuditRun auditSaid).log.of .verifier) 32) == none
+-- a record whose relay is not the first message
+#guard refusal (statedAudit.verdict pp ()
+  (((statedAuditRun auditSaid).log.of .verifier).modify 0 fun e => { e with bytes := e.bytes.extract 0 64 }) 32)
+  == some RELAYED
+
+/-- Two entries on one statement, which the prover says once. -/
+def statedTied : Spec := tied.stated "stated(example/tied)" (fun _ => 8) pure
+
+def statedTiedRun (said first second : ByteArray) : Run :=
+  statedTied.honest ((), (), ()) () (Party.given (said, first, second, ())) counting 64
+
+#guard (statedTiedRun v v v).bit
+#guard refusals (statedTiedRun c v c)
+  == [([1, 0], .verifier, ECHO_VALUES), ([1], .verifier, LIST), ([], .verifier, STATED)]
+
 /-- A device for the guards: after `i` messages its fresh bytes are `i`, `i + 1` and so on, and its clock reads `i`. -/
 def rising : Party → Nat → Device := fun _ i =>
   { randomness := fun n => some ⟨(Array.range n).map fun k => (i + k).toUInt8⟩, now := i }
 
 def trace : ByteArray := ⟨#[1, 2, 3, 4, 5, 6]⟩
-def sampling : Sampled Unit := { blocks := 3, block := 2, inner := () }
+def sampling : Sampled echo.Params := { blocks := 3, block := 2, inner := () }
 def sampledEcho : Spec := sampled echo (fun block => block) (fun block => block)
 
 /-- A run of `sampledEcho` where the prover's algorithm is `prover` of the honest one on the trace `held`. -/
@@ -356,12 +411,12 @@ def sampledOver (S : Spec) (inner : S.Params) (block : ByteArray → S.Statement
   == [([2], .verifier, OPENED), ([3], .verifier, OPENED), ([], .verifier, SAMPLED)]
 
 
-/-! A deadline. The attester's clock reads ten ticks a message, so the prover's answer reaches it ten ticks after its
-challenge, and `pp`'s deadline is five. -/
+/-! A deadline. The attester's clock reads ten a message, so the prover's answer reaches it ten after its challenge,
+and `pp`'s deadline is five. -/
 
-/-- `counting`, but for the attester's clock, which reads `ticks` a message. -/
-def slow (ticks : Nat) : Party → Nat → Device := fun p i =>
-  if p == MEMORY then { counting p i with now := ticks * i } else counting p i
+/-- `counting`, but for the attester's clock, which reads `rate` a message. -/
+def slow (rate : Nat) : Party → Nat → Device := fun p i =>
+  if p == MEMORY then { counting p i with now := rate * i } else counting p i
 
 #guard (audit.honest pp digests (Party.given store) (slow 5) 16).bit
 #guard refusals (audit.honest pp digests (Party.given store) (slow 10) 16) == [([], MEMORY, lateRefusal 1)]
@@ -490,16 +545,16 @@ def signing (key : ByteArray) (id : String := signed.id) : Party → Nat → Dev
 /-! Times that count from a named message. -/
 
 structure WindowParams where
-  /-- Ticks on the attester's clock, after its first ask, that pass before it closes the window. -/
+  /-- How long after its first ask the attester closes the window, on its own clock. -/
   window : Nat
-  /-- Ticks after those in which the second answer still reaches the attester. -/
+  /-- How long after that the second answer still reaches the attester. -/
   deadline : Nat
 
 def WINDOWED : String := "windowed: the attester's message is not its close"
 
 /-- A toy with the shape of a window. The attester asks twice, and the prover answers each ask with its input. The
-second answer is late past `window + deadline` ticks after the first ask, whenever the attester asked again, and the
-attester tells the verifier the window is closed past `window` ticks after its first ask. -/
+second answer is late past `window + deadline` after the first ask, whenever the attester asked again, and the
+attester tells the verifier the window is closed past `window` after its first ask. -/
 def windowed : Spec where
   id := "example/windowed"
   Params := WindowParams
@@ -529,14 +584,111 @@ def windowHeld (count : Nat) : Log :=
      ⟨[], 3, .prover, [MEMORY], v, 10⟩] : Log).extract 0 count
 
 #guard (windowRun counting).bit
-#guard (windowRun counting).ticks == 7
+#guard (windowRun counting).waits == 7
 #guard (windowRun counting).log.map (·.time) == #[0, 1, 2, 3, 11, 12]
-#guard (windowRun (slow 4)).bit && (windowRun (slow 4)).ticks == 0
+#guard (windowRun (slow 4)).bit && (windowRun (slow 4)).waits == 0
 #guard refusals (windowRun (slow 5)) == [([], MEMORY, lateRefusal 3)]
 #guard waits (build windowed WINDOW MEMORY () .empty (windowHeld 3) { now := 20 }) == some (some 20)
 #guard (build windowed WINDOW MEMORY () .empty (windowHeld 3) { now := 21 }) matches .abort [] 3 _
 #guard waits (build windowed WINDOW MEMORY () .empty (windowHeld 4) { now := 17 }) == some (some 17)
 #guard sends (build windowed WINDOW MEMORY () .empty (windowHeld 4) { now := 18 }) == some ([], 4, ACCEPT)
+
+/-! A long order, for the loop's benchmark: rounds of one byte, the prover's and the verifier's in turn. -/
+
+/-- The rounds from the `k`-th, `left` of them, and the last round, which accepts. Round `k`'s byte is `k`'s low
+byte. -/
+def longOrder : (left k : Nat) → Order Unit
+  | 0, _ => .last fun _ => pure ()
+  | left + 1, k =>
+    .round { sender := if k % 2 == 0 then .prover else .verifier,
+             receivers := [if k % 2 == 0 then .verifier else .prover], size := 1,
+             compute := fun _ => pure ⟨#[k.toUInt8]⟩ }
+      fun _ => longOrder left (k + 1)
+
+/-- A spec of two parties whose order is `n` rounds of one byte, the statement `n`. -/
+def long : Spec where
+  id := "example/long"
+  Params := Unit
+  Statement := Nat
+  Input := Unit
+  parties := [.prover, .verifier]
+  order _ n := longOrder n 0
+
+#guard (long.honest () (5 : Nat) (Party.given ()) counting 16).bit
+#guard (long.honest () (5 : Nat) (Party.given ()) counting 16).log.map (·.sender)
+  == #[.prover, .verifier, .prover, .verifier, .prover, .verifier]
+
+/-! A party as its subparties (`CoreProtocol.Subparties`). Run together, they send what the party sends. -/
+
+/-- The honest run of `S`, where party `p` is its subparties `parts` run together. -/
+def subpartiesRun (S : Spec) (pp : S.Params) (x : S.Statement) (given : (p : Party) → p.Reads S.Input) (p : Party)
+    (parts : Subparties) (device : Party → Nat → Device) (fuel : Nat) : Run :=
+  interaction S.parties
+    (fun q => if q == p then parts.together fun k => subparty S pp q x (given q) parts k
+      else build S pp q x (given q))
+    device fuel
+
+/-- A run's messages, in order: each one's run, place, sender and bytes. -/
+def messages (r : Run) : List (Path × Nat × Party × ByteArray) :=
+  r.log.toList.map fun e => (e.run, e.place, e.sender, e.bytes)
+
+/-- The party in every run that `sampled` imports. -/
+def PROOFS : Subparties := [[[none]]]
+
+/-- The party in the first entry of `three`, and the party in the third. -/
+def ENTRIES : Subparties := [[[some 0]], [[some 2]]]
+
+/-- The party in the third entry's second run, and the party in the rest of the third entry. -/
+def NESTED : Subparties := [[[some 2, some 1]], [[some 2]]]
+
+/-- What the prover in `sampledEcho`'s runs is shared of the run itself: the trace and the random string. -/
+def sampledHeld : Log := #[entry 0 .prover trace, entry 1 .verifier ⟨#[0, 1, 0, 2]⟩]
+
+def threeIn (p : Party) (parts : Subparties) : Run :=
+  subpartiesRun three ((), pp, (), ()) (v, digests, [v, v, v], ()) (Party.given (v, store, fun _ => v, ())) p parts
+    counting 128
+
+#guard Runs.has [none, some 1] [4, 1] && !Runs.has [none, some 1] [4] && !Runs.has [none] [4, 1]
+#guard Runs.over [none] [4, 1] && Runs.over [] [4] && !Runs.over [some 2] [] && Runs.under [some 2, none] [2]
+#guard [PROOFS.owner [], PROOFS.owner [3], PROOFS.owner [3, 0]] == [0, 1, 1]
+-- a run is the subparty's that names the innermost run that holds it, and the earlier one's where two name the same
+#guard Subparties.owner [[[some 2]], [[some 2, none]], [[none]]] [2, 0, 5] == 2
+#guard Subparties.owner [[[some 2]], [[some 2, none]], [[none]]] [2] == 1
+#guard Subparties.owner [[[some 2]], [[some 2, none]], [[none]]] [1, 0] == 3
+#guard ENTRIES.shares 0 [0] == [1] && ENTRIES.shares 1 [0] == [0] && ENTRIES.shares 0 [1] == []
+-- a subparty holds the rounds of the runs its own are inside, which the first one shares with it
+#guard ENTRIES.shares 0 [] == [1, 2] && PROOFS.shares 1 [2] == [0]
+#guard messages (subpartiesRun sampledEcho sampling () (Party.given trace) .prover PROOFS rising 64)
+  == messages (sampledRun trace)
+#guard messages (subpartiesRun sampledEcho sampling () (Party.given trace) .verifier PROOFS rising 64)
+  == messages (sampledRun trace)
+#guard (subpartiesRun sampledEcho sampling () (Party.given trace) .verifier PROOFS rising 64).bit
+#guard messages (threeIn .prover ENTRIES) == messages (threeRun store)
+#guard messages (threeIn .verifier ENTRIES) == messages (threeRun store)
+#guard messages (threeIn MEMORY [[[some 1]]]) == messages (threeRun store)
+#guard messages (threeIn .verifier NESTED) == messages (threeRun store) && (threeIn .verifier NESTED).bit
+-- the first subparty alone makes no move in another's runs, so the run stops
+#guard refusals (interaction sampledEcho.parties
+    (fun q => if q == .prover then subparty sampledEcho sampling q () (Party.given trace q) PROOFS 0
+      else build sampledEcho sampling q () (Party.given trace q)) rising 64) == [([], .verifier, STOPPED)]
+-- the prover in the runs waits for the run's two rounds, and then sends in its first run
+#guard senders (subparty sampledEcho sampling .prover () trace PROOFS 1 #[] {}) == [.prover]
+#guard senders (subparty sampledEcho sampling .prover () trace PROOFS 1 (sampledHeld.extract 0 1) {}) == [.prover]
+#guard sends (subparty sampledEcho sampling .prover () trace PROOFS 1 sampledHeld {}) == some ([2], 0, ⟨#[3, 4]⟩)
+#guard sends (build sampledEcho sampling .prover () trace sampledHeld {}) == some ([2], 0, ⟨#[3, 4]⟩)
+-- the first subparty waits for the one in the runs, and for no other party
+#guard senders (subparty sampledEcho sampling .prover () trace PROOFS 0 sampledHeld {}) == [.prover]
+-- the fresh bytes of a message are flipped by the subparty that sends it
+#guard flips (subparty sampledEcho sampling .verifier () () PROOFS 1
+    (sampledHeld.push (entry 0 .prover ⟨#[3, 4]⟩ [2])) {}) == some 2
+#guard senders (subparty sampledEcho sampling .verifier () () PROOFS 0
+    (sampledHeld.push (entry 0 .prover ⟨#[3, 4]⟩ [2])) {}) == [.verifier]
+-- a subparty is over once the order is past its runs
+#guard (subparty three ((), pp, (), ()) .prover (v, digests, [v, v, v], ()) (v, store, fun _ => v, ()) ENTRIES 1
+    (ENTRIES.held 1 ((threeRun store).log.of .prover)) {}) matches .done none
+-- the verifier's first subparty reads the bit of another's run from what that one shares, and computes none
+#guard senders (subparty three ((), pp, (), ()) .verifier (v, digests, [v, v, v], ()) () [[[some 0]]] 0
+    (((threeRun store).log.of .verifier).filter fun e => !(e.run == [0] && e.place == 3)) {}) == [.verifier]
 
 /-! The toys with their texts, which `core-spec-example` hosts. -/
 
@@ -589,12 +741,27 @@ def hostedWindowed : Hosted where
   statement := unit
   input := pure
 
+def hostedLong : Hosted where
+  spec := long
+  params := unit
+  statement j := Flock.J.asNat j "long"
+  input _ := pure ()
+
 def HOSTED : List Hosted :=
   [hostedEcho, hostedOpened, hostedAudit, hostedOver hostedEcho, hostedSampled, hostedCounted, hostedSigned,
-   hostedWindowed, .list [hostedEcho, hostedAudit, hostedOver hostedEcho]]
+   hostedWindowed, .list [hostedEcho, hostedAudit, hostedOver hostedEcho], hostedEcho.stated statedEcho.id fun _ => 16,
+   hostedLong]
 
 #guard HOSTED.map (·.spec.id) == ["example/echo", "example/opened", "example/audit", "over(example/echo)",
-  "sampled(example/echo)", "example/counted", "example/signed", "example/windowed", three.id]
+  "sampled(example/echo)", "example/counted", "example/signed", "example/windowed", three.id, statedEcho.id,
+  long.id]
+-- the prover's input is the statement's text and then the spec's input, each after its length
+#guard (Hosted.answer HOSTED ("{\"ask\":\"honest\",\"spec\":\"stated(example/echo)\","
+    ++ "\"params\":null,\"statement\":null,\"given\":\""
+    ++ Flock.hexOf (Protocol.frame #["\"0102\"".toUTF8, v]) ++ "\",\"coins\":7,\"fuel\":16}")).startsWith "{\"bit\":true,"
+#guard Hosted.answer HOSTED ("{\"ask\":\"honest\",\"spec\":\"stated(example/echo)\","
+    ++ "\"params\":null,\"statement\":null,\"given\":\"0102\",\"coins\":7,\"fuel\":16}")
+  == "{\"error\":\"" ++ Protocol.FRAME ++ "\"}"
 /-- The answers to `lines`, asked of one process in order, each with the bytes of the file it names. -/
 def askedWith (lines : List (String × Option ByteArray)) : List String :=
   (lines.foldl (fun (out, opened) (line, file) =>
@@ -606,22 +773,36 @@ def asked (lines : List String) : List String := askedWith (lines.map (·, none)
 #guard asked ["{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"prover\",\"given\":\"0102\"}",
     "{\"ask\":\"next\",\"now\":0}"]
   == ["{\"open\":true}",
-    "{\"bytes\":\"0102\",\"kept\":false,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/echo\"}"]
+    "{\"bytes\":\"0102\",\"kept\":false,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/echo\",\"to\":{\"verifier\":0}}"]
 #guard asked ["{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"verifier\"}",
     "{\"ask\":\"next\",\"now\":0}",
     "{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"0102\",\"time\":3}}",
     "{\"ask\":\"next\",\"now\":3}"]
-  == ["{\"open\":true}", "{\"move\":\"wait\",\"senders\":[\"prover\"],\"wake\":null}", "{\"held\":1}",
+  == ["{\"open\":true}", "{\"move\":\"wait\",\"senders\":[\"prover\"],\"wake\":null}", "{\"held\":1,\"share\":[]}",
     "{\"bytes\":2,\"move\":\"flip\"}"]
 -- a request that names a file takes the file's bytes for the hex: what `open` gives the party, and the message `hold` adds
 #guard askedWith [("{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"prover\",\"file\":\"f\"}", some ⟨#[1, 2]⟩),
     ("{\"ask\":\"next\",\"now\":0}", none)]
   == ["{\"open\":true}",
-    "{\"bytes\":\"0102\",\"kept\":false,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/echo\"}"]
+    "{\"bytes\":\"0102\",\"kept\":false,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/echo\",\"to\":{\"verifier\":0}}"]
 #guard askedWith [("{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"verifier\"}", none),
     ("{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"time\":3},\"file\":\"f\"}", some ⟨#[1, 2]⟩),
     ("{\"ask\":\"next\",\"now\":3}", none)]
-  == ["{\"open\":true}", "{\"held\":1}", "{\"bytes\":2,\"move\":\"flip\"}"]
+  == ["{\"open\":true}", "{\"held\":1,\"share\":[]}", "{\"bytes\":2,\"move\":\"flip\"}"]
+/-- The long toy's prover, opened with `check` or not, asked for its move after each of the first `n` messages. -/
+def longAsked (check : Bool) (n : Nat) : List String :=
+  asked (s!"\{\"ask\":\"open\",\"spec\":\"example/long\",\"params\":null,\"statement\":6,\"party\":\"prover\",\"check\":{check}}"
+    :: (List.range n).flatMap fun k =>
+      [s!"\{\"ask\":\"hold\",\"entry\":\{\"run\":[],\"place\":{k},\"sender\":\"{if k % 2 == 0 then "prover" else "verifier"}\",\"receivers\":[\"{if k % 2 == 0 then "verifier" else "prover"}\"],\"bytes\":\"{Flock.hexOf ⟨#[k.toUInt8]⟩}\",\"time\":{k}}}",
+       "{\"ask\":\"next\",\"now\":9}"])
+-- the move from the cursor is the walk's of every message held: checked at each move, and the same unchecked
+#guard longAsked true 4 == longAsked false 4
+#guard (longAsked true 4).getLast? == some
+  "{\"bytes\":\"04\",\"kept\":false,\"move\":\"send\",\"place\":4,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/long\",\"to\":{\"verifier\":0}}"
+-- a `hold` that carries `next` answers with the move a `next` after it would
+#guard asked ["{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"verifier\"}",
+    "{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"0102\",\"time\":3},\"next\":{\"now\":3}}"]
+  == ["{\"open\":true}", "{\"held\":1,\"next\":{\"bytes\":2,\"move\":\"flip\"},\"share\":[]}"]
 #guard Hosted.fileOf (Flock.JsonParse.parse "{\"ask\":\"hold\",\"file\":\"/tmp/f\"}") == some "/tmp/f"
 #guard (Hosted.fileOf (Flock.JsonParse.parse "{\"ask\":\"hold\"}")).isNone
 #guard asked ["{\"ask\":\"next\",\"now\":0}", "{\"ask\":\"open\",\"spec\":\"example/none\"}"]

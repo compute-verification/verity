@@ -167,15 +167,16 @@ private def published (x : Stubbed) : Json :=
 
 private def given (x : Stubbed) : ByteArray := Protocol.frame #[x.root, (stubEvidence x).toUTF8]
 
-/-- The refusals of `h`'s honest run, each with its run, on the statement that states `values` and `outputs`, where
-the entries' provers are given `inputs`; none where the verifier accepts. -/
+/-- The refusals of `h`'s honest run, each with its run, where the prover says the statement that states `values` and
+`outputs` and the entries' provers are given `inputs`; none where the verifier accepts. -/
 private def refusalsOf (h : Hosted) (params : V (List Json)) (outputs : List (String × Json))
     (values : List (String × ByteArray)) (inputs : List ByteArray) : List (List Nat × String) :=
+  let statement := Json.mkObj [("outputs", Json.mkObj outputs),
+    ("values", Json.mkObj (values.map fun (what, value) => (what, Flock.hexOf value)))]
   let run : V Json := do
-    h.honest <| Json.mkObj [("params", .arr (← params).toArray),
-      ("statement", Json.mkObj [("outputs", Json.mkObj outputs),
-        ("values", Json.mkObj (values.map fun (what, value) => (what, Flock.hexOf value)))]),
-      ("given", Flock.hexOf (Protocol.frame inputs.toArray)), ("coins", (0 : Nat)), ("fuel", (64 : Nat))]
+    h.honest <| Json.mkObj [("params", .arr (← params).toArray), ("statement", Json.null),
+      ("given", Flock.hexOf (Protocol.frame #[statement.compress.toUTF8, Protocol.frame inputs.toArray])),
+      ("coins", (0 : Nat)), ("fuel", (64 : Nat))]
   match run with
   | .error why => [([], why)]
   | .ok answer =>
@@ -194,19 +195,22 @@ private def refusals (xs : List Stubbed) (values : List (String × ByteArray) :=
 -- the three on one record and one store, each publishing what the statement states: accepted
 #guard refusals [accepts "a", accepts "b", accepts "c"] == []
 -- `b` on another store, `c` on another record: its own last round refuses, and so the list's
-#guard refusals [accepts "a", stray (accepts "b"), accepts "c"] == [([1], STRAY "store" "b"), ([], LIST)]
-#guard refusals [accepts "a", accepts "b", stray (accepts "c")] == [([2], STRAY "record" "c"), ([], LIST)]
--- a statement that states another store: both that name the store refuse
+#guard refusals [accepts "a", stray (accepts "b"), accepts "c"]
+  == [([1, 1], STRAY "store" "b"), ([1], LIST), ([], STATED)]
+#guard refusals [accepts "a", accepts "b", stray (accepts "c")]
+  == [([1, 2], STRAY "record" "c"), ([1], LIST), ([], STATED)]
+-- a prover that says another store: both that name the store refuse
 #guard refusals [accepts "a", accepts "b", accepts "c"] [("record", root 7), ("store", root 9)]
-  == [([0], STRAY "store" "a"), ([1], STRAY "store" "b"), ([], LIST)]
+  == [([1, 0], STRAY "store" "a"), ([1, 1], STRAY "store" "b"), ([1], LIST), ([], STATED)]
 #guard refusals [accepts "a", accepts "b", accepts "c"] [("record", root 7)]
-  == [([0], UNSTATED "store"), ([1], UNSTATED "store"), ([], LIST)]
+  == [([1, 0], UNSTATED "store"), ([1, 1], UNSTATED "store"), ([1], LIST), ([], STATED)]
 -- an undecided subprotocol is no accept, and one that publishes another thing than the statement's is refused
 #guard match refusals [accepts "a", undecided "b", accepts "c"] with
-  | [([1], why), ([], last)] => why.startsWith "b: undecided: " && last == LIST
+  | [([1, 1], why), ([1], list), ([], last)] => why.startsWith "b: undecided: " && list == LIST && last == STATED
   | _ => false
 #guard refusals [accepts "a", accepts "b", accepts "c"] (outputs := fun _ => .null)
-  == [([0], s!"a: {Protocol.OUTPUTS}"), ([1], s!"b: {Protocol.OUTPUTS}"), ([2], s!"c: {Protocol.OUTPUTS}"), ([], LIST)]
+  == [([1, 0], s!"a: {Protocol.OUTPUTS}"), ([1, 1], s!"b: {Protocol.OUTPUTS}"), ([1, 2], s!"c: {Protocol.OUTPUTS}"),
+      ([1], LIST), ([], STATED)]
 
 def RETURNED : String := "d: the coin did not come back"
 
@@ -241,7 +245,7 @@ private def roundsRefusals (store : ByteArray) (x : Stubbed) : List (List Nat ×
 -- statement's store, and refused where it names another
 #guard listRounds.spec.parties == [.verifier, .prover]
 #guard roundsRefusals (root 7) (accepts "b") == []
-#guard roundsRefusals (root 9) (accepts "b") == [([0], STRAY "store" "d"), ([], LIST)]
-#guard roundsRefusals (root 7) (stray (accepts "b")) == [([1], STRAY "store" "b"), ([], LIST)]
+#guard roundsRefusals (root 9) (accepts "b") == [([1, 0], STRAY "store" "d"), ([1], LIST), ([], STATED)]
+#guard roundsRefusals (root 7) (stray (accepts "b")) == [([1, 1], STRAY "store" "b"), ([1], LIST), ([], STATED)]
 
 end Core.Composition.Guards

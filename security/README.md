@@ -4,7 +4,9 @@ The Lean statement and proof of what an accepted run of Verity guarantees: for e
 protocol, a bound on the probability that the verifier accepts while a claim about the run fails. The terms are the
 [Glossary](../GLOSSARY.md)'s. The first section gives the four statements to read first; the next is the whole security
 argument, from what makes training hard to the slowdown a secret training run suffers, with its symbols and where each
-step stands in Lean.
+step stands in Lean. The composed protocol here is the older composite (`Core.Protocol`), which remains until the served
+command runs the spec: over a spec and its loop, `Properties/Spec/` states the game, and a list's soundness from its
+entries' (`Core.Spec.ListSoundFor`) is stated and not yet proved.
 
 ## Start here
 
@@ -522,12 +524,13 @@ PoUW has other guarantees, outside protocol soundness.
 
 ## The remote protocol in Lean
 
-Remote (`verity/protocols/run/verifier/remote`, `Core.Remote.protocol`) is the composite for an auditor with no devices at the
-site. It composes three subprotocols, SPOT (one-stage v2; the recursive audit refused), PoUW's period check
+Remote (`verity/protocols/run/verifier/remote`) is for an auditor with no devices at the site. It is a spec,
+`Core.Remote.V1.list`, on the one loop; the composites below remain until the served command runs it, and the
+guarantees read them. Its development composite, `Core.Remote.protocol`, composes three subprotocols, SPOT (one-stage v2; the recursive audit refused), PoUW's period check
 (`verity/pouw/period/v1`) and the inference-only policy's check (`InferenceOnlyVerifier.Protocol`), and
 accepts only when all three accept and the commitment binds them (`Properties.Composition`, proved), and only when the
 policy and the one-stage audit commit to one record and every execution phase of the period names it as its Commit record
-(`Core.Composition.tiedSame`, `Core.Remote.windows`). The composite of record, `Core.Remote.V1.protocol`, has Pearl+'s run
+(`Core.Composition.tiedSame`, `Core.Remote.executionPhases`). The composite of record, `Core.Remote.V1.protocol`, has Pearl+'s run
 verdict in the period check's place, tied to that record (`Core.Remote.V1.run`, `Core.Remote.V1.executionPhase`).
 Onsite (`Core.Onsite.protocol`, `verity/onsite/v1`) composes Pearl+'s run verdict under the same two ties
 (`Core.Onsite.ties`) and adds PoUS, PoUB, network attestation and memory wipes, with PoUS and PoUB-P2 on one store.

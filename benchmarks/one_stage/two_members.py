@@ -1,0 +1,124 @@
+"""The two-member window and its records audit (`tests/benchmarks/one_stage/test_audit_two_members.py` says what each
+part is): the window `window` writes, the binaries `binaries` builds, and `audit`, ``records_audit.py audit`` on it in a
+process of its own on a local challenger's coins."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+
+from verity.circuits.codec import descriptor_id, program_digest
+from verity.circuits.defs import bind
+from verity.circuits.evaluation import evaluate_batch
+from verity.circuits.ops import gemm as G
+from verity.commitments import docket_digest as DD
+from verity.commitments import randomness as RND
+from verity.commitments import registered_value as RV
+from verity.commitments.periods import interface as IF
+from verity.protocols.proof.spot.prover import docket as DK
+from verity.protocols.proof.spot.verifier.one_stage import registered as REG
+
+ROOT = Path(__file__).resolve().parents[2]
+LEAN = ROOT / "verity" / "protocols" / "proof" / "flock" / "verifier" / ".lake" / "build" / "bin"
+BUILD = ROOT / "verity" / "protocols" / "proof" / "flock" / "prover" / "check_build.sh"
+TMPL_UNIT = ROOT / "tests" / "verity" / "protocols" / "proof" / "flock" / "prover" / "lean" / "TmplUnit.lean"
+#: `check_build.sh bin`'s exit where the machine has no Flock checkout, not its toolchain or not its crates
+NOTHING_TO_BUILD_ON = 3
+KS = (128, 256)
+TEMPLATES = tuple(bind(G.ScaledMmS8Coordinate, K=k, **G.GEMM_SM120_S8) for k in KS)
+DESIGN = "stratified:1"
+RULE = "stratified-rate:1/2"
+RUN = "ab" * 64
+
+
+class Missing(Exception):
+    """A binary the audit needs is not on this machine and is not built here."""
+
+
+def fixed(w, seed: int = 0) -> dict[str, bytes]:
+    """Salts handed in for every port a commit takes in full (`rows.full_ports`), so two commits of one period are one
+    commitment."""
+    from verity.commitments.periods import rows
+
+    w = getattr(w, "window", w)
+    return {p: hashlib.shake_256(f"{seed} {p}".encode()).digest(n * rows.SALT_BYTES) for p, n in rows.full_ports(w).items()}
+
+
+def window(d: Path, own: str | None = None, tie: dict | None = None) -> Path:
+    """The window written to ``d``. ``own``: the K = 128 proof block reads its ``sw`` from a value of that name the
+    Program takes, registered afresh under the run root as one 32-bit word, the width it is read at, and the window is in
+    the run-inputs form (`IF.Circuit`'s ``run_inputs``), the one whose positions give a registered input node its rows
+    (`Flock.OneCircuit.pos`). ``tie``: an earlier record W, which registers that value first instead (its entry is added
+    to W's ``registered``), the window's docket chained right after W."""
+    rng = np.random.default_rng(0)
+    data = []
+    for k in KS:
+        x, w = (rng.integers(-128, 128, (1, k)).astype(np.int8) for _ in range(2))
+        sx, sw = ((np.abs(rng.standard_normal(1)) / 127).astype(np.float32) for _ in range(2))
+        data.append((x, w, sx, sw))
+    reg = None if own is None else IF.Registered({own: 2}, reads=(
+        IF.Read(descriptor_id(TEMPLATES[0]), "sw", own, 0, (1,), 0, (0,)),), values=(own,),
+        formats={own: {"row_schema": REG.SCHEMA_V2, "word_bits": 32}})
+    circuit = IF.Circuit("two-members", tuple((t, 1) for t in TEMPLATES), registered=reg, run_inputs=own is not None)
+    values = {} if own is None else {own: RV.Registered.commit(program_digest(circuit.program()[0]), own,
+                                                                [data[0][3].view(np.uint32).tolist()], word_bits=32,
+                                                                schema=REG.SCHEMA_V2,
+                                                                window=RUN if tie is None else None)}
+    if tie is not None:
+        tie["registered"].append(values[own].entry())
+    win = IF.Window(circuit, RUN, RND.parse_design(DESIGN), 4, registered=values)
+    for t, k, (x, w, sx, sw) in zip(TEMPLATES, KS, data):
+        ins = [x.view(np.uint8), sx.view(np.uint32), w.view(np.uint8), sw.view(np.uint32)]
+        out = np.asarray(evaluate_batch(t, *ins, kernel="reference"), dtype=np.uint16)
+        win.record(t, ins, [out])
+    win.write(win.close(salts_of=fixed(win)), d, {"label": "test"}, registrar=DK,
+              previous=None if tie is None else DD.digest(tie))
+    return d
+
+
+def binaries(d: Path) -> dict[str, Path]:
+    """The prover, built into ``d``, the Lean verifier and the outer prover. Refuses with `Missing` where check's
+    lean-build step has not built the Lean ones or this machine has nothing to build the prover on."""
+    lean = {"lean": LEAN / "verity-verify-proof", "zk-server": LEAN / "flock-zk-server", "lower": LEAN / "flock-lower-check"}
+    if not all(p.is_file() for p in lean.values()):
+        raise Missing(f"no {' or '.join(p.name for p in lean.values())} under {LEAN}: check's lean-build step builds them")
+    prover = d / "flock-circuit"
+    p = subprocess.run(["bash", str(BUILD), "bin", str(prover)], capture_output=True, text=True)
+    if p.returncode == NOTHING_TO_BUILD_ON:
+        raise Missing(p.stderr.strip())
+    if p.returncode != 0 or not prover.is_file():
+        raise RuntimeError(f"check_build.sh bin: {p.stdout[-2000:]}\n{p.stderr[-4000:]}")
+    # the door's member circuits are templated: the prover reads each unit placed by `flock-tmpl-unit`, here run on the
+    # verifier package's build rather than built as an executable of a copy of it
+    tmpl_unit = d / "flock-tmpl-unit"
+    tmpl_unit.write_text(f"#!/bin/sh\ncd {LEAN.parents[2]} && exec lake env lean --run {TMPL_UNIT} \"$@\"\n")
+    tmpl_unit.chmod(0o755)
+    return {"bin": prover, **lean, "tmpl-unit-bin": tmpl_unit}
+
+
+def audit(tmp: Path, window: Path, binaries: dict[str, Path], *flags: str,
+          more: dict[str, str] | None = None, design: str = RULE) -> tuple[int, dict, Path, str]:
+    """``records_audit.py audit`` of ``window`` into ``tmp/audit`` as `v3c_audit` runs it, on a local challenger's coins,
+    under the rate ``design`` (``--sampling-design``, `RULE` unless given), which names the window's sampling design
+    over its proof blocks, with ``more`` added to its environment -> (its exit code, its summary, its out directory, the
+    end of its output for a failure's message)."""
+    out, main = tmp / "audit", tmp / "main.txt"
+    main.write_text(subprocess.run(["git", "-C", str(ROOT), "rev-list", "--first-parent", "HEAD"], capture_output=True,
+                                   text=True, check=True).stdout)
+    m0 = os.pathsep.join(str(ROOT / p) for p in ("", "benchmarks/numerical/python",
+                                                 "verity/protocols/proof/flock/prover/python", "adapters/vllm"))
+    argv = [sys.executable, str(ROOT / "benchmarks" / "prove_path" / "records_audit.py"), "audit", "--window", str(window),
+            "--sampling-design", design, "--circuit", hashlib.sha512((window / "circuit.json").read_bytes()).hexdigest(),
+            "--run", RUN, "--challenger", "local", "--main", str(main), "--m0-pythonpath", m0,
+            *(x for k, p in binaries.items() for x in (f"--{k}", str(p))), "--ports", "2", "--out", str(out), *flags]
+    # no setting of the prover's or the sessions' that the caller's environment happens to hold (FC_*, FLOCK_CHALLENGER)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("FC_", "FLOCK_"))}
+    p = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True,
+                       env={**env, "RAYON_NUM_THREADS": "4", "RUST_MIN_STACK": str(64 << 20), **(more or {})})
+    summary = json.loads((out / "summary.json").read_text()) if (out / "summary.json").is_file() else {}
+    return p.returncode, summary, out, f"{p.stdout[-6000:]}\n{p.stderr[-6000:]}"

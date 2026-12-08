@@ -57,7 +57,7 @@ def asked (before : Array Sampled) : ByteArray :=
 
 def UNREAD : String := "spot: the order does not read a level's commitment and its coins"
 
-def REJECTED : String := "spot: the run on the sampled units is rejected"
+def REJECTED : String := "spot: the run on the sample is rejected"
 
 def sampleRefusal (why : String) : String := s!"spot: a level's coins give no sample: {why}"
 
@@ -66,16 +66,21 @@ def levelsRefusal (levels : Nat) : String :=
   if levels == 2 then Levels.TWO_LEVELS_REFUSED
   else s!"levels-not-proved: the parameters name {levels} levels, and an audit is accepted at one level"
 
+/-- What the levels left, each commitment the message the prover holds at its level's place, where it holds one. -/
+def own (before : Array Sampled) (held : Held) : Array Sampled :=
+  before.mapIdx fun i s => { s with commitment := ((held[2 * i]?.join).map (·.bytes)).getD s.commitment }
+
 /-- **SPOT's order at `levels`**, after the levels that left `before`. At a level the prover's device commits
 (`COMMIT`), and the verifier then flips the level's coins and sends them: they sample the level's units
 (`Draw.sampleUnits`). After the last level there is one run of `X`, on the statement `statement` gives of what the
-levels left, where the prover's input is `input` of it. The verifier's bit is that run's. Where the order cannot read
-a level's two messages, which it can among a prover and a verifier, the verifier refuses. -/
+levels left, where the prover's input is `input` of it with the commitments the prover itself holds (`own`). The
+verifier's bit is that run's. Where the order cannot read a level's two messages, which it can among a prover and a
+verifier, the verifier refuses. -/
 def levelsOrder (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
     (input : W → Array Sampled → X.Input) (parties : List Party) (inner : X.Params) (x : S) :
     List Level → Array Sampled → Order W
   | [], before =>
-    X.run inner (statement x before) (fun w => input w before) <|
+    .run X.id (fun w held => input w (own before held)) X.parties (X.order inner (statement x before)) <|
       .last fun view =>
         if Held.accepts (view.held.extract (2 * before.size) view.held.size) then pure () else throw REJECTED
   | l :: rest, before =>

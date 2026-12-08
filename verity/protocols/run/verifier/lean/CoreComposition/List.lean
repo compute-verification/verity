@@ -4,9 +4,9 @@ public import CoreComposition.Tie
 public import CoreProtocol.ProtocolSpec
 
 /-!
-A composition as a spec: the list of its subprotocols' specs, on one statement. A tie is no check of the list's. The
-list's statement holds each value that subprotocols must name alike once, each subprotocol's statement is built from
-it, and each subprotocol's last round holds its own case to its own statement. The list's last round is the format's:
+A composition as a spec: the list of its subprotocols' specs, on one statement, which is the prover's first message. A
+tie is no check of the list's. The list's statement holds each value that subprotocols must name alike once, each
+subprotocol's statement is built from it, and each subprotocol's last round holds its own case to its own statement. The list's last round is the format's:
 the verifier accepts where every subprotocol's run ended with accept, so an undecided subprotocol is no accept. The
 composition's own commitment, the binding of the subprotocols' digests, is no message of the list: each subprotocol's
 commitment is the first message of its own run.
@@ -119,11 +119,16 @@ def statements (x : Statement) : (es : List Entry) → Specs.Statement (Hosteds.
   | e :: rest =>
     (e.stated { outputs := (x.outputs.lookup e.hosted.spec.id).getD .null, values := x.values }, statements x rest)
 
-/-- **A list of entries, as a spec with its texts**, under `id`: one run of each entry's spec, on the statement the
-list's statement gives it, and then the verifier's bit. The parameters and the prover's input are a list's
-(`Core.Hosted.list`). -/
+/-- The most bytes a list's statement may be. -/
+def STATEMENT : Nat := 1 <<< 20
+
+/-- **A list of entries, as a spec with its texts**, under `id`: the prover says the list's statement
+(`Core.Spec.stated`), and then there is one run of each entry's spec, on the statement the list's statement gives it,
+and the verifier's bit. The parameters are a list's (`Core.Hosted.list`), and the prover's input is the statement's
+text and then a list's. -/
 def listOf (id : String) (es : List Entry) : Hosted :=
-  (Hosted.list (es.map Entry.hosted)).on id Statement.ofJson fun x => statements x es
+  let entries := Hosted.list (es.map Entry.hosted)
+  (entries.on entries.spec.id Statement.ofJson fun x => statements x es).stated id fun _ => STATEMENT
 
 /-- **The list of a composition**, under the composition's id: each subprotocol of `cs` by its check
 (`Entry.ofCheck`). The subprotocols of `same` commit to one record, `RECORD`, and each tie of `ties` is one value of

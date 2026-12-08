@@ -1,12 +1,13 @@
 module
 
 public import Spot.RunSpec
-public import CoreProtocol.SpecExample
+public import CoreProtocol.RecExample
 meta import Spot.RunSpec
-meta import CoreProtocol.SpecExample
+meta import CoreProtocol.RecExample
 
 /-!
-SPOT over a toy argument system (`RunSpec.spec`), with its guards. `spot-spec-example` hosts it.
+SPOT over a toy argument system (`RunSpec.spec`), over that one under recursion, and recursion over SPOT over it,
+with their guards. `spot-spec-example` hosts the first two.
 -/
 
 @[expose] public section
@@ -16,7 +17,7 @@ namespace Spot.Test.RunSpec
 open Lean (Json)
 open Flock (V)
 open Core (Party Held Order Spec Hosted Device Run)
-open Core.SpecExample (refusals rising audit)
+open Core.SpecExample (refusals rising audit recOf hostedRec MOST)
 open Spot.RunSpec
 
 /-- Bytes in a block of the toy's trace. -/
@@ -62,7 +63,7 @@ def blockAt (trace : ByteArray) (i : Nat) : ByteArray := trace.extract (i * BLOC
 def commitment (trace : ByteArray) (before : Array (Array Nat)) : ByteArray :=
   (selected (trace.size / BLOCK) before).foldl (fun out i => out ++ Flock.Sha512.hash (blockAt trace i)) .empty
 
-/-- The statement of `reveal`'s run: the digests the last level's commitment holds at its sampled units. -/
+/-- The statement of `reveal`'s run: the digests the last level's commitment holds at the blocks it samples. -/
 def digests (_ : Unit) (left : Array Sampled) : Array ByteArray :=
   match left.back? with
   | some last => last.units.map fun u => last.commitment.extract (u * DIGEST) ((u + 1) * DIGEST)
@@ -165,14 +166,83 @@ attester is the verifier's refusal. -/
     { levels := [level 4 2], inner := { challenges := 1, block := 2, deadline := 5 } } () (Party.given trace)
     (device trace) 32) == [([], .verifier, UNREAD)]
 
+/-! SPOT over the toy under recursion (`Core.Rec.spec`): the verifier holds a commitment where it held the sampled
+blocks, and the run's bit is that of the toy outer argument system's run. -/
+
+def spotRec : Spec := spec (recOf reveal) digests blocks
+
+/-- A run of `spotRec` at one level, where the prover's input is `held` and its device commits to `committed`. -/
+def recRun (held : ByteArray) (committed : ByteArray := held) (coins : Option ByteArray := none) : Run :=
+  spotRec.honest { levels := [level 4 2], inner := ((), MOST) } () (Party.given held) (device committed coins) 64
+
+#guard spotRec.id == "spot(rec(example/reveal,example/sha512,example/shown))"
+#guard (recRun trace).bit && refusals (recRun trace) == []
+#guard (recRun trace).log.map (·.run) == #[[], [], [2], [2], [2], [2, 3], [2, 3], [2], []]
+#guard ((recRun trace).log.filter fun e => e.run == [2] && e.receivers.contains .verifier).map (·.bytes.size) == #[64]
+#guard (recRun incorrect (coins := first)).bit
+#guard refusals (recRun incorrect (coins := second))
+  == [([2, 3], .verifier, REVEAL_BLOCK), ([2], .verifier, Core.Rec.OUTER), ([], .verifier, REJECTED)]
+#guard refusals (recRun trace (committed := incorrect) (coins := second))
+  == [([2, 3], .verifier, REVEAL_DIGEST), ([2], .verifier, Core.Rec.OUTER), ([], .verifier, REJECTED)]
+
+/-! Recursion over SPOT over the toy: every message of the prover's, a level's commitment among them, reaches the
+verifier as a commitment, and SPOT's run and the toy's each end with a run of the toy outer argument system. -/
+
+def recSpot : Spec := recOf spotReveal
+
+/-- The most bytes the toy outer argument system's prover sends: a level's commitment is among the openings. -/
+def SHOWN : Nat := 1024
+
+def spotRun (held : ByteArray) (committed : ByteArray := held) (coins : Option ByteArray := none) : Run :=
+  recSpot.honest (one, SHOWN) () (Party.given held) (device committed coins) 64
+
+#guard recSpot.id == "rec(spot(example/reveal),example/sha512,example/shown)"
+#guard (spotRun trace).bit && refusals (spotRun trace) == []
+#guard (spotRun trace).log.map (·.run) == #[[], [], [], [], [4], [4], [4], [4, 3], [4, 3], [4], [5], [5], []]
+-- in SPOT's run and in the toy's, the verifier is sent a commitment where it was sent the level's commitment or the blocks
+#guard ((spotRun trace).log.filter fun e => e.run.length < 2 && e.run != [5] && e.sender == .prover
+    && e.receivers.contains .verifier).map (·.bytes.size) == #[64, 64]
+#guard (spotRun incorrect (coins := first)).bit
+#guard refusals (spotRun incorrect (coins := second))
+  == [([4, 3], .verifier, REVEAL_BLOCK), ([4], .verifier, Core.Rec.OUTER), ([], .verifier, Core.Rec.INNER)]
+#guard refusals (spotRun trace (committed := incorrect) (coins := second))
+  == [([4, 3], .verifier, REVEAL_DIGEST), ([4], .verifier, Core.Rec.OUTER), ([], .verifier, Core.Rec.INNER)]
+
+def AGAIN : String := "again: the prover did not send the statement"
+
+/-- A toy argument system whose statement the prover sends: its input. -/
+def again : Spec where
+  id := "example/again"
+  Params := Unit
+  Statement := ByteArray
+  Input := ByteArray
+  parties := [.prover, .verifier]
+  order _ c :=
+    .round { sender := .prover, receivers := [.verifier], size := c.size, compute := fun view => pure view.given }
+      fun said =>
+    .last fun _ => if said == some c then pure () else throw AGAIN
+
+/-- SPOT over `again`: the statement is the last level's commitment, and so is the prover's input. -/
+def spotAgain : Spec :=
+  spec again (fun (_ : Unit) left => (left.back?.map (·.commitment)).getD .empty)
+    (fun (_ : ByteArray) left => (left.back?.map (·.commitment)).getD .empty)
+
+#guard (spotAgain.honest one () (Party.given trace) (device trace) 32).bit
+-- under recursion the order goes on at zeros where the commitment was, and the prover's input is its own commitment
+#guard ((recOf spotAgain).honest (one, SHOWN) () (Party.given trace) (device trace) 64).bit
+
+def hostedRevealed : Hosted :=
+  { spec := reveal, params := fun _ => pure (), statement := fun _ => pure #[], input := pure }
+
 /-- SPOT over `reveal` with its texts: no statement, and the prover's input is the trace's bytes. -/
-def hostedReveal : Hosted :=
-  hosted { spec := reveal, params := fun _ => pure (), statement := fun _ => pure #[], input := pure } digests blocks
-    (fun _ => pure ()) pure
+def hostedReveal : Hosted := hosted hostedRevealed digests blocks (fun _ => pure ()) pure
 
-def HOSTED : List Hosted := [hostedReveal]
+/-- SPOT over `reveal` under recursion, with the same texts. -/
+def hostedRec : Hosted := hosted (Core.SpecExample.hostedRec hostedRevealed) digests blocks (fun _ => pure ()) pure
 
-#guard HOSTED.map (·.spec.id) == ["spot(example/reveal)"]
+def HOSTED : List Hosted := [hostedReveal, hostedRec]
+
+#guard HOSTED.map (·.spec.id) == ["spot(example/reveal)", spotRec.id]
 #guard ((hostedReveal.params (Json.mkObj [("inner", .null), ("levels", .arr #[Json.mkObj [("commitment", 256),
     ("population", 4), ("design", Json.mkObj [("law", "subset"), ("k", 2)])]])])).toOption.map fun pp =>
   pp.levels.map (·.coins)) == some [100]

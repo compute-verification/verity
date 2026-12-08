@@ -1,7 +1,8 @@
 """Onsite's memory accounting as a list on the runtime (`Core.Onsite.memory`, which `onsite spec` hosts): one run each
 of PoUS, PoUB-P2 and the wipe, by their own rounds, among the prover, the memory attester and the verifier. The store is
 the committed 9-block `C*` of PoUB's fixture, set up for PoUS and registered for PoUB-P2 on that setup (`periods`), so
-the root PoUS's parameters name is the root PoUB's registration names, and the list's statement states it once. The
+the root PoUS's parameters name is the root PoUB's registration names, and the list's statement, which the prover
+says as the run's first message, states it once. The
 prover's device gives the store's functions and the wipe's fill, and the attester's one signing key at S1's deployed
 parameters; every other byte is Lean's. One honest run in simulated time is accepted: each subprotocol's own check
 accepts its run on the statement of what it publishes, and PoUS's and PoUB's last rounds hold their cases to the
@@ -68,15 +69,17 @@ def entries() -> tuple[list[dict], dict[str, dict], str, dict[str, dict], dict[s
 def test_one_honest_run_of_the_three_on_one_store_is_accepted() -> None:
     spec = loop.Hosted.of((str(D.build(ROOT / "verity/protocols/run/verifier/onsite", "onsite")), "spec"), ID)
     params, outputs, store, prover, attester = entries()
-    statement = {"outputs": outputs, "values": {"store": store}}
-    config = {"protocol": spec.id, "params": {"params": params, "statement": statement},
+    said = loop.stated({"outputs": outputs, "values": {"store": store}}, loop.frame([b""] * len(params)))
+    config = {"protocol": spec.id, "params": {"params": params, "statement": None},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)},
             seed=b"onsite's memory list", authenticate=False,
-            capabilities={"prover": {"programs": prover, "given": loop.frame([b""] * len(params))},
+            capabilities={"prover": {"programs": prover, "given": said},
                           ATTESTER: {"programs": attester}})
     assert spec.parties == ("verifier", "prover", ATTESTER)
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
     bits = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record"]
-    assert sorted((b["run"], b["bit"]) for b in bits) == [([], True), ([0], True), ([1], True), ([2], True)]
+    # the three runs are inside the run on the statement, which is after the statement and the verifier's copy of it
+    assert sorted((b["run"], b["bit"]) for b in bits) == \
+        [([], True), ([2], True), ([2, 0], True), ([2, 1], True), ([2, 2], True)]

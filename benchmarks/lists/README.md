@@ -1,0 +1,50 @@
+# Lists
+
+One run of remote's list or onsite's, built from its subprotocols' names by `verity.build.build`, every party on the
+runtime's one loop on a CPU at cheap public parameters, and the verifier's bit. It shows that each list's parties run on
+the one loop and the verifier accepts; it is no served run and reports no overhead.
+
+The guarantee: none of its own; each entry's is its subprotocol's, and the list's is `Core.Remote.V1.list`'s or
+`Core.Onsite.list`'s accept (`verity/protocols/run/verifier/`).
+
+Not yet: the prover's devices are small CPU stand-ins for the served provers, and they load three modules by path, two of them test modules.
+
+## Pieces
+
+| piece | what it is | where |
+| --- | --- | --- |
+| the run | the epoch, the list built, the run, one JSON line | `run.py` |
+| the epoch | Pearl+'s salt run and one pass, the two-member window tied to W, its audit and cases | `run.py`'s `phase` |
+| Pearl+'s device | one pass at k = 1,024 in 64 x 64 tiles, and the run's rounds | `benchmarks/pouw/pearl_c_vllm/run_spec_device.py` |
+| the two-member window | its window, binaries and records audit | `benchmarks/one_stage/two_members.py` |
+| the lists | the lists' Lean (`Core.Remote.V1.list`, `Core.Onsite.list`) and `product spec`, which hosts both | `verity/protocols/run/verifier/remote/CoreRemote.lean`, `verity/protocols/run/verifier/onsite/` |
+
+## What varies
+
+| list | parties | entries |
+| --- | --- | --- |
+| remote's | verifier, prover | the inference-only policy, Pearl+, SPOT |
+| onsite's | verifier, prover, network attester, memory attester | remote's, communication, space, bandwidth, the wipe |
+
+A new list supplies: its Lean list (`Composition.listOf` of its entries, among `Core.Composites.lists`), its
+subprotocols' names in `verity.build.COMPOSITES`, which remains until the served command runs the spec, and each
+entry's case.
+Fixed for every list: the public parameters, named once at the top of `run.py` (one pass at the smallest served size,
+two members, the smallest accepted monitoring period).
+
+## Interfaces
+
+- From the workload: nothing; the phase is made here.
+- From `run`: the list's id, its parameters, each party's capabilities, the simulated transport. The statement is in
+  no configuration: the prover says it as the run's first message.
+- It gives: each party's outcome and the seconds of the phase, the build and the run; exit 0 where the verifier's bit is
+  accept.
+
+## Try it
+
+~~~sh
+verity bench lists remote [--out DIR]
+verity bench lists onsite
+~~~
+
+One JSON line: `list`, `outcomes` (the verifier's `{"bit": true, "reason": null}` where it accepts) and `seconds`.
