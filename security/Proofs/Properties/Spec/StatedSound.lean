@@ -1498,4 +1498,89 @@ theorem step_pre_inl {send : Party → String → Option String → ByteArray �
 
 end Pre
 
+
+section Two
+
+theorem parties_two {S : Spec} (hlen : (statedParties S).length ≤ 2) :
+    ∀ q ∈ statedParties S, q = .prover ∨ q = .verifier := by
+  intro q hq
+  by_contra hne
+  push_neg at hne
+  have hsub : [Party.prover, .verifier, q] ⊆ statedParties S := by
+    intro a ha
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
+    rcases ha with rfl | rfl | rfl
+    · simp [statedParties, List.mem_eraseDups]
+    · simp [statedParties, List.mem_eraseDups]
+    · exact hq
+  have hnd : [Party.prover, .verifier, q].Nodup := by
+    refine List.nodup_cons.mpr ⟨fun h => ?_, List.nodup_cons.mpr ⟨fun h => ?_, List.nodup_singleton q⟩⟩
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+      rcases h with h | h
+      · cases h
+      · exact hne.1 h.symm
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+      exact hne.2 h.symm
+  have := hnd.length_le_of_subset hsub
+  simp at this
+  omega
+
+variable {S : Spec} (id : String) (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement) (pp : S.Params)
+  (G : S.Statement → Run → Prop) (δ : ℝ≥0∞) (device : Party → Nat → Device)
+
+theorem start_rel {st₀ : State} {e₀ : Entry} (hpre : Pre st₀) :
+    Rel device st₀ (replay st₀.run.log (count₀ st₀) e₀.time) st₀ (preState device st₀ e₀.time (count₀ st₀)) := by
+  obtain ⟨hl, hw, hk, hb, ha, hs⟩ := preState_facts device st₀ e₀.time (count₀ st₀)
+  have hc := preState_count device st₀ e₀.time (count₀ st₀)
+  refine ⟨⟨#[], by simp, by simp [hl], by simp⟩, by rw [hw]; omega, by rw [hk]; rfl, ?_, hpre.bit, hb, ?_, by omega⟩
+  · funext t
+    rw [ha t]
+    split
+    · rfl
+    · exact hpre.arr t (by unfold count₀ at *; omega)
+  · rw [trList_cons _ (by simp only [seenAt]; omega)]
+    have h1 : trS device st₀ (seenAt device (preState device st₀ e₀.time (count₀ st₀))) = seenAt device st₀ := by
+      unfold trS
+      rw [if_pos (by simp only [seenAt]; omega)]
+    have h2 : trList device st₀ (preState device st₀ e₀.time (count₀ st₀)).seen = st₀.seen := by
+      unfold trList
+      rw [List.filter_eq_nil_iff.mpr (fun s hs' => by have := hs s hs'; simp; omega)]
+      rfl
+    rw [h1, h2]
+
+/-- **At the state where the verifier holds its statement, the stated run is accepted badly with probability at most
+`δ`**: as often as the list of `S` alone is, against the list prover that replays the stated run so far. -/
+theorem stop_le (hlen : (statedParties S).length ≤ 2) (hprov : .prover ∈ S.parties)
+    (hS : ∀ x device fuel, S.SoundFor pp x device fuel (fun run => G x (resultOf run.log)) δ) (P : Prover)
+    (fuel : Nat) {st₀ : State} (hpre : Pre st₀) (hstop : Stop most read pp st₀) :
+    Game.prob (StatedBad read G) (gameOf [.verifier, .prover] (algT id most read pp) device fuel st₀)
+      (playOf [.verifier, .prover] (algT id most read pp) device P fuel st₀) ≤ δ := by
+  obtain ⟨e₀, x₀, hm, hf, hr⟩ := hstop
+  have hO := hpre.ofv
+  unfold OfV at hO
+  rw [hm] at hO
+  have hst : Start st₀ (replay st₀.run.log (count₀ st₀) e₀.time) e₀ :=
+    ⟨hpre.senders, replay_senders _ _ _, hpre.kept, size_replay _ _ _, hO, hpre.inside _, hm⟩
+  refine (stated_le_list id most read pp G P e₀.time hst hlen (parties_two hlen) hf hr fuel st₀ _
+    (start_rel device hpre)).trans ?_
+  rw [← pre_iter pp device st₀ e₀.time P x₀ _ (count₀ st₀) le_rfl fuel]
+  have hL := (ListWith.listSoundWith [S] ((pp, ()) : (Spec.list [S]).Params) ((x₀, ()) : (Spec.list [S]).Statement) 0
+    (G x₀) δ).1 rfl hprov (fun device fuel => hS x₀ device fuel) ⟨fun h => absurd rfl h, trivial⟩ device
+    (count₀ st₀ + fuel)
+  refine le_of_eq_of_le ?_ ((soundFor_iff _ _ _ _ _ _ _).mp hL (listProver device P st₀ e₀.time))
+  refine (prob_same _ _ ?_ _ _ _ _).symm
+  intro q
+  have hpv := parties_two hlen
+  simp only [Spec.list, List.mem_eraseDups, List.mem_cons, List.flatMap_cons, List.flatMap_nil, List.append_nil,
+    List.not_mem_nil, or_false]
+  constructor
+  · rintro (rfl | hq)
+    · exact .inl rfl
+    · exact hpv q (by simp [statedParties, List.mem_eraseDups, hq]) |>.elim (fun h => .inr h) (fun h => .inl h)
+  · rintro (rfl | rfl)
+    · exact .inl rfl
+    · exact .inr hprov
+
+end Two
+
 end Core.Spec
