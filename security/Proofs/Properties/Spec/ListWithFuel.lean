@@ -444,4 +444,195 @@ theorem flipSize_isSome {m : Move} (h : (flipSize m).isSome = true) : ∃ n, m =
 theorem flipSize_none {m : Move} (h : ∀ n, m ≠ .flip n) : flipSize m = none := by
   cases m <;> simp_all [flipSize]
 
+section Couple
+
+variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+  (device : Party → Nat → Device) (P : Prover) (S : Spec) (ppS : S.Params) (xS : S.Statement) (G : Run → Prop)
+
+/-- The list's game from `σ` for `fuel` steps against `P`: the probability of `EvL`. -/
+noncomputable def probL (fuel : Nat) (σ : State) : ℝ≥0∞ :=
+  Game.prob (EvL k G) (gameOf (Spec.list specs).parties (fun p g => build (Spec.list specs) pp p x g) device fuel σ)
+    (playOf (Spec.list specs).parties (fun p g => build (Spec.list specs) pp p x g) device P fuel σ)
+
+/-- The entry's game from `σ` for `fuel` steps against the prover against entry `k`: the probability of `EvS`. -/
+noncomputable def probS (fuel : Nat) (σ : State) : ℝ≥0∞ :=
+  Game.prob (EvS G) (gameOf S.parties (fun p g => build S ppS p xS g) device fuel σ)
+    (playOf S.parties (fun p g => build S ppS p xS g) device (proverOf specs pp x k device P) fuel σ)
+
+/-- The list's step at `σL` with each party's randomness `ρ`. -/
+abbrev stepL (σL : State) (ρ : Party → Nat → Option ByteArray) : Run ⊕ Run :=
+  step (sendAt device σL (plan specs pp x k device P σL).turn) (plan specs pp x k device P σL).turn.first
+    ((Spec.list specs).parties.map fun q => (q, moveAt (fun q g => build (Spec.list specs) pp q x g) device σL
+      (plan specs pp x k device P σL).turn (ρ q) q)) σL.run
+
+/-- The entry's step at `σS`, where the list's state is `σL`, with each party's randomness `ρ`. -/
+abbrev stepS (σL σS : State) (ρ : Party → Nat → Option ByteArray) : Run ⊕ Run :=
+  step (sendAt device σS (turnOf specs (plan specs pp x k device P σL)))
+    (turnOf specs (plan specs pp x k device P σL)).first
+    (S.parties.map fun q => (q, moveAt (fun q g => build S ppS q xS g) device σS
+      (turnOf specs (plan specs pp x k device P σL)) (ρ q) q)) σS.run
+
+/-- Party `q` flips in entry `k` at `σS` and moves in no entry before `k` at `σL`: its randomness in the list is
+the entry's. -/
+def fromEntry (σL σS : State) (q : Party) : Bool :=
+  !belowOf specs pp x k device q σL (plan specs pp x k device P σL).turn.observed &&
+    (flipSize (entryAt S ppS xS device σS (plan specs pp x k device P σL).turn (fun _ => none) q)).isSome
+
+/-- **The list's randomness the entry's coins give**: a party's in `fromEntry` is the entry's, `ρS`, and every other
+party's is its bytes of the prover's coin `cb`. -/
+def coupled (σL σS : State) (ρS : Party → Nat → Option ByteArray) (cb : ByteArray) : Party → Nat → Option ByteArray :=
+  fun q => if fromEntry specs pp x k device P S ppS xS σL σS q = true then ρS q
+    else randOf (plan specs pp x k device P σL).need cb (honest specs) 0 q
+
+theorem nodup_honest : (honest specs).Nodup := (nodup_list_parties specs).filter _
+
+variable {specs pp x k device P S ppS xS}
+
+variable (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩)
+  (hSH : ∀ q ∈ S.parties, q ≠ .prover → q ∈ honest specs)
+  {σL σS : State} (h : Rel specs pp x k S (Uses S ppS xS) device P σL σS)
+
+include hk h in
+/-- **Each honest party's flip in the list**: where it is in `fromEntry`, entry `k`'s flip; else, where its list move
+flips, the bytes the plan gives it. -/
+theorem flip_cases (q : Party) (hq : q ∈ honest specs) :
+    (fromEntry specs pp x k device P S ppS xS σL σS q = true ∧ ∃ m,
+      entryAt S ppS xS device σS (plan specs pp x k device P σL).turn (fun _ => none) q = .flip m ∧
+      listMove specs pp x device q σL (plan specs pp x k device P σL).turn (fun _ => none) = .flip m) ∨
+    (fromEntry specs pp x k device P S ppS xS σL σS q = false ∧ ∀ n,
+      listMove specs pp x device q σL (plan specs pp x k device P σL).turn (fun _ => none) = .flip n →
+        (plan specs pp x k device P σL).need q = n) := by
+  have hqp : q ≠ .prover := fun e => prover_not_honest specs (e ▸ hq)
+  have hkl := k_lt_of hk
+  have hE : ∀ r, entryK specs pp x k device q σL (plan specs pp x k device P σL).turn hkl r =
+      entryAt S ppS xS device σS (plan specs pp x k device P σL).turn r q :=
+    fun r => entryK_eq hk h.shared h.count h.kept h.arrival hqp _ r
+  cases hf : fromEntry specs pp x k device P S ppS xS σL σS q with
+  | true =>
+    left
+    simp only [fromEntry, Bool.and_eq_true, Bool.not_eq_true'] at hf
+    obtain ⟨m, hm⟩ := flipSize_isSome hf.2
+    refine ⟨rfl, m, hm, listMove_flip_of specs pp x k device q hqp σL _ hkl hf.1 m (by rw [hE]; exact hm)⟩
+  | false =>
+    right
+    refine ⟨rfl, fun n hn => ?_⟩
+    have hII : belowOf specs pp x k device q σL (plan specs pp x k device P σL).turn.observed = true ∨
+        ∀ m, entryK specs pp x k device q σL (plan specs pp x k device P σL).turn hkl (fun _ => none) ≠ .flip m := by
+      cases hb : belowOf specs pp x k device q σL (plan specs pp x k device P σL).turn.observed with
+      | true => exact .inl rfl
+      | false =>
+        refine .inr fun m hm => ?_
+        rw [hE] at hm
+        simp [fromEntry, hb, hm, flipSize] at hf
+    have := partyMove_of_flip specs pp x k device q hqp σL _ hkl hII n hn
+    show needOf specs pp x k device σL (plan specs pp x k device P σL).turn.observed q = n
+    unfold needOf
+    rw [this]
+
+include hk h hSH in
+/-- **The list's game as the entry's coins give it**: each honest party's randomness is entry `k`'s where it is in
+`fromEntry`, and else its bytes of the front of the coin flipped for the prover against entry `k`; the list prover's
+coin is the back of that coin. -/
+theorem prob_couple (fuel : Nat) :
+    probL specs pp x k device P G (fuel + 1) σL =
+      flipsAvg (fun p r => moveAt (fun q g => build S ppS q xS g) device σS
+          (turnOf specs (plan specs pp x k device P σL)) r p)
+        (S.parties.eraseDups.filter (· != .prover)) (fun _ _ => none) fun ρS =>
+        Game.avg fun c : Flip ((plan specs pp x k device P σL).needs specs + (plan specs pp x k device P σL).turn.flip) =>
+          afterVal (EvL k G) (fun RL => probL specs pp x k device P G fuel
+              (nextOf device σL (plan specs pp x k device P σL).turn RL
+                (back c.bytes ((plan specs pp x k device P σL).needs specs) (plan specs pp x k device P σL).turn.flip)))
+            (stepL specs pp x k device P σL (coupled specs pp x k device P S ppS xS σL σS ρS c.bytes)) := by
+  have hnh := nodup_honest specs
+  let T := (plan specs pp x k device P σL).turn
+  let nL : Party → Option Nat := fun q => flipSize (listMove specs pp x device q σL T (fun _ => none))
+  let a : Party → Option Nat := fun q => flipSize (entryAt S ppS xS device σS T (fun _ => none) q)
+  let b : Party → Option Nat := fun q => some ((plan specs pp x k device P σL).need q)
+  let L : Party → Prop := fun q => fromEntry specs pp x k device P S ppS xS σL σS q = true
+  let F : (Party → Nat → Option ByteArray) → ℝ≥0∞ := fun ρL => Game.avg fun c : Flip T.flip =>
+    afterVal (EvL k G) (fun RL => probL specs pp x k device P G fuel (nextOf device σL T RL c.bytes))
+      (stepL specs pp x k device P σL ρL)
+  have hperm : ((Spec.list specs).parties.eraseDups.filter (· != Party.prover)).Perm (honest specs) :=
+    (List.perm_ext_iff_of_nodup ((nodup_eraseDups _ _ le_rfl).filter _) hnh).mpr fun p => by
+      simp [List.mem_filter, List.mem_eraseDups, honest]
+  have hl : probL specs pp x k device P G (fuel + 1) σL = sizesAvg nL (honest specs) (fun _ _ => none) F := by
+    unfold probL
+    rw [prob_step, flipsAvg_sizes]
+    refine (sizesAvg_perm _ hperm ((nodup_eraseDups _ _ le_rfl).filter _) _ _).trans ?_
+    congr 1
+    funext ρL
+    exact (avg_afterVal _ _ _).symm
+  have hSperm : (S.parties.eraseDups.filter (· != Party.prover)).Perm
+      ((honest specs).filter fun q => S.parties.contains q) :=
+    (List.perm_ext_iff_of_nodup ((nodup_eraseDups _ _ le_rfl).filter _) (hnh.filter _)).mpr fun p => by
+      simp only [List.mem_filter, List.mem_eraseDups, bne_iff_ne, ne_eq, List.contains_iff_mem]
+      exact ⟨fun ⟨h1, h2⟩ => ⟨hSH p h1 h2, h1⟩, fun ⟨h1, h2⟩ => ⟨h2, (mem_honest.mp h1).2⟩⟩
+  have hr : flipsAvg (fun p r => moveAt (fun q g => build S ppS q xS g) device σS
+          (turnOf specs (plan specs pp x k device P σL)) r p)
+        (S.parties.eraseDups.filter (· != .prover)) (fun _ _ => none) (fun ρS =>
+        Game.avg fun c : Flip ((plan specs pp x k device P σL).needs specs + T.flip) =>
+          afterVal (EvL k G) (fun RL => probL specs pp x k device P G fuel
+              (nextOf device σL T RL (back c.bytes ((plan specs pp x k device P σL).needs specs) T.flip)))
+            (stepL specs pp x k device P σL (coupled specs pp x k device P S ppS xS σL σS ρS c.bytes))) =
+      sizesAvg a (honest specs) (fun _ _ => none) fun r => sizesAvg b (honest specs) (fun _ _ => none) fun s =>
+        F fun q => if L q then r q else s q := by
+    rw [flipsAvg_sizes]
+    rw [sizesAvg_congr (sz' := a) _ (fun p hp => ?_)]
+    · rw [sizesAvg_perm a hSperm ((nodup_eraseDups _ _ le_rfl).filter _),
+        ← sizesAvg_filter a (fun q => S.parties.contains q) (honest specs) (fun p _ hp => by
+          simp only [a, entryAt, hp, Bool.false_eq_true, ite_false, flipSize])]
+      congr 1
+      funext ρS
+      rw [avg_flip_add]
+      have hc : ∀ (c₁ : Flip ((plan specs pp x k device P σL).needs specs)) (c₂ : Flip T.flip),
+          coupled specs pp x k device P S ppS xS σL σS ρS ((Flip.split _ _).symm (c₁, c₂)).bytes =
+            fun q => if L q then ρS q else randOf (plan specs pp x k device P σL).need c₁.bytes (honest specs) 0 q := by
+        intro c₁ c₂
+        funext q
+        simp only [coupled, L]
+        congr 1
+        have := randOf_shift (plan specs pp x k device P σL).need ((Flip.split _ _).symm (c₁, c₂)).bytes 0
+          ((plan specs pp x k device P σL).needs specs) (honest specs) 0 (by simp [Plan.needs])
+        rw [this, back_zero, front_bytes, Equiv.apply_symm_apply]
+      simp only [hc, back_bytes, Equiv.apply_symm_apply]
+      exact randOf_avg (plan specs pp x k device P σL).need (honest specs) hnh
+        (fun s => F fun q => if L q then ρS q else s q)
+    · have hpS : p ∈ S.parties := (List.mem_eraseDups.mp (List.mem_filter.mp hp).1)
+      have hpp : p ≠ .prover := by simpa using (List.mem_filter.mp hp).2
+      simp only [a]
+      rw [entryAt_turn S ppS xS device σS (turn := T) (turn' := turnOf specs (plan specs pp x k device P σL)) rfl _ hpp]
+      simp [entryAt, hpS]
+  rw [hl, hr, sizesAvg_merge a b nL L F (honest specs) hnh ?_]
+  · congr 1
+    funext q
+    by_cases hq : L q <;> simp [hq]
+  intro q hq
+  have hqp : q ≠ .prover := fun e => prover_not_honest specs (e ▸ hq)
+  rcases flip_cases hk h q hq with ⟨hf, m, hm, hlm⟩ | ⟨hf, hn⟩
+  · left
+    refine ⟨hf, ?_⟩
+    show flipSize (entryAt S ppS xS device σS (plan specs pp x k device P σL).turn (fun _ => none) q) =
+      flipSize (listMove specs pp x device q σL (plan specs pp x k device P σL).turn (fun _ => none))
+    rw [hm, hlm]
+  · right
+    have hL : ¬ L q := by simp [L, hf]
+    cases hlm : listMove specs pp x device q σL T (fun _ => none) with
+    | flip n => exact .inl ⟨hL, by simp only [b, nL, hlm, flipSize, hn n hlm]⟩
+    | _ =>
+      refine .inr ⟨hL, by simp [nL, hlm, flipSize], fun ρ y => ?_⟩
+      have hnf : ∀ n, listMove specs pp x device q σL T (fun _ => none) ≠ .flip n := by simp [hlm]
+      have hrand := listMove_rand specs pp x device q hqp σL T hnf
+      simp only [F, stepL]
+      congr 3
+      funext c
+      congr 2
+      refine List.map_congr_left fun q' _ => ?_
+      by_cases hq' : q' = q
+      · subst hq'
+        simp only [Function.update_self]
+        exact congrArg _ ((hrand y).trans (hrand (ρ q')).symm)
+      · simp only [Function.update_of_ne hq']
+
+end Couple
+
 end Core.Spec.ListWith
