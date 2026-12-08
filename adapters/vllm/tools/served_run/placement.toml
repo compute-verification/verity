@@ -69,7 +69,8 @@ STAGE = "/dev/shm"
 ROUTECAP_PER_CLASS = "0"
 
 [node.vcf-b300-cc-1.research]
-serve = ["--cwd", "source", "--custody-ttl", "24h", "--gpus", "8", "--cpus", "96", "--mem-gb", "1500", "--max-min", "120"]
+# the control pod publishes a Slurm run with its own key, so no custody flag; a job pending 20 min is cancelled
+serve = ["--cwd", "source", "--gpus", "8", "--cpus", "96", "--mem-gb", "1500", "--max-min", "120"]
 
 [run.setup]
 node = "${NODE:-vy-spot-glm53}"
