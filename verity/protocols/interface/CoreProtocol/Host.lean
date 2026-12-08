@@ -1,6 +1,6 @@
 module
 
-public import CoreProtocol.Subparties
+public import CoreProtocol.Cursor
 public import Base.Canon
 public import Base.JsonParse
 public import Lean.Data.Json
@@ -113,15 +113,26 @@ def verdict (h : Hosted) (request : Json) : V Json := do
     | .ok _ => Json.mkObj [("bit", true), ("reason", Json.null)]
     | .error reason => Json.mkObj [("bit", false), ("reason", reason)]
 
-/-- **The honest run** in the model, where each fresh byte is `coins` and each clock reads the number of messages so
-far: its bit, its log and its refusals. -/
+/-- A device's function as a request's table gives it (`programs`: under a spec's id and the function's name, each
+input's hex to its output's), refused where the table has no entry for the input. -/
+def programOf (request : Json) (id name : String) (bytes : ByteArray) : V ByteArray :=
+  let said := (request.getObjVal? "programs").toOption.bind fun t =>
+    ((t.getObjVal? id).toOption.bind fun t => (t.getObjVal? name).toOption).bind fun t =>
+      (bytesAt t (Flock.hexOf bytes)).toOption.join
+  match said with
+  | some out => pure out
+  | none => throw (programRefusal id name)
+
+/-- **The honest run** in the model, where each fresh byte is `coins`, each clock reads the number of messages so
+far and each device's functions are the request's table (`programOf`): its bit, its log and its refusals. -/
 def honest (h : Hosted) (request : Json) : V Json := do
   let pp ← h.params (← Flock.J.get request "params" "request")
   let x ← h.statement (← Flock.J.get request "statement" "request")
   let input ← h.input ((← bytesAt request "given").getD .empty)
   let coins ← Flock.J.nat request "coins" "request"
   let run := h.spec.honest pp x (Party.given input)
-    (fun _ i => { randomness := fun n => some ⟨Array.replicate n coins.toUInt8⟩, now := i })
+    (fun _ i => { randomness := fun n => some ⟨Array.replicate n coins.toUInt8⟩, now := i,
+                  program := programOf request })
     (← Flock.J.nat request "fuel" "request")
   pure <| Json.mkObj [("bit", run.bit), ("log", .arr (run.log.map (·.json))),
     ("refusals", .arr (run.refusals.map fun r =>
@@ -154,9 +165,14 @@ def Hosted.subpartiesOf (request : Json) (p : Party) : V Subparties :=
     (← Flock.J.asArr parts "subparties").toList.mapM fun runs => do
       (← Flock.J.asArr runs "subparties").toList.mapM runsOf
 
+/-- Party `q`'s subparties, of each party's. -/
+def partsOf (subparties : List (Party × Subparties)) (q : Party) : Subparties :=
+  ((subparties.find? (·.1 == q)).map (·.2)).getD []
+
 /-- One subparty in one run, as the process that hosts the spec holds it between requests: what the party is given,
 the messages the subparty holds, and what its device stores. `subparties` are each party's, and `subparty` is which
-of its party's this one is. -/
+of its party's this one is. `cursor` is where its walk of the order stands, which tracks the walk of the whole log
+(`tracks`); under `check`, each move is also the walk of the whole log, and a move the two differ on is refused. -/
 structure Opened where
   h : Hosted
   pp : h.spec.Params
@@ -167,6 +183,10 @@ structure Opened where
   kept : Json := Json.mkObj []
   subparties : List (Party × Subparties) := []
   subparty : Nat := 0
+  check : Bool := false
+  cursor : Cursor p := Cursor.start h.spec pp x given subparty log
+  tracks : Cursor.Tracks (partsOf subparties p) subparty (Cursor.start h.spec pp x given subparty) log cursor := by
+    first | exact Cursor.start_tracks _ _ _ _ _ _ _ | assumption
 
 namespace Opened
 
@@ -176,8 +196,8 @@ def SUBPARTY : String := "subparty: the party has no such subparty"
 
 /-- The subparty a request opens: the spec, its parameters and statement, the party, what it is given (`file` where the
 request names a file of it, else the hex under `given`), what its device stores from earlier runs (`kept`: under
-each spec's id, hex), each party's subparties (`subparties`) and which of its party's this one is (`subparty`, the
-first where the request names none). -/
+each spec's id, hex), each party's subparties (`subparties`), which of its party's this one is (`subparty`, the
+first where the request names none) and whether each move is checked against the walk of the whole log (`check`). -/
 def of (specs : List Hosted) (request : Json) (file : Option ByteArray := none) : Except String Opened :=
   match Flock.J.str request "spec" "request" with
   | .error e => .error e
@@ -203,11 +223,11 @@ def of (specs : List Hosted) (request : Json) (file : Option ByteArray := none) 
       | .error e => .error e
       | .ok (pp, x, subparties, subparty, ⟨p, given⟩) =>
         .ok { h, pp, x, p, given, subparties, subparty,
-              kept := (request.getObjVal? "kept").toOption.getD (Json.mkObj []) }
+              kept := (request.getObjVal? "kept").toOption.getD (Json.mkObj []),
+              check := ((request.getObjValAs? Bool "check").toOption).getD false }
 
 /-- Party `q`'s subparties. -/
-def subpartiesOf (s : Opened) (q : Party) : Subparties :=
-  ((s.subparties.find? (·.1 == q)).map (·.2)).getD []
+def subpartiesOf (s : Opened) (q : Party) : Subparties := partsOf s.subparties q
 
 /-- The party's other subparties that hold a message of the run `run`, which this one shares it with. -/
 def shares (s : Opened) (run : Path) : Json :=
@@ -221,16 +241,44 @@ def said (s : Opened) (move : Move) : Json :=
     move.json.setObjVal! "to" (Json.mkObj (receivers.map fun r => (r.name, (((s.subpartiesOf r).owner run : Nat) : Json))))
   | _ => move.json
 
+/-- The subparty holding `entry` after its log: its cursor holds it too, unless the entry is of a run the cursor has
+passed, where the cursor goes back to the order's start. -/
+def hold (s : Opened) (entry : Entry) : Opened :=
+  if he : s.cursor.stale entry = false then
+    { s with log := s.log.push entry, cursor := s.cursor.append #[entry], tracks := s.tracks.hold _ _ entry he }
+  else
+    { s with log := s.log.push entry, cursor := Cursor.start s.h.spec s.pp s.x s.given s.subparty (s.log.push entry),
+             tracks := Cursor.start_tracks _ _ _ _ _ _ _ }
+
+/-- How many entries of the order a move's cursor passes at most. -/
+def FUEL : Nat := 1 <<< 30
+
+/-- The subparty with its cursor past every entry of the order it can pass. -/
+def advance (s : Opened) : Opened :=
+  { s with cursor := s.cursor.advance (s.subpartiesOf s.p) s.subparty FUEL, tracks := s.tracks.advance _ _ FUEL }
+
+/-- **A move from the cursor is the subparty's algorithm's on the whole log**, under every device. -/
+theorem walk (s : Opened) (device : Device) :
+    s.cursor.walk (s.subpartiesOf s.p) s.subparty device =
+      Core.subparty s.h.spec s.pp s.p s.x s.given (s.subpartiesOf s.p) s.subparty s.log device :=
+  s.tracks.subparty _ _ device
+
 /-- **The subparty's next move**: the party's algorithm as the subparty runs it (`subparty`, which is `build` where
 the party has no other), on what the subparty holds, at its clock's reading (`now`) and with the fresh bytes its
-device flipped (`randomness`). -/
+device flipped (`randomness`), walked from its cursor (`walk`). -/
 def next (s : Opened) (request : Json) : V Move := do
   let coins ← Hosted.bytesAt request "randomness"
   let device : Device := {
     randomness := fun n => coins.filter (·.size == n)
     now := ← Flock.J.nat request "now" "request"
     kept := fun id => (Hosted.bytesAt s.kept id).toOption.join }
-  pure (Core.subparty s.h.spec s.pp s.p s.x s.given (s.subpartiesOf s.p) s.subparty s.log device)
+  let move := s.cursor.walk (s.subpartiesOf s.p) s.subparty device
+  if s.check then
+    let whole := Core.subparty s.h.spec s.pp s.p s.x s.given (s.subpartiesOf s.p) s.subparty s.log device
+    if whole.json.compress != move.json.compress then
+      throw s!"check: at place {s.cursor.held.size} of the run {s.cursor.path} of {s.cursor.id}, the move from the \
+        cursor is not the walk of the whole log"
+  pure move
 
 end Opened
 
@@ -242,8 +290,9 @@ def fileOf (request : V Json) : Option String :=
   request.toOption.bind fun j => (j.getObjValAs? String "file").toOption
 
 /-- One request's answer, as a line, and the subparty after it. `open` starts a subparty in a run; `hold` adds a
-message to what it holds, and answers with the party's other subparties that hold the message too (`share`); `keep`
-stores a message its device keeps; `next` is its next move. `file` is the bytes of the file the request names. -/
+message to what it holds, and answers with the party's other subparties that hold the message too (`share`) and, where
+it carries what `next` does (`next`: the clock's reading and the fresh bytes), with the next move after it (`next`);
+`keep` stores a message its device keeps; `next` is its next move. `file` is the bytes of the file the request names. -/
 def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file : Option ByteArray := none) :
     String × Option Opened :=
   let said (j : Json) (opened : Option Opened) := (j.compress, opened)
@@ -260,8 +309,14 @@ def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file
   | .ok (request, "hold"), some s =>
     match (do Entry.ofJson (← Flock.J.get request "entry" "request") file : V Entry) with
     | .ok entry =>
-      said (Json.mkObj [("held", ((s.log.size + 1 : Nat) : Json)), ("share", s.shares entry.run)])
-        (some { s with log := s.log.push entry })
+      let held := [("held", ((s.log.size + 1 : Nat) : Json)), ("share", s.shares entry.run)]
+      match (request.getObjVal? "next").toOption with
+      | none => said (Json.mkObj held) (some (s.hold entry))
+      | some asked =>
+        let s' := (s.hold entry).advance
+        match s'.next asked with
+        | .ok move => said (Json.mkObj (held ++ [("next", s'.said move)])) (some s')
+        | .error e => said (Json.mkObj [("error", e)]) (some s')
     | .error e => refused e
   | .ok (request, "keep"), some s =>
     let read : V (String × String) := do
@@ -272,8 +327,9 @@ def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file
     | .ok (id, bytes) => said (Json.mkObj [("kept", id)]) (some { s with kept := s.kept.setObjVal! id bytes })
     | .error e => refused e
   | .ok (request, "next"), some s =>
+    let s := s.advance
     match s.next request with
-    | .ok move => said (s.said move) opened
+    | .ok move => said (s.said move) (some s)
     | .error e => refused e
   | .ok (_, "hold"), none | .ok (_, "keep"), none | .ok (_, "next"), none => refused Opened.NONE
   | .ok (request, _), _ =>

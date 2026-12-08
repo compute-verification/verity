@@ -66,7 +66,7 @@ def command() -> tuple[str, ...]:
 
 @functools.cache
 def spec(id: str) -> loop.Hosted:
-    return loop.Hosted.of(command(), id)
+    return loop.Hosted.of(command(), id, check=True)
 
 
 def config(id: str, **params: Any) -> dict:
