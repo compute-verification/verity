@@ -1,7 +1,8 @@
-"""The memory specs' runs the loop's benchmark makes, each with the spec, the run's configuration and what each party's
-machine gives it: PoUS's run (`PousVerifier.RunSpec`), the wipe's (`MemoryAttester.WipeSpec`) and PoUB's P2 run
-(`Poub.P2RunSpec`), under the test signers' schemes. The prover's process (`verity.runtime.process`) imports it by name
-and reads the run it is in from `ENV`, whose protocol is the module's `PROTOCOL`."""
+"""The memory specs' runs the loop's benchmark (`benchmarks/loop/run.py`) makes, each a `Run` of `RUNS` with its sizes,
+the spec, the run's configuration and what each party's machine gives it: PoUS's run (`PousVerifier.RunSpec`), the
+wipe's (`MemoryAttester.WipeSpec`) and PoUB's P2 run (`Poub.P2RunSpec`), under the test signers' schemes. The benchmark
+loads it by file; the prover's process (`verity.runtime.process`) imports it by name and reads the run it is in from
+`ENV`, whose protocol is the module's `PROTOCOL`."""
 
 from __future__ import annotations
 
@@ -10,7 +11,8 @@ import importlib.util
 import json
 import sys
 import tempfile
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +21,7 @@ from verity_config.settings import of
 
 from verity.runtime import loop
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 MEMORY = ROOT / "tests/verity/protocols/accounting/memory"
 #: the test modules whose signers, stores and statements the runs take, and the directories they import beside them
 TESTS = [MEMORY / "pous/verifier/check", MEMORY / "pous/verifier", MEMORY / "pous/attester/lean",
@@ -58,14 +60,14 @@ def _signers():
 class Case:
     """One run: its spec, its configuration, and what each party's machine gives it (`capabilities`)."""
 
-    kind: str
+    run: Run
     size: dict
     spec: loop.Hosted
     config: dict
     out: Path
 
     def capabilities(self, party: str) -> dict[str, Any]:
-        return CAPABILITIES[self.kind](self, party)
+        return self.run.capabilities(self, party)
 
     @property
     def protocol(self):
@@ -89,7 +91,7 @@ def _pous_store(store: int, challenges: int, limit_ns: int):
     return point, period_prover.setup_store(bytes(i % 256 for i in range(store)), SECRET, point)
 
 
-def pous(size: dict, out: Path) -> Case:
+def pous(run: Run, size: dict, out: Path) -> Case:
     """PoUS's run at the small point (`period.W`, 128-byte blocks), a store of `size["store"]` bytes,
     `size["challenges"]` timed rounds within `size["limit_ns"]` after `size["warmups"]` warm-ups."""
     _paths()
@@ -103,7 +105,7 @@ def pous(size: dict, out: Path) -> Case:
     signer = M.test_signer(M.SECRETS[0], 2, 1)
     params = {"point": period.point_json(point), "setup": held.published.to_json(),
               "trusted": [signer.public_key.hex()], "warmups": size["warmups"]}
-    return Case("pous", size, spec, _config(spec, params, {"profile": period.profile(point),
+    return Case(run, size, spec, _config(spec, params, {"profile": period.profile(point),
                                                            "public": period.certify(point)}), out)
 
 
@@ -141,7 +143,7 @@ def _wipe_params(size: dict):
     return sw.WipeParams(labels, size["reads"], 1, size["limit_ns"], (("gpu", labels * sw.LABEL_BYTES),))
 
 
-def wipe(size: dict, out: Path) -> Case:
+def wipe(run: Run, size: dict, out: Path) -> Case:
     """The wipe's run: a fill of `size["labels"]` labels, `size["reads"]` reads, each within `size["limit_ns"]`."""
     from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
     from verity.protocols.accounting.memory.pous.verifier import streamed_wipe as sw
@@ -154,7 +156,7 @@ def wipe(size: dict, out: Path) -> Case:
     params = {"k": p.k, "labels": p.labels, "limit_ns": p.limit_ns, "server": b"n0".hex(),
               "tiers": [[t, b] for t, b in p.tiers], "trusted": [signer.public_key.hex()]}
     statement = {"profile": WP.profile(p, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(p)}
-    return Case("wipe", size, spec, _config(spec, params, statement), out)
+    return Case(run, size, spec, _config(spec, params, statement), out)
 
 
 def _wipe_capabilities(case: Case, party: str) -> dict[str, Any]:
@@ -188,7 +190,7 @@ def _p2_store():
     return T.store.__wrapped__()
 
 
-def p2(size: dict, out: Path) -> Case:
+def p2(run: Run, size: dict, out: Path) -> Case:
     """PoUB's P2 run at the auditor's session `size["session"]` (`p2_parties.SESSION` where it names none)."""
     from verity.protocols.accounting.memory.poub.verifier import p2_case, p2_parties
     S = _p2()
@@ -198,7 +200,7 @@ def p2(size: dict, out: Path) -> Case:
     reg, auditor = store.registration, size.get("session") or p2_parties.SESSION
     params = {"auditor": auditor, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
               "store_root": reg.root.hex(), "trusted": [S.signer().public_key.hex()]}
-    return Case("p2", size, spec, _config(spec, params, S.statement(reg, auditor)), out)
+    return Case(run, size, spec, _config(spec, params, S.statement(reg, auditor)), out)
 
 
 def _p2_capabilities(case: Case, party: str) -> dict[str, Any]:
@@ -212,15 +214,59 @@ def _p2_capabilities(case: Case, party: str) -> dict[str, Any]:
     return {"programs": {case.spec.id: p2_party_prover.programs(S.Prover(_p2_store(), S.Clock()))}}
 
 
-CASES = {"pous": pous, "wipe": wipe, "p2": p2}
-CAPABILITIES = {"pous": _pous_capabilities, "wipe": _wipe_capabilities, "p2": _p2_capabilities}
+def _pous_served() -> dict:
+    from verity.protocols.accounting.memory.pous.verifier import period
+    return {"store": 128 * 126, "challenges": 320, "warmups": 8, "limit_ns": period.LIMIT_NS}
+
+
+def _p2_session() -> dict:
+    from verity.protocols.accounting.memory.poub.verifier import p2_parties
+    return {"session": p2_parties.SESSION}
+
+
+@dataclass(frozen=True)
+class Run:
+    """One of the benchmark's runs: its name in the output and `--only`, its served and smallest sizes (each link takes
+    1 ms on the simulated clock at the smallest), its builder and each party's machine; `answers`: it reports each timed
+    answer's time over repeated runs (`rounds`), with `shown` beside them; `fill`: it reports its fill's bytes a second,
+    the fill being `size["labels"]` labels of 64 bytes."""
+
+    name: str
+    served: Callable[[], dict]
+    small: Callable[[], dict]
+    build: Callable[[Run, dict, Path], Case]
+    capabilities: Callable[[Case, str], dict[str, Any]]
+    answers: bool = False
+    fill: bool = False
+    shown: Callable[[dict], dict] = field(default=lambda size: {})
+
+    def case(self, size: dict, out: Path) -> Case:
+        return self.build(self, size, out)
+
+
+def _pous_shown(size: dict) -> dict:
+    from verity.protocols.accounting.memory.pous.verifier import period
+    return {"block_bytes": period.W // 8, "blocks": size["store"] // 126}
+
+
+#: PoUS's served size is `benchmarks/runs/onsite_full.toml`'s count of timed rounds, the warm-ups and the deployed limit,
+#: over a store of 128 blocks of the small point: the registered point's setup takes far over a minute on a CPU
+RUNS: tuple[Run, ...] = (
+    Run("pous", _pous_served, lambda: {"store": 48, "challenges": 3, "warmups": 1, "limit_ns": 3_000_000},
+        pous, _pous_capabilities, answers=True, shown=_pous_shown),
+    Run("wipe", lambda: {"labels": 1 << 20, "reads": 2_152, "limit_ns": 20_000_000},
+        lambda: {"labels": 4, "reads": 3, "limit_ns": 3_000_000},
+        wipe, _wipe_capabilities, fill=True),
+    Run("p2", _p2_session, _p2_session, p2, _p2_capabilities),
+)
 
 
 @functools.cache
 def here() -> Case:
     """The run `ENV` names, in the prover's process."""
     said = json.loads(of(__file__).get(ENV))
-    return CASES[said["kind"]](said["size"], Path(said["out"]))
+    run = next(r for r in RUNS if r.name == said["kind"])
+    return run.case(said["size"], Path(said["out"]))
 
 
 def capabilities(party: str) -> dict[str, Any]:
