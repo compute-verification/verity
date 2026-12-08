@@ -154,6 +154,7 @@ def memory : Hosted := listOf "verity/onsite/memory/v1" [space, bandwidth, wiped
 
 #guard memory.spec.parties == [.verifier, .prover, .attester "memory"]
 #guard entries.map (·.hosted.spec.id) == components.map (·.id)
+#guard list.entries == components.map (·.id) && memory.entries == [space, bandwidth, wiped].map (·.hosted.spec.id)
 -- the values each subprotocol's statement names, in the subprotocols' order: the network period's and the wipe's none
 #guard components.map (fun P => (readers tied ties P.toProtocol).map (·.1)) ==
   [[], ["record", "record", "window"], ["store"], ["record", "window"], ["store"], ["record"], []]

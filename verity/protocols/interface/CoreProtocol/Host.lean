@@ -30,12 +30,14 @@ def ofName (s : String) : Party :=
 
 end Party
 
-/-- A spec with its texts: its parameters and its statement read from JSON, and the prover's input from bytes. -/
+/-- A spec with its texts: its parameters and its statement read from JSON, and the prover's input from bytes.
+`entries` are the ids of its entries where it is a list, in the list's order, and none where it is no list. -/
 structure Hosted where
   spec : Spec
   params : Json → V spec.Params
   statement : Json → V spec.Statement
   input : ByteArray → V spec.Input
+  entries : List String := []
 
 namespace Hosted
 
@@ -138,15 +140,17 @@ def honest (h : Hosted) (request : Json) : V Json := do
     ("refusals", .arr (run.refusals.map fun r =>
       Json.mkObj [("run", path r.run), ("party", r.party.name), ("reason", r.reason)]))]
 
-/-- The answer to a request that reads no opened part: a spec's parties, the verifier's bit from a log, the honest run. -/
+/-- The answer to a request that reads no opened part: a spec's parties, its entries' ids (`entries`), the verifier's
+bit from a log, the honest run. -/
 def answerOf (specs : List Hosted) (request : Json) : V Json := do
   let id ← Flock.J.str request "spec" "request"
   let some h := specs.find? (·.spec.id == id) | throw s!"spec: {id} is none here"
   match ← Flock.J.str request "ask" "request" with
   | "parties" => pure (.arr (h.spec.parties.toArray.map fun p => (p.name : Json)))
+  | "entries" => pure (.arr (h.entries.toArray.map Json.str))
   | "verdict" => h.verdict request
   | "honest" => h.honest request
-  | ask => throw s!"ask: {ask} is none of open, hold, keep, next, parties, verdict, honest"
+  | ask => throw s!"ask: {ask} is none of open, hold, keep, next, parties, entries, verdict, honest"
 
 end Hosted
 
@@ -448,6 +452,7 @@ def Hosted.list (entries : List Hosted) : Hosted where
   params j := do Hosteds.params entries (← Flock.J.asArr j "list.params").toList
   statement j := do Hosteds.statement entries (← Flock.J.asArr j "list.statement").toList
   input bytes := do Hosteds.input entries (← Protocol.unframe bytes).toList
+  entries := entries.map (·.spec.id)
 
 def STATED_INPUT : String := "stated: the prover's input is not the statement's text and then the spec's input"
 
@@ -463,6 +468,7 @@ def Hosted.stated (h : Hosted) (id : String) (most : h.spec.Params → Nat) : Ho
     match ← Protocol.unframe bytes with
     | #[statement, input] => pure (statement, ← h.input input)
     | _ => throw STATED_INPUT
+  entries := h.entries
 
 /-- `h` on another statement (`Spec.on`), read from JSON by `statement`. -/
 def Hosted.on (h : Hosted) (id : String) {X : Type} (statement : Json → V X) (each : X → h.spec.Statement) : Hosted where
@@ -470,5 +476,6 @@ def Hosted.on (h : Hosted) (id : String) {X : Type} (statement : Json → V X) (
   params := h.params
   statement := statement
   input := h.input
+  entries := h.entries
 
 end Core
