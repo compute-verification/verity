@@ -854,6 +854,48 @@ theorem VRel.flipSize {a b : Move} (h : VRel a b) : flipSize a = flipSize b := b
   · rw [flipSize_under, flipSize_under]
   · rfl
 
+theorem trList_cons {s : Seen} (l : List Seen) (h : count₀ st₀ ≤ s.messages + s.waits) :
+    trList device st₀ (s :: l) = trS device st₀ s :: trList device st₀ l := by
+  simp [trList, List.filter_cons, h]
+
+/-- **Related states step to related states**: where the stated run goes on beside the list's (`Next`), on the same
+coins of the two provers. -/
+theorem Rel.next {σT σL : State} {RT RL : Run} (hst : Start st₀ preL e₀) (h : Rel device st₀ preL σT σL)
+    (hn : Next σT.run σL.run RT RL) (t : Turn) (c : ByteArray) :
+    Rel device st₀ preL (nextOf device σT t RT c) (nextOf device σL (mainTurn t) RL c) := by
+  obtain ⟨sfx, h1, h2, hsfx⟩ := h.log
+  have hc := h.count hst
+  obtain ⟨hbT, hbL, hn⟩ := hn
+  have hlog : ∃ sfx : Log, RT.log = st₀.run.log ++ sfx ∧ RL.log = preL ++ sfx.map swE ∧
+      ∀ e ∈ sfx, e.run = [] → e.sender = .prover := by
+    rcases hn with ⟨e, -, hT, hL, -, -, -, -, he⟩ | ⟨hT, hL, -⟩
+    · refine ⟨sfx.push e, by rw [hT, h1, Array.append_push], by rw [hL, h2, Array.map_push, Array.append_push],
+        fun e' he' => ?_⟩
+      rcases Array.mem_push.mp he' with he' | rfl
+      · exact hsfx e' he'
+      · exact he
+    · exact ⟨sfx, by rw [hT, h1], by rw [hL, h2], hsfx⟩
+  have hw : RT.waits = RL.waits + st₀.run.waits := by
+    rcases hn with ⟨-, -, -, -, hT, hL, -⟩ | ⟨-, -, hT, hL, -⟩ <;> rw [hT, hL, h.waits] <;> omega
+  have hk : RT.kept = RL.kept ++ st₀.run.kept := by
+    rcases hn with ⟨-, t', -, -, -, -, hT, hL, -⟩ | ⟨-, -, -, -, hT, hL⟩ <;> rw [hT, hL, h.kept]
+    exact (List.append_assoc _ _ _).symm
+  have hcnt : RL.log.size + RL.waits = σL.run.log.size + σL.run.waits + 1 := by
+    rcases hn with ⟨e, -, -, hL, -, hLw, -⟩ | ⟨-, hL, -, hLw, -⟩ <;> rw [hL, hLw] <;> (try simp only [Array.size_push]) <;> omega
+  have hge := h.ge
+  refine ⟨hlog, hw, hk, ?_, by rw [← h.bitT]; exact hbT, by rw [← h.bitL]; exact hbL, ?_, ?_⟩
+  · funext u q
+    simp only [nextOf, hc, h.arr]
+    rfl
+  · show trList device st₀ (seenAt device (nextOf device σL (mainTurn t) RL c) :: seenAt device σL :: σL.seen) =
+      seenAt device (nextOf device σT t RT c) :: seenAt device σT :: σT.seen
+    rw [trList_cons _ (by simp only [seenAt, nextOf]; omega),
+      trS_seenAt (σT := nextOf device σT t RT c) (σL := nextOf device σL (mainTurn t) RL c) hst
+        (by obtain ⟨s, a, b, -⟩ := hlog; exact ⟨s, a, b⟩) hw hk rfl (by simp only [nextOf]; omega)]
+    exact congrArg _ h.seen
+  · show count₀ st₀ ≤ RL.log.size + RL.waits
+    omega
+
 end Rel
 
 end Core.Spec
