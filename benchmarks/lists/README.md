@@ -37,10 +37,12 @@ two members, the smallest accepted monitoring period).
 - From the workload: nothing; the phase is made here.
 - From `run`: the list's id, its parameters, each party's capabilities, the simulated transport. The statement is in
   no configuration: the prover says it as the run's first message.
-- With `--apart`, from `verity.runtime.process`: each party in a process of its own, started from the configuration
-  (each party's address and the public key of its test key), its name and its device (`run.py`'s `capabilities`,
-  which rebuilds the party's programs and the prover's device from the epoch's files), the processes meeting over
-  loopback TCP, authenticated, on real clocks.
+- The prover runs as one subparty for each entry (`run.py`'s `subparties`, the run's own, passed to
+  `verity.build.build`), so a long move in one entry delays no other's.
+- With `--apart`, from `verity.runtime.process`: each party, and each subparty, in a process of its own, started
+  from the configuration (each one's address and the public key of its test key), its name and its device (`run.py`'s
+  `capabilities`, which rebuilds the party's programs and the prover's device from the epoch's files), the processes
+  meeting over loopback TCP, authenticated, on real clocks.
 - It gives: each party's outcome and the seconds of the phase, the build and the run; exit 0 where the verifier's bit is
   accept.
 
