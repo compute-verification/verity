@@ -2,9 +2,9 @@
 """One run of remote's list or onsite's (`Core.Remote.V1.list`, `Core.Onsite.list`, which `product spec` hosts), built
 from its subprotocols' names (`verity.build.build`), every party on the runtime's one loop, on a CPU at cheap public
 parameters; prints one JSON line (the list's id, each party's outcome, the seconds of each stage) and exits 0 where the
-verifier's bit is accept. With `--apart`, each party runs in a process of its own (`verity.runtime.process`), started
-from the configuration, its name, its test key and its device, the processes meeting over loopback TCP, on real clocks
-and the operating system's coins.
+verifier's bit is accept. With `--apart`, the run is `verity run`'s (`verity_cli.run.run_main`) of the list's
+configuration in `benchmarks/runs/` with the bindings written here (`deployment`): each party, and each subparty, in a
+process of its own, the processes meeting over loopback TCP, on real clocks and the operating system's coins.
 
     verity bench lists remote|onsite [--out DIR] [--apart]
 """
@@ -16,7 +16,6 @@ import importlib.util
 import io
 import json
 import socket
-import subprocess
 import sys
 import tempfile
 import time
@@ -28,6 +27,7 @@ from verity.commitments import docket_digest as DD
 from verity.protocol import ProtocolDef
 from verity.runtime import loop
 from verity.runtime.runner import RunResult, run
+from verity_cli import run as R
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -40,9 +40,9 @@ PEARL_PLUS_PACKAGE = ROOT / "verity/protocols/accounting/compute/pouw/verifier/l
 ONSITE_PACKAGE = ROOT / "verity/protocols/run/verifier/onsite"
 LISTS = ROOT / "tests/verity/protocols/run/verifier/lean"
 PERIOD = ROOT / "tests/verity/protocols/accounting/network/verifier/network"
-#: the runtime tests' party keys (`deploy_example.PartyKey`)
-KEYS = ROOT / "tests/verity/runtime"
 REMOTE, ONSITE = "verity/remote/v1", "verity/onsite/v1"
+#: each list's configuration on the loop, which `verity run` reads
+CONFIGS = {REMOTE: ROOT / "benchmarks/runs/remote_list.toml", ONSITE: ROOT / "benchmarks/runs/onsite_list.toml"}
 NAMES = {"remote": REMOTE, "onsite": ONSITE}
 NETWORK, MEMORY = "network", "memory"
 PARTIES = {REMOTE: ("verifier", "prover"), ONSITE: ("verifier", "prover", NETWORK, MEMORY)}
@@ -225,13 +225,8 @@ def built(id: str) -> ProtocolDef:
                    (str(D.build(ONSITE_PACKAGE, "product")), "spec"), subparties=subparties(id))
 
 
-def protocol(config: dict) -> ProtocolDef:
-    """The list the configuration names, for a party started alone (`verity.runtime.process`'s ``protocol``)."""
-    return built(config["protocol"])
-
-
 def capabilities(role: str, device: str) -> dict:
-    """What `role`'s device gives it, in a process of its own, from the file `device` that `run_apart` writes: its
+    """What `role`'s device gives it, in a process of its own, from the file `device` that `deployment` writes: its
     party's. The prover's device is rebuilt from the epoch's files, with its input; every other party's programs
     (`programs`), the auditor's device's over the challenger's record the file holds."""
     d = json.loads(Path(device).read_text())
@@ -266,36 +261,42 @@ def _address() -> str:
         return "{}:{}".format(*s.getsockname()[:2])
 
 
-def run_apart(id: str, args: tuple[list, dict], phase: tuple, out: Path) -> dict:
-    """One run of the list `id` on `arguments`' `args`, each role in a process of its own started from the
-    configuration, its name, its test key and its device (`capabilities`), meeting the others over loopback TCP at the
-    configuration's addresses -> each process's run summary (`RunResult.summary`), by role."""
+def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path) -> tuple[Path, Path]:
+    """The list `id`'s run on `arguments`' `args` as `verity run` takes it -> its configuration, `CONFIGS`' file with
+    each party at a free loopback port (an address is out of its hash), and its bindings: the run's parameters, each
+    party's device (`capabilities`, from the file `device.json` written here), and the prover's and the memory
+    attester's subparties (`subparties`), each at a free loopback port."""
     params, given = args
     device = phase[0]
-    keys = _module("deploy_example", KEYS / "deploy_example.py")
-    config = {"protocol": id, "params": {"params": params, "statement": None},
-              "party": [{"name": p, "machine": "local", "address": _address(), "key": keys.PartyKey(p).public_key.hex()}
-                        for p in roles(id)]}
-    (dev := out / "device.json").write_text(json.dumps({
+    (out / "device.json").write_text(json.dumps({
         "list": id, "given": given["prover"]["given"].hex(), "coins": coins_record(phase),
         "device": {"tmp": str(device.tmp), "paths": [str(p) for p in device.paths], "coins": device.coins,
                    "w": device.w, "record": device.record}}))
-    (parties := out / "parties").mkdir(exist_ok=True)
-    children = {}
-    for p in roles(id):
-        (spec := parties / f"{p}.json").write_text(json.dumps({
-            "config": config, "parties_here": [p], "mode": "live", "state_dir": str(parties / p),
-            "protocol": "run:protocol", "keys": "deploy_example:PartyKey",
-            "verify": "deploy_example:verify", "capabilities": "run:capabilities", "device": str(dev),
-            "path": [str(HERE), str(KEYS)]}))
-        with open(parties / f"{p}.out", "wb") as said:
-            children[p] = subprocess.Popen([sys.executable, "-m", "verity.runtime.process", str(spec)], stdout=said)
+    (out / "params.json").write_text(json.dumps({"params": params, "statement": None}))
+    cfg = K.parse(CONFIGS[id].read_text())
+    for p in cfg["party"]:
+        p["address"] = _address()
+    (config := out / CONFIGS[id].name).write_text(K.render(cfg))
+    lines = ['params = "params.json"', f"path = [{json.dumps(str(HERE))}]"]
+    for p in PARTIES[id]:
+        lines += ["", f"[party.{p}]", 'device = "run:capabilities"', 'data = "device.json"']
+        for sub, runs in subparties(id).get(p, {}).items():
+            lines += ["", f"[party.{p}.subparties.{sub}]", f'address = "{_address()}"', f"runs = {json.dumps(runs)}"]
+    (bindings := out / "bindings.toml").write_text("\n".join(lines) + "\n")
+    return config, bindings
+
+
+def run_apart(id: str, args: tuple[list, dict], phase: tuple, out: Path) -> tuple[int, dict]:
+    """One run of the list `id` on `arguments`' `args` by `verity run` (`deployment`), every role in a process of its
+    own meeting the others over loopback TCP -> its exit code, and each role's run summary (`RunResult.summary`)."""
+    config, bindings = deployment(id, args, phase, out)
+    state = out / "state"
+    rc = R.run_main([str(config), "--here", "--bindings", str(bindings), "--state", str(state)])
     summaries = {}
-    for p, child in children.items():
-        lines = (parties / f"{p}.out").read_bytes().decode().strip().splitlines() if child.wait() == 0 else []
-        _need(bool(lines), f"{p}'s process exited {child.returncode}; its output is {parties / f'{p}.out'}")
-        summaries[p] = json.loads(lines[-1])
-    return summaries
+    for f in sorted((state / "logs").glob("*.out")):
+        if lines := f.read_text().strip().splitlines():
+            summaries[f.stem] = json.loads(lines[-1])
+    return rc, summaries
 
 
 def accepted(r: RunResult) -> bool:
@@ -325,9 +326,9 @@ def main(argv: list[str] | None = None) -> int:
         seconds["build"] = clock() - t
         t = clock()
         if a.apart:
-            summaries = run_apart(id, args, epoch, out)
+            rc, summaries = run_apart(id, args, epoch, out)
             outcomes = {p: s["outcomes"][p] for p, s in summaries.items()}
-            ok = all(s["status"] == "completed" for s in summaries.values()) and outcomes["verifier"] == ACCEPT
+            ok = rc == 0 and outcomes.get("verifier") == ACCEPT
         else:
             r = run_list(id, protocol, args)
             outcomes, ok = r.outcomes, accepted(r)
