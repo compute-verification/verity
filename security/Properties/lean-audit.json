@@ -3,6 +3,7 @@
  "roots": [
   "Properties.Spec.Game",
   "Properties.Spec.Sound",
+  "Properties.Spec.Accepted",
   "Properties.Pouw",
   "Properties.Pouw.Check",
   "Properties.Pouw.Commit",
