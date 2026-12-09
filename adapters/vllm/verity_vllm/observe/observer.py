@@ -66,6 +66,7 @@ REENTER_IMPL_PATHS: dict[str, list[tuple[str, str]]] = {
 PY_ENTRY_PATHS: dict[str, tuple[str, str]] = {
     "py.fused_q_cutedsl.default": ("vllm.models.deepseek_v32.nvidia.ops.fused_q_cutedsl", "fused_q_cutedsl"),
     "py.trtllm_batch_decode_with_kv_cache_mla.default": ("flashinfer.decode", "trtllm_batch_decode_with_kv_cache_mla"),
+    "py.trtllm_fp8_block_scale_moe.default": ("flashinfer.fused_moe", "trtllm_fp8_block_scale_moe"),
 }
 _REENTER_IMPL: dict[str, Any] = {}
 #: why each path of an op whose implementation was not found failed (the re-entry note carries it)
