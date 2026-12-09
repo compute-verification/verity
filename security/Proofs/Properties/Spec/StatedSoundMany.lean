@@ -864,6 +864,138 @@ theorem RelM.hrel {σT σL : State} (hlen : ¬ (statedParties S).length ≤ 2) (
       (by show e₁.bytes.size ≤ most pp; rw [hst.e₁bytes]; exact hst.fit)
       (by show read e₁.bytes = _; rw [hst.e₁bytes]; exact hr) (RelM.holdsA hst h hp)
 
+/-- **The stated run after the relay is accepted badly no more often than the list's**, from related states, against
+the list prover that plays the stated prover `P`, among any parties. -/
+theorem stated_le_listM (P : Prover) (t₀ : Nat) (hlen : ¬ (statedParties S).length ≤ 2)
+    (hst : StartM S most pp st₀ preL L e₀ e₁) (hr : read e₀.bytes = .ok x₀) :
+    ∀ fuel σT σL, Rel 2 device st₀ preL σT σL →
+      Game.prob (StatedBad read G 2) (gameOf (statedParties S) (algT id most read pp) device fuel σT)
+          (playOf (statedParties S) (algT id most read pp) device P fuel σT) ≤
+        Game.prob (fun R => R.bit = true ∧ ¬ G x₀ (resultOf (R.log.inside 0)))
+          (gameOf (statedParties S) (algL pp x₀) device fuel σL)
+          (playOf (statedParties S) (algL pp x₀) device (listProver 2 device P st₀ t₀) fuel σL) := by
+  have hP : Party.prover ∈ statedParties S := by simp [statedParties, List.mem_eraseDups]
+  have e2 : ∀ σT σL r, Rel 2 device st₀ preL σT σL →
+      stepOf (statedParties S) (algL pp x₀) device (listProver 2 device P st₀ t₀) σL r =
+        step (sendAt device σT (P.turn device σT)) ((P.turn device σT).first || least 2 (P.turn device σT).move)
+          ((statedParties S).map fun p => (p, moveAt (algL pp x₀) device σL (mainTurn 2 (P.turn device σT)) (r p) p))
+          σL.run := by
+    intro σT σL r h
+    unfold stepOf
+    rw [h.turn P t₀, sendAt_main (h.count hst.size)]
+    rfl
+  have key := fun σT σL (h : Rel 2 device st₀ preL σT σL) (r : Party → Nat → Option ByteArray) =>
+    step_many (sendAt device σT (P.turn device σT)) σT.run σL.run (h.count hst.size) h.bitT (by norm_num)
+      (statedParties S) hP (fun p => moveAt (algT id most read pp) device σT (P.turn device σT) (r p) p)
+      (fun p => moveAt (algL pp x₀) device σL (mainTurn 2 (P.turn device σT)) (r p) p) (P.turn device σT).first rfl
+      (RelM.hrel id most read pp hlen hst h hr P t₀ r)
+  have hmsg : (st₀.run.log.of .verifier).message 0 = some e₀ := by simpa using hst.v0 #[]
+  refine prob_couple (statedParties S) (algT id most read pp) (algL pp x₀) device P (listProver 2 device P st₀ t₀) _ _
+    (Rel 2 device st₀ preL) (fun σT σL h hb => by simp [StatedBad, h.bitT] at hb) ?_ ?_ ?_ ?_
+  · intro σT σL h p hp
+    by_cases hpp : p = .prover
+    · subst hpp
+      show flipSize (P.turn device σT).move = flipSize ((listProver 2 device P st₀ t₀).turn device σL).move
+      rw [h.turn P t₀]
+      exact (flipSize_swM _).symm
+    · rw [h.turn P t₀]
+      exact (RelM.hrel id most read pp hlen hst h hr P t₀ (fun _ _ => none) p hp hpp).flipSize
+  · intro σT σL h
+    rw [h.turn P t₀]
+    rfl
+  · intro σT σL h r RT hstep hbad
+    obtain ⟨RL, hRL, hbit, eT, eL, hT, hL, heT, heL⟩ := (key σT σL h r).2 RT hstep hbad.1
+    exact ⟨RL, (e2 σT σL r h).trans hRL, bad_of_bad read G hmsg hst.inside h hr hT hL heT heL hbit hbad⟩
+  · intro σT σL h r RT hstep
+    obtain ⟨RL, hRL, hn⟩ := (key σT σL h r).1 RT hstep
+    refine ⟨RL, (e2 σT σL r h).trans hRL, fun c => ?_⟩
+    rw [h.turn P t₀]
+    exact h.next hst.psenders hst.size hn _ c
+
 end CoupledMany
+
+section Blocked
+
+theorem pick_blocked {l : List Party} {g : Party → Move} {f : Bool} {m : Move}
+    (h : pickOf f (l.map fun p => (p, g p)) = some (.verifier, m)) {a : Party} (ha : a ∈ l) (hr : real (g a) = true)
+    (hav : a ≠ .verifier) : Before (.verifier, m) (a, g a) := by
+  have hd := distinct_map l g
+  have fromFirst : firstMove (l.map fun p => (p, g p)) = some (.verifier, m) → Before (.verifier, m) (a, g a) := by
+    intro hf
+    have hb := firstMove_best hd
+    rw [hf] at hb
+    rcases hb.2 (a, g a) (List.mem_filter.mpr ⟨mem_pairs.mpr ⟨ha, rfl⟩, hr⟩) with he | hb
+    · exact absurd (congrArg Prod.fst he) hav
+    · exact hb
+  unfold pickOf at h
+  cases f with
+  | false => exact fromFirst (by simpa using h)
+  | true =>
+    simp only [ite_true] at h
+    rcases hX : firstMove ((l.map fun p => (p, g p)).filter fun (p, _) => p == .prover) with _ | x
+    · rw [hX] at h
+      exact fromFirst (by simpa using h)
+    · rw [hX] at h
+      simp only [Option.some_or, Option.some.injEq] at h
+      subst h
+      have hb := firstMove_best (distinct_filter hd fun (p, _) => p == .prover)
+      rw [hX] at hb
+      have := (List.mem_filter.mp (List.mem_filter.mp hb.1).1).2
+      simp at this
+
+theorem lastMove_out_place {d : Device} {id : String} {check : View Unit → Flock.V Unit} {M : Log} {h : Held}
+    {path : Path} {p : Nat} {r : Flock.V Unit} (hm : lastMove .verifier d id check M h = .output path p r) :
+    path = [] ∧ p = h.size := by
+  unfold lastMove at hm
+  simp only [bne_self_eq_false, Bool.false_eq_true, ite_false] at hm
+  split at hm
+  · cases hm
+  · cases hm
+    exact ⟨rfl, rfl⟩
+
+theorem lastMove_throw {d : Device} {id : String} {why : String} {M : Log} {h : Held} {p : Nat}
+    (hm : lastMove .verifier d id (fun _ => throw why) M h = .output [] p (.ok ())) : False := by
+  unfold lastMove at hm
+  simp only [bne_self_eq_false, Bool.false_eq_true, ite_false] at hm
+  split at hm
+  · cases hm
+  · simp only [Move.output.injEq, true_and] at hm
+    split at hm <;> simp [throw, throwThe, MonadExceptOf.throw] at hm
+
+variable {S : Spec} {id : String} {most : S.Params → Nat} {read : ByteArray → Flock.V S.Statement} {pp : S.Params}
+
+/-- **The stated verifier past the relay accepts only at its last round**, at place 3, and only where its first
+message reads to a statement. -/
+theorem verifier_relayed (hlen : ¬ (statedParties S).length ≤ 2) {H : Log} {e₀ e₁ : Entry} (d : Device)
+    (hm0 : H.message 0 = some e₀) (hm1 : (H.without 0).message 1 = some e₁) (hs0 : e₀.sender = .prover)
+    (hf : e₀.bytes.size ≤ most pp) (hs1 : e₁.sender = .verifier) (hb : e₁.bytes = e₀.bytes) {p : Nat}
+    (hout : build (S.stated id most read) pp .verifier () () H d = .output [] p (.ok ())) :
+    p = 3 ∧ ∃ x, read e₀.bytes = .ok x := by
+  obtain ⟨r, hs⟩ := said0_on (id := id) d hm0 hs0 hf
+  have hr1 := relay_on (S := S) (id := id) (most := most) (pp := pp) .verifier () d
+    (h' := #[].push (some ⟨e₀.bytes, e₀.time⟩)) (by simp) hm1 hs1 (by rw [hb]; exact hf)
+  have h3 := stated_three (read := read) hlen hs
+  rw [hr1] at h3
+  rcases h3 with ⟨b, x, hbx, hx, hbuild⟩ | ⟨why, hbuild⟩
+  · cases hbx
+    rw [hb] at hx
+    refine ⟨?_, x, hx⟩
+    rw [hbuild, stated_one_walk 2 S id pp x _ _ d (by simp)] at hout
+    revert hout
+    generalize innerOf d S.id S.parties (S.order pp x) (((H.without 0).without 1).inside 2) = m
+    cases m with
+    | done bit =>
+      intro hout
+      have := (lastMove_out_place hout).2
+      simpa using this
+    | wait => intro hout; cases hout
+    | flip => intro hout; cases hout
+    | send => intro hout; cases hout
+    | output r pl res => intro hout; simp [Move.under] at hout
+    | abort => intro hout; cases hout
+  · rw [hbuild] at hout
+    exact (lastMove_throw hout).elim
+
+end Blocked
 
 end Core.Spec
