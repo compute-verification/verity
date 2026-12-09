@@ -13,9 +13,10 @@ Pearl+'s entry is its run after serving on the statement's outputs, with the rea
 last move of it is one of the run after serving (`Properties.Remote.Policy.entry_accepted`), which gives `RunHeld`
 (`runHeld_of_accepted`); as remote's list holds it, the entry is sound at the parameters it takes
 (`Properties.Remote.listedSound`), which is `listedHolds`. Pearl+'s entry uses none of the ids the policy's and SPOT's
-use (`Properties.Remote.uses_work`), so the list is sound for it (`Core.Spec.ListWith.listSoundWith`, `listHolds`),
-and remote's spec, which says the list's statement first, too, since what the verifier holds of a run it holds of
-every run of which it holds more (`runHeld_prefix`, `Properties.Remote.remoteSound`, `remoteHolds`).
+use (`Properties.Remote.policy_apart_work`, `Properties.Remote.work_apart_sampled`), so the list is sound for it
+(`Core.Spec.ListWith.listSoundWith`, `listHolds`), and remote's spec, which says the list's statement first, too, since
+what the verifier holds of a run it holds of every run of which it holds more (`runHeld_prefix`,
+`Properties.Remote.remoteSound`, `remoteHolds`).
 
 The same holds of `MembersHeld`: the run after serving is sound for it of its run up to its bit
 (`membersHold_result`), so Pearl+'s entry, whose last round also holds the readers' check, is too
@@ -40,21 +41,9 @@ theorem listHolds : ListHolds := by
   intro ⟨p0, p1, p2, ⟨⟩⟩ ⟨x0, x1, x2, ⟨⟩⟩ device fuel
   have h := ListWith.listSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 1
     (fun R => ∃ q, work.paramsIn p1 x1 = .ok q ∧ RunHeld q x1.outputs R) 0
-  refine h.2.1 rfl (by decide) (fun device fuel => listedHolds p1 x1 device fuel)
-    ⟨?_, fun h => absurd rfl h, ?_, trivial⟩ device fuel
-  · intro _ i hi hp
-    rw [uses_policy hi] at hp
-    rcases uses_work hp with h | h | h <;> exact absurd h (by decide)
-  · intro _ i hi hp
-    rw [uses_sampled hi] at hp
-    rcases uses_work hp with h | h | h <;> exact absurd h (by decide)
-
-/-- A message of a log is the same message of every log it begins. -/
-theorem message_prefix {X Y : Log} (h : ∃ C, X ++ C = Y) {k : Nat} {e : Entry} (hk : X.message k = some e) :
-    Y.message k = some e := by
-  obtain ⟨C, rfl⟩ := h
-  rw [message_append_of C (by simp [hk])]
-  exact hk
+  exact h.2.1 rfl (by decide) (fun device fuel => listedHolds p1 x1 device fuel)
+    ⟨fun _ _ hi hp => policy_apart_work hi hp, fun h => absurd rfl h, fun _ _ hi hp => work_apart_sampled hp hi,
+      trivial⟩ device fuel
 
 theorem runHeld_prefix {pp : RunSpec.After} {x : Json} {X Y : Log} (h : ∃ C, X.of .verifier ++ C = Y.of .verifier)
     (hX : RunHeld pp x { log := X }) : RunHeld pp x { log := Y } := by
@@ -84,14 +73,9 @@ theorem listMembersHold : ListMembersHold := by
   intro ⟨p0, p1, p2, ⟨⟩⟩ ⟨x0, x1, x2, ⟨⟩⟩ device fuel
   have h := ListWith.listSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 1
     (fun R => ∃ q, work.paramsIn p1 x1 = .ok q ∧ MembersHeld q R) 0
-  refine h.2.1 rfl (by decide) (fun device fuel => listedMembersHold p1 x1 device fuel)
-    ⟨?_, fun h => absurd rfl h, ?_, trivial⟩ device fuel
-  · intro _ i hi hp
-    rw [uses_policy hi] at hp
-    rcases uses_work hp with h | h | h <;> exact absurd h (by decide)
-  · intro _ i hi hp
-    rw [uses_sampled hi] at hp
-    rcases uses_work hp with h | h | h <;> exact absurd h (by decide)
+  exact h.2.1 rfl (by decide) (fun device fuel => listedMembersHold p1 x1 device fuel)
+    ⟨fun _ _ hi hp => policy_apart_work hi hp, fun h => absurd rfl h, fun _ _ hi hp => work_apart_sampled hp hi,
+      trivial⟩ device fuel
 
 theorem membersHeld_prefix {pp : RunSpec.After} {X Y : Log} (h : ∃ C, X.of .verifier ++ C = Y.of .verifier)
     (hX : MembersHeld pp { log := X }) : MembersHeld pp { log := Y } := by
