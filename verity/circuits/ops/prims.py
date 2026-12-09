@@ -175,7 +175,7 @@ def BlackwellE4m3QmmaDot32(acc: int, *ab: int) -> int:
            conformance="exact-model-tested; NVIDIA B200 (cc 10.0) tcgen05.mma.cta_group::1.kind::mxf8f6f4.block_scale.scale_vec::1X "
                        "e4m3 (SASS UTCQMMA): run `run`, this pipeline 0 mismatches over its random and adversarial families (UE8M0 "
                        "sweeps, extremes, overflow and a floor probe); NVIDIA B300 (cc 10.3) inside DeepGEMM's sm100 fp8_gemm_nt, "
-                       "run `b300`, every sampled word of four GLM-5.3 linears at 1 to 256 rows, 0 mismatches; a 0xFF scale "
+                       "run `b300`, every sampled word of GLM-5.3's nine FP8 linears at 1 to 1024 rows, 0 mismatches; a 0xFF scale "
                        "byte -> 0x7FFFFFFF is documented, not measured")
 def BlackwellE4m3Mxf8Dot32(acc: int, *ab: int) -> int:
     """One accumulator coordinate of one k32 step of `tcgen05.mma.cta_group::1.kind::mxf8f6f4.block_scale.scale_vec::1X` with
