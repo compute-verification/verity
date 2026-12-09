@@ -43,6 +43,7 @@ from verity_vllm.observe.fold.patterns.dsa_cache import (
 )
 from verity_vllm.observe.fold.patterns.dsa_flashmla import DsaConcatQ, DsaFlashMlaDecode
 from verity_vllm.observe.fold.patterns.dsa_trtllm import DsaQCuteDsl, DsaTrtllmSparseMla
+from verity_vllm.observe.fold.patterns.embedding import FusedEmbedNorm
 from verity_vllm.observe.fold.patterns.fp8 import DeepGemmMxf8Gemm, DynamicDeepGemmFp8Linear, PackedFp8GroupQuant
 from verity_vllm.observe.fold.patterns.geometry import GeometryError, is_row_major
 from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
@@ -692,7 +693,7 @@ def dsa_patterns() -> list:
     return [DsaNormRope(), DsaQ(), DsaMqaGather(), DsaMqaAllocation(), DsaTopK(), DsaIndexShare(), DsaSparseMla(),
             DsaQCuteDsl(), DsaTrtllmSparseMla(), DsaConcatQ(),
             DsaFlashMlaDecode(), DynamicDeepGemmFp8Linear(), PackedFp8GroupQuant(), DeepGemmMxf8Gemm(), TpFusedAllReduceRmsNorm(world=8), CudaRmsNorm(), CudaFusedAddRmsNorm(),
-            CublasLinear(), MlaAbsorbBmm()]
+            CublasLinear(), MlaAbsorbBmm(), FusedEmbedNorm()]
 
 
 __all__ = [
