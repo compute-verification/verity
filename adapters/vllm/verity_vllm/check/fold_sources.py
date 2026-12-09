@@ -168,10 +168,13 @@ class SnapshotStore:
         return self.extract(s, s.view)
 
     def covers(self, s: Snapshot, view: ViewDesc) -> bool:
-        if view.alloc != s.view.alloc or view.numel == 0 or view.itemsize != s.view.itemsize:
+        if view.alloc != s.view.alloc or view.numel == 0:
             return False
         lo, hi = _extent(view)
         slo, shi = _extent(s.view)
+        if view.itemsize != s.view.itemsize:   # a spanned dump's bytes read at another element width
+            vi, si = view.itemsize, s.view.itemsize
+            return s.spanned and lo * vi >= min(slo, s.lo) * si and (hi + 1) * vi <= (shi + 1) * si
         if s.spanned:   # every byte of the span was dumped
             return lo >= min(slo, s.lo) and hi <= shi
         if lo < slo or hi > shi:
@@ -190,6 +193,12 @@ class SnapshotStore:
         """Words of `view` (inside `s`, same element width), in row-major order of `view`."""
         w = self._raw(s)
         el = _storage_indices(view).reshape(-1)
+        if view.itemsize != s.view.itemsize:
+            if not s.spanned:
+                raise ValueError(f"{view!r} reads {s.view!r}'s dump at another element width, which only a spanned dump allows")
+            vi = view.itemsize
+            at = (el * vi - s.lo * s.view.itemsize)[:, None] + np.arange(vi)
+            return w.view(np.uint8)[at].reshape(-1).view(_NP[view.dtype])
         if s.spanned:
             return w[el - s.lo]
         if s.contiguous():

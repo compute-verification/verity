@@ -83,7 +83,7 @@ def capture(a) -> int:
     args = [sys.executable, "-m", "verity_vllm.pipeline.cli", "m1-capture", "--workload", str(out / "workload.json"),
             "--out", str(out / "cap"), "--checkpoints", str(out / "checkpoints.json"), "--case", ROLE,
             "--snapshot-steps", ",".join(str(s) for s in range(a.decode + 1)),
-            "--snapshot-max-bytes", str(8 << 30), "--snapshot-max-bytes-op", str(8 << 30),
+            "--snapshot-max-bytes", str(8 << 30), "--snapshot-max-bytes-op", str(8 << 30), "--snapshot-roots",
             "--target", json.dumps({**ARMS[a.arm]["target"], "batch_invariant": False}),
             *(x for kv in ARMS[a.arm]["engine"] for x in ("--engine-arg", kv)),
             "--engine-arg", 'load_format="dummy"', "--engine-arg", "max_model_len=4096",

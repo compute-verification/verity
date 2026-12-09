@@ -142,6 +142,8 @@ class Options:
     snapshot_max_bytes_op: int | None = option("--snapshot-max-bytes-op", type=int, default=None,
                                                help="lower per-tensor cap at dispatcher-call events (aten / custom ops); Triton launch events keep --snapshot-max-bytes "
                                                "(a large launch output is copied once at the launch, not at every view that touches it)")
+    snapshot_roots: bool = option("--snapshot-roots", default=False, action="store_true",
+                                  help="snapshot the weight roots once, at the first snapshot step: a run with no checkpoint (load_format=dummy)")
     no_observer: bool = option("--no-observer", default=False, action="store_true",
                                help="non-interference control: same workload, no observer")
     no_reenter: bool = option("--no-reenter", default=False, action="store_true")
@@ -298,7 +300,7 @@ def main(args: Options) -> None:
         cfg = ObserverConfig(mode="record", reenter=not args.no_reenter, triton=not args.no_triton,
                              module_hooks=not args.no_module_hooks, write_log=True, snapshot_steps=snap,
                              snapshot_dir=out if snap else None, snapshot_max_bytes=args.snapshot_max_bytes,
-                             snapshot_max_bytes_op=args.snapshot_max_bytes_op)
+                             snapshot_max_bytes_op=args.snapshot_max_bytes_op, snapshot_roots=args.snapshot_roots)
         cap = Capture(eng, header=header, log_path=out / "log.jsonl.gz", config=cfg)
         cap.install()
         print(f"[m1] observer installed: {len(cap.roots)} roots, profile_id={header.profile_id}, "
