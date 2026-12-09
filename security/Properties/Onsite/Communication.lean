@@ -6,9 +6,9 @@ public import CoreOnsite
 /-!
 # Network attestation's spec is sound for network attestation's run
 
-`Communication.spec` is network attestation's run over one monitoring period by its own rounds
-(`NetworkVerifier.RunSpec.spec`), as on site's list holds it (`Core.Onsite.communication`). `Communication.RunHeld`: the
-verifier holds a message at each of its places of the order (`VerifierAt`): the attester's starts at `START_AT`, for
+`NetworkVerifier.RunSpec.spec` is network attestation's run over one monitoring period by its own rounds, as on site's
+list holds it (`Core.Onsite.communication`). `Communication.RunHeld`: the verifier holds a message at each of its
+places of the order (`VerifierAt`): the attester's starts at `START_AT`, for
 each epoch `i` below the parameters' `windows` the output record, the three certificates and the registrations at
 their places from `epochAt i`, the prover's commitment at `commitmentAt` and its evidence at `evidenceAt`; and the case
 the last round reads off those messages (`NetworkVerifier.RunSpec.case` at `heldOf`) decodes, under the attestation
@@ -29,9 +29,6 @@ open Core Core.Spec
 open Lean (Json)
 open NetworkVerifier
 open NetworkVerifier.Period (check paramsOf commitmentOf evidenceOf)
-
-/-- **Network attestation's run as a spec.** -/
-abbrev spec : Spec := RunSpec.spec
 
 /-- The verifier's places of network attestation's order at `pp`: the attester's starts; for each epoch `i` below the
 parameters' `windows`, its places from `OUT_RECORD_IN` on, the output record, the three certificates and the
@@ -66,7 +63,7 @@ def RunHeld (pp : RunSpec.Params) (run : Run) : Prop :=
 for every fuel. -/
 def Holds : Prop :=
   ∀ (pp : RunSpec.Params) (x : Json) (device : Party → Nat → Device) (fuel : Nat),
-    spec.SoundFor pp x device fuel (fun run => RunHeld pp (resultOf run.log)) 0
+    RunSpec.spec.SoundFor pp x device fuel (fun run => RunHeld pp (resultOf run.log)) 0
 
 /-- **What on site's run establishes of network attestation**: the verifier holds the statement `x` the prover said,
 read at place 0, network attestation's parameters are `pp` with what they take from `x`

@@ -127,7 +127,7 @@ theorem case_of_bytes {pp : RunSpec.Params} {h₁ h₂ : Held} (hb : Held.bytes 
 
 /-- An accepting last move of network attestation's spec, on a run's log up to its bit, gives `RunHeld` of the run. -/
 theorem runHeld_of_accepted {pp : RunSpec.Params} {x : Json} {log : Log}
-    (hA : Accepted spec pp x (resultOf log).log) : RunHeld pp (resultOf log) := by
+    (hA : Accepted RunSpec.spec pp x (resultOf log).log) : RunHeld pp (resultOf log) := by
   obtain ⟨held, d, place, τ, rfl, h⟩ := hA
   obtain ⟨h', hl⟩ := walk_lastHeld d h
   obtain ⟨hv, hn, hc⟩ := lastHeld_communication hl
@@ -154,7 +154,7 @@ theorem runHeld_of_accepted {pp : RunSpec.Params} {x : Json} {log : Log}
     exact ⟨params, commitment, evidence, rfl, p, c, ev, pub, prof, hp, hc', he, hch⟩
 
 theorem holds : Holds := fun pp x =>
-  soundOfAccepted spec pp x (RunHeld pp) fun _ => runHeld_of_accepted
+  soundOfAccepted RunSpec.spec pp x (RunHeld pp) fun _ => runHeld_of_accepted
 
 /-- **Network attestation's entry in on site's list**, its spec on the statement the list gives it. -/
 abbrev entry : Spec := Core.Onsite.communication.hosted.spec
@@ -168,6 +168,6 @@ def EntryHolds : Prop :=
 theorem entryHolds : EntryHolds := fun pp x =>
   soundOfAccepted entry pp x (RunHeld pp) fun _ hA => by
     simp only [entry, Core.Onsite.communication, Composition.Entry.ofRun] at hA
-    exact runHeld_of_accepted (Properties.Remote.Policy.entry_accepted spec _root_.id _ _ pp x _ hA)
+    exact runHeld_of_accepted (Properties.Remote.Policy.entry_accepted RunSpec.spec _root_.id _ _ pp x _ hA)
 
 end Properties.Onsite.Communication
