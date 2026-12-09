@@ -1,0 +1,23 @@
+# sm_103a, the architecture-specific target of compute capability 10.3 (Blackwell Ultra): what selects machine code for
+# the cards whose `arch` names it, and nothing of any card (calibration/hardware/README.md). Each toolkit gate is a CUDA
+# toolkit that builds for the target and the oldest driver its release notes require.
+
+name = "sm_103a"
+capability = "10.3"
+virtual = "compute_103a"
+source = "NVCC documentation (CUDA 13.5), section 5.2 'GPU Feature List': 'GPUs are named sm_xy, where x denotes the major compute capability, and y the minor compute capability', sm_103a among 'Blackwell support'; section 4.2.7.1 --gpu-architecture: an architecture-specific real target compiles under its own virtual one (the '-arch=sm_90a' example: '--gpu-architecture=compute_90a'); PTX ISA 9.5, Table 74 'Arch-specific/ Family-specific PTX Features Release History': tcgen05.mma 'Kind .kind::i8' lists sm_100a and sm_110a and not sm_103a, and 'K shape value 96' lists sm_103a"
+
+[[toolkit]]
+version = "12.9"
+driver_min = "575.51.03"
+source = "PTX ISA 9.5, Table 73 'PTX Release History': PTX ISA 8.8, 'CUDA 12.9, driver r575', the first row whose targets list sm_103a; CUDA Toolkit 13.5 Release Notes, Table 4 'Corresponding Driver Versions (CUDA 12.9 and earlier)': 'CUDA 12.9 GA', Linux x86_64 '>=575.51.03'; nvcc 12.9.86 builds -arch=sm_103a cubins and runs them on a B300 under driver 595.91.07 (art:b20c0beb7b82: out/toolkit.txt, out/assemble.json, out/census.json)"
+
+[[toolkit]]
+version = "13.0"
+driver_min = "580.65.06"
+source = "PTX ISA 9.5, Table 73 'PTX Release History': PTX ISA 9.0, 'CUDA 13.0, driver r580', its targets listing sm_103a; CUDA Toolkit 13.3 Release Notes, Table 3 'CUDA Toolkit and Corresponding Driver Versions': 'CUDA 13.0 GA', Linux x86_64 '>=580.65.06' (13.5's Release Notes give a 13.x toolkit only its branch, Table 2: 'CUDA 13.0 R580')"
+
+[[toolkit]]
+version = "13.3"
+driver_min = "610.43.02"
+source = "PTX ISA 9.5, Table 73 'PTX Release History': PTX ISA 9.3, 'CUDA 13.3, driver r610', its targets listing sm_103a; CUDA Toolkit 13.3 Release Notes, Table 3 'CUDA Toolkit and Corresponding Driver Versions': 'CUDA 13.3 GA', Linux x86_64 '>=610.43.02' (13.5's Release Notes give a 13.x toolkit only its branch, Table 2: 'CUDA 13.3 R610')"

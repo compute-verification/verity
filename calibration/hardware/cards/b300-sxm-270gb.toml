@@ -1,0 +1,93 @@
+# The NVIDIA B300 SXM 270 GB (HGX B300, 1100 W): the one source of its numbers (calibration/hardware/README.md).
+# Each number is { value, unit, mark, source }. mark: "ceiling" (no program on this SKU exceeds it, whatever firmware it
+# runs: what the model's premises need), "measurement" (a measured value, so only a lower bound on the ceiling) or
+# "placeholder" (neither, open). Per-SM rates are a SM-clock's. The host the card sits in is its own card.
+
+kind = "gpu"
+sku = "b300-sxm-270gb"
+short = "b300"
+name = "NVIDIA B300 SXM 270 GB (HGX B300, 1100 W)"
+die = "Blackwell Ultra x 2"
+arch = "sm_103a"
+driver = [
+  { value = "NVIDIA B300 SXM6 AC", source = "art:b20c0beb7b82 (out/nvsmi-name.csv: nvidia-smi --query-gpu=name,driver_version,compute_cap,memory.total; out/nvsmi-q.txt, nvidia-smi -q: Product Name)" },
+]
+board = "692-2G540-0216-001"
+vbios = "97.10.7E.00.03"
+nodes = "a B300 node: eight cards, one leased a job (art:b20c0beb7b82: nvidia-smi -L and -q, the SM census, the clock trials and the s8 loop)"
+
+# count: the SMs. warps: the most warps resident on an SM at once.
+[sm]
+count = { value = 148, unit = "SM", mark = "measurement", source = "the SMs the firmware enables, as the device runs them: 9472 blocks ran on 148 distinct SMs (%smid) and cudaDeviceProp.multiProcessorCount is 148 (art:b20c0beb7b82: out/census.json, out/cuda-deviceprop.json, out/torch-props.json); NVIDIA's 'Inside NVIDIA Blackwell Ultra' says 'Blackwell Ultra GPUs contain up to 160 SMs' and 'Available SM count and HBM capacity varies by SKU', and no document read gives the B300 SXM's" }
+warps = { value = 64, unit = "warp/SM", mark = "ceiling", source = "CUDA C++ Programming Guide (CUDA 13.5) section 5.1.3 Table 33, CC 10.3: 'Maximum number of resident warps per SM' 64 (and 2048 resident threads, 32 a warp); store.reg_extra counts its uniform registers and predicates at this many" }
+
+# The clocks, in MHz. default names the reading of the tensor's clock (verity.device.READINGS: sm or tensor) that
+# every figure of the card is stated at unless it names the other: the higher tensor ceiling, where readings(card) is
+# largest.
+[clock]
+default = "sm"
+sm = { value = 2032, unit = "MHz", mark = "placeholder", source = "art:b20c0beb7b82 (out/nvsmi-q.txt and out/nvsmi-supported-clocks.txt: max, max customer boost and supported graphics clocks top at 2032 MHz, application clocks deprecated; out/census.json: clock64 over %globaltimer a median 2031.8 MHz on 148 SMs through a 17 ms FMA loop); no lock, application clock or offset was tried, the node granting no root, and no NVIDIA document states a B300 clock" }
+tensor = { value = 2032, unit = "MHz", mark = "placeholder", source = "clock.sm: the tensor cores run on the SM clock, which bounds them; no lower tensor clock is measured on this card" }
+memory = { value = 3996, unit = "MHz", mark = "placeholder", source = "art:b20c0beb7b82 (out/nvsmi-q.txt and out/nvsmi-supported-clocks.txt: max and current memory clock 3996 MHz, the one supported memory clock); no memory clock lock or offset was tried" }
+
+# The stores. Registers in 32-bit words an SM; the rest in bytes. smem is the pool of L1 and shared memory, and
+# smem_carveout the most of that pool a kernel can make shared memory: a part of smem, not a store of its own. dram is
+# the device memory a program gets and dram_installed the memory on the board, a second reading of the same store.
+[store]
+reg = { value = 65536, unit = "word/SM", mark = "ceiling", source = "CUDA C++ Programming Guide (CUDA 13.5) section 5.1.3 Table 34, CC 10.3: 'Number of 32-bit registers per SM' 64 K" }
+reg_extra = { value = 70030, unit = "word/SM", mark = "placeholder", source = "the uniform registers (63 a warp at 64 warps, 4032 words), the predicates (7 bits a thread at 2048 threads, 448 words) and the uniform predicates (7 bits a warp, 14 words), as the H200's and the B200's at Table 33's 64 warps an SM; and the tensor memory, 256 KiB an SM (65536 words: 'Inside NVIDIA Blackwell Ultra', '256 KB of Tensor Memory (TMEM)' an SM; PTX ISA 9.5 'Tensor Memory', 128 lanes of 512 32-bit columns); no run has swept this card's uniform registers, and a run on the RTX PRO 6000 found 80 a warp hold values (that card's store.reg_extra)" }
+smem = { value = 262144, unit = "B/SM", mark = "placeholder", source = "256 KiB, the B200's pool: CUDA C++ Programming Guide (CUDA 13.5) section 5.1.3 Table 34, CC 10.3, gives the texture working set of the unified data cache as '28 KB ~ 256 KB' and shared memory up to 228 KB, as for CC 10.0; no document read states the B300's pool" }
+smem_carveout = { value = 233472, unit = "B/SM", mark = "ceiling", source = "shared memory alone, the most of store.smem's pool a kernel can configure as shared memory, inside the pool and not added to it: CUDA C++ Programming Guide (CUDA 13.5) section 5.1.3 Table 34, CC 10.3, 'Maximum amount of shared memory per SM' 228 KB (the table's KB is 1024 bytes)" }
+l2 = { value = 132644864, unit = "B", mark = "placeholder", source = "the size the device reports, cudaDevAttrL2CacheSize 132644864, 126.5 MiB (art:b20c0beb7b82: out/cuda-deviceprop.json, out/torch-props.json); no document read gives the B300's L2, and no run has swept it" }
+dram = { value = 289910292480, unit = "B", mark = "ceiling", source = "NVIDIA Blackwell Ultra Datasheet, Technical Specifications, HGX B300, Individual Blackwell Ultra GPU: 'GPU Memory | Bandwidth 270 GB HBM3E | 7.7 TB/s', taken as 270 GiB, above the 275,040 MiB the driver reports (art:b20c0beb7b82: out/nvsmi-name.csv)" }
+dram_installed = { value = 309237645312, unit = "B", mark = "ceiling", source = "288 GiB, the memory on the board, eight HBM3E stacks (memory.bus) of 36 GB, of which store.dram is what a program gets: 'Inside NVIDIA Blackwell Ultra', 'HBM configuration: Eight 12-Hi stacks' and 'Max capacity: 288 GB'; NVIDIA HGX AI Factory reference architecture, Table 1, B300 SXM: '288GB HBM3e', taken as 288 GiB; no document read says what the 270 GB board holds back" }
+
+# The resources' rates, each a SM-clock (the Lean's rho is SMs x this x clock.sm, the tensor's x clock.tensor).
+[rate]
+tensor = { value = 256, unit = "s8 MAC/SM-clock", mark = "placeholder", source = "the datasheet's INT8 Tensor Core 307 TOPS (HGX B300, 'Specification in sparse. Dense is ½ sparse spec shown': 153.5 dense) over 148 SMs is 256 s8 MACs a SM-clock at 2026 MHz; no document states the clock it is quoted at; sm_103a has no tcgen05.mma kind::i8 (PTX ISA 9.5 Table 74, 'Kind .kind::i8': sm_100a and sm_110a; art:b20c0beb7b82: out/assemble.json, nvcc 12.9 assembles kind::i8 for sm_100a and refuses it for sm_103a), so an s8 MAC is an mma.sync's: mma.sync m16n8k32 .s8 measured at 252.05 s8 MACs a SM-clock with 8 and with 16 warps an SM (art:b20c0beb7b82: out/mma-s8.json), below 256, which is one 4096-MAC mma.sync every 64 cycles on each of rate.issue's 4 schedulers" }
+issue = { value = 4, unit = "warp instruction/SM-clock", mark = "ceiling", source = "CUDA C++ Programming Guide 12.9.1, 'Compute Capability 10.x' (CC 10.0 and 10.3), Architecture: '4 warp schedulers ... each scheduler issues one instruction for one of its assigned warps'; a uniform instruction takes the slot too" }
+alu = { value = 128, unit = "lane/SM-clock", mark = "ceiling", source = "CUDA C++ Best Practices Guide (CUDA 13.5) section 12.1.1 Table 5, CC 10.3: add.s32 and min.s32 128 lanes a SM-clock, xor.b32 and shl.b32 64; the class's ceiling is its fastest" }
+imad = { value = 64, unit = "lane/SM-clock", mark = "ceiling", source = "CUDA C++ Best Practices Guide (CUDA 13.5) section 12.1.1 Table 5, CC 10.3: mad.lo.s32 64 (32 for the extended-precision form)" }
+shfl = { value = 32, unit = "lane/SM-clock", mark = "ceiling", source = "CUDA C++ Best Practices Guide (CUDA 13.5) section 12.1.1 Table 5, CC 10.3: shfl.sync 32" }
+f64 = { value = 2, unit = "lane/SM-clock", mark = "ceiling", source = "CUDA C++ Best Practices Guide (CUDA 13.5) section 12.1.1 Table 5, CC 10.3: add.f64 2; CUDA C++ Programming Guide (CUDA 13.5) section 5.1.3 Table 33, CC 10.3: FP32 to FP64 throughput 64:1 (CC 10.0's 2:1)" }
+sfu = { value = 32, unit = "lane/SM-clock", mark = "ceiling", source = "'Inside NVIDIA Blackwell Ultra': 'SFU throughput has been doubled for key instructions used in attention', and Table 2, its chip comparison, gives 'Attention acceleration (SFU EX2)' 10.7 TeraExponentials/s against Blackwell's 5, which is 32 a SM-clock over the full chip's 160 SMs at 2090 MHz; CUDA C++ Best Practices Guide (CUDA 13.5) section 12.1.1 Table 5, CC 10.3, still gives the reciprocal, square root, logarithm, exponential, sine and cosine 16, so the ceiling is the larger" }
+smem = { value = 32, unit = "bank word/SM-clock", mark = "ceiling", source = "CUDA C++ Programming Guide (CUDA 13.5) section 5.1.3 Table 34, CC 10.3: 'Shared memory banks' 32, one 32-bit word a clock each" }
+l2 = { value = 512, unit = "word/SM-clock", mark = "placeholder", source = "the lane loads' issue bound, rate.issue x 32 lanes x 4 words a lane, neither measured nor a ceiling; the B300's L2 bandwidth isn't measured" }
+
+[memory]
+bus = { value = 8192, unit = "bit", mark = "ceiling", source = "'Inside NVIDIA Blackwell Ultra': 'HBM configuration: Eight 12-Hi stacks, 16 × 512-bit controllers (8,192-bit total width)'; the device reports a 7680-bit bus, 15 of the 16 controllers, as store.dram's 270 GB is 15/16 of 288 (cudaDevAttrGlobalMemoryBusWidth 7680, art:b20c0beb7b82: out/cuda-deviceprop.json; memory.read)" }
+transfers = { value = 2, unit = "transfer/clock", mark = "ceiling", source = "HBM3E is double data rate: two transfers a clock of the memory clock nvidia-smi reports" }
+bandwidth = { value = 8.183808e12, unit = "B/s", mark = "placeholder", source = "clock.memory x memory.transfers x memory.bus / 8, above the datasheet's '7.7 TB/s' (HGX B300, Individual Blackwell Ultra GPU) and 'Inside NVIDIA Blackwell Ultra''s 'Max HBM bandwidth 8 TB/s'; a placeholder while clock.memory is the device's report; not measured on the B300" }
+read = { value = 7.67232e12, unit = "B/s", mark = "placeholder", source = "no read measured on the B300: the 7680-bit bus the device reports (art:b20c0beb7b82: out/cuda-deviceprop.json) at clock.memory x memory.transfers, the datasheet's '7.7 TB/s', until a measured read replaces it" }
+datasheet_bandwidth = { value = 7700000000000, unit = "B/s", mark = "placeholder", source = "the datasheet's stated memory bandwidth, '7.7 TB/s' (NVIDIA Blackwell Ultra Datasheet, HGX B300, Individual Blackwell Ultra GPU): what a γ against the card's stated rate reads, neither a ceiling (memory.bandwidth is above it) nor a measurement (memory.read)" }
+
+# The tensor units a MAC of each operand format uses (rate.tensor counts s8 MACs). The datasheet states each format's
+# peak and no clock, so a weight below holds rate.tensor's 2026 MHz against the 1854 MHz the B200's FP8 figure implies.
+[weight]
+s8 = { value = 1, unit = "tensor unit/MAC", mark = "ceiling", source = "rate.tensor's unit (mma.sync .s8)" }
+u8 = { value = 1, unit = "tensor unit/MAC", mark = "ceiling", source = "mma.sync takes .u8 as it takes .s8 (PTX ISA 9.5 'mma'), at the datasheet's one INT8 rate" }
+b1 = { value = 0.125, unit = "tensor unit/MAC", mark = "placeholder", source = "no b1 MMA rate is documented or measured on the B300 (tcgen05.mma has no b1 kind): the H200's measured ratio, 8 b1 MACs in a s8 MAC's time, as the B200's card, until one is" }
+e4m3 = { value = 0.03125, unit = "tensor unit/MAC", mark = "placeholder", source = "the datasheet's FP8/FP6 Tensor Core 9 PFLOPS (sparse; 4.5 dense), the B200's figure on the same 148 SMs, is 8192 MACs a SM-clock at 1854 MHz, the rate the B200's kind::f8f6f4 runs at; 256 / 8192; no FP8 rate measured on the B300" }
+e5m2 = { value = 0.03125, unit = "tensor unit/MAC", mark = "placeholder", source = "as e4m3 (tcgen05.mma kind::f8f6f4)" }
+e2m1 = { value = 0.03125, unit = "tensor unit/MAC", mark = "placeholder", source = "kind::f8f6f4 runs e2m1, FP6 and FP8 at one rate on the B200 (its card's e2m1); as e4m3 until a run on the B300 measures it" }
+f16 = { value = 0.0625, unit = "tensor unit/MAC", mark = "placeholder", source = "the datasheet's FP16/BF16 Tensor Core 4.5 PFLOPS (sparse; 2.25 dense), half the FP8 rate: twice e4m3's weight" }
+bf16 = { value = 0.0625, unit = "tensor unit/MAC", mark = "placeholder", source = "as f16 (the datasheet's one FP16/BF16 figure)" }
+tf32 = { value = 0.125, unit = "tensor unit/MAC", mark = "placeholder", source = "the datasheet's TF32 Tensor Core 2.2 PFLOPS (sparse; 1.1 dense), a quarter of the FP8 rate: four times e4m3's weight" }
+nvf4 = { value = 0.01, unit = "tensor unit/MAC", mark = "placeholder", source = "the datasheet's FP4 Tensor Core '18 PFLOPS | 14 PFLOPS' (sparse | dense) over 148 SMs is 25510 MACs a SM-clock at e4m3's 1854 MHz, and kind::mxf4nvf4's K = 96 on sm_103a (PTX ISA 9.5 Table 74, 'K shape value 96') is three kind::f8f6f4 MACs' K = 32, 24576; 256 / 25600, above both; not measured" }
+mxf4 = { value = 0.01, unit = "tensor unit/MAC", mark = "placeholder", source = "as nvf4 (kind::mxf4, the same K = 96 on sm_103a)" }
+f64 = { value = 128, unit = "tensor unit/MAC", mark = "placeholder", source = "the datasheet's 'FP64/FP64 Tensor Core 1.2 TFLOPS' over 148 SMs is 2.0 DMMA MACs a SM-clock at rate.tensor's 2026 MHz, the FP64 pipe's add.f64 2 (rate.f64); 256 / 2" }
+
+# What an operation costs in tensor units (rate.tensor's unit): each operation is charged in seconds at its own pipe's
+# data-sheet ceiling, so a program's time is at least the sum of its operations over their pipes' ceilings. An FP32
+# add's price is keyed by its clock reading's name: fp32.sm, both pipes on the one SM clock, the default
+# (clock.default); fp32.tensor is fp32.sm, since the tensor cores run on the SM clock. fp32_loop is a timed loop's
+# price, at or above fp32.sm.
+[price]
+fp32.sm = { value = 2, unit = "tensor unit/add", mark = "placeholder", source = "the default reading (clock.default): the tensor and the FP32 pipe both on clock.sm (clock.tensor is clock.sm), so an add is rate.tensor / (32 x rate.issue) = 256 / 128 = 2 tensor units, a SM-clock each; rate.tensor is a placeholder, so this is too" }
+fp32.tensor = { value = 2, unit = "tensor unit/add", mark = "placeholder", source = "fp32.sm: the tensor cores run on the SM clock (clock.tensor), so the card has no second clock reading" }
+fp32_loop = { value = 2.09375, unit = "tensor unit/add", mark = "placeholder", source = "no run times an FP32 add in a loop on this card: this is the loop of 64 adds and 3 loop instructions at the card's rates, rate.tensor / (32 x rate.issue) x 67 / 64, a SM-clock each, and the add alone is 2" }
+
+# The model's own ranges (Accel.Card's exact and text).
+[model]
+exact = { value = 31, unit = "bit", mark = "ceiling", source = "PTX ISA 9.5 'mma': integer MMAs accumulate in .s32, so a dot is exact at most while |C| + sum |a*b| < 2^31 (P1, Card.Exact); not captured on this card" }
+instruction_bytes = { value = 16, unit = "B/instruction", mark = "ceiling", source = "an instruction is 128 bits from Volta on (CUDA Binary Utilities), so code fits in store.dram_installed / 16 instructions" }
