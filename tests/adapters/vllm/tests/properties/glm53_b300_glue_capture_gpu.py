@@ -8,11 +8,12 @@ One GPU process writes `<out>/glm53_b300_glue_capture.json`, the property record
   residual  the shared and routed experts' sum (`DefaultMoERunner.forward`, fused_moe/runner/moe_runner.py:780), which Inductor
             compiles into the layer's graph: ``a + b`` compiled as the served graph compiles it, and eager, over every bf16 word a
             against RESIDUAL_B, each against `Bf16AddRow_v1` (F2FP's NaN 0x7FFF) and the H200's `ResidualAdd_v1` (aten's 0x7FC0);
-            the compiled kernel's SASS from Triton's cache.
-  q_quant   `_DecodeConcatQuantFP8` (mla_attention.py:682, called at :1013) built under the custom ops the FP8 checkpoint gets
-            (``none`` and ``+quant_fp8``, config/vllm.py:1435-1462): the forward `CustomOp` dispatches, and its words on
-            Q_TOKENS tokens of 8 heads x (512 + 64) holding every bf16 word, at each of SCALES, against `Fp8StaticQuantRow_v1`;
-            the static `scaled_fp8_quant` kernel's SASS in ``_C_stable_libtorch.abi3.so``.
+            the compiled kernel's PTX and SASS from Triton's cache.
+  q_quant   `_DecodeConcatQuantFP8` (mla_attention.py:1464-1494, built at :682, called at :1013) under the custom ops the FP8
+            checkpoint gets (``none`` and ``+quant_fp8``, config/vllm.py:1435-1462): the forward `CustomOp` dispatches (it is
+            registered as ``mla_decode_concat_quant_fp8``, so ``none`` disables it and its `forward_native` is compiled), and its
+            words on Q_TOKENS tokens of 8 heads x (512 + 64) holding every bf16 word, at each of SCALES, against
+            `Fp8StaticQuantRow_v1`; the compiled kernel's PTX and SASS.
   dequant   `gather_and_maybe_dequant_cache` under ``fp8`` (sparse_mla_attention.py:750) over a cache of every byte, three
             requests with chunk starts inside a block and across blocks, at each of SCALES: each request's context rows against
             `Fp8KvDequantRow_v1` of cache row ``block_table[req, p // 64]`` at position p, and the workspace rows past them
@@ -26,10 +27,10 @@ One GPU process writes `<out>/glm53_b300_glue_capture.json`, the property record
             (`LogitsProcessor._gather_logits`, `tensor_model_parallel_all_gather` on the last dimension) is a copy in rank
             order, read from source, not launched.
 
-GO = the gate, every residual word of the compiled add equal to `Bf16AddRow_v1` with its kernel's add unfused (FADD, no FFMA)
-and no FTZ form, ``forward_cuda`` dispatched with every q_quant byte exact, every dequant word exact with the rest of the
-workspace untouched and its SASS's product unfused, every index row and count exact, and every lm_head M probed to one route
-with its compared words exact.
+GO = the gate, every residual word of the compiled add equal to `Bf16AddRow_v1` with its kernel's add unfused (FADD or
+HADD2, no FFMA) and no FTZ form, the compiled ``forward_native`` dispatched with every q_quant byte exact and no FFMA or FTZ
+form in its kernel, every dequant word exact with the rest of the workspace untouched and its SASS's product unfused, every
+index row and count exact, and every lm_head M probed to one route with its compared words exact.
 
     cd tests/adapters/vllm; PYTHONPATH=$PWD:$TREE/adapters/vllm:$TREE
     $PY tests/properties/glm53_b300_glue_capture_gpu.py --out DIR --scratch /tmp
@@ -72,8 +73,7 @@ LM_K, LM_N = 6144, 154880 // 8
 LM_M = (*range(1, 65), 96, 128, 192, 256, 384, 512, 768, 1024)
 LM_WORDS = (1, 6, 12, 48, 256)
 LM_COLS = np.r_[0:1024, LM_N - 1024:LM_N]
-#: the mangled names of the bf16 static FP8 quant kernel and of the 576-entry fp8 (kFp8E4M3 = 1) bf16 gather
-Q_QUANT_KERNEL = r"(?i)scaled_fp8_quant_kernel_strided_group_shape.*bfloat16.*float8_e4m3fn"
+#: the mangled name of the 576-entry fp8 (kFp8E4M3 = 1) bf16 gather
 DEQUANT_KERNEL = r"(?i)gather_and_maybe_dequant_cache_page.*bfloat16.*Fp8KVCacheDataTypeE1ELi576E"
 
 
@@ -118,25 +118,53 @@ def residual_models(a: np.ndarray, b: np.ndarray) -> dict[str, np.ndarray]:
     return {"Bf16AddRow_v1": K.f2fp_bf16_batch(u)[0], "ResidualAdd_v1": K.f32_to_bf16_rn_batch(u)[0]}
 
 
-def triton_sass(cache: Path, keep: str) -> dict[str, Any]:
-    """The SASS of every cubin under Triton's cache whose kernel name matches `keep`: each one's op counts."""
+PTX_OPS = ("add.f32", "add.rn.f32", "mul.f32", "mul.rn.f32", "fma.rn.f32", "div.full.f32", "div.rn.f32", "div.approx.f32",
+           "rcp.rn.f32", "rcp.approx.ftz.f32", "min.f32", "max.f32", "min.NaN.f32", "max.NaN.f32", "cvt.rn.bf16.f32",
+           "cvt.rn.bf16x2.f32", "cvt.rn.satfinite.e4m3x2.f32", "add.rn.bf16", "add.rn.bf16x2", "ftz")
+
+
+def sass_ops(text: str) -> dict[str, int]:
+    """Every opcode with its modifiers in a SASS listing, counted."""
+    import collections
+    import re
+
+    return dict(sorted(collections.Counter(m.group(1) for m in re.finditer(
+        r"^\s+/\*[0-9a-f]{4,}\*/\s+(?:@!?U?P\w+\s+)?([A-Z][A-Z0-9_.]*)", text, re.M)).items()))
+
+
+def triton_kernels(cache: Path, before: set[Path], keep: str, out: Path) -> dict[str, Any]:
+    """Each kernel Triton compiled into `cache` since `before` whose name holds `keep`: its PTX's counts of PTX_OPS and its
+    SASS's opcodes, both listings written under `out`."""
     import shutil
     import subprocess
 
     cuobjdump = shutil.which("cuobjdump") or os.path.join(os.environ.get("CUDA_HOME", "/usr/local/cuda"), "bin", "cuobjdump")
-    out: dict[str, Any] = {}
-    for cubin in sorted(cache.rglob("*.cubin")):
+    out.mkdir(parents=True, exist_ok=True)
+    found: dict[str, Any] = {}
+    for cubin in sorted(set(cache.rglob("*.cubin")) - before):
         if keep not in cubin.name:
             continue
         text = subprocess.run([cuobjdump, "-sass", str(cubin)], capture_output=True, text=True).stdout
-        out[cubin.name] = R.op_counts(text, ("FADD", "FFMA", "FMUL", "F2FP", "HADD2", "PRMT"))
-    return out
+        (out / f"{cubin.stem}.sass").write_text(text)
+        rec: dict[str, Any] = {"sass": sass_ops(text)}
+        ptx = cubin.with_suffix(".ptx")
+        if ptx.exists():
+            (out / ptx.name).write_text(ptx.read_text())
+            body = ptx.read_text()
+            rec["ptx"] = {op: body.count(op) for op in PTX_OPS}
+        found[cubin.stem] = rec
+    return found
+
+
+def _count(ops: dict[str, int], head: str) -> int:
+    return sum(v for k, v in ops.items() if k.split(".")[0] == head)
 
 
 def residual_phase(torch: Any, sass_dir: Path, triton_cache: Path) -> dict[str, Any]:
     a, b = residual_operands()
     models = residual_models(a, b)
     ta, tb = _bf16_tensor(a), _bf16_tensor(b)
+    before = set(triton_cache.rglob("*.cubin"))
     compiled = torch.compile(lambda x, y: x + y, dynamic=False, fullgraph=True)
     got = {"compiled": _u16(compiled(ta, tb)), "eager": _u16(ta + tb)}
     again = _u16(compiled(ta, tb))
@@ -149,10 +177,11 @@ def residual_phase(torch: Any, sass_dir: Path, triton_cache: Path) -> dict[str, 
 
     rec["reference_sample_agrees"] = add_row(a.ravel()[sample].tolist(), b.ravel()[sample].tolist()) == \
         models["Bf16AddRow_v1"].ravel()[sample].tolist()
-    rec["sass"] = triton_sass(triton_cache, "add")
-    (sass_dir / "residual.json").write_text(json.dumps(rec["sass"], indent=1) + "\n")
-    s = list(rec["sass"].values())
-    rec["sass_ok"] = bool(s) and all(v["FADD"] > 0 and v["FFMA"] == 0 and v["ftz"] == 0 for v in s)
+    rec["kernels"] = triton_kernels(triton_cache, before, "add", sass_dir / "residual")
+    s = [k["sass"] for k in rec["kernels"].values()]
+    # an f32 add then RN to bf16 is the correctly rounded bf16 add (24 >= 2 * 8 + 2 bits), so ptxas may emit either form
+    rec["sass_ok"] = bool(s) and all(_count(v, "FFMA") == 0 and not any("FTZ" in k for k in v)
+                                     and (_count(v, "FADD") > 0 or _count(v, "HADD2") > 0) for v in s)
     rec["ok"] = (rec["deterministic"] and rec["reference_sample_agrees"] and rec["sass_ok"]
                  and rec["words"]["compiled"]["Bf16AddRow_v1"]["mismatch"] == 0)
     return rec
@@ -168,7 +197,8 @@ def q_operands(seed: int = SEED) -> np.ndarray:
 
 
 def q_quant_op(torch: Any) -> tuple[Any, dict[str, Any]]:
-    """`_DecodeConcatQuantFP8` as the attention layer builds it, under the custom ops VllmConfig gives the FP8 checkpoint."""
+    """`_DecodeConcatQuantFP8` as the attention layer builds it, under the custom ops VllmConfig gives the FP8 checkpoint: the
+    forward `CustomOp` dispatched (`forward_cuda` or `forward_native`) and whether it is compiled."""
     from vllm.config import CompilationConfig, VllmConfig, set_current_vllm_config
     from vllm.config.compilation import CompilationMode
     from vllm.model_executor.layers.attention.mla_attention import _DecodeConcatQuantFP8
@@ -178,13 +208,18 @@ def q_quant_op(torch: Any) -> tuple[Any, dict[str, Any]]:
     with set_current_vllm_config(cfg):
         op = _DecodeConcatQuantFP8(static=True, group_shape=GroupShape.PER_TENSOR, compile_native=True)
         enabled = bool(op.enabled())
-    method = getattr(op._forward_method, "__name__", type(op._forward_method).__name__)
-    return op, {"custom_ops": list(cfg.compilation_config.custom_ops), "enabled": enabled, "forward": method}
+    fm = op._forward_method
+    orig = getattr(fm, "_torchdynamo_orig_callable", fm)
+    func = getattr(orig, "__func__", orig)
+    which = next((n for n in ("forward_cuda", "forward_native") if func is getattr(type(op), n)), repr(orig)[:200])
+    return op, {"name": type(op).name, "custom_ops": list(cfg.compilation_config.custom_ops), "enabled": enabled,
+                "forward": which, "compiled": orig is not fm}
 
 
-def q_quant_phase(torch: Any, sass_dir: Path) -> dict[str, Any]:
+def q_quant_phase(torch: Any, sass_dir: Path, triton_cache: Path) -> dict[str, Any]:
     from verity_vllm.definitions.registry import fp8_static as F
 
+    before = set(triton_cache.rglob("*.cubin"))
     op, dispatch = q_quant_op(torch)
     x = q_operands()
     # the layer's operands: ql_nope a transposed (heads-major) view, as `forward_mqa` hands it over
@@ -196,14 +231,10 @@ def q_quant_phase(torch: Any, sass_dir: Path) -> dict[str, Any]:
         want = F.quant_rows(x.reshape(Q_TOKENS, -1), s)[0].reshape(x.shape)
         again = op(nope, pe, _f32_scalar(s)).contiguous().view(torch.uint8).cpu().numpy()
         rec["scales"][hex(s)] = {**_mismatch(got, want), "deterministic": bool(np.array_equal(got, again))}
-    lib, found = R.library_sass("_C_stable_libtorch.abi3.so", "10.3",
-                                Q_QUANT_KERNEL, sass_dir / "q_quant")
-    (sass_dir / "q_quant.sass").write_text("".join(found.values()))
-    lib["functions"] = {k: R.op_counts(v, ("FMUL", "FFMA", "FMNMX", "F2FP", "MUFU.RCP")) for k, v in found.items()}
-    rec["sass"] = lib
-    rec["sass_ok"] = bool(lib["functions"]) and all(v["FMUL"] > 0 and v["FMNMX"] > 0 and v["ftz"] == 0
-                                                     for v in lib["functions"].values())
-    rec["ok"] = (dispatch["forward"] == "forward_cuda" and rec["sass_ok"]
+    rec["kernels"] = triton_kernels(triton_cache, before, "", sass_dir / "q_quant")
+    s = [k["sass"] for k in rec["kernels"].values()]
+    rec["sass_ok"] = bool(s) and all(_count(v, "FFMA") == 0 and not any("FTZ" in k for k in v) for v in s)
+    rec["ok"] = (dispatch["forward"] == "forward_native" and dispatch["compiled"] and rec["sass_ok"]
                  and all(v["mismatch"] == 0 and v["deterministic"] for v in rec["scales"].values()))
     return rec
 
@@ -396,7 +427,7 @@ def main(argv: list[str] | None = None) -> int:
 
     doc: dict[str, Any] = {"schema": SCHEMA, "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "argv": sys.argv,
                            "gate": gate, "env_cleared": cleared, "versions": {"torch": torch.__version__}, "errors": {}}
-    runs = {"residual": lambda: residual_phase(torch, sass_dir, triton_cache), "q_quant": lambda: q_quant_phase(torch, sass_dir),
+    runs = {"residual": lambda: residual_phase(torch, sass_dir, triton_cache), "q_quant": lambda: q_quant_phase(torch, sass_dir, triton_cache),
             "dequant": lambda: dequant_phase(torch, sass_dir), "index": lambda: index_phase(torch),
             "lm_head": lambda: lm_head_phase(torch)}
     for phase in a.phases.split(","):

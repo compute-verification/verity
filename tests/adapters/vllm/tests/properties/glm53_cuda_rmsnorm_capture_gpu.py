@@ -9,7 +9,7 @@ block and the words decide it, the registered block's model exact on every row a
 some (`dispatch`).  vLLM runs at its defaults, as it serves:
 `engine.env.served_defaults` clears every switch the process inherited, and `served` reads back the two vLLM's RMSNorm reads,
 both of which the verdict needs off.  The SASS comes from `--sass`: `build`, the reproduction (`cuda_rmsnorm_sass.cu`, `sass`)
-compiled for sm_90 with a served engine's toolchain (`toolchain`); or `served`, the cubin of the installed `vllm/_C.abi3.so` the
+compiled for sm_90 with a served engine's toolchain (`toolchain`); or `served`, the cubin of the installed vLLM library the
 driver loads on this device (`served_sass`).
 
 Exit 0 is GO, 1 is NO-GO, and 3 is a device-gate failure.
@@ -251,9 +251,14 @@ def library_sass(library: str, cc: str, keep: str, work: Path) -> tuple[dict[str
 
 
 def served_sass(out: Path, cc: str) -> dict[str, Any]:
-    """The installed `vllm/_C.abi3.so`'s bf16 RMSNorm kernels as this cc runs them (`library_sass`): GO needs both kernels, each
+    """The installed vLLM's bf16 RMSNorm kernels as this cc runs them (`library_sass` of ``_C.abi3.so``, else of
+    ``_C_stable_libtorch.abi3.so``, where a stable-ABI build puts them): GO needs both kernels, each
     with its square chain fused (FFMA), MUFU.RSQ and F2FP, and no FTZ form."""
-    rec, found = library_sass("_C.abi3.so", cc, RMSNORM_KERNELS, out / "served_sass")
+    for library in ("_C.abi3.so", "_C_stable_libtorch.abi3.so"):
+        rec, found = library_sass(library, cc, RMSNORM_KERNELS, out / "served_sass")
+        if found:
+            break
+    (out / "served_sass").mkdir(parents=True, exist_ok=True)
     (out / "served_sass" / "rmsnorm.sass").write_text("".join(found.values()))
     functions = {name: op_counts(body) for name, body in found.items()}
     pure = {k: v for k, v in functions.items() if "25fused_add" not in k}

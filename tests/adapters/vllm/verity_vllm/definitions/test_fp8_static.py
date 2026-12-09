@@ -17,8 +17,8 @@ SCALES = (bits_of(1.0), bits_of(0.8125), bits_of(3.0), bits_of(2.0 ** 7), bits_o
 
 
 def test_quant_on_every_bf16_word() -> None:
-    """Every bf16 word at each scale, through the numpy kernel, against `F32ToE4m3Sat` of the clamped f32 product with the
-    reciprocal; NaN words 448 (fminf drops them), infinities ±448."""
+    """Every bf16 word at each scale, through the numpy kernel, against `F32ToE4m3Sat` of the f32 product with the reciprocal;
+    NaN words 0x7F, infinities ±448."""
     x: np.ndarray = np.arange(1 << 16, dtype=np.uint16)
     xf = (x.astype(np.uint32) << 16).view(np.float32)
     for s in SCALES:
@@ -27,10 +27,8 @@ def test_quant_on_every_bf16_word() -> None:
             r = np.float32(1.0) / np.array([s], np.uint32).view(np.float32)
             y = (xf * r).astype(np.float32)
         sample = np.random.default_rng(s).choice(len(x), 4096, replace=False)
-        for i in sample:
-            v = 448.0 if np.isnan(y[i]) else min(max(float(y[i]), -448.0), 448.0)
-            assert int(got[i]) == f32_to_e4m3_sat_word(bits_of(v)), (hex(s), hex(i))
-        assert set(got[(x & 0x7FFF) > 0x7F80].tolist()) == {0x7E}
+        assert all(int(got[i]) == f32_to_e4m3_sat_word(int(y.view(np.uint32)[i])) for i in sample), hex(s)
+        assert set(got[(x & 0x7FFF) > 0x7F80].tolist()) == {0x7F}
         assert got[0x7F80] == 0x7E and got[0xFF80] == 0xFE
 
 
