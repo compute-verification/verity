@@ -154,9 +154,9 @@ one for the period. The period's error, of a flow and of a moment alike, is its 
 answer's where the amount's error is stated once for the period, which two answers cannot both do. An error of 1 or more
 prints "no bound at this period", and what no accepted answer covers is "not audited: charged at capacity", as is the
 memory of a device's sheet that none of its leaves holds.
-`Account.Example.account` is the example protocol's value; every other protocol's is written with that
-protocol. A caller that holds the Site as JSON, as the registration's view does under `site`, decodes it with
-`Core.Site.ofJson`, which reads exactly what `Site.toJson` writes.
+`Account.Example.account` (`CoreProtocol/AccountExample.lean`) is the example protocol's value; every other
+protocol's is written with that protocol. A caller that holds the Site as JSON, as the registration's view does under
+`site`, decodes it with `Core.Site.ofJson`, which reads exactly what `Site.toJson` writes.
 
 ## Properties
 

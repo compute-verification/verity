@@ -3523,7 +3523,6 @@
     {"file": "verity/protocols/experimental/dither/prover/dither.py", "count": 3},
     {"file": "verity/protocols/experimental/dither/prover/kernels/h1f.cu", "count": 1},
     {"file": "verity/protocols/experimental/dither/prover/pouw_scheme.py", "count": 1},
-    {"file": "verity/protocols/interface/CoreProtocol/Account.lean", "count": 2},
     {"file": "verity/protocols/interface/CoreProtocol/Protocol.lean", "count": 3},
     {"file": "verity/protocols/policy/training_detection/inference_only/README.md", "count": 3},
     {"file": "verity/protocols/policy/training_detection/inference_only/scheme.py", "count": 3},
