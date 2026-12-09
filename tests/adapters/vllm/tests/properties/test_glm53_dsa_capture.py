@@ -24,6 +24,7 @@ from verity_vllm.definitions.numerics.fp8_twins import np_f32_to_e4m3_sat
 from verity_vllm.definitions.registry import dsa
 from verity_vllm.definitions.registry import ref_prims as RP
 from verity_vllm.definitions.registry import sparse_mla as M
+from verity_vllm.definitions.registry import sparse_mla_trtllm as TR
 from verity_vllm.engine.env import SERVED_DEFAULTS
 from verity_vllm.records.property_record import REGISTRY, digest_of, seal
 
@@ -342,6 +343,44 @@ def test_the_attn_jobs_take_the_kernel_words(tmp_path) -> None:
         assert res[T][0]["mismatch"] == 1 and res[T][0]["first_mismatch"]["word"] == 300 and res[T][0]["first_mismatch"]["NS"] == NS
         assert res[T][1]["mismatch"] == differ[T] and _total(res[T])["words"] == _total(res[T])["reference"] * X.DV == 2 * X.DV
     assert differ[3] == 0 and differ[130] > 0
+
+
+def test_the_blackwell_attn_jobs_take_the_kernel_words_and_score_the_alternatives(tmp_path) -> None:
+    """A row's head against `SparseMlaBlackwellHead_v1` (the kernel's words the Definition's, but one flipped word): one
+    mismatch; on head 0 the kernel model agrees with the Definition and each alternative is scored."""
+    rng = np.random.default_rng(11)
+    rows, n, NS = _bf16(rng, 300, X.DV + X.DR, scale=0.3), 130, 8
+    idx = np.full((1, X.TOPK), -1, dtype=np.int32)
+    idx[0, :n] = rng.choice(300, n, replace=False)
+    qn, qr = _bf16(rng, 1, X.NH, X.DV), _bf16(rng, 1, X.NH, X.DR)
+    bw = {k: v for k, v in TR.SPARSE_MLA_BLACKWELL_GLM53.items() if k != "NH"}
+    out = np.zeros((1, X.NH, X.DV), dtype=np.uint16)
+    out[0, 0] = evaluate(bind(TR.SparseMlaBlackwellHead, T=n, NS=NS, **bw), qn[0, 0].tolist(), qr[0, 0].tolist(),
+                         rows[idx[0, :n]].reshape(-1).tolist())
+    out[0, 0, 7] ^= 1
+    paths = {**X._save(tmp_path / "b1", idx=idx, n=np.array([n], dtype=np.int32), qn=qn, qr=qr, out=out),
+             "rows": X._save(tmp_path, rows=rows)["rows"]}
+    r = X.compare({"phase": "attn", "case": "b1", "kind": "attn_bw", "paths": paths, "row": 0, "head": 0, "NS": NS, "alternatives": True})
+    assert r["mismatch"] == 1 and r["first_mismatch"]["word"] == 7 and r["twin_mismatch"] == 0 and r["words"] == X.DV
+    assert set(r["refuted"]) == set(X.ATTN_BW_ALTERNATIVES) and r["refuted"]["fa3"] > 1
+
+
+def test_an_alternative_no_word_refutes_fails_the_attn_case() -> None:
+    doc = _doc()
+    doc["comparisons"][5]["refuted"] = {"fa3": 3, "rope_nope": 1}
+    assert X.cases(doc)["attn"]["ok"] and X._verdict(doc)
+    doc["comparisons"][6]["refuted"] = {"fa3": 2, "rope_nope": 0}
+    assert X.cases(doc)["attn"]["refuted"] == {"fa3": 5, "rope_nope": 1} and X.cases(doc)["attn"]["ok"]
+    doc["comparisons"][5]["refuted"]["rope_nope"] = 0
+    assert not X.cases(doc)["attn"]["ok"] and not X._verdict(doc)
+
+
+def test_on_cc10_attention_reads_no_topk(tmp_path, monkeypatch) -> None:
+    seen = {}
+    monkeypatch.setattr(X, "run", lambda *a, **k: seen.update(phases=a[8]) or {"phases_ok": True})
+    assert X.main(["--out", str(tmp_path), "--want-cc", "10.3", "--phases", "k,q,attn"]) == 0 and seen["phases"] == ("k", "q", "attn")
+    with pytest.raises(SystemExit):
+        X.main(["--out", str(tmp_path), "--phases", "k,q,attn"])
 
 
 def test_the_split_counts_are_the_launchs() -> None:

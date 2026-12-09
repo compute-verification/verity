@@ -5,8 +5,6 @@
     {"file": "tests/pipeline/test_serve_openai.py", "kind": "S310", "symbol": "Serving.post", "detail": "Audit URL open for permitted schemes. Allowing use of `file:` or custom schemes is often unexpected.", "count": 2},
     {"file": "tests/pipeline/test_serve_openai.py", "kind": "S310", "symbol": "test_stream_is_the_certifiers", "detail": "Audit URL open for permitted schemes. Allowing use of `file:` or custom schemes is often unexpected."},
     {"file": "tests/program/test_dsa_derive.py", "kind": "S102", "symbol": "test_the_shims_leave_a_model_without_their_layers_unchanged", "detail": "Use of `exec` detected"},
-    {"file": "tests/properties/glm53_dsa_capture_gpu.py", "kind": "F821", "symbol": "gpu", "detail": "Undefined name `o`", "count": 6},
-    {"file": "tests/properties/glm53_dsa_capture_gpu.py", "kind": "F821", "symbol": "gpu", "detail": "Undefined name `st`", "count": 8},
     {"file": "tests/properties/glm53_tp8_allreduce_capture_gpu.py", "kind": "B008", "symbol": "CommTap.__enter__.tap", "detail": "Do not perform function call `getattr` in argument defaults; instead, perform the call within the function, or read the default from a module-level singleton variable"},
     {"file": "tests/properties/router_tap_exactness_gpu.py", "kind": "F821", "symbol": "check_live.generate", "detail": "Undefined name `llm`"},
     {"file": "verity_vllm/check/fold_compare.py", "kind": "BLE001", "symbol": "compare_structure", "detail": "Do not catch blind exception: `Exception`", "count": 2},

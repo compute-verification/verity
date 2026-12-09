@@ -104,6 +104,13 @@ REGISTRY: dict[str, Property] = {p.name: p for p in (
              "Attention_v4{T,NH=8,KVH=8,D=256,BN=80,...}, which the target binds, and every output row of a served sequence the plan "
              "runs as NS > 1 splits equals AttentionSplit_v1{T,NH=8,KVH=8,D=256,BN=80,...,PER} at its tile's PER, which the "
              "vocabulary binds there, bit for bit."),
+    Property("glm53_b300_prefill_capture", "verity-vllm/glm53-b300-prefill-capture/v1",
+             "On the capture's cc 10.x GPU, at GLM-5.3's TP8 statics, every output and lse word TRTLLM_RAGGED's "
+             "trtllm_ragged_attention_deepseek (the two TRT-LLM-gen context cubins) writes over the served dense prefill shapes "
+             "equals RaggedMhaBlackwellHead_v1's, every output and lse word FA4's masked MHA writes over the shapes _use_masked_mha "
+             "admits at 8192-token chunks equals MaskedMhaBlackwellHead_v1's on the row's top-k bits, and every merged word "
+             "MergeAttnStates_v1's, each by the kernel's twin with the Definitions on sampled rows and context tokens, bit for bit; "
+             "each kernel's words refute the other's model, and the route sends the shapes past the masked ranges to sparse MQA."),
     Property("glm53_fused_rmsnorm_capture", "verity-vllm/glm53-fused-rmsnorm-capture/v2",
              "On the capture's Hopper GPU at vLLM's defaults (read back as glm53_dsa_capture reads them: not batch invariant, DeepGEMM "
              "on), vLLM runs one specialisation of _fused_norm_rope_kernel, its code the PTX DsaRMSNorm_v1 was "

@@ -147,17 +147,17 @@ def scores(st: Steps, S, dot, q, kv, m_prev=None, l_prev=None):
     return m_new, lanes, [st.cvt(x) for x in p], scores_scale
 
 
-def values(st: Steps, S, DOT, pb, kv, scores_scale=None, o_prev=None, g: int | None = None) -> list:
+def values(st: Steps, S, DOT, pb, kv, scores_scale=None, o_prev=None, g: int | None = None, every_step: bool = False) -> list:
     """`SparseMlaBlock`'s P V steps on columns of O: each column of the O before times the rescale (zero in the first visited
     block), then += bf16(P) kv_c over BN/16 ascending k-steps (``DOT``).  ``pb`` is bf16(P) of the NVIS visible keys and
     ``o_prev`` the O before on those columns.  ``kv`` is the block's BN rows whole, for every column of O; with ``g``, BN rows of
-    the keys' kv_c on ``g`` columns alone, for those."""
+    the keys' kv_c on ``g`` columns alone, for those.  FA3 skips a k-step of masked keys alone; ``every_step`` issues it."""
     B, NVIS, FIRST, BN, L = st.B, S.NVIS, S.FIRST, S.BN, st.leaf
     KW, g = (S.DR + S.DV, S.DV) if g is None else (g, g)
     o = [st.word(0) for _ in range(g)] if FIRST else [st.mul(o_prev[d], scores_scale) for d in range(g)]
     for ks in range(BN // 16):
         k0 = 16 * ks
-        if k0 >= NVIS:
+        if k0 >= NVIS and not every_step:
             break  # all-masked k-step: P = 0 exactly, no accumulator change
         prow = Coll(Array(16, st.bf16), concat([(pb[k0 + j] if k0 + j < NVIS else st.zero16()).refs for j in range(16)]))
         vt = Coll(Array(g, Array(16, st.bf16)), concat([strided_view(kv, ((k0 * KW) + d) * L, L, KW * L, 1, 16 * L)
