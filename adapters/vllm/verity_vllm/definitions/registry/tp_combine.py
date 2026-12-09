@@ -12,7 +12,7 @@ straight into the unit that reduces it (a combine's grain is its producer unit's
     AllReduceCustomRow_v1{WORLD,N,ROWS,ROW,STAGE}
                             (parts: Array<WORLD, Array<N, bf16>>) -> Array<N, bf16>   (row ROW of AllReduceCustom_v1)
 
-`coordinate_binding` names the unit of one coordinate of a served all-reduce (a binding `route_binding` gives, or the fused
+`coordinate_binding` names the unit of one coordinate of a served all-reduce (a binding `tp_allreduce_trtllm.route_binding` gives, or the fused
 `AllReduceRmsNormMnnvl_v1`), and `row_binding` the unit of one row of an n-row one:
 
 * A coordinate. FlashInfer's MNNVL sum adds ranks 0..WORLD-1 onto +0 at every element at either shot (the two-shot's
@@ -44,6 +44,8 @@ from verity.circuits.types import Array, Tuple
 
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry import tp_allreduce as TA
+from verity_vllm.definitions.registry import tp_allreduce_ring as TR
+from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
 from verity_vllm.definitions.registry.prims import BF16
 
 __all__ = ["AllReduceCustomRow", "AllReduceMultimemRow", "AllReduceResidualMnnvlAt", "AllReduceResidualMnnvlCoordinate",
@@ -160,7 +162,7 @@ def AllReduceCustomRow(B, S, parts):
 
 #: by all-reduce Definition, its static holding the call's element count
 _SIZE = {TA.AllReduceMnnvl: "N", TA.AllReduceResidualMnnvl: "N", TA.AllReduceRmsNormMnnvl: "N", TA.AllReduceMultimem: "SIZE",
-         TA.AllReduceCustom: "SIZE", TA.AllReduceNcclTree: "SIZE", TA.AllReduceTrtllm: "N", TA.AllReduceNcclRing: "SIZE"}
+         TA.AllReduceCustom: "SIZE", TA.AllReduceNcclTree: "SIZE", TT.AllReduceTrtllm: "N", TR.AllReduceNcclRing: "SIZE"}
 
 
 def _call(defn, statics: dict) -> tuple[str, dict, int, int]:
@@ -192,12 +194,12 @@ _COORDINATE = {
         TA.AllReduceCustomCoordinate, {"WORLD": W, "START": _owner(TA.custom_owners(W, size, int(s["STAGE"])), pos)}),
     TA.AllReduceNcclTree: lambda s, W, size, pos: (
         TA.AllReduceNcclTreeCoordinate, {"WORLD": W, "CHAIN": TA.nccl_chain(s["CHAIN"], W)}),
-    TA.AllReduceTrtllm: lambda s, W, size, pos: (
-        TA.AllReduceTrtllmCoordinate, {"WORLD": W, "SHOT": TA.strategy(s["SHOT"]), "FP32ACC": bool(s["FP32ACC"])}),
-    TA.AllReduceNcclRing: lambda s, W, size, pos: (
+    TT.AllReduceTrtllm: lambda s, W, size, pos: (
+        TT.AllReduceTrtllmCoordinate, {"WORLD": W, "SHOT": TA.strategy(s["SHOT"]), "FP32ACC": bool(s["FP32ACC"])}),
+    TR.AllReduceNcclRing: lambda s, W, size, pos: (
         TA.AllReduceNcclTreeCoordinate,
-        {"WORLD": W, "CHAIN": TA.nccl_ring_chain(TA.nccl_ring(s["RING"], W),
-                                                 _owner(TA.nccl_ring_runs(W, size, int(s["CHANNELS"])), pos))}),
+        {"WORLD": W, "CHAIN": TR.nccl_ring_chain(TR.nccl_ring(s["RING"], W),
+                                                 _owner(TR.nccl_ring_runs(W, size, int(s["CHANNELS"])), pos))}),
 }
 
 
@@ -237,8 +239,8 @@ _ROW = {
         TA.AllReduceNcclTree, {"WORLD": W, "SIZE": N, "CHAIN": TA.nccl_chain(s["CHAIN"], W)}),
     TA.AllReduceMultimem: _multimem_row,
     TA.AllReduceCustom: _custom_row,
-    TA.AllReduceTrtllm: lambda s, W, N, rows, row: (
-        TA.AllReduceTrtllm, {"WORLD": W, "N": N, "SHOT": TA.strategy(s["SHOT"]), "FP32ACC": bool(s["FP32ACC"])}),
+    TT.AllReduceTrtllm: lambda s, W, N, rows, row: (
+        TT.AllReduceTrtllm, {"WORLD": W, "N": N, "SHOT": TA.strategy(s["SHOT"]), "FP32ACC": bool(s["FP32ACC"])}),
 }
 
 

@@ -19,15 +19,17 @@ from typing import Any
 
 import numpy as np
 import pytest
-from verity.circuits.defs import REGISTRY as DEFS
-from verity.circuits.defs import bind, conformance_label
-
-from tests.properties import glm53_tp8_allreduce_capture_gpu as X
 from verity_vllm.definitions.numerics import derived_rows as DR
 from verity_vllm.definitions.registry import tp_allreduce as T
 from verity_vllm.definitions.registry import tp_allreduce_check as K
 from verity_vllm.definitions.registry import tp_allreduce_nodes as TN
+from verity_vllm.definitions.registry import tp_allreduce_ring as TR
+from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
 from verity_vllm.records.property_record import REGISTRY, digest_of, seal
+
+from tests.properties import glm53_tp8_allreduce_capture_gpu as X
+from verity.circuits.defs import REGISTRY as DEFS
+from verity.circuits.defs import bind, conformance_label
 
 N = 1536
 N7 = 1792
@@ -1358,7 +1360,7 @@ def b300(monkeypatch):
     monkeypatch.setattr(X, "B300_FI_AR_MAX_BYTES", 6 * B300_N * 2)
     monkeypatch.setattr(X, "B300_FUSED_MAX_BYTES", 40 * B300_N * 2)
     monkeypatch.setattr(T, "CUSTOM_MAX_BYTES", 6 * B300_N * 2)
-    monkeypatch.setattr(T, "trtllm_shot", lambda M, N, world, *, fused: 1 if M <= (5 if fused else 2) else 2)
+    monkeypatch.setattr(TT, "trtllm_shot", lambda M, N, world, *, fused: 1 if M <= (5 if fused else 2) else 2)
     monkeypatch.setattr(X, "FUSED_MAX", 40)
     monkeypatch.setattr(X, "FUSED_M", (3, 5, 12, 40, 41))
     monkeypatch.setattr(X, "SPECIAL", (("special1", 3, 1), ("special2", 12, 2)))
@@ -1378,7 +1380,7 @@ def _b300_comms() -> dict:
 
 
 def _b300_spawn(max_threads: int, flip: dict):
-    """`spawn_ranks` on 8 B300s stood in for: every fused call's words from `trtllm_norm_rows` at `T.trtllm_grid`'s cluster under
+    """`spawn_ranks` on 8 B300s stood in for: every fused call's words from `trtllm_norm_rows` at `TT.trtllm_grid`'s cluster under
     `max_threads` (FMA on one-shot, off two-shot), every all-reduce's from `trtllm_rows` or on `RING`'s 32 channels, each rank's
     records with the node's communicators and FlashInfer calls, and NCCL's log naming the ring and each call's RING/SIMPLE."""
     def spawn(work, env, custom_ar, cases_):
@@ -1390,7 +1392,7 @@ def _b300_spawn(max_threads: int, flip: dict):
             ops = {k: np.load(p) for k, p in c["ops"].items()}
             if c["phase"] == "fused":
                 shot = c.get("shot") or 2
-                cluster = T.trtllm_grid(c["M"], X.HIDDEN, shot, X.B300_SMS, max_threads)[1]
+                cluster = TT.trtllm_grid(c["M"], X.HIDDEN, shot, X.B300_SMS, max_threads)[1]
                 normed, res = K.trtllm_norm_rows(ops["parts"], ops["res"], ops["w"], shot, cluster, X.EPS, shot == 1)
                 words = {"normed": normed, "residual": res}
                 call = ({"M": c["M"], "can_use": False, "max_token_num": 0, "path": X.UNFUSED} if c["path"] == X.UNFUSED else
@@ -1463,22 +1465,23 @@ def test_main_registers_a_b300_node_on_stubbed_ranks(b300, tmp_path, monkeypatch
     for r in rec["routes"]:
         r["run_records"] = [art]
     TN.check_node_record(rec)
-    monkeypatch.setattr(T, "NODE_RECORDS", (*T.NODE_RECORDS, rec))
+    for m in (T, TN):
+        monkeypatch.setattr(m, "NODE_RECORDS", (*T.NODE_RECORDS, rec))
     monkeypatch.setattr(T, "CAPTURED", (*T.CAPTURED, *T._node_entries(rec)))
     settings = T.settings_of(False, {})
     assert [T.served_route(settings, M, B300_N, device=B300) for M in (6, 7)] == [("defaults", "fi_ar_comm"), ("defaults", "pynccl_comm")]
     assert T.fused_max_tokens(B300_N, 8, device=B300) == 40 and T.fused_max_tokens(B300_N, 8) == T.FI_MAX_BYTES // (B300_N * 2)
     ring = T.covered("defaults", B300_N, "pynccl_comm", 9, device=B300)
     assert ring.runs == (art,) and not T.offset_free(ring, 8) and T.covered("defaults", B300_N, "pynccl_comm", 17, device=B300) is None
-    defn, st = T.route_binding(ring, 8, 7, B300_N)
-    assert defn is T.AllReduceNcclRing and st == {"WORLD": 8, "SIZE": 7 * B300_N, "RING": RING, "CHANNELS": 32}
+    defn, st = TT.route_binding(ring, 8, 7, B300_N)
+    assert defn is TR.AllReduceNcclRing and st == {"WORLD": 8, "SIZE": 7 * B300_N, "RING": RING, "CHANNELS": 32}
     with pytest.raises(ValueError, match="offset"):
-        T.route_binding(ring, 8, 7, B300_N, 1)
+        TT.route_binding(ring, 8, 7, B300_N, 1)
     fi = T.covered("defaults", B300_N, "fi_ar_comm", 6, device=B300)
-    assert T.route_binding(fi, 8, 6, B300_N, 2) == (T.AllReduceTrtllm, {"WORLD": 8, "N": 2 * B300_N, "SHOT": 2, "FP32ACC": False})
+    assert TT.route_binding(fi, 8, 6, B300_N, 2) == (TT.AllReduceTrtllm, {"WORLD": 8, "N": 2 * B300_N, "SHOT": 2, "FP32ACC": False})
     fused = T.covered("defaults", B300_N, "fused", 40, device=B300)
-    assert T.fused_binding(fused, 8, 40, B300_N, X.EPS, B300[1]) == (
-        T.AllReduceRmsNormTrtllm, {"WORLD": 8, "N": B300_N, "SHOT": 2, "CLUSTER": 1, "EPS": X.EPS, "FMA": False})
+    assert TT.fused_binding(fused, 8, 40, B300_N, X.EPS, B300[1]) == (
+        TT.AllReduceRmsNormTrtllm, {"WORLD": 8, "N": B300_N, "SHOT": 2, "CLUSTER": 1, "EPS": X.EPS, "FMA": False})
     assert T.covered("defaults", B300_N, "fused", 40, device=H200) is None
 
     flip["fused/M12"] = ("residual", (1, 5))
@@ -1495,8 +1498,8 @@ def test_main_registers_a_b300_node_on_stubbed_ranks(b300, tmp_path, monkeypatch
 
 
 def test_a_node_record_without_multicast_states_its_dispatch_and_definitions() -> None:
-    """A record whose ``multimem`` is null needs ``dispatch`` and a Definition and statics on every route, takes no symmetric-memory
-    route and refuses two routes of one (setting, N, route) that overlap; one with multimem takes neither."""
+    """A record whose ``multimem`` is null needs ``dispatch`` and on every route the Definition and statics `STATED` names, takes no
+    symmetric-memory route and refuses two routes of one (setting, N, route) that overlap; one with multimem takes neither."""
     rec = {"schema": TN.NODE_SCHEMA, "device": {"name": "NVIDIA B300 SXM6 AC", "compute_capability": "10.3", "sms": 148},
            "world": 8, "versions": dict.fromkeys(("driver", "nccl", "torch", "vllm", "flashinfer")), "multimem": None,
            "dispatch": {"fi_ar_max_bytes": 1, "fused_max_bytes": 1, "custom_max_bytes": 1, "symm_mem_max_bytes": None},
@@ -1507,7 +1510,9 @@ def test_a_node_record_without_multicast_states_its_dispatch_and_definitions() -
                        "definition": "AllReduceRmsNormTrtllm_v1", "statics": {"SHOT": 1, "CLUSTER": 2, "FMA": True}}]}
     assert TN.check_node_record(copy.deepcopy(rec), cited=False)
     for change, match in ((lambda r: r.pop("dispatch"), "dispatch"), (lambda r: r["routes"][1].update(lo=37), "repeats"),
-                          (lambda r: r["routes"][0].pop("statics"), "routes"), (lambda r: r["routes"][0].update(route="symm_mem_comm"), "route")):
+                          (lambda r: r["routes"][0].pop("statics"), "routes"), (lambda r: r["routes"][0].update(route="symm_mem_comm"), "route"),
+                          (lambda r: r["routes"][0].update(definition="AllReduceTrtllm_v1"), "states"),
+                          (lambda r: r["routes"][0]["statics"].pop("FMA"), "states")):
         bad = copy.deepcopy(rec)
         change(bad)
         with pytest.raises(ValueError, match=match):

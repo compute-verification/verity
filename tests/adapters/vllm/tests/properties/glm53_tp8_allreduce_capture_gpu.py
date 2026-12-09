@@ -16,12 +16,12 @@ hidden states take three routes:
             custom all-reduce from 43 to 682 tokens, always 2-stage (`tp_allreduce.AllReduceCustom_v1`), and NCCL past it.
 
 On 8x B300 (``--want-cc 10.3 --want-sms 148``, `use_profile`) there is no multicast and the routes are trtllm's and NCCL's: the
-fused call to `FUSED_MAX` (341) tokens on FlashInfer's trtllm workspace (`tp_allreduce.AllReduceRmsNormTrtllm_v1`, fp32
-accumulation, one-shot to 170 tokens), its cluster `tp_allreduce.trtllm_grid`'s at the kernel's register regime (`MAX_THREADS`),
+fused call to `FUSED_MAX` (341) tokens on FlashInfer's trtllm workspace (`tp_allreduce_trtllm.AllReduceRmsNormTrtllm_v1`, fp32
+accumulation, one-shot to 170 tokens), its cluster `tp_allreduce_trtllm.trtllm_grid`'s at the kernel's register regime (`MAX_THREADS`),
 which `decide_geometry` reads off the probes screened to tell the clusters and contractions apart; the standalone all-reduce
-(`tp_allreduce.AllReduceTrtllm_v1`, bf16 accumulation, one-shot to 224 tokens) to 5461 tokens; then NCCL's ring
-(`tp_allreduce.AllReduceNcclRing_v1`) at the ring and channels its log names (`nccl_ring_of`), whose probes' runs must be
-`tp_allreduce.nccl_ring_layout`'s.  Only the served spawns run; ``--register`` writes the node's record with its ``dispatch`` and
+(`tp_allreduce_trtllm.AllReduceTrtllm_v1`, bf16 accumulation, one-shot to 224 tokens) to 5461 tokens; then NCCL's ring
+(`tp_allreduce_ring.AllReduceNcclRing_v1`) at the ring and channels its log names (`nccl_ring_of`), whose probes' runs must be
+`tp_allreduce_ring.nccl_ring_layout`'s.  Only the served spawns run; ``--register`` writes the node's record with its ``dispatch`` and
 each route's Definition and statics (`trtllm_node_record`).
 
 A fourth set of rank processes runs DeepSeek-V4-Pro's all-reduces (`DSV4_HIDDEN`, plain `tensor_model_parallel_all_reduce`) at
@@ -109,18 +109,20 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from verity.circuits.defs import bind
-from verity.circuits.evaluation import evaluate
-from verity.circuits.evaluation.batch import type_shape
-
-from tests.properties import fa2_target_capture_gpu as C
-from tests.properties import fa_tap_exactness_gpu as G
 from verity_vllm.config import RowEngine
 from verity_vllm.definitions.numerics import derived_rows as DR
 from verity_vllm.definitions.registry import tp_allreduce as T
 from verity_vllm.definitions.registry import tp_allreduce_check as K
 from verity_vllm.definitions.registry import tp_allreduce_nodes as TN
+from verity_vllm.definitions.registry import tp_allreduce_ring as TR
+from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
 from verity_vllm.records.property_record import seal as seal_record
+
+from tests.properties import fa2_target_capture_gpu as C
+from tests.properties import fa_tap_exactness_gpu as G
+from verity.circuits.defs import bind
+from verity.circuits.evaluation import evaluate
+from verity.circuits.evaluation.batch import type_shape
 
 SCHEMA = "verity-vllm/glm53-tp8-allreduce-capture/v3"
 RECORD = "glm53_tp8_allreduce_capture.json"
@@ -209,7 +211,7 @@ MODEL = {"fi_ar_comm": "mnnvl", "symm_mem_comm": "multimem", "ca_comm": "custom"
 B300_CC, B300_SMS = "10.3", 148
 B300_FI_AR_MAX_BYTES = 64 * 1024 * 1024 - 1
 B300_FUSED_MAX_BYTES = 4 * 1024 * 1024
-#: a trtllm kernel's most threads per CTA, one per regime `T.trtllm_grid` tells apart at 6144 on 148 SMs (>= 768, 384..767, < 384):
+#: a trtllm kernel's most threads per CTA, one per regime `TT.trtllm_grid` tells apart at 6144 on 148 SMs (>= 768, 384..767, < 384):
 #: its registers are the JIT build's, so the fused words decide it
 MAX_THREADS = (1024, 767, 383)
 #: the screened fused probe's tokens per pair of (cluster, contraction) models that differ on them
@@ -226,7 +228,7 @@ def use_profile(cc: str) -> None:
         return
     TRTLLM = True
     FUSED_MAX = B300_FUSED_MAX_BYTES // (HIDDEN * 2)
-    # one-shot to 170 tokens and two-shot past (`T.trtllm_shot`); the clusters' edges at 37 / 38 and 74 / 75 one-shot and 296 / 297
+    # one-shot to 170 tokens and two-shot past (`TT.trtllm_shot`); the clusters' edges at 37 / 38 and 74 / 75 one-shot and 296 / 297
     # two-shot under every regime of `MAX_THREADS`; the budget's last token and the first past it
     FUSED_M = (1, 37, 38, 74, 75, 170, 171, 296, 297, 341, 342)
     QUICK_FUSED_M = (1, 75, 171, 342)
@@ -241,8 +243,8 @@ def use_profile(cc: str) -> None:
 
 
 def trtllm_clusters(M: int, shot: int) -> list[int]:
-    """The clusters `T.trtllm_grid` gives a fused call of M tokens under the regimes of `MAX_THREADS`."""
-    return sorted({T.trtllm_grid(M, HIDDEN, shot, B300_SMS, mt)[1] for mt in MAX_THREADS})
+    """The clusters `TT.trtllm_grid` gives a fused call of M tokens under the regimes of `MAX_THREADS`."""
+    return sorted({TT.trtllm_grid(M, HIDDEN, shot, B300_SMS, mt)[1] for mt in MAX_THREADS})
 
 
 def _error(e: BaseException) -> str:
@@ -302,7 +304,7 @@ def expected_comm(M: int, setting: str, N: int | None = None) -> str:
 
 def shot_of(M: int, N: int | None = None, *, fused: bool = False) -> int:
     N = HIDDEN if N is None else N
-    return T.trtllm_shot(M, N, WORLD, fused=fused) if TRTLLM else T.mnnvl_shot(M, N, WORLD)
+    return TT.trtllm_shot(M, N, WORLD, fused=fused) if TRTLLM else T.mnnvl_shot(M, N, WORLD)
 
 
 def stage_of(M: int, N: int | None = None) -> int:
@@ -1104,7 +1106,7 @@ NCCL_RING = re.compile(r"^Channel (\d+)/(\d+) :((?: \d+)+)\s*$")
 def nccl_ring_of(logs: dict[str, Any], sizes: Sequence[int]) -> dict[str, Any]:
     """NCCL's ring from device 0's init lines in every set of rank processes: ``ring`` when every channel of every set states the
     same order of the `WORLD` ranks, ``channels`` their count; ``tuned`` when each all-reduce of `sizes` tokens logged RING/SIMPLE on
-    exactly those channels, from 0 (`T.nccl_ring_runs`' plan); ``ok`` all three."""
+    exactly those channels, from 0 (`TR.nccl_ring_runs`' plan); ``ok`` all three."""
     rings, counts = set(), set()
     for log in logs.values():
         for line in log.get("init", []):
@@ -1122,7 +1124,7 @@ def nccl_ring_of(logs: dict[str, Any], sizes: Sequence[int]) -> dict[str, Any]:
 
 
 def ring_layout_check(probes: dict[str, Any], ring: dict[str, Any]) -> dict[str, Any]:
-    """Per probed M, whether the NCCL probe's decoded runs and trees are `T.nccl_ring_layout`'s at the logged ring and channels,
+    """Per probed M, whether the NCCL probe's decoded runs and trees are `TR.nccl_ring_layout`'s at the logged ring and channels,
     with the first run that differs."""
     out: dict[str, Any] = {}
     for M, r in probes.get("runs", {}).items():
@@ -1130,7 +1132,7 @@ def ring_layout_check(probes: dict[str, Any], ring: dict[str, Any]) -> dict[str,
             out[M] = {"ok": False, "first_differ": "no ring"}
             continue
         got = [(lo, hi, TN.multimem_tree(r["trees"][t], WORLD) if t >= 0 else None) for lo, hi, t in r["runs"]]
-        want = T.nccl_ring_layout(ring["ring"], WORLD, int(M) * HIDDEN, ring["channels"])
+        want = TR.nccl_ring_layout(ring["ring"], WORLD, int(M) * HIDDEN, ring["channels"])
         first = next((i for i, (g, w) in enumerate(zip(got, want)) if g != w), None if len(got) == len(want) else min(len(got), len(want)))
         out[M] = {"ok": first is None and r["fit"] == "bf16", "runs": len(got), "fit": r["fit"],
                   "first_differ": None if first is None else {"got": got[first:first + 1], "want": want[first:first + 1]}}
@@ -1206,7 +1208,7 @@ def _compare_trtllm_fused(job: dict[str, Any], rec: dict[str, Any], ops: dict[st
                first_fits={f"{c},{f}": _first(n0 != v[0], v[0], n0, f"normed cluster={c} fma={f}") for (c, f), v in want.items()})
     for row in reference_rows(job["M"]):
         for (c, f), v in want.items():
-            d = bind(T.AllReduceRmsNormTrtllm, WORLD=WORLD, N=N, SHOT=shot, CLUSTER=c, EPS=EPS, FMA=bool(f))
+            d = bind(TT.AllReduceRmsNormTrtllm, WORLD=WORLD, N=N, SHOT=shot, CLUSTER=c, EPS=EPS, FMA=bool(f))
             y = evaluate(d, parts[:, row].reshape(-1).tolist(), res[row].tolist(), w.tolist())
             rec["reference"] += 1
             rec["twin_mismatch"] += list(y) != v[0][row].tolist() + v[1][row].tolist()
@@ -1240,7 +1242,7 @@ def nccl_sample(size: int, dec: dict[str, Any]) -> list[int]:
 
 def ring_sample(size: int, ring: dict[str, Any]) -> list[int]:
     """`custom_sample` and the first and last elements of up to 64 of the ring's runs spread over the tensor."""
-    runs = T.nccl_ring_runs(WORLD, size, ring["channels"])
+    runs = TR.nccl_ring_runs(WORLD, size, ring["channels"])
     picked = {e for lo, hi, _ in runs[:: max(1, len(runs) // 64)] for e in (lo, hi - 1)}
     return sorted(e for e in picked | set(custom_sample(size)) if 0 <= e < size)
 
@@ -1252,11 +1254,11 @@ def reference_word(job: dict[str, Any], parts: np.ndarray, e: int) -> int | None
     if job["model"] == "mnnvl":
         d = bind(T.AllReduceMnnvlCoordinate, WORLD=WORLD, SHOT=job["shot"])
     elif job["model"] == "trtllm":
-        d = bind(T.AllReduceTrtllmCoordinate, WORLD=WORLD, SHOT=job["shot"], FP32ACC=False)
+        d = bind(TT.AllReduceTrtllmCoordinate, WORLD=WORLD, SHOT=job["shot"], FP32ACC=False)
     elif job["model"] == "ring":
         ring, channels = tuple(job["ring"]["ring"]), job["ring"]["channels"]
-        c = next(c for lo, hi, c in T.nccl_ring_runs(WORLD, size, channels) if lo <= e < hi)
-        d = bind(T.AllReduceNcclTreeCoordinate, WORLD=WORLD, CHAIN=T.nccl_ring_chain(ring, c))
+        c = next(c for lo, hi, c in TR.nccl_ring_runs(WORLD, size, channels) if lo <= e < hi)
+        d = bind(T.AllReduceNcclTreeCoordinate, WORLD=WORLD, CHAIN=TR.nccl_ring_chain(ring, c))
     elif job["model"] == "multimem":
         owner = next(o for lo, hi, o in T.multimem_owners(WORLD, size) if lo <= e < hi)
         d = bind(T.AllReduceMultimemCoordinate, WORLD=WORLD, TREE=job["trees"][owner], FTZ=job["ftz"])
@@ -1344,7 +1346,7 @@ def bind_check(cases_: list[dict[str, Any]], trees: list | None, ftz: bool | Non
         geoms = sorted({(c["shot"], k) for c in cases_ if c.get("path") == FUSED for k in trtllm_clusters(c["M"], c["shot"])})
     else:
         geoms = sorted({(c["shot"], c["cluster"]) for c in cases_ if c.get("path") == FUSED})
-    fused = T.AllReduceRmsNormTrtllm if TRTLLM else T.AllReduceRmsNormMnnvl
+    fused = TT.AllReduceRmsNormTrtllm if TRTLLM else T.AllReduceRmsNormMnnvl
     targets = [(bind(fused, WORLD=WORLD, N=HIDDEN, SHOT=s, CLUSTER=c, EPS=EPS, FMA=f),
                 [[WORLD, HIDDEN], [HIDDEN], [HIDDEN], [2 * HIDDEN]]) for s, c in geoms for f in (False, True)]
     trees_ = tuple(trees) if trees else (T.chain(WORLD),) * WORLD
@@ -1352,9 +1354,9 @@ def bind_check(cases_: list[dict[str, Any]], trees: list | None, ftz: bool | Non
     for c in cases_:
         size, comm = c["M"] * c["H"], c.get("comm")
         if comm == "fi_ar_comm" and TRTLLM:
-            d = bind(T.AllReduceTrtllm, WORLD=WORLD, N=size, SHOT=c["shot"], FP32ACC=False)
+            d = bind(TT.AllReduceTrtllm, WORLD=WORLD, N=size, SHOT=c["shot"], FP32ACC=False)
         elif comm == "pynccl_comm" and TRTLLM:
-            d = bind(T.AllReduceNcclRing, WORLD=WORLD, SIZE=size, RING=ring_[0], CHANNELS=ring_[1])
+            d = bind(TR.AllReduceNcclRing, WORLD=WORLD, SIZE=size, RING=ring_[0], CHANNELS=ring_[1])
         elif comm == "fi_ar_comm":
             d = bind(T.AllReduceMnnvl, WORLD=WORLD, N=size, SHOT=c["shot"])
         elif comm == "symm_mem_comm":
@@ -1438,13 +1440,13 @@ def fma_of(t: dict[str, Any]) -> int | None:
 
 def decide_geometry(doc: dict[str, Any]) -> dict[str, Any]:
     """Per shot of the trtllm fused calls, the (most threads per CTA, contraction) under which every call's normed words equal the
-    model at `T.trtllm_grid`'s cluster: decided when every such pair gives each call one cluster and one contraction. A decided
+    model at `TT.trtllm_grid`'s cluster: decided when every such pair gives each call one cluster and one contraction. A decided
     shot sets each call's ``cluster`` in ``case_list`` and its comparison's ``fma*_mismatch`` and ``fma_differ`` at that cluster."""
     by = {r["key"]: r for r in doc["comparisons"]}
     out: dict[str, Any] = {}
     for shot in (1, 2):
         cs = [c for c in doc["case_list"] if c.get("path") == FUSED and c["shot"] == shot and "fits" in by.get(c["key"], {})]
-        grid = {mt: {c["key"]: T.trtllm_grid(c["M"], HIDDEN, shot, B300_SMS, mt)[1] for c in cs} for mt in MAX_THREADS}
+        grid = {mt: {c["key"]: TT.trtllm_grid(c["M"], HIDDEN, shot, B300_SMS, mt)[1] for c in cs} for mt in MAX_THREADS}
         ok = [(mt, f) for mt in MAX_THREADS for f in (1, 0)
               if cs and all(by[k]["fits"][f"{cl},{f}"] == 0 for k, cl in grid[mt].items())]
         views = {(json.dumps(grid[mt], sort_keys=True), f) for mt, f in ok}
@@ -1712,7 +1714,7 @@ def trtllm_node_record(doc: dict[str, Any], commit: str | None = None) -> dict[s
     communicators' FlashInfer cap and custom all-reduce ``max_size``, the fused budget, no symmetric memory); NCCL's bf16 fit with
     per probed M its tuning and decoded runs; and per route the fewest and most tokens of its GO launches at each of its statics:
     the fused call's shot, cluster (`decide_geometry`) and contraction (`AllReduceRmsNormTrtllm_v1`), FlashInfer's all-reduce's shot
-    (`AllReduceTrtllm_v1`), NCCL's ring and channels (`AllReduceNcclRing_v1`)."""
+    (`AllReduceTrtllm_v1`), NCCL's ring and channels (`AllReduceNcclRing_v1`), each as `tp_allreduce_trtllm.check_stated` holds it."""
     g, env, logs = doc["gate"], doc["environment"], doc.get("nccl_log", {})
     comms, ring = doc["communicators"]["served"], doc["nccl_ring"]
     runs = sorted(doc["nccl_probes"]["runs"].items(), key=lambda kv: int(kv[0]))
@@ -1748,7 +1750,7 @@ def trtllm_node_record(doc: dict[str, Any], commit: str | None = None) -> dict[s
            "nccl": {"fit": "bf16", "sizes": sizes},
            "routes": sorted(routes_, key=lambda r: (r["setting"], r["N"], r["route"], r["lo"])),
            "source": [{"run_record": None, "commit": commit}]}
-    return TN.check_node_record(json.loads(json.dumps(rec)), cited=False)
+    return TT.check_stated(TN.check_node_record(json.loads(json.dumps(rec)), cited=False))
 
 
 def _commit() -> str | None:

@@ -11,6 +11,11 @@ import json
 
 import numpy as np
 import pytest
+from verity_vllm.definitions.registry import boolean_tp_allreduce as BA
+from verity_vllm.definitions.registry import tp_allreduce as TA
+from verity_vllm.definitions.registry import tp_allreduce_check as K
+from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
+
 from verity.circuits import boolean as BL
 from verity.circuits import codec
 from verity.circuits import evaluation as E
@@ -20,10 +25,6 @@ from verity.circuits.defs import REGISTRY, bind
 from verity.circuits.evaluation import bits as BS
 from verity.circuits.evaluation.reference import standalone_call
 from verity.circuits.ops.boolean import versions as SW
-
-from verity_vllm.definitions.registry import boolean_tp_allreduce as BA
-from verity_vllm.definitions.registry import tp_allreduce as TA
-from verity_vllm.definitions.registry import tp_allreduce_check as K
 
 H = 6144
 #: signed zeros, the smallest and largest subnormals, the smallest normals, +-1, the finite maxima, infinities, NaNs
@@ -187,7 +188,7 @@ def test_batch_invariance_routes_every_call_to_pynccl_and_the_tp4_entry_is_keyed
                  {"transport": None}, {"route": "ca_comm"}):
         kw = {"N": 8192, "route": "pynccl_comm", "M": 1, **on, **miss}
         assert TA.covered(TA.BATCH_INVARIANT, kw.pop("N"), kw.pop("route"), kw.pop("M"), **kw) is None, miss
-    defn, statics = TA.route_binding(c, 4, 256, 8192)
+    defn, statics = TT.route_binding(c, 4, 256, 8192)
     assert defn is TA.AllReduceNcclTree and statics == {"WORLD": 4, "SIZE": 256 * 8192, "CHAIN": TP4}
     with pytest.raises(ValueError, match="setting"):
         TA.covered("bi", 8192, "pynccl_comm", 1, **on)

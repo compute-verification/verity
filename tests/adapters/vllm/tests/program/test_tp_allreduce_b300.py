@@ -9,12 +9,14 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from verity.circuits import evaluation as E
-from verity.circuits.defs import bind
-
-from tests.program.test_tp_allreduce import SPECIALS, _fused_cases, _out, _rows
 from verity_vllm.definitions.registry import tp_allreduce as TA
 from verity_vllm.definitions.registry import tp_allreduce_check as K
+from verity_vllm.definitions.registry import tp_allreduce_ring as TR
+from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
+
+from tests.program.test_tp_allreduce import SPECIALS, _fused_cases, _out, _rows
+from verity.circuits import evaluation as E
+from verity.circuits.defs import bind
 
 H = 6144
 B300 = ("10.3", 148)
@@ -27,13 +29,13 @@ WORDS = Path(__file__).parent / "data" / "tp_allreduce_b300_words.npz"
 @pytest.mark.parametrize("world,shot,fp32acc", list(itertools.product((2, 8), (1, 2), (False, True))))
 def test_trtllm_coordinate_is_the_kernels_sum(world: int, shot: int, fp32acc: bool) -> None:
     x = _rows(np.random.default_rng(world * 10 + shot + 5 * fp32acc), 1500, world)
-    d = bind(TA.AllReduceTrtllmCoordinate, WORLD=world, SHOT=shot, FP32ACC=fp32acc)
+    d = bind(TT.AllReduceTrtllmCoordinate, WORLD=world, SHOT=shot, FP32ACC=fp32acc)
     assert (_out(E.evaluate_batch(d, x), len(x)).reshape(-1) == K.trtllm_rows(x.T, shot, fp32acc)).all()
 
 
 def test_trtllm_one_shot_reads_negative_zero_as_zero() -> None:
     col = [0x8000] * 8
-    got = [E.evaluate(bind(TA.AllReduceTrtllmCoordinate, WORLD=8, SHOT=s, FP32ACC=False), col)[0] for s in (1, 2)]
+    got = [E.evaluate(bind(TT.AllReduceTrtllmCoordinate, WORLD=8, SHOT=s, FP32ACC=False), col)[0] for s in (1, 2)]
     assert got == [0x0000, 0x8000] == [int(K.trtllm_rows(np.array(col, np.uint16)[:, None], s)[0]) for s in (1, 2)]
 
 
@@ -42,7 +44,7 @@ def test_trtllm_rows_are_the_kernels_sums(shot: int) -> None:
     rng = np.random.default_rng(shot)
     parts = np.concatenate([rng.integers(0, 1 << 16, (20, 8, 24)), SPECIALS[rng.integers(0, len(SPECIALS), (10, 8, 24))]])
     parts = parts.astype(np.uint16)
-    got = _out(E.evaluate_batch(bind(TA.AllReduceTrtllm, WORLD=8, N=24, SHOT=shot, FP32ACC=False), parts), len(parts))
+    got = _out(E.evaluate_batch(bind(TT.AllReduceTrtllm, WORLD=8, N=24, SHOT=shot, FP32ACC=False), parts), len(parts))
     assert (got == np.stack([K.trtllm_rows(p, shot) for p in parts])).all()
 
 
@@ -52,7 +54,7 @@ def test_trtllm_fused_norm_is_the_kernels(shot: int, N: int, cluster: int, fma: 
     rng = np.random.default_rng(N + shot + cluster)
     parts, res, w = _fused_cases(rng, 2, N)
     want_out, want_r = K.trtllm_norm_rows(parts, res, w, shot, cluster, 1e-5, fma)
-    d = bind(TA.AllReduceRmsNormTrtllm, WORLD=8, N=N, SHOT=shot, CLUSTER=cluster, EPS=1e-5, FMA=fma)
+    d = bind(TT.AllReduceRmsNormTrtllm, WORLD=8, N=N, SHOT=shot, CLUSTER=cluster, EPS=1e-5, FMA=fma)
     for m in range(res.shape[0]):
         got = np.array(E.evaluate(d, parts[:, m].reshape(-1).tolist(), res[m].tolist(), w.tolist()), np.uint16)
         assert (got[:N] == want_out[m]).all() and (got[N:] == want_r[m]).all(), m
@@ -62,11 +64,11 @@ def test_trtllm_fused_norm_is_the_kernels(shot: int, N: int, cluster: int, fma: 
                                                 ((7, 6, 5, 4, 3, 2, 1, 0), 1000, 3)])
 def test_nccl_ring_rows_are_the_kernels_sums(ring, size: int, channels: int) -> None:
     """Every case has a run finished at each of at least seven ring positions, so each position's chain is exercised."""
-    assert len({c for _, _, c in TA.nccl_ring_runs(8, size, channels)}) >= 7
+    assert len({c for _, _, c in TR.nccl_ring_runs(8, size, channels)}) >= 7
     rng = np.random.default_rng(size)
     parts = np.concatenate([rng.integers(0, 1 << 16, (6, 8, size)), SPECIALS[rng.integers(0, len(SPECIALS), (2, 8, size))]])
     parts = parts.astype(np.uint16)
-    d = bind(TA.AllReduceNcclRing, WORLD=8, SIZE=size, RING=ring, CHANNELS=channels)
+    d = bind(TR.AllReduceNcclRing, WORLD=8, SIZE=size, RING=ring, CHANNELS=channels)
     got = _out(E.evaluate_batch(d, parts), len(parts))
     assert (got == np.stack([K.nccl_ring_rows(p, ring, channels) for p in parts])).all()
 
@@ -74,15 +76,35 @@ def test_nccl_ring_rows_are_the_kernels_sums(ring, size: int, channels: int) -> 
 def test_the_ring_is_checked() -> None:
     for bad in ((0, 1, 2), (0, 1, 2, 2, 4, 5, 6, 7), (True, 1, 2, 3, 4, 5, 6, 7)):
         with pytest.raises(ValueError, match="each once"):
-            TA.nccl_ring(bad, 8)
+            TR.nccl_ring(bad, 8)
+
+
+def test_a_stated_route_is_trtllms_shot_and_nccls_probes() -> None:
+    """`check_stated` takes a trtllm route whose SHOT is `trtllm_shot`'s at its every M and a ring whose layout is its probes', and
+    refuses a SHOT that changes inside the route, another ring, and a ring on a node whose NCCL does not add in bf16."""
+    layout = TR.nccl_ring_layout(range(8), 8, 7 * 8, 2)
+    trees = list(dict.fromkeys(t for _, _, t in layout))
+    probe = {"N": 8, "M": 7, "runs": [[lo, hi, trees.index(t)] for lo, hi, t in layout], "trees": trees}
+    rec = {"world": 8, "nccl": {"fit": "bf16", "sizes": [probe]},
+           "routes": [{"route": "fi_ar_comm", "N": H, "lo": 1, "hi": 224, "statics": {"SHOT": 1}},
+                      {"route": "fused", "N": H, "lo": 171, "hi": 341, "statics": {"SHOT": 2, "CLUSTER": 1, "FMA": True}},
+                      {"route": "pynccl_comm", "N": 8, "lo": 7, "hi": 7, "statics": {"RING": list(range(8)), "CHANNELS": 2}}]}
+    assert TT.check_stated(rec) is rec
+    for i, change, match in ((0, {"hi": 225}, "SHOT 1 is not trtllm's"), (1, {"lo": 170}, "SHOT 2 is not trtllm's"),
+                             (2, {"statics": {"RING": [1, 0, 2, 3, 4, 5, 6, 7], "CHANNELS": 2}}, "do not decode as RING")):
+        bad = {**rec, "routes": [r | change if j == i else r for j, r in enumerate(rec["routes"])]}
+        with pytest.raises(ValueError, match=match):
+            TT.check_stated(bad)
+    with pytest.raises(ValueError, match="bf16"):
+        TT.check_stated({**rec, "nccl": {**rec["nccl"], "fit": "f32"}})
 
 
 @pytest.mark.parametrize("M,shot", [(43, 1), (256, 2), (5461, 2)])
 def test_trtllm_is_the_b300s_words(M: int, shot: int) -> None:
     w = np.load(WORDS)
     parts, out = w[f"M{M}_parts"], w[f"M{M}_out"]
-    assert TA.trtllm_shot(M, H, 8, fused=False) == shot
-    d = bind(TA.AllReduceTrtllmCoordinate, WORLD=8, SHOT=shot, FP32ACC=False)
+    assert TT.trtllm_shot(M, H, 8, fused=False) == shot
+    d = bind(TT.AllReduceTrtllmCoordinate, WORLD=8, SHOT=shot, FP32ACC=False)
     assert (_out(E.evaluate_batch(d, parts.T), parts.shape[1]).reshape(-1) == out).all()
     assert (K.trtllm_rows(parts, shot) == out).all() and (K.trtllm_rows(parts, shot, True) != out).any()
 
@@ -92,12 +114,12 @@ def test_the_nccl_ring_is_the_b300s_words(M: int) -> None:
     """Each word is the chain of the ring position `nccl_ring_runs` says finishes its offset, and no other position's chain."""
     w = np.load(WORDS)
     idx, parts, out = w[f"M{M}_index"], w[f"M{M}_parts"], w[f"M{M}_out"]
-    runs = TA.nccl_ring_runs(8, M * H, 32)
+    runs = TR.nccl_ring_runs(8, M * H, 32)
     owner = [next(c for lo, hi, c in runs if lo <= i < hi) for i in idx.tolist()]
     assert set(owner) == set(range(8))
     ring = tuple(range(8))
     for c in range(8):
-        d = bind(TA.AllReduceNcclTreeCoordinate, WORLD=8, CHAIN=TA.nccl_ring_chain(ring, c))
+        d = bind(TA.AllReduceNcclTreeCoordinate, WORLD=8, CHAIN=TR.nccl_ring_chain(ring, c))
         got = _out(E.evaluate_batch(d, parts.T), parts.shape[1]).reshape(-1)
         assert ((got == out) == (np.array(owner) == c)).all(), c
 

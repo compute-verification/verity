@@ -19,6 +19,7 @@ from verity.circuits.defs import bind
 
 from verity_vllm.definitions.registry import b1_tp2
 from verity_vllm.definitions.registry import tp_allreduce as T
+from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns.embedding import Embedding
 from verity_vllm.observe.fold.patterns.geometry import is_int, is_row_major
@@ -111,7 +112,7 @@ class TpCollective:
         try:
             spans = request_spans(attribution) or [(0, M)]
             for lo, n in spans:
-                defn, statics = T.route_binding(routed, self.world, M, N, n)
+                defn, statics = TT.route_binding(routed, self.world, M, N, n)
                 own = ViewDesc(x.alloc, x.offset + lo * N, (n, N), (N, 1), x.dtype, x.device)
                 flat = ViewDesc(out.alloc, out.offset + lo * N, (1, n * N), (n * N, 1), out.dtype, out.device)
                 parts.append(Compute(bind(defn, **statics), 1, (Collective(own, "all_reduce", site, flat=True, call=x),), (PerRow(flat),),
@@ -169,7 +170,7 @@ def capture_device(header) -> tuple[str, int] | None:
 
 def covered_route(header, world: int, M: int, N: int) -> T.Captured | None:
     """The captured route vLLM takes for one communicator all-reduce of [M,N] at the capture's settings, world, GPU and NCCL transport,
-    which the Build binds as one call per request (`vllm_bindings.AllReduceRule`, `tp_allreduce.route_binding`), or None when the
+    which the Build binds as one call per request (`vllm_bindings.AllReduceRule`, `tp_allreduce_trtllm.route_binding`), or None when the
     capture's settings, its GPU's registered sizes (`tp_allreduce.symm_sizes`) or `tp_allreduce.covered` name no route."""
     settings = allreduce_settings(header)
     if settings is None:
@@ -194,7 +195,7 @@ class TpFusedAllReduceRmsNorm:
     layer) -> `Compute(AllReduceRmsNorm{Mnnvl,Trtllm}_v1{WORLD,N,SHOT,CLUSTER,EPS,FMA}, rows=M, (Collective(allreduce_in, kind, site),
     PerRow(residual), Shared(rms_gamma)), (PerRow(norm_out), PerRow(allreduce_in)))`: the Build's `FusedAllReduceRmsNormRule`, row for
     row.  The kernel writes the new residual into ``allreduce_in`` (read first, as every Compute reads before it writes); the
-    Definition and statics are `tp_allreduce.fused_binding`'s of the captured entries at the capture's device (refused unless
+    Definition and statics are `tp_allreduce_trtllm.fused_binding`'s of the captured entries at the capture's device (refused unless
     they agree)."""
 
     name: str = "tp.fused_allreduce_rms_norm"
@@ -223,7 +224,7 @@ class TpFusedAllReduceRmsNorm:
             return unsupported(node, "expected distinct row-major bf16 [M,N] allreduce_in / residual / norm_out and a [N] gamma",
                                allreduce_in=repr(x), residual=repr(res), norm_out=repr(out), gamma=repr(w))
         device = capture_device(ctx.header) or T.CAPTURE_DEVICE
-        bound = {(d, tuple(sorted(st.items()))) for d, st in (T.fused_binding(c, self.world, M, N, eps, device[1]) for c in T.CAPTURED
+        bound = {(d, tuple(sorted(st.items()))) for d, st in (TT.fused_binding(c, self.world, M, N, eps, device[1]) for c in T.CAPTURED
                                                                if c.route == "fused" and c.N == N and c.lo <= M <= c.hi
                                                                and c.device in (None, device))}
         if len(bound) != 1:

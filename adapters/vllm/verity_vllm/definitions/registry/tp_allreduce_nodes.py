@@ -6,16 +6,17 @@ have shown different ones.  So each node has a record (`NODE_FILE`, `check_node_
 ``--register`` on it: the device, versions, each owner's tree and FTZ, NCCL's tuning and runs past symmetric memory, the routes its
 launches showed and the run records they rest on.  `tp_allreduce.CAPTURED` keys those routes on the record's device and node tree
 (`node_key`), which a registration states (`stated_node`).  A node without NVSwitch multicast (``multimem`` null) has no tree: its
-record states the sizes vLLM's dispatch read there (``dispatch``) and each route's Definition and statics, and its routes are keyed
-on its device alone.
+record states the sizes vLLM's dispatch read there (``dispatch``, `node_dispatch`, `dispatch_route`) and each route's Definition and
+statics (`STATED`), and its routes are keyed on its device alone.
 """
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-__all__ = ["NODE_DISPATCH", "NODE_FILE", "NODE_NCCL_FITS", "NODE_RECORDS", "NODE_ROUTES", "NODE_SCHEMA", "check_node_record", "load_node_records",
-           "multimem_tree", "multimem_trees", "node_key", "nvls_tree", "stated_node", "tree_leaves"]
+__all__ = ["NODE_DISPATCH", "NODE_FILE", "NODE_NCCL_FITS", "NODE_RECORDS", "NODE_ROUTES", "NODE_SCHEMA", "STATED", "check_node_record",
+           "dispatch_route", "load_node_records", "multimem_tree", "multimem_trees", "node_dispatch", "node_key", "nvls_tree",
+           "stated_node", "tree_leaves"]
 
 NODE_SCHEMA = "tp-allreduce-node/1"
 #: every node record (`check_node_record`), one per node the 8-GPU capture's ``--register`` (or a whole capture) ran on
@@ -29,6 +30,9 @@ _NODE_KEYS = ("schema", "device", "world", "versions", "multimem", "nccl", "rout
 #: a node without multicast's ``dispatch``: FlashInfer's standalone cap (``fi_ar_comm.max_workspace_size``), the fused path's budget,
 #: the custom all-reduce's ``max_size`` and symmetric memory's (null: no symmetric memory on the node), in bytes
 NODE_DISPATCH = ("fi_ar_max_bytes", "fused_max_bytes", "custom_max_bytes", "symm_mem_max_bytes")
+#: a node without multicast's routes: the Definition each states and its statics' names
+STATED = {"fused": ("AllReduceRmsNormTrtllm_v1", {"SHOT", "CLUSTER", "FMA"}), "fi_ar_comm": ("AllReduceTrtllm_v1", {"SHOT"}),
+          "pynccl_comm": ("AllReduceNcclRing_v1", {"RING", "CHANNELS"})}
 _ROUTE_KEYS = ("setting", "N", "route", "lo", "hi", "run_records")
 
 
@@ -125,9 +129,9 @@ def check_node_record(rec, *, cited: bool = True) -> dict:
     ``routes``: per (setting, N, route) the lo..hi tokens its GO launches showed and the run records they rest on, a pynccl_comm
     one needing NCCL's fit one in-switch f32 sum in one run of one tree; ``source``: each run record with the commit it ran. A
     `cited` record (the tree's) has every route resting on run records ``source`` lists; the probe writes one uncited, before its
-    run has a record.  ``multimem`` null (no multicast) needs ``dispatch`` (`NODE_DISPATCH`, bytes or null) and every route a
-    ``definition`` with its ``statics``, and one (setting, N, route) may then hold several routes, at disjoint lo..hi.  Which
-    settings and Definitions a route may name is `tp_allreduce`'s (`SETTINGS`), checked where it keys the routes."""
+    run has a record.  ``multimem`` null (no multicast) needs ``dispatch`` (`NODE_DISPATCH`, bytes or null) and every route the
+    ``definition`` and ``statics`` `STATED` names, and one (setting, N, route) may then hold several routes, at disjoint lo..hi.
+    Which settings a route may name is `tp_allreduce`'s (`SETTINGS`), checked where it keys the routes."""
     _fields("the record", rec, _NODE_KEYS, optional=("dispatch",))
     if rec["schema"] != NODE_SCHEMA:
         raise ValueError(f"node record: schema {rec['schema']!r}, not {NODE_SCHEMA!r}")
@@ -203,9 +207,10 @@ def check_node_record(rec, *, cited: bool = True) -> dict:
             raise ValueError(f"node record: {w}.run_records {sorted(set(arts) - records)} are not in source")
         if not multicast:
             _fields(w, r, (*_ROUTE_KEYS, "definition", "statics"))
-            _text(f"{w}.definition", r["definition"])
-            if not isinstance(r["statics"], dict):
-                raise ValueError(f"node record: {w}.statics is {r['statics']!r}, not an object")
+            name, keys = STATED[r["route"]]
+            if r["definition"] != name or not isinstance(r["statics"], dict) or set(r["statics"]) != keys:
+                raise ValueError(f"node record: {w} ({r['route']}) states {r['definition']!r} {r['statics']!r}, not {name} "
+                                 f"{sorted(keys)}")
         elif r["route"] == "pynccl_comm":
             nvls_tree(rec["nccl"], world)
     return rec
@@ -218,6 +223,21 @@ def node_key(rec: dict) -> tuple:
     if mm is None:
         return (d["compute_capability"], d["sms"]), rec["world"], None, None
     return (d["compute_capability"], d["sms"]), rec["world"], multimem_trees(mm["trees"], rec["world"]), mm["ftz"]
+
+
+def node_dispatch(device: tuple[str, int], world: int) -> dict | None:
+    """The ``dispatch`` of the record without multicast of `world` ranks of `device` ((compute capability, SMs)), or None."""
+    return next((r["dispatch"] for r in NODE_RECORDS if r["multimem"] is None and node_key(r)[:2] == (device, int(world))), None)
+
+
+def dispatch_route(sizes: dict, nbytes: int, custom: bool, symm: bool, flashinfer: bool) -> str:
+    """The communicator route vLLM's dispatch takes for `nbytes` on a node whose ``dispatch`` is `sizes`."""
+    if flashinfer and nbytes <= sizes["fi_ar_max_bytes"]:
+        return "fi_ar_comm"
+    if custom and nbytes < sizes["custom_max_bytes"]:
+        return "ca_comm"
+    symm_max = sizes["symm_mem_max_bytes"]
+    return "symm_mem_comm" if symm and symm_max is not None and nbytes <= symm_max else "pynccl_comm"
 
 
 def load_node_records(path: Path = NODE_FILE) -> tuple[dict, ...]:

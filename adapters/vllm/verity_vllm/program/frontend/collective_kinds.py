@@ -16,9 +16,11 @@ from verity_vllm.definitions.registry.tp_allreduce import (
     AllReduceCustom,
     AllReduceMnnvl,
     AllReduceMultimem,
-    AllReduceNcclRing,
     AllReduceNcclTree,
     AllReduceRmsNormMnnvl,
+)
+from verity_vllm.definitions.registry.tp_allreduce_ring import AllReduceNcclRing
+from verity_vllm.definitions.registry.tp_allreduce_trtllm import (
     AllReduceRmsNormTrtllm,
     AllReduceTrtllm,
 )

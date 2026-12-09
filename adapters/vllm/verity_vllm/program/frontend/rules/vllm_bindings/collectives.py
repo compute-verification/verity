@@ -16,7 +16,7 @@ from verity_torch.frontend.rules.common import (
 from verity_torch.frontend.strided_views import _tensor_type
 from verity_torch.frontend.value_types import shape_of
 
-from verity_vllm.definitions.registry import tp_allreduce
+from verity_vllm.definitions.registry import tp_allreduce, tp_allreduce_trtllm
 from verity_vllm.program.frontend.rules.vllm_bindings.observations import (
     active_allreduce_settings,
     active_target_profile,
@@ -171,7 +171,7 @@ def _coverage(parts, node, ctx, *, fused: bool = False):
                       f"device={device!r}, transport={transport!r}; the route is refused until a capture records it")
     if not fused:
         try:
-            tp_allreduce.route_binding(captured, W, M, N, n)
+            tp_allreduce_trtllm.route_binding(captured, W, M, N, n)
         except ValueError as e:
             return None, str(e)
     return {"captured": captured, "rows": rows, "M": M, "rows_n": n, "N": N, "setting": setting, "route": route}, None
@@ -184,7 +184,7 @@ _ROUTE_KINDS = {"AllReduceMnnvl_v1": "all_reduce_mnnvl", "AllReduceMultimem_v1":
 
 
 def _allreduce_kind(ctx, node, plan, world: int):
-    _defn, statics = tp_allreduce.route_binding(plan["captured"], world, plan["M"], plan["N"], plan["rows_n"])
+    _defn, statics = tp_allreduce_trtllm.route_binding(plan["captured"], world, plan["M"], plan["N"], plan["rows_n"])
     return ctx.kind(_ROUTE_KINDS[plan["captured"].definition], node, **statics)
 
 
@@ -276,7 +276,7 @@ class FusedAllReduceRmsNormRule(OpRule):
         assert plan is not None and why is None
         M, n, N, W = plan["M"], plan["rows_n"], plan["N"], len(parts)
         captured = plan["captured"]
-        _defn, statics = tp_allreduce.fused_binding(captured, W, M, N, eps, int(active_target_profile().num_sms))
+        _defn, statics = tp_allreduce_trtllm.fused_binding(captured, W, M, N, eps, int(active_target_profile().num_sms))
         fn = ctx.kind(_ROUTE_KINDS[captured.definition], node, **statics)
         hint = _collective_hint(node, ctx)
         outs = [ctx.call(fn, array_of([rows[r][i] for r in range(W)]), residual_rows[i], weight,

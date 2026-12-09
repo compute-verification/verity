@@ -102,6 +102,7 @@ class _Calls:
         """One all-reduce over the rows on the route vLLM takes at the launch's tokens (`tp_allreduce.served_route`), the captured one
         -> each row's sum."""
         from verity_vllm.definitions.registry import tp_allreduce as AR
+        from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
         from verity_vllm.program.frontend.rules.vllm_bindings.collectives import (
             _ROUTE_KINDS,
         )
@@ -112,7 +113,7 @@ class _Calls:
         if c is None:
             _refuse(f"an all-reduce of {M} x {N} on route {route!r} under {self.net.settings} (no capture covers it: tp_allreduce.covered)")
         try:
-            _, st = AR.route_binding(c, self.net.world, M, N, n)
+            _, st = TT.route_binding(c, self.net.world, M, N, n)
         except ValueError as e:
             _refuse(str(e))
         out = self.call(self.k(_ROUTE_KINDS[c.definition], **st), self.peers.whole(rows)).refs
@@ -122,6 +123,7 @@ class _Calls:
         """The all-reduce of the rows' partials, the residual add and the RMSNorm -> (normed rows, residual rows): FlashInfer's fused
         kernel where vLLM fuses (its FlashInfer all-reduce on and M within `fused_max_tokens`), else the all-reduce then the fused norm."""
         from verity_vllm.definitions.registry import tp_allreduce as AR
+        from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
         from verity_vllm.program.frontend.rules.vllm_bindings.collectives import (
             _ROUTE_KINDS,
         )
@@ -132,7 +134,7 @@ class _Calls:
             c = AR.covered(setting, N, "fused", M, world=W, device=dev) if setting else None
             if c is None:
                 _refuse(f"a fused all-reduce + norm of {M} x {N} under {s} (no capture covers it: tp_allreduce.covered)")
-            _, st = AR.fused_binding(c, W, M, N, self.EPS, int(self.net.tp.num_sms))
+            _, st = TT.fused_binding(c, W, M, N, self.EPS, int(self.net.tp.num_sms))
             fn = self.k(_ROUTE_KINDS[c.definition], **st)
             outs = [self.call(fn, p, r, w.refs) for p, r in zip(self.peers.rows(parts), res)]
         else:

@@ -22,6 +22,7 @@ import numpy as np
 from verity_vllm.definitions.numerics import derived_rows as DR
 from verity_vllm.definitions.registry import tp_allreduce as T
 from verity_vllm.definitions.registry import tp_allreduce_nodes as TN
+from verity_vllm.definitions.registry import tp_allreduce_ring as TR
 
 U32 = np.uint32
 
@@ -199,7 +200,7 @@ def nccl_ring_rows(parts: np.ndarray, ring, channels: int) -> np.ndarray:
     parts = np.asarray(parts, np.uint16)
     W, size = parts.shape
     out = np.empty(size, np.uint16)
-    for lo, hi, c in T.nccl_ring_runs(W, size, channels):
+    for lo, hi, c in TR.nccl_ring_runs(W, size, channels):
         acc = parts[ring[(c + 1) % W], lo:hi]
         for i in range(2, W + 1):
             acc = hadd_bf16(parts[ring[(c + i) % W], lo:hi], acc)

@@ -35,16 +35,17 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from verity.circuits import evaluation as E
-from verity.circuits.defs import bind
-from verity.circuits.evaluation import bits as BS
-from verity.ports import free_port
-
 from verity_vllm.definitions.numerics import derived_rows as DR
 from verity_vllm.definitions.registry import boolean_tp_allreduce as BA
 from verity_vllm.definitions.registry import tp_allreduce as T
 from verity_vllm.definitions.registry import tp_allreduce_check as K
+from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
 from verity_vllm.records.property_record import DIR, seal
+
+from verity.circuits import evaluation as E
+from verity.circuits.defs import bind
+from verity.circuits.evaluation import bits as BS
+from verity.ports import free_port
 
 SCHEMA = "verity-vllm/tp4-nccl-tree-capture/v1"
 RECORD = "tp4_nccl_tree_capture.json"
@@ -135,7 +136,7 @@ def route_for(facts: dict[str, Any], M: int, N: int):
     if c is None:
         return None, (f"no CAPTURED entry for setting={s!r} N={N} route={route!r} M={M} world={facts['world']} device={device!r} "
                       f"transport={settings['nccl_transport']!r}")
-    return c, T.route_binding(c, facts["world"], M, N)[1]
+    return c, TT.route_binding(c, facts["world"], M, N)[1]
 
 
 def _replay(capture: str, step: int, items: list, word: bool) -> list[dict]:

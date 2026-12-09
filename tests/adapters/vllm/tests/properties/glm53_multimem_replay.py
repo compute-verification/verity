@@ -26,15 +26,16 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from verity.circuits import evaluation as E
-from verity.circuits.defs import bind
-from verity.circuits.evaluation import bits as BS
-
-from tests.properties import glm53_tp8_allreduce_capture_gpu as X
 from verity_vllm.definitions.registry import boolean_tp_allreduce as BA
 from verity_vllm.definitions.registry import tp_allreduce as T
 from verity_vllm.definitions.registry import tp_allreduce_check as K
 from verity_vllm.definitions.registry import tp_allreduce_nodes as TN
+from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
+
+from tests.properties import glm53_tp8_allreduce_capture_gpu as X
+from verity.circuits import evaluation as E
+from verity.circuits.defs import bind
+from verity.circuits.evaluation import bits as BS
 
 OUT = "glm53_multimem_replay.json"
 #: vectors per Boolean evaluation, so a vector's every wire over them stays a few hundred MB
@@ -87,7 +88,7 @@ def launches(run: Path) -> tuple[list[dict[str, Any]], list[str]]:
         if cov is not None and cov.definition == "AllReduceMultimem_v1":
             out.append({"run": str(run), "record": doc.get("digest"), "key": c["key"], "phase": c["phase"], "seed": c["seed"],
                         "M": M, "H": H, "setting": setting, "route": route, "words": str(d / w),
-                        "statics": T.route_binding(cov, X.WORLD, M, H)[1]})
+                        "statics": TT.route_binding(cov, X.WORLD, M, H)[1]})
     return out, problems
 
 

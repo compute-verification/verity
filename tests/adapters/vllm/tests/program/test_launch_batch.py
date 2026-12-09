@@ -17,9 +17,9 @@ import pytest
 import torch
 import torch.fx.traceback as fxt
 from verity_torch.frontend.outcomes import Refuse
-
 from verity_vllm.config import WORKLOADS, workload_file
 from verity_vllm.definitions.registry import tp_allreduce as TA
+from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
 from verity_vllm.pipeline import launch_context as LC
 from verity_vllm.pipeline.build import applicability_conditions, run
 from verity_vllm.program.frontend import targets as TG
@@ -116,7 +116,7 @@ def test_step_982_a_full_graph_decode_reduces_on_flashinfer_mnnvl_at_its_padded_
         assert [TA.served_route(settings, M, 6144)[1] for M in (32, 384, 304)] == ["fi_ar_comm", "symm_mem_comm", "symm_mem_comm"]
         setting, route = TA.served_route(settings, launch.tokens(1), 6144)
         c = TA.covered(setting, 6144, route, 32)
-        assert c.definition == "AllReduceMnnvl_v1" and TA.route_binding(c, 8, 32, 6144, 1)[1] == {"WORLD": 8, "N": 6144, "SHOT": 2}
+        assert c.definition == "AllReduceMnnvl_v1" and TT.route_binding(c, 8, 32, 6144, 1)[1] == {"WORLD": 8, "N": 6144, "SHOT": 2}
     real = [p + 1 for (_, p) in decode[0]]
     keys = launch.keys([real[3]])
     assert keys == real + [0] * 7
@@ -258,11 +258,11 @@ def test_route_binding_states_a_call_of_own_rows_only_for_an_offset_free_route()
     mnnvl, multimem, custom = (TA.covered("defaults", 6144, "fi_ar_comm", 3), TA.covered("defaults", 6144, "symm_mem_comm", 67),
                                TA.covered("switch", 6144, "ca_comm", 67))
     assert TA.offset_free(mnnvl, 8) and TA.offset_free(multimem, 8) and not TA.offset_free(custom, 8)
-    assert TA.route_binding(mnnvl, 8, 3, 6144, 1)[1] == {"WORLD": 8, "N": 6144, "SHOT": TA.mnnvl_shot(3, 6144, 8)}
-    assert TA.route_binding(multimem, 8, 67, 6144, 1)[1]["SIZE"] == 6144
-    assert TA.route_binding(custom, 8, 67, 6144)[1]["SIZE"] == 67 * 6144
+    assert TT.route_binding(mnnvl, 8, 3, 6144, 1)[1] == {"WORLD": 8, "N": 6144, "SHOT": TA.mnnvl_shot(3, 6144, 8)}
+    assert TT.route_binding(multimem, 8, 67, 6144, 1)[1]["SIZE"] == 6144
+    assert TT.route_binding(custom, 8, 67, 6144)[1]["SIZE"] == 67 * 6144
     with pytest.raises(ValueError, match="by its offset"):
-        TA.route_binding(custom, 8, 67, 6144, 1)
+        TT.route_binding(custom, 8, 67, 6144, 1)
 
 
 def test_a_batch_dispatch_request_program_needs_its_batch(tmp_path):

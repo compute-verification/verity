@@ -194,6 +194,7 @@ class StepNeeds:
 
     def _all_reduce(self, M: int, n: int) -> Need:
         from verity_vllm.definitions.registry import tp_allreduce as AR
+        from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
         from verity_vllm.program.frontend.rules.vllm_bindings.collectives import (
             _ROUTE_KINDS,
         )
@@ -206,13 +207,14 @@ class StepNeeds:
         if c is None:
             return Need("tp-allreduce", _id(f"allreduce-{route}", N=self.H, M=M), "no capture", "at other statics")
         try:
-            _, st = AR.route_binding(c, self.W, M, self.H, n)
+            _, st = TT.route_binding(c, self.W, M, self.H, n)
         except ValueError as e:
             return Need("tp-allreduce", _id(f"allreduce-{route}", N=self.H, M=M), f"no capture: {e}", "at other statics")
         return self.kind(_ROUTE_KINDS[c.definition], **st)
 
     def _reduce_norm(self, M: int, n: int) -> list[tuple[Need, int]]:
         from verity_vllm.definitions.registry import tp_allreduce as AR
+        from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
         from verity_vllm.program.frontend.rules.vllm_bindings.collectives import (
             _ROUTE_KINDS,
         )
@@ -227,7 +229,7 @@ class StepNeeds:
             if c is None:
                 return [(Need("fused-allreduce-rmsnorm", _id("allreduce-rmsnorm-fused", N=self.H, M=M), "no capture",
                               "at other statics"), n)]
-            _, st = AR.fused_binding(c, self.W, M, self.H, self.EPS, int(self.tp.num_sms))
+            _, st = TT.fused_binding(c, self.W, M, self.H, self.EPS, int(self.tp.num_sms))
             return [(self.kind(_ROUTE_KINDS[c.definition], **st), n)]
         return [(self._all_reduce(M, n), 1), (self.kind("rmsnorm_fused", N=self.H, EPS=self.EPS, TARGET=self.tp, M=M), n)]
 

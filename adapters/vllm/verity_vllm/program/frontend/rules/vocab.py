@@ -54,6 +54,8 @@ from verity_vllm.definitions.registry import (
     topp_words as _topp_words,  # the keep word as word gates at a constant S
 )
 from verity_vllm.definitions.registry import tp_allreduce as _tp_allreduce
+from verity_vllm.definitions.registry import tp_allreduce_ring as _tp_allreduce_ring
+from verity_vllm.definitions.registry import tp_allreduce_trtllm as _tp_allreduce_trtllm
 from verity_vllm.definitions.registry import value_inputs as _vi
 from verity_vllm.program.frontend import targets as _targets
 
@@ -372,11 +374,11 @@ PROFILE_B1_EAGER_V3 = Vocabulary(
            "all_reduce_rmsnorm_mnnvl": lambda WORLD, N, SHOT, CLUSTER, EPS, FMA:
                ir_bind(_tp_allreduce.AllReduceRmsNormMnnvl, WORLD=WORLD, N=N, SHOT=SHOT, CLUSTER=CLUSTER, EPS=EPS, FMA=FMA),
            "all_reduce_trtllm": lambda WORLD, N, SHOT, FP32ACC:
-               ir_bind(_tp_allreduce.AllReduceTrtllm, WORLD=WORLD, N=N, SHOT=SHOT, FP32ACC=FP32ACC),
+               ir_bind(_tp_allreduce_trtllm.AllReduceTrtllm, WORLD=WORLD, N=N, SHOT=SHOT, FP32ACC=FP32ACC),
            "all_reduce_nccl_ring": lambda WORLD, SIZE, RING, CHANNELS:
-               ir_bind(_tp_allreduce.AllReduceNcclRing, WORLD=WORLD, SIZE=SIZE, RING=RING, CHANNELS=CHANNELS),
+               ir_bind(_tp_allreduce_ring.AllReduceNcclRing, WORLD=WORLD, SIZE=SIZE, RING=RING, CHANNELS=CHANNELS),
            "all_reduce_rmsnorm_trtllm": lambda WORLD, N, SHOT, CLUSTER, EPS, FMA:
-               ir_bind(_tp_allreduce.AllReduceRmsNormTrtllm, WORLD=WORLD, N=N, SHOT=SHOT, CLUSTER=CLUSTER, EPS=EPS, FMA=FMA),
+               ir_bind(_tp_allreduce_trtllm.AllReduceRmsNormTrtllm, WORLD=WORLD, N=N, SHOT=SHOT, CLUSTER=CLUSTER, EPS=EPS, FMA=FMA),
            "all_gather": lambda WORLD, N: ir_bind(TP2.AllGather, WORLD=WORLD, N=N),
            "embedding_shard": lambda VS, H, START: ir_bind(TP2.EmbeddingShard, VS=VS, H=H, START=START),
            # the seeded temperature + top-p token select at the registered split count S (registry.sampling: TemperatureScale ->
