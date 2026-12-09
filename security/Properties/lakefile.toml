@@ -130,5 +130,5 @@ roots = ["Properties.Pouw", "Properties.Pouw.Check", "Properties.Pouw.Commit", "
   "Properties.InferenceOnly.PinnedRead", "Properties.InferenceOnly.RecordForm", "Properties.Verity.LedgerPinned",
   "Properties.System.Accounting.Memory.Pous", "Properties.Spec", "Properties.Spec.Game",
   "Properties.Spec.Sound", "Properties.Remote.Policy", "Properties.Remote.Work", "Properties.Remote.Sampled", "Properties.Spec.Moved",
-  "Properties.Remote.Joined", "Properties.Onsite.Wipe", "Properties.Onsite.Space",
+  "Properties.Remote.Joined", "Properties.Onsite.Wipe", "Properties.Onsite.Shared", "Properties.Onsite.Space",
   "Properties.Onsite.Joined"]

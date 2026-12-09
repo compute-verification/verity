@@ -10,8 +10,8 @@ Each entry as the list holds it takes its parameters and its statement from the 
 only what its own spec uses at some parameters and statement (`uses_taking`), and an entry of a subprotocol's own rounds
 its run's id or what that run's order names (`uses_ofRun`). The policy's entry uses its own id alone
 (`uses_policy`); Pearl+'s uses its own, that of `over(matmul)` and that of one matrix multiplication (`uses_work`), and
-SPOT's its own (`uses_sampled`), so no two of them use one id (`policy_apart_work`, `policy_apart_sampled`,
-`work_apart_sampled`). An entry is sound at the parameters it takes where its spec is sound at every
+SPOT's its own (`uses_sampled`), so no two of them use one id, in any lists (`policy_apart_work`,
+`policy_apart_sampled`, `work_apart_sampled`). An entry is sound at the parameters it takes where its spec is sound at every
 parameters (`listedSound`, by `Core.Spec.takingSound`, or `Core.Spec.takingRefused` where it takes none). What the
 verifier holds of an entry's run up to its bit inside a list's run up to its bit, it holds of the beginning of the
 entry's run inside the list's run (`held_inside`), and a message of a log is the same of every log it begins
@@ -197,21 +197,24 @@ theorem uses_sampled {same : List String} {ties : List Composition.Tie}
   · exact h
   · exact uses_spec_sampled h
 
-theorem policy_apart_work {pp pp' : Json} {x x' : Composition.Stated} {i : String}
-    (h : Uses Policy.policy.listed.spec pp x i)
-    (h' : Uses (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).listed.spec pp' x' i) : False := by
+theorem policy_apart_work {same same' : List String} {ties ties' : List Composition.Tie} {pp pp' : Json}
+    {x x' : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.policyOf same ties).listed.spec pp x i)
+    (h' : Uses (Remote.V1.workOf same' ties').listed.spec pp' x' i) : False := by
   rw [uses_policy h] at h'
   rcases uses_work h' with h | h | h <;> exact absurd h (by decide)
 
-theorem policy_apart_sampled {pp pp' : Json} {x x' : Composition.Stated} {i : String}
-    (h : Uses Policy.policy.listed.spec pp x i)
-    (h' : Uses (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).listed.spec pp' x' i) : False := by
+theorem policy_apart_sampled {same same' : List String} {ties ties' : List Composition.Tie} {pp pp' : Json}
+    {x x' : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.policyOf same ties).listed.spec pp x i)
+    (h' : Uses (Remote.V1.sampledOf same' ties').listed.spec pp' x' i) : False := by
   rw [uses_policy h] at h'
   exact absurd (uses_sampled h') (by decide)
 
-theorem work_apart_sampled {pp pp' : Json} {x x' : Composition.Stated} {i : String}
-    (h : Uses (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).listed.spec pp x i)
-    (h' : Uses (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).listed.spec pp' x' i) : False := by
+theorem work_apart_sampled {same same' : List String} {ties ties' : List Composition.Tie} {pp pp' : Json}
+    {x x' : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.workOf same ties).listed.spec pp x i)
+    (h' : Uses (Remote.V1.sampledOf same' ties').listed.spec pp' x' i) : False := by
   rw [uses_sampled h'] at h
   rcases uses_work h with h | h | h <;> exact absurd h (by decide)
 

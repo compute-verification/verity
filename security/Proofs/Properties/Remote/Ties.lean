@@ -15,8 +15,10 @@ The policy's readers are its record's digest, twice, and the record it is chaine
 the record its commitment names and its window record's digest (`readers_work`), SPOT's its record's digest
 (`readers_sampled`). The case's commitment is the message the verifier holds at the commitment's place
 (`Core.Spec.lastHeld_read`, `Core.Spec.lastHeld_bytes`), the same of the run's log (`message_held`). That is
-`policyTied_of_accepted`, `workTied_of_accepted` and `sampledTied_of_accepted`; then as for each entry's run, the
-entry as remote's list holds it, the list and remote's spec are sound for it (`Properties.Remote.listedSound`,
+`policyTied_of_readers`, `workTied_of_readers` and `sampledTied_of_readers`, in any list whose readers of the entry are
+remote's, and `policyTied_of_accepted`, `workTied_of_accepted` and `sampledTied_of_accepted` in remote's; then as for
+each entry's run, the entry as such a list holds it (`policyTied_listed`, `workTied_listed`, `sampledTied_listed`),
+remote's list and remote's spec are sound for it (`Properties.Remote.listedSound`,
 `Core.Spec.ListWith.listSoundWith`, `Properties.Remote.remoteSound`), and remote's spec for the three together
 (`Core.Spec.soundForAnd`), on the one statement the verifier holds at place 0 (`tiesHold`).
 -/
@@ -112,15 +114,21 @@ theorem lastHeld_first {d : Device} {W : Type} {m : Message W} {next : Option By
   rw [lastHeld_bytes d _ _ _ _ _ _ _ hl 0 (by simp)]
   simp [Held.bytes]
 
-/-- **An accepting last move of the policy's entry ties the policy's run** to the statement's values. -/
-theorem policyTied_of_accepted {q : ByteArray} {x : Core.Composition.Stated} {log : Log}
-    (hA : Accepted Policy.policy.hosted.spec q x (resultOf log).log) : PolicyTied x.values (resultOf log) := by
-  simp only [Policy.policy, Remote.V1.policyOf, Core.Composition.Entry.ofCheck] at hA
+/-- **An accepting last move of the policy's entry ties the policy's run** to the statement's values, in a list whose
+subprotocols `same` commit to one record and which `ties` tie as remote's list does the policy. -/
+theorem policyTied_of_readers {same : List String} {ties : List Core.Composition.Tie}
+    (hr : Core.Composition.readers same ties (InferenceOnlyVerifier.Protocol.protocol : BlobProtocol).toProtocol =
+      Core.Composition.readers Remote.V1.tied Remote.V1.ties
+        (InferenceOnlyVerifier.Protocol.protocol : BlobProtocol).toProtocol)
+    {q : ByteArray} {x : Core.Composition.Stated} {log : Log}
+    (hA : Accepted (Remote.V1.policyOf same ties).hosted.spec q x (resultOf log).log) :
+    PolicyTied x.values (resultOf log) := by
+  simp only [Remote.V1.policyOf, Core.Composition.Entry.ofCheck] at hA
   obtain ⟨held, d, τ, h', rfl, hl, hx⟩ := entry_held Policy.spec _root_.id _ _ q x _ hA
   obtain ⟨c, hc, hb⟩ := lastHeld_first hl rfl rfl
   obtain ⟨c', hc', hcb⟩ := message_held hc
   simp only [bind, Except.bind, pure, Except.pure] at hx
-  rw [readers_policy] at hx
+  rw [hr, readers_policy] at hx
   cases hcc : InferenceOnlyVerifier.Protocol.commitmentOf c.bytes with
   | error why =>
     obtain ⟨v, -, got, hg, -⟩ := named_ok hx _ (List.mem_cons_self ..)
@@ -131,6 +139,11 @@ theorem policyTied_of_accepted {q : ByteArray} {x : Core.Composition.Stated} {lo
     · exact named_one hx (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
         (by simp [Except.toOption, Remote.V1.policyPrevious, hb, hcc])
 
+/-- **An accepting last move of the policy's entry ties the policy's run** to the statement's values. -/
+theorem policyTied_of_accepted {q : ByteArray} {x : Core.Composition.Stated} {log : Log}
+    (hA : Accepted Policy.policy.hosted.spec q x (resultOf log).log) : PolicyTied x.values (resultOf log) :=
+  policyTied_of_readers rfl hA
+
 theorem case_commitment {pp : PouwVerifier.PearlPlus.RunSpec.After} {held : Held} {a b c : ByteArray}
     (h : PouwVerifier.PearlPlus.RunSpec.case pp held = .ok (a, b, c)) :
     b = held.bytes PouwVerifier.PearlPlus.RunSpec.RUN := by
@@ -140,10 +153,15 @@ theorem case_commitment {pp : PouwVerifier.PearlPlus.RunSpec.After} {held : Held
   all_goals (try cases h)
   all_goals simp_all
 
-/-- **An accepting last move of Pearl+'s entry ties Pearl+'s run** to the statement's values. -/
-theorem workTied_of_accepted {q : PouwVerifier.PearlPlus.RunSpec.After} {x : Core.Composition.Stated} {log : Log}
-    (hA : Accepted Work.work.hosted.spec q x (resultOf log).log) : WorkTied x.values (resultOf log) := by
-  simp only [Work.work, Remote.V1.workOf, Core.Composition.Entry.ofRun] at hA
+/-- **An accepting last move of Pearl+'s entry ties Pearl+'s run** to the statement's values, in a list whose
+subprotocols `same` commit to one record and which `ties` tie as remote's list does Pearl+. -/
+theorem workTied_of_readers {same : List String} {ties : List Core.Composition.Tie}
+    (hr : Core.Composition.readers same ties PouwVerifier.PearlPlus.Protocol.protocol.toProtocol =
+      Core.Composition.readers Remote.V1.tied Remote.V1.ties PouwVerifier.PearlPlus.Protocol.protocol.toProtocol)
+    {q : PouwVerifier.PearlPlus.RunSpec.After} {x : Core.Composition.Stated} {log : Log}
+    (hA : Accepted (Remote.V1.workOf same ties).hosted.spec q x (resultOf log).log) :
+    WorkTied x.values (resultOf log) := by
+  simp only [Remote.V1.workOf, Core.Composition.Entry.ofRun] at hA
   obtain ⟨held, d, τ, h', rfl, hl, hx⟩ := entry_held Work.spec _root_.id _ _ q x _ hA
   obtain ⟨k, hk, hl⟩ := lastHeld_read hl rfl rfl
   simp only [Option.getD_some] at hl
@@ -163,7 +181,7 @@ theorem workTied_of_accepted {q : PouwVerifier.PearlPlus.RunSpec.After} {x : Cor
   obtain ⟨a₁, a₂, a₃⟩ := abc
   have h2 := case_commitment hcase
   simp only [hcase, bind, Except.bind, pure, Except.pure] at hx
-  rw [readers_work] at hx
+  rw [hr, readers_work] at hx
   have hcb2 : a₂ = c.bytes := by
     rw [h2, hb]
     simp [Held.bytes, PouwVerifier.PearlPlus.RunSpec.RUN]
@@ -177,15 +195,25 @@ theorem workTied_of_accepted {q : PouwVerifier.PearlPlus.RunSpec.After} {x : Cor
     · exact named_one hx (List.mem_cons_of_mem _ (List.mem_cons_self ..))
         (by simp [Except.toOption, Remote.V1.runExecutionPhase, hcb2, hcc])
 
-/-- **An accepting last move of SPOT's entry ties SPOT's run** to the statement's values. -/
-theorem sampledTied_of_accepted {q : ByteArray} {x : Core.Composition.Stated} {log : Log}
-    (hA : Accepted Sampled.sampled.hosted.spec q x (resultOf log).log) : SampledTied x.values (resultOf log) := by
-  simp only [Sampled.sampled, Remote.V1.sampledOf, Core.Composition.Entry.ofRun] at hA
+/-- **An accepting last move of Pearl+'s entry ties Pearl+'s run** to the statement's values. -/
+theorem workTied_of_accepted {q : PouwVerifier.PearlPlus.RunSpec.After} {x : Core.Composition.Stated} {log : Log}
+    (hA : Accepted Work.work.hosted.spec q x (resultOf log).log) : WorkTied x.values (resultOf log) :=
+  workTied_of_readers rfl hA
+
+/-- **An accepting last move of SPOT's entry ties SPOT's run** to the statement's values, in a list whose
+subprotocols `same` commit to one record and which `ties` tie as remote's list does SPOT. -/
+theorem sampledTied_of_readers {same : List String} {ties : List Core.Composition.Tie}
+    (hs : Core.Composition.readers same ties VStar.Recursive.Sampled.protocol.toProtocol =
+      Core.Composition.readers Remote.V1.tied Remote.V1.ties VStar.Recursive.Sampled.protocol.toProtocol)
+    {q : ByteArray} {x : Core.Composition.Stated} {log : Log}
+    (hA : Accepted (Remote.V1.sampledOf same ties).hosted.spec q x (resultOf log).log) :
+    SampledTied x.values (resultOf log) := by
+  simp only [Remote.V1.sampledOf, Core.Composition.Entry.ofRun] at hA
   obtain ⟨held, d, τ, h', rfl, hl, hx⟩ := entry_held VStar.Recursive.SampledRun.spec _root_.id _ _ q x _ hA
   obtain ⟨r, hr, hb⟩ := lastHeld_first hl rfl rfl
   obtain ⟨r', hr', hrb⟩ := message_held hr
   simp only [VStar.Recursive.SampledRun.case, bind, Except.bind, pure, Except.pure] at hx
-  rw [readers_sampled] at hx
+  rw [hs, readers_sampled] at hx
   cases hcc : Spot.OneStage.commitmentOf r.bytes with
   | error why =>
     obtain ⟨v, -, got, hg, -⟩ := named_ok hx _ (List.mem_cons_self ..)
@@ -194,7 +222,51 @@ theorem sampledTied_of_accepted {q : ByteArray} {x : Core.Composition.Stated} {l
     exact ⟨r', hr', cc, hrb ▸ hcc,
       named_one hx (List.mem_cons_self ..) (by simp [Except.toOption, VStar.Recursive.SampledRun.RECORD, hb, hcc])⟩
 
-/-! ## In remote's list, and remote's spec -/
+/-- **An accepting last move of SPOT's entry ties SPOT's run** to the statement's values. -/
+theorem sampledTied_of_accepted {q : ByteArray} {x : Core.Composition.Stated} {log : Log}
+    (hA : Accepted Sampled.sampled.hosted.spec q x (resultOf log).log) : SampledTied x.values (resultOf log) :=
+  sampledTied_of_readers rfl hA
+
+/-! ## In a list, in remote's list, and remote's spec -/
+
+/-- **The policy's entry, as a list that ties it as remote's does holds it, is sound at 0** for `PolicyTied` of its
+run up to its bit, at the parameters it takes from the statement. -/
+theorem policyTied_listed {same : List String} {ties : List Core.Composition.Tie}
+    (hr : Core.Composition.readers same ties (InferenceOnlyVerifier.Protocol.protocol : BlobProtocol).toProtocol =
+      Core.Composition.readers Remote.V1.tied Remote.V1.ties
+        (InferenceOnlyVerifier.Protocol.protocol : BlobProtocol).toProtocol)
+    (pp : Json) (x : Core.Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+    (Remote.V1.policyOf same ties).listed.spec.SoundFor pp x device fuel
+      (fun run => ∃ q, (Remote.V1.policyOf same ties).paramsIn pp x = .ok q ∧ PolicyTied x.values (resultOf run.log))
+      0 :=
+  listedSound (Remote.V1.policyOf same ties) (fun _ x R => PolicyTied x.values R)
+    (fun q x => soundOfAccepted (Remote.V1.policyOf same ties).hosted.spec q x (PolicyTied x.values) fun _ hA =>
+      policyTied_of_readers hr hA) pp x device fuel
+
+/-- **Pearl+'s entry, as a list that ties it as remote's does holds it, is sound at 0** for `WorkTied` of its run up
+to its bit, at the parameters it takes from the statement. -/
+theorem workTied_listed {same : List String} {ties : List Core.Composition.Tie}
+    (hr : Core.Composition.readers same ties PouwVerifier.PearlPlus.Protocol.protocol.toProtocol =
+      Core.Composition.readers Remote.V1.tied Remote.V1.ties PouwVerifier.PearlPlus.Protocol.protocol.toProtocol)
+    (pp : Json) (x : Core.Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+    (Remote.V1.workOf same ties).listed.spec.SoundFor pp x device fuel
+      (fun run => ∃ q, (Remote.V1.workOf same ties).paramsIn pp x = .ok q ∧ WorkTied x.values (resultOf run.log)) 0 :=
+  listedSound (Remote.V1.workOf same ties) (fun _ x R => WorkTied x.values R)
+    (fun q x => soundOfAccepted (Remote.V1.workOf same ties).hosted.spec q x (WorkTied x.values) fun _ hA =>
+      workTied_of_readers hr hA) pp x device fuel
+
+/-- **SPOT's entry, as a list that ties it as remote's does holds it, is sound at 0** for `SampledTied` of its run up
+to its bit, at the parameters it takes from the statement. -/
+theorem sampledTied_listed {same : List String} {ties : List Core.Composition.Tie}
+    (hs : Core.Composition.readers same ties VStar.Recursive.Sampled.protocol.toProtocol =
+      Core.Composition.readers Remote.V1.tied Remote.V1.ties VStar.Recursive.Sampled.protocol.toProtocol)
+    (pp : Json) (x : Core.Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+    (Remote.V1.sampledOf same ties).listed.spec.SoundFor pp x device fuel
+      (fun run => ∃ q, (Remote.V1.sampledOf same ties).paramsIn pp x = .ok q ∧
+        SampledTied x.values (resultOf run.log)) 0 :=
+  listedSound (Remote.V1.sampledOf same ties) (fun _ x R => SampledTied x.values R)
+    (fun q x => soundOfAccepted (Remote.V1.sampledOf same ties).hosted.spec q x (SampledTied x.values) fun _ hA =>
+      sampledTied_of_readers hs hA) pp x device fuel
 
 theorem policyTied_prefix {values : List (String × ByteArray)} {X Y : Log}
     (h : ∃ C, X.of .verifier ++ C = Y.of .verifier) (hX : PolicyTied values { log := X }) :
@@ -223,10 +295,7 @@ theorem policyListHolds (pp : (Spec.list Policy.specs).Params) (x : (Spec.list P
   obtain ⟨x0, x1, x2, ⟨⟩⟩ := x
   have h := ListWith.listSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 0
     (fun R => ∃ q, Policy.policy.paramsIn p0 x0 = .ok q ∧ PolicyTied x0.values R) 0
-  exact h.1 rfl (by decide)
-    (fun device fuel => listedSound Policy.policy (fun _ x R => PolicyTied x.values R)
-      (fun q x => soundOfAccepted Policy.policy.hosted.spec q x (PolicyTied x.values) fun _ hA =>
-        policyTied_of_accepted hA) p0 x0 device fuel)
+  exact h.1 rfl (by decide) (fun device fuel => policyTied_listed rfl p0 x0 device fuel)
     ⟨fun h => absurd rfl h, fun _ _ hi hp => policy_apart_work hp hi,
       fun _ _ hi hp => policy_apart_sampled hp hi, trivial⟩ device fuel
 
@@ -239,10 +308,7 @@ theorem workListHolds (pp : (Spec.list Policy.specs).Params) (x : (Spec.list Pol
   obtain ⟨x0, x1, x2, ⟨⟩⟩ := x
   have h := ListWith.listSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 1
     (fun R => ∃ q, Work.work.paramsIn p1 x1 = .ok q ∧ WorkTied x1.values R) 0
-  exact h.2.1 rfl (by decide)
-    (fun device fuel => listedSound Work.work (fun _ x R => WorkTied x.values R)
-      (fun q x => soundOfAccepted Work.work.hosted.spec q x (WorkTied x.values) fun _ hA =>
-        workTied_of_accepted hA) p1 x1 device fuel)
+  exact h.2.1 rfl (by decide) (fun device fuel => workTied_listed rfl p1 x1 device fuel)
     ⟨fun _ _ hi hp => policy_apart_work hi hp, fun h => absurd rfl h, fun _ _ hi hp => work_apart_sampled hp hi,
       trivial⟩ device fuel
 
@@ -255,10 +321,7 @@ theorem sampledListHolds (pp : (Spec.list Policy.specs).Params) (x : (Spec.list 
   obtain ⟨x0, x1, x2, ⟨⟩⟩ := x
   have h := ListWith.listSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 2
     (fun R => ∃ q, Sampled.sampled.paramsIn p2 x2 = .ok q ∧ SampledTied x2.values R) 0
-  exact h.2.2.1 rfl (by decide)
-    (fun device fuel => listedSound Sampled.sampled (fun _ x R => SampledTied x.values R)
-      (fun q x => soundOfAccepted Sampled.sampled.hosted.spec q x (SampledTied x.values) fun _ hA =>
-        sampledTied_of_accepted hA) p2 x2 device fuel)
+  exact h.2.2.1 rfl (by decide) (fun device fuel => sampledTied_listed rfl p2 x2 device fuel)
     ⟨fun _ _ hi hp => policy_apart_sampled hi hp, fun _ _ hi hp => work_apart_sampled hi hp, fun h => absurd rfl h,
       trivial⟩ device fuel
 

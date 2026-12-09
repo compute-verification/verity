@@ -15,7 +15,7 @@ and the policy's answer on them accepts (`walk_accept`), so the policy's check a
 What the verifier held then is what it holds of the run's log up to its bit but that bit, its times aside
 (`Core.Spec.Accepted`), so it has the same messages at those places (`message_held`). That is `holds`, by
 `Core.Spec.soundOfAccepted`; the entry's last round holds the spec's check and more (`Core.Spec.alsoAccepted`), on
-the statement's outputs, which is `entryHolds`.
+the statement's outputs, in any list (`entryHoldsOf`) and in remote's (`entryHolds`).
 -/
 
 @[expose] public section
@@ -112,10 +112,17 @@ theorem entry_accepted (S : Spec) (outputs : Json → S.Statement) (case : S.Par
     (h : Accepted (Composition.entry S outputs case readers) pp x log) : Accepted S pp (outputs x.outputs) log :=
   alsoAccepted (S.on S.id fun x : Composition.Stated => outputs x.outputs) _ pp x log h
 
-theorem entryHolds : EntryHolds := fun pp x =>
-  soundOfAccepted entry pp x (RunHeld pp) fun _ hA => by
-    simp only [entry, Composition.Entry.ofCheck] at hA
-    have h := entry_accepted spec _root_.id _ _ pp x _ hA
-    exact runHeld_of_accepted h
+/-- **The policy's entry in a list whose subprotocols `same` commit to one record and which `ties` tie is sound at 0**
+for `RunHeld` of its run up to its bit, on every device family and for every fuel. -/
+theorem entryHoldsOf (same : List String) (ties : List Composition.Tie) :
+    ∀ (pp : ByteArray) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat),
+      (Composition.Entry.ofCheck same ties InferenceOnlyVerifier.Protocol.protocol).hosted.spec.SoundFor pp x device
+        fuel (fun run => RunHeld pp (resultOf run.log)) 0 := fun pp x =>
+  soundOfAccepted (Composition.Entry.ofCheck same ties InferenceOnlyVerifier.Protocol.protocol).hosted.spec pp x
+    (RunHeld pp) fun _ hA => by
+      simp only [Composition.Entry.ofCheck] at hA
+      exact runHeld_of_accepted (entry_accepted spec _root_.id _ _ pp x _ hA)
+
+theorem entryHolds : EntryHolds := entryHoldsOf Remote.V1.tied Remote.V1.ties
 
 end Properties.Remote.Policy
