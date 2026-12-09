@@ -101,7 +101,7 @@ def BlobProtocol.hosted (P : BlobProtocol) : Hosted :=
 def BlobProtocol.main (P : BlobProtocol) (args : List String) : IO UInt32 := do
   match args with
   | ["id"] => IO.println P.id; return 0
-  | "spec" :: rest => Hosted.main [P.hosted] rest
+  | "spec" :: rest => Hosted.main [P.hosted.stating fun _ => Hosted.MESSAGE] rest
   | "check" :: params :: commitment :: evidence :: blobs =>
     let bs ← blobs.toArray.mapM fun (f : String) => IO.FS.readBinFile f
     let a := P.answer (← IO.FS.readBinFile params) (← IO.FS.readBinFile commitment) (← IO.FS.readBinFile evidence) bs

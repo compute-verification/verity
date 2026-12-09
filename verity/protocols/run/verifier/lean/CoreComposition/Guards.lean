@@ -174,7 +174,7 @@ private def refusalsOf (h : Hosted) (params : V (List Json)) (outputs : List (St
   let statement := Json.mkObj [("outputs", Json.mkObj outputs),
     ("values", Json.mkObj (values.map fun (what, value) => (what, Flock.hexOf value)))]
   let run : V Json := do
-    h.honest <| Json.mkObj [("params", .arr (← params).toArray), ("statement", Json.null),
+    h.honest <| Json.mkObj [("params", .arr (← params).toArray),
       ("given", Flock.hexOf (Protocol.frame #[statement.compress.toUTF8, Protocol.frame inputs.toArray])),
       ("coins", (0 : Nat)), ("fuel", (64 : Nat))]
   match run with

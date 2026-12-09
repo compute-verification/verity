@@ -109,9 +109,10 @@ A list's configuration (`verity/config/v1`, `verity.build.check_list`) runs the 
 path picked by the format alone. Its parties are the spec's (`list_parties`, asked of `product spec`, `LIST_HOST`,
 built where it isn't), and ``--bindings FILE`` is TOML of these, each path from the file's directory:
 
-    params = "PATH"                              the run's parameters: {"params": [each entry's], "statement": null},
-                                                 each entry's with its keys in the configuration (``[params."ID"]``)
-                                                 added, none of which it restates (else refused ``restated``)
+    params = "PATH"                              the run's parameters: {"params": [each entry's]}, each entry's with
+                                                 its keys in the configuration (``[params."ID"]``) added, none of which
+                                                 it restates (else refused ``restated``); no statement, which the
+                                                 prover says in the run (else refused ``statement``)
     path = ["DIR", ...]                          directories on each party's process's sys.path
     [party.P]  device, data, key, state          device: module:attr, called (role, data) for what P's device gives
                                                  it (`verity.runtime.process`'s capabilities and device); key: its file;
@@ -834,9 +835,12 @@ def list_params(cfg: Mapping[str, Any], path: str) -> dict[str, Any]:
     """The run's parameters: the bindings' file at ``path`` (module docstring), each entry's parameters with its table's
     in the configuration (``[params."ENTRY-ID"]``) added. Refused by name where the file's ``params`` is no list of one
     for each entry (``entries``), where an entry the configuration states keys of has parameters that are no object
-    (``binding``), and where the file states a key the configuration states (``restated``): the auditor's parameter is
-    not the bindings' to restate."""
+    (``binding``), where the file states a key the configuration states (``restated``): the auditor's parameter is
+    not the bindings' to restate, and where it states a statement (``statement``), which the prover says in the run."""
     got = json.loads(Path(path).read_text())
+    if isinstance(got, Mapping) and "statement" in got:
+        raise Refused("statement", f"{path} states a statement: the list's statement is the prover's first message in "
+                                   "the run, from its input, and no parameter")
     ids, tables = list_entries(cfg["protocol"]), cfg.get("params", {})
     each = got.get("params") if isinstance(got, Mapping) else None
     if not isinstance(each, list) or len(each) != len(ids):
@@ -851,7 +855,7 @@ def list_params(cfg: Mapping[str, Any], path: str) -> dict[str, Any]:
             raise Refused("restated", f"{path} states {e}'s {', '.join(both)}, which the configuration states: the "
                                       "auditor's parameter is not the bindings' to restate")
         out.append({**mine, **table} if table else mine)
-    return {**got, "params": out}
+    return {"params": out}
 
 
 class RunKey:
