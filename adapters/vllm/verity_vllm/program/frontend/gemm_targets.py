@@ -158,6 +158,13 @@ class GemmTarget:
     #: ``bf16_moe_tuned_tile`` and ``fp8_moe_tuned_tile`` (the fused-MoE experts at vLLM's tuned tiles, or its default tiles where the
     #: device has no table), ``dsa_mqa_logits`` (DeepGEMM's fp8 MQA logits of the DSA indexer).
     kernels: Mapping[str, str] = field(default_factory=dict)
+    #: the tensor-core step family (`TargetProfile.tensor_core_family`, the key of `targets.TARGETS`); None = the target's attention,
+    #: bias and expert chains are registered on no family
+    family: str | None = None
+    #: the FlashAttention version vLLM's selector takes on this target when none is declared (`effective_flash_attn_version`)
+    flash_attn_default: int = 2
+    #: the layout the ``fp8_block_linear`` kernel stores block-FP8 weight scales in (`model.FP8_WEIGHT_SCALE_LAYOUTS`)
+    fp8_weight_scales: str = "f32_blocks"
 
     def launch_config(self, M: int, N: int, K: int) -> tuple[dict[str, Any], int, int, str]:
         """vLLM `_get_matmul_config(M, N, K, bf16, default)` on this target: `(constexprs, num_warps, num_stages, source)`;
@@ -191,7 +198,7 @@ class GemmTarget:
 
 REGISTERED: dict[str, GemmTarget] = {
     "ada": GemmTarget(
-        key="ada", compute_capabilities=((8, 9),), vllm_arch_family="ada", dot="AmpereBF16TcDot16", tuned_table=ADA_TUNED_GEMM,
+        key="ada", family="ampere", compute_capabilities=((8, 9),), vllm_arch_family="ada", dot="AmpereBF16TcDot16", tuned_table=ADA_TUNED_GEMM,
         evidence=(("Tier A: LLAMA32_1B / SMOLLM2 / QWEN05 eager captures on the RTX 4090 and L40S (sm_89), every GEMM launch "
                   "(default tiling and the (2048,2048) table buckets M<=1 / M<=32) bit-exact against Gemm_v1{K,N} — tests/engine/test_gen_llama.py, "
                   "mma.AMPERE_BF16 (Ada's bf16 mma.sync is parameter-identical to Ampere's, verity.circuits.silicon.models.ADA_BF16_M16N8K16)"),
@@ -201,7 +208,7 @@ REGISTERED: dict[str, GemmTarget] = {
                   "bucket incl. (151936,2048) M<=4 bm16 and the block_k-128 row (2048,6144)), 152,105,216 coordinates bit-exact against Gemm_v1{K,N}, "
                   "GPU re-run deterministic"),)),
     "ampere": GemmTarget(
-        key="ampere", compute_capabilities=((8, 0),), vllm_arch_family=None, dot="AmpereBF16TcDot16", tuned_table={},
+        key="ampere", family="ampere", compute_capabilities=((8, 0),), vllm_arch_family=None, dot="AmpereBF16TcDot16", tuned_table={},
         evidence=(("Measured by verity_vllm/program/gemm_target_correspondence.py on an A100-SXM4-80GB (cc 8.0, 108 SMs): "
                   "all 5 Llama-3.2-1B GEMM shapes x M in {1,2,7,13,32,128,129,515,1024} (+ stress families at M 1/7/129) launched with the default "
                   "128/128/64 8w/3s tiling (vLLM family None), Triton PTX sm_80 mma.sync.m16n8k16 bf16 only, bit-exact against the single ascending "
@@ -210,7 +217,7 @@ REGISTERED: dict[str, GemmTarget] = {
     # 26-bit adder, floor -133; the wgmma re-measurement = Hawkeye's H100 `mma.sync.m16n8k16` model), so the Definition is the
     # statics-lifted `Gemm_v2{K,N,DOT}` (`verity_vllm.program.frontend.targets.gemm_spec`), not `Gemm_v1`.  vLLM family "hopper": the tuned table above.
     "hopper": GemmTarget(
-        key="hopper", compute_capabilities=((9, 0),), vllm_arch_family="hopper", dot="HopperBF16WgmmaDot16", tuned_table=HOPPER_TUNED_GEMM,
+        key="hopper", family="hopper", flash_attn_default=3, compute_capabilities=((9, 0),), vllm_arch_family="hopper", dot="HopperBF16WgmmaDot16", tuned_table=HOPPER_TUNED_GEMM,
         kind="Gemm_v2{K,N,DOT=HopperBF16WgmmaDot16_v1}", fp8_block_dot="HopperE4m3QgmmaDot32", fp8_moe_dot="HopperE4m3QgmmaDot32",
         kernels={"bf16_linear": "cublas", "bf16_f32out": "cublas", "router_gemm": "cutedsl_ll_bf16",
                  "fp8_block_linear": "flashinfer_deepgemm", "sparse_mla": "fa3", "sparse_mla_fp8": "flashmla", "dense_mha_prefill": "fa3",
@@ -227,7 +234,7 @@ REGISTERED: dict[str, GemmTarget] = {
     # 5090) is HOPPER_BF16_M16N8K16, not the Ampere/Ada pipeline.  `HopperBF16WgmmaDot16_v1` evaluates HOPPER_BF16_WGMMA_K16, the same
     # parameters.  vLLM family None: a Triton launch would take the default tiling for every shape.
     "blackwell_consumer": GemmTarget(
-        key="blackwell_consumer", compute_capabilities=((12, 0),), vllm_arch_family=None, dot="HopperBF16WgmmaDot16", tuned_table={},
+        key="blackwell_consumer", family="blackwell_consumer", compute_capabilities=((12, 0),), vllm_arch_family=None, dot="HopperBF16WgmmaDot16", tuned_table={},
         kind="Gemm_v2{K,N,DOT=HopperBF16WgmmaDot16_v1}", fp8_dot="BlackwellE4m3QmmaDot32", fp8_scale_order="no_swap",
         fp8_block_dot="BlackwellE4m3QmmaDot32", fp8_moe_dot="BlackwellE4m3QmmaDot32", fp4_dot="BlackwellNvf4OmmaDot64",
         evidence=(("core verity.circuits.silicon.instructions: the cc 12.0 mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 entry is pinned to "
@@ -288,19 +295,20 @@ REGISTERED: dict[str, GemmTarget] = {
     # cc 10.3 (the B300): served Builds only, a record of its own.  A launch is in `kernels` only where a B300 capture of GLM-5.3's
     # served kernel admitted its Definition; every other launch is refused by name (`targets.kernel_of`).
     "blackwell_ultra": GemmTarget(
-        key="blackwell_ultra", compute_capabilities=((10, 3),), vllm_arch_family="blackwell", dot="HopperBF16WgmmaDot16", tuned_table={},
+        key="blackwell_ultra", family="blackwell_ultra", fp8_weight_scales="ue8m0_rows", compute_capabilities=((10, 3),),
+        vllm_arch_family="blackwell", dot="HopperBF16WgmmaDot16", tuned_table={},
         kind="Gemm_v2{K,N,DOT=HopperBF16WgmmaDot16_v1}",
         batch_invariant_refusal="vLLM has no sparse-MLA backend under batch invariance on cc 10.3 (FLASHINFER_MLA_SPARSE and "
                                 "FLASHMLA_SPARSE refuse it), and no batch-invariant launch on cc 10.3 has a correspondence run",
         kernels={"sparse_mla": "trtllm_gen", "sparse_mla_fp8": "trtllm_gen", "dense_mha_prefill": "trtllm_ragged",
                  "masked_mha_prefill": "fa4_masked", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
                  "dsa_mqa_logits": "deepgemm_blackwell", "bf16_linear": "cublas", "bf16_f32out": "cublas", "fp8_moe_experts": "trtllm_moe",
-                 "router_gemm": "cutedsl_ll_bf16"},
+                 "router_gemm": "cutedsl_ll_bf16_cc10x"},
         evidence=(f"glm53_b300_sparse_mla_capture ({EVIDENCE['glm53_b300_sparse_mla_capture']['run_record']}): the TRT-LLM-gen "
                   "sparse MLA decode's bf16 tcgen05 kind::f16 steps equal HopperBF16WgmmaDot16_v1 in SparseMlaBlackwell_v1 (`sparse_mla`)",
                   f"glm53_b300_fp8_capture ({EVIDENCE['glm53_b300_fp8_capture']['run_record']}): DeepGEMM's cc 10.x fp8 linear equals "
                   "DeepGemmFp8LinearMxf8_v1 at M 1 to 1024 (`fp8_block_linear`), and TritonExperts' fused_moe_kernel at vLLM's default "
-                  "tiles equals MoeExpertFp8Gemm(W)_v1 with the step `fp8_moe.launch_dot` picks on cc 10.x (`fp8_moe_tuned_tile`)",
+                  "tiles equals MoeExpertFp8Gemm(W)_v1 with the step `fp8_moe.tcgen05_dot` picks (`fp8_moe_tuned_tile`)",
                   f"glm53_b300_mqa_logits_capture ({EVIDENCE['glm53_b300_mqa_logits_capture']['run_record']}): DeepGEMM's cc 10.x fp8 "
                   "MQA logits equal DsaMqaLogitsBlackwell_v1 (`dsa_mqa_logits`)",
                   f"glm53_b300_fp8_decode_capture ({EVIDENCE['glm53_b300_fp8_decode_capture']['run_record']}): the TRT-LLM-gen sparse "
@@ -345,6 +353,12 @@ def vllm_tuned_gemm_arch_family(compute_capability: tuple[int, int]) -> str | No
     if major == 8 and minor == 9:
         return "ada"
     return None
+
+
+def registered_target(compute_capability) -> GemmTarget | None:
+    """The record whose `compute_capabilities` hold the capability, None where none does; no arch-family or batch-invariance check."""
+    cc = (int(compute_capability[0]), int(compute_capability[1]))
+    return next((t for t in REGISTERED.values() if cc in t.compute_capabilities), None)
 
 
 def gemm_target_for(compute_capability, arch_family: Any = ..., *, batch_invariant: bool = True) -> GemmTarget:

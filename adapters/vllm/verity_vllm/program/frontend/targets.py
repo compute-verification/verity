@@ -132,7 +132,7 @@ TARGETS: dict[str, dict[str, Any]] = {
                                                      "306,432 words equal BiasAdd_v1(Gemm_v2{DOT=HopperBF16WgmmaDot16_v1}), and 80,572 of them "
                                                      "differ from the bias added before the rounding (F.linear's cuBLASLt epilogue)"}},
     # no FlashAttention version, bf16 fused-MoE step or biased linear: no B300 capture admits one
-    "blackwell_datacenter": {"dot_id": "HopperBF16WgmmaDot16_v1",
+    "blackwell_ultra": {"dot_id": "HopperBF16WgmmaDot16_v1",
                              "instruction": "tcgen05.mma.cta_group::1.kind::f16 (SASS UTCHMMA), a k16 step into a TMEM accumulator",
                              "pipeline": "HOPPER_BF16_WGMMA_K16's parameters (one group of 16, width 26, floor -133)",
                              "flash_attn_versions": (),
@@ -185,30 +185,26 @@ def kernel_refusal(profile: TargetProfile, launch: str, kernel: str | None = Non
     return f"numerics_unregistered: {launch} on cc {profile.capability_str} runs {got!r}, not {kernel!r} (GemmTarget.kernels)"
 
 
-#: `GateLinear`'s tier dispatch by the name a `GemmTarget.kernels["router_gemm"]` carries, then by the compute capability's major
-#: (vLLM's table for cc 9.0, or the one for the cc 10.x family): (M, K, N) -> (kernel, statics)
-ROUTER_TIERS: dict[str, dict[int, Any]] = {"cutedsl_ll_bf16": {9: dispatch_sm90, 10: dispatch_sm100f}}
+#: `GateLinear`'s tier dispatch by the name a `GemmTarget.kernels["router_gemm"]` carries (vLLM's table for cc 9.0, or the one for
+#: the cc 10.x family): (M, K, N) -> (kernel, statics)
+ROUTER_TIERS: dict[str, Any] = {"cutedsl_ll_bf16": dispatch_sm90, "cutedsl_ll_bf16_cc10x": dispatch_sm100f}
 
 
 def router_gemm_tier(profile: TargetProfile, M: int, K: int, N: int) -> tuple[str, dict]:
     """The tier vLLM's `GateLinear` runs for a bf16 router GEMM of M tokens over [N, K] on the declared target: ``("dotprod" |
     "splitk" | "cublas", statics)``; `UnregisteredTarget` where the target registers none."""
-    tiers = ROUTER_TIERS[kernel_of(profile, "router_gemm")]
-    major = profile.compute_capability[0]
-    if major not in tiers:
-        raise UnregisteredTarget(f"router_gemm on cc {profile.capability_str}: no registered dispatch table")
-    return tiers[major](M, K, N)
-
-
-#: the weight scale layout (`model.FP8_WEIGHT_SCALE_LAYOUTS`) each ``fp8_block_linear`` kernel's weights are stored in, where it is not
-#: the checkpoint's f32 blocks
-FP8_WEIGHT_SCALE_LAYOUT = {"deepgemm_mxf8": "ue8m0_rows"}
+    kernel = kernel_of(profile, "router_gemm")
+    if kernel not in ROUTER_TIERS:
+        raise UnregisteredTarget(f"router_gemm {kernel!r} on cc {profile.capability_str}: no registered dispatch table (ROUTER_TIERS)")
+    return ROUTER_TIERS[kernel](M, K, N)
 
 
 def fp8_weight_scale_layout(profile: TargetProfile) -> str:
-    """The layout the declared target's ``fp8_block_linear`` kernel stores block-FP8 weight scales in (``f32_blocks`` where it
-    registers none)."""
-    return FP8_WEIGHT_SCALE_LAYOUT.get(registered_kernel(profile, "fp8_block_linear") or "", "f32_blocks")
+    """The layout the declared target's ``fp8_block_linear`` kernel stores block-FP8 weight scales in (`GemmTarget.fp8_weight_scales`;
+    ``f32_blocks`` where it registers no such kernel)."""
+    if registered_kernel(profile, "fp8_block_linear") is None:
+        return "f32_blocks"
+    return gemm_target(profile).fp8_weight_scales
 
 
 def mqa_logits_spec(profile: TargetProfile, N: int, H: int, D: int) -> SpecializedDefinition:
@@ -292,14 +288,14 @@ def _fp8_moe_tile_rules() -> dict[str, tuple[Any, Any]]:
     (BM, BN) -> the SWAP_AB vLLM's `enable_swap_ab` takes on that target (fused_moe/utils.py:628-633: cc 9.0 only)."""
     from verity_vllm.definitions.registry import fp8_moe
     return {"triton_mma_rule": (fp8_moe.sm90_dot, lambda bm, bn: bm < 64 and bn >= 64),
-            "triton_tcgen05_rule": (lambda bm, bn, warps, swap: fp8_moe.launch_dot(10, bm, bn, warps, swap), lambda bm, bn: False)}
+            "triton_tcgen05_rule": (fp8_moe.tcgen05_dot, lambda bm, bn: False)}
 
 
 def moe_expert_fp8_launch_dot(profile: TargetProfile, bm: int, bn: int, warps: int, swap: bool) -> PrimitiveDefinition:
     """The registered e4m3 k32 step of one block-FP8 fused-MoE launch.
 
     A tuned launch on a target whose `GemmTarget.kernels` registers ``fp8_moe_tuned_tile`` is tile-dependent: its step is that
-    kernel's rule (`_fp8_moe_tile_rules`; cc 9.0's is `fp8_moe.sm90_dot`, cc 10.3's `fp8_moe.sm100_dot`, Triton 3.7.1's lowering
+    kernel's rule (`_fp8_moe_tile_rules`; cc 9.0's is `fp8_moe.sm90_dot`, cc 10.3's `fp8_moe.tcgen05_dot`, Triton 3.7.1's lowering
     rules).  Other registered targets and batch-invariant launches use their target-wide `GemmTarget.fp8_moe_dot`.
     """
     rule = gemm_target(profile).kernels.get("fp8_moe_tuned_tile")

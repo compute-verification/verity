@@ -141,7 +141,7 @@ def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
     assert gt.kernels == {"sparse_mla": "trtllm_gen", "sparse_mla_fp8": "trtllm_gen", "dense_mha_prefill": "trtllm_ragged",
                           "masked_mha_prefill": "fa4_masked", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
                           "dsa_mqa_logits": "deepgemm_blackwell", "bf16_linear": "cublas", "bf16_f32out": "cublas",
-                          "fp8_moe_experts": "trtllm_moe", "router_gemm": "cutedsl_ll_bf16"}
+                          "fp8_moe_experts": "trtllm_moe", "router_gemm": "cutedsl_ll_bf16_cc10x"}
     for key in ("glm53_b300_sparse_mla_capture", "glm53_b300_fp8_capture", "glm53_b300_mqa_logits_capture", "glm53_b300_fp8_decode_capture",
                 "glm53_b300_prefill_capture", "glm53_b300_cublas_routes", "glm53_trtllm_moe_capture", "glm53_b300_router_capture"):
         assert any(EVIDENCE[key]["run_record"] in e for e in gt.evidence)
@@ -159,10 +159,23 @@ def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
         ("dotprod", {"BS": 256, "VEC": 8}), *[("splitk", {"SPLIT_K": s, "TILE_K": 256, "WARPS": 4}) for s in (6, 8, 6, 8)],
         ("cublas", {})]
     assert TG.router_gemm_tier(HOPPER_TP, 11, 6144, 256) == ("splitk", {"SPLIT_K": 8, "TILE_K": 256, "WARPS": 4})
-    assert B300_TP.tensor_core_family == "blackwell_datacenter" and TG.tensor_core_dot(B300_TP) is TG.tensor_core_dot(HOPPER_TP)
-    with pytest.raises(TG.UnregisteredTarget, match="flash_attn_version 2 on blackwell_datacenter"):
+    assert B300_TP.tensor_core_family == "blackwell_ultra" and TG.tensor_core_dot(B300_TP) is TG.tensor_core_dot(HOPPER_TP)
+    assert TG.fp8_weight_scale_layout(B300_TP) == "ue8m0_rows" and TG.fp8_weight_scale_layout(HOPPER_TP) == "f32_blocks"
+    with pytest.raises(TG.UnregisteredTarget, match="flash_attn_version 2 on blackwell_ultra"):
         TG.check_flash_attn_registered(B300_TP)
     assert TG.moe_expert_dot(B300_TP) is None and TG.gemm_bias_dot(B300_TP) is None
+
+
+def test_a_new_architecture_is_one_registered_record(monkeypatch):
+    """The family, the default FlashAttention version, the router tiers and the weight-scale layout of a capability are read off its
+    record: a record at a new capability carries them with no other table edited."""
+    new = dataclasses.replace(GT.REGISTERED["blackwell_ultra"], key="new", compute_capabilities=((11, 0),), vllm_arch_family=None,
+                              family="hopper", flash_attn_default=3)
+    monkeypatch.setitem(GT.REGISTERED, "new", new)
+    tp = B300_TP.with_overrides(compute_capability=(11, 0))
+    assert (tp.tensor_core_family, tp.effective_flash_attn_version(), TG.fp8_weight_scale_layout(tp)) == ("hopper", 3, "ue8m0_rows")
+    assert TG.router_gemm_tier(tp, 11, 6144, 256) == TG.router_gemm_tier(B300_TP, 11, 6144, 256)
+    assert B300_TP.with_overrides(compute_capability=(11, 1)).tensor_core_family == "unregistered:11.1"
 
 
 @pytest.mark.parametrize("bm, bn, warps, dot", [(16, 64, 4, "HopperE4m3MmaV2Dot32_v1"), (16, 128, 4, "HopperE4m3MmaV2Dot32_v1"),
