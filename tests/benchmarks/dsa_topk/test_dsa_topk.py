@@ -198,6 +198,23 @@ def test_cooperative_topk_with_no_image_runs_persistent_topk(monkeypatch):
     assert canon.record(read=False)["rerouted"] == 1
 
 
+def test_a_rerouted_cooperative_call_writes_its_short_rows_whatever_persistent_topk_left_there(monkeypatch):
+    """Rule: past the reroute a row of at most k keys is 0..n-1 then -1 and a longer row is left to the pass;
+    weakening: a short row holding the indices an earlier, longer call left in the reused output, so that a short
+    request's tokens depend on what the engine served before it."""
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(dsa_topk, "_capturing", lambda: False)
+    monkeypatch.setattr(dsa_topk, "cooperative_built", lambda device: False)
+    canon = Recorder()
+    ns = fake_ns([])
+    dsa_topk.install(ns, canon)
+    k, wide = 4, torch.zeros(4, 16)
+    out = torch.full((4, k), 7, dtype=torch.int32)
+    ns.cooperative_topk(wide, torch.tensor([2, 4, 9, 0], dtype=torch.int32), out, object(), k, 9)
+    assert out.tolist() == [[0, 1, -1, -1], [0, 1, 2, 3], [7, 7, 7, 7], [-1, -1, -1, -1]]
+    assert [x for x, *_ in canon.runs] == ["cooperative_topk"]
+
+
 def test_cooperative_built_is_the_pins_capabilities(monkeypatch):
     torch = pytest.importorskip("torch")
     monkeypatch.setattr(dsa_topk, "_COOPERATIVE", {})

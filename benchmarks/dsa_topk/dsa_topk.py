@@ -4,7 +4,8 @@ entry point group ``vllm.general_plugins``, run in every process whose path hold
 past ``k`` keys are rewritten in their canonical form (`reference`), on the device, before attention reads them.
 
 vLLM's kernels write a row of ``n <= k`` keys as ``0, 1, ..., n - 1`` and then ``-1``, the same every run, and this
-leaves those rows untouched (no kernel runs when no row of the call can be longer than ``k``). A longer row's kernels
+leaves those rows untouched (no kernel runs when no row of the call can be longer than ``k``), but where
+``cooperative_topk`` has no image and ``persistent_topk`` runs in its place, whose short rows it writes (`short_rows`). A longer row's kernels
 place the selected indices with shared-memory atomics, so their order varies run to run, and they admit the keys tied at
 the k-th score in atomic order, so the set can vary too; the sparse attention then sums over the keys in that order.
 The canonical row's selection is the registered relation's top-k set (`verity_vllm.definitions.registry.dsa_topk`'s
@@ -277,6 +278,18 @@ def cooperative_built(device: Any) -> bool:
     return _COOPERATIVE[device]
 
 
+def short_rows(out: Any, lengths: Any, k: int, rows: int) -> None:
+    """Each of the first ``rows`` rows of ``out`` of at most ``k`` keys (``lengths``) written as `reference`'s short
+    row, ``0..n-1`` then ``-1``, in place; the longer rows as they are. ``persistent_topk`` at the logits' width, which
+    stands in for ``cooperative_topk`` where it has no image, is not relied on to write a short row."""
+    import torch
+
+    n = lengths.reshape(-1)[:rows].to(torch.int64).reshape(-1, 1)
+    col = torch.arange(k, dtype=torch.int64, device=out.device).reshape(1, -1)
+    row = out[:rows, :k]
+    row.copy_(torch.where(n <= k, torch.where(col < n, col, -1), row.to(torch.int64)).to(out.dtype))
+
+
 def wrappers(canon: Canon, reals: dict[str, Callable[..., Any]] | None = None
              ) -> dict[str, Callable[[Callable[..., Any]], Callable[..., Any]]]:
     """Each op's wrapper around its real op: the op, then `Canon.run` on its output when a row of the call can be
@@ -310,6 +323,7 @@ def wrappers(canon: Canon, reals: dict[str, Callable[..., Any]] | None = None
             def op(logits, lengths, output, workspace, k, max_seq_len):
                 if name == "cooperative_topk" and not cooperative_built(logits.device):
                     reals["persistent_topk"](logits, lengths, output, workspace, k, logits.shape[1])
+                    short_rows(output, lengths, k, logits.shape[0])
                     canon.rerouted += 1
                 else:
                     real(logits, lengths, output, workspace, k, max_seq_len)
