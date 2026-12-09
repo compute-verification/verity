@@ -58,7 +58,7 @@ from verity_vllm.definitions.registry.ragged_mha_trtllm import check_head_static
 from verity_vllm.definitions.registry.sparse_mla_split import MufuLg2Ftz
 
 _B300 = EVIDENCE["glm53_b300_prefill_capture"]
-_CONF = ("exact-model-tested; B300 (cc 10.3; vLLM d9105ea80's vendored sm100_hd256_2cta_fmha_forward): property "
+_CONF = ("exact-model-tested; B300 (cc 10.3; vLLM d9105ea80's vendored FA4 hd256 2-CTA forward kernel): property "
          "glm53_b300_prefill_capture (record {record}, run {run_record}), 17 masked prefills of 2049 to 32768 keys (varlen, and "
          "contexts of 2048 to 16384 with 4096 or 8192 new), every one of the 360,288,256 output, lse and merged words equal to the "
          "kernel's twin, and 131 sampled rows to the Definitions; TRT-LLM's twin refuted on 77 rows (tests/program/data keeps two "
