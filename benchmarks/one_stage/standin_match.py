@@ -10,8 +10,8 @@ eager and not batch invariant (vLLM has no sparse MLA backend for batch invarian
 and the decode steps snapshotted (a prompt past the top-k's 2,048 keys reaches the MQA logits). ``--arm triton`` declares
 the Triton experts on the auto KV cache; ``--arm served`` leaves the experts to vLLM's selection on an FP8 KV cache, as the served
 engine runs. The stand-in runs the V1 model runner, whose ``_sample`` the capture hooks. ``check`` folds the log with the stand-in's
-derived profile at TP1 (`generic.build_profile`), evaluates each bound Call (`evaluate_batch`) on its operands as `a11.operands`
-reads them and holds its returns to the capture (`a11.call_twin`); ``OUT/table.json`` has, per step, layer and launch, the Calls
+derived profile at TP1 (`generic.build_profile`), evaluates each bound Call of the snapshotted steps (`evaluate_batch`, in a
+child of its own under ``--call-s`` and ``--call-gb``) on its operands as `a11.operands` reads them and holds its returns to the capture (`a11.call_twin`); ``OUT/table.json`` has, per step, layer and launch, the Calls
 bound and exact, bound and mismatched (words), bound and not evaluated, and the launches no pattern binds with the reason, or
 the fold's refusal; ``OUT/launches.json`` has every top-level launch per step, layer and module, and the first layers' weights.
 """
@@ -94,12 +94,45 @@ def capture(a) -> int:
     return subprocess.call(args, env=env)
 
 
-class Budget(Exception):
-    pass
+def _vm_bytes() -> int:
+    for line in Path("/proc/self/status").read_text().splitlines():
+        if line.startswith("VmSize:"):
+            return int(line.split()[1]) << 10
+    return 0
+
+
+def _isolated(fn, seconds: int, extra_bytes: int) -> dict:
+    """``fn()``'s dict, computed in a forked child under ``seconds`` of time and ``extra_bytes`` of address space past the
+    parent's, so one Call too large to evaluate is reported and frees what it took."""
+    import resource
+    r, w = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        os.close(r)
+        try:
+            limit = _vm_bytes() + extra_bytes
+            resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+            signal.alarm(seconds)
+            out = {"ok": fn()}
+        except MemoryError:
+            out = {"error": f"over {extra_bytes >> 30} GiB"}
+        except BaseException as e:  # noqa: BLE001
+            out = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
+        try:
+            os.write(w, json.dumps(out, default=str).encode())
+        finally:
+            os._exit(0)
+    os.close(w)
+    with os.fdopen(r, "rb") as f:
+        data = f.read()
+    _, status = os.waitpid(pid, 0)
+    if not data:
+        return {"error": f"died ({'signal ' + str(os.WTERMSIG(status)) if os.WIFSIGNALED(status) else 'exit ' + str(os.WEXITSTATUS(status))})"}
+    return json.loads(data)
 
 
 def _alarm(*_):
-    raise Budget()
+    raise TimeoutError("over the Call's time")
 
 
 def check(a) -> int:
@@ -154,6 +187,10 @@ def check(a) -> int:
     _attach_specs(res)
     print(f"[check] fold {time.time() - t0:.0f}s: {len(res.instances)} Calls, {res.report.unsupported} unbound launches, "
           f"{len(res.errors)} errors", flush=True)
+    fold_doc = {"calls": len(res.instances), "unbound": res.report.unsupported, "unbound_ops": res.report.unsupported_ops,
+                "by_pattern": res.report.by_pattern, "by_spec": res.report.by_spec,
+                "errors": [{k: str(v)[:400] for k, v in e.items()} for e in res.errors[:50]]}
+    (out / "table.json").write_text(json.dumps({"fold": fold_doc, "table": None}, indent=1, default=str) + "\n")
     store = SnapshotStore(cap)
     vals = Values(res, store, None)
     writes = a11.write_events(res)
@@ -163,6 +200,13 @@ def check(a) -> int:
     seen: set = set()
     signal.signal(signal.SIGALRM, _alarm)
     deadline = time.time() + a.budget_s
+    snapped = set(store.steps)
+
+    def evaluate_one(spec, m):
+        args = [w.reshape(1, -1) for w in a11.operands(res, store, vals, m)]
+        got = np.asarray(evaluate_batch(spec, *args)).reshape(-1)
+        return a11.call_twin(store, m, [int(x) for x in got], writes)
+
     for m in res.instances:
         step, module, op = where.get(m["event"], (m.get("step"), None, None))
         spec = m["_spec"]
@@ -170,26 +214,18 @@ def check(a) -> int:
         r = rows[key]
         r["specs"].add(spec.id)
         once = (key, spec.id)
-        if once in seen or time.time() > deadline:
+        if once in seen or key[0] not in snapped or time.time() > deadline:
             r["not_evaluated"] += 1
             continue
         seen.add(once)
-        signal.alarm(a.call_s)
-        try:
-            params, _ret = spec.signature()
-            args = [w.reshape(1, -1) for w in a11.operands(res, store, vals, m)]
-            got = np.asarray(evaluate_batch(spec, *args)).reshape(-1)
-            tw = a11.call_twin(store, m, [int(x) for x in got], writes)
-        except Budget:
+        got = _isolated(lambda: evaluate_one(spec, m), a.call_s, a.call_gb << 30)
+        if "error" in got:
             r["not_evaluated"] += 1
-            r["why"].append(f"{spec.id}: over {a.call_s} s")
+            r["why"].append(f"{spec.id}: {got['error']}")
+            print(f"[check] step {key[0]} layer {key[1]} {key[2]} {spec.id}: {got['error']}", flush=True)
             continue
-        except Exception as e:  # noqa: BLE001
-            r["not_evaluated"] += 1
-            r["why"].append(f"{spec.id}: {type(e).__name__}: {str(e)[:200]}")
-            continue
-        finally:
-            signal.alarm(0)
+        tw = got["ok"]
+        print(f"[check] step {key[0]} layer {key[1]} {key[2]} {spec.id}: agree {tw.get('agree')}", flush=True)
         if tw.get("agree") is True:
             r["exact"] += 1
         elif tw.get("agree") is False:
@@ -209,10 +245,7 @@ def check(a) -> int:
     table = [{"step": k[0], "layer": k[1], "launch": k[2], **{**v, "specs": sorted(v["specs"])}}
              for k, v in sorted(rows.items(), key=lambda kv: (kv[0][0] if kv[0][0] is not None else -1,
                                                               kv[0][1] if kv[0][1] is not None else -1, str(kv[0][2])))]
-    doc = {"fold": {"calls": len(res.instances), "unbound": res.report.unsupported, "unbound_ops": res.report.unsupported_ops,
-                    "by_pattern": res.report.by_pattern, "by_spec": res.report.by_spec,
-                    "errors": [{k: str(v)[:400] for k, v in e.items()} for e in res.errors[:50]]},
-           "tokens": {k: v for k, v in res.sampled.items()}, "table": table}
+    doc = {"fold": fold_doc, "tokens": {k: v for k, v in res.sampled.items()}, "table": table}
     (out / "table.json").write_text(json.dumps(doc, indent=1, default=str) + "\n")
     for t in table:
         print(f"step {t['step']} layer {t['layer']} {t['launch']}: exact {t['exact']} mismatched {t['mismatched']} "
@@ -234,6 +267,7 @@ def main() -> int:
     k.add_argument("--out", required=True)
     k.add_argument("--call-s", type=int, default=120)
     k.add_argument("--budget-s", type=int, default=3600)
+    k.add_argument("--call-gb", type=int, default=64, help="address space a Call's evaluation may take past the fold's")
     a = ap.parse_args()
     try:
         return capture(a) if a.cmd == "capture" else check(a)
