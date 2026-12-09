@@ -11,9 +11,9 @@ public import CoreOnsite
 verifier holds a message at each of its places of the order (`VerifierAt`): the attester's starts at `START_AT`, for
 each epoch `i` below the parameters' `windows` the output record, the three certificates and the registrations at
 their places from `epochAt i`, the prover's commitment at `commitmentAt` and its evidence at `evidenceAt`; and the case
-the last round reads off those messages (`NetworkVerifier.RunSpec.case` at `heldOf`) decodes, under the period check's
-own decoders, to parameters, a commitment and evidence at which `NetworkVerifier.Period.check` accepts with a public and
-a profile, the acceptance `Properties.NetworkPeriod`'s statements take. `Communication.Holds`: the spec is sound at 0
+the last round reads off those messages (`NetworkVerifier.RunSpec.case` at `heldOf`) decodes, under the attestation
+period's own decoders, to parameters, a commitment and evidence at which its `check` accepts with a public and a
+profile, the acceptance the network check's statements take. `Communication.Holds`: the spec is sound at 0
 for `RunHeld` of its run up to its bit, at every parameters, statement, device family and fuel.
 `Communication.OnsiteHolds`: so is on site's spec, which says the list's statement first, for network attestation's run
 inside the list's run inside it, at the parameters its entry takes from that statement.
@@ -28,6 +28,7 @@ namespace Properties.Onsite.Communication
 open Core Core.Spec
 open Lean (Json)
 open NetworkVerifier
+open NetworkVerifier.Period (check paramsOf commitmentOf evidenceOf)
 
 /-- **Network attestation's run as a spec.** -/
 abbrev spec : Spec := RunSpec.spec
@@ -58,9 +59,8 @@ def RunHeld (pp : RunSpec.Params) (run : Run) : Prop :=
   (∀ k, VerifierAt pp k → ∃ e, (run.log.of .verifier).message k = some e) ∧
     ∃ params commitment evidence : ByteArray,
       RunSpec.case pp (heldOf pp (run.log.of .verifier)) = .ok (params, commitment, evidence) ∧
-      ∃ p c ev pub prof, (canonicalJson params >>= NetworkVerifier.Period.paramsOf) = .ok p ∧
-        NetworkVerifier.Period.commitmentOf commitment = .ok c ∧ NetworkVerifier.Period.evidenceOf evidence = .ok ev ∧
-        NetworkVerifier.Period.check p c ev = .accept pub prof
+      ∃ p c ev pub prof, (canonicalJson params >>= paramsOf) = .ok p ∧ commitmentOf commitment = .ok c ∧
+        evidenceOf evidence = .ok ev ∧ check p c ev = .accept pub prof
 
 /-- **Network attestation's spec is sound at 0** for `RunHeld` of its run up to its bit, on every device family and
 for every fuel. -/
