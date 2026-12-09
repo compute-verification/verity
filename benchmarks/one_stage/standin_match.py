@@ -11,7 +11,8 @@ the Triton experts on the auto KV cache; ``--arm served`` leaves the experts to 
 engine runs. The capture hooks the V2 model runner's ``sample``, so the stand-in runs V2. ``check`` folds the log with the stand-in's
 derived profile at TP1 (`generic.build_profile`), evaluates each bound Call (`evaluate_batch`) on its operands as `a11.operands`
 reads them and holds its returns to the capture (`a11.call_twin`); ``OUT/table.json`` has, per step, layer and launch, the Calls
-bound and exact, bound and mismatched (words), bound and not evaluated, and the launches no pattern binds with the reason.
+bound and exact, bound and mismatched (words), bound and not evaluated, and the launches no pattern binds with the reason, or
+the fold's refusal; ``OUT/launches.json`` has every top-level launch per step, layer and module, and the first layers' weights.
 """
 from __future__ import annotations
 
@@ -105,9 +106,9 @@ def check(a) -> int:
     from verity.circuits.evaluation import evaluate_batch
     from verity_vllm.check.fold_compare import SnapshotStore, Values, _attach_specs
     from verity_vllm.check import fold_compare
-    from verity_vllm.observe.events import DispatchEnter, TritonLaunch
+    from verity_vllm.observe.events import DispatchEnter, Root, TritonLaunch
     from verity_vllm.observe.fold import resolver
-    from verity_vllm.observe.fold.fold import fold
+    from verity_vllm.observe.fold.fold import FoldError, fold
     from verity_vllm.observe.fold.profiles.generic import build_profile
     from verity_vllm.observe.log import read_log
 
@@ -125,21 +126,35 @@ def check(a) -> int:
     resolver.ResolutionReport.add = keep
 
     events = list(read_log(cap / "log.jsonl.gz"))
-    where = {e.id: (e.step, getattr(e, "module", None), getattr(e, "op", None) or getattr(e, "name", None) or getattr(e, "kernel", None))
+    where = {e.id: (e.step, e.module, e.op if isinstance(e, DispatchEnter) else e.fn)
              for e in events if isinstance(e, (DispatchEnter, TritonLaunch))}
+
+    def layer_of(module):
+        m = LAYER.search(module or "")
+        return int(m[1]) if m else None
+
+    launches: dict = defaultdict(int)
+    for e in events:
+        if isinstance(e, (DispatchEnter, TritonLaunch)) and e.parent is None:
+            launches[(e.step, layer_of(e.module), re.sub(r"^.*layers\.\d+\.", "", e.module or ""), where[e.id][2])] += 1
+    roots = [{"name": e.name, "dtype": e.view.dtype, "shape": list(e.view.shape)} for e in events
+             if isinstance(e, Root) and e.role == "weight" and (layer_of(e.name) or 0) <= 3]
+    (out / "launches.json").write_text(json.dumps(
+        {"launches": [{"step": k[0], "layer": k[1], "module": k[2], "launch": k[3], "count": v}
+                      for k, v in sorted(launches.items(), key=lambda kv: str(kv[0]))], "weights": roots}, indent=1) + "\n")
     profile = build_profile(ROLE, 1, hf_config=config(), repo=REPO, revision=REVISION)
     t0 = time.time()
-    res = fold(events, profile, strict=False, with_program=False)
+    try:
+        res = fold(events, profile, strict=False, with_program=False)
+    except FoldError as e:
+        (out / "table.json").write_text(json.dumps({"fold_error": str(e)}, indent=1) + "\n")
+        raise
     _attach_specs(res)
     print(f"[check] fold {time.time() - t0:.0f}s: {len(res.instances)} Calls, {res.report.unsupported} unbound launches, "
           f"{len(res.errors)} errors", flush=True)
     store = SnapshotStore(cap)
     vals = Values(res, store, None)
     writes = a11.write_events(res)
-
-    def layer_of(module):
-        m = LAYER.search(module or "")
-        return int(m[1]) if m else None
 
     rows: dict = defaultdict(lambda: {"exact": 0, "mismatched": 0, "words": 0, "words_off": 0, "not_evaluated": 0,
                                       "unbound": 0, "why": [], "specs": set()})
