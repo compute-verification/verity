@@ -14,14 +14,18 @@ or a root."""
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 from verity_vllm.pipeline.commit_coins import COINS_PIPE, ROOT_PIPE
+
+from verity.runtime import loop
 
 HERE = Path(__file__).resolve().parent
 #: what a later ask is answered with: the salt pipe's reader refuses a line without the three fields
@@ -83,15 +87,72 @@ def salt(args: argparse.Namespace) -> int:
     return 0
 
 
+@contextlib.contextmanager
+def split(device) -> Iterator[dict]:
+    """The seconds of the run after serving by where they go: each of the device's functions, the spec's executable by
+    party (each party's own process of it, from its start to its exit, and ``spec``, the requests that read the spec)
+    and each tile replay (its tiles and seconds); the loop is the rest of ``after_s``. Device calls and requests are
+    sequential, so the parts add up."""
+    seconds = {"statement": 0.0, "passes": 0.0, "over": 0.0, "files": 0.0,
+               "lean": {"prover": 0.0, "verifier": 0.0, "spec": 0.0}, "replays": []}
+
+    inside: list[bool] = []
+
+    def timed(at, key, f):
+        """`f`, its seconds added to ``at`` under ``key``'s, but for a call made inside another timed call (a party's
+        process asked to open from its start)."""
+        def g(*a, **kw):
+            if inside:
+                return f(*a, **kw)
+            inside.append(True)
+            t = time.perf_counter()
+            try:
+                return f(*a, **kw)
+            finally:
+                inside.pop()
+                k = key(a, kw)
+                at[k] = at.get(k, 0.0) + time.perf_counter() - t
+        return g
+
+    def replay(passes, todo, *a, **kw):
+        t = time.perf_counter()
+        try:
+            return real["replay"](passes, todo, *a, **kw)
+        finally:
+            seconds["replays"].append({"tiles": len(todo), "s": time.perf_counter() - t})
+
+    def opened(self, spec, given, **kw):
+        self.timed_party = kw.get("party")
+        return real["__init__"](self, spec, given, **kw)
+
+    for key in ("statement", "passes", "over", "files"):
+        setattr(device, key, timed(seconds, lambda a, kw, key=key: key, getattr(device, key)))
+    lean, party = seconds["lean"], (lambda a, kw: a[0].timed_party)
+    real = {"replay": RS.T.VR.replay, "hosted": loop.ask, **{k: getattr(loop._Opened, k) for k in ("__init__", "ask", "close")}}
+    RS.T.VR.replay, loop.ask = replay, timed(lean, lambda a, kw: "spec", real["hosted"])
+    loop._Opened.__init__ = timed(lean, lambda a, kw: kw["party"], opened)
+    loop._Opened.ask, loop._Opened.close = timed(lean, party, real["ask"]), timed(lean, party, real["close"])
+    try:
+        yield seconds
+    finally:
+        RS.T.VR.replay, loop.ask = real["replay"], real["hosted"]
+        for k in ("__init__", "ask", "close"):
+            setattr(loop._Opened, k, real[k])
+
+
 def after(args: argparse.Namespace) -> int:
     t = time.perf_counter()
     device = RS.Device.of(Path(args.epoch), json.loads(Path(args.w).read_text()))
-    r = RS.after(args.exe, device, os.urandom(64), state=Path(args.state))
+    with split(device) as seconds:
+        r = RS.after(args.exe, device, os.urandom(64), state=Path(args.state))
     s = time.perf_counter() - t
+    parts = sum(v for k, v in seconds.items() if k not in ("lean", "replays")) + sum(seconds["lean"].values())
+    seconds["loop"] = s - parts
     outcome = r.outcomes.get("verifier")
     bits = [json.loads(e.data) for e in r.transcripts.get("verifier", ()) if e.dir == "record"]
     doc = {"after_s": s, "status": r.status, "verifier": outcome, "passes": len(device.paths),
-           "runs": [{"run": b["run"], "bit": b["bit"]} for b in bits]}
+           "runs": [{"run": b["run"], "bit": b["bit"]} for b in bits], "seconds": seconds,
+           "tiles_opened": device.opened, "matmuls_credited": device.credited_matmuls()}
     Path(args.out).write_text(json.dumps(doc, indent=1) + "\n")
     accepted = r.status == "completed" and outcome == {"outcome": {"bit": True, "reason": None}, "refused": None}
     print(f"VERDICT Pearl+'s run after serving: {'accept' if accepted else 'reject'} ({r.status}, {json.dumps(outcome)}) "
