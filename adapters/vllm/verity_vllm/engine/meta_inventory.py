@@ -36,7 +36,7 @@ from verity_vllm.engine import env as engine_env
 from verity_vllm.engine import hooks
 from verity_vllm.records.schema_ids import META_INVENTORY_SCHEMA
 
-__all__ = ["Options", "main", "write_live"]
+__all__ = ["Options", "main", "rank_inventory", "write_live"]
 
 SCHEMA = META_INVENTORY_SCHEMA
 
