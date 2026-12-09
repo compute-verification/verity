@@ -66,7 +66,13 @@ CONFORMANCE = ("exact-model-tested: every gate word at K/N = 6144/256 and 7168/3
                "words, FMA 1 none), on cc 9.0 with 132 SMs under vLLM's served default and the split-K-off variant: property "
                f"glm53_bf16_gemm_capture, record {_CAPTURE['record'][:16]}, {_CAPTURE['art']['record']} "
                "(tests/properties/glm53_bf16_gemm_capture_gpu.py)")
-SKINNY_CONFORMANCE = "model-untested: read from vLLM d9105ea80 cute_dsl/_skinny_gemm.py"
+_SKINNY = EVIDENCE["glm53_b300_eh_proj_capture"]
+SKINNY_CONFORMANCE = ("exact-model-tested: every one of the 122,880 output words of eh_proj's skinny GEMM at K/N = 12288/6144 and 1, 2 "
+                      "and 3 rows, at the plan's BS 256 VEC 4 and BS 64 VEC 8, FMA 1 as the words decide it (FMA 0 misses 3 "
+                      "words on each probe row), the SASS's every product one FHFMA.BF16 with no FTZ, on cc 10.3 with 148 SMs "
+                      "(vLLM d9105ea80, CUTLASS DSL 4.6.2): property glm53_b300_eh_proj_capture, record "
+                      f"{_SKINNY['record']}, {_SKINNY['run_record']} (tests/properties/glm53_b300_eh_proj_capture_gpu.py; "
+                      "tests/program/data/skinny_gemm_b300.npz keeps 66 words that refute FMA 0, the other config and cuBLAS's chain)")
 
 
 def _check(name: str, **ok: bool) -> None:

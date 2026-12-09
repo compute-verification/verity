@@ -517,3 +517,14 @@ def test_the_cublas_and_ll_bf16_conformance_cite_the_one_h200_capture_record() -
     for d in (CB.GemmF32OutWord, CB.CublasSplitKGemmWord, CB.BatchedGemm, LL.LlBf16DotprodGemmWord, LL.LlBf16SplitKGemmWord):
         assert conformance_label(d.conformance) == "exact-model-tested" and all(c in d.conformance for c in cite), d.id
     assert f"FMA {C.DEFAULT_LL_BF16_FMA} as the words decide it" in LL.CONFORMANCE
+
+
+def test_skinny_gemm_conformance_cites_the_b300_capture_record() -> None:
+    from verity.circuits.defs import conformance_label
+
+    from verity_vllm.definitions.evidence import EVIDENCE
+
+    cite = EVIDENCE["glm53_b300_eh_proj_capture"]
+    for d in (LL.SkinnyGemmWord, LL.SkinnyGemm):
+        assert conformance_label(d.conformance) == "exact-model-tested" and cite["record"] in d.conformance, d.id
+        assert cite["run_record"] in d.conformance, d.id

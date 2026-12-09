@@ -66,6 +66,8 @@
                         "record": "626052b647671ba1"},
   "glm53_b300_mqa_logits_capture": {"run_record": "art:f2666d231d4d0a502aa255486a6fe948f57742a29ffddc58ac871bb424a82d3f",
                                     "record": "a1a1c29756c02de6", "record_mtp": "844f5b8239ae3267"},
+  "glm53_b300_eh_proj_capture": {"run_record": "art:f13c12837ac5df96e2f157fad22c39be6e730b82f9c4b907c84a5ae36e637de1",
+                                 "record": "259e4d4becd38c54"},
   "dsa_topk_order_probe": {"run_record": "art:9a06ae7d490464e126c5a0df1da8aa3d258855a84d56d0ce3a49bc3af6fe5c47"},
   "int8_fattn_ref_check": {"run_record": "art:ce14e4410c5683fc9f3654557dfc016e6c658df28223eb48a609c86be8dfa266"},
   "silu_edge_cases": {"result": "art:8633f9d2eeeb0db218644d3795d8c14c08a6cb9d067af9ee485f4dbadfcb16ec"},
