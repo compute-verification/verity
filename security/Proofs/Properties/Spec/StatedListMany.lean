@@ -4,9 +4,9 @@ public import Proofs.Properties.Spec.StatedSoundMany
 public import Proofs.Properties.Spec.StatedList
 
 /-!
-# A stated list's soundness from one entry's, with any number of parties
+# An adaptive list's soundness from one entry's, with any number of parties
 
-Where the list has a party besides the prover and the verifier, a list on a statement its text gives, stated, is sound
+Where the list has a party besides the prover and the verifier, a list on a statement its text gives, made adaptive, is sound
 for what its list is sound for of entry `k`'s run inside the list's run at place 2 (`AdaptiveAllSoundMany`).
 -/
 
@@ -17,7 +17,7 @@ namespace Core.Spec
 open Verity AllSim Properties.Spec.Loop
 open scoped ENNReal
 
-/-- **A stated list with a party besides the prover and the verifier is sound for what its list is sound for of entry
+/-- **An adaptive list with a party besides the prover and the verifier is sound for what its list is sound for of entry
 `k`'s run**, the list's run being at place 2, on the statement the verifier read. -/
 def AdaptiveAllSoundMany : Prop :=
   ∀ (specs : List Spec) (lid : String) {X : Type} (each : X → (Spec.all specs).Statement) (id : String)

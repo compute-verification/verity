@@ -7,7 +7,7 @@ public import CoreProtocol.Build
 
 The verdict (`Core.Spec.verdictAt`) replays the verifier's loop over a record at a clock's reading. Two specs import
 others with no round of their own between their runs: a list runs each entry after the one before
-(`Core.Spec.all`), and a stated spec runs its spec on the statement the prover says in the first message
+(`Core.Spec.all`), and an adaptive spec runs its spec on the statement the prover says in the first message
 (`Core.Spec.adaptive`). Each property says that the loop's accept of the spec over a record is the loop's accept of each
 spec it imports, at the same reading, on the part of the record inside that spec's run (`Core.Log.inside`).
 
@@ -31,7 +31,7 @@ def AllAccepts : Prop :=
     (Core.Spec.all specs).verdictAt pp x now held fuel kept = .ok () →
       Specs.All (fun S pp x k => S.verdictAt pp x now (held.inside k) fuel kept = .ok ()) specs pp x 0
 
-/-- **A stated spec's verdict accepts its spec on the statement said**: where the verifier's loop accepts
+/-- **An adaptive spec's verdict accepts its spec on the statement said**: where the verifier's loop accepts
 `S.adaptive id most read` over `held` at the reading `now`, the record's first message, the prover's, reads to a statement
 `x`, and the loop accepts `S` at `x` over the part of `held` inside the run of `S`, at the same reading and fuel. That
 run's place is after the first message, and after the verifier's relay where the spec has a party besides the prover and

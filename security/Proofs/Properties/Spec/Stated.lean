@@ -3,7 +3,7 @@ module
 public import Proofs.Properties.Spec.Loop
 
 /-!
-# A stated spec's verdict
+# An adaptive spec's verdict
 
 `adaptive_verdictAt`: an accepted run of `S.adaptive` read the first message, and the relay where there is one, before any
 entry the loop records, so on every log the loop reaches the walk is the run of `S` on the statement read
@@ -159,7 +159,7 @@ theorem relay_receivers (S : Spec) (hlen : ¬ (adaptiveParties S).length ≤ 2) 
   simp at this
   omega
 
-/-- **A stated spec's verdict accepts its spec on the statement said**: where the verifier's loop accepts
+/-- **An adaptive spec's verdict accepts its spec on the statement said**: where the verifier's loop accepts
 `S.adaptive id most read` at the clock's reading `now`, the record's first message, the prover's, reads to a statement
 `x`, and the loop accepts `S` at `x` on the part of the record inside the run of `S`, its place after the first message
 and the verifier's relay where it has one. -/

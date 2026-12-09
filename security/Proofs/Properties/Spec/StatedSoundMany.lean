@@ -3,12 +3,12 @@ module
 public import Proofs.Properties.Spec.StatedSound
 
 /-!
-# A stated spec's soundness from its spec's, with any number of parties
+# An adaptive spec's soundness from its spec's, with any number of parties
 
 Where the run has a party besides the prover and the verifier, the verifier relays the first message to every party,
-and the run of `S` is at place 2. Until the relay the stated run is the two-party one's prefix; at the relay, either
+and the run of `S` is at place 2. Until the relay the adaptive run is the two-party one's prefix; at the relay, either
 the statement reads to nothing or an attester holds a stray message at place 1, and the run is never accepted, or the
-run from there on is coupled to the list of `S` alone, against a list prover that replays the stated run.
+run from there on is coupled to the list of `S` alone, against a list prover that replays the adaptive run.
 -/
 
 @[expose] public section
@@ -195,7 +195,7 @@ section Kinds
 
 variable (K : Nat)
 
-/-- A move of the stated run and the list's that no step goes on past without ending the run with no bit. -/
+/-- A move of the adaptive run and the list's that no step goes on past without ending the run with no bit. -/
 def Dead (q : Party) (a : Move) : Prop :=
   (∃ r pl w, a = .abort r pl w) ∨ (∃ r pl res, a = .output r pl res ∧ q ≠ .verifier)
 
@@ -325,8 +325,8 @@ theorem mem_pairs {l : List Party} {g : Party → Move} {q : Party} {a : Move} :
 variable {K} (hK : 0 < K)
 include hK hc hbit
 
-/-- **A step of the stated run beside the list's, among any parties**: where each honest party's moves are related
-(`HRel`), and the list prover's move is the stated one's with its path swapped, first where the stated one asks to be
+/-- **A step of the adaptive run beside the list's, among any parties**: where each honest party's moves are related
+(`HRel`), and the list prover's move is the adaptive one's with its path swapped, first where the adaptive one asks to be
 or its move is `least`. -/
 theorem step_many (l : List Party) (hP : .prover ∈ l) (gT gL : Party → Move) (f : Bool)
     (hpr : gL .prover = swM K (gT .prover)) (hrel : ∀ p ∈ l, p ≠ .prover → HRel K (gT p) (gL p)) :
@@ -670,8 +670,8 @@ theorem attLast_sw (K : Nat) (p : Party) (L : Log) :
   | none => exact .inl ⟨.done none, rfl, rfl⟩
   | some stray => exact .inr (.inr ⟨_, _, _, rfl, rfl⟩)
 
-/-- **An attester's move in the run of `S` inside the stated run beside the list's**, where the list's attester holds
-what the stated one has left after the relay, its paths swapped, but for receivers. -/
+/-- **An attester's move in the run of `S` inside the adaptive run beside the list's**, where the list's attester holds
+what the adaptive one has left after the relay, its paths swapped, but for receivers. -/
 theorem attester_rel (hlen : ¬ (adaptiveParties S).length ≤ 2) {n : String} (hn : .attester n ∈ adaptiveParties S)
     (g : ByteArray) {H M : Log} (d : Device) {e : Entry} (hm : H.message 1 = some e)
     (hv : e.sender = .verifier) (hf : e.bytes.size ≤ most pp) {x : S.Statement} (hr : read e.bytes = .ok x)
@@ -708,9 +708,9 @@ section RelMany
 
 variable (S : Spec) (most : S.Params → Nat) (pp : S.Params) (st₀ : State) (preL L : Log) (e₀ e₁ : Entry)
 
-/-- **The stated run where the verifier has relayed its statement**, beside the list's replay `preL` of it: the
+/-- **The adaptive run where the verifier has relayed its statement**, beside the list's replay `preL` of it: the
 log is the prover's messages `L` and the relay `e₁` of the first message `e₀` the verifier holds; no party holds a
-message of the prover's at place 1; and the replay holds what the stated run does, its paths swapped, but for `e₀` and
+message of the prover's at place 1; and the replay holds what the adaptive run does, its paths swapped, but for `e₀` and
 the relay where the verifier is, and for receivers where an attester is. -/
 structure StartM : Prop where
   log : st₀.run.log = L.push e₁
@@ -868,8 +868,8 @@ theorem RelM.hrel {σT σL : State} (hlen : ¬ (adaptiveParties S).length ≤ 2)
       (by show e₁.bytes.size ≤ most pp; rw [hst.e₁bytes]; exact hst.fit)
       (by show read e₁.bytes = _; rw [hst.e₁bytes]; exact hr) (RelM.holdsA hst h hp)
 
-/-- **The stated run after the relay is accepted badly no more often than the list's**, from related states, against
-the list prover that plays the stated prover `P`, among any parties. -/
+/-- **The adaptive run after the relay is accepted badly no more often than the list's**, from related states, against
+the list prover that plays the adaptive prover `P`, among any parties. -/
 theorem adaptive_le_allM (P : Prover) (t₀ : Nat) (hlen : ¬ (adaptiveParties S).length ≤ 2)
     (hst : StartM S most pp st₀ preL L e₀ e₁) (hr : read e₀.bytes = .ok x₀) :
     ∀ fuel σT σL, Rel 2 device st₀ preL σT σL →
@@ -968,7 +968,7 @@ theorem lastMove_throw {d : Device} {id : String} {why : String} {M : Log} {h : 
 
 variable {S : Spec} {id : String} {most : S.Params → Nat} {read : ByteArray → Flock.V S.Statement} {pp : S.Params}
 
-/-- **The stated verifier past the relay accepts only at its last round**, at place 3, and only where its first
+/-- **The adaptive verifier past the relay accepts only at its last round**, at place 3, and only where its first
 message reads to a statement. -/
 theorem verifier_relayed (hlen : ¬ (adaptiveParties S).length ≤ 2) {H : Log} {e₀ e₁ : Entry} (d : Device)
     (hm0 : H.message 0 = some e₀) (hm1 : (H.without 0).message 1 = some e₁) (hs0 : e₀.sender = .prover)
@@ -1062,7 +1062,7 @@ theorem step_pre_inl_many {send : Party → String → Option String → ByteArr
   · rw [ha] at hm; cases hm
   · rw [hb] at hm; cases hm
 
-/-- What the list's replay of the stated run's log holds of each attester's, but for receivers. -/
+/-- What the list's replay of the adaptive run's log holds of each attester's, but for receivers. -/
 def OfA (st : State) : Prop :=
   ∀ n t, ((replay 2 st.run.log (st.run.log.size + st.run.waits) t).of (.attester n)).map nr =
     ((st.run.log.of (.attester n)).map (swE 2)).map nr
@@ -1150,8 +1150,8 @@ theorem pre_moves (hlen : ¬ (adaptiveParties S).length ≤ 2) {st : State} (hI 
       have he := holdsAt_senders device hI.senders _ e (Log.message_mem hm).1
       exact .inr (.inl ⟨_, _, _, attester_stray hlen hp _ _ hm (by rw [he]; simp)⟩)
 
-/-- **The stated run where the verifier has just relayed its statement**: its log is the prover's messages `L` and
-the relay `e₁` of the first message `e₀` the verifier holds, and the list's replay of `L` holds what the stated run
+/-- **The adaptive run where the verifier has just relayed its statement**: its log is the prover's messages `L` and
+the relay `e₁` of the first message `e₀` the verifier holds, and the list's replay of `L` holds what the adaptive run
 does, its paths swapped, but for `e₀` where the verifier is and for receivers where an attester is. -/
 structure Relayed (st : State) (L : Log) (e₀ e₁ : Entry) : Prop where
   log : st.run.log = L.push e₁
@@ -1239,7 +1239,7 @@ section Many
 variable {S : Spec} (id : String) (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement) (pp : S.Params)
   (G : S.Statement → Run → Prop) (δ : ℝ≥0∞) (device : Party → Nat → Device)
 
-/-- **Where the statement reads to nothing, or an attester holds a message of the prover's at place 1, the stated run
+/-- **Where the statement reads to nothing, or an attester holds a message of the prover's at place 1, the adaptive run
 past the relay is never accepted**: the attester refuses at place 1 before the verifier's last round. -/
 theorem relayed_zero (hlen : ¬ (adaptiveParties S).length ≤ 2) {st : State} {L : Log} {e₀ e₁ : Entry}
     (hR : Relayed most pp st L e₀ e₁)
@@ -1300,7 +1300,7 @@ theorem relayed_zero (hlen : ¬ (adaptiveParties S).length ≤ 2) {st : State} {
     · exact ⟨sfx, by show R.log = _; rw [hl, hsfx]⟩
     · exact ⟨sfx.push e, by show R.log = _; rw [hl, hsfx, Array.append_push]⟩
 
-/-- **At the relay, the stated run is accepted badly with probability at most `δ`.** -/
+/-- **At the relay, the adaptive run is accepted badly with probability at most `δ`.** -/
 theorem stop_le_many (hlen : ¬ (adaptiveParties S).length ≤ 2) (hprov : .prover ∈ S.parties)
     (hS : ∀ x device fuel, S.SoundFor pp x device fuel (fun run => G x (resultOf run.log)) δ) (P : Prover)
     (fuel : Nat) {st : State} {L : Log} {e₀ e₁ : Entry} (hR : Relayed most pp st L e₀ e₁) :
@@ -1335,9 +1335,9 @@ theorem stop_le_many (hlen : ¬ (adaptiveParties S).length ≤ 2) (hprov : .prov
 
 end Many
 
-/-- **A stated spec with any number of parties is sound for its spec's property of the run inside**: where `S`'s
+/-- **An adaptive spec with any number of parties is sound for its spec's property of the run inside**: where `S`'s
 parties and the prover and the verifier are more than two, `S`'s parties hold the prover, and `S` is sound at `δ` for
-`G x` on every statement `x`, on every device family and fuel, the stated spec is sound at `δ` for: the verifier's
+`G x` on every statement `x`, on every device family and fuel, the adaptive spec is sound at `δ` for: the verifier's
 first message reads to a statement `x`, and `G x` holds of the run of `S` inside, at place 2. -/
 def AdaptiveSoundMany : Prop :=
   ∀ (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement) (pp : S.Params)

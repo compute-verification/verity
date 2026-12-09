@@ -4,7 +4,7 @@ public import Proofs.Properties.Spec.Also
 public import Proofs.Properties.Spec.Stated
 
 /-!
-# A stated spec's soundness from its spec's, at any error
+# An adaptive spec's soundness from its spec's, at any error
 
 Two games coupled by a relation of their states (`prob_couple`): where related states step on one randomness to
 related states, or the first ends with the event only where the second does, the first has the event with
@@ -133,7 +133,7 @@ section Swap
 
 variable (K : Nat)
 
-/-- A path with the runs at places 0 and `K` swapped: the run of `S` at place `K` of the stated spec's order is the run
+/-- A path with the runs at places 0 and `K` swapped: the run of `S` at place `K` of the adaptive spec's order is the run
 at place 0 of the list's. -/
 def sw : Path → Path
   | [] => []
@@ -217,8 +217,8 @@ section Verifier
 
 variable (K : Nat)
 
-/-- **The verifier's last move in the stated spec beside the list's**: both its output at the round after the run of
-`S`, the stated spec's result accepting only where the list's does. -/
+/-- **The verifier's last move in the adaptive spec beside the list's**: both its output at the round after the run of
+`S`, the adaptive spec's result accepting only where the list's does. -/
 def LastRel (a b : Move) : Prop :=
   ∃ r r' : Flock.V Unit, a = .output [] (K + 1) r' ∧ b = .output [] 1 r ∧ (r' = .ok () → r = .ok ())
 
@@ -303,8 +303,8 @@ theorem adaptive_one_walk (S : Spec) (id : String) (pp : S.Params) (x : S.Statem
   generalize innerOf d S.id S.parties (S.order pp x) (L.inside K) = m
   cases m <;> simp only [walk_last] <;> rfl
 
-/-- **The stated verifier's move in the run of `S` beside the list's**, where the list's verifier holds what the
-stated one has left after the messages before the run, with its paths swapped, and holds no entry of the run itself of
+/-- **The adaptive verifier's move in the run of `S` beside the list's**, where the list's verifier holds what the
+adaptive one has left after the messages before the run, with its paths swapped, and holds no entry of the run itself of
 its own. -/
 theorem verifier_rel (S : Spec) (id : String) (pp : S.Params) (x : S.Statement) (L : Log) (h : Held) (d : Device)
     (hs : h.size = K) (hno : ∀ e ∈ L, e.run = [] → e.sender ≠ .verifier) :
@@ -441,7 +441,7 @@ section Step
 
 variable (K : Nat)
 
-/-- A step of the stated spec's run beside the list's that goes on: both push one entry, the list's with its path
+/-- A step of the adaptive spec's run beside the list's that goes on: both push one entry, the list's with its path
 swapped, and store the same, or both wait. -/
 def Next (runT runL RT RL : Run) : Prop :=
   RT.bit = runT.bit ∧ RL.bit = runL.bit ∧
@@ -451,7 +451,7 @@ def Next (runT runL RT RL : Run) : Prop :=
     (RT.log = runT.log ∧ RL.log = runL.log ∧ RT.waits = runT.waits + 1 ∧ RL.waits = runL.waits + 1 ∧
       RT.kept = runT.kept ∧ RL.kept = runL.kept))
 
-/-- **The two steps**: where the stated spec's goes on, the list's goes on beside it (`Next`); where it ends with bit
+/-- **The two steps**: where the adaptive spec's goes on, the list's goes on beside it (`Next`); where it ends with bit
 1, the list's ends with bit 1, each pushing an entry of the run itself. -/
 def Out (runT runL : Run) (oT oL : Run ⊕ Run) : Prop :=
   (∀ RT, oT = .inr RT → ∃ RL, oL = .inr RL ∧ Next K runT runL RT RL) ∧
@@ -563,8 +563,8 @@ theorem pick2_rest {f : Bool} {a m : Move} (h : (f && real m) = false) :
 
 include hc hbit
 
-/-- **A step of the verifier and the prover in the stated spec's run, beside the list's**: where the verifier's moves
-are related (`VRel`), and the list prover's move is the stated one's with its path swapped, first where the stated one
+/-- **A step of the verifier and the prover in the adaptive spec's run, beside the list's**: where the verifier's moves
+are related (`VRel`), and the list prover's move is the adaptive one's with its path swapped, first where the adaptive one
 asks to be or its move is `least`. -/
 theorem step_two (f : Bool) (a b pm : Move) (hab : VRel 1 a b) :
     Out 1 runT runL (step send f [(.verifier, a), (.prover, pm)] runT)
@@ -731,7 +731,7 @@ theorem said0_step (d : Device) (hpv : ∀ q ∈ adaptiveParties S, q = .prover 
     ite_false, Message.fits, hread, ite_true]
   simp [hf]
 
-/-- **The stated verifier's move once it holds the statement**: the walk of the run of `S` on it, at place 1. -/
+/-- **The adaptive verifier's move once it holds the statement**: the walk of the run of `S` on it, at place 1. -/
 theorem adaptive_verifier (d : Device) (hlen : (adaptiveParties S).length ≤ 2)
     (hpv : ∀ q ∈ adaptiveParties S, q = .prover ∨ q = .verifier) {L : Log} {e : Entry} {x : S.Statement}
     (hm : L.message 0 = some e) (hs : e.sender = .prover) (hf : e.bytes.size ≤ most pp) (hr : read e.bytes = .ok x) :
@@ -745,7 +745,7 @@ section Prover
 
 variable (K : Nat) (device : Party → Nat → Device) (P : Prover) (st₀ : State) (t₀ : Nat)
 
-/-- The messages and waits of the stated run when its statement is fixed. -/
+/-- The messages and waits of the adaptive run when its statement is fixed. -/
 abbrev count₀ : Nat := st₀.run.log.size + st₀.run.waits
 
 /-- The receivers of the list's replay of the entry `e`: none where another party sent it, and else `e`'s, but for the
@@ -776,7 +776,7 @@ def preTurn (j : Nat) : Turn where
   observed := fun _ => .empty
   program := fun _ _ bytes => pure bytes
 
-/-- What the stated prover has of its run where the list prover has `s`. -/
+/-- What the adaptive prover has of its run where the list prover has `s`. -/
 def trS (s : Seen) : Seen :=
   if s.messages + s.waits = count₀ st₀ then seenAt device st₀
   else
@@ -786,15 +786,15 @@ def trS (s : Seen) : Seen :=
       kept := fun id => (s.kept id).or ((seenAt device st₀).kept id)
       coins := s.coins }
 
-/-- What the stated prover has had of its run where the list prover has had `l`. -/
+/-- What the adaptive prover has had of its run where the list prover has had `l`. -/
 def trList (l : List Seen) : List Seen :=
   (l.filter fun s => count₀ st₀ ≤ s.messages + s.waits).map (trS K device st₀) ++ st₀.seen
 
-/-- The list prover's turn for the stated prover's: its move with its path swapped, first where it is `least`. -/
+/-- The list prover's turn for the adaptive prover's: its move with its path swapped, first where it is `least`. -/
 def mainTurn (t : Turn) : Turn := { t with move := swM K t.move, first := t.first || least K t.move }
 
-/-- **The list prover** for the stated prover `P` from the stated run's state `st₀`: it replays `st₀`'s run, and then
-plays `P` on what `P` would have of the stated run. -/
+/-- **The list prover** for the adaptive prover `P` from the adaptive run's state `st₀`: it replays `st₀`'s run, and then
+plays `P` on what `P` would have of the adaptive run. -/
 def allProver : Prover := fun l =>
   let s := l.headD ⟨#[], 0, 0, fun _ => none, .empty⟩
   if s.messages + s.waits < count₀ st₀ then preTurn K st₀ t₀ (s.messages + s.waits)
@@ -806,9 +806,9 @@ section Rel
 
 variable (K : Nat) (device : Party → Nat → Device) (st₀ : State) (preL : Log) (e₀ : Entry)
 
-/-- **The stated run's state `σT` beside the list's `σL`**, the stated run having been at `st₀` where the list's had
+/-- **The adaptive run's state `σT` beside the list's `σL`**, the adaptive run having been at `st₀` where the list's had
 replayed it as `preL`: since then both pushed the same entries, the list's with their paths swapped, and stored the
-same, and the stated prover has what the list prover's turn reads of the run (`trList`). -/
+same, and the adaptive prover has what the list prover's turn reads of the run (`trList`). -/
 structure Rel (σT σL : State) : Prop where
   log : ∃ sfx : Log, σT.run.log = st₀.run.log ++ sfx ∧ σL.run.log = preL ++ sfx.map (swE K) ∧
     ∀ e ∈ sfx, e.run = [] → e.sender = .prover
@@ -820,8 +820,8 @@ structure Rel (σT σL : State) : Prop where
   seen : trList K device st₀ (seenAt device σL :: σL.seen) = seenAt device σT :: σT.seen
   ge : count₀ st₀ ≤ σL.run.log.size + σL.run.waits
 
-/-- What the stated run at `st₀` and the list's replay `preL` of it share: every message is the prover's, the
-verifier holds `e₀` as its first message, and the replay holds what the stated run does, its paths swapped, but for
+/-- What the adaptive run at `st₀` and the list's replay `preL` of it share: every message is the prover's, the
+verifier holds `e₀` as its first message, and the replay holds what the adaptive run does, its paths swapped, but for
 `e₀`. -/
 structure Start : Prop where
   senders : ∀ e ∈ st₀.run.log, e.sender = .prover
@@ -877,7 +877,7 @@ theorem find_append_or {α β : Type} (A B : List α) (q : α → Bool) (g : α 
   rw [List.find?_append]
   cases A.find? q <;> rfl
 
-/-- **What the list prover's turn reads is the stated prover's**, past the replay. -/
+/-- **What the list prover's turn reads is the adaptive prover's**, past the replay. -/
 theorem trS_seenAt {σT σL : State} (hps : ∀ e ∈ preL, e.sender = .prover) (hsize : preL.size = count₀ st₀)
     (hlog : ∃ sfx : Log, σT.run.log = st₀.run.log ++ sfx ∧ σL.run.log = preL ++ sfx.map (swE K))
     (hw : σT.run.waits = σL.run.waits + st₀.run.waits) (hk : σT.run.kept = σL.run.kept ++ st₀.run.kept)
@@ -951,7 +951,7 @@ theorem trList_cons {s : Seen} (l : List Seen) (h : count₀ st₀ ≤ s.message
     trList K device st₀ (s :: l) = trS K device st₀ s :: trList K device st₀ l := by
   simp [trList, List.filter_cons, h]
 
-/-- **Related states step to related states**: where the stated run goes on beside the list's (`Next`), on the same
+/-- **Related states step to related states**: where the adaptive run goes on beside the list's (`Next`), on the same
 coins of the two provers. -/
 theorem Rel.next {σT σL : State} {RT RL : Run} (hps : ∀ e ∈ preL, e.sender = .prover)
     (hsize : preL.size = count₀ st₀) (h : Rel K device st₀ preL σT σL)
@@ -997,7 +997,7 @@ section Coupled
 variable {S : Spec} (id : String) (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement) (pp : S.Params)
   (G : S.Statement → Run → Prop) (K : Nat)
 
-/-- The stated spec's accepted runs where the first message the verifier holds reads to no statement whose `G` holds of
+/-- The adaptive spec's accepted runs where the first message the verifier holds reads to no statement whose `G` holds of
 the run of `S` inside, at place `K`. -/
 def AdaptiveBad (R : Run) : Prop :=
   R.bit = true ∧ ¬ ∃ e, (R.log.of .verifier).message 0 = some e ∧ ∃ x, read e.bytes = .ok x ∧ G x (resultOf (R.log.inside K))
@@ -1025,8 +1025,8 @@ theorem bad_of_bad {σT σL : State} {RT RL : Run} (hmsg : (st₀.run.log.of .ve
       ← inside_append, ← h2, ← inside_push_nil _ _ heL, ← hL]
     exact hG
 
-/-- **The stated run from related states is accepted badly no more often than the list's**, against the list prover
-that plays the stated prover `P`. -/
+/-- **The adaptive run from related states is accepted badly no more often than the list's**, against the list prover
+that plays the adaptive prover `P`. -/
 theorem adaptive_le_all (P : Prover) (t₀ : Nat) (hst : Start 1 st₀ preL e₀) (hlen : (adaptiveParties S).length ≤ 2)
     (hpv : ∀ q ∈ adaptiveParties S, q = .prover ∨ q = .verifier) (hfit : e₀.bytes.size ≤ most pp)
     (hr : read e₀.bytes = .ok x₀) :
@@ -1128,11 +1128,11 @@ section Pre
 
 variable {S : Spec} (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement) (pp : S.Params) (K : Nat)
 
-/-- The stated run's state where the verifier holds its first message, which fits and reads to a statement. -/
+/-- The adaptive run's state where the verifier holds its first message, which fits and reads to a statement. -/
 def Stop (st : State) : Prop :=
   ∃ e x, (st.run.log.of .verifier).message 0 = some e ∧ e.bytes.size ≤ most pp ∧ read e.bytes = .ok x
 
-/-- What the list's replay of the stated run's log holds of the verifier's. -/
+/-- What the list's replay of the adaptive run's log holds of the verifier's. -/
 def OfV (st : State) : Prop :=
   match (st.run.log.of .verifier).message 0 with
   | none => ∀ t, st.run.log.size + st.run.waits ≤ t →
@@ -1140,8 +1140,8 @@ def OfV (st : State) : Prop :=
   | some e => (replay K st.run.log (st.run.log.size + st.run.waits) e.time).of .verifier =
       ((st.run.log.of .verifier).without 0).map (swE K)
 
-/-- **The stated run before the verifier holds its statement**: no bit, every message and stored value the prover's,
-each at a time before now, no arrival set from now on, and the list's replay holding what the stated run does. -/
+/-- **The adaptive run before the verifier holds its statement**: no bit, every message and stored value the prover's,
+each at a time before now, no arrival set from now on, and the list's replay holding what the adaptive run does. -/
 structure Pre (st : State) : Prop where
   bit : st.run.bit = false
   senders : ∀ e ∈ st.run.log, e.sender = .prover
@@ -1477,7 +1477,7 @@ theorem said0_cases (d : Device) (L : Log) :
       · exact .inr (.inl ⟨[], 0, sizeRefusal 0 e.bytes.size (most pp), by simp [Message.step, hm, hs, hf, Message.fits]⟩)
     · exact .inr (.inl ⟨[], 0, senderRefusal 0, by simp [Message.step, hm, hs]⟩)
 
-/-- **The stated verifier before its statement**: it waits for the prover's first message, or refuses. -/
+/-- **The adaptive verifier before its statement**: it waits for the prover's first message, or refuses. -/
 theorem verifier_pre (hlen : (adaptiveParties S).length ≤ 2) {L : Log} (hL : ∀ e ∈ L, e.sender = .prover)
     (hns : ¬ ∃ e x, L.message 0 = some e ∧ e.bytes.size ≤ most pp ∧ read e.bytes = .ok x) (d : Device) :
     build (S.adaptive id most read) pp .verifier () () L d = .wait none [.prover] ∨
@@ -1504,7 +1504,7 @@ theorem verifier_pre (hlen : (adaptiveParties S).length ≤ 2) {L : Log} (hL : �
       | some stray => exact ⟨_, rfl⟩
       | none => exact ⟨_, rfl⟩
 
-/-- The stated verifier's moves before its statement. -/
+/-- The adaptive verifier's moves before its statement. -/
 def Waiting (a : Move) : Prop :=
   a = .wait none [.prover] ∨ (∃ r pl why, a = .abort r pl why) ∨ ∃ pl why, a = .output [] pl (.error why)
 
@@ -1523,7 +1523,7 @@ theorem step_wait_cases {send : Party → String → Option String → ByteArray
     exact .inr ⟨rfl, rfl, rfl, rfl⟩
   · cases h
 
-/-- **A step of the stated run before its statement goes on only where the prover sends, or where it waits.** -/
+/-- **A step of the adaptive run before its statement goes on only where the prover sends, or where it waits.** -/
 theorem step_pre {send : Party → String → Option String → ByteArray → Flock.V ByteArray} {f : Bool} {a pm : Move}
     {run R : Run} (ha : Waiting a) (h : step send f [(.verifier, a), (.prover, pm)] run = .inr R) :
     PushOrWait run R := by
@@ -1625,8 +1625,8 @@ theorem start_rel (K : Nat) {st₀ : State} (t₀ : Nat) (hbit : st₀.run.bit =
       rfl
     rw [h1, h2]
 
-/-- **At the state where the verifier holds its statement, the stated run is accepted badly with probability at most
-`δ`**: as often as the list of `S` alone is, against the list prover that replays the stated run so far. -/
+/-- **At the state where the verifier holds its statement, the adaptive run is accepted badly with probability at most
+`δ`**: as often as the list of `S` alone is, against the list prover that replays the adaptive run so far. -/
 theorem stop_le (hlen : (adaptiveParties S).length ≤ 2) (hprov : .prover ∈ S.parties)
     (hS : ∀ x device fuel, S.SoundFor pp x device fuel (fun run => G x (resultOf run.log)) δ) (P : Prover)
     (fuel : Nat) {st₀ : State} (hpre : Pre 1 st₀) (hstop : Stop most read pp st₀) :
@@ -1676,9 +1676,9 @@ theorem waiting_at {st : State} (hlen : (adaptiveParties S).length ≤ 2) (hI : 
 
 end Two
 
-/-- **A stated spec with two parties is sound for its spec's property of the run inside**: where `S`'s parties are
+/-- **An adaptive spec with two parties is sound for its spec's property of the run inside**: where `S`'s parties are
 among the prover and the verifier and hold the prover, and `S` is sound at `δ` for `G x` on every statement `x`, on
-every device family and fuel, the stated spec is sound at `δ` for: the verifier's first message reads to a statement
+every device family and fuel, the adaptive spec is sound at `δ` for: the verifier's first message reads to a statement
 `x`, and `G x` holds of the run of `S` inside. -/
 def AdaptiveSoundTwo : Prop :=
   ∀ (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement) (pp : S.Params)

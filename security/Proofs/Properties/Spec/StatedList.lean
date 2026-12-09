@@ -5,10 +5,10 @@ public import Proofs.Properties.Spec.Weaken
 public import Proofs.Properties.Spec.Accepted
 
 /-!
-# A stated list's soundness from one entry's
+# An adaptive list's soundness from one entry's
 
 A run that ends with bit 1 ends with the verifier's bit of the run itself, so its result is all of what a party besides
-the prover holds (`BitLast`). A list on a statement its text gives, stated, is then sound for what its list is sound
+the prover holds (`BitLast`). A list on a statement its text gives, made adaptive, is then sound for what its list is sound
 for of entry `k`'s run inside (`AdaptiveAllSound`).
 -/
 
@@ -51,9 +51,9 @@ theorem bitLast : BitLast := by
   rw [hlog, resultOf_push_own, AllSim.shared_push]
   simp
 
-/-- **A stated list is sound for one entry's run**: where the list `Spec.all specs`, on the statement `each x` its
+/-- **An adaptive list is sound for one entry's run**: where the list `Spec.all specs`, on the statement `each x` its
 text `x` gives, is among the prover and the verifier, keeps the list's id, holds the prover, and is sound at `δ` for `G x` of entry `k`'s run
-inside it, the stated spec is sound at `δ` for: the verifier's first message reads to a statement `x`, and `G x` holds
+inside it, the adaptive spec is sound at `δ` for: the verifier's first message reads to a statement `x`, and `G x` holds
 of entry `k`'s run inside the list's run up to the list's bit. -/
 def AdaptiveAllSound : Prop :=
   ∀ (specs : List Spec) (lid : String) {X : Type} (each : X → (Spec.all specs).Statement) (id : String)
