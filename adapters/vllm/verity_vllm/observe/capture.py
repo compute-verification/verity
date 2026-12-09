@@ -1,10 +1,11 @@
-"""Observe the in-process V2 `GPUModelRunner` step by step into the raw observation log (the capture), and build the run
-header the log opens with.
+"""Observe the in-process `GPUModelRunner`, V2 or V1 (`runner_kind`), step by step into the raw observation log (the capture),
+and build the run header the log opens with.
 
 Step observation.  In the pinned wheel the worker calls `runner.execute_model(scheduler_output)` (input preparation
-+ model forward; the result stays in `runner.execute_model_state`) and then `runner.sample_tokens(...)`, which
-calls `runner.sample(hidden_states, input_batch, grammar_output)` (lm_head GEMM, sampler).  Both instance methods
-are wrapped (pattern `capture.py:679-720`); the observer mode is entered separately in each, with phase "forward"
++ model forward; the result stays in `runner.execute_model_state`) and then `runner.sample_tokens(...)`, which on V2
+calls `runner.sample(hidden_states, input_batch, grammar_output)` (lm_head GEMM, sampler) and on V1
+`runner._sample(logits, spec_decode_metadata)` (the sampler; V1's lm_head GEMM ends execute_model and takes phase "sample").
+Both instance methods are wrapped; the observer mode is entered separately in each, with phase "forward"
 (the runner's own input-preparation dispatcher calls / Triton kernels before the model's root forward carry phase
 "other" when module hooks are on) and phase "sample".  Dummy / profile runs and empty steps are passed through.
 The speculator's `propose`, after `sample`, is observed only under the opt-in draft phase (`capture_draft`).
@@ -43,6 +44,7 @@ import hashlib
 import json
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -85,7 +87,112 @@ from verity_vllm.observe.pinned import (
 from verity_vllm.observe.storage import StorageAdapter
 from verity_vllm.records.schema_ids import CAPTURE_SNAPSHOTS_SCHEMA
 
-__all__ = ["Capture", "ObserverConfig"]
+__all__ = ["Capture", "ObserverConfig", "runner_kind"]
+
+#: the method that samples a step's tokens from its logits, which the capture wraps, on each of vLLM's GPU model runners
+#: (V2: `vllm.v1.worker.gpu.model_runner`; V1: `vllm.v1.worker.gpu_model_runner`); neither runner has the other's
+SAMPLE_METHOD = {"v2": "sample", "v1": "_sample"}
+
+
+def runner_kind(runner: Any) -> str:
+    """"v2" or "v1": which of vLLM's model runners ``runner`` is, by the sample method it has; refuses one with neither."""
+    kinds = [k for k, m in SAMPLE_METHOD.items() if callable(getattr(runner, m, None))]
+    if len(kinds) != 1:
+        raise TypeError(f"{type(runner).__module__}.{type(runner).__name__} has {kinds or 'neither'} of the model runners' sample "
+                        f"methods {SAMPLE_METHOD}")
+    return kinds[0]
+
+
+@dataclass(frozen=True)
+class _LiveStep:
+    """One step's batch as the live runner holds it after execute_model: requests in batch order, external ids."""
+    n: int
+    qsl: np.ndarray
+    nct: np.ndarray
+    req_ids: list[str]
+    num_tokens: int
+    num_padded: int
+    prompt_len: dict[str, int]
+    ngroups: int
+    input_ids: torch.Tensor
+    positions: torch.Tensor
+    logits_indices: torch.Tensor
+    slot_mappings: dict[str, torch.Tensor] | None
+    nblocks: Callable[[int], list[int]]
+    table: Callable[[int], torch.Tensor]
+    block_size: Callable[[int], int]
+
+
+def _v2_step(runner: Any) -> _LiveStep:
+    from verity_vllm.engine.engine_driver import external_id
+
+    ems = runner.execute_model_state
+    ib = ems.input_batch
+    n = int(ib.num_reqs)
+    idx = np.asarray(ib.idx_mapping_np[:n]).astype(np.int64).copy()
+    req_ids = [external_id(r) for r in ib.req_ids[:n]]
+    rs, bt = runner.req_states, runner.block_tables
+    groups = runner.kv_cache_config.kv_cache_groups
+    return _LiveStep(
+        n=n, qsl=np.asarray(ib.query_start_loc_np[: n + 1]).astype(np.int64).copy(),
+        nct=np.asarray(ib.num_computed_tokens_np[:n]).astype(np.int64).copy(), req_ids=req_ids,
+        num_tokens=int(ib.num_tokens), num_padded=int(ib.num_tokens_after_padding),
+        prompt_len={rid: int(rs.prompt_len.np[int(idx[i])]) for i, rid in enumerate(req_ids)},
+        ngroups=int(bt.num_kv_cache_groups or 0), input_ids=ib.input_ids, positions=ib.positions, logits_indices=ib.logits_indices,
+        slot_mappings=ems.slot_mappings_by_layer,
+        nblocks=lambda g: [int(bt.num_blocks.np[g, int(idx[i])]) for i in range(n)],
+        table=lambda g: bt.input_block_tables[g], block_size=lambda g: int(groups[g].kv_cache_spec.block_size))
+
+
+def _v1_step(runner: Any) -> _LiveStep:
+    from verity_vllm.engine.engine_driver import external_id
+
+    ems = runner.execute_model_state
+    ib = runner.input_batch
+    n = int(ib.num_reqs)
+    qsl = np.asarray(runner.query_start_loc.np[: n + 1]).astype(np.int64).copy()
+    num_tokens = int(qsl[n])
+    sm = ems.slot_mappings
+    if isinstance(sm, list):
+        raise RuntimeError("the V1 runner split the step into micro-batches (one slot mapping each); the capture reads one batch")
+    spec = ems.spec_decode_metadata
+    li = spec.logits_indices if spec is not None else torch.from_numpy(qsl[1:] - 1)
+    tables = ib.block_table.block_tables
+    return _LiveStep(
+        n=n, qsl=qsl, nct=np.asarray(ib.num_computed_tokens_cpu[:n]).astype(np.int64).copy(),
+        req_ids=[external_id(r) for r in ib.req_ids[:n]], num_tokens=num_tokens, num_padded=int(ems.hidden_states.shape[0]),
+        prompt_len={external_id(r): int(ib.num_prompt_tokens[i]) for i, r in enumerate(ib.req_ids[:n])},
+        ngroups=len(tables), input_ids=runner.input_ids.gpu, positions=runner.positions, logits_indices=li, slot_mappings=sm,
+        nblocks=lambda g: [int(tables[g].num_blocks_per_row[i]) for i in range(n)],
+        table=lambda g: tables[g].block_table.gpu, block_size=lambda g: int(tables[g].block_size))
+
+
+def _scheduled_block_rows(runner: Any, kind: str, req_ids: list[str]) -> list[tuple[torch.Tensor, int]]:
+    """(block-table row, blocks in use) of each scheduled request in each KV-cache group, read during the step's forward."""
+    out = []
+    if kind == "v1":
+        ib = runner.input_batch
+        for t in ib.block_table.block_tables:
+            for rid in req_ids:
+                ri = ib.req_id_to_index.get(rid)
+                if ri is not None:
+                    out.append((t.block_table.gpu[ri], int(t.num_blocks_per_row[ri])))
+        return out
+    bt, rs = runner.block_tables, runner.req_states
+    for g in range(int(bt.num_kv_cache_groups or 1)):
+        for rid in req_ids:
+            ri = rs.req_id_to_index.get(rid)
+            if ri is not None:
+                out.append((bt.block_tables[g].gpu[ri], int(bt.num_blocks.np[g, ri])))
+    return out
+
+
+def _input_buffers(runner: Any, kind: str) -> list[tuple[str, Any]]:
+    if kind == "v1":
+        return [("runner.input_ids", getattr(getattr(runner, "input_ids", None), "gpu", None)),
+                ("runner.positions", getattr(runner, "positions", None))]
+    ib = getattr(runner, "input_buffers", None)
+    return [(f"input_buffers.{a}", getattr(ib, a, None)) for a in ("input_ids", "positions")]
 
 
 class Capture:
@@ -97,6 +204,7 @@ class Capture:
                  config: ObserverConfig | None = None, log: Callable[..., None] = print) -> None:
         self.engine = engine
         self.runner = engine.runner
+        self.runner_kind = runner_kind(self.runner)
         self.model = engine.model
         self.cfg = config or ObserverConfig()
         self.log = log
@@ -223,12 +331,10 @@ class Capture:
 
     def _install_external_buffers(self) -> None:
         named: dict[str, dict] = {}
-        ib = getattr(self.runner, "input_buffers", None)
-        for attr in ("input_ids", "positions"):
-            t = getattr(ib, attr, None)
+        for name, t in _input_buffers(self.runner, self.runner_kind):
             if isinstance(t, torch.Tensor) and t.numel():
                 v = self.storage.view_of(t, origin="external")
-                named[f"input_buffers.{attr}"] = {"alloc": v.alloc, "shape": list(v.shape), "dtype": v.dtype}
+                named[name] = {"alloc": v.alloc, "shape": list(v.shape), "dtype": v.dtype}
         kvs = getattr(self.runner, "kv_caches", None) or []
         layer_of_alloc: dict[int, list[str]] = {}
         modules = list(self.model.named_modules())
@@ -281,7 +387,8 @@ class Capture:
 
     def _wrap_runner(self) -> None:
         runner, cap = self.runner, self
-        orig_execute, orig_sample = runner.execute_model, runner.sample
+        sample_name = SAMPLE_METHOD[self.runner_kind]
+        orig_execute, orig_sample = runner.execute_model, getattr(runner, sample_name)
 
         def execute_model(scheduler_output, *a, **kw):
             capture_draft.close_awaiting(self)
@@ -299,35 +406,42 @@ class Capture:
                 cap._after_forward(st)
             return out
 
-        def sample(hidden_states, input_batch, grammar_output, *a, **kw):
+        def sample(*a, **kw):
             st = cap._cur
             if st is None:
-                return orig_sample(hidden_states, input_batch, grammar_output, *a, **kw)
+                return orig_sample(*a, **kw)
             t0 = time.perf_counter()
             try:
-                res = cap._run_observed(lambda: orig_sample(hidden_states, input_batch, grammar_output, *a, **kw), phase="sample")
+                res = cap._run_observed(lambda: orig_sample(*a, **kw), phase="sample")
             finally:
                 st.sample_s = time.perf_counter() - t0
             if cap.cfg.mode == "record":
-                cap._after_sample(st, res, input_batch)
+                cap._after_sample(st, res)
             else:
                 cap._end_timing_only(st)
             return res
 
         self._hooks.patch(runner, "execute_model", execute_model)
-        self._hooks.patch(runner, "sample", sample)
+        self._hooks.patch(runner, sample_name, sample)
 
         if self.drafter is not None:
             capture_draft.patch_propose(self)
 
         # the logits tensor is the return value of model.compute_logits (V2 runner: sample() -> compute_logits ->
-        # sampler); record its ViewDesc only (no tensor reference is kept)
-        model = self.model
+        # sampler); record its ViewDesc only (no tensor reference is kept).  The V1 runner computes the logits at the end of
+        # execute_model, so their launches take phase "sample" there, as V2's do inside sample().
+        model, rec, v1 = self.model, self.rec, self.runner_kind == "v1"
         if hasattr(model, "compute_logits"):
             orig_cl = model.compute_logits
 
             def compute_logits(*a, **kw):
-                out = orig_cl(*a, **kw)
+                prev = rec.phase
+                if v1 and rec.active and prev != "draft":
+                    rec.phase = "sample"
+                try:
+                    out = orig_cl(*a, **kw)
+                finally:
+                    rec.phase = prev
                 st = cap._cur
                 if st is not None and cap.cfg.mode == "record" and isinstance(out, torch.Tensor) and self.rec.phase != "draft":
                     try:
@@ -386,44 +500,30 @@ class Capture:
     def _after_forward(self, st: _Step) -> None:
         """Host-side facts + async D2H copies of the buffers the model read (stream-ordered after the forward)."""
         try:
-            ems = self.runner.execute_model_state
-            ib = ems.input_batch
-            from verity_vllm.engine.engine_driver import external_id
-
-            n = int(ib.num_reqs)
-            qsl = np.asarray(ib.query_start_loc_np[: n + 1]).astype(np.int64).copy()
-            nct = np.asarray(ib.num_computed_tokens_np[:n]).astype(np.int64).copy()
-            idx = np.asarray(ib.idx_mapping_np[:n]).astype(np.int64).copy()
-            num_tokens = int(ib.num_tokens)
-            num_padded = int(ib.num_tokens_after_padding)
-            req_ids = [external_id(r) for r in ib.req_ids[:n]]
-            rs = self.runner.req_states
-            prompt_len = {rid: int(rs.prompt_len.np[int(idx[i])]) for i, rid in enumerate(req_ids)}
-            bt = self.runner.block_tables
-            nblocks = [int(bt.num_blocks.np[0, int(idx[i])]) for i in range(n)] if bt.num_kv_cache_groups else [0] * n
-            block_size = int(self.runner.kv_cache_config.kv_cache_groups[0].kv_cache_spec.block_size)
-            st.facts = {"n": n, "qsl": qsl, "nct": nct, "req_ids": req_ids, "num_tokens": num_tokens, "num_padded": num_padded,
-                        "prompt_len": prompt_len, "nblocks": nblocks, "block_size": block_size,
-                        "num_logits": int(ib.logits_indices.numel())}
-            st.input_ids_view = self.storage.view_of(ib.input_ids)
-            st.positions_view = self.storage.view_of(ib.positions)
+            live = (_v1_step if self.runner_kind == "v1" else _v2_step)(self.runner)
+            n, qsl, nct, req_ids, num_tokens = live.n, live.qsl, live.nct, live.req_ids, live.num_tokens
+            nblocks = live.nblocks(0) if live.ngroups else [0] * n
+            block_size = live.block_size(0)
+            st.facts = {"n": n, "qsl": qsl, "nct": nct, "req_ids": req_ids, "num_tokens": num_tokens, "num_padded": live.num_padded,
+                        "prompt_len": live.prompt_len, "nblocks": nblocks, "block_size": block_size,
+                        "num_logits": int(live.logits_indices.numel())}
+            st.input_ids_view = self.storage.view_of(live.input_ids)
+            st.positions_view = self.storage.view_of(live.positions)
             # async D2H of the tiny buffers the model actually read
-            ids = self._pin("input_ids", num_tokens, ib.input_ids.dtype)
-            ids.copy_(ib.input_ids[:num_tokens], non_blocking=True)
-            pos = self._pin("positions", num_tokens, ib.positions.dtype)
-            pos.copy_(ib.positions[:num_tokens], non_blocking=True)
-            li = self._pin("logits_indices", int(ib.logits_indices.numel()), ib.logits_indices.dtype)
-            li.copy_(ib.logits_indices, non_blocking=True)
-            sm = ems.slot_mappings_by_layer
-            slot_src = None
+            ids = self._pin("input_ids", num_tokens, live.input_ids.dtype)
+            ids.copy_(live.input_ids[:num_tokens], non_blocking=True)
+            pos = self._pin("positions", num_tokens, live.positions.dtype)
+            pos.copy_(live.positions[:num_tokens], non_blocking=True)
+            li = self._pin("logits_indices", int(live.logits_indices.numel()), live.logits_indices.dtype)
+            li.copy_(live.logits_indices, non_blocking=True)
+            sm = live.slot_mappings
             if sm:
                 first = next(iter(sm.values()))
                 st.facts["slot_mapping_layer"] = next(iter(sm.keys()))
-                slot_src = first[:num_tokens]
                 slots = self._pin("slots", num_tokens, first.dtype)
-                slots.copy_(slot_src, non_blocking=True)
-            if bt.num_kv_cache_groups and n:
-                gathered = bt.input_block_tables[0]
+                slots.copy_(first[:num_tokens], non_blocking=True)
+            if live.ngroups and n:
+                gathered = live.table(0)
                 maxb = max(nblocks) if nblocks else 0
                 if maxb:
                     bts = self._pin("block_tables", n * maxb, gathered.dtype, (n, maxb))
@@ -432,24 +532,24 @@ class Capture:
             # layers vs global layers): every group has its own block tables and slot mapping into the SAME physical KV
             # tensors, and the fields above are group 0's only.  Record every group (+ its layer names, so the fold can
             # address a layer's KV rows by ITS group).  Single-group runs record nothing extra (byte-identical logs).
-            ngroups = int(bt.num_kv_cache_groups or 0)
+            ngroups = live.ngroups
             if ngroups > 1 and n:
                 try:
                     groups_meta = []
                     kv_groups = self.runner.kv_cache_config.kv_cache_groups
                     for g in range(ngroups):
                         layers = [str(x) for x in getattr(kv_groups[g], "layer_names", [])]
-                        nb_g = [int(bt.num_blocks.np[g, int(idx[i])]) for i in range(n)]
+                        nb_g = live.nblocks(g)
                         maxb_g = max(nb_g) if nb_g else 0
                         if maxb_g:
-                            gathered_g = bt.input_block_tables[g]
+                            gathered_g = live.table(g)
                             bts_g = self._pin(f"block_tables_g{g}", n * maxb_g, gathered_g.dtype, (n, maxb_g))
                             bts_g.copy_(gathered_g[:n, :maxb_g], non_blocking=True)
                         sm_layer = next((ln for ln in layers if sm and ln in sm), None)
                         if sm_layer is not None:
                             slots_g = self._pin(f"slots_g{g}", num_tokens, sm[sm_layer].dtype)
                             slots_g.copy_(sm[sm_layer][:num_tokens], non_blocking=True)
-                        groups_meta.append({"layers": layers, "block_size": int(kv_groups[g].kv_cache_spec.block_size),
+                        groups_meta.append({"layers": layers, "block_size": live.block_size(g),
                                             "nblocks": nb_g, "slot_layer": sm_layer})
                     st.facts["kv_groups"] = groups_meta
                 except Exception as e:  # noqa: BLE001 - recorded, never silent: the StepStart then carries `ngroups` EMPTY
@@ -463,7 +563,7 @@ class Capture:
             self.errors.append({"where": "after_forward", "step": st.step, "error": repr(e)[:400]})
             st.facts.setdefault("error", repr(e)[:400])
 
-    def _after_sample(self, st: _Step, res: Any, input_batch: Any) -> None:
+    def _after_sample(self, st: _Step, res: Any) -> None:
         try:
             so = res[0] if isinstance(res, tuple) else res
             sampled = so.sampled_token_ids
@@ -732,19 +832,12 @@ class Capture:
         if self._kv_blocks_in_step or self._cur is None:
             return self._kv_blocks_in_step
         try:
-            bt = self.runner.block_tables
-            rs = self.runner.req_states
             blocks: set[int] = set()
             # [r8 E-cleanup, hybrid KV cache] the pages of EVERY KV-cache group: with several groups the physical tensors
             # are shared and a group-1 layer's rows live in group-1 pages (group 0 alone left them un-snapshotted)
-            for g in range(int(bt.num_kv_cache_groups or 1)):
-                for rid in self._cur.facts.get("sched_req_ids", []):
-                    ri = rs.req_id_to_index.get(rid)
-                    if ri is None:
-                        continue
-                    count = int(bt.num_blocks.np[g, ri])
-                    if count:
-                        blocks.update(int(b) for b in bt.block_tables[g].gpu[ri, :count].cpu().tolist())
+            for table, count in _scheduled_block_rows(self.runner, self.runner_kind, self._cur.facts.get("sched_req_ids", [])):
+                if count:
+                    blocks.update(int(b) for b in table[:count].cpu().tolist())
             self._kv_blocks_in_step = sorted(blocks)
         except Exception as e:  # noqa: BLE001
             self.errors.append({"where": "blocks_in_use", "error": repr(e)[:300]})
