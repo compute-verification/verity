@@ -37,7 +37,7 @@ from __future__ import annotations
 import numpy as np
 from verity.circuits.defs import bind, composite
 from verity.circuits.ops.prims import const
-from verity.circuits.ops.scalar import BitNot, BitOr, F32BitsShl23, F32Eq, F32Fmaxf, I32Add, I32Eq, SelectF32
+from verity.circuits.ops.scalar import BitNot, BitOr, F32BitsShl23, F32Eq, F32Fmaxf, I32Add, I32Eq
 from verity.circuits.refs import Coll, array_of, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple
 

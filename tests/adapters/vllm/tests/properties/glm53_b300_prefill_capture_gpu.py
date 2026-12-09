@@ -13,7 +13,7 @@ on the node's CPUs, writes <out>/glm53_b300_prefill_capture.json and prints one 
   rows       every (row, head) of every call against the twin (`numerics.blackwell_mha_model`): a dense call's output words and,
              with context, its lse (the raw words `ComputeLSEFromMD` writes and their ln, `log2_lse_to_ln`); a masked call's output
              and lse words, each row over its top-k keys in the call's range; with context the merged words against
-             `merge_attn_states`' SASS twin (`test_merge_attn_states.kernel_twin`).
+             `merge_attn_states`' SASS twin (`numerics.merge_attn_states_model`).
   reference  rows of each call (`sample_rows`, head row % 8) against `RaggedMhaBlackwellHead_v1` or `MaskedMhaBlackwellHead_v1` by the
              reference evaluator, and one token of each context case of at most CONTEXT_REF_KEYS keys against the Context Definition.
   refuted    the other kernel's twin on the sampled rows (FA4's over every key for a dense call, TRT-LLM's over the visible keys
@@ -25,8 +25,8 @@ on the node's CPUs, writes <out>/glm53_b300_prefill_capture.json and prints one 
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
+import multiprocessing
 import os
 import shutil
 import subprocess
@@ -61,14 +61,6 @@ def _tables():
     from verity_vllm.definitions.numerics import fa2_model as FA
 
     return FA.MufuTables.load(mufu.TABLE_DIR)
-
-
-def _merge_twin():
-    spec = importlib.util.spec_from_file_location(
-        "merge_twin", Path(__file__).resolve().parents[2] / "verity_vllm" / "definitions" / "test_merge_attn_states.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.kernel_twin
 
 
 def _tally(rec: dict[str, Any], key: str, want: np.ndarray, got: np.ndarray, where: dict[str, Any]) -> None:
@@ -132,7 +124,9 @@ def compare_rows(d: Path, c: dict[str, Any]) -> dict[str, Any]:
                     rec["refuted"] += int((alt[0] != w[f"{call}_out"].view(np.uint16)[off + i, h]).any())
         off += n
     if "merged_out" in w:
-        twin = _merge_twin()(w["ctx_out"].view(np.uint16), w["ctx_lse"].view(np.uint32).T, w["new_out"].view(np.uint16),
+        from verity_vllm.definitions.numerics.merge_attn_states_model import kernel_twin
+
+        twin = kernel_twin(w["ctx_out"].view(np.uint16), w["ctx_lse"].view(np.uint32).T, w["new_out"].view(np.uint16),
                              w["new_lse"].view(np.uint32).T)
         _tally(rec, "merged_out", twin, w["merged_out"].view(np.uint16), {})
     return rec
@@ -254,7 +248,7 @@ def compare(dump: Path, only: list[str] | None, outdir: Path) -> dict[str, Any]:
     jobs = [(c["name"], ri, call, i) for c in cases for ri, r in enumerate(K.operands(c)["reqs"])
             for call, _, _ in _calls(c, r) for i in sample_rows(r["n"])]
     tokens = [(c["name"], c["seqlens"][0] - 1) for c in cases if any(c["ctx"]) and c["ctx"][0] + c["seqlens"][0] <= CONTEXT_REF_KEYS]
-    with ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1)) as ex:
+    with ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1), mp_context=multiprocessing.get_context("spawn")) as ex:
         rec["reference"] = list(ex.map(reference_row, jobs))
         rec["context_reference"] = list(ex.map(reference_token, tokens))
     return rec
