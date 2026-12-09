@@ -21,10 +21,12 @@ One GPU process writes, under `--out`:
   cubins/, sass/  every cubin FlashInfer loaded (`get_artifact`: name, sha256, bytes) and its SASS, and the SASS of the fused-MoE
                   module's library (`cuobjdump -sass`), with each one's instruction counts (`MNEMONICS`).
   mufu.json       MUFU ex2 / rcp and tanh on every 32-bit word against the pinned tables (the activation's and routing's units).
+  compare.json    each kernel of the chain against its twin on the kept words (`--only compare` reruns it on CPU).
 
     cd adapters/vllm; PY=$WORK/venv312/bin/python     # PYTHONPATH as for the other captures
     $PY tests/properties/glm53_trtllm_moe_capture_gpu.py --out DIR --want-cc 10.3 --want-sms 148 [--only select,time,words,sass,mufu]
     FLASHINFER_CUDA_ARCH_LIST=10.3a $PY tests/properties/glm53_trtllm_moe_capture_gpu.py --out DIR --only build   # no GPU
+    $PY tests/properties/glm53_trtllm_moe_capture_gpu.py --out DIR --only compare                                 # no GPU
 """
 from __future__ import annotations
 
@@ -651,12 +653,181 @@ def mufu_tables(outdir: Path) -> dict[str, Any]:
     return rec
 
 
+# ------------------------------------------------------------------------------------------------------------------ compare
+def _r512(n: int) -> int:
+    return -(-n // 512) * 512
+
+
+def _max_padded(T: int, tile: int) -> int:
+    """`Routing::getMaxPermutedPaddedCount` (runner.h)."""
+    rem = T * TOP_K
+    ctas = min(NUM_EXPERTS, rem)
+    rem -= ctas
+    return (ctas + (rem // tile if rem > 0 else 0)) * tile
+
+
+def chain_blocks(case: dict[str, Any], inter: int = INTER) -> dict[str, Any]:
+    """The DeepSeek-FP8 launcher's buffers (`Fp8BlockScaleLauncher::prepare_routing` / `prepare_moe`) found in the call's allocation
+    trace by their sizes and order: expert_indexes (packed top-k), gemm1_output and its scales, activation_output and its scales."""
+    T, tactic = case["M"], (case.get("choice") or {}).get("tactic")
+    tiles = [int(tactic[0])] if isinstance(tactic, (list, tuple)) else [8, 16, 32, 64, 128, 256]
+    allocs = [t for t in case["trace"] if t["action"] == "alloc"]
+    out: dict[str, Any] = {}
+    for tile in tiles:
+        P = _max_padded(T, tile)
+        P1 = max(P, -(-(128 * 1024 * 8) // (2 * inter * 8)))
+        want = [_r512(P1 * 2 * inter), _r512(2 * inter // GROUP * P * 4), _r512(P1 * inter), _r512(inter // GROUP * P1 * 4)]
+        out = {"P": P, "P1": P1, "tile": tile}
+        hit = [i for i in range(len(allocs) - 3) if [a["size"] for a in allocs[i:i + 4]] == want]
+        if hit:
+            out.update(zip(("g1", "g1s", "act", "acts"), allocs[hit[0]:hit[0] + 4]))
+            out["P2"] = max(P, -(-(128 * 1024 * 8) // (HIDDEN * 16)))
+            nxt = allocs[hit[0] + 4:hit[0] + 5]
+            if nxt and nxt[0]["size"] == _r512(out["P2"] * HIDDEN * 2):
+                out["g2"] = nxt[0]
+            break
+    pk = [a for a in allocs if a["size"] == _r512(T * TOP_K * 4)]
+    out["packed"] = pk
+    return out
+
+
+def _words(d: Path, name: str, dt) -> np.ndarray:
+    return np.load(d / f"{name}.npy").view(dt)
+
+
+def _block(d: Path, t: dict[str, Any] | None) -> np.ndarray | None:
+    return None if not t or "file" not in t else np.load(d / "blocks" / t["file"])
+
+
+def _cmp(got: np.ndarray, want: np.ndarray) -> dict[str, Any]:
+    got, want = np.asarray(got).reshape(-1), np.asarray(want).reshape(-1)
+    bad = np.flatnonzero(got != want)
+    return {"words": int(got.size), "mismatched": int(bad.size), "first": [[int(i), int(got[i]), int(want[i])] for i in bad[:4]]}
+
+
+#: the experts' weights, set before the GEMM comparison forks its workers, which read them copy-on-write
+_HOST: dict[str, np.ndarray] = {}
+
+
+def _w31(e: int) -> tuple[np.ndarray, np.ndarray]:
+    """Expert e's w13 as the GEMM1 cubin reads it, the halves swapped (`swap_w13_to_w31`): the linear half first."""
+    w, s, nb = _HOST["w13"][e], _HOST["s13"][e].view(np.uint32), INTER // GROUP
+    return np.concatenate([w[INTER:], w[:INTER]]), np.concatenate([s[nb:], s[:nb]])
+
+
+def _gemm_job(job: tuple) -> tuple:
+    from verity_vllm.definitions.numerics import trtllm_moe_twins as T
+
+    kind, e, xq, sx = job
+    if kind == 1:
+        w, s = _w31(e)
+        return T.gemm1_quant_rows(T.dsfp8_accs(xq, sx, w, s))
+    return (T.bf16_satfinite(T.dsfp8_accs(xq, sx, _HOST["w2"][e], _HOST["s2"][e].view(np.uint32))),)
+
+
+def _gemms(jobs: list[tuple]) -> list[tuple]:
+    import multiprocessing as mp
+
+    with mp.get_context("fork").Pool(max(1, min(len(jobs), os.cpu_count() or 1))) as pool:
+        return pool.map(_gemm_job, jobs, chunksize=1)
+
+
+def compare(outdir: Path) -> dict[str, Any]:
+    """Each kernel of the chain against its twin (`trtllm_moe_twins`, and the prepare step's quant twins) on the words the kernel
+    before it wrote, from what `words` kept; no GPU."""
+    from verity_vllm.definitions.numerics import deepgemm_twins as DG
+    from verity_vllm.definitions.numerics import derived_rows as DR
+    from verity_vllm.definitions.numerics import trtllm_moe_twins as T
+
+    rec = json.loads((outdir / "words.json").read_text())
+    wdir = outdir / "words"
+    bias = _words(wdir, "bias", np.uint32)
+    _HOST.update(host_weights(rec["weight_seed"]))
+    res: dict[str, Any] = {"weights_regenerated": {k: _sha(v.tobytes()) == rec["weight_sha256"][k] for k, v in _HOST.items()}}
+    cs13 = _words(wdir, "cs13", np.uint32).reshape(NUM_EXPERTS, 2 * INTER // GROUP, HIDDEN // GROUP)
+    res["cs13_is_s13_swapped"] = bool(all((cs13[e] == _w31(e)[1]).all() for e in range(NUM_EXPERTS)))
+    res["cs2_is_s2"] = bool((_words(wdir, "cs2", np.uint32) == _HOST["s2"].view(np.uint32).reshape(-1)).all())
+    for key, case in rec["cases"].items():
+        if not case.get("saved") or "error" in case:
+            continue
+        d, M = wdir / f"m{key}", case["M"]
+        r: dict[str, Any] = {}
+        logits = _words(d, "logits", np.uint32).reshape(M, NUM_EXPERTS)
+        w, ids = T.router_rows(logits, bias, TOP_K, SCALE)
+        ew = _words(d, "ew", np.uint16).reshape(M, TOP_K)
+        r["router_weights"] = _cmp(ew, w)
+        cb = chain_blocks(case)
+        r["layout"] = {k: (v if isinstance(v, int) else (v and (v.get("file") if isinstance(v, dict) else len(v)))) for k, v in cb.items()}
+        e2p, dev_ids = None, ids
+        for t in cb["packed"]:
+            b = _block(d, t)
+            if b is None:
+                continue
+            i32 = b[:M * TOP_K * 4].view(np.int32)
+            if e2p is None and (i32 >= 0).all() and (i32 < cb["P"]).all() and np.unique(i32).size == i32.size:
+                e2p = i32
+                continue
+            pk = b[:M * TOP_K * 4].view(np.uint16).reshape(M, TOP_K, 2)
+            if (pk[..., 1].astype(np.int32) == ids).all() or "router_packed" not in r:
+                r["router_packed"] = {"ids": _cmp(pk[..., 1].astype(np.int32), ids), "weights": _cmp(pk[..., 0], w), "file": t.get("file")}
+                dev_ids = pk[..., 1].astype(np.int32)
+        r["e2p_same_as_unfinalized"] = None if e2p is None else bool((e2p == _words(d, "e2p", np.int32).reshape(-1)).all())
+        x = _words(d, "x", np.uint16).reshape(M, HIDDEN)
+        a1q, a1s = np.load(d / "a1q.npy").reshape(M, HIDDEN), _words(d, "a1s", np.uint32).reshape(M, HIDDEN // GROUP)
+        quants = {"Fp8GroupQuant_v1": DR.fp8_group_quant_row, "Fp8GroupQuantUe8m0_v1": DG.ue8m0_group_quant_row,
+                  "FlashInferFp8Quant1x128_v1": DG.flashinfer_quant_1x128_row}
+        r["prepare"] = {}
+        for name, fn in quants.items():
+            q, s = zip(*(fn(row) for row in x))
+            r["prepare"][name] = {"q": _cmp(a1q, np.asarray(q, dtype=np.uint8)), "s": _cmp(a1s, np.asarray(s, dtype=np.uint32))}
+        g1, g1s, act, acts = (_block(d, cb.get(k)) for k in ("g1", "g1s", "act", "acts"))
+        if e2p is not None and g1 is not None and g1s is not None and act is not None and acts is not None:
+            P, P1, rows = cb["P"], cb["P1"], e2p
+            q1 = g1[:P1 * 2 * INTER].reshape(P1, 2 * INTER)[rows]
+            s1 = g1s[:2 * INTER // GROUP * P * 4].view(np.uint32).reshape(2 * INTER // GROUP, P)[:, rows].T
+            qa, sa = T.swiglu_rows(q1, s1)
+            q2 = act[:P1 * INTER].reshape(P1, INTER)[rows]
+            s2 = acts[:INTER // GROUP * P1 * 4].view(np.uint32).reshape(INTER // GROUP, P1)[:, rows].T
+            r["activation"] = {"q": _cmp(q2, qa), "s": _cmp(s2, sa)}
+            ex = dev_ids.reshape(-1)
+            tok = np.repeat(np.arange(M), TOP_K)
+            experts = sorted(set(ex.tolist()))
+            sel = {e: np.flatnonzero(ex == e) for e in experts}
+            out1 = _gemms([(1, e, a1q[tok[sel[e]]], a1s[tok[sel[e]]]) for e in experts])
+            m1q, m1s = np.empty_like(q1), np.empty_like(s1)
+            for e, (q, s) in zip(experts, out1):
+                m1q[sel[e]], m1s[sel[e]] = q, s
+            r["gemm1"] = {"q": _cmp(q1, m1q), "s": _cmp(s1, m1s)}
+            out2 = _gemms([(2, e, q2[sel[e]], s2[sel[e]]) for e in experts])
+            m2 = np.empty((M * TOP_K, HIDDEN), dtype=np.uint16)
+            for e, (y2,) in zip(experts, out2):
+                m2[sel[e]] = y2
+            g2 = _block(d, cb.get("g2"))
+            if g2 is not None:
+                r["gemm2"] = _cmp(g2[:cb["P2"] * HIDDEN * 2].view(np.uint16).reshape(cb["P2"], HIDDEN)[rows], m2)
+            r["gemm2_vs_unfinalized_rows"] = _cmp(_words(d, "g2rows", np.uint16).reshape(M * TOP_K, HIDDEN), m2)
+        g2rows = _words(d, "g2rows", np.uint16).reshape(M, TOP_K, HIDDEN)
+        r["finalize"] = _cmp(_words(d, "y", np.uint16).reshape(M, HIDDEN), T.finalize_rows(ew, g2rows))
+        res[key] = r
+        print(f"[glm53-trtllm] compare M={M}: {json.dumps(r)[:1500]}", flush=True)
+    _dump(outdir / "compare.json", res)
+    return res
+
+
 # ---------------------------------------------------------------------------------------------------------------------- run
 def run(out: str, min_driver: int, want_cc: str, want_sms: int, only: set[str]) -> dict[str, Any]:
     outdir = Path(out)
     outdir.mkdir(parents=True, exist_ok=True)
     cleared = served_defaults()
     os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
+    if only == {"compare"}:
+        doc = {"schema": SCHEMA, "argv": sys.argv, "errors": {}}
+        try:
+            compare(outdir)
+        except Exception as e:  # noqa: BLE001
+            doc["errors"]["compare"] = _error(e)
+        print(f"GLM53-TRTLLM-MOE compare errors={json.dumps(doc['errors'])[:3000]}", flush=True)
+        return doc
     if only == {"build"}:
         doc = {"schema": SCHEMA, "argv": sys.argv, "errors": {}}
         try:
@@ -719,6 +890,11 @@ def run(out: str, min_driver: int, want_cc: str, want_sms: int, only: set[str]) 
             except Exception as e:  # noqa: BLE001
                 doc["errors"]["mufu"] = _error(e)
         doc["cubins"], doc["libraries"] = hooks.cubins, sorted(set(hooks.libraries))
+    if "words" in only and (outdir / "words.json").exists():
+        try:
+            compare(outdir)
+        except Exception as e:  # noqa: BLE001
+            doc["errors"]["compare"] = _error(e)
     try:
         import flashinfer
         import vllm
@@ -740,7 +916,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--min-driver", type=int, default=575)
     ap.add_argument("--want-cc", default="10.3")
     ap.add_argument("--want-sms", type=int, default=148)
-    ap.add_argument("--only", default=",".join(PHASES), help=f"comma list of phases: {', '.join(PHASES)}; or build alone, no GPU")
+    ap.add_argument("--only", default=",".join(PHASES), help=f"comma list of phases: {', '.join(PHASES)}; or build or compare alone, no GPU")
     a = ap.parse_args(argv)
     doc = run(a.out, a.min_driver, a.want_cc, a.want_sms, set(a.only.split(",")))
     return 0 if not doc["errors"] else 1
