@@ -124,6 +124,7 @@ def test_cc100_is_registered_for_served_builds_only():
     assert gt is None and refusal.startswith("numerics_unregistered")
     with pytest.raises(GT.UnregisteredGemmTarget):
         TargetProfile.default().with_overrides(compute_capability=(10, 0)).gemm_target()
+    assert TargetProfile.default().with_overrides(compute_capability=(10, 0), batch_invariant=False).gemm_target().key == "blackwell"
     assert all(t.batch_invariant_refusal is None for k, t in GT.REGISTERED.items() if k != "blackwell")
 
 

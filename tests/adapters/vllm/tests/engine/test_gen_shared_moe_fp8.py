@@ -339,7 +339,7 @@ def test_without_a_gate_spec_the_gate_is_the_builds_on_the_tier_vllm_dispatches(
     (4, {"shared_group": 64}, {}, "the shared expert's gate_up dynamic_flashinfer_deepgemm_blockscale_gemm did not resolve"),
     (4, {"tile": (64, 64, 16)}, {}, "k32 step"),
     (4, {"tile": (8, 64, 128)}, {"target": TargetProfile(compute_capability=(12, 0), num_sms=188, moe_backend="triton", batch_invariant=False)},
-     "modelled on cc 9.0 only"),
+     "no registered fp8_moe_tuned_tile kernel on blackwell_consumer (cc 12.0"),
     (4, {"router_args": {"n_group": 8, "topk_group": 4}}, {}, "one group, renormalized, sigmoid"),
     (4, {"router_args": {"routed_scaling_factor": 1.0}}, {}, "at the profile's routed_scaling_factor"),
     (4, {"fused_silu_quant": True}, {}, "block-FP8 shared-expert shape"),

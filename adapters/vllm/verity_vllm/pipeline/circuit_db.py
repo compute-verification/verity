@@ -272,17 +272,21 @@ def unindexed(prop: str) -> bool:
     return selected_from("--kind", PROPERTY_KIND, "--where", f"meta.property={prop}") == "the catalog"
 
 
-def _pin(construction: dict[str, Any]) -> tuple[str | None, int]:
-    """The checkpoint and the world a construction manifest states (`model.pin.model`, `tp.world`): None where it pins no
-    checkpoint, 1 where it states no world."""
+def _pin(construction: dict[str, Any]) -> tuple[str | None, int, str | None]:
+    """The checkpoint, the world and the device a construction manifest states (`model.pin.model`, `tp.world`, the name its
+    declared target's card reports): None where it pins no checkpoint or declares no card, 1 where it states no world."""
+    from verity_vllm.program.frontend.target_profile import card_facts
     model, tp = construction.get("model"), construction.get("tp")
     pin = model.get("pin") if model else None
-    return pin.get("model") if pin else None, int((tp.get("world") if tp else None) or 1)
+    target = construction.get("target")
+    declared = target.get("declared") if target else None
+    card = declared.get("card") if declared else None
+    return pin.get("model") if pin else None, int((tp.get("world") if tp else None) or 1), card_facts(card)[2] if card else None
 
 
 def due(build: str, listed: list[str]) -> dict[str, Any]:
-    """The record's `conformance`: the capture map (`map`, its id) of the Build's checkpoint and world (its construction manifests'
-    `model.pin.model` and `tp.world`) and `due`, each property its `captures` name for a map Program the Build uses (one of whose
+    """The record's `conformance`: the capture map (`map`, its id) of the Build's checkpoint, world and device (its construction
+    manifests' `model.pin.model`, `tp.world` and declared card, `_pin`) and `due`, each property its `captures` name for a map Program the Build uses (one of whose
     Definitions a construction manifest's `spec_histogram` holds) -> those Programs.  A Build with no construction manifest is
     refused: what its Programs use is unknown."""
     from verity_vllm.commit import capture_map as CM
@@ -296,9 +300,10 @@ def due(build: str, listed: list[str]) -> dict[str, Any]:
         docs = [json.loads((root / p).read_text()) for p in cms]
     pins = {_pin(m) for m in docs}
     if len(pins) != 1:
-        raise UsageError(f"the Build {build}'s construction manifests name {len(pins)} checkpoints and worlds: {sorted(map(str, pins))}")
-    repo, world = pins.pop()
-    cmap = CM.of_checkpoint(repo, world) if repo else None
+        raise UsageError(f"the Build {build}'s construction manifests name {len(pins)} checkpoints, worlds and devices: "
+                         f"{sorted(map(str, pins))}")
+    repo, world, device = pins.pop()
+    cmap = CM.of_checkpoint(repo, world, device) if repo else None
     if cmap is None:
         return {"map": None, "due": {}}
     histograms = [h for m in docs if (h := m.get("spec_histogram"))]   # a construction that derived no Definition states none

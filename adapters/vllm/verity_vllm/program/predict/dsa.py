@@ -114,6 +114,9 @@ class Net:
     selections the forward (`model`) reads."""
 
     DOMAIN = ((8,), ("eager", "compiled"), ("float8_e4m3fn",), ("fp8_ds_mla",))
+    #: the served launches the forward writes, each with the kernel the target must register for it (`targets.kernel_of`)
+    KERNELS = (("sparse_mla", "fa3"), ("dense_mha_prefill", "fa3"), ("bf16_linear", "cublas"), ("bf16_f32out", "cublas"),
+               ("router_gemm", "cutedsl_ll_bf16"), ("fp8_block_linear", "flashinfer_deepgemm"), ("fp8_moe_tuned_tile", "triton_mma_rule"))
 
     def __init__(self, phi: Phi, M: int, history: int) -> None:
         from verity_vllm.definitions.registry import dsa
@@ -145,8 +148,8 @@ class Net:
         if self.capture_sizes and type(self.max_num_seqs) is not int:
             facts.append(f"breakable CUDA graphs at engine arg max_num_seqs {self.max_num_seqs!r}, not a stated count (a uniform decode "
                          f"step replays a FULL graph up to it)")
-        if self.tp.compute_capability != (9, 0):
-            facts.append(f"target cc {self.tp.capability_str} (the served defaults are stated on cc 9.0)")
+        if missing := [launch for launch, kernel in self.KERNELS if TG.kernel_refusal(self.tp, launch, kernel)]:
+            facts.append(f"target cc {self.tp.capability_str} without the served {', '.join(missing)} kernels (GemmTarget.kernels)")
         if not self.device:
             facts.append("a target without a device name (vLLM keys its tuned fused-MoE tiles by it)")
         if self.tp.moe_backend != "triton":

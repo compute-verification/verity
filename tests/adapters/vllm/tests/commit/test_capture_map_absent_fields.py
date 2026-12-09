@@ -65,9 +65,28 @@ def test_a_map_that_pins_no_checkpoint_is_no_checkpoints_map(tmp_path, pins):
     (tmp_path / "a.json").write_text(json.dumps(given(schema=CM.SCHEMA, id="unpinned", pins=pins)))
     pinned = {"schema": CM.SCHEMA, "id": "pinned", "pins": {"checkpoint": {"repo": "org/model"}}, "target": {"tensor_parallel_size": 2}}
     (tmp_path / "b.json").write_text(json.dumps(pinned))
-    assert CM.of_checkpoint("org/model", 2, tmp_path) == pinned
-    assert CM.of_checkpoint("org/model", 1, tmp_path) is None
-    assert CM.of_checkpoint("org/other", 2, tmp_path) is None
+    assert CM.of_checkpoint("org/model", 2, maps=tmp_path) == pinned
+    assert CM.of_checkpoint("org/model", 1, maps=tmp_path) is None
+    assert CM.of_checkpoint("org/other", 2, maps=tmp_path) is None
+
+
+def test_the_map_is_the_targets_devices(tmp_path):
+    """`of_checkpoint` picks the map whose target's device is the caller's, whatever the files' order; with no device named it
+    takes the one map of the checkpoint and world, and refuses by name where maps of two devices are."""
+    def write(name: str, device: str) -> dict:
+        m = {"schema": CM.SCHEMA, "id": name, "pins": {"checkpoint": {"repo": "org/model"}},
+             "target": {"tensor_parallel_size": 2, "device": device}}
+        (tmp_path / f"{name}.json").write_text(json.dumps(m))
+        return m
+
+    second = write("b", "Device Two")
+    assert CM.of_checkpoint("org/model", 2, maps=tmp_path) == second
+    first = write("a", "Device One")
+    assert CM.of_checkpoint("org/model", 2, "Device Two", maps=tmp_path) == second
+    assert CM.of_checkpoint("org/model", 2, "Device One", maps=tmp_path) == first
+    assert CM.of_checkpoint("org/model", 2, "Device Three", maps=tmp_path) is None
+    with pytest.raises(ValueError, match="2 capture maps of org/model at TP2 on an unnamed device: a, b; name the target's device"):
+        CM.of_checkpoint("org/model", 2, maps=tmp_path)
 
 
 @pytest.mark.parametrize("commit", UNBOUND)

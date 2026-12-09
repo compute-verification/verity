@@ -6,6 +6,7 @@ from collections import Counter
 
 import pytest
 
+from verity_vllm.commit import capture_map as CM
 from verity_vllm.config import row_file
 from verity_vllm.definitions.registry import bf16_gemm_check as BC
 from verity_vllm.program.predict import step_needs
@@ -54,8 +55,9 @@ def test_a_target_that_names_no_card_names_no_tuned_file(S):
 
 def test_a_cublas_gemm_reads_the_pin_of_the_device_phi_names(S, monkeypatch):
     """A step's cuBLAS GEMMs take their routes from the pin of the device φ names.  On the H200, the route scan's device, a
-    step needs what a call naming no device gives; on an H100, which has no pin, each is refused by name in its place, and
-    the step needs none of the H200's routes."""
+    step needs what a call naming no device gives; an H100 has no capture map, so its needs are refused whole, and under the
+    H200's map, where it has no pin either, each GEMM is refused by name in its place and the step needs none of the H200's
+    routes."""
     steps = ((8, 8, [], [100 + i for i in range(8)], 8, {"greedy": 8}, True), (256, 256, [(256, 1024)], [], 1, {"greedy": 1}, False))
     named = [S.step(*st) for st in steps]
     real = BC.default_cublas_route
@@ -63,7 +65,12 @@ def test_a_cublas_gemm_reads_the_pin_of_the_device_phi_names(S, monkeypatch):
     assert [StepNeeds(S.phi).step(*st) for st in steps] == named
     monkeypatch.undo()
     doc = S.phi.to_json()
-    h100 = StepNeeds(Phi.from_json({**doc, "target": {**doc["target"], "card": "h100-sxm-80gb"}}))
+    h100_phi = Phi.from_json({**doc, "target": {**doc["target"], "card": "h100-sxm-80gb"}})
+    with pytest.raises(Unexpressible, match="no capture map of zai-org/GLM-5.3 at TP8 on 'NVIDIA H100 80GB HBM3'"):
+        StepNeeds(h100_phi)
+    h200_map = CM.of_checkpoint("zai-org/GLM-5.3", 8, S.net.device)
+    monkeypatch.setattr(CM, "of_checkpoint", lambda repo, world, device=None, maps=None: h200_map)
+    h100 = StepNeeds(h100_phi)
     need = h100.step(*steps[0])
     assert ("cublas-bf16-gemm", "cublas-linear", "no route pin") in _gaps(need)
     cublas = [n for n in need if n.id.startswith("cublas-")]
