@@ -1528,8 +1528,8 @@ def _passes(v: dict) -> list[str]:
 
     lines.append("  the canonical top-k, by directory: " + "; ".join(
         [one(d) for d, on in t["on"].items() if on]
-        + [f"not on for {_names(off)} (no {TOPK} in the environment {'its record names' if len(off) == 1 else 'their records name'})"]
-        * bool(off)))
+        + ([f"not on for {_names(off)} (no {TOPK} in the environment {'its record names' if len(off) == 1 else 'their records name'})"]
+           if off else [])))
     return lines
 
 

@@ -88,8 +88,8 @@ done
   || log "kernel inventory: none ($(tail -n 1 "$OUT/kernel_inventory.err" | cut -c1-200))"
 "$VENV/bin/python" -c 'import json, sys
 for rank, r in json.load(open(sys.argv[1]))["ranks"].items():
-    draft = {g["pattern"]: (g.get("kernels") or {}).get("quant_method", {}).get("type")
-             for g in (r.get("drafter") or {}).get("kernels", []) if g["pattern"].endswith(("qkv_a_proj", "q_b_proj"))}
+    draft = {g.get("pattern"): (g.get("kernels") or {}).get("quant_method", {}).get("type")
+             for g in (r.get("drafter") or {}).get("kernels", []) if g.get("pattern", "").endswith(("qkv_a_proj", "q_b_proj"))}
     print("rank", rank, "cute_skinny_gemm", (r.get("selections") or {}).get("cute_skinny_gemm"), "draft linears", draft)' \
   "$OUT/kernel_inventory.json" >> "$OUT/glm52_low_latency_gemm.txt" 2>&1
 log "MTP low-latency GEMM: $(tr '\n' ' ' < "$OUT/glm52_low_latency_gemm.txt" | cut -c1-400)"
