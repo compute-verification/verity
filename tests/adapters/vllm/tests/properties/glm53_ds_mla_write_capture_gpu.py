@@ -62,6 +62,11 @@ GPU_RECORD = "gpu.json"
 KVL, R, TILE, EPS = DS.KV_LORA, DS.DR, 128, DS.RMS_EPS
 NT = KVL // TILE
 ROW = KVL + 4 * NT + 2 * R
+#: the per-layer MLA cache's bytes a token under each layout: `fp8_ds_mla` (FLASHMLA_SPARSE), and the standard `fp8` layout the
+#: FlashInfer sparse MLA backend reads, [kv_c | k_pe] each value one e4m3 byte under the layer's f32 k_scale
+ROWS = {"fp8_ds_mla": ROW, "fp8": KVL + R}
+#: the k_scale values a standard-fp8 launch takes: the served 1.0 (a checkpoint with no KV scales) and one that rounds the quotient
+FP8_SCALES = (1.0, 0.8125)
 SENTINEL = 0xA5
 FLT_MIN = 0x00800000
 CASES = ("served", "corner")
@@ -137,27 +142,29 @@ def operands(seed: int) -> dict[str, dict[str, Any]]:
     return {"served": o, "corner": c}
 
 
-def launch(o: dict[str, Any], has_indexer: bool) -> dict[str, Any]:
-    """One `fused_norm_rope` on fresh caches as attention.py:338-366 calls it under `fp8_ds_mla`: kv_c_out, k_pe_out and the MLA
-    cache's bytes."""
+def launch(o: dict[str, Any], has_indexer: bool, layout: str = "fp8_ds_mla", scale: float = 1.0) -> dict[str, Any]:
+    """One `fused_norm_rope` on fresh caches as attention.py:338-366 calls it under `layout`, k_scale `scale`: kv_c_out, k_pe_out and
+    the MLA cache's bytes."""
     import torch
     from vllm.models.deepseek_v32.common.kernels import fused_norm_rope
 
     T = o["pos"].numel()
-    mla = torch.full((DS.NB, DS.BLOCK, ROW), SENTINEL, dtype=torch.uint8, device="cuda")
+    row = ROWS[layout]
+    mla = torch.full((DS.NB, DS.BLOCK, row), SENTINEL, dtype=torch.uint8, device="cuda")
     idx = torch.full((DS.NB, DS.BLOCK, DS.STRIDE), SENTINEL, dtype=torch.uint8, device="cuda") if has_indexer else None
     topk = torch.full((T, DS.TOPK), 7, dtype=torch.int32, device="cuda")
     kv_c_out, k_pe_out = torch.empty_like(o["kv_c"]), torch.empty_like(o["k_pe"])
     fused_norm_rope(o["pos"], o["q_c"], o["q_rms_w"], EPS, o["kv_c"], o["kv_rms_w"], EPS, o["k_pe"], o["cs"], o["index_k"], o["k_w"],
                     o["k_b"], DS.K_EPS, o["cs"], topk, slot_mapping=o["slots"], indexer_k_cache=idx, mla_kv_cache=mla,
-                    mla_kv_cache_dtype="fp8_ds_mla", mla_k_scale=o["k_scale"], has_indexer=has_indexer, index_rope_interleave=True,
-                    kv_c_out=kv_c_out, k_pe_out=k_pe_out, index_k_out=None)
+                    mla_kv_cache_dtype=layout, mla_k_scale=o["k_scale"] * scale, has_indexer=has_indexer,
+                    index_rope_interleave=True, kv_c_out=kv_c_out, k_pe_out=k_pe_out, index_k_out=None)
     torch.cuda.synchronize()
-    return {"kv_out": DS._u16(kv_c_out), "kpe_out": DS._u16(k_pe_out), "cache": DS._u8(mla).reshape(DS.NB * DS.BLOCK, ROW)}
+    return {"kv_out": DS._u16(kv_c_out), "kpe_out": DS._u16(k_pe_out), "cache": DS._u8(mla).reshape(DS.NB * DS.BLOCK, row)}
 
 
-def case_words(outdir: Path, case: str, o: dict[str, Any]) -> dict[str, Any]:
-    """Both modes, twice each: the case's record (its checks) with its words saved under <out>/words/<case>/."""
+def case_words(outdir: Path, case: str, o: dict[str, Any], layout: str = "fp8_ds_mla") -> dict[str, Any]:
+    """Both modes, twice each (under `fp8` at each of FP8_SCALES, `_s<i>` the i-th's words): the case's record (its checks) with
+    its words saved under <out>/words/<case>/."""
     slots = o["slots"].cpu().numpy()
     written = np.flatnonzero(slots >= 0)
     rest: np.ndarray = np.ones(DS.NB * DS.BLOCK, dtype=bool)
@@ -165,14 +172,18 @@ def case_words(outdir: Path, case: str, o: dict[str, Any]) -> dict[str, Any]:
     arrays: dict[str, np.ndarray] = {"kv": np.concatenate([DS._u16(o["kv_c"]), DS._u16(o["k_pe"])], axis=1),
                                      "w": DS._u16(o["kv_rms_w"]), "cs": DS._u16(o["cs"][o["pos"]]), "slots": slots}
     checks: dict[str, bool] = {}
-    for mode in MODES:
-        a, b = launch(o, mode == "indexer"), launch(o, mode == "indexer")
-        checks[f"{mode}/deterministic"] = all(np.array_equal(a[k], b[k]) for k in a)
-        checks[f"{mode}/untouched_sentinel"] = bool((a["cache"][rest] == SENTINEL).all())
-        rows: np.ndarray = np.zeros((len(slots), ROW), dtype=np.uint8)
-        rows[written] = a["cache"][slots[written]]
-        arrays |= {f"{mode}_kv_out": a["kv_out"], f"{mode}_kpe_out": a["kpe_out"], f"{mode}_rows": rows}
-    checks["modes_equal"] = all(np.array_equal(arrays[f"indexer_{k}"], arrays[f"shared_{k}"]) for k in ("kv_out", "kpe_out", "rows"))
+    scales = FP8_SCALES if layout == "fp8" else (1.0,)
+    for i, scale in enumerate(scales):
+        sfx = f"_s{i}" if i else ""
+        for mode in MODES:
+            a, b = launch(o, mode == "indexer", layout, scale), launch(o, mode == "indexer", layout, scale)
+            checks[f"{mode}{sfx}/deterministic"] = all(np.array_equal(a[k], b[k]) for k in a)
+            checks[f"{mode}{sfx}/untouched_sentinel"] = bool((a["cache"][rest] == SENTINEL).all())
+            rows: np.ndarray = np.zeros((len(slots), ROWS[layout]), dtype=np.uint8)
+            rows[written] = a["cache"][slots[written]]
+            arrays |= {f"{mode}_kv_out{sfx}": a["kv_out"], f"{mode}_kpe_out{sfx}": a["kpe_out"], f"{mode}_rows{sfx}": rows}
+        checks[f"modes_equal{sfx}"] = all(np.array_equal(arrays[f"indexer_{k}{sfx}"], arrays[f"shared_{k}{sfx}"])
+                                          for k in ("kv_out", "kpe_out", "rows"))
     paths = DS._save(outdir / "words" / case, **arrays)
     return {"case": case, "tokens": len(slots), "slotted": int(written.size), "checks": checks,
             "paths": {k: os.path.relpath(p, outdir) for k, p in paths.items()}}
@@ -198,13 +209,13 @@ def ptx(triton_cache: Path, outdir: Path) -> dict[str, Any]:
     return {"specialisations": entries, "want": PTX_CODE_SHA256, "ok": fp8 == set(PTX_CODE_SHA256.values())}
 
 
-def gpu_phase(outdir: Path, scratch: str | None, min_driver: int, want_cc: str, want_sms: int) -> int:
+def gpu_phase(outdir: Path, scratch: str | None, min_driver: int, want_cc: str, want_sms: int, layout: str = "fp8_ds_mla") -> int:
     tmp = tempfile.TemporaryDirectory(dir=scratch)
     work = Path(tmp.name)
     env, cleared = DS.environment(work)
     doc: dict[str, Any] = {"schema": SCHEMA, "argv": sys.argv, "env": env, "env_cleared": cleared, "served": DS.served(),
                            "environment": G._environment(), "gate": C.gate(min_driver, want_cc, want_sms), "errors": {},
-                           "cases": []}
+                           "layout": layout, "cases": []}
     print(f"[ds-mla-write] gate {json.dumps(doc['gate'])} served {json.dumps(doc['served'])}", flush=True)
     if doc["gate"]["ok"]:
         import triton
@@ -214,7 +225,7 @@ def gpu_phase(outdir: Path, scratch: str | None, min_driver: int, want_cc: str, 
         doc["versions"] = {"vllm": vllm.__version__, "triton": triton.__version__}
         with set_current_vllm_config(VllmConfig(compilation_config=CompilationConfig(custom_ops=["all"]))):
             for case, o in operands(20261112).items():
-                rec = case_words(outdir, case, o)
+                rec = case_words(outdir, case, o, layout)
                 doc["cases"].append(rec)
                 print(f"[ds-mla-write] {case} tokens={rec['tokens']} slotted={rec['slotted']} {json.dumps(rec['checks'])}",
                       flush=True)
@@ -364,11 +375,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--want-cc", default="9.0")
     ap.add_argument("--want-sms", type=int, default=132)
     ap.add_argument("--workers", type=int, default=C.cpu_workers())
+    ap.add_argument("--layout", choices=tuple(ROWS), default="fp8_ds_mla", help="the MLA cache layout the gpu phase writes")
     a = ap.parse_args(argv)
     outdir = Path(a.out)
     outdir.mkdir(parents=True, exist_ok=True)
     if a.phase == "gpu":
-        return gpu_phase(outdir, a.scratch, a.min_driver, a.want_cc, a.want_sms)
+        return gpu_phase(outdir, a.scratch, a.min_driver, a.want_cc, a.want_sms, a.layout)
     return compare_phase(outdir, a.workers)
 
 
