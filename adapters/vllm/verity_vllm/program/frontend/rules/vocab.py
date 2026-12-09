@@ -38,6 +38,7 @@ from verity_vllm.definitions.registry import (
     fp8_ds_mla_upconvert as _fp8_ds_mla_upconvert,
 )
 from verity_vllm.definitions.registry import fp8_moe as _fm
+from verity_vllm.definitions.registry import fp8_static as _fp8_static
 from verity_vllm.definitions.registry import fp8_moe_experts as _x
 from verity_vllm.definitions.registry import fp8_vocab as _fp8_vocab
 from verity_vllm.definitions.registry import gemm_bias as _gemm_bias
@@ -431,6 +432,10 @@ PROFILE_B1_EAGER_V3 = Vocabulary(
            "flashmla_v32_decode": lambda NH, SPLITS, DN, DR, QT, BN, DOT, SCALE:
                ir_bind(_flashmla_dsv32.FlashMlaV32Decode, NH=NH, SPLITS=SPLITS, DN=DN, DR=DR, QT=QT, BN=BN, DOT=DOT, SCALE=SCALE),
            "fp8_ds_mla_upconvert_row": lambda DN, DR: ir_bind(_fp8_ds_mla_upconvert.Fp8DsMlaUpconvertRow, DN=DN, DR=DR),
+           # the standard fp8 KV cache (FLASHINFER_MLA_SPARSE): the decode query quantised under the q_scale's reciprocal, and a
+           # dense-MHA prefill's context row read back under the k_scale
+           "fp8_static_quant_row": lambda N: ir_bind(_fp8_static.Fp8StaticQuantRow, N=N),
+           "fp8_kv_dequant_row": lambda N: ir_bind(_fp8_static.Fp8KvDequantRow, N=N),
            # the table-read form's long rows (`Registered.dsa_table_reads`, `program.dsa_table`): a row's top-TOPK positions, and
            # the TOPK history rows read at them
            "dsa_topk_index": lambda N, TOPK: ir_bind(_dsa_table.DsaTopKIndex, N=N, TOPK=TOPK),
@@ -573,6 +578,10 @@ PROFILE_B1_EAGER_V3 = Vocabulary(
                                   "heads over its INDEX_TOPK fp8_ds_mla rows in index order, index -1 a pad, at the planner's splits",
            "fp8_ds_mla_upconvert_row": "Fp8DsMlaUpconvertRow_v1{DN,DR}: cp_gather_and_upconvert_fp8_kv_cache of one fp8_ds_mla row to "
                                        "its DN + DR bf16 words",
+           "fp8_static_quant_row": "Fp8StaticQuantRow_v1{N}: _DecodeConcatQuantFP8's compiled forward_native -- each bf16 value times "
+                                   "the f32 reciprocal scale, to E4M3 (satfinite, NaN 0x7F)",
+           "fp8_kv_dequant_row": "Fp8KvDequantRow_v1{N}: gather_and_maybe_dequant_cache under fp8 -- each E4M3 byte times the f32 "
+                                 "k_scale, RN to bf16",
            "dsa_topk_index": "DsaTopKIndex_v1{N,TOPK}: a counted mask's TOPK members' positions in ascending index order, the slots "
                              "the concentrator gives their rows",
            "dsa_history_reads": "DsaHistoryReads_v1{V,TOPK,H}: the TOPK history rows at those positions, one read each of the "
