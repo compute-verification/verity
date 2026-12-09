@@ -149,9 +149,11 @@ class DsaDenseMhaRule(StateRule):
         if (r := self.observed(layer)) or (r := _observed_prefill_backend(layer, float(scale))):
             return r
         tp = active_target_profile()
-        if tp.compute_capability != (9, 0) or not TG.fa3_check_inf(tp):
-            return (f"numerics_unregistered: Attention_v4 is FA3 at compute capability 9.0 under check-inf-per-iteration; the target is "
-                    f"{tp.capability_str} at FA{tp.effective_flash_attn_version()}")
+        if (r := TG.kernel_refusal(tp, "dense_mha_prefill", "fa3")):
+            return r
+        if not TG.fa3_check_inf(tp):
+            return (f"numerics_unregistered: Attention_v4 is FA3 under check-inf-per-iteration; the target is {tp.capability_str} at "
+                    f"FA{tp.effective_flash_attn_version()}")
         pos = _positions(ctx, a["positions"])
         if isinstance(pos, str):
             return pos

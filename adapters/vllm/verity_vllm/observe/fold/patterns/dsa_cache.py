@@ -4,19 +4,23 @@ the `fp8_ds_mla` latent cache's layout, which `dsa.DsaNormRope` writes and `dsa_
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cache
 
 from verity.device import load_card, number
 
 from verity_vllm.config import CARD_FILES
 from verity_vllm.engine.profiles.devices import card_sku
-from verity_vllm.engine.profiles.engine_classes import CLASS_G
+from verity_vllm.engine.profiles.engine_classes import devices
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns.geometry import GeometryError
 from verity_vllm.observe.fold.patterns.resolutions import unsupported
 from verity_vllm.observe.fold.resolver import StepContext, Unsupported
 from verity_vllm.observe.fold.tree import TreeNode
 
-RECORD_SMS = int(number(load_card(str(card_sku(str(CLASS_G["device_name"]))), directory=CARD_FILES)["sm"]["count"]))
+@cache
+def record_sms() -> tuple[int, ...]:
+    """The SM counts of class G's cards (`engine_classes.devices`): the launches GLM-5.3's split plans are pinned to."""
+    return tuple(sorted({int(number(load_card(str(card_sku(d)), directory=CARD_FILES)["sm"]["count"])) for d in devices("G")}))
 
 
 def _module(node: TreeNode) -> str:
@@ -85,4 +89,4 @@ def _ds_mla_cache(m: ViewDesc, s: ViewDesc, r: ViewDesc, KVL: int, tiles: int, R
                       ViewDesc(r.alloc, r.offset + (KVL + 4 * tiles) // 2, (n, R), (W // 2, 1), r.dtype, r.device), nb, BS, W)
 
 
-__all__ = ["RECORD_SMS", "DsMlaCache"]
+__all__ = ["DsMlaCache", "record_sms"]

@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
 """One run of remote's list or onsite's (`Core.Remote.V1.list`, `Core.Onsite.list`, which `product spec` hosts), built
-from its subprotocols' names (`verity.build.build`), every party on the runtime's one loop, on a CPU at cheap public
+from its id (`verity.build.build`), every party on the runtime's one loop, on a CPU at cheap public
 parameters; prints one JSON line (the list's id, each party's outcome, the seconds of each stage) and exits 0 where the
-verifier's bit is accept. With `--apart`, each party runs in a process of its own (`verity.runtime.process`), started
-from the configuration, its name, its test key and its device, the processes meeting over loopback TCP, on real clocks
-and the operating system's coins.
+verifier's bit is accept. With `--apart`, the run is `verity run`'s (`verity_cli.run.run_main`) of the list's
+configuration in `benchmarks/runs/` with the bindings written here (`deployment`): each party, and each subparty, in a
+process of its own, the processes meeting over loopback TCP, on real clocks and the operating system's coins.
 
-    verity bench lists remote|onsite [--out DIR] [--apart]
+    verity bench lists remote|onsite [--out DIR] [--apart] [--served D] [--config FILE]
 """
 from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import importlib.util
 import io
 import json
-import socket
-import subprocess
 import sys
 import tempfile
 import time
@@ -28,6 +27,7 @@ from verity.commitments import docket_digest as DD
 from verity.protocol import ProtocolDef
 from verity.runtime import loop
 from verity.runtime.runner import RunResult, run
+from verity_cli import run as R
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -40,20 +40,33 @@ PEARL_PLUS_PACKAGE = ROOT / "verity/protocols/accounting/compute/pouw/verifier/l
 ONSITE_PACKAGE = ROOT / "verity/protocols/run/verifier/onsite"
 LISTS = ROOT / "tests/verity/protocols/run/verifier/lean"
 PERIOD = ROOT / "tests/verity/protocols/accounting/network/verifier/network"
-#: the runtime tests' party keys (`deploy_example.PartyKey`)
-KEYS = ROOT / "tests/verity/runtime"
 REMOTE, ONSITE = "verity/remote/v1", "verity/onsite/v1"
+#: each list's configuration on the loop, which `verity run` reads
+CONFIGS = {REMOTE: ROOT / "benchmarks/runs/remote_list.toml", ONSITE: ROOT / "benchmarks/runs/onsite_list.toml"}
 NAMES = {"remote": REMOTE, "onsite": ONSITE}
 NETWORK, MEMORY = "network", "memory"
 PARTIES = {REMOTE: ("verifier", "prover"), ONSITE: ("verifier", "prover", NETWORK, MEMORY)}
+#: each list's entries, in its order
+ENTRIES = {REMOTE: ("policy", "work", "spot"),
+           ONSITE: ("communication", "policy", "space", "work", "bandwidth", "spot", "wipe")}
+#: the parties that run as subparties, one for each entry they are a party of (None: every entry), so that a long move
+#: in one entry delays no other's
+SPLIT = {"prover": None, MEMORY: ("space", "bandwidth", "wipe")}
 SEEDS = {REMOTE: b"remote's list", ONSITE: b"onsite's list"}
 SALT_SEED = b"the epoch's salt"
+#: the verifier's state directory under `--apart`, from the epoch's directory: the run before serving and the list's
+VERIFIER_STATE = "verifier"
+#: the served layout in a serve directory (`served`): Pearl+'s retained epochs and its window records, each window's
+#: under ``wk``, and the window `phase` makes
+PEARL, W_RECORDS, WINDOW = "pearl", "pearlplus", "w0"
 TABLE = "tied-table/0"
 #: the rate that samples both members: a template is a stratum, and the table's reader is sampled like any proof block
 RATE = "stratified-rate:1/1"
 #: the network attester's monitoring period: `period_case`'s smallest accepted one
 PERIOD_CASE = ("rows-honest", 0)
 ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
+#: every role's address in a run by `verity run`, which binds a port for each
+LOOPBACK = "127.0.0.1:0"
 clock = time.monotonic
 
 
@@ -91,38 +104,76 @@ def _case(d: Path) -> tuple[dict, dict, bytes]:
     return case, answer, loop.checked(bytes.fromhex(case["commitment"]), bytes.fromhex(case["evidence"]), blobs)
 
 
-def phase(tmp: Path) -> tuple:
-    """One epoch up to a list's run -> the prover's device, which holds W and the digest of R; the salt
-    session's commitment; and the policy's and SPOT's cases (`_case`). It opens with one run of Pearl+'s salt spec, and
-    the device serves one pass under the coin that run opens; W is Pearl+'s window record over it. The window is
-    `two_members`' two members tied to W, its docket R chained right after W, both members sampled and proved on a local
-    challenger's coins, and the policy's and SPOT's cases are `served_cases`' of that audit. Refuses with
-    `two_members.Missing` where a binary the audit needs is not on this machine."""
+def configuration(id: str, config: Path | None = None) -> tuple[Path, dict]:
+    """The configuration of the list `id`'s run, `config` or else the list's own (`CONFIGS`), and its parsed tables.
+    Refused where it names another list."""
+    path = CONFIGS[id] if config is None else config
+    cfg = K.parse(path.read_text())
+    _need(cfg.get("protocol") == id, f"{path} configures {cfg.get('protocol')!r}, not the list {id!r}")
+    return path, cfg
+
+
+def auditor(id: str, config: Path | None = None) -> dict[str, dict]:
+    """The auditor's parameters of the list `id`'s entries, by the entry's id: its configuration's tables
+    (`configuration`), fixed before the epoch is made."""
+    return configuration(id, config)[1].get("params", {})
+
+
+def phase(tmp: Path, state: Path | None = None, policy: dict | None = None) -> tuple:
+    """One epoch up to a list's run, made on this machine in `tmp` in the served layout (`served`'s) and read back by
+    `served`. It opens with one run of Pearl+'s spec before the epoch is served, the verifier's state directory `state`
+    where it has one (`RS.salted`), and the device serves one pass under the coin that run opens; W is Pearl+'s window
+    record over it. The window is `two_members`' two members tied to W, its docket R chained right after W, both members
+    sampled and proved on a local challenger's coins. Refuses with `two_members.Missing` where a binary the audit needs
+    is not on this machine."""
     (built_here := tmp / "flock-circuit").mkdir(exist_ok=True)
     binaries = TM.binaries(built_here)
-    device = RS.Device(tmp / "pearl")
+    device = RS.Device(tmp / PEARL / WINDOW)
+    kept: dict = {}
     coins, opening = RS.salted(str(D.build(PEARL_PLUS_PACKAGE, "pouw-pearlplus")), RS.fixed_root(tmp / "root"),
-                               SALT_SEED)
+                               SALT_SEED, kept, state)
     w = device.serve(coins, opening)
 
-    window = TM.window(tmp / "window", own=TABLE, tie=w)
-    (wfile := tmp / "w.json").write_text(json.dumps(w))
-    _need(json.loads((window / "registration.json").read_text())["previous"] == DD.digest(w), "R is not chained after W")
-    rc, row, audit, said = TM.audit(tmp, window, binaries, "--deployed-key", "--tie", str(wfile), design=RATE)
+    audited = tmp / f"v3c-{WINDOW}"
+    window = TM.window(audited / "window", own=TABLE, tie=w)
+    (wfile := tmp / W_RECORDS / WINDOW / "registration.json").parent.mkdir(parents=True, exist_ok=True)
+    wfile.write_text(json.dumps(w))
+    rc, row, _, said = TM.audit(audited, window, binaries, "--deployed-key", "--tie", str(wfile), design=RATE)
     _need(rc == 0 and row.get("ok") is True and row["draw"] == [0, 1], said)
+    return served(tmp, kept, policy)
 
-    (log := tmp / "log.json").write_text(json.dumps([w]))
-    cases = tmp / "cases"
+
+def served(d: Path, kept: dict, policy: dict | None = None) -> tuple:
+    """One epoch up to a list's run, from the serve directory `d` in the served path's layout -> the prover's device,
+    which holds W and the digest of R; the verifier's kept store `kept`, which holds the salt session's commitment; and
+    the policy's and SPOT's cases (`_case`). `d` holds Pearl+'s one retained epoch of window k (``pearl/wk/``:
+    ``served.json``, ``coins.json``, ``pass-NNNNN/``), its window record W (``pearlplus/wk/registration.json``), and the
+    window's records audit, tied to W, under ``v3c-w*/audit``; the cases are `served_cases`' of that audit
+    (``--serve-dir``), the policy's at the auditor's α and Γ (`policy`, default remote's configuration's) on the log of
+    records before R, walked back from R."""
+    policy = auditor(REMOTE)[SC.INFERENCE_ONLY] if policy is None else policy
+    epochs = sorted(d.glob(f"{PEARL}/w*"))
+    _need(len(epochs) == 1, f"{d} holds {len(epochs)} of Pearl+'s retained epochs ({PEARL}/w*), not one")
+    device = RS.Device.of(epochs[0], json.loads((d / W_RECORDS / epochs[0].name / "registration.json").read_text()))
+    w = device.w
+
+    cases = d / "private" / "cases"
     with contextlib.redirect_stdout(io.StringIO()) as out:
-        _need(SC.main(["--audit", str(audit), "--private", str(cases), "--from-division", "--log", str(log)]) == 0,
-              out.getvalue()[-4000:])
+        _need(SC.main(["--serve-dir", str(d), "--private", str(cases), "--alpha", "/".join(map(str, policy["alpha"])),
+                       "--gamma", str(policy["gamma"])]) == 0, out.getvalue()[-4000:])
     made = [json.loads(x[5:]) for x in out.getvalue().splitlines() if x.startswith("CASE ")]
     verdicts = {c["protocol"]: c["verdict"] for c in made}
-    _need(verdicts == dict.fromkeys((SC.V1, SC.SAMPLED, SC.INFERENCE_ONLY), "accept"), verdicts)
+    _need(all(verdicts.get(p) == "accept" for p in (SC.V1, SC.SAMPLED, SC.INFERENCE_ONLY)), verdicts)
     policy, sampled = _case(cases / SC.DIRS[SC.INFERENCE_ONLY]), _case(cases / SC.DIRS[SC.SAMPLED])
+    _need(json.loads(bytes.fromhex(policy[0]["commitment"]))["previous"] == DD.digest(w), "R is not chained after W")
     device.record = policy[1]["commitment"]
     _need(sampled[1]["commitment"] == device.record, "SPOT's case and the policy's name two records")
-    return device, coins, policy, sampled
+    return device, kept, policy, sampled
+
+
+def kept_of(state: Path) -> dict:
+    """The verifier's kept store, by spec id, as the run before serving left it in the state directory `state`."""
+    return json.loads((state / "verifier" / loop.KEPT).read_text())
 
 
 def coins_record(phase: tuple) -> dict:
@@ -136,15 +187,37 @@ def verifier_programs(record: dict) -> dict:
     return {SC.SAMPLED: {"coins-record": recorded(record)}}
 
 
-def remote(phase: tuple) -> tuple[list, dict, dict, list[bytes]]:
-    """Remote's three entries on `phase` -> each one's parameters; what each one's check publishes, by id; the values
-    the entries name alike; and each one's input."""
-    device, coins, (policy, policy_answer, policy_given), (sampled, sampled_answer, sampled_given) = phase
-    work = {"coins": coins, "epoch": RS.EPOCH, "samples": RS.SAMPLES}
+@functools.cache
+def hosted(id: str) -> loop.Hosted:
+    """The list `id` as `product spec` hosts it."""
+    return loop.Hosted.of((str(D.build(ONSITE_PACKAGE, "product")), "spec"), id)
+
+
+def taken(id: str, ids: list[str], params: list) -> tuple[list, dict]:
+    """Each entry's parameters, by its id in `ids`, less what it takes from the list `id`'s statement, as the list
+    answers it (`Core.Hosted.takes`), and what serving made, by its name there, each value once; an entry made at
+    another value of a name is refused."""
+    out, said, listed = [], {}, hosted(id).ask("takes")
+    for e, p in zip(ids, params, strict=True):
+        takes = listed.get(e, {})
+        for key, name in takes.items():
+            _need(name not in said or said[name] == p[key], f"{e}: its {key} is not the {name} another entry states")
+            said[name] = p[key]
+        out.append({k: v for k, v in p.items() if k not in takes})
+    return out, said
+
+
+def remote(id: str, phase: tuple) -> tuple[list, dict, dict, dict, list[bytes]]:
+    """Remote's three entries on `phase`, in the list `id` -> each one's parameters less what serving made (`taken`);
+    what each one's check publishes, by id; the values the entries name alike; what serving made, by its name in the
+    statement; and each one's input."""
+    device, _, (policy, policy_answer, policy_given), (sampled, sampled_answer, sampled_given) = phase
+    work = RS.AFTER
     outputs = {SC.INFERENCE_ONLY: loop.outputs(policy_answer), RS.PROTOCOL: device.statement(),
                SC.SAMPLED: loop.outputs(sampled_answer)}
-    return ([policy["params"], work, sampled["params"]], outputs,
-            {"record": device.record, "window": DD.digest(device.w)}, [policy_given, b"", sampled_given])
+    params, said = taken(id, [SC.INFERENCE_ONLY, RS.PROTOCOL, SC.SAMPLED], [policy["params"], work, sampled["params"]])
+    return (params, outputs, {"record": device.record, "window": DD.digest(device.w)}, said,
+            [policy_given, b"", sampled_given])
 
 
 def _neighbours():
@@ -174,15 +247,16 @@ def programs(id: str, device: RS.Device, record: dict) -> dict[str, dict]:
 def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     """The list `id`'s run on `phase` -> its entries' parameters and each party's capabilities. The prover's input
     opens with the statement it says as the run's first message (`loop.stated`): what each entry's check publishes, by
-    id, and the values the entries name alike. Onsite's adds communication's entry, network attestation's run over
+    id, the values the entries name alike, and what serving made, by its name (`taken`). Onsite's adds communication's entry, network attestation's run over
     `period_case`'s smallest accepted monitoring period, and space's, bandwidth's and the wipe's on the memory list's
-    committed store. The auditor's device answers SPOT's run's coins (`verifier_programs`)."""
-    params, outputs, values, given = remote(phase)
+    committed store. The auditor's device answers SPOT's run's coins (`verifier_programs`), and the verifier's device
+    keeps what it kept in the run before serving (`phase`)."""
+    params, outputs, values, made, given = remote(id, phase)
     each = programs(id, phase[0], coins_record(phase))
     if id == REMOTE:
-        said = loop.stated({"outputs": outputs, "values": values}, loop.frame(given))
+        said = loop.stated({"outputs": outputs, "values": values, "served": made}, loop.frame(given))
         return params, {"prover": {"given": said, "programs": each["prover"]},
-                        "verifier": {"programs": each["verifier"]}}
+                        "verifier": {"programs": each["verifier"], "kept": phase[1]}}
     ML, NR = _neighbours()
     PC = NR.PC
     policy, work, sampled = params
@@ -190,35 +264,42 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     period = PC.build(*PERIOD_CASE, small=True)
     communication = PC.reference(period)
     _need(communication["verdict"] == PC.ACCEPT, communication)
-    (space, bandwidth, wiped), memory, store, _, _ = ML.entries()
+    (space, bandwidth, wiped), memory, store, stored, _, _ = ML.entries()
+    (period_params,), heard = taken(id, [PC.ID], [period["params"]])
     said = loop.stated({"outputs": {PC.ID: loop.outputs(communication), **outputs, **memory},
-                        "values": {**values, "store": store}},
+                        "values": {**values, "store": store}, "served": {**made, **heard, **stored}},
                        loop.frame([b"", policy_given, b"", b"", b"", sampled_given, b""]))
-    return ([period["params"], policy, space, work, bandwidth, sampled, wiped],
-            {"prover": {"given": said, "programs": each["prover"]}, "verifier": {"programs": each["verifier"]},
+    return ([period_params, policy, space, work, bandwidth, sampled, wiped],
+            {"prover": {"given": said, "programs": each["prover"]},
+             "verifier": {"programs": each["verifier"], "kept": phase[1]},
              NETWORK: {"programs": each[NETWORK]}, MEMORY: {"programs": each[MEMORY]}})
 
 
+def subparties(id: str) -> dict[str, dict[str, list[list[int]]]]:
+    """Each party of `SPLIT` as its subparties in the list `id`: one for each entry, named after the party and the
+    entry, the entry's run its one run. The first, under the party's name, makes the list's own rounds."""
+    return {p: {f"{p}-{e}": [[place(id), k]] for k, e in enumerate(ENTRIES[id]) if of is None or e in of}
+            for p, of in SPLIT.items() if p in PARTIES[id]}
+
+
+def roles(id: str) -> dict[str, str]:
+    """Each role of the list `id`'s run (a party, or a subparty of it), and its party."""
+    split = subparties(id)
+    return {r: p for p in PARTIES[id] for r in (p, *split.get(p, {}))}
+
+
 def built(id: str) -> ProtocolDef:
-    """The list `id`, as a configuration that lists its subprotocols builds it."""
-    names = K.COMPOSITES[id]
-    return K.build({"protocols": list(names)}, {n: K.Component(n, n, ()) for n in names},
-                   (str(D.build(ONSITE_PACKAGE, "product")), "spec"))
+    """The list `id`, as a configuration that names it builds it, with the run's own `subparties`."""
+    return K.build({"protocol": id}, (str(D.build(ONSITE_PACKAGE, "product")), "spec"), subparties=subparties(id))
 
 
-def protocol(config: dict) -> ProtocolDef:
-    """The list the configuration names, for a party started alone (`verity.runtime.process`'s ``protocol``)."""
-    return built(config["protocol"])
-
-
-def capabilities(party: str, device: str) -> dict:
-    """What `party`'s device gives it, in a process of its own, from the file `device` that `run_apart` writes: the
-    prover's device rebuilt from the epoch's files, with its input; every other party's programs (`programs`), the
-    auditor's device's over the challenger's record the file holds."""
+def capabilities(role: str, device: str) -> dict:
+    """What `role`'s device gives it, in a process of its own, from the file `device` that `deployment` writes: its
+    party's. The prover's device is rebuilt from its epoch's directory (`RS.Device.of`), with its input; every other
+    party's programs (`programs`), the auditor's device's over the challenger's record the file holds."""
     d = json.loads(Path(device).read_text())
-    prover = RS.Device(Path(d["device"]["tmp"]))
-    prover.paths = [Path(p) for p in d["device"]["paths"]]
-    prover.coins, prover.w, prover.record = d["device"]["coins"], d["device"]["w"], d["device"]["record"]
+    party = roles(d["list"])[role]
+    prover = RS.Device.of(Path(d["device"]["epoch"]), d["device"]["w"], d["device"]["record"])
     given = {"given": bytes.fromhex(d["given"])} if party == "prover" else {}
     return {"programs": programs(d["list"], prover, d["coins"]).get(party, {}), **given}
 
@@ -233,49 +314,75 @@ def run_list(id: str, protocol: ProtocolDef, args: tuple[list, dict]) -> RunResu
     """One run of the list `id`, built as `protocol`, on `arguments`' `args`, every party in this process on the
     simulated transport."""
     params, capabilities = args
-    parties = PARTIES[id]
-    _need(tuple(protocol.parties) == parties, f"the list's parties are {tuple(protocol.parties)}")
+    of = roles(id)
+    _need(tuple(protocol.parties) == tuple(of), f"the list's roles are {tuple(protocol.parties)}")
     config = {"protocol": id, "params": {"params": params, "statement": None},
-              "party": [{"name": p, "machine": "local"} for p in parties]}
-    return run(config, parties, "simulated", None, protocols={id: protocol}, seed=SEEDS[id], authenticate=False,
-               capabilities=capabilities)
+              "party": [{"name": r, "machine": "local"} for r in of]}
+    return run(config, tuple(of), "simulated", None, protocols={id: protocol}, seed=SEEDS[id], authenticate=False,
+               capabilities={r: capabilities[p] for r, p in of.items() if p in capabilities})
 
 
-def _address() -> str:
-    with socket.create_server(("127.0.0.1", 0)) as s:
-        return "{}:{}".format(*s.getsockname()[:2])
+def entries(id: str) -> tuple[str, ...]:
+    """The ids of the list `id`'s entries, in its order, as `product spec` answers them."""
+    return hosted(id).entries
 
 
-def run_apart(id: str, args: tuple[list, dict], phase: tuple, out: Path) -> dict:
-    """One run of the list `id` on `arguments`' `args`, each party in a process of its own started from the
-    configuration, its name, its test key and its device (`capabilities`), meeting the others over loopback TCP at the
-    configuration's addresses -> each process's run summary (`RunResult.summary`), by party."""
+def bound(id: str, params: list, config: Path | None = None) -> list:
+    """Each entry's parameters of the list `id`'s run (`arguments`) less the keys its configuration `config` states
+    (`auditor`), which `verity run` adds back: the bindings' parameters. An entry whose epoch was made at another value
+    of such a key is refused, naming both."""
+    tables = auditor(id, config)
+    out = []
+    for e, p in zip(entries(id), params, strict=True):
+        table = tables.get(e, {})
+        differ = {k: (p.get(k), v) for k, v in table.items() if p.get(k) != v}
+        _need(not differ, f"{e}: the epoch is made at {differ} (its value, the configuration's)")
+        out.append({k: v for k, v in p.items() if k not in table} if table else p)
+    return out
+
+
+def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path,
+               config: Path | None = None) -> tuple[Path, Path]:
+    """The list `id`'s run on `arguments`' `args` as `verity run` takes it -> its configuration, the file `config`
+    (`configuration`) with each party at loopback's port 0 (an address is out of its hash; `verity run` binds each and
+    hands it to the party's process), and its bindings: the run's parameters less the configuration's (`bound`), each party's device
+    (`capabilities`, from the file `device.json` written here), the verifier's state directory (`VERIFIER_STATE`, where
+    the run before serving left what its device keeps), and the prover's and the memory attester's subparties
+    (`subparties`), each at loopback's port 0."""
     params, given = args
     device = phase[0]
-    keys = _module("deploy_example", KEYS / "deploy_example.py")
-    config = {"protocol": id, "params": {"params": params, "statement": None},
-              "party": [{"name": p, "machine": "local", "address": _address(), "key": keys.PartyKey(p).public_key.hex()}
-                        for p in PARTIES[id]]}
-    (dev := out / "device.json").write_text(json.dumps({
+    (out / "device.json").write_text(json.dumps({
         "list": id, "given": given["prover"]["given"].hex(), "coins": coins_record(phase),
-        "device": {"tmp": str(device.tmp), "paths": [str(p) for p in device.paths], "coins": device.coins,
-                   "w": device.w, "record": device.record}}))
-    (parties := out / "parties").mkdir(exist_ok=True)
-    children = {}
+        "device": {"epoch": str(device.tmp), "w": device.w, "record": device.record}}))
+    (out / "params.json").write_text(json.dumps({"params": bound(id, params, config), "statement": None}))
+    path, cfg = configuration(id, config)
+    for p in cfg["party"]:
+        p["address"] = LOOPBACK
+    (config := out / path.name).write_text(K.render(cfg))
+    lines = ['params = "params.json"', f"path = [{json.dumps(str(HERE))}]"]
     for p in PARTIES[id]:
-        (spec := parties / f"{p}.json").write_text(json.dumps({
-            "config": config, "parties_here": [p], "mode": "live", "state_dir": str(parties / p),
-            "protocol": "run:protocol", "keys": "deploy_example:PartyKey",
-            "verify": "deploy_example:verify", "capabilities": "run:capabilities", "device": str(dev),
-            "path": [str(HERE), str(KEYS)]}))
-        with open(parties / f"{p}.out", "wb") as said:
-            children[p] = subprocess.Popen([sys.executable, "-m", "verity.runtime.process", str(spec)], stdout=said)
+        lines += ["", f"[party.{p}]", 'device = "run:capabilities"', 'data = "device.json"']
+        if p == "verifier":
+            lines.append(f'state = "{VERIFIER_STATE}"')
+        for sub, runs in subparties(id).get(p, {}).items():
+            lines += ["", f"[party.{p}.subparties.{sub}]", f'address = "{LOOPBACK}"', f"runs = {json.dumps(runs)}"]
+    (bindings := out / "bindings.toml").write_text("\n".join(lines) + "\n")
+    return config, bindings
+
+
+def run_apart(id: str, args: tuple[list, dict], phase: tuple, out: Path,
+              config: Path | None = None) -> tuple[int, dict]:
+    """One run of the list `id` on `arguments`' `args` by `verity run` (`deployment`, of the configuration `config`),
+    every role in a process of its own meeting the others over loopback TCP -> its exit code, and each role's run
+    summary (`RunResult.summary`)."""
+    config, bindings = deployment(id, args, phase, out, config)
+    state = out / "state"
+    rc = R.run_main([str(config), "--here", "--bindings", str(bindings), "--state", str(state)])
     summaries = {}
-    for p, child in children.items():
-        lines = (parties / f"{p}.out").read_bytes().decode().strip().splitlines() if child.wait() == 0 else []
-        _need(bool(lines), f"{p}'s process exited {child.returncode}; its output is {parties / f'{p}.out'}")
-        summaries[p] = json.loads(lines[-1])
-    return summaries
+    for f in sorted((state / "logs").glob("*.out")):
+        if lines := f.read_text().strip().splitlines():
+            summaries[f.stem] = json.loads(lines[-1])
+    return rc, summaries
 
 
 def accepted(r: RunResult) -> bool:
@@ -287,14 +394,22 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("list", choices=sorted(NAMES))
     ap.add_argument("--out", type=Path, help="where the epoch's files are written (default: a temporary directory)")
     ap.add_argument("--apart", action="store_true", help="each party in a process of its own, over loopback TCP")
+    ap.add_argument("--served", type=Path, metavar="D", help="the epoch served in the serve directory D, in the served "
+                    "layout (`served`), whose run before serving left the verifier's state in OUT/verifier (with --out)")
+    ap.add_argument("--config", type=Path, metavar="FILE", help="the list's configuration, whose auditor's parameters "
+                    "the epoch is held to and which --apart runs (default: the list's in benchmarks/runs/)")
     a = ap.parse_args(argv)
+    if a.served and not a.out:
+        ap.error("--served reads the verifier's state the run before serving left in OUT/verifier: give --out")
     id, seconds = NAMES[a.list], {}
     with contextlib.ExitStack() as stack:
         out = a.out or Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="lists-")))
         out.mkdir(parents=True, exist_ok=True)
         t = clock()
         try:
-            epoch = phase(out)
+            policy = auditor(id, a.config)[SC.INFERENCE_ONLY]
+            epoch = (served(a.served, kept_of(out / VERIFIER_STATE), policy) if a.served else
+                     phase(out, out / VERIFIER_STATE if a.apart else None, policy))
             args = arguments(id, epoch)
         except TM.Missing as e:
             print(f"lists: {e}", file=sys.stderr)
@@ -305,9 +420,9 @@ def main(argv: list[str] | None = None) -> int:
         seconds["build"] = clock() - t
         t = clock()
         if a.apart:
-            summaries = run_apart(id, args, epoch, out)
+            rc, summaries = run_apart(id, args, epoch, out, a.config)
             outcomes = {p: s["outcomes"][p] for p, s in summaries.items()}
-            ok = all(s["status"] == "completed" for s in summaries.values()) and outcomes["verifier"] == ACCEPT
+            ok = rc == 0 and outcomes.get("verifier") == ACCEPT
         else:
             r = run_list(id, protocol, args)
             outcomes, ok = r.outcomes, accepted(r)

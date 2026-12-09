@@ -91,7 +91,7 @@ def pinned(**fields) -> dict:
 REFUSALS = {
     "unknown-key": lambda c: c.update(extra=1),
     "missing-key": lambda c: c.pop("service"),
-    "unknown-version": lambda c: c.update(format="verity/config/v1"),
+    "unknown-version": lambda c: c.update(format="verity/config/v9"),
     "unknown-format": lambda c: c.update(format="other/v0"),
     "no-protocol": lambda c: c.update(protocols=[]),
     "unknown-protocol": lambda c: c.update(protocols=[*ONSITE, "telepathy"]),

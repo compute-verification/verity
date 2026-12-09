@@ -342,7 +342,7 @@ def test_a_tuned_tile_binds_hoppers_expert_step_on_cc90():
         assert specs[3] == f"MoeExpertGemmW_v2{{E={E},K={INTER},N={H},DOT=HopperBF16WgmmaDot16_v1}}"
     res, _ = _resolve(3, target=None, **kw)
     assert len(res) == 1 and isinstance(res[0], Unsupported) and "tiling" in res[0].reason, res
-    assert "cc 9.0 only" in res[0].detail["tuned"], res
+    assert "no registered bf16_moe_tuned_tile kernel" in res[0].detail["tuned"], res
     res, _ = _resolve(3, target=served, consts_up={**tile, "BLOCK_SIZE_K": 40}, consts_down=tile, num_stages=5)
     assert isinstance(res[0], Unsupported) and "k16 step" in res[0].detail["tuned"], res
 

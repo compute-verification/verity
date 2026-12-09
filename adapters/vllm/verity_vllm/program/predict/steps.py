@@ -135,6 +135,7 @@ from verity_vllm.engine.profiles.engine_classes import (
     CLASS_G_EXECUTIONS,
     CLASS_G_LIMITS,
 )
+from verity_vllm.engine.profiles.engine_classes import devices as class_devices
 from verity_vllm.pipeline import window_advice as WA
 from verity_vllm.pipeline.advice_windows import CAP_BITS
 from verity_vllm.program import prefix_plan as PP
@@ -427,8 +428,9 @@ def launch_class(phi: Phi) -> None:
     and in the launches they ran in."""
     eng = dict(phi.engine or {})
     facts = [f"{k} {v!r}, not {CLASS_G[k]!r}" for k, v in (("model_type", str(phi.hf_config.get("model_type", "")).lower()),
-                                                        ("world", int((phi.tp or {}).get("world", 1))),
-                                                        ("device_name", phi.target_profile().device_name)) if v != CLASS_G[k]]
+                                                        ("world", int((phi.tp or {}).get("world", 1)))) if v != CLASS_G[k]]
+    if (device := phi.target_profile().device_name) not in (on := class_devices("G")):
+        facts.append(f"device_name {device!r}, not {' or '.join(map(repr, on))}")
     if phi.execution not in CLASS_G_EXECUTIONS:
         facts.append(f"execution {phi.execution!r}, not one of {', '.join(map(repr, CLASS_G_EXECUTIONS))}")
     elif (phi.target or {}).get("compilation") != CLASS_G_EXECUTIONS[phi.execution]:
