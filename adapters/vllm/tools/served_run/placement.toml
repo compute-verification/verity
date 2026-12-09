@@ -70,6 +70,10 @@ ROUTECAP_PER_CLASS = "0"
 # the capture's operator list groups every event of the engine's few hundred CUDA-graph captures on rank 0 while the
 # other ranks wait, past the arm's stop time
 ROUTECAP_CAPTURE_OPS = "0"
+# under confidential computing the pin's V2 model runner reads its inputs through views of pinned host memory that
+# the device sees stale, so it serves wrong tokens and its async scheduler's output count underflows (vLLM's fix is
+# past the pin): the V1 model runner
+VLLM_USE_V2_MODEL_RUNNER = "0"
 # the 120 minutes a job has on the node hold one replay after the staging, the engine's start and the passes
 REPLAY_MODES = "compiled"
 # a job's $HOME is made fresh: what the engine compiles and fetches (vLLM's graphs and autotune files, FlashInfer's JIT
