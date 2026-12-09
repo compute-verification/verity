@@ -119,7 +119,7 @@ class Hooks:
             runner, tactic = hooks.choose(tuner, custom_op, runners, tuning_config, inputs, **kw)
             if custom_op != OP:
                 return runner, tactic
-            rec: dict[str, Any] = {"tokens": int(inputs[5].shape[0]) if len(inputs) > 5 else None, "tactic": tactic}
+            rec: dict[str, Any] = {"tactic": tactic, "shapes": [list(getattr(t, "shape", ())) for t in inputs]}
             try:
                 rec["valid"] = [list(map(int, t)) for t in runner.get_valid_tactics(inputs, None)]
             except Exception as e:  # noqa: BLE001
@@ -564,8 +564,16 @@ def tactics(tk, cw, hooks, x, logits, bias, a1q, a1s, y, g2, e2p) -> dict[str, A
 # --------------------------------------------------------------------------------------------------------------------- sass
 def sass(outdir: Path, hooks: Hooks) -> dict[str, Any]:
     tool = C._cuda_tool("cuobjdump")
-    rec: dict[str, Any] = {"cubins": hooks.cubins, "libraries": sorted(set(hooks.libraries)), "sass": {}}
-    targets = [(n, v["path"]) for n, v in hooks.cubins.items()] + [(Path(p).name, p) for p in sorted(set(hooks.libraries))]
+    import flashinfer.jit as J
+
+    rec: dict[str, Any] = {"cubins": hooks.cubins, "libraries": sorted(set(hooks.libraries)), "sass": {},
+                           "jit_flags": [f"{p.name}:{i}: {line.strip()}" for p in sorted(Path(J.__file__).parent.glob("*.py"))
+                                         for i, line in enumerate(p.read_text().splitlines(), 1)
+                                         if re.search(r"fast_math|fast-math|ftz|prec-div|fmad", line)]}
+    mapped = {line.split()[-1] for line in Path("/proc/self/maps").read_text().splitlines()
+              if line.endswith(".so") and re.search(r"fused_moe|trtllm", Path(line.split()[-1]).name)}
+    rec["libraries"] = sorted(set(hooks.libraries) | mapped)
+    targets = [(n, v["path"]) for n, v in hooks.cubins.items()] + [(Path(p).name, p) for p in rec["libraries"]]
     for name, path in targets:
         r = C._run([tool, "-sass", path])
         text = r.stdout
