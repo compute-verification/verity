@@ -3,11 +3,12 @@
 kernels fmhaSm103aKernel_QkvBfloat16OBfloat16H256SeparateQkv{Causal,Dense}VarSeqQ128Kv128PersistentContext (the artifacts
 2d6a5a02), bf16, qk 256 = 192 nope + 64 rope, v 256, scale 256^-0.5.
 
-The route (vllm/v1/attention/backends/mla/flashinfer_mla_sparse.py, `_use_sparse_mha`): a step whose prefills each have at most
-`index_topk` keys runs them all as dense MHA, and no top-k reaches it.  The new rows run causal (`run_prefill_new_tokens`);
-with context in the step, each context chunk runs non-causal (`run_prefill_context_chunk`), both with lse, and
-`merge_attn_states` (`MergeAttnStates_v1`) merges the context's partial (the prefix) with the new rows' (the suffix).  A prefill
-without context in such a step is the prefix (+0, -inf) (`neutralize_empty_context_partials`).
+The route (vllm/model_executor/layers/attention/mla_attention.py, `_use_sparse_mha`, `use_dense_mha`): a step whose prefills
+each have at most `index_topk` keys runs them all as dense MHA, and no top-k reaches it.  The new rows run causal
+(`run_prefill_new_tokens`); with context in the step, each context chunk runs non-causal (`run_prefill_context_chunk`), both with
+lse, and `merge_attn_states` (`MergeAttnStates_v1`) merges the context's partial (the prefix) with the new rows' (the suffix).  A
+prefill without context in such a step is the prefix (+0, -inf) (`neutralize_empty_context_partials`).  The Context Definition
+covers a context in one chunk; one the workspace splits over chunks merges the chunks' partials in turn first, which none states.
 
 A row (query token x head) of either kernel over the T keys it sees (causal: its position + 1; a context chunk: the chunk's keys)
 is one function, read from the SASS: 128-key tiles in ascending order; S the bf16 k16 chain over [q_nope | q_rope] .

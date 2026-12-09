@@ -2,9 +2,13 @@
 `FLASHINFER_MLA_SPARSE`), the CuTe DSL kernel `sm100_hd256_2cta_fmha_forward` (vLLM's vendored flash_attn cute, `mask_mod` the
 row's top-k set as bits), bf16, qk 256 = 192 nope + 64 rope, v 256, scale 256^-0.5.
 
-The route (vllm/v1/attention/backends/mla/flashinfer_mla_sparse.py): a step with a prefill past `index_topk` keys runs its
-prefills here when `_use_masked_mha` admits the step (`masked_mha_route`) and the mask workspace fits; else they are rows of the
-sparse decode (`sparse_mla_trtllm`).  Without context a row runs causal over its new rows; with context the new rows run causal
+The route (vllm/model_executor/layers/attention/mla_attention.py, `_use_sparse_mha`): a step with a prefill past `index_topk` keys
+runs its prefills here when `_use_masked_mha` admits the step's max query length q and max sequence length L
+(`_MASKED_MHA_THRESHOLDS[(256, 256)]["FLASHINFER_MLA_SPARSE"][8]`: without context L <= 64K; with context the first (L_max, q_min)
+of (20K, 4K), (24K, 8K), (32K, 16K), (48K, 32K), (56K, 40K), (64K, 48K), (72K, 56K) with L <= L_max, q >= q_min) and the mask
+workspace fits (`_masked_mha_workspace_fits`: batch x q padded to its tile x ceil(max(q, chunk keys) / 32) words, rounded to 4, at
+most 32M); else they are rows of the sparse decode (`sparse_mla_trtllm`).  At 8192-token chunks that leaves a prefill with context
+here only at L <= 20K with q >= 4096 or L <= 24K with q >= 8192.  Without context a row runs causal over its new rows; with context the new rows run causal
 over themselves and each context chunk non-causal, both with lse, and `merge_attn_states` (`MergeAttnStates_v1`) merges them, a
 prefill without context taking the prefix (+0, -inf).  A row's keys are its top-k set: the mask is a set of bits, so no order of
 the selector's reaches the kernel.
