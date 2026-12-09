@@ -26,6 +26,28 @@ LEAN=verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus
 EXE=$TREE/$LEAN/.lake/build/bin/pouw-pearlplus
 say() { echo "SPEC $*"; }
 tailof() { tail -n "${2:-5}" "$1" 2> /dev/null | cut -c1-400; }
+pearl_setup() {  # in $1, off the lease: pouw-pearlplus built, the card's cubin built and Pearl+'s --protocols-config
+  # entry naming it, $1/protocols-config.json
+  local S=$1 t KERNEL CUBIN
+  t=$(date +%s)
+  (cd "$LEAN" && lake build pouw-pearlplus) > "$S/lean-build.log" 2>&1 \
+    || { say "SETUP FAILED: lake build pouw-pearlplus: $(tailof "$S/lean-build.log")"; exit 1; }
+  say "setup: pouw-pearlplus built in $(( $(date +%s) - t )) s"
+  t=$(date +%s)
+  ( machine=$RESEARCH_RUN_DIR/inputs/${RESEARCH_MACHINE:-}.toml
+    export RESEARCH_RUN_DIR=$S/cubin
+    mkdir -p "$RESEARCH_RUN_DIR/inputs" && { [ ! -f "$machine" ] || cp "$machine" "$RESEARCH_RUN_DIR/inputs/"; }
+    # shellcheck source=/dev/null
+    . benchmarks/harness/setup/pearl_c_sm90.sh && printf '%s\n' "$PEARLC_KERNEL" "$PEARLC_CUBIN" > "$S/cubin.paths" ) \
+    > "$S/cubin.log" 2>&1 || { say "SETUP FAILED: pearl_c_sm90.sh: $(tailof "$S/cubin.log")"; exit 1; }
+  { read -r KERNEL; read -r CUBIN; } < "$S/cubin.paths"
+  "$PY" -c 'import json, sys; print(json.dumps({sys.argv[3]: {"device": "cuda", "kernel": sys.argv[1], "cubin": sys.argv[2]}}))' \
+    "$KERNEL" "$CUBIN" "$SCHEME" > "$S/protocols-config.json"
+  say "setup: the card's cubin built in $(( $(date +%s) - t )) s (sha256 $(sha256sum "$CUBIN" | cut -c1-16))"
+}
+if [ "${1:-}" = setup ]; then  # the setup alone, into $2 (benchmarks/lists/served_window.sh, whose serve is Pearl+'s too)
+  mkdir -p "$2" && pearl_setup "$2"; exit 0
+fi
 
 if [ "${1:-}" = card ]; then  # under the lease: serve-openai under Pearl+ on the job's salt pipes, the load, the stop
   S=$2 D=$2/serve
@@ -70,21 +92,7 @@ export TORCH_EXTENSIONS_DIR=/workspace/research/cache/torch-extensions TRITON_CA
   VLLM_CACHE_ROOT=/workspace/research/cache/vllm NATIVE_COLLECT_BUILD=/workspace/research/cache/jit/nc
 mkdir -p "$S/private"
 
-t=$(date +%s)
-(cd "$LEAN" && lake build pouw-pearlplus) > "$S/lean-build.log" 2>&1 \
-  || { say "SETUP FAILED: lake build pouw-pearlplus: $(tailof "$S/lean-build.log")"; exit 1; }
-say "setup: pouw-pearlplus built in $(( $(date +%s) - t )) s"
-t=$(date +%s)
-( machine=$RESEARCH_RUN_DIR/inputs/${RESEARCH_MACHINE:-}.toml
-  export RESEARCH_RUN_DIR=$S/cubin
-  mkdir -p "$RESEARCH_RUN_DIR/inputs" && { [ ! -f "$machine" ] || cp "$machine" "$RESEARCH_RUN_DIR/inputs/"; }
-  # shellcheck source=/dev/null
-  . benchmarks/harness/setup/pearl_c_sm90.sh && printf '%s\n' "$PEARLC_KERNEL" "$PEARLC_CUBIN" > "$S/cubin.paths" ) \
-  > "$S/cubin.log" 2>&1 || { say "SETUP FAILED: pearl_c_sm90.sh: $(tailof "$S/cubin.log")"; exit 1; }
-{ read -r KERNEL; read -r CUBIN; } < "$S/cubin.paths"
-"$PY" -c 'import json, sys; print(json.dumps({sys.argv[3]: {"device": "cuda", "kernel": sys.argv[1], "cubin": sys.argv[2]}}))' \
-  "$KERNEL" "$CUBIN" "$SCHEME" > "$S/protocols-config.json"
-say "setup: the card's cubin built in $(( $(date +%s) - t )) s (sha256 $(sha256sum "$CUBIN" | cut -c1-16))"
+pearl_setup "$S"
 t=$(date +%s)
 "$PY" -m research data fetch-fixtures --repo "$TREE" --json "$TREE/adapters/vllm/workloads/$ROW.json" > /dev/null
 (cd adapters/vllm && "$PY" -m verity_vllm.pipeline.cli predict row --row "$ROW" --out "$S/predicted") > "$S/predict.log" 2>&1 \
