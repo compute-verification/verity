@@ -10,15 +10,15 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from verity.circuits import evaluation as E
+from verity.circuits.defs import bind
+
+from tests.program.test_tp_allreduce import SPECIALS, _fused_cases, _out, _rows
 from verity_vllm.definitions.registry import tp_allreduce as TA
 from verity_vllm.definitions.registry import tp_allreduce_check as K
 from verity_vllm.definitions.registry import tp_allreduce_nodes as TN
 from verity_vllm.definitions.registry import tp_allreduce_ring as TR
 from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
-
-from tests.program.test_tp_allreduce import SPECIALS, _fused_cases, _out, _rows
-from verity.circuits import evaluation as E
-from verity.circuits.defs import bind
 
 H = 6144
 B300 = ("10.3", 148)

@@ -109,6 +109,12 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from verity.circuits.defs import bind
+from verity.circuits.evaluation import evaluate
+from verity.circuits.evaluation.batch import type_shape
+
+from tests.properties import fa2_target_capture_gpu as C
+from tests.properties import fa_tap_exactness_gpu as G
 from verity_vllm.config import RowEngine
 from verity_vllm.definitions.numerics import derived_rows as DR
 from verity_vllm.definitions.registry import tp_allreduce as T
@@ -117,12 +123,6 @@ from verity_vllm.definitions.registry import tp_allreduce_nodes as TN
 from verity_vllm.definitions.registry import tp_allreduce_ring as TR
 from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
 from verity_vllm.records.property_record import seal as seal_record
-
-from tests.properties import fa2_target_capture_gpu as C
-from tests.properties import fa_tap_exactness_gpu as G
-from verity.circuits.defs import bind
-from verity.circuits.evaluation import evaluate
-from verity.circuits.evaluation.batch import type_shape
 
 SCHEMA = "verity-vllm/glm53-tp8-allreduce-capture/v3"
 RECORD = "glm53_tp8_allreduce_capture.json"
@@ -1420,9 +1420,8 @@ def launch_ok(case: dict[str, Any], recs: list[dict[str, Any]]) -> bool:
         if case["phase"] == "fused":
             if len(x["calls"]) != 2 or not all(_call_ok(c, case) for c in x["calls"]):
                 return False
-        elif x["comms"] != [comm] * len(x["comms"]) or len(x["comms"]) < 2:
-            return False
-        elif TRTLLM and comm == "fi_ar_comm" and not _fi_calls_ok(x, case):
+        elif (x["comms"] != [comm] * len(x["comms"]) or len(x["comms"]) < 2
+              or (TRTLLM and comm == "fi_ar_comm" and not _fi_calls_ok(x, case))):
             return False
     k = recs[0]["cases"][key].get("kernels")
     if comm in KERNEL and isinstance(k, list):

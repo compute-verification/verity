@@ -26,16 +26,16 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from verity.circuits import evaluation as E
+from verity.circuits.defs import bind
+from verity.circuits.evaluation import bits as BS
+
+from tests.properties import glm53_tp8_allreduce_capture_gpu as X
 from verity_vllm.definitions.registry import boolean_tp_allreduce as BA
 from verity_vllm.definitions.registry import tp_allreduce as T
 from verity_vllm.definitions.registry import tp_allreduce_check as K
 from verity_vllm.definitions.registry import tp_allreduce_nodes as TN
 from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
-
-from tests.properties import glm53_tp8_allreduce_capture_gpu as X
-from verity.circuits import evaluation as E
-from verity.circuits.defs import bind
-from verity.circuits.evaluation import bits as BS
 
 OUT = "glm53_multimem_replay.json"
 #: vectors per Boolean evaluation, so a vector's every wire over them stays a few hundred MB

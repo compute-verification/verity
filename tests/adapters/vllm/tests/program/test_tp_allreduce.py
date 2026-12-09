@@ -11,11 +11,6 @@ import json
 
 import numpy as np
 import pytest
-from verity_vllm.definitions.registry import boolean_tp_allreduce as BA
-from verity_vllm.definitions.registry import tp_allreduce as TA
-from verity_vllm.definitions.registry import tp_allreduce_check as K
-from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
-
 from verity.circuits import boolean as BL
 from verity.circuits import codec
 from verity.circuits import evaluation as E
@@ -25,6 +20,11 @@ from verity.circuits.defs import REGISTRY, bind
 from verity.circuits.evaluation import bits as BS
 from verity.circuits.evaluation.reference import standalone_call
 from verity.circuits.ops.boolean import versions as SW
+
+from verity_vllm.definitions.registry import boolean_tp_allreduce as BA
+from verity_vllm.definitions.registry import tp_allreduce as TA
+from verity_vllm.definitions.registry import tp_allreduce_check as K
+from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
 
 H = 6144
 #: signed zeros, the smallest and largest subnormals, the smallest normals, +-1, the finite maxima, infinities, NaNs

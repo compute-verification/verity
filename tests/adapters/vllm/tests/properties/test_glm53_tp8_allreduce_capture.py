@@ -19,6 +19,10 @@ from typing import Any
 
 import numpy as np
 import pytest
+from verity.circuits.defs import REGISTRY as DEFS
+from verity.circuits.defs import bind, conformance_label
+
+from tests.properties import glm53_tp8_allreduce_capture_gpu as X
 from verity_vllm.definitions.numerics import derived_rows as DR
 from verity_vllm.definitions.registry import tp_allreduce as T
 from verity_vllm.definitions.registry import tp_allreduce_check as K
@@ -26,10 +30,6 @@ from verity_vllm.definitions.registry import tp_allreduce_nodes as TN
 from verity_vllm.definitions.registry import tp_allreduce_ring as TR
 from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
 from verity_vllm.records.property_record import REGISTRY, digest_of, seal
-
-from tests.properties import glm53_tp8_allreduce_capture_gpu as X
-from verity.circuits.defs import REGISTRY as DEFS
-from verity.circuits.defs import bind, conformance_label
 
 N = 1536
 N7 = 1792
@@ -990,7 +990,7 @@ def test_vllms_defaults_are_covered_through_the_captured_range() -> None:
     for M in (1, 9, 10, 11, 36, 37, 42, 43, 256, 682, 683, 2048, 2049, 5461, 5462, 8192, 8193):
         for n, last in ((X.HIDDEN, 8192), (X.DSV4_HIDDEN, 2048)):
             expected = X.expected_comm(M, "defaults", n)
-            assert (T.covered("defaults", n, expected, M) is not None) == (M <= last), (n, M)
+            assert (T.covered("defaults", n, expected, M) is not None) == (last >= M), (n, M)
             assert all(T.covered("defaults", n, r, M) is None for r in routes if r != expected and r != "fused")
         assert (T.covered("defaults", X.HIDDEN, "fused", M) is not None) == (M <= X.FUSED_MAX)
         assert T.covered("defaults", X.DSV4_HIDDEN, "fused", M) is None
@@ -1362,7 +1362,7 @@ def b300(monkeypatch):
     monkeypatch.setattr(X, "B300_FI_AR_MAX_BYTES", 6 * B300_N * 2)
     monkeypatch.setattr(X, "B300_FUSED_MAX_BYTES", 40 * B300_N * 2)
     monkeypatch.setattr(T, "CUSTOM_MAX_BYTES", 6 * B300_N * 2)
-    monkeypatch.setattr(TT, "trtllm_shot", lambda M, N, world, *, fused: 1 if M <= (5 if fused else 2) else 2)
+    monkeypatch.setattr(TT, "trtllm_shot", lambda M, N, world, *, fused: 1 if (5 if fused else 2) >= M else 2)
     monkeypatch.setattr(X, "FUSED_MAX", 40)
     monkeypatch.setattr(X, "FUSED_M", (3, 5, 12, 40, 41))
     monkeypatch.setattr(X, "SPECIAL", (("special1", 3, 1), ("special2", 12, 2)))
