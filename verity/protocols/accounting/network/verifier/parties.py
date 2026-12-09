@@ -21,7 +21,7 @@ network-attester -> verifier    out-record {link, window}, the output value's re
 - **The workers** (`WORKERS`, the developer's) and **the verifier** (`VERIFIER`, the auditor's) are SPOT's parties,
   each declared here as SPOT declares it (`spot.verifier.parties.MANIFEST`).
 - The challenger stays SPOT's party. It runs on the network attester's device, the auditor's, which a
-  configuration's table states (`config.Component.colocated`): a manifest names only its own parties.
+  configuration's table states (`build.Component.colocated`): a manifest names only its own parties.
 
 The two messages are the two parts of the output value the attester relayed (`out_commit.AttestedOut`), for the egress
 execution phase ``(link, window)`` their heads name:

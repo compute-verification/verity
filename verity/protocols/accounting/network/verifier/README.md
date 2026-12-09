@@ -6,8 +6,8 @@ and the signed records (`grid`, `commitment`, `certificate`), the I/O and ingres
 rows and the output value (`transfer_rows`, `out_commit`), the class circuit's check (`blocks`) and the deployment
 manifest (`parties`). Each module's docstring states its part.
 
-`lean/` is the Lake package `network_check`: the executables `network-check`, `network-records`, `network-period` and
-`network-rows` (each `id | check PARAMS COMMITMENT EVIDENCE | serve`), which `run`'s `onsite` Lean requires by path.
+`lean/` is the Lake package `network_verifier`: the executables `network-verifier`, `network-records`, `network-period`,
+`network-rows` and `network-span` (each `id | check PARAMS COMMITMENT EVIDENCE | serve`), which `run`'s `onsite` Lean requires by path.
 `network-period spec` hosts the run over one monitoring period as a spec (`NetworkVerifier.RunSpec`).
 `PROTOCOL.md` is the scheme's description, and `protocol/` its parts.
 
