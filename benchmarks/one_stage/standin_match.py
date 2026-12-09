@@ -206,7 +206,7 @@ def main() -> int:
     a = ap.parse_args()
     try:
         return capture(a) if a.cmd == "capture" else check(a)
-    except Exception:
+    except Exception:  # noqa: BLE001
         traceback.print_exc()
         return 1
 
