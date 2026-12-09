@@ -24,7 +24,7 @@ from verity_vllm.observe.fold.patterns.resolutions import (
     hint_of,
     unsupported,
 )
-from verity_vllm.observe.fold.patterns.target import _targets, target_of, vocab_kind
+from verity_vllm.observe.fold.patterns.target import _targets, record_device, target_of, vocab_kind
 from verity_vllm.observe.fold.resolver import (
     Compute,
     PerRow,
@@ -64,7 +64,10 @@ class CublasLinear:
         roots = ctx.roots_of(w)
         if not any(r.role == "weight" for r in roots):
             return unsupported(node, "the linear's weight is not a checkpoint parameter (weight Root)", w=repr(w))
-        route = bf16_gemm_check.default_cublas_route("linear", M, K, N, active_device_name())
+        try:
+            route = bf16_gemm_check.default_cublas_route("linear", M, K, N, active_device_name() or record_device(ctx))
+        except KeyError as e:
+            return unsupported(node, f"no cuBLAS route pin of the record's device: {e}")
         if route is None:
             return unsupported(node, "no captured vLLM-default cuBLAS linear route", M=M, K=K, N=N)
         T = _targets()
