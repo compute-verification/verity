@@ -43,7 +43,7 @@ theorem onsiteSound (k : Nat) (P : (Spec.list specs).Params → Composition.Stat
     Onsite.list.spec.SoundFor pp x device fuel (fun run => ∃ e, (run.log.of .verifier).message 0 = some e ∧
       ∃ x, Composition.Statement.read e.bytes = .ok x ∧ P pp x { log := (run.log.inside 2).inside k }) 0 := by
   have h := statedListSoundMany specs _ (fun x => Composition.statements x Onsite.entries) "verity/onsite/v1"
-    (fun _ => Composition.STATEMENT) readOf pp k (P pp) 0 rfl onsite_parties (by decide) (hL pp) device fuel
+    (fun _ => Core.Hosted.MESSAGE) readOf pp k (P pp) 0 rfl onsite_parties (by decide) (hL pp) device fuel
   refine soundForMono Onsite.list.spec pp x device fuel _ _ 0 0 ?_ le_rfl h
   rintro run ⟨e, he, x, hx, hR⟩
   exact ⟨e, he, x, hx, hP pp x _ _ (Remote.held_inside (run.log.inside 2) k) hR⟩

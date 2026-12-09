@@ -10,5 +10,5 @@ and after `spec` the run over one monitoring period as a spec (`RunSpec.spec`) a
 
 def main (args : List String) : IO UInt32 :=
   match args with
-  | "spec" :: rest => Core.Hosted.main [NetworkVerifier.RunSpec.hosted] rest
+  | "spec" :: rest => Core.Hosted.main [NetworkVerifier.RunSpec.hosted.stating fun _ => Core.Hosted.MESSAGE] rest
   | _ => NetworkVerifier.Period.protocol.main args

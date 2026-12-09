@@ -15,5 +15,6 @@ spec under the test signers' schemes (`WipeSpec.hosted`). -/
 open MemoryAttester in
 def main (args : List String) : IO UInt32 :=
   match args with
-  | "spec" :: rest => Core.Hosted.main [WipeSpec.hosted WipeProtocol.testProtocol] rest
+  | "spec" :: rest =>
+    Core.Hosted.main [(WipeSpec.hosted WipeProtocol.testProtocol).stating fun _ => Core.Hosted.MESSAGE] rest
   | _ => WipeProtocol.testMain args

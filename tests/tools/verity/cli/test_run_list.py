@@ -94,8 +94,8 @@ def test_a_lists_parameters_are_checked_in_its_order_and_hashed(tmp_path):
     assert K.digest(K.check_list(cfg, R.list_parties, R.list_entries)) != K.digest(got)
 
 
-def run_params(tmp_path: Path, each: object) -> str:
-    (f := tmp_path / "params.json").write_text(json.dumps({"params": each, "statement": None}))
+def run_params(tmp_path: Path, each: object, **more: object) -> str:
+    (f := tmp_path / "params.json").write_text(json.dumps({"params": each, **more}))
     return str(f)
 
 
@@ -103,8 +103,7 @@ def test_the_runs_parameters_are_the_configurations_and_the_bindings_for_each_en
     cfg = {**remote(), "params": {"verity/inference-only/v0": {"alpha": "1/2", "gamma": 7},
                                   "verity/sampled-proofs/v1": {"delta": 3}}}
     got = R.list_params(cfg, run_params(tmp_path, [{"log": []}, {"coins": "c"}, {"setup": "s"}]))
-    assert got == {"params": [{"alpha": "1/2", "gamma": 7, "log": []}, {"coins": "c"}, {"delta": 3, "setup": "s"}],
-                   "statement": None}
+    assert got == {"params": [{"alpha": "1/2", "gamma": 7, "log": []}, {"coins": "c"}, {"delta": 3, "setup": "s"}]}
 
 
 @pytest.mark.parametrize(("each", "name"), [
@@ -117,6 +116,12 @@ def test_the_runs_parameters_are_refused_by_name(each, name, tmp_path):
     with pytest.raises(Refused) as e:
         R.list_params(cfg, run_params(tmp_path, each))
     assert e.value.name == name
+
+
+def test_a_bindings_file_stating_a_statement_is_refused_by_name(tmp_path):
+    with pytest.raises(Refused) as e:
+        R.list_params(remote(), run_params(tmp_path, [{}, {}, {}], statement=None))
+    assert e.value.name == "statement"
 
 
 def test_each_check_refuses_the_others_format():
@@ -271,7 +276,7 @@ def test_each_role_here_is_handed_a_socket_bound_at_its_address_and_port_0_only_
     cfg = R.load(REMOTE, REG)
     for p in cfg["party"]:
         p["address"] = "127.0.0.1:0"
-    (tmp_path / "params.json").write_text('{"params": [{}, {}, {}], "statement": null}')
+    (tmp_path / "params.json").write_text('{"params": [{}, {}, {}]}')
     bound = {"params": str(tmp_path / "params.json"), "party": {}, "path": []}
     roles = R.list_roles(cfg, bound)
     R.run_keys(tmp_path, list(roles))
