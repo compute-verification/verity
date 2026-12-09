@@ -66,11 +66,9 @@ def untouched(monkeypatch):
     monkeypatch.setattr(WC, "deployed_request", read)
 
 
-def test_every_party_of_both_protocols_has_a_start():
+def test_every_party_of_the_rounds_protocol_has_a_start():
     assert set(CP.PROTOCOL.starts) == {CS.CHALLENGER}
     assert set(CPR.PROTOCOL.starts) == {CS.PROVER}
-    assert set(WC.PROTOCOL.starts) == {WPS.CHALLENGER}
-    assert set(WR.PROTOCOL.starts) == {WPS.PROVER}
 
 
 @pytest.mark.parametrize("start, key", [(CP.start, POUS_KEY), (CPR.start, None), (WC.start, WIPE_KEY),

@@ -1,15 +1,19 @@
 """`wipe_stream`, the streamed wipe's native fill on the memory attester's CPUs: its labels are `streamed_wipe.label`'s
 at the gates and past them, its stream is `wipe_party`'s fill frames byte for byte (a short last frame included), a
-prover that left raises `ConnectionError` (the session stays unsigned), a streamer deriving other labels is refused at
+prover that left raises `ConnectionError` (the session stays unsigned, and `wipe_challenger.serve` says so), a streamer deriving other labels is refused at
 its gate, and a wipe filled natively is judged as the Python fill's: accepted."""
 
 from __future__ import annotations
 
 import hashlib
+import itertools
+import logging
+import random
 import socket
 import stat
 import sys
 import threading
+import types
 
 import pous_test_signer as ts
 import pytest
@@ -63,6 +67,33 @@ def test_a_prover_that_left_raises_connection_error(wipe_streamer) -> None:
     b.close()
     with a, pytest.raises(ConnectionError, match="the prover went away during the fill"):
         wipe_streamer.stream(KEY, 1 << 20, a.fileno())
+
+
+def test_serve_says_that_the_prover_left(monkeypatch, caplog) -> None:
+    """`wipe_challenger.serve`, whose `log` is its session log, leaves the session unsigned and says so on the module's
+    logger."""
+    coins = random.Random(b"wipe stream left").randbytes
+    monkeypatch.setattr(WC, "secrets", types.SimpleNamespace(token_bytes=coins))
+    monkeypatch.setattr(WC, "os", types.SimpleNamespace(urandom=coins))
+    params = sw.WipeParams(256, 64, 1, 10_000, (("host-dram", 256 * sw.LABEL_BYTES),))
+    a, b = socket.socketpair()
+    got: dict = {}
+
+    def side() -> None:
+        with a, a.makefile("rwb") as f:
+            got["c"] = WC.serve(f, WP.request_of("n0", params), signer=ts.TestSigner(b"left", 2), log=ts.session_log(),
+                                reads=params.k, clock=itertools.count(10 ** 9, 1_000).__next__)
+
+    with caplog.at_level(logging.WARNING, logger=WC.__name__):
+        t = threading.Thread(target=side)
+        t.start()
+        with b, b.makefile("rwb") as f:
+            wipe_run.answer(f, WS.Prover(params), 3)
+        t.join()
+    c = got["c"]
+    assert c.ended is None and c.signed is None
+    said = [r.getMessage() for r in caplog.records if r.name == WC.__name__]
+    assert len(said) == 1 and said[0].startswith("the prover left before the wipe ended, so its session stays unsigned: ")
 
 
 def test_a_streamer_deriving_other_labels_is_refused(tmp_path) -> None:
