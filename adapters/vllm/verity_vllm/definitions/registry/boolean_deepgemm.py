@@ -12,7 +12,8 @@ one's word view is its `_v1` at the same statics.
                                                    their descriptions are a word's circuit once, lowered as the one circuit
     Fp8GroupQuantUe8m0_v2{K,G}, FlashInferFp8Quant1x128_v2{K}
     DeepGemmFp8Linear_v2{K,N}, FlashInferFp8Linear_v2{K,N}, ScaledMmFp8BlockGrouped_v2{H,K,N,G}
-    ScaledMmMxf8BlockCoordinate_v2{K}, ScaledMmMxf8Block_v2{K,N}, Fp8GroupQuantUe8m0Byte_v2{K}, DeepGemmFp8LinearMxf8_v2{K,N}
+    ScaledMmMxf8BlockCoordinate_v2{K}, ScaledMmMxf8Block_v2{K,N}, ScaledMmMxf8Rows_v2{K,N}, Fp8GroupQuantUe8m0Byte_v2{K},
+    DeepGemmFp8LinearMxf8_v2{K,N}
                                                    the sm_100 forms over `BlackwellE4m3Mxf8Dot32_v2` and `Ue8m0CeilByte_v2`
 
 The callees are core's Boolean FP32 pieces (`verity.circuits.ops.boolean`'s `scalar`, `attention`, `mufu`, `gemm`, `cast`,
@@ -188,6 +189,15 @@ ScaledMmMxf8BlockV2 = EW.on_bits("ScaledMmMxf8Block", 2, ["K", "N"], lambda S: D
                                  DG.ScaledMmMxf8Block)
 
 
+def _mxf8_rows(B, S, xq, sx, w, ws):
+    """`ScaledMmMxf8Rows_v1`'s body on bits."""
+    return DG.mxf8_rows(B, S.K, S.N, bind(ScaledMmMxf8BlockCoordinateV2, K=S.K), xq, sx, w, ws, U8)
+
+
+ScaledMmMxf8RowsV2 = EW.on_bits("ScaledMmMxf8Rows", 2, ["K", "N"], lambda S: DG.mxf8_rows_sig(S, T, U8), _mxf8_rows,
+                                DG.ScaledMmMxf8Rows)
+
+
 def _byte_quant(B, S, x):
     """`Fp8GroupQuantUe8m0Byte_v1`'s body on bits."""
     return DG.byte_quant(B, bind(Fp8GroupQuantUe8m0V2, K=S.K, G=FP8_BLOCK), Ue8m0CeilByteV2, x)
@@ -207,5 +217,5 @@ DeepGemmFp8LinearMxf8V2 = EW.on_bits("DeepGemmFp8LinearMxf8", 2, ["K", "N"], lam
 
 BOOLEAN_DEEPGEMM = [F32LtFtzV2, Fp8Ue8m0CeilV2, Fp8GroupScaleUe8m0V2, Fp8GroupQuantUe8m0GroupV2, Fp8GroupQuantUe8m0V2,
                     FlashInferFp8Quant1x128GroupV2, FlashInferFp8Quant1x128V2, DeepGemmFp8LinearV2, FlashInferFp8LinearV2,
-                    ScaledMmFp8BlockGroupedV2, ScaledMmMxf8BlockCoordinateV2, ScaledMmMxf8BlockV2, Fp8GroupQuantUe8m0ByteV2,
-                    DeepGemmFp8LinearMxf8V2]
+                    ScaledMmFp8BlockGroupedV2, ScaledMmMxf8BlockCoordinateV2, ScaledMmMxf8BlockV2, ScaledMmMxf8RowsV2,
+                    Fp8GroupQuantUe8m0ByteV2, DeepGemmFp8LinearMxf8V2]

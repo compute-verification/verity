@@ -86,6 +86,15 @@ def scaled_mm_mxf8_block(statics: dict[str, Any], ops: Sequence[np.ndarray]) -> 
     return {"0": np.asarray(y[0], dtype=np.uint16)}
 
 
+def scaled_mm_mxf8_rows(statics: dict[str, Any], ops: Sequence[np.ndarray]) -> dict[str, np.ndarray]:
+    """`ScaledMmMxf8Rows_v1{K,N}(xq, sx, w, ws)` on one token -> y (N bf16 words)."""
+    K, N = int(statics["K"]), int(statics["N"])
+    nk = K // FP8_BLOCK
+    y = T.scaled_mm_mxf8_rows(np.asarray(ops[0], dtype=np.uint8).reshape(1, K), np.asarray(ops[1], dtype=np.uint8).reshape(1, nk),
+                              np.asarray(ops[2], dtype=np.uint8).reshape(N, K), np.asarray(ops[3], dtype=np.uint8).reshape(N, 4 * -(-nk // 4)))
+    return {"0": np.asarray(y[0], dtype=np.uint16)}
+
+
 def ue8m0_byte_quant(statics: dict[str, Any], ops: Sequence[np.ndarray]) -> dict[str, np.ndarray]:
     """`Fp8GroupQuantUe8m0Byte_v1{K}(x)` -> q (K e4m3 words), s (K/128 UE8M0 bytes)."""
     q, s = T.ue8m0_byte_quant_row(np.asarray(ops[0], dtype=np.uint16).reshape(int(statics["K"])))
@@ -99,6 +108,7 @@ ROWS: dict[str, tuple[Callable[..., dict[str, np.ndarray]], tuple[str, ...]]] = 
     "ScaledMmFp8BlockGrouped_v1": (scaled_mm_fp8_block_grouped, ("0",)),
     "DeepGemmFp8LinearMxf8_v1": (deepgemm_mxf8_linear, ("0", "1", "2")),
     "ScaledMmMxf8Block_v1": (scaled_mm_mxf8_block, ("0",)),
+    "ScaledMmMxf8Rows_v1": (scaled_mm_mxf8_rows, ("0",)),
     "Fp8GroupQuantUe8m0Byte_v1": (ue8m0_byte_quant, ("0", "1")),
 }
 
