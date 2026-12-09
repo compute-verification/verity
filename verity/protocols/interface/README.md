@@ -185,7 +185,8 @@ only its bit. The run's prover is given a function of the importing spec's prove
 turn (`Spec.list`), and a spec over a family is the spec that runs it once for each member, its statement a statement
 of the imported spec for each (`Spec.over`; in another spec's order, `Spec.each`). A spec on another statement
 (`Spec.on`) runs at the statement a function gives of its own, so a list whose entries state one value holds that
-value once; and a spec's last round can also hold a function of its parameters, its statement and what the verifier
+value once; a spec taking its parameters and its statement from others (`Spec.taking`) runs at those a function gives
+of its own, and where the function refuses, the verifier's last round refuses by that name; and a spec's last round can also hold a function of its parameters, its statement and what the verifier
 holds of the run (`Spec.also`).
 
 A statement is a message. A spec's `order pp x` is its order after its statement `x` is said. Where the spec that holds
