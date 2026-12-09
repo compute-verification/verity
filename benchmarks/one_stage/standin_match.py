@@ -8,7 +8,7 @@ layers (three dense, one MoE with its own indexer), random weights. It is served
 (`engine_classes`, the top-k through `benchmarks/dsa_topk`'s plugin), eager and not batch invariant (vLLM has no sparse MLA
 backend for batch invariance on a cc 10.x card), one request of ``--prompt`` tokens and ``--decode`` more. ``--arm triton`` declares
 the Triton experts on the auto KV cache; ``--arm served`` leaves the experts to vLLM's selection on an FP8 KV cache, as the served
-engine runs. ``check`` folds the log with the stand-in's
+engine runs. The capture hooks the V2 model runner's ``sample``, so the stand-in runs V2. ``check`` folds the log with the stand-in's
 derived profile at TP1 (`generic.build_profile`), evaluates each bound Call (`evaluate_batch`) on its operands as `a11.operands`
 reads them and holds its returns to the capture (`a11.call_twin`); ``OUT/table.json`` has, per step, layer and launch, the Calls
 bound and exact, bound and mismatched (words), bound and not evaluated, and the launches no pattern binds with the reason.
@@ -77,7 +77,7 @@ def capture(a) -> int:
     sys.path.insert(0, str(HERE.parent / "dsa_topk"))
     import dsa_topk
     site = dsa_topk.site(out / "site")
-    env = {**os.environ, **DSA_TOPK_ENV, "VLLM_USE_V2_MODEL_RUNNER": "0",
+    env = {**os.environ, **DSA_TOPK_ENV, "VLLM_USE_V2_MODEL_RUNNER": "1",
            "PYTHONPATH": os.pathsep.join([str(site), os.environ.get("PYTHONPATH", "")])}
     args = [sys.executable, "-m", "verity_vllm.pipeline.cli", "m1-capture", "--workload", str(out / "workload.json"),
             "--out", str(out / "cap"), "--checkpoints", str(out / "checkpoints.json"), "--case", ROLE,
