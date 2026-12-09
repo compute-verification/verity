@@ -70,6 +70,9 @@ Of the served kernels' circuits (`verity_vllm.definitions`), which the translato
     verity_vllm.definitions.registry.tp_allreduce.AllReduceMultimem
     verity_vllm.definitions.registry.tp_allreduce.AllReduceNcclTree
     verity_vllm.definitions.registry.tp_allreduce.AllReduceRmsNormMnnvl
+    verity_vllm.definitions.registry.tp_allreduce_ring.AllReduceNcclRing
+    verity_vllm.definitions.registry.tp_allreduce_trtllm.AllReduceRmsNormTrtllm
+    verity_vllm.definitions.registry.tp_allreduce_trtllm.AllReduceTrtllm
     verity_vllm.definitions.registry.b1_tp2.allreduce_order             the all-reduce's hop order, for `export_ops`
     verity_vllm.definitions.registry.sampling.bit_at                    a word's bit, which `seed_rule` states the seed in
     verity_vllm.definitions.registry.stop_rule                          where a request's output stops, for `stop_rule`,
