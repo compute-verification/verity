@@ -1,7 +1,8 @@
-"""`registry.tp_allreduce` on 8x B300 (cc 10.3, 148 SMs), GLM-5.3 TP8 without multicast: FlashInfer's trtllm all-reduce, its
-fused residual add + RMSNorm and NCCL's ring agree with `tp_allreduce_check`'s numpy models on random, special and cancelling
-words, and with words 8 B300s computed (`data/tp_allreduce_b300_words.npz`), each of which another order, accumulator, flush, -0
-rule or ring position gets wrong; the node record's dispatch routes each size to the kernel vLLM d9105ea80 launched there."""
+"""`registry.tp_allreduce_trtllm` and `tp_allreduce_ring` on 8x B300 (cc 10.3, 148 SMs), GLM-5.3 TP8 without multicast: FlashInfer's
+trtllm all-reduce, its fused residual add + RMSNorm and NCCL's ring agree with `tp_allreduce_check`'s numpy models on random,
+special and cancelling words, and with words 8 B300s computed (`data/tp_allreduce_b300_words.npz`,
+`data/tp_allreduce_b300_fused_words.npz`), each of which another order, accumulator, flush, -0 rule, cluster, contraction or ring
+position gets wrong; the node record's dispatch routes each size to the kernel vLLM d9105ea80 launched there."""
 from __future__ import annotations
 
 import itertools
@@ -11,6 +12,7 @@ import numpy as np
 import pytest
 from verity_vllm.definitions.registry import tp_allreduce as TA
 from verity_vllm.definitions.registry import tp_allreduce_check as K
+from verity_vllm.definitions.registry import tp_allreduce_nodes as TN
 from verity_vllm.definitions.registry import tp_allreduce_ring as TR
 from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
 
@@ -24,6 +26,10 @@ B300 = ("10.3", 148)
 #: per case M43 (one-shot), M256 and M5461 (two-shot), M5462 and M8192 (NCCL's ring on 32 channels), ``M{M}_index`` the
 #: elements' offsets in the call, ``M{M}_parts`` (8, n) the ranks' words, ``M{M}_out`` the word the device wrote
 WORDS = Path(__file__).parent / "data" / "tp_allreduce_b300_words.npz"
+#: one token per shot of the capture's fused calls at N=6144 (`glm53_tp8_allreduce_capture_gpu.make_operands`): ``S{shot}_parts``
+#: (8, N), ``_res`` and ``_w`` its residual and weight, ``_cluster`` its launch's, ``_normed`` and ``_residual`` the words rank 0 wrote
+FUSED_WORDS = Path(__file__).parent / "data" / "tp_allreduce_b300_fused_words.npz"
+EPS = 1e-5
 
 
 @pytest.mark.parametrize("world,shot,fp32acc", list(itertools.product((2, 8), (1, 2), (False, True))))
@@ -58,6 +64,20 @@ def test_trtllm_fused_norm_is_the_kernels(shot: int, N: int, cluster: int, fma: 
     for m in range(res.shape[0]):
         got = np.array(E.evaluate(d, parts[:, m].reshape(-1).tolist(), res[m].tolist(), w.tolist()), np.uint16)
         assert (got[:N] == want_out[m]).all() and (got[N:] == want_r[m]).all(), m
+
+
+@pytest.mark.parametrize("shot", [1, 2])
+def test_trtllm_fused_norm_is_the_b300s_words(shot: int) -> None:
+    """At its shot and cluster, with every square an FFMA and the + EPS contracted, the fused call's token is the device's normed
+    and residual words, which at least six of the seven other clusters and contractions get wrong."""
+    w = np.load(FUSED_WORDS)
+    parts, res, wt = w[f"S{shot}_parts"], w[f"S{shot}_res"], w[f"S{shot}_w"]
+    normed, resid, cluster = w[f"S{shot}_normed"], w[f"S{shot}_residual"], int(w[f"S{shot}_cluster"])
+    d = bind(TT.AllReduceRmsNormTrtllm, WORLD=8, N=H, SHOT=shot, CLUSTER=cluster, EPS=EPS, FMA=True)
+    got = np.array(E.evaluate(d, parts.reshape(-1).tolist(), res.tolist(), wt.tolist()), np.uint16)
+    assert (got[:H] == normed).all() and (got[H:] == resid).all()
+    norm = lambda c, f: K.trtllm_norm_rows(parts[:, None], res[None], wt, shot, c, EPS, f)[0][0]  # noqa: E731
+    assert sum((norm(c, f) != normed).any() for c in (1, 2, 4, 8) for f in (True, False) if (c, f) != (cluster, True)) >= 6
 
 
 @pytest.mark.parametrize("ring,size,channels", [(tuple(range(8)), 64, 2), ((0, 2, 3, 1, 5, 6, 4, 7), 200, 2),
@@ -123,3 +143,27 @@ def test_the_nccl_ring_is_the_b300s_words(M: int) -> None:
         got = _out(E.evaluate_batch(d, parts.T), parts.shape[1]).reshape(-1)
         assert ((got == out) == (np.array(owner) == c)).all(), c
 
+
+
+def test_the_b300_nodes_dispatch() -> None:
+    """vLLM's defaults at TP8 on the B300 node: FlashInfer's trtllm all-reduce to its workspace's 5461 tokens (one-shot to 224),
+    then pynccl's ring to `max_num_batched_tokens`; the custom all-reduce's 8 MiB is inside FlashInfer's and never runs; the fused
+    call to 341 tokens, one-shot to 170, its cluster 4, 2 or 1 by M.  Each route is covered at the statics its record states, which
+    `check_stated` holds to trtllm's dispatch and NCCL's probes."""
+    (b300,) = [r for r in TN.NODE_RECORDS if r["multimem"] is None]
+    assert TN.node_key(b300)[:2] == (B300, 8) and TT.check_stated(b300) is b300
+    s = TA.settings_of(False, {})
+    assert [TA.served_route(s, m, H, device=B300) for m in (1, 224, 225, 5461)] == [("defaults", "fi_ar_comm")] * 4
+    assert [TA.served_route(s, m, H, device=B300) for m in (5462, 8192, 16384)] == [("defaults", "pynccl_comm")] * 3
+    assert TA.fused_max_tokens(H, 8, B300) == 341
+    assert [TT.trtllm_shot(m, H, 8, fused=False) for m in (224, 225)] == [1, 2]
+    assert [TT.trtllm_shot(m, H, 8, fused=True) for m in (170, 171)] == [1, 2]
+    fused = {m: TA.covered("defaults", H, "fused", m, device=B300).statics for m in (1, 37, 38, 74, 75, 170, 171, 296, 297, 341)}
+    assert [(st["SHOT"], st["CLUSTER"], st["FMA"]) for st in fused.values()] == [
+        (1, 4, True), (1, 4, True), (1, 2, True), (1, 2, True), (1, 1, True), (1, 1, True), (2, 4, True), (2, 4, True),
+        (2, 2, True), (2, 2, True)]
+    assert TA.covered("defaults", H, "fused", 342, device=B300) is None
+    for m, route, defn in ((43, "fi_ar_comm", TT.AllReduceTrtllm), (5462, "pynccl_comm", TR.AllReduceNcclRing)):
+        c = TA.covered("defaults", H, route, m, device=B300)
+        assert c is not None and c.device == B300 and c.node is None and TT.route_binding(c, 8, m, H)[0] is defn
+    assert TA.covered("defaults", H, "pynccl_comm", 16385, device=B300) is None
