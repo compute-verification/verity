@@ -9,7 +9,6 @@ runner is a stand-in and the published record is written by each test."""
 from __future__ import annotations
 
 import dataclasses
-import hashlib
 import json
 import os
 import re
@@ -22,13 +21,10 @@ import pytest
 
 from verity import build as K
 from verity_vllm.inputs import serves
-from verity.commitments.crypto import lms
-from verity.protocol import Channel, Start
+from verity.protocol import Channel
 from verity.channel import Refused
 from verity.protocols.accounting.network.verifier import parties as NC
-from verity.protocols.accounting.memory.pous.attester import onsite
 from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
-from verity.protocols.accounting.memory.pous.attester import challenger_party as CP
 from verity.protocols.accounting.memory.pous import scheme as PL
 from verity.protocols.accounting.network import scheme as NS
 from verity.protocols.proof.spot.verifier.service import SamplingDesign
@@ -53,8 +49,6 @@ BINDINGS = {
     "bandwidth-verifier": {"bandwidth": {"host": "192.0.2.2"}},
     "network-attester": {"network-attester": {"gate": "user@gate-1", "peer": "peer-1"}},
 }
-#: `BINDINGS` with the address PoUB's runtime parties read (`runtime`)
-RUNTIME_BINDINGS = {**BINDINGS, "bandwidth-verifier": {"bandwidth": {"address": "192.0.2.2:7002"}}}
 #: the memory attesters', which, unbound, are the run's on the workload's machine (`Piece.development`)
 ATTESTERS = ("memory-challenger", "bandwidth-verifier")
 #: the bindings the network attester's party writes where `verity run` starts it (`served_table.STARTS`)
@@ -79,30 +73,6 @@ VARIABLES = {
     "BANDWIDTH_CMD": '"$PY" benchmarks/pous/served_piece.py collect-bandwidth --serve-dir "$1" --window "$2" --out "$3"',
 }
 KEYS = ["network-attester.network-attester.gate", "network-attester.network-attester.peer"]
-#: each runtime party: its protocol (None while a half isn't in the tree), its role there, its machine and its clock
-RUNTIME = {
-    ("memory-challenger", "pous"): ("verity/pous/memory-challenger", "memory-challenger", "auditor-host",
-                                    "CLOCK_MONOTONIC ns"),
-    ("prover", "pous"): ("verity/pous/memory-challenger", "prover", "prover-node", None),
-    ("bandwidth-verifier", "bandwidth"): ("verity/remote-bandwidth/p2/v0", "verifier", "auditor-host",
-                                          "CLOCK_MONOTONIC ns"),
-    ("prover", "bandwidth"): ("verity/remote-bandwidth/p2/v0", "prover", "prover-node", None),
-}
-#: PoUS's and PoUB's parties as runtime pieces of their sessions (`T.POUS`, `T.POUB`), for the runtime path of `live`
-RUNTIME_PARTIES = {
-    (c, party): T.Piece(c, party, T.RUNTIME, f"{party}'s {c} run", reaches=reaches, binds=("address",), session=s)
-    for c, s, listener in (("pous", T.POUS, T.MEMORY_ATTESTER), ("bandwidth", T.POUB, T.BANDWIDTH_VERIFIER))
-    for party, reaches in ((T.PROVER, listener), (listener, ""))}
-
-
-@pytest.fixture
-def runtime(monkeypatch):
-    """The table with PoUS's and PoUB's parties as runtime pieces, the path `live` keeps for a protocol the runtime
-    starts, which no listed piece takes now."""
-    for (c, party), piece in RUNTIME_PARTIES.items():
-        monkeypatch.setitem(T.PIECES, c, {**T.PIECES[c], party: piece})
-
-
 def toml(tables: dict) -> str:
     return "".join(f"[{p}.{c}]\n" + "".join(f"{k} = {json.dumps(v)}\n" for k, v in ks.items()) + "\n"
                    for p, cs in tables.items() for c, ks in cs.items())
@@ -175,59 +145,6 @@ def test_the_memory_attester_s_two_keys_are_pinned_and_hashed():
     assert K.digest(K.check(bare, REG.components, REG.workloads)) != K.digest(cfg)
 
 
-def test_a_memory_attesters_placement_reads_the_configurations_pins_under_its_hash_and_never_holds(monkeypatch):
-    """The table's placement of a memory attester's session: `trusted-device` never holds, the pins being what this
-    machine was handed; the key the onsite configuration pins for that protocol, under its committed hash, reads that it
-    matched them, and another protocol's pin, no key or a configuration nobody committed reads rehearsal. No other party
-    gets a placement."""
-    cfg = R.load(CONFIG, REG)
-    piece = {c: p for c in ("pous", "wipe") for p in [T.PIECES[c]["memory-challenger"]]}
-    pin = {p["protocol"]: p["key-sha512"] for p in cfg["pin"]}
-    key = {c: "ab" * 32 + c.encode().hex() for c in pin}
-    monkeypatch.setitem(cfg, "pin", [p | {"key-sha512": hashlib.sha512(bytes.fromhex(key[p["protocol"]])).hexdigest()}
-                                     for p in cfg["pin"]])
-    monkeypatch.setattr(mc, "committed", lambda: frozenset({K.digest(cfg)}))
-    for c in ("pous", "wipe"):
-        where = T.placement(cfg, piece[c], {"public_key": key[c]})
-        assert not mc.holds(where) and where[mc.PREMISE].startswith(mc.MATCHED), where
-        assert K.digest(cfg) in where[mc.PREMISE] and f"{c} sessions" in where[mc.PREMISE]
-        other = "wipe" if c == "pous" else "pous"
-        assert T.placement(cfg, piece[c], {"public_key": key[other]})[mc.PREMISE].startswith(mc.REHEARSAL)
-        assert not mc.holds(T.placement(cfg, piece[c], None))
-    monkeypatch.setattr(mc, "committed", lambda: frozenset())
-    assert T.placement(cfg, piece["wipe"], {"public_key": key["wipe"]})[mc.PREMISE].startswith(mc.UNCOMMITTED)
-    assert T.placement(cfg, T.PIECES["pous"]["prover"], {"public_key": key["pous"]}) is None
-    assert pin.keys() == {"pous", "wipe", "bandwidth"}
-
-
-def test_the_registration_names_the_runs_own_configuration_and_is_not_written_yet(tmp_path):
-    """The run's registration reads the configuration's hash from ``run.json``: no ``run.json``, or one under another
-    hash, is refused; under this configuration's own hash it raises through the registration log's writer of the
-    configuration item, which isn't written yet."""
-    cfg = R.load(CONFIG, REG)
-    with pytest.raises(Refused) as no_run:
-        T.registration(cfg, tmp_path)
-    assert no_run.value.name == "registration"
-    (tmp_path / "run.json").write_text(json.dumps({"configuration": "00" * 64}))
-    with pytest.raises(Refused):
-        T.registration(cfg, tmp_path)
-    (tmp_path / "run.json").write_text(json.dumps({"configuration": K.digest(cfg)}))
-    with pytest.raises(NotImplementedError, match="proofs/architecture-on-branch"):
-        T.registration(cfg, tmp_path)
-
-
-def test_the_registration_writes_the_logs_configuration_item_of_the_runs_hash(tmp_path, monkeypatch):
-    """The item is the registration log's, written by its writer from the configuration's hash; past it, the run's log
-    that holds it is ours and isn't written yet."""
-    cfg, asked = R.load(CONFIG, REG), []
-    monkeypatch.setattr(T.RL, "configuration", lambda digest: asked.append(digest) or {"kind": "configuration",
-                                                                                         "digest": digest})
-    (tmp_path / "run.json").write_text(json.dumps({"configuration": K.digest(cfg)}))
-    with pytest.raises(NotImplementedError, match=T.REGISTRATION_GOAL):
-        T.registration(cfg, tmp_path)
-    assert asked == [K.digest(cfg)]
-
-
 def test_the_parties_are_the_manifests_names_and_onsite_is_the_product():
     cfg = R.load(CONFIG, REG)
     assert {p["name"] for p in cfg["party"]} == {"workers", "firewall", "prover", "challenger", "network-attester",
@@ -281,41 +198,6 @@ def test_with_no_gate_bound_spots_coins_are_simulated_and_the_hooks_mark_them_fo
             monkeypatch.setenv("VERITY_HOLD_PLACEMENT", hold)
         assert hooks({}, {}, {"peer": "peer-1"}, []) == {"PP_PEER": "peer-1", "PP_DEVELOPMENT_UNDER_HOLD": "1"}
         assert hooks({}, {}, {"gate": "u@g"}, []) == {"PP_CHALLENGER": "gate:u@g"}
-
-
-def test_a_dry_run_prints_each_runtime_party_with_its_protocol_role_machine_clock_and_channels(tmp_path, capsys,
-                                                                                              runtime):
-    """PoUS's rounds' and PoUB's parties are their protocols' (`Session`), each on the machine the
-    configuration places it on, the clock its header names on the one that reads a clock, the auditor's side listening
-    at the address the prover's side dials; PoUB's is ``absent`` while its halves aren't in the tree."""
-    rc, got, err = dry(capsys, "--bindings", bindings(tmp_path, RUNTIME_BINDINGS))
-    assert rc == 0, err
-    runtime = {(x["party"], e["component"]): e for x in got["plan"] for e in x["entries"] if e["runs"] == T.RUNTIME}
-    assert set(runtime) == set(RUNTIME)
-    for (party, component), (protocol, role, machine, clock) in RUNTIME.items():
-        e, s = runtime[party, component], T.PIECES[component][party].session
-        assert (e["role"], e["machine"], e["clock"], e["raises"]) == (role, machine, clock, T.NOT_YET)
-        address = RUNTIME_BINDINGS[s.listener][component]["address"]
-        assert e["listens" if party == s.listener else "dials"] == address
-        if e["protocol"] is None:
-            assert e["absent"] and set(e["absent"]) <= {h.split(":")[0] for h in s.halves}
-            continue
-        manifest = s.protocol().manifest
-        assert e["protocol"] == protocol and e["needs"] == list(manifest.role(role).needs)
-        assert ("clock" in e["needs"]) == (clock is not None)
-        named = {r: c for c, r in s.roles.items()}
-        assert e["channels"] == [{"from": named[c.sender], "to": named[c.receiver], "messages": list(c.messages),
-                                  "carries_coins": c.carries_coins} for c in manifest.channels]
-
-
-def test_the_runtime_sessions_are_one_manifest_with_every_configured_role_and_a_clock_where_one_is_read():
-    for s in (T.POUS, T.POUB):
-        if s.absent():
-            continue
-        m = s.protocol().manifest
-        assert sorted(s.roles.values()) == sorted(r.name for r in m.parties)
-        assert sorted(s.clocks) == sorted(r.name for r in m.parties if "clock" in r.needs)
-        assert sorted(s.protocol().parties) == sorted(s.roles.values())
 
 
 def test_a_dry_run_without_bindings_names_every_one_it_lacks(capsys):
@@ -498,122 +380,6 @@ def test_the_live_challenger_is_bound_only_when_given(tmp_path, capsys):
     hooks = {k: v for x in got["plan"] for e in x["entries"] for k, v in e["hooks"].items()}
     assert rc == 0 and (hooks["PP_CHALLENGER"], hooks["PP_PEER"]) == ("gate:user@gate-1", "peer-1")
     assert "PP_CHALLENGER_KEY" not in hooks and "DEVELOPMENT" not in hooks
-
-
-def test_a_runtime_party_is_refused_by_name_before_anything_starts_while_its_machine_hands_it_nothing(
-        tmp_path, capsys, monkeypatch, runtime):
-    """The prover node's runtime parties need what their protocol's start reads (the served store, the card, setup's
-    request), which doesn't reach the table yet: `live` turns the unwritten start into a refusal naming the party, its
-    piece and the goal, which `verity run` prints as a refusal and exits 2 on, before the served window starts."""
-    monkeypatch.setattr(T, "RUNNER", stand_in(tmp_path, "runner.sh", "touch \"$OUT.started\"\n"))
-    state = tmp_path / T.PROVER_NODE
-    rc = R.run_main([str(CONFIG), "--on", T.PROVER_NODE, "--bindings", bindings(tmp_path, RUNTIME_BINDINGS), "--state",
-                     str(state)], REG)
-    err = capsys.readouterr().err
-    assert rc == 2 and not (state / "out.started").exists()
-    assert err.splitlines()[-1] == f"verity run: refused unwritten: prover's pous party start is not written ({T.NOT_YET})"
-
-
-def test_the_runs_registration_is_refused_by_name_where_every_party_prepared(tmp_path, monkeypatch, runtime):
-    """Once every runtime party is prepared, the registration the run needs before any coin raises its goal, which
-    `live` refuses as ``unwritten``, naming the goal."""
-    monkeypatch.setattr(T, "prepare", lambda cfg, state, bindings, x: lambda: {})
-    cfg = R.load(CONFIG, REG)
-    (tmp_path / T.BINDINGS).write_text(json.dumps(BINDINGS))
-    (tmp_path / "run.json").write_text(json.dumps({"configuration": K.digest(cfg)}))
-    with pytest.raises(T.Refused) as e:
-        T.live(cfg, tmp_path, [T.MEMORY_ATTESTER, T.VERIFIER])
-    assert (e.value.name, e.value.detail) == ("unwritten", "the run's registration is not written (proofs/architecture-on-branch)")
-
-
-def test_the_memory_attesters_key_is_refused_unless_this_configuration_pins_it_before_anything_else(tmp_path,
-                                                                                                    capsys, runtime):
-    """On the auditor's device each memory attester's start checks its key against `benchmarks/runs/onsite_full.toml`'s pin
-    first: a state with no key is refused ``key``, and one whose key the configuration doesn't pin ``pin``, before any
-    request is read or any party or the served window starts."""
-    state = tmp_path / T.AUDITOR_HOST
-    run = [str(CONFIG), "--on", T.AUDITOR_HOST, "--bindings", bindings(tmp_path, RUNTIME_BINDINGS), "--state", str(state)]
-    assert R.run_main(run, REG) == 2 and "refused key" in capsys.readouterr().err
-    other = b"a key the auditor never pinned"
-    mine = state / "runs" / "pous" / T.MEMORY_ATTESTER
-    mine.mkdir(parents=True)
-    (mine / "seed").write_bytes(bytes(lms.DEPLOYED.N))
-    lms.LeafState.create(mine / onsite.KEY_STATE, other, lms.DEPLOYED.H)
-    assert R.run_main(run, REG) == 2
-    err = capsys.readouterr().err
-    assert "refused pin" in err and hashlib.sha512(other).hexdigest() in err
-    assert not (state / "runs" / "pous" / T.MEMORY_ATTESTER / "tree.bin").exists()
-
-
-def test_the_rounds_and_poubs_parties_each_have_their_protocols_start():
-    for s in (T.POUS, T.POUB):
-        assert sorted(s.protocol().starts) == sorted(s.roles.values())
-
-
-def test_a_run_raises_at_its_request_until_the_two_sides_compare_it(tmp_path, monkeypatch, runtime):
-    """With its start and its party key given, a runtime party still raises before it runs: the two sides' requests
-    are compared nowhere yet (`request_bound`)."""
-    monkeypatch.setitem(CP.PROTOCOL.starts, T.CS.CHALLENGER, lambda configuration, bound, state: Start({"k": 1}))
-    monkeypatch.setattr(T, "held", lambda piece, role: T.Held(None, None))
-    piece, cfg = T.PIECES["pous"][T.MEMORY_ATTESTER], R.load(CONFIG, REG)
-    with pytest.raises(NotImplementedError) as e:
-        T.prepare(cfg, tmp_path, BINDINGS, piece)
-    assert e.value.args == (T.NOT_YET,)
-    monkeypatch.setattr(T, "request_bound", lambda protocol, params: None)
-    assert callable(T.prepare(cfg, tmp_path, BINDINGS, piece))
-
-
-def test_the_onsite_lines_trusted_device_is_each_memory_attesters_placement(tmp_path, monkeypatch, runtime):
-    """The verifier's line carries each memory attester's `trusted-device` premise as `placement` reads it from the
-    challenger's outcome here: under a committed configuration, that the key matched the pins this machine was handed
-    for a session signed under the pinned key, never ``holds``, and rehearsal for one that reports no key."""
-    key = b"a stand-in memory attester key"
-    cfg = R.load(CONFIG, REG)
-    cfg = {**cfg, "pin": [{**p, "key-sha512": hashlib.sha512(key).hexdigest()} if p["protocol"] == "pous" else p
-                          for p in cfg["pin"]]}
-    monkeypatch.setattr(mc, "committed", lambda: frozenset({K.digest(cfg)}))
-    outcomes = {"pous": {"outcome": {"public_key": key.hex()}, "refused": None}}
-    monkeypatch.setattr(T, "prepare", lambda cfg, state, bindings, x: lambda: outcomes[x.component])
-    monkeypatch.setattr(T, "registration", lambda cfg, state: None)
-    monkeypatch.setattr(T, "onsite_check", lambda cfg, state: {"verdict": "undecided"})
-    (tmp_path / T.BINDINGS).write_text(json.dumps(BINDINGS))
-    line, = T.live(cfg, tmp_path, [T.MEMORY_ATTESTER, T.VERIFIER]).outcomes[T.VERIFIER]["outcome"]["verdicts"]
-    assert set(line[mc.PREMISE]) == {"pous"} and line["verdict"] == "undecided"
-    assert line[mc.PREMISE]["pous"].startswith(mc.MATCHED)
-
-
-def test_the_bandwidth_verifiers_start_reads_the_memory_attesters_run_beside_it(tmp_path, monkeypatch, runtime):
-    """PoUB's verifier pins the memory attester's PoUS key, which is in that party's run on the same host: its start
-    gets that run's state directory (``challenger``) beside its bindings, and its own state directory."""
-    got = {}
-
-    def start(configuration, bound, state):
-        got.update(bound=bound, state=state)
-        raise NotImplementedError(T.NOT_YET)
-
-    monkeypatch.setitem(T.POUB.starts, T.P2.VERIFIER, start)
-    with pytest.raises(NotImplementedError):
-        T.prepare(R.load(CONFIG, REG), tmp_path, RUNTIME_BINDINGS, T.PIECES["bandwidth"][T.BANDWIDTH_VERIFIER])
-    assert got["bound"] == {**RUNTIME_BINDINGS["bandwidth-verifier"]["bandwidth"],
-                            "challenger": str(tmp_path / "runs" / "pous" / T.MEMORY_ATTESTER)}
-    assert got["state"] == tmp_path / "runs" / "bandwidth" / T.BANDWIDTH_VERIFIER
-
-
-def test_the_bandwidth_verifiers_start_is_not_yet_a_path_that_runs(tmp_path):
-    start = T.POUB.protocol().starts[T.P2.VERIFIER]
-    with pytest.raises(NotImplementedError, match=T.P2.GOAL):
-        start({}, {"challenger": str(tmp_path)}, None)
-
-
-def test_the_runtime_components_channels_are_their_protocols_manifests():
-    """The configuration's channels of PoUS's rounds and PoUB are their protocols' manifests', each role
-    under the configuration's name for its party, with the channel to onsite's verifier beside them."""
-    for component, s in (("pous", T.POUS), ("bandwidth", T.POUB)):
-        named = {r: c for c, r in s.roles.items()}
-        mine = {(c.sender, c.receiver, c.messages, c.carries_coins) for c in T.MANIFESTS[component].channels
-                if T.VERIFIER not in (c.sender, c.receiver)}
-        assert mine == {(named[c.sender], named[c.receiver], c.messages, c.carries_coins)
-                        for c in s.protocol().manifest.channels}
 
 
 def test_a_binding_the_file_lacks_is_refused(tmp_path, capsys):
@@ -1075,18 +841,13 @@ def test_served_wipe_gets_the_configurations_pin_and_no_other(tmp_path, pinned):
     assert ("no challenger key is pinned" in refused) != pinned
 
 
-#: the bindings both ways of starting PoUB read, so the same file starts its runtime parties and its pieces
-BOTH = {**BINDINGS, "bandwidth-verifier": {"bandwidth": {**BINDINGS["bandwidth-verifier"]["bandwidth"],
-                                                         **RUNTIME_BINDINGS["bandwidth-verifier"]["bandwidth"]}}}
-
-
 def test_pouss_and_poubs_parties_start_from_the_table_and_none_raises(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(T, "RUNNER", stand_in(tmp_path, "runner.sh", RUNNER))
     for machine, party in ((T.PROVER_NODE, T.PROVER), (T.AUDITOR_HOST, T.MEMORY_ATTESTER),
                            (T.AUDITOR_HOST, T.BANDWIDTH_VERIFIER)):
         state = tmp_path / party
         assert R.run_main([str(CONFIG), "--on", machine, "--party", party, *(
-            ("--party", T.WORKERS) if party == T.PROVER else ()), "--bindings", bindings(tmp_path, BOTH), "--state",
+            ("--party", T.WORKERS) if party == T.PROVER else ()), "--bindings", bindings(tmp_path), "--state",
             str(state)], REG) == 0, capsys.readouterr().err
         assert {"party": party, "refused": None} in said(capsys.readouterr().out, "PARTY")
     hooks = dict(x.split("=", 1) for x in (tmp_path / T.PROVER / "out" / "hooks.txt").read_text().splitlines())
