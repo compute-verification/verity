@@ -111,10 +111,10 @@ def ctas_kv(batch: int, sms: int = 148, heads: int = 8, max_seq_len: int = 2048,
     eight-head CTAs: on the HV512 kernel, then, when it splits V's columns over CTAs, on that kernel again."""
     if heads % 8 or batch < 1:
         raise ValueError(f"ctas_kv: {heads} heads (eight a CTA) and {batch} rows")
-    cap = (min(max_seq_len, top_k) + 2 * step_kv - 1) // (2 * step_kv)
+    most = (min(max_seq_len, top_k) + 2 * step_kv - 1) // (2 * step_kv)
 
     def per_seq(y: int) -> int:
-        return min(cap, max(1, sms // (y * (heads // 8) * batch)))
+        return min(most, max(1, sms // (y * (heads // 8) * batch)))
 
     ns = per_seq(1)
     if ns <= 1:

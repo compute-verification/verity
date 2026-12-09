@@ -1,6 +1,6 @@
 """GLM-5.3's prefill attention on a cc 10.x card as vLLM d9105ea80 calls it, over `glm53_b300_prefill_cases`'s shapes: per case the
 output words (and lse words) of each kernel call, each call run twice, the cubins and CuTe DSL compiles each call loads, and the
-operands' digests (the operands are the cases module's, drawn on the CPU).
+operands' digests (the operands are the cases module's, generated on the CPU).
 
   dense    `TrtllmRaggedPrefillBackend`'s calls of `trtllm_ragged_attention_deepseek`: `run_prefill_new_tokens` (causal, the lse
            when the step has context) and, with context, `run_prefill_context_chunk` (one chunk, not causal) and `merge_attn_states`
