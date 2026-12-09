@@ -2205,7 +2205,6 @@
     {"file": "tests/verity/protocols/proof/spot/verifier/test_service_outputs.py", "count": 5},
     {"file": "tests/verity/protocols/proof/spot/verifier/test_service_sessions.py", "count": 27},
     {"file": "tests/verity/protocols/proof/spot/verifier/test_service_window.py", "count": 40},
-    {"file": "tests/verity/protocols/proof/spot/verifier/test_spot_parties.py", "count": 4},
     {"file": "tests/verity/protocols/proof/spot/verifier/test_verifier.py", "count": 134},
     {"file": "tests/verity/protocols/proof/spot/verifier/test_window_place.py", "count": 2},
     {"file": "tests/verity/protocols/registration/verifier/lean/test_configuration_item.py", "count": 1},
