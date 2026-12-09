@@ -40,6 +40,7 @@ import inspect
 import json
 import os
 import re
+import subprocess
 import sys
 import traceback
 from functools import partial
@@ -63,7 +64,10 @@ TACTIC_M = (4096,)
 WARMUP, ITERS, REPLAYS = 10, 50, 20
 WEIGHT_SEED = 9100
 #: a device block larger than this keeps only its digest under `words/`
-BLOCK_CAP = 96 << 20
+BLOCK_KEEP_BYTES = 96 << 20
+#: what a probe step records and goes on past: torch's and FlashInfer's failures (CUDA, JIT, an unsupported config)
+PROBE_ERRORS = (RuntimeError, ValueError, TypeError, AttributeError, KeyError, IndexError, AssertionError, NotImplementedError,
+                ImportError, OSError, ArithmeticError, subprocess.SubprocessError)
 #: `fixture.npz`'s slice of each case: the routed tokens, GEMM2's columns per slot and the finalized columns it keeps
 FIX_TOKENS, FIX_COLS, FIX_FINAL_COLS = 16, 1024, 256
 PHASES = ("select", "time", "words", "sass", "mufu")
@@ -130,7 +134,7 @@ class Hooks:
             rec: dict[str, Any] = {"tactic": tactic, "shapes": [list(getattr(t, "shape", ())) for t in inputs]}
             try:
                 rec["valid"] = [list(map(int, t)) for t in runner.get_valid_tactics(inputs, None)]
-            except Exception as e:  # noqa: BLE001
+            except PROBE_ERRORS as e:
                 rec["valid_error"] = _error(e)
             hooks.choices.append(rec)
             return (runner, hooks.force) if hooks.force is not None else (runner, tactic)
@@ -229,13 +233,13 @@ def candidates(cfg) -> list[dict[str, Any]]:
     for b in O._get_priority_backends(cfg, wkey, akey):
         try:
             classes = O.backend_to_kernel_cls(b)
-        except Exception as e:  # noqa: BLE001
+        except PROBE_ERRORS as e:
             rows.append({"backend": b.name, "error": _error(e)[:300]})
             continue
         for k in classes:
             try:
                 ok, reason = k.is_supported_config(k, cfg, wkey, akey, fmt)
-            except Exception as e:  # noqa: BLE001
+            except PROBE_ERRORS as e:
                 ok, reason = False, _error(e)[:300]
             rows.append({"backend": b.name, "experts": k.__name__, "ok": bool(ok), "reason": reason})
     return rows
@@ -255,7 +259,7 @@ def selection() -> dict[str, Any]:
             backend, cls = select_fp8_moe_backend(config=cfg, weight_key=wkey, activation_key=akey, allow_vllm_cutlass=False)
             r.update(backend=getattr(backend, "name", str(backend)), experts=getattr(cls, "__name__", None))
             r["candidates"] = candidates(cfg)
-        except Exception as e:  # noqa: BLE001
+        except PROBE_ERRORS as e:
             r["error"] = _error(e)
         finally:
             for k, v in saved.items():
@@ -413,7 +417,7 @@ def _time(fn, iters: int = ITERS) -> dict[str, Any]:
         g.replay()
         torch.cuda.synchronize()
         out.update(_events(g.replay, iters, REPLAYS))
-    except Exception as e:  # noqa: BLE001
+    except PROBE_ERRORS as e:
         out["graph_error"] = _error(e)
         out["median_us"] = float("nan")
     return out
@@ -447,7 +451,7 @@ def timing(hooks: Hooks, tune_tokens: int) -> dict[str, Any]:
     try:
         autotune(tk, cw, bias, gen, tune_tokens)
         rows["autotune_tokens"] = tune_tokens
-    except Exception as e:  # noqa: BLE001
+    except PROBE_ERRORS as e:
         rows["autotune_error"] = _error(e)
     for M in TIME_M:
         x, lg = xs[M]
@@ -555,7 +559,7 @@ def words(outdir: Path, hooks: Hooks, blocks: Blocks) -> dict[str, Any]:
             for t in trace:
                 if t["action"] == "alloc":
                     t["sha256"] = _sha(data[j].tobytes())
-                    if save and t["size"] <= BLOCK_CAP:
+                    if save and t["size"] <= BLOCK_KEEP_BYTES:
                         t["file"] = f"{j:03d}_{t['addr']:x}_{t['size']}.npy"
                         np.save(d / "blocks" / t["file"], data[j])
                     j += 1
@@ -571,7 +575,7 @@ def words(outdir: Path, hooks: Hooks, blocks: Blocks) -> dict[str, Any]:
             print(f"[glm53-trtllm] words M={M}: tactic {c['choice'] and c['choice']['tactic']} det={c['deterministic']} "
                   f"blocks={j} tactics={c['tactics']['n']} same_final={c['tactics']['same_final']} "
                   f"same_fc2={c['tactics']['same_fc2']} errors={c['tactics']['errors']}", flush=True)
-        except Exception as e:  # noqa: BLE001
+        except PROBE_ERRORS as e:
             blocks.armed, hooks.force = False, None
             c["error"] = _error(e)
             print(f"[glm53-trtllm] words M={M} ERROR {c['error'][:600]}", flush=True)
@@ -595,7 +599,7 @@ def tactics(tk, cw, hooks, x, logits, bias, a1q, a1s, y, g2, e2p) -> dict[str, A
             g2t, _, e2pt = unfinalized(cw, tk, a1q, a1s, logits, bias)[:3]
             torch.cuda.synchronize()
             rows.append({"tactic": t, "final": B.same_words(yt, y), "fc2": B.same_words(g2t[e2pt.reshape(-1).long()], ref_fc2)})
-        except Exception as e:  # noqa: BLE001
+        except PROBE_ERRORS as e:
             rows.append({"tactic": t, "error": _error(e)[:400]})
         finally:
             hooks.force = None
@@ -648,7 +652,7 @@ def build(outdir: Path) -> dict[str, Any]:
     spec = JF.gen_trtllm_gen_fused_moe_sm100_module()
     try:
         spec.build_and_load()
-    except Exception as e:  # noqa: BLE001
+    except PROBE_ERRORS as e:
         rec["build_error"] = _error(e)
     so = sorted(JE.FLASHINFER_JIT_DIR.rglob("*.so"))
     rec["libraries"] = [str(p) for p in so]
@@ -877,7 +881,7 @@ def run(out: str, min_driver: int, want_cc: str, want_sms: int, only: set[str]) 
         doc = {"schema": SCHEMA, "argv": sys.argv, "errors": {}}
         try:
             compare(outdir)
-        except Exception as e:  # noqa: BLE001
+        except PROBE_ERRORS as e:
             doc["errors"]["compare"] = _error(e)
         print(f"GLM53-TRTLLM-MOE compare errors={json.dumps(doc['errors'])[:3000]}", flush=True)
         return doc
@@ -885,7 +889,7 @@ def run(out: str, min_driver: int, want_cc: str, want_sms: int, only: set[str]) 
         doc = {"schema": SCHEMA, "argv": sys.argv, "errors": {}}
         try:
             doc["build"] = build(outdir)
-        except Exception as e:  # noqa: BLE001
+        except PROBE_ERRORS as e:
             doc["errors"]["build"] = _error(e)
         _dump(outdir / "build.json", doc)
         print(f"GLM53-TRTLLM-MOE build errors={sorted(doc['errors'])} {json.dumps(doc['errors'])[:1500]}", flush=True)
@@ -910,43 +914,43 @@ def run(out: str, min_driver: int, want_cc: str, want_sms: int, only: set[str]) 
             init_workspace_manager(torch.device("cuda"))
         try:
             doc["served"] = B.served()
-        except Exception as e:  # noqa: BLE001
+        except PROBE_ERRORS as e:
             doc["errors"]["served"] = _error(e)
         sel: dict[str, Any] = {}
         if "select" in only:
             try:
                 sel = selection()
-            except Exception as e:  # noqa: BLE001
+            except PROBE_ERRORS as e:
                 doc["errors"]["select"] = _error(e)
             _dump(outdir / "selection.json", sel)
         tune_tokens = int(sel.get("tune_max_num_tokens") or 8192)
         if "words" in only:
             try:
                 words(outdir, hooks, blocks)
-            except Exception as e:  # noqa: BLE001
+            except PROBE_ERRORS as e:
                 doc["errors"]["words"] = _error(e)
         if "time" in only:
             try:
                 tm = timing(hooks, tune_tokens)
                 tm["choices"] = hooks.choices
                 _dump(outdir / "timing.json", tm)
-            except Exception as e:  # noqa: BLE001
+            except PROBE_ERRORS as e:
                 doc["errors"]["time"] = _error(e)
         if "sass" in only:
             try:
                 _dump(outdir / "sass.json", sass(outdir, hooks))
-            except Exception as e:  # noqa: BLE001
+            except PROBE_ERRORS as e:
                 doc["errors"]["sass"] = _error(e)
         if "mufu" in only:
             try:
                 _dump(outdir / "mufu.json", mufu_tables(outdir))
-            except Exception as e:  # noqa: BLE001
+            except PROBE_ERRORS as e:
                 doc["errors"]["mufu"] = _error(e)
         doc["cubins"], doc["libraries"] = hooks.cubins, sorted(set(hooks.libraries))
     if "words" in only and (outdir / "words.json").exists():
         try:
             compare(outdir)
-        except Exception as e:  # noqa: BLE001
+        except PROBE_ERRORS as e:
             doc["errors"]["compare"] = _error(e)
     try:
         import flashinfer
@@ -954,7 +958,7 @@ def run(out: str, min_driver: int, want_cc: str, want_sms: int, only: set[str]) 
 
         doc["versions"] = {"vllm": vllm.__version__, "flashinfer": flashinfer.__version__, "torch": torch.__version__,
                            "flashinfer_source": inspect.getsourcefile(flashinfer)}
-    except Exception as e:  # noqa: BLE001
+    except PROBE_ERRORS as e:
         doc["errors"]["versions"] = _error(e)
     _dump(outdir / "capture.json", doc)
     print(f"GLM53-TRTLLM-MOE done errors={sorted(doc['errors'])}", flush=True)

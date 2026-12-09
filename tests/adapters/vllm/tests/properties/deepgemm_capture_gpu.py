@@ -1017,15 +1017,15 @@ def run(out: str, scratch: str | None, min_driver: int, want_cc: str, want_sms: 
             except Exception as e:  # noqa: BLE001
                 doc["errors"]["einsum/dsv4/wo_a"] = B._error(e)
                 print(f"[deepgemm] einsum ERROR {doc['errors']['einsum/dsv4/wo_a'][:400]}", flush=True)
+    try:
+        doc["schedule"] = ({"not_run": "sm_100's launch configurations are not predicted", "predicted": [], "ok": None} if sm100
+                           else schedule(doc["launches"], doc["gate"]["sms"]))
+    except Exception as e:  # noqa: BLE001
+        doc["errors"]["schedule"] = B._error(e)
+        doc["schedule"] = {"predicted": [], "ok": False}
     if sm100:
-        doc["schedule"] = {"not_run": "sm_100's launch configurations are not predicted", "predicted": [], "ok": None}
         doc["jit"] = jit_sm100(Path(env["DG_JIT_CACHE_DIR"]))
     else:
-        try:
-            doc["schedule"] = schedule(doc["launches"], doc["gate"]["sms"])
-        except Exception as e:  # noqa: BLE001
-            doc["errors"]["schedule"] = B._error(e)
-            doc["schedule"] = {"predicted": [], "ok": False}
         print(f"[deepgemm] schedule configs={len(doc['schedule'].get('configs', {}))} "
               f"predicted={len(doc['schedule']['predicted'])} ok={doc['schedule']['ok']}", flush=True)
         doc["jit"] = jit(Path(env["DG_JIT_CACHE_DIR"]), doc["schedule"]["predicted"])
