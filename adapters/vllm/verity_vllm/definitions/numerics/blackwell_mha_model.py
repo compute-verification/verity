@@ -11,7 +11,7 @@ import ctypes
 from pathlib import Path
 
 import numpy as np
-from verity.circuits.ops.fp32 import f32_fma_bits, f32_mul_bits
+from verity.circuits.ops.fp32 import F32FmaFtzV2, f32_fma_bits, f32_mul_bits
 
 from verity_vllm.definitions.numerics import _jit
 from verity_vllm.definitions.registry import sparse_mla as M
@@ -76,10 +76,10 @@ def fa4_rows(q, k, v, keys: list[np.ndarray], scale: float, tables) -> tuple[np.
 
 
 def trt_lse(stats: np.ndarray) -> np.ndarray:
-    """The lse `ComputeLSEFromMD` writes from `trt_rows`' stats, fma(log2e, m', lg2(l')), in log2 units (vLLM's `log2_lse_to_ln`
-    multiplies it by f32 ln2); f32 words."""
-    return np.array([f32_fma_bits(LOG2E, int(m), mufu_lg2_bits(int(l))) for m, l in np.asarray(stats, np.float32).view(np.uint32)],
-                    np.uint32)
+    """The lse `ComputeLSEFromMD` writes from `trt_rows`' stats, FFMA.FTZ(log2e, m', lg2(l')), in log2 units (vLLM's
+    `log2_lse_to_ln` multiplies it by f32 ln2); f32 words."""
+    return np.array([F32FmaFtzV2.evaluate(LOG2E, int(m), mufu_lg2_bits(int(l)))
+                     for m, l in np.asarray(stats, np.float32).view(np.uint32)], np.uint32)
 
 
 def fa4_lse(stats: np.ndarray, scale: float) -> np.ndarray:

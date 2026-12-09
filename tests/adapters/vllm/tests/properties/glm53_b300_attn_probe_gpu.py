@@ -1,7 +1,8 @@
 """GLM-5.3's attention route on a cc 10.x card at vLLM's defaults: the backends vLLM selects (decode, dense prefill, masked
-prefill), the library versions, one call of each kernel at the served shapes, the cubins each call loads, and their SASS.
+prefill), the library versions, one call of each kernel at the served shapes (the decode with a bf16 and an FP8 cache), the
+cubins each call loads, and their SASS. `--cpu` only fetches the decode cubins of every dtype, with no GPU.
 
-    $PY tests/properties/glm53_b300_attn_probe_gpu.py --out DIR [--scratch DIR]
+    $PY tests/properties/glm53_b300_attn_probe_gpu.py --out DIR [--scratch DIR] [--cpu]
 """
 from __future__ import annotations
 
@@ -108,14 +109,15 @@ def hook_cubins() -> None:
     CL.get_cubin = logged
 
 
-def run_decode(batch: int, valid: list[int]) -> dict[str, Any]:
+def run_decode(batch: int, valid: list[int], fp8: bool = False) -> dict[str, Any]:
     import torch
     from flashinfer.decode import trtllm_batch_decode_with_kv_cache_mla
 
     gen = torch.Generator(device="cuda").manual_seed(5)
     nblocks = 64
-    cache = torch.randn(nblocks, BLOCK, DV + DR, generator=gen, device="cuda").to(torch.bfloat16)
-    q = torch.randn(batch, NH, DV + DR, generator=gen, device="cuda").to(torch.bfloat16)
+    dt = torch.float8_e4m3fn if fp8 else torch.bfloat16
+    cache = torch.randn(nblocks, BLOCK, DV + DR, generator=gen, device="cuda").to(dt)
+    q = torch.randn(batch, NH, DV + DR, generator=gen, device="cuda").to(dt)
     idx = torch.full((batch, TOPK), -1, dtype=torch.int32, device="cuda")
     for b, n in enumerate(valid):
         idx[b, :n] = torch.randperm(nblocks * BLOCK, generator=gen, device="cuda")[:n].to(torch.int32)
@@ -170,6 +172,40 @@ def run_masked(T: int) -> dict[str, Any]:
                                             topk_mask_workspace=ws)
     torch.cuda.synchronize()
     return {"T": T, "out_shape": list(o.shape), "finite": bool(torch.isfinite(o.float()).all().item())}
+
+
+def fetch(outdir: Path) -> dict[str, Any]:
+    """Without a GPU: the trtllm-gen FMHA pin's meta-info header and every MLA sparse decode cubin of it (each dtype), with
+    their SASS, and the checkpoint's attention scale tensors."""
+    import re
+
+    from flashinfer.artifacts import ArtifactPath, get_checksums
+    from flashinfer.jit.cubin_loader import get_artifact
+
+    cs = get_checksums([ArtifactPath.TRTLLM_GEN_FMHA])
+    (outdir / "fmha_names.txt").write_text("\n".join(sorted(cs)) + "\n")
+    rec: dict[str, Any] = {}
+    tool = shutil.which("cuobjdump")
+    dest = outdir / "cubins"
+    dest.mkdir(parents=True, exist_ok=True)
+    for k in sorted(cs):
+        if k.endswith("include/flashInferMetaInfo.h"):
+            (outdir / "flashInferMetaInfo.h").write_bytes(get_artifact(k, cs[k]))
+        elif k.endswith(".cubin") and "HQk576HV512" in k and "Sparse" in k:
+            tgt = dest / Path(k).name
+            tgt.write_bytes(get_artifact(k, cs[k]))
+            r = subprocess.run([tool, "-sass", str(tgt)], capture_output=True, text=True) if tool else None
+            if r is not None:
+                tgt.with_suffix(".sass").write_text(r.stdout + r.stderr)
+            rec[tgt.name] = {"sha256": hashlib.sha256(tgt.read_bytes()).hexdigest(),
+                             "sass_lines": None if r is None else r.stdout.count("\n")}
+    hub = Path(os.environ.get("HF_HOME", Path.home() / ".cache/huggingface")) / "hub"
+    for idx in hub.glob("models--zai-org--GLM-5.3/snapshots/*/model.safetensors.index.json"):
+        names = [k for k in json.loads(idx.read_text())["weight_map"] if re.search(r"(q|k|v|kv|prob)_scale$", k)]
+        cfg = json.loads((idx.parent / "config.json").read_text())
+        rec["checkpoint"] = {"index": str(idx), "scale_tensors": len(names), "first": sorted(names)[:12],
+                             "quantization_config": cfg.get("quantization_config")}
+    return rec
 
 
 def dump(outdir: Path) -> dict[str, Any]:
@@ -228,12 +264,19 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--scratch", default=None)
+    ap.add_argument("--cpu", action="store_true", help="only `fetch`: the cubins and their SASS, without a GPU")
     a = ap.parse_args()
     outdir = Path(a.out)
     outdir.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(dir=a.scratch))
     os.environ.setdefault("TRITON_CACHE_DIR", str(work / "triton"))
     os.environ.setdefault("FLASHINFER_WORKSPACE_BASE", str(work))
+    if a.cpu:
+        rec = {}
+        step(rec, "fetch", lambda: fetch(outdir))
+        (outdir / "probe.json").write_text(json.dumps(rec, indent=1, default=str) + "\n")
+        shutil.rmtree(work, ignore_errors=True)
+        return 0
     os.environ.setdefault("VLLM_ENABLE_V1_MULTIPROCESSING", "0")
     (outdir / "fa4").mkdir(exist_ok=True)
     os.environ.update(CUTE_DSL_KEEP_PTX="1", CUTE_DSL_KEEP_CUBIN="1", CUTE_DSL_DUMP_DIR=str(outdir / "fa4"))
@@ -246,6 +289,7 @@ def main() -> int:
         step(rec, "hook", lambda: hook_cubins() or True)
         for b, valid in ((1, [2048]), (1, [77]), (4, [2048, 1, 300, 2047]), (32, [2048] * 32), (128, [2048] * 128)):
             step(rec, f"decode_b{b}_{valid[0]}", lambda b=b, valid=valid: run_decode(b, valid))
+            step(rec, f"decode_fp8_b{b}_{valid[0]}", lambda b=b, valid=valid: run_decode(b, valid, fp8=True))
         for T in (256, 2048):
             step(rec, f"ragged_T{T}", lambda T=T: run_ragged(T))
         for T in (3000, 4096):

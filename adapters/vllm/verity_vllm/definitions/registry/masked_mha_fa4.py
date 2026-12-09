@@ -46,6 +46,7 @@ from verity.circuits.ops.scalar import BitNot, BitOr, F32BitsShl23, F32Eq, F32Fm
 from verity.circuits.refs import Coll, array_of, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple
 
+from verity_vllm.definitions.evidence import EVIDENCE
 from verity_vllm.definitions.registry import hopper
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry import sparse_mla as M
@@ -56,8 +57,12 @@ from verity_vllm.definitions.registry.prims import BF16, BIT, F32
 from verity_vllm.definitions.registry.ragged_mha_trtllm import check_head_statics
 from verity_vllm.definitions.registry.sparse_mla_split import MufuLg2Ftz
 
-_CONF = ("model-untested: read from vLLM d9105ea80's vendored sm100_hd256_2cta_fmha_forward and its PTX (the module docstring); "
-         "tests/properties/glm53_b300_prefill_capture_gpu.py is its hardware check")
+_B300 = EVIDENCE["glm53_b300_prefill_capture"]
+_CONF = ("exact-model-tested; B300 (cc 10.3; vLLM d9105ea80's vendored sm100_hd256_2cta_fmha_forward): property "
+         "glm53_b300_prefill_capture (record {record}, run {run_record}), 17 masked prefills of 2049 to 32768 keys (varlen, and "
+         "contexts of 2048 to 16384 with 4096 or 8192 new), every one of the 360,288,256 output, lse and merged words equal to the "
+         "kernel's twin, and 131 sampled rows to the Definitions; TRT-LLM's twin refuted on 77 rows (tests/program/data keeps two "
+         "heads)").format(record=_B300["record"], run_record=_B300["run_record"])
 
 NEG_INF, ONE, HALF, LN2 = 0xFF800000, 0x3F800000, 0x3F000000, 0x3F317218
 #: ex2_emulation_2's clamp, its rounding constant 2^23 + 2^22 and its polynomial's coefficients from degree 1 to 3 (utils.POLY_EX2)
