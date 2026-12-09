@@ -177,17 +177,18 @@ round trips and refusals; `core-protocol-example` runs it.
 ## A spec, and the one loop every party runs (`CoreProtocol/Spec.lean`, `Build.lean`, `Subparties.lean`, `Cursor.lean`, `Host.lean`, `Rec.lean`)
 
 A spec (`Core.Spec`) is one run of a protocol: its parties and its rounds in order (`Core.Order`). A round is one
-message (`Core.Message`): its sender, its receivers, its size, the coins it takes, its times, and the function of
-what its sender holds that computes it, which may abort. The last round is the verifier's, and its message is the
-run's bit. A spec imports another by a run of it in its own order (`Order.run`, `Spec.run`), and holds of that run
-only its bit. The run's prover is given a function of the importing spec's prover's input (`Spec.run`), and in
-`Order.run` also of what that prover holds of the importing run when the run starts. Two specs import others and add no round but their last: a list of specs is the spec that runs each in
-turn (`Spec.list`), and a spec over a family is the spec that runs it once for each member, its statement a statement
-of the imported spec for each (`Spec.over`; in another spec's order, `Spec.each`). A spec on another statement
-(`Spec.on`) runs at the statement a function gives of its own, so a list whose entries state one value holds that
-value once; a spec taking its parameters and its statement from others (`Spec.taking`) runs at those a function gives
-of its own, and where the function refuses, the verifier's last round refuses by that name; and a spec's last round can also hold a function of its parameters, its statement and what the verifier
-holds of the run (`Spec.also`).
+message (`Core.Message`): its sender, its receivers, its size, the coins it takes, its times, and the function of what
+its sender holds that computes it, which may abort. The last round is the verifier's, and its message is the run's bit.
+A spec imports another by a run of it in its own order (`Order.run`, `Spec.run`), and holds of that run only its bit.
+The run's prover is given a function of the importing spec's prover's input (`Spec.run`), and in `Order.run` also of
+what that prover holds of the importing run when the run starts. Two specs import others and add no round but their
+last: a list of specs is the spec that runs each in turn (`Spec.list`), and a spec over a family is the spec that runs
+it once for each member, its statement a statement of the imported spec for each (`Spec.over`; in another spec's order,
+`Spec.each`). A spec on another statement (`Spec.on`) runs at the statement a function gives of its own, so a list whose
+entries state one value holds that value once; a spec taking its parameters and its statement from others
+(`Spec.taking`) runs at those a function gives of its own, and where the function refuses, the verifier's last round
+refuses by that name; and a spec's last round can also hold a function of its parameters, its statement and what the
+verifier holds of the run (`Spec.also`).
 
 A statement is a message. A spec's `order pp x` is its order after its statement `x` is said. Where the spec that holds
 a run has said `x` in a round of its own, the run starts there (`Spec.run pp x`). Where none has, the run is of
