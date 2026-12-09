@@ -140,17 +140,18 @@ def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
     assert gt.key == "blackwell_ultra" and gt.compute_capabilities == ((10, 3),) and gt is not GT.REGISTERED["blackwell"]
     assert gt.kernels == {"sparse_mla": "trtllm_gen", "sparse_mla_fp8": "trtllm_gen", "dense_mha_prefill": "trtllm_ragged",
                           "masked_mha_prefill": "fa4_masked", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
-                          "dsa_mqa_logits": "deepgemm_blackwell"}
+                          "dsa_mqa_logits": "deepgemm_blackwell", "bf16_linear": "cublas", "bf16_f32out": "cublas",
+                          "fp8_moe_experts": "trtllm_moe"}
     for key in ("glm53_b300_sparse_mla_capture", "glm53_b300_fp8_capture", "glm53_b300_mqa_logits_capture", "glm53_b300_fp8_decode_capture",
-                "glm53_b300_prefill_capture"):
+                "glm53_b300_prefill_capture", "glm53_b300_cublas_routes", "glm53_trtllm_moe_capture"):
         assert any(EVIDENCE[key]["run_record"] in e for e in gt.evidence)
     with pytest.raises(GT.UnregisteredGemmTarget, match="'blackwell_ultra' is registered for served Builds only"):
         GT.gemm_target_for((10, 3))
-    for launch in ("bf16_linear", "bf16_f32out", "router_gemm", "bf16_moe_tuned_tile"):
+    for launch in ("router_gemm", "bf16_moe_tuned_tile"):
         assert TG.kernel_refusal(B300_TP, launch) == (f"numerics_unregistered: no registered {launch} kernel on blackwell_ultra "
                                                       "(cc 10.3; GemmTarget.kernels)")
     for launch, kernel in GT.REGISTERED["hopper"].kernels.items():
-        if launch in gt.kernels:
+        if launch in gt.kernels and gt.kernels[launch] != kernel:
             assert TG.kernel_refusal(B300_TP, launch, kernel) == f"numerics_unregistered: {launch} on cc 10.3 runs {gt.kernels[launch]!r}, " \
                                                                 f"not {kernel!r} (GemmTarget.kernels)"
     assert B300_TP.tensor_core_family == "blackwell_datacenter" and TG.tensor_core_dot(B300_TP) is TG.tensor_core_dot(HOPPER_TP)

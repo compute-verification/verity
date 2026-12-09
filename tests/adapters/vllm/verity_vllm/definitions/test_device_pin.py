@@ -121,3 +121,22 @@ def test_a_build_for_a_device_with_no_measured_conditions_departs_by_name(h100_p
     BC.device_pin.cache_clear()
     [why] = BC.route_departures(_engine(device=H100), H100)
     assert "on which no route pin is measured" in why
+
+
+B300 = "NVIDIA B300 SXM6 AC"
+
+
+def test_the_b300_reads_its_own_linear_routes_and_refuses_a_shape_its_pin_lacks():
+    assert BC.default_cublas_route("linear", 1, 6144, 160, B300) == ("splitk", {"SPLIT_K": 5})
+    assert BC.default_cublas_route("linear", 64, 6144, 154880, B300) == ("non_split", {})
+    assert BC.default_cublas_route("linear", 65, 6144, 160, B300) is None
+    assert BC.default_cublas_route("linear", 1, 4096, 2048, B300) is None
+
+
+def test_an_f32_output_launch_reads_the_named_devices_f32_table_only(h100_pin):
+    h100_pin["cublas_f32out"] = {"17,6144,256": {"kernel": "splitk", "SPLIT_K": 3}}
+    (BC.DEVICE_PINS / f"{H100.replace(' ', '_')}.json").write_text(json.dumps(h100_pin))
+    BC.device_pin.cache_clear()
+    assert BC.default_cublas_route("router", 17, 6144, 256, H100) == ("splitk", {"SPLIT_K": 3})
+    assert BC.default_cublas_route("linear", 17, 6144, 256, H100) is None
+    assert BC.default_cublas_route("router", 18, 6144, 256, H100) is None

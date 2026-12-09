@@ -174,7 +174,7 @@ class SnapshotStore:
         slo, shi = _extent(s.view)
         if view.itemsize != s.view.itemsize:   # a spanned dump's bytes read at another element width
             vi, si = view.itemsize, s.view.itemsize
-            return s.spanned and lo * vi >= min(slo, s.lo) * si and (hi + 1) * vi <= (shi + 1) * si
+            return s.spanned and lo * vi >= min(slo, s.lo) * si and hi * vi <= shi * si
         if s.spanned:   # every byte of the span was dumped
             return lo >= min(slo, s.lo) and hi <= shi
         if lo < slo or hi > shi:
