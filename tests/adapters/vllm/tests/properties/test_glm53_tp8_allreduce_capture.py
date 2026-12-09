@@ -957,7 +957,7 @@ def test_each_captured_route_is_the_dispatchs_at_its_setting() -> None:
                               "art:6562ff46905ed10fe4372ee070a97ecc6d36725f313e4834a44e78fb3acb3f7a")
     runs = {"custom-off": T.CAPTURE_RUNS[:2], "defaults": T.CAPTURE_RUNS[2:], "switch": T.CAPTURE_RUNS}
     assert [c.definition for c in T.CAPTURED if c.setting not in T.SETTINGS] == ["AllReduceNcclTree_v1"]
-    for c in (c for c in T.CAPTURED if c.setting in T.SETTINGS):
+    for c in (c for c in T.CAPTURED if c.setting in T.SETTINGS and c.device == T.CAPTURE_DEVICE):
         assert c.N in (X.HIDDEN, X.DSV4_HIDDEN) and (c.world, c.transport) == (X.WORLD, None)
         if c.node is None:
             assert c.runs == runs[c.setting] and c.device == T.CAPTURE_DEVICE
@@ -1019,7 +1019,7 @@ def test_the_capture_map_claims_no_all_reduce_capture_has_not_covered() -> None:
             assert all(conformance_label(DEFS.defs[d].conformance) == "not-yet-established" for d in p["definitions"]), pid
         else:
             assert all(conformance_label(DEFS.defs[d].conformance) == "exact-model-tested" for d in p["definitions"]), pid
-    for c in (c for c in T.CAPTURED if c.setting in T.SETTINGS):
+    for c in (c for c in T.CAPTURED if c.setting in T.SETTINGS and c.device == T.CAPTURE_DEVICE):
         assert c.definition in cmap["programs"]["fused-allreduce-rmsnorm" if c.route == "fused" else "tp-allreduce"]["definitions"]
 
 
@@ -1027,6 +1027,8 @@ def test_the_capture_map_claims_no_all_reduce_capture_has_not_covered() -> None:
 
 H200 = ("9.0", 132)
 NODE_TREE = "(((((((0,2),3),1),5),6),4),7)"
+#: the node records with multicast, newest first: the two H200 nodes
+H200_NODES = [r for r in TN.NODE_RECORDS if r["multimem"] is not None]
 #: the record of the register run that read `GLM53_H200_TREE`'s node past 2048 tokens
 NODE_RUN = "art:2d3224f6655934a9cccbb3db37485a4c618ba7c2cd64d2457d57d9e0ce643521"
 
@@ -1036,12 +1038,12 @@ def _tree_strs(trees) -> set[str]:
 
 
 def test_the_node_records_are_the_two_h200_nodes() -> None:
-    """`NODE_RECORDS` holds two H200 nodes.  The first read `NODE_TREE` on every owner, FTZ off, and NCCL's all-reduces past symmetric
+    """`NODE_RECORDS` holds two H200 nodes, with multicast, beside the B300 one (tests/program/test_tp_allreduce_b300.py).  The first read `NODE_TREE` on every owner, FTZ off, and NCCL's all-reduces past symmetric
     memory as NVLS in one f32 sum on that tree, so it covers symmetric memory to 5461 tokens and NCCL from 5462 to 8192 at vLLM's
     defaults, both at that tree (offset-free).  The second is `CAPTURE_RUNS`' node, `GLM53_H200_TREE` on every owner, and
     `UNSTATED_NODE`: its routes to 2048 tokens rest on the runs `CAPTURE_RUNS` names, and `NODE_RUN`'s register run on a node of
     that tree carries its symmetric memory at vLLM's defaults to 5461 and NCCL's NVLS f32 sum on that tree from 5462 to 8192."""
-    new, old = TN.NODE_RECORDS
+    new, old = H200_NODES
     assert _tree_strs(new["multimem"]["trees"]) == {NODE_TREE} and _tree_strs(old["multimem"]["trees"]) == {X.tree_str(T.GLM53_H200_TREE)}
     assert TN.node_key(new)[0] == TN.node_key(old)[0] == H200 and new["multimem"]["ftz"] is old["multimem"]["ftz"] is False
     assert [(r["setting"], r["N"], r["route"], r["lo"], r["hi"]) for r in new["routes"]] == [
@@ -1067,13 +1069,13 @@ def test_covered_takes_the_stated_node_tree() -> None:
     tree.  At `CAPTURE_RUNS`' tree, or with none stated (`UNSTATED_NODE`), symmetric memory covers 43..5461 and NCCL 5462..8192,
     each at its own tree.  Half a statement (TREES or FTZ alone), another tree, FTZ on, a tree not one per owner, or another device
     covers neither."""
-    new_t, old_t = TN.NODE_RECORDS[0]["multimem"]["trees"], [T.GLM53_H200_TREE] * X.WORLD
+    new_t, old_t = H200_NODES[0]["multimem"]["trees"], [T.GLM53_H200_TREE] * X.WORLD
 
     def at(route: str, M: int, device=H200, **stated):
         return T.covered("defaults", 6144, route, M, device=device, **stated)
 
     for M in (43, 2048, 5461):
-        assert at("symm_mem_comm", M, trees=new_t, ftz=False).statics["TREES"] == TN.node_key(TN.NODE_RECORDS[0])[2]
+        assert at("symm_mem_comm", M, trees=new_t, ftz=False).statics["TREES"] == TN.node_key(H200_NODES[0])[2]
     for M in (5462, 8192):
         assert at("pynccl_comm", M, trees=new_t, ftz=False).definition == "AllReduceMultimem_v1"
     assert at("pynccl_comm", 8193, trees=new_t, ftz=False) is None
@@ -1092,7 +1094,7 @@ def test_a_registration_is_refused_by_name(monkeypatch) -> None:
     """`node_refusal` names why a registration's stated node tree is refused: `multimem_tree_unrecorded` for a tree, FTZ, device or
     world no record holds, or a tree that is not one per owner; `multimem_tree_unstated` for half a statement, and for none once
     `UNSTATED_NODE` is None, under which `covered` covers no symmetric-memory call stated none (and still FlashInfer's)."""
-    new_t = TN.NODE_RECORDS[0]["multimem"]["trees"]
+    new_t = H200_NODES[0]["multimem"]["trees"]
     for trees, ftz in ((new_t, False), ([T.GLM53_H200_TREE] * X.WORLD, False), (None, None)):
         assert T.node_refusal(trees, ftz, device=H200) is None
     for trees, ftz, device, world in ((new_t, True, H200, 8), ([BALANCED] * X.WORLD, False, H200, 8), (new_t, False, T.RTX_PRO_6000, 8),
@@ -1137,7 +1139,7 @@ def _set(path: tuple, value):
 def test_a_node_record_is_refused_by_its_field(mutate, match: str) -> None:
     """A record `tp_allreduce` reads (`check_node_record`'s format, then `SETTINGS` where it keys the routes) is refused by its
     field."""
-    rec = copy.deepcopy(TN.NODE_RECORDS[0])
+    rec = copy.deepcopy(H200_NODES[0])
     T._node_entries(TN.check_node_record(rec))
     mutate(rec)
     with pytest.raises(ValueError, match=match):
@@ -1517,7 +1519,7 @@ def test_a_node_record_without_multicast_states_its_dispatch_and_definitions() -
         change(bad)
         with pytest.raises(ValueError, match=match):
             TN.check_node_record(bad, cited=False)
-    with_mm = copy.deepcopy(TN.NODE_RECORDS[0])
+    with_mm = copy.deepcopy(H200_NODES[0])
     with_mm["dispatch"] = rec["dispatch"]
     with pytest.raises(ValueError, match="dispatch"):
         TN.check_node_record(with_mm)

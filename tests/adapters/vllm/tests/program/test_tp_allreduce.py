@@ -198,7 +198,7 @@ def test_an_h200_route_is_keyed_on_the_capture_nodes_device() -> None:
     """Every H200 entry covers its calls whatever the caller's transport, and only at world 8; one no node record keys, at
     `CAPTURE_DEVICE` or a device the caller does not name, and not on another GPU; a node record's, only at its device and its
     stated tree, and stated none only `UNSTATED_NODE`'s, at its device or one the caller does not name."""
-    for c in (c for c in TA.CAPTURED if c.setting in TA.SETTINGS):
+    for c in (c for c in TA.CAPTURED if c.setting in TA.SETTINGS and c.device == TA.CAPTURE_DEVICE):
         assert (c.world, c.transport) == (8, None)
         if c.node is None:
             assert c.device == TA.CAPTURE_DEVICE == TA.UNSTATED_NODE[0]
