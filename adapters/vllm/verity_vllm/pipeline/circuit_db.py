@@ -278,7 +278,9 @@ def _pin(construction: dict[str, Any]) -> tuple[str | None, int, str | None]:
     from verity_vllm.program.frontend.target_profile import card_facts
     model, tp = construction.get("model"), construction.get("tp")
     pin = model.get("pin") if model else None
-    card = ((construction.get("target") or {}).get("declared") or {}).get("card")
+    target = construction.get("target")
+    declared = target.get("declared") if target else None
+    card = declared.get("card") if declared else None
     return pin.get("model") if pin else None, int((tp.get("world") if tp else None) or 1), card_facts(card)[2] if card else None
 
 

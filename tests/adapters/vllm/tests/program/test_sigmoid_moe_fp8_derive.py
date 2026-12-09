@@ -363,7 +363,7 @@ def test_a_tuned_launch_off_hopper_refuses_by_name(on_target):
     on_target(TargetProfile(compute_capability=(12, 0), num_sms=188, batch_invariant=False, moe_backend="triton"))
     xq, sx = _activations()
     hint = _hint(_derive(_Up(), (xq, sx, torch.zeros(M, TOPK, dtype=torch.int32))))
-    assert "modelled on cc 9.0 only, not on cc 12.0" in hint, hint
+    assert "no registered fp8_moe_tuned_tile kernel on blackwell_consumer (cc 12.0" in hint, hint
 
 
 def test_the_wgmma_tile_rule_matches_the_tuned_h200_entries():

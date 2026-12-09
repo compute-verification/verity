@@ -48,7 +48,7 @@ from verity_vllm.definitions.registry import (
     fp8_vocab,
     nvfp4,
 )
-from verity_vllm.definitions.registry import bf16_gemm_check as BC
+from verity_vllm.definitions.registry.bf16_gemm_check import dispatch_sm90
 from verity_vllm.definitions.registry import cuda_rmsnorm as CR
 from verity_vllm.definitions.registry import dense as DN
 from verity_vllm.definitions.registry import fa2_check_inf as F2
@@ -170,7 +170,7 @@ def kernel_refusal(profile: TargetProfile, launch: str, kernel: str | None = Non
 
 
 #: `GateLinear`'s tier dispatch by the name a `GemmTarget.kernels["router_gemm"]` carries: (M, K, N) -> (kernel, statics)
-ROUTER_TIERS: dict[str, Any] = {"cutedsl_ll_bf16": BC.dispatch_sm90}
+ROUTER_TIERS: dict[str, Any] = {"cutedsl_ll_bf16": dispatch_sm90}
 
 
 def router_gemm_tier(profile: TargetProfile, M: int, K: int, N: int) -> tuple[str, dict]:
