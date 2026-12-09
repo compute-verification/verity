@@ -123,6 +123,44 @@ def scaled_mm_fp8_block_grouped_row(xq: np.ndarray, sx: np.ndarray, w: np.ndarra
     return np.stack([r[0] for r in rows]), np.stack([r[1] for r in rows])
 
 
+def ue8m0_bytes(s: np.ndarray) -> np.ndarray:
+    """`Ue8m0CeilByte_v1` on f32 words: `((bits(s) + 0x7FFFFF) >> 23) & 0xFF`, a power of two's exponent field."""
+    return (((np.asarray(s, dtype=np.uint32).astype(np.uint64) + UE8M0_ROUND) >> 23) & 0xFF).astype(np.uint8)
+
+
+def ue8m0_byte_quant_row(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """`Fp8GroupQuantUe8m0Byte_v1{K}` on one bf16 row: (q (K,) e4m3 bytes, s (K/128,) UE8M0 bytes)."""
+    q, s = ue8m0_group_quant_row(x)
+    return q, ue8m0_bytes(s)
+
+
+def scaled_mm_mxf8_block_rows(xq: np.ndarray, sx: np.ndarray, w: np.ndarray, ws: np.ndarray) -> np.ndarray:
+    """`ScaledMmMxf8Block_v1{K,N}` on M rows: xq (M, K) e4m3, sx (M, K/128) UE8M0 bytes, w (N, K) e4m3, ws (cdiv(N, 128), K/128) UE8M0
+    bytes -> (M, N) bf16 words; each coordinate K/32 `BlackwellE4m3Mxf8Dot32_v1` steps from +0, then `F2fpBf16_v1`."""
+    from verity.circuits.kernels.tc import mxf8_step_total_batch
+    from verity.circuits.silicon.models import BLACKWELL_SM100_E4M3
+
+    xq, w = np.asarray(xq, dtype=np.uint8), np.asarray(w, dtype=np.uint8)
+    sx, ws = np.asarray(sx, dtype=np.uint8), np.asarray(ws, dtype=np.uint8)
+    (M, K), N = xq.shape, w.shape[0]
+    if K % FP8_BLOCK:
+        raise ValueError(f"ScaledMmMxf8Block: K={K} is not a multiple of {FP8_BLOCK}")
+    wsn = ws[np.arange(N) // FP8_BLOCK]
+    acc = np.zeros(M * N, dtype=np.uint32)
+    for st in range(K // 32):
+        g, sl = 32 * st // FP8_BLOCK, slice(32 * st, 32 * st + 32)
+        a = np.repeat(xq[:, sl], N, axis=0)
+        b = np.tile(w[:, sl], (M, 1))
+        acc, _ = mxf8_step_total_batch(BLACKWELL_SM100_E4M3, acc, a, b, np.repeat(sx[:, g], N), np.tile(wsn[:, g], M))
+    return R.f2fp_bf16(acc).reshape(M, N)
+
+
+def deepgemm_mxf8_linear_row(x: np.ndarray, w: np.ndarray, ws: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """`DeepGemmFp8LinearMxf8_v1{K,N}` on one bf16 row: (q, s UE8M0 bytes, y bf16 words)."""
+    q, s = ue8m0_byte_quant_row(x)
+    return q, s, scaled_mm_mxf8_block_rows(q[None], s[None], w, ws)[0]
+
+
 def upcast_e8m0(b: np.ndarray) -> np.ndarray:
     """`_upcast_e8m0_to_fp32` (fp8_utils.py:1071-1080): the f32 word `byte << 23` (byte 0 is +0, 0xFF is +inf)."""
     return np.asarray(b, dtype=np.uint8).astype(np.uint32) << 23

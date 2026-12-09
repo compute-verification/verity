@@ -15,6 +15,10 @@
   "Fp8Ue8m0Ceil_v2": {
    "and": 153,
    "type": "156ef2de1095d40f78041a8d882717c01adff79ef3091996a27812d4518f0a8d48567d89e35b2687241f41a48a1a871b2deff1dd09779f3467aa32b0deebf186"
+  },
+  "ScaledMmMxf8BlockCoordinate_v2{K=128}": {
+   "and": 40923,
+   "type": "9142e21e93e3c1cc8951f436994b092296c65b9a99cc4ba26912c887bd19fafce2d8bbf6408c0cef986f5c038da400d7d2c90afbbc27fdfed3f39bee217b86ff"
   }
  }
 }
