@@ -1,0 +1,215 @@
+"""GLM-5.3's stand-in on one card through the Match capture, folded, each bound Call evaluated on its captured operands.
+
+    python standin_match.py capture --out CAP [--tokenizer-from CKPT]     # the node's vLLM environment, one GPU
+    python standin_match.py check --capture CAP --out OUT                 # the workspace's, CPU
+
+The stand-in keeps a TP8 rank's shapes at TP1: 8 heads, the dense and expert intermediates divided by 8, all 256 experts, four
+layers (three dense, one MoE with its own indexer), random weights. It is served at class G's limits, experts and top-k
+(`engine_classes`), eager, one request of ``--prompt`` tokens and ``--decode`` more. ``check`` folds the log with the stand-in's
+derived profile at TP1 (`generic.build_profile`), evaluates each bound Call (`evaluate_batch`) on its operands as `a11.operands`
+reads them and holds its returns to the capture (`a11.call_twin`); ``OUT/table.json`` has, per step, layer and launch, the Calls
+bound and exact, bound and mismatched (words), bound and not evaluated, and the launches no pattern binds with the reason.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+import traceback
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+REPO, REVISION, ROLE = "zai-org/GLM-5.3", "aca966e4e02791568aa6a4ced368624b3d897f42", "GLM53STANDIN"
+LAYER = re.compile(r"layers\.(\d+)[./]")
+
+
+def config() -> dict:
+    from verity_vllm.engine.profiles.stand_in import GLM53, cut
+    cfg = cut(json.loads(GLM53.read_text()), layers=4, experts=256, heads=8)
+    cfg["intermediate_size"] //= 8
+    cfg["moe_intermediate_size"] //= 8
+    return cfg
+
+
+def capture(a) -> int:
+    from verity_vllm.engine.profiles.stand_in import COPIED
+    from verity_vllm.engine.profiles.engine_classes import CLASS_G_SERVED, DSA_TOPK_ENV
+    out = Path(a.out)
+    ck = out / "checkpoint"
+    ck.mkdir(parents=True, exist_ok=True)
+    (ck / "config.json").write_text(json.dumps(config(), indent=1) + "\n")
+    src = Path(a.tokenizer_from) if a.tokenizer_from else None
+    for name in COPIED:
+        if src is not None and (src / name).is_file():
+            (ck / name).write_bytes((src / name).read_bytes())
+        else:
+            from huggingface_hub import hf_hub_download
+            try:
+                (ck / name).write_bytes(Path(hf_hub_download(REPO, name, revision=REVISION)).read_bytes())
+            except Exception as e:  # noqa: BLE001
+                print(f"[standin] {name}: {type(e).__name__}: {e}", flush=True)
+    if not (ck / "tokenizer.json").is_file():
+        raise SystemExit("no tokenizer.json")
+    manifest = {"schema": "verity-vllm/checkpoints/v1", "hf_home": os.environ.get("HF_HOME", ""),
+                "checkpoints": [{"repo": REPO, "role": ROLE, "revision": REVISION, "downloaded": True, "local_path": str(ck)}]}
+    (out / "checkpoints.json").write_text(json.dumps(manifest, indent=1) + "\n")
+    prompt = [(7919 * i + 1009) % 150000 + 100 for i in range(a.prompt)]
+    wl = {"requests": [{"request_id": "r0", "prompt_token_ids": prompt, "max_tokens": a.decode + 1}],
+          "sampling": {"variant": "greedy", "ignore_eos": True}, "case": ROLE, "execution": "eager",
+          "engine": {"revision": REVISION}}
+    (out / "workload.json").write_text(json.dumps(wl, indent=1) + "\n")
+    env = {**os.environ, **DSA_TOPK_ENV, "VLLM_USE_V2_MODEL_RUNNER": "0"}
+    args = [sys.executable, "-m", "verity_vllm.pipeline.cli", "m1-capture", "--workload", str(out / "workload.json"),
+            "--out", str(out / "cap"), "--checkpoints", str(out / "checkpoints.json"), "--case", ROLE,
+            "--snapshot-steps", ",".join(str(s) for s in range(a.decode + 1)),
+            "--snapshot-max-bytes", str(8 << 30), "--snapshot-max-bytes-op", str(8 << 30),
+            "--target", json.dumps({"moe_backend": "triton"}),
+            "--engine-arg", 'load_format="dummy"', "--engine-arg", "max_model_len=4096",
+            *(x for k, v in CLASS_G_SERVED.items() for x in ("--engine-arg", f"{k}={v}"))]
+    print("[standin]", " ".join(args), flush=True)
+    return subprocess.call(args, env=env)
+
+
+class Budget(Exception):
+    pass
+
+
+def _alarm(*_):
+    raise Budget()
+
+
+def check(a) -> int:
+    sys.path.insert(0, str(HERE))
+    import a11
+    from verity.circuits.evaluation import evaluate_batch
+    from verity_vllm.check.fold_compare import SnapshotStore, Values, _attach_specs
+    from verity_vllm.check import fold_compare
+    from verity_vllm.observe.events import DispatchEnter, TritonLaunch
+    from verity_vllm.observe.fold import resolver
+    from verity_vllm.observe.fold.fold import fold
+    from verity_vllm.observe.fold.profiles.generic import build_profile
+    from verity_vllm.observe.log import read_log
+
+    for dt in ("float8_e4m3fn", "float8_e5m2", "float8_e8m0fnu"):
+        fold_compare._NP.setdefault(dt, np.uint8)
+    cap, out = Path(a.capture) / "cap", Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    unbound: list = []
+    add = resolver.ResolutionReport.add
+
+    def keep(self, r):
+        if isinstance(r, resolver.Unsupported):
+            unbound.append({"event": r.event_id, "op": r.op, "reason": r.reason, "detail": str(r.detail)[:300]})
+        return add(self, r)
+    resolver.ResolutionReport.add = keep
+
+    events = list(read_log(cap / "log.jsonl.gz"))
+    where = {e.id: (e.step, getattr(e, "module", None), getattr(e, "op", None) or getattr(e, "name", None) or getattr(e, "kernel", None))
+             for e in events if isinstance(e, (DispatchEnter, TritonLaunch))}
+    profile = build_profile(ROLE, 1, hf_config=config(), repo=REPO, revision=REVISION)
+    t0 = time.time()
+    res = fold(events, profile, strict=False, with_program=False)
+    _attach_specs(res)
+    print(f"[check] fold {time.time() - t0:.0f}s: {len(res.instances)} Calls, {res.report.unsupported} unbound launches, "
+          f"{len(res.errors)} errors", flush=True)
+    store = SnapshotStore(cap)
+    vals = Values(res, store, None)
+    writes = a11.write_events(res)
+
+    def layer_of(module):
+        m = LAYER.search(module or "")
+        return int(m[1]) if m else None
+
+    rows: dict = defaultdict(lambda: {"exact": 0, "mismatched": 0, "words": 0, "words_off": 0, "not_evaluated": 0,
+                                      "unbound": 0, "why": [], "specs": set()})
+    seen: set = set()
+    signal.signal(signal.SIGALRM, _alarm)
+    deadline = time.time() + a.budget_s
+    for m in res.instances:
+        step, module, op = where.get(m["event"], (m.get("step"), None, None))
+        spec = m["_spec"]
+        key = (m.get("step", step), layer_of(module or m.get("name")), op or m.get("name"))
+        r = rows[key]
+        r["specs"].add(spec.id)
+        once = (key, spec.id)
+        if once in seen or time.time() > deadline:
+            r["not_evaluated"] += 1
+            continue
+        seen.add(once)
+        signal.alarm(a.call_s)
+        try:
+            params, _ret = spec.signature()
+            args = [w.reshape(1, -1) for w in a11.operands(res, store, vals, m)]
+            got = np.asarray(evaluate_batch(spec, *args)).reshape(-1)
+            tw = a11.call_twin(store, m, [int(x) for x in got], writes)
+        except Budget:
+            r["not_evaluated"] += 1
+            r["why"].append(f"{spec.id}: over {a.call_s} s")
+            continue
+        except Exception as e:  # noqa: BLE001
+            r["not_evaluated"] += 1
+            r["why"].append(f"{spec.id}: {type(e).__name__}: {str(e)[:200]}")
+            continue
+        finally:
+            signal.alarm(0)
+        if tw.get("agree") is True:
+            r["exact"] += 1
+        elif tw.get("agree") is False:
+            r["mismatched"] += 1
+            r["why"].append(f"{spec.id}: {json.dumps({k: v for k, v in tw.items() if k != 'first_diff'})[:300]}")
+        else:
+            r["not_evaluated"] += 1
+            r["why"].append(f"{spec.id}: {tw.get('why')}")
+        r["words"] += int(tw.get("compared") or 0)
+        r["words_off"] += len(tw.get("first_diff") or [])
+    for u in unbound:
+        step, module, op = where.get(u["event"], (None, None, u["op"]))
+        r = rows[(step, layer_of(module), op or u["op"])]
+        r["unbound"] += 1
+        if len(r["why"]) < 3:
+            r["why"].append(f"{u['reason']}: {u['detail']}")
+    table = [{"step": k[0], "layer": k[1], "launch": k[2], **{**v, "specs": sorted(v["specs"])}}
+             for k, v in sorted(rows.items(), key=lambda kv: (kv[0][0] if kv[0][0] is not None else -1,
+                                                              kv[0][1] if kv[0][1] is not None else -1, str(kv[0][2])))]
+    doc = {"fold": {"calls": len(res.instances), "unbound": res.report.unsupported, "unbound_ops": res.report.unsupported_ops,
+                    "by_pattern": res.report.by_pattern, "by_spec": res.report.by_spec,
+                    "errors": [{k: str(v)[:400] for k, v in e.items()} for e in res.errors[:50]]},
+           "tokens": {k: v for k, v in res.sampled.items()}, "table": table}
+    (out / "table.json").write_text(json.dumps(doc, indent=1, default=str) + "\n")
+    for t in table:
+        print(f"step {t['step']} layer {t['layer']} {t['launch']}: exact {t['exact']} mismatched {t['mismatched']} "
+              f"not evaluated {t['not_evaluated']} unbound {t['unbound']} {t['specs'][:3]} {t['why'][:1]}", flush=True)
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("capture")
+    c.add_argument("--out", required=True)
+    c.add_argument("--tokenizer-from", default=None)
+    c.add_argument("--prompt", type=int, default=32)
+    c.add_argument("--decode", type=int, default=3)
+    k = sub.add_parser("check")
+    k.add_argument("--capture", required=True)
+    k.add_argument("--out", required=True)
+    k.add_argument("--call-s", type=int, default=120)
+    k.add_argument("--budget-s", type=int, default=3600)
+    a = ap.parse_args()
+    try:
+        return capture(a) if a.cmd == "capture" else check(a)
+    except Exception:
+        traceback.print_exc()
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
