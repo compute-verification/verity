@@ -2,6 +2,7 @@
 FlashInfer 0.6.18's `trtllm_fp8_block_scale_moe` (DeepSeekFp8, block [128, 128]), its own kernels JIT-built for sm_103a with
 `-use_fast_math` (`gen_trtllm_gen_fused_moe_sm100_module`).  The call is routing -> GEMM1 (trtllm-gen cubin, e4m3 out with f32
 per-128 scales) -> activation -> GEMM2 (cubin, bf16 out) -> finalize; this module holds each kernel as its SASS computes it.
+The input the call takes is vLLM's prepare step's, `deepgemm.Fp8GroupQuantUe8m0_v1{6144,128}` of the bf16 hidden state.
 
 Routing, `routingCustom` with `SigmoidBiasPreprocess` and `ScaledSumNormalizePostprocess` (DeepSeekV3 at one group): every launch
 (`routingIndices{Block,DynBlock,BlockScores,HistogramScores,Cluster}Kernel<float, bf16, 256, 8>`, chosen by the token count) computes
@@ -60,6 +61,7 @@ from verity.circuits.ops.scalar import BitAnd, BitNot, BitOr, F32Fabs, F32Fmaxf
 from verity.circuits.refs import Coll, concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
+from verity_vllm.definitions.evidence import EVIDENCE
 from verity_vllm.definitions.registry import b1
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry.fp8 import E4M3
@@ -82,10 +84,18 @@ C_F32_INF = b1.const(32, 0x7F800000)
 C_BF16_MAX = b1.const(16, 0x7F7F)
 C_BF16_NMAX = b1.const(16, 0xFF7F)
 
-_CONF = ("model-untested: read from the SASS of FlashInfer 0.6.18's fused-MoE module as vLLM d9105ea80 JIT-builds it for sm_103a "
-         "(-use_fast_math) and from trtllm_fused_moe_dev_kernel.cu / RoutingCustomPolicy.cuh")
-_GEMM_CONF = ("model-untested: read from the SASS (cuobjdump 12.9) of the trtllm-gen batched-GEMM cubins FlashInfer 0.6.18 loads for "
-              "DeepSeek-FP8 (batched_gemm-fa419f4-31ee4e5, *_BN_transOut_dsFp8_*_sm100f), every tile; FFMA2 / FMUL2 carry no .FTZ")
+_CAP = EVIDENCE["glm53_trtllm_moe_capture"]
+_B300 = ("B300 (cc 10.3, 148 SMs; vLLM d9105ea80, FlashInfer 0.6.18), property glm53_trtllm_moe_capture ({run_record}, words "
+         "rerun equal in {run_record_rerun}) at 1, 5, 64, 256 and 1024 tokens, each kernel on the words the one before it wrote, "
+         "every valid tactic giving the same words").format(**_CAP)
+_CONF = ("exact-model-tested; " + _B300 + ": the routing's 10,800 expert weights and 10,752 packed top-k pairs, the activation's "
+         "2,764,800 e4m3 words and 21,600 scales and the finalize's 8,294,400 bf16 words all equal, and MUFU ex2 / rcp on every "
+         "32-bit word and tanh's table ({run_record_mufu}); read from the SASS of FlashInfer's fused-MoE module as vLLM JIT-builds it "
+         "for sm_103a (-use_fast_math) and from trtllm_fused_moe_dev_kernel.cu / RoutingCustomPolicy.cuh").format(**_CAP)
+_GEMM_CONF = ("exact-model-tested; " + _B300 + ": GEMM1's 5,529,600 e4m3 words and 43,200 scales and GEMM2's 16,023,552 bf16 words "
+              "(at 1024 tokens its 50,331,648 unfinalized rows) all equal; read from the SASS (cuobjdump 12.9, {run_record_sass}) "
+              "of every trtllm-gen batched-GEMM cubin FlashInfer loads for DeepSeek-FP8 (batched_gemm-fa419f4-31ee4e5, "
+              "*_BN_transOut_dsFp8_*_sm100f); FFMA2 / FMUL2 carry no .FTZ").format(**_CAP)
 
 
 # ------------------------------------------------------------------------------------------------------------------ routing
