@@ -29,7 +29,8 @@ their heads as built, whose maps retire nothing its own change names (`queue.cro
 move may take it (`vqueue.decide`).  The owner of one that doesn't merge is told once a head the files it
 conflicts in, to rebase it onto `main` and mark the new head (`Loop._conflicts`), unless `main` fetched again holds that
 head; its mark stays.  `left` is why each other open PR into `main` isn't ready (`World.ready`: the queue's word on it, a
-withdrawn mark's author, a hold and by whom, no land verdict, the freeze, a move `main` landed that it lacks whose retired
+withdrawn mark's author, a hold and by whom, no land verdict (ci rung once a head when the mark is `VERDICT_WAIT_S` old:
+`Loop._unread`), the freeze, a move `main` landed that it lacks whose retired
 names its own change names, its owner told once a head and move: `queue.lacked_moves`, `Loop._lacking`, or a held PR's
 head it holds, directly or through others, its owner told once a head and held head which and what releases it:
 `queue.held_below`, `Loop._behind_held`), which a candidate's drop for a member no longer
@@ -249,7 +250,7 @@ from .executor import BLOCKED, Executor, QueueTransport, fold_results, task_targ
 from .queue import (LEAN_SOURCES, MOVE_CHECK, MOVE_SCRIPTS, PR, SIGNED_GUARDS, WORKDIR, DriveFlags, Entry, Member, Queue,
                     QueueError, StoreLabels, _git, _out, _who, base_drivers, conflicting_files, flags_at, forces_cold,
                     label_verifier, lands_on_mark, lean_change, listed, lowrisk, merged_tree, move_of, own_files,
-                    priority_list, queue_commit, queue_log, review_owners, rules_at, touched_by, unreviewed)
+                    priority_list, queue_commit, queue_log, review_owners, rules_at, touched_by, unreviewed, waited_min)
 from .queue import Retired, crossed, held_below, held_waits, lacked_moves, lacks_why, merge_main, moves_between
 from .reds import CIRCUIT_KILLED, CIRCUIT_STEP, RATCHET_STEP, red_owners
 from .store import vocab
@@ -379,6 +380,9 @@ AFTER_JOB = ('d=$1 all=$2; shift 2; "$@" > "$d/log" 2>&1; rc=$?; cat "$d/log" >>
 #: how long after its start an after-landing job no exit was written of is taken as lost (a restart of the pod can leave its
 #: pid to another process) and started again
 AFTER_LOST_S = 3600
+#: how long a marked PR the queue leaves out for want of a land verdict waits after its mark before the loop rings ci, once a
+#: head (`Loop._unread`): a ready mark rings no reader itself
+VERDICT_WAIT_S = 15 * 60
 
 
 def stamp(t: float) -> str:
@@ -743,6 +747,14 @@ class Past:
 
         return {k for r in self.of(kind) if r.get("done") or r.get("shadow") for k in heads(r)} | self._posting(kind, heads)
 
+    def unread(self) -> set[str]:
+        """The heads ci was rung for, each marked and waiting for a land verdict (`Loop._unread`)."""
+        def heads(r: dict) -> set[str]:
+            return set(r.get("heads") or ())
+
+        return {h for r in self.of("unread") if r.get("done") or r.get("shadow") for h in heads(r)} | self._posting(
+            "unread", heads)
+
     def conflicted(self) -> set[str]:
         """The heads whose owners were told they don't merge onto `main` (`Loop._conflicts`)."""
         def heads(r: dict) -> set[str]:
@@ -1077,6 +1089,8 @@ class World:
         #: of those, the marked ones holding a held PR's head, directly or through others (`queue.held_below`): {number: (head,
         #: the held head, why)}
         self.behind_held: dict[int, tuple[str, str, str]] = {}
+        #: of those, the marked ones left out for want of a land verdict: {number: (head, when its ready mark was written)}
+        self.unread: dict[int, tuple[str, str | None]] = {}
         #: the move PRs the last `ready` took on their ready marks alone (`_uncertified`), and {number: what the last `build`
         #: regenerated of each move PR: its map, tip, commit and `move_check.py --json` report} (`_move`)
         self.on_mark: set[int] = set()
@@ -1233,6 +1247,8 @@ class World:
                 else:
                     left[n] = (p.head, f"{why[n]}, and " + (off_mark[n] if p.move else "it isn't low-risk"))
                     cause[n] = "no land verdict"
+            self.unread = {n: (entries[n].pr.head, labels.marked_at(n, entries[n].pr.head))
+                           for n, c in cause.items() if c == "no land verdict"}
             specs, clears = self._frozen()
             if specs:
                 below = self._frozen_base(main)
@@ -3309,7 +3325,7 @@ class Loop:
         """The tick's notices that read nothing its actions change and decide nothing they read, told, rung and logged
         beside them (`_tick`): those that read graph2's reading, which a drop reads again (`_reread`), go before."""
         return (self._off_gate(t) if self.gate != GRAPH2_GATE else []) + self._conflicts(t) + self._lacking(t) \
-            + self._behind_held(t) + self._riding(t) + self._launched(t)
+            + self._behind_held(t) + self._unread(t) + self._riding(t) + self._launched(t)
 
     def _act(self, actions: list[Action], t: Tick, logged: list[dict]) -> bool:
         """Apply ``actions`` in order, each one's records logged (to ``logged`` too) before the next one's: whether one failed,
@@ -4550,6 +4566,27 @@ class Loop:
         return self._tell_once(t, "behind_held", "that it waits on a held head", {
             n: (head, held, why, f"#{n} at {head[:12]} goes into no candidate on `main` {t.main[:12]}: {why}")
             for n, (head, held, why) in self.world.behind_held.items()})
+
+    def _unread(self, t: Tick) -> list[dict]:
+        """Ring ci once a head for each marked PR `ready` leaves out for want of a land verdict (`World.unread`) whose mark is
+        `VERDICT_WAIT_S` old: a ready mark rings no reader itself.  A post that fails is rung again by the next tick; with
+        --shadow it is only logged."""
+        recs, rung, now = [], t.past.unread(), self.now()
+        for n, (head, marked) in sorted(self.world.unread.items()):
+            waited = waited_min(marked, now)
+            if head in rung or waited is None or waited * 60 < VERDICT_WAIT_S:
+                continue
+            text = (f"#{n} at {head[:12]} has waited {waited} min since its ready mark for a land verdict: a reader who isn't "
+                    f"its owner reads it and records one (`research queue review {n} --land`, or `--hold REASON`)")
+            line = dict(members=[n], heads=[head], number=n, marked=marked, text=text, to=[CI])
+            if self.shadow:
+                recs.append(self.record(t, "unread", **line, done=False))
+            elif not self._say(t, "unread", text, (CI,), heads=[head], number=n):
+                recs.append(self.record(t, "unread", **line, done=False, posted=False,
+                                        error="ringing ci failed: the next tick rings again"))
+            else:
+                recs.append(self.record(t, "unread", **line, done=True, posted=True))
+        return recs
 
     def _tell_once(self, t: Tick, kind: str, what: str, notes: dict[int, tuple[str, str, str, str]]) -> list[dict]:
         """Tell each PR's owner its note of ``notes`` ({number: (head, base, why, text)}) once a head and base (`Past.told`, as
