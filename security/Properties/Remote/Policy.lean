@@ -47,6 +47,9 @@ abbrev remote : Spec := Remote.V1.list.spec
 /-- The policy's entry in remote's list, its parameters taking what serving made from the list's statement. -/
 abbrev policy : Composition.Entry := Remote.V1.policyOf Remote.V1.tied Remote.V1.ties
 
+/-- Remote's three entries' specs, as its list holds them: the policy's, Pearl+'s and SPOT's. -/
+abbrev specs : List Spec := Hosteds.specs (Remote.V1.entries.map Composition.Entry.listed)
+
 /-- **What remote's run establishes of the policy's**: the verifier holds the list's statement `x` the prover said at
 place 0, the policy's parameters are `pp` with what they take from `x` (`Core.Composition.Entry.paramsIn`), and
 `RunHeld` at them holds of what the run holds inside the list's run, at place 1, inside the policy's, at place 0. -/

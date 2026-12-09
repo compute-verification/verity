@@ -1,7 +1,7 @@
 module
 
 public import Properties.Remote.Policy
-public import Proofs.Properties.Spec.Accepted
+public import Proofs.Properties.Spec.Held
 public import Proofs.Properties.Spec.Entry
 public import Proofs.Properties.Composition
 public import Proofs.Properties.Remote
@@ -78,57 +78,6 @@ theorem walk_accept {pp : ByteArray} {x : Json} {held : Log} {d : Device} {place
     rw [hu] at h
     refine ⟨bs, ?_⟩
     exact accepted_ok h
-
-theorem find?_dropLast {α : Type} (f : α → Bool) {c : α} :
-    ∀ l : List α, l.dropLast.find? f = some c → l.find? f = some c
-  | [], h => by simp at h
-  | [_], h => by simp at h
-  | a :: b :: t, h => by
-    rw [List.dropLast_cons_cons, List.find?_cons] at h
-    rw [List.find?_cons]
-    cases hf : f a
-    · rw [hf] at h; exact find?_dropLast f (b :: t) h
-    · rw [hf] at h; exact h
-
-theorem find?_eraseIdx {α : Type} (f : α → Bool) :
-    ∀ (l : List α) (i : Nat) (hi : i < l.length), f l[i] = false → (l.eraseIdx i).find? f = l.find? f
-  | [], _, hi, _ => by simp at hi
-  | a :: l, 0, _, h => by simp at h; simp [h]
-  | a :: l, i + 1, hi, h => by
-    simp only [List.eraseIdx_cons_succ, List.find?_cons]
-    rw [find?_eraseIdx f l i (by simpa using hi) (by simpa using h)]
-
-theorem message_pop {L : Log} {p : Nat} {c : Entry} (h : Log.message L.pop p = some c) : L.message p = some c := by
-  rw [Log.message_eq, ← Array.find?_toList] at h ⊢
-  rw [Array.toList_pop] at h
-  exact find?_dropLast _ _ h
-
-theorem message_map {L : Log} {p : Nat} (τ : Entry → Nat) :
-    Log.message (L.map fun e => { e with time := τ e }) p = (L.message p).map fun e => { e with time := τ e } := by
-  rw [Log.message_eq, Log.message_eq, Array.find?_map]
-  rfl
-
-theorem message_without_ne {L : Log} {p q : Nat} (hpq : p ≠ q) : (L.without q).message p = L.message p := by
-  rw [Log.without_eq]
-  split
-  · rename_i i hi
-    have hq := Array.findFinIdx?_eq_some_iff.mp hi
-    rw [Log.message_eq, Log.message_eq, ← Array.find?_toList, ← Array.find?_toList, Array.toList_eraseIdx]
-    refine find?_eraseIdx _ _ _ (by simp) ?_
-    have h1 := hq.1
-    simp only [Log.At, Bool.and_eq_true, beq_iff_eq] at h1
-    have h2 : L[i.val].place = q := h1.2
-    simp [Log.At, h2, Ne.symm hpq]
-  · rfl
-
-/-- What the verifier held at its accepting last move holds the messages of the log at places 0 and 1. -/
-theorem message_held {log : Log} {τ : Entry → Nat} {p : Nat} {c : Entry}
-    (h : Log.message (((log.of .verifier).pop).map fun e => { e with time := τ e }) p = some c) :
-    ∃ c', (log.of .verifier).message p = some c' ∧ c'.bytes = c.bytes := by
-  rw [message_map] at h
-  cases hm : Log.message (log.of .verifier).pop p with
-  | none => rw [hm] at h; cases h
-  | some c' => rw [hm] at h; cases h; exact ⟨c', message_pop hm, rfl⟩
 
 /-- An accepting last move of the policy's spec, on a run's log up to its bit, gives `RunHeld` of the run. -/
 theorem runHeld_of_accepted {pp : ByteArray} {x : Json} {log : Log} (hA : Accepted spec pp x (resultOf log).log) :
