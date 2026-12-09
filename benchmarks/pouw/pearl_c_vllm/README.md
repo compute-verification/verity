@@ -42,6 +42,14 @@ before.
 | `retain_profile` | the node's CPUs for the kernel's build, then one leased GPU (an H100 or H200) for the probe and for each serve | what retaining every pass costs a served run and where its time goes: the node's copy and write rates, then each load served with no pass retained and with every pass retained under timers (`retain_profile.py`) | each load's served JSON, its profile and the logs |
 | `noise_sweep` | leased GPUs, a point a lease | the served decode overhead over stock FP8 across a list of points, untimed screens (`noise_sweep.py` summarizes) | `points/<point>/`, `progress.jsonl`, `sweep.json` and `sweep.md` |
 | `forming_domain` | CPUs, after a pass | whether a retained pass's credited rows meet the forming lemma's domain conditions (`forming_domain.py`) | one JSON file |
+| `served_spec` | an H200's CPUs, one leased GPU for the serve | one honest run of Pearl+'s spec around one served epoch: the run before serving on the engine's salt pipes, the epoch served under its coin, the run after serving on the retained epoch (`served_spec.py`) | `before.json`, `after.json`, `report.json` |
+
+## The run after serving, `served_spec`
+
+The measure is the seconds of the run after serving (`after.json`'s `after_s`), over the tiles its sample opens too, split
+by where they go (its `seconds`); `report.json` names the tiles opened and the matrix multiplications credited. The guard:
+the run is accepted with every run inside it, and `Device.statement` gives the same bytes on the CPU test's epoch as the
+device it replaces. The target: the run after serving takes no longer than the serve (`report.json`'s `served`).
 
 `flashinfer_env.sh` is sourced by `setup`, `window` and `served_profile`, and by `benchmarks/vllm_encoded/stack.sh`;
 it is not a job.
