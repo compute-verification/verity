@@ -94,6 +94,33 @@ def capture(a) -> int:
     return subprocess.call(args, env=env)
 
 
+class _CosSin:
+    """The weights parameter's ``cos_sin`` field from the capture's ``cos_sin_cache.npy``, which no snapshot holds; every other
+    weight is read from its snapshot."""
+
+    def __init__(self, wtype, path: Path) -> None:
+        from verity_vllm.program.frontend.rules.family import _field_intervals
+        self.path, self.intervals, self.w = path, _field_intervals(wtype, ""), None
+
+    def available(self) -> bool:
+        return self.path.exists()
+
+    def words(self, lo: int, hi: int) -> np.ndarray:
+        out = []
+        for flo, fhi, name in self.intervals:
+            if fhi <= lo or flo >= hi:
+                continue
+            if name != "cos_sin":
+                raise LookupError(f"weights field {name}: read from its snapshot only")
+            if self.w is None:
+                self.w = np.ascontiguousarray(np.load(self.path)).reshape(-1)
+            out.append(self.w[max(lo, flo) - flo:min(hi, fhi) - flo].astype(np.uint64))
+        w = np.concatenate(out) if out else np.zeros(0, np.uint64)
+        if w.size != hi - lo:
+            raise LookupError(f"weights leaves [{lo}, {hi}) not covered")
+        return w
+
+
 def _vm_bytes() -> int:
     for line in Path("/proc/self/status").read_text().splitlines():
         if line.startswith("VmSize:"):
@@ -192,7 +219,7 @@ def check(a) -> int:
                 "errors": [{k: str(v)[:400] for k, v in e.items()} for e in res.errors[:50]]}
     (out / "table.json").write_text(json.dumps({"fold": fold_doc, "table": None}, indent=1, default=str) + "\n")
     store = SnapshotStore(cap)
-    vals = Values(res, store, None)
+    vals = Values(res, store, _CosSin(res.params[-1][1], cap / "cos_sin_cache.npy"))
     writes = a11.write_events(res)
 
     rows: dict = defaultdict(lambda: {"exact": 0, "mismatched": 0, "words": 0, "words_off": 0, "not_evaluated": 0,
