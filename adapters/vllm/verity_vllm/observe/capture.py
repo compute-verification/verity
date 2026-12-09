@@ -71,10 +71,12 @@ from verity_vllm.observe.events import (
 )
 from verity_vllm.observe.log import LogWriter
 from verity_vllm.observe.observer import (
+    PY_ENTRY_PATHS,
     EmptyMode,
     ModuleNamer,
     Observer,
     Recorder,
+    py_entry,
 )
 from verity_vllm.observe.pinned import (
     DEVICE_BACKED,
@@ -270,11 +272,17 @@ class Capture:
                 self._install_root_phase_hooks()
             if cfg.triton:
                 triton_adapter.install(self.rec)
+            self._install_py_entries()
             if cfg.snapshot_steps:
                 self.rec.after_call = self._after_call
                 self.rec.after_launch = self._after_launch
         self._wrap_runner()
         self.installed = True
+
+    def _install_py_entries(self) -> None:
+        for name, (site, attr) in PY_ENTRY_PATHS.items():
+            self._hooks.at_import(site, lambda m, name=name, attr=attr: hasattr(m, attr) and self._hooks.wrap(
+                m, attr, lambda fn, name=name: py_entry(self.rec, name, fn)))
 
     def uninstall(self) -> None:
         if not self.installed:

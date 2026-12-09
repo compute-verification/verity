@@ -7,7 +7,8 @@ handler runs, so the op's Python body would otherwise be invisible; instead the 
 registered with `direct_register_custom_op`) is executed under a **fresh nested mode instance** sharing the same
 recorder, so the body's dispatcher calls (`_C.reshape_and_cache_flash`, the FA2 op, ...) appear as children of the
 outer call.  Calling the `OpOverload` again under the nested mode would re-enter this handler forever, hence the
-direct call of the registered implementation.
+direct call of the registered implementation.  A Python entry point in `PY_ENTRY_PATHS`, whose kernel launch no dispatcher
+call carries, is recorded the same way by `py_entry`, which the capture patches over it.
 
 Non-interference: the observer never mutates tensors, never synchronises, keeps no tensor references beyond the
 call (only `ViewDesc`s, which are plain ints/strings), and records a `Note` before re-raising an exception.
@@ -21,7 +22,9 @@ they have no value; Triton's `constexpr` -> its value, encoded, and Triton's `dt
 
 from __future__ import annotations
 
+import functools
 import importlib
+import inspect
 import re
 import time
 from collections.abc import Callable
@@ -57,6 +60,12 @@ REENTER_IMPL_PATHS: dict[str, list[tuple[str, str]]] = {
         ("vllm.model_executor.layers.fused_moe.runner.moe_runner", "_moe_forward_shared"),
         ("vllm.model_executor.layers.fused_moe.layer", "moe_forward_shared"),
     ],
+}
+#: Python entry points whose kernels no dispatcher call carries (CuTe DSL and TVM-FFI launches on cc 10.x), by the op name each
+#: call is recorded under (`py_entry`); the caller imports each by module attribute at call time, so patching the attribute reaches it
+PY_ENTRY_PATHS: dict[str, tuple[str, str]] = {
+    "py.fused_q_cutedsl.default": ("vllm.models.deepseek_v32.nvidia.ops.fused_q_cutedsl", "fused_q_cutedsl"),
+    "py.trtllm_batch_decode_with_kv_cache_mla.default": ("flashinfer.decode", "trtllm_batch_decode_with_kv_cache_mla"),
 }
 _REENTER_IMPL: dict[str, Any] = {}
 #: why each path of an op whose implementation was not found failed (the re-entry note carries it)
@@ -255,6 +264,50 @@ class Observer(TorchDispatchMode):
         if rec.after_call is not None:
             rec.after_call(eid, name, args, kwargs, out)
         return out
+
+
+def py_entry(rec: Recorder, name: str, fn: Callable) -> Callable:
+    """``fn`` recorded as one call ``name`` while ``rec`` is active: its arguments bound to its parameter names, defaults
+    applied, as kwargs; the dispatcher calls it makes as its children; its return as its outs."""
+    sig = inspect.signature(fn)
+    schema = f"{fn.__module__}.{fn.__qualname__}{sig}"
+
+    @functools.wraps(fn)
+    def entry(*args, **kwargs):
+        if not rec.active:
+            return fn(*args, **kwargs)
+        eid = rec.new_id()
+        try:
+            bound = sig.bind(*args, **kwargs)
+            bound.apply_defaults()
+            named = dict(bound.arguments)
+            enc_kwargs = {k: encode_arg(v, rec.storage) for k, v in named.items()}
+        except Exception as e:  # noqa: BLE001
+            named, enc_kwargs = {}, {}
+            rec.note("encode error (args)", id=eid, op=name, error=repr(e)[:300])
+        rec.counts["dispatch"] += 1
+        rec.emit(DispatchEnter(eid, rec.parent(), rec.step, rec.phase, name, schema, [], enc_kwargs, rec.stream(),
+                               rec.module_hint()))
+        rec.open.append(eid)
+        try:
+            out = fn(*args, **kwargs)
+        except BaseException as e:
+            _pop(rec, eid)
+            rec.note("exception in dispatcher call", id=eid, op=name, error=repr(e)[:300])
+            rec.emit(DispatchExit(eid, None))
+            raise
+        _pop(rec, eid)
+        try:
+            enc_out = encode_arg(out, rec.storage)
+        except Exception as e:  # noqa: BLE001
+            enc_out = None
+            rec.note("encode error (outs)", id=eid, op=name, error=repr(e)[:300])
+        rec.emit(DispatchExit(eid, enc_out))
+        if rec.after_call is not None:
+            rec.after_call(eid, name, (), named, out)
+        return out
+
+    return entry
 
 
 _UNDEFINED_RETURN_NOTED: set[str] = set()
