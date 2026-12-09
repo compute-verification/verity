@@ -39,7 +39,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Compiler**, **registered compiler**: B, the adapter's function from advice to a circuit and its partitions, written in the circuit language with a public length cap and fixed at setup. Code: `Verity.RegisteredCircuit.builder`.
 - **Completeness tests**: the developer's tools that hold a circuit to what an engine computes (circuit-check, hardware captures, the vLLM adapter's `check/match/`), never proved.
 - **Confidence set**: M_δ, the sets B of proof blocks with P_a(B) > δ; except with probability δ + ε_ks + ε_bind the audit rejects or the incorrect set is in M_δ. Code: `influenceSet`.
-- **Configuration**: the `.toml` that `verity run` reads: a value of the public parameters (the subprotocols it enables, its channels, the auditor's pinned device keys) with a placement. Code: `Verity.Parameters`.
+- **Configuration**: the `.toml` that `verity run` reads: a value of the public parameters with a placement. A v0 file states its subprotocols, channels and the auditor's pinned device keys; a v1 file its list. Code: `Verity.Parameters`.
 - **Cut** (training): a set of wires cuts A from B if it meets every path from A to B; κ(A → B) is the smallest such set's size, and κ_θ(B) that with A the inputs outside θ. Code: `Slowdown.Cut.Separates`.
 - **Data sheet**: one SKU's rates, stores, formats and clock ceiling at its firmware maximum (`calibration/hardware/cards/<sku>.toml`). Code: `Verity.Accel.Card`.
 - **Declared circuit**: D = E_1 ‖ … ‖ E_n, what the prover commits to having computed in an epoch: the registered compiler's output on θ and the advice; a Program is its stored form. Code: `Verity.RegisteredCircuit`.
@@ -102,7 +102,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Pairs within reach** (training): π(S) = Σ_m |S ∩ W_m|·|S ∩ X_m|, the weight–activation pairs of one matmul in S, and Π_θ(k) the most of them k wires can cut off from the inputs outside θ. Code: `Slowdown.Cut.Work.pi`.
 - **Parameter**, **public parameter**: a value a protocol's behaviour depends on and does not fix: a sampling rate, a period's length, a size class, the hardware. A protocol holds none: a configuration sets them, `build` reads them, and calibration chooses them.
 - **Partition**: a division of a program's computed gates into proof blocks, given as a named query a verifier evaluates (`Q_call`, `Q_word`). Code: `verity.circuits.partition_object`.
-- **Party**, **subparty**: the prover (the developer's), the verifier and the attesters (the auditor's); a subparty is a part of one, split off above the spec: the party in some of the spec's runs, on a device of its own. Code: `Core.Party`, `Core.Subparties`.
+- **Party**, **subparty**: the prover (the developer's), the verifier and the attesters (the auditor's); a subparty is the party in some of a spec's runs, on a device of its own. Code: `Core.Party`, `Core.Subparties`.
 - **Pass** (landing): a part of `verity check`, reused while its declared inputs are unchanged; a verdict is a review's.
 - **Period**: a span of time; from the longest, a monitoring period, an attestation period, an epoch and a tick.
 - **Phase**: a protocol's three steps: commit; challenge, where the challenger sends live challenges; and response, where the prover sends openings and proofs.
@@ -138,7 +138,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Replay block** (SPOT): a part of a Program the prover re-executes from the last committed state to build a sampled proof block's witness. Code: `ReplayGrain`.
 - **Resource account**: what a schedule charges: compute in AND gates, bandwidth in bits read from device memory, capacity in bit-ticks held. Code: `ResourceAccounting.Resource`.
 - **Round**: one message of a spec's order, a function of what its sender holds, Lean's or its device's. Code: `Core.Message`.
-- **Run**: one execution of a spec, ending in the verifier's bit; a period's is `Spot.Run`. Code: `Core.Run`, `Composite`.
+- **Run**: one execution of a spec, ending in the verifier's bit; a period's is `Spot.Run`. Code: `Core.Run`.
 - **Run input**: a program input bound per request: its data and parameters, such as temperature, top-p and the Philox positions. Code: `Input<w>_v1`.
 - **Runtime**: what runs a spec's parties: it carries messages, reads clocks, flips coins and stores what devices keep. Code: `verity.runtime`.
 - **Sampling design**: how the challenges select the proof blocks to prove (`subset:K`, `stratified:K`, `work:K`), stated in a Spec as a rate (`rate:NUM/DEN`).
@@ -153,9 +153,9 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Slot** (vLLM adapter): one sequence of a served batch, one row of a step's activations.
 - **Slowdown** (training): ρ := nc/|C| for a training circuit that is also a (c,k,n)-inference circuit; the training slowdown theorem gives ρ ≥ cν/μ. Code: `Slowdown.Cut.Guarantees.Bound`, `Slowdown.Cut.Guarantees.HE`, `Slowdown.Cut.Guarantees.HEShared`.
 - **Slowdown lower bound**: the bound on unverified training beside verified compute, in counted operations, the one place 𝓜's resources appear.
-- **Spec**: one run of a protocol, as written: its parties and its rounds in order, the last the verifier's; it may import specs. A Lean package's spec: the declarations a reader must trust. Code: `Core.Spec`.
+- **Spec**: one run of a protocol, as written: its parties and its rounds in order, the last the verifier's; it may import specs, as a list does its entries' (`Core.Composition.listOf`). A Lean package's spec: the declarations a reader must trust. Code: `Core.Spec`.
 - **SPOT**: the Sample-and-PrOve Transform: from a proof system Π knowledge sound for one proof block, SPOT[Π] commits every proof block and proves the sampled ones; SPOT[Flock] is deployed. Code: `Claims.SamplingGeneric`, `Claims.Sampling`.
-- **Statement**: what a run's bit is about. It is a message: the run's first, which the prover says, or one of the spec that holds the run. A protocol's or policy's is what it needs shown about the trace, as a circuit with the commitment scheme binding its inputs and outputs; it is proved on a sample of its proof blocks. Code: `Core.Spec.stated`.
+- **Statement**: what a run's bit is about: a message, the run's first, which the prover says, or one of the spec that holds the run. A protocol's or policy's is what it needs shown about the trace, as a circuit whose inputs and outputs the commitment scheme binds, proved on a sample of its proof blocks. Code: `Core.Spec.stated`.
 - **Subtree** (Site): a registered location with every location under it, whose egress limit is its registered links' capacity out. Code: `Site.under`, `ResourceAccounting.Guarantees.EgressRegistered`.
 - **Suspect** (landing): a PR of a failed candidate whose change touches what a failure its base doesn't share names; a lone suspect is ejected, and several are bisected.
 - **Tolerance**: how much declared use could be wrong without the sample showing it, except with small probability.

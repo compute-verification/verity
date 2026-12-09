@@ -1,9 +1,9 @@
 """A party in a process of its own: spawned on this machine by a run over TCP to it, or started alone.
 
 `spawn(spec)` starts `python -m verity.runtime.process` and writes `spec` to its stdin as JSON; `python -m
-verity.runtime.process SPEC.json` reads it from that file. Either way the process calls `runtime.run` for its parties
-and prints the run's summary (`RunResult.summary`) as its last line of stdout. Core imports no protocol, so the spec
-names the code the process loads, each as `module:attr`:
+verity.runtime.process SPEC.json` reads it from that file. Either way the process calls `runner.run` for its parties
+and prints the run's summary (`RunResult.summary`) as its last line of stdout. The runtime imports no protocol, so the
+spec names the code the process loads, each as `module:attr`:
 
 - `protocol`: a callable that gives the configuration's `ProtocolDef` (`protocol(config)`), or `protocols`:
   `{id: "module:attr"}`, each a `ProtocolDef`;
@@ -20,7 +20,7 @@ listens whatever the configuration says; a spawned process's are the parties of 
 party listens on: so the address may be port 0, its configuration stating the bound one). A party
 started alone from the configuration, its name, its key and its device meets its peers at the configuration's
 addresses (`runner.dials`). The process exits 0 when its run concluded, refused or not, and nonzero when it couldn't
-run; the spawning run counts either way (`runtime.run`).
+run; the spawning run counts either way (`runner.run`).
 """
 
 from __future__ import annotations

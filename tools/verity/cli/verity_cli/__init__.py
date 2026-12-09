@@ -8,9 +8,12 @@
     verity ci inspect RUN           a check's steps: state, elapsed, an ETA from each step's recorded median, and its reds so far
     verity bench NAME [ARGS]        benchmarks/NAME's runner (run.py or run.sh)
     verity calibrate NAME [ARGS]    calibration/NAME's runner (run.py or run.sh)
-    verity run CONFIG [--here] [--party ROLE ...] [--on MACHINE ...] [--periods N] [--state DIR]
+    verity run CONFIG [--here] [--party ROLE ...] [--on MACHINE ...] [--periods N] [--state DIR] [--bindings FILE]
+                      [--dry-run]
                                     a configuration's parties on the machines this host stands for, and its verdict
-                                    (run.py); --here: all its machines, at the running tree's commit
+                                    (run.py); a `verity/config/v1` file runs its list's spec on the loop; --here: all
+                                    its machines, at the running tree's commit; --bindings FILE: the hosts, addresses
+                                    and gate commands; --dry-run: resolve every party, channel and entry, run nothing
     verity config new|check|hash    write, check or hash a configuration (run.py)
     verity verify proof [ARGS]      Flock's Lean verifier, the executable `lake build` writes in its package, with ARGS as
                                     its own (`verity verify proof verify --zk --circuit F --public F --session DIR`), run

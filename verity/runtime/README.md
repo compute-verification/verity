@@ -58,15 +58,14 @@ Internal, which no code outside this directory imports and `runner.run` reaches 
   (`decode`, `split`, `parse`, `FrameReader`, `frames`), each rule broken refused by name; and `handshake`
   (`handshake.py`), the signed exchange that opens every channel between parties.
 
-The served table of `verity run` runs `served_verdicts.sh` for the served window, and its runtime pieces (the wipe's,
-PoUS's rounds' and PoUB's parties) through `runner.run`.
+The served table of `verity run` runs `served_verdicts.sh` for the served window; none of its pieces runs through
+`runner.run`.
 
 ## Where to look
 
 - `tools/verity/cli/verity_cli/run.py`: `verity run` and `verity config`, the commands over this package.
-- `verity/protocols/accounting/memory/poub/verifier/session_parties.py` with `verity/protocols/accounting/memory/poub/prover/session_prover.py`,
-  and `verity/protocols/accounting/memory/pous/attester/wipe_challenger.py` with `verity/protocols/accounting/memory/pous/prover/wipe_prover.py`:
-  protocols' parties on the runtime, the two sides of each in its own file.
+- `verity/protocols/accounting/memory/poub/verifier/session_parties.py` with `verity/protocols/accounting/memory/poub/prover/session_prover.py`:
+  a protocol's parties on the runtime, its two sides each in its own file.
 - `tests/verity/runtime/deploy_example.py`: a two-party protocol the tests run every way the runtime runs one;
   `test_deploy.py` and `test_stream.py` beside it are the suite (`uv run tools/check/suites.py verity/runtime`), with
   `test_apart.py`: every party of a toy spec started alone in its own process, meeting over loopback TCP.

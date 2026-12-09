@@ -414,13 +414,13 @@ def wipe_link(site: dict, host: str) -> str:
         raise span.Refused(f"{host} is no host of the registered hardware")
     own = [k for k in site["links"] if host in k["ends"] and not _site_joins(site, k, "challenger", "host")]
     if not own:
-        raise span.Refused(f"host {host}: it has no link besides the memory challengers'")
+        raise span.Refused(f"host {host}: it has no link besides the memory attesters'")
     if len(own) > 1:
-        raise span.Refused(f"host {host}: it has {len(own)} links besides the memory challengers' "
+        raise span.Refused(f"host {host}: it has {len(own)} links besides the memory attesters' "
                            f"({', '.join(k['id'] for k in own)}); a count on one of them is not of what left on the others")
     k = own[0]
     if not _site_joins(site, k, "certifier", "host"):
-        raise span.Refused(f"host {host}: its one link, {k['id']}, joins no network certifier, so no certificate counts "
+        raise span.Refused(f"host {host}: its one link, {k['id']}, joins no network attester, so no certificate counts "
                            "what leaves on it")
     return k["id"]
 

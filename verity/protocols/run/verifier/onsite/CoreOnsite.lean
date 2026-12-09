@@ -5,15 +5,15 @@ accounts for space, bandwidth and communication. Its subprotocols are integrity 
 blobs the caller hands in; one-stage v1, whose verdicts are the evidence's, and the recursive audit, which SPOT's
 soundness doesn't cover, are refused), the
 inference-only policy (`InferenceOnlyCheck.Protocol.protocol`,
-`verity/inference-only/v0`: the registered circuit divides into inference blocks within their gate and fresh-input
+`verity/inference-only/v0`: the declared circuit divides into inference blocks within their gate and fresh-input
 budgets), work by Pearl+'s run verdict (`PouwVerifier.PearlPlus.Protocol.protocol`, `verity/pouw/pearl-plus/v1`: a served
 run's retained passes, the work-weighted sample over their tiles at δ, and the run's credit at Pearl's assumption), as
 remote's composite of record has it, space by PoUS's check of a run (`PousVerifier.RunProtocol.protocol`), bandwidth
 by PoUB's P2 session on PoUS's store (`Poub.P2Protocol.protocol`,
 `verity/remote-bandwidth/p2/v0`), communication by the network attester over the period
-(`NetworkCheck.Period.protocol`, `verity/certifier/v0`: the period's link-execution phases certified and proved, and the bound
-`K` on what left the site), and the wipe by the memory challenger's streamed-label wipe of the period
-(`MemoryChallenger.WipeProtocol.protocol`, `verity/wipe/v0`). `Core.Composition.tiedSameB` composes them on the caller's
+(`NetworkVerifier.Period.protocol`, `verity/certifier/v0`: the period's link-execution phases certified and proved, and the bound
+`K` on what left the site), and the wipe by the memory attester's streamed-label wipe of the period
+(`MemoryAttester.WipeProtocol.protocol`, `verity/wipe/v0`). `Core.Composition.tiedSameB` composes them on the caller's
 blobs: every subprotocol accepts or onsite doesn't, and any subprotocol's rejection rejects onsite whatever the others
 answer. The policy's commitment and SPOT's are the run's registration record (in either form, the one-stage
 one), and both must commit to the same one. PoUS and PoUB must be on one store (`store`), Pearl+'s run must name that
@@ -26,11 +26,11 @@ The id bumps with the work subprotocol, as remote's does: v0's work was H1's per
 No onsite composite over H1's period remains: `Core.Composites.ofIds` refuses its subprotocols.
 
 `counted` (`verity/onsite/counted/v1`) is onsite with the wipe's count held to the network attester's: the wipe's
-subprotocol is `countedWipe` (`MemoryChallenger.WipeProtocol.mkCounted`, `verity/wipe/counted/v0`), which certifies at
+subprotocol is `countedWipe` (`MemoryAttester.WipeProtocol.mkCounted`, `verity/wipe/counted/v0`), which certifies at
 the count its evidence gives, and beside it stands the count over the span between the wipe's two marks (`hostSpan`,
-`NetworkCheck.Span.protocol` on the registered hardware, `verity/certifier/span/v0`). Its ties hold the two to one
+`NetworkVerifier.Span.protocol` on the registered hardware, `verity/certifier/span/v0`). Its ties hold the two to one
 another: the wipe is of the host the count's link is on, and that link is the host's one link besides the memory
-challengers' (`wipeNode`, `wipeLink`); the start mark the wipe's signed message names is the count's start
+attesters' (`wipeNode`, `wipeLink`); the start mark the wipe's signed message names is the count's start
 certificate's, the count's two marks open to the wipe's start and end messages, and the count the wipe's evidence gives
 is the count's, in whole MiB (`wipeCount`). It is a development composite: `protocol` is the composite a verifier runs
 (`Core.Composites`) until a served wipe holds marks, and `counted` then takes its place.
@@ -310,29 +310,29 @@ private def undecoded : List Case := components.map fun P =>
 
 /-! ## The wipe's count, held to the network attester's -/
 
-/-- The wipe whose count the composition holds (`MemoryChallenger.WipeProtocol.mkCounted`, `verity/wipe/counted/v0`),
+/-- The wipe whose count the composition holds (`MemoryAttester.WipeProtocol.mkCounted`, `verity/wipe/counted/v0`),
 under the accepted schemes. -/
 def countedWipe : Protocol :=
   MemoryAttester.WipeProtocol.mkCounted MemoryAttester.WipeProtocol.COUNTED_ID MemoryAttester.SCHEMES
 
 /-- The one link what leaves `host` leaves on, as the registered hardware `S` has it: `host`'s links besides the memory
-challengers' are one link, and it joins `host` and a network attester. Refused, by name: an id that is no host's; a
+attesters' are one link, and it joins `host` and a network attester. Refused, by name: an id that is no host's; a
 host with no such link; a host with more than one, a link to another host and a bare uplink among them, since a count
 on one link is not of what left on another; and a host whose one link joins no network attester. -/
 def wipeLink (S : Core.Site) (host : String) : Except String String := do
   unless S.kind? host = some .host do throw s!"{host} is no host of the registered hardware"
   let own := S.links.filter fun k => (k.ends.1 = host ∨ k.ends.2 = host) ∧ ¬ S.Joins k .challenger .host
   match own with
-  | [] => throw s!"host {host}: it has no link besides the memory challengers'"
+  | [] => throw s!"host {host}: it has no link besides the memory attesters'"
   | [k] =>
     unless S.Joins k .certifier .host do
-      throw s!"host {host}: its one link, {k.id}, joins no network certifier, so no certificate counts what leaves on it"
+      throw s!"host {host}: its one link, {k.id}, joins no network attester, so no certificate counts what leaves on it"
     pure k.id
   | ks =>
-    throw s!"host {host}: it has {ks.length} links besides the memory challengers' \
+    throw s!"host {host}: it has {ks.length} links besides the memory attesters' \
       ({", ".intercalate (ks.map (·.id))}); a count on one of them is not of what left on the others"
 
-/-- The count's parameters as the composition takes them: the count's own (`NetworkCheck.Span.paramsOf`), which must
+/-- The count's parameters as the composition takes them: the count's own (`NetworkVerifier.Span.paramsOf`), which must
 hold the registered hardware, the link they name being its host's one link (`wipeLink`). A refusal is a refusal of the
 parameters. Nothing here holds the site to an accepted log: the parameters are the verifier's. -/
 def spanParams (j : Lean.Json) : Flock.V NetworkVerifier.Span.Params := do
@@ -343,11 +343,11 @@ def spanParams (j : Lean.Json) : Flock.V NetworkVerifier.Span.Params := do
   let _ ← wipeLink S r.host
   pure p
 
-/-- The count over the span between a wipe's two marks, on its host's one link: `NetworkCheck.Span.protocol`
+/-- The count over the span between a wipe's two marks, on its host's one link: `NetworkVerifier.Span.protocol`
 (`verity/certifier/span/v0`) on `spanParams`, the same check on parameters that hold the registered hardware. -/
 def hostSpan : Protocol := { NetworkVerifier.Span.protocol with params := spanParams }
 
-/-- What the wipe's case names of its span (`MemoryChallenger.WipeProtocol.named`); `none` unless its commitment and
+/-- What the wipe's case names of its span (`MemoryAttester.WipeProtocol.named`); `none` unless its commitment and
 its evidence decode and name it. -/
 def wipeNamed (k : Case) : Option MemoryAttester.WipeProtocol.Named :=
   match MemoryAttester.WipeProtocol.decodeCommitment k.commitment,
@@ -355,7 +355,7 @@ def wipeNamed (k : Case) : Option MemoryAttester.WipeProtocol.Named :=
   | .ok c, .ok e => (MemoryAttester.WipeProtocol.named c e).toOption.join
   | _, _ => none
 
-/-- What the count's case names of its span (`NetworkCheck.Span.named`); `none` unless its parameters and its commitment
+/-- What the count's case names of its span (`NetworkVerifier.Span.named`); `none` unless its parameters and its commitment
 decode. -/
 def spanNamed (k : Case) : Option NetworkVerifier.Span.Named := NetworkVerifier.Span.namedOf k.params k.commitment
 
@@ -375,7 +375,7 @@ def wipeNode : Tie :=
 subprotocols name to the first: the start mark the wipe's signed message names is the SHA-512 of the count's start
 certificate; the count's start mark opens to the wipe's start message and its end mark to the wipe's end message; and
 the count the wipe's evidence gives is the bits that can have left over the span and its tail, in whole MiB
-(`MemoryChallenger.StreamedWipe.egressUnits`: rounded up, saturating). -/
+(`MemoryAttester.StreamedWipe.egressUnits`: rounded up, saturating). -/
 def wipeCount : List Tie :=
   [⟨"start mark",
       [(countedWipe.id, fun k => (wipeNamed k).map ([·.startMark])),
@@ -439,7 +439,7 @@ private def countedAnswer (xs : List Case) : Answer :=
 /-- A key in the registered form, the count's `#guard`s' zero key. -/
 private def key0 : String := "".pushn '0' 48
 
-/-- Two hosts, a network attester registering `key0` and a memory challenger, joined by `links`. -/
+/-- Two hosts, a network attester registering `key0` and a memory attester, joined by `links`. -/
 private def siteWith (links : List Core.Site.Link) : Core.Site :=
   ⟨[],
     [{ id := "node0", kind := .host }, { id := "node1", kind := .host },
@@ -452,7 +452,7 @@ private def challenged : Core.Site.Link := { id := "mc0", ends := ("chal0", "nod
 private def between : Core.Site.Link := { id := "hh0", ends := ("node0", "node1"), β := some 400, latency := 1 }
 private def bare : Core.Site.Link := { id := "up1", ends := ("node0", Core.Site.outside), β := some 10, latency := 1 }
 
--- a host's one link, its ends in either order, the memory challenger's link aside
+-- a host's one link, its ends in either order, the memory attester's link aside
 #guard (wipeLink (siteWith [uplink]) "node0").toOption == some "eth0"
 #guard (wipeLink (siteWith [challenged, { uplink with ends := ("cert0", "node0") }]) "node0").toOption == some "eth0"
 -- no host, a host with no link, one whose one link is bare, and one with a second link: to another host, to the outside
@@ -461,10 +461,10 @@ private def bare : Core.Site.Link := { id := "up1", ends := ("node0", Core.Site.
 #guard !(wipeLink (siteWith [bare]) "node0").isOk
 #guard !(wipeLink (siteWith [uplink, between]) "node0").isOk && !(wipeLink (siteWith [uplink, bare]) "node0").isOk
 #guard (match wipeLink (siteWith [uplink, between, challenged]) "node0" with | .error e => e | .ok _ => "") ==
-  "host node0: it has 2 links besides the memory challengers' (eth0, hh0); a count on one of them is not of what left \
+  "host node0: it has 2 links besides the memory attesters' (eth0, hh0); a count on one of them is not of what left \
     on the others"
 
-/-- The count's `#guard`s' parameters (`NetworkCheck.Span.guardParams`) with more keys. -/
+/-- The count's `#guard`s' parameters (`NetworkVerifier.Span.guardParams`) with more keys. -/
 private def spanJson (more : List (String × Lean.Json)) : Lean.Json :=
   more.foldl (fun j (k, v) => j.setObjVal! k v)
     ((Core.canonicalJson NetworkVerifier.Span.guardParams.toUTF8).toOption.getD .null)
@@ -481,7 +481,7 @@ private def onSite (S : Core.Site) : Lean.Json := spanJson [("head", .str "h"), 
 private def canonText (j : Lean.Json) : String := (Flock.canon j).toOption.getD ""
 
 /-- A mark in the count's commitment bytes that opens to `m`: the count's `#guard`s' certificate and salt
-(`NetworkCheck.Span.guardMark`), then `m`. -/
+(`NetworkVerifier.Span.guardMark`), then `m`. -/
 private def markOf (phase fill : UInt8) (m : ByteArray) : ByteArray :=
   (NetworkVerifier.Span.guardMark phase fill).extract 0 175 ++ m
 
@@ -504,8 +504,8 @@ private def wipeCase (server : String) (signed : Option MemoryAttester.StreamedW
     commitment := (canonText wipeCommitment.toJson).toUTF8,
     evidence := (canonText (MemoryAttester.WipeProtocol.Evidence.toJson ⟨signed, some egressMib⟩)).toUTF8 }
 
-/-- The count's case on the host `node0`'s one link: its marks at execution phases 5 and 7, opening to `first` and
-`last`. Over them and the schedule's tail of one, four execution phases of 1,572,864 bits: one MiB, rounded up. -/
+/-- The count's case on the host `node0`'s one link: its marks at epochs 5 and 7, opening to `first` and
+`last`. Over them and the schedule's tail of one, four epochs of 1,572,864 bits: one MiB, rounded up. -/
 private def spanCase (first last : ByteArray) : Case :=
   { id := hostSpan.id, params := canonText (onSite (siteWith [uplink, challenged])),
     commitment := markOf 5 1 first ++ markOf 7 4 last, evidence := .empty }

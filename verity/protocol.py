@@ -1,7 +1,7 @@
 """A protocol's manifest, and the placement check.
 
 The manifest is a typed object in each protocol's package. Its `Role`s and `Channel`s are also what a protocol declares
-to a deployment configuration (`config.Component`), which is where it says what it needs of the workload:
+to a deployment configuration (`build.Component`), which is where it says what it needs of the workload:
 
 - its parties (`Role`): each one's principal (`developer`, `auditor` or `anyone`), its cardinality (`per` server, link,
   site, or `one`), and what its machine must provide (`needs`: `clock` and `coins` are sources the runtime attaches, the
