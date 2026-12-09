@@ -70,7 +70,7 @@ def capture(a) -> int:
     sys.path.insert(0, str(HERE.parent / "dsa_topk"))
     import dsa_topk
     site = dsa_topk.site(out / "site")
-    env = {**os.environ, **DSA_TOPK_ENV, "VERITY_DSA_TOPK_LOG": str(out / "topk-log"), "VLLM_USE_V2_MODEL_RUNNER": "0",
+    env = {**os.environ, **DSA_TOPK_ENV, "VLLM_USE_V2_MODEL_RUNNER": "0",
            "PYTHONPATH": os.pathsep.join([str(site), os.environ.get("PYTHONPATH", "")])}
     args = [sys.executable, "-m", "verity_vllm.pipeline.cli", "m1-capture", "--workload", str(out / "workload.json"),
             "--out", str(out / "cap"), "--checkpoints", str(out / "checkpoints.json"), "--case", ROLE,
