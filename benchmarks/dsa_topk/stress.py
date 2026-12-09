@@ -847,14 +847,14 @@ def units(args) -> None:
             line[p] = ({"ok": ok, "us": us, "added_us": us - under, "per_call": one} if how is None else
                        {"ok": ok, "one_call": one, "us": us - under})
         if ext is not None:
+            # the canonical selectors replace the pin's: over its time on the same values, guess or none
             def by_ext() -> None:
-                alone()
                 c["selected"](ext, o)
             by_ext()
             ok = bool(torch.equal(o, c["ref"]))
             us = device_us(by_ext, iters)
             line[U.EXT[1]] = ({"ok": ok, "us": us, "added_us": us - under, "per_call": {}} if how is None else
-                              {"ok": ok, "one_call": {}, "us": us - under})
+                              {"ok": ok, "one_call": {}, "us": us - device_us(fast, iters)})
         return line
 
     out = Path(args.out)
