@@ -3545,7 +3545,6 @@
     {"file": "verity/protocols/policy/training_detection/inference_only/verifier/lean/scripts/desc_liveness_vectors.py", "count": 5},
     {"file": "verity/protocols/policy/training_detection/inference_only/verifier/lean/scripts/inference_only_record_reference.py", "count": 3},
     {"file": "verity/protocols/policy/training_detection/inference_only/verifier/lean/scripts/record_difftest_vectors.py", "count": 1},
-    {"file": "verity/protocols/policy/training_detection/inference_only/verifier/parties.py", "count": 1},
     {"file": "verity/protocols/proof/README.md", "count": 1},
     {"file": "verity/protocols/proof/flock/prover/live/src/ir_block.rs", "count": 1},
     {"file": "verity/protocols/proof/flock/prover/pod/95-population-past-shape.sh", "count": 4},

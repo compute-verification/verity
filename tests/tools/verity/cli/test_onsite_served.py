@@ -1,6 +1,6 @@
 """The served window's onsite configuration (`benchmarks/runs/onsite_full.toml`) and its table (`served_table.py`):
-the file is the table's configuration byte for byte and names no host; the network attester's and the inference-only
-policy's parties and channels are their manifests'; `verity run --dry-run` resolves every party, channel and piece with
+the file is the table's configuration byte for byte and names no host; the network attester's parties and channels
+are its manifest's; `verity run --dry-run` resolves every party, channel and piece with
 no GPU, and refuses by name a piece that is missing, a channel to an undeclared party and a binding the configuration
 has no place for; the runner's variables and the bindings' keys are pinned, and no gate piece names a script, a hook or
 a binding; the served window runs once with every piece's hooks, and the onsite check
@@ -31,7 +31,6 @@ from verity.protocols.accounting.memory.pous.attester import memory_attester as 
 from verity.protocols.accounting.memory.pous.attester import challenger_party as CP
 from verity.protocols.accounting.memory.pous import scheme as PL
 from verity.protocols.accounting.network import scheme as NS
-from verity.protocols.policy.training_detection.inference_only.verifier import parties as IO
 from verity.protocols.proof.spot.verifier.service import SamplingDesign
 from verity_cli import run as R
 
@@ -238,12 +237,10 @@ def test_the_parties_are_the_manifests_names_and_onsite_is_the_product():
     assert sorted(PROTOCOLS) == sorted(K.COMPOSITES[T.ONSITE])
 
 
-def test_the_attester_and_the_policy_are_declared_from_their_manifests_whole():
-    attester, policy = REG.components["network-attester"], REG.components["inference-only"]
+def test_the_attester_is_declared_from_its_manifest_whole():
+    attester = REG.components["network-attester"]
     assert (attester.id, attester.parties, attester.channels) == (NC.ID, NC.MANIFEST.parties, NC.MANIFEST.channels)
-    assert (policy.id, policy.parties, policy.channels) == (IO.ID, IO.MANIFEST.parties, IO.MANIFEST.channels)
     assert list(REG.parties["network-attester"]) == [r.name for r in NC.MANIFEST.parties]
-    assert list(REG.parties["inference-only"]) == [IO.VERIFIER]
     cfg = R.load(CONFIG, REG)
     sent = {(c["from"], c["to"]): c["messages"] for c in cfg["channel"]}
     assert all(sent[c.sender, c.receiver] == list(c.messages) for c in NC.MANIFEST.channels)

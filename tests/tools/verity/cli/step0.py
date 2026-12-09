@@ -25,7 +25,6 @@ from verity.build import Component, Workload
 from verity.protocol import Channel, Role
 from verity.protocols.accounting.network.verifier import parties as NC
 from verity.protocols.accounting.network.verifier.network_attester import NetworkAttesterParams
-from verity.protocols.policy.training_detection.inference_only.verifier import parties as IO
 from verity.protocols.proof.spot.verifier import parties as SP
 from verity.commitments.randomness import parse_design
 from verity.channel import Refused
@@ -111,7 +110,8 @@ MANIFESTS: dict[str, Component] = {c.name: c for c in (
               needs=frozenset({"windows"}), sampling_design=_design, default_sampling_design="subset:8"),
     Component("pouw", SP.IDS["pouw"], parties=_VERIFIER, needs=frozenset({"windows", "noise"})),
     Component("pearl-plus", SP.IDS["pearl-plus"], parties=_VERIFIER, needs=frozenset({"windows"})),
-    Component("inference-only", SP.IDS["inference-only"], parties=IO.MANIFEST.parties, requires=("sampled-proofs",)),
+    Component("inference-only", SP.IDS["inference-only"], parties=(Role("verifier", "auditor", needs=("component",)),),
+              requires=("sampled-proofs",)),
     Component("pous", SP.IDS["pous"], parties=_VERIFIER, needs=frozenset({"store"})),
     Component("bandwidth", SP.IDS["bandwidth"], parties=_VERIFIER, needs=frozenset({"receipts"})),
     Component("network-attester", SP.IDS["network-attester"], parties=_ATTESTER, channels=NC.MANIFEST.channels,
