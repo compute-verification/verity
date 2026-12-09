@@ -854,7 +854,7 @@ def units(args) -> None:
             ok = bool(torch.equal(o, c["ref"]))
             us = device_us(by_ext, iters)
             line[U.EXT[1]] = ({"ok": ok, "us": us, "added_us": us - under, "per_call": {}} if how is None else
-                              {"ok": ok, "one_call": {}, "us": us - device_us(fast, iters)})
+                              {"ok": ok, "one_call": {}, "us": us - device_us(lambda: fast(o), iters)})
         return line
 
     out = Path(args.out)
