@@ -224,11 +224,11 @@ def OUTER_SAMPLED : Subparties := [[[none, some 5], [some 6]]]
 def hostedRec (h : Hosted) : Hosted :=
   Rec.hosted h sha shown (fun j => Flock.J.asNat j "shown") (fun _ _ claim => claim) id
 
-def REC_HOSTED : List Hosted := [hostedRec hostedEcho, hostedRec hostedSampled]
+def REC_HOSTED : List Hosted := [(hostedRec hostedEcho).stating fun _ => Hosted.MESSAGE, hostedRec hostedSampled]
 
-#guard REC_HOSTED.map (·.spec.id) == [recEcho.id, recSampled.id]
-#guard (Hosted.answer REC_HOSTED ("{\"ask\":\"honest\",\"spec\":\"" ++ recEcho.id ++ "\","
-    ++ "\"params\":{\"inner\":null,\"outer\":64},\"statement\":\"0102\",\"given\":\"0102\",\"coins\":7,\"fuel\":64}")
-  ).startsWith "{\"bit\":true,"
+#guard REC_HOSTED.map (·.spec.id) == [s!"stated({recEcho.id})", recSampled.id]
+#guard (Hosted.answer REC_HOSTED ("{\"ask\":\"honest\",\"spec\":\"stated(" ++ recEcho.id ++ ")\","
+    ++ "\"params\":{\"inner\":null,\"outer\":64},\"statement\":null,\"given\":\"" ++ Flock.hexOf GIVEN
+    ++ "\",\"coins\":7,\"fuel\":128}")).startsWith "{\"bit\":true,"
 
 end Core.SpecExample

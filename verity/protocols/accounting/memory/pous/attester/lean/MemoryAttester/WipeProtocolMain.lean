@@ -19,5 +19,6 @@ runtime asks for it (`Core.Hosted.main`: `ids`, `serve`). -/
 open MemoryAttester in
 def main (args : List String) : IO UInt32 :=
   match args with
-  | "spec" :: rest => Core.Hosted.main [WipeSpec.hosted WipeProtocol.protocol] rest
+  | "spec" :: rest =>
+    Core.Hosted.main [(WipeSpec.hosted WipeProtocol.protocol).stating fun _ => Core.Hosted.MESSAGE] rest
   | _ => WipeProtocol.main args

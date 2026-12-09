@@ -481,6 +481,13 @@ def Hosted.stated (h : Hosted) (id : String) (most : h.spec.Params → Nat) : Ho
   entries := h.entries
   takes := h.takes
 
+/-- The most bytes of a message on the runtime (`verity.runtime.loop.MAX_BODY`): the most a statement's text is where
+nothing of its spec's parameters bounds it. -/
+def Hosted.MESSAGE : Nat := 1 <<< 28
+
+/-- `h` with its statement said in the run (`Hosted.stated`), under `stated(ID)` of `h`'s id `ID`. -/
+def Hosted.stating (h : Hosted) (most : h.spec.Params → Nat) : Hosted := h.stated s!"stated({h.spec.id})" most
+
 /-- `h` on another statement (`Spec.on`), read from JSON by `statement`. -/
 def Hosted.on (h : Hosted) (id : String) {X : Type} (statement : Json → V X) (each : X → h.spec.Statement) : Hosted where
   spec := h.spec.on id each
