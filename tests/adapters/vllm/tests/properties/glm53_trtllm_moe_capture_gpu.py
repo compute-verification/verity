@@ -767,7 +767,7 @@ def _gemm_job(job: tuple) -> tuple:
 def _gemms(jobs: list[tuple]) -> list[tuple]:
     import multiprocessing as mp
 
-    with mp.get_context("fork").Pool(max(1, min(len(jobs), os.cpu_count() or 1))) as pool:
+    with mp.get_context("fork").Pool(max(1, min(len(jobs), len(os.sched_getaffinity(0))))) as pool:
         return pool.map(_gemm_job, jobs, chunksize=1)
 
 
