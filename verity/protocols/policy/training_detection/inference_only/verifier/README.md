@@ -1,7 +1,7 @@
 # The inference-only policy's verifier
 
-The Lake package `inference_only_verifier` (`lean/`) and the manifest `parties.py`; the policy, its pieces and its
-guarantee are in [the policy's README](../README.md).
+The Lake package `inference_only_verifier` (`lean/`); the policy, its pieces and its guarantee are in
+[the policy's README](../README.md).
 
 Each executable is a `lake exe` in `lean/`:
 

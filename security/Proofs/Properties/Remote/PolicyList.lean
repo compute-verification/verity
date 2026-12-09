@@ -6,8 +6,8 @@ public import Proofs.Properties.Spec.ListWithFuel
 /-!
 # The list of remote's entries is sound for the policy's run: the proofs
 
-The policy's entry uses its own id alone (`Properties.Remote.uses_policy`), and Pearl+'s and SPOT's none of it
-(`Properties.Remote.uses_work`, `Properties.Remote.uses_sampled`). The policy's entry is sound at the parameters it
+The policy's entry uses no id that Pearl+'s or SPOT's uses (`Properties.Remote.policy_apart_work`,
+`Properties.Remote.policy_apart_sampled`). The policy's entry is sound at the parameters it
 takes (`listedHolds`, by `Properties.Remote.listedSound` and `entryHolds`), and among the prover's, so the list is sound
 for it (`Core.Spec.ListWith.listSoundWith`).
 -/
@@ -37,13 +37,8 @@ theorem listHolds : ListHolds := by
   intro ⟨p0, p1, p2, ⟨⟩⟩ ⟨x0, x1, x2, ⟨⟩⟩ device fuel
   have h := ListWith.listSoundWith specs (p0, p1, p2, ()) (x0, x1, x2, ()) 0
     (fun R => ∃ q, policy.paramsIn p0 x0 = .ok q ∧ RunHeld q R) 0
-  refine h.1 rfl (by decide) (fun device fuel => listedHolds p0 x0 device fuel)
-    ⟨fun h => absurd rfl h, ?_, ?_, trivial⟩ device fuel
-  · intro _ i hi hp
-    rw [uses_policy hp] at hi
-    rcases uses_work hi with h | h | h <;> exact absurd h (by decide)
-  · intro _ i hi hp
-    rw [uses_policy hp] at hi
-    exact absurd (uses_sampled hi) (by decide)
+  exact h.1 rfl (by decide) (fun device fuel => listedHolds p0 x0 device fuel)
+    ⟨fun h => absurd rfl h, fun _ _ hi hp => policy_apart_work hp hi,
+      fun _ _ hi hp => policy_apart_sampled hp hi, trivial⟩ device fuel
 
 end Properties.Remote.Policy

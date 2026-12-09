@@ -105,15 +105,17 @@ def test_sampled_proofs_at_two_levels_is_the_two_stage_arm_once_the_component_de
         monkeypatch: pytest.MonkeyPatch):
     """The two-stage serve's launch line is `sampled-proofs` at `levels` 2 (`Arm.feature`), which a profile names and
     no profile code spells as an arm. `verity config check`'s `sampled-proofs` declares no parameter yet, so the name is
-    refused in its words; with a stand-in component that declares `levels` (SPOT's `spot_params_of`), it resolves."""
+    refused in its words; with a stand-in component that declares `levels`, it resolves."""
     assert S.ARMS["two-stage"].feature == S.Feature("sampled-proofs", (("levels", 2),))
     with pytest.raises(SystemExit, match=r"^--feature sampled-proofs: unknown-key: .*\['levels'\]$"):
         FEATURE(["sampled-proofs", "levels=2"], "compiled")
-    from verity.protocols.proof.spot.verifier import parties as SP
+    def levels(p: dict) -> dict:
+        if set(p) - {"levels"} or p.get("levels", 1) not in (1, 2):
+            raise ValueError(f"levels is 1 or 2, not {p.get('levels')!r}")
+        return {"levels": 2} if p.get("levels") == 2 else {}
 
     table = dict(S.components())
-    table["sampled-proofs"] = replace(table["sampled-proofs"], params=lambda p: {
-        k: v for k, v in SP.spot_params_of(1, "simulated", **p).items() if k == "levels"})
+    table["sampled-proofs"] = replace(table["sampled-proofs"], params=levels)
     monkeypatch.setattr(S, "components", lambda: table)
     assert FEATURE(["sampled-proofs", "levels=2"], "compiled") == "two-stage"
     with pytest.raises(NotImplementedError, match="no arm over prod serves sampled-proofs levels=2$"):
