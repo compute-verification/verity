@@ -1,6 +1,6 @@
 # core_protocol: the spec format, the one loop, and the interface every core protocol's check implements
 
-A protocol is written once as a spec (`Core.Spec`, `CoreProtocol/Spec.lean`), and `Core.build` (`Build.lean`) gives
+A protocol is written once as a spec (`Core.Spec`, `verity/protocols/Spec.lean`, the package `core_spec`), and `Core.build` (`Build.lean`) gives
 every party of it the one loop, which an executable hosts (`Host.lean`) and `verity/runtime/loop.py` drives (the
 section "A spec, and the one loop every party runs"). `Core.Protocol`, described first, is what remains until the
 served command runs the spec.
@@ -174,7 +174,7 @@ port, are what makes a verifier proven. All protocols share one Lake package for
 `CoreProtocol/Example.lean` is a toy protocol whose `#guard`s pin every path of `answer` and `case`, and the decoders'
 round trips and refusals; `core-protocol-example` runs it.
 
-## A spec, and the one loop every party runs (`CoreProtocol/Spec.lean`, `Build.lean`, `Subparties.lean`, `Cursor.lean`, `Host.lean`, `Rec.lean`)
+## A spec, and the one loop every party runs (`verity/protocols/Spec.lean`, `Build.lean`, `Subparties.lean`, `Cursor.lean`, `Host.lean`, `Rec.lean`)
 
 A spec (`Core.Spec`) is one run of a protocol: its parties and its rounds in order (`Core.Order`). A round is one
 message (`Core.Message`): its sender, its receivers, its size, the coins it takes, its times, and the function of

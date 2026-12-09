@@ -1,0 +1,17 @@
+# The spec format: a protocol is written once, as a spec (`Core.Spec`), its parties and its rounds in order. It imports
+# only the base package's bytes (`Base.Bytes`). Its one library is `Spec.lean` beside this file; the directories beside
+# it hold packages of their own.
+name = "core_spec"
+defaultTargets = ["Spec"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+backward.proofsInPublic = true
+
+[[require]]
+name = "core_base"
+path = "../circuits/base"
+
+[[lean_lib]]
+name = "Spec"

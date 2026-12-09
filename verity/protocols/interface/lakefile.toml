@@ -18,6 +18,10 @@ name = "core_base"
 path = "../../circuits/base"
 
 [[require]]
+name = "core_spec"
+path = ".."
+
+[[require]]
 name = "core_commitments"
 path = "../../commitments/lean"
 
