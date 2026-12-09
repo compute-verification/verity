@@ -281,7 +281,10 @@ def test_inventory_reads_each_rank_the_log_and_the_topk(tmp_path) -> None:
         (tmp_path / "routes" / f"inventory.rank{r}.json").write_text(json.dumps({
             "selections": {"runner": "GPUModelRunner"}, "applied": {}, "module_types": {"RMSNorm": 2},
             "groups": [{"pattern": "model.norm", "type": "RMSNorm"},
-                       {"pattern": "lm_head", "type": "ParallelLMHead", "kernels": {"quant_method": {"type": "Unquantized"}}}]}))
+                       {"pattern": "lm_head", "type": "ParallelLMHead", "kernels": {"quant_method": {"type": "Unquantized"}}}],
+            **({"drafter": {"module_types": {"ReplicatedLinear": 1}, "groups": [
+                {"pattern": "model.layers.{i}.self_attn.q_b_proj", "type": "ColumnParallelLinear", "layers": [78],
+                 "kernels": {"quant_method": {"type": "GLM52LowLatencyLinearMethod"}}}]}} if r == 0 else {})}))
     (tmp_path / "server.log").write_text(
         "(Worker pid=11) INFO 12-09 03:00:00 [parallel_state.py:1798] world_size=8 rank=1 local_rank=1 backend=nccl\n"
         "(Worker_TP1 pid=11) INFO 12-09 03:00:01 [cuda.py:522] Using FLASHINFER_MLA_SPARSE attention backend.\n"
@@ -295,6 +298,11 @@ def test_inventory_reads_each_rank_the_log_and_the_topk(tmp_path) -> None:
     assert list(inv["ranks"]) == ["0", "1"] and inv["ranks"]["1"]["engine"]["rank"] == 1
     assert inv["ranks"]["0"]["kernels"] == [{"pattern": "lm_head", "type": "ParallelLMHead",
                                              "kernels": {"quant_method": {"type": "Unquantized"}}}]
+    # under speculative decoding the draft model's selections too, which a rank without one has none of
+    assert inv["ranks"]["0"]["drafter"] == {"module_types": {"ReplicatedLinear": 1}, "kernels": [
+        {"pattern": "model.layers.{i}.self_attn.q_b_proj", "type": "ColumnParallelLinear", "layers": [78],
+         "kernels": {"quant_method": {"type": "GLM52LowLatencyLinearMethod"}}}]}
+    assert "drafter" not in inv["ranks"]["1"]
     assert inv["log_selections"] == {
         "-1": ["[compilation.py:329] Enabled custom fusions: allreduce_rms"],
         "1": ["[parallel_state.py:1798] world_size=8 rank=1 local_rank=1 backend=nccl",

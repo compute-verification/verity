@@ -111,10 +111,17 @@ def topk_steps(server: Path) -> dict[str, Any]:
     return {d: dict(c) for d, c in sorted(by.items())}
 
 
+def kernel_groups(inv: dict[str, Any]) -> list[dict[str, Any]]:
+    """Each module group of a model's inventory that selects a kernel or branches on a flag, with what it selects."""
+    return [{k: g[k] for k in ("pattern", "type", "layers", "kernels", "flags") if g.get(k)}
+            for g in inv.get("groups", []) if g.get("kernels") or g.get("flags")]
+
+
 def inventory(server: Path) -> dict[str, Any]:
     """One served run's kernel inventory from its server directory: per recording rank, the engine record (runner, versions,
     attention, kernel, compilation and speculative configs), the settings and patches applied, and each module group's kernel
-    selection; each rank's selection lines from the server log; and the canonical top-k's counters."""
+    selection, the draft model's too under speculative decoding; each rank's selection lines from the server log; and the
+    canonical top-k's counters."""
     capture = server / "routes"
     by: dict[str, dict[str, Any]] = defaultdict(dict)
     for f in sorted(capture.glob("engine.rank*.json")):
@@ -123,8 +130,9 @@ def inventory(server: Path) -> dict[str, Any]:
         inv = json.loads(f.read_text())
         r = by[f.name.split(".")[1].removeprefix("rank")]
         r["selections"], r["applied"], r["module_types"] = inv.get("selections"), inv.get("applied"), inv.get("module_types")
-        r["kernels"] = [{k: g[k] for k in ("pattern", "type", "layers", "kernels", "flags") if g.get(k)}
-                        for g in inv.get("groups", []) if g.get("kernels") or g.get("flags")]
+        r["kernels"] = kernel_groups(inv)
+        if inv.get("drafter"):
+            r["drafter"] = {"module_types": inv["drafter"].get("module_types"), "kernels": kernel_groups(inv["drafter"])}
     log = server / "server.log"
     return {"ranks": dict(sorted(by.items(), key=lambda kv: int(kv[0]))),
             "log_selections": log_selections(log) if log.is_file() else None,

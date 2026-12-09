@@ -171,13 +171,16 @@ def signature(inv: dict[str, Any]) -> str:
 
 def rank_inventory(worker: Any) -> dict[str, Any]:
     """On a serving rank (`LLM.collective_rpc(rank_inventory)`): `inventory` of its loaded model, its tensor-parallel rank, the
-    device facts vLLM answers there (`applied`) and the switches `_selections` reads."""
+    device facts vLLM answers there (`applied`), the switches `_selections` reads and, under speculative decoding,
+    `inventory` of the draft model (``drafter``)."""
     from vllm.distributed import get_tensor_model_parallel_rank
 
     from verity_vllm.program.frontend.export_compat import read_back_applied
 
+    runner = getattr(worker, "model_runner", worker)
+    draft = getattr(getattr(runner, "drafter", None), "model", None)
     return {"rank": get_tensor_model_parallel_rank(), "applied": read_back_applied(), "selections": _selections(),
-            **inventory(worker.get_model())}
+            **inventory(worker.get_model()), **({"drafter": inventory(draft)} if draft is not None else {})}
 
 
 def live_document(per_rank: list[dict[str, Any]], **fields: Any) -> dict[str, Any]:
@@ -321,6 +324,13 @@ def _selections() -> dict[str, Any]:
         out["flashinfer_fp8_blockscale_gemm"] = bool(flashinfer.is_flashinfer_fp8_blockscale_gemm_supported())
     except Exception as e:
         out["flashinfer_error"] = repr(e)
+    try:
+        # the GLM low-latency GEMM's CuTe kernel, which its plans call only where it loads (`run_glm52_plan`)
+        from vllm.model_executor.kernels.linear.cute_dsl.skinny_gemm import shape_dynamic_skinny_gemm
+
+        out["cute_skinny_gemm"] = bool(shape_dynamic_skinny_gemm.is_available())
+    except Exception as e:
+        out["cute_skinny_gemm_error"] = repr(e)
     import vllm.envs as envs
 
     for k in ("VLLM_BATCH_INVARIANT", "VLLM_USE_DEEP_GEMM", "VLLM_MOE_USE_DEEP_GEMM", "VLLM_USE_DEEP_GEMM_E8M0",
