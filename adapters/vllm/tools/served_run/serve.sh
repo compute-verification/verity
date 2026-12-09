@@ -5,7 +5,8 @@
 # passes, and the first pass replayed twice;
 # last, the tokens the two served passes gave the same prompts. Everything under out/: nvidia-smi.*.txt (confidential
 # computing, topology, NVLink), device_pin.json, prod_repro.{txt,json},
-# ARM/ (its server's log, routes/), replay-compiled*/, served_twice.json, routes_summary.json.
+# ARM/ (its server's log, routes/), replay-compiled*/, served_twice.json, routes_summary.json, kernel_inventory.json, and
+# with ALLREDUCE_ARGS the TP8 all-reduce capture's allreduce/ and allreduce.log.
 set -uo pipefail
 for v in VENV CUDA_HOME LOAD REPS; do
   [ -n "${!v:-}" ] || { echo "serve.sh: no $v: start it with \`adapters/vllm/tools/served_run/run.sh serve\`"; exit 2; }
@@ -21,6 +22,15 @@ trap '[ ${#made[@]} = 0 ] || rm -rf "${made[@]}"' EXIT
 log "serve of GLM-5.3 from $(git rev-parse HEAD 2>/dev/null || echo "${RESEARCH_SOURCE_SHA:-?}") on $(hostname): $(nvidia-smi --query-gpu=name --format=csv,noheader | sort | uniq -c | xargs)"
 for q in "conf-compute -q" "topo -m" "nvlink -s"; do nvidia-smi $q > "$OUT/nvidia-smi.${q%% *}.txt" 2>&1; done
 
+# the TP8 all-reduce capture needs no checkpoint, so it holds the GPUs while the checkpoint stages
+if [ -n "${ALLREDUCE_ARGS:-}" ]; then
+  ars=$(mktemp -d "${TMPDIR:-/tmp}/verity-allreduce.XXXXXX") && made+=("$ars")
+  (cd tests/adapters/vllm && PATH=$CUDA_HOME/bin:$PATH PYTHONPATH=$PWD:$PYTHONPATH timeout "${ALLREDUCE_MIN:-25}m" \
+     "$VENV/bin/python" tests/properties/glm53_tp8_allreduce_capture_gpu.py --out "$OUT/allreduce" --scratch "$ars" \
+     $ALLREDUCE_ARGS) > "$OUT/allreduce.log" 2>&1 &
+  arp=$!
+fi
+
 if [ -z "${CHECKPOINT:-}" ] && [ -n "${CHECKPOINT_STAGE:-}" ]; then
   H=$(mktemp -d "$CHECKPOINT_STAGE/verity-glm53.XXXXXX") || exit 2
   made+=("$H")
@@ -32,6 +42,7 @@ if [ -z "${CHECKPOINT:-}" ] && [ -n "${CHECKPOINT_STAGE:-}" ]; then
   log "checkpoint: staged in $H and every shard's sha256 the pin's, $(du -sh "$H" | cut -f1) in $(( $(date +%s) - t )) s"
 fi
 [ -z "${CHECKPOINT:-}" ] || export CHECKPOINT
+[ -z "${arp:-}" ] || { wait "$arp"; log "all-reduce capture: exit $? $(tail -n 1 "$OUT/allreduce.log" | cut -c1-300)"; }
 PRIVATE=${PRIVATE:-$(mktemp -d "${CHECKPOINT_STAGE:-${TMPDIR:-/tmp}}/verity-serve-private.XXXXXX")} && made+=("$PRIVATE")
 export PRIVATE
 
@@ -62,7 +73,9 @@ if [ "$REPS" -ge 2 ]; then
   "$VENV/bin/python" benchmarks/prod_repro/prod_repro.py twice "$OUT/$ARM" --load "$PASS" > "$OUT/served_twice.json" 2> "$OUT/served_twice.err"
   log "served twice: exit $? $(python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); print({k: r[k] for k in ("shared_prompts", "tokens", "requests_differing", "tokens_differing", "prompt_at_most_2048", "prompt_over_2048")})' "$OUT/served_twice.json" 2>/dev/null || tail -n 1 "$OUT/served_twice.err")"
 fi
-"$VENV/bin/python" benchmarks/route_capture/routes.py summary "$OUT/$ARM/routes" > "$OUT/routes_summary.json" 2> "$OUT/routes_summary.err" \
+"$VENV/bin/python" benchmarks/route_capture/routes.py summary "$OUT/$ARM/server/routes" > "$OUT/routes_summary.json" 2> "$OUT/routes_summary.err" \
   || log "routes: no summary ($(tail -n 1 "$OUT/routes_summary.err" | cut -c1-200))"
+"$VENV/bin/python" benchmarks/route_capture/routes.py inventory "$OUT/$ARM/server" > "$OUT/kernel_inventory.json" 2> "$OUT/kernel_inventory.err" \
+  || log "kernel inventory: none ($(tail -n 1 "$OUT/kernel_inventory.err" | cut -c1-200))"
 [ -z "${FLASHINFER_WORKSPACE_BASE:-}" ] || log "kernel caches: $(du -sh "$FLASHINFER_WORKSPACE_BASE" 2>/dev/null | cut -f1) in $FLASHINFER_WORKSPACE_BASE"
 exit $rc
