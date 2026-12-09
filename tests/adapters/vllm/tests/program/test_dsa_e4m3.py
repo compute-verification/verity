@@ -1,6 +1,6 @@
-"""`dsa_e4m3`'s Definitions against models written here from the kernels' sources (`test_dsa`'s exact-rational model): the FP8
-cache's latent row, whose bf16 half is `DsaLatentRowDsMla_v1`'s, and `fused_q_cutedsl`'s MQA and indexer heads, at the served
-scale 1.0 and at a power of two."""
+"""`dsa_e4m3`'s Definitions and the FP8 cache's latent row `dsa_ds_mla.DsaLatentRowFp8_v1` against models written here from the
+kernels' sources (`test_dsa`'s exact-rational model): the row, whose bf16 half is `DsaLatentRowDsMla_v1`'s, and `fused_q_cutedsl`'s
+MQA and indexer heads, at the served scale 1.0 and at a power of two."""
 from __future__ import annotations
 
 from fractions import Fraction
@@ -26,7 +26,7 @@ def _over(v: int, scale: float) -> int:
 def test_the_latent_rows_bf16_half_is_ds_mlas_and_its_cache_is_e4m3_of_the_norm_and_the_rotation_over_the_scale(scale):
     rng = np.random.default_rng(11)
     kv, w, cs = _bf16(rng, 576, 3.0), _bf16(rng, 512), _cs(rng)
-    got = _flat(evaluate(bind(E.DsaLatentRowE4m3, KVL=512, R=64, EPS=1e-5, SCALE=scale), kv, w, cs))
+    got = _flat(evaluate(bind(dsa_ds_mla.DsaLatentRowFp8, KVL=512, R=64, EPS=1e-5), kv, w, cs, D.f32_bits(scale)))
     ds = _flat(evaluate(bind(dsa_ds_mla.DsaLatentRowDsMla, KVL=512, R=64, TILE=128, EPS=1e-5), kv, w, cs))
     assert got[:576] == ds[:576]
     r = evaluate(bind(dsa_norm.DsaRMSNormSumSq, N=512, EPS=1e-5), kv[:512])[0]

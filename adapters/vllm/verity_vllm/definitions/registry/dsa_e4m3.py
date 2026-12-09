@@ -1,26 +1,20 @@
-"""[GLM-5.3] The DSA steps that write e4m3 on the plain FP8 KV cache (`--kv-cache-dtype fp8`) on cc 10.x, vLLM d9105ea80:
+"""[GLM-5.3] The DSA query steps that write e4m3 on the plain FP8 KV cache (`--kv-cache-dtype fp8`) on cc 10.x, vLLM d9105ea80
+(the cache row itself is `dsa_ds_mla.DsaLatentRowFp8_v1`): `fused_q_cutedsl` (nvidia/ops/fused_q_cutedsl.py), which `fused_q`
+runs on cc >= 10.0 when it quantizes the MQA query (kernels.py:876-930), in two parts:
 
-1. `_fused_norm_rope_kernel` program 1 under ``MLA_CACHE_FP8`` (models/deepseek_v32/common/kernels.py:210-312): kv_c_out and
-   k_pe_out as `dsa_ds_mla`'s row writes them, and the 576-byte cache entry [e4m3(y_i / s) | e4m3(r_j / s)], y the norm's f32
-   output before its bf16 rounding (`dsa_ds_mla`'s y), r the f32 rotation of k_pe before its bf16 rounding, s the layer's
-   k_scale (``mla_cache_scale_ptr``); ``/`` is Triton's `div.full.f32` (`dsa_ds_mla`'s tiles) and the cast
-   `cvt.rn.satfinite.e4m3x2.f32`.
-2. `fused_q_cutedsl` (nvidia/ops/fused_q_cutedsl.py), which `fused_q` runs on cc >= 10.0 when it quantizes the MQA query
-   (kernels.py:876-930), in two parts:
-   - the MQA query, per head [e4m3(f32(ql_nope_i) * inv) | e4m3(r_j * inv)], inv = 1 / q_scale, r the f32 rotation of q_pe
-     (:236-289);
-   - the indexer query, per head: the f32 rotation of its first 64 elements, amax = the `fmax` of 1e-4 and every |value|,
-     scale = 2^ceil(log2(amax * f32(1/448))) by its exponent bits and inv = 1 / scale by its bits, e4m3(value * inv), and the
-     head's weight (f32(w) * scale) * f32(softmax_scale * head_scale) (:291-420).
+- the MQA query, per head [e4m3(f32(ql_nope_i) * inv) | e4m3(r_j * inv)], inv = 1 / q_scale, r the f32 rotation of q_pe
+  (:236-289);
+- the indexer query, per head: the f32 rotation of its first 64 elements, amax = the `fmax` of 1e-4 and every |value|,
+  scale = 2^ceil(log2(amax * f32(1/448))) by its exponent bits and inv = 1 / scale by its bits, e4m3(value * inv), and the
+  head's weight (f32(w) * scale) * f32(softmax_scale * head_scale) (:291-420).
 
 Every rotation is `dsa.rope_interleaved`'s: each element's own product fused, its partner's rounded (a product of two bf16 words
 is exact in f32 but where it overflows or leaves f32's normal range).
 
-Registered: `DsaLatentRowE4m3_v1{KVL, R, EPS, SCALE}` (kv: KVL + R bf16, w: KVL bf16, cs: R bf16) -> (latent: KVL + R bf16, cache:
-KVL + R e4m3); `DsaMqaQCuteDslHead_v1{NOPE, R, SCALE}` (x: NOPE bf16, pe: R bf16, cs: R bf16) -> NOPE + R e4m3 and
+Registered: `DsaMqaQCuteDslHead_v1{NOPE, R, SCALE}` (x: NOPE bf16, pe: R bf16, cs: R bf16) -> NOPE + R e4m3 and
 `DsaMqaQCuteDsl_v1{NH, NOPE, R, SCALE}`, a token's NH heads; `DsaIndexerQCuteDslHead_v1{D, ROPE, NH}` (q: D bf16, cs: ROPE bf16, w:
-bf16) -> (D e4m3, f32) and `DsaIndexerQCuteDsl_v1{H, D, ROPE}`, a token's H heads.  SCALE is the cache's k_scale or the query's
-q_scale as served (1.0 on GLM-5.3, which sets neither).
+bf16) -> (D e4m3, f32) and `DsaIndexerQCuteDsl_v1{H, D, ROPE}`, a token's H heads.  SCALE is the query's q_scale as served
+(1.0 on GLM-5.3, which does not set it).
 """
 from __future__ import annotations
 
@@ -29,9 +23,6 @@ from verity.circuits.refs import Coll, concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
 from verity_vllm.definitions.registry import dsa as D
-from verity_vllm.definitions.registry import dsa_norm as DN
-from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
 from verity_vllm.definitions.registry.fp8 import E4M3
 from verity_vllm.definitions.registry.prims import BF16, F32
 
@@ -44,38 +35,6 @@ _CONF = ("model-untested: read from the kernels' sources at the commits the modu
 
 def _row(n: int, words: list, t=E4M3) -> Coll:
     return Coll(Array(n, t), concat([w.refs for w in words]))
-
-
-def _scaled(o: D.Ops, SCALE: float):
-    """x / SCALE as Triton's `div.full.f32`: `DivFullScaleA(x, s)` times `DivFullRcp(s)`, the reciprocal once."""
-    s = o.word(D.f32_bits(SCALE))
-    rcp = o.rcp(s)
-    return lambda x: o.mul(o.scale_a(x, s), rcp)
-
-
-def check_row(KVL: int, R: int, EPS: float, SCALE: float) -> None:
-    DN.check_statics(KVL, EPS)
-    if not (R > 0 and R % 2 == 0 and SCALE > 0):
-        raise ValueError(f"DsaLatentRowE4m3: an even rotary width and a positive cache scale (R={R}, SCALE={SCALE})")
-
-
-@composite("DsaLatentRowE4m3", 1, ["KVL", "R", "EPS", "SCALE"],
-           lambda S: ((("kv", Array(S.KVL + S.R, BF16)), ("w", Array(S.KVL, BF16)), ("cs", Array(S.R, BF16))),
-                      Tuple(Array(S.KVL + S.R, BF16), Array(S.KVL + S.R, E4M3))),
-           conformance=_CONF)
-def DsaLatentRowE4m3(B, S, kv, w, cs):
-    """One token's program-1 row under ``MLA_CACHE_FP8``: r = `DsaRMSNormSumSq_v1{KVL, EPS}` of kv's first KVL words, y_i =
-    `F32Mul(F32Mul(r, f32(kv_i)), f32(w_i))`; latent = [`F2fpBf16`(y) | `RoPEHeadGptJ_v2{R}`(kv's last R, cs)] (kv_c_out and
-    k_pe_out); cache = `F32ToE4m3Sat` of y and of the f32 rotation (`dsa.rope_interleaved`), each divided by SCALE."""
-    check_row(S.KVL, S.R, S.EPS, S.SCALE)
-    o = D.word_ops(B)
-    r = B.call(bind(DN.DsaRMSNormSumSq, N=S.KVL, EPS=S.EPS), kv[0:S.KVL])
-    y = [o.mul(o.mul(r, o.cvt(kv[i])), o.cvt(w[i])) for i in range(S.KVL)]
-    kpe = B.call(bind(RoPEHeadGptJV2, D=S.R), kv[S.KVL:S.KVL + S.R], cs)
-    rot = D.rope_interleaved(o, [o.cvt(kv[S.KVL + i]) for i in range(S.R)], cs, S.R)
-    div = _scaled(o, S.SCALE)
-    latent = Coll(Array(S.KVL + S.R, BF16), concat([*(B.call(P.F2fpBf16, v).refs for v in y), kpe.refs]))
-    return tuple_of(latent, _row(S.KVL + S.R, [o.e4m3(div(v)) for v in y + rot]))
 
 
 def check_mqa(NOPE: int, R: int, SCALE: float) -> None:
@@ -136,4 +95,4 @@ def DsaIndexerQCuteDsl(B, S, q, cs, w):
     return D.heads(B, bind(DsaIndexerQCuteDslHead, D=S.D, ROPE=S.ROPE, NH=S.H), S.H, S.D, q, cs, w)
 
 
-DSA_E4M3_COMPOSITES = [DsaLatentRowE4m3, DsaMqaQCuteDslHead, DsaMqaQCuteDsl, DsaIndexerQCuteDslHead, DsaIndexerQCuteDsl]
+DSA_E4M3_COMPOSITES = [DsaMqaQCuteDslHead, DsaMqaQCuteDsl, DsaIndexerQCuteDslHead, DsaIndexerQCuteDsl]

@@ -28,7 +28,7 @@ class ObserverConfig:
     snapshot_dir: Path | None = None
     snapshot_max_bytes: int = 32 << 20
     snapshot_max_bytes_op: int | None = None   # limit at dispatcher-call events (None: snapshot_max_bytes); Triton launches keep the full limit
-    snapshot_roots: bool = False         # the weight roots' bytes once, at the first snapshot step (event -1): a run without a checkpoint
+    snapshot_roots: bool = False         # the weight and buffer roots' bytes once, at the first snapshot step (event -1): a run without a checkpoint
     arena_bytes: int = 1 << 30
     draft: bool = False                  # "record" only: the speculator's `propose` as the step's phase "draft", its model's tensors as roots
 

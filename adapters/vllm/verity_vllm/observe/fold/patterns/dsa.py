@@ -18,7 +18,7 @@ from typing import Any
 
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.registry import dsa, dsa_e4m3, dsa_topk_mask
+from verity_vllm.definitions.registry import dsa, dsa_topk_mask
 from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
 from verity_vllm.definitions.registry.dsa_norm import DsaRMSNorm
 from verity_vllm.definitions.registry.sparse_mla import SPARSE_MLA_GLM53
@@ -30,7 +30,6 @@ from verity_vllm.observe.events import TritonLaunch, ViewDesc
 from verity_vllm.observe.fold.patterns.collectives import TpFusedAllReduceRmsNorm
 from verity_vllm.observe.fold.patterns.cublas import CublasLinear, MlaAbsorbBmm
 from verity_vllm.observe.fold.patterns.dsa_cache import (
-    SERVED_KV_SCALE,
     _indexer_launches,
     DsMlaCache,
     _ds_mla_cache,
@@ -190,7 +189,7 @@ NORM_PINS["fp8"] = {**NORM_PINS["bf16"], "MLA_CACHE_FP8": True}
 class DsaNormRope:
     """The recorded ``_fused_norm_rope_kernel`` as four per-token computations; under ``MLA_CACHE_DS_MLA`` its kv norm and k rotation
     are one `DsaLatentRowDsMla_v1` a token, whose bf16 row is the launch's kv and k_pe outputs and, with its NoPE bytes and scales, the
-    token's `fp8_ds_mla` cache entry; under ``MLA_CACHE_FP8`` one `DsaLatentRowE4m3_v1` a token, whose bf16 row is those outputs and
+    token's `fp8_ds_mla` cache entry; under ``MLA_CACHE_FP8`` one `DsaLatentRowFp8_v1` a token, over the layer's k_scale,, whose bf16 row is those outputs and
     whose e4m3 row the token's cache entry."""
 
     name = "dsa.fused_norm_rope"
@@ -342,12 +341,15 @@ class DsaNormRope:
 
     def _e4m3(self, node: TreeNode, ctx: StepContext, a: dict, M: int, pos: tuple[int, ...], eps: float | None
               ) -> tuple[list[Compute | Transparent], ViewDesc, tuple[int, ...]] | Unsupported:
-        """The token's `DsaLatentRowE4m3_v1` over its adjacent kv and k_pe words: its bf16 row, into a fold-private row whose two parts
+        """The token's `DsaLatentRowFp8_v1` over its adjacent kv and k_pe words and the layer's k_scale: its bf16 row, into a fold-private row whose two parts
         are copied to kv_out and kpe_out, and its e4m3 row, the token's slot of the [blocks, 64, 576] e4m3 cache."""
         kv, kvw, kpe, cs = a.get("kv_ptr"), a.get("kv_rms_norm_w_ptr"), a.get("kpe_ptr"), a.get("kpe_rope_cos_sin_cache_ptr")
-        kvo, kpo, m = a.get("kv_out_ptr"), a.get("kpe_out_ptr"), a.get("mla_cache_ptr")
-        if not all(isinstance(v, ViewDesc) for v in (kvo, kpo)):
-            return unsupported(node, "fp8 cache norm/RoPE outputs are not bound", kv_out=repr(kvo), kpe_out=repr(kpo))
+        kvo, kpo, m, ks = a.get("kv_out_ptr"), a.get("kpe_out_ptr"), a.get("mla_cache_ptr"), a.get("mla_cache_scale_ptr")
+        if not all(isinstance(v, ViewDesc) for v in (kvo, kpo, ks)):
+            return unsupported(node, "fp8 cache norm/RoPE outputs or k_scale are not bound", kv_out=repr(kvo), kpe_out=repr(kpo),
+                               k_scale=repr(ks))
+        if ks.dtype != "float32" or ks.numel != 1:
+            return unsupported(node, "fp8 cache k_scale is not one f32", k_scale=repr(ks))
         KVL, R = 512, 64
         if kpe.alloc != kv.alloc or kpe.offset != kv.offset + KVL or kpe.strides != kv.strides or kv.strides[1] != 1:
             return unsupported(node, "kv and k_pe are not adjacent words of one row", kv=repr(kv), kpe=repr(kpe))
@@ -368,10 +370,10 @@ class DsaNormRope:
         mod = _module(node)
         row = ViewDesc(scratch_view(kv, node.id, 0, 1).alloc, 0, (M, KVL + R), (KVL + R, 1), "bfloat16", kv.device)
         lo, hi = (ViewDesc(row.alloc, o, (M, w), row.strides, row.dtype, row.device) for o, w in ((0, KVL), (KVL, R)))
-        latent = Compute(bind(dsa_e4m3.DsaLatentRowE4m3, KVL=KVL, R=R, EPS=eps, SCALE=SERVED_KV_SCALE), M,
-                         (PerRow(ViewDesc(kv.alloc, kv.offset, (M, KVL + R), kv.strides, kv.dtype, kv.device)), Shared(kvw), Gather(cs, pos)),
-                         (PerRow(row), Gather(rows, slots)), (), hint=f"{mod}/kv_a_layernorm", kernels=(NORM_KERNEL,),
-                         pattern=self.name, roots=(None, _root(ctx, kvw), _root(ctx, cs)))
+        latent = Compute(vocab_kind(ctx, "dsa_latent_row_fp8", KVL=KVL, R=R, EPS=eps), M,
+                         (PerRow(ViewDesc(kv.alloc, kv.offset, (M, KVL + R), kv.strides, kv.dtype, kv.device)), Shared(kvw), Gather(cs, pos),
+                          Shared(ks)), (PerRow(row), Gather(rows, slots)), (), hint=f"{mod}/kv_a_layernorm", kernels=(NORM_KERNEL,),
+                         pattern=self.name, roots=(None, _root(ctx, kvw), _root(ctx, cs), _root(ctx, ks)))
         moves = [Transparent("move", (), src=PerRow(lo), dst=PerRow(kvo), rows=M, hint=f"{mod}/kv_c_out", pattern=self.name),
                  Transparent("move", (), src=PerRow(hi), dst=PerRow(kpo), rows=M, hint=f"{mod}/k_pe_out", pattern=self.name)]
         return [latent, *moves], rows, slots

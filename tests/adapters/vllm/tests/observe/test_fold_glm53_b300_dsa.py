@@ -1,6 +1,6 @@
 """GLM-5.3's DSA launches on the B300's FP8 cache (`--kv-cache-dtype fp8`), folded as vLLM d9105ea80 issues them on cc 10.3:
 
-* the fused norm/RoPE launch under ``MLA_CACHE_FP8`` is the q norm, one `DsaLatentRowE4m3_v1` a token into a fold-private bf16 row
+* the fused norm/RoPE launch under ``MLA_CACHE_FP8`` is the q norm, one `DsaLatentRowFp8_v1` a token into a fold-private bf16 row
   copied to kv_out and kpe_out and into the token's e4m3 cache slot, and the index-K row; its kv and k_pe must be one row's adjacent
   words and its strides the cache's;
 * `fused_q_cutedsl`, recorded at its Python entry, is one `DsaMqaQCuteDsl_v1` and, on an indexer layer, one `DsaIndexerQCuteDsl_v1` a
@@ -33,11 +33,15 @@ def _b300(requests=TWO, slots=(5, 70)):
     return ctx
 
 
+K_SCALE = view(92, (), "float32")
+
+
 def _fp8_norm(rows=2, **args):
     bound = {"kv_ptr": view(73, (rows, 512), "bfloat16", strides=(576, 1)),
              "kpe_ptr": view(73, (rows, 64), "bfloat16", offset=512, strides=(576, 1)),
              "kv_out_ptr": view(90, (rows, 512), "bfloat16"), "kpe_out_ptr": view(91, (rows, 64), "bfloat16"),
-             "mla_cache_ptr": CACHE, "mla_cache_block_stride": 64 * 576, "mla_cache_entry_stride": 576, **args}
+             "mla_cache_ptr": CACHE, "mla_cache_block_stride": 64 * 576, "mla_cache_entry_stride": 576,
+             "mla_cache_scale_ptr": K_SCALE, **args}
     return _norm(rows=rows, consts={"MLA_CACHE_FP8": True}, **bound)
 
 
@@ -47,10 +51,11 @@ def test_the_fp8_caches_norm_rope_is_the_q_norm_one_e4m3_latent_row_a_token_its_
     assert isinstance(r, Group), r
     q_norm, latent, kv_out, kpe_out, index_k = r.parts
     assert [spec_label(p.spec) for p in (q_norm, latent, index_k)] == [
-        "DsaRMSNorm_v1{N=2048,EPS=1e-06}", "DsaLatentRowE4m3_v1{KVL=512,R=64,EPS=1e-05,SCALE=1.0}",
+        "DsaRMSNorm_v1{N=2048,EPS=1e-06}", "DsaLatentRowFp8_v1{KVL=512,R=64,EPS=1e-05}",
         "DsaIndexerKRow_v1{D=128,ROPE=64,EPS=0.0001}"]
     assert isinstance(latent, Compute) and latent.operands == (
-        PerRow(view(73, (2, 576), "bfloat16", strides=(576, 1))), Shared(view(74, (512,), "bfloat16")), Gather(CS, (5, 9)))
+        PerRow(view(73, (2, 576), "bfloat16", strides=(576, 1))), Shared(view(74, (512,), "bfloat16")), Gather(CS, (5, 9)),
+        Shared(K_SCALE)), "the cache scale is the layer's k_scale as the kernel reads it"
     row = latent.outputs[0].view
     assert latent.outputs[1] == Gather(ROWS, (5, 70)) and (row.shape, row.dtype) == ((2, 576), "bfloat16")
     assert [(m.effect, m.dst) for m in (kv_out, kpe_out)] == [("move", PerRow(view(90, (2, 512), "bfloat16"))),
@@ -61,9 +66,11 @@ def test_the_fp8_caches_norm_rope_is_the_q_norm_one_e4m3_latent_row_a_token_its_
 @pytest.mark.parametrize("kw,reason", [
     ({"kpe_ptr": view(75, (2, 64), "bfloat16")}, "kv and k_pe are not adjacent words of one row"),
     ({"mla_cache_entry_stride": 656}, "fp8 cache block and entry strides are not the cache's"),
-    ({"kv_out_ptr": None}, "fp8 cache norm/RoPE outputs are not bound"),
+    ({"kv_out_ptr": None}, "fp8 cache norm/RoPE outputs or k_scale are not bound"),
+    ({"mla_cache_scale_ptr": None}, "fp8 cache norm/RoPE outputs or k_scale are not bound"),
+    ({"mla_cache_scale_ptr": view(92, (2,), "float32")}, "fp8 cache k_scale is not one f32"),
     ({"mla_cache_ptr": view(77, (2, 64, 576), "bfloat16")}, "fused norm/RoPE is not bf16 over an e4m3 cache"),
-], ids=["kpe-apart", "entry-stride", "kv-out", "bf16-cache"])
+], ids=["kpe-apart", "entry-stride", "kv-out", "k-scale", "k-scale-shape", "bf16-cache"])
 def test_an_fp8_caches_norm_rope_off_its_row_or_cache_is_refused(kw, reason):
     off = D.DsaNormRope().match(_fp8_norm(**kw), _b300())
     assert isinstance(off, Unsupported) and off.reason == reason

@@ -143,7 +143,7 @@ class Options:
                                                help="lower per-tensor cap at dispatcher-call events (aten / custom ops); Triton launch events keep --snapshot-max-bytes "
                                                "(a large launch output is copied once at the launch, not at every view that touches it)")
     snapshot_roots: bool = option("--snapshot-roots", default=False, action="store_true",
-                                  help="snapshot the weight roots once, at the first snapshot step: a run with no checkpoint (load_format=dummy)")
+                                  help="snapshot the weight and buffer roots once, at the first snapshot step: a run with no checkpoint (load_format=dummy)")
     no_observer: bool = option("--no-observer", default=False, action="store_true",
                                help="non-interference control: same workload, no observer")
     no_reenter: bool = option("--no-reenter", default=False, action="store_true")

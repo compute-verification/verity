@@ -89,9 +89,9 @@ def _ds_mla_cache(m: ViewDesc, s: ViewDesc, r: ViewDesc, KVL: int, tiles: int, R
                       ViewDesc(r.alloc, r.offset + (KVL + 4 * tiles) // 2, (n, R), (W // 2, 1), r.dtype, r.device), nb, BS, W)
 
 
-#: the layer's k_scale and q_scale as GLM-5.3 serves them: vLLM's default for an MLA layer, which its checkpoint does not set; the
-#: kernels read them from device memory, so a Call over another scale is a mismatch on its words
-SERVED_KV_SCALE = SERVED_Q_SCALE = 1.0
+#: the layer's q_scale as GLM-5.3 serves it: vLLM's default for an MLA layer, which its checkpoint does not set; the kernel reads it
+#: from device memory, so a Call over another scale is a mismatch on its words
+SERVED_Q_SCALE = 1.0
 
 
 def _indexer_launches(ctx: StepContext) -> list:
@@ -109,4 +109,4 @@ def _indexer_launches(ctx: StepContext) -> list:
     return [[rows[0] for _req, rows in reqs[:k]], reqs[k:]]
 
 
-__all__ = ["SERVED_KV_SCALE", "SERVED_Q_SCALE", "DsMlaCache", "record_sms"]
+__all__ = ["SERVED_Q_SCALE", "DsMlaCache", "record_sms"]

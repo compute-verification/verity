@@ -113,7 +113,7 @@ class Capture:
         self.namer: ModuleNamer | None = None
         self.root_allocs: set[int] = set()
         self.roots: list[Root] = []
-        self._weight_tensors: list[tuple[ViewDesc, torch.Tensor]] = []
+        self._root_tensors: list[tuple[ViewDesc, torch.Tensor]] = []
         self.step_index = 0
         self._cur: _Step | None = None
         self._pending: _Step | None = None
@@ -231,8 +231,8 @@ class Capture:
                         self._write(e)
                     r = Root(view, role, prefix + name)
                     self.roots.append(r)
-                    if role == "weight":
-                        self._weight_tensors.append((view, t))
+                    if role in ("weight", "buffer"):
+                        self._root_tensors.append((view, t))
                     self._write(r)
 
     def _install_external_buffers(self) -> None:
@@ -391,17 +391,17 @@ class Capture:
             self._arena.reset()
             self._snap_pending = []
             self._kv_blocks_in_step = []
-            if self.cfg.snapshot_roots and self._weight_tensors:
+            if self.cfg.snapshot_roots and self._root_tensors:
                 self._snapshot_weights(st)
         return st
 
     def _snapshot_weights(self, st: _Step) -> None:
-        """Every weight root's spanned bytes, written synchronously as event -1 (before every call), once."""
+        """Every weight and buffer root's spanned bytes, written synchronously as event -1 (before every call), once."""
         assert self.cfg.snapshot_dir is not None
         t0 = time.perf_counter()
         from torch.utils._python_dispatch import _disable_current_modes
         with _disable_current_modes():
-            for view, t in self._weight_tensors:
+            for view, t in self._root_tensors:
                 if t.numel():
                     off, nbytes = spanned_bytes(t)
                     sha, fname, wrote = write_once(Path(self.cfg.snapshot_dir), st.step,
@@ -411,7 +411,7 @@ class Capture:
                                              "shape": list(view.shape), "strides": list(view.strides), "byte_offset": off,
                                              "nbytes": nbytes, "layout": "spanned-storage-bytes", "sha256": sha, "file": fname,
                                              "step": st.step})
-        self._weight_tensors = []
+        self._root_tensors = []
         self.timing["snapshot_s"] += time.perf_counter() - t0
 
     def _pin(self, name: str, n: int, dtype: torch.dtype, shape: tuple[int, ...] | None = None) -> torch.Tensor:
