@@ -4,10 +4,10 @@ public import CoreProtocol.Subparties
 
 /-!
 Where a subparty's walk of a spec's order stands (`Cursor`), so that the process that hosts the subparty reads, at a
-move, only the entries of the order it has not passed. It passes a round it is no party to, a round whose message it
-holds and takes, and a run inside that has ended for it, each of which its walk passes under every device; a message
-that comes later into a run it passed takes it back to the order's start. The walk from it is the subparty's walk
-of the whole log (`Cursor.Tracks.walk`).
+move, only the entries of the order it has not passed, in the run itself and in each run inside it stands in. It
+passes a round it is no party to, a round whose message it holds and takes, and a run inside that has ended for it,
+each of which its walk passes under every device; a message that comes later into a run it passed takes it back to the
+order's start. The walk from it is the subparty's walk of the whole log (`Cursor.Tracks.walk`).
 -/
 
 @[expose] public section
@@ -55,6 +55,34 @@ theorem inside_append {log es : Log} {place : Nat} (h : apart es place) : (log +
     simp [this]
   · rfl
 
+theorem inside_append_all (a b : Log) (place : Nat) : (a ++ b).inside place = a.inside place ++ b.inside place := by
+  unfold inside
+  rw [Array.filterMap_append Array.size_append]
+
+theorem outside_append_all (a b : Log) (place : Nat) :
+    (a ++ b).outside place = a.outside place ++ b.outside place := by
+  unfold outside
+  rw [Array.filter_append Array.size_append]
+
+/-- An entry of the run at `place` is an entry of the log in that run. -/
+theorem mem_inside {es : Log} {place : Nat} {e' : Entry} (h : e' ∈ es.inside place) :
+    ∃ e ∈ es, e.run = place :: e'.run ∧ { e with run := e'.run } = e' := by
+  unfold inside at h
+  rw [Array.mem_filterMap] at h
+  obtain ⟨e, he, hf⟩ := h
+  refine ⟨e, he, ?_⟩
+  split at hf
+  · rename_i first rest hr
+    split at hf
+    · rename_i hp
+      simp only [Option.some.injEq] at hf
+      subst hf
+      simp only [beq_iff_eq] at hp
+      subst hp
+      exact ⟨by simp [hr], rfl⟩
+    · cases hf
+  · cases hf
+
 theorem outside_append {log es : Log} {place : Nat} (h : apart es place) :
     (log ++ es).outside place = log.outside place ++ es := by
   unfold outside
@@ -63,6 +91,18 @@ theorem outside_append {log es : Log} {place : Nat} (h : apart es place) :
   rw [Array.filter_eq_self]
   intro e he
   simpa using h e he
+
+theorem inside_apart {es : Log} {place : Nat} (h : apart es place) : es.inside place = #[] := by
+  have := inside_append (log := #[]) h
+  rw [Array.empty_append] at this
+  rw [this]
+  simp [inside]
+
+theorem outside_apart {es : Log} {place : Nat} (h : apart es place) : es.outside place = es := by
+  have := outside_append (log := #[]) h
+  rw [Array.empty_append] at this
+  rw [this]
+  simp [outside]
 
 end Log
 
@@ -84,30 +124,6 @@ theorem Message.step_append {W : Type} (m : Message W) (p : Party) (d : Device) 
   simp only [Log.message_append es h, h, Log.without_append es h]
   repeat' split
   all_goals first | rfl | simp_all
-
-/-- A step's move is never the run's end. -/
-theorem Message.step_not_done {W : Type} (m : Message W) (p : Party) (d : Device) (id : String) (parties : List Party)
-    (given : p.Reads W) (log : Log) (held : Held) (bit : Option Stamped) :
-    m.step p d id parties given log held ≠ .move (.done bit) := by
-  unfold Message.step
-  cases log.message held.size <;> simp only [ne_eq] <;> (repeat' split) <;> simp
-
-theorem Message.step_on {W : Type} (m : Message W) (p : Party) (d d' : Device) (id : String) (parties : List Party)
-    (given : p.Reads W) (log : Log) (held : Held) {read : Option ByteArray} {rest : Log} {held' : Held}
-    (h : m.step p d id parties given log held = .on read rest held') :
-    m.step p d' id parties given log held = .on read rest held' := by
-  cases hm : log.message held.size with
-  | some e => rw [← Message.step_held m p d d' id parties given log held hm]; exact h
-  | none =>
-    exfalso
-    revert h
-    unfold Message.step
-    simp only [hm]
-    (repeat' split) <;> simp
-
-theorem Move.under_done {place : Nat} {move : Move} {bit : Option Stamped} (h : move.under place = .done bit) :
-    move = .done bit := by
-  cases move <;> simp_all [Move.under]
 
 /-- The move of a subparty's walk in the run at `held.size` of an order: its walk of the run's order where it reads
 the run, and else the run's end. -/
@@ -134,143 +150,86 @@ theorem Order.subparty_run {W W' : Type} (p : Party) (device : Device) (parts : 
   rw [Order.subparty]
   rfl
 
-/-- While the walk waits in a run before, it never ends the run. -/
-theorem Order.subparty_waits_not_done {W : Type} (p : Party) (device : Device) (parts : Subparties) (k : Nat)
-    (order : Order W) : ∀ (id : String) (parties : List Party) (given : p.Reads W) (log : Log) (held : Held)
-      (path : Path) (mode : Side) (w : Waits) (bit : Option Stamped),
-      order.subparty p device parts k id parties given log held path mode (some w) ≠ .done bit := by
-  induction order with
-  | round m next ih =>
-    intro id parties given log held path mode w bit
-    unfold Order.subparty
-    split
-    · exact ih _ _ _ _ _ _ _ _ _ _
-    · simp
-  | run inner input inside order next _ ihNext =>
-    intro id parties given log held path mode w bit
-    rw [Order.subparty_run]
-    cases Order.innerMove p device parts k inner input inside order given log held path mode <;>
-      first | exact ihNext _ _ _ _ _ _ _ _ _ | (intro h; cases h)
-  | last check =>
-    intro id parties given log held path mode w bit
-    unfold Order.subparty
-    simp
-
-theorem lastMove_done (p : Party) (d d' : Device) (id : String) (check : View Unit → Flock.V Unit) (log : Log)
-    (held : Held) (bit : Option Stamped) (h : lastMove p d id check log held = .done bit) :
-    lastMove p d' id check log held = .done bit := by
-  unfold lastMove at h ⊢
-  by_cases hp : (p != .verifier) = true
-  · simp only [hp, ite_true] at h ⊢
-    exact h
-  · simp only [hp, Bool.false_eq_true, ite_false] at h ⊢
-    cases hf : log.find? (fun e => e.run.isEmpty && e.place == held.size && e.sender == p && e.receivers.isEmpty) with
-    | some b => rw [hf] at h; exact h
-    | none => rw [hf] at h; simp at h
-
-/-- **Where a walk ends a run, it ends it under every device**: the run's end reads no device. -/
-theorem Order.subparty_done {W : Type} (p : Party) (d d' : Device) (parts : Subparties) (k : Nat)
-    (order : Order W) : ∀ (id : String) (parties : List Party) (given : p.Reads W) (log : Log) (held : Held)
-      (path : Path) (mode : Side) (bit : Option Stamped),
-      order.subparty p d parts k id parties given log held path mode none = .done bit →
-      order.subparty p d' parts k id parties given log held path mode none = .done bit := by
-  induction order with
-  | round m next ih =>
-    intro id parties given log held path mode bit h
-    unfold Order.subparty at h ⊢
-    by_cases hp : m.holds p
-    · simp only [hp, Bool.not_true, Bool.false_eq_true, ite_false] at h ⊢
-      by_cases ho : mode = .own
-      · simp only [ho, beq_self_eq_true, ite_true] at h ⊢
-        cases hs : m.step p d id parties given log held with
-        | move move =>
-          rw [hs] at h
-          subst h
-          exact absurd hs (Message.step_not_done m p d id parties given log held bit)
-        | on read rest held' =>
-          rw [hs] at h
-          rw [Message.step_on m p d d' id parties given log held hs]
-          exact ih _ _ _ _ _ _ _ _ _ h
-      · have : (mode == .own) = false := by simpa using ho
-        simp only [this, Bool.false_eq_true, ite_false] at h ⊢
-        cases hm : log.message held.size with
-        | none => rw [hm] at h; simp at h
-        | some e => simp only [hm] at h ⊢; exact ih _ _ _ _ _ _ _ _ _ h
-    · simp only [hp, Bool.not_false, ite_true] at h ⊢
-      exact ih _ _ _ _ _ _ _ _ _ h
-  | run inner input inside order next ihOrder ihNext =>
-    intro id parties given log held path mode bit h
-    rw [Order.subparty_run] at h ⊢
-    have same : ∀ b, Order.innerMove p d parts k inner input inside order given log held path mode = .done b →
-        Order.innerMove p d' parts k inner input inside order given log held path mode = .done b := by
-      intro b hb
-      unfold Order.innerMove at hb ⊢
-      split at hb
-      · exact ihOrder _ _ _ _ _ _ _ _ hb
-      · exact hb
-    cases hr : Order.innerMove p d parts k inner input inside order given log held path mode
-    case done b =>
-      rw [hr] at h
-      rw [same b hr]
-      exact ihNext _ _ _ _ _ _ _ _ h
-    case wait wake senders =>
-      rw [hr] at h
-      exact absurd h (Order.subparty_waits_not_done p d parts k next _ _ _ _ _ _ _ _ _)
-    all_goals (rw [hr] at h; cases h)
-  | last check =>
-    intro id parties given log held path mode bit h
-    unfold Order.subparty at h ⊢
-    simp only at h ⊢
-    split at h
-    · exact lastMove_done p d d' id check log held bit h
-    · exact h
-    · exact h
-
-/-- **Where subparty `k`'s walk of an order stands**: the order it has yet to reach, of a run of the spec `id` among
-`parties`, what the party is given there, what the subparty holds of the run that the order has yet to reach (`log`)
-and of the entries before (`held`), and the places of the runs inside it that it has passed (`passed`). -/
-structure Cursor (p : Party) : Type 1 where
-  W : Type
-  order : Order W
-  id : String
-  parties : List Party
-  given : p.Reads W
-  log : Log
-  held : Held
-  path : Path
-  mode : Side
-  passed : List Nat := []
+/-- **Where subparty `k`'s walk of an order stands**: at an entry of the order of a run (`order`), or inside the run
+at an entry of the order, where its walk of that run stands (`run`). -/
+inductive Cursor (p : Party) : Type 1 where
+  /-- At `order`, the order it has yet to reach, of a run of the spec `id` among `parties`: what the party is given
+  there, what the subparty holds of the run that the order has yet to reach (`log`) and of the entries before (`held`),
+  and the places of the runs inside it that it has passed (`passed`). -/
+  | order {W : Type} (order : Order W) (id : String) (parties : List Party) (given : p.Reads W) (log : Log)
+      (held : Held) (path : Path) (mode : Side) (passed : List Nat)
+  /-- Inside the run at `held.size`, where its walk of that run stands (`inner`): `next` is the order after the run, and
+  `log` what the subparty holds of the run that the order has yet to reach but the run's own entries. -/
+  | run {W : Type} (inner : Cursor p) (next : Order W) (id : String) (parties : List Party) (given : p.Reads W)
+      (log : Log) (held : Held) (path : Path) (mode : Side) (passed : List Nat)
 
 namespace Cursor
 
 variable {p : Party} (parts : Subparties) (k : Nat)
 
+/-- Where it stands in the outermost run: the place of the entry, the run's path and its spec's id. -/
+def outermost : Cursor p → Nat × Path × String
+  | .order _ id _ _ _ held path _ _ | .run _ _ id _ _ _ held path _ _ => (held.size, path, id)
+
 /-- The move from where it stands. -/
-def walk (c : Cursor p) (device : Device) : Move :=
-  c.order.subparty p device parts k c.id c.parties c.given c.log c.held c.path c.mode none
+def walk : Cursor p → Device → Move
+  | .order o id parties given log held path mode _, device =>
+    o.subparty p device parts k id parties given log held path mode none
+  | .run inner next id parties given log held path mode _, device =>
+    match walk inner device with
+    | .done bit => next.subparty p device parts k id parties given log (held.push bit) path mode none
+    | .wait wake senders =>
+      next.subparty p device parts k id parties given log (held.push none) path mode
+        (some (Waits.and wake senders none))
+    | move => move.under held.size
+
+/-- The run's bit, where it stands at the run's last round and its walk ends the run there (`ended_walk`). -/
+def ended : Cursor p → Option (Option Stamped)
+  | .order (.last _) _ _ _ log held _ mode _ =>
+    match mode with
+    | .own =>
+      if p != .verifier then if (log.find? (·.sender != p)).isSome then none else some none
+      else (log.find? fun e => e.run.isEmpty && e.place == held.size && e.sender == p && e.receivers.isEmpty).map
+        fun bit => some ⟨bit.bytes, bit.time⟩
+    | .above => some none
+    | .below =>
+      if p != .verifier then some none
+      else (log.find? fun e => e.run.isEmpty && e.place == held.size && e.sender == p).map
+        fun bit => some ⟨bit.bytes, bit.time⟩
+  | .order (.round _ _) _ _ _ _ _ _ _ _ | .order (.run _ _ _ _ _) _ _ _ _ _ _ _ _ | .run _ _ _ _ _ _ _ _ _ _ => none
 
 /-- The order's entry it stands at, passed, where its walk passes the entry under every device: a round it is no
-party to, a round whose message it holds and takes, or a run inside that has ended for it. -/
-def pass (c : Cursor p) : Option (Cursor p) :=
-  match c with
-  | ⟨W, .round m next, id, parties, given, log, held, path, mode, passed⟩ =>
-    if !m.holds p then some ⟨W, next none, id, parties, given, log, held.push none, path, mode, passed⟩
+party to, a round whose message it holds and takes, a run inside, which it goes into where it reads the run and else
+passes; and inside a run, the entry it stands at there, or the run's end where it ends the run (`ended`). -/
+def pass : Cursor p → Option (Cursor p)
+  | .order (.round m next) id parties given log held path mode passed =>
+    if !m.holds p then some (.order (next none) id parties given log (held.push none) path mode passed)
     else match log.message held.size with
       | none => none
       | some e =>
         if mode == .own then
           match m.step p {} id parties given log held with
-          | .on read log held => some ⟨W, next read, id, parties, given, log, held, path, mode, passed⟩
+          | .on read log held => some (.order (next read) id parties given log held path mode passed)
           | .move _ => none
         else
-          some ⟨W, next (if m.read parties then some e.bytes else none), id, parties, given,
-            log.without held.size, held.push (some ⟨e.bytes, e.time⟩), path, mode, passed⟩
-  | ⟨W, .run inner input inside order next, id, parties, given, log, held, path, mode, passed⟩ =>
-    match Order.innerMove p {} parts k inner input inside order given log held path mode with
-    | .done bit =>
-      some ⟨W, next, id, parties, given, log.outside held.size, held.push bit, path, mode, held.size :: passed⟩
-    | _ => none
-  | ⟨_, .last _, _, _, _, _, _, _, _, _⟩ => none
+          some (.order (next (if m.read parties then some e.bytes else none)) id parties given
+            (log.without held.size) (held.push (some ⟨e.bytes, e.time⟩)) path mode passed)
+  | .order (.run inner input inside o next) id parties given log held path mode passed =>
+    match (if inside.contains p then parts.side k (path ++ [held.size]) mode else none) with
+    | some side =>
+      some (.run (.order o inner inside (Party.Reads.map (input · held) p given) (log.inside held.size) #[]
+          (path ++ [held.size]) side [])
+        next id parties given (log.outside held.size) held path mode passed)
+    | none =>
+      some (.order next id parties given (log.outside held.size) (held.push none) path mode (held.size :: passed))
+  | .order (.last _) _ _ _ _ _ _ _ _ => none
+  | .run inner next id parties given log held path mode passed =>
+    match pass inner with
+    | some inner => some (.run inner next id parties given log held path mode passed)
+    | none =>
+      match ended inner with
+      | some bit => some (.order next id parties given log (held.push bit) path mode (held.size :: passed))
+      | none => none
 
 /-- Every entry it can pass, at most `fuel` of them. -/
 def advance (c : Cursor p) : Nat → Cursor p
@@ -280,11 +239,22 @@ def advance (c : Cursor p) : Nat → Cursor p
     | some c => advance c fuel
     | none => c
 
-/-- The cursor with the messages `es` held after its log. -/
-def append (c : Cursor p) (es : Log) : Cursor p := { c with log := c.log ++ es }
+/-- The cursor with the messages `es` held after its log, each where it stands in the run it is of. -/
+def append : Cursor p → Log → Cursor p
+  | .order o id parties given log held path mode passed, es =>
+    .order o id parties given (log ++ es) held path mode passed
+  | .run inner next id parties given log held path mode passed, es =>
+    .run (append inner (Log.inside es held.size)) next id parties given (log ++ Log.outside es held.size) held path mode
+      passed
 
 /-- A message is in a run it has passed. -/
-def stale (c : Cursor p) (e : Entry) : Bool := e.run.head?.any c.passed.contains
+def stale : Cursor p → Entry → Bool
+  | .order _ _ _ _ _ _ _ _ passed, e => e.run.head?.any passed.contains
+  | .run inner _ _ _ _ _ held _ _ passed, e =>
+    e.run.head?.any passed.contains ||
+      match e.run with
+      | place :: rest => place == held.size && stale inner { e with run := rest }
+      | [] => false
 
 /-- **The cursor tracks the walk of `start` over `log`**: with any messages held after, none in a run it has passed,
 its move is that walk's under every device. -/
@@ -292,88 +262,206 @@ def Tracks (start : Log → Cursor p) (log : Log) (c : Cursor p) : Prop :=
   ∀ es : Log, (∀ e ∈ es, c.stale e = false) → ∀ device, (c.append es).walk parts k device =
     (start (log ++ es)).walk parts k device
 
+theorem ended_walk {c : Cursor p} {bit : Option Stamped} (h : c.ended = some bit) (device : Device) :
+    c.walk parts k device = .done bit := by
+  cases c with
+  | order o id parties given log held path mode passed =>
+    cases o with
+    | last check =>
+      simp only [walk, Order.subparty]
+      cases mode with
+      | own =>
+        simp only [ended] at h
+        unfold lastMove
+        by_cases hp : (p != .verifier) = true
+        · simp only [hp, ite_true] at h ⊢
+          cases hf : log.find? (·.sender != p) <;> simp_all
+        · simp only [hp, Bool.false_eq_true, ite_false] at h ⊢
+          cases hf : log.find? (fun e => e.run.isEmpty && e.place == held.size && e.sender == p &&
+            e.receivers.isEmpty) <;> rw [hf] at h <;> simp_all
+      | above => simp_all [ended]
+      | below =>
+        simp only [ended] at h
+        by_cases hp : (p != .verifier) = true
+        · simp_all
+        · simp only [hp, Bool.false_eq_true, ite_false] at h ⊢
+          cases hf : log.find? (fun e => e.run.isEmpty && e.place == held.size && e.sender == p) <;> rw [hf] at h <;>
+            simp_all
+    | round => simp [ended] at h
+    | run => simp [ended] at h
+  | run => simp [ended] at h
+
+theorem append_empty (c : Cursor p) : c.append #[] = c := by
+  induction c with
+  | order => simp [append]
+  | @run W inner next id parties given log held path mode passed ih =>
+    have hi : Log.inside #[] held.size = #[] := by simp [Log.inside]
+    have ho : Log.outside #[] held.size = #[] := by simp [Log.outside]
+    simp only [append, hi, ho, ih, Array.append_empty]
+
+theorem append_append (c : Cursor p) (a b : Log) : (c.append a).append b = c.append (a ++ b) := by
+  induction c generalizing a b with
+  | order => simp [append, Array.append_assoc]
+  | @run W inner next id parties given log held path mode passed ih =>
+    simp only [append, ih, Log.inside_append_all, Log.outside_append_all, Array.append_assoc]
+
+theorem stale_append (c : Cursor p) (es : Log) (e : Entry) : (c.append es).stale e = c.stale e := by
+  induction c generalizing es e with
+  | order => rfl
+  | @run W inner next id parties given log held path mode passed ih =>
+    simp only [append, stale, ih]
+
+/-- What it holds after, in the run it stands inside, is in no run that cursor has passed. -/
+theorem stale_inside {W : Type} {inner : Cursor p} {next : Order W} {id : String} {parties : List Party}
+    {given : p.Reads W} {log : Log} {held : Held} {path : Path} {mode : Side} {passed : List Nat} {es : Log}
+    (hs : ∀ e ∈ es, (Cursor.run inner next id parties given log held path mode passed).stale e = false) :
+    ∀ e ∈ es.inside held.size, inner.stale e = false := by
+  intro e' he'
+  obtain ⟨e, he, hr, heq⟩ := Log.mem_inside he'
+  have := hs e he
+  simp only [stale, hr, List.head?_cons, Option.any_some, beq_self_eq_true, Bool.true_and,
+    Bool.or_eq_false_iff] at this
+  rw [← heq]
+  exact this.2
+
 /-- A cursor passes no run but those it passed before. -/
-theorem pass_passed {c c' : Cursor p} (h : c.pass parts k = some c') :
-    ∀ q, q ∈ c.passed → q ∈ c'.passed := by
-  intro q hq
-  match c, h with
-  | ⟨W, .round m next, id, parties, given, log, held, path, mode, passed⟩, h =>
+theorem pass_stale {c c' : Cursor p} (h : c.pass parts k = some c') {e : Entry} (he : c'.stale e = false) :
+    c.stale e = false := by
+  induction c generalizing c' e with
+  | @order W o id parties given log held path mode passed =>
+    cases o with
+    | round m next =>
+      simp only [pass] at h
+      split at h
+      · cases h; exact he
+      · split at h
+        · cases h
+        · split at h
+          · split at h
+            · cases h; exact he
+            · cases h
+          · cases h; exact he
+    | run inner input inside o next =>
+      simp only [pass] at h
+      split at h
+      · cases h
+        simp only [stale, Bool.or_eq_false_iff] at he
+        exact he.1
+      · cases h
+        simp only [stale] at he ⊢
+        cases hh : e.run.head? with
+        | none => rfl
+        | some q =>
+          rw [hh] at he
+          simp only [Option.any_some, List.contains_cons, Bool.or_eq_false_iff] at he
+          simp only [Option.any_some]
+          exact he.2
+    | last check => simp [pass] at h
+  | @run W inner next id parties given log held path mode passed ih =>
     simp only [pass] at h
     split at h
-    · cases h; exact hq
+    · rename_i inner' hp
+      cases h
+      simp only [stale, Bool.or_eq_false_iff] at he ⊢
+      refine ⟨he.1, ?_⟩
+      have h2 := he.2
+      cases hr : e.run with
+      | nil => rfl
+      | cons q rest =>
+        rw [hr] at h2
+        cases hq : (q == held.size)
+        · simp only [hq, Bool.false_and]
+        · simp only [hq, Bool.true_and] at h2 ⊢
+          exact ih hp h2
     · split at h
       · cases h
-      · split at h
-        · split at h
-          · cases h; exact hq
-          · cases h
-        · cases h; exact hq
-  | ⟨W, .run inner input inside order next, id, parties, given, log, held, path, mode, passed⟩, h =>
-    simp only [pass] at h
-    split at h
-    · cases h; exact List.mem_cons_of_mem _ hq
-    · cases h
+        simp only [stale, Bool.or_eq_false_iff] at he ⊢
+        cases hr : e.run with
+        | nil => simp
+        | cons q rest =>
+          rw [hr] at he
+          simp only [List.head?_cons, Option.any_some, List.contains_cons, Bool.or_eq_false_iff] at he
+          simp only [he.1, Bool.false_and]
+          simpa using he.2
+      · cases h
 
 /-- **A pass changes no move**, with any messages held after, none in a run the pass passed. -/
 theorem pass_walk {c c' : Cursor p} (h : c.pass parts k = some c') (es : Log) (hs : ∀ e ∈ es, c'.stale e = false)
     (device : Device) : (c'.append es).walk parts k device = (c.append es).walk parts k device := by
-  match c, h with
-  | ⟨W, .round m next, id, parties, given, log, held, path, mode, passed⟩, h =>
-    simp only [pass] at h
-    simp only [walk, append]
-    conv => rhs; unfold Order.subparty
-    split at h
-    · rename_i hp
-      cases h
-      simp only [hp, ite_true]
-    · rename_i hp
-      simp only [hp, Bool.false_eq_true, ite_false]
+  induction c generalizing c' es device with
+  | @order W o id parties given log held path mode passed =>
+    cases o with
+    | round m next =>
+      simp only [pass] at h
+      simp only [walk, append]
+      conv => rhs; unfold Order.subparty
       split at h
-      · cases h
-      · rename_i e hm
-        split at h
-        · rename_i ho
-          simp only [ho, ite_true]
-          rw [Message.step_append m p device id parties given log es held hm,
-            Message.step_held m p device {} id parties given log held hm]
-          split at h
-          · cases h; rfl
-          · cases h
-        · rename_i ho
-          simp only [ho, Bool.false_eq_true, ite_false, Log.message_append es hm, Log.without_append es hm]
-          cases h
-          rfl
-  | ⟨W, .run inner input inside order next, id, parties, given, log, held, path, mode, passed⟩, h =>
-    simp only [pass] at h
-    simp only [walk, append]
-    have apart : Log.apart es held.size := by
-      intro e he hq
-      have := hs e he
-      cases h' : Order.innerMove p {} parts k inner input inside order given log held path mode <;> rw [h'] at h <;>
+      · rename_i hp
         cases h
-      simp [stale, hq] at this
-    rw [Order.subparty_run]
-    have hin : ∀ d, Order.innerMove p d parts k inner input inside order given (log ++ es) held path mode =
-        Order.innerMove p d parts k inner input inside order given log held path mode := by
-      intro d
-      unfold Order.innerMove
-      rw [Log.inside_append apart]
-    rw [hin, Log.outside_append apart]
+        simp only [hp, ite_true]
+        rfl
+      · rename_i hp
+        simp only [hp, Bool.false_eq_true, ite_false]
+        split at h
+        · cases h
+        · rename_i e hm
+          split at h
+          · rename_i ho
+            simp only [ho, ite_true]
+            rw [Message.step_append m p device id parties given log es held hm,
+              Message.step_held m p device {} id parties given log held hm]
+            split at h
+            · cases h; rfl
+            · cases h
+          · rename_i ho
+            simp only [ho, Bool.false_eq_true, ite_false, Log.message_append es hm, Log.without_append es hm]
+            cases h
+            rfl
+    | run inner input inside o next =>
+      simp only [pass] at h
+      simp only [append]
+      split at h
+      · rename_i side hside
+        cases h
+        simp only [walk, append]
+        rw [Order.subparty_run]
+        unfold Order.innerMove
+        rw [hside]
+        simp only [Log.inside_append_all, Log.outside_append_all]
+      · rename_i hside
+        cases h
+        have apart : Log.apart es held.size := by
+          intro e he hq
+          have := hs e he
+          simp [stale, hq] at this
+        simp only [walk]
+        rw [Order.subparty_run]
+        unfold Order.innerMove
+        rw [hside, Log.outside_append apart]
+        rfl
+    | last check => simp [pass] at h
+  | @run W inner next id parties given log held path mode passed ih =>
+    simp only [pass] at h
     split at h
-    · rename_i bit hb
+    · rename_i inner' hp
       cases h
-      have : Order.innerMove p device parts k inner input inside order given log held path mode = .done bit := by
-        unfold Order.innerMove at hb ⊢
-        split at hb
-        · exact Order.subparty_done p {} device parts k _ _ _ _ _ _ _ _ _ hb
-        · exact hb
-      rw [this]
-    · cases h
+      simp only [append, walk]
+      rw [ih hp (es.inside held.size) (stale_inside hs) device]
+    · split at h
+      · rename_i bit hb
+        cases h
+        have apart : Log.apart es held.size := by
+          intro e he hq
+          have := hs e he
+          simp [stale, hq] at this
+        simp only [append, walk]
+        rw [Log.inside_apart apart, append_empty, ended_walk parts k hb device, Log.outside_apart apart]
+      · cases h
 
 theorem Tracks.walk {start : Log → Cursor p} {log : Log} {c : Cursor p} (h : Tracks parts k start log c)
     (device : Device) : c.walk parts k device = (start log).walk parts k device := by
   have := h #[] (by simp) device
-  simpa [append] using this
+  rwa [append_empty, Array.append_empty] at this
 
 /-- `start log` tracks its walk, where `start` holds what it is given after its log. -/
 theorem Tracks.start {start : Log → Cursor p} (log : Log) (hs : ∀ log es, (start log).append es = start (log ++ es)) :
@@ -385,16 +473,7 @@ theorem Tracks.pass {start : Log → Cursor p} {log : Log} {c c' : Cursor p} (h 
     (hp : c.pass parts k = some c') : Tracks parts k start log c' := by
   intro es hs device
   rw [pass_walk parts k hp es hs device]
-  apply h es _ device
-  intro e he
-  have := hs e he
-  simp only [stale, Option.any_eq_false_iff_get] at this ⊢
-  intro hsome
-  have h1 := this hsome
-  rw [Bool.eq_false_iff] at h1 ⊢
-  intro hc
-  apply h1
-  simpa using pass_passed parts k hp _ (by simpa using hc)
+  exact h es (fun e he => pass_stale parts k hp (hs e he)) device
 
 theorem Tracks.advance {start : Log → Cursor p} {log : Log} {c : Cursor p} (h : Tracks parts k start log c)
     (fuel : Nat) : Tracks parts k start log (c.advance parts k fuel) := by
@@ -415,14 +494,12 @@ theorem Tracks.hold {start : Log → Cursor p} {log : Log} {c : Cursor p} (h : T
     intro x hx
     rcases Array.mem_append.mp hx with hx | hx
     · simp at hx; subst hx; exact he
-    · exact hs x hx) device
-  simp only [append, Array.append_assoc] at this ⊢
-  rw [this, Array.push_eq_append, Array.append_assoc]
+    · rw [← stale_append c #[e] x]; exact hs x hx) device
+  rw [append_append, this, Array.push_eq_append, Array.append_assoc]
 
 /-- Where subparty `k` of party `p` stands in a run of `S` before it passes anything, holding `log`. -/
 def start (S : Spec) (pp : S.Params) (x : S.Statement) (given : p.Reads S.Input) (k : Nat) (log : Log) : Cursor p :=
-  { W := S.Input, order := S.order pp x, id := S.id, parties := S.parties, given, log, held := #[], path := [],
-    mode := if k == 0 then .own else .above }
+  .order (S.order pp x) S.id S.parties given log #[] [] (if k == 0 then .own else .above) []
 
 theorem start_tracks (S : Spec) (pp : S.Params) (x : S.Statement) (given : p.Reads S.Input) (log : Log) :
     Tracks parts k (start S pp x given k) log (start S pp x given k log) :=

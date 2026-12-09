@@ -27,6 +27,8 @@
   "Proofs.Properties.Remote.Entries",
   "Proofs.Properties.Remote.Work",
   "Proofs.Properties.Remote.WorkRemote",
+  "Proofs.Properties.Remote.Sampled",
+  "Proofs.Properties.Remote.SampledRemote",
   "Proofs.Properties.Spec.Moved",
   "Proofs.Properties.Spec.Nested",
   "Proofs.Properties.Remote.WorkMembers",

@@ -23,7 +23,6 @@ from verity.protocol import Channel, Role
 from verity.protocols.run import schemes
 from verity.protocols.accounting.network.verifier import parties as NC
 from verity.protocols.accounting.network.verifier.network_attester import NetworkAttesterParams
-from verity.protocols.policy.training_detection.inference_only.verifier import parties as IO
 from verity.protocols.proof.spot.verifier import parties as SP
 from verity.channel import Refused
 import verity_cli as V
@@ -731,9 +730,8 @@ def test_verity_run_with_no_table_is_refused_by_name(tmp_path, capsys, monkeypat
     assert "refused no-table" in capsys.readouterr().out
 
 
-def test_the_attester_and_the_policy_are_declared_from_their_manifests():
-    attester, policy = REG.components["network-attester"], REG.components["inference-only"]
-    assert (policy.id, policy.parties, policy.channels) == (IO.ID, IO.MANIFEST.parties, IO.MANIFEST.channels)
+def test_the_attester_is_declared_from_its_manifest():
+    attester = REG.components["network-attester"]
     assert (attester.id, attester.channels) == (NC.ID, NC.MANIFEST.channels)
     assert [r for r in NC.MANIFEST.parties if r not in attester.parties] == [NC.MANIFEST.role(NC.WORKERS)]
     assert all(r in NC.MANIFEST.parties for r in attester.parties)

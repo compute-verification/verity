@@ -1,6 +1,5 @@
 """The inference-only check's declaration in the one table (`verity.protocols.run.schemes`): a component that
-charges nothing, run beside the sampled proofs, whose copy of its party is the verifier's manifest
-(`verity.protocols.policy.training_detection.inference_only.verifier.parties.MANIFEST`)."""
+charges nothing, run beside the sampled proofs."""
 from __future__ import annotations
 
 from verity.protocol import Role

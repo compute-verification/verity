@@ -738,13 +738,6 @@ loads = [
 paths = [
     "verity/protocols/policy/training_detection/inference_only/verifier",
 ]
-loads = [
-    "verity/runtime",
-]
-reaches = [
-    "verity/channel.py",
-    "verity/runtime",
-]
 
 [[place]]
 paths = [

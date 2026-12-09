@@ -22,7 +22,7 @@ Not yet: the outer (recursive) proof, which the first version leaves out; a two-
 | members | a window's statements, one a member | `spot/verifier/one_stage/members.py` |
 | SPOT's Lean verifier | the audit's verdict of record (`spot-one-stage-zk`, `spot-verifier`) | `spot/verifier/lean/` |
 | the challenger | the session's live coins | `spot/verifier/challenger/` |
-| the parties | SPOT's spec (`Spot.RunSpec`) has one prover and the verifier; the core deployment's challenger, outer prover, workers and verifier (`PROTOCOL`) and SPOT[Flock]'s own manifest (`SPOT_MANIFEST`) are what remains until the served command runs the spec | `spot/verifier/lean/Spot/RunSpec.lean`, `spot/verifier/parties.py` |
+| the parties | SPOT's spec (`Spot.RunSpec`) has one prover and the verifier; the core deployment's challenger, outer prover, workers and verifier (`PROTOCOL`) are what remains until the served command runs the spec | `spot/verifier/lean/Spot/RunSpec.lean`, `spot/verifier/parties.py` |
 | the integrity profile | ε at δ over the proof blocks, and what applications read off it | `spot/verifier/profile.py`, `spot/verifier/consumers.py` |
 | SPOT[Flock] | the Lean check remote's and onsite's lists run for the proofs; one run of Flock as a spec (`VStar.FlockRun`) and SPOT over it (`VStar.SpotFlockRun`), which `flock-run spec` hosts | `spot_flock/verifier/lean/` |
 | the agreement | the Lean verifier against upstream's Rust verifier | `flock/prover/agreement/` |
