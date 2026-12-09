@@ -1386,7 +1386,7 @@ def _b300_spawn(max_threads: int, flip: dict):
     def spawn(work, env, custom_ar, cases_):
         lines = ["h:1:1 [0] NCCL INFO NCCL version 2.29.7+cuda12.9",
                  *(f"h:1:1 [0] NCCL INFO Channel {c:02d}/32 : {' '.join(map(str, RING))}" for c in range(32))]
-        recs = [{"rank": r, "cases": {}, "errors": {}, "communicators": _b300_comms()} for r in range(X.WORLD)]
+        recs: list[dict[str, Any]] = [{"rank": r, "cases": {}, "errors": {}, "communicators": _b300_comms()} for r in range(X.WORLD)]
         for c in cases_:
             c["out"] = str(work / c["key"].replace("/", "_"))
             ops = {k: np.load(p) for k, p in c["ops"].items()}

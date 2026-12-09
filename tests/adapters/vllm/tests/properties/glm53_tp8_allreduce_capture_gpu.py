@@ -140,18 +140,18 @@ DSV4_PROBE_M = (37,)
 FUSED_MAX = T.fused_max_tokens(HIDDEN, WORLD)
 FUSED, UNFUSED = "F", "N"
 #: shot boundaries at 10 / 11, cluster boundaries at 16 / 17 and 33 / 34, the budget's last token and the first past it
-FUSED_M = (1, 2, 10, 11, 16, 17, 33, 34, 42, 43)
-QUICK_FUSED_M = (1, 11, 17, 43)
+FUSED_M: tuple[int, ...] = (1, 2, 10, 11, 16, 17, 33, 34, 42, 43)
+QUICK_FUSED_M: tuple[int, ...] = (1, 11, 17, 43)
 #: FlashInfer one-shot to 10 tokens, two-shot to 42 (decode is 1), multimem from 43 (prefill is 256) past the 2048 the eager
 #: workload batches to its 64 MiB at 5461, and NCCL past it to the 8192 a larger step batches
-AR_M = (1, 10, 11, 21, 42, 43, 256, 682, 2048, 2049, 4096, 5461, 5462, 8192)
-QUICK_AR_M = (1, 11, 43, 256)
+AR_M: tuple[int, ...] = (1, 10, 11, 21, 42, 43, 256, 682, 2048, 2049, 4096, 5461, 5462, 8192)
+QUICK_AR_M: tuple[int, ...] = (1, 11, 43, 256)
 #: the most tokens the capture map's eager workload batches in a step
 STEP_TOKENS = 2048
 #: the probes' all-reduces: the first multimem M, prefill's and the last before NCCL
 PROBE_M_AR = (43, 256, 5461)
 #: the NCCL probes' all-reduces: NCCL's first M past symmetric memory's 64 MiB, and `AR_M`'s last
-NCCL_PROBE_M = (5462, 8192)
+NCCL_PROBE_M: tuple[int, ...] = (5462, 8192)
 #: the custom all-reduce's first M past FlashInfer, prefill's, its 8 MiB cap at 682 and NCCL past it
 SWITCH_M = (43, 64, 256, 682, 683)
 QUICK_SWITCH_M = (43, 256, 683)
@@ -170,13 +170,13 @@ SWITCH_ENV = {**SERVED_ENV, "VLLM_ALLREDUCE_USE_SYMM_MEM": "0"}
 SETTING_ENV = {"defaults": SERVED_ENV, "custom-off": SERVED_ENV, "switch": SWITCH_ENV}
 #: ``--served``: the workload's setting (`workload_setting`), or "custom-off", what the two GO runs served
 SERVED = ("workload", "custom-off")
-PHASES = ("fused", "allreduce", "probe", "again", "switch", "h7168", "h7168_probe", "nccl_probe", "nccl_again")
+PHASES: tuple[str, ...] = ("fused", "allreduce", "probe", "again", "switch", "h7168", "h7168_probe", "nccl_probe", "nccl_again")
 SPAWN_OF = {"fused": "served", "allreduce": "served", "probe": "served", "again": "served_again", "switch": "switch",
             "h7168": "h7168", "h7168_probe": "h7168", "nccl_probe": "served", "nccl_again": "served_again"}
 PROBE_PHASES = ("probe", "again", "h7168_probe")
 NCCL_PROBE_PHASES = ("nccl_probe", "nccl_again")
 #: ``--register``'s phases: the multimem and NCCL probes in both sets of rank processes, all a node record needs
-REGISTER_PHASES = ("probe", "again", "nccl_probe", "nccl_again")
+REGISTER_PHASES: tuple[str, ...] = ("probe", "again", "nccl_probe", "nccl_again")
 GLM_SPAWNS = ("served", "served_again", "switch")
 #: each rank's NCCL log: its init (version, rings, trees, NVLS), its graph search and each collective's tuning choice
 NCCL_LOG_ENV = {"NCCL_DEBUG": "INFO", "NCCL_DEBUG_SUBSYS": "INIT,TUNING,GRAPH"}
@@ -474,7 +474,7 @@ def probe_tokens(rng, M: int, shot: int) -> tuple[np.ndarray, np.ndarray, np.nda
     return np.concatenate(got_p, axis=1), np.concatenate(got_r), w, {"found": found, "screened": tried}
 
 
-def _trtllm_probe_tokens(rng, M: int, shot: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, int]]:
+def _trtllm_probe_tokens(rng, M: int, shot: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, Any]]:
     """M tokens of which, for every pair of the trtllm norm's models at the call's candidate clusters (`trtllm_clusters`) and both
     contractions, `SCREEN_PAIR` give different normed words (random tokens past `SCREEN_MAX` candidates, or once every pair has
     its own), each pick the token telling the most pairs still short apart, and the call's weight: a cluster changes only the sum
@@ -488,7 +488,7 @@ def _trtllm_probe_tokens(rng, M: int, shot: int) -> tuple[np.ndarray, np.ndarray
         p, r = tokens(rng, SCREEN_CHUNK)
         normed = [K.trtllm_norm_rows(p, r, w, shot, c, EPS, f)[0] for c, f in variants]
         tells = np.stack([(normed[a] != normed[b]).any(axis=1) for a, b in pairs], axis=1)
-        idx = []
+        idx: list[int] = []
         while found + len(idx) < M:
             score = tells.astype(np.int64) @ (need > 0)
             t = int(score.argmax())
