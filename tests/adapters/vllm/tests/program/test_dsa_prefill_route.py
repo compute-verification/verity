@@ -68,3 +68,9 @@ def test_past_topk_masked_mha_needs_the_thresholds_and_the_workspace(vllm):
 @pytest.mark.parametrize("layer", [_layer(True, prefill=False), _layer(True, force_mqa=True)])
 def test_no_prefill_backend_or_forced_mqa_takes_mqa(layer, vllm):
     assert D.prefill_route(layer, 257, 257, TOPK) == D.prefill_route(layer, 3000, 3000, TOPK) == "mqa"
+
+
+def test_the_masked_route_is_refused_by_name_and_its_definitions_say_so():
+    from verity_vllm.definitions.registry import masked_mha_fa4
+    assert "MaskedMhaBlackwell_v1" in D.MASKED_REFUSED
+    assert "vllm_dsa_dense.MASKED_REFUSED" in masked_mha_fa4.Fa4Ex2Poly.conformance

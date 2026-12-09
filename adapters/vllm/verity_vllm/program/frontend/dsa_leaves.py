@@ -103,8 +103,9 @@ def dsa_leaves(site, model=None):
             cache = (kv_c, k_pe) if row is None else (*row, k_pe)
             route = vllm_dsa_dense.prefill_route(layer, n, rows, topk)
             if route == "masked":
-                raise NotImplementedError(f"dsa_leaves: {layer.layer_name}'s prefill of {n} rows over {rows} keys is served by masked "
-                                          f"MHA (FA4, MaskedMhaBlackwell_v1), which no leaf exports")
+                from verity_vllm.program.frontend.targets import UnregisteredTarget
+                raise UnregisteredTarget(f"numerics_unregistered: {layer.layer_name}'s prefill of {n} rows over {rows} keys: "
+                                         f"{vllm_dsa_dense.MASKED_REFUSED}")
             if route == "dense":
                 nh, dn, dv = layer.num_heads, layer.qk_nope_head_dim, layer.v_head_dim
                 k_nope, v = layer.kv_b_proj(kv_c)[0].view(-1, nh, dn + dv).split([dn, dv], dim=-1)
