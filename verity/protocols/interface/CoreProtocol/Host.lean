@@ -155,7 +155,7 @@ def answerOf (specs : List Hosted) (request : Json) : V Json := do
       (id, Json.mkObj (keys.map fun (key, name) => (key, .str name)))))
   | "verdict" => h.verdict request
   | "honest" => h.honest request
-  | ask => throw s!"ask: {ask} is none of open, hold, keep, next, parties, entries, takes, verdict, honest"
+  | ask => throw s!"ask: {ask} is none of open, hold, keep, next, restarts, parties, entries, takes, verdict, honest"
 
 end Hosted
 
@@ -181,7 +181,8 @@ def partsOf (subparties : List (Party × Subparties)) (q : Party) : Subparties :
 /-- One subparty in one run, as the process that hosts the spec holds it between requests: what the party is given,
 the messages the subparty holds, and what its device stores. `subparties` are each party's, and `subparty` is which
 of its party's this one is. `cursor` is where its walk of the order stands, which tracks the walk of the whole log
-(`tracks`); under `check`, each move is also the walk of the whole log, and a move the two differ on is refused. -/
+(`tracks`); under `check`, each move is also the walk of the whole log, and a move the two differ on is refused.
+`restarts` counts the times the cursor went back to the order's start. -/
 structure Opened where
   h : Hosted
   pp : h.spec.Params
@@ -196,6 +197,7 @@ structure Opened where
   cursor : Cursor p := Cursor.start h.spec pp x given subparty log
   tracks : Cursor.Tracks (partsOf subparties p) subparty (Cursor.start h.spec pp x given subparty) log cursor := by
     first | exact Cursor.start_tracks _ _ _ _ _ _ _ | assumption
+  restarts : Nat := 0
 
 namespace Opened
 
@@ -275,7 +277,7 @@ def hold (s : Opened) (entry : Entry) : Opened :=
     { s with log := s.log.push entry, cursor := s.cursor.append #[entry], tracks := s.tracks.hold _ _ entry he }
   else
     { s with log := s.log.push entry, cursor := Cursor.start s.h.spec s.pp s.x s.given s.subparty (s.log.push entry),
-             tracks := Cursor.start_tracks _ _ _ _ _ _ _ }
+             tracks := Cursor.start_tracks _ _ _ _ _ _ _, restarts := s.restarts + 1 }
 
 /-- How many entries of the order a move's cursor passes at most. -/
 def FUEL : Nat := 1 <<< 30
@@ -319,7 +321,7 @@ def fileOf (request : V Json) : Option String :=
 /-- One request's answer, as a line, and the subparty after it. `open` starts a subparty in a run; `hold` adds a
 message to what it holds, and answers with the party's other subparties that hold the message too (`share`) and, where
 it carries what `next` does (`next`: the clock's reading and the fresh bytes), with the next move after it (`next`);
-`keep` stores a message its device keeps; `next` is its next move. `file` is the bytes of the file the request names;
+`keep` stores a message its device keeps; `next` is its next move; `restarts` is `Opened.restarts`. `file` is the bytes of the file the request names;
 the last of the three is the file the answer names and the bytes to write to it before the answer leaves
 (`Opened.answered`). -/
 def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file : Option ByteArray := none) :
@@ -364,7 +366,9 @@ def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file
       let (j, write) := s.answered request move
       (j.compress, some s, write)
     | .error e => refused e
-  | .ok (_, "hold"), none | .ok (_, "keep"), none | .ok (_, "next"), none => refused Opened.NONE
+  | .ok (_, "restarts"), some s => said (Json.mkObj [("restarts", s.restarts)]) opened
+  | .ok (_, "hold"), none | .ok (_, "keep"), none | .ok (_, "next"), none | .ok (_, "restarts"), none =>
+    refused Opened.NONE
   | .ok (request, _), _ =>
     match answerOf specs request with
     | .ok j => said j opened
