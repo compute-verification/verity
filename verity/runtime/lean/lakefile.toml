@@ -20,4 +20,4 @@ path = "../../protocols"
 
 [[lean_lib]]
 name = "Runtime"
-roots = ["Runtime.Host"]
+roots = ["Runtime.Build", "Runtime.Subparties", "Runtime.Cursor", "Runtime.Host"]

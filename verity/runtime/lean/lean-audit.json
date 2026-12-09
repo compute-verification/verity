@@ -1,6 +1,6 @@
 {
  "format": 2,
- "roots": ["Runtime.Host"],
+ "roots": ["Runtime.Build", "Runtime.Subparties", "Runtime.Cursor", "Runtime.Host"],
  "escapes": {
   "Core.Hosted.serve": "partial def: `serve` answers requests until end of input, which no bound limits; no proof is about it, and CoreProtocol.SpecExample's guards cover Hosted.answer, which it runs on each line"
  },
