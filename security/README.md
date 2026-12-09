@@ -6,9 +6,9 @@ protocol, a bound on the probability that the verifier accepts while a claim abo
 argument, from what makes training hard to the slowdown a secret training run suffers, with its symbols and where each
 step stands in Lean. The composed protocol here is the older composite (`Core.Protocol`), which remains until the served
 command runs the spec: over a spec and its loop, `Properties/Spec/` states the game, and a list's soundness from an entry's
-whose parties may be any and hold the prover (`Core.Spec.ListSoundWith`) is proved
-(`Core.Spec.ListWith.listSoundWith`), with the verifier and the prover alone (`Core.Spec.ListSoundFor`) its corollary
-(`Core.Spec.ListWith.listSoundFor`). The first guarantee over a spec is the inference-only policy's: its spec, and
+whose parties may be any and hold the prover (`Core.Spec.AllSoundWith`) is proved
+(`Core.Spec.AllWith.allSoundWith`), with the verifier and the prover alone (`Core.Spec.AllSoundFor`) its corollary
+(`Core.Spec.AllWith.allSoundFor`). The first guarantee over a spec is the inference-only policy's: its spec, and
 remote's for the policy's run inside its list, are sound at 0 for the policy's property of what the verifier holds
 (`Properties.Remote.Policy.Holds`, `RemoteHolds`). No lock lists any of them.
 
