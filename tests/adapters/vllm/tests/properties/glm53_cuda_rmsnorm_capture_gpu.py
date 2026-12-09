@@ -265,7 +265,7 @@ def served_sass(out: Path, cc: str) -> dict[str, Any]:
 
 
 def candidate_blocks(n: int, *, fused: bool) -> list[int]:
-    """The block sizes the words must tell apart: powers of two from 32 and the row's own cap, each within the kernel's limit."""
+    """The block sizes the words must tell apart: powers of two from 32 and the row's own limit, each within the kernel's limit."""
     limit = min(n if fused else n // M.VECTOR, M.LARGE_BLOCK)
     return sorted({b for b in (32, 64, 128, 256, 512, 1024, limit) if b <= limit})
 
@@ -308,7 +308,7 @@ def _apart(sa: int, sb: int) -> tuple[int, int] | None:
 
 def dispatch_operands(kind: str, m: int, n: int, seed: int, rows: int = 64) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """x, residual (zero) and w of `rows` probe rows at which every candidate block's model but the dispatch rule's
-    (`M.launch_block` at M = m) gives some other word: row 0 drawn until each other block's f32 scale differs from the rule's
+    (`M.launch_block` at M = m) gives some other word: row 0 redrawn from the generator until each other block's f32 scale differs from the rule's
     and, per other block, a TINY at one of its zeros with a w word rounds apart under the two scales."""
     fused = kind != "rms_norm"
     eps, reg = EPS_BY_WIDTH[n], M.launch_block(m, n, fused=fused)

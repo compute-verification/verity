@@ -343,7 +343,7 @@ def lm_head_phase(torch: Any) -> dict[str, Any]:
     for m in LM_M:
         try:
             rec["routes"][str(m)] = SV.probe_routes([[m, LM_K, LM_N]])["routes"][f"{m},{LM_K},{LM_N}"]
-        except Exception as e:  # noqa: BLE001 -- each M's refusal is part of the record
+        except ValueError as e:
             rec["errors"][f"route/M{m}"] = f"{type(e).__name__}: {e}"[:600]
     w = lm_weights()
     tw = _bf16_tensor(w)
@@ -364,6 +364,8 @@ def lm_head_phase(torch: Any) -> dict[str, Any]:
 
 # ---------------------------------------------------------------------------------------------------------------------- main
 PHASES = ("residual", "q_quant", "dequant", "index", "lm_head")
+#: what a phase may raise and the record keeps beside the others' results
+PHASE_ERRORS = (RuntimeError, ValueError, TypeError, KeyError, IndexError, AttributeError, ImportError, OSError, AssertionError)
 
 
 def _verdict(doc: dict[str, Any]) -> bool:
@@ -401,7 +403,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             doc[phase] = runs[phase]()
             print(f"[glue] {phase} ok={doc[phase]['ok']}", flush=True)
-        except Exception as e:  # noqa: BLE001 -- preserve every phase's error in the record
+        except PHASE_ERRORS as e:
             doc["errors"][phase] = f"{type(e).__name__}: {e}"[:2000]
             print(f"[glue] {phase}: {doc['errors'][phase]}", file=sys.stderr, flush=True)
     sealed = seal_record(doc, _verdict(doc))
