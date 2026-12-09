@@ -78,7 +78,7 @@ It needs no GPU.
 The remote protocol, for an auditor with no devices at the datacenter, composes three subprotocols: SPOT's
 one-stage audit, PoUW as Pearl+'s run verdict, `PouwVerifier.PearlPlus.Protocol.protocol` (`verity/pouw/pearl-plus/v1`,
 `lean/pearlplus`), and the inference-only policy's check (`Core.Remote.V1.components` in
-`verity/protocols/run/verifier/remote/CoreRemote.lean`, id `verity/remote/v1`). It accepts only when every subprotocol accepts
+`verity/protocols/remote/verifier/lean/CoreRemote.lean`, id `verity/remote/v1`). It accepts only when every subprotocol accepts
 its own case, its commitment binds the subprotocols' commitments, the policy and the one-stage audit committed to one
 record, and Pearl+'s run commitment names that record (`Core.Remote.V1.run`); any one's rejection rejects it
 (`Core.Composition.tiedSameB`, `verity/protocols/run/verifier/lean/README.md`). H1's development executable
@@ -86,7 +86,7 @@ record, and Pearl+'s run commitment names that record (`Core.Remote.V1.run`); an
 (`verity/pouw/period/v1`), in Pearl+'s place, every execution phase of the credit period naming the record as its
 Commit record (`Core.Remote.executionPhases`). H1's serving side is deleted, so nothing serves an H1 execution phase
 for that executable to check. The remote protocol's front door is
-`verity/protocols/run/verifier/remote/`; PoUW is also a subprotocol of the onsite protocol (`verity/protocols/run/verifier/onsite`).
+`verity/protocols/remote/verifier/lean/`; PoUW is also a subprotocol of the onsite protocol (`verity/protocols/onsite/verifier/lean`).
 
 ## What runs
 

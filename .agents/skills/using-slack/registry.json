@@ -991,8 +991,8 @@
       "linear": "PRF",
       "linear_label": "lane:soundness",
       "owns": [
-        "verity/protocols/run/verifier/onsite/",
-        "verity/protocols/run/verifier/remote/",
+        "verity/protocols/onsite/verifier/lean/",
+        "verity/protocols/remote/verifier/lean/",
         "benchmarks/remote_error/",
         "security/Definitions/Claims.lean",
         "security/Definitions/Claims/",

@@ -34,7 +34,7 @@
   "verity/circuits/silicon/README.md": "not yet in the pattern",
   "verity/protocols/run/verifier/lean/README.md": "not yet in the pattern",
   "verity/protocols/run/verifier/live_challenger/README.md": "not yet in the pattern",
-  "verity/protocols/run/verifier/remote/README.md": "not yet in the pattern",
+  "verity/protocols/remote/verifier/lean/README.md": "not yet in the pattern",
   "verity/protocols/experimental/pearl_c4/README.md": "not yet in the pattern",
   "verity/protocols/interface/README.md": "not yet in the pattern",
   "verity/protocols/proof/flock/prover/agreement/README.md": "not yet in the pattern",

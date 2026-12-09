@@ -528,7 +528,7 @@ PoUW has other guarantees, outside protocol soundness.
 
 ## The remote protocol in Lean
 
-Remote (`verity/protocols/run/verifier/remote`) is for an auditor with no devices at the site. It is a spec,
+Remote (`verity/protocols/remote/verifier/lean`) is for an auditor with no devices at the site. It is a spec,
 `Core.Remote.V1.list`, on the one loop; the composites below remain until the served command runs it, and the
 guarantees read them. Its development composite, `Core.Remote.protocol`, composes three subprotocols, SPOT (one-stage v2; the recursive audit refused), PoUW's period check
 (`verity/pouw/period/v1`) and the inference-only policy's check (`InferenceOnlyVerifier.Protocol`), and

@@ -70,7 +70,7 @@ period commitment is the auditor's ledger, not the record, so it joins by a tie 
 the period must name the policy's record as its Commit record (`executionPhaseRecords`), and an execution phase on another record rejects
 remote unless it rejects already. v0's executable is `remote` (`RemoteMain.lean`); each runs as
 `id | check PARAMS COMMITMENT EVIDENCE [BLOB ...] | serve`. The Lake package `core_remote` is code: no Mathlib, no `security/` (`lean-audit.json`). Remote's
-rule and its difftest are the composition's ([README](../lean/README.md),
+rule and its difftest are the composition's ([README](../../../run/verifier/lean/README.md),
 `tests/verity/protocols/run/verifier/lean/test_composition_difftest.py`).
 
 ## Lifecycle
