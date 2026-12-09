@@ -1,5 +1,5 @@
-"""numpy twins of `registry.trtllm_moe` (FlashInfer TRT-LLM fused MoE's routing, activation and finalize kernels) on whole arrays
-of words, for the tests that hold the Definitions to them and the capture's comparison of a served call's device buffers."""
+"""numpy twins of `registry.trtllm_moe` (FlashInfer TRT-LLM fused MoE's routing, GEMM, activation and finalize kernels) on whole
+arrays of words, for the tests that hold the Definitions to them and the capture's comparison of a served call's device buffers."""
 from __future__ import annotations
 
 import numpy as np
@@ -11,6 +11,7 @@ from verity_vllm.definitions.numerics.softcap_rows import mufu_tanh
 GROUP = 128
 HALF, ONE, NEG_LOG2E, INV_448, FLT_MIN = 0x3F000000, 0x3F800000, 0xBFB8AA3B, 0x3B124925, 0x00800000
 EPS = int(np.float32(1e-20).view(np.uint32))
+GEMM1_AMAX0, F448, BF16_SAT_LO = 0x03E00001, 0x43E00000, 0x7F7F8000
 NAN = 0x7FFFFFFF
 WARP = 32
 
@@ -102,6 +103,58 @@ def swiglu_rows(q: np.ndarray, s: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     sc = fmaxf(mul(amax, _c(INV_448, amax)), _c(FLT_MIN, amax))
     y = mul(np.repeat(DR.mufu_rcp_ftz(sc), GROUP, axis=1), out)
     return F8T.np_f32_to_e4m3_sat(DR.as_f32(y)), sc
+
+
+def fma_rn(a, b, c):
+    return _nan(DR.fma_rn(a, b, c))
+
+
+def mul_rn(a, b):
+    return _nan(DR.mul_rn(a, b))
+
+
+def dsfp8_accs(xq: np.ndarray, sx: np.ndarray, w: np.ndarray, sw: np.ndarray) -> np.ndarray:
+    """`TrtllmDsFp8Coordinate_v1{K}` over every (row, column): xq [R, K] e4m3, sx [R, K/128] f32 words, w [N, K] e4m3, sw [N/128,
+    K/128] f32 words -> [R, N] f32 accumulator words."""
+    from verity.circuits.kernels.tc import group_sum_total_batch
+    from verity.circuits.silicon.models import BLACKWELL_SM100_E4M3
+
+    xq, w = np.asarray(xq, dtype=np.uint8), np.asarray(w, dtype=np.uint8)
+    sx, sw = np.asarray(sx, dtype=np.uint32), np.asarray(sw, dtype=np.uint32)
+    (R, K), N = xq.shape, w.shape[0]
+    swn = sw[np.arange(N) // GROUP]
+    acc = np.zeros(R * N, dtype=np.uint32)
+    for kb in range(K // GROUP):
+        p = np.zeros(R * N, dtype=np.uint32)
+        for st in range(GROUP // 32):
+            sl = slice(kb * GROUP + 32 * st, kb * GROUP + 32 * st + 32)
+            p = np.asarray(group_sum_total_batch(BLACKWELL_SM100_E4M3, p, np.repeat(xq[:, sl], N, axis=0), np.tile(w[:, sl], (R, 1)))[0],
+                           dtype=np.uint32)
+        s = mul(np.tile(swn[:, kb], R), np.repeat(sx[:, kb], N))
+        acc = fma_rn(s, p, acc)
+    return acc.reshape(R, N)
+
+
+def gemm1_quant_rows(acc: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """`TrtllmGemm1Quant_v1` on each 128 columns of [R, N] f32 accumulator words: ([R, N] e4m3, [R, N/128] f32 scale words)."""
+    acc = np.asarray(acc, dtype=np.uint32)
+    R, N = acc.shape
+    g = (acc & np.uint32(0x7FFFFFFF)).reshape(R, N // GROUP, GROUP)
+    amax = np.full(g.shape[:2], GEMM1_AMAX0, dtype=np.uint32)
+    for c in range(GROUP):
+        amax = fmaxf(amax, g[..., c])
+    m = mul(DR.mufu_rcp_ftz(amax), _c(F448, amax))
+    q = F8T.np_f32_to_e4m3_sat(DR.as_f32(mul_rn(acc, np.repeat(m, GROUP, axis=1))))
+    return q, DR.mufu_rcp_ftz(m)
+
+
+def bf16_satfinite(x: np.ndarray) -> np.ndarray:
+    """`F2fpBf16Satfinite_v1` on f32 words."""
+    x = np.asarray(x, dtype=np.uint32)
+    y = DR.f2fp_bf16(x)
+    ax = x & np.uint32(0x7FFFFFFF)
+    sat = (ax >= np.uint32(BF16_SAT_LO)) & (ax <= np.uint32(0x7F800000))
+    return np.where(sat, np.where(x >> 31, np.uint16(0xFF7F), np.uint16(0x7F7F)), y).astype(np.uint16)
 
 
 def finalize_rows(w: np.ndarray, y: np.ndarray) -> np.ndarray:

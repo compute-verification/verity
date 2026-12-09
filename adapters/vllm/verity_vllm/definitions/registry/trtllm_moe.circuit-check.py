@@ -17,4 +17,11 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
         ("TrtllmSwigluFp8Block_v1", lambda: bind(TM.TrtllmSwigluFp8Block, I=256)),
         ("TrtllmSwigluFp8Group_v1", lambda: bind(TM.TrtllmSwigluFp8Group)),
         ("TrtllmFinalize_v1", lambda: bind(TM.TrtllmFinalize, K=8)),
+        ("TrtllmDsFp8Block_v1", lambda: bind(TM.TrtllmDsFp8Block)),
+        ("TrtllmDsFp8Coordinate_v1", lambda: bind(TM.TrtllmDsFp8Coordinate, K=6144)),
+        ("TrtllmGemm1Quant_v1", lambda: bind(TM.TrtllmGemm1Quant)),
+        ("F2fpBf16Satfinite_v1", lambda: bind(TM.F2fpBf16Satfinite)),
+        ("TrtllmGemm2Coordinate_v1", lambda: bind(TM.TrtllmGemm2Coordinate, K=256)),
+        ("TrtllmGemm1Row_v1/small", lambda: bind(TM.TrtllmGemm1Row, K=256, N=256)),
+        ("TrtllmGemm2Row_v1/small", lambda: bind(TM.TrtllmGemm2Row, K=256, N=128)),
     ]

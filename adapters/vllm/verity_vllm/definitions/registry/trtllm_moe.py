@@ -1,8 +1,7 @@
 """[GLM-5.3] The routed experts as vLLM d9105ea80 serves them on cc 10.x at its defaults: `TrtLlmFp8ExpertsMonolithic` ->
 FlashInfer 0.6.18's `trtllm_fp8_block_scale_moe` (DeepSeekFp8, block [128, 128]), its own kernels JIT-built for sm_103a with
 `-use_fast_math` (`gen_trtllm_gen_fused_moe_sm100_module`).  The call is routing -> GEMM1 (trtllm-gen cubin, e4m3 out with f32
-per-128 scales) -> activation -> GEMM2 (cubin, bf16 out) -> finalize; this module holds the routing, activation and finalize
-kernels as their SASS computes them.
+per-128 scales) -> activation -> GEMM2 (cubin, bf16 out) -> finalize; this module holds each kernel as its SASS computes it.
 
 Routing, `routingCustom` with `SigmoidBiasPreprocess` and `ScaledSumNormalizePostprocess` (DeepSeekV3 at one group): every launch
 (`routingIndices{Block,DynBlock,BlockScores,HistogramScores,Cluster}Kernel<float, bf16, 256, 8>`, chosen by the token count) computes
@@ -12,6 +11,15 @@ Routing, `routingCustom` with `SigmoidBiasPreprocess` and `ScaledSumNormalizePos
     top-k by the 64-bit key (TwiddleIn(key_i) << 32) | (65535 - i)   value descending, then lower expert first; a NaN key is the largest
     sum   = the warp butterfly over the TOPK slots' sig (FADD.FTZ, lane masks 16, 8, 4, 2, 1)
     w_k   = F2FP.BF16(FMUL.FTZ(FMUL.FTZ(sig_k, SCALE), MUFU.RCP(FADD.FTZ(sum, 1e-20))))
+
+GEMM1 and GEMM2, trtllm-gen `Bmm_{E4m3,Bfloat16}_E4m3E4m3_Fp32_t128xNx128*_BN_transOut_dsFp8_*` (weights as A, the M tile one 128-row
+weight block; tokens as B): per 128-wide K block four `UTCQMMA` (kind::f8f6f4, k32) chained from +0 in tensor memory, then in
+registers, from +0 and K ascending,
+
+    acc = FFMA2(FMUL.FTZ(sw_kb, sx_kb), partial_kb, acc)            RN, no FTZ
+
+GEMM1's epilogue quantises each token's 128 columns: amax = FMNMX.FTZ of |acc| from 0x03E00001, m = FMUL.FTZ(MUFU.RCP(amax), 448),
+q = e4m3 satfinite(FMUL2(acc, m)), stored scale MUFU.RCP(m).  GEMM2's is `F2FP.SATFINITE.BF16.F32`.
 
 Activation, `activationDeepSeekKernel` (trtllm_fused_moe_dev_kernel.cu:236-374): one 128-column block of one permuted row of GEMM1's
 output [a || b] (a the linear half, b the gated half), each half's words with that block's f32 scale:
@@ -32,6 +40,13 @@ Registered functions (all `Name_v1`):
   TrtllmRouterNext{E}            (s: E f32, w: f32, e: i32) -> i32
   TrtllmRouterNorm{TOPK,SCALE}   (sig: TOPK f32) -> TOPK bf16
   TrtllmRouter{E,TOPK,SCALE}     (logits: E f32, bias: E f32) -> (w: TOPK bf16, ids: TOPK i32)
+  TrtllmDsFp8Block               (acc: f32, a: 128 e4m3, sa: f32, b: 128 e4m3, sb: f32) -> f32
+  TrtllmDsFp8Coordinate{K}       (w: K e4m3, sw: K/128 f32, x: K e4m3, sx: K/128 f32) -> f32
+  TrtllmGemm1Quant               (acc: 128 f32) -> (q: 128 e4m3, s: f32)
+  F2fpBf16Satfinite              (x: f32) -> bf16
+  TrtllmGemm1Row{K,N}            (x: K e4m3, sx: K/128 f32, w: N x K e4m3, sw: N/128 x K/128 f32) -> (q: N e4m3, s: N/128 f32)
+  TrtllmGemm2Coordinate{K}       (w: K e4m3, sw: K/128 f32, x: K e4m3, sx: K/128 f32) -> bf16
+  TrtllmGemm2Row{K,N}            (x, sx, w, sw as TrtllmGemm1Row) -> N bf16
   TrtllmSwigluElem               (a: e4m3, sa: f32, b: e4m3, sb: f32) -> f32
   TrtllmSwigluFp8Group           (a: 128 e4m3, sa: f32, b: 128 e4m3, sb: f32) -> (q: 128 e4m3, s: f32)
   TrtllmSwigluFp8Block{I}        (q: 2I e4m3, s: 2I/128 f32) -> (q: I e4m3, s: I/128 f32)
@@ -40,7 +55,7 @@ Registered functions (all `Name_v1`):
 from __future__ import annotations
 
 from verity.circuits.defs import bind, composite
-from verity.circuits.ops.prims import E4m3ToF32, F2fpBf16, F32ToE4m3Sat
+from verity.circuits.ops.prims import BlackwellE4m3Mxf8Dot32, E4m3ToF32, F2fpBf16, F32ToE4m3Sat
 from verity.circuits.ops.scalar import BitAnd, BitNot, BitOr, F32Fabs, F32Fmaxf
 from verity.circuits.refs import Coll, concat, tuple_of
 from verity.circuits.types import Array, Tuple
@@ -59,9 +74,18 @@ C_INV_448 = b1.const(32, 0x3B124925)
 C_FLT_MIN = b1.const(32, 0x00800000)
 C_1EM20 = b1.f32c(1e-20)
 C_M1 = b1.const(32, 0xFFFFFFFF)
+C_UE8M0_ONE = b1.const(8, 127)
+C_GEMM1_AMAX0 = b1.const(32, 0x03E00001)
+C_448 = b1.f32c(448.0)
+C_BF16_SAT_LO = b1.const(32, 0x7F7F8000)
+C_F32_INF = b1.const(32, 0x7F800000)
+C_BF16_MAX = b1.const(16, 0x7F7F)
+C_BF16_NMAX = b1.const(16, 0xFF7F)
 
 _CONF = ("model-untested: read from the SASS of FlashInfer 0.6.18's fused-MoE module as vLLM d9105ea80 JIT-builds it for sm_103a "
          "(-use_fast_math) and from trtllm_fused_moe_dev_kernel.cu / RoutingCustomPolicy.cuh")
+_GEMM_CONF = ("model-untested: read from the SASS (cuobjdump 12.9) of the trtllm-gen batched-GEMM cubins FlashInfer 0.6.18 loads for "
+              "DeepSeek-FP8 (batched_gemm-fa419f4-31ee4e5, *_BN_transOut_dsFp8_*_sm100f), every tile; FFMA2 / FMUL2 carry no .FTZ")
 
 
 # ------------------------------------------------------------------------------------------------------------------ routing
@@ -172,6 +196,99 @@ def TrtllmRouter(B, S, logits, bias):
     return tuple_of(w, Coll(Array(S.TOPK, I32), concat([i.refs for i in ids])))
 
 
+# --------------------------------------------------------------------------------------------------------------------- gemms
+@composite("TrtllmDsFp8Block", 1, [],
+           lambda S: ((("acc", F32), ("a", Array(GROUP, E4M3)), ("sa", F32), ("b", Array(GROUP, E4M3)), ("sb", F32)), F32),
+           conformance=_GEMM_CONF)
+def TrtllmDsFp8Block(B, S, acc, a, sa, b, sb):
+    """One 128-wide K block of one coordinate: the block's partial sum, four chained `UTCQMMA` k32 steps from +0 in tensor memory
+    (kind::f8f6f4, `BlackwellE4m3Mxf8Dot32_v1` at unit scales), promoted as FFMA2(FMUL.FTZ(sa, sb), partial, acc): RN, no FTZ."""
+    one = B.call(C_UE8M0_ONE)
+    p = B.call(b1.ZERO32)
+    for st in range(GROUP // 32):
+        p = B.call(BlackwellE4m3Mxf8Dot32, p, a[32 * st:32 * st + 32], b[32 * st:32 * st + 32], one, one)
+    return B.call(P.F32FmaV2, B.call(P.F32MulFtzV2, sa, sb), p, acc)
+
+
+@composite("TrtllmDsFp8Coordinate", 1, ["K"],
+           lambda S: ((("w", Array(S.K, E4M3)), ("sw", Array(S.K // GROUP, F32)), ("x", Array(S.K, E4M3)), ("sx", Array(S.K // GROUP, F32))),
+                      F32),
+           conformance=_GEMM_CONF)
+def TrtllmDsFp8Coordinate(B, S, w, sw, x, sx):
+    """One f32 accumulator of a DeepSeek-FP8 trtllm-gen batched GEMM: `TrtllmDsFp8Block_v1` over the K/128 blocks in order from +0,
+    w a weight row with its block scales, x a token row with its group scales."""
+    if not (S.K > 0 and S.K % GROUP == 0):
+        raise ValueError(f"the DeepSeek-FP8 GEMM needs K a multiple of {GROUP} (K={S.K})")
+    acc = B.call(b1.ZERO32)
+    for kb in range(S.K // GROUP):
+        sl = slice(kb * GROUP, (kb + 1) * GROUP)
+        acc = B.call(TrtllmDsFp8Block, acc, w[sl], sw[kb], x[sl], sx[kb])
+    return acc
+
+
+@composite("TrtllmGemm1Quant", 1, [], lambda S: ((("acc", Array(GROUP, F32)),), Tuple(Array(GROUP, E4M3), F32)), conformance=_GEMM_CONF)
+def TrtllmGemm1Quant(B, S, acc):
+    """GEMM1's epilogue on one token's 128 output columns (one M tile): amax = FMNMX.FTZ of |acc| from 0x03E00001 (across lanes by
+    shuffles and a shared atomic max: no order changes a word), m = FMUL.FTZ(MUFU.RCP(amax), 448), q = e4m3 satfinite(FMUL2(acc, m)),
+    RN without FTZ; the stored scale is MUFU.RCP(m)."""
+    amax = B.call(C_GEMM1_AMAX0)
+    for c in range(GROUP):
+        amax = B.call(F32Fmaxf, amax, B.call(F32Fabs, acc[c]))
+    m = B.call(P.F32MulFtzV2, B.call(P.MufuRcpFtz, amax), B.call(C_448))
+    q = [B.call(F32ToE4m3Sat, B.call(P.F32MulV2, acc[c], m)) for c in range(GROUP)]
+    return tuple_of(Coll(Array(GROUP, E4M3), concat([v.refs for v in q])), B.call(P.MufuRcpFtz, m))
+
+
+@composite("F2fpBf16Satfinite", 1, [], lambda S: ((("x", F32),), BF16), conformance=_GEMM_CONF)
+def F2fpBf16Satfinite(B, S, x):
+    """`F2FP.SATFINITE.BF16.F32`: `F2fpBf16_v1`, except that a word whose RN result is ±inf (|x| from 0x7F7F8000 to +inf) is
+    ±0x7F7F, the largest finite bf16."""
+    ax = B.call(F32Fabs, x)
+    sat = B.call(BitAnd, B.call(P.I32Le, B.call(C_BF16_SAT_LO), ax), B.call(P.I32Le, ax, B.call(C_F32_INF)))
+    big = B.call(P.SelectBf16, B.call(P.I32Le, x, B.call(C_M1)), B.call(C_BF16_NMAX), B.call(C_BF16_MAX))
+    return B.call(P.SelectBf16, sat, big, B.call(F2fpBf16, x))
+
+
+def _coords(B, coord, N: int, w, sw, x, sx) -> list:
+    """The N coordinates of one token row, weight block nb over the rows `w[nb*128:(nb+1)*128]` and the scale row `sw[nb]`."""
+    return [B.batch(coord, w[nb * GROUP:(nb + 1) * GROUP], sw[nb], x, sx, axes=(0, None, None, None)) for nb in range(N // GROUP)]
+
+
+def _gemm_sig(out):
+    return lambda S: ((("x", Array(S.K, E4M3)), ("sx", Array(S.K // GROUP, F32)), ("w", Array(S.N, Array(S.K, E4M3))),
+                       ("sw", Array(S.N // GROUP, Array(S.K // GROUP, F32)))), out(S))
+
+
+@composite("TrtllmGemm1Row", 1, ["K", "N"],
+           _gemm_sig(lambda S: Tuple(Array(S.N, E4M3), Array(S.N // GROUP, F32))), conformance=_GEMM_CONF)
+def TrtllmGemm1Row(B, S, x, sx, w, sw):
+    """GEMM1 (`Bmm_E4m3_E4m3E4m3_Fp32_*_dsFp8_*`) on one permuted row: the token's e4m3 row x with its K/128 scales against its expert's
+    N = 2I weight rows (w31: the linear half, then the gated half) -> `TrtllmGemm1Quant_v1` of each 128 columns' accumulators."""
+    if S.N % GROUP:
+        raise ValueError(f"GEMM1 needs N a multiple of {GROUP} (N={S.N})")
+    parts = [B.call(TrtllmGemm1Quant, a) for a in _coords(B, bind(TrtllmDsFp8Coordinate, K=S.K), S.N, w, sw, x, sx)]
+    return tuple_of(Coll(Array(S.N, E4M3), concat([p[0].refs for p in parts])), Coll(Array(S.N // GROUP, F32), concat([p[1].refs for p in parts])))
+
+
+@composite("TrtllmGemm2Coordinate", 1, ["K"],
+           lambda S: ((("w", Array(S.K, E4M3)), ("sw", Array(S.K // GROUP, F32)), ("x", Array(S.K, E4M3)), ("sx", Array(S.K // GROUP, F32))),
+                      BF16),
+           conformance=_GEMM_CONF)
+def TrtllmGemm2Coordinate(B, S, w, sw, x, sx):
+    """One output word of GEMM2 (`Bmm_Bfloat16_E4m3E4m3_Fp32_*_dsFp8_*`): `F2fpBf16Satfinite_v1` of `TrtllmDsFp8Coordinate_v1`."""
+    return B.call(F2fpBf16Satfinite, B.call(bind(TrtllmDsFp8Coordinate, K=S.K), w, sw, x, sx))
+
+
+@composite("TrtllmGemm2Row", 1, ["K", "N"], _gemm_sig(lambda S: Array(S.N, BF16)), conformance=_GEMM_CONF)
+def TrtllmGemm2Row(B, S, x, sx, w, sw):
+    """GEMM2 on one permuted row: the activation's e4m3 row (K = I) with its scales against its expert's N = hidden weight rows -> N
+    bf16 words, unweighted (the routing weight multiplies in finalize)."""
+    if S.N % GROUP:
+        raise ValueError(f"GEMM2 needs N a multiple of {GROUP} (N={S.N})")
+    parts = _coords(B, bind(TrtllmGemm2Coordinate, K=S.K), S.N, w, sw, x, sx)
+    return Coll(Array(S.N, BF16), concat([p.refs for p in parts]))
+
+
 # --------------------------------------------------------------------------------------------------------------- activation
 @composite("TrtllmSwigluElem", 1, [], lambda S: ((("a", E4M3), ("sa", F32), ("b", E4M3), ("sb", F32)), F32), conformance=_CONF)
 def TrtllmSwigluElem(B, S, a, sa, b, sb):
@@ -224,4 +341,6 @@ def TrtllmFinalize(B, S, w, y):
 
 
 TRTLLM_MOE_COMPOSITES = [TrtllmSigmoid, TwiddleGt, TrtllmArgmaxStep, TrtllmRouterFirst, TrtllmRouterNext, TrtllmRouterNorm, TrtllmRouter,
-                         TrtllmSwigluElem, TrtllmSwigluFp8Group, TrtllmSwigluFp8Block, TrtllmFinalize]
+                         TrtllmDsFp8Block, TrtllmDsFp8Coordinate, TrtllmGemm1Quant, F2fpBf16Satfinite, TrtllmGemm1Row,
+                         TrtllmGemm2Coordinate, TrtllmGemm2Row, TrtllmSwigluElem, TrtllmSwigluFp8Group, TrtllmSwigluFp8Block,
+                         TrtllmFinalize]
