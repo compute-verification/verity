@@ -222,20 +222,12 @@ theorem entry_over {pp : RunSpec.After} {x : Json} {L : Log} (hM : MovedAll spec
     by rw [hsb, hcb, hob]; exact hpl⟩, cl', hcl', by rw [hclb]; exact hcls⟩, heldBefore L i τ, d,
     fun a b q e he => message_before_inside he, fun e he => mem_before he, mv', hb', hu mv' hu'⟩
 
-/-- **In an accepted run of the run after serving, where each of the verifier's entries inside was its move then,
-each member of the run of `over(matmul)` has `UnitHeld`.** -/
-theorem membersHeld_of {pp : RunSpec.After} {x : Json} {L : Log} (hA : Accepted spec pp x (resultOf L).log)
-    (hM : MovedAll spec pp x L) : MembersHeld pp { log := L } := by
-  obtain ⟨held, d, place, τ, rfl, h⟩ := hA
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ⟨e, he, her, hes, -, heb⟩, -, -⟩ :=
-    walk_accept h
-  obtain ⟨e', he', rfl⟩ := mem_held he
-  have hL : e' ∈ L := by
-    have h1 := (Array.mem_filter.mp he').1
-    obtain ⟨C, hC⟩ := Properties.Remote.toBit_prefix (shared L)
-    have h2 : e' ∈ shared L := hC ▸ Array.mem_append_left C h1
-    exact (Array.mem_filter.mp h2).1
-  obtain ⟨p, c, pl, claims, ⟨hP, claimed, hcl, hcls⟩, H, d', -, hHL, mv, hb, hmv⟩ := entry_over hM hL hes her heb
+/-- **Where the verifier's accept of the run of `over(matmul)` is in a log whose verifier's entries inside are each
+its move then, each member of that run has `UnitHeld`.** -/
+theorem membersHeld_at {pp : RunSpec.After} {x : Json} {L : Log} (hM : MovedAll spec pp x L) {e : Entry} (he : e ∈ L)
+    (her : e.run = [RunSpec.MATMULS]) (hes : e.sender = .verifier) (heb : e.bytes = ACCEPT) :
+    MembersHeld pp { log := L } := by
+  obtain ⟨p, c, pl, claims, ⟨hP, claimed, hcl, hcls⟩, H, d', -, hHL, mv, hb, hmv⟩ := entry_over hM he hes her heb
   refine ⟨p, c, pl, hP, claimed, claims, hcl, hcls, fun j hj => ?_⟩
   obtain ⟨b, hbj, hbb⟩ := over_ok hb hmv j hj
   unfold build at hbj
@@ -259,10 +251,44 @@ theorem membersHeld_of {pp : RunSpec.After} {x : Json} {L : Log} (hA : Accepted 
   obtain ⟨u', hu', hub⟩ := hmsg₂ _ _ _ _ hu0
   exact unitHeld_of_check hu' (by rw [hub]; exact huc)
 
+/-- **In an accepted run of the run after serving, where each of the verifier's entries inside was its move then,
+each member of the run of `over(matmul)` has `UnitHeld`.** -/
+theorem membersHeld_of {pp : RunSpec.After} {x : Json} {L : Log} (hA : Accepted spec pp x (resultOf L).log)
+    (hM : MovedAll spec pp x L) : MembersHeld pp { log := L } := by
+  obtain ⟨held, d, place, τ, rfl, h⟩ := hA
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ⟨e, he, her, hes, -, heb⟩, -, -⟩ :=
+    walk_accept h
+  obtain ⟨e', he', rfl⟩ := mem_held he
+  have hL : e' ∈ L := by
+    have h1 := (Array.mem_filter.mp he').1
+    obtain ⟨C, hC⟩ := Properties.Remote.toBit_prefix (shared L)
+    have h2 : e' ∈ shared L := hC ▸ Array.mem_append_left C h1
+    exact (Array.mem_filter.mp h2).1
+  exact membersHeld_at hM hL her hes heb
+
+/-- `membersHeld_of` of the run up to its bit. -/
+theorem membersHeld_result {pp : RunSpec.After} {x : Json} {L : Log} (hA : Accepted spec pp x (resultOf L).log)
+    (hM : MovedAll spec pp x (resultOf L).log) : MembersHeld pp (resultOf L) := by
+  obtain ⟨held, d, place, τ, rfl, h⟩ := hA
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, ⟨e, he, her, hes, -, heb⟩, -, -⟩ :=
+    walk_accept h
+  obtain ⟨e', he', rfl⟩ := mem_held he
+  exact membersHeld_at hM (Array.mem_filter.mp he').1 her hes heb
+
 theorem membersHold : MembersHold := fun pp x device fuel =>
   soundForMono spec pp x device fuel
     (fun run => Accepted spec pp x (resultOf run.log).log ∧ MovedAll spec pp x run.log)
     (fun run => MembersHeld pp run) (0 + 0) 0 (fun run h => membersHeld_of h.1 h.2) (by simp)
+    (soundForAnd spec pp x device fuel _ _ 0 0 (bitAccepted spec pp x device fuel) (moved spec pp x device fuel))
+
+/-- **The run after serving is sound at 0 for `MembersHeld` of its run up to its bit**, on every device family and for
+every fuel. -/
+theorem membersHold_result (pp : RunSpec.After) (x : Json) (device : Party → Nat → Device) (fuel : Nat) :
+    spec.SoundFor pp x device fuel (fun run => MembersHeld pp (resultOf run.log)) 0 :=
+  soundForMono spec pp x device fuel
+    (fun run => Accepted spec pp x (resultOf run.log).log ∧ MovedAll spec pp x run.log)
+    (fun run => MembersHeld pp (resultOf run.log)) (0 + 0) 0
+    (fun run h => membersHeld_result h.1 (movedAll_result h.2)) (by simp)
     (soundForAnd spec pp x device fuel _ _ 0 0 (bitAccepted spec pp x device fuel) (moved spec pp x device fuel))
 
 end Properties.Remote.Work

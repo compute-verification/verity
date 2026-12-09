@@ -938,6 +938,11 @@ def test_the_top_k_counters_keep_the_rows_bisected_and_refined_where_the_process
     assert P._topk(c) == ("3 processes kept counters: at least 450 calls of the indexer's top-k, 140 rows of more than "
                           "its keys rewritten, 5 of them with a tie across the k-th key, 8 bisected, 5 refined from the "
                           "candidate's window after a wrong fast selection")
+    (new / "dsa_topk.4.json").write_text(json.dumps({"pid": 4, "calls": {"persistent_topk": 10}, "launches": {}, "rows": {
+        "cuda:0": {"rows_long": 10, "rows_tied": 1, "rows_bisected": 0, "rows_refined": 0, "rows_flagged": 2}},
+        "rows_at": 10}))
+    c = P.topk_counters([old, new])
+    assert c["rows_flagged"] == 2 and P._topk(c).endswith(", 2 left by sort_row to the exact pass")
 
 
 #: what a replay of an arm that served on the canonical top-k says its engine ran under (`replay.served_under`)

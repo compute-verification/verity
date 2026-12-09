@@ -9,9 +9,11 @@ public import Proofs.Properties.Spec.ListOne
 
 A turn of the game that goes on pushes the entry of the move it picks, its party's
 (`Properties.Spec.Loop.step_inr_log`); where that party is the verifier, its move is `build` on what it holds
-(`moveAt`), and the bit of a run inside has the bytes of its result (`step_inr_output`). A turn that ends pushes no entry
-of a run inside (`step_inl_log'`). So every turn keeps each of the verifier's entries of a run inside its move
-(`Core.Spec.prob_gameOf_eq_zero`), which is `moved`.
+(`moveAt`), and the bit of a run inside has the bytes of its result (`step_inr_output`). A turn that ends pushes no
+entry of a run inside (`step_inl_log'`). So every turn keeps each of the verifier's entries of a run inside its move
+(`Core.Spec.prob_gameOf_eq_zero`), which is `moved`. What the verifier holds before an entry is the same in the run up
+to its bit, which keeps the entries that a party besides the prover holds, in order, up to the bit
+(`movedAll_result`).
 -/
 
 @[expose] public section
@@ -118,5 +120,68 @@ theorem moved : Moved := by
     · rw [hl]; exact hi
     · rw [hl]
       exact movedAll_push hi fun _ hr => absurd he hr
+
+/-- An entry of a filtered list is one of the list's, and the filtered list before it is the list before it,
+filtered. -/
+theorem take_filter_index {α : Type} (f : α → Bool) :
+    ∀ (l : List α) (i' : Nat) (h : i' < (l.filter f).length),
+      ∃ i, ∃ hi : i < l.length, (l.filter f)[i'] = l[i] ∧ (l.filter f).take i' = (l.take i).filter f
+  | [], i', h => by simp at h
+  | a :: l, i', h => by
+    by_cases ha : f a = true
+    · cases i' with
+      | zero => exact ⟨0, by simp, by simp [ha], by simp⟩
+      | succ i' =>
+        have h' : i' < (l.filter f).length := by simp [ha] at h; omega
+        obtain ⟨i, hi, he, ht⟩ := take_filter_index f l i' h'
+        exact ⟨i + 1, by simp; omega, by simp [ha, he], by simp [ha, ht]⟩
+    · have h' : i' < (l.filter f).length := by simpa [ha] using h
+      obtain ⟨i, hi, he, ht⟩ := take_filter_index f l i' h'
+      exact ⟨i + 1, by simp; omega, by simp [ha, he], by simp [ha, ht]⟩
+
+/-- `take_filter_index` of an array. -/
+theorem extract_filter_index {α : Type} (f : α → Bool) (L : Array α) (i' : Nat) (h : i' < (L.filter f).size) :
+    ∃ i, ∃ hi : i < L.size, (L.filter f)[i'] = L[i] ∧ (L.filter f).extract 0 i' = (L.extract 0 i).filter f := by
+  rcases L with ⟨l⟩
+  simp only [List.filter_toArray', List.size_toArray] at h ⊢
+  obtain ⟨i, hi, he, ht⟩ := take_filter_index f l i' (by simpa using h)
+  refine ⟨i, hi, by simpa using he, ?_⟩
+  simp [ht]
+
+theorem movedAll_shared {S : Spec} {pp : S.Params} {x : S.Statement} {L : Log} (h : MovedAll S pp x L) :
+    MovedAll S pp x (shared L) := by
+  intro i' hi' hs hr
+  obtain ⟨i, hi, he, hx⟩ : ∃ i, ∃ hi : i < L.size, (shared L)[i'] = L[i] ∧
+      (shared L).extract 0 i' = shared (L.extract 0 i) := extract_filter_index _ L i' hi'
+  have hH : ∀ τ, heldBefore (shared L) i' τ = heldBefore L i τ := fun τ => by
+    unfold heldBefore
+    rw [hx, of_shared]
+  obtain ⟨d, τ, hm⟩ := h i hi (he ▸ hs) (he ▸ hr)
+  refine ⟨d, τ, ?_⟩
+  rw [hH, he]
+  exact hm
+
+theorem movedAll_extract {S : Spec} {pp : S.Params} {x : S.Statement} {L : Log} (h : MovedAll S pp x L) (m : Nat) :
+    MovedAll S pp x (L.extract 0 m) := by
+  intro i hi hs hr
+  have hi' : i < m ∧ i < L.size := by simp at hi; omega
+  have he : (L.extract 0 m)[i] = L[i] := by simp [Array.getElem_extract]
+  have hH : ∀ τ, heldBefore (L.extract 0 m) i τ = heldBefore L i τ := fun τ => by
+    unfold heldBefore
+    rw [Array.extract_extract, Nat.zero_add, Nat.zero_add, Nat.min_eq_left hi'.1.le]
+  obtain ⟨d, τ, hm⟩ := h i hi'.2 (he ▸ hs) (he ▸ hr)
+  refine ⟨d, τ, ?_⟩
+  rw [hH, he]
+  exact hm
+
+/-- **Each of the verifier's entries of a run inside is its move in the run up to its bit** where it is in the run. -/
+theorem movedAll_result {S : Spec} {pp : S.Params} {x : S.Statement} {L : Log} (h : MovedAll S pp x L) :
+    MovedAll S pp x (resultOf L).log := by
+  show MovedAll S pp x (toBit (shared L))
+  unfold toBit
+  split
+  · exact movedAll_extract (movedAll_shared h) _
+  · intro i hi
+    simp at hi
 
 end Core.Spec

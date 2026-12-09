@@ -1,36 +1,12 @@
 """SPOT's parties on the deployment layer (`verity.runtime`), as roles and channels a deployment configuration
-declares, in three deployments, of which the deployment layer's runtime runs the core deployment's parties
-(`verity.runtime.runner.run`, `PROTOCOL`):
-
-- **SPOT[Flock] on its own** (`SPOT_ID`: `SPOT_MANIFEST`), three roles. The inference server serves and commits its
-  values. The proof server replays the sampled proof blocks and proves them (`flock-circuit prove --zk`). The verifier
-  holds the challenger's live coins and signed log, with the challenger on its side, and runs the Lean verifier. There is
-  no outer prover and no recursion: the proof server talks only to the verifier.
-- **SPOT[Flock] in two stages**: `SPOT_ID` at ``levels`` 2 (`spot_params_of`; `SPOT_TWO_MANIFEST`), the same three roles
-  under a two-stage sampling design. The sample samples replay blocks; the proof server replays them and registers their
-  interiors (the interior docket), and the verifier then samples the second stage on fresh coins and audits both stages.
-- **The core deployment** (`ID`: `MANIFEST`, `PROTOCOL`), which wraps SPOT[Flock] for both composites (remote and onsite).
-  Its workers are the inference server and the proof server on one machine, proving behind the outer prover, whose pin
-  the verifier holds. Its verifier composes each block's audit with the composite's other subprotocols.
+declares: the core deployment (`ID`: `MANIFEST`, `PROTOCOL`), which wraps SPOT[Flock] for both composites (remote and
+onsite). Its workers are the inference server and the proof server on one machine, proving behind the outer prover,
+whose pin the verifier holds. Its verifier composes each block's audit with the composite's other subprotocols.
 
 The network attester is a layer of its own. It stamps each request's release order and bucket at ingress, and SPOT reads
 that stamp as a certified input. Neither imports the other (`tests/test_boundaries.py`); they compose only above both.
 
 ~~~text
-SPOT[Flock]
-challenger       -> verifier          Challenger {address, pin}: where its host answers the open and finish of a session
-inference server -> verifier          Registration {block}, the execution phase's docket its body
-inference server -> proof server      Replay {block}, the values the block's proof blocks read its body; one way
-verifier         -> proof server      Sample {block, address}, the block's sample its body, once its docket is in
-proof server     -> verifier          Proof {block}, the proofs of the sample's proof blocks its body
-verifier         -> challenger        Done, once every execution phase is decided
-
-SPOT[Flock] in two stages: SPOT[Flock]'s messages, with two between Sample and Proof
-proof server     -> verifier          Interior {block}, the interior docket of the sampled replay blocks its body
-verifier         -> proof server      Second {block, address}, the second stage's sample its body, once its interior is in
-proof server     -> verifier          Proof {block}, the proofs of the second stage's proof blocks its body
-
-the core deployment
 challenger   -> verifier    Challenger {address, pin}
 outer prover -> verifier    Firewall {sha512, sessions}: the Lean outer prover every outer proof goes through, one at a
 time workers      -> verifier    Registration {block}
@@ -42,25 +18,6 @@ A party does no I/O: what its machine does is a capability it is given (`Identit
 - the challenger's ``host``, with ``start() -> {"address", "pin"}`` and ``stop()``: the challenger's host on its machine,
   whose coins are its own, never the verifier's or the prover's, answering a session's open and finish at ``address``
   and pinned on main's first-parent commit ``pin``;
-- SPOT[Flock]'s:
-  - the inference server's ``serve(block) -> bytes``, execution phase ``block`` served and its docket, and
-    ``replay(block) -> bytes``, the block's replay inputs, which only the proof server reads: every value its proof
-    blocks read, each a proof block's output, a certified input (the network attester's stamp among them), a registered
-    value or advice charged at its width, with the salts that open their commitments. A value the served hardware
-    decides that no block computes is never a free witness among them: serving makes it canonical, or it is advice;
-  - the proof server's ``prove(block, replay, sample, address) -> bytes``: the sample's proof blocks replayed and proved,
-    each session's coins live from the challenger's host at ``address``;
-  - the verifier's ``draw(block, registration, challenger) -> bytes``, the block's sample on that challenger's coins, and
-    ``audit(block, registration, challenger, sample, proof) -> answer``: the Lean verifier over the proofs and the
-    challenger's signed log, its answer (``verdict``, its ``commitment`` and ``reason``);
-- SPOT[Flock] in two stages', SPOT[Flock]'s, except:
-  - the proof server's ``interior(block, replay, sample) -> bytes``: the sample's replay blocks replayed and their
-    interiors committed, the interior docket (following the block's docket), and ``prove(block, replay,
-    sample, interior, second, address) -> bytes``, the second stage's proof blocks proved, one session a template;
-  - the verifier's ``second(block, registration, challenger, sample, interior) -> bytes``, the second stage's sample on
-    that challenger's coins opened after the interior docket's digest, and ``audit(block, registration,
-    challenger, sample, proof, interior, second) -> answer``, both stages' audit, whose answer also names the interior
-    docket it audited (``interior``, its digest);
 - the core deployment's:
   - the workers' ``serve(block) -> bytes``, as the inference server's;
   - the outer prover's ``pin() -> {"sha512", "sessions"}``: the outer prover the prover's sessions run, by its SHA-512;
@@ -75,10 +32,9 @@ name with that reason recorded (an audit's or a product's is that block's ``erro
 is a fault of the machine: it leaves the party, and the run fails by name (the runtime's ``party-died``).
 
 The run's parameters are its execution phases (``blocks``) and what its coins are (``coins``: ``simulated`` when the
-challenger's host is a machine the prover's parties share, else ``development``, a key made for the session); the core
-deployment's (`params_of`) also list the configuration's subprotocols (``components``: exactly one composite's, by name,
-`SUBPROTOCOLS`, `verity.build.COMPOSITES`), SPOT[Flock]'s its ``levels``, 2 for two stages and absent for one
-(`spot_params_of`).
+challenger's host is a machine the prover's parties share, else ``development``, a key made for the session); its
+parameters (`params_of`) also list the configuration's subprotocols (``components``: exactly one composite's, by name,
+`SUBPROTOCOLS`, `verity.build.COMPOSITES`).
 
 The core deployment's verifier takes block ``i``'s coins only once its registration, the challenger's address and the
 outer prover's pin are in, in order of the blocks, so no coin is flipped for a block before its docket (live coins, after
@@ -97,11 +53,10 @@ what the verifier waits on (``closed``); it tells the challenger ``Done`` before
 the challenger stops its host on ``Done`` or when the verifier leaves.
 
 What stays the machine's (the capabilities above): the serving, the replay and the prover's sessions, the challenger's
-host (its LMS key, ledger and pins log) and the Lean verifier; in the core deployment also the records audit that runs
-the prover's sessions behind the outer prover on the sampled members and the Lean product over the record. There, until
-the audit's sample, its witnesses and its proofs are messages of their own (the configuration's ``draw``, ``witness``
-and ``proof`` channels, as SPOT[Flock]'s ``Draw`` and ``Proof`` are), the verifier and the workers share the machine the
-block's rows are on.
+host (its LMS key, ledger and pins log) and the Lean verifier; also the records audit that runs the prover's sessions
+behind the outer prover on the sampled members and the Lean product over the record. Until the audit's sample, its
+witnesses and its proofs are messages of their own (the configuration's ``draw``, ``witness`` and ``proof`` channels),
+the verifier and the workers share the machine the block's rows are on.
 """
 
 from __future__ import annotations
@@ -127,10 +82,7 @@ ID = DM.ONE_STAGE_PROTOCOL
 #: verdicts are the evidence's, and the recursive audit are refused
 COMPOSED = "verity/sampled-proofs/v1"
 VERSION = 1
-#: SPOT[Flock] on its own: no outer prover, no recursion and no composite
-SPOT_ID = "verity/sampled-proofs/spot/v1"
 CHALLENGER, ZK_SERVER, WORKERS, VERIFIER = "challenger", "firewall", "workers", "verifier"
-INFERENCE_SERVER, PROOF_SERVER = "inference-server", "proof-server"
 COMPONENT = "sampled-proofs"
 #: each composite's subprotocols, by a configuration's names, and their protocol ids (`Core.Onsite.components`,
 #: `Core.Remote.V1.components`): each one's PoUW is Pearl+'s run verdict, onsite's bandwidth is the P2 session on PoUS's
@@ -154,8 +106,6 @@ NO_CASE = {"commitment": "", "evidence": "", "params": {}}
 ABSENT = "absent"
 MAX_BLOCKS = 1 << 16
 MAX_REGISTRATION = 1 << 24
-MAX_SAMPLE = 1 << 24
-MAX_REPLAY = MAX_PROOF = (1 << 32) - 1
 CHALLENGER_SCHEMA = Schema("Challenger", 1, "structure", {"address": Str(255), "pin": Str(64, r"[0-9a-f]{40}|[0-9a-f]{64}")})
 DONE_SCHEMA = Schema("Done", 1, "structure")
 REGISTRATION_SCHEMA = Schema("Registration", 1, "commitment", {"block": Int(0, MAX_BLOCKS - 1)}, Body(max=MAX_REGISTRATION))
@@ -171,33 +121,6 @@ MANIFEST = Manifest(
     messages=(CHALLENGER_SCHEMA, DONE_SCHEMA,
               Schema("Firewall", 1, "structure", {"sha512": Hex(64), "sessions": Int(1, 1 << 10)}),
               REGISTRATION_SCHEMA))
-SPOT_SCHEMAS = (CHALLENGER_SCHEMA, DONE_SCHEMA, REGISTRATION_SCHEMA,
-                Schema("Replay", 1, "private", {"block": Int(0, MAX_BLOCKS - 1)}, Body(max=MAX_REPLAY)),
-                Schema("Draw", 1, "coins", {"block": Int(0, MAX_BLOCKS - 1), "address": Str(255)}, Body(max=MAX_SAMPLE)),
-                Schema("Proof", 1, "private", {"block": Int(0, MAX_BLOCKS - 1)}, Body(max=MAX_PROOF)))
-
-
-def _spot_manifest(protocol: str, proof_server: tuple[str, ...], verifier: tuple[str, ...], draws: tuple[str, ...],
-                   proofs: tuple[str, ...], schemas: tuple[Schema, ...] = ()) -> Manifest:
-    return Manifest(
-        protocol, VERSION, "verity.protocols.proof.spot.verifier.parties:spot_params_of",
-        parties=(Role(CHALLENGER, "auditor", needs=("host",)),
-                 Role(INFERENCE_SERVER, "developer", needs=("serve", "replay")),
-                 Role(PROOF_SERVER, "developer", needs=proof_server), Role(VERIFIER, "auditor", needs=verifier)),
-        channels=(Channel(CHALLENGER, VERIFIER, ("Challenger",), carries_coins=True),
-                  Channel(VERIFIER, CHALLENGER, ("Done",)),
-                  Channel(INFERENCE_SERVER, VERIFIER, ("Registration",)),
-                  Channel(INFERENCE_SERVER, PROOF_SERVER, ("Replay",)),
-                  Channel(VERIFIER, PROOF_SERVER, draws, carries_coins=True, after=("Registration", "Challenger")),
-                  Channel(PROOF_SERVER, VERIFIER, proofs, after=("Draw", "Replay"))),
-        messages=SPOT_SCHEMAS + schemas)
-
-
-SPOT_MANIFEST = _spot_manifest(SPOT_ID, ("prove",), ("draw", "audit"), ("Draw",), ("Proof",))
-SPOT_TWO_MANIFEST = _spot_manifest(
-    SPOT_ID, ("interior", "prove"), ("draw", "second", "audit"), ("Draw", "Second"), ("Interior", "Proof"),
-    (Schema("Interior", 1, "commitment", {"block": Int(0, MAX_BLOCKS - 1)}, Body(max=MAX_REGISTRATION)),
-     Schema("Second", 1, "coins", {"block": Int(0, MAX_BLOCKS - 1), "address": Str(255)}, Body(max=MAX_SAMPLE))))
 
 
 def ids_of(names: Sequence[str]) -> dict[str, str]:
@@ -225,16 +148,6 @@ def params_of(blocks: int, components: Sequence[str], coins: str) -> dict[str, A
     ids_of(listed)
     _coins(coins)
     return {"blocks": blocks, "components": listed, "coins": coins}
-
-
-def spot_params_of(blocks: int, coins: str, levels: int = 1) -> dict[str, Any]:
-    """SPOT[Flock]'s parameters (module docstring), ``levels`` named only where it is 2, or a ValueError saying which is
-    wrong."""
-    _blocks(blocks)
-    _coins(coins)
-    if type(levels) is not int or levels not in (1, 2):
-        raise ValueError(f"levels is 1 or 2, not {levels!r}")
-    return {"blocks": blocks, "coins": coins, **({"levels": 2} if levels == 2 else {})}
 
 
 def _params(params: Mapping[str, Any]) -> dict[str, Any]:
@@ -466,7 +379,6 @@ class Verifier(_Verifier):
 PROTOCOL = ProtocolDef(MANIFEST, {CHALLENGER: Challenger, ZK_SERVER: ZkServer, WORKERS: Workers, VERIFIER: Verifier})
 
 
-__all__ = ["ABSENT", "CHALLENGER", "COINS", "COMPONENT", "COMPOSED", "ZK_SERVER", "ID", "IDS", "INFERENCE_SERVER", "MANIFEST",
-           "NO_CASE", "PROOF_SERVER", "PROTOCOL", "SPOT_ID", "SPOT_MANIFEST", "SPOT_SCHEMAS", "SPOT_TWO_MANIFEST",
-           "SUBPROTOCOLS", "VERIFIER", "VERSION", "WORKERS", "Challenger", "ZkServer", "Unavailable", "Verifier", "Workers",
-           "ids_of", "params_of", "spot_params_of"]
+__all__ = ["ABSENT", "CHALLENGER", "COINS", "COMPONENT", "COMPOSED", "ZK_SERVER", "ID", "IDS", "MANIFEST", "NO_CASE",
+           "PROTOCOL", "SUBPROTOCOLS", "VERIFIER", "VERSION", "WORKERS", "Challenger", "ZkServer", "Unavailable",
+           "Verifier", "Workers", "ids_of", "params_of"]

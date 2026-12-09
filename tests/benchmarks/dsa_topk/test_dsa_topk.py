@@ -201,9 +201,9 @@ def test_cooperative_topk_with_no_image_runs_persistent_topk(monkeypatch):
 def test_cooperative_built_is_the_pins_capabilities(monkeypatch):
     torch = pytest.importorskip("torch")
     monkeypatch.setattr(dsa_topk, "_COOPERATIVE", {})
-    caps = {0: (9, 0), 1: (10, 3), 2: (10, 0)}
-    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda d: caps[d.index])
-    assert [dsa_topk.cooperative_built(torch.device("cuda", i)) for i in caps] == [True, False, True]
+    capability = {0: (9, 0), 1: (10, 3), 2: (10, 0)}
+    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda d: capability[d.index])
+    assert [dsa_topk.cooperative_built(torch.device("cuda", i)) for i in capability] == [True, False, True]
     assert dsa_topk.cooperative_built(torch.device("cpu"))
 
 
@@ -290,7 +290,7 @@ def test_wrapped_ops_keep_their_overloads_under_a_dispatch_mode(monkeypatch):
 
 def test_register_is_off_unless_asked(monkeypatch):
     calls = []
-    monkeypatch.setattr(dsa_topk, "install", lambda canon=None: calls.append(canon))
+    monkeypatch.setattr(dsa_topk, "install", lambda canon=None, ext=None: calls.append((canon, ext)))
     for v in (None, "", "0"):
         if v is None:
             monkeypatch.delenv(dsa_topk.ENV, raising=False)
@@ -302,10 +302,51 @@ def test_register_is_off_unless_asked(monkeypatch):
     with pytest.raises(ValueError, match="canonical"):
         dsa_topk.register()
     monkeypatch.delenv(dsa_topk.LOG_ENV, raising=False)
+    monkeypatch.delenv(dsa_topk.STEPS_ENV, raising=False)
+    monkeypatch.delenv(dsa_topk.EXT_ENV, raising=False)
     for mode in ("canonical", "canonical-bisect"):
         monkeypatch.setenv(dsa_topk.ENV, mode)
         dsa_topk.register()
-    assert [c.refine for c in calls] == [True, False]
+    assert [(c.refine, ext) for c, ext in calls] == [(True, None), (False, None)]
+    monkeypatch.setenv(dsa_topk.ENV, dsa_topk.EXT_MODE)
+    with pytest.raises(ValueError, match=dsa_topk.EXT_ENV):
+        dsa_topk.register()
+    monkeypatch.setenv(dsa_topk.EXT_ENV, "/nonexistent")
+    dsa_topk.register()
+    assert callable(calls[-1][1]) and calls[-1][0].fast
+
+
+def test_the_canonical_selectors_replace_the_pass_where_built():
+    """Under ``ext``, a device it gives ops runs theirs (``persistent_topk`` for ``cooperative_topk``, at the logits'
+    width) with no pass after, and counts them; a device it gives none runs the op and the pass."""
+    ran = []
+
+    def op(name):
+        return lambda *a: ran.append((name, a[-1] if "prefill" not in name else None))
+    built = SimpleNamespace(top_k_per_row_prefill=op("ext.prefill"), persistent_topk=op("ext.persistent"))
+    canon = dsa_topk.Canon()
+    canon.run = lambda op, *a, **kw: ran.append(("pass", op))
+    for has in (True, False):
+        ran.clear()
+        reals = {name: op(name) for name in dsa_topk.OPS}
+        w = {n: f(reals[n]) for n, f in dsa_topk.wrappers(canon, reals, ext=lambda d: built if has else None).items()}
+        x = logits(4, 9000)
+        w["top_k_per_row_prefill"](x, None, None, None, 4, 9000, 1, 2048)
+        w["persistent_topk"](x, None, None, None, 2048, 9000)
+        w["cooperative_topk"](x, None, None, None, 2048, 5000)
+        if has:
+            assert ran == [("ext.prefill", None), ("ext.persistent", 9000), ("ext.persistent", 9000)]
+        else:
+            assert [r[0] for r in ran] == ["top_k_per_row_prefill", "pass", "persistent_topk", "pass",
+                                           "cooperative_topk", "pass"]
+    assert canon.ext == {op: 1 for op in dsa_topk.EXT_OPS}
+    assert canon.record(read=False)["ext"] == canon.ext
+
+
+def test_extension_gives_no_ops_off_cuda_or_without_a_build(tmp_path):
+    (tmp_path / "manifest.json").write_text(json.dumps({"name": dsa_topk.EXT_NAME, "builds": {}}))
+    assert dsa_topk.extension(str(tmp_path))(SimpleNamespace(type="cpu")) is None
+    assert dsa_topk.extension(str(tmp_path / "none"))(SimpleNamespace(type="cpu")) is None
 
 
 def logits(rows: int, cols: int):
@@ -333,7 +374,8 @@ def test_log_keeps_the_record_at_every_call_by_one_write_and_no_sync(monkeypatch
     path = tmp_path / f"dsa_topk.{os.getpid()}.json"
     assert [f.name for f in tmp_path.iterdir()] == [path.name]
     assert json.loads(path.read_text()) == {"pid": os.getpid(), "calls": dict.fromkeys(dsa_topk.OPS, 0),
-                                            "launches": dict.fromkeys(dsa_topk.OPS, 0), "rerouted": 0, "rows": {},
+                                            "launches": dict.fromkeys(dsa_topk.OPS, 0),
+                                            "ext": dict.fromkeys(dsa_topk.EXT_OPS, 0), "rerouted": 0, "rows": {},
                                             "rows_at": 0}
 
     k, wide, narrow, two = 4, logits(3, 16), logits(3, 4), SimpleNamespace(dim=lambda: 2)
@@ -455,8 +497,9 @@ def test_counts_outlive_their_process(tmp_path, end):
     assert [f.name for f in tmp_path.iterdir()] == [f"dsa_topk.{worker.pid}.json"]
     rec = json.loads((tmp_path / f"dsa_topk.{worker.pid}.json").read_text())
     assert rec["calls"] == {**dict.fromkeys(dsa_topk.OPS, 0), "persistent_topk": 5, "top_k_per_row_prefill": 2}
-    assert rec == {"pid": worker.pid, "calls": rec["calls"], "launches": dict.fromkeys(dsa_topk.OPS, 0), "rerouted": 0,
-                   "rows": {}, "rows_at": 0 if end == "killed" else 7}
+    assert rec == {"pid": worker.pid, "calls": rec["calls"], "launches": dict.fromkeys(dsa_topk.OPS, 0),
+                   "ext": dict.fromkeys(dsa_topk.EXT_OPS, 0), "rerouted": 0, "rows": {},
+                   "rows_at": 0 if end == "killed" else 7}
 
 
 class Copy:

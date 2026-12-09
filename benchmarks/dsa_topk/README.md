@@ -49,6 +49,32 @@ plain CUDA graph the pass is captured with the op, and what the wrappers decide 
 `cooperative_topk` image only for compute capabilities 9.0 and 10.0 (`COOPERATIVE_CCS`), yet vLLM calls it on a B300 (10.3)
 too, where it raises "no kernel image"; there the wrapper calls `persistent_topk` instead, as vLLM does past its gate.
 
+## The canonical selectors
+
+`VERITY_DSA_TOPK=canonical-ext` replaces the pass with vLLM's own selectors made canonical, an extension of their own
+(`verity_dsa_topk`) beside the pin's: `selectors.patch` on the pin's top-k sources (`build_ext.SOURCES`, each checked by
+its sha256), `top_k_per_row_prefill` and `persistent_topk` under the namespace `verity_dsa_topk`. Each selection path
+(prefill's insertion and radix sorts; `persistent_topk`'s 2,048- and 256-bin histograms, its multi-CTA radix select and
+FilteredTopK) records whether its candidate is exact, ends on a tie at the k-th key (and that key) or overflowed its
+tie buffer, and one finish (`canonical_topk.cuh`) writes the row from it: an exact set sorted in shared memory as a
+bitmap of the row, a tie by an ordered scan of the row that admits the keys above the k-th and then the tied ones,
+smallest index first, and an overflow by a 4-round radix select of the k-th key before that scan. The multi-CTA path
+posts each CTA's counts and writes its chunk at its prefix. So every row is the canonical one, and the plugin runs no
+pass after them. `cooperative_topk` is not built: `persistent_topk` serves its calls, as `canonical`'s wrapper does where
+the pin has no image of it.
+
+~~~text
+python benchmarks/dsa_topk/build_ext.py --out DIR [--card SKU]
+VERITY_DSA_TOPK=canonical-ext VERITY_DSA_TOPK_EXT=DIR COMMAND
+~~~
+
+`build_ext.py` compiles for the card's architecture (its card file's `arch` and that architecture file's virtual
+architecture, by default the card GPU 0 reports) into `DIR/cc<major>.<minor>/` and enters the build by compute capability
+in `DIR/manifest.json`. On a device whose capability `DIR` holds no build for, `canonical-ext` runs `canonical`'s
+pass. The record counts the calls the extension ran (`ext`). `stress.py ties` holds the extension to the reference on
+every path over logits full of ties, eagerly and replayed from a CUDA graph, and to the digests of the other `ties`
+runs in its directory.
+
 `python dsa_topk.py site DIR` writes the plugin's entry point into `DIR`; a server or replay with `DIR` on its
 `PYTHONPATH` loads it. `VERITY_DSA_TOPK_LOG=DIR` keeps each process's counters in `DIR/dsa_topk.PID.json`, from the
 plugin's load on: calls and launches per op, and the rows rewritten, those with a tie across the k-th key, those
@@ -104,7 +130,7 @@ first guess is garbage, a near miss or the pin's overflow. Every row is compared
 graph. It writes `definition.json` and the run's validation, passed only where every row is the Definition's and every
 mode's fallback was reached.
 `stress.py units --shapes decode|prefill --out DIR [--result RUN_DIR/result.json]` (`units.py`) times the exact
-passes of `MODES` (the bisecting pass as `present`, the refining one as `cut`) a call over the pin's kernel, on random values and on a
+passes of `MODES` (the bisecting pass as `present`, the refining one as `cut`, `canonical`'s `sort_row` as `sorted`) a call over the pin's kernel, on random values and on a
 near miss and the pin's overflow planted on `shift32`: at decode, `cooperative_topk` at `definition`'s shapes; at
 prefill, `top_k_per_row_prefill` on causal rows, 2,048 to 8,192 rows over 16,384 to 32,768 keys. It writes
 `units.jsonl` in the form `benchmarks/prod_repro/priced.py`'s `units` reads (`--prefill-units` at prefill shapes) and a

@@ -4521,7 +4521,7 @@ def components() -> dict:
 def settings_of(name: str, params: dict[str, Any]) -> dict[str, Any] | Exception:
     """Component ``name``'s settings at ``params`` as its own check returns them, its defaults filled; the check's
     refusal where it refuses them: `verity.build`'s `verity.channel.Refused`, or the ValueError of a protocol's own
-    parameters check (SPOT's `spot_params_of`)."""
+    parameters check."""
     from verity.channel import Refused
 
     try:

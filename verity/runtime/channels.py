@@ -132,7 +132,7 @@ class TcpPipe:
     def _fill(self) -> None:
         while not self._eof and select.select([self.sock], [], [], 0)[0]:
             try:
-                data = self.sock.recv(1 << 20)
+                data = self.sock.recv(RECV)
             except OSError as e:
                 self._failed("receiving", e)
                 data = b""
@@ -218,6 +218,9 @@ def split_address(address: str) -> tuple[str, int]:
     return host, int(port)
 
 
+#: the most bytes one read off a stream takes: a read allocates all of them first, so a short frame's read costs more
+#: the more it may take
+RECV = 1 << 16
 #: s: how long a dial that waits for its peer to listen waits between two connects
 DIAL_WAIT_S = 0.05
 
