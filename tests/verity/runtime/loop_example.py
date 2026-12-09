@@ -1,4 +1,4 @@
-"""The toy specs of `CoreProtocol.SpecExample` and `CoreProtocol.RecExample` as the runtime runs them (`verity.runtime.loop`), each with a run's
+"""The toy specs of `Examples.Spec` and `Examples.Rec` as the runtime runs them (`verity.runtime.loop`), each with a run's
 parameters, its statement and what each party's machine gives it. `core-spec-example` hosts them, each with a statement
 said in the run (`Core.Hosted.stating`), whose prover is given the statement and then its input (`loop.stated`)."""
 

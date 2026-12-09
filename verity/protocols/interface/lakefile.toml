@@ -42,7 +42,7 @@ root = "CoreProtocol.CanonicalJsonDifftestMain"
 name = "core-protocol-example"
 root = "CoreProtocol.ExampleMain"
 
-# Not a default target: the runtime's tests build it by name. It hosts the toy specs of `CoreProtocol.SpecExample`.
+# Not a default target: the runtime's tests build it by name. It hosts the toy specs of `Examples.Spec`.
 [[lean_exe]]
 name = "core-spec-example"
-root = "CoreProtocol.SpecExampleMain"
+root = "Examples.SpecMain"

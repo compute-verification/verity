@@ -1,6 +1,6 @@
 module
 
-public import CoreProtocol.RecExample
+public import Examples.Rec
 
 /-!
 The command line that hosts the toy specs of `SpecExample` and of `RecExample`.

@@ -2,10 +2,10 @@ module
 
 public import CoreProtocol.Rec
 public import CoreProtocol.Rec.Hm96
-public import CoreProtocol.SpecExample
+public import Examples.Spec
 meta import CoreProtocol.Rec
 meta import CoreProtocol.Rec.Hm96
-meta import CoreProtocol.SpecExample
+meta import Examples.Spec
 
 /-!
 Toy specs under recursion, with a toy commitment scheme and a toy outer argument system, which the `#guard`s run.

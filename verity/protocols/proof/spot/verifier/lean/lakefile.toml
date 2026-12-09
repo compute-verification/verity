@@ -65,4 +65,4 @@ root = "Spot.PlanCheckMain"
 # Not a default target: the tests build it by name. It hosts SPOT over the toy argument system of `Spot.Test.RunSpec`.
 [[lean_exe]]
 name = "spot-spec-example"
-root = "Spot.Test.RunSpecMain"
+root = "Examples.SpotMain"

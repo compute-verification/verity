@@ -1,6 +1,6 @@
 module
 
-public import Spot.Test.RunSpec
+public import Examples.Spot
 
 /-!
 The command line that hosts SPOT over the toy argument system of `Spot.Test.RunSpec`.
