@@ -498,7 +498,7 @@ def main(argv: list[str] | None = None) -> int:
     out = {"schema": "verity-bench/serve-tax/replay/v0", "arm_dir": str(a.arm_dir), "served_run_id": meta.get("run_id"),
            "run_id": SHARED.RESEARCH_RUN_ID, "load": a.load, "rep": a.rep, "mode": "eager" if a.eager else "compiled",
            "served_under": {"plugins": [entry for entry, _ in served.general], "by": "the replay" if under else "the job",
-                            "env": {k: v for k, v in served.env.items() if S.PRIVATE not in v}} if served else None,
+                            "env": {k: v for k, v in S.arm_env(served).items() if S.PRIVATE not in v}} if served else None,
            "settings": settings,
            "served_mode": "eager" if "--enforce-eager" in meta["server_argv"] else "compiled", "requests": len(w["requests"]),
            "served_window_s": w["served_s"], "replay_wall_s": got["wall_s"], "replay_over_served": got["wall_s"] / w["served_s"],

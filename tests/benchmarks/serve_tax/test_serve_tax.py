@@ -2519,3 +2519,13 @@ def test_a_card_no_record_lists_in_its_driver_is_refused_naming_what_to_add(monk
     monkeypatch.setattr(kit, "host_stamp", lambda: {"card": ""})
     with pytest.raises(SystemExit, match="0 GPU card files"):
         S.member(S.MODELS["llama32-1b"], "record", "compiled")
+
+
+def test_a_job_naming_the_canonical_selectors_build_serves_them_on_the_canonical_pass_alone(monkeypatch):
+    monkeypatch.delenv(S.TOPK_EXT_ENV, raising=False)
+    assert S.arm_env(S.ARMS["prod-record-routes"]) == S.ARMS["prod-record-routes"].env
+    monkeypatch.setenv(S.TOPK_EXT_ENV, "/ext")
+    on = S.arm_env(S.ARMS["prod-record-routes"])
+    assert on["VERITY_DSA_TOPK"] == "canonical-ext" and on[S.TOPK_EXT_ENV] == "/ext"
+    assert S.arm_env(S.ARMS["prod-record-bisect"])["VERITY_DSA_TOPK"] == "canonical-bisect"
+    assert S.arm_env(S.ARMS["prod"]) == {}

@@ -8,7 +8,10 @@
 # computing, topology, NVLink), device_pin.json, prod_repro.{txt,json},
 # ARM/ (its server's log, routes/), replay-*/, served_twice.json, routes_summary.json, kernel_inventory.json,
 # glm52_low_latency_gemm.txt (whether the MTP layer's low-latency GEMM loads its CuTe kernel and which draft linears take
-# it), and with ALLREDUCE_ARGS the TP8 all-reduce capture's allreduce/ and allreduce.log.
+# it), and with ALLREDUCE_ARGS the TP8 all-reduce capture's allreduce/ and allreduce.log. TOPK_EXT=1 builds the canonical
+# selectors for the card first (build_ext.log), so the arms on the canonical pass serve canonical-ext (serve_tax.arm_env;
+# where the build fails, the canonical pass), and times every pass at decode and prefill shapes after the serve
+# (units-{decode,prefill}/).
 set -uo pipefail
 for v in VENV CUDA_HOME LOAD REPS; do
   [ -n "${!v:-}" ] || { echo "serve.sh: no $v: start it with \`adapters/vllm/tools/served_run/run.sh serve\`"; exit 2; }
@@ -52,6 +55,16 @@ fi
 [ -z "${arp:-}" ] || { wait "$arp"; log "all-reduce capture: exit $? $(tail -n 1 "$OUT/allreduce.log" | cut -c1-300)"; }
 PRIVATE=${PRIVATE:-$(mktemp -d "${CHECKPOINT_STAGE:-${TMPDIR:-/tmp}}/verity-serve-private.XXXXXX")} && made+=("$PRIVATE")
 export PRIVATE
+if [ "${TOPK_EXT:-0}" = 1 ]; then
+  VERITY_DSA_TOPK_EXT=$(mktemp -d "${VENV%/*}/verity-dsa-topk-ext.XXXXXX") && made+=("$VERITY_DSA_TOPK_EXT")
+  if "$VENV/bin/python" benchmarks/dsa_topk/build_ext.py --out "$VERITY_DSA_TOPK_EXT" > "$OUT/build_ext.log" 2>&1; then
+    export VERITY_DSA_TOPK_EXT
+    log "canonical selectors: built ($(tail -n 1 "$OUT/build_ext.log" | cut -c1-200))"
+  else
+    log "canonical selectors: NOT built, the canonical pass serves ($(tail -n 1 "$OUT/build_ext.log" | cut -c1-300))"
+    unset VERITY_DSA_TOPK_EXT
+  fi
+fi
 
 CARD=0 CORES=${CORES:-0} bash adapters/vllm/tools/served_run/device-pin.sh > "$OUT/device_pin.log" 2>&1 \
   && log "device pin: $(tail -n 1 "$OUT/device_pin.log" | cut -c1-200)" \
@@ -97,5 +110,14 @@ for rank, r in json.load(open(sys.argv[1]))["ranks"].items():
     print("rank", rank, "cute_skinny_gemm", (r.get("selections") or {}).get("cute_skinny_gemm"), "draft linears", draft)' \
   "$OUT/kernel_inventory.json" >> "$OUT/glm52_low_latency_gemm.txt" 2>&1
 log "MTP low-latency GEMM: $(tr '\n' ' ' < "$OUT/glm52_low_latency_gemm.txt" | cut -c1-400)"
+if [ -n "${VERITY_DSA_TOPK_EXT:-}" ]; then
+  for shapes in decode prefill; do
+    left=$(( ${SLURM_JOB_END_TIME:-$(( $(date +%s) + 3600 ))} - 12 * 60 - $(date +%s) ))
+    [ "$left" -gt 60 ] || { log "top-k units $shapes: no time left"; break; }
+    CUDA_VISIBLE_DEVICES=0 timeout "$left" "$VENV/bin/python" benchmarks/dsa_topk/stress.py units --shapes "$shapes" \
+      --ext "$VERITY_DSA_TOPK_EXT" --out "$OUT/units-$shapes" > "$OUT/units-$shapes.log" 2>&1
+    log "top-k units $shapes: exit $? $(tail -n 1 "$OUT/units-$shapes.log" | cut -c1-300)"
+  done
+fi
 [ -z "${FLASHINFER_WORKSPACE_BASE:-}" ] || log "kernel caches: $(du -sh "$FLASHINFER_WORKSPACE_BASE" 2>/dev/null | cut -f1) in $FLASHINFER_WORKSPACE_BASE"
 exit $rc

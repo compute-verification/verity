@@ -307,6 +307,9 @@ PRIVATE = "{private}"
 #: counters kept on the node
 TOPK = (("verity_dsa_topk = dsa_topk:register", "benchmarks/dsa_topk"),)
 TOPK_ENV = {"VERITY_DSA_TOPK": "canonical", "VERITY_DSA_TOPK_LOG": f"{PRIVATE}/topk-log"}
+#: the canonical selectors' build directory (`benchmarks/dsa_topk/build_ext.py --out`): set in a job's environment, an
+#: arm on the canonical pass serves them instead (`arm_env`)
+TOPK_EXT_ENV = "VERITY_DSA_TOPK_EXT"
 #: the route capture's vLLM plugin, which records into the arm's ``routes/`` (`server_env`)
 ROUTES = (("verity_route_capture = route_capture_plugin:register", "benchmarks/route_capture"),)
 #: the recipe's speculative decoding, as flags an arm leaves off (`Arm.drops`)
@@ -877,6 +880,15 @@ def keep_autotune(srv: Path) -> dict | None:
     return {"from": named[-1], "sha256": file_digest(srv / AUTOTUNE_FILE)}
 
 
+def arm_env(arm: Arm) -> dict[str, str]:
+    """The arm's environment (`Arm.env`) as its server and its replay run it: under a job whose environment names the
+    canonical selectors' build (`TOPK_EXT_ENV`), an arm on the canonical pass runs them (``canonical-ext``)."""
+    ext = os.environ.get(TOPK_EXT_ENV)
+    if not ext or arm.env.get("VERITY_DSA_TOPK") != "canonical":
+        return dict(arm.env)
+    return {**arm.env, "VERITY_DSA_TOPK": "canonical-ext", TOPK_EXT_ENV: ext}
+
+
 def server_env(arm: Arm, d: Path, site: Path, tick: dict | None, window_s: float,
                edges: dict | None = None, boundary_rows: dict | None = None, check: str | None = None,
                private: Path | None = None, front: str = PYTHON, schemes: dict | None = None) -> dict[str, str]:
@@ -900,7 +912,7 @@ def server_env(arm: Arm, d: Path, site: Path, tick: dict | None, window_s: float
     env.update(RUST_ENV if front == RUST else {})
     if private is None and keeps_private(arm):
         raise SystemExit("this arm keeps files on the node, outside its run's directory: --private DIR")
-    env.update(_private(arm.env, private))
+    env.update(_private(arm_env(arm), private))
     if arm.env.get("VERITY_DSA_TOPK"):
         env["VERITY_DSA_TOPK_STEPS"] = str(d)
     if ROUTES[0] in arm.general:
@@ -2118,7 +2130,7 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
     meta = {"schema": SCHEMA, "arm": a.arm, "what": arm.what, "parent": arm.parent, "model_id": a.model_id,
             "model": model.ref, "checkpoint": str(checkpoint), "server_argv": argv[1:],
             "front_end": front,
-            "plugin": list(arm.plugin), "env": arm.env, "settings": value_settings(env), "tick": tick, "window_s": a.window_s, "rates": rates, "reps": a.reps, "plan": a.plan,
+            "plugin": list(arm.plugin), "env": arm_env(arm), "settings": value_settings(env), "tick": tick, "window_s": a.window_s, "rates": rates, "reps": a.reps, "plan": a.plan,
             "lifetime": a.lifetime, "left_out": a.leave_out, "private": str(private) if records(arm) or not bench else None,
             "general": entry_points(arm),
             "boundary_rows": ({"window_s": a.window_s, "check": model.check, **(a.boundary_rows or arm.rows)}
