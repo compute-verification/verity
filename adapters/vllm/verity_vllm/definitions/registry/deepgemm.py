@@ -347,8 +347,8 @@ def byte_quant(B, quant, byte, x):
     return tuple_of(q[0], B.batch(byte, q[1], axes=(0,)))
 
 
-_SM100_CONF = ("model-untested as composed: the k32 step is BlackwellE4m3Mxf8Dot32_v1 (exact-model-tested on the B200 and the B300), "
-               "read from DeepGEMM 8b1392b9's sm100 fp8_gemm_nt (sm100_fp8_gemm_1d1d.cuh: tcgen05.mma kind::mxf8f6f4.block_scale "
+_SM100_CONF = ("model-untested as composed: the k32 step is BlackwellE4m3Mxf8Dot32_v1 (exact-model-tested at cc 10.0 and cc 10.3), "
+               "read from DeepGEMM 8b1392b9's cc 10.x fp8_gemm_nt (its 1d1d kernel: tcgen05.mma kind::mxf8f6f4.block_scale "
                "with the UE8M0 scales packed four to an int32, the whole K in one TMEM accumulator from scale-d = 0); "
                "tests/properties/deepgemm_capture_gpu.py is its hardware check")
 
