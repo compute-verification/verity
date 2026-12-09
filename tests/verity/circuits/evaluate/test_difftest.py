@@ -108,8 +108,8 @@ FLOATS = (FP.F32Add, FP.F32AddV2, RP.F32Sub, VP.F32SubV2, FP.F32Mul, FP.F32MulV2
           FP.Bf16MulF32, FP.Bf16MulBf16, P.Bf16ToF32, P.F32ToBf16Rn, P.F2fpBf16, P.E4m3ToF32, P.F32ToE4m3Sat, P.F32ToE2m1Sat)
 _FLOAT_IDS = frozenset(p.id for p in FLOATS)
 #: E3's tensor-core dot steps (`Evaluate.TC.Dots`), by the Python primitive each transcribes
-TCS = (P.AmpereBF16TcDot16, P.HopperBF16WgmmaDot16, P.HopperE4m3QgmmaDot32, P.BlackwellE4m3QmmaDot32, P.BlackwellE5m2QmmaDot32,
-       P.BlackwellNvf4OmmaDot64, P.BlackwellMxf4OmmaDot64)
+TCS = (P.AmpereBF16TcDot16, P.HopperBF16WgmmaDot16, P.HopperE4m3QgmmaDot32, P.BlackwellE4m3QmmaDot32, P.BlackwellE4m3Mxf8Dot32,
+       P.BlackwellE5m2QmmaDot32, P.BlackwellNvf4OmmaDot64, P.BlackwellMxf4OmmaDot64)
 _TC_IDS = frozenset(p.id for p in TCS)
 #: E4's PoUW and NCP word primitives (`Evaluate.Words`)
 WORDS = tuple(getattr(W, n) for n in W.__all__ if n.startswith("Pouw")) + (PR.NcpAbsMax, PR.NcpRneClampI7, PR.NcpDot16I7)
@@ -1034,6 +1034,7 @@ TC_FMT = {
     P.HopperBF16WgmmaDot16: _Fmt(16, 16, BF16_EDGES, 0x3F80, 0x7F7F, 0x8000, (0, 15), _BF16_FINITE),
     P.HopperE4m3QgmmaDot32: _Fmt(32, 8, E4M3_EDGES, 0x38, 0x7E, 0x80, (0, 31), _E4M3_FINITE),
     P.BlackwellE4m3QmmaDot32: _Fmt(32, 8, E4M3_EDGES, 0x38, 0x7E, 0x80, (0, 31), _E4M3_FINITE),
+    P.BlackwellE4m3Mxf8Dot32: _Fmt(32, 8, E4M3_EDGES, 0x38, 0x7E, 0x80, (0, 31), _E4M3_FINITE, (1, UE8M0_EDGES, 0x7F)),
     P.BlackwellE5m2QmmaDot32: _Fmt(32, 8, E5M2_EDGES, 0x3C, 0x7B, 0x80, (0, 31), _E5M2_FINITE),
     P.BlackwellNvf4OmmaDot64: _Fmt(64, 4, tuple(range(16)), 0x2, 0x7, 0x8, (0, 16, 63), frozenset(range(16)), (4, UE4M3_EDGES, 0x38)),
     P.BlackwellMxf4OmmaDot64: _Fmt(64, 4, tuple(range(16)), 0x2, 0x7, 0x8, (0, 32, 63), frozenset(range(16)), (2, UE8M0_EDGES, 0x7F)),
@@ -1126,6 +1127,7 @@ def test_tc_steps_on_their_edge_grids(server, every):
     counts = {fn.id: _agree_on(server, fn, _tc_pairs(fn) + _tc_scales(fn), every) for fn in TCS}
     assert counts == {"AmpereBF16TcDot16_v2": 35 * 27 ** 2 + 6 * 27 ** 2, "HopperBF16WgmmaDot16_v1": 37 * 27 ** 2,
                       "HopperE4m3QgmmaDot32_v1": 37 * 14 ** 2, "BlackwellE4m3QmmaDot32_v1": 37 * 14 ** 2,
+                      "BlackwellE4m3Mxf8Dot32_v1": 37 * 14 ** 2 + 28 * 9 ** 2,
                       "BlackwellE5m2QmmaDot32_v1": 37 * 17 ** 2, "BlackwellNvf4OmmaDot64_v1": 41 * 16 ** 2 + 28 * 12 ** 2,
                       "BlackwellMxf4OmmaDot64_v1": 41 * 16 ** 2 + 28 * 9 ** 2}, counts
 
@@ -1187,7 +1189,7 @@ def test_tc_words_out_of_range_are_refused(server):
                 x = [[0] * t2.leaves for _, t2 in fn.params]
                 x[i][0] = bad
                 cases.append(request(desc, x))
-    assert agree(server, cases) == (0, len(cases)) == (0, 3 * 25)
+    assert agree(server, cases) == (0, len(cases)) == (0, 3 * 30)
 
 
 def test_the_mxf4_grid_floor(server):
@@ -1354,9 +1356,10 @@ def test_the_rtx5090_nvfp4_vectors(server):
 
 # ---- E3: the traced Boolean steps ---------------------------------------------------------------------------------------
 
-#: the traced Boolean Definition of each dot step (`verity.circuits.ops.boolean.gemm`, 19,156 to 28,099 gates)
+#: the traced Boolean Definition of each dot step (`verity.circuits.ops.boolean.gemm`, 19,156 to 31,481 gates)
 TRACED = {P.AmpereBF16TcDot16: BG.AmpereBF16TcDot16, P.HopperBF16WgmmaDot16: BG.HopperBF16WgmmaDot16,
           P.HopperE4m3QgmmaDot32: BG.HopperE4m3QgmmaDot32, P.BlackwellE4m3QmmaDot32: BG.BlackwellE4m3QmmaDot32,
+          P.BlackwellE4m3Mxf8Dot32: BG.BlackwellE4m3Mxf8Dot32,
           P.BlackwellE5m2QmmaDot32: BG.BlackwellE5m2QmmaDot32, P.BlackwellNvf4OmmaDot64: BG.BlackwellNvf4OmmaDot64,
           P.BlackwellMxf4OmmaDot64: BG.BlackwellMxf4OmmaDot64}
 
