@@ -128,14 +128,14 @@ def split(device) -> Iterator[dict]:
     for key in ("statement", "passes", "over", "files"):
         setattr(device, key, timed(seconds, lambda a, kw, key=key: key, getattr(device, key)))
     lean, party = seconds["lean"], (lambda a, kw: a[0].timed_party)
-    real = {"replay": RS.T.VR.replay, "ask": loop.ask, **{k: getattr(loop._Opened, k) for k in ("__init__", "ask", "close")}}
-    RS.T.VR.replay, loop.ask = replay, timed(lean, lambda a, kw: "spec", real["ask"])
+    real = {"replay": RS.T.VR.replay, "hosted": loop.ask, **{k: getattr(loop._Opened, k) for k in ("__init__", "ask", "close")}}
+    RS.T.VR.replay, loop.ask = replay, timed(lean, lambda a, kw: "spec", real["hosted"])
     loop._Opened.__init__ = timed(lean, lambda a, kw: kw["party"], opened)
     loop._Opened.ask, loop._Opened.close = timed(lean, party, real["ask"]), timed(lean, party, real["close"])
     try:
         yield seconds
     finally:
-        RS.T.VR.replay, loop.ask = real["replay"], real["ask"]
+        RS.T.VR.replay, loop.ask = real["replay"], real["hosted"]
         for k in ("__init__", "ask", "close"):
             setattr(loop._Opened, k, real[k])
 
