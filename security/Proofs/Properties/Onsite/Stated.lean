@@ -1,6 +1,7 @@
 module
 
 public import CoreOnsite
+public import Properties.Onsite.Wipe
 public import Proofs.Properties.Remote.Entries
 public import Proofs.Properties.Spec.StatedListMany
 
@@ -18,9 +19,6 @@ the list's run at place 2, where what is said of that run holds of every run of 
 namespace Properties.Onsite
 
 open Core Core.Spec
-
-/-- Onsite's entries' specs, as its list holds them. -/
-abbrev specs : List Spec := Hosteds.specs (Onsite.entries.map Composition.Entry.listed)
 
 /-- The list of onsite's entries on the statement its text gives. -/
 abbrev listOn : Hosted :=

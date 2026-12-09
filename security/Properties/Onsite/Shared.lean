@@ -29,9 +29,6 @@ namespace Properties.Onsite.Shared
 open Core Core.Spec
 open Lean (Json)
 
-/-- On site's entries' specs, as its list holds them. -/
-abbrev specs : List Spec := Hosteds.specs (Core.Onsite.entries.map Composition.Entry.listed)
-
 /-- The policy's entry in on site's list. -/
 abbrev policy : Composition.Entry := Remote.V1.policyOf Core.Onsite.tied Core.Onsite.ties
 

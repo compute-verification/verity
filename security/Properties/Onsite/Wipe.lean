@@ -21,6 +21,13 @@ Each holds on every device, so it says nothing of who signed the session or of t
 
 @[expose] public section
 
+namespace Properties.Onsite
+
+/-- On site's entries' specs, as its list holds them. -/
+abbrev specs : List Core.Spec := Core.Hosteds.specs (Core.Onsite.entries.map Core.Composition.Entry.listed)
+
+end Properties.Onsite
+
 namespace Properties.Onsite.Wipe
 
 open Core Core.Spec
