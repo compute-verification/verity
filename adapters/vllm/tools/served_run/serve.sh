@@ -23,7 +23,7 @@ log "serve of GLM-5.3 from $(git rev-parse HEAD 2>/dev/null || echo "${RESEARCH_
 for q in "conf-compute -q" "topo -m" "nvlink -s"; do nvidia-smi $q > "$OUT/nvidia-smi.${q%% *}.txt" 2>&1; done
 # the MTP layer's eh_proj takes vLLM's GLM low-latency GEMM where that module plans one for the card, which the route
 # capture's inventory (the target model's modules) doesn't see: its source beside the card's capability
-"$VENV/bin/python" -c 'import inspect, torch; from vllm.model_executor.models.deepseek_v32.nvidia import glm52_low_latency_gemm as g
+"$VENV/bin/python" -c 'import inspect, torch; from vllm.models.deepseek_v32.nvidia import glm52_low_latency_gemm as g
 print("cc", torch.cuda.get_device_capability(0)); print(inspect.getsource(g))' > "$OUT/glm52_low_latency_gemm.txt" 2>&1
 
 # the TP8 all-reduce capture needs no checkpoint, so it holds the GPUs while the checkpoint stages
