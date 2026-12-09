@@ -1770,9 +1770,10 @@ def main(argv: list[str] | None = None) -> int:
                                      "them: the counts, as JSON")
     q.add_argument("arm_dir", type=Path)
     q.add_argument("--load", required=True, help="the pass, as the benchmark names it (LOAD@RUNG for vLLM's client)")
+    q.add_argument("--reps", type=int, nargs=2, default=(1, 2), help="the two reps compared (default 1 2)")
     a = ap.parse_args(argv)
     if a.cmd == "twice":
-        r = twice(a.arm_dir, a.load)
+        r = twice(a.arm_dir, a.load, tuple(a.reps))
         print(json.dumps(r, indent=1))
         return 0 if r["shared_prompts"] and not r["requests_differing"] else 1
     if a.cmd == "carry":

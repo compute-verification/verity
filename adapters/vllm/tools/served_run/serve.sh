@@ -3,7 +3,7 @@
 # where the node holds none, the node's cuBLAS device pin, then prod_repro's serve of arm ARM (prod-record-routes: prod, the
 # recipe's line, with the step record, each request's ids, the canonical DSA top-k and the route capture) under LOAD, REPS
 # passes, and the first pass replayed twice;
-# last, the tokens the two served passes gave the same prompts. Everything under out/: nvidia-smi.*.txt (confidential
+# last, the tokens each two consecutive served passes gave the same prompts. Everything under out/: nvidia-smi.*.txt (confidential
 # computing, topology, NVLink), device_pin.json, prod_repro.{txt,json},
 # ARM/ (its server's log, routes/), replay-compiled*/, served_twice.json, routes_summary.json, kernel_inventory.json, and
 # with ALLREDUCE_ARGS the TP8 all-reduce capture's allreduce/ and allreduce.log.
@@ -21,6 +21,10 @@ made=()
 trap '[ ${#made[@]} = 0 ] || rm -rf "${made[@]}"' EXIT
 log "serve of GLM-5.3 from $(git rev-parse HEAD 2>/dev/null || echo "${RESEARCH_SOURCE_SHA:-?}") on $(hostname): $(nvidia-smi --query-gpu=name --format=csv,noheader | sort | uniq -c | xargs)"
 for q in "conf-compute -q" "topo -m" "nvlink -s"; do nvidia-smi $q > "$OUT/nvidia-smi.${q%% *}.txt" 2>&1; done
+# the MTP layer's eh_proj takes vLLM's GLM low-latency GEMM where that module plans one for the card, which the route
+# capture's inventory (the target model's modules) doesn't see: its source beside the card's capability
+"$VENV/bin/python" -c 'import inspect, torch; from vllm.model_executor.models.deepseek_v32.nvidia import glm52_low_latency_gemm as g
+print("cc", torch.cuda.get_device_capability(0)); print(inspect.getsource(g))' > "$OUT/glm52_low_latency_gemm.txt" 2>&1
 
 # the TP8 all-reduce capture needs no checkpoint, so it holds the GPUs while the checkpoint stages
 if [ -n "${ALLREDUCE_ARGS:-}" ]; then
@@ -69,10 +73,12 @@ wait $pr; rc=$?
 while kill -0 "$pr" 2>/dev/null; do wait $pr; rc=$?; done
 [ -z "${watch:-}" ] || kill "$watch" 2>/dev/null
 log "prod_repro exit $rc: $(tail -n 1 "$OUT/prod_repro.log" | cut -c1-300)"
-if [ "$REPS" -ge 2 ]; then
-  "$VENV/bin/python" benchmarks/prod_repro/prod_repro.py twice "$OUT/$ARM" --load "$PASS" > "$OUT/served_twice.json" 2> "$OUT/served_twice.err"
-  log "served twice: exit $? $(python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); print({k: r[k] for k in ("shared_prompts", "tokens", "requests_differing", "tokens_differing", "prompt_at_most_2048", "prompt_over_2048")})' "$OUT/served_twice.json" 2>/dev/null || tail -n 1 "$OUT/served_twice.err")"
-fi
+# each rep against the next: rep 1 runs on a cold prefix cache and the later ones on the cache it filled
+for ((r = 1; r < REPS; r++)); do
+  t=served_twice$([ "$r" = 1 ] || echo ".rep$r-$((r + 1))")
+  "$VENV/bin/python" benchmarks/prod_repro/prod_repro.py twice "$OUT/$ARM" --load "$PASS" --reps "$r" "$((r + 1))" > "$OUT/$t.json" 2> "$OUT/$t.err"
+  log "served twice, reps $r and $((r + 1)): exit $? $(python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); print({k: r[k] for k in ("shared_prompts", "tokens", "requests_differing", "tokens_differing", "prompt_at_most_2048", "prompt_over_2048")})' "$OUT/$t.json" 2>/dev/null || tail -n 1 "$OUT/$t.err")"
+done
 "$VENV/bin/python" benchmarks/route_capture/routes.py summary "$OUT/$ARM/server/routes" > "$OUT/routes_summary.json" 2> "$OUT/routes_summary.err" \
   || log "routes: no summary ($(tail -n 1 "$OUT/routes_summary.err" | cut -c1-200))"
 "$VENV/bin/python" benchmarks/route_capture/routes.py inventory "$OUT/$ARM/server" > "$OUT/kernel_inventory.json" 2> "$OUT/kernel_inventory.err" \
