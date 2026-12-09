@@ -1,6 +1,9 @@
 """`registry.sparse_mla_trtllm` (the TRT-LLM-gen sparse MLA decode kernel a B300 runs for GLM-5.3) against `trtllm_mla_model`, a
-model of the kernel written from its SASS; the launch's CTA bound; the cut; and softmax attention within bf16 rounding."""
+model of the kernel written from its SASS, and against words a B300 wrote; the launch's CTA bound; the cut; and softmax attention
+within bf16 rounding."""
 from __future__ import annotations
+
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -9,9 +12,14 @@ from verity.circuits.evaluation import evaluate
 from verity.circuits.ops.prims import HopperBF16WgmmaDot16 as DOT
 
 from tests.program.trtllm_mla_model import kernel_model
+from verity_vllm.definitions.registry import sparse_mla as M
 from verity_vllm.definitions.registry import sparse_mla_trtllm as X
 
 GLM = X.SPARSE_MLA_BLACKWELL_GLM53
+#: two (row, head) outputs of a B300's sparse decode (property glm53_dsa_capture, case attn): a 77-key row of a 4-row launch
+#: (8 CTAs a row) and a 64-key row of a 128-row launch (the persistent kernel), each refuting FA3's Definition, the other CTA
+#: bound and FA3's score order: qn (2, 512), qr (2, 64) and out (2, 512) bf16, kv0 and kv1 each row's [kv_c | k_pe] rows, ns, T
+B300 = Path(__file__).parent / "data" / "sparse_mla_b300_decode.npz"
 
 
 # --- inputs ----------------------------------------------------------------------------------------------------------------------
@@ -76,6 +84,18 @@ def test_the_cut_holds_each_tiles_units_and_each_column_blocks_ends(T: int, NS: 
         assert by_name == {"SparseMlaBlackwellEnd_v1": NH * nb}
     else:
         assert by_name == {"SparseMlaBlackwellSplitEnd_v1": NH * nb * ctas, "SparseMlaBlackwellMerge_v1": NH * nb}
+
+
+def test_a_b300s_words_are_the_definitions_and_refute_the_alternatives() -> None:
+    a = np.load(B300)
+    bw, fa3 = {k: v for k, v in GLM.items() if k != "NH"}, {k: v for k, v in M.SPARSE_MLA_GLM53.items() if k != "NH"}
+    for j in range(2):
+        T, NS, kv, got = int(a["T"][j]), int(a["ns"][j]), a[f"kv{j}"], a["out"][j].tolist()
+        qn, qr, flat, rows = a["qn"][j].tolist(), a["qr"][j].tolist(), kv.reshape(-1).tolist(), kv.astype(np.int64).tolist()
+        assert list(evaluate(bind(X.SparseMlaBlackwellHead, T=T, NS=NS, **bw), qn, qr, flat)) == got == kernel_model(qn, qr, rows, NS)
+        assert list(evaluate(bind(M.SparseMlaHead, T=T, **fa3), qn, qr, flat)) != got
+        assert list(evaluate(bind(X.SparseMlaBlackwellHead, T=T, NS=8 if NS == 1 else 1, **bw), qn, qr, flat)) != got
+        assert kernel_model(qn, qr, rows, NS, order="rope_nope") != got
 
 
 def test_a_token_is_its_heads() -> None:

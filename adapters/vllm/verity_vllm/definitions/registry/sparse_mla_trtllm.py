@@ -1,6 +1,6 @@
 """[GLM-5.3] Sparse MLA decode attention over the indexer's selected keys, as a B300 runs it: vLLM d9105ea80's
-`FLASHINFER_MLA_SPARSE` on cc 10.x, FlashInfer 0.6.18's TRT-LLM-gen `fmhaSm100f` generation kernels (flashinfer-cubin 0.6.18), bf16
-KV cache.
+`FLASHINFER_MLA_SPARSE` on cc 10.x, FlashInfer 0.6.18's TRT-LLM-gen `fmhaSm100f` generation kernels (flashinfer-cubin 0.6.18, or
+the same checksummed artifacts FlashInfer downloads), bf16 KV cache.
 
 The backend (vllm/platforms/cuda.py): on capability 10 with a bf16 cache and at most 16 heads a rank, `FLASHINFER_MLA_SPARSE` is
 the first sparse candidate; its cc 10.x path takes no fp8_ds_mla cache.  Decode and MTP tokens (the reorder threshold, spec as
@@ -51,13 +51,18 @@ from verity.circuits.ops.scalar import I32Eq, SelectF32
 from verity.circuits.refs import Coll, array_of, concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
+from verity_vllm.definitions.evidence import EVIDENCE
 from verity_vllm.definitions.registry import hopper
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry import sparse_mla as M
 from verity_vllm.definitions.registry.prims import BF16, F32
 
-_CONF = ("model-untested: read from the SASS of flashinfer-cubin 0.6.18's fmhaSm100f HQk576 HV512 sparse generation kernels and "
-         "FlashInfer 0.6.18's fmhaKernels.cuh; tests/properties/glm53_dsa_capture_gpu.py is its hardware check on a B300 (cc 10.3)")
+_B300 = EVIDENCE["glm53_b300_sparse_mla_capture"]
+_CONF = ("exact-model-tested; B300 (cc 10.3, 148 SMs; vLLM d9105ea80, FlashInfer 0.6.18's trtllm-gen artifacts 2d6a5a02): the sparse "
+         "decode of property glm53_dsa_capture (record {record}, run {run_record}), seven launches of 1 to 128 rows (8, 7, 4, 3, 2 and 1 "
+         "CTAs a row), every one of the 1,212,416 words of 2,368 (row, head) outputs equal; FA3's SparseMlaHead_v1, the other CTA bound "
+         "and FA3's score order each refuted (tests/program/data/sparse_mla_b300_decode.npz keeps two heads that refute all three)"
+         ).format(record=_B300["record"], run_record=_B300["run_record"])
 
 NEG_MAX = 0xFF7FFFFF
 WARP_LANES = 8
@@ -267,7 +272,6 @@ def head(st: M.Steps, S, q_nope, q_rope, kv):
     B, T, NS, DR, DV, BN = st.B, S.T, S.NS, S.DR, S.DV, S.BN
     G, NL, ctas = cols(DV), WARP_LANES * BN // 32, cta_tiles(T, NS, BN)
     nb = DV // G
-    blocks = [kv[lo:hi] for lo, hi in ((c * G, (c + 1) * G) for c in range(nb))]
 
     def run(t0: int, t1: int):
         m = l = None
