@@ -201,7 +201,10 @@ def SparseMlaBlackwellValues(B, S, pb, kv, corr=None, o_prev=None):
 
 
 def lane_sum(st: M.Steps, l) -> object:
-    """A CTA's sum of its lanes: each warp's ((l0 + l4) + (l2 + l6)) + ((l1 + l5) + (l3 + l7)), then the warps in order."""
+    """A CTA's sum of its lanes: each warp's ((l0 + l4) + (l2 + l6)) + ((l1 + l5) + (l3 + l7)), then the warps in order; one
+    lane is the sum (the ragged prefill's running sum, `ragged_mha_trtllm`)."""
+    if len(l) == 1:
+        return l[0]
     tot = None
     for w in range(len(l) // WARP_LANES):
         v = [l[WARP_LANES * w + i] for i in range(WARP_LANES)]
