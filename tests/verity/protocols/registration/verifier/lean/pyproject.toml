@@ -10,7 +10,7 @@ untraced = ["test_registration_difftest.py", "test_registration_spec.py", "test_
 # reads), the site log's, `site_log.py`, and the log's, `registration.py`; `lake` builds this package against the core protocol interface and the difftest harness, both required by
 # path, and through them the base packages.
 inputs = ["verity/__init__.py", "verity/device.py", "verity/channel.py", "verity/errors.py", "calibration/hardware",
-          "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/circuits/difftest", "verity/circuits/base", "verity/circuits/lean",
+          "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/runtime/lean", "verity/circuits/difftest", "verity/circuits/base", "verity/circuits/lean",
           "verity/commitments/lean", "tools/difftest",
           "verity/protocols/__init__.py", "verity/protocols/accounting/__init__.py",
           "verity/protocols/registration/__init__.py", "verity/protocols/registration/verifier/__init__.py",

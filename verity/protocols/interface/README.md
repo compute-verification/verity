@@ -1,7 +1,8 @@
-# core_protocol: the spec format, the one loop, and the interface every core protocol's check implements
+# core_protocol: the interface every core protocol's check implements
 
-A protocol is written once as a spec (`Core.Spec`, `verity/protocols/Spec.lean`, the package `core_spec`), and `Core.build` (`Build.lean`) gives
-every party of it the one loop, which an executable hosts (`Host.lean`) and `verity/runtime/loop.py` drives (the
+A protocol is written once as a spec (`Core.Spec`, `verity/protocols/Spec.lean`, the package `core_spec`), and `Core.build`
+(`verity/runtime/lean/Runtime/Build.lean`, the package `core_runtime`) gives every party of it the one loop, which an
+executable hosts (`Runtime/Host.lean`) and `verity/runtime/loop.py` drives (the
 section "A spec, and the one loop every party runs"). `Core.Protocol`, described first, is what remains until the
 served command runs the spec.
 
@@ -174,7 +175,7 @@ port, are what makes a verifier proven. All protocols share one Lake package for
 `CoreProtocol/Example.lean` is a toy protocol whose `#guard`s pin every path of `answer` and `case`, and the decoders'
 round trips and refusals; `core-protocol-example` runs it.
 
-## A spec, and the one loop every party runs (`verity/protocols/Spec.lean`, `Build.lean`, `Subparties.lean`, `Cursor.lean`, `Host.lean`, `Rec.lean`)
+## A spec, and the one loop every party runs (`verity/protocols/Spec.lean`, `verity/runtime/lean/Runtime/`'s `Build.lean`, `Subparties.lean`, `Cursor.lean` and `Host.lean`, `Rec.lean`)
 
 A spec (`Core.Spec`) is one run of a protocol: its parties and its rounds in order (`Core.Order`). A round is one
 message (`Core.Message`): its sender, its receivers, its size, the coins it takes, its times, and the function of
@@ -231,7 +232,7 @@ the honest run. `verity.runtime.loop` is the party that asks it.
 A message's `size` is its length, or, where it is not `exact`, the most it may be: its length is then its sender's to
 choose.
 
-**A party as its subparties (`CoreProtocol/Subparties.lean`).** A layer over `build`: no spec names a subparty, and no
+**A party as its subparties (`verity/runtime/lean/Runtime/Subparties.lean`).** A layer over `build`: no spec names a subparty, and no
 run's value reads one. A party's subparties (`Core.Subparties`) are devices that each run the party in some of the
 spec's runs: the first in the run itself, and each other in the runs it names by where they are (`Core.Runs`: in each
 order from the outermost, a place or every place) and in the runs inside them. A run is the one's that names the

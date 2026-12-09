@@ -1,6 +1,6 @@
 module
 
-public import CoreProtocol.Cursor
+public import Runtime.Cursor
 public import Base.Canon
 public import Base.JsonParse
 public import Lean.Data.Json

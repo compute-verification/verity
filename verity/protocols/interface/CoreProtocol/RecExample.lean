@@ -203,7 +203,7 @@ def recHm96Run : Run := recHm96.honest ((), (1024 : Nat)) v (Party.given v) coun
 #guard lengths recHm96Run .prover == #[2, 192, 128, 2, 2]
 #guard lengths recHm96Run .verifier == #[128, 2, 1]
 
-/-! The prover as two subparties (`CoreProtocol.Subparties`): one in the outer argument system's runs, which the
+/-! The prover as two subparties (`Runtime.Subparties`): one in the outer argument system's runs, which the
 other shares its messages and salts with. Run together, they send what the prover sends. -/
 
 /-- The prover in `recEcho`'s run of the outer argument system. -/

@@ -1,6 +1,6 @@
 module
 
-public import CoreProtocol.Build
+public import Runtime.Build
 
 /-!
 A party as its subparties, each a device that runs the party in some of the spec's runs. It is a layer over `build`:

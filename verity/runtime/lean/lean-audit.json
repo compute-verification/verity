@@ -1,0 +1,18 @@
+{
+ "format": 2,
+ "roots": ["Runtime.Host"],
+ "escapes": {
+  "Core.Hosted.serve": "partial def: `serve` answers requests until end of input, which no bound limits; no proof is about it, and CoreProtocol.SpecExample's guards cover Hosted.answer, which it runs on each line"
+ },
+ "layers": {
+  "Runtime": {
+   "imports": ["Spec", "Runtime", "Base.Canon", "Base.JsonParse", "Lean.Data.Json"],
+   "except": [],
+   "why": "the loop is code over the spec format (`Spec`): each party's algorithm, its subparties and the host that runs them read only the spec, the base package's canonical JSON and parser, and Lean's JSON; no Mathlib and nothing of Security"
+  }
+ },
+ "guarantees": {},
+ "dependencies": {
+  "toolchain": "1efe7aefd37af8682255d67bc7aeb32378d6650322729009305da53183dab0a0"
+ }
+}

@@ -18,4 +18,4 @@ inputs = ["verity/__init__.py", "verity/errors.py", "verity/channel.py",
 # The loop's tests run the toy specs' parties on the Lean loop: `core-spec-example`, which the difftest harness
 # (`verity_difftest`) builds in the interface's package, with the base packages that package requires (under
 # `verity/circuits` and `verity/commitments`), and `verity.lean_process` starts.
-          "verity/lean_process.py", "tools/difftest", "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/circuits", "verity/commitments"]
+          "verity/lean_process.py", "tools/difftest", "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/runtime/lean", "verity/circuits", "verity/commitments"]

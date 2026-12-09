@@ -51,7 +51,7 @@ The three layers, with registration and the whole run's verifier beside them; no
 | Policy layer | `protocols/policy/` | [`training_detection/inference_only/`](protocols/policy/training_detection/inference_only/README.md), whose verifier is Lean only (`verifier/lean/`) |
 | The whole run's verifier | `protocols/run/` | The Lean that makes every enabled subprotocol's verdict one (`verifier/lean/`), with [`remote`](protocols/run/verifier/remote/README.md) and `onsite`, each a list of subprotocols on one registration (`Core.Remote.V1.list`, `Core.Onsite.list`); `period.py` still writes a served period's order; `verifier/live_challenger/` is the auditor host's challenger service |
 | Being tried | `protocols/experimental/` | `dither/`, [`pearl_c4/`](protocols/experimental/pearl_c4/README.md) |
-| Shared | [`protocols/interface/`](protocols/interface/README.md) | The spec format (`Core.Spec`) and `build`, the one loop, in Lean, beside the interface each protocol's check implements |
+| Shared | `protocols/Spec.lean`, [`protocols/interface/`](protocols/interface/README.md) | The spec format (`Core.Spec`), in Lean; beside it the interface each protocol's check implements (`build`, the one loop, is the runtime's Lean, `runtime/lean/`) |
 
 Nine directories here are distributions of their own, each with its own import root (`tests/import_order.toml`'s
 `[[distribution]]`), all under `protocols/`: `proof/flock/`, `run/verifier/live_challenger/`, and under

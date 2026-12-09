@@ -1,0 +1,23 @@
+# The Lean half of the one loop: `Core.build` gives every party of a spec its algorithm (`Runtime.Build`), a layer
+# above it splits a party into subparties (`Runtime.Subparties`), and an executable hosts a spec's parties
+# (`Runtime.Cursor`, `Runtime.Host`) for `verity/runtime/loop.py` to drive. It requires the spec format (`core_spec`)
+# and the base package's canonical JSON and parser; a protocol's executable imports `Runtime.Host`.
+name = "core_runtime"
+defaultTargets = ["Runtime"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+backward.proofsInPublic = true
+
+[[require]]
+name = "core_base"
+path = "../../circuits/base"
+
+[[require]]
+name = "core_spec"
+path = "../../protocols"
+
+[[lean_lib]]
+name = "Runtime"
+roots = ["Runtime.Host"]

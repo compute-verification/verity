@@ -5,14 +5,14 @@ the verifier's last round `Flock.Zk.verify` on the record it builds from what it
 -/
 module
 
-public import CoreProtocol.Host
+public import Runtime.Host
 public import Flock.KnownRead
 public import Flock.Refusals
 public import Flock.WitnessZk
 public import Flock.ZkServer.Coins
 public import Flock.ZkServer.SessionPlan
 public import Spot.ChallengerTrees
-meta import CoreProtocol.Host
+meta import Runtime.Host
 meta import Flock.KnownRead
 meta import Flock.Refusals
 meta import Flock.WitnessZk

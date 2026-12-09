@@ -33,7 +33,7 @@ inputs = ["verity/protocols/proof/flock/verifier/Flock", "verity/protocols/proof
           "verity/protocols/proof/flock/verifier/lake-manifest.json", "verity/protocols/proof/flock/verifier/lean-toolchain",
           "verity/circuits/base", "verity/circuits/lean", "verity/commitments/lean",
           "verity/commitments/randomness", "verity/commitments/lms/lean", "verity/commitments/attest/lean",
-          "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml",
+          "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/runtime/lean",
           "verity/circuits/difftest", "tests/verity/protocols/accounting/memory/pous/verifier/pous_test_signer.py",
           "verity/__init__.py", "verity/commitments/__init__.py", "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/memory/__init__.py", "verity/commitments/attest/__init__.py",
           "verity/protocols/accounting/memory/pous/__init__.py", "verity/protocols/accounting/memory/pous/attester/__init__.py"]

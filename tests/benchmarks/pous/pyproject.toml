@@ -31,7 +31,7 @@ inputs = ["verity/lean_process.py", "verity/protocols/proof/spot/verifier/one_st
           # and attaches it on the adapter's exchange; the case's tests load SPOT's prover and the table's poub declaration
           "adapters/vllm/verity_vllm/messages.py", "verity/protocols/proof/spot/prover/__init__.py",
           "verity/protocols/proof/spot/prover/workload.py", "verity/protocols/accounting/memory/poub/scheme.py",
-          "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/protocols/accounting/memory/pous/prover",
+          "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/runtime/lean", "verity/protocols/accounting/memory/pous/prover",
           "verity/protocols/proof/flock/verifier", "verity/commitments/identity", "verity/commitments/randomness",
           "verity/circuits/base", "verity/circuits/lean", "verity/commitments/lean",
           "verity/commitments/lms", "tools/difftest", "verity/protocols/accounting/memory/pous/attester",

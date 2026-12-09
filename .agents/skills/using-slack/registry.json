@@ -137,6 +137,8 @@
         "tests/benchmarks/one_stage/settings.py",
         "benchmarks/definitions/numerics/cuda/",
         "verity/protocols/interface/",
+        "verity/protocols/Spec.lean",
+        "verity/runtime/lean/",
         "security/Properties/Challenger.lean",
         "security/Proofs/Properties/Challenger.lean",
         "security/Proofs/Properties/Challenger/",

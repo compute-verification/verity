@@ -22,6 +22,10 @@ name = "core_spec"
 path = ".."
 
 [[require]]
+name = "core_runtime"
+path = "../../runtime/lean"
+
+[[require]]
 name = "core_commitments"
 path = "../../commitments/lean"
 

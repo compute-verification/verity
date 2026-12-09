@@ -1,6 +1,6 @@
 module
 
-public import CoreProtocol.Host
+public import Runtime.Host
 
 /-!
 Recursion over a spec: `Rec(S, Com, Out)`, written once for every spec `S` between a prover and a verifier, every

@@ -24,7 +24,8 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
       verdicts one (`lean/`), the two lists of subprotocols it accepts (`remote/`, an auditor with no devices at the
       datacenter; `onsite/`, one with devices there) and the auditor device's challenger service (`live_challenger/`).
     - `registration/`: the registration protocol (its site log's types are still in `interface/`).
-    - `interface/`: the spec format and `build`, in Lean, beside the interface each check implements.
+    - `Spec.lean`: the spec format, in Lean (`build`, the one loop over it, is the runtime's Lean, `verity/runtime/lean/`).
+ - `interface/`: the interface each check implements.
     - `experimental/`: the protocols being tried that no configuration lists (`dither/`, `pearl_c4/`).
 
     Inside a protocol, `verifier/` is trusted code (its Lean verifier, `lean/`, and while one stands, a Python copy that

@@ -22,6 +22,6 @@ untraced = [
 # `lake` builds this package and, through its path requires, Flock's verifier (`Flock.ZkServer.Contract` and what it
 # imports; its `flock-zk-server contract` decides the references' transcripts), the base packages under it and the core
 # protocol interface.
-inputs = ["verity/protocols/proof/flock/verifier", "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml",
+inputs = ["verity/protocols/proof/flock/verifier", "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/runtime/lean",
           "verity/circuits/base", "verity/circuits/lean", "verity/commitments/lean",
           "verity/__init__.py", "verity/protocols/__init__.py", "verity/protocols/proof/recursion/verifier/zk_server"]

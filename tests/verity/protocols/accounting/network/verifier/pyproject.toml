@@ -38,5 +38,5 @@ paths = [
     "verity/circuits/base",
     "verity/protocols/accounting/network/verifier/lean",
     "tests/verity/protocols/accounting/network/verifier/lean",
-    "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml",
+    "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/runtime/lean",
 ]

@@ -8,7 +8,6 @@
   "CoreProtocol.CanonicalJsonDifftestMain": "the core-canonical-json-difftest server's entry point, one line: Difftest.serve of Core.CanonicalJsonDifftest.table, which tests/tools/difftest/test_canonical_json_port.py drives against the Python mirror; audited under CoreProtocol.CanonicalJsonDifftest"
  },
  "escapes": {
-  "Core.Hosted.serve": "partial def: `serve` answers requests until end of input, which no bound limits; no proof is about it, and CoreProtocol.SpecExample's guards cover Hosted.answer, which it runs on each line",
   "Core.BlobProtocol.serveLoop": "partial def: `serve` reads cases until end of input, which no bound limits; no proof is about it, and CoreProtocol.BlobsExample's guards cover BlobProtocol.case, which it runs on each line",
   "Core.serveLoop": "partial def: `serve` reads cases until end of input, which no bound limits; no proof is about it, and CoreProtocol.Example's guards cover Protocol.case, which it runs on each line"
  },

@@ -306,7 +306,7 @@ def test_a_live_check_s_coins_are_the_verifier_s_flipped_after_the_commitment():
     assert fixed.outcomes["verifier"]["outcome"]["bit"] is (seen[0][0] % 3 == 0)
 
 
-PANIC_LINE = "PANIC at Core.build CoreProtocol.Build:1:2: index out of bounds"
+PANIC_LINE = "PANIC at Core.build Runtime.Build:1:2: index out of bounds"
 
 
 def served(tmp_path, body: str) -> lean_process.Served:
