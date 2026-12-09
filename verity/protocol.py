@@ -1,6 +1,7 @@
 """A protocol's manifest, and the placement check.
 
-The manifest is a typed object in each protocol's package. Its `Role`s and `Channel`s are also what a protocol declares
+The manifest is a typed object: one written by hand in a protocol's package, or the one the runtime's loop makes of a
+hosted spec (`verity.runtime.loop.manifest`). Its `Role`s and `Channel`s are also what a protocol declares
 to a deployment configuration (`build.Component`), which is where it says what it needs of the workload:
 
 - its parties (`Role`): each one's principal (`developer`, `auditor` or `anyone`), its cardinality (`per` server, link,
