@@ -93,7 +93,7 @@ def _timed(id: str, statement: Any, entries: list[dict], n: int, asks: int) -> d
     text = json.dumps(statement, separators=(",", ":")).encode()
     said = {"run": [], "place": 0, "sender": "prover", "receivers": ["verifier"], "bytes": text.hex(), "time": 0}
     try:
-        _asked(child, {"ask": "open", "spec": spec.id, "params": None, "statement": None,
+        _asked(child, {"ask": "open", "spec": spec.id, "params": None,
                        "given": loop.stated(statement, b"").hex(), "party": "prover"})
         for e in [said, *entries[:n]]:
             _asked(child, {"ask": "hold", "entry": e})

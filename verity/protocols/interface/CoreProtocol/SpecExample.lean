@@ -787,10 +787,10 @@ def HOSTED : List Hosted :=
 #guard statedEcho.id == "stated(example/echo)"
 -- the prover's input is the statement's text and then the spec's input, each after its length
 #guard (Hosted.answer HOSTED ("{\"ask\":\"honest\",\"spec\":\"stated(example/echo)\","
-    ++ "\"params\":null,\"statement\":null,\"given\":\""
+    ++ "\"params\":null,\"given\":\""
     ++ Flock.hexOf (Protocol.frame #["\"0102\"".toUTF8, v]) ++ "\",\"coins\":7,\"fuel\":16}")).startsWith "{\"bit\":true,"
 #guard Hosted.answer HOSTED ("{\"ask\":\"honest\",\"spec\":\"stated(example/echo)\","
-    ++ "\"params\":null,\"statement\":null,\"given\":\"0102\",\"coins\":7,\"fuel\":16}")
+    ++ "\"params\":null,\"given\":\"0102\",\"coins\":7,\"fuel\":16}")
   == "{\"error\":\"" ++ Protocol.FRAME ++ "\"}"
 /-- The answers to `lines`, asked of one process in order, each with the bytes of the file it names. -/
 def askedWith (lines : List (String × Option ByteArray)) : List String :=
@@ -820,11 +820,11 @@ def saidSend (file : Option String := none) : String :=
   s!"\{{bytes},\"kept\":false,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"stated(example/echo)\",\"to\":\{\"verifier\":0}}"
 
 -- the prover says the statement first
-#guard asked [s!"\{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"statement\":null,\"party\":\"prover\",\"given\":\"{Flock.hexOf GIVEN}\"}",
+#guard asked [s!"\{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"party\":\"prover\",\"given\":\"{Flock.hexOf GIVEN}\"}",
     "{\"ask\":\"next\",\"now\":0}"]
   == ["{\"open\":true}", saidSend]
 -- the verifier waits for the statement and then for the values, and flips its random string once it holds them
-#guard asked ["{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"statement\":null,\"party\":\"verifier\"}",
+#guard asked ["{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"party\":\"verifier\"}",
     "{\"ask\":\"next\",\"now\":0}",
     s!"\{\"ask\":\"hold\",\"entry\":{saidEntry SAID_HEX 3}}",
     "{\"ask\":\"next\",\"now\":3}",
@@ -834,10 +834,10 @@ def saidSend (file : Option String := none) : String :=
     "{\"move\":\"wait\",\"senders\":[\"prover\"],\"wake\":null}", "{\"held\":2,\"share\":[]}",
     "{\"bytes\":2,\"move\":\"flip\"}"]
 -- a request that names a file takes the file's bytes for the hex: what `open` gives the party, and the message `hold` adds
-#guard askedWith [("{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"statement\":null,\"party\":\"prover\",\"file\":\"f\"}", some GIVEN),
+#guard askedWith [("{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"party\":\"prover\",\"file\":\"f\"}", some GIVEN),
     ("{\"ask\":\"next\",\"now\":0}", none)]
   == ["{\"open\":true}", saidSend]
-#guard askedWith [("{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"statement\":null,\"party\":\"verifier\"}", none),
+#guard askedWith [("{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"party\":\"verifier\"}", none),
     ("{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"time\":3},\"file\":\"f\"}", some SAID),
     ("{\"ask\":\"hold\",\"entry\":{\"run\":[1],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"time\":3},\"file\":\"f\"}", some v),
     ("{\"ask\":\"next\",\"now\":3}", none)]
@@ -845,7 +845,7 @@ def saidSend (file : Option String := none) : String :=
 /-- The echo's prover's answer to the `next` request `line`, and the file it writes before the answer leaves. -/
 def echoNext (line : String) : String × Option (String × List UInt8) :=
   let (_, opened, _) := Hosted.step HOSTED none (Flock.JsonParse.parse
-    s!"\{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"statement\":null,\"party\":\"prover\",\"given\":\"{Flock.hexOf GIVEN}\"}")
+    s!"\{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"party\":\"prover\",\"given\":\"{Flock.hexOf GIVEN}\"}")
   let (answer, _, write) := Hosted.step HOSTED opened (Flock.JsonParse.parse line)
   (answer, write.map fun (path, bytes) => (path, bytes.toList))
 -- a send's bytes past the bound a request states go to the file it names, which the answer names in place of the hex
@@ -860,7 +860,7 @@ def longEntry (run : List Nat) (k : Nat) : String :=
 /-- The prover of `stated(id)` at the statement whose text is `said`, opened with `check` or not and holding the
 statement's message. -/
 def saidOpen (id said : String) (check : Bool) : List String :=
-  [s!"\{\"ask\":\"open\",\"spec\":\"stated({id})\",\"params\":null,\"statement\":null,\"party\":\"prover\",\"given\":\"{Flock.hexOf (Protocol.frame #[said.toUTF8, .empty])}\",\"check\":{check}}",
+  [s!"\{\"ask\":\"open\",\"spec\":\"stated({id})\",\"params\":null,\"party\":\"prover\",\"given\":\"{Flock.hexOf (Protocol.frame #[said.toUTF8, .empty])}\",\"check\":{check}}",
    s!"\{\"ask\":\"hold\",\"entry\":{saidEntry (Flock.hexOf said.toUTF8) 0}}"]
 
 /-- The long toy's prover, opened with `check` or not, asked for its move after each of the first `n` messages of the
@@ -890,7 +890,7 @@ def overAsked (check : Bool) (sizes : List Nat) (n : Nat) : List String :=
      "{\"ask\":\"hold\",\"entry\":{\"run\":[1,0],\"place\":2,\"sender\":\"verifier\",\"receivers\":[\"prover\"],\"bytes\":\"02\",\"time\":2}}",
      "{\"ask\":\"restarts\"}"])).drop 5 == ["{\"restarts\":0}", "{\"held\":4,\"share\":[]}", "{\"restarts\":1}"]
 -- a `hold` that carries `next` answers with the move a `next` after it would
-#guard asked ["{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"statement\":null,\"party\":\"verifier\"}",
+#guard asked ["{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"party\":\"verifier\"}",
     s!"\{\"ask\":\"hold\",\"entry\":{saidEntry SAID_HEX 3}}",
     "{\"ask\":\"hold\",\"entry\":{\"run\":[1],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"0102\",\"time\":3},\"next\":{\"now\":3}}"]
   == ["{\"open\":true}", "{\"held\":1,\"share\":[]}", "{\"held\":2,\"next\":{\"bytes\":2,\"move\":\"flip\"},\"share\":[]}"]
@@ -898,12 +898,12 @@ def overAsked (check : Bool) (sizes : List Nat) (n : Nat) : List String :=
 #guard (Hosted.fileOf (Flock.JsonParse.parse "{\"ask\":\"hold\"}")).isNone
 #guard asked ["{\"ask\":\"next\",\"now\":0}", "{\"ask\":\"open\",\"spec\":\"example/none\"}"]
   == ["{\"error\":\"open: no party's part is open\"}", "{\"error\":\"spec: example/none is none here\"}"]
-#guard asked ["{\"ask\":\"open\",\"spec\":\"stated(example/counted)\",\"params\":null,\"statement\":null,\"party\":\"verifier\"}",
+#guard asked ["{\"ask\":\"open\",\"spec\":\"stated(example/counted)\",\"params\":null,\"party\":\"verifier\"}",
     "{\"ask\":\"keep\",\"id\":\"example/counted\",\"bytes\":\"zz\"}"]
   == ["{\"open\":true}", "{\"error\":\"" ++ (match Flock.unhex "zz" with | .error e => e | .ok _ => "") ++ "\"}"]
 -- the honest run: the statement, then the toy's run on it and its bit, then the run's bit
 #guard Hosted.answer HOSTED
-    (s!"\{\"ask\":\"honest\",\"spec\":\"stated(example/opened)\",\"params\":null,\"statement\":null,\"given\":\"{Flock.hexOf GIVEN}\",\"coins\":7,\"fuel\":16}")
+    (s!"\{\"ask\":\"honest\",\"spec\":\"stated(example/opened)\",\"params\":null,\"given\":\"{Flock.hexOf GIVEN}\",\"coins\":7,\"fuel\":16}")
   == s!"\{\"bit\":true,\"log\":[\{\"bytes\":\"{SAID_HEX}\",\"place\":0,\"receivers\":[\"verifier\"],\"run\":[],\"sender\":\"prover\",\"time\":0}," ++
     "{\"bytes\":\"0102\",\"place\":0,\"receivers\":[\"verifier\"],\"run\":[1],\"sender\":\"prover\",\"time\":1}," ++
     "{\"bytes\":\"01\",\"place\":1,\"receivers\":[],\"run\":[1],\"sender\":\"verifier\",\"time\":2}," ++

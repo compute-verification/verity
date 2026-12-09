@@ -30,8 +30,9 @@ def ofName (s : String) : Party :=
 
 end Party
 
-/-- A spec with its texts: its parameters and its statement read from JSON, and the prover's input from bytes.
-`entries` are the ids of its entries where it is a list, in the list's order, and none where it is no list. `takes`
+/-- A spec with its texts: its parameters and its statement read from JSON, and the prover's input from bytes. A request
+names no statement: each request reads `statement` of `null`, which a spec served to the loop with a statement has
+said in the run (`Hosted.stated`), and which refuses where the spec reads a statement of its own. `entries` are the ids of its entries where it is a list, in the list's order, and none where it is no list. `takes`
 are, under an entry's id, the keys of the entry's parameters that it takes from the list's statement, each with its
 name there. -/
 structure Hosted where
@@ -112,7 +113,7 @@ namespace Hosted
 /-- **The verifier's bit**, from what it holds. -/
 def verdict (h : Hosted) (request : Json) : V Json := do
   let pp ← h.params (← Flock.J.get request "params" "request")
-  let x ← h.statement (← Flock.J.get request "statement" "request")
+  let x ← h.statement .null
   let log ← (← Flock.J.arr request "log" "request").mapM Entry.ofJson
   pure <| match h.spec.verdict pp x log (2 * log.size + 16) (keptOf request) with
     | .ok _ => Json.mkObj [("bit", true), ("reason", Json.null)]
@@ -132,7 +133,7 @@ def programOf (request : Json) (id name : String) (bytes : ByteArray) : V ByteAr
 far and each device's functions are the request's table (`programOf`): its bit, its log and its refusals. -/
 def honest (h : Hosted) (request : Json) : V Json := do
   let pp ← h.params (← Flock.J.get request "params" "request")
-  let x ← h.statement (← Flock.J.get request "statement" "request")
+  let x ← h.statement .null
   let input ← h.input ((← bytesAt request "given").getD .empty)
   let coins ← Flock.J.nat request "coins" "request"
   let run := h.spec.honest pp x (Party.given input)
@@ -205,7 +206,7 @@ def NONE : String := "open: no party's part is open"
 
 def SUBPARTY : String := "subparty: the party has no such subparty"
 
-/-- The subparty a request opens: the spec, its parameters and statement, the party, what it is given (`file` where the
+/-- The subparty a request opens: the spec, its parameters, the party, what it is given (`file` where the
 request names a file of it, else the hex under `given`), what its device stores from earlier runs (`kept`: under
 each spec's id, hex), each party's subparties (`subparties`), which of its party's this one is (`subparty`, the
 first where the request names none) and whether each move is checked against the walk of the whole log (`check`). -/
@@ -219,7 +220,7 @@ def of (specs : List Hosted) (request : Json) (file : Option ByteArray := none) 
       let read : V (h.spec.Params × h.spec.Statement × List (Party × Subparties) × Nat ×
           (p : Party) × p.Reads h.spec.Input) := do
         let pp ← h.params (← Flock.J.get request "params" "request")
-        let x ← h.statement (← Flock.J.get request "statement" "request")
+        let x ← h.statement .null
         let p := Party.ofName (← Flock.J.str request "party" "request")
         let bytes ← match file with
           | some bytes => pure bytes

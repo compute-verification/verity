@@ -228,7 +228,7 @@ def REC_HOSTED : List Hosted := [(hostedRec hostedEcho).stating fun _ => Hosted.
 
 #guard REC_HOSTED.map (·.spec.id) == [s!"stated({recEcho.id})", recSampled.id]
 #guard (Hosted.answer REC_HOSTED ("{\"ask\":\"honest\",\"spec\":\"stated(" ++ recEcho.id ++ ")\","
-    ++ "\"params\":{\"inner\":null,\"outer\":64},\"statement\":null,\"given\":\"" ++ Flock.hexOf GIVEN
+    ++ "\"params\":{\"inner\":null,\"outer\":64},\"given\":\"" ++ Flock.hexOf GIVEN
     ++ "\",\"coins\":7,\"fuel\":128}")).startsWith "{\"bit\":true,"
 
 end Core.SpecExample
