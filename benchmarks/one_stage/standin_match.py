@@ -6,7 +6,8 @@
 The stand-in keeps a TP8 rank's shapes at TP1: 8 heads, the dense and expert intermediates divided by 8, all 256 experts, four
 layers (three dense, one MoE with its own indexer), random weights. It is served at class G's limits, experts and top-k
 (`engine_classes`, the top-k through `benchmarks/dsa_topk`'s plugin), eager and not batch invariant (vLLM has no sparse MLA
-backend for batch invariance on a cc 10.x card), one request of ``--prompt`` tokens and ``--decode`` more. ``--arm triton`` declares
+backend for batch invariance on a cc 10.x card), one request of ``--prompt`` tokens and ``--decode`` more, the last prefill chunk
+and the decode steps snapshotted (a prompt past the top-k's 2,048 keys reaches the MQA logits). ``--arm triton`` declares
 the Triton experts on the auto KV cache; ``--arm served`` leaves the experts to vLLM's selection on an FP8 KV cache, as the served
 engine runs. The stand-in runs the V1 model runner, whose ``_sample`` the capture hooks. ``check`` folds the log with the stand-in's
 derived profile at TP1 (`generic.build_profile`), evaluates each bound Call (`evaluate_batch`) on its operands as `a11.operands`
@@ -78,11 +79,12 @@ def capture(a) -> int:
     sys.path.insert(0, str(HERE.parent / "dsa_topk"))
     import dsa_topk
     site = dsa_topk.site(out / "site")
+    chunks = -(-a.prompt // CLASS_G_SERVED["long_prefill_token_threshold"])
     env = {**os.environ, **DSA_TOPK_ENV, "VLLM_USE_V2_MODEL_RUNNER": "0",
            "PYTHONPATH": os.pathsep.join([str(site), os.environ.get("PYTHONPATH", "")])}
     args = [sys.executable, "-m", "verity_vllm.pipeline.cli", "m1-capture", "--workload", str(out / "workload.json"),
             "--out", str(out / "cap"), "--checkpoints", str(out / "checkpoints.json"), "--case", ROLE,
-            "--snapshot-steps", ",".join(str(s) for s in range(a.decode + 1)),
+            "--snapshot-steps", ",".join(str(s) for s in range(chunks - 1, chunks + a.decode)),
             "--snapshot-max-bytes", str(8 << 30), "--snapshot-max-bytes-op", str(8 << 30), "--snapshot-roots",
             "--target", json.dumps({**ARMS[a.arm]["target"], "batch_invariant": False}),
             *(x for kv in ARMS[a.arm]["engine"] for x in ("--engine-arg", kv)),
