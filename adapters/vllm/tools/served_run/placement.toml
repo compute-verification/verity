@@ -60,7 +60,7 @@ tied_row = "llama32-1b__bf16__h100__tp1__b4__i256__o32__mixed__greedy__bi-eager"
 # the Beta 2 cluster's eight-B300 Slurm node: Slurm gives a job its cards, so it has no gpu-lease, and no /workspace
 VENV = "/scratch/daniel_reuter/verity-b300/venv312"
 # the toolkit is no system one, and its directory is the launch's to give: no tracked file names a toolkit's
-CUDA_HOME = "${NODE_CUDA_HOME}"
+CUDA_HOME = "${CUDA_HOME_ON_NODE}"
 # first on PATH: DeepGEMM's JIT doesn't compile against the node's gcc 15 headers
 CC_SHIM = "/scratch/daniel_reuter/verity-b300/gcc13/shim"
 HF_HOME = "/scratch/daniel_reuter/verity-b300/hf"

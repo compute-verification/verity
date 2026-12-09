@@ -275,8 +275,8 @@ def test_a_run_node_names_goes_there_with_its_nodes_paths(tmp_path, args):
 def test_a_serve_on_the_slurm_node_takes_its_nodes_flags_and_paths_and_no_wrap(tmp_path):
     b300 = PLACEMENT["node"]["vcf-b300-cc-1"]
     refused = run(tmp_path, "serve", "--dry-run", "--env", "NODE=vcf-b300-cc-1")
-    assert refused.returncode != 0 and "NODE_CUDA_HOME is unset" in refused.stderr
-    got = run(tmp_path, "serve", "--dry-run", "--env", "NODE=vcf-b300-cc-1", "--env", "NODE_CUDA_HOME=/toolkit")
+    assert refused.returncode != 0 and "CUDA_HOME_ON_NODE is unset" in refused.stderr
+    got = run(tmp_path, "serve", "--dry-run", "--env", "NODE=vcf-b300-cc-1", "--env", "CUDA_HOME_ON_NODE=/toolkit")
     assert got.returncode == 0, got.stderr
     words, env = shlex.split(got.stdout), env_of(got)
     assert words[words.index("--on") + 1] == "vcf-b300-cc-1"
