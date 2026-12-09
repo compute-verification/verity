@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # GLM-5.3 served on its node at vLLM's production settings (`run.sh serve`): the checkpoint staged in CHECKPOINT_STAGE
-# where the node holds none, the node's cuBLAS device pin, then prod_repro's serve of arm prod-routes (prod, the recipe's line, with the
-# step record, each request's ids and the route capture) under LOAD, REPS passes, and the first pass replayed twice;
+# where the node holds none, the node's cuBLAS device pin, then prod_repro's serve of arm ARM (prod-record-routes: prod, the
+# recipe's line, with the step record, each request's ids, the canonical DSA top-k and the route capture) under LOAD, REPS
+# passes, and the first pass replayed twice;
 # last, the tokens the two served passes gave the same prompts. Everything under out/: nvidia-smi.*.txt (confidential
 # computing, topology, NVLink), device_pin.json, prod_repro.{txt,json},
-# prod-routes/ (its server's log, routes/), replay-compiled*/, served_twice.json, routes_summary.json.
+# ARM/ (its server's log, routes/), replay-compiled*/, served_twice.json, routes_summary.json.
 set -uo pipefail
 for v in VENV CUDA_HOME LOAD REPS; do
   [ -n "${!v:-}" ] || { echo "serve.sh: no $v: start it with \`adapters/vllm/tools/served_run/run.sh serve\`"; exit 2; }
@@ -12,7 +13,7 @@ done
 OUT=${RESEARCH_RUN_DIR:?run under research run}/out
 mkdir -p "$OUT"
 log() { echo "[$(date -u +%H:%M:%SZ)] $*" | tee -a "$OUT/serve-job.log"; }
-TREE=$PWD REV=aca966e4e02791568aa6a4ced368624b3d897f42 PASS=${LOAD%%=*}@${LOAD#*=}
+TREE=$PWD ARM=${ARM:-prod-record-routes} REV=aca966e4e02791568aa6a4ced368624b3d897f42 PASS=${LOAD%%=*}@${LOAD#*=}
 export PATH=${CC_SHIM:+$CC_SHIM:}$VENV/bin:$PATH CUDA_HOME VENV
 export PYTHONPATH=$TREE:$TREE/adapters/vllm:$TREE/adapters/torch:$TREE/tools/config:$TREE/tools/research/src${PYTHONPATH:+:$PYTHONPATH}
 made=()
@@ -43,7 +44,7 @@ export STARTUP_S=${STARTUP_S:-3600}
 # a Slurm job ends at its own time: the arm starts no pass the replay would then have no time for
 [ -z "${SLURM_JOB_END_TIME:-}" ] || STOP_AT=${STOP_AT:-$(date -u -d "@$((SLURM_JOB_END_TIME - ${REPLAY_MIN:-40} * 60))" +%FT%TZ)}
 REPLAY_MODES=${REPLAY_MODES:-compiled compiled} setsid bash benchmarks/prod_repro/run.sh --client vllm-bench --model glm53 \
-  --stock none --arms prod-routes --ours prod-routes --load "$LOAD" --pass-prompts "${LOAD%%=*}=${PASS_PROMPTS:-4}" \
+  --stock none --arms "$ARM" --ours "$ARM" --load "$LOAD" --pass-prompts "${LOAD%%=*}=${PASS_PROMPTS:-4}" \
   --reps "$REPS" --replay "$PASS" ${STOP_AT:+--stop-at "$STOP_AT"} > "$OUT/prod_repro.log" 2>&1 &
 pr=$!
 # research run gives a command 10 min less than its Slurm job and 20 s from SIGTERM to SIGKILL: prod_repro's group (its
@@ -58,10 +59,10 @@ while kill -0 "$pr" 2>/dev/null; do wait $pr; rc=$?; done
 [ -z "${watch:-}" ] || kill "$watch" 2>/dev/null
 log "prod_repro exit $rc: $(tail -n 1 "$OUT/prod_repro.log" | cut -c1-300)"
 if [ "$REPS" -ge 2 ]; then
-  "$VENV/bin/python" benchmarks/prod_repro/prod_repro.py twice "$OUT/prod-routes" --load "$PASS" > "$OUT/served_twice.json" 2> "$OUT/served_twice.err"
+  "$VENV/bin/python" benchmarks/prod_repro/prod_repro.py twice "$OUT/$ARM" --load "$PASS" > "$OUT/served_twice.json" 2> "$OUT/served_twice.err"
   log "served twice: exit $? $(python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); print({k: r[k] for k in ("shared_prompts", "tokens", "requests_differing", "tokens_differing", "prompt_at_most_2048", "prompt_over_2048")})' "$OUT/served_twice.json" 2>/dev/null || tail -n 1 "$OUT/served_twice.err")"
 fi
-"$VENV/bin/python" benchmarks/route_capture/routes.py summary "$OUT/prod-routes/routes" > "$OUT/routes_summary.json" 2> "$OUT/routes_summary.err" \
+"$VENV/bin/python" benchmarks/route_capture/routes.py summary "$OUT/$ARM/routes" > "$OUT/routes_summary.json" 2> "$OUT/routes_summary.err" \
   || log "routes: no summary ($(tail -n 1 "$OUT/routes_summary.err" | cut -c1-200))"
 [ -z "${FLASHINFER_WORKSPACE_BASE:-}" ] || log "kernel caches: $(du -sh "$FLASHINFER_WORKSPACE_BASE" 2>/dev/null | cut -f1) in $FLASHINFER_WORKSPACE_BASE"
 exit $rc
