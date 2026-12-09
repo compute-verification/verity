@@ -6193,7 +6193,8 @@ def ready(github, store, number: int | None, by: str, tier: Callable[[PR], str |
     head marked ready (`same_tree_mark`) is marked without running the tier again.  A head drive or the lander ejected is refused
     unless ``again`` (a re-mark at an ejected head would fail a second train on the same line).  Before any of it, a PR
     `PR.outside` refuses (its head on another repository than ``github``'s, or an author the organization doesn't have) is
-    refused, then ``goals`` (`goal_gate`) warns, on stderr, of a PR whose body names no live goal of the Goals page and no
+    refused, and so is one whose body names no owner (`PR.owner`), since no land verdict on it counts (`review_owners`), then
+    ``goals`` (`goal_gate`) warns, on stderr, of a PR whose body names no live goal of the Goals page and no
     `Issue: none: REASON`, and goes on, then ``preflight`` (`Preflight`; None with `--no-preflight`) refuses a head that would break
     `next`, with the fix.  With ``sha`` (`--sha`) it marks only that head: GitHub's head lags a push by seconds (`git push &&
     research queue ready N --mark` can mark the old head), so it reads again, up to `SHA_READS` times, and refuses when GitHub
@@ -6233,6 +6234,11 @@ def _ready(github, store, number: int | None, by: str, tier: Callable[[PR], str 
         print(f"research queue ready: #{pr.number} is not marked: GitHub has its head at {pr.head[:12]}, not {sha[:12]}, after "
               f"{SHA_READS} reads {SHA_WAIT_S:g} s apart. Push {sha[:12]} to the PR's branch (or pass the head GitHub shows), then "
               "run this again", file=sys.stderr)
+        return 1, pr, prs
+    if not pr.owner:
+        print(f"research queue ready: #{pr.number} is not marked ready at {pr.head[:12]}: its body names no owner (no `Lane "
+              "<handle>` line, no agent id), and no land verdict on a PR without one counts: add the line `Lane <your handle>` "
+              "to its body, which leaves the head as it is, then mark it again", file=sys.stderr)
         return 1, pr, prs
     if goals is not None and (why := goals(pr)):
         print(f"research queue ready: warning: #{pr.number} at {pr.head[:12]}: {why}", file=sys.stderr)

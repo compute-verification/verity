@@ -23,7 +23,7 @@ row, holding the bytes as the memory attester writes them.
 the memory attester's 64-byte draw; and the signature over m, whose leaf number q shows how many signatures the memory
 attester has made under its key. The salt and the records are witness, committed rows the prover holds. The record's
 salt is the memory attester's own draw, `RECORD_SALT_BYTES` (64) bytes from its coins source as the session opens
-(`challenger_party.Challenger._coins`, `wipe_challenger.MemoryAttesterParty.start`; `os.urandom` in
+(`challenger_party.Challenger._coins`, the attester's coins in `MemoryAttester.WipeSpec`; `os.urandom` in
 `MemoryAttester.__init__` when none is given; in Lean the device's own coins, `Session.Params.salt`), outside the
 session's commitment and before its first index is revealed, and read once, when `close()` signs; it makes the signed
 digest m a hiding commitment to the guessable header and records, and nothing in soundness rests on its being random or
