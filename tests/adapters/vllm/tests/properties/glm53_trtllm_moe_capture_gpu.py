@@ -638,8 +638,6 @@ def _sass_of(tool: str, outdir: Path, name: str, path: str) -> dict[str, Any]:
 def build(outdir: Path) -> dict[str, Any]:
     """The fused-MoE JIT module built without a GPU (`FLASHINFER_CUDA_ARCH_LIST` names the target), its nvcc flags, its ninja
     file and its library's SASS; the GPU run then loads the same module from `FLASHINFER_WORKSPACE_BASE`."""
-    import time
-
     import flashinfer.jit as J
     from flashinfer.jit import env as JE
     from flashinfer.jit import fused_moe as JF
@@ -648,18 +646,16 @@ def build(outdir: Path) -> dict[str, Any]:
     src = Path(J.__file__).parent
     rec["jit_sources"] = {p.name: p.read_text() for p in sorted(src.glob("*.py")) if p.name in ("core.py", "cpp_ext.py")}
     spec = JF.gen_trtllm_gen_fused_moe_sm100_module()
-    t0 = time.monotonic()
     try:
         spec.build_and_load()
     except Exception as e:  # noqa: BLE001
         rec["build_error"] = _error(e)
-    rec["build_s"] = time.monotonic() - t0
     so = sorted(JE.FLASHINFER_JIT_DIR.rglob("*.so"))
     rec["libraries"] = [str(p) for p in so]
     rec["ninja"] = {str(p): p.read_text()[-20000:] for p in JE.FLASHINFER_JIT_DIR.rglob("build.ninja")}
     tool = C._cuda_tool("cuobjdump")
     rec["sass"] = {p.name: _sass_of(tool, outdir, p.name, str(p)) for p in so if re.search(r"fused_moe|trtllm", p.name)}
-    print(f"[glm53-trtllm] build {rec['build_s']:.0f} s libraries={[p.name for p in so]} {rec.get('build_error', '')[:400]}", flush=True)
+    print(f"[glm53-trtllm] build libraries={[p.name for p in so]} {rec.get('build_error', '')[:400]}", flush=True)
     return rec
 
 

@@ -91,11 +91,11 @@ _B300 = ("B300 (cc 10.3, 148 SMs; vLLM d9105ea80, FlashInfer 0.6.18), property g
 _CONF = ("exact-model-tested; " + _B300 + ": the routing's 10,800 expert weights and 10,752 packed top-k pairs, the activation's "
          "2,764,800 e4m3 words and 21,600 scales and the finalize's 8,294,400 bf16 words all equal, and MUFU ex2 / rcp on every "
          "32-bit word and tanh's table ({run_record_mufu}); read from the SASS of FlashInfer's fused-MoE module as vLLM JIT-builds it "
-         "for sm_103a (-use_fast_math) and from trtllm_fused_moe_dev_kernel.cu / RoutingCustomPolicy.cuh").format(**_CAP)
+         "for cc 10.3 (-use_fast_math) and from trtllm_fused_moe_dev_kernel.cu / RoutingCustomPolicy.cuh").format(**_CAP)
 _GEMM_CONF = ("exact-model-tested; " + _B300 + ": GEMM1's 5,529,600 e4m3 words and 43,200 scales and GEMM2's 16,023,552 bf16 words "
               "(at 1024 tokens its 50,331,648 unfinalized rows) all equal; read from the SASS (cuobjdump 12.9, {run_record_sass}) "
-              "of every trtllm-gen batched-GEMM cubin FlashInfer loads for DeepSeek-FP8 (batched_gemm-fa419f4-31ee4e5, "
-              "*_BN_transOut_dsFp8_*_sm100f); FFMA2 / FMUL2 carry no .FTZ").format(**_CAP)
+              "of every trtllm-gen batched-GEMM cubin FlashInfer loads for the dsFp8 block-scaled "
+              "MoE (batched_gemm-fa419f4-31ee4e5, *_BN_transOut_dsFp8_*); FFMA2 / FMUL2 carry no .FTZ").format(**_CAP)
 
 
 # ------------------------------------------------------------------------------------------------------------------ routing
@@ -228,7 +228,7 @@ def TrtllmDsFp8Coordinate(B, S, w, sw, x, sx):
     """One f32 accumulator of a DeepSeek-FP8 trtllm-gen batched GEMM: `TrtllmDsFp8Block_v1` over the K/128 blocks in order from +0,
     w a weight row with its block scales, x a token row with its group scales."""
     if not (S.K > 0 and S.K % GROUP == 0):
-        raise ValueError(f"the DeepSeek-FP8 GEMM needs K a multiple of {GROUP} (K={S.K})")
+        raise ValueError(f"the dsFp8 block-scaled GEMM needs K a multiple of {GROUP} (K={S.K})")
     acc = B.call(b1.ZERO32)
     for kb in range(S.K // GROUP):
         sl = slice(kb * GROUP, (kb + 1) * GROUP)
