@@ -578,8 +578,8 @@ PROFILE_B1_EAGER_V3 = Vocabulary(
                                   "heads over its INDEX_TOPK fp8_ds_mla rows in index order, index -1 a pad, at the planner's splits",
            "fp8_ds_mla_upconvert_row": "Fp8DsMlaUpconvertRow_v1{DN,DR}: cp_gather_and_upconvert_fp8_kv_cache of one fp8_ds_mla row to "
                                        "its DN + DR bf16 words",
-           "fp8_static_quant_row": "Fp8StaticQuantRow_v1{N}: _DecodeConcatQuantFP8's compiled forward_native -- each bf16 value times "
-                                   "the f32 reciprocal scale, to E4M3 (satfinite, NaN 0x7F)",
+           "fp8_static_quant_row": "Fp8StaticQuantRow_v1{N}: _DecodeConcatQuantFP8's forward_cuda (static scaled_fp8_quant) -- each "
+                                   "bf16 value times 1/scale, clamped by fminf/fmaxf to +-448, to E4M3 (NaN 448)",
            "fp8_kv_dequant_row": "Fp8KvDequantRow_v1{N}: gather_and_maybe_dequant_cache under fp8 -- each E4M3 byte times the f32 "
                                  "k_scale, RN to bf16",
            "dsa_topk_index": "DsaTopKIndex_v1{N,TOPK}: a counted mask's TOPK members' positions in ascending index order, the slots "
