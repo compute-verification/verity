@@ -2514,13 +2514,7 @@
    "why": "remote's acceptance is stated over the composite's own function (CoreRemote), the composition's properties, the shared definitions and the policy's properties it reads, never over a proof; what a run of remote's spec establishes of the policy's run inside it (`Properties.Remote.Policy`) is stated over remote's own properties and a spec's order as a game (`Properties.Spec`); what a run of Pearl+'s spec after serving establishes (`Properties.Remote.Work`) is stated over the plan's own property (`Properties.Pouw.PearlPlus`); what a run of SPOT's spec establishes (`Properties.Remote.Sampled`) is stated over remote's own `StageHeld`"
   },
   "Properties.Onsite": {
-   "imports": [
-    "CoreOnsite",
-    "Properties.Spec",
-    "Properties.Pous.Component",
-    "Properties.Remote",
-    "Properties.Onsite"
-   ],
+   "imports": ["CoreOnsite", "Properties.Spec", "Properties.Pous.Component", "Properties.Remote", "Properties.Onsite"],
    "except": [],
    "why": "what a run of on site's spec establishes of an entry's run inside it is stated over on site's list as the code builds it (CoreOnsite), a spec's order as a game (`Properties.Spec`) and the entry's own property (the wipe's and PoUS's, `Properties.Pous.Component`; the policy's, Pearl+'s and SPOT's, with their ties, `Properties.Remote`), never over a proof"
   },
