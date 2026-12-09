@@ -10,8 +10,8 @@
 # glm52_low_latency_gemm.txt (whether the MTP layer's low-latency GEMM loads its CuTe kernel and which draft linears take
 # it), and with ALLREDUCE_ARGS the TP8 all-reduce capture's allreduce/ and allreduce.log. TOPK_EXT=1 builds the canonical
 # selectors for the card first (build_ext.log), so the arms on the canonical pass serve canonical-ext (serve_tax.arm_env;
-# where the build fails, the canonical pass), and times every pass at decode and prefill shapes after the serve
-# (units-{decode,prefill}/).
+# where the build fails, the canonical pass), and with TOPK_UNITS=1 times every pass at decode and prefill shapes after
+# the serve (units-{decode,prefill}/).
 set -uo pipefail
 for v in VENV CUDA_HOME LOAD REPS; do
   [ -n "${!v:-}" ] || { echo "serve.sh: no $v: start it with \`adapters/vllm/tools/served_run/run.sh serve\`"; exit 2; }
@@ -110,7 +110,7 @@ for rank, r in json.load(open(sys.argv[1]))["ranks"].items():
     print("rank", rank, "cute_skinny_gemm", (r.get("selections") or {}).get("cute_skinny_gemm"), "draft linears", draft)' \
   "$OUT/kernel_inventory.json" >> "$OUT/glm52_low_latency_gemm.txt" 2>&1
 log "MTP low-latency GEMM: $(tr '\n' ' ' < "$OUT/glm52_low_latency_gemm.txt" | cut -c1-400)"
-if [ -n "${VERITY_DSA_TOPK_EXT:-}" ]; then
+if [ -n "${VERITY_DSA_TOPK_EXT:-}" ] && [ "${TOPK_UNITS:-0}" = 1 ]; then
   for shapes in decode prefill; do
     left=$(( ${SLURM_JOB_END_TIME:-$(( $(date +%s) + 3600 ))} - 12 * 60 - $(date +%s) ))
     [ "$left" -gt 60 ] || { log "top-k units $shapes: no time left"; break; }
