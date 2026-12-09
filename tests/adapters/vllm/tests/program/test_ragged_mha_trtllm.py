@@ -51,6 +51,10 @@ def _model(q, k, v, lse: bool = False) -> list[int]:
     return out[0].tolist() + [int((BM.trt_lse(st).view(np.float32) * np.float32(np.log(2.0))).view(np.uint32)[0])]
 
 
+def _wide(w: np.ndarray) -> np.ndarray:
+    return (w.astype(np.uint32) << 16).view(np.float32).astype(np.float64)
+
+
 @pytest.mark.parametrize("T", [1, 2, 3, 37, 128, 129, 300])
 def test_the_head_is_the_kernel_model(T: int) -> None:
     """Word for word at small widths: one key (the first two keys' FTZ exps), a partial tile, two and three tiles; with the lse."""
@@ -118,8 +122,7 @@ def test_the_head_is_softmax_attention_within_bf16_rounding() -> None:
     T = 300
     q, k, v = _case(7, T, HEAD)
     got = (np.asarray(_head(T, HEAD, q, k, v), np.uint32) << 16).view(np.float32).astype(np.float64)
-    f32 = lambda w: (w.astype(np.uint32) << 16).view(np.float32).astype(np.float64)  # noqa: E731
-    s = f32(k) @ f32(q) * GLM["SCALE"]
+    s = _wide(k) @ _wide(q) * GLM["SCALE"]
     w = np.exp(s - s.max())
-    want = (w / w.sum()) @ f32(v)
+    want = (w / w.sum()) @ _wide(v)
     assert np.max(np.abs(got - want)) < 2e-2 * np.max(np.abs(want))

@@ -54,11 +54,17 @@ def _model(q, k, v, mask, lse: bool = False) -> list[int]:
     return out[0].tolist() + ([int(BM.fa4_lse(st, GLM["SCALE"])[0])] if lse else [])
 
 
+def _f32(b: int) -> float:
+    return float(np.uint32(b).view(np.float32))
+
+
+def _bits(v: float) -> int:
+    return int(np.float32(v).view(np.uint32))
+
+
 def _ex2_emulation_2(x: int) -> int:
     """The PTX of `ex2_emulation_2`: max.f32 with -127, add.rm of 2^23 + 2^22, the fma.rn polynomial, the bits added."""
-    f32 = lambda b: float(np.uint32(b).view(np.float32))  # noqa: E731
-    bits = lambda v: int(np.float32(v).view(np.uint32))  # noqa: E731
-    xc = max(f32(x), -127.0) if f32(x) == f32(x) else -127.0
+    xc = max(_f32(x), -127.0) if _f32(x) == _f32(x) else -127.0
     exact = Fraction(xc) + 12582912
     r = np.float32(float(exact))
     if Fraction(float(r)) > exact:
@@ -66,8 +72,12 @@ def _ex2_emulation_2(x: int) -> int:
     f = np.float32(np.float32(xc) - np.float32(r - np.float32(12582912.0)))
     o = F.POLY[2]
     for c in (F.POLY[1], F.POLY[0], 0x3F800000):
-        o = f32_fma_bits(o, bits(f), c)
-    return ((bits(r) << 23) + o) & 0xFFFFFFFF
+        o = f32_fma_bits(o, _bits(f), c)
+    return ((_bits(r) << 23) + o) & 0xFFFFFFFF
+
+
+def _wide(w: np.ndarray) -> np.ndarray:
+    return (w.astype(np.uint32) << 16).view(np.float32).astype(np.float64)
 
 
 def test_the_emulated_ex2_is_its_ptx_and_near_two_to_the_x() -> None:
@@ -168,8 +178,7 @@ def test_the_head_is_masked_softmax_attention_within_bf16_rounding() -> None:
     T = 300
     q, k, v, mask = _case(7, T, HEAD)
     got = (np.asarray(_head(T, HEAD, q, k, v, mask), np.uint32) << 16).view(np.float32).astype(np.float64)
-    f32 = lambda w: (w.astype(np.uint32) << 16).view(np.float32).astype(np.float64)  # noqa: E731
-    s = np.where(mask == 1, f32(k) @ f32(q) * GLM["SCALE"], -np.inf)
+    s = np.where(mask == 1, _wide(k) @ _wide(q) * GLM["SCALE"], -np.inf)
     w = np.exp(s - s.max())
-    want = (w / w.sum()) @ f32(v)
+    want = (w / w.sum()) @ _wide(v)
     assert np.max(np.abs(got - want)) < 2e-2 * np.max(np.abs(want))
