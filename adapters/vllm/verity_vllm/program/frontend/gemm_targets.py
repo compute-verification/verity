@@ -319,7 +319,7 @@ REGISTERED: dict[str, GemmTarget] = {
                   "TrtllmSwigluFp8Block_v1, TrtllmGemm2Row_v1, TrtllmFinalize_v1), which TrtllmRoutedExperts_v1 composes "
                   "(`fp8_moe_experts`)",
                   f"glm53_b300_router_capture ({EVIDENCE['glm53_b300_router_capture']['run_record']}): GLM-5.3's gate on the B300 at "
-                  "M 1 to 16 runs the cuteDSL ll_bf16 kernel `bf16_gemm_check.dispatch_sm100f` names, read off vLLM's own table "
+                  "M 1 to 16 runs the cuteDSL ll_bf16 kernel vLLM's cc 10.x table names (`router_gemm_tier`), read off that table "
                   "and its dispatch at every M 1 to 16 (`run_record_dispatch`), and every word equals LlBf16DotprodGemm_v1 at FMA 1 "
                   "or LlBf16SplitKGemm_v1 (`router_gemm`); past 16 rows the gate is the pin's f32-output cuBLAS route")),
 }

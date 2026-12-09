@@ -59,7 +59,7 @@ def _enum(v: Any) -> int | None:
         return None
     if isinstance(v, int):
         return v
-    if isinstance(v, dict) and isinstance(v.get("$repr"), str) and v["$repr"].rstrip(">").split(":")[-1].strip().isdigit():
+    if isinstance(v, dict) and isinstance(v.get("$repr"), str) and v["$repr"].rstrip(">").split(":")[-1].strip().isdecimal():
         return int(v["$repr"].rstrip(">").split(":")[-1].strip())
     return None
 

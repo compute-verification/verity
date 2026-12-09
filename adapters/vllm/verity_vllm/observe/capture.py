@@ -40,7 +40,6 @@ prefill are 64 MiB x ~23 events x 16 layers).  Skipped entries record which limi
 
 from __future__ import annotations
 
-import hashlib
 import json
 import time
 from collections.abc import Callable
@@ -85,6 +84,7 @@ from verity_vllm.observe.pinned import (
     device_backed,
     spanned_bytes,
     storage_bytes_view,
+    write_once,
 )
 from verity_vllm.observe.storage import StorageAdapter
 from verity_vllm.records.schema_ids import CAPTURE_SNAPSHOTS_SCHEMA
@@ -399,25 +399,18 @@ class Capture:
         """Every weight root's spanned bytes, written synchronously as event -1 (before every call), once."""
         assert self.cfg.snapshot_dir is not None
         t0 = time.perf_counter()
-        d = Path(self.cfg.snapshot_dir) / "values" / str(st.step)
-        d.mkdir(parents=True, exist_ok=True)
         from torch.utils._python_dispatch import _disable_current_modes
         with _disable_current_modes():
             for view, t in self._weight_tensors:
-                if t.numel() == 0:
-                    continue
-                off, nbytes = spanned_bytes(t)
-                data = storage_bytes_view(t, off, nbytes).cpu().numpy().tobytes()
-                sha = hashlib.sha256(data).hexdigest()
-                fname = self._snap_files.get(sha)
-                if fname is None:
-                    fname = f"values/{st.step}/{sha[:16]}.bin"
-                    (Path(self.cfg.snapshot_dir) / fname).write_bytes(data)
-                    self._snap_files[sha] = fname
-                    self._snap_bytes += len(data)
-                self._snap_index.append({"event": -1, "path": "root", "view": view.to_json(), "dtype": view.dtype, "shape": list(view.shape),
-                                         "strides": list(view.strides), "byte_offset": off, "nbytes": nbytes,
-                                         "layout": "spanned-storage-bytes", "sha256": sha, "file": fname, "step": st.step})
+                if t.numel():
+                    off, nbytes = spanned_bytes(t)
+                    sha, fname, wrote = write_once(Path(self.cfg.snapshot_dir), st.step,
+                                                   storage_bytes_view(t, off, nbytes).cpu().numpy().tobytes(), self._snap_files)
+                    self._snap_bytes += wrote
+                    self._snap_index.append({"event": -1, "path": "root", "view": view.to_json(), "dtype": view.dtype,
+                                             "shape": list(view.shape), "strides": list(view.strides), "byte_offset": off,
+                                             "nbytes": nbytes, "layout": "spanned-storage-bytes", "sha256": sha, "file": fname,
+                                             "step": st.step})
         self._weight_tensors = []
         self.timing["snapshot_s"] += time.perf_counter() - t0
 
@@ -784,25 +777,11 @@ class Capture:
         t0 = time.perf_counter()
         torch.cuda.synchronize()
         self.timing["sync_s"] += (t1 := time.perf_counter()) - t0
-        d = Path(self.cfg.snapshot_dir) / "values" / str(st.step)
-        d.mkdir(parents=True, exist_ok=True)
         for item in self._snap_pending:
-            host: torch.Tensor = item["host"]
             entry = item["entry"]
-            data = host.numpy().tobytes()
-            sha = hashlib.sha256(data).hexdigest()
-            # content-addressed across steps: identical bytes seen at an earlier step share that step's file.  (Before the
-            # generalization sweep the entry pointed at values/<this step>/ even when the bytes had been written under an
-            # earlier step: 4430 of 16334 index entries of a 16-step SmolLM2 capture named files that did not exist.)
-            fname = self._snap_files.get(sha)
-            if fname is None:
-                fname = f"values/{st.step}/{sha[:16]}.bin"
-                (Path(self.cfg.snapshot_dir) / fname).write_bytes(data)
-                self._snap_files[sha] = fname
-                self._snap_bytes += len(data)
-            entry["sha256"] = sha
-            entry["file"] = fname
-            entry["step"] = st.step
+            sha, fname, wrote = write_once(Path(self.cfg.snapshot_dir), st.step, item["host"].numpy().tobytes(), self._snap_files)
+            self._snap_bytes += wrote
+            entry.update(sha256=sha, file=fname, step=st.step)
             self._snap_index.append(entry)
         self._snap_pending = []
         self._arena.reset()
