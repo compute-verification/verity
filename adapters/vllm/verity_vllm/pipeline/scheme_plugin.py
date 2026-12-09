@@ -33,7 +33,7 @@ from verity import hooks as H
 from verity_vllm import messages, messages as M, settings
 
 __all__ = ["GOAL", "OTHER_PATHS", "SAMPLED_PATHS", "FeedReader", "Front", "attach", "config", "declared", "register",
-           "route_of", "unseeded", "write_reports"]
+           "route_of", "salt_pipes", "unseeded", "write_reports"]
 
 #: the goal whose unbuilt parts raise `NotImplementedError` here
 GOAL = "vllm/scheme-on-in-vllm-server"
@@ -49,7 +49,8 @@ def config(environ: Mapping[str, str] | None = None) -> tuple[list[str], dict[st
     """``VERITY_PROTOCOLS``'s names and ``VERITY_PROTOCOLS_CONFIG``'s object (``feed`` required with a name; the
     engine's ``out``, the run output its schemes' reports go under, and ``private``, the directory each scheme's own
     goes under (`messages.Exchange.attach`); ``gate`` infra's challenger gate command where a scheme's coins come
-    through it; and each scheme's settings under its name); no names, nothing."""
+    through it; ``salt`` the serving job's salt pipes' directory under ``private`` where a scheme's salt coin comes from
+    the job's run before serving (`salt_pipes`); and each scheme's settings under its name); no names, nothing."""
     names = [n for n in settings.get("VERITY_PROTOCOLS", environ) if n]
     if not names:
         return [], {}
@@ -67,6 +68,16 @@ def challenger_gate(command: str | None) -> Callable[..., Mapping[str, Any]] | N
         return None
     from verity_vllm.pipeline.commit_coins import ChallengerGate
     return ChallengerGate(command).call
+
+
+def salt_pipes(private: str, directory: str) -> Callable[[bytes], Any]:
+    """Each scheme's ``ctx["salt"]`` over the serving job's two named pipes in ``directory`` (``VERITY_PROTOCOLS_CONFIG``'s
+    ``salt``, `commit_coins.SaltPipes`), which must lie under ``private``, outside every run output."""
+    if not Path(directory).resolve().is_relative_to(Path(private).resolve()):
+        raise ValueError(f"VERITY_PROTOCOLS_CONFIG: salt {directory} is a directory under private {private}, where the "
+                         "salt coin's exchange stays on the node")
+    from verity_vllm.pipeline.commit_coins import SaltPipes
+    return SaltPipes(directory)
 
 
 def declared(vllm_config: Any, attached: Mapping[str, Mapping[str, Any]] | None = None) -> H.Declared:
@@ -99,8 +110,9 @@ def attach(exchange: messages.Exchange, vllm_config: Any, names: list[str], cfg:
                                   f"tensor_parallel_size {shape[0]} × pipeline_parallel_size {shape[1]} × "
                                   f"data_parallel_size {shape[2]} under distributed_executor_backend {shape[3]!r}")
     gate = challenger_gate(cfg.get("gate"))
+    salt = {"salt": salt_pipes(cfg["private"], cfg["salt"])} if cfg.get("salt") else {}
     got = M.attach_listed(exchange, [(schemes.get(n), cfg.get(n)) for n in names], gate=gate, private=cfg["private"],
-                          process=H.ENGINE, feed=cfg["feed"])
+                          process=H.ENGINE, feed=cfg["feed"], **salt)
     if fixed := sorted({r.ranges for _, r in exchange.requests if isinstance(r, H.FixRanges)}):
         if len(fixed) > 1:
             raise RuntimeError(f"schemes fix the KV pool at {fixed} blocks: one size")

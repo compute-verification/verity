@@ -492,6 +492,25 @@ def ties : List Tie := [run, executionPhase]
 
 def protocol : BlobProtocol := tiedSameB "verity/remote/v1" tied ties components
 
+/-- What the policy's parameters take from the list's statement, each key with its name there: the site log, the
+program function's parameters, and the registered Program as the descriptor's text. -/
+def policyTakes : List (String × String) :=
+  [("log", "log"), ("parameters", "parameters"), ("program", "program_text")]
+
+/-- What SPOT's parameters take from the list's statement, each key with its name there: the site log, the program
+function's parameters and the registered Program, which the policy states too, and the rest of what serving
+registered. -/
+def sampledTakes : List (String × String) :=
+  [("leaf_layer", "leaf_layer"), ("log", "log"), ("outputs", "registered_outputs"), ("parameters", "parameters"),
+    ("partition", "partition"), ("ports", "ports"), ("program", "program"), ("query", "query"),
+    ("registered", "registered"), ("row_schemas", "row_schemas"), ("window_root", "window_root"),
+    ("work_table", "work_table")]
+
+/-- The policy's entry in a list whose subprotocols `same` commit to one record and which `ties` tie: its check on a
+case made before the run, its parameters taking `policyTakes` from the statement. -/
+def policyOf (same : List String) (ties : List Tie) : Composition.Entry :=
+  { Composition.Entry.ofCheck same ties InferenceOnlyVerifier.Protocol.protocol with takes := policyTakes }
+
 /-- Work's entry in a list whose subprotocols `same` commit to one record and which `ties` tie: Pearl+'s run by its
 own rounds, between the prover and the verifier, at the run after the epoch is served (`RunSpec.afterServing`), on
 the salt session's commitment the verifier's device kept from the run before. That run opens the epoch, before the
@@ -502,23 +521,25 @@ def workOf (same : List String) (ties : List Tie) : Composition.Entry :=
 
 /-- SPOT's entry in a list whose subprotocols `same` commit to one record and which `ties` tie: SPOT's run by its own
 rounds (`VStar.Recursive.SampledRun`), whose last round is SPOT's check on the case the run's messages make, at the
-coins the auditor's device answers after the registration record. -/
+coins the auditor's device answers after the registration record, its parameters taking `sampledTakes` from the
+statement. -/
 def sampledOf (same : List String) (ties : List Tie) : Composition.Entry :=
-  .ofRun same ties VStar.Recursive.Sampled.protocol.toProtocol VStar.Recursive.SampledRun.hosted id
-    VStar.Recursive.SampledRun.case
+  { Composition.Entry.ofRun same ties VStar.Recursive.Sampled.protocol.toProtocol VStar.Recursive.SampledRun.hosted id
+      VStar.Recursive.SampledRun.case with takes := sampledTakes }
 
 /-- v1's entries, in the subprotocols' order. Work's and SPOT's are their runs' own rounds; the policy's is its check on
 a case made before the run. -/
-def entries : List Composition.Entry :=
-  [Composition.Entry.ofCheck tied ties InferenceOnlyVerifier.Protocol.protocol, workOf tied ties, sampledOf tied ties]
+def entries : List Composition.Entry := [policyOf tied ties, workOf tied ties, sampledOf tied ties]
 
-/-- **Remote as a spec** (`Composition.listOf`): the prover says the statement, which states the record and the
-window once, and then there is one run of each of `entries` on it. -/
+/-- **Remote as a spec** (`Composition.listOf`): the prover says the statement, which states the record, the window
+and what serving made once, and then there is one run of each of `entries` on it. -/
 def list : Hosted := Composition.listOf "verity/remote/v1" entries
 
 #guard list.spec.id == protocol.id && list.spec.parties == [.verifier, .prover]
 #guard entries.map (·.hosted.spec.id) == components.map (·.id)
 #guard list.entries == components.map (·.id)
+#guard list.takes.lookup InferenceOnlyVerifier.Protocol.protocol.id == some policyTakes
+#guard list.takes.map (·.1) == list.entries
 -- the values each subprotocol's statement names: the policy's the record (its commitment and Pearl+'s run) and the
 -- window, Pearl+'s both, SPOT's the record
 #guard components.map (fun P => (readers tied ties P.toProtocol).map (·.1)) ==

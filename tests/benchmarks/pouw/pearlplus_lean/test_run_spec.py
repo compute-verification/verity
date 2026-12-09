@@ -29,7 +29,6 @@ pytest.importorskip("torch")
 import verity_difftest as D
 
 from verity.runtime import loop
-from verity.runtime.runner import run
 
 ROOT = Path(__file__).resolve().parents[4]
 PACKAGE = ROOT / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "verifier" / "lean" / "pearlplus"
@@ -47,7 +46,7 @@ def _module(name: str, path: Path):
 
 
 RS = _module("pearl_c_vllm_run_spec_device", ROOT / "benchmarks" / "pouw" / "pearl_c_vllm" / "run_spec_device.py")
-PROTOCOL, AFTER = RS.PROTOCOL, RS.AFTER
+PROTOCOL = RS.PROTOCOL
 Device, salted, fixed_root = RS.Device, RS.salted, RS.fixed_root
 
 
@@ -61,10 +60,7 @@ def test_one_honest_run_of_each_is_accepted(tmp_path) -> None:
 
     spec = loop.Hosted.of((exe, "spec"), PROTOCOL)
     assert spec.parties == ("prover", "verifier")
-    config = {"protocol": spec.id, "params": {"params": AFTER, "statement": device.statement()},
-              "party": [{"name": p, "machine": "local"} for p in spec.parties]}
-    r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"pearl+ run spec",
-            authenticate=False, capabilities={"prover": {"programs": device.programs()}, "verifier": {"kept": kept}})
+    r = RS.after(exe, device, b"pearl+ run spec", kept)
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
     bits = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record"]

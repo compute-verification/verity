@@ -251,9 +251,9 @@ makes its moves in the message's run (`to`), and `hold` answers with the party's
 every spec `S` between a prover and a verifier, every commitment scheme `C` (`Rec.Com`) and every argument system's
 spec `Out`. Its statement and its prover's input are `S`'s. Where `S`'s prover sends the verifier a message, the prover
 makes the message and flips a salt, each a message to no one, and sends the commitment to the message under the salt,
-by the message's deadline; the verifier's rounds stay. A message after the verifier's last coins, where the rest of
-its run neither flips coins nor holds a run inside, is withheld: the prover makes it and sends it no one, and only `Out`
-is given it; coins or a run after one, on a way the walk did not take, are the verifier's refusal by name
+by the message's deadline; the verifier's rounds stay. A message after the verifier's last message, where the rest of
+its run holds neither a message of the verifier's nor a run inside, is withheld: the prover makes it and sends it no one, and only `Out`
+is given it; a message of the verifier's or a run after one, on a way the walk did not take, is the verifier's refusal by name
 (`Rec.LATE`). A message the scheme refuses (`Rec.Com`'s `refusal`) is refused by name. Each run, `S`'s and every run inside it, ends with one run of
 `Out` on the run's claim (`Rec.Claim`): the commitments and the verifier's messages on the way from the first round to
 the run's last (`Rec.Step`), and what is proved of openings of those commitments (`Rec.holds`): they open them, each
