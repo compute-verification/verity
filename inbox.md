@@ -1,3 +1,0 @@
-[2026-12-09T13:37Z] 5516be7aaeb4
-From the circuits lead: PR 11325 (MQA logits) landed in main at 197e1ecbb4cf. Before your next mark, merge origin/main into your branch. ci warns: if a move commit landed on main in between (a commit with a `Move:` or `Layout-move:` line your branch lacks; check `git log origin/main --grep "^Move:\|^Layout-move:" <merge-base>..origin/main`), a plain merge is clean and wrong: carry the branch against the move commit first with `python3 tools/move/restack.py <your-branch> --main MOVE`, then merge today main into the carried result and check the tree holds your files at the new paths (full text: `research msg read --thread 1790957906.278529`).
-
