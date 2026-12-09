@@ -648,7 +648,7 @@ loads = [
     "verity/commitments",
     "verity/protocols/accounting/network/scheme.py",
     "verity/protocols/accounting/network/verifier",
-    "verity/protocols/interface/charge",
+    "verity/circuits/charge",
     "verity/protocols/proof/spot/prover/produced.py",
     "verity/runtime",
 ]
@@ -718,7 +718,7 @@ loads = [
 
 [[place]]
 paths = [
-    "verity/protocols/interface/charge",
+    "verity/circuits/charge",
 ]
 loads = [
     "verity/circuits",
