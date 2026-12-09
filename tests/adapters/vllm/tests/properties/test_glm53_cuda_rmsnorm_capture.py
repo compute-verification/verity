@@ -179,6 +179,24 @@ def test_rmsnorm_functions_reads_the_bf16_kernels_and_their_ftz_forms() -> None:
     assert fused["ftz"] == 1
 
 
+def test_split_calls_parts_the_div_rn_slow_path_from_the_kernel() -> None:
+    body = """
+        /*0010*/                   FFMA R1, R2, R2, R1 ;
+        /*0020*/                   CALL.REL.NOINC 0x0040 ;
+        /*0030*/                   EXIT ;
+        /*0040*/                   MUFU.RCP R10, R9 ;
+        /*0050*/                   FADD.FTZ R11, -R9, -RZ ;
+        /*0060*/                   FFMA.RZ R5, R12, R10, R13 ;
+        /*0070*/                   FFMA.RM R6, R12, R10, R13 ;
+        /*0080*/                   FFMA.RP R5, R12, R10, R13 ;
+        /*0090*/                   RET.REL.NODEC R4 0x0 ;
+    """
+    main, callees = X.split_calls(body)
+    assert X.op_counts(main)["ftz"] == 0 and "MUFU.RCP" not in main
+    assert len(callees) == 1 and all(t in callees[0] for t in X.DIV_RN_SLOW_PATH)
+    assert X.split_calls("/*0010*/ FFMA R1, R2, R2, R1 ;") == ("/*0010*/ FFMA R1, R2, R2, R1 ;", [])
+
+
 def test_dispatch_probe_refutes_every_other_block_at_one_token() -> None:
     """At M = 1, where the planted rows leave every block's words equal, the probe row gives each block but the dispatch rule's
     some other word."""

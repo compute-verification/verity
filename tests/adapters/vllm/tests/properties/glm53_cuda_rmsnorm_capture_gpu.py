@@ -250,21 +250,47 @@ def library_sass(library: str, cc: str, keep: str, work: Path) -> tuple[dict[str
     return rec, found
 
 
+#: the IEEE `div.rn.f32` slow path ptxas calls: MUFU.RCP, then a subnormal result rounded three ways; its FTZ forms act only on
+#: operands it has scaled into the normal range, on infinity tests and on a NaN operand, so they change no word
+DIV_RN_SLOW_PATH = ("MUFU.RCP", "FFMA.RZ", "FFMA.RM", "FFMA.RP", "RET.REL")
+
+
+def split_calls(body: str) -> tuple[str, list[str]]:
+    """A SASS body's own code, and each subroutine its CALL.REL instructions reach (from each target to the next one)."""
+    def addr(line: str) -> int | None:
+        m = re.match(r"\s+/\*([0-9a-f]{4,})\*/", line)
+        return int(m.group(1), 16) if m else None
+
+    lines = body.splitlines(keepends=True)
+    targets = sorted({int(t, 16) for t in re.findall(r"CALL\.REL(?:\.NOINC)?\s+(0x[0-9a-f]+)", body)})
+    if not targets:
+        return body, []
+    main = "".join(line for line in lines if (a := addr(line)) is None or a < targets[0])
+    ends = [*targets[1:], 1 << 62]
+    return main, ["".join(line for line in lines if (a := addr(line)) is not None and t <= a < e) for t, e in zip(targets, ends)]
+
+
 def served_sass(out: Path, cc: str) -> dict[str, Any]:
     """The installed vLLM's bf16 RMSNorm kernels as this cc runs them (`library_sass` of ``_C.abi3.so``, else of
-    ``_C_stable_libtorch.abi3.so``, where a stable-ABI build puts them): GO needs both kernels, each
-    with its square chain fused (FFMA), MUFU.RSQ and F2FP, and no FTZ form."""
+    ``_C_stable_libtorch.abi3.so``, where a stable-ABI build puts them): GO needs both kernels, each with its square chain
+    fused (FFMA), MUFU.RSQ and F2FP and no FTZ form in its own code, and each subroutine it calls free of FTZ forms (the 64-bit
+    integer division) or the `div.rn.f32` slow path (`DIV_RN_SLOW_PATH`)."""
     for library in ("_C.abi3.so", "_C_stable_libtorch.abi3.so"):
         rec, found = library_sass(library, cc, RMSNORM_KERNELS, out / "served_sass")
         if found:
             break
     (out / "served_sass").mkdir(parents=True, exist_ok=True)
     (out / "served_sass" / "rmsnorm.sass").write_text("".join(found.values()))
-    functions = {name: op_counts(body) for name, body in found.items()}
+    functions: dict[str, dict[str, Any]] = {}
+    for name, body in found.items():
+        main, callees = split_calls(body)
+        functions[name] = {**op_counts(main), "callees": [{**op_counts(c), "div_rn_slow_path": all(t in c for t in DIV_RN_SLOW_PATH)}
+                                                          for c in callees]}
     pure = {k: v for k, v in functions.items() if "25fused_add" not in k}
     fused = {k: v for k, v in functions.items() if "25fused_add" in k}
     rec.update({"functions": functions, "sass": "served_sass/rmsnorm.sass"})
     rec["ok"] = bool(pure and fused and all(v["FFMA"] > 0 and v["MUFU.RSQ"] > 0 and v["F2FP"] > 0 and v["ftz"] == 0
+                                            and all(c["ftz"] == 0 or c["div_rn_slow_path"] for c in v["callees"])
                                             for v in functions.values()))
     return rec
 

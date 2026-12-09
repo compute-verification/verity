@@ -6,8 +6,9 @@
         model_executor/layers/attention/mla_attention.py:1464-1494) called at :1013 with the layer's q_scale.  It is registered
         as ``mla_decode_concat_quant_fp8``, which the FP8 checkpoint's ``+quant_fp8`` (config/vllm.py:1435-1438) does not name,
         so under ``none`` `CustomOp` dispatches its `forward_native` compiled by Inductor (quantization/input_quant_fp8.py:
-        181-228): r = `scale.reciprocal()`, and element e is `F32ToE4m3Sat(F32Mul_v2(Bf16ToF32(x[e]), r))`.  torch's clamp to
-        ±448 before the conversion propagates NaN, so it changes no word `cvt.rn.satfinite` does not, and a NaN is 0x7F
+        181-228): Triton lowers `scale.reciprocal()` to ``div.full.f32``, so r = `F32Mul(DivFullScaleA(1, scale),
+        DivFullRcp(scale))`, and element e is `F32ToE4m3Sat(F32Mul_v2(Bf16ToF32(x[e]), r))`.  torch's clamp to ±448 before
+        the conversion propagates NaN, so it changes no word `cvt.rn.satfinite` does not, and a NaN is 0x7F
         (`ops.scaled_fp8_quant`, the CUDA forward, clamps with fminf/fmaxf and writes 0x7E instead).
     Fp8KvDequantRow_v1{N}      (cache: N e4m3, scale: f32) -> N bf16
         a context row read back for the sparse prefill's dense MHA: `gather_and_maybe_dequant_cache` under ``fp8``
@@ -25,7 +26,8 @@ import numpy as np
 from verity.circuits.defs import composite
 from verity.circuits.evaluation import register_kernel
 from verity.circuits.kernels import tc as K
-from verity.circuits.ops.fp32 import F32DivV2, F32MulV2
+from verity.circuits.ops.fp32 import F32Mul, F32MulV2
+from verity.circuits.ops.mufu import DivFullRcp, DivFullScaleA
 from verity.circuits.ops.prims import Bf16ToF32, E4m3ToF32, F2fpBf16, F32ToE4m3Sat
 from verity.circuits.types import Array
 
@@ -50,8 +52,8 @@ def _refuse(S: dict) -> str | None:
 @composite("Fp8StaticQuantRow", 1, ["N"], lambda S: ((("x", Array(S.N, BF16)), ("scale", F32)), Array(S.N, E4M3)),
            conformance=_QUANT_CONF, refuse=_refuse)
 def Fp8StaticQuantRow(B, S, x, scale):
-    """r = `F32Div_v2(1, scale)`; element e: `F32ToE4m3Sat(F32Mul_v2(Bf16ToF32(x[e]), r))`."""
-    r = B.call(F32DivV2, B.call(C1), scale)
+    """r = `F32Mul(DivFullScaleA(1, scale), DivFullRcp(scale))`; element e: `F32ToE4m3Sat(F32Mul_v2(Bf16ToF32(x[e]), r))`."""
+    r = B.call(F32Mul, B.call(DivFullScaleA, B.call(C1), scale), B.call(DivFullRcp, scale))
     return B.batch(F32ToE4m3Sat, B.batch(F32MulV2, B.batch(Bf16ToF32, x, axes=(0,)), r, axes=(0, None)), axes=(0,))
 
 
@@ -76,13 +78,20 @@ def e4m3_sat_words(u: np.ndarray) -> np.ndarray:
     return np.array([f32_to_e4m3_sat_word(int(v)) for v in vals], dtype=np.uint8)[inv].reshape(u.shape)
 
 
+def reciprocal_words(scale: np.ndarray) -> np.ndarray:
+    """``div.full.f32`` of 1 by each f32 word of `scale`: `F32Mul(DivFullScaleA(1, s), DivFullRcp(s))`."""
+    one = 0x3F800000
+    return np.vectorize(lambda w: F32Mul.evaluate(DivFullScaleA.evaluate(one, int(w)), DivFullRcp.evaluate(int(w))),
+                        otypes=[np.uint32])(np.asarray(scale, dtype=np.uint32))
+
+
 def quant_rows(x, scale, **_statics):
     """`Fp8StaticQuantRow_v1` on rows: x (..., N) uint16, scale one f32 word (or one per row) -> (..., N) uint8.  numpy's f32
-    divide and multiply are IEEE RN with subnormals; a NaN product's payload is dropped by the conversion's 0x7F."""
+    multiply is IEEE RN with subnormals; a NaN product's payload is dropped by the conversion's 0x7F."""
     x = np.asarray(x, dtype=np.uint16)
     s = np.asarray(scale, dtype=np.uint32).reshape(np.shape(scale) + (1,) * (x.ndim - np.ndim(scale)))
     with np.errstate(all="ignore"):
-        r = (np.float32(1.0) / s.view(np.float32)).astype(np.float32)
+        r = reciprocal_words(s).view(np.float32)
         y = (K.bf16_to_f32_batch(x)[0].view(np.float32) * r).astype(np.float32)
     return e4m3_sat_words(y.view(np.uint32)), None
 

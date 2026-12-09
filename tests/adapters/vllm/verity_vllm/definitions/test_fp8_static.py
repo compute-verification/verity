@@ -17,14 +17,14 @@ SCALES = (bits_of(1.0), bits_of(0.8125), bits_of(3.0), bits_of(2.0 ** 7), bits_o
 
 
 def test_quant_on_every_bf16_word() -> None:
-    """Every bf16 word at each scale, through the numpy kernel, against `F32ToE4m3Sat` of the f32 product with the reciprocal;
-    NaN words 0x7F, infinities ±448."""
+    """Every bf16 word at each scale, through the numpy kernel, against `F32ToE4m3Sat` of the f32 product with the
+    ``div.full.f32`` reciprocal; NaN words 0x7F, infinities ±448."""
     x: np.ndarray = np.arange(1 << 16, dtype=np.uint16)
     xf = (x.astype(np.uint32) << 16).view(np.float32)
     for s in SCALES:
         got, _ = M.quant_rows(x, s)
         with np.errstate(all="ignore"):
-            r = np.float32(1.0) / np.array([s], np.uint32).view(np.float32)
+            r = M.reciprocal_words(np.array([s], np.uint32)).view(np.float32)
             y = (xf * r).astype(np.float32)
         sample = np.random.default_rng(s).choice(len(x), 4096, replace=False)
         assert all(int(got[i]) == f32_to_e4m3_sat_word(int(y.view(np.uint32)[i])) for i in sample), hex(s)
@@ -54,6 +54,16 @@ def test_quant_definition_on_specials() -> None:
                                            (M.Fp8KvDequantRow, 16), (M.Fp8KvDequantRow, M.GLM53_CACHE_N)])
 def test_numpy_kernel_is_the_definition(definition, n) -> None:
     assert self_check(bind(definition, N=n), n=24).ok
+
+
+def test_reciprocal_is_div_full() -> None:
+    """At every scale here and at a divisor past 2^126 (which `div.full.f32` scales by 0.25), r is the rounded reciprocal
+    within one ulp, and exact where 1/s is a power of two."""
+    for s in (*SCALES[:-1], bits_of(2.0 ** 127), bits_of(3.0 * 2.0 ** 126)):
+        r = float(M.reciprocal_words(np.array([s], np.uint32)).view(np.float32)[0])
+        want = np.float32(1.0) / np.array([s], np.uint32).view(np.float32)[0]
+        assert abs(int(np.float32(r).view(np.uint32)) - int(want.view(np.uint32))) <= 1, hex(s)
+    assert M.reciprocal_words(np.array([bits_of(2.0 ** 7)], np.uint32))[0] == bits_of(2.0 ** -7)
 
 
 def test_refuses_an_empty_row() -> None:

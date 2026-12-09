@@ -28,8 +28,8 @@ One GPU process writes `<out>/glm53_b300_glue_capture.json`, the property record
             order, read from source, not launched.
 
 GO = the gate, every residual word of the compiled add equal to `Bf16AddRow_v1` with its kernel's add unfused (FADD or
-HADD2, no FFMA) and no FTZ form, the compiled ``forward_native`` dispatched with every q_quant byte exact and no FFMA or FTZ
-form in its kernel, every dequant word exact with the rest of the workspace untouched and its SASS's product unfused, every
+HADD2, no FFMA) and no FTZ form, the compiled ``forward_native`` dispatched with every q_quant byte exact, its reciprocal one
+``div.full.f32`` and no FFMA or FTZ form in its kernel, every dequant word exact with the rest of the workspace untouched and its SASS's product unfused, every
 index row and count exact, and every lm_head M probed to one route with its compared words exact.
 
     cd tests/adapters/vllm; PYTHONPATH=$PWD:$TREE/adapters/vllm:$TREE
@@ -209,11 +209,11 @@ def q_quant_op(torch: Any) -> tuple[Any, dict[str, Any]]:
         op = _DecodeConcatQuantFP8(static=True, group_shape=GroupShape.PER_TENSOR, compile_native=True)
         enabled = bool(op.enabled())
     fm = op._forward_method
-    orig = getattr(fm, "_torchdynamo_orig_callable", fm)
-    func = getattr(orig, "__func__", orig)
-    which = next((n for n in ("forward_cuda", "forward_native") if func is getattr(type(op), n)), repr(orig)[:200])
+    # `dispatch_forward` returns the bound `forward_cuda` when the op is enabled, else `forward_native` through `maybe_compile`
+    plain = next((n for n in ("forward_cuda", "forward_native") if fm == getattr(op, n)), None)
+    which = plain or ("forward_native" if not enabled else repr(fm)[:200])
     return op, {"name": type(op).name, "custom_ops": list(cfg.compilation_config.custom_ops), "enabled": enabled,
-                "forward": which, "compiled": orig is not fm}
+                "forward": which, "compiled": plain is None and not enabled}
 
 
 def q_quant_phase(torch: Any, sass_dir: Path, triton_cache: Path) -> dict[str, Any]:
@@ -233,8 +233,11 @@ def q_quant_phase(torch: Any, sass_dir: Path, triton_cache: Path) -> dict[str, A
         rec["scales"][hex(s)] = {**_mismatch(got, want), "deterministic": bool(np.array_equal(got, again))}
     rec["kernels"] = triton_kernels(triton_cache, before, "", sass_dir / "q_quant")
     s = [k["sass"] for k in rec["kernels"].values()]
-    rec["sass_ok"] = bool(s) and all(_count(v, "FFMA") == 0 and not any("FTZ" in k for k in v) for v in s)
+    # the Definition's reciprocal is `div.full.f32` (DivFullScaleA, DivFullRcp), as Triton lowers `scale.reciprocal()`
+    rec["sass_ok"] = bool(s) and all(_count(v, "FFMA") == 0 and not any("FTZ" in k for k in v) for v in s) and all(
+        k["ptx"]["div.full.f32"] == 1 and k["ptx"]["div.rn.f32"] == 0 for n, k in rec["kernels"].items() if "reciprocal" in n)
     rec["ok"] = (dispatch["forward"] == "forward_native" and dispatch["compiled"] and rec["sass_ok"]
+                 and any("reciprocal" in k for k in rec["kernels"])
                  and all(v["mismatch"] == 0 and v["deterministic"] for v in rec["scales"].values()))
     return rec
 
