@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -107,11 +108,12 @@ class Device:
     every file they name for the sample. `w` is the window record W over the passes, which a later record may register
     more in, and `record` the digest of the record the run is on; its commitment names both, with the rounds the passes
     are (None: pass i is round i) and the rounds dropped before the coin. `opened` counts the tiles the run's sample
-    opens."""
+    opens. A tile is replayed in `fast_tile`'s batch forms where they take the scheme, each tile on its own job of at most
+    `jobs`."""
 
     def __init__(self, tmp: Path) -> None:
         self.tmp, self.paths, self.coins, self.w, self.record = tmp, [], None, None, None
-        self.rounds, self.dropped, self.opened = None, [], 0
+        self.rounds, self.dropped, self.opened, self.jobs = None, [], 0, os.cpu_count() or 1
 
     @classmethod
     def of(cls, epoch: Path, w: dict, record: str | None = None) -> Device:
@@ -156,7 +158,7 @@ class Device:
         todo = [tuple(t) for t in json.loads(data)["tiles"]]
         self.opened += len(todo)
         passes = [T.VR.load(p, self.epoch_coins()) for p in self.paths]
-        verdicts, _ = T.VR.replay(passes, todo, 1)
+        verdicts, _ = T.VR.replay(passes, todo, self.jobs, fast=True)
         return canonical({"over": [[i, tid] for i, tid, _, _, over, _ in verdicts if over]})
 
     def credited_matmuls(self) -> int:
@@ -179,7 +181,7 @@ class Device:
         """What the check publishes of the passes (`Protocol.publicJson` and `profileJson`), from the Python verdict's
         credit on them at a seeded sample session's coin: every sample lands on a credited tile, and none over its
         inert-work bound. Refuses where the verdict does not accept."""
-        r = T.VR.verify_passes(self.paths, SAMPLES, 1, "test", self.epoch_coins(), None, window=self.w,
+        r = T.VR.verify_passes(self.paths, SAMPLES, self.jobs, "test", self.epoch_coins(), None, fast=True, window=self.w,
                                rounds=self.rounds, dropped=tuple(self.dropped), record=self.tmp / "statement-coin.json",
                                draw=T.challenger_sample())
         if r["answer"]["verdict"] != "accept":
