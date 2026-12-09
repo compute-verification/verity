@@ -129,7 +129,8 @@ after = json.loads((Path(out) / "after.json").read_text()) if (Path(out) / "afte
 doc = {"verdict": verdict, "seconds": {"before": before.get("before_s"), "served": int(served_s), "after": int(after_s),
                                        "after_in_process": after.get("after_s")},
        "load": {"requests": int(requests), "prompt_tokens": int(prompt), "max_output_tokens": int(outputs)},
-       "passes": after.get("passes")}
+       "passes": after.get("passes"), "tiles_opened": after.get("tiles_opened"),
+       "matmuls_credited": after.get("matmuls_credited"), "after_split": after.get("seconds")}
 (Path(out) / "report.json").write_text(json.dumps(doc, indent=1) + "\n")
 print("SPEC report:", json.dumps(doc["seconds"]))
 EOF

@@ -14,14 +14,18 @@ or a root."""
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 from verity_vllm.pipeline.commit_coins import COINS_PIPE, ROOT_PIPE
+
+from verity.runtime import loop
 
 HERE = Path(__file__).resolve().parent
 #: what a later ask is answered with: the salt pipe's reader refuses a line without the three fields
@@ -83,15 +87,52 @@ def salt(args: argparse.Namespace) -> int:
     return 0
 
 
+@contextlib.contextmanager
+def split(device) -> Iterator[dict]:
+    """The seconds of the run after serving by where they go: each of the device's functions, the Lean verifier's
+    processes (every request to the spec's executable) and each tile replay (its tiles and seconds); the loop is the
+    rest of ``after_s``. Device calls and requests are sequential, so the parts add up."""
+    seconds = {"statement": 0.0, "passes": 0.0, "over": 0.0, "files": 0.0, "lean": 0.0, "replays": []}
+
+    def timed(key, f):
+        def g(*a, **kw):
+            t = time.perf_counter()
+            try:
+                return f(*a, **kw)
+            finally:
+                seconds[key] += time.perf_counter() - t
+        return g
+
+    def replay(passes, todo, *a, **kw):
+        t = time.perf_counter()
+        try:
+            return real_replay(passes, todo, *a, **kw)
+        finally:
+            seconds["replays"].append({"tiles": len(todo), "s": time.perf_counter() - t})
+
+    for key in ("statement", "passes", "over", "files"):
+        setattr(device, key, timed(key, getattr(device, key)))
+    real_replay, real_ask, real_opened = RS.T.VR.replay, loop.ask, loop._Opened.ask
+    RS.T.VR.replay, loop.ask, loop._Opened.ask = replay, timed("lean", real_ask), timed("lean", real_opened)
+    try:
+        yield seconds
+    finally:
+        RS.T.VR.replay, loop.ask, loop._Opened.ask = real_replay, real_ask, real_opened
+
+
 def after(args: argparse.Namespace) -> int:
     t = time.perf_counter()
     device = RS.Device.of(Path(args.epoch), json.loads(Path(args.w).read_text()))
-    r = RS.after(args.exe, device, os.urandom(64), state=Path(args.state))
+    with split(device) as seconds:
+        r = RS.after(args.exe, device, os.urandom(64), state=Path(args.state))
     s = time.perf_counter() - t
+    parts = sum(v for k, v in seconds.items() if k != "replays")
+    seconds["loop"] = s - parts
     outcome = r.outcomes.get("verifier")
     bits = [json.loads(e.data) for e in r.transcripts.get("verifier", ()) if e.dir == "record"]
     doc = {"after_s": s, "status": r.status, "verifier": outcome, "passes": len(device.paths),
-           "runs": [{"run": b["run"], "bit": b["bit"]} for b in bits]}
+           "runs": [{"run": b["run"], "bit": b["bit"]} for b in bits], "seconds": seconds,
+           "tiles_opened": device.opened, "matmuls_credited": device.credited_matmuls()}
     Path(args.out).write_text(json.dumps(doc, indent=1) + "\n")
     accepted = r.status == "completed" and outcome == {"outcome": {"bit": True, "reason": None}, "refused": None}
     print(f"VERDICT Pearl+'s run after serving: {'accept' if accepted else 'reject'} ({r.status}, {json.dumps(outcome)}) "
