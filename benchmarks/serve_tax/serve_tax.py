@@ -377,6 +377,9 @@ ARMS = {
     "prod-routes": Arm("prod-trace", "+ the route capture (benchmarks/route_capture): each step's launch-shape class and "
                        "CUDA-graph dispatch and the operators its graphs capture, in the arm's routes/",
                        plugin=("record", "ids"), general=ROUTES, published=True),
+    "prod-record-routes": Arm("prod-record", "+ the route capture, as prod-routes has it: a card whose vLLM selects the "
+                              "top-k only through the canonical top-k's fallback (a B300) serves this arm",
+                              plugin=("record", "ids"), env=TOPK_ENV, general=(*TOPK, *ROUTES), published=True),
     "prod-record-bisect": Arm("prod", "prod-record with the canonical top-k's every failed row bisected by one program "
                               "(VERITY_DSA_TOPK=canonical-bisect): what its refinement saves, read apart",
                               plugin=("record", "ids"), env={**TOPK_ENV, "VERITY_DSA_TOPK": "canonical-bisect"},
