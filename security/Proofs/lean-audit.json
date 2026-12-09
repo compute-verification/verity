@@ -45,6 +45,8 @@
   "Proofs.Properties.Onsite.Wipe",
   "Proofs.Properties.Onsite.Entries",
   "Proofs.Properties.Onsite.WipeList",
+  "Proofs.Properties.Onsite.Apart",
+  "Proofs.Properties.Onsite.Shared",
   "Proofs.Core",
   "Proofs.Core.Rec",
   "Proofs.Core.CanonicalJson",
