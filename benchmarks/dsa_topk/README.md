@@ -104,7 +104,7 @@ first guess is garbage, a near miss or the pin's overflow. Every row is compared
 graph. It writes `definition.json` and the run's validation, passed only where every row is the Definition's and every
 mode's fallback was reached.
 `stress.py units --shapes decode|prefill --out DIR [--result RUN_DIR/result.json]` (`units.py`) times the exact
-passes of `MODES` (the bisecting pass as `present`, the refining one as `cut`) a call over the pin's kernel, on random values and on a
+passes of `MODES` (the bisecting pass as `present`, the refining one as `cut`, `canonical`'s `sort_row` as `sorted`) a call over the pin's kernel, on random values and on a
 near miss and the pin's overflow planted on `shift32`: at decode, `cooperative_topk` at `definition`'s shapes; at
 prefill, `top_k_per_row_prefill` on causal rows, 2,048 to 8,192 rows over 16,384 to 32,768 keys. It writes
 `units.jsonl` in the form `benchmarks/prod_repro/priced.py`'s `units` reads (`--prefill-units` at prefill shapes) and a

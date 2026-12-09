@@ -46,11 +46,13 @@ UNIT = "percent of stock's serving time"
 CALLS = 22
 #: the indexer's k: a row of at most K keys is not rewritten
 K = 2048
-#: the pass each arm's server ran, by its VERITY_DSA_TOPK (`dsa_topk.MODES`): canonical, as the arms ran it, refines
-#: where the job's counters count refined rows, and bisects at a commit before them
-PASSES = {"canonical-bisect": "present", "canonical-refine": "cut", "canonical": "cut"}
-#: the remedy each counted row was priced by: the pass whose forced failures time it
+#: the pass each arm's server ran, by its VERITY_DSA_TOPK (`dsa_topk.MODES`); canonical before ``sort_row`` (counters
+#: with no rows_flagged) in `pass_of`
+PASSES = {"canonical-bisect": "present", "canonical-refine": "cut", "canonical": "sorted", "canonical-ext": "ext"}
+#: the remedy each counted row was priced by: the pass whose forced failures time it; under ``sorted`` a flagged row
+#: (a tie across the k-th key or a failed candidate, which it counts too) is priced by its own pass's
 REMEDY = {"rows_bisected": "present", "rows_refined": "cut"}
+SORTED_REMEDY = {"rows_flagged": "sorted"}
 #: the counts by step's name for a remedy's calls with a failed row, read where the counts hold it
 CALLS_OF = {"rows_bisected": "calls_bisected", "rows_refined": "calls_refined"}
 ENDS = ("lo", "mid", "hi")
@@ -73,8 +75,8 @@ def timed(path: Path, partial: bool = False) -> dict:
     failed, over the distributions timed, and ``failed`` where every row failed (a near miss or the pin's overflow),
     less ``base``; each (lo, hi). A pass the file holds no times of both kinds for is left out, or with ``partial``
     kept where it holds times of either kind."""
-    base: dict = {"present": {}, "cut": {}}
-    whole: dict = {"present": {}, "cut": {}}
+    base: dict = {p: {} for p in dict.fromkeys(PASSES.values())}
+    whole: dict = {p: {} for p in base}
     for line in path.read_text().splitlines():
         r = json.loads(line)
         if "error" in r:
@@ -83,7 +85,7 @@ def timed(path: Path, partial: bool = False) -> dict:
         if "dist" in r:
             for p in (p for p in base if p in r):
                 c = r[p]["per_call"]
-                if not c.get("rows_bisected") and not c.get("rows_refined"):
+                if not any(c.get(k) for k in ("rows_bisected", "rows_refined", "rows_flagged")):
                     base[p].setdefault(shape, []).append(r[p]["added_us"])
         elif r.get("forced") in ("missed", "overflow"):
             for p in (p for p in whole if p in r):
@@ -253,6 +255,14 @@ def added(x: dict, y: dict) -> dict:
     return {e: x[e] + y[e] for e in ENDS}
 
 
+def pass_of(mode: str, names: set) -> str:
+    """The pass a server under ``VERITY_DSA_TOPK=mode`` ran, given the counters its job kept: ``canonical`` before
+    ``sort_row`` (no rows_flagged) refined where they count refined rows and bisected before them."""
+    if mode == "canonical" and "rows_flagged" not in names:
+        return "cut" if "rows_refined" in names else "present"
+    return PASSES[mode]
+
+
 def lifetime(d: Path, ref: Path, u: dict, counters: dict | None, pu: dict | None = None) -> dict:
     """One lifetime of ours priced over the same lifetime of the reference: its added seconds on decode steps (base
     and failed, each lo, mid, hi), on prefill steps where ``pu`` gives their unit times (else None, and why), the
@@ -265,8 +275,13 @@ def lifetime(d: Path, ref: Path, u: dict, counters: dict | None, pu: dict | None
         raise SystemExit(f"{d.name}: its server ran no canonical top-k (VERITY_DSA_TOPK={mode!r})")
     per = by_step(d)
     names = set().union(*(c for s in per.values() for c in s["cards"].values())) if per else set(counters or ())
-    have = [k for k in REMEDY if k in names]
-    p = PASSES[mode] if "rows_refined" in have or mode != "canonical" else "present"
+    p = pass_of(mode, names)
+    remedy = SORTED_REMEDY if p == "sorted" else REMEDY
+    if p not in u:
+        raise SystemExit(f"{d.name}: VERITY_DSA_TOPK={mode} ran the {p} pass, which the units hold no times of: time it "
+                         "(stress.py units)")
+    pu = pu if pu and p in pu else None
+    have = [k for k in remedy if k in names]
     all_steps, per_request = steps(trace_of(d))
     windows = counted(d)
     mine = [s for s in all_steps if any(w["t0"] <= s["t"] <= w["t1"] for w in windows)]
@@ -296,17 +311,17 @@ def lifetime(d: Path, ref: Path, u: dict, counters: dict | None, pu: dict | None
                     pre_rows_failed[k] = pre_rows_failed.get(k, 0) + n
                     if pu:
                         pre_failed = added(pre_failed, step_failure_s(
-                            n, s["prefill_rows"], s["prefill_keys"], pu[REMEDY[k]]["failed"], per_request,
-                            slowest.get(CALLS_OF[k])))
+                            n, s["prefill_rows"], s["prefill_keys"], pu[remedy[k]]["failed"], per_request,
+                            slowest.get(CALLS_OF.get(k))))
                 else:
                     rows_failed[k] = rows_failed.get(k, 0) + n
-                    failed = added(failed, step_failure_s(n, s["rows"], s["keys"], u[REMEDY[k]]["failed"],
-                                                          per_request, slowest.get(CALLS_OF[k])))
+                    failed = added(failed, step_failure_s(n, s["rows"], s["keys"], u[remedy[k]]["failed"],
+                                                          per_request, slowest.get(CALLS_OF.get(k))))
     else:
         share = sum(r for r, _ in calls) / max(1, sum(s["rows"] for s in all_steps))
         for k in have:
             rows_failed[k] = counters[k] / cards * share
-            failed = added(failed, failure_s(calls, rows_failed[k], u[REMEDY[k]]["failed"], per_request))
+            failed = added(failed, failure_s(calls, rows_failed[k], u[remedy[k]]["failed"], per_request))
     priced_prefill = None
     if pu and prefill:
         pb = {e: CALLS * sum(at(pu[p]["base"], s["prefill_rows"], s["prefill_keys"], i) for s in prefill) / 1e6
