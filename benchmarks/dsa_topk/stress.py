@@ -416,7 +416,20 @@ def time_cases() -> list[Case]:
             x = logits("randn", rows, 65536, 9)
             out.append(length_op(f"{op}-{rows}x1500-short", op, x, torch.full((rows,), 1500, dtype=torch.int32,
                                                                                device=DEV)))
+    for n in (16384, 65536):
+        ln = torch.full((SERVED_ROWS,), n, dtype=torch.int32, device=DEV)
+        x = logits("randn", SERVED_ROWS, 65536, 10)
+        out.append(length_op(f"persistent_topk-{SERVED_ROWS}x{n}", "persistent_topk", x, ln))
+        tied = x.clone()
+        tied[0] = logits("int", 1, 65536, 11)[0]
+        out.append(length_op(f"persistent_topk-{SERVED_ROWS}x{n}-onetied", "persistent_topk", tied, ln))
+        out.append(length_op(f"persistent_topk-{SERVED_ROWS}x{n}-alltied", "persistent_topk",
+                             logits("int", SERVED_ROWS, 65536, 12), ln))
     return out
+
+
+#: a served decode call's rows; ``-onetied`` gives one of them a tie across the k-th key, ``-alltied`` every one
+SERVED_ROWS = 277
 
 
 #: GLM-5.3's indexer (32 heads of 128) and cache block, and the served prefill chunk of a long prompt
