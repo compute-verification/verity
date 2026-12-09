@@ -50,6 +50,7 @@ from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry import ref_prims as RP  # noqa: F401  -- imported to register the reference kinds
 from verity_vllm.definitions.registry import sparse_mla as _sparse_mla
 from verity_vllm.definitions.registry import sparse_mla_split as _sparse_mla_split
+from verity_vllm.definitions.registry import token_select_nan_first as _nan_first
 from verity_vllm.definitions.registry import (
     topp_words as _topp_words,  # the keep word as word gates at a constant S
 )
@@ -428,6 +429,10 @@ PROFILE_B1_EAGER_V3 = Vocabulary(
            # an fp8_ds_mla KV cache (FLASHMLA_SPARSE, `phi.STATED_KV_LAYOUT`): a token's latent row with its 656-byte cache row, the
            # sparse rows' FlashMLA fp8 decode, and a dense-MHA prefill's context row upconverted to bf16. `predict.dsa` asks for them.
            "dsa_latent_row_ds_mla": lambda KVL, R, TILE, EPS: ir_bind(_dsa_ds_mla.DsaLatentRowDsMla, KVL=KVL, R=R, TILE=TILE, EPS=EPS),
+           # the standard fp8 KV cache (FLASHINFER_MLA_SPARSE): a token's latent row with its KVL + R e4m3 bytes under the k_scale
+           "dsa_latent_row_fp8": lambda KVL, R, EPS: ir_bind(_dsa_ds_mla.DsaLatentRowFp8, KVL=KVL, R=R, EPS=EPS),
+           # greedy rows under the V1 model runner's sampler (`logits.argmax`): a NaN is taken first
+           "token_select_nan_first": lambda V: ir_bind(_nan_first.TokenSelectNanFirst, V=V),
            "flashmla_v32_decode": lambda NH, SPLITS, DN, DR, QT, BN, DOT, SCALE:
                ir_bind(_flashmla_dsv32.FlashMlaV32Decode, NH=NH, SPLITS=SPLITS, DN=DN, DR=DR, QT=QT, BN=BN, DOT=DOT, SCALE=SCALE),
            "fp8_ds_mla_upconvert_row": lambda DN, DR: ir_bind(_fp8_ds_mla_upconvert.Fp8DsMlaUpconvertRow, DN=DN, DR=DR),
@@ -569,6 +574,10 @@ PROFILE_B1_EAGER_V3 = Vocabulary(
                              "RoPEHeadGptJ_v2{R} of k_pe (_fused_norm_rope_kernel), one Definition per row",
            "dsa_latent_row_ds_mla": "DsaLatentRowDsMla_v1{KVL,R,TILE,EPS}: _fused_norm_rope_kernel's row under fp8_ds_mla -- the latent "
                                     "row [kv_c | k_pe] and the cache row's KVL e4m3 and KVL/TILE f32 scales (DsMlaFp8Tile_v1{TILE})",
+           "dsa_latent_row_fp8": "DsaLatentRowFp8_v1{KVL,R,EPS}: _fused_norm_rope_kernel's row under the standard fp8 layout -- the "
+                                 "latent row [kv_c | k_pe] and its KVL + R e4m3 bytes, each f32 value divided by the f32 k_scale",
+           "token_select_nan_first": "TokenSelectNanFirst_v1{V}: ATen argmax over the logits, the first NaN if any, else the lowest "
+                                     "index of the maximum",
            "flashmla_v32_decode": "FlashMlaV32Decode_v1{NH,SPLITS,DN,DR,QT,BN,DOT,SCALE}: FlashMLA's sparse fp8 decode of one token's NH "
                                   "heads over its INDEX_TOPK fp8_ds_mla rows in index order, index -1 a pad, at the planner's splits",
            "fp8_ds_mla_upconvert_row": "Fp8DsMlaUpconvertRow_v1{DN,DR}: cp_gather_and_upconvert_fp8_kv_cache of one fp8_ds_mla row to "

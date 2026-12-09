@@ -7,7 +7,7 @@ from typing import Any, Callable
 
 def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
     """`DsaLatentRowDsMla_v1` at GLM-5.3's row (kv_c 512 in four tiles of 128, k_pe 64, eps 1e-5) and at a small one (256 in four
-    tiles of 64, 8 rotary values), and `DsMlaFp8Tile_v1` at each tile width."""
+    tiles of 64, 8 rotary values), `DsMlaFp8Tile_v1` at each tile width, and `DsaLatentRowFp8_v1` at both rows."""
     from verity.circuits.defs import bind
 
     from verity_vllm.definitions.registry import dsa_ds_mla
@@ -17,4 +17,6 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
         ("DsMlaFp8Tile_v1/small", lambda: bind(dsa_ds_mla.DsMlaFp8Tile, T=64)),
         ("DsaLatentRowDsMla_v1/glm53", lambda: bind(dsa_ds_mla.DsaLatentRowDsMla, KVL=512, R=64, TILE=128, EPS=1e-5)),
         ("DsaLatentRowDsMla_v1/small", lambda: bind(dsa_ds_mla.DsaLatentRowDsMla, KVL=256, R=8, TILE=64, EPS=1e-5)),
+        ("DsaLatentRowFp8_v1/glm53", lambda: bind(dsa_ds_mla.DsaLatentRowFp8, KVL=512, R=64, EPS=1e-5)),
+        ("DsaLatentRowFp8_v1/small", lambda: bind(dsa_ds_mla.DsaLatentRowFp8, KVL=256, R=8, EPS=1e-5)),
     ]

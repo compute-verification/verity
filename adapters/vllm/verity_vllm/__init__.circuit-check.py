@@ -10,7 +10,7 @@ from typing import Any
 
 def _served_kind_statics() -> dict[str, dict[str, Any]]:
     """The kinds no small table binds (launch tiles and CTA sizes, collective routes, split counts, the DSA and sparse-MLA shapes; FlashMLA;
-    GLM-5.3's fp8_ds_mla cache rows and FlashMLA decode; the int8 attention row,
+    GLM-5.3's fp8_ds_mla and standard fp8 cache rows and FlashMLA decode; the int8 attention row,
     whose head dim is a multiple of 32), each at a
     binding its Definition module's sidecar already checks, so they add no task."""
     from verity.circuits.boolean.trace import word_of
@@ -43,7 +43,7 @@ def _served_kind_statics() -> dict[str, dict[str, Any]]:
             "all_reduce_rmsnorm_trtllm": {"WORLD": 8, "N": 512, "SHOT": 2, "CLUSTER": 2, "EPS": 1e-5, "FMA": True},
             "all_reduce_nccl_ring": {"WORLD": 8, "SIZE": 64, "RING": tuple(range(8)), "CHANNELS": 2},
             "dsa_indexer_k_row": {"D": 128, "ROPE": 64, "EPS": 1e-6}, "dsa_indexer_q": {"H": 32, "D": 128, "ROPE": 64},
-            "dsa_latent_row": {"KVL": 512, "R": 64, "EPS": 1e-5},
+            "dsa_latent_row": {"KVL": 512, "R": 64, "EPS": 1e-5}, "dsa_latent_row_fp8": {"KVL": 512, "R": 64, "EPS": 1e-5},
             "dsa_mqa_logits": {"N": 4, "H": 32, "D": 128},
             "cublas_splitk_gemm": {"K": 64, "N": 3, "SPLIT_K": 4, "DOT": hop},
             "cublas_splitk_gemm_f32out": {"K": 64, "N": 3, "SPLIT_K": 4, "DOT": hop},
