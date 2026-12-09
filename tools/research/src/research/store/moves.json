@@ -5539,6 +5539,12 @@
       "paths": {
         "verity/protocols/interface/charge/": "verity/circuits/charge/"
       }
+    },
+    {
+      "paths": {
+        "verity/protocols/run/verifier/remote/": "verity/protocols/remote/verifier/lean/",
+        "verity/protocols/run/verifier/onsite/": "verity/protocols/onsite/verifier/lean/"
+      }
     }
   ]
 }

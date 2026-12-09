@@ -18,7 +18,7 @@ Not yet: the prover's devices are small CPU stand-ins for the served provers, an
 | the epoch read | a serve directory in the served layout (Pearl+'s retained epoch `pearl/wk/`, W in `pearlplus/wk/registration.json`, the audit in `v3c-w*/audit`) read into the prover's device and the cases | `run.py`'s `served` |
 | Pearl+'s device | one pass at k = 1,024 in 64 x 64 tiles, and the run's rounds | `benchmarks/pouw/pearl_c_vllm/run_spec_device.py` |
 | the two-member window | its window, binaries and records audit | `benchmarks/one_stage/two_members.py` |
-| the lists | the lists' Lean (`Core.Remote.V1.list`, `Core.Onsite.list`) and `product spec`, which hosts both | `verity/protocols/run/verifier/remote/CoreRemote.lean`, `verity/protocols/run/verifier/onsite/` |
+| the lists | the lists' Lean (`Core.Remote.V1.list`, `Core.Onsite.list`) and `product spec`, which hosts both | `verity/protocols/remote/verifier/lean/CoreRemote.lean`, `verity/protocols/onsite/verifier/lean/` |
 
 ## What varies
 
