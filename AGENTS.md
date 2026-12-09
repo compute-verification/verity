@@ -36,7 +36,7 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
     `spot_flock/verifier/lean/` is SPOT[Flock], the argument SPOT builds over Flock: what stands on the two lists
     for the proofs, with the recursive audit. The inference-only policy's verifier (`inference_only/verifier/lean/`),
     `spot_flock/`, `remote/` and `onsite/` are Lean only; the policy's Python is its
-    manifest (`inference_only/verifier/parties.py`: the verifier, no channel), `scheme.py` and its Lean's scripts. Code the move brought from `benchmarks/`, which the listing below
+    `scheme.py` and its Lean's scripts. Code the move brought from `benchmarks/`, which the listing below
     keeps apart from `verity`'s places (a distribution of its own each, `poub/verifier/poub_session/` a place of its
     own): `pouw/prover/clear/`, `pouw/verifier/receipts/`, `poub/attester/live_verifier/`, `poub/verifier/poub_session/`
     and `run/verifier/live_challenger/`.
@@ -68,10 +68,10 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
 - `library/`: what adapters and benchmarks share and Verity never looks at. Nothing under `verity/` imports it, and
   it may import `verity`. `library/datasets/` holds the input datasets (`input_datasets`, its own distribution): one read
   API over definitions.
-- `benchmarks/`: the measuring side: reproducible workloads and measurements, among them `runs/`, which holds the two
-  configurations `verity run` reads (`remote.toml`, `onsite_full.toml`; its README, one table of them) and runs remote or
-  onsite at them, `one_stage/`, the one-stage audit end to end, GPU probes, and `calibration/census/`, data that `verity`
-  only takes as parameters.
+- `benchmarks/`: the measuring side: reproducible workloads and measurements, among them `runs/`, which holds the
+  configurations `verity run` reads (`remote.toml`, `onsite_full.toml`, `*_list.toml`; its README tables them) and
+  runs remote or onsite at them, `one_stage/`, the one-stage audit end to end, GPU probes, and `calibration/census/`,
+  data that `verity` only takes as parameters.
 - `tools/verity/`: the `verity` command (`cli/`), `circuit_check/`, `graph/` (the check as a graph of tasks) and `lean/`
   (the Lean check); `tools/check/`: the one check.
 - `artifacts.json`: the fixture registry, every replicated fixture by `art:` id (no root `fixtures/`: each file sits beside

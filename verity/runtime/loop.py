@@ -69,7 +69,8 @@ class Hosted:
     `latency_ms` is each channel's latency in a simulated run. `subparties` are, under a party's name, its
     subparties after the first, by name: the runs each is the party in, a run a place in each order from the
     outermost, or None for every place. `check` has the executable walk every message held at each move as well,
-    and refuse a move that differs from the one from where the walk stands."""
+    and refuse a move that differs from the one from where the walk stands. `entries` are the ids of the spec's
+    entries where it is a list, in the list's order (`Core.Hosted.entries`), else none."""
 
     command: tuple[str, ...]
     id: str
@@ -78,6 +79,7 @@ class Hosted:
     latency_ms: int | None = 1
     subparties: Mapping[str, Mapping[str, Sequence[Sequence[int | None]]]] = field(default_factory=dict)
     check: bool = False
+    entries: tuple[str, ...] = ()
 
     def roles(self) -> dict[str, tuple[str, int]]:
         """Each role's party and which of the party's subparties it is: the first has the party's name."""
@@ -85,8 +87,9 @@ class Hosted:
 
     @staticmethod
     def of(command: tuple[str, ...], id: str, **kw: Any) -> Hosted:
-        """The spec `id` of `command`, with the parties the executable says it has."""
-        return Hosted(tuple(command), id, tuple(ask(command, {"ask": "parties", "spec": id})), **kw)
+        """The spec `id` of `command`, with the parties and the entries the executable says it has."""
+        return Hosted(tuple(command), id, tuple(ask(command, {"ask": "parties", "spec": id})), **kw,
+                      entries=tuple(ask(command, {"ask": "entries", "spec": id})))
 
     def ask(self, what: str, **request: Any) -> Any:
         return ask(self.command, {"ask": what, "spec": self.id, **request})

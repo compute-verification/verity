@@ -988,8 +988,8 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
     `window` ties need, with params Pearl+ refuses (no digest). Remote rejects, naming Pearl+ and SPOT and not the
     policy; dropping the policy names it missing, and a policy whose α is far too small rejects in its check and in
     remote, which names it. Remote's list (`remote-v1 spec`, `Core.Remote.V1.list`) on the same window: the policy's
-    run is accepted on the record and window of the statement the prover says, Pearl+'s and SPOT's are rejected, and
-    where the prover says another record the policy's run is rejected too.
+    run is accepted on the record, the window and what serving made of the statement the prover says, Pearl+'s is
+    rejected, and where the prover says another record the policy's run is rejected too.
 
     Remote never accepts on the CPU, and needn't here: the accept path is the served record's (the compiled composite
     on a served run, `served_verdicts.py record --composite`). SPOT accepts only a session `verity verify proof`
@@ -1046,13 +1046,22 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
 
     given = framed([framed([c["root"], c["evidence"], *BLOBS]) for c in entries])
 
-    # Pearl+'s entry is its run on a salt session, whose commitment its parameters hold
-    coins = {"epoch": 0, "families": [["pouw/salt", 1]], "root": "00" * 64, "scheme": "verity/pouw/epoch-coins/live/v1"}
-    params = [policy["params"], {"coins": coins, "epoch": 0, "samples": 1}, audit["params"]]
+    # what the policy's and SPOT's parameters take from the list's statement (`Core.Remote.V1.policyTakes`,
+    # `sampledTakes`), by key and name
+    takes = [{"log": "log", "parameters": "parameters", "program": "program_text"},
+             {"leaf_layer": "leaf_layer", "log": "log", "outputs": "registered_outputs", "parameters": "parameters",
+              "partition": "partition", "ports": "ports", "program": "program", "query": "query",
+              "registered": "registered", "row_schemas": "row_schemas", "window_root": "window_root",
+              "work_table": "work_table"}]
+    served = {name: p[key] for p, t in zip((policy["params"], audit["params"]), takes) for key, name in t.items()
+              if key in p}
+    params = [{k: v for k, v in policy["params"].items() if k not in takes[0]},
+              {"after": {"epoch": 0, "samples": 1}},
+              {k: v for k, v in audit["params"].items() if k not in takes[1]}]
 
     def refused(stated: bytes) -> dict[tuple[int, ...], str]:
         statement = {"outputs": {R.INFERENCE_ONLY.id: published},
-                     "values": {"record": stated.hex(), "window": DD.digest(w)}}
+                     "values": {"record": stated.hex(), "window": DD.digest(w)}, "served": served}
         ask = {"ask": "honest", "spec": R.REMOTE_V1.id, "params": params, "statement": None,
                "given": framed([json.dumps(statement).encode(), given]).hex(), "coins": 0, "fuel": 64}
         out = subprocess.run([v1, "spec", "serve"], input=json.dumps(ask) + "\n", capture_output=True, text=True, check=True)
@@ -1060,9 +1069,9 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
         assert answer.get("bit") is False, answer
         return {tuple(r["run"]): r["reason"] for r in answer["refusals"]}
 
-    # the entries' runs are inside the run on the statement the prover says; this ask gives Pearl+'s prover no device,
-    # so the list's run stops at its run's first message
-    stops = {(1, 1): f"device: it has no function passes of {R.PEARL_PLUS.id}"}
+    # the entries' runs are inside the run on the statement the prover says; this ask's verifier keeps no salt
+    # commitment, so the list's run stops at the first message of Pearl+'s run
+    stops = {(1, 1): f"{R.PEARL_PLUS.id}: the verifier's device keeps no salt commitment"}
     assert refused(record) == stops
     assert refused(bytes(64)) == {
         (1, 0): f"record: {R.INFERENCE_ONLY.id}'s case names another value than the statement's", **stops}

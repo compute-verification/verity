@@ -6,7 +6,7 @@ With each level, that level's committed tops are staged too, every node held at 
 ``root_B`` under ``cap/``, a later level ``l``'s both reps' tops under ``cap/L<l>/``, `stage_cap`).
 
     python -m verity_flock.rec_vstage points INNER CIRCUIT PUBLIC > points.json
-    inner-fold [--partition FILE] verity/flock-circuit CIRCUIT PUBLIC points.json tree > fold.json    (tests/lean/InnerFold.lean)
+    flock-run inner-fold STATEMENT points.json CIRCUIT PUBLIC PARTITION PROGRAM > fold.json    (VStar.InnerFold)
     python -m verity_flock.rec_vstage stage INNER fold.json OUT [--levels all|none|0,1,..] [--no-algebra] [--forge KIND]
         [--salts FILE] [--part-jobs N]
     python -m verity_flock.rec_vstage stage-links CIRCUIT INST LINKS OUT [--forge link]
@@ -18,7 +18,7 @@ session over it (`RecSetup.innerSampled`), so the challenger answers ``Register`
 **The verifier's side** reads the inner session's public record and the inner statement, never the prover's records: the
 table's shape as its setup derives it (`shape`), each rep's coins (its stream's rounds), the fold points they give
 (`rec_algebra.fold_points`, ``points``), the extra claims at the link points and the comb at the fold points (``fold.json``,
-`InnerFold.lean`: the Lean verifier's `Stmt.extraClaims` and `CircuitFold.folded`, no proof read), then each rep's
+`VStar.InnerFold`: the Lean verifier's `Stmt.extraClaims` and `CircuitFold.folded`, no proof read), then each rep's
 v, the final check's κ and its query rows (`rec_algebra.verifier_rows`), each opening's coefficients
 (`rec_outer.coefficients`, its position checked against `rec_vstar`'s), and the entries its reads files name: per round i that
 absorbs message elements, the value ``rec-c<i>`` rebuilt from that round's two ``c_k`` (`rec_residuals.commits_entry`), and
@@ -28,7 +28,7 @@ from its proofs, its tops with the salts the outer prover committed them under (
 chain), and its message rows with the salts it committed them under in the inner session, registered as ``rec-c<i>`` (row r:
 rep r's) under `rec_outer.session_program` of ``public.json``, which the chain shares.
 
-**Hidden unit circuits** (`verity_flock.rec_session`, ``fold.json``'s ``hidden``: ``InnerFold.lean --hide``): the comb is the
+**Hidden unit circuits** (`verity_flock.rec_session`, ``fold.json``'s ``hidden``: the fold without the hidden net): the comb is the
 public part's fold, the shape is holo (`rec_algebra.Shape.holo`), and h's round is one of the message rounds, its row
 registered as the others' are; z_partial's round flips no coins, which `rec_algebra.RoundCoins` skips.
 
@@ -152,7 +152,7 @@ def link_points(public: dict) -> list[list[str]]:
 
 
 def points(public: dict, meta_: dict, n: int) -> dict:
-    """``InnerFold.lean``'s POINTS: the link points and each rep's fold points, from the coins alone."""
+    """`VStar.InnerFold`'s points: the link points and each rep's fold points, from the coins alone."""
     sh = shape(meta_, n)
     reps = []
     for r in range(public["hello"]["reps"]):
@@ -874,13 +874,13 @@ def main(argv=None) -> int:
 
     ap = argparse.ArgumentParser(prog="python -m verity_flock.rec_vstage")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("points", help="InnerFold.lean's POINTS from the inner session's public record and the inner statement")
+    p = sub.add_parser("points", help="`VStar.InnerFold`'s points from the inner session's public record and the inner statement")
     p.add_argument("inner")
     p.add_argument("circuit")
     p.add_argument("public")
     s = sub.add_parser("stage", help="V*'s statements over the inner session")
     s.add_argument("inner")
-    s.add_argument("fold", help="InnerFold.lean's output at `points`' POINTS")
+    s.add_argument("fold", help="`VStar.InnerFold`'s output at `points`' POINTS")
     s.add_argument("out")
     s.add_argument("--points", default=None, help="the POINTS the fold was computed at (its shape is checked)")
     s.add_argument("--levels", default="all", help="all, none, or comma-separated levels")

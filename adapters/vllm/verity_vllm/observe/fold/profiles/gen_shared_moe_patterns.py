@@ -488,13 +488,14 @@ class MoEFusedSharedExpertsFp8(MoEFusedExpertsFp8):
 
 def served_gate_spec(tp, K: int, N: int, M: int, tier: str) -> tuple[Any, tuple[str, ...]] | None:
     """The Build's gate Definition (`vllm_bindings.bf16_gemm.LlBf16GemmRule` / `CublasRouterRule`) at (K, N, M) on `tier`, or None
-    when vLLM dispatches another tier there, the cuBLAS shape and M have no captured route, or the target is not the H200 default."""
+    when vLLM dispatches another tier there, the cuBLAS shape and M have no captured route, or the target registers no served
+    `GateLinear` (`targets.router_gemm_tier`) or is batch-invariant."""
     from verity_vllm.definitions.registry import bf16_gemm_check
     from verity_vllm.program.frontend.rules.vllm_bindings.observations import active_device_name
 
-    if tuple(tp.compute_capability) != (9, 0) or tp.batch_invariant:
+    if tp.batch_invariant or T.kernel_refusal(tp, "router_gemm", "cutedsl_ll_bf16") is not None:
         return None
-    kernel, statics = bf16_gemm_check.dispatch_sm90(M, K, N)
+    kernel, statics = T.router_gemm_tier(tp, M, K, N)
     if (kernel == "cublas") != (tier == GATE_CUBLAS):
         return None
     if kernel == "dotprod":

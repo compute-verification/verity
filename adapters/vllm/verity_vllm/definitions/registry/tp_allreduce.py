@@ -119,12 +119,13 @@ from verity_vllm.definitions.registry.tp_allreduce_nodes import (NODE_FILE, NODE
 
 __all__ = ["AllReduceCustom", "AllReduceCustomCoordinate", "AllReduceMnnvl", "AllReduceMnnvlCoordinate", "AllReduceMultimem",
            "AllReduceMultimemCoordinate", "AllReduceMultimemVector", "AllReduceNcclTree", "AllReduceNcclTreeCoordinate",
-           "AllReduceResidualMnnvl", "AllReduceRmsNormMnnvl", "BATCH_INVARIANT", "CAPTURED", "CAPTURE_RUNS", "CUSTOM_MAX_BYTES",  # noqa: F822  (CAPTURED: the module's __getattr__, first read)
+           "AllReduceResidualMnnvl", "AllReduceRmsNormMnnvl", "BATCH_INVARIANT", "CAPTURED", "CAPTURE_DEVICE", "CAPTURE_RUNS", "CUSTOM_MAX_BYTES",  # noqa: F822  (CAPTURED: the module's __getattr__, first read)
            "CUSTOM_SYMM_MAX_BYTES", "Captured", "FI_MAX_BYTES", "MNNVL_ONE_SHOT_BYTES", "MULTIMEM_REPLAY_RUN", "MULTIMEM_VECTOR",
            "NCCL_TREE_CARD", "NCCL_TREE_RUNS", "RTX_PRO_6000", "RmsNormMnnvl", "SETTINGS", "SYMM_MEM_MAX_BYTES", "TREE_UNRECORDED", "TREE_UNSTATED",  # noqa: F822  (RTX_PRO_6000: the module's __getattr__, first read)
            "UNSTATED_NODE", "WARP", "chain", "covered", "custom_order", "custom_owners", "custom_stage", "device_of", "eps_bits",
            "fused_max_tokens", "mnnvl_grid", "mnnvl_shot", "multimem_owners", "multimem_runs", "nccl_chain", "node_refusal",
-           "offset_free", "ranks", "route_binding", "served_route", "settings_of", "strategy", "tree_clusters", "tree_from_clusters"]
+           "offset_free", "ranks", "route_binding", "served_route", "settings_of", "strategy", "symm_sizes", "tree_clusters",
+           "tree_from_clusters"]
 
 WARP = 32
 #: FlashInfer `MNNVL_ONE_SHOT_THRESHOLD`: the one-shot kernel up to this many bytes of M * H * WORLD
@@ -133,9 +134,11 @@ MNNVL_ONE_SHOT_BYTES = 64 * 1024 * 8 * 2
 FI_MAX_BYTES = 512 * 1024
 #: vLLM's custom all-reduce buffer (`CustomAllreduce.max_size`): it takes fewer bytes than this
 CUSTOM_MAX_BYTES = 8 * 1024 * 1024
-#: vLLM `CUSTOM_ALL_REDUCE_MAX_SIZES["9.0"][8]`: the custom all-reduce's ``max_size`` when torch's symmetric memory is on
+#: vLLM `CUSTOM_ALL_REDUCE_MAX_SIZES` at the capture node's capability and 8 ranks: the custom all-reduce's ``max_size`` when
+#: torch's symmetric memory is on (`symm_sizes`)
 CUSTOM_SYMM_MAX_BYTES = 256 * 1024
-#: vLLM `SYMM_MEM_ALL_REDUCE_MAX_SIZES["9.0"][8]`: torch's symmetric memory takes a bf16 all-reduce up to this many bytes
+#: vLLM `SYMM_MEM_ALL_REDUCE_MAX_SIZES` at the capture node's capability and 8 ranks: torch's symmetric memory takes a bf16
+#: all-reduce up to this many bytes (`symm_sizes`)
 SYMM_MEM_MAX_BYTES = 64 * 1024 * 1024
 #: torch's `multimem_all_reduce_` slices are whole 16-byte vectors per rank
 MULTIMEM_ALIGN_BYTES = 16
@@ -180,8 +183,9 @@ class Captured(NamedTuple):
     `fused_allreduce_rms_norm`'s FlashInfer call; else the communicator `CudaCommunicator.all_reduce` hands it to) equal
     `definition` at `statics` on every word, in the runs whose records are `runs`, over `world` ranks of `device` ((compute
     capability, SMs)) with NCCL's `transport` between them (``"shm"``: ``NCCL_P2P_DISABLE=1``), on the node whose multimem
-    trees and FTZ are `node` (`tp_allreduce_nodes.node_key`'s last two). A device, transport or node of None is one the entry is not keyed on (the
-    H200 entries', routes NCCL does not run, keyed on their setting at world 8; every route but multimem's and NVLS's)."""
+    trees and FTZ are `node` (`tp_allreduce_nodes.node_key`'s last two). A transport or node of None is one the entry is not keyed
+    on (the H200 entries', routes NCCL does not run, keyed on their setting at world 8 on the capture node's device; every route but
+    multimem's and NVLS's)."""
     setting: str
     N: int
     route: str
@@ -200,13 +204,14 @@ class Captured(NamedTuple):
 #: `DSV4_AR_M` and `SWITCH_M`, with counts between; the TP4 capture launched 256 and 1, and NCCL's tree reads no size).
 #: `CAPTURED` adds each node record's routes.
 def _base_captured() -> tuple[Captured, ...]:
+    h200 = CAPTURE_DEVICE
     return (
-        Captured("custom-off", 6144, "fused", 1, 42, "AllReduceRmsNormMnnvl_v1", {"FMA": True}, _CUSTOM_OFF_RUNS),
-        Captured("custom-off", 6144, "fi_ar_comm", 1, 42, "AllReduceMnnvl_v1", {}, _CUSTOM_OFF_RUNS),
-        Captured("defaults", 6144, "fused", 1, 42, "AllReduceRmsNormMnnvl_v1", {"FMA": True}, _DEFAULT_RUNS),
-        Captured("defaults", 6144, "fi_ar_comm", 1, 42, "AllReduceMnnvl_v1", {}, _DEFAULT_RUNS),
-        Captured("defaults", 7168, "fi_ar_comm", 1, 36, "AllReduceMnnvl_v1", {}, _DEFAULT_RUNS),
-        Captured("switch", 6144, "ca_comm", 43, 682, "AllReduceCustom_v1", {"STAGE": 2}, CAPTURE_RUNS),
+        Captured("custom-off", 6144, "fused", 1, 42, "AllReduceRmsNormMnnvl_v1", {"FMA": True}, _CUSTOM_OFF_RUNS, device=h200),
+        Captured("custom-off", 6144, "fi_ar_comm", 1, 42, "AllReduceMnnvl_v1", {}, _CUSTOM_OFF_RUNS, device=h200),
+        Captured("defaults", 6144, "fused", 1, 42, "AllReduceRmsNormMnnvl_v1", {"FMA": True}, _DEFAULT_RUNS, device=h200),
+        Captured("defaults", 6144, "fi_ar_comm", 1, 42, "AllReduceMnnvl_v1", {}, _DEFAULT_RUNS, device=h200),
+        Captured("defaults", 7168, "fi_ar_comm", 1, 36, "AllReduceMnnvl_v1", {}, _DEFAULT_RUNS, device=h200),
+        Captured("switch", 6144, "ca_comm", 43, 682, "AllReduceCustom_v1", {"STAGE": 2}, CAPTURE_RUNS, device=h200),
         Captured(BATCH_INVARIANT, 8192, "pynccl_comm", 1, 256, "AllReduceNcclTree_v1", {"CHAIN": (0, 1, 2, 3)}, NCCL_TREE_RUNS,
                  world=4, device=_lazy("RTX_PRO_6000"), transport="shm"),
     )
@@ -223,17 +228,19 @@ def covered(setting: str, N: int, route: str, M: int, *, world: int = 8, device=
     """The `CAPTURED` entry covering a call of M tokens of N bf16 on `route` at `setting` over `world` ranks of `device`
     (`device_of`) with NCCL's `transport` (`settings_of`'s ``nccl_transport``), on the node whose multimem `trees` (one per
     owner) and `ftz` the registration states, or None: the call is not covered (`node_refusal` names why a node's route is not).
-    A device or transport the caller does not know (None) matches only an entry not keyed on it; a node record's entries match
-    only at its device and the TREES and FTZ stated, or `UNSTATED_NODE` when neither is (its device when the caller names none)."""
+    A transport the caller does not know (None) matches only an entry not keyed on it; an entry no node record keys matches at its
+    device, `CAPTURE_DEVICE` when the caller names none; a node record's entries match only at its device and
+    the TREES and FTZ stated, or `UNSTATED_NODE` when neither is (its device when the caller names none)."""
     if setting not in SETTINGS and setting != BATCH_INVARIANT:
         raise ValueError(f"setting {setting!r}: one of {sorted(SETTINGS) + [BATCH_INVARIANT]}")
     dev = None if device is None else device_of(*device)
     node, node_dev = stated_node(trees, ftz, int(world)), dev
     if trees is None and ftz is None and UNSTATED_NODE is not None:
         node, node_dev = UNSTATED_NODE[1:], dev or UNSTATED_NODE[0]
+    here = dev or CAPTURE_DEVICE
     return next((c for c in _lazy("CAPTURED") if (c.setting, c.N, c.route, c.world) == (setting, N, route, int(world)) and c.lo <= M <= c.hi
                  and c.transport in (None, transport)
-                 and (c.device in (None, dev) if c.node is None else (c.device, c.node) == (node_dev, node))), None)
+                 and (c.device in (None, here) if c.node is None else (c.device, c.node) == (node_dev, node))), None)
 
 
 def ranks(W) -> int:
@@ -460,7 +467,20 @@ def __getattr__(name: str):
 #: or this one: `CAPTURE_RUNS`' node, `GLM53_H200_TREE` on every owner, FTZ off, at the device its record holds; None refuses it
 #: (`node_refusal`'s `TREE_UNSTATED`)
 _UNSTATED = (multimem_trees((GLM53_H200_TREE,) * 8, 8), False)
-UNSTATED_NODE = (next(node_key(r)[0] for r in NODE_RECORDS if node_key(r)[1:] == (8, *_UNSTATED)), *_UNSTATED)
+#: the device (`device_of`) of `CAPTURE_RUNS`' node, as its node record holds it: the one the entries no node record keys are on
+CAPTURE_DEVICE = next(node_key(r)[0] for r in NODE_RECORDS if node_key(r)[1:] == (8, *_UNSTATED))
+UNSTATED_NODE = (CAPTURE_DEVICE, *_UNSTATED)
+
+
+def symm_sizes(device=None, world: int = 8) -> tuple[int, int]:
+    """vLLM's (custom all-reduce ``max_size`` beside symmetric memory, symmetric memory's most bytes) at `world` ranks of `device`
+    (`device_of`; None: `CAPTURE_DEVICE`), registered (`CUSTOM_SYMM_MAX_BYTES`, `SYMM_MEM_MAX_BYTES`) at the capture node's
+    capability and 8 ranks only; `KeyError` naming any other."""
+    cc = (CAPTURE_DEVICE if device is None else device_of(*device))[0]
+    if (cc, int(world)) != (CAPTURE_DEVICE[0], 8):
+        raise KeyError(f"no registered vLLM all-reduce sizes (CUSTOM_ALL_REDUCE_MAX_SIZES, SYMM_MEM_ALL_REDUCE_MAX_SIZES) at {world} "
+                       f"ranks of cc {cc}: tp_allreduce.symm_sizes registers cc {CAPTURE_DEVICE[0]} at 8 ranks")
+    return CUSTOM_SYMM_MAX_BYTES, SYMM_MEM_MAX_BYTES
 
 
 def node_refusal(trees, ftz, *, device, world: int = 8) -> str | None:
@@ -767,11 +787,13 @@ def settings_of(disable_custom_all_reduce: bool, env) -> dict:
             "nccl_transport": "shm" if shm else None}
 
 
-def served_route(settings: dict, M: int, N: int) -> tuple[str | None, str]:
+def served_route(settings: dict, M: int, N: int, *, device=None, world: int = 8) -> tuple[str | None, str]:
     """The setting name and communicator route vLLM d9105ea80 takes for one bf16 [M,N] all-reduce: under batch invariance
-    pynccl's at any world (`BATCH_INVARIANT`), else the H200 dispatch at world 8.  M is the rows the call runs at, under a CUDA graph
-    (FULL or PIECEWISE alike) the step's padded tokens: no communicator reads the graph mode (`should_use_fi_ar`, `should_custom_ar`
-    and `should_use_symm_mem` read the bytes; a capture changes only the custom all-reduce's input copy, not its kernel)."""
+    pynccl's at any world (`BATCH_INVARIANT`), else its dispatch at `world` ranks of `device` (`device_of`; None:
+    `CAPTURE_DEVICE`), whose symmetric-memory sizes `symm_sizes` registers or refuses by name.  M is the rows the call runs at,
+    under a CUDA graph (FULL or PIECEWISE alike) the step's padded tokens: no communicator reads the graph mode
+    (`should_use_fi_ar`, `should_custom_ar` and `should_use_symm_mem` read the bytes; a capture changes only the custom
+    all-reduce's input copy, not its kernel)."""
     if settings.get("batch_invariant"):
         return BATCH_INVARIANT, "pynccl_comm"
     custom = bool(settings.get("custom_all_reduce"))
@@ -782,10 +804,11 @@ def served_route(settings: dict, M: int, N: int) -> tuple[str | None, str]:
                "switch" if custom and not symm and flashinfer else None)
     nbytes = M * N * 2
     if flashinfer and nbytes <= FI_MAX_BYTES:
-        route = "fi_ar_comm"
-    elif custom and nbytes < (CUSTOM_SYMM_MAX_BYTES if symm else CUSTOM_MAX_BYTES):
+        return setting, "fi_ar_comm"
+    custom_symm, symm_max = symm_sizes(device, world) if symm else (None, None)
+    if custom and nbytes < (custom_symm if symm else CUSTOM_MAX_BYTES):
         route = "ca_comm"
-    elif symm and nbytes <= SYMM_MEM_MAX_BYTES:
+    elif symm and nbytes <= symm_max:
         route = "symm_mem_comm"
     else:
         route = "pynccl_comm"

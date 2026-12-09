@@ -132,7 +132,7 @@ class TcpPipe:
     def _fill(self) -> None:
         while not self._eof and select.select([self.sock], [], [], 0)[0]:
             try:
-                data = self.sock.recv(1 << 20)
+                data = self.sock.recv(RECV)
             except OSError as e:
                 self._failed("receiving", e)
                 data = b""
@@ -218,6 +218,9 @@ def split_address(address: str) -> tuple[str, int]:
     return host, int(port)
 
 
+#: the most bytes one read off a stream takes: a read allocates all of them first, so a short frame's read costs more
+#: the more it may take
+RECV = 1 << 16
 #: s: how long a dial that waits for its peer to listen waits between two connects
 DIAL_WAIT_S = 0.05
 
@@ -242,14 +245,16 @@ def dial(address: str, max_head: int = MAX_HEAD, max_body: int = 1 << 32, *,
 
 
 class Listener:
-    """One party's socket listening at `HOST:PORT` (port 0: any) for one connection from each of `peers`, the pipe to
-    each its end (`ends[peer]`). With one peer its first connection is that peer's. With several, a connection is the
-    peer its first frame, the handshake's `Hello`, names as its party, which the handshake then holds to the peer's
+    """One party's socket listening at `HOST:PORT` (port 0: any), or the listening socket it is handed, for one
+    connection from each of `peers`, the pipe to each its end (`ends[peer]`). With one peer its first connection is
+    that peer's. With several, a connection is the peer its first frame, the handshake's `Hello`, names as its party, which the handshake then holds to the peer's
     key; a connection whose first frame names no peer still awaited is closed (`dropped`). It stops listening once every end has
     its connection or is closed."""
 
-    def __init__(self, address: str, peers: Sequence[str], max_head: int = MAX_HEAD, max_body: int = 1 << 32) -> None:
-        self.server: socket.socket | None = socket.create_server(split_address(address))
+    def __init__(self, address: str | socket.socket, peers: Sequence[str], max_head: int = MAX_HEAD,
+                 max_body: int = 1 << 32) -> None:
+        self.server: socket.socket | None = (address if isinstance(address, socket.socket)
+                                             else socket.create_server(split_address(address)))
         self.address = "{}:{}".format(*self.server.getsockname()[:2])
         self.ends = {p: Listened(self, p) for p in peers}
         self.unnamed: list[tuple[socket.socket, FrameReader, bytearray]] = []

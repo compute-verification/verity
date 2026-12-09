@@ -1,1 +1,1 @@
-"""The inference-only policy's trusted side: its manifest (`parties`), and its check, which is Lean (`lean/`)."""
+"""The inference-only policy's trusted side: its check, which is Lean (`lean/`)."""

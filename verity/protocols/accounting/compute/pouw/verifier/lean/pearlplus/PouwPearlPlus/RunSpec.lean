@@ -1,10 +1,11 @@
 /-
-Pearl+'s run as two specs, each with one coin session of the verifier's, flipped in private and opened after what the
-prover sent before it. The salt's (`salt`) opens the epoch: the salt coin, opened after the fixed operands'
-root. The run's (`spec`) closes it, on the salt session's commitment as a parameter: the passes the prover served
-under the salt, the sample's coin, opened after the run's commitment, the prover's claim of which opened tiles are over
-their inert-work bound, one run of `over(matmul)` on the matrix multiplications the sample touches
-(`MatmulSpec.over`), and the verifier's last round, which publishes the run's credit at the claim.
+Pearl+'s run as one spec, with two runs for an epoch, each with one coin session of the verifier's, flipped in private
+and opened after what the prover sent before it. The run before the epoch is served (`Params.before`) opens it: the salt
+coin, opened after the fixed operands' root, whose commitment the verifier's device keeps. The run after (`Params.after`)
+closes it, on the commitment the verifier's device kept: the passes the prover served under the salt, the sample's
+coin, opened after the run's commitment, the prover's claim of which opened tiles are over their inert-work bound, one
+run of `over(matmul)` on the matrix multiplications the sample touches (`MatmulSpec.over`), and the verifier's last
+round, which publishes the run's credit at the claim.
 -/
 module
 
@@ -25,7 +26,7 @@ open PouwCommit
 open Spot.Challenger (LiveCommitment LiveOpening)
 open Core (Party Held Message Order Spec Hosted)
 
-/-! The prover's device's functions the run's spec names, each of canonical JSON. `PASSES`, of the salt session's
+/-! The prover's device's functions the spec names, each of canonical JSON. `PASSES`, of the salt session's
 `{"commitment"}`, gives the run's commitment C: the passes it served and retained under that session's coin. `OVER`,
 of `{"tiles": [[pass, position, tile], …]}`, the tiles the sample opens with each one's matrix multiplication, gives
 `{"over": [[pass, tile], …]}`, those of them over their inert-work bound. -/
@@ -34,58 +35,73 @@ def PASSES : String := "passes"
 
 def OVER : String := "over"
 
-/-- The salt's parameters. -/
-structure SaltParams where
+/-- The parameters of the run before the epoch is served. -/
+structure Before where
   /-- The epoch of the salt session. -/
   epoch : Nat
   /-- The salt epoch the passes are of, their manifests' `pass_index`, which the salt coin opens after. -/
   passIndex : Nat
 
-def SALT_KEYS : List String := ["epoch", "pass_index"]
-
-def decodeSalt (j : Json) : V SaltParams := do
-  unless Protocol.keys? j == some SALT_KEYS do throw s!"params: keys are not {", ".intercalate SALT_KEYS}"
-  pure ⟨← Flock.J.nat j "epoch" "params", ← Flock.J.nat j "pass_index" "params"⟩
-
-/-- The run's parameters. -/
-structure Params where
-  /-- The salt session's commitment: the verifier's own, which it sent in the salt's run. -/
-  coins : LiveCommitment
-  /-- The epoch of the sample session. -/
+/-- The parameters of the run after the epoch is served. -/
+structure After where
+  /-- The epoch of the sample session, and of the salt session whose commitment the verifier's device keeps. -/
   epoch : Nat
   /-- The number of samples the check takes over the passes' tiles. -/
   samples : Nat
 
-def PARAMS_KEYS : List String := ["coins", "epoch", "samples"]
+/-- Which of the epoch's two runs a run is. -/
+inductive Params where
+  | before (pp : Before)
+  | after (pp : After)
 
+def BEFORE_KEYS : List String := ["epoch", "pass_index"]
+
+def AFTER_KEYS : List String := ["epoch", "samples"]
+
+def PARAMS : String := "params: not {\"before\": {epoch, pass_index}} nor {\"after\": {epoch, samples}}"
+
+def decodeBefore (j : Json) : V Before := do
+  unless Protocol.keys? j == some BEFORE_KEYS do throw s!"params: keys are not {", ".intercalate BEFORE_KEYS}"
+  pure ⟨← Flock.J.nat j "epoch" "params", ← Flock.J.nat j "pass_index" "params"⟩
+
+def decodeAfter (j : Json) : V After := do
+  unless Protocol.keys? j == some AFTER_KEYS do throw s!"params: keys are not {", ".intercalate AFTER_KEYS}"
+  pure ⟨← Flock.J.nat j "epoch" "params", ← Flock.J.nat j "samples" "params"⟩
+
+/-- The parameters from `{"before": {...}}` or `{"after": {...}}`. -/
 def decodeParams (j : Json) : V Params := do
-  unless Protocol.keys? j == some PARAMS_KEYS do throw s!"params: keys are not {", ".intercalate PARAMS_KEYS}"
-  pure ⟨← LiveCommitment.ofJson (← Flock.J.get j "coins" "params"), ← Flock.J.nat j "epoch" "params",
-    ← Flock.J.nat j "samples" "params"⟩
+  match Protocol.keys? j with
+  | some ["before"] => pure (.before (← decodeBefore (← Flock.J.get j "before" "params")))
+  | some ["after"] => pure (.after (← decodeAfter (← Flock.J.get j "after" "params")))
+  | _ => throw PARAMS
 
-/-! The places of the salt's rounds. -/
+/-! The places of the rounds of the run before serving. -/
 
 def SALT_FLIP : Nat := 0
 
+/-- The salt session's commitment, which the verifier's device keeps. -/
 def SALT_COINS : Nat := 1
 
 def ROOT : Nat := 2
 
 def SALT_OPEN : Nat := 3
 
-/-! The places of the run's rounds. -/
+/-! The places of the rounds of the run after serving. -/
 
-def RUN : Nat := 0
+/-- The salt session's commitment, as the verifier's device kept it. -/
+def KEPT : Nat := 0
 
-def SAMPLE_FLIP : Nat := 1
+def RUN : Nat := 1
 
-def SAMPLE_COINS : Nat := 2
+def SAMPLE_FLIP : Nat := 2
 
-def SAMPLE_OPEN : Nat := 3
+def SAMPLE_COINS : Nat := 3
 
-def CLAIMS : Nat := 4
+def SAMPLE_OPEN : Nat := 4
 
-def MATMULS : Nat := 5
+def CLAIMS : Nat := 5
+
+def MATMULS : Nat := 6
 
 /-- The fixed operands' root, a SHA-512 digest. -/
 def ROOT_BYTES : Nat := 64
@@ -114,19 +130,38 @@ def Session.opening (s : Session) (after : ByteArray) : LiveOpening :=
 
 def text (j : Json) : V ByteArray := do pure (← Flock.canon j).toUTF8
 
-def saltSession (pp : SaltParams) (held : Held) : V Session :=
+def saltSession (pp : Before) (held : Held) : V Session :=
   session PouwWindow.SALT pp.epoch (held.bytes SALT_FLIP)
 
-def sampleSession (pp : Params) (held : Held) : V Session := session PouwWindow.DRAW pp.epoch (held.bytes SAMPLE_FLIP)
+def sampleSession (pp : After) (held : Held) : V Session := session PouwWindow.DRAW pp.epoch (held.bytes SAMPLE_FLIP)
+
+def NOTHING_KEPT : String := s!"{Protocol.protocolId}: the verifier's device keeps no salt commitment"
+
+def KEPT_UNREAD (why : String) : String :=
+  s!"{Protocol.protocolId}: the salt commitment the verifier's device keeps does not read: {why}"
+
+def KEPT_EPOCH (kept want : Nat) : String :=
+  s!"{Protocol.protocolId}: the salt commitment the verifier's device keeps is of epoch {kept}, and the run's is {want}"
+
+/-- A salt session's commitment from its canonical JSON text. -/
+def commitmentOf (bytes : ByteArray) : V LiveCommitment := do LiveCommitment.ofJson (← Core.canonicalJson bytes)
+
+/-- The first message of the run after serving: the salt commitment the verifier's device keeps, refused where it
+keeps none, where it does not read, and where it is of another epoch than the run's. -/
+def keptCommitment (pp : After) (kept : Option ByteArray) : V ByteArray := do
+  let some bytes := kept | throw NOTHING_KEPT
+  let c ← (commitmentOf bytes).mapError KEPT_UNREAD
+  unless c.epoch == pp.epoch do throw (KEPT_EPOCH c.epoch pp.epoch)
+  pure bytes
 
 def NO_SAMPLE : String := "the run's commitment: its passes do not load, so no sample's coin opens after it"
 
 /-- The run's commitment C as the check computes it (`runCommitment`), of the passes the prover sent, loaded under the
-salt session's commitment. -/
-def runRoot (pp : Params) (held : Held) : V ByteArray := do
+salt session's commitment `salt`. -/
+def runRoot (salt : LiveCommitment) (held : Held) : V ByteArray := do
   let passes : V (List Pass) := do
     let c ← Protocol.commitmentOf (held.bytes RUN)
-    c.manifests.mapM fun m => (load (.live pp.coins) m).mapError (·.reason)
+    c.manifests.mapM fun m => (load (.live salt) m).mapError (·.reason)
   match passes with
   | .ok ps => pure (runCommitment ps)
   | .error why => throw s!"{NO_SAMPLE}: {why}"
@@ -141,21 +176,24 @@ def record (coins opening : ByteArray) : V Json := do
     ("schema", .str COIN_SCHEMA), ("source", .str (Flock.hexOf o.coin))])
 
 /-- The params the check reads (the salt session's commitment, the number of samples and the coin record). -/
-def paramsText (pp : Params) (coins opening : ByteArray) : V ByteArray := do
-  text (Json.mkObj [("coins", pp.coins.toJson), ("draws", pp.samples), ("record", ← record coins opening)])
+def paramsText (pp : After) (salt : LiveCommitment) (coins opening : ByteArray) : V ByteArray := do
+  text (Json.mkObj [("coins", salt.toJson), ("draws", pp.samples), ("record", ← record coins opening)])
 
 /-- The run's case as a list's entry reads it, from what the verifier holds: the params, the commitment the prover
 sent, and no evidence, which the run has no message of: its files are its matrix multiplications' runs'. -/
-def case (pp : Params) (held : Held) : V (ByteArray × ByteArray × ByteArray) := do
-  pure (← paramsText pp (held.bytes SAMPLE_COINS) (held.bytes SAMPLE_OPEN), held.bytes RUN, .empty)
+def case (pp : After) (held : Held) : V (ByteArray × ByteArray × ByteArray) := do
+  let salt ← (commitmentOf (held.bytes KEPT)).mapError KEPT_UNREAD
+  pure (← paramsText pp salt (held.bytes SAMPLE_COINS) (held.bytes SAMPLE_OPEN), held.bytes RUN, .empty)
 
 /-- A refusal of the run's, in the check's form (`Core.Protocol.refusal`). -/
 def refused (why : String) : String := s!"{Protocol.protocolId}: reject: {why}"
 
 /-- The check's params, the commitment and the plan (`plan`: the passes loaded and tied, the coin record held to C,
 and the tiles the sample opens), from the run's commitment and the sample session's commitment and opening. -/
-def planOf (pp : Params) (run coins opening : ByteArray) : V (Protocol.Params × Protocol.Commitment × Plan) := do
-  let p ← (do Protocol.paramsOf (← Core.canonicalJson (← paramsText pp coins opening))).mapError (refused s!"params: {·}")
+def planOf (pp : After) (salt : LiveCommitment) (run coins opening : ByteArray) :
+    V (Protocol.Params × Protocol.Commitment × Plan) := do
+  let p ← (do Protocol.paramsOf (← Core.canonicalJson (← paramsText pp salt coins opening))).mapError
+    (refused s!"params: {·}")
   let c ← (Protocol.commitmentOf run).mapError (refused s!"commitment: {·}")
   match plan (Protocol.inputOf p c) with
   | .ok pl => pure (p, c, pl)
@@ -228,48 +266,37 @@ def fromProver {W : Type} (program : String) (compute : Held → V ByteArray) : 
   { sender := .prover, receivers := [.verifier], size := Core.Protocol.MOST, exact := false, program := some program,
     compute := fun view => compute view.held }
 
-/-- **The salt's order.** The verifier flips the salt session's coin in private and sends its commitment. The prover
-sends the fixed operands' root, its input, and the verifier opens the salt coin after the salt epoch's open root of it
-(`epochOpenRoot`). The verifier's bit is accept: the loop holds each message to the order. -/
-def saltOrder (pp : SaltParams) : Order ByteArray :=
+/-- **The order before serving.** The verifier flips the salt session's coin in private and sends its commitment,
+which its device keeps. The prover sends the fixed operands' root, its input, and the verifier opens the salt coin
+after the salt epoch's open root of it (`epochOpenRoot`). The verifier's bit is accept: the loop holds each message
+to the order. -/
+def beforeOrder (pp : Before) : Order ByteArray :=
   .round (.random .verifier [] FRESH) fun _ =>
-  .round (toProver fun held => do text (← saltSession pp held).commitment.toJson) fun _ =>
+  .round { toProver (fun held => do text (← saltSession pp held).commitment.toJson) with kept := true } fun _ =>
   .round { sender := .prover, receivers := [.verifier], size := ROOT_BYTES, compute := fun view => pure view.given }
     fun _ =>
   .round (toProver fun held => do
     text ((← saltSession pp held).opening (epochOpenRoot (held.bytes ROOT) pp.passIndex)).toJson) fun _ =>
   .last fun _ => pure ()
 
-def SALT_ID : String := s!"{Protocol.protocolId}/salt"
-
-/-- **The salt's run as a spec**: it has no statement, and the prover is given the fixed operands' root. The prover's
-device serves the epoch's passes under the coin it opens. -/
-def salt : Spec where
-  id := SALT_ID
-  Params := SaltParams
-  Statement := Unit
-  Input := ByteArray
-  parties := [.prover, .verifier]
-  order pp _ := saltOrder pp
-
-def saltHosted : Hosted where
-  spec := salt
-  params := decodeSalt
-  statement _ := pure ()
-  input b := pure b
-
-/-- **The run's order.** The prover's device sends the run's commitment C, of the passes it served and retained under
-the salt session's coin. The verifier flips the sample session's coin in private, sends its commitment, and opens it
-after C's root (`runCommitment`). The prover's device claims which tiles the sample opens are over their inert-work
-bound (`OVER`). Then one run of `over(matmul)` on the matrix multiplications the sample touches (`members`), and the
+/-- **The order after serving.** The verifier sends the prover the salt session's commitment its device keeps
+(`keptCommitment`). The prover's device sends the run's commitment C, of the passes it served and retained under that
+session's coin. The verifier flips the sample session's coin in private, sends its commitment, and opens it after C's
+root (`runCommitment`). The prover's device claims which tiles the sample opens are over their inert-work bound
+(`OVER`). Then one run of `over(matmul)` on the matrix multiplications the sample touches (`members`), and the
 verifier's bit is `check`. Where no plan stands, the last round follows the opening and refuses with the plan's
 reason. -/
-def order (pp : Params) (x : Json) : Order Unit :=
-  .round (fromProver PASSES fun _ => text (Json.mkObj [("commitment", pp.coins.toJson)])) fun run =>
+def afterOrder (pp : After) (x : Json) : Order ByteArray :=
+  .round { sender := .verifier, receivers := [.prover], size := Core.Protocol.MOST, exact := false,
+           compute := fun view => keptCommitment pp view.kept } fun kept =>
+  match commitmentOf (kept.getD .empty) with
+  | .error why => .last fun _ => throw (KEPT_UNREAD why)
+  | .ok salt =>
+  .round (fromProver PASSES fun _ => text (Json.mkObj [("commitment", salt.toJson)])) fun run =>
   .round (.random .verifier [] FRESH) fun _ =>
   .round (toProver fun held => do text (← sampleSession pp held).commitment.toJson) fun coins =>
-  .round (toProver fun held => do text ((← sampleSession pp held).opening (← runRoot pp held)).toJson) fun opening =>
-  match planOf pp (run.getD .empty) (coins.getD .empty) (opening.getD .empty) with
+  .round (toProver fun held => do text ((← sampleSession pp held).opening (← runRoot salt held)).toJson) fun opening =>
+  match planOf pp salt (run.getD .empty) (coins.getD .empty) (opening.getD .empty) with
   | .error why => .last fun _ => throw why
   | .ok (p, c, pl) =>
     .round (fromProver OVER fun _ => asked pl) fun claimed =>
@@ -279,13 +306,19 @@ def order (pp : Params) (x : Json) : Order Unit :=
       MatmulSpec.over.run () (members c pl claims) (fun _ _ => ()) <|
       .last fun view => check p pl claims x view.held
 
-/-- **Pearl+'s run as a spec**, under the protocol's id, on the salt session whose commitment its parameters hold: the
-statement is what the check publishes (`Core.Protocol.outputs`), and the prover is given nothing. -/
+def order : Params → Json → Order ByteArray
+  | .before pp, _ => beforeOrder pp
+  | .after pp, x => afterOrder pp x
+
+/-- **Pearl+'s run as a spec**, under the protocol's id, with two runs for an epoch. Before the epoch is served it has
+no statement, and the prover is given the fixed operands' root; after, the statement is what the check publishes
+(`Core.Protocol.outputs`), and the prover is given nothing. The verifier's device keeps one salt commitment, so an
+epoch's run after serving comes before the next epoch's run before serving. -/
 def spec : Spec where
   id := Protocol.protocolId
   Params := Params
   Statement := Json
-  Input := Unit
+  Input := ByteArray
   parties := [.prover, .verifier]
   order := order
 
@@ -293,7 +326,22 @@ def hosted : Hosted where
   spec := spec
   params := decodeParams
   statement j := pure j
-  input _ := pure ()
+  input b := pure b
+
+/-- `spec` at the run after serving only: a list's entry, which no parameters run before serving. -/
+def afterServing : Spec := { spec with Params := After, order := fun pp => spec.order (Params.after pp) }
+
+def BEFORE_LISTED : String := s!"params: {Protocol.protocolId} runs in a list only after the epoch is served"
+
+/-- `afterServing` with its texts: its parameters are `{"after": {...}}`, and `{"before": {...}}` is refused. -/
+def afterServingHosted : Hosted where
+  spec := afterServing
+  params j := do
+    match ← decodeParams j with
+    | .after pp => pure pp
+    | .before _ => throw BEFORE_LISTED
+  statement j := pure j
+  input b := pure b
 
 /-! A session's commitment is the Python challenger's on the same fresh bytes, and its coin opens under it after what
 the verifier names, a salt coin as the passes' load reads it and a sample's coin as the coin record reads it. -/
@@ -321,21 +369,34 @@ private def sampled (s : Session) : CoinRecord :=
 
 #guard (do pure (drawReason (sampled (← session PouwWindow.DRAW 3 (counting 100))) AFTER)).toOption == some none
 
-#guard (do pure (← decodeSalt (Json.mkObj [("epoch", (1 : Nat)), ("pass_index", (2 : Nat))])).passIndex).toOption ==
-  some 2
-#guard (decodeSalt (Json.mkObj [("epoch", (1 : Nat))])).toOption.isNone
-#guard (decodeParams (Json.mkObj [("epoch", (1 : Nat)), ("samples", (3 : Nat))])).toOption.isNone
+private def nat (n : Nat) : Json := n
 
-/-- The run's parameters on the salt session of `counting 0`. -/
-private def toy : V Params := do pure ⟨(← session PouwWindow.SALT 0 (counting 0)).commitment, 0, 3⟩
+private def beforeJson : Json := Json.mkObj [("before", Json.mkObj [("epoch", nat 1), ("pass_index", nat 2)])]
 
-#guard (do
-    let pp ← toy
-    let j := Json.mkObj [("coins", pp.coins.toJson), ("epoch", (1 : Nat)), ("samples", (3 : Nat))]
-    pure ((← decodeParams j).samples, (← decodeParams j).coins.root == pp.coins.root)).toOption == some (3, true)
+private def afterJson : Json := Json.mkObj [("after", Json.mkObj [("epoch", nat 1), ("samples", nat 3)])]
+
+#guard match decodeParams beforeJson with
+  | .ok (.before pp) => pp.passIndex == 2
+  | _ => false
+#guard match decodeParams afterJson with
+  | .ok (.after pp) => pp.samples == 3
+  | _ => false
+#guard (decodeParams (Json.mkObj [("before", Json.mkObj [("epoch", nat 1)])])).toOption.isNone
+#guard (decodeParams (Json.mkObj [("epoch", nat 1), ("samples", nat 3)])).toOption.isNone
+-- the salt's commitment is no parameter: the verifier's device keeps it
+#guard (decodeParams (Json.mkObj [("after", Json.mkObj [("coins", .null), ("epoch", nat 1), ("samples", nat 3)])]))
+  |>.toOption.isNone
+-- a list's entry runs only after serving
+#guard (afterServingHosted.params afterJson).toOption.map (·.samples) == some 3
+#guard match afterServingHosted.params beforeJson with
+  | .error why => why == BEFORE_LISTED
+  | .ok _ => false
+
+/-- The salt session of `counting 0`. -/
+private def toy : V LiveCommitment := do pure (← session PouwWindow.SALT 0 (counting 0)).commitment
 
 /-- What the verifier holds once the prover sent the run's commitment `run`. -/
-private def heldWith (run : String) : Held := #[some ⟨run.toUTF8, 0⟩]
+private def heldWith (run : String) : Held := #[some ⟨.empty, 0⟩, some ⟨run.toUTF8, 0⟩]
 
 private def runRootOf (run : String) : V ByteArray := do runRoot (← toy) (heldWith run)
 
@@ -350,6 +411,41 @@ private def window : String :=
     "\",\"window\":" ++ window ++ "}") with
   | .error why => why.startsWith s!"{NO_SAMPLE}: "
   | .ok _ => false
+
+/-! The verifier's device keeps the salt session's commitment from the run before serving, and the run after sends it
+first. -/
+
+/-- A device whose clock reads the number of messages so far, whose fresh bytes are `counting 0`, and which stores
+`kept` under each spec's id. -/
+private def device (kept : List (Party × String × ByteArray)) : Party → Nat → Core.Device := fun p i =>
+  { randomness := fun n => if n == FRESH then some (counting 0) else none, now := i,
+    kept := fun id => (kept.find? fun k => k.1 == p && k.2.1 == id).map (·.2.2) }
+
+private def beforeRun : Core.Run :=
+  spec.honest (Params.before ⟨0, 0⟩) .null (Core.Party.given ⟨Array.replicate ROOT_BYTES 3⟩) (device []) 16
+
+private def afterRun (epoch : Nat) (kept : List (Party × String × ByteArray)) : Core.Run :=
+  spec.honest (Params.after ⟨epoch, 3⟩) .null (Core.Party.given .empty) (device kept) 16
+
+private def refusals (r : Core.Run) : List (Core.Path × Party × String) :=
+  r.refusals.toList.map fun r => (r.run, r.party, r.reason)
+
+private def keptBytes (r : Core.Run) : Option ByteArray := r.kept.head?.map fun k => k.2.2
+
+#guard beforeRun.bit
+-- the verifier's device keeps the salt session's commitment, its message at `SALT_COINS`, under the spec's id
+#guard beforeRun.kept.map (fun k => (k.1, k.2.1)) == [(.verifier, Protocol.protocolId)]
+#guard (beforeRun.log.find? (·.place == SALT_COINS)).map (·.bytes) == keptBytes beforeRun
+#guard (do pure (some (← text (← toy).toJson))).toOption == some (keptBytes beforeRun)
+-- after serving, the verifier sends that commitment first, and the prover's device is asked for the passes under it
+#guard (afterRun 0 beforeRun.kept).log.toList.map (·.bytes) == beforeRun.kept.map (·.2.2)
+#guard refusals (afterRun 0 beforeRun.kept) == [([], .prover, Core.programRefusal Protocol.protocolId PASSES)]
+-- where the verifier's device keeps nothing, the run after serving refuses by name
+#guard refusals (afterRun 0 []) == [([], .verifier, NOTHING_KEPT)]
+-- and where it keeps a salt commitment of another epoch
+#guard refusals (afterRun 1 beforeRun.kept) == [([], .verifier, KEPT_EPOCH 0 1)]
+#guard (refusals (afterRun 0 [(.verifier, Protocol.protocolId, "{}".toUTF8)])).map (·.2.2.startsWith (KEPT_UNREAD ""))
+  == [true]
 
 /-- A plan that opens tile 5 of pass 0 and tile 7 of pass 1, of no passes. -/
 private def planned : Plan :=

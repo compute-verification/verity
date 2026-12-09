@@ -342,6 +342,11 @@ def pytest_collection_modifyitems(session, config, items) -> None:
         items[:] = [items[i] for i in order]
 
 
+def pytest_deselected(items) -> None:
+    global _deselected
+    _deselected += len(items)
+
+
 def _load_part() -> dict | None:
     if not (_ACTIVE and (f := os.environ.get("VERITY_SUITE_PART"))):
         return None
@@ -356,6 +361,7 @@ _part = ((_part_doc["dir"], (set(_part_doc["ks"]), _part_doc["m"], frozenset(_pa
 #: a part by test id: (its ks, m)
 _id_part = (set(_part_doc["ks"]), _part_doc["m"]) if _part_doc is not None and _part_doc.get("by") == "id" else None
 _part_out = 0                                                    # the collected tests of the other parts by id, deselected
+_deselected = 0                                                  # the collected tests left out: by a selection, a part, a reused pass
 
 
 def id_part(nodeid: str, m: int) -> int:
@@ -534,12 +540,13 @@ def pytest_runtest_logreport(report) -> None:
 @pytest.hookimpl(optionalhook=True)
 def pytest_testnodedown(node, error) -> None:
     """In the controller, for each xdist worker as it finishes: take the files it read outside the inputs."""
-    global _workers_untraced, _part_out
+    global _workers_untraced, _part_out, _deselected
     record = (getattr(node, "workeroutput", None) or {}).get(_KEY)
     if record is None:
         _unguarded.append(node.gateway.id)
     else:
         _part_out = max(_part_out, record.get("part_out", 0))
+        _deselected = max(_deselected, record.get("deselected", 0))
         for p, m in record["outside"].items():
             _outside.setdefault(p, m)
         _watched.update(record["watched"])
@@ -562,7 +569,7 @@ def pytest_sessionfinish(session, exitstatus) -> None:
     if hasattr(config, "workerinput"):
         config.workeroutput[_KEY] = {"outside": dict(sorted(_outside.items())), "watched": sorted(_watched), "reads": reads, **used,
                                      "traced": sorted(_traced), "untraced": {m: sorted(v) for m, v in sorted(_untraced.items())},
-                                     "part_out": _part_out}
+                                     "part_out": _part_out, "deselected": _deselected}
         return
     used = {k: sorted(set(v) | _record[k]) for k, v in used.items()}
     passed = {n: round(s, 3) for n, s in sorted(_outcomes.items()) if s is not None}
@@ -570,7 +577,7 @@ def pytest_sessionfinish(session, exitstatus) -> None:
     payload = json.dumps({"counts": _counts, "outside": dict(sorted(_outside.items())), "unguarded": _unguarded, "unmarked_slow": _slow,
                           "watched": sorted(_watched), "passed": passed, "failed": sorted(_failed), "reads": reads, **used,
                           "traced": sorted(_traced), "untraced": {m: sorted(v) for m, v in sorted(untraced.items())},
-                          "part_out": _part_out},
+                          "part_out": _part_out, "deselected": _deselected},
                          indent=1)
     with open(_REPORT, "w") as f:
         f.write(payload)

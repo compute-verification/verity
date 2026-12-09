@@ -36,11 +36,13 @@ keeps the state; a run the log shows started and never ended is refused by name 
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import importlib
 import json
 import os
 import select
+import socket
 import subprocess
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -415,6 +417,11 @@ class Runtime:
         return False
 
     def run(self) -> None:
+        """The hosts until each has finished. On a real clock the collector pauses until then: one of its collections
+        can outlast a timed answer's deadline."""
+        paused = gc.isenabled() and any(s.need == "clock" and not s.source.virtual for s in self.sources)
+        if paused:
+            gc.disable()
         try:
             for name in sorted(self.hosts):
                 self.hosts[name].start()
@@ -430,6 +437,9 @@ class Runtime:
                 h = self.hosts[name]
                 if h.finished is None:
                     h._end(_refused("divergence", detail=str(e)))
+        finally:
+            if paused:
+                gc.enable()
 
 
 def _describe(e: Entry) -> str:
@@ -564,14 +574,15 @@ def run(config: Mapping[str, Any], parties_here: Sequence[str], mode: str, state
         playback: Mapping[str, PartyLog] | None = None, processes: Mapping[str, Mapping[str, Any]] | None = None,
         adversaries: Mapping[tuple[str, str], Mapping[str, Any]] | None = None, dial_to: Mapping[str, str] | None = None,
         capabilities: Mapping[str, Mapping[str, Any]] | None = None, authenticate: bool = True,
-        replay_dir: str | os.PathLike | None = None) -> RunResult:
+        replay_dir: str | os.PathLike | None = None, listen: Mapping[str, socket.socket] | None = None) -> RunResult:
     """Run the parties `parties_here` of `config`'s protocol in `mode` (module docstring). `keys` are their party keys and
     `verify` checks a peer's; `seed` makes every source here virtual and seeded (every simulated run has one); `sources`
     gives a party's sources by need instead; `playback` plays a counterpart from its transcript; `processes` runs a
     counterpart in a local process (`process.spawn`'s spec less what this run fills in); `adversaries[(sender, receiver)]`
     tampers with what `sender` sends `receiver` (`channels.Adversary`'s arguments); `dial_to[peer]` is where a peer
     elsewhere listens, which this run dials whatever the configuration says; `capabilities[party]` its local
-    capabilities; `replay_dir` holds the transcripts a replay reads. A peer elsewhere that none of these names is met at
+    capabilities; `replay_dir` holds the transcripts a replay reads; `listen[party]` is the listening socket a party
+    here listens on in place of opening one at its address, which its starter opened and bound. A peer elsewhere that none of these names is met at
     the configuration's addresses (`dials`): a dial waits for its peer to listen, and a party listening for several
     peers is refused ``unnamed-peers`` without authentication, which names each connection's peer."""
     if mode not in MODES:
@@ -643,7 +654,7 @@ def run(config: Mapping[str, Any], parties_here: Sequence[str], mode: str, state
             raise Refused("unnamed-peers", f"{a} listens at {entries[a]['address']} for {', '.join(peers)}, and without "
                                            "authentication a connection has no hello saying which of them it is: run "
                                            "with authentication (keys and verify)")
-        listener = Listener(entries[a]["address"], peers, max_body=bound)
+        listener = Listener((listen or {}).get(a, entries[a]["address"]), peers, max_body=bound)
         for b in peers:
             pipes[a][b] = listener.ends[b]
     for a, b in dialing:

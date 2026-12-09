@@ -1,4 +1,4 @@
-"""GLM-5.3's and DeepSeek-V4's served-default BF16 GEMMs on cc 9.0.
+"""GLM-5.3's and DeepSeek-V4's served-default BF16 GEMMs, on a target whose `GemmTarget.kernels` registers each launch.
 
 The unbiased linears use cuBLAS's captured per-shape, per-M route.  The MoE gate leaf is emitted only when vLLM dispatches
 its cuteDSL ``ll_bf16_gemm`` tier; its larger-token fallback is ``aten.mm.dtype`` and uses cuBLAS's captured f32-output
@@ -34,10 +34,11 @@ from verity_vllm.program.frontend.rules.vllm_iface import iface
 aten = torch.ops.aten
 
 
-def _h200_default() -> str | None:
+def _served_default(launch: str, kernel: str) -> str | None:
+    """None when the active target runs `kernel` for `launch` at vLLM's served defaults, else why not."""
     target = active_target_profile()
-    if target.compute_capability != (9, 0):
-        return f"compute capability {target.compute_capability}, not cc 9.0"
+    if (why := targets.kernel_refusal(target, launch, kernel)) is not None:
+        return why
     if target.batch_invariant:
         return "batch invariance selects a different GEMM"
     return None
@@ -61,7 +62,7 @@ class CublasLinearRule(OpRule):
         return {aten.linear.default}
 
     def applies(self, node, ctx):
-        if (why := _h200_default()) is not None:
+        if (why := _served_default("bf16_linear", "cublas")) is not None:
             return why
         x, w = node.args[:2]
         bias = node.args[2] if len(node.args) > 2 else None
@@ -126,7 +127,7 @@ class LlBf16GemmRule(OpRule):
         return {iface.ll_bf16_gemm.default}
 
     def applies(self, node, ctx):
-        if (why := _h200_default()) is not None:
+        if (why := _served_default("router_gemm", "cutedsl_ll_bf16")) is not None:
             return why
         x, w = node.args
         if not isinstance(ctx.val(x), Coll) or not isinstance(ctx.val(w), Coll):
@@ -136,7 +137,7 @@ class LlBf16GemmRule(OpRule):
         xs, ws = shape(ctx, x), shape(ctx, w)
         if xs is None or ws is None or len(xs) != 2 or len(ws) != 2 or xs[1] != ws[1]:
             return f"x {xs} vs W {ws}"
-        kernel, _ = bf16_gemm_check.dispatch_sm90(launch_tokens_of(node, xs[0]), xs[1], ws[0])
+        kernel, _ = targets.router_gemm_tier(active_target_profile(), launch_tokens_of(node, xs[0]), xs[1], ws[0])
         if kernel not in ("dotprod", "splitk"):
             return f"the leaf unexpectedly names the {kernel} route"
         role = "ll_bf16_dotprod" if kernel == "dotprod" else "ll_bf16_splitk"
@@ -150,7 +151,7 @@ class LlBf16GemmRule(OpRule):
         x, w = node.args
         rows_n, K = known(shape(ctx, x))
         M, N = launch_tokens_of(node, rows_n), known(shape(ctx, w))[0]
-        kernel, statics = bf16_gemm_check.dispatch_sm90(M, K, N)
+        kernel, statics = targets.router_gemm_tier(active_target_profile(), M, K, N)
         if kernel == "dotprod":
             fn = ctx.kind(
                 "ll_bf16_dotprod",
@@ -185,11 +186,11 @@ def _f32out_phase(K: int, N: int) -> str:
     return "f32out" if f"f32out {K} {N}" in bf16_gemm_check.CUBLAS_ROUTES["routes"] else "router"
 
 
-def f32out_route(M: int, K: int, N: int) -> tuple[str, str, dict[str, int]] | str:
-    """``aten.mm.dtype(x [M,K], W.T, float32)`` at M launch tokens: its route family (`_f32out_phase`), the role it binds and the
-    route's statics, or why vLLM runs no captured cuBLAS route there."""
+def f32out_route(target, M: int, K: int, N: int) -> tuple[str, str, dict[str, int]] | str:
+    """``aten.mm.dtype(x [M,K], W.T, float32)`` at M launch tokens on `target` (a `TargetProfile`): its route family
+    (`_f32out_phase`), the role it binds and the route's statics, or why vLLM runs no captured cuBLAS route there."""
     phase = _f32out_phase(K, N)
-    kernel, _ = bf16_gemm_check.dispatch_sm90(M, K, N)
+    kernel, _ = targets.router_gemm_tier(target, M, K, N)
     if phase == "router" and kernel != "cublas":
         return f"vLLM dispatches the {kernel} tier at M={M}, K={K}, N={N}, not aten.mm.dtype"
     route = bf16_gemm_check.default_cublas_route(phase, M, K, N, active_device_name())
@@ -217,7 +218,7 @@ class CublasRouterRule(OpRule):
         return {aten.mm.dtype}
 
     def applies(self, node, ctx):
-        if (why := _h200_default()) is not None:
+        if (why := _served_default("bf16_f32out", "cublas")) is not None:
             return why
         if len(node.args) != 3 or node.kwargs or node.args[2] is not torch.float32:
             return f"expected aten.mm.dtype(x, W.T, torch.float32), got args={node.args[2:]} kwargs={node.kwargs}"
@@ -234,7 +235,7 @@ class CublasRouterRule(OpRule):
             return f"output {ys}, not {(rows_n, N)}"
         if _strides(x) != (K, 1) or _strides(wt) != (1, K) or _strides(node) != (N, 1):
             return f"noncanonical strides x={_strides(x)}, W.T={_strides(wt)}, output={_strides(node)}"
-        route = f32out_route(launch_tokens_of(node, rows_n), K, N)
+        route = f32out_route(active_target_profile(), launch_tokens_of(node, rows_n), K, N)
         if isinstance(route, str):
             return route
         if not ctx.vocab.has(route[1]):
@@ -245,7 +246,7 @@ class CublasRouterRule(OpRule):
         x, wt = node.args[:2]
         rows_n, K = known(shape(ctx, x))
         M, N = launch_tokens_of(node, rows_n), known(shape(ctx, wt))[1]
-        route = f32out_route(M, K, N)
+        route = f32out_route(active_target_profile(), M, K, N)
         assert not isinstance(route, str), route  # `applies` refused a launch with no route
         phase, role, statics = route
         kernel = "splitk" if role == "cublas_splitk_gemm_f32out" else "non_split"

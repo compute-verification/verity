@@ -4,8 +4,8 @@ device commits to each block of its trace, the verifier flips the level's coins,
 the argument system runs once, on those two, and the verifier's bit is that run's. Two levels are the verifier's
 refusal by name, before the prover's device is asked for anything. SPOT knows one prover: the same run with the prover
 as two subparties, one that commits and one that is the prover in the argument system's run, sends the same messages.
-Over the toy under recursion (`Core.Rec.spec`), the verifier is sent a commitment where it was sent the sampled blocks,
-and the prover in the outer argument system's run is a third subparty, which is given nothing."""
+Over the toy under recursion (`Core.Rec.spec`), the sampled blocks come after the argument system's last coins, so the
+verifier is sent nothing where it was sent them and only the outer argument system's run is given them, and the prover in the outer argument system's run is a third subparty, which is given nothing."""
 
 from __future__ import annotations
 
@@ -34,9 +34,10 @@ TRACE = b"".join(BLOCKS)
 #: the argument system's run is the third of SPOT's order at one level
 PROOF_SERVER = "proof-server"
 SUBPARTIES = {"prover": {PROOF_SERVER: [[2]]}}
-#: under recursion, the outer argument system's run is the fourth of the argument system's order
+#: under recursion, the outer argument system's run is the second of the argument system's order: the blocks, after its
+#: last coins, are withheld
 OUTER_PROVER = "outer-prover"
-REC_SUBPARTIES = {"prover": {PROOF_SERVER: [[2]], OUTER_PROVER: [[2, 3]]}}
+REC_SUBPARTIES = {"prover": {PROOF_SERVER: [[2]], OUTER_PROVER: [[2, 1]]}}
 #: bytes: the most in the toy outer argument system's message
 SHOWN = 256
 
@@ -109,21 +110,21 @@ def test_two_levels_are_refused_by_name_before_any_message(spec) -> None:
     assert handed == [] and sent(spec, r) == []
 
 
-def test_over_the_toy_under_recursion_the_verifier_is_sent_a_commitment_to_the_blocks(rec) -> None:
+def test_over_the_toy_under_recursion_the_verifier_is_sent_nothing_for_the_blocks(rec) -> None:
     inner = {"inner": None, "outer": SHOWN}
     whole, _ = one_run(rec, [level(4, 2)], inner)
     assert whole.status == "completed", whole.outcomes
     assert whole.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
-    (_, _, commitment), (run, place, hidden), (outer, first, openings) = sent(rec, whole)
-    assert len(commitment) == 4 * 64 and (run, place, len(hidden)) == ("2", 2, 64)
+    (_, _, commitment), (outer, first, openings) = sent(rec, whole)
+    assert len(commitment) == 4 * 64 and (outer, first) == ("2.1", 0)
     size = int.from_bytes(openings[:8], "big")
-    blocks, salt = openings[8:8 + size], openings[16 + size:]
-    assert loop.frame([blocks, salt]) == openings
-    assert (outer, first) == ("2.3", 0) and hidden == hashlib.sha512(salt + blocks).digest()
+    blocks = openings[8:8 + size]
+    # the blocks reach the outer argument system's run alone, under no salt
+    assert loop.frame([blocks, b""]) == openings
     assert all(blocks[i:i + BLOCK] in BLOCKS for i in range(0, 2 * BLOCK, BLOCK)) and len(blocks) == 2 * BLOCK
     split = dataclasses.replace(rec, subparties=REC_SUBPARTIES)
     r, _ = one_run(split, [level(4, 2)], inner)
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
-    assert [len(sent(split, r, role)) for role in ("prover", PROOF_SERVER, OUTER_PROVER)] == [1, 1, 1]
+    assert [len(sent(split, r, role)) for role in ("prover", PROOF_SERVER, OUTER_PROVER)] == [1, 0, 1]
     assert [(m[0], m[1]) for role in ("prover", PROOF_SERVER, OUTER_PROVER) for m in sent(split, r, role)] == [
-        ("", 0), ("2", 2), ("2.3", 0)]
+        ("", 0), ("2.1", 0)]

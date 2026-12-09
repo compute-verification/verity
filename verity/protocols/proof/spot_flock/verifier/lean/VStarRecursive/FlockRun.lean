@@ -707,8 +707,9 @@ and the verifier's answer: `Register`, answered with the statement's sample; `He
 and key (`helloAnswer`), the verifier's own tree (`ownTree`) or its device's; the first rep's `Open`; `Commit`, answered
 with the link points' opening; `Link`; each rep's rounds, each answered with its coins' opening (`openingBy`); the second
 rep's `Open` between them; the two proofs; `Finish`. The prover checks every answer before its next request. The
-verifier's bit is `checkBy`. -/
-def orderBy (src : Source) (pp : Params) (x : Statement) : Order Unit :=
+verifier's bit is `last` of the places, the files' count of chunks and what it holds, by default `checkBy`. -/
+def orderBy (src : Source) (pp : Params) (x : Statement)
+    (last : Places → Nat → Held → V Unit := checkBy src pp x) : Order Unit :=
   let ct := coinSpec pp
   let p := placesBy src pp x
   let cs := chunks pp x
@@ -754,7 +755,7 @@ def orderBy (src : Source) (pp : Params) (x : Statement) : Order Unit :=
   .round { (request (some (p.finish - 1))) with size := 1 } fun _ =>
   .last fun view => do
     expect view.held p.finish "Finish" isFinish
-    checkBy src pp x p cs.size view.held
+    last p cs.size view.held
 
 def order : Params → Statement → Order Unit := orderBy .own
 
@@ -871,5 +872,26 @@ private def TOY_PARAMS : Params := ⟨"verity/flock-circuit", 1⟩
 #guard (sampleFrame TOY_FILES).toOption == some (⟨#[6]⟩ ++ put "null".toUTF8)
 #guard (sampleFrame { TOY_FILES with sample := some (Json.mkObj [("law", "subset"), ("k", 1)]) }).toOption ==
   some (⟨#[6]⟩ ++ put "{\"k\":1,\"law\":\"subset\"}".toUTF8)
+
+private def lastOf : Order Unit → Nat → Option (Core.View Unit → V Unit)
+  | .last check, _ => some check
+  | .round _ next, n + 1 => lastOf (next none) n
+  | _, _ => none
+
+/-- The verifier's bit of a run whose last round is the check it is given, here the files' check, at `held`. -/
+private def lastAt (held : Held) : V Unit :=
+  match lastOf (orderBy .own TOY_PARAMS TOY_FILES fun p count held => do
+    let _ ← filesOf TOY_FILES p.files count held) (1 <<< 20) with
+  | some check => check { given := (), held, randomness := .empty, now := 0, kept := none }
+  | none => throw "no last round"
+
+/-- The files `a`, `b` at the toy run's first places and its `Finish` at its own. -/
+private def toyHeld (a b : UInt8) : Held :=
+  let at_ := (placesBy .own TOY_PARAMS TOY_FILES).finish
+  ((Array.replicate (at_ + 1) none).set! 0 (some ⟨⟨#[a]⟩, 0⟩) |>.set! 1 (some ⟨⟨#[b]⟩, 0⟩)).set! at_ (some ⟨⟨#[6]⟩, 0⟩)
+
+-- the run's last round is the check it is given: it accepts the files and refuses a changed byte by the check's name
+#guard (lastAt (toyHeld 1 2)).isOk
+#guard (errorOf (lastAt (toyHeld 1 3))).startsWith FILES
 
 end VStar.FlockRun

@@ -32,10 +32,10 @@ def test_a_class_and_a_reported_name_are_read_from_the_card_records() -> None:
     """A class is the record whose `short` is its token; a token no record's `short` is (rtxpro6000, whose record's is
     rtx-pro-6000) names no device.  A reported name is registered on the record whose `driver` holds it, and refused by name
     otherwise."""
-    assert [devices.class_device_name(t) for t in ("h200", "h100", "b200", "rtxpro6000", "l40s")] == \
-        ["NVIDIA H200", "NVIDIA H100 80GB HBM3", "NVIDIA B200", None, None]
-    assert [devices.card_sku(n) for n in ("NVIDIA H200", "NVIDIA H100 80GB HBM3", "NVIDIA B200")] == \
-        ["h200-sxm-141gb", "h100-sxm-80gb", "b200-sxm-180gb"]
+    assert [devices.class_device_name(t) for t in ("h200", "h100", "b200", "b300", "rtxpro6000", "l40s")] == \
+        ["NVIDIA H200", "NVIDIA H100 80GB HBM3", "NVIDIA B200", "NVIDIA B300 SXM6 AC", None, None]
+    assert [devices.card_sku(n) for n in ("NVIDIA H200", "NVIDIA H100 80GB HBM3", "NVIDIA B200", "NVIDIA B300 SXM6 AC")] == \
+        ["h200-sxm-141gb", "h100-sxm-80gb", "b200-sxm-180gb", "b300-sxm-270gb"]
     with pytest.raises(KeyError, match=r"0 GPU card files .* have 'NVIDIA H200 NVL'"):
         devices.card_sku("NVIDIA H200 NVL")
 

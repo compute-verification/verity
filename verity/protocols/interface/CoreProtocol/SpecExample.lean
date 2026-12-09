@@ -307,6 +307,23 @@ def tiedRun (first second : ByteArray) : Run := tied.honest ((), (), ()) v (Part
 #guard refusals (tiedRun v c) == [([1], .verifier, OPENED), ([], .verifier, LIST)]
 #guard refusals (tiedRun c v) == [([0], .verifier, ECHO_VALUES), ([], .verifier, LIST)]
 
+def SIZED : String := "sized: the statement is not the parameters' length"
+
+/-- `echo` taking a length and the values: its parameters and statement where the values are that long, and else the
+verifier's refusal. -/
+def sized : Spec :=
+  echo.taking "example/sized" fun (n : Nat) (values : ByteArray) =>
+    if values.size == n then pure ((), values) else throw SIZED
+
+def sizedRun (n : Nat) (values : ByteArray) : Run := sized.honest n values (Party.given v) (fixed c) 8
+
+#guard sized.id == "example/sized" && sized.parties == echo.parties
+#guard (sizedRun 2 v).bit && (sizedRun 2 v).log.map (·.bytes) == (echoRun v c).log.map (·.bytes)
+#guard refusals (sizedRun 2 c) == [([], .verifier, ECHO_VALUES)]
+-- where the function refuses, the order is the verifier's last round alone, and it refuses by that name
+#guard refusals (sizedRun 3 v) == [([], .verifier, SIZED)]
+#guard (sizedRun 3 v).log.map (·.bytes) == #[REJECT]
+
 /-! A spec with its statement said in the run (`Spec.stated`): the prover's first message is the statement, the run
 after it is the spec's on that statement, and the verifier's bit is that run's. -/
 
@@ -747,14 +764,19 @@ def hostedLong : Hosted where
   statement j := Flock.J.asNat j "long"
   input _ := pure ()
 
+/-- `sized`, with its texts: the parameters are the length, and the statement the values' hex. -/
+def hostedSized : Hosted :=
+  hostedEcho.taking sized.id (Flock.J.asNat · "sized") hex fun n values =>
+    if values.size == n then pure ((), values) else throw SIZED
+
 def HOSTED : List Hosted :=
   [hostedEcho, hostedOpened, hostedAudit, hostedOver hostedEcho, hostedSampled, hostedCounted, hostedSigned,
    hostedWindowed, .list [hostedEcho, hostedAudit, hostedOver hostedEcho], hostedEcho.stated statedEcho.id fun _ => 16,
-   hostedLong]
+   hostedLong, hostedSized, hostedOver hostedLong]
 
 #guard HOSTED.map (·.spec.id) == ["example/echo", "example/opened", "example/audit", "over(example/echo)",
   "sampled(example/echo)", "example/counted", "example/signed", "example/windowed", three.id, statedEcho.id,
-  long.id]
+  long.id, sized.id, "over(example/long)"]
 -- the prover's input is the statement's text and then the spec's input, each after its length
 #guard (Hosted.answer HOSTED ("{\"ask\":\"honest\",\"spec\":\"stated(example/echo)\","
     ++ "\"params\":null,\"statement\":null,\"given\":\""
@@ -812,6 +834,26 @@ def longAsked (check : Bool) (n : Nat) : List String :=
 #guard longAsked true 4 == longAsked false 4
 #guard (longAsked true 4).getLast? == some
   "{\"bytes\":\"04\",\"kept\":false,\"move\":\"send\",\"place\":4,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"example/long\",\"to\":{\"verifier\":0}}"
+/-- The prover of runs of the long toy, of `sizes` rounds each, opened with `check` or not, asked for its move after
+each of the first `n` messages. -/
+def overAsked (check : Bool) (sizes : List Nat) (n : Nat) : List String :=
+  let places := (sizes.zipIdx.flatMap fun (m, run) => (List.range m).map (run, ·)).take n
+  asked (s!"\{\"ask\":\"open\",\"spec\":\"over(example/long)\",\"params\":null,\"statement\":{sizes},\"party\":\"prover\",\"check\":{check}}"
+    :: places.flatMap fun (run, k) =>
+      [s!"\{\"ask\":\"hold\",\"entry\":\{\"run\":[{run}],\"place\":{k},\"sender\":\"{if k % 2 == 0 then "prover" else "verifier"}\",\"receivers\":[\"{if k % 2 == 0 then "verifier" else "prover"}\"],\"bytes\":\"{Flock.hexOf ⟨#[k.toUInt8]⟩}\",\"time\":{k}}}",
+       "{\"ask\":\"next\",\"now\":9}"])
+-- inside runs too, and across their ends
+#guard overAsked true [3, 2, 4] 7 == overAsked false [3, 2, 4] 7
+#guard (overAsked false [3, 2, 4] 7).getLast? == some
+  "{\"bytes\":\"02\",\"kept\":false,\"move\":\"send\",\"place\":2,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[2],\"spec\":\"example/long\",\"to\":{\"verifier\":0}}"
+-- a message of a run the cursor passed sends it back to the order's start
+#guard (asked
+    ["{\"ask\":\"open\",\"spec\":\"over(example/long)\",\"params\":null,\"statement\":[2, 2],\"party\":\"prover\"}",
+     "{\"ask\":\"hold\",\"entry\":{\"run\":[0],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"00\",\"time\":0}}",
+     "{\"ask\":\"hold\",\"entry\":{\"run\":[0],\"place\":1,\"sender\":\"verifier\",\"receivers\":[\"prover\"],\"bytes\":\"01\",\"time\":1}}",
+     "{\"ask\":\"next\",\"now\":2}", "{\"ask\":\"restarts\"}",
+     "{\"ask\":\"hold\",\"entry\":{\"run\":[0],\"place\":2,\"sender\":\"verifier\",\"receivers\":[\"prover\"],\"bytes\":\"02\",\"time\":2}}",
+     "{\"ask\":\"restarts\"}"]).drop 4 == ["{\"restarts\":0}", "{\"held\":3,\"share\":[]}", "{\"restarts\":1}"]
 -- a `hold` that carries `next` answers with the move a `next` after it would
 #guard asked ["{\"ask\":\"open\",\"spec\":\"example/echo\",\"params\":null,\"statement\":\"0102\",\"party\":\"verifier\"}",
     "{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"0102\",\"time\":3},\"next\":{\"now\":3}}"]

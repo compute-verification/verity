@@ -30,12 +30,17 @@ def ofName (s : String) : Party :=
 
 end Party
 
-/-- A spec with its texts: its parameters and its statement read from JSON, and the prover's input from bytes. -/
+/-- A spec with its texts: its parameters and its statement read from JSON, and the prover's input from bytes.
+`entries` are the ids of its entries where it is a list, in the list's order, and none where it is no list. `takes`
+are, under an entry's id, the keys of the entry's parameters that it takes from the list's statement, each with its
+name there. -/
 structure Hosted where
   spec : Spec
   params : Json → V spec.Params
   statement : Json → V spec.Statement
   input : ByteArray → V spec.Input
+  entries : List String := []
+  takes : List (String × List (String × String)) := []
 
 namespace Hosted
 
@@ -138,15 +143,19 @@ def honest (h : Hosted) (request : Json) : V Json := do
     ("refusals", .arr (run.refusals.map fun r =>
       Json.mkObj [("run", path r.run), ("party", r.party.name), ("reason", r.reason)]))]
 
-/-- The answer to a request that reads no opened part: a spec's parties, the verifier's bit from a log, the honest run. -/
+/-- The answer to a request that reads no opened part: a spec's parties, its entries' ids (`entries`), what each
+entry's parameters take from the statement (`takes`), the verifier's bit from a log, the honest run. -/
 def answerOf (specs : List Hosted) (request : Json) : V Json := do
   let id ← Flock.J.str request "spec" "request"
   let some h := specs.find? (·.spec.id == id) | throw s!"spec: {id} is none here"
   match ← Flock.J.str request "ask" "request" with
   | "parties" => pure (.arr (h.spec.parties.toArray.map fun p => (p.name : Json)))
+  | "entries" => pure (.arr (h.entries.toArray.map Json.str))
+  | "takes" => pure (Json.mkObj (h.takes.map fun (id, keys) =>
+      (id, Json.mkObj (keys.map fun (key, name) => (key, .str name)))))
   | "verdict" => h.verdict request
   | "honest" => h.honest request
-  | ask => throw s!"ask: {ask} is none of open, hold, keep, next, parties, verdict, honest"
+  | ask => throw s!"ask: {ask} is none of open, hold, keep, next, restarts, parties, entries, takes, verdict, honest"
 
 end Hosted
 
@@ -172,7 +181,8 @@ def partsOf (subparties : List (Party × Subparties)) (q : Party) : Subparties :
 /-- One subparty in one run, as the process that hosts the spec holds it between requests: what the party is given,
 the messages the subparty holds, and what its device stores. `subparties` are each party's, and `subparty` is which
 of its party's this one is. `cursor` is where its walk of the order stands, which tracks the walk of the whole log
-(`tracks`); under `check`, each move is also the walk of the whole log, and a move the two differ on is refused. -/
+(`tracks`); under `check`, each move is also the walk of the whole log, and a move the two differ on is refused.
+`restarts` counts the times the cursor went back to the order's start. -/
 structure Opened where
   h : Hosted
   pp : h.spec.Params
@@ -187,6 +197,7 @@ structure Opened where
   cursor : Cursor p := Cursor.start h.spec pp x given subparty log
   tracks : Cursor.Tracks (partsOf subparties p) subparty (Cursor.start h.spec pp x given subparty) log cursor := by
     first | exact Cursor.start_tracks _ _ _ _ _ _ _ | assumption
+  restarts : Nat := 0
 
 namespace Opened
 
@@ -266,7 +277,7 @@ def hold (s : Opened) (entry : Entry) : Opened :=
     { s with log := s.log.push entry, cursor := s.cursor.append #[entry], tracks := s.tracks.hold _ _ entry he }
   else
     { s with log := s.log.push entry, cursor := Cursor.start s.h.spec s.pp s.x s.given s.subparty (s.log.push entry),
-             tracks := Cursor.start_tracks _ _ _ _ _ _ _ }
+             tracks := Cursor.start_tracks _ _ _ _ _ _ _, restarts := s.restarts + 1 }
 
 /-- How many entries of the order a move's cursor passes at most. -/
 def FUEL : Nat := 1 <<< 30
@@ -294,8 +305,9 @@ def next (s : Opened) (request : Json) : V Move := do
   if s.check then
     let whole := Core.subparty s.h.spec s.pp s.p s.x s.given (s.subpartiesOf s.p) s.subparty s.log device
     if whole.json.compress != move.json.compress then
-      throw s!"check: at place {s.cursor.held.size} of the run {s.cursor.path} of {s.cursor.id}, the move from the \
-        cursor is not the walk of the whole log"
+      let (place, run, id) := s.cursor.outermost
+      throw s!"check: at place {place} of the run {run} of {id}, the move from the cursor is not the walk of the whole \
+        log"
   pure move
 
 end Opened
@@ -310,7 +322,7 @@ def fileOf (request : V Json) : Option String :=
 /-- One request's answer, as a line, and the subparty after it. `open` starts a subparty in a run; `hold` adds a
 message to what it holds, and answers with the party's other subparties that hold the message too (`share`) and, where
 it carries what `next` does (`next`: the clock's reading and the fresh bytes), with the next move after it (`next`);
-`keep` stores a message its device keeps; `next` is its next move. `file` is the bytes of the file the request names;
+`keep` stores a message its device keeps; `next` is its next move; `restarts` is `Opened.restarts`. `file` is the bytes of the file the request names;
 the last of the three is the file the answer names and the bytes to write to it before the answer leaves
 (`Opened.answered`). -/
 def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file : Option ByteArray := none) :
@@ -355,7 +367,9 @@ def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file
       let (j, write) := s.answered request move
       (j.compress, some s, write)
     | .error e => refused e
-  | .ok (_, "hold"), none | .ok (_, "keep"), none | .ok (_, "next"), none => refused Opened.NONE
+  | .ok (_, "restarts"), some s => said (Json.mkObj [("restarts", s.restarts)]) opened
+  | .ok (_, "hold"), none | .ok (_, "keep"), none | .ok (_, "next"), none | .ok (_, "restarts"), none =>
+    refused Opened.NONE
   | .ok (request, _), _ =>
     match answerOf specs request with
     | .ok j => said j opened
@@ -448,6 +462,7 @@ def Hosted.list (entries : List Hosted) : Hosted where
   params j := do Hosteds.params entries (← Flock.J.asArr j "list.params").toList
   statement j := do Hosteds.statement entries (← Flock.J.asArr j "list.statement").toList
   input bytes := do Hosteds.input entries (← Protocol.unframe bytes).toList
+  entries := entries.map (·.spec.id)
 
 def STATED_INPUT : String := "stated: the prover's input is not the statement's text and then the spec's input"
 
@@ -463,6 +478,8 @@ def Hosted.stated (h : Hosted) (id : String) (most : h.spec.Params → Nat) : Ho
     match ← Protocol.unframe bytes with
     | #[statement, input] => pure (statement, ← h.input input)
     | _ => throw STATED_INPUT
+  entries := h.entries
+  takes := h.takes
 
 /-- `h` on another statement (`Spec.on`), read from JSON by `statement`. -/
 def Hosted.on (h : Hosted) (id : String) {X : Type} (statement : Json → V X) (each : X → h.spec.Statement) : Hosted where
@@ -470,5 +487,18 @@ def Hosted.on (h : Hosted) (id : String) {X : Type} (statement : Json → V X) (
   params := h.params
   statement := statement
   input := h.input
+  entries := h.entries
+  takes := h.takes
+
+/-- `h` taking its parameters and its statement from others (`Spec.taking`), read from JSON by `params` and
+`statement`. -/
+def Hosted.taking (h : Hosted) (id : String) {P X : Type} (params : Json → V P) (statement : Json → V X)
+    (each : P → X → V (h.spec.Params × h.spec.Statement)) : Hosted where
+  spec := h.spec.taking id each
+  params := params
+  statement := statement
+  input := h.input
+  entries := h.entries
+  takes := h.takes
 
 end Core

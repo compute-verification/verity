@@ -80,8 +80,8 @@ class DynamicDeepGemmFp8LinearRule(OpRule):
 
     def applies(self, node, ctx):
         target = active_target_profile()
-        if target.compute_capability != (9, 0):
-            return f"compute capability {target.compute_capability}, not cc 9.0"
+        if (why := T.kernel_refusal(target, "fp8_block_linear", "flashinfer_deepgemm")) is not None:
+            return why
         if target.batch_invariant:
             return "batch invariance selects DeepGEMM for every M"
         if len(node.args) != 5 or node.kwargs:
