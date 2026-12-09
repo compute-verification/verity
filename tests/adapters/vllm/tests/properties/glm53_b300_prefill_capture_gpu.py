@@ -45,9 +45,10 @@ SCHEMA = "verity-vllm/glm53-b300-prefill-capture/v1"
 RECORD = "glm53_b300_prefill_capture.json"
 
 #: (max query length, max sequence length, has context) past `_MASKED_MHA_THRESHOLDS[(256, 256)]["FLASHINFER_MLA_SPARSE"][8]`'s
-#: context ranges at 8192-token chunks: each goes to sparse MQA
+#: context ranges at 8192-token chunks, past its pure-prefill range, and one pure prefill whose mask outgrows the workspace: each
+#: goes to sparse MQA
 ROUTE_PROBES = ((4095, 20 * 1024, True), (8191, 24 * 1024, True), (8192, 24 * 1024 + 1, True), (1, 20 * 1024 + 1, True),
-                (8192, 64 * 1024 + 1, False))
+                (8192, 64 * 1024 + 1, False), (32769, 32769, False))
 CONTEXT_REF_KEYS = 6144
 CUBINS = ("H256SeparateQkvCausalVarSeqQ128Kv128PersistentContext", "H256SeparateQkvDenseVarSeqQ128Kv128PersistentContext")
 
@@ -253,7 +254,7 @@ def compare(dump: Path, only: list[str] | None, outdir: Path) -> dict[str, Any]:
     jobs = [(c["name"], ri, call, i) for c in cases for ri, r in enumerate(K.operands(c)["reqs"])
             for call, _, _ in _calls(c, r) for i in sample_rows(r["n"])]
     tokens = [(c["name"], c["seqlens"][0] - 1) for c in cases if any(c["ctx"]) and c["ctx"][0] + c["seqlens"][0] <= CONTEXT_REF_KEYS]
-    with ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1), mp_context=multiprocessing.get_context("spawn")) as ex:
+    with ProcessPoolExecutor(max_workers=max(1, min(16, (os.cpu_count() or 2) - 1)), mp_context=multiprocessing.get_context("spawn")) as ex:
         rec["reference"] = list(ex.map(reference_row, jobs))
         rec["context_reference"] = list(ex.map(reference_token, tokens))
     return rec

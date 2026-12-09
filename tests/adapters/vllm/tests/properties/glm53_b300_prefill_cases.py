@@ -19,7 +19,8 @@ SCALE = D ** -0.5
 DENSE_LENGTHS = (1, 2, 3, 63, 64, 65, 127, 128, 129, 255, 256, 257, 300, 511, 512, 1000, 1023, 1024, 1500, 2047, 2048)
 DENSE_VARLEN = {"varlen_mixed": [512, 512, 64], "varlen_long_short": [1000, 30, 30], "varlen_blocks": [1, 128, 129, 300],
                 "varlen_full": [2048, 2048, 1000, 17]}
-MASKED_LENGTHS = (2049, 2100, 2304, 3000, 4096, 8192)
+#: pure prefills: past 8192 the step's token budget is above 8192; 32768 is the longest whose mask fits the workspace
+MASKED_LENGTHS = (2049, 2100, 2304, 3000, 4096, 8192, 16384, 32768)
 MASKED_VARLEN = {"mvarlen_short": [3000, 500, 1], "mvarlen_four": [2049, 2049, 2049, 2045]}
 #: (context, new rows) of one request at 8192-token chunks that `_MASKED_MHA_THRESHOLDS[(256, 256)]["FLASHINFER_MLA_SPARSE"][8]`'s
 #: context ranges admit: seq <= 20K with at least 4K new rows, seq <= 24K with 8K
