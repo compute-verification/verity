@@ -115,7 +115,8 @@ print(a.say if a.say is not None else json.dumps({"bits": 8 * len(data) if a.bit
 '''
 
 
-def _write(d: Path, n: int = 5, cap: int = 4, advice: bool = True, compiler: dict = COMPILER) -> SimpleNamespace:
+def _write(d: Path, n: int = 5, cap: int = 4, advice: bool = True, compiler: dict = COMPILER,
+           previous: str | None = None) -> SimpleNamespace:
     """A window of ``n`` coordinates in members of ``cap``, its advice committed under ``compiler`` (or none), written and
     registered through the interface under core's docket."""
     reg = IF.commit_advice(compiler, ADVICE)
@@ -126,7 +127,7 @@ def _write(d: Path, n: int = 5, cap: int = 4, advice: bool = True, compiler: dic
     sx, sw = ((np.abs(rng.standard_normal(n)) / 127).astype(np.float32) for _ in range(2))
     ins = [x.view(np.uint8), sx.view(np.uint32), w.view(np.uint8), sw.view(np.uint32)]
     win.record(COORD, ins, [np.asarray(evaluate_batch(COORD, *ins, kernel="reference"), dtype=np.uint16)], {"unit": 0})
-    win.write(win.close(salts_of=fixed(win)), d, {"label": "test"}, registrar=DK)
+    win.write(win.close(salts_of=fixed(win)), d, {"label": "test"}, registrar=DK, previous=previous)
     doc = json.loads((d / "circuit.json").read_text())
     return SimpleNamespace(dir=d, doc=doc, rec=json.loads((d / "registration.json").read_text()),
                            opening=IF.advice_opening(ADVICE, reg), bound=bound)
@@ -337,6 +338,23 @@ def test_prover_circuit_takes_the_registered_circuit_holds_its_compiler_and_advi
     assert seen["summary"]["compiled"] == "not checked" and not (tmp_path / "o" / "compile").exists()
     line, = (x for x in capsys.readouterr().out.splitlines() if x.startswith("RECORDS "))
     assert "compiled: not checked (the circuit is the one the prover registered)" in line
+
+
+def test_chain_ties_the_audit_to_w_alone_and_says_whether_the_docket_is_chained_right_after_it(tmp_path, monkeypatch, capsys):
+    """``--chain W``: a5's tie is the log ``[W]`` with no value of W's, and ``tie.json`` and the ``TIE`` line name W with
+    whether the window's docket names W's digest as its ``previous``; with ``--tie`` too it is refused by name."""
+    w = {"format": "toy", "previous": None}
+    (chain := tmp_path / "w.json").write_text(json.dumps(w))
+    window = _write(tmp_path / "w", advice=False, previous=DD.digest(w))
+    rc, _ = _prover_circuit_audit(window, monkeypatch, tmp_path, ["--circuit", window.rec["window"]["circuit"],
+                                                                  "--chain", str(chain)])
+    assert rc == 0
+    named = json.loads((tmp_path / "o" / "tie.json").read_text())
+    assert named == {"record": DD.digest(w), "values": [], "previous": DD.digest(w), "chained": True}
+    assert f"TIE {json.dumps(named, sort_keys=True)}" in capsys.readouterr().out.splitlines()
+    rc, _ = _prover_circuit_audit(window, monkeypatch, tmp_path / "both", ["--circuit", window.rec["window"]["circuit"],
+                                                                           "--chain", str(chain), "--tie", str(chain)])
+    assert rc == 1 and "--chain is the record chained right after W alone" in capsys.readouterr().out
 
 
 def test_prover_circuit_is_refused_by_name_without_development(written, tmp_path, monkeypatch, capsys):

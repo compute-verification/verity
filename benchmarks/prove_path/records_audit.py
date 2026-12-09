@@ -76,7 +76,9 @@ sampled like any other proof block (under a stratified rate, a stratum a table),
 The summary's ``tie`` names W, and for Pearl+'s W what holds its roots to the ones its passes credited: Pearl+'s verdict,
 the prover's development verifier (`PEARL_CREDIT`). Once the records are read and before any proof, a ``TIE`` line and
 ``OUT/tie.json`` name W too, with the docket's ``previous`` and whether it is W's digest (``chained``), so an
-audit stopped before its proofs end still says what it was tied to.
+audit stopped before its proofs end still says what it was tied to. With ``--chain W`` instead, the circuit reads nothing
+of W and the docket is only chained right after it: W is the stream's log alone, and the ``TIE`` line names it with no
+values.
 
 ``--day N --day-log LOG``: the window is day N's, and the deployment's registration log declares the day's one circuit
 (`verity.protocols.registration.verifier.registration.Declaration`). R2 holds the docket's program to
@@ -108,7 +110,7 @@ circuit's text in the cache. The warm starts no compose, and stops, where the ca
     records_audit.py audit --window DIR --sampling-design L (--opening FILE --compilers FILE [--repo DIR] | --circuit SHA512 | --prover-circuit) --run HEX \\
         [--template-sets DIR] [--outputs FILE] --m0-pythonpath PATH --bin flock-circuit --lean verity-verify-proof --zk-server flock-zk-server \\
         --lower flock-lower-check --out DIR [--delta D] [--port P] [--ports N] [--forged] [--challenger local|loopback:HOST:PORT|gate:USER@HOST --main FILE] \\
-        [--peer NAME --challenger-key RECORD [--gate-key KEY]] [--registered FILE] [--tie W [--tie-prefix P]] [--skip-negatives] \\
+        [--peer NAME --challenger-key RECORD [--gate-key KEY]] [--registered FILE] [--tie W [--tie-prefix P] | --chain W] [--skip-negatives] \\
         [--compose-cache DIR] [--jobs N] [--keep-circuits] [--min-free-gb G] [--day N --day-log LOG [--day-params FILE] | --day-ledger LEDGER] \\
         [--lean-workers N] [--audit-mem-gb G] [--negative-workers N]
     records_audit.py warm --window DIR --sampling-design L [--template-sets DIR] --compose-cache DIR [--jobs N] [--mem-gb G]
@@ -749,9 +751,9 @@ def why_not_pearl(w: Any) -> str | None:
 def tie_row(tied: Mapping[str, Any]) -> dict[str, Any]:
     """The audit summary's ``tie`` for a5's ``tie`` (`tie_of`): W's digest and the values tied to it, and for Pearl+'s window
     record (`why_not_pearl`) what credits its roots (`PEARL_CREDIT`)."""
-    w = tied["log"][0]
+    w, values = tied["log"][0], sorted(tied.get("outputs", ()))
     pearl = why_not_pearl(w) is None
-    return {"record": DD.digest(w), "values": sorted(tied["outputs"]), **({"credited_by": PEARL_CREDIT} if pearl else {})}
+    return {"record": DD.digest(w), "values": values, **({"credited_by": PEARL_CREDIT} if pearl and values else {})}
 
 
 def phase_values(rec: Mapping[str, Any], params: Iterable[str]) -> dict[str, dict[str, Any]]:
@@ -1125,7 +1127,11 @@ def audit(a: argparse.Namespace) -> int:
         pins |= ties | untied
         w_tie = json.loads(Path(a.tie_file).read_text()) if a.tie_file else None
         decl = IF.declarations(doc)[2]
+        if getattr(a, "chain_file", None) and w_tie is not None:
+            raise ValueError("--chain is the record chained right after W alone, which --tie reads values of: give one")
         tied, tie_pins = tie_of(doc, w_tie, a.tie_prefix, phase_values(docket, decl.values if decl else ()))
+        if getattr(a, "chain_file", None):
+            tied = {**tied, "log": [json.loads(Path(a.chain_file).read_text())]}
         if twice := sorted(set(tie_pins) & set(pins)):
             raise ValueError(f"values {twice} are both pinned and the earlier registration's")
         pins |= tie_pins
@@ -1357,6 +1363,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tie", dest="tie_file", help="the earlier registration W (PoUW H1's of the window, or Pearl+'s window "
                    "record) that registered first the values the circuit's program takes, which the window's registration "
                    "registers as W's, chained right after it (`tie_of`); a circuit with values needs it")
+    p.add_argument("--chain", dest="chain_file", metavar="W", help="instead of --tie: the earlier registration W the "
+                   "window's registration is chained right after, of which the circuit reads nothing: a5's tie is W as its "
+                   "log alone, and the TIE line says whether the window's registration names W's digest as its previous")
     p.add_argument("--tie-prefix", help="with --tie: W's descriptor's PREFIX, which its tables' names take "
                    "(`window.window_table`; h1/ for PoUW H1's window). Without it, W names each value as the circuit does "
                    "(Pearl+'s)")
