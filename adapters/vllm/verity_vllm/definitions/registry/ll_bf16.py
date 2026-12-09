@@ -1,6 +1,6 @@
 """vLLM's cuteDSL router GEMM `ll_bf16_gemm` (`GateLinear` tier 1: bf16 x bf16 -> f32 at M <= 16 on cc 9.0+), at gate
-(K, N) = (6144, 256) and (7168, 384) on decode steps, as its two kernels reduce K (vLLM d9105ea80
-`kernels/linear/cute_dsl/`, CUTLASS DSL 4.6.2):
+(K, N) = (6144, 256) and (7168, 384) on decode steps, as its two kernels reduce K, and the skinny bf16 GEMM its low-latency
+plan runs on cc 10.3 at M <= 3 (vLLM d9105ea80 `kernels/linear/cute_dsl/`, CUTLASS DSL 4.6.2):
 
     LlBf16DotprodDot_v1{K, BS, VEC, FMA}     (x, w: Array<K, BF16>) -> F32
         `LLBf16Dotprod` (M <= 4): thread t of the CTA's BS runs one f32 chain from +0 over k = VEC BS i + VEC t + v (i, then the

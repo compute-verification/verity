@@ -26,14 +26,16 @@ and the skinny kernels' SASS under `<out>/sass/`:
            at each M of CUBLAS_WORDS the draft layer's call too (route `cublas`, run_glm52_plan None), rows 0 and M - 1 of
            its words against that route's twin `cublas_route_rows` and against `linear_rows`.
   sass     in its own process (`--sass-run`), the skinny GEMM compiled at each planned config with CuTe DSL keeping its cubin,
-           and `cuobjdump -sass` of each: opcode counts (FFMA, FFMA.FTZ, FMUL, FADD, F2FP, SHFL, tensor-core ops).
+           and `cuobjdump -sass` of each: opcode counts (FFMA, FHFMA, FMUL, FADD, F2FP, SHFL, tensor-core ops).  On sm_103a
+           ptxas folds the chain's bf16 widening into FHFMA.BF16 (bf16 halves times bf16 halves plus an f32 accumulator, one
+           rounding), the same function as FFMA on the widened words.
   swap     `enable_glm52_low_latency_gemm` over linears at the planned shapes and the draft's (layer 78) and target's (layer 0)
            prefixes, under the checkpoint's FP8 config (`GLM53.config.json`'s quantization_config) and with none: each one's
            method after it.
 
 GO = the gate, both read-backs, the plan, every skinny launch on `cute` at its config with 0 missed words and each refuted
-hypothesis missing some, every cuBLAS M probed to one route with its compared words exact, the SASS's FFMA and no FTZ or
-tensor-core op, and under FP8 no qkv_a or q_b swapped (and each swapped with none).
+hypothesis missing some, every cuBLAS M probed to one route with its compared words exact, the SASS's products all fused (FFMA
+or FHFMA, no FMUL) with no FTZ form or tensor-core op, and under FP8 no qkv_a or q_b swapped (and each swapped with none).
 
     cd tests/adapters/vllm; PYTHONPATH=$PWD:$TREE/adapters/vllm:$TREE
     $PY tests/properties/glm53_b300_eh_proj_capture_gpu.py --out DIR --scratch /tmp
@@ -142,9 +144,9 @@ def hypotheses(x: np.ndarray, w: np.ndarray, M: int) -> dict[str, np.ndarray]:
 
 # --------------------------------------------------------------------------------------------------------------------------- sass
 def sass_summary(text: str) -> dict[str, int]:
-    """Opcode counts of a SASS listing: every FFMA, FMUL, FADD, F2FP and SHFL form, and the tensor-core ops."""
+    """Opcode counts of a SASS listing: every FFMA, FHFMA, FMUL, FADD, F2FP and SHFL form, and the tensor-core ops."""
     ops = collections.Counter(m.group(1) for m in re.finditer(r"^\s+/\*[0-9a-f]{4,}\*/\s+(?:@!?U?P\d\s+)?([A-Z][A-Z0-9_.]*)", text, re.M))
-    keep = {k: v for k, v in ops.items() if k.split(".")[0] in ("FFMA", "FMUL", "FADD", "F2FP", "SHFL", "FMNMX")}
+    keep = {k: v for k, v in ops.items() if k.split(".")[0] in ("FFMA", "FHFMA", "FMUL", "FADD", "F2FP", "SHFL", "FMNMX")}
     keep["tensor_core"] = sum(v for k, v in ops.items() if k.split(".")[0] in TENSOR_OPS)
     keep["instructions"] = sum(ops.values())
     return dict(sorted(keep.items()))
@@ -207,32 +209,48 @@ def sass_phase(outdir: Path) -> dict[str, Any]:
     doc["returncode"] = proc.returncode
     sums = [c.get("summary") for c in doc["configs"].values()]
     doc["ok"] = (sorted(doc["configs"]) == [f"M{m}" for m in PLAN] and all(s is not None for s in sums)
-                 and all(s.get("FFMA", 0) > 0 and not any(k.startswith("FFMA.FTZ") or k.startswith("FADD.FTZ") for k in s)
-                         and s["tensor_core"] == 0 for s in sums))
+                 and all(fused(s) for s in sums))
     return doc
+
+
+def fused(s: dict[str, int]) -> bool:
+    """Every product of a `sass_summary` fused into an f32-accumulating FMA, and no FTZ form or tensor-core op."""
+    return (sum(v for k, v in s.items() if k.split(".")[0] in ("FFMA", "FHFMA")) > 0 and not any(k.startswith("FMUL") for k in s)
+            and not any(".FTZ" in k for k in s) and s["tensor_core"] == 0)
 
 
 # --------------------------------------------------------------------------------------------------------------------------- swap
 def swap_check(torch: Any) -> dict[str, Any]:
     """`enable_glm52_low_latency_gemm` over one linear at each planned shape and prefix, under the checkpoint's FP8 config and with
-    none: each linear's method after it, `ok` when FP8 swaps none and no config swaps each."""
+    none: each linear's method after it, `ok` when FP8 swaps none and no config swaps each.  `Fp8LinearMethod` reads only the
+    current config's `model_config.dtype`, so the check holds a model config of the served dtype, bf16, while it builds."""
+    import types
+
     from torch import nn
+    from vllm.config import get_current_vllm_config
     from vllm.model_executor.layers.linear import ReplicatedLinear
     from vllm.model_executor.layers.quantization.fp8 import Fp8Config
     from vllm.models.deepseek_v32.nvidia import glm52_low_latency_gemm as GL
 
     qcfg = json.loads(CHECKPOINT_CONFIG.read_text())["quantization_config"]
     out: dict[str, Any] = {"config": str(CHECKPOINT_CONFIG.name), "quantization": {k: qcfg[k] for k in qcfg if k != "modules_to_not_convert"}}
-    for label, qc in (("fp8", Fp8Config.from_config(qcfg)), ("none", None)):
-        mods, rec = nn.ModuleDict(), {}
-        for who, layer in SWAP_LAYERS.items():
-            for proj, (n, k) in SWAP.items():
-                prefix = f"model.layers.{layer}.self_attn.{proj}"
-                mods[f"{who}_{proj}"] = ReplicatedLinear(k, n, bias=False, quant_config=qc, prefix=prefix, params_dtype=torch.bfloat16)
-        GL.enable_glm52_low_latency_gemm(mods, torch.bfloat16)
-        for name, m in mods.items():
-            rec[name] = {"method": type(m.quant_method).__name__, "weight": [str(m.weight.dtype), list(m.weight.shape)]}
-        out[label] = rec
+    vc = get_current_vllm_config()
+    held = vc.model_config
+    object.__setattr__(vc, "model_config", types.SimpleNamespace(dtype=torch.bfloat16))
+    try:
+        for label, qc in (("fp8", Fp8Config.from_config(qcfg)), ("none", None)):
+            mods, rec = nn.ModuleDict(), {}
+            for who, layer in SWAP_LAYERS.items():
+                for proj, (n, k) in SWAP.items():
+                    prefix = f"model.layers.{layer}.self_attn.{proj}"
+                    mods[f"{who}_{proj}"] = ReplicatedLinear(k, n, bias=False, quant_config=qc, prefix=prefix,
+                                                             params_dtype=torch.bfloat16)
+            GL.enable_glm52_low_latency_gemm(mods, torch.bfloat16)
+            for name, m in mods.items():
+                rec[name] = {"method": type(m.quant_method).__name__, "weight": [str(m.weight.dtype), list(m.weight.shape)]}
+            out[label] = rec
+    finally:
+        object.__setattr__(vc, "model_config", held)
     swapped = "GLM52LowLatencyLinearMethod"
     out["ok"] = (all(r["method"] != swapped for r in out["fp8"].values()) and all(r["method"] == swapped for r in out["none"].values()))
     return out
