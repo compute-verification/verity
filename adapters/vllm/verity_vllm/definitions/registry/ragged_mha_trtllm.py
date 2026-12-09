@@ -18,7 +18,7 @@ is one function, read from the SASS: 128-key tiles in ascending order; S the bf1
 order from +0, then ((a0 + a1) + (a2 + a3)) per half and ftz(lo + hi) + 0; corr = ex2(ftz(ftz(m_prev - m) * scale_log2)); l =
 fma.ftz(corr, l, tile sum); O = O * corr + bf16(P) V over the tile's eight k16 steps (`SparseMlaBlackwellValues_v1`).  The
 end is bf16(O * rcp(l)) (`SparseMlaBlackwellEnd_v1{NL = 1}`: l >= +0 makes the kernel's l + 0 and * 1.0 no-ops); with lse, the
-kernel stores (ftz(m * ftz(scale_log2 * ln2)), ftz(l + 0)), FlashInfer's `ComputeLSEFromMD` takes fma(log2e, m', lg2(l')) and
+kernel stores (ftz(m * ftz(scale_log2 * ln2)), ftz(l + 0)), FlashInfer's `ComputeLSEFromMD` takes fma.ftz(log2e, m', lg2(l')) and
 vLLM's `log2_lse_to_ln` multiplies it by ln2.  Tiles past a row's keys change no state, and a key past T in its last tile adds
 +0 to its sum and its P V steps.  The packed f32x2 operations do not flush.
 
@@ -121,7 +121,7 @@ def lse(st: M.Steps, S, m, l):
     """The lse merge reads, in natural-log units."""
     scale_ln = P.f32_mul_bits(P.ftz_bits(M.scale_log2_bits(S.SCALE)), LN2)
     lt = st.add_ftz(l, st.word(0))
-    return st.mul(st.fma(st.word(LOG2E), st.mul_ftz(m, st.word(scale_ln)), st.lg2(lt)), st.word(LN2))
+    return st.mul(st.fma_ftz(st.word(LOG2E), st.mul_ftz(m, st.word(scale_ln)), st.lg2(lt)), st.word(LN2))
 
 
 def _lse_end_type(S, f32=F32, bf16=BF16):
@@ -130,7 +130,7 @@ def _lse_end_type(S, f32=F32, bf16=BF16):
 
 @composite("RaggedMhaBlackwellLseEnd", 1, ["DV", "SCALE"], _lse_end_type, conformance=_CONF)
 def RaggedMhaBlackwellLseEnd(B, S, m, l, o):
-    """A row's end with its lse: `SparseMlaBlackwellEnd_v1{NL = 1}`'s words and ln2 * fma(log2e, ftz(m * ftz(scale_log2 * ln2)),
+    """A row's end with its lse: `SparseMlaBlackwellEnd_v1{NL = 1}`'s words and ln2 * fma.ftz(log2e, ftz(m * ftz(scale_log2 * ln2)),
     lg2(ftz(l + 0)))."""
     st = word_steps(B)
     out = B.call(bind(X.SparseMlaBlackwellEnd, NL=1, DV=S.DV), array_of([l]), o)
