@@ -20,6 +20,9 @@ def test_versus_names_the_first_differing_token_its_step_and_the_first_differing
            "points": [pt(1, 640, ("l0", "ab"), ("l1", "cd")), pt(2, 641, ("l0", "ab"), ("l1", "cx"))]}
     v = H.versus(base, arm)
     assert (v["tokens_equal"], v["first_position"], v["first_step"], v["first_logprob_position"]) == (False, 2, 2, 1)
+    assert v["first_emitted_count_step"] is None
+    fewer = {**base, "emitted": [{"step": 1, "ids": [1]}, {"step": 2, "ids": [2]}, {"step": 3, "ids": [3, 4]}]}
+    assert H.versus(base, fewer)["first_emitted_count_step"] == 2 and H.versus(base, fewer)["tokens_equal"]
     assert [p["first"] for p in v["points"]] == [None, {"layer": "l1", "block": 1}]
     assert H.versus(base, base)["tokens_equal"] and H.versus(base, {**base, "tokens": [1, 2]})["first_position"] == 2
 

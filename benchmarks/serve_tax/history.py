@@ -9,7 +9,8 @@ Each arm keeps the request's tokens, the tokens each engine step emitted, the to
 and after each of its first ``POINTS`` engine steps and at its finish, every KV layer's digest over the slots the
 request's accepted tokens wrote (`slot_digests`: a slot past them may hold a rejected draft's or an earlier request's
 bytes), in ``--private``/history_arms.json. history.json has, for each arm, whether its tokens are the served ones and
-where it first differs from the first: its first differing token (position and engine step), logprob position, and
+where it first differs from the first: its first differing token (position and engine step), logprob position, step
+whose count of emitted tokens differs (a draft the target accepted or not: the same tokens can differ there), and
 per digest point the first differing layer and block.
 """
 from __future__ import annotations
@@ -182,9 +183,14 @@ def versus(base: dict, arm: dict) -> dict:
                 step = e["step"]
                 break
     lp = next((i for i, (x, y) in enumerate(zip(base.get("logprobs", []), arm.get("logprobs", []))) if x != y), None)
+    counts = [[len(e["ids"]) for e in r["emitted"]] for r in (base, arm)]
+    i = next((i for i, (x, y) in enumerate(zip(*counts)) if x != y),
+             None if len(counts[0]) == len(counts[1]) else min(map(len, counts)))
+    accept = None if i is None else (base if i < len(base["emitted"]) else arm)["emitted"][i]["step"]
     points = [{"after_step": p["after_step"], "n_tokens": p["n_tokens"], "first": first_layer(q, p)}
               for p, q in zip(arm["points"], base["points"]) if p["n_tokens"] == q["n_tokens"]]
     return {"tokens_equal": pos is None, "first_position": pos, "first_step": step, "first_logprob_position": lp,
+            "first_emitted_count_step": accept,
             "mates_differing": sorted(i for i in base.get("mates", {}) if base["mates"][i] != arm.get("mates", {}).get(i)),
             "points": points}
 
