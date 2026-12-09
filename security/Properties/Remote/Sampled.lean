@@ -7,8 +7,8 @@ public import Properties.Remote.Policy
 /-!
 # SPOT's run, and remote's, are sound for what its check accepted
 
-`Sampled.spec` is SPOT's run by its own rounds (`VStar.Recursive.SampledRun.spec`), the spec remote's list hosts for
-SPOT: the prover sends the registration record, the verifier's device answers the challenger's record of the coins
+SPOT's run by its own rounds (`VStar.Recursive.SampledRun.spec`) is the spec remote's list hosts for SPOT: the prover
+sends the registration record, the verifier's device answers the challenger's record of the coins
 (`VStar.Recursive.SampledRun.COINS`), and the prover sends the evidence and the blobs; the last round holds the
 evidence's coins to that answer and calls SPOT's check. `Sampled.RunHeld`: what the verifier holds of a run at places
 0, 1 and 2, the record, the device's answer and the evidence, is such that the evidence's coins are the answer
@@ -27,9 +27,6 @@ namespace Properties.Remote.Sampled
 open Core Core.Spec VStar.Recursive
 open Lean (Json)
 
-/-- **SPOT's run**, as remote's list hosts it. -/
-abbrev spec : Spec := SampledRun.spec
-
 /-- **What SPOT's run establishes**: the verifier holds the registration record `r`, the device's answer `c` and the
 evidence `e` at their places, the evidence's coins are `c`, and `StageHeld` holds of the case of the parameters `pp`, `r`
 and `e`, the parameters' text as the list's entry reads it. -/
@@ -44,7 +41,7 @@ def RunHeld (pp : ByteArray) (run : Run) : Prop :=
 /-- **SPOT's run is sound at 0** for `RunHeld` of its run up to its bit, on every device family and for every fuel. -/
 def Holds : Prop :=
   ∀ (pp : ByteArray) (x : Json) (device : Party → Nat → Device) (fuel : Nat),
-    spec.SoundFor pp x device fuel (fun run => RunHeld pp (resultOf run.log)) 0
+    SampledRun.spec.SoundFor pp x device fuel (fun run => RunHeld pp (resultOf run.log)) 0
 
 /-- SPOT's entry in remote's list, its parameters taking what serving made from the list's statement. -/
 abbrev sampled : Composition.Entry := Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties

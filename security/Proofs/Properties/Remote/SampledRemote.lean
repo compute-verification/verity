@@ -21,14 +21,14 @@ run of which it holds more (`runHeld_prefix`, `Properties.Remote.remoteSound`, `
 
 namespace Properties.Remote.Sampled
 
-open Core Core.Spec
+open Core Core.Spec VStar.Recursive
 open Lean (Json)
 
 theorem listedHolds (hm : CallerCheckSound) : ListedHolds := fun pp x device fuel =>
   listedSound sampled (fun q _ R => RunHeld q R)
     (fun q x => soundOfAccepted sampled.hosted.spec q x (RunHeld q) fun _ hA => by
       simp only [sampled, Remote.V1.sampledOf, Composition.Entry.ofRun] at hA
-      exact runHeld_of_accepted hm (Policy.entry_accepted spec _root_.id _ _ q x _ hA)) pp x device fuel
+      exact runHeld_of_accepted hm (Policy.entry_accepted SampledRun.spec _root_.id _ _ q x _ hA)) pp x device fuel
 
 theorem listHolds (hm : CallerCheckSound) : ListHolds := by
   intro ⟨p0, p1, p2, ⟨⟩⟩ ⟨x0, x1, x2, ⟨⟩⟩ device fuel

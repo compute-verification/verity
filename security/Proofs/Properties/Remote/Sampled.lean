@@ -46,11 +46,11 @@ theorem check_ok {pp : ByteArray} {x : Json} {held : Held} (h : SampledRun.check
 /-- **An accepting walk of SPOT's run read the record, the device's answer and the evidence at their places**, the
 evidence's coins are the answer, and SPOT's answer on them and some blobs accepts. -/
 theorem walk_accept {pp : ByteArray} {x : Json} {M : Log} {d : Device} {q : Nat}
-    (h : build spec pp .verifier x () M d = .output [] q (.ok ())) :
+    (h : build SampledRun.spec pp .verifier x () M d = .output [] q (.ok ())) :
     ∃ r c e : Entry, M.message SampledRun.RECORD = some r ∧ M.message SampledRun.COINS_AT = some c ∧
       M.message SampledRun.EVIDENCE = some e ∧ SampledRun.coinsReason e.bytes c.bytes = none ∧
       ∃ bs, (Sampled.protocol.answer pp r.bytes e.bytes bs).verdict = .accept := by
-  simp only [build, spec, SampledRun.spec, SampledRun.order] at h
+  simp only [build, SampledRun.spec, SampledRun.order] at h
   obtain ⟨-, r, hr, h⟩ := walk_read h rfl rfl
   simp only [Option.getD_some] at h
   cases ha : SampledRun.asked r.bytes with
@@ -87,7 +87,7 @@ theorem answer_decoded {pp r e : ByteArray} {bs : Array ByteArray}
 /-- An accepting last move of SPOT's run, on a run's log up to its bit, gives `RunHeld` of the run, where the caller's
 check finds nothing only where the record keeps the caller's facts. -/
 theorem runHeld_of_accepted (hm : CallerCheckSound) {pp : ByteArray} {x : Json} {log : Log}
-    (hA : Accepted spec pp x (resultOf log).log) : RunHeld pp (resultOf log) := by
+    (hA : Accepted SampledRun.spec pp x (resultOf log).log) : RunHeld pp (resultOf log) := by
   obtain ⟨held, d, place, τ, rfl, h⟩ := hA
   obtain ⟨r, c, e, hr, hc, he, hco, bs, hv⟩ := walk_accept h
   obtain ⟨r', hr', hrb⟩ := message_held hr
@@ -100,6 +100,6 @@ theorem runHeld_of_accepted (hm : CallerCheckSound) {pp : ByteArray} {x : Json} 
   exact ⟨r', c', e', hr', hc', he', hco, SecurityProofs.stage_held hm (n := ⟨Sampled.PROTOCOL, _⟩) rfl hd⟩
 
 theorem holds (hm : CallerCheckSound) : Holds := fun pp x =>
-  soundOfAccepted spec pp x (RunHeld pp) fun _ => runHeld_of_accepted hm
+  soundOfAccepted SampledRun.spec pp x (RunHeld pp) fun _ => runHeld_of_accepted hm
 
 end Properties.Remote.Sampled
