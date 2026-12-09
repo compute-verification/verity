@@ -174,15 +174,11 @@ def masked(c: dict[str, Any], t: dict[str, Any]) -> dict[str, Any]:
     return res
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--scratch", default=None)
-    ap.add_argument("--only", nargs="*", default=None)
-    a = ap.parse_args()
-    outdir = Path(a.out)
+def run(outdir: Path, scratch: str | None = None, only: list[str] | None = None) -> dict[str, Any]:
+    """Every case of `glm53_b300_prefill_cases` (or those ``only`` names) into ``outdir``: ``cases/<name>/``, ``fa4/``, ``cubins/``
+    and ``dump.json``, the record it returns."""
     outdir.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(dir=a.scratch))
+    work = Path(tempfile.mkdtemp(dir=scratch))
     os.environ.setdefault("TRITON_CACHE_DIR", str(work / "triton"))
     os.environ.setdefault("FLASHINFER_WORKSPACE_BASE", str(work))
     (outdir / "fa4").mkdir(exist_ok=True)
@@ -195,7 +191,7 @@ def main() -> int:
         PR.step(rec, "selection", PR.selection)
         PR.hook_cubins()
         for c in K.case_list():
-            if a.only and c["name"] not in a.only:
+            if only and c["name"] not in only:
                 continue
 
             def one(c=c):
@@ -220,6 +216,16 @@ def main() -> int:
             PR.step(rec, c["name"], one)
         PR.step(rec, "dump", lambda: PR.dump(outdir))
     (outdir / "dump.json").write_text(json.dumps(rec, indent=1, default=str) + "\n")
+    return rec
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--scratch", default=None)
+    ap.add_argument("--only", nargs="*", default=None)
+    a = ap.parse_args()
+    run(Path(a.out), a.scratch, a.only)
     return 0
 
 
