@@ -47,6 +47,7 @@
   "Proofs.Properties.Onsite.WipeList",
   "Proofs.Properties.Onsite.Space",
   "Proofs.Properties.Onsite.SpaceList",
+  "Proofs.Properties.Onsite.Joined",
   "Proofs.Core",
   "Proofs.Core.Rec",
   "Proofs.Core.CanonicalJson",

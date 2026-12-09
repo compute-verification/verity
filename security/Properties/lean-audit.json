@@ -10,6 +10,7 @@
   "Properties.Remote.Joined",
   "Properties.Onsite.Wipe",
   "Properties.Onsite.Space",
+  "Properties.Onsite.Joined",
   "Properties.Pouw",
   "Properties.Pouw.Check",
   "Properties.Pouw.Commit",
@@ -15190,7 +15191,8 @@
    "Properties.Onsite.Wipe.Holds": "unstated: the wipe's run as a spec is sound at 0, in a spec's game, for what its verifier holds of the run at places 0 and recordAt + 2 giving the case its last round reads, which decodes to parameters, a commitment and evidence of which Pous.Component.WipeAccepts concludes, proved in security_proofs by Properties.Onsite.Wipe.holds from Pous.Component.SecurityProofs.wipeAccepts; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
    "Properties.Onsite.Wipe.OnsiteHolds": "unstated: on site's spec is sound at 0, in a spec's game, for the same of the wipe's run inside its list's run, proved in security_proofs by Properties.Onsite.Wipe.onsiteHolds through Core.Spec.ListWith.listSoundWith and Core.Spec.statedListSoundMany; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
    "Properties.Onsite.Space.Holds": "unstated: PoUS's run as a spec is sound at 0, in a spec's game, for what its verifier holds of the run at places 0 and recordAt + 2 giving the case its last round reads, which decodes to parameters, setup outputs and evidence of which Pous.Component.RunAccepts concludes AcceptedAt, proved in security_proofs by Properties.Onsite.Space.holds from Pous.Component.SecurityProofs.runAccepts; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
-   "Properties.Onsite.Space.OnsiteHolds": "unstated: on site's spec is sound at 0, in a spec's game, for the same of PoUS's run inside its list's run, proved in security_proofs by Properties.Onsite.Space.onsiteHolds through Core.Spec.ListWith.listSoundWith and Core.Spec.statedListSoundMany; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game"
+   "Properties.Onsite.Space.OnsiteHolds": "unstated: on site's spec is sound at 0, in a spec's game, for the same of PoUS's run inside its list's run, proved in security_proofs by Properties.Onsite.Space.onsiteHolds through Core.Spec.ListWith.listSoundWith and Core.Spec.statedListSoundMany; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
+   "Properties.Onsite.Joined.OnsiteHolds": "unstated: on site's spec is sound at 0, in a spec's game, for PoUS's and the wipe's runs inside its list's run on the one statement the verifier holds at place 0, each at the parameters its entry takes from it, proved in security_proofs by Properties.Onsite.Joined.onsiteHolds through Core.Spec.soundForAnd; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game"
   },
   "conjectures": {
    "Pous.P2.Assumptions.P2RingAuditSecure": {
