@@ -394,8 +394,13 @@ def SparseMlaBlackwell(B, S, q_nope, q_rope, kv):
 
 # --- the FP8 cache ---------------------------------------------------------------------------------------------------------------
 
-_CONF8 = ("model-untested; written from the SASS of FlashInfer 0.6.18's trtllm-gen fmhaSm100f QkvE4m3OBfloat16 HQk576 HV512 "
-          "sparse generation kernels (artifacts 2d6a5a02), held to tests/program/trtllm_mla_model's e4m3 path")
+_B300_FP8 = EVIDENCE["glm53_b300_fp8_decode_capture"]
+_CONF8 = ("exact-model-tested; B300 (cc 10.3, 148 SMs; vLLM d9105ea80, FlashInfer 0.6.18's trtllm-gen artifacts 2d6a5a02, the "
+          "fmhaSm100f QkvE4m3OBfloat16 HQk576 HV512 sparse generation kernels): the sparse decode on the FP8 cache "
+          "(glm53_b300_fp8_decode_dump_gpu, run {run_record}), twelve batch sizes of 1 to 128 rows (8 to 1 CTAs a row, and the decode "
+          "graphs' 6, 12, 18 and 24), each at the served scales and at q_scale 0.625, k_scale 1.75, every one of the 3,129,344 words of "
+          "6,112 (row, head) outputs equal; the other CTA bound, outputScale 1 and the bf16 kernel on the widened words each "
+          "refuted (tests/program/data/sparse_mla_b300_fp8_decode.npz keeps three heads)").format(run_record=_B300_FP8["run_record"])
 
 
 def _f32(x: float) -> int:

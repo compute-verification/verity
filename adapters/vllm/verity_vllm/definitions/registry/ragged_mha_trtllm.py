@@ -40,6 +40,7 @@ from verity.circuits.ops.prims import const
 from verity.circuits.refs import Coll, array_of, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple
 
+from verity_vllm.definitions.evidence import EVIDENCE
 from verity_vllm.definitions.registry import hopper
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry import sparse_mla as M
@@ -48,8 +49,12 @@ from verity_vllm.definitions.registry.merge_attn_states import MergeAttnStates
 from verity_vllm.definitions.registry.prims import BF16, F32
 from verity_vllm.definitions.registry.sparse_mla_split import MufuLg2Ftz
 
-_CONF = ("model-untested: read from the SASS of FlashInfer 0.6.18's trtllm-gen context kernels (the module docstring); "
-         "tests/properties/glm53_b300_prefill_capture_gpu.py is its hardware check")
+_B300 = EVIDENCE["glm53_b300_prefill_capture"]
+_CONF = ("exact-model-tested; B300 (cc 10.3; vLLM d9105ea80, FlashInfer 0.6.18's trtllm-gen context kernels): property "
+         "glm53_b300_prefill_capture (record {record}, run {run_record}), 30 dense prefills of 1 to 2048 keys (varlen, causal and "
+         "with context), every one of the 46,832,320 output, lse and merged words equal to the kernel's twin, and 191 sampled rows "
+         "to the Definitions; FA4's twin refuted on 61 rows (tests/program/data keeps two heads)"
+         ).format(record=_B300["record"], run_record=_B300["run_record"])
 
 NEG_MAX, NEG_INF, LOG2E, LN2 = 0xFF7FFFFF, 0xFF800000, 0x3FB8AA3B, 0x3F317218
 #: the tile's keys whose P the kernel computes with FFMA.FTZ (the rest FFMA2)
