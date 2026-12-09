@@ -68,7 +68,7 @@ def salt (byte : UInt8) : ByteArray := ⟨Array.replicate 8 byte⟩
 #guard recEcho.id == "rec(example/echo,example/sha512,example/shown)" && recEcho.parties == [.prover, .verifier]
 #guard (recEchoRun v).bit && refusals (recEchoRun v) == []
 -- the prover holds its first message and its salt, and the verifier the commitment in their place; the answer, after
--- the verifier's last coins, is withheld: the prover holds it, and only the outer prover is given it
+-- the verifier's last message, is withheld: the prover holds it, and only the outer prover is given it
 #guard lengths (recEchoRun v) .prover == #[2, 8, 64, 2, 2]
 #guard lengths (recEchoRun v) .verifier == #[64, 2, 1]
 #guard ((recEchoRun v).log.filter (·.run == [])).map (·.place) == #[0, 1, 2, 3, 4, 6]
@@ -118,8 +118,9 @@ def kept : Spec where
 #guard (kept.honest () () (Party.given ()) counting 8).bit
 #guard refusals ((recOf kept).honest ((), MOST) () (Party.given ()) counting 8) == [([], .verifier, Rec.COINS)]
 
-/-- The prover sends a byte, then the verifier sends one, and flips a coin unless that byte is zero: the walk from the
-prover's message reads the verifier's as zeros, so the prover's message is withheld, and the coin comes after it. -/
+/-- The prover sends the verifier a byte, then a byte to no one, and the verifier sends one where the order does not
+read that second byte: the walk from the prover's first message reads the second as zeros, so the first is withheld,
+and the verifier's message comes after it. -/
 def late : Spec where
   id := "example/late"
   Params := Unit
@@ -128,12 +129,13 @@ def late : Spec where
   parties := [.prover, .verifier]
   order _ _ :=
     .round { sender := .prover, receivers := [.verifier], size := 1, compute := fun _ => pure ⟨#[1]⟩ } fun _ =>
-    .round { sender := .verifier, receivers := [.prover], size := 1, compute := fun _ => pure ⟨#[1]⟩ } fun read =>
-    if read.map (·.data) == some #[0] then .last fun _ => pure ()
-    else .round (.random .verifier [.prover] 1) fun _ => .last fun _ => pure ()
+    .round { sender := .prover, receivers := [], size := 1, compute := fun _ => pure ⟨#[1]⟩ } fun read =>
+    if read.isSome then .last fun _ => pure ()
+    else .round { sender := .verifier, receivers := [.prover], size := 1, compute := fun _ => pure ⟨#[1]⟩ } fun _ =>
+      .last fun _ => pure ()
 
 #guard (late.honest () () (Party.given ()) counting 8).bit
--- coins after a withheld message, on a way the walk did not take, are refused by name
+-- a message of the verifier's after a withheld one, on a way the walk did not take, is refused by name
 #guard refusals ((recOf late).honest ((), MOST) () (Party.given ()) counting 8) == [([], .verifier, Rec.LATE)]
 
 /-- The sampled toy under recursion: the trace is committed to, and each sampled block's statement with it. -/

@@ -296,7 +296,7 @@ def test_a_retained_phase_writes_its_record_beside_its_passes(monkeypatch, tmp_p
         return run
 
     monkeypatch.setattr(PS.Attached, "open", opened)
-    on = PS.PEARL_PLUS.attach(ex, IN_PROCESS)
+    PS.PEARL_PLUS.attach(ex, IN_PROCESS)
     ex.emit(H.RegisteredValues((("w", "w"),), operands={"w": 3}))
     ex.emit(H.PhaseOpened(0, 0))
     ex.emit(H.PhaseClosed(0, 1, b""))
@@ -477,6 +477,46 @@ def test_open_runs_the_handed_in_device_run_on_the_salt_coin(monkeypatch, _in_do
     assert run.details["max_step_tokens"] == 128
 
 
+def test_with_coins_run_the_salt_is_the_coin_the_run_before_serving_opened_on_the_weights_root(monkeypatch) -> None:
+    """``coins`` ``run``: the launcher's ``ctx["salt"]`` is handed the weights' root once their roots are committed, and
+    the device run gets the commitment and the opening it answers, read as a salt session's, at the salt epoch it names;
+    the run records where its salt came from (`serving.PEARL_C_RUN`), and its manifests name that epoch."""
+    import random
+
+    from verity.protocols.accounting.compute.pouw.prover.serving.pearl_c.manifest import session_head
+    from verity.protocols.accounting.compute.pouw.verifier import window as Wd
+    from verity.protocols.proof.spot.verifier.challenger import challenger as Ch
+
+    monkeypatch.setattr(SV, "PearlCKernel", _Kernel, raising=False)
+    monkeypatch.setattr(T, "_pearl_c", lambda: _Device)
+    w = SV.weights_root({0: bytes([0]) * 64})
+    ch = Ch.LiveChallenger(Wd.LIVE_SCHEME, 0, Wd.SALT_FAMILIES, random.Random(7).randbytes)
+    opening = ch.open(Wd.SALT, 0, PSALT.epoch_open_root(w, 2))
+    asked: list = []
+    on = PS.Attached({"settings": {"coins": "run", "kernel": "k.so"},
+                      "salt": lambda root: asked.append(root) or (ch.commitment.to_json(), opening.to_json(), 2)})
+    run = on.open({0: W0}, on.own)
+    assert asked == [w]
+    assert run.made[5:] == (ch.commitment, opening, {"pass_index": 2, "schedule": "serial",
+                                                     "weight_salts": _Device.salted[-1]})
+    assert SV.PEARL_C_RUN in run.commits.values()
+    assert session_head({"pass_index": 2}) == {"pass_index": 2} and session_head({}) == {}
+    h1 = Ch.LiveChallenger(Wd.LIVE_SCHEME, 0, Wd.live_families(1), random.Random(7).randbytes)
+    on = PS.Attached({"settings": {"coins": "run", "kernel": "k.so"},
+                      "salt": lambda root: (h1.commitment.to_json(), opening.to_json(), 2)})
+    with pytest.raises(ValueError, match="the salt coin given on the weights' root: the coin commitment's coins are not"):
+        on.open({0: W0}, on.own)
+
+
+def test_the_salt_from_the_run_before_serving_is_its_one_source() -> None:
+    with pytest.raises(ValueError, match=r"with 'coins': 'run', its launcher passes ctx\['salt'\]"):
+        PS.Attached({"settings": {"coins": "run", "kernel": "k.so"}})
+    with pytest.raises(ValueError, match=r"passes ctx\['salt'\] .* take the salt from in-process: the salt has one source"):
+        PS.Attached({**IN_PROCESS, "salt": lambda root: None})
+    with pytest.raises(ValueError, match=r"take the salt from the challenger: the salt has one source"):
+        PS.Attached({**CTX, "salt": lambda root: None})
+
+
 def test_unregistered_weights_say_their_claim_is_about_nothing() -> None:
     class Refusing:
         def check_registration(self, transforms, curated, needs_gamma_fold):
@@ -511,6 +551,7 @@ def test_its_settings_are_declared_and_checked() -> None:
     for given, refused in (({"schedule": "sideways"}, "schedule is one of serial"),
                            ({"coins": "beacon"}, "coins is 'in-process'"),
                            ({"coins": "in-process", **CTX["settings"]}, "coins and challenger are both set"),
+                           ({"coins": "run", **CTX["settings"]}, "coins and challenger are both set"),
                            ({"challenger": "nowhere", "session": SESSION}, "challenger is the auditor device's"),
                            ({"challenger": "127.0.0.1:1"}, "a challenger needs a session"),
                            ({**CTX["settings"], "lane": "compute"}, "lane and peer go together"),

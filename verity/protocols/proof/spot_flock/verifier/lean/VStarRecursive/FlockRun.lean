@@ -707,8 +707,9 @@ and the verifier's answer: `Register`, answered with the statement's sample; `He
 and key (`helloAnswer`), the verifier's own tree (`ownTree`) or its device's; the first rep's `Open`; `Commit`, answered
 with the link points' opening; `Link`; each rep's rounds, each answered with its coins' opening (`openingBy`); the second
 rep's `Open` between them; the two proofs; `Finish`. The prover checks every answer before its next request. The
-verifier's bit is `checkBy`. -/
-def orderBy (src : Source) (pp : Params) (x : Statement) : Order Unit :=
+verifier's bit is `last` of the places, the files' count of chunks and what it holds, by default `checkBy`. -/
+def orderBy (src : Source) (pp : Params) (x : Statement)
+    (last : Places → Nat → Held → V Unit := checkBy src pp x) : Order Unit :=
   let ct := coinSpec pp
   let p := placesBy src pp x
   let cs := chunks pp x
@@ -754,7 +755,7 @@ def orderBy (src : Source) (pp : Params) (x : Statement) : Order Unit :=
   .round { (request (some (p.finish - 1))) with size := 1 } fun _ =>
   .last fun view => do
     expect view.held p.finish "Finish" isFinish
-    checkBy src pp x p cs.size view.held
+    last p cs.size view.held
 
 def order : Params → Statement → Order Unit := orderBy .own
 

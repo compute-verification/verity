@@ -41,10 +41,10 @@ LABELS, READS = 4, 3
 LIMIT_NS = 3_000_000
 
 
-def entries() -> tuple[list[dict], dict[str, dict], str, dict[str, dict], dict[str, dict]]:
+def entries() -> tuple[list[dict], dict[str, dict], str, dict, dict[str, dict], dict[str, dict]]:
     """PoUS's, PoUB-P2's and the wipe's entries on the committed store -> each one's parameters, in that order; what
-    each one's check publishes, by id; the store's root, hex; and the prover's and the memory attester's programs, by
-    id."""
+    each one's check publishes, by id; the store's root, hex; what serving made, by its name in the statement; and the
+    prover's and the memory attester's programs, by id."""
     T = R.module("p2_party_sessions", POUB_TESTS / "test_p2_party.py")
     bandwidth = R.module("p2_run_spec", POUB_TESTS / "test_p2_run_spec.py")
     store = periods._committed(T)
@@ -54,8 +54,7 @@ def entries() -> tuple[list[dict], dict[str, dict], str, dict[str, dict], dict[s
     wipe = sw.WipeParams(LABELS, READS, 1, LIMIT_NS, (("gpu", LABELS * sw.LABEL_BYTES),))
     params = [
         {"point": pous.point_json(held.point), "setup": held.published.to_json(), "trusted": trusted, "warmups": 1},
-        {"auditor": p2_parties.SESSION, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
-         "store_root": reg.root.hex(), "trusted": trusted},
+        {"auditor": p2_parties.SESSION, "not_before_ns": 0, "trusted": trusted},
         {"k": READS, "labels": LABELS, "limit_ns": LIMIT_NS, "server": T.NODE.hex(),
          "tiers": [[t, b] for t, b in wipe.tiers], "trusted": trusted}]
     outputs = {pous.PROTOCOL: {"profile": pous.profile(held.point), "public": pous.certify(held.point)},
@@ -63,13 +62,15 @@ def entries() -> tuple[list[dict], dict[str, dict], str, dict[str, dict], dict[s
                WP.PROTOCOL: {"profile": WP.profile(wipe, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(wipe)}}
     prover = {pous.PROTOCOL: period_prover.programs(held), WP.PROTOCOL: wipe_prover.programs(wipe),
               p2_parties.ID: p2_party_prover.programs(T.Prover(store, T.Clock()))}
-    return params, outputs, reg.root.hex(), prover, dict.fromkeys(outputs, mc.programs(signer))
+    served = {"bandwidth_registration": p2_parties.registration_json(reg)}
+    return params, outputs, reg.root.hex(), served, prover, dict.fromkeys(outputs, mc.programs(signer))
 
 
 def test_one_honest_run_of_the_three_on_one_store_is_accepted() -> None:
     spec = loop.Hosted.of((str(D.build(ROOT / "verity/protocols/run/verifier/onsite", "onsite")), "spec"), ID)
-    params, outputs, store, prover, attester = entries()
-    said = loop.stated({"outputs": outputs, "values": {"store": store}}, loop.frame([b""] * len(params)))
+    params, outputs, store, served, prover, attester = entries()
+    said = loop.stated({"outputs": outputs, "values": {"store": store}, "served": served},
+                       loop.frame([b""] * len(params)))
     config = {"protocol": spec.id, "params": {"params": params, "statement": None},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)},

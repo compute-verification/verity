@@ -4,11 +4,14 @@ the level's commitment; for Flock's plain run (`VStar.FlockPlainRun`), `PlainDev
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import select
 import socket
 import struct
 import subprocess
+from collections.abc import Callable
+from pathlib import Path
 from typing import IO
 
 FILE, NEXT, COMMIT, ROW = "file", "next", "commit", "row"
@@ -126,6 +129,167 @@ class PlainDevice(Device):
 
     def programs(self) -> dict:
         return {FILE: self.file, ROW: self.row}
+
+
+#: the inner statement's files in the plain run's order, as the outer device writes them
+INNER_FILES = ("circuit.txt", "pub.bin", "partition.json", "program.json")
+#: a V* part's files in Flock's run's order
+PART_FILES = ("circuit.txt", "pub.bin", "partition.json", "program.json")
+#: the statement a V* part's run proves (`Recursive.STATEMENT`)
+PART_TAGS = "verity/flock-circuit"
+#: the outer spec's programs (`VStar.RecOuter`)
+STAGE, INNER_FILE, ROWS, PART, REGISTERED = "rec-stage", "rec-inner-file", "rec-rows", "rec-part", "rec-registered"
+
+
+class OuterDevice(PlainDevice):
+    """The prover's device for the plain run on the device's coin tree under recursion (`FlockPlainRun.deviceSpec`
+    under `Core.Rec`) and for the outer spec after it. It keeps each of the run's requests with what the device was
+    handed for it and the coins answering it, stages V*'s parts over the inner run from the openings of the run's
+    commitments (`stage`), and then answers each part's run (Flock's run, `VStar.FlockRun`) in V*'s order, one `Device`
+    a part, a part's run starting at its first file. `flock_run` is the `flock-run` executable, `statement` the plain
+    run's statement, `work` where the inner run and the parts are staged, and `part_prove(d)` a part's prover command
+    line over its staged directory `d`."""
+
+    def __init__(self, files: list[bytes], prove: list[str], log: IO[bytes] | None = None, *, flock_run: Path,
+                 statement: dict, tags: str, chunk: int, work: Path, part_prove: Callable[[Path], list[str]]):
+        super().__init__(files, prove, log)
+        self.inner = files
+        self.flock_run, self.statement, self.tags, self.chunk = Path(flock_run), statement, tags, chunk
+        self.work, self.part_prove, self._log = Path(work), part_prove, log
+        #: each request read: its bytes, whether it is its rep's first round, its copies of level 0's top, its coins and
+        #: the rows the device cut it into; a request of no rows is handed none of the first two, and keeps neither
+        self.kept: list[list] = []
+        self.parts: list[tuple[str, Path]] = []
+        self._part: Device | None = None
+        self._at = -1
+
+    def _next(self, answer: bytes, own: dict[int, bytes], env: dict[str, str] | None = None) -> bytes:
+        from . import rec_live as RL
+
+        if answer and self.kept:
+            self.kept[-1][3] = answer[5:] if answer[0] == RL.RESP_COINS else b""
+        request = super()._next(answer, own, env)
+        self.kept.append([request, False, 0, b"", []])
+        return request
+
+    def row(self, handed: bytes) -> bytes:
+        answers, _, _, first, copies = _unframe(handed, 5)
+        out = super().row(handed)
+        if answers:
+            self.kept[-1][1:] = [_u64(first) == 1, _u64(copies), self.kept[-1][3], self._rows]
+        return out
+
+    def file(self, handed: bytes) -> bytes:
+        """Before `stage`, the inner statement's bytes; after it, the part's, the next part's run starting at offset 0."""
+        if not self.parts:
+            return super().file(handed)
+        if struct.unpack(">QQ", handed)[0] == 0:
+            if self._part is not None:
+                self._part.close()
+            self._at += 1
+            name, d = self.parts[self._at]
+            self._part = Device([(d / f).read_bytes() for f in PART_FILES], self.part_prove(d), self._log)
+        assert self._part is not None
+        return self._part.file(handed)
+
+    def next(self, answer: bytes) -> bytes:
+        assert self._part is not None, "a part's request before its run's first file"
+        return self._part.next(answer)
+
+    def close(self) -> int | None:
+        if self._part is not None:
+            self._part.close()
+        return super().close()
+
+    def outer_programs(self) -> dict:
+        """The outer spec's programs (`VStar.RecOuter`): `STAGE` of the openings it is handed (each message and salt
+        `u32le`-framed), the inner statement's bytes, the shared rows, and part `j`'s statement (`be64 j`), Flock's
+        run's of its staged files (`flock-run statement`), and its registered reads (nothing for a part with none)."""
+        return {STAGE: self._stage, INNER_FILE: lambda handed: Device.file(self, handed),
+                ROWS: lambda _: (self.work / "rows.json").read_bytes(), PART: self._statement,
+                REGISTERED: self._registered}
+
+    def _stage(self, handed: bytes) -> bytes:
+        parts, at = [], 0
+        while at < len(handed):
+            (n,) = struct.unpack_from("<I", handed, at)
+            parts.append(handed[at + 4:at + 4 + n])
+            at += 4 + n
+        self.stage(list(zip(parts[::2], parts[1::2], strict=True)))
+        return b""
+
+    def _registered(self, handed: bytes) -> bytes:
+        f = self.parts[_u64(handed)][1] / "registered.json"
+        return f.read_bytes() if f.is_file() else b""
+
+    def _statement(self, handed: bytes) -> bytes:
+        _, d = self.parts[_u64(handed)]
+        return self._lean("statement", PART_TAGS, *(d / f for f in PART_FILES)).strip().encode()
+
+    def stage(self, openings: list[tuple[bytes, bytes]]) -> list[tuple[str, Path]]:
+        """V*'s parts over the inner run, from `openings`, the openings of the run's commitments in its order (the files'
+        chunks', then each request's rows', a withheld message's under an empty salt): the inner run's directory under
+        `work/inner` as `rec_vstage` reads it (the challenger's record, `flock-run plain-transcript`; the prover's
+        record of its tops, rows and salts, `private.json`; the proofs), the fold at its points (`flock-run
+        inner-fold`), each part staged under `work/v` (`rec_vstage.stage`) with the shared rows (`work/rows.json`), and
+        the parts by name in V*'s order (`flock-run statements`)."""
+        from . import rec_live as RL
+        from . import rec_vstage as VS
+
+        w, inner = self.work, self.work / "inner"
+        (inner / "session").mkdir(parents=True, exist_ok=True)
+        files = [w / n for n in INNER_FILES]
+        for p, b in zip(files, self.inner, strict=True):
+            p.write_bytes(b)
+        (w / "statement.json").write_text(json.dumps(self.statement))
+        (w / "opened.bin").write_bytes(b"".join(_framed(x) for m, s in openings for x in (m, s)))
+        (w / "coins.bin").write_bytes(b"".join(_framed(k[3]) for k in self.kept))
+        public = self._lean("plain-transcript", self.tags, str(self.chunk), w / "statement.json", w / "opened.bin",
+                            w / "coins.bin", *files)
+        (inner / "public.json").write_text(public)
+        salts = [s for _, s in openings][-(-sum(f["bytes"] for f in self.statement["files"]) // self.chunk):]
+        roots, rounds, ks, at = {}, [], {}, 0
+        for request, _, copies, _, rows in self.kept:
+            tag, *fields = RL.decode_req(request)
+            ss, at = salts[at:at + len(rows)], at + len(rows)
+            if tag == RL.REQ_PROOF:
+                table, rep, b = fields
+                (inner / "session" / f"{table}.rep{rep}.bin").write_bytes(b)
+            elif tag == RL.REQ_COMMIT:
+                (table, root_b), = fields[1]
+                roots[table] = RL._opening(root_b, ss)
+            elif tag == RL.REQ_ROUND:
+                stream, content = fields[0], fields[1]
+                s = RL.split_round(content, stream not in ks)
+                free = RL.message_rows(s.free)
+                tops, t = [], len(free)
+                for cap in s.caps[copies:] if rows else []:
+                    n = len(RL.top_rows(cap))
+                    tops.append(RL._opening(cap, ss[t:t + n]))
+                    t += n
+                ks[stream] = ks.get(stream, -1) + 1
+                rounds.append({"stream": stream, "k": ks[stream], "tops": tops,
+                               "elements": [RL.f128_hex(v) for v in s.free], "rows": free,
+                               "salts": [x.hex() for x in ss[:len(free)]], "nonces": [x.hex() for x in s.nonces]})
+        (inner / "private.json").write_text(json.dumps({"kind": RL.KIND + "/private", "tops": RL.TOPS, "roots": roots,
+                                                        "rounds": rounds}))
+        pts = VS.points(json.loads(public), VS.meta(files[0]), VS.instances(files[1]))
+        (w / "points.json").write_text(json.dumps(pts))
+        fold = json.loads(self._lean("inner-fold", w / "statement.json", w / "points.json", *files))
+        VS.stage(inner, fold, w / "v", pts=pts, salts=w / "salts", part_jobs=1)
+        (w / "rows.json").write_text(json.dumps(VS.staged_shared_rows(w / "v")))
+        self.parts = [(s["name"], w / "v" / s["dir"]) for s in json.loads(self._lean("statements", *files))]
+        return self.parts
+
+    def _lean(self, *args) -> str:
+        r = subprocess.run([str(self.flock_run), *map(str, args)], capture_output=True, text=True)
+        if r.returncode:
+            raise ValueError(f"flock-run {args[0]}: {r.stderr.strip() or r.stdout.strip()}")
+        return r.stdout
+
+
+def _framed(b: bytes) -> bytes:
+    return struct.pack("<I", len(b)) + b
 
 
 def _rows(request: bytes, first: bool, copies: int) -> list[bytes]:

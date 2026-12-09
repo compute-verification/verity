@@ -120,29 +120,42 @@ def space : Composition.Entry :=
   .ofRun tied ties PousVerifier.RunProtocol.protocol (PousVerifier.RunSpec.hosted PousVerifier.RunProtocol.protocol)
     id PousVerifier.RunSpec.case
 
-/-- Bandwidth's entry: PoUB's P2 run by its own rounds, among the same three. -/
+/-- What PoUB's parameters take from the list's statement, each key with its name there: the session's registration
+file with its plan, and the store's root, which is the statement's value `store`. -/
+def bandwidthTakes : List (String × String) := [("registration", "bandwidth_registration"), ("store_root", "store")]
+
+/-- Bandwidth's entry: PoUB's P2 run by its own rounds, among the same three, its parameters taking `bandwidthTakes`
+from the statement. -/
 def bandwidth : Composition.Entry :=
-  .ofRun tied ties Poub.P2Protocol.protocol (Poub.P2RunSpec.hosted Poub.P2Protocol.protocol) id Poub.P2RunSpec.case
+  { Composition.Entry.ofRun tied ties Poub.P2Protocol.protocol (Poub.P2RunSpec.hosted Poub.P2Protocol.protocol) id
+      Poub.P2RunSpec.case with takes := bandwidthTakes }
 
 /-- The wipe's entry: its run by its own rounds, among the same three. -/
 def wiped : Composition.Entry :=
   .ofRun tied ties MemoryAttester.WipeProtocol.protocol
     (MemoryAttester.WipeSpec.hosted MemoryAttester.WipeProtocol.protocol) id MemoryAttester.WipeSpec.case
 
+/-- What network attestation's parameters take from the list's statement, each key with its name there: the compute
+audits, the class circuit's digest, and the scan with its registered Program's digest. -/
+def communicationTakes : List (String × String) :=
+  [("audits", "audits"), ("circuit", "circuit"), ("program", "scan_program"), ("scan", "scan")]
+
 /-- Communication's entry: network attestation's run over the monitoring period by its own rounds, among the prover,
-the network attester and the verifier. -/
+the network attester and the verifier, its parameters taking `communicationTakes` from the statement. -/
 def communication : Composition.Entry :=
-  .ofRun tied ties NetworkVerifier.Period.protocol NetworkVerifier.RunSpec.hosted id NetworkVerifier.RunSpec.case
+  { Composition.Entry.ofRun tied ties NetworkVerifier.Period.protocol NetworkVerifier.RunSpec.hosted id
+      NetworkVerifier.RunSpec.case with takes := communicationTakes }
 
 /-- Onsite's entries, in the subprotocols' order. Communication's, `space`, work's (`Core.Remote.V1.workOf`),
 `bandwidth`, SPOT's (`Core.Remote.V1.sampledOf`) and `wiped` are their runs' own rounds; the policy's is its check on a
 case made before the run. -/
 def entries : List Composition.Entry :=
-  [communication, Composition.Entry.ofCheck tied ties InferenceOnlyVerifier.Protocol.protocol, space,
-    Core.Remote.V1.workOf tied ties, bandwidth, Core.Remote.V1.sampledOf tied ties, wiped]
+  [communication, Core.Remote.V1.policyOf tied ties, space, Core.Remote.V1.workOf tied ties, bandwidth,
+    Core.Remote.V1.sampledOf tied ties, wiped]
 
-/-- **Onsite as a spec** (`Composition.listOf`): the prover says the statement, which states the record, the window
-and the store once, the verifier sends it to every party, and then there is one run of each of `entries` on it. -/
+/-- **Onsite as a spec** (`Composition.listOf`): the prover says the statement, which states the record, the window,
+the store and what serving made once, the verifier sends it to every party, and then there is one run of each of
+`entries` on it. -/
 def list : Hosted := listOf "verity/onsite/v1" entries
 
 #guard list.spec.id == protocol.id &&
@@ -155,6 +168,7 @@ def memory : Hosted := listOf "verity/onsite/memory/v1" [space, bandwidth, wiped
 #guard memory.spec.parties == [.verifier, .prover, .attester "memory"]
 #guard entries.map (·.hosted.spec.id) == components.map (·.id)
 #guard list.entries == components.map (·.id) && memory.entries == [space, bandwidth, wiped].map (·.hosted.spec.id)
+#guard list.takes.map (·.1) == list.entries && list.takes.lookup bandwidth.hosted.spec.id == some bandwidthTakes
 -- the values each subprotocol's statement names, in the subprotocols' order: the network period's and the wipe's none
 #guard components.map (fun P => (readers tied ties P.toProtocol).map (·.1)) ==
   [[], ["record", "record", "window"], ["store"], ["record", "window"], ["store"], ["record"], []]
