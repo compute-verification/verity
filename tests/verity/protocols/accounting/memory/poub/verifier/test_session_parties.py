@@ -4,24 +4,45 @@ and replays from its own transcript."""
 
 from __future__ import annotations
 
+import copy
 import functools
+import hashlib
 import json
 
 import pytest
-from test_verifier_party import STORE, Entropy, dropping
+from poub_fakes import Entropy
 
 from verity.protocol import ProtocolDef
+from verity.protocols.accounting.memory.poub.prover import audit_prover
 from verity.protocols.accounting.memory.poub.prover import period_prover as PP
 from verity.protocols.accounting.memory.poub.prover import session_prover as SPP
-from verity.protocols.accounting.memory.poub.verifier import audit
+from verity.protocols.accounting.memory.poub.verifier import audit, codec
 from verity.protocols.accounting.memory.poub.verifier import period as P
 from verity.protocols.accounting.memory.poub.verifier import session_parties as SP
 from verity.runtime import sources as S
 from verity.runtime.runner import run
 
+STORE = hashlib.shake_256(b"a tiny MLP's weights").digest(3 * 4032 - 17)
 SEED = b"remote bandwidth session parties"
 BOTH = [SP.VERIFIER, SP.PROVER]
 MS = 1_000_000
+
+
+class _Dropped:
+    def __init__(self, blocks) -> None:
+        self.blocks = blocks
+
+    def __len__(self) -> int:
+        return len(self.blocks)
+
+    def __getitem__(self, j: int) -> bytes:
+        return bytes(codec.BLOCK_BYTES) if j % 2 else self.blocks[j]
+
+
+def dropping(honest: audit_prover.Store) -> audit_prover.Store:
+    out = copy.copy(honest)
+    out.blocks = _Dropped(honest.blocks)
+    return out
 
 
 def simulated(state, request=None, cheat=None, prover=SPP.Prover, verifier=SP.Verifier, **kw):

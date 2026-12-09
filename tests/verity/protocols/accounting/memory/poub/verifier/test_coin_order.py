@@ -2,22 +2,20 @@
 root, so the prover is sent each coin as its value and the root it was opened after (`coins.Released`, no salt or
 path), and once the session has its outcome the verifier discloses the commitment and every released coin's opening
 (`audit.AuditRun.disclose`, refused before), against which the prover checks each coin it was sent (`audit_prover.Prover.end`).
-In one process (`period.session`) and across a connection (`verifier_party`) no message before the end carries the
-commitment, and at the end a coin the commitment doesn't open as it was sent is refused."""
+No message before the end carries the commitment (`period.session`), and at the end a coin the commitment doesn't open
+as it was sent is refused."""
 
 from __future__ import annotations
 
 import dataclasses
 import hashlib
 import json
-import socket
-import threading
 
 import pytest
 
 from verity.protocols.accounting.memory.poub.prover import audit_prover
 from verity.protocols.accounting.memory.poub.prover import period_prover as PP
-from verity.protocols.accounting.memory.poub.verifier import audit, verifier_party
+from verity.protocols.accounting.memory.poub.verifier import audit
 from verity.protocols.accounting.memory.poub.verifier import coins as C
 from verity.protocols.accounting.memory.poub.verifier import period as P
 
@@ -172,51 +170,6 @@ def test_a_released_coin_round_trips_its_json_and_nothing_else_reads_as_one(ende
     assert C.released(opening) == C.Released.of(opening) and C.released(sent) is sent
     with pytest.raises(C.CoinError):
         C.released(doc)
-
-
-class Tee:
-    """The prover's end of the connection, every line it reads kept (`lines`)."""
-
-    def __init__(self, f) -> None:
-        self.f, self.lines = f, []
-
-    def readline(self) -> bytes:
-        line = self.f.readline()
-        self.lines.append(json.loads(line))
-        return line
-
-    def write(self, b: bytes) -> int:
-        return self.f.write(b)
-
-    def flush(self) -> None:
-        self.f.flush()
-
-
-def test_across_the_connection_no_message_before_the_end_carries_the_commitment() -> None:
-    a, b = socket.socketpair()
-    got: dict = {}
-
-    def verifier() -> None:
-        c = Clock()
-        with a, a.makefile("rwb") as f:
-            got["period"] = verifier_party.serve(f, verifier_party.request_of("n0"), coins=COINS, clock=c,
-                                                 sleep_until=c.sleep_until)
-
-    th = threading.Thread(target=verifier)
-    th.start()
-    prover = Recorded("n0", STORE, entropy=Entropy(b"salts"))
-    with b, b.makefile("rwb") as f:
-        tee = Tee(f)
-        PP.prove(tee, prover)
-    th.join()
-    assert got["period"].verdict == "accept"
-    *during, last = tee.lines
-    assert [next(iter(m)) for m in during][0] == "hold" and next(iter(last)) == "end"
-    for m in during:
-        text = json.dumps(m)
-        assert all(word not in text for word in ('"commitment"', '"salt"', '"path"')), m
-    assert sorted(last["end"]) == ["commitment", "openings"]
-    assert prover.calls[-1][1] == C.LiveCommitment.from_json(last["end"]["commitment"])
 
 
 def test_the_session_verifier_refuses_a_step_that_read_a_coin_never_released_by_the_lean_s_name():
