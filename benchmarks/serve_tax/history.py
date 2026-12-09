@@ -1,6 +1,7 @@
 """Which engine state a request's served tokens depend on: one engine, built as a replay's (`replay.engine`, on the
-served tactics), serves the first request of a served window alone under one history after another (`ARMS`), and each
-arm is compared with the first, on a fresh engine.
+served tactics), serves the first request of a served window, with the requests that arrived before it finished at
+their served arrival steps (`mates`), under one history after another (`ARMS`), and each arm is compared with the
+first, on a fresh engine.
 
     history.py --arm-dir OUT/ARM --load PASS [--rep 1] [--checkpoint DIR] [--tp N] --private DIR --out DIR
 
@@ -108,14 +109,22 @@ def enable_zeroing(eng: Any, sched: Any) -> None:
         mgr._record_new_block_ids = isinstance(mgr.kv_cache_spec, AttentionSpec)
 
 
-def serve(eng: Any, sched: Any, rid: str, prompt: list[int], params: Any, block_size: int, digests: bool) -> dict:
-    """``rid`` served alone until it finishes, then every step the engine has in flight taken."""
-    eng.add_request(rid, {"prompt_token_ids": prompt}, params)
-    out: dict[str, Any] = {"emitted": [], "points": []}
+def serve(eng: Any, sched: Any, batch: list[dict], prefix: str, block_size: int, digests: bool) -> dict:
+    """``batch``'s requests (each ``prompt_ids``, ``params``, ``at``: the engine step it is added before), the first the
+    one followed, under ids starting ``prefix``, until all finish, then every step the engine has in flight taken."""
+    pending = sorted(batch[1:], key=lambda r: r["at"])
+    rid, prompt = f"{prefix}-0", batch[0]["prompt_ids"]
+    eng.add_request(rid, {"prompt_token_ids": prompt}, batch[0]["params"])
+    out: dict[str, Any] = {"emitted": [], "points": [], "mates": {}}
     ids, n_out, k = None, 0, 0
-    while eng.has_unfinished_requests():
+    while eng.has_unfinished_requests() or pending:
+        while pending and pending[0]["at"] <= k:
+            r = pending.pop(0)
+            eng.add_request(f"{prefix}-{1 + batch[1:].index(r)}", {"prompt_token_ids": r["prompt_ids"]}, r["params"])
         k += 1
         for o in eng.step():
+            if o.finished and o.request_id != rid:
+                out["mates"][o.request_id[len(prefix) + 1:]] = [int(t) for t in o.outputs[0].token_ids]
             if o.request_id != rid:
                 continue
             c = o.outputs[0]
@@ -145,6 +154,13 @@ def point(eng: Any, ids: list[list[int]], n_tokens: int, block_size: int) -> dic
             "ranks_equal": all(r["layers"] == r0["layers"] for r in ranks)}
 
 
+def mates(w: dict) -> list[dict]:
+    """The window's first request and every request that arrived before the step it finished in, in arrival order."""
+    first = w["requests"][0]["engine_id"]
+    end = next((s["step"] for s in w["steps"] if first in (s.get("finished") or ())), w["steps"][-1]["step"])
+    return [r for r in w["requests"] if r["before_step"] <= end]
+
+
 def first_layer(a: dict, b: dict) -> dict | None:
     """The first layer, in layer order, whose digests at two points differ, with its first differing block."""
     for x, y in zip(a["layers"], b["layers"]):
@@ -169,6 +185,7 @@ def versus(base: dict, arm: dict) -> dict:
     points = [{"after_step": p["after_step"], "n_tokens": p["n_tokens"], "first": first_layer(q, p)}
               for p, q in zip(arm["points"], base["points"]) if p["n_tokens"] == q["n_tokens"]]
     return {"tokens_equal": pos is None, "first_position": pos, "first_step": step, "first_logprob_position": lp,
+            "mates_differing": sorted(i for i in base.get("mates", {}) if base["mates"][i] != arm.get("mates", {}).get(i)),
             "points": points}
 
 
@@ -201,9 +218,13 @@ def main(argv: list[str] | None = None) -> int:
     R.refuse_tactics(tactics, under, meta.get("autotune"))
     sched = eng.engine_core.engine_core.scheduler
     block_size = sched.cache_config.block_size
-    p = R.params(req, True)
-    p.logprobs = TOP
     prompt = req["prompt_ids"]
+    batch = []
+    for r in mates(w):
+        p = R.params(r, r is req)
+        if r is req:
+            p.logprobs = TOP
+        batch.append({"prompt_ids": r["prompt_ids"], "params": p, "at": r["before_step"]})
     arms: dict[str, dict] = {}
     for name, before in ARMS:
         done = []
@@ -211,13 +232,13 @@ def main(argv: list[str] | None = None) -> int:
             if act == "reset":
                 done.append(bool(sched.reset_prefix_cache()))
             elif act == "other":
-                serve(eng, sched, f"{name}-other", prompt[1:] + prompt[:1], p, block_size, False)
+                serve(eng, sched, [{**b, "prompt_ids": b["prompt_ids"][1:] + b["prompt_ids"][:1]} for b in batch],
+                      f"{name}-other", block_size, False)
             elif act in ("zero_free", "nan_free", "nan_null"):
                 eng.collective_rpc(fill_pool, args=(0 if act == "zero_free" else T.FILL, act == "nan_null"))
             elif act == "zero_on_alloc":
                 enable_zeroing(eng, sched)
-        arms[name] = {"before": list(before), "resets_done": done,
-                      **serve(eng, sched, f"{name}-{req['engine_id']}", prompt, p, block_size, True)}
+        arms[name] = {"before": list(before), "resets_done": done, **serve(eng, sched, batch, name, block_size, True)}
         print(json.dumps({"arm": name, "tokens": len(arms[name].get("tokens", []))}), flush=True)
     base = arms[ARMS[0][0]]
     out = {"schema": "verity-bench/serve-tax/history/v0", "arm_dir": str(a.arm_dir), "load": a.load, "rep": a.rep,
