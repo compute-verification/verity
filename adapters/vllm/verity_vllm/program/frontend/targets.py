@@ -195,6 +195,17 @@ def router_gemm_tier(profile: TargetProfile, M: int, K: int, N: int) -> tuple[st
     return ROUTER_TIERS[kernel_of(profile, "router_gemm")](M, K, N)
 
 
+#: the weight scale layout (`model.FP8_WEIGHT_SCALE_LAYOUTS`) each ``fp8_block_linear`` kernel's weights are stored in, where it is not
+#: the checkpoint's f32 blocks
+FP8_WEIGHT_SCALE_LAYOUT = {"deepgemm_mxf8": "ue8m0_rows"}
+
+
+def fp8_weight_scale_layout(profile: TargetProfile) -> str:
+    """The layout the declared target's ``fp8_block_linear`` kernel stores block-FP8 weight scales in (``f32_blocks`` where it
+    registers none)."""
+    return FP8_WEIGHT_SCALE_LAYOUT.get(registered_kernel(profile, "fp8_block_linear") or "", "f32_blocks")
+
+
 def mqa_logits_spec(profile: TargetProfile, N: int, H: int, D: int) -> SpecializedDefinition:
     """The DSA indexer's logits of one query over N keys on the declared target: `DsaMqaLogitsBlackwell_v1` where
     `GemmTarget.kernels` registers DeepGEMM's sm_100 kernel for ``dsa_mqa_logits``, else `DsaMqaLogits_v3`, DeepGEMM's sm_90 one."""

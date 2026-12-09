@@ -40,7 +40,7 @@ from verity_vllm.observe.fold.patterns.dsa_cache import (
     record_sms,
 )
 from verity_vllm.observe.fold.patterns.dsa_flashmla import DsaConcatQ, DsaFlashMlaDecode
-from verity_vllm.observe.fold.patterns.fp8 import DynamicDeepGemmFp8Linear
+from verity_vllm.observe.fold.patterns.fp8 import DeepGemmMxf8Gemm, DynamicDeepGemmFp8Linear, PackedFp8GroupQuant
 from verity_vllm.observe.fold.patterns.geometry import GeometryError, is_row_major
 from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
 from verity_vllm.observe.fold.patterns.norms import CudaFusedAddRmsNorm, CudaRmsNorm
@@ -654,9 +654,10 @@ class DsaSparseMla:
 
 def dsa_patterns() -> list:
     """Patterns in dependency order, before generic transparent handlers; with them vLLM's default Hopper block-FP8 linear op
-    (`fp8.DynamicDeepGemmFp8Linear`), which GLM-5.3's attention and dense projections run."""
+    (`fp8.DynamicDeepGemmFp8Linear`), which GLM-5.3's attention and dense projections run, and its sm_100 pair (`fp8.PackedFp8GroupQuant`,
+    `fp8.DeepGemmMxf8Gemm`)."""
     return [DsaNormRope(), DsaQ(), DsaMqaGather(), DsaMqaAllocation(), DsaTopK(), DsaIndexShare(), DsaSparseMla(), DsaConcatQ(),
-            DsaFlashMlaDecode(), DynamicDeepGemmFp8Linear(), TpFusedAllReduceRmsNorm(world=8), CudaRmsNorm(), CudaFusedAddRmsNorm(),
+            DsaFlashMlaDecode(), DynamicDeepGemmFp8Linear(), PackedFp8GroupQuant(), DeepGemmMxf8Gemm(), TpFusedAllReduceRmsNorm(world=8), CudaRmsNorm(), CudaFusedAddRmsNorm(),
             CublasLinear(), MlaAbsorbBmm()]
 
 

@@ -123,6 +123,8 @@ from verity_vllm.observe.fold.patterns.target import (
     GEMM_TARGET_SCRATCH_KEY,
     X01_SCRATCH_KEY,
     WeightOnlyCalls,
+    _targets,
+    target_of_header,
 )
 from verity_vllm.observe.fold.resolver import (
     Collective,
@@ -156,7 +158,7 @@ from verity_vllm.observe.fold.summary import REFERENCE_INTEGRITY_RULE, summarize
 from verity_vllm.observe.fold.supplied import SuppliedInputs
 from verity_vllm.observe.fold.token_select import token_select_output
 from verity_vllm.observe.fold.tree import StepEvents, TreeNode, step_events
-from verity_vllm.observe.fold.views import row_view
+from verity_vllm.observe.fold.views import le_bytes, row_view
 from verity_vllm.observe.fold.witnesses import WitnessInputs
 from verity_vllm.observe.log import split_steps
 from verity_vllm.program import model as analytic
@@ -396,6 +398,9 @@ class _Fold:
         cfg = dict(self.profile.config or {})
         if not cfg and h.model and h.model.get("config"):
             cfg = dict(h.model["config"])
+        layout = _targets().fp8_weight_scale_layout(target_of_header(h)[0])
+        if cfg.get("FP8_BLOCK") and layout != "f32_blocks":
+            cfg["FP8_WEIGHT_SCALES"] = layout
         self.config = cfg
         self.weights_type = weights_type_of(self.profile, cfg)
         reqs = (h.workload or {}).get("requests")
@@ -508,13 +513,17 @@ class _Fold:
                 coll = coll[k]
         except (KeyError, IndexError, TypeError, AttributeError) as e:
             raise FoldError(f"weight field path {path!r} for {r.name!r} is not in {self.weights_type!r}: {e}") from None
-        if coll.type.leaves != r.view.numel:
-            raise FoldError(f"Root {r.name!r}: view has {r.view.numel} elements, field {path!r} has {coll.type.leaves} leaves")
+        view = r.view
         w = _width_of(coll.type)
-        if w != r.view.bits:
-            raise FoldError(f"Root {r.name!r}: field {path!r} is {w}-bit, the view is {r.view.dtype}")
-        self._mem("write", self.mem.write_root, r.view, coll.refs)
-        self._journal("root", r.view, coll.refs, what=f"{r.role}:{r.name}")
+        if w == 8 and view.bits > 8 and coll.type.leaves == view.numel * view.itemsize:
+            # a field of bytes over wider words (a packed scale layout, `model.fp8_weight_scales_type`) reads the words' bytes
+            view = le_bytes(view)
+        if coll.type.leaves != view.numel:
+            raise FoldError(f"Root {r.name!r}: view has {view.numel} elements, field {path!r} has {coll.type.leaves} leaves")
+        if w != view.bits:
+            raise FoldError(f"Root {r.name!r}: field {path!r} is {w}-bit, the view is {view.dtype}")
+        self._mem("write", self.mem.write_root, view, coll.refs)
+        self._journal("root", view, coll.refs, what=f"{r.role}:{r.name}")
         self.weight_roots.setdefault(tuple(path), []).append((r.name, r.view.alloc))
 
     def _prompt_root(self, r: Root) -> None:

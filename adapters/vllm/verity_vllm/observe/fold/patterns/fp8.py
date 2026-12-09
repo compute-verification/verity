@@ -56,6 +56,7 @@ from verity_vllm.observe.fold.resolver import (
     StepContext,
 )
 from verity_vllm.observe.fold.tree import TreeNode
+from verity_vllm.observe.fold.views import le_bytes
 
 QUANT_EPS = 1e-10
 FP8_MAX = 448.0
@@ -241,3 +242,97 @@ class DynamicDeepGemmFp8Linear:
             spec, outputs, kernels = bind(deepgemm.DeepGemmFp8Linear, K=K, N=N), (None, None, PerRow(out)), ("per_token_group_quant", "fp8_gemm")
         return Compute(spec, M, (PerRow(x), Shared(w), Shared(ws)), outputs, tuple(sorted(node.ids())), hint=hint_of(node, wname),
                        kernels=kernels, attribution=attribution_for(ctx, M, node.phase), pattern=self.name, roots=(None, wname, sname))
+
+
+def _packed_scale_rows(v: ViewDesc, rows: int, nk: int) -> ViewDesc | None:
+    """The first nk UE8M0 bytes of each of the ``rows`` rows of an int32 [rows, cdiv(nk, 4)] packed scale tensor, as a uint8
+    [rows, words, bytes] view of its little-endian bytes; None where its shape or dtype is not that, or nk bytes are not a run of
+    whole words (nk % 4 == 0) or of the one word's first bytes."""
+    words = deepgemm.packed_bytes(nk) // 4
+    if v.dtype != "int32" or v.shape != (rows, words) or (nk % 4 and words != 1):
+        return None
+    b = le_bytes(v)
+    return ViewDesc(b.alloc, b.offset, (rows, words, min(nk, 4)), b.strides, b.dtype, b.device)
+
+
+def _mxf8_refusal(ctx: StepContext) -> str | None:
+    return _targets().kernel_refusal(target_of(ctx)[0], "fp8_block_linear", "deepgemm_mxf8")
+
+
+@dataclass
+class PackedFp8GroupQuant:
+    """`_C.per_token_group_fp8_quant_packed(x[M,K] bf16, x_q![M,K] e4m3, x_s![M,cdiv(K/128,4)] int32, 128, 1e-10, -448, 448)`: the
+    sm_100 block-FP8 linear's input quantiser (`per_token_group_quant_fp8_packed_for_deepgemm`), each row's K/128 scales as UE8M0 bytes
+    four to an int32, the int32 tensor MN-major and TMA-aligned: `deepgemm.Fp8GroupQuantUe8m0Byte_v1{K}`, its scale bytes written
+    into the words' bytes.  Bound where the record target's ``fp8_block_linear`` is DeepGEMM's sm_100 kernel."""
+
+    name: str = "fp8.per_token_group_fp8_quant_packed"
+
+    def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
+        if node.is_triton or op_name(node.op) != "per_token_group_fp8_quant_packed":
+            return None
+        a = bound_args(node)
+        x, xq, xs = _arg(a, "input", pos=0), _arg(a, "output_q", pos=1), _arg(a, "output_s_packed", pos=2)
+        G, eps = _arg(a, "group_size", pos=3), as_float(_arg(a, "eps", pos=4))
+        lo, hi = as_float(_arg(a, "fp8_min", pos=5)), as_float(_arg(a, "fp8_max", pos=6))
+        if not (isinstance(x, ViewDesc) and isinstance(xq, ViewDesc) and isinstance(xs, ViewDesc)):
+            return unsupported(node, "per_token_group_fp8_quant_packed arguments not bound as expected", args={k: _fmt(v) for k, v in a.items()})
+        if (why := _mxf8_refusal(ctx)) is not None:
+            return unsupported(node, why)
+        if G != fp8.FP8_BLOCK or eps != QUANT_EPS or lo != -FP8_MAX or hi != FP8_MAX:
+            return unsupported(node, "quantisation knobs differ from Fp8GroupQuantUe8m0Byte_v1 (group 128, eps 1e-10, [-448, 448])",
+                               group_size=G, eps=eps, fp8_min=lo, fp8_max=hi)
+        if x.rank != 2 or not is_row_major(x) or xq.shape != x.shape or not is_row_major(xq) or x.shape[1] % fp8.FP8_BLOCK:
+            return unsupported(node, "input / output_q are not row-major [M,K] views of one shape, K a multiple of 128", x=repr(x), xq=repr(xq))
+        if not (x.dtype == "bfloat16" and xq.dtype == E4M3):
+            return unsupported(node, "Fp8GroupQuantUe8m0Byte_v1 is bf16 -> e4m3", dtypes=[x.dtype, xq.dtype])
+        M, K = x.shape
+        s = _packed_scale_rows(xs, M, K // fp8.FP8_BLOCK)
+        if s is None:
+            return unsupported(node, "output_s_packed is not int32 [M, cdiv(K/128, 4)] holding whole words or one word's first bytes",
+                               xs=repr(xs), M=M, K=K)
+        return Compute(bind(deepgemm.Fp8GroupQuantUe8m0Byte, K=K), M, (PerRow(x),), (PerRow(xq), PerRow(s)), (node.id,),
+                       hint=hint_of(node, "fp8_quant"), kernels=("per_token_group_quant_8bit_packed_kernel",),
+                       attribution=attribution_for(ctx, M, node.phase), pattern=self.name)
+
+
+@dataclass
+class DeepGemmMxf8Gemm:
+    """`vllm.fp8_gemm_nt_op(q[M,K] e4m3, s[M,cdiv(K/128,4)] int32, w[N,K] e4m3, ws[N,cdiv(K/128,4)] int32, out![M,N] bf16, True)`:
+    DeepGEMM's sm_100 `fp8_gemm_nt` over packed UE8M0 scales, the weight's a byte row an output row (`deepgemm.ScaledMmMxf8Rows_v1
+    {K,N}`, the weights field in `model.fp8_weight_scales_type`'s ``ue8m0_rows`` layout).  Bound where the record target's
+    ``fp8_block_linear`` is DeepGEMM's sm_100 kernel; the weight and its scale are the layer's parameters (weight Roots)."""
+
+    name: str = "fp8.deepgemm_mxf8_gemm"
+
+    def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
+        if node.is_triton or op_name(node.op) != "fp8_gemm_nt_op":
+            return None
+        a = bound_args(node)
+        xq, xs, w, ws = _arg(a, "q_input", pos=0), _arg(a, "input_scale", pos=1), _arg(a, "weight", pos=2), _arg(a, "weight_scale", pos=3)
+        out, e8m0 = _arg(a, "output", pos=4), _arg(a, "use_deep_gemm_e8m0", pos=5)
+        if not all(isinstance(v, ViewDesc) for v in (xq, xs, w, ws, out)):
+            return unsupported(node, "fp8_gemm_nt_op arguments not bound as expected", args={k: _fmt(v) for k, v in a.items()})
+        if (why := _mxf8_refusal(ctx)) is not None:
+            return unsupported(node, why)
+        if e8m0 is not True:
+            return unsupported(node, "ScaledMmMxf8Rows_v1 reads UE8M0 scales (use_deep_gemm_e8m0)", use_deep_gemm_e8m0=e8m0)
+        if xq.rank != 2 or not is_row_major(xq) or w.rank != 2 or not is_row_major(w) or out.rank != 2 or not is_row_major(out):
+            return unsupported(node, "q / weight / output are not row-major matrices", q=repr(xq), w=repr(w), out=repr(out))
+        (M, K), N = xq.shape, w.shape[0]
+        if w.shape != (N, K) or out.shape != (M, N) or K % fp8.FP8_BLOCK:
+            return unsupported(node, "shapes are not [M,K] x [N,K] -> [M,N], K a multiple of 128", q=repr(xq), w=repr(w), out=repr(out))
+        if not (xq.dtype == w.dtype == E4M3 and out.dtype == "bfloat16"):
+            return unsupported(node, "ScaledMmMxf8Rows_v1 is e4m3 x e4m3 -> bf16", dtypes=[xq.dtype, w.dtype, out.dtype])
+        nk = K // fp8.FP8_BLOCK
+        s = _packed_scale_rows(xs, M, nk)
+        words = deepgemm.packed_bytes(nk) // 4
+        if s is None or ws.dtype != "int32" or ws.shape != (N, words):
+            return unsupported(node, "input / weight scales are not int32 [rows, cdiv(K/128, 4)] packed UE8M0 bytes", xs=repr(xs), ws=repr(ws))
+        wroots, sroots = ctx.roots_of(w), ctx.roots_of(ws)
+        if not any(r.role == "weight" for r in wroots) or not any(r.role == "weight" for r in sroots):
+            return unsupported(node, "weight / weight_scale are not checkpoint parameters (weight Roots)", w=repr(w), ws=repr(ws))
+        wname, sname = wroots[0].name, sroots[0].name
+        return Compute(bind(deepgemm.ScaledMmMxf8Rows, K=K, N=N), M, (PerRow(xq), PerRow(s), Shared(w), Shared(le_bytes(ws))),
+                       (PerRow(out),), (node.id,), hint=hint_of(node, wname), kernels=("sm100_fp8_gemm_1d1d",),
+                       attribution=attribution_for(ctx, M, node.phase), pattern=self.name, roots=(None, None, wname, sname))
