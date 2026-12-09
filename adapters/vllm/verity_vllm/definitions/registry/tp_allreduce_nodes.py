@@ -27,7 +27,7 @@ NODE_NCCL_FITS = ("bf16", "f32", "f32_ftz")
 #: a node without multicast, FlashInfer's all-reduce, its fused call and NCCL's, each at the Definition its route states
 NODE_ROUTES = ("symm_mem_comm", "pynccl_comm", "fi_ar_comm", "fused")
 _NODE_KEYS = ("schema", "device", "world", "versions", "multimem", "nccl", "routes", "source")
-#: a node without multicast's ``dispatch``: FlashInfer's standalone cap (``fi_ar_comm.max_workspace_size``), the fused path's budget,
+#: a node without multicast's ``dispatch``: FlashInfer's standalone limit (``fi_ar_comm.max_workspace_size``), the fused path's budget,
 #: the custom all-reduce's ``max_size`` and symmetric memory's (null: no symmetric memory on the node), in bytes
 NODE_DISPATCH = ("fi_ar_max_bytes", "fused_max_bytes", "custom_max_bytes", "symm_mem_max_bytes")
 #: a node without multicast's routes: the Definition each states and its statics' names

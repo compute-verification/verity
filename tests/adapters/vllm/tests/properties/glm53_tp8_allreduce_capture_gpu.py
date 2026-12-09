@@ -1711,7 +1711,7 @@ def node_record(doc: dict[str, Any], commit: str | None = None) -> dict[str, Any
 
 def trtllm_node_record(doc: dict[str, Any], commit: str | None = None) -> dict[str, Any]:
     """The node record of trtllm's node (no multimem): the device and versions; the sizes vLLM's dispatch read (``dispatch``: the
-    communicators' FlashInfer cap and custom all-reduce ``max_size``, the fused budget, no symmetric memory); NCCL's bf16 fit with
+    communicators' FlashInfer limit and custom all-reduce ``max_size``, the fused budget, no symmetric memory); NCCL's bf16 fit with
     per probed M its tuning and decoded runs; and per route the fewest and most tokens of its GO launches at each of its statics:
     the fused call's shot, cluster (`decide_geometry`) and contraction (`AllReduceRmsNormTrtllm_v1`), FlashInfer's all-reduce's shot
     (`AllReduceTrtllm_v1`), NCCL's ring and channels (`AllReduceNcclRing_v1`), each as `tp_allreduce_trtllm.check_stated` holds it."""

@@ -1352,7 +1352,7 @@ _PROFILE = ("TRTLLM", "FUSED_MAX", "FUSED_M", "QUICK_FUSED_M", "AR_M", "QUICK_AR
 def b300(monkeypatch):
     """The capture under the B300's profile (`use_profile`) at N = 3072 on 8 SMs, so that few tokens fill them: the fused call
     one-shot to 5 tokens and budgeted to 40, its 5- and 40-token calls on 1 or 2 CTAs by the register regime and its 3- and 12-token
-    ones on 2 under every regime; FlashInfer's all-reduce one-shot to 2 tokens and capped at 6, the custom all-reduce's cap there
+    ones on 2 under every regime; FlashInfer's all-reduce one-shot to 2 tokens and limited to 6, the custom all-reduce's limit there
     too, so NCCL takes 7 and 16."""
     for name in _PROFILE:
         monkeypatch.setattr(X, name, copy.copy(getattr(X, name)))
