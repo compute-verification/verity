@@ -1,5 +1,5 @@
-"""GLM-5.3's V1-runner greedy token path on one card against `greedy_argmax.TorchArgmaxRow` and `spec.Accept_v1`: the target's
-greedy select (`Sampler.greedy_sample`, `torch.argmax` over the gathered logits widened to f32), the MTP draft's (`argmax` over its
+"""GLM-5.3's V1-runner token path on one card against `token_select_nan_first.TokenSelectNanFirst_v1`'s rule and `spec.Accept_v1`,
+with two per-step kernels beside it, `act.SiluMul_v2` and `b1_tp2.EmbeddingShard_v1`.  The target's greedy select (`Sampler.greedy_sample`, `torch.argmax` over the gathered logits widened to f32), the MTP draft's (`argmax` over its
 bf16 logits) and the greedy verify (`rejection_sample`'s `target_logits.argmax` and `rejection_greedy_sample_kernel`), at GLM-5.3's
 vocabulary (V = 154,880, eight shards of 19,360) and five draft tokens.
 
@@ -8,10 +8,16 @@ shard boundaries, +0 against -0, all -inf, +inf ties, subnormals, one or several
 batch sizes in `BATCHES` so the reduction runs at the launch shapes the serve uses.  Each launch runs twice and the two words
 must agree; every word is compared with `torch_argmax_rule` and the verify's every output with `accept_rule`.
 
-GO = the card's compute capability is `--want-cc`, every launch deterministic, and every word equal to its rule.  It writes
-`<out>/glm53_v1_greedy_capture.json` and prints `GLM53-V1-GREEDY GO` or `NO-GO` last.
+`silu_and_mul` (`torch.ops._C.silu_and_mul`, the dense and shared-expert MLPs' `SiluAndMul`) runs at one rank's intermediate
+widths `SILU_WIDTHS` over every bf16 gate word, each against an up row of ones (its rounded silu), of edge words and of random
+words, every output word against `act_rows.silu_mul_expf_rows`.  `vocab_parallel_embedding` (the fused `VocabParallelEmbedding`
+gather) runs at rank `EMBED_RANK`'s shard of 19,360 rows of 6,144 bf16 words on ids at and around both ends of the shard, the
+vocabulary's ends and random ids: each output row is the shard's row for an id in the shard and zeros otherwise.
 
-    python tests/adapters/vllm/tests/properties/glm53_v1_greedy_capture_gpu.py --out DIR --want-cc 10.3
+GO = the card's compute capability is `--want-cc`, every launch deterministic, and every word equal to its rule.  It writes
+`<out>/glm53_v1_token_path_capture.json` and prints `GLM53-V1-TOKEN-PATH GO` or `NO-GO` last.
+
+    python tests/adapters/vllm/tests/properties/glm53_v1_token_path_capture_gpu.py --out DIR --want-cc 10.3
 """
 from __future__ import annotations
 
@@ -24,12 +30,16 @@ from typing import Any
 
 import numpy as np
 
-RECORD = "glm53_v1_greedy_capture.json"
-SCHEMA = "verity-vllm/glm53-v1-greedy-capture/v1"
+RECORD = "glm53_v1_token_path_capture.json"
+SCHEMA = "verity-vllm/glm53-v1-token-path-capture/v1"
 V = 154_880
 SHARD = V // 8
 K = 5
 BATCHES = (1, 6, 48, 384)
+#: one TP8 rank's `silu_and_mul` widths: the shared expert's (2,048 / 8) and the dense layers' (12,288 / 8)
+SILU_WIDTHS = (256, 1536)
+HIDDEN = 6144
+EMBED_RANK = 3
 NAN, POS_INF, NEG_INF, NEG_ZERO = 0x7FC0, 0x7F80, 0xFF80, 0x8000
 
 
@@ -178,6 +188,63 @@ def verify_cases(torch: Any, named: dict[str, np.ndarray], seed: int) -> dict[st
             "first_bad": [[int(b), got[b].tolist(), want[b].tolist()] for b in bad[:4]]}
 
 
+def silu_cases(torch: Any, seed: int) -> dict[str, Any]:
+    """Every bf16 gate word at each width in `SILU_WIDTHS`, against ups of ones, edge words and random words."""
+    from verity_vllm.definitions.numerics.act_rows import silu_mul_expf_rows
+    g = np.random.default_rng(seed + 2)
+    edges = np.array([0x0000, 0x8000, 0x7F80, 0xFF80, NAN, 0x7F7F, 0xFF7F, 0x0001, 0x8001, 0x3F80, 0xBF80], np.uint16)
+    gates = np.arange(1 << 16, dtype=np.uint32).astype(np.uint16)
+    ups = {"ones": np.full(gates.size, 0x3F80, np.uint16), "edges": edges[np.arange(gates.size) % edges.size],
+           "random": g.integers(0, 1 << 16, gates.size).astype(np.uint16)}
+    dev = torch.device("cuda")
+    res: dict[str, Any] = {}
+    for I in SILU_WIDTHS:
+        R = -(-gates.size // I)
+        for name, up in ups.items():
+            gu = np.zeros((R, 2 * I), np.uint16)
+            gu[:, :I].reshape(-1)[:gates.size] = gates
+            gu[:, I:].reshape(-1)[:gates.size] = up
+            x = torch.from_numpy(gu.view(np.int16)).to(dev).view(torch.bfloat16)
+
+            def run(x=x, R=R, I=I) -> np.ndarray:
+                out = torch.empty((R, I), dtype=torch.bfloat16, device=dev)
+                torch.ops._C.silu_and_mul(out, x)
+                return out.view(torch.int16).cpu().numpy().view(np.uint16)
+
+            got, det = _twice(run)
+            want = silu_mul_expf_rows(gu)["out"]
+            bad = np.argwhere(got != want)
+            res[f"{I}/{name}"] = {"words": int(want.size), "deterministic": det, "mismatch": int(bad.shape[0]),
+                                  "first_bad": [[int(r), int(c), int(got[r, c]), int(want[r, c]), int(gu[r, c]), int(gu[r, I + c])]
+                                                for r, c in bad[:4]]}
+    return res
+
+
+def embedding_cases(torch: Any, seed: int) -> dict[str, Any]:
+    """The fused vocabulary-parallel gather at rank `EMBED_RANK`'s shard (no padding or added ids, as GLM-5.3's vocabulary
+    splits), on edge and random ids."""
+    from vllm import _custom_ops as ops
+    g = np.random.default_rng(seed + 3)
+    lo, hi = EMBED_RANK * SHARD, (EMBED_RANK + 1) * SHARD
+    ids = np.array([0, 1, lo - 2, lo - 1, lo, lo + 1, hi - 2, hi - 1, hi, hi + 1, V - 1, *g.integers(0, V, 245),
+                    *g.integers(lo, hi, 256)], np.int64)
+    weight = g.integers(0, 1 << 16, (SHARD, HIDDEN)).astype(np.uint16)
+    dev = torch.device("cuda")
+    w = torch.from_numpy(weight.view(np.int16)).to(dev).view(torch.bfloat16)
+    res: dict[str, Any] = {}
+    for dt in (torch.int32, torch.int64):
+        t = torch.from_numpy(ids).to(dev).to(dt)
+        got, det = _twice(lambda t=t: ops.vocab_parallel_embedding(t, w, lo, hi, 0, V, V).view(torch.int16).cpu().numpy()
+                          .view(np.uint16))
+        inside = (ids >= lo) & (ids < hi)
+        want = np.zeros((ids.size, HIDDEN), np.uint16)
+        want[inside] = weight[ids[inside] - lo]
+        bad = np.flatnonzero((got != want).any(axis=1))
+        res[str(dt).removeprefix("torch.")] = {"words": int(want.size), "deterministic": det, "mismatch": int(bad.size),
+                                               "first_bad": [int(ids[i]) for i in bad[:4]]}
+    return res
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--out", required=True)
@@ -201,16 +268,26 @@ def main(argv: list[str] | None = None) -> int:
     rec["rows"] = {k: {"n": int(v.shape[0]), "sha256": _digest(v)} for k, v in named.items()}
     rec["argmax"] = argmax_cases(torch, named)
     rec["verify"] = verify_cases(torch, named, a.seed)
-    cases = list(rec["argmax"].values()) + [rec["verify"]]
-    rec["words"] = sum(c["rows"] for c in rec["argmax"].values()) * 1 + rec["verify"]["words"]
+    rec["errors"] = {}
+    for key, fn in (("silu", silu_cases), ("embedding", embedding_cases)):
+        try:
+            rec[key] = fn(torch, a.seed)
+        except (ImportError, AttributeError, RuntimeError, TypeError, ValueError) as e:
+            rec["errors"][key] = f"{type(e).__name__}: {str(e)[:400]}"
+            rec[key] = {}
+    cases = [*rec["argmax"].values(), rec["verify"], *rec["silu"].values(), *rec["embedding"].values()]
+    rec["words"] = {"argmax": sum(c["rows"] for c in rec["argmax"].values()), "verify": rec["verify"]["words"],
+                    "silu": sum(c["words"] for c in rec["silu"].values()),
+                    "embedding": sum(c["words"] for c in rec["embedding"].values())}
     rec["mismatch"] = sum(c["mismatch"] for c in cases)
-    rec["ok"] = all(c["deterministic"] for c in cases) and rec["mismatch"] == 0
+    rec["ok"] = not rec["errors"] and all(c["deterministic"] for c in cases) and rec["mismatch"] == 0
     (out / RECORD).write_text(json.dumps(rec, indent=1, sort_keys=True))
-    for k, c in rec["argmax"].items():
-        if c["mismatch"] or not c["deterministic"]:
-            print(k, c)
-    print("verify", {k: rec["verify"][k] for k in ("requests", "deterministic", "mismatch", "words")})
-    print(f"GLM53-V1-GREEDY {'GO' if rec['ok'] else 'NO-GO'} words={rec['words']} mismatch={rec['mismatch']}")
+    for section in ("argmax", "silu", "embedding"):
+        for k, c in rec[section].items():
+            if c["mismatch"] or not c["deterministic"]:
+                print(section, k, c)
+    print("verify", {k: rec["verify"][k] for k in ("requests", "deterministic", "mismatch", "words")}, "errors", rec["errors"])
+    print(f"GLM53-V1-TOKEN-PATH {'GO' if rec['ok'] else 'NO-GO'} words={json.dumps(rec['words'])} mismatch={rec['mismatch']}")
     return 0 if rec["ok"] else 1
 
 
