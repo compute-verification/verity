@@ -305,8 +305,9 @@ def next (s : Opened) (request : Json) : V Move := do
   if s.check then
     let whole := Core.subparty s.h.spec s.pp s.p s.x s.given (s.subpartiesOf s.p) s.subparty s.log device
     if whole.json.compress != move.json.compress then
-      throw s!"check: at place {s.cursor.held.size} of the run {s.cursor.path} of {s.cursor.id}, the move from the \
-        cursor is not the walk of the whole log"
+      let (place, run, id) := s.cursor.outermost
+      throw s!"check: at place {place} of the run {run} of {id}, the move from the cursor is not the walk of the whole \
+        log"
   pure move
 
 end Opened
