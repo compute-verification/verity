@@ -162,7 +162,7 @@ def _coverage(parts, node, ctx, *, fused: bool = False):
     except KeyError as e:
         return None, str(e.args[0])
     if fused:
-        route = "fused" if bool(settings.get("flashinfer")) and tp_allreduce.fused_max_tokens(N, W) >= M else "unfused"
+        route = "fused" if bool(settings.get("flashinfer")) and tp_allreduce.fused_max_tokens(N, W, device) >= M else "unfused"
     if setting is None:
         return None, f"tp_allreduce.covered(): switches {settings!r} do not name a captured setting"
     captured = tp_allreduce.covered(setting, N, route, M, world=W, device=device, transport=transport)
@@ -178,7 +178,9 @@ def _coverage(parts, node, ctx, *, fused: bool = False):
 
 
 _ROUTE_KINDS = {"AllReduceMnnvl_v1": "all_reduce_mnnvl", "AllReduceMultimem_v1": "all_reduce_multimem", "AllReduceCustom_v1": "all_reduce_custom",
-                "AllReduceNcclTree_v1": "all_reduce_nccl_tree"}
+                "AllReduceNcclTree_v1": "all_reduce_nccl_tree", "AllReduceTrtllm_v1": "all_reduce_trtllm",
+                "AllReduceNcclRing_v1": "all_reduce_nccl_ring", "AllReduceRmsNormMnnvl_v1": "all_reduce_rmsnorm_mnnvl",
+                "AllReduceRmsNormTrtllm_v1": "all_reduce_rmsnorm_trtllm"}
 
 
 def _allreduce_kind(ctx, node, plan, world: int):
@@ -273,10 +275,9 @@ class FusedAllReduceRmsNormRule(OpRule):
         plan, why = _coverage(parts, node, ctx, fused=True)
         assert plan is not None and why is None
         M, n, N, W = plan["M"], plan["rows_n"], plan["N"], len(parts)
-        shot = tp_allreduce.mnnvl_shot(M, N, W)
-        _block, cluster = tp_allreduce.mnnvl_grid(M, N, int(active_target_profile().num_sms))
-        fn = ctx.kind("all_reduce_rmsnorm_mnnvl", node, WORLD=W, N=N, SHOT=shot, CLUSTER=cluster, EPS=eps,
-                      FMA=bool(plan["captured"].statics["FMA"]))
+        captured = plan["captured"]
+        _defn, statics = tp_allreduce.fused_binding(captured, W, M, N, eps, int(active_target_profile().num_sms))
+        fn = ctx.kind(_ROUTE_KINDS[captured.definition], node, **statics)
         hint = _collective_hint(node, ctx)
         outs = [ctx.call(fn, array_of([rows[r][i] for r in range(W)]), residual_rows[i], weight,
                          node=node, rule=self, name=f"{hint}[{i}]/fused_all_reduce_rmsnorm") for i in range(n)]

@@ -371,6 +371,12 @@ PROFILE_B1_EAGER_V3 = Vocabulary(
                ir_bind(_tp_allreduce.AllReduceNcclTree, WORLD=WORLD, SIZE=SIZE, CHAIN=CHAIN),
            "all_reduce_rmsnorm_mnnvl": lambda WORLD, N, SHOT, CLUSTER, EPS, FMA:
                ir_bind(_tp_allreduce.AllReduceRmsNormMnnvl, WORLD=WORLD, N=N, SHOT=SHOT, CLUSTER=CLUSTER, EPS=EPS, FMA=FMA),
+           "all_reduce_trtllm": lambda WORLD, N, SHOT, FP32ACC:
+               ir_bind(_tp_allreduce.AllReduceTrtllm, WORLD=WORLD, N=N, SHOT=SHOT, FP32ACC=FP32ACC),
+           "all_reduce_nccl_ring": lambda WORLD, SIZE, RING, CHANNELS:
+               ir_bind(_tp_allreduce.AllReduceNcclRing, WORLD=WORLD, SIZE=SIZE, RING=RING, CHANNELS=CHANNELS),
+           "all_reduce_rmsnorm_trtllm": lambda WORLD, N, SHOT, CLUSTER, EPS, FMA:
+               ir_bind(_tp_allreduce.AllReduceRmsNormTrtllm, WORLD=WORLD, N=N, SHOT=SHOT, CLUSTER=CLUSTER, EPS=EPS, FMA=FMA),
            "all_gather": lambda WORLD, N: ir_bind(TP2.AllGather, WORLD=WORLD, N=N),
            "embedding_shard": lambda VS, H, START: ir_bind(TP2.EmbeddingShard, VS=VS, H=H, START=START),
            # the seeded temperature + top-p token select at the registered split count S (registry.sampling: TemperatureScale ->
@@ -514,6 +520,11 @@ PROFILE_B1_EAGER_V3 = Vocabulary(
            "all_reduce_nccl_tree": "AllReduceNcclTree_v1{WORLD,SIZE,CHAIN}: pynccl ncclSum bf16 on NCCL's intra-node tree, a captured "
                                    "chain of __hadd2 adds (NaN 0x7FFF)",
            "all_reduce_rmsnorm_mnnvl": "AllReduceRmsNormMnnvl_v1{WORLD,N,SHOT,CLUSTER,EPS,FMA}: FlashInfer fused all-reduce + RMS norm",
+           "all_reduce_trtllm": "AllReduceTrtllm_v1{WORLD,N,SHOT,FP32ACC}: FlashInfer trtllm all-reduce on a captured route",
+           "all_reduce_nccl_ring": "AllReduceNcclRing_v1{WORLD,SIZE,RING,CHANNELS}: pynccl ncclSum bf16 on NCCL's ring, a captured ring "
+                                   "and channel count, each hop's add __hadd2",
+           "all_reduce_rmsnorm_trtllm": "AllReduceRmsNormTrtllm_v1{WORLD,N,SHOT,CLUSTER,EPS,FMA}: FlashInfer trtllm fused all-reduce + "
+                                        "RMS norm",
            "all_gather": "AllGather_v1{WORLD,N}: vllm.all_gather of WORLD>2 [N] shards along the trailing axis = the [WORLD*N] concatenation (b1_tp2)",
            "embedding_shard": "EmbeddingShard_v1{VS,H,START}: one rank of VocabParallelEmbedding — shard[id-START] if START<=id<START+VS else 0 (b1_tp2)",
            "fp8_group_quant": "Fp8GroupQuant_v1{K,G}: _C.per_token_group_fp8_quant on one bf16 row -> (x_q e4m3[K], x_s f32[K/G]); per group absmax fmaxf-fold "

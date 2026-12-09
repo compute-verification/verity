@@ -213,9 +213,12 @@ class StepNeeds:
 
     def _reduce_norm(self, M: int, n: int) -> list[tuple[Need, int]]:
         from verity_vllm.definitions.registry import tp_allreduce as AR
+        from verity_vllm.program.frontend.rules.vllm_bindings.collectives import (
+            _ROUTE_KINDS,
+        )
         s = self.net.settings
-        if s["flashinfer"] and AR.fused_max_tokens(self.H, self.W) >= M:
-            dev = AR.device_of(self.tp.compute_capability, self.tp.num_sms)
+        dev = AR.device_of(self.tp.compute_capability, self.tp.num_sms)
+        if s["flashinfer"] and AR.fused_max_tokens(self.H, self.W, dev) >= M:
             try:
                 setting, _ = AR.served_route(s, M, self.H, device=dev, world=self.W)
             except KeyError:
@@ -224,8 +227,8 @@ class StepNeeds:
             if c is None:
                 return [(Need("fused-allreduce-rmsnorm", _id("allreduce-rmsnorm-fused", N=self.H, M=M), "no capture",
                               "at other statics"), n)]
-            return [(self.kind("all_reduce_rmsnorm_mnnvl", WORLD=self.W, N=self.H, SHOT=AR.mnnvl_shot(M, self.H, self.W),
-                               CLUSTER=AR.mnnvl_grid(M, self.H, int(self.tp.num_sms))[1], EPS=self.EPS, FMA=bool(c.statics["FMA"])), n)]
+            _, st = AR.fused_binding(c, self.W, M, self.H, self.EPS, int(self.tp.num_sms))
+            return [(self.kind(_ROUTE_KINDS[c.definition], **st), n)]
         return [(self._all_reduce(M, n), 1), (self.kind("rmsnorm_fused", N=self.H, EPS=self.EPS, TARGET=self.tp, M=M), n)]
 
     def _moe(self, M: int, n: int, L: int) -> list[tuple[Need, int]]:

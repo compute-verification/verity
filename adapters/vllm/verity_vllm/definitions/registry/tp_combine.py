@@ -160,7 +160,7 @@ def AllReduceCustomRow(B, S, parts):
 
 #: by all-reduce Definition, its static holding the call's element count
 _SIZE = {TA.AllReduceMnnvl: "N", TA.AllReduceResidualMnnvl: "N", TA.AllReduceRmsNormMnnvl: "N", TA.AllReduceMultimem: "SIZE",
-         TA.AllReduceCustom: "SIZE", TA.AllReduceNcclTree: "SIZE"}
+         TA.AllReduceCustom: "SIZE", TA.AllReduceNcclTree: "SIZE", TA.AllReduceTrtllm: "N", TA.AllReduceNcclRing: "SIZE"}
 
 
 def _call(defn, statics: dict) -> tuple[str, dict, int, int]:
@@ -192,6 +192,12 @@ _COORDINATE = {
         TA.AllReduceCustomCoordinate, {"WORLD": W, "START": _owner(TA.custom_owners(W, size, int(s["STAGE"])), pos)}),
     TA.AllReduceNcclTree: lambda s, W, size, pos: (
         TA.AllReduceNcclTreeCoordinate, {"WORLD": W, "CHAIN": TA.nccl_chain(s["CHAIN"], W)}),
+    TA.AllReduceTrtllm: lambda s, W, size, pos: (
+        TA.AllReduceTrtllmCoordinate, {"WORLD": W, "SHOT": TA.strategy(s["SHOT"]), "FP32ACC": bool(s["FP32ACC"])}),
+    TA.AllReduceNcclRing: lambda s, W, size, pos: (
+        TA.AllReduceNcclTreeCoordinate,
+        {"WORLD": W, "CHAIN": TA.nccl_ring_chain(TA.nccl_ring(s["RING"], W),
+                                                 _owner(TA.nccl_ring_runs(W, size, int(s["CHANNELS"])), pos))}),
 }
 
 
@@ -231,6 +237,8 @@ _ROW = {
         TA.AllReduceNcclTree, {"WORLD": W, "SIZE": N, "CHAIN": TA.nccl_chain(s["CHAIN"], W)}),
     TA.AllReduceMultimem: _multimem_row,
     TA.AllReduceCustom: _custom_row,
+    TA.AllReduceTrtllm: lambda s, W, N, rows, row: (
+        TA.AllReduceTrtllm, {"WORLD": W, "N": N, "SHOT": TA.strategy(s["SHOT"]), "FP32ACC": bool(s["FP32ACC"])}),
 }
 
 
@@ -243,6 +251,8 @@ def row_binding(defn, statics: dict, rows: int, row: int) -> tuple[object, dict]
     `tp_allreduce.RmsNormMnnvl_v1` reads as one row."""
     name, s, W, size = _call(defn, statics)
     rows, row = int(rows), int(row)
+    if defn not in _ROW:
+        raise ValueError(f"{name}: no row unit is stated (an element's reduction depends on its offset in the call)")
     if rows < 1 or size % rows or not 0 <= row < rows:
         raise ValueError(f"{name} of {size} elements: {rows} rows of equal width, row {row} one of them")
     return _ROW[defn](s, W, size // rows, rows, row)

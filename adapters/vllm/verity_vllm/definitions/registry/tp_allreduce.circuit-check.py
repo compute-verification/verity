@@ -56,8 +56,10 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
     cluster (one warp per CTA) one-shot with the + EPS unfused, and its two parts (its all-reduce and residual add of 8 elements
     two-shot, its norm at that N, cluster and shot), vLLM's custom all-reduce of 64 elements 2-stage (every
     rank owns one pack), torch's multimem all-reduce of 128 elements (16 per owner) at a chain for owners 0-3 and a balanced
-    tree for 4-7, and one 16-byte vector of it at GLM-5.3's tree; and NCCL's tree all-reduce of 8 elements at WORLD 4 down the
-    TP4 capture's chain."""
+    tree for 4-7, and one 16-byte vector of it at GLM-5.3's tree; NCCL's tree all-reduce of 8 elements at WORLD 4 down the
+    TP4 capture's chain; FlashInfer's trtllm all-reduce of 8 elements two-shot in bf16, its fused norm at N = 512 over a 2-CTA
+    cluster two-shot with the + EPS contracted, and NCCL's ring all-reduce of 64 elements on 2 channels (8 runs, one per ring
+    position)."""
     from verity.circuits.defs import bind
 
     from verity_vllm.definitions.registry import tp_allreduce as TA
@@ -73,4 +75,8 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
         ("AllReduceMultimem_v1", lambda: bind(TA.AllReduceMultimem, WORLD=8, SIZE=128, TREES=trees, FTZ=False)),
         ("AllReduceMultimemVector_v1", lambda: bind(TA.AllReduceMultimemVector, WORLD=8, TREE=TA.GLM53_H200_TREE, FTZ=False)),
         ("AllReduceNcclTree_v1", lambda: bind(TA.AllReduceNcclTree, WORLD=4, SIZE=8, CHAIN=(0, 1, 2, 3))),
+        ("AllReduceTrtllm_v1", lambda: bind(TA.AllReduceTrtllm, WORLD=8, N=8, SHOT=2, FP32ACC=False)),
+        ("AllReduceRmsNormTrtllm_v1",
+         lambda: bind(TA.AllReduceRmsNormTrtllm, WORLD=8, N=512, SHOT=2, CLUSTER=2, EPS=1e-5, FMA=True)),
+        ("AllReduceNcclRing_v1", lambda: bind(TA.AllReduceNcclRing, WORLD=8, SIZE=64, RING=tuple(range(8)), CHANNELS=2)),
     ]
