@@ -15,6 +15,15 @@ hidden states take three routes:
   switch    the fallback when the trees don't pin: ``VLLM_ALLREDUCE_USE_SYMM_MEM=0`` with the custom all-reduce on, which runs vLLM's
             custom all-reduce from 43 to 682 tokens, always 2-stage (`tp_allreduce.AllReduceCustom_v1`), and NCCL past it.
 
+On 8x B300 (``--want-cc 10.3 --want-sms 148``, `use_profile`) there is no multicast and the routes are trtllm's and NCCL's: the
+fused call to `FUSED_MAX` (341) tokens on FlashInfer's trtllm workspace (`tp_allreduce.AllReduceRmsNormTrtllm_v1`, fp32
+accumulation, one-shot to 170 tokens), its cluster `tp_allreduce.trtllm_grid`'s at the kernel's register regime (`MAX_THREADS`),
+which `decide_geometry` reads off the probes screened to tell the clusters and contractions apart; the standalone all-reduce
+(`tp_allreduce.AllReduceTrtllm_v1`, bf16 accumulation, one-shot to 224 tokens) to 5461 tokens; then NCCL's ring
+(`tp_allreduce.AllReduceNcclRing_v1`) at the ring and channels its log names (`nccl_ring_of`), whose probes' runs must be
+`tp_allreduce.nccl_ring_layout`'s.  Only the served spawns run; ``--register`` writes the node's record with its ``dispatch`` and
+each route's Definition and statics (`trtllm_node_record`).
+
 A fourth set of rank processes runs DeepSeek-V4-Pro's all-reduces (`DSV4_HIDDEN`, plain `tensor_model_parallel_all_reduce`) at
 vLLM's defaults: FlashInfer to 36 tokens (one-shot to 9), multimem from 37, with a probe of its own; its verdict is the record's
 ``h7168``, apart from GLM-5.3's.
@@ -193,6 +202,47 @@ COMMS = {"fi_ar_comm": "all_reduce", "qr_comm": "quick_all_reduce", "fi_pcie_ipc
          "aiter_ar_comm": "custom_all_reduce", "ca_comm": "custom_all_reduce", "symm_mem_comm": "all_reduce", "pynccl_comm": "all_reduce"}
 KERNEL = {"ca_comm": "cross_device_reduce_{stage}stage", "symm_mem_comm": "multimem_all_reduce_kernel"}
 MODEL = {"fi_ar_comm": "mnnvl", "symm_mem_comm": "multimem", "ca_comm": "custom"}
+#: cc 10.3 at 8 ranks on one node without NVSwitch multicast (8x B300 under confidential computing): vLLM's FlashInfer workspace is
+#: trtllm's, taking a standalone all-reduce to `FI_MNNVL_ALLREDUCE_MAX_SIZE_MB` (64 MiB - 1 B, 5461 tokens at 6144) and a fused one to
+#: `FI_ALLREDUCE_FUSION_MAX_SIZE_MB` (4 MiB, 341 tokens); torch's symmetric memory makes no communicator, the custom all-reduce's 8 MiB
+#: lies inside FlashInfer's, and NCCL takes the rest (`use_profile`)
+B300_CC, B300_SMS = "10.3", 148
+B300_FI_AR_MAX_BYTES = 64 * 1024 * 1024 - 1
+B300_FUSED_MAX_BYTES = 4 * 1024 * 1024
+#: a trtllm kernel's most threads per CTA, one per regime `T.trtllm_grid` tells apart at 6144 on 148 SMs (>= 768, 384..767, < 384):
+#: its registers are the JIT build's, so the fused words decide it
+MAX_THREADS = (1024, 767, 383)
+#: the screened fused probe's tokens per pair of (cluster, contraction) models that differ on them
+SCREEN_PAIR = 8
+#: whether `use_profile` set the B300's dispatch (main process only)
+TRTLLM = False
+
+
+def use_profile(cc: str) -> None:
+    """The launches and dispatch the capture expects at compute capability `cc`: cc 9.0's (the module's), or `B300_CC`'s. Only
+    this process reads them: what a rank or compare process needs travels in its case or job."""
+    global TRTLLM, FUSED_MAX, FUSED_M, QUICK_FUSED_M, AR_M, QUICK_AR_M, PROBE_M, SPECIAL, NCCL_PROBE_M, PHASES, REGISTER_PHASES
+    if cc != B300_CC or TRTLLM:
+        return
+    TRTLLM = True
+    FUSED_MAX = B300_FUSED_MAX_BYTES // (HIDDEN * 2)
+    # one-shot to 170 tokens and two-shot past (`T.trtllm_shot`); the clusters' edges at 37 / 38 and 74 / 75 one-shot and 296 / 297
+    # two-shot under every regime of `MAX_THREADS`; the budget's last token and the first past it
+    FUSED_M = (1, 37, 38, 74, 75, 170, 171, 296, 297, 341, 342)
+    QUICK_FUSED_M = (1, 75, 171, 342)
+    # one-shot to 224 tokens, two-shot to 5461, NCCL past it to `max_num_batched_tokens`
+    AR_M = (1, 224, 225, 256, 2048, 5461, 5462, 8192, 10923, 16384)
+    QUICK_AR_M = (1, 225, 5462)
+    PROBE_M = {1: 170, 2: FUSED_MAX}
+    SPECIAL = (("special1", 3, 1), ("special2", 171, 2))
+    NCCL_PROBE_M = (5462, 8192, 16384)
+    PHASES = REGISTER_PHASES = ("fused", "allreduce", "nccl_probe", "nccl_again")
+    MODEL.update(fi_ar_comm="trtllm", pynccl_comm="ring")
+
+
+def trtllm_clusters(M: int, shot: int) -> list[int]:
+    """The clusters `T.trtllm_grid` gives a fused call of M tokens under the regimes of `MAX_THREADS`."""
+    return sorted({T.trtllm_grid(M, HIDDEN, shot, B300_SMS, mt)[1] for mt in MAX_THREADS})
 
 
 def _error(e: BaseException) -> str:
@@ -237,6 +287,10 @@ def expected_comm(M: int, setting: str, N: int | None = None) -> str:
     N = HIDDEN if N is None else N
     custom, symm = T.SETTINGS[setting]
     nbytes = M * N * 2
+    if TRTLLM:
+        if nbytes <= B300_FI_AR_MAX_BYTES:
+            return "fi_ar_comm"
+        return "ca_comm" if custom and nbytes < T.CUSTOM_MAX_BYTES else "pynccl_comm"
     if T.fused_max_tokens(N, WORLD) >= M:
         return "fi_ar_comm"
     if custom and nbytes < (T.CUSTOM_SYMM_MAX_BYTES if symm else T.CUSTOM_MAX_BYTES):
@@ -246,8 +300,9 @@ def expected_comm(M: int, setting: str, N: int | None = None) -> str:
     return "pynccl_comm"
 
 
-def shot_of(M: int, N: int | None = None) -> int:
-    return T.mnnvl_shot(M, HIDDEN if N is None else N, WORLD)
+def shot_of(M: int, N: int | None = None, *, fused: bool = False) -> int:
+    N = HIDDEN if N is None else N
+    return T.trtllm_shot(M, N, WORLD, fused=fused) if TRTLLM else T.mnnvl_shot(M, N, WORLD)
 
 
 def stage_of(M: int, N: int | None = None) -> int:
@@ -398,6 +453,8 @@ def probe_tokens(rng, M: int, shot: int) -> tuple[np.ndarray, np.ndarray, np.nda
     """M tokens screened on the models at the call's geometry so that each one's normed words differ between the two
     contractions (random tokens past `SCREEN_MAX` candidates if too few do), and the call's weight.  None differ when HIDDEN is
     a power of two: rcp(N) and the product are then exact."""
+    if TRTLLM:
+        return _trtllm_probe_tokens(rng, M, shot)
     _, cluster = T.mnnvl_grid(M, HIDDEN, T.UNSTATED_NODE[0][1])
     w = weight(rng)
     got_p, got_r, found, tried = [], [], 0, 0
@@ -415,6 +472,40 @@ def probe_tokens(rng, M: int, shot: int) -> tuple[np.ndarray, np.ndarray, np.nda
     return np.concatenate(got_p, axis=1), np.concatenate(got_r), w, {"found": found, "screened": tried}
 
 
+def _trtllm_probe_tokens(rng, M: int, shot: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict[str, int]]:
+    """M tokens of which, for every pair of the trtllm norm's models at the call's candidate clusters (`trtllm_clusters`) and both
+    contractions, `SCREEN_PAIR` give different normed words (random tokens past `SCREEN_MAX` candidates, or once every pair has
+    its own), each pick the token telling the most pairs still short apart, and the call's weight: a cluster changes only the sum
+    of squares' association, which random tokens rarely show."""
+    variants = [(c, f) for c in trtllm_clusters(M, shot) for f in (False, True)]
+    pairs = list(itertools.combinations(range(len(variants)), 2))
+    need = np.full(len(pairs), SCREEN_PAIR if pairs else 0)
+    w = weight(rng)
+    got_p, got_r, found, tried = [], [], 0, 0
+    while found < M and tried < SCREEN_MAX and need.any():
+        p, r = tokens(rng, SCREEN_CHUNK)
+        normed = [K.trtllm_norm_rows(p, r, w, shot, c, EPS, f)[0] for c, f in variants]
+        tells = np.stack([(normed[a] != normed[b]).any(axis=1) for a, b in pairs], axis=1)
+        idx = []
+        while found + len(idx) < M:
+            score = tells.astype(np.int64) @ (need > 0)
+            t = int(score.argmax())
+            if score[t] == 0:
+                break
+            idx.append(t)
+            need = np.maximum(need - tells[t], 0)
+            tells[t] = False
+        got_p.append(p[:, idx])
+        got_r.append(r[idx])
+        found, tried = found + len(idx), tried + SCREEN_CHUNK
+    if found < M:
+        p, r = tokens(rng, M - found)
+        got_p.append(p)
+        got_r.append(r)
+    short = {f"{variants[a]}~{variants[b]}": int(n) for (a, b), n in zip(pairs, need) if n}
+    return np.concatenate(got_p, axis=1), np.concatenate(got_r), w, {"found": found, "screened": tried, "pairs_short": short}
+
+
 def expect(phase: str, M: int, setting: str, N: int | None = None) -> dict[str, Any]:
     """What a launch of M tokens of N runs at `setting`: a fused call's path (and on FlashInfer's, its shot and cluster), an
     all-reduce's communicator, and its shot or custom stage."""
@@ -425,6 +516,8 @@ def expect(phase: str, M: int, setting: str, N: int | None = None) -> dict[str, 
                 "stage": stage_of(M, N) if comm == "ca_comm" else None}
     if expected_path(M) == UNFUSED:
         return {"path": UNFUSED}
+    if TRTLLM:
+        return {"path": FUSED, "shot": shot_of(M, fused=True), "cluster": None}
     return {"path": FUSED, "shot": shot_of(M), "cluster": T.mnnvl_grid(M, HIDDEN, T.UNSTATED_NODE[0][1])[1]}
 
 
@@ -727,9 +820,48 @@ def _kernels(fn) -> list[str] | dict[str, str]:
         return {"error": _error(e)}
 
 
+#: FlashInfer `AllReduceFusionPattern.kARResidualRMSNorm`
+FI_RESIDUAL_RMSNORM = 1
+
+
+def trtllm_call(kw: dict[str, Any]) -> dict[str, Any]:
+    """What one `trtllm_allreduce_fusion` call runs: its pattern, its strategy (`use_oneshot`, or FlashInfer's own pick when None),
+    fp32 accumulation, weight bias and eps."""
+    from flashinfer.comm import trtllm_ar
+
+    one = kw["use_oneshot"]
+    if one is None:
+        one = trtllm_ar._should_use_oneshot(kw["token_num"], kw["hidden_dim"], kw["allreduce_in"].dtype, kw["world_size"])
+    return {"pattern": int(kw["pattern_code"]), "shot": 1 if one else 2, "fp32_acc": bool(kw["fp32_acc"]),
+            "weight_bias": kw.get("weight_bias"), "epsilon": kw.get("rms_eps")}
+
+
+class TrtllmTap:
+    """Records every call of FlashInfer's trtllm all-reduce (`trtllm_call`)."""
+
+    def __enter__(self):
+        import flashinfer.comm.allreduce as FA
+
+        self.calls: list[dict[str, Any]] = []
+        self.inner = FA.trtllm_allreduce_fusion
+
+        def tap(*a, **kw):
+            self.calls.append(trtllm_call(kw))
+            return self.inner(*a, **kw)
+
+        FA.trtllm_allreduce_fusion = tap
+        return self
+
+    def __exit__(self, *exc):
+        import flashinfer.comm.allreduce as FA
+
+        FA.trtllm_allreduce_fusion = self.inner
+
+
 class FusedTap:
-    """Records each `fused_allreduce_rms_norm` call's path: `_can_use_flashinfer`'s answer, then either FlashInfer's MNNVL call (its
-    workspace backend, the strategy it resolves, weight_bias and eps) or the module's all-reduce (the norm-module path)."""
+    """Records each `fused_allreduce_rms_norm` call's path: `_can_use_flashinfer`'s answer, then either FlashInfer's fused call (on
+    the MNNVL backend its workspace backend, the strategy it resolves, weight_bias and eps; on trtllm's `trtllm_call`) or the
+    module's all-reduce (the norm-module path)."""
 
     def __enter__(self):
         import flashinfer.comm.allreduce as FA
@@ -738,9 +870,9 @@ class FusedTap:
 
         self.calls: list[dict[str, Any]] = []
         self.saved: list[tuple[Any, ...]] = [(FAR, "_can_use_flashinfer"), (FAR, "tensor_model_parallel_all_reduce"),
-                                             (FA, "trtllm_mnnvl_fused_allreduce_add_rmsnorm")]
+                                             (FA, "trtllm_mnnvl_fused_allreduce_add_rmsnorm"), (FA, "trtllm_allreduce_fusion")]
         self.saved = [(m, n, getattr(m, n)) for m, n in self.saved]
-        can_use, reduce, mnnvl = (f for _, _, f in self.saved)
+        can_use, reduce, mnnvl, trtllm = (f for _, _, f in self.saved)
 
         def tap_can_use(h, tp):
             ok, most = can_use(h, tp)
@@ -759,7 +891,13 @@ class FusedTap:
                                   epsilon=kw.get("epsilon"))
             return mnnvl(*args, **kw)
 
-        for (m, n, _), f in zip(self.saved, (tap_can_use, tap_reduce, tap_mnnvl)):
+        def tap_trtllm(*args, **kw):
+            call = trtllm_call(kw)
+            if call["pattern"] == FI_RESIDUAL_RMSNORM:
+                self.calls[-1].update(path=FUSED, backend="trtllm", **{k: v for k, v in call.items() if k != "pattern"})
+            return trtllm(*args, **kw)
+
+        for (m, n, _), f in zip(self.saved, (tap_can_use, tap_reduce, tap_mnnvl, tap_trtllm)):
             setattr(m, n, f)
         return self
 
@@ -846,13 +984,13 @@ def allreduce_case(rank: int, case: dict[str, Any]) -> dict[str, Any]:
 
     x = _tensor(_load(case["ops"])["parts"][rank])
     probe = case["phase"] in PROBE_PHASES + NCCL_PROBE_PHASES
-    with CommTap() as tap:
+    with CommTap() as tap, TrtllmTap() as fi:
         outs = [all_reduce(x.clone()).clone() for _ in range(4 if probe else 2)]
     torch.cuda.synchronize()
     d = Path(case["out"]) / f"rank{rank}"
     d.mkdir(parents=True, exist_ok=True)
     np.save(d / "out.npy", _u16(outs[0]))
-    return {"comms": tap.seen, "deterministic": all(_same(outs[0], o) for o in outs[1:]),
+    return {"comms": tap.seen, "fi_calls": fi.calls, "deterministic": all(_same(outs[0], o) for o in outs[1:]),
             "us": None if probe else _time_us(lambda: all_reduce(x)), "kernels": _kernels(lambda: all_reduce(x))}
 
 
@@ -960,6 +1098,45 @@ def nccl_choice(logs: dict[str, Any], nbytes: int) -> list[dict[str, Any]]:
             if t["func"] == "AllReduce" and t["bytes"] == nbytes]
 
 
+NCCL_RING = re.compile(r"^Channel (\d+)/(\d+) :((?: \d+)+)\s*$")
+
+
+def nccl_ring_of(logs: dict[str, Any], sizes: Sequence[int]) -> dict[str, Any]:
+    """NCCL's ring from device 0's init lines in every set of rank processes: ``ring`` when every channel of every set states the
+    same order of the `WORLD` ranks, ``channels`` their count; ``tuned`` when each all-reduce of `sizes` tokens logged RING/SIMPLE on
+    exactly those channels, from 0 (`T.nccl_ring_runs`' plan); ``ok`` all three."""
+    rings, counts = set(), set()
+    for log in logs.values():
+        for line in log.get("init", []):
+            m = NCCL_RING.match(line)
+            if m:
+                rings.add(tuple(int(r) for r in m[3].split()))
+                counts.add(int(m[2]))
+    ring = next(iter(rings)) if len(rings) == 1 and sorted(next(iter(rings))) == list(range(WORLD)) else None
+    channels = next(iter(counts)) if len(counts) == 1 else None
+    tuned = channels is not None and bool(sizes) and all(
+        {(t["algo"], t["proto"], t["channels"]) for t in nccl_choice(logs, M * HIDDEN * 2)} == {("RING", "SIMPLE", f"0..{channels - 1}")}
+        for M in sizes)
+    return {"ring": list(ring) if ring else None, "channels": channels, "rings": sorted(rings), "tuned": tuned,
+            "ok": ring is not None and tuned}
+
+
+def ring_layout_check(probes: dict[str, Any], ring: dict[str, Any]) -> dict[str, Any]:
+    """Per probed M, whether the NCCL probe's decoded runs and trees are `T.nccl_ring_layout`'s at the logged ring and channels,
+    with the first run that differs."""
+    out: dict[str, Any] = {}
+    for M, r in probes.get("runs", {}).items():
+        if not ring.get("ok"):
+            out[M] = {"ok": False, "first_differ": "no ring"}
+            continue
+        got = [(lo, hi, TN.multimem_tree(r["trees"][t], WORLD) if t >= 0 else None) for lo, hi, t in r["runs"]]
+        want = T.nccl_ring_layout(ring["ring"], WORLD, int(M) * HIDDEN, ring["channels"])
+        first = next((i for i, (g, w) in enumerate(zip(got, want)) if g != w), None if len(got) == len(want) else min(len(got), len(want)))
+        out[M] = {"ok": first is None and r["fit"] == "bf16", "runs": len(got), "fit": r["fit"],
+                  "first_differ": None if first is None else {"got": got[first:first + 1], "want": want[first:first + 1]}}
+    return out
+
+
 # ---------------------------------------------------------------------------------------------------------------------- compare
 TOTALS = ("words", "mismatch", "normed_words", "fma1_mismatch", "fma0_mismatch", "fma_differ", "rank_mismatch", "reference",
           "twin_mismatch")
@@ -990,6 +1167,8 @@ def _compare_fused(job: dict[str, Any], rec: dict[str, Any], ops: dict[str, np.n
     rec["rank_mismatch"] = sum(int((g[n] != got[0][n]).sum()) for g in got[1:] for n in ("normed", "residual"))
     if not job["model"]:
         return rec
+    if job["model"] == "trtllm":
+        return _compare_trtllm_fused(job, rec, ops, got[0])
     parts, res, w = (np.asarray(ops[k]) for k in ("parts", "res", "w"))
     shot, cluster, N = job["shot"], job["cluster"], res.shape[1]
     want = {f: K.mnnvl_norm_rows(parts, res, w, shot, cluster, EPS, bool(f)) for f in (1, 0)}
@@ -1010,11 +1189,39 @@ def _compare_fused(job: dict[str, Any], rec: dict[str, Any], ops: dict[str, np.n
     return rec
 
 
+def _compare_trtllm_fused(job: dict[str, Any], rec: dict[str, Any], ops: dict[str, np.ndarray],
+                          got: dict[str, np.ndarray]) -> dict[str, Any]:
+    """A trtllm fused call's words against `trtllm_norm_rows` at each candidate cluster (``job["clusters"]``) and contraction:
+    ``fits`` the normed words each differs on, ``differ`` per cluster the words the contractions differ on, the residual words
+    against their one model; the reference at every candidate. The main process picks the cluster (`decide_geometry`)."""
+    parts, res, w = (np.asarray(ops[k]) for k in ("parts", "res", "w"))
+    shot, N = job["shot"], res.shape[1]
+    want = {(c, f): K.trtllm_norm_rows(parts, res, w, shot, c, EPS, bool(f)) for c in job["clusters"] for f in (1, 0)}
+    n0, r0 = got["normed"], got["residual"]
+    r_want = next(iter(want.values()))[1]
+    bad = r0 != r_want
+    rec.update(words=r0.size, mismatch=int(bad.sum()), normed_words=n0.size, first_mismatch=_first(bad, r_want, r0, "residual"),
+               fits={f"{c},{f}": int((n0 != v[0]).sum()) for (c, f), v in want.items()},
+               differ={str(c): int((want[(c, 1)][0] != want[(c, 0)][0]).sum()) for c in job["clusters"]},
+               first_fits={f"{c},{f}": _first(n0 != v[0], v[0], n0, f"normed cluster={c} fma={f}") for (c, f), v in want.items()})
+    for row in reference_rows(job["M"]):
+        for (c, f), v in want.items():
+            d = bind(T.AllReduceRmsNormTrtllm, WORLD=WORLD, N=N, SHOT=shot, CLUSTER=c, EPS=EPS, FMA=bool(f))
+            y = evaluate(d, parts[:, row].reshape(-1).tolist(), res[row].tolist(), w.tolist())
+            rec["reference"] += 1
+            rec["twin_mismatch"] += list(y) != v[0][row].tolist() + v[1][row].tolist()
+    return rec
+
+
 def model_rows(job: dict[str, Any], parts: np.ndarray) -> np.ndarray:
-    """The modelled all-reduce of (WORLD, SIZE) partials: FlashInfer's MNNVL at the job's shot, multimem at its trees and FTZ, NCCL
-    at its probe's runs and model, or the custom all-reduce at its stage."""
+    """The modelled all-reduce of (WORLD, SIZE) partials: FlashInfer's MNNVL or trtllm at the job's shot, multimem at its trees and
+    FTZ, NCCL at its probe's runs and model or on its logged ring, or the custom all-reduce at its stage."""
     if job["model"] == "mnnvl":
         return K.mnnvl_rows(parts, job["shot"])
+    if job["model"] == "trtllm":
+        return K.trtllm_rows(parts, job["shot"])
+    if job["model"] == "ring":
+        return K.nccl_ring_rows(parts, job["ring"]["ring"], job["ring"]["channels"])
     if job["model"] == "multimem":
         return K.multimem_rows(parts, job["trees"], job["ftz"])
     if job["model"] == "nccl":
@@ -1031,12 +1238,25 @@ def nccl_sample(size: int, dec: dict[str, Any]) -> list[int]:
     return sorted(e for e in picked | set(custom_sample(size)) if 0 <= e < size)
 
 
+def ring_sample(size: int, ring: dict[str, Any]) -> list[int]:
+    """`custom_sample` and the first and last elements of up to 64 of the ring's runs spread over the tensor."""
+    runs = T.nccl_ring_runs(WORLD, size, ring["channels"])
+    picked = {e for lo, hi, _ in runs[:: max(1, len(runs) // 64)] for e in (lo, hi - 1)}
+    return sorted(e for e in picked | set(custom_sample(size)) if 0 <= e < size)
+
+
 def reference_word(job: dict[str, Any], parts: np.ndarray, e: int) -> int | None:
     """The plain-integer reference of element `e` of the Definition the job's launch binds; None for an NCCL element whose run's
     tree no Definition states (bf16 adds off a chain)."""
     size = parts.shape[1]
     if job["model"] == "mnnvl":
         d = bind(T.AllReduceMnnvlCoordinate, WORLD=WORLD, SHOT=job["shot"])
+    elif job["model"] == "trtllm":
+        d = bind(T.AllReduceTrtllmCoordinate, WORLD=WORLD, SHOT=job["shot"], FP32ACC=False)
+    elif job["model"] == "ring":
+        ring, channels = tuple(job["ring"]["ring"]), job["ring"]["channels"]
+        c = next(c for lo, hi, c in T.nccl_ring_runs(WORLD, size, channels) if lo <= e < hi)
+        d = bind(T.AllReduceNcclTreeCoordinate, WORLD=WORLD, CHAIN=T.nccl_ring_chain(ring, c))
     elif job["model"] == "multimem":
         owner = next(o for lo, hi, o in T.multimem_owners(WORLD, size) if lo <= e < hi)
         d = bind(T.AllReduceMultimemCoordinate, WORLD=WORLD, TREE=job["trees"][owner], FTZ=job["ftz"])
@@ -1069,7 +1289,8 @@ def _compare(job: dict[str, Any]) -> dict[str, Any]:
     want = model_rows(job, parts).reshape(-1)
     bad = out != want
     rec.update(words=want.size, mismatch=int(bad.sum()), first_mismatch=_first(bad, want, out, "out"))
-    sample = {"multimem": multimem_sample, "nccl": lambda n: nccl_sample(n, job["nccl"])}.get(job["model"], custom_sample)(want.size)
+    sample = {"multimem": multimem_sample, "nccl": lambda n: nccl_sample(n, job["nccl"]),
+              "ring": lambda n: ring_sample(n, job["ring"])}.get(job["model"], custom_sample)(want.size)
     for e in sample:
         rec["reference"] += 1
         rec["twin_mismatch"] += reference_word(job, parts, e) != int(want[e])
@@ -1083,24 +1304,29 @@ def nccl_modelled(c: dict[str, Any]) -> bool:
 
 def jobs_of(cases_: list[dict[str, Any]], trees: Sequence[Any] | None = None, ftz: bool | None = None,
             pins: dict[str, tuple[Sequence[Any] | None, bool | None]] | None = None,
-            nccl: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+            nccl: dict[str, dict[str, Any]] | None = None, ring: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """A comparison job per launch: modelled when the launch runs a Definition's kernel (a fused call on the fused path, an
-    all-reduce on FlashInfer's MNNVL, on multimem once the probes have pinned its trees and FTZ, or on the custom all-reduce) or
-    NCCL's at an M whose NCCL probe decoded (`nccl`: str(M) to its runs and model), else compared across ranks only.  `pins` maps
-    a spawn to its own (trees, ftz), as h7168's probe pins its."""
+    all-reduce on FlashInfer's MNNVL or trtllm, on multimem once the probes have pinned its trees and FTZ, on the custom
+    all-reduce, or on NCCL's ring once its log states it, `nccl_ring_of`) or NCCL's at an M whose NCCL probe decoded (`nccl`: str(M)
+    to its runs and model), else compared across ranks only.  `pins` maps a spawn to its own (trees, ftz), as h7168's probe pins
+    its."""
     out = []
     for c in cases_:
         job = {k: c[k] for k in ("key", "phase", "M", "ops", "out")}
         if c["phase"] == "fused":
             job["model"] = c["path"] == FUSED
-            if job["model"]:
+            if job["model"] and TRTLLM:
+                job.update(model="trtllm", shot=c["shot"], clusters=trtllm_clusters(c["M"], c["shot"]))
+            elif job["model"]:
                 job.update(shot=c["shot"], cluster=c["cluster"])
         else:
             tr, fz = (pins or {}).get(c["spawn"], (trees, ftz))
             job["model"] = MODEL.get(c["comm"])
             if job["model"] == "multimem" and (tr is None or fz is None):
                 job["model"] = None
-            if nccl_modelled(c) and nccl and str(c["M"]) in nccl:
+            if job["model"] == "ring":
+                job.update(model="ring" if ring and ring.get("ok") else None, ring=ring)
+            elif nccl_modelled(c) and nccl and str(c["M"]) in nccl:
                 job.update(model="nccl", nccl=nccl[str(c["M"])])
             job.update(shot=c["shot"], stage=c["stage"], trees=tr, ftz=fz)
         out.append(job)
@@ -1108,16 +1334,28 @@ def jobs_of(cases_: list[dict[str, Any]], trees: Sequence[Any] | None = None, ft
 
 
 # ------------------------------------------------------------------------------------------------------------------------ bind
-def bind_check(cases_: list[dict[str, Any]], trees: list | None, ftz: bool | None) -> dict[str, Any]:
+def bind_check(cases_: list[dict[str, Any]], trees: list | None, ftz: bool | None,
+               ring: dict[str, Any] | None = None) -> dict[str, Any]:
     """Every Definition a launch of `cases_` binds binds at its statics, its operands at the served shapes; the multimem one at
-    the probes' trees and FTZ (a chain and IEEE adds when they are not pinned, which states only the shape)."""
-    geoms = sorted({(c["shot"], c["cluster"]) for c in cases_ if c.get("path") == FUSED})
-    targets = [(bind(T.AllReduceRmsNormMnnvl, WORLD=WORLD, N=HIDDEN, SHOT=s, CLUSTER=c, EPS=EPS, FMA=f),
+    the probes' trees and FTZ (a chain and IEEE adds when they are not pinned, which states only the shape), the ring one at the
+    logged ring (0..WORLD-1 on one channel when the log states none, which states only the shape), a trtllm fused one at every
+    candidate cluster."""
+    if TRTLLM:
+        geoms = sorted({(c["shot"], k) for c in cases_ if c.get("path") == FUSED for k in trtllm_clusters(c["M"], c["shot"])})
+    else:
+        geoms = sorted({(c["shot"], c["cluster"]) for c in cases_ if c.get("path") == FUSED})
+    fused = T.AllReduceRmsNormTrtllm if TRTLLM else T.AllReduceRmsNormMnnvl
+    targets = [(bind(fused, WORLD=WORLD, N=HIDDEN, SHOT=s, CLUSTER=c, EPS=EPS, FMA=f),
                 [[WORLD, HIDDEN], [HIDDEN], [HIDDEN], [2 * HIDDEN]]) for s, c in geoms for f in (False, True)]
     trees_ = tuple(trees) if trees else (T.chain(WORLD),) * WORLD
+    ring_ = (tuple(ring["ring"]), ring["channels"]) if ring and ring.get("ok") else (tuple(range(WORLD)), 1)
     for c in cases_:
         size, comm = c["M"] * c["H"], c.get("comm")
-        if comm == "fi_ar_comm":
+        if comm == "fi_ar_comm" and TRTLLM:
+            d = bind(T.AllReduceTrtllm, WORLD=WORLD, N=size, SHOT=c["shot"], FP32ACC=False)
+        elif comm == "pynccl_comm" and TRTLLM:
+            d = bind(T.AllReduceNcclRing, WORLD=WORLD, SIZE=size, RING=ring_[0], CHANNELS=ring_[1])
+        elif comm == "fi_ar_comm":
             d = bind(T.AllReduceMnnvl, WORLD=WORLD, N=size, SHOT=c["shot"])
         elif comm == "symm_mem_comm":
             d = bind(T.AllReduceMultimem, WORLD=WORLD, SIZE=size, TREES=trees_, FTZ=bool(ftz))
@@ -1137,10 +1375,10 @@ def dispatch_check(spawn: dict[str, Any], comms: Sequence[dict[str, Any] | None]
     """Whether every rank's communicators (`communicators`) are its spawn's setting's: the custom all-reduce on or off and, on,
     fully connected at its cap (`CUSTOM_SYMM_MAX_BYTES` beside symmetric memory, else `CUSTOM_MAX_BYTES`, `expected_comm`); torch's
     symmetric memory on or off, at `SYMM_MEM_MAX_BYTES`; FlashInfer's all-reduce at `FI_MAX_BYTES`; no other all-reduce."""
-    custom, symm = spawn["custom_all_reduce"], spawn["symm_mem"]
+    custom, symm = spawn["custom_all_reduce"], spawn["symm_mem"] and not TRTLLM
     want: dict[str, Any] = {"custom_all_reduce_enabled": custom, "ca_comm": custom, "symm_mem_comm": symm, "fi_ar_comm": True,
                             "qr_comm": False, "fi_pcie_ipc_ar_comm": False, "aiter_ar_comm": False,
-                            "fi_ar_comm.max_workspace_size": T.FI_MAX_BYTES}
+                            "fi_ar_comm.max_workspace_size": B300_FI_AR_MAX_BYTES if TRTLLM else T.FI_MAX_BYTES}
     if custom:
         want.update({"ca_comm.max_size": T.CUSTOM_SYMM_MAX_BYTES if symm else T.CUSTOM_MAX_BYTES, "ca_comm.fully_connected": True})
     if symm:
@@ -1154,8 +1392,18 @@ def dispatch_check(spawn: dict[str, Any], comms: Sequence[dict[str, Any] | None]
 def _call_ok(call: dict[str, Any], case: dict[str, Any]) -> bool:
     if case["path"] == UNFUSED:
         return call["path"] == UNFUSED and not call["can_use"]
-    return (call["path"] == FUSED and call["can_use"] and call["max_token_num"] == FUSED_MAX and call.get("backend") == "mnnvl"
-            and call.get("shot") == case["shot"] and call.get("weight_bias") == 0.0 and call.get("epsilon") == EPS)
+    backend = ("trtllm" if TRTLLM else "mnnvl")
+    return (call["path"] == FUSED and call["can_use"] and call["max_token_num"] == FUSED_MAX and call.get("backend") == backend
+            and call.get("shot") == case["shot"] and call.get("weight_bias") == 0.0 and call.get("epsilon") == EPS
+            and (not TRTLLM or call.get("fp32_acc") is True))
+
+
+def _fi_calls_ok(x: dict[str, Any], case: dict[str, Any]) -> bool:
+    """A trtllm all-reduce launch's FlashInfer calls: one per communicator call, each plain (`kAllReduce`) at the case's shot
+    without fp32 accumulation."""
+    calls = x.get("fi_calls") or []
+    return len(calls) == len(x["comms"]) and all(
+        (c["pattern"], c["shot"], c["fp32_acc"]) == (0, case["shot"], False) for c in calls)
 
 
 def launch_ok(case: dict[str, Any], recs: list[dict[str, Any]]) -> bool:
@@ -1172,6 +1420,8 @@ def launch_ok(case: dict[str, Any], recs: list[dict[str, Any]]) -> bool:
                 return False
         elif x["comms"] != [comm] * len(x["comms"]) or len(x["comms"]) < 2:
             return False
+        elif TRTLLM and comm == "fi_ar_comm" and not _fi_calls_ok(x, case):
+            return False
     k = recs[0]["cases"][key].get("kernels")
     if comm in KERNEL and isinstance(k, list):
         return any(KERNEL[comm].format(stage=case.get("stage")) in n for n in k)
@@ -1184,6 +1434,31 @@ def fma_of(t: dict[str, Any]) -> int | None:
         return None
     ok = [f for f in (1, 0) if t[f"fma{f}_mismatch"] == 0]
     return ok[0] if len(ok) == 1 else None
+
+
+def decide_geometry(doc: dict[str, Any]) -> dict[str, Any]:
+    """Per shot of the trtllm fused calls, the (most threads per CTA, contraction) under which every call's normed words equal the
+    model at `T.trtllm_grid`'s cluster: decided when every such pair gives each call one cluster and one contraction. A decided
+    shot sets each call's ``cluster`` in ``case_list`` and its comparison's ``fma*_mismatch`` and ``fma_differ`` at that cluster."""
+    by = {r["key"]: r for r in doc["comparisons"]}
+    out: dict[str, Any] = {}
+    for shot in (1, 2):
+        cs = [c for c in doc["case_list"] if c.get("path") == FUSED and c["shot"] == shot and "fits" in by.get(c["key"], {})]
+        grid = {mt: {c["key"]: T.trtllm_grid(c["M"], HIDDEN, shot, B300_SMS, mt)[1] for c in cs} for mt in MAX_THREADS}
+        ok = [(mt, f) for mt in MAX_THREADS for f in (1, 0)
+              if cs and all(by[k]["fits"][f"{cl},{f}"] == 0 for k, cl in grid[mt].items())]
+        views = {(json.dumps(grid[mt], sort_keys=True), f) for mt, f in ok}
+        decided = len(views) == 1
+        out[str(shot)] = {"fit": [list(x) for x in ok], "decided": decided,
+                          "max_threads": [mt for mt, _ in ok] if decided else None, "fma": ok[0][1] if decided else None}
+        if not decided:
+            continue
+        clusters = grid[ok[0][0]]
+        for c in cs:
+            c["cluster"] = clusters[c["key"]]
+            r = by[c["key"]]
+            r.update({f"fma{f}_mismatch": r["fits"][f"{c['cluster']},{f}"] for f in (1, 0)}, fma_differ=r["differ"][str(c["cluster"])])
+    return out
 
 
 def _shot_totals(doc: dict[str, Any], shot: int) -> dict[str, int]:
@@ -1205,7 +1480,7 @@ def case_verdicts(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
             ok = ok and t["words"] > 0 and t["mismatch"] == 0 and t["reference"] > 0 and t["twin_mismatch"] == 0
         if c.get("path") == FUSED:
             fma = doc["fma"].get(str(c["shot"]))
-            ok = ok and fma is not None and t[f"fma{fma}_mismatch"] == 0
+            ok = ok and fma is not None and t[f"fma{fma}_mismatch"] == 0 and c.get("cluster") is not None
         r0 = recs[0]["cases"].get(c["key"], {}) if recs else {}
         out[c["key"]] = {"ok": bool(ok), "M": c["M"], "spawn": c["spawn"], "totals": t, "us": r0.get("us"),
                          "path": [x["path"] for x in r0.get("calls", [])] or r0.get("comms")}
@@ -1221,22 +1496,33 @@ def routes(doc: dict[str, Any]) -> dict[str, Any]:
         keys = [c["key"] for c in cs if sel(c)]
         return bool(keys) and all(verdicts[k]["ok"] for k in keys)
 
+    fused = all_ok(lambda c: c["phase"] == "fused") and all(doc["fma"].get(str(s)) is not None for s in (1, 2))
+    decode = all_ok(lambda c: c.get("comm") == "fi_ar_comm" and c["phase"] == "allreduce")
+    if TRTLLM:
+        return {"fused": fused, "decode": decode, "nccl": all_ok(lambda c: c.get("comm") == "pynccl_comm" and c["phase"] == "allreduce")}
     probes = doc.get("probes", {})
     served = (probes.get("trees") is not None and probes.get("agree") is True and probes.get("ftz") is not None
               and all_ok(lambda c: c.get("comm") == "symm_mem_comm" and c["phase"] == "allreduce")
               and all_ok(lambda c: c["phase"] == "probe") and all_ok(lambda c: c["phase"] == "again"))
-    return {"fused": all_ok(lambda c: c["phase"] == "fused") and all(doc["fma"].get(str(s)) is not None for s in (1, 2)),
-            "decode": all_ok(lambda c: c.get("comm") == "fi_ar_comm" and c["phase"] == "allreduce"),
-            "served": served, "switch": all_ok(lambda c: c["phase"] == "switch" and c.get("comm") == "ca_comm")}
+    return {"fused": fused, "decode": decode, "served": served,
+            "switch": all_ok(lambda c: c["phase"] == "switch" and c.get("comm") == "ca_comm")}
 
 
 def prefill_of(r: dict[str, Any]) -> str | None:
+    if "nccl" in r:
+        return "fi_ar_comm" if r["decode"] and r["nccl"] else None
     return "served" if r["served"] else "switch" if r["switch"] else None
 
 
 def _verdict(doc: dict[str, Any]) -> bool:
     r = doc["routes"]
     prefill = prefill_of(r)
+    if TRTLLM:
+        need = {s for s in ("served", "served_again") if any(c["spawn"] == s for c in doc["case_list"])}
+        errs = [k for k in doc["errors"] if k.split("/")[0] in need | {"bind"}]
+        return (doc["gate"]["ok"] and doc["bind"].get("ok") is True and not errs and r["fused"] and prefill is not None
+                and doc["nccl"]["ok"] is not False
+                and all(len(doc["ranks"].get(s, [])) == WORLD and doc["dispatch"].get(s, {}).get("ok") is True for s in need))
     need = {"served", *({"served_again"} if prefill == "served" else {"switch"} if prefill == "switch" else set())}
     errs = [k for k in doc["errors"] if k.split("/")[0] in need | {"bind"}]
     return (doc["gate"]["ok"] and doc["bind"].get("ok") is True and not errs and r["fused"] and r["decode"] and prefill is not None
@@ -1266,11 +1552,14 @@ def nccl_verdict(doc: dict[str, Any]) -> dict[str, Any]:
     if not any(c["phase"] in NCCL_PROBE_PHASES for c in doc["case_list"]):
         return {"ok": None}
     p, H = doc.get("nccl_probes", {}), HIDDEN
+    layout = doc.get("nccl_layout", {})
     ok = (doc["gate"]["ok"] and p.get("agree") is True and all(doc["cases"][k]["ok"] for k in keys)
           and all(len(doc["ranks"].get(s, [])) == WORLD and doc["dispatch"].get(s, {}).get("ok") is True
-                  for s in ("served", "served_again")))
+                  for s in ("served", "served_again"))
+          and (not TRTLLM or (doc.get("nccl_ring", {}).get("ok") is True and bool(layout) and all(v["ok"] for v in layout.values()))))
     per_m = {M: {"runs": len(r["runs"]), "trees": [tree_str(t) for t in r["trees"]], "chains": r["chains"], "model": r["fit"],
-                 "tuning": nccl_choice(doc.get("nccl_log", {}), int(M) * H * 2)} for M, r in sorted(p.get("runs", {}).items())}
+                 "tuning": nccl_choice(doc.get("nccl_log", {}), int(M) * H * 2), "ring_layout": layout.get(M, {}).get("ok")}
+             for M, r in sorted(p.get("runs", {}).items())}
     return {"ok": bool(ok), "M": per_m}
 
 
@@ -1284,7 +1573,8 @@ def coverage(doc: dict[str, Any], ok: bool) -> list[dict[str, Any]]:
     groups: dict[tuple[str, int, str], list[tuple[int, bool]]] = {}
     for c in doc["case_list"]:
         route = "fused" if c.get("path") == FUSED else c.get("comm")
-        if (route in ("fused", *MODEL) or (nccl_ok and nccl_modelled(c))) and family_ok.get(c["spawn"]):
+        ring_ok = route != "pynccl_comm" or not TRTLLM or nccl_ok
+        if (route in ("fused", *MODEL) and ring_ok or (nccl_ok and nccl_modelled(c))) and family_ok.get(c["spawn"]):
             groups.setdefault((c["setting"], c["H"], route), []).append((c["M"], doc["cases"][c["key"]]["ok"]))
     return [{"setting": s, "N": n, "route": r, "M": sorted({m for m, _ in ms})} for (s, n, r), ms in sorted(groups.items())
             if all(g for _, g in ms)]
@@ -1353,10 +1643,15 @@ def _nccl_tunings(doc: dict[str, Any], M: int) -> set[tuple]:
 def register_verdict(doc: dict[str, Any]) -> dict[str, Any]:
     """Whether the run holds a node record (`node_record`): the gate, the bindings, both served spawns' every rank and dispatch,
     every multimem probe GO, its trees one per owner and FTZ decided, the same in both sets of rank processes, and the ``nccl``
-    verdict unless no NCCL probe ran, with one fit and at each probed M one tuning logged."""
+    verdict unless no NCCL probe ran, with one fit and at each probed M one tuning logged.  On trtllm's node (no multimem): GLM-5.3's
+    verdict, both shots' geometry decided and the ``nccl`` verdict."""
     probes = [c["key"] for c in doc["case_list"] if c["phase"] in ("probe", "again")]
     p, need = doc.get("probes", {}), ("served", "served_again")
     errs = [k for k in doc["errors"] if k.split("/")[0] in (*need, "bind")]
+    if TRTLLM:
+        geo = doc.get("geometry", {})
+        return {"ok": bool(_verdict(doc) and doc["nccl"]["ok"] is True and all(geo.get(s, {}).get("decided") for s in ("1", "2"))
+                           and all(len(doc["ranks"].get(s, [])) == WORLD for s in need))}
     runs = doc.get("nccl_probes", {}).get("runs", {})
     tuned = doc["nccl"]["ok"] is not True or (len({r["fit"] for r in runs.values()}) == 1 and all(
         len(t := _nccl_tunings(doc, int(M))) == 1 and None not in next(iter(t)) for M in runs))
@@ -1372,7 +1667,9 @@ def node_record(doc: dict[str, Any], commit: str | None = None) -> dict[str, Any
     are the run's, added with it): the gate's device and driver, the versions, the probes' trees, FTZ and [N, M] (h7168's when its
     verdict holds at the same trees), NCCL's fit and per probed M its tuning and runs when its verdict holds, and per (setting, N,
     route) of symmetric memory's, and NCCL's when it is one f32 sum on one tree (NVLS, `tp_allreduce_nodes.nvls_tree`), the fewest and
-    most tokens of its launches, every one GO."""
+    most tokens of its launches, every one GO.  On trtllm's node, `trtllm_node_record`."""
+    if TRTLLM:
+        return trtllm_node_record(doc, commit)
     g, env, p = doc["gate"], doc["environment"], doc["probes"]
     h7168 = doc["h7168"].get("ok") is True and doc["h7168"].get("same_as_glm53") is True
     spawns, logs = ("served", "served_again", *(("h7168",) if h7168 else ())), doc.get("nccl_log", {})
@@ -1410,6 +1707,50 @@ def node_record(doc: dict[str, Any], commit: str | None = None) -> dict[str, Any
     return TN.check_node_record(json.loads(json.dumps(rec)), cited=False)
 
 
+def trtllm_node_record(doc: dict[str, Any], commit: str | None = None) -> dict[str, Any]:
+    """The node record of trtllm's node (no multimem): the device and versions; the sizes vLLM's dispatch read (``dispatch``: the
+    communicators' FlashInfer cap and custom all-reduce ``max_size``, the fused budget, no symmetric memory); NCCL's bf16 fit with
+    per probed M its tuning and decoded runs; and per route the fewest and most tokens of its GO launches at each of its statics:
+    the fused call's shot, cluster (`decide_geometry`) and contraction (`AllReduceRmsNormTrtllm_v1`), FlashInfer's all-reduce's shot
+    (`AllReduceTrtllm_v1`), NCCL's ring and channels (`AllReduceNcclRing_v1`)."""
+    g, env, logs = doc["gate"], doc["environment"], doc.get("nccl_log", {})
+    comms, ring = doc["communicators"]["served"], doc["nccl_ring"]
+    runs = sorted(doc["nccl_probes"]["runs"].items(), key=lambda kv: int(kv[0]))
+    sizes = []
+    for M, r in runs:
+        ((algo, proto, channels),) = _nccl_tunings(doc, int(M))
+        sizes.append({"N": HIDDEN, "M": int(M), "bytes": int(M) * HIDDEN * 2, "algo": algo, "proto": proto, "channels": channels,
+                      "runs": [list(x) for x in r["runs"]], "trees": r["trees"]})
+    spans: dict[tuple, list[tuple[int, bool]]] = {}
+    for c in doc["case_list"]:
+        if c["spawn"] not in ("served", "served_again") or c["phase"] in NCCL_PROBE_PHASES:
+            continue
+        if c.get("path") == FUSED:
+            key = ("fused", "AllReduceRmsNormTrtllm_v1",
+                   json.dumps({"SHOT": c["shot"], "CLUSTER": c["cluster"], "FMA": bool(doc["fma"][str(c["shot"])])}))
+        elif c.get("comm") == "fi_ar_comm":
+            key = ("fi_ar_comm", "AllReduceTrtllm_v1", json.dumps({"SHOT": c["shot"]}))
+        elif c.get("comm") == "pynccl_comm":
+            key = ("pynccl_comm", "AllReduceNcclRing_v1", json.dumps({"RING": ring["ring"], "CHANNELS": ring["channels"]}))
+        else:
+            continue
+        spans.setdefault((c["setting"], c["H"], *key), []).append((c["M"], doc["cases"][c["key"]]["ok"]))
+    routes_ = [{"setting": s, "N": n, "route": r, "lo": min(m for m, _ in ms), "hi": max(m for m, _ in ms), "run_records": [],
+                "definition": d, "statics": json.loads(st)}
+               for (s, n, r, d, st), ms in spans.items() if all(ok for _, ok in ms)]
+    versions = sorted({v for log in logs.values() for v in log.get("version", [])})
+    rec = {"schema": TN.NODE_SCHEMA, "device": {"name": g["name"], "compute_capability": g["compute_cap"], "sms": g["sms"]},
+           "world": WORLD, "versions": {"driver": g.get("driver"), "nccl": versions[0] if len(versions) == 1 else None,
+                                        **{k: env.get(k) for k in ("torch", "vllm", "flashinfer")}},
+           "multimem": None,
+           "dispatch": {"fi_ar_max_bytes": comms["fi_ar_comm.max_workspace_size"], "fused_max_bytes": B300_FUSED_MAX_BYTES,
+                        "custom_max_bytes": comms["ca_comm.max_size"], "symm_mem_max_bytes": None},
+           "nccl": {"fit": "bf16", "sizes": sizes},
+           "routes": sorted(routes_, key=lambda r: (r["setting"], r["N"], r["route"], r["lo"])),
+           "source": [{"run_record": None, "commit": commit}]}
+    return TN.check_node_record(json.loads(json.dumps(rec)), cited=False)
+
+
 def _commit() -> str | None:
     """The source's commit, or None outside a git checkout (a run's record names it)."""
     try:
@@ -1444,23 +1785,31 @@ def gate(min_driver: int, want_cc: str, want_sms: int) -> dict[str, Any]:
 SAVE_PLAIN_MAX = 1 << 24
 
 
-def _save_words(outdir: Path, case_list: list[dict[str, Any]]) -> list[str]:
-    """Rank 0's words of every probe and of the served all-reduce at each probe's M (multimem's and NCCL's), beside the record."""
+def _save_words(outdir: Path, case_list: list[dict[str, Any]], comparisons: Sequence[dict[str, Any]] = (),
+                keep: bool = False) -> list[str]:
+    """Rank 0's words of every probe and (on the multimem node) of the served all-reduce at each probe's M (multimem's and NCCL's),
+    beside the record; with `keep` (``--keep-words``) also every fused launch's (``<key>.normed``, ``<key>.residual``), every
+    launch's of at most `SAVE_PLAIN_MAX` words and every launch whose words differ from its model or across ranks."""
     saved = []
     probed = {"allreduce": (*PROBE_M_AR, *NCCL_PROBE_M), "h7168": DSV4_PROBE_M}
+    bad = {r["key"] for r in comparisons if r.get("mismatch") or r.get("rank_mismatch")}
     for c in case_list:
-        if (c["phase"] in PROBE_PHASES + NCCL_PROBE_PHASES
-                or (c.get("comm") in ("symm_mem_comm", "pynccl_comm") and c["M"] in probed.get(c["phase"], ()))):
-            src = Path(c["out"]) / "rank0" / "out.npy"
-            if src.exists():
-                dst = outdir / "words" / f"{c['key'].replace('/', '_')}.npy"
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                if c["M"] * c["H"] > SAVE_PLAIN_MAX:
-                    dst = dst.with_suffix(".npz")
-                    np.savez_compressed(dst, out=np.load(src))
-                else:
-                    shutil.copyfile(src, dst)
-                saved.append(str(dst.relative_to(outdir)))
+        kept = keep and (c["phase"] == "fused" or c["M"] * c["H"] <= SAVE_PLAIN_MAX or c["key"] in bad)
+        if not (kept or c["phase"] in PROBE_PHASES + NCCL_PROBE_PHASES
+                or (not TRTLLM and c.get("comm") in ("symm_mem_comm", "pynccl_comm") and c["M"] in probed.get(c["phase"], ()))):
+            continue
+        for name in ("out", "normed", "residual"):
+            src = Path(c["out"]) / "rank0" / f"{name}.npy"
+            if not src.exists():
+                continue
+            dst = outdir / "words" / f"{c['key'].replace('/', '_')}{'' if name == 'out' else '.' + name}.npy"
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if c["M"] * c["H"] > SAVE_PLAIN_MAX:
+                dst = dst.with_suffix(".npz")
+                np.savez_compressed(dst, out=np.load(src))
+            else:
+                shutil.copyfile(src, dst)
+            saved.append(str(dst.relative_to(outdir)))
     return saved
 
 
@@ -1517,6 +1866,9 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
               f"{json.dumps(doc['dispatch'][spawn]['differ'], default=str)} communicators "
               f"{json.dumps(doc['communicators'][spawn], default=str)}", flush=True)
     ran = [c for c in case_list if c["spawn"] in doc["ranks"]]
+    if TRTLLM:
+        doc["nccl_ring"] = nccl_ring_of(doc["nccl_log"], sorted({c["M"] for c in ran if c.get("comm") == "pynccl_comm"}))
+        print(f"[glm53-tp8-ar] NCCL ring {json.dumps(doc['nccl_ring'])}", flush=True)
     doc["probes"] = probe_analysis(ran)
     doc["h7168_probes"] = probe_analysis(ran, ("h7168_probe",))
     trees, ftz = doc["probes"]["trees"], doc["probes"]["ftz"]
@@ -1528,21 +1880,30 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
     for key, p in doc["nccl_probes"]["per_probe"].items():
         print(f"[glm53-tp8-ar] {key} runs={p.get('runs')} undecoded={p.get('undecoded')} first_undecoded={p.get('first_undecoded')} "
               f"model={p['model']} fit={json.dumps(p.get('fit'))} chains={p.get('chains')} {p.get('error', '')}", flush=True)
+    if TRTLLM:
+        doc["nccl_layout"] = ring_layout_check(doc["nccl_probes"], doc["nccl_ring"])
+        print(f"[glm53-tp8-ar] NCCL ring layout {json.dumps(doc['nccl_layout'])}", flush=True)
     for name, cs, (tr, fz) in (("bind", [c for c in case_list if c["spawn"] in GLM_SPAWNS], (trees, ftz)),
                                ("h7168_bind", [c for c in case_list if c["spawn"] == "h7168"], pins["h7168"])):
         try:
-            doc[name] = bind_check(cs, tr, fz) if cs else {"ok": None}
+            doc[name] = bind_check(cs, tr, fz, doc.get("nccl_ring")) if cs else {"ok": None}
         except Exception as e:  # noqa: BLE001
             doc["errors"][name] = _error(e)
             doc[name] = {"ok": False}
     spawn_of = {c["key"]: c["spawn"] for c in ran}
     with ProcessPoolExecutor(max_workers=a.workers, mp_context=multiprocessing.get_context("spawn")) as ex:
-        for res in ex.map(compare, jobs_of(ran, trees, ftz, pins, doc["nccl_probes"]["runs"])):
+        for res in ex.map(compare, jobs_of(ran, trees, ftz, pins, doc["nccl_probes"]["runs"], doc.get("nccl_ring"))):
             if "error" in res:
                 doc["errors"][f"{spawn_of[res['key']]}/compare/{res['key']}"] = res["error"]
             else:
                 doc["comparisons"].append(res)
-    doc["words"] = _save_words(outdir, ran)
+    doc["words"] = _save_words(outdir, ran, doc["comparisons"], getattr(a, "keep_words", False))
+    if TRTLLM:
+        doc["geometry"] = decide_geometry(doc)
+        for key, r in sorted((r["key"], r) for r in doc["comparisons"] if "fits" in r):
+            print(f"[glm53-tp8-ar] fused {key} residual!={r['mismatch']} fits={json.dumps(r['fits'])} differ={json.dumps(r['differ'])}",
+                  flush=True)
+        print(f"[glm53-tp8-ar] geometry {json.dumps(doc['geometry'])}", flush=True)
     doc["fma"] = {str(s): fma_of(_shot_totals(doc, s)) for s in (1, 2)}
     doc["shot_totals"] = {str(s): _shot_totals(doc, s) for s in (1, 2)}
     doc["totals"] = {k: sum(r[k] for r in doc["comparisons"]) for k in TOTALS}
@@ -1570,9 +1931,11 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
         if doc["register"]["ok"]:
             rec = node_record(doc, _commit())
             Path(a.register).write_text(json.dumps(rec, indent=1) + "\n")
-            print(f"GLM53-TP8-NODE-RECORD GO {a.register} trees={'|'.join(sorted({tree_str(t) for t in trees}))} ftz={ftz} "
-                  f"nccl={rec['nccl'] and rec['nccl']['fit']} routes={[(r['route'], r['lo'], r['hi']) for r in rec['routes']]}",
-                  flush=True)
+            node = (f"dispatch={json.dumps(rec['dispatch'])}" if TRTLLM else
+                    f"trees={'|'.join(sorted({tree_str(t) for t in trees}))} ftz={ftz}")
+            shown_routes = [(r["route"], r["lo"], r["hi"], *([r["statics"]] if TRTLLM else [])) for r in rec["routes"]]
+            print(f"GLM53-TP8-NODE-RECORD GO {a.register} {node} nccl={rec['nccl'] and rec['nccl']['fit']} "
+                  f"routes={json.dumps(shown_routes)}", flush=True)
         else:
             print("GLM53-TP8-NODE-RECORD NO-GO: no node record", flush=True)
     doc = seal_record(doc, ok)
@@ -1585,7 +1948,9 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
           f"prefill={doc['prefill'] or 'none'} trees={shown(trees)} ftz={ftz} fma={json.dumps(doc['fma'])} h7168={word[h['ok']]} "
           f"h7168_trees={'same' if h.get('same_as_glm53') else shown(h.get('trees'))} h7168_ftz={h.get('ftz')} "
           f"nccl={word[doc['nccl']['ok']]} nccl_models={sorted({n['model'] for n in doc['nccl'].get('M', {}).values()})} "
-          f"totals={json.dumps(doc['totals'])} no-go cases={[k for k, c in doc['cases'].items() if not c['ok']]} "
+          + (f"geometry={json.dumps({s: g.get('max_threads') for s, g in doc['geometry'].items()})} "
+             f"ring={doc['nccl_ring']['ring']}x{doc['nccl_ring']['channels']} " if TRTLLM else "")
+          + f"totals={json.dumps(doc['totals'])} no-go cases={[k for k, c in doc['cases'].items() if not c['ok']]} "
           f"errors={sorted(doc['errors'])}", flush=True)
     return doc
 
@@ -1608,7 +1973,11 @@ def main(argv: list[str] | None = None) -> int:
                                                   f"{', '.join(REGISTER_PHASES)})")
     ap.add_argument("--register", default=None, metavar="RECORD.json",
                     help="write this node's record (tp_allreduce_nodes.check_node_record) there when its probes hold one; exit 0 then")
+    ap.add_argument("--keep-words", action="store_true",
+                    help="also keep rank 0's words of every fused launch, of every launch of at most 2^24 words and of every launch "
+                         "differing from its model")
     a = ap.parse_args(argv)
+    use_profile(a.want_cc)
     a.only = a.only or ",".join(REGISTER_PHASES if a.register else PHASES)
     doc = run(a)
     return 0 if (doc["register"]["ok"] if a.register else doc["ok"]) else 1

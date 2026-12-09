@@ -1338,6 +1338,185 @@ def test_main_registers_the_node_on_stubbed_ranks(nccl_small, tmp_path, monkeypa
     assert not node.exists() and "GLM53-TP8-NODE-RECORD NO-GO" in capsys.readouterr().out
 
 
+B300_N = 3072
+B300 = ("10.3", 8)
+_PROFILE = ("TRTLLM", "FUSED_MAX", "FUSED_M", "QUICK_FUSED_M", "AR_M", "QUICK_AR_M", "PROBE_M", "SPECIAL", "NCCL_PROBE_M", "PHASES",
+            "REGISTER_PHASES", "MODEL")
+
+
+@pytest.fixture
+def b300(monkeypatch):
+    """The capture under the B300's profile (`use_profile`) at N = 3072 on 8 SMs, so that few tokens fill them: the fused call
+    one-shot to 5 tokens and budgeted to 40, its 5- and 40-token calls on 1 or 2 CTAs by the register regime and its 3- and 12-token
+    ones on 2 under every regime; FlashInfer's all-reduce one-shot to 2 tokens and capped at 6, the custom all-reduce's cap there
+    too, so NCCL takes 7 and 16."""
+    for name in _PROFILE:
+        monkeypatch.setattr(X, name, copy.copy(getattr(X, name)))
+    X.use_profile(X.B300_CC)
+    monkeypatch.setattr(X, "HIDDEN", B300_N)
+    monkeypatch.setattr(X, "B300_SMS", B300[1])
+    monkeypatch.setattr(X, "B300_FI_AR_MAX_BYTES", 6 * B300_N * 2)
+    monkeypatch.setattr(X, "B300_FUSED_MAX_BYTES", 40 * B300_N * 2)
+    monkeypatch.setattr(T, "CUSTOM_MAX_BYTES", 6 * B300_N * 2)
+    monkeypatch.setattr(T, "trtllm_shot", lambda M, N, world, *, fused: 1 if M <= (5 if fused else 2) else 2)
+    monkeypatch.setattr(X, "FUSED_MAX", 40)
+    monkeypatch.setattr(X, "FUSED_M", (3, 5, 12, 40, 41))
+    monkeypatch.setattr(X, "SPECIAL", (("special1", 3, 1), ("special2", 12, 2)))
+    monkeypatch.setattr(X, "PROBE_M", {1: 5, 2: 40})
+    monkeypatch.setattr(X, "AR_M", (2, 6, 7, 16))
+    monkeypatch.setattr(X, "NCCL_PROBE_M", (7, 16))
+    monkeypatch.setattr(X, "SCREEN_CHUNK", 200)
+    monkeypatch.setattr(X, "SCREEN_PAIR", 2)
+    monkeypatch.setattr(X, "reference_rows", lambda M: [M - 1])
+
+
+def _b300_comms() -> dict:
+    return {"fi_ar_comm": True, "qr_comm": False, "fi_pcie_ipc_ar_comm": False, "aiter_ar_comm": False, "ca_comm": True,
+            "symm_mem_comm": False, "pynccl_comm": True, "custom_all_reduce_enabled": True,
+            "fi_ar_comm.max_workspace_size": X.B300_FI_AR_MAX_BYTES, "fi_ar_comm.max_num_tokens": 0,
+            "ca_comm.max_size": T.CUSTOM_MAX_BYTES, "ca_comm.fully_connected": True}
+
+
+def _b300_spawn(max_threads: int, flip: dict):
+    """`spawn_ranks` on 8 B300s stood in for: every fused call's words from `trtllm_norm_rows` at `T.trtllm_grid`'s cluster under
+    `max_threads` (FMA on one-shot, off two-shot), every all-reduce's from `trtllm_rows` or on `RING`'s 32 channels, each rank's
+    records with the node's communicators and FlashInfer calls, and NCCL's log naming the ring and each call's RING/SIMPLE."""
+    def spawn(work, env, custom_ar, cases_):
+        lines = ["h:1:1 [0] NCCL INFO NCCL version 2.29.7+cuda12.9",
+                 *(f"h:1:1 [0] NCCL INFO Channel {c:02d}/32 : {' '.join(map(str, RING))}" for c in range(32))]
+        recs = [{"rank": r, "cases": {}, "errors": {}, "communicators": _b300_comms()} for r in range(X.WORLD)]
+        for c in cases_:
+            c["out"] = str(work / c["key"].replace("/", "_"))
+            ops = {k: np.load(p) for k, p in c["ops"].items()}
+            if c["phase"] == "fused":
+                shot = c.get("shot") or 2
+                cluster = T.trtllm_grid(c["M"], X.HIDDEN, shot, X.B300_SMS, max_threads)[1]
+                normed, res = K.trtllm_norm_rows(ops["parts"], ops["res"], ops["w"], shot, cluster, X.EPS, shot == 1)
+                words = {"normed": normed, "residual": res}
+                call = ({"M": c["M"], "can_use": False, "max_token_num": 0, "path": X.UNFUSED} if c["path"] == X.UNFUSED else
+                        {"M": c["M"], "can_use": True, "max_token_num": X.FUSED_MAX, "path": X.FUSED, "backend": "trtllm",
+                         "shot": c["shot"], "fp32_acc": True, "weight_bias": 0.0, "epsilon": X.EPS})
+                rc = {"calls": [call] * 2, "deterministic": True, "us": 3.0, "kernels": ["void allreduce_fusion_kernel"]}
+            else:
+                flat = ops["parts"].reshape(X.WORLD, -1)
+                fi = c["comm"] == "fi_ar_comm"
+                out = K.trtllm_rows(flat, c["shot"]) if fi else K.nccl_ring_rows(flat, RING, 32)
+                words = {"out": out.reshape(ops["parts"].shape[1:])}
+                n = 4 if c["phase"] in X.NCCL_PROBE_PHASES else 2
+                rc = {"comms": [c["comm"]] * n, "deterministic": True, "us": 3.0, "kernels": [],
+                      "fi_calls": [{"pattern": 0, "shot": c["shot"], "fp32_acc": False}] * n if fi else []}
+                if not fi:
+                    lines.append(f"h:1:1 [0] NCCL INFO AllReduce: {c['M'] * X.HIDDEN * 2} Bytes -> Algo RING proto SIMPLE "
+                                 "channel{Lo..Hi}={0..31}")
+            _write(c, words, flip.get(c["key"]))
+            for r in recs:
+                r["cases"][c["key"]] = rc
+        Path(work).mkdir(parents=True, exist_ok=True)
+        (Path(work) / "nccl.h.0.log").write_text("\n".join(lines) + "\n")
+        return recs
+
+    return spawn
+
+
+@pytest.mark.slow
+def test_main_registers_a_b300_node_on_stubbed_ranks(b300, tmp_path, monkeypatch, capsys) -> None:
+    """`main --want-cc 10.3 --register` with the rank processes stood in for (`_b300_spawn`): only the served spawns, the fused
+    probes screened to tell the clusters apart, each shot's register regime and contraction decided (`decide_geometry`), the
+    trtllm and ring launches modelled, NCCL's ring read off its log with its probes' layout, and the node record it writes: the
+    dispatch, and per route its Definition, statics and tokens.  Cited, the record keys `served_route`, `covered`,
+    `fused_max_tokens`, `route_binding` and `fused_binding` at its device.  A flipped residual word is that case's NO-GO and holds
+    no record; ranks on the 383-thread regime decide it, a 4-CTA cluster nowhere.  About a minute: `main` runs three times."""
+    gate = {"ok": True, "checks": {}, "name": "NVIDIA B300 SXM6 AC", "compute_cap": "10.3", "sms": B300[1], "driver": "595.91.07"}
+    monkeypatch.setattr(X, "gate", lambda *a: gate)
+    monkeypatch.setattr(X.G, "_environment", lambda: {})
+    monkeypatch.setattr(X, "_commit", lambda: "c0ffee")
+    workload = tmp_path / "workload.json"
+    workload.write_text(json.dumps({"engine": {"args": {"disable_custom_all_reduce": False}}}))
+    monkeypatch.setattr(X, "WORKLOAD_PATH", workload)
+    flip: dict = {}
+    monkeypatch.setattr(X, "spawn_ranks", _b300_spawn(1024, flip))
+    out, node = tmp_path / "out", tmp_path / "node.json"
+    argv = ["--out", str(out), "--scratch", str(tmp_path), "--workers", "1", "--want-cc", "10.3", "--want-sms", str(B300[1]),
+            "--register", str(node)]
+    assert X.main(argv) == 0
+    doc = json.loads((out / X.RECORD).read_text())
+    assert set(doc["ranks"]) == {"served", "served_again"} and doc["served"]["setting"] == "defaults"
+    assert not doc["errors"] and doc["ok"] and doc["register"] == {"ok": True} and doc["totals"]["mismatch"] == 0
+    assert doc["geometry"]["1"]["max_threads"] == doc["geometry"]["2"]["max_threads"] == [1024, 767]
+    assert doc["fma"] == {"1": 1, "2": 0} and doc["nccl_ring"]["ring"] == list(RING) and doc["nccl_ring"]["channels"] == 32
+    assert doc["nccl"]["ok"] and all(v["ok"] for v in doc["nccl_layout"].values())
+    rec = TN.check_node_record(json.loads(node.read_text()), cited=False)
+    assert rec["multimem"] is None and TN.node_key(rec) == (B300, X.WORLD, None, None)
+    assert rec["dispatch"] == {"fi_ar_max_bytes": X.B300_FI_AR_MAX_BYTES, "fused_max_bytes": X.B300_FUSED_MAX_BYTES,
+                               "custom_max_bytes": T.CUSTOM_MAX_BYTES, "symm_mem_max_bytes": None}
+    assert [(r["route"], r["lo"], r["hi"], r["statics"]) for r in rec["routes"]] == [
+        ("fi_ar_comm", 2, 2, {"SHOT": 1}), ("fi_ar_comm", 6, 6, {"SHOT": 2}),
+        ("fused", 3, 3, {"SHOT": 1, "CLUSTER": 2, "FMA": True}), ("fused", 5, 5, {"SHOT": 1, "CLUSTER": 1, "FMA": True}),
+        ("fused", 12, 12, {"SHOT": 2, "CLUSTER": 2, "FMA": False}), ("fused", 40, 40, {"SHOT": 2, "CLUSTER": 1, "FMA": False}),
+        ("pynccl_comm", 7, 16, {"RING": list(RING), "CHANNELS": 32})]
+    assert [(s["M"], s["algo"], s["channels"]) for s in rec["nccl"]["sizes"]] == [(7, "RING", "0..31"), (16, "RING", "0..31")]
+    assert any(line.startswith(f"GLM53-TP8-NODE-RECORD GO {node} dispatch=") for line in capsys.readouterr().out.splitlines())
+
+    art = "art:" + "0" * 64
+    rec["source"][0]["run_record"] = art
+    for r in rec["routes"]:
+        r["run_records"] = [art]
+    TN.check_node_record(rec)
+    monkeypatch.setattr(T, "NODE_RECORDS", (*T.NODE_RECORDS, rec))
+    monkeypatch.setattr(T, "CAPTURED", (*T.CAPTURED, *T._node_entries(rec)))
+    settings = T.settings_of(False, {})
+    assert [T.served_route(settings, M, B300_N, device=B300) for M in (6, 7)] == [("defaults", "fi_ar_comm"), ("defaults", "pynccl_comm")]
+    assert T.fused_max_tokens(B300_N, 8, device=B300) == 40 and T.fused_max_tokens(B300_N, 8) == T.FI_MAX_BYTES // (B300_N * 2)
+    ring = T.covered("defaults", B300_N, "pynccl_comm", 9, device=B300)
+    assert ring.runs == (art,) and not T.offset_free(ring, 8) and T.covered("defaults", B300_N, "pynccl_comm", 17, device=B300) is None
+    defn, st = T.route_binding(ring, 8, 7, B300_N)
+    assert defn is T.AllReduceNcclRing and st == {"WORLD": 8, "SIZE": 7 * B300_N, "RING": RING, "CHANNELS": 32}
+    with pytest.raises(ValueError, match="offset"):
+        T.route_binding(ring, 8, 7, B300_N, 1)
+    fi = T.covered("defaults", B300_N, "fi_ar_comm", 6, device=B300)
+    assert T.route_binding(fi, 8, 6, B300_N, 2) == (T.AllReduceTrtllm, {"WORLD": 8, "N": 2 * B300_N, "SHOT": 2, "FP32ACC": False})
+    fused = T.covered("defaults", B300_N, "fused", 40, device=B300)
+    assert T.fused_binding(fused, 8, 40, B300_N, X.EPS, B300[1]) == (
+        T.AllReduceRmsNormTrtllm, {"WORLD": 8, "N": B300_N, "SHOT": 2, "CLUSTER": 1, "EPS": X.EPS, "FMA": False})
+    assert T.covered("defaults", B300_N, "fused", 40, device=H200) is None
+
+    flip["fused/M12"] = ("residual", (1, 5))
+    node.unlink()
+    assert X.main(argv) == 1
+    doc = json.loads((out / X.RECORD).read_text())
+    assert {k for k, c in doc["cases"].items() if not c["ok"]} == {"fused/M12"} and not node.exists()
+    flip.clear()
+    monkeypatch.setattr(X, "spawn_ranks", _b300_spawn(383, flip))
+    assert X.main(argv) == 0
+    doc = json.loads((out / X.RECORD).read_text())
+    assert doc["geometry"]["1"]["max_threads"] == doc["geometry"]["2"]["max_threads"] == [383]
+    assert {r["statics"]["CLUSTER"] for r in json.loads(node.read_text())["routes"] if r["route"] == "fused"} == {2}
+
+
+def test_a_node_record_without_multicast_states_its_dispatch_and_definitions() -> None:
+    """A record whose ``multimem`` is null needs ``dispatch`` and a Definition and statics on every route, takes no symmetric-memory
+    route and refuses two routes of one (setting, N, route) that overlap; one with multimem takes neither."""
+    rec = {"schema": TN.NODE_SCHEMA, "device": {"name": "NVIDIA B300 SXM6 AC", "compute_capability": "10.3", "sms": 148},
+           "world": 8, "versions": dict.fromkeys(("driver", "nccl", "torch", "vllm", "flashinfer")), "multimem": None,
+           "dispatch": {"fi_ar_max_bytes": 1, "fused_max_bytes": 1, "custom_max_bytes": 1, "symm_mem_max_bytes": None},
+           "nccl": None, "source": [{"run_record": None, "commit": None}],
+           "routes": [{"setting": "defaults", "N": 6144, "route": "fused", "lo": 1, "hi": 37, "run_records": [],
+                       "definition": "AllReduceRmsNormTrtllm_v1", "statics": {"SHOT": 1, "CLUSTER": 4, "FMA": True}},
+                      {"setting": "defaults", "N": 6144, "route": "fused", "lo": 38, "hi": 74, "run_records": [],
+                       "definition": "AllReduceRmsNormTrtllm_v1", "statics": {"SHOT": 1, "CLUSTER": 2, "FMA": True}}]}
+    assert TN.check_node_record(copy.deepcopy(rec), cited=False)
+    for change, match in ((lambda r: r.pop("dispatch"), "dispatch"), (lambda r: r["routes"][1].update(lo=37), "repeats"),
+                          (lambda r: r["routes"][0].pop("statics"), "routes"), (lambda r: r["routes"][0].update(route="symm_mem_comm"), "route")):
+        bad = copy.deepcopy(rec)
+        change(bad)
+        with pytest.raises(ValueError, match=match):
+            TN.check_node_record(bad, cited=False)
+    with_mm = copy.deepcopy(TN.NODE_RECORDS[0])
+    with_mm["dispatch"] = rec["dispatch"]
+    with pytest.raises(ValueError, match="dispatch"):
+        TN.check_node_record(with_mm)
+
+
 def test_a_failed_gate_runs_nothing(tmp_path, monkeypatch, capsys) -> None:
     monkeypatch.setattr(X, "gate", lambda *a: {"ok": False, "checks": {"world": False}})
     monkeypatch.setattr(X.G, "_environment", lambda: {})
