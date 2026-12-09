@@ -52,7 +52,7 @@ from verity_vllm.observe.fold.patterns.ops import (
 )
 from verity_vllm.observe.fold.patterns.resolutions import unsupported
 from verity_vllm.observe.fold.patterns.rotary import step_positions
-from verity_vllm.observe.fold.patterns.target import target_of, vocab_kind
+from verity_vllm.observe.fold.patterns.target import _targets, target_of, vocab_kind
 from verity_vllm.observe.fold.resolver import (
     Compute,
     Const,
@@ -434,6 +434,7 @@ class DsaMqaAllocation:
         if isinstance(launch, Unsupported):
             return launch
         parts: list[Compute] = []
+        tp, _recorded = target_of(ctx)
         for r, (i, cu) in enumerate(launch):
             req, position = ctx.start.rows[i]
             n = int(position) + 1
@@ -445,7 +446,7 @@ class DsaMqaAllocation:
                 return unsupported(node, "MQA row or cache does not cover its valid keys", T=n, first_key=cu, output_width=out.shape[1],
                                    cache_slots=ix.slots)
             ov = ViewDesc(out.alloc, out.offset + r * out.strides[0] + cu, (1, n), (out.strides[0], 1), out.dtype, out.device)
-            parts.append(Compute(bind(dsa.DsaMqaLogitsV3, N=n, H=32, D=128), 1,
+            parts.append(Compute(_targets().mqa_logits_spec(tp, n, 32, 128), 1,
                                  (PerRow(_one_row(q, i)), PerRow(_one_row(w, i)), GatherMany(ix.rows, (tuple(map(ix.row, slots)),)),
                                   GatherMany(ix.scales, (tuple(map(ix.scale, slots)),))),
                                  (PerRow(ov),), (node.id,) if not parts else (), hint=f"{_module(node)}/mqa[t={position}]",

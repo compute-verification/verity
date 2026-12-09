@@ -420,7 +420,9 @@ class TargetProfile:
         registered function serves all — `silicon_total.AMPERE_BF16_DOT16_TOTAL`), `hopper` (sm_90: `HopperBF16WgmmaDot16`;
         Hawkeye's `HOPPER_BF16_M16N8K16` and the wgmma re-measurement share the 16:26:-133 pipeline, so FA2's `mma.sync` and
         the GEMM's `wgmma` on an H100 are one registered step), `blackwell_consumer` (sm_120, cc 12.0 exactly: `mma.sync` only, on
-        the same 16:26:-133 pipeline, so `HopperBF16WgmmaDot16` again).  Anything else is `unregistered:<cc>` (rules refuse)."""
+        the same 16:26:-133 pipeline, so `HopperBF16WgmmaDot16` again), `blackwell_datacenter` (cc 10.3 exactly, the B300:
+        `tcgen05.mma kind::f16`, `HopperBF16WgmmaDot16` on its captures; cc 10.0 has no capture of it).  Anything else is
+        `unregistered:<cc>` (rules refuse)."""
         major = self.compute_capability[0]
         if major == 8:
             return "ampere"
@@ -428,6 +430,8 @@ class TargetProfile:
             return "hopper"
         if self.compute_capability == (12, 0):
             return "blackwell_consumer"
+        if self.compute_capability == (10, 3):
+            return "blackwell_datacenter"
         return f"unregistered:{self.capability_str}"
 
     @property

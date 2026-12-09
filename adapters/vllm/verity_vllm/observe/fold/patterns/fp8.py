@@ -228,6 +228,10 @@ class DynamicDeepGemmFp8Linear:
         wroots, sroots = ctx.roots_of(w), ctx.roots_of(ws)
         if not any(r.role == "weight" for r in wroots) or not any(r.role == "weight" for r in sroots):
             return unsupported(node, "weight / weight_scale are not checkpoint parameters (weight Roots)", w=repr(w), ws=repr(ws))
+        tp, _recorded = target_of(ctx)
+        if (kernel := _targets().registered_kernel(tp, "fp8_block_linear")) not in (None, "flashinfer_deepgemm"):
+            return unsupported(node, f"fp8_block_linear on cc {tp.capability_str} runs {kernel!r}, whose Definition reads the weight "
+                                     "scales as UE8M0 bytes, a field the f32 parameter only derives", K=K, N=N, M=M)
         wname, sname = wroots[0].name, sroots[0].name
         outputs: tuple[Operand | None, ...]
         kernels: tuple[str, ...]
