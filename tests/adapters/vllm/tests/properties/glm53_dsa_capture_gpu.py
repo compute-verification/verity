@@ -16,8 +16,9 @@ the verdict without stopping the others.
   gate       `fa2_target_capture_gpu.gate`: driver, cc 9.0, 132 SMs (an H200).
   served     vLLM's switches read back (`served`): not batch invariant, DeepGEMM on and importable; nvcc's version recorded.
   selection  `get_valid_backends` for GLM-5.3's MLA (head size 576, bf16, kv cache "auto", block 64, sparse, 8 heads) puts
-             FLASH_ATTN_MLA_SPARSE first (on cc 10.x FLASHINFER_MLA_SPARSE, `ATTN_BACKEND`), and `is_fused_q_cutedsl_supported`
-             refuses the bf16 query, so `_fused_q_kernel` runs.
+             FLASH_ATTN_MLA_SPARSE first (on cc 10.x FLASHINFER_MLA_SPARSE, `ATTN_BACKEND`; the backend attn checks: in the verdict
+             only with attn), and `is_fused_q_cutedsl_supported` refuses the bf16 query, so `_fused_q_kernel` runs (the q every
+             run launches).
   k          `fused_norm_rope` as `DeepseekV32Attention.forward` calls it (attention.py:338-366), twice on fresh caches, over SEQ tokens
              of one request at positions 0..SEQ-1 in a shuffled block table and EXTRA tokens at far positions (8 without a slot):
              every written indexer-cache slot (128 e4m3 bytes and the f32 scale) against `DsaIndexerKRow_v1{128,64,1e-06}` of the
@@ -713,7 +714,9 @@ def selection() -> dict[str, Any]:
                                                                    has_indexer=True, quantize_mqa=False))
     except Exception as e:  # noqa: BLE001
         rec["fused_q_cutedsl"] = _error(e)
-    rec["ok"] = bool(order and order[0] == ATTN_BACKEND.get(cc_major()) and rec["fused_q_cutedsl"] is False)
+    rec["attention_ok"] = bool(order and order[0] == ATTN_BACKEND.get(cc_major()))
+    rec["q_ok"] = rec["fused_q_cutedsl"] is False
+    rec["ok"] = rec["attention_ok"] and rec["q_ok"]
     return rec
 
 
@@ -1577,13 +1580,21 @@ def cases(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _verdict(doc: dict[str, Any]) -> bool:
-    """Every check of the phases the run ran (`phases`, every phase when it names none)."""
+def checks(doc: dict[str, Any]) -> dict[str, bool]:
+    """Each check of the phases the run ran (`phases`, every phase when it names none), by name: the run-wide ones, rope and
+    topk where they ran, and each compared case (`cases`), so a NO-GO names every one that failed."""
     phases = doc.get("phases", PHASES)
-    return bool(doc["gate"]["ok"] and doc["served"].get("ok") is True and not doc["errors"] and doc["selection"].get("ok") is True
-                and doc["ptx"].get("ok") is True and doc["bind"].get("ok") is True
-                and ("rope" not in phases or doc["rope"].get("ok") is True) and ("topk" not in phases or doc["topk"].get("ok") is True)
-                and all(c["ok"] for c in cases(doc).values()) and _words_ok(doc["totals"]))
+    out = {"gate": bool(doc["gate"]["ok"]), "served": doc["served"].get("ok") is True, "errors": not doc["errors"],
+           "selection": doc["selection"].get("ok" if "attn" in phases else "q_ok") is True,
+           "ptx": doc["ptx"].get("ok") is True,
+           "bind": doc["bind"].get("ok") is True, "words": _words_ok(doc["totals"])}
+    out.update({p: doc[p].get("ok") is True for p in ("rope", "topk") if p in phases})
+    out.update({f"case/{k}": c["ok"] for k, c in cases(doc).items()})
+    return out
+
+
+def _verdict(doc: dict[str, Any]) -> bool:
+    return all(checks(doc).values())
 
 
 def run(out: str, scratch: str | None, min_driver: int, want_cc: str, want_sms: int, workers: int, quick: bool, keys: int = SEQ,
@@ -1661,7 +1672,7 @@ def run(out: str, scratch: str | None, min_driver: int, want_cc: str, want_sms: 
     print(f"ROPE k_pe={names['k_pe']} q_pe={names['q_pe']} forms={json.dumps(forms)} settled={rope.get('ok')}", flush=True)
     print(f"GLM53-DSA {'PARTIAL ' if partial else ''}{'GO' if doc['phases_ok'] else 'NO-GO'} {doc['digest']} "
           f"totals={json.dumps(doc['totals'])} served={doc['served']['ok']} "
-          f"no-go cases={[k for k, c in doc['cases'].items() if not c['ok']]} errors={sorted(doc['errors'])}"
+          f"no-go checks={[k for k, ok in checks(doc).items() if not ok]} errors={sorted(doc['errors'])}"
           + (f" keys={keys} phases={','.join(phases)} (the property needs every phase: ok false)" if partial else ""), flush=True)
     return doc
 

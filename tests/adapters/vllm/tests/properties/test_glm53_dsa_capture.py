@@ -491,7 +491,7 @@ COMPS = [("k", "served"), ("k", "probe"), ("q", "served"), ("logits", "prefill")
 
 
 def _doc() -> dict:
-    return {"schema": X.SCHEMA, "gate": {"ok": True}, "served": {"ok": True}, "errors": {}, "selection": {"ok": True}, "ptx": {"ok": True},
+    return {"schema": X.SCHEMA, "gate": {"ok": True}, "served": {"ok": True}, "errors": {}, "selection": {"attention_ok": True, "q_ok": True, "ok": True}, "ptx": {"ok": True},
             "bind": {"ok": True}, "rope": {"ok": True}, "topk": {"ok": True}, "launches": copy.deepcopy(LAUNCHES),
             "comparisons": [{"phase": p, "case": c, **TOT} for p, c in COMPS], "totals": {k: v * len(COMPS) for k, v in TOT.items()}}
 
@@ -587,7 +587,7 @@ def test_main_end_to_end_on_stubbed_launches(tmp_path, monkeypatch, capsys) -> N
     logits[-1] = {**logits[-1], "paths": {**logits[-1]["paths"], **X._save(tmp_path / "l2", gotd=gotd)}}
 
     def gpu(work, outdir, quick, doc):
-        doc["selection"] = {"ok": True}
+        doc["selection"] = {"attention_ok": True, "q_ok": True, "ok": True}
         doc["rope"] = {"ok": True, "k_pe": {"definition": "RoPEHeadGptJ_v1", "L": ["L_a"], "H": ["H_a"]},
                        "q_pe": {"definition": "RoPEHeadGptJ_v1", "L": ["L_a"], "H": ["H_a"]}}
         doc["topk"] = {"ok": True, "cases": {}}
@@ -607,7 +607,7 @@ def test_main_end_to_end_on_stubbed_launches(tmp_path, monkeypatch, capsys) -> N
     assert doc["env"]["CUDA_HOME"] == "/a/toolkit" and doc["env"]["PATH"].split(":")[1] == "/a/toolkit/bin"
     printed = capsys.readouterr().out
     assert "ROPE k_pe=RoPEHeadGptJ_v1 q_pe=RoPEHeadGptJ_v1" in printed and "GLM53-DSA NO-GO" in printed
-    assert "no-go cases=['k/probe', 'q/served', 'logits/decode', 'attn']" in printed
+    assert "no-go checks=['words', 'case/k/probe', 'case/q/served', 'case/logits/decode', 'case/attn']" in printed
     assert doc["phases"] == list(X.PHASES) and doc["keys"] == X.SEQ and doc["phases_ok"] is False and "PARTIAL" not in printed
 
 
@@ -620,7 +620,7 @@ def test_main_on_the_logits_alone_at_131072_keys(tmp_path, monkeypatch, capsys) 
 
     def gpu(work, outdir, quick, doc):
         got.update(keys=doc["keys"], phases=doc["phases"], chunk=doc["prefill_chunk"])
-        doc["selection"], doc["rope"], doc["topk"] = {"ok": True}, {"ok": None}, {"ok": None}
+        doc["selection"], doc["rope"], doc["topk"] = {"attention_ok": True, "q_ok": True, "ok": True}, {"ok": None}, {"ok": None}
         doc["launches"] += [x for x in copy.deepcopy(LAUNCHES) if x["phase"] == "logits"]
         (work / "logits").mkdir()
         (work / "logits" / "r.npy").write_bytes(b"x")
@@ -641,3 +641,21 @@ def test_main_on_the_logits_alone_at_131072_keys(tmp_path, monkeypatch, capsys) 
 def test_the_record_is_a_registered_property() -> None:
     doc = seal(_doc(), X._verdict(_doc()))
     assert REGISTRY["glm53_dsa_capture"].schema == X.SCHEMA and doc["ok"] and doc["digest"] == digest_of(doc)
+
+
+def _checks_doc(phases, attention_ok, q_ok=True, topk_ok=True):
+    words = {"words": 1, "mismatch": 0, "unresolved": 0, "reference": 1, "twin_mismatch": 0}
+    return {"phases": list(phases), "gate": {"ok": True}, "served": {"ok": True}, "errors": {}, "ptx": {"ok": True},
+            "bind": {"ok": True}, "rope": {"ok": None}, "topk": {"ok": topk_ok}, "totals": words,
+            "selection": {"attention_ok": attention_ok, "q_ok": q_ok, "ok": attention_ok and q_ok},
+            "launches": [{"phase": "logits", "case": c, "checks": {"x": True}} for c in ("prefill", "decode")],
+            "comparisons": [{"phase": "logits", "case": c, **words} for c in ("prefill", "decode")]}
+
+
+def test_a_run_without_attn_reads_no_attention_backend_and_a_no_go_names_its_checks():
+    """A B300's backends put no FA3 first: a logits,topk run is GO on its own phases, a run with attn is not, and a
+    failing topk or q kernel is named."""
+    assert X._verdict(_checks_doc(("logits", "topk"), attention_ok=False))
+    assert [k for k, ok in X.checks(_checks_doc(("logits", "topk"), attention_ok=False, topk_ok=False)).items() if not ok] == ["topk"]
+    assert [k for k, ok in X.checks(_checks_doc(("logits", "topk"), attention_ok=True, q_ok=False)).items() if not ok] == ["selection"]
+    assert not X._verdict(_checks_doc(("logits", "topk", "attn"), attention_ok=False))

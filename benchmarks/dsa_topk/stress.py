@@ -84,6 +84,12 @@ def logits(dist: str, rows: int, cols: int, seed: int) -> torch.Tensor:
         x = torch.where((u >= 0.03) & (u < 0.05), -0.0, x)
         x = torch.where((u >= 0.05) & (u < 0.051), float("inf"), x)
         x = torch.where((u >= 0.051) & (u < 0.052), float("-inf"), x)
+    elif dist == "flat":
+        x = torch.ones_like(x)
+    elif dist == "steps":
+        x = torch.randint(0, 4, (rows, cols), generator=g, device=DEV).float()
+    elif dist == "near":
+        x = torch.round(x * 4) / 4
     elif dist != "randn":
         raise ValueError(dist)
     return x
@@ -416,7 +422,20 @@ def time_cases() -> list[Case]:
             x = logits("randn", rows, 65536, 9)
             out.append(length_op(f"{op}-{rows}x1500-short", op, x, torch.full((rows,), 1500, dtype=torch.int32,
                                                                                device=DEV)))
+    for n in (16384, 65536):
+        ln = torch.full((SERVED_ROWS,), n, dtype=torch.int32, device=DEV)
+        x = logits("randn", SERVED_ROWS, 65536, 10)
+        out.append(length_op(f"persistent_topk-{SERVED_ROWS}x{n}", "persistent_topk", x, ln))
+        tied = x.clone()
+        tied[0] = logits("int", 1, 65536, 11)[0]
+        out.append(length_op(f"persistent_topk-{SERVED_ROWS}x{n}-onetied", "persistent_topk", tied, ln))
+        out.append(length_op(f"persistent_topk-{SERVED_ROWS}x{n}-alltied", "persistent_topk",
+                             logits("int", SERVED_ROWS, 65536, 12), ln))
     return out
+
+
+#: a served decode call's rows; ``-onetied`` gives one of them a tie across the k-th key, ``-alltied`` every one
+SERVED_ROWS = 277
 
 
 #: GLM-5.3's indexer (32 heads of 128) and cache block, and the served prefill chunk of a long prompt
@@ -433,25 +452,23 @@ def share(args) -> None:
     prefilled in chunks of `CHUNK` (each chunk's `fp8_fp4_mqa_logits` and `top_k_per_row_prefill`), and a decode step of
     ``B`` rows at a context of ``n`` keys (`fp8_fp4_paged_mqa_logits` at max_model_len `DECODE_WIDTH`, then the selector
     vLLM calls: ``cooperative_topk`` at most 64 rows, else ``persistent_topk``). Writes ``OUT/share.json``: per shape the
-    logits, the unpatched selector and the canonical one, a call each (the prefill: the whole prompt), and the pass's
-    added time as a share of the indexer's (logits and unpatched selector)."""
+    logits, the unpatched selector and each of ``--variants``' canonical ones (`variant`), a call each (the prefill: the
+    whole prompt), and each pass's added time as a share of the indexer's (logits and unpatched selector)."""
     from vllm.utils.deep_gemm import fp8_fp4_mqa_logits, fp8_fp4_paged_mqa_logits, get_paged_mqa_logits_metadata
     from vllm.utils.platform_utils import num_compute_units
 
     real = real_ops()
-    canon_ns = SimpleNamespace(**vars(real))
-    canon = dsa_topk.install(canon_ns)
+    arms = {spec: arm(real, spec, args.ext) for spec in args.variants.split(",")}
     ws = torch.zeros(WS, dtype=torch.uint8, device=DEV)
     sms = num_compute_units(torch.cuda.current_device())
     rows = []
 
     def measure(name: str, logit_fn, topk_fn, iters: int, **info) -> None:
         o = topk_fn.out
-        t = {"logits_us": device_us(logit_fn, iters),
-             "unpatched_us": device_us(lambda: topk_fn(real, o), iters),
-             "canonical_us": device_us(lambda: topk_fn(canon_ns, o), iters)}
-        t["added_us"] = t["canonical_us"] - t["unpatched_us"]
-        t["share_of_indexer"] = t["added_us"] / (t["logits_us"] + t["unpatched_us"])
+        t = {"logits_us": device_us(logit_fn, iters), "unpatched_us": device_us(lambda: topk_fn(real, o), iters),
+             "canonical_us": {spec: device_us(lambda: topk_fn(ns, o), iters) for spec, (ns, _) in arms.items()}}
+        t["added_us"] = {spec: us - t["unpatched_us"] for spec, us in t["canonical_us"].items()}
+        t["share_of_indexer"] = {spec: us / (t["logits_us"] + t["unpatched_us"]) for spec, us in t["added_us"].items()}
         rows.append({"case": name, **info, **t})
         print(json.dumps(rows[-1]), flush=True)
 
@@ -483,7 +500,10 @@ def share(args) -> None:
         prefill(prompt)
         torch.cuda.empty_cache()
     blocks = DECODE_WIDTH // BLOCK_TOKENS
-    cache = torch.full((blocks, BLOCK_TOKENS, 1, IDX_D + 4), 0x38, dtype=torch.uint8, device=DEV)
+    # A block holds its tokens' fp8 keys, then one fp32 scale a token; keys of one constant byte would tie every logit.
+    cache = torch.cat([_e4m3(blocks, BLOCK_TOKENS * IDX_D, seed=5).view(torch.uint8),
+                       (torch.rand(blocks, BLOCK_TOKENS, generator=_gen(6), device=DEV) + 0.5).view(torch.uint8)],
+                      dim=1).view(blocks, BLOCK_TOKENS, 1, IDX_D + 4)
     for b in (1, 8, 64, 128, 512):
         for n in (16384, 65536):
             q = _e4m3(b, 1, IDX_H, IDX_D, seed=b)
@@ -507,26 +527,46 @@ def share(args) -> None:
             del x
     Path(args.out).mkdir(parents=True, exist_ok=True)
     (Path(args.out) / "share.json").write_text(json.dumps({"device": torch.cuda.get_device_name(), "sms": sms,
-                                                          "rows": rows, "canon": canon.record()}, indent=1) + "\n")
+                                                          "rows": rows, "canon": {spec: canon.record()
+                                                                                  for spec, (_, canon) in arms.items()}},
+                                                         indent=1) + "\n")
+
+
+def ext_ops(d: str):
+    """The canonical selectors (`dsa_topk.extension`) of build directory ``d`` for this device; refused where none is built."""
+    if not d:
+        raise SystemExit(f"the canonical selectors: give --ext DIR or set {dsa_topk.EXT_ENV} (build_ext.py --out DIR)")
+    ext = dsa_topk.extension(d)
+    if ext(DEV) is None:
+        raise SystemExit(f"{d}/manifest.json holds no build for compute capability {torch.cuda.get_device_capability(DEV)}")
+    return ext
+
+
+def arm(real: SimpleNamespace, spec: str, ext_dir: str = "") -> tuple[SimpleNamespace, dsa_topk.Canon]:
+    """vLLM's ops under the plugin's wrappers with `variant` ``spec``'s pass, or for ``ext`` the canonical selectors."""
+    ns = SimpleNamespace(**vars(real))
+    return ns, dsa_topk.install(ns, variant(spec), ext=ext_ops(ext_dir) if spec == "ext" else None)
 
 
 def variant(spec: str) -> dsa_topk.Canon:
-    """``BLOCK:WARPS:SEG_MIN_KEYS[:FILL]`` (``SEG_MIN_KEYS`` ``off``: one program a row), or ``default``."""
-    if spec == "default":
-        return dsa_topk.Canon()
-    block, warps, seg, *rest = spec.split(":")
+    """``[exact:]BLOCK:WARPS:SEG_MIN_KEYS[:FILL[:COUNT_BLOCK[:EXACT_KEYS]]]`` (``SEG_MIN_KEYS`` ``off``: one program a
+    row; ``exact:``: every row the exact pass, `dsa_topk.Canon`'s ``fast=False``), ``default``, ``present`` (the
+    default with ``fast=False``) or ``ext`` (the default, under `arm` the canonical selectors where they run)."""
+    if spec in ("default", "present", "ext"):
+        return dsa_topk.Canon(fast=spec == "default")
+    exact = spec.startswith("exact:")
+    block, warps, seg, *rest = spec.removeprefix("exact:").split(":")
     return dsa_topk.Canon(seg_min_keys=1 << 40 if seg == "off" else int(seg), block=int(block), num_warps=int(warps),
-                          fill=int(rest[0]) if rest else dsa_topk.FILL)
+                          fill=int(rest[0]) if rest else dsa_topk.FILL,
+                          count_block=int(rest[1]) if len(rest) > 1 else dsa_topk.COUNT_BLOCK,
+                          exact_keys=int(rest[2]) if len(rest) > 2 else dsa_topk.EXACT_KEYS, fast=not exact)
 
 
 def time_(args) -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     real = real_ops()
-    arms = {}
-    for spec in args.variants.split(","):
-        ns = SimpleNamespace(**vars(real))
-        arms[spec] = (ns, dsa_topk.install(ns, variant(spec)))
+    arms = {spec: arm(real, spec, args.ext) for spec in args.variants.split(",")}
     rows = []
     for case in time_cases():
         o = torch.empty((case.x.shape[0], K), dtype=torch.int32, device=DEV)
@@ -581,6 +621,75 @@ def plugin(args) -> None:
     print(json.dumps({k: rec[k] for k in ("ok", "wrapped", "one_canon")}), json.dumps(rec["canon"]), flush=True)
     Path(args.out).mkdir(parents=True, exist_ok=True)
     (Path(args.out) / "plugin.json").write_text(json.dumps(rec, indent=1) + "\n")
+
+
+#: (op, rows, keys): each path of the canonical selectors at k = 2048, by the pin's dispatch: prefill's insertion and
+#: radix sorts, its bitmap in static and in dynamic shared memory and past it; persistent_topk's 2,048- and 256-bin
+#: histograms and multi-CTA radix (at most 32 rows), its FilteredTopK at 4,096 bins and past 32,768 keys (more rows)
+TIES_SHAPES = (("prefill", 256, 4096), ("prefill", 256, 16384), ("prefill", 256, 65536), ("prefill", 8, 200000),
+               ("prefill", 4, 300000), ("persistent", 8, 4000), ("persistent", 8, 8192), ("persistent", 16, 20000),
+               ("persistent", 16, 32768), ("persistent", 4, 65536), ("persistent", 4, 262144),
+               ("persistent", 64, 20000), ("persistent", 128, 100000), ("persistent", 512, 32768),
+               ("cooperative", 10, 50000))
+TIES_DISTS = "flat,int,steps,near,bf16,relu,signed,edge"
+TIES_RUNS = 3
+
+
+def ties(args) -> None:
+    """The canonical selectors (`dsa_topk.extension`, through the plugin's wrappers) on `TIES_SHAPES` over logits full of
+    ties: each case `TIES_RUNS` times eagerly and as often replayed from a CUDA graph, every output against
+    `dsa_topk.reference_rows`, and the pin's own op beside it. Writes ``OUT/ties.TAG.json`` with each case's digest and
+    whether every other ``ties.*.json`` in OUT has the same digests; exits 1 unless every output is the reference."""
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    real = real_ops()
+    ns, canon = arm(real, "ext", args.ext)
+    rows_out = []
+    for di, dist in enumerate(args.dists.split(",")):
+        for op, rows, n in TIES_SHAPES:
+            seed = zlib.crc32(f"{dist}/{op}/{rows}/{n}".encode())
+            x = logits(dist, rows, n, seed)
+            if op == "prefill":
+                case = prefill(f"prefill-{rows}x{n}", x, *causal(rows, n - rows))
+            else:
+                case = length_op(f"{op}-{rows}x{n}", f"{op}_topk", x, lens(rows, n // 2, n, seed))
+            ref = dsa_topk.reference_rows(case.x, case.lo, case.n, K)
+            o = torch.empty((rows, K), dtype=torch.int32, device=DEV)
+            got = []
+            for _ in range(TIES_RUNS):
+                o.fill_(-7)
+                case.call(ns, o)
+                got.append(o.clone())
+            g = _graph(lambda c=case: c.call(ns, o))
+            for _ in range(TIES_RUNS):
+                o.fill_(-7)
+                g.replay()
+                got.append(o.clone())
+            pin = [case.run(real) for _ in range(TIES_RUNS)]
+            torch.cuda.synchronize()
+            r = {"case": case.name, "dist": dist, "long_rows": int((case.n > K).sum()),
+                 "ref": all(torch.equal(t, ref) for t in got), "distinct": len({digest(t) for t in got}),
+                 "digest": digest(got[0]), "pin_distinct": len({digest(t) for t in pin}),
+                 "pin_ref": all(torch.equal(t, ref) for t in pin)}
+            rows_out.append(r)
+            print(json.dumps(r), flush=True)
+            del g, x, case, ref, got, pin
+        torch.cuda.empty_cache()
+    digests = {f"{r['dist']}/{r['case']}": r["digest"] for r in rows_out}
+    others = {f.name: json.loads(f.read_text())["digests"] == digests for f in sorted(out.glob("ties.*.json"))
+              if f.name != f"ties.{args.tag}.json"}
+    rec = {"tag": args.tag, "pid": os.getpid(), "device": torch.cuda.get_device_name(), "runs": TIES_RUNS,
+           "canon": canon.record(), "rows": rows_out, "digests": digests, "same_as": others,
+           "ok": all(r["ref"] and r["distinct"] == 1 for r in rows_out) and all(others.values())
+           and all(canon.ext.values())}
+    (out / f"ties.{args.tag}.json").write_text(json.dumps(rec, indent=1) + "\n")
+    bad = [f"{r['dist']}/{r['case']}" for r in rows_out if not (r["ref"] and r["distinct"] == 1)]
+    print(f"TIES {'OK' if rec['ok'] else 'FAIL'} {len(rows_out) - len(bad)} of {len(rows_out)} cases the reference, "
+          f"{TIES_RUNS} eager and {TIES_RUNS} graph runs each; pin's op off the reference in "
+          f"{sum(not r['pin_ref'] for r in rows_out)}, varying in {sum(r['pin_distinct'] > 1 for r in rows_out)}; "
+          f"same as {others}; bad {bad[:20]}", flush=True)
+    if not rec["ok"]:
+        raise SystemExit(1)
 
 
 REGISTRY = Path(__file__).resolve().parents[2] / "adapters/vllm/verity_vllm/definitions/registry/dsa_topk.py"
@@ -750,8 +859,14 @@ def definition(args) -> None:
     real = real_ops()
     passes = {}
     for mode, kw in dsa_topk.MODES.items():
+        if args.modes and mode not in args.modes.split(","):
+            continue
+        if mode == dsa_topk.EXT_MODE and not args.ext:
+            print(f"{mode}: no --ext, not run", flush=True)
+            continue
         ns = SimpleNamespace(**vars(real))
-        passes[mode] = (ns, dsa_topk.install(ns, dsa_topk.Canon(**kw)))
+        ext = ext_ops(args.ext) if mode == dsa_topk.EXT_MODE else None
+        passes[mode] = (ns, dsa_topk.install(ns, dsa_topk.Canon(**kw), ext=ext))
     shapes = []
 
     def shape(rec: dict, x: torch.Tensor, rows: int, n: int, guess: torch.Tensor | None) -> None:
@@ -766,7 +881,8 @@ def definition(args) -> None:
         msl = int(ln.max())
         for mode, (ns, canon) in passes.items():
             o = torch.empty((rows, K), dtype=torch.int32, device=DEV)
-            if guess is None:
+            # the canonical selectors take no first guess: a forced shape runs them on its logits
+            if guess is None or mode == dsa_topk.EXT_MODE:
                 def fn() -> None:
                     ns.cooperative_topk(x, sl, o, ws, K, msl)
             else:
@@ -802,10 +918,11 @@ def definition(args) -> None:
     (out / "definition.json").write_text(json.dumps({"device": torch.cuda.get_device_name(), "torch": torch.__version__,
                                                      "definition": str(REGISTRY), "paths": paths, "shapes": shapes},
                                                     indent=1) + "\n")
-    idle = [m for m in passes if not paths[m]["rows_bisected"] + paths[m]["rows_refined"]]
+    idle = [m for m in passes if m != dsa_topk.EXT_MODE and not paths[m]["rows_bisected"] + paths[m]["rows_refined"]]
+    idle += [m for m, (_, canon) in passes.items() if m == dsa_topk.EXT_MODE and not canon.ext["cooperative_topk"]]
     detail = (f"{len(shapes) - len(failed)} of {len(shapes)} shapes: every row of {', '.join(passes)}, eager and "
               f"replayed from a CUDA graph, is sorted(topk_set) of the registry's Definition; paths "
-              f"{json.dumps(paths)}" + (f"; no failed candidate reached {', '.join(idle)}'s fallback" if idle else ""))
+              f"{json.dumps(paths)}" + (f"; {', '.join(idle)} reached no fallback, or ran no canonical selector" if idle else ""))
     failed += idle
     f = Path(args.result) if args.result else out / "result.json"
     run = f.parent
@@ -825,21 +942,26 @@ def definition(args) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("mode", choices=("check", "compare", "time", "plugin", "definition", "units", "nondet", "share"))
+    p.add_argument("mode", choices=("check", "compare", "time", "plugin", "definition", "units", "nondet", "share", "ties"))
     p.add_argument("--out", required=True)
     p.add_argument("--tag", default="0")
     p.add_argument("--reps", type=int, default=4)
-    p.add_argument("--dists", default="randn,bf16,int,relu,signed,edge")
+    p.add_argument("--dists", default=None, help=f"default: ties {TIES_DISTS}, else randn,bf16,int,relu,signed,edge")
     p.add_argument("--iters", type=int, default=50)
-    p.add_argument("--variants", default="default", help="stress.py time: the pass's parameters (`variant`), by comma")
+    p.add_argument("--variants", default="default", help="stress.py time and share: the passes (`variant`), by comma")
     p.add_argument("--result", help="stress.py definition, units: the run's result.json, which takes its validation "
                                     "(default: OUT/result.json)")
     p.add_argument("--shapes", choices=("decode", "prefill"), default="decode", help="stress.py units: the shapes")
+    p.add_argument("--modes", default="", help="stress.py definition: the modes of dsa_topk.MODES, by comma (default all)")
+    p.add_argument("--ext", default=dsa_topk.ext_setting(),
+                   help=f"the canonical selectors' build directory (build_ext.py --out; default ${dsa_topk.EXT_ENV}): the "
+                        f"``ext`` variant, {dsa_topk.EXT_MODE} under definition, and ties")
     args = p.parse_args()
-    if args.mode in ("check", "time", "units", "nondet", "share"):
+    args.dists = args.dists or (TIES_DISTS if args.mode == "ties" else "randn,bf16,int,relu,signed,edge")
+    if args.mode in ("check", "time", "units", "nondet", "share", "ties"):
         import vllm._custom_ops  # noqa: F401
     {"check": check, "compare": compare, "time": time_, "plugin": plugin, "definition": definition,
-     "units": units, "nondet": nondet, "share": share}[args.mode](args)
+     "units": units, "nondet": nondet, "share": share, "ties": ties}[args.mode](args)
 
 
 if __name__ == "__main__":
