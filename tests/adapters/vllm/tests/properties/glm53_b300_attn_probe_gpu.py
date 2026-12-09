@@ -6,6 +6,7 @@ prefill), the library versions, one call of each kernel at the served shapes, th
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib
 import json
 import os
@@ -192,12 +193,13 @@ def dump(outdir: Path) -> dict[str, Any]:
         r = subprocess.run([tool, "-sass", str(tgt)], capture_output=True, text=True) if tool else None
         if r is not None:
             tgt.with_suffix(".sass").write_text(r.stdout + r.stderr)
-        rec[name] = {"bytes": src.stat().st_size, "loaded": name in LOADED, "sass_lines": None if r is None else r.stdout.count("\n")}
+        rec[name] = {"bytes": src.stat().st_size, "sha256": hashlib.sha256(src.read_bytes()).hexdigest(), "loaded": name in LOADED,
+                     "sass_lines": None if r is None else r.stdout.count("\n")}
     srcs = outdir / "src"
-    for pkg, sub in ((flashinfer, "data/include/flashinfer/trtllm/fmha"), (None, "flash_attn/cute")):
+    for pkg, sub in ((flashinfer, "data/include/flashinfer/trtllm/fmha"), (None, "vllm/vllm_flash_attn/cute")):
         try:
             if pkg is None:
-                import flash_attn.cute as fc
+                import vllm.vllm_flash_attn.cute as fc
 
                 root = Path(fc.__file__).parent
             else:
