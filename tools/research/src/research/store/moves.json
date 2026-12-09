@@ -5534,6 +5534,11 @@
       "paths": {
         "verity/config.py": "verity/build.py"
       }
+    },
+    {
+      "paths": {
+        "verity/protocols/interface/CoreProtocol/Spec.lean": "verity/protocols/Spec.lean"
+      }
     }
   ]
 }
