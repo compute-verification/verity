@@ -1,4 +1,4 @@
-"""CPU checks for the cc 9.0 CUDA RMSNorm capture's models, verdict and orchestration."""
+"""CPU checks for the CUDA RMSNorm capture's models, verdict and orchestration."""
 from __future__ import annotations
 
 import json
@@ -101,7 +101,8 @@ def test_main_end_to_end_on_stubbed_launches(tmp_path, monkeypatch, capsys) -> N
         monkeypatch.setenv(k, "0")
     _stub_envs(monkeypatch)
 
-    def stub_case(work, kind, m, n):
+    def stub_case(work, kind, m, n, launch_from):
+        assert launch_from == "profiler"
         assert not any(k in os.environ for k in SERVED_DEFAULTS)
         words = np.array([[0x0000, 0x8000, 0x7FC1, 0x3F80]], np.uint16)
         assert np.array_equal(_through_torch(words), words)
@@ -144,3 +145,47 @@ def test_device_gate_failure_runs_nothing(tmp_path, monkeypatch) -> None:
 
 def test_record_is_registered() -> None:
     assert REGISTRY["glm53_cuda_rmsnorm_capture"].schema == X.SCHEMA
+
+
+def test_pick_elf_takes_the_cubin_the_driver_loads() -> None:
+    names = [f"_C.abi3.{i}.{a}.cubin" for i, a in enumerate(("sm_90a", "sm_100a", "sm_100", "sm_100f", "sm_120"))]
+    assert X.pick_elf(names, "10.3") == "_C.abi3.2.sm_100.cubin"
+    assert X.pick_elf(names, "10.0") == "_C.abi3.1.sm_100a.cubin"
+    assert X.pick_elf(names + ["_C.abi3.9.sm_103a.cubin"], "10.3") == "_C.abi3.9.sm_103a.cubin"
+    assert X.pick_elf(["_C.abi3.0.sm_100a.cubin", "_C.abi3.1.sm_90.cubin"], "10.3") is None
+    assert X.pick_elf(names, "9.0") == "_C.abi3.0.sm_90a.cubin"
+
+
+def test_rmsnorm_functions_reads_the_bf16_kernels_and_their_ftz_forms() -> None:
+    text = """
+        Function : _ZN4vllm15rms_norm_kernelIN3c108BFloat16ELi8ELi3EEEvPT_
+        /*0010*/ FFMA R1, R2, R2, R1 ;
+        /*0020*/ MUFU.RSQ R3, R1 ;
+        /*0030*/ F2FP.BF16.F32.PACK_AB R4, R5, R6 ;
+        Function : _ZN4vllm25fused_add_rms_norm_kernelIN3c108BFloat16ELi8EEEvPT_
+        /*0010*/ FFMA.FTZ R1, R2, R2, R1 ;
+        /*0020*/ MUFU.RSQ R3, R1 ;
+        Function : _ZN4vllm15rms_norm_kernelIN3c104HalfELi8ELi3EEEvPT_
+        /*0010*/ FFMA R1, R2, R2, R1 ;
+        Function : _ZN4vllm16poly_norm_kernelIN3c108BFloat16EEEvPT_
+        /*0010*/ FFMA R1, R2, R2, R1 ;
+    """
+    got = X._rmsnorm_functions(text)
+    assert sorted(got) == ["_ZN4vllm15rms_norm_kernelIN3c108BFloat16ELi8ELi3EEEvPT_",
+                           "_ZN4vllm25fused_add_rms_norm_kernelIN3c108BFloat16ELi8EEEvPT_"]
+    pure, fused = got["_ZN4vllm15rms_norm_kernelIN3c108BFloat16ELi8ELi3EEEvPT_"], got[
+        "_ZN4vllm25fused_add_rms_norm_kernelIN3c108BFloat16ELi8EEEvPT_"]
+    assert (pure["FFMA"], pure["MUFU.RSQ"], pure["F2FP"], pure["ftz"]) == (1, 1, 1, 0)
+    assert fused["ftz"] == 1
+
+
+def test_dispatch_probe_refutes_every_other_block_at_one_token() -> None:
+    """At M = 1, where the planted rows leave every block's words equal, the probe row gives each block but the dispatch rule's
+    some other word."""
+    for kind in X.KINDS:
+        fused = kind != "rms_norm"
+        reg, eps = X.M.launch_block(1, 6144, fused=fused), X.EPS_BY_WIDTH[6144]
+        x, res, w = X.dispatch_operands(kind, 1, 6144, 7)
+        got = (R.fused_add_rms_norm_rows(x, res, w, eps, reg) if fused else R.rms_norm_rows(x, w, eps, reg))["out"]
+        missed = X.dispatch(kind, x, res, w, eps, got)
+        assert missed.pop(str(reg)) == 0 and missed and all(v > 0 for v in missed.values())

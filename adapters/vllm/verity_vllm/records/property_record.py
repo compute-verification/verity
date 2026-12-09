@@ -118,9 +118,10 @@ REGISTRY: dict[str, Property] = {p.name: p for p in (
              "refuted, every k_pe and q_pe word is RoPEHeadGptJ_v2{D=64}'s contraction, bit for bit, each written MLA cache row "
              "holds [kv_c | k_pe], and the top-k buffer is left as it was."),
     Property("glm53_cuda_rmsnorm_capture", "verity-vllm/glm53-cuda-rmsnorm-capture/v2",
-             "On the capture's cc 9.0 GPU at vLLM's defaults (read back: not batch invariant, Oink off), vLLM's default "
+             "On the capture's cc 9.0 or cc 10.3 GPU at vLLM's defaults (read back: not batch invariant, Oink off), vLLM's default "
              "non-batch-invariant BF16 rms_norm and fused_add_rms_norm launch their pinned "
-             "width-8 paths and block sizes at hidden sizes 6144 and 7168, and every output and residual word equals the "
+             "width-8 paths and block sizes (from the profiler, or where it has no launch events from the words, every other "
+             "block's model refuted) at hidden sizes 6144 and 7168, and every output and residual word equals the "
              "registered CUDA vector-8 Definitions, including planted finite, subnormal, infinity and NaN rows."),
     Property("blackwell_fp8_capture", "verity-vllm/blackwell-fp8-capture/v1",
              "On the capture's cc 12.0 GPU, vLLM selects CutlassFp8BlockScaledMMKernel (and TritonFp8BlockScaledMMKernel under "

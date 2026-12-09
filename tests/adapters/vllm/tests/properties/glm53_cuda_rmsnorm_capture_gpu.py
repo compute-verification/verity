@@ -1,18 +1,24 @@
-"""The served CUDA RMSNorm kernels on cc 9.0, word-for-word against their registered models.
+"""The served CUDA RMSNorm kernels on cc 9.0 or cc 10.3, word-for-word against their registered models.
 
 Runs vLLM d9105ea80's default (non-batch-invariant) BF16 ``rms_norm_kernel`` and width-8
 ``fused_add_rms_norm_kernel`` at M in {1,42,43,64,256,2048}, hidden widths 6144 and 7168.
 Every normed and residual word is checked twice for determinism and against the numpy twins.
-CUDA profiler traces provide each launch's grid/block dimensions and kernel symbol.  vLLM runs at its defaults, as it serves:
+Each launch's block size comes from `--launch`: `profiler`, the CUDA profiler trace's grid/block and kernel symbol; or `words`,
+where the profiler has no launch events (a B300 under confidential computing): the dispatch rule (`M.launch_block`) names the
+block and the words decide it, the registered block's model exact on every row and every other `candidate_blocks` model missing
+some (`dispatch`).  vLLM runs at its defaults, as it serves:
 `engine.env.served_defaults` clears every switch the process inherited, and `served` reads back the two vLLM's RMSNorm reads,
-both of which the verdict needs off.  The SASS reproduction (`cuda_rmsnorm_sass.cu`, `sass`) compiles with a served engine's
-toolchain (`toolchain`).
+both of which the verdict needs off.  The SASS comes from `--sass`: `build`, the reproduction (`cuda_rmsnorm_sass.cu`, `sass`)
+compiled for sm_90 with a served engine's toolchain (`toolchain`); or `served`, the cubin of the installed `vllm/_C.abi3.so` the
+driver loads on this device (`served_sass`).
 
-Exit 0 is GO, 1 is NO-GO, and 3 is a device-gate failure (cc 9.0, 132 SMs, driver >= 575).
+Exit 0 is GO, 1 is NO-GO, and 3 is a device-gate failure.
 
     cd adapters/vllm
     python tests/properties/glm53_cuda_rmsnorm_capture_gpu.py --out DIR --scratch /tmp \\
       --want-cc 9.0 --want-sms 132 --min-driver 575
+    python tests/properties/glm53_cuda_rmsnorm_capture_gpu.py --out DIR --scratch /tmp \\
+      --want-cc 10.3 --want-sms 148 --launch words --sass served
 """
 from __future__ import annotations
 
@@ -155,6 +161,189 @@ def sass(out: Path) -> dict[str, Any]:
             "error": dump.stderr[-1000:]}
 
 
+SASS_OPS = ("FFMA", "FADD", "FMUL", "SHFL", "MUFU.RSQ", "F2FP", "HADD2")
+
+
+def pick_elf(names: list[str], cc: str) -> str | None:
+    """The cubin of `cuobjdump --list-elf` the driver loads on a cc `cc` device: sm_XY, sm_XYa or sm_XYf exactly, else the
+    highest sm_XZ or sm_XZf of the same major with Z <= Y (an `a` cubin runs only on its own cc); None leaves the driver to JIT
+    the PTX."""
+    major, minor = (int(v) for v in cc.split("."))
+    fits = []
+    for name in names:
+        m = re.search(r"\.sm_(\d+?)(\d)([af]?)\.cubin$", name)
+        if not m or int(m.group(1)) != major or int(m.group(2)) > minor:
+            continue
+        if m.group(3) == "a" and int(m.group(2)) != minor:
+            continue
+        fits.append(((int(m.group(2)), {"a": 2, "": 1, "f": 0}[m.group(3)]), name))
+    return max(fits)[1] if fits else None
+
+
+def _arch(elf: str) -> str:
+    return elf.rsplit(".", 2)[-2]
+
+
+def sass_functions(text: str, keep: str) -> dict[str, str]:
+    """The SASS body of each function of a listing whose mangled name matches the regex `keep`."""
+    matches = list(re.finditer(r"Function\s*:\s*(\S+)", text))
+    return {m.group(1): text[m.start(): matches[i + 1].start() if i + 1 < len(matches) else None]
+            for i, m in enumerate(matches) if re.search(keep, m.group(1))}
+
+
+def op_counts(body: str, ops: tuple[str, ...] = SASS_OPS) -> dict[str, int]:
+    """Each op's count in a SASS body, and its FTZ forms (`ftz`)."""
+    out = {op: len(re.findall(rf"\b{re.escape(op)}\b", body)) for op in ops}
+    out["ftz"] = len(re.findall(r"\b(?:FFMA|FADD|FMUL|MUFU\.\w+)\.FTZ\b|\b(?:FFMA|FADD|FMUL)\.\w*FTZ", body))
+    return out
+
+
+#: the bf16 instantiations of vLLM's two RMSNorm kernels, by mangled name
+RMSNORM_KERNELS = r"(?:15rms_norm_kernel|25fused_add_rms_norm_kernel)I.*BFloat16"
+
+
+def _rmsnorm_functions(text: str) -> dict[str, dict[str, int]]:
+    """Each bf16 `rms_norm_kernel` / `fused_add_rms_norm_kernel` instantiation of a SASS listing: its op counts and FTZ forms."""
+    return {name: op_counts(body) for name, body in sass_functions(text, RMSNORM_KERNELS).items()}
+
+
+def library_sass(library: str, cc: str, keep: str, work: Path) -> tuple[dict[str, Any], dict[str, str]]:
+    """The SASS of the functions matching `keep` in the installed vLLM library `library` (``_C.abi3.so``) as a cc `cc` device
+    runs them: the cubins of the arch `pick_elf` names, or, with none, the library's PTX through `ptxas` for sm_<cc> (the
+    driver's JIT of the same PTX)."""
+    import importlib.util
+
+    spec = importlib.util.find_spec("vllm")
+    lib = Path(spec.origin).with_name(library) if spec and spec.origin else None
+    if lib is None or not lib.exists():
+        return {"ok": False, "error": f"no vllm/{library} ({lib})"}, {}
+    nvcc = shutil.which("nvcc") or os.path.join(settings.cuda_home(), "bin", "nvcc")
+    cuobjdump = shutil.which("cuobjdump") or str(Path(nvcc).with_name("cuobjdump"))
+    listing = subprocess.run([cuobjdump, "--list-elf", str(lib)], capture_output=True, text=True)
+    elves = re.findall(r"(\S+\.cubin)\s*$", listing.stdout, re.M)
+    chosen = pick_elf(elves, cc)
+    rec: dict[str, Any] = {"library": str(lib), "library_sha256": hashlib.sha256(lib.read_bytes()).hexdigest(),
+                           "elves": sorted({_arch(e) for e in elves}), "elf": chosen}
+    work.mkdir(parents=True, exist_ok=True)
+    found: dict[str, str] = {}
+    if chosen:
+        rec["source"] = "cubin"
+        for e in [e for e in elves if _arch(e) == _arch(chosen)]:
+            subprocess.run([cuobjdump, "-xelf", e, str(lib)], cwd=work, capture_output=True, text=True)
+            found.update(sass_functions(subprocess.run([cuobjdump, "-sass", str(work / e)], capture_output=True,
+                                                       text=True).stdout, keep))
+            (work / e).unlink(missing_ok=True)
+    else:
+        rec["source"] = "ptx-jit-ptxas"
+        ptxas = str(Path(nvcc).with_name("ptxas"))
+        subprocess.run([cuobjdump, "-xptx", "all", str(lib)], cwd=work, capture_output=True, text=True)
+        for ptx in sorted(work.glob("*.ptx")):
+            if re.search(keep, ptx.read_text(errors="ignore")):
+                cubin = ptx.with_suffix(".cubin")
+                subprocess.run([ptxas, f"-arch=sm_{cc.replace('.', '')}", "-O3", str(ptx), "-o", str(cubin)],
+                               capture_output=True, text=True)
+                found.update(sass_functions(subprocess.run([cuobjdump, "-sass", str(cubin)], capture_output=True,
+                                                           text=True).stdout, keep))
+                cubin.unlink(missing_ok=True)
+            ptx.unlink()
+    rec["ok"] = bool(found)
+    return rec, found
+
+
+def served_sass(out: Path, cc: str) -> dict[str, Any]:
+    """The installed `vllm/_C.abi3.so`'s bf16 RMSNorm kernels as this cc runs them (`library_sass`): GO needs both kernels, each
+    with its square chain fused (FFMA), MUFU.RSQ and F2FP, and no FTZ form."""
+    rec, found = library_sass("_C.abi3.so", cc, RMSNORM_KERNELS, out / "served_sass")
+    (out / "served_sass" / "rmsnorm.sass").write_text("".join(found.values()))
+    functions = {name: op_counts(body) for name, body in found.items()}
+    pure = {k: v for k, v in functions.items() if "25fused_add" not in k}
+    fused = {k: v for k, v in functions.items() if "25fused_add" in k}
+    rec.update({"functions": functions, "sass": "served_sass/rmsnorm.sass"})
+    rec["ok"] = bool(pure and fused and all(v["FFMA"] > 0 and v["MUFU.RSQ"] > 0 and v["F2FP"] > 0 and v["ftz"] == 0
+                                            for v in functions.values()))
+    return rec
+
+
+def candidate_blocks(n: int, *, fused: bool) -> list[int]:
+    """The block sizes the words must tell apart: powers of two from 32 and the row's own cap, each within the kernel's limit."""
+    limit = min(n if fused else n // M.VECTOR, M.LARGE_BLOCK)
+    return sorted({b for b in (32, 64, 128, 256, 512, 1024, limit) if b <= limit})
+
+
+#: the probe rows' words: 2^10, whose square's half ulp each SMALL square stays under, so where a SMALL joins a sum holding a BIG
+#: (the block's thread and tree) decides whether it counts
+BIG, SMALL = 0x4480, 0x3E78
+
+
+def _probe_row(n: int, rng: np.random.Generator) -> np.ndarray:
+    x = np.where(rng.random(n) < rng.random(), SMALL, 0).astype(np.uint16)
+    x[rng.choice(n, int(rng.integers(8, 64)), replace=False)] = BIG
+    return x
+
+
+def _scales(kind: str, x: np.ndarray, eps: float, blocks: list[int]) -> dict[int, np.ndarray]:
+    w = np.full(x.shape[1], 0x3F80, np.uint16)
+    if kind == "rms_norm":
+        return {b: R.rms_norm_rows(x, w, eps, b)["scale"] for b in blocks}
+    return {b: R.fused_add_rms_norm_rows(x, np.zeros_like(x), w, eps, b)["scale"] for b in blocks}
+
+
+#: x words at 2^-60 (each mantissa) and w words in [1, 2): a TINY's square joins the sum only beside a BIG or SMALL square, which
+#: absorbs it, so it moves no block's scale, while its output word can round apart under two scales
+TINY = (0x43 << 7) + np.arange(128, dtype=np.uint16)
+W1 = 0x3F80 + np.arange(128, dtype=np.uint16)
+
+
+def _apart(sa: int, sb: int) -> tuple[int, int] | None:
+    """A (TINY, W1) pair whose output word differs under scales sa and sb, or None."""
+    xf = np.repeat(D.bf16_to_f32_words(TINY), len(W1))
+    wf = np.tile(D.bf16_to_f32_words(W1), len(TINY))
+
+    def out(s: int) -> np.ndarray:
+        return D.f2fp_bf16(D.mul_rn(D.mul_rn(xf, np.full(len(xf), s, np.uint32)), wf))
+
+    hit = np.flatnonzero(out(sa) != out(sb))
+    return (int(TINY[hit[0] // len(W1)]), int(W1[hit[0] % len(W1)])) if len(hit) else None
+
+
+def dispatch_operands(kind: str, m: int, n: int, seed: int, rows: int = 64) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """x, residual (zero) and w of `rows` probe rows at which every candidate block's model but the dispatch rule's
+    (`M.launch_block` at M = m) gives some other word: row 0 drawn until each other block's f32 scale differs from the rule's
+    and, per other block, a TINY at one of its zeros with a w word rounds apart under the two scales."""
+    fused = kind != "rms_norm"
+    eps, reg = EPS_BY_WIDTH[n], M.launch_block(m, n, fused=fused)
+    blocks = candidate_blocks(n, fused=fused)
+    others = [b for b in blocks if b != reg]
+    rng = np.random.default_rng(seed)
+    for _ in range(2000):
+        x0 = _probe_row(n, rng)
+        s = {b: int(v[0]) for b, v in _scales(kind, x0[None], eps, blocks).items()}
+        if any(s[b] == s[reg] for b in others):
+            continue
+        pairs = {b: _apart(s[reg], s[b]) for b in others}
+        if any(p is None for p in pairs.values()):
+            continue
+        w = np.full(n, 0x3F80, np.uint16)
+        at = rng.choice(np.flatnonzero(x0 == 0), len(others), replace=False)
+        for i, b in zip(at, others):
+            x0[i], w[i] = pairs[b]
+        if all(int(v[0]) == s[b] for b, v in _scales(kind, x0[None], eps, blocks).items()):
+            break
+    else:
+        raise RuntimeError(f"no probe row separates block {reg} at {kind} N={n}")
+    x = np.stack([x0, *(_probe_row(n, rng) for _ in range(min(m, rows) - 1))])
+    return x, np.zeros_like(x), w
+
+
+def dispatch(kind: str, x: np.ndarray, res: np.ndarray, w: np.ndarray, eps: float, got: np.ndarray) -> dict[str, int]:
+    """Missed words of each candidate block's model on probe rows x of a launch whose first len(x) rows' words are `got`."""
+    fused = kind != "rms_norm"
+    got = got[:len(x)]
+    model = (lambda b: R.fused_add_rms_norm_rows(x, res, w, eps, b)["out"]) if fused else (
+        lambda b: R.rms_norm_rows(x, w, eps, b)["out"])
+    return {str(b): int(np.count_nonzero(model(b) != got)) for b in candidate_blocks(x.shape[1], fused=fused)}
+
+
 def _profiled(kind: str, xw: np.ndarray, rw: np.ndarray, ww: np.ndarray, eps: float, trace: Path):
     import torch
     import vllm._custom_ops  # noqa: F401 -- registers torch.ops._C
@@ -218,22 +407,30 @@ def alternatives(kind: str, x: np.ndarray, res: np.ndarray, w: np.ndarray, eps: 
             "sqrt_div_epilogue": int(np.count_nonzero(sqrt_div != model["out"]))}
 
 
-def one_case(work: Path, kind: str, m: int, n: int) -> dict[str, Any]:
+def one_case(work: Path, kind: str, m: int, n: int, launch_from: str = "profiler") -> dict[str, Any]:
     eps = EPS_BY_WIDTH[n]
     x, res, w = operands(m, n, 100000 * n + 10 * m + (kind != "rms_norm"))
     block = M.launch_block(m, n, fused=kind != "rms_norm")
     trace = work / f"{kind}-m{m}-n{n}.json"
-    got, got_res = _profiled(kind, x, res, w, eps, trace)
+    got, got_res = _profiled(kind, x, res, w, eps, trace) if launch_from == "profiler" else _plain(kind, x, res, w, eps)
     again, again_res = _plain(kind, x, res, w, eps)
     model = (R.rms_norm_rows(x, w, eps, block) if kind == "rms_norm" else
              R.fused_add_rms_norm_rows(x, res, w, eps, block))
-    launch = _profiler_launch(trace, "rms_norm_kernel" if kind == "rms_norm" else "fused_add_rms_norm_kernel")
-    block_x = launch["block"][0] if isinstance(launch.get("block"), list) and launch["block"] else launch.get("block")
-    grid_x = launch["grid"][0] if isinstance(launch.get("grid"), list) and launch["grid"] else launch.get("grid")
+    if launch_from == "profiler":
+        launch = _profiler_launch(trace, "rms_norm_kernel" if kind == "rms_norm" else "fused_add_rms_norm_kernel")
+        block_x = launch["block"][0] if isinstance(launch.get("block"), list) and launch["block"] else launch.get("block")
+        grid_x = launch["grid"][0] if isinstance(launch.get("grid"), list) and launch["grid"] else launch.get("grid")
+        launch_ok = launch["found"] and block_x == block and grid_x == m
+    else:
+        px, pres, pw = dispatch_operands(kind, m, n, 7 * m + n)
+        pgot, _ = _plain(kind, np.concatenate([px, x[len(px):]]), np.concatenate([pres, res[len(pres):]]), pw, eps)
+        missed = dispatch(kind, px, pres, pw, eps, pgot)
+        launch = {"from": "words", "rule": "launch_block", "missed_by_block": missed}
+        launch_ok = missed.get(str(block)) == 0 and all(v > 0 for b, v in missed.items() if b != str(block))
     alt = alternatives(kind, x, res, w, eps, block, model)
     residual_ok = True if kind == "rms_norm" else np.array_equal(got_res, model["residual"])
     return {"kind": kind, "M": m, "N": n, "eps": eps, "block": block, "vector": M.VECTOR, "launch": launch,
-            "launch_ok": launch["found"] and block_x == block and grid_x == m,
+            "launch_ok": bool(launch_ok),
             "words": int(got.size + (got_res.size if kind != "rms_norm" else 0)),
             "mismatch": int(np.count_nonzero(got != model["out"])),
             "residual_mismatch": 0 if residual_ok else int(np.count_nonzero(got_res != model["residual"])),
@@ -282,6 +479,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--want-cc", default="9.0")
     ap.add_argument("--want-sms", type=int, default=132)
     ap.add_argument("--min-driver", type=int, default=575)
+    ap.add_argument("--launch", choices=("profiler", "words"), default="profiler",
+                    help="launch evidence: the profiler trace, or the dispatch rule decided by the words")
+    ap.add_argument("--sass", choices=("build", "served"), default="build",
+                    help="SASS: the sm_90 reproduction build, or the installed vllm/_C.abi3.so's cubin for this device")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -292,7 +493,8 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     doc: dict[str, Any] = {"schema": SCHEMA, "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                            "argv": sys.argv, "gate": gate, "env": toolchain(), "env_cleared": cleared, "served": served(),
-                           "sass": sass(out), "cases": [], "errors": {}}
+                           "launch_from": a.launch, "cases": [], "errors": {}}
+    doc["sass"] = sass(out) if a.sass == "build" else served_sass(out, a.want_cc)
     print(f"[cuda-rmsnorm] served {json.dumps(doc['served'])} cleared {sorted(cleared)} sass ok={doc['sass']['ok']} "
           f"nvcc={doc['sass'].get('nvcc')} error={doc['sass'].get('error', '')[:600]}")
     with tempfile.TemporaryDirectory(dir=a.scratch) as td:
@@ -302,7 +504,7 @@ def main(argv: list[str] | None = None) -> int:
                 for kind in KINDS:
                     key = f"{kind}/M{m}/N{n}"
                     try:
-                        case = one_case(work, kind, m, n)
+                        case = one_case(work, kind, m, n, a.launch)
                         doc["cases"].append(case)
                         print(f"[cuda-rmsnorm] {key} block={case['block']} mismatch={case['mismatch']} "
                               f"residual={case['residual_mismatch']} deterministic={case['deterministic']} launch={case['launch_ok']}")
