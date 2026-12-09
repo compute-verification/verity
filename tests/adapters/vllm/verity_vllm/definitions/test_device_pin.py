@@ -130,6 +130,7 @@ def test_the_b300_reads_its_own_linear_routes_and_refuses_a_shape_its_pin_lacks(
     assert BC.default_cublas_route("linear", 1, 6144, 160, B300) == ("splitk", {"SPLIT_K": 5})
     assert BC.default_cublas_route("linear", 64, 6144, 154880, B300) == ("non_split", {})
     assert BC.default_cublas_route("linear", 65, 6144, 160, B300) is None
+    assert BC.default_cublas_route("linear", 256, 6144, 160, B300) == ("splitk", {"SPLIT_K": 3})
     assert BC.default_cublas_route("linear", 1, 4096, 2048, B300) is None
     assert BC.default_cublas_route("router", 32, 6144, 256, B300) == ("splitk", {"SPLIT_K": 4})
     assert BC.default_cublas_route("router", 256, 6144, 256, B300) == ("splitk", {"SPLIT_K": 3})
