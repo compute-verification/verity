@@ -24,8 +24,9 @@ One GPU process writes `<out>/glm53_mtp_indexer_logits_capture.json`, the proper
            twice, every written word equal.
   words    each logit word [0, seq_len) of the FULL rows and of RANDOM_PAIRS random (row, key) pairs against the twin
            (`glm53_dsa_capture_gpu.logit_rows`, of the row's q and w and the key's bytes and scale) and the reference evaluator
-           of `DsaMqaLogit_v3{32,128}` on two entries a job.
-  bind     DsaMqaLogit_v3{32,128} binds.
+           of `DsaMqaLogit_v3{32,128}` on two entries a job; on cc 10.x, DeepGEMM's sm100 kernel, `DsaMqaLogitBlackwell_v1{32,128}`
+           (`glm53_dsa_capture_gpu.LOGIT`).  The flattened launch is the served one only where `selection` holds (cc 9.0).
+  bind     each of those Definitions binds.
 
 GO = all of it, no compare error, and every compared word resolved (these operands keep every logit finite). A phase that
 raises ends the script with its traceback and writes no record.
@@ -176,18 +177,19 @@ def launch(outdir: Path, name: str, o: dict[str, np.ndarray], seed: int) -> tupl
                "flatten_lens": bool(np.array_equal(got_lens, want_lens)), "flatten_bt": bool(np.array_equal(got_bt, want_bt)),
                "decode_lens_one": bool((dec_lens_buf == 1).all().item()),
                "shape": list(outs[0].shape) == [rows, MAX_MODEL_LEN] and outs[0].dtype == torch.float32, "deterministic": bool(same)}}
-    jobs = [{"phase": "logits", "case": name, "kind": "logits", "paths": paths, "keys": ["r", "c", "got"], "range": [a, b]}
-            for a, b in DS._chunks(rr.size, DS.JOB_LOGITS)]
+    major = DS.cc_major()
+    rec["definition"] = DS.LOGIT[major][0].id if major in DS.LOGIT else None
+    jobs = [{"phase": "logits", "case": name, "kind": "logits", "paths": paths, "keys": ["r", "c", "got"], "range": [a, b],
+             "major": major} for a, b in DS._chunks(rr.size, DS.JOB_LOGITS)]
     return rec, jobs
 
 
 def bind_check() -> dict[str, Any]:
+    """Each of `DS.LOGIT`'s one-logit Definitions binds at {H, D}."""
     from verity.circuits.defs import bind
 
-    from verity_vllm.definitions.registry import dsa
-
-    fn = bind(dsa.DsaMqaLogitV3, H=H, D=D)
-    return {"bindings": {fn.id: bool(fn.signature())}, "ok": bool(fn.signature())}
+    out = {f"{one.id}{{H={H},D={D}}}": bool(bind(one, H=H, D=D).signature()) for one, _ in DS.LOGIT.values()}
+    return {"bindings": out, "ok": all(out.values())}
 
 
 # ------------------------------------------------------------------------------------------------------------------------ run
