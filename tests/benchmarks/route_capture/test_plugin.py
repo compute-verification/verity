@@ -272,3 +272,32 @@ def test_unset_out_installs_nothing(monkeypatch) -> None:
     monkeypatch.setattr(RC, "_INSTALLED", [])
     RC.register()
     assert RC._INSTALLED == [] and RC.config({}) is None
+
+
+def test_inventory_reads_each_rank_the_log_and_the_topk(tmp_path) -> None:
+    (tmp_path / "routes").mkdir()
+    for r in (0, 1):
+        (tmp_path / "routes" / f"engine.rank{r}.json").write_text(json.dumps({"rank": r, "runner": "GPUModelRunner"}))
+        (tmp_path / "routes" / f"inventory.rank{r}.json").write_text(json.dumps({
+            "selections": {"runner": "GPUModelRunner"}, "applied": {}, "module_types": {"RMSNorm": 2},
+            "groups": [{"pattern": "model.norm", "type": "RMSNorm"},
+                       {"pattern": "lm_head", "type": "ParallelLMHead", "kernels": {"quant_method": {"type": "Unquantized"}}}]}))
+    (tmp_path / "server.log").write_text(
+        "(Worker pid=11) INFO 12-09 03:00:00 [parallel_state.py:1798] world_size=8 rank=1 local_rank=1 backend=nccl\n"
+        "(Worker_TP1 pid=11) INFO 12-09 03:00:01 [cuda.py:522] Using FLASHINFER_MLA_SPARSE attention backend.\n"
+        "(Worker_TP1 pid=11) INFO 12-09 03:00:02 [cuda.py:522] Using FLASHINFER_MLA_SPARSE attention backend.\n"
+        "(Worker_TP1 pid=11) INFO 12-09 03:00:03 [model_runner.py:1] Model loading took 90 GiB\n"
+        "(APIServer pid=9) INFO 12-09 03:00:00 [compilation.py:329] Enabled custom fusions: allreduce_rms\n")
+    (tmp_path / "dsa_topk_steps.11.jsonl").write_text(
+        '{"pid": 11, "stats": ["rows_long"]}\n{"step": 0, "tokens": 7, "device": "cuda:1", "rows_long": 3, "rows_tied": 1}\n'
+        '{"step": 1, "tokens": 1, "device": "cuda:1", "rows_long": 0, "rows_tied": 0}\n')
+    inv = routes.inventory(tmp_path)
+    assert list(inv["ranks"]) == ["0", "1"] and inv["ranks"]["1"]["engine"]["rank"] == 1
+    assert inv["ranks"]["0"]["kernels"] == [{"pattern": "lm_head", "type": "ParallelLMHead",
+                                             "kernels": {"quant_method": {"type": "Unquantized"}}}]
+    assert inv["log_selections"] == {
+        "-1": ["[compilation.py:329] Enabled custom fusions: allreduce_rms"],
+        "1": ["[parallel_state.py:1798] world_size=8 rank=1 local_rank=1 backend=nccl",
+              "[cuda.py:522] Using FLASHINFER_MLA_SPARSE attention backend."]}
+    assert inv["dsa_topk"] == {"cuda:1": {"steps": 2, "tokens": 8, "rows_long": 3, "rows_tied": 1, "rows_bisected": 0,
+                                          "rows_refined": 0}}
