@@ -86,11 +86,11 @@ def cut (x : FlockRun.Statement) (all : ByteArray) : Array ByteArray := Id.run d
     at_ := at_ + f.bytes
   return out
 
-/-- **What every part's verdict reads of the inner run** (`Recursive.innerHeld`), from the inner statement's files
-`files`, V*'s shared rows `rows` and the way `steps` to the plain run's last round: the inner run's records are
-`FlockPlainInner.ofSteps`' of the way, and the inner statement's sample is the plain run's. -/
-def heldOf (s : Statement) (pp : Params) (files : Array ByteArray) (rows : ByteArray) :
-    V (Recursive.InnerHeld × Array VStar.Stmt) := do
+/-- **What every part's verdict reads of the inner run** (`Recursive.innerHeld`), from the chunks of the inner
+statement's files `chunks`, V*'s shared rows `rows` and the way `steps` to the plain run's last round: the inner run's
+records are `FlockPlainInner.ofSteps`' of the way, and the inner statement's sample is the plain run's. -/
+def heldOf (s : Statement) (pp : Params) (chunks : Array ByteArray) (rows : ByteArray) : V Recursive.InnerHeld := do
+  let files := cut s.x (chunks.foldl (· ++ ·) .empty)
   let some d := s.x.sample | throw "the inner statement has no sample"
   let (circuitB, pubB, partitionB, programB) := (files[0]!, files[1]!, files[2]!, files[3]!)
   let some pt := String.fromUTF8? partitionB | throw "the inner partition is not UTF-8"
@@ -106,20 +106,19 @@ def heldOf (s : Statement) (pp : Params) (files : Array ByteArray) (rows : ByteA
   let pr : Recursive.Proofs :=
     { record := Recursive.digestHex record.toUTF8, rows := Recursive.digestHex rows,
       transcript := Recursive.digestHex transcript.toUTF8, parts := #[] }
-  let h ← Recursive.innerHeld o pr
-    (Core.Blobs.ofArray #[circuitB, pubB, sampleB, record.toUTF8, transcript.toUTF8, rows])
-  let ss ← RecVStar.statements h.shape
-  if ss.size != pp.parts.size then
-    throw s!"V* has {ss.size} statements at the inner shape, and the verifier holds {pp.parts.size} parts"
-  pure (h, ss)
+  Recursive.innerHeld o pr (Core.Blobs.ofArray #[circuitB, pubB, sampleB, record.toUTF8, transcript.toUTF8, rows])
 
-/-- Part `j`'s run's last round: the part's verdict (`Recursive.runVerdict`) on the files and the record its run
-holds. -/
-def partCheck (h : Recursive.InnerHeld) (j : Nat) (part : Recursive.PartOwn) (pp : FlockRun.Params)
+/-- `heldOf`, refused by `INNER`'s name. -/
+def innerOf (s : Statement) (pp : Params) (chunks : Array ByteArray) (rows : ByteArray) : V Recursive.InnerHeld :=
+  (heldOf s pp chunks rows).mapError (INNER ++ ·)
+
+/-- Part `j`'s run's last round: the part's verdict (`Recursive.runVerdict`), on what it reads of the inner run `inner`,
+of the files and the record its run holds. -/
+def partCheck (inner : Unit → V Recursive.InnerHeld) (j : Nat) (part : Recursive.PartOwn) (pp : FlockRun.Params)
     (x : FlockRun.Statement) (p : FlockRun.Places) (count : Nat) (held : Held) : V Unit := do
   let files ← FlockRun.filesOf x p.files count held
   let (text, proofs) ← FlockRun.recordBy .own pp x p held
-  (← Recursive.runVerdict h j part files[0]! files[1]! text proofs)
+  (← Recursive.runVerdict (← inner ()) j part files[0]! files[1]! text proofs)
 
 /-- The part's statement the prover sent. -/
 def statementOf (b : ByteArray) : V FlockRun.Statement := do
@@ -138,8 +137,8 @@ def sent (program : String) (j : Nat) : Message Openings :=
     compute := fun _ => pure (be64 j.toUInt64) }
 
 /-- Each part from `j` on: the prover sends its statement and its registered reads, then a run of Flock's on it; then
-`next`. -/
-def parts (pp : Params) (h : Recursive.InnerHeld) (j : Nat) (next : Order Openings) :
+`next`. Nothing of the order's shape reads the inner run: `inner` is read only by each part's last round. -/
+def parts (pp : Params) (inner : Unit → V Recursive.InnerHeld) (j : Nat) (next : Order Openings) :
     List Recursive.PartOwn → Order Openings
   | [] => next
   | part :: rest =>
@@ -151,22 +150,26 @@ def parts (pp : Params) (h : Recursive.InnerHeld) (j : Nat) (next : Order Openin
     | _, .error e => .last fun _ => throw s!"{PART_STATEMENT}part {j}'s registered reads: {e}"
     | .ok xj, .ok registered =>
       let part := { part with registered }
-      .run FlockRun.ID (fun _ _ => ()) [.prover, .verifier] (FlockRun.orderBy .own ppj xj (partCheck h j part ppj xj))
-        (parts pp h (j + 1) next rest)
+      .run FlockRun.ID (fun _ _ => ()) [.prover, .verifier] (FlockRun.orderBy .own ppj xj (partCheck inner j part ppj xj))
+        (parts pp inner (j + 1) next rest)
 
-/-- The inner statement's files from the chunk `i` on, then `next` of their concatenation. -/
-def filesThen (cs : List (Nat × Nat)) (all : ByteArray) (next : ByteArray → Order Openings) : Order Openings :=
+/-- The inner statement's files' chunks `cs`, then `next` of the chunks read. -/
+def filesThen (cs : List (Nat × Nat)) (read : Array ByteArray) (next : Array ByteArray → Order Openings) :
+    Order Openings :=
   match cs with
-  | [] => next all
+  | [] => next read
   | (o, n) :: rest =>
     .round { sender := .prover, receivers := [.verifier], size := n, program := some INNER_FILE,
-             compute := fun _ => pure (be64 o.toUInt64 ++ be64 n.toUInt64) } fun read =>
-    filesThen rest (all ++ read.getD .empty) next
+             compute := fun _ => pure (be64 o.toUInt64 ++ be64 n.toUInt64) } fun b =>
+    filesThen rest (read.push (b.getD .empty)) next
 
-/-- The last round's check, after `count` chunks of the files and `n` parts: the files are the statement's, every
-part's run accepted, and the recursive form is refused by name. -/
-def finish (x : FlockRun.Statement) (count n : Nat) (held : Held) : V Unit := do
+/-- The last round's check, after `count` chunks of the files and `n` parts: the files are the statement's, V* has
+`statements` statements at the inner shape, one a part, every part's run accepted, and the recursive form is refused by
+name. -/
+def finish (x : FlockRun.Statement) (count n : Nat) (statements : V Nat) (held : Held) : V Unit := do
   let _ ← FlockRun.filesOf x 1 count held
+  let k ← statements
+  if k != n then throw s!"{INNER}V* has {k} statements at the inner shape, and the verifier holds {n} parts"
   for j in [0:n] do
     if (held[count + 4 + 3 * j]?.join.map (·.bytes)) != some Core.ACCEPT then
       throw s!"{PARTS}part {j}'s run did not accept"
@@ -182,13 +185,12 @@ def order (pp : Params) (s : Statement) : Order Openings :=
   let cs := (FlockRun.chunks { tags := s.inner.tags, chunk := pp.chunk } s.x).toList
   .round { sender := .prover, receivers := [], size := 0, program := some STAGE,
            compute := fun v => pure (framed v.given) } fun _ =>
-  filesThen cs .empty fun all =>
+  filesThen cs #[] fun chunks =>
   .round { sender := .prover, receivers := [.verifier], size := FlockRun.MOST, exact := false, program := some ROWS,
            compute := fun _ => pure .empty } fun rows =>
-  match heldOf s pp (cut s.x all) (rows.getD .empty) with
-  | .error e => .last fun _ => throw s!"{INNER}{e}"
-  | .ok (h, _) =>
-    parts pp h 0 (.last fun view => finish s.x cs.length pp.parts.size view.held) pp.parts.toList
+  let inner := fun () => innerOf s pp chunks (rows.getD .empty)
+  parts pp inner 0 (.last fun view => finish s.x cs.length pp.parts.size
+    (do pure (← RecVStar.statements (← inner ()).shape).size) view.held) pp.parts.toList
 
 def spec : Spec where
   id := ID
@@ -226,22 +228,17 @@ private def refusal (v : V Unit) : Option String := match v with
   | .error e => some e
   | .ok () => none
 
-#guard refusal (finish TOY_X 2 1 (toyHeld Core.ACCEPT)) == some RecSetup.RECURSION_REFUSED
-#guard refusal (finish TOY_X 2 1 (toyHeld .empty)) == some s!"{PARTS}part 0's run did not accept"
+#guard refusal (finish TOY_X 2 1 (pure 1) (toyHeld Core.ACCEPT)) == some RecSetup.RECURSION_REFUSED
+#guard refusal (finish TOY_X 2 1 (pure 1) (toyHeld .empty)) == some s!"{PARTS}part 0's run did not accept"
+#guard refusal (finish TOY_X 2 1 (pure 2) (toyHeld Core.ACCEPT)) ==
+  some s!"{INNER}V* has 2 statements at the inner shape, and the verifier holds 1 parts"
 
 private def NO_SAMPLE : Statement :=
   { inner := { tags := Tags.circuitPlainLeaves.name, chunk := 4, proof := 0 },
     x := { files := #[], sample := none, mPts := 0, m := 0, kLog := 0, claims := 0 },
     claim := { steps := [], holds := fun _ => pure () } }
 
-private def lastOf : Order Openings → Nat → Option (Core.View Unit → V Unit)
-  | .last check, _ => some check
-  | .round _ next, n + 1 => lastOf (next (some .empty)) n
-  | _, _ => none
-
-#guard match lastOf (order { chunk := 4, parts := #[] } NO_SAMPLE) 2 with
-  | some check => refusal (check { given := (), held := #[], randomness := .empty, now := 0, kept := none }) ==
-      some s!"{INNER}the inner statement has no sample"
-  | none => false
+#guard refusal ((innerOf NO_SAMPLE { chunk := 4, parts := #[] } #[] .empty).map fun _ => ()) ==
+  some s!"{INNER}the inner statement has no sample"
 
 end VStar.RecOuter
