@@ -217,17 +217,22 @@ theorem unit_walk {x : MatmulSpec.Statement} {M : Log} {d : Device} {q : Nat}
   obtain ⟨-, hc⟩ := last_ok h
   exact ⟨e, he, by simpa [Held.bytes] using hc⟩
 
+/-- A run whose verifier holds files at place 0 that the unit's check accepts has `UnitHeld`. -/
+theorem unitHeld_of_check {x : MatmulSpec.Statement} {run : Run} {e : Entry}
+    (he : (run.log.of .verifier).message 0 = some e) (hc : MatmulSpec.check x e.bytes = .ok ()) : UnitHeld x run := by
+  obtain ⟨got, hu, hs, r, hr, hall⟩ := unit_check_ok hc
+  refine ⟨e, he, got, hu, hs, ⟨r, hr⟩, fun tid htid => ?_⟩
+  obtain ⟨rows, cols, o, ht, ho, hre⟩ := hall tid htid
+  rw [← noiseOf_at ht hr] at hre
+  exact ⟨rows, cols, o, ht, ho, (reason_none hre).imp (fun ⟨a, b⟩ => ⟨a, b⟩) id⟩
+
 /-- An accepting last move of the unit, on a run's log up to its bit, gives `UnitHeld` of the run. -/
 theorem unitHeld_of_accepted {x : MatmulSpec.Statement} {log : Log}
     (hA : Accepted MatmulSpec.spec () x (resultOf log).log) : UnitHeld x (resultOf log) := by
   obtain ⟨held, d, place, τ, rfl, h⟩ := hA
   obtain ⟨e, he, hc⟩ := unit_walk h
   obtain ⟨e', he', heb⟩ := message_held he
-  obtain ⟨got, hu, hs, r, hr, hall⟩ := unit_check_ok hc
-  refine ⟨e', he', got, heb ▸ hu, hs, ⟨r, hr⟩, fun tid htid => ?_⟩
-  obtain ⟨rows, cols, o, ht, ho, hre⟩ := hall tid htid
-  rw [← noiseOf_at ht hr] at hre
-  exact ⟨rows, cols, o, ht, ho, (reason_none hre).imp (fun ⟨a, b⟩ => ⟨a, b⟩) id⟩
+  exact unitHeld_of_check he' (heb ▸ hc)
 
 theorem unitHolds : UnitHolds := fun x =>
   soundOfAccepted MatmulSpec.spec () x (UnitHeld x) fun _ => unitHeld_of_accepted

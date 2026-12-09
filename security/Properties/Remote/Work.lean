@@ -14,7 +14,8 @@ opening the verifier holds give the check's params, its commitment and the plan 
 inside it, every tile the plan opens is placed, and the statement is what the run publishes. `Work.Holds`: the spec is
 sound at 0 for `RunHeld`; `Work.Planned` adds, of the plan, whatever holds of every plan `plan` gives
 (`PlanMeans`'s conclusion among them). `Work.UnitHolds`: one matrix multiplication's spec (`MatmulSpec.spec`) is sound
-at 0 for `UnitHeld`, each statement tile opened and checked as the statement says of its inert-work bound.
+at 0 for `UnitHeld`, each statement tile opened and checked as the statement says of its inert-work bound, and
+`Work.MembersHold`: the run after serving is sound at 0 for `UnitHeld` of each member of its run of `over(matmul)`.
 `Work.ListedHolds`, `Work.ListHolds`, `Work.RemoteHolds`: Pearl+'s entry as remote's list holds it, the list of
 remote's entries and remote's spec are sound at 0 for `RunHeld` of Pearl+'s run inside them, at the parameters its
 entry takes from the list's statement and on that statement's outputs.
@@ -98,6 +99,22 @@ def UnitHeld (x : MatmulSpec.Statement) (run : Run) : Prop :=
 def UnitHolds : Prop :=
   ∀ (x : MatmulSpec.Statement) (device : Party → Nat → Device) (fuel : Nat),
     MatmulSpec.spec.SoundFor () x device fuel (fun run => UnitHeld x (resultOf run.log)) 0
+
+/-- **What the run after serving establishes of each matrix multiplication inside**: the run opens the plan `pl` at
+the check's params `p` and commitment `c` (`PlanHeld`), the prover's claim the verifier holds decodes to `claims`, and
+each member of the run of `over(matmul)` inside (`RunSpec.members`) has `UnitHeld` of what the run holds inside it. -/
+def MembersHeld (pp : RunSpec.After) (run : Run) : Prop :=
+  ∃ p c pl, PlanHeld pp run p c pl ∧
+    ∃ claimed : Entry, ∃ claims, (run.log.of .verifier).message RunSpec.CLAIMS = some claimed ∧
+      RunSpec.claimsOf pl claimed.bytes = .ok claims ∧
+      ∀ j (hj : j < (RunSpec.members c pl claims).length),
+        UnitHeld (RunSpec.members c pl claims)[j] { log := (run.log.inside RunSpec.MATMULS).inside j }
+
+/-- **Pearl+'s run after serving is sound at 0 for each matrix multiplication inside**: for `MembersHeld` of its run,
+on every device family and for every fuel. -/
+def MembersHold : Prop :=
+  ∀ (pp : RunSpec.After) (x : Json) (device : Party → Nat → Device) (fuel : Nat),
+    spec.SoundFor pp x device fuel (fun run => MembersHeld pp run) 0
 
 /-! ## In remote's list -/
 
