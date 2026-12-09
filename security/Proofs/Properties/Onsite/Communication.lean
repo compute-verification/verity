@@ -70,9 +70,9 @@ theorem lastHeld_epoch {d : Device} {id : String} {parties : List Party} {M₀ :
   obtain ⟨hT, hF⟩ := hG j _ (List.getElem?_eq_getElem (by omega))
   refine ⟨fun hj' => hT ?_, fun hj' => hF ?_⟩ <;>
     simp only [RunSpec.EPOCH, RunSpec.OUT_RECORD_IN] at hj hj' <;>
-    obtain rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl :
-      j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 := by omega <;>
-    first | rfl | omega
+    (obtain rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl :
+      j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 := (by omega)) <;>
+    first | omega | rfl | decide
 
 /-- **The verifier's walk of network attestation's order that reaches its last round** read the log's message at each
 of its places and holds its bytes there, holds no bytes at the others, and the check accepts what it holds. -/
