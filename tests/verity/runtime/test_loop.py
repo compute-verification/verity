@@ -45,7 +45,8 @@ def one_process(id: str, state=None, conf=None, said: dict | None = None, **kw):
 
 def outputs(t: PartyLog) -> list[dict]:
     """The verdicts a party gives in the record: each run's, the outermost last."""
-    return [json.loads(e.data) for e in t if e.dir == "record" and e.kind == "output"]
+    said = [json.loads(e.data) for e in t if e.dir == "record" and e.kind == "output"]
+    return [s for s in said if "run" in s]
 
 
 def rounds(id: str, party: str, t: PartyLog) -> list[tuple[str, int, str, str, str]]:
