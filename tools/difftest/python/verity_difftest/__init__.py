@@ -236,7 +236,9 @@ class Server:
     def _dead(self) -> str:
         proc, self._proc = self._proc, None
         if proc.stdin:
-            proc.stdin.close()
+            # A request the process ended before reading is still in the pipe's buffer, and close flushes it.
+            with contextlib.suppress(BrokenPipeError):
+                proc.stdin.close()
         code = proc.wait()
         self._exit_why = None if code == 0 else _exit_why(code) + "; "
         self._stderr.seek(0)

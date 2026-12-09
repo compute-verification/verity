@@ -573,9 +573,10 @@ class TargetProfile:
         """The registered GEMM specialization for this target (`gemm_targets.GemmTarget`: the launch geometry source, the Definition's k16
         step, the correspondence evidence) — what Bet A pins, the eager resolver pins and the applicability manifest requires.  `arch_family`
         = the family the host actually reported (construction read-back / capture header), when known: it must be the record's.  Raises
-        `gemm_targets.UnregisteredGemmTarget` (fail closed) for a target without a registered specialization."""
+        `gemm_targets.UnregisteredGemmTarget` (fail closed) for a target without a registered specialization, and for a batch-invariant
+        profile on a record registered for served Builds only."""
         from verity_vllm.program.frontend.gemm_targets import gemm_target_for
-        return gemm_target_for(self.compute_capability, arch_family)
+        return gemm_target_for(self.compute_capability, arch_family, batch_invariant=self.batch_invariant)
 
     @classmethod
     def default(cls) -> TargetProfile:

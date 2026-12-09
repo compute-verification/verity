@@ -49,4 +49,4 @@ from the registry, path by path: `research msg owners PATH`.
 | `ZkServer.lean` | The outer prover's record (`ZkServer.Record`, `ZkServer.Release`) |
 | `NetworkPeriod.lean` | The network period check's bound (`NetworkCheck.Period`) |
 | `NetworkScan.lean` | The rows form's scan fits its layout (`NetworkCheck.Period.scanOf`) |
-| `Remote.lean` | Remote's acceptance and the inference-only policy (`CoreRemote`) |
+| `Remote.lean`, `Remote/` | Remote's acceptance and the inference-only policy (`CoreRemote`); the policy's spec, and remote's for the policy's run inside it, are sound in a spec's game |

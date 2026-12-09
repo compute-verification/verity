@@ -179,6 +179,15 @@ Where the specs that `S` imports state one value, `S` on the statement that hold
 def Spec.on (S : Spec) (id : String) {X : Type} (each : X → S.Statement) : Spec :=
   { S with id, Statement := X, order := fun pp x => S.order pp (each x) }
 
+/-- **`S` taking its parameters and its statement from others**, under the id `id`: its order at `pp` and `x` is `S`'s
+at the parameters and the statement `each` gives of them, and where `each` refuses, the verifier's last round refuses by
+that name. Where a statement holds values that `S`'s parameters name, `S` takes them from there. -/
+def Spec.taking (S : Spec) (id : String) {P X : Type} (each : P → X → V (S.Params × S.Statement)) : Spec :=
+  { S with id, Params := P, Statement := X,
+           order := fun pp x => match each pp x with
+             | .ok (pp, x) => S.order pp x
+             | .error why => .last fun _ => throw why }
+
 /-- `order`, where the last round also holds `extra`: the verifier accepts where its check and `extra` accept. -/
 def Order.also {W : Type} (extra : View Unit → V Unit) : Order W → Order W
   | .round message next => .round message fun got => (next got).also extra

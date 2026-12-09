@@ -61,10 +61,17 @@ def _pinned_repo(cmap: dict[str, Any]) -> Any:
     return checkpoint.get("repo") if checkpoint else None
 
 
-def of_checkpoint(repo: str, world: int, maps: Path | None = None) -> dict[str, Any] | None:
-    """The map under `maps` (default `MAPS`) whose pinned checkpoint is `repo` and whose target runs `world` ranks; None when none is."""
-    return next((m for m in (load(p) for p in sorted((maps or MAPS).glob("*.json")))
-                 if _pinned_repo(m) == repo and m["target"]["tensor_parallel_size"] == world), None)
+def of_checkpoint(repo: str, world: int, device: str | None = None, maps: Path | None = None) -> dict[str, Any] | None:
+    """The map under `maps` (default `MAPS`) whose pinned checkpoint is `repo` and whose target runs `world` ranks of `device` (the
+    name the card reports, the map's `target.device`); None when none is.  A caller naming no device gets the one map of `repo` at
+    `world`, and a ValueError where maps of several devices are."""
+    found = [m for m in (load(p) for p in sorted((maps or MAPS).glob("*.json")))
+             if _pinned_repo(m) == repo and m["target"]["tensor_parallel_size"] == world
+             and (device is None or m["target"].get("device") == device)]
+    if len(found) > 1:
+        raise ValueError(f"{len(found)} capture maps of {repo} at TP{world} on {device or 'an unnamed device'}: "
+                         f"{', '.join(sorted(str(m['id']) for m in found))}; name the target's device")
+    return found[0] if found else None
 
 
 def captures(cmap: dict[str, Any]) -> dict[str, list[str]]:

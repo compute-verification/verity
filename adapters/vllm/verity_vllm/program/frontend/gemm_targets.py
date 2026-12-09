@@ -145,6 +145,13 @@ class GemmTarget:
     #: matmuls cuBLASLt runs under VLLM_BATCH_INVARIANT=1), when it vouches for none: `gemm_target_for` refuses the target to every
     #: batch-invariant consumer, and only a served Build (`acquire.served_device`: cuBLAS at vLLM's defaults) reads its `dot`.
     batch_invariant_refusal: str | None = None
+    #: the launches besides the batch-invariant GEMM whose Definitions are registered on this target, each by the kernel vLLM runs
+    #: for it there (`targets.kernel_of`, which resolves a name to its rule and refuses a launch not listed by name).  The launches:
+    #: ``bf16_linear`` and ``bf16_f32out`` (a served bf16 linear and an f32-output ``torch.mm``, on the device pin's cuBLAS routes),
+    #: ``router_gemm`` (`GateLinear`'s tiers), ``fp8_block_linear`` (the dynamic block-FP8 linear), ``sparse_mla`` and
+    #: ``sparse_mla_fp8`` (the DSA decode over a bf16 and an ``fp8_ds_mla`` cache), ``dense_mha_prefill`` (the DSA dense prefill),
+    #: ``bf16_moe_tuned_tile`` and ``fp8_moe_tuned_tile`` (the fused-MoE experts at vLLM's tuned tiles).
+    kernels: Mapping[str, str] = field(default_factory=dict)
 
     def launch_config(self, M: int, N: int, K: int) -> tuple[dict[str, Any], int, int, str]:
         """vLLM `_get_matmul_config(M, N, K, bf16, default)` on this target: `(constexprs, num_warps, num_stages, source)`;
@@ -199,6 +206,9 @@ REGISTERED: dict[str, GemmTarget] = {
     "hopper": GemmTarget(
         key="hopper", compute_capabilities=((9, 0),), vllm_arch_family="hopper", dot="HopperBF16WgmmaDot16", tuned_table=HOPPER_TUNED_GEMM,
         kind="Gemm_v2{K,N,DOT=HopperBF16WgmmaDot16_v1}", fp8_block_dot="HopperE4m3QgmmaDot32", fp8_moe_dot="HopperE4m3QgmmaDot32",
+        kernels={"bf16_linear": "cublas", "bf16_f32out": "cublas", "router_gemm": "cutedsl_ll_bf16",
+                 "fp8_block_linear": "flashinfer_deepgemm", "sparse_mla": "fa3", "sparse_mla_fp8": "flashmla", "dense_mha_prefill": "fa3",
+                 "bf16_moe_tuned_tile": "target_dot", "fp8_moe_tuned_tile": "triton_mma_rule"},
         evidence=(("Qwen2.5-1.5B on an H100: GemmHopper = Gemm with DOT=HopperBF16WgmmaDot16 exact on every GEMM leaf; "
                   "verity_vllm/program/gemm_target_correspondence.py on an H100 (cc 9.0, 132 SMs, family 'hopper': the "
                   "(2048,2048) tuned rows BLOCK_SIZE_M 16 / BLOCK_SIZE_K 128 at M<=16 and the default tiling elsewhere, Triton PTX sm_90 wgmma); "

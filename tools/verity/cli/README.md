@@ -23,7 +23,7 @@ channels between them and runs nothing: it prints a `PLAN` line for each party, 
 | `verity tasks`, `verity graph` | The check as a graph of tasks: listed, or one task run here. |
 | `verity bench NAME` | A benchmark's runner. |
 | `verity calibrate NAME` | A calibration's runner. |
-| `verity run CONFIG` | A configuration's parties on the machines this host stands for (an `--on` for each), and its verdict. Under `--here` this host stands for every machine the configuration places parties on, with the running tree's commit as its program. Remote's and onsite's configurations are in `benchmarks/runs/`. |
+| `verity run CONFIG` | A configuration's parties on the machines this host stands for (an `--on` for each), and its verdict. Under `--here` this host stands for every machine the configuration places parties on, with the running tree's commit as its program. Remote's and onsite's configurations are in `benchmarks/runs/`; a list's (`verity/config/v1`, `*_list.toml`) runs the list's spec on the loop, each party in a process of its own. |
 | `verity config` | Writes, checks or hashes a configuration. |
 | `verity verify proof` | Flock's Lean verifier, with its own arguments. |
 | `verity lean try FILE`, `verity lean deployed` | One Lean file elaborated, the edit loop; the deployed guarantees' rows from the locks. |
@@ -47,3 +47,13 @@ developer's host. The bindings a party started first writes are bound for the ot
 docstring); the served table starts none yet, so the gate's still come from `--bindings`:
 
     verity run benchmarks/runs/onsite_full.toml --here --bindings BINDINGS --state STATE
+
+## Running a list on the loop
+
+A list's configuration (`benchmarks/runs/remote_list.toml`, `onsite_list.toml`) places the list's own parties and
+states the auditor's parameters of each entry (`[params."ENTRY-ID"]`), and its bindings give each party's device, its
+subparties and the rest of the run's parameters, which the lists benchmark writes beside the epoch it makes. Each role
+here listens on a socket `verity run` binds at its address and hands its process, so an address may be port 0:
+
+    verity bench lists remote --apart --out OUT
+    verity run benchmarks/runs/remote_list.toml --here --bindings OUT/bindings.toml --state STATE

@@ -329,14 +329,6 @@ theorem prob_same {l l' : List Party} (hl : ∀ p, p ∈ l ↔ p ∈ l') (P : Pr
     funext c
     exact prob_same hl P Ev fuel _
 
-/-- **A spec's game is the game of any list of its members.** -/
-theorem game_same (S : Spec) (pp : S.Params) (x : S.Statement) {l : List Party} (hl : ∀ p, p ∈ S.parties ↔ p ∈ l)
-    (fuel : Nat) (P : Prover) (Ev : Run → Prop) :
-    Game.prob Ev (S.game pp x device fuel) (S.play pp x device fuel P) =
-      Game.prob Ev (gameOf l (fun p g => build S pp p x g) device fuel {})
-        (playOf l (fun p g => build S pp p x g) device P fuel {}) :=
-  prob_same _ device hl P Ev fuel {}
-
 end Game
 
 section Parties

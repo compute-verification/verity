@@ -263,6 +263,24 @@ def test_each_process_of_a_part_by_test_id_runs_its_parts_tests(tmp_path, monkey
     assert S.run(suite, ["pkg"], [], tmp_path / "logs", workers, part=S.id_part_of(suite, (1,), 4)).status == "failed"
 
 
+@pytest.mark.parametrize("workers", [1, pytest.param(2, marks=pytest.mark.slow)])
+def test_a_suite_whose_every_test_a_selection_leaves_out_passes(tmp_path, monkeypatch, S, workers):
+    """A whole suite with tests, none of them in the run's selection (`--quick` over a suite whose every test is slow), has
+    nothing to run and passes; under the same selection a suite that collects none fails."""
+    if workers > 1:
+        pytest.importorskip("xdist")
+    root = tmp_path / "tree"
+    _workspace(root)
+    monkeypatch.setattr(S, "ROOT", root)
+    (suite,) = [s for s in S.discover() if s.name == "pkg"]
+    (tmp_path / "logs").mkdir()
+    r = S.run(suite, ["pkg"], ["-k", "in_no_test_s_name"], tmp_path / "logs", workers)
+    assert (r.status, r.passed or {}, r.failed_tests or []) == ("passed", {}, []), r.log.read_text()
+    for f in TESTS:
+        (root / "pkg" / "tests" / f).unlink()
+    assert S.run(suite, ["pkg"], ["-k", "in_no_test_s_name"], tmp_path / "logs", workers).status == "failed"
+
+
 @pytest.mark.parametrize("parts", ["1", "0", '"3"', "true", "2.0"])
 def test_a_suites_parts_are_a_whole_number_of_at_least_two(tmp_path, monkeypatch, S, parts):
     root = tmp_path / "tree"

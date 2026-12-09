@@ -22,9 +22,10 @@ def _card_names() -> set[str]:
 
 
 def test_every_target_is_a_card_file_s_and_an_uncarded_one_is_refused_by_name():
-    assert {"rtxpro6000", "h200", "h100", "b200"} <= set(target_tokens())
+    assert {"rtxpro6000", "h200", "h100", "b200", "b300"} <= set(target_tokens())
     assert (target_cc("rtxpro6000"), target_num_sms("rtxpro6000")) == ((12, 0), 188)
     assert (target_cc("h200"), target_num_sms("h200")) == ((9, 0), 132)
+    assert (target_card("b300")["sku"], target_cc("b300"), target_num_sms("b300")) == ("b300-sxm-270gb", (10, 3), 148)
     with pytest.raises(UsageError, match=r"row target 'l40s': no GPU card file names it"):
         target_card("l40s")
 

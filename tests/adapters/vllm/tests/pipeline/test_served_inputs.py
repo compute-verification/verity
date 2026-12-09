@@ -157,8 +157,8 @@ def _launched(**engine_kwargs: Any) -> dict:
 
 def _kv_refused(cache: str, model_type: str | None, cc: tuple[int, ...] | None) -> str:
     return (f"engine kv_cache_dtype={cache!r} for model_type {model_type!r} on cc {cc!r}: a request Program models the KV cache of a "
-            "launch at kv_cache_dtype auto or bfloat16, and at kv_cache_dtype 'fp8' only glm_moe_dsa's on cc 9.0 (its layout "
-            "fp8_ds_mla), so the compile of this launch would be Programs it did not run. Serve with kv_cache_dtype at vLLM's "
+            "launch at kv_cache_dtype auto or bfloat16, and at kv_cache_dtype 'fp8' only glm_moe_dsa's on a target registering "
+            "flashmla sparse_mla_fp8 (its layout fp8_ds_mla), so the compile of this launch would be Programs it did not run. Serve with kv_cache_dtype at vLLM's "
             "default to compile it")
 
 

@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from verity_vllm.config import MANIFESTS, RowEngine, row_file
+from verity_vllm.config import RowEngine, row_file
 from verity_vllm.engine.profiles.dense_generic import HF_CONFIG_DIR
 from verity_vllm.engine.profiles.devices import fused_moe_config
 
@@ -33,8 +33,6 @@ from .common import Unexpressible, _arr_shape, kind
 from .phi import Phi
 
 __all__ = ["Need", "StepNeeds", "workload_phi"]
-
-_CAPTURE_MAP = "glm-moe-dsa-eager-hopper-tp8-v0.json"
 
 
 @dataclass(frozen=True)
@@ -65,9 +63,15 @@ def workload_phi(row: str, case: str) -> Phi:
     return S.phi_of({"row": row, "workload": w}, hf_home=str(home))
 
 
-def _routes_of_definitions() -> dict[str, str]:
-    """Each Definition name (version dropped) -> its route in the capture map's `programs`."""
-    progs = json.loads((MANIFESTS / "capture-maps" / _CAPTURE_MAP).read_text())["programs"]
+def _routes_of_definitions(repo: str, world: int, device: str | None) -> dict[str, str]:
+    """Each Definition name (version dropped) -> its route in the `programs` of the capture map of `repo` at `world` ranks of
+    `device` (`capture_map.of_checkpoint`); `Unexpressible` where no map is."""
+    from verity_vllm.commit import capture_map as CM
+    cmap = CM.of_checkpoint(repo, world, device)
+    if cmap is None:
+        raise Unexpressible(f"vocabulary cannot express: no capture map of {repo} at TP{world} on {device!r} "
+                            f"(capture_map.of_checkpoint), whose programs name each Definition's route")
+    progs = cmap["programs"]
     out = {"GumbelTopPTokenSelectSharedGreedy": "token-select", "GumbelTopPTokenSelect": "token-select"}
     for route, p in progs.items():
         for d in p.get("definitions") or ():
@@ -89,7 +93,7 @@ class StepNeeds:
                                 f"`dsa`'s Program, which this mirror does not write)")
         self.C, self.tp, self.W = self.net.C, self.net.tp, self.net.world
         self._shape = {key: _arr_shape(t) for _, t, key in self.net._leaves if key is not None}
-        self._routes = _routes_of_definitions()
+        self._routes = _routes_of_definitions(str(phi.model.get("repo")), self.W, self.net.device)
         self._memo: dict[tuple, Need] = {}
         C = self.C
         self.H, self.EPS, self.G = int(C["H"]), float(C["EPS"]), int(C["FP8_BLOCK"])
@@ -178,12 +182,10 @@ class StepNeeds:
         return self.kind(role, K=K, N=N, DOT=self.net.dot, **route[1])
 
     def _router(self, M: int, w: tuple[int, str]) -> Need:
-        from verity_vllm.definitions.registry.bf16_gemm_check import (
-            DEFAULT_LL_BF16_FMA,
-            dispatch_sm90,
-        )
+        from verity_vllm.definitions.registry.bf16_gemm_check import DEFAULT_LL_BF16_FMA
+        from verity_vllm.program.frontend import targets as TG
         N, K = self._shape[w]
-        tier, st = dispatch_sm90(M, K, N)
+        tier, st = TG.router_gemm_tier(self.tp, M, K, N)
         if tier == "cublas":
             return self._cublas(M, w, f32=True)
         if tier == "dotprod":
@@ -195,8 +197,12 @@ class StepNeeds:
         from verity_vllm.program.frontend.rules.vllm_bindings.collectives import (
             _ROUTE_KINDS,
         )
-        setting, route = AR.served_route(self.net.settings, M, self.H)
-        c = AR.covered(setting, self.H, route, M) if setting else None
+        dev = AR.device_of(self.tp.compute_capability, self.tp.num_sms)
+        try:
+            setting, route = AR.served_route(self.net.settings, M, self.H, device=dev, world=self.W)
+        except KeyError as e:
+            return Need("tp-allreduce", _id("allreduce", N=self.H, M=M), f"no capture: {e.args[0]}", "at other statics")
+        c = AR.covered(setting, self.H, route, M, world=self.W, device=dev) if setting else None
         if c is None:
             return Need("tp-allreduce", _id(f"allreduce-{route}", N=self.H, M=M), "no capture", "at other statics")
         try:
@@ -209,8 +215,12 @@ class StepNeeds:
         from verity_vllm.definitions.registry import tp_allreduce as AR
         s = self.net.settings
         if s["flashinfer"] and AR.fused_max_tokens(self.H, self.W) >= M:
-            setting, _ = AR.served_route(s, M, self.H)
-            c = AR.covered(setting, self.H, "fused", M) if setting else None
+            dev = AR.device_of(self.tp.compute_capability, self.tp.num_sms)
+            try:
+                setting, _ = AR.served_route(s, M, self.H, device=dev, world=self.W)
+            except KeyError:
+                setting = None
+            c = AR.covered(setting, self.H, "fused", M, world=self.W, device=dev) if setting else None
             if c is None:
                 return [(Need("fused-allreduce-rmsnorm", _id("allreduce-rmsnorm-fused", N=self.H, M=M), "no capture",
                               "at other statics"), n)]

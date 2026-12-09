@@ -100,6 +100,15 @@ def test_a_party_keeps_what_the_spec_says_from_one_run_to_the_next(tmp_path):
     assert again.outcomes["verifier"]["refused"] == "rejected"
 
 
+def test_a_spec_taking_its_parameters_is_refused_by_name_where_they_give_none():
+    """`example/sized` at a length its statement's values are not: the verifier refuses by the name the function
+    gives, and the prover sends nothing."""
+    r = one_process(L.SIZED, conf=L.config(L.SIZED, params=len(L.V) + 1))
+    assert r.outcomes["verifier"]["outcome"] == {"bit": False,
+                                                  "reason": "sized: the statement is not the parameters' length"}
+    assert [e for e in r.transcripts["prover"] if e.dir == "out" and e.channel == "verifier"] == []
+
+
 def test_a_message_past_its_deadline_is_the_receivers_abort():
     """Each link takes 1 ms, so an answer reaches the attester 2 ms after its challenge, and the deadline is 1 ms: the
     attester's timer wakes it, and it aborts. The prover and the verifier wait for its messages, so each aborts when

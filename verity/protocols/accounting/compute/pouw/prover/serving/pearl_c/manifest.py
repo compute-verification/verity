@@ -77,9 +77,12 @@ SESSION_KEYS = ("session", "seq", "root", "commitment")
 def session_head(commits: dict) -> dict:
     """The manifest head's ``session`` for a run whose salt a live session gave (``commits["session"]``, the gate's
     answer as the run carries it, `pouw_h1_challenger.carried`): its `SESSION_KEYS` alone, and the salt execution phase's number
-    ``pass_index``, from which and the weights the verifier recomputes the session's root. None given, none named."""
+    ``pass_index``, from which and the weights the verifier recomputes the session's root. With no session, the
+    ``pass_index`` alone where the run names one (a salt coin Pearl+'s run before serving opened); else nothing."""
     s = commits.get("session")
-    return {} if s is None else {"session": {k: s[k] for k in SESSION_KEYS}, "pass_index": commits.get("pass_index")}
+    if s is None:
+        return {} if commits.get("pass_index") is None else {"pass_index": commits["pass_index"]}
+    return {"session": {k: s[k] for k in SESSION_KEYS}, "pass_index": commits.get("pass_index")}
 
 
 def manifest_schema(man: dict, recorded: bool = False) -> str:
