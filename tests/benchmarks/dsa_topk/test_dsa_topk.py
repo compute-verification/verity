@@ -761,6 +761,8 @@ def test_kernels_decode_rows_in_interpreter(monkeypatch, mode, sms, fast):
     assert (canon.segments(x.device, rows, cols) > 1) == (sms > 1)
     canon.run("top_k_per_row_decode", x, out, k, mode, seq, rows=rows, ncols=cols, ls0=cols, ls1=1, next_n=next_n)
     assert torch.equal(out, ref)
+    # six rows exceed two a multiprocessor on one: that call takes the exact pass, which flags nothing
+    assert (canon.stats(x.device)[dsa_topk.STATS.index("rows_flagged")] > 0) == (fast and sms > 1)
 
 
 def ties_last(torch, x, lo, n, k):

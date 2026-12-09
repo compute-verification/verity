@@ -31,12 +31,13 @@ another key and tie rule. `dsa_topk.reference` is the definition in Python, held
 `dsa_topk.register` is a vLLM general plugin. With `VERITY_DSA_TOPK=canonical` it wraps the four ops on
 `torch.ops._C` in every process. Each wrapper runs vLLM's kernel, then, when a row of the call can be longer than `k`,
 a Triton pass (`dsa_topk_kernels.py`) that rewrites only the rows longer than `k`, on the device, before attention
-reads them. The pass is one launch a call (`sort_row`). It reads the fast kernel's selection `S`, takes its smallest
-key `tau` and counts the row's keys at or above `tau`. When `S` is `k` distinct indices of the row and the count is
+reads them. For a call of at most two rows a multiprocessor (a decode step's, a 256-row prefill chunk's) the pass is
+one launch (`sort_row`). For a row past 16,384 keys it reads the fast kernel's selection `S`, takes its smallest key
+`tau` and counts the row's keys at or above `tau`. When `S` is `k` distinct indices of the row and the count is
 `k`, `S` is exactly the keys at or above `tau`, so no tie crosses the k-th key and `S` is the canonical set: the pass
 sorts it in place. Every other row is flagged (`rows_flagged`): a repeated or out-of-range index, a wrong set, or a tie
-across the k-th key whichever way the selector broke it. A flagged row takes the exact pass in the same launch, which
-reads the row again, writes the keys at or above `tau` in ascending order and counts them; with a tie across the k-th
+across the k-th key whichever way the selector broke it. A flagged row, a shorter row and every row of a larger call
+take the exact pass (in the same launch under `sort_row`), which reads the row again, writes the keys at or above `tau` in ascending order and counts them; with a tie across the k-th
 key the row is written again from the counts, and a row whose candidate fails the count check is selected again by
 bisection over the keys. So the output never depends on what the fast kernel wrote. `VERITY_DSA_TOPK=canonical-refine`
 runs the exact pass on every row, a call of few rows split over segments, where a failed candidate is selected again

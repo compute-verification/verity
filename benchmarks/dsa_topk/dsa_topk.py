@@ -16,12 +16,14 @@ The canonical row's selection is the registered relation's top-k set (`verity_vl
   the smaller indices;
 - the output is the selection in ascending index order, ``k`` indices, each relative to its row's first key.
 
-The device pass is one launch a call (``sort_row``). It takes the fast kernel's selection ``S`` and ``tau``, the
+The device pass of a call of at most two rows a multiprocessor (a decode step's, a prefill chunk's) is one launch
+(``sort_row``). For a row past `EXACT_KEYS` keys it takes the fast kernel's selection ``S`` and ``tau``, the
 smallest key in it, and counts the row's keys at or above ``tau`` in one read. When ``S`` is ``k`` distinct indices of
 the row and that count is ``k``, ``S`` is exactly the keys at or above ``tau`` and every other key is below them: no tie
 crosses the k-th key, ``S`` is the canonical selection, and the pass sorts it in place. It flags every other row:
 those with a repeated or out-of-range index, a wrong set, or a tie across the k-th key, however the selector broke the
-tie. A flagged row takes the exact pass in the same launch. The exact pass reads the row once more, writes the keys at
+tie. A flagged row, a shorter row and every row of a larger call take the exact pass (in the same launch under
+``sort_row``). The exact pass reads the row once more, writes the keys at
 or above ``tau`` in ascending order and counts them, then checks the candidate (``#{key > tau} < k <= #{key >= tau}``):
 with no tie across the k-th key the row stands as written; with one, the row is written again from the counts; a row
 whose candidate fails (it isn't the k-th key) is selected again by bisection over the keys (or, with ``fast=False``,
@@ -70,7 +72,7 @@ FAST_WARPS = 16
 COUNT_BLOCK = 4096
 #: under ``sort_row`` a row of at most this many keys takes the exact pass directly: one read costs less than a count
 #: and a sort there
-EXACT_KEYS = 8192
+EXACT_KEYS = 16384
 #: programs a multiprocessor should get before a row is split
 FILL = 2
 #: under `log_to`, the devices' counters are read (a device sync) once this many calls have passed since their last read
@@ -149,10 +151,11 @@ def kernels() -> dict[str, Any]:
 
 class Canon:
     """The device pass, and its counters: `run` rewrites the rows of ``out`` (int32, rows x k) longer than ``k`` keys of
-    ``logits`` (float32, rows x columns) in place. With ``fast`` a call is one launch (``sort_row``): a row whose
-    selection is exactly the keys at or above its smallest selected key is sorted in place, any other row selected again
-    by the exact pass of one program. Without it every row takes the exact pass, split over segments in five launches
-    when the call has few rows; ``refine=False`` then bisects every row whose candidate fails."""
+    ``logits`` (float32, rows x columns) in place. With ``fast`` a call of at most `fill` rows a multiprocessor is one
+    launch (``sort_row``): a row whose selection is exactly the keys at or above its smallest selected key is sorted in
+    place, any other row selected again by the exact pass of one program. Any other call takes the exact pass on every
+    row, split over segments in five launches when the call has few rows; ``refine=False`` then bisects every row whose
+    candidate fails."""
 
     def __init__(self, seg_min_keys: int = SEG_MIN_KEYS, block: int = BLOCK, num_warps: int | None = None,
                  fill: int = FILL, refine: bool = True, fast: bool = True, count_block: int = COUNT_BLOCK,
@@ -162,7 +165,7 @@ class Canon:
         if count_block < 32 or count_block & (count_block - 1):
             raise ValueError(f"count_block: a power of two from 32, not {count_block}")
         self.seg_min_keys, self.block, self.fill = seg_min_keys, block, fill
-        self.num_warps = num_warps or (FAST_WARPS if fast else NUM_WARPS)
+        self.num_warps = num_warps
         self.refine, self.fast, self.count_block, self.exact_keys = refine, fast, count_block, exact_keys
         self._fine: dict[Any, Any] = {}
         self._ticks: dict[Any, Any] = {}
@@ -220,8 +223,10 @@ class Canon:
         stats = self.stats(dev)
         seg = self.segments(dev, rows, ncols)
         args = (logits, ls0, ls1, out, out.stride(0), a, b, ncols, next_n)
-        const = dict(K=k, KP2=next_pow2(k), BLOCK=self.block, MODE=mode, num_warps=self.num_warps)
-        if self.fast:
+        fast = self.fast and rows <= self.fill * self._sms[dev]
+        const = dict(K=k, KP2=next_pow2(k), BLOCK=self.block, MODE=mode,
+                     num_warps=self.num_warps or (FAST_WARPS if fast else NUM_WARPS))
+        if fast:
             ticks = self.zeroed(self._ticks, dev, 2 * rows)
             K["sort_row"][(rows, seg)](*args, stats, ticks, seg, self.exact_keys, CB=self.count_block,
                                        HW=logits.is_cuda, **const)
