@@ -1,12 +1,14 @@
 """GLM-5.3's stand-in on one card through the Match capture, folded, each bound Call evaluated on its captured operands.
 
-    python standin_match.py capture --out CAP [--tokenizer-from CKPT]     # the node's vLLM environment, one GPU
+    python standin_match.py capture --out CAP [--arm triton|served] [--tokenizer-from CKPT]   # the node's vLLM environment, one GPU
     python standin_match.py check --capture CAP --out OUT                 # the workspace's, CPU
 
 The stand-in keeps a TP8 rank's shapes at TP1: 8 heads, the dense and expert intermediates divided by 8, all 256 experts, four
 layers (three dense, one MoE with its own indexer), random weights. It is served at class G's limits, experts and top-k
 (`engine_classes`, the top-k through `benchmarks/dsa_topk`'s plugin), eager and not batch invariant (vLLM has no sparse MLA
-backend for batch invariance on a cc 10.x card), one request of ``--prompt`` tokens and ``--decode`` more. ``check`` folds the log with the stand-in's
+backend for batch invariance on a cc 10.x card), one request of ``--prompt`` tokens and ``--decode`` more. ``--arm triton`` declares
+the Triton experts on the auto KV cache; ``--arm served`` leaves the experts to vLLM's selection on an FP8 KV cache, as the served
+engine runs. ``check`` folds the log with the stand-in's
 derived profile at TP1 (`generic.build_profile`), evaluates each bound Call (`evaluate_batch`) on its operands as `a11.operands`
 reads them and holds its returns to the capture (`a11.call_twin`); ``OUT/table.json`` has, per step, layer and launch, the Calls
 bound and exact, bound and mismatched (words), bound and not evaluated, and the launches no pattern binds with the reason.
@@ -30,6 +32,8 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 REPO, REVISION, ROLE = "zai-org/GLM-5.3", "aca966e4e02791568aa6a4ced368624b3d897f42", "GLM53STANDIN"
 LAYER = re.compile(r"layers\.(\d+)[./]")
+ARMS = {"triton": {"target": {"moe_backend": "triton"}, "engine": ()},
+        "served": {"target": {}, "engine": ('kv_cache_dtype="fp8"',)}}
 
 
 def config() -> dict:
@@ -76,7 +80,8 @@ def capture(a) -> int:
             "--out", str(out / "cap"), "--checkpoints", str(out / "checkpoints.json"), "--case", ROLE,
             "--snapshot-steps", ",".join(str(s) for s in range(a.decode + 1)),
             "--snapshot-max-bytes", str(8 << 30), "--snapshot-max-bytes-op", str(8 << 30),
-            "--target", json.dumps({"moe_backend": "triton", "batch_invariant": False}),
+            "--target", json.dumps({**ARMS[a.arm]["target"], "batch_invariant": False}),
+            *(x for kv in ARMS[a.arm]["engine"] for x in ("--engine-arg", kv)),
             "--engine-arg", 'load_format="dummy"', "--engine-arg", "max_model_len=4096",
             *(x for k, v in CLASS_G_SERVED.items() for x in ("--engine-arg", f"{k}={v}"))]
     print("[standin]", " ".join(args), flush=True)
@@ -201,6 +206,7 @@ def main() -> int:
     c = sub.add_parser("capture")
     c.add_argument("--out", required=True)
     c.add_argument("--tokenizer-from", default=None)
+    c.add_argument("--arm", choices=sorted(ARMS), default="triton")
     c.add_argument("--prompt", type=int, default=32)
     c.add_argument("--decode", type=int, default=3)
     k = sub.add_parser("check")
