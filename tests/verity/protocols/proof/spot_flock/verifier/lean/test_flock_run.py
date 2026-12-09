@@ -91,6 +91,7 @@ def stated(id: str) -> str:
 def refusal(r) -> str:
     """The reason the verifier rejected the run on the statement, the run itself rejected for it."""
     said = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record" and e.kind == "output"]
+    said = [s for s in said if "run" in s]
     assert said[-1] == {"run": [], "bit": False, "reason": STATED_REJECTED}, said
     (inner,) = [s for s in said if s["run"] == [int(INNER)]]
     return inner["reason"]
