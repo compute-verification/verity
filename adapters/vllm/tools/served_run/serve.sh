@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # GLM-5.3 served on its node at vLLM's production settings (`run.sh serve`): the checkpoint staged in CHECKPOINT_STAGE
 # where the node holds none, the node's cuBLAS device pin, then prod_repro's serve of arm ARM (prod-record-routes: prod, the
-# recipe's line, with the step record, each request's ids, the canonical DSA top-k and the route capture) under LOAD, REPS
-# passes, and the first pass replayed twice;
+# recipe's line, with the step record, each request's ids, the canonical DSA top-k and the route capture), after the arms
+# BESIDE_ARMS names, under LOAD, REPS passes, and ARM's first pass of REPLAY_PASS (by default LOAD's) replayed in each of
+# REPLAY_MODES (two compiled), then each window REPLAY_MORE names (serve_tax/run.sh);
 # last, the tokens each two consecutive served passes gave the same prompts. Everything under out/: nvidia-smi.*.txt (confidential
 # computing, topology, NVLink), device_pin.json, prod_repro.{txt,json},
-# ARM/ (its server's log, routes/), replay-compiled*/, served_twice.json, routes_summary.json, kernel_inventory.json, and
-# with ALLREDUCE_ARGS the TP8 all-reduce capture's allreduce/ and allreduce.log.
+# ARM/ (its server's log, routes/), replay-*/, served_twice.json, routes_summary.json, kernel_inventory.json,
+# glm52_low_latency_gemm.txt (whether the MTP layer's low-latency GEMM loads its CuTe kernel and which draft linears take
+# it), and with ALLREDUCE_ARGS the TP8 all-reduce capture's allreduce/ and allreduce.log.
 set -uo pipefail
 for v in VENV CUDA_HOME LOAD REPS; do
   [ -n "${!v:-}" ] || { echo "serve.sh: no $v: start it with \`adapters/vllm/tools/served_run/run.sh serve\`"; exit 2; }
@@ -14,17 +16,18 @@ done
 OUT=${RESEARCH_RUN_DIR:?run under research run}/out
 mkdir -p "$OUT"
 log() { echo "[$(date -u +%H:%M:%SZ)] $*" | tee -a "$OUT/serve-job.log"; }
-TREE=$PWD ARM=${ARM:-prod-record-routes} REV=aca966e4e02791568aa6a4ced368624b3d897f42 PASS=${LOAD%%=*}@${LOAD#*=}
+TREE=$PWD ARM=${ARM:-prod-record-routes} REV=aca966e4e02791568aa6a4ced368624b3d897f42 PASS=${REPLAY_PASS:-${LOAD%%=*}@${LOAD#*=}}
+[ -z "${REPLAY_MORE:-}" ] || export REPLAY_MORE
 export PATH=${CC_SHIM:+$CC_SHIM:}$VENV/bin:$PATH CUDA_HOME VENV
 export PYTHONPATH=$TREE:$TREE/adapters/vllm:$TREE/adapters/torch:$TREE/tools/config:$TREE/tools/research/src${PYTHONPATH:+:$PYTHONPATH}
 made=()
 trap '[ ${#made[@]} = 0 ] || rm -rf "${made[@]}"' EXIT
 log "serve of GLM-5.3 from $(git rev-parse HEAD 2>/dev/null || echo "${RESEARCH_SOURCE_SHA:-?}") on $(hostname): $(nvidia-smi --query-gpu=name --format=csv,noheader | sort | uniq -c | xargs)"
 for q in "conf-compute -q" "topo -m" "nvlink -s"; do nvidia-smi $q > "$OUT/nvidia-smi.${q%% *}.txt" 2>&1; done
-# the MTP layer's eh_proj takes vLLM's GLM low-latency GEMM where that module plans one for the card, which the route
-# capture's inventory (the target model's modules) doesn't see: its source beside the card's capability
-"$VENV/bin/python" -c 'import inspect, torch; from vllm.models.deepseek_v32.nvidia import glm52_low_latency_gemm as g
-print("cc", torch.cuda.get_device_capability(0)); print(inspect.getsource(g))' > "$OUT/glm52_low_latency_gemm.txt" 2>&1
+# the MTP layer's linears take vLLM's GLM low-latency GEMM where that module plans one for the card, through its CuTe
+# kernel where that loads: the card's capability and the kernel's load here, the draft model's linears after the serve
+"$VENV/bin/python" -c 'import torch; from vllm.model_executor.kernels.linear.cute_dsl.skinny_gemm import shape_dynamic_skinny_gemm as k
+print("cc", torch.cuda.get_device_capability(0), "cute_skinny_gemm", k.is_available())' > "$OUT/glm52_low_latency_gemm.txt" 2>&1
 
 # the TP8 all-reduce capture needs no checkpoint, so it holds the GPUs while the checkpoint stages
 if [ -n "${ALLREDUCE_ARGS:-}" ]; then
@@ -59,7 +62,7 @@ export STARTUP_S=${STARTUP_S:-3600}
 # a Slurm job ends at its own time: the arm starts no pass the replay would then have no time for
 [ -z "${SLURM_JOB_END_TIME:-}" ] || STOP_AT=${STOP_AT:-$(date -u -d "@$((SLURM_JOB_END_TIME - ${REPLAY_MIN:-40} * 60))" +%FT%TZ)}
 REPLAY_MODES=${REPLAY_MODES:-compiled compiled} setsid bash benchmarks/prod_repro/run.sh --client vllm-bench --model glm53 \
-  --stock none --arms "$ARM" --ours "$ARM" --load "$LOAD" --pass-prompts "${LOAD%%=*}=${PASS_PROMPTS:-4}" \
+  --stock none --arms "${BESIDE_ARMS:+$BESIDE_ARMS }$ARM" --ours "$ARM" --load "$LOAD" --pass-prompts "${LOAD%%=*}=${PASS_PROMPTS:-4}" \
   --reps "$REPS" --replay "$PASS" ${STOP_AT:+--stop-at "$STOP_AT"} > "$OUT/prod_repro.log" 2>&1 &
 pr=$!
 # research run gives a command 10 min less than its Slurm job and 20 s from SIGTERM to SIGKILL: prod_repro's group (its
@@ -83,5 +86,12 @@ done
   || log "routes: no summary ($(tail -n 1 "$OUT/routes_summary.err" | cut -c1-200))"
 "$VENV/bin/python" benchmarks/route_capture/routes.py inventory "$OUT/$ARM/server" > "$OUT/kernel_inventory.json" 2> "$OUT/kernel_inventory.err" \
   || log "kernel inventory: none ($(tail -n 1 "$OUT/kernel_inventory.err" | cut -c1-200))"
+"$VENV/bin/python" -c 'import json, sys
+for rank, r in json.load(open(sys.argv[1]))["ranks"].items():
+    draft = {g["pattern"]: (g.get("kernels") or {}).get("quant_method", {}).get("type")
+             for g in (r.get("drafter") or {}).get("kernels", []) if g["pattern"].endswith(("qkv_a_proj", "q_b_proj"))}
+    print("rank", rank, "cute_skinny_gemm", (r.get("selections") or {}).get("cute_skinny_gemm"), "draft linears", draft)' \
+  "$OUT/kernel_inventory.json" >> "$OUT/glm52_low_latency_gemm.txt" 2>&1
+log "MTP low-latency GEMM: $(tr '\n' ' ' < "$OUT/glm52_low_latency_gemm.txt" | cut -c1-400)"
 [ -z "${FLASHINFER_WORKSPACE_BASE:-}" ] || log "kernel caches: $(du -sh "$FLASHINFER_WORKSPACE_BASE" 2>/dev/null | cut -f1) in $FLASHINFER_WORKSPACE_BASE"
 exit $rc

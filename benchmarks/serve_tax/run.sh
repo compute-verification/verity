@@ -128,7 +128,9 @@
 # (REPLAY_MODES="compiled compiled": does the replay agree with itself?). A pass vLLM's client sent is named with its
 # rung (REPLAY=agentic@4) and replayed from an arm whose server kept each request's ids (REPLAY_FROM=$OUT/prod-record:
 # that client keeps none). The replay of an arm that served on the canonical top-k loads that plugin too, and keeps its
-# counters in PRIVATE/replay-<mode> where PRIVATE is set. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
+# counters in PRIVATE/replay-<mode> where PRIVATE is set. REPLAY_MORE then replays other windows of this job's arms,
+# each ARM=PASS once compiled into OUT/replay-ARM-PASS, or ARM=PASS=fresh on FlashInfer tactics the replay times
+# itself in place of the served engine's (replay.py --fresh-tactics) into OUT/replay-ARM-PASS-fresh. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
 # checkpoint on one GPU; glm53 GLM-5.3's on eight; glm53-standin
 # its stand-in on one, a directory under /tmp of the cut config and that checkpoint's tokenizer; llama8b,
 # qwen3-30b and llama32-1b their pinned snapshots under HF_HOME on one. GPU_LEASE_ON and GPU_LEASE_CORES are the
@@ -406,6 +408,15 @@ if [ "${1:-}" = leased ]; then
       tail -n 1 "$OUT/$dir.log"
     done
   fi
+  for item in ${REPLAY_MORE:-}; do
+    IFS== read -r arm pass fresh <<< "$item"
+    dir=replay-$arm-${pass//@/-}${fresh:+-fresh}
+    echo "== replay $pass of $arm compiled${fresh:+ on tactics timed afresh} $(date -u +%FT%TZ)"
+    "$PY" "$here/replay.py" --arm-dir "$OUT/$arm" --load "$pass" --checkpoint "$CK" --tp "$GPUS" ${fresh:+--fresh-tactics} \
+      ${PRIVATE:+--private "$PRIVATE/$dir"} --out "$OUT/$dir" > "$OUT/$dir.log" 2>&1 \
+      || { tail -n 40 "$OUT/$dir.log"; rc=1; }
+    tail -n 1 "$OUT/$dir.log"
+  done
   exit $rc
 fi
 
