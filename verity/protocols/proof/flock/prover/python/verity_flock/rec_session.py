@@ -5,7 +5,6 @@ circuits' share of the lincheck's fold, as a round of its own after z_partial (`
 
     python -m verity_flock.rec_session --listen 127.0.0.1:PORT --out DIR --statement STATEMENT --circuit CIRCUIT [--hidden unit]
         [--coin-tree --tree-from HOST:PORT | --coin-tree --tree-test-os]      every coin the challenger's coin tree (rec_live's)
-    python -m verity_flock.rec_session --check-fold FOLD --inner DIR      InnerFold --hide's comb plus the session's h is its full fold
 
 **The relay** (`Relay`) passes every request to the proxy except each rep's round that absorbs z_partial and squeezes r′. That
 round reaches the proxy as two: z_partial's frames ending in a squeeze of no coins, then a round that absorbs h's 64 elements
@@ -16,8 +15,8 @@ one coin stream, and the prover gets r′ as its round's answer and never sees h
 **h** (`hidden_fold`) is `Stmt.partialRanges` (``Flock/Statement.lean``) on the hidden circuits' ranges alone: per range, its
 circuit's ``α·A₀ᵀe_lo + B₀ᵀe_lo`` on the slot's local tensor ``e_lo = lw ⊗ eq(ρ[.. sl − 6])``, projected on ``eq(r[.. sl − 6])``
 and weighted by ``Σ_q eq(ρ[sl − 6 ..], q)·eq(r[sl − 6 ..], q)`` over the range's slots, for ``r`` the lincheck's ``ts`` reversed.
-The copies between slots (Δ) and the pin stay public: the verifier's comb is the fold of everything else (``InnerFold.lean
---hide``), and comb + h is the circuit's whole fold (`check_fold`).
+The copies between slots (Δ) and the pin stay public: the verifier's part is the fold of everything else, and that part plus h
+is the circuit's whole fold.
 
 **The sparse phase and R** (``--sparse``, ``--stacked``): R depends on the hidden circuit alone, so it is registered with it
 at staging (`stage_stacked`: R's cells and root, the prover's, and the root's top salted once, the registered value
@@ -47,7 +46,6 @@ import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from verity.circuits.ops.boolean import gf2k as G
 from verity.circuits.ops.boolean.gf2k import mul
 from verity.commitments import coin_tree as CT
 
@@ -175,24 +173,6 @@ def hidden_fold(nets: dict, ranges: Sequence[dict], alpha: int, lw: Sequence[int
             wt ^= mul(e_hi[q], r_hi[q])
         out = [o ^ mul(wt, x) for o, x in zip(out, project(bases[key], A.eq_table(rr[:h])), strict=True)]
     return out
-
-
-def session_h(private: dict, m: int, k_log: int) -> list[list[int]]:
-    """Each rep's h as the session holds it: its h round's elements (`rec_live.holo_rounds`) in ``private.json``."""
-    k = RL.zp_round(m, k_log) + 1
-    by = {(p["stream"], p["k"]): p for p in private["rounds"]}
-    return [[G.of_hex(x) for x in by[(f"{RL.TABLE}/rep{r}", k)]["elements"]] for r in range(RL.REPS)]
-
-
-def check_fold(fold: dict, private: dict) -> dict:
-    """``InnerFold.lean --hide``'s output (each rep's public ``comb`` and ``full`` fold) against the session's h: per rep,
-    whether comb + h is the full fold, and whether h is nonzero."""
-    hs = session_h(private, fold["m"], fold["k_log"])
-    ok = []
-    for d, h in zip(fold["reps"], hs, strict=True):
-        comb, full = ([G.of_hex(x) for x in d[k]] for k in ("comb", "full"))
-        ok.append([c ^ x for c, x in zip(comb, h, strict=True)] == full)
-    return {"hidden": fold.get("hidden"), "comb_plus_h_is_full": ok, "h_nonzero": [any(h) for h in hs]}
 
 
 # --- R's registration ------------------------------------------------------------------------------------------------------------
@@ -540,9 +520,6 @@ def main(argv=None) -> int:
     ap.add_argument("--circuit", help="the inner statement's circuit.txt (the hidden circuits' rows)")
     ap.add_argument("--hidden", default=",".join(HIDDEN), help="the hidden circuits, comma-separated")
     ap.add_argument("--draw", help="the verifier's sample, answered at Register and recorded (rec_inner.py stage's draw.json)")
-    ap.add_argument("--check-fold", metavar="FOLD", help="InnerFold.lean --hide's output: check its comb plus the session's h "
-                    "is its full fold, and exit (1 if not)")
-    ap.add_argument("--inner", help="--check-fold: the session directory, whose private.json holds h")
     ap.add_argument("--sparse", metavar="NU,ELL,S_LOG,T_LOG", help="each rep's sparse phase at this RecSparse shape (the bucket's)")
     ap.add_argument("--workers", type=int, help="--sparse: processes sharing each rep's H3 (default: the cores it may run on)")
     ap.add_argument("--stacked", metavar="FLOCK_CIRCUIT", help="--sparse: commit R and open it at the sparse claims with this build")
@@ -551,12 +528,6 @@ def main(argv=None) -> int:
                     "registration, or rep 0's point off")
     RL.add_tree_args(ap)
     a = ap.parse_args(argv)
-    if a.check_fold:
-        if not a.inner:
-            ap.error("--check-fold needs --inner")
-        res = check_fold(json.loads(Path(a.check_fold).read_text()), json.loads((Path(a.inner) / "private.json").read_text()))
-        print(json.dumps(res), flush=True)
-        return 0 if all(res["comb_plus_h_is_full"]) and all(res["h_nonzero"]) else 1
     if not (a.out and a.statement and a.circuit):
         ap.error("--out, --statement and --circuit are required to serve")
     sparse = None
