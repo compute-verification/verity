@@ -31,6 +31,10 @@ refinement). Every way the output is the row's canonical one. Rows of
 ``n > k`` keys are a prefill's (``top_k_per_row_prefill``: keys ``[start, end)`` of the gathered row) or a decode's (the
 three decode selectors: keys ``[0, length)``).
 
+``VERITY_DSA_TOPK=canonical-ext`` with ``VERITY_DSA_TOPK_EXT=DIR`` runs, on a device ``DIR`` holds a build for, vLLM's
+selectors made canonical (`extension`, built by ``build_ext.py``) in place of the prefill and decode selectors, with no
+pass after them, and ``canonical`` elsewhere.
+
 ``VERITY_DSA_TOPK_LOG=DIR`` keeps, per process, ``DIR/dsa_topk.PID.json`` (`log_to`), from the plugin's load on and
 whatever ends the process: each op's calls and canonicalizing launches as of its last call, and the rows rewritten,
 those with a tie across the k-th key, and those bisected or refined, as its devices counted them when they were last read.
