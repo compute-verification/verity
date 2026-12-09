@@ -38,7 +38,8 @@ def value(card: dict, key: str) -> Fraction:
 
 
 def test_the_cards_we_run() -> None:
-    assert skus("gpu", directory=CARD_FILES) == ["b200-sxm-180gb", "h100-sxm-80gb", "h200-sxm-141gb", "rtx-pro-6000-server"]
+    assert skus("gpu", directory=CARD_FILES) == ["b200-sxm-180gb", "b300-sxm-270gb", "h100-sxm-80gb", "h200-sxm-141gb",
+                                                 "rtx-pro-6000-server"]
     assert skus("host", directory=CARD_FILES) == ["xeon-6776p-2s", "xeon-platinum-8468-2s"]
     assert skus("server", directory=CARD_FILES) == ["dgx-h200"]
     assert skus("timebase", directory=CARD_FILES) == ["nebius-vm-monotonic-raw"]
@@ -52,7 +53,7 @@ def test_each_gpu_has_one_short_name() -> None:
     bad = sorted(sku for sku, s in short.items() if not isinstance(s, str) or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", s))
     assert not bad, f"{bad}: set `short` to lower case letters, digits and hyphens"
     assert len(set(short.values())) == len(short), f"two GPU cards share a `short`: {short}"
-    assert short == {"b200-sxm-180gb": "b200", "h100-sxm-80gb": "h100", "h200-sxm-141gb": "h200",
+    assert short == {"b200-sxm-180gb": "b200", "b300-sxm-270gb": "b300", "h100-sxm-80gb": "h100", "h200-sxm-141gb": "h200",
                      "rtx-pro-6000-server": "rtx-pro-6000"}
 
 
@@ -61,7 +62,7 @@ def test_a_card_is_found_by_its_short_name_and_a_name_no_one_card_has_is_refused
         "h200": "h200-sxm-141gb", "rtx-pro-6000": "rtx-pro-6000-server"}
     for name in ("NVIDIA H200", "rtxpro6000", "l40s", "h200-sxm-141gb"):
         with pytest.raises(KeyError, match=rf"^\"0 GPU card files under .* have `short` {re.escape(repr(name))}: the shorts "
-                                           r"are \['b200', 'h100', 'h200', 'rtx-pro-6000'\]"):
+                                           r"are \['b200', 'b300', 'h100', 'h200', 'rtx-pro-6000'\]"):
             S.gpu_card_called(name, directory=CARD_FILES)
     h200 = (CARD_FILES / "h200-sxm-141gb.toml").read_text()
     for sku in ("h200-sxm-141gb", "h200-twin"):
@@ -157,7 +158,7 @@ def test_derived_gpu_numbers(sku: str) -> None:
 
 #: The uniform registers a warp that each card's `store.reg_extra` counts: the 80 a run found hold values on the RTX PRO
 #: 6000, and 63 on the cards whose uniform registers no run has swept.
-UNIFORM_REGISTERS = {"b200-sxm-180gb": 63, "h100-sxm-80gb": 63, "h200-sxm-141gb": 63, "rtx-pro-6000-server": 80}
+UNIFORM_REGISTERS = {"b200-sxm-180gb": 63, "b300-sxm-270gb": 63, "h100-sxm-80gb": 63, "h200-sxm-141gb": 63, "rtx-pro-6000-server": 80}
 
 
 @pytest.mark.parametrize("sku", skus("gpu", directory=CARD_FILES))
@@ -207,7 +208,8 @@ def test_the_caches_a_run_found_are_one_cards() -> None:
     two counted once a warp scheduler are whole multiples of `rate.issue`'s schedulers."""
     found = MEASURED_ONLY["gpu"]
     have = {sku: {key for key in entries(load_card(sku, directory=CARD_FILES)) if key in found} for sku in skus("gpu", directory=CARD_FILES)}
-    assert have == {"b200-sxm-180gb": set(), "h100-sxm-80gb": set(), "h200-sxm-141gb": set(), "rtx-pro-6000-server": found}
+    assert have == {"b200-sxm-180gb": set(), "b300-sxm-270gb": set(), "h100-sxm-80gb": set(), "h200-sxm-141gb": set(),
+                    "rtx-pro-6000-server": found}
     card = load_card("rtx-pro-6000-server", directory=CARD_FILES)
     assert {entries(card)[key]["unit"] for key in found} == {"B/SM"}
     assert [value(card, f"store.{k}") / value(card, "rate.issue") for k in ("l0i", "const_l0")] == [6144, 3072]
@@ -391,7 +393,8 @@ def test_the_second_readings() -> None:
     memory its processor takes beside the figures PoUB's timing mirrors, which stay where they were; and the caches a
     run found on the RTX PRO 6000."""
     gib = 2 ** 30
-    boards = {"rtx-pro-6000-server": (96, 96), "h100-sxm-80gb": (80, 80), "h200-sxm-141gb": (141, 144), "b200-sxm-180gb": (180, 192)}
+    boards = {"rtx-pro-6000-server": (96, 96), "h100-sxm-80gb": (80, 80), "h200-sxm-141gb": (141, 144), "b200-sxm-180gb": (180, 192),
+              "b300-sxm-270gb": (270, 288)}
     for sku, (dram, installed) in boards.items():
         card = load_card(sku, directory=CARD_FILES)
         assert [value(card, "store.dram"), value(card, "store.dram_installed")] == [dram * gib, installed * gib], sku
@@ -498,8 +501,8 @@ def test_the_b200_sheet_agrees_with_its_card_file() -> None:
 
 
 def test_an_unknown_sku_names_the_cards() -> None:
-    every = ["b200-sxm-180gb", "dgx-h200", "h100-sxm-80gb", "h200-sxm-141gb", "nebius-vm-monotonic-raw", "rtx-pro-6000-server",
-             "xeon-6776p-2s", "xeon-platinum-8468-2s"]
+    every = ["b200-sxm-180gb", "b300-sxm-270gb", "dgx-h200", "h100-sxm-80gb", "h200-sxm-141gb", "nebius-vm-monotonic-raw",
+             "rtx-pro-6000-server", "xeon-6776p-2s", "xeon-platinum-8468-2s"]
     with pytest.raises(KeyError, match=re.escape(f"the cards are {every}")):
         load_card("rtx-pro-6000-workstation", directory=CARD_FILES)
 
