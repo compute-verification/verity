@@ -65,6 +65,12 @@ ROWS_EVERY = 4096
 STEPS_ENV = "VERITY_DSA_TOPK_STEPS"
 #: the model runners whose ``execute_model`` runs a step's forward on its rank, at the pin
 RUNNERS = ("vllm.v1.worker.gpu_model_runner", "vllm.v1.worker.gpu.model_runner")
+#: the compute capabilities the pin's CUDA 12.9 wheel holds a ``cooperative_topk`` image for: CMakeLists.txt builds it only
+#: for arch-specific targets (9.0a, 10.0a, ...) in the wheel's arch list, and an arch-specific image runs on its own
+#: capability alone.  vLLM still calls it on any capability 9.0 or above but 12.x (sparse_attn_indexer.py:617-623), where
+#: it raises "no kernel image is available" (a B300, 10.3), so the wrapper calls ``persistent_topk`` there, as vLLM does
+#: past that gate
+COOPERATIVE_CCS = ((9, 0), (10, 0))
 
 INT32_MIN = -(1 << 31)
 
@@ -141,6 +147,8 @@ class Canon:
         self._fine: dict[Any, Any] = {}
         self.calls = {op: 0 for op in OPS}
         self.launches: dict[str, int] = {op: 0 for op in OPS}
+        #: ``cooperative_topk`` calls run as ``persistent_topk`` (`wrappers`)
+        self.rerouted = 0
         #: each device's counters as last read (`read_rows`), and the calls made by then
         self.rows: dict[str, dict[str, int]] = {}
         self.rows_at = 0
@@ -241,8 +249,8 @@ class Canon:
         ``rows_at`` calls. With ``read`` the devices are read first (`read_rows`)."""
         if read:
             self.read_rows()
-        return {"pid": os.getpid(), "calls": dict(self.calls), "launches": dict(self.launches), "rows": self.rows,
-                "rows_at": self.rows_at}
+        return {"pid": os.getpid(), "calls": dict(self.calls), "launches": dict(self.launches), "rerouted": self.rerouted,
+                "rows": self.rows, "rows_at": self.rows_at}
 
 
 def next_pow2(x: int) -> int:
@@ -255,10 +263,27 @@ def _capturing() -> bool:
     return bool(torch.cuda.is_current_stream_capturing())
 
 
-def wrappers(canon: Canon) -> dict[str, Callable[[Callable[..., Any]], Callable[..., Any]]]:
+_COOPERATIVE: dict[Any, bool] = {}
+
+
+def cooperative_built(device: Any) -> bool:
+    """Whether the pin's ``cooperative_topk`` has an image for ``device`` (`COOPERATIVE_CCS`); a CPU tensor's device has."""
+    if device.type != "cuda":
+        return True
+    if device not in _COOPERATIVE:
+        import torch
+
+        _COOPERATIVE[device] = tuple(torch.cuda.get_device_capability(device)) in COOPERATIVE_CCS
+    return _COOPERATIVE[device]
+
+
+def wrappers(canon: Canon, reals: dict[str, Callable[..., Any]] | None = None
+             ) -> dict[str, Callable[[Callable[..., Any]], Callable[..., Any]]]:
     """Each op's wrapper around its real op: the op, then `Canon.run` on its output when a row of the call can be
-    longer than its ``k``, then `Canon.note`. The ops' signatures are the pin's
-    (csrc/libtorch_stable/torch_bindings.cpp)."""
+    longer than its ``k``, then `Canon.note`. ``cooperative_topk`` on a device with no image of it (`cooperative_built`)
+    runs ``reals["persistent_topk"]`` at the logits' width instead, the call vLLM makes past its gate. The ops'
+    signatures are the pin's (csrc/libtorch_stable/torch_bindings.cpp)."""
+    reals = reals or {}
 
     def prefill(real: Callable[..., Any]) -> Callable[..., Any]:
         def top_k_per_row_prefill(logits, row_starts, row_ends, indices, num_rows, stride0, stride1, top_k):
@@ -283,7 +308,11 @@ def wrappers(canon: Canon) -> dict[str, Callable[[Callable[..., Any]], Callable[
         # whose longest row is at most k keys launches nothing; never trusted while a CUDA graph captures
         def wrap(real: Callable[..., Any]) -> Callable[..., Any]:
             def op(logits, lengths, output, workspace, k, max_seq_len):
-                real(logits, lengths, output, workspace, k, max_seq_len)
+                if name == "cooperative_topk" and not cooperative_built(logits.device):
+                    reals["persistent_topk"](logits, lengths, output, workspace, k, logits.shape[1])
+                    canon.rerouted += 1
+                else:
+                    real(logits, lengths, output, workspace, k, max_seq_len)
                 ncols = bound(logits, max_seq_len)
                 if logits.shape[0] > 0 and ncols > k and not (hint and max_seq_len <= k and not _capturing()):
                     canon.run(name, logits, output, k, 1, lengths, rows=logits.shape[0], ncols=ncols,
@@ -319,7 +348,7 @@ def install(ns: Any = None, canon: Canon | None = None) -> Canon:
         if isinstance(fn, types.FunctionType) and "dsa_topk_canon" in fn.__dict__:
             return fn.__dict__["dsa_topk_canon"]
     canon = canon or Canon()
-    wraps = wrappers(canon)
+    wraps = wrappers(canon, {name: getattr(ns, name) for name in present})
     for name in present:
         real = getattr(ns, name)
         fn = wraps[name](real)

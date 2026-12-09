@@ -305,8 +305,8 @@ def _stub_indexer(monkeypatch, flip: str | None) -> None:
         paths = IL.DS._save(outdir / "words" / name, q=o["q"], w=o["w"], k=k, ks=ks, r=rr, c=kk, key=cc, got=got)
         rec = {"case": name, "requests": len(o["L"]), "rows": int(lens.size), "lengths": o["L"].tolist(), "entries": int(rr.size),
                "checks": {"flatten_lens": True, "flatten_bt": True, "decode_lens_one": True, "shape": True, "deterministic": True}}
-        return rec, [{"phase": "logits", "case": name, "kind": "logits", "paths": paths, "keys": ["r", "c", "got"], "range": [a, b]}
-                     for a, b in IL.DS._chunks(rr.size, IL.DS.JOB_LOGITS)]
+        return rec, [{"phase": "logits", "case": name, "kind": "logits", "paths": paths, "keys": ["r", "c", "got"], "range": [a, b],
+                      "major": 9} for a, b in IL.DS._chunks(rr.size, IL.DS.JOB_LOGITS)]
 
     monkeypatch.setattr(IL, "launch", launch)
 
@@ -327,7 +327,7 @@ def test_indexer_logits_main_end_to_end_on_stubbed_launches(tmp_path, monkeypatc
     doc = json.loads((out / IL.RECORD).read_text())
     assert doc["schema"] == IL.SCHEMA and doc["digest"] == digest_of(doc) and doc["ok"] is True and not doc["errors"]
     assert [x["case"] for x in doc["launches"]] == ["edges", "batch"] and doc["launches"][0]["lengths"] == [6, 7, 70, 0]
-    assert doc["bind"] == {"bindings": {"DsaMqaLogit_v3{H=32,D=128}": True}, "ok": True}
+    assert doc["bind"] == {"bindings": {"DsaMqaLogit_v3{H=32,D=128}": True, "DsaMqaLogitBlackwell_v1{H=32,D=128}": True}, "ok": True}
     edges = 21 + 27 + sum(range(65, 71))
     assert doc["cases"]["edges"] | {"reference": 2} == {"words": edges, "mismatch": 0, "unresolved": 0, "reference": 2,
                                                         "twin_mismatch": 0, "first_mismatch": None}
