@@ -400,7 +400,7 @@ def test_an_inner_statements_sample_that_does_not_parse_is_refused_by_both(sessi
     inner.draw = tmp_path / "draw.json"
     inner.draw.write_bytes(session.inner.draw.read_bytes()[:-2])
     lean = lean_verdicts(session.exe, inner, session.parts, tmp_path)
-    assert lean.get("refused", "").startswith("rec inner statement: Flock's plain verifier refuses it: draw: not JSON"), lean
+    assert lean.get("refused", "").startswith("rec inner statement: Flock's plain verifier refuses it: sample: not JSON"), lean
     with ThreadPoolExecutor(settings.lean_jobs()) as ex:
         flock = list(ex.map(lambda jp: flock_verdict(session.flock, inner, session.rec_inner, *jp), enumerate(session.parts)))
     print(json.dumps({"lean": lean, "verity-verify-proof": flock}))
