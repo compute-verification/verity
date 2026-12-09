@@ -116,6 +116,50 @@ def test_window_of_a_pass_sent_by_vllms_client_reads_the_ids_the_arms_server_kep
     assert sorted(R.served_ids(d, "warm")) == ["cmpl-warm-u0-0-0-0123abcd"]
 
 
+def passes_sent(d: Path) -> Path:
+    (d / "warm").mkdir()
+    (d / "warm" / "meta.json").write_text(json.dumps({"tag": "warm", "t0_unix": 1.0}))
+    (d / "agentic@2" / "rep-1" / "meta.json").write_text(json.dumps({"tag": "agentic@2-r1", "t0_unix": 2.0}))
+    return d
+
+
+def test_a_window_from_engine_start_holds_every_earlier_pass_and_empties_the_prefix_cache_between_passes(tmp_path: Path):
+    d = passes_sent(bench_arm(tmp_path))
+    assert R.passes(d) == ["warm", "agentic@2-r1"]
+    w = R.from_start(d, "agentic@2", 1)
+    w0, a, b = "cmpl-warm-u0-0-0-0123abcd", "cmpl-agentic@2-r1-u0-0-0-0123abcd", "cmpl-agentic@2-r1-u1-0-0-0123abcd"
+    assert [(r["engine_id"], r["before_step"], r["after_empty"], r["pass"], r["reset_before"], r["served"])
+            for r in w["requests"]] == [(w0, 0, 0, "warm", False, [5, 5]), (a, 1, 0, "agentic@2-r1", True, [7, 0]),
+                                        (b, 2, 1, "agentic@2-r1", False, [7, 1])]
+    assert [s["step"] for s in w["steps"]] == [0, 1, 2] and w["target"] == "agentic@2-r1"
+
+
+def test_a_window_from_engine_start_is_refused_where_the_server_kept_no_ids(tmp_path: Path):
+    d = passes_sent(bench_arm(tmp_path))
+    (priv(d) / "server" / "ids.9.jsonl").write_text("")
+    with pytest.raises(SystemExit, match="kept no"):
+        R.from_start(d, "agentic@2", 1)
+
+
+def test_a_replay_from_engine_start_empties_the_prefix_cache_before_each_later_pass(tmp_path: Path,
+                                                                                   monkeypatch: pytest.MonkeyPatch):
+    vllm = types.ModuleType("vllm")
+    vllm.SamplingParams = lambda **kw: NS(**kw)
+    monkeypatch.setitem(sys.modules, "vllm", vllm)
+    monkeypatch.setitem(sys.modules, "verity_vllm.engine.sampler_capture", types.ModuleType("sampler_capture"))
+    eng = Engine()
+    resets = []
+    eng.engine_core.scheduler.reset_prefix_cache = lambda: resets.append(set(eng.engine_core.scheduler.requests)) or True
+    monkeypatch.setattr(R, "engine", lambda *a, **kw: eng)
+    reqs = [{"engine_id": rid, "before_step": s, "after_empty": 0, "prompt_ids": [1], "max_tokens": 1, "sampling": {},
+             "reset_before": reset} for rid, s, reset in (("w", 0, False), ("a", 1, True), ("b", 1, False))]
+    got = R.replay({"header": {"kind": "header", "config": {}}, "requests": reqs}, [], tmp_path, eager=True)
+    assert resets == [set()] and sorted(got["tokens"]) == ["a", "b", "w"]
+    eng.engine_core.scheduler.reset_prefix_cache = lambda: False
+    with pytest.raises(SystemExit, match="could not be emptied"):
+        R.replay({"header": {"kind": "header", "config": {}}, "requests": reqs}, [], tmp_path, eager=True)
+
+
 def test_window_refuses_a_request_served_with_a_sampling_field_the_replay_does_not_apply(tmp_path: Path):
     """The replay gives its engine a request's temperature, top-p, top-k, seed, length and ignore-EOS (`replay.params`).
     A server puts the others in a request too, from the request or from the checkpoint's generation config; a replay

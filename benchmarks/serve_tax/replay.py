@@ -1,6 +1,6 @@
 """Replay one served window of a ``record`` arm (`serve_tax`) under its recorded schedule, and say how close it came.
 
-    replay.py --arm-dir OUT/record --load NAME [--rep 1] [--checkpoint DIR] [--eager] [--against EARLIER_OUT] [--tp N]
+    replay.py --arm-dir OUT/record --load NAME [--rep 1] [--from-start] [--checkpoint DIR] [--eager] [--against EARLIER_OUT] [--tp N]
               [--capture ID,... [--capture-template T]] --private DIR --out DIR [--result RUN_DIR [--minify RUN]]
 
 The window is the load's requests: its step trace's steps from the first one's arrival to the last one's finish, all of them
@@ -58,15 +58,15 @@ from verity_config.settings import SHARED  # noqa: E402 (from the tree's tools/c
 import serve_tax as S  # noqa: E402 (beside this file)
 
 
-def served_ids(arm_dir: Path, tag: str) -> dict[str, dict]:
+def served_ids(arm_dir: Path, tag: str | None) -> dict[str, dict]:
     """The lines an arm's server kept (`servetax_plugin.ServedIds`: a request's engine id, prompt ids and served ids) for
-    the requests whose ids hold ``tag``, by engine id, under its private directory (`serve_tax.private_of`); its files
-    plain or gzipped, as its step traces are."""
+    the requests whose ids hold ``tag`` (every request: None), by engine id, under its private directory
+    (`serve_tax.private_of`); its files plain or gzipped, as its step traces are."""
     kept, private = {}, S.private_of(arm_dir)
     for path in sorted((private / "server").glob("ids.*.jsonl*")) if private else ():
         with (gzip.open if path.suffix == ".gz" else open)(path, "rt", encoding="utf-8") as f:
             for line in f:
-                if f"-{tag}-" in line.partition(",")[0]:      # a line opens with its request's id: no other pass's is parsed
+                if tag is None or f"-{tag}-" in line.partition(",")[0]:   # a line opens with its request's id
                     r = json.loads(line)
                     kept[r["id"]] = r
     return kept
@@ -146,6 +146,51 @@ def window(arm_dir: Path, load: str, rep: int) -> dict[str, Any]:
         s["step"] -= first
     return {"header": recs[0], "requests": reqs, "steps": steps, "tag": tag,
             "served_s": steps[-1]["t"] - arrive[0]["t"], "served_t0": arrive[0]["t"]}
+
+
+def passes(arm_dir: Path) -> list[str]:
+    """The tags of the passes the arm's server ran (its warm-up and each load's reps), in the order they were sent."""
+    metas = [json.loads(p.read_text()) for p in sorted(arm_dir.glob("**/meta.json")) if p.parent != arm_dir]
+    return [m["tag"] for m in sorted((m for m in metas if "tag" in m and "t0_unix" in m), key=lambda m: m["t0_unix"])]
+
+
+def from_start(arm_dir: Path, load: str, rep: int) -> dict[str, Any]:
+    """The load's window with everything its engine served before it: every step from the engine's first through the
+    window's last, every request that arrived by then (each pass's ids as the arm's server kept them, `served_ids`), and
+    the prefix cache emptied before each pass's first arrival but the first (``reset_before``), as the server's was
+    between passes. A replay of it starts from the state the served engine held at the window, not a fresh engine's.
+    ``target`` is the window's own tag. Refused for an arm whose server kept no ids, or a request it kept none for."""
+    target = window(arm_dir, load, rep)
+    kept = served_ids(arm_dir, None)
+    if not kept:
+        raise SystemExit(f"{arm_dir}'s server kept no request's ids: a replay from engine start reads every pass's from "
+                         "the ids the arm's server kept (prod-record)")
+    order = passes(arm_dir)
+    if target["tag"] not in order:
+        raise SystemExit(f"{arm_dir} names no pass {target['tag']} among its passes {order}")
+    order = order[:order.index(target["tag"]) + 1]
+    pass_of = lambda rid: next((t for t in order if f"-{t}-" in rid), None)   # noqa: E731
+    (trace,) = S.step_traces(arm_dir)
+    recs = S.trace_records(trace)
+    first = next(r["before_step"] for r in recs if r["kind"] == "arrive" and f"-{target['tag']}-" in r["request"])
+    last = first + target["steps"][-1]["step"]
+    reqs, prev = [], None
+    for a in (r for r in recs if r["kind"] == "arrive" and r["before_step"] <= last):
+        rid, tag = a["request"], pass_of(a["request"])
+        if tag is None:
+            raise SystemExit(f"{rid} arrived before the window's last step and belongs to none of the passes {order}")
+        if rid not in kept:
+            raise SystemExit(f"{rid} arrived before the window's last step and the server kept no ids for it")
+        if off := unapplied(a["sampling"]):
+            raise SystemExit(f"{rid} was served with {off}, which the replay does not give its engine (replay.params)")
+        reqs.append({"engine_id": rid, "before_step": a["before_step"], "after_empty": a.get("after_empty", 0),
+                     "prompt_ids": kept[rid]["prompt_ids"], "max_tokens": a["sampling"].get("max_tokens"),
+                     "sampling": a["sampling"], "served": kept[rid]["output_ids"], "pass": tag,
+                     "reset_before": prev is not None and tag != prev})
+        prev = tag
+    steps = [r for r in recs if r["kind"] == "step" and r["step"] <= last]
+    return {"header": recs[0], "requests": reqs, "steps": steps, "tag": target["tag"], "target": target["tag"],
+            "served_s": target["served_s"], "served_t0": target["served_t0"]}
 
 
 #: the engine argument for each entry of the header's config that is passed only where the header holds it: a header holds
@@ -270,6 +315,9 @@ def replay(w: dict, server_argv: list[str], checkpoint: Path, eager: bool, logpr
         while (pending and pending[0]["before_step"] == trace.scheduled
                and (not scheduling or pending[0]["after_empty"] == trace.empty)):
             r = pending.pop(0)
+            if r.get("reset_before") and not trace.sched.reset_prefix_cache():
+                raise SystemExit(f"the prefix cache could not be emptied before {r['engine_id']}, its pass's first "
+                                 "request, as the server's was: a block was still held")
             eng.add_request(r["engine_id"], {"prompt_token_ids": r["prompt_ids"]}, params(r, logprobs))
         if pending and pending[0]["before_step"] < trace.scheduled:
             raise SystemExit(f"the replay passed step {pending[0]['before_step']} before {pending[0]['engine_id']} arrived")
@@ -476,7 +524,8 @@ def result(a: argparse.Namespace, out: dict) -> None:
     from verity_bench import kit
 
     w = kit.writer(a.result, KIND)
-    w.fingerprint(minify=a.minify, arm_dir=str(a.arm_dir), load=a.load, rep=a.rep, tp=a.tp, mode=out["mode"])
+    w.fingerprint(minify=a.minify, arm_dir=str(a.arm_dir), load=a.load, rep=a.rep, tp=a.tp, mode=out["mode"],
+                  from_start=a.from_start)
     rel = (a.out / "replay.json").resolve().relative_to(a.result.resolve()).as_posix()
     w.measurement_file(rel)
     w.validation("passed" if out["bit_exact"] else "failed", "replay.py: the Python replay of the window on vLLM's engine "
@@ -503,6 +552,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--fresh-tactics", action="store_true",
                     help="the engine times FlashInfer's autotune tactics itself, as vLLM does where it holds no file "
                          "for its config hash, instead of running the served engine's (`served_under`)")
+    ap.add_argument("--from-start", action="store_true",
+                    help="replay every pass the served engine ran from its start through the window, emptying the "
+                         "prefix cache between passes as the server did (`from_start`): the window on the engine state "
+                         "it was served on, not a fresh engine's")
     ap.add_argument("--private", type=Path, required=True,
                     help="a directory outside every run's, for what the replay and the served arm's other plugins keep "
                          "on the node: the replay's tokens and logprobs, the canonical top-k's counters")
@@ -539,7 +592,7 @@ def main(argv: list[str] | None = None) -> int:
     os.environ.update(VLLM_ENABLE_V1_MULTIPROCESSING="0", VLLM_DISABLE_REQUEST_ID_RANDOMIZATION="1")
     os.environ.setdefault(S.AUTOTUNE_ENV, str(a.out / ".site" / "autotune"))
     settings = S.value_settings()       # the environment the engine and every process it starts are given
-    w = window(a.arm_dir, a.load, a.rep)
+    w = (from_start if a.from_start else window)(a.arm_dir, a.load, a.rep)
     refuse_tactics(tactics, under, meta.get("autotune"))
     capture = (a.capture.split(","), a.private / "capture" / "ranks") if a.capture else None
     template = capture_template(meta, a.capture_template) if capture else None
@@ -553,7 +606,13 @@ def main(argv: list[str] | None = None) -> int:
            "served_mode": "eager" if "--enforce-eager" in meta["server_argv"] else "compiled", "requests": len(w["requests"]),
            "served_window_s": w["served_s"], "replay_wall_s": got["wall_s"], "replay_over_served": got["wall_s"] / w["served_s"],
            "engine_ready_s": got["ready_s"], "gpus": a.tp, "private": str(a.private.resolve()),
-           "tactics": tactics_ran(tactics, under), **compare(w, got)}
+           "tactics": tactics_ran(tactics, under), "from_start": a.from_start, **compare(w, got)}
+    if a.from_start:
+        reqs = {r["engine_id"]: r["served"] for r in w["requests"] if r["pass"] == w["target"]}
+        d = token_diff(reqs, got["tokens"])
+        out["target"] = {"tag": w["target"], "requests": len(reqs), "requests_tokens_differing": len(d),
+                         "first_token_step": first_token_step(d, w["steps"], got["steps"]),
+                         "requests_differing": d[:DIFFERING_MAX]}
     if a.against:
         earlier = S.private_of(a.against)
         if earlier is None:

@@ -85,6 +85,9 @@ WRITES = {
         ("run", "a.mirror_out / 'start.json'"): "apart",
         ("main", "a.out / name"): "public",
     },
+    "benchmarks/serve_tax/history.py": {
+        ("main", "a.out / 'history.json'"): "public",
+    },
     "benchmarks/serve_tax/replay.py": {
         ("main", "a.out / 'replay.json'"): "public",
         ("served_under", "Path(under[S.AUTOTUNE_ENV]) / TACTICS"): "public",

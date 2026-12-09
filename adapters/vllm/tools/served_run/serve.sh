@@ -11,7 +11,8 @@
 # it), and with ALLREDUCE_ARGS the TP8 all-reduce capture's allreduce/ and allreduce.log. TOPK_EXT=1 builds the canonical
 # selectors for the card first (build_ext.log), so the arms on the canonical pass serve canonical-ext (serve_tax.arm_env;
 # where the build fails, the canonical pass), and times every pass at decode and prefill shapes after the serve
-# (units-{decode,prefill}/).
+# (units-{decode,prefill}/). HISTORY=1 then serves the replayed pass's first request under each engine history
+# (benchmarks/serve_tax/history.py) into history/; KEEP_PRIVATE=1 copies what the serve kept on the node into private/.
 set -uo pipefail
 for v in VENV CUDA_HOME LOAD REPS; do
   [ -n "${!v:-}" ] || { echo "serve.sh: no $v: start it with \`adapters/vllm/tools/served_run/run.sh serve\`"; exit 2; }
@@ -89,6 +90,17 @@ wait $pr; rc=$?
 while kill -0 "$pr" 2>/dev/null; do wait $pr; rc=$?; done
 [ -z "${watch:-}" ] || kill "$watch" 2>/dev/null
 log "prod_repro exit $rc: $(tail -n 1 "$OUT/prod_repro.log" | cut -c1-300)"
+if [ "${HISTORY:-0}" = 1 ]; then
+  left=$(( ${SLURM_JOB_END_TIME:-$(( $(date +%s) + 7200 ))} - ${END_MARGIN_MIN:-15} * 60 - $(date +%s) ))
+  if [ "$left" -gt $(( ${HISTORY_MIN:-25} * 60 )) ]; then
+    PYTHONHASHSEED=0 timeout "$left" "$VENV/bin/python" benchmarks/serve_tax/history.py --arm-dir "$OUT/$ARM" --load "$PASS" \
+      --checkpoint "$CHECKPOINT" --tp 8 --private "$PRIVATE/history" --out "$OUT/history" > "$OUT/history.log" 2>&1
+    log "history: exit $? $(tail -n 1 "$OUT/history.log" | cut -c1-400)"
+  else
+    log "history: not run, $left s left"
+  fi
+fi
+[ "${KEEP_PRIVATE:-0}" != 1 ] || { cp -a "$PRIVATE" "$OUT/private" && log "private: kept in out/private, $(du -sh "$OUT/private" | cut -f1)"; }
 # each rep against the next: rep 1 runs on a cold prefix cache and the later ones on the cache it filled
 # TWICE: each ARM=PASS so compared, ours's replayed pass unless given
 for item in ${TWICE:-$ARM=$PASS}; do
