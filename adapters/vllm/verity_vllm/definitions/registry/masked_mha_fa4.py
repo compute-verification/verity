@@ -12,7 +12,8 @@ the selector's reaches the kernel.
 A row (query token x head) over the T keys of its range (causal: its position + 1) and their mask bits, read from the source and
 its PTX: 128-key blocks in ascending order, every block of the range visited; S the bf16 k16 chain over [q_nope | q_rope] .
 [k_nope | k_pe] from +0 (`SparseMlaBlackwellDots_v1`), a masked key -inf; m = max over the block from the running max (-inf at
-first, `max.NaN.f32`), m_safe = m == -inf ? 0 : m; P = ex2(fma(s, scale_log2, (0 - m_safe) * scale_log2)), MUFU.EX2 on keys
+first; the kernel's `max.NaN.f32` tree, here `fmaxf` in key order: a NaN score makes the row's every output word NaN and its lse
+-inf under either, and no other operand tells them apart), m_safe = m == -inf ? 0 : m; P = ex2(fma(s, scale_log2, (0 - m_safe) * scale_log2)), MUFU.EX2 on keys
 whose place c in the block has c >= 96 or c mod 32 mod 14 < 8, the rest `Fa4Ex2Poly_v1`; corr = ex2(scale_log2 * (m_prev -
 m_safe)); the block's sum over four packed accumulators, one a 32-key fragment, the first seeded (l corr / 2, l corr / 2), key
 pairs in ascending order, then ((a0 + a1) + (a2 + a3)) per half and lo + hi; O = O * corr + bf16(P) V over the block's eight k16
