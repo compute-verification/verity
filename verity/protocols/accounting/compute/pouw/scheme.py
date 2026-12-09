@@ -303,14 +303,15 @@ def laid_tiles(program: Any, fits: Callable[..., bool], strata: Sequence[tuple[s
 #: run), ``cubin`` its cubin, ``schedule`` the schedule each pass runs under (`serving.SCHEDULES`),
 #: ``transcript_dir`` where passes are retained (a phase's under ``w<phase>/``, owner-only, with its ``served.json``),
 #: the salt's source, ``coins`` (``in-process``: a challenger held in this
-#: process, crediting nothing) or ``challenger`` (the auditor device's, HOST:PORT), whose sessions the launcher's
+#: process, crediting nothing; ``run``: Pearl+'s run before serving, which the launcher's ``ctx["salt"]`` reaches with the
+#: weights' root, `serving.given_salt`) or ``challenger`` (the auditor device's, HOST:PORT), whose sessions the launcher's
 #: ``ctx["gate"]``, the gate in its own words, opens: ``session``, a reserve answer the gate already gave, opened by the
 #: first epoch, and ``lane`` and ``peer``, under which each later epoch reserves its own (`Attached.reserve`);
 #: and ``users``, a regular expression a phase's inputs' users must all match in full for its epoch to open (unset:
 #: every phase's)
 SETTINGS: dict[str, Any] = {"kernel": "", "cubin": "", "schedule": "serial", "transcript_dir": "", "coins": "",
                             "challenger": "", "session": {}, "lane": "", "peer": "", "users": ""}
-COINS = ("", "in-process")
+COINS = ("", "in-process", "run")
 
 
 def check_settings(own: Mapping[str, Any]) -> str | None:
@@ -319,7 +320,8 @@ def check_settings(own: Mapping[str, Any]) -> str | None:
     if own["schedule"] not in SV.SCHEDULES:
         return f"schedule is one of {', '.join(SV.SCHEDULES)}, not {own['schedule']!r}"
     if own["coins"] not in COINS:
-        return f"coins is 'in-process' (a challenger held in this process) or unset, not {own['coins']!r}"
+        return (f"coins is 'in-process' (a challenger held in this process), 'run' (Pearl+'s run before serving, "
+                f"through the launcher's ctx['salt']) or unset, not {own['coins']!r}")
     if own["coins"] and own["challenger"]:
         return "coins and challenger are both set: the salt has one source"
     host, sep, port = own["challenger"].rpartition(":")
@@ -408,6 +410,7 @@ class Attached:
 
         self.own: Mapping[str, Any] = settings(PEARL_PLUS, ctx.get("settings") or {})
         self.gate: Any = ctx.get("gate")
+        self.salt: Any = ctx.get("salt")
         self.private: Any = ctx.get("private")
         self.ledger: Any = ctx.get("ledger")
         self.capture = ctx.get("stage") == "capture"
@@ -418,6 +421,12 @@ class Attached:
         if self.capture and self.own["challenger"]:
             raise ValueError("pearl-plus: a Match capture (ctx['stage'] 'capture') opens no session on the auditor device's "
                              "challenger, whose sessions are a served run's: give 'coins': 'in-process'")
+        if self.own["coins"] == "run" and not callable(self.salt):
+            raise ValueError("pearl-plus: with 'coins': 'run', its launcher passes ctx['salt'], the exchange with Pearl+'s "
+                             "run before serving, salt(weights' root) -> (commitment, opening, salt epoch)")
+        if self.salt is not None and self.own["coins"] != "run":
+            raise ValueError("pearl-plus: its launcher passes ctx['salt'] (Pearl+'s run before serving) and its settings "
+                             f"take the salt from {self.own['coins'] or 'the challenger'}: the salt has one source")
         if self.own["challenger"] and not callable(self.gate):
             raise ValueError("pearl-plus: with a 'challenger', its launcher passes ctx['gate'], the auditor device's "
                              "challenger gate in its own words, gate(*words) -> answer (commit_coins.ChallengerGate.call)")
@@ -672,8 +681,9 @@ class Attached:
         ``transcript_dir``, and ``coins`` or ``challenger``, whose session `reserve` gives and the launcher's gate
         opens): their B rows salted with fresh bytes each epoch (the served checkpoint is not registered), their
         roots committed before any salt, the salt coin opened on their root (with ``challenger``, one
-        session an epoch, closed at its `close`, on an epoch number first spent in ``ctx["private"]``, `spend_epoch`; else
-        the in-process coins of this process's epoch count), and the run's pass limit, retained passes and ``registration``,
+        session an epoch, closed at its `close`, on an epoch number first spent in ``ctx["private"]``, `spend_epoch`; with
+        ``coins`` ``run``, the coin ``ctx["salt"]`` gives on their root, at the salt epoch Pearl+'s run before serving
+        names; else the in-process coins of this process's epoch count), and the run's pass limit, retained passes and ``registration``,
         what it claims of the weights it serves."""
         from verity.protocols.accounting.compute.pouw.prover import serving as SV
         from verity.protocols.accounting.compute.pouw.prover.serving.tensors import pearl_c_device
@@ -690,6 +700,8 @@ class Attached:
             k = spend_epoch(self.private)
             given = SimpleNamespace(challenger=own["challenger"], session=self.reserve(k), gate=SV.gate_of(self.gate))
             self.session, coins, opening, _, carried, k = SV.salt_session(OPTION, given, SV.weights_root(roots), epoch=k)
+        elif own["coins"] == "run":
+            coins, opening, k = SV.given_salt(self.salt, SV.weights_root(roots))
         else:
             held = SV.in_process_coins(self.epochs - 1)
             coins, opening = held.commitment, held.open("salt", SV.weights_root(roots))
@@ -697,8 +709,9 @@ class Attached:
             scheme = SV.pearl_c_scheme(name)
             run = device.PearlCDeviceRun(scheme, OPTION, kernel, weights, roots, coins, opening, pass_index=k,
                                          schedule=own["schedule"], weight_salts=salts)
-        if self.session is not None:
-            run.commits.update(coin_source=SV.PEARL_C_CHALLENGER, session=carried)
+        if self.session is not None or own["coins"] == "run":
+            run.commits.update(coin_source=SV.PEARL_C_RUN if self.session is None else SV.PEARL_C_CHALLENGER,
+                               **({} if self.session is None else {"session": carried}))
         run.commits["registration"] = registration(scheme, SV.DomainError)
         run.details["max_step_tokens"] = device.step_tokens(run, SV.PEARL_C_CALL_CAPACITY)
         if self.capture:

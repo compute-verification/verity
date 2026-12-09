@@ -155,13 +155,16 @@ def _coverage(parts, node, ctx, *, fused: bool = False):
     rows = [rows_of(ctx.coll(a))[0] for a in parts]
     n, N, W = len(rows[0]), rows[0][0].type.n, len(parts)
     M = launch_tokens_of(node, n)
-    setting, route = tp_allreduce.served_route(settings, M, N)
+    target = active_target_profile()
+    device, transport = tp_allreduce.device_of(target.compute_capability, target.num_sms), settings.get("nccl_transport")
+    try:
+        setting, route = tp_allreduce.served_route(settings, M, N, device=device, world=W)
+    except KeyError as e:
+        return None, str(e.args[0])
     if fused:
         route = "fused" if bool(settings.get("flashinfer")) and tp_allreduce.fused_max_tokens(N, W) >= M else "unfused"
     if setting is None:
         return None, f"tp_allreduce.covered(): switches {settings!r} do not name a captured setting"
-    target = active_target_profile()
-    device, transport = tp_allreduce.device_of(target.compute_capability, target.num_sms), settings.get("nccl_transport")
     captured = tp_allreduce.covered(setting, N, route, M, world=W, device=device, transport=transport)
     if captured is None:
         return None, (f"tp_allreduce.covered() has no entry for setting={setting!r}, N={N}, route={route!r}, M={M}, world={W}, "

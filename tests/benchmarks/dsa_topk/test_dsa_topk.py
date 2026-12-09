@@ -412,8 +412,7 @@ class NoKernel:
 def test_a_launching_calls_one_write_holds_its_launch(monkeypatch, tmp_path):
     torch = pytest.importorskip("torch")
     monkeypatch.setattr(dsa_topk, "_capturing", lambda: False)
-    monkeypatch.setattr(dsa_topk, "kernels", lambda: dict.fromkeys(("canon_row", "count_seg", "emit_seg", "fix_find",
-                                                                    "fix_count", "fix_emit"), NoKernel()))
+    monkeypatch.setattr(dsa_topk, "kernels", lambda: dict.fromkeys(dsa_topk.KERNELS, NoKernel()))
     canon, ns = dsa_topk.Canon(), fake_ns([])
     dsa_topk.install(ns, canon)
     dsa_topk.log_to(canon, str(tmp_path))
@@ -615,9 +614,10 @@ def interpreted(monkeypatch):
     return torch
 
 
+@pytest.mark.parametrize("fast", [True, False])
 @pytest.mark.parametrize("seg_min_keys", [1 << 20, 24])
 @pytest.mark.parametrize("dist", ["randn", "int", "edge"])
-def test_kernels_canonicalize_in_interpreter(monkeypatch, dist, seg_min_keys):
+def test_kernels_canonicalize_in_interpreter(monkeypatch, dist, seg_min_keys, fast):
     torch = interpreted(monkeypatch)
     rng = random.Random(3)
     k, rows, cols = 12, 10, 90
@@ -627,7 +627,7 @@ def test_kernels_canonicalize_in_interpreter(monkeypatch, dist, seg_min_keys):
     ref = dsa_topk.reference_rows(x, lo, n, k)
     assert sum(m > k for m in n) >= rows // 3
     for how in ("atomic", "dup", "wrong", "garbage"):
-        canon = dsa_topk.Canon(seg_min_keys=seg_min_keys, block=32)
+        canon = dsa_topk.Canon(seg_min_keys=seg_min_keys, block=32, fast=fast, count_block=32, exact_keys=40)
         canon._sms[x.device] = 64
         assert (canon.segments(x.device, rows, cols) > 1) == (seg_min_keys < cols)
         out = fast_selection(torch, x, lo, n, k, how, rng)
@@ -730,8 +730,8 @@ def test_refined_pass_is_the_present_one_bit_for_bit(monkeypatch, dist):
         else:
             first = fast_selection(torch, x, lo, n, k, how, rng)
         outs, stats = [], []
-        for canon in (dsa_topk.Canon(seg_min_keys=24, block=32, refine=False),
-                      dsa_topk.Canon(seg_min_keys=24, block=32)):
+        for canon in (dsa_topk.Canon(seg_min_keys=24, block=32, fast=False, refine=False),
+                      dsa_topk.Canon(seg_min_keys=24, block=32, fast=False)):
             canon._sms[x.device] = 64
             assert canon.segments(x.device, rows, cols) > 1
             out = first.clone()
@@ -755,9 +755,10 @@ def test_refined_pass_is_the_present_one_bit_for_bit(monkeypatch, dist):
         assert refined > 0
 
 
+@pytest.mark.parametrize("fast", [True, False])
 @pytest.mark.parametrize("sms", [1, 64])
 @pytest.mark.parametrize("mode", [1, 2])
-def test_kernels_decode_rows_in_interpreter(monkeypatch, mode, sms):
+def test_kernels_decode_rows_in_interpreter(monkeypatch, mode, sms, fast):
     torch = interpreted(monkeypatch)
     rng = random.Random(4)
     k, rows, cols, next_n = 8, 6, 64, 2
@@ -772,8 +773,87 @@ def test_kernels_decode_rows_in_interpreter(monkeypatch, mode, sms):
     lo = [0] * rows
     ref = dsa_topk.reference_rows(x, lo, n.tolist(), k)
     out = fast_selection(torch, x, lo, n.tolist(), k, "atomic", rng)
-    canon = dsa_topk.Canon(seg_min_keys=16, block=32)
+    canon = dsa_topk.Canon(seg_min_keys=16, block=32, fast=fast, count_block=32, exact_keys=k)
     canon._sms[x.device] = sms
     assert (canon.segments(x.device, rows, cols) > 1) == (sms > 1)
     canon.run("top_k_per_row_decode", x, out, k, mode, seq, rows=rows, ncols=cols, ls0=cols, ls1=1, next_n=next_n)
     assert torch.equal(out, ref)
+    # six rows exceed two a multiprocessor on one: that call takes the exact pass, which flags nothing
+    assert (canon.stats(x.device)[dsa_topk.STATS.index("rows_flagged")] > 0) == (fast and sms > 1)
+
+
+def ties_last(torch, x, lo, n, k):
+    """A selector that admits the keys tied at the k-th key from the largest index down: a right set by the selector's
+    contract, and where a tie crosses the k-th key, never the canonical one."""
+    out = torch.full((x.shape[0], k), -1, dtype=torch.int32)
+    for r in range(x.shape[0]):
+        m = max(int(n[r]), 0)
+        if m <= k:
+            out[r, :m] = torch.arange(m, dtype=torch.int32)
+            continue
+        key = [dsa_topk.ordered(int(b)) for b in x[r, lo[r]:lo[r] + m].contiguous().view(torch.int32)]
+        out[r] = torch.tensor(sorted(range(m), key=lambda i: (-key[i], -i))[:k][::-1], dtype=torch.int32)
+    return out
+
+
+def flagged(torch, x, lo, n, k, first, exact):
+    """The rows ``sort_row`` must leave to the exact pass: a row past ``exact`` keys whose selection is not k distinct
+    keys of the row, or whose row holds other than k keys at or above the selection's smallest key."""
+    count = 0
+    for r in range(x.shape[0]):
+        m = int(n[r])
+        if m <= max(k, exact):
+            continue
+        key = [dsa_topk.ordered(int(b)) for b in x[r, lo[r]:lo[r] + m].contiguous().view(torch.int32)]
+        sel = [int(i) for i in first[r]]
+        if not all(0 <= i < m for i in sel) or len(set(sel)) != k:
+            count += 1
+        else:
+            count += sum(v >= min(key[i] for i in sel) for v in key) != k
+    return count
+
+
+@pytest.mark.parametrize("exact_keys", [0, 80])
+@pytest.mark.parametrize("seg_min_keys", [1 << 20, 24])
+@pytest.mark.parametrize("dist", ["randn", "int", "edge", "steps", "flat"])
+def test_sort_row_sorts_exactly_the_rows_with_no_tie_across_the_kth_key(monkeypatch, dist, seg_min_keys, exact_keys):
+    """The fast path sorts a row's selection in place only when it is k distinct keys and the row holds no other key
+    at or above its smallest: then it is the canonical set. Every other row, among them each tie across the k-th key
+    however the selector broke it, takes the exact pass, and every row comes out canonical."""
+    torch = interpreted(monkeypatch)
+    rng = random.Random(11)
+    k, rows, cols = 16, 8, 160
+    if dist == "steps":
+        data, lo, n = concentrated_case(13, rows, cols, k, dist)
+    else:
+        data, lo, n = rows_case(13, rows, cols, k, "int" if dist == "flat" else dist)
+        if dist == "flat":
+            data = [[1.5] * cols for _ in data]
+    x = torch.tensor(data, dtype=torch.float32)
+    lo_t, n_t = torch.tensor(lo, dtype=torch.int32), torch.tensor(n, dtype=torch.int32)
+    ref = dsa_topk.reference_rows(x, lo, n, k)
+    long_rows = sum(m > k for m in n)
+    for how in ("last", "atomic", "missed", "overflow", "dup", "wrong", "garbage"):
+        if how == "last":
+            first = ties_last(torch, x, lo, n, k)
+        elif how == "missed":
+            first = missed(torch, x, lo, n, k, rng)
+        elif how == "overflow":
+            first = overflowed(torch, x, lo, n, k, rng)
+        else:
+            first = fast_selection(torch, x, lo, n, k, how, rng)
+        canon = dsa_topk.Canon(seg_min_keys=seg_min_keys, block=32, count_block=32, exact_keys=exact_keys)
+        canon._sms[x.device] = 64
+        assert (canon.segments(x.device, rows, cols) > 1) == (seg_min_keys < cols)
+        out = first.clone()
+        canon.run("top_k_per_row_prefill", x, out, k, 0, lo_t, lo_t + n_t, rows=rows, ncols=cols, ls0=cols, ls1=1)
+        assert torch.equal(out, ref), how
+        stats = dict(zip(dsa_topk.STATS, canon.stats(x.device).tolist()))
+        assert stats["rows_long"] == long_rows, how
+        assert stats["rows_flagged"] == flagged(torch, x, lo, n, k, first, exact_keys), how
+        assert all(int(t.abs().sum()) == 0 for t in canon._ticks.values()), how
+        if dist == "randn" and how in ("last", "atomic"):
+            assert stats["rows_flagged"] == 0
+        if dist == "flat" and how != "garbage":
+            assert stats["rows_tied"] == long_rows
+            assert stats["rows_flagged"] == sum(m > max(k, exact_keys) for m in n)

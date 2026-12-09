@@ -264,6 +264,20 @@ def salt_session(entry: str, settings: Any, root: bytes, epoch: int | None = Non
     return client, c, opening, salt_of(c, opening.coin, root), PHC.carried(given), k
 
 
+def given_salt(salt: Callable[[bytes], tuple[Any, Any, Any]], root: bytes) -> tuple[LiveCommitment, LiveOpening, int]:
+    """The salt coin Pearl+'s run before serving opened to the prover on the weights' root `root`, through ``salt``
+    (`root` -> the coin commitment and the salt coin's opening the prover received, as JSON, and the run's salt epoch
+    number k, its ``pass_index``): the commitment, which must be a salt session's (`window.salt_epoch_reason`), its
+    opening and k. The device run holds the opening to the epoch root of `root` and k."""
+    c, o, k = salt(root)
+    commitment, opening = LiveCommitment.from_json(c), LiveOpening.from_json(o)
+    if why := Wd.salt_epoch_reason(commitment):
+        raise ValueError(f"the salt coin given on the weights' root: {why}")
+    if type(k) is not int or not 0 <= k < 2**64:
+        raise ValueError(f"the salt coin given on the weights' root names salt epoch {k!r}, not an integer in [0, 2^64)")
+    return commitment, opening, k
+
+
 def reserve_salt(call: Callable[..., Mapping[str, Any]], ledger: Callable[[], Iterable[str]], lane: str, peer: str,
                  epoch: int) -> tuple[dict[str, Any], dict[str, Any] | None]:
     """A salt-only session (`window.SALT_FAMILIES`, Pearl-C's) reserved at infra's gate, as words (`call`,

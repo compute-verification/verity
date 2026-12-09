@@ -62,6 +62,15 @@ def test_a_broken_protocol_is_an_error_and_the_server_comes_back(server, value, 
     assert server.call("f", 5) == ("output", "5")
 
 
+def test_a_request_to_a_server_that_has_ended_is_refused_by_its_exit():
+    """A request written to a process that has ended fails at the flush and stays in the pipe's buffer, and closing the
+    pipe flushes it again: the error names the exit, not the pipe."""
+    with D.Server([sys.executable, "-c", "import sys; sys.exit(3)"]) as s:
+        s._start().wait()
+        with pytest.raises(D.ProtocolError, match="status 3; exit 3"):
+            s.call("f", 1)
+
+
 def test_a_float_input_is_refused_before_it_is_sent(server):
     with pytest.raises(TypeError, match="float"):
         server.call("f", 0.5)

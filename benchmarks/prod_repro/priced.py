@@ -46,9 +46,9 @@ UNIT = "percent of stock's serving time"
 CALLS = 22
 #: the indexer's k: a row of at most K keys is not rewritten
 K = 2048
-#: the pass each arm's server ran, by its VERITY_DSA_TOPK (`dsa_topk.MODES`): canonical refines where the job's
-#: counters count refined rows, and bisects at a commit before them
-PASSES = {"canonical-bisect": "present", "canonical": "cut"}
+#: the pass each arm's server ran, by its VERITY_DSA_TOPK (`dsa_topk.MODES`): canonical, as the arms ran it, refines
+#: where the job's counters count refined rows, and bisects at a commit before them
+PASSES = {"canonical-bisect": "present", "canonical-refine": "cut", "canonical": "cut"}
 #: the remedy each counted row was priced by: the pass whose forced failures time it
 REMEDY = {"rows_bisected": "present", "rows_refined": "cut"}
 #: the counts by step's name for a remedy's calls with a failed row, read where the counts hold it

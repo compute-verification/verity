@@ -200,8 +200,9 @@ def test_the_answers_run_only_after_sessions_that_were_kept_and_their_exit_is_th
     assert r.returncode == code, r.stdout + r.stderr
     ran = [line[1] for line in _log(node) if line[0] == "piece"]
     assert ran == (["--sessions"] if "FAKE_SESSIONS_EXIT" in exits else ["--sessions", "--answers"])
-    assert _stamps(d)[-1] == (f"the sessions' part exit {code}" if "FAKE_SESSIONS_EXIT" in exits
-                              else f"the answers' part exit {code}")
+    # a build that ends beside the sessions' part stamps after it
+    last = [s for s in _stamps(d) if not s.startswith("built ")][-1]
+    assert last == (f"the sessions' part exit {code}" if "FAKE_SESSIONS_EXIT" in exits else f"the answers' part exit {code}")
 
 
 @pytest.mark.parametrize("exe, builds", [(RUN_EXE, 1), (BW_EXE, 2)])

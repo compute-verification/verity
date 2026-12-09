@@ -11,7 +11,7 @@ from typing import Callable
 
 KIND = "dsa-topk-units/v1"
 #: `dsa_topk.MODES`' passes by the names `priced.units` reads
-PASSES = {"canonical-bisect": "present", "canonical": "cut"}
+PASSES = {"canonical-bisect": "present", "canonical-refine": "cut"}
 #: by shape set: the rows and the longest row's keys timed, the values' distributions, and the one the forced
 #: failures are planted on
 SHAPES = {

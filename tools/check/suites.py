@@ -2415,10 +2415,11 @@ def run(suite: Suite, allowed: list[str], args: list[str], logs: Path, workers: 
     oom = sig == "SIGKILL" and not timed_out and ooms is not None and (oom_kills() or 0) > ooms
     rep = read_report(report) or {}
     # 5: nothing left to run: every test's pass reused, a part by file with no files, a part by test id that holds none of the
-    # tests the suite collected (`part_out`: none when it collected none, which fails as the whole suite would), or a part whose
-    # every test a selection (`--quick`'s `-m "not slow"`) leaves out
+    # tests the suite collected (`part_out`: none when it collected none, which fails as the whole suite would), or a part or a
+    # suite whose every test a selection (`--quick`'s `-m "not slow"`) leaves out (`deselected`: a suite that collects none fails)
     empty = part is not None and ((not part.files) if part.by != "id" else (rep.get("part_out") or 0) > 0)
-    ran_all = rc == 0 or (rc == 5 and (bool(reuse) or empty or (part is not None and ("-m" in args or "-k" in args))))
+    left_out = ("-m" in args or "-k" in args) and (part is not None or (rep.get("deselected") or 0) > 0)
+    ran_all = rc == 0 or (rc == 5 and (bool(reuse) or empty or left_out))
     reported = bool(rep)
     reads, child_outside, by = {m: set(fs) for m, fs in (rep.get("reads") or {}).items()}, {}, {}
     traced = set(rep["traced"]) if isinstance(rep.get("traced"), list) else None

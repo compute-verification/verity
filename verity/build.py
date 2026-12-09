@@ -38,8 +38,25 @@ party (``pin-protocol``), and a second pin of one party for one subprotocol (``r
 configuration holds its pins sorted by party and subprotocol, and no ``pin`` key when the file states none, so a
 configuration without pins hashes as one of a format without them would. The pins are inside what the hash covers.
 
-`build` gives the protocol a checked configuration states, as the runtime runs it: the list of its subprotocols, one
-spec, each party of which is the one loop (`verity.runtime.loop`).
+A configuration of a list on the loop is of the format ``verity/config/v1`` (`LIST_FORMAT`), checked by `check_list`:
+
+    format = "verity/config/v1"
+    protocol = ID                                    the list, by its spec's id (``verity/remote/v1``)
+    [params."ENTRY-ID"]                              the auditor's parameters of the list's entry ENTRY-ID: keys of
+                                                     the entry's parameters, fixed before any serving
+    [[party]]   name, machine, principal, address    each party of the list's spec, as `build` gives it; address: a
+                                                     port of 0 is one its starter binds (`verity run`)
+
+It has no channel (the spec's order says who sends to whom) and no workload (what a run is about is the prover's first
+message). An entry's parameters in a run are its table's keys and the bindings' (`verity run`'s ``params``), which
+state none of its table's. `check_list` refuses by name what `check` does of the keys, the format and the parties, an
+id that is no list's (``unknown-protocol``), a party the list's spec doesn't have (``unknown-party``) or lacks
+(``missing-party``), and a table of parameters under an id that is no entry of the list (``unknown-entry``). The
+checked configuration holds the tables in the list's order, an empty one left out, and no ``params`` where it states
+none, so a file without them hashes as before; the tables are inside what the hash covers.
+
+`build` gives the protocol a checked list's configuration states, as the runtime runs it: the list, one spec, each
+party of which is the one loop (`verity.runtime.loop`).
 
 The canonical form is canonical JSON of the checked configuration (sorted keys, no whitespace, UTF-8, no float), and its
 hash is SHA-512 of that form without the transport-only fields (`TRANSPORT`: a party's address), so moving a listener
@@ -61,9 +78,13 @@ from verity.channel import Refused
 from verity.runtime import loop
 
 FORMAT = "verity/config/v0"
+LIST_FORMAT = "verity/config/v1"
 #: the transport-only fields, by table: hashed out, so that they can change without changing the configuration
 TRANSPORT = {"party": ("address",)}
 TOP = ("channel", "format", "params", "party", "pin", "program", "protocols", "service", "workload")
+#: a list's configuration's keys, and those required
+LIST_TOP = ("format", "params", "party", "protocol")
+LIST_REQUIRED = ("format", "party", "protocol")
 #: the top-level keys a file must state: the rest default (``params``: each subprotocol's own; ``pin``: none)
 REQUIRED = ("channel", "format", "party", "program", "protocols", "service", "workload")
 PARTY = ("machine", "name", "principal", *TRANSPORT["party"])
@@ -211,13 +232,9 @@ def check(cfg: Mapping[str, Any], components: Mapping[str, Component],
 
     The order of ``protocols`` means two things. A subprotocol another requires is listed earlier than it (``order``).
     Where two schemes wrap one site, the earlier-listed is the outer."""
+    _format(cfg, FORMAT)
     _keys("the configuration", cfg, TOP, REQUIRED)
     _plain("the configuration", cfg)
-    fmt = _str("format", cfg["format"])
-    if fmt != FORMAT:
-        if fmt.startswith(FORMAT.rsplit("/", 1)[0] + "/"):
-            raise Refused("unknown-version", f"format {fmt!r}: this verity reads {FORMAT}")
-        raise Refused("unknown-format", f"format {fmt!r}, not {FORMAT}")
     names = _names("protocols", cfg["protocols"])
     if not names:
         raise Refused("no-protocol", "protocols lists no subprotocol")
@@ -274,6 +291,55 @@ def check(cfg: Mapping[str, Any], components: Mapping[str, Component],
     return {**out, "pin": pins} if pins else out
 
 
+def format_of(cfg: Mapping[str, Any]) -> str:
+    """The configuration's format, `FORMAT` or `LIST_FORMAT`; any other refused by name (``unknown-version``,
+    ``unknown-format``)."""
+    _keys("the configuration", cfg, cfg if isinstance(cfg, Mapping) else (), ("format",))
+    fmt = _str("format", cfg["format"])
+    if fmt not in (FORMAT, LIST_FORMAT):
+        if fmt.startswith(FORMAT.rsplit("/", 1)[0] + "/"):
+            raise Refused("unknown-version", f"format {fmt!r}: this verity reads {FORMAT} and {LIST_FORMAT}")
+        raise Refused("unknown-format", f"format {fmt!r}, not {FORMAT} or {LIST_FORMAT}")
+    return fmt
+
+
+def _format(cfg: Any, want: str) -> str:
+    """``want``, where ``cfg`` states its format and it is ``want``; refused by name where it states another."""
+    if isinstance(cfg, Mapping) and "format" in cfg and (fmt := format_of(cfg)) != want:
+        raise Refused("unknown-version", f"format {fmt!r}: {'`check_list`' if fmt == LIST_FORMAT else '`check`'} reads it, "
+                                         f"not this check of {want}")
+    return want
+
+
+def check_list(cfg: Mapping[str, Any], parties: Callable[[str], Mapping[str, str]],
+               entries: Callable[[str], Sequence[str]] | None = None) -> dict[str, Any]:
+    """The list's configuration ``cfg`` (module docstring) checked, or `Refused` by name. ``parties(id)`` gives the
+    parties of the list ``id``, each with its principal, as its spec has them (`build`'s `ProtocolDef`), and refuses
+    an id that is no list's (``unknown-protocol``); ``entries(id)`` its entries' ids in its order, asked only where
+    ``cfg`` states parameters."""
+    fmt = _format(cfg, LIST_FORMAT)
+    _keys("the configuration", cfg, LIST_TOP, LIST_REQUIRED)
+    _plain("the configuration", cfg)
+    id = _str("protocol", cfg["protocol"])
+    got = _parties(cfg["party"], {p: Role(p, principal) for p, principal in parties(id).items()},
+                   f"the spec of {id} has no such party", least=0)
+    params = list_params(cfg.get("params", {}), (lambda: entries(id)) if entries else lambda: ())
+    return {"format": fmt, "protocol": id, **({"params": params} if params else {}), "party": list(got.values())}
+
+
+def list_params(tables: Any, entries: Callable[[], Sequence[str]]) -> dict[str, dict[str, Any]]:
+    """A list's ``[params."ENTRY-ID"]`` tables checked against its entries (``entries()``), in the list's order, an
+    empty one left out; refused by name (``type``, ``unknown-entry``)."""
+    tables = _table("[params]", tables)
+    if not tables:
+        return {}
+    ids = list(entries())
+    if unknown := sorted(set(tables) - set(ids)):
+        raise Refused("unknown-entry", f"{', '.join(unknown)}: no entry of the list (its entries: "
+                                       f"{', '.join(ids) or 'none'})")
+    return {e: t for e in ids if e in tables and (t := _table(f'[params."{e}"]', tables[e]))}
+
+
 def composite(names: Sequence[str], components: Mapping[str, Component]) -> str:
     """The id of the composite the listed subprotocols ``names`` make (`COMPOSITES`), or `Refused` (``composite``)."""
     taken = sorted(n for n in names if components[n].product)
@@ -285,13 +351,13 @@ def composite(names: Sequence[str], components: Mapping[str, Component]) -> str:
                                f"covers only {covered}")
 
 
-def build(cfg: Mapping[str, Any], components: Mapping[str, Component], host: Sequence[str],
-          **bounds: Any) -> ProtocolDef:
-    """The protocol the checked configuration ``cfg`` states, as a run takes it: the list of its subprotocols, the spec
-    under its composite's id that the command ``host`` hosts (`product spec`, `Core.Composites.lists`), each party of it
-    the one loop (`verity.runtime.loop.protocol`). The command is handed in, as the declarations are, and ``bounds``
-    are the run's own (`verity.runtime.loop.Hosted`'s: ``max_body``, ``latency_ms``)."""
-    return loop.protocol(loop.Hosted.of(tuple(host), composite(cfg["protocols"], components), **bounds))
+def build(cfg: Mapping[str, Any], host: Sequence[str], **bounds: Any) -> ProtocolDef:
+    """The protocol the list's configuration ``cfg`` states (``protocol``), as a run takes it: the spec under that id
+    that the command ``host`` hosts (`product spec`, `Core.Composites.lists`), each party of it the one loop
+    (`verity.runtime.loop.protocol`). The command is handed in, and ``bounds`` are the run's own
+    (`verity.runtime.loop.Hosted`'s: ``max_body``, ``latency_ms``, and ``subparties``, the subparties a party runs as,
+    which the deployment says and no spec names)."""
+    return loop.protocol(loop.Hosted.of(tuple(host), cfg["protocol"], **bounds))
 
 
 def _table(where: str, v: Any) -> dict[str, Any]:
@@ -300,12 +366,14 @@ def _table(where: str, v: Any) -> dict[str, Any]:
     return dict(v)
 
 
-def _address(v: Any) -> bool:
+def _address(v: Any, least: int = 1) -> bool:
+    """Whether ``v`` is ``HOST:PORT``, its port from ``least`` to 65535 (a list's: from 0, a port its starter binds)."""
     host, sep, port = v.rpartition(":") if isinstance(v, str) else ("", "", "")
-    return bool(sep and host and port.isdigit() and 0 < int(port) < 65536)
+    return bool(sep and host and port.isdigit() and least <= int(port) < 65536)
 
 
-def _parties(entries: Any, declared_parties: Mapping[str, Role]) -> dict[str, dict]:
+def _parties(entries: Any, declared_parties: Mapping[str, Role],
+             declares: str = "no listed subprotocol or the workload declares it", least: int = 1) -> dict[str, dict]:
     if not isinstance(entries, list):
         raise Refused("type", "[[party]] is an array of tables")
     got: dict[str, dict] = {}
@@ -315,14 +383,14 @@ def _parties(entries: Any, declared_parties: Mapping[str, Role]) -> dict[str, di
         if name in got:
             raise Refused("repeated-party", name)
         if name not in declared_parties:
-            raise Refused("unknown-party", f"{name}: no listed subprotocol or the workload declares it (declared: "
+            raise Refused("unknown-party", f"{name}: {declares} (declared: "
                                            f"{', '.join(sorted(declared_parties))})")
         if p["principal"] != (principal := declared_parties[name].principal):
             raise Refused("principal", f"{name} is the {principal}'s, not the {p['principal']}'s")
         if not _NAME.fullmatch(_str(f"party {name} machine", p["machine"])):
             raise Refused("machine", f"party {name}: machine {p['machine']!r} is {LOCAL!r} or a lowercase name")
-        if "address" in p and not _address(p["address"]):
-            raise Refused("address", f"party {name}: address is HOST:PORT, a port from 1 to 65535, not "
+        if "address" in p and not _address(p["address"], least):
+            raise Refused("address", f"party {name}: address is HOST:PORT, a port from {least} to 65535, not "
                                      f"{p['address']!r}")
         got[name] = dict(p)
     if missing := sorted(set(declared_parties) - set(got)):
@@ -429,6 +497,14 @@ def new(workload: str, protocols: Sequence[str], components: Mapping[str, Compon
     return cfg
 
 
+def new_list(id: str, parties: Callable[[str], Mapping[str, str]], machine: str = LOCAL) -> dict[str, Any]:
+    """The configuration of the list ``id``, every party of its spec (``parties``, as for `check_list`) on
+    ``machine``. Refused by name like `check_list`, which it passes."""
+    return check_list({"format": LIST_FORMAT, "protocol": id,
+                       "party": [{"name": p, "machine": machine, "principal": principal}
+                                 for p, principal in parties(id).items()]}, parties)
+
+
 def _runs_under(sampling_design: str, listed: Sequence[Component]) -> bool:
     try:
         for c in listed:
@@ -452,6 +528,8 @@ def _value(v: Any) -> str:
         return json.dumps(v)
     if isinstance(v, list):
         return "[" + ", ".join(_value(x) for x in v) + "]"
+    if isinstance(v, Mapping):
+        return "{" + ", ".join(f"{_bare(k)} = {_value(x)}" for k, x in v.items()) + "}"
     raise TypeError(f"no TOML rendering of {v!r}")
 
 
@@ -466,8 +544,8 @@ def _render_table(lines: list[str], name: str, table: Mapping[str, Any]) -> None
 def render(cfg: Mapping[str, Any], header: Sequence[str] = ()) -> str:
     """``cfg`` as TOML text that `parse` reads back to ``cfg``, after ``header``'s comment lines."""
     lines = [f"# {h}" if h else "#" for h in header]
-    lines += [f"{k} = {_value(cfg[k])}" for k in ("format", "protocols")]
-    for k in ("workload", "service", "program"):
+    lines += [f"{k} = {_value(cfg[k])}" for k in ("format", "protocol", "protocols") if k in cfg]
+    for k in (k for k in ("workload", "service", "program") if k in cfg):
         _render_table(lines, k, cfg[k])
     for pid, p in cfg.get("params", {}).items():
         _render_table(lines, f"params.{_bare(pid)}", p)
@@ -478,5 +556,5 @@ def render(cfg: Mapping[str, Any], header: Sequence[str] = ()) -> str:
 
 
 __all__ = ["AUDITOR", "CHANNEL", "COMPOSITES", "FORMAT", "LOCAL", "PARTY", "PIN", "REQUIRED", "SCHEMES", "TOP",
-           "TRANSPORT", "Component", "Workload", "canonical", "check", "composite", "declared", "digest",
-           "hashed", "new", "parse", "render"]
+           "TRANSPORT", "LIST_FORMAT", "LIST_REQUIRED", "LIST_TOP", "Component", "Workload", "canonical", "check",
+           "check_list", "composite", "declared", "digest", "format_of", "hashed", "list_params", "new", "new_list", "parse", "render"]

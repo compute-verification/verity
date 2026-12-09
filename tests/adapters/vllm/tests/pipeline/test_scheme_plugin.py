@@ -491,3 +491,18 @@ def test_a_lost_releases_request_in_the_server_is_given_its_disconnect_and_answe
         assert front.inside == {}
     finally:
         messages.close()
+
+
+def test_the_configurations_salt_is_the_jobs_pipes_under_private(tmp_path):
+    """``VERITY_PROTOCOLS_CONFIG``'s ``salt``: the serving job's two named pipes (`commit_coins.SaltPipes`), in a
+    directory under ``private``; one outside it is refused by name."""
+    import os
+
+    from verity_vllm.pipeline.commit_coins import COINS_PIPE, ROOT_PIPE, SaltPipes
+
+    (pipes := tmp_path / "private" / "pearl-plus" / "salt").mkdir(parents=True)
+    for name in (ROOT_PIPE, COINS_PIPE):
+        os.mkfifo(pipes / name, 0o600)
+    assert isinstance(SP.salt_pipes(str(tmp_path / "private"), str(pipes)), SaltPipes)
+    with pytest.raises(ValueError, match=f"salt {tmp_path} is a directory under private"):
+        SP.salt_pipes(str(tmp_path / "private"), str(tmp_path))

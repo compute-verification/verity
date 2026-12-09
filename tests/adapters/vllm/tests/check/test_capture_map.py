@@ -152,7 +152,7 @@ def test_an_unregistered_definition_fails(registry):
 
 def test_the_captures_are_registered_properties_and_the_map_is_its_checkpoints_at_its_world():
     """Each property a Program's `captures` names is registered (an unknown one fails the check), and the circuit database finds the
-    map by the Build's checkpoint and world (`records.due`)."""
+    map by the Build's checkpoint, world and device (`records.due`)."""
     captures = CM.captures(CMAP)
     assert captures["glm53_dsa_capture"] == ["fused-rope-triton", "mla-sparse-attention", "dsa-indexer-q", "dsa-indexer-k", "dsa-mqa-logits",
                                          "dsa-topk"]
@@ -162,6 +162,7 @@ def test_the_captures_are_registered_properties_and_the_map_is_its_checkpoints_a
     assert _check(cmap) == ["program silu-mul: capture 'glm53_silu_capture' is not a registered property"]
     repo = CMAP["pins"]["checkpoint"]["repo"]
     assert CM.of_checkpoint(repo, TP)["id"] == CMAP["id"] and CM.of_checkpoint(repo, 2) is None
+    assert CM.of_checkpoint(repo, TP, CMAP["target"]["device"])["id"] == CMAP["id"] and CM.of_checkpoint(repo, TP, "Another Device") is None
 
 
 def test_every_tap_names_a_program_of_a_known_status():

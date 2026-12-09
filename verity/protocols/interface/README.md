@@ -251,10 +251,14 @@ makes its moves in the message's run (`to`), and `hold` answers with the party's
 every spec `S` between a prover and a verifier, every commitment scheme `C` (`Rec.Com`) and every argument system's
 spec `Out`. Its statement and its prover's input are `S`'s. Where `S`'s prover sends the verifier a message, the prover
 makes the message and flips a salt, each a message to no one, and sends the commitment to the message under the salt,
-by the message's deadline; the verifier's rounds stay. Each run, `S`'s and every run inside it, ends with one run of
+by the message's deadline; the verifier's rounds stay. A message after the verifier's last message, where the rest of
+its run holds neither a message of the verifier's nor a run inside, is withheld: the prover makes it and sends it no one, and only `Out`
+is given it; a message of the verifier's or a run after one, on a way the walk did not take, is the verifier's refusal by name
+(`Rec.LATE`). A message the scheme refuses (`Rec.Com`'s `refusal`) is refused by name. Each run, `S`'s and every run inside it, ends with one run of
 `Out` on the run's claim (`Rec.Claim`): the commitments and the verifier's messages on the way from the first round to
 the run's last (`Rec.Step`), and what is proved of openings of those commitments (`Rec.holds`): they open them, each
-under a salt of the scheme's length, each opened message has its round's length, and the run's check accepts at the
+under a salt of the scheme's length, each withheld message is given under no salt, each opened message has its round's
+length, and the run's check accepts at the
 opened messages. The verifier accepts a run
 where its run of `Out` and every run inside it accepted. `claim` gives `Out`'s statement from a claim and `prove` its
 prover's input from the openings, so `Out` reads `S`'s verifier as data. What it asks of `S`:

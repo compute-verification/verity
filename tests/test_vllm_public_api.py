@@ -268,7 +268,8 @@ PUBLIC = {
                        "(resolve_options, protocol_context), which the harness's tests hold its engine to",
     "verity_vllm.pipeline.commit_coins": "I1: the Commit's coins from the auditor device's challenger, one challenge phase a Commit "
                                          "(ChallengerGate), which benchmarks/one_stage's local Pearl+ run and benchmarks/pouw's "
-                                         "Pearl-C arm take their coins from",
+                                         "Pearl-C arm take their coins from, and the salt pipes' names (SaltPipes), "
+                                         "which benchmarks/pouw's run of Pearl+'s spec on a served epoch answers",
     "verity_vllm.pipeline.replay_bundle": "I1: the replay bundle a sealed window leaves (MANIFEST, open_bundle), which "
                                           "benchmarks/one_stage opens",
     "verity_vllm.pipeline.research_outputs": "I1: the names a run's public outputs never hold (PRIVATE), which "

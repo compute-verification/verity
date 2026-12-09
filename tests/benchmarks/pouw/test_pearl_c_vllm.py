@@ -2991,7 +2991,8 @@ def test_the_device_run_takes_a_live_sessions_salt_opened_after_its_epochs_root(
     k, the run's `pass_index`) salts the device run's execution phase (`audit.salt_of` over W, as H1's), and the run records the
     session's coins and k; a retained pass's manifest names k (``pass_index``) and the session the install carries by its
     id, ledger seq, root and commitment alone (never the gate's hello secret or the rest of its answer, which core's
-    check of the pass reads from the ledger). One opened after another root (another execution phase's, the bare W, or W before
+    check of the pass reads from the ledger), and k alone where the run carries no session (a salt coin Pearl+'s run
+    before serving opened). One opened after another root (another execution phase's, the bare W, or W before
     the weights were committed), a run naming no execution phase number, one bound to another session's commitment, a
     session of H1's layout (salt, sample and round coins, which a Pearl-C pass leaves unreleased, so its session never
     ends complete), and a live opening against an in-process commitment or the reverse are refused."""
@@ -3014,6 +3015,13 @@ def test_the_device_run_takes_a_live_sessions_salt_opened_after_its_epochs_root(
     man = json.loads(Path(run.end()["manifest"]).read_text())
     assert man["session"] == named and man["coins"] == c.to_json() and man["salt"] == run.epoch.salt.hex()
     assert man["pass_index"] == 1 and PPD.manifest_epoch(man, c)[0].salt == run.epoch.salt
+    (given := tmp_path / "given").mkdir()
+    bare = make(c, o)
+    bare.begin(retain=str(given))
+    for w in (0, 1):
+        bare.gemm(w, torch.randn(20, 1024).to(torch.bfloat16), weights[w], None)
+    alone = json.loads(Path(bare.end()["manifest"]).read_text())
+    assert "session" not in alone and alone["pass_index"] == 1 and PPD.manifest_epoch(alone, c)[0].salt == bare.epoch.salt
     for k in (0, 2):
         with pytest.raises(DomainError, match="not opened after"):
             make(c, o, k)

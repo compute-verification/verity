@@ -42,8 +42,9 @@ FLOCK_RUN = ROOT / "verity" / "protocols" / "proof" / "spot_flock" / "verifier" 
 
 @pytest.fixture(scope="module")
 def phase(tmp_path_factory) -> tuple:
+    d = tmp_path_factory.mktemp("phase")
     try:
-        return L.phase(tmp_path_factory.mktemp("phase"))
+        return L.phase(d, d / L.VERIFIER_STATE)
     except L.TM.Missing as e:
         pytest.skip(str(e))
 
@@ -63,9 +64,32 @@ def _accepted(id: str, phase: tuple) -> None:
     assert all(b["bit"] for b in bits), bits
 
 
+def test_the_run_reads_the_configuration_it_is_given_and_refuses_another_lists(tmp_path):
+    cfg = L.K.parse(L.CONFIGS[L.REMOTE].read_text())
+    gamma = cfg["params"][L.SC.INFERENCE_ONLY]["gamma"]
+    cfg["params"][L.SC.INFERENCE_ONLY]["gamma"] = gamma + 1
+    (given := tmp_path / "given.toml").write_text(L.K.render(cfg))
+    assert L.configuration(L.REMOTE)[0] == L.CONFIGS[L.REMOTE]
+    assert L.auditor(L.REMOTE, given)[L.SC.INFERENCE_ONLY]["gamma"] == gamma + 1
+    (other := tmp_path / "other.toml").write_text(L.K.render({**cfg, "protocol": L.ONSITE}))
+    with pytest.raises(RuntimeError, match="not the list 'verity/remote/v1'"):
+        L.auditor(L.REMOTE, other)
+
+
 @OPT_IN
 def test_remotes_list_accepts_one_honest_run(phase):
     _accepted(L.REMOTE, phase)
+
+
+@OPT_IN
+def test_remotes_list_accepts_the_epoch_read_back_from_its_serve_directory(phase):
+    """`served` on the directory the phase wrote, in the served layout, with the verifier's kept store read from the
+    state directory the run before serving left (`--served`): the store is the one the phase kept, and remote's list
+    accepts."""
+    d = phase[0].tmp.parents[1]
+    again = L.served(d, L.kept_of(d / L.VERIFIER_STATE))
+    assert again[1] == phase[1]
+    _accepted(L.REMOTE, again)
 
 
 @OPT_IN

@@ -1,0 +1,80 @@
+# Onsite's list on the loop (verity/onsite/v1): remote's subprotocols, the network attester, PoUS, PoUB and the memory
+# wipe, one spec whose parties are the verifier, the prover, the network attester and the memory attester.
+# `verity run THIS --here --bindings FILE`, the bindings giving each party's device and the rest of the run's parameters
+# (`benchmarks/lists/run.py onsite --apart` writes them).
+format = "verity/config/v1"
+protocol = "verity/onsite/v1"
+
+# The auditor's parameters of each entry, fixed before any serving; the bindings give the rest of each entry's.
+[params."verity/certifier/v0"]
+first = 0
+jitter = 3
+link = "d-e"
+lms = {H = 1, N = 8, W = 8, toy = true}
+windows = 1
+
+[params."verity/certifier/v0".schedule]
+bucket_ms = 49
+cell_bytes = 11
+delay = 4
+egress_cells = 5
+every = 2
+ingress_buckets = 1
+ingress_cells = 5
+lanes = 1
+queue = 1
+slots = 1
+window = 2
+
+[params."verity/inference-only/v0"]
+alpha = [286, 1]
+gamma = 22
+
+[params."verity/pous/p2/v4/run"]
+point = {k = 8, limit_ns = 3000000, params = {blocks_per_segment = 3, c0 = 21065, segments = 3, w = 16448}}
+warmups = 1
+
+[params."verity/pouw/pearl-plus/v1".after]
+epoch = 0
+samples = 3
+
+[params."verity/remote-bandwidth/p2/v0"]
+auditor = {deadline_ns = 1000000000, passes = 4, samples = 1024, window_ns = 20000000000, windows = 6}
+not_before_ns = 0
+
+[params."verity/sampled-proofs/v1"]
+anchors = []
+delta = "1/2"
+levels = 1
+scheme = "frame-v3-sha512/hm96-sha512"
+
+[params."verity/wipe/v0"]
+k = 3
+labels = 4
+limit_ns = 3000000
+server = "70322d6e6f64652d756e6465722d74657374"
+tiers = [["gpu", 256]]
+
+[[party]]
+name = "verifier"
+machine = "auditor-host"
+principal = "auditor"
+address = "127.0.0.1:7411"
+
+[[party]]
+name = "prover"
+machine = "prover-node"
+principal = "developer"
+address = "127.0.0.1:7412"
+
+[[party]]
+name = "network"
+machine = "gate-host"
+principal = "auditor"
+address = "127.0.0.1:7413"
+
+[[party]]
+name = "memory"
+machine = "auditor-host"
+principal = "auditor"
+address = "127.0.0.1:7414"

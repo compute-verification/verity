@@ -193,16 +193,17 @@ def test_batch_invariance_routes_every_call_to_pynccl_and_the_tp4_entry_is_keyed
         TA.covered("bi", 8192, "pynccl_comm", 1, **on)
 
 
-def test_an_h200_route_is_keyed_on_a_device_only_by_its_node_record() -> None:
-    """Every H200 entry covers its calls whatever the caller's transport, and only at world 8; one no node record keys, whatever
-    the caller's GPU; a node record's, only at its device and its stated tree, and stated none only `UNSTATED_NODE`'s, at its
-    device or one the caller does not name."""
+def test_an_h200_route_is_keyed_on_the_capture_nodes_device() -> None:
+    """Every H200 entry covers its calls whatever the caller's transport, and only at world 8; one no node record keys, at
+    `CAPTURE_DEVICE` or a device the caller does not name, and not on another GPU; a node record's, only at its device and its
+    stated tree, and stated none only `UNSTATED_NODE`'s, at its device or one the caller does not name."""
     for c in (c for c in TA.CAPTURED if c.setting in TA.SETTINGS):
         assert (c.world, c.transport) == (8, None)
         if c.node is None:
-            assert c.device is None
-            for device, transport in ((None, None), (("9.0", 132), None), (TA.RTX_PRO_6000, "shm")):
+            assert c.device == TA.CAPTURE_DEVICE == TA.UNSTATED_NODE[0]
+            for device, transport in ((None, None), (TA.CAPTURE_DEVICE, None), (TA.CAPTURE_DEVICE, "shm")):
                 assert TA.covered(c.setting, c.N, c.route, c.lo, device=device, transport=transport) is c
+            assert TA.covered(c.setting, c.N, c.route, c.lo, device=TA.RTX_PRO_6000, transport="shm") is None
         else:
             trees, ftz = c.node
             for transport in (None, "shm"):
@@ -214,6 +215,19 @@ def test_an_h200_route_is_keyed_on_a_device_only_by_its_node_record() -> None:
                 assert (TA.covered(c.setting, c.N, c.route, c.lo, device=device) is c) == (c.node == TA.UNSTATED_NODE[1:])
             assert TA.covered(c.setting, c.N, c.route, c.lo, device=TA.RTX_PRO_6000) is None
         assert TA.covered(c.setting, c.N, c.route, c.lo, world=4) is None
+
+
+def test_symmetric_memorys_sizes_are_registered_for_the_capture_nodes_device_only() -> None:
+    """vLLM's symmetric-memory sizes are registered at the capture node's capability and 8 ranks; a device or world the registry
+    has none for is refused by name where the dispatch reads them, and not where FlashInfer's all-reduce takes the call first."""
+    s = TA.settings_of(False, {})
+    assert TA.symm_sizes() == TA.symm_sizes(TA.CAPTURE_DEVICE) == (TA.CUSTOM_SYMM_MAX_BYTES, TA.SYMM_MEM_MAX_BYTES)
+    assert TA.served_route(s, 256, H, device=TA.CAPTURE_DEVICE) == TA.served_route(s, 256, H) == ("defaults", "symm_mem_comm")
+    synthetic = ("99.0", 7)
+    for device, world, cc in ((synthetic, 8, "99.0"), (TA.CAPTURE_DEVICE, 4, TA.CAPTURE_DEVICE[0])):
+        with pytest.raises(KeyError, match=rf"no registered vLLM all-reduce sizes .* at {world} ranks of cc {cc}"):
+            TA.served_route(s, 256, H, device=device, world=world)
+    assert TA.served_route(s, 1, H, device=synthetic) == ("defaults", "fi_ar_comm")
 
 
 def test_the_chain_is_checked() -> None:
