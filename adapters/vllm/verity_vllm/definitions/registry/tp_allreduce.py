@@ -96,6 +96,9 @@ root broadcasts its sum down, so every rank receives ``x[c0] + (x[c1] + (... + x
 bf16 words rounded again to bf16 rounds once, 24 >= 2 * 8 + 2), NaN 0x7FFF. Neither the chunking nor the call's size changes an
 element's adds.
 
+On 8 cc 10.3 GPUs (B300) without NVSwitch multicast the routes are FlashInfer's trtllm all-reduces (`tp_allreduce_trtllm`)
+and NCCL's ring (`tp_allreduce_ring`), at the sizes and Definitions the node's record states.
+
 f32 NaN words are the GPU's (`F32AddFtz_v2`, `F32MulFtz_v2`, `F32FmaFtz_v2`, `F32Add_v2`); every output is F2FP's bf16, whose NaN
 is 0x7FFF.
 """
@@ -104,7 +107,6 @@ from __future__ import annotations
 from typing import NamedTuple
 
 import numpy as np
-
 from verity.circuits.defs import bind, composite
 from verity.circuits.ops.prims import ZERO32, const
 from verity.circuits.refs import array_of, coll_concat, tuple_of
@@ -114,8 +116,17 @@ from verity.device import compute_capability, load_card, number
 from verity_vllm.definitions.evidence import EVIDENCE, card_files
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry.prims import BF16
-from verity_vllm.definitions.registry.tp_allreduce_nodes import (NODE_FILE, NODE_RECORDS, multimem_tree, multimem_trees, node_key,
-                                                               nvls_tree, stated_node)
+from verity_vllm.definitions.registry.tp_allreduce_nodes import (
+    NODE_FILE,
+    NODE_RECORDS,
+    dispatch_route,
+    multimem_tree,
+    multimem_trees,
+    node_dispatch,
+    node_key,
+    nvls_tree,
+    stated_node,
+)
 
 __all__ = ["AllReduceCustom", "AllReduceCustomCoordinate", "AllReduceMnnvl", "AllReduceMnnvlCoordinate", "AllReduceMultimem",
            "AllReduceMultimemCoordinate", "AllReduceMultimemVector", "AllReduceNcclTree", "AllReduceNcclTreeCoordinate",
@@ -123,9 +134,9 @@ __all__ = ["AllReduceCustom", "AllReduceCustomCoordinate", "AllReduceMnnvl", "Al
            "CUSTOM_SYMM_MAX_BYTES", "Captured", "FI_MAX_BYTES", "MNNVL_ONE_SHOT_BYTES", "MULTIMEM_REPLAY_RUN", "MULTIMEM_VECTOR",
            "NCCL_TREE_CARD", "NCCL_TREE_RUNS", "RTX_PRO_6000", "RmsNormMnnvl", "SETTINGS", "SYMM_MEM_MAX_BYTES", "TREE_UNRECORDED", "TREE_UNSTATED",  # noqa: F822  (RTX_PRO_6000: the module's __getattr__, first read)
            "UNSTATED_NODE", "WARP", "chain", "covered", "custom_order", "custom_owners", "custom_stage", "device_of", "eps_bits",
-           "fused_max_tokens", "mnnvl_grid", "mnnvl_shot", "multimem_owners", "multimem_runs", "nccl_chain", "node_refusal",
-           "offset_free", "ranks", "route_binding", "served_route", "settings_of", "strategy", "symm_sizes", "tree_clusters",
-           "tree_from_clusters"]
+           "fused_max_tokens", "mnnvl_grid", "mnnvl_shot", "multimem_owners", "multimem_runs", "nccl_chain",
+           "node_refusal", "offset_free", "ranks", "served_route", "settings_of", "strategy", "symm_sizes",
+           "tree_clusters", "tree_from_clusters"]
 
 WARP = 32
 #: FlashInfer `MNNVL_ONE_SHOT_THRESHOLD`: the one-shot kernel up to this many bytes of M * H * WORLD
@@ -271,12 +282,13 @@ def mnnvl_shot(M: int, N: int, world: int) -> int:
     return 1 if M * N * world * 2 <= MNNVL_ONE_SHOT_BYTES else 2
 
 
-def fused_max_tokens(N: int, tp: int) -> int:
-    """vLLM's `_max_token_num(tp, N, bf16)` for TP <= 8 on sm_90: the most tokens `fused_allreduce_rms_norm` hands FlashInfer
-    (the workspace's buffer check may admit fewer, which the capture records per call)."""
+def fused_max_tokens(N: int, tp: int, device=None) -> int:
+    """vLLM's `_max_token_num(tp, N, bf16)` for TP <= 8 on sm_90, or `device`'s record's (`tp_allreduce_nodes.node_dispatch`):
+    the most tokens `fused_allreduce_rms_norm` hands FlashInfer (the workspace's buffer check may admit fewer)."""
     if tp > 8:
         raise ValueError(f"tp={tp}: vLLM's fused all-reduce budget is stated here for TP <= 8")
-    return FI_MAX_BYTES // (N * 2)
+    sizes = None if device is None else node_dispatch(device_of(*device), tp)
+    return (FI_MAX_BYTES if sizes is None else sizes["fused_max_bytes"]) // (N * 2)
 
 
 def mnnvl_grid(M: int, N: int, sm_count: int | None = None) -> tuple[int, int]:
@@ -431,12 +443,18 @@ TREE_UNSTATED, TREE_UNRECORDED = "multimem_tree_unstated", "multimem_tree_unreco
 
 def _node_entries(rec: dict) -> list[Captured]:
     """A node record's routes as `CAPTURED` entries keyed on its node tree: multimem's at its TREES and FTZ, NVLS's at NCCL's
-    one tree for every owner.  A route at a setting not in `SETTINGS` is refused."""
+    one tree for every owner; without multicast, each at the Definition and statics it states (`tp_allreduce_nodes.STATED`, held to
+    trtllm's dispatch and NCCL's probes by `tp_allreduce_trtllm.check_stated`).  A route at a setting not in `SETTINGS` is refused."""
     dev, world, trees, ftz = node_key(rec)
     out = []
     for i, r in enumerate(rec["routes"]):
         if r["setting"] not in SETTINGS:
             raise ValueError(f"node record: routes[{i}] is setting {r['setting']!r}, not one of {sorted(SETTINGS)}")
+        if rec["multimem"] is None:
+            st = {k: tuple(v) if isinstance(v, list) else v for k, v in r["statics"].items()}
+            out.append(Captured(r["setting"], r["N"], r["route"], r["lo"], r["hi"], r["definition"], st, tuple(r["run_records"]),
+                                world=world, device=dev))
+            continue
         statics = ({"TREES": trees, "FTZ": ftz} if r["route"] == "symm_mem_comm" else
                    {"TREES": (nvls_tree(rec["nccl"], world),) * world, "FTZ": rec["nccl"]["fit"] == "f32_ftz"})
         out.append(Captured(r["setting"], r["N"], r["route"], r["lo"], r["hi"], "AllReduceMultimem_v1", statics,
@@ -595,12 +613,13 @@ def _mnnvl_norm(B, S, zero, r, w):
     return _mnnvl_apply(B, strategy(S.SHOT), zero, rf, w, _mnnvl_scale(B, S, zero, r, rf))
 
 
-def _mnnvl_scale(B, S, zero, r, rf=None):
+def _mnnvl_scale(B, S, zero, r, rf=None, fma_square=None):
     """The fused kernel's ``rs`` of r: the sum of squares in `blockReduceSum`'s geometry, then ``rsqrt(sum * rcp(N) + EPS)``.
-    The two-shot sum reads ``rf``, r's f32 words, and makes them when not given."""
+    Each square is ``f32(bf16(r * r))`` added, or `fma_square`'s FFMA of r's f32 words ``rf`` (made when not given); None is
+    MNNVL's, the FFMA two-shot only."""
     N, shot, cluster = int(S.N), strategy(S.SHOT), int(S.CLUSTER)
     block, warps = _fused_geometry(N, cluster)
-    if shot == 1:
+    if not (shot == 2 if fma_square is None else fma_square):
         sq = B.batch(P.Bf16ToF32, B.batch(P.Bf16MulBf16, r, r, axes=(0, 0)), axes=(0,))
         step = lambda acc, j: B.call(P.F32AddFtzV2, acc, sq[j])  # noqa: E731
     else:
@@ -633,10 +652,11 @@ def _mnnvl_scale(B, S, zero, r, rf=None):
     return B.call(P.RsqrtApprox, arg)
 
 
-def _mnnvl_apply(B, shot, zero, rf, w, rs):
-    """The fused kernel's normed elements of r from its f32 words ``rf`` and the scale ``rs``."""
+def _mnnvl_apply(B, order, zero, rf, w, rs):
+    """The fused kernel's normed elements of r from its f32 words ``rf`` and the scale ``rs``, g = 0 + f32(w): ``(rf * rs) * g``
+    in `order` 1 (MNNVL's one-shot, trtllm's), ``(g * rf) * rs`` in 2 (MNNVL's two-shot)."""
     g = B.batch(P.F32AddFtzV2, zero, B.batch(P.Bf16ToF32, w, axes=(0,)), axes=(None, 0))
-    if shot == 1:
+    if order == 1:
         y = B.batch(P.F32MulFtzV2, B.batch(P.F32MulFtzV2, rf, rs, axes=(0, None)), g, axes=(0, 0))
     else:
         y = B.batch(P.F32MulFtzV2, B.batch(P.F32MulFtzV2, g, rf, axes=(0, 0)), rs, axes=(0, None))
@@ -803,6 +823,8 @@ def served_route(settings: dict, M: int, N: int, *, device=None, world: int = 8)
                "defaults" if custom and symm and flashinfer else
                "switch" if custom and not symm and flashinfer else None)
     nbytes = M * N * 2
+    if device is not None and (sizes := node_dispatch(device_of(*device), world)) is not None:
+        return setting, dispatch_route(sizes, nbytes, custom, symm, flashinfer)
     if flashinfer and nbytes <= FI_MAX_BYTES:
         return setting, "fi_ar_comm"
     custom_symm, symm_max = symm_sizes(device, world) if symm else (None, None)
@@ -821,29 +843,9 @@ def offset_free(c: Captured, world: int) -> bool:
     (`custom_owners`)."""
     free = {
         "AllReduceMnnvl_v1": lambda: True,
+        "AllReduceTrtllm_v1": lambda: True,
         "AllReduceNcclTree_v1": lambda: True,
         "AllReduceMultimem_v1": lambda: len(set(multimem_trees(c.statics["TREES"], world))) == 1,
         "AllReduceCustom_v1": lambda: int(c.statics["STAGE"]) == 1,
     }.get(c.definition)
     return free is not None and free()
-
-
-def route_binding(c: Captured, world: int, M: int, N: int, rows: int | None = None) -> tuple[object, dict]:
-    """The Definition and statics of one covered communicator all-reduce of [M,N] over `world` ranks: one call over the `rows` * N
-    words of this request's rows among the launch's M tokens (default all M).  The launch's M picks the kernel; a call of fewer
-    rows than the launch is only stated for an `offset_free` route, since the others reduce an element by its offset in the launch."""
-    rows = M if rows is None else int(rows)
-    if rows != M and not offset_free(c, world):
-        raise ValueError(f"route {c.route!r} ({c.definition} {c.statics}) reduces an element by its offset among the launch's {M} "
-                         f"tokens, which a call of this request's {rows} rows does not know")
-    size = rows * N
-    binding = {
-        "AllReduceMnnvl_v1": lambda: (AllReduceMnnvl, {"WORLD": world, "N": size, "SHOT": mnnvl_shot(M, N, world)}),
-        "AllReduceMultimem_v1": lambda: (AllReduceMultimem, {"WORLD": world, "SIZE": size, **c.statics}),
-        "AllReduceCustom_v1": lambda: (AllReduceCustom, {"WORLD": world, "SIZE": size, **c.statics}),
-        "AllReduceNcclTree_v1": lambda: (AllReduceNcclTree,
-                                         {"WORLD": world, "SIZE": size, "CHAIN": nccl_chain(c.statics["CHAIN"], world)}),
-    }.get(c.definition)
-    if binding is None:
-        raise ValueError(f"covered route {c.route!r} names unsupported definition {c.definition!r}")
-    return binding()
