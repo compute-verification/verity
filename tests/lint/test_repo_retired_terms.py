@@ -380,6 +380,10 @@ OWN_NAMES = {
          "an auditor party's attestation period (`Attest.Period`): the stretch whose records one signed root "
          "commits, a period by retired_terms.md's row of \"window\", and not the stretch of time a bound is about that its "
          "row of `*Period*` retires", ()),
+        (r"(?<=NetworkVerifier[./])Period",
+         "network attestation's attestation period (`NetworkVerifier.Period`), as a namespace or a module path: the "
+         "name retired_terms.md's row of \"window\" gives for that span of time, and not the stretch of time a bound "
+         "is about that its row of `*Period*` retires", ()),
         (r"Period(?:Signed|Sound|Run)",
          "the attestation period of `Attest.Period`, in its guarantees' names (`PeriodSigned`, `PeriodSound`, "
          "`PeriodRun`), in their two files only: elsewhere `PeriodRun` is compose's and `PeriodSound` PoUW's",
@@ -1318,12 +1322,19 @@ def test_the_responder_s_and_a_party_s_periods_keep_the_word_and_attest_s_names_
     ``PeriodSigned``, ``PeriodSound`` and ``PeriodRun`` aren't in attest's two guarantee files, and are elsewhere, where
     ``PeriodRun`` is compose's and ``PeriodSound`` PoUW's."""
     text = "B2Period, B2PeriodAudit, B2PeriodP2Ring, Attest.Period, attest.Period, PeriodSigned, PeriodSound, PeriodRun"
-    files = OWN_NAMES["*Period*"][3][2]
+    files = OWN_NAMES["*Period*"][4][2]
     for f in files:
         assert Path(ROOT, f).is_file(), f"{f} is gone: move its line of OWN_NAMES with it"
         assert [w.split("'")[1] for _, w in sites(text, f)] == []
     assert [w.split("'")[1] for _, w in sites(text, "security/Definitions/Compose/JointPeriod.lean")] == [
         "PeriodSigned", "PeriodSound", "PeriodRun"]
+
+
+def test_network_attestation_s_period_keeps_the_word_and_a_bare_one_does_not() -> None:
+    """``NetworkVerifier.Period``, as a namespace or a module path, isn't a site of ``*Period*``; a bare ``Period``,
+    one opened from it and another area's still count."""
+    assert period_sites("NetworkVerifier.Period.check, NetworkVerifier/Period.lean, open NetworkVerifier.Period") == []
+    assert period_sites("Period.check, PouwVerifier.Period, NetworkVerifier.Periods") == ["Period", "Period", "Periods"]
 
 
 def test_the_adapter_s_row_of_record_keeps_its_words_only_in_its_files() -> None:
