@@ -274,14 +274,17 @@ def test_a_run_node_names_goes_there_with_its_nodes_paths(tmp_path, args):
 
 def test_a_serve_on_the_slurm_node_takes_its_nodes_flags_and_paths_and_no_wrap(tmp_path):
     b300 = PLACEMENT["node"]["vcf-b300-cc-1"]
-    got = run(tmp_path, "serve", "--dry-run", "--env", "NODE=vcf-b300-cc-1")
+    refused = run(tmp_path, "serve", "--dry-run", "--env", "NODE=vcf-b300-cc-1")
+    assert refused.returncode != 0 and "NODE_CUDA_HOME is unset" in refused.stderr
+    got = run(tmp_path, "serve", "--dry-run", "--env", "NODE=vcf-b300-cc-1", "--env", "NODE_CUDA_HOME=/toolkit")
     assert got.returncode == 0, got.stderr
     words, env = shlex.split(got.stdout), env_of(got)
     assert words[words.index("--on") + 1] == "vcf-b300-cc-1"
     assert words[words.index("--source") + 2:words.index("--env")] == b300["research"]["serve"]
     assert not {"--custody-ttl", "--timeout", "--queue", "--wait"} & set(words)  # flags research's slurm provider refuses
     assert {k: env[k] for k in ("VENV", "CUDA_HOME", "CC_SHIM", "CHECKPOINT_STAGE", "LOAD", "REPS")} == {
-        **{k: b300[k] for k in ("VENV", "CUDA_HOME", "CC_SHIM", "CHECKPOINT_STAGE")}, "LOAD": "agentic=4", "REPS": "2"}
+        **{k: b300[k] for k in ("VENV", "CC_SHIM", "CHECKPOINT_STAGE")}, "CUDA_HOME": "/toolkit", "LOAD": "agentic=4",
+        "REPS": "2"}
     assert "research" not in env and words[words.index("--") + 1:] == ["bash", "adapters/vllm/tools/served_run/serve.sh"]
 
 
