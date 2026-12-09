@@ -19,6 +19,7 @@ from verity.circuits.defs import bind
 
 from verity_vllm.definitions.registry import b1_tp2
 from verity_vllm.definitions.registry import tp_allreduce as T
+from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns.embedding import Embedding
 from verity_vllm.observe.fold.patterns.geometry import is_int, is_row_major
@@ -111,7 +112,7 @@ class TpCollective:
         try:
             spans = request_spans(attribution) or [(0, M)]
             for lo, n in spans:
-                defn, statics = T.route_binding(routed, self.world, M, N, n)
+                defn, statics = TT.route_binding(routed, self.world, M, N, n)
                 own = ViewDesc(x.alloc, x.offset + lo * N, (n, N), (N, 1), x.dtype, x.device)
                 flat = ViewDesc(out.alloc, out.offset + lo * N, (1, n * N), (n * N, 1), out.dtype, out.device)
                 parts.append(Compute(bind(defn, **statics), 1, (Collective(own, "all_reduce", site, flat=True, call=x),), (PerRow(flat),),
@@ -169,7 +170,7 @@ def capture_device(header) -> tuple[str, int] | None:
 
 def covered_route(header, world: int, M: int, N: int) -> T.Captured | None:
     """The captured route vLLM takes for one communicator all-reduce of [M,N] at the capture's settings, world, GPU and NCCL transport,
-    which the Build binds as one call per request (`vllm_bindings.AllReduceRule`, `tp_allreduce.route_binding`), or None when the
+    which the Build binds as one call per request (`vllm_bindings.AllReduceRule`, `tp_allreduce_trtllm.route_binding`), or None when the
     capture's settings, its GPU's registered sizes (`tp_allreduce.symm_sizes`) or `tp_allreduce.covered` name no route."""
     settings = allreduce_settings(header)
     if settings is None:
@@ -191,10 +192,11 @@ AR_RESIDUAL_RMS_NORM = 1          # FlashInfer `AllReduceFusionPattern.kARResidu
 class TpFusedAllReduceRmsNorm:
     """`vllm.flashinfer_trtllm_fused_allreduce_norm(allreduce_in! [M,N], residual [M,N], rms_gamma [N], eps, world, pdl, fp32_acc,
     max_token_num, pattern_code=kARResidualRMSNorm, norm_out! [M,N])` (`fused_allreduce_rms_norm`'s fused path, DeepSeek-V3.2's decoder
-    layer) -> `Compute(AllReduceRmsNormMnnvl_v1{WORLD,N,SHOT,CLUSTER,EPS,FMA}, rows=M, (Collective(allreduce_in, kind, site),
+    layer) -> `Compute(AllReduceRmsNorm{Mnnvl,Trtllm}_v1{WORLD,N,SHOT,CLUSTER,EPS,FMA}, rows=M, (Collective(allreduce_in, kind, site),
     PerRow(residual), Shared(rms_gamma)), (PerRow(norm_out), PerRow(allreduce_in)))`: the Build's `FusedAllReduceRmsNormRule`, row for
-    row.  The kernel writes the new residual into ``allreduce_in`` (read first, as every Compute reads before it writes); SHOT and CLUSTER
-    are FlashInfer's for (M, N), FMA the captured entries' (`tp_allreduce.CAPTURED`, refused unless they agree)."""
+    row.  The kernel writes the new residual into ``allreduce_in`` (read first, as every Compute reads before it writes); the
+    Definition and statics are `tp_allreduce_trtllm.fused_binding`'s of the captured entries at the capture's device (refused unless
+    they agree)."""
 
     name: str = "tp.fused_allreduce_rms_norm"
 
@@ -221,11 +223,15 @@ class TpFusedAllReduceRmsNorm:
         if not views_ok or w.shape != (N,) or w.dtype != "bfloat16" or len({x.alloc, res.alloc, out.alloc}) != 3:
             return unsupported(node, "expected distinct row-major bf16 [M,N] allreduce_in / residual / norm_out and a [N] gamma",
                                allreduce_in=repr(x), residual=repr(res), norm_out=repr(out), gamma=repr(w))
-        fma = {c.statics["FMA"] for c in T.CAPTURED if c.route == "fused" and c.N == N and c.lo <= M <= c.hi}
-        if len(fma) != 1:
-            return unsupported(node, "the captured fused entries do not name one FMA for this call", N=N, M=M, fma=sorted(fma))
-        spec = bind(T.AllReduceRmsNormMnnvl, WORLD=self.world, N=N, SHOT=T.mnnvl_shot(M, N, self.world), CLUSTER=T.mnnvl_grid(M, N)[1],
-                    EPS=eps, FMA=fma.pop())
+        device = capture_device(ctx.header) or T.CAPTURE_DEVICE
+        bound = {(d, tuple(sorted(st.items()))) for d, st in (TT.fused_binding(c, self.world, M, N, eps, device[1]) for c in T.CAPTURED
+                                                               if c.route == "fused" and c.N == N and c.lo <= M <= c.hi
+                                                               and c.device in (None, device))}
+        if len(bound) != 1:
+            return unsupported(node, "the captured fused entries at the capture's device do not name one binding for this call", N=N,
+                               M=M, device=device, bindings=sorted(repr(b) for b in bound))
+        defn, statics = bound.pop()
+        spec = bind(defn, **dict(statics))
         return Compute(spec, M, (Collective(x, FUSED_KIND, site), PerRow(res), Shared(w)), (PerRow(out), PerRow(x)), tuple(sorted(node.ids())),
                        hint=hint_of(node, FUSED_KIND), kernels=("allreduce_fusion", "oneshot", "twoshot", "rmsNormLamport"),
                        attribution=attribution_for(ctx, M, node.phase), pattern=self.name,

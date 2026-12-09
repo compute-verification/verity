@@ -17,9 +17,9 @@ def stub(clean_at: tuple | None = None, idle_at: tuple | None = None, wrong_at: 
         ok, us = wrong_at != (rows, keys), rows * keys / 1e4
         if how is None:
             return {"fast_us": us, **{p: {"ok": ok, "us": 2 * us + i, "added_us": us + i, "per_call": counts}
-                                      for i, p in enumerate(("present", "cut"))}}
+                                      for i, p in enumerate(units.PASSES.values())}}
         return {"copy_us": 1.0, **{p: {"ok": ok, "one_call": counts, "us": 3 * us + i}
-                                   for i, p in enumerate(("present", "cut"))}}
+                                   for i, p in enumerate(units.PASSES.values())}}
     return timer
 
 

@@ -24,6 +24,7 @@ from verity.circuits.ops.boolean import versions as SW
 from verity_vllm.definitions.registry import boolean_tp_allreduce as BA
 from verity_vllm.definitions.registry import tp_allreduce as TA
 from verity_vllm.definitions.registry import tp_allreduce_check as K
+from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
 
 H = 6144
 #: signed zeros, the smallest and largest subnormals, the smallest normals, +-1, the finite maxima, infinities, NaNs
@@ -187,7 +188,7 @@ def test_batch_invariance_routes_every_call_to_pynccl_and_the_tp4_entry_is_keyed
                  {"transport": None}, {"route": "ca_comm"}):
         kw = {"N": 8192, "route": "pynccl_comm", "M": 1, **on, **miss}
         assert TA.covered(TA.BATCH_INVARIANT, kw.pop("N"), kw.pop("route"), kw.pop("M"), **kw) is None, miss
-    defn, statics = TA.route_binding(c, 4, 256, 8192)
+    defn, statics = TT.route_binding(c, 4, 256, 8192)
     assert defn is TA.AllReduceNcclTree and statics == {"WORLD": 4, "SIZE": 256 * 8192, "CHAIN": TP4}
     with pytest.raises(ValueError, match="setting"):
         TA.covered("bi", 8192, "pynccl_comm", 1, **on)
@@ -197,7 +198,7 @@ def test_an_h200_route_is_keyed_on_the_capture_nodes_device() -> None:
     """Every H200 entry covers its calls whatever the caller's transport, and only at world 8; one no node record keys, at
     `CAPTURE_DEVICE` or a device the caller does not name, and not on another GPU; a node record's, only at its device and its
     stated tree, and stated none only `UNSTATED_NODE`'s, at its device or one the caller does not name."""
-    for c in (c for c in TA.CAPTURED if c.setting in TA.SETTINGS):
+    for c in (c for c in TA.CAPTURED if c.setting in TA.SETTINGS and c.device == TA.CAPTURE_DEVICE):
         assert (c.world, c.transport) == (8, None)
         if c.node is None:
             assert c.device == TA.CAPTURE_DEVICE == TA.UNSTATED_NODE[0]

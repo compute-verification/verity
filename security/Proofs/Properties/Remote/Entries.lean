@@ -9,11 +9,13 @@ public import Proofs.Properties.Spec.StatedList
 Each entry as the list holds it takes its parameters and its statement from the list's (`Core.Spec.taking`), so it uses
 only what its own spec uses at some parameters and statement (`uses_taking`). The policy's entry uses its own id alone
 (`uses_policy`); Pearl+'s uses its own, that of `over(matmul)` and that of one matrix multiplication (`uses_work`), and
-SPOT's its own (`uses_sampled`). An entry is sound at the parameters it takes where its spec is sound at every
+SPOT's its own (`uses_sampled`), so no two of them use one id (`policy_apart_work`, `policy_apart_sampled`,
+`work_apart_sampled`). An entry is sound at the parameters it takes where its spec is sound at every
 parameters (`listedSound`, by `Core.Spec.takingSound`, or `Core.Spec.takingRefused` where it takes none). What the
 verifier holds of an entry's run up to its bit inside a list's run up to its bit, it holds of the beginning of the
-entry's run inside the list's run (`held_inside`), so remote's spec is sound for what the list is sound for of an
-entry's run, where what is said of it holds of every longer run (`remoteSound`, by `Core.Spec.statedListSound`).
+entry's run inside the list's run (`held_inside`), and a message of a log is the same of every log it begins
+(`message_prefix`), so remote's spec is sound for what the list is sound for of an entry's run, where what is said of
+it holds of every longer run (`remoteSound`, by `Core.Spec.statedListSound`).
 -/
 
 @[expose] public section
@@ -172,6 +174,24 @@ theorem uses_sampled {pp : Json} {x : Composition.Stated} {i : String}
   · exact h
   · exact uses_spec_sampled h
 
+theorem policy_apart_work {pp pp' : Json} {x x' : Composition.Stated} {i : String}
+    (h : Uses Policy.policy.listed.spec pp x i)
+    (h' : Uses (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).listed.spec pp' x' i) : False := by
+  rw [uses_policy h] at h'
+  rcases uses_work h' with h | h | h <;> exact absurd h (by decide)
+
+theorem policy_apart_sampled {pp pp' : Json} {x x' : Composition.Stated} {i : String}
+    (h : Uses Policy.policy.listed.spec pp x i)
+    (h' : Uses (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).listed.spec pp' x' i) : False := by
+  rw [uses_policy h] at h'
+  exact absurd (uses_sampled h') (by decide)
+
+theorem work_apart_sampled {pp pp' : Json} {x x' : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).listed.spec pp x i)
+    (h' : Uses (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).listed.spec pp' x' i) : False := by
+  rw [uses_sampled h'] at h
+  rcases uses_work h with h | h | h <;> exact absurd h (by decide)
+
 /-- **An entry, as its list holds it, is sound at 0** for `G` of its run up to its bit at the parameters it takes from
 the statement, where its spec is sound at 0 for `G` at every parameters, on the statement the entry gives. -/
 theorem listedSound (e : Composition.Entry) (G : e.hosted.spec.Params → Composition.Stated → Run → Prop)
@@ -216,6 +236,13 @@ theorem toBit_prefix (L : Log) : ∃ C, toBit L ++ C = L := by
     rw [Array.extract_append_extract, Nat.zero_min, Nat.max_eq_right (Nat.sub_le _ _)]
     simp
   · exact ⟨L, by simp⟩
+
+/-- A message of a log is the same message of every log it begins. -/
+theorem message_prefix {X Y : Log} (h : ∃ C, X ++ C = Y) {k : Nat} {e : Entry} (hk : X.message k = some e) :
+    Y.message k = some e := by
+  obtain ⟨C, rfl⟩ := h
+  rw [message_append_of C (by simp [hk])]
+  exact hk
 
 /-- What the verifier holds of entry `k`'s run up to its bit, inside a list's run up to its bit, begins what it holds
 of entry `k`'s run inside the list's run. -/

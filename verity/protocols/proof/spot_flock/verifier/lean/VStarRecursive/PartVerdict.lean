@@ -145,19 +145,19 @@ def fits (b : ByteArray) (what : String) : V Unit :=
 up as each part's setup is told to (`--statement verity/flock-circuit+plain-leaves` without `--coins`, as
 `RecDeploy`'s reading of the inner statement sets it up; each part checks the inner session's coins on the challenger's
 coin tree, `RecCoins`), the verifier's own partition and program, the inner statement's sample, `--stratified` at the population the verifier's partition object and
-program give (`85-rec-reprice.sh`'s inner `verify`: the inner session's full sample, `rec_live.full_draw`), no lookup
+program give (`85-rec-reprice.sh`'s inner `verify`: the inner session's full sample), no lookup
 tables, registered reads or identifier: `verifyCmd`'s plain path), its scope check passes (`ProvedScope.check`), and it
 carries a sample. The population is `HmRow.stratifiedSamplingDesign`'s at `K = 1`, which every nonempty population admits. -/
 def innerOk (o : Own) (circuitB pubB sampleB : ByteArray) : V Unit := do
   let some tags := Flock.Tags.find? INNER_STATEMENT | throw s!"the statement {INNER_STATEMENT} is not known"
   let coins := Flock.Coins.seed
-  let some t := String.fromUTF8? sampleB | throw "draw: not UTF-8"
-  let sampled := some (Flock.norm (← (Flock.JsonParse.parse t).mapError fun e => s!"draw: not JSON: {e}"))
+  let some t := String.fromUTF8? sampleB | throw "sample: not UTF-8"
+  let sampled := some (Flock.norm (← (Flock.JsonParse.parse t).mapError fun e => s!"sample: not JSON: {e}"))
   let partition := some o.partition
   let program := some o.program
   let (_, n) ← Flock.HmRow.stratifiedSamplingDesign o.partition o.program 1
   if !tags.hm96Rows then
-    throw s!"{tags.name}: refused: a statement without hm96-sha512 rows has no draw, and every claim is about a drawn session"
+    throw s!"{tags.name}: refused: a statement without hm96-sha512 rows has no sample, and every claim is about a sampled session"
   Flock.RecSetup.checkInner none none (pure (none, none))
   let (_, sts) ← Flock.Stmt.setupTables tags circuitB pubB coins 1 [] sampled partition program none (some n) none none
   for st in sts do
@@ -170,7 +170,7 @@ def innerOk (o : Own) (circuitB pubB sampleB : ByteArray) : V Unit := do
   Flock.ProvedScope.sampleDesign false tags false sampled
   Flock.ProvedScope.check tags false circuitB pubB [] 1 false false
 
-/-- How each part's setup is told to set the inner statement up (`--rec-inner-statement`, `--rec-inner-draw`), which
+/-- How each part's setup is told to set the inner statement up (the outer prover's two flags for it), which
 `RecSetup.checkForm` holds to the inner statement's files: no lookup table, at the inner statement's sample `sampleB`. -/
 def innerForm (sampleB : ByteArray) : Flock.RecCoins.InnerForm :=
   { statement := INNER_STATEMENT, tables := [], draw := some sampleB }
@@ -196,7 +196,7 @@ def innerHeld (o : Own) (pr : Proofs) (bs : Core.Blobs) : V InnerHeld := do
   fits recordB "rec inner session: the record"
   let some record := String.fromUTF8? recordB
     | throw "rec inner session: the record is not UTF-8"
-  let sampleB ← bs.get o.sample "the inner statement's draw"
+  let sampleB ← bs.get o.sample "the inner statement's sample"
   (innerOk o circuitB pubB sampleB).mapError (s!"rec inner statement: Flock's plain verifier refuses it: " ++ ·)
   let src : Flock.RecCoins.Source := .files
     { circuit := circuitB, pub := pubB, partition := o.partition, record,
@@ -316,7 +316,7 @@ def runVerdict (h : InnerHeld) (j : Nat) (p : PartOwn) (circuitB pubB : ByteArra
   let s : PartProof := { pub := digestHex pubB, record := digestHex record.toUTF8, reps := ← runReps proofs }
   partVerdict h j p s (Core.Blobs.ofArray (#[circuitB, pubB, record.toUTF8] ++ proofs))
 
-/-- The inner session's full sample over `n` units (`rec_live.full_draw`): the stratified sampling design at `K = n`, every unit sampled. -/
+/-- The inner session's full sample over `n` units: the stratified sampling design at `K = n`, every unit sampled. -/
 private def fullSampleB (n : Nat) (k : Nat := n) : ByteArray :=
   let s : Flock.Draw.Stratum := { template := "t", units := #[(0, n)], k := k }
   let d : Flock.Draw.UnitSample := { samplingDesign := .stratified k #[s], population := n, units := Array.range k }

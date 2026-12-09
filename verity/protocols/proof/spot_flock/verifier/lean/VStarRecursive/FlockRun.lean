@@ -873,4 +873,25 @@ private def TOY_PARAMS : Params := ⟨"verity/flock-circuit", 1⟩
 #guard (sampleFrame { TOY_FILES with sample := some (Json.mkObj [("law", "subset"), ("k", 1)]) }).toOption ==
   some (⟨#[6]⟩ ++ put "{\"k\":1,\"law\":\"subset\"}".toUTF8)
 
+private def lastOf : Order Unit → Nat → Option (Core.View Unit → V Unit)
+  | .last check, _ => some check
+  | .round _ next, n + 1 => lastOf (next none) n
+  | _, _ => none
+
+/-- The verifier's bit of a run whose last round is the check it is given, here the files' check, at `held`. -/
+private def lastAt (held : Held) : V Unit :=
+  match lastOf (orderBy .own TOY_PARAMS TOY_FILES fun p count held => do
+    let _ ← filesOf TOY_FILES p.files count held) (1 <<< 20) with
+  | some check => check { given := (), held, randomness := .empty, now := 0, kept := none }
+  | none => throw "no last round"
+
+/-- The files `a`, `b` at the toy run's first places and its `Finish` at its own. -/
+private def toyHeld (a b : UInt8) : Held :=
+  let at_ := (placesBy .own TOY_PARAMS TOY_FILES).finish
+  ((Array.replicate (at_ + 1) none).set! 0 (some ⟨⟨#[a]⟩, 0⟩) |>.set! 1 (some ⟨⟨#[b]⟩, 0⟩)).set! at_ (some ⟨⟨#[6]⟩, 0⟩)
+
+-- the run's last round is the check it is given: it accepts the files and refuses a changed byte by the check's name
+#guard (lastAt (toyHeld 1 2)).isOk
+#guard (errorOf (lastAt (toyHeld 1 3))).startsWith FILES
+
 end VStar.FlockRun

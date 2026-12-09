@@ -19,7 +19,8 @@ The indexer's per-token work (`deepseek_v32/attention.py`, `model_executor/layer
    H200 refutes: nvcc contracts each sum's first product into its second add.  On cc 10.x (the B300) DeepGEMM runs its sm100
    kernel instead, another step and another epilogue: `DsaMqaLogitBlackwell_v1`, a token's keys `DsaMqaLogitsBlackwell_v1`.
 5. The top-2048 selection: prefill `ops.top_k_per_row_prefill` (`topKPerRowPrefill<512, false>`, sampler.cu:846-878), decode
-   `cooperative_topk` on H200 (num_rows <= 64, sparse_attn_indexer.py:615-642; else `persistent_topk`).  A row of at most 2048 keys
+   `cooperative_topk` on H200 (num_rows <= 64, sparse_attn_indexer.py:615-642; else `persistent_topk`); on the B300 (cc 10.3) the
+   pin's wheel has no `cooperative_topk` image, and the plugin below runs `persistent_topk` there.  A row of at most 2048 keys
    takes each kernel's shortcut (sampler.cu:388-412, cooperative_topk.cuh:494-501): `DsaTopKShortRow_v1`.  A longer row is a radix
    selection whose order the kernels leave to their atomics; it is served under the DSA top-k plugin's canonical row
    (`VERITY_DSA_TOPK=canonical`, which rewrites it to the top-2048 set in ascending index order), and the order is a value that

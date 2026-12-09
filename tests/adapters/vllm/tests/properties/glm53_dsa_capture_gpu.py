@@ -16,8 +16,9 @@ the verdict without stopping the others.
   gate       `fa2_target_capture_gpu.gate`: driver, cc 9.0, 132 SMs (an H200).
   served     vLLM's switches read back (`served`): not batch invariant, DeepGEMM on and importable; nvcc's version recorded.
   selection  `get_valid_backends` for GLM-5.3's MLA (head size 576, bf16, kv cache "auto", block 64, sparse, 8 heads) puts
-             FLASH_ATTN_MLA_SPARSE first (on cc 10.x FLASHINFER_MLA_SPARSE, `ATTN_BACKEND`), and `is_fused_q_cutedsl_supported`
-             refuses the bf16 query, so `_fused_q_kernel` runs.
+             FLASH_ATTN_MLA_SPARSE first (on cc 10.x FLASHINFER_MLA_SPARSE, `ATTN_BACKEND`; the backend attn checks: in the
+             verdict only with attn), and `is_fused_q_cutedsl_supported` refuses the bf16 query, so `_fused_q_kernel` runs (the q
+             every run launches).
   k          `fused_norm_rope` as `DeepseekV32Attention.forward` calls it (attention.py:338-366), twice on fresh caches, over SEQ tokens
              of one request at positions 0..SEQ-1 in a shuffled block table and EXTRA tokens at far positions (8 without a slot):
              every written indexer-cache slot (128 e4m3 bytes and the f32 scale) against `DsaIndexerKRow_v1{128,64,1e-06}` of the
@@ -37,12 +38,14 @@ the verdict without stopping the others.
              query the last token's, sparse_attn_indexer.py:600-613) on every key: each logit against `DsaMqaLogit_v3{32,128}`, or
              on cc 10.x (DeepGEMM's sm100 kernel) `DsaMqaLogitBlackwell_v1{32,128}` (`LOGIT`; twin `logit_rows`; the reference on
              a sample).
-  topk       `top_k_per_row_prefill` on the served logits (twice) and on synthetic rows from a row start of 5; `persistent_topk`,
-             `cooperative_topk` where vLLM calls it (not on sm_120; 10 and 8 rows, its clusters of 4 and 8 on sm_90), both
-             sparse_attn_indexer.py:617-656, and the `top_k_per_row_decode` fallback (recorded) on synthetic rows
-             of TOPK_LENS keys, tie rows and a negative length: every row of at most 2048 keys against `DsaTopKShortRow_v1{2048}`
-             (closed form `topk_short`, the reference on its lengths); a longer row a valid top-2048 set (recorded: no Definition
-             states its order or its ties).
+  topk       under the canonical top-k plugin the served engine loads (`engine_classes.DSA_TOPK_ENV`; its site on PYTHONPATH,
+             below), each case TOPK_RUNS times: `top_k_per_row_prefill` on the served logits and on synthetic rows from a row start
+             of 5; `persistent_topk`, `cooperative_topk` where vLLM calls it (not on sm_120; 10 and 8 rows, its clusters of 4 and 8
+             on sm_90; on a cc without its image the plugin runs `persistent_topk`), both sparse_attn_indexer.py:617-656, and the
+             `top_k_per_row_decode` fallback (recorded) on synthetic rows of TOPK_LENS keys, tie rows and a negative length: every
+             row of at most 2048 keys against `DsaTopKShortRow_v1{2048}` (closed form `topk_short`, the reference on its lengths),
+             every longer row the canonical row (`canonical_row`: `dsa_topk.topk_set` in index order; `DsaTopKRow_v1` and
+             `DsaTopKMaskCounted_v1`'s members evaluated on two served rows), every run's words the same.
   attn       FA3's sparse decode (`forward_mqa`, flashattn_mla_sparse.py:201-250) for ATTN_TOKENS on their prefill top-k rows: the
              index conversion (`triton_convert_req_index_to_global_index`) against `convert_rows`, FA3 twice, every (token, head)
              output against `SparseMlaHead_v1{T,64,512,64,...}` (T the row's valid count) of the token's q and its selected rows,
@@ -84,6 +87,7 @@ its `phases_ok`, the `GLM53-DSA PARTIAL` line and the exit status are the verdic
 at 131,072 keys: `--keys 131072 --phases logits`.
 
     cd adapters/vllm; PY=/workspace/venv312/bin/python     # PYTHONPATH as pod_bootstrap.sh sets it
+    SITE=$(mktemp -d); $PY ../../benchmarks/dsa_topk/dsa_topk.py site $SITE; export PYTHONPATH=$SITE:$PYTHONPATH VERITY_DSA_TOPK=canonical
     $PY tests/properties/glm53_dsa_capture_gpu.py --out DIR [--scratch DIR] [--quick] [--keys N] [--phases k,q,rope,logits,topk,attn]
         [--prefill-chunk TOKENS] [--keep-logits]
 """
@@ -148,6 +152,8 @@ LONG_DECODE = 65_536
 #: indexer this many rows at a time
 PREFILL_CHUNK = 8192
 TOPK_LENS = (0, 1, 2, 2047, 2048, 2049, 4096)
+#: each top-k case's runs on the same input, whose words must agree
+TOPK_RUNS = 8
 ATTN_TOKENS = (0, 1, 4, 63, 64, 65, 127, 128, 129, 1000, 2046, 2047, 2048, 3071)
 QUICK_ATTN_TOKENS = (0, 65, 2048)
 #: cc 10.x: the sparse decode's launches, one batch size per CTA bound `sparse_mla_trtllm.ctas_kv` gives on 148 SMs (8, 7, 4, 3,
@@ -373,6 +379,14 @@ def topk_valid(vals: np.ndarray, n: int, idx: np.ndarray) -> dict[str, Any]:
         ok = not bool((v[~mask] > thr).any())
         ties = int((v[~mask] == thr).sum())
     return {"valid": ok, "ties_left_out": ties, "ascending": bool(np.all(np.diff(sel) > 0))}
+
+
+def canonical_row(vals: np.ndarray, n: int) -> np.ndarray:
+    """The canonical row of the n > TOPK f32 values ``vals[:n]``: `dsa_topk.topk_set` (key descending, then index ascending)
+    in ascending index order, as int32."""
+    bits = np.ascontiguousarray(vals[:n], dtype=np.float32).view(np.uint32).astype(np.int64)
+    key = np.where(bits >= 1 << 31, ~bits & 0xFFFFFFFF, bits | 1 << 31)
+    return np.sort(np.lexsort((np.arange(n), -key))[:TOPK]).astype(np.int32)
 
 
 def convert_rows(topk: np.ndarray, block_table: np.ndarray, block_stride_rows: int) -> tuple[np.ndarray, np.ndarray]:
@@ -700,7 +714,9 @@ def selection() -> dict[str, Any]:
                                                                    has_indexer=True, quantize_mqa=False))
     except Exception as e:  # noqa: BLE001
         rec["fused_q_cutedsl"] = _error(e)
-    rec["ok"] = bool(order and order[0] == ATTN_BACKEND.get(cc_major()) and rec["fused_q_cutedsl"] is False)
+    rec["attention_ok"] = bool(order and order[0] == ATTN_BACKEND.get(cc_major()))
+    rec["q_ok"] = rec["fused_q_cutedsl"] is False
+    rec["ok"] = rec["attention_ok"] and rec["q_ok"]
     return rec
 
 
@@ -1024,20 +1040,48 @@ def _topk_rows(gen_seed: int) -> tuple[np.ndarray, np.ndarray, list[str]]:
 
 
 def _check_topk(vals: np.ndarray, lens: np.ndarray, out: np.ndarray, start: int = 0) -> dict[str, Any]:
-    """Rows of at most TOPK keys against `topk_short` (lengths clamped at 0); longer rows `topk_valid`."""
+    """Rows of at most TOPK keys against `topk_short` (lengths clamped at 0); longer rows `topk_valid` and `canonical_row`."""
     lens = np.asarray(lens, dtype=np.int64)
     short = lens <= TOPK
     want = topk_short(np.maximum(lens[short], 0))
     long_rows = [topk_valid(vals[i, start:], int(lens[i]), out[i]) for i in np.flatnonzero(~short)]
+    canonical = sum(bool(np.array_equal(out[i], canonical_row(vals[i, start:], int(lens[i])))) for i in np.flatnonzero(~short))
     return {"short_rows": int(short.sum()), "short_mismatch": int((want != out[short]).any(axis=1).sum()),
-            "long_rows": len(long_rows), "long_valid": sum(r["valid"] for r in long_rows),
+            "long_rows": len(long_rows), "long_canonical": canonical, "long_valid": sum(r["valid"] for r in long_rows),
             "long_ascending": sum(r["ascending"] for r in long_rows), "long_with_ties": sum(bool(r["ties_left_out"]) for r in long_rows),
             "long": long_rows}
 
 
+def _canonical_plugin() -> Any:
+    """The DSA top-k plugin's pass when vLLM's general plugins wrapped the top-k ops in this process (the served engine's
+    `engine_classes.DSA_TOPK_ENV`, the plugin's site on PYTHONPATH), else None."""
+    import torch
+    from vllm.plugins import load_general_plugins
+
+    load_general_plugins()
+    return getattr(getattr(torch.ops._C, "top_k_per_row_prefill", None), "__dict__", {}).get("dsa_topk_canon")
+
+
+def _definitions_agree(vals: np.ndarray, n: int) -> dict[str, bool]:
+    """`dsa_topk_mask.DsaTopKRow_v1{n,TOPK}` and the served form `DsaTopKMaskCounted_v1{N,TOPK}` (N the power of two past n), its
+    members in index order, against `canonical_row` on one row of n > TOPK keys."""
+    from verity.circuits.defs import bind
+    from verity.circuits.evaluation import evaluate
+
+    from verity_vllm.definitions.registry import dsa_topk_mask as DM
+
+    words = np.ascontiguousarray(vals[:n], dtype=np.float32).view(np.uint32).astype(np.int64).tolist()
+    want = canonical_row(vals, n).tolist()
+    N = 1 << (n - 1).bit_length()
+    mask = evaluate(bind(DM.DsaTopKMaskCounted, N=N, TOPK=TOPK), words + [0] * (N - n), n)
+    return {"row": list(evaluate(bind(DM.DsaTopKRow, N=n, TOPK=TOPK), words)) == want,
+            "mask_counted": [j for j, m in enumerate(mask) if m] == want}
+
+
 def phase_topk(o: dict[str, Any], lst: dict[str, Any]) -> dict[str, Any]:
-    """vLLM's top-k kernels: prefill on the served logits (twice) and on synthetic rows from row start 5; the decode kernels on
-    synthetic rows; the reference `DsaTopKShortRow_v1{2048}` on the lengths the rows take."""
+    """vLLM's top-k kernels: prefill on the served logits (TOPK_RUNS times) and on synthetic rows from row start 5; the decode
+    kernels on synthetic rows; the reference `DsaTopKShortRow_v1{2048}` on the lengths the rows take and, under the canonical
+    plugin, the long rows' Definitions on two served rows."""
     import torch
     from verity.circuits.defs import bind
     from verity.circuits.evaluation import evaluate
@@ -1047,7 +1091,8 @@ def phase_topk(o: dict[str, Any], lst: dict[str, Any]) -> dict[str, Any]:
 
     from verity_vllm.definitions.registry import dsa
 
-    rec: dict[str, Any] = {"cases": {}, "errors": {}}
+    canon = _canonical_plugin()
+    rec: dict[str, Any] = {"cases": {}, "errors": {}, "canonical": canon is not None}
     if not lst:
         rec["errors"]["prefill_served"] = "no served logits (the logits phase failed or took more than one call)"
     else:
@@ -1055,13 +1100,18 @@ def phase_topk(o: dict[str, Any], lst: dict[str, Any]) -> dict[str, Any]:
         ks = torch.zeros(SEQ, dtype=torch.int32, device="cuda")
         ke = torch.arange(1, SEQ + 1, dtype=torch.int32, device="cuda")
         outs = []
-        for _ in range(2):
+        for _ in range(TOPK_RUNS):
             out = torch.full((SEQ, TOPK), -1, dtype=torch.int32, device="cuda")
             ops.top_k_per_row_prefill(logits, ks, ke, out, SEQ, logits.stride(0), logits.stride(1), TOPK)
             outs.append(out.cpu().numpy())
-        served = _check_topk(logits.cpu().numpy(), np.arange(1, SEQ + 1), outs[0])
-        served["deterministic_short"] = bool(np.array_equal(outs[0][:TOPK], outs[1][:TOPK]))
-        served["deterministic_long"] = bool(np.array_equal(outs[0][TOPK:], outs[1][TOPK:]))
+        vals = logits.cpu().numpy()
+        served = _check_topk(vals, np.arange(1, SEQ + 1), outs[0])
+        served["deterministic_short"] = all(np.array_equal(outs[0][:TOPK], u[:TOPK]) for u in outs[1:])
+        served["deterministic_long"] = all(np.array_equal(outs[0][TOPK:], u[TOPK:]) for u in outs[1:])
+        served["sha256"] = hashlib.sha256(outs[0].tobytes()).hexdigest()
+        served["long_rows_varying"] = int(sum((outs[0][TOPK:] != u[TOPK:]).any(axis=1) for u in outs[1:]).astype(bool).sum())
+        if canon is not None:
+            served["definitions"] = {str(r + 1): _definitions_agree(vals[r], r + 1) for r in (TOPK, SEQ - 1)}
         rec["cases"]["prefill_served"] = served
         rec["prefill_rows"] = outs[0]
     vals, lens, names = _topk_rows(11)
@@ -1073,9 +1123,13 @@ def phase_topk(o: dict[str, Any], lst: dict[str, Any]) -> dict[str, Any]:
     pl = torch.from_numpy(wide).to("cuda")
     pks = torch.full((rows,), start, dtype=torch.int32, device="cuda")
     pke = (pks + torch.from_numpy(np.maximum(lens, 0)).to("cuda")).to(torch.int32)
-    pout = torch.full((rows, TOPK), -1, dtype=torch.int32, device="cuda")
-    ops.top_k_per_row_prefill(pl, pks, pke, pout, rows, pl.stride(0), pl.stride(1), TOPK)
-    rec["cases"]["prefill_start5"] = _check_topk(wide, np.maximum(lens, 0), pout.cpu().numpy(), start)
+    pouts = []
+    for _ in range(TOPK_RUNS):
+        pout = torch.full((rows, TOPK), -1, dtype=torch.int32, device="cuda")
+        ops.top_k_per_row_prefill(pl, pks, pke, pout, rows, pl.stride(0), pl.stride(1), TOPK)
+        pouts.append(pout.cpu().numpy())
+    rec["cases"]["prefill_start5"] = r = _check_topk(wide, np.maximum(lens, 0), pouts[0], start)
+    r["deterministic_long"] = all(np.array_equal(pouts[0], u) for u in pouts[1:])
     dl = torch.from_numpy(vals).to("cuda")
     seq_lens = torch.from_numpy(lens).to("cuda").reshape(rows, 1).contiguous()
     # sparse_attn_indexer.py:617-623 at k = 2048, rows <= 64 and stride % 4 == 0 (both hold here)
@@ -1091,13 +1145,15 @@ def phase_topk(o: dict[str, Any], lst: dict[str, Any]) -> dict[str, Any]:
     for name, n, call in kernels:
         try:
             outs = []
-            for _ in range(2):
+            for _ in range(TOPK_RUNS):
                 out = torch.full((n, TOPK), -1, dtype=torch.int32, device="cuda")
                 call(dl[:n], seq_lens[:n], out, torch.zeros(RADIX_TOPK_WORKSPACE_SIZE, dtype=torch.uint8, device="cuda"),
                      int(lens[:n].max()))
                 outs.append(out.cpu().numpy())
             r = _check_topk(vals[:n], lens[:n], outs[0])
-            r["deterministic_short"] = bool(np.array_equal(outs[0][lens[:n] <= TOPK], outs[1][lens[:n] <= TOPK]))
+            short = lens[:n] <= TOPK
+            r["deterministic_short"] = all(np.array_equal(outs[0][short], u[short]) for u in outs[1:])
+            r["deterministic_long"] = all(np.array_equal(outs[0][~short], u[~short]) for u in outs[1:])
             rec["cases"][name] = r
         except Exception as e:  # noqa: BLE001
             rec["errors"][name] = _error(e)
@@ -1108,9 +1164,16 @@ def phase_topk(o: dict[str, Any], lst: dict[str, Any]) -> dict[str, Any]:
     rec["reference_ok"] = all(list(evaluate(fn, n & 0xFFFFFFFF)) == (topk_short(np.array([max(n, 0)]))[0].astype(np.int64)
                                                                      & 0xFFFFFFFF).tolist() for n in ref_lens)
     gating = ("prefill_served", "prefill_start5", "persistent") + (("cooperative", "cooperative_8rows") if cooperative else ())
-    rec["ok"] = bool(rec["reference_ok"] and all(g in rec["cases"] and rec["cases"][g]["short_rows"] > 0
-                                                 and rec["cases"][g]["short_mismatch"] == 0 for g in gating)
-                     and rec["cases"]["prefill_served"]["deterministic_short"])
+    cases = [rec["cases"].get(g) for g in gating]
+    defs = rec["cases"].get("prefill_served", {}).get("definitions", {})
+    if canon is not None:
+        rec["plugin"] = canon.record()
+    # the served engine runs under the canonical plugin (engine_classes.DSA_TOPK_ENV): its long rows are the Definition's words,
+    # the same every run
+    rec["ok"] = bool(rec["reference_ok"] and canon is not None and all(
+        c is not None and c["short_rows"] > 0 and c["short_mismatch"] == 0 and c["long_rows"] > 0
+        and c["long_canonical"] == c["long_rows"] and c.get("deterministic_short", True) and c["deterministic_long"]
+        for c in cases) and len(defs) == 2 and all(all(d.values()) for d in defs.values()))
     return rec
 
 
@@ -1517,13 +1580,21 @@ def cases(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _verdict(doc: dict[str, Any]) -> bool:
-    """Every check of the phases the run ran (`phases`, every phase when it names none)."""
+def checks(doc: dict[str, Any]) -> dict[str, bool]:
+    """Each check of the phases the run ran (`phases`, every phase when it names none), by name: the run-wide ones, rope and
+    topk where they ran, and each compared case (`cases`), so a NO-GO names every one that failed."""
     phases = doc.get("phases", PHASES)
-    return bool(doc["gate"]["ok"] and doc["served"].get("ok") is True and not doc["errors"] and doc["selection"].get("ok") is True
-                and doc["ptx"].get("ok") is True and doc["bind"].get("ok") is True
-                and ("rope" not in phases or doc["rope"].get("ok") is True) and ("topk" not in phases or doc["topk"].get("ok") is True)
-                and all(c["ok"] for c in cases(doc).values()) and _words_ok(doc["totals"]))
+    out = {"gate": bool(doc["gate"]["ok"]), "served": doc["served"].get("ok") is True, "errors": not doc["errors"],
+           "selection": doc["selection"].get("ok" if "attn" in phases else "q_ok") is True,
+           "ptx": doc["ptx"].get("ok") is True,
+           "bind": doc["bind"].get("ok") is True, "words": _words_ok(doc["totals"])}
+    out.update({p: doc[p].get("ok") is True for p in ("rope", "topk") if p in phases})
+    out.update({f"case/{k}": c["ok"] for k, c in cases(doc).items()})
+    return out
+
+
+def _verdict(doc: dict[str, Any]) -> bool:
+    return all(checks(doc).values())
 
 
 def run(out: str, scratch: str | None, min_driver: int, want_cc: str, want_sms: int, workers: int, quick: bool, keys: int = SEQ,
@@ -1601,7 +1672,7 @@ def run(out: str, scratch: str | None, min_driver: int, want_cc: str, want_sms: 
     print(f"ROPE k_pe={names['k_pe']} q_pe={names['q_pe']} forms={json.dumps(forms)} settled={rope.get('ok')}", flush=True)
     print(f"GLM53-DSA {'PARTIAL ' if partial else ''}{'GO' if doc['phases_ok'] else 'NO-GO'} {doc['digest']} "
           f"totals={json.dumps(doc['totals'])} served={doc['served']['ok']} "
-          f"no-go cases={[k for k, c in doc['cases'].items() if not c['ok']]} errors={sorted(doc['errors'])}"
+          f"no-go checks={[k for k, ok in checks(doc).items() if not ok]} errors={sorted(doc['errors'])}"
           + (f" keys={keys} phases={','.join(phases)} (the property needs every phase: ok false)" if partial else ""), flush=True)
     return doc
 

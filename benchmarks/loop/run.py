@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """The loop's benchmark: what one request to the Lean process that hosts a party costs as its run grows (`move`, a `next`,
-and `hold`, at `n` entries of the order passed), and the memory specs' runs on real clocks, the verifier and the memory
-attester in this process and the prover in one of its own over TCP on the loopback interface (`pous`, `wipe`, `p2`).
+and `hold`, at `n` entries of the order passed; `inside`, the same with those entries in runs inside), and the memory
+specs' runs on real clocks, the verifier and the memory attester in this process and the prover in one of its own over
+TCP on the loopback interface (`pous`, `wipe`, `p2`).
 Prints one JSON object. `--guard` runs each of the three at its smallest size on the simulated clock in place of the
 numbers, and exits 0 where each is accepted and each party sent the model's messages (`guard`). What builds each run
 is `tests/benchmarks/loop/loop_runs.py`'s `RUNS`, loaded by file.
 
-    verity bench loop [--only move,pous,wipe,p2] [--runs N] [--guard]
+    verity bench loop [--only move,inside,pous,wipe,p2] [--runs N] [--guard]
 """
 
 from __future__ import annotations
@@ -50,6 +51,8 @@ def _module(name: str, path: Path):
 R = _module("loop_runs", RUNS / "loop_runs.py")
 INTERFACE = ROOT / "verity/protocols/interface"
 LONG = "example/long"
+#: runs of the long toy, one after another, and then the last round
+OVER = "over(example/long)"
 NS = (100, 1_000, 10_000)
 ASKS = 50
 ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
@@ -68,42 +71,59 @@ def _asked(child: lean_process.Served, request: dict) -> Any:
     return answer
 
 
-def _entry(k: int) -> dict:
-    """Entry `k` of the long toy's honest run: the prover's at an even place, the verifier's at an odd one."""
+def _entry(k: int, run: tuple[int, ...] = ()) -> dict:
+    """Entry `k` of a run of the long toy's honest run: the prover's at an even place, the verifier's at an odd one."""
     sender, receiver = ("prover", "verifier") if k % 2 == 0 else ("verifier", "prover")
-    return {"run": [], "place": k, "sender": sender, "receivers": [receiver], "bytes": bytes([k & 255]).hex(), "time": k}
+    return {"run": list(run), "place": k, "sender": sender, "receivers": [receiver], "bytes": bytes([k & 255]).hex(),
+            "time": k}
 
 
 def _us(times: list[int]) -> float:
     return round(statistics.median(times) / 1000, 1)
 
 
+def _timed(id: str, statement: Any, entries: list[dict], n: int, asks: int) -> dict:
+    """The prover of `id` at `statement`, hosted by one process, holds `entries[:n]`; the median time of `asks` `next`
+    requests then, and of the `hold` of each of the next `asks` entries, in µs."""
+    spec = loop.Hosted.of((str(D.build(INTERFACE, "core-spec-example")),), id)
+    child = lean_process.Served([*spec.command, "serve"])
+    try:
+        _asked(child, {"ask": "open", "spec": id, "params": None, "statement": statement, "party": "prover"})
+        for e in entries[:n]:
+            _asked(child, {"ask": "hold", "entry": e})
+        nexts = []
+        for _ in range(asks):
+            t = clock()
+            said = _asked(child, {"ask": "next", "now": n, "randomness": None})
+            nexts.append(clock() - t)
+        want = entries[n]
+        if (said["move"], said.get("run"), said.get("place")) != ("send", want["run"], want["place"]):
+            raise RuntimeError(f"at {n} the prover's move is {said}, not its message {want}")
+        holds = []
+        for e in entries[n:n + asks]:
+            t = clock()
+            _asked(child, {"ask": "hold", "entry": e})
+            holds.append(clock() - t)
+    finally:
+        child.close()
+    return {"next_us": _us(nexts), "hold_us": _us(holds)}
+
+
 def move(ns=NS, asks: int = ASKS) -> dict:
-    """At each `n`: the prover of the long toy, hosted by one process, holds the run's first `n` messages; the median
-    time of `asks` `next` requests then, and of the `hold` of each of the next `asks` messages, in µs."""
-    spec = loop.Hosted.of((str(D.build(INTERFACE, "core-spec-example")),), LONG)
+    """At each `n`: the long toy's prover holds the run's first `n` messages (`_timed`)."""
+    return {str(n): _timed(LONG, n + asks + 1, [_entry(k) for k in range(n + asks + 1)], n, asks) for n in ns}
+
+
+def inside(ns=NS, asks: int = ASKS) -> dict:
+    """At each `n`: the prover of runs of the long toy (`OVER`) holds the first `n` messages (`_timed`), all in one run
+    (`one`), or in ten runs one after another, the first nine `n // 10` rounds each (`ten`)."""
     out = {}
-    for n in ns:
-        child = lean_process.Served([*spec.command, "serve"])
-        try:
-            _asked(child, {"ask": "open", "spec": LONG, "params": None, "statement": n + asks + 1, "party": "prover"})
-            for k in range(n):
-                _asked(child, {"ask": "hold", "entry": _entry(k)})
-            nexts = []
-            for _ in range(asks):
-                t = clock()
-                said = _asked(child, {"ask": "next", "now": n, "randomness": None})
-                nexts.append(clock() - t)
-            if (said["move"], said.get("place")) != ("send", n):
-                raise RuntimeError(f"at {n} the prover's move is {said}, not its message {n}")
-            holds = []
-            for k in range(n, n + asks):
-                t = clock()
-                _asked(child, {"ask": "hold", "entry": _entry(k)})
-                holds.append(clock() - t)
-        finally:
-            child.close()
-        out[str(n)] = {"next_us": _us(nexts), "hold_us": _us(holds)}
+    for name, runs in (("one", 1), ("ten", 10)):
+        out[name] = {}
+        for n in ns:
+            sizes = [n // runs] * (runs - 1) + [n - (runs - 1) * (n // runs) + asks + 1]
+            entries = [_entry(k, (run,)) for run, m in enumerate(sizes) for k in range(m)]
+            out[name][str(n)] = _timed(OVER, sizes, entries, n, asks)
     return out
 
 
@@ -263,7 +283,7 @@ def guard(tmp: Path, kinds: tuple[R.Run, ...] = (TOY, *R.RUNS)) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    names = ",".join(("move", *(r.name for r in R.RUNS)))
+    names = ",".join(("move", "inside", *(r.name for r in R.RUNS)))
     ap.add_argument("--only", default=names, help=f"which of {names} (comma-separated)")
     ap.add_argument("--runs", type=int, default=10, help="the runs of each that reports its answers' times")
     ap.add_argument("--guard", action="store_true", help="run each at its smallest size on the simulated clock")
@@ -277,6 +297,8 @@ def main(argv: list[str] | None = None) -> int:
         only, said = a.only.split(","), {"cores": os.cpu_count()}
         if "move" in only:
             said["move"] = move()
+        if "inside" in only:
+            said["inside"] = inside()
         for kind in R.RUNS:
             if kind.name in only:
                 said[kind.name] = answered(kind, a.runs, tmp) if kind.answers else one(kind, tmp)

@@ -15,19 +15,24 @@ SHAPES = {(6, 20000): (7.0, 12.0, 100.0, 22.0), (6, 131072): (12.0, 16.0, 1000.0
           (24, 20000): (10.0, 15.0, 100.0, 34.0), (24, 131072): (24.0, 28.0, 1000.0, 110.0)}
 
 
-def units_file(tmp: Path) -> Path:
+def units_file(tmp: Path, sorted_: bool = False) -> Path:
+    """Unit times of the present and cut passes, and with ``sorted_`` of the sorted one: its base the cut's less 2 µs,
+    its failed call the cut's plus 10 µs."""
     lines = [{"K": 2048}]
     for (rows, keys), (bp, bc, fp, fc) in SHAPES.items():
         for dist, d in (("randn", 0.0), ("indexer", 0.5)):
             lines.append({"dist": dist, "rows": rows, "keys": keys, "fast_us": 10.0,
                           "present": {"added_us": bp + d, "per_call": {"rows_long": rows}},
-                          "cut": {"added_us": bc + d, "per_call": {"rows_long": rows}}})
+                          "cut": {"added_us": bc + d, "per_call": {"rows_long": rows}},
+                          **({"sorted": {"added_us": bc - 2 + d, "per_call": {"rows_long": rows}}} if sorted_ else {})})
         lines.append({"dist": "shift32", "rows": rows, "keys": keys, "fast_us": 10.0,
                       "present": {"added_us": 900.0, "per_call": {"rows_bisected": rows}},
-                      "cut": {"added_us": 40.0, "per_call": {"rows_refined": rows}}})
+                      "cut": {"added_us": 40.0, "per_call": {"rows_refined": rows}},
+                      **({"sorted": {"added_us": 30.0, "per_call": {"rows_flagged": rows}}} if sorted_ else {})})
         for how in ("missed", "overflow", "garbage"):
             lines.append({"forced": how, "rows": rows, "keys": keys,
-                          "present": {"us": fp}, "cut": {"us": fc if how != "garbage" else fp}})
+                          "present": {"us": fp}, "cut": {"us": fc if how != "garbage" else fp},
+                          **({"sorted": {"us": fc + 10}} if sorted_ else {})})
     f = tmp / "topk_cut.jsonl"
     f.write_text("".join(json.dumps(x) + "\n" for x in [*lines, {"done_s": 1.0}]))
     return f
@@ -217,6 +222,26 @@ def test_the_point_is_the_priced_layer_and_the_measured_one_below_marked_modeled
         Q.price(out, Q.units(units_file(tmp_path)), tested_by="r", units_from="u", ours=["prod-record-bisect"], card="h200")
     with pytest.raises(SystemExit):
         Q.main([str(out), "--card", "h200", "--units", str(units_file(tmp_path)), "--result"])
+
+
+def test_each_mode_prices_as_the_pass_it_ran(tmp_path):
+    """canonical whose counters hold rows_flagged ran ``sort_row``: the sorted pass, each flagged row priced at its own
+    failed times; before it, the pass its counters show; a pass the units hold no times of is refused."""
+    assert [Q.pass_of(m, names) for m, names in (
+        ("canonical", {"rows_flagged", "rows_refined"}), ("canonical", {"rows_refined"}), ("canonical", set()),
+        ("canonical-refine", set()), ("canonical-bisect", {"rows_flagged"}), ("canonical-ext", set()))] == [
+        "sorted", "cut", "present", "cut", "present", "ext"]
+    out = job(tmp_path, {"rows_long": 1, "rows_tied": 0, "rows_refined": 30, "rows_flagged": 1600, "rows_at": 1,
+                         "calls": 1})
+    with pytest.raises(SystemExit, match="ran the sorted pass, which the units hold no times of"):
+        Q.main([str(out), "--card", "h200", "--units", str(units_file(tmp_path)), "--ours", "prod-record"])
+    units = units_file(tmp_path, sorted_=True)
+    assert Q.units(units)["sorted"]["base"][(6, 20000)] == (10.0, 10.5)
+    assert Q.main([str(out), "--card", "h200", "--units", str(units), "--ours", "prod-record"]) == 0
+    x = json.loads((out / "priced.json").read_text())["layers"][0]["each"][0]
+    assert x["pass"] == "sorted" and x["failed_priced"]
+    assert x["rows_failed_a_card"] == {"rows_flagged": pytest.approx(1600 / 8 * 30 / 36)}
+    assert x["base_s"]["lo"] == pytest.approx(22 * (26.0 + 10.0) / 1e6)
 
 
 def test_a_lifetime_whose_server_ran_no_canonical_top_k_is_refused(tmp_path):

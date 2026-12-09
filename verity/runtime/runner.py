@@ -36,6 +36,7 @@ keeps the state; a run the log shows started and never ended is refused by name 
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import importlib
 import json
@@ -416,6 +417,11 @@ class Runtime:
         return False
 
     def run(self) -> None:
+        """The hosts until each has finished. On a real clock the collector pauses until then: one of its collections
+        can outlast a timed answer's deadline."""
+        paused = gc.isenabled() and any(s.need == "clock" and not s.source.virtual for s in self.sources)
+        if paused:
+            gc.disable()
         try:
             for name in sorted(self.hosts):
                 self.hosts[name].start()
@@ -431,6 +437,9 @@ class Runtime:
                 h = self.hosts[name]
                 if h.finished is None:
                     h._end(_refused("divergence", detail=str(e)))
+        finally:
+            if paused:
+                gc.enable()
 
 
 def _describe(e: Entry) -> str:
