@@ -700,4 +700,170 @@ theorem attester_rel (hlen : ¬ (statedParties S).length ≤ 2) {n : String} (hn
 
 end Walks
 
+section RelMany
+
+variable (S : Spec) (most : S.Params → Nat) (pp : S.Params) (st₀ : State) (preL L : Log) (e₀ e₁ : Entry)
+
+/-- **The stated run where the verifier has relayed its statement**, beside the list's replay `preL` of it: the
+log is the prover's messages `L` and the relay `e₁` of the first message `e₀` the verifier holds; no party holds a
+message of the prover's at place 1; and the replay holds what the stated run does, its paths swapped, but for `e₀` and
+the relay where the verifier is, and for receivers where an attester is. -/
+structure StartM : Prop where
+  log : st₀.run.log = L.push e₁
+  senders : ∀ e ∈ L, e.sender = .prover
+  e₁run : e₁.run = []
+  e₁place : e₁.place = 1
+  e₁sender : e₁.sender = .verifier
+  e₁rc : e₁.receivers = (statedParties S).erase .verifier
+  e₁bytes : e₁.bytes = e₀.bytes
+  msg : (L.of .verifier).message 0 = some e₀
+  fit : e₀.bytes.size ≤ most pp
+  none1 : ((L.of .verifier).without 0).message 1 = none
+  clean : ∀ n, .attester n ∈ statedParties S → (L.of (.attester n)).message 1 = none
+  psenders : ∀ e ∈ preL, e.sender = .prover
+  kept : ∀ k ∈ st₀.run.kept, k.1 = .prover
+  size : preL.size = count₀ st₀
+  ofv : preL.of .verifier = ((L.of .verifier).without 0).map (swE 2)
+  ofa : ∀ n, (preL.of (.attester n)).map nr = ((L.of (.attester n)).map (swE 2)).map nr
+  inside : preL.inside 0 = st₀.run.log.inside 2
+
+variable {S most pp st₀ preL L e₀ e₁}
+
+theorem StartM.at1 (hst : StartM S most pp st₀ preL L e₀ e₁) : Log.At 1 e₁ = true := by
+  simp [Log.At, hst.e₁run, hst.e₁place]
+
+theorem StartM.ofV (hst : StartM S most pp st₀ preL L e₀ e₁) (sfx : Log) :
+    Log.of (st₀.run.log ++ sfx) .verifier = (L.of .verifier).push e₁ ++ sfx.of .verifier := by
+  rw [of_append, hst.log, of_push_to (by simp [hst.e₁sender])]
+
+theorem StartM.ofA (hst : StartM S most pp st₀ preL L e₀ e₁) {n : String} (hn : .attester n ∈ statedParties S)
+    (sfx : Log) : Log.of (st₀.run.log ++ sfx) (.attester n) = (L.of (.attester n)).push e₁ ++ sfx.of (.attester n) := by
+  rw [of_append, hst.log, of_push_to (by simp [hst.e₁rc, List.mem_erase_of_ne (show Party.attester n ≠ .verifier by simp), hn])]
+
+theorem StartM.v0 (hst : StartM S most pp st₀ preL L e₀ e₁) (sfx : Log) :
+    (Log.of (st₀.run.log ++ sfx) .verifier).message 0 = some e₀ := by
+  rw [hst.ofV, message_append_of _ (by rw [Log.message_push_of _ (by rw [hst.msg]; rfl), hst.msg]; rfl),
+    Log.message_push_of _ (by rw [hst.msg]; rfl), hst.msg]
+
+theorem StartM.v1 (hst : StartM S most pp st₀ preL L e₀ e₁) (sfx : Log) :
+    ((Log.of (st₀.run.log ++ sfx) .verifier).without 0).message 1 = some e₁ := by
+  have h0 : ((L.of .verifier).message 0).isSome := by rw [hst.msg]; rfl
+  have h0' : (Log.message ((L.of .verifier).push e₁) 0).isSome := by rw [Log.message_push_of _ h0]; exact h0
+  rw [hst.ofV, without_append_of h0', Log.without_push_of _ h0,
+    message_append_of _ (by rw [Log.message_push_none _ hst.none1 hst.at1]; rfl), Log.message_push_none _ hst.none1 hst.at1]
+
+theorem StartM.vw (hst : StartM S most pp st₀ preL L e₀ e₁) (sfx : Log) :
+    ((Log.of (st₀.run.log ++ sfx) .verifier).without 0).without 1 = (L.of .verifier).without 0 ++ sfx.of .verifier := by
+  have h0 : ((L.of .verifier).message 0).isSome := by rw [hst.msg]; rfl
+  have h0' : (Log.message ((L.of .verifier).push e₁) 0).isSome := by rw [Log.message_push_of _ h0]; exact h0
+  rw [hst.ofV, without_append_of h0', Log.without_push_of _ h0,
+    without_append_of (by rw [Log.message_push_none _ hst.none1 hst.at1]; rfl), Log.without_push_none _ hst.none1 hst.at1]
+
+theorem StartM.a1 (hst : StartM S most pp st₀ preL L e₀ e₁) {n : String} (hn : .attester n ∈ statedParties S)
+    (sfx : Log) : (Log.of (st₀.run.log ++ sfx) (.attester n)).message 1 = some e₁ := by
+  rw [hst.ofA hn, message_append_of _ (by rw [Log.message_push_none _ (hst.clean n hn) hst.at1]; rfl),
+    Log.message_push_none _ (hst.clean n hn) hst.at1]
+
+theorem StartM.aw (hst : StartM S most pp st₀ preL L e₀ e₁) {n : String} (hn : .attester n ∈ statedParties S)
+    (sfx : Log) : (Log.of (st₀.run.log ++ sfx) (.attester n)).without 1 = L.of (.attester n) ++ sfx.of (.attester n) := by
+  rw [hst.ofA hn, without_append_of (by rw [Log.message_push_none _ (hst.clean n hn) hst.at1]; rfl),
+    Log.without_push_none _ (hst.clean n hn) hst.at1]
+
+variable {device : Party → Nat → Device}
+
+theorem RelM.msgV {σT σL : State} (hst : StartM S most pp st₀ preL L e₀ e₁) (h : Rel 2 device st₀ preL σT σL) :
+    (holdsAt device σT .verifier).message 0 = some (stamp device σT.arrival .verifier e₀) ∧
+      ((holdsAt device σT .verifier).without 0).message 1 = some (stamp device σT.arrival .verifier e₁) := by
+  obtain ⟨sfx, h1, -, -⟩ := h.log
+  rw [holdsAt_eq, h1, message_map _ _ (stamp_run _ _), hst.v0, without_map _ (stamp_run _ _),
+    message_map _ _ (stamp_run _ _), hst.v1]
+  exact ⟨rfl, rfl⟩
+
+theorem RelM.holdsV {σT σL : State} (hst : StartM S most pp st₀ preL L e₀ e₁) (h : Rel 2 device st₀ preL σT σL) :
+    holdsAt device σL .verifier = (((holdsAt device σT .verifier).without 0).without 1).map (swE 2) := by
+  obtain ⟨sfx, h1, h2, -⟩ := h.log
+  rw [holdsAt_eq, holdsAt_eq, h1, h2, without_map _ (stamp_run _ _), without_map _ (stamp_run _ _), hst.vw,
+    of_append, hst.ofv, of_sw, h.arr, Array.map_append, Array.map_append, Array.map_append, Array.map_map,
+    Array.map_map, Array.map_map, Array.map_map]
+  rfl
+
+theorem RelM.msgA {σT σL : State} (hst : StartM S most pp st₀ preL L e₀ e₁) (h : Rel 2 device st₀ preL σT σL)
+    {n : String} (hn : .attester n ∈ statedParties S) :
+    (holdsAt device σT (.attester n)).message 1 = some (stamp device σT.arrival (.attester n) e₁) := by
+  obtain ⟨sfx, h1, -, -⟩ := h.log
+  rw [holdsAt_eq, h1, message_map _ _ (stamp_run _ _), hst.a1 hn]
+  rfl
+
+theorem RelM.holdsA {σT σL : State} (hst : StartM S most pp st₀ preL L e₀ e₁) (h : Rel 2 device st₀ preL σT σL)
+    {n : String} (hn : .attester n ∈ statedParties S) :
+    (holdsAt device σL (.attester n)).map nr = (((holdsAt device σT (.attester n)).without 1).map (swE 2)).map nr := by
+  obtain ⟨sfx, h1, h2, -⟩ := h.log
+  rw [holdsAt_eq, holdsAt_eq, h1, h2, without_map _ (stamp_run _ _), hst.aw hn, of_append, of_sw, h.arr]
+  have hofa := hst.ofa n
+  rw [Array.map_map] at hofa
+  simp only [Array.map_append, Array.map_map]
+  congr 1
+  rw [show nr ∘ stamp device σL.arrival (.attester n) = stamp device σL.arrival (.attester n) ∘ nr from rfl,
+    ← Array.map_map, hofa, Array.map_map]
+  rfl
+
+theorem RelM.vrel {id : String} {read : ByteArray → Flock.V S.Statement} {x₀ : S.Statement} {σT σL : State}
+    (hlen : ¬ (statedParties S).length ≤ 2) (hst : StartM S most pp st₀ preL L e₀ e₁)
+    (h : Rel 2 device st₀ preL σT σL) (hr : read e₀.bytes = .ok x₀) (r : Nat → Option ByteArray) :
+    VRel 2 (build (S.stated id most read) pp .verifier () () (holdsAt device σT .verifier)
+        (deviceAt device σT .verifier r))
+      (build (Spec.list [S]) ((pp, ()) : (Spec.list [S]).Params) .verifier ((x₀, ()) : (Spec.list [S]).Statement) ()
+        (holdsAt device σL .verifier) (deviceAt device σL .verifier r)) := by
+  obtain ⟨hm0, hm1⟩ := RelM.msgV hst h
+  have he₀ := hst.senders e₀ (Array.mem_filter.mp (Log.message_mem hst.msg).1).1
+  obtain ⟨r', hs⟩ := said0_on (id := id) (deviceAt device σT .verifier r) hm0 he₀ hst.fit
+  have hs1 := relay_on (S := S) (id := id) (most := most) (pp := pp) .verifier () (deviceAt device σT .verifier r)
+    (h' := #[].push (some ⟨(stamp device σT.arrival .verifier e₀).bytes, (stamp device σT.arrival .verifier e₀).time⟩))
+    (by simp) hm1 hst.e₁sender (by show e₁.bytes.size ≤ most pp; rw [hst.e₁bytes]; exact hst.fit)
+  rw [stated_three_ok hlen hs hs1 (by show read e₁.bytes = _; rw [hst.e₁bytes]; exact hr), RelM.holdsV hst h,
+    ← h.deviceV hst.size hst.kept (by simp) r]
+  refine verifier_rel 2 S id pp x₀ _ _ _ (by simp) fun e he hrun => ?_
+  obtain ⟨sfx, h1, -, hsfx⟩ := h.log
+  rw [holdsAt_eq, h1, without_map _ (stamp_run _ _), without_map _ (stamp_run _ _), hst.vw] at he
+  obtain ⟨e', he', rfl⟩ := Array.mem_map.mp he
+  rcases Array.mem_append.mp he' with hm | hm
+  · simp [stamp, hst.senders e' (Array.mem_filter.mp (Log.mem_without hm)).1]
+  · simp [stamp, hsfx e' (Array.mem_filter.mp hm).1 hrun]
+
+theorem HRel.flipSize {K : Nat} {a b : Move} (h : HRel K a b) : flipSize a = flipSize b := by
+  rcases h with ⟨i, rfl, rfl⟩ | ⟨r, r', rfl, rfl, -⟩ | ⟨r, pl, w, rfl, rfl⟩
+  · rw [flipSize_under, flipSize_under]
+  · rfl
+  · rfl
+
+theorem VRel.hrel {K : Nat} {a b : Move} (h : VRel K a b) : HRel K a b := h.imp (fun h => h) .inl
+
+end RelMany
+
+section CoupledMany
+
+variable {S : Spec} (id : String) (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement) (pp : S.Params)
+  (G : S.Statement → Run → Prop)
+
+variable {device : Party → Nat → Device} {st₀ : State} {preL L : Log} {e₀ e₁ : Entry} {x₀ : S.Statement}
+
+theorem RelM.hrel {σT σL : State} (hlen : ¬ (statedParties S).length ≤ 2) (hst : StartM S most pp st₀ preL L e₀ e₁)
+    (h : Rel 2 device st₀ preL σT σL) (hr : read e₀.bytes = .ok x₀) (P : Prover) (t₀ : Nat)
+    (r : Party → Nat → Option ByteArray) :
+    ∀ p ∈ statedParties S, p ≠ .prover →
+      HRel 2 (moveAt (algT id most read pp) device σT (P.turn device σT) (r p) p)
+        (moveAt (algL pp x₀) device σL (mainTurn 2 (P.turn device σT)) (r p) p) := by
+  intro p hp hpp
+  cases p with
+  | prover => exact absurd rfl hpp
+  | verifier => exact (RelM.vrel hlen hst h hr (r .verifier)).hrel
+  | attester n =>
+    simp only [moveAt]
+    rw [h.deviceV hst.size hst.kept (by simp) (r (.attester n))]
+    exact attester_rel hlen hp _ _ (RelM.msgA hst h hp) hst.e₁sender
+      (by show e₁.bytes.size ≤ most pp; rw [hst.e₁bytes]; exact hst.fit)
+      (by show read e₁.bytes = _; rw [hst.e₁bytes]; exact hr) (RelM.holdsA hst h hp)
+
+end CoupledMany
+
 end Core.Spec
