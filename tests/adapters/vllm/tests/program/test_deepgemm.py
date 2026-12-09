@@ -10,6 +10,8 @@ grouped `wo_a` einsum, against models of their kernels and against their twins (
 * each word Definition word for word against its twin on random rows and on rows that reach the guards, the linears and the
   grouped einsum over a partial weight block;
 * the replay's evaluator of the three linears, their row kernels (`kernels.deepgemm_rows`), and the rows they decline;
+* sm_100's linear (`DeepGemmFp8LinearMxf8`: the byte quant, then the mxf8 GEMM over UE8M0 bytes) against its twin, at the scale
+  bytes' extremes (0, 0xFE and the NaN byte 0xFF) too;
 * the Boolean versions (`boolean_deepgemm`) against their word views, the switch mapping each word Definition to them;
 * the load-time weight processing: the e8m0 upcast, and the ue8m0 requantisation against vLLM's own `per_block_cast_to_fp8`
   run eagerly on CPU, off the blocks whose power of two the GPU's division and log2 decide (`requant_band`).
@@ -311,6 +313,40 @@ def test_replay_evaluates_the_linears_with_their_row_kernels() -> None:
         assert got.dtype == ref.dtype and np.array_equal(got, ref), target.id
 
 
+def test_the_byte_quant_is_the_group_quant_with_its_scale_exponents() -> None:
+    rng = np.random.default_rng(11)
+    K = 256
+    for x in [_bf16_rows(rng, 1, K)[0], *_guard_rows(rng, K)]:
+        q, s = T.ue8m0_group_quant_row(x)
+        qb, sb = T.ue8m0_byte_quant_row(x)
+        assert np.array_equal(q, qb) and _words(sb) == [w >> 23 for w in _words(s)]
+        assert list(evaluate(bind(DG.Fp8GroupQuantUe8m0Byte, K=K), _words(x))) == _words(qb) + _words(sb)
+
+
+def test_the_mxf8_linear_matches_its_twin() -> None:
+    rng = np.random.default_rng(12)
+    K, N = 256, 130
+    w, ws = _weights(rng, N, K), rng.integers(112, 124, (2, K // 128)).astype(np.uint8)
+    for x in (_bf16_rows(rng, 1, K)[0], _guard_rows(rng, K)[1], _bf16_rows(rng, 1, K, 1e37)[0]):
+        q, s, y = T.deepgemm_mxf8_linear_row(x, w, ws)
+        got = list(evaluate(bind(DG.DeepGemmFp8LinearMxf8, K=K, N=N), _words(x), _words(w), _words(ws)))
+        assert got == _words(q) + _words(s) + _words(y)
+
+
+def test_the_mxf8_coordinate_at_the_scale_bytes_extremes() -> None:
+    rng = np.random.default_rng(13)
+    K = 256
+    xq, w = _weights(rng, 1, K), _weights(rng, 4, K)
+    for sx, sw in [((0, 127), (127, 0xFE)), ((0xFE, 0xFE), (0xFE, 1)), ((127, 0xFF), (120, 127)), ((1, 0), (0, 1))]:
+        sx, sw = np.array([sx], np.uint8), np.array([sw], np.uint8)
+        y = T.scaled_mm_mxf8_block_rows(xq, sx, w, sw)[0]
+        for n in range(4):
+            assert evaluate(bind(DG.ScaledMmMxf8BlockCoordinate, K=K), _words(xq[0]), _words(sx[0]), _words(w[n]),
+                            _words(sw[0])) == (int(y[n]),)
+        if 0xFF in sx:
+            assert set(_words(y)) == {0x7FFF}
+
+
 def test_statics_are_checked() -> None:
     with pytest.raises(ValueError):
         evaluate(bind(DG.Fp8GroupQuantUe8m0, K=96, G=64), [0] * 96)
@@ -324,7 +360,9 @@ AGREEMENT = [bind(BDG.F32LtFtzV2), bind(BDG.Fp8Ue8m0CeilV2), bind(BDG.Fp8GroupSc
              bind(BDG.Fp8GroupQuantUe8m0GroupV2, G=32), bind(BDG.Fp8GroupQuantUe8m0V2, K=64, G=32), bind(BDG.FlashInferFp8Quant1x128GroupV2),
              bind(BDG.FlashInferFp8Quant1x128V2, K=256), bind(BDG.DeepGemmFp8LinearV2, K=128, N=2),
              bind(BDG.FlashInferFp8LinearV2, K=128, N=2), bind(BDG.FlashInferFp8LinearV2, K=128, N=1),
-             bind(BDG.ScaledMmFp8BlockGroupedV2, H=2, K=64, N=34, G=32)]
+             bind(BDG.ScaledMmFp8BlockGroupedV2, H=2, K=64, N=34, G=32), bind(BDG.ScaledMmMxf8BlockCoordinateV2, K=128),
+             bind(BDG.Fp8GroupQuantUe8m0ByteV2, K=128), bind(BDG.ScaledMmMxf8BlockV2, K=128, N=2),
+             bind(BDG.DeepGemmFp8LinearMxf8V2, K=128, N=2)]
 
 
 @pytest.mark.slow
