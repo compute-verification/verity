@@ -239,8 +239,8 @@ def params(r: dict, logprobs: bool = False) -> Any:
 
 
 def replay(w: dict, server_argv: list[str], checkpoint: Path, eager: bool, logprobs: bool = False, tp: int = 1,
-           capture: tuple[list[str], Path] | None = None, ready: Callable[[], None] | None = None) -> dict:
-    """``w`` replayed on the served engine again (`engine`); ``ready`` is called once the engine is up, before any
+           capture: tuple[list[str], Path] | None = None, up: Callable[[], None] | None = None) -> dict:
+    """``w`` replayed on the served engine again (`engine`); ``up`` is called once the engine is up, before any
     request is added (`refuse_tactics`)."""
     sys.path.insert(0, str(ROOT / "adapters/vllm"))
     from verity_vllm.engine import sampler_capture as SC
@@ -249,8 +249,8 @@ def replay(w: dict, server_argv: list[str], checkpoint: Path, eager: bool, logpr
 
     t0 = time.monotonic()
     eng = engine(server_argv, checkpoint, w["header"], eager, tp)
-    if ready:
-        ready()
+    if up:
+        up()
     if capture:
         eng.collective_rpc(SC.install, args=(capture[0],))
     ready = time.monotonic() - t0
