@@ -19,11 +19,8 @@ open Lean (Json)
 
 theorem runHeld_prefix {pp : ByteArray} {X Y : Log} (h : ∃ C, X.of .verifier ++ C = Y.of .verifier)
     (hX : RunHeld pp { log := X }) : RunHeld pp { log := Y } := by
-  obtain ⟨C, hC⟩ := h
   obtain ⟨c, e, h0, h1, rest⟩ := hX
-  refine ⟨c, e, ?_, ?_, rest⟩
-  · rw [← hC, message_append_of C (by simp [h0])]; exact h0
-  · rw [← hC, message_append_of C (by simp [h1])]; exact h1
+  exact ⟨c, e, message_prefix h h0, message_prefix h h1, rest⟩
 
 theorem remoteHolds : RemoteHolds := fun pp x device fuel =>
   remoteSound 0 (fun pp x R => ∃ q, policy.paramsIn pp.1 (x.stated policy.hosted.spec.id) = .ok q ∧ RunHeld q R)
