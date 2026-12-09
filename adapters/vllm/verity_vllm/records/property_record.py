@@ -123,6 +123,12 @@ REGISTRY: dict[str, Property] = {p.name: p for p in (
              "width-8 paths and block sizes (from the profiler, or where it has no launch events from the words, every other "
              "block's model refuted) at hidden sizes 6144 and 7168, and every output and residual word equals the "
              "registered CUDA vector-8 Definitions, including planted finite, subnormal, infinity and NaN rows."),
+    Property("glm53_b300_glue_capture", "verity-vllm/glm53-b300-glue-capture/v1",
+             "On the capture's cc 10.3 GPU, GLM-5.3's glue at TP 8 with the FP8 checkpoint equals its Definitions on every compared "
+             "word: the compiled shared plus routed experts' add Bf16AddRow_v1 on every bf16 word with its add unfused, the decode "
+             "query's quantisation (forward_cuda dispatched) Fp8StaticQuantRow_v1 and the fp8 context read-back Fp8KvDequantRow_v1 at "
+             "each scale on every word and byte, the top-k index conversion's compacted slots and counts, and the lm_head shard "
+             "GEMM's words its probed cuBLAS route's twin at every probed token count."),
     Property("blackwell_fp8_capture", "verity-vllm/blackwell-fp8-capture/v1",
              "On the capture's cc 12.0 GPU, vLLM selects CutlassFp8BlockScaledMMKernel (and TritonFp8BlockScaledMMKernel under "
              "--linear-backend triton) for the 235B FP8 TP8 row's linears and TritonExperts at block [64, 64] for its experts, the "
