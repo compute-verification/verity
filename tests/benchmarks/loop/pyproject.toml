@@ -8,8 +8,10 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 # the guard runs lake and the hosted Lean processes, which the read guard can't trace
 untraced = ["test_guard.py"]
 # What the guard reads: the benchmark, `verity` (the interface's and the memory specs' Lean packages, the runtime), the
-# difftest harness, and the memory test modules whose signers, stores and statements its runs take, loaded by path.
+# spec examples' package (the long toy's `core-spec-example`), the difftest harness, and the memory test modules whose
+# signers, stores and statements its runs take, loaded by path.
 inputs = ["benchmarks/loop",
+          "tests/verity/runtime/lean",
           "verity",
           "tools/difftest",
           "tools/config/verity_config",
