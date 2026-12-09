@@ -660,7 +660,7 @@ def ties(args) -> None:
                 o.fill_(-7)
                 case.call(ns, o)
                 got.append(o.clone())
-            g = _graph(lambda: case.call(ns, o))
+            g = _graph(lambda c=case: c.call(ns, o))
             for _ in range(TIES_RUNS):
                 o.fill_(-7)
                 g.replay()

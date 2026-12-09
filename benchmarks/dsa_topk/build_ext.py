@@ -7,14 +7,13 @@ plugin reads under ``VERITY_DSA_TOPK=canonical-ext`` and ``VERITY_DSA_TOPK_EXT=O
 
 ``--card`` is the card file (``calibration/hardware/cards``) whose ``arch`` the build compiles to, by default the one
 GPU 0 reports; ``--src`` a vLLM tree at the pin, by default the files fetched from GitHub. Run from the tree in the
-pin's venv with ``CUDA_HOME`` set; ``MAX_JOBS`` bounds ninja's jobs.
+pin's venv with ``CUDA_HOME`` set (torch's ``MAX_JOBS`` bounds ninja's jobs).
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -104,8 +103,7 @@ def build(out: Path, c: dict, src: Path | None) -> dict:
     so = d / f"{NAME}.so"
     entry = {"capability": list(cc), "card": c["sku"], "gencode": gencode, "library": f"{key}/{so.name}",
              "sha256": sha256(so.read_bytes()), "patch_sha256": sha256(PATCH.read_bytes()), "vllm": PIN,
-             "torch": torch.__version__, "cuda": torch.version.cuda, "nvcc_flags": cuda, "build_seconds": seconds,
-             "max_jobs": os.environ.get("MAX_JOBS") or os.cpu_count()}
+             "torch": torch.__version__, "cuda": torch.version.cuda, "nvcc_flags": cuda, "build_seconds": seconds}
     manifest = out / "manifest.json"
     builds = json.loads(manifest.read_text())["builds"] if manifest.is_file() else {}
     builds[key] = entry

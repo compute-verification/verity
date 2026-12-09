@@ -201,9 +201,9 @@ def test_cooperative_topk_with_no_image_runs_persistent_topk(monkeypatch):
 def test_cooperative_built_is_the_pins_capabilities(monkeypatch):
     torch = pytest.importorskip("torch")
     monkeypatch.setattr(dsa_topk, "_COOPERATIVE", {})
-    caps = {0: (9, 0), 1: (10, 3), 2: (10, 0)}
-    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda d: caps[d.index])
-    assert [dsa_topk.cooperative_built(torch.device("cuda", i)) for i in caps] == [True, False, True]
+    capability = {0: (9, 0), 1: (10, 3), 2: (10, 0)}
+    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda d: capability[d.index])
+    assert [dsa_topk.cooperative_built(torch.device("cuda", i)) for i in capability] == [True, False, True]
     assert dsa_topk.cooperative_built(torch.device("cpu"))
 
 
