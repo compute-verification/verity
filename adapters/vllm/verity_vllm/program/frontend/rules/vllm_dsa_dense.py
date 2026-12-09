@@ -77,15 +77,44 @@ def _observed_prefill_backend(layer_name: str, scale: float) -> str | None:
     return None
 
 
-def takes_dense_mha(layer, T: int, rows: int, topk: int) -> bool:
-    """Whether vLLM serves a sparse attention call of T query rows, its layer's history then `rows` rows long, by dense MHA
-    (`DeepseekV32Attention._use_sparse_mha`, `use_dense_mha`): the layer has a prefill backend, `sparse_mla_force_mqa` is off, the
-    metadata builder counts the call a prefill (T above its decode threshold at the layer's heads) and the prefill's rows have at
-    most TOPK keys.  Masked MHA, the route past TOPK, is FA4's and not the H200's.  `dsa_leaves.dsa_leaves` asks it."""
+def _masked_mha(layer, T: int, rows: int) -> bool:
+    """vLLM's masked-MHA arm of `MLAAttention._use_sparse_mha` for one request's prefill of T rows over `rows` keys: the layer's
+    implementation can run it at all (`masked_mha_available`: a cc 10.x card at one of two model shapes), no decode context
+    parallelism, the backend's thresholds at the run's tensor-parallel size admit the lengths (`_use_masked_mha`), and the
+    request's top-k masks fit the global mask workspace (`masked_mha_workspace_fits`)."""
+    impl = getattr(layer, "impl", None)
+    if not getattr(impl, "masked_mha_available", False) or getattr(impl, "dcp_world_size", 1) > 1:
+        return False
+    from vllm.model_executor.layers.attention.mla_attention import _use_masked_mha
+    from vllm.model_executor.layers.attention.sparse_mla_attention import GLOBAL_TOPK_MASK_MAX_BYTES, _masked_mha_workspace_fits
+    context = rows - T
+    return (_use_masked_mha(backend_name=layer.attn_backend.get_name(),
+                            tensor_parallel_size=layer._vllm_config.parallel_config.tensor_parallel_size,
+                            qk_head_dim=layer.qk_nope_head_dim + layer.qk_rope_head_dim, v_head_dim=layer.v_head_dim,
+                            query_len=T, seq_len=rows, has_context=context > 0)
+            and _masked_mha_workspace_fits(batch_size=1, max_query_len=T, max_context_chunk_seq_len=context,
+                                           workspace_numel=GLOBAL_TOPK_MASK_MAX_BYTES // 4))
+
+
+def prefill_route(layer, T: int, rows: int, topk: int) -> str:
+    """How vLLM serves a sparse attention call of T query rows, its layer's history then `rows` rows long
+    (`MLAAttention._use_sparse_mha`, then `forward_mha`): ``"dense"``, dense MHA over at most TOPK keys (`use_dense_mha`; FA3 on
+    the H200, TRT-LLM-gen's ragged prefill on a cc 10.x card); ``"masked"``, masked MHA past TOPK (FA4, each row over its top-k
+    keys; `_masked_mha`); else ``"mqa"``, the sparse decode path.  Neither MHA route runs without a prefill backend, under
+    `sparse_mla_force_mqa`, or for a call the metadata builder counts a decode (T at most its threshold at the layer's heads)."""
     cfg = getattr(getattr(layer, "_vllm_config", None), "attention_config", None)
     if getattr(layer, "prefill_backend", None) is None or getattr(cfg, "sparse_mla_force_mqa", False):
-        return False
-    return DECODE_THRESHOLD.get(int(layer.num_heads), DECODE_THRESHOLD_DEFAULT) < T and rows <= topk
+        return "mqa"
+    if DECODE_THRESHOLD.get(int(layer.num_heads), DECODE_THRESHOLD_DEFAULT) >= T:
+        return "mqa"
+    if rows <= topk:
+        return "dense"
+    return "masked" if _masked_mha(layer, T, rows) else "mqa"
+
+
+def takes_dense_mha(layer, T: int, rows: int, topk: int) -> bool:
+    """Whether vLLM serves the call by dense MHA (`prefill_route`).  `dsa_leaves.dsa_leaves` asks it."""
+    return prefill_route(layer, T, rows, topk) == "dense"
 
 
 class DsaDenseMhaRule(StateRule):
@@ -275,4 +304,4 @@ def _dense_splits(tp, T: int, NH: int, D: int) -> int:
 
 VLLM_DSA_DENSE_RULES = [DsaDenseMhaRule()]
 
-__all__ = ["DsaDenseMhaRule", "PREFILL_BACKEND", "VLLM_DSA_DENSE_RULES", "takes_dense_mha"]
+__all__ = ["DsaDenseMhaRule", "PREFILL_BACKEND", "VLLM_DSA_DENSE_RULES", "prefill_route", "takes_dense_mha"]

@@ -138,13 +138,15 @@ def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
     from verity_vllm.definitions.evidence import EVIDENCE
     gt = B300_TP.gemm_target()
     assert gt.key == "blackwell_ultra" and gt.compute_capabilities == ((10, 3),) and gt is not GT.REGISTERED["blackwell"]
-    assert gt.kernels == {"sparse_mla": "trtllm_gen", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
+    assert gt.kernels == {"sparse_mla": "trtllm_gen", "sparse_mla_fp8": "trtllm_gen", "dense_mha_prefill": "trtllm_ragged",
+                          "masked_mha_prefill": "fa4_masked", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
                           "dsa_mqa_logits": "deepgemm_blackwell"}
-    for key in ("glm53_b300_sparse_mla_capture", "glm53_b300_fp8_capture", "glm53_b300_mqa_logits_capture"):
+    for key in ("glm53_b300_sparse_mla_capture", "glm53_b300_fp8_capture", "glm53_b300_mqa_logits_capture", "glm53_b300_fp8_decode_capture",
+                "glm53_b300_prefill_capture"):
         assert any(EVIDENCE[key]["run_record"] in e for e in gt.evidence)
     with pytest.raises(GT.UnregisteredGemmTarget, match="'blackwell_ultra' is registered for served Builds only"):
         GT.gemm_target_for((10, 3))
-    for launch in ("bf16_linear", "bf16_f32out", "router_gemm", "sparse_mla_fp8", "dense_mha_prefill", "bf16_moe_tuned_tile"):
+    for launch in ("bf16_linear", "bf16_f32out", "router_gemm", "bf16_moe_tuned_tile"):
         assert TG.kernel_refusal(B300_TP, launch) == (f"numerics_unregistered: no registered {launch} kernel on blackwell_ultra "
                                                       "(cc 10.3; GemmTarget.kernels)")
     for launch, kernel in GT.REGISTERED["hopper"].kernels.items():

@@ -152,7 +152,9 @@ class GemmTarget:
     #: for it there (`targets.kernel_of`, which resolves a name to its rule and refuses a launch not listed by name).  The launches:
     #: ``bf16_linear`` and ``bf16_f32out`` (a served bf16 linear and an f32-output ``torch.mm``, on the device pin's cuBLAS routes),
     #: ``router_gemm`` (`GateLinear`'s tiers), ``fp8_block_linear`` (the dynamic block-FP8 linear), ``sparse_mla`` and
-    #: ``sparse_mla_fp8`` (the DSA decode over a bf16 and an ``fp8_ds_mla`` cache), ``dense_mha_prefill`` (the DSA dense prefill),
+    #: ``sparse_mla_fp8`` (the DSA decode over a bf16 and an fp8 cache: ``fp8_ds_mla`` on cc 9.0, vLLM's standard fp8 on cc 10.x),
+    #: ``dense_mha_prefill`` and ``masked_mha_prefill`` (the DSA prefill by dense MHA, and past TOPK keys by masked MHA:
+    #: `vllm_dsa_dense.prefill_route`),
     #: ``bf16_moe_tuned_tile`` and ``fp8_moe_tuned_tile`` (the fused-MoE experts at vLLM's tuned tiles, or its default tiles where the
     #: device has no table), ``dsa_mqa_logits`` (DeepGEMM's fp8 MQA logits of the DSA indexer).
     kernels: Mapping[str, str] = field(default_factory=dict)
@@ -290,7 +292,8 @@ REGISTERED: dict[str, GemmTarget] = {
         kind="Gemm_v2{K,N,DOT=HopperBF16WgmmaDot16_v1}",
         batch_invariant_refusal="vLLM has no sparse-MLA backend under batch invariance on cc 10.3 (FLASHINFER_MLA_SPARSE and "
                                 "FLASHMLA_SPARSE refuse it), and no batch-invariant launch on cc 10.3 has a correspondence run",
-        kernels={"sparse_mla": "trtllm_gen", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
+        kernels={"sparse_mla": "trtllm_gen", "sparse_mla_fp8": "trtllm_gen", "dense_mha_prefill": "trtllm_ragged",
+                 "masked_mha_prefill": "fa4_masked", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
                  "dsa_mqa_logits": "deepgemm_blackwell"},
         evidence=(f"glm53_b300_sparse_mla_capture ({EVIDENCE['glm53_b300_sparse_mla_capture']['run_record']}): the TRT-LLM-gen "
                   "sparse MLA decode's bf16 tcgen05 kind::f16 steps equal HopperBF16WgmmaDot16_v1 in SparseMlaBlackwell_v1 (`sparse_mla`)",
@@ -298,7 +301,14 @@ REGISTERED: dict[str, GemmTarget] = {
                   "DeepGemmFp8LinearMxf8_v1 at M 1 to 1024 (`fp8_block_linear`), and TritonExperts' fused_moe_kernel at vLLM's default "
                   "tiles equals MoeExpertFp8Gemm(W)_v1 with the step `fp8_moe.launch_dot` picks on cc 10.x (`fp8_moe_tuned_tile`)",
                   f"glm53_b300_mqa_logits_capture ({EVIDENCE['glm53_b300_mqa_logits_capture']['run_record']}): DeepGEMM's cc 10.x fp8 "
-                  "MQA logits equal DsaMqaLogitsBlackwell_v1 (`dsa_mqa_logits`)")),
+                  "MQA logits equal DsaMqaLogitsBlackwell_v1 (`dsa_mqa_logits`)",
+                  f"glm53_b300_fp8_decode_capture ({EVIDENCE['glm53_b300_fp8_decode_capture']['run_record']}): the TRT-LLM-gen sparse "
+                  "MLA decode on vLLM's standard fp8 KV cache equals SparseMlaBlackwellE4m3_v1 at SCALE = bmm1 and OSCALE = bmm2 "
+                  "(`sparse_mla_fp8`)",
+                  f"glm53_b300_prefill_capture ({EVIDENCE['glm53_b300_prefill_capture']['run_record']}): the prefill of at most TOPK "
+                  "keys, TRT-LLM-gen's ragged MHA, equals RaggedMhaBlackwell_v1 and RaggedMhaBlackwellContext_v1 "
+                  "(`dense_mha_prefill`), and past TOPK FA4's masked MHA equals MaskedMhaBlackwell_v1 and MaskedMhaBlackwellContext_v1 "
+                  "(`masked_mha_prefill`)")),
 }
 
 
