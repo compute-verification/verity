@@ -5,8 +5,8 @@
 
 The stand-in keeps a TP8 rank's shapes at TP1: 8 heads, the dense and expert intermediates divided by 8, all 256 experts, four
 layers (three dense, one MoE with its own indexer), random weights. It is served at class G's limits, experts and top-k
-(`engine_classes`, the top-k through `benchmarks/dsa_topk`'s plugin), eager and not batch invariant (vLLM has no sparse MLA
-backend for batch invariance on a cc 10.x card), one request of ``--prompt`` tokens and ``--decode`` more, the last prefill chunk
+(`engine_classes`, the top-k through `benchmarks/dsa_topk`'s plugin, in the mode ``VERITY_DSA_TOPK`` names, else the class's),
+eager and not batch invariant (vLLM has no sparse MLA backend for batch invariance on a cc 10.x card), one request of ``--prompt`` tokens and ``--decode`` more, the last prefill chunk
 and the decode steps snapshotted (a prompt past the top-k's 2,048 keys reaches the MQA logits). ``--arm triton`` declares
 the Triton experts on the auto KV cache; ``--arm served`` leaves the experts to vLLM's selection on an FP8 KV cache, as the served
 engine runs. The stand-in runs the V1 model runner, whose ``_sample`` the capture hooks. ``check`` folds the log with the stand-in's
@@ -80,7 +80,7 @@ def capture(a) -> int:
     import dsa_topk
     site = dsa_topk.site(out / "site")
     chunks = -(-a.prompt // CLASS_G_SERVED["long_prefill_token_threshold"])
-    env = {**os.environ, **DSA_TOPK_ENV, "VLLM_USE_V2_MODEL_RUNNER": "0",
+    env = {**DSA_TOPK_ENV, **os.environ, "VLLM_USE_V2_MODEL_RUNNER": "0",
            "PYTHONPATH": os.pathsep.join([str(site), os.environ.get("PYTHONPATH", "")])}
     args = [sys.executable, "-m", "verity_vllm.pipeline.cli", "m1-capture", "--workload", str(out / "workload.json"),
             "--out", str(out / "cap"), "--checkpoints", str(out / "checkpoints.json"), "--case", ROLE,
