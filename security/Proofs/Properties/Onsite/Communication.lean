@@ -49,7 +49,8 @@ theorem heldOf_bytes_of_at {pp : RunSpec.Params} {L : Log} {k : Nat} {e : Core.E
 
 theorem heldOf_bytes_of_not {pp : RunSpec.Params} {L : Log} {k : Nat} (hk : ¬ VerifierAt pp k) :
     (heldOf pp L).bytes k = .empty := by
-  simp [heldOf, Held.bytes, hk]
+  simp only [heldOf, Held.bytes, Array.getElem?_map, Array.getElem?_range]
+  split <;> simp [hk]
 
 /-- **An epoch**: ten rounds, the verifier a party to the last five, the output record, the three certificates and
 the registrations. -/
@@ -65,12 +66,13 @@ theorem lastHeld_epoch {d : Device} {id : String} {parties : List Party} {M₀ :
   rw [RunSpec.epoch] at hl
   obtain ⟨M', h₀, hs, hM', hl, hG⟩ := lastHeld_rounds_from O _ M h hM hl
   refine ⟨M', h₀, hs, hM', hl, fun j hj => ?_⟩
-  simp only [RunSpec.EPOCH, RunSpec.OUT_RECORD_IN] at hj ⊢
-  obtain rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl :
-      j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 := by omega
-  all_goals
-    obtain ⟨hT, hF⟩ := hG _ _ rfl
-    exact ⟨fun hj' => hT (by first | rfl | omega), fun hj' => hF (by first | rfl | omega)⟩
+  have hs' : h₀.size = h.size + RunSpec.EPOCH := hs
+  obtain ⟨hT, hF⟩ := hG j _ (List.getElem?_eq_getElem (by omega))
+  refine ⟨fun hj' => hT ?_, fun hj' => hF ?_⟩ <;>
+    simp only [RunSpec.EPOCH, RunSpec.OUT_RECORD_IN] at hj hj' <;>
+    obtain rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl :
+      j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨ j = 8 ∨ j = 9 := by omega <;>
+    first | rfl | omega
 
 /-- **The verifier's walk of network attestation's order that reaches its last round** read the log's message at each
 of its places and holds its bytes there, holds no bytes at the others, and the check accepts what it holds. -/
@@ -149,7 +151,7 @@ theorem runHeld_of_accepted {pp : RunSpec.Params} {x : Json} {log : Log}
     simp only [hcase, bind, Except.bind] at hc
     obtain ⟨p, c, ev, hp, hc', he, pub, prof, hch⟩ :=
       (Properties.Composition.answer_accepts_iff _ _ _ _).mp (Properties.Remote.Policy.accepted_ok hc)
-    exact ⟨params, commitment, evidence, hcase, p, c, ev, pub, prof, hp, hc', he, hch⟩
+    exact ⟨params, commitment, evidence, rfl, p, c, ev, pub, prof, hp, hc', he, hch⟩
 
 theorem holds : Holds := fun pp x =>
   soundOfAccepted spec pp x (RunHeld pp) fun _ => runHeld_of_accepted
