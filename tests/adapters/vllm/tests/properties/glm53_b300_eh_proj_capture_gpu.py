@@ -409,6 +409,26 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
     return doc
 
 
+#: the W rows `keep` keeps: cancelling and spread probe rows, the FMA_PROBE rows and normal rows; rows 3 and 4832 are ones where
+#: the other planned config's words differ from the device's
+KEEP_W = (0, 3, 256, *range(512, 512 + len(FMA_PROBE)), 512 + len(FMA_PROBE), 4832, N - 1)
+#: the (skinny launch, row) pairs `keep` keeps: normal, tiny and fmaprobe rows at each planned config
+KEEP_X = ((0, 0), (3, 0), (4, 0), (10, 0), (9, 1), (10, 2))
+
+
+def keep(out: Path, npz: Path) -> None:
+    """The kept device words: the KEEP_X rows of `<out>/words/skinny*` (x, the launch's M, the row's kind) against the KEEP_W rows
+    of W."""
+    xs, outs = [], []
+    for i, r in KEEP_X:
+        d = out / "words" / f"skinny{i}"
+        xs.append(np.load(d / "x.npy")[r])
+        outs.append(np.load(d / "out.npy")[r, list(KEEP_W)])
+    np.savez_compressed(npz, x=np.stack(xs), M=np.array([len(SKINNY_LAUNCHES[i]) for i, _ in KEEP_X]),
+                        kind=np.array([SKINNY_LAUNCHES[i][r] for i, r in KEEP_X]), w=weights()[list(KEEP_W)],
+                        w_rows=np.array(KEEP_W), out=np.stack(outs))
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="GLM-5.3's MTP eh_proj (K 12288, N 6144) on this B300: its routes, the skinny GEMM's "
                                              "words and SASS, cuBLAS's words, and the plan's swaps")
@@ -418,7 +438,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--want-cc", default="10.3")
     ap.add_argument("--want-sms", type=int, default=148)
     ap.add_argument("--sass-run", action="store_true", help="internal: compile the planned configs and dump their SASS into --out")
+    ap.add_argument("--keep", default=None, help="write the kept device words of --out's words/ to this .npz and exit")
     a = ap.parse_args(argv)
+    if a.keep:
+        keep(Path(a.out), Path(a.keep))
+        return 0
     if a.sass_run:
         return sass_run(Path(a.out))
     return 0 if run(a)["ok"] else 1

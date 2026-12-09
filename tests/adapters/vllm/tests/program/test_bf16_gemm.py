@@ -6,10 +6,13 @@ agree with its word from +0 and from any accumulator (the dotprod's on accumulat
 body on bits computes a value twice; `BatchedGemm_v2` is `mla.MlaBmm_v1`'s
 function; the dotprod's K loop is the kernel's (main tiles, the tail at half width, scalar rounds); the words at GLM-5.3's and
 DeepSeek-V4-Pro's gate statics (K 6144, 7168) agree with the models; `dispatch_sm90` is vLLM's table; the route probe's rows
-tell every candidate cuBLAS route apart; and each is pinned by gate count and program digest."""
+tell every candidate cuBLAS route apart; `SkinnyGemm_v1`'s words at eh_proj's statics (K 12288) agree with `skinny_rows`, and a
+B300's kept words (`data/skinny_gemm_b300.npz`, written by `tests/properties/glm53_b300_eh_proj_capture_gpu.py --keep`) are its
+at FMA 1 and refute FMA 0, the other planned config and cuBLAS's chain; and each is pinned by gate count and program digest."""
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -407,6 +410,28 @@ def test_skinny_words_at_eh_proj_statics_agree_with_the_model(BS_: int, VEC: int
         x, w = _bf16_words(rng, (2, 12288), kind), _bf16_words(rng, (1, 12288), kind)
         got = np.array([evaluate(target, x[i].astype(np.int64).tolist(), w.reshape(-1).astype(np.int64).tolist()) for i in range(2)])
         assert np.array_equal(got.reshape(2, 1).astype(U16), C.skinny_rows(x, w, BS_, VEC)), kind
+
+
+SKINNY_B300 = Path(__file__).parent / "data" / "skinny_gemm_b300.npz"
+#: the planned (BS, VEC) at each token count of eh_proj's low-latency plan
+SKINNY_PLAN = {1: (256, 4), 2: (64, 8), 3: (64, 8)}
+
+
+def test_the_b300s_skinny_words_are_skinny_gemm_and_refute_the_alternatives() -> None:
+    """Every kept word of the B300's CuTe skinny GEMM at K 12288 is `skinny_rows`' at its token count's config with FMA 1, and
+    `SkinnyGemm_v1`'s through the reference evaluator on the `fmaprobe` rows; at each config FMA 0, the other config and cuBLAS's
+    serial chain each miss a kept word."""
+    z = np.load(SKINNY_B300)
+    w = z["w"]
+    for x, M, kind, want in zip(z["x"], z["M"].tolist(), z["kind"].tolist(), z["out"]):
+        bs, vec = SKINNY_PLAN[M]
+        other = next(c for c in SKINNY_PLAN.values() if c != (bs, vec))
+        assert np.array_equal(C.skinny_rows(x[None], w, bs, vec)[0], want), M
+        if kind == "fmaprobe":
+            fn = bind(LL.SkinnyGemmWord, N=len(w), K=12288, BS=bs, VEC=vec, FMA=1)
+            assert np.array_equal(np.asarray(evaluate(fn, x.astype(np.int64).tolist(), w.reshape(-1).astype(np.int64).tolist()), U16), want)
+            for alt in (C.skinny_rows(x[None], w, bs, vec, 0), C.skinny_rows(x[None], w, *other), C.linear_rows(x[None], w)):
+                assert not np.array_equal(alt[0], want), M
 
 
 def test_dispatch_is_vllms_sm90_table() -> None:
