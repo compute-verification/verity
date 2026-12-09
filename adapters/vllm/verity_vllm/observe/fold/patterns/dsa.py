@@ -18,7 +18,7 @@ from typing import Any
 
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.registry import dsa, dsa_e4m3
+from verity_vllm.definitions.registry import dsa, dsa_e4m3, dsa_topk_mask
 from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
 from verity_vllm.definitions.registry.dsa_norm import DsaRMSNorm
 from verity_vllm.definitions.registry.sparse_mla import SPARSE_MLA_GLM53
@@ -52,6 +52,7 @@ from verity_vllm.observe.fold.patterns.ops import (
     as_float,
     bound_args,
     op_name,
+    op_parts,
     triton_name,
 )
 from verity_vllm.observe.fold.patterns.resolutions import unsupported
@@ -81,6 +82,9 @@ TOPK_PREFILL = "top_k_per_row_prefill"
 TOPK_DECODE = "cooperative_topk"
 #: cc 10.x's decode top-k (`sparse_attn_indexer.py:643-655`): (logits, lengths, output, workspace, k, width), positional
 TOPK_PERSISTENT = "persistent_topk"
+#: the namespace of the DSA top-k plugin's canonical selectors (`benchmarks/dsa_topk`, ``canonical-ext``), which write a row past
+#: TOPK keys as its top-TOPK set in ascending index order
+CANONICAL_TOPK_NS = "verity_dsa_topk"
 INDEX_SHARE_KERNEL = "vllm.v1.attention.backends.mla.sparse_utils.ConvertReqIndexToGlobalIndexKernel.kernel"
 FA3_OP = "fwd"
 #: the Python entries `observer.PY_ENTRY_PATHS` records on cc 10.x: the CuTe DSL `fused_q` and FlashInfer's trtllm-gen MLA decode
@@ -456,6 +460,8 @@ class DsaMqaAllocation:
         if len(outs) != 1 or outs[0].dtype != "float32" or outs[0].rank != 2:
             return None
         out = outs[0]
+        if ms.get("mqa_keys") is None and not ms["mqa_launches"][0]:
+            return None
         q, w, ix = (ms.get(k) for k in ("index_q", "index_weights", "index_cache"))
         if not (isinstance(q, ViewDesc) and isinstance(w, ViewDesc) and isinstance(ix, IndexCache)):
             return unsupported(node, "invisible MQA allocation lacks the fused-q or index-cache views", module=_module(node))
@@ -475,6 +481,7 @@ class DsaMqaAllocation:
                 return unsupported(node, "MQA row or cache does not cover its valid keys", T=n, first_key=cu, output_width=out.shape[1],
                                    cache_slots=ix.slots)
             ov = ViewDesc(out.alloc, out.offset + r * out.strides[0] + cu, (1, n), (out.strides[0], 1), out.dtype, out.device)
+            ms.setdefault("mqa_rows", {})[i] = ov
             parts.append(Compute(_targets().mqa_logits_spec(tp, n, 32, 128), 1,
                                  (PerRow(_one_row(q, i)), PerRow(_one_row(w, i)), GatherMany(ix.rows, (tuple(map(ix.row, slots)),)),
                                   GatherMany(ix.scales, (tuple(map(ix.scale, slots)),))),
@@ -527,7 +534,8 @@ class DsaMqaGather:
 
 @dataclass
 class DsaTopK:
-    """The short-row top-k dispatches (prefill, and cc 9.0's and cc 10.x's decode) as ``DsaTopKShortRow_v1``."""
+    """The top-k dispatches (prefill, and cc 9.0's and cc 10.x's decode): a row of at most TOPK keys as ``DsaTopKShortRow_v1``, and
+    a longer one, from the canonical selectors only, as ``DsaTopKRow_v1{N}`` of its MQA logits row (`DsaMqaAllocation`)."""
 
     name = "dsa.topk_short_row"
 
@@ -550,12 +558,22 @@ class DsaTopK:
             return rows
         parts: list[Compute] = []
         kernel = {TOPK_PREFILL: "topKPerRowPrefill", TOPK_DECODE: "cooperative_topk", TOPK_PERSISTENT: "persistent_topk"}[name]
+        logits = a.get("logits", node.enter.args[0] if node.enter.args else None)
+        mqa = _module_state(ctx, node).get("mqa_rows", {})
         for i, (req, position) in enumerate(ctx.start.rows[rows]):
             n = int(position) + 1
-            if n > 2048:
-                return unsupported(node, "DSA top-k row exceeds the short-row shortcut", position=position, keys=n, TOPK=2048)
-            parts.append(Compute(bind(dsa.DsaTopKShortRow, TOPK=2048), 1, (Const(32, n, "len"),),
-                                 (PerRow(_one_row(out, i)),), (node.id,) if not parts else (),
+            if n <= 2048:
+                spec, ins = bind(dsa.DsaTopKShortRow, TOPK=2048), (Const(32, n, "len"),)
+            elif op_parts(node.op)[0] != CANONICAL_TOPK_NS:
+                return unsupported(node, "DSA top-k row past TOPK keys from vLLM's own selector, which places it by atomics: only the "
+                                   f"canonical selectors ({CANONICAL_TOPK_NS}) are bound there", position=position, keys=n, TOPK=2048)
+            else:
+                ov = mqa.get(rows.start + i)
+                if not isinstance(ov, ViewDesc) or not isinstance(logits, ViewDesc) or ov.alloc != logits.alloc or ov.shape != (1, n):
+                    return unsupported(node, "canonical top-k row's logits are not its MQA logits row", position=position, keys=n,
+                                       logits=repr(logits), mqa_row=repr(ov))
+                spec, ins = bind(dsa_topk_mask.DsaTopKRow, N=n, TOPK=2048), (PerRow(ov),)
+            parts.append(Compute(spec, 1, ins, (PerRow(_one_row(out, i)),), (node.id,) if not parts else (),
                                  hint=f"{_module(node)}/topk[t={position}]", kernels=(kernel,),
                                  attribution=((req, int(position)),), pattern=self.name))
         return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
@@ -686,17 +704,44 @@ class DsaSparseMla:
         return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
 
 
+#: the launches of vLLM's dense MLA prefill in an attention module, after its first (`rotary_embedding`)
+DENSE_PREFILL_OPS = ("cat", "mul", "gather_and_maybe_dequant_cache", "merge_attn_states")
+
+
+@dataclass
+class DsaDensePrefill:
+    """vLLM's MLA prefill of a chunk whose rows all hold at most TOPK keys runs dense attention, not the indexer and the sparse
+    kernels: q and k rotated by ``rotary_embedding`` (GPT-J), k's halves concatenated and scaled, the context's latent rows gathered
+    (``gather_and_maybe_dequant_cache``), and the chunk's and the context's partial states merged (``merge_attn_states``). No
+    pattern binds that path: each of its launches is refused by this name."""
+
+    name = "dsa.dense_prefill"
+
+    def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
+        if node.is_triton:
+            return None
+        name, attn = op_name(node.op), _module(node).removesuffix(".rotary_emb")
+        dense = _state(ctx).setdefault("dense_prefill", set())
+        if name == "rotary_embedding" and attn.endswith("self_attn") and bound_args(node).get("is_neox") is False:
+            dense.add(attn)
+        elif name not in DENSE_PREFILL_OPS or attn not in dense:
+            return None
+        return unsupported(node, "MLA dense prefill (a chunk of rows of at most TOPK keys): no pattern binds vLLM's dense attention path",
+                           op=name)
+
+
 def dsa_patterns() -> list:
     """Patterns in dependency order, before generic transparent handlers; with them vLLM's default Hopper block-FP8 linear op
     (`fp8.DynamicDeepGemmFp8Linear`), which GLM-5.3's attention and dense projections run, and its sm_100 pair (`fp8.PackedFp8GroupQuant`,
     `fp8.DeepGemmMxf8Gemm`)."""
-    return [DsaNormRope(), DsaQ(), DsaMqaGather(), DsaMqaAllocation(), DsaTopK(), DsaIndexShare(), DsaSparseMla(),
+    return [DsaDensePrefill(), DsaNormRope(), DsaQ(), DsaMqaGather(), DsaMqaAllocation(), DsaTopK(), DsaIndexShare(), DsaSparseMla(),
             DsaQCuteDsl(), DsaTrtllmSparseMla(), DsaConcatQ(),
             DsaFlashMlaDecode(), DynamicDeepGemmFp8Linear(), PackedFp8GroupQuant(), DeepGemmMxf8Gemm(), TpFusedAllReduceRmsNorm(world=8), CudaRmsNorm(), CudaFusedAddRmsNorm(),
             CublasLinear(), MlaAbsorbBmm(), FusedEmbedNorm()]
 
 
 __all__ = [
+    "DsaDensePrefill",
     "DsaMqaAllocation",
     "DsaMqaGather",
     "DsaNormRope",

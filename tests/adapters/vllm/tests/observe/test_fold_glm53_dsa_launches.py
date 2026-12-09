@@ -181,8 +181,8 @@ NOT_NEXT = ("MQA logits allocation is not the next indexer launch's: a prefill c
             "([align(rows, 4), width]), else the decodes ([rows, width])")
 
 
-@pytest.mark.parametrize("keys,shape,request_keys,rows", [(11, (11, 512), 11, 11), (6, (12, 512), 11, 11), (None, (12, 512), 0, 0)],
-                         ids=["unaligned-rows", "partial-request", "no-gather"])
+@pytest.mark.parametrize("keys,shape,request_keys,rows", [(11, (11, 512), 11, 11), (6, (12, 512), 11, 11)],
+                         ids=["unaligned-rows", "partial-request"])
 def test_an_allocation_that_is_not_the_next_launch_is_refused(keys, shape, request_keys, rows):
     ctx = _ctx([("b", range(11)), ("c", range(4))])
     if keys is not None:
@@ -191,6 +191,13 @@ def test_an_allocation_that_is_not_the_next_launch_is_refused(keys, shape, reque
     assert isinstance(off, Unsupported) and off.reason == NOT_NEXT
     assert {k: off.detail[k] for k in ("allocation", "gathered_keys", "request_keys", "rows")} == {
         "allocation": repr(view(40, shape)), "gathered_keys": keys, "request_keys": request_keys, "rows": rows}
+
+
+def test_an_allocation_with_no_gather_staged_and_no_decode_is_not_the_indexers():
+    """A prefill chunk whose rows all hold at most TOPK keys launches no MQA logits: the dense prefill's f32 allocations after the
+    indexer's q are other calls'."""
+    ctx = _ctx([("b", range(11)), ("c", range(4))])
+    assert D.DsaMqaAllocation().match(_empty(3, (12, 512), 40), ctx) is None
 
 
 def test_a_prefill_request_the_step_gives_no_length_counts_for_no_keys():
@@ -778,8 +785,49 @@ def test_a_top_k_of_another_width_or_of_a_row_past_the_short_row_is_refused():
     assert isinstance(narrow, Unsupported) and narrow.reason == "top-k output is not contiguous i32 [rows,2048]"
     assert (narrow.detail["output"], narrow.detail["topk"]) == (repr(view(TOPK_ALLOC, (1, 2048), "int32")), 1024)
     long = D.DsaTopK().match(_decode_topk(), _ctx([("a", [2048])]))
-    assert isinstance(long, Unsupported) and long.reason == "DSA top-k row exceeds the short-row shortcut"
+    assert isinstance(long, Unsupported) and long.reason.startswith("DSA top-k row past TOPK keys from vLLM's own selector")
     assert {k: long.detail[k] for k in ("position", "keys", "TOPK")} == {"position": 2048, "keys": 2049, "TOPK": 2048}
+
+
+def test_a_canonical_selectors_row_past_topk_is_the_top_set_of_its_mqa_logits_row_and_another_logits_view_is_refused():
+    ctx = _ctx([("a", [2100])])
+    assert isinstance(D.DsaMqaAllocation().match(_empty(3, (1, 2304), 40), ctx), Group)
+    node = _node(7, "verity_dsa_topk.cooperative_topk.default", DECODE_TOPK.replace("_C::", "verity_dsa_topk::"),
+                 [view(40, (1, 2304)), view(3, (1, 1), "int32"), view(TOPK_ALLOC, (1, 2048), "int32"), view(4, (1048576,), "uint8"), 2048, 2304])
+    r = D.DsaTopK().match(node, ctx)
+    assert isinstance(r, Group) and len(r.parts) == 1
+    (row,) = r.parts
+    assert (spec_label(row.spec), row.attribution) == ("DsaTopKRow_v1{N=2101,TOPK=2048}", (("a", 2100),))
+    assert row.operands == (PerRow(view(40, (1, 2101), strides=(2304, 1))),)
+    assert row.outputs == (PerRow(view(TOPK_ALLOC, (1, 2048), "int32")),)
+    other = _node(7, "verity_dsa_topk.cooperative_topk.default", DECODE_TOPK.replace("_C::", "verity_dsa_topk::"),
+                  [view(41, (1, 2304)), view(3, (1, 1), "int32"), view(TOPK_ALLOC, (1, 2048), "int32"), view(4, (1048576,), "uint8"), 2048, 2304])
+    off = D.DsaTopK().match(other, ctx)
+    assert isinstance(off, Unsupported) and off.reason == "canonical top-k row's logits are not its MQA logits row"
+
+
+ROTARY = ("_C::rotary_embedding(Tensor positions, Tensor($0! -> ) query, Tensor($1! -> )? key, int head_size, Tensor cos_sin_cache, "
+          "bool is_neox) -> ()")
+CAT = "aten::cat(Tensor[] tensors, int dim=0) -> Tensor"
+
+
+def _rotary(id_, is_neox):
+    args = [view(1, (4,), "int64"), view(2, (4, 8, 64), "bfloat16"), view(3, (4, 1, 64), "bfloat16"), 64, view(5, (4096, 64)), is_neox]
+    enter = DispatchEnter(id_, None, 0, "forward", "_C.rotary_embedding.default", ROTARY, args, {}, 7, f"{LAYER}.rotary_emb")
+    return build_trees([enter, DispatchExit(id_, None)])[0][0]
+
+
+@pytest.mark.parametrize("is_neox", [False, True])
+def test_the_dense_prefill_is_refused_by_name_from_its_gpt_j_rotation_on(is_neox):
+    ctx = _ctx([("b", range(4))])
+    cat = _node(4, "aten.cat.default", CAT, [[view(6, (4, 8, 128), "bfloat16"), view(7, (4, 8, 64), "bfloat16")], -1],
+                outs=view(8, (4, 8, 192), "bfloat16"))
+    rot, then = D.DsaDensePrefill().match(_rotary(3, is_neox), ctx), D.DsaDensePrefill().match(cat, ctx)
+    if is_neox:
+        assert rot is None and then is None
+    else:
+        for r, op in ((rot, "rotary_embedding"), (then, "cat")):
+            assert isinstance(r, Unsupported) and r.reason.startswith("MLA dense prefill") and r.detail["op"] == op
 
 
 @pytest.mark.parametrize("out", [
