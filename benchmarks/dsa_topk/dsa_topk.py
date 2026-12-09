@@ -16,11 +16,16 @@ The canonical row's selection is the registered relation's top-k set (`verity_vl
   the smaller indices;
 - the output is the selection in ascending index order, ``k`` indices, each relative to its row's first key.
 
-The device pass reads the fast kernel's selection only for a candidate k-th key ``tau``. Reading the row once, it
-writes the keys at or above ``tau`` in ascending order and counts them, then checks the candidate
-(``#{key > tau} < k <= #{key >= tau}``): with no tie across the k-th key the row stands as written; with one, the row
-is written again from the counts; a row whose candidate fails (it isn't the k-th key) is selected again by refinement
-or bisection over the keys. Every way the output is the row's canonical one. Rows of
+The device pass is one launch a call (``sort_row``). It takes the fast kernel's selection ``S`` and ``tau``, the
+smallest key in it, and counts the row's keys at or above ``tau`` in one read. When ``S`` is ``k`` distinct indices of
+the row and that count is ``k``, ``S`` is exactly the keys at or above ``tau`` and every other key is below them: no tie
+crosses the k-th key, ``S`` is the canonical selection, and the pass sorts it in place. It flags every other row:
+those with a repeated or out-of-range index, a wrong set, or a tie across the k-th key, however the selector broke the
+tie. A flagged row takes the exact pass in the same launch. The exact pass reads the row once more, writes the keys at
+or above ``tau`` in ascending order and counts them, then checks the candidate (``#{key > tau} < k <= #{key >= tau}``):
+with no tie across the k-th key the row stands as written; with one, the row is written again from the counts; a row
+whose candidate fails (it isn't the k-th key) is selected again by bisection over the keys (or, with ``fast=False``,
+refinement). Every way the output is the row's canonical one. Rows of
 ``n > k`` keys are a prefill's (``top_k_per_row_prefill``: keys ``[start, end)`` of the gathered row) or a decode's (the
 three decode selectors: keys ``[0, length)``).
 
@@ -44,11 +49,14 @@ from typing import Any
 ENV = "VERITY_DSA_TOPK"
 LOG_ENV = "VERITY_DSA_TOPK_LOG"
 #: each mode gives the same output
-MODES = {"canonical": {}, "canonical-bisect": {"refine": False}}
+MODES = {"canonical": {}, "canonical-refine": {"fast": False}, "canonical-bisect": {"fast": False, "refine": False}}
+#: `dsa_topk_kernels`' kernels `Canon.run` launches
+KERNELS = ("sort_row", "canon_row", "count_seg", "emit_seg", "fix_find", "fix_count", "fix_emit")
 #: the indexer's top-k ops at the pin, under ``torch.ops._C``
 OPS = ("top_k_per_row_prefill", "top_k_per_row_decode", "persistent_topk", "cooperative_topk")
-#: rows_bisected and rows_refined both count rows whose candidate failed
-STATS = ("rows_long", "rows_tied", "rows_bisected", "rows_refined")
+#: rows_bisected and rows_refined both count rows whose candidate failed; rows_flagged, the rows ``sort_row`` left to
+#: the exact pass
+STATS = ("rows_long", "rows_tied", "rows_bisected", "rows_refined", "rows_flagged")
 #: `dsa_topk_kernels.HROW`
 HIST_WORDS = 2048 + 1024 + 1
 #: a segment of a row (a call of few rows splits each over programs) is at least this many keys
@@ -57,6 +65,8 @@ SEG_MIN_KEYS = 8192
 #: its warps
 BLOCK = 1024
 NUM_WARPS = 8
+#: keys a ``sort_row`` program counts at a time
+COUNT_BLOCK = 4096
 #: programs a multiprocessor should get before a row is split
 FILL = 2
 #: under `log_to`, the devices' counters are read (a device sync) once this many calls have passed since their last read
@@ -129,22 +139,27 @@ def kernels() -> dict[str, Any]:
         import importlib
 
         mod = importlib.import_module("dsa_topk_kernels")
-        _KERNELS.update({name: getattr(mod, name) for name in ("canon_row", "count_seg", "emit_seg", "fix_find",
-                                                               "fix_count", "fix_emit")})
+        _KERNELS.update({name: getattr(mod, name) for name in KERNELS})
     return _KERNELS
 
 
 class Canon:
     """The device pass, and its counters: `run` rewrites the rows of ``out`` (int32, rows x k) longer than ``k`` keys of
-    ``logits`` (float32, rows x columns) in place. ``refine=False`` bisects every row whose candidate fails."""
+    ``logits`` (float32, rows x columns) in place. With ``fast`` a call is one launch (``sort_row``): a row whose
+    selection is exactly the keys at or above its smallest selected key is sorted in place, any other row selected again
+    by the exact pass of one program. Without it every row takes the exact pass, split over segments in five launches
+    when the call has few rows; ``refine=False`` then bisects every row whose candidate fails."""
 
     def __init__(self, seg_min_keys: int = SEG_MIN_KEYS, block: int = BLOCK, num_warps: int = NUM_WARPS,
-                 fill: int = FILL, refine: bool = True) -> None:
+                 fill: int = FILL, refine: bool = True, fast: bool = True, count_block: int = COUNT_BLOCK) -> None:
         if not 32 <= block < 1 << 15 or block & (block - 1):
             raise ValueError(f"block: a power of two from 32 to 2**14, not {block}")
+        if count_block < 32 or count_block & (count_block - 1):
+            raise ValueError(f"count_block: a power of two from 32, not {count_block}")
         self.seg_min_keys, self.block, self.num_warps, self.fill = seg_min_keys, block, num_warps, fill
-        self.refine = refine
+        self.refine, self.fast, self.count_block = refine, fast, count_block
         self._fine: dict[Any, Any] = {}
+        self._ticks: dict[Any, Any] = {}
         self.calls = {op: 0 for op in OPS}
         self.launches: dict[str, int] = {op: 0 for op in OPS}
         #: ``cooperative_topk`` calls run as ``persistent_topk`` (`wrappers`)
@@ -200,6 +215,10 @@ class Canon:
         seg = self.segments(dev, rows, ncols)
         args = (logits, ls0, ls1, out, out.stride(0), a, b, ncols, next_n)
         const = dict(K=k, KP2=next_pow2(k), BLOCK=self.block, MODE=mode, num_warps=self.num_warps)
+        if self.fast:
+            ticks = self.zeroed(self._ticks, dev, 2 * rows)
+            K["sort_row"][(rows, seg)](*args, stats, ticks, seg, CB=self.count_block, HW=logits.is_cuda, **const)
+            return
         if seg == 1:
             K["canon_row"][(rows,)](*args, stats, HW=logits.is_cuda, **const)
             return
@@ -229,13 +248,18 @@ class Canon:
         return ws
 
     def fine(self, device: Any, words: int) -> Any:
-        """The current stream's window tables. Every call leaves them zero, so none clears them first."""
+        """The current stream's window tables."""
+        return self.zeroed(self._fine, device, words, 1 << 20)
+
+    def zeroed(self, store: dict[Any, Any], device: Any, words: int, least: int = 1 << 16) -> Any:
+        """The current stream's int32 table in ``store``, of at least ``words``. Every call leaves it zero, so none
+        clears it first."""
         import torch
 
         key = self._stream_key(device)
-        t = self._fine.get(key)
+        t = store.get(key)
         if t is None or t.numel() < words:
-            t = self._fine[key] = torch.zeros(max(words, 1 << 20), dtype=torch.int32, device=device)
+            t = store[key] = torch.zeros(max(words, least), dtype=torch.int32, device=device)
         return t
 
     def read_rows(self) -> None:

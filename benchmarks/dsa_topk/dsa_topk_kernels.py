@@ -141,50 +141,106 @@ def _row_ws(ws, r, SEG):
 
 
 @triton.jit
+def _exact_row(row, orow, n, ls1, stats, K: tl.constexpr, KP2: tl.constexpr, BLOCK: tl.constexpr, HW: tl.constexpr):
+    # one read: the keys at or above the fast kernel's smallest selected key, in ascending order, each at its rank
+    # (the words before it, then its word's bits below it: no scan over keys); then the row's counts decide: no tie
+    # across the k-th key leaves the row as written, a tie has it written again from the counts, and a candidate that
+    # isn't the k-th key has it bisected
+    tau, _gt = _hint(row, orow, n, ls1, K, KP2)
+    W: tl.constexpr = BLOCK // 32
+    lane = tl.arange(0, 32).to(tl.uint32)[None, :]
+    below = (tl.full([1, 32], 1, tl.uint32) << lane) - 1
+    c_gt = tl.zeros([W, 32], dtype=tl.int32)
+    c_eq = tl.zeros([W, 32], dtype=tl.int32)
+    kept = n * 0
+    for b in range(0, n, BLOCK):
+        idx = b + tl.arange(0, W)[:, None] * 32 + tl.arange(0, 32)[None, :]
+        m = idx < n
+        key = _ordered(tl.load(row + idx.to(tl.int64) * ls1, mask=m, other=0.0))
+        gt = m & (key > tau)
+        eq = m & (key == tau)
+        c_gt += gt.to(tl.int32)
+        c_eq += eq.to(tl.int32)
+        ge = (gt | eq).to(tl.uint32)
+        words = tl.sum(ge << lane, axis=1)
+        cnt = _popc(words, HW)
+        pos = kept + (tl.cumsum(cnt, axis=0) - cnt)[:, None] + _popc(words[:, None] & below, HW)
+        tl.store(orow + pos, idx, mask=(ge != 0) & (pos < K))
+        kept += tl.sum(cnt, axis=0)
+    n_gt = tl.sum(tl.sum(c_gt, axis=1), axis=0)
+    n_eq = tl.sum(tl.sum(c_eq, axis=1), axis=0)
+    tl.atomic_add(stats + 0, 1)
+    tl.debug_barrier()
+    if (n_gt < K) & (n_gt + n_eq >= K):
+        if n_gt + n_eq > K:
+            tl.atomic_add(stats + 1, 1)
+            _emit(row, orow, 0, n, tau, K - n_gt, n * 0, n * 0, ls1, BLOCK)
+    else:
+        tl.atomic_add(stats + 2, 1)
+        if _bisect(row, orow, n, ls1, K, BLOCK):
+            tl.atomic_add(stats + 1, 1)
+
+
+@triton.jit
 def canon_row(logits, ls0, ls1, out, os0, A, B, ncols, next_n, stats,
               K: tl.constexpr, KP2: tl.constexpr, BLOCK: tl.constexpr, MODE: tl.constexpr, HW: tl.constexpr):
-    # one program a row, one read: the keys at or above the fast kernel's smallest selected key, in ascending order,
-    # each at its rank (the words before it, then its word's bits below it: no scan over keys); then the row's
-    # counts decide: no tie across the k-th key leaves the row as written, a tie has it written again from the
-    # counts, and a candidate that isn't the k-th key has it bisected
     r = tl.program_id(0)
+    lo, n = _bounds(r, A, B, ncols, next_n, MODE)
+    if n > K:
+        _exact_row(logits + r.to(tl.int64) * ls0 + lo.to(tl.int64) * ls1, out + r.to(tl.int64) * os0, n, ls1, stats,
+                   K, KP2, BLOCK, HW)
+
+
+@triton.jit
+def _max2(a, b):
+    return tl.maximum(a, b)
+
+
+@triton.jit
+def sort_row(logits, ls0, ls1, out, os0, A, B, ncols, next_n, stats, tick, SEG,
+             K: tl.constexpr, KP2: tl.constexpr, BLOCK: tl.constexpr, CB: tl.constexpr, MODE: tl.constexpr,
+             HW: tl.constexpr):
+    # the fast kernel's selection S stands, sorted, when its k entries are distinct keys of the row and the row holds
+    # exactly k keys at or above S's smallest key: then S is those keys, every other key is below them, and S is the
+    # canonical set. Any other row is made canonical by _exact_row. A row's SEG programs each count a segment; the
+    # last to take the row's ticket (tick: the row's count and ticket, left zero) decides
+    r = tl.program_id(0)
+    s = tl.program_id(1)
     lo, n = _bounds(r, A, B, ncols, next_n, MODE)
     if n > K:
         row = logits + r.to(tl.int64) * ls0 + lo.to(tl.int64) * ls1
         orow = out + r.to(tl.int64) * os0
-        tau, _gt = _hint(row, orow, n, ls1, K, KP2)
-        W: tl.constexpr = BLOCK // 32
-        lane = tl.arange(0, 32).to(tl.uint32)[None, :]
-        below = (tl.full([1, 32], 1, tl.uint32) << lane) - 1
-        c_gt = tl.zeros([W, 32], dtype=tl.int32)
-        c_eq = tl.zeros([W, 32], dtype=tl.int32)
-        kept = n * 0
-        for b in range(0, n, BLOCK):
-            idx = b + tl.arange(0, W)[:, None] * 32 + tl.arange(0, 32)[None, :]
-            m = idx < n
-            key = _ordered(tl.load(row + idx.to(tl.int64) * ls1, mask=m, other=0.0))
-            gt = m & (key > tau)
-            eq = m & (key == tau)
-            c_gt += gt.to(tl.int32)
-            c_eq += eq.to(tl.int32)
-            ge = (gt | eq).to(tl.uint32)
-            words = tl.sum(ge << lane, axis=1)
-            cnt = _popc(words, HW)
-            pos = kept + (tl.cumsum(cnt, axis=0) - cnt)[:, None] + _popc(words[:, None] & below, HW)
-            tl.store(orow + pos, idx, mask=(ge != 0) & (pos < K))
-            kept += tl.sum(cnt, axis=0)
-        n_gt = tl.sum(tl.sum(c_gt, axis=1), axis=0)
-        n_eq = tl.sum(tl.sum(c_eq, axis=1), axis=0)
-        tl.atomic_add(stats + 0, 1)
-        tl.debug_barrier()
-        if (n_gt < K) & (n_gt + n_eq >= K):
-            if n_gt + n_eq > K:
-                tl.atomic_add(stats + 1, 1)
-                _emit(row, orow, 0, n, tau, K - n_gt, n * 0, n * 0, ls1, BLOCK)
-        else:
-            tl.atomic_add(stats + 2, 1)
-            if _bisect(row, orow, n, ls1, K, BLOCK):
-                tl.atomic_add(stats + 1, 1)
+        offs = tl.arange(0, KP2)
+        sel = tl.load(orow + offs, mask=offs < K, other=-1)
+        ok = (sel >= 0) & (sel < n)
+        x = tl.load(row + tl.where(ok, sel, 0).to(tl.int64) * ls1, mask=ok, other=0.0)
+        tau = tl.min(tl.where(ok, _ordered(x), 2147483647), axis=0)
+        seg = tl.cdiv(tl.cdiv(n, SEG), CB) * CB
+        start = s * seg
+        end = tl.minimum(start + seg, n)
+        c = tl.zeros([CB], dtype=tl.int32)
+        for b in range(start, end, CB):
+            idx = b + tl.arange(0, CB)
+            m = idx < end
+            c += (m & (_ordered(tl.load(row + idx.to(tl.int64) * ls1, mask=m, other=0.0)) >= tau)).to(tl.int32)
+        ge = tl.sum(c, axis=0)
+        last = n > K
+        if SEG > 1:
+            tl.atomic_add(tick + 2 * r, ge)
+            last = tl.atomic_add(tick + 2 * r + 1, 1) == SEG - 1
+            if last:
+                ge = tl.atomic_xchg(tick + 2 * r, 0)
+                tl.atomic_xchg(tick + 2 * r + 1, 0)
+        if last:
+            srt = tl.sort(tl.where(ok, sel, 2147483647))
+            d = srt - offs
+            rising = tl.min(((d >= tl.associative_scan(d, 0, _max2)) | (offs >= K)).to(tl.int32), axis=0)
+            if (tl.sum(ok.to(tl.int32), axis=0) == K) & (ge == K) & (rising == 1):
+                tl.store(orow + offs, srt, mask=offs < K)
+                tl.atomic_add(stats + 0, 1)
+            else:
+                tl.atomic_add(stats + 4, 1)
+                _exact_row(row, orow, n, ls1, stats, K, KP2, BLOCK, HW)
 
 
 @triton.jit

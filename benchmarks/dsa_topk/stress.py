@@ -433,25 +433,26 @@ def share(args) -> None:
     prefilled in chunks of `CHUNK` (each chunk's `fp8_fp4_mqa_logits` and `top_k_per_row_prefill`), and a decode step of
     ``B`` rows at a context of ``n`` keys (`fp8_fp4_paged_mqa_logits` at max_model_len `DECODE_WIDTH`, then the selector
     vLLM calls: ``cooperative_topk`` at most 64 rows, else ``persistent_topk``). Writes ``OUT/share.json``: per shape the
-    logits, the unpatched selector and the canonical one, a call each (the prefill: the whole prompt), and the pass's
-    added time as a share of the indexer's (logits and unpatched selector)."""
+    logits, the unpatched selector and each of ``--variants``' canonical ones (`variant`), a call each (the prefill: the
+    whole prompt), and each pass's added time as a share of the indexer's (logits and unpatched selector)."""
     from vllm.utils.deep_gemm import fp8_fp4_mqa_logits, fp8_fp4_paged_mqa_logits, get_paged_mqa_logits_metadata
     from vllm.utils.platform_utils import num_compute_units
 
     real = real_ops()
-    canon_ns = SimpleNamespace(**vars(real))
-    canon = dsa_topk.install(canon_ns)
+    arms = {}
+    for spec in args.variants.split(","):
+        ns = SimpleNamespace(**vars(real))
+        arms[spec] = (ns, dsa_topk.install(ns, variant(spec)))
     ws = torch.zeros(WS, dtype=torch.uint8, device=DEV)
     sms = num_compute_units(torch.cuda.current_device())
     rows = []
 
     def measure(name: str, logit_fn, topk_fn, iters: int, **info) -> None:
         o = topk_fn.out
-        t = {"logits_us": device_us(logit_fn, iters),
-             "unpatched_us": device_us(lambda: topk_fn(real, o), iters),
-             "canonical_us": device_us(lambda: topk_fn(canon_ns, o), iters)}
-        t["added_us"] = t["canonical_us"] - t["unpatched_us"]
-        t["share_of_indexer"] = t["added_us"] / (t["logits_us"] + t["unpatched_us"])
+        t = {"logits_us": device_us(logit_fn, iters), "unpatched_us": device_us(lambda: topk_fn(real, o), iters),
+             "canonical_us": {spec: device_us(lambda: topk_fn(ns, o), iters) for spec, (ns, _) in arms.items()}}
+        t["added_us"] = {spec: us - t["unpatched_us"] for spec, us in t["canonical_us"].items()}
+        t["share_of_indexer"] = {spec: us / (t["logits_us"] + t["unpatched_us"]) for spec, us in t["added_us"].items()}
         rows.append({"case": name, **info, **t})
         print(json.dumps(rows[-1]), flush=True)
 
@@ -507,16 +508,22 @@ def share(args) -> None:
             del x
     Path(args.out).mkdir(parents=True, exist_ok=True)
     (Path(args.out) / "share.json").write_text(json.dumps({"device": torch.cuda.get_device_name(), "sms": sms,
-                                                          "rows": rows, "canon": canon.record()}, indent=1) + "\n")
+                                                          "rows": rows, "canon": {spec: canon.record()
+                                                                                  for spec, (_, canon) in arms.items()}},
+                                                         indent=1) + "\n")
 
 
 def variant(spec: str) -> dsa_topk.Canon:
-    """``BLOCK:WARPS:SEG_MIN_KEYS[:FILL]`` (``SEG_MIN_KEYS`` ``off``: one program a row), or ``default``."""
-    if spec == "default":
-        return dsa_topk.Canon()
-    block, warps, seg, *rest = spec.split(":")
+    """``[exact:]BLOCK:WARPS:SEG_MIN_KEYS[:FILL[:COUNT_BLOCK]]`` (``SEG_MIN_KEYS`` ``off``: one program a row;
+    ``exact:``: every row the exact pass, `dsa_topk.Canon`'s ``fast=False``), ``default``, or ``present`` (the
+    default with ``fast=False``)."""
+    if spec in ("default", "present"):
+        return dsa_topk.Canon(fast=spec == "default")
+    exact = spec.startswith("exact:")
+    block, warps, seg, *rest = spec.removeprefix("exact:").split(":")
     return dsa_topk.Canon(seg_min_keys=1 << 40 if seg == "off" else int(seg), block=int(block), num_warps=int(warps),
-                          fill=int(rest[0]) if rest else dsa_topk.FILL)
+                          fill=int(rest[0]) if rest else dsa_topk.FILL,
+                          count_block=int(rest[1]) if len(rest) > 1 else dsa_topk.COUNT_BLOCK, fast=not exact)
 
 
 def time_(args) -> None:
@@ -831,7 +838,7 @@ def main() -> None:
     p.add_argument("--reps", type=int, default=4)
     p.add_argument("--dists", default="randn,bf16,int,relu,signed,edge")
     p.add_argument("--iters", type=int, default=50)
-    p.add_argument("--variants", default="default", help="stress.py time: the pass's parameters (`variant`), by comma")
+    p.add_argument("--variants", default="default", help="stress.py time and share: the passes (`variant`), by comma")
     p.add_argument("--result", help="stress.py definition, units: the run's result.json, which takes its validation "
                                     "(default: OUT/result.json)")
     p.add_argument("--shapes", choices=("decode", "prefill"), default="decode", help="stress.py units: the shapes")
