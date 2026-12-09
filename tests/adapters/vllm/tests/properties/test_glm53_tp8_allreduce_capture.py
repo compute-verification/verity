@@ -1425,7 +1425,8 @@ def test_main_registers_a_b300_node_on_stubbed_ranks(b300, tmp_path, monkeypatch
     trtllm and ring launches modelled, NCCL's ring read off its log with its probes' layout, and the node record it writes: the
     dispatch, and per route its Definition, statics and tokens.  Cited, the record keys `served_route`, `covered`,
     `fused_max_tokens`, `route_binding` and `fused_binding` at its device.  A flipped residual word is that case's NO-GO and holds
-    no record; ranks on the 383-thread regime decide it, a 4-CTA cluster nowhere.  About a minute: `main` runs three times."""
+    no record; ranks on the 383-thread regime decide it, a 4-CTA cluster nowhere.  About three minutes: `main` runs three times,
+    and only a whole `main` ties the B300's probes, decisions and record to what the record then keys."""
     gate = {"ok": True, "checks": {}, "name": "NVIDIA B300 SXM6 AC", "compute_cap": "10.3", "sms": B300[1], "driver": "595.91.07"}
     monkeypatch.setattr(X, "gate", lambda *a: gate)
     monkeypatch.setattr(X.G, "_environment", lambda: {})
