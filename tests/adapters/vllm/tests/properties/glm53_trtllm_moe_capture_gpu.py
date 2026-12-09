@@ -21,7 +21,8 @@ One GPU process writes, under `--out`:
   cubins/, sass/  every cubin FlashInfer loaded (`get_artifact`: name, sha256, bytes) and its SASS, and the SASS of the fused-MoE
                   module's library (`cuobjdump -sass`), with each one's instruction counts (`MNEMONICS`).
   mufu.json       MUFU ex2 / rcp and tanh on every 32-bit word against the pinned tables (the activation's and routing's units).
-  compare.json    each kernel of the chain against its twin on the kept words (`--only compare` reruns it on CPU).
+  compare.json    each kernel of the chain against its twin on the kept words (`--only compare` reruns it on CPU), and
+  fixture.npz     the slice of them test_trtllm_moe.py reads (its `--write` copies it into the tree).
 
     cd adapters/vllm; PY=$WORK/venv312/bin/python     # PYTHONPATH as for the other captures
     $PY tests/properties/glm53_trtllm_moe_capture_gpu.py --out DIR --want-cc 10.3 --want-sms 148 [--only select,time,words,sass,mufu]
@@ -62,6 +63,8 @@ WARMUP, ITERS = 10, 50
 WEIGHT_SEED = 9100
 #: a device block larger than this keeps only its digest under `words/`
 BLOCK_CAP = 96 << 20
+#: `fixture.npz`'s slice of each case: the routed tokens, GEMM2's columns per slot and the finalized columns it keeps
+FIX_TOKENS, FIX_COLS, FIX_FINAL_COLS = 16, 1024, 256
 PHASES = ("select", "time", "words", "sass", "mufu")
 OP = "flashinfer::trtllm_fp8_block_scale_moe"
 #: (name, I per rank, parallel overrides, env overrides)
@@ -276,19 +279,26 @@ def selection() -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------------------------------------------------------ kernels
-def host_weights(seed: int, inter: int = INTER) -> dict[str, np.ndarray]:
-    """The checkpoint's experts from numpy's PCG64 at ``seed``, so a CPU regenerates them: e4m3 bytes of every code but NaN
-    (0x7F / 0xFF -> 0x7E / 0xFE), block scales 2^U(-12, -6), a correction bias U(-0.1, 0.1)."""
-    rng = np.random.default_rng(seed)
+def expert_weights(seed: int, e: int, inter: int = INTER) -> dict[str, np.ndarray]:
+    """Expert e of the checkpoint from numpy's PCG64 seeded [seed, e], so a CPU regenerates any one expert: e4m3 bytes of every
+    code but NaN (0x7F / 0xFF -> 0x7E / 0xFE), block scales 2^U(-12, -6)."""
+    rng = np.random.default_rng([seed, e])
 
     def e4m3(shape):
         b = rng.integers(0, 256, shape, dtype=np.uint8)
         return np.where((b & 0x7F) == 0x7F, b ^ 1, b).astype(np.uint8)
 
-    return {"w13": e4m3((NUM_EXPERTS, 2 * inter, HIDDEN)), "w2": e4m3((NUM_EXPERTS, HIDDEN, inter)),
-            "s13": np.exp2(rng.uniform(-12, -6, (NUM_EXPERTS, 2 * inter // GROUP, HIDDEN // GROUP))).astype(np.float32),
-            "s2": np.exp2(rng.uniform(-12, -6, (NUM_EXPERTS, HIDDEN // GROUP, inter // GROUP))).astype(np.float32),
-            "bias": ((rng.random(NUM_EXPERTS) - 0.5) * 0.2).astype(np.float32)}
+    return {"w13": e4m3((2 * inter, HIDDEN)), "w2": e4m3((HIDDEN, inter)),
+            "s13": np.exp2(rng.uniform(-12, -6, (2 * inter // GROUP, HIDDEN // GROUP))).astype(np.float32),
+            "s2": np.exp2(rng.uniform(-12, -6, (HIDDEN // GROUP, inter // GROUP))).astype(np.float32)}
+
+
+def host_weights(seed: int, inter: int = INTER) -> dict[str, np.ndarray]:
+    """Every expert's `expert_weights`, stacked, and a correction bias U(-0.1, 0.1) from PCG64 seeded [seed, E]."""
+    ex = [expert_weights(seed, e, inter) for e in range(NUM_EXPERTS)]
+    out = {k: np.stack([x[k] for x in ex]) for k in ex[0]}
+    out["bias"] = ((np.random.default_rng([seed, NUM_EXPERTS]).random(NUM_EXPERTS) - 0.5) * 0.2).astype(np.float32)
+    return out
 
 
 def operands(seed: int, inter: int = INTER):
@@ -747,6 +757,9 @@ def compare(outdir: Path) -> dict[str, Any]:
     cs13 = _words(wdir, "cs13", np.uint32).reshape(NUM_EXPERTS, 2 * INTER // GROUP, HIDDEN // GROUP)
     res["cs13_is_s13_swapped"] = bool(all((cs13[e] == _w31(e)[1]).all() for e in range(NUM_EXPERTS)))
     res["cs2_is_s2"] = bool((_words(wdir, "cs2", np.uint32) == _HOST["s2"].view(np.uint32).reshape(-1)).all())
+    fix: dict[str, np.ndarray] = {"seed": np.array(rec["weight_seed"]), "bias": bias,
+                                  "expert_sha256": np.array([_sha(b"".join(_HOST[k][e].tobytes() for k in ("w13", "w2", "s13", "s2")))
+                                                             for e in range(NUM_EXPERTS)])}
     for key, case in rec["cases"].items():
         if not case.get("saved") or "error" in case:
             continue
@@ -803,14 +816,24 @@ def compare(outdir: Path) -> dict[str, Any]:
             for e, (y2,) in zip(experts, out2):
                 m2[sel[e]] = y2
             g2 = _block(d, cb.get("g2"))
+            dev2 = _words(d, "g2rows", np.uint16).reshape(M * TOP_K, HIDDEN)
             if g2 is not None:
-                r["gemm2"] = _cmp(g2[:cb["P2"] * HIDDEN * 2].view(np.uint16).reshape(cb["P2"], HIDDEN)[rows], m2)
+                dev2 = g2[:cb["P2"] * HIDDEN * 2].view(np.uint16).reshape(cb["P2"], HIDDEN)[rows]
+                r["gemm2"] = _cmp(dev2, m2)
             r["gemm2_vs_unfinalized_rows"] = _cmp(_words(d, "g2rows", np.uint16).reshape(M * TOP_K, HIDDEN), m2)
+            sl = np.array([0, M * TOP_K - 1])
+            fix.update({f"g{M}_x": a1q[tok[sl]], f"g{M}_sx": a1s[tok[sl]], f"g{M}_e": ex[sl], f"g{M}_q1": q1[sl], f"g{M}_s1": s1[sl],
+                        f"g{M}_q2": q2[sl], f"g{M}_s2": s2[sl], f"g{M}_y2": dev2[sl, :FIX_COLS]})
         g2rows = _words(d, "g2rows", np.uint16).reshape(M, TOP_K, HIDDEN)
-        r["finalize"] = _cmp(_words(d, "y", np.uint16).reshape(M, HIDDEN), T.finalize_rows(ew, g2rows))
+        y = _words(d, "y", np.uint16).reshape(M, HIDDEN)
+        r["finalize"] = _cmp(y, T.finalize_rows(ew, g2rows))
+        n = min(M, FIX_TOKENS)
+        fix.update({f"r{M}_logits": logits[:n], f"r{M}_ew": ew[:n], f"r{M}_ids": dev_ids[:n], f"f{M}_w": ew[0],
+                    f"f{M}_y": g2rows[0, :, :FIX_FINAL_COLS], f"f{M}_out": y[0, :FIX_FINAL_COLS]})
         res[key] = r
         print(f"[glm53-trtllm] compare M={M}: {json.dumps(r)[:1500]}", flush=True)
     _dump(outdir / "compare.json", res)
+    np.savez_compressed(outdir / "fixture.npz", **fix)
     return res
 
 
