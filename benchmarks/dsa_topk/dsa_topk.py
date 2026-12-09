@@ -65,8 +65,12 @@ SEG_MIN_KEYS = 8192
 #: its warps
 BLOCK = 1024
 NUM_WARPS = 8
-#: keys a ``sort_row`` program counts at a time
+#: a ``sort_row`` program's warps (its sort of k indices sets its time), and the keys it counts at a time
+FAST_WARPS = 16
 COUNT_BLOCK = 4096
+#: under ``sort_row`` a row of at most this many keys takes the exact pass directly: one read costs less than a count
+#: and a sort there
+EXACT_KEYS = 8192
 #: programs a multiprocessor should get before a row is split
 FILL = 2
 #: under `log_to`, the devices' counters are read (a device sync) once this many calls have passed since their last read
@@ -150,14 +154,16 @@ class Canon:
     by the exact pass of one program. Without it every row takes the exact pass, split over segments in five launches
     when the call has few rows; ``refine=False`` then bisects every row whose candidate fails."""
 
-    def __init__(self, seg_min_keys: int = SEG_MIN_KEYS, block: int = BLOCK, num_warps: int = NUM_WARPS,
-                 fill: int = FILL, refine: bool = True, fast: bool = True, count_block: int = COUNT_BLOCK) -> None:
+    def __init__(self, seg_min_keys: int = SEG_MIN_KEYS, block: int = BLOCK, num_warps: int | None = None,
+                 fill: int = FILL, refine: bool = True, fast: bool = True, count_block: int = COUNT_BLOCK,
+                 exact_keys: int = EXACT_KEYS) -> None:
         if not 32 <= block < 1 << 15 or block & (block - 1):
             raise ValueError(f"block: a power of two from 32 to 2**14, not {block}")
         if count_block < 32 or count_block & (count_block - 1):
             raise ValueError(f"count_block: a power of two from 32, not {count_block}")
-        self.seg_min_keys, self.block, self.num_warps, self.fill = seg_min_keys, block, num_warps, fill
-        self.refine, self.fast, self.count_block = refine, fast, count_block
+        self.seg_min_keys, self.block, self.fill = seg_min_keys, block, fill
+        self.num_warps = num_warps or (FAST_WARPS if fast else NUM_WARPS)
+        self.refine, self.fast, self.count_block, self.exact_keys = refine, fast, count_block, exact_keys
         self._fine: dict[Any, Any] = {}
         self._ticks: dict[Any, Any] = {}
         self.calls = {op: 0 for op in OPS}
@@ -217,7 +223,8 @@ class Canon:
         const = dict(K=k, KP2=next_pow2(k), BLOCK=self.block, MODE=mode, num_warps=self.num_warps)
         if self.fast:
             ticks = self.zeroed(self._ticks, dev, 2 * rows)
-            K["sort_row"][(rows, seg)](*args, stats, ticks, seg, CB=self.count_block, HW=logits.is_cuda, **const)
+            K["sort_row"][(rows, seg)](*args, stats, ticks, seg, self.exact_keys, CB=self.count_block,
+                                       HW=logits.is_cuda, **const)
             return
         if seg == 1:
             K["canon_row"][(rows,)](*args, stats, HW=logits.is_cuda, **const)

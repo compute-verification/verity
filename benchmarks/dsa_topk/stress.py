@@ -527,8 +527,8 @@ def share(args) -> None:
 
 
 def variant(spec: str) -> dsa_topk.Canon:
-    """``[exact:]BLOCK:WARPS:SEG_MIN_KEYS[:FILL[:COUNT_BLOCK]]`` (``SEG_MIN_KEYS`` ``off``: one program a row;
-    ``exact:``: every row the exact pass, `dsa_topk.Canon`'s ``fast=False``), ``default``, or ``present`` (the
+    """``[exact:]BLOCK:WARPS:SEG_MIN_KEYS[:FILL[:COUNT_BLOCK[:EXACT_KEYS]]]`` (``SEG_MIN_KEYS`` ``off``: one program a
+    row; ``exact:``: every row the exact pass, `dsa_topk.Canon`'s ``fast=False``), ``default``, or ``present`` (the
     default with ``fast=False``)."""
     if spec in ("default", "present"):
         return dsa_topk.Canon(fast=spec == "default")
@@ -536,7 +536,8 @@ def variant(spec: str) -> dsa_topk.Canon:
     block, warps, seg, *rest = spec.removeprefix("exact:").split(":")
     return dsa_topk.Canon(seg_min_keys=1 << 40 if seg == "off" else int(seg), block=int(block), num_warps=int(warps),
                           fill=int(rest[0]) if rest else dsa_topk.FILL,
-                          count_block=int(rest[1]) if len(rest) > 1 else dsa_topk.COUNT_BLOCK, fast=not exact)
+                          count_block=int(rest[1]) if len(rest) > 1 else dsa_topk.COUNT_BLOCK,
+                          exact_keys=int(rest[2]) if len(rest) > 2 else dsa_topk.EXACT_KEYS, fast=not exact)
 
 
 def time_(args) -> None:

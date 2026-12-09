@@ -610,7 +610,7 @@ def test_kernels_canonicalize_in_interpreter(monkeypatch, dist, seg_min_keys, fa
     ref = dsa_topk.reference_rows(x, lo, n, k)
     assert sum(m > k for m in n) >= rows // 3
     for how in ("atomic", "dup", "wrong", "garbage"):
-        canon = dsa_topk.Canon(seg_min_keys=seg_min_keys, block=32, fast=fast, count_block=32)
+        canon = dsa_topk.Canon(seg_min_keys=seg_min_keys, block=32, fast=fast, count_block=32, exact_keys=40)
         canon._sms[x.device] = 64
         assert (canon.segments(x.device, rows, cols) > 1) == (seg_min_keys < cols)
         out = fast_selection(torch, x, lo, n, k, how, rng)
@@ -756,7 +756,7 @@ def test_kernels_decode_rows_in_interpreter(monkeypatch, mode, sms, fast):
     lo = [0] * rows
     ref = dsa_topk.reference_rows(x, lo, n.tolist(), k)
     out = fast_selection(torch, x, lo, n.tolist(), k, "atomic", rng)
-    canon = dsa_topk.Canon(seg_min_keys=16, block=32, fast=fast, count_block=32)
+    canon = dsa_topk.Canon(seg_min_keys=16, block=32, fast=fast, count_block=32, exact_keys=k)
     canon._sms[x.device] = sms
     assert (canon.segments(x.device, rows, cols) > 1) == (sms > 1)
     canon.run("top_k_per_row_decode", x, out, k, mode, seq, rows=rows, ncols=cols, ls0=cols, ls1=1, next_n=next_n)
@@ -777,13 +777,13 @@ def ties_last(torch, x, lo, n, k):
     return out
 
 
-def flagged(torch, x, lo, n, k, first):
-    """The rows ``sort_row`` must leave to the exact pass: a long row whose selection is not k distinct keys of the
-    row, or whose row holds other than k keys at or above the selection's smallest key."""
+def flagged(torch, x, lo, n, k, first, exact):
+    """The rows ``sort_row`` must leave to the exact pass: a row past ``exact`` keys whose selection is not k distinct
+    keys of the row, or whose row holds other than k keys at or above the selection's smallest key."""
     count = 0
     for r in range(x.shape[0]):
         m = int(n[r])
-        if m <= k:
+        if m <= max(k, exact):
             continue
         key = [dsa_topk.ordered(int(b)) for b in x[r, lo[r]:lo[r] + m].contiguous().view(torch.int32)]
         sel = [int(i) for i in first[r]]
@@ -794,9 +794,10 @@ def flagged(torch, x, lo, n, k, first):
     return count
 
 
+@pytest.mark.parametrize("exact_keys", [0, 80])
 @pytest.mark.parametrize("seg_min_keys", [1 << 20, 24])
 @pytest.mark.parametrize("dist", ["randn", "int", "edge", "steps", "flat"])
-def test_sort_row_sorts_exactly_the_rows_with_no_tie_across_the_kth_key(monkeypatch, dist, seg_min_keys):
+def test_sort_row_sorts_exactly_the_rows_with_no_tie_across_the_kth_key(monkeypatch, dist, seg_min_keys, exact_keys):
     """The fast path sorts a row's selection in place only when it is k distinct keys and the row holds no other key
     at or above its smallest: then it is the canonical set. Every other row, among them each tie across the k-th key
     however the selector broke it, takes the exact pass, and every row comes out canonical."""
@@ -822,16 +823,18 @@ def test_sort_row_sorts_exactly_the_rows_with_no_tie_across_the_kth_key(monkeypa
             first = overflowed(torch, x, lo, n, k, rng)
         else:
             first = fast_selection(torch, x, lo, n, k, how, rng)
-        canon = dsa_topk.Canon(seg_min_keys=seg_min_keys, block=32, count_block=32)
+        canon = dsa_topk.Canon(seg_min_keys=seg_min_keys, block=32, count_block=32, exact_keys=exact_keys)
         canon._sms[x.device] = 64
         assert (canon.segments(x.device, rows, cols) > 1) == (seg_min_keys < cols)
         out = first.clone()
         canon.run("top_k_per_row_prefill", x, out, k, 0, lo_t, lo_t + n_t, rows=rows, ncols=cols, ls0=cols, ls1=1)
         assert torch.equal(out, ref), how
         stats = dict(zip(dsa_topk.STATS, canon.stats(x.device).tolist()))
-        assert stats["rows_long"] == long_rows and stats["rows_flagged"] == flagged(torch, x, lo, n, k, first), how
+        assert stats["rows_long"] == long_rows, how
+        assert stats["rows_flagged"] == flagged(torch, x, lo, n, k, first, exact_keys), how
         assert all(int(t.abs().sum()) == 0 for t in canon._ticks.values()), how
         if dist == "randn" and how in ("last", "atomic"):
             assert stats["rows_flagged"] == 0
         if dist == "flat" and how != "garbage":
-            assert stats["rows_flagged"] == stats["rows_tied"] == long_rows
+            assert stats["rows_tied"] == long_rows
+            assert stats["rows_flagged"] == sum(m > max(k, exact_keys) for m in n)

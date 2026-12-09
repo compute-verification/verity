@@ -197,17 +197,22 @@ def _max2(a, b):
 
 
 @triton.jit
-def sort_row(logits, ls0, ls1, out, os0, A, B, ncols, next_n, stats, tick, SEG,
+def sort_row(logits, ls0, ls1, out, os0, A, B, ncols, next_n, stats, tick, SEG, EXACT,
              K: tl.constexpr, KP2: tl.constexpr, BLOCK: tl.constexpr, CB: tl.constexpr, MODE: tl.constexpr,
              HW: tl.constexpr):
     # the fast kernel's selection S stands, sorted, when its k entries are distinct keys of the row and the row holds
     # exactly k keys at or above S's smallest key: then S is those keys, every other key is below them, and S is the
-    # canonical set. Any other row is made canonical by _exact_row. A row's SEG programs each count a segment; the
-    # last to take the row's ticket (tick: the row's count and ticket, left zero) decides
+    # canonical set. Any other row is made canonical by _exact_row, as is a row of at most EXACT keys. A row's SEG
+    # programs each count a segment; the last to take the row's ticket (tick: the row's count and ticket, left zero)
+    # decides
     r = tl.program_id(0)
     s = tl.program_id(1)
     lo, n = _bounds(r, A, B, ncols, next_n, MODE)
-    if n > K:
+    if (n > K) & (n <= EXACT):
+        if s == 0:
+            _exact_row(logits + r.to(tl.int64) * ls0 + lo.to(tl.int64) * ls1, out + r.to(tl.int64) * os0, n, ls1,
+                       stats, K, KP2, BLOCK, HW)
+    elif n > K:
         row = logits + r.to(tl.int64) * ls0 + lo.to(tl.int64) * ls1
         orow = out + r.to(tl.int64) * os0
         offs = tl.arange(0, KP2)
