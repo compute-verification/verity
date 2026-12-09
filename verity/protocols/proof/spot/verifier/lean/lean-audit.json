@@ -1,6 +1,6 @@
 {
  "format": 2,
- "roots": ["Spot"],
+ "roots": ["Spot", "Spot.RunSpec"],
  "exempt": {
   "Spot.Main": "the spot-one-stage executable's entry point, one line; its command is Core.Protocol.main over Spot.OneStage.protocol, audited under Spot",
   "Spot.DifftestMain": "the spot-difftest executable's entry point, one definition; it serves Spot.Pieces.table, Spot.SecondWires.piece, Spot.CertifiedRows.piece and Spot.BlockFront.piece among them, all audited under Spot",
