@@ -1,7 +1,7 @@
-"""GLM-5.3-FP8's routed experts on Hopper as vLLM d9105ea80 serves them, against their Programs: the H200's go/no-go for every link
-of the served fused-MoE chain, `Fp8GroupQuantUe8m0_v1` (the input's quant), `MoeExpertFp8Gemm_v1` (the w13 launch), `SiluMul_v2`
-(`silu_and_mul`), `Fp8GroupQuantUe8m0_v1` (the activation's quant), `MoeExpertFp8GemmW_v1` (the w2 launch) and `MoeSum_v1`
-(`moe_sum`), at GLM-5.3's shapes and at each launch's served tile and DOT (`fp8_moe.sm90_dot`).
+"""GLM-5.3-FP8's routed experts on Hopper and cc 10.x as vLLM d9105ea80 serves them, against their Programs: the H200's and the
+B300's go/no-go for every link of the served fused-MoE chain, `Fp8GroupQuantUe8m0_v1` (the input's quant), `MoeExpertFp8Gemm_v1`
+(the w13 launch), `SiluMul_v2` (`silu_and_mul`), `Fp8GroupQuantUe8m0_v1` (the activation's quant), `MoeExpertFp8GemmW_v1` (the w2
+launch) and `MoeSum_v1` (`moe_sum`), at GLM-5.3's shapes and at each launch's served tile and DOT (`fp8_moe.launch_dot`).
 
 One GPU process writes `<out>/glm53_block_fp8_capture.json`, the property record `glm53_block_fp8_capture` (`records.property_record`), and
 prints one line per case and then `GLM53-BLOCK-FP8 GO` or `NO-GO`.  `ok` (GO) = every check below.  The device gate runs first and
@@ -13,7 +13,9 @@ tuned H200 configs.  A phase that raises records its error and fails the verdict
   gate       `fa2_target_capture_gpu.gate`: driver, cc 9.0, 132 SMs (an H200).
   served     vLLM reads the switches back as served: `VLLM_USE_DEEP_GEMM`, `is_deep_gemm_e8m0_used()`, not `VLLM_BATCH_INVARIANT`, no
              `VLLM_TUNED_CONFIG_FOLDER`.
-  selection  `select_fp8_moe_backend` with Fp8MoEMethod's keys (TP, no EP) selects TRITON / TritonExperts (oracle/fp8.py:113-123).
+  selection  `select_fp8_moe_backend` with Fp8MoEMethod's keys (TP, no EP) and the declared `moe_backend` "triton" selects TRITON /
+             TritonExperts, and so does vLLM's own choice ("auto", oracle/fp8.py:113-123) on cc 9.0; on cc 10.x the record keeps
+             vLLM's own choice (FlashInfer's TRT-LLM experts where FlashInfer has them), which the declaration replaces.
   moe        vLLM's own kernel: `make_fp8_moe_quant_config` and `make_fp8_moe_kernel` build the FusedMoEKernel `Fp8MoEMethod` builds
              (`MoEPrepareAndFinalizeNoDPEPModular` around `TritonExperts`), and `kernel.apply` runs it twice (E = 256, top_k 8, hidden
              6144) at one TP8 rank's shard (I = 256) and at whole experts (I = 2048), with uniform and hot routing (`MOE`).  Every
@@ -54,7 +56,11 @@ tuned H200 configs.  A phase that raises records its error and fails the verdict
 vLLM's tuned H200 config for GLM-5.3's TP8 expert shard (fused_moe/configs/`E=256,N=256,device_name=NVIDIA_H200,dtype=fp8_w8a8,
 block_shape=[128,128].json`, looked up at the nearest batch size, fused_moe.py:1442-1447) gives M <= 3 BLOCK_SIZE_M 8 x BLOCK_SIZE_N
 32, which SWAP_AB does not take, and M in 4..6 BLOCK_SIZE_M 8 x BLOCK_SIZE_N 64 under SWAP_AB (the dot's N = 8): their DOT is
-`HopperE4m3MmaV2Dot32_v1`, every larger batch's and whole experts' `HopperE4m3QgmmaDot32_v1`.
+`HopperE4m3MmaV2Dot32_v1`, every larger batch's and whole experts' `HopperE4m3QgmmaDot32_v1`.  On cc 10.x no tuned file names the
+device, so `get_default_config` (fused_moe.py:1320-1353) gives BLOCK_SIZE_M 16 up to 64 tokens and 64 above, BLOCK_SIZE_N 64 up to 8
+tokens and 128 above, 4 warps, and no SWAP_AB: the BLOCK_SIZE_M 16 tiles' DOT is `HopperE4m3MmaV2Dot32_v1` and the BLOCK_SIZE_M 64
+tiles' `BlackwellE4m3QmmaDot32_v1` (tcgen05 `kind::f8f6f4`), the PTX scan's "tcgen05" family.  A launch's first mismatching pair
+keeps its operands and words under `<out>/mismatch/` and the record counts that pair's mismatches under each twin DOT.
 
 GO needs every required case (`required_cases`) to pass: 0 mismatches and 0 unresolved words in every link (a twin flags a word it
 cannot claim: a non-finite accumulator; these operands are finite and none should occur), the references, the chain, deterministic
@@ -87,7 +93,7 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 from verity.circuits.evaluation.batch import type_shape
 from verity.circuits.kernels.tc import group_sum_total_batch
-from verity.circuits.ops.prims import HopperE4m3MmaV2Dot32, HopperE4m3QgmmaDot32
+from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32, HopperE4m3MmaV2Dot32, HopperE4m3QgmmaDot32
 from verity.circuits.silicon.cast import e4m3_to_f32_word
 from verity.circuits.silicon.models import (
     AMPERE_BF16_M16N8K16,
@@ -109,13 +115,14 @@ from verity_vllm.definitions.numerics.fp8_moe_rows import (
     MMAV2_HALVES,
     TWIN_DOT_OF,
     moe_expert_fp8_block_row,
+    qmma_dot32_e4m3,
 )
 from verity_vllm.definitions.registry import act as ACT
 from verity_vllm.definitions.registry import deepgemm as DG
 from verity_vllm.definitions.registry import fp8_moe as MO
 from verity_vllm.definitions.registry import fp8_moe_experts as MX
 from verity_vllm.definitions.registry import moe as MOE_R
-from verity_vllm.definitions.registry.fp8_moe import sm90_dot
+from verity_vllm.definitions.registry.fp8_moe import launch_dot as dot_rule
 from verity_vllm.engine.env import served_defaults
 from verity_vllm.records.property_record import seal as seal_record
 
@@ -143,12 +150,18 @@ WGMMA_OK = re.compile(r"wgmma\.mma_async\.sync\.aligned\.m64n\d+k32\.f32\.e4m3\.
 MMA_SYNC = re.compile(r"(?<![\w.])mma\.sync\.aligned\.m\d+n\d+k\d+[\w.]*")
 MMA_SYNC_OK = re.compile(r"mma\.sync\.aligned\.m16n8k16\.row\.col\.f32\.f16\.f16\.f32")
 CVT_E4M3 = re.compile(r"cvt\.rn\.f16x2\.e4m3x2")
+TCGEN05 = re.compile(r"tcgen05\.mma\.cta_group::\d\.kind::[\w:.]+")
+TCGEN05_OK = re.compile(r"tcgen05\.mma\.cta_group::1\.kind::f8f6f4")
 #: an e4m3 `tl.dot` in a kernel's TTIR: (M, K) x (K, N)
 TT_DOT = re.compile(r"tt\.dot [^\n]*: tensor<(\d+)x(\d+)xf8E4M3FN> \* tensor<(\d+)x(\d+)xf8E4M3FN> -> tensor<(\d+)x(\d+)xf32>")
 #: the PTX each DOT's instructions are (`ptx`)
-FAMILY = {"HopperE4m3QgmmaDot32_v1": "wgmma", "HopperE4m3MmaV2Dot32_v1": "mmav2"}
+FAMILY = {"HopperE4m3QgmmaDot32_v1": "wgmma", "HopperE4m3MmaV2Dot32_v1": "mmav2", "BlackwellE4m3QmmaDot32_v1": "tcgen05"}
 MMAV2 = "HopperE4m3MmaV2Dot32_v1"
 KERNEL_TYPES = {"type": "FusedMoEKernel", "prepare_finalize": "MoEPrepareAndFinalizeNoDPEPModular", "experts": "TritonExperts"}
+#: the experts backend GLM-5.3's rows declare (`TargetProfile.moe_backend`), which the capture builds its kernel with
+MOE_BACKEND = "triton"
+#: the first mismatching (token, slot) pair of a launch, its operands and words, under `--out`
+KEPT = "mismatch"
 
 
 def cdiv(a: int, b: int) -> int:
@@ -181,15 +194,15 @@ def served() -> dict[str, Any]:
     return rec
 
 
-def launch_dot(config: dict[str, Any], swap: bool):
-    """The e4m3 k32 step a `fused_moe_kernel` launch's tile compiles to, the DOT its Programs bind (`fp8_moe.sm90_dot`; Triton's
-    default 4 warps when the config names none)."""
-    return sm90_dot(config["BLOCK_SIZE_M"], config["BLOCK_SIZE_N"], config.get("num_warps", 4), swap)
+def launch_dot(config: dict[str, Any], swap: bool, major: int):
+    """The e4m3 k32 step a `fused_moe_kernel` launch's tile compiles to on a cc ``major``.x device, the DOT its Programs bind
+    (`fp8_moe.launch_dot`; Triton's default 4 warps when the config names none)."""
+    return dot_rule(major, config["BLOCK_SIZE_M"], config["BLOCK_SIZE_N"], config.get("num_warps", 4), swap)
 
 
 def dot_definition(dot_id: str):
     """The DOT a launch record names, by id."""
-    return {d.id: d for d in (HopperE4m3QgmmaDot32, HopperE4m3MmaV2Dot32)}[dot_id]
+    return {d.id: d for d in (HopperE4m3QgmmaDot32, HopperE4m3MmaV2Dot32, BlackwellE4m3QmmaDot32)}[dot_id]
 
 
 def launch_tile(x: dict[str, Any]) -> tuple[int, int, int, int]:
@@ -320,9 +333,10 @@ def _fma_chain(acc, a, b):
     return np.asarray(acc, dtype=np.uint32), nonfin
 
 
-def mmav2_alternatives() -> dict[str, Callable]:
+def mmav2_alternatives(major: int = 9) -> dict[str, Callable]:
     """The models of `HopperE4m3MmaV2Dot32_v1` the MMAv2 probe must refute, each a k32 step: the twin is core's
-    `HOPPER_BF16_M16N8K16` (one group of 16, adder width 26) over `MMAV2_HALVES` (k mod 4 < 2, then >= 2)."""
+    `HOPPER_BF16_M16N8K16` (one group of 16, adder width 26) over `MMAV2_HALVES` (k mod 4 < 2, then >= 2); on cc 10.x also the
+    tcgen05 step its larger tiles take."""
     natural = (np.arange(16), np.arange(16, 32))
     alts = {"natural_k": _halves_step(HOPPER_BF16_M16N8K16, natural),
             "halves_swapped": _halves_step(HOPPER_BF16_M16N8K16, MMAV2_HALVES[::-1])}
@@ -331,6 +345,8 @@ def mmav2_alternatives() -> dict[str, Callable]:
     alts["one_k32"] = _halves_step(dataclasses.replace(HOPPER_BF16_M16N8K16, groups=(32,)), (np.arange(32),))
     alts["qgmma_k32"] = tc_dot32_e4m3
     alts["fma_chain"] = _fma_chain
+    if major >= 10:
+        alts["tcgen05_k32"] = qmma_dot32_e4m3
     return alts
 
 
@@ -415,8 +431,9 @@ def _keys():
             create_fp8_quant_key(static=False, group_shape=GroupShape(1, GROUP)))
 
 
-def moe_config(inter: int):
-    """`FusedMoEConfig` as GLM-5.3's `FusedMoE` layer makes it on one TP rank without EP, its intermediate size the rank's shard."""
+def moe_config(inter: int, backend: str = MOE_BACKEND):
+    """`FusedMoEConfig` as GLM-5.3's `FusedMoE` layer makes it on one TP rank without EP, its intermediate size the rank's shard, its
+    router's f32 logits (`_get_moe_router_dtype`), under the engine's `moe_backend`."""
     import torch
     from vllm.model_executor.layers.fused_moe.activation import MoEActivation
     from vllm.model_executor.layers.fused_moe.config import (
@@ -428,16 +445,24 @@ def moe_config(inter: int):
     return FusedMoEConfig(num_experts=NUM_EXPERTS, experts_per_token=TOP_K, hidden_dim=HIDDEN, intermediate_size=inter,
                           num_local_experts=NUM_EXPERTS, num_logical_experts=NUM_EXPERTS, activation=MoEActivation.SILU, device="cuda",
                           routing_method=RoutingMethodType.DeepSeekV3, moe_parallel_config=FusedMoEParallelConfig.make_no_parallel(),
-                          in_dtype=torch.bfloat16)
+                          in_dtype=torch.bfloat16, router_logits_dtype=torch.float32, moe_backend=backend)
 
 
 def selection() -> dict[str, Any]:
+    """vLLM's own choice (`moe_backend` "auto") and the declared backend's: the kernel is the declared one's, TRITON / TritonExperts,
+    and on cc 9.0 vLLM's own choice is the same (on cc 10.x it is FlashInfer's TRT-LLM experts, which the declaration replaces)."""
+    import torch
     from vllm.model_executor.layers.fused_moe.oracle.fp8 import select_fp8_moe_backend
 
     wkey, akey = _keys()
-    backend, cls = select_fp8_moe_backend(config=moe_config(256), weight_key=wkey, activation_key=akey, allow_vllm_cutlass=False)
-    rec: dict[str, Any] = {"moe": {"backend": getattr(backend, "name", str(backend)), "experts": getattr(cls, "__name__", None)}}
-    rec["moe_ok"] = rec["moe"]["backend"] == "TRITON" and rec["moe"]["experts"] == "TritonExperts"
+    rec: dict[str, Any] = {}
+    for key, backend_name in (("auto", "auto"), ("moe", MOE_BACKEND)):
+        backend, cls = select_fp8_moe_backend(config=moe_config(256, backend_name), weight_key=wkey, activation_key=akey,
+                                              allow_vllm_cutlass=False)
+        rec[key] = {"backend": getattr(backend, "name", str(backend)), "experts": getattr(cls, "__name__", None)}
+    triton = {"backend": "TRITON", "experts": "TritonExperts"}
+    rec["declared"] = MOE_BACKEND
+    rec["moe_ok"] = rec["moe"] == triton and (torch.cuda.get_device_capability()[0] != 9 or rec["auto"] == triton)
     return rec
 
 
@@ -450,7 +475,7 @@ def served_kernel(inter: int, s1, s2):
         select_fp8_moe_backend,
     )
 
-    cfg = moe_config(inter)
+    cfg = moe_config(inter, MOE_BACKEND)
     wkey, akey = _keys()
     backend, cls = select_fp8_moe_backend(config=cfg, weight_key=wkey, activation_key=akey, allow_vllm_cutlass=False)
     qc = make_fp8_moe_quant_config(backend, w1_scale=s1, w2_scale=s2, a1_scale=None, a2_scale=None, block_shape=[GROUP, GROUP])
@@ -583,15 +608,17 @@ def required_cases(quick: bool) -> list[str]:
     return [f"moe/{c[0]}" for c in moe_cases(quick)] + [f"mmav2/{c[0]}" for c in MMAV2_PROBE] + ["sum/planted"]
 
 
-def moe_launches(work: Path, phase: str, name: str, inter: int, M: int, hot: int, seed: int) -> tuple[list[dict], list[dict]]:
+def moe_launches(work: Path, phase: str, name: str, inter: int, M: int, hot: int, seed: int,
+                 keep: str | None = None) -> tuple[list[dict], list[dict]]:
     """One case on the GPU: the served kernel twice, on random operands (phase "moe") or `mmav2_probe`'s x and w1 (phase "mmav2");
-    returns (launch records, comparison jobs)."""
+    returns (launch records, comparison jobs), whose first mismatching pair a launch keeps under ``keep``."""
     import torch
     from vllm.model_executor.layers.fused_moe.activation import MoEActivation
 
     from verity_vllm.definitions.registry.fp8_moe import check_statics
 
     probe = phase == "mmav2"
+    major = torch.cuda.get_device_capability()[0]
     gen = torch.Generator(device="cuda").manual_seed(seed)
     if probe:
         x, w1 = mmav2_probe(gen, M, NUM_EXPERTS * 2 * inter, HIDDEN)
@@ -650,7 +677,7 @@ def moe_launches(work: Path, phase: str, name: str, inter: int, M: int, hot: int
                "config": L["config"], "KB": L["KB"], "SWAP": L["SWAP"], "block_shape": L["block_shape"], "flags": L["flags"], "bias": L["bias"],
                "mul_routed_weight": L["mul_routed_weight"], "top_k": L["top_k"], "experts_used": int(used.size),
                "deterministic": same_words(L["C"], twin["C"]), "assignment_ok": _assignment_ok(L, ids_flat),
-               "dot": launch_dot(L["config"], L["SWAP"]).id}
+               "dot": launch_dot(L["config"], L["SWAP"], major).id}
         rec["statics_ok"] = (statics_known and L["block_shape"] == [GROUP, GROUP] and L["flags"] == [True, False, False, False, False]
                              and not L["bias"] and L["mul_routed_weight"] == (kind == "w2") and L["top_k"] == (TOP_K if kind == "w13" else 1)
                              and n_pairs == M * TOP_K)
@@ -664,7 +691,8 @@ def moe_launches(work: Path, phase: str, name: str, inter: int, M: int, hot: int
             arrays["gu"], arrays["act"] = _u16(act["in"]), _u16(act["out"])
         job = {"phase": phase, "case": name, "launch": kind, "K": int(K), "N": int(N), "KB": L["KB"], "SWAP": L["SWAP"], "dot": rec["dot"],
                "mul": L["mul_routed_weight"], "top_k": L["top_k"], "pairs": int(n_pairs), "statics_known": statics_known,
-               "alternatives": probe and kind == "w13", "paths": _save(work / f"{phase}_{name}_{kind}", **arrays)}
+               "alternatives": probe and kind == "w13", "major": major, "keep": keep,
+               "paths": _save(work / f"{phase}_{name}_{kind}", **arrays)}
         for p0, p1 in _chunks(n_pairs, N * K // 32 * (1 + 10 * job["alternatives"])):
             jobs.append({**job, "pair_range": [p0, p1], "reference": p0 == 0,
                          "quant_rows": list(range(cdiv(p0, TOP_K), cdiv(p1, TOP_K))) if kind == "w13" else []})
@@ -739,7 +767,7 @@ def compare_moe(job: dict[str, Any]) -> dict[str, Any]:
             rec["twin_mismatch"] += list(y) != q.tolist() + s.tolist()
     if not job["statics_known"]:
         return {**out, **rec, "words": (p1 - p0) * N, "unresolved": (p1 - p0) * N}
-    alts = mmav2_alternatives() if job["alternatives"] else {}
+    alts = mmav2_alternatives(job.get("major", 9)) if job["alternatives"] else {}
     for p in range(p0, p1):
         t, u = p // top_k, int(a["umap"][int(a["ids"][p])])
         g = int(a["tw"][p]) if job["mul"] else None
@@ -752,7 +780,15 @@ def compare_moe(job: dict[str, Any]) -> dict[str, Any]:
         rec["unresolved"] += int(nonfin.sum())
         if bad.size and rec["first_mismatch"] is None:
             rec["first_mismatch"] = {"pair": p, "token": t, "expert": int(a["ids"][p]), "column": int(bad[0]), "want": int(want[bad[0]]),
-                                     "kernel": int(got[bad[0]])}
+                                     "kernel": int(got[bad[0]]), "words_bad": int(bad.size),
+                                     "dots": {name: int((moe_expert_fp8_block_row(*operands, G=GROUP, KB=KB, swap=SWAP, g=g, dot=name)[0]
+                                                         != got).sum()) for name in ("hopper", "blackwell", "mmav2")}}
+            if job.get("keep"):
+                d = Path(job["keep"])
+                d.mkdir(parents=True, exist_ok=True)
+                np.savez_compressed(d / f"{job['phase']}_{job['case']}_{job['launch']}_p{p}.npz", xq=operands[0], sx=operands[1],
+                                    w=operands[2], ws=operands[3], g=np.asarray([-1 if g is None else g], np.int64), kernel=got,
+                                    want=want, KB=KB, SWAP=SWAP, dot=job["dot"])
         for alt, step in alts.items():
             other, _ = moe_expert_fp8_block_row(*operands, G=GROUP, KB=KB, swap=SWAP, g=g, dot=step)
             rec["refuted"][alt] = rec["refuted"].get(alt, 0) + int((other != got).sum())
@@ -806,21 +842,25 @@ def compare(job: dict[str, Any]) -> dict[str, Any]:
 
 # --------------------------------------------------------------------------------------------------------------- ptx and bind
 def ptx_family(text: str) -> str | None:
-    """The DOT family a kernel's PTX runs: "wgmma" (every wgmma k32 e4m3, no mma.sync), "mmav2" (every mma.sync the f16 m16n8k16
-    with an f32 accumulator, on e4m3 widened by `cvt.rn.f16x2.e4m3x2`, no wgmma), else None (neither, both, or another form: a
-    kernel with neither runs its dot on FMAs)."""
-    wg, ms = WGMMA.findall(text), MMA_SYNC.findall(text)
-    if wg and not ms and all(WGMMA_OK.fullmatch(w) for w in wg):
+    """The DOT family a kernel's PTX runs: "wgmma" (every wgmma k32 e4m3, no mma.sync), "tcgen05" (every tcgen05.mma
+    `cta_group::1.kind::f8f6f4`, no wgmma or mma.sync), "mmav2" (every mma.sync the f16 m16n8k16 with an f32 accumulator, on e4m3
+    widened by `cvt.rn.f16x2.e4m3x2`, no wgmma or tcgen05), else None (none, several, or another form: a kernel with none runs its
+    dot on FMAs)."""
+    wg, ms, tc = WGMMA.findall(text), MMA_SYNC.findall(text), TCGEN05.findall(text)
+    if wg and not ms and not tc and all(WGMMA_OK.fullmatch(w) for w in wg):
         return "wgmma"
-    if ms and not wg and all(MMA_SYNC_OK.fullmatch(m) for m in ms) and CVT_E4M3.search(text):
+    if tc and not wg and not ms and all(TCGEN05_OK.fullmatch(t) for t in tc):
+        return "tcgen05"
+    if ms and not wg and not tc and all(MMA_SYNC_OK.fullmatch(m) for m in ms) and CVT_E4M3.search(text):
         return "mmav2"
     return None
 
 
-def ptx(triton_cache: Path, tiles: Set[tuple[int, int, int, int]] = frozenset()) -> dict[str, Any]:
+def ptx(triton_cache: Path, tiles: Set[tuple[int, int, int, int]] = frozenset(), major: int = 9) -> dict[str, Any]:
     """Every `fused_moe_kernel` the run compiled (one Triton cache entry per specialization): its e4m3 `tt.dot` (M, N, K) from the
-    TTIR, its warps from the entry's metadata, the DOT family `fp8_moe.sm90_dot` gives that tile, and the family its PTX runs
-    (`ptx_family`); ok when every kernel's two agree and every launch's tile (`launch_tile`) is among the kernels."""
+    TTIR, its warps from the entry's metadata, the DOT family `fp8_moe.launch_dot` gives that tile on a cc ``major``.x device, and
+    the family its PTX runs (`ptx_family`); ok when every kernel's two agree and every launch's tile (`launch_tile`) is among the
+    kernels."""
     kernels: dict[str, Any] = {}
     for f in sorted(glob.glob(str(triton_cache / "**" / "fused_moe_kernel*.ptx"), recursive=True)):
         p = Path(f)
@@ -830,10 +870,11 @@ def ptx(triton_cache: Path, tiles: Set[tuple[int, int, int, int]] = frozenset())
         warps = json.loads(meta.read_text()).get("num_warps") if meta.exists() else None
         k: dict[str, Any]
         k = {"wgmma": dict(Counter(WGMMA.findall(text))), "mma_sync": dict(Counter(MMA_SYNC.findall(text))),
-             "cvt_e4m3": len(CVT_E4M3.findall(text)), "tt_dot": sorted({tuple(map(int, d)) for d in dots}), "num_warps": warps}
+             "tcgen05": dict(Counter(TCGEN05.findall(text))), "cvt_e4m3": len(CVT_E4M3.findall(text)),
+             "tt_dot": sorted({tuple(map(int, d)) for d in dots}), "num_warps": warps}
         shapes = {(int(m), int(n), int(kk)) for m, kk, _, n, _, _ in dots}
         k["tile"] = [*next(iter(shapes)), warps] if len(shapes) == 1 and isinstance(warps, int) else None
-        k["expected"] = FAMILY[sm90_dot(k["tile"][0], k["tile"][1], warps, False).id] if k["tile"] else None
+        k["expected"] = FAMILY[dot_rule(major, k["tile"][0], k["tile"][1], warps, False).id] if k["tile"] else None
         k["observed"] = ptx_family(text)
         k["ok"] = k["expected"] is not None and k["observed"] == k["expected"]
         kernels[str(p.relative_to(triton_cache))] = k
@@ -896,11 +937,15 @@ def _totals_ok(phase: str, t: dict[str, Any]) -> bool:
             and t["act_quant_rows"] > 0 and t["act_quant_mismatch"] == 0 and t["reference_act_quant_rows"] > 0)
 
 
-def _refuted_ok(phase: str, refuted: dict[str, int]) -> bool:
+def _refuted_ok(phase: str, refuted: dict[str, int], major: int = 9) -> bool:
     if phase == "moe":
         return True
-    names = mmav2_alternatives() if phase == "mmav2" else moe_sum_alternatives()
+    names = mmav2_alternatives(major) if phase == "mmav2" else moe_sum_alternatives()
     return set(refuted) == set(names) and all(refuted[n] > 0 for n in names)
+
+
+def _major(doc: dict[str, Any]) -> int:
+    return int(str(doc["gate"].get("torch_capability", "9.0")).split(".")[0])
 
 
 def _case(x: dict[str, Any]) -> str:
@@ -933,7 +978,7 @@ def cases(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
     for key, c in out.items():
         phase = key.split("/")[0]
         errors = [e for e in doc["errors"] if e == key or e.startswith(f"compare/{key}/")]
-        c["ok"] = (c["launches_ok"] and _totals_ok(phase, c["totals"]) and _refuted_ok(phase, c["refuted"]) and not errors
+        c["ok"] = (c["launches_ok"] and _totals_ok(phase, c["totals"]) and _refuted_ok(phase, c["refuted"], _major(doc)) and not errors
                    and (phase != "mmav2" or c["dots"].get("w13") == MMAV2))
     return out
 
@@ -998,7 +1043,7 @@ def run(out: str, scratch: str | None, min_driver: int, want_cc: str, want_sms: 
         todo = ([("moe", c) for c in moe_cases(quick)] if "moe" in only else []) + ([("mmav2", c) for c in MMAV2_PROBE] if "mmav2" in only else [])
         for i, (phase, (name, inter, M, hot)) in enumerate(todo):
             try:
-                launches, mjobs = moe_launches(work, phase, name, inter, M, hot, 9000 + i)
+                launches, mjobs = moe_launches(work, phase, name, inter, M, hot, 9000 + i, str(outdir / KEPT))
                 _record_launches(doc, launches)
                 jobs += mjobs
             except Exception as e:  # noqa: BLE001
@@ -1015,7 +1060,7 @@ def run(out: str, scratch: str | None, min_driver: int, want_cc: str, want_sms: 
                 print(f"[glm53-block-fp8] sum planted ERROR {doc['errors']['sum/planted'][:400]}", flush=True)
     experts = [x for x in doc["launches"] if "config" in x]
     doc["dots"] = dict(Counter(x["dot"] for x in experts))
-    doc["ptx"] = ptx(work / "triton_cache", {launch_tile(x) for x in experts}) if experts else {"ok": None}
+    doc["ptx"] = ptx(work / "triton_cache", {launch_tile(x) for x in experts}, _major(doc)) if experts else {"ok": None}
     print(f"[glm53-block-fp8] ptx {json.dumps(doc['ptx'])}", flush=True)
     try:
         doc["bind"] = bind_check({(x["K"], x["N"], x["KB"], x["SWAP"], x["dot"]) for x in experts})

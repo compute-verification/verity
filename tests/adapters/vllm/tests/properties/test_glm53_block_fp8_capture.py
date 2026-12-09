@@ -326,6 +326,36 @@ def test_the_ptx_scan_takes_each_kernels_family_from_its_tile(tmp_path) -> None:
     assert X.ptx(tmp_path / "nothing")["ok"] is False
 
 
+TCGEN05_PTX = "tcgen05.mma.cta_group::1.kind::f8f6f4 [%r1], %rd1, %rd2, %r2, p;\n"
+
+
+def test_on_cc_10_the_ptx_scan_takes_tcgen05_for_bm64_tiles_and_mmav2_below(tmp_path) -> None:
+    """On cc 10.x a 64x128 tile's dot is tcgen05 `kind::f8f6f4` and a 16x64 one's MMAv2 on widened e4m3; wgmma, another kind, or
+    tcgen05 beside mma.sync is no family."""
+    _kernel(tmp_path / "a", 64, 128, 128, 4, TCGEN05_PTX * 4)
+    _kernel(tmp_path / "b", 16, 128, 64, 4, MMAV2_PTX)
+    got = X.ptx(tmp_path, {(64, 128, 128, 4), (16, 64, 128, 4)}, 10)
+    assert got["ok"] and got["families"] == {"tcgen05": 1, "mmav2": 1}
+    assert got["kernels"]["a/fused_moe_kernel.ptx"]["tcgen05"] == {TCGEN05_PTX.split(" ")[0]: 4}
+    assert X.ptx(tmp_path, {(64, 128, 128, 4), (16, 64, 128, 4)}, 9)["ok"] is False
+    bad = {"a": (64, 128, 128, 4, WGMMA_PTX), "b": (64, 128, 128, 4, TCGEN05_PTX.replace("f8f6f4", "mxf8f6f4.block_scale")),
+           "c": (64, 128, 128, 4, TCGEN05_PTX + MMAV2_PTX), "d": (16, 128, 64, 4, TCGEN05_PTX)}
+    for name, (M, Kd, Nd, warps, text) in bad.items():
+        _kernel(tmp_path / "bad" / name / "k", M, Kd, Nd, warps, text)
+        assert X.ptx(tmp_path / "bad" / name, major=10)["ok"] is False, name
+
+
+def test_the_b300_default_tiles_bind_mmav2_to_64_tokens_and_tcgen05_above() -> None:
+    """No tuned file names the B300, so `get_default_config` gives 16 x 64 to 8 tokens, 16 x 128 to 64, 64 x 128 above, no
+    SWAP_AB; the BLOCK_SIZE_M 64 tile is tcgen05's, `BlackwellE4m3QmmaDot32_v1`."""
+    default = {1: (16, 64), 8: (16, 64), 64: (16, 128), 256: (64, 128)}
+    got = {m: X.launch_dot({"BLOCK_SIZE_M": bm, "BLOCK_SIZE_N": bn, "num_warps": 4}, False, 10).id for m, (bm, bn) in default.items()}
+    assert got == {1: MV, 8: MV, 64: MV, 256: "BlackwellE4m3QmmaDot32_v1"}
+    with pytest.raises(ValueError):
+        X.launch_dot({"BLOCK_SIZE_M": 16, "BLOCK_SIZE_N": 64}, True, 10)
+    assert "tcgen05_k32" in X.mmav2_alternatives(10) and "tcgen05_k32" not in X.mmav2_alternatives(9)
+
+
 #: entries of vLLM d9105ea80's fused_moe/configs/E=256,N=256,device_name=NVIDIA_H200,dtype=fp8_w8a8,block_shape=[128,128].json
 H200_TP8 = {"1": {"BLOCK_SIZE_M": 8, "BLOCK_SIZE_N": 32, "BLOCK_SIZE_K": 128, "GROUP_SIZE_M": 1, "num_warps": 4, "num_stages": 4},
             "2": {"BLOCK_SIZE_M": 8, "BLOCK_SIZE_N": 32, "BLOCK_SIZE_K": 128, "GROUP_SIZE_M": 1, "num_warps": 4, "num_stages": 5},
@@ -338,7 +368,7 @@ def test_the_h200_decode_tiles_are_mmav2_and_the_rest_wgmma() -> None:
     """The tuned tiles the probe cases run at (M = 1 and 5: 8x32, and 8x64 under SWAP_AB) bind `HopperE4m3MmaV2Dot32_v1`; from
     16 rows on, the QGMMA step."""
     swap = {m: c["BLOCK_SIZE_M"] < 64 and c["BLOCK_SIZE_N"] >= 64 for m, c in H200_TP8.items()}
-    assert {m: X.launch_dot(H200_TP8[m], s).id for m, s in swap.items()} == {"1": MV, "2": MV, "4": MV, "256": WG, "1024": WG}
+    assert {m: X.launch_dot(H200_TP8[m], s, 9).id for m, s in swap.items()} == {"1": MV, "2": MV, "4": MV, "256": WG, "1024": WG}
     assert [X.launch_tile({"config": H200_TP8[m], "SWAP": swap[m], "KB": 128}) for m in ("1", "4", "256")] == \
         [(8, 32, 128, 4), (64, 8, 128, 4), (128, 16, 128, 4)]
     assert [c[2] for c in X.MMAV2_PROBE] == [1, 5] and all(c[1] == 256 for c in X.MMAV2_PROBE)
@@ -464,7 +494,7 @@ def test_main_end_to_end_on_stubbed_launches(tmp_path, monkeypatch, capsys) -> N
     monkeypatch.setattr(X, "selection", lambda: {"moe_ok": True})
     scanned = []
 
-    def ptx(cache, tiles):
+    def ptx(cache, tiles, major=9):
         scanned.append(tiles)
         return {"files": 2, "kernels": {}, "ok": True}
 
@@ -477,10 +507,10 @@ def test_main_end_to_end_on_stubbed_launches(tmp_path, monkeypatch, capsys) -> N
              "probe_decode": ({"BLOCK_SIZE_M": 8, "BLOCK_SIZE_N": 32, "BLOCK_SIZE_K": 128, "num_warps": 4}, 128, False)}
     seen = []
 
-    def moe(work, phase, name, inter, M, hot, seed):
+    def moe(work, phase, name, inter, M, hot, seed, keep=None):
         seen.append((phase, name, seed))
         cfg, KB, swap = tiles[name]
-        dot = X.launch_dot(cfg, swap).id
+        dot = X.launch_dot(cfg, swap, 9).id
         at = {"phase": phase, "case": name}
         launches = [{**at, "launch": "chain", "ok": True, "kernel": X.KERNEL_TYPES, "counts": {}}]
         jobs = []
