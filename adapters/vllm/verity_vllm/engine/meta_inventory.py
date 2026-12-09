@@ -329,7 +329,7 @@ def _selections() -> dict[str, Any]:
         from vllm.model_executor.kernels.linear.cute_dsl.skinny_gemm import shape_dynamic_skinny_gemm
 
         out["cute_skinny_gemm"] = bool(shape_dynamic_skinny_gemm.is_available())
-    except (ImportError, AttributeError, RuntimeError) as e:
+    except Exception as e:  # noqa: BLE001 - recorded like the switches above: a build without the kernel names why
         out["cute_skinny_gemm_error"] = repr(e)
     import vllm.envs as envs
 
