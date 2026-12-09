@@ -5,7 +5,8 @@
 
 The stand-in keeps a TP8 rank's shapes at TP1: 8 heads, the dense and expert intermediates divided by 8, all 256 experts, four
 layers (three dense, one MoE with its own indexer), random weights. It is served at class G's limits, experts and top-k
-(`engine_classes`), eager, one request of ``--prompt`` tokens and ``--decode`` more. ``check`` folds the log with the stand-in's
+(`engine_classes`, the top-k through `benchmarks/dsa_topk`'s plugin), eager and not batch invariant (vLLM has no sparse MLA
+backend for batch invariance on a cc 10.x card), one request of ``--prompt`` tokens and ``--decode`` more. ``check`` folds the log with the stand-in's
 derived profile at TP1 (`generic.build_profile`), evaluates each bound Call (`evaluate_batch`) on its operands as `a11.operands`
 reads them and holds its returns to the capture (`a11.call_twin`); ``OUT/table.json`` has, per step, layer and launch, the Calls
 bound and exact, bound and mismatched (words), bound and not evaluated, and the launches no pattern binds with the reason.
@@ -66,12 +67,16 @@ def capture(a) -> int:
           "sampling": {"variant": "greedy", "ignore_eos": True}, "case": ROLE, "execution": "eager",
           "engine": {"revision": REVISION}}
     (out / "workload.json").write_text(json.dumps(wl, indent=1) + "\n")
-    env = {**os.environ, **DSA_TOPK_ENV, "VLLM_USE_V2_MODEL_RUNNER": "0"}
+    sys.path.insert(0, str(HERE.parent / "dsa_topk"))
+    import dsa_topk
+    site = dsa_topk.site(out / "site")
+    env = {**os.environ, **DSA_TOPK_ENV, "VERITY_DSA_TOPK_LOG": str(out / "topk-log"), "VLLM_USE_V2_MODEL_RUNNER": "0",
+           "PYTHONPATH": os.pathsep.join([str(site), os.environ.get("PYTHONPATH", "")])}
     args = [sys.executable, "-m", "verity_vllm.pipeline.cli", "m1-capture", "--workload", str(out / "workload.json"),
             "--out", str(out / "cap"), "--checkpoints", str(out / "checkpoints.json"), "--case", ROLE,
             "--snapshot-steps", ",".join(str(s) for s in range(a.decode + 1)),
             "--snapshot-max-bytes", str(8 << 30), "--snapshot-max-bytes-op", str(8 << 30),
-            "--target", json.dumps({"moe_backend": "triton"}),
+            "--target", json.dumps({"moe_backend": "triton", "batch_invariant": False}),
             "--engine-arg", 'load_format="dummy"', "--engine-arg", "max_model_len=4096",
             *(x for k, v in CLASS_G_SERVED.items() for x in ("--engine-arg", f"{k}={v}"))]
     print("[standin]", " ".join(args), flush=True)
