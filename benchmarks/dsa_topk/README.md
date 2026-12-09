@@ -95,7 +95,7 @@ outputs unpatched and canonical across processes and repetitions, whether the ca
 k-th, and whether rows of at most `k` keys are unchanged. `stress.py time` writes `time.json`: the device time a call
 (CUDA events, queued behind a sleep) and the host time, unpatched and canonical, per parameter variant (`--variants`;
 `present` is the exact pass on every row). `stress.py share` writes `share.json`: per served shape (a prompt prefilled
-in chunks of 256 rows, a decode step of 1 to 512 rows at 16,384 or 65,536 keys) the indexer's logits, the unpatched
+in chunks of 256 rows, a decode step of 1 to 512 rows at 16,384 or 65,536 keys, random keys in both) the indexer's logits, the unpatched
 selector and each variant's canonical one, a call each, and each variant's added time.
 `stress.py definition --out DIR [--result RUN_DIR/result.json]` holds each of the plugin's `MODES` to the registry's
 own `topk_set` (read from its source, since the venv has no `verity`) on `cooperative_topk` at served decode shapes: 6
