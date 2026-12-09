@@ -78,6 +78,7 @@
                                "run_record_rerun": "art:6b7ecd75224e194d76da55a3b4fa7e5a709f04e88e9dd7701dfe8cbd55e043aa",
                                "run_record_mufu": "art:3214e864ad3f1e2315c45d116a06c908779f0700a5b3a382510e972572f61c47",
                                "run_record_sass": "art:0f214611ef11b42f207773c02d6ee656ad4b769a49790e105ffc4133c97291a6"},
+  "glm53_b300_cublas_routes": {"run_record": "art:059232ee8730db1f6359d3fc61a89273c234574b3d273451360e6eaf6fc150fc"},
   "dsa_topk_order_probe": {"run_record": "art:9a06ae7d490464e126c5a0df1da8aa3d258855a84d56d0ce3a49bc3af6fe5c47"},
   "int8_fattn_ref_check": {"run_record": "art:ce14e4410c5683fc9f3654557dfc016e6c658df28223eb48a609c86be8dfa266"},
   "silu_edge_cases": {"result": "art:8633f9d2eeeb0db218644d3795d8c14c08a6cb9d067af9ee485f4dbadfcb16ec"},

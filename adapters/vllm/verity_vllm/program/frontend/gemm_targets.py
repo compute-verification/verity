@@ -294,7 +294,7 @@ REGISTERED: dict[str, GemmTarget] = {
                                 "FLASHMLA_SPARSE refuse it), and no batch-invariant launch on cc 10.3 has a correspondence run",
         kernels={"sparse_mla": "trtllm_gen", "sparse_mla_fp8": "trtllm_gen", "dense_mha_prefill": "trtllm_ragged",
                  "masked_mha_prefill": "fa4_masked", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
-                 "dsa_mqa_logits": "deepgemm_blackwell"},
+                 "dsa_mqa_logits": "deepgemm_blackwell", "bf16_linear": "cublas", "bf16_f32out": "cublas", "fp8_moe_experts": "trtllm_moe"},
         evidence=(f"glm53_b300_sparse_mla_capture ({EVIDENCE['glm53_b300_sparse_mla_capture']['run_record']}): the TRT-LLM-gen "
                   "sparse MLA decode's bf16 tcgen05 kind::f16 steps equal HopperBF16WgmmaDot16_v1 in SparseMlaBlackwell_v1 (`sparse_mla`)",
                   f"glm53_b300_fp8_capture ({EVIDENCE['glm53_b300_fp8_capture']['run_record']}): DeepGEMM's cc 10.x fp8 linear equals "
@@ -308,7 +308,15 @@ REGISTERED: dict[str, GemmTarget] = {
                   f"glm53_b300_prefill_capture ({EVIDENCE['glm53_b300_prefill_capture']['run_record']}): the prefill of at most TOPK "
                   "keys, TRT-LLM-gen's ragged MHA, equals RaggedMhaBlackwell_v1 and RaggedMhaBlackwellContext_v1 "
                   "(`dense_mha_prefill`), and past TOPK FA4's masked MHA equals MaskedMhaBlackwell_v1 and MaskedMhaBlackwellContext_v1 "
-                  "(`masked_mha_prefill`)")),
+                  "(`masked_mha_prefill`)",
+                  f"glm53_b300_cublas_routes ({EVIDENCE['glm53_b300_cublas_routes']['run_record']}): cuBLAS's bf16-output and f32-output "
+                  "routes on the B300 at GLM-5.3's linear and router shapes, each the one candidate whose twin computes every word of the "
+                  "route probe (`acquire.served.probe_routes`), pinned in device_pins/NVIDIA_B300_SXM6_AC.json (`bf16_linear`, "
+                  "`bf16_f32out`); a shape the pin lacks is refused",
+                  f"glm53_trtllm_moe_capture ({EVIDENCE['glm53_trtllm_moe_capture']['run_record']}): FlashInfer's TRT-LLM fused FP8 "
+                  "block-scale MoE on the B300 equals the trtllm_moe Definitions (TrtllmRouter_v1, TrtllmGemm1Row_v1, "
+                  "TrtllmSwigluFp8Block_v1, TrtllmGemm2Row_v1, TrtllmFinalize_v1), which TrtllmRoutedExperts_v1 composes "
+                  "(`fp8_moe_experts`)")),
 }
 
 

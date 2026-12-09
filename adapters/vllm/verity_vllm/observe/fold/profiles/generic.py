@@ -55,6 +55,7 @@ from verity_vllm.observe.fold.profiles.gen_ln_patterns import ResidualAddPattern
 from verity_vllm.observe.fold.profiles.gen_ov_moe_patterns import (FUSED_MOE_NUM_STAGES, FUSED_MOE_NUM_WARPS, FUSED_MOE_PINS, MOE_CONSTRUCTION_PATTERNS,
                                   MOE_FP8_CONSTRUCTION_PATTERNS, ROUTER_VPT_BY_E, MoEFusedExperts, MoEFusedExpertsFp8)
 from verity_vllm.observe.fold.profiles.gen_shared_moe_patterns import MoEFusedSharedExpertsFp8
+from verity_vllm.observe.fold.profiles.gen_trtllm_moe_patterns import MoEFusedSharedExpertsTrtllm
 from verity_vllm.program.frontend.target_profile import TargetProfile
 
 __all__ = ["derive_config", "effective_sliding_window", "module_name", "rank_hf_config", "router_vpt_bf16",
@@ -506,7 +507,8 @@ def _dsa_patterns(C: dict[str, Any], patterns: list) -> list:
         raise ValueError(f"dsa-moe requires the recorded block-128 FP8 experts, got FP8_BLOCK={C.get('FP8_BLOCK')!r}")
     out = with_tuned_gemm(patterns)
     moe = MoEFusedSharedExpertsFp8(C, group=int(C["FP8_BLOCK"]), gate_spec=None)
-    out[next(i for i, p in enumerate(out) if type(p).__name__ == "GemmLaunchTuned") + 1:0] = [moe, ResidualAddPattern()]
+    out[next(i for i, p in enumerate(out) if type(p).__name__ == "GemmLaunchTuned") + 1:0] = [MoEFusedSharedExpertsTrtllm(C), moe,
+                                                                                          ResidualAddPattern()]
     return dsa_patterns() + out
 
 
