@@ -20,9 +20,10 @@ One GPU process writes, under `--out`:
                   tactic's words.
   cubins/, sass/  every cubin FlashInfer loaded (`get_artifact`: name, sha256, bytes) and its SASS, and the SASS of the fused-MoE
                   module's library (`cuobjdump -sass`), with each one's instruction counts (`MNEMONICS`).
+  mufu.json       MUFU ex2 / rcp and tanh on every 32-bit word against the pinned tables (the activation's and routing's units).
 
     cd adapters/vllm; PY=$WORK/venv312/bin/python     # PYTHONPATH as for the other captures
-    $PY tests/properties/glm53_trtllm_moe_capture_gpu.py --out DIR --want-cc 10.3 --want-sms 148 [--only select,time,words,sass]
+    $PY tests/properties/glm53_trtllm_moe_capture_gpu.py --out DIR --want-cc 10.3 --want-sms 148 [--only select,time,words,sass,mufu]
     FLASHINFER_CUDA_ARCH_LIST=10.3a $PY tests/properties/glm53_trtllm_moe_capture_gpu.py --out DIR --only build   # no GPU
 """
 from __future__ import annotations
@@ -59,7 +60,7 @@ WARMUP, ITERS = 10, 50
 WEIGHT_SEED = 9100
 #: a device block larger than this keeps only its digest under `words/`
 BLOCK_CAP = 96 << 20
-PHASES = ("select", "time", "words", "sass")
+PHASES = ("select", "time", "words", "sass", "mufu")
 OP = "flashinfer::trtllm_fp8_block_scale_moe"
 #: (name, I per rank, parallel overrides, env overrides)
 REGIMES = (("tp8", 256, {}, {}), ("tp4", 512, {}, {}), ("tp2", 1024, {}, {}), ("tp1", 2048, {}, {}),
@@ -622,6 +623,34 @@ def build(outdir: Path) -> dict[str, Any]:
     return rec
 
 
+def mufu_tables(outdir: Path) -> dict[str, Any]:
+    """MUFU ex2 / rcp (`fa2_target_capture_gpu.mufu`) and tanh (`fa2_softcap_capture_gpu.tanh_probe`) on every 32-bit word, the units
+    the activation and routing kernels use; a mismatching table is kept under `outdir`."""
+    import tempfile
+
+    import torch
+
+    from tests.properties import fa2_softcap_capture_gpu as S
+
+    p = torch.cuda.get_device_properties(0)
+    sm = f"sm_{p.major}{p.minor}"
+    with tempfile.TemporaryDirectory(dir=outdir) as work:
+        rec: dict[str, Any] = {"sm": sm, "mufu": C.mufu(Path(work), sm)}
+        for b in rec["mufu"]["builds"].values():
+            if b.get("tables_kept"):
+                kept = outdir / Path(b["tables_kept"]).name
+                os.replace(b["tables_kept"], kept)
+                b["tables_kept"] = str(kept)
+        words, lo, trec = S.tanh_table()
+        ref = Path(work) / "tanh_sm89_table.bin"
+        words.tofile(ref)
+        del words
+        rec["tanh"] = {"table": trec, "probe": S.tanh_probe(Path(work), outdir, ref, lo, int(trec["hi"], 16), sm)}
+    rec["ok"] = bool(rec["mufu"]["ok"] and rec["tanh"]["table"]["ok"] and rec["tanh"]["probe"]["ok"])
+    print(f"[glm53-trtllm] mufu ok={rec['ok']} {json.dumps(rec)[:1200]}", flush=True)
+    return rec
+
+
 # ---------------------------------------------------------------------------------------------------------------------- run
 def run(out: str, min_driver: int, want_cc: str, want_sms: int, only: set[str]) -> dict[str, Any]:
     outdir = Path(out)
@@ -684,6 +713,11 @@ def run(out: str, min_driver: int, want_cc: str, want_sms: int, only: set[str]) 
                 _dump(outdir / "sass.json", sass(outdir, hooks))
             except Exception as e:  # noqa: BLE001
                 doc["errors"]["sass"] = _error(e)
+        if "mufu" in only:
+            try:
+                _dump(outdir / "mufu.json", mufu_tables(outdir))
+            except Exception as e:  # noqa: BLE001
+                doc["errors"]["mufu"] = _error(e)
         doc["cubins"], doc["libraries"] = hooks.cubins, sorted(set(hooks.libraries))
     try:
         import flashinfer
