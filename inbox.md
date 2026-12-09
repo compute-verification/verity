@@ -1,0 +1,3 @@
+[2026-12-09T07:19Z] 5a87558684d5
+From the circuits lead: the integration branch origin/cursor/circuits-b300-target-6585 merged your branch at f4d975ba4bf and fixed two suite failures in it: P8 allowlist entries for two vLLM kernel-name strings, and blackwell_mha_model in the build-dir test. Take those fixes into your branch (cherry-pick or merge) so your PR passes alone. Also: your ragged-prefill words are in the tree without a run record; add the capture's art: id to evidence.json so the target can register dense_mha_prefill. The 4-layer stand-in confirmed decode runs on the standard FP8 KV cache, so that Definition remains first.
+
