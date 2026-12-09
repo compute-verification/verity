@@ -1,12 +1,18 @@
-"""`registry.trtllm_moe` (FlashInfer TRT-LLM fused MoE's routing, activation and finalize) against its numpy twins
-(`numerics.trtllm_moe_twins`) on edge words, and the twins against the words a B300 wrote at vLLM's defaults.
+"""`registry.trtllm_moe` (FlashInfer TRT-LLM fused MoE's routing, GEMMs, activation and finalize) against its numpy twins
+(`numerics.trtllm_moe_twins`) on edge words, and the twins and Definitions against the words a B300 wrote at vLLM's defaults.
 
-`fixtures/trtllm_moe_b300.npz`, from one `glm53_trtllm_moe_capture_gpu.py` run's `words/` (the run's id is `EVIDENCE`'s
-`glm53_trtllm_moe_capture`): per token count of `CASES`, the logits, the f32 bias, the device's expert weights and ids; rows of
-GEMM1's output with its scales and the activation kernel's output for them; and the FC2 rows of tokens with their final words.
-`python tests/adapters/vllm/verity_vllm/definitions/test_trtllm_moe.py --write RUN_OUT_DIR` rewrites it from a run's `out/trtllm`.
+`fixtures/trtllm_moe_b300.npz` is one `glm53_trtllm_moe_capture_gpu.py` run's `fixture.npz` (the run is `EVIDENCE`'s
+`glm53_trtllm_moe_capture`): per token count M of `CASES`, the logits, device expert weights and ids of its first tokens; two
+slots' GEMM1 input, GEMM1 output, activation output and GEMM2 output; one token's FC2 rows and final words; the seed and each
+expert's weight digest, from which `_expert` regenerates a slot's expert.
+`python tests/adapters/vllm/verity_vllm/definitions/test_trtllm_moe.py --write RUN_OUT_DIR` copies it from a run's `out/trtllm`.
 """
 from __future__ import annotations
+
+import hashlib
+import shutil
+import sys
+from pathlib import Path
 
 import numpy as np
 from verity.circuits.defs import bind
@@ -14,6 +20,10 @@ from verity.circuits.evaluation import evaluate
 
 from verity_vllm.definitions.numerics import trtllm_moe_twins as T
 from verity_vllm.definitions.registry import trtllm_moe as TM
+
+FIXTURE = Path(__file__).parent / "fixtures" / "trtllm_moe_b300.npz"
+CASES = (1, 5, 64, 256, 1024)
+E, TOPK, SCALE, HIDDEN, INTER = 256, 8, 2.5, 6144, 256
 
 RNG = np.random.default_rng(20)
 EDGE = np.array([0, 0x80000000, 0x7F800000, 0xFF800000, 0x7FC00000, 0xFFC00000, 0x7FFFFFFF, 0x00000001, 0x807FFFFF, 0x00800000,
@@ -106,3 +116,77 @@ def test_finalize_is_its_twin():
     f = T.finalize_rows(w, y)
     F = bind(TM.TrtllmFinalize, K=K)
     assert [[evaluate(F, w[t].tolist(), y[t, :, h].tolist())[0] for h in range(H)] for t in range(3)] == f.tolist()
+
+
+# ------------------------------------------------------------------------------------------------------ the B300's words
+def _expert(fx, e: int) -> dict[str, np.ndarray]:
+    """The capture's `expert_weights` for expert e, held to the run's digest of it."""
+    rng = np.random.default_rng([int(fx["seed"]), e])
+
+    def e4m3(shape):
+        b = rng.integers(0, 256, shape, dtype=np.uint8)
+        return np.where((b & 0x7F) == 0x7F, b ^ 1, b).astype(np.uint8)
+
+    w = {"w13": e4m3((2 * INTER, HIDDEN)), "w2": e4m3((HIDDEN, INTER)),
+         "s13": np.exp2(rng.uniform(-12, -6, (2 * INTER // 128, HIDDEN // 128))).astype(np.float32),
+         "s2": np.exp2(rng.uniform(-12, -6, (HIDDEN // 128, INTER // 128))).astype(np.float32)}
+    assert hashlib.sha256(b"".join(w[k].tobytes() for k in ("w13", "w2", "s13", "s2"))).hexdigest() == str(fx["expert_sha256"][e])
+    return {k: v.view(np.uint32) if v.dtype == np.float32 else v for k, v in w.items()}
+
+
+def _w31(w: dict[str, np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+    nb = INTER // 128
+    return np.concatenate([w["w13"][INTER:], w["w13"][:INTER]]), np.concatenate([w["s13"][nb:], w["s13"][:nb]])
+
+
+def test_router_twin_and_definition_are_the_b300s_words():
+    fx = np.load(FIXTURE)
+    R = bind(TM.TrtllmRouter, E=E, TOPK=TOPK, SCALE=SCALE)
+    for M in CASES:
+        lg = fx[f"r{M}_logits"]
+        w, ids = T.router_rows(lg, fx["bias"], TOPK, SCALE)
+        assert (w == fx[f"r{M}_ew"]).all() and (ids == fx[f"r{M}_ids"]).all(), M
+        out = evaluate(R, lg[0].tolist(), fx["bias"].tolist())
+        assert list(out[:TOPK]) == fx[f"r{M}_ew"][0].tolist() and [_i32(v) for v in out[TOPK:]] == fx[f"r{M}_ids"][0].tolist(), M
+
+
+def test_gemms_and_activation_twins_are_the_b300s_words():
+    fx = np.load(FIXTURE)
+    for M in CASES:
+        for j, e in enumerate(fx[f"g{M}_e"].tolist()):
+            w = _expert(fx, e)
+            q1, s1 = T.gemm1_quant_rows(T.dsfp8_accs(fx[f"g{M}_x"][j:j + 1], fx[f"g{M}_sx"][j:j + 1], *_w31(w)))
+            assert (q1[0] == fx[f"g{M}_q1"][j]).all() and (s1[0] == fx[f"g{M}_s1"][j]).all(), (M, j)
+            q2, s2 = T.swiglu_rows(fx[f"g{M}_q1"][j:j + 1], fx[f"g{M}_s1"][j:j + 1])
+            assert (q2[0] == fx[f"g{M}_q2"][j]).all() and (s2[0] == fx[f"g{M}_s2"][j]).all(), (M, j)
+            n = fx[f"g{M}_y2"].shape[1]
+            y2 = T.bf16_satfinite(T.dsfp8_accs(fx[f"g{M}_q2"][j:j + 1], fx[f"g{M}_s2"][j:j + 1], w["w2"][:n], w["s2"][:n // 128]))
+            assert (y2[0] == fx[f"g{M}_y2"][j]).all(), (M, j)
+
+
+def test_gemm_activation_and_finalize_definitions_are_the_b300s_words():
+    fx = np.load(FIXTURE)
+    M, j = CASES[0], 0
+    w = _expert(fx, int(fx[f"g{M}_e"][j]))
+    w31, s31 = _w31(w)
+    c = bind(TM.TrtllmDsFp8Coordinate, K=HIDDEN)
+    accs = [evaluate(c, w31[n].tolist(), s31[n // 128].tolist(), fx[f"g{M}_x"][j].tolist(), fx[f"g{M}_sx"][j].tolist())[0]
+            for n in range(128)]
+    qs = evaluate(TM.TrtllmGemm1Quant, accs)
+    assert list(qs[:128]) == fx[f"g{M}_q1"][j, :128].tolist() and qs[128] == fx[f"g{M}_s1"][j, 0]
+    out = evaluate(bind(TM.TrtllmSwigluFp8Block, I=INTER), fx[f"g{M}_q1"][j].tolist(), fx[f"g{M}_s1"][j].tolist())
+    assert list(out[:INTER]) == fx[f"g{M}_q2"][j].tolist() and list(out[INTER:]) == fx[f"g{M}_s2"][j].tolist()
+    g2 = bind(TM.TrtllmGemm2Coordinate, K=INTER)
+    assert [evaluate(g2, w["w2"][n].tolist(), w["s2"][n // 128].tolist(), fx[f"g{M}_q2"][j].tolist(), fx[f"g{M}_s2"][j].tolist())[0]
+            for n in range(64)] == fx[f"g{M}_y2"][j, :64].tolist()
+    for M in CASES:
+        f = bind(TM.TrtllmFinalize, K=TOPK)
+        assert [evaluate(f, fx[f"f{M}_w"].tolist(), fx[f"f{M}_y"][:, h].tolist())[0] for h in range(16)] == fx[f"f{M}_out"][:16].tolist()
+        assert (T.finalize_rows(fx[f"f{M}_w"][None], fx[f"f{M}_y"][None])[0] == fx[f"f{M}_out"]).all(), M
+
+
+if __name__ == "__main__" and "--write" in sys.argv:
+    src = Path(sys.argv[sys.argv.index("--write") + 1]) / "fixture.npz"
+    FIXTURE.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, FIXTURE)
+    print(f"wrote {FIXTURE} ({FIXTURE.stat().st_size} bytes) from {src}")
