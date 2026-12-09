@@ -185,3 +185,33 @@ def test_the_launcher_runs_the_cards_parts_under_the_lease_and_the_record_after_
                                   'timeout -k 1m "$WC_TIMEOUT"')]
     assert at == sorted(at)
     assert '[ "$RECORD_IN_LEASE" != 1 ] || REC_ARGS+=(--record-in-lease)' in text and "no proof is made" in text
+
+
+def test_window_record_commit_writes_the_docket_chained_after_previous_and_after_none_by_default(monkeypatch):
+    """`window_record.commit` hands its ``previous`` (the digest of the record the window's is chained right after) to
+    the window's write, and None, the deployment's first, where its caller names none."""
+    from verity_vllm.program.predict import window_record as WREC
+
+    written = []
+
+    class Win:
+        def __init__(self, *a, **k):
+            pass
+
+        def supply(self):
+            pass
+
+        def close(self, **k):
+            return "closed"
+
+        def write(self, c, out, prov, *, registrar, previous=None):
+            written.append(previous)
+
+    monkeypatch.setattr(WREC.WRS, "Rows", lambda *a: SimpleNamespace(record=lambda win: None))
+    monkeypatch.setattr(WREC.IF, "Window", Win)
+    cls = SimpleNamespace(slots=1, prompt=1, outputs=1, lanes=1, every=1)
+    args = (SimpleNamespace(circuit=None), cls, [], {}, "ab" * 64, {}, 1, None, "unwritten", 0)
+    kw = {"strings": lambda win, key: None, "workers": 1, "lap": lambda s: None, "key": object()}
+    WREC.commit(*args, **kw)
+    WREC.commit(*args, **kw, previous="cd" * 64)
+    assert written == [None, "cd" * 64]

@@ -1259,3 +1259,11 @@ def test_window_commits_design_is_the_one_its_rate_names_over_the_circuit_and_a_
         with pytest.raises(ValueError, match="a fixed count") as e:
             PP.window_design(fixed, circuit)
         assert repr(fixed) in str(e.value)
+
+
+def test_window_commits_previous_record_is_the_digest_of_the_record_it_names_and_none_without_one(tmp_path):
+    """``window-commit --previous-record FILE``: the window's record is chained right after the record in FILE, named by
+    its digest (`previous_of`); without it, after none."""
+    (f := tmp_path / "w.json").write_text(json.dumps({"format": "toy", "previous": None}))
+    assert PP.previous_of(None) is None
+    assert PP.previous_of(str(f)) == DD.digest({"format": "toy", "previous": None})

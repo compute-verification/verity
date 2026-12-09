@@ -40,7 +40,7 @@ The committed run, and the only one (``--tp-commit`` is refused by name: the TP 
         [--class SLOTS,PROMPT,OUTPUTS[,LANES,EVERY]] [--probe SLOTS,PROMPT,OUTPUTS] [--hf-config F] [--target F] [--cap-bits L]
     prove_path.py window-commit --serve-run DIR --window K --row-dir DIR --advice FILE --registration FILE \\
         --checkpoint-dir DIR --out DIR --sampling-design RATE [--checkpoints F] [--class SLOTS,PROMPT,OUTPUTS[,LANES,EVERY]] [--cap N] \\
-        [--workers N] [--hf-config F] [--target F] [--cap-bits L]
+        [--workers N] [--hf-config F] [--target F] [--cap-bits L] [--previous-record FILE]
 
 * **advice**: a declared run's I1 advice from its workload file (`advice_windows.advice_of_workload`), its canonical encoding.
   A served run's comes from its step trace instead (ADVICE-SRC); `compile_advice` reads either.
@@ -132,7 +132,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "one_stage"))
 
 from records_audit import PORTS, REFUSED, free_ports, leak_count, pin_arg, pins_of, registration_roots, why_not_pearl  # noqa: E402, F401
-from verity.commitments import docket_digest as DD
+from verity.commitments import docket_digest as DD  # noqa: E402
 from verity.circuits.codec import canonical_json  # noqa: E402
 from verity.commitments.periods import interface as IF, rows as RW  # noqa: E402
 from verity_vllm.pipeline import advice_windows as AW  # noqa: E402
@@ -895,6 +895,12 @@ def scan_state_opening(value: Any, path: Path) -> Path:
     return path
 
 
+def previous_of(record: str | None) -> str | None:
+    """The digest of the registration record in the file ``record`` (`docket_digest.digest`), which a window's record
+    chained right after it names as its ``previous``; None without one."""
+    return None if record is None else DD.digest(json.loads(Path(record).read_text()))
+
+
 def window_commit_of_advice(a: argparse.Namespace, kept_ingress: KeptIngress | None = None,
                             scan_state_file: str | None = None) -> dict[str, Any]:
     """A served window committed as its circuit (module docstring): its requests lowered (`window_circuit.lower`,
@@ -1014,7 +1020,8 @@ def window_commit_of_builds(a: argparse.Namespace, kept_ingress: KeptIngress | N
     held = sorted(p for p, e in reg.values.items() if p in values and values[p].entry() == dict(e))
     lap("weights")
     filled, win = WREC.commit(low, cls, slots, values, run, window_design(a.sampling_design, low.circuit), a.cap, bound, a.out,
-                              int(a.window), strings=WRS.leaf_strings, workers=a.workers or min(16, os.cpu_count() or 1), lap=lap)
+                              int(a.window), strings=WRS.leaf_strings, workers=a.workers or min(16, os.cpu_count() or 1), lap=lap,
+                              previous=previous_of(getattr(a, "previous_record", None)))
     scan_state_opening(values[SS.SCAN_STATE], Path(a.out) / scan_state_file)
     lap("scan_state")
     sources = {s: int(sum((x == i).sum() for x in filled.source.values())) for i, s in enumerate(WRS.SOURCES)}
@@ -1108,6 +1115,8 @@ def main(argv: list[str] | None = None, kept_ingress: KeptIngress | None = None,
                    "circuit's proof blocks (`window_design`)")
     p.add_argument("--cap", type=int, default=64, help="units a member (a statement)")
     p.add_argument("--workers", type=int, default=None, help="commit workers (default min(16, CPUs))")
+    p.add_argument("--previous-record", metavar="FILE", help="the deployment's record the window's is chained right after "
+                   "(`previous_of`; default none: the window's record is the deployment's first)")
     sub.choices["window-circuit"].add_argument("--pearl-tables", metavar="SCHEME", help="the circuit cut at its linears, "
                                                "as a window tied to Pearl+'s W under PoUW scheme SCHEME commits it "
                                                "(`window_class.PearlTables`)")
