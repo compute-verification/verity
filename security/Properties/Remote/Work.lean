@@ -2,7 +2,7 @@ module
 
 public import Properties.Spec.Sound
 public import Properties.Pouw.PearlPlus
-public import CoreRemote
+public import Properties.Remote.Policy
 
 /-!
 # Pearl+'s run after serving is sound for what its verifier holds
@@ -15,6 +15,9 @@ inside it, every tile the plan opens is placed, and the statement is what the ru
 sound at 0 for `RunHeld`; `Work.Planned` adds, of the plan, whatever holds of every plan `plan` gives
 (`PlanMeans`'s conclusion among them). `Work.UnitHolds`: one matrix multiplication's spec (`MatmulSpec.spec`) is sound
 at 0 for `UnitHeld`, each statement tile opened and checked as the statement says of its inert-work bound.
+`Work.ListedHolds`, `Work.ListHolds`, `Work.RemoteHolds`: Pearl+'s entry as remote's list holds it, the list of
+remote's entries and remote's spec are sound at 0 for `RunHeld` of Pearl+'s run inside them, at the parameters its
+entry takes from the list's statement and on that statement's outputs.
 -/
 
 @[expose] public section
@@ -95,5 +98,39 @@ def UnitHeld (x : MatmulSpec.Statement) (run : Run) : Prop :=
 def UnitHolds : Prop :=
   ∀ (x : MatmulSpec.Statement) (device : Party → Nat → Device) (fuel : Nat),
     MatmulSpec.spec.SoundFor () x device fuel (fun run => UnitHeld x (resultOf run.log)) 0
+
+/-! ## In remote's list -/
+
+/-- Pearl+'s entry in remote's list, its parameters taking what serving made from the list's statement. -/
+abbrev work : Composition.Entry := Remote.V1.workOf Remote.V1.tied Remote.V1.ties
+
+/-- **Pearl+'s entry, as remote's list holds it, is sound at 0** for `RunHeld` of its run up to its bit at the
+parameters it takes from the statement, on the statement's outputs, on every device family and for every fuel. -/
+def ListedHolds : Prop :=
+  ∀ (pp : Json) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat),
+    work.listed.spec.SoundFor pp x device fuel
+      (fun run => ∃ q, work.paramsIn pp x = .ok q ∧ RunHeld q x.outputs (resultOf run.log)) 0
+
+/-- **The list of remote's entries is sound at 0** for `RunHeld` of Pearl+'s run inside it, up to its bit, at the
+parameters Pearl+'s entry takes from its statement, on every device family and for every fuel. -/
+def ListHolds : Prop :=
+  ∀ (pp : (Spec.list Policy.specs).Params) (x : (Spec.list Policy.specs).Statement) (device : Party → Nat → Device)
+    (fuel : Nat),
+    (Spec.list Policy.specs).SoundFor pp x device fuel
+      (fun run => ∃ q, work.paramsIn pp.2.1 x.2.1 = .ok q ∧ RunHeld q x.2.1.outputs (resultOf (run.log.inside 1))) 0
+
+/-- **What remote's run establishes of Pearl+'s**: the verifier holds the list's statement `x` the prover said at
+place 0, Pearl+'s parameters are `pp` with what they take from `x` (`Core.Composition.Entry.paramsIn`), and
+`RunHeld` at them, on `x`'s outputs, holds of what the run holds inside the list's run, at place 1, inside Pearl+'s,
+at place 1. -/
+def RemoteHeld (pp : Json) (run : Run) : Prop :=
+  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.Statement.read e.bytes = .ok x ∧
+    ∃ q, work.paramsIn pp (x.stated work.hosted.spec.id) = .ok q ∧
+      RunHeld q (x.stated work.hosted.spec.id).outputs { log := (run.log.inside 1).inside 1 }
+
+/-- **Remote's spec is sound at 0** for `RemoteHeld` of its run, on every device family and for every fuel. -/
+def RemoteHolds : Prop :=
+  ∀ (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Device) (fuel : Nat),
+    Policy.remote.SoundFor pp x device fuel (fun run => RemoteHeld pp.2.1 run) 0
 
 end Properties.Remote.Work

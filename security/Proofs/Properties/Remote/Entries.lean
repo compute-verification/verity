@@ -12,7 +12,8 @@ only what its own spec uses at some parameters and statement (`uses_taking`). Th
 SPOT's its own (`uses_sampled`). An entry is sound at the parameters it takes where its spec is sound at every
 parameters (`listedSound`, by `Core.Spec.takingSound`, or `Core.Spec.takingRefused` where it takes none). What the
 verifier holds of an entry's run up to its bit inside a list's run up to its bit, it holds of the beginning of the
-entry's run inside the list's run (`held_inside`).
+entry's run inside the list's run (`held_inside`), so remote's spec is sound for what the list is sound for of an
+entry's run, where what is said of it holds of every longer run (`remoteSound`, by `Core.Spec.statedListSound`).
 -/
 
 @[expose] public section
@@ -229,5 +230,21 @@ theorem held_inside (L : Log) (k : Nat) :
   rw [← hL, ← Array.append_assoc, ← of_append]
   change (toBit (shared ((resultOf L).log.inside k)) ++ C₂).of _ ++ _ = _
   rw [h₂, of_shared]
+
+/-- **Remote's spec is sound at 0 for what its list is sound at 0 for, of entry `k`'s run**, on the statement the
+verifier read, where what is said of that run holds of every run of which the verifier holds more. -/
+theorem remoteSound (k : Nat) (P : (Spec.list Policy.specs).Params → Composition.Statement → Run → Prop)
+    (hP : ∀ pp x (R : Run) (Y : Log), (∃ C, R.log.of .verifier ++ C = Y.of .verifier) → P pp x R →
+      P pp x { log := Y })
+    (hL : ∀ pp (x : Composition.Statement) device fuel, (Spec.list Policy.specs).SoundFor pp
+      (Composition.statements x Remote.V1.entries) device fuel (fun run => P pp x (resultOf (run.log.inside k))) 0)
+    (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Device) (fuel : Nat) :
+    Policy.remote.SoundFor pp x device fuel (fun run => ∃ e, (run.log.of .verifier).message 0 = some e ∧
+      ∃ x, Composition.Statement.read e.bytes = .ok x ∧ P pp x { log := (run.log.inside 1).inside k }) 0 := by
+  have h := statedListSound Policy.specs _ (fun x => Composition.statements x Remote.V1.entries) "verity/remote/v1"
+    (fun _ => Composition.STATEMENT) readOf pp k (P pp) 0 rfl remote_parties (by decide) (hL pp) device fuel
+  refine soundForMono Policy.remote pp x device fuel _ _ 0 0 ?_ le_rfl h
+  rintro run ⟨e, he, x, hx, hR⟩
+  exact ⟨e, he, x, hx, hP pp x _ _ (held_inside (run.log.inside 1) k) hR⟩
 
 end Properties.Remote

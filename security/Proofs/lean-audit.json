@@ -26,6 +26,7 @@
   "Proofs.Properties.Spec.Held",
   "Proofs.Properties.Remote.Entries",
   "Proofs.Properties.Remote.Work",
+  "Proofs.Properties.Remote.WorkRemote",
   "Proofs.Properties.Spec.Also",
   "Proofs.Properties.Spec.StatedSound",
   "Proofs.Properties.Spec.StatedList",
