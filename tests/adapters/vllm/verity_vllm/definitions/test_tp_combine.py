@@ -26,6 +26,7 @@ from verity_vllm.definitions.registry import b1, b1_tp2, dead_free
 from verity_vllm.definitions.registry import boolean_tp_combine as BC
 from verity_vllm.definitions.registry import tp_allreduce as TA
 from verity_vllm.definitions.registry import tp_allreduce_check as K
+from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
 from verity_vllm.definitions.registry import tp_combine as TC
 
 GLM53_N = 6144
@@ -194,8 +195,8 @@ def test_every_coordinate_of_glm53s_served_calls_is_its_unit() -> None:
     and the multimem and custom 2-stage kernels at 2 rows of GLM-5.3's width (1536 elements an owner) with an owner's order that
     differs."""
     rng = np.random.default_rng(7)
-    calls = [TA.route_binding(_served("fi_ar_comm"), 8, 4, GLM53_N, 1), TA.route_binding(_served("fi_ar_comm"), 8, 42, GLM53_N, 1),
-             TA.route_binding(_served("symm_mem_comm"), 8, 43, GLM53_N, 1),
+    calls = [TT.route_binding(_served("fi_ar_comm"), 8, 4, GLM53_N, 1), TT.route_binding(_served("fi_ar_comm"), 8, 42, GLM53_N, 1),
+             TT.route_binding(_served("symm_mem_comm"), 8, 43, GLM53_N, 1),
              (TA.AllReduceMultimem, {"WORLD": 8, "SIZE": 2 * GLM53_N, "TREES": TREES, "FTZ": False}),
              (TA.AllReduceCustom, {"WORLD": 8, "SIZE": 2 * GLM53_N, "STAGE": 2})]
     assert [s.get("SHOT") for _, s in calls[:2]] == [1, 2]
@@ -246,13 +247,13 @@ def test_every_row_of_glm53s_served_calls_is_its_unit() -> None:
     row, 4-7 the second) with an owner's order that differs."""
     rng = np.random.default_rng(11)
     multimem = _served("symm_mem_comm")
-    for (d, s), rows in ((TA.route_binding(_served("fi_ar_comm"), 8, 4, GLM53_N, 2), 2),
-                         (TA.route_binding(multimem, 8, 43, GLM53_N, 2), 2),
+    for (d, s), rows in ((TT.route_binding(_served("fi_ar_comm"), 8, 4, GLM53_N, 2), 2),
+                         (TT.route_binding(multimem, 8, 43, GLM53_N, 2), 2),
                          ((TA.AllReduceMultimem, {"WORLD": 8, "SIZE": 2 * GLM53_N, "TREES": TREES, "FTZ": False}), 2),
                          ((TA.AllReduceCustom, {"WORLD": 8, "SIZE": 2 * GLM53_N, "STAGE": 2}), 2)):
         units = _check_rows(d, s, rows, _words(rng, int(s.get("SIZE", s.get("N")))))
         if d is TA.AllReduceMultimem and s["TREES"] == multimem.statics["TREES"]:
-            assert {fn.id for fn in units} == {_bind(TA.route_binding(multimem, 8, 43, GLM53_N, 1)).id}
+            assert {fn.id for fn in units} == {_bind(TT.route_binding(multimem, 8, 43, GLM53_N, 1)).id}
 
 
 def test_the_units_refuse_what_they_do_not_state() -> None:
@@ -317,7 +318,7 @@ def test_glm53s_units_at_chunks_of_96_fit_a_flock_block_and_its_coordinates_and_
         (_bind(TC.row_binding(TA.AllReduceRmsNormMnnvl, fused(2, 2), n, 0)), {"parts": 8}),
         (_bind(TC.row_binding(TA.AllReduceMnnvl, {"WORLD": 8, "N": GLM53_N, "SHOT": 2}, n, 0)), {"parts": 8}),
         (_bind(TC.row_binding(TA.AllReduceCustom, {"WORLD": 8, "SIZE": GLM53_N, "STAGE": 2}, n, 7)), {"parts": 8}),
-        (_bind(TC.row_binding(*TA.route_binding(_served("symm_mem_comm"), 8, 1, GLM53_N, 1), n, 0)), {"parts": 8}),
+        (_bind(TC.row_binding(*TT.route_binding(_served("symm_mem_comm"), 8, 1, GLM53_N, 1), n, 0)), {"parts": 8}),
         (bind(b1_tp2.AllGather, WORLD=n, N=K), {"parts": n}),
         *[(bind(TA.RmsNormMnnvl, N=GLM53_N, SHOT=s, CLUSTER=c, EPS=1e-5, FMA=True), None) for s, c in GLM53_FUSED],
         (bind(b1_tp2.AllGather, WORLD=121, N=1), {"parts": 121}),
