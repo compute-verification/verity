@@ -21,7 +21,7 @@ path = "../../../interface"
 
 [[require]]
 name = "core_composition"
-path = "../lean"
+path = "../../../run/verifier/lean"
 
 # The ported subprotocols: SPOT's one-stage audit (integrity) and Pearl+'s run verdict (work,
 # `PouwVerifier.PearlPlus.Protocol`).
@@ -69,7 +69,7 @@ path = "../../../accounting/memory/pous/attester/lean"
 # (`Core.Remote.V1.run`, `Core.Remote.V1.executionPhase`).
 [[require]]
 name = "core_remote"
-path = "../remote"
+path = "../../../remote/verifier/lean"
 
 [[lean_lib]]
 name = "CoreOnsite"

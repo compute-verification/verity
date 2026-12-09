@@ -59,7 +59,7 @@ from verity_config.verity_settings import REGISTRY as VERITY_SETTINGS
 from verity.commitments import docket_digest as DD
 
 ROOT = Path(__file__).resolve().parents[6]
-ONSITE_PACKAGE, REMOTE_PACKAGE = ROOT / "verity/protocols/run/verifier/onsite", ROOT / "verity/protocols/run/verifier/remote"
+ONSITE_PACKAGE, REMOTE_PACKAGE = ROOT / "verity/protocols/onsite/verifier/lean", ROOT / "verity/protocols/remote/verifier/lean"
 pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
 #: the mark of a difftest that takes over five minutes on a node: it stays out of every check but the nightly cold one, which runs
 #: each by name with VERITY_SLOW=1 (check.py's `OPT_IN`), and runs wherever else VERITY_SLOW asks

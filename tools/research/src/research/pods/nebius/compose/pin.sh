@@ -36,8 +36,8 @@ fi
 builds=("vstar-recursive verity/protocols/proof/spot_flock_recursion/verifier/lean"
         "spot-one-stage verity/protocols/proof/spot/verifier/lean"
         "inference-only verity/protocols/policy/training_detection/inference_only/verifier/lean"
-        "remote verity/protocols/run/verifier/remote" "remote-v1 verity/protocols/run/verifier/remote"
-        "onsite verity/protocols/run/verifier/onsite")
+        "remote verity/protocols/remote/verifier/lean" "remote-v1 verity/protocols/remote/verifier/lean"
+        "onsite verity/protocols/onsite/verifier/lean")
 for b in "${builds[@]}"; do
   tc=$(tr -d '[:space:]' < "$T/${b#* }/lean-toolchain")
   [[ $tc =~ ^leanprover/lean4:v[0-9A-Za-z.-]+$ ]] || die "$T/${b#* }/lean-toolchain: $tc"

@@ -293,8 +293,18 @@ means = "the accounting protocol that runs once, before any challenge: the hardw
 protocol = true
 
 [[tree]]
+path = "verity/protocols/remote/"
+means = "remote: the list of specs an auditor with no devices at the datacenter accepts, itself a spec"
+protocol = true
+
+[[tree]]
+path = "verity/protocols/onsite/"
+means = "on site: the list of specs an auditor with devices at the datacenter accepts, itself a spec"
+protocol = true
+
+[[tree]]
 path = "verity/protocols/run/"
-means = "no protocol: the whole run's verifier, which makes the subprotocols' verdicts one on one registration, their named values tied by key; remote's and onsite's lists, each a spec, inside it"
+means = "no protocol: the whole run's verifier, which makes the subprotocols' verdicts one on one registration, their named values tied by key, and the composition remote's and on site's lists still read"
 
 [[tree]]
 path = "verity/protocols/run/period.py"

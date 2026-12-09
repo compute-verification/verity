@@ -76,7 +76,7 @@ path = "../../verity/protocols/run/verifier/lean"
 
 [[require]]
 name = "core_onsite"
-path = "../../verity/protocols/run/verifier/onsite"
+path = "../../verity/protocols/onsite/verifier/lean"
 
 [[require]]
 name = "core_registration"

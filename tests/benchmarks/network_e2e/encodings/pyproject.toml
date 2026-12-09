@@ -63,7 +63,7 @@ inputs = ["verity/lean_process.py", "verity/protocols/proof/spot/verifier/one_st
           "tests/adapters/vllm/tests/compiler/fixtures/compile_slice_w212_class.json",
           "tests/adapters/vllm/tests/compiler/fixtures/compile_slice_w212_class_async.json",
           # test_arith_vectors' coders charge a window through the interface's charge circuits
-          "verity/protocols/interface/__init__.py", "verity/protocols/interface/charge",
+          "verity/protocols/interface/__init__.py", "verity/circuits/charge",
           # the replay, the derived rules, the coder and advice v1's codec are the vLLM integration's advice code, which
           # replay.py, derived.py, code_v1.py and v1.py import and re-export
           "adapters/vllm/verity_vllm/pipeline/advice_code",

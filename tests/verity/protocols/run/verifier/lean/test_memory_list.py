@@ -67,7 +67,7 @@ def entries() -> tuple[list[dict], dict[str, dict], str, dict, dict[str, dict], 
 
 
 def test_one_honest_run_of_the_three_on_one_store_is_accepted() -> None:
-    spec = loop.Hosted.of((str(D.build(ROOT / "verity/protocols/run/verifier/onsite", "onsite")), "spec"), ID)
+    spec = loop.Hosted.of((str(D.build(ROOT / "verity/protocols/onsite/verifier/lean", "onsite")), "spec"), ID)
     params, outputs, store, served, prover, attester = entries()
     said = loop.stated({"outputs": outputs, "values": {"store": store}, "served": served},
                        loop.frame([b""] * len(params)))
