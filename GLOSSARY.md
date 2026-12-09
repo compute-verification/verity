@@ -39,7 +39,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Compiler**, **registered compiler**: B, the adapter's function from advice to a circuit and its partitions, written in the circuit language with a public length cap and fixed at setup. Code: `Verity.RegisteredCircuit.builder`.
 - **Completeness tests**: the developer's tools that hold a circuit to what an engine computes (circuit-check, hardware captures, the vLLM adapter's `check/match/`), never proved.
 - **Confidence set**: M_δ, the sets B of proof blocks with P_a(B) > δ; except with probability δ + ε_ks + ε_bind the audit rejects or the incorrect set is in M_δ. Code: `influenceSet`.
-- **Configuration**: the `.toml` that `verity run` reads: a value of the public parameters (the subprotocols it enables, its channels, the auditor's pinned device keys) with a placement. Code: `Verity.Parameters`.
+- **Configuration**: the `.toml` that `verity run` reads: a value of the public parameters with a placement. A `verity/config/v0` file states the subprotocols it enables, its channels and the auditor's pinned device keys; a `verity/config/v1` file states `format`, the list it runs (`protocol`), its `params` and its parties (`party`). Code: `Verity.Parameters`.
 - **Cut** (training): a set of wires cuts A from B if it meets every path from A to B; κ(A → B) is the smallest such set's size, and κ_θ(B) that with A the inputs outside θ. Code: `Slowdown.Cut.Separates`.
 - **Data sheet**: one SKU's rates, stores, formats and clock ceiling at its firmware maximum (`calibration/hardware/cards/<sku>.toml`). Code: `Verity.Accel.Card`.
 - **Declared circuit**: D = E_1 ‖ … ‖ E_n, what the prover commits to having computed in an epoch: the registered compiler's output on θ and the advice; a Program is its stored form. Code: `Verity.RegisteredCircuit`.
@@ -80,6 +80,8 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Level**, **outer block**, **inner block** (SPOT): a level is a partition of the circuit into blocks with its sampling design, its blocks inside the previous level's; the auditor fixes every level before any challenge, live challenges sample level by level, and each block sampled at the last level gets a zero-knowledge proof. With two levels the first's are outer blocks, the second's inner blocks. Code and Lean still name them by stage.
 - **Lemma**: a proved statement that isn't a guarantee, kept in `SecurityProofs` outside the spec.
 - **Library**: `library/`, what adapters and benchmarks share and Verity never looks at: input datasets, and to come, workload circuits and data sheets.
+- **List**: a spec whose run is the prover's statement as its first message, then one run of each of its entries' specs on that statement, then the verifier's bit, 1 where every run was accepted; remote and onsite are each one. Code: `Core.Composition.listOf`.
+- **List entry**: a spec on a list's statement whose last round also holds its own case to the statement's values: a subprotocol's own rounds, or its check on a case made before the run. Code: `Core.Composition.Entry`.
 - **Live part**: what a protocol does in real time: send challenges, note when answers arrive, observe devices; a verifier is its live part and its check.
 - **Lock**: a package's guarantee records in its `lean-audit.json`; a changed record means a guarantee says something else.
 - **Logical layer**: what the cryptography proves with no device assumption: how much of one resource all the developer's hardware used in a period.
