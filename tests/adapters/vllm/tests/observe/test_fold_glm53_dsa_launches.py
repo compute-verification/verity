@@ -325,8 +325,8 @@ OFF_STRIDE = (f"index-K cache {view(81, (2, 64, 132), 'uint8')!r} at block size 
 
 @pytest.mark.parametrize("kw,slots,reason,detail", [
     ({"warps": 8}, (5, 70), NORM_OFF_PIN, {"src_sha": D.NORM_SRC_SHA, "num_warps": 8, "num_stages": 3}),
-    ({"consts": {"MLA_CACHE_FP8": True}}, (5, 70), "fused norm/RoPE constexprs differ from the recorded GLM-5.3 pin",
-     {"mismatches": {"MLA_CACHE_FP8": (True, False)}}),
+    ({"consts": {"MLA_CACHE_FP8": True, "MLA_CACHE_DS_MLA": True}}, (5, 70), "fused norm/RoPE constexprs differ from the recorded GLM-5.3 pin",
+     {"mismatches": {"MLA_CACHE_FP8": (True, False), "MLA_NUM_TILES": (1, 4), "MLA_TILE_DIM": (1, 128)}}),
     ({"kv_ptr": None}, (5, 70), "fused norm/RoPE pointer arguments are not bound", {}),
     ({"pos_ptr": 3}, (5, 70), "positions argument is not a tensor view", {"positions": "3"}),
     ({"rows": 1}, (5, 70), NORM_OFF_ROWS, {"q": repr(view(70, (1, 2048), "bfloat16")), "step_rows": 2}),
