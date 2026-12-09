@@ -26,7 +26,7 @@ D=$BASE/serve L=$BASE/list
 CONFIG=${CONFIG:-benchmarks/runs/remote_list.toml}
 LEAN=verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus
 FLOCK=verity/protocols/proof/flock/verifier
-DESIGN=rate:1/3481648  # h100_smoke.sh's default, which the window is committed under: one proof block drawn
+DESIGN=rate:1/3481648  # h100_smoke.sh's default, which the window is committed under: one proof block sampled
 export VERITY_BENCH_VENV=${VERITY_BENCH_VENV:-/workspace/cp/venv312} HF_HOME=${HF_HOME:-/workspace/hf} HF_HUB_OFFLINE=1
 # shellcheck source=/dev/null
 . benchmarks/harness/env.sh
