@@ -67,6 +67,11 @@ HF_HOME = "/scratch/daniel_reuter/verity-b300/hf"
 CHECKPOINT_STAGE = "/dev/shm"
 # the node is a confidential VM, whose torch profiler reads no device events: the route capture profiles no step
 ROUTECAP_PER_CLASS = "0"
+# the capture's operator list groups every event of the engine's few hundred CUDA-graph captures on rank 0 while the
+# other ranks wait, past the arm's stop time
+ROUTECAP_CAPTURE_OPS = "0"
+# the 120 minutes a job has on the node hold one replay after the staging, the engine's start and the passes
+REPLAY_MODES = "compiled"
 # a job's $HOME is made fresh: what the engine compiles and fetches (vLLM's graphs and autotune files, FlashInfer's JIT
 # and cubins, DeepGEMM's JIT, Triton) goes to caches under the environment, as serve_tax keeps another build's
 VLLM_CACHE_ROOT = "/scratch/daniel_reuter/verity-b300/venv312/cache/vllm"
