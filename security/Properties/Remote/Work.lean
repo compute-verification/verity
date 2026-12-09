@@ -18,7 +18,8 @@ at 0 for `UnitHeld`, each statement tile opened and checked as the statement say
 `Work.MembersHold`: the run after serving is sound at 0 for `UnitHeld` of each member of its run of `over(matmul)`.
 `Work.ListedHolds`, `Work.ListHolds`, `Work.RemoteHolds`: Pearl+'s entry as remote's list holds it, the list of
 remote's entries and remote's spec are sound at 0 for `RunHeld` of Pearl+'s run inside them, at the parameters its
-entry takes from the list's statement and on that statement's outputs.
+entry takes from the list's statement and on that statement's outputs; `Work.ListedMembersHold`,
+`Work.ListMembersHold` and `Work.RemoteMembersHold` are the same for `MembersHeld`.
 -/
 
 @[expose] public section
@@ -149,5 +150,35 @@ def RemoteHeld (pp : Json) (run : Run) : Prop :=
 def RemoteHolds : Prop :=
   ∀ (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Device) (fuel : Nat),
     Policy.remote.SoundFor pp x device fuel (fun run => RemoteHeld pp.2.1 run) 0
+
+/-- **Pearl+'s entry, as remote's list holds it, is sound at 0 for each matrix multiplication inside**: for
+`MembersHeld` of its run up to its bit at the parameters it takes from the statement, on every device family and for
+every fuel. -/
+def ListedMembersHold : Prop :=
+  ∀ (pp : Json) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat),
+    work.listed.spec.SoundFor pp x device fuel
+      (fun run => ∃ q, work.paramsIn pp x = .ok q ∧ MembersHeld q (resultOf run.log)) 0
+
+/-- **The list of remote's entries is sound at 0 for each matrix multiplication inside Pearl+'s run**: for
+`MembersHeld` of Pearl+'s run inside it, up to its bit, at the parameters Pearl+'s entry takes from its statement, on
+every device family and for every fuel. -/
+def ListMembersHold : Prop :=
+  ∀ (pp : (Spec.list Policy.specs).Params) (x : (Spec.list Policy.specs).Statement) (device : Party → Nat → Device)
+    (fuel : Nat),
+    (Spec.list Policy.specs).SoundFor pp x device fuel
+      (fun run => ∃ q, work.paramsIn pp.2.1 x.2.1 = .ok q ∧ MembersHeld q (resultOf (run.log.inside 1))) 0
+
+/-- **What remote's run establishes of each matrix multiplication inside Pearl+'s**: as `RemoteHeld`, with
+`MembersHeld` in place of `RunHeld`. -/
+def RemoteMembersHeld (pp : Json) (run : Run) : Prop :=
+  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.Statement.read e.bytes = .ok x ∧
+    ∃ q, work.paramsIn pp (x.stated work.hosted.spec.id) = .ok q ∧
+      MembersHeld q { log := (run.log.inside 1).inside 1 }
+
+/-- **Remote's spec is sound at 0 for each matrix multiplication inside Pearl+'s run**: for `RemoteMembersHeld` of
+its run, on every device family and for every fuel. -/
+def RemoteMembersHold : Prop :=
+  ∀ (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Device) (fuel : Nat),
+    Policy.remote.SoundFor pp x device fuel (fun run => RemoteMembersHeld pp.2.1 run) 0
 
 end Properties.Remote.Work
