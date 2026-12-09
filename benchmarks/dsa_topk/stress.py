@@ -497,7 +497,10 @@ def share(args) -> None:
         prefill(prompt)
         torch.cuda.empty_cache()
     blocks = DECODE_WIDTH // BLOCK_TOKENS
-    cache = torch.full((blocks, BLOCK_TOKENS, 1, IDX_D + 4), 0x38, dtype=torch.uint8, device=DEV)
+    # A block holds its tokens' fp8 keys, then one fp32 scale a token; keys of one constant byte would tie every logit.
+    cache = torch.cat([_e4m3(blocks, BLOCK_TOKENS * IDX_D, seed=5).view(torch.uint8),
+                       (torch.rand(blocks, BLOCK_TOKENS, generator=_gen(6), device=DEV) + 0.5).view(torch.uint8)],
+                      dim=1).view(blocks, BLOCK_TOKENS, 1, IDX_D + 4)
     for b in (1, 8, 64, 128, 512):
         for n in (16384, 65536):
             q = _e4m3(b, 1, IDX_H, IDX_D, seed=b)
