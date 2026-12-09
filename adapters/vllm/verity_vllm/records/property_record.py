@@ -157,6 +157,13 @@ REGISTRY: dict[str, Property] = {p.name: p for p in (
              "compared output word equals Gemm_v2{K=12288, N=6144, DOT=HopperBF16WgmmaDot16_v1} on a serial run and "
              "CublasSplitKGemm_v1 at the run's split on a split run, bit for bit, the crafted probe's words fitting only the "
              "contiguous split with f32 partials reduced forward."),
+    Property("glm53_b300_eh_proj_capture", "verity-vllm/glm53-b300-eh-proj-capture/v1",
+             "On the capture's B300 (cc 10.3) at vLLM's served defaults, GLM-5.3's MTP draft layer's eh_proj (K 12288, N 6144, "
+             "bf16), called as the draft layer calls it (run_glm52_plan, then the nn.Linear), takes the CuTe skinny GEMM at 1, 2 and "
+             "3 tokens at the plan's config, whose every output word equals SkinnyGemm_v1 at that config with FMA 1 and whose "
+             "SASS accumulates in FFMA without FTZ, and cuBLAS from 4 tokens on, whose words equal the route the served probe "
+             "reads at each compared token count; under the checkpoint's FP8 config the plan swaps neither the draft's nor the "
+             "target's qkv_a and q_b projections."),
     Property("glm53_mtp_indexer_logits_capture", "verity-vllm/glm53-mtp-indexer-logits-capture/v1",
              "On the capture's Hopper GPU at vLLM's defaults (DeepGEMM on, not batch invariant), the indexer flattens a decode "
              "step that carries 1 + 5 tokens a request (native next_n is 1, 2 or 4 there) into six query rows a request, each "
