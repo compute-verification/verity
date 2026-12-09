@@ -156,14 +156,14 @@ def entries : List Composition.Entry :=
 /-- **Onsite as a spec** (`Composition.allOf`): the prover says the statement, which states the record, the window,
 the store and what serving made once, the verifier sends it to every party, and then there is one run of each of
 `entries` on it. -/
-def list : Hosted := listOf "verity/onsite/v1" entries
+def list : Hosted := allOf "verity/onsite/v1" entries
 
 #guard list.spec.id == protocol.id &&
   list.spec.parties == [.verifier, .prover, .attester "network", .attester "memory"]
 
 /-- **Onsite's memory accounting as a spec**: one run each of `space`, `bandwidth` and `wiped`, on the statement the
 prover says, which states the store once. -/
-def memory : Hosted := listOf "verity/onsite/memory/v1" [space, bandwidth, wiped]
+def memory : Hosted := allOf "verity/onsite/memory/v1" [space, bandwidth, wiped]
 
 #guard memory.spec.parties == [.verifier, .prover, .attester "memory"]
 #guard entries.map (·.hosted.spec.id) == components.map (·.id)
