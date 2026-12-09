@@ -26,7 +26,7 @@ VERDICTS = ROOT / "benchmarks/one_stage/served_verdicts.sh"
 #: library and the adapter from the tree as on a node, whatever the test's environment installs
 PATH_PARTS = ("verity", "tools/verity/cli", "adapters/vllm/verity_vllm", "adapters/torch", "tools/config", "tools/research", "library/datasets",
               "benchmarks/runs", "adapters/vllm/tools/served_run/inputs.py")
-ROW = re.search(r"^ROW=(\S+)", (ROOT / SMOKE).read_text(), re.M).group(1)
+ROW = re.search(r"^ROW=\$\{ROW:-([^}]+)\}$", (ROOT / SMOKE).read_text(), re.M).group(1)
 
 #: the stand-in ``PY``: each call's argv (and, for the serve, its config) as one JSON line in ``$STUB_LOG``; the
 #: script's own Python run for real; every check off a card answered as a card-less machine answers it, a toolkit query
@@ -203,6 +203,19 @@ def test_the_serve_makes_each_windows_record_as_window_commit_does_unless_record
     p, calls = run_dry(tmp_path / "plan", RECORD="0")
     assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]
     assert "--sampling-design" not in served(calls, p.stdout)[0]["argv"]
+
+
+def test_further_serve_arguments_and_protocols_join_the_one_serve_and_the_window_goes_where_window_out_names(tmp_path):
+    """``SERVE_ARGS`` are added to serve-openai's arguments, ``PROTOCOLS_CONFIG``'s entries to its one
+    ``--protocols-config`` beside admission's, and the window commit writes to ``WINDOW_OUT`` with ``%K`` its window."""
+    p, calls = run_dry(tmp_path, SERVE_ARGS="--protocols pearl-plus --salt-pipes /x/salt",
+                       PROTOCOLS_CONFIG=json.dumps({"pearl-plus": {"device": "cuda"}}), WINDOW_OUT="/d/v3c-w%K/window")
+    assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]
+    serve, _, commit = served(calls, p.stdout)
+    args = serve["argv"][1:]
+    assert [opt(args, k) for k in ("--protocols", "--salt-pipes")] == ["pearl-plus", "/x/salt"]
+    assert serve["config"] == {"pearl-plus": {"device": "cuda"}, "network-attester": {"order": "release-order"}}
+    assert opt(commit, "--out") == "/d/v3c-w0/window" and "--previous-record" not in commit
 
 
 def test_the_development_design_is_refused_by_name_on_a_class_other_than_the_one_its_default_law_draws_from(tmp_path):

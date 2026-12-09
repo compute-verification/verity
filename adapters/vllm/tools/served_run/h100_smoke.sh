@@ -28,7 +28,14 @@ set -euo pipefail
 [ -z "${SCHEME:-}" ] || { echo "h100_smoke.sh: SCHEME is retired (the smoke serves with no scheme; Pearl+ is served_verdicts.sh's POUW=pearlplus); unset it" >&2; exit 3; }
 SELF=adapters/vllm/tools/served_run/h100_smoke.sh
 TREE=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd); cd "$TREE"
-ROW=llama32-1b__bf16__h100__tp1__b4__i256__o32__mixed__greedy__bi-eager
+ROW=${ROW:-llama32-1b__bf16__h100__tp1__b4__i256__o32__mixed__greedy__bi-eager}
+# ROW (default the H100 BF16 row) is the row whose Build of record the serve binds; SR (default the serve root's
+# smoke-RUN) holds the serve D=SR/serve. SERVE_ARGS are further serve-openai arguments, PROTOCOLS_CONFIG a JSON object of
+# further --protocols-config entries beside admission's (each a protocol the serve also attaches). CHAIN_CMD, once the
+# window K is chosen and before its commit, runs with D and K and prints, last, the file of the record the window's is
+# chained right after (window-commit --previous-record; unset, its record is the deployment's first). WINDOW_OUT is
+# the window commit's directory, %K its window (default SR/window).
+PREV=()
 DRY=${DRY:-0} PY=${PY:-/workspace/venv312/bin/python} LEASE_MIN=${LEASE_MIN:-30} LEASE_MEM_GB=${LEASE_MEM_GB:-64}
 [ -x "$PY" ] || { echo "SMOKE REFUSED interpreter: the interpreter PY=$PY does not exist on this node: pass PY=/path/to/python" \
   "(the node's venv)"; exit 3; }
@@ -78,7 +85,7 @@ trap stop EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
 if [ "$DRY" = 1 ]; then
   SCRATCH=$(mktemp -d) SR=$SCRATCH/smoke
 else
-  SR=/workspace/research/vllm-servedproof/serve-root/smoke-${RESEARCH_RUN_ID:-local}
+  SR=${SR:-/workspace/research/vllm-servedproof/serve-root/smoke-${RESEARCH_RUN_ID:-local}}
   command -v gpu-lease > /dev/null || { echo "SMOKE REFUSED lease: this machine has no gpu-lease, which the serve's card is leased under"; exit 3; }
 fi
 NOKIT= TOOLKIT=${TOOLKIT:-12.9}
@@ -116,20 +123,28 @@ from verity.protocols.run import schemes
 print(json.dumps({schemes.named("provides", "admission"): {"order": "release-order"}}))
 EOF
 ) || { echo "SMOKE REFUSED admission: no one declared scheme provides admission (verity.protocols.run.schemes, above)"; exit 3; }
+[ -z "${PROTOCOLS_CONFIG:-}" ] || ADMIT=$("$PY" - "$ADMIT" "$PROTOCOLS_CONFIG" <<'EOF'
+import json, sys
+print(json.dumps({**json.loads(sys.argv[2]), **json.loads(sys.argv[1])}))
+EOF
+) || { echo "SMOKE REFUSED protocols: PROTOCOLS_CONFIG is no JSON object"; exit 3; }
+# shellcheck disable=SC2206
+SERVE_MORE=(${SERVE_ARGS:-})
 SERVE=(serve-openai --model "$MODEL" --revision "$REV" --out "$D" --port "$PORT" --precision "$PRECISION"
   --run-id "smoke-${RESEARCH_RUN_ID:-local}" --seal --max-num-batched-tokens "$MNBT" --window-steps "$OUTPUTS"
   --row-build "$PRED" --window-requests "$SLOTS" --window-class "$CLASS" --max-num-seqs "$SLOTS"
   --max-model-len "$((PROMPT + OUTPUTS))" --window-gb 4 --disk-floor-gb 5 --seal-hold-gb 8
-  ${REC_ARGS[@]+"${REC_ARGS[@]}"}
+  ${REC_ARGS[@]+"${REC_ARGS[@]}"} ${SERVE_MORE[@]+"${SERVE_MORE[@]}"}
   --protocols-config "$ADMIT")
 LEASE=(gpu-lease 1 --wait --max-min "$LEASE_MIN" --mem-gb "$LEASE_MEM_GB" -- bash "$TREE/$SELF" card)
 WREG=$D/weights_registration.json DREG=$D/deployment-registration.json VW=$SR/window
 FIN=(-m verity_vllm.pipeline.cli close-record --class "$CLASS" --sampling-design "$LAW" --checkpoint-dir "$SNAP")
 [ "$DEVELOPMENT_DESIGN" != 1 ] || FIN+=(--development-design)
 window_commit_of() {  # WC: window $1's commit as its class circuit's units, served_verdicts.sh's window_commit() command
+  [ -z "${WINDOW_OUT:-}" ] || VW=${WINDOW_OUT//%K/$1}
   WC=(benchmarks/one_stage/window_commit.py window-commit --serve-run "$D" --window "$1" --row-dir "$D/windows/w$1"
     --advice "$D/advice/w$1/private/advice.bin" --class "$CLASS" --registration "$WREG" --checkpoint-dir "$SNAP"
-    --sampling-design "$LAW" --out "$VW")
+    --sampling-design "$LAW" --out "$VW" ${PREV[@]+"${PREV[@]}"})
 }
 
 plan_lines() {  # the serve's close of window $K as plans.jsonl holds it: its plan, its strings and its record
@@ -308,6 +323,11 @@ if [ -d "$D/advice/w$K" ]; then  # the serve's close compiled its circuit from t
   rm -rf "$D/advice/serve-w$K" && mv "$D/advice/w$K" "$D/advice/serve-w$K"
 fi
 mv "$D/advice/.w$K/w$K" "$D/advice/w$K"
+if [ -n "${CHAIN_CMD:-}" ]; then
+  prev=$(bash -c "$CHAIN_CMD" _ "$D" "$K" | tail -n 1) && [ -s "$prev" ] \
+    || { say "$said; SMOKE FAILED chain: CHAIN_CMD wrote no record for window $K to be chained after"; exit 1; }
+  PREV=(--previous-record "$prev")
+fi
 window_commit_of "$K"
 timeout -k 1m "$WC_TIMEOUT" "$PY" "${WC[@]}" > "$SR/window-commit.json" 2> "$SR/window-commit.err" \
   || { e=$?; say "$said"$'\n'"$(plan_lines)"$'\n'"SMOKE FAILED window-commit of window $K, exit $e ($SR/window-commit.err)"; exit 1; }
