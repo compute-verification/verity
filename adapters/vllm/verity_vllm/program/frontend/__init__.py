@@ -56,6 +56,7 @@ Of the served kernels' circuits (`verity_vllm.definitions`), which the translato
     verity_vllm.definitions.registry.fp8_moe_experts                    and with the expert index as a value
     verity_vllm.definitions.registry.bf16_gemm_check.LL_MAX_M           the bf16 GEMM's largest M on its low-latency path,
     verity_vllm.definitions.registry.bf16_gemm_check.dispatch_sm90      and the router GEMM's tiers on cc 9.0, `ROUTER_TIERS`' entry
+    verity_vllm.definitions.registry.bf16_gemm_check.dispatch_sm100f    and on the cc 10.x family
     verity_vllm.definitions.registry.dsa                                the DSA indexer's logits, by the kernel a target registers
     verity_vllm.definitions.evidence.EVIDENCE                           the captures a target record cites
     verity_vllm.definitions.registry.b1_tp2.AllReduce                   the TP collectives' Definitions, for `collective_kinds`:

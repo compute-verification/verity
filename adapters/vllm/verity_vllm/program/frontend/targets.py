@@ -49,7 +49,7 @@ from verity_vllm.definitions.registry import (
     fp8_vocab,
     nvfp4,
 )
-from verity_vllm.definitions.registry.bf16_gemm_check import dispatch_sm90
+from verity_vllm.definitions.registry.bf16_gemm_check import dispatch_sm90, dispatch_sm100f
 from verity_vllm.definitions.registry import cuda_rmsnorm as CR
 from verity_vllm.definitions.registry import dense as DN
 from verity_vllm.definitions.registry import fa2_check_inf as F2
@@ -185,14 +185,19 @@ def kernel_refusal(profile: TargetProfile, launch: str, kernel: str | None = Non
     return f"numerics_unregistered: {launch} on cc {profile.capability_str} runs {got!r}, not {kernel!r} (GemmTarget.kernels)"
 
 
-#: `GateLinear`'s tier dispatch by the name a `GemmTarget.kernels["router_gemm"]` carries: (M, K, N) -> (kernel, statics)
-ROUTER_TIERS: dict[str, Any] = {"cutedsl_ll_bf16": dispatch_sm90}
+#: `GateLinear`'s tier dispatch by the name a `GemmTarget.kernels["router_gemm"]` carries, then by the compute capability's major
+#: (vLLM's table for cc 9.0, or the one for the cc 10.x family): (M, K, N) -> (kernel, statics)
+ROUTER_TIERS: dict[str, dict[int, Any]] = {"cutedsl_ll_bf16": {9: dispatch_sm90, 10: dispatch_sm100f}}
 
 
 def router_gemm_tier(profile: TargetProfile, M: int, K: int, N: int) -> tuple[str, dict]:
     """The tier vLLM's `GateLinear` runs for a bf16 router GEMM of M tokens over [N, K] on the declared target: ``("dotprod" |
     "splitk" | "cublas", statics)``; `UnregisteredTarget` where the target registers none."""
-    return ROUTER_TIERS[kernel_of(profile, "router_gemm")](M, K, N)
+    tiers = ROUTER_TIERS[kernel_of(profile, "router_gemm")]
+    major = profile.compute_capability[0]
+    if major not in tiers:
+        raise UnregisteredTarget(f"router_gemm on cc {profile.capability_str}: no registered dispatch table")
+    return tiers[major](M, K, N)
 
 
 #: the weight scale layout (`model.FP8_WEIGHT_SCALE_LAYOUTS`) each ``fp8_block_linear`` kernel's weights are stored in, where it is not

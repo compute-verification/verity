@@ -476,6 +476,8 @@ def test_the_gate_kernel_record_is_dispatch_sm90s() -> None:
     assert X.expected_kernel(5)["SPLIT_K"] == X.expected_kernel(16)["SPLIT_K"] == X.expected_kernel(5, "dsv4-pro")["SPLIT_K"] == 6
     assert X.expected_kernel(7, "dsv4-pro")["SPLIT_K"] == X.expected_kernel(16, "dsv4-pro")["SPLIT_K"] == 7
     assert X.expected_kernel(17) == X.expected_kernel(17, "dsv4-pro") == {"kind": "cublas"}
+    assert [X.expected_kernel(M, "glm53", 10).get("BS", X.expected_kernel(M, "glm53", 10).get("SPLIT_K")) for M in range(1, 17)] == \
+        [256, 128, 256, 256, 6, 6, 6, 6, 8, 6, 6, 8, 6, 6, 6, 8]
     for model, m in X.MODELS.items():                     # each model's router M, quick or not, launch every kernel its gate has
         every = {json.dumps(X.expected_kernel(M, model), sort_keys=True) for M in range(1, BC.LL_MAX_M + 2)}
         for ms in (m.router_m, m.quick_router_m):
@@ -618,10 +620,11 @@ def test_the_cublas_version_is_read_from_the_library_torch_mapped(tmp_path, monk
 
 
 def test_the_programs_bind_at_every_models_shapes() -> None:
-    """GLM-5.3: the gate, the dotprod at BS 128 at each FMA, split-K at 6 and 8, two linears and two absorbs; DeepSeek-V4-Pro: the
-    gate, the dotprod at BS 128 and 256 at each FMA, split-K at 6, 7 and 8, two linears and three compressor GEMMs."""
+    """GLM-5.3: the gate, the dotprod at BS 128 and (on cc 10.x) 256 at each FMA, split-K at 6 and 8, two linears and two absorbs;
+    DeepSeek-V4-Pro: the gate, the dotprod at BS 128 and 256 at each FMA, split-K at 6, 7 and 8, two linears and three compressor
+    GEMMs."""
     got = X.bind_check()
-    assert got["ok"] and len(got["bindings"]) == 9 + 13 and len(X.bind_check(["glm53"])["bindings"]) == 9
+    assert got["ok"] and len(got["bindings"]) == 11 + 13 and len(X.bind_check(["glm53"])["bindings"]) == 11
     hop = "DOT=HopperBF16WgmmaDot16_v1"
     for key in (f"Gemm_v2{{K=6144,N=19360,{hop}}}", f"LlBf16SplitKGemm_v1{{N=256,K=6144,SPLIT_K=8,TILE_K=256,WARPS=4,{hop}}}",
                 f"BatchedGemm_v1{{B=8,K=512,N=256,{hop}}}", "LlBf16DotprodGemm_v1{N=384,K=7168,BS=256,VEC=8,FMA=1}",

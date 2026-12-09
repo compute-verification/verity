@@ -1,8 +1,8 @@
 """The block-FP8 shared-expert MoE scope where vLLM serves the routed experts with FlashInfer's TRT-LLM fused MoE
 (`TrtLlmFp8ExpertsMonolithic`, GLM-5.3 on cc 10.x at its defaults): `vllm.moe_forward_shared` folds, in log order, to
 
-  the gate              `aten.mm.dtype(hidden, W.T, f32)` (cuBLAS)  -> the device pin's f32-output route (`scope_gate`); the
-                        cuteDSL `ll_bf16_gemm` tier is refused by name
+  the gate              `aten.mm.dtype(hidden, W.T, f32)` (cuBLAS)  -> the device pin's f32-output route (`scope_gate`); at
+                        most 16 tokens the cuteDSL `ll_bf16_gemm` tier -> the target's ll_bf16 Definition (`served_gate_spec`)
   the shared expert     `per_token_group_fp8_quant_packed` + `fp8_gemm_nt_op` (gate_up), `_C.silu_and_mul`, the same (down)
                         -> the dense block-FP8 linear's Definitions (`fp8.PackedFp8GroupQuant`, `fp8.DeepGemmMxf8Gemm`),
                         writing the op's first output
@@ -28,7 +28,8 @@ from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns import SiluAndMul, as_float, bound_args, find_descendants, is_row_major, op_name, target_of, unsupported
 from verity_vllm.observe.fold.patterns.fp8 import DeepGemmMxf8Gemm, PackedFp8GroupQuant, PerTokenGroupFp8Quant
 from verity_vllm.observe.fold.patterns.target import record_device
-from verity_vllm.observe.fold.profiles.gen_shared_moe_patterns import GATE_CUBLAS, SHARED_OP, scope_gate, scope_group, scope_hidden
+from verity_vllm.observe.fold.profiles.gen_shared_moe_patterns import (GATE_CUBLAS, SHARED_OP, scope_gate, scope_group, scope_hidden,
+                                                                       served_gate_spec)
 from verity_vllm.observe.fold.resolver import Compute, PerRow, Resolution, Shared, StepContext, Unsupported, whole_view
 from verity_vllm.observe.fold.tree import TreeNode
 from verity_vllm.program.frontend import targets as T
@@ -68,14 +69,16 @@ def _contig(v: Any, shape: tuple[int, ...], dtype: str) -> bool:
 
 
 def served_router_gate(ctx: StepContext):
-    """The gate's bf16 x bf16 -> f32 Definition on the cuBLAS tier from the record device's pinned f32-output route, None on any
-    other tier, where the target registers no cuBLAS ``bf16_f32out`` or where the pin has no route at (M, K, N)."""
+    """The gate's bf16 x bf16 -> f32 Definition: on the cuBLAS tier from the record device's pinned f32-output route, None where the
+    target registers no cuBLAS ``bf16_f32out`` or where the pin has no route at (M, K, N); on the cuteDSL tier `served_gate_spec`'s."""
     from verity_vllm.definitions.registry import bf16_gemm_check
     from verity_vllm.program.frontend.rules.vllm_bindings.observations import active_device_name
 
     def spec(K: int, N: int, M: int, tier: str):
         tp = target_of(ctx)[0]
-        if tier != GATE_CUBLAS or T.kernel_refusal(tp, "bf16_f32out", "cublas") is not None:
+        if tier != GATE_CUBLAS:
+            return served_gate_spec(tp, K, N, M, tier)
+        if T.kernel_refusal(tp, "bf16_f32out", "cublas") is not None:
             return None
         try:
             route = bf16_gemm_check.default_cublas_route("router", M, K, N, active_device_name() or record_device(ctx))
