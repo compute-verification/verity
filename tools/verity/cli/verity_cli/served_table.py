@@ -2,7 +2,7 @@
 configuration declares them (`MANIFESTS`), the ``served-window`` workload (`SERVED`), each party's piece (`PIECES`), the
 parties `verity run` starts first (`STARTS`), and the run of the pieces placed on a machine (`live`).
 
-A piece is what one party does in the run (`Piece`), in one of four ways (``runs``):
+A piece is what one party does in the run (`Piece`), in one of three ways (``runs``):
 
 - ``served-window``: inside the served window's runner, `benchmarks/one_stage/served_verdicts.sh`, which the workload's
   party (``workers``) runs once with every listed component's hooks: the variables it reads for that piece
@@ -10,14 +10,6 @@ A piece is what one party does in the run (`Piece`), in one of four ways (``runs
   bindings (`verity run --bindings`), never from the configuration;
 - ``gate``: the auditor's side of a session, which the auditor's gate starts on its host when the prover's piece opens it;
   `verity run` starts nothing for it;
-- ``runtime``: a party of its protocol's `ProtocolDef` (`Session`), which `verity run` starts on the machine the
-  configuration places it on through the runtime (`verity.runtime.runner.run`), one run of the protocol a piece (no
-  listed piece runs so now: `POUS` and `POUB` are the sessions it would start). The auditor's side listens at its ``address`` binding and the prover's side
-  dials it; a party whose manifest needs a clock gets the clock its header names (`RealClock(read, name)`). Its
-  protocol starts it (`ProtocolDef.starts`: from the configuration, the piece's bindings and the party's state
-  directory, its request and its capabilities, the auditor's signer refused first unless the configuration pins it), and
-  this machine hands it its party key (`held`). What doesn't reach the table yet (the served store, the card, setup's
-  request, the party key) raises `NotImplementedError` (`NOT_YET`), which `live` refuses (``unwritten``) before anything starts;
 - ``check``: the verifier's onsite check, `served_verdicts.py record` over the served window's public record, whose
   composed verdict is the period's; under remote, the record the compose answer holds, else the
   served node's own over its composite (`remote_check`). PoUW's row
@@ -31,18 +23,14 @@ starts (``unbound``) and the ``optional`` ones used when bound. `describe` is wh
 """
 from __future__ import annotations
 
-import hashlib
-import importlib.util
+import importlib
 import json
 import os
 import re
 import subprocess
 import sys
-import time
 from collections.abc import Callable, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
-from functools import partial, reduce
-from operator import or_
+from functools import partial
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -50,15 +38,13 @@ from typing import Any, NamedTuple
 from verity import build as K
 from verity.commitments.crypto import lms
 from verity.build import Component, Workload
-from verity.protocol import Channel, ProtocolDef, Role, Starter
+from verity.protocol import Channel, Role
 from verity.protocols.run import period, schemes
 from verity.lean_process import lean_env
 from verity.protocols.accounting.network.verifier import parties as NC
 from verity.protocols.accounting.scheme import (Executable, Lacks, Launch, LaunchRefused, Scheme, declared,
                                                              settings)
 from verity.protocols.accounting.memory.poub.verifier import p2_parties as P2
-from verity.protocols.accounting.memory.pous.attester import challenger_session as CS
-from verity.protocols.registration.verifier import registration as RL
 from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
 from verity.protocols.accounting.memory.pous.verifier import wipe_parties as WP
 from verity.protocols.proof.spot.prover.audit import local_challenger as LC
@@ -66,16 +52,12 @@ from verity.protocols.proof.spot.verifier import parties as SP
 from verity.protocols.proof.spot.verifier.challenger import challenger_party as CP
 from verity.commitments.randomness import parse_rate, parse_strata_rate
 from verity.channel import Refused
-from verity.runtime import runner
-from verity.runtime.sources import MONOTONIC, RealClock
 from verity_cli import settings as machine_settings
 from verity_cli.run import Start
 
 ROOT = Path(__file__).resolve().parents[4]
-SERVED_WINDOW, GATE, RUNTIME, CHECK = "served-window", "gate", "runtime", "check"
-RUNS = (SERVED_WINDOW, GATE, RUNTIME, CHECK)
-#: what a runtime piece raises while what its machine hands its party doesn't reach the table (`held`)
-NOT_YET = "memory-accounting/onsite-memory-verdicts"
+SERVED_WINDOW, GATE, CHECK = "served-window", "gate", "check"
+RUNS = (SERVED_WINDOW, GATE, CHECK)
 RUNNER = "benchmarks/one_stage/served_verdicts.sh"
 VERDICTS_SCRIPT = "benchmarks/one_stage/served_verdicts.py"
 PEARLPLUS_GATE = "benchmarks/one_stage/pearlplus_local_e2e.py"
@@ -251,60 +233,13 @@ def _none(cfg: Mapping[str, Any], params: Mapping[str, Any], bound: Mapping[str,
     return {}
 
 
-def _protocol_def(ref: str) -> ProtocolDef:
-    """The `ProtocolDef` ``module:attribute`` names, or the one value of the mapping it names (a module's
-    ``PROTOCOLS``)."""
-    module, attribute = ref.split(":")
-    got = getattr(importlib.import_module(module), attribute)
-    if isinstance(got, Mapping):
-        (got,) = got.values()
-    return got
-
-
-@dataclass(frozen=True)
-class Session:
-    """A protocol whose parties the table starts through the runtime (module docstring): its `ProtocolDef`'s halves,
-    each a ``module:attribute`` (`_protocol_def`), whose manifests are one; each configuration party's role in it
-    (``roles``); for each role that reads a clock, the read and the name its header gives (``clocks``); the
-    configuration party that listens (``listener``, the auditor's), whose run is beside the served window. ``starts``
-    are a role's starts the table makes, over its halves': a start handed what its protocol's code may not load."""
-
-    halves: tuple[str, ...]
-    roles: Mapping[str, str]
-    clocks: Mapping[str, tuple[Callable[[], int], str]]
-    listener: str
-    starts: Mapping[str, Starter] = field(default_factory=dict)
-
-    def protocol(self) -> ProtocolDef:
-        joined = reduce(or_, (_protocol_def(h) for h in self.halves))
-        return replace(joined, starts={**joined.starts, **self.starts})
-
-    def absent(self) -> list[str]:
-        """The halves' modules that aren't in this tree."""
-        return [h.split(":")[0] for h in self.halves if importlib.util.find_spec(h.split(":")[0]) is None]
-
-
-class Held(NamedTuple):
-    """What a machine hands a runtime party beside what its protocol's start gives it: its party key and the check of
-    its peer's."""
-
-    key: Any
-    verify: Callable[[bytes, bytes, bytes], bool]
-
-
-def held(piece: Piece, role: Role) -> Held:
-    """What this machine hands ``role``, ``piece``'s party: its party key, which the channels authenticate. It doesn't
-    reach the table yet."""
-    raise NotImplementedError(NOT_YET)
-
-
 @dataclass(frozen=True)
 class Piece:
     """One party's piece of the served window (module docstring): ``hooks(cfg, params, bound, pinned)`` gives the
     runner's variables for it from the configuration, the component's checked parameters, the bindings of the party it
     reaches (``bound``: each of ``binds``, a ``<party.component.key>`` placeholder while unbound, and each bound one of
     ``optional``) and that party's key pinned for this component (``pinned``: the configuration's one pin, or none,
-    and none while the piece's ``development`` binding is unbound). A ``runtime`` piece's ``session`` is the protocol it is a party of. A piece with a ``development``
+    and none while the piece's ``development`` binding is unbound). A piece with a ``development``
     binding left unbound starts the party it reaches on its own machine, under a key and coins made for the run, in a
     development run (`coins_on`), and takes none of its other bindings; one that ``follows`` a listed component's piece
     of the same party is unbound exactly when that piece is, since its attester signs under that one's key."""
@@ -318,7 +253,6 @@ class Piece:
     binds: tuple[str, ...] = ()
     optional: tuple[str, ...] = ()
     hooks: Hooks = _none
-    session: Session | None = None
     development: str = ""
     follows: str = ""
     starts: tuple[str, ...] = ()
@@ -329,8 +263,6 @@ class Piece:
     def __post_init__(self) -> None:
         if self.runs not in RUNS:
             raise ValueError(f"a piece runs as one of {RUNS}, not {self.runs!r}")
-        if (self.runs == RUNTIME) != (self.session is not None):
-            raise ValueError(f"a piece has a session exactly when it runs as {RUNTIME!r}")
 
     def key(self, name: str) -> str:
         return f"{self.reaches or self.party}.{self.component}.{name}"
@@ -371,24 +303,10 @@ class Piece:
 
     def describe(self, cfg: Mapping[str, Any], bindings: Mapping[str, Any]) -> dict[str, Any]:
         """What `verity run --dry-run` prints of it; `verity_cli.run` refuses ``no-piece`` while ``missing`` names a
-        script. A runtime piece adds its party: its protocol, its role, its machine, the clock it reads, what its
-        manifest says it needs, its channels with the configuration's names, the address it listens at or dials, and
-        what it raises; a protocol whose halves aren't all in this tree is ``absent``, by module."""
-        out = {"component": self.component, "runs": self.runs, "what": self.what, "scripts": list(self.scripts),
-               "reaches": self.reaches or self.party, "missing": self.missing(),
-               "hooks": self.variables(cfg, bindings), "unbound": self.unbound(bindings)}
-        if self.session is None:
-            return out
-        s, machine = self.session, {p["name"]: p["machine"] for p in cfg["party"]}[self.party]
-        role, address = s.roles[self.party], self._bindings(bindings).get("address", f"<{self.key('address')}>")
-        party = {"role": role, "machine": machine, "clock": s.clocks[role][1] if role in s.clocks else None,
-                 "listens" if self.party == s.listener else "dials": address, "raises": NOT_YET}
-        if absent := s.absent():
-            return {**out, **party, "protocol": None, "absent": absent}
-        m, name = s.protocol().manifest, {r: c for c, r in s.roles.items()}
-        return {**out, **party, "protocol": m.protocol, "needs": list(m.role(role).needs),
-                "channels": [{"from": name[c.sender], "to": name[c.receiver], "messages": list(c.messages),
-                              "carries_coins": c.carries_coins} for c in m.channels if role in (c.sender, c.receiver)]}
+        script."""
+        return {"component": self.component, "runs": self.runs, "what": self.what, "scripts": list(self.scripts),
+                "reaches": self.reaches or self.party, "missing": self.missing(),
+                "hooks": self.variables(cfg, bindings), "unbound": self.unbound(bindings)}
 
 
 def row_id(model: str, precision: str, slots: int) -> str:
@@ -489,21 +407,6 @@ def _stop_challenger(cfg: Mapping[str, Any], state: Path) -> None:
         if p.returncode:
             raise Refused("challenger", f"{PEARLPLUS_GATE} stop exited {p.returncode}, so Pearl+'s gate's public "
                                         f"files are not all in the run's record: {p.stderr.strip()[-800:]}")
-
-
-#: PoUS's timed rounds (`challenger_session`'s parties), beside the served window: the challenger's header names the
-#: monotonic clock
-POUS = Session(("verity.protocols.accounting.memory.pous.attester.challenger_party:PROTOCOL",
-                "verity.protocols.accounting.memory.pous.prover.challenger_prover:PROTOCOL"),
-               {MEMORY_ATTESTER: CS.CHALLENGER, PROVER: CS.PROVER}, {CS.CHALLENGER: (time.monotonic_ns, MONOTONIC)},
-               MEMORY_ATTESTER)
-#: onsite PoUB over PoUS's P2 store (`p2_parties`' verifier, `p2_party_prover`'s prover), beside the served window, on
-#: the verifier's monotonic clock; the verifier reads the memory attester's PoUS key from that party's run beside it
-#: on the auditor's device, as the bandwidth audit declares (`Scheme.reads`)
-POUB = Session(("verity.protocols.accounting.memory.poub.verifier.p2_parties:PROTOCOLS",
-                "verity.protocols.accounting.memory.poub.prover.p2_party_prover:PROTOCOL"),
-               {BANDWIDTH_VERIFIER: P2.VERIFIER, PROVER: P2.PROVER}, {P2.VERIFIER: (time.monotonic_ns, MONOTONIC)},
-               BANDWIDTH_VERIFIER, starts=P2.starts())
 
 
 def _local_gate(cfg: Mapping[str, Any], state: Path, machines: Sequence[str] = ()) -> None:
@@ -634,7 +537,7 @@ def _written(party: str, made: Mapping[str, str]) -> dict[str, dict[str, str]]:
 STARTS[CHALLENGER] = started(CHALLENGER, serve=_serve_challenger, stop=_stop_challenger, within=1800)
 STARTS[NETWORK_ATTESTER] = started(NETWORK_ATTESTER, serve=_local_gate, stop=lambda cfg, state: None, within=60)
 WORKLOADS: dict[str, tuple[Workload, Piece]] = {SERVED_WINDOW: (SERVED, SERVE)}
-#: no party here runs as an entry of its own: every piece is the served window's, the gate's, the runtime's or the check's
+#: no party here runs as an entry of its own: every piece is the served window's, the gate's or the check's
 ORDER: tuple[str, ...] = ()
 
 
@@ -703,73 +606,9 @@ def variables(cfg: Mapping[str, Any], bindings: Mapping[str, Any]) -> dict[str, 
 
 
 def unbound(cfg: Mapping[str, Any], bindings: Mapping[str, Any]) -> list[str]:
-    """Every listed piece's unbound bindings, each once: a runtime session's two sides read one ``address``."""
+    """Every listed piece's unbound bindings, each once."""
     return list(dict.fromkeys(k for p in [SERVE, *(x for c in cfg["protocols"] for x in launched(c).values())]
                               for k in p.unbound(bindings)))
-
-
-def deployment(cfg: Mapping[str, Any], piece: Piece, protocol: ProtocolDef, address: str,
-               params: Mapping[str, Any]) -> dict[str, Any]:
-    """``piece``'s protocol run as the runtime reads it: under the onsite configuration's hash, with the run's request,
-    each of its parties by its role there on the configuration's machine, the listener with its address."""
-    s, at = piece.session, {p["name"]: p for p in cfg["party"]}
-    return {"protocol": protocol.manifest.protocol, "hash": K.digest(cfg), "params": dict(params),
-            "party": [{"name": r, "principal": at[c]["principal"], "machine": at[c]["machine"],
-                       **({"address": address} if c == s.listener else {})} for c, r in sorted(s.roles.items())]}
-
-
-def request_bound(protocol: ProtocolDef, params: Mapping[str, Any]) -> None:
-    """That the two sides of ``protocol``'s run start on one request, ``params`` this side's: each side's start computes
-    the request on its own machine, and the run's handshake compares only the configuration's hash, the onsite
-    configuration's that the deployment states (`deployment`) so that a signed session names it. The two sides would
-    compare SHA-512 of the request's canonical JSON at the session's start; the runtime's ``Hello``
-    (`verity/runtime/handshake.py`) has no field for it, and neither side's messages carry it, so a run raises here
-    (`NOT_YET`) until one does."""
-    raise NotImplementedError(NOT_YET)
-
-
-def prepare(cfg: Mapping[str, Any], state: Path, bindings: Mapping[str, Any], piece: Piece) -> Callable[[], Any]:
-    """``piece``'s party run through the runtime (`verity.runtime.runner.run`), ready to start: its `ProtocolDef`, its
-    protocol's start (`ProtocolDef.starts`: its request and capabilities, from the configuration, the piece's bindings and
-    its state directory ``state/runs/<component>/<party>``, beside the runs its scheme declares it reads,
-    `Scheme.reads`), the two sides' request bound (`request_bound`), what this
-    machine hands it (`held`), its clock, and the listener's address, which it listens at or dials. Refused ``no-piece`` while a half of its protocol isn't in this
-    tree; a party its protocol declares no start for raises `NOT_YET`."""
-    s = piece.session
-    if absent := s.absent():
-        raise Refused("no-piece", f"{piece.party}'s {piece.component} piece: {', '.join(absent)} is not in this tree")
-    protocol = s.protocol()
-    role = protocol.manifest.role(s.roles[piece.party])
-    if role.name not in protocol.starts:
-        raise NotImplementedError(NOT_YET)
-    here = state / "runs" / piece.component / piece.party
-    bound = {**piece._bindings(bindings),
-             **{k: str(state / "runs" / c / p)
-                for k, (c, p) in declared(schemes.get(piece.component), "reads").get(piece.party, {}).items()}}
-    begun = protocol.starts[role.name](cfg, bound, here)
-    request_bound(protocol, begun.params)
-    h = held(piece, role)
-    address, listener = bound["address"], s.roles[s.listener]
-    sources = {role.name: {"clock": RealClock(*s.clocks[role.name])}} if "clock" in role.needs else None
-    return lambda: runner.run(deployment(cfg, piece, protocol, address, begun.params), [role.name], "live", here,
-                              protocols={protocol.manifest.protocol: protocol}, keys={role.name: h.key},
-                              verify=h.verify, sources=sources, capabilities={role.name: begun.capabilities},
-                              dial_to=None if role.name == listener else {listener: address}).outcomes[role.name]
-
-
-def placement(cfg: Mapping[str, Any], piece: Piece, outcome: Mapping[str, Any] | None) -> dict[str, str] | None:
-    """`trusted-device`'s premise for a memory attester's ``piece``, from its outcome: the key its session is signed
-    under (the outcome's ``public_key``) against the pins the configuration gives that party for that protocol, under the
-    configuration's hash (`memory_attester.trusted_device`, `committed` its committed set), which never holds here.
-    ``None`` for a party that signs no session; a session that reports no key reads rehearsal."""
-    if piece.party != MEMORY_ATTESTER:
-        return None
-    key = (outcome or {}).get("public_key")
-    machine = {p["name"]: p["machine"] for p in cfg["party"]}[piece.party]
-    return {mc.PREMISE: mc.trusted_device(cfg.get("pin", []), piece.party, piece.component,
-                                          None if key is None else hashlib.sha512(bytes.fromhex(key)).hexdigest(),
-                                          f"the {piece.party} ran on {machine}", configuration=K.digest(cfg),
-                                          committed=mc.committed())}
 
 
 def attested(cfg: Mapping[str, Any], state: Path) -> dict[str, str]:
@@ -963,30 +802,6 @@ def pending(cfg: Mapping[str, Any], state: Path, rc: int) -> str | None:
     return None if handed is None or handed.startswith("HANDOFF refused") else handed
 
 
-#: what a registration raises with once its configuration item is written, while no run's log holds the item: the goal
-#: that brings it
-REGISTRATION_GOAL = "memory-accounting/architecture-on-branch"
-
-
-def registration(cfg: Mapping[str, Any], state: Path) -> str:
-    """The head of the run's registration log, the VERDICT line's ``registration``, once an information entry of it
-    registers the configuration's hash (the item ``{"kind": "configuration", "digest": K.digest(cfg)}``), before any
-    party starts and so before any coin: `live` calls it after it has prepared the parties here and before it starts
-    one. The hash is ``state``'s ``run.json``'s ``configuration``, which `verity run` writes first; a ``run.json`` under
-    another hash, or none, is refused (``registration``). The item is the registration log's own
-    (`verity.protocols.registration.verifier.registration.configuration`), whose writer raises
-    `NotImplementedError` (``proofs/architecture-on-branch``) while the log has no coin to order it before; once it
-    returns, the run's log holding it beside θ and the builder isn't written either (`REGISTRATION_GOAL`). Until then
-    the line's ``registration`` is ``None``."""
-    f, digest = state / "run.json", K.digest(cfg)
-    run = json.loads(f.read_text()) if f.is_file() else {}
-    if run.get("configuration") != digest:
-        raise Refused("registration", f"{f} names configuration {str(run.get('configuration'))[:16]}…, not this "
-                                      f"configuration's {digest[:16]}…: the registration names the run's own hash")
-    RL.configuration(digest)
-    raise NotImplementedError(REGISTRATION_GOAL)
-
-
 def coins_of(cfg: Mapping[str, Any]) -> str:
     """``simulated`` when the gate shares a machine with a developer's party, else ``development``."""
     at = {p["name"]: p for p in cfg["party"]}
@@ -1037,32 +852,17 @@ def public(cfg: Mapping[str, Any]) -> period.PublicParameters:
     return period.PublicParameters(hardware=None, limits=None, window=window, sampling_design=law)
 
 
-#: what registration says where no runtime party is listed, which is every configuration today
+#: what registration says, which is every configuration's today
 REGISTRATION_PERFORMS_NOTHING = "registration performed nothing: no runtime party is listed"
 
 
 def _registration(public: period.PublicParameters, w: ServedWorkload, state: period.PeriodState) -> dict[str, Any]:
-    """What today's road does before anything starts: every listed piece's bindings given, each runtime party
-    prepared, and where one is, the run's registration (`registration`). Refused by name (``unbound``) while a listed
-    piece's binding is missing, and ``unwritten`` (naming the goal) while a runtime party's start, `held` or the
-    registration is not written. Its ``prepared`` parties are the accounting stage's to start, and with none it
-    performs nothing and says so (``note``)."""
-    runtime = [x for p in w.here for x in pieces(w.cfg, p) if x.runs == RUNTIME]
-    if missing := unbound(w.cfg, w.bindings) if WORKERS in w.here else list(dict.fromkeys(
-            k for x in runtime for k in x.unbound(w.bindings))):
+    """What today's road does before anything starts: every listed piece's bindings given, refused by name
+    (``unbound``) while one is missing where the workload's party is here. It performs nothing and says so
+    (``note``)."""
+    if WORKERS in w.here and (missing := unbound(w.cfg, w.bindings)):
         raise Refused("unbound", f"the deploy bindings (verity run --bindings) don't bind {', '.join(missing)}")
-    ready = []
-    for x in runtime:
-        try:
-            ready.append((x, prepare(w.cfg, w.state, w.bindings, x)))
-        except NotImplementedError as e:
-            raise Refused("unwritten", f"{x.party}'s {x.component} party start is not written ({e})") from None
-    if ready:
-        try:
-            registration(w.cfg, w.state)
-        except NotImplementedError as e:
-            raise Refused("unwritten", f"the run's registration is not written ({e})") from None
-    return {"prepared": ready, **({} if ready else {"note": REGISTRATION_PERFORMS_NOTHING})}
+    return {"note": REGISTRATION_PERFORMS_NOTHING}
 
 
 #: the period's one window today: the one the runner picks from the serve dir's record (WINDOW, else plans.jsonl's last)
@@ -1082,28 +882,15 @@ ACCOUNTING = ("preflight", "seal", "window", "advice", "circuits", "sampled-proo
 def _accounting(public: period.PublicParameters, w: ServedWorkload, state: period.PeriodState,
                 window: str) -> dict[str, dict[str, Any]]:
     """Each party's outcome here: the served window's runner (`served_window`) on the accounting steps (`ACCOUNTING`)
-    when the workload's party is here, with each prepared runtime party's run beside it."""
+    when the workload's party is here."""
     out: dict[str, dict[str, Any]] = {}
-
-    def done(x: Piece, got: Mapping[str, Any]) -> None:
-        mine = out.setdefault(x.party, {"outcome": {}, "refused": None})
-        mine["outcome"][x.component] = got.get("outcome")
-        mine["refused"] = mine["refused"] or got.get("refused")
-        if (where := placement(w.cfg, x, got.get("outcome"))) is not None:
-            mine.setdefault("placement", {})[x.component] = where
-
-    ready = state.registration["prepared"]
-    with ThreadPoolExecutor(max_workers=max(1, len(ready))) as pool:
-        beside = [(x, pool.submit(start)) for x, start in ready]
-        if WORKERS in w.here:
-            rc = served_window(w.cfg, w.state, w.bindings, ACCOUNTING, "served-window")
-            wait = pending(w.cfg, w.state, rc)
-            for p in w.here:
-                if any(x.runs == SERVED_WINDOW for x in pieces(w.cfg, p)):
-                    out[p] = {"outcome": {"served-window": rc, **({"pending": wait} if wait else {})},
-                              "refused": None if rc == 0 or wait else SERVED_WINDOW}
-        for x, f in beside:
-            done(x, f.result())
+    if WORKERS in w.here:
+        rc = served_window(w.cfg, w.state, w.bindings, ACCOUNTING, "served-window")
+        wait = pending(w.cfg, w.state, rc)
+        for p in w.here:
+            if any(x.runs == SERVED_WINDOW for x in pieces(w.cfg, p)):
+                out[p] = {"outcome": {"served-window": rc, **({"pending": wait} if wait else {})},
+                          "refused": None if rc == 0 or wait else SERVED_WINDOW}
     return out
 
 
@@ -1131,9 +918,9 @@ def _policy(public: period.PublicParameters, w: ServedWorkload, state: period.Pe
 def _result(public: period.PublicParameters, w: ServedWorkload, state: period.PeriodState) -> Result:
     """Each party's outcome: its window's (the `worse` of the accounting's and the policy's exits, and the policy's as
     ``policy`` where it is not 0, since both calls end 20 on a step refused or not run), else a gate's side
-    as started by the gate; and when the verifier is here, the onsite line (`remote_check` under remote), with each memory attester's `trusted-device` premise as `placement`
-    read it from the challenger's outcome here, each listed component's as `attested` reads it (``trusted-device``:
-    component -> premise), and beside it what the wipe, compilation and registration said (``memory-wipe``,
+    as started by the gate; and when the verifier is here, the onsite line (`remote_check` under remote), with each
+    listed component's `trusted-device` premise as `attested` reads it (``trusted-device``: component -> premise), and
+    beside it what the wipe, compilation and registration said (``memory-wipe``,
     ``compilation``, and ``registration`` where it performed nothing)."""
     # a party at a time: a later window's outcome would replace an earlier one's, and the period has one window today
     out = {p: o for x in state.windows for p, o in x["accounting"]["outcomes"].items()}
@@ -1154,13 +941,12 @@ def _result(public: period.PublicParameters, w: ServedWorkload, state: period.Pe
             out[p] = {"outcome": {"started": f"by the auditor's gate, for {', '.join(x.component for x in mine)}"},
                       "refused": None}
     if VERIFIER in w.here:
-        devices = {c: where[mc.PREMISE] for x in out.values() for c, where in x.get("placement", {}).items()}
-        devices |= attested(w.cfg, w.state)
+        devices = attested(w.cfg, w.state)
         said = "; ".join(sorted({x["accounting"]["compilation"]["note"] for x in state.windows}))
         try:
             line = remote_check if K.composite(w.cfg["protocols"], MANIFESTS) == REMOTE else onsite_check
             beside = {"memory-wipe": state.wipe["note"], "compilation": said,
-                      **({"registration": n} if (n := state.registration.get("note")) else {})}
+                      "registration": state.registration["note"]}
             out[VERIFIER] = {"outcome": {"verdicts": [{**line(w.cfg, w.state), mc.PREMISE: devices, **beside}]},
                              "refused": None}
         except Refused as e:
@@ -1192,14 +978,12 @@ def _period(w: ServedWorkload, state: period.PeriodState) -> dict[str, Any]:
         pol = x["policy"]
     why = (f"not run here: {WORKERS} is not on this machine" if acc is None else
            f"not run: the accounting stage's runner did not reach its steps' end (exit {acc})")
-    prepared = state.registration["prepared"]
     return {"accounting": {"exit": acc, "end": _end(w.state, "served-window") if acc is not None else why},
             "policy": {"exit": pol, "end": _end(w.state, "policy") if pol is not None else why},
             "outcome": worse(acc, pol) if acc is not None and pol is not None else acc,
             "compilation": "; ".join(sorted({x["accounting"]["compilation"]["note"] for x in state.windows})),
             "memory-wipe": state.wipe["note"],
-            "registration": state.registration.get("note") or
-            f"performed: the run's registration, for {', '.join(x.party for x, _ in prepared)}"}
+            "registration": state.registration["note"]}
 
 
 STAGES = period.Stages(_registration, _windows, _accounting, _policy, _result)
@@ -1210,7 +994,5 @@ def live(cfg: Mapping[str, Any], state: Path, here: Sequence[str]) -> Result:
     w = ServedWorkload(cfg, state, bindings_of(state), here)
     return period.run_period(public(cfg), w, STAGES).result
 
-__all__ = ["MANIFESTS", "NOT_YET", "ORDER", "PIECES", "REGISTRATION_GOAL", "SERVED", "STARTS",
-           "WORKLOADS", "Held", "Piece", "Result", "Session", "attested", "held", "launched", "live",
-           "onsite_check", "pending", "pieces", "placement", "prepare", "registration", "remote_check",
-           "request_bound", "served_window", "unbound", "variables"]
+__all__ = ["MANIFESTS", "ORDER", "PIECES", "SERVED", "STARTS", "WORKLOADS", "Piece", "Result", "attested", "launched",
+           "live", "onsite_check", "pending", "pieces", "remote_check", "served_window", "unbound", "variables"]

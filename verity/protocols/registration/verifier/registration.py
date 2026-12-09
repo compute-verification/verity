@@ -179,12 +179,6 @@ BUILDER_KEYS = ["advice", "cap", "digest", "kind"]
 CONFIGURATION_KEYS = ["digest", "kind"]
 
 
-def configuration(digest: str) -> dict[str, Any]:
-    """A configuration item naming a run's configuration by its SHA-512 as hex. Unwritten: the log has no coin and no
-    run to register it before, and the check refuses every configuration item (`configuration-unordered`)."""
-    raise NotImplementedError("proofs/architecture-on-branch")
-
-
 def item_of(j: Any) -> dict[str, Any]:
     if not isinstance(j, dict) or "kind" not in j:
         raise Malformed("an item: kind missing")
