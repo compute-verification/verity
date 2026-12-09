@@ -28,6 +28,7 @@ The device. Each cell is served (a configuration in `benchmarks/runs/` runs on i
 | `h200-sxm-141gb` | exists | exists (one card) | `sm_90a` | exists | exists | served |
 | `rtx-pro-6000-server` | exists | exists (eight cards) | `sm_120a` | exists | exists | exists |
 | `b200-sxm-180gb` | exists | never written | `sm_100a` | exists | never written | never written |
+| `b300-sxm-270gb` | exists | never written | `sm_103a` | never written | never written | never written |
 
 A new device supplies: one card with every section of its kind; an architecture file if its `arch` is new; a node file
 for each kind of node it sits in. No code changes.
@@ -49,7 +50,7 @@ a bound no program on that SKU exceeds, and a figure stated at a clock reading n
 from pathlib import Path
 from verity.device import load_card, number, skus
 cards = Path("calibration/hardware/cards")
-skus("gpu", directory=cards)   # ['b200-sxm-180gb', 'h100-sxm-80gb', 'h200-sxm-141gb', 'rtx-pro-6000-server']
+skus("gpu", directory=cards)   # ['b200-sxm-180gb', 'b300-sxm-270gb', 'h100-sxm-80gb', 'h200-sxm-141gb', 'rtx-pro-6000-server']
 number(load_card("h200-sxm-141gb", directory=cards)["sm"]["count"])   # Fraction(132, 1)
 ~~~
 

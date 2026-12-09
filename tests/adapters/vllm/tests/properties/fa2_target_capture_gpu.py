@@ -105,8 +105,10 @@ def gate(min_driver: int, want_cc: str, want_sms: int) -> dict[str, Any]:
     p = torch.cuda.get_device_properties(0)
     rec = {"driver": driver, "name": name, "compute_cap": cc, "torch_capability": f"{p.major}.{p.minor}", "sms": int(p.multi_processor_count),
            "torch_arch_list": torch.cuda.get_arch_list(), "want": {"min_driver": min_driver, "cc": want_cc, "sms": want_sms}}
+    # a card runs kernels built for an earlier minor of its own major (a 10.3 card runs torch's sm_100 build)
+    minors = [int(m.group(1)) for a in rec["torch_arch_list"] if (m := re.fullmatch(rf"sm_{p.major}(\d)", a))]
     rec["checks"] = {"driver": int(driver.split(".")[0]) >= min_driver, "cc": cc == want_cc and rec["torch_capability"] == want_cc,
-                     "sms": rec["sms"] == want_sms, "torch_kernels": f"sm_{p.major}{p.minor}" in rec["torch_arch_list"]}
+                     "sms": rec["sms"] == want_sms, "torch_kernels": any(m <= p.minor for m in minors)}
     rec["ok"] = all(rec["checks"].values())
     return rec
 
