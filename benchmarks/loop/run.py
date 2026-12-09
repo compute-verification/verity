@@ -273,7 +273,7 @@ def guard(tmp: Path, kinds: tuple[R.Run, ...] = (TOY, *R.RUNS)) -> list[str]:
         if (verdict := _verdict(r)) != "accepted":
             failed.append(f"{kind.name}: {verdict}")
             continue
-        model = case.spec.ask("honest", params=case.config["params"]["params"], statement=None,
+        model = case.spec.ask("honest", params=case.config["params"]["params"],
                               given=given[loop.PROVER]["given"].hex(), coins=7, fuel=1 << 16, programs=table)
         want, got = _model(case.spec, model["log"]), _sent(case.spec, r)
         timed = [e for e in model["log"][-1:] if e["sender"] == R.ATTESTER

@@ -68,7 +68,7 @@ def test_one_honest_run_of_each_spec_is_accepted(id):
 def test_the_runtime_sends_the_messages_of_the_model(id):
     spec = L.spec(id)
     r = one_process(id, sources={p: {"coins": Sevens(b"")} for p in spec.parties})
-    model = spec.ask("honest", params=L.RUNS[id][0], statement=None, given=L.capabilities("prover", id)["given"].hex(),
+    model = spec.ask("honest", params=L.RUNS[id][0], given=L.capabilities("prover", id)["given"].hex(),
                      coins=7, fuel=256)
     assert model["bit"] is True and model["refusals"] == []
     want = sorted((".".join(map(str, e["run"])), e["place"], e["sender"], to, e["bytes"])
@@ -255,7 +255,7 @@ def test_a_party_s_subparties_send_the_messages_of_the_party(id, subparties, run
     r = in_subparties(spec, sources={role: {"coins": Sevens(b"")} for role in spec.roles()})
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
-    model = spec.ask("honest", params=L.RUNS[id][0], statement=None, given=L.capabilities("prover", id)["given"].hex(),
+    model = spec.ask("honest", params=L.RUNS[id][0], given=L.capabilities("prover", id)["given"].hex(),
                      coins=7, fuel=256)
     want = sorted((".".join(map(str, e["run"])), e["place"], e["sender"], to, e["bytes"])
                   for e in model["log"] for to in e["receivers"])

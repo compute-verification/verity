@@ -32,9 +32,9 @@ end Party
 
 /-- A spec with its texts: its parameters and its statement read from JSON, and the prover's input from bytes. A request
 names no statement: each request reads `statement` of `null`, which a spec served to the loop with a statement has
-said in the run (`Hosted.stated`), and which refuses where the spec reads a statement of its own. `entries` are the ids of its entries where it is a list, in the list's order, and none where it is no list. `takes`
-are, under an entry's id, the keys of the entry's parameters that it takes from the list's statement, each with its
-name there. -/
+said in the run (`Hosted.stated`), and which refuses where the spec reads a statement of its own. `entries` are the
+ids of its entries where it is a list, in the list's order, and none where it is no list. `takes` are, under an
+entry's id, the keys of the entry's parameters that it takes from the list's statement, each with its name there. -/
 structure Hosted where
   spec : Spec
   params : Json → V spec.Params
@@ -483,7 +483,8 @@ def Hosted.stated (h : Hosted) (id : String) (most : h.spec.Params → Nat) : Ho
   takes := h.takes
 
 /-- The most bytes of a message on the runtime (`verity.runtime.loop.MAX_BODY`): the most a statement's text is where
-nothing of its spec's parameters bounds it. -/
+nothing of its spec's parameters bounds it, a list's among them, since what serving made, the registered Program among
+it, is in it. -/
 def Hosted.MESSAGE : Nat := 1 <<< 28
 
 /-- `h` with its statement said in the run (`Hosted.stated`), under `stated(ID)` of `h`'s id `ID`. -/
