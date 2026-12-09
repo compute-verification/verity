@@ -334,5 +334,5 @@ class DeepGemmMxf8Gemm:
             return unsupported(node, "weight / weight_scale are not checkpoint parameters (weight Roots)", w=repr(w), ws=repr(ws))
         wname, sname = wroots[0].name, sroots[0].name
         return Compute(bind(deepgemm.ScaledMmMxf8Rows, K=K, N=N), M, (PerRow(xq), PerRow(s), Shared(w), Shared(le_bytes(ws))),
-                       (PerRow(out),), (node.id,), hint=hint_of(node, wname), kernels=("sm100_fp8_gemm_1d1d",),
+                       (PerRow(out),), (node.id,), hint=hint_of(node, wname), kernels=("fp8_gemm_nt",),
                        attribution=attribution_for(ctx, M, node.phase), pattern=self.name, roots=(None, None, wname, sname))

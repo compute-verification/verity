@@ -18,6 +18,7 @@ import pytest
 from tests.observe.test_fold_glm53_dsa_launches import CS, LAYER, TOPK_ALLOC, TWO, _ctx, _node, _norm, _share, view
 from verity_vllm.definitions.registry.sparse_mla_trtllm import ctas_kv
 from verity_vllm.observe.fold.patterns import dsa as D
+from verity_vllm.observe.fold.patterns import dsa_trtllm as T
 from verity_vllm.observe.fold.resolver import Compute, Gather, GatherMany, Group, PerRow, Shared, Transparent, Unsupported, spec_label
 
 B300 = {"gpu": {"name": "NVIDIA B300 SXM6 AC", "compute_capability": [10, 3], "multi_processor_count": 148},
@@ -76,12 +77,12 @@ def _cute_q(rows=2, indexer=True, **args):
           "idx_weights_softmax_scale": 128 ** -0.5, "idx_weights_head_scale": 32 ** -0.5,
           "idx_q_fp8": view(67, (rows, 32, 128), "float8_e4m3fn"), "idx_weights_out": view(68, (rows, 32)),
           "has_indexer": indexer, "index_rope_interleave": True, **args}
-    return _node(33, D.CUTE_Q_OP, "", [], outs=None, kwargs=kw)
+    return _node(33, T.CUTE_Q_OP, "", [], outs=None, kwargs=kw)
 
 
 def test_the_cute_dsl_fused_q_is_the_mqa_query_and_the_index_query_a_token_and_names_the_index_q_views():
     ctx = _b300()
-    r = D.DsaQCuteDsl().match(_cute_q(), ctx)
+    r = T.DsaQCuteDsl().match(_cute_q(), ctx)
     assert isinstance(r, Group) and r.pattern == "dsa.fused_q_cutedsl"
     mqa, idx = r.parts
     assert spec_label(mqa.spec) == "DsaMqaQCuteDsl_v1{NH=8,NOPE=512,R=64,SCALE=1.0}" and mqa.rows == 2
@@ -93,7 +94,7 @@ def test_the_cute_dsl_fused_q_is_the_mqa_query_and_the_index_query_a_token_and_n
     ms = D._state(ctx)["modules"][LAYER]
     assert (ms["index_q"], ms["index_weights"], ms["mqa_after"], ms["mqa_q"]) == (
         view(67, (2, 32, 128), "float8_e4m3fn"), view(68, (2, 32)), 33, view(64, (2, 8, 576), "float8_e4m3fn"))
-    share = D.DsaQCuteDsl().match(_cute_q(indexer=False), _b300())
+    share = T.DsaQCuteDsl().match(_cute_q(indexer=False), _b300())
     assert isinstance(share, Group) and len(share.parts) == 1
 
 
@@ -104,7 +105,7 @@ def test_the_cute_dsl_fused_q_is_the_mqa_query_and_the_index_query_a_token_and_n
     ({"idx_weights_head_scale": 0.25}, "index-Q scales differ"),
 ], ids=["mqa-dtype", "interleave", "weights-dtype", "head-scale"])
 def test_a_cute_dsl_fused_q_off_glm53s_views_or_scales_is_refused(kw, reason):
-    off = D.DsaQCuteDsl().match(_cute_q(**kw), _b300())
+    off = T.DsaQCuteDsl().match(_cute_q(**kw), _b300())
     assert isinstance(off, Unsupported) and off.reason.startswith(reason)
 
 
@@ -123,8 +124,8 @@ def _decode(rows=2, q_dtype="float8_e4m3fn", **kw):
             "kv_cache": view(77, (2, 1, 64, 576), q_dtype, strides=(64 * 576, 64 * 576, 576, 1)),
             "workspace_buffer": view(69, (1 << 20,), "uint8"), "qk_nope_head_dim": 192, "kv_lora_rank": 512, "qk_rope_head_dim": 64,
             "block_tables": view(52, (rows, 1, 2048), "int32", strides=(2048, 2048, 1)), "seq_lens": view(53, (rows,), "int32"),
-            "max_seq_len": 2048, "sparse_mla_top_k": 2048, "out": None, "bmm1_scale": 0.0625, "bmm2_scale": 1.0, **D.TRTLLM_PINS, **kw}
-    return _node(45, D.TRTLLM_MLA_OP, "", [], outs=view(80, (rows, 1, 8, 512), "bfloat16"), kwargs=args)
+            "max_seq_len": 2048, "sparse_mla_top_k": 2048, "out": None, "bmm1_scale": 0.0625, "bmm2_scale": 1.0, **T.TRTLLM_PINS, **kw}
+    return _node(45, T.TRTLLM_MLA_OP, "", [], outs=view(80, (rows, 1, 8, 512), "bfloat16"), kwargs=args)
 
 
 def _before_its_decode():
@@ -135,7 +136,7 @@ def _before_its_decode():
 
 
 def test_the_trtllm_decode_is_one_e4m3_sparse_mla_a_row_over_its_requests_latent_rows_at_the_launchs_ctas_and_scales():
-    r = D.DsaTrtllmSparseMla().match(_decode(), _before_its_decode())
+    r = T.DsaTrtllmSparseMla().match(_decode(), _before_its_decode())
     assert isinstance(r, Group) and r.pattern == "dsa.trtllm_sparse_mla"
     ns = ctas_kv(2)
     assert [spec_label(p.spec) for p in r.parts] == [
@@ -158,12 +159,12 @@ def test_the_trtllm_decode_is_one_e4m3_sparse_mla_a_row_over_its_requests_latent
     ({"q_dtype": "bfloat16"}, "trtllm-gen MLA does not read the latent cache fused_norm_rope wrote"),
 ], ids=["lse", "scale", "page-table", "latent", "bf16-over-the-fp8-cache"])
 def test_a_trtllm_decode_off_its_pins_or_its_layers_caches_is_refused(kw, reason):
-    off = D.DsaTrtllmSparseMla().match(_decode(**kw), _before_its_decode())
+    off = T.DsaTrtllmSparseMla().match(_decode(**kw), _before_its_decode())
     assert isinstance(off, Unsupported) and off.reason == reason
 
 
 def test_a_trtllm_decode_on_a_target_that_registers_no_trtllm_kernel_is_refused_by_name():
     ctx = _before_its_decode()
     ctx.header = dataclasses.replace(ctx.header, profile={"gpu": {"compute_capability": "9.0", "multi_processor_count": 132}})
-    off = D.DsaTrtllmSparseMla().match(_decode(), ctx)
+    off = T.DsaTrtllmSparseMla().match(_decode(), ctx)
     assert isinstance(off, Unsupported) and "sparse_mla_fp8" in off.reason

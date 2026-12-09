@@ -89,4 +89,24 @@ def _ds_mla_cache(m: ViewDesc, s: ViewDesc, r: ViewDesc, KVL: int, tiles: int, R
                       ViewDesc(r.alloc, r.offset + (KVL + 4 * tiles) // 2, (n, R), (W // 2, 1), r.dtype, r.device), nb, BS, W)
 
 
-__all__ = ["DsMlaCache", "record_sms"]
+#: the layer's k_scale and q_scale as GLM-5.3 serves them: vLLM's default for an MLA layer, which its checkpoint does not set; the
+#: kernels read them from device memory, so a Call over another scale is a mismatch on its words
+SERVED_KV_SCALE = SERVED_Q_SCALE = 1.0
+
+
+def _indexer_launches(ctx: StepContext) -> list:
+    """[decode rows, prefill requests] of the step as vLLM's indexer launches them (`split_decodes_and_prefills` at decode threshold 1
+    with uniform decodes): the leading requests of one row each are decodes, every request after them a prefill as (request, rows)."""
+    reqs: list[tuple[str, list[int]]] = []
+    for i, (req, _pos) in enumerate(ctx.start.rows):
+        if reqs and reqs[-1][0] == req:
+            reqs[-1][1].append(i)
+        else:
+            reqs.append((req, [i]))
+    k = 0
+    while k < len(reqs) and len(reqs[k][1]) == 1:
+        k += 1
+    return [[rows[0] for _req, rows in reqs[:k]], reqs[k:]]
+
+
+__all__ = ["SERVED_KV_SCALE", "SERVED_Q_SCALE", "DsMlaCache", "record_sms"]

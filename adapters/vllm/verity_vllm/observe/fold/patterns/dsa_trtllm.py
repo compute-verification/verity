@@ -1,0 +1,168 @@
+"""GLM-5.3's DSA decode on the B300's FP8 KV cache (`--kv-cache-dtype fp8`, vLLM d9105ea80's FLASHINFER_MLA_SPARSE), both recorded at
+their Python entries (`observer.PY_ENTRY_PATHS`): the CuTe DSL fused_q and FlashInfer's trtllm-gen sparse MLA decode, over the
+cache `dsa.DsaNormRope` wrote and the page table `dsa.DsaIndexShare` staged."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from verity.circuits.defs import bind
+
+from verity_vllm.definitions.registry import dsa_e4m3
+from verity_vllm.definitions.registry.sparse_mla_trtllm import (
+    SPARSE_MLA_BLACKWELL_E4M3_GLM53,
+    SPARSE_MLA_BLACKWELL_GLM53,
+    SparseMlaBlackwell,
+    SparseMlaBlackwellE4m3,
+    ctas_kv,
+)
+from verity_vllm.observe.events import ViewDesc
+from verity_vllm.observe.fold.patterns.dsa_cache import SERVED_Q_SCALE, _indexer_launches, _module, _module_state, _root
+from verity_vllm.observe.fold.patterns.geometry import GeometryError
+from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
+from verity_vllm.observe.fold.patterns.ops import as_float, bound_args
+from verity_vllm.observe.fold.patterns.resolutions import unsupported
+from verity_vllm.observe.fold.patterns.rotary import step_positions
+from verity_vllm.observe.fold.patterns.target import _targets, target_of
+from verity_vllm.observe.fold.resolver import Compute, Gather, GatherMany, Group, PerRow, Resolution, StepContext, Unsupported
+from verity_vllm.observe.fold.tree import TreeNode
+
+CUTE_Q_OP = "py.fused_q_cutedsl.default"
+TRTLLM_MLA_OP = "py.trtllm_batch_decode_with_kv_cache_mla.default"
+
+
+@dataclass
+class DsaQCuteDsl:
+    """`fused_q_cutedsl`, the `fused_q` cc 10.x runs when it quantizes the MQA query (the FP8 cache), recorded at its Python entry: per
+    token `DsaMqaQCuteDsl_v1` into the packed e4m3 MQA query and, on an indexer layer, `DsaIndexerQCuteDsl_v1` into index_q_fp8 and
+    index_weights_out, whose views the indexer's logits read (`DsaMqaAllocation`)."""
+
+    name = "dsa.fused_q_cutedsl"
+
+    def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
+        if node.is_triton or node.op != CUTE_Q_OP:
+            return None
+        a = bound_args(node)
+        q, cs, nope, out = (a.get(k) for k in ("q_pe", "rope_cache", "ql_nope", "mqa_output"))
+        if not (isinstance(q, ViewDesc) and isinstance(cs, ViewDesc) and isinstance(nope, ViewDesc) and isinstance(out, ViewDesc)):
+            return unsupported(node, "CuTe DSL fused-q MQA arguments are not bound")
+        M = q.shape[0]
+        pos = step_positions(node, ctx, a.get("positions"), M)
+        if isinstance(pos, Unsupported):
+            return pos
+        if (q.shape, nope.shape, out.shape) != ((M, 8, 64), (M, 8, 512), (M, 8, 576)) or len(ctx.start.rows) != M \
+                or not (q.dtype == nope.dtype == cs.dtype == "bfloat16") or out.dtype != "float8_e4m3fn" or cs.rank != 2 \
+                or cs.shape[1] != 64 or a.get("index_rope_interleave") is not True:
+            return unsupported(node, "CuTe DSL fused-q views differ from GLM-5.3's bf16 [M,8,64] and [M,8,512] into e4m3 [M,8,576] with "
+                               "interleaved index RoPE", q_pe=repr(q), ql_nope=repr(nope), out=repr(out), cs=repr(cs),
+                               interleave=a.get("index_rope_interleave"))
+        mod = _module(node)
+        parts: list[Compute] = [
+            Compute(bind(dsa_e4m3.DsaMqaQCuteDsl, NH=8, NOPE=512, R=64, SCALE=SERVED_Q_SCALE), M,
+                    (PerRow(nope), PerRow(q), Gather(cs, pos)), (PerRow(out),), (node.id,), hint=f"{mod}/mqa_q",
+                    kernels=("FusedQKernel",), attribution=tuple(ctx.start.rows), pattern=self.name, roots=(None, None, _root(ctx, cs)))
+        ]
+        ms = _module_state(ctx, node)
+        ms["mqa_q"] = out
+        if a.get("has_indexer") is True:
+            iq, ics, iw, iqo, iwo = (a.get(k) for k in ("idx_q", "idx_rope_cache", "idx_weights", "idx_q_fp8", "idx_weights_out"))
+            if not all(isinstance(v, ViewDesc) for v in (iq, ics, iw, iqo, iwo)):
+                return unsupported(node, "CuTe DSL fused-q indexer arguments are not bound")
+            if iq.shape != (M, 32, 128) or iw.shape != (M, 32) or iqo.shape != (M, 32, 128) or iwo.shape != (M, 32) \
+                    or iq.dtype != "bfloat16" or iw.dtype != "bfloat16" or iqo.dtype != "float8_e4m3fn" or iwo.dtype != "float32":
+                return unsupported(node, "CuTe DSL index-Q views differ from bf16 [M,32,128] and [M,32] into e4m3 and f32", q=repr(iq),
+                                   weights=repr(iw), q_out=repr(iqo), weights_out=repr(iwo))
+            ss, hs = as_float(a.get("idx_weights_softmax_scale")), as_float(a.get("idx_weights_head_scale"))
+            if ss is None or hs is None or not math.isclose(ss, 128 ** -0.5, rel_tol=1e-15) or not math.isclose(hs, 32 ** -0.5, rel_tol=1e-15):
+                return unsupported(node, "index-Q scales differ from D^-0.5 and H^-0.5", softmax_scale=a.get("idx_weights_softmax_scale"),
+                                   head_scale=a.get("idx_weights_head_scale"))
+            parts.append(Compute(bind(dsa_e4m3.DsaIndexerQCuteDsl, H=32, D=128, ROPE=64), M,
+                                 (PerRow(iq), Gather(ics, pos), PerRow(iw)), (PerRow(iqo), PerRow(iwo)), (),
+                                 hint=f"{mod}/indexer_q", pattern=self.name, roots=(None, _root(ctx, ics), None)))
+            ms.update({"index_q": iqo, "index_weights": iwo, "mqa_after": node.id, "mqa_launches": _indexer_launches(ctx)})
+        return Group(tuple(parts), tuple(sorted(node.ids())), hint=mod, pattern=self.name)
+
+
+#: `flashinfer_mla_sparse.forward_mqa`'s call (vLLM d9105ea80 v1/attention/backends/mla/flashinfer_mla_sparse.py:476-491) as GLM-5.3
+#: makes it: the defaults it leaves, a 512-word latent and 64-word rope, no lse
+TRTLLM_PINS = {"kv_lora_rank": 512, "qk_rope_head_dim": 64, "sinks": None, "skip_softmax_threshold_scale_factor": None,
+               "is_var_seq": True, "uses_shared_paged_kv_idx": True, "lse": None, "return_lse": False, "backend": "auto",
+               "cute_dsl_impl": "auto", "kv_scale_format": "auto", "cum_seq_lens_q": None, "max_q_len": None,
+               "sparse_mla_top_k_lens": None, "enable_dcp": False}
+
+
+@dataclass
+class DsaTrtllmSparseMla:
+    """FlashInfer's trtllm-gen sparse MLA decode, recorded at its Python entry: per query token `SparseMlaBlackwellE4m3_v1` on the FP8
+    cache (`sparse_mla_fp8`), else `SparseMlaBlackwell_v1` (`sparse_mla`), over the row's selected latent rows in the selector's
+    order, at the launch's CTA bound (`ctas_kv` of its rows) and its bmm1 and bmm2 scales.  Its page table is the conversion's output
+    (`DsaIndexShare`), and a row of T <= 2048 keys selects its T keys in position order (`DsaTopKShortRow_v1`)."""
+
+    name = "dsa.trtllm_sparse_mla"
+
+    def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
+        if node.is_triton or node.op != TRTLLM_MLA_OP:
+            return None
+        a, outs = bound_args(node), node.output_views()
+        q, kv, bt = a.get("query"), a.get("kv_cache"), a.get("block_tables")
+        if not (isinstance(q, ViewDesc) and isinstance(kv, ViewDesc) and isinstance(bt, ViewDesc)) or len(outs) != 1:
+            return unsupported(node, "trtllm-gen MLA query, cache, page table or output is not bound", outputs=len(outs))
+        out, rows = outs[0], ctx.start.rows
+        B, fp8 = q.shape[0], q.dtype == "float8_e4m3fn"
+        if q.shape != (B, 1, 8, 576) or B != len(rows) or out.shape != (B, 1, 8, 512) or out.dtype != "bfloat16" \
+                or q.dtype != kv.dtype or q.dtype not in ("float8_e4m3fn", "bfloat16") or q.strides[3] != 1 or out.strides[3] != 1:
+            return unsupported(node, "trtllm-gen MLA views differ from one [B,1,8,576] query a step row into bf16 [B,1,8,512] over its "
+                               "cache's dtype", query=repr(q), kv_cache=repr(kv), out=repr(out), step_rows=len(rows))
+        bad = {k: (a.get(k), v) for k, v in TRTLLM_PINS.items() if a.get(k) != v}
+        width = bt.shape[-1] if bt.rank == 3 else None
+        if bad or a.get("max_seq_len") != width or a.get("sparse_mla_top_k") != width:
+            return unsupported(node, "trtllm-gen MLA arguments differ from GLM-5.3's sparse decode", mismatches=bad,
+                               max_seq_len=a.get("max_seq_len"), sparse_mla_top_k=a.get("sparse_mla_top_k"), page_width=width)
+        bmm1, bmm2 = as_float(a.get("bmm1_scale")), as_float(a.get("bmm2_scale"))
+        if bmm1 is None or bmm2 is None:
+            return unsupported(node, "trtllm-gen MLA scales are not static floats", bmm1=repr(a.get("bmm1_scale")),
+                               bmm2=repr(a.get("bmm2_scale")))
+        if kv.rank != 4 or kv.shape[1] != 1 or kv.shape[3] != 576 or kv.strides[2:] != (576, 1) or kv.strides[0] != kv.shape[2] * 576:
+            return unsupported(node, "trtllm-gen MLA cache is not [blocks,1,block,576] row-major", kv_cache=repr(kv))
+        latent = ViewDesc(kv.alloc, kv.offset, (kv.shape[0] * kv.shape[2], 576), (576, 1), kv.dtype, kv.device)
+        ms = _module_state(ctx, node)
+        est = ms.get("latent")
+        if isinstance(est, ViewDesc) and (est.alloc, est.offset, est.dtype) != (latent.alloc, latent.offset, latent.dtype):
+            return unsupported(node, "trtllm-gen MLA does not read the latent cache fused_norm_rope wrote", observed=repr(latent),
+                               established=repr(ms["latent"]))
+        page_id = (bt.alloc, bt.offset, width, (bt.strides[0], bt.strides[2])) if bt.rank == 3 and bt.shape[1] == 1 else None
+        if page_id is None or page_id != ms.get("page_table"):
+            return unsupported(node, "trtllm-gen MLA page table is not the conversion's output", page_table=repr(bt),
+                               established=ms.get("page_table"))
+        tp = target_of(ctx)[0]
+        launch = "sparse_mla_fp8" if fp8 else "sparse_mla"
+        why = _targets().kernel_refusal(tp, launch, "trtllm_gen")
+        if why is not None:
+            return unsupported(node, why)
+        NS = ctas_kv(B, sms=int(tp.num_sms), max_seq_len=width, top_k=width)
+        fn, statics = (SparseMlaBlackwellE4m3, {**SPARSE_MLA_BLACKWELL_E4M3_GLM53, "SCALE": bmm1, "OSCALE": bmm2}) if fp8 else \
+            (SparseMlaBlackwell, {**SPARSE_MLA_BLACKWELL_GLM53, "SCALE": bmm1})
+        if not fp8 and bmm2 != 1.0:
+            return unsupported(node, "trtllm-gen MLA on the bf16 cache with an output scale SparseMlaBlackwell_v1 does not take", bmm2=bmm2)
+        parts: list[Compute] = []
+        for i, (req, position) in enumerate(rows):
+            n = int(position) + 1
+            if n > 2048:
+                return unsupported(node, "trtllm-gen MLA row exceeds the short-row selection", position=position, keys=n)
+            try:
+                slots = kv_slots(ctx, req, n, layer=_module(node))
+            except GeometryError as e:
+                return unsupported(node, str(e), request=req, T=n)
+            if any(s >= latent.shape[0] for s in slots):
+                return unsupported(node, "a selected latent-cache slot is outside the cache", T=n, cache_slots=latent.shape[0])
+            qo, oo = q.offset + i * q.strides[0], out.offset + i * out.strides[0]
+            qn, qr = (ViewDesc(q.alloc, qo + d, (1, 8, w), (q.strides[0], q.strides[2], 1), q.dtype, q.device) for d, w in ((0, 512), (512, 64)))
+            o = ViewDesc(out.alloc, oo, (1, 8, 512), (out.strides[0], out.strides[2], 1), out.dtype, out.device)
+            parts.append(Compute(bind(fn, T=n, NS=NS, **statics), 1, (PerRow(qn), PerRow(qr), GatherMany(latent, (slots,))),
+                                 (PerRow(o),), (node.id,) if not parts else (), hint=f"{_module(node)}/sparse_mla[t={position},ctas={NS}]",
+                                 kernels=("trtllm_gen_mla",), attribution=((req, int(position)),), pattern=self.name))
+        return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
+
+
+__all__ = ["CUTE_Q_OP", "TRTLLM_MLA_OP", "TRTLLM_PINS", "DsaQCuteDsl", "DsaTrtllmSparseMla"]
