@@ -168,7 +168,7 @@ def check(a) -> int:
     from verity.circuits.evaluation import evaluate_batch
     from verity_vllm.check.fold_compare import SnapshotStore, Values, _attach_specs
     from verity_vllm.check import fold_compare
-    from verity_vllm.observe.events import DispatchEnter, Root, TritonLaunch
+    from verity_vllm.observe.events import DispatchEnter, Root, RunHeader, TritonLaunch
     from verity_vllm.observe.fold import resolver
     from verity_vllm.observe.fold.fold import FoldError, fold
     from verity_vllm.observe.fold.profiles.generic import build_profile
@@ -204,7 +204,8 @@ def check(a) -> int:
     (out / "launches.json").write_text(json.dumps(
         {"launches": [{"step": k[0], "layer": k[1], "module": k[2], "launch": k[3], "count": v}
                       for k, v in sorted(launches.items(), key=lambda kv: str(kv[0]))], "weights": roots}, indent=1) + "\n")
-    profile = build_profile(ROLE, 1, hf_config=config(), repo=REPO, revision=REVISION)
+    kv = next(e for e in events if isinstance(e, RunHeader)).profile["cache"]["kv_cache_dtype"]
+    profile = build_profile(ROLE, 1, hf_config=config(), repo=REPO, revision=REVISION, kv_cache_dtype=kv)
     t0 = time.time()
     try:
         res = fold(events, profile, strict=False, with_program=False)

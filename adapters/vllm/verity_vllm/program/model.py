@@ -391,6 +391,8 @@ def mla_layer_weights_type(C: dict[str, Any], *, dense: bool) -> RecordType:
     if G:   # vLLM's MLAAttention dequantises kv_b into its own bf16 storage at load: W_UK_T [NH][DN][L], W_UV [NH][L][DV]
         fields += [("w_uk_t", Array(NH, mat(DN, L))), ("w_uv", Array(NH, mat(L, DV)))]
     fields += linear("o_w", H, NH * DV)
+    if C.get("KV_CACHE_FP8"):   # the attention's `_k_scale`, which the fp8 cache's latent row divides by
+        fields += [("k_scale", F32)]
     fields += [("ln2", Array(H, BF16))]
     if dense:
         inter = int(C["I_DENSE"])
