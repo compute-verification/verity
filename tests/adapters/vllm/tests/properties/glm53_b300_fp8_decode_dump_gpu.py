@@ -3,7 +3,7 @@
 `_DecodeConcatQuantFP8`, static per tensor), the cache written by `concat_and_cache_mla` at its k_scale, and
 `trtllm_batch_decode_with_kv_cache_mla` with bmm1_scale = scale * q_scale * k_scale and bmm2_scale = k_scale.  Per
 (q_scale, k_scale) in SCALES and batch in BATCHES, each row a fixed set of distinct cache rows of a valid count from VALID (no top-k
-read), the launch run twice; the bf16 operands are drawn on the CPU and kept with the e4m3 bytes and the output words in
+read), the launch run twice; the bf16 operands are generated on the CPU and kept with the e4m3 bytes and the output words in
 <out>/fp8_decode.npz, the cubins each launch loads in <out>/fp8_decode.json.
 
     $PY tests/properties/glm53_b300_fp8_decode_dump_gpu.py --out DIR [--scratch DIR]

@@ -1,5 +1,5 @@
 """GLM-5.3's served prefill attention shapes on one TP8 rank (8 heads, qk 256 = 192 nope + 64 rope, v 256) and their operands,
-drawn on the CPU from each case's name so a device's words can be checked without the GPU.
+generated on the CPU from each case's name so a device's words can be checked without the GPU.
 
 `dense` cases are what vLLM runs as dense MHA (every prefill of the step at most `TOPK` keys: `TRTLLM_RAGGED` on cc 10.x), `masked`
 cases what it runs as FA4's masked MHA (a prefill past `TOPK` keys that `_MASKED_MHA_THRESHOLDS` admits).  A case's `ctx` is each

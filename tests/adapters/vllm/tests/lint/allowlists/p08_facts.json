@@ -12,7 +12,6 @@
     {"file": "verity_vllm/acquire/sources/partial_source.py", "kind": "layer-class", "symbol": "TPPartialSource.declaration_classes", "detail": "OlmoeAttention"},
     {"file": "verity_vllm/acquire/sources/partial_source.py", "kind": "model", "symbol": "TPPartialSource.declaration_classes", "detail": "olmoe"},
     {"file": "verity_vllm/check/fold_compare.py", "kind": "layer-class", "symbol": "compare_boundary", "detail": "RMSNorm"},
-    {"file": "verity_vllm/definitions/registry/masked_mha_fa4.py", "kind": "sm-arch", "symbol": "<module>", "detail": "sm_100"},
     {"file": "verity_vllm/engine/collectives/collective_sites.py", "kind": "layer-class", "symbol": "<module>", "detail": "FusedMoE"},
     {"file": "verity_vllm/engine/collectives/collective_sites.py", "kind": "layer-class", "symbol": "<module>", "detail": "MoERunner"},
     {"file": "verity_vllm/engine/collectives/collective_sites.py", "kind": "layer-class", "symbol": "<module>", "detail": "SharedFusedMoE"},
@@ -145,7 +144,6 @@
     {"file": "verity_vllm/commit/committer/acquired.py", "kind": "layer-class", "symbol": "<module>", "detail": "SiluAndMul"},
     {"file": "verity_vllm/commit/committer/acquired.py", "kind": "layer-class", "symbol": "<module>", "detail": "VocabParallelEmbedding", "count": 2},
     {"file": "verity_vllm/commit/committer/acquired.py", "kind": "model", "symbol": "<module>", "detail": "gemma"},
-    {"file": "verity_vllm/acquire/fa3_tap_src/apply_fa3_tap.py", "kind": "sm-arch", "symbol": "_mainloop", "detail": "sm_90", "count": 7},
-    {"file": "verity_vllm/records/property_record.py", "kind": "model", "symbol": "<module>", "detail": "deepseek"}
+    {"file": "verity_vllm/acquire/fa3_tap_src/apply_fa3_tap.py", "kind": "sm-arch", "symbol": "_mainloop", "detail": "sm_90", "count": 7}
   ]
 }

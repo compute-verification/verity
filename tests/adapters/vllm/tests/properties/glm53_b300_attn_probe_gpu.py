@@ -21,6 +21,8 @@ from typing import Any
 
 NH, DV, DR, NOPE, VH, TOPK, BLOCK = 8, 512, 64, 192, 256, 2048, 64
 SCALE = (NOPE + DR) ** -0.5
+#: what a probe step records as its result rather than raises
+FAILURES = (ImportError, AttributeError, OSError, RuntimeError, ValueError, TypeError, KeyError, AssertionError, NotImplementedError)
 
 
 def _err(e: BaseException) -> str:
@@ -30,7 +32,7 @@ def _err(e: BaseException) -> str:
 def step(rec: dict, name: str, fn):
     try:
         rec[name] = fn()
-    except Exception as e:  # noqa: BLE001
+    except FAILURES as e:
         rec[name] = {"error": _err(e)}
     print(f"[probe] {name} {json.dumps(rec[name], default=str)[:3000]}", flush=True)
 
@@ -38,7 +40,7 @@ def step(rec: dict, name: str, fn):
 def versions() -> dict[str, Any]:
     import torch
 
-    out: dict[str, Any] = {"torch": torch.__version__, "cap": list(torch.cuda.get_device_capability()),
+    out: dict[str, Any] = {"torch": torch.__version__, "cc": list(torch.cuda.get_device_capability()),
                            "sms": torch.cuda.get_device_properties(0).multi_processor_count,
                            "device": torch.cuda.get_device_name(0)}
     for m in ("vllm", "flashinfer", "flashinfer_cubin", "flashinfer_jit_cache", "vllm.vllm_flash_attn", "flash_attn",
@@ -46,7 +48,7 @@ def versions() -> dict[str, Any]:
         try:
             mod = importlib.import_module(m)
             out[m] = {"file": getattr(mod, "__file__", None), "version": getattr(mod, "__version__", None)}
-        except Exception as e:  # noqa: BLE001
+        except FAILURES as e:
             out[m] = repr(e)[:300]
     pl = subprocess.run([sys.executable, "-m", "pip", "list"], capture_output=True, text=True).stdout
     out["pip"] = [ln for ln in pl.splitlines() if any(k in ln.lower() for k in ("flash", "cutlass", "vllm", "torch", "triton",
@@ -55,7 +57,7 @@ def versions() -> dict[str, Any]:
         from flashinfer.jit import env as fenv
 
         out["flashinfer_cubin_dir"] = str(fenv.FLASHINFER_CUBIN_DIR)
-    except Exception as e:  # noqa: BLE001
+    except FAILURES as e:
         out["flashinfer_cubin_dir"] = repr(e)[:300]
     return out
 
@@ -69,23 +71,23 @@ def selection() -> dict[str, Any]:
     from vllm.v1.attention.backends.mla.prefill.selector import MLAPrefillSelectorConfig, _auto_select_mla_prefill_backend
     from vllm.v1.attention.selector import AttentionSelectorConfig
 
-    cap = current_platform.get_device_capability()
-    out: dict[str, Any] = {"cap": str(cap)}
+    cc = current_platform.get_device_capability()
+    out: dict[str, Any] = {"cc": str(cc)}
     for kv in ("auto", "fp8", "fp8_ds_mla"):
         for heads in (8, 16):
             cfg = AttentionSelectorConfig(head_size=DV + DR, dtype=torch.bfloat16, kv_cache_dtype=kv, block_size=BLOCK, use_mla=True,
                                           use_sparse=True)
-            valid, invalid = current_platform.get_valid_backends(cap, cfg, num_heads=heads)
+            valid, invalid = current_platform.get_valid_backends(cc, cfg, num_heads=heads)
             out[f"decode kv={kv} heads={heads}"] = {"valid": [c.backend.name for c in sorted(valid, key=lambda c: c.priority)],
                                                    "invalid": {b.name: r for b, r in invalid.items()}}
     dims = MLADimensions(qk_nope_head_dim=NOPE, qk_rope_head_dim=DR, v_head_dim=VH)
-    pre = _auto_select_mla_prefill_backend(cap, MLAPrefillSelectorConfig(dtype=torch.bfloat16, mla_dimensions=dims))
+    pre = _auto_select_mla_prefill_backend(cc, MLAPrefillSelectorConfig(dtype=torch.bfloat16, mla_dimensions=dims))
     out["prefill_backend"] = pre.get_name()
     try:
         from vllm.vllm_flash_attn.flash_attn_interface import fa_version_unsupported_reason, is_fa_version_supported
 
         out["fa"] = {v: [bool(is_fa_version_supported(v)), fa_version_unsupported_reason(v)] for v in (2, 3, 4)}
-    except Exception as e:  # noqa: BLE001
+    except FAILURES as e:
         out["fa"] = _err(e)
     out["fa_version_default"] = get_flash_attn_version()
     out["fa_version_256_256"] = get_flash_attn_version(head_size=NOPE + DR, head_size_v=VH)
@@ -244,7 +246,7 @@ def dump(outdir: Path) -> dict[str, Any]:
                 shutil.copytree(root, srcs / sub.replace("/", "_"), dirs_exist_ok=True,
                                 ignore=shutil.ignore_patterns("*.so", "*.cubin", "__pycache__"))
                 rec[f"src {sub}"] = str(root)
-        except Exception as e:  # noqa: BLE001
+        except FAILURES as e:
             rec[f"src {sub}"] = _err(e)
     csrc = Path(flashinfer.__file__).parent / "data" / "csrc"
     for f in csrc.rglob("*fmha*"):
