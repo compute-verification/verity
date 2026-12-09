@@ -1,6 +1,7 @@
 """The replay row kernels of the sm_90 block-FP8 linears (`registry.deepgemm`), one token row each, on the numpy twins of
 `deepgemm_twins`: `DeepGemmFp8Linear_v1{K,N}` (the M >= 32 branch: q, s and y), `FlashInferFp8Linear_v1{K,N}` (the M < 32 branch: y)
-and `ScaledMmFp8BlockGrouped_v1{H,K,N,G}` (DeepSeek-V4's `wo_a` einsum: H x N).  A coordinate with a NaN e4m3 operand or a non-finite
+and `ScaledMmFp8BlockGrouped_v1{H,K,N,G}` (DeepSeek-V4's `wo_a` einsum: H x N); and sm_100's `DeepGemmFp8LinearMxf8_v1{K,N}`,
+`ScaledMmMxf8Block_v1{K,N}` and `Fp8GroupQuantUe8m0Byte_v1{K}`, whose twins are total and decline nothing.  A coordinate with a NaN e4m3 operand or a non-finite
 accumulator is outside the GEMM twin's domain and declines the row by name, as `rows.scaled_mm_fp8_block` does.  The row kernels
 register from `rows` (kernel "rows").
 """
@@ -23,6 +24,12 @@ EVALUATORS = {
                               "scaled_mm_fp8_block_row, ScaledMmFp8BlockSharedScale_v1{K,N,128}) -> y",
     "ScaledMmFp8BlockGrouped_v1": "verity_vllm.definitions.numerics.deepgemm_twins.scaled_mm_fp8_block_grouped_row (per group h, derived_rows."
                                   "scaled_mm_fp8_block_row on its own operands: ScaledMmFp8BlockSharedScale_v1{K,N,G}) -> H x N y",
+    "DeepGemmFp8LinearMxf8_v1": "verity_vllm.definitions.numerics.deepgemm_twins.deepgemm_mxf8_linear_row (Fp8GroupQuantUe8m0Byte_v1{K}, then "
+                                "scaled_mm_mxf8_block_rows: K/32 BlackwellE4m3Mxf8Dot32_v1 steps a coordinate, F2fpBf16_v1) -> q, s, y",
+    "ScaledMmMxf8Block_v1": "verity_vllm.definitions.numerics.deepgemm_twins.scaled_mm_mxf8_block_rows (K/32 BlackwellE4m3Mxf8Dot32_v1 steps a "
+                            "coordinate from +0, F2fpBf16_v1) -> y",
+    "Fp8GroupQuantUe8m0Byte_v1": "verity_vllm.definitions.numerics.deepgemm_twins.ue8m0_byte_quant_row (ue8m0_group_quant_row, each scale's "
+                                 "exponent byte) -> q, s",
 }
 
 
@@ -62,11 +69,37 @@ def scaled_mm_fp8_block_grouped(statics: dict[str, Any], ops: Sequence[np.ndarra
     return {"0": np.asarray(y, dtype=np.uint16).reshape(H * N)}
 
 
+def deepgemm_mxf8_linear(statics: dict[str, Any], ops: Sequence[np.ndarray]) -> dict[str, np.ndarray]:
+    """`DeepGemmFp8LinearMxf8_v1{K,N}(x, w, ws)`, ws UE8M0 bytes: ports 0 (K e4m3 words), 1 (K/128 bytes) and 2 (N bf16 words)."""
+    K, N = int(statics["K"]), int(statics["N"])
+    x, w = np.asarray(ops[0], dtype=np.uint16).reshape(K), np.asarray(ops[1], dtype=np.uint8).reshape(N, K)
+    q, s, y = T.deepgemm_mxf8_linear_row(x, w, np.asarray(ops[2], dtype=np.uint8).reshape(weight_blocks(N, FP8_BLOCK), K // FP8_BLOCK))
+    return {"0": np.asarray(q, dtype=np.uint8), "1": np.asarray(s, dtype=np.uint8), "2": np.asarray(y, dtype=np.uint16)}
+
+
+def scaled_mm_mxf8_block(statics: dict[str, Any], ops: Sequence[np.ndarray]) -> dict[str, np.ndarray]:
+    """`ScaledMmMxf8Block_v1{K,N}(xq, sx, w, ws)` on one token -> y (N bf16 words)."""
+    K, N = int(statics["K"]), int(statics["N"])
+    y = T.scaled_mm_mxf8_block_rows(np.asarray(ops[0], dtype=np.uint8).reshape(1, K), np.asarray(ops[1], dtype=np.uint8).reshape(1, K // FP8_BLOCK),
+                                    np.asarray(ops[2], dtype=np.uint8).reshape(N, K),
+                                    np.asarray(ops[3], dtype=np.uint8).reshape(weight_blocks(N, FP8_BLOCK), K // FP8_BLOCK))
+    return {"0": np.asarray(y[0], dtype=np.uint16)}
+
+
+def ue8m0_byte_quant(statics: dict[str, Any], ops: Sequence[np.ndarray]) -> dict[str, np.ndarray]:
+    """`Fp8GroupQuantUe8m0Byte_v1{K}(x)` -> q (K e4m3 words), s (K/128 UE8M0 bytes)."""
+    q, s = T.ue8m0_byte_quant_row(np.asarray(ops[0], dtype=np.uint16).reshape(int(statics["K"])))
+    return {"0": np.asarray(q, dtype=np.uint8), "1": np.asarray(s, dtype=np.uint8)}
+
+
 #: family -> (row kernel, the members it returns in the Definition's return order)
 ROWS: dict[str, tuple[Callable[..., dict[str, np.ndarray]], tuple[str, ...]]] = {
     "DeepGemmFp8Linear_v1": (deepgemm_linear, ("0", "1", "2")),
     "FlashInferFp8Linear_v1": (flashinfer_linear, ("0",)),
     "ScaledMmFp8BlockGrouped_v1": (scaled_mm_fp8_block_grouped, ("0",)),
+    "DeepGemmFp8LinearMxf8_v1": (deepgemm_mxf8_linear, ("0", "1", "2")),
+    "ScaledMmMxf8Block_v1": (scaled_mm_mxf8_block, ("0",)),
+    "Fp8GroupQuantUe8m0Byte_v1": (ue8m0_byte_quant, ("0", "1")),
 }
 
 
@@ -79,7 +112,11 @@ def check_targets(family: str) -> list:
         "DeepGemmFp8Linear_v1": [bind(DG.DeepGemmFp8Linear, K=256, N=n) for n in (128, 192)],
         "FlashInferFp8Linear_v1": [bind(DG.FlashInferFp8Linear, K=256, N=n) for n in (128, 192)],
         "ScaledMmFp8BlockGrouped_v1": [bind(DG.ScaledMmFp8BlockGrouped, H=2, K=256, N=192, G=FP8_BLOCK)],
+        "DeepGemmFp8LinearMxf8_v1": [bind(DG.DeepGemmFp8LinearMxf8, K=256, N=n) for n in (128, 192)],
+        "ScaledMmMxf8Block_v1": [bind(DG.ScaledMmMxf8Block, K=256, N=192)],
+        "Fp8GroupQuantUe8m0Byte_v1": [bind(DG.Fp8GroupQuantUe8m0Byte, K=256)],
     }[family]
 
 
-__all__ = ["EVALUATORS", "ROWS", "check_targets", "deepgemm_linear", "flashinfer_linear", "scaled_mm_fp8_block_grouped"]
+__all__ = ["EVALUATORS", "ROWS", "check_targets", "deepgemm_linear", "deepgemm_mxf8_linear", "flashinfer_linear", "scaled_mm_fp8_block_grouped",
+           "scaled_mm_mxf8_block", "ue8m0_byte_quant"]

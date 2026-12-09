@@ -59,6 +59,15 @@ GO needs 0 mismatches and 0 unresolved words (a word the twin flags non-finite w
 resolved weight block equal, deterministic reruns, the expected branch with the expected operands at every M, and the JIT kernels:
 every generated GEMM at a predicted launch configuration and every predicted configuration generated.
 
+On cc 10.x (`--want-cc 10.3 --want-sms 148`, a B300) the capture runs GLM-5.3's linears through sm_100's path and against
+`DeepGemmFp8LinearMxf8_v1`: selection is `DeepGemmFp8BlockScaledMMKernel` at every shape (`use_deep_gemm_e8m0`, its quantiser
+`use_ue8m0`, `column_major_scales` and `tma_aligned_scales`); linear taps the kernel's `apply_block_scaled_mm` (one call an
+`apply_weights`, branch `mxf8`), decodes its int32-packed UE8M0 activation scales to bytes and compares (q, s) with
+`Fp8GroupQuantUe8m0Byte_v1` and the words with `ScaledMmMxf8Block_v1` (twin `deepgemm_twins.scaled_mm_mxf8_block_rows`, which
+flags no word non-finite) at M in `SM100_LINEAR_M`; weights holds the processed weight to `requant_weight_ue8m0` and each row's
+scale bytes to its block's; jit admits only `sm100_fp8_fp4_gemm_1d1d_impl` GEMMs (Normal, e4m3 x e4m3 -> bf16, the identity
+epilogue) and `transpose_and_pack_fp32_into_ue8m0`.  The mufu, einsum and schedule phases are sm_90's and do not run.
+
     cd adapters/vllm; PY=/workspace/venv312/bin/python     # PYTHONPATH as pod_bootstrap.sh sets it
     $PY tests/properties/deepgemm_capture_gpu.py --out DIR [--scratch DIR] [--quick] [--batch-invariant] [--only PHASES]
 """
@@ -137,6 +146,14 @@ JIT = re.compile(r"&(\w+)<(.*?)>\);", re.S)
 GEMM_IMPL = "sm90_fp8_gemm_1d2d_impl"
 #: the one layout kernel sm_90's path may JIT: an f32 1x128 activation scale made MN-major and TMA-aligned (layout.hpp:40-42)
 LAYOUT_IMPL = "transpose_fp32"
+#: sm_100's linear kernel, its GEMM and its one layout kernel (the weight scales' f32 -> packed UE8M0 transform)
+KERNEL_SM100 = "DeepGemmFp8BlockScaledMMKernel"
+GEMM_IMPL_SM100 = "sm100_fp8_fp4_gemm_1d1d_impl"
+LAYOUT_IMPL_SM100 = "transpose_and_pack_fp32_into_ue8m0"
+#: the batches sm_100's linears run at: decode, both sides of 32 and the tile sizes up to `MAX_M`
+SM100_LINEAR_M = (1, 8, 16, 31, 32, 64, 128, 256, 257, 512, MAX_M)
+SM100_MODELS = ("glm53",)
+SM100_QUANT = {"use_ue8m0": True, "column_major_scales": True, "tma_aligned_scales": True}
 
 
 def cdiv(a: int, b: int) -> int:
@@ -238,6 +255,25 @@ def _layer(w, ws, bmm: int = 0):
 
 
 # ------------------------------------------------------------------------------------------------------------------- selection
+def selection_sm100(cfg) -> dict[str, Any]:
+    """sm_100's selection: `DeepGemmFp8BlockScaledMMKernel` at every one of `SM100_MODELS`' shapes, with its UE8M0 quantiser."""
+    from vllm.utils.deep_gemm import is_deep_gemm_e8m0_used
+
+    rec: dict[str, Any] = {"linears": {}}
+    for model in SM100_MODELS:
+        shapes, _, model_type = MODELS[model]
+        with model_config(cfg, model_type):
+            for name, K, N in shapes:
+                k = _kernel(K, N)
+                quant = getattr(k, "quant_fp8", None)
+                rec["linears"][f"{model}/{name}"] = {"kernel": type(k).__name__, "use_deep_gemm_e8m0": getattr(k, "use_deep_gemm_e8m0", None),
+                                                     "quant": {f: getattr(quant, f, None) for f in SM100_QUANT}}
+    rec["e8m0_used"] = bool(is_deep_gemm_e8m0_used())
+    rec["ok"] = rec["e8m0_used"] and all(v["kernel"] == KERNEL_SM100 and v["use_deep_gemm_e8m0"] is True and v["quant"] == SM100_QUANT
+                                         for v in rec["linears"].values())
+    return rec
+
+
 def selection(cfg) -> dict[str, Any]:
     from vllm.models.deepseek_v4.nvidia.ops.o_proj import compute_fp8_einsum_recipe
     from vllm.utils.deep_gemm import is_deep_gemm_e8m0_used
@@ -399,6 +435,81 @@ def linear_launches(work: Path, model: str, name: str, K: int, N: int, Ms: tuple
     return launches, jobs
 
 
+def ue8m0_bytes_of(packed, groups: int) -> np.ndarray:
+    """A logical (rows, P) int32 tensor of packed UE8M0 scales -> (rows, groups) bytes: byte j of word p is k group 4p + j's."""
+    import torch
+
+    # at P = 1 the MN-major layout's stride (1, rows) counts as contiguous, and a byte view needs the last stride 1
+    return B._u8(torch.empty(tuple(packed.shape), dtype=packed.dtype, device=packed.device).copy_(packed))[:, :groups]
+
+
+def linear_launches_sm100(work: Path, model: str, name: str, K: int, N: int, Ms: tuple[int, ...], seed: int
+                          ) -> tuple[list[dict], list[dict]]:
+    """`linear_launches` on sm_100: the kernel's `apply_block_scaled_mm` tapped, whose (A, As) are the quantiser's outputs and whose
+    (B, Bs) must be the layer's processed weight and packed scales [N, cdiv(K/128, 4)]."""
+    import torch
+
+    fmt, kb = MODELS[model][1], K // GROUP
+    kernel = _kernel(K, N)
+    gen = torch.Generator(device="cuda").manual_seed(seed)
+    w, ws, band = _weights(gen, fmt, N, K)
+    raw = {"raw_w": B._u8(w), "raw_ws": _raw_scales(ws)}
+    layer = _layer(w, ws)
+    kernel.process_weights_after_loading(layer)
+    pw, pws = layer.weight, layer.weight_scale_inv
+    d = work / f"linear_{model}_{name}"
+    weights = B._save(d, w=B._u8(pw), ws=ue8m0_bytes_of(pws, kb), **raw)
+    wrec = {"phase": "weights", "model": model, "case": name, "K": K, "N": N, "fmt": fmt, "layout": "sm100", "band_planted": band,
+            "w_shape": list(pw.shape), "ws_shape": list(pws.shape), "ws_dtype": str(pws.dtype),
+            "operands_ok": (list(pw.shape) == [N, K] and pw.dtype == torch.float8_e4m3fn and list(pws.shape) == [N, cdiv(kb, 4)]
+                            and pws.dtype == torch.int32), "deterministic": True}
+    launches, jobs = [wrec], [{"phase": "weights", "model": model, "case": name, "K": K, "N": N, "fmt": fmt, "layout": "sm100",
+                               "paths": weights, "block_rows": [b0, b1]} for b0, b1 in _block_chunks(cdiv(N, GROUP))]
+    calls: list[dict[str, Any]] = []
+    inner = kernel.apply_block_scaled_mm
+
+    def tap(A, B, As, Bs):
+        out = inner(A=A, B=B, As=As, Bs=Bs)
+        calls.append({"A": A.clone(), "As": As.contiguous().clone(), "B": B, "Bs": Bs, "out": out.clone()})
+        return out
+
+    kernel.apply_block_scaled_mm = tap
+    try:
+        for M in Ms:
+            x = _activation(gen, M, K)
+            calls.clear()
+            out1 = kernel.apply_weights(layer, x).clone()
+            n1 = len(calls)
+            out2 = kernel.apply_weights(layer, x).clone()
+            torch.cuda.synchronize()
+            branch = "mxf8" if n1 == 1 and len(calls) == 2 else f"other:{n1},{len(calls) - n1}"
+            launch = {"phase": "linear", "model": model, "case": name, "K": K, "N": N, "M": M, "kernel": type(kernel).__name__,
+                      "branch": branch, "branch_expected": "mxf8", "branch_ok": branch == "mxf8",
+                      "deterministic": _equal(out1, out2), "out_dtype": str(out1.dtype)}
+            ok = launch["branch_ok"]
+            if ok:
+                c = calls[0]
+                A, As = c["A"], c["As"]
+                launch["A_shape"], launch["As_shape"] = list(A.shape), list(As.shape)
+                ok = (_same(c["B"], pw) and _same(c["Bs"], pws) and _equal(c["out"], out1) and A.dtype == torch.float8_e4m3fn
+                      and list(A.shape) == [M, K] and As.dtype == torch.int32 and list(As.shape) == [M, cdiv(kb, 4)]
+                      and out1.dtype == torch.bfloat16)
+            launch["operands_ok"] = bool(ok)
+            launches.append(launch)
+            if ok:
+                rows = sample_rows(M)
+                arrays = {"x": B._u16(x)[rows], "out": B._u16(out1)[rows], "q": B._u8(calls[0]["A"])[rows],
+                          "s": ue8m0_bytes_of(calls[0]["As"], kb)[rows]}
+                job = {"phase": "linear", "model": model, "case": name, "K": K, "N": N, "M": M, "branch": branch, "row_map": rows,
+                       "paths": {**B._save(d / f"M{M}", **arrays), "w": weights["w"], "ws": weights["ws"]}}
+                jobs += row_jobs(job, N * K // 32)
+    finally:
+        del kernel.apply_block_scaled_mm
+    del w, ws, layer
+    torch.cuda.empty_cache()
+    return launches, jobs
+
+
 def _block_chunks(nb: int) -> list[tuple[int, int]]:
     return [(b, min(nb, b + JOB_BLOCK_ROWS)) for b in range(0, nb, JOB_BLOCK_ROWS)]
 
@@ -451,9 +562,45 @@ def _reference_coords(rec: dict[str, Any], K: int, xq, sx, w, ws, want, nf, got,
             rec["twin_mismatch"] += y != (int(want[n]),)
 
 
+def compare_linear_mxf8(job: dict[str, Any]) -> dict[str, Any]:
+    """`compare_linear` on sm_100's branch: the byte quant's twin against the kernel's (q, s bytes), the mxf8 GEMM's over them (every
+    word claimed: the twin is total), and on the sampled rows `ScaledMmMxf8BlockCoordinate_v1{K}` at three columns and
+    `Fp8GroupQuantUe8m0Byte_v1{K}`."""
+    a = B._load(job["paths"])
+    K, N, rmap = job["K"], job["N"], job["row_map"]
+    w, ws = np.asarray(a["w"]), np.asarray(a["ws"])[::GROUP]
+    rec: dict[str, Any] = {**{k: 0 for k in TOTALS}, "first_mismatch": None}
+    coord = bind(DG.ScaledMmMxf8BlockCoordinate, K=K)
+    quant = bind(DG.Fp8GroupQuantUe8m0Byte, K=K)
+    r0, r1 = job["rows"]
+    for i in range(r0, r1):
+        r = rmap[i]
+        x = np.asarray(a["x"][i])
+        q, s = T.ue8m0_byte_quant_row(x)
+        xq, sx = np.asarray(a["q"][i]), np.asarray(a["s"][i])
+        bad_q = not (np.array_equal(q, xq) and np.array_equal(s, sx))
+        rec["quant_rows"] += 1
+        rec["quant_mismatch"] += bad_q
+        if bad_q and rec["first_mismatch"] is None:
+            rec["first_mismatch"] = {"row": r, "quant": True}
+        want = T.scaled_mm_mxf8_block_rows(xq[None], sx[None], w, ws)[0]
+        got = np.asarray(a["out"][i])
+        _tally(rec, want, np.zeros(N, dtype=bool), got, {"row": r})
+        if i in job["reference_rows"]:
+            for n in sorted({0, N - 1, (r * 7919) % N}):
+                y = evaluate(coord, xq.tolist(), sx.tolist(), w[n].tolist(), ws[n // GROUP].tolist())
+                rec["reference_coords"] += 1
+                rec["twin_mismatch"] += y != (int(want[n]),)
+            rec["reference_quant_rows"] += 1
+            rec["twin_mismatch"] += list(evaluate(quant, x.tolist())) != q.tolist() + s.tolist()
+    return {"phase": "linear", "model": job["model"], "case": job["case"], "M": job["M"], "rows": job["rows"], **rec}
+
+
 def compare_linear(job: dict[str, Any]) -> dict[str, Any]:
     """Rows [r0, r1) of one linear launch: DeepGEMM's branch, the quant twin against the kernel's (q, s) and the GEMM twin over them;
     FlashInfer's, the linear's twin; the references on the sampled rows."""
+    if job["branch"] == "mxf8":
+        return compare_linear_mxf8(job)
     a = B._load(job["paths"])
     K, N, deep, rmap = job["K"], job["N"], job["branch"] == "deepgemm", job["row_map"]
     rec: dict[str, Any] = {**{k: 0 for k in TOTALS}, "first_mismatch": None}
@@ -496,7 +643,13 @@ def compare_weights(job: dict[str, Any]) -> dict[str, Any]:
     nb, kb = want_ws.shape
     diff = np.zeros((nb * GROUP, kb * GROUP), dtype=bool)
     diff[:r1 - r0] = np.asarray(a["w"][r0:r1]) != want_w
-    bad = diff.reshape(nb, GROUP, kb, GROUP).any(axis=(1, 3)) | (np.asarray(a["ws"][b0:b1]) != want_ws)
+    if job.get("layout") == "sm100":
+        rows = np.zeros((nb * GROUP, kb), dtype=bool)
+        rows[:r1 - r0] = np.asarray(a["ws"][r0:r1]) != np.repeat(T.ue8m0_bytes(want_ws), GROUP, axis=0)[:r1 - r0]
+        ws_bad = rows.reshape(nb, GROUP, kb).any(axis=1)
+    else:
+        ws_bad = np.asarray(a["ws"][b0:b1]) != want_ws
+    bad = diff.reshape(nb, GROUP, kb, GROUP).any(axis=(1, 3)) | ws_bad
     rec: dict[str, Any] = {**{k: 0 for k in TOTALS}, "first_mismatch": None}
     rec["weight_blocks"] = int((~unres).sum())
     rec["weight_mismatch"] = int((bad & ~unres).sum())
@@ -663,6 +816,34 @@ def jit(cache: Path, predicted: list[list[str]]) -> dict[str, Any]:
             "ok": bool(gemms) and not unlaunched and all(k["ok"] for k in kernels.values())}
 
 
+def jit_sm100(cache: Path) -> dict[str, Any]:
+    """`jit` on sm_100: each GEMM `sm100_fp8_fp4_gemm_1d1d_impl`, `GemmType::Normal`, e4m3 x e4m3 -> bf16 with the identity
+    epilogue; otherwise only `transpose_and_pack_fp32_into_ue8m0`.  Its launch configurations are not predicted."""
+    kernels = {}
+    for f in sorted(glob.glob(str(cache / "**" / "kernel.cu"), recursive=True)):
+        m = JIT.search(Path(f).read_text(errors="replace"))
+        name, args = (m.group(1), [s.strip() for s in m.group(2).split(",")]) if m else (None, [])
+        k: dict[str, Any] = {"impl": name, "args": args}
+        k["ok"] = name == LAYOUT_IMPL_SM100 or (name == GEMM_IMPL_SM100 and "GemmType::Normal" in args and args[-4:] == [
+            "cutlass::float_e4m3_t", "cutlass::float_e4m3_t", "cutlass::bfloat16_t", "epilogue::transform::EpilogueIdentity"])
+        kernels[str(Path(f).relative_to(cache))] = k
+    gemms = [k for k in kernels.values() if k["impl"] == GEMM_IMPL_SM100]
+    return {"files": len(kernels), "gemms": len(gemms), "layouts": sum(k["impl"] == LAYOUT_IMPL_SM100 for k in kernels.values()),
+            "kernels": kernels, "gemm_types": ["GemmType::Normal"] if gemms else [], "predicted": 0, "unlaunched": [],
+            "ok": bool(gemms) and all(k["ok"] for k in kernels.values())}
+
+
+def bind_check_sm100() -> dict[str, Any]:
+    """sm_100's Programs bind at every one of `SM100_MODELS`' shapes, with UE8M0 bytes for the scales."""
+    out: dict[str, Any] = {}
+    for model in SM100_MODELS:
+        for _, K, N in MODELS[model][0]:
+            params, ret = bind(DG.DeepGemmFp8LinearMxf8, K=K, N=N).signature()
+            out[f"DeepGemmFp8LinearMxf8_v1{{K={K},N={N}}}"] = (list(type_shape(dict(params)["ws"])) == [cdiv(N, GROUP), K // GROUP]
+                                                               and [list(type_shape(t)) for t in ret.fields] == [[K], [K // GROUP], [N]])
+    return {"bindings": out, "ok": all(out.values())}
+
+
 def bind_check() -> dict[str, Any]:
     """The Programs bind at every shape, with the weight-scale rows each reads."""
     out: dict[str, Any] = {}
@@ -712,7 +893,7 @@ def _case_ok(key: str, c: dict[str, Any], errors: list[str]) -> bool:
     if phase == "weights":
         good = _weights_ok(t)
     else:
-        good = _words_ok(t) and (phase == "einsum" or t["reference_quant_rows"] > 0) and (c["branch"] != "deepgemm" or t["quant_rows"] > 0)
+        good = _words_ok(t) and (phase == "einsum" or t["reference_quant_rows"] > 0) and (c["branch"] not in ("deepgemm", "mxf8") or t["quant_rows"] > 0)
     return c["launches_ok"] and good and not errors
 
 
@@ -740,6 +921,12 @@ def cases(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 def _verdict(doc: dict[str, Any]) -> bool:
     launches, t = doc["launches"], doc["totals"]
+    if doc.get("sm100"):
+        return (doc["gate"]["ok"] and not doc["errors"] and doc["selection"].get("ok") is True and doc["jit"].get("ok") is True
+                and doc["bind"].get("ok") is True and {x["phase"] for x in launches} == {"linear", "weights"}
+                and {x["branch"] for x in launches if x["phase"] == "linear"} == {"mxf8"}
+                and all(_launch_ok(x) for x in launches) and _words_ok(t) and _weights_ok(t) and t["quant_rows"] > 0
+                and t["reference_quant_rows"] > 0 and bool(doc["cases"]) and all(c["ok"] for c in doc["cases"].values()))
     return (doc["gate"]["ok"] and not doc["errors"] and doc["selection"].get("ok") is True and doc["mufu"].get("rcp_ok") is True
             and doc["schedule"].get("ok") is True
             and doc["jit"].get("ok") is True and doc["jit"].get("gemm_types") == ["GemmType::Batched", "GemmType::Normal"]
@@ -775,6 +962,10 @@ def run(out: str, scratch: str | None, min_driver: int, want_cc: str, want_sms: 
         (outdir / RECORD).write_text(json.dumps(seal_record(doc, False), indent=1) + "\n")
         print("DEEPGEMM GATE-FAIL", flush=True)
         raise SystemExit(3)
+    sm100 = doc["sm100"] = int(doc["gate"]["torch_capability"].split(".")[0]) >= 10
+    if sm100:
+        only = only & {"linear"}
+        doc["phases"] = sorted(only)
     doc["mufu"] = {"rcp_ok": None}
     if "mufu" in only:
         try:
@@ -790,17 +981,22 @@ def run(out: str, scratch: str | None, min_driver: int, want_cc: str, want_sms: 
     doc["selection"], doc["launches"], jobs = {}, [], []
     with set_current_vllm_config(cfg):
         try:
-            doc["selection"] = selection(cfg)
+            doc["selection"] = selection_sm100(cfg) if sm100 else selection(cfg)
         except Exception as e:  # noqa: BLE001
             doc["errors"]["selection"] = B._error(e)
-        print(f"[deepgemm] selection {json.dumps(doc['selection'])[:1500]}", flush=True)
+        print(f"[deepgemm] selection {json.dumps(doc['selection'], default=str)[:1500]}", flush=True)
         if "linear" in only:
             for i, (model, name, K, N) in enumerate(linear_cases()):
+                if sm100 and model not in SM100_MODELS:
+                    continue
                 try:
-                    Ms = QUICK_LINEAR_M if quick else sweep_for(K, N, doc["gate"]["sms"], batch_invariant)
                     with model_config(cfg, MODELS[model][2]):
-                        launches, ljobs = linear_launches(work, model, name, K, N, Ms, 7100 + i,
-                                                          batch_invariant)
+                        if sm100:
+                            launches, ljobs = linear_launches_sm100(work, model, name, K, N, QUICK_LINEAR_M if quick else SM100_LINEAR_M,
+                                                                    7100 + i)
+                        else:
+                            Ms = QUICK_LINEAR_M if quick else sweep_for(K, N, doc["gate"]["sms"], batch_invariant)
+                            launches, ljobs = linear_launches(work, model, name, K, N, Ms, 7100 + i, batch_invariant)
                     doc["launches"] += launches
                     jobs += ljobs
                     for x in launches[1:]:
@@ -821,18 +1017,22 @@ def run(out: str, scratch: str | None, min_driver: int, want_cc: str, want_sms: 
             except Exception as e:  # noqa: BLE001
                 doc["errors"]["einsum/dsv4/wo_a"] = B._error(e)
                 print(f"[deepgemm] einsum ERROR {doc['errors']['einsum/dsv4/wo_a'][:400]}", flush=True)
-    try:
-        doc["schedule"] = schedule(doc["launches"], doc["gate"]["sms"])
-    except Exception as e:  # noqa: BLE001
-        doc["errors"]["schedule"] = B._error(e)
-        doc["schedule"] = {"predicted": [], "ok": False}
-    print(f"[deepgemm] schedule configs={len(doc['schedule'].get('configs', {}))} "
-          f"predicted={len(doc['schedule']['predicted'])} ok={doc['schedule']['ok']}", flush=True)
-    doc["jit"] = jit(Path(env["DG_JIT_CACHE_DIR"]), doc["schedule"]["predicted"])
+    if sm100:
+        doc["schedule"] = {"not_run": "sm_100's launch configurations are not predicted", "predicted": [], "ok": None}
+        doc["jit"] = jit_sm100(Path(env["DG_JIT_CACHE_DIR"]))
+    else:
+        try:
+            doc["schedule"] = schedule(doc["launches"], doc["gate"]["sms"])
+        except Exception as e:  # noqa: BLE001
+            doc["errors"]["schedule"] = B._error(e)
+            doc["schedule"] = {"predicted": [], "ok": False}
+        print(f"[deepgemm] schedule configs={len(doc['schedule'].get('configs', {}))} "
+              f"predicted={len(doc['schedule']['predicted'])} ok={doc['schedule']['ok']}", flush=True)
+        doc["jit"] = jit(Path(env["DG_JIT_CACHE_DIR"]), doc["schedule"]["predicted"])
     print(f"[deepgemm] jit files={doc['jit']['files']} gemms={doc['jit']['gemms']} layouts={doc['jit']['layouts']} "
           f"types={doc['jit']['gemm_types']} unlaunched={len(doc['jit']['unlaunched'])} ok={doc['jit']['ok']}", flush=True)
     try:
-        doc["bind"] = bind_check()
+        doc["bind"] = bind_check_sm100() if sm100 else bind_check()
     except Exception as e:  # noqa: BLE001
         doc["errors"]["bind"] = B._error(e)
         doc["bind"] = {"ok": False}

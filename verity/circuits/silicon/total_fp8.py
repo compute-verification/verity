@@ -44,7 +44,7 @@ from pathlib import Path
 
 from .errors import InvalidArtifact
 from .models import HOPPER_E4M3_K32, GroupSum
-from .term import e4m3_product, e5m2_product
+from .term import Term, e4m3_product, e5m2_product
 from .total import NAN, Inf, Value, fp32_value, group_step_total, pack_value
 
 __all__ = [
@@ -59,6 +59,7 @@ __all__ = [
     "e5m2_product_total",
     "in_mmav2_e4m3_k_order",
     "tc_dot_total_e4m3",
+    "tc_dot_total_e4m3_scaled",
     "tc_dot_total_e5m2",
 ]
 
@@ -95,6 +96,30 @@ def tc_dot_total_e4m3(pipeline: GroupSum, acc_bits: int, a: Sequence[int], b: Se
     start = 0
     for size in pipeline.groups:
         products = [e4m3_product_total(a[i], b[i]) for i in range(start, start + size)]
+        acc = group_step_total(acc, products, width=pipeline.width, zero_exponent=pipeline.zero_exponent)
+        start += size
+    return pack_value(acc)
+
+
+def tc_dot_total_e4m3_scaled(pipeline: GroupSum, acc_bits: int, a: Sequence[int], b: Sequence[int], sa: int, sb: int) -> int:
+    """``D = acc + 2^(sa - 127) * 2^(sb - 127) * sum_k a[k] * b[k]`` as ``kind::mxf8f6f4.block_scale.scale_vec::1X`` computes it
+    over ``pipeline``'s adder: each finite product's exponent gains ``(sa - 127) + (sb - 127)`` before alignment; a UE8M0 byte
+    0xFF (its NaN) gives 0x7FFFFFFF, whatever the accumulator."""
+
+    if not (0 <= sa < 1 << 8 and 0 <= sb < 1 << 8):
+        raise InvalidArtifact("a UE8M0 scale is one byte")
+    if sa == 0xFF or sb == 0xFF:
+        return pack_value(NAN)
+    if pipeline.dtype != "e4m3":
+        raise InvalidArtifact("the FP8 total semantics are defined for E4M3 pipelines")
+    if len(a) != pipeline.k or len(b) != pipeline.k:
+        raise InvalidArtifact(f"{pipeline.name} takes {pipeline.k} operand pairs")
+    shift = sa + sb - 254
+    acc: Value = fp32_value(acc_bits)
+    start = 0
+    for size in pipeline.groups:
+        products = [e4m3_product_total(a[i], b[i]) for i in range(start, start + size)]
+        products = [Term(p.negative, p.exponent + shift, p.magnitude) if isinstance(p, Term) else p for p in products]
         acc = group_step_total(acc, products, width=pipeline.width, zero_exponent=pipeline.zero_exponent)
         start += size
     return pack_value(acc)
