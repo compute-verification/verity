@@ -16,6 +16,7 @@ bound and exact, bound and mismatched (words), bound and not evaluated, and the 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -64,7 +65,9 @@ def capture(a) -> int:
     if not (ck / "tokenizer.json").is_file():
         raise SystemExit("no tokenizer.json")
     manifest = {"schema": "verity-vllm/checkpoints/v1", "hf_home": os.environ.get("HF_HOME", ""),
-                "checkpoints": [{"repo": REPO, "role": ROLE, "revision": REVISION, "downloaded": True, "local_path": str(ck)}]}
+                "checkpoints": [{"repo": REPO, "role": ROLE, "revision": REVISION, "downloaded": True, "local_path": str(ck),
+                                 "safetensors_sha256": {},
+                                 "config_sha256": hashlib.sha256((ck / "config.json").read_bytes()).hexdigest()}]}
     (out / "checkpoints.json").write_text(json.dumps(manifest, indent=1) + "\n")
     prompt = [(7919 * i + 1009) % 150000 + 100 for i in range(a.prompt)]
     wl = {"requests": [{"request_id": "r0", "prompt_token_ids": prompt, "max_tokens": a.decode + 1}],
