@@ -15,7 +15,7 @@
 # BASE/private) and L=BASE/list, outside the run's directory: the audit's cases name its blobs by absolute path, so
 # BASE stays where it is and every step runs on the machine that served. AUDIT_MEM_GB, LEAN_WORKERS and STAGE_WORKERS
 # bound the audit (default: the machine's memory less 16 GB, one Lean worker, a staging worker per STAGE_WORKER_GB of it
-# up to the cores but one), LAW its rate (h100_smoke.sh's default), and CONFIG
+# up to the cores but one), and CONFIG
 # the list's configuration (default benchmarks/runs/remote_list.toml).
 #   research run --on vy-dc-h200-3 --project verity --source . --cwd source -- bash benchmarks/lists/served_window.sh
 set -euo pipefail
@@ -23,9 +23,10 @@ TREE=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd); cd "$TREE"
 ROW=${ROW:-llama32-1b__bf16__h200__tp1__b4__i256__o32__mixed__greedy__bi-eager}
 STEP=${1:-all} BASE=${2:-${BASE:-/workspace/research/served-window/${RESEARCH_RUN_ID:-local}}}
 D=$BASE/serve L=$BASE/list
-LAW=${LAW:-rate:1/3481648} CONFIG=${CONFIG:-benchmarks/runs/remote_list.toml}
+CONFIG=${CONFIG:-benchmarks/runs/remote_list.toml}
 LEAN=verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus
 FLOCK=verity/protocols/proof/flock/verifier
+DESIGN=rate:1/3481648  # h100_smoke.sh's default, which the window is committed under: one proof block drawn
 export VERITY_BENCH_VENV=${VERITY_BENCH_VENV:-/workspace/cp/venv312} HF_HOME=${HF_HOME:-/workspace/hf} HF_HUB_OFFLINE=1
 # shellcheck source=/dev/null
 . benchmarks/harness/env.sh
@@ -62,7 +63,7 @@ serve() {
   # shellcheck disable=SC2016
   local chain='set -e; e=("$1"/pearl/w*); [ "${#e[@]}" = 1 ]; w=$1/pearlplus/${e##*/}/registration.json; mkdir -p "${w%/*}"
 "$PY" benchmarks/pouw/pearl_c_vllm/served_passes.py retain --passes "$e" --window-record "$w" >&2; echo "$w"'
-  SR=$BASE PY=$PY TOOLKIT=${TOOLKIT:-13.0} ROW=$ROW RECORD=0 LAW=$LAW OUT=$OUT VLLM_BATCH_INVARIANT=1 VERITY_RETAIN=host \
+  SR=$BASE PY=$PY TOOLKIT=${TOOLKIT:-13.0} ROW=$ROW RECORD=0 OUT=$OUT VLLM_BATCH_INVARIANT=1 VERITY_RETAIN=host \
     PEARLC_BF16_ROWS=0 GPU_LEASE_WHO=${GPU_LEASE_WHO:-served-window} SERVE_ARGS="--protocols pearl-plus --salt-pipes $BASE/private/salt" \
     PROTOCOLS_CONFIG="$(cat "$BASE/pearl/protocols-config.json")" CHAIN_CMD=$chain WINDOW_OUT="$D/v3c-w%K/window" \
     bash adapters/vllm/tools/served_run/h100_smoke.sh || rc=$?
@@ -81,7 +82,7 @@ print(f"WINDOW CHAIN window record R names W as its previous: {r.get('previous')
 EOF
 }
 
-binaries() {  # the audit's prover, Lean verifier, outer prover and flock-tmpl-unit, built as the sampled-proofs step's are
+binaries() {  # the audit's prover, Lean verifier, outer prover and flock-tmpl-unit, built as served_verdicts.sh's SPOT step builds them
   local fw=$BASE/flock-work leanb=$TREE/$FLOCK/.lake/build/bin
   TREE=$TREE FLOCK_WORK=$fw bash benchmarks/one_stage/build_sampled_step.sh > "$BASE/build-sampled-step.log" 2>&1 \
     || { say "AUDIT FAILED: build_sampled_step.sh: $(tailof "$BASE/build-sampled-step.log")"; exit 1; }
@@ -103,7 +104,7 @@ audit() {
   git rev-list --first-parent HEAD > "$BASE/main.txt" 2> /dev/null || printf '%s\n' "${RESEARCH_SOURCE_SHA:?no git history and no source sha}" > "$BASE/main.txt"
   t0=$(date +%s)
   env -u PYTHONPATH RAYON_NUM_THREADS="$(nproc)" RUST_MIN_STACK=$((64 << 20)) "$UV" benchmarks/prove_path/records_audit.py audit \
-    --window "$VW/window" --sampling-design "$LAW" --circuit "$(sha512sum "$VW/window/circuit.json" | cut -c1-128)" --run "$run" \
+    --window "$VW/window" --sampling-design "$DESIGN" --circuit "$(sha512sum "$VW/window/circuit.json" | cut -c1-128)" --run "$run" \
     --registered "$D/weights_registration.json" --chain "$W" --skip-negatives \
     --lean-workers "${LEAN_WORKERS:-1}" --audit-mem-gb "$mem" --challenger local --deployed-key --main "$BASE/main.txt" \
     --m0-pythonpath "$TREE:$TREE/benchmarks/numerical/python:$TREE/verity/protocols/proof/flock/prover/python:$TREE/adapters/vllm" \
