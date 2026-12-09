@@ -296,7 +296,7 @@ def test_a_retained_phase_writes_its_record_beside_its_passes(monkeypatch, tmp_p
         return run
 
     monkeypatch.setattr(PS.Attached, "open", opened)
-    on = PS.PEARL_PLUS.attach(ex, IN_PROCESS)
+    PS.PEARL_PLUS.attach(ex, IN_PROCESS)
     ex.emit(H.RegisteredValues((("w", "w"),), operands={"w": 3}))
     ex.emit(H.PhaseOpened(0, 0))
     ex.emit(H.PhaseClosed(0, 1, b""))
