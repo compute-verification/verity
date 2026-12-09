@@ -195,6 +195,20 @@ private def WAY : List Step := Id.run do
     out := out.set! PL.rows[2 + 2 * FlockPlainRun.reps TOY + k]! .withheld
   return out.toList
 
+/-- The places of the prover's messages in `order` that recursion withholds: those after which the walk meets no
+message of the verifier's and no run (`Core.Rec.verifierAhead`). -/
+def withheldIn : {W : Type} → Core.Order W → Nat → List Nat
+  | _, .round m next, i =>
+    let rest := next (some (Core.Rec.zeros m.size))
+    (if m.sender == .prover && !m.receivers.isEmpty && !Core.Rec.verifierAhead rest then [i] else []) ++
+      withheldIn rest (i + 1)
+  | _, .run .., _ => []
+  | _, .last _, _ => []
+
+-- recursion withholds the toy run's two proofs alone, the places the way withholds
+#guard withheldIn (FlockPlainRun.orderBy .device TOY_PARAMS TOY) 0 ==
+  WAY.zipIdx.filterMap fun | (.withheld, i) => some i | _ => none
+
 /-- Request `i`'s coins as the tree holds them. -/
 private def treeCoins (i : Nat) : ByteArray :=
   let (s, r) := FlockPlainRun.treeAt TOY i
