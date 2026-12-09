@@ -323,7 +323,9 @@ def _flashinfer() -> dict[str, Any]:
 
 def _cute_skinny_gemm() -> dict[str, Any]:
     # the GLM low-latency GEMM's CuTe kernel, which its plans call only where it loads (`run_glm52_plan`)
-    from vllm.model_executor.kernels.linear.cute_dsl.skinny_gemm import shape_dynamic_skinny_gemm
+    from vllm.model_executor.kernels.linear.cute_dsl.skinny_gemm import (
+        shape_dynamic_skinny_gemm,
+    )
 
     return {"cute_skinny_gemm": bool(shape_dynamic_skinny_gemm.is_available())}
 
