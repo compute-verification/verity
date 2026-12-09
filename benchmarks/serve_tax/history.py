@@ -34,14 +34,19 @@ import tp_state as T  # noqa: E402
 TOP = 5
 #: the engine steps of an arm after each of which its KV is digested
 POINTS = 4
+#: prompt tokens above which the indexer selects among more keys than its top-k (GLM-5.3's ``index_topk``)
+LONG = 2048
 #: each arm: the request's history on the engine before it, in order. ``reset``: the prefix cache emptied, as the server
 #: empties it between passes; ``other``: another request (the request's prompt rotated by one) served alone;
+#: ``long``: the window's first request of more than ``LONG`` prompt tokens served alone, its tokens and logprobs kept;
 #: ``zero_free``, ``nan_free``: every block but the null block set to 0, or to NaN (`tp_state.FILL`);
 #: ``zero_on_alloc``: from then on every newly allocated block zeroed before the step that uses it, as vLLM does for
 #: Mamba and mixed-precision caches (`enable_zeroing`); ``nan_null``: the null block set to NaN
 ARMS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("fresh", ()),
     ("after_itself", ("reset",)),
+    ("after_long_reset", ("reset", "long", "reset")),
+    ("after_long_same_pass", ("reset", "long")),
     ("prefix_hit", ()),
     ("after_other", ("reset", "other", "reset")),
     ("zero_free", ("reset", "zero_free")),
@@ -110,6 +115,11 @@ def enable_zeroing(eng: Any, sched: Any) -> None:
         mgr._record_new_block_ids = isinstance(mgr.kv_cache_spec, AttentionSpec)
 
 
+def rows(logprobs: Any) -> list[list[list[float]]]:
+    """Each position's (token, logprob) pairs, highest first."""
+    return [sorted(([int(t), float(lp.logprob)] for t, lp in row.items()), key=lambda x: -x[1]) for row in (logprobs or [])]
+
+
 def serve(eng: Any, sched: Any, batch: list[dict], prefix: str, block_size: int, digests: bool) -> dict:
     """``batch``'s requests (each ``prompt_ids``, ``params``, ``at``: the engine step it is added before), the first the
     one followed, under ids starting ``prefix``, until all finish, then every step the engine has in flight taken."""
@@ -125,7 +135,8 @@ def serve(eng: Any, sched: Any, batch: list[dict], prefix: str, block_size: int,
         k += 1
         for o in eng.step():
             if o.finished and o.request_id != rid:
-                out["mates"][o.request_id[len(prefix) + 1:]] = [int(t) for t in o.outputs[0].token_ids]
+                out["mates"][o.request_id[len(prefix) + 1:]] = {"tokens": [int(t) for t in o.outputs[0].token_ids],
+                                                                "logprobs": rows(o.outputs[0].logprobs)}
             if o.request_id != rid:
                 continue
             c = o.outputs[0]
@@ -133,8 +144,7 @@ def serve(eng: Any, sched: Any, batch: list[dict], prefix: str, block_size: int,
             n_out = len(c.token_ids)
             if o.finished:
                 out["tokens"] = [int(t) for t in c.token_ids]
-                out["logprobs"] = [sorted(([int(t), float(lp.logprob)] for t, lp in row.items()), key=lambda x: -x[1])
-                                   for row in (c.logprobs or [])]
+                out["logprobs"] = rows(c.logprobs)
         if rid in sched.requests:
             ids = [list(g) for g in sched.kv_cache_manager.get_block_ids(rid)]
         if digests and k <= POINTS and n_out:
@@ -191,7 +201,10 @@ def versus(base: dict, arm: dict) -> dict:
               for p, q in zip(arm["points"], base["points"]) if p["n_tokens"] == q["n_tokens"]]
     return {"tokens_equal": pos is None, "first_position": pos, "first_step": step, "first_logprob_position": lp,
             "first_emitted_count_step": accept,
-            "mates_differing": sorted(i for i in base.get("mates", {}) if base["mates"][i] != arm.get("mates", {}).get(i)),
+            "mates_differing": sorted(i for i, m in base.get("mates", {}).items()
+                                      if m["tokens"] != (arm.get("mates", {}).get(i) or {}).get("tokens")),
+            "mates_logprobs_differing": sorted(i for i, m in base.get("mates", {}).items()
+                                               if m["logprobs"] != (arm.get("mates", {}).get(i) or {}).get("logprobs")),
             "points": points}
 
 
@@ -225,18 +238,24 @@ def main(argv: list[str] | None = None) -> int:
     sched = eng.engine_core.engine_core.scheduler
     block_size = sched.cache_config.block_size
     prompt = req["prompt_ids"]
-    batch = []
-    for r in mates(w):
-        p = R.params(r, r is req)
-        if r is req:
-            p.logprobs = TOP
-        batch.append({"prompt_ids": r["prompt_ids"], "params": p, "at": r["before_step"]})
+    def entry(r: dict) -> dict:
+        p = R.params(r, True)
+        p.logprobs = TOP
+        return {"prompt_ids": r["prompt_ids"], "params": p, "at": r["before_step"]}
+
+    batch = [entry(r) for r in mates(w)]
+    long = next((entry(r) for r in w["requests"] if len(r["prompt_ids"]) > LONG), None)
     arms: dict[str, dict] = {}
     for name, before in ARMS:
-        done = []
+        if "long" in before and long is None:
+            continue
+        done, longs = [], []
         for act in before:
             if act == "reset":
                 done.append(bool(sched.reset_prefix_cache()))
+            elif act == "long":
+                got = serve(eng, sched, [{**long, "at": 0}], f"{name}-long", block_size, False)
+                longs.append({"tokens": got.get("tokens"), "logprobs": got.get("logprobs")})
             elif act == "other":
                 serve(eng, sched, [{**b, "prompt_ids": b["prompt_ids"][1:] + b["prompt_ids"][:1]} for b in batch],
                       f"{name}-other", block_size, False)
@@ -244,16 +263,22 @@ def main(argv: list[str] | None = None) -> int:
                 eng.collective_rpc(fill_pool, args=(0 if act == "zero_free" else T.FILL, act == "nan_null"))
             elif act == "zero_on_alloc":
                 enable_zeroing(eng, sched)
-        arms[name] = {"before": list(before), "resets_done": done, **serve(eng, sched, batch, name, block_size, True)}
+        arms[name] = {"before": list(before), "resets_done": done, "long": longs,
+                      **serve(eng, sched, batch, name, block_size, True)}
         print(json.dumps({"arm": name, "tokens": len(arms[name].get("tokens", []))}), flush=True)
     base = arms[ARMS[0][0]]
     out = {"schema": "verity-bench/serve-tax/history/v0", "arm_dir": str(a.arm_dir), "load": a.load, "rep": a.rep,
            "request": req["engine_id"], "prompt_tokens": len(prompt), "block_size": block_size,
            "tactics": R.tactics_ran(tactics, under), "private": str(a.private.resolve()),
-           "arms": {n: {"before": list(b), "resets_done": arms[n]["resets_done"], "tokens": len(arms[n].get("tokens", [])),
-                        "as_served": arms[n].get("tokens") == req["served"],
-                        "ranks_equal": all(p["ranks_equal"] for p in arms[n]["points"])} for n, b in ARMS},
-           "versus_fresh": {n: versus(base, arms[n]) for n, _ in ARMS[1:]}}
+           "arms": {n: {"before": x["before"], "resets_done": x["resets_done"], "tokens": len(x.get("tokens", [])),
+                        "as_served": x.get("tokens") == req["served"],
+                        "ranks_equal": all(p["ranks_equal"] for p in x["points"])} for n, x in arms.items()},
+           "versus_fresh": {n: versus(base, x) for n, x in arms.items() if x is not base},
+           "long_prompt_tokens": len(long["prompt_ids"]) if long else None,
+           "long_as_first_long": {n: {"tokens_equal": x["long"][0]["tokens"] == longs0["tokens"],
+                                      "logprobs_equal": x["long"][0]["logprobs"] == longs0["logprobs"]}
+                                  for longs0 in [next((y["long"][0] for y in arms.values() if y["long"]), None)]
+                                  for n, x in arms.items() if longs0 and x["long"]}}
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / "history.json").write_text(json.dumps(out, indent=1))
     a.private.mkdir(mode=0o700, parents=True, exist_ok=True)

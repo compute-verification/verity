@@ -66,7 +66,7 @@ def test_serve_adds_each_mate_before_its_step_and_keeps_the_first_requests_token
              {"prompt_ids": [2], "params": NS(max_tokens=2), "at": 2}]
     got = H.serve(eng, NS(requests={}), batch, "arm", 64, False)
     assert got["tokens"] == [5, 5, 5] and [e["step"] for e in got["emitted"]] == [1, 2, 3]
-    assert got["mates"] == {"1": [5, 5]} and [rid for rid, _ in eng.added] == ["arm-0", "arm-1"]
+    assert got["mates"] == {"1": {"tokens": [5, 5], "logprobs": []}} and [rid for rid, _ in eng.added] == ["arm-0", "arm-1"]
 
 
 def test_points_at_another_token_count_are_not_compared():
