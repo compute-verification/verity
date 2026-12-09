@@ -13,8 +13,9 @@
 # `served_window.sh` runs them in order; `served_window.sh STEP BASE` runs one on the BASE an earlier run made.
 # BASE (default /workspace/research/served-window/RUN) holds the serve root (D=BASE/serve, its keys and salts in
 # BASE/private) and L=BASE/list, outside the run's directory: the audit's cases name its blobs by absolute path, so
-# BASE stays where it is and every step runs on the machine that served. AUDIT_MEM_GB and LEAN_WORKERS bound the
-# audit (default: the machine's memory less 16 GB, one Lean worker), LAW its rate (h100_smoke.sh's default), and CONFIG
+# BASE stays where it is and every step runs on the machine that served. AUDIT_MEM_GB, LEAN_WORKERS and STAGE_WORKERS
+# bound the audit (default: the machine's memory less 16 GB, one Lean worker, a staging worker per STAGE_WORKER_GB of it
+# up to the cores but one), LAW its rate (h100_smoke.sh's default), and CONFIG
 # the list's configuration (default benchmarks/runs/remote_list.toml).
 #   research run --on vy-dc-h200-3 --project verity --source . --cwd source -- bash benchmarks/lists/served_window.sh
 set -euo pipefail
@@ -80,24 +81,23 @@ print(f"WINDOW CHAIN window record R names W as its previous: {r.get('previous')
 EOF
 }
 
-binaries() {  # the audit's prover, Lean verifier and outer prover, as two_members builds them, JSON by flag
-  (cd "$FLOCK" && lake build verity-verify-proof flock-zk-server flock-lower-check) > "$BASE/flock-lean.log" 2>&1 \
-    || { say "AUDIT FAILED: lake build in $FLOCK: $(tailof "$BASE/flock-lean.log")"; exit 1; }
-  [ -d "${FLOCK_CHECKOUT:-$HOME/.cache/verity/flock-b684b12}/.git" ] \
-    || bash verity/protocols/proof/flock/prover/check_build.sh > "$BASE/flock-checkout.log" 2>&1 \
-    || { say "AUDIT FAILED: check_build.sh: $(tailof "$BASE/flock-checkout.log")"; exit 1; }
-  mkdir -p "$BASE/bin"
-  "$UV" -c 'import json, sys; sys.path.insert(0, "benchmarks/one_stage"); from pathlib import Path; import two_members as TM
-print(json.dumps({k: str(v) for k, v in TM.binaries(Path(sys.argv[1])).items()}))' "$BASE/bin"
+binaries() {  # the audit's prover, Lean verifier, outer prover and flock-tmpl-unit, built as the sampled-proofs step's are
+  local fw=$BASE/flock-work leanb=$TREE/$FLOCK/.lake/build/bin
+  TREE=$TREE FLOCK_WORK=$fw bash benchmarks/one_stage/build_sampled_step.sh > "$BASE/build-sampled-step.log" 2>&1 \
+    || { say "AUDIT FAILED: build_sampled_step.sh: $(tailof "$BASE/build-sampled-step.log")"; exit 1; }
+  BINS=(--bin "$fw/flock-gpu-link/flock/target/release/flock-circuit" --lean "$leanb/verity-verify-proof"
+    --zk-server "$leanb/flock-zk-server" --lower "$leanb/flock-lower-check" --tmpl-unit-bin "$fw/lean-bin/flock-tmpl-unit")
 }
 
 audit() {
   the_window
-  local run bins args=() mem=${AUDIT_MEM_GB:-$(( $(awk '/^MemTotal:/ {print int($2 / 1048576)}' /proc/meminfo) - 16 ))} rc=0
+  local run mem=${AUDIT_MEM_GB:-$(( $(awk '/^MemTotal:/ {print int($2 / 1048576)}' /proc/meminfo) - 16 ))} rc=0 stages
+  stages=${STAGE_WORKERS:-$(( mem / ${STAGE_WORKER_GB:-20} < $(nproc) - 1 ? mem / ${STAGE_WORKER_GB:-20} : $(nproc) - 1 ))}
+  # an earlier audit of this window that did not finish is kept beside D, not read as this one's
+  [ ! -e "$VW/audit" ] || { mkdir -p "$BASE/stopped" && mv "$VW/audit" "$BASE/stopped/audit.$(date +%s)"; }
   t0=$(date +%s)
-  bins=$(binaries)
+  binaries
   lap "audit's binaries built"
-  mapfile -t args < <("$UV" -c 'import json, sys; [print(x) for k, p in json.loads(sys.argv[1]).items() for x in (f"--{k}", p)]' "$bins")
   run=$("$UV" -c 'import json, sys; print(next(json.loads(l)["run_root"] for l in open(sys.argv[1]) if l.strip() and json.loads(l)["window"] == int(sys.argv[2])))' \
     "$D/windows.jsonl" "$K")
   git rev-list --first-parent HEAD > "$BASE/main.txt" 2> /dev/null || printf '%s\n' "${RESEARCH_SOURCE_SHA:?no git history and no source sha}" > "$BASE/main.txt"
@@ -107,8 +107,8 @@ audit() {
     --registered "$D/weights_registration.json" --chain "$W" --skip-negatives \
     --lean-workers "${LEAN_WORKERS:-1}" --audit-mem-gb "$mem" --challenger local --deployed-key --main "$BASE/main.txt" \
     --m0-pythonpath "$TREE:$TREE/benchmarks/numerical/python:$TREE/verity/protocols/proof/flock/prover/python:$TREE/adapters/vllm" \
-    "${args[@]}" --ports "${PORTS:-16}" --out "$VW/audit" > "$BASE/audit.log" 2> "$BASE/audit.err" || rc=$?
-  lap "audit (records_audit.py exit $rc, $(nproc) cores, AUDIT_MEM_GB $mem)"
+    --stage-workers "$stages" --stage-worker-gb "${STAGE_WORKER_GB:-20}" "${BINS[@]}" --ports "${PORTS:-16}" --out "$VW/audit" > "$BASE/audit.log" 2> "$BASE/audit.err" || rc=$?
+  lap "audit (records_audit.py exit $rc, $(nproc) cores, AUDIT_MEM_GB $mem, $stages stage workers)"
   say "$(grep -m1 '^TIE ' "$BASE/audit.log" | cut -c1-600)"
   say "$(grep -m1 '^RECORDS ' "$BASE/audit.log" | cut -c1-3000 || echo "no RECORDS line: $(tailof "$BASE/audit.err" 8)")"
   return "$rc"
