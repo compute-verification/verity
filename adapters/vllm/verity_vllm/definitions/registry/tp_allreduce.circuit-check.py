@@ -19,6 +19,7 @@ def _glm53_served(mnnvl: bool, multimem_rows: tuple[int, ...]) -> list[Any]:
     from verity.circuits.defs import bind
 
     from verity_vllm.definitions.registry import tp_allreduce as TA
+    from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
 
     out: dict[str, Any] = {}
     for c in TA.CAPTURED:
@@ -30,14 +31,14 @@ def _glm53_served(mnnvl: bool, multimem_rows: tuple[int, ...]) -> list[Any]:
         else:
             continue
         for M, rows in calls:
-            d, statics = TA.route_binding(c, 8, M, GLM53_N, rows)
+            d, statics = TT.route_binding(c, 8, M, GLM53_N, rows)
             fn = bind(d, **statics)
             out[fn.id] = fn
     return [out[k] for k in sorted(out)]
 
 
 def _glm53_served_roots() -> list[Any]:
-    """GLM-5.3 TP8's all-reduces of its hidden size on H200 at served statics, as `tp_allreduce.route_binding` binds a
+    """GLM-5.3 TP8's all-reduces of its hidden size on H200 at served statics, as `tp_allreduce_trtllm.route_binding` binds a
     request's rows among a captured launch's M tokens (`CAPTURED`): every MNNVL call (at most 42 rows, one-shot in a launch
     of at most 10 tokens, `mnnvl_shot`), and multimem at `GLM53_MULTIMEM_ROWS` on the node a registration stating no tree
     is served on (`tp_allreduce.UNSTATED_NODE`), but for `GLM53_MULTIMEM_ALONE`'s rows (`_glm53_multimem_alone_roots`).

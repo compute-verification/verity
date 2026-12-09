@@ -3027,6 +3027,11 @@ PREFLIGHT_FILES = {
     "tests/tools/research/test_pythonpath.py": _invariant("BROKEN_REAL_ROOTS", 3),
     "tests/test_no_wall_clock.py": _invariant("WALL_CLOCK", 1),
     "tests/adapters/vllm/tests/lint/test_p03_one_evaluator.py": _invariant("VLLM_LINT", 5),
+    "tests/adapters/vllm/tests/test_no_dead_modules.py": ("from pathlib import Path\n\nROOT = Path(__file__).resolve().parents[4]\n\n\n"
+                                                          "def test_no_new_dead_modules():\n"
+                                                          "    assert not (ROOT / 'DEAD_MODULE').exists()\n\n\n"
+                                                          "def test_keep_list_only_shrinks():\n"
+                                                          "    assert not (ROOT / 'STALE_KEEP').exists()\n"),
     "tools/check/pins.py": ("import sys\nfrom pathlib import Path\nif Path('STALE.txt').exists():\n"
                                    "    print('pkg/pins.json is stale (pkg/Main.lean): run `python3 regen.py`', file=sys.stderr)\n"
                                    "    sys.exit(1)\n"),
@@ -3314,6 +3319,10 @@ PREFLIGHT_REFUSALS = {
     "vllm lint": ({"adapters/vllm/verity_vllm/kernels.py": "", "VLLM_LINT": ""},
                   "the invariant tests in tests/adapters/vllm/tests/lint fail on the merged tree: FAILED "
                   "tests/lint/test_p03_one_evaluator.py::test_vllm_lint_absent"),
+    # a vLLM module no declared entry point reaches, which only the whole check (the test is slow) refuses an hour in
+    "vllm dead module": ({"adapters/vllm/verity_vllm/twins.py": "", "DEAD_MODULE": ""},
+                         "the invariant tests in tests/adapters/vllm/tests/test_no_dead_modules.py::test_no_new_dead_modules fail "
+                         "on the merged tree: FAILED tests/test_no_dead_modules.py::test_no_new_dead_modules"),
 }
 
 
@@ -3406,7 +3415,7 @@ def test_the_preflight_prints_the_lines_an_issue_id_is_added_on_and_the_fix_and_
 
 
 def test_the_preflight_runs_a_lint_only_on_a_change_that_reaches_what_it_judges(world, capsys):
-    """`PREFLIGHT_LINTS` add up to a minute, so a change outside their prefixes doesn't run them: a head breaking the vllm lint's
+    """`PREFLIGHT_LINTS` add up to over a minute, so a change outside their prefixes doesn't run them: a head breaking the vllm lint's
     stand-in without touching adapters/vllm is marked, and the candidate's check runs the lint."""
     from research.queue import MarkOnly, StoreLabels, ready
 
@@ -3426,6 +3435,20 @@ def test_the_preflight_runs_only_the_test_a_node_id_names_of_its_file(world, cap
     assert ready(world.gh, world.store, 2, "lane-2", MarkOnly(), preflight=_preflight(world)) == 0, capsys.readouterr().err
     assert "nothing refused" in next(s for s in world.logs if "preflight: #2" in s), world.logs
     assert StoreLabels(world.store, log=world.logs.append).ready(2, h2) is True and _no_worktree_left(world)
+
+
+def test_a_lint_a_node_id_names_runs_only_that_test_of_its_file(world, capsys):
+    """`PREFLIGHT_LINTS` names one test of the vLLM adapter's dead-module file: a head reaching adapters/vllm that fails both of
+    its tests is refused for the one named, and the candidate's check runs the other."""
+    from research.queue import MarkOnly, StoreLabels, ready
+
+    _preflight_main(world)
+    world.gh.put(2, h2 := world.change({"adapters/vllm/verity_vllm/twins.py": "", "DEAD_MODULE": "", "STALE_KEEP": ""}),
+                 ready=False)
+    assert ready(world.gh, world.store, 2, "lane-2", MarkOnly(), preflight=_preflight(world)) == 1
+    err = capsys.readouterr().err
+    assert "FAILED tests/test_no_dead_modules.py::test_no_new_dead_modules" in err and "test_keep_list_only_shrinks" not in err, err
+    assert StoreLabels(world.store, log=world.logs.append).ready(2, h2) is False and _no_worktree_left(world)
 
 
 def test_a_marks_preflight_runs_no_suite_and_no_ratchet_gate(world, capsys, monkeypatch):
