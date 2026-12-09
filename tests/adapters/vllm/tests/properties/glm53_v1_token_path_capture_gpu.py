@@ -153,7 +153,7 @@ def argmax_cases(torch: Any, named: dict[str, np.ndarray]) -> dict[str, Any]:
 
 def verify_cases(torch: Any, named: dict[str, np.ndarray], seed: int) -> dict[str, Any]:
     """`rejection_sample` for all-greedy requests of K drafts each: drafts that agree with the target's argmax for a prefix
-    of every length 0 .. K, the target rows drawn from the named sets, against `accept_rule`."""
+    of every length 0 .. K, the target rows picked from the named sets, against `accept_rule`."""
     from vllm.v1.sample import rejection_sampler as RS
     from vllm.v1.sample.metadata import SamplingMetadata
     g = np.random.default_rng(seed + 1)
