@@ -25,7 +25,9 @@ from tests.properties import glm53_b300_attn_probe_gpu as PR
 NH, DV, DR, NOPE, TOPK, BLOCK = 8, 512, 64, 192, 2048, 64
 SCALE = (NOPE + DR) ** -0.5
 ROWS = 4096
-BATCHES = (1, 4, 19, 32, 38, 74, 128)
+#: one batch size per CTA bound `sparse_mla_trtllm.ctas_kv` gives on 148 SMs (8 to 1), and the decode's CUDA graphs (MTP's six
+#: tokens a request: 6, 12, 18 and 24 rows)
+BATCHES = (1, 4, 6, 12, 18, 19, 24, 26, 32, 38, 74, 128)
 VALID = (2048, 1, 77, 128, 129, 300, 1100, 2047, 640, 1000, 256, 2000, 1500, 64, 65, 1800)
 #: (q_scale, k_scale): the checkpoint's absent scales (vLLM's 1.0), and a pair that exercises both scales
 SCALES = ((1.0, 1.0), (0.625, 1.75))
