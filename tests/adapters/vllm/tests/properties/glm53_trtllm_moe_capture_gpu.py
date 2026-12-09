@@ -23,6 +23,7 @@ One GPU process writes, under `--out`:
 
     cd adapters/vllm; PY=$WORK/venv312/bin/python     # PYTHONPATH as for the other captures
     $PY tests/properties/glm53_trtllm_moe_capture_gpu.py --out DIR --want-cc 10.3 --want-sms 148 [--only select,time,words,sass]
+    FLASHINFER_CUDA_ARCH_LIST=10.3a $PY tests/properties/glm53_trtllm_moe_capture_gpu.py --out DIR --only build   # no GPU
 """
 from __future__ import annotations
 
@@ -575,17 +576,49 @@ def sass(outdir: Path, hooks: Hooks) -> dict[str, Any]:
     rec["libraries"] = sorted(set(hooks.libraries) | mapped)
     targets = [(n, v["path"]) for n, v in hooks.cubins.items()] + [(Path(p).name, p) for p in rec["libraries"]]
     for name, path in targets:
-        r = C._run([tool, "-sass", path])
-        text = r.stdout
-        dst = outdir / "sass" / (Path(name).name + ".sass.gz")
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        with gzip.open(dst, "wt") as f:
-            f.write(text)
-        funcs = re.findall(r"Function : (\S+)", text)
-        counts = {m: len(re.findall(rf"\b{m}\b", text)) for m in MNEMONICS}
-        rec["sass"][name] = {"rc": r.returncode, "err": r.stderr[-300:], "functions": len(funcs), "counts": counts, "file": str(dst),
-                             "sha256": C._sha256_file(path), "utc": sorted(set(re.findall(r"\b(UTC\w+(?:\.\w+)*)", text)))[:60]}
-        print(f"[glm53-trtllm] sass {name}: rc={r.returncode} functions={len(funcs)} {json.dumps(counts)}", flush=True)
+        rec["sass"][name] = _sass_of(tool, outdir, name, path)
+    return rec
+
+
+def _sass_of(tool: str, outdir: Path, name: str, path: str) -> dict[str, Any]:
+    r = C._run([tool, "-sass", path])
+    text = r.stdout
+    dst = outdir / "sass" / (Path(name).name + ".sass.gz")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(dst, "wt") as f:
+        f.write(text)
+    funcs = re.findall(r"Function : (\S+)", text)
+    counts = {m: len(re.findall(rf"\b{m}\b", text)) for m in MNEMONICS}
+    print(f"[glm53-trtllm] sass {name}: rc={r.returncode} functions={len(funcs)} {json.dumps(counts)}", flush=True)
+    return {"rc": r.returncode, "err": r.stderr[-300:], "functions": len(funcs), "counts": counts, "file": str(dst),
+            "sha256": C._sha256_file(path), "utc": sorted(set(re.findall(r"\b(UTC\w+(?:\.\w+)*)", text)))[:60]}
+
+
+def build(outdir: Path) -> dict[str, Any]:
+    """The fused-MoE JIT module built without a GPU (`FLASHINFER_CUDA_ARCH_LIST` names the target), its nvcc flags, its ninja
+    file and its library's SASS; the GPU run then loads the same module from `FLASHINFER_WORKSPACE_BASE`."""
+    import time
+
+    import flashinfer.jit as J
+    from flashinfer.jit import env as JE
+    from flashinfer.jit import fused_moe as JF
+
+    rec: dict[str, Any] = {"arch_list": os.environ.get("FLASHINFER_CUDA_ARCH_LIST"), "workspace": str(JE.FLASHINFER_WORKSPACE_DIR)}
+    src = Path(J.__file__).parent
+    rec["jit_sources"] = {p.name: p.read_text() for p in sorted(src.glob("*.py")) if p.name in ("core.py", "cpp_ext.py")}
+    spec = JF.gen_trtllm_gen_fused_moe_sm100_module()
+    t0 = time.monotonic()
+    try:
+        spec.build_and_load()
+    except Exception as e:  # noqa: BLE001
+        rec["build_error"] = _error(e)
+    rec["build_s"] = time.monotonic() - t0
+    so = sorted(JE.FLASHINFER_JIT_DIR.rglob("*.so"))
+    rec["libraries"] = [str(p) for p in so]
+    rec["ninja"] = {str(p): p.read_text()[-20000:] for p in JE.FLASHINFER_JIT_DIR.rglob("build.ninja")}
+    tool = C._cuda_tool("cuobjdump")
+    rec["sass"] = {p.name: _sass_of(tool, outdir, p.name, str(p)) for p in so if re.search(r"fused_moe|trtllm", p.name)}
+    print(f"[glm53-trtllm] build {rec['build_s']:.0f} s libraries={[p.name for p in so]} {rec.get('build_error', '')[:400]}", flush=True)
     return rec
 
 
@@ -595,6 +628,15 @@ def run(out: str, min_driver: int, want_cc: str, want_sms: int, only: set[str]) 
     outdir.mkdir(parents=True, exist_ok=True)
     cleared = served_defaults()
     os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
+    if only == {"build"}:
+        doc = {"schema": SCHEMA, "argv": sys.argv, "errors": {}}
+        try:
+            doc["build"] = build(outdir)
+        except Exception as e:  # noqa: BLE001
+            doc["errors"]["build"] = _error(e)
+        _dump(outdir / "build.json", doc)
+        print(f"GLM53-TRTLLM-MOE build errors={sorted(doc['errors'])} {json.dumps(doc['errors'])[:1500]}", flush=True)
+        return doc
     import torch
     from vllm.config import CompilationConfig, VllmConfig, set_current_vllm_config
 
@@ -664,7 +706,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--min-driver", type=int, default=575)
     ap.add_argument("--want-cc", default="10.3")
     ap.add_argument("--want-sms", type=int, default=148)
-    ap.add_argument("--only", default=",".join(PHASES), help=f"comma list of phases: {', '.join(PHASES)}")
+    ap.add_argument("--only", default=",".join(PHASES), help=f"comma list of phases: {', '.join(PHASES)}; or build alone, no GPU")
     a = ap.parse_args(argv)
     doc = run(a.out, a.min_driver, a.want_cc, a.want_sms, set(a.only.split(",")))
     return 0 if not doc["errors"] else 1
