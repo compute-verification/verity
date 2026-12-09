@@ -282,7 +282,7 @@ def test_a_protocol_s_check_is_the_last_round_of_its_spec():
     assert accepted.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
     refused = example_run(spec, {"k": 2}, loop.outputs(answer), {"given": loop.checked(ROOT, bad)})
     assert refused.outcomes["verifier"] == {
-        "outcome": {"bit": False, "reason": "verity/example/v0: reject: 1 of 2 drawn units failed"},
+        "outcome": {"bit": False, "reason": "verity/example/v0: reject: 1 of 2 sampled proof blocks failed"},
         "refused": "rejected"}
     other = example_run(spec, {"k": 2}, {"profile": answer["profile"], "public": {"passed": 3}},
                         {"given": loop.checked(ROOT, good)})
