@@ -310,7 +310,7 @@ AFTER_LEAN = ("verity-flock", "verity-lean-audit", "verity-difftest", "pous-veri
               "verity/circuits/requirement", "benchmarks/poub_session", "benchmarks/one_stage", "benchmarks/lists", "benchmarks/loop",
               "verity-network-e2e",
               "verity/protocols/accounting/memory/poub/attester/live_verifier", "verity-network-traces", "verity-vllm", "benchmarks/verifier_cost",
-              "benchmarks/inference_only", "adapters/vllm/flock")
+              "benchmarks/inference_only", "adapters/vllm/flock", "verity/runtime")
 #: the toolchain `lean-toolchain` pins, through elan when `lake` is missing (as `ci-pod.sh` does)
 ELAN = ('command -v lake >/dev/null || command -v "$HOME/.elan/bin/lake" >/dev/null || { curl -sSf '
         'https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none >/dev/null; }; '

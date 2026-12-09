@@ -24,6 +24,7 @@ LAKEFILES = ("lakefile.toml", "lakefile.lean")
 #: suites whose metadata names a Lake package that their tests only read, never build or run: suite name -> why
 READS_ONLY = {"verity/commitments/randomness": "holds Randomness's Lake package, which its tests never build",
     "verity/protocols/accounting/memory/pous/verifier": "test_pous_trusted hashes Security's lakefiles against the lock; it starts no program",
+    "verity/protocols": "holds the spec format's Lake package, which its tests, of verity/protocols' Python, never build",
 }
 
 
