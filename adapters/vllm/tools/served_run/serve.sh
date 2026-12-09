@@ -4,7 +4,7 @@
 # recipe's line, with the step record, each request's ids, the canonical DSA top-k and the route capture), after the arms
 # BESIDE_ARMS names, under LOAD, REPS passes, and ARM's first pass of REPLAY_PASS (by default LOAD's) replayed in each of
 # REPLAY_MODES (two compiled), then each window REPLAY_MORE names (serve_tax/run.sh);
-# last, the tokens each two consecutive served passes gave the same prompts. Everything under out/: nvidia-smi.*.txt (confidential
+# last, the tokens each two consecutive served passes of each ARM=PASS of TWICE gave the same prompts. Everything under out/: nvidia-smi.*.txt (confidential
 # computing, topology, NVLink), device_pin.json, prod_repro.{txt,json},
 # ARM/ (its server's log, routes/), replay-*/, served_twice.json, routes_summary.json, kernel_inventory.json,
 # glm52_low_latency_gemm.txt (whether the MTP layer's low-latency GEMM loads its CuTe kernel and which draft linears take
@@ -77,10 +77,14 @@ while kill -0 "$pr" 2>/dev/null; do wait $pr; rc=$?; done
 [ -z "${watch:-}" ] || kill "$watch" 2>/dev/null
 log "prod_repro exit $rc: $(tail -n 1 "$OUT/prod_repro.log" | cut -c1-300)"
 # each rep against the next: rep 1 runs on a cold prefix cache and the later ones on the cache it filled
-for ((r = 1; r < REPS; r++)); do
-  t=served_twice$([ "$r" = 1 ] || echo ".rep$r-$((r + 1))")
-  "$VENV/bin/python" benchmarks/prod_repro/prod_repro.py twice "$OUT/$ARM" --load "$PASS" --reps "$r" "$((r + 1))" > "$OUT/$t.json" 2> "$OUT/$t.err"
-  log "served twice, reps $r and $((r + 1)): exit $? $(python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); print({k: r[k] for k in ("shared_prompts", "tokens", "requests_differing", "tokens_differing", "prompt_at_most_2048", "prompt_over_2048")})' "$OUT/$t.json" 2>/dev/null || tail -n 1 "$OUT/$t.err")"
+# TWICE: each ARM=PASS so compared, ours's replayed pass unless given
+for item in ${TWICE:-$ARM=$PASS}; do
+  a=${item%%=*} p=${item#*=}
+  for ((r = 1; r < REPS; r++)); do
+    t=served_twice$([ "$a=$p" = "$ARM=$PASS" ] || echo ".$a.${p//@/-}")$([ "$r" = 1 ] || echo ".rep$r-$((r + 1))")
+    "$VENV/bin/python" benchmarks/prod_repro/prod_repro.py twice "$OUT/$a" --load "$p" --reps "$r" "$((r + 1))" > "$OUT/$t.json" 2> "$OUT/$t.err"
+    log "served twice, $a $p reps $r and $((r + 1)): exit $? $(python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); print({k: r[k] for k in ("shared_prompts", "tokens", "requests_differing", "tokens_differing", "prompt_at_most_2048", "prompt_over_2048")})' "$OUT/$t.json" 2>/dev/null || tail -n 1 "$OUT/$t.err")"
+  done
 done
 "$VENV/bin/python" benchmarks/route_capture/routes.py summary "$OUT/$ARM/server/routes" > "$OUT/routes_summary.json" 2> "$OUT/routes_summary.err" \
   || log "routes: no summary ($(tail -n 1 "$OUT/routes_summary.err" | cut -c1-200))"
