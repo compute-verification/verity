@@ -9,8 +9,8 @@ public import Proofs.Properties.Remote.PolicyRemote
 
 SPOT's entry is its run on the statement's outputs, with the readers' check after it, so an accepting last move of it
 is one of SPOT's run (`Properties.Remote.Policy.entry_accepted`), which gives `RunHeld` (`runHeld_of_accepted`); as
-remote's list holds it, the entry is sound at the parameters it takes (`Properties.Remote.listedSound`), which is
-`listedHolds`. SPOT's entry uses none of the ids the policy's and Pearl+'s use (`Properties.Remote.policy_apart_sampled`,
+any list holds it, the entry is sound at the parameters it takes (`Properties.Remote.listedSound`, `listedHoldsOf`),
+and as remote's does, which is `listedHolds`. SPOT's entry uses none of the ids the policy's and Pearl+'s use (`Properties.Remote.policy_apart_sampled`,
 `Properties.Remote.work_apart_sampled`), so the list is sound for it (`Core.Spec.ListWith.listSoundWith`, `listHolds`),
 and remote's spec, which says the list's statement first, too, since what the verifier holds of a run it holds of every
 run of which it holds more (`runHeld_prefix`, `Properties.Remote.remoteSound`, `remoteHolds`). Each takes
@@ -24,11 +24,19 @@ namespace Properties.Remote.Sampled
 open Core Core.Spec VStar.Recursive
 open Lean (Json)
 
-theorem listedHolds (hm : CallerCheckSound) : ListedHolds := fun pp x device fuel =>
-  listedSound sampled (fun q _ R => RunHeld q R)
-    (fun q x => soundOfAccepted sampled.hosted.spec q x (RunHeld q) fun _ hA => by
-      simp only [sampled, Remote.V1.sampledOf, Composition.Entry.ofRun] at hA
+/-- **SPOT's entry, as a list whose subprotocols `same` commit to one record and which `ties` tie holds it, is sound at
+0** for `RunHeld` of its run up to its bit at the parameters it takes from the statement, on every device family and
+for every fuel. -/
+theorem listedHoldsOf (hm : CallerCheckSound) (same : List String) (ties : List Composition.Tie) (pp : Json)
+    (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+    (Remote.V1.sampledOf same ties).listed.spec.SoundFor pp x device fuel
+      (fun run => ∃ q, (Remote.V1.sampledOf same ties).paramsIn pp x = .ok q ∧ RunHeld q (resultOf run.log)) 0 :=
+  listedSound (Remote.V1.sampledOf same ties) (fun q _ R => RunHeld q R)
+    (fun q x => soundOfAccepted (Remote.V1.sampledOf same ties).hosted.spec q x (RunHeld q) fun _ hA => by
+      simp only [Remote.V1.sampledOf, Composition.Entry.ofRun] at hA
       exact runHeld_of_accepted hm (Policy.entry_accepted SampledRun.spec _root_.id _ _ q x _ hA)) pp x device fuel
+
+theorem listedHolds (hm : CallerCheckSound) : ListedHolds := listedHoldsOf hm Remote.V1.tied Remote.V1.ties
 
 theorem listHolds (hm : CallerCheckSound) : ListHolds := by
   intro ⟨p0, p1, p2, ⟨⟩⟩ ⟨x0, x1, x2, ⟨⟩⟩ device fuel
