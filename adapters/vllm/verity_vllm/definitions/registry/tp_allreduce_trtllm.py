@@ -54,7 +54,6 @@ def trtllm_grid(M: int, N: int, shot: int, sm_count: int, max_threads: int, worl
     """(BLOCK, CLUSTER) of FlashInfer's trtllm `allreduce_fusion_kernel_launcher` for M tokens of N bf16 on `sm_count` SMs, its
     kernel's most threads per CTA `max_threads` (``min(65536 / registers, 1024)``): 8-element threads over a cluster of up to 8
     CTAs, then halved while its M (one-shot) or ceil(M / WORLD) (two-shot) clusters fill more than every SM."""
-    ceil = lambda a, b: -(-a // b)  # noqa: E731
     threads = N // 8
     cluster = 8
     while threads % cluster and cluster > 1:
@@ -62,7 +61,7 @@ def trtllm_grid(M: int, N: int, shot: int, sm_count: int, max_threads: int, worl
     block = threads // cluster
     while block < 128 and cluster >= 2:
         block, cluster = block * 2, cluster // 2
-    clusters = M if TA.strategy(shot) == 1 else ceil(M, world)
+    clusters = M if TA.strategy(shot) == 1 else -(-M // world)
     while clusters * cluster > sm_count and cluster > 1 and block <= max_threads // 2:
         block, cluster = block * 2, cluster // 2
     return block, cluster
@@ -79,9 +78,8 @@ def check_stated(rec: dict) -> dict:
             if rec["nccl"] is None or rec["nccl"]["fit"] != "bf16":
                 raise ValueError(f"{where}: NCCL's ring needs nccl.fit bf16 (a bf16 add at every hop)")
             probed = [s for s in rec["nccl"]["sizes"] if s["N"] == r["N"] and r["lo"] <= s["M"] <= r["hi"]]
-            want = lambda s: TR.nccl_ring_layout(st["RING"], world, s["M"] * s["N"], int(st["CHANNELS"]))  # noqa: E731
-            got = lambda s: [(lo, hi, multimem_tree(s["trees"][t], world)) for lo, hi, t in s["runs"]]  # noqa: E731
-            if not probed or any(got(s) != want(s) for s in probed):
+            if not probed or any([(lo, hi, multimem_tree(s["trees"][t], world)) for lo, hi, t in s["runs"]]
+                                 != TR.nccl_ring_layout(st["RING"], world, s["M"] * s["N"], int(st["CHANNELS"])) for s in probed):
                 raise ValueError(f"{where}: NCCL's probes inside {r['lo']}..{r['hi']} tokens do not decode as RING {st['RING']} on "
                                  f"{st['CHANNELS']} channels")
         elif {trtllm_shot(M, r["N"], world, fused=r["route"] == "fused") for M in (r["lo"], r["hi"])} != {st["SHOT"]}:

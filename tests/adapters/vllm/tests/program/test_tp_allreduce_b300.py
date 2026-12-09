@@ -76,7 +76,10 @@ def test_trtllm_fused_norm_is_the_b300s_words(shot: int) -> None:
     d = bind(TT.AllReduceRmsNormTrtllm, WORLD=8, N=H, SHOT=shot, CLUSTER=cluster, EPS=EPS, FMA=True)
     got = np.array(E.evaluate(d, parts.reshape(-1).tolist(), res.tolist(), wt.tolist()), np.uint16)
     assert (got[:H] == normed).all() and (got[H:] == resid).all()
-    norm = lambda c, f: K.trtllm_norm_rows(parts[:, None], res[None], wt, shot, c, EPS, f)[0][0]  # noqa: E731
+
+    def norm(c: int, f: bool) -> np.ndarray:
+        return K.trtllm_norm_rows(parts[:, None], res[None], wt, shot, c, EPS, f)[0][0]
+
     assert sum((norm(c, f) != normed).any() for c in (1, 2, 4, 8) for f in (True, False) if (c, f) != (cluster, True)) >= 6
 
 

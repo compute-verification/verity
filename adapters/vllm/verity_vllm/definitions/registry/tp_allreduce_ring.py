@@ -27,17 +27,20 @@ NCCL_RING_CHUNK_BYTES = (1 << 22) // 8 * 4
 NCCL_CELL_BYTES = 16 * 1024
 
 
+def _cdiv(a: int, b: int) -> int:
+    return -(-a // b)
+
+
 def nccl_ring_parts(size: int, channels: int, elt: int = 2) -> list[tuple[int, int]]:
     """[(offset, count)] of each channel's part of one SIZE-element all-reduce alone in its kernel plan over `channels` channels,
     every channel of the communicator (NCCL 2.29.7 `scheduleCollTasksToPlan`: whole cells, the first channel's ``countLo``, then
     ``countMid`` each, the last the rest)."""
     if channels < 1:
         raise ValueError(f"CHANNELS={channels}: at least one")
-    ceil = lambda a, b: -(-a // b)  # noqa: E731
-    per_ch = ceil(max(32 << 10, size * elt * 2) // channels, 16) * 16
+    per_ch = _cdiv(max(32 << 10, size * elt * 2) // channels, 16) * 16
     epc = NCCL_CELL_BYTES // elt
-    cells = ceil(size * elt, NCCL_CELL_BYTES)
-    cpc = min(cells, ceil(per_ch, 2 * NCCL_CELL_BYTES))
+    cells = _cdiv(size * elt, NCCL_CELL_BYTES)
+    cpc = min(cells, _cdiv(per_ch, 2 * NCCL_CELL_BYTES))
     lo = cells if channels == 1 else cpc
     mid, hi = (cells - lo) // cpc, (cells - lo) % cpc
     if channels < (1 if lo else 0) + mid + (1 if hi else 0):
@@ -59,14 +62,13 @@ def nccl_ring_runs(world: int, size: int, channels: int, elt: int = 2) -> list[t
     """[(lo, hi, c)]: elements lo..hi of a SIZE-element ring all-reduce are finished by ring position c (`all_reduce.h` `runRing`:
     in each channel's part, loops of WORLD chunks of `NCCL_RING_CHUNK_BYTES`, a short last loop's chunk ``alignUp(ceil(rem /
     WORLD), 16 B)``, chunk c finished at position c), adjacent runs of one position merged."""
-    ceil = lambda a, b: -(-a // b)  # noqa: E731
     full, vec = NCCL_RING_CHUNK_BYTES // elt, 16 // elt
     runs: list[tuple[int, int, int]] = []
     for off, n in nccl_ring_parts(size, channels, elt):
         e = 0
         while e < n:
             rem = n - e
-            cc = full if rem >= world * full else ceil(ceil(rem, world), vec) * vec
+            cc = full if rem >= world * full else _cdiv(_cdiv(rem, world), vec) * vec
             for c in range(world):
                 a, b = off + e + c * cc, off + e + min((c + 1) * cc, rem)
                 if b <= a:
