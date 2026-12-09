@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GLM-5.3 served on its node at vLLM's production settings (`run.sh serve`): the checkpoint staged in CHECKPOINT_STAGE
+# GLM-5.3 served on its node at vLLM's serving settings (`run.sh serve`): the checkpoint staged in CHECKPOINT_STAGE
 # where the node holds none, the node's cuBLAS device pin, then prod_repro's serve of arm ARM (prod-record-routes: prod, the
 # recipe's line, with the step record, each request's ids, the canonical DSA top-k and the route capture), after the arms
 # BESIDE_ARMS names, under LOAD, REPS passes, and ARM's first pass of REPLAY_PASS (by default LOAD's) replayed in each of

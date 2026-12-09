@@ -685,11 +685,11 @@ def _init(init: Callable[..., None], cfg: Mapping[str, Any]) -> Callable[..., No
     return __init__
 
 
-def _autotune_file(module: Any) -> None:
+def _autotune_file(module: Any, environ: Mapping[str, str]) -> None:
     """Every config hash of vLLM's autotune file (``module``, its `flashinfer_autotune_cache`) the empty name, so that
     the file is ``autotune_configs.json`` of `AUTOTUNE_ENV`'s directory. The hash, not the resolver, is replaced:
     the warmups bind the resolver by name when they are imported, and it reads the hash from its module."""
-    if not os.environ.get(AUTOTUNE_ENV):
+    if not environ.get(AUTOTUNE_ENV):
         raise RuntimeError(f"{ENV}: autotune names the file in {AUTOTUNE_ENV}'s directory, and it is unset")
     module.flashinfer_autotune_cache_hash = lambda runner: ""
 
@@ -705,7 +705,7 @@ def register() -> None:
     if cfg.get("autotune"):
         from vllm.model_executor.warmup import flashinfer_autotune_cache
 
-        _autotune_file(flashinfer_autotune_cache)
+        _autotune_file(flashinfer_autotune_cache, os.environ)
     hooks = Hooks(tag="serve-tax")
     hooks.wrap(Scheduler, "__init__", lambda init: _init(init, cfg))
     if (cfg.get("boundary_rows") or {}).get("tables"):

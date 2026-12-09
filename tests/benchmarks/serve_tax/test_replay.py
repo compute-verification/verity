@@ -583,15 +583,13 @@ def test_a_replay_runs_the_served_engines_autotune_tactics_whatever_its_config_h
     assert not R.tactics_ran(tactics, under)["as_served"]
 
 
-def test_the_plugins_autotune_names_one_file_whatever_the_config_hash(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+def test_the_plugins_autotune_names_one_file_whatever_the_config_hash(tmp_path: Path):
     """vLLM's resolver joins its directory override and the hash: the empty hash leaves the override's own file."""
     module = types.SimpleNamespace(flashinfer_autotune_cache_hash=lambda runner: "6bc2542e")
-    monkeypatch.delenv(P.AUTOTUNE_ENV, raising=False)
     with pytest.raises(RuntimeError, match="unset"):
-        P._autotune_file(module)
-    monkeypatch.setenv(P.AUTOTUNE_ENV, str(tmp_path))
-    P._autotune_file(module)
-    assert Path(P.os.environ[P.AUTOTUNE_ENV]) / module.flashinfer_autotune_cache_hash(None) / R.TACTICS == tmp_path / R.TACTICS
+        P._autotune_file(module, {})
+    P._autotune_file(module, {P.AUTOTUNE_ENV: str(tmp_path)})
+    assert tmp_path / module.flashinfer_autotune_cache_hash(None) / R.TACTICS == tmp_path / R.TACTICS
     assert P.AUTOTUNE_ENV == R.S.AUTOTUNE_ENV
 
 
