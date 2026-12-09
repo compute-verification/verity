@@ -5,7 +5,8 @@ the same checksummed artifacts FlashInfer downloads), bf16 KV cache.
 The backend (vllm/platforms/cuda.py): on capability 10 with a bf16 cache and at most 16 heads a rank, `FLASHINFER_MLA_SPARSE` is
 the first sparse candidate; its cc 10.x path takes no fp8_ds_mla cache.  Decode and MTP tokens (the reorder threshold, spec as
 decode) are rows of one `trtllm_batch_decode_with_kv_cache_mla` call (flashinfer_mla_sparse.py `forward_mqa`): q = [ql_nope 512 |
-q_pe 64], one query token a batch row, page size 1, the row's top-k indices its block table, `seq_lens` its valid count,
+q_pe 64], one query token a batch row, page size 1, the row's top-k indices its block table (a row's keys are its indices' rows
+in the order the selector wrote them, and its tiles, CTAs and sums follow that order), `seq_lens` its valid count,
 `max_seq_len` the top-k width and `bmm1_scale` the softmax scale; the launcher passes `scaleSoftmaxLog2 = float(bmm1_scale *
 M_LOG2E)` (`sparse_mla.scale_log2_bits`).
 
