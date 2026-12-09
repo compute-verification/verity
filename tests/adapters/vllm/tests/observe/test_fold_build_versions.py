@@ -27,8 +27,6 @@ from functools import cache
 from pathlib import Path
 
 import pytest
-from verity.circuits.defs import CompositeDefinition, SpecializedDefinition
-
 import verity_vllm
 from verity_vllm.definitions.registry import b1
 from verity_vllm.definitions.registry import prims as P
@@ -36,6 +34,8 @@ from verity_vllm.definitions.registry.hopper import Fa3InvSum
 from verity_vllm.program.frontend import targets as TG
 from verity_vllm.program.frontend.rules.vocab import PROFILES
 from verity_vllm.program.frontend.target_profile import TargetProfile
+
+from verity.circuits.defs import CompositeDefinition, SpecializedDefinition
 
 PACKAGE = Path(verity_vllm.__file__).parent
 DEFAULT = TargetProfile.default().numerics_profile
@@ -47,7 +47,7 @@ STATICS = dict(K=64, N=64, I=8, H=64, E=8, TOPK=2, VPT=8, T=4, NH=2, KVH=1, D=64
                ROPE=32, DR=16, DV=16, SM_SCALE=0.0625, SHOT=1, SIZE=64, TREES=2, FTZ=False, STAGE=1, CLUSTER=2, FMA=True,
                SPLIT_K=2, B=2, BS=32, VEC=8, TILE_K=32, WARPS=4, NS=2, BLOCK=8, HC=4, TN=8, TH=64, REPEAT=2, HC_EPS=1e-6, NHP=2,
                DN=128, QB=64, ROWS=8, R=4, CHUNKS=2, QG=64, SPLITS=2, NW=2, QT=64, NP=64, LIMIT=10.0, P=6, BM=8, TK=64, GRID=4,
-               CHAIN=(0, 1, 2, 3), KVL=256, TILE=128)
+               CHAIN=(0, 1, 2, 3), KVL=256, TILE=128, RING=(0, 1, 2, 3), CHANNELS=2, FP32ACC=False)
 #: the statics that select among Definitions, at every registered value
 SELECTING = {"DOT": tuple(TG.DOTS.values()), "INV": (P.Fa2InvSum, Fa3InvSum), "SCALE": TargetProfile.FP8_SCALE_CONSTRUCTIONS,
              "CONSTRUCTION": TargetProfile.SAMPLER_CONSTRUCTIONS,
