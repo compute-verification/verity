@@ -265,7 +265,7 @@ def selection() -> dict[str, Any]:
             if "flashinfer_autotune" in line:
                 lines.append(f"{p.name}:{i}: {line.strip()}")
     rec["autotune_source"] = lines
-    from vllm.utils.flashinfer import fi_moe_largest_bucket  # type: ignore[attr-defined]
+    from vllm.model_executor.layers.fused_moe.utils import fi_moe_largest_bucket
 
     rec["tune_max_num_tokens"] = int(fi_moe_largest_bucket(moe_config(INTER, "auto")))
     return rec
@@ -471,7 +471,7 @@ def unfinalized(cw, kernel, a1q, a1s, logits, bias):
 
 
 def _tune_max(kernel) -> int:
-    from vllm.utils.flashinfer import fi_moe_largest_bucket  # type: ignore[attr-defined]
+    from vllm.model_executor.layers.fused_moe.utils import fi_moe_largest_bucket
 
     return int(fi_moe_largest_bucket(kernel.impl.fused_experts.moe_config))
 
