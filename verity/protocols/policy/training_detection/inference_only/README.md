@@ -31,7 +31,7 @@ Each piece is a Lean file in `verifier/lean/InferenceOnlyVerifier/`, run by the 
 ## What varies
 A workload supplies its registered circuit, its division and θ's registrations; the rules and the check are fixed.
 ## Interfaces
-It takes the Program, division and θ from the workload, the limits and log from `run`; it gives accept or refuse.
+It takes the Program, division and θ from the workload, the limits from the configuration and the log from the statement of the list that holds it (`Core.Remote.V1.policyTakes`); it gives accept or refuse.
 ## Try it
 ~~~sh
 (cd verity/protocols/policy/training_detection/inference_only/verifier/lean && lake exe inference-only id)

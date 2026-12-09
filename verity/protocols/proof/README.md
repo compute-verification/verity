@@ -46,7 +46,8 @@ Lean's verdict of record.
 
 - From the workload: one circuit in proof blocks with its public layout, and its values committed as hm96 rows
   (`verity/commitments/periods/interface.py`), registered in the docket before any coin.
-- From `run`: the sampling design and SPOT's parameters (`levels`), the challenger's live coins, and the parties' machines.
+- From the configuration: the sampling design, SPOT's parameters (`levels`) and the parties' machines; from the
+  challenger, its live coins.
 - It gives: each audit's verdict of record and its integrity profile, ε at δ, which the accounting and policy
   protocols read (`spot/verifier/consumers.py`).
 
