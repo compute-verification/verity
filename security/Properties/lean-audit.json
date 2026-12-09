@@ -9,6 +9,8 @@
   "Properties.Spec.Moved",
   "Properties.Remote.Joined",
   "Properties.Onsite.Wipe",
+  "Properties.Onsite.Space",
+  "Properties.Onsite.Joined",
   "Properties.Pouw",
   "Properties.Pouw.Check",
   "Properties.Pouw.Commit",
@@ -358,24 +360,24 @@
    "digest": "7cd98059132acf87bd14441c25138b437e0d648c2b17a702b514ab94afa83af3",
    "issue": "LEAN-186",
    "due": "2026-11-30",
-   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies",
-   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it"
+   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it",
+   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies"
   },
   "InferenceOnlyVerifier.Record.SecurityProofs.FinishTemplates": {
    "owner": "@lean",
    "digest": "dc042cebba9492d66b8f90e04c476416813d109b8bf2d0a6416c5c464366d6f6",
    "issue": "LEAN-186",
    "due": "2026-11-30",
-   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies",
-   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it"
+   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it",
+   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies"
   },
   "InferenceOnlyVerifier.Record.SecurityProofs.OwnRowsEdges": {
    "owner": "@lean",
    "digest": "64a7bfcac47f049ea671a449263f210b1e46fa74773e1a851d1790476d77b20d",
    "issue": "LEAN-186",
    "due": "2026-11-30",
-   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies",
-   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it"
+   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it",
+   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies"
   },
   "MemoryAttester.Properties.CountRan": {
    "owner": "@network-accounting",
@@ -933,8 +935,8 @@
    "digest": "2d0fa8826c165e7a7a395b646ce8ebc09b4c0df0145c1f778b959869ee108fdb",
    "issue": "LEAN-238",
    "due": "2026-11-24",
-   "waits": "Verity.remote_soundness_of_subprotocols",
-   "why": "remote soundness concludes the policy on the case as sent; its conclusion on the committed files waits on it"
+   "why": "remote soundness concludes the policy on the case as sent; its conclusion on the committed files waits on it",
+   "waits": "Verity.remote_soundness_of_subprotocols"
   },
   "Verity.Vocab.SpotSound": {
    "owner": "@proofs",
@@ -2511,12 +2513,7 @@
    "why": "remote's acceptance is stated over the composite's own function (CoreRemote), the composition's properties, the shared definitions and the policy's properties it reads, never over a proof; what a run of remote's spec establishes of the policy's run inside it (`Properties.Remote.Policy`) is stated over remote's own properties and a spec's order as a game (`Properties.Spec`); what a run of Pearl+'s spec after serving establishes (`Properties.Remote.Work`) is stated over the plan's own property (`Properties.Pouw.PearlPlus`); what a run of SPOT's spec establishes (`Properties.Remote.Sampled`) is stated over remote's own `StageHeld`"
   },
   "Properties.Onsite": {
-   "imports": [
-    "CoreOnsite",
-    "Properties.Spec",
-    "Properties.Pous.Component",
-    "Properties.Onsite"
-   ],
+   "imports": ["CoreOnsite", "Properties.Spec", "Properties.Pous.Component", "Properties.Onsite"],
    "except": [],
    "why": "what a run of on site's spec establishes of an entry's run inside it is stated over on site's list as the code builds it (CoreOnsite), a spec's order as a game (`Properties.Spec`) and the entry's own property (the wipe's, `Properties.Pous.Component`), never over a proof"
   },
@@ -15197,7 +15194,10 @@
    "Properties.Remote.Joined.TiesHold": "unstated: remote's spec is sound at 0, in a spec's game, for the policy's, Pearl+'s and SPOT's runs inside its list's run each tying to the values of the statement the verifier holds at place 0: the policy's and SPOT's commitments' digests and the record Pearl+'s names are its record, and the record the policy's is chained after and Pearl+'s window record's digest its window, proved in security_proofs by Properties.Remote.Joined.tiesHold through Properties.Remote.remoteSound; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
    "Properties.Remote.Joined.RemoteHolds": "unstated: remote's spec is sound at 0, in a spec's game, for its three entries' runs on the one statement the verifier holds at place 0, each at the parameters its entry takes from it, and for the ties between them, proved in security_proofs by Properties.Remote.Joined.remoteHolds from CallerCheckSound through Core.Spec.soundForAnd; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
    "Properties.Onsite.Wipe.Holds": "unstated: the wipe's run as a spec is sound at 0, in a spec's game, for what its verifier holds of the run at places 0 and recordAt + 2 giving the case its last round reads, which decodes to parameters, a commitment and evidence of which Pous.Component.WipeAccepts concludes, proved in security_proofs by Properties.Onsite.Wipe.holds from Pous.Component.SecurityProofs.wipeAccepts; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
-   "Properties.Onsite.Wipe.OnsiteHolds": "unstated: on site's spec is sound at 0, in a spec's game, for the same of the wipe's run inside its list's run, proved in security_proofs by Properties.Onsite.Wipe.onsiteHolds through Core.Spec.ListWith.listSoundWith and Core.Spec.statedListSoundMany; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game"
+   "Properties.Onsite.Wipe.OnsiteHolds": "unstated: on site's spec is sound at 0, in a spec's game, for the same of the wipe's run inside its list's run, proved in security_proofs by Properties.Onsite.Wipe.onsiteHolds through Core.Spec.ListWith.listSoundWith and Core.Spec.statedListSoundMany; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
+   "Properties.Onsite.Space.Holds": "unstated: PoUS's run as a spec is sound at 0, in a spec's game, for what its verifier holds of the run at places 0 and recordAt + 2 giving the case its last round reads, which decodes to parameters, setup outputs and evidence of which Pous.Component.RunAccepts concludes AcceptedAt, proved in security_proofs by Properties.Onsite.Space.holds from Pous.Component.SecurityProofs.runAccepts; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
+   "Properties.Onsite.Space.OnsiteHolds": "unstated: on site's spec is sound at 0, in a spec's game, for the same of PoUS's run inside its list's run, proved in security_proofs by Properties.Onsite.Space.onsiteHolds through Core.Spec.ListWith.listSoundWith and Core.Spec.statedListSoundMany; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
+   "Properties.Onsite.Joined.OnsiteHolds": "unstated: on site's spec is sound at 0, in a spec's game, for PoUS's and the wipe's runs inside its list's run on the one statement the verifier holds at place 0, each at the parameters its entry takes from it, proved in security_proofs by Properties.Onsite.Joined.onsiteHolds through Core.Spec.soundForAnd; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game"
   },
   "conjectures": {
    "Pous.P2.Assumptions.P2RingAuditSecure": {

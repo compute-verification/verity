@@ -11,7 +11,8 @@ The orders of communication's, space's, bandwidth's and the wipe's runs are fold
 (`Core.Spec.names_foldr`), so each of those entries uses its own id alone (`uses_communication`, `uses_space`,
 `uses_bandwidth`, `uses_wiped`, by `Properties.Remote.uses_ofRun`). The policy's, Pearl+'s and SPOT's entries use what
 they use in remote's list (`Properties.Remote.uses_policy`, `uses_work`, `uses_sampled`), at on site's ties. So no
-other entry uses an id the wipe's uses (`communication_apart_wiped` and the five beside it).
+other entry uses an id the wipe's uses (`communication_apart_wiped` and the five beside it), nor one space's uses
+(`communication_apart_space` and the four beside it, with `space_apart_wiped`).
 -/
 
 @[expose] public section
@@ -124,6 +125,35 @@ theorem sampled_apart_wiped {pp pp' : Json} {x x' : Composition.Stated} {i : Str
     (h : Uses (Remote.V1.sampledOf Core.Onsite.tied Core.Onsite.ties).listed.spec pp x i)
     (h' : Uses Core.Onsite.wiped.listed.spec pp' x' i) : False := by
   rw [uses_wiped h'] at h
+  exact absurd (uses_sampled h) (by decide)
+
+theorem communication_apart_space {pp pp' : Json} {x x' : Composition.Stated} {i : String}
+    (h : Uses Core.Onsite.communication.listed.spec pp x i) (h' : Uses Core.Onsite.space.listed.spec pp' x' i) :
+    False := by
+  rw [uses_space h'] at h
+  exact absurd (uses_communication h) (by decide)
+
+theorem policy_apart_space {pp pp' : Json} {x x' : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.policyOf Core.Onsite.tied Core.Onsite.ties).listed.spec pp x i)
+    (h' : Uses Core.Onsite.space.listed.spec pp' x' i) : False := by
+  rw [uses_space h'] at h
+  exact absurd (uses_policy h) (by decide)
+
+theorem work_apart_space {pp pp' : Json} {x x' : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.workOf Core.Onsite.tied Core.Onsite.ties).listed.spec pp x i)
+    (h' : Uses Core.Onsite.space.listed.spec pp' x' i) : False := by
+  rw [uses_space h'] at h
+  rcases uses_work h with h | h | h <;> exact absurd h (by decide)
+
+theorem bandwidth_apart_space {pp pp' : Json} {x x' : Composition.Stated} {i : String}
+    (h : Uses Core.Onsite.bandwidth.listed.spec pp x i) (h' : Uses Core.Onsite.space.listed.spec pp' x' i) : False := by
+  rw [uses_space h'] at h
+  exact absurd (uses_bandwidth h) (by decide)
+
+theorem sampled_apart_space {pp pp' : Json} {x x' : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.sampledOf Core.Onsite.tied Core.Onsite.ties).listed.spec pp x i)
+    (h' : Uses Core.Onsite.space.listed.spec pp' x' i) : False := by
+  rw [uses_space h'] at h
   exact absurd (uses_sampled h) (by decide)
 
 end Properties.Onsite
