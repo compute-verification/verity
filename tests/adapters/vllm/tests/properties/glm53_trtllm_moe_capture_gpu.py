@@ -10,7 +10,8 @@ One GPU process writes, under `--out`:
   timing.json     the experts call at each token count of `TIME_M` (E = 256, top-8, hidden 6144, one TP8 rank's I = 256, block
                   [128, 128]): FlashInfer TRT-LLM untuned and autotuned (`apply_monolithic`: input quant, routing and experts), and
                   TritonExperts at its default tiles behind vLLM's fused sigmoid router (`fused_grouped_topk`, then `apply`), in
-                  microseconds by CUDA events (median of `ITERS`), and the ratio.
+                  microseconds by CUDA events (median of `ITERS`) over a captured CUDA graph's replays and over eager calls, and the
+                  ratio of the graphs'.
   words/<case>/   for each case of `WORD_M`: the operands (bf16 x, f32 logits and bias, the checkpoint's w13 / w2 and their scales),
                   the prepare step's fp8 input and scales, the final bf16 output, the unfinalized FC2 rows with their expert weights
                   and expanded-to-permuted map (`do_finalize=False`), and every device buffer the FlashInfer call allocated
@@ -59,7 +60,7 @@ TIME_M = (1, 8, 64, 256, 1024, 4096)
 WORD_M = (1, 5, 64, 256, 1024)
 #: token counts whose every tactic is compared, nothing kept
 TACTIC_M = (4096,)
-WARMUP, ITERS = 10, 50
+WARMUP, ITERS, REPLAYS = 10, 50, 20
 WEIGHT_SEED = 9100
 #: a device block larger than this keeps only its digest under `words/`
 BLOCK_CAP = 96 << 20
@@ -375,22 +376,47 @@ def triton_call(kernel, w13, w2, x, logits, bias):
                         global_num_experts=NUM_EXPERTS, expert_map=None, apply_router_weight_on_input=False)
 
 
-def _time(fn, iters: int = ITERS) -> dict[str, float]:
+def _events(fn, iters: int, reps: int) -> dict[str, float]:
+    import torch
+
+    ts = []
+    for _ in range(iters):
+        a, b = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+        a.record()
+        for _ in range(reps):
+            fn()
+        b.record()
+        b.synchronize()
+        ts.append(a.elapsed_time(b) * 1000.0 / reps)
+    ts.sort()
+    return {"median_us": ts[len(ts) // 2], "min_us": ts[0], "p90_us": ts[int(len(ts) * 0.9)]}
+
+
+def _time(fn, iters: int = ITERS) -> dict[str, Any]:
+    """`median_us` is the call captured once as a CUDA graph, as vLLM serves decode, and replayed `REPLAYS` times back to back;
+    `eager` is one Python call between the events, synchronized after each, so the host's launch path is in it."""
     import torch
 
     for _ in range(WARMUP):
         fn()
     torch.cuda.synchronize()
-    ts = []
-    for _ in range(iters):
-        a, b = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
-        a.record()
-        fn()
-        b.record()
-        b.synchronize()
-        ts.append(a.elapsed_time(b) * 1000.0)
-    ts.sort()
-    return {"median_us": ts[len(ts) // 2], "min_us": ts[0], "p90_us": ts[int(len(ts) * 0.9)]}
+    out: dict[str, Any] = {"eager": _events(fn, iters, 1)}
+    try:
+        side = torch.cuda.Stream()
+        side.wait_stream(torch.cuda.current_stream())
+        with torch.cuda.stream(side):
+            fn()
+        torch.cuda.current_stream().wait_stream(side)
+        g = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(g):
+            fn()
+        g.replay()
+        torch.cuda.synchronize()
+        out.update(_events(g.replay, iters, REPLAYS))
+    except Exception as e:  # noqa: BLE001
+        out["graph_error"] = _error(e)
+        out["median_us"] = float("nan")
+    return out
 
 
 def autotune(kernel, cw, bias, gen, tokens: int) -> None:
@@ -433,9 +459,11 @@ def timing(hooks: Hooks, tune_tokens: int) -> dict[str, Any]:
                "ratio_triton_over_trtllm_tuned": tri["median_us"] / tuned["median_us"],
                "ratio_triton_over_trtllm_untuned": tri["median_us"] / untuned[M]["median_us"]}
         rows["rows"].append(row)
-        print(f"[glm53-trtllm] time M={M:5d} trtllm untuned {untuned[M]['median_us']:9.1f} us (tactic {untuned[M]['tactic']}) "
-              f"tuned {tuned['median_us']:9.1f} us (tactic {tuned['tactic']}) triton {tri['median_us']:9.1f} us "
-              f"ratio {row['ratio_triton_over_trtllm_tuned']:.2f}", flush=True)
+        print(f"[glm53-trtllm] time M={M:5d} graph: trtllm untuned {untuned[M]['median_us']:8.1f} us (tactic {untuned[M]['tactic']}) "
+              f"tuned {tuned['median_us']:8.1f} us (tactic {tuned['tactic']}) triton {tri['median_us']:8.1f} us "
+              f"ratio {row['ratio_triton_over_trtllm_tuned']:.2f}; eager: trtllm tuned {tuned['eager']['median_us']:8.1f} us "
+              f"triton {tri['eager']['median_us']:8.1f} us {tuned.get('graph_error', '')[:200]} {tri.get('graph_error', '')[:200]}",
+              flush=True)
     return rows
 
 
@@ -678,14 +706,15 @@ def _max_padded(T: int, tile: int) -> int:
 
 def chain_blocks(case: dict[str, Any], inter: int = INTER) -> dict[str, Any]:
     """The DeepSeek-FP8 launcher's buffers (`Fp8BlockScaleLauncher::prepare_routing` / `prepare_moe`) found in the call's allocation
-    trace by their sizes and order: expert_indexes (packed top-k), gemm1_output and its scales, activation_output and its scales."""
+    trace by their sizes and order: expert_indexes (packed top-k), gemm1_output and its scales, activation_output and its scales,
+    and the 4-byte counters, the first of which is the routing's padded row count, the scales' row stride."""
     T, tactic = case["M"], (case.get("choice") or {}).get("tactic")
     tiles = [int(tactic[0])] if isinstance(tactic, (list, tuple)) else [8, 16, 32, 64, 128, 256]
     allocs = [t for t in case["trace"] if t["action"] == "alloc"]
     out: dict[str, Any] = {}
     for tile in tiles:
         P = _max_padded(T, tile)
-        P1 = max(P, -(-(128 * 1024 * 8) // (2 * inter * 8)))
+        P1 = max(P, -(-(128 * 1024 * 8) // (inter * 8)))
         want = [_r512(P1 * 2 * inter), _r512(2 * inter // GROUP * P * 4), _r512(P1 * inter), _r512(inter // GROUP * P1 * 4)]
         out = {"P": P, "P1": P1, "tile": tile}
         hit = [i for i in range(len(allocs) - 3) if [a["size"] for a in allocs[i:i + 4]] == want]
@@ -696,8 +725,8 @@ def chain_blocks(case: dict[str, Any], inter: int = INTER) -> dict[str, Any]:
             if nxt and nxt[0]["size"] == _r512(out["P2"] * HIDDEN * 2):
                 out["g2"] = nxt[0]
             break
-    pk = [a for a in allocs if a["size"] == _r512(T * TOP_K * 4)]
-    out["packed"] = pk
+    out["packed"] = [a for a in allocs if a["size"] == T * TOP_K * 4]
+    out["counters"] = [a for a in allocs if a["size"] == 4]
     return out
 
 
@@ -756,7 +785,7 @@ def compare(outdir: Path) -> dict[str, Any]:
     res: dict[str, Any] = {"weights_regenerated": {k: _sha(v.tobytes()) == rec["weight_sha256"][k] for k, v in _HOST.items()}}
     cs13 = _words(wdir, "cs13", np.uint32).reshape(NUM_EXPERTS, 2 * INTER // GROUP, HIDDEN // GROUP)
     res["cs13_is_s13_swapped"] = bool(all((cs13[e] == _w31(e)[1]).all() for e in range(NUM_EXPERTS)))
-    res["cs2_is_s2"] = bool((_words(wdir, "cs2", np.uint32) == _HOST["s2"].view(np.uint32).reshape(-1)).all())
+    res["cs2_is_s2"] = bool((_words(wdir, "cs2", np.uint32).reshape(-1) == _HOST["s2"].view(np.uint32).reshape(-1)).all())
     fix: dict[str, np.ndarray] = {"seed": np.array(rec["weight_seed"]), "bias": bias,
                                   "expert_sha256": np.array([_sha(b"".join(_HOST[k][e].tobytes() for k in ("w13", "w2", "s13", "s2")))
                                                              for e in range(NUM_EXPERTS)])}
@@ -781,7 +810,9 @@ def compare(outdir: Path) -> dict[str, Any]:
                 e2p = i32
                 continue
             pk = b[:M * TOP_K * 4].view(np.uint16).reshape(M, TOP_K, 2)
-            if (pk[..., 1].astype(np.int32) == ids).all() or "router_packed" not in r:
+            topk = np.sort(pk[..., 1], axis=1)
+            if (topk < NUM_EXPERTS).all() and (np.diff(topk, axis=1) > 0).all() and \
+                    ((pk[..., 1].astype(np.int32) == ids).all() or "router_packed" not in r):
                 r["router_packed"] = {"ids": _cmp(pk[..., 1].astype(np.int32), ids), "weights": _cmp(pk[..., 0], w), "file": t.get("file")}
                 dev_ids = pk[..., 1].astype(np.int32)
         r["e2p_same_as_unfinalized"] = None if e2p is None else bool((e2p == _words(d, "e2p", np.int32).reshape(-1)).all())
@@ -794,13 +825,16 @@ def compare(outdir: Path) -> dict[str, Any]:
             q, s = zip(*(fn(row) for row in x))
             r["prepare"][name] = {"q": _cmp(a1q, np.asarray(q, dtype=np.uint8)), "s": _cmp(a1s, np.asarray(s, dtype=np.uint32))}
         g1, g1s, act, acts = (_block(d, cb.get(k)) for k in ("g1", "g1s", "act", "acts"))
-        if e2p is not None and g1 is not None and g1s is not None and act is not None and acts is not None:
-            P, P1, rows = cb["P"], cb["P1"], e2p
+        npad = next((int(v) for v in (_block(d, t)[:4].view(np.int32)[0] for t in cb["counters"] if _block(d, t) is not None)
+                     if M * TOP_K <= v <= cb["P"] and v % cb["tile"] == 0), None)
+        r["padded_rows"] = npad
+        if e2p is not None and npad is not None and g1 is not None and g1s is not None and act is not None and acts is not None:
+            P1, rows = cb["P1"], e2p
             q1 = g1[:P1 * 2 * INTER].reshape(P1, 2 * INTER)[rows]
-            s1 = g1s[:2 * INTER // GROUP * P * 4].view(np.uint32).reshape(2 * INTER // GROUP, P)[:, rows].T
+            s1 = g1s[:2 * INTER // GROUP * npad * 4].view(np.uint32).reshape(2 * INTER // GROUP, npad)[:, rows].T
             qa, sa = T.swiglu_rows(q1, s1)
             q2 = act[:P1 * INTER].reshape(P1, INTER)[rows]
-            s2 = acts[:INTER // GROUP * P1 * 4].view(np.uint32).reshape(INTER // GROUP, P1)[:, rows].T
+            s2 = acts[:INTER // GROUP * npad * 4].view(np.uint32).reshape(INTER // GROUP, npad)[:, rows].T
             r["activation"] = {"q": _cmp(q2, qa), "s": _cmp(s2, sa)}
             ex = dev_ids.reshape(-1)
             tok = np.repeat(np.arange(M), TOP_K)
