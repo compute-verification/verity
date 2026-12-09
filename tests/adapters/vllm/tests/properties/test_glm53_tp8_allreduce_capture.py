@@ -958,7 +958,7 @@ def test_each_captured_route_is_the_dispatchs_at_its_setting() -> None:
     for c in (c for c in T.CAPTURED if c.setting in T.SETTINGS):
         assert c.N in (X.HIDDEN, X.DSV4_HIDDEN) and (c.world, c.transport) == (X.WORLD, None)
         if c.node is None:
-            assert c.runs == runs[c.setting] and c.device is None
+            assert c.runs == runs[c.setting] and c.device == T.CAPTURE_DEVICE
             facts = {}
         else:
             rec = _node_of(c)

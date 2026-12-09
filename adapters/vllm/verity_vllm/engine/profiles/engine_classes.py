@@ -1,7 +1,8 @@
 """The engine classes: by name, each engine a registration without batch invariance compiles in, and what serving it fixes.
 
 Class G is the one registered: GLM-5.3 at TP8, eager or compiled (vLLM's breakable CUDA graphs over the eager kernels at fixed
-capture sizes, `CLASS_G_EXECUTIONS`), on H200 (`predict.dsa`'s domain).  A registration states each of its engine limits, at most
+capture sizes, `CLASS_G_EXECUTIONS`), on the cards its stored rows name (`devices`), each a target registering the served kernels
+`predict.dsa` writes.  A registration states each of its engine limits, at most
 `CLASS_G_LIMITS`: steps of up to 8,192 tokens and 1,024 sequences, positions up to 131,072, and a long-prefill threshold of at most
 256 rows, so each prefill chunk stays on DSA's decode route at 8 heads a rank, or 0, vLLM's no clamp a request (its rows a step then
 only the step's), and the prefix cache on or off.  The step compiler admits
@@ -24,6 +25,7 @@ commit the window's edge ports (`workload.Edge`), which a carried request's hist
 from __future__ import annotations
 
 import json
+from functools import cache
 from typing import Any
 
 from verity_vllm.engine.profiles.dense_generic import pinned_hf_config
@@ -33,26 +35,29 @@ from verity_vllm.errors import Refused
 from verity_vllm.target_family import device_token_of_row
 
 
-def rows_device_name(checkpoint: str, world: int) -> str:
-    """The name the one card reports that the stored rows of ``checkpoint`` (their ids' first two fields) at TP ``world`` name
-    (`config.stored_workloads`, each id's target token, `devices.class_device_name`); `Refused` where they name none or several,
-    or a card no GPU card file states one reported name of."""
+@cache
+def rows_device_names(checkpoint: str, world: int) -> tuple[str, ...]:
+    """The names the cards report that the stored rows of ``checkpoint`` (their ids' first two fields) at TP ``world`` name
+    (`config.stored_workloads`, each id's target token, `devices.class_device_name`), sorted; `Refused` where they name none, or
+    a card no GPU card file states one reported name of."""
     rows = [n.removesuffix(".json") for n in stored_workloads() if n.startswith(f"{checkpoint}__")]
-    tokens = {device_token_of_row(r) for r in rows if row_world(r) == world}
-    if len(tokens) != 1:
-        raise Refused(f"the stored rows of {checkpoint} at TP{world} name the cards {sorted(map(str, tokens))}, not one",
-                      what="an engine class's card")
-    token = str(tokens.pop())
-    if (name := class_device_name(token)) is None:
-        raise Refused(f"the stored rows of {checkpoint} at TP{world} name {token!r}, which no GPU card file states one reported name "
-                      "of: add its `short` and `driver` to its card file", what="an engine class's card")
-    return name
+    tokens = sorted({str(device_token_of_row(r)) for r in rows if row_world(r) == world})
+    if not tokens:
+        raise Refused(f"the stored rows of {checkpoint} at TP{world} name no card", what="an engine class's card")
+    names = []
+    for token in tokens:
+        if (name := class_device_name(token)) is None:
+            raise Refused(f"the stored rows of {checkpoint} at TP{world} name {token!r}, which no GPU card file states one reported "
+                          "name of: add its `short` and `driver` to its card file", what="an engine class's card")
+        names.append(name)
+    return tuple(sorted(names))
 
 
-#: class G's rows: the stored workloads of this checkpoint at its world, whose ids name its card
+#: class G's rows: the stored workloads of this checkpoint at its world, whose ids name its cards
 CLASS_G_CHECKPOINT = "glm53__fp8"
-#: class G's registration: the model type, tensor-parallel world, default execution label and device name (`predict.steps.launch_class`)
-CLASS_G = {"model_type": "glm_moe_dsa", "world": 8, "execution": "eager", "device_name": rows_device_name(CLASS_G_CHECKPOINT, 8)}
+#: class G's registration: the model type, tensor-parallel world and default execution label (`predict.steps.launch_class`); its
+#: devices are its rows' (`devices`)
+CLASS_G = {"model_type": "glm_moe_dsa", "world": 8, "execution": "eager"}
 #: the execution labels class G serves, each with the target compilation it runs at: compiled is vLLM's breakable CUDA graphs over
 #: the eager kernels, the one compiled execution vLLM serves glm_moe_dsa at (`TargetProfile.COMPILATIONS`, `predict.dsa`)
 CLASS_G_EXECUTIONS: dict[str, str | None] = {"eager": None, "compiled": "breakable"}
@@ -73,6 +78,8 @@ DSA_TOPK_ENV = {"VERITY_DSA_TOPK": "canonical"}
 CLASSES: dict[str, tuple[dict[str, Any], dict[str, int], dict[str, int], str]] = {
     "G": (CLASS_G, CLASS_G_LIMITS, CLASS_G_SERVED, CLASS_G_MOE_BACKEND)}
 EXECUTIONS: dict[str, dict[str, str | None]] = {"G": CLASS_G_EXECUTIONS}
+#: the checkpoint each class's stored rows are of, whose cards are the devices it is registered on (`devices`)
+CHECKPOINTS: dict[str, str] = {"G": CLASS_G_CHECKPOINT}
 #: the environment each class's engine is built under, over whatever the process inherited (`engine.build.build_engine`'s ``env``)
 ENVS: dict[str, dict[str, str]] = {"G": DSA_TOPK_ENV}
 
@@ -82,6 +89,11 @@ def of(name: str) -> tuple[dict[str, Any], dict[str, int], dict[str, int], str]:
     if name not in CLASSES:
         raise Refused(f"engine class {name!r} is not registered (registered: {', '.join(sorted(CLASSES))})")
     return CLASSES[name]
+
+
+def devices(name: str) -> tuple[str, ...]:
+    """The device names class ``name`` is registered on: the cards its stored rows at its world name (`rows_device_names`)."""
+    return rows_device_names(CHECKPOINTS[name], of(name)[0]["world"])
 
 
 def compilation(name: str, execution: str | None) -> str | None:
@@ -152,5 +164,6 @@ def check_model(name: str, model: str, revision: str) -> None:
         raise Refused(f"{model}@{revision} is a {got!r} checkpoint, not the class's {want!r}", what=f"engine class {name}")
 
 
-__all__ = ["CLASSES", "CLASS_G", "CLASS_G_CHECKPOINT", "CLASS_G_EXECUTIONS", "CLASS_G_LIMITS", "CLASS_G_MOE_BACKEND", "CLASS_G_SERVED", "DSA_TOPK_ENV", "ENVS",
-           "EXECUTIONS", "check_model", "compilation", "effective_refusals", "env", "max_num_seqs", "of", "options", "rows_device_name"]
+__all__ = ["CHECKPOINTS", "CLASSES", "CLASS_G", "CLASS_G_CHECKPOINT", "CLASS_G_EXECUTIONS", "CLASS_G_LIMITS", "CLASS_G_MOE_BACKEND", "CLASS_G_SERVED",
+           "DSA_TOPK_ENV", "ENVS", "EXECUTIONS", "check_model", "compilation", "devices", "effective_refusals", "env", "max_num_seqs", "of",
+           "options", "rows_device_names"]

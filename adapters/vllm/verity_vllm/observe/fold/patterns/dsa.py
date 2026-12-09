@@ -30,7 +30,6 @@ from verity_vllm.observe.events import TritonLaunch, ViewDesc
 from verity_vllm.observe.fold.patterns.collectives import TpFusedAllReduceRmsNorm
 from verity_vllm.observe.fold.patterns.cublas import CublasLinear, MlaAbsorbBmm
 from verity_vllm.observe.fold.patterns.dsa_cache import (
-    RECORD_SMS,
     DsMlaCache,
     _ds_mla_cache,
     _module,
@@ -38,6 +37,7 @@ from verity_vllm.observe.fold.patterns.dsa_cache import (
     _root,
     _slots,
     _state,
+    record_sms,
 )
 from verity_vllm.observe.fold.patterns.dsa_flashmla import DsaConcatQ, DsaFlashMlaDecode
 from verity_vllm.observe.fold.patterns.fp8 import DynamicDeepGemmFp8Linear
@@ -629,8 +629,9 @@ class DsaSparseMla:
             return unsupported(node, "FA3 num_splits is not a nonnegative integer", num_splits=ns_arg)
         valid = [int(position) + 1 for _, position in ctx.start.rows]
         tp = target_of(ctx)[0]
-        if int(tp.num_sms) != RECORD_SMS:
-            return unsupported(node, "GLM-5.3 sparse split heuristic is pinned to the record target's 132-SM launch", num_sms=tp.num_sms)
+        if int(tp.num_sms) not in record_sms():
+            return unsupported(node, f"GLM-5.3 sparse split heuristic is pinned to the record target's "
+                                     f"{' or '.join(map(str, record_sms()))}-SM launch", num_sms=tp.num_sms)
         splits = launch_num_splits(valid, int(tp.num_sms), 2048, ns_arg)
         parts: list[Compute] = []
         for i, ((req, position), n, ns) in enumerate(zip(ctx.start.rows, valid, splits)):
