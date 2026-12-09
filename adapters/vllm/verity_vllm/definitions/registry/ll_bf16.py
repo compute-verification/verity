@@ -1,6 +1,6 @@
 """vLLM's cuteDSL router GEMM `ll_bf16_gemm` (`GateLinear` tier 1: bf16 x bf16 -> f32 at M <= 16 on cc 9.0+), at gate
-(K, N) = (6144, 256) and (7168, 384) on decode steps, as its two kernels reduce K (vLLM d9105ea80
-`kernels/linear/cute_dsl/`, CUTLASS DSL 4.6.2):
+(K, N) = (6144, 256) and (7168, 384) on decode steps, as its two kernels reduce K, and the skinny bf16 GEMM its low-latency
+plan runs on cc 10.3 at M <= 3 (vLLM d9105ea80 `kernels/linear/cute_dsl/`, CUTLASS DSL 4.6.2):
 
     LlBf16DotprodDot_v1{K, BS, VEC, FMA}     (x, w: Array<K, BF16>) -> F32
         `LLBf16Dotprod` (M <= 4): thread t of the CTA's BS runs one f32 chain from +0 over k = VEC BS i + VEC t + v (i, then the
@@ -18,6 +18,10 @@
     LlBf16DotprodGemm_v1{K, N, BS, VEC, FMA}, LlBf16SplitKGemm_v1{K, N, SPLIT_K, TILE_K, WARPS, DOT}
                                              (x: Array<K, BF16>, w: Array<N, Array<K, BF16>>) -> Array<N, F32>
         the dot on each W row: one token row of the router logits
+    SkinnyGemm_v1{K, N, BS, VEC, FMA}        (x: Array<K, BF16>, w: Array<N, Array<K, BF16>>) -> Array<N, BF16>
+        `CuteSkinnyGemm` (`shape_dynamic_skinny_gemm`, `cute_dsl/_skinny_gemm.py`, no residual): `LlBf16DotprodGemm_v1`'s word of
+        each W row, then `F2fpBf16_v1`.  Its K loop is the dotprod's main loop alone, so it refuses a K that is not whole tiles of
+        VEC BS, as the kernel does; each token row's chains are their own, so a launch of M rows is M of these.
 
 on words (`F32Fma_v1`, `F32Mul_v1`, `F32Add_v1`, `DotBf16`'s step), and each one's v2 the same function on bits (`F32Add_v3`,
 the steps as `cublas_bf16.ChainStep`s; its ``word`` the v1, so `boolean.boolean_version` finds it).  The dotprod's step on bits
@@ -41,6 +45,7 @@ from verity.circuits.defs import CompositeDefinition, bind
 from verity.circuits.ops import fp32 as W
 from verity.circuits.ops import prims as P
 from verity.circuits.ops.boolean import elementwise as EW
+from verity.circuits.ops.boolean import gemm as BGO
 from verity.circuits.refs import Coll, broadcast
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array
@@ -51,7 +56,7 @@ from verity_vllm.definitions.registry import cublas_bf16 as CB
 __all__ = ["LL_FMA_STEP", "LL_MUL_ADD_STEP", "LlBf16DotprodDot", "LlBf16DotprodDotWord", "LlBf16DotprodGemm", "LlBf16DotprodGemmWord",
            "LlBf16FmaStep", "LlBf16FmaStepFirst", "LlBf16FmaStepFirstX", "LlBf16FmaStepX", "LlBf16MulAddStep",
            "LlBf16MulAddStepFirst", "LlBf16MulAddStepFirstX", "LlBf16MulAddStepX", "LlBf16SplitKDot", "LlBf16SplitKDotWord",
-           "LlBf16SplitKGemm", "LlBf16SplitKGemmWord", "WARP"]
+           "LlBf16SplitKGemm", "LlBf16SplitKGemmWord", "SkinnyGemm", "SkinnyGemmWord", "WARP"]
 
 BF16, F32 = Array(16, BL.BIT), Array(32, BL.BIT)
 WARP = 32
@@ -61,6 +66,13 @@ CONFORMANCE = ("exact-model-tested: every gate word at K/N = 6144/256 and 7168/3
                "words, FMA 1 none), on cc 9.0 with 132 SMs under vLLM's served default and the split-K-off variant: property "
                f"glm53_bf16_gemm_capture, record {_CAPTURE['record'][:16]}, {_CAPTURE['art']['record']} "
                "(tests/properties/glm53_bf16_gemm_capture_gpu.py)")
+_SKINNY = EVIDENCE["glm53_b300_eh_proj_capture"]
+SKINNY_CONFORMANCE = ("exact-model-tested: every one of the 122,880 output words of eh_proj's skinny GEMM at K/N = 12288/6144 and 1, 2 "
+                      "and 3 rows, at the plan's BS 256 VEC 4 and BS 64 VEC 8, FMA 1 as the words decide it (FMA 0 misses 3 "
+                      "words on each probe row), the SASS's every product one FHFMA.BF16 with no FTZ, on cc 10.3 with 148 SMs "
+                      "(vLLM d9105ea80, CUTLASS DSL 4.6.2): property glm53_b300_eh_proj_capture, record "
+                      f"{_SKINNY['record']}, {_SKINNY['run_record']} (tests/properties/glm53_b300_eh_proj_capture_gpu.py; "
+                      "tests/program/data/skinny_gemm_b300.npz keeps 66 words that refute FMA 0, the other config and cuBLAS's chain)")
 
 
 def _check(name: str, **ok: bool) -> None:
@@ -249,6 +261,27 @@ LlBf16SplitKGemm = CompositeDefinition("LlBf16SplitKGemm", 2, ("N",) + SPLITK, _
                                        doc=f"{ROWS_DOC} ({ROWS_BITS})", conformance=CONFORMANCE)
 
 
+def _skinny_refuse(S: dict) -> str | None:
+    if {"K", "BS", "VEC"} <= S.keys() and not (S["BS"] > 0 and S["VEC"] > 0 and S["K"] % (S["BS"] * S["VEC"]) == 0):
+        return f"K {S['K']} is not whole tiles of BS {S['BS']} x VEC {S['VEC']}: CuteSkinnyGemm has no tail loop"
+    return None
+
+
+def _skinny(gemm, cast):
+    def body(B, S, x, w):
+        return B.batch(cast, B.call(bind(gemm, N=S.N, **{k: getattr(S, k) for k in DOTPROD}), x, w), axes=(0,))
+    return body
+
+
+SKINNY_DOC = ("CuteSkinnyGemm's token row: LlBf16DotprodGemm's f32 word of each W row (K whole tiles of VEC BS, no tail), "
+              "rounded to bf16 by F2fpBf16")
+SkinnyGemmWord = CompositeDefinition("SkinnyGemm", 1, ("N",) + DOTPROD, _gemm_type(P.BF16, P.BF16),
+                                     _skinny(LlBf16DotprodGemmWord, P.F2fpBf16), doc=SKINNY_DOC, conformance=SKINNY_CONFORMANCE,
+                                     refuse=_skinny_refuse)
+SkinnyGemm = CompositeDefinition("SkinnyGemm", 2, ("N",) + DOTPROD, _gemm_type(BF16, BF16), _skinny(LlBf16DotprodGemm, BGO.F2fpBf16),
+                                 doc=f"{SKINNY_DOC} (on bits)", conformance=SKINNY_CONFORMANCE, refuse=_skinny_refuse)
+
+
 def _word(defn, statics):
     return lambda b: bind(defn, **{k: word_of(b[k]) if k == "DOT" else b[k] for k in statics})
 
@@ -257,3 +290,4 @@ LlBf16DotprodDot.word = _word(LlBf16DotprodDotWord, DOTPROD)  # type: ignore[att
 LlBf16SplitKDot.word = _word(LlBf16SplitKDotWord, SPLITK)  # type: ignore[attr-defined]
 LlBf16DotprodGemm.word = _word(LlBf16DotprodGemmWord, ("N",) + DOTPROD)  # type: ignore[attr-defined]
 LlBf16SplitKGemm.word = _word(LlBf16SplitKGemmWord, ("N",) + SPLITK)  # type: ignore[attr-defined]
+SkinnyGemm.word = _word(SkinnyGemmWord, ("N",) + DOTPROD)  # type: ignore[attr-defined]

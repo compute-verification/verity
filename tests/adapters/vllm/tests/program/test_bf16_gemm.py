@@ -6,10 +6,13 @@ agree with its word from +0 and from any accumulator (the dotprod's on accumulat
 body on bits computes a value twice; `BatchedGemm_v2` is `mla.MlaBmm_v1`'s
 function; the dotprod's K loop is the kernel's (main tiles, the tail at half width, scalar rounds); the words at GLM-5.3's and
 DeepSeek-V4-Pro's gate statics (K 6144, 7168) agree with the models; `dispatch_sm90` is vLLM's table; the route probe's rows
-tell every candidate cuBLAS route apart; and each is pinned by gate count and program digest."""
+tell every candidate cuBLAS route apart; `SkinnyGemm_v1`'s words at eh_proj's statics (K 12288) agree with `skinny_rows`, and a
+B300's kept words (`data/skinny_gemm_b300.npz`, written by `tests/properties/glm53_b300_eh_proj_capture_gpu.py --keep`) are its
+at FMA 1 and refute FMA 0, the other planned config and cuBLAS's chain; and each is pinned by gate count and program digest."""
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -95,6 +98,8 @@ PINS = {
         (539648, 850560, 56704, "c408466d0a3b688f003a88d7ba7a544268e90dbfaee9ea8cba5ef5385e5ba9029e3e44d3f6687dde2d625e3760019e4f3b49b566d26929c04a14685642d58760"),
     "LlBf16SplitKGemm_v2{N=2,K=128,SPLIT_K=2,TILE_K=32,WARPS=2,DOT=HopperBF16WgmmaDot16_v2}":
         (127032, 245676, 12660, "e9b06a37886eadc87ca25bc62a19364d2f3b41a65c9bb6b641f599c2a2d5d09f819c8e61e99e574a368b89371e9f0107e4f9e75187e55b21addfadce005dfa7b"),
+    "SkinnyGemm_v2{N=2,K=128,BS=32,VEC=2,FMA=1}":
+        (544132, 863044, 53406, "efff6ea2da5d2dbfffe7b32d595e27b72a8268668b83dcae63a6a45900ef4e8bac8d4d9c15a7a23e2a0fc00724bb0d48027871de5a6123c68958a95603937e98"),
 }
 #: the chain steps on bits, each four element Definitions with no word of their own (`cublas_bf16.ChainStep`)
 CHAIN_STEPS = {"LlBf16FmaStep": LL.LL_FMA_STEP, "LlBf16MulAddStep": LL.LL_MUL_ADD_STEP, "HopperBf16Dot16Step": CB.HOPPER_STEP}
@@ -109,7 +114,8 @@ PINNED = [bind(CB.GemmF32Out, K=32, N=3, DOT=HOP), bind(CB.BatchedGemm, B=2, K=3
           bind(LL.LlBf16DotprodDot, K=101, BS=32, VEC=2, FMA=1),
           bind(LL.LlBf16SplitKDot, K=128, SPLIT_K=2, TILE_K=32, WARPS=2, DOT=HOP),
           bind(LL.LlBf16DotprodGemm, N=2, K=128, BS=64, VEC=2, FMA=1),
-          bind(LL.LlBf16SplitKGemm, N=2, K=128, SPLIT_K=2, TILE_K=32, WARPS=2, DOT=HOP)]
+          bind(LL.LlBf16SplitKGemm, N=2, K=128, SPLIT_K=2, TILE_K=32, WARPS=2, DOT=HOP),
+          bind(LL.SkinnyGemm, N=2, K=128, BS=32, VEC=2, FMA=1)]
 
 #: bf16 words at every class edge: signed zeros, subnormals, the normal range's ends, 1, infinities and NaNs
 BF16_SPECIALS = np.array([0x0000, 0x8000, 0x0001, 0x807F, 0x0080, 0x7F7F, 0xFF7F, 0x7F80, 0xFF80, 0x7FC0, 0xFFC1, 0x5F00, 0xDF00,
@@ -394,6 +400,40 @@ def test_words_at_the_gates_statics_agree_with_the_models(gate: str, kind: str) 
         assert _f32_equal(got, want), (target.id, kind)
 
 
+@pytest.mark.parametrize("BS_, VEC", [(256, 4), (64, 8)])
+def test_skinny_words_at_eh_proj_statics_agree_with_the_model(BS_: int, VEC: int) -> None:
+    """`SkinnyGemm_v1` at K 12288 and each planned (BS, VEC), through the reference evaluator, on two rows of each kind; the
+    tiny rows' products are f32 subnormals, where contraction changes the word."""
+    rng = np.random.default_rng(8)
+    target = bind(LL.SkinnyGemmWord, N=1, K=12288, BS=BS_, VEC=VEC, FMA=1)
+    for kind in KINDS:
+        x, w = _bf16_words(rng, (2, 12288), kind), _bf16_words(rng, (1, 12288), kind)
+        got = np.array([evaluate(target, x[i].astype(np.int64).tolist(), w.reshape(-1).astype(np.int64).tolist()) for i in range(2)])
+        assert np.array_equal(got.reshape(2, 1).astype(U16), C.skinny_rows(x, w, BS_, VEC)), kind
+
+
+SKINNY_B300 = Path(__file__).parent / "data" / "skinny_gemm_b300.npz"
+#: the planned (BS, VEC) at each token count of eh_proj's low-latency plan
+SKINNY_PLAN = {1: (256, 4), 2: (64, 8), 3: (64, 8)}
+
+
+def test_the_b300s_skinny_words_are_skinny_gemm_and_refute_the_alternatives() -> None:
+    """Every kept word of the B300's CuTe skinny GEMM at K 12288 is `skinny_rows`' at its token count's config with FMA 1, and
+    `SkinnyGemm_v1`'s through the reference evaluator on the `fmaprobe` rows; at each config FMA 0, the other config and cuBLAS's
+    serial chain each miss a kept word."""
+    z = np.load(SKINNY_B300)
+    w = z["w"]
+    for x, M, kind, want in zip(z["x"], z["M"].tolist(), z["kind"].tolist(), z["out"]):
+        bs, vec = SKINNY_PLAN[M]
+        other = next(c for c in SKINNY_PLAN.values() if c != (bs, vec))
+        assert np.array_equal(C.skinny_rows(x[None], w, bs, vec)[0], want), M
+        if kind == "fmaprobe":
+            fn = bind(LL.SkinnyGemmWord, N=len(w), K=12288, BS=bs, VEC=vec, FMA=1)
+            assert np.array_equal(np.asarray(evaluate(fn, x.astype(np.int64).tolist(), w.reshape(-1).astype(np.int64).tolist()), U16), want)
+            for alt in (C.skinny_rows(x[None], w, bs, vec, 0), C.skinny_rows(x[None], w, *other), C.linear_rows(x[None], w)):
+                assert not np.array_equal(alt[0], want), M
+
+
 def test_dispatch_is_vllms_sm90_table() -> None:
     assert [C.dispatch_sm90(m, 6144, 256)[0] for m in range(1, 20)] == ["dotprod"] * 4 + ["splitk"] * 12 + ["cublas"] * 3
     assert all(C.dispatch_sm90(m, 6144, 256)[1] == {"BS": 128, "VEC": 8} for m in range(1, 5))
@@ -434,6 +474,8 @@ def test_the_definitions_refuse_what_they_do_not_model() -> None:
         _ = bind(LL.LlBf16SplitKDot, K=64, SPLIT_K=3, TILE_K=32, WARPS=2, DOT=HOP).body
     with pytest.raises(ValueError, match="SPLIT_K_in_2_to_K_over_16"):
         _ = bind(CB.CublasSplitKGemmF32Out, K=64, N=2, SPLIT_K=5, DOT=HOP).body
+    with pytest.raises(ValueError, match="CuteSkinnyGemm has no tail loop"):
+        bind(LL.SkinnyGemmWord, N=2, K=96, BS=32, VEC=2, FMA=1)
 
 
 def test_profile_vocabulary_binds_the_served_default_glm53_families() -> None:
@@ -475,3 +517,14 @@ def test_the_cublas_and_ll_bf16_conformance_cite_the_one_h200_capture_record() -
     for d in (CB.GemmF32OutWord, CB.CublasSplitKGemmWord, CB.BatchedGemm, LL.LlBf16DotprodGemmWord, LL.LlBf16SplitKGemmWord):
         assert conformance_label(d.conformance) == "exact-model-tested" and all(c in d.conformance for c in cite), d.id
     assert f"FMA {C.DEFAULT_LL_BF16_FMA} as the words decide it" in LL.CONFORMANCE
+
+
+def test_skinny_gemm_conformance_cites_the_b300_capture_record() -> None:
+    from verity.circuits.defs import conformance_label
+
+    from verity_vllm.definitions.evidence import EVIDENCE
+
+    cite = EVIDENCE["glm53_b300_eh_proj_capture"]
+    for d in (LL.SkinnyGemmWord, LL.SkinnyGemm):
+        assert conformance_label(d.conformance) == "exact-model-tested" and cite["record"] in d.conformance, d.id
+        assert cite["run_record"] in d.conformance, d.id

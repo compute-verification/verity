@@ -81,6 +81,8 @@
   "glm53_b300_cublas_routes": {"run_record": "art:059232ee8730db1f6359d3fc61a89273c234574b3d273451360e6eaf6fc150fc",
                                "run_record_f32": "art:511b34a50907a1ebb56a6cd723cc32199d39382461ba32a905ccabbeeaa2fdfc",
                                "run_record_f32_m256": "art:25e68e64a6b7e059548aca2df2dd0cfabd4cd43cb9ebb892d5f879a6b9041fc5"},
+  "glm53_b300_eh_proj_capture": {"run_record": "art:f13c12837ac5df96e2f157fad22c39be6e730b82f9c4b907c84a5ae36e637de1",
+                                 "record": "259e4d4becd38c54"},
   "dsa_topk_order_probe": {"run_record": "art:9a06ae7d490464e126c5a0df1da8aa3d258855a84d56d0ce3a49bc3af6fe5c47"},
   "int8_fattn_ref_check": {"run_record": "art:ce14e4410c5683fc9f3654557dfc016e6c658df28223eb48a609c86be8dfa266"},
   "silu_edge_cases": {"result": "art:8633f9d2eeeb0db218644d3795d8c14c08a6cb9d067af9ee485f4dbadfcb16ec"},
