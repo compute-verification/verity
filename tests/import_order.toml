@@ -19,7 +19,7 @@ order = [
     ["verity/commitments"],
     ["verity/protocols/proof/flock/verifier"],
     ["verity/protocols/interface"],
-    ["verity/circuits/call_scope.py", "verity/circuits/cross_call.py", "verity/circuits/tiny.py", "verity/circuits/word.py"],
+    ["verity/circuits/call_scope.py", "verity/circuits/charge", "verity/circuits/cross_call.py", "verity/circuits/tiny.py", "verity/circuits/word.py"],
     ["verity/channel.py", "verity/build.py", "verity/party.py", "verity/protocol.py", "verity/runtime"],
     ["verity/device.py"],
     ["verity/protocols/accounting/scheme.py"],
@@ -225,6 +225,15 @@ paths = [
 ]
 loads = [
     "verity/circuits",
+]
+
+[[place]]
+paths = [
+    "verity/circuits/charge",
+]
+loads = [
+    "verity/circuits",
+    "verity/commitments",
 ]
 
 [[place]]
@@ -644,10 +653,10 @@ paths = [
 loads = [
     "verity/channel.py",
     "verity/circuits",
+    "verity/circuits/charge",
     "verity/commitments",
     "verity/protocols/accounting/network/scheme.py",
     "verity/protocols/accounting/network/verifier",
-    "verity/protocols/interface/charge",
     "verity/protocols/proof/spot/prover/produced.py",
     "verity/runtime",
 ]
@@ -713,15 +722,6 @@ loads = [
     "verity/protocols/accounting/compute/pouw/prover",
     "verity/protocols/accounting/compute/pouw/verifier",
     "verity/protocols/accounting/scheme.py",
-]
-
-[[place]]
-paths = [
-    "verity/protocols/interface/charge",
-]
-loads = [
-    "verity/circuits",
-    "verity/commitments",
 ]
 
 [[place]]
