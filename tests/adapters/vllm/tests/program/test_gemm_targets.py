@@ -138,8 +138,8 @@ def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
     from verity_vllm.definitions.evidence import EVIDENCE
     gt = B300_TP.gemm_target()
     assert gt.key == "blackwell_ultra" and gt.compute_capabilities == ((10, 3),) and gt is not GT.REGISTERED["blackwell"]
-    assert gt.kernels == {"sparse_mla": "trtllm_gen", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_sm100_rule",
-                          "dsa_mqa_logits": "deepgemm_sm100"}
+    assert gt.kernels == {"sparse_mla": "trtllm_gen", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
+                          "dsa_mqa_logits": "deepgemm_blackwell"}
     for key in ("glm53_b300_sparse_mla_capture", "glm53_b300_fp8_capture", "glm53_b300_mqa_logits_capture"):
         assert any(EVIDENCE[key]["run_record"] in e for e in gt.evidence)
     with pytest.raises(GT.UnregisteredGemmTarget, match="'blackwell_ultra' is registered for served Builds only"):

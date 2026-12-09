@@ -212,7 +212,7 @@ REGISTERED: dict[str, GemmTarget] = {
         kind="Gemm_v2{K,N,DOT=HopperBF16WgmmaDot16_v1}", fp8_block_dot="HopperE4m3QgmmaDot32", fp8_moe_dot="HopperE4m3QgmmaDot32",
         kernels={"bf16_linear": "cublas", "bf16_f32out": "cublas", "router_gemm": "cutedsl_ll_bf16",
                  "fp8_block_linear": "flashinfer_deepgemm", "sparse_mla": "fa3", "sparse_mla_fp8": "flashmla", "dense_mha_prefill": "fa3",
-                 "bf16_moe_tuned_tile": "target_dot", "fp8_moe_tuned_tile": "triton_mma_rule", "dsa_mqa_logits": "deepgemm_sm90"},
+                 "bf16_moe_tuned_tile": "target_dot", "fp8_moe_tuned_tile": "triton_mma_rule", "dsa_mqa_logits": "deepgemm_hopper"},
         evidence=(("Qwen2.5-1.5B on an H100: GemmHopper = Gemm with DOT=HopperBF16WgmmaDot16 exact on every GEMM leaf; "
                   "verity_vllm/program/gemm_target_correspondence.py on an H100 (cc 9.0, 132 SMs, family 'hopper': the "
                   "(2048,2048) tuned rows BLOCK_SIZE_M 16 / BLOCK_SIZE_K 128 at M<=16 and the default tiling elsewhere, Triton PTX sm_90 wgmma); "
@@ -290,14 +290,14 @@ REGISTERED: dict[str, GemmTarget] = {
         kind="Gemm_v2{K,N,DOT=HopperBF16WgmmaDot16_v1}",
         batch_invariant_refusal="vLLM has no sparse-MLA backend under batch invariance on cc 10.3 (FLASHINFER_MLA_SPARSE and "
                                 "FLASHMLA_SPARSE refuse it), and no batch-invariant launch on cc 10.3 has a correspondence run",
-        kernels={"sparse_mla": "trtllm_gen", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_sm100_rule",
-                 "dsa_mqa_logits": "deepgemm_sm100"},
+        kernels={"sparse_mla": "trtllm_gen", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
+                 "dsa_mqa_logits": "deepgemm_blackwell"},
         evidence=(f"glm53_b300_sparse_mla_capture ({EVIDENCE['glm53_b300_sparse_mla_capture']['run_record']}): the TRT-LLM-gen "
                   "sparse MLA decode's bf16 tcgen05 kind::f16 steps equal HopperBF16WgmmaDot16_v1 in SparseMlaBlackwell_v1 (`sparse_mla`)",
-                  f"glm53_b300_fp8_capture ({EVIDENCE['glm53_b300_fp8_capture']['run_record']}): DeepGEMM's sm_100 fp8 linear equals "
+                  f"glm53_b300_fp8_capture ({EVIDENCE['glm53_b300_fp8_capture']['run_record']}): DeepGEMM's cc 10.x fp8 linear equals "
                   "DeepGemmFp8LinearMxf8_v1 at M 1 to 1024 (`fp8_block_linear`), and TritonExperts' fused_moe_kernel at vLLM's default "
-                  "tiles equals MoeExpertFp8Gemm(W)_v1 with the step `fp8_moe.sm100_dot` picks (`fp8_moe_tuned_tile`)",
-                  f"glm53_b300_mqa_logits_capture ({EVIDENCE['glm53_b300_mqa_logits_capture']['run_record']}): DeepGEMM's sm_100 fp8 "
+                  "tiles equals MoeExpertFp8Gemm(W)_v1 with the step `fp8_moe.launch_dot` picks on cc 10.x (`fp8_moe_tuned_tile`)",
+                  f"glm53_b300_mqa_logits_capture ({EVIDENCE['glm53_b300_mqa_logits_capture']['run_record']}): DeepGEMM's cc 10.x fp8 "
                   "MQA logits equal DsaMqaLogitsBlackwell_v1 (`dsa_mqa_logits`)")),
 }
 

@@ -199,7 +199,7 @@ def mqa_logits_spec(profile: TargetProfile, N: int, H: int, D: int) -> Specializ
     """The DSA indexer's logits of one query over N keys on the declared target: `DsaMqaLogitsBlackwell_v1` where
     `GemmTarget.kernels` registers DeepGEMM's sm_100 kernel for ``dsa_mqa_logits``, else `DsaMqaLogits_v3`, DeepGEMM's sm_90 one."""
     from verity_vllm.definitions.registry import dsa
-    fn = dsa.DsaMqaLogitsBlackwell if kernel_refusal(profile, "dsa_mqa_logits", "deepgemm_sm100") is None else dsa.DsaMqaLogitsV3
+    fn = dsa.DsaMqaLogitsBlackwell if kernel_refusal(profile, "dsa_mqa_logits", "deepgemm_blackwell") is None else dsa.DsaMqaLogitsV3
     return bind(fn, N=int(N), H=int(H), D=int(D))
 
 
@@ -276,7 +276,7 @@ def _fp8_moe_tile_rules() -> dict[str, tuple[Any, Any]]:
     (BM, BN) -> the SWAP_AB vLLM's `enable_swap_ab` takes on that target (fused_moe/utils.py:628-633: cc 9.0 only)."""
     from verity_vllm.definitions.registry import fp8_moe
     return {"triton_mma_rule": (fp8_moe.sm90_dot, lambda bm, bn: bm < 64 and bn >= 64),
-            "triton_sm100_rule": (lambda bm, bn, warps, swap: fp8_moe.launch_dot(10, bm, bn, warps, swap), lambda bm, bn: False)}
+            "triton_tcgen05_rule": (lambda bm, bn, warps, swap: fp8_moe.launch_dot(10, bm, bn, warps, swap), lambda bm, bn: False)}
 
 
 def moe_expert_fp8_launch_dot(profile: TargetProfile, bm: int, bn: int, warps: int, swap: bool) -> PrimitiveDefinition:
