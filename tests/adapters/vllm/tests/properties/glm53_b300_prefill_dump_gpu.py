@@ -19,7 +19,6 @@ import json
 import os
 import sys
 import tempfile
-import time
 from pathlib import Path
 from typing import Any
 
@@ -195,12 +194,11 @@ def run(outdir: Path, scratch: str | None = None, only: list[str] | None = None)
                 continue
 
             def one(c=c):
-                t0 = time.monotonic()
                 t = tensors(c)
                 res = (dense if c["path"] == "dense" else masked)(c, t)
                 d = outdir / "cases" / c["name"]
                 d.mkdir(parents=True, exist_ok=True)
-                meta: dict[str, Any] = {"case": c, "digest": t["digest"], "seconds": round(time.monotonic() - t0, 2)}
+                meta: dict[str, Any] = {"case": c, "digest": t["digest"]}
                 for call, r in res.items():
                     if not isinstance(r, dict):
                         meta[call] = r
