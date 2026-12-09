@@ -316,7 +316,7 @@ def run_list(id: str, protocol: ProtocolDef, args: tuple[list, dict]) -> RunResu
     params, capabilities = args
     of = roles(id)
     _need(tuple(protocol.parties) == tuple(of), f"the list's roles are {tuple(protocol.parties)}")
-    config = {"protocol": id, "params": {"params": params, "statement": None},
+    config = {"protocol": id, "params": {"params": params},
               "party": [{"name": r, "machine": "local"} for r in of]}
     return run(config, tuple(of), "simulated", None, protocols={id: protocol}, seed=SEEDS[id], authenticate=False,
                capabilities={r: capabilities[p] for r, p in of.items() if p in capabilities})
@@ -354,7 +354,7 @@ def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path,
     (out / "device.json").write_text(json.dumps({
         "list": id, "given": given["prover"]["given"].hex(), "coins": coins_record(phase),
         "device": {"epoch": str(device.tmp), "w": device.w, "record": device.record}}))
-    (out / "params.json").write_text(json.dumps({"params": bound(id, params, config), "statement": None}))
+    (out / "params.json").write_text(json.dumps({"params": bound(id, params, config)}))
     path, cfg = configuration(id, config)
     for p in cfg["party"]:
         p["address"] = LOOPBACK

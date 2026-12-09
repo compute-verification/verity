@@ -36,10 +36,16 @@ class Sevens(S.SeededCoins):
         return bytes([7]) * n
 
 
-def one_process(id: str, state=None, conf=None, **kw):
+def one_process(id: str, state=None, conf=None, said: dict | None = None, **kw):
+    """One run of `id` in this process, its prover saying ``said["statement"]`` where `said` gives one."""
     spec = L.spec(id)
     return run(conf or L.config(id), spec.parties, "simulated", state, protocols={id: loop.protocol(spec)}, seed=SEED,
-               authenticate=False, capabilities={p: L.capabilities(p, id) for p in spec.parties}, **kw)
+               authenticate=False, capabilities={p: L.capabilities(p, id, **(said or {})) for p in spec.parties}, **kw)
+
+
+def outputs(t: PartyLog) -> list[dict]:
+    """The verdicts a party gives in the record: each run's, the outermost last."""
+    return [json.loads(e.data) for e in t if e.dir == "record" and e.kind == "output"]
 
 
 def rounds(id: str, party: str, t: PartyLog) -> list[tuple[str, int, str, str, str]]:
@@ -61,8 +67,8 @@ def test_one_honest_run_of_each_spec_is_accepted(id):
 def test_the_runtime_sends_the_messages_of_the_model(id):
     spec = L.spec(id)
     r = one_process(id, sources={p: {"coins": Sevens(b"")} for p in spec.parties})
-    pp, x, machines = L.RUNS[id]
-    model = spec.ask("honest", params=pp, statement=x, given=machines["prover"]["given"].hex(), coins=7, fuel=256)
+    model = spec.ask("honest", params=L.RUNS[id][0], statement=None, given=L.capabilities("prover", id)["given"].hex(),
+                     coins=7, fuel=256)
     assert model["bit"] is True and model["refusals"] == []
     want = sorted((".".join(map(str, e["run"])), e["place"], e["sender"], to, e["bytes"])
                   for e in model["log"] for to in e["receivers"])
@@ -94,19 +100,22 @@ def test_another_placement_sends_the_same_messages(tmp_path):
 
 def test_a_party_keeps_what_the_spec_says_from_one_run_to_the_next(tmp_path):
     first = one_process(L.COUNTED, tmp_path)
-    second = one_process(L.COUNTED, tmp_path, L.config(L.COUNTED, statement=2))
-    again = one_process(L.COUNTED, tmp_path, L.config(L.COUNTED, statement=2))
+    second = one_process(L.COUNTED, tmp_path, said={"statement": 2})
+    again = one_process(L.COUNTED, tmp_path, said={"statement": 2})
     assert [r.outcomes["verifier"]["outcome"]["bit"] for r in (first, second, again)] == [True, True, False]
     assert again.outcomes["verifier"]["refused"] == "rejected"
 
 
 def test_a_spec_taking_its_parameters_is_refused_by_name_where_they_give_none():
-    """`example/sized` at a length its statement's values are not: the verifier refuses by the name the function
-    gives, and the prover sends nothing."""
+    """`example/sized` at a length its statement's values are not: the verifier refuses its run on the statement by the
+    name the function gives, and so the run, and the prover sends nothing but the statement."""
     r = one_process(L.SIZED, conf=L.config(L.SIZED, params=len(L.V) + 1))
-    assert r.outcomes["verifier"]["outcome"] == {"bit": False,
-                                                  "reason": "sized: the statement is not the parameters' length"}
-    assert [e for e in r.transcripts["prover"] if e.dir == "out" and e.channel == "verifier"] == []
+    assert outputs(r.transcripts["verifier"]) == [
+        {"run": [1], "bit": False, "reason": "sized: the statement is not the parameters' length"},
+        {"run": [], "bit": False, "reason": "stated: the run on the statement is rejected"}]
+    assert r.outcomes["verifier"]["outcome"] == {"bit": False, "reason": "stated: the run on the statement is rejected"}
+    assert rounds(L.SIZED, "prover", r.transcripts["prover"]) == [
+        ("", 0, "prover", "verifier", json.dumps(L.V.hex()).encode().hex())]
 
 
 def test_a_message_past_its_deadline_is_the_receivers_abort():
@@ -114,7 +123,7 @@ def test_a_message_past_its_deadline_is_the_receivers_abort():
     attester's timer wakes it, and it aborts. The prover and the verifier wait for its messages, so each aborts when
     it has left."""
     r = one_process(L.AUDITED, conf=L.config(L.AUDITED, params={**L.AUDIT, "deadline": 1_000_000}))
-    assert r.outcomes[L.MEMORY] == {"outcome": {"run": [], "place": 1, "reason": "message 1: it is past its deadline"},
+    assert r.outcomes[L.MEMORY] == {"outcome": {"run": [2], "place": 1, "reason": "message 1: it is past its deadline"},
                                     "refused": "abort"}
     left = {"outcome": {"left": [L.MEMORY]}, "refused": "abort"}
     assert r.outcomes["prover"] == left and r.outcomes["verifier"] == left
@@ -124,13 +133,20 @@ def test_a_device_has_its_functions_under_the_spec_s_id():
     """A function of the name the spec gives, which the device has under another spec's id, is not the spec's."""
     spec = L.spec(L.SIGNED)
     r = run(L.config(L.SIGNED), spec.parties, "simulated", None, protocols={L.SIGNED: loop.protocol(spec)}, seed=SEED,
-            authenticate=False, capabilities={L.MEMORY: {"programs": {"example/other": {"sign": L.sign}}}})
-    assert r.outcomes[L.MEMORY] == {"outcome": {"spec": L.SIGNED, "program": "sign"}, "refused": "no-program"}
+            authenticate=False, capabilities={L.MEMORY: {"programs": {"example/other": {"sign": L.sign}}},
+                                              "prover": L.capabilities("prover", L.SIGNED)})
+    assert r.outcomes[L.MEMORY] == {"outcome": {"spec": L.SIGNING, "program": "sign"}, "refused": "no-program"}
     assert r.outcomes["verifier"]["refused"] is not None
 
 
 def reading(ns: int) -> Received:
     return Received("clock", Message("ClockReading", {"ns": ns}))
+
+
+def relayed(statement, at: int) -> Received:
+    """The verifier's relay of the statement the prover said, as it reaches the attester at `at`."""
+    said = json.dumps(statement, separators=(",", ":")).encode()
+    return Received("verifier", Message("Round", {"run": "", "place": 1}, said), at)
 
 
 def kinds(actions) -> list[tuple[str, object]]:
@@ -139,17 +155,19 @@ def kinds(actions) -> list[tuple[str, object]]:
 
 
 def test_a_sent_message_carries_the_clock_s_reading_after_it_is_computed():
-    """The attester's clock reads 100 before it computes its challenge and 5 ms after. The deadline is 1 ms, and the
-    answer arrives 1 ms after the later reading: it is on time, so the attester goes on to its next challenge."""
+    """The attester holds the statement at 100, and its clock reads 100 before it computes its challenge and 5 ms after.
+    The deadline is 1 ms, and the answer arrives 1 ms after the later reading: it is on time, so the attester goes on
+    to its next challenge."""
     spec, later = L.spec(L.AUDITED), 5_000_000
     party = loop.LoopParty(spec, L.MEMORY)
-    params = {"params": {**L.AUDIT, "deadline": 1_000_000}, "statement": L.DIGESTS}
+    params = {"params": {**L.AUDIT, "deadline": 1_000_000}}
     try:
         assert kinds(party.start(params, Identity(L.MEMORY))) == [("clock", "ClockRead")]
-        assert kinds(party.on(reading(100))) == [("coins", "CoinsDraw")]
+        assert kinds(party.on(reading(100))) == []
+        assert kinds(party.on(relayed(L.DIGESTS, 100))) == [("coins", "CoinsDraw")]
         assert kinds(party.on(Received("coins", Message("Coins", body=bytes(2))))) == [("clock", "ClockRead")]
         assert kinds(party.on(reading(later))) == [("prover", "Round"), ("timer", later + 1_000_000 + 1)]
-        answer = Message("Round", {"run": "", "place": 1}, L.BLOCKS[0])
+        answer = Message("Round", {"run": "2", "place": 1}, L.BLOCKS[0])
         assert kinds(party.on(Received("prover", answer, later + 1_000_000))) == [("coins", "CoinsDraw")]
     finally:
         party.opened.close()
@@ -161,8 +179,9 @@ def test_a_message_leaves_at_its_reading_before_the_executable_is_told_of_it():
     deadline the attester holds."""
     party = loop.LoopParty(L.spec(L.AUDITED), L.MEMORY)
     try:
-        list(party.start({"params": L.AUDIT, "statement": L.DIGESTS}, Identity(L.MEMORY)))
+        list(party.start({"params": L.AUDIT}, Identity(L.MEMORY)))
         list(party.on(reading(100)))
+        list(party.on(relayed(L.DIGESTS, 100)))
         list(party.on(Received("coins", Message("Coins", body=bytes(2)))))
         asked, ask = [], party.opened.ask
         party.opened.ask = lambda what, **request: asked.append(what) or ask(what, **request)
@@ -184,7 +203,7 @@ def test_a_message_with_an_earliest_time_is_sent_past_it_counted_from_the_messag
         return Received("prover", Message("Round", {"run": "", "place": place}, L.V), at)
 
     try:
-        assert kinds(party.start({"params": L.WINDOW, "statement": None}, Identity(L.MEMORY))) == [("clock", "ClockRead")]
+        assert kinds(party.start({"params": L.WINDOW}, Identity(L.MEMORY))) == [("clock", "ClockRead")]
         assert kinds(party.on(reading(first))) == [("coins", "CoinsDraw")]
         assert kinds(party.on(Received("coins", Message("Coins", body=bytes(2))))) == [("clock", "ClockRead")]
         assert kinds(party.on(reading(first))) == [("prover", "Round")]
@@ -203,9 +222,9 @@ def test_a_message_with_an_earliest_time_is_sent_past_it_counted_from_the_messag
 #: the prover in every run that the spec imports
 PROOFS = {"prover": {"proofs": [[None]]}}
 #: the prover in the list's first entry and in its third, the verifier in the third and in that one's second run, and
-#: the attester in the second
-ENTRIES = {"prover": {"first": [[0]], "third": [[2]]}, "verifier": {"member": [[2, 1]], "family": [[2]]},
-           L.MEMORY: {"audit": [[1]]}}
+#: the attester in the second: the list is the run after the statement and its relay
+ENTRIES = {"prover": {"first": [[2, 0]], "third": [[2, 2]]}, "verifier": {"member": [[2, 2, 1]], "family": [[2, 2]]},
+           L.MEMORY: {"audit": [[2, 1]]}}
 
 
 def in_subparties(spec: loop.Hosted, conf=None, **kw):
@@ -226,16 +245,17 @@ def sent(spec: loop.Hosted, role: str, t: PartyLog) -> list[tuple[str, int, str,
 
 @pytest.mark.parametrize(("id", "subparties", "runs"), [
     (L.SAMPLED, PROOFS, {"prover": {""}, "proofs": {"2", "3"}, "verifier": {"", "2", "3"}}),
-    (L.THREE, ENTRIES, {"prover": {"1"}, "first": {"0"}, "third": {"2.0", "2.1", "2.2"}, "verifier": {"0"},
-                        "member": {"2.1"}, "family": {"2.0", "2.2"}, L.MEMORY: set(), "audit": {"1"}})])
+    (L.THREE, ENTRIES, {"prover": {"", "2.1"}, "first": {"2.0"}, "third": {"2.2.0", "2.2.1", "2.2.2"},
+                        "verifier": {"", "2.0"}, "member": {"2.2.1"}, "family": {"2.2.0", "2.2.2"}, L.MEMORY: set(),
+                        "audit": {"2.1"}})])
 def test_a_party_s_subparties_send_the_messages_of_the_party(id, subparties, runs):
     """Each subparty flips its own coins, and the model's party flips the same. `runs` are the runs each sends in."""
     spec = dataclasses.replace(L.spec(id), subparties=subparties)
     r = in_subparties(spec, sources={role: {"coins": Sevens(b"")} for role in spec.roles()})
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
-    pp, x, machines = L.RUNS[id]
-    model = spec.ask("honest", params=pp, statement=x, given=machines["prover"]["given"].hex(), coins=7, fuel=256)
+    model = spec.ask("honest", params=L.RUNS[id][0], statement=None, given=L.capabilities("prover", id)["given"].hex(),
+                     coins=7, fuel=256)
     want = sorted((".".join(map(str, e["run"])), e["place"], e["sender"], to, e["bytes"])
                   for e in model["log"] for to in e["receivers"])
     by_role = {role: sent(spec, role, r.transcripts[role]) for role in spec.roles()}
@@ -247,15 +267,15 @@ def test_a_subparty_that_is_refused_takes_the_party_s_others_with_it():
     """The attester in the audit aborts on the late answer, as the attester in one piece does. Its first subparty
     finishes refused the same way, and the prover and the verifier see that the attester has left."""
     conf = L.config(L.THREE, params=[None, {**L.AUDIT, "deadline": 1_000_000}, None])
-    r = in_subparties(dataclasses.replace(L.spec(L.THREE), subparties={L.MEMORY: {"audit": [[1]]}}), conf)
-    assert r.outcomes["audit"] == {"outcome": {"run": [1], "place": 1, "reason": "message 1: it is past its deadline"},
+    r = in_subparties(dataclasses.replace(L.spec(L.THREE), subparties={L.MEMORY: {"audit": [[2, 1]]}}), conf)
+    assert r.outcomes["audit"] == {"outcome": {"run": [2, 1], "place": 1, "reason": "message 1: it is past its deadline"},
                                    "refused": "abort"}
     assert r.outcomes[L.MEMORY] == {"outcome": {"subparty": "audit"}, "refused": "abort"}
     left = {"outcome": {"left": [L.MEMORY]}, "refused": "abort"}
     assert r.outcomes["prover"] == left and r.outcomes["verifier"] == left
 
 
-EXAMPLE = "verity/example/v0"
+EXAMPLE = "stated(verity/example/v0)"
 SAMPLED = "verity/example/sampled/v0/live"
 ROOT = bytes(32)
 
@@ -265,27 +285,29 @@ def example(id: str) -> loop.Hosted:
     return loop.Hosted.of((str(L.D.build(L.INTERFACE, "core-protocol-example")), "spec"), id, check=True)
 
 
-def example_run(spec: loop.Hosted, params, statement, prover):
-    conf = {"protocol": spec.id, "params": {"params": params, "statement": statement},
+def example_run(spec: loop.Hosted, params, prover):
+    conf = {"protocol": spec.id, "params": {"params": params},
             "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     return run(conf, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=SEED,
                authenticate=False, capabilities={loop.PROVER: prover})
 
 
 def test_a_protocol_s_check_is_the_last_round_of_its_spec():
-    """The prover sends a root and the evidence, and the statement is what the check publishes of them."""
+    """The prover says the statement, what the check publishes of a root and the evidence, then sends the two: its
+    check is the last round of the run on the statement, whose bit is the run's."""
     spec, good, bad = example(EXAMPLE), b'{"drawn":2,"passed":2}', b'{"drawn":2,"passed":1}'
     case = L.D.canonical({"commitment": ROOT.hex(), "evidence": good.hex(), "params": {"k": 2}})
     answer = json.loads(lean_process.run([spec.command[0], "serve"], input=case + "\n").stdout)
     assert answer["verdict"] == "accept"
-    accepted = example_run(spec, {"k": 2}, loop.outputs(answer), {"given": loop.checked(ROOT, good)})
+    accepted = example_run(spec, {"k": 2}, {"given": loop.stated(loop.outputs(answer), loop.checked(ROOT, good))})
     assert accepted.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
-    refused = example_run(spec, {"k": 2}, loop.outputs(answer), {"given": loop.checked(ROOT, bad)})
+    refused = example_run(spec, {"k": 2}, {"given": loop.stated(loop.outputs(answer), loop.checked(ROOT, bad))})
+    assert outputs(refused.transcripts["verifier"])[-2] == {
+        "run": [1], "bit": False, "reason": "verity/example/v0: reject: 1 of 2 sampled proof blocks failed"}
     assert refused.outcomes["verifier"] == {
-        "outcome": {"bit": False, "reason": "verity/example/v0: reject: 1 of 2 sampled proof blocks failed"},
-        "refused": "rejected"}
-    other = example_run(spec, {"k": 2}, {"profile": answer["profile"], "public": {"passed": 3}},
-                        {"given": loop.checked(ROOT, good)})
+        "outcome": {"bit": False, "reason": "stated: the run on the statement is rejected"}, "refused": "rejected"}
+    other = example_run(spec, {"k": 2}, {"given": loop.stated({"profile": answer["profile"], "public": {"passed": 3}},
+                                                              loop.checked(ROOT, good))})
     assert other.outcomes["verifier"]["outcome"]["bit"] is False
 
 
@@ -298,10 +320,10 @@ def test_a_live_check_s_coins_are_the_verifier_s_flipped_after_the_commitment():
         seen.append(coins)
         return json.dumps({"coins": coins.hex(), "passed": 1, "unit": coins[0] % 3}, separators=(",", ":")).encode()
 
-    r = example_run(spec, {"units": 3}, None, {"given": ROOT, "programs": {spec.id: {"evidence": evidence}}})
+    r = example_run(spec, {"units": 3}, {"given": ROOT, "programs": {spec.id: {"evidence": evidence}}})
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
     assert len(seen) == 1 and len(seen[0]) == 1
-    fixed = example_run(spec, {"units": 3}, None,
+    fixed = example_run(spec, {"units": 3},
                         {"given": ROOT, "programs": {spec.id: {"evidence": lambda _: evidence(b"\0")}}})
     assert fixed.outcomes["verifier"]["outcome"]["bit"] is (seen[0][0] % 3 == 0)
 

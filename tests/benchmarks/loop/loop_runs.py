@@ -1,8 +1,9 @@
 """The memory specs' runs the loop's benchmark (`benchmarks/loop/run.py`) makes, each a `Run` of `RUNS` with its sizes,
-the spec, the run's configuration and what each party's machine gives it: PoUS's run (`PousVerifier.RunSpec`), the
+the spec, the run's configuration, its statement and what each party's machine gives it: PoUS's run (`PousVerifier.RunSpec`), the
 wipe's (`MemoryAttester.WipeSpec`) and PoUB's P2 run (`Poub.P2RunSpec`), under the test signers' schemes. The benchmark
 loads it by file; the prover's process (`verity.runtime.process`) imports it by name and reads the run it is in from
-`ENV`, whose protocol is the module's `PROTOCOL`."""
+`ENV`, whose protocol is the module's `PROTOCOL`. Each spec is served with its statement said in the run
+(`stated`)."""
 
 from __future__ import annotations
 
@@ -58,24 +59,36 @@ def _signers():
 
 @dataclass(frozen=True)
 class Case:
-    """One run: its spec, its configuration, and what each party's machine gives it (`capabilities`)."""
+    """One run: its spec, its configuration, its statement, and what each party's machine gives it (`capabilities`),
+    the prover the statement and then its input (`loop.stated`). `id` is the spec's own id, which its devices'
+    functions are under."""
 
     run: Run
     size: dict
     spec: loop.Hosted
     config: dict
     out: Path
+    statement: Any
+    id: str
 
     def capabilities(self, party: str) -> dict[str, Any]:
-        return self.run.capabilities(self, party)
+        machine = self.run.capabilities(self, party)
+        if party != loop.PROVER:
+            return machine
+        return {**machine, "given": loop.stated(self.statement, machine.get("given", b""))}
 
     @property
     def protocol(self):
         return loop.protocol(self.spec)
 
 
-def _config(spec: loop.Hosted, params: dict, statement: Any) -> dict:
-    return {"protocol": spec.id, "params": {"params": params, "statement": statement},
+def stated(id: str) -> str:
+    """The id of the spec `id` with its statement said in the run."""
+    return f"stated({id})"
+
+
+def _config(spec: loop.Hosted, params: Any) -> dict:
+    return {"protocol": spec.id, "params": {"params": params},
             "party": [{"name": p, "machine": "local"} for p in spec.parties]}
 
 
@@ -100,13 +113,14 @@ def pous(run: Run, size: dict, out: Path) -> Case:
     from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
     from verity.protocols.accounting.memory.pous.verifier import period
     M = _signers()
-    spec = loop.Hosted.of((str(D.build(LEAN, "pous-run-protocol")), "--test", "spec"), mc.TEST_PREFIX + period.PROTOCOL)
+    id = mc.TEST_PREFIX + period.PROTOCOL
+    spec = loop.Hosted.of((str(D.build(LEAN, "pous-run-protocol")), "--test", "spec"), stated(id))
     point, held = _pous_store(size["store"], size["challenges"], size["limit_ns"])
     signer = M.test_signer(M.SECRETS[0], 2, 1)
     params = {"point": period.point_json(point), "setup": held.published.to_json(),
               "trusted": [signer.public_key.hex()], "warmups": size["warmups"]}
-    return Case(run, size, spec, _config(spec, params, {"profile": period.profile(point),
-                                                           "public": period.certify(point)}), out)
+    statement = {"profile": period.profile(point), "public": period.certify(point)}
+    return Case(run, size, spec, _config(spec, params), out, statement, id)
 
 
 def _pous_capabilities(case: Case, party: str) -> dict[str, Any]:
@@ -114,7 +128,7 @@ def _pous_capabilities(case: Case, party: str) -> dict[str, Any]:
     from verity.protocols.accounting.memory.pous.prover import period_prover
     if party == ATTESTER:
         M = _signers()
-        return {"programs": {case.spec.id: mc.programs(M.test_signer(M.SECRETS[0], 2, 1))}}
+        return {"programs": {case.id: mc.programs(M.test_signer(M.SECRETS[0], 2, 1))}}
     if party != "prover":
         return {}
     _, held = _pous_store(case.size["store"], case.size["challenges"], case.size["limit_ns"])
@@ -125,7 +139,7 @@ def _pous_capabilities(case: Case, party: str) -> dict[str, Any]:
         (case.out / "evidence.json").write_bytes(made)
         return made
 
-    return {"programs": {case.spec.id: {**programs, "evidence": evidence}}}
+    return {"programs": {case.id: {**programs, "evidence": evidence}}}
 
 
 def rounds(case: Case) -> list[int]:
@@ -149,14 +163,14 @@ def wipe(run: Run, size: dict, out: Path) -> Case:
     from verity.protocols.accounting.memory.pous.verifier import streamed_wipe as sw
     from verity.protocols.accounting.memory.pous.verifier import wipe_period as WP
     M = _signers()
-    spec = loop.Hosted.of((str(D.build(M.PACKAGE, "wipe-protocol-test")), "spec"), mc.TEST_PREFIX + WP.PROTOCOL,
-                          max_body=1 << 28)
+    id = mc.TEST_PREFIX + WP.PROTOCOL
+    spec = loop.Hosted.of((str(D.build(M.PACKAGE, "wipe-protocol-test")), "spec"), stated(id), max_body=1 << 28)
     p = _wipe_params(size)
     signer = M.test_signer(M.SECRETS[0], 2, 1)
     params = {"k": p.k, "labels": p.labels, "limit_ns": p.limit_ns, "server": b"n0".hex(),
               "tiers": [[t, b] for t, b in p.tiers], "trusted": [signer.public_key.hex()]}
     statement = {"profile": WP.profile(p, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(p)}
-    return Case(run, size, spec, _config(spec, params, statement), out)
+    return Case(run, size, spec, _config(spec, params), out, statement, id)
 
 
 def _wipe_capabilities(case: Case, party: str) -> dict[str, Any]:
@@ -164,7 +178,7 @@ def _wipe_capabilities(case: Case, party: str) -> dict[str, Any]:
     from verity.protocols.accounting.memory.pous.prover import wipe_prover
     if party == ATTESTER:
         M = _signers()
-        return {"programs": {case.spec.id: mc.programs(M.test_signer(M.SECRETS[0], 2, 1))}}
+        return {"programs": {case.id: mc.programs(M.test_signer(M.SECRETS[0], 2, 1))}}
     if party != "prover":
         return {}
     programs = wipe_prover.programs(_wipe_params(case.size))
@@ -175,7 +189,7 @@ def _wipe_capabilities(case: Case, party: str) -> dict[str, Any]:
         (case.out / "acked").write_text(str(len(fill)))
         return done
 
-    return {"programs": {case.spec.id: {**programs, "ack": acked}}}
+    return {"programs": {case.id: {**programs, "ack": acked}}}
 
 
 def _p2():
@@ -195,12 +209,12 @@ def p2(run: Run, size: dict, out: Path) -> Case:
     from verity.protocols.accounting.memory.poub.verifier import p2_case, p2_parties
     S = _p2()
     package = S.PACKAGE
-    spec = loop.Hosted.of((str(D.build(package, p2_case.EXE)), "spec"), p2_parties.ID)
+    spec = loop.Hosted.of((str(D.build(package, p2_case.EXE)), "spec"), stated(p2_parties.ID))
     store = _p2_store()
     reg, auditor = store.registration, size.get("session") or p2_parties.SESSION
     params = {"auditor": auditor, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
               "store_root": reg.root.hex(), "trusted": [S.signer().public_key.hex()]}
-    return Case(run, size, spec, _config(spec, params, S.statement(reg, auditor)), out)
+    return Case(run, size, spec, _config(spec, params), out, S.statement(reg, auditor), p2_parties.ID)
 
 
 def _p2_capabilities(case: Case, party: str) -> dict[str, Any]:
@@ -208,10 +222,10 @@ def _p2_capabilities(case: Case, party: str) -> dict[str, Any]:
     from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
     S = _p2()
     if party == ATTESTER:
-        return {"programs": {case.spec.id: mc.programs(S.signer())}}
+        return {"programs": {case.id: mc.programs(S.signer())}}
     if party != "prover":
         return {}
-    return {"programs": {case.spec.id: p2_party_prover.programs(S.Prover(_p2_store(), S.Clock()))}}
+    return {"programs": {case.id: p2_party_prover.programs(S.Prover(_p2_store(), S.Clock()))}}
 
 
 def _pous_served() -> dict:
