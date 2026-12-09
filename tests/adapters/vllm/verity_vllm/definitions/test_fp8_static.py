@@ -19,7 +19,7 @@ SCALES = (bits_of(1.0), bits_of(0.8125), bits_of(3.0), bits_of(2.0 ** 7), bits_o
 def test_quant_on_every_bf16_word() -> None:
     """Every bf16 word at each scale, through the numpy kernel, against `F32ToE4m3Sat` of the clamped f32 product with the
     reciprocal; NaN words 448 (fminf drops them), infinities ±448."""
-    x = np.arange(1 << 16, dtype=np.uint16)
+    x: np.ndarray = np.arange(1 << 16, dtype=np.uint16)
     xf = (x.astype(np.uint32) << 16).view(np.float32)
     for s in SCALES:
         got, _ = M.quant_rows(x, s)
@@ -38,7 +38,7 @@ def test_dequant_on_every_byte_against_the_exact_reference() -> None:
     """All 256 bytes at each of `fp8_ds_mla_upconvert`'s edge scales: the numpy kernel and the Definition equal its exact
     one-value reference."""
     F = bind(M.Fp8KvDequantRow, N=256)
-    b = np.arange(256, dtype=np.uint8)
+    b: np.ndarray = np.arange(256, dtype=np.uint8)
     for s in U.EDGE_SCALES:
         want = [U.reference_word(int(v), s) for v in b]
         assert M.dequant_rows(b, s)[0].tolist() == want, hex(s)

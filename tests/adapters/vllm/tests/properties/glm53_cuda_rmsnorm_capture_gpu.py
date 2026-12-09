@@ -290,14 +290,14 @@ def _scales(kind: str, x: np.ndarray, eps: float, blocks: list[int]) -> dict[int
 
 #: x words at 2^-60 (each mantissa) and w words in [1, 2): a TINY's square joins the sum only beside a BIG or SMALL square, which
 #: absorbs it, so it moves no block's scale, while its output word can round apart under two scales
-TINY = (0x43 << 7) + np.arange(128, dtype=np.uint16)
-W1 = 0x3F80 + np.arange(128, dtype=np.uint16)
+TINY: np.ndarray = (0x43 << 7) + np.arange(128, dtype=np.uint16)
+W1: np.ndarray = 0x3F80 + np.arange(128, dtype=np.uint16)
 
 
 def _apart(sa: int, sb: int) -> tuple[int, int] | None:
     """A (TINY, W1) pair whose output word differs under scales sa and sb, or None."""
-    xf = np.repeat(D.bf16_to_f32_words(TINY), len(W1))
-    wf = np.tile(D.bf16_to_f32_words(W1), len(TINY))
+    xf: np.ndarray = np.repeat(D.bf16_to_f32_words(TINY), len(W1))
+    wf: np.ndarray = np.tile(D.bf16_to_f32_words(W1), len(TINY))
 
     def out(s: int) -> np.ndarray:
         return D.f2fp_bf16(D.mul_rn(D.mul_rn(xf, np.full(len(xf), s, np.uint32)), wf))
@@ -323,10 +323,12 @@ def dispatch_operands(kind: str, m: int, n: int, seed: int, rows: int = 64) -> t
         pairs = {b: _apart(s[reg], s[b]) for b in others}
         if any(p is None for p in pairs.values()):
             continue
-        w = np.full(n, 0x3F80, np.uint16)
+        w: np.ndarray = np.full(n, 0x3F80, np.uint16)
         at = rng.choice(np.flatnonzero(x0 == 0), len(others), replace=False)
         for i, b in zip(at, others):
-            x0[i], w[i] = pairs[b]
+            pair = pairs[b]
+            assert pair is not None
+            x0[i], w[i] = pair
         if all(int(v[0]) == s[b] for b, v in _scales(kind, x0[None], eps, blocks).items()):
             break
     else:

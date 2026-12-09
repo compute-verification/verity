@@ -218,7 +218,7 @@ def dequant_operands(seed: int = SEED) -> dict[str, np.ndarray]:
     cache = rng.permutation(np.resize(np.arange(256, dtype=np.uint8), blocks * BLOCK * ENTRY)).reshape(blocks, BLOCK, ENTRY)
     width = max(need)
     phys = rng.permutation(blocks).astype(np.int32)
-    table = np.full((len(DEQUANT_REQUESTS), width), -7, np.int32)
+    table: np.ndarray = np.full((len(DEQUANT_REQUESTS), width), -7, np.int32)
     at = 0
     for r, n in enumerate(need):
         table[r, :n] = phys[at:at + n]
@@ -294,7 +294,7 @@ def index_rows(o: dict[str, np.ndarray], stride: int) -> tuple[np.ndarray, np.nd
     token t is valid when t >= 0 and t // BLOCK is inside the table."""
     width = o["block_table"].shape[1]
     out = np.full(o["token_indices"].shape, -1, np.int32)
-    counts = np.zeros(len(out), np.int32)
+    counts: np.ndarray = np.zeros(len(out), np.int32)
     for r, (req, row) in enumerate(zip(o["req_id"], o["token_indices"])):
         valid = row[(row >= 0) & (row // BLOCK < width)]
         slots = o["block_table"][req, valid // BLOCK] * stride + valid % BLOCK
