@@ -1188,6 +1188,7 @@
   "Properties.Verity",
   "CoreOnsite",
   "CoreRemote",
+  "CoreRemoteComposition",
   "Properties.Remote",
   "Properties.InferenceOnly.Desc",
   "Definitions.Pouw.Window",
@@ -2501,6 +2502,7 @@
    "imports": [
     "Definitions.Core",
     "CoreRemote",
+    "CoreRemoteComposition",
     "Properties.Composition",
     "Properties.InferenceOnly",
     "Properties.InferenceOnly.Desc",

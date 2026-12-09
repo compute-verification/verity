@@ -22,10 +22,12 @@ public import CoreOnsite
 public import CoreProtocol.Cli
 public import CoreProtocol.Site
 public import CoreRemote
+public import CoreRemoteComposition
 meta import CoreOnsite
 meta import CoreProtocol.Cli
 meta import CoreProtocol.Site
 meta import CoreRemote
+meta import CoreRemoteComposition
 
 @[expose] public section
 set_option backward.privateInPublic true

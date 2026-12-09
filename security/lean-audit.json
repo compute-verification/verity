@@ -3101,6 +3101,7 @@
   "CoreComposition",
   "CoreOnsite",
   "CoreRemote",
+  "CoreRemoteComposition",
   "InferenceOnlyVerifier.Check",
   "InferenceOnlyVerifier.Theta",
   "InferenceOnlyVerifier.Desc",

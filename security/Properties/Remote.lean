@@ -1,6 +1,6 @@
 module
 
-public import CoreRemote
+public import CoreRemoteComposition
 public import Definitions.Core
 public import Properties.Composition
 public import Properties.InferenceOnly.Desc
