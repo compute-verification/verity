@@ -16,6 +16,7 @@ TREE=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd); cd "$TREE"
 SELF=benchmarks/pouw/pearl_c_vllm/served_spec.sh
 ROW=llama32-1b__bf16__h200__tp1__b4__i256__o32__mixed__greedy__bi-eager
 MODEL=unsloth/Llama-3.2-1B REV=9535bd9b1d1dea6acafbdc4813b728796aeb28da
+SCHEME=pearl-plus
 PORT=${PORT:-18383} REQUESTS=${REQUESTS:-1} PROMPT=${PROMPT:-16} OUTPUTS=${OUTPUTS:-2} LEASE_MIN=${LEASE_MIN:-20}
 export VERITY_BENCH_VENV=${VERITY_BENCH_VENV:-/workspace/cp/venv312} HF_HOME=${HF_HOME:-/workspace/hf} HF_HUB_OFFLINE=1
 # shellcheck source=/dev/null
@@ -31,7 +32,7 @@ if [ "${1:-}" = card ]; then  # under the lease: serve-openai under Pearl+ on th
   (cd adapters/vllm && exec "$PY" -m verity_vllm.pipeline.cli serve-openai --model "$MODEL" --revision "$REV" --out "$D" \
     --port "$PORT" --precision bfloat16 --row-build "$S/predicted" --max-num-seqs "$REQUESTS" \
     --max-model-len $((PROMPT + OUTPUTS)) --window-steps "$OUTPUTS" --window-class "$REQUESTS,$PROMPT,$OUTPUTS" \
-    --protocols pearl-plus --salt-pipes "$S/private/salt" --protocols-config "$(cat "$S/protocols-config.json")") \
+    --protocols "$SCHEME" --salt-pipes "$S/private/salt" --protocols-config "$(cat "$S/protocols-config.json")") \
     > "$S/serve.log" 2>&1 &
   server=$!
   up=0
@@ -81,9 +82,9 @@ t=$(date +%s)
   . benchmarks/harness/setup/pearl_c_sm90.sh && printf '%s\n' "$PEARLC_KERNEL" "$PEARLC_CUBIN" > "$S/cubin.paths" ) \
   > "$S/cubin.log" 2>&1 || { say "SETUP FAILED: pearl_c_sm90.sh: $(tailof "$S/cubin.log")"; exit 1; }
 { read -r KERNEL; read -r CUBIN; } < "$S/cubin.paths"
-"$PY" -c 'import json, sys; print(json.dumps({"pearl-plus": {"device": "cuda", "kernel": sys.argv[1], "cubin": sys.argv[2]}}))' \
-  "$KERNEL" "$CUBIN" > "$S/protocols-config.json"
-say "setup: the sm_90a cubin built in $(( $(date +%s) - t )) s (sha256 $(sha256sum "$CUBIN" | cut -c1-16))"
+"$PY" -c 'import json, sys; print(json.dumps({sys.argv[3]: {"device": "cuda", "kernel": sys.argv[1], "cubin": sys.argv[2]}}))' \
+  "$KERNEL" "$CUBIN" "$SCHEME" > "$S/protocols-config.json"
+say "setup: the card's cubin built in $(( $(date +%s) - t )) s (sha256 $(sha256sum "$CUBIN" | cut -c1-16))"
 t=$(date +%s)
 "$PY" -m research data fetch-fixtures --repo "$TREE" --json "$TREE/adapters/vllm/workloads/$ROW.json" > /dev/null
 (cd adapters/vllm && "$PY" -m verity_vllm.pipeline.cli predict row --row "$ROW" --out "$S/predicted") > "$S/predict.log" 2>&1 \
