@@ -354,15 +354,18 @@ def topk_counters(dirs: list[Path]) -> dict | None:
     device's as last read, every few thousand calls and at an exit in order): the processes, the calls of the
     indexer's top-k, the rows of more than its keys that were rewritten, those of them with a tie across the k-th
     key, the rows where vLLM's own kernels may select another set from run to run, those whose fast selection was
-    wrong (its k-th key not the row's), bisected by one program or refined by the row's programs, and the calls the
+    wrong (its k-th key not the row's), bisected by one program or refined by the row's programs, those ``sort_row``
+    left to the exact pass (``rows_flagged``: its pass, `priced.pass_of`), and the calls the
     processes had made when those rows were read (``rows_at``: where it is below the calls, the rows are a lower
-    bound; the last two only where a process's record holds them). None where no process kept any."""
+    bound; the bisected, refined and flagged rows only where a process's record holds them). None where no process
+    kept any."""
     recs = [json.loads(f.read_text()) for d in dirs if d.is_dir() for f in sorted(d.glob("dsa_topk.*.json"))]
     if not recs:
         return None
     calls = [sum(r["calls"].values()) for r in recs]
     devs = [dev for r in recs for dev in r["rows"].values()]
-    kept = ("rows_long", "rows_tied", *(k for k in ("rows_bisected", "rows_refined") if any(k in dev for dev in devs)))
+    kept = ("rows_long", "rows_tied", *(k for k in ("rows_bisected", "rows_refined", "rows_flagged")
+                                        if any(k in dev for dev in devs)))
     return {"processes": len(recs), "calls": sum(calls), **{k: sum(dev.get(k, 0) for dev in devs) for k in kept},
             "rows_at": sum(r.get("rows_at", n) for r, n in zip(recs, calls))}
 
@@ -1450,6 +1453,7 @@ def _topk(c: dict) -> str:
             + (f", {c['rows_bisected']:,} bisected" if "rows_bisected" in c else "")
             + (f", {c['rows_refined']:,} refined from the candidate's window" if "rows_refined" in c else "")
             + (" after a wrong fast selection" if "rows_bisected" in c or "rows_refined" in c else "")
+            + (f", {c['rows_flagged']:,} left by sort_row to the exact pass" if "rows_flagged" in c else "")
             + ("" if at == c["calls"] else f", the rows as read after {at:,} of the calls"))
 
 

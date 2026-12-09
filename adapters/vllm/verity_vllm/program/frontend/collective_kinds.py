@@ -19,12 +19,18 @@ from verity_vllm.definitions.registry.tp_allreduce import (
     AllReduceNcclTree,
     AllReduceRmsNormMnnvl,
 )
+from verity_vllm.definitions.registry.tp_allreduce_ring import AllReduceNcclRing
+from verity_vllm.definitions.registry.tp_allreduce_trtllm import (
+    AllReduceRmsNormTrtllm,
+    AllReduceTrtllm,
+)
 
 
 def collective_kind(family_or_id: str) -> str | None:
     """`"all_reduce"` / `"all_gather"` for a collective Definition family or id of ANY world (`AllReduce2_v1`, `AllReduce_v2{WORLD,N}`,
     `AllGather2_v1`, `AllGather_v1{WORLD,N}`, the captured routes `AllReduceMnnvl_v1`, `AllReduceMultimem_v1`, `AllReduceCustom_v1`,
-    `AllReduceNcclTree_v1` and the fused `AllReduceRmsNormMnnvl_v1`), else None -- from the registry's composites, so a consumer never spells a family prefix."""
+    `AllReduceNcclTree_v1`, `AllReduceTrtllm_v1`, `AllReduceNcclRing_v1` and the fused `AllReduceRmsNormMnnvl_v1` and
+    `AllReduceRmsNormTrtllm_v1`), else None -- from the registry's composites, so a consumer never spells a family prefix."""
     fam = str(family_or_id or "").split("{", 1)[0]
     return _COLLECTIVE_KIND.get(fam)
 
@@ -39,8 +45,10 @@ _COLLECTIVE_KIND: dict[str, str] = {f"{c.name}_v{c.version}": k for c, k in ((Al
                                                                               (AllGather2, "all_gather"), (AllGather, "all_gather"),
                                                                               (AllReduceMnnvl, "all_reduce"), (AllReduceMultimem, "all_reduce"),
                                                                               (AllReduceCustom, "all_reduce"), (AllReduceNcclTree, "all_reduce"),
-                                                                              (AllReduceRmsNormMnnvl, "all_reduce"))}
-_TRAILING: dict[str, int] = {f"{AllReduceRmsNormMnnvl.name}_v{AllReduceRmsNormMnnvl.version}": 2}
+                                                                              (AllReduceTrtllm, "all_reduce"), (AllReduceNcclRing, "all_reduce"),
+                                                                              (AllReduceRmsNormMnnvl, "all_reduce"),
+                                                                              (AllReduceRmsNormTrtllm, "all_reduce"))}
+_TRAILING: dict[str, int] = {f"{c.name}_v{c.version}": 2 for c in (AllReduceRmsNormMnnvl, AllReduceRmsNormTrtllm)}
 
 
 def cross_rank_families(world: int) -> frozenset[str]:
@@ -52,8 +60,8 @@ def cross_rank_families(world: int) -> frozenset[str]:
 
 def evaluated_cross_rank(family_or_id: str, families: frozenset[str] | set[str] | list[str]) -> bool:
     """Whether the cross-rank pass evaluates a family: one of `families` (`cross_rank_families(world)`) or any all-reduce route
-    a Program binds (`AllReduceMnnvl_v1`, `AllReduceMultimem_v1`, `AllReduceCustom_v1`, `AllReduceNcclTree_v1`, the fused
-    `AllReduceRmsNormMnnvl_v1`), each
+    a Program binds (`AllReduceMnnvl_v1`, `AllReduceMultimem_v1`, `AllReduceCustom_v1`, `AllReduceNcclTree_v1`,
+    `AllReduceTrtllm_v1`, `AllReduceNcclRing_v1`, the fused `AllReduceRmsNormMnnvl_v1` and `AllReduceRmsNormTrtllm_v1`), each
     by its routed Definition.  The one rule both the rank's unreplayable sites and the record's `evaluated_by` read."""
     fam = str(family_or_id or "").split("{", 1)[0]
     return fam in families or collective_kind(fam) == "all_reduce"

@@ -16,13 +16,24 @@ The canonical row's selection is the registered relation's top-k set (`verity_vl
   the smaller indices;
 - the output is the selection in ascending index order, ``k`` indices, each relative to its row's first key.
 
-The device pass reads the fast kernel's selection only for a candidate k-th key ``tau``. Reading the row once, it
-writes the keys at or above ``tau`` in ascending order and counts them, then checks the candidate
-(``#{key > tau} < k <= #{key >= tau}``): with no tie across the k-th key the row stands as written; with one, the row
-is written again from the counts; a row whose candidate fails (it isn't the k-th key) is selected again by refinement
-or bisection over the keys. Every way the output is the row's canonical one. Rows of
+The device pass of a call of at most two rows a multiprocessor (a decode step's, a prefill chunk's) is one launch
+(``sort_row``). For a row past `EXACT_KEYS` keys it takes the fast kernel's selection ``S`` and ``tau``, the
+smallest key in it, and counts the row's keys at or above ``tau`` in one read. When ``S`` is ``k`` distinct indices of
+the row and that count is ``k``, ``S`` is exactly the keys at or above ``tau`` and every other key is below them: no tie
+crosses the k-th key, ``S`` is the canonical selection, and the pass sorts it in place. It flags every other row:
+those with a repeated or out-of-range index, a wrong set, or a tie across the k-th key, however the selector broke the
+tie. A flagged row, a shorter row and every row of a larger call take the exact pass (in the same launch under
+``sort_row``). The exact pass reads the row once more, writes the keys at
+or above ``tau`` in ascending order and counts them, then checks the candidate (``#{key > tau} < k <= #{key >= tau}``):
+with no tie across the k-th key the row stands as written; with one, the row is written again from the counts; a row
+whose candidate fails (it isn't the k-th key) is selected again by bisection over the keys (or, with ``fast=False``,
+refinement). Every way the output is the row's canonical one. Rows of
 ``n > k`` keys are a prefill's (``top_k_per_row_prefill``: keys ``[start, end)`` of the gathered row) or a decode's (the
 three decode selectors: keys ``[0, length)``).
+
+``VERITY_DSA_TOPK=canonical-ext`` with ``VERITY_DSA_TOPK_EXT=DIR`` runs, on a device ``DIR`` holds a build for, vLLM's
+selectors made canonical (`extension`, built by ``build_ext.py``) in place of the prefill and decode selectors, with no
+pass after them, and ``canonical`` elsewhere.
 
 ``VERITY_DSA_TOPK_LOG=DIR`` keeps, per process, ``DIR/dsa_topk.PID.json`` (`log_to`), from the plugin's load on and
 whatever ends the process: each op's calls and canonicalizing launches as of its last call, and the rows rewritten,
@@ -43,12 +54,24 @@ from typing import Any
 
 ENV = "VERITY_DSA_TOPK"
 LOG_ENV = "VERITY_DSA_TOPK_LOG"
+#: the canonical selectors' build directory (`build_ext`), read under `EXT_MODE`
+EXT_ENV = "VERITY_DSA_TOPK_EXT"
 #: each mode gives the same output
-MODES = {"canonical": {}, "canonical-bisect": {"refine": False}}
+MODES = {"canonical": {}, "canonical-refine": {"fast": False}, "canonical-bisect": {"fast": False, "refine": False},
+         "canonical-ext": {}}
+#: the mode whose prefill and decode selectors are the canonical selectors' own (`extension`) on a device they are
+#: built for, and ``canonical``'s elsewhere
+EXT_MODE = "canonical-ext"
+#: the canonical selectors' op namespace and the ops of `OPS` they replace
+EXT_NAME = "verity_dsa_topk"
+EXT_OPS = ("top_k_per_row_prefill", "persistent_topk", "cooperative_topk")
+#: `dsa_topk_kernels`' kernels `Canon.run` launches
+KERNELS = ("sort_row", "canon_row", "count_seg", "emit_seg", "fix_find", "fix_count", "fix_emit")
 #: the indexer's top-k ops at the pin, under ``torch.ops._C``
 OPS = ("top_k_per_row_prefill", "top_k_per_row_decode", "persistent_topk", "cooperative_topk")
-#: rows_bisected and rows_refined both count rows whose candidate failed
-STATS = ("rows_long", "rows_tied", "rows_bisected", "rows_refined")
+#: rows_bisected and rows_refined both count rows whose candidate failed; rows_flagged, the rows ``sort_row`` left to
+#: the exact pass
+STATS = ("rows_long", "rows_tied", "rows_bisected", "rows_refined", "rows_flagged")
 #: `dsa_topk_kernels.HROW`
 HIST_WORDS = 2048 + 1024 + 1
 #: a segment of a row (a call of few rows splits each over programs) is at least this many keys
@@ -57,6 +80,12 @@ SEG_MIN_KEYS = 8192
 #: its warps
 BLOCK = 1024
 NUM_WARPS = 8
+#: a ``sort_row`` program's warps (its sort of k indices sets its time), and the keys it counts at a time
+FAST_WARPS = 16
+COUNT_BLOCK = 4096
+#: under ``sort_row`` a row of at most this many keys takes the exact pass directly: one read costs less than a count
+#: and a sort there
+EXACT_KEYS = 16384
 #: programs a multiprocessor should get before a row is split
 FILL = 2
 #: under `log_to`, the devices' counters are read (a device sync) once this many calls have passed since their last read
@@ -65,6 +94,12 @@ ROWS_EVERY = 4096
 STEPS_ENV = "VERITY_DSA_TOPK_STEPS"
 #: the model runners whose ``execute_model`` runs a step's forward on its rank, at the pin
 RUNNERS = ("vllm.v1.worker.gpu_model_runner", "vllm.v1.worker.gpu.model_runner")
+#: the compute capabilities the pin's CUDA 12.9 wheel holds a ``cooperative_topk`` image for: CMakeLists.txt builds it only
+#: for arch-specific targets (9.0a, 10.0a, ...) in the wheel's arch list, and an arch-specific image runs on its own
+#: capability alone.  vLLM still calls it on any capability 9.0 or above but 12.x (sparse_attn_indexer.py:617-623), where
+#: it raises "no kernel image is available" (a B300, 10.3), so the wrapper calls ``persistent_topk`` there, as vLLM does
+#: past that gate
+COOPERATIVE_CCS = ((9, 0), (10, 0))
 
 INT32_MIN = -(1 << 31)
 
@@ -123,24 +158,36 @@ def kernels() -> dict[str, Any]:
         import importlib
 
         mod = importlib.import_module("dsa_topk_kernels")
-        _KERNELS.update({name: getattr(mod, name) for name in ("canon_row", "count_seg", "emit_seg", "fix_find",
-                                                               "fix_count", "fix_emit")})
+        _KERNELS.update({name: getattr(mod, name) for name in KERNELS})
     return _KERNELS
 
 
 class Canon:
     """The device pass, and its counters: `run` rewrites the rows of ``out`` (int32, rows x k) longer than ``k`` keys of
-    ``logits`` (float32, rows x columns) in place. ``refine=False`` bisects every row whose candidate fails."""
+    ``logits`` (float32, rows x columns) in place. With ``fast`` a call of at most `fill` rows a multiprocessor is one
+    launch (``sort_row``): a row whose selection is exactly the keys at or above its smallest selected key is sorted in
+    place, any other row selected again by the exact pass of one program. Any other call takes the exact pass on every
+    row, split over segments in five launches when the call has few rows; ``refine=False`` then bisects every row whose
+    candidate fails."""
 
-    def __init__(self, seg_min_keys: int = SEG_MIN_KEYS, block: int = BLOCK, num_warps: int = NUM_WARPS,
-                 fill: int = FILL, refine: bool = True) -> None:
+    def __init__(self, seg_min_keys: int = SEG_MIN_KEYS, block: int = BLOCK, num_warps: int | None = None,
+                 fill: int = FILL, refine: bool = True, fast: bool = True, count_block: int = COUNT_BLOCK,
+                 exact_keys: int = EXACT_KEYS) -> None:
         if not 32 <= block < 1 << 15 or block & (block - 1):
             raise ValueError(f"block: a power of two from 32 to 2**14, not {block}")
-        self.seg_min_keys, self.block, self.num_warps, self.fill = seg_min_keys, block, num_warps, fill
-        self.refine = refine
+        if count_block < 32 or count_block & (count_block - 1):
+            raise ValueError(f"count_block: a power of two from 32, not {count_block}")
+        self.seg_min_keys, self.block, self.fill = seg_min_keys, block, fill
+        self.num_warps = num_warps
+        self.refine, self.fast, self.count_block, self.exact_keys = refine, fast, count_block, exact_keys
         self._fine: dict[Any, Any] = {}
+        self._ticks: dict[Any, Any] = {}
         self.calls = {op: 0 for op in OPS}
         self.launches: dict[str, int] = {op: 0 for op in OPS}
+        #: ``cooperative_topk`` calls run as ``persistent_topk`` (`wrappers`)
+        self.rerouted = 0
+        #: each op's calls the canonical selectors ran (`extension`), with no pass after them
+        self.ext = {op: 0 for op in EXT_OPS}
         #: each device's counters as last read (`read_rows`), and the calls made by then
         self.rows: dict[str, dict[str, int]] = {}
         self.rows_at = 0
@@ -191,7 +238,14 @@ class Canon:
         stats = self.stats(dev)
         seg = self.segments(dev, rows, ncols)
         args = (logits, ls0, ls1, out, out.stride(0), a, b, ncols, next_n)
-        const = dict(K=k, KP2=next_pow2(k), BLOCK=self.block, MODE=mode, num_warps=self.num_warps)
+        fast = self.fast and rows <= self.fill * self._sms[dev]
+        const = dict(K=k, KP2=next_pow2(k), BLOCK=self.block, MODE=mode,
+                     num_warps=self.num_warps or (FAST_WARPS if fast else NUM_WARPS))
+        if fast:
+            ticks = self.zeroed(self._ticks, dev, 2 * rows)
+            K["sort_row"][(rows, seg)](*args, stats, ticks, seg, self.exact_keys, CB=self.count_block,
+                                       HW=logits.is_cuda, **const)
+            return
         if seg == 1:
             K["canon_row"][(rows,)](*args, stats, HW=logits.is_cuda, **const)
             return
@@ -221,13 +275,18 @@ class Canon:
         return ws
 
     def fine(self, device: Any, words: int) -> Any:
-        """The current stream's window tables. Every call leaves them zero, so none clears them first."""
+        """The current stream's window tables."""
+        return self.zeroed(self._fine, device, words, 1 << 20)
+
+    def zeroed(self, store: dict[Any, Any], device: Any, words: int, least: int = 1 << 16) -> Any:
+        """The current stream's int32 table in ``store``, of at least ``words``. Every call leaves it zero, so none
+        clears it first."""
         import torch
 
         key = self._stream_key(device)
-        t = self._fine.get(key)
+        t = store.get(key)
         if t is None or t.numel() < words:
-            t = self._fine[key] = torch.zeros(max(words, 1 << 20), dtype=torch.int32, device=device)
+            t = store[key] = torch.zeros(max(words, least), dtype=torch.int32, device=device)
         return t
 
     def read_rows(self) -> None:
@@ -241,8 +300,8 @@ class Canon:
         ``rows_at`` calls. With ``read`` the devices are read first (`read_rows`)."""
         if read:
             self.read_rows()
-        return {"pid": os.getpid(), "calls": dict(self.calls), "launches": dict(self.launches), "rows": self.rows,
-                "rows_at": self.rows_at}
+        return {"pid": os.getpid(), "calls": dict(self.calls), "launches": dict(self.launches), "ext": dict(self.ext),
+                "rerouted": self.rerouted, "rows": self.rows, "rows_at": self.rows_at}
 
 
 def next_pow2(x: int) -> int:
@@ -255,13 +314,75 @@ def _capturing() -> bool:
     return bool(torch.cuda.is_current_stream_capturing())
 
 
-def wrappers(canon: Canon) -> dict[str, Callable[[Callable[..., Any]], Callable[..., Any]]]:
+_COOPERATIVE: dict[Any, bool] = {}
+
+
+def cooperative_built(device: Any) -> bool:
+    """Whether the pin's ``cooperative_topk`` has an image for ``device`` (`COOPERATIVE_CCS`); a CPU tensor's device has."""
+    if device.type != "cuda":
+        return True
+    if device not in _COOPERATIVE:
+        import torch
+
+        _COOPERATIVE[device] = tuple(torch.cuda.get_device_capability(device)) in COOPERATIVE_CCS
+    return _COOPERATIVE[device]
+
+
+_EXT: dict[Any, Any] = {}
+
+
+def extension(d: str) -> Callable[[Any], Any]:
+    """The canonical selectors' ops for a device: the build of ``d/manifest.json`` (`build_ext`) for its compute
+    capability, loaded on first use and checked by its sha256; None for a device none is built for."""
+    import hashlib
+
+    manifest = Path(d) / "manifest.json"
+    builds = json.loads(manifest.read_text())["builds"] if manifest.is_file() else {}
+
+    def ops(device: Any) -> Any:
+        if device.type != "cuda":
+            return None
+        key = (d, device)
+        if key not in _EXT:
+            import torch
+
+            major, minor = torch.cuda.get_device_capability(device)
+            build = builds.get(f"cc{major}.{minor}")
+            if build is None:
+                _EXT[key] = None
+            else:
+                so = Path(d) / build["library"]
+                if hashlib.sha256(so.read_bytes()).hexdigest() != build["sha256"]:
+                    raise ValueError(f"{so}: not the build {manifest} names (sha256 {build['sha256']})")
+                if not hasattr(torch.ops, EXT_NAME) or not hasattr(getattr(torch.ops, EXT_NAME), "persistent_topk"):
+                    torch.ops.load_library(str(so))
+                _EXT[key] = getattr(torch.ops, EXT_NAME)
+        return _EXT[key]
+    return ops
+
+
+def wrappers(canon: Canon, reals: dict[str, Callable[..., Any]] | None = None,
+             ext: Callable[[Any], Any] | None = None) -> dict[str, Callable[[Callable[..., Any]], Callable[..., Any]]]:
     """Each op's wrapper around its real op: the op, then `Canon.run` on its output when a row of the call can be
-    longer than its ``k``, then `Canon.note`. The ops' signatures are the pin's
+    longer than its ``k``, then `Canon.note`. ``cooperative_topk`` on a device with no image of it (`cooperative_built`)
+    runs ``reals["persistent_topk"]`` at the logits' width instead, the call vLLM makes past its gate. Where ``ext``
+    gives a device the canonical selectors' ops (`extension`), each of `EXT_OPS` runs theirs instead, ``persistent_topk``
+    for ``cooperative_topk`` as above, with no pass after it. The ops' signatures are the pin's
     (csrc/libtorch_stable/torch_bindings.cpp)."""
+    reals = reals or {}
+
+    def own(name: str, logits: Any) -> Any:
+        x = ext(logits.device) if ext is not None else None
+        if x is not None:
+            canon.ext[name] += 1
+        return x
 
     def prefill(real: Callable[..., Any]) -> Callable[..., Any]:
         def top_k_per_row_prefill(logits, row_starts, row_ends, indices, num_rows, stride0, stride1, top_k):
+            if (x := own("top_k_per_row_prefill", logits)) is not None:
+                x.top_k_per_row_prefill(logits, row_starts, row_ends, indices, num_rows, stride0, stride1, top_k)
+                canon.note("top_k_per_row_prefill")
+                return
             real(logits, row_starts, row_ends, indices, num_rows, stride0, stride1, top_k)
             if num_rows > 0 and logits.shape[1] > top_k:
                 canon.run("top_k_per_row_prefill", logits, indices, top_k, 0, row_starts, row_ends, rows=num_rows,
@@ -283,7 +404,16 @@ def wrappers(canon: Canon) -> dict[str, Callable[[Callable[..., Any]], Callable[
         # whose longest row is at most k keys launches nothing; never trusted while a CUDA graph captures
         def wrap(real: Callable[..., Any]) -> Callable[..., Any]:
             def op(logits, lengths, output, workspace, k, max_seq_len):
-                real(logits, lengths, output, workspace, k, max_seq_len)
+                if (x := own(name, logits)) is not None:
+                    x.persistent_topk(logits, lengths, output, workspace, k,
+                                      logits.shape[1] if name == "cooperative_topk" else max_seq_len)
+                    canon.note(name)
+                    return
+                if name == "cooperative_topk" and not cooperative_built(logits.device):
+                    reals["persistent_topk"](logits, lengths, output, workspace, k, logits.shape[1])
+                    canon.rerouted += 1
+                else:
+                    real(logits, lengths, output, workspace, k, max_seq_len)
                 ncols = bound(logits, max_seq_len)
                 if logits.shape[0] > 0 and ncols > k and not (hint and max_seq_len <= k and not _capturing()):
                     canon.run(name, logits, output, k, 1, lengths, rows=logits.shape[0], ncols=ncols,
@@ -303,10 +433,10 @@ def wrappers(canon: Canon) -> dict[str, Callable[[Callable[..., Any]], Callable[
     }
 
 
-def install(ns: Any = None, canon: Canon | None = None) -> Canon:
-    """Wrap each of `OPS` on ``ns`` (default ``torch.ops._C``) with its `wrappers` entry, which keeps the real op's
-    overloads (``.default``) as attributes; an op already wrapped stays as it is, so installing twice wraps once.
-    Returns the wrappers' `Canon`."""
+def install(ns: Any = None, canon: Canon | None = None, ext: Callable[[Any], Any] | None = None) -> Canon:
+    """Wrap each of `OPS` on ``ns`` (default ``torch.ops._C``) with its `wrappers` entry (``ext`` its), which keeps the
+    real op's overloads (``.default``) as attributes; an op already wrapped stays as it is, so installing twice wraps
+    once. Returns the wrappers' `Canon`."""
     if ns is None:
         import torch
 
@@ -319,7 +449,7 @@ def install(ns: Any = None, canon: Canon | None = None) -> Canon:
         if isinstance(fn, types.FunctionType) and "dsa_topk_canon" in fn.__dict__:
             return fn.__dict__["dsa_topk_canon"]
     canon = canon or Canon()
-    wraps = wrappers(canon)
+    wraps = wrappers(canon, {name: getattr(ns, name) for name in present}, ext)
     for name in present:
         real = getattr(ns, name)
         fn = wraps[name](real)
@@ -350,10 +480,10 @@ def log_to(canon: Canon, d: str) -> None:
         nonlocal fmt, rows, slots, width
         if read:
             canon.read_rows()
-        counts = (*canon.calls.values(), *canon.launches.values())
+        counts = (*canon.calls.values(), *canon.launches.values(), *canon.ext.values())
         if rows is not canon.rows or slots != len(counts):
             rows, slots, rec = canon.rows, len(counts), canon.record(False)
-            marks = {k: dict.fromkeys(rec[k], "<count>") for k in ("calls", "launches")}
+            marks = {k: dict.fromkeys(rec[k], "<count>") for k in ("calls", "launches", "ext")}
             fmt = json.dumps({**rec, **marks}).replace("%", "%%").replace('"<count>"', "%d").encode()
         text = fmt % counts
         width = max(width, len(text))  # a shorter text must leave nothing of a longer one behind it
@@ -471,14 +601,26 @@ def steps_setting() -> str:
     return os.environ.get(STEPS_ENV, "")
 
 
+def ext_setting() -> str:
+    """``VERITY_DSA_TOPK_EXT``, read here only ("" when unset)."""
+    return os.environ.get(EXT_ENV, "")
+
+
 def register() -> None:
-    """The plugin: with ``VERITY_DSA_TOPK`` one of `MODES`, `install` that pass on ``torch.ops._C`` in this process."""
+    """The plugin: with ``VERITY_DSA_TOPK`` one of `MODES`, `install` that pass on ``torch.ops._C`` in this process
+    (under `EXT_MODE`, with the canonical selectors of ``VERITY_DSA_TOPK_EXT``)."""
     mode, log = settings()
     if mode in ("", "0"):
         return
     if mode not in MODES:
         raise ValueError(f"{ENV}: one of {', '.join(map(repr, MODES))} or unset, not {mode!r}")
-    canon = install(canon=Canon(**MODES[mode]))
+    ext = None
+    if mode == EXT_MODE:
+        if not ext_setting():
+            raise ValueError(f"{ENV}={EXT_MODE} reads the canonical selectors' build from {EXT_ENV}: set it "
+                             "(benchmarks/dsa_topk/build_ext.py --out DIR)")
+        ext = extension(ext_setting())
+    canon = install(canon=Canon(**MODES[mode]), ext=ext)
     if log:
         log_to(canon, log)
     if steps := steps_setting():
