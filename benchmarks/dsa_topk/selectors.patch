@@ -1,0 +1,1151 @@
+diff --git a/csrc/libtorch_stable/canonical_topk.cuh b/csrc/libtorch_stable/canonical_topk.cuh
+new file mode 100644
+index 0000000..b2e42a3
+--- /dev/null
++++ b/csrc/libtorch_stable/canonical_topk.cuh
+@@ -0,0 +1,284 @@
++/*
++ * The canonical top-k row: the k first indices of a row under (key
++ * descending, index ascending), written in ascending index order, where a
++ * score's key is convert_to_uint32_v2 of its 32 bits.  A selector that knows
++ * its set is exact sorts it in shared memory (finish); one that placed keys
++ * tied at the k-th key by atomic order, or lost candidates to a full buffer,
++ * flags the row, and finish writes it from the row by an ordered scan.
++ */
++
++#ifndef CANONICAL_TOPK_CUH_
++#define CANONICAL_TOPK_CUH_
++
++#include <cuda_fp16.h>
++#include <cuda_runtime.h>
++#include <cstdint>
++
++namespace vllm {
++namespace canonical_topk {
++
++// A flag's meaning: kTie, the selection is exact but for keys equal to the
++// k-th, whose key the selector recorded; kFull, the selector lost candidates.
++constexpr uint32_t kExact = 0;
++constexpr uint32_t kTie = 1;
++constexpr uint32_t kFull = 2;
++
++__device__ __forceinline__ uint32_t key(float x) {
++  const uint32_t bits = __float_as_uint(x);
++  return (bits & 0x80000000u) ? ~bits : (bits | 0x80000000u);
++}
++
++// The 16-bit key of x's fp16 rounding, non-decreasing in key(x): fp16
++// rounding keeps no NaN's sign, so a NaN goes to its end of the order.
++__device__ __forceinline__ uint32_t half_key(float x) {
++  const uint32_t bits = __float_as_uint(x);
++  if ((bits & 0x7fffffffu) > 0x7f800000u) {
++    return (bits & 0x80000000u) ? 0u : 0xffffu;
++  }
++  const uint16_t h = __half_as_ushort(__float2half_rn(x));
++  return (h & 0x8000) ? static_cast<uint16_t>(~h)
++                      : static_cast<uint16_t>(h | 0x8000);
++}
++
++struct Scratch {
++  uint32_t warp[32];
++  uint32_t misc[8];
++};
++
++// Every thread of the block calls it: v's exclusive prefix over the block, in
++// thread order, and the block's total.
++template <int BLOCK>
++__device__ __forceinline__ uint32_t block_scan(uint32_t v, uint32_t& total,
++                                               Scratch* s) {
++  static_assert(BLOCK % 32 == 0 && BLOCK <= 1024);
++  constexpr int kWarps = BLOCK / 32;
++  const int lane = threadIdx.x & 31, warp = threadIdx.x >> 5;
++  uint32_t inc = v;
++#pragma unroll
++  for (int o = 1; o < 32; o <<= 1) {
++    const uint32_t n = __shfl_up_sync(0xffffffffu, inc, o);
++    if (lane >= o) inc += n;
++  }
++  if (lane == 31) s->warp[warp] = inc;
++  __syncthreads();
++  if (warp == 0) {
++    uint32_t w = lane < kWarps ? s->warp[lane] : 0;
++#pragma unroll
++    for (int o = 1; o < 32; o <<= 1) {
++      const uint32_t n = __shfl_up_sync(0xffffffffu, w, o);
++      if (lane >= o) w += n;
++    }
++    if (lane < kWarps) s->warp[lane] = w;
++  }
++  __syncthreads();
++  const uint32_t before = warp ? s->warp[warp - 1] : 0;
++  total = s->warp[kWarps - 1];
++  __syncthreads();
++  return before + inc - v;
++}
++
++// Element j of a row is row[j * stride], for j < len.
++struct RowKeys {
++  const float* row;
++  int stride, len;
++  __device__ __forceinline__ void load4(int j, uint32_t (&k)[4],
++                                        bool (&ok)[4]) const {
++    if (stride == 1 && j + 3 < len &&
++        (reinterpret_cast<uintptr_t>(row + j) & 15) == 0) {
++      const float4 v = *reinterpret_cast<const float4*>(row + j);
++      k[0] = key(v.x), k[1] = key(v.y), k[2] = key(v.z), k[3] = key(v.w);
++      ok[0] = ok[1] = ok[2] = ok[3] = true;
++      return;
++    }
++#pragma unroll
++    for (int e = 0; e < 4; ++e) {
++      ok[e] = j + e < len;
++      k[e] = ok[e] ? key(row[static_cast<int64_t>(j + e) * stride]) : 0u;
++    }
++  }
++};
++
++// Keys already in shared memory, 16-byte aligned.
++struct SmemKeys {
++  const uint32_t* keys;
++  int len;
++  __device__ __forceinline__ void load4(int j, uint32_t (&k)[4],
++                                        bool (&ok)[4]) const {
++    if (j + 3 < len) {
++      const uint4 v = *reinterpret_cast<const uint4*>(keys + j);
++      k[0] = v.x, k[1] = v.y, k[2] = v.z, k[3] = v.w;
++      ok[0] = ok[1] = ok[2] = ok[3] = true;
++      return;
++    }
++#pragma unroll
++    for (int e = 0; e < 4; ++e) {
++      ok[e] = j + e < len;
++      k[e] = ok[e] ? keys[j + e] : 0u;
++    }
++  }
++};
++
++// The number of keys above tau and equal to it.
++template <int BLOCK, typename Keys>
++__device__ void count(const Keys& keys, int len, uint32_t tau, uint32_t& gt,
++                      uint32_t& eq, Scratch* s) {
++  uint32_t g = 0, q = 0;
++  for (int j = threadIdx.x * 4; j < len; j += BLOCK * 4) {
++    uint32_t k[4];
++    bool ok[4];
++    keys.load4(j, k, ok);
++#pragma unroll
++    for (int e = 0; e < 4; ++e) {
++      g += ok[e] && k[e] > tau;
++      q += ok[e] && k[e] == tau;
++    }
++  }
++  block_scan<BLOCK>(g, gt, s);
++  block_scan<BLOCK>(q, eq, s);
++}
++
++// Writes dst[pos] = base + j for the keys above tau and the first `need` keys
++// equal to it, in index order, where pos counts the selected keys before j;
++// gt0 and eq0 are the keys above and equal to tau before this run of keys.
++template <int BLOCK, typename Keys>
++__device__ void emit(const Keys& keys, int len, uint32_t tau, uint32_t need,
++                     uint32_t gt0, uint32_t eq0, int base, int* dst,
++                     Scratch* s) {
++  uint32_t gt_seen = gt0, eq_seen = eq0;
++  for (int t0 = 0; t0 < len; t0 += BLOCK * 4) {
++    const int j = t0 + threadIdx.x * 4;
++    uint32_t k[4];
++    bool ok[4];
++    keys.load4(j, k, ok);
++    uint32_t g = 0, q = 0;
++#pragma unroll
++    for (int e = 0; e < 4; ++e) {
++      g += ok[e] && k[e] > tau;
++      q += ok[e] && k[e] == tau;
++    }
++    uint32_t total;
++    const uint32_t before = block_scan<BLOCK>(g | (q << 16), total, s);
++    uint32_t gb = gt_seen + (before & 0xffffu);
++    uint32_t qb = eq_seen + (before >> 16);
++#pragma unroll
++    for (int e = 0; e < 4; ++e) {
++      if (!ok[e]) continue;
++      if (k[e] > tau) {
++        dst[gb + min(qb, need)] = base + j + e;
++        ++gb;
++      } else if (k[e] == tau) {
++        if (qb < need) dst[gb + qb] = base + j + e;
++        ++qb;
++      }
++    }
++    gt_seen += total & 0xffffu;
++    eq_seen += total >> 16;
++  }
++}
++
++// The k-th largest key of the row and the number of keys above it, by four
++// 8-bit radix rounds over the row; hist holds 256 words.
++template <int BLOCK>
++__device__ uint32_t select(const RowKeys& keys, int k, uint32_t& gt,
++                           uint32_t* hist, Scratch* s) {
++  uint32_t prefix = 0, remain = static_cast<uint32_t>(k);
++  for (int round = 0; round < 4; ++round) {
++    const int shift = 24 - 8 * round;
++    const uint32_t mask = round ? ~0u << (32 - 8 * round) : 0u;
++    for (int i = threadIdx.x; i < 256; i += BLOCK) hist[i] = 0;
++    __syncthreads();
++    for (int j = threadIdx.x * 4; j < keys.len; j += BLOCK * 4) {
++      uint32_t kk[4];
++      bool ok[4];
++      keys.load4(j, kk, ok);
++#pragma unroll
++      for (int e = 0; e < 4; ++e) {
++        if (ok[e] && (kk[e] & mask) == prefix) {
++          atomicAdd(&hist[(kk[e] >> shift) & 0xff], 1u);
++        }
++      }
++    }
++    __syncthreads();
++    // Bins descend from 255: the chosen bin b has fewer than remain keys
++    // above it and at least remain at or above it.
++    const int b = 255 - static_cast<int>(threadIdx.x);
++    const uint32_t h = threadIdx.x < 256 ? hist[b > 0 ? b : 0] : 0u;
++    uint32_t total;
++    const uint32_t above = block_scan<BLOCK>(h, total, s);
++    if (threadIdx.x < 256 && above < remain && above + h >= remain) {
++      s->misc[0] = static_cast<uint32_t>(b);
++      s->misc[1] = above;
++    }
++    __syncthreads();
++    prefix |= s->misc[0] << shift;
++    remain -= s->misc[1];
++    __syncthreads();
++  }
++  gt = static_cast<uint32_t>(k) - remain;
++  return prefix;
++}
++
++// The canonical row of keys [0, len) (len > k) into dst: from the selection
++// sel (k indices, each sel[i] - off), sorted in a bitmap of `words` words at
++// big, when flag is kExact and it is k distinct indices of the row; else from
++// the row, by the k-th key (tau when flag is kTie). big holds at least 256
++// words. sel may be dst.
++template <int BLOCK>
++__device__ void finish(const float* row, int stride, int len, int k,
++                       const int* sel, int off, int* dst, uint32_t flag,
++                       uint32_t tau, uint32_t* big, int words, Scratch* s) {
++  __syncthreads();
++  const RowKeys keys{row, stride, len};
++  const int need_words = (len + 31) >> 5;
++  if (flag == kExact && need_words <= words) {
++    for (int w = threadIdx.x; w < need_words; w += BLOCK) big[w] = 0;
++    __syncthreads();
++    bool bad = false;
++    for (int i = threadIdx.x; i < k; i += BLOCK) {
++      const int v = sel[i] - off;
++      if (v < 0 || v >= len) {
++        bad = true;
++      } else {
++        atomicOr(&big[v >> 5], 1u << (v & 31));
++      }
++    }
++    if (!__syncthreads_or(bad)) {
++      const int per = (need_words + BLOCK - 1) / BLOCK;
++      const int w0 = min(static_cast<int>(threadIdx.x) * per, need_words);
++      const int w1 = min(w0 + per, need_words);
++      uint32_t c = 0;
++      for (int w = w0; w < w1; ++w) c += __popc(big[w]);
++      uint32_t total;
++      uint32_t pos = block_scan<BLOCK>(c, total, s);
++      if (total == static_cast<uint32_t>(k)) {
++        for (int w = w0; w < w1; ++w) {
++          uint32_t bits = big[w];
++          while (bits) {
++            dst[pos++] = (w << 5) + __ffs(bits) - 1;
++            bits &= bits - 1;
++          }
++        }
++        __syncthreads();
++        return;
++      }
++    }
++    flag = kFull;
++    __syncthreads();
++  }
++  uint32_t gt, eq;
++  if (flag == kTie) {
++    count<BLOCK>(keys, len, tau, gt, eq, s);
++    if (gt >= static_cast<uint32_t>(k) || gt + eq < static_cast<uint32_t>(k)) {
++      tau = select<BLOCK>(keys, k, gt, big, s);
++    }
++  } else {
++    tau = select<BLOCK>(keys, k, gt, big, s);
++  }
++  emit<BLOCK>(keys, len, tau, static_cast<uint32_t>(k) - gt, 0, 0, 0, dst, s);
++  __syncthreads();
++}
++
++}  // namespace canonical_topk
++}  // namespace vllm
++
++#endif  // CANONICAL_TOPK_CUH_
+diff --git a/csrc/libtorch_stable/persistent_topk.cuh b/csrc/libtorch_stable/persistent_topk.cuh
+index 9ae0fd4..903655c 100644
+--- a/csrc/libtorch_stable/persistent_topk.cuh
++++ b/csrc/libtorch_stable/persistent_topk.cuh
+@@ -53,11 +53,7 @@ __device__ __forceinline__ auto convert_to_uint32_v2(float x) -> uint32_t {
+ }
+ 
+ __device__ __forceinline__ auto convert_to_uint8(float x) -> uint8_t {
+-  __half h = __float2half_rn(x);
+-  uint16_t bits = __half_as_ushort(h);
+-  uint16_t key = (bits & 0x8000) ? static_cast<uint16_t>(~bits)
+-                                 : static_cast<uint16_t>(bits | 0x8000);
+-  return static_cast<uint8_t>(key >> 8);
++  return static_cast<uint8_t>(canonical_topk::half_key(x) >> 8);
+ }
+ 
+ // ============================================================================
+@@ -149,15 +145,14 @@ struct PersistentTopKParams {
+ // 11-bit bin from half-precision representation (ascending: high values -> high
+ // bins)
+ __device__ __forceinline__ uint32_t decode_bin(float x) {
+-  __half hx = __float2half(x);
+-  uint16_t bits = __half_as_ushort(hx);
+-  uint16_t key = (bits & 0x8000) ? static_cast<uint16_t>(~bits)
+-                                 : static_cast<uint16_t>(bits | 0x8000);
+-  return key >> 5;
++  return canonical_topk::half_key(x) >> 5;
+ }
+ 
++// Scalars at decode_smem[8192 - 8 + i]: the canonical flag and the tied key.
++constexpr int kDecodeFlag = 6, kDecodeTau = 7;
++
+ template <int TopK>
+-__device__ __noinline__ void histogram_2048_topk(
++__device__ __noinline__ void histogram_2048_select(
+     const float* __restrict__ logits, int32_t* __restrict__ output_indices,
+     int32_t seq_len) {
+   extern __shared__ int decode_smem[];
+@@ -316,6 +311,10 @@ __device__ __noinline__ void histogram_2048_topk(
+   }
+ 
+   // ---- Phase 3: Deferred refinement (rare path) ----
++  if (raw_buf0 > DBUF) {
++    if (tx == 0) decode_smem[SBASE + kDecodeFlag] = canonical_topk::kFull;
++    return;
++  }
+   int* refine[2] = {decode_smem, decode_smem + RHIST};
+   const int num_buf0 = (raw_buf0 < DBUF) ? raw_buf0 : DBUF;
+ 
+@@ -380,6 +379,9 @@ __device__ __noinline__ void histogram_2048_topk(
+       break;
+     }
+ 
++    if (pass == 3 && tx == 0) {
++      decode_smem[SBASE + kDecodeFlag] = canonical_topk::kTie;
++    }
+     __syncthreads();
+     if (tx < RADIX + 1) refine[0][tx] = 0;
+     __syncthreads();
+@@ -395,6 +397,7 @@ __device__ __noinline__ void histogram_2048_topk(
+         output_indices[pos] = idx;
+       } else if (bin == ref_thr) {
+         if (pass == 3) {
++          decode_smem[SBASE + kDecodeTau] = static_cast<int>(fp32);
+           const int slot = atomicAdd(&decode_smem[SBASE + sFIN], -1);
+           if (slot > 0) output_indices[TopK - slot] = idx;
+         } else {
+@@ -411,6 +414,21 @@ __device__ __noinline__ void histogram_2048_topk(
+   }
+ }
+ 
++template <int TopK>
++__device__ __noinline__ void histogram_2048_topk(
++    const float* __restrict__ logits, int32_t* __restrict__ output_indices,
++    int32_t seq_len) {
++  extern __shared__ int decode_smem[];
++  constexpr int SBASE = 8192 - 8;
++  histogram_2048_select<TopK>(logits, output_indices, seq_len);
++  __syncthreads();
++  canonical_topk::finish<kThreadsPerBlock>(
++      logits, 1, seq_len, TopK, output_indices, 0, output_indices,
++      decode_smem[SBASE + kDecodeFlag], decode_smem[SBASE + kDecodeTau],
++      reinterpret_cast<uint32_t*>(decode_smem), kDecodeBins,
++      reinterpret_cast<canonical_topk::Scratch*>(decode_smem + kDecodeBins));
++}
++
+ // ============================================================================
+ // Medium path: coarse FP16 histogram + 4-pass FP32 radix refinement
+ // For sequences 8K < seq_len <= 64K.
+@@ -421,8 +439,13 @@ __device__ __noinline__ void histogram_2048_topk(
+ // by: DarkSharpness
+ // which at the same time is an optimized topk kernel copied from tilelang
+ // kernel
++// Scalars at medium_scalars[i]: the canonical flag and the tied key.
++constexpr int kMediumFlag = 5, kMediumTau = 6;
++static_assert(kMediumHistBytes + (kMediumTau + 1) * sizeof(int) <=
++              kMediumHeaderSize);
++
+ template <int TopK>
+-__device__ __noinline__ void histogram_256_topk(
++__device__ __noinline__ void histogram_256_select(
+     const float* __restrict__ logits, int* __restrict__ output_indices,
+     int logits_offset, int seq_len) {
+   // All shared state lives in dynamic shared memory to avoid static
+@@ -445,6 +468,7 @@ __device__ __noinline__ void histogram_256_topk(
+   if (thread_id < RADIX + 1) {
+     shared_histogram[0][thread_id] = 0;
+   }
++  if (thread_id == 0) medium_scalars[kMediumFlag] = canonical_topk::kExact;
+   __syncthreads();
+ 
+   for (int idx = thread_id; idx < seq_len; idx += kThreadsPerBlock) {
+@@ -518,6 +542,10 @@ __device__ __noinline__ void histogram_256_topk(
+     }
+   }
+   __syncthreads();
++  if (shared_buffered_count[0] > MAX_BUFFERED_ITEMS) {
++    if (thread_id == 0) medium_scalars[kMediumFlag] = canonical_topk::kFull;
++    return;
++  }
+ 
+ #pragma unroll 4
+   for (int pass = 0; pass < 4; ++pass) {
+@@ -556,6 +584,9 @@ __device__ __noinline__ void histogram_256_topk(
+       break;
+     }
+ 
++    if (pass == 3 && thread_id == 0) {
++      medium_scalars[kMediumFlag] = canonical_topk::kTie;
++    }
+     __syncthreads();
+     if (thread_id < RADIX + 1) {
+       shared_histogram[0][thread_id] = 0;
+@@ -572,6 +603,7 @@ __device__ __noinline__ void histogram_256_topk(
+         output_indices[output_pos] = idx;
+       } else if (bin == threshold_bin) {
+         if (pass == 3) {
++          medium_scalars[kMediumTau] = static_cast<int>(fp32_bits);
+           const int slot = atomicAdd(&shared_final_k, -1);
+           if (slot > 0) {
+             output_indices[TopK - slot] = idx;
+@@ -592,6 +624,23 @@ __device__ __noinline__ void histogram_256_topk(
+   }
+ }
+ 
++template <int TopK>
++__device__ __noinline__ void histogram_256_topk(
++    const float* __restrict__ logits, int* __restrict__ output_indices,
++    int logits_offset, int seq_len) {
++  extern __shared__ char medium_smem[];
++  const int* medium_scalars =
++      reinterpret_cast<const int*>(medium_smem + kMediumHistBytes);
++  histogram_256_select<TopK>(logits, output_indices, logits_offset, seq_len);
++  __syncthreads();
++  canonical_topk::finish<kThreadsPerBlock>(
++      logits + logits_offset, 1, seq_len, TopK, output_indices, 0,
++      output_indices, medium_scalars[kMediumFlag], medium_scalars[kMediumTau],
++      reinterpret_cast<uint32_t*>(medium_smem + kMediumHeaderSize),
++      2 * MAX_BUFFERED_ITEMS,
++      reinterpret_cast<canonical_topk::Scratch*>(medium_smem));
++}
++
+ // ============================================================================
+ // Inter-CTA sync primitives
+ // ============================================================================
+@@ -800,42 +849,21 @@ __device__ void radix_topk(const float* __restrict__ row_input,
+     __syncthreads();
+   }  // end 4 radix rounds
+ 
+-  // -- Count local > pivot elements --
++  // -- Stage 3: the selection in ascending index order --
++  // Each CTA posts its chunk's counts of keys above and equal to the pivot to
++  // the histogram buffer last read in round 2, which no CTA reads again until
++  // CTA 0 zeroes it in the group's next row, past that row's first barrier.
+   const uint32_t ordered_pivot = shared_scalars[0];
+-
+-  if (tx == 0) suffix_sum[0] = 0;
+-  __syncthreads();
+-
+-  uint32_t my_gt_count = 0;
+-  for (uint32_t i = tx; i < actual_chunk_size; i += kThreadsPerBlock) {
+-    if (shared_ordered[i] > ordered_pivot) my_gt_count++;
+-  }
+-  for (int offset = 16; offset > 0; offset /= 2) {
+-    my_gt_count += __shfl_down_sync(0xffffffff, my_gt_count, offset);
+-  }
+-  if (tx % 32 == 0 && my_gt_count > 0) {
+-    atomicAdd(&suffix_sum[0], my_gt_count);
+-  }
+-  __syncthreads();
+-  const uint32_t local_gt_count = suffix_sum[0];
+-
+-  // -- Stage 3: Collect top-k indices --
+-  if (tx == 0) {
+-    local_histogram[0] = 0;
+-    if (local_gt_count > 0) {
+-      local_histogram[1] =
+-          atomicAdd(&state->output_counter, static_cast<int>(local_gt_count));
+-    }
+-  }
+-  __syncthreads();
+-
+-  for (uint32_t i = tx; i < actual_chunk_size; i += kThreadsPerBlock) {
+-    if (shared_ordered[i] > ordered_pivot) {
+-      uint32_t local_pos = atomicAdd(&local_histogram[0], 1);
+-      int pos = static_cast<int>(local_histogram[1]) + local_pos;
+-      row_output[pos] = static_cast<int32_t>(my_chunk_start + i);
+-    }
+-  }
++  const uint32_t need_eq = shared_scalars[1];
++  auto* scratch = reinterpret_cast<canonical_topk::Scratch*>(local_histogram);
++  const canonical_topk::SmemKeys chunk{shared_ordered,
++                                       static_cast<int>(actual_chunk_size)};
++  uint32_t my_gt, my_eq;
++  canonical_topk::count<kThreadsPerBlock>(
++      chunk, static_cast<int>(actual_chunk_size), ordered_pivot, my_gt, my_eq,
++      scratch);
++  uint32_t* posted = state->histogram[(radix_iter * 4 + 5) % 3];
++  if (tx == 0) posted[cta_in_group] = (my_gt << 20) | my_eq;
+ 
+   if (tx == 0) {
+     red_release(&state->arrival_counter, 1);
+@@ -845,14 +873,14 @@ __device__ void radix_topk(const float* __restrict__ row_input,
+   barrier_phase++;
+   __syncthreads();
+ 
+-  for (uint32_t i = tx; i < actual_chunk_size; i += kThreadsPerBlock) {
+-    if (shared_ordered[i] == ordered_pivot) {
+-      int pos = atomicAdd(&state->output_counter, 1);
+-      if (pos < TopK) {
+-        row_output[pos] = static_cast<int32_t>(my_chunk_start + i);
+-      }
+-    }
+-  }
++  const uint32_t before = tx < cta_in_group ? __ldcg(&posted[tx]) : 0u;
++  uint32_t gt0, eq0;
++  canonical_topk::block_scan<kThreadsPerBlock>(before >> 20, gt0, scratch);
++  canonical_topk::block_scan<kThreadsPerBlock>(before & 0xfffffu, eq0,
++                                               scratch);
++  canonical_topk::emit<kThreadsPerBlock>(
++      chunk, static_cast<int>(actual_chunk_size), ordered_pivot, need_eq, gt0,
++      eq0, static_cast<int>(my_chunk_start), row_output, scratch);
+ }
+ 
+ // ============================================================================
+@@ -1010,12 +1038,7 @@ struct FilteredTopKTraits<float> {
+   static constexpr int FIRST_REFINE_SHIFT = 24;
+ 
+   __device__ __forceinline__ static uint8_t ToCoarseKey(float x) {
+-    // Convert to FP16 representation and extract high 8 bits
+-    __half h = __float2half_rn(x);
+-    uint16_t bits = __half_as_ushort(h);
+-    uint16_t key = (bits & 0x8000) ? static_cast<uint16_t>(~bits)
+-                                   : static_cast<uint16_t>(bits | 0x8000);
+-    return static_cast<uint8_t>(key >> 8);
++    return static_cast<uint8_t>(canonical_topk::half_key(x) >> 8);
+   }
+ 
+   __device__ __forceinline__ static OrderedType ToOrdered(float x) {
+@@ -1086,6 +1109,7 @@ __global__ void __launch_bounds__(FILTERED_TOPK_BLOCK_THREADS)
+   alignas(128) __shared__ int s_threshold_bin_id;
+   alignas(128) __shared__ int s_num_input[2];
+   alignas(128) __shared__ int s_indices[MAX_K];
++  __shared__ uint32_t s_canon[2];
+ 
+   auto& s_histogram = s_histogram_buf[0];
+ 
+@@ -1097,6 +1121,7 @@ __global__ void __launch_bounds__(FILTERED_TOPK_BLOCK_THREADS)
+ 
+   // Stage 1: 8-bit coarse histogram with vectorized loads
+   if (tx < RADIX + 1) s_histogram[tx] = 0;
++  if (tx == 0) s_canon[0] = canonical_topk::kExact;
+   __syncthreads();
+ 
+   vec_t<DType, VEC_SIZE> score_vec;
+@@ -1217,6 +1242,10 @@ __global__ void __launch_bounds__(FILTERED_TOPK_BLOCK_THREADS)
+       const auto r_idx = round % 2;
+ 
+       const auto _raw_num_input = s_num_input[r_idx];
++      if (_raw_num_input > SMEM_INPUT_SIZE) {
++        if (tx == 0) s_canon[0] = canonical_topk::kFull;
++        break;
++      }
+       const auto num_input =
+           (_raw_num_input < SMEM_INPUT_SIZE) ? _raw_num_input : SMEM_INPUT_SIZE;
+ 
+@@ -1246,6 +1275,7 @@ __global__ void __launch_bounds__(FILTERED_TOPK_BLOCK_THREADS)
+         __syncthreads();
+         break;
+       } else {
++        if (is_last_round && tx == 0) s_canon[0] = canonical_topk::kTie;
+         __syncthreads();
+         if (tx < RADIX + 1) s_histogram[tx] = 0;
+         __syncthreads();
+@@ -1258,6 +1288,7 @@ __global__ void __launch_bounds__(FILTERED_TOPK_BLOCK_THREADS)
+             s_indices[pos] = idx;
+           } else if (static_cast<int>(bin) == threshold) {
+             if (is_last_round) {
++              s_canon[1] = Traits::ToOrdered(raw_input);
+               const auto pos = atomicAdd(&s_last_remain, -1);
+               if (pos > 0) {
+                 s_indices[top_k - pos] = idx;
+@@ -1278,12 +1309,12 @@ __global__ void __launch_bounds__(FILTERED_TOPK_BLOCK_THREADS)
+     }
+   }
+ 
+-  // Output phase - mode-specific
+-#pragma unroll 2
+-  for (int base = tx; base < static_cast<int>(top_k); base += BLOCK_SIZE) {
+-    const int idx = s_indices[base];
+-    dst[base] = static_cast<IdType>(idx);
+-  }
++  __syncthreads();
++  canonical_topk::finish<BLOCK_SIZE>(
++      score, 1, length, static_cast<int>(top_k), s_indices, 0, dst, s_canon[0],
++      s_canon[1], reinterpret_cast<uint32_t*>(&s_input_idx[0][0]),
++      2 * SMEM_INPUT_SIZE,
++      reinterpret_cast<canonical_topk::Scratch*>(&s_histogram_buf[0][0]));
+ }
+ 
+ // Helper to compute GCD for VEC_SIZE selection
+diff --git a/csrc/libtorch_stable/sampler.cu b/csrc/libtorch_stable/sampler.cu
+index ada1c4b..03fb0d2 100644
+--- a/csrc/libtorch_stable/sampler.cu
++++ b/csrc/libtorch_stable/sampler.cu
+@@ -1,6 +1,7 @@
+ #include "../cuda_compat.h"
+ #include "dispatch_utils.h"
+ #include "torch_utils.h"
++#include "canonical_topk.cuh"
+ 
+ #include <cstring>
+ 
+@@ -53,10 +54,7 @@ __device__ __forceinline__ auto convert_to_uint32(float x) -> uint32_t {
+ template <int step>
+ static inline __device__ uint32_t extractBinIdx(float x) {
+   if constexpr (step == 0) {
+-    __half hx = __float2half(x);
+-    uint16_t bits = __half_as_ushort(hx);
+-    bits = (bits & 0x8000) ? bits : ~bits & 0x7fff;
+-    return bits >> 5;
++    return (0xffffu - canonical_topk::half_key(x)) >> 5;
+   } else {
+     uint32_t bits = __float_as_uint(x);
+     bits = (bits & 0x80000000) ? bits : ~bits & 0x7fffffff;
+@@ -160,7 +158,8 @@ __device__ bool processHistogramStep(
+     const int* indices, const float* logits, int rowEnd, uint32_t& logitPattern,
+     int& thresholdBinIdx, SmemOutputType& smemOutput, int* smemThresholdBinIdx,
+     int* smemFinalDstIdx, int* smemFinalBinSize, int* smemFoundTopKValues,
+-    SmemFinalType& smemFinal, int stride1, int rowStart, int topK) {
++    SmemFinalType& smemFinal, int stride1, int rowStart, int topK,
++    uint32_t* smemCanon) {
+   // Clear the histogram.
+ #pragma unroll
+   for (int idx = threadIdx.x; idx < kNumBins; idx += kNumThreadsPerBlock) {
+@@ -237,6 +236,9 @@ __device__ bool processHistogramStep(
+         smemThresholdBinIdx[0] = idx;
+         smemFinalBinSize[0] = nextPrefixSum - prefixSum;
+         foundThreshold = true;
++        if (step == 3 && nextPrefixSum > topK) {
++          smemCanon[0] = canonical_topk::kTie;
++        }
+       }
+     }
+ 
+@@ -294,6 +296,7 @@ __device__ bool processHistogramStep(
+       } else {
+         if (binIdx == thresholdBinIdx) {
+           // The elements in the threshold bin share the same 32 bits at step 3
++          smemCanon[1] = canonical_topk::key(logit);
+           int dstIdx = atomicAdd(&smemFinal.histo.data[binIdx], 1);
+           if (dstIdx < topK) {
+             if constexpr (mergeBlocks) {
+@@ -335,7 +338,8 @@ template <int kNumThreadsPerBlock, int kNumBins, bool useRadixSort,
+           bool deviceLengthAware = false>
+ static __device__ void topKPerRowJob(const int* indices, const float* logits,
+                                      int rowStart, int rowEnd, int* outIndices,
+-                                     float* outLogits, int stride1, int topK) {
++                                     float* outLogits, int stride1, int topK,
++                                     int canonWords = 0) {
+   static_assert(!deviceLengthAware || multipleBlocksPerRow != mergeBlocks);
+   // The number of slots for the final pass.
+   static constexpr int kNumFinalItems = 2048;
+@@ -343,7 +347,8 @@ static __device__ void topKPerRowJob(const int* indices, const float* logits,
+   static constexpr int kNumFinalItemsPerThread =
+       kNumFinalItems / kNumThreadsPerBlock;
+   // The class to sort the elements during the final pass.
+-  using FinalSort = cub::BlockRadixSort<float, kNumThreadsPerBlock,
++  // The final sort is on the canonical key: cub orders -0 and +0 as equal.
++  using FinalSort = cub::BlockRadixSort<uint32_t, kNumThreadsPerBlock,
+                                         kNumFinalItemsPerThread, int>;
+   using FinalSortTempStorage =
+       std::conditional_t<useRadixSort, typename FinalSort::TempStorage, int>;
+@@ -384,6 +389,9 @@ static __device__ void topKPerRowJob(const int* indices, const float* logits,
+   // Shared memory to keep track of the top-k values found so far by the
+   // previous iterations
+   __shared__ int smemFoundTopKValues[1];
++  // The canonical flag, the tied key, and the keys ranked topK - 1 and topK.
++  __shared__ uint32_t smemCanon[4];
++  __shared__ canonical_topk::Scratch canonScratch;
+ 
+   // The length of the row.
+   int rowLen = rowEnd - rowStart;
+@@ -414,6 +422,7 @@ static __device__ void topKPerRowJob(const int* indices, const float* logits,
+   if (threadIdx.x == 0) {
+     smemFinalDstIdx[0] = 0;
+     smemFoundTopKValues[0] = 0;
++    smemCanon[0] = canonical_topk::kExact;
+   }
+   __syncthreads();
+   int thresholdBinIdx = -1;
+@@ -425,7 +434,8 @@ static __device__ void topKPerRowJob(const int* indices, const float* logits,
+                            multipleBlocksPerRow, mergeBlocks>(
+           indices, logits, rowEnd, logitPattern, thresholdBinIdx, smemOutput,
+           smemThresholdBinIdx, smemFinalDstIdx, smemFinalBinSize,
+-          smemFoundTopKValues, smemFinal, stride1, rowStart, topK);
++          smemFoundTopKValues, smemFinal, stride1, rowStart, topK,
++          smemCanon);
+ 
+   if (continueToNextStep) {
+     // Step 1: Process next 11 bits
+@@ -434,7 +444,8 @@ static __device__ void topKPerRowJob(const int* indices, const float* logits,
+                              multipleBlocksPerRow, mergeBlocks>(
+             indices, logits, rowEnd, logitPattern, thresholdBinIdx, smemOutput,
+             smemThresholdBinIdx, smemFinalDstIdx, smemFinalBinSize,
+-            smemFoundTopKValues, smemFinal, stride1, rowStart, topK);
++            smemFoundTopKValues, smemFinal, stride1, rowStart, topK,
++          smemCanon);
+   }
+ 
+   if (continueToNextStep) {
+@@ -444,7 +455,8 @@ static __device__ void topKPerRowJob(const int* indices, const float* logits,
+                              multipleBlocksPerRow, mergeBlocks>(
+             indices, logits, rowEnd, logitPattern, thresholdBinIdx, smemOutput,
+             smemThresholdBinIdx, smemFinalDstIdx, smemFinalBinSize,
+-            smemFoundTopKValues, smemFinal, stride1, rowStart, topK);
++            smemFoundTopKValues, smemFinal, stride1, rowStart, topK,
++          smemCanon);
+   }
+ 
+   if (continueToNextStep) {
+@@ -453,30 +465,34 @@ static __device__ void topKPerRowJob(const int* indices, const float* logits,
+                          multipleBlocksPerRow, mergeBlocks>(
+         indices, logits, rowEnd, logitPattern, thresholdBinIdx, smemOutput,
+         smemThresholdBinIdx, smemFinalDstIdx, smemFinalBinSize,
+-        smemFoundTopKValues, smemFinal, stride1, rowStart, topK);
++        smemFoundTopKValues, smemFinal, stride1, rowStart, topK,
++          smemCanon);
+   }
+ 
+   if (!continueToNextStep) {
+     // The histogram did not proceed to the final 10 bits, therefore we need to
+     // sort the final items The logits of the elements to be sorted in the final
+     // pass.
++    const int numFinal = smemFinalDstIdx[0];
++    const int slots = topK - smemFoundTopKValues[0];
+     if constexpr (useRadixSort) {
+       // Sorting with radix sort
+-      float finalLogits[kNumFinalItemsPerThread];
++      uint32_t finalKeys[kNumFinalItemsPerThread];
+       // The indices of the elements to be sorted in the final pass.
+       int finalIndices[kNumFinalItemsPerThread];
+ 
+ #pragma unroll
+       for (int ii = 0; ii < kNumFinalItemsPerThread; ++ii) {
+-        finalLogits[ii] = -FLT_MAX;
++        finalKeys[ii] = 0;
++        finalIndices[ii] = -1;
+       }
+ 
+       // Read the elements from SMEM.
+ #pragma unroll
+       for (int ii = 0; ii < kNumFinalItemsPerThread; ++ii) {
+         int srcIdx = ii * kNumThreadsPerBlock + threadIdx.x;
+-        if (srcIdx < smemFinalDstIdx[0]) {
+-          finalLogits[ii] = smemFinal.items.logits[srcIdx];
++        if (srcIdx < numFinal) {
++          finalKeys[ii] = canonical_topk::key(smemFinal.items.logits[srcIdx]);
+           finalIndices[ii] = smemFinal.items.indices[srcIdx];
+         }
+       }
+@@ -485,7 +501,7 @@ static __device__ void topKPerRowJob(const int* indices, const float* logits,
+ 
+       // Sort the elements.
+       FinalSort(smemFinal.finalSort)
+-          .SortDescendingBlockedToStriped(finalLogits, finalIndices);
++          .SortDescendingBlockedToStriped(finalKeys, finalIndices);
+ 
+       // Copy the data back to the shared memory storage.
+       int baseIdx = smemFoundTopKValues[0];
+@@ -494,12 +510,15 @@ static __device__ void topKPerRowJob(const int* indices, const float* logits,
+       for (int ii = 0; ii < kNumFinalItemsPerThread; ++ii) {
+         int srcIdx = ii * kNumThreadsPerBlock + threadIdx.x;
+         int dstIdx = baseIdx + srcIdx;
++        if (srcIdx == slots - 1) smemCanon[2] = finalKeys[ii];
++        if (srcIdx == slots) smemCanon[3] = finalKeys[ii];
+ 
+         if (dstIdx < topK) {
+           smemOutput[dstIdx] = finalIndices[ii];
+           if constexpr (multipleBlocksPerRow) {
++            const uint32_t k = finalKeys[ii];
+             reinterpret_cast<float*>(smemOutput + topK)[dstIdx] =
+-                finalLogits[ii];
++                __uint_as_float((k & 0x80000000u) ? (k ^ 0x80000000u) : ~k);
+           }
+         }
+       }
+@@ -510,12 +529,15 @@ static __device__ void topKPerRowJob(const int* indices, const float* logits,
+            i += kNumThreadsPerBlock) {
+         int outIndex = 0;
+         auto logit = smemFinal.items.logits[i];
++        const uint32_t k = canonical_topk::key(logit);
+         for (int j = 0; j < smemFinalDstIdx[0]; j++) {
+-          auto otherLogit = smemFinal.items.logits[j];
+-          if (logit < otherLogit || (logit == otherLogit && i < j)) {
++          const uint32_t other = canonical_topk::key(smemFinal.items.logits[j]);
++          if (k < other || (k == other && i < j)) {
+             outIndex++;
+           }
+         }
++        if (outIndex == slots - 1) smemCanon[2] = k;
++        if (outIndex == slots) smemCanon[3] = k;
+         // Store if outIndex is in bounds
+         if (outIndex + baseIdx < topK) {
+           smemOutput[outIndex + baseIdx] = smemFinal.items.indices[i];
+@@ -527,6 +549,27 @@ static __device__ void topKPerRowJob(const int* indices, const float* logits,
+       }
+     }
+     __syncthreads();
++    // Equal keys take consecutive ranks: a tie crosses the k-th key exactly
++    // when the keys ranked slots - 1 and slots are equal.
++    if (threadIdx.x == 0 && numFinal > slots && smemCanon[2] == smemCanon[3]) {
++      smemCanon[0] = canonical_topk::kTie;
++      smemCanon[1] = smemCanon[2];
++    }
++  }
++
++  if constexpr (!multipleBlocksPerRow && !mergeBlocks) {
++    // Rows are written in their canonical form, relative to rowStart.
++    uint32_t* big = canonWords
++                        ? reinterpret_cast<uint32_t*>(smemOutput + topK)
++                        : reinterpret_cast<uint32_t*>(&smemFinal);
++    const int words =
++        canonWords ? canonWords : static_cast<int>(sizeof(smemFinal) / 4);
++    __syncthreads();
++    canonical_topk::finish<kNumThreadsPerBlock>(
++        logits + static_cast<int64_t>(rowStart) * stride1, stride1, rowLen,
++        topK, smemOutput, stride1 == 1 ? 0 : rowStart, outIndices,
++        smemCanon[0], smemCanon[1], big, words, &canonScratch);
++    return;
+   }
+ 
+   // Store to global memory.
+@@ -550,7 +593,7 @@ template <int kNumThreadsPerBlock, bool useRadixSort>
+ static __global__ __launch_bounds__(kNumThreadsPerBlock) void topKPerRowPrefill(
+     const float* logits, const int* rowStarts, const int* rowEnds,
+     int* outIndices, int stride0, int stride1, const int topK,
+-    const int offsetIndex) {
++    const int offsetIndex, const int canonWords) {
+   // The number of bins in the histogram.
+   static constexpr int kNumBins = 2048;
+ 
+@@ -566,7 +609,8 @@ static __global__ __launch_bounds__(kNumThreadsPerBlock) void topKPerRowPrefill(
+   logits += static_cast<int64_t>(rowIdx) * stride0;
+ 
+   topKPerRowJob<kNumThreadsPerBlock, kNumBins, useRadixSort>(
+-      nullptr, logits, rowStart, rowEnd, outIndices, nullptr, stride1, topK);
++      nullptr, logits, rowStart, rowEnd, outIndices, nullptr, stride1, topK,
++      canonWords);
+ }
+ 
+ template <int kNumThreadsPerBlock, bool useRadixSort,
+@@ -854,24 +898,41 @@ void top_k_per_row_prefill(const torch::stable::Tensor& logits,
+       logits.get_device_index());
+   const cudaStream_t stream = get_current_cuda_stream();
+ 
++  // A row past the final-items buffer's 4096 words of bitmap takes words of
++  // dynamic shared memory where the device has them, else the ordered scan.
++  int canonWords = static_cast<int>((logits.size(1) + 31) / 32);
++  size_t smem = topK * sizeof(int32_t);
++  if (canonWords <= 4096 ||
++      smem + canonWords * sizeof(uint32_t) + 32 * 1024 >
++          static_cast<size_t>(get_device_prop()->sharedMemPerBlockOptin)) {
++    canonWords = 0;
++  } else {
++    smem += canonWords * sizeof(uint32_t);
++    STD_TORCH_CHECK(
++        cudaFuncSetAttribute(vllm::topKPerRowPrefill<kNumThreadsPerBlock, false>,
++                             cudaFuncAttributeMaxDynamicSharedMemorySize,
++                             static_cast<int>(smem)) == cudaSuccess &&
++        cudaFuncSetAttribute(vllm::topKPerRowPrefill<kNumThreadsPerBlock, true>,
++                             cudaFuncAttributeMaxDynamicSharedMemorySize,
++                             static_cast<int>(smem)) == cudaSuccess);
++  }
++
+   int numInsertionBlocks =
+       std::min(static_cast<int>(numRows), kSortingAlgorithmThreshold);
+   vllm::topKPerRowPrefill<kNumThreadsPerBlock, false>
+-      <<<numInsertionBlocks, kNumThreadsPerBlock, topK * sizeof(int32_t),
+-         stream>>>(logits.const_data_ptr<float>(),
+-                   rowStarts.const_data_ptr<int>(),
+-                   rowEnds.const_data_ptr<int>(),
+-                   indices.mutable_data_ptr<int>(), static_cast<int>(stride0),
+-                   static_cast<int>(stride1), static_cast<int>(topK), 0);
++      <<<numInsertionBlocks, kNumThreadsPerBlock, smem, stream>>>(
++          logits.const_data_ptr<float>(), rowStarts.const_data_ptr<int>(),
++          rowEnds.const_data_ptr<int>(), indices.mutable_data_ptr<int>(),
++          static_cast<int>(stride0), static_cast<int>(stride1),
++          static_cast<int>(topK), 0, canonWords);
+ 
+   if (numRows > kSortingAlgorithmThreshold) {
+     int numRadixBlocks = numRows - kSortingAlgorithmThreshold;
+     vllm::topKPerRowPrefill<kNumThreadsPerBlock, true>
+-        <<<numRadixBlocks, kNumThreadsPerBlock, topK * sizeof(int32_t),
+-           stream>>>(
++        <<<numRadixBlocks, kNumThreadsPerBlock, smem, stream>>>(
+             logits.const_data_ptr<float>(), rowStarts.const_data_ptr<int>(),
+             rowEnds.const_data_ptr<int>(), indices.mutable_data_ptr<int>(),
+             static_cast<int>(stride0), static_cast<int>(stride1),
+-            static_cast<int>(topK), kSortingAlgorithmThreshold);
++            static_cast<int>(topK), kSortingAlgorithmThreshold, canonWords);
+   }
+ }
+diff --git a/csrc/libtorch_stable/topk.cu b/csrc/libtorch_stable/topk.cu
+index b3e1a86..7abd6fa 100644
+--- a/csrc/libtorch_stable/topk.cu
++++ b/csrc/libtorch_stable/topk.cu
+@@ -84,6 +84,10 @@ void launch_persistent_topk(const torch::stable::Tensor& logits,
+     chunk_size = ((chunk_size + vec_size - 1) / vec_size) * vec_size;
+     if (chunk_size > max_chunk_elements) chunk_size = max_chunk_elements;
+ 
++    // radix_topk posts each CTA's counts in one 256-word histogram buffer.
++    STD_TORCH_CHECK(ctas_per_group <= 256, "persistent_topk: a row of ", stride,
++                    " keys needs ", ctas_per_group, " CTAs, past 256");
++
+     size_t smem_size = P::kFixedSmemLarge + chunk_size * sizeof(uint32_t);
+     if (smem_size < P::kSmemMedium) smem_size = P::kSmemMedium;
+ 
+diff --git a/csrc/libtorch_stable/topk_histogram_4096.cuh b/csrc/libtorch_stable/topk_histogram_4096.cuh
+index 5f9f823..b88d0b7 100644
+--- a/csrc/libtorch_stable/topk_histogram_4096.cuh
++++ b/csrc/libtorch_stable/topk_histogram_4096.cuh
+@@ -9,6 +9,8 @@
+ #include <cuda_runtime.h>
+ #include <cstdint>
+ 
++#include "canonical_topk.cuh"
++
+ namespace vllm {
+ namespace topk_histogram_4096 {
+ 
+@@ -77,11 +79,7 @@ __device__ __forceinline__ auto convert_to_uint32_v2(float x) -> uint32_t {
+ // bin 0-4095)
+ template <uint32_t kBits>
+ __device__ __forceinline__ uint32_t extract_coarse_bin_N(float x) {
+-  __half h = __float2half_rn(x);
+-  uint16_t bits = __half_as_ushort(h);
+-  uint16_t key = (bits & 0x8000) ? static_cast<uint16_t>(~bits)
+-                                 : static_cast<uint16_t>(bits | 0x8000);
+-  return key >> (16 - kBits);
++  return canonical_topk::half_key(x) >> (16 - kBits);
+ }
+ 
+ // running sum within each warp — thread 0 gets its own value, thread 1 gets
+@@ -122,7 +120,8 @@ __device__ __forceinline__ uint32_t warp_reduce_sum_full(uint32_t v) {
+ 
+ template <uint32_t TopK>
+ __device__ void tie_handle(const Tie* ties, uint32_t num_ties,
+-                           uint32_t num_above, int32_t* output, void* _smem) {
++                           uint32_t num_above, int32_t* output, void* _smem,
++                           uint32_t* canon) {
+   struct TS {
+     alignas(128) uint32_t counter;
+     alignas(128) MatchBin match;
+@@ -174,6 +173,7 @@ __device__ void tie_handle(const Tie* ties, uint32_t num_ties,
+       auto above = tot - (inter + wi2);
+       if (above < remain && above + hv >= remain) {
+         s->match = {tx, above, remain - above};
++        if (r == 3 && hv > remain - above) canon[0] = canonical_topk::kTie;
+       }
+     }
+     __syncthreads();
+@@ -187,9 +187,11 @@ __device__ void tie_handle(const Tie* ties, uint32_t num_ties,
+         active = false;
+       } else if (bin < thr)
+         active = false;  // below -> discard
+-      else if (r == 3)
++      else if (r == 3) {
++        canon[1] = key;
+         wpos = TopK - atomicAdd(&s->match.equal_count,
+                                 -1u);  // last round: place remaining
++      }
+     }
+     remain -= na;
+     if (!remain) break;  // all ties resolved early
+@@ -204,7 +206,7 @@ __device__ void tie_handle(const Tie* ties, uint32_t num_ties,
+ template <uint32_t TopK>
+ __device__ void tie_handle_large(const Tie* ties, uint32_t num_ties,
+                                  uint32_t num_above, int32_t* output,
+-                                 void* _smem) {
++                                 void* _smem, uint32_t* canon) {
+   static_assert(TopK > kBlockSize);
+   struct TS {
+     alignas(128) uint32_t counter;
+@@ -271,6 +273,7 @@ __device__ void tie_handle_large(const Tie* ties, uint32_t num_ties,
+       if (above < remain && above + hv >= remain) {
+         s->match = {
+             .bin = tx, .above_count = above, .equal_count = remain - above};
++        if (r == 3 && hv > remain - above) canon[0] = canonical_topk::kTie;
+       }
+     }
+     __syncthreads();
+@@ -292,6 +295,7 @@ __device__ void tie_handle_large(const Tie* ties, uint32_t num_ties,
+       } else if (bin < thr) {
+         active[e] = false;
+       } else if (r == 3) {
++        canon[1] = keys[e];
+         uint32_t wpos = TopK - atomicAdd(&s->match.equal_count, -1u);
+         if (wpos < TopK) {
+           output[wpos] = my_ties[e].idx;
+@@ -325,14 +329,17 @@ struct Histogram4096Smem {
+     uint32_t histogram[HIST_BINS];
+     Tie tie_buffer[TIE_CAPACITY];
+   };
++  // After the union: tie_handle's own state overlays the struct's start.
++  uint32_t canon[2];
++  canonical_topk::Scratch canon_scratch;
+ };
+ 
+ template <uint32_t TopK, uint32_t HIST_BITS,
+           uint32_t VECS_PER_THREAD = kHist4096VecsPerThread,
+           bool UsePredicatedLoads = false>
+-__device__ void histogram_4096_topk(const float* __restrict__ scores,
+-                                    int32_t* __restrict__ output,
+-                                    uint32_t length, void* _smem) {
++__device__ void histogram_4096_select(const float* __restrict__ scores,
++                                      int32_t* __restrict__ output,
++                                      uint32_t length, void* _smem) {
+   constexpr uint32_t HIST_BINS = 1 << HIST_BITS;
+   constexpr uint32_t ITEMS_PER_THREAD = HIST_BINS / kBlockSize;
+   static_assert(HIST_BINS >= kBlockSize,
+@@ -359,6 +366,7 @@ __device__ void histogram_4096_topk(const float* __restrict__ scores,
+   if (tx == 0) {
+     smem->counter_gt = 0;
+     smem->counter_eq = 0;
++    smem->canon[0] = canonical_topk::kExact;
+   }
+   if constexpr (UsePredicatedLoads) {
+     const bool row_aligned = (reinterpret_cast<uintptr_t>(scores) & 0xFu) == 0;
+@@ -480,6 +488,10 @@ __device__ void histogram_4096_topk(const float* __restrict__ scores,
+   // Phase 4: Tie-breaking
+   if (!need_tie) return;
+   __syncthreads();
++  if (num_equal > TopK) {
++    if (tx == 0) smem->canon[0] = canonical_topk::kFull;
++    return;
++  }
+ 
+   // Fast warp-ballot tie-breaking for small tie counts
+   const uint32_t num_ties = min(num_equal, static_cast<uint32_t>(TopK));
+@@ -487,7 +499,9 @@ __device__ void histogram_4096_topk(const float* __restrict__ scores,
+       TopK - num_above;  // pick exactly remaining elements to fill topK
+ 
+   auto is_greater = [](const Tie& a, const Tie& b) {
+-    return (a.score > b.score) || (a.score == b.score && a.idx < b.idx);
++    const uint32_t ka = canonical_topk::key(a.score);
++    const uint32_t kb = canonical_topk::key(b.score);
++    return ka > kb || (ka == kb && a.idx < b.idx);
+   };
+ 
+   if (num_ties <= kWarpSize) {
+@@ -516,15 +530,15 @@ __device__ void histogram_4096_topk(const float* __restrict__ scores,
+     const auto warp_id = tx / kWarpSize;
+     const auto lane1 = lane_id + kWarpSize;
+     const auto warp1 = warp_id + kWarpSize;
+-    const auto invalid = Tie{0xFFFFFFFF, -__FLT_MAX__};
+     const auto tie0 = smem->tie_buffer[lane_id];
+-    const auto tie1 = lane1 < num_ties ? smem->tie_buffer[lane1] : invalid;
++    const bool has1 = lane1 < num_ties;
++    const auto tie1 = has1 ? smem->tie_buffer[lane1] : tie0;
+     if (warp_id < num_ties) {
+       const auto target = smem->tie_buffer[warp_id];
+       const auto r0 =
+           __popc(__ballot_sync(0xFFFFFFFF, is_greater(tie0, target)));
+       const auto r1 =
+-          __popc(__ballot_sync(0xFFFFFFFF, is_greater(tie1, target)));
++          __popc(__ballot_sync(0xFFFFFFFF, has1 && is_greater(tie1, target)));
+       if (lane_id == 0 && r0 + r1 < topk_remain)
+         output[num_above + r0 + r1] = target.idx;
+     }
+@@ -533,21 +547,40 @@ __device__ void histogram_4096_topk(const float* __restrict__ scores,
+       const auto r0 =
+           __popc(__ballot_sync(0xFFFFFFFF, is_greater(tie0, target)));
+       const auto r1 =
+-          __popc(__ballot_sync(0xFFFFFFFF, is_greater(tie1, target)));
++          __popc(__ballot_sync(0xFFFFFFFF, has1 && is_greater(tie1, target)));
+       if (lane_id == 0 && r0 + r1 < topk_remain)
+         output[num_above + r0 + r1] = target.idx;
+     }
+   } else {
+     // Large tie count: fall back to 4-round radix-256 sort
+     if constexpr (TopK <= kBlockSize) {
+-      tie_handle<TopK>(smem->tie_buffer, num_ties, num_above, output, smem);
++      tie_handle<TopK>(smem->tie_buffer, num_ties, num_above, output, smem,
++                       smem->canon);
+     } else {
+       tie_handle_large<TopK>(smem->tie_buffer, num_ties, num_above, output,
+-                             smem);
++                             smem, smem->canon);
+     }
+   }
+ }
+ 
++// histogram_4096_select, then the row in its canonical form (canonical_topk).
++template <uint32_t TopK, uint32_t HIST_BITS,
++          uint32_t VECS_PER_THREAD = kHist4096VecsPerThread,
++          bool UsePredicatedLoads = false>
++__device__ void histogram_4096_topk(const float* __restrict__ scores,
++                                    int32_t* __restrict__ output,
++                                    uint32_t length, void* _smem) {
++  using Smem = Histogram4096Smem<TopK, HIST_BITS>;
++  auto* smem = static_cast<Smem*>(_smem);
++  histogram_4096_select<TopK, HIST_BITS, VECS_PER_THREAD, UsePredicatedLoads>(
++      scores, output, length, _smem);
++  __syncthreads();
++  canonical_topk::finish<kBlockSize>(
++      scores, 1, static_cast<int>(length), TopK, output, 0, output,
++      smem->canon[0], smem->canon[1], smem->histogram, Smem::HIST_BINS,
++      &smem->canon_scratch);
++}
++
+ template <uint32_t TopK, uint32_t HIST_BITS,
+           uint32_t VECS_PER_THREAD = kHist4096VecsPerThread>
+ __device__ __noinline__ void histogram_4096_topk_predicated(
+diff --git a/csrc/libtorch_stable/verity_topk_bindings.cpp b/csrc/libtorch_stable/verity_topk_bindings.cpp
+new file mode 100644
+index 0000000..ad2c776
+--- /dev/null
++++ b/csrc/libtorch_stable/verity_topk_bindings.cpp
+@@ -0,0 +1,21 @@
++// The canonical selectors (canonical_topk.cuh) as ops of their own namespace,
++// beside vLLM's _C ones and with their schemas.
++
++#include "ops.h"
++
++#include <torch/csrc/stable/library.h>
++
++STABLE_TORCH_LIBRARY(verity_dsa_topk, ops) {
++  ops.def(
++      "top_k_per_row_prefill(Tensor logits, Tensor rowStarts, Tensor rowEnds, "
++      "Tensor! indices, int numRows, int stride0, "
++      "int stride1, int topK) -> ()");
++  ops.def(
++      "persistent_topk(Tensor logits, Tensor lengths, Tensor! output, "
++      "Tensor workspace, int k, int max_seq_len) -> ()");
++}
++
++STABLE_TORCH_LIBRARY_IMPL(verity_dsa_topk, CUDA, ops) {
++  ops.impl("top_k_per_row_prefill", TORCH_BOX(&top_k_per_row_prefill));
++  ops.impl("persistent_topk", TORCH_BOX(&persistent_topk));
++}
