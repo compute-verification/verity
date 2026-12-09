@@ -72,5 +72,5 @@ def test_no_prefill_backend_or_forced_mqa_takes_mqa(layer, vllm):
 
 def test_the_masked_route_is_refused_by_name_and_its_definitions_say_so():
     from verity_vllm.definitions.registry import masked_mha_fa4
-    assert "MaskedMhaBlackwell_v1" in D.MASKED_REFUSED
+    assert "refused by name" in D.MASKED_REFUSED
     assert "vllm_dsa_dense.MASKED_REFUSED" in masked_mha_fa4.Fa4Ex2Poly.conformance

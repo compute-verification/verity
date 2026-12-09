@@ -97,7 +97,7 @@ def _masked_mha(layer, T: int, rows: int) -> bool:
 
 
 #: the Build's refusal of the ``"masked"`` route: `masked_mha_fa4`'s Definitions are hardware-checked, and no Build leaf exports them
-MASKED_REFUSED = "masked MHA prefill past TOPK keys (FA4, MaskedMhaBlackwell_v1): refused by name, no Build leaf exports it"
+MASKED_REFUSED = "masked MHA prefill past TOPK keys (FA4): refused by name, no Build leaf exports it"
 
 
 def prefill_route(layer, T: int, rows: int, topk: int) -> str:
