@@ -12,7 +12,8 @@ public import Proofs.Properties.Onsite.WipeList
 On site's spec is sound at 0 for communication's `OnsiteHeld` (`Communication.onsiteHolds`), for remote's three
 entries' runs and their ties (`Shared.onsiteHolds`), for PoUS's `OnsiteHeld` (`Space.onsiteHolds`) and for the wipe's
 (`Wipe.onsiteHolds`), so for all at their errors' sum, 0 (`Core.Spec.soundForAnd`). Each reads the statement the
-verifier holds at place 0, one message, so the statement each reads is one (`onsiteHolds`). It takes `Properties.Remote.CallerCheckSound` by name, as SPOT's does.
+verifier holds at place 0, one message, so the statement each reads is one (`onsiteHolds`). It takes
+`Properties.Remote.CallerCheckSound` by name, as SPOT's does.
 -/
 
 @[expose] public section
