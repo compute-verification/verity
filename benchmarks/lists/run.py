@@ -246,7 +246,7 @@ def programs(id: str, device: RS.Device, record: dict) -> dict[str, dict]:
 
 def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     """The list `id`'s run on `phase` -> its entries' parameters and each party's capabilities. The prover's input
-    opens with the statement it says as the run's first message (`loop.stated`): what each entry's check publishes, by
+    opens with the statement it says as the run's first message (`loop.adaptive`): what each entry's check publishes, by
     id, the values the entries name alike, and what serving made, by its name (`taken`). Onsite's adds communication's entry, network attestation's run over
     `period_case`'s smallest accepted monitoring period, and space's, bandwidth's and the wipe's on the memory list's
     committed store. The auditor's device answers SPOT's run's coins (`verifier_programs`), and the verifier's device
@@ -254,7 +254,7 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     params, outputs, values, made, given = remote(id, phase)
     each = programs(id, phase[0], coins_record(phase))
     if id == REMOTE:
-        said = loop.stated({"outputs": outputs, "values": values, "served": made}, loop.frame(given))
+        said = loop.adaptive({"outputs": outputs, "values": values, "served": made}, loop.frame(given))
         return params, {"prover": {"given": said, "programs": each["prover"]},
                         "verifier": {"programs": each["verifier"], "kept": phase[1]}}
     ML, NR = _neighbours()
@@ -266,7 +266,7 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     _need(communication["verdict"] == PC.ACCEPT, communication)
     (space, bandwidth, wiped), memory, store, stored, _, _ = ML.entries()
     (period_params,), heard = taken(id, [PC.ID], [period["params"]])
-    said = loop.stated({"outputs": {PC.ID: loop.outputs(communication), **outputs, **memory},
+    said = loop.adaptive({"outputs": {PC.ID: loop.outputs(communication), **outputs, **memory},
                         "values": {**values, "store": store}, "served": {**made, **heard, **stored}},
                        loop.frame([b"", policy_given, b"", b"", b"", sampled_given, b""]))
     return ([period_params, policy, space, work, bandwidth, sampled, wiped],

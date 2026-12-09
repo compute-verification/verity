@@ -1,7 +1,7 @@
 """PoUS's run as a spec on the runtime (`PousVerifier.RunSpec`, which `pous-run-protocol spec` hosts, here under the
 test signers' schemes): the prover, the memory attester and the verifier each ask the Lean loop for their moves. The
 prover's device holds the store, set up before the run under the verifier's salt (`period_prover.setup_store`), and
-the attester's the signing key, and the prover says the statement first (`Core.Hosted.stating`) (`period_prover.programs`, `memory_attester.programs`); every other byte is Lean's. One
+the attester's the signing key, and the prover says the statement first (`Core.Hosted.asAdaptive`) (`period_prover.programs`, `memory_attester.programs`); every other byte is Lean's. One
 honest run at a small point, on what that setup published, is accepted by the run's check, on the statement that says
 what the check publishes, and the record the attester signed has its own clock's readings: each block reached it one
 link's latency each way after it sent the index. Where the limit is shorter than that, the attester aborts at the
@@ -26,7 +26,7 @@ from verity.runtime.runner import run
 pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
 
 TEST_ID = mc.TEST_PREFIX + period.PROTOCOL
-STATED = f"stated({TEST_ID})"
+ADAPTIVE = f"adaptive({TEST_ID})"
 STORE = bytes(range(48))
 K, WARMUPS = 3, 1
 #: ns: each link takes 1 ms in a simulated run, so a block reaches the attester 2 ms after it sent the index
@@ -37,7 +37,7 @@ ATTESTER = "memory"
 def one_run(limit_ns: int):
     """One run at the small point with `K` timed rounds within `limit_ns`, on the store's setup: the run, the spec, and
     the evidence the prover's device gave."""
-    spec = loop.Hosted.of((str(D.build(LEAN, "pous-run-protocol")), "--test", "spec"), STATED)
+    spec = loop.Hosted.of((str(D.build(LEAN, "pous-run-protocol")), "--test", "spec"), ADAPTIVE)
     point = period.point_for(len(STORE), period.W, period.C0, k=K, limit_ns=limit_ns)
     signer = M.test_signer(M.SECRETS[0], 2, 1)
     held = period_prover.setup_store(STORE, b"the verifier's secret", point)
@@ -49,7 +49,7 @@ def one_run(limit_ns: int):
     programs, evidence = period_prover.programs(held), []
     prover = {**programs, "evidence": lambda session: evidence.append(programs["evidence"](session)) or evidence[-1]}
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"pous run spec",
-            authenticate=False, capabilities={"prover": {"programs": {TEST_ID: prover}, "given": loop.stated(statement, b"")},
+            authenticate=False, capabilities={"prover": {"programs": {TEST_ID: prover}, "given": loop.adaptive(statement, b"")},
                                               ATTESTER: {"programs": {TEST_ID: mc.programs(signer)}}})
     return r, spec, evidence
 

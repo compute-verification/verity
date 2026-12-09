@@ -1,6 +1,6 @@
 """The toy specs of `CoreProtocol.SpecExample` and `CoreProtocol.RecExample` as the runtime runs them (`verity.runtime.loop`), each with a run's
 parameters, its statement and what each party's machine gives it. `core-spec-example` hosts them, each with a statement
-said in the run (`Core.Hosted.stating`), whose prover is given the statement and then its input (`loop.stated`)."""
+said in the run (`Core.Hosted.asAdaptive`), whose prover is given the statement and then its input (`loop.adaptive`)."""
 
 from __future__ import annotations
 
@@ -28,22 +28,22 @@ DEADLINE = 60_000_000_000
 AUDIT = {"challenges": 2, "block": 2, "deadline": DEADLINE}
 
 
-def stated(id: str) -> str:
+def adaptive(id: str) -> str:
     """The id of the spec `id` with its statement said in the run."""
-    return f"stated({id})"
+    return f"adaptive({id})"
 
 
 SAMPLED = "sampled(example/echo)"
 #: the signed toy's own id, which its device's functions are under
 SIGNING = "example/signed"
-ECHO, OPENED, AUDITED, OVER, COUNTED, SIGNED, SIZED = map(stated, (
-    "example/echo", "example/opened", "example/audit", "over(example/echo)", "example/counted", SIGNING,
+ECHO, OPENED, AUDITED, FOR_EACH, COUNTED, SIGNED, SIZED = map(adaptive, (
+    "example/echo", "example/opened", "example/audit", "forEach(example/echo)", "example/counted", SIGNING,
     "example/sized"))
 WINDOWED = "example/windowed"
 #: ns: the window, and how long after it the second answer may still come
 WINDOW = {"window": 50_000_000, "deadline": 10_000_000}
-THREE = stated("[example/echo, example/audit, over(example/echo)]")
-REC = stated("rec(example/echo,example/sha512,example/shown)")
+THREE = adaptive("[example/echo, example/audit, forEach(example/echo)]")
+REC = adaptive("rec(example/echo,example/sha512,example/shown)")
 REC_SAMPLED = f"rec({SAMPLED},example/sha512,example/shown)"
 #: bytes: the most in the toy outer argument system's message
 SHOWN = 256
@@ -59,7 +59,7 @@ RUNS: dict[str, tuple[Any, Any, dict[str, dict[str, Any]]]] = {
     ECHO: (None, V.hex(), {"prover": {"given": V}}),
     OPENED: (None, V.hex(), {"prover": {"given": V}}),
     AUDITED: (AUDIT, DIGESTS, {"prover": {"given": STORE}}),
-    OVER: (None, [V.hex(), V.hex()], {"prover": {"given": V}}),
+    FOR_EACH: (None, [V.hex(), V.hex()], {"prover": {"given": V}}),
     SAMPLED: ({"blocks": 3, "block": 2, "samples": 2}, None, {"prover": {"given": STORE}}),
     COUNTED: (None, 1, {}),
     SIGNED: (KEY.hex(), V.hex(), {MEMORY: {"programs": {SIGNING: {"sign": sign}}}}),
@@ -91,11 +91,11 @@ def config(id: str, **params: Any) -> dict:
 
 def capabilities(party: str, id: str = THREE, **said: Any) -> dict[str, Any]:
     """What `party`'s machine gives it in a run of `id`. Where the spec's statement is said in the run, the prover is
-    given the statement, `RUNS`'s or ``said["statement"]``, and then its input (`loop.stated`)."""
+    given the statement, `RUNS`'s or ``said["statement"]``, and then its input (`loop.adaptive`)."""
     machine = RUNS[id][2].get(party, {})
-    if party != loop.PROVER or not id.startswith("stated("):
+    if party != loop.PROVER or not id.startswith("adaptive("):
         return machine
-    return {**machine, "given": loop.stated(said.get("statement", RUNS[id][1]), machine.get("given", b""))}
+    return {**machine, "given": loop.adaptive(said.get("statement", RUNS[id][1]), machine.get("given", b""))}
 
 
 def protocol(config: dict) -> ProtocolDef:
