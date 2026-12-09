@@ -28,6 +28,10 @@ directory its files go to, ``private``, the directory on the node for its files 
   With ``logits`` in it (``private``, ``timeout_s``), the logits each id of a class of ``ids`` was selected from too:
   rank 0 of Model Runner V2 keeps each emitting request's row at its sampler (`_logits_runner`) and commits each class's
   once the window sends it its spans, keeping their rows and salts under the ``private`` it names;
+- ``autotune``: every process reads and writes FlashInfer's autotune results (vLLM's `resolve_flashinfer_autotune_file`)
+  in ``autotune_configs.json`` of vLLM's directory override (`AUTOTUNE_ENV`), whatever its config hash
+  (`_autotune_file`): a replay's engine, whose hash is not the served one's, runs the tactics put there, the served
+  engine's, instead of timing its own;
 
 and with ``edges_s`` (seconds after the first request whose id holds ``edge_tag``) or ``every_s`` (an edge each
 ``every_s`` seconds of a load's serving) every engine core takes a replay block's boundary state at each edge
@@ -56,6 +60,8 @@ from pathlib import Path
 from typing import Any
 
 ENV = "VERITY_SERVETAX"
+#: vLLM's directory override for FlashInfer's autotune results
+AUTOTUNE_ENV = "VLLM_FLASHINFER_AUTOTUNE_CACHE_DIR"
 #: how long a scheduler holds no request before `IdleReset` empties the prefix cache for the next. A client's passes
 #: are further apart than this (`serve_tax.IDLE_S`); a scheduler that sits empty this long inside a pass is emptied
 #: there too, which the record of the resets shows
@@ -679,6 +685,15 @@ def _init(init: Callable[..., None], cfg: Mapping[str, Any]) -> Callable[..., No
     return __init__
 
 
+def _autotune_file(module: Any) -> None:
+    """Every config hash of vLLM's autotune file (``module``, its `flashinfer_autotune_cache`) the empty name, so that
+    the file is ``autotune_configs.json`` of `AUTOTUNE_ENV`'s directory. The hash, not the resolver, is replaced:
+    the warmups bind the resolver by name when they are imported, and it reads the hash from its module."""
+    if not os.environ.get(AUTOTUNE_ENV):
+        raise RuntimeError(f"{ENV}: autotune names the file in {AUTOTUNE_ENV}'s directory, and it is unset")
+    module.flashinfer_autotune_cache_hash = lambda runner: ""
+
+
 def register() -> None:
     """Install `config`'s changes on every V1 scheduler this process builds. Idempotent."""
     cfg = config()
@@ -687,6 +702,10 @@ def register() -> None:
     from verity_vllm.engine.hooks import Hooks
     from vllm.v1.core.sched.scheduler import Scheduler
 
+    if cfg.get("autotune"):
+        from vllm.model_executor.warmup import flashinfer_autotune_cache
+
+        _autotune_file(flashinfer_autotune_cache)
     hooks = Hooks(tag="serve-tax")
     hooks.wrap(Scheduler, "__init__", lambda init: _init(init, cfg))
     if (cfg.get("boundary_rows") or {}).get("tables"):

@@ -543,6 +543,56 @@ def test_compare_counts_steps_rows_and_tokens_that_differ(tmp_path: Path):
     assert (c["requests_tokens_differing"], c["token_positions_differing"], c["bit_exact"]) == (1, 1, False)
     assert c["requests_differing"] == [{"request": rid("sat1", 1), "tokens": 2, "tokens_replayed": 2, "first_position": 1,
                                         "positions": 1}]
+    assert c["first_steps"] == [{"step": 1, "rows": {"served": w["steps"][1]["rows"], "replayed": [[rid("sat1", 0), 2, 1]]}}]
+    assert R.compare(w, same)["first_steps"] == []
+
+
+def test_first_steps_sets_each_differing_field_of_the_first_steps_side_by_side():
+    served = [{"step": s, "rows": [["a", s, 1]], "emitted": {"a": 1}, "t": s} for s in range(8)]
+    mine = [dict(s, t=0.0) for s in served]
+    mine[3] = dict(mine[3], emitted={"a": 6})
+    mine[7] = dict(mine[7], rows=[])
+    assert R.first_steps(served, mine) == [{"step": 3, "emitted": {"served": {"a": 1}, "replayed": {"a": 6}}}]
+    assert R.first_steps(served, mine[:2]) == [{"step": s, **{f: {"served": served[s][f], "replayed": None}
+                                                              for f in ("rows", "emitted")}} for s in range(2, 6)]
+
+
+def test_a_replay_runs_the_served_engines_autotune_tactics_whatever_its_config_hash(tmp_path: Path,
+                                                                                     monkeypatch: pytest.MonkeyPatch):
+    """A FlashInfer tactic is a kernel's own order of sums, and vLLM keys its tactics file by the engine's config hash,
+    which a replay's engine doesn't share with the served one's: timed afresh, its tactics differ, and so do its tokens."""
+    monkeypatch.setattr(R.S, "check_plugins", lambda env, arm: None)
+    monkeypatch.delenv(R.S.AUTOTUNE_ENV, raising=False)
+    site = tmp_path / "site"
+    tactics = tmp_path / "flashinfer_autotune.json"
+    tactics.write_text(json.dumps({"_metadata": {"gpu": "B300"}, "('moe', ((1, 6144),))": ["MoERunner", [32, 3]]}))
+    for arm in ("prod-record", "record", "no such arm"):
+        under = R.served_under(arm, site, tmp_path / "private", tactics)
+        ran = Path(under[R.S.AUTOTUNE_ENV]) / R.TACTICS
+        assert ran.parent == site / "autotune" and ran.read_bytes() == tactics.read_bytes()
+        # servetax_plugin's autotune alone: none of the arm's recording, the replay keeps its own trace
+        cfg = json.loads(under[R.S.PLUGIN_ENV])
+        assert cfg["autotune"] and not {"record", "ids"} & set(cfg)
+        assert "verity_serve_tax = servetax_plugin:register" in (
+            site / "verity_serve_tax-0.0.dist-info" / "entry_points.txt").read_text()
+    assert R.served_under("record", site, None) == {}
+    assert R.tactics_ran(None, {}) == {"fresh": True}
+    ran.write_text(json.dumps({"_metadata": {"gpu": "B300"}, "_generation": "x", "('moe', ((1, 6144),))": ["MoERunner", [32, 3]]}))
+    assert R.tactics_ran(tactics, under) == {"fresh": False, "served": R.S.file_digest(tactics), "as_served": True}
+    ran.write_text(json.dumps({"('moe', ((1, 6144),))": ["MoERunner", [16, 3]]}))
+    assert not R.tactics_ran(tactics, under)["as_served"]
+
+
+def test_the_plugins_autotune_names_one_file_whatever_the_config_hash(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """vLLM's resolver joins its directory override and the hash: the empty hash leaves the override's own file."""
+    module = types.SimpleNamespace(flashinfer_autotune_cache_hash=lambda runner: "6bc2542e")
+    monkeypatch.delenv(P.AUTOTUNE_ENV, raising=False)
+    with pytest.raises(RuntimeError, match="unset"):
+        P._autotune_file(module)
+    monkeypatch.setenv(P.AUTOTUNE_ENV, str(tmp_path))
+    P._autotune_file(module)
+    assert Path(P.os.environ[P.AUTOTUNE_ENV]) / module.flashinfer_autotune_cache_hash(None) / R.TACTICS == tmp_path / R.TACTICS
+    assert P.AUTOTUNE_ENV == R.S.AUTOTUNE_ENV
 
 
 def test_token_diff_counts_a_shorter_replay_from_where_it_stops():

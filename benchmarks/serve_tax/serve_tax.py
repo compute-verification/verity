@@ -227,6 +227,12 @@ PRODUCTION = tomllib.loads((ROOT / "benchmarks/production.toml").read_text(encod
 PROFILE = PRODUCTION["profiles"]
 SCHEMA = "verity-bench/serve-tax/v0"
 PLUGIN_ENV = "VERITY_SERVETAX"
+#: vLLM's directory override for FlashInfer's autotune results (`servetax_plugin`'s ``autotune``)
+AUTOTUNE_ENV = "VLLM_FLASHINFER_AUTOTUNE_CACHE_DIR"
+#: the FlashInfer autotune results a server ran, in its server directory (`keep_autotune`)
+AUTOTUNE_FILE = "flashinfer_autotune.json"
+#: the line of a server's log naming the autotune file its engine read and wrote
+AUTOTUNE_LINE = "Using FlashInfer autotune cache file: "
 TICK_MIDDLEWARE = "verity_vllm.pipeline.scheme_plugin.Front"
 TICK_PLUGIN = ROOT / "adapters/vllm/verity_vllm/pipeline/scheme_plugin.py"
 #: two-sided 95% Student-t quantiles by degrees of freedom
@@ -274,6 +280,8 @@ class Arm:
     #: `BASE_ARGS` no recipe sets left to vLLM's own defaults (`UNPUBLISHED`), behind the job's front end (`FRONT_ENDS`),
     #: with the flags of vLLM's own the job adds to the line (`published_args`)
     published: bool = False
+    #: the recipe's flags (`Model.published`) the arm's line leaves off, each with its value where it takes one
+    drops: tuple[str, ...] = ()
     #: whether a sampled pass's client sends the arm each user's seed though the arm keeps no record (`sends_seed`): the
     #: client's part of a recording arm on a server that has none of our changes
     seeds: bool = False
@@ -301,6 +309,8 @@ TOPK = (("verity_dsa_topk = dsa_topk:register", "benchmarks/dsa_topk"),)
 TOPK_ENV = {"VERITY_DSA_TOPK": "canonical", "VERITY_DSA_TOPK_LOG": f"{PRIVATE}/topk-log"}
 #: the route capture's vLLM plugin, which records into the arm's ``routes/`` (`server_env`)
 ROUTES = (("verity_route_capture = route_capture_plugin:register", "benchmarks/route_capture"),)
+#: the recipe's speculative decoding, as flags an arm leaves off (`Arm.drops`)
+SPECULATIVE = ("--speculative-config.method", "--speculative-config.num_speculative_tokens")
 #: the boundary commitment's object (`verity_vllm.pipeline.boundary_windows.BoundaryWindows.of`): a replay block of
 #: one check a served id with the check template's body in place, a window closed when it drains
 ROWS = {"inline": True, "per_prompt": 0, "per_output": 1, "drained": True}
@@ -380,6 +390,14 @@ ARMS = {
     "prod-record-routes": Arm("prod-record", "+ the route capture, as prod-routes has it: a card whose vLLM selects the "
                               "top-k only through the canonical top-k's fallback (a B300) serves this arm",
                               plugin=("record", "ids"), env=TOPK_ENV, general=(*TOPK, *ROUTES), published=True),
+    "prod-record-routes-no-cache": Arm("prod-record-routes", "prod-record-routes with prefix caching off: a rung of the "
+                                       "replay's ladder, each rung one switch from the next",
+                                       ("--no-enable-prefix-caching",), plugin=("record", "ids"), env=TOPK_ENV,
+                                       general=(*TOPK, *ROUTES), published=True),
+    "prod-record-routes-no-mtp-no-cache": Arm("prod-record-routes-no-cache", "prod-record-routes-no-cache with the "
+                                              "recipe's speculative decoding off: the replay ladder's first rung",
+                                              ("--no-enable-prefix-caching",), plugin=("record", "ids"), env=TOPK_ENV,
+                                              general=(*TOPK, *ROUTES), published=True, drops=SPECULATIVE),
     "prod-record-bisect": Arm("prod", "prod-record with the canonical top-k's every failed row bisected by one program "
                               "(VERITY_DSA_TOPK=canonical-bisect): what its refinement saves, read apart",
                               plugin=("record", "ids"), env={**TOPK_ENV, "VERITY_DSA_TOPK": "canonical-bisect"},
@@ -403,6 +421,7 @@ CHANGES: dict[str, Callable[[Arm], bool]] = {
     "the step record": lambda a: "record" in a.plugin,
     "the served ids": lambda a: "ids" in a.plugin,
     "prefix caching off": lambda a: "--no-enable-prefix-caching" in a.args,
+    "speculative decoding off": lambda a: SPECULATIVE[0] in a.drops,
     "the two-stage boundary commitment": lambda a: "boundary_rows" in a.plugin,
     "the history tables": lambda a: bool(a.rows.get("tables")),
     "the canonical top-k": lambda a: a.env.get("VERITY_DSA_TOPK", "").startswith("canonical"),
@@ -796,6 +815,24 @@ def front_end(arm: Arm, given: str | None) -> str:
     return given or PYTHON if arm.published else PYTHON
 
 
+def dropped(line: Sequence[str], drops: Sequence[str]) -> tuple[str, ...]:
+    """``line`` without each flag of ``drops`` and its value where it takes one; refused where a recipe's line lacks one
+    (a model with no recipe has an empty line, which a job never starts)."""
+    missing = sorted(set(drops) - set(line))
+    if line and missing:
+        raise SystemExit(f"the arm leaves off {', '.join(missing)}, which the recipe's line doesn't set")
+    out: list[str] = []
+    skip = False
+    for i, x in enumerate(line):
+        if skip:
+            skip = False
+        elif x in drops:
+            skip = i + 1 < len(line) and not line[i + 1].startswith("--")
+        else:
+            out.append(x)
+    return tuple(out)
+
+
 def server_argv(arm: Arm, model: Model, checkpoint: Path, port: int, num_gpu_blocks: int | None = None,
                 max_model_len: int | str | None = None, front: str = PYTHON, added: Sequence[str] = (),
                 limits: bool = True) -> list[str]:
@@ -810,7 +847,7 @@ def server_argv(arm: Arm, model: Model, checkpoint: Path, port: int, num_gpu_blo
     serve = (["vllm.entrypoints.cli.main", "serve", str(checkpoint)] if front == RUST
              else ["vllm.entrypoints.openai.api_server", "--model", str(checkpoint)])
     mode = model.published_tokenizer.get(front)
-    published = (*model.published, *(("--tokenizer-mode", mode) if mode else ())) if arm.published else ()
+    published = (*dropped(model.published, arm.drops), *(("--tokenizer-mode", mode) if mode else ())) if arm.published else ()
     line = [sys.executable, "-m", *serve, "--served-model-name",
             model.served, "--host", "127.0.0.1", "--port", str(port), *model.args, *published, *base, *arm.args,
             *(["--num-gpu-blocks-override", str(num_gpu_blocks)] if num_gpu_blocks else []),
@@ -825,6 +862,19 @@ def server_argv(arm: Arm, model: Model, checkpoint: Path, port: int, num_gpu_blo
     if seed:
         line[line.index("--seed") + 1] = seed[0].split("=")[1]
     return [*line, *(x for x in added if x not in seed)]
+
+
+def keep_autotune(srv: Path) -> dict | None:
+    """The FlashInfer autotune results the server in ``srv`` runs, copied to ``srv``/`AUTOTUNE_FILE` once it is up: the
+    file its log names (`AUTOTUNE_LINE`), which its engine read and wrote as it started, and which a replay of its
+    windows runs (`replay.served_under`). None where its log names none (no FlashInfer autotune) or the file is gone."""
+    log = srv / "server.log"
+    named = [line.split(AUTOTUNE_LINE, 1)[1].strip() for line in log.read_text(errors="replace").splitlines()
+             if AUTOTUNE_LINE in line] if log.is_file() else []
+    if not named or not Path(named[-1]).is_file():
+        return None
+    shutil.copyfile(named[-1], srv / AUTOTUNE_FILE)
+    return {"from": named[-1], "sha256": file_digest(srv / AUTOTUNE_FILE)}
 
 
 def server_env(arm: Arm, d: Path, site: Path, tick: dict | None, window_s: float,
@@ -861,6 +911,8 @@ def server_env(arm: Arm, d: Path, site: Path, tick: dict | None, window_s: float
         if not rows.get("check"):
             raise SystemExit("this arm's boundary commitment needs its check template, and the model names none "
                              "(Model.check): --boundary-rows, a JSON object with check (run.sh: BOUNDARY_ROWS)")
+    if "autotune" in arm.plugin:
+        env[AUTOTUNE_ENV] = str(d / "autotune")
     if arm.plugin:
         env[PLUGIN_ENV] = json.dumps({"out": str(d), "window_s": window_s,
                                       **{k: True for k in arm.plugin}, **(edges if arm.edges and edges else {}),
@@ -2100,6 +2152,7 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
     try:
         wait_ready(server, port, a.startup_s)
         meta["startup_s"] = round(time.monotonic() - t, 1)
+        meta["autotune"] = keep_autotune(srv)
         print(f"[serve-tax] {a.arm}: up in {meta['startup_s']} s", flush=True)
         if bench and arm.tick:
             import release_front
