@@ -134,4 +134,32 @@ def DsaLatentRowDsMla(B, S, kv, w, cs):
                       bind(RoPEHeadGptJV2, D=S.R), bind(DsMlaFp8Tile, T=S.TILE))
 
 
-DSA_DS_MLA_COMPOSITES = [DsMlaFp8Tile, DsaLatentRowDsMla]
+def _sig_row_fp8(S):
+    return ((("kv", Array(S.KVL + S.R, BF16)), ("w", Array(S.KVL, BF16)), ("cs", Array(S.R, BF16)), ("scale", F32)),
+            Tuple(Array(S.KVL + S.R, BF16), Array(S.KVL + S.R, E4M3)))
+
+
+@composite("DsaLatentRowFp8", 1, ["KVL", "R", "EPS"], _sig_row_fp8,
+           conformance="exact-model-tested: tests/adapters/vllm/tests/properties/glm53_ds_mla_write_capture_gpu.py --layout fp8")
+def DsaLatentRowFp8(B, S, kv, w, cs, scale):
+    """One token's program-1 row under the standard `fp8` layout (kernels.py:293-310), the layer's one f32 k_scale ``scale``:
+    latent is `DsaLatentRowDsMla_v1`'s (kv_c_out, k_pe_out), and the cache row's KVL + R bytes are e4m3 of `div.full(v, scale)`
+    for v the norm's f32 y_i, then each rotated pair's f32 before its bf16 rounding, `fma(x0, cos, -RN(x1*sin))` and
+    `fma(x0, sin, RN(x1*cos))` (`RoPEHeadGptJ_v2`'s lines)."""
+    check_row(S.KVL, S.R, WARP, S.EPS)
+    o = D.word_ops(B)
+    r = B.call(bind(DN.DsaRMSNormSumSq, N=S.KVL, EPS=S.EPS), kv[0:S.KVL])
+    y = [o.mul(o.mul(r, o.cvt(kv[i])), o.cvt(w[i])) for i in range(S.KVL)]
+    kpe = B.call(bind(RoPEHeadGptJV2, D=S.R), kv[S.KVL:S.KVL + S.R], cs)
+    rot = []
+    for i in range(S.R // 2):
+        x0, x1 = o.cvt(kv[S.KVL + 2 * i]), o.cvt(kv[S.KVL + 2 * i + 1])
+        c, s = o.cvt(cs[i]), o.cvt(cs[S.R // 2 + i])
+        rot += [o.fma(x0, c, o.neg(o.mul(x1, s))), o.fma(x0, s, o.mul(x1, c))]
+    rcp = o.rcp(scale)
+    q = [o.e4m3(o.mul(o.scale_a(v, scale), rcp)) for v in y + rot]
+    latent = concat([*(B.call(P.F2fpBf16, v).refs for v in y), kpe.refs])
+    return tuple_of(Coll(Array(S.KVL + S.R, BF16), latent), Coll(Array(S.KVL + S.R, E4M3), concat([v.refs for v in q])))
+
+
+DSA_DS_MLA_COMPOSITES = [DsMlaFp8Tile, DsaLatentRowDsMla, DsaLatentRowFp8]
