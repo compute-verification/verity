@@ -5,8 +5,8 @@ public import Proofs.Properties.Spec.ListPerm
 /-!
 # A list's soundness from an entry's where entries have attesters: the simulation
 
-The simulation of `ListSim` for a list whose entries have attesters. A prover against the list gives a prover against
-its entry `k` (`ListWith.proverOf`) that runs the list's run beside the entry's: it plays the list prover and every
+The simulation of `AllSim` for a list whose entries have attesters. A prover against the list gives a prover against
+its entry `k` (`AllWith.proverOf`) that runs the list's run beside the entry's: it plays the list prover and every
 honest party of the list (`honest`) outside entry `k` itself, each on its own device, and an attester on what the list
 prover names it observes. It spends a turn on the list prover's move inside entry `k` (`Kind.forward`), on a message
 to no one ahead of every move (`Kind.junk`) where some move outside entry `k` comes first, and on a wait (`Kind.low`)
@@ -20,9 +20,9 @@ store under the ids entry `k` uses (`Agree`).
 
 @[expose] public section
 
-namespace Core.Spec.ListWith
+namespace Core.Spec.AllWith
 
-open Verity ListSim
+open Verity AllSim
 
 /-- Party `q`'s algorithm in the entry `E`, where an attester observes what `o` names. -/
 def honestAlg (E : (S : Spec) × S.Params × S.Statement) (o : String → ByteArray) : Party → Algorithm
@@ -36,7 +36,7 @@ def entryMoveOf (q : Party) (E : (S : Spec) × S.Params × S.Statement) (o : Str
   if E.1.parties.contains q then honestAlg E o q (held.inside j) d else .done none
 
 /-- The list's honest parties: its parties but the prover, none twice. -/
-def honest (specs : List Spec) : List Party := (Spec.list specs).parties.filter (· != .prover)
+def honest (specs : List Spec) : List Party := (Spec.all specs).parties.filter (· != .prover)
 
 /-- A message inside entry `k` that the prover against entry `k` does not hold: the prover neither sends nor receives
 it. -/
@@ -52,7 +52,7 @@ def randOf (need : Party → Nat) (coins : ByteArray) : List Party → Nat → P
 
 section Sim
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device) (P : Prover)
 
 /-- The moves of party `q`'s walk in each entry at `σ`, where an attester observes `o`, with the randomness `r`, and
@@ -87,7 +87,7 @@ structure Plan where
   need : Party → Nat
 
 /-- The plan's turn and kind as `entryStep` reads them. -/
-def Plan.toListSim (p : Plan) : ListSim.Plan := ⟨p.turn, p.kind, 0⟩
+def Plan.toAllSim (p : Plan) : AllSim.Plan := ⟨p.turn, p.kind, 0⟩
 
 /-- How many bytes every honest party flips outside entry `k` where its plan is `p`. -/
 def Plan.needs (p : Plan) : Nat := ((honest specs).map p.need).sum
@@ -120,19 +120,19 @@ def turnOf (p : Plan) : Turn where
 
 /-- The list's step at `σ` as the prover against entry `k` has it, where no move inside entry `k` is made and each
 honest party's randomness is `r`. -/
-def listStep (σ : State) (turn : Turn) (r : Party → Nat → Option ByteArray) : Run ⊕ Run :=
+def allStep (σ : State) (turn : Turn) (r : Party → Nat → Option ByteArray) : Run ⊕ Run :=
   step (sendAt device σ turn) turn.first
     ((honest specs).map (fun q => (q, partyMove specs pp x k device q σ turn.observed (r q) (.wait none []))) ++
       [(.prover, turn.move)]) σ.run
 
 /-- **The list's state after a step**, as the prover against entry `k` has it: from `σ` and its plan `p` there, where
 it had `prev` of the entry's run at the step and has `now` after it. Where its turn was its own message to no one or
-the entry's run waited, the list's step is the one `listStep` makes; else it is the entry's message (`entryStep`). -/
+the entry's run waited, the list's step is the one `allStep` makes; else it is the entry's message (`entryStep`). -/
 def advance (σ : State) (p : Plan) (prev now : Seen) : State :=
   let r := randOf p.need now.coins (honest specs) 0
   let ran := now.messages = prev.messages + 1 ∧ p.kind ≠ .junk
-  let run := if ran then entryStep k σ p.toListSim prev now
-    else match listStep specs pp x k device σ p.turn r with
+  let run := if ran then entryStep k σ p.toAllSim prev now
+    else match allStep specs pp x k device σ p.turn r with
       | .inl run | .inr run => run
   { run
     arrival := fun t q => if t = σ.run.log.size + σ.run.waits then p.turn.arrival q else σ.arrival t q
@@ -168,7 +168,7 @@ structure Agree (k : Nat) (inK : Party → Prop) (uses : String → Prop) (σ τ
 entry `k`'s of the list's but for messages the prover sends to no other party; the two have had as many messages and
 waits; each honest party of `S` stores the same under each id `S` uses, and gets the prover's messages when the list's
 does; and what the prover against entry `k` has of the entry's run gives a state that agrees with the list's. -/
-structure Rel (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+structure Rel (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
     (S : Spec) (uses : String → Prop) (device : Party → Nat → Device) (P : Prover) (σL σS : State) : Prop where
   shared : shared σS.run.log = shared (σL.run.log.inside k)
   count : σS.run.log.size + σS.run.waits = σL.run.log.size + σL.run.waits
@@ -177,4 +177,4 @@ structure Rel (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.lis
   replay : Agree k (fun q => q ∈ S.parties ∧ q ≠ .prover) uses
     (replay specs pp x k device P (seenAt device σS :: σS.seen)) σL
 
-end Core.Spec.ListWith
+end Core.Spec.AllWith

@@ -5,9 +5,9 @@ public import Proofs.Properties.Spec.Loop
 /-!
 # A stated spec's verdict
 
-`stated_verdictAt`: an accepted run of `S.stated` read the first message, and the relay where there is one, before any
+`adaptive_verdictAt`: an accepted run of `S.adaptive` read the first message, and the relay where there is one, before any
 entry the loop records, so on every log the loop reaches the walk is the run of `S` on the statement read
-(`stated_two_ok`, `stated_three_ok`), which tracks (`prefix_tracks`); the last check's reading of the relay as the
+(`adaptive_two_ok`, `adaptive_three_ok`), which tracks (`prefix_tracks`); the last check's reading of the relay as the
 first message holds of the held entries (`runs_held`).
 -/
 
@@ -31,39 +31,39 @@ section Stated
 variable (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement) (pp : S.Params)
   (d : Device)
 
-abbrev statedParties : List Party := (S.parties ++ [Party.prover, .verifier]).eraseDups
+abbrev adaptiveParties : List Party := (S.parties ++ [Party.prover, .verifier]).eraseDups
 
-/-- The prover's first message of `S.stated`. -/
+/-- The prover's first message of `S.adaptive`. -/
 abbrev said0 : Message (ByteArray × S.Input) :=
   { sender := .prover, receivers := [.verifier], size := most pp, exact := false,
     compute := fun view => pure view.given.1 }
 
-/-- The verifier's relay of `S.stated`. -/
+/-- The verifier's relay of `S.adaptive`. -/
 abbrev relay : Message (ByteArray × S.Input) :=
-  { sender := .verifier, receivers := (statedParties S).erase .verifier, size := most pp, exact := false,
+  { sender := .verifier, receivers := (adaptiveParties S).erase .verifier, size := most pp, exact := false,
     compute := fun view => pure (view.held.bytes 0) }
 
 /-- The walk of the run of `S` on `x` at place `K` and the last round after it. -/
 abbrev runAt (x : S.Statement) (K : Nat) (L : Log) (h : Held) : Move :=
-  (S.run pp x (fun w : ByteArray × S.Input => w.2) (.last (checkAt K))).walk .verifier d id (statedParties S) () L h
+  (S.run pp x (fun w : ByteArray × S.Input => w.2) (.last (checkAt K))).walk .verifier d id (adaptiveParties S) () L h
     none
 
 variable {S id most read pp d}
 
-theorem stated_move {L : Log} {mv : Move}
-    (hs : (said0 S most pp).step .verifier d id (statedParties S) () L #[] = .move mv) :
-    build (S.stated id most read) pp .verifier () () L d = mv := by
-  simp only [build, Spec.stated]
+theorem adaptive_move {L : Log} {mv : Move}
+    (hs : (said0 S most pp).step .verifier d id (adaptiveParties S) () L #[] = .move mv) :
+    build (S.adaptive id most read) pp .verifier () () L d = mv := by
+  simp only [build, Spec.adaptive]
   rw [walk_round]
   simp only [Message.holds, List.contains, List.elem, beq_self_eq_true, Bool.or_true, Bool.not_true, ite_false,
     Bool.false_eq_true]
   rw [hs]
 
-theorem stated_two {L L' : Log} {r : Option ByteArray} {h' : Held} (hlen : (statedParties S).length ≤ 2)
-    (hs : (said0 S most pp).step .verifier d id (statedParties S) () L #[] = .on r L' h') :
-    (∃ b x, r = some b ∧ read b = .ok x ∧ build (S.stated id most read) pp .verifier () () L d = runAt S id pp d x 1 L' h')
-      ∨ ∃ why, build (S.stated id most read) pp .verifier () () L d = lastMove .verifier d id (fun _ => throw why) L' h' := by
-  simp only [build, Spec.stated]
+theorem adaptive_two {L L' : Log} {r : Option ByteArray} {h' : Held} (hlen : (adaptiveParties S).length ≤ 2)
+    (hs : (said0 S most pp).step .verifier d id (adaptiveParties S) () L #[] = .on r L' h') :
+    (∃ b x, r = some b ∧ read b = .ok x ∧ build (S.adaptive id most read) pp .verifier () () L d = runAt S id pp d x 1 L' h')
+      ∨ ∃ why, build (S.adaptive id most read) pp .verifier () () L d = lastMove .verifier d id (fun _ => throw why) L' h' := by
+  simp only [build, Spec.adaptive]
   rw [walk_round]
   simp only [Message.holds, List.contains, List.elem, beq_self_eq_true, Bool.or_true, Bool.not_true, ite_false,
     Bool.false_eq_true]
@@ -75,15 +75,15 @@ theorem stated_two {L L' : Log} {r : Option ByteArray} {h' : Held} (hlen : (stat
     | error why => exact .inr ⟨_, by simp only [hr]; exact walk_last _ _ _ _ _ _ _⟩
     | ok x => exact .inl ⟨b, x, rfl, hr, by simp only [hr]⟩
 
-theorem stated_three {L L' : Log} {r : Option ByteArray} {h' : Held} (hlen : ¬ (statedParties S).length ≤ 2)
-    (hs : (said0 S most pp).step .verifier d id (statedParties S) () L #[] = .on r L' h') :
-    match (relay S most pp).step .verifier d id (statedParties S) () L' h' with
-    | .move mv => build (S.stated id most read) pp .verifier () () L d = mv
+theorem adaptive_three {L L' : Log} {r : Option ByteArray} {h' : Held} (hlen : ¬ (adaptiveParties S).length ≤ 2)
+    (hs : (said0 S most pp).step .verifier d id (adaptiveParties S) () L #[] = .on r L' h') :
+    match (relay S most pp).step .verifier d id (adaptiveParties S) () L' h' with
+    | .move mv => build (S.adaptive id most read) pp .verifier () () L d = mv
     | .on r1 L'' h'' =>
       (∃ b x, r1 = some b ∧ read b = .ok x ∧
-        build (S.stated id most read) pp .verifier () () L d = runAt S id pp d x 2 L'' h'') ∨
-      ∃ why, build (S.stated id most read) pp .verifier () () L d = lastMove .verifier d id (fun _ => throw why) L'' h'' := by
-  simp only [build, Spec.stated]
+        build (S.adaptive id most read) pp .verifier () () L d = runAt S id pp d x 2 L'' h'') ∨
+      ∃ why, build (S.adaptive id most read) pp .verifier () () L d = lastMove .verifier d id (fun _ => throw why) L'' h'' := by
+  simp only [build, Spec.adaptive]
   rw [walk_round]
   simp only [Message.holds, List.contains, List.elem, beq_self_eq_true, Bool.or_true, Bool.not_true, ite_false,
     Bool.false_eq_true]
@@ -101,23 +101,23 @@ theorem stated_three {L L' : Log} {r : Option ByteArray} {h' : Held} (hlen : ¬ 
       | error why => exact .inr ⟨_, by simp only [hr]; exact walk_last _ _ _ _ _ _ _⟩
       | ok x => exact .inl ⟨b, x, rfl, hr, by simp only [hr]⟩
 
-theorem stated_two_ok {L L' : Log} {b : ByteArray} {x : S.Statement} {h' : Held}
-    (hlen : (statedParties S).length ≤ 2)
-    (hs : (said0 S most pp).step .verifier d id (statedParties S) () L #[] = .on (some b) L' h')
-    (hr : read b = .ok x) : build (S.stated id most read) pp .verifier () () L d = runAt S id pp d x 1 L' h' := by
-  simp only [build, Spec.stated]
+theorem adaptive_two_ok {L L' : Log} {b : ByteArray} {x : S.Statement} {h' : Held}
+    (hlen : (adaptiveParties S).length ≤ 2)
+    (hs : (said0 S most pp).step .verifier d id (adaptiveParties S) () L #[] = .on (some b) L' h')
+    (hr : read b = .ok x) : build (S.adaptive id most read) pp .verifier () () L d = runAt S id pp d x 1 L' h' := by
+  simp only [build, Spec.adaptive]
   rw [walk_round]
   simp only [Message.holds, List.contains, List.elem, beq_self_eq_true, Bool.or_true, Bool.not_true, ite_false,
     Bool.false_eq_true]
   rw [hs]
   simp only [hlen, ite_true, hr]
 
-theorem stated_three_ok {L L' L'' : Log} {r : Option ByteArray} {b : ByteArray} {x : S.Statement} {h' h'' : Held}
-    (hlen : ¬ (statedParties S).length ≤ 2)
-    (hs : (said0 S most pp).step .verifier d id (statedParties S) () L #[] = .on r L' h')
-    (hs1 : (relay S most pp).step .verifier d id (statedParties S) () L' h' = .on (some b) L'' h'')
-    (hr : read b = .ok x) : build (S.stated id most read) pp .verifier () () L d = runAt S id pp d x 2 L'' h'' := by
-  simp only [build, Spec.stated]
+theorem adaptive_three_ok {L L' L'' : Log} {r : Option ByteArray} {b : ByteArray} {x : S.Statement} {h' h'' : Held}
+    (hlen : ¬ (adaptiveParties S).length ≤ 2)
+    (hs : (said0 S most pp).step .verifier d id (adaptiveParties S) () L #[] = .on r L' h')
+    (hs1 : (relay S most pp).step .verifier d id (adaptiveParties S) () L' h' = .on (some b) L'' h'')
+    (hr : read b = .ok x) : build (S.adaptive id most read) pp .verifier () () L d = runAt S id pp d x 2 L'' h'' := by
+  simp only [build, Spec.adaptive]
   rw [walk_round]
   simp only [Message.holds, List.contains, List.elem, beq_self_eq_true, Bool.or_true, Bool.not_true, ite_false,
     Bool.false_eq_true]
@@ -150,35 +150,35 @@ theorem bytes_push {h : Held} {b : Option Stamped} {i : Nat} (hi : i < h.size) :
 
 theorem mem_withoutOwn {L : Log} {e : Entry} (h : e ∈ L.withoutOwn) : e ∈ L := (Array.mem_filter.mp h).1
 
-theorem relay_receivers (S : Spec) (hlen : ¬ (statedParties S).length ≤ 2) :
-    (statedParties S).erase .verifier ≠ [] := by
+theorem relay_receivers (S : Spec) (hlen : ¬ (adaptiveParties S).length ≤ 2) :
+    (adaptiveParties S).erase .verifier ≠ [] := by
   intro hnil
-  have hmem : Party.verifier ∈ statedParties S := by simp [statedParties, List.mem_eraseDups]
+  have hmem : Party.verifier ∈ adaptiveParties S := by simp [adaptiveParties, List.mem_eraseDups]
   have := congrArg List.length hnil
   rw [List.length_erase_of_mem hmem] at this
   simp at this
   omega
 
 /-- **A stated spec's verdict accepts its spec on the statement said**: where the verifier's loop accepts
-`S.stated id most read` at the clock's reading `now`, the record's first message, the prover's, reads to a statement
+`S.adaptive id most read` at the clock's reading `now`, the record's first message, the prover's, reads to a statement
 `x`, and the loop accepts `S` at `x` on the part of the record inside the run of `S`, its place after the first message
 and the verifier's relay where it has one. -/
-theorem stated_verdictAt (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement)
+theorem adaptive_verdictAt (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement)
     (pp : S.Params) (now : Nat) (held : Log) (fuel : Nat) (kept : String → Option ByteArray)
-    (h : (S.stated id most read).verdictAt pp () now held fuel kept = .ok ()) :
+    (h : (S.adaptive id most read).verdictAt pp () now held fuel kept = .ok ()) :
     ∃ e ∈ held, e.run = [] ∧ e.place = 0 ∧ e.sender = .prover ∧ ∃ x, read e.bytes = .ok x ∧
       S.verdictAt pp x now
         (held.inside (if (S.parties ++ [Party.prover, .verifier]).eraseDups.length ≤ 2 then 1 else 2)) fuel kept
         = .ok () := by
-  have h' : Spec.verdictAt.go (S.stated id most read) pp () now kept fuel held.withoutOwn = .ok () := h
+  have h' : Spec.verdictAt.go (S.adaptive id most read) pp () now kept fuel held.withoutOwn = .ok () := h
   have hp := go_productive _ _ _ _ _ h'
   have hfirst : ∀ {e : Entry}, held.withoutOwn.message 0 = some e →
       e ∈ held ∧ e.run = [] ∧ e.place = 0 := fun hm =>
     let ⟨hmem, hrun, hplace⟩ := Log.message_mem hm
     ⟨mem_withoutOwn hmem, hrun, hplace⟩
-  cases hs : (said0 S most pp).step .verifier { now, kept } id (statedParties S) () held.withoutOwn #[] with
+  cases hs : (said0 S most pp).step .verifier { now, kept } id (adaptiveParties S) () held.withoutOwn #[] with
   | move mv =>
-    rw [stated_move hs] at hp
+    rw [adaptive_move hs] at hp
     exact absurd hp (not_productive_step hs (fun h => by cases h))
   | on r L1 h1 =>
     obtain ⟨e0, hm0, hL1, hh1, hr⟩ := step_on hs
@@ -186,9 +186,9 @@ theorem stated_verdictAt (S : Spec) (id : String) (most : S.Params → Nat) (rea
     have hsender := step_on_sender hs hm0
     subst hL1 hh1
     simp only [Array.size_empty] at hs
-    by_cases hlen : (statedParties S).length ≤ 2
+    by_cases hlen : (adaptiveParties S).length ≤ 2
     · obtain ⟨b, x, rfl, hread, -⟩ : ∃ b x, r = some b ∧ read b = .ok x ∧ True := by
-        rcases stated_two (read := read) hlen hs with ⟨b, x, hrb, hread, -⟩ | ⟨why, hb⟩
+        rcases adaptive_two (read := read) hlen hs with ⟨b, x, hrb, hread, -⟩ | ⟨why, hb⟩
         · exact ⟨b, x, hrb, hread, trivial⟩
         · rw [hb] at hp
           exact absurd hp (not_productive_lastMove _ _ _ _ _ _)
@@ -197,9 +197,9 @@ theorem stated_verdictAt (S : Spec) (id : String) (most : S.Params → Nat) (rea
         · exact Option.some.inj hr
         · cases hr
       subst hb
-      let Q : Log → Prop := fun L => (said0 S most pp).step .verifier { now, kept } id (statedParties S) () L #[] =
+      let Q : Log → Prop := fun L => (said0 S most pp).step .verifier { now, kept } id (adaptiveParties S) () L #[] =
         .on (some e0.bytes) (L.without 0) (#[].push (some ⟨e0.bytes, e0.time⟩))
-      have hQp : ∀ L e, Q L → Recorded now (build (S.stated id most read) pp .verifier () () L { now, kept }) e →
+      have hQp : ∀ L e, Q L → Recorded now (build (S.adaptive id most read) pp .verifier () () L { now, kept }) e →
           Q (L.push e) := by
         intro L e hL _
         obtain ⟨e', hm', -⟩ := step_on hL
@@ -209,18 +209,18 @@ theorem stated_verdictAt (S : Spec) (id : String) (most : S.Params → Nat) (rea
           ((Log.message_push_of (L := L) (p := (#[] : Held).size) e (by simp [hm'0])).trans hm')]
         rw [hL]
         rfl
-      have track := prefix_tracks (S.stated id most read) pp () S pp x 1 now kept Q (·.without 0)
-        (#[].push (some ⟨e0.bytes, e0.time⟩)) (by simp) (fun L hL => stated_two_ok hlen hL hread)
+      have track := prefix_tracks (S.adaptive id most read) pp () S pp x 1 now kept Q (·.without 0)
+        (#[].push (some ⟨e0.bytes, e0.time⟩)) (by simp) (fun L hL => adaptive_two_ok hlen hL hread)
         (fun L => Log.inside_without L 0 1)
-      have hgo := simulate_accepts (S.stated id most read) pp () S pp x 1 now kept Q track hQp fuel held.withoutOwn
+      have hgo := simulate_accepts (S.adaptive id most read) pp () S pp x 1 now kept Q track hQp fuel held.withoutOwn
         hs no_own_withoutOwn h'
       rw [Log.withoutOwn_inside] at hgo
       obtain ⟨hmem, hrun, hplace⟩ := hfirst hm0'
       refine ⟨e0, hmem, hrun, hplace, hsender, x, hread, ?_⟩
       rw [ite_eq_left hlen]
       exact hgo
-    · have h3 := stated_three (read := read) hlen hs
-      cases hs1 : (relay S most pp).step .verifier { now, kept } id (statedParties S) ()
+    · have h3 := adaptive_three (read := read) hlen hs
+      cases hs1 : (relay S most pp).step .verifier { now, kept } id (adaptiveParties S) ()
           (held.withoutOwn.without 0) (#[].push (some ⟨e0.bytes, e0.time⟩)) with
       | move mv =>
         rw [hs1] at h3
@@ -245,10 +245,10 @@ theorem stated_verdictAt (S : Spec) (id : String) (most : S.Params → Nat) (rea
         let h1 : Held := #[].push (some ⟨e0.bytes, e0.time⟩)
         let h2 : Held := h1.push (some ⟨e1.bytes, e1.time⟩)
         let Q : Log → Prop := fun L =>
-          (said0 S most pp).step .verifier { now, kept } id (statedParties S) () L #[] = .on r (L.without 0) h1 ∧
-          (relay S most pp).step .verifier { now, kept } id (statedParties S) () (L.without 0) h1 =
+          (said0 S most pp).step .verifier { now, kept } id (adaptiveParties S) () L #[] = .on r (L.without 0) h1 ∧
+          (relay S most pp).step .verifier { now, kept } id (adaptiveParties S) () (L.without 0) h1 =
             .on (some e1.bytes) ((L.without 0).without 1) h2
-        have hQp : ∀ L e, Q L → Recorded now (build (S.stated id most read) pp .verifier () () L { now, kept }) e →
+        have hQp : ∀ L e, Q L → Recorded now (build (S.adaptive id most read) pp .verifier () () L { now, kept }) e →
             Q (L.push e) := by
           intro L e ⟨hL0, hL1⟩ _
           obtain ⟨e', hm', -⟩ := step_on hL0
@@ -267,19 +267,19 @@ theorem stated_verdictAt (S : Spec) (id : String) (most : S.Params → Nat) (rea
             rw [hL1]
             rfl
         have hQ0 : Q held.withoutOwn := ⟨hs, hs1⟩
-        have hwalk : ∀ L, Q L → build (S.stated id most read) pp .verifier () () L { now, kept } =
+        have hwalk : ∀ L, Q L → build (S.adaptive id most read) pp .verifier () () L { now, kept } =
             runAt S id pp { now, kept } x 2 ((L.without 0).without 1) h2 :=
-          fun L hL => stated_three_ok hlen hL.1 hL.2 hread
-        have track := prefix_tracks (S.stated id most read) pp () S pp x 2 now kept Q (fun L => (L.without 0).without 1)
+          fun L hL => adaptive_three_ok hlen hL.1 hL.2 hread
+        have track := prefix_tracks (S.adaptive id most read) pp () S pp x 2 now kept Q (fun L => (L.without 0).without 1)
           h2 (by simp [h2, h1]) hwalk
           (fun L => (Log.inside_without (L.without 0) 1 2).trans (Log.inside_without L 0 2))
-        have hgo := simulate_accepts (S.stated id most read) pp () S pp x 2 now kept Q track hQp fuel held.withoutOwn
+        have hgo := simulate_accepts (S.adaptive id most read) pp () S pp x 2 now kept Q track hQp fuel held.withoutOwn
           hQ0 no_own_withoutOwn h'
         rw [Log.withoutOwn_inside] at hgo
-        obtain ⟨L', hQ', q, hq⟩ := go_reach (S.stated id most read) pp () now kept Q hQp fuel held.withoutOwn hQ0 h'
+        obtain ⟨L', hQ', q, hq⟩ := go_reach (S.adaptive id most read) pp () now kept Q hQp fuel held.withoutOwn hQ0 h'
         rw [hwalk L' hQ'] at hq
         have hrel : h2.bytes 1 = h2.bytes 0 :=
-          runs_held { now, kept } id (statedParties S) (checkAt 2) 2 (fun held => held.bytes 1 = held.bytes 0)
+          runs_held { now, kept } id (adaptiveParties S) (checkAt 2) 2 (fun held => held.bytes 1 = held.bytes 0)
             (fun view hv => by
               simp only [checkAt] at hv
               by_cases hne : (view.held.bytes 1 != view.held.bytes 0) = true

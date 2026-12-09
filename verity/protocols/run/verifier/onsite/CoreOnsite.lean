@@ -153,7 +153,7 @@ def entries : List Composition.Entry :=
   [communication, Core.Remote.V1.policyOf tied ties, space, Core.Remote.V1.workOf tied ties, bandwidth,
     Core.Remote.V1.sampledOf tied ties, wiped]
 
-/-- **Onsite as a spec** (`Composition.listOf`): the prover says the statement, which states the record, the window,
+/-- **Onsite as a spec** (`Composition.allOf`): the prover says the statement, which states the record, the window,
 the store and what serving made once, the verifier sends it to every party, and then there is one run of each of
 `entries` on it. -/
 def list : Hosted := listOf "verity/onsite/v1" entries
@@ -404,9 +404,9 @@ def countedTies : List Tie := ties ++ wipeNode :: wipeCount
 /-- Onsite with the wipe's count held to the network attester's count over the span between its two marks. -/
 def counted : BlobProtocol := tiedSameB COUNTED_ID tied countedTies countedComponents
 
-/-- **`counted` as a spec** (`Composition.list`): one run of each of its subprotocols' specs, on the statement the
+/-- **`counted` as a spec** (`Composition.all`): one run of each of its subprotocols' specs, on the statement the
 prover says, which states onsite's values and the node, the two marks' messages and the count once. -/
-def countedList : Hosted := Composition.list COUNTED_ID tied countedTies countedComponents
+def countedList : Hosted := Composition.all COUNTED_ID tied countedTies countedComponents
 
 #guard countedList.spec.id == counted.id && countedList.spec.parties == [.verifier, .prover]
 -- the count over the span and the wipe name the same five values

@@ -13,7 +13,7 @@ what each device stores.
 
 @[expose] public section
 
-namespace Core.Spec.ListSim
+namespace Core.Spec.AllSim
 
 open Core Properties.Spec.Loop
 
@@ -113,7 +113,7 @@ theorem deviceAt_rand (device : Party → Nat → Device) (σ : State) (p : Part
 
 section Moves
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device)
 
 theorem movesWith_none (σ : State) (r : Nat → Option ByteArray) (mk : Move) :
@@ -283,7 +283,7 @@ theorem lookup_cons (kept : List (Party × String × ByteArray)) (q : Party) (sp
 
 section LMoves
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device)
 
 theorem passes_of_not_real {a : Move} (h : real a = false) (hf : ∀ n, a ≠ .flip n) : passes a = true := by
@@ -345,7 +345,7 @@ end Replay
 
 section Next
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device)
 
 /-- The list game's state after a step at `σ` in which the list prover's turn was `turn`, the run went on as `R`
@@ -394,4 +394,4 @@ theorem step_none {send : Party → String → Option String → ByteArray → F
 
 end Next
 
-end Core.Spec.ListSim
+end Core.Spec.AllSim

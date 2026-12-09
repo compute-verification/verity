@@ -440,7 +440,7 @@ variable (T : Spec) (ppT : T.Params) (xT : T.Statement) (S : Spec) (pp : S.Param
 /-- The last round of a run of `S` that reads that run's bit, at place `K`. -/
 abbrev checkAt (K : Nat) : View Unit → Flock.V Unit :=
   fun view => if K > 1 && view.held.bytes 1 != view.held.bytes 0 then throw RELAYED
-    else if Held.accepts (view.held.extract K view.held.size) then pure () else throw STATED
+    else if Held.accepts (view.held.extract K view.held.size) then pure () else throw ADAPTIVE
 
 /-- Where on each log of a family closed under pushes the outer walk is one run of `S` at place `K` and then a last
 round that reads its bit, the outer walk tracks that run. -/

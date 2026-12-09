@@ -4,7 +4,7 @@ and opened after what the prover sent before it. The run before the epoch is ser
 coin, opened after the fixed operands' root, whose commitment the verifier's device keeps. The run after (`Params.after`)
 closes it, on the commitment the verifier's device kept: the passes the prover served under the salt, the sample's
 coin, opened after the run's commitment, the prover's claim of which opened tiles are over their inert-work bound, one
-run of `over(matmul)` on the matrix multiplications the sample touches (`MatmulSpec.over`), and the verifier's last
+run of `forEach(matmul)` on the matrix multiplications the sample touches (`MatmulSpec.forEach`), and the verifier's last
 round, which publishes the run's credit at the claim.
 -/
 module
@@ -226,7 +226,7 @@ def claimsOf (pl : Plan) (bytes : ByteArray) : V (List (Nat × Nat)) := do
   | some (i, tid) => throw (UNOPENED i tid)
   | none => pure pairs
 
-/-- **The matrix multiplications the sample touches**, as `over(matmul)`'s members: for each (pass, position) among the
+/-- **The matrix multiplications the sample touches**, as `forEach(matmul)`'s members: for each (pass, position) among the
 plan's tiles in their order, the pass's manifest and the pass, the position, its tiles each once, and those of them
 the claim says are over their bound. -/
 def members (c : Protocol.Commitment) (pl : Plan) (claims : List (Nat × Nat)) : List MatmulSpec.Statement :=
@@ -248,7 +248,7 @@ def outputs (p : Protocol.Params) (pl : Plan) (claims : List (Nat × Nat)) : Jso
   Json.mkObj [("profile", Protocol.profileJson { draws := p.draws, drawn := pl.drawn, passes := pl.passes.length }),
     ("public", Protocol.publicJson credit)]
 
-/-- **The last round.** The run of `over(matmul)` ended with accept, the plan numbers each tile it opens, and what the
+/-- **The last round.** The run of `forEach(matmul)` ended with accept, the plan numbers each tile it opens, and what the
 run publishes at the claim is the statement `x`. -/
 def check (p : Protocol.Params) (pl : Plan) (claims : List (Nat × Nat)) (x : Json) (held : Held) : V Unit := do
   unless held.bytes MATMULS == Core.ACCEPT do throw MATMULS_REJECTED
@@ -283,7 +283,7 @@ def beforeOrder (pp : Before) : Order ByteArray :=
 (`keptCommitment`). The prover's device sends the run's commitment C, of the passes it served and retained under that
 session's coin. The verifier flips the sample session's coin in private, sends its commitment, and opens it after C's
 root (`runCommitment`). The prover's device claims which tiles the sample opens are over their inert-work bound
-(`OVER`). Then one run of `over(matmul)` on the matrix multiplications the sample touches (`members`), and the
+(`OVER`). Then one run of `forEach(matmul)` on the matrix multiplications the sample touches (`members`), and the
 verifier's bit is `check`. Where no plan stands, the last round follows the opening and refuses with the plan's
 reason. -/
 def afterOrder (pp : After) (x : Json) : Order ByteArray :=
@@ -303,7 +303,7 @@ def afterOrder (pp : After) (x : Json) : Order ByteArray :=
     match claimsOf pl (claimed.getD .empty) with
     | .error why => .last fun _ => throw why
     | .ok claims =>
-      MatmulSpec.over.run () (members c pl claims) (fun _ _ => ()) <|
+      MatmulSpec.forEach.run () (members c pl claims) (fun _ _ => ()) <|
       .last fun view => check p pl claims x view.held
 
 def order : Params → Json → Order ByteArray
@@ -471,7 +471,7 @@ private def unrun : Protocol.Commitment :=
 #guard (members unrun planned []).isEmpty
 #guard (placed planned).all (·.2.2.isNone)
 
-/-- What the verifier holds at the last round where the run of `over(matmul)` ended with `bit`. -/
+/-- What the verifier holds at the last round where the run of `forEach(matmul)` ended with `bit`. -/
 private def heldAt (bit : ByteArray) : Held := (Array.replicate MATMULS none).push (some ⟨bit, 0⟩)
 
 private def lastRefusal (bit : ByteArray) : Option String :=

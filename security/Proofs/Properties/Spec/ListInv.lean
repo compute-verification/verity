@@ -11,12 +11,12 @@ for, or its last. A push never moves it back, and a message the verifier sends t
 such message is before it (`Fresh`), and then the walk is never done: a bit it ends with is one of them at `reach`.
 
 Once entry `k`'s verifier has its bit, it holds it on every later log (`walk_done_stable`), and the list verifier's
-walk reads that bit as its accept of entry `k` (`list_track`, `Done`).
+walk reads that bit as its accept of entry `k` (`all_track`, `Done`).
 -/
 
 @[expose] public section
 
-namespace Core.Spec.ListSim
+namespace Core.Spec.AllSim
 
 open Verity Properties.Spec.Loop
 open scoped ENNReal
@@ -515,26 +515,26 @@ end Stable
 
 section After
 
-variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+variable {specs : List Spec} {pp : (Spec.all specs).Params} {x : (Spec.all specs).Statement} {k : Nat}
   {S : Spec} {ppS : S.Params} {xS : S.Statement}
 
 /-- **What the list verifier's walk says of entry `k`**: an accepted run read the entry's bit as accept, and a move
 inside the entry's run is the entry verifier's. -/
-theorem list_track (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (L : Log) (d : Device) :
-    (∀ q, build (Spec.list specs) pp .verifier x () L d = .output [] q (.ok ()) →
+theorem all_track (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (L : Log) (d : Device) :
+    (∀ q, build (Spec.all specs) pp .verifier x () L d = .output [] q (.ok ()) →
       ∃ t, build S ppS .verifier xS () (L.inside k) d = .done (some ⟨ACCEPT, t⟩)) ∧
-    ((build (Spec.list specs) pp .verifier x () L d).position.head? = some k →
-      build (Spec.list specs) pp .verifier x () L d = (build S ppS .verifier xS () (L.inside k) d).under k) := by
+    ((build (Spec.all specs) pp .verifier x () L d).position.head? = some k →
+      build (Spec.all specs) pp .verifier x () L d = (build S ppS .verifier xS () (L.inside k) d).under k) := by
   have hc : ∀ view : View Unit,
-      (if view.held.accepts then pure () else throw LIST : Flock.V Unit) = .ok () →
+      (if view.held.accepts then pure () else throw ALL : Flock.V Unit) = .ok () →
       Held.accepts (view.held.extract 0 view.held.size) = true := by
     intro view hv
     rw [Array.extract_eq_self_of_le (Nat.le_refl _)]
     by_cases ha : view.held.accepts = true
     · exact ha
     · simp [ha, throw, throwThe, MonadExceptOf.throw] at hv
-  have T := runs_track d (Spec.list specs).id (Spec.list specs).parties
-    (fun view => if view.held.accepts then pure () else throw LIST) 0 hc specs pp x (fun i => i) L #[] none
+  have T := runs_track d (Spec.all specs).id (Spec.all specs).parties
+    (fun view => if view.held.accepts then pure () else throw ALL) 0 hc specs pp x (fun i => i) L #[] none
     (Nat.le_refl _)
   have hlt : k < (entries specs pp x).length := by
     by_contra hc'
@@ -558,4 +558,4 @@ def Done (S : Spec) (ppS : S.Params) (xS : S.Statement) (k : Nat) (device : Part
 
 end After
 
-end Core.Spec.ListSim
+end Core.Spec.AllSim

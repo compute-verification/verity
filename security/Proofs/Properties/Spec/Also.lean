@@ -19,7 +19,7 @@ that ends with bit 1 in `S.also extra`'s game ends the same in `S`'s (`step_rel`
 
 namespace Core.Spec
 
-open Verity ListSim ListWith
+open Verity AllSim AllWith
 open scoped ENNReal
 
 section Couple

@@ -15,7 +15,7 @@ run from there on is coupled to the list of `S` alone, against a list prover tha
 
 namespace Core.Spec
 
-open Verity ListSim ListWith Properties.Spec.Loop
+open Verity AllSim AllWith Properties.Spec.Loop
 open scoped ENNReal
 
 section Receivers
@@ -501,7 +501,7 @@ section Walks
 
 variable {S : Spec} {id : String} {most : S.Params → Nat} {read : ByteArray → Flock.V S.Statement} {pp : S.Params}
 
-theorem relay_read : (relay S most pp).read (statedParties S) = true := by
+theorem relay_read : (relay S most pp).read (adaptiveParties S) = true := by
   simp only [Message.read, Bool.and_eq_true, List.all_eq_true]
   refine ⟨fun p hp => ?_, by simp [Party.trustedBy]⟩
   by_cases hv : p = .verifier
@@ -510,15 +510,15 @@ theorem relay_read : (relay S most pp).read (statedParties S) = true := by
 
 theorem said0_on (d : Device) {L : Log} {e : Entry} (hm : L.message 0 = some e) (hs : e.sender = .prover)
     (hf : e.bytes.size ≤ most pp) :
-    ∃ r, (said0 S most pp).step .verifier d id (statedParties S) () L #[] =
+    ∃ r, (said0 S most pp).step .verifier d id (adaptiveParties S) () L #[] =
       .on r (L.without 0) (#[].push (some ⟨e.bytes, e.time⟩)) :=
-  ⟨if (said0 S most pp).read (statedParties S) then some e.bytes else none,
+  ⟨if (said0 S most pp).read (adaptiveParties S) then some e.bytes else none,
     by simp [Message.step, hm, hs, hf, Message.fits]⟩
 
 theorem relay_on (p : Party) (g : p.Reads (ByteArray × S.Input)) (d : Device) {M : Log} {h' : Held}
     (hs : h'.size = 1) {e : Entry} (hm : M.message 1 = some e) (hv : e.sender = .verifier)
     (hf : e.bytes.size ≤ most pp) :
-    (relay S most pp).step p d id (statedParties S) g M h' =
+    (relay S most pp).step p d id (adaptiveParties S) g M h' =
       .on (some e.bytes) (M.without 1) (h'.push (some ⟨e.bytes, e.time⟩)) := by
   have hr := relay_read (S := S) (most := most) (pp := pp)
   simp only [Message.step, hs, hm, hv, bne_self_eq_false, Bool.false_eq_true, ite_false,
@@ -527,14 +527,14 @@ theorem relay_on (p : Party) (g : p.Reads (ByteArray × S.Input)) (d : Device) {
 
 theorem relay_stray (p : Party) (g : p.Reads (ByteArray × S.Input)) (d : Device) {M : Log} {h' : Held}
     (hs : h'.size = 1) {e : Entry} (hm : M.message 1 = some e) (hv : e.sender ≠ .verifier) :
-    (relay S most pp).step p d id (statedParties S) g M h' = .move (.abort [] 1 (senderRefusal 1)) := by
+    (relay S most pp).step p d id (adaptiveParties S) g M h' = .move (.abort [] 1 (senderRefusal 1)) := by
   have hv' : (e.sender != Party.verifier) = true := by simpa using hv
   simp only [Message.step, hs, hm, hv', ite_true]
 
 theorem relay_send (d : Device) {M : Log} {h' : Held} (hs : h'.size = 1) (hm : M.message 1 = none)
     (hf : (h'.bytes 0).size ≤ most pp) :
-    (relay S most pp).step .verifier d id (statedParties S) () M h' =
-      .move (.send [] 1 ((statedParties S).erase .verifier) (h'.bytes 0) id none false) := by
+    (relay S most pp).step .verifier d id (adaptiveParties S) () M h' =
+      .move (.send [] 1 ((adaptiveParties S).erase .verifier) (h'.bytes 0) id none false) := by
   simp only [Message.step, hs, hm, Message.fits]
   simp only [dite_true, Option.any_none, Bool.false_eq_true, ite_false, beq_self_eq_true, ite_true]
   simp only [Option.bind_none, Option.any_none, Bool.false_eq_true, ite_false]
@@ -543,22 +543,22 @@ theorem relay_send (d : Device) {M : Log} {h' : Held} (hs : h'.size = 1) (hm : M
 
 theorem relay_wait {n : String} (g : (Party.attester n).Reads (ByteArray × S.Input)) (d : Device) {M : Log}
     {h' : Held} (hs : h'.size = 1) (hm : M.message 1 = none) :
-    (relay S most pp).step (.attester n) d id (statedParties S) g M h' = .move (.wait none [.verifier]) := by
+    (relay S most pp).step (.attester n) d id (adaptiveParties S) g M h' = .move (.wait none [.verifier]) := by
   simp [Message.step, hs, hm]
 
-theorem verifier_pre_many (hlen : ¬ (statedParties S).length ≤ 2) {L : Log} (hL : ∀ e ∈ L, e.sender = .prover)
+theorem verifier_pre_many (hlen : ¬ (adaptiveParties S).length ≤ 2) {L : Log} (hL : ∀ e ∈ L, e.sender = .prover)
     (d : Device) :
-    build (S.stated id most read) pp .verifier () () L d = .wait none [.prover] ∨
-      (∃ r pl why, build (S.stated id most read) pp .verifier () () L d = .abort r pl why) ∨
+    build (S.adaptive id most read) pp .verifier () () L d = .wait none [.prover] ∨
+      (∃ r pl why, build (S.adaptive id most read) pp .verifier () () L d = .abort r pl why) ∨
       ∃ e, L.message 0 = some e ∧ e.bytes.size ≤ most pp ∧ (L.without 0).message 1 = none ∧
-        build (S.stated id most read) pp .verifier () () L d =
-          .send [] 1 ((statedParties S).erase .verifier) e.bytes id none false := by
+        build (S.adaptive id most read) pp .verifier () () L d =
+          .send [] 1 ((adaptiveParties S).erase .verifier) e.bytes id none false := by
   rcases said0_cases most pp (id := id) d L with hs | ⟨r, pl, why, hs⟩ | ⟨e, -, -, hm, hf, -, -⟩
-  · exact .inl (stated_move hs)
-  · exact .inr (.inl ⟨r, pl, why, stated_move hs⟩)
+  · exact .inl (adaptive_move hs)
+  · exact .inr (.inl ⟨r, pl, why, adaptive_move hs⟩)
   · have he := hL e (Log.message_mem hm).1
     obtain ⟨r, hs⟩ := said0_on (id := id) d hm he hf
-    have h3 := stated_three (read := read) hlen hs
+    have h3 := adaptive_three (read := read) hlen hs
     cases hm1 : (L.without 0).message 1 with
     | none =>
       rw [relay_send d (by simp) hm1 (by simpa [Held.bytes] using hf)] at h3
@@ -568,14 +568,14 @@ theorem verifier_pre_many (hlen : ¬ (statedParties S).length ≤ 2) {L : Log} (
       rw [relay_stray .verifier () d (by simp) hm1 (by rw [he']; simp)] at h3
       exact .inr (.inl ⟨_, _, _, h3⟩)
 
-theorem relay_holds {n : String} (hn : .attester n ∈ statedParties S) :
+theorem relay_holds {n : String} (hn : .attester n ∈ adaptiveParties S) :
     (relay S most pp).holds (.attester n) = true := by
   simp [Message.holds, List.mem_erase_of_ne (show Party.attester n ≠ .verifier by simp), hn]
 
-theorem attester_wait (hlen : ¬ (statedParties S).length ≤ 2) {n : String} (hn : .attester n ∈ statedParties S)
+theorem attester_wait (hlen : ¬ (adaptiveParties S).length ≤ 2) {n : String} (hn : .attester n ∈ adaptiveParties S)
     (g : (Party.attester n).Reads (ByteArray × S.Input)) {H : Log} (d : Device) (hm : H.message 1 = none) :
-    build (S.stated id most read) pp (.attester n) () g H d = .wait none [.verifier] := by
-  simp only [build, Spec.stated]
+    build (S.adaptive id most read) pp (.attester n) () g H d = .wait none [.verifier] := by
+  simp only [build, Spec.adaptive]
   rw [walk_round_of]
   have hna : (Party.attester n == Party.prover || [Party.verifier].contains (Party.attester n)) = false := by simp
   simp only [Message.holds, hna, Bool.not_false, ite_true]
@@ -584,11 +584,11 @@ theorem attester_wait (hlen : ¬ (statedParties S).length ≤ 2) {n : String} (h
   simp only [relay_holds hn, Bool.not_true, Bool.false_eq_true, ite_false]
   rw [relay_wait g d (by simp) hm]
 
-theorem attester_stray (hlen : ¬ (statedParties S).length ≤ 2) {n : String} (hn : .attester n ∈ statedParties S)
+theorem attester_stray (hlen : ¬ (adaptiveParties S).length ≤ 2) {n : String} (hn : .attester n ∈ adaptiveParties S)
     (g : (Party.attester n).Reads (ByteArray × S.Input)) {H : Log} (d : Device) {e : Entry} (hm : H.message 1 = some e)
     (hv : e.sender ≠ .verifier) :
-    build (S.stated id most read) pp (.attester n) () g H d = .abort [] 1 (senderRefusal 1) := by
-  simp only [build, Spec.stated]
+    build (S.adaptive id most read) pp (.attester n) () g H d = .abort [] 1 (senderRefusal 1) := by
+  simp only [build, Spec.adaptive]
   rw [walk_round_of]
   have hna : (Party.attester n == Party.prover || [Party.verifier].contains (Party.attester n)) = false := by simp
   simp only [Message.holds, hna, Bool.not_false, ite_true]
@@ -616,15 +616,15 @@ abbrev attInner (S : Spec) (pp : S.Params) (x : S.Statement) (n : String) (g : B
   if S.parties.contains (.attester n) then (S.order pp x).walk (.attester n) d S.id S.parties g M #[] none
   else .done none
 
-theorem attester_inner (hlen : ¬ (statedParties S).length ≤ 2) {n : String} (hn : .attester n ∈ statedParties S)
+theorem attester_inner (hlen : ¬ (adaptiveParties S).length ≤ 2) {n : String} (hn : .attester n ∈ adaptiveParties S)
     (g : (Party.attester n).Reads (ByteArray × S.Input)) {H : Log} (d : Device) {e : Entry} (hm : H.message 1 = some e)
     (hv : e.sender = .verifier) (hf : e.bytes.size ≤ most pp) {x : S.Statement} (hr : read e.bytes = .ok x) :
-    build (S.stated id most read) pp (.attester n) () g H d =
+    build (S.adaptive id most read) pp (.attester n) () g H d =
       match attInner S pp x n g d ((H.without 1).inside 2) with
       | .done _ => attLast (.attester n) ((H.without 1).outside 2)
       | .wait wake senders => .wait wake senders
       | move => move.under 2 := by
-  simp only [build, Spec.stated]
+  simp only [build, Spec.adaptive]
   rw [walk_round_of]
   have hna : (Party.attester n == Party.prover || [Party.verifier].contains (Party.attester n)) = false := by simp
   simp only [Message.holds, hna, Bool.not_false, ite_true]
@@ -640,14 +640,14 @@ theorem attester_inner (hlen : ¬ (statedParties S).length ≤ 2) {n : String} (
     S.parties g ((H.without 1).inside 2) #[] none else Move.done none) = m
   cases m <;> simp only [walk_last_of, Waits.and, lastMove_att (show Party.attester n ≠ .verifier by simp)]
 
-theorem list_attester_walk (S : Spec) (pp : S.Params) (x : S.Statement) {n : String}
-    (g : (Party.attester n).Reads (Spec.list [S]).Input) (M : Log) (d : Device) :
-    build (Spec.list [S]) ((pp, ()) : (Spec.list [S]).Params) (.attester n) ((x, ()) : (Spec.list [S]).Statement) g M d =
+theorem all_attester_walk (S : Spec) (pp : S.Params) (x : S.Statement) {n : String}
+    (g : (Party.attester n).Reads (Spec.all [S]).Input) (M : Log) (d : Device) :
+    build (Spec.all [S]) ((pp, ()) : (Spec.all [S]).Params) (.attester n) ((x, ()) : (Spec.all [S]).Statement) g M d =
       match attInner S pp x n g d (M.inside 0) with
       | .done _ => attLast (.attester n) (M.outside 0)
       | .wait wake senders => .wait wake senders
       | move => move.under 0 := by
-  simp only [build, Spec.list, Specs.runs, Spec.run]
+  simp only [build, Spec.all, Specs.runs, Spec.run]
   refine (walk_run_of _ _ _ _ _ _ _ _ _ _ _ _ _).trans ?_
   unfold attInner
   simp only [Party.Reads.map, Array.size_empty]
@@ -672,15 +672,15 @@ theorem attLast_sw (K : Nat) (p : Party) (L : Log) :
 
 /-- **An attester's move in the run of `S` inside the stated run beside the list's**, where the list's attester holds
 what the stated one has left after the relay, its paths swapped, but for receivers. -/
-theorem attester_rel (hlen : ¬ (statedParties S).length ≤ 2) {n : String} (hn : .attester n ∈ statedParties S)
+theorem attester_rel (hlen : ¬ (adaptiveParties S).length ≤ 2) {n : String} (hn : .attester n ∈ adaptiveParties S)
     (g : ByteArray) {H M : Log} (d : Device) {e : Entry} (hm : H.message 1 = some e)
     (hv : e.sender = .verifier) (hf : e.bytes.size ≤ most pp) {x : S.Statement} (hr : read e.bytes = .ok x)
     (hM : M.map nr = ((H.without 1).map (swE 2)).map nr) :
-    HRel 2 (build (S.stated id most read) pp (.attester n) () g H d)
-      (build (Spec.list [S]) ((pp, ()) : (Spec.list [S]).Params) (.attester n) ((x, ()) : (Spec.list [S]).Statement)
+    HRel 2 (build (S.adaptive id most read) pp (.attester n) () g H d)
+      (build (Spec.all [S]) ((pp, ()) : (Spec.all [S]).Params) (.attester n) ((x, ()) : (Spec.all [S]).Statement)
         g M d) := by
   rw [attester_inner hlen hn g d hm hv hf hr]
-  erw [list_attester_walk S pp x (n := n) g M d]
+  erw [all_attester_walk S pp x (n := n) g M d]
   have hi : attInner S pp x n g d (M.inside 0) = attInner S pp x n g d ((H.without 1).inside 2) := by
     unfold attInner
     split
@@ -718,12 +718,12 @@ structure StartM : Prop where
   e₁run : e₁.run = []
   e₁place : e₁.place = 1
   e₁sender : e₁.sender = .verifier
-  e₁rc : e₁.receivers = (statedParties S).erase .verifier
+  e₁rc : e₁.receivers = (adaptiveParties S).erase .verifier
   e₁bytes : e₁.bytes = e₀.bytes
   msg : (L.of .verifier).message 0 = some e₀
   fit : e₀.bytes.size ≤ most pp
   none1 : ((L.of .verifier).without 0).message 1 = none
-  clean : ∀ n, .attester n ∈ statedParties S → (L.of (.attester n)).message 1 = none
+  clean : ∀ n, .attester n ∈ adaptiveParties S → (L.of (.attester n)).message 1 = none
   psenders : ∀ e ∈ preL, e.sender = .prover
   kept : ∀ k ∈ st₀.run.kept, k.1 = .prover
   size : preL.size = count₀ st₀
@@ -740,7 +740,7 @@ theorem StartM.ofV (hst : StartM S most pp st₀ preL L e₀ e₁) (sfx : Log) :
     Log.of (st₀.run.log ++ sfx) .verifier = (L.of .verifier).push e₁ ++ sfx.of .verifier := by
   rw [of_append, hst.log, of_push_to (by simp [hst.e₁sender])]
 
-theorem StartM.ofA (hst : StartM S most pp st₀ preL L e₀ e₁) {n : String} (hn : .attester n ∈ statedParties S)
+theorem StartM.ofA (hst : StartM S most pp st₀ preL L e₀ e₁) {n : String} (hn : .attester n ∈ adaptiveParties S)
     (sfx : Log) : Log.of (st₀.run.log ++ sfx) (.attester n) = (L.of (.attester n)).push e₁ ++ sfx.of (.attester n) := by
   rw [of_append, hst.log, of_push_to (by simp [hst.e₁rc, List.mem_erase_of_ne (show Party.attester n ≠ .verifier by simp), hn])]
 
@@ -763,12 +763,12 @@ theorem StartM.vw (hst : StartM S most pp st₀ preL L e₀ e₁) (sfx : Log) :
   rw [hst.ofV, without_append_of h0', Log.without_push_of _ h0,
     without_append_of (by rw [Log.message_push_none _ hst.none1 hst.at1]; rfl), Log.without_push_none _ hst.none1 hst.at1]
 
-theorem StartM.a1 (hst : StartM S most pp st₀ preL L e₀ e₁) {n : String} (hn : .attester n ∈ statedParties S)
+theorem StartM.a1 (hst : StartM S most pp st₀ preL L e₀ e₁) {n : String} (hn : .attester n ∈ adaptiveParties S)
     (sfx : Log) : (Log.of (st₀.run.log ++ sfx) (.attester n)).message 1 = some e₁ := by
   rw [hst.ofA hn, message_append_of _ (by rw [Log.message_push_none _ (hst.clean n hn) hst.at1]; rfl),
     Log.message_push_none _ (hst.clean n hn) hst.at1]
 
-theorem StartM.aw (hst : StartM S most pp st₀ preL L e₀ e₁) {n : String} (hn : .attester n ∈ statedParties S)
+theorem StartM.aw (hst : StartM S most pp st₀ preL L e₀ e₁) {n : String} (hn : .attester n ∈ adaptiveParties S)
     (sfx : Log) : (Log.of (st₀.run.log ++ sfx) (.attester n)).without 1 = L.of (.attester n) ++ sfx.of (.attester n) := by
   rw [hst.ofA hn, without_append_of (by rw [Log.message_push_none _ (hst.clean n hn) hst.at1]; rfl),
     Log.without_push_none _ (hst.clean n hn) hst.at1]
@@ -792,14 +792,14 @@ theorem RelM.holdsV {σT σL : State} (hst : StartM S most pp st₀ preL L e₀ 
   rfl
 
 theorem RelM.msgA {σT σL : State} (hst : StartM S most pp st₀ preL L e₀ e₁) (h : Rel 2 device st₀ preL σT σL)
-    {n : String} (hn : .attester n ∈ statedParties S) :
+    {n : String} (hn : .attester n ∈ adaptiveParties S) :
     (holdsAt device σT (.attester n)).message 1 = some (stamp device σT.arrival (.attester n) e₁) := by
   obtain ⟨sfx, h1, -, -⟩ := h.log
   rw [holdsAt_eq, h1, message_map _ _ (stamp_run _ _), hst.a1 hn]
   rfl
 
 theorem RelM.holdsA {σT σL : State} (hst : StartM S most pp st₀ preL L e₀ e₁) (h : Rel 2 device st₀ preL σT σL)
-    {n : String} (hn : .attester n ∈ statedParties S) :
+    {n : String} (hn : .attester n ∈ adaptiveParties S) :
     (holdsAt device σL (.attester n)).map nr = (((holdsAt device σT (.attester n)).without 1).map (swE 2)).map nr := by
   obtain ⟨sfx, h1, h2, -⟩ := h.log
   rw [holdsAt_eq, holdsAt_eq, h1, h2, without_map _ (stamp_run _ _), hst.aw hn, of_append, of_sw, h.arr]
@@ -812,11 +812,11 @@ theorem RelM.holdsA {σT σL : State} (hst : StartM S most pp st₀ preL L e₀ 
   rfl
 
 theorem RelM.vrel {id : String} {read : ByteArray → Flock.V S.Statement} {x₀ : S.Statement} {σT σL : State}
-    (hlen : ¬ (statedParties S).length ≤ 2) (hst : StartM S most pp st₀ preL L e₀ e₁)
+    (hlen : ¬ (adaptiveParties S).length ≤ 2) (hst : StartM S most pp st₀ preL L e₀ e₁)
     (h : Rel 2 device st₀ preL σT σL) (hr : read e₀.bytes = .ok x₀) (r : Nat → Option ByteArray) :
-    VRel 2 (build (S.stated id most read) pp .verifier () () (holdsAt device σT .verifier)
+    VRel 2 (build (S.adaptive id most read) pp .verifier () () (holdsAt device σT .verifier)
         (deviceAt device σT .verifier r))
-      (build (Spec.list [S]) ((pp, ()) : (Spec.list [S]).Params) .verifier ((x₀, ()) : (Spec.list [S]).Statement) ()
+      (build (Spec.all [S]) ((pp, ()) : (Spec.all [S]).Params) .verifier ((x₀, ()) : (Spec.all [S]).Statement) ()
         (holdsAt device σL .verifier) (deviceAt device σL .verifier r)) := by
   obtain ⟨hm0, hm1⟩ := RelM.msgV hst h
   have he₀ := hst.senders e₀ (Array.mem_filter.mp (Log.message_mem hst.msg).1).1
@@ -824,7 +824,7 @@ theorem RelM.vrel {id : String} {read : ByteArray → Flock.V S.Statement} {x₀
   have hs1 := relay_on (S := S) (id := id) (most := most) (pp := pp) .verifier () (deviceAt device σT .verifier r)
     (h' := #[].push (some ⟨(stamp device σT.arrival .verifier e₀).bytes, (stamp device σT.arrival .verifier e₀).time⟩))
     (by simp) hm1 hst.e₁sender (by show e₁.bytes.size ≤ most pp; rw [hst.e₁bytes]; exact hst.fit)
-  rw [stated_three_ok hlen hs hs1 (by show read e₁.bytes = _; rw [hst.e₁bytes]; exact hr), RelM.holdsV hst h,
+  rw [adaptive_three_ok hlen hs hs1 (by show read e₁.bytes = _; rw [hst.e₁bytes]; exact hr), RelM.holdsV hst h,
     ← h.deviceV hst.size hst.kept (by simp) r]
   refine verifier_rel 2 S id pp x₀ _ _ _ (by simp) fun e he hrun => ?_
   obtain ⟨sfx, h1, -, hsfx⟩ := h.log
@@ -851,10 +851,10 @@ variable {S : Spec} (id : String) (most : S.Params → Nat) (read : ByteArray �
 
 variable {device : Party → Nat → Device} {st₀ : State} {preL L : Log} {e₀ e₁ : Entry} {x₀ : S.Statement}
 
-theorem RelM.hrel {σT σL : State} (hlen : ¬ (statedParties S).length ≤ 2) (hst : StartM S most pp st₀ preL L e₀ e₁)
+theorem RelM.hrel {σT σL : State} (hlen : ¬ (adaptiveParties S).length ≤ 2) (hst : StartM S most pp st₀ preL L e₀ e₁)
     (h : Rel 2 device st₀ preL σT σL) (hr : read e₀.bytes = .ok x₀) (P : Prover)
     (r : Party → Nat → Option ByteArray) :
-    ∀ p ∈ statedParties S, p ≠ .prover →
+    ∀ p ∈ adaptiveParties S, p ≠ .prover →
       HRel 2 (moveAt (algT id most read pp) device σT (P.turn device σT) (r p) p)
         (moveAt (algL pp x₀) device σL (mainTurn 2 (P.turn device σT)) (r p) p) := by
   intro p hp hpp
@@ -870,19 +870,19 @@ theorem RelM.hrel {σT σL : State} (hlen : ¬ (statedParties S).length ≤ 2) (
 
 /-- **The stated run after the relay is accepted badly no more often than the list's**, from related states, against
 the list prover that plays the stated prover `P`, among any parties. -/
-theorem stated_le_listM (P : Prover) (t₀ : Nat) (hlen : ¬ (statedParties S).length ≤ 2)
+theorem adaptive_le_allM (P : Prover) (t₀ : Nat) (hlen : ¬ (adaptiveParties S).length ≤ 2)
     (hst : StartM S most pp st₀ preL L e₀ e₁) (hr : read e₀.bytes = .ok x₀) :
     ∀ fuel σT σL, Rel 2 device st₀ preL σT σL →
-      Game.prob (StatedBad read G 2) (gameOf (statedParties S) (algT id most read pp) device fuel σT)
-          (playOf (statedParties S) (algT id most read pp) device P fuel σT) ≤
+      Game.prob (AdaptiveBad read G 2) (gameOf (adaptiveParties S) (algT id most read pp) device fuel σT)
+          (playOf (adaptiveParties S) (algT id most read pp) device P fuel σT) ≤
         Game.prob (fun R => R.bit = true ∧ ¬ G x₀ (resultOf (R.log.inside 0)))
-          (gameOf (statedParties S) (algL pp x₀) device fuel σL)
-          (playOf (statedParties S) (algL pp x₀) device (listProver 2 device P st₀ t₀) fuel σL) := by
-  have hP : Party.prover ∈ statedParties S := by simp [statedParties, List.mem_eraseDups]
+          (gameOf (adaptiveParties S) (algL pp x₀) device fuel σL)
+          (playOf (adaptiveParties S) (algL pp x₀) device (allProver 2 device P st₀ t₀) fuel σL) := by
+  have hP : Party.prover ∈ adaptiveParties S := by simp [adaptiveParties, List.mem_eraseDups]
   have e2 : ∀ σT σL r, Rel 2 device st₀ preL σT σL →
-      stepOf (statedParties S) (algL pp x₀) device (listProver 2 device P st₀ t₀) σL r =
+      stepOf (adaptiveParties S) (algL pp x₀) device (allProver 2 device P st₀ t₀) σL r =
         step (sendAt device σT (P.turn device σT)) ((P.turn device σT).first || least 2 (P.turn device σT).move)
-          ((statedParties S).map fun p => (p, moveAt (algL pp x₀) device σL (mainTurn 2 (P.turn device σT)) (r p) p))
+          ((adaptiveParties S).map fun p => (p, moveAt (algL pp x₀) device σL (mainTurn 2 (P.turn device σT)) (r p) p))
           σL.run := by
     intro σT σL r h
     unfold stepOf
@@ -890,16 +890,16 @@ theorem stated_le_listM (P : Prover) (t₀ : Nat) (hlen : ¬ (statedParties S).l
     rfl
   have key := fun σT σL (h : Rel 2 device st₀ preL σT σL) (r : Party → Nat → Option ByteArray) =>
     step_many (sendAt device σT (P.turn device σT)) σT.run σL.run (h.count hst.size) h.bitT (by norm_num)
-      (statedParties S) hP (fun p => moveAt (algT id most read pp) device σT (P.turn device σT) (r p) p)
+      (adaptiveParties S) hP (fun p => moveAt (algT id most read pp) device σT (P.turn device σT) (r p) p)
       (fun p => moveAt (algL pp x₀) device σL (mainTurn 2 (P.turn device σT)) (r p) p) (P.turn device σT).first rfl
       (RelM.hrel id most read pp hlen hst h hr P r)
   have hmsg : (st₀.run.log.of .verifier).message 0 = some e₀ := by simpa using hst.v0 #[]
-  refine prob_couple (statedParties S) (algT id most read pp) (algL pp x₀) device P (listProver 2 device P st₀ t₀) _ _
-    (Rel 2 device st₀ preL) (fun σT σL h hb => by simp [StatedBad, h.bitT] at hb) ?_ ?_ ?_ ?_
+  refine prob_couple (adaptiveParties S) (algT id most read pp) (algL pp x₀) device P (allProver 2 device P st₀ t₀) _ _
+    (Rel 2 device st₀ preL) (fun σT σL h hb => by simp [AdaptiveBad, h.bitT] at hb) ?_ ?_ ?_ ?_
   · intro σT σL h p hp
     by_cases hpp : p = .prover
     · subst hpp
-      show flipSize (P.turn device σT).move = flipSize ((listProver 2 device P st₀ t₀).turn device σL).move
+      show flipSize (P.turn device σT).move = flipSize ((allProver 2 device P st₀ t₀).turn device σL).move
       rw [h.turn P t₀]
       exact (flipSize_swM _).symm
     · rw [h.turn P t₀]
@@ -970,21 +970,21 @@ variable {S : Spec} {id : String} {most : S.Params → Nat} {read : ByteArray �
 
 /-- **The stated verifier past the relay accepts only at its last round**, at place 3, and only where its first
 message reads to a statement. -/
-theorem verifier_relayed (hlen : ¬ (statedParties S).length ≤ 2) {H : Log} {e₀ e₁ : Entry} (d : Device)
+theorem verifier_relayed (hlen : ¬ (adaptiveParties S).length ≤ 2) {H : Log} {e₀ e₁ : Entry} (d : Device)
     (hm0 : H.message 0 = some e₀) (hm1 : (H.without 0).message 1 = some e₁) (hs0 : e₀.sender = .prover)
     (hf : e₀.bytes.size ≤ most pp) (hs1 : e₁.sender = .verifier) (hb : e₁.bytes = e₀.bytes) {p : Nat}
-    (hout : build (S.stated id most read) pp .verifier () () H d = .output [] p (.ok ())) :
+    (hout : build (S.adaptive id most read) pp .verifier () () H d = .output [] p (.ok ())) :
     p = 3 ∧ ∃ x, read e₀.bytes = .ok x := by
   obtain ⟨r, hs⟩ := said0_on (id := id) d hm0 hs0 hf
   have hr1 := relay_on (S := S) (id := id) (most := most) (pp := pp) .verifier () d
     (h' := #[].push (some ⟨e₀.bytes, e₀.time⟩)) (by simp) hm1 hs1 (by rw [hb]; exact hf)
-  have h3 := stated_three (read := read) hlen hs
+  have h3 := adaptive_three (read := read) hlen hs
   rw [hr1] at h3
   rcases h3 with ⟨b, x, hbx, hx, hbuild⟩ | ⟨why, hbuild⟩
   · cases hbx
     rw [hb] at hx
     refine ⟨?_, x, hx⟩
-    rw [hbuild, stated_one_walk 2 S id pp x _ _ d (by simp)] at hout
+    rw [hbuild, adaptive_one_walk 2 S id pp x _ _ d (by simp)] at hout
     revert hout
     generalize innerOf d S.id S.parties (S.order pp x) (((H.without 0).without 1).inside 2) = m
     cases m with
@@ -1127,9 +1127,9 @@ theorem holdsAt_senders {st : State} (hs : ∀ e ∈ st.run.log, e.sender = .pro
   exact hs e' (Array.mem_filter.mp he').1
 
 /-- **Before the relay, each honest party waits, refuses, or relays.** -/
-theorem pre_moves (hlen : ¬ (statedParties S).length ≤ 2) {st : State} (hI : Pre 2 st) (P : Prover)
+theorem pre_moves (hlen : ¬ (adaptiveParties S).length ≤ 2) {st : State} (hI : Pre 2 st) (P : Prover)
     (r : Party → Nat → Option ByteArray) :
-    ∀ p ∈ statedParties S, p ≠ .prover → PreMove ((statedParties S).erase .verifier) id p
+    ∀ p ∈ adaptiveParties S, p ≠ .prover → PreMove ((adaptiveParties S).erase .verifier) id p
       (moveAt (algT id most read pp) device st (P.turn device st) (r p) p) := by
   intro p hp hpp
   cases p with
@@ -1142,7 +1142,7 @@ theorem pre_moves (hlen : ¬ (statedParties S).length ≤ 2) {st : State} (hI : 
     · exact .inr (.inl ⟨_, _, _, h⟩)
     · exact .inr (.inr ⟨rfl, _, h⟩)
   | attester n =>
-    show PreMove _ id _ (build (S.stated id most read) pp (.attester n) () ((P.turn device st).observed n)
+    show PreMove _ id _ (build (S.adaptive id most read) pp (.attester n) () ((P.turn device st).observed n)
       (holdsAt device st (.attester n)) (deviceAt device st (.attester n) (r (.attester n))))
     cases hm : (holdsAt device st (.attester n)).message 1 with
     | none => exact .inl ⟨_, _, attester_wait hlen hp _ _ hm⟩
@@ -1159,7 +1159,7 @@ structure Relayed (st : State) (L : Log) (e₀ e₁ : Entry) : Prop where
   e₁run : e₁.run = []
   e₁place : e₁.place = 1
   e₁sender : e₁.sender = .verifier
-  e₁rc : e₁.receivers = (statedParties S).erase .verifier
+  e₁rc : e₁.receivers = (adaptiveParties S).erase .verifier
   e₁bytes : e₁.bytes = e₀.bytes
   e₁time : e₁.time = L.size + st.run.waits
   msg : (L.of .verifier).message 0 = some e₀
@@ -1174,19 +1174,19 @@ structure Relayed (st : State) (L : Log) (e₀ e₁ : Entry) : Prop where
     ((L.of (.attester n)).map (swE 2)).map nr
   inside : (replay 2 L (L.size + st.run.waits) e₀.time).inside 0 = L.inside 2
 
-theorem relay_next (hlen : ¬ (statedParties S).length ≤ 2) {st : State} {R : Run} (hI : Pre 2 st) (hA : OfA st)
+theorem relay_next (hlen : ¬ (adaptiveParties S).length ≤ 2) {st : State} {R : Run} (hI : Pre 2 st) (hA : OfA st)
     (P : Prover) (r : Party → Nat → Option ByteArray) {b : ByteArray}
     (hg : moveAt (algT id most read pp) device st (P.turn device st) (r .verifier) .verifier =
-      .send [] 1 ((statedParties S).erase .verifier) b id none false)
-    (hL : R.log = st.run.log.push ⟨[], 1, .verifier, (statedParties S).erase .verifier, b,
+      .send [] 1 ((adaptiveParties S).erase .verifier) b id none false)
+    (hL : R.log = st.run.log.push ⟨[], 1, .verifier, (adaptiveParties S).erase .verifier, b,
       st.run.log.size + st.run.waits⟩) (hw : R.waits = st.run.waits) (hk : R.kept = st.run.kept)
     (hb : R.bit = st.run.bit) (turn : Turn) (c : ByteArray) :
     ∃ e₀, Relayed most pp (nextOf device st turn R c) st.run.log e₀
-      ⟨[], 1, .verifier, (statedParties S).erase .verifier, b, st.run.log.size + st.run.waits⟩ := by
+      ⟨[], 1, .verifier, (adaptiveParties S).erase .verifier, b, st.run.log.size + st.run.waits⟩ := by
   rcases verifier_pre_many (read := read) (id := id) (most := most) (pp := pp) hlen
       (holdsAt_senders device hI.senders .verifier) (deviceAt device st .verifier (r .verifier))
     with h | ⟨r', pl, why, h⟩ | ⟨e, hm, hf, hn, h⟩ <;>
-    change build (S.stated id most read) pp .verifier () () (holdsAt device st .verifier)
+    change build (S.adaptive id most read) pp .verifier () () (holdsAt device st .verifier)
       (deviceAt device st .verifier (r .verifier)) = _ at hg
   · rw [h] at hg; cases hg
   · rw [h] at hg; cases hg
@@ -1218,7 +1218,7 @@ theorem relay_next (hlen : ¬ (statedParties S).length ≤ 2) {st : State} {R : 
     rw [hI.arr t (by omega)]
 
 theorem startM_of {st : State} {L : Log} {e₀ e₁ : Entry} (hR : Relayed most pp st L e₀ e₁)
-    (hcl : ∀ n, .attester n ∈ statedParties S → (L.of (.attester n)).message 1 = none) :
+    (hcl : ∀ n, .attester n ∈ adaptiveParties S → (L.of (.attester n)).message 1 = none) :
     StartM S most pp st (replay 2 st.run.log (count₀ st) e₀.time) L e₀ e₁ := by
   have hc : count₀ st = L.size + st.run.waits + 1 := by simp [count₀, hR.log]; omega
   have hrep : replay 2 st.run.log (count₀ st) e₀.time = (replay 2 L (L.size + st.run.waits) e₀.time).push
@@ -1241,19 +1241,19 @@ variable {S : Spec} (id : String) (most : S.Params → Nat) (read : ByteArray �
 
 /-- **Where the statement reads to nothing, or an attester holds a message of the prover's at place 1, the stated run
 past the relay is never accepted**: the attester refuses at place 1 before the verifier's last round. -/
-theorem relayed_zero (hlen : ¬ (statedParties S).length ≤ 2) {st : State} {L : Log} {e₀ e₁ : Entry}
+theorem relayed_zero (hlen : ¬ (adaptiveParties S).length ≤ 2) {st : State} {L : Log} {e₀ e₁ : Entry}
     (hR : Relayed most pp st L e₀ e₁)
     (hbad : ¬ ((∃ x, read e₀.bytes = .ok x) ∧
-      ∀ n, .attester n ∈ statedParties S → (L.of (.attester n)).message 1 = none)) (P : Prover) (fuel : Nat) :
-    Game.prob (StatedBad read G 2) (gameOf (statedParties S) (algT id most read pp) device fuel st)
-      (playOf (statedParties S) (algT id most read pp) device P fuel st) ≤ 0 := by
-  refine prob_gameOf_le_inv (statedParties S) device (algT id most read pp) P
-    (fun σ => (∃ sfx, σ.run.log = st.run.log ++ sfx) ∧ σ.run.bit = false) (fun _ => False) (StatedBad read G 2) 0
-    (fun _ _ _ h => h.elim) (fun σ hI _ hb => by simp [StatedBad, hI.2] at hb) ?_ ?_ fuel st ⟨⟨#[], by simp⟩, hR.bit⟩
+      ∀ n, .attester n ∈ adaptiveParties S → (L.of (.attester n)).message 1 = none)) (P : Prover) (fuel : Nat) :
+    Game.prob (AdaptiveBad read G 2) (gameOf (adaptiveParties S) (algT id most read pp) device fuel st)
+      (playOf (adaptiveParties S) (algT id most read pp) device P fuel st) ≤ 0 := by
+  refine prob_gameOf_le_inv (adaptiveParties S) device (algT id most read pp) P
+    (fun σ => (∃ sfx, σ.run.log = st.run.log ++ sfx) ∧ σ.run.bit = false) (fun _ => False) (AdaptiveBad read G 2) 0
+    (fun _ _ _ h => h.elim) (fun σ hI _ hb => by simp [AdaptiveBad, hI.2] at hb) ?_ ?_ fuel st ⟨⟨#[], by simp⟩, hR.bit⟩
   · intro σ r R hI _ hstep hb
     obtain ⟨⟨sfx, hsfx⟩, hbit⟩ := hI
     rcases step_inl_log hstep with h | ⟨place, result, hp, hRb, -⟩
-    · simp [StatedBad, h, hbit] at hb
+    · simp [AdaptiveBad, h, hbit] at hb
     have hok : result = .ok () := by
       have := hb.1
       rw [hRb] at this
@@ -1272,7 +1272,7 @@ theorem relayed_zero (hlen : ¬ (statedParties S).length ≤ 2) {st : State} {L 
     have he₀ := hR.senders e₀ (Array.mem_filter.mp (Log.message_mem hR.msg).1).1
     obtain ⟨h3, x, hx⟩ := verifier_relayed (id := id) (read := read) hlen (deviceAt device σ .verifier (r .verifier))
       hm0 hm1 he₀ hR.fit hR.e₁sender hR.e₁bytes hmv.symm
-    have hex : ∃ n, .attester n ∈ statedParties S ∧ (L.of (.attester n)).message 1 ≠ none := by
+    have hex : ∃ n, .attester n ∈ adaptiveParties S ∧ (L.of (.attester n)).message 1 ≠ none := by
       by_contra hc
       exact hbad ⟨⟨x, hx⟩, fun n hn => by_contra fun h => hc ⟨n, hn, h⟩⟩
     obtain ⟨n, hn, hne⟩ := hex
@@ -1301,27 +1301,27 @@ theorem relayed_zero (hlen : ¬ (statedParties S).length ≤ 2) {st : State} {L 
     · exact ⟨sfx.push e, by show R.log = _; rw [hl, hsfx, Array.append_push]⟩
 
 /-- **At the relay, the stated run is accepted badly with probability at most `δ`.** -/
-theorem stop_le_many (hlen : ¬ (statedParties S).length ≤ 2) (hprov : .prover ∈ S.parties)
+theorem stop_le_many (hlen : ¬ (adaptiveParties S).length ≤ 2) (hprov : .prover ∈ S.parties)
     (hS : ∀ x device fuel, S.SoundFor pp x device fuel (fun run => G x (resultOf run.log)) δ) (P : Prover)
     (fuel : Nat) {st : State} {L : Log} {e₀ e₁ : Entry} (hR : Relayed most pp st L e₀ e₁) :
-    Game.prob (StatedBad read G 2) (gameOf (statedParties S) (algT id most read pp) device fuel st)
-      (playOf (statedParties S) (algT id most read pp) device P fuel st) ≤ δ := by
+    Game.prob (AdaptiveBad read G 2) (gameOf (adaptiveParties S) (algT id most read pp) device fuel st)
+      (playOf (adaptiveParties S) (algT id most read pp) device P fuel st) ≤ δ := by
   by_cases hgood : (∃ x, read e₀.bytes = .ok x) ∧
-      ∀ n, .attester n ∈ statedParties S → (L.of (.attester n)).message 1 = none
+      ∀ n, .attester n ∈ adaptiveParties S → (L.of (.attester n)).message 1 = none
   · obtain ⟨⟨x₀, hr⟩, hcl⟩ := hgood
     have hst := startM_of most pp hR hcl
     have hc : count₀ st = L.size + st.run.waits + 1 := by simp [count₀, hR.log]; omega
-    have hP : Party.prover ∈ statedParties S := by simp [statedParties, List.mem_eraseDups]
-    refine (stated_le_listM id most read pp G P e₀.time hlen hst hr fuel st _
+    have hP : Party.prover ∈ adaptiveParties S := by simp [adaptiveParties, List.mem_eraseDups]
+    refine (adaptive_le_allM id most read pp G P e₀.time hlen hst hr fuel st _
       (start_rel device 2 e₀.time hR.bit fun t ht => hR.arr t (by omega))).trans ?_
-    rw [← pre_iter pp 2 device st e₀.time P x₀ (statedParties S) hP _ (count₀ st) le_rfl fuel]
-    have hL := (ListWith.listSoundWith [S] ((pp, ()) : (Spec.list [S]).Params)
-      ((x₀, ()) : (Spec.list [S]).Statement) 0 (G x₀) δ).1 rfl hprov (fun device fuel => hS x₀ device fuel)
+    rw [← pre_iter pp 2 device st e₀.time P x₀ (adaptiveParties S) hP _ (count₀ st) le_rfl fuel]
+    have hL := (AllWith.allSoundWith [S] ((pp, ()) : (Spec.all [S]).Params)
+      ((x₀, ()) : (Spec.all [S]).Statement) 0 (G x₀) δ).1 rfl hprov (fun device fuel => hS x₀ device fuel)
       ⟨fun h => absurd rfl h, trivial⟩ device (count₀ st + fuel)
-    refine le_of_eq_of_le ?_ ((soundFor_iff _ _ _ _ _ _ _).mp hL (listProver 2 device P st e₀.time))
+    refine le_of_eq_of_le ?_ ((soundFor_iff _ _ _ _ _ _ _).mp hL (allProver 2 device P st e₀.time))
     refine (prob_same _ _ ?_ _ _ _ _).symm
     intro q
-    simp only [Spec.list, statedParties, List.mem_eraseDups, List.mem_cons, List.flatMap_cons, List.flatMap_nil,
+    simp only [Spec.all, adaptiveParties, List.mem_eraseDups, List.mem_cons, List.flatMap_cons, List.flatMap_nil,
       List.append_nil, List.mem_append, List.not_mem_nil, or_false]
     constructor
     · rintro (rfl | hq)
@@ -1339,31 +1339,31 @@ end Many
 parties and the prover and the verifier are more than two, `S`'s parties hold the prover, and `S` is sound at `δ` for
 `G x` on every statement `x`, on every device family and fuel, the stated spec is sound at `δ` for: the verifier's
 first message reads to a statement `x`, and `G x` holds of the run of `S` inside, at place 2. -/
-def StatedSoundMany : Prop :=
+def AdaptiveSoundMany : Prop :=
   ∀ (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement) (pp : S.Params)
     (G : S.Statement → Run → Prop) (δ : ℝ≥0∞),
     2 < (S.parties ++ [Party.prover, .verifier]).eraseDups.length → .prover ∈ S.parties →
     (∀ x device fuel, S.SoundFor pp x device fuel (fun run => G x (resultOf run.log)) δ) →
-    ∀ device fuel, (S.stated id most read).SoundFor pp () device fuel
+    ∀ device fuel, (S.adaptive id most read).SoundFor pp () device fuel
       (fun run => ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, read e.bytes = .ok x ∧
         G x (resultOf (run.log.inside 2))) δ
 
-theorem statedSoundMany : StatedSoundMany := by
+theorem adaptiveSoundMany : AdaptiveSoundMany := by
   intro S id most read pp G δ hlen hprov hS device fuel
-  have hlen' : ¬ (statedParties S).length ≤ 2 := by simp only [statedParties]; omega
+  have hlen' : ¬ (adaptiveParties S).length ≤ 2 := by simp only [adaptiveParties]; omega
   refine (soundFor_iff _ _ _ _ _ _ _).mpr fun P => ?_
-  refine prob_gameOf_le_inv (statedParties S) device (algT id most read pp) P
+  refine prob_gameOf_le_inv (adaptiveParties S) device (algT id most read pp) P
     (fun st => (Pre 2 st ∧ OfA st) ∨ ∃ L e₀ e₁, Relayed most pp st L e₀ e₁)
-    (fun st => ∃ L e₀ e₁, Relayed most pp st L e₀ e₁) (StatedBad read G 2) δ
+    (fun st => ∃ L e₀ e₁, Relayed most pp st L e₀ e₁) (AdaptiveBad read G 2) δ
     (fun fuel st _ ⟨L, e₀, e₁, hR⟩ => stop_le_many id most read pp G δ device hlen' hprov hS P fuel hR)
     (fun st hI hns hb => ?_) (fun st r R hI hns hstep hb => ?_) (fun st r R hI hns hstep c => ?_) fuel {}
     (.inl ⟨pre_empty 2, ofa_empty⟩)
   · rcases hI with ⟨hpre, -⟩ | h
-    · simp [StatedBad, hpre.bit] at hb
+    · simp [AdaptiveBad, hpre.bit] at hb
     · exact hns h
   · rcases hI with ⟨hpre, -⟩ | h
     · have := step_pre_inl_many (pre_moves id most read pp device hlen' hpre P r) hstep
-      simp [StatedBad, this, hpre.bit] at hb
+      simp [AdaptiveBad, this, hpre.bit] at hb
     · exact hns h
   · rcases hI with ⟨hpre, hA⟩ | h
     · rcases step_pre_many (pre_moves id most read pp device hlen' hpre P r) (fun b => rfl) hstep with

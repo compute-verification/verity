@@ -531,9 +531,9 @@ def sampledOf (same : List String) (ties : List Tie) : Composition.Entry :=
 a case made before the run. -/
 def entries : List Composition.Entry := [policyOf tied ties, workOf tied ties, sampledOf tied ties]
 
-/-- **Remote as a spec** (`Composition.listOf`): the prover says the statement, which states the record, the window
+/-- **Remote as a spec** (`Composition.allOf`): the prover says the statement, which states the record, the window
 and what serving made once, and then there is one run of each of `entries` on it. -/
-def list : Hosted := Composition.listOf "verity/remote/v1" entries
+def list : Hosted := Composition.allOf "verity/remote/v1" entries
 
 #guard list.spec.id == protocol.id && list.spec.parties == [.verifier, .prover]
 #guard entries.map (·.hosted.spec.id) == components.map (·.id)

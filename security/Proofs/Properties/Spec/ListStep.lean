@@ -7,7 +7,7 @@ public import Proofs.Properties.Spec.Walk
 # A list's soundness from an entry's: the loop's facts the simulation reads
 
 The list verifier's move is the first entry's move that its walk does not go on past (`walk_runs_last`), and entry
-`k`'s move in the list is the entry verifier's own where the two runs are related (`entry_move`, `list_move`): what it
+`k`'s move in the list is the entry verifier's own where the two runs are related (`entry_move`, `all_move`): what it
 holds of entry `k` is what it holds of the entry's run (`holdsAt_entry`), and its walk reads its device's store only
 under the ids its order names (`walk_kept`).
 -/
@@ -16,7 +16,7 @@ under the ids its order names (`walk_kept`).
 
 open Core Properties.Spec.Loop
 
-namespace Core.Spec.ListSim
+namespace Core.Spec.AllSim
 
 theorem entryMove_outside (E : (S : Spec) × S.Params × S.Statement) {j a : Nat} (h : a ≠ j) (M : Log) (d : Device) :
     entryMove E j (M.outside a) d = entryMove E j M d := by
@@ -269,17 +269,17 @@ theorem walk_spec (d : Device) {W : Type} (O : Order W) :
 
 section LV
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device)
 
-theorem list_move (S : Spec) (ppS : S.Params) (xS : S.Statement) (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩)
+theorem all_move (S : Spec) (ppS : S.Params) (xS : S.Statement) (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩)
     (hv : S.parties.contains .verifier = true) (σL σS : State)
     (hsh : shared σS.run.log = shared (σL.run.log.inside k))
     (har : ∀ t, σS.arrival t .verifier = σL.arrival t .verifier)
     (hcount : σS.run.log.size + σS.run.waits = σL.run.log.size + σL.run.waits)
     (hkept : ∀ id, Uses S ppS xS id → lookup σS.run.kept .verifier id = lookup σL.run.kept .verifier id)
     (ρ : Nat → Option ByteArray) (turnL turnS : Turn) :
-    let mL := moveAt (fun p g => build (Spec.list specs) pp p x g) device σL turnL ρ .verifier
+    let mL := moveAt (fun p g => build (Spec.all specs) pp p x g) device σL turnL ρ .verifier
     let mS := moveAt (fun p g => build S ppS p xS g) device σS turnS ρ .verifier
     (∀ m', ahead (movesWith specs pp x k device σL ρ mS) = some m' → mL = m') ∧
       (ahead (movesWith specs pp x k device σL ρ mS) = none → (∃ w s, mS = .wait w s) → ∃ w s, mL = .wait w s) ∧
@@ -302,8 +302,8 @@ theorem list_move (S : Spec) (ppS : S.Params) (xS : S.Statement) (hk : (entries 
       subst this
       simp only [ite_true, entry_move device S ppS xS j σL σS hsh har hcount hkept ρ turnS, hv, mS]
     · simp only [hj, ite_false]
-  have h := walk_runs_last (deviceAt device σL .verifier ρ) (fun view => if view.held.accepts then pure () else throw LIST)
-    specs pp x (fun input => input) (Spec.list specs).id (Spec.list specs).parties (holdsAt device σL .verifier) #[] none
+  have h := walk_runs_last (deviceAt device σL .verifier ρ) (fun view => if view.held.accepts then pure () else throw ALL)
+    specs pp x (fun input => input) (Spec.all specs).id (Spec.all specs).parties (holdsAt device σL .verifier) #[] none
   simp only [Array.size_empty, hms] at h
   refine ⟨fun m' hm' => h.1 m' hm', fun hn hw => h.2.1 hn (.inr ?_), fun hn hre => h.2.2 hn hre⟩
   obtain ⟨w, s, hws⟩ := hw
@@ -318,4 +318,4 @@ theorem list_move (S : Spec) (ppS : S.Params) (xS : S.Statement) (hk : (entries 
 
 end LV
 
-end Core.Spec.ListSim
+end Core.Spec.AllSim

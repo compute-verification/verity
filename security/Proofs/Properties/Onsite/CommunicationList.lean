@@ -12,7 +12,7 @@ No other entry of on site's list uses an id network attestation's uses (`Propert
 `communication_apart_space`, `communication_apart_work`, `communication_apart_bandwidth`, `communication_apart_sampled`
 and `communication_apart_wiped`). Network attestation's entry is sound at the parameters it takes (`listedHolds`, by
 `Properties.Remote.listedSound` and `entryHolds`), and among the prover's, so the list is sound for it
-(`Core.Spec.ListWith.listSoundWith`). On site's spec says the statement first and has the attesters among its parties,
+(`Core.Spec.AllWith.allSoundWith`). On site's spec says the statement first and has the attesters among its parties,
 so it is sound for the same of the list's run at place 2 (`onsiteHolds`, by `Properties.Onsite.onsiteSound`).
 -/
 
@@ -35,15 +35,15 @@ theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat
 up to its bit, at the parameters network attestation's entry takes from its statement, on every device family and for
 every fuel. -/
 def ListHolds : Prop :=
-  ∀ (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (device : Party → Nat → Device)
+  ∀ (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device)
     (fuel : Nat),
-    (Spec.list specs).SoundFor pp x device fuel
+    (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, Core.Onsite.communication.paramsIn pp.1 x.1 = .ok q ∧
         RunHeld q (resultOf (run.log.inside 0))) 0
 
 theorem listHolds : ListHolds := by
   intro ⟨p0, p1, p2, p3, p4, p5, p6, ⟨⟩⟩ ⟨x0, x1, x2, x3, x4, x5, x6, ⟨⟩⟩ device fuel
-  have h := ListWith.listSoundWith specs (p0, p1, p2, p3, p4, p5, p6, ()) (x0, x1, x2, x3, x4, x5, x6, ()) 0
+  have h := AllWith.allSoundWith specs (p0, p1, p2, p3, p4, p5, p6, ()) (x0, x1, x2, x3, x4, x5, x6, ()) 0
     (fun R => ∃ q, Core.Onsite.communication.paramsIn p0 x0 = .ok q ∧ RunHeld q R) 0
   exact h.1 rfl (by decide) (fun device fuel => listedHolds p0 x0 device fuel)
     ⟨fun h => absurd rfl h, fun _ _ hi hp => communication_apart_policy hp hi,

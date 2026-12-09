@@ -43,8 +43,8 @@ namespace Policy
 /-- **The list of on site's entries is sound at 0** for `RunHeld` of the policy's run inside it, at place 1, up to its
 bit, at the parameters the policy's entry takes from its statement, on every device family and for every fuel. -/
 def ListHolds : Prop :=
-  ∀ (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (device : Party → Nat → Device) (fuel : Nat),
-    (Spec.list specs).SoundFor pp x device fuel
+  ∀ (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device) (fuel : Nat),
+    (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, policy.paramsIn pp.2.1 x.2.1 = .ok q ∧
         Properties.Remote.Policy.RunHeld q (resultOf (run.log.inside 1))) 0
 
@@ -69,8 +69,8 @@ namespace Work
 at the parameters Pearl+'s entry takes from its statement and on that statement's outputs, on every device family and
 for every fuel. -/
 def ListHolds : Prop :=
-  ∀ (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (device : Party → Nat → Device) (fuel : Nat),
-    (Spec.list specs).SoundFor pp x device fuel
+  ∀ (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device) (fuel : Nat),
+    (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, work.paramsIn pp.2.2.2.1 x.2.2.2.1 = .ok q ∧
         Properties.Remote.Work.RunHeld q x.2.2.2.1.outputs (resultOf (run.log.inside 3))) 0
 
@@ -78,8 +78,8 @@ def ListHolds : Prop :=
 `MembersHeld` of Pearl+'s run inside it, at place 3, up to its bit, at the parameters Pearl+'s entry takes from its
 statement, on every device family and for every fuel. -/
 def ListMembersHold : Prop :=
-  ∀ (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (device : Party → Nat → Device) (fuel : Nat),
-    (Spec.list specs).SoundFor pp x device fuel
+  ∀ (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device) (fuel : Nat),
+    (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, work.paramsIn pp.2.2.2.1 x.2.2.2.1 = .ok q ∧
         Properties.Remote.Work.MembersHeld q (resultOf (run.log.inside 3))) 0
 
@@ -116,8 +116,8 @@ namespace Sampled
 /-- **The list of on site's entries is sound at 0** for `RunHeld` of SPOT's run inside it, at place 5, up to its bit,
 at the parameters SPOT's entry takes from its statement, on every device family and for every fuel. -/
 def ListHolds : Prop :=
-  ∀ (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (device : Party → Nat → Device) (fuel : Nat),
-    (Spec.list specs).SoundFor pp x device fuel
+  ∀ (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device) (fuel : Nat),
+    (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, sampled.paramsIn pp.2.2.2.2.2.1 x.2.2.2.2.2.1 = .ok q ∧
         Properties.Remote.Sampled.RunHeld q (resultOf (run.log.inside 5))) 0
 
