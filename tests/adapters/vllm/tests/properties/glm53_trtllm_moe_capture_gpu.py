@@ -1,0 +1,666 @@
+"""GLM-5.3-FP8's routed experts on cc 10.x as vLLM d9105ea80 serves them at its defaults: FlashInfer's TRT-LLM fused MoE
+(`FLASHINFER_TRTLLM`, `TrtLlmFp8ExpertsMonolithic`), which `select_fp8_moe_backend` picks there for block-FP8 experts under TP.
+
+One GPU process writes, under `--out`:
+
+  selection.json  vLLM's choice ("auto") per regime (`REGIMES`: each TP rank's shard, EP, EPLB, DeepGEMM forced on or off, batch
+                  invariance), every candidate backend's `is_supported_config` in vLLM's priority order, the source lines that set
+                  `enable_flashinfer_autotune`, and the FlashInfer tactic (tile N, config) each token count takes untuned and after
+                  vLLM's warmup autotune.
+  timing.json     the experts call at each token count of `TIME_M` (E = 256, top-8, hidden 6144, one TP8 rank's I = 256, block
+                  [128, 128]): FlashInfer TRT-LLM untuned and autotuned (`apply_monolithic`: input quant, routing and experts), and
+                  TritonExperts at its default tiles behind vLLM's fused sigmoid router (`fused_grouped_topk`, then `apply`), in
+                  microseconds by CUDA events (median of `ITERS`), and the ratio.
+  words/<case>/   for each case of `WORD_M`: the operands (bf16 x, f32 logits and bias, the checkpoint's w13 / w2 and their scales),
+                  the prepare step's fp8 input and scales, the final bf16 output, the unfinalized FC2 rows with their expert weights
+                  and expanded-to-permuted map (`do_finalize=False`), and every device buffer the FlashInfer call allocated
+                  (`blocks/`: read back once the call is done, before anything else allocates, from the allocator's trace), so
+                  each kernel of the chain is compared offline on what the previous one wrote.
+  tactics.json    for each case, every valid tactic forced in turn: whether its final output and its FC2 rows are the untuned
+                  tactic's words.
+  cubins/, sass/  every cubin FlashInfer loaded (`get_artifact`: name, sha256, bytes) and its SASS, and the SASS of the fused-MoE
+                  module's library (`cuobjdump -sass`), with each one's instruction counts (`MNEMONICS`).
+
+    cd adapters/vllm; PY=$WORK/venv312/bin/python     # PYTHONPATH as for the other captures
+    $PY tests/properties/glm53_trtllm_moe_capture_gpu.py --out DIR --want-cc 10.3 --want-sms 148 [--only select,time,words,sass]
+"""
+from __future__ import annotations
+
+import argparse
+import ctypes
+import gzip
+import hashlib
+import inspect
+import json
+import os
+import re
+import sys
+import traceback
+from functools import partial
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from verity_vllm.engine.env import served_defaults
+
+from tests.properties import fa2_target_capture_gpu as C
+from tests.properties import fa_tap_exactness_gpu as G
+from tests.properties import glm53_block_fp8_capture_gpu as B
+
+SCHEMA = "verity-vllm/glm53-trtllm-moe-capture/v1"
+GROUP, HIDDEN, NUM_EXPERTS, TOP_K, SCALE = 128, 6144, 256, 8, 2.5
+INTER = 256
+TIME_M = (1, 8, 64, 256, 1024, 4096)
+WORD_M = (1, 5, 64, 256)
+#: token counts whose every tactic is compared, nothing kept
+TACTIC_M = (1024, 4096)
+WARMUP, ITERS = 10, 50
+WEIGHT_SEED = 9100
+#: a device block larger than this keeps only its digest under `words/`
+BLOCK_CAP = 96 << 20
+PHASES = ("select", "time", "words", "sass")
+OP = "flashinfer::trtllm_fp8_block_scale_moe"
+#: (name, I per rank, parallel overrides, env overrides)
+REGIMES = (("tp8", 256, {}, {}), ("tp4", 512, {}, {}), ("tp2", 1024, {}, {}), ("tp1", 2048, {}, {}),
+           ("tp8_ep8_agrs", 2048, {"use_ep": True, "ep_size": 8, "tp_size": 1}, {}),
+           ("tp8_ep8_deepep_ll", 2048, {"use_ep": True, "ep_size": 8, "tp_size": 1, "all2all_backend": "deepep_low_latency"}, {}),
+           ("tp8_ep8_eplb", 2048, {"use_ep": True, "ep_size": 8, "tp_size": 1, "enable_eplb": True}, {}),
+           ("tp8_deepgemm_on", 256, {}, {"VLLM_USE_DEEP_GEMM": "1", "VLLM_MOE_USE_DEEP_GEMM": "1"}),
+           ("tp8_deepgemm_off", 256, {}, {"VLLM_USE_DEEP_GEMM": "0"}),
+           ("tp8_batch_invariant", 256, {}, {"VLLM_BATCH_INVARIANT": "1"}))
+MNEMONICS = ("UTCQMMA", "UTCOMMA", "UTCHMMA", "UTCMMA", "UTCBAR", "QMMA", "HMMA", "FFMA", "FMUL", "FADD", "FMNMX", "F2FP", "F2F",
+             "MUFU", "FCHK", "LDTM", "STTM", "I2F", "F2I")
+
+
+def _error(e: BaseException) -> str:
+    return "".join(traceback.format_exception_only(type(e), e)).strip()[-600:] + " | " + traceback.format_exc(limit=-3)[-900:]
+
+
+def _sha(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+def _dump(path: Path, doc: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(doc, indent=1, default=str) + "\n")
+
+
+# ------------------------------------------------------------------------------------------------------------------- hooks
+class Hooks:
+    """FlashInfer's cubin loads (`get_artifact`), the libraries it binds a loader to, and every `choose_one` of the FP8
+    block-scale MoE op: its tactic, its valid tactics, and a forced tactic when `force` is set."""
+
+    def __init__(self, outdir: Path):
+        self.outdir, self.cubins, self.libraries, self.choices = outdir, {}, [], []
+        self.force: Any = None
+
+    def __enter__(self):
+        import flashinfer.jit.cubin_loader as L
+        from flashinfer.autotuner import AutoTuner
+
+        self.L, self.AT = L, AutoTuner
+        self.get_artifact, self.setup, self.choose = L.get_artifact, L.setup_cubin_loader, AutoTuner.choose_one
+        hooks = self
+
+        def get_artifact(file_name, sha256, *a, **kw):
+            data = hooks.get_artifact(file_name, sha256, *a, **kw)
+            if data and file_name not in hooks.cubins:
+                p = hooks.outdir / "cubins" / file_name
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(data)
+                hooks.cubins[file_name] = {"sha256": _sha(data), "declared_sha256": sha256, "bytes": len(data), "path": str(p)}
+            return data
+
+        def setup_cubin_loader(dll_path):
+            hooks.libraries.append(str(dll_path))
+            return hooks.setup(dll_path)
+
+        def choose_one(tuner, custom_op, runners, tuning_config, inputs, **kw):
+            runner, tactic = hooks.choose(tuner, custom_op, runners, tuning_config, inputs, **kw)
+            if custom_op != OP:
+                return runner, tactic
+            rec: dict[str, Any] = {"tokens": int(inputs[5].shape[0]) if len(inputs) > 5 else None, "tactic": tactic}
+            try:
+                rec["valid"] = [list(map(int, t)) for t in runner.get_valid_tactics(inputs, None)]
+            except Exception as e:  # noqa: BLE001
+                rec["valid_error"] = _error(e)
+            hooks.choices.append(rec)
+            return (runner, hooks.force) if hooks.force is not None else (runner, tactic)
+
+        L.get_artifact, L.setup_cubin_loader, AutoTuner.choose_one = get_artifact, setup_cubin_loader, choose_one
+        return self
+
+    def __exit__(self, *exc):
+        self.L.get_artifact, self.L.setup_cubin_loader, self.AT.choose_one = self.get_artifact, self.setup, self.choose
+
+
+class Blocks:
+    """Every allocation the wrapped FlashInfer call makes, read back right after it (the caching allocator keeps a freed
+    block's words until it hands the block out again, and nothing allocates between the call's end and the read)."""
+
+    def __init__(self):
+        self.last: list[dict[str, Any]] = []
+        self.data: list[np.ndarray] = []
+        self.armed = False
+
+    def __enter__(self):
+        import flashinfer.fused_moe as F
+
+        self.F, self.inner = F, F.trtllm_fp8_block_scale_moe
+        self.cuda = ctypes.CDLL("libcuda.so.1")
+        self.cuda.cuMemcpyDtoH_v2.argtypes = [ctypes.c_void_p, ctypes.c_uint64, ctypes.c_size_t]
+        blocks = self
+
+        def wrapped(*a, **kw):
+            import torch
+
+            if not blocks.armed:
+                return blocks.inner(*a, **kw)
+            torch.cuda.synchronize()
+            torch.cuda.memory._record_memory_history(enabled="all", context=None, stacks="python", max_entries=1_000_000)
+            out = blocks.inner(*a, **kw)
+            torch.cuda.synchronize()
+            snap = torch.cuda.memory._snapshot()
+            torch.cuda.memory._record_memory_history(enabled=None)
+            dev = torch.cuda.current_device()
+            trace = snap["device_traces"][dev]
+            blocks.last = [{"i": i, "action": t["action"], "addr": int(t["addr"]), "size": int(t["size"])}
+                           for i, t in enumerate(trace) if t["action"] in ("alloc", "free_requested", "free_completed")]
+            blocks.data = []
+            for t in blocks.last:
+                if t["action"] != "alloc":
+                    continue
+                buf = np.empty(t["size"], dtype=np.uint8)
+                rc = blocks.cuda.cuMemcpyDtoH_v2(buf.ctypes.data, t["addr"], t["size"])
+                t["read_rc"] = int(rc)
+                blocks.data.append(buf)
+            return out
+
+        F.trtllm_fp8_block_scale_moe = wrapped
+        return self
+
+    def __exit__(self, *exc):
+        self.F.trtllm_fp8_block_scale_moe = self.inner
+
+
+# -------------------------------------------------------------------------------------------------------------- selection
+def _parallel(over: dict[str, Any]):
+    from vllm.model_executor.layers.fused_moe.config import FusedMoEParallelConfig
+
+    p = FusedMoEParallelConfig.make_no_parallel()
+    for k, v in over.items():
+        setattr(p, k, v)
+    return p
+
+
+def moe_config(inter: int, backend: str, over: dict[str, Any] | None = None):
+    import torch
+    from vllm.model_executor.layers.fused_moe.activation import MoEActivation
+    from vllm.model_executor.layers.fused_moe.config import (
+        FusedMoEConfig,
+        RoutingMethodType,
+    )
+
+    par = _parallel(over or {})
+    local = NUM_EXPERTS // par.ep_size if par.use_ep else NUM_EXPERTS
+    return FusedMoEConfig(num_experts=NUM_EXPERTS, experts_per_token=TOP_K, hidden_dim=HIDDEN, intermediate_size=inter,
+                          num_local_experts=local, num_logical_experts=NUM_EXPERTS, activation=MoEActivation.SILU, device="cuda",
+                          routing_method=RoutingMethodType.DeepSeekV3, moe_parallel_config=par, in_dtype=torch.bfloat16,
+                          router_logits_dtype=torch.float32, moe_backend=backend)
+
+
+def candidates(cfg) -> list[dict[str, Any]]:
+    """Every backend in vLLM's priority order for this config and each of its kernel classes' `is_supported_config`."""
+    import vllm.model_executor.layers.fused_moe.modular_kernel as mk
+    from vllm.model_executor.layers.fused_moe.oracle import fp8 as O
+
+    wkey, akey = B._keys()
+    fmt = (mk.FusedMoEActivationFormat.BatchedExperts if cfg.moe_parallel_config.use_batched_activation_format
+           else mk.FusedMoEActivationFormat.Standard)
+    rows = []
+    for b in O._get_priority_backends(cfg, wkey, akey):
+        try:
+            classes = O.backend_to_kernel_cls(b)
+        except Exception as e:  # noqa: BLE001
+            rows.append({"backend": b.name, "error": _error(e)[:300]})
+            continue
+        for k in classes:
+            try:
+                ok, reason = k.is_supported_config(k, cfg, wkey, akey, fmt)
+            except Exception as e:  # noqa: BLE001
+                ok, reason = False, _error(e)[:300]
+            rows.append({"backend": b.name, "experts": k.__name__, "ok": bool(ok), "reason": reason})
+    return rows
+
+
+def selection() -> dict[str, Any]:
+    from vllm.model_executor.layers.fused_moe.oracle.fp8 import select_fp8_moe_backend
+
+    wkey, akey = B._keys()
+    rec: dict[str, Any] = {"regimes": {}}
+    for name, inter, over, env in REGIMES:
+        saved = {k: os.environ.get(k) for k in env}
+        os.environ.update(env)
+        r: dict[str, Any] = {"I": inter, "parallel": over, "env": env}
+        try:
+            cfg = moe_config(inter, "auto", over)
+            backend, cls = select_fp8_moe_backend(config=cfg, weight_key=wkey, activation_key=akey, allow_vllm_cutlass=False)
+            r.update(backend=getattr(backend, "name", str(backend)), experts=getattr(cls, "__name__", None))
+            r["candidates"] = candidates(cfg)
+        except Exception as e:  # noqa: BLE001
+            r["error"] = _error(e)
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        rec["regimes"][name] = r
+        print(f"[glm53-trtllm] select {name}: {r.get('backend')} / {r.get('experts')} {r.get('error', '')[:200]}", flush=True)
+    import vllm.config as VC
+
+    lines = []
+    for p in sorted(Path(VC.__file__).parent.glob("*.py")):
+        for i, line in enumerate(p.read_text().splitlines(), 1):
+            if "flashinfer_autotune" in line:
+                lines.append(f"{p.name}:{i}: {line.strip()}")
+    rec["autotune_source"] = lines
+    from vllm.utils.flashinfer import fi_moe_largest_bucket  # type: ignore[attr-defined]
+
+    rec["tune_max_num_tokens"] = int(fi_moe_largest_bucket(moe_config(INTER, "auto")))
+    return rec
+
+
+# ------------------------------------------------------------------------------------------------------------------ kernels
+def host_weights(seed: int, inter: int = INTER) -> dict[str, np.ndarray]:
+    """The checkpoint's experts from numpy's PCG64 at ``seed``, so a CPU regenerates them: e4m3 bytes of every code but NaN
+    (0x7F / 0xFF -> 0x7E / 0xFE), block scales 2^U(-12, -6), a correction bias U(-0.1, 0.1)."""
+    rng = np.random.default_rng(seed)
+
+    def e4m3(shape):
+        b = rng.integers(0, 256, shape, dtype=np.uint8)
+        return np.where((b & 0x7F) == 0x7F, b ^ 1, b).astype(np.uint8)
+
+    return {"w13": e4m3((NUM_EXPERTS, 2 * inter, HIDDEN)), "w2": e4m3((NUM_EXPERTS, HIDDEN, inter)),
+            "s13": np.exp2(rng.uniform(-12, -6, (NUM_EXPERTS, 2 * inter // GROUP, HIDDEN // GROUP))).astype(np.float32),
+            "s2": np.exp2(rng.uniform(-12, -6, (NUM_EXPERTS, HIDDEN // GROUP, inter // GROUP))).astype(np.float32),
+            "bias": ((rng.random(NUM_EXPERTS) - 0.5) * 0.2).astype(np.float32)}
+
+
+def operands(seed: int, inter: int = INTER):
+    import torch
+
+    h = host_weights(seed, inter)
+    dev = {k: torch.from_numpy(v).cuda() for k, v in h.items()}
+    gen = torch.Generator(device="cuda").manual_seed(seed)
+    return (gen, dev["w13"].view(torch.float8_e4m3fn), dev["w2"].view(torch.float8_e4m3fn), dev["s13"], dev["s2"], dev["bias"],
+            {k: _sha(v.tobytes()) for k, v in h.items()})
+
+
+def inputs(gen, M: int):
+    import torch
+
+    x = B._activation(gen, M, HIDDEN)
+    logits = torch.randn(M, NUM_EXPERTS, generator=gen, device="cuda", dtype=torch.float32) * 2.0
+    return x, logits.contiguous()
+
+
+def trtllm_kernel(w13, w2, s13, s2, inter: int = INTER):
+    """The kernel `Fp8MoEMethod` builds on cc 10.x at vLLM's choice: the weights through `convert_to_fp8_moe_kernel_format`
+    (w13 -> w31, BlockMajorK shuffle), the quant config over the converted scales, `make_fp8_moe_kernel`."""
+    from types import SimpleNamespace
+
+    from vllm.model_executor.layers.fused_moe.activation import MoEActivation
+    from vllm.model_executor.layers.fused_moe.oracle.fp8 import (
+        convert_to_fp8_moe_kernel_format,
+        make_fp8_moe_kernel,
+        make_fp8_moe_quant_config,
+        select_fp8_moe_backend,
+    )
+
+    cfg = moe_config(inter, "auto")
+    wkey, akey = B._keys()
+    backend, cls = select_fp8_moe_backend(config=cfg, weight_key=wkey, activation_key=akey, allow_vllm_cutlass=False)
+    layer = SimpleNamespace(moe_config=cfg, weight_block_size=[GROUP, GROUP], activation=MoEActivation.SILU)
+    cw13, cw2, cs13, cs2 = convert_to_fp8_moe_kernel_format(backend, layer, w13.clone(), w2.clone(), s13.clone(), s2.clone(), None, None)
+    qc = make_fp8_moe_quant_config(backend, w1_scale=cs13, w2_scale=cs2, a1_scale=None, a2_scale=None, block_shape=[GROUP, GROUP])
+    return make_fp8_moe_kernel(qc, cfg, cls, backend), (cw13, cw2, cs13, cs2), getattr(backend, "name", str(backend)), cls.__name__
+
+
+def trtllm_call(kernel, cw, x, logits, bias):
+    from vllm.model_executor.layers.fused_moe.activation import MoEActivation
+
+    return kernel.apply_monolithic(hidden_states=x, w1=cw[0], w2=cw[1], router_logits=logits, activation=MoEActivation.SILU,
+                                   global_num_experts=NUM_EXPERTS, expert_map=None, apply_router_weight_on_input=False,
+                                   num_expert_group=1, e_score_correction_bias=bias, routed_scaling_factor=SCALE, topk_group=1)
+
+
+def triton_kernel(w13, w2, s13, s2, inter: int = INTER):
+    from vllm.model_executor.layers.fused_moe.oracle.fp8 import (
+        make_fp8_moe_kernel,
+        make_fp8_moe_quant_config,
+        select_fp8_moe_backend,
+    )
+
+    cfg = moe_config(inter, "triton")
+    wkey, akey = B._keys()
+    backend, cls = select_fp8_moe_backend(config=cfg, weight_key=wkey, activation_key=akey, allow_vllm_cutlass=False)
+    qc = make_fp8_moe_quant_config(backend, w1_scale=s13, w2_scale=s2, a1_scale=None, a2_scale=None, block_shape=[GROUP, GROUP])
+    return make_fp8_moe_kernel(qc, cfg, cls, backend)
+
+
+def triton_call(kernel, w13, w2, x, logits, bias):
+    from vllm.model_executor.layers.fused_moe.activation import MoEActivation
+    from vllm.model_executor.layers.fused_moe.router.grouped_topk_router import (
+        fused_grouped_topk,
+    )
+
+    tw, ids = fused_grouped_topk(hidden_states=x, gating_output=logits, topk=TOP_K, renormalize=True, e_score_correction_bias=bias,
+                                 num_expert_group=1, topk_group=1, scoring_func="sigmoid", routed_scaling_factor=SCALE)
+    return kernel.apply(hidden_states=x, w1=w13, w2=w2, topk_weights=tw, topk_ids=ids, activation=MoEActivation.SILU,
+                        global_num_experts=NUM_EXPERTS, expert_map=None, apply_router_weight_on_input=False)
+
+
+def _time(fn, iters: int = ITERS) -> dict[str, float]:
+    import torch
+
+    for _ in range(WARMUP):
+        fn()
+    torch.cuda.synchronize()
+    ts = []
+    for _ in range(iters):
+        a, b = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
+        a.record()
+        fn()
+        b.record()
+        b.synchronize()
+        ts.append(a.elapsed_time(b) * 1000.0)
+    ts.sort()
+    return {"median_us": ts[len(ts) // 2], "min_us": ts[0], "p90_us": ts[int(len(ts) * 0.9)]}
+
+
+def autotune(kernel, cw, bias, gen, tokens: int) -> None:
+    """vLLM's warmup autotune (kernel_warmup.py `flashinfer_autotune`): one dummy run at the largest token count under
+    FlashInfer's `autotune()`, which profiles every bucket up to `tune_max_num_tokens` and caches each one's tactic."""
+    from flashinfer.autotuner import autotune as fi_autotune
+
+    x, logits = inputs(gen, tokens)
+    with fi_autotune(True):
+        trtllm_call(kernel, cw, x, logits, bias)
+
+
+def timing(hooks: Hooks, tune_tokens: int) -> dict[str, Any]:
+    from flashinfer.autotuner import AutoTuner
+
+    gen, w13, w2, s13, s2, bias, _ = operands(7000)
+    tk, cw, backend, cls = trtllm_kernel(w13, w2, s13, s2)
+    tr = triton_kernel(w13, w2, s13, s2)
+    rows: dict[str, Any] = {"backend": backend, "experts": cls, "rows": []}
+    xs = {M: inputs(gen, M) for M in TIME_M}
+    rows["tuner_cache_before"] = len(getattr(AutoTuner.get(), "profiling_cache", {}) or {})
+    untuned = {}
+    for M in TIME_M:
+        x, lg = xs[M]
+        n0 = len(hooks.choices)
+        untuned[M] = _time(partial(trtllm_call, tk, cw, x, lg, bias))
+        untuned[M]["tactic"] = hooks.choices[n0]["tactic"] if len(hooks.choices) > n0 else None
+    try:
+        autotune(tk, cw, bias, gen, tune_tokens)
+        rows["autotune_tokens"] = tune_tokens
+    except Exception as e:  # noqa: BLE001
+        rows["autotune_error"] = _error(e)
+    for M in TIME_M:
+        x, lg = xs[M]
+        n0 = len(hooks.choices)
+        tuned = _time(partial(trtllm_call, tk, cw, x, lg, bias))
+        tuned["tactic"] = hooks.choices[n0]["tactic"] if len(hooks.choices) > n0 else None
+        tri = _time(partial(triton_call, tr, w13, w2, x, lg, bias))
+        row = {"M": M, "trtllm_untuned": untuned[M], "trtllm_tuned": tuned, "triton": tri,
+               "ratio_triton_over_trtllm_tuned": tri["median_us"] / tuned["median_us"],
+               "ratio_triton_over_trtllm_untuned": tri["median_us"] / untuned[M]["median_us"]}
+        rows["rows"].append(row)
+        print(f"[glm53-trtllm] time M={M:5d} trtllm untuned {untuned[M]['median_us']:9.1f} us (tactic {untuned[M]['tactic']}) "
+              f"tuned {tuned['median_us']:9.1f} us (tactic {tuned['tactic']}) triton {tri['median_us']:9.1f} us "
+              f"ratio {row['ratio_triton_over_trtllm_tuned']:.2f}", flush=True)
+    return rows
+
+
+# -------------------------------------------------------------------------------------------------------------------- words
+def _np(t) -> np.ndarray:
+    import torch
+
+    return t.contiguous().view(torch.uint8).cpu().numpy()
+
+
+class Prepared:
+    """The prepare step's output (fp8 x, its scales), cloned from the monolithic kernel's `prepare_finalize.prepare`."""
+
+    def __init__(self, kernel):
+        self.pf, self.got = kernel.impl.prepare_finalize, []
+
+    def __enter__(self):
+        inner = self.pf.prepare
+
+        def prepare(*a, **kw):
+            r = inner(*a, **kw)
+            self.got.append((r[0].clone(), r[1].clone()))
+            return r
+
+        self.inner, self.pf.prepare = inner, prepare
+        return self
+
+    def __exit__(self, *exc):
+        del self.pf.prepare
+
+
+def unfinalized(cw, kernel, a1q, a1s, logits, bias):
+    """The same FlashInfer call vLLM makes, with `do_finalize=False`: (FC2 rows, expert weights, expanded-to-permuted map)."""
+    import flashinfer.fused_moe as F
+    from flashinfer.fused_moe import Fp8QuantizationType, WeightLayout
+
+    fe = kernel.impl.fused_experts
+    out = F.trtllm_fp8_block_scale_moe(
+        routing_logits=logits, routing_bias=bias, hidden_states=a1q, hidden_states_scale=a1s.t().contiguous(),
+        gemm1_weights=cw[0], gemm1_weights_scale=fe.quant_config.w1_scale, gemm2_weights=cw[1],
+        gemm2_weights_scale=fe.quant_config.w2_scale, num_experts=NUM_EXPERTS, top_k=TOP_K, n_group=1, topk_group=1,
+        intermediate_size=INTER, local_expert_offset=0, local_num_experts=NUM_EXPERTS, routed_scaling_factor=SCALE,
+        routing_method_type=fe.routing_method_type, use_shuffled_weight=True, weight_layout=WeightLayout.BlockMajorK,
+        fp8_quantization_type=Fp8QuantizationType.DeepSeekFp8, do_finalize=False,
+        tune_max_num_tokens=_tune_max(kernel))
+    return out
+
+
+def _tune_max(kernel) -> int:
+    from vllm.utils.flashinfer import fi_moe_largest_bucket  # type: ignore[attr-defined]
+
+    return int(fi_moe_largest_bucket(kernel.impl.fused_experts.moe_config))
+
+
+def words(outdir: Path, hooks: Hooks, blocks: Blocks) -> dict[str, Any]:
+    import torch
+
+    gen, w13, w2, s13, s2, bias, digests = operands(WEIGHT_SEED)
+    tk, cw, backend, cls = trtllm_kernel(w13, w2, s13, s2)
+    rec: dict[str, Any] = {"backend": backend, "experts": cls, "kernel": type(tk.impl).__name__, "weight_seed": WEIGHT_SEED,
+                           "weight_sha256": digests, "prepare_finalize": type(tk.impl.prepare_finalize).__name__, "cases": {}}
+    wdir = outdir / "words"
+    wdir.mkdir(parents=True, exist_ok=True)
+    for k, v in {"s13": s13, "s2": s2, "bias": bias, "cs13": cw[2], "cs2": cw[3], "cw13_e0": cw[0][0], "cw2_e0": cw[1][0]}.items():
+        np.save(wdir / f"{k}.npy", _np(v))
+        rec.setdefault("shapes", {})[k] = [list(v.shape), str(v.dtype)]
+    rec["converted"] = {"cw13": [list(cw[0].shape), str(cw[0].dtype)], "cw2": [list(cw[1].shape), str(cw[1].dtype)]}
+    for M in WORD_M + TACTIC_M:
+        x, logits = inputs(gen, M)
+        save = M in WORD_M
+        d = wdir / f"m{M}"
+        (d / "blocks").mkdir(parents=True, exist_ok=True)
+        c: dict[str, Any] = {"M": M, "saved": save}
+        try:
+            with Prepared(tk) as prep:
+                n0 = len(hooks.choices)
+                blocks.armed = True
+                y = trtllm_call(tk, cw, x, logits, bias)
+                blocks.armed = False
+                trace, data = list(blocks.last), list(blocks.data)
+                y2 = trtllm_call(tk, cw, x, logits, bias)
+            torch.cuda.synchronize()
+            c["choice"] = hooks.choices[n0] if len(hooks.choices) > n0 else None
+            c["deterministic"] = B.same_words(y, y2)
+            a1q, a1s = prep.got[0]
+            c["prepare"] = {"a1q": list(a1q.shape), "a1q_dtype": str(a1q.dtype), "a1s": list(a1s.shape), "a1s_dtype": str(a1s.dtype),
+                            "a1s_stride": list(a1s.stride())}
+            j = 0
+            for t in trace:
+                if t["action"] == "alloc":
+                    t["sha256"] = _sha(data[j].tobytes())
+                    if save and t["size"] <= BLOCK_CAP:
+                        t["file"] = f"{j:03d}_{t['addr']:x}_{t['size']}.npy"
+                        np.save(d / "blocks" / t["file"], data[j])
+                    j += 1
+            c["trace"] = trace
+            c["output_ptr"] = int(y.data_ptr())
+            g2, ew, e2p = unfinalized(cw, tk, a1q, a1s, logits, bias)[:3]
+            g2rows = g2[e2p.reshape(-1).long()]
+            for k, v in {"x": x, "logits": logits, "a1q": a1q, "a1s": a1s, "y": y, "g2rows": g2rows, "ew": ew, "e2p": e2p}.items():
+                if save:
+                    np.save(d / f"{k}.npy", _np(v))
+                c.setdefault("shapes", {})[k] = [list(v.shape), str(v.dtype)]
+            c["tactics"] = tactics(tk, cw, hooks, x, logits, bias, a1q, a1s, y, g2, e2p)
+            print(f"[glm53-trtllm] words M={M}: tactic {c['choice'] and c['choice']['tactic']} det={c['deterministic']} "
+                  f"blocks={j} tactics={c['tactics']['n']} same_final={c['tactics']['same_final']} "
+                  f"same_fc2={c['tactics']['same_fc2']} errors={c['tactics']['errors']}", flush=True)
+        except Exception as e:  # noqa: BLE001
+            blocks.armed, hooks.force = False, None
+            c["error"] = _error(e)
+            print(f"[glm53-trtllm] words M={M} ERROR {c['error'][:600]}", flush=True)
+        rec["cases"][str(M)] = c
+        _dump(outdir / "words.json", rec)
+    return rec
+
+
+def tactics(tk, cw, hooks, x, logits, bias, a1q, a1s, y, g2, e2p) -> dict[str, Any]:
+    """Every valid tactic of this token count forced in turn: its final output and its FC2 rows (at every expanded slot)
+    against the untuned call's."""
+    import torch
+
+    valid = (hooks.choices[-1].get("valid") or []) if hooks.choices else []
+    rows, idx = [], e2p.reshape(-1).long()
+    ref_fc2 = g2[idx]
+    for t in valid:
+        hooks.force = t
+        try:
+            yt = trtllm_call(tk, cw, x, logits, bias)
+            g2t, _, e2pt = unfinalized(cw, tk, a1q, a1s, logits, bias)[:3]
+            torch.cuda.synchronize()
+            rows.append({"tactic": t, "final": B.same_words(yt, y), "fc2": B.same_words(g2t[e2pt.reshape(-1).long()], ref_fc2)})
+        except Exception as e:  # noqa: BLE001
+            rows.append({"tactic": t, "error": _error(e)[:400]})
+        finally:
+            hooks.force = None
+    return {"n": len(rows), "same_final": sum(bool(r.get("final")) for r in rows), "same_fc2": sum(bool(r.get("fc2")) for r in rows),
+            "errors": sum("error" in r for r in rows), "rows": rows}
+
+
+# --------------------------------------------------------------------------------------------------------------------- sass
+def sass(outdir: Path, hooks: Hooks) -> dict[str, Any]:
+    tool = C._cuda_tool("cuobjdump")
+    rec: dict[str, Any] = {"cubins": hooks.cubins, "libraries": sorted(set(hooks.libraries)), "sass": {}}
+    targets = [(n, v["path"]) for n, v in hooks.cubins.items()] + [(Path(p).name, p) for p in sorted(set(hooks.libraries))]
+    for name, path in targets:
+        r = C._run([tool, "-sass", path])
+        text = r.stdout
+        dst = outdir / "sass" / (Path(name).name + ".sass.gz")
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        with gzip.open(dst, "wt") as f:
+            f.write(text)
+        funcs = re.findall(r"Function : (\S+)", text)
+        counts = {m: len(re.findall(rf"\b{m}\b", text)) for m in MNEMONICS}
+        rec["sass"][name] = {"rc": r.returncode, "err": r.stderr[-300:], "functions": len(funcs), "counts": counts, "file": str(dst),
+                             "sha256": C._sha256_file(path), "utc": sorted(set(re.findall(r"\b(UTC\w+(?:\.\w+)*)", text)))[:60]}
+        print(f"[glm53-trtllm] sass {name}: rc={r.returncode} functions={len(funcs)} {json.dumps(counts)}", flush=True)
+    return rec
+
+
+# ---------------------------------------------------------------------------------------------------------------------- run
+def run(out: str, min_driver: int, want_cc: str, want_sms: int, only: set[str]) -> dict[str, Any]:
+    outdir = Path(out)
+    outdir.mkdir(parents=True, exist_ok=True)
+    cleared = served_defaults()
+    os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
+    import torch
+    from vllm.config import CompilationConfig, VllmConfig, set_current_vllm_config
+
+    doc: dict[str, Any] = {"schema": SCHEMA, "argv": sys.argv, "env_cleared": cleared, "environment": G._environment(),
+                           "gate": C.gate(min_driver, want_cc, want_sms), "errors": {}}
+    print(f"[glm53-trtllm] gate {json.dumps(doc['gate'])}", flush=True)
+    if not doc["gate"]["ok"]:
+        _dump(outdir / "capture.json", doc)
+        raise SystemExit(3)
+    with set_current_vllm_config(VllmConfig(compilation_config=CompilationConfig(custom_ops=["all"]))), Hooks(outdir) as hooks, \
+            Blocks() as blocks:
+        from vllm.v1.worker.workspace import (
+            init_workspace_manager,
+            is_workspace_manager_initialized,
+        )
+
+        if not is_workspace_manager_initialized():
+            init_workspace_manager(torch.device("cuda"))
+        try:
+            doc["served"] = B.served()
+        except Exception as e:  # noqa: BLE001
+            doc["errors"]["served"] = _error(e)
+        sel: dict[str, Any] = {}
+        if "select" in only:
+            try:
+                sel = selection()
+            except Exception as e:  # noqa: BLE001
+                doc["errors"]["select"] = _error(e)
+            _dump(outdir / "selection.json", sel)
+        tune_tokens = int(sel.get("tune_max_num_tokens") or 8192)
+        if "words" in only:
+            try:
+                words(outdir, hooks, blocks)
+            except Exception as e:  # noqa: BLE001
+                doc["errors"]["words"] = _error(e)
+        if "time" in only:
+            try:
+                tm = timing(hooks, tune_tokens)
+                tm["choices"] = hooks.choices
+                _dump(outdir / "timing.json", tm)
+            except Exception as e:  # noqa: BLE001
+                doc["errors"]["time"] = _error(e)
+        if "sass" in only:
+            try:
+                _dump(outdir / "sass.json", sass(outdir, hooks))
+            except Exception as e:  # noqa: BLE001
+                doc["errors"]["sass"] = _error(e)
+        doc["cubins"], doc["libraries"] = hooks.cubins, sorted(set(hooks.libraries))
+    try:
+        import flashinfer
+        import vllm
+
+        doc["versions"] = {"vllm": vllm.__version__, "flashinfer": flashinfer.__version__, "torch": torch.__version__,
+                           "flashinfer_source": inspect.getsourcefile(flashinfer)}
+    except Exception as e:  # noqa: BLE001
+        doc["errors"]["versions"] = _error(e)
+    _dump(outdir / "capture.json", doc)
+    print(f"GLM53-TRTLLM-MOE done errors={sorted(doc['errors'])}", flush=True)
+    for k, v in doc["errors"].items():
+        print(f"[glm53-trtllm] error {k}: {v[:1500]}", flush=True)
+    return doc
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="GLM-5.3's experts as vLLM serves them on cc 10.x: FlashInfer TRT-LLM's fused MoE")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--min-driver", type=int, default=575)
+    ap.add_argument("--want-cc", default="10.3")
+    ap.add_argument("--want-sms", type=int, default=148)
+    ap.add_argument("--only", default=",".join(PHASES), help=f"comma list of phases: {', '.join(PHASES)}")
+    a = ap.parse_args(argv)
+    doc = run(a.out, a.min_driver, a.want_cc, a.want_sms, set(a.only.split(",")))
+    return 0 if not doc["errors"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
