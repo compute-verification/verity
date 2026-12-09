@@ -40,6 +40,10 @@ def VerifierAt (pp : RunSpec.Params) (k : Nat) : Prop :=
     (∃ i < pp.checked.windows, ∃ j < RunSpec.EPOCH, RunSpec.OUT_RECORD_IN ≤ j ∧ k = RunSpec.epochAt i + j) ∨
     k = RunSpec.commitmentAt pp ∨ k = RunSpec.evidenceAt pp
 
+instance decidableVerifierAt (pp : RunSpec.Params) (k : Nat) : Decidable (VerifierAt pp k) := by
+  unfold VerifierAt
+  infer_instance
+
 /-- What the verifier holds of the log `L` at the places of network attestation's order at `pp`: the message at each
 of its places (`VerifierAt`), nothing at the others. -/
 def heldOf (pp : RunSpec.Params) (L : Log) : Held :=
