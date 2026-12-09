@@ -4,9 +4,13 @@
 * `mnnvl_norm_rows`: its fused residual add + RMSNorm, (WORLD, M, N) partials with (M, N) residuals and an N weight;
 * `custom_rows`: vLLM's custom all-reduce (1- or 2-stage) of (WORLD, SIZE) bf16 words;
 * `multimem_rows`: torch's multimem all-reduce of (WORLD, SIZE) bf16 words at an owner's tree each;
-* `nccl_tree_rows`: NCCL's intra-node tree all-reduce of (WORLD, ...) bf16 words down a chain, `hadd_bf16` per add.
+* `nccl_tree_rows`: NCCL's intra-node tree all-reduce of (WORLD, ...) bf16 words down a chain, `hadd_bf16` per add;
+* `trtllm_rows`, `trtllm_norm_rows`: FlashInfer's trtllm all-reduce and its fused residual add + RMSNorm (a node without
+  multicast);
+* `nccl_ring_rows`: NCCL's intra-node ring all-reduce of (WORLD, SIZE) bf16 words.
 
-Written from the kernels (FlashInfer 0.6.18 `trtllm_mnnvl_allreduce.cuh`, vLLM d9105ea80 `csrc/custom_all_reduce.cuh`, torch 2.13
+Written from the kernels (FlashInfer 0.6.18 `trtllm_mnnvl_allreduce.cuh` and `trtllm_allreduce_fusion.cuh`, vLLM d9105ea80
+`csrc/custom_all_reduce.cuh`, torch 2.13
 `CUDASymmetricMemoryOps.cu`, NCCL 2.29.7 `all_reduce.h` and `reduce_kernel.h`), not from the Definitions, so that a test comparing
 the two compares two statements of the kernels. NaN payloads never reach an output: every output is F2FP's bf16 or ``__hadd2``'s,
 whose NaN is 0x7FFF.
@@ -62,14 +66,18 @@ def mnnvl_norm_rows(parts: np.ndarray, res: np.ndarray, w: np.ndarray, shot: int
     return mnnvl_norm_of(r, w, shot, cluster, eps, fma)[0], r
 
 
-def mnnvl_norm_of(r: np.ndarray, w: np.ndarray, shot: int, cluster: int, eps: float, fma: bool) -> tuple[np.ndarray, np.ndarray]:
+def mnnvl_norm_of(r: np.ndarray, w: np.ndarray, shot: int, cluster: int, eps: float, fma: bool, *,
+                  fma_square: bool | None = None, order: int | None = None) -> tuple[np.ndarray, np.ndarray]:
     """(normed bf16 words (M, N), the scale rs's f32 words (M,)) of `RmsNormMnnvl_v1` on the residual rows ``r``: the norm half
-    of `mnnvl_norm_rows`, its scale `RmsNormMnnvlSumSq_v1`'s."""
+    of `mnnvl_norm_rows`, its scale `RmsNormMnnvlSumSq_v1`'s. `fma_square` (each square an FFMA, else ``bf16(r * r)`` added) and
+    `order` (1: ``(r * rs) * g``, 2: ``(g * r) * rs``) default to MNNVL's at `shot`."""
     r, w = np.asarray(r, np.uint16), np.asarray(w, np.uint16)
     M, N = r.shape
     block = N // (8 * cluster)
     rf = _widen(r)
-    if shot == 1:
+    fma_square = shot == 2 if fma_square is None else fma_square
+    order = shot if order is None else order
+    if not fma_square:
         sq = _widen(DR.f2fp_bf16(DR.mul_rn(rf, rf))).reshape(M, cluster, block, 8)
         acc = np.zeros(sq.shape[:-1], U32)
         for i in range(8):
@@ -93,8 +101,32 @@ def mnnvl_norm_of(r: np.ndarray, w: np.ndarray, shot: int, cluster: int, eps: fl
     arg = DR.fma_ftz(total, rcp, e) if fma else DR.add_ftz(DR.mul_ftz(total, rcp), e)
     rs = DR.rsqrt_approx(arg)
     g = DR.add_ftz(np.zeros(N, U32), _widen(w))[None, :]
-    y = DR.mul_ftz(DR.mul_ftz(rf, rs[:, None]), g) if shot == 1 else DR.mul_ftz(DR.mul_ftz(g, rf), rs[:, None])
+    y = DR.mul_ftz(DR.mul_ftz(rf, rs[:, None]), g) if order == 1 else DR.mul_ftz(DR.mul_ftz(g, rf), rs[:, None])
     return DR.f2fp_bf16(y), rs
+
+
+def trtllm_rows(parts: np.ndarray, shot: int, fp32_acc: bool = False) -> np.ndarray:
+    """FlashInfer's trtllm all-reduce (`allreduce_sum`) of (WORLD, ...) bf16 words: rank 0's words, then each next rank's added
+    by ``vec_add`` (FADD.FTZ of the two widened words), rounded to bf16 after each add, or once at the end under `fp32_acc`;
+    the Lamport one-shot (`shot` 1) reads each -0 as +0 (``remove_neg_zero``)."""
+    parts = np.asarray(parts, np.uint16)
+    xs = [_sanitize(p) if shot == 1 else p for p in parts]
+    acc = _widen(xs[0])
+    for x in xs[1:]:
+        acc = DR.add_ftz(acc, _widen(x))
+        if not fp32_acc:
+            acc = _widen(DR.f2fp_bf16(acc))
+    return DR.f2fp_bf16(acc)
+
+
+def trtllm_norm_rows(parts: np.ndarray, res: np.ndarray, w: np.ndarray, shot: int, cluster: int, eps: float,
+                     fma: bool) -> tuple[np.ndarray, np.ndarray]:
+    """(normed, residual') bf16 words (M, N) of `allreduce_fusion(kARResidualRMSNorm, fp32_acc)` on the trtllm backend
+    (`trtllm_allreduce_fusion.cuh` `FusedOp`, `rms_norm`): the residual added by ``vec_add`` (FADD.FTZ), each square an FFMA
+    into a sum from +0, and ``(r * rs) * (0 + w)``."""
+    parts, res = np.asarray(parts, np.uint16), np.asarray(res, np.uint16)
+    r = DR.f2fp_bf16(DR.add_ftz(_widen(trtllm_rows(parts, shot, True)), _widen(res)))
+    return mnnvl_norm_of(r, w, shot, cluster, eps, fma, fma_square=True, order=1)[0], r
 
 
 def custom_rows(parts: np.ndarray, stage: int) -> np.ndarray:
@@ -159,3 +191,17 @@ def nccl_tree_rows(parts: np.ndarray, chain) -> np.ndarray:
     for r in reversed(tuple(chain)[:-1]):
         acc = hadd_bf16(parts[r], acc)
     return acc
+
+
+def nccl_ring_rows(parts: np.ndarray, ring, channels: int) -> np.ndarray:
+    """NCCL's ring all-reduce of (WORLD, SIZE) bf16 words: each element's chunk summed along the ring from the position after the
+    one finishing it (`runRing`: a send, then ``directRecvReduceDirectSend`` at each next position, ``__hadd2`` per hop)."""
+    parts = np.asarray(parts, np.uint16)
+    W, size = parts.shape
+    out = np.empty(size, np.uint16)
+    for lo, hi, c in T.nccl_ring_runs(W, size, channels):
+        acc = parts[ring[(c + 1) % W], lo:hi]
+        for i in range(2, W + 1):
+            acc = hadd_bf16(parts[ring[(c + i) % W], lo:hi], acc)
+        out[lo:hi] = acc
+    return out

@@ -19,6 +19,13 @@ all-reduce vLLM's batch-invariant mode pins pynccl to, on 4x RTX PRO 6000 with P
     AllReduceNcclTreeCoordinate_v1{WORLD,CHAIN}
                                               (col: Array<WORLD, bf16>) -> bf16
     AllReduceNcclTree_v1{WORLD,SIZE,CHAIN}    (parts: Array<WORLD, Array<SIZE, bf16>>) -> Array<SIZE, bf16>
+    AllReduceTrtllmCoordinate_v1{WORLD,SHOT,FP32ACC}
+                                              (col: Array<WORLD, bf16>) -> bf16
+    AllReduceTrtllm_v1{WORLD,N,SHOT,FP32ACC}  (parts: Array<WORLD, Array<N, bf16>>) -> Array<N, bf16>
+    AllReduceRmsNormTrtllm_v1{WORLD,N,SHOT,CLUSTER,EPS,FMA}
+                                              (parts, res, w) -> (normed, residual')
+    AllReduceNcclRing_v1{WORLD,SIZE,RING,CHANNELS}
+                                              (parts: Array<WORLD, Array<SIZE, bf16>>) -> Array<SIZE, bf16>
 
 Which kernel reduces a call (vLLM d9105ea80):
 
@@ -96,6 +103,18 @@ root broadcasts its sum down, so every rank receives ``x[c0] + (x[c1] + (... + x
 bf16 words rounded again to bf16 rounds once, 24 >= 2 * 8 + 2), NaN 0x7FFF. Neither the chunking nor the call's size changes an
 element's adds.
 
+On 8 cc 10.3 GPUs of 148 SMs (B300) without NVSwitch multicast, FlashInfer's workspace is trtllm's and symmetric memory is off; the
+sizes vLLM's dispatch reads there are the node record's ``dispatch`` (`dispatch_sizes`): FlashInfer's all-reduce to its
+``max_workspace_size`` (5461 tokens at N 6144), the custom all-reduce's 8 MiB inside it so never, then NCCL; the fused call to 4 MiB
+(`fused_max_tokens`, 341 tokens).  The trtllm all-reduce (`AllReduceTrtllm_v1`, `allreduce_fusion_kernel` pattern ``kAllReduce``)
+sums rank 0 then ranks 1..7 in FADD.FTZ, rounded to bf16 after each add unless ``fp32_acc`` (the fused call's); its one-shot
+(`trtllm_shot`) writes -0 as +0 first.  The fused call (`AllReduceRmsNormTrtllm_v1`) adds the residual in f32 and rounds once, and
+its norm is MNNVL's one-shot norm with every square an FFMA, at the cluster `trtllm_grid` picks from the kernel's registers, which
+the capture decides by their regime.  NCCL there runs RING/SIMPLE on every channel of the same ring (`AllReduceNcclRing_v1`): each
+channel's part (`nccl_ring_parts`) in loops of WORLD chunks, chunk c finished by ring position c on the chain
+`nccl_ring_chain`, each hop's add ``__hadd2``.  The node's routes are its record's, keyed on its device alone, each at the
+Definition and statics it states.
+
 f32 NaN words are the GPU's (`F32AddFtz_v2`, `F32MulFtz_v2`, `F32FmaFtz_v2`, `F32Add_v2`); every output is F2FP's bf16, whose NaN
 is 0x7FFF.
 """
@@ -118,14 +137,17 @@ from verity_vllm.definitions.registry.tp_allreduce_nodes import (NODE_FILE, NODE
                                                                nvls_tree, stated_node)
 
 __all__ = ["AllReduceCustom", "AllReduceCustomCoordinate", "AllReduceMnnvl", "AllReduceMnnvlCoordinate", "AllReduceMultimem",
-           "AllReduceMultimemCoordinate", "AllReduceMultimemVector", "AllReduceNcclTree", "AllReduceNcclTreeCoordinate",
-           "AllReduceResidualMnnvl", "AllReduceRmsNormMnnvl", "BATCH_INVARIANT", "CAPTURED", "CAPTURE_DEVICE", "CAPTURE_RUNS", "CUSTOM_MAX_BYTES",  # noqa: F822  (CAPTURED: the module's __getattr__, first read)
+           "AllReduceMultimemCoordinate", "AllReduceMultimemVector", "AllReduceNcclRing", "AllReduceNcclTree", "AllReduceNcclTreeCoordinate",
+           "AllReduceResidualMnnvl", "AllReduceRmsNormMnnvl", "AllReduceRmsNormTrtllm", "AllReduceTrtllm", "AllReduceTrtllmCoordinate",
+           "BATCH_INVARIANT", "CAPTURED", "CAPTURE_DEVICE", "CAPTURE_RUNS", "CUSTOM_MAX_BYTES",  # noqa: F822  (CAPTURED: the module's __getattr__, first read)
            "CUSTOM_SYMM_MAX_BYTES", "Captured", "FI_MAX_BYTES", "MNNVL_ONE_SHOT_BYTES", "MULTIMEM_REPLAY_RUN", "MULTIMEM_VECTOR",
-           "NCCL_TREE_CARD", "NCCL_TREE_RUNS", "RTX_PRO_6000", "RmsNormMnnvl", "SETTINGS", "SYMM_MEM_MAX_BYTES", "TREE_UNRECORDED", "TREE_UNSTATED",  # noqa: F822  (RTX_PRO_6000: the module's __getattr__, first read)
-           "UNSTATED_NODE", "WARP", "chain", "covered", "custom_order", "custom_owners", "custom_stage", "device_of", "eps_bits",
-           "fused_max_tokens", "mnnvl_grid", "mnnvl_shot", "multimem_owners", "multimem_runs", "nccl_chain", "node_refusal",
-           "offset_free", "ranks", "route_binding", "served_route", "settings_of", "strategy", "symm_sizes", "tree_clusters",
-           "tree_from_clusters"]
+           "NCCL_CELL_BYTES", "NCCL_RING_CHUNK_BYTES", "NCCL_TREE_CARD", "NCCL_TREE_RUNS", "RTX_PRO_6000", "RmsNormMnnvl", "SETTINGS",  # noqa: F822  (RTX_PRO_6000: the module's __getattr__, first read)
+           "SYMM_MEM_MAX_BYTES", "TREE_UNRECORDED", "TREE_UNSTATED", "TRTLLM_FUSED_ONE_SHOT_BYTES", "TRTLLM_ONE_SHOT_COMM_BYTES",
+           "UNSTATED_NODE", "WARP", "chain", "covered", "custom_order", "custom_owners", "custom_stage", "device_of", "dispatch_sizes",
+           "eps_bits", "fused_binding", "fused_max_tokens", "mnnvl_grid", "mnnvl_shot", "multimem_owners", "multimem_runs", "nccl_chain",
+           "nccl_ring", "nccl_ring_chain", "nccl_ring_layout", "nccl_ring_parts", "nccl_ring_runs", "node_refusal", "offset_free", "ranks",
+           "route_binding", "served_route", "settings_of", "strategy", "symm_sizes", "tree_clusters", "tree_from_clusters", "trtllm_grid",
+           "trtllm_shot"]
 
 WARP = 32
 #: FlashInfer `MNNVL_ONE_SHOT_THRESHOLD`: the one-shot kernel up to this many bytes of M * H * WORLD
@@ -140,6 +162,10 @@ CUSTOM_SYMM_MAX_BYTES = 256 * 1024
 #: vLLM `SYMM_MEM_ALL_REDUCE_MAX_SIZES` at the capture node's capability and 8 ranks: torch's symmetric memory takes a bf16
 #: all-reduce up to this many bytes (`symm_sizes`)
 SYMM_MEM_MAX_BYTES = 64 * 1024 * 1024
+#: vLLM `_FI_ALLREDUCE_ONE_SHOT_MAX_SIZES_MB` at cc 10.3 and 8 ranks: the fused trtllm call is one-shot up to M * N * 2 B
+TRTLLM_FUSED_ONE_SHOT_BYTES = 2 * 1024 * 1024
+#: FlashInfer `_use_oneshot_heuristics` at 8 ranks: the standalone trtllm all-reduce is one-shot up to M * N * 2 B * WORLD * 2
+TRTLLM_ONE_SHOT_COMM_BYTES = 42 * 1024 * 1024
 #: torch's `multimem_all_reduce_` slices are whole 16-byte vectors per rank
 MULTIMEM_ALIGN_BYTES = 16
 #: the bf16 elements of one 16-byte vector, what one ``multimem.ld_reduce.v4.bf16x2`` reduces
@@ -271,12 +297,14 @@ def mnnvl_shot(M: int, N: int, world: int) -> int:
     return 1 if M * N * world * 2 <= MNNVL_ONE_SHOT_BYTES else 2
 
 
-def fused_max_tokens(N: int, tp: int) -> int:
-    """vLLM's `_max_token_num(tp, N, bf16)` for TP <= 8 on sm_90: the most tokens `fused_allreduce_rms_norm` hands FlashInfer
-    (the workspace's buffer check may admit fewer, which the capture records per call)."""
+def fused_max_tokens(N: int, tp: int, device=None) -> int:
+    """vLLM's `_max_token_num(tp, N, bf16)` for TP <= 8 on sm_90, or on `device`'s node without multicast its record's fused
+    budget (`dispatch_sizes`): the most tokens `fused_allreduce_rms_norm` hands FlashInfer (the workspace's buffer check may admit
+    fewer, which the capture records per call)."""
     if tp > 8:
         raise ValueError(f"tp={tp}: vLLM's fused all-reduce budget is stated here for TP <= 8")
-    return FI_MAX_BYTES // (N * 2)
+    sizes = dispatch_sizes(device, tp)
+    return (FI_MAX_BYTES if sizes is None else sizes["fused_max_bytes"]) // (N * 2)
 
 
 def mnnvl_grid(M: int, N: int, sm_count: int | None = None) -> tuple[int, int]:
@@ -303,6 +331,35 @@ def mnnvl_grid(M: int, N: int, sm_count: int | None = None) -> tuple[int, int]:
         cluster, block = cand, cand_block
     if block > 1024:
         raise ValueError(f"N={N}: past one load per thread, which the fused Definition does not state")
+    return block, cluster
+
+
+def trtllm_shot(M: int, N: int, world: int, *, fused: bool) -> int:
+    """FlashInfer's trtllm strategy for M tokens of N bf16 over `world` (8) ranks at cc 10.3: 1 (one-shot) or 2. The fused call
+    takes vLLM's `_FI_ALLREDUCE_ONE_SHOT_MAX_SIZES_MB` (2 MiB of M * N * 2 B); the standalone one FlashInfer's
+    `_should_use_oneshot` (M * N * 2 B * WORLD under 42 MiB at 8 ranks)."""
+    if world != 8:
+        raise ValueError(f"world={world}: the trtllm one-shot sizes are stated here at 8 ranks")
+    if fused:
+        return 1 if M * N * 2 <= TRTLLM_FUSED_ONE_SHOT_BYTES else 2
+    return 1 if M * N * 2 * world * 2 <= TRTLLM_ONE_SHOT_COMM_BYTES else 2
+
+
+def trtllm_grid(M: int, N: int, shot: int, sm_count: int, max_threads: int, world: int = 8) -> tuple[int, int]:
+    """(BLOCK, CLUSTER) of FlashInfer's trtllm `allreduce_fusion_kernel_launcher` for M tokens of N bf16 on `sm_count` SMs, its
+    kernel's most threads per CTA `max_threads` (``min(65536 / registers, 1024)``): 8-element threads over a cluster of up to 8
+    CTAs, then halved while its M (one-shot) or ceil(M / WORLD) (two-shot) clusters fill more than every SM."""
+    ceil = lambda a, b: -(-a // b)  # noqa: E731
+    threads = N // 8
+    cluster = 8
+    while threads % cluster and cluster > 1:
+        cluster //= 2
+    block = threads // cluster
+    while block < 128 and cluster >= 2:
+        block, cluster = block * 2, cluster // 2
+    clusters = M if strategy(shot) == 1 else ceil(M, world)
+    while clusters * cluster > sm_count and cluster > 1 and block <= max_threads // 2:
+        block, cluster = block * 2, cluster // 2
     return block, cluster
 
 
@@ -429,14 +486,48 @@ def multimem_runs(world: int, size: int, trees) -> list[tuple[int, int, object]]
 TREE_UNSTATED, TREE_UNRECORDED = "multimem_tree_unstated", "multimem_tree_unrecorded"
 
 
+#: a node without multicast's routes: the Definition each states and its statics' names
+_STATED = {"fused": ("AllReduceRmsNormTrtllm_v1", {"SHOT", "CLUSTER", "FMA"}), "fi_ar_comm": ("AllReduceTrtllm_v1", {"SHOT"}),
+           "pynccl_comm": ("AllReduceNcclRing_v1", {"RING", "CHANNELS"})}
+
+
+def _stated_entry(rec: dict, i: int, r: dict, dev, world: int) -> Captured:
+    """Route i of a node record without multicast as its `CAPTURED` entry, keyed on its device alone: its Definition and statics
+    as `_STATED` names them, a trtllm route's SHOT the one `trtllm_shot` picks at its every M, a ring's layout the one its record's
+    NCCL probes decoded at each probed M inside it (`nccl_ring_layout`), one at least."""
+    where = f"node record: routes[{i}]"
+    name, keys = _STATED[r["route"]]
+    st = {k: tuple(v) if isinstance(v, list) else v for k, v in r["statics"].items()}
+    if r["definition"] != name or set(st) != keys:
+        raise ValueError(f"{where} ({r['route']}) states {r['definition']} {sorted(st)}, not {name} {sorted(keys)}")
+    if r["route"] == "pynccl_comm":
+        if rec["nccl"] is None or rec["nccl"]["fit"] != "bf16":
+            raise ValueError(f"{where}: NCCL's ring needs nccl.fit bf16 (a bf16 add at every hop)")
+        probed = [s for s in rec["nccl"]["sizes"] if s["N"] == r["N"] and r["lo"] <= s["M"] <= r["hi"]]
+        want = lambda s: nccl_ring_layout(st["RING"], world, s["M"] * s["N"], int(st["CHANNELS"]))  # noqa: E731
+        got = lambda s: [(lo, hi, multimem_tree(s["trees"][t], world)) for lo, hi, t in s["runs"]]  # noqa: E731
+        if not probed or any(got(s) != want(s) for s in probed):
+            raise ValueError(f"{where}: NCCL's probes inside {r['lo']}..{r['hi']} tokens do not decode as RING {st['RING']} on "
+                             f"{st['CHANNELS']} channels")
+    else:
+        fused = r["route"] == "fused"
+        if {trtllm_shot(M, r["N"], world, fused=fused) for M in (r["lo"], r["hi"])} != {st["SHOT"]}:
+            raise ValueError(f"{where}: SHOT {st['SHOT']} is not trtllm's at {r['lo']}..{r['hi']} tokens of {r['N']}")
+    return Captured(r["setting"], r["N"], r["route"], r["lo"], r["hi"], name, st, tuple(r["run_records"]), world=world, device=dev)
+
+
 def _node_entries(rec: dict) -> list[Captured]:
     """A node record's routes as `CAPTURED` entries keyed on its node tree: multimem's at its TREES and FTZ, NVLS's at NCCL's
-    one tree for every owner.  A route at a setting not in `SETTINGS` is refused."""
+    one tree for every owner; on a node without multicast, each at the Definition it states (`_stated_entry`).  A route at a
+    setting not in `SETTINGS` is refused."""
     dev, world, trees, ftz = node_key(rec)
     out = []
     for i, r in enumerate(rec["routes"]):
         if r["setting"] not in SETTINGS:
             raise ValueError(f"node record: routes[{i}] is setting {r['setting']!r}, not one of {sorted(SETTINGS)}")
+        if rec["multimem"] is None:
+            out.append(_stated_entry(rec, i, r, dev, world))
+            continue
         statics = ({"TREES": trees, "FTZ": ftz} if r["route"] == "symm_mem_comm" else
                    {"TREES": (nvls_tree(rec["nccl"], world),) * world, "FTZ": rec["nccl"]["fit"] == "f32_ftz"})
         out.append(Captured(r["setting"], r["N"], r["route"], r["lo"], r["hi"], "AllReduceMultimem_v1", statics,
@@ -481,6 +572,15 @@ def symm_sizes(device=None, world: int = 8) -> tuple[int, int]:
         raise KeyError(f"no registered vLLM all-reduce sizes (CUSTOM_ALL_REDUCE_MAX_SIZES, SYMM_MEM_ALL_REDUCE_MAX_SIZES) at {world} "
                        f"ranks of cc {cc}: tp_allreduce.symm_sizes registers cc {CAPTURE_DEVICE[0]} at 8 ranks")
     return CUSTOM_SYMM_MAX_BYTES, SYMM_MEM_MAX_BYTES
+
+
+def dispatch_sizes(device=None, world: int = 8) -> dict | None:
+    """The sizes vLLM's dispatch read on the node without multicast at `world` ranks of `device` (`device_of`), its node record's
+    ``dispatch`` (`tp_allreduce_nodes.NODE_DISPATCH`), or None when no such record holds that device."""
+    if device is None:
+        return None
+    dev = device_of(*device)
+    return next((r["dispatch"] for r in NODE_RECORDS if r["multimem"] is None and node_key(r)[:2] == (dev, int(world))), None)
 
 
 def node_refusal(trees, ftz, *, device, world: int = 8) -> str | None:
@@ -595,12 +695,13 @@ def _mnnvl_norm(B, S, zero, r, w):
     return _mnnvl_apply(B, strategy(S.SHOT), zero, rf, w, _mnnvl_scale(B, S, zero, r, rf))
 
 
-def _mnnvl_scale(B, S, zero, r, rf=None):
+def _mnnvl_scale(B, S, zero, r, rf=None, fma_square=None):
     """The fused kernel's ``rs`` of r: the sum of squares in `blockReduceSum`'s geometry, then ``rsqrt(sum * rcp(N) + EPS)``.
-    The two-shot sum reads ``rf``, r's f32 words, and makes them when not given."""
+    Each square is ``f32(bf16(r * r))`` added, or `fma_square`'s FFMA of r's f32 words ``rf`` (made when not given); None is
+    MNNVL's, the FFMA two-shot only."""
     N, shot, cluster = int(S.N), strategy(S.SHOT), int(S.CLUSTER)
     block, warps = _fused_geometry(N, cluster)
-    if shot == 1:
+    if not (shot == 2 if fma_square is None else fma_square):
         sq = B.batch(P.Bf16ToF32, B.batch(P.Bf16MulBf16, r, r, axes=(0, 0)), axes=(0,))
         step = lambda acc, j: B.call(P.F32AddFtzV2, acc, sq[j])  # noqa: E731
     else:
@@ -633,14 +734,77 @@ def _mnnvl_scale(B, S, zero, r, rf=None):
     return B.call(P.RsqrtApprox, arg)
 
 
-def _mnnvl_apply(B, shot, zero, rf, w, rs):
-    """The fused kernel's normed elements of r from its f32 words ``rf`` and the scale ``rs``."""
+def _mnnvl_apply(B, order, zero, rf, w, rs):
+    """The fused kernel's normed elements of r from its f32 words ``rf`` and the scale ``rs``, g = 0 + f32(w): ``(rf * rs) * g``
+    in `order` 1 (MNNVL's one-shot, trtllm's), ``(g * rf) * rs`` in 2 (MNNVL's two-shot)."""
     g = B.batch(P.F32AddFtzV2, zero, B.batch(P.Bf16ToF32, w, axes=(0,)), axes=(None, 0))
-    if shot == 1:
+    if order == 1:
         y = B.batch(P.F32MulFtzV2, B.batch(P.F32MulFtzV2, rf, rs, axes=(0, None)), g, axes=(0, 0))
     else:
         y = B.batch(P.F32MulFtzV2, B.batch(P.F32MulFtzV2, g, rf, axes=(0, 0)), rs, axes=(0, None))
     return B.batch(P.F2fpBf16, y, axes=(0,))
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# FlashInfer trtllm (a node without multicast)
+# ---------------------------------------------------------------------------------------------------------------------------------
+
+
+def _trtllm_sum(B, S, col, zero, neg0):
+    shot, W = strategy(S.SHOT), ranks(S.WORLD)
+    xs = [B.call(P.Bf16ToF32, col[r]) for r in range(W)]
+    if shot == 1:
+        xs = [B.call(P.SelectF32, B.call(P.I32Eq, x, neg0), zero, x) for x in xs]
+    acc = xs[0]
+    for i, x in enumerate(xs[1:]):
+        acc = B.call(P.F32AddFtzV2, acc, x)
+        if not S.FP32ACC and i < W - 2:
+            acc = B.call(P.Bf16ToF32, B.call(P.F2fpBf16, acc))
+    return B.call(P.F2fpBf16, acc)
+
+
+@composite("AllReduceTrtllmCoordinate", 1, ["WORLD", "SHOT", "FP32ACC"],
+           lambda S: ((("col", Array(int(S.WORLD), BF16)),), BF16),
+           conformance="not-yet-established: exercised through the exact-model-tested AllReduceTrtllm_v1 and "
+                       "AllReduceRmsNormTrtllm_v1 captures on 8 cc 10.3 GPUs, not tested separately "
+                       "(`CAPTURED`, tests/properties/glm53_tp8_allreduce_capture_gpu.py)")
+def AllReduceTrtllmCoordinate(B, S, col):
+    """One element of FlashInfer's trtllm all-reduce (`allreduce_sum`): rank 0's word, then ranks 1..WORLD-1 added in FTZ f32
+    (``vec_add``, FADD.FTZ), each sum rounded to bf16 unless FP32ACC, then F2FP; SHOT 1 (the Lamport one-shot) writes each rank's
+    -0 as +0 first (``remove_neg_zero``), SHOT 2 (``twoshot_sync``) does not."""
+    return _trtllm_sum(B, S, col, B.call(ZERO32), B.call(_NEG_ZERO32))
+
+
+@composite("AllReduceTrtllm", 1, ["WORLD", "N", "SHOT", "FP32ACC"],
+           lambda S: ((("parts", Array(int(S.WORLD), Array(S.N, BF16))),), Array(S.N, BF16)),
+           conformance="exact-model-tested: GLM-5.3 TP8 on 8 cc 10.3 GPUs (148 SMs) without multicast at vLLM's defaults, 1-5461 "
+                       "tokens at N=6144, both shots (`CAPTURED`, tests/properties/glm53_tp8_allreduce_capture_gpu.py)")
+def AllReduceTrtllm(B, S, parts):
+    """FlashInfer's trtllm all-reduce of WORLD ranks' N-vectors (`allreduce_fusion`, pattern `kAllReduce`): one
+    `AllReduceTrtllmCoordinate_v1` per element."""
+    return B.batch(bind(AllReduceTrtllmCoordinate, WORLD=S.WORLD, SHOT=strategy(S.SHOT), FP32ACC=bool(S.FP32ACC)), parts,
+                   axes=(1,))
+
+
+@composite("AllReduceRmsNormTrtllm", 1, ["WORLD", "N", "SHOT", "CLUSTER", "EPS", "FMA"],
+           lambda S: ((("parts", Array(int(S.WORLD), Array(S.N, BF16))), ("res", Array(S.N, BF16)), ("w", Array(S.N, BF16))),
+                      Tuple(Array(S.N, BF16), Array(S.N, BF16))),
+           conformance="exact-model-tested: GLM-5.3 TP8 on 8 cc 10.3 GPUs (148 SMs) without multicast at vLLM's defaults, 1-341 "
+                       "tokens at N=6144, both shots and every launch geometry "
+                       "(`CAPTURED`, tests/properties/glm53_tp8_allreduce_capture_gpu.py)")
+def AllReduceRmsNormTrtllm(B, S, parts, res, w):
+    """FlashInfer's trtllm all-reduce + residual add + RMSNorm (`kARResidualRMSNorm`, ``fp32_acc``, weight bias 0) of one token:
+    `AllReduceTrtllm_v1` with FP32ACC, r = bf16(f32(a) + f32(res)) (FADD.FTZ), each thread's sum of squares from +0 by FFMA in
+    `blockReduceSumV2`'s geometry over CLUSTER CTAs, ``rs = rsqrt(sum * rcp(N) + EPS)`` (FMA: one FFMA) and
+    ``bf16((f32(r) * rs) * (0 + f32(w)))``. Returns (normed, r)."""
+    N, shot = int(S.N), strategy(S.SHOT)
+    _fused_geometry(N, int(S.CLUSTER))
+    zero = B.call(ZERO32)
+    a = B.call(bind(AllReduceTrtllm, WORLD=S.WORLD, N=N, SHOT=shot, FP32ACC=True), parts)
+    r = B.batch(P.F2fpBf16, B.batch(P.F32AddFtzV2, B.batch(P.Bf16ToF32, a, axes=(0,)), B.batch(P.Bf16ToF32, res, axes=(0,)),
+                                    axes=(0, 0)), axes=(0,))
+    rf = B.batch(P.Bf16ToF32, r, axes=(0,))
+    return tuple_of(_mnnvl_apply(B, 1, zero, rf, w, _mnnvl_scale(B, S, zero, r, rf, fma_square=True)), r)
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------
@@ -767,6 +931,116 @@ def AllReduceNcclTree(B, S, parts):
     return B.batch(bind(AllReduceNcclTreeCoordinate, WORLD=W, CHAIN=nccl_chain(S.CHAIN, W)), parts, axes=(1,))
 
 
+# ---------------------------------------------------------------------------------------------------------------------------------
+# NCCL's ring all-reduce inside one node
+# ---------------------------------------------------------------------------------------------------------------------------------
+
+#: NCCL 2.29.7's SIMPLE protocol: a ring chunk of ``NCCL_BUFFSIZE`` (4 MiB, unset) / ``NCCL_STEPS`` (8) * ``ALLREDUCE_CHUNKSTEPS``
+#: (4) bytes at every size (`calcCollChunking`), and a cell of 32 KiB of traffic, 16 KiB of an all-reduce's data
+#: (`scheduleCollTasksToPlan`, an all-reduce's ``trafficPerByte`` 2)
+NCCL_RING_CHUNK_BYTES = (1 << 22) // 8 * 4
+NCCL_CELL_BYTES = 16 * 1024
+
+
+def nccl_ring_parts(size: int, channels: int, elt: int = 2) -> list[tuple[int, int]]:
+    """[(offset, count)] of each channel's part of one SIZE-element all-reduce alone in its kernel plan over `channels` channels,
+    every channel of the communicator (NCCL 2.29.7 `scheduleCollTasksToPlan`: whole cells, the first channel's ``countLo``, then
+    ``countMid`` each, the last the rest)."""
+    if channels < 1:
+        raise ValueError(f"CHANNELS={channels}: at least one")
+    ceil = lambda a, b: -(-a // b)  # noqa: E731
+    per_ch = ceil(max(32 << 10, size * elt * 2) // channels, 16) * 16
+    epc = NCCL_CELL_BYTES // elt
+    cells = ceil(size * elt, NCCL_CELL_BYTES)
+    cpc = min(cells, ceil(per_ch, 2 * NCCL_CELL_BYTES))
+    lo = cells if channels == 1 else cpc
+    mid, hi = (cells - lo) // cpc, (cells - lo) % cpc
+    if channels < (1 if lo else 0) + mid + (1 if hi else 0):
+        mid = channels - 2
+        cpc = (cells - lo) // (mid + 1)
+        hi = cpc + (cells - lo) % (mid + 1)
+    if hi == 0 and mid != 0:
+        hi, mid = cpc, mid - 1
+    counts = [lo * epc] + [cpc * epc] * mid + ([hi * epc] if hi else [])
+    counts[-1] -= cells * epc - size
+    out, at = [], 0
+    for n in counts:
+        out.append((at, n))
+        at += n
+    return out
+
+
+def nccl_ring_runs(world: int, size: int, channels: int, elt: int = 2) -> list[tuple[int, int, int]]:
+    """[(lo, hi, c)]: elements lo..hi of a SIZE-element ring all-reduce are finished by ring position c (`all_reduce.h` `runRing`:
+    in each channel's part, loops of WORLD chunks of `NCCL_RING_CHUNK_BYTES`, a short last loop's chunk ``alignUp(ceil(rem /
+    WORLD), 16 B)``, chunk c finished at position c), adjacent runs of one position merged."""
+    ceil = lambda a, b: -(-a // b)  # noqa: E731
+    full, vec = NCCL_RING_CHUNK_BYTES // elt, 16 // elt
+    runs: list[tuple[int, int, int]] = []
+    for off, n in nccl_ring_parts(size, channels, elt):
+        e = 0
+        while e < n:
+            rem = n - e
+            cc = full if rem >= world * full else ceil(ceil(rem, world), vec) * vec
+            for c in range(world):
+                a, b = off + e + c * cc, off + e + min((c + 1) * cc, rem)
+                if b <= a:
+                    continue
+                if runs and runs[-1][2] == c and runs[-1][1] == a:
+                    runs[-1] = (runs[-1][0], b, c)
+                else:
+                    runs.append((a, b, c))
+            e += world * full
+    return runs
+
+
+def nccl_ring(ring, world: int) -> tuple[int, ...]:
+    """RING as NCCL's ring order: the ranks 0..WORLD-1 each once, each sending to the next."""
+    r = tuple(ring)
+    if any(isinstance(x, bool) or not isinstance(x, int) for x in r) or sorted(r) != list(range(world)):
+        raise ValueError(f"RING {ring!r}: NCCL's ring names the ranks 0..{world - 1}, each once")
+    return r
+
+
+def nccl_ring_chain(ring, c: int) -> tuple[int, ...]:
+    """The chain (`AllReduceNcclTreeCoordinate_v1`'s CHAIN) of the chunk ring position c finishes: positions c + 1, c + 2, ...
+    add in turn and c last, so ``(ring[c], ring[c - 1], ..., ring[c + 1])``."""
+    W = len(ring)
+    return tuple(ring[(c - i) % W] for i in range(W))
+
+
+def nccl_ring_layout(ring, world: int, size: int, channels: int) -> list[tuple[int, int, object]]:
+    """[(lo, hi, tree)]: `nccl_ring_runs`' runs of a SIZE-element ring all-reduce with the tree of adds each one's chain makes
+    (`chain` from its last rank), equal neighbours merged: what an NCCL probe decodes off it."""
+    ring = nccl_ring(ring, world)
+    out: list[tuple[int, int, object]] = []
+    for lo, hi, c in nccl_ring_runs(world, size, channels):
+        t = chain(world, nccl_ring_chain(ring, c)[::-1])
+        if out and out[-1][2] == t and out[-1][1] == lo:
+            out[-1] = (out[-1][0], hi, t)
+        else:
+            out.append((lo, hi, t))
+    return out
+
+
+@composite("AllReduceNcclRing", 1, ["WORLD", "SIZE", "RING", "CHANNELS"],
+           lambda S: ((("parts", Array(int(S.WORLD), Array(S.SIZE, BF16))),), Array(S.SIZE, BF16)),
+           conformance="exact-model-tested: GLM-5.3 TP8 on 8 cc 10.3 GPUs (148 SMs) without multicast at vLLM's defaults, NCCL's "
+                       "RING/SIMPLE on 32 channels, 5462-16384 tokens at N=6144 "
+                       "(`CAPTURED`, tests/properties/glm53_tp8_allreduce_capture_gpu.py)")
+def AllReduceNcclRing(B, S, parts):
+    """pynccl's ``ncclAllReduce(ncclSum, ncclBfloat16)`` of WORLD ranks' SIZE bf16 on NCCL's ring (RING/SIMPLE, the same RING on
+    each of CHANNELS channels): each run of `nccl_ring_runs` one `AllReduceNcclTreeCoordinate_v1` per element at the chain of
+    the position finishing it (`nccl_ring_chain`), each hop's add ``__hadd2``."""
+    W = ranks(S.WORLD)
+    ring = nccl_ring(S.RING, W)
+    outs = []
+    for lo, hi, c in nccl_ring_runs(W, int(S.SIZE), int(S.CHANNELS)):
+        cols = array_of([parts[r][lo:hi] for r in range(W)])
+        outs.append(B.batch(bind(AllReduceNcclTreeCoordinate, WORLD=W, CHAIN=nccl_ring_chain(ring, c)), cols, axes=(1,)))
+    return outs[0] if len(outs) == 1 else coll_concat(Array(int(S.SIZE), BF16), outs)
+
+
 def _int_on(env, name: str) -> bool:
     """An integer switch as NCCL (``strtol``) and vLLM (``int``) read it: unset, empty or not a number is 0."""
     try:
@@ -803,6 +1077,14 @@ def served_route(settings: dict, M: int, N: int, *, device=None, world: int = 8)
                "defaults" if custom and symm and flashinfer else
                "switch" if custom and not symm and flashinfer else None)
     nbytes = M * N * 2
+    sizes = dispatch_sizes(device, world)
+    if sizes is not None:
+        symm_max = sizes["symm_mem_max_bytes"]
+        if flashinfer and nbytes <= sizes["fi_ar_max_bytes"]:
+            return setting, "fi_ar_comm"
+        if custom and nbytes < sizes["custom_max_bytes"]:
+            return setting, "ca_comm"
+        return setting, "symm_mem_comm" if symm and symm_max is not None and nbytes <= symm_max else "pynccl_comm"
     if flashinfer and nbytes <= FI_MAX_BYTES:
         return setting, "fi_ar_comm"
     custom_symm, symm_max = symm_sizes(device, world) if symm else (None, None)
@@ -821,6 +1103,7 @@ def offset_free(c: Captured, world: int) -> bool:
     (`custom_owners`)."""
     free = {
         "AllReduceMnnvl_v1": lambda: True,
+        "AllReduceTrtllm_v1": lambda: True,
         "AllReduceNcclTree_v1": lambda: True,
         "AllReduceMultimem_v1": lambda: len(set(multimem_trees(c.statics["TREES"], world))) == 1,
         "AllReduceCustom_v1": lambda: int(c.statics["STAGE"]) == 1,
@@ -839,6 +1122,9 @@ def route_binding(c: Captured, world: int, M: int, N: int, rows: int | None = No
     size = rows * N
     binding = {
         "AllReduceMnnvl_v1": lambda: (AllReduceMnnvl, {"WORLD": world, "N": size, "SHOT": mnnvl_shot(M, N, world)}),
+        "AllReduceTrtllm_v1": lambda: (AllReduceTrtllm, {"WORLD": world, "N": size, "SHOT": int(c.statics["SHOT"]), "FP32ACC": False}),
+        "AllReduceNcclRing_v1": lambda: (AllReduceNcclRing, {"WORLD": world, "SIZE": size, "RING": nccl_ring(c.statics["RING"], world),
+                                                             "CHANNELS": int(c.statics["CHANNELS"])}),
         "AllReduceMultimem_v1": lambda: (AllReduceMultimem, {"WORLD": world, "SIZE": size, **c.statics}),
         "AllReduceCustom_v1": lambda: (AllReduceCustom, {"WORLD": world, "SIZE": size, **c.statics}),
         "AllReduceNcclTree_v1": lambda: (AllReduceNcclTree,
@@ -847,3 +1133,18 @@ def route_binding(c: Captured, world: int, M: int, N: int, rows: int | None = No
     if binding is None:
         raise ValueError(f"covered route {c.route!r} names unsupported definition {c.definition!r}")
     return binding()
+
+
+def fused_binding(c: Captured, world: int, M: int, N: int, eps: float, sm_count: int) -> tuple[object, dict]:
+    """The Definition and statics of one token of a covered fused call (`fused_allreduce_rms_norm`) of a launch of M tokens of N over
+    `world` ranks on `sm_count` SMs: MNNVL's shot and grid (`mnnvl_shot`, `mnnvl_grid`), or the shot and cluster trtllm's route
+    states, at the route's FMA."""
+    if c.route != "fused":
+        raise ValueError(f"route {c.route!r} is not the fused call")
+    if c.definition == "AllReduceRmsNormMnnvl_v1":
+        return AllReduceRmsNormMnnvl, {"WORLD": world, "N": N, "SHOT": mnnvl_shot(M, N, world), "CLUSTER": mnnvl_grid(M, N, sm_count)[1],
+                                       "EPS": eps, "FMA": bool(c.statics["FMA"])}
+    if c.definition == "AllReduceRmsNormTrtllm_v1":
+        return AllReduceRmsNormTrtllm, {"WORLD": world, "N": N, "SHOT": int(c.statics["SHOT"]), "CLUSTER": int(c.statics["CLUSTER"]),
+                                        "EPS": eps, "FMA": bool(c.statics["FMA"])}
+    raise ValueError(f"covered fused route names unsupported definition {c.definition!r}")

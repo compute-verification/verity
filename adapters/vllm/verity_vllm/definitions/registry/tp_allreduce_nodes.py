@@ -5,14 +5,16 @@ A multimem tree is a binary tree over the ranks whose nodes are f32 adds, in can
 have shown different ones.  So each node has a record (`NODE_FILE`, `check_node_record`), written by the 8-GPU capture's
 ``--register`` on it: the device, versions, each owner's tree and FTZ, NCCL's tuning and runs past symmetric memory, the routes its
 launches showed and the run records they rest on.  `tp_allreduce.CAPTURED` keys those routes on the record's device and node tree
-(`node_key`), which a registration states (`stated_node`).
+(`node_key`), which a registration states (`stated_node`).  A node without NVSwitch multicast (``multimem`` null) has no tree: its
+record states the sizes vLLM's dispatch read there (``dispatch``) and each route's Definition and statics, and its routes are keyed
+on its device alone.
 """
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-__all__ = ["NODE_FILE", "NODE_NCCL_FITS", "NODE_RECORDS", "NODE_ROUTES", "NODE_SCHEMA", "check_node_record", "load_node_records",
+__all__ = ["NODE_DISPATCH", "NODE_FILE", "NODE_NCCL_FITS", "NODE_RECORDS", "NODE_ROUTES", "NODE_SCHEMA", "check_node_record", "load_node_records",
            "multimem_tree", "multimem_trees", "node_key", "nvls_tree", "stated_node", "tree_leaves"]
 
 NODE_SCHEMA = "tp-allreduce-node/1"
@@ -20,9 +22,14 @@ NODE_SCHEMA = "tp-allreduce-node/1"
 NODE_FILE = Path(__file__).with_suffix(".json")
 #: the models an NCCL probe fits: bf16 at every hop, or one in-switch f32 sum rounded once, IEEE or FTZ
 NODE_NCCL_FITS = ("bf16", "f32", "f32_ftz")
-#: the routes a node record keys: torch's symmetric memory, and NCCL's past it when its probe fits one in-switch f32 sum (NVLS)
-NODE_ROUTES = ("symm_mem_comm", "pynccl_comm")
+#: the routes a node record keys: torch's symmetric memory, and NCCL's past it when its probe fits one in-switch f32 sum (NVLS); on
+#: a node without multicast, FlashInfer's all-reduce, its fused call and NCCL's, each at the Definition its route states
+NODE_ROUTES = ("symm_mem_comm", "pynccl_comm", "fi_ar_comm", "fused")
 _NODE_KEYS = ("schema", "device", "world", "versions", "multimem", "nccl", "routes", "source")
+#: a node without multicast's ``dispatch``: FlashInfer's standalone cap (``fi_ar_comm.max_workspace_size``), the fused path's budget,
+#: the custom all-reduce's ``max_size`` and symmetric memory's (null: no symmetric memory on the node), in bytes
+NODE_DISPATCH = ("fi_ar_max_bytes", "fused_max_bytes", "custom_max_bytes", "symm_mem_max_bytes")
+_ROUTE_KEYS = ("setting", "N", "route", "lo", "hi", "run_records")
 
 
 def tree_leaves(t) -> tuple[int, ...]:
@@ -65,10 +72,11 @@ def stated_node(trees, ftz, world: int) -> tuple | None:
     return (multimem_trees(trees, world), bool(ftz)) if len(trees) == world else None
 
 
-def _fields(where: str, d, keys) -> dict:
-    if not isinstance(d, dict) or sorted(d) != sorted(keys):
+def _fields(where: str, d, keys, optional=()) -> dict:
+    if not isinstance(d, dict) or not set(keys) <= set(d) <= set(keys) | set(optional):
         got = sorted(d) if isinstance(d, dict) else type(d).__name__
-        raise ValueError(f"node record: {where} has {got}, not the keys {sorted(keys)}")
+        more = f" and optionally {sorted(optional)}" if optional else ""
+        raise ValueError(f"node record: {where} has {got}, not the keys {sorted(keys)}{more}")
     return d
 
 
@@ -117,8 +125,10 @@ def check_node_record(rec, *, cited: bool = True) -> dict:
     ``routes``: per (setting, N, route) the lo..hi tokens its GO launches showed and the run records they rest on, a pynccl_comm
     one needing NCCL's fit one in-switch f32 sum in one run of one tree; ``source``: each run record with the commit it ran. A
     `cited` record (the tree's) has every route resting on run records ``source`` lists; the probe writes one uncited, before its
-    run has a record.  Which settings a route may name is `tp_allreduce`'s (`SETTINGS`), checked where it keys the routes."""
-    _fields("the record", rec, _NODE_KEYS)
+    run has a record.  ``multimem`` null (no multicast) needs ``dispatch`` (`NODE_DISPATCH`, bytes or null) and every route a
+    ``definition`` with its ``statics``, and one (setting, N, route) may then hold several routes, at disjoint lo..hi.  Which
+    settings and Definitions a route may name is `tp_allreduce`'s (`SETTINGS`), checked where it keys the routes."""
+    _fields("the record", rec, _NODE_KEYS, optional=("dispatch",))
     if rec["schema"] != NODE_SCHEMA:
         raise ValueError(f"node record: schema {rec['schema']!r}, not {NODE_SCHEMA!r}")
     dev = _fields("device", rec["device"], ("name", "compute_capability", "sms"))
@@ -130,16 +140,24 @@ def check_node_record(rec, *, cited: bool = True) -> dict:
     world = _int("world", rec["world"], 2)
     for k, v in _fields("versions", rec["versions"], ("driver", "nccl", "torch", "vllm", "flashinfer")).items():
         _text(f"versions.{k}", v, none=True)
-    mm = _fields("multimem", rec["multimem"], ("trees", "ftz", "probes"))
-    if len(_trees("multimem.trees", mm["trees"], world)) != world:
-        raise ValueError(f"node record: multimem.trees holds {len(mm['trees'])} trees, one per owner rank of {world}")
-    if not isinstance(mm["ftz"], bool):
-        raise ValueError(f"node record: multimem.ftz is {mm['ftz']!r}, not a boolean")
-    for i, p in enumerate(_list("multimem.probes", mm["probes"])):
-        if not isinstance(p, list) or len(p) != 2:
-            raise ValueError(f"node record: multimem.probes[{i}] is {p!r}, not [N, M]")
-        _int(f"multimem.probes[{i}].N", p[0])
-        _int(f"multimem.probes[{i}].M", p[1])
+    multicast = rec["multimem"] is not None
+    if multicast:
+        mm = _fields("multimem", rec["multimem"], ("trees", "ftz", "probes"))
+        if len(_trees("multimem.trees", mm["trees"], world)) != world:
+            raise ValueError(f"node record: multimem.trees holds {len(mm['trees'])} trees, one per owner rank of {world}")
+        if not isinstance(mm["ftz"], bool):
+            raise ValueError(f"node record: multimem.ftz is {mm['ftz']!r}, not a boolean")
+        for i, p in enumerate(_list("multimem.probes", mm["probes"])):
+            if not isinstance(p, list) or len(p) != 2:
+                raise ValueError(f"node record: multimem.probes[{i}] is {p!r}, not [N, M]")
+            _int(f"multimem.probes[{i}].N", p[0])
+            _int(f"multimem.probes[{i}].M", p[1])
+    if multicast == ("dispatch" in rec):
+        raise ValueError("node record: a record states dispatch exactly when its multimem is null")
+    if not multicast:
+        for k, v in _fields("dispatch", rec["dispatch"], NODE_DISPATCH).items():
+            if v is not None:
+                _int(f"dispatch.{k}", v)
     if rec["nccl"] is not None:
         n = _fields("nccl", rec["nccl"], ("fit", "sizes"))
         if n["fit"] not in NODE_NCCL_FITS:
@@ -167,32 +185,39 @@ def check_node_record(rec, *, cited: bool = True) -> dict:
         _text(f"source[{i}].run_record", s["run_record"], none=not cited)
         _text(f"source[{i}].commit", s["commit"], none=True)
     records = {s["run_record"] for s in source}
-    seen = set()
+    spans: dict[tuple, list[tuple[int, int]]] = {}
     for i, r in enumerate(_list("routes", rec["routes"])):
         w = f"routes[{i}]"
-        _fields(w, r, ("setting", "N", "route", "lo", "hi", "run_records"))
+        _fields(w, r, _ROUTE_KEYS, optional=() if multicast else ("definition", "statics"))
         _text(f"{w}.setting", r["setting"])
-        if r["route"] not in NODE_ROUTES:
-            raise ValueError(f"node record: {w} is route {r['route']!r}, not one of {NODE_ROUTES}")
+        if r["route"] not in (NODE_ROUTES[:2] if multicast else NODE_ROUTES[1:]):
+            raise ValueError(f"node record: {w} is route {r['route']!r}, not one of {NODE_ROUTES} its multimem allows")
         if _int(f"{w}.hi", r["hi"]) < _int(f"{w}.lo", r["lo"]):
             raise ValueError(f"node record: {w} lo {r['lo']} > hi {r['hi']}")
         key = (r["setting"], _int(f"{w}.N", r["N"]), r["route"])
-        if key in seen:
-            raise ValueError(f"node record: {w} repeats {key}")
-        seen.add(key)
+        if any(lo <= r["hi"] and r["lo"] <= hi for lo, hi in spans.get(key, ())) or (multicast and key in spans):
+            raise ValueError(f"node record: {w} repeats {key} at tokens it already holds")
+        spans.setdefault(key, []).append((r["lo"], r["hi"]))
         arts = _list(f"{w}.run_records", r["run_records"], empty=not cited)
         if cited and not set(arts) <= records:
             raise ValueError(f"node record: {w}.run_records {sorted(set(arts) - records)} are not in source")
-        if r["route"] == "pynccl_comm":
+        if not multicast:
+            _fields(w, r, (*_ROUTE_KEYS, "definition", "statics"))
+            _text(f"{w}.definition", r["definition"])
+            if not isinstance(r["statics"], dict):
+                raise ValueError(f"node record: {w}.statics is {r['statics']!r}, not an object")
+        elif r["route"] == "pynccl_comm":
             nvls_tree(rec["nccl"], world)
     return rec
 
 
 def node_key(rec: dict) -> tuple:
-    """((compute capability, SMs), world, TREES, FTZ) of a node record: what a registration's stated node must equal."""
-    d = rec["device"]
-    return (d["compute_capability"], d["sms"]), rec["world"], multimem_trees(rec["multimem"]["trees"], rec["world"]), \
-        rec["multimem"]["ftz"]
+    """((compute capability, SMs), world, TREES, FTZ) of a node record: what a registration's stated node must equal; TREES and FTZ
+    are None on a node without multicast."""
+    d, mm = rec["device"], rec["multimem"]
+    if mm is None:
+        return (d["compute_capability"], d["sms"]), rec["world"], None, None
+    return (d["compute_capability"], d["sms"]), rec["world"], multimem_trees(mm["trees"], rec["world"]), mm["ftz"]
 
 
 def load_node_records(path: Path = NODE_FILE) -> tuple[dict, ...]:
