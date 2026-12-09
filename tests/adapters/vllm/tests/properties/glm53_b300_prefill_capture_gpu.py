@@ -4,7 +4,8 @@ step whose prefills are each at most `TOPK` keys) and `masked_mha_fa4.MaskedMhaB
 masked MHA, `sm100_hd256_2cta_fmha_forward`, a longer prefill `_use_masked_mha` admits) at GLM-5.3's statics on one TP8 rank.
 
 One GPU process runs `glm53_b300_prefill_dump_gpu` over `glm53_b300_prefill_cases`'s shapes into <out>/dump/, then compares its words
-on the node's CPUs, writes <out>/glm53_b300_prefill_capture.json and prints one line per case, then `GLM53-PREFILL GO` or `NO-GO`.
+on the node's CPUs, writes <out>/glm53_b300_prefill_capture.json, the property record `glm53_b300_prefill_capture`
+(`records.property_record`), and prints one line per case, then `GLM53-PREFILL GO` or `NO-GO`.
 `--dump DIR` compares a kept dump without a GPU.
 
   route      vLLM's `_use_masked_mha` (FLASHINFER_MLA_SPARSE, TP 8, qk 256, v 256; max query length, max sequence length) and
@@ -38,6 +39,10 @@ from typing import Any
 import numpy as np
 
 from tests.properties import glm53_b300_prefill_cases as K
+from verity_vllm.records.property_record import seal
+
+SCHEMA = "verity-vllm/glm53-b300-prefill-capture/v1"
+RECORD = "glm53_b300_prefill_capture.json"
 
 #: (max query length, max sequence length, has context) past `_MASKED_MHA_THRESHOLDS[(256, 256)]["FLASHINFER_MLA_SPARSE"][8]`'s
 #: context ranges at 8192-token chunks: each goes to sparse MQA
@@ -281,7 +286,7 @@ def main() -> int:
     a = ap.parse_args()
     outdir = Path(a.out)
     outdir.mkdir(parents=True, exist_ok=True)
-    rec: dict[str, Any] = {}
+    rec: dict[str, Any] = {"schema": SCHEMA}
     if a.dump:
         dump = Path(a.dump)
     else:
@@ -294,9 +299,10 @@ def main() -> int:
         print(f"[capture] route {json.dumps(rec['route'])}\n[capture] lse_sass {json.dumps(rec['lse_sass'])}", flush=True)
     rec["compare"] = compare(dump, a.only, outdir)
     rec["verdict"] = verdict(rec)
-    (outdir / "glm53_b300_prefill_capture.json").write_text(json.dumps(rec, indent=1, default=str) + "\n")
+    rec = seal(json.loads(json.dumps(rec, default=str)), rec["verdict"]["ok"])
+    (outdir / RECORD).write_text(json.dumps(rec, indent=1) + "\n")
     print(f"[capture] verdict {json.dumps(rec['verdict'])}")
-    print("GLM53-PREFILL GO" if rec["verdict"]["ok"] else "GLM53-PREFILL NO-GO", flush=True)
+    print(f"GLM53-PREFILL {'GO' if rec['ok'] else 'NO-GO'} {rec['digest']}", flush=True)
     return 0 if rec["verdict"]["ok"] else 1
 
 
