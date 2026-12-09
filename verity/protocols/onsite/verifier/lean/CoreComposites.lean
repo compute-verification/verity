@@ -19,11 +19,13 @@ composite's list under the composite's id (`Core.Hosted.main`), which is what a 
 module
 
 public import CoreOnsite
+public import CoreOnsiteComposition
 public import CoreProtocol.Cli
 public import CoreProtocol.Site
 public import CoreRemote
 public import CoreRemoteComposition
 meta import CoreOnsite
+meta import CoreOnsiteComposition
 meta import CoreProtocol.Cli
 meta import CoreProtocol.Site
 meta import CoreRemote

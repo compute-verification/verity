@@ -1,6 +1,6 @@
 {
  "format": 2,
- "roots": ["CoreOnsite", "CoreComposites"],
+ "roots": ["CoreOnsite", "CoreOnsiteComposition", "CoreComposites"],
  "exempt": {
   "OnsiteMain": "the onsite executable's entry point, one line; its command is Core.Protocol.main, audited under CoreProtocol",
   "ProductMain": "the product executable's entry point, one line; its command is Core.Composites.main, audited under CoreComposites",
@@ -9,23 +9,39 @@
  "layers": {
   "CoreOnsite": {
    "imports": [
-    "CoreComposition.Blobs",
-    "CoreComposition.Cases",
     "CoreComposition.List",
     "CoreComposition.Tie",
     "CoreRemote",
-    "MemoryAttester.WipeCount",
     "MemoryAttester.WipeProtocol",
     "MemoryAttester.WipeSpec",
     "InferenceOnlyVerifier.Protocol",
     "NetworkVerifier.Period",
     "NetworkVerifier.RunSpec",
-    "NetworkVerifier.Span",
     "PousVerifier.RunProtocol",
     "PousVerifier.RunSpec",
-    "PouwPearlPlus.Protocol",
     "Poub.P2Protocol",
     "Poub.P2RunSpec",
+    "VStarRecursive.Sampled"
+   ],
+   "except": [],
+   "why": "the program is code: the core interface, C-Flock's Lean and its components' ports, no Mathlib and nothing of Security"
+  },
+  "CoreOnsiteComposition": {
+   "imports": [
+    "CoreComposition.Blobs",
+    "CoreComposition.Cases",
+    "CoreComposition.List",
+    "CoreComposition.Tie",
+    "CoreOnsite",
+    "CoreRemote",
+    "MemoryAttester.WipeCount",
+    "MemoryAttester.WipeProtocol",
+    "InferenceOnlyVerifier.Protocol",
+    "NetworkVerifier.Period",
+    "NetworkVerifier.Span",
+    "PousVerifier.RunProtocol",
+    "PouwPearlPlus.Protocol",
+    "Poub.P2Protocol",
     "Spot.OneStage",
     "Spot.OneStageZk",
     "VStarRecursive.Sampled"
@@ -34,7 +50,7 @@
    "why": "the program is code: the core interface, C-Flock's Lean and its components' ports, no Mathlib and nothing of Security"
   },
   "CoreComposites": {
-   "imports": ["CoreOnsite", "CoreProtocol.Cli", "CoreProtocol.Site", "CoreRemote", "CoreRemoteComposition"],
+   "imports": ["CoreOnsite", "CoreOnsiteComposition", "CoreProtocol.Cli", "CoreProtocol.Site", "CoreRemote", "CoreRemoteComposition"],
    "except": [],
    "why": "the composite a deployment's listed subprotocols make, onsite or remote: code over the two composites and the Site's named lists (the plain sibling's, refused by name), no Mathlib and nothing of Security"
   }

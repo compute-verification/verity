@@ -3100,6 +3100,7 @@
   "CoreProtocol.Live",
   "CoreComposition",
   "CoreOnsite",
+  "CoreOnsiteComposition",
   "CoreRemote",
   "CoreRemoteComposition",
   "InferenceOnlyVerifier.Check",

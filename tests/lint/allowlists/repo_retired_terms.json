@@ -2402,7 +2402,7 @@
     {"file": "verity/protocols/run/verifier/lean/README.md", "count": 12},
     {"file": "verity/protocols/run/verifier/live_challenger/auditor.py", "count": 150},
     {"file": "verity/protocols/run/verifier/live_challenger/serve.py", "count": 1},
-    {"file": "verity/protocols/onsite/verifier/lean/CoreOnsite.lean", "count": 24},
+    {"file": "verity/protocols/onsite/verifier/lean/CoreOnsiteComposition.lean", "count": 3},
     {"file": "verity/protocols/onsite/verifier/lean/lakefile.toml", "count": 7},
     {"file": "verity/protocols/remote/verifier/lean/CoreRemote.lean", "count": 3},
     {"file": "verity/protocols/remote/verifier/lean/CoreRemoteComposition.lean", "count": 79},
