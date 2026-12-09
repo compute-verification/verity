@@ -25,7 +25,7 @@ Not yet: compilation accepts every circuit, the wipe is the adapter's launcher's
 | the parties' table | each listed protocol's entry for each party of the served window, each stage's body and the steps' two lists (`ACCOUNTING`, `POLICY`) | `tools/verity/cli/verity_cli/served_table.py` |
 | the accounting protocols' declarations | each protocol's name to the module that declares it | `schemes.py` |
 | the Lean verifier | the composition: one verdict rule over any list of subprotocols | `verifier/lean/` |
-| its two lists | onsite's and remote's lists of subprotocols, each a spec (`Core.Onsite.list`, `Core.Remote.V1.list`) that `product spec` hosts and `verity bench lists` runs on the loop | `verifier/onsite/`, `verifier/remote/` |
+| its two lists | onsite's and remote's lists of subprotocols, each a spec (`Core.Onsite.list`, `Core.Remote.V1.list`) that `product spec` hosts and `verity bench lists` runs on the loop | `../onsite/verifier/lean/`, `../remote/verifier/lean/` |
 | the auditor's device | the challenger service: each session's coins, its signed record written before the first | `verifier/live_challenger/` |
 | its circuits, its device code | none of its own: each protocol brings its own | |
 
@@ -39,7 +39,7 @@ Not yet: compilation accepts every circuit, the wipe is the adapter's launcher's
 exists: the configuration lists the protocol and `verity run --dry-run` resolves its parties; never written: it does not list it.
 
 A new implementation supplies: a configuration file listing its protocols, parties, channels and pins, and for a set of
-protocols no composite holds, its composite, named in `Core.Composites.ofIds` (`verifier/onsite/CoreComposites.lean`).
+protocols no composite holds, its composite, named in `Core.Composites.ofIds` (`../onsite/verifier/lean/CoreComposites.lean`).
 Fixed for every implementation: the configuration format `verity/config/v0`, the names in `schemes.py`, and the verdict
 rule: any protocol's reject rejects, and an accept needs every protocol's accept and the commitment binding their digests.
 

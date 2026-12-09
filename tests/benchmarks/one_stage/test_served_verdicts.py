@@ -6397,7 +6397,7 @@ def test_the_composite_takes_no_case_from_the_attester_pieces_private_directory_
     _script(bin_ / "lake", f'mkdir -p .lake/build/bin && cp {tmp_path}/lean ".lake/build/bin/$2"')
     _script(bin_ / "systemd-run", "exit 1")
     _script(bin_ / "prlimit", PRLIMIT.format(seen=tmp_path / "prlimit.seen"))
-    for pkg in ("protocols/run/verifier/remote", "protocols/run/verifier/onsite"):
+    for pkg in ("protocols/remote/verifier/lean", "protocols/onsite/verifier/lean"):
         (tree / "verity" / pkg).mkdir(parents=True)
     (tree / REMOTE_V1_MAIN).touch()
     _copy_composite(tree)
