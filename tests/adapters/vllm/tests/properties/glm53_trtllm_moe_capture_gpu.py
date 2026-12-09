@@ -63,7 +63,7 @@ TACTIC_M = (4096,)
 WARMUP, ITERS, REPLAYS = 10, 50, 20
 WEIGHT_SEED = 9100
 #: a device block larger than this keeps only its digest under `words/`
-BLOCK_CAP = 96 << 20
+BLOCK_KEEP_BYTES = 96 << 20
 #: `fixture.npz`'s slice of each case: the routed tokens, GEMM2's columns per slot and the finalized columns it keeps
 FIX_TOKENS, FIX_COLS, FIX_FINAL_COLS = 16, 1024, 256
 PHASES = ("select", "time", "words", "sass", "mufu")
@@ -555,7 +555,7 @@ def words(outdir: Path, hooks: Hooks, blocks: Blocks) -> dict[str, Any]:
             for t in trace:
                 if t["action"] == "alloc":
                     t["sha256"] = _sha(data[j].tobytes())
-                    if save and t["size"] <= BLOCK_CAP:
+                    if save and t["size"] <= BLOCK_KEEP_BYTES:
                         t["file"] = f"{j:03d}_{t['addr']:x}_{t['size']}.npy"
                         np.save(d / "blocks" / t["file"], data[j])
                     j += 1
