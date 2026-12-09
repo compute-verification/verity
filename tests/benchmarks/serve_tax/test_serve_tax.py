@@ -786,10 +786,19 @@ def test_a_server_keeps_the_autotune_file_its_log_names_once_it_is_up(tmp_path: 
     tuned.write_text('{"tactic": 1}')
     (srv / "server.log").write_text(f"(Worker_TP0 pid=1) INFO 12-09 05:12:40 [kernel_warmup.py:337] {S.AUTOTUNE_LINE}{tuned}\n"
                                     "(Worker_TP0 pid=1) [AutoTuner]: Tuning flashinfer::trtllm_fp8_block_scale_moe\n")
-    assert S.keep_autotune(srv) == {"from": str(tuned), "sha256": S.file_digest(tuned)}
+    assert S.keep_autotune(srv) == {"from": str(tuned), "sha512": S.file_digest(tuned, "sha512")}
     assert (srv / S.AUTOTUNE_FILE).read_text() == '{"tactic": 1}'
     tuned.unlink()
     assert S.keep_autotune(srv) is None
+
+
+def test_every_arm_times_its_own_autotune_tactics_under_its_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """vLLM's shared cache holds one file per config hash, which a later engine of that hash reads instead of timing its
+    own: each arm's server is given its own directory, whatever the job's environment names."""
+    monkeypatch.setenv(S.AUTOTUNE_ENV, str(tmp_path / "shared"))
+    for name in ("prod", "record", "prod-record"):
+        env = S.server_env(S.ARMS[name], tmp_path / name, tmp_path / "site", None, 600.0, private=tmp_path / "private")
+        assert env[S.AUTOTUNE_ENV] == str(tmp_path / name / "autotune")
 
 
 def test_glm53s_stand_in_is_its_recipe_on_one_card_from_random_weights(tmp_path, monkeypatch):

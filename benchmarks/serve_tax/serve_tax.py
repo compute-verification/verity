@@ -877,7 +877,7 @@ def keep_autotune(srv: Path) -> dict | None:
     if not named or not Path(named[-1]).is_file():
         return None
     shutil.copyfile(named[-1], srv / AUTOTUNE_FILE)
-    return {"from": named[-1], "sha256": file_digest(srv / AUTOTUNE_FILE)}
+    return {"from": named[-1], "sha512": file_digest(srv / AUTOTUNE_FILE, "sha512")}
 
 
 def arm_env(arm: Arm) -> dict[str, str]:
@@ -900,7 +900,9 @@ def server_env(arm: Arm, d: Path, site: Path, tick: dict | None, window_s: float
     ``boundary_rows`` gets its object: the arm's (`Arm.rows`), or ``boundary_rows`` in its place, with ``check`` (the
     model's check template) where it names none, at ``window_s``; its classes' directories, which hold values, go
     under ``private`` and never under ``d``. `PRIVATE` in the arm's data is ``private``. An arm on the canonical top-k
-    keeps its counters at each step's end in ``d`` (`topk_steps`). An arm that turns schemes on by name gets them,
+    keeps its counters at each step's end in ``d`` (`topk_steps`). Every arm's FlashInfer autotune results are its own,
+    under ``d``/autotune (`AUTOTUNE_ENV`), timed as it starts: none read another run's from vLLM's shared cache. An
+    arm that turns schemes on by name gets them,
     the tick's and its own (`Arm.schemes`, at ``schemes``, `scheme_config`), in ``VERITY_PROTOCOLS``."""
     ours = [*([str(site)] if entry_points(arm) else []),
             *([str(HERE), str(ROOT / "adapters/vllm"), str(ROOT)] if arm.plugin or arm.tick or arm.schemes else []),
@@ -923,8 +925,7 @@ def server_env(arm: Arm, d: Path, site: Path, tick: dict | None, window_s: float
         if not rows.get("check"):
             raise SystemExit("this arm's boundary commitment needs its check template, and the model names none "
                              "(Model.check): --boundary-rows, a JSON object with check (run.sh: BOUNDARY_ROWS)")
-    if "autotune" in arm.plugin:
-        env[AUTOTUNE_ENV] = str(d / "autotune")
+    env[AUTOTUNE_ENV] = str(d / "autotune")
     if arm.plugin:
         env[PLUGIN_ENV] = json.dumps({"out": str(d), "window_s": window_s,
                                       **{k: True for k in arm.plugin}, **(edges if arm.edges and edges else {}),
@@ -2129,7 +2130,7 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
         print(f"[serve-tax] no busy GPU-seconds: {no_nvml}", flush=True)
     meta = {"schema": SCHEMA, "arm": a.arm, "what": arm.what, "parent": arm.parent, "model_id": a.model_id,
             "model": model.ref, "checkpoint": str(checkpoint), "server_argv": argv[1:],
-            "front_end": front,
+            "front_end": front, "autotune_dir": env[AUTOTUNE_ENV],
             "plugin": list(arm.plugin), "env": arm_env(arm), "settings": value_settings(env), "tick": tick, "window_s": a.window_s, "rates": rates, "reps": a.reps, "plan": a.plan,
             "lifetime": a.lifetime, "left_out": a.leave_out, "private": str(private) if records(arm) or not bench else None,
             "general": entry_points(arm),
@@ -2523,7 +2524,7 @@ def certified_server(a: argparse.Namespace, popen: Callable[..., subprocess.Pope
         raise
     rec = {"schema": SCHEMA, "arm": a.arm, "what": arm.what, "side": SERVER, "model_id": a.model_id,
            "model": model.ref, "checkpoint": str(checkpoint), "server_argv": argv[1:],
-           "front_argv": front[1:], "plugin": list(arm.plugin), "general": entry_points(arm),
+           "front_argv": front[1:], "autotune_dir": env[AUTOTUNE_ENV], "plugin": list(arm.plugin), "general": entry_points(arm),
            "settings": value_settings(env), "tick": tick, "lifetime": a.lifetime,
            "private": str(private) if records(arm) else None, "cells": cells, "stop_at": a.stop_at, "commit": source_commit(), "versions": versions(),
            "host": os.uname().nodename, "run_id": SHARED.RESEARCH_RUN_ID, "gpus": SHARED.CUDA_VISIBLE_DEVICES,

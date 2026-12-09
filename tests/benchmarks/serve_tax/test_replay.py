@@ -356,7 +356,7 @@ def test_the_replay_puts_a_request_back_after_the_empty_schedules_its_arrival_na
                            "after_empty": r.get("after_empty", 0) if after_empty else 0, "prompt_ids": [1],
                            "max_tokens": {"a": 2, "b": 1}[r["request"]], "sampling": {}} for r in arrive]}
         monkeypatch.setattr(R, "engine", lambda *a, **kw: Engine(held=("a",)))
-        got = R.replay(w, tmp_path, eager=True)
+        got = R.replay(w, [], tmp_path, eager=True)
         assert got["tokens"] == serving.tokens
         return [[row[0] for row in s["rows"]] for s in got["steps"]]
 
@@ -423,13 +423,13 @@ def test_the_replay_takes_the_step_in_flight_when_the_last_request_finishes(tmp_
          "requests": [{"engine_id": "a", "before_step": 0, "after_empty": 0, "prompt_ids": [1], "max_tokens": 2,
                        "sampling": {}, "served": serving.tokens["a"]}]}
     monkeypatch.setattr(R, "engine", lambda *a, **kw: Ahead())
-    got = R.replay(w, tmp_path, eager=True)
+    got = R.replay(w, [], tmp_path, eager=True)
     assert [s["rows"] for s in got["steps"]] == [s["rows"] for s in steps] and got["tokens"] == serving.tokens
     out = R.compare(w, got)
     assert (out["steps_served"], out["steps_replayed"], out["steps_differing"], out["bit_exact"]) == (3, 3, 0, True)
     # an engine with nothing in flight at the end is stepped no further
     monkeypatch.setattr(R, "engine", lambda *a, **kw: Engine())
-    assert len(R.replay(w, tmp_path, eager=True)["steps"]) == 2
+    assert len(R.replay(w, [], tmp_path, eager=True)["steps"]) == 2
 
 
 def test_a_capture_is_of_the_check_the_serve_committed_under_unless_told():
@@ -444,48 +444,20 @@ def test_a_capture_is_of_the_check_the_serve_committed_under_unless_told():
         R.capture_template({"model_id": "qwen3-30b"})
 
 
-def test_the_replays_engine_takes_the_headers_cache_format_and_draft(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """A serve with an FP8 cache or speculative decoding is replayed on an engine with them; a header without them builds
-    the engine it did."""
-    stub_vllm(monkeypatch)
-    cfg = {"max_model_len": 4096, "max_num_seqs": 8, "max_num_batched_tokens": 512, "enable_chunked_prefill": True,
-           "enable_prefix_caching": True, "async_scheduling": True, "block_size": 16, "num_gpu_blocks": 100}
-    plain = R.engine(tmp_path, {"config": cfg}, eager=True)
-    assert not {"long_prefill_token_threshold", "kv_cache_dtype", "speculative_config"} & set(plain)
-    draft = {"method": "mtp", "num_speculative_tokens": 5}
-    got = R.engine(tmp_path, {"config": {**cfg, "long_prefill_token_threshold": 256, "kv_cache_dtype": "fp8_ds_mla",
-                                         "speculative": draft}}, eager=True)
-    assert {k: v for k, v in got.items() if k not in plain} == {
-        "long_prefill_token_threshold": 256, "kv_cache_dtype": "fp8_ds_mla", "speculative_config": draft}
-    assert {k: got[k] for k in plain} == plain
-    assert R.engine(tmp_path, {"config": cfg}, eager=True, load_format="dummy") == {**plain, "load_format": "dummy"}
-
-
-def test_a_stand_ins_replay_loads_the_random_weights_its_served_line_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """The served line's ``--load-format`` (a stand-in's ``dummy``) is the replay's engine's, and a line without one
-    leaves vLLM's default."""
+def test_the_replays_engine_is_built_from_the_served_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """`main` hands the replay the served server's argv and the arm's checkpoint, from which its engine is built."""
     seen = []
-    monkeypatch.setattr(R, "replay", lambda w, *args: seen.append(args[-1]) or {
+    monkeypatch.setattr(R, "replay", lambda w, *args: seen.append(args[:2]) or {
         "wall_s": 1.0, "ready_s": 0.5, "steps": [dict(s) for s in w["steps"]],
         "tokens": {r["engine_id"]: list(r["served"]) for r in w["requests"]}})
     monkeypatch.setattr(R, "sys", NS(flags=NS(hash_randomization=0), path=sys.path))
     for name in ("VLLM_ENABLE_V1_MULTIPROCESSING", "VLLM_DISABLE_REQUEST_ID_RANDOMIZATION"):
         monkeypatch.setenv(name, "the job's")
     d = arm(tmp_path)
-    for line in (["--model", "ck", "--load-format", "dummy"], ["--model", "ck"]):
-        (d / "meta.json").write_text(json.dumps({"private": str(priv(d)), "plan": str(tmp_path / "plan.jsonl"), "checkpoint": "ck", "server_argv": line}))
-        assert R.main(["--arm-dir", str(d), "--load", "sat", "--private", str(tmp_path / "rp"), "--out", str(tmp_path / "out")]) == 0
-    assert seen == ["dummy", None]
-
-
-def stub_vllm(monkeypatch: pytest.MonkeyPatch) -> None:
-    """vLLM's ``EngineArgs`` as its keyword arguments and ``LLMEngine.from_engine_args`` as the identity."""
-    vllm, llm_engine = types.ModuleType("vllm"), types.ModuleType("vllm.v1.engine.llm_engine")
-    vllm.EngineArgs = lambda **kw: kw
-    llm_engine.LLMEngine = types.SimpleNamespace(from_engine_args=lambda args: args)
-    for name, mod in (("vllm", vllm), ("vllm.v1", types.ModuleType("vllm.v1")),
-                      ("vllm.v1.engine", types.ModuleType("vllm.v1.engine")), ("vllm.v1.engine.llm_engine", llm_engine)):
-        monkeypatch.setitem(sys.modules, name, mod)
+    line = ["--model", "ck", "--load-format", "dummy"]
+    (d / "meta.json").write_text(json.dumps({"private": str(priv(d)), "plan": str(tmp_path / "plan.jsonl"), "checkpoint": "ck", "server_argv": line}))
+    assert R.main(["--arm-dir", str(d), "--load", "sat", "--private", str(tmp_path / "rp"), "--out", str(tmp_path / "out")]) == 0
+    assert seen == [(line, Path("ck"))]
 
 
 #: a header's config of a served engine whose launch left the context limit to vLLM, which fitted 1,008 to 64 blocks of 16
@@ -494,17 +466,34 @@ FITTED = {"max_model_len": 1008, "max_model_len_auto": True, "max_num_seqs": 8, 
           "num_gpu_blocks": 64}
 
 
-def test_the_replays_engine_is_launched_as_the_served_one_where_vllm_fitted_the_context_limit(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """vLLM builds the model before it fits the limit to the KV pool, so an engine launched at the fitted number is built at
-    another length than the served one: the replay's is launched at -1 on the header's block count. A header of a launch that
-    stated its length builds the engine it did."""
-    stub_vllm(monkeypatch)
+def served_args(argv: list[str], config: dict) -> NS:
+    """`tp_restore.engine_args` on a line of ``--flag value`` pairs: the line's model, width, cache format and load format,
+    the header's block count, context limit and block size pinned."""
+    flags = dict(zip(argv[::2], argv[1::2]))
+    return NS(model=flags["--model"], tensor_parallel_size=int(flags.get("--tensor-parallel-size", 1)),
+              kv_cache_dtype=flags.get("--kv-cache-dtype", "auto"), load_format=flags.get("--load-format", "auto"),
+              enforce_eager=False, max_model_len=config["max_model_len"], block_size=config["block_size"],
+              num_gpu_blocks_override=config["num_gpu_blocks"])
+
+
+def test_the_replays_engine_arguments_are_the_served_lines(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """The engine is the served line's (its width, cache format, load format and every other argument), on the checkpoint
+    where the replay finds it. vLLM builds the model before it fits the limit to the KV pool, so where it fitted the served
+    one the replay's is launched at -1 on the header's block count. A block size the line left to vLLM stays vLLM's:
+    pinned, the warm-up registers other kernels than the served engine's. A width other than the line's is refused."""
+    import tp_restore as TR
+
+    monkeypatch.setattr(TR, "engine_args", served_args)
+    line = ["--model", "/served/ck", "--tensor-parallel-size", "2", "--kv-cache-dtype", "fp8", "--load-format", "dummy"]
+    got = R.engine_args(line, tmp_path, {"config": FITTED}, eager=True, tp=2)
+    assert (got.model, got.tensor_parallel_size, got.kv_cache_dtype, got.load_format, got.enforce_eager) == (
+        str(tmp_path), 2, "fp8", "dummy", True)
+    assert (got.max_model_len, got.num_gpu_blocks_override, got.block_size) == (-1, 64, None)
     stated = {k: v for k, v in FITTED.items() if k != "max_model_len_auto"}
-    got, plain = R.engine(tmp_path, {"config": FITTED}, eager=True), R.engine(tmp_path, {"config": stated}, eager=True)
-    assert (got["max_model_len"], got["num_gpu_blocks_override"]) == (-1, 64)
-    assert (plain["max_model_len"], plain["num_gpu_blocks_override"]) == (1008, 64)
-    assert {k: v for k, v in got.items() if k != "max_model_len"} == {k: v for k, v in plain.items() if k != "max_model_len"}
+    assert R.engine_args(line, tmp_path, {"config": stated}, eager=False, tp=2).max_model_len == 1008
+    assert R.engine_args([*line, "--block-size", "16"], tmp_path, {"config": FITTED}, eager=False, tp=2).block_size == 16
+    with pytest.raises(SystemExit, match="tensor-parallel width 2"):
+        R.engine_args(line, tmp_path, {"config": FITTED}, eager=False, tp=1)
 
 
 class Scheduler:
@@ -526,10 +515,10 @@ def test_the_replay_refuses_an_engine_whose_context_limit_is_not_the_served_one(
     monkeypatch.setitem(sys.modules, "verity_vllm.engine.sampler_capture", types.ModuleType("verity_vllm.engine.sampler_capture"))
     w = {"header": {"config": FITTED}, "requests": []}
     monkeypatch.setattr(R, "engine", lambda *a, **kw: Scheduler(1008).engine())
-    assert R.replay(w, tmp_path, eager=True)["steps"] == []
+    assert R.replay(w, [], tmp_path, eager=True)["steps"] == []
     monkeypatch.setattr(R, "engine", lambda *a, **kw: Scheduler(992).engine())
     with pytest.raises(SystemExit, match="context limit of 992, the served engine's was 1008"):
-        R.replay(w, tmp_path, eager=True)
+        R.replay(w, [], tmp_path, eager=True)
 
 
 def test_compare_counts_steps_rows_and_tokens_that_differ(tmp_path: Path):
@@ -557,6 +546,20 @@ def test_first_steps_sets_each_differing_field_of_the_first_steps_side_by_side()
                                                               for f in ("rows", "emitted")}} for s in range(2, 6)]
 
 
+def test_first_token_step_is_the_earliest_step_that_emitted_a_differing_token():
+    """Rows can match while a step emits another token: the earliest served step of a request's first differing token,
+    and the replay's step of that position beside it."""
+    served = [{"step": 0, "emitted": {"a": 1, "b": 2}}, {"step": 1, "emitted": {"a": 1}}, {"step": 2, "emitted": {"a": 1, "b": 3}}]
+    mine = [{"step": 0, "emitted": {"a": 1, "b": 2}}, {"step": 1, "emitted": {"a": 1, "b": 1}}, {"step": 2, "emitted": {"a": 1, "b": 2}}]
+    want, got = {"a": [1, 2, 3], "b": [4, 5, 6, 7, 8]}, {"a": [1, 2, 9], "b": [4, 5, 6, 0, 8]}
+    assert R.first_token_step(R.token_diff(want, got), served, mine) == {"step": 2, "replayed_step": 2, "request": "a",
+                                                                          "position": 2}
+    got = {"a": [1, 2, 3], "b": [4, 5, 0, 7, 8]}
+    assert R.first_token_step(R.token_diff(want, got), served, mine) == {"step": 2, "replayed_step": 1, "request": "b",
+                                                                          "position": 2}
+    assert R.first_token_step(R.token_diff(want, want), served, mine) is None
+
+
 def test_a_replay_runs_the_served_engines_autotune_tactics_whatever_its_config_hash(tmp_path: Path,
                                                                                      monkeypatch: pytest.MonkeyPatch):
     """A FlashInfer tactic is a kernel's own order of sums, and vLLM keys its tactics file by the engine's config hash,
@@ -578,9 +581,27 @@ def test_a_replay_runs_the_served_engines_autotune_tactics_whatever_its_config_h
     assert R.served_under("record", site, None) == {}
     assert R.tactics_ran(None, {}) == {"fresh": True}
     ran.write_text(json.dumps({"_metadata": {"gpu": "B300"}, "_generation": "x", "('moe', ((1, 6144),))": ["MoERunner", [32, 3]]}))
-    assert R.tactics_ran(tactics, under) == {"fresh": False, "served": R.S.file_digest(tactics), "as_served": True}
+    assert R.tactics_ran(tactics, under) == {"fresh": False, "served": R.S.file_digest(tactics, "sha512"),
+                                             "ran": R.S.file_digest(ran, "sha512"), "as_served": True}
+    R.refuse_tactics(tactics, under, {"sha512": R.S.file_digest(tactics, "sha512")})
     ran.write_text(json.dumps({"('moe', ((1, 6144),))": ["MoERunner", [16, 3]]}))
     assert not R.tactics_ran(tactics, under)["as_served"]
+    with pytest.raises(SystemExit, match="ran other FlashInfer tactics than the served engine's"):
+        R.refuse_tactics(tactics, under, None)
+
+
+def test_a_replay_on_a_tactics_file_the_serve_did_not_record_is_refused(tmp_path: Path):
+    """Before its engine starts: the file in the served arm's directory is held to the digest its meta.json recorded."""
+    tactics = tmp_path / "flashinfer_autotune.json"
+    tactics.write_text('{"op": 1}')
+    under = {R.S.AUTOTUNE_ENV: str(tmp_path / "autotune")}
+    (tmp_path / "autotune").mkdir()
+    (tmp_path / "autotune" / R.TACTICS).write_text('{"op": 1}')
+    R.refuse_tactics(None, {}, {"sha512": "0" * 128})
+    for kept in (None, {"sha512": R.S.file_digest(tactics, "sha512")}, {"sha256": R.S.file_digest(tactics)}):
+        R.refuse_tactics(tactics, under, kept)
+    with pytest.raises(SystemExit, match="is not the autotune file the serve recorded"):
+        R.refuse_tactics(tactics, under, {"sha512": "0" * 128})
 
 
 def test_the_plugins_autotune_names_one_file_whatever_the_config_hash(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
