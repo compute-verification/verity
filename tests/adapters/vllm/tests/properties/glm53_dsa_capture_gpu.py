@@ -1460,13 +1460,20 @@ def cases(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _verdict(doc: dict[str, Any]) -> bool:
-    """Every check of the phases the run ran (`phases`, every phase when it names none)."""
+def checks(doc: dict[str, Any]) -> dict[str, bool]:
+    """Each check of the phases the run ran (`phases`, every phase when it names none), by name: the run-wide ones, rope and
+    topk where they ran, and each compared case (`cases`), so a NO-GO names every one that failed."""
     phases = doc.get("phases", PHASES)
-    return bool(doc["gate"]["ok"] and doc["served"].get("ok") is True and not doc["errors"] and doc["selection"].get("ok") is True
-                and doc["ptx"].get("ok") is True and doc["bind"].get("ok") is True
-                and ("rope" not in phases or doc["rope"].get("ok") is True) and ("topk" not in phases or doc["topk"].get("ok") is True)
-                and all(c["ok"] for c in cases(doc).values()) and _words_ok(doc["totals"]))
+    out = {"gate": bool(doc["gate"]["ok"]), "served": doc["served"].get("ok") is True, "errors": not doc["errors"],
+           "selection": doc["selection"].get("ok") is True, "ptx": doc["ptx"].get("ok") is True,
+           "bind": doc["bind"].get("ok") is True, "words": _words_ok(doc["totals"])}
+    out.update({p: doc[p].get("ok") is True for p in ("rope", "topk") if p in phases})
+    out.update({f"case/{k}": c["ok"] for k, c in cases(doc).items()})
+    return out
+
+
+def _verdict(doc: dict[str, Any]) -> bool:
+    return all(checks(doc).values())
 
 
 def run(out: str, scratch: str | None, min_driver: int, want_cc: str, want_sms: int, workers: int, quick: bool, keys: int = SEQ,
@@ -1540,7 +1547,7 @@ def run(out: str, scratch: str | None, min_driver: int, want_cc: str, want_sms: 
     print(f"ROPE k_pe={names['k_pe']} q_pe={names['q_pe']} forms={json.dumps(forms)} settled={rope.get('ok')}", flush=True)
     print(f"GLM53-DSA {'PARTIAL ' if partial else ''}{'GO' if doc['phases_ok'] else 'NO-GO'} {doc['digest']} "
           f"totals={json.dumps(doc['totals'])} served={doc['served']['ok']} "
-          f"no-go cases={[k for k, c in doc['cases'].items() if not c['ok']]} errors={sorted(doc['errors'])}"
+          f"no-go checks={[k for k, ok in checks(doc).items() if not ok]} errors={sorted(doc['errors'])}"
           + (f" keys={keys} phases={','.join(phases)} (the property needs every phase: ok false)" if partial else ""), flush=True)
     return doc
 
