@@ -16,7 +16,8 @@ The indexer's per-token work (`deepseek_v32/attention.py`, `model_executor/layer
 4. DeepGEMM `fp8_mqa_logits` (prefill, `sm90_fp8_mqa_logits.cuh:225-317`) or `fp8_paged_mqa_logits` (decode,
    `sm90_fp8_paged_mqa_logits.cuh:270-355`), `clean_logits=False` (sparse_attn_indexer.py:496-503, 600-611): one epilogue for both,
    per (query token, key): `DsaMqaLogit_v3`, a token's keys `DsaMqaLogits_v3`.  `DsaMqaLogit_v1` reads the source's order, which the
-   H200 refutes: nvcc contracts each sum's first product into its second add.
+   H200 refutes: nvcc contracts each sum's first product into its second add.  On cc 10.x (the B300) DeepGEMM runs its sm100
+   kernel instead, another step and another epilogue: `DsaMqaLogitBlackwell_v1`, a token's keys `DsaMqaLogitsBlackwell_v1`.
 5. The top-2048 selection: prefill `ops.top_k_per_row_prefill` (`topKPerRowPrefill<512, false>`, sampler.cu:846-878), decode
    `cooperative_topk` on H200 (num_rows <= 64, sparse_attn_indexer.py:615-642; else `persistent_topk`).  A row of at most 2048 keys
    takes each kernel's shortcut (sampler.cu:388-412, cooperative_topk.cuh:494-501): `DsaTopKShortRow_v1`.  A longer row is a radix
@@ -55,6 +56,7 @@ Registered functions (`Name_v1` but where a version is written):
   DsaIndexerQ{H,D,ROPE}                     (q: H x D bf16, cs: ROPE bf16, w: H bf16) -> (q: H x D e4m3, w: H f32): one token
   DsaMqaLogit_v3{H,D}                       (q: H x D e4m3, w: H f32, k: D e4m3, ks: f32) -> f32: one logit (v1: refuted)
   DsaMqaLogits_v3{N,H,D}                    (q, w, k: N x D e4m3, ks: N f32) -> N f32: one query token over N keys
+  DsaMqaLogitBlackwell{H,D}, DsaMqaLogitsBlackwell{N,H,D}   the same signatures: cc 10.x's
   DsaTopKShortRow{TOPK}                     (len: i32) -> TOPK i32
 
 `cs` is the rotary cache row at the token's position, [cos 0..ROPE/2-1 | sin 0..ROPE/2-1] bf16 (`get_rope` builds it in the default
@@ -64,7 +66,7 @@ from __future__ import annotations
 
 import numpy as np
 from verity.circuits.defs import bind, composite, primitive
-from verity.circuits.ops.prims import F32ToE4m3Sat, HopperE4m3QgmmaDot32, const
+from verity.circuits.ops.prims import BlackwellE4m3QmmaDot32, F32ToE4m3Sat, HopperE4m3QgmmaDot32, const
 from verity.circuits.ops.scalar import (
     F32Fabs,
     F32Fmaxf,
@@ -93,6 +95,12 @@ _LOGIT_V1_CONF = (f"superseded by DsaMqaLogit_v3 / DsaMqaLogits_v3: refuted on a
 _LOGIT_CONF = ("exact-model-tested; H200 (sm_90, 132 SMs; vLLM d9105ea80, DeepGEMM 8b1392b9): the operands and logits of property "
                "glm53_dsa_capture ({run_record}), every one of the 19,513 prefill and 7,292 paged logits equal "
                "(tests/program/data/dsa_h200_logits.npz keeps eight that refute v1)").format(run_record=_DSA["run_record"])
+_B300 = EVIDENCE["glm53_b300_mqa_logits_capture"]
+_LOGIT_SM100_CONF = ("exact-model-tested; B300 (cc 10.3, 148 SMs; vLLM d9105ea80, its vendored DeepGEMM 2.6.1 at 8b1392b9's kernel): the logits of "
+                     "properties glm53_dsa_capture (record {record}) and glm53_mtp_indexer_logits_capture (record {mtp}) in run "
+                     "{run_record}, every one of the 76,766 prefill, 7,292 paged and 290,933 MTP paged logits equal "
+                     "(tests/program/data/dsa_b300_logits.npz keeps eight that refute v3 and Hopper's step)"
+                     ).format(record=_B300["record"], mtp=_B300["record_mtp"], run_record=_B300["run_record"])
 _TOPK_CONF = ("model-untested: read from vLLM d9105ea80 sampler.cu:388-412 and cooperative_topk.cuh:494-501; "
               "tests/properties/glm53_dsa_capture_gpu.py is its hardware check")
 
@@ -103,7 +111,7 @@ LOG2F_MASK = 0xFF800000
 LOG2F_POLY = (0x3DC6B27F, 0xBE2C7F30, 0x3E2FCF2A, 0xBE374E43, 0x3E520BF4, 0xBE763C8B, 0x3E93BF99, 0xBEB8AA49, 0x3EF6384A,
               0xBF38AA3B)
 LOG2F_LOG2E = 0x3FB8AA3B
-F_2M23, F_NEG1, F_1EM4, F_448 = 0x34000000, 0xBF800000, 0x38D1B717, 0x43E00000
+F_2M23, F_NEG1, F_1EM4, F_448, F_HALF = 0x34000000, 0xBF800000, 0x38D1B717, 0x43E00000, 0x3F000000
 
 
 @primitive("U32And", 1, [("a", I32), ("b", I32)], I32, conformance="exact-model-tested")
@@ -171,8 +179,9 @@ WORD = dict(cvt=P.Bf16ToF32, add=P.F32Add, mul=P.F32Mul, fma=P.F32Fma, fma_ftz=P
             dot=HopperE4m3QgmmaDot32)
 
 
-def word_ops(B) -> Ops:
-    return Ops(B, WORD, lambda bits: B.call(const(32, bits)), lambda x: B.call(F32Neg, x))
+def word_ops(B, dot=HopperE4m3QgmmaDot32) -> Ops:
+    """The word steps, ``dot`` the e4m3 k32 step of the logits' dots."""
+    return Ops(B, {**WORD, "dot": dot}, lambda bits: B.call(const(32, bits)), lambda x: B.call(F32Neg, x))
 
 
 def f32_bits(v: float) -> int:
@@ -343,17 +352,25 @@ def check_logit_statics(H: int, D: int) -> None:
         raise ValueError(f"DeepGEMM's MQA logits need H % 8 == 0 and D % 32 == 0 (H={H}, D={D})")
 
 
+def head_dots(o: Ops, H: int, D: int, q, k, then=lambda acc: acc) -> list:
+    """``then`` of each head's accumulator, taken as soon as it is made: D/32 ``o.dot`` steps from +0 in ascending k, the key row
+    as A and the head's q as B."""
+    check_logit_statics(H, D)
+    out = []
+    for h in range(H):
+        acc = o.word(0)
+        for s in range(D // 32):
+            acc = o.dot(acc, k[32 * s:32 * s + 32], q[h][32 * s:32 * s + 32])
+        out.append(then(acc))
+    return out
+
+
 def mqa_logit(o: Ops, H: int, D: int, q, w, k, ks, contracted: bool = False):
     """`DsaMqaLogit_v1`'s body, or with ``contracted`` `DsaMqaLogit_v3`'s: a lane's sum over its heads hs starts from
     `mul(relu[hs0], w[hs0])` (v1) or from `fma(relu[hs0], w[hs0], mul(relu[hs1], w[hs1]))` (v3; the same at H = 8, one head)."""
     check_logit_statics(H, D)
     zero = o.word(0)
-    relu = []
-    for h in range(H):
-        acc = zero
-        for s in range(D // 32):
-            acc = o.dot(acc, k[32 * s:32 * s + 32], q[h][32 * s:32 * s + 32])
-        relu.append(o.fmaxf(acc, zero))
+    relu = head_dots(o, H, D, q, k, lambda acc: o.fmaxf(acc, zero))
     v = []
     for c in range(4):
         sums = []
@@ -405,6 +422,35 @@ def DsaMqaLogitsV3(B, S, q, w, k, ks):
     return B.batch(bind(DsaMqaLogitV3, H=S.H, D=S.D), q, w, k, ks, axes=(None, None, 0, 0))
 
 
+def mqa_logit_blackwell(o: Ops, H: int, D: int, q, w, k, ks):
+    """`DsaMqaLogitBlackwell_v1`'s body over ``o``'s steps (its dot the tcgen05 step)."""
+    x = head_dots(o, H, D, q, k, lambda acc: o.add(acc, o.fabs(acc)))
+    lanes = []
+    for lane in range(4):
+        s = o.word(0)
+        for h in range(lane, H, 4):
+            s = o.fma(x[h], w[h], s)
+        lanes.append(s)
+    total = o.add(o.add(lanes[0], lanes[2]), o.add(lanes[1], lanes[3]))
+    return o.mul(o.mul(total, o.word(F_HALF)), ks)
+
+
+@composite("DsaMqaLogitBlackwell", 1, ["H", "D"], _logit_sig, conformance=_LOGIT_SM100_CONF)
+def DsaMqaLogitBlackwell(B, S, q, w, k, ks):
+    """One logit of DeepGEMM's sm100 MQA logits (`sm100_mqa_logits_core_impl`, sm100_mqa_logits.cuh; cc 10.x, prefill and paged
+    alike, f32 weights): per head h, `acc[h]` = D/32 `BlackwellE4m3QmmaDot32_v1` steps from +0 (tcgen05.mma kind::f8f6f4, M128 K32,
+    the key rows as A, the heads' q as B; the first step's enable_input_d = 0); the key's thread holds every head and sums
+    `fma(acc[h] + |acc[h]|, w[h], s)` (twice the ReLU, `__fadd2_rn`, `__ffma2_rn`) into four lanes from +0, lane h mod 4, in
+    ascending h; then `((s_0 + s_2) + (s_1 + s_3)) * 0.5` (`(sum.x + sum.y) / 2`) times ks."""
+    return mqa_logit_blackwell(word_ops(B, BlackwellE4m3QmmaDot32), S.H, S.D, q, w, k, ks)
+
+
+@composite("DsaMqaLogitsBlackwell", 1, ["N", "H", "D"], _logits_sig, conformance=_LOGIT_SM100_CONF)
+def DsaMqaLogitsBlackwell(B, S, q, w, k, ks):
+    """One query token's logits over N keys: logit[n] = `DsaMqaLogitBlackwell_v1{H, D}`(q, w, k[n], ks[n])."""
+    return B.batch(bind(DsaMqaLogitBlackwell, H=S.H, D=S.D), q, w, k, ks, axes=(None, None, 0, 0))
+
+
 def topk_short(o: Ops, TOPK: int, n) -> list:
     """`DsaTopKShortRow_v1`'s words: `i < len ? i : -1` as `SelectI32(I32Le(len, i), -1, i)`."""
     m1 = o.word(M32)
@@ -425,4 +471,4 @@ def DsaTopKShortRow(B, S, n):
 
 
 DSA_COMPOSITES = [DsaUe8m0Scale, DsaUe8m0Quant, DsaIndexerKRow, DsaIndexerQHead, DsaIndexerQ, DsaMqaLogit, DsaMqaLogitV3,
-                  DsaMqaLogitsV3, DsaTopKShortRow]
+                  DsaMqaLogitsV3, DsaMqaLogitBlackwell, DsaMqaLogitsBlackwell, DsaTopKShortRow]

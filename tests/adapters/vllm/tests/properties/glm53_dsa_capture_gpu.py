@@ -33,8 +33,9 @@ the verdict without stopping the others.
              clean_logits=False, sparse_attn_indexer.py:450-507) on each row sub-chunk vLLM's `split_indexer_prefill_chunks` makes
              under VLLM_SPARSE_INDEXER_MAX_LOGITS_MB (one call at SEQ keys), compared on the full rows (`sizes`), random rows and
              random (row, key) pairs; `fp8_fp4_paged_mqa_logits` at the request's max_model_len (one context per decode length, its
-             query the last token's, sparse_attn_indexer.py:600-613) on every key: each logit against `DsaMqaLogit_v3{32,128}` (twin
-             `logit_rows`; the reference on a sample).
+             query the last token's, sparse_attn_indexer.py:600-613) on every key: each logit against `DsaMqaLogit_v3{32,128}`, or
+             on cc 10.x (DeepGEMM's sm100 kernel) `DsaMqaLogitBlackwell_v1{32,128}` (`LOGIT`; twin `logit_rows`; the reference on
+             a sample).
   topk       `top_k_per_row_prefill` on the served logits (twice) and on synthetic rows from a row start of 5; `persistent_topk`,
              `cooperative_topk` where vLLM calls it (not on sm_120; 10 and 8 rows, its clusters of 4 and 8 on sm_90), both
              sparse_attn_indexer.py:617-656, and the `top_k_per_row_decode` fallback (recorded) on synthetic rows
@@ -278,23 +279,50 @@ def slot_mask(n_blocks: int, slots) -> np.ndarray:
 
 
 # ------------------------------------------------------------------------------------------------------------------- the twins
-def logit_rows(q: np.ndarray, w: np.ndarray, k: np.ndarray, ks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """`DsaMqaLogit_v3{H,D}` over n entries, each its own (q, w, k, ks): q (n, H, D) e4m3 bytes, w (n, H) f32 words, k (n, D) e4m3
-    bytes, ks (n,) f32 words -> (n logit words, nonfinite mask).  Per head the D/32 `tc_dot32_e4m3` steps from +0 (key as A),
-    `fmaxf(acc, +0)`, then the quad lanes' sums in ascending j (j = 0's product contracted into j = 1's add, `fma(r0, w0, r1 *
-    w1)`, then FFMAs), `(s0 + s1) * ks` and `(v0 + v1) + (v2 + v3)`.  An entry whose dot steps flag a non-finite accumulator or an
-    e4m3 NaN, or whose logit is NaN, is unresolved."""
-    from verity_vllm.definitions.numerics import derived_rows as DR
+#: DeepGEMM's MQA logits kernel by the device's compute-capability major (csrc/apis/attention.hpp's dispatch): (one logit's
+#: Definition, a token's keys')
+LOGIT = {9: (dsa.DsaMqaLogitV3, dsa.DsaMqaLogitsV3), 10: (dsa.DsaMqaLogitBlackwell, dsa.DsaMqaLogitsBlackwell)}
 
+
+def cc_major() -> int:
+    import torch
+
+    return torch.cuda.get_device_capability()[0]
+
+
+def logit_rows(q: np.ndarray, w: np.ndarray, k: np.ndarray, ks: np.ndarray, major: int = 9) -> tuple[np.ndarray, np.ndarray]:
+    """`LOGIT[major]`'s one logit at {H,D} over n entries, each its own (q, w, k, ks): q (n, H, D) e4m3 bytes, w (n, H) f32 words,
+    k (n, D) e4m3 bytes, ks (n,) f32 words -> (n logit words, nonfinite mask).  Per head the D/32 k32 steps from +0 (key as A):
+    `tc_dot32_e4m3` on cc 9 and `qmma_dot32_e4m3` on cc 10; then `DsaMqaLogit_v3`'s epilogue (`fmaxf(acc, +0)`, the quad lanes'
+    sums in ascending j, j = 0's product contracted into j = 1's add, `(s0 + s1) * ks` and `(v0 + v1) + (v2 + v3)`) or
+    `DsaMqaLogitBlackwell_v1`'s (`fma(acc + |acc|, w, s)` into lanes h mod 4 from +0, `((s0 + s2) + (s1 + s3)) * 0.5 * ks`).  An
+    entry whose dot steps flag a non-finite accumulator or an e4m3 NaN, or whose logit is NaN, is unresolved."""
+    from verity_vllm.definitions.numerics import derived_rows as DR
+    from verity_vllm.definitions.numerics.fp8_moe_rows import qmma_dot32_e4m3
+
+    if major not in LOGIT:
+        raise ValueError(f"no MQA logits Definition for compute capability {major}.x (LOGIT has {sorted(LOGIT)})")
+    step = {9: DR.tc_dot32_e4m3, 10: qmma_dot32_e4m3}[major]
     n, Hh, Dd = q.shape
-    relu = np.empty((n, Hh), dtype=np.uint32)
+    accs = np.empty((n, Hh), dtype=np.uint32)
     nonfin = np.zeros(n, dtype=bool)
     for h in range(Hh):
         acc = np.zeros(n, dtype=np.uint32)
         for s in range(Dd // 32):
-            acc, nf = DR.tc_dot32_e4m3(acc, k[:, 32 * s:32 * s + 32], q[:, h, 32 * s:32 * s + 32])
+            acc, nf = step(acc, k[:, 32 * s:32 * s + 32], q[:, h, 32 * s:32 * s + 32])
             nonfin |= nf
-        relu[:, h] = np.where(DR.as_f32(acc) > 0, acc, np.uint32(0))
+        accs[:, h] = acc
+    if major == 10:
+        lanes = []
+        for lane in range(4):
+            s = np.zeros(n, dtype=np.uint32)
+            for h in range(lane, Hh, 4):
+                s = DR.fma_rn(DR.add_rn(accs[:, h], accs[:, h] & np.uint32(0x7FFFFFFF)), w[:, h], s)
+            lanes.append(s)
+        total = DR.add_rn(DR.add_rn(lanes[0], lanes[2]), DR.add_rn(lanes[1], lanes[3]))
+        out = DR.mul_rn(DR.mul_rn(total, np.full(n, dsa.F_HALF, dtype=np.uint32)), ks)
+        return out, nonfin | np.isnan(DR.as_f32(out))
+    relu = np.where(DR.as_f32(accs) > 0, accs, np.uint32(0))
     v = []
     for c in range(4):
         sums = []
@@ -930,10 +958,13 @@ def phase_logits(work: Path, o: dict[str, Any], kst: dict[str, Any], qst: dict[s
     c_dec = np.concatenate([np.arange(n) for n in lens_n])
     g_dec = np.concatenate([Ld[b, :n] for b, n in enumerate(lens_n)])
     paths = _save(work / "logits", q=_u8(q), w=_u32(w), k=gq, ks=gs, r=rr, c=cc, got=got, rd=r_dec, cd=c_dec, gotd=g_dec)
-    jobs = [{"phase": "logits", "case": "prefill", "kind": "logits", "paths": paths, "keys": ["r", "c", "got"], "range": [a, b]}
-            for a, b in _chunks(rr.size, JOB_LOGITS)]
-    jobs += [{"phase": "logits", "case": "decode", "kind": "logits", "paths": paths, "keys": ["rd", "cd", "gotd"], "range": [a, b]}
-             for a, b in _chunks(r_dec.size, JOB_LOGITS)]
+    major = cc_major()
+    for x in recs:
+        x["info"]["definition"] = LOGIT[major][0].id if major in LOGIT else None
+    jobs = [{"phase": "logits", "case": "prefill", "kind": "logits", "paths": paths, "keys": ["r", "c", "got"], "range": [a, b],
+             "major": major} for a, b in _chunks(rr.size, JOB_LOGITS)]
+    jobs += [{"phase": "logits", "case": "decode", "kind": "logits", "paths": paths, "keys": ["rd", "cd", "gotd"], "range": [a, b],
+              "major": major} for a, b in _chunks(r_dec.size, JOB_LOGITS)]
     return recs, jobs, {"logits": logits} if len(calls) == 1 else {}
 
 
@@ -1167,7 +1198,7 @@ def compare_logits(job: dict[str, Any], rec: dict[str, Any]) -> None:
     r, c = np.asarray(a[kr][lo:hi]), np.asarray(a[kc][lo:hi])
     got = np.asarray(a[kg][lo:hi], dtype=np.uint32)
     q, w, k, ks = np.asarray(a["q"])[r], np.asarray(a["w"])[r], np.asarray(a["k"])[c], np.asarray(a["ks"])[c]
-    want, nonfin = logit_rows(q, w, k, ks)
+    want, nonfin = logit_rows(q, w, k, ks, job["major"])
     bad = np.flatnonzero((want != got) & ~nonfin)
     rec["words"] += int(got.size)
     rec["mismatch"] += int(bad.size)
@@ -1175,7 +1206,7 @@ def compare_logits(job: dict[str, Any], rec: dict[str, Any]) -> None:
     if bad.size and rec["first_mismatch"] is None:
         i = int(bad[0])
         rec["first_mismatch"] = {"row": int(r[i]), "key": int(c[i]), "want": int(want[i]), "kernel": int(got[i])}
-    fn = bind(dsa.DsaMqaLogitV3, H=H, D=D)
+    fn = bind(LOGIT[job["major"]][0], H=H, D=D)
     for i in range(min(2, got.size)):
         y = evaluate(fn, q[i].reshape(-1).tolist(), w[i].tolist(), k[i].tolist(), int(ks[i]))
         rec["reference"] += 1
@@ -1256,11 +1287,12 @@ def bind_check() -> dict[str, Any]:
     targets: dict[str, Any]
     targets = {f"DsaIndexerKRow_v1{{D={D},ROPE={ROPE},EPS={K_EPS}}}": lambda: bind(dsa.DsaIndexerKRow, D=D, ROPE=ROPE, EPS=K_EPS),
                f"DsaIndexerQ_v1{{H={H},D={D},ROPE={ROPE}}}": lambda: bind(dsa.DsaIndexerQ, H=H, D=D, ROPE=ROPE),
-               f"DsaMqaLogit_v3{{H={H},D={D}}}": lambda: bind(dsa.DsaMqaLogitV3, H=H, D=D),
-               f"DsaMqaLogits_v3{{N=64,H={H},D={D}}}": lambda: bind(dsa.DsaMqaLogitsV3, N=64, H=H, D=D),
                f"DsaTopKShortRow_v1{{TOPK={TOPK}}}": lambda: bind(dsa.DsaTopKShortRow, TOPK=TOPK),
                f"RoPEHeadGptJ_v2{{D={DR}}}": lambda: bind(BR.RoPEHeadGptJV2, D=DR),
                f"RoPEGptJ_v2{{NHEADS={NH},D={DR}}}": lambda: bind(BR.RoPEGptJV2, NHEADS=NH, D=DR)}
+    for one, row in LOGIT.values():
+        targets[f"{one.id}{{H={H},D={D}}}"] = lambda one=one: bind(one, H=H, D=D)
+        targets[f"{row.id}{{N=64,H={H},D={D}}}"] = lambda row=row: bind(row, N=64, H=H, D=D)
     for T in (1, 64, 65, TOPK):
         targets[f"SparseMlaHead_v1{{T={T},...}}"] = lambda T=T: bind(M.SparseMlaHead, T=T, **mla)
     targets[f"SparseMla_v1{{T={TOPK},NH={NH},...}}"] = lambda: bind(M.SparseMla, T=TOPK, **M.SPARSE_MLA_GLM53)
