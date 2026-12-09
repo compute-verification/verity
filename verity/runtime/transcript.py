@@ -83,9 +83,9 @@ class PartyLog:
     def append(self, dir: str, channel: str, kind: str, data: bytes) -> Entry:
         big = len(data) > self.keep
         e = Entry(len(self._entries), dir, channel, kind, hashlib.sha512(data).digest() if big else bytes(data), big)
-        f = e.frame()
+        f = None if self._file is None else e.frame()
         self._entries.append(e)
-        if self._file is not None:
+        if f is not None:
             self._file.write(f)
             self._file.flush()
         return e
