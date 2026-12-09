@@ -163,8 +163,8 @@ def header (c : ChallengePhaseCommitment) (ended : String) (rounds : Nat) : Stri
 /-- `message`: what the session's one signature signs, `SHA-512(SESSION_TAG ‖ salt ‖ u64 len ‖ header ‖ records digest)`,
 the salt `RECORD_SALT_BYTES` bytes, so it ends where the tag says and the header's length begins. The record's salt
 is the memory attester's own draw, `RECORD_SALT_BYTES` (64) bytes from its coins source as the session opens
-(`challenger_party.Challenger._coins`, `wipe_challenger.MemoryAttesterParty.start`; `os.urandom` in
-`MemoryAttester.__init__` when none is given; in Lean the device's own coins, `Session.Params.salt`), outside the
+(`challenger_party.Challenger._coins`; `os.urandom` in `MemoryAttester.__init__` and
+`WipeMemoryAttester.__init__` when none is given; in Lean the device's own coins, `Session.Params.salt`), outside the
 session's commitment and before its first index is revealed, and read once, when `close()` signs; it makes the signed
 digest m a hiding commitment to the guessable header and records, and nothing in soundness rests on its being random or
 fresh: a salt the prover could choose would still leave the signature binding the same records. -/
