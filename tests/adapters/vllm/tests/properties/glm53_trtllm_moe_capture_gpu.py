@@ -53,9 +53,9 @@ SCHEMA = "verity-vllm/glm53-trtllm-moe-capture/v1"
 GROUP, HIDDEN, NUM_EXPERTS, TOP_K, SCALE = 128, 6144, 256, 8, 2.5
 INTER = 256
 TIME_M = (1, 8, 64, 256, 1024, 4096)
-WORD_M = (1, 5, 64, 256)
+WORD_M = (1, 5, 64, 256, 1024)
 #: token counts whose every tactic is compared, nothing kept
-TACTIC_M = (1024, 4096)
+TACTIC_M = (4096,)
 WARMUP, ITERS = 10, 50
 WEIGHT_SEED = 9100
 #: a device block larger than this keeps only its digest under `words/`
