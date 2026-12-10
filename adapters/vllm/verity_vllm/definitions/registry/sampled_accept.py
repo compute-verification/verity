@@ -147,7 +147,9 @@ _CONF = ("exact-model-tested: vLLM d9105ea80's `rejection_sample` kernels launch
          "domain is the reference's, and on the requests its replay evaluates "
          f"({entry('sampled_accept_capture', 'h200-sxm-141gb')['replay_run_record']}) `SampledAccept_v1` gives the stored count and tokens; "
          "the launched PTX and SASS are the ones the Definitions were read from "
-         f"({entry('sampled_accept_ptx', 'cpu')['run_record']})")
+         f"({entry('sampled_accept_ptx', 'cpu')['run_record']}); on a cc 10.3 GPU (B300) the same launches store the reference's "
+         "every word for each request inside the domain, and the launched PTX and SASS are the ones read "
+         f"({entry('sampled_accept_capture', 'b300-sxm-270gb')['run_record']})")
 
 
 def _refuse(b: dict) -> str | None:
