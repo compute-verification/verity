@@ -411,9 +411,9 @@ def test_the_products_ids_are_the_domains_constants():
 
 
 #: Each product's Lean verifier, and which of that file's `components` lists is the product's.
-LEAN = {"onsite": ("verity/protocols/onsite/verifier/lean/CoreOnsite.lean", 0),
-        "remote": ("verity/protocols/remote/verifier/lean/CoreRemote.lean", 0),
-        "remote-v1": ("verity/protocols/remote/verifier/lean/CoreRemote.lean", 1)}
+LEAN = {"onsite": ("verity/protocols/onsite/verifier/lean/CoreOnsiteComposition.lean", 0),
+        "remote": ("verity/protocols/remote/verifier/lean/CoreRemoteComposition.lean", 0),
+        "remote-v1": ("verity/protocols/remote/verifier/lean/CoreRemoteComposition.lean", 1)}
 
 
 def test_each_product_s_components_are_its_lean_verifier_s():

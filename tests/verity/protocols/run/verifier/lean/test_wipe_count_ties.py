@@ -2,7 +2,7 @@
 `Core.Onsite.wipeNode` and `wipeCount`) and its count's parameters (`reference.wipe_link`, `host_span_params`) on made
 pairs: a wipe run between the two marks of a count over a span on its host's one link. Python alone: no case of the
 composite reaches a tie at acceptance through `onsite-counted serve`, since SPOT's cases all reject there, so
-the Lean ties are checked by `CoreOnsite`'s `#guard`s on the same kinds of pair and the Python ties here."""
+the Lean ties are checked by `CoreOnsiteComposition`'s `#guard`s on the same kinds of pair and the Python ties here."""
 
 from __future__ import annotations
 
@@ -92,7 +92,7 @@ def test_each_tie_finds_its_stray():
 
 
 def named_apart(what: str) -> str:
-    """`CoreOnsite`'s `wipeStray`: a stray of the wipe's tie `what`, naming the two subprotocols and neither value."""
+    """`CoreOnsiteComposition`'s `wipeStray`: a stray of the wipe's tie `what`, naming the two subprotocols and neither value."""
     return f"{what}: {WP.COUNTED} and {span.ID} named different values"
 
 
@@ -122,7 +122,7 @@ KEY0 = "0" * 48
 
 
 def site_with(*links: tuple[str, str, str]) -> dict:
-    """`CoreOnsite`'s `siteWith`: two hosts, a network attester and a memory attester, joined by `links`, as
+    """`CoreOnsiteComposition`'s `siteWith`: two hosts, a network attester and a memory attester, joined by `links`, as
     `registered.site_of` reads a site."""
     locs = [{"id": "node0", "kind": "host", "key": ""}, {"id": "node1", "kind": "host", "key": ""},
             {"id": "cert0", "kind": "certifier", "key": KEY0}, {"id": "chal0", "kind": "challenger", "key": ""}]
@@ -142,7 +142,7 @@ def refusal(site: dict, host: str) -> str | None:
 
 
 def test_wipe_link_is_the_leans():
-    """The cases of `CoreOnsite`'s `#guard`s on `wipeLink`."""
+    """The cases of `CoreOnsiteComposition`'s `#guard`s on `wipeLink`."""
     assert R.wipe_link(site_with(UPLINK), "node0") == "eth0"
     assert R.wipe_link(site_with(CHALLENGED, ("eth0", "cert0", "node0")), "node0") == "eth0"
     for site, host in [(site_with(UPLINK), "cert0"), (site_with(UPLINK), "node9"), (site_with(UPLINK, CHALLENGED), "node1"),

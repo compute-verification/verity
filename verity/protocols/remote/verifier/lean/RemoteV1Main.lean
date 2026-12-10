@@ -2,6 +2,7 @@ module
 
 public import CoreProtocol.Cli
 public import CoreRemote
+public import CoreRemoteComposition
 
 /-! # `remote-v1`: remote's composite of record on the core protocol command line
 
