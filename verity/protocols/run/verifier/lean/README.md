@@ -12,11 +12,11 @@ subprotocols' packages:
   `same id ss components`, the product whose subprotocols `ss` must commit to one record (`Same.lean`), and `tiedSame id
   ss ties components`, `same` whose subprotocols of each tie must name one value (`Tie.lean`); all over blobs
   (`Blobs.lean`); the stub subprotocols (`Stubs.lean`); and the `#guard`s that pin the rules (`Guards.lean`).
-- `core_onsite` (`verity/protocols/run/verifier/onsite`, `Core.Onsite.protocol`, `verity/onsite/v1`): SPOT, the inference-only policy,
+- `core_onsite` (`verity/protocols/onsite/verifier/lean`, `Core.Onsite.protocol`, `verity/onsite/v1`): SPOT, the inference-only policy,
   Pearl+'s run verdict, PoUS, PoUB-P2 (on PoUS's store), network attestation and the memory attester's
   wipe, the policy and SPOT on one registration record, Pearl+'s run on it and its W the one it is chained after, as at
   remote v1, and PoUS and PoUB-P2 on one store (a `tiedSameB`).
-- `core_remote` (`../remote`): the composite of record `Core.Remote.V1.protocol` (`verity/remote/v1`): SPOT,
+- `core_remote` (`../../../remote/verifier/lean`): the composite of record `Core.Remote.V1.protocol` (`verity/remote/v1`): SPOT,
   the inference-only policy and Pearl+'s run, the policy and SPOT on one registration record and the run's
   commitment naming it (a `tiedSameB`); and H1's development executable `Core.Remote.protocol` (`verity/remote/v0`),
   with PoUW's period in Pearl+'s place and every window of the period on that record, which no configuration names.
@@ -50,7 +50,7 @@ store once (`Core.Onsite.memory`, `verity/onsite/memory/v1`). `product spec` hos
 (`Core.Composites.lists`), which is what `verity.build.build` gives a configuration's parties to walk. A list holds one
 run of each subprotocol: no registration read once at its head, and no loop over a monitoring period's epochs.
 
-These are the only composites a verifier runs. `product IDS id | check | serve` (`verity/protocols/run/verifier/onsite/CoreComposites.lean`,
+These are the only composites a verifier runs. `product IDS id | check | serve` (`verity/protocols/onsite/verifier/lean/CoreComposites.lean`,
 `Core.Composites.ofIds`), which `verity run`'s verifier runs over a configuration's subprotocols, is each composite's
 CLI for its subprotocols, in any order, and refuses every other set, since protocol soundness covers only onsite and
 `verity/remote/v1`: H1's `verity/remote/v0` is refused, and runs only as its development executable. Remote's plain
@@ -58,7 +58,7 @@ sibling (`Core.Site.Registration.Composite.plain`, the inference-only policy's r
 name until its soundness is proved (`Core.Composites.plainRefusal`).
 
 Their security argument, layer by layer from one proof to the training slowdown, is the remote protocol's README
-(`verity/protocols/run/verifier/remote/README.md`, "The security argument, end to end"); onsite shares its layers and adds its own subprotocols'.
+(`verity/protocols/remote/verifier/lean/README.md`, "The security argument, end to end"); onsite shares its layers and adds its own subprotocols'.
 
 ## The protocol
 

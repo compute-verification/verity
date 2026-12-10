@@ -10,59 +10,26 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation.reference import evaluate
 
 from verity_vllm.definitions.numerics import derived_rows as DR
-from verity_vllm.definitions.numerics.moe_twins import nv_expf_bits
+from verity_vllm.definitions.numerics.merge_attn_states_model import kernel_merge, kernel_sums, kernel_twin, widen
 from verity_vllm.definitions.registry import merge_attn_states as M
 
 U32 = np.uint32
-NEG_INF, POS_INF = U32(0xFF800000), U32(0x7F800000)
-
-
-def kernel_sums(p_lse, s_lse):
-    """The SASS up to the weights' sum, on f32 word arrays: (whether the max is infinite, p_se, s_se, tot).  FSETP.NEU |x|, +INF /
-    FSEL (an infinite lse is -inf), FMNMX (fmaxf), FADD of the negated max, `__nv_expf`, FADD."""
-    def neg_inf_if_inf(x):
-        x = np.asarray(x, U32)
-        return np.where((x & U32(0x7FFFFFFF)) == POS_INF, NEG_INF, x)
-
-    pl, sl = neg_inf_if_inf(p_lse), neg_inf_if_inf(s_lse)
-    m = DR.as_u32(np.fmax(DR.as_f32(pl), DR.as_f32(sl)))
-    expf = np.vectorize(nv_expf_bits, otypes=[U32])
-    p_se = expf(DR.add_rn(pl, m ^ U32(0x80000000)))
-    s_se = expf(DR.add_rn(sl, m ^ U32(0x80000000)))
-    return (m & U32(0x7FFFFFFF)) == POS_INF, p_se, s_se, DR.add_rn(p_se, s_se)
-
-
-def _f32(w, weight):
-    """bf16 words [..., D] widened, and a weight [...] made to broadcast against them."""
-    return DR.bf16_to_f32_words(w), np.asarray(weight, U32)[..., None]
-
-
-def kernel_merge(p, s, p_se, s_se, tot):
-    """The two div.rn, FMUL of the suffix's term, FFMA of the prefix's: the f32 words F2FP rounds."""
-    (pf, ps), (sf, ss) = _f32(p, DR.div_rn(p_se, tot)), _f32(s, DR.div_rn(s_se, tot))
-    return DR.fma_rn(pf, ps, DR.mul_rn(sf, ss))
-
-
-def kernel_twin(p, p_lse, s, s_lse):
-    """The kernel's SASS on word arrays, independent of the Definition: p, s [..., NH, D] bf16 words, p_lse, s_lse [..., NH] f32
-    words -> [..., NH, D] bf16 words; the prefix's words where the max is infinite, else F2FP of `kernel_merge`."""
-    empty, p_se, s_se, tot = kernel_sums(p_lse, s_lse)
-    return np.where(empty[..., None], np.asarray(p, np.uint16), DR.f2fp_bf16(kernel_merge(p, s, p_se, s_se, tot)))
+NEG_INF = U32(0xFF800000)
 
 
 def _fmul_fadd(p, s, p_se, s_se, tot):
-    (pf, ps), (sf, ss) = _f32(p, DR.div_rn(p_se, tot)), _f32(s, DR.div_rn(s_se, tot))
+    (pf, ps), (sf, ss) = widen(p, DR.div_rn(p_se, tot)), widen(s, DR.div_rn(s_se, tot))
     return DR.add_rn(DR.mul_rn(pf, ps), DR.mul_rn(sf, ss))
 
 
 def _ffma_of_the_suffix(p, s, p_se, s_se, tot):
-    (pf, ps), (sf, ss) = _f32(p, DR.div_rn(p_se, tot)), _f32(s, DR.div_rn(s_se, tot))
+    (pf, ps), (sf, ss) = widen(p, DR.div_rn(p_se, tot)), widen(s, DR.div_rn(s_se, tot))
     return DR.fma_rn(sf, ss, DR.mul_rn(pf, ps))
 
 
 def _reciprocal(p, s, p_se, s_se, tot):
     r = DR.div_rn(np.full_like(tot, 0x3F800000), tot)
-    (pf, ps), (sf, ss) = _f32(p, DR.mul_rn(p_se, r)), _f32(s, DR.mul_rn(s_se, r))
+    (pf, ps), (sf, ss) = widen(p, DR.mul_rn(p_se, r)), widen(s, DR.mul_rn(s_se, r))
     return DR.fma_rn(pf, ps, DR.mul_rn(sf, ss))
 
 

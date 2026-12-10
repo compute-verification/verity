@@ -125,6 +125,19 @@ def test_the_run_is_at_vllms_defaults(monkeypatch):
         assert not S._verdict(doc)
 
 
+def test_the_dispatch_record_routes_by_launchs_rule():
+    """Without device events a launch's kernel is its `grouped_topk` calls through `launch`'s rule: at 256 experts and top-8, at
+    most 1024 tokens are the block kernel's and more the warp kernel's; another shape or scoring is not GLM-5.3's router."""
+    call = {"experts": 256, "topk": 8, "groups": 1, "scoring_func": 1}
+    assert [S.routed_launch(n, 256, 8) for n in (1, 1024, 1025)] == ["block", "block", "warp"]
+    assert S.routed_launch(4096, 1024, 16) == "block" and S.routed_launch(4096, 128, 8) == "warp"
+    assert S.dispatch_record([{**call, "tokens": 64}, {**call, "tokens": 1024}], "block")["ok"]
+    assert S.dispatch_record([{**call, "tokens": 1088}], "warp")["ok"]
+    assert not S.dispatch_record([{**call, "tokens": 1088}], "block")["ok"]
+    assert not S.dispatch_record([], "block")["ok"]
+    assert not S.dispatch_record([{**call, "tokens": 64, "scoring_func": 0}], "block")["ok"]
+
+
 def test_check_finds_a_changed_output(tmp_path):
     """`--check` on a capture written from the twin: the Program agrees, except on the one output changed."""
     R = S.rows(7, S.GROUP)

@@ -37,7 +37,7 @@ import served_cases as SC  # noqa: E402
 import two_members as TM  # noqa: E402
 
 PEARL_PLUS_PACKAGE = ROOT / "verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus"
-ONSITE_PACKAGE = ROOT / "verity/protocols/run/verifier/onsite"
+ONSITE_PACKAGE = ROOT / "verity/protocols/onsite/verifier/lean"
 LISTS = ROOT / "tests/verity/protocols/run/verifier/lean"
 PERIOD = ROOT / "tests/verity/protocols/accounting/network/verifier/network"
 REMOTE, ONSITE = "verity/remote/v1", "verity/onsite/v1"

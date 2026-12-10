@@ -16,8 +16,9 @@ the verdict without stopping the others.
   gate       `fa2_target_capture_gpu.gate`: driver, cc 9.0, 132 SMs (an H200).
   served     vLLM's switches read back (`served`): not batch invariant, DeepGEMM on and importable; nvcc's version recorded.
   selection  `get_valid_backends` for GLM-5.3's MLA (head size 576, bf16, kv cache "auto", block 64, sparse, 8 heads) puts
-             FLASH_ATTN_MLA_SPARSE first (the backend attn checks: in the verdict only with attn), and
-             `is_fused_q_cutedsl_supported` refuses the bf16 query, so `_fused_q_kernel` runs (the q every run launches).
+             FLASH_ATTN_MLA_SPARSE first (on cc 10.x FLASHINFER_MLA_SPARSE, `ATTN_BACKEND`; the backend attn checks: in the
+             verdict only with attn), and `is_fused_q_cutedsl_supported` refuses the bf16 query, so `_fused_q_kernel` runs (the q
+             every run launches).
   k          `fused_norm_rope` as `DeepseekV32Attention.forward` calls it (attention.py:338-366), twice on fresh caches, over SEQ tokens
              of one request at positions 0..SEQ-1 in a shuffled block table and EXTRA tokens at far positions (8 without a slot):
              every written indexer-cache slot (128 e4m3 bytes and the f32 scale) against `DsaIndexerKRow_v1{128,64,1e-06}` of the
@@ -49,7 +50,11 @@ the verdict without stopping the others.
              index conversion (`triton_convert_req_index_to_global_index`) against `convert_rows`, FA3 twice, every (token, head)
              output against `SparseMlaHead_v1{T,64,512,64,...}` (T the row's valid count) of the token's q and its selected rows,
              or `SparseMlaHeadSplit_v1{T,NS,...}` where the launch splits the token's keys (NS its split count, `split_counts`:
-             vLLM passes no `num_splits`, so FA3 splits by its heuristic).
+             vLLM passes no `num_splits`, so FA3 splits by its heuristic).  On cc 10.x (`phase_attn_blackwell`) FlashInfer's
+             TRT-LLM-gen sparse decode twice per launch of ATTN_BW_BATCHES rows on fixed sets of request tokens (no top-k read):
+             the conversion, every (row, head) against `SparseMlaBlackwellHead_v1{T,NS,...}` (NS the launch's `ctas_kv`), the
+             kernel model as its twin on head 0 and each of ATTN_BW_ALTERNATIVES refuted there by at least one word; operands
+             and words kept in `<out>/attn/`.
   ptx        the Triton cache holds one specialization of each of `_fused_norm_rope_kernel` and `_fused_q_kernel` (so the probes ran
              the served kernels): their PTX instruction counts, copied to `<out>/ptx/`.
   bind       the Programs bind at the served statics.
@@ -119,6 +124,7 @@ from verity_vllm.definitions.registry import dsa
 from verity_vllm.definitions.registry import ref_prims as RP
 from verity_vllm.definitions.registry import sparse_mla as M
 from verity_vllm.definitions.registry import sparse_mla_split as W
+from verity_vllm.definitions.registry import sparse_mla_trtllm as TR
 from verity_vllm.engine.env import served_defaults
 from verity_vllm import settings
 from verity_vllm.records.property_record import seal as seal_record
@@ -150,6 +156,13 @@ TOPK_LENS = (0, 1, 2, 2047, 2048, 2049, 4096)
 TOPK_RUNS = 8
 ATTN_TOKENS = (0, 1, 4, 63, 64, 65, 127, 128, 129, 1000, 2046, 2047, 2048, 3071)
 QUICK_ATTN_TOKENS = (0, 65, 2048)
+#: cc 10.x: the sparse decode's launches, one batch size per CTA bound `sparse_mla_trtllm.ctas_kv` gives on 148 SMs (8, 7, 4, 3,
+#: 2, 1), the valid counts their rows cycle through, and the hypotheses the words must each refute
+ATTN_BW_BATCHES, QUICK_ATTN_BW_BATCHES = (1, 4, 19, 32, 38, 74, 128), (1, 19, 75)
+ATTN_BW_VALID = (2048, 1, 77, 128, 129, 300, 1100, 2047, 640, 1000, 256, 2000, 1500, 64, 65, 1800)
+ATTN_BW_ALTERNATIVES = ("fa3", "other_ctas", "rope_nope")
+#: the sparse MLA decode backend vLLM's selector puts first, by compute-capability major
+ATTN_BACKEND = {9: "FLASH_ATTN_MLA_SPARSE", 10: "FLASHINFER_MLA_SPARSE"}
 QUICK_Q_TOKENS = 256
 PROBE_LAUNCHES, PROBE_TOKENS = 16, 3
 #: entries per logits job, cache slots per k job, tokens per q job
@@ -701,7 +714,7 @@ def selection() -> dict[str, Any]:
                                                                    has_indexer=True, quantize_mqa=False))
     except Exception as e:  # noqa: BLE001
         rec["fused_q_cutedsl"] = _error(e)
-    rec["attention_ok"] = bool(order and order[0] == "FLASH_ATTN_MLA_SPARSE")
+    rec["attention_ok"] = bool(order and order[0] == ATTN_BACKEND.get(cc_major()))
     rec["q_ok"] = rec["fused_q_cutedsl"] is False
     rec["ok"] = rec["attention_ok"] and rec["q_ok"]
     return rec
@@ -1222,6 +1235,64 @@ def phase_attn(work: Path, o: dict[str, Any], kst: dict[str, Any], qst: dict[str
     return [rec], jobs
 
 
+def phase_attn_blackwell(outdir: Path, o: dict[str, Any], kst: dict[str, Any], qst: dict[str, Any], quick: bool):
+    """cc 10.x: FlashInfer's TRT-LLM-gen sparse decode as `FLASHINFER_MLA_SPARSE`'s `forward_mqa` calls it
+    (flashinfer_mla_sparse.py:385-509), twice per launch of ATTN_BW_BATCHES rows, each row a fixed set of distinct request
+    tokens of a valid count from ATTN_BW_VALID (the indexer's top-k is not read).  Operands and words are kept in <out>/attn/."""
+    import torch
+    from flashinfer.decode import trtllm_batch_decode_with_kv_cache_mla
+    from vllm.v1.attention.backends.mla import flashinfer_mla_sparse as FIS
+    from vllm.v1.attention.backends.mla.sparse_utils import (
+        flat_kv_row_view,
+        triton_convert_req_index_to_global_index,
+    )
+
+    keep = outdir / "attn"
+    sms = torch.cuda.get_device_properties(0).multi_processor_count
+    mla = kst["caches"]["mla"]
+    kv_rows, bsr = flat_kv_row_view(mla, BLOCK)
+    bt = o["bt"].cpu().numpy()[0]
+    slots, _ = convert_rows(np.arange(SEQ)[None, :], bt, bsr)
+    rows_path = _save(keep, rows=_u16(kv_rows)[slots[0]])["rows"]
+    ws = FIS._get_workspace_buffer(torch.device("cuda"))
+    rng, gen = np.random.default_rng(20261208), torch.Generator(device="cuda").manual_seed(98)
+    recs, jobs, v = [], [], 0
+    for B in QUICK_ATTN_BW_BATCHES if quick else ATTN_BW_BATCHES:
+        want_n = [ATTN_BW_VALID[(v + i) % len(ATTN_BW_VALID)] for i in range(B)]
+        v += B
+        idx = np.full((B, TOPK), -1, dtype=np.int32)
+        for i, n in enumerate(want_n):
+            idx[i, :n] = rng.choice(SEQ, n, replace=False)
+        glob_t, valid_t = triton_convert_req_index_to_global_index(
+            torch.zeros(B, dtype=torch.int32, device="cuda"), o["bt"], torch.from_numpy(idx).to("cuda"), BLOCK_SIZE=BLOCK,
+            BLOCK_STRIDE_ROWS=bsr, NUM_TOPK_TOKENS=TOPK, return_valid_counts=True)
+        q_nope = torch.randn(B, NH, DV, generator=gen, device="cuda").to(torch.bfloat16)
+        q_pe = qst["q_pe_out"][torch.from_numpy(rng.integers(0, SEQ, B)).to("cuda")]
+        q = torch.cat([q_nope, q_pe], dim=-1)
+
+        def call():
+            return trtllm_batch_decode_with_kv_cache_mla(
+                query=q.unsqueeze(1), kv_cache=mla.unsqueeze(1), workspace_buffer=ws, qk_nope_head_dim=NOPE, kv_lora_rank=KV_LORA,
+                qk_rope_head_dim=DR, block_tables=glob_t.unsqueeze(1), seq_lens=valid_t, max_seq_len=glob_t.shape[1],
+                bmm1_scale=SCALE, bmm2_scale=1.0, sparse_mla_top_k=glob_t.shape[1], return_lse=False)
+
+        out1, out2 = call(), call()
+        torch.cuda.synchronize()
+        want_g, want_c = convert_rows(idx, bt, bsr)
+        g, n = glob_t.cpu().numpy(), valid_t.cpu().numpy()
+        ns = TR.ctas_kv(B, sms=sms, heads=NH, max_seq_len=TOPK, top_k=TOPK)
+        paths = {**_save(keep / f"b{B}", idx=idx, n=n, qn=_u16(q_nope), qr=_u16(q_pe), out=_u16(out1).reshape(B, NH, DV)),
+                 "rows": rows_path}
+        recs.append({"phase": "attn", "case": f"b{B}", "batch": B, "ctas_kv": ns, "valid": n.tolist(), "block_stride_rows": int(bsr),
+                     "checks": {"conversion": bool(np.array_equal(g, want_g) and np.array_equal(n, want_c)
+                                                   and n.tolist() == want_n),
+                                "deterministic": bool(torch.equal(out1.view(torch.int16), out2.view(torch.int16))),
+                                "shape": out1.numel() == B * NH * DV and out1.dtype == torch.bfloat16}})
+        jobs += [{"phase": "attn", "case": f"b{B}", "kind": "attn_bw", "paths": paths, "row": i, "head": h, "NS": ns,
+                  "alternatives": h == 0} for i in range(B) for h in range(NH)]
+    return recs, jobs
+
+
 # ------------------------------------------------------------------------------------------------------------------ comparisons
 def compare_kslots(job: dict[str, Any], rec: dict[str, Any]) -> None:
     """Cache slots [r0, r1): their bytes and scale against `DsaIndexerKRow_v1{128,64,1e-06}` (the reference itself)."""
@@ -1293,7 +1364,39 @@ def compare_attn(job: dict[str, Any], rec: dict[str, Any]) -> None:
         rec["first_mismatch"] = {"head": h, "T": T, "NS": NS, "word": int(bad[0]), "want": int(y[bad[0]]), "kernel": int(got[bad[0]])}
 
 
-COMPARE = {"kslots": compare_kslots, "qtok": compare_qtok, "logits": compare_logits, "attn": compare_attn}
+def compare_attn_bw(job: dict[str, Any], rec: dict[str, Any]) -> None:
+    """One (row, head) of the TRT-LLM-gen sparse decode's output against `SparseMlaBlackwellHead_v1{T,NS,...}` (the reference
+    itself); on the jobs marked ``alternatives``, the kernel model (`trtllm_mla_model`) as its twin and the words each of
+    ATTN_BW_ALTERNATIVES gets wrong (``refuted``)."""
+    from tests.program.trtllm_mla_model import kernel_model
+
+    a = _load(job["paths"])
+    i, h, NS = job["row"], job["head"], job["NS"]
+    n = int(a["n"][i])
+    kv = np.asarray(a["rows"])[np.asarray(a["idx"][i, :n])]
+    qn, qr, flat = a["qn"][i, h].tolist(), a["qr"][i, h].tolist(), kv.reshape(-1).tolist()
+    bw = {k: v for k, v in TR.SPARSE_MLA_BLACKWELL_GLM53.items() if k != "NH"}
+    y = np.array(evaluate(bind(TR.SparseMlaBlackwellHead, T=n, NS=NS, **bw), qn, qr, flat), dtype=np.int64)
+    got = np.asarray(a["out"][i, h], dtype=np.int64)
+    bad = np.flatnonzero(y != got)
+    rec["words"] += DV
+    rec["reference"] += 1
+    rec["mismatch"] += int(bad.size)
+    if bad.size and rec["first_mismatch"] is None:
+        rec["first_mismatch"] = {"row": i, "head": h, "T": n, "NS": NS, "word": int(bad[0]), "want": int(y[bad[0]]),
+                                 "kernel": int(got[bad[0]])}
+    if not job["alternatives"]:
+        return
+    rows = kv.astype(np.int64).tolist()
+    rec["twin_mismatch"] += int((np.array(kernel_model(qn, qr, rows, NS), dtype=np.int64) != y).sum())
+    mla = {k: v for k, v in M.SPARSE_MLA_GLM53.items() if k != "NH"}
+    alt = {"fa3": lambda: evaluate(bind(M.SparseMlaHead, T=n, **mla), qn, qr, flat),
+           "other_ctas": lambda: evaluate(bind(TR.SparseMlaBlackwellHead, T=n, NS=8 if NS == 1 else 1, **bw), qn, qr, flat),
+           "rope_nope": lambda: kernel_model(qn, qr, rows, NS, order="rope_nope")}
+    rec["refuted"] = {k: int((np.array(alt[k](), dtype=np.int64) != got).sum()) for k in ATTN_BW_ALTERNATIVES}
+
+
+COMPARE = {"kslots": compare_kslots, "qtok": compare_qtok, "logits": compare_logits, "attn": compare_attn, "attn_bw": compare_attn_bw}
 
 
 def compare(job: dict[str, Any]) -> dict[str, Any]:
@@ -1361,6 +1464,9 @@ def bind_check() -> dict[str, Any]:
     targets[f"SparseMla_v1{{T={TOPK},NH={NH},...}}"] = lambda: bind(M.SparseMla, T=TOPK, **M.SPARSE_MLA_GLM53)
     for T, NS in ((130, 2), (1001, 8), (TOPK, 16), (TOPK, 28)):
         targets[f"SparseMlaHeadSplit_v1{{T={T},NS={NS},...}}"] = lambda T=T, NS=NS: bind(W.SparseMlaHeadSplit, T=T, NS=NS, **mla)
+    bw = {k: v for k, v in TR.SPARSE_MLA_BLACKWELL_GLM53.items() if k != "NH"}
+    for T, NS in ((1, 8), (129, 8), (TOPK, 1), (TOPK, 7)):
+        targets[f"SparseMlaBlackwellHead_v1{{T={T},NS={NS},...}}"] = lambda T=T, NS=NS: bind(TR.SparseMlaBlackwellHead, T=T, NS=NS, **bw)
     out: dict[str, bool | str] = {}
     for name, make in targets.items():
         try:
@@ -1421,12 +1527,16 @@ def gpu(work: Path, outdir: Path, quick: bool, doc: dict[str, Any]) -> list[dict
         print(f"[glm53-dsa] topk ok={doc['topk'].get('ok')} {json.dumps(brief)[:1500]} "
               f"errors={list(doc['topk'].get('errors', {}))}", flush=True)
     if "attn" in phases:
-        r = step("attn", lambda: phase_attn(work, o, st["k"], st["q"], st["topk"], quick))
+        r = step("attn", lambda: phase_attn_blackwell(outdir, o, st["k"], st["q"], quick) if cc_major() == 10
+                 else phase_attn(work, o, st["k"], st["q"], st["topk"], quick))
         if r is not None:
             doc["launches"] += r[0]
             jobs += r[1]
-            print(f"[glm53-dsa] attn {json.dumps(r[0][0]['checks'])} valid={r[0][0]['valid']}", flush=True)
-    del st, o
+            for x in r[0]:
+                print(f"[glm53-dsa] attn {x['case']:10s} {json.dumps(x['checks'])} ctas_kv={x.get('ctas_kv')} valid={x['valid']}",
+                      flush=True)
+    st.clear()
+    o = None
     torch.cuda.empty_cache()
     return jobs
 
@@ -1456,10 +1566,17 @@ def cases(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
         launches = [x for x in doc["launches"] if x["phase"] == phase and (case is None or x["case"] == case)]
         comps = [r for r in doc.get("comparisons", []) if r["phase"] == phase and (case is None or r["case"] == case)]
         t = {k: sum(r[k] for r in comps) for k in TOTALS}
+        refuted: dict[str, int] = {}
+        for r in comps:
+            for k, c in r.get("refuted", {}).items():
+                refuted[k] = refuted.get(k, 0) + c
         errors = [e for e in doc["errors"] if e == phase or e.startswith(f"compare/{phase}/")
                   and (case is None or e.startswith(f"compare/{phase}/{case}"))]
         out[key] = {"launches_ok": bool(launches) and all(_launch_ok(x) for x in launches), "totals": t, "errors": errors,
-                    "ok": bool(launches) and all(_launch_ok(x) for x in launches) and _words_ok(t) and not errors}
+                    "ok": bool(launches) and all(_launch_ok(x) for x in launches) and _words_ok(t) and not errors
+                    and all(c > 0 for c in refuted.values())}
+        if refuted:
+            out[key]["refuted"] = refuted
     return out
 
 
@@ -1526,17 +1643,21 @@ def run(out: str, scratch: str | None, min_driver: int, want_cc: str, want_sms: 
                                                                   **{k: 0 for k in TOTALS}, "first_mismatch": None})
             for k in TOTALS:
                 agg[k] += res[k]
+            for k, c in res.get("refuted", {}).items():
+                agg.setdefault("refuted", {})[k] = agg.get("refuted", {}).get(k, 0) + c
             agg["first_mismatch"] = agg["first_mismatch"] or res["first_mismatch"]
     doc["comparisons"] = list(results.values())
     for r in doc["comparisons"]:
         print(f"[glm53-dsa] words {r['phase']:6s} {r['case']:10s} words={r['words']} !={r['mismatch']} unresolved={r['unresolved']} "
-              f"ref={r['reference']} twin!={r['twin_mismatch']} first={json.dumps(r['first_mismatch'])}", flush=True)
+              f"ref={r['reference']} twin!={r['twin_mismatch']} refuted={json.dumps(r.get('refuted'))} "
+              f"first={json.dumps(r['first_mismatch'])}", flush=True)
     doc["totals"] = {k: sum(r[k] for r in doc["comparisons"]) for k in TOTALS}
     doc["cases"] = cases(doc)
     for key, c in doc["cases"].items():
         t = c["totals"]
         print(f"[glm53-dsa] case {key:16s} {'GO' if c['ok'] else 'NO-GO':5s} launches_ok={c['launches_ok']} words={t['words']} "
-              f"!={t['mismatch']} unresolved={t['unresolved']} ref={t['reference']} twin!={t['twin_mismatch']} errors={c['errors']}",
+              f"!={t['mismatch']} unresolved={t['unresolved']} ref={t['reference']} twin!={t['twin_mismatch']} errors={c['errors']}"
+              f"{' refuted=' + json.dumps(c['refuted']) if 'refuted' in c else ''}",
               flush=True)
     doc["phases_ok"] = _verdict(doc)
     if keep_logits and (work / "logits").is_dir():
@@ -1582,11 +1703,13 @@ def main(argv: list[str] | None = None) -> int:
         ap.error(f"--{e}")
     if a.prefill_chunk < 1:
         ap.error("--prefill-chunk: at least 1 token")
-    if missing := [f"{p} needs {NEEDS[p]}" for p in phases if p in NEEDS and NEEDS[p] not in phases]:
+    reads = {"topk"} if a.want_cc.split(".")[0] == "10" else {"topk", "attn"}
+    if missing := [f"{p} needs {NEEDS[p]}" for p in phases if p in NEEDS and NEEDS[p] not in phases and p in reads]:
         ap.error(f"--phases: {'; '.join(missing)}")
-    if {"topk", "attn"} & set(phases) and (a.keys != SEQ or a.prefill_chunk < SEQ):
-        ap.error(f"--phases: topk and attn read the prefill's one call at {SEQ} keys; with --keys {a.keys} or --prefill-chunk "
-                 f"{a.prefill_chunk}, leave them out (--phases {','.join(p for p in phases if p not in ('topk', 'attn'))})")
+    if reads & set(phases) and (a.keys != SEQ or a.prefill_chunk < SEQ):
+        names = " and ".join(p for p in ("topk", "attn") if p in reads)
+        ap.error(f"--phases: {names} read the prefill's one call at {SEQ} keys; with --keys {a.keys} or "
+                 f"--prefill-chunk {a.prefill_chunk}, leave them out (--phases {','.join(p for p in phases if p not in reads)})")
     doc = run(a.out, a.scratch, a.min_driver, a.want_cc, a.want_sms, a.workers, a.quick, a.keys, phases, a.prefill_chunk,
               a.keep_logits)
     return 0 if doc["phases_ok"] else 1

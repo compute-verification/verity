@@ -36962,7 +36962,7 @@
    }
   },
   "Definitions.ResourceAccounting.Gates.Registry": {
-   "digest": "910c383fda50b0334270027dfca407f0a3c3524c43e80896c745bbcd2309eeb6",
+   "digest": "2d22c0dc516a1c6175c2da4c4ed8cbf0b86e660fde3a11db4a781e23826a63e6",
    "definitions": {
     "ResourceAccounting.Gates.Class": "dc97756de21b5f347bd05ca89bdb8b607e30ca4c63e7c6b99d3ec1dabf349b97",
     "ResourceAccounting.Gates.Class.affine": "dad07be853bc4f0b441bea88513dc0ef415bb1cddd42d35710f2e840abc83596",
@@ -36976,7 +36976,7 @@
     "ResourceAccounting.Gates.families": "95017502614628b9895262687b6c897e681d88d0c025892d993a6428207b334f",
     "ResourceAccounting.Gates.numbered": "5f9b5dcb2e2e173219f561c08a9e2161f4de6b56319c7a431670ad8c6f12dfd3",
     "ResourceAccounting.Gates.numeral": "057b707189dde9bc2bbc001854b9ed069c7a2e531e6adaa6c7d7c24d11a5bac2",
-    "ResourceAccounting.Gates.registry": "a21bfe447c38f7655637d1bd55b53700b2a0d996bdc5694542496857d7dee286",
+    "ResourceAccounting.Gates.registry": "745716c0c90449144c873257ea7ccf270e6f88f57481fd9ac6db760792ef49ab",
     "ResourceAccounting.Gates.tableReadBits": "fcd62f42d48a5307139d6a539f1f2ae516fa973b515d3499125747afffdfd18c"
    }
   },

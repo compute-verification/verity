@@ -7,7 +7,7 @@ import pytest
 from verity import hooks as H
 from verity.circuits.defs import REGISTRY, CompositeDefinition
 from verity.protocols.run import schemes
-from verity.protocols.interface.charge import charge_chain, window_charge
+from verity.circuits.charge import charge_chain, window_charge
 from verity.protocols.accounting.network import scheme as NS
 from verity.protocols.accounting.network.prover.response_tie import ResponseTieStop
 
