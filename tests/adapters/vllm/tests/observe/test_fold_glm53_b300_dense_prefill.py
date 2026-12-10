@@ -134,7 +134,9 @@ def test_on_a_target_whose_dense_prefill_is_not_trtllms_ragged_mha_each_launch_i
         assert isinstance(off, Unsupported) and off.reason.startswith("MLA dense prefill") and "dense_mha_prefill" in off.reason
 
 
-def test_a_rotary_outside_an_attention_module_is_not_the_dense_prefill():
-    node = _rotary()
+def test_a_launch_in_a_module_whose_rotary_the_step_did_not_run_is_not_the_dense_prefill():
+    ctx = _b300((0, 1))
+    assert isinstance(D.DsaDensePrefill().match(_rotary(), ctx), Group)
+    node = _cat()
     node.enter = dataclasses.replace(node.enter, module=LAYER.removesuffix(".self_attn") + ".mlp")
-    assert D.DsaDensePrefill().match(node, _b300((0, 1))) is None
+    assert D.DsaDensePrefill().match(node, ctx) is None
