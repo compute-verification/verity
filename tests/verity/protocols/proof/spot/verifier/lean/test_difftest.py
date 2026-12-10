@@ -2778,9 +2778,11 @@ def test_v2_takes_a_population_its_strata_tile_in_any_order(server, server_v2):
     session is verified, as the service's run does at docket (`population-order`): strata that interleave pass where
     they tile the population, and the session's knowledge soundness reads slot `v` as the unit at place `v` of the
     strata's units. `SETUPS[4]` and `SETUPS[5]` interleave (`test_the_run_takes_strata_that_tile_the_population`), and
-    their audits, as `BLOCKED`'s, go on to their session's verdict; `Spot.Test.Refusals` pins the refusal of a
-    population the strata don't tile."""
+    their audits go past the population to the next check, the derivation of a block of their partition object, which
+    has none; `BLOCKED`'s goes on to its session's verdict. `Spot.Test.Refusals` pins the refusal of a population the
+    strata don't tile."""
     circuit = STAND_IN_CIRCUIT
+    after = {False: "proofs: restrict: the partition object has no blocks", True: "verdict flock-verify/s did not accept"}
     for s, in_order in ((SETUPS[4], False), (SETUPS[5], False), (BLOCKED, True)):
         assert P.tiles(s.program, s.query, s.population), s.templates
         assert P.in_order(s.program, s.query, s.population) is in_order, s.templates
@@ -2790,7 +2792,7 @@ def test_v2_takes_a_population_its_strata_tile_in_any_order(server, server_v2):
         case = {"blobs": [circuit.hex(), public.hex(), record.hex()], "commitment": _hex(rec), "evidence": _hex(v2),
                 "params": params | {"proofs": {"public": _sha(public), "registered": None}}}
         out = server_v2.exchange(_json(case))
-        assert (out["verdict"], out["reason"]) == ("reject", "verdict flock-verify/s did not accept"), (s.templates, out)
+        assert (out["verdict"], out["reason"]) == ("reject", after[in_order]), (s.templates, out)
 
 
 def test_the_per_member_form_as_written_is_what_v2_parses_and_its_check_reads(tmp_path, server, server_v2):
