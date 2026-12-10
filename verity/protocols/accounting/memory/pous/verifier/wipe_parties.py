@@ -1,7 +1,5 @@
-"""The streamed wipe as two parties of the deployment layer (`verity.runtime`), the protocol `wipe_party` speaks as a byte
-stream, in messages: the memory attester, whose party is `verity/protocols/accounting/memory/pous/attester/wipe_challenger.py`'s,
-and the prover, whose party is `verity/protocols/accounting/memory/pous/prover/wipe_prover.py`'s. This module holds what both
-speak.
+"""The streamed wipe's two parties, the memory attester and the prover, and the messages they speak: the protocol
+`wipe_party` speaks as a byte stream, in messages.
 
 ~~~text
 memory-challenger -> prover   Fill {first, count} + labels (private) ... FillDone; then per batch Read {indices} (coins); End
@@ -9,8 +7,8 @@ prover -> memory-challenger   FillAck once it holds the fill; per batch Answer, 
 ~~~
 
 The run's parameters are `wipe_party.request_of`'s request, which names no reads: the challenger chooses them, never the
-prover. A deployment starts both parties from its configuration (`verity.protocol.ProtocolDef.starts`), where the wipe is
-`COMPONENT`, each with that request (`deployed_request`): its fill and tiers are the node's card memory and its deadline
+prover. A deployment starts both parties from its configuration (`wipe_challenger.start`, `wipe_prover.start`), where the
+wipe is `COMPONENT`, each with that request (`deployed_request`): its fill and tiers are the node's card memory and its deadline
 the card's calibration, which no configuration states, so until those are read it raises
 `NotImplementedError(challenger_session.ONSITE_GOAL)`.
 """
