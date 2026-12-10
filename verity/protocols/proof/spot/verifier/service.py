@@ -1545,9 +1545,9 @@ class Stream:
                 got = [tid for tid, _lo, _n in P.ranges(program, query)]
             except (P.QueryRefused, ValueError) as e:
                 raise ValueError(f"the check's query does not apply to the window's program: {e}") from None
-            if got != [P.template_id(u) for u in units]:
-                raise ValueError(f"the window's program's proof blocks are not one range a template, in the window's "
-                                 f"order: its ranges are {got}")
+            if list(dict.fromkeys(got)) != [P.template_id(u) for u in units]:
+                raise ValueError(f"the window's program's proof blocks are not ranges of its templates, each first met "
+                                 f"in the window's order: its ranges are {got}")
         try:
             earlier = [(dict(r), DD.digest(r)) for r in log]
             R.held_roots(r for r, _d in earlier)
@@ -1913,7 +1913,9 @@ class Stream:
                 and all(type(counts[i]) is int and counts[i] >= 1 for i in ids) and sum(counts.values()) == n):
             return None
         if self.program is not None:
-            ranges = {tid: m for tid, _lo, m in P.ranges(self.program, self.query)}
+            ranges: dict[str, int] = {}
+            for tid, _lo, m in P.ranges(self.program, self.query):
+                ranges[tid] = ranges.get(tid, 0) + m
             return self.program if ranges == dict(counts) else None
         return PN.mixed_population_program([(t, counts[i]) for t, i in zip(self.templates, ids)], values=self.values)
 
