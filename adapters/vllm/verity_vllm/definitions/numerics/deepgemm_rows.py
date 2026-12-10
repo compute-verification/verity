@@ -25,8 +25,8 @@ EVALUATORS = {
     "ScaledMmFp8BlockGrouped_v1": "verity_vllm.definitions.numerics.deepgemm_twins.scaled_mm_fp8_block_grouped_row (per group h, derived_rows."
                                   "scaled_mm_fp8_block_row on its own operands: ScaledMmFp8BlockSharedScale_v1{K,N,G}) -> H x N y",
     "DeepGemmFp8LinearMxf8_v1": "verity_vllm.definitions.numerics.deepgemm_twins.deepgemm_mxf8_linear_row (Fp8GroupQuantUe8m0Byte_v1{K}, then "
-                                "scaled_mm_mxf8_block_rows: K/32 BlackwellE4m3Mxf8Dot32_v1 steps a coordinate, F2fpBf16_v1) -> q, s, y",
-    "ScaledMmMxf8Block_v1": "verity_vllm.definitions.numerics.deepgemm_twins.scaled_mm_mxf8_block_rows (K/32 BlackwellE4m3Mxf8Dot32_v1 steps a "
+                                "scaled_mm_mxf8_block_rows: K/32 E4m3Mxf8Dot32_v1 steps a coordinate, F2fpBf16_v1) -> q, s, y",
+    "ScaledMmMxf8Block_v1": "verity_vllm.definitions.numerics.deepgemm_twins.scaled_mm_mxf8_block_rows (K/32 E4m3Mxf8Dot32_v1 steps a "
                             "coordinate from +0, F2fpBf16_v1) -> y",
     "Fp8GroupQuantUe8m0Byte_v1": "verity_vllm.definitions.numerics.deepgemm_twins.ue8m0_byte_quant_row (ue8m0_group_quant_row, each scale's "
                                  "exponent byte) -> q, s",

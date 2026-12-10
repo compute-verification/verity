@@ -414,7 +414,7 @@ def tc_dot_e4m3(C, acc, a, b, groups=(32,), W: int = 14, F: int = -139):
 
 
 def tc_dot_e4m3_scaled(C, acc, a, b, sa, sb, groups=(32,), W: int = 26, F: int = -133):
-    """``BlackwellE4m3Mxf8Dot32``: one accumulator coordinate of one k32 step of ``tcgen05.mma kind::mxf8f6f4.block_scale
+    """``E4m3Mxf8Dot32``: one accumulator coordinate of one k32 step of ``tcgen05.mma kind::mxf8f6f4.block_scale
     .scale_vec::1X`` e4m3 on sm_100, total on every encoding (``total_fp8.tc_dot_total_e4m3_scaled`` on
     ``BLACKWELL_SM100_E4M3``): ``tc_dot_e4m3`` with ``sa + sb - 254`` added to every product's exponent, ``sa`` and ``sb``
     the UE8M0 bytes, and a byte 0xFF a NaN. A product whose shifted S-unit exponent would be negative is clamped to 0: it lies
