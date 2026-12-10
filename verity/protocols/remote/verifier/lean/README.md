@@ -24,7 +24,7 @@ names, `Session*` means a run of a subprotocol.
 
 **Which "remote".** Three things in the tree are called "remote", and this page means the first:
 
-- the remote protocol, this one: `Core.Remote` (`CoreRemote.lean`, id `verity/remote/v1`; v0 is development);
+- the remote protocol, this one: `Core.Remote` (`CoreRemote.lean`, its list, and `CoreRemoteComposition.lean`, its older composition; id `verity/remote/v1`; v0 is development);
 - PoUB, an onsite subprotocol whose code names still say "remote": `verity/protocols/accounting/memory/poub/verifier/`, `Poub`,
   `ResourceAccounting.Remote*`, `verity/remote-bandwidth/v0`, `benchmarks/poub_session/` and serve-openai's `--remote-verifier`;
 - `RemoteChallenger` (`verity/protocols/proof/spot/verifier/challenger/remote.py`), a remote challenger's client.
@@ -60,7 +60,7 @@ These are a deployment's parties. The list's spec has two, the prover and the ve
 | PoUW, v0 | the period's credited work, execution phases all or nothing | `PouwVerifier.Period.protocol` (`verity/protocols/accounting/compute/pouw/verifier/lean/check`) | `verity/pouw/period/v1` |
 | The inference-only policy ([README](../../../policy/training_detection/inference_only/verifier/README.md)) | the registered circuit divides into inference blocks within their gate and unregistered-input budgets; θ is registered | `InferenceOnlyVerifier.Protocol.protocol` (`verity/protocols/policy/training_detection/inference_only/verifier/lean`) | `verity/inference-only/v0` |
 
-The code is `CoreRemote.lean`: `V1.protocol = tiedSameB "verity/remote/v1" tied ties components`
+The code is `CoreRemoteComposition.lean`: `V1.protocol = tiedSameB "verity/remote/v1" tied ties components`
 (`ties = [run, executionPhase]`; the executable `remote-v1`, `RemoteV1Main.lean`), which
 `Verity.SoundnessOf` reads, and v0, `protocol = tiedSameB "verity/remote/v0" tied [executionPhases] components`, which no
 soundness theorem covers and no configuration names. Pearl+'s run names its record's digest, tied to the policy's by `V1.run`; its check doesn't

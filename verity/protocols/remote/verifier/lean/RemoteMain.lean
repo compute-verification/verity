@@ -1,7 +1,7 @@
 module
 
 public import CoreProtocol.Cli
-public import CoreRemote
+public import CoreRemoteComposition
 
 @[expose] public section
 
