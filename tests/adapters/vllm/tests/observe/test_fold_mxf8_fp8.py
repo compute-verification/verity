@@ -11,10 +11,24 @@ from __future__ import annotations
 
 import pytest
 
-from verity_vllm.observe.events import DispatchEnter, DispatchExit, Root, RunHeader, StepStart, ViewDesc
+from verity_vllm.observe.events import (
+    DispatchEnter,
+    DispatchExit,
+    Root,
+    RunHeader,
+    StepStart,
+    ViewDesc,
+)
 from verity_vllm.observe.fold.patterns.fp8 import DeepGemmMxf8Gemm, PackedFp8GroupQuant
 from verity_vllm.observe.fold.profiles import profile_for_case
-from verity_vllm.observe.fold.resolver import Compute, PerRow, Shared, StepContext, Unsupported, spec_label
+from verity_vllm.observe.fold.resolver import (
+    Compute,
+    PerRow,
+    Shared,
+    StepContext,
+    Unsupported,
+    spec_label,
+)
 from verity_vllm.observe.fold.tree import build_trees
 from verity_vllm.observe.fold.views import element_runs, le_bytes
 from verity_vllm.program import model as analytic

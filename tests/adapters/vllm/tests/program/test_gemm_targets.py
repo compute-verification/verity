@@ -154,8 +154,8 @@ def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
                                                       "(cc 10.3; GemmTarget.kernels)")
     for launch, kernel in GT.REGISTERED["hopper"].kernels.items():
         if launch in gt.kernels and gt.kernels[launch] != kernel:
-            assert TG.kernel_refusal(B300_TP, launch, kernel) == f"numerics_unregistered: {launch} on cc 10.3 runs {gt.kernels[launch]!r}, " \
-                                                                f"not {kernel!r} (GemmTarget.kernels)"
+            assert TG.kernel_refusal(B300_TP, launch, kernel) == (
+                f"numerics_unregistered: {launch} on cc 10.3 runs {gt.kernels[launch]!r}, not {kernel!r} (GemmTarget.kernels)")
     assert [TG.router_gemm_tier(B300_TP, M, 6144, 256) for M in (1, 2, 3, 4, 5, 9, 11, 12, 17)] == [
         ("dotprod", {"BS": 256, "VEC": 8}), ("dotprod", {"BS": 128, "VEC": 8}), ("dotprod", {"BS": 256, "VEC": 8}),
         ("dotprod", {"BS": 256, "VEC": 8}), *[("splitk", {"SPLIT_K": s, "TILE_K": 256, "WARPS": 4}) for s in (6, 8, 6, 8)],

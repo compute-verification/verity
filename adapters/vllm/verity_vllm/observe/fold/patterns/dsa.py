@@ -29,11 +29,10 @@ from verity_vllm.definitions.registry.sparse_mla_split import (
 from verity_vllm.observe.events import TritonLaunch, ViewDesc
 from verity_vllm.observe.fold.patterns.collectives import TpFusedAllReduceRmsNorm
 from verity_vllm.observe.fold.patterns.cublas import CublasLinear, MlaAbsorbBmm
-from verity_vllm.observe.fold.patterns.dsa_dense import DsaDensePrefill
 from verity_vllm.observe.fold.patterns.dsa_cache import (
-    _indexer_launches,
     DsMlaCache,
     _ds_mla_cache,
+    _indexer_launches,
     _module,
     _module_state,
     _root,
@@ -41,10 +40,15 @@ from verity_vllm.observe.fold.patterns.dsa_cache import (
     _state,
     record_sms,
 )
+from verity_vllm.observe.fold.patterns.dsa_dense import DsaDensePrefill
 from verity_vllm.observe.fold.patterns.dsa_flashmla import DsaConcatQ, DsaFlashMlaDecode
 from verity_vllm.observe.fold.patterns.dsa_trtllm import DsaQCuteDsl, DsaTrtllmSparseMla
 from verity_vllm.observe.fold.patterns.embedding import FusedEmbedNorm
-from verity_vllm.observe.fold.patterns.fp8 import DeepGemmMxf8Gemm, DynamicDeepGemmFp8Linear, PackedFp8GroupQuant
+from verity_vllm.observe.fold.patterns.fp8 import (
+    DeepGemmMxf8Gemm,
+    DynamicDeepGemmFp8Linear,
+    PackedFp8GroupQuant,
+)
 from verity_vllm.observe.fold.patterns.geometry import GeometryError, is_row_major
 from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
 from verity_vllm.observe.fold.patterns.norms import CudaFusedAddRmsNorm, CudaRmsNorm

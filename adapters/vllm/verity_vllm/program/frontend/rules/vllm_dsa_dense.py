@@ -86,7 +86,10 @@ def _masked_mha(layer, T: int, rows: int) -> bool:
     if not getattr(impl, "masked_mha_available", False) or getattr(impl, "dcp_world_size", 1) > 1:
         return False
     from vllm.model_executor.layers.attention.mla_attention import _use_masked_mha
-    from vllm.model_executor.layers.attention.sparse_mla_attention import GLOBAL_TOPK_MASK_MAX_BYTES, _masked_mha_workspace_fits
+    from vllm.model_executor.layers.attention.sparse_mla_attention import (
+        GLOBAL_TOPK_MASK_MAX_BYTES,
+        _masked_mha_workspace_fits,
+    )
     context = rows - T
     return (_use_masked_mha(backend_name=layer.attn_backend.get_name(),
                             tensor_parallel_size=layer._vllm_config.parallel_config.tensor_parallel_size,

@@ -7,8 +7,18 @@ import pytest
 
 from tests.observe.test_fold_glm53_dsa_launches import _ctx, view
 from verity_vllm.observe.events import TritonLaunch
-from verity_vllm.observe.fold.patterns.embedding import EMBED_NORM_SRC_SHA, FusedEmbedNorm
-from verity_vllm.observe.fold.resolver import Compute, Group, PerRow, Shared, Unsupported, spec_label
+from verity_vllm.observe.fold.patterns.embedding import (
+    EMBED_NORM_SRC_SHA,
+    FusedEmbedNorm,
+)
+from verity_vllm.observe.fold.resolver import (
+    Compute,
+    Group,
+    PerRow,
+    Shared,
+    Unsupported,
+    spec_label,
+)
 from verity_vllm.observe.fold.tree import build_trees
 
 FN = "vllm.model_executor.layers.fused_embed_norm._fused_embed_norm_kernel"

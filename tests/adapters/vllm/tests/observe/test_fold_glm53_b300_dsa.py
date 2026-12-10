@@ -15,11 +15,31 @@ import dataclasses
 
 import pytest
 
-from tests.observe.test_fold_glm53_dsa_launches import CS, LAYER, TOPK_ALLOC, TWO, _ctx, _node, _norm, _share, view
+from tests.observe.test_fold_glm53_dsa_launches import (
+    CS,
+    LAYER,
+    TOPK_ALLOC,
+    TWO,
+    _ctx,
+    _node,
+    _norm,
+    _share,
+    view,
+)
 from verity_vllm.definitions.registry.sparse_mla_trtllm import ctas_kv
 from verity_vllm.observe.fold.patterns import dsa as D
 from verity_vllm.observe.fold.patterns import dsa_trtllm as T
-from verity_vllm.observe.fold.resolver import Compute, Gather, GatherMany, Group, PerRow, Shared, Transparent, Unsupported, spec_label
+from verity_vllm.observe.fold.resolver import (
+    Compute,
+    Gather,
+    GatherMany,
+    Group,
+    PerRow,
+    Shared,
+    Transparent,
+    Unsupported,
+    spec_label,
+)
 
 B300 = {"gpu": {"name": "NVIDIA B300 SXM6 AC", "compute_capability": [10, 3], "multi_processor_count": 148},
         "target": {"compute_capability": [10, 3], "num_sms": 148, "batch_invariant": False}}

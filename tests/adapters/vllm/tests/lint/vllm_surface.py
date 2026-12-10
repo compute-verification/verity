@@ -81,7 +81,7 @@ SURFACE = {
                                                                           "rules.vllm_dsa_dense binds per step",
     "vllm.model_executor.layers.attention.sparse_mla_attention:_masked_mha_workspace_fits": "the masked-MHA workspace check of the "
                                                                                              "DSA prefill route (rules.vllm_dsa_dense)",
-    "vllm.model_executor.layers.attention.sparse_mla_attention:GLOBAL_TOPK_MASK_MAX_BYTES": "the masked-MHA top-k mask's cap, which "
+    "vllm.model_executor.layers.attention.sparse_mla_attention:GLOBAL_TOPK_MASK_MAX_BYTES": "the masked-MHA top-k mask's byte limit, which "
                                                                                             "rules.vllm_dsa_dense's route reads",
     "vllm.model_executor.layers.attention:attention": "the attention module, whose forward the served compiled source hooks",
     "vllm.model_executor.layers.fused_moe:FusedMoEMethodBase": "the base of the int8 experts method",

@@ -202,6 +202,15 @@ class Recorder:
         self.emit(Note(text, data))
 
 
+def _encoded(rec: Recorder, eid: int, name: str, what: str, fallback: Any, encode: Callable[[], Any]) -> Any:
+    """``encode()``, else ``fallback`` with a note naming the error: a value the encoder can't record never fails the call."""
+    try:
+        return encode()
+    except Exception as e:  # noqa: BLE001
+        rec.note(f"encode error ({what})", id=eid, op=name, error=repr(e)[:300])
+        return fallback
+
+
 class Observer(TorchDispatchMode):
     """Records every dispatcher call while entered (`Recorder.active` must be True; otherwise pass-through).
     `reenter=False` disables the nested re-entry of custom ops (the overhead ladder's rung c)."""
@@ -219,12 +228,8 @@ class Observer(TorchDispatchMode):
         eid = rec.new_id()
         name = op_name(func)
         t0 = time.perf_counter()
-        try:
-            enc_args = [encode_arg(a, rec.storage) for a in args]
-            enc_kwargs = {k: encode_arg(v, rec.storage) for k, v in kwargs.items()}
-        except Exception as e:  # noqa: BLE001
-            enc_args, enc_kwargs = [], {}
-            rec.note("encode error (args)", id=eid, op=name, error=repr(e)[:300])
+        enc_args, enc_kwargs = _encoded(rec, eid, name, "args", ([], {}), lambda: (
+            [encode_arg(a, rec.storage) for a in args], {k: encode_arg(v, rec.storage) for k, v in kwargs.items()}))
         try:
             schema = str(func._schema)
         except AttributeError:
@@ -255,11 +260,7 @@ class Observer(TorchDispatchMode):
             raise
         _pop(rec, eid)
         t1 = time.perf_counter()
-        try:
-            enc_out = encode_arg(out, rec.storage)
-        except Exception as e:  # noqa: BLE001
-            enc_out = None
-            rec.note("encode error (outs)", id=eid, op=name, error=repr(e)[:300])
+        enc_out = _encoded(rec, eid, name, "outs", None, lambda: encode_arg(out, rec.storage))
         out = _defined_tensor_list(rec, name, out)
         rec.emit(DispatchExit(eid, enc_out))
         rec.encode_s += time.perf_counter() - t1
@@ -283,10 +284,10 @@ def py_entry(rec: Recorder, name: str, fn: Callable) -> Callable:
             bound = sig.bind(*args, **kwargs)
             bound.apply_defaults()
             named = dict(bound.arguments)
-            enc_kwargs = {k: encode_arg(v, rec.storage) for k, v in named.items()}
-        except Exception as e:  # noqa: BLE001
-            named, enc_kwargs = {}, {}
+        except TypeError as e:
+            named = {}
             rec.note("encode error (args)", id=eid, op=name, error=repr(e)[:300])
+        enc_kwargs = _encoded(rec, eid, name, "args", {}, lambda: {k: encode_arg(v, rec.storage) for k, v in named.items()})
         rec.counts["dispatch"] += 1
         rec.emit(DispatchEnter(eid, rec.parent(), rec.step, rec.phase, name, schema, [], enc_kwargs, rec.stream(),
                                rec.module_hint()))
@@ -299,11 +300,7 @@ def py_entry(rec: Recorder, name: str, fn: Callable) -> Callable:
             rec.emit(DispatchExit(eid, None))
             raise
         _pop(rec, eid)
-        try:
-            enc_out = encode_arg(out, rec.storage)
-        except Exception as e:  # noqa: BLE001
-            enc_out = None
-            rec.note("encode error (outs)", id=eid, op=name, error=repr(e)[:300])
+        enc_out = _encoded(rec, eid, name, "outs", None, lambda: encode_arg(out, rec.storage))
         rec.emit(DispatchExit(eid, enc_out))
         if rec.after_call is not None:
             rec.after_call(eid, name, (), named, out)

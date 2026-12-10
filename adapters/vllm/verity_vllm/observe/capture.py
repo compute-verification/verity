@@ -76,7 +76,6 @@ from verity_vllm.observe.observer import (
     Recorder,
     py_entry,
 )
-from verity_vllm.observe.runners import SAMPLE_METHOD, input_buffers, live_step, runner_kind, scheduled_block_rows
 from verity_vllm.observe.pinned import (
     DEVICE_BACKED,
     IDENTITY_ALIAS_OPS,
@@ -85,6 +84,13 @@ from verity_vllm.observe.pinned import (
     spanned_bytes,
     storage_bytes_view,
     write_once,
+)
+from verity_vllm.observe.runners import (
+    SAMPLE_METHOD,
+    input_buffers,
+    live_step,
+    runner_kind,
+    scheduled_block_rows,
 )
 from verity_vllm.observe.storage import StorageAdapter
 from verity_vllm.records.schema_ids import CAPTURE_SNAPSHOTS_SCHEMA
