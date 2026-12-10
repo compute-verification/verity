@@ -7,11 +7,11 @@ import hashlib
 import json
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
-from verity.channel import canonical
 from verity.protocols.accounting.compute.pouw.prover.serving.pearl_c import window as PWR
-from verity.runtime import loop
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import verify_run as VR
@@ -31,17 +31,20 @@ class Device:
     passes, which a later record may register more in, and `record` the digest of the record the run is on; its
     commitment names both, with the rounds the passes are (None: pass i is round i) and the rounds dropped before the
     coin. `opened` counts the tiles the run's sample opens. A tile is replayed in `fast_tile`'s batch forms where they
-    take the scheme, each tile on its own job of at most `jobs`."""
+    take the scheme, each tile on its own job of at most `jobs`. `frame` and `canonical` are the wire's: the runtime's
+    framing (`loop.frame`) and canonical JSON (`verity.channel.canonical`), which whoever builds the device passes."""
 
-    def __init__(self, tmp: Path) -> None:
+    def __init__(self, tmp: Path, frame: Callable[[list[bytes]], bytes], canonical: Callable[[Any], bytes]) -> None:
+        self.frame, self.canonical = frame, canonical
         self.tmp, self.paths, self.coins, self.w, self.record = tmp, [], None, None, None
         self.rounds, self.dropped, self.opened, self.jobs = None, [], 0, os.cpu_count() or 1
 
     @classmethod
-    def of(cls, epoch: Path, w: dict, record: str | None = None) -> Device:
+    def of(cls, epoch: Path, w: dict, record: str | None = None, *, frame: Callable[[list[bytes]], bytes],
+           canonical: Callable[[Any], bytes]) -> Device:
         """The device over the epoch the scheme served and retained in `epoch`, whose window record is `w`: the passes
         with calls ``served.json`` names, less the rounds a ``retention.json`` drops (`pearl_c.window.retention`)."""
-        d = cls(epoch)
+        d = cls(epoch, frame, canonical)
         d.paths, rounds, dropped = PWR.retention(epoch, json.loads((epoch / "served.json").read_text()))
         if (epoch / PWR.RETENTION).exists():
             d.rounds, d.dropped = rounds, list(dropped)
@@ -54,8 +57,8 @@ class Device:
     def passes(self, data: bytes) -> bytes:
         if json.loads(data) != {"commitment": self.coins}:
             raise ValueError("asked for the passes under another commitment")
-        record = hashlib.sha512(canonical(self.w)).hexdigest() if self.record is None else self.record
-        return canonical({"manifests": self.manifests(), "record": record,
+        record = hashlib.sha512(self.canonical(self.w)).hexdigest() if self.record is None else self.record
+        return self.canonical({"manifests": self.manifests(), "record": record,
                           "window": {"dropped": self.dropped, "record": self.w, "rounds": self.rounds}})
 
     def epoch_coins(self):
@@ -68,7 +71,7 @@ class Device:
         self.opened += len(todo)
         passes = [VR.load(p, self.epoch_coins()) for p in self.paths]
         verdicts, _ = VR.replay(passes, todo, self.jobs, fast=True)
-        return canonical({"over": [[i, tid] for i, tid, _, _, over, _ in verdicts if over]})
+        return self.canonical({"over": [[i, tid] for i, tid, _, _, over, _ in verdicts if over]})
 
     def credited_matmuls(self) -> int:
         """The matrix multiplications of the retained passes that credit any cell."""
@@ -78,9 +81,9 @@ class Device:
     def files(self, data: bytes) -> bytes:
         """The files at `paths` beside the pass whose manifest's SHA-512 is `manifest`, each after its length."""
         asked = json.loads(data)
-        (path,) = [p for p in self.paths if hashlib.sha512(canonical(json.loads(p.read_text()))).hexdigest()
+        (path,) = [p for p in self.paths if hashlib.sha512(self.canonical(json.loads(p.read_text()))).hexdigest()
                    == asked["manifest"]]
-        return loop.frame([(path.parent / f).read_bytes() for f in asked["paths"]])
+        return self.frame([(path.parent / f).read_bytes() for f in asked["paths"]])
 
     def programs(self) -> dict:
         """The device's functions, by the id of the spec that names them."""

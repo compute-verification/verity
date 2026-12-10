@@ -23,10 +23,12 @@ from pathlib import Path
 
 import verity_difftest as D
 from verity import build as K
+from verity.channel import canonical
 from verity.commitments import docket_digest as DD
 from verity.protocol import ProtocolDef
 from verity.runtime import loop
 from verity.runtime.runner import RunResult, run
+from verity_cli import pearl_plus as PP
 from verity_cli import run as R
 
 HERE = Path(__file__).resolve().parent
@@ -70,6 +72,8 @@ ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
 #: what on site's statement adds to PoUB-P2's span in simulated time, as a divisor of it: the statement states a bound
 #: on the span, and on a real clock a window's boundary leaves some time after the window's length
 SPAN_ALLOWANCE = 10
+#: Pearl+'s entry's prover role, whose device is Pearl+'s prover's (`verity_cli.pearl_plus`), with its data file
+PEARL_ROLE, PEARL_BINDING, PEARL_DEVICE = "prover-work", "verity_cli.pearl_plus:capabilities", "pearl_device.json"
 #: every role's address in a run by `verity run`, which binds a port for each
 LOOPBACK = "127.0.0.1:0"
 clock = time.monotonic
@@ -133,7 +137,7 @@ def phase(tmp: Path, state: Path | None = None, policy: dict | None = None) -> t
     is not on this machine."""
     (built_here := tmp / "flock-circuit").mkdir(exist_ok=True)
     binaries = TM.binaries(built_here)
-    device = SD.Device(tmp / PEARL / WINDOW)
+    device = SD.Device(tmp / PEARL / WINDOW, loop.frame, canonical)
     kept: dict = {}
     coins, opening = RS.salted(str(D.build(PEARL_PLUS_PACKAGE, "pouw-pearlplus")), RS.fixed_root(tmp / "root"),
                                SALT_SEED, kept, state)
@@ -159,7 +163,7 @@ def served(d: Path, kept: dict, policy: dict | None = None) -> tuple:
     policy = auditor(REMOTE)[SC.INFERENCE_ONLY] if policy is None else policy
     epochs = sorted(d.glob(f"{PEARL}/w*"))
     _need(len(epochs) == 1, f"{d} holds {len(epochs)} of Pearl+'s retained epochs ({PEARL}/w*), not one")
-    device = SD.Device.of(epochs[0], json.loads((d / W_RECORDS / epochs[0].name / "registration.json").read_text()))
+    device = PP.device(epochs[0], json.loads((d / W_RECORDS / epochs[0].name / "registration.json").read_text()))
     w = device.w
 
     cases = d / "private" / "cases"
@@ -302,11 +306,11 @@ def built(id: str) -> ProtocolDef:
 
 def capabilities(role: str, device: str) -> dict:
     """What `role`'s device gives it, in a process of its own, from the file `device` that `deployment` writes: its
-    party's. The prover's device is rebuilt from its epoch's directory (`SD.Device.of`), with its input; every other
+    party's. The prover's device is rebuilt from its epoch's directory (`pearl_plus.device`), with its input; every other
     party's programs (`programs`), the auditor's device's over the challenger's record the file holds."""
     d = json.loads(Path(device).read_text())
     party = roles(d["list"])[role]
-    prover = SD.Device.of(Path(d["device"]["epoch"]), d["device"]["w"], d["device"]["record"])
+    prover = PP.device(Path(d["device"]["epoch"]), d["device"]["w"], d["device"]["record"])
     given = {"given": bytes.fromhex(d["given"])} if party == "prover" else {}
     return {"programs": programs(d["list"], prover, d["coins"]).get(party, {}), **given}
 
@@ -353,7 +357,8 @@ def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path,
     """The list `id`'s run on `arguments`' `args` as `verity run` takes it -> its configuration, the file `config`
     (`configuration`) with each party at loopback's port 0 (an address is out of its hash; `verity run` binds each and
     hands it to the party's process), and its bindings: the run's parameters less the configuration's (`bound`), each party's device
-    (`capabilities`, from the file `device.json` written here), the verifier's state directory (`VERIFIER_STATE`, where
+    (`capabilities`, from the file `device.json` written here; Pearl+'s entry's prover role's, `PEARL_BINDING`, from
+    `PEARL_DEVICE`), the verifier's state directory (`VERIFIER_STATE`, where
     the run before serving left what its device keeps), and the prover's and the memory attester's subparties
     (`subparties`), each at loopback's port 0."""
     params, given = args
@@ -361,6 +366,8 @@ def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path,
     (out / "device.json").write_text(json.dumps({
         "list": id, "given": given["prover"]["given"].hex(), "coins": coins_record(phase),
         "device": {"epoch": str(device.tmp), "w": device.w, "record": device.record}}))
+    (out / PEARL_DEVICE).write_text(json.dumps({"epoch": str(device.tmp), "w": device.w, "record": device.record,
+                                                "given": given["prover"]["given"].hex()}))
     (out / "params.json").write_text(json.dumps({"params": bound(id, params, config)}))
     path, cfg = configuration(id, config)
     for p in cfg["party"]:
@@ -373,6 +380,8 @@ def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path,
             lines.append(f'state = "{VERIFIER_STATE}"')
         for sub, runs in subparties(id).get(p, {}).items():
             lines += ["", f"[party.{p}.subparties.{sub}]", f'address = "{LOOPBACK}"', f"runs = {json.dumps(runs)}"]
+            if sub == PEARL_ROLE:
+                lines += [f'device = "{PEARL_BINDING}"', f'data = "{PEARL_DEVICE}"']
     (bindings := out / "bindings.toml").write_text("\n".join(lines) + "\n")
     return config, bindings
 

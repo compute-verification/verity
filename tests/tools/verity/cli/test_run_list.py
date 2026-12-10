@@ -203,6 +203,8 @@ BAD_BINDINGS = {
     "a subparty with no address": "[party.prover.subparties.prover-work]\nruns = [[1, 1]]\n",
     "a subparty whose runs are no places": "[party.prover.subparties.prover-work]\naddress = \"127.0.0.1:1\"\n"
                                            "runs = [1]\n",
+    "a subparty's device that is no module:attr": "[party.prover.subparties.prover-work]\naddress = \"127.0.0.1:1\"\n"
+                                                  "runs = [[1, 1]]\ndevice = \"capabilities\"\n",
 }
 
 
@@ -219,6 +221,17 @@ def test_a_partys_state_binding_is_the_state_directory_of_the_role_named_after_i
     assert R.list_state(state, bound, "verifier", "verifier") == tmp_path / "kept"
     assert R.list_state(state, bound, "prover", "prover") == state / "roles" / "prover"
     assert R.list_state(state, bound, "prover-work", "prover") == state / "roles" / "prover-work"
+
+
+def test_a_subpartys_own_device_is_the_one_its_role_reads_and_the_others_read_their_partys(tmp_path):
+    f = bindings(tmp_path, FULL + 'device = "verity_cli.pearl_plus:capabilities"\ndata = "work.json"\n')
+    bound = R.list_bindings(f, R.load(REMOTE, REG))
+    assert R.list_device(bound, "prover-work", "prover") == {
+        "address": "127.0.0.1:7403", "runs": [[1, 1]], "data": str(tmp_path / "work.json"),
+        "device": "verity_cli.pearl_plus:capabilities"}
+    assert R.list_device(bound, "prover", "prover")["device"] == "run:capabilities"
+    assert R.list_device(R.list_bindings(bindings(tmp_path, FULL), R.load(REMOTE, REG)), "prover-work", "prover")[
+        "data"] == str(tmp_path / "device.json")
 
 
 def test_a_run_with_a_party_unbound_is_refused_before_any_party_starts(capsys, tmp_path):

@@ -28,6 +28,7 @@ pytest.importorskip("torch")
 
 import verity_difftest as D
 
+from verity.channel import canonical
 from verity.runtime import loop
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -53,7 +54,7 @@ Device, salted, fixed_root = SD.Device, RS.salted, RS.fixed_root
 
 def test_one_honest_run_of_each_is_accepted(tmp_path) -> None:
     exe = str(D.build(PACKAGE, "pouw-pearlplus"))
-    device = Device(tmp_path / "run")
+    device = Device(tmp_path / "run", loop.frame, canonical)
     kept: dict = {}
     coins, opening = salted(exe, fixed_root(tmp_path / "root"), b"pearl+ salt spec", kept)
     RS.serve(device, coins, opening)

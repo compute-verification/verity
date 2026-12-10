@@ -26,6 +26,7 @@ from pathlib import Path
 from verity_vllm.pipeline.commit_coins import COINS_PIPE, ROOT_PIPE
 
 from verity.runtime import loop
+from verity_cli import pearl_plus as PP
 
 HERE = Path(__file__).resolve().parent
 #: what a later ask is answered with: the salt pipe's reader refuses a line without the three fields
@@ -143,7 +144,7 @@ def split(device) -> Iterator[dict]:
 
 def after(args: argparse.Namespace) -> int:
     t = time.perf_counter()
-    device = SD.Device.of(Path(args.epoch), json.loads(Path(args.w).read_text()))
+    device = PP.device(Path(args.epoch), json.loads(Path(args.w).read_text()))
     with split(device) as seconds:
         r = RS.after(args.exe, device, os.urandom(64), state=Path(args.state))
     s = time.perf_counter() - t
