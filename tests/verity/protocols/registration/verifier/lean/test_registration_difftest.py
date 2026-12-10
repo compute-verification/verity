@@ -22,7 +22,7 @@ import pytest
 from hypothesis import strategies as st
 
 import verity_difftest as D
-from verity import device as S
+from verity.site import device as S
 from verity.protocols.registration.verifier import registration as G
 from verity.protocols.registration.verifier import site_log as L
 from verity_difftest import protocol as P

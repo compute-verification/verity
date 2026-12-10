@@ -41,7 +41,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from verity import device as S
+from verity.site import device as S
 from verity.channel import Refused
 from verity.protocols.registration.verifier import registration as G
 from verity_vllm import messages as M

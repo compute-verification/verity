@@ -43,7 +43,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from verity import device as S
+from verity.site import device as S
 from verity.site.device import Auditor, Malformed
 from verity.channel import canonical
 from verity.protocols.registration.verifier import site_log as L

@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 import pytest
-from verity import device as ST
+from verity.site import device as ST
 from verity.protocols.registration.verifier import registration as G
 from verity.protocols.registration.verifier import site_log as L
 

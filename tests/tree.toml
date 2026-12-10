@@ -120,10 +120,6 @@ path = "verity/release.py"
 means = "the formats of a network attester's release of a request: its headers and its watermark"
 
 [[tree]]
-path = "verity/site/device.py"
-means = "the registered hardware"
-
-[[tree]]
 path = "verity/protocol.py"
 means = "what a protocol declares"
 
@@ -165,7 +161,7 @@ means = "the commitment schemes"
 
 [[tree]]
 path = "verity/site/"
-means = "the Site in Lean (Core.Site, the package core_site): the registered hardware, folded from the registration log, and the views the protocols read"
+means = "the Site, the registered hardware, folded from the registration log, and the views the protocols read: in Lean (lean/: Core.Site, the package core_site) and in Python (device.py, with the readers of the data sheets)"
 
 [[tree]]
 path = "verity/__init__.py"

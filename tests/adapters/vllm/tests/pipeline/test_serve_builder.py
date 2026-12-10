@@ -15,7 +15,7 @@ import pytest
 
 from tests.pipeline.test_serve_advice import C, _served
 from tests.pipeline.test_serve_day import PROGRAM, _day, _opts, _params
-from verity import device as S
+from verity.site import device as S
 from verity.protocols.registration.verifier import registration as G
 from verity.protocols.registration.verifier import site_log as L
 from verity_vllm.pipeline.advice_code import format as I1
