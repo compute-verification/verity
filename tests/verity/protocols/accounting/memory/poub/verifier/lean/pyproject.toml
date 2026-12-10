@@ -75,11 +75,10 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "verity/errors.py",
           "verity/protocols/accounting/memory/poub/verifier/p2.py", "verity/protocols/accounting/memory/poub/verifier/p2_parties.py",
           # the remote session's manifest, whose parties and channels the declaration (`scheme.py`) reads
           "verity/protocols/accounting/memory/poub/verifier/session_parties.py",
-          # the honest provers and the period's prover side (`period_prover.py`, on `verifier_party.py`'s lines)
+          # the honest provers and the period's prover side (`period_prover.py`)
           "verity/protocols/accounting/memory/poub/prover/__init__.py", "verity/protocols/accounting/memory/poub/prover/audit_prover.py",
           "verity/protocols/accounting/memory/poub/prover/p2_prover.py", "verity/protocols/accounting/memory/poub/prover/period_prover.py",
           "verity/protocols/accounting/memory/poub/prover/p2_party_prover.py",
-          "verity/protocols/accounting/memory/poub/verifier/verifier_party.py",
           "verity/protocols/accounting/memory/poub/verifier/p2_lean.py", "verity/protocols/accounting/memory/poub/verifier/p2_case.py",
           "verity/protocols/accounting/memory/pous",
           "verity/protocols/accounting/memory/pous/prover",

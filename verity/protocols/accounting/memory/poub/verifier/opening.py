@@ -5,7 +5,7 @@ witness of PoUB's opening unit (`verity.protocols.accounting.memory.poub.verifie
 This module is the stand-in for the unit's proofs, not zero knowledge: `check` evaluates the unit's reference on the
 prover's own arguments, so the block, its payload, its receipt leaf, the plan row and every salt and path are in the
 caller's hands.  Proved, the verifier would hold them only inside the unit's proof and read its verdict.  No served
-session proves its openings: `period` and `verifier_party` send them to the verifier party in the clear
+session proves its openings: `period` sends them to the verifier in the clear
 (`audit.AuditRun.verify`), and only `benchmarks/one_stage/a8.py` proves one window's units in zero knowledge.
 
 For a sample (pass i of window t at step s, position p, block j = plan_i[p]) the prover stages one `BlockOpeningCheck`:
