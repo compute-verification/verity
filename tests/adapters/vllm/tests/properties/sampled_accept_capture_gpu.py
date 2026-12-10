@@ -386,10 +386,10 @@ def compile_sm90(cache: Path, dest: Path) -> None:
 def sm90_twin(card: dict[str, Any], sm90: Path, name: str) -> dict[str, Any]:
     """A kernel's sm_90a compile beside the card's: whether its PTX and machine code are the read ones (`PTX_BODY`,
     `CUBIN_TEXT`), and whether the card's PTX and SASS hold the same floating-point instructions as it, lane for lane."""
-    found = sorted(f for f in sm90.glob(f"*/{name}.ptx") if f.parent.name != "cache")
-    if len(found) != 1 or not found[0].with_suffix(".cubin").is_file():
-        return {"error": f"{len(found)} sm_90a compiles", "code_ok": False}
-    text, cubin = found[0].read_text(errors="replace"), found[0].with_suffix(".cubin")
+    twin = sm90 / card["ptx"].parent.name / f"{name}.ptx"
+    if not twin.is_file() or not twin.with_suffix(".cubin").is_file():
+        return {"error": "no sm_90a compile of this TTIR", "code_ok": False}
+    text, cubin = twin.read_text(errors="replace"), twin.with_suffix(".cubin")
     code = cubin_text(cubin.read_bytes(), name)
     sass = {"card": float_ops(disassemble(card["cubin"])), "sm90": float_ops(disassemble(cubin))}
     ptx = {"card": ptx_float_ops(card["ptx"].read_text(errors="replace")), "sm90": ptx_float_ops(text)}
