@@ -31,7 +31,7 @@ inputs = ["verity", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/veri
           "tools/difftest/python/verity_difftest",
           "adapters/vllm/verity_vllm/definitions/registry", "adapters/vllm/verity_vllm/definitions/numerics",
           "adapters/vllm/verity_vllm/definitions/__init__.py",
-          "adapters/vllm/verity_vllm/definitions/evidence.json", "adapters/vllm/verity_vllm/definitions/evidence.py",
+          "adapters/vllm/verity_vllm/definitions/evidence", "adapters/vllm/verity_vllm/definitions/evidence.py",
           "security/Definitions/Pouw/PearlC/RowPrimVectors.lean",
           "tests/adapters/vllm/tests/regression/store_io.py",
           "tools/research/src/research/__init__.py", "tools/research/src/research/__main__.py",

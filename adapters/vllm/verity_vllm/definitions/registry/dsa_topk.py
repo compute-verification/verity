@@ -81,7 +81,7 @@ M32 = 0xFFFFFFFF
 _CANONICAL = ("model-untested: the served row under VERITY_DSA_TOPK=canonical, which rewrites each top-k row past TOPK keys as "
               "`topk_set` in ascending index order, its tie rule read from vLLM d9105ea80 topk_histogram_4096.cuh:69-84, 380-548 "
               "(cooperative_topk's rows of 2049..16384 keys) and held by the served cooperative_topk's and persistent_topk's sets "
-              f"on synthetic rows ({EVIDENCE['dsa_topk_order_probe']['run_record']}); a captured served decode past TOPK keys under "
+              f"on synthetic rows ({EVIDENCE['dsa_topk_order_probe']['h200-sxm-141gb']['default']['run_record']}); a captured served decode past TOPK keys under "
               "it is its hardware check")
 _LONG_ROWS: dict[tuple[int, int], PrimitiveDefinition] = {}
 

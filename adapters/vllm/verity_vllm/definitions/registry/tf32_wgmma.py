@@ -14,7 +14,7 @@ from verity_vllm.definitions.registry.prims import F32
 
 M32 = 0xFFFFFFFF
 
-_STEP_PROBE = EVIDENCE["hopper_tf32_k8_step_probe"]["run_record"]
+_STEP_PROBE = EVIDENCE["tf32_k8_step_probe"]["h200-sxm-141gb"]["default"]["run_record"]
 _TF32_CONF = (f"exact-model-tested: a probe on a cc 9.0 GPU (132 SMs; {_STEP_PROBE}) fitted this k8 step alone (one group, "
               "26 bits, floor -133) on exact products after each f32 operand is rounded RNE to TF32")
 

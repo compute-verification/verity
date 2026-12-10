@@ -311,7 +311,7 @@ def nv_logf_no_ftz(C, a):
     return nv_logf(C, a, ftz=False)
 
 
-_LOGF = EVIDENCE["cc12_logf_capture"]
+_LOGF = EVIDENCE["logf_capture"]["rtx-pro-6000-server"]["default"]
 NvLogfV5 = definition("NvLogf", 5, nv_logf_no_ftz, (("a", F32),), F32, word=SM.NvLogfV4,
                       doc="libdevice __nv_logf without flush-to-zero on bits: NvLogf_v4 (every NaN result 0x7FFFFFFF)",
                       conformance="exact-model-tested: every word of torch.log's f32 CUDA kernel (log_kernel_cuda, libdevice "

@@ -49,7 +49,7 @@ from verity_vllm.definitions.registry.merge_attn_states import MergeAttnStates
 from verity_vllm.definitions.registry.prims import BF16, F32
 from verity_vllm.definitions.registry.sparse_mla_split import MufuLg2Ftz
 
-_B300 = EVIDENCE["glm53_b300_prefill_capture"]
+_B300 = EVIDENCE["glm53_b300_prefill_capture"]["b300-sxm-270gb"]["default"]
 _CONF = ("exact-model-tested; B300 (cc 10.3; vLLM d9105ea80, FlashInfer 0.6.18's trtllm-gen context kernels): property "
          "glm53_b300_prefill_capture (record {record}, run {run_record}), 30 dense prefills of 1 to 2048 keys (varlen, causal and "
          "with context), every one of the 46,832,320 output, lse and merged words equal to the kernel's twin, and 191 sampled rows "

@@ -81,8 +81,9 @@ declines that input, and the reference computes it.
 
 - `replay`: replays a recorded flat body over new arguments, which writes the body of a derived Program's function. It is
   torch-free.
-- `evidence`: the ids that conformance texts, provenance records and refusals cite, read from `evidence.json` and keyed by
-  the capture, probe or rule they identify.
+- `evidence`: the ids that conformance texts, provenance records and refusals cite, one file a run at
+  `evidence/<property>/<card>/<run>.json`: the capture or probe, the card file of the GPU it ran on, and `default` or the
+  run's label.
 - `tiny`: the tiny whole-model configurations (the vLLM tests' `TINY`, without bias, FP8's) that the registry's bindings and
   tests build served workloads at.
 

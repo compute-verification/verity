@@ -36,13 +36,13 @@ EVALUATORS = {
 #: The H200 capture that holds cuBLAS's served-default routes to these kernels' models, word for word: every split-K launch's words
 #: fit `contiguous-f32-forward` (`bf16_gemm_check.CUBLAS_SPLITK_HYPOTHESIS`) and none of its alternatives, at each split count the
 #: route pin reads (`bf16_gemm_check.default_cublas_route`); the decode-batch scan that maps those counts past M 256 is `scan`.
-_CAPTURE = EVIDENCE["glm53_bf16_gemm_capture"]
+_CAPTURE = EVIDENCE["glm53_bf16_gemm_capture"]["h200-sxm-141gb"]["default"]
 PROVENANCE = {
     "property": "glm53_bf16_gemm_capture (verity-vllm/glm53-bf16-gemm-capture/v3), tests/properties/glm53_bf16_gemm_capture_gpu.py",
     "record": _CAPTURE["record"],
     "record_served_default": _CAPTURE["record_served_default"],
     "art": _CAPTURE["art"],
-    "scan": f"{EVIDENCE['cublas_route_scan']['run_record']} (cublas_routes.json, its conditions bf16_gemm_check.ROUTE_CONDITIONS; "
+    "scan": f"{EVIDENCE['cublas_route_scan']['h200-sxm-141gb']['default']['run_record']} (cublas_routes.json, its conditions bf16_gemm_check.ROUTE_CONDITIONS; "
             "a shape in its route_records, that record's scan)",
     "device": "the capture node, cc 9.0 with 132 SMs, driver 580.173.02, torch 2.13.0+cu129 on the venv's libcublas.so.12, vLLM "
               "0.28.1rc1.dev472+gd9105ea80",

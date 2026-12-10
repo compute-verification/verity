@@ -672,7 +672,7 @@ def RoPEInterleavedRef(B, S, x, cos, sin):
 
 _GPTJ_CONF = ("superseded by RoPEHeadGptJ_v2 / RoPEGptJ_v2: a pairing permutation of RoPEHead_v1, the same RopeOut_v1/"
               "RopeOutAdd_v1 gates with (2i, 2i+1) in place of (i, i+D/2); vLLM d9105ea80's `rotary_embedding(is_neox=False)` "
-              f"(bf16, {EVIDENCE['cc12_difftest']['run_record']}) differs in 513 words of 17 of 60 difftest cases, every one an odd output "
+              f"(bf16, {EVIDENCE['mla_capture']['rtx-pro-6000-server']['default']['run_record']}) differs in 513 words of 17 of 60 difftest cases, every one an odd output "
               "whose products overflow f32: the kernel rounds y*cos and fuses x*sin, where NeoX's instantiation rounds x*sin")
 
 

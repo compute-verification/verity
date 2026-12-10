@@ -82,7 +82,7 @@ def test_bind_refuses_statics_outside_the_kernels_range(d, statics) -> None:
 def test_conformance_is_the_feature_kernels_capture() -> None:
     """Each Definition is exact-model-tested on the cc 12.0 capture of the feature kernel, whose run records it cites, and says
     that no capture holds the sort kernels."""
-    ev = EVIDENCE["cc12_embedding_backward_capture"]
+    ev = EVIDENCE["embedding_backward_capture"]["rtx-pro-6000-server"]["default"]
     for name in TF.__all__:
         d = getattr(TF, name)
         if not hasattr(d, "conformance"):

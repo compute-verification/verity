@@ -1,13 +1,24 @@
-"""The evidence the Definitions' conformance texts and the row kernels' provenance records cite, read from `evidence.json` and
-keyed by the capture or probe they identify: evidence-store art ids under the role each plays (``run_record``, the record a
-run published; ``art``, its output), record digests, the harness commits that ran them and capture dates; and the GPU card
-files (`card_files`) a binding reads a device's figures from."""
+"""The evidence the Definitions' conformance texts and the row kernels' provenance records cite, one file a run under `evidence/`
+read into ``EVIDENCE[property][card][run]``: the property is the capture or probe that ran, the card a card file's name
+(`card_files`), and the run ``default`` or, where a property has several runs on one card, its label.  A file holds evidence-store
+art ids under the role each plays (``run_record``, the record a run published; ``art``, its output), record digests, the harness
+commits that ran them and capture dates; `card_files` also gives the GPU card files a binding reads a device's figures from."""
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-EVIDENCE: dict[str, dict] = json.loads(Path(__file__).with_name("evidence.json").read_text())
+EVIDENCE_DIR = Path(__file__).with_name("evidence")
+
+
+def _tree(root: Path) -> dict[str, dict[str, dict[str, dict]]]:
+    tree: dict[str, dict[str, dict[str, dict]]] = {}
+    for f in sorted(root.glob("*/*/*.json")):
+        tree.setdefault(f.parent.parent.name, {}).setdefault(f.parent.name, {})[f.stem] = json.loads(f.read_text())
+    return tree
+
+
+EVIDENCE = _tree(EVIDENCE_DIR)
 
 CARDS = Path("calibration/hardware/cards")
 

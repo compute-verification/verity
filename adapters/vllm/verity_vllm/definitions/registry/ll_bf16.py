@@ -60,13 +60,13 @@ __all__ = ["LL_FMA_STEP", "LL_MUL_ADD_STEP", "LlBf16DotprodDot", "LlBf16DotprodD
 
 BF16, F32 = Array(16, BL.BIT), Array(32, BL.BIT)
 WARP = 32
-_CAPTURE = EVIDENCE["glm53_bf16_gemm_capture"]
+_CAPTURE = EVIDENCE["glm53_bf16_gemm_capture"]["h200-sxm-141gb"]["default"]
 CONFORMANCE = ("exact-model-tested: every gate word at K/N = 6144/256 and 7168/384, at the captured router M to 16, each launch the "
                "kernel bf16_gemm_check's dispatch table names, FMA 1 as the words decide it (FMA 0 misses 483 of the 7,040 dotprod "
                "words, FMA 1 none), on cc 9.0 with 132 SMs under vLLM's served default and the split-K-off variant: property "
                f"glm53_bf16_gemm_capture, record {_CAPTURE['record'][:16]}, {_CAPTURE['art']['record']} "
                "(tests/properties/glm53_bf16_gemm_capture_gpu.py)")
-_SKINNY = EVIDENCE["glm53_b300_eh_proj_capture"]
+_SKINNY = EVIDENCE["glm53_b300_eh_proj_capture"]["b300-sxm-270gb"]["default"]
 SKINNY_CONFORMANCE = ("exact-model-tested: every one of the 122,880 output words of eh_proj's skinny GEMM at K/N = 12288/6144 and 1, 2 "
                       "and 3 rows, at the plan's BS 256 VEC 4 and BS 64 VEC 8, FMA 1 as the words decide it (FMA 0 misses 3 "
                       "words on each probe row), the SASS's every product one FHFMA.BF16 with no FTZ, on cc 10.3 with 148 SMs "

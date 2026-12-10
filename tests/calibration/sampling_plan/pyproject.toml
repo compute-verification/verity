@@ -27,7 +27,7 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "verity/errors.py",
           # (verity_vllm.definitions.registry, whose package loads the numerics and the evidence table) and the response tie
           # (verity.protocols.accounting.network.prover, which loads the network attester's verifier)
           "adapters/vllm/verity_vllm/definitions/registry", "adapters/vllm/verity_vllm/definitions/numerics",
-          "adapters/vllm/verity_vllm/definitions/evidence.py", "adapters/vllm/verity_vllm/definitions/evidence.json",
+          "adapters/vllm/verity_vllm/definitions/evidence.py", "adapters/vllm/verity_vllm/definitions/evidence",
           "verity/protocols/accounting/network", "adapters/vllm/verity_vllm/__init__.py",
           "adapters/vllm/verity_vllm/definitions/__init__.py", "verity/circuits/ops", "verity/circuits/silicon",
           "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py",

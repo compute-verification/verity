@@ -24,7 +24,7 @@ vLLM d9105ea80's choice of kernel for the MoE gate (`GateLinear.forward`, `LLBf1
   reruns under it, on an H200 with the serving venv's python: one `tests/properties/glm53_bf16_gemm_capture_gpu.py --scan-run
   --served-default --scan-m LO:HI` process per model of `glm53,dsv4-pro`, phase of `linear,f32out,router` and M range,
   the ranges tiling 1:HI (the router's from 17; HI the largest launch served, which becomes `m_max`), then its
-  `--write-routes` over their scan.json files, which writes `cublas_routes.json` under that run's record (`CUBLAS_ROUTES["run_record"]`, which `evidence.json`'s `cublas_route_scan`
+  `--write-routes` over their scan.json files, which writes `cublas_routes.json` under that run's record (`CUBLAS_ROUTES["run_record"]`, which `evidence/cublas_route_scan/h200-sxm-141gb/default.json`
   names too) and refuses a gap, an overlap or two scans' conditions that differ.  A shape another capture scans under the same
   conditions (GLM-5.3's MTP eh_proj, `glm53_mtp_eh_proj_capture_gpu --add-routes`) is added after, under its own run record
   (`CUBLAS_ROUTES["route_records"]`);

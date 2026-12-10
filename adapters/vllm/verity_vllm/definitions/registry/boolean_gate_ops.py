@@ -324,7 +324,7 @@ LG2_COEFFS = (
 )
 #: the measurement the coefficients reproduce: ``lg2.approx.ftz.f32`` of ``0x3F800000 | m`` for every m (`registry.mla_capture`'s
 #: probe), the SHA-256 of the 2^23 little-endian u32 words
-_DIFFTEST, _CAPTURE = EVIDENCE["cc12_difftest"], EVIDENCE["dsv4_moe_capture"]
+_DIFFTEST, _CAPTURE = EVIDENCE["mla_capture"]["rtx-pro-6000-server"]["default"], EVIDENCE["dsv4_moe_capture"]["h200-sxm-141gb"]["default"]
 LG2_MEASURED = {"device": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "cc": "12.0",
                 "run_record": _DIFFTEST["run_record"], "words": 1 << 23,
                 "sha256": "7fd9be9a924e40a0ee18ba20e7f5158135112947597c8dd86131d3d4d8f9dbfa"}

@@ -83,7 +83,7 @@ SEG_CARRY = Tuple(I32, I32, I32, I32)
 M32 = 0xFFFFFFFF
 #: the most bits a sort key may have: an `I32Le_v1` operand that is nonnegative compares as unsigned
 KEY_BITS = 31
-_CAPTURE = EVIDENCE["cc12_embedding_backward_capture"]
+_CAPTURE = EVIDENCE["embedding_backward_capture"]["rtx-pro-6000-server"]["default"]
 _CONF = ("exact-model-tested: up to FEATURE_MAX ids (embedding_backward_feature_kernel), every captured word of an f32 table's "
          "gradient on cc 12.0 with 188 SMs (torch 2.14.0+cu130), 2,048 ids into V = 32,000 at H 512, 768, 1,024 and 1,536 (each "
          "entry's first 256 features), uniform and Zipf ids, deterministic or not, is numerics.torch_kernels' feature model's "

@@ -107,7 +107,7 @@ from verity_vllm.definitions.registry.fp8 import (
 from verity_vllm.definitions.registry.moe import ONE32, NvExpf
 from verity_vllm.definitions.registry.prims import BF16, F32
 
-_V4, _BLACKWELL = EVIDENCE["glm53_block_fp8_capture/v4"], EVIDENCE["blackwell_fp8_capture"]
+_V4, _BLACKWELL = EVIDENCE["glm53_block_fp8_capture"]["h200-sxm-141gb"]["v4"], EVIDENCE["blackwell_fp8_capture"]["rtx-pro-6000-server"]["default"]
 
 _CONF = ("exact-model-tested as the `_v3` forms at DOT = HopperE4m3QgmmaDot32_v1, of which these are the function "
          "(tests/program/test_fp8_moe_dot.py): vLLM d9105ea80's fused_moe_kernel (Triton 3.7.1) on cc 9.0 (132 SMs) at vLLM's defaults, "
@@ -262,7 +262,7 @@ def MoeExpertFp8BlockGemmWV3(B, S, xq, sx, g, w, ws):
 
 _ACT_CONF = ("model-untested: read from vLLM d9105ea80 fused_silu_mul_block_quant.cu and its build flags; not on the served cc 9.0 "
              "path (vLLM's defaults run silu_and_mul and the ue8m0 quant instead); glm53_block_fp8_capture/v3 compared it on cc 9.0 "
-             f"at VLLM_USE_DEEP_GEMM=0 (GO, {EVIDENCE['glm53_block_fp8_capture/v3']['run_record']})")
+             f"at VLLM_USE_DEEP_GEMM=0 (GO, {EVIDENCE['glm53_block_fp8_capture']['h200-sxm-141gb']['v3']['run_record']})")
 
 
 def check_act_statics(I: int, G: int) -> None:

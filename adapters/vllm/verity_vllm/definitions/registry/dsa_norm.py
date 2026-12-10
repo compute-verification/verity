@@ -68,7 +68,7 @@ _CONF = ("model-untested: read from the Triton kernel and its PTX at the commits
          "tests/properties/glm53_fused_rmsnorm_capture_gpu.py is its hardware check")
 _BLOCK_CONF = ("model-untested: read from vLLM d9105ea80's _fused_q_kv_rmsnorm_kernel and the cc 9.0 PTX and SASS Triton 3.7.1 compiles "
                f"from it (the module docstring); the q rows (N 1536) a cc 9.0 Commit committed "
-               f"({EVIDENCE['dsv4_q_norm_commit']['run_record']}) are its words "
+               f"({EVIDENCE['dsv4_q_norm_commit']['h200-sxm-141gb']['default']['run_record']}) are its words "
                "(tests/properties/test_dsv4_q_norm_commit.py), with no probe launch yet")
 _LATENT_CONF = "model-untested: DsaRMSNorm_v1's (above) and RoPEHeadGptJ_v2's, the row's two parts, each its own Definition's words"
 
