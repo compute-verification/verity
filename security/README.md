@@ -10,7 +10,8 @@ whose parties may be any and hold the prover (`Core.Spec.AllSoundWith`) is prove
 (`Core.Spec.AllWith.allSoundWith`), with the verifier and the prover alone (`Core.Spec.AllSoundFor`) its corollary
 (`Core.Spec.AllWith.allSoundFor`). The first guarantee over a spec is the inference-only policy's: its spec, and
 remote's for the policy's run inside its list, are sound at 0 for the policy's property of what the verifier holds
-(`Properties.Remote.Policy.Holds`, `RemoteHolds`). No lock lists any of them.
+(`Properties.Remote.Policy.Holds`, `RemoteHolds`). Their lock lists none as a guarantee: each statement is under
+`shape.frozen`, unstated.
 
 ## Start here
 

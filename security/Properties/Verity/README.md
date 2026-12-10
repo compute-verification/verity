@@ -12,7 +12,7 @@ Its verifier is the older composition (`Core.Protocol`), which the served period
 spec and its loop, the game and a spec's soundness are stated (`security/Properties/Spec/`), and a list's soundness
 from an entry's whose parties may be any and hold the prover (`Core.Spec.AllSoundWith`) is proved
 (`Core.Spec.AllWith.allSoundWith`), with the verifier and the prover alone (`Core.Spec.AllSoundFor`) its corollary
-(`Core.Spec.AllWith.allSoundFor`); no lock lists them.
+(`Core.Spec.AllWith.allSoundFor`); their lock lists neither as a guarantee (`shape.frozen`: unstated).
 
 **Imports.** These modules import what the `Properties.Verity` entry of `layers` lists
 (`security/Properties/lean-audit.json`): the older compositions' compiled code, the definitions and the composition's
