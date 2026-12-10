@@ -138,3 +138,48 @@ def test_a_rotary_outside_an_attention_module_is_not_the_dense_prefill():
     node = _rotary()
     node.enter = dataclasses.replace(node.enter, module=LAYER.removesuffix(".self_attn") + ".mlp")
     assert D.DsaDensePrefill().match(node, _b300((0, 1))) is None
+
+
+def _two(positions_a, positions_b):
+    ctx = _ctx([("a", list(positions_a)), ("b", list(positions_b))], slots=(*positions_a, *(64 + p for p in positions_b)))
+    ctx.header = dataclasses.replace(ctx.header, profile=B300)
+    return ctx
+
+
+def test_a_chunk_of_two_requests_with_context_reads_each_request_s_context_in_order_and_merges_each_row_over_its_own():
+    ctx = _two((3,), (2,))
+    _through_the_cat(ctx)
+    staged = D.DsaDensePrefill().match(_ragged(12, True, True, NEW_K, NEW_V, [view(66, (2, 8, 256), "bfloat16"), view(67, (2, 8))]), ctx)
+    assert isinstance(staged, Transparent)
+    assert isinstance(D.DsaDensePrefill().match(_mul(13, view(67, (8, 2), strides=(1, 8)), view(68, (8, 2))), ctx), Transparent)
+    dst = view(69, (16384, 576), "bfloat16")
+    rows = D.DsaDensePrefill().match(_node(14, "_C_cache_ops.gather_and_maybe_dequant_cache.default", GATHER,
+                                           [view(77, (2, 64, 576), "float8_e4m3fn"), dst, view(52, (2, 4), "int32"), view(53, (3,), "int32"),
+                                            view(54, (5,), "int32"), 5, "fp8", K_SCALE, None]), ctx)
+    assert isinstance(rows, Compute) and rows.rows == 5
+    assert rows.operands == (Gather(ROWS, (0, 1, 2, 64, 65)), Shared(K_SCALE)) and rows.outputs == (PerRow(view(69, (5, 576), "bfloat16")),)
+    ck, cv = view(71, (5, 8, 256), "bfloat16"), view(72, (5, 8, 256), "bfloat16", strides=(3584, 448, 1))
+    assert isinstance(D.DsaDensePrefill().match(_ragged(15, False, True, ck, cv, [view(73, (2, 8, 256), "bfloat16"), view(70, (2, 8))]), ctx),
+                      Transparent)
+    assert isinstance(D.DsaDensePrefill().match(_mul(16, view(70, (8, 2), strides=(1, 8)), view(74, (8, 2))), ctx), Transparent)
+    merged = D.DsaDensePrefill().match(_node(17, "_C.merge_attn_states.default", MERGE,
+                                             [view(75, (2, 8, 256), "bfloat16"), None, view(73, (2, 8, 256), "bfloat16"), view(74, (8, 2)),
+                                              view(66, (2, 8, 256), "bfloat16"), view(68, (8, 2)), None, None]), ctx)
+    assert isinstance(merged, Group)
+    assert [spec_label(p.spec) for p in merged.parts] == [f"RaggedMhaContextTrtllm_v1{{C={c},T=1,{STATICS}}}" for c in (3, 2)]
+    second = merged.parts[1]
+    assert second.operands[1:3] == (Shared(view(71, (2, 8, 256), "bfloat16", offset=3 * 2048)),
+                                    Shared(view(72, (2, 8, 256), "bfloat16", offset=3 * 3584, strides=(3584, 448, 1))))
+    assert second.operands[3] == Shared(view(64, (1, 8, 256), "bfloat16", offset=2048))
+    assert second.attribution == (("b", 2),) and second.outputs == (Shared(view(75, (8, 256), "bfloat16", offset=2048, strides=(256, 1))),)
+
+
+def test_a_request_without_context_in_a_dense_prefill_step_with_context_is_refused_by_name():
+    ctx = _two((3,), (0,))
+    _through_the_cat(ctx)
+    D.DsaDensePrefill().match(_ragged(12, True, True, NEW_K, NEW_V, [view(66, (2, 8, 256), "bfloat16"), view(67, (2, 8))]), ctx)
+    off = D.DsaDensePrefill().match(_node(14, "_C_cache_ops.gather_and_maybe_dequant_cache.default", GATHER,
+                                          [view(77, (2, 64, 576), "float8_e4m3fn"), view(69, (16384, 576), "bfloat16"),
+                                           view(52, (2, 4), "int32"), view(53, (3,), "int32"), view(54, (3,), "int32"), 3, "fp8", K_SCALE,
+                                           None]), ctx)
+    assert isinstance(off, Unsupported) and off.reason == "a request without context in a dense prefill step with context"

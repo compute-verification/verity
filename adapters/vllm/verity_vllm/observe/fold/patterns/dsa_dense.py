@@ -211,19 +211,21 @@ class DsaDensePrefill:
                 or dst.rank != 2 or dst.shape[1] != KVL + DR or latent.dtype != "float8_e4m3fn":
             return unsupported(node, "context gather is not the fp8 cache into bf16 [N,576] under one f32 scale", dst=repr(dst),
                                scale=repr(scale), dtype=a.get("kv_cache_dtype"))
-        if len(st["reqs"]) != 1:
-            return unsupported(node, "a dense prefill with context over more than one request", requests=len(st["reqs"]))
-        req, r0, _n = st["reqs"][0]
-        C = int(ctx.start.rows[len(ctx.start.rows) - st["M"] + r0][1])
-        if a.get("num_tokens") != C or C < 1:
-            return unsupported(node, "context gather rows are not the request's positions before its chunk", num_tokens=a.get("num_tokens"),
-                               context=C)
+        Cs = [int(ctx.start.rows[len(ctx.start.rows) - st["M"] + r0][1]) for _req, r0, _n in st["reqs"]]
+        if min(Cs) < 1:
+            return unsupported(node, "a request without context in a dense prefill step with context", context=Cs)
+        C = sum(Cs)
+        if a.get("num_tokens") != C:
+            return unsupported(node, "context gather rows are not each request's positions before its chunk, in request order",
+                               num_tokens=a.get("num_tokens"), context=Cs)
+        slots: list[int] = []
         try:
-            slots = kv_slots(ctx, req, C, layer=_module(node))
+            for (req, _r0, _n), c in zip(st["reqs"], Cs):
+                slots += kv_slots(ctx, req, c, layer=_module(node))
         except GeometryError as e:
             return unsupported(node, str(e))
-        st["C"] = C
-        return Compute(bind(Fp8KvDequantRow, N=KVL + DR), C, (Gather(latent, slots), Shared(scale)), (PerRow(_first(dst, C)),),
+        st["C"] = Cs
+        return Compute(bind(Fp8KvDequantRow, N=KVL + DR), C, (Gather(latent, tuple(slots)), Shared(scale)), (PerRow(_first(dst, C)),),
                        tuple(sorted(node.ids())), hint=f"{_module(node)}/context_rows", kernels=("gather_and_maybe_dequant_cache",),
                        pattern=self.name, roots=(None, _root(ctx, scale)))
 
@@ -239,18 +241,22 @@ class DsaDensePrefill:
         if a.get("output_lse", a.get("arg1")) is not None or "lse_ln" not in ctx_ or "lse_ln" not in new \
                 or (po.alloc, so.alloc, pl.alloc, sl.alloc) != (ctx_["out"].alloc, new["out"].alloc, ctx_["lse_ln"].alloc, new["lse_ln"].alloc):
             return unsupported(node, "merge_attn_states does not read the staged partials and their ln lse", prefix=repr(po), suffix=repr(so))
-        M, C, q = st["M"], st["C"], st["q"]
-        req, r0, n = st["reqs"][0]
-        if out.shape != (M, NH, DV) or out.dtype != "bfloat16" or ctx_["k"].shape[0] != C or ctx_["v"].shape[0] != C:
-            return unsupported(node, "merge output or context k / v rows differ from the chunk and its context", out=repr(out), C=C)
+        M, Cs, q = st["M"], st["C"], st["q"]
+        if out.shape != (M, NH, DV) or out.dtype != "bfloat16" or ctx_["k"].shape[0] != sum(Cs) or ctx_["v"].shape[0] != sum(Cs):
+            return unsupported(node, "merge output or context k / v rows differ from the chunk and its context", out=repr(out), C=Cs)
         statics = {n_: RAGGED_MHA_TRTLLM_GLM53[n_] for n_ in ("NH", "DN", "DR", "DV", "BN", "DOT", "SCALE")}
-        parts = [Compute(bind(RaggedMhaContextTrtllm, C=C, T=j + 1, **statics), 1,
-                         (Shared(_row(q, r0 + j, (NH, DN + DR))), Shared(ctx_["k"]), Shared(ctx_["v"]),
-                          Shared(_first(_row_block(new["k"], r0), j + 1)), Shared(_first(_row_block(new["v"], r0), j + 1))),
-                         (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if j == 0 else (),
-                         hint=f"{_module(node)}/dense_mha_context[C={C},T={j + 1}]", kernels=("fmhaSm103a", "merge_attn_states_kernel"),
-                         attribution=((req, C + j),), pattern=self.name)
-                 for j in range(n)]
+        parts: list[Compute] = []
+        c0 = 0
+        for (req, r0, n), C in zip(st["reqs"], Cs):
+            ck, cv = (_first(_row_block(ctx_[x], c0), C) for x in ("k", "v"))
+            parts += [Compute(bind(RaggedMhaContextTrtllm, C=C, T=j + 1, **statics), 1,
+                              (Shared(_row(q, r0 + j, (NH, DN + DR))), Shared(ck), Shared(cv),
+                               Shared(_first(_row_block(new["k"], r0), j + 1)), Shared(_first(_row_block(new["v"], r0), j + 1))),
+                              (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if not parts else (),
+                              hint=f"{_module(node)}/dense_mha_context[C={C},T={j + 1}]",
+                              kernels=("fmhaSm103a", "merge_attn_states_kernel"), attribution=((req, C + j),), pattern=self.name)
+                      for j in range(n)]
+            c0 += C
         return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
 
 
