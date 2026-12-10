@@ -1,7 +1,7 @@
 """Every Call of a stand-in capture evaluated on its captured operands and held to the capture: the Match of one card.
 
-    verity-vllm call-match capture --out CAP --plugin-site SITE [--arm triton|served] [--target JSON]   # one GPU
-    verity-vllm call-match check --capture CAP --out OUT [--shard I/K] [--jobs J]                        # CPU
+    verity-vllm call-match capture --out DIR --plugin-site SITE [--arm triton|served] [--target JSON]   # one GPU
+    verity-vllm call-match check --capture DIR/log --out OUT [--shard I/K] [--jobs J]                        # CPU
     verity-vllm call-match merge --out OUT SHARD_OUT...
 
 The stand-in is GLM-5.3 cut to one card: a TP8 rank's shapes at TP1 (8 heads, the dense and expert intermediates divided by
@@ -37,6 +37,9 @@ import numpy as np
 
 from verity_vllm import settings
 from verity_vllm.config import UsageError, option
+from verity_vllm.log import init_logger, write
+
+logger = init_logger(__name__)
 
 __all__ = ["COMMANDS", "CaptureOptions", "CheckOptions", "MergeOptions", "config", "main"]
 
@@ -104,8 +107,8 @@ def capture(a: CaptureOptions) -> int:
             from huggingface_hub import hf_hub_download
             try:
                 (ck / name).write_bytes(Path(hf_hub_download(REPO, name, revision=REVISION)).read_bytes())
-            except Exception as e:  # noqa: BLE001
-                print(f"[call-match] {name}: {type(e).__name__}: {e}", flush=True)
+            except (OSError, ValueError) as e:
+                logger.warning("%s: %s: %s", name, type(e).__name__, e)
     if not (ck / "tokenizer.json").is_file():
         raise UsageError("no tokenizer.json: give --tokenizer-from, or a Hugging Face cache that holds it")
     manifest = {"hf_home": settings.HF_HOME or "",
@@ -123,14 +126,14 @@ def capture(a: CaptureOptions) -> int:
            "PYTHONPATH": os.pathsep.join([str(site), settings.PYTHONPATH or ""])}
     target = {**ARMS[a.arm]["target"], "batch_invariant": False, **json.loads(a.target)}
     args = [sys.executable, "-m", "verity_vllm.pipeline.cli", "m1-capture", "--workload", str(out / "workload.json"),
-            "--out", str(out / "cap"), "--checkpoints", str(out / "checkpoints.json"), "--case", ROLE,
+            "--out", str(out / "log"), "--checkpoints", str(out / "checkpoints.json"), "--case", ROLE,
             "--snapshot-steps", ",".join(str(s) for s in range(chunks + a.decode)),
             "--snapshot-max-bytes", str(8 << 30), "--snapshot-max-bytes-op", str(8 << 30), "--snapshot-roots",
             "--target", json.dumps(target),
             *(x for kv in ARMS[a.arm]["engine"] for x in ("--engine-arg", kv)),
             "--engine-arg", 'load_format="dummy"', "--engine-arg", "max_model_len=4096",
             *(x for k, v in CLASS_G_SERVED.items() for x in ("--engine-arg", f"{k}={v}"))]
-    print("[call-match]", " ".join(args), flush=True)
+    logger.info("%s", " ".join(args))
     return subprocess.call(args, env=env)
 
 
@@ -168,6 +171,10 @@ def _vm_bytes() -> int:
     return 0
 
 
+#: what a Call's evaluation raises on operands or a Definition it can't evaluate, counted as that Call's reason
+EVAL_ERRORS = (ArithmeticError, AssertionError, AttributeError, LookupError, OSError, RuntimeError, TypeError, ValueError)
+
+
 def _alarm(*_: Any) -> None:
     raise TimeoutError("over the Call's time")
 
@@ -192,6 +199,7 @@ class _Children:
         limit = _vm_bytes() + self.extra
         pid = os.fork()
         if pid == 0:
+            out: dict = {"error": "an exception outside EVAL_ERRORS"}
             try:
                 resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
                 signal.signal(signal.SIGALRM, _alarm)
@@ -199,12 +207,13 @@ class _Children:
                 out = {"ok": fn()}
             except MemoryError:
                 out = {"error": f"over {self.extra >> 30} GiB"}
-            except BaseException as e:  # noqa: BLE001
+            except EVAL_ERRORS as e:
                 out = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
-            try:
-                path.write_text(json.dumps(out, default=str))
             finally:
-                os._exit(0)
+                try:
+                    path.write_text(json.dumps(out, default=str))
+                finally:
+                    os._exit(0)
         self.running[pid] = (path, tag)
 
     def wait(self) -> tuple[dict, Any]:
@@ -224,6 +233,7 @@ def _row() -> dict:
 
 def check(a: CheckOptions) -> int:
     from verity.circuits.evaluation import evaluate_batch
+
     from verity_vllm.check import fold_compare
     from verity_vllm.check.fold_compare import SnapshotStore, Values, _attach_specs
     from verity_vllm.check.match import call_eval
@@ -238,9 +248,9 @@ def check(a: CheckOptions) -> int:
     shard, of = int(m_[1]), int(m_[2])
     for dt in ("float8_e4m3fn", "float8_e5m2", "float8_e8m0fnu"):
         fold_compare._NP.setdefault(dt, np.uint8)
-    cap, out = Path(a.capture) / "cap", Path(a.out)
+    log, out = Path(a.capture), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    events = list(read_log(cap / "log.jsonl.gz"))
+    events = list(read_log(log / "log.jsonl.gz"))
     where = {e.id: (e.step, e.module, e.op if isinstance(e, DispatchEnter) else e.fn)
              for e in events if isinstance(e, (DispatchEnter, TritonLaunch))}
 
@@ -254,10 +264,10 @@ def check(a: CheckOptions) -> int:
     res = fold(events, profile, strict=False, with_program=False)
     _attach_specs(res)
     fold_s = round(time.time() - t0)
-    print(f"[check] fold {fold_s}s: {len(res.instances)} Calls, {res.report.unsupported} refused launches, "
-          f"{len(res.errors)} errors", flush=True)
-    store = SnapshotStore(cap)
-    vals = Values(res, store, _CosSin(res.params[-1][1], cap / "cos_sin_cache.npy"))
+    logger.info("fold %ds: %d Calls, %d refused launches, %d errors", fold_s, len(res.instances), res.report.unsupported,
+                len(res.errors))
+    store = SnapshotStore(log)
+    vals = Values(res, store, _CosSin(res.params[-1][1], log / "cos_sin_cache.npy"))
     writes = call_eval.write_events(res)
 
     def evaluate_one(m: dict) -> dict:
@@ -298,7 +308,7 @@ def check(a: CheckOptions) -> int:
         note(m, kind, None if kind == "exact" else (tw.get("why") or json.dumps(
             {k: v for k, v in tw.items() if k != "first_diff"})), tw)
         if kind == "mismatched":
-            print(f"[check] mismatched {m['_spec'].id} event {m['event']}: {tw}", flush=True)
+            logger.info("mismatched %s event %s: %s", m["_spec"].id, m["event"], tw)
 
     for m in mine:
         if deadline is not None and time.time() > deadline:
@@ -328,9 +338,12 @@ def _plain(r: dict) -> dict:
     return {**{k: r[k] for k in (*COUNTS, "words", "words_off")}, "specs": sorted(r["specs"]), "reasons": dict(r["reasons"])}
 
 
+def _launch_key(t: dict) -> tuple[int, int, str]:
+    return (-1 if t["step"] is None else t["step"], -1 if t["layer"] is None else t["layer"], str(t["launch"]))
+
+
 def _sorted(doc: dict) -> dict:
-    key = lambda t: (t["step"] if t["step"] is not None else -1, t["layer"] if t["layer"] is not None else -1, str(t["launch"]))  # noqa: E731
-    return {**doc, "by_launch": sorted(doc["by_launch"], key=key), "by_role": dict(sorted(doc["by_role"].items()))}
+    return {**doc, "by_launch": sorted(doc["by_launch"], key=_launch_key), "by_role": dict(sorted(doc["by_role"].items()))}
 
 
 def _add(into: dict, r: dict) -> None:
@@ -347,9 +360,9 @@ def _print(doc: dict) -> None:
     for role, r in doc["by_role"].items():
         for k in COUNTS:
             total[k] += r[k]
-        print(f"{role:40s} exact {r['exact']:6d} mismatched {r['mismatched']:4d} not evaluated {r['not_evaluated']:5d} "
-              f"refused {r['refused']:4d}  {sorted(r['reasons'].items(), key=lambda kv: -kv[1])[:2]}", flush=True)
-    print(f"{'total':40s} " + " ".join(f"{k} {v}" for k, v in total.items()), flush=True)
+        write(f"{role:40s} exact {r['exact']:6d} mismatched {r['mismatched']:4d} not evaluated {r['not_evaluated']:5d} "
+              f"refused {r['refused']:4d}  {sorted(r['reasons'].items(), key=lambda kv: -kv[1])[:2]}")
+    write(f"{'total':40s} " + " ".join(f"{k} {v}" for k, v in total.items()))
 
 
 def merge(a: MergeOptions) -> int:

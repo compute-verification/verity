@@ -10,10 +10,10 @@ import dataclasses
 from typing import Any
 
 import numpy as np
-
 from verity.circuits.defs import PrimitiveDefinition, bind
 from verity.circuits.evaluation.reference import evaluate_region
 from verity.circuits.program import Program
+
 from verity_vllm.check.fold_compare import _component_ranges, _in_place
 
 __all__ = ["call_twin", "constant_words", "embedding_operands", "later_snapshots", "operands", "producer_words", "write_events"]

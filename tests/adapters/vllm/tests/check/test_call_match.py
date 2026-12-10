@@ -14,7 +14,7 @@ def _shard(tmp_path, i, of, exact, reasons):
     d.mkdir()
     row = {"exact": exact, "mismatched": 0, "not_evaluated": sum(reasons.values()), "refused": 0, "words": 8 * exact,
            "words_off": 0, "specs": ["RmsNorm_v1"], "reasons": reasons}
-    doc = {"capture": "CAP", "shard": [i, of], "fold": {"calls": 9}, "evaluated": exact + sum(reasons.values()),
+    doc = {"capture": "LOG", "shard": [i, of], "fold": {"calls": 9}, "evaluated": exact + sum(reasons.values()),
            "by_launch": [{"step": 0, "layer": 0, "launch": "rms_norm", **row}], "by_role": {"norm.rms": row}}
     (d / "table.json").write_text(json.dumps(doc))
     return str(d)
