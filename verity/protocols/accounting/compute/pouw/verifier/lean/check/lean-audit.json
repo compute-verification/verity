@@ -128,7 +128,7 @@
    "why": "the program is code: Lean core only, no Mathlib and nothing of Security"
   },
   "PouwVerifier.Period": {
-   "imports": ["CoreProtocol.Account", "CoreProtocol.Cli", "PouwVerifier.Credit", "PouwVerifier.CreditOnce"],
+   "imports": ["CoreAccount", "CoreProtocol.Cli", "PouwVerifier.Credit", "PouwVerifier.CreditOnce"],
    "except": [],
    "why": "the program is code: Lean core only, no Mathlib and nothing of Security"
   },

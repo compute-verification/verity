@@ -16,6 +16,7 @@ Not yet: compilation, which comes first, has no directory and accepts every circ
 | --- | --- | --- |
 | a scheme | what a protocol declares to the layer (its blocks and each one's cost, its conditions on the log, its charges, its settings) and the bound it gets back | `scheme.py` |
 | the declarations | each scheme's name, the one a configuration lists, to the module that registers it | `../run/schemes.py` |
+| the account | what each protocol's published amounts are about, and the rows an auditor reads (`core_account`, Lean) | `verifier/lean/` |
 | PoUW | compute: credits the registered model's matrix products (`pearl-plus`) | `compute/pouw/` |
 | PoUS and the memory wipe | memory: the bits of the registered values the memory held through a session (`pous`), and the wipe (`wipe`) | `memory/pous/` |
 | PoUB | memory: the bits of a registered store read from memory, epoch by epoch (`bandwidth`, `poub`) | `memory/poub/` |

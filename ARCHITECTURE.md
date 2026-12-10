@@ -219,14 +219,14 @@ verity/
   runtime/         runs any spec's parties: their messages, clocks, coins and what a device keeps; the transcript
   protocols/       each protocol with what it needs of verifier/, prover/ (with the GPU code it runs) and attester/
     proof/         flock, spot, recursion, spot_flock, spot_flock_recursion: what the other protocols call to prove
-    accounting/    compilation first, then compute/pouw, memory/pous, memory/poub, network
+    accounting/    compilation first, then compute/pouw, memory/pous, memory/poub, network; the account
     registration/  runs once, before any challenge: the circuit compiler, the commitments to other information
     policy/        training_detection/inference_only, on accounting/
     remote/, onsite/  the two lists an auditor accepts, each a spec
     run/           no protocol: the Lean both lists read, and the auditor device's challenger service
     experimental/  a protocol being tried, which no configuration lists: dither, pearl_c4
-    interface/     the spec format and build in Lean, with the shape of every protocol's check, the registered
-                   hardware's type and the account, which every protocol's package reads
+    interface/     the spec format and build in Lean, with the shape of every protocol's check and the
+                   registered hardware's type, which every protocol's package reads
   circuits/        the circuit language; ops/ holds the circuits a protocol names
   commitments/     hiding commitments, the one hash, signatures, and their GPU code
 adapters/

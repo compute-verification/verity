@@ -1,11 +1,11 @@
 module
 
-public import CoreProtocol.Account
+public import CoreAccount
 public import CoreProtocol.Cli
 public import CoreProtocol.Ratio
 public import PousVerifier.Certificate
 public import PousVerifier.Run
-meta import CoreProtocol.Account
+meta import CoreAccount
 meta import CoreProtocol.Cli
 meta import CoreProtocol.Ratio
 meta import PousVerifier.Certificate

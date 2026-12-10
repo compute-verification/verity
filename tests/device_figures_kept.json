@@ -19,7 +19,7 @@
     {"file": "verity/circuits/evaluate/Evaluate/Libdevice.lean", "count": 1, "lane": "circuits", "why": "0x3F400000 (1061158912), the bits of the float 0.75, not an L2 size in bits: logf's range reduction"},
     {"file": "verity/circuits/silicon/cast.py", "count": 1, "lane": "circuits", "why": "0x3F400000 (1061158912), the bits of the float 0.75, not an L2 size in bits: an e2m1 rounding bound"},
     {"file": "verity/protocols/accounting/compute/pouw/verifier/lean/scripts/fp8atom_cover.json", "count": 4, "lane": "compute-accounting", "why": "indices into fp8atom_vectors.py's steps and adds (4187, 1830, 2430, 2617), not a device's figures"},
-    {"file": "verity/protocols/interface/CoreProtocol/AccountExample.lean", "count": 2, "lane": "proofs", "why": "a made-up Site of the account's example: its disk's bandwidth (2000000000000) and its boundary link's rate (400000000000), round numbers of no card"},
+    {"file": "verity/protocols/accounting/verifier/lean/CoreAccountExample.lean", "count": 2, "lane": "proofs", "why": "a made-up Site of the account's example: its disk's bandwidth (2000000000000) and its boundary link's rate (400000000000), round numbers of no card"},
     {"file": "verity/protocols/proof/flock/prover/python/verity_flock/tail_pieces.py", "count": 1, "lane": "proofs", "why": "0x3F400000 (1061158912), the bits of the float 0.75, not an L2 size in bits: logf's range reduction"}
   ]
 }
