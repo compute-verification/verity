@@ -45,7 +45,7 @@ table, and salts fresh from the operating system or from `randomness`'s stream u
 
 - From the workload: each unit's values as computed, and the circuit's layout that says which rows they fill
   (`periods/interface.py`, `Window.record`).
-- From `run`: the window's domain (`window.py`), a fresh salt key for each step, and registration before any coin.
+- From the protocol that calls it: the window's domain (`window.py`), a fresh salt key for each step, and registration before any coin.
 - It gives: the roots the docket registers, the openings a sampled member's proof reads (`periods/flock_inputs.py`), and
   the reads of a committed row at a hidden position (`gates/frame_v3.py`).
 

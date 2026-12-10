@@ -153,7 +153,7 @@ means = "runs parties over channels (pipes, framing, handshake)"
 
 [[tree]]
 path = "verity/protocols/"
-means = "the protocols, in three layers, the proof, accounting and policy layers, each a directory of its own, with registration and the whole run's verifier beside them; no protocol is on top"
+means = "the protocols, in three layers, the proof, accounting and policy layers, each a directory of its own, with registration and the two lists, remote and on site, beside them; no protocol is on top"
 
 [[tree]]
 path = "verity/circuits/"
@@ -289,7 +289,7 @@ means = "the inference-only check as a scheme that charges nothing, registered a
 
 [[tree]]
 path = "verity/protocols/registration/"
-means = "the accounting protocol that runs once, before any challenge: the hardware against its data sheets, the circuit compiler, the commitments to other information, every device accounted for"
+means = "the protocol that runs once, before any challenge: the hardware against its data sheets, the circuit compiler, the commitments to other information, every device accounted for"
 protocol = true
 
 [[tree]]
@@ -304,7 +304,7 @@ protocol = true
 
 [[tree]]
 path = "verity/protocols/run/"
-means = "no protocol: the whole run's verifier, which makes the subprotocols' verdicts one on one registration, their named values tied by key, and the composition remote's and on site's lists still read"
+means = "no protocol: the older format's composition, which makes the subprotocols' verdicts one on one registration, their named values tied by key, the Lean remote's and on site's lists read to join their entries, and the auditor device's challenger service"
 
 [[tree]]
 path = "verity/protocols/run/period.py"
