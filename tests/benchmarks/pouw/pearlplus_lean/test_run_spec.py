@@ -1,5 +1,5 @@
-"""Pearl+'s run as a spec on the runtime (`PouwVerifier.PearlPlus.RunSpec`, which `pouw-pearlplus spec` hosts), its
-two runs for an epoch. In each, the prover and the verifier ask the Lean loop for their moves, and the verifier's coin
+"""Pearl+'s run as a spec on the runtime (`PouwVerifier.PearlPlus.RunSpec`, which `pouw-pearlplus spec` hosts with its
+statement said first), its two runs for an epoch. In each, the prover and the verifier ask the Lean loop for their moves, and the verifier's coin
 session is its own private flip, its commitment and opening Lean's. In the run before serving the prover is given the
 fixed operands' root, the verifier opens the salt coin after it, and the verifier's device keeps the salt session's
 commitment. The prover's device (`pearl_c_vllm/run_spec_device.py`) then serves one pass at the served size (the pouw
@@ -32,7 +32,7 @@ from verity.runtime import loop
 
 ROOT = Path(__file__).resolve().parents[4]
 PACKAGE = ROOT / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "verifier" / "lean" / "pearlplus"
-#: the place of the run of over(matmul) in the run's order
+#: the place of the run of over(matmul) in the order of the run on the statement
 MATMULS = 6
 pytestmark = [pytest.mark.slow, pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")]
 
@@ -58,16 +58,17 @@ def test_one_honest_run_of_each_is_accepted(tmp_path) -> None:
     device.serve(coins, opening)
     assert list(kept) == [PROTOCOL]
 
-    spec = loop.Hosted.of((exe, "spec"), PROTOCOL)
+    spec = loop.Hosted.of((exe, "spec"), RS.STATED)
     assert spec.parties == ("prover", "verifier")
     r = RS.after(exe, device, b"pearl+ run spec", kept)
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
     bits = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record"]
-    members = sorted(tuple(b["run"]) for b in bits if len(b["run"]) == 2)
+    inner = int(RS.INNER)
+    members = sorted(tuple(b["run"]) for b in bits if len(b["run"]) == 3)
     assert members and all(b["bit"] for b in bits), bits
-    assert sorted({tuple(b["run"]) for b in bits} - set(members)) == [(), (MATMULS,)]
+    assert sorted({tuple(b["run"]) for b in bits} - set(members)) == [(), (inner,), (inner, MATMULS)]
     sent = Counter((p, e.channel) for p in spec.parties for e in r.transcripts[p]
                    if e.dir == "out" and e.channel in spec.parties)
-    assert sent == {("prover", "verifier"): 2 + len(members), ("verifier", "prover"): 3}
+    assert sent == {("prover", "verifier"): 1 + 2 + len(members), ("verifier", "prover"): 3}
     assert json.loads(RS.received(spec, r.transcripts["prover"], 0)) == coins

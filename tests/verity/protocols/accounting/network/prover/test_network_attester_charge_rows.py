@@ -10,7 +10,7 @@ import pytest
 
 from verity.commitments import hm96
 from verity.commitments.rowleaf import SCHEMA_HM96_SHA512_ROW_V2 as SCHEMA
-from verity.protocols.interface.charge import arith_encode as AE, charge_chain as CC
+from verity.circuits.charge import arith_encode as AE, charge_chain as CC
 from verity.protocols.proof.spot.prover import produced as PP
 from verity.protocols.accounting.network.prover import charge_check as CK
 from verity.protocols.accounting.network.prover import charge_rows as CR

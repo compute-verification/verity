@@ -154,9 +154,9 @@ one for the period. The period's error, of a flow and of a moment alike, is its 
 answer's where the amount's error is stated once for the period, which two answers cannot both do. An error of 1 or more
 prints "no bound at this period", and what no accepted answer covers is "not audited: charged at capacity", as is the
 memory of a device's sheet that none of its leaves holds.
-`Account.Example.account` is the example protocol's value; every other protocol's is written with that
-protocol. A caller that holds the Site as JSON, as the registration's view does under `site`, decodes it with
-`Core.Site.ofJson`, which reads exactly what `Site.toJson` writes.
+`Account.Example.account` (`CoreProtocol/AccountExample.lean`) is the example protocol's value; every other
+protocol's is written with that protocol. A caller that holds the Site as JSON, as the registration's view does under
+`site`, decodes it with `Core.Site.ofJson`, which reads exactly what `Site.toJson` writes.
 
 ## Properties
 
@@ -177,22 +177,27 @@ round trips and refusals; `core-protocol-example` runs it.
 ## A spec, and the one loop every party runs (`CoreProtocol/Spec.lean`, `Build.lean`, `Subparties.lean`, `Cursor.lean`, `Host.lean`, `Rec.lean`)
 
 A spec (`Core.Spec`) is one run of a protocol: its parties and its rounds in order (`Core.Order`). A round is one
-message (`Core.Message`): its sender, its receivers, its size, the coins it takes, its times, and the function of
-what its sender holds that computes it, which may abort. The last round is the verifier's, and its message is the
-run's bit. A spec imports another by a run of it in its own order (`Order.run`, `Spec.run`), and holds of that run
-only its bit. The run's prover is given a function of the importing spec's prover's input (`Spec.run`), and in
-`Order.run` also of what that prover holds of the importing run when the run starts. Two specs import others and add no round but their last: a list of specs is the spec that runs each in
-turn (`Spec.list`), and a spec over a family is the spec that runs it once for each member, its statement a statement
-of the imported spec for each (`Spec.over`; in another spec's order, `Spec.each`). A spec on another statement
-(`Spec.on`) runs at the statement a function gives of its own, so a list whose entries state one value holds that
-value once; and a spec's last round can also hold a function of its parameters, its statement and what the verifier
-holds of the run (`Spec.also`).
+message (`Core.Message`): its sender, its receivers, its size, the coins it takes, its times, and the function of what
+its sender holds that computes it, which may abort. The last round is the verifier's, and its message is the run's bit.
+A spec imports another by a run of it in its own order (`Order.run`, `Spec.run`), and holds of that run only its bit.
+The run's prover is given a function of the importing spec's prover's input (`Spec.run`), and in `Order.run` also of
+what that prover holds of the importing run when the run starts. Two specs import others and add no round but their
+last: a list of specs is the spec that runs each in turn (`Spec.list`), and a spec over a family is the spec that runs
+it once for each member, its statement a statement of the imported spec for each (`Spec.over`; in another spec's order,
+`Spec.each`). A spec on another statement (`Spec.on`) runs at the statement a function gives of its own, so a list whose
+entries state one value holds that value once; a spec taking its parameters and its statement from others
+(`Spec.taking`) runs at those a function gives of its own, and where the function refuses, the verifier's last round
+refuses by that name; and a spec's last round can also hold a function of its parameters, its statement and what the
+verifier holds of the run (`Spec.also`).
 
 A statement is a message. A spec's `order pp x` is its order after its statement `x` is said. Where the spec that holds
 a run has said `x` in a round of its own, the run starts there (`Spec.run pp x`). Where none has, the run is of
 `Spec.stated`: the prover's first message is the statement, the verifier sends it to the run's other parties where
 there are any, the rest is one run of the spec on it, and the bit is that run's where the verifier's relay is the first
-message. The statement is then no parameter of the run: the record holds it as the run's first message.
+message. The statement is then no parameter of the run: the record holds it as the run's first message. Every
+executable serves a spec with a statement to the loop this way (`Hosted.stating`, under `stated(ID)`), and a request
+names no statement: every request reads the statement `null`. A list's entries are the unstated specs, the list itself
+said first.
 
 `build S pp p x given` is party `p`'s algorithm for the spec `S` at public parameters `pp`: one loop
 (`Order.walk`), the same for every party and every spec. Given the messages its device has received and sent, each
@@ -221,7 +226,7 @@ run's bit, abort, or done. What the loop holds a party to:
 `Spec.verdictAt` is the verifier's bit from what it holds at a reading of its clock (`Spec.verdict` at the latest
 time among its entries), its own entries to no one, the runs' bits, left out. `Core.Hosted` is a spec with its codecs,
 and `Hosted.main specs` is the command line that answers one request a line. One process holds one party's part in one
-run (`Core.Opened`): `open` names the spec, its parameters and statement, the party and what it is given; `hold` adds a message the party
+run (`Core.Opened`): `open` names the spec, its parameters, the party and what it is given; `hold` adds a message the party
 sent or received, so its bytes cross once; `keep` stores a message its device keeps; and `next` is the loop's next
 move at the device's clock and fresh bytes, walked from where the walk stands (`Core.Cursor`),
 which is the walk of every message held (`Opened.walk`); `open` with `check` walks both and refuses a move they differ on. A request is one line, and its bytes are hex in it; where `open` or `hold`

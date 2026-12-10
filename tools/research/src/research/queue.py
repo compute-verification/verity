@@ -5055,13 +5055,15 @@ def reaches(paths: Iterable[str], reach: Iterable[str]) -> bool:
 
 #: `PREFLIGHT_TEST_PATHS` by the directory pytest runs in
 PREFLIGHT_TESTS = _by_suite(PREFLIGHT_TEST_PATHS)
-#: lints the preflight runs on the merged tree only when the change reaches what they judge (`reaches`): they take about 20 s
-#: and 40 s, and a train that fails one of them loses its hour-long check
-PREFLIGHT_LINTS = (("tests/test_no_wall_clock.py", ("tests/",)), ("tests/adapters/vllm/tests/lint", ("adapters/vllm/",)))
+#: lints the preflight runs on the merged tree only when the change reaches what they judge (`reaches`): they take about 20 s,
+#: 40 s and 20 s, and a train that fails one of them loses its hour-long check. A path may name one test of its file (`FILE::TEST`):
+#: the vLLM adapter's dead-module test is marked slow, so the quick tier leaves it out and only the whole check fails it
+PREFLIGHT_LINTS = (("tests/test_no_wall_clock.py", ("tests/",)), ("tests/adapters/vllm/tests/lint", ("adapters/vllm/",)),
+                   ("tests/adapters/vllm/tests/test_no_dead_modules.py::test_no_new_dead_modules", ("adapters/vllm/",)))
 #: the merged tree's environment, as the quick tier's `uv run --locked` has it (a fresh tree syncs from uv's cache in seconds)
 PREFLIGHT_SYNC = ("uv", "sync", "--locked", "--all-packages", "--extra", "torch-cpu", "-q")
 #: what the merged tree's checks may take together; what hasn't finished by then is named and refuses nothing: the sync, `pins.py
-#: --stale` and the invariant tests take seconds, and `PREFLIGHT_LINTS` add up to a minute
+#: --stale` and the invariant tests take seconds, and `PREFLIGHT_LINTS` add up to under a minute and a half
 PREFLIGHT_CHECKS_S = 120.0
 #: what the preflight's read of the marked heads (`Preflight._collisions`) may take: a budget of its own, which ends before
 #: `PREFLIGHT_CHECKS_S` starts, so the read never costs a lint its time.  The read is one pull of the open PRs' marks, one
@@ -6089,7 +6091,8 @@ class Preflight:
         for d, files in PREFLIGHT_TESTS:
             if want(f"tests:{d}") and (present := [f for f in files if (wt / d / f.partition("::")[0]).is_file()]):
                 got(f"tests:{d}", pytest_failures(run, py, wt / d, present))
-        lints = [(path, reach) for path, reach in PREFLIGHT_LINTS if want(f"tests:{path}") and (wt / path).exists()]
+        lints = [(path, reach) for path, reach in PREFLIGHT_LINTS
+                 if want(f"tests:{path}") and (wt / path.partition("::")[0]).exists()]
         changed = _out(self.repo, "diff", "--name-only", base, tree).split() if lints else []
         for path, reach in lints:
             if reaches(changed, reach):
@@ -6190,7 +6193,8 @@ def ready(github, store, number: int | None, by: str, tier: Callable[[PR], str |
     head marked ready (`same_tree_mark`) is marked without running the tier again.  A head drive or the lander ejected is refused
     unless ``again`` (a re-mark at an ejected head would fail a second train on the same line).  Before any of it, a PR
     `PR.outside` refuses (its head on another repository than ``github``'s, or an author the organization doesn't have) is
-    refused, then ``goals`` (`goal_gate`) warns, on stderr, of a PR whose body names no live goal of the Goals page and no
+    refused, and so is one whose body names no owner (`PR.owner`), since no land verdict on it counts (`review_owners`), then
+    ``goals`` (`goal_gate`) warns, on stderr, of a PR whose body names no live goal of the Goals page and no
     `Issue: none: REASON`, and goes on, then ``preflight`` (`Preflight`; None with `--no-preflight`) refuses a head that would break
     `next`, with the fix.  With ``sha`` (`--sha`) it marks only that head: GitHub's head lags a push by seconds (`git push &&
     research queue ready N --mark` can mark the old head), so it reads again, up to `SHA_READS` times, and refuses when GitHub
@@ -6230,6 +6234,11 @@ def _ready(github, store, number: int | None, by: str, tier: Callable[[PR], str 
         print(f"research queue ready: #{pr.number} is not marked: GitHub has its head at {pr.head[:12]}, not {sha[:12]}, after "
               f"{SHA_READS} reads {SHA_WAIT_S:g} s apart. Push {sha[:12]} to the PR's branch (or pass the head GitHub shows), then "
               "run this again", file=sys.stderr)
+        return 1, pr, prs
+    if not pr.owner:
+        print(f"research queue ready: #{pr.number} is not marked ready at {pr.head[:12]}: its body names no owner (no `Lane "
+              "<handle>` line, no agent id), and no land verdict on a PR without one counts: add the line `Lane <your handle>` "
+              "to its body, which leaves the head as it is, then mark it again", file=sys.stderr)
         return 1, pr, prs
     if goals is not None and (why := goals(pr)):
         print(f"research queue ready: warning: #{pr.number} at {pr.head[:12]}: {why}", file=sys.stderr)

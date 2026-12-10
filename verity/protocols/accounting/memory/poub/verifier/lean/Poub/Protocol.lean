@@ -14,7 +14,7 @@ meta import Poub.Difftest
 
 The verifier's session (`Shared.run g`, which `audit.Session` is held to) behind the core interface (`Core.Protocol`).
 No composite lists it: onsite's bandwidth component is `Poub.P2Protocol.protocol` (`Core.Onsite.components`,
-`verity/protocols/run/verifier/onsite`). Its bytes are canonical JSON, in the forms the difftest's `session` reads
+`verity/protocols/onsite/verifier/lean`). Its bytes are canonical JSON, in the forms the difftest's `session` reads
 (`Difftest.sessionFn`):
 
 * params `{"not_before_ns": n, "params": {...}}`: the session's parameters (`Difftest.sessionOf`'s, its windows a

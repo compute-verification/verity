@@ -1,6 +1,7 @@
 """PoUB-P2's run as a spec on the runtime (`Poub.P2RunSpec`, which `poub-p2-protocol spec` hosts): the prover, the
 memory attester and the verifier each ask the Lean loop for their moves. The prover's device holds the 9-unit store of
-`test_p2_party.py` (`p2_party_prover.programs`) and the attester's the signing key (`memory_attester.programs`); every
+`test_p2_party.py` (`p2_party_prover.programs`) and the attester's the signing key (`memory_attester.programs`), and the
+prover says the statement first (`Core.Hosted.stating`); every
 other byte is Lean's, the attester's coins derived from its one secret. One honest run at the auditor's `SESSION`, in
 simulated time, is accepted by the session's check on the statement of what it publishes: its span is the windows'
 lengths, each boundary a tick past its window, and the last window's allowance. A store whose receipts skip a unit's
@@ -41,7 +42,7 @@ def spec() -> loop.Hosted:
         fcntl.flock(lock, fcntl.LOCK_EX)
         p = subprocess.run(["lake", "build", p2_case.EXE], cwd=PACKAGE, capture_output=True, text=True)
     assert p.returncode == 0, p.stdout[-4000:] + p.stderr[-4000:]
-    return loop.Hosted.of((str(PACKAGE / ".lake" / "build" / "bin" / p2_case.EXE), "spec"), p2_parties.ID)
+    return loop.Hosted.of((str(PACKAGE / ".lake" / "build" / "bin" / p2_case.EXE), "spec"), f"stated({p2_parties.ID})")
 
 
 def statement(reg: p2.Registration, auditor: dict) -> dict:
@@ -64,12 +65,13 @@ def one_run(spec: loop.Hosted, store, auditor: dict, **kw):
     reg = store.registration
     params = {"auditor": auditor, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
               "store_root": reg.root.hex(), "trusted": [signer().public_key.hex()]}
-    config = {"protocol": spec.id, "params": {"params": params, "statement": statement(reg, auditor)},
+    config = {"protocol": spec.id, "params": {"params": params},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     device = p2_party_prover.programs(Prover(store, Clock(), **kw))
     return run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"p2 run spec",
-               authenticate=False, capabilities={"prover": {"programs": {spec.id: device}},
-                                                 ATTESTER: {"programs": {spec.id: mc.programs(signer())}}})
+               authenticate=False, capabilities={"prover": {"programs": {p2_parties.ID: device},
+                                                             "given": loop.stated(statement(reg, auditor), b"")},
+                                                 ATTESTER: {"programs": {p2_parties.ID: mc.programs(signer())}}})
 
 
 def test_one_honest_run_at_the_auditors_session_is_accepted(spec, store) -> None:
@@ -80,7 +82,7 @@ def test_one_honest_run_at_the_auditors_session_is_accepted(spec, store) -> None
     windows, passes = p2_parties.SESSION["windows"], p2_parties.SESSION["passes"]
     sent = Counter((p, e.channel) for p in spec.parties for e in r.transcripts[p]
                    if e.dir == "out" and e.channel in spec.parties)
-    assert sent == {("verifier", ATTESTER): 1, ("verifier", "prover"): 1, ("prover", "verifier"): 1,
+    assert sent == {("verifier", ATTESTER): 1 + 1, ("verifier", "prover"): 1 + 1, ("prover", "verifier"): 1 + 1,
                     (ATTESTER, "prover"): 1 + windows * passes + windows + 2, ("prover", ATTESTER): windows * passes + windows}
 
 

@@ -1751,7 +1751,7 @@ def test_a_head_that_changes_more_than_its_merge_of_main_or_is_held_carries_no_l
     env.o.gh.put(1, new)
     env.labels.verdicts |= {(1, old): [LAND],
                             (1, new): [Lab("other", "hold", "2026-01-02T00:00:00Z", "the merge breaks a")] if change == "held" else []}
-    (rec,) = env.loop(policy).tick()
+    (rec,) = [r for r in env.loop(policy).tick() if r["action"] != "unread"]
     assert (rec["action"], rec["carries"], rec["why"]) == (
         "carry", False, f"did not carry #1's land from {old[:12]} to {new[:12]} ({because.format(new=new[:12])})")
 
@@ -1762,7 +1762,7 @@ def test_a_land_by_the_pr_s_owner_at_an_older_head_carries_nothing(env):
     main = _carry_main(env, "on")
     env.o.gh.put(1, new := _merge(env.o, old, main), body="Lane `lane-9`.")
     env.labels.verdicts |= {(1, old): [Lab("lane-9", "land", "2026-01-01T00:00:00Z")], (1, new): []}
-    assert env.loop(policy).tick() == []
+    assert [r for r in env.loop(policy).tick() if r["action"] != "unread"] == []
 
 
 def test_a_land_carries_only_to_a_head_marked_ready_there_and_not_to_one_the_hold_label_keeps_out(env):
@@ -2252,6 +2252,30 @@ def test_a_pr_left_out_for_holding_a_held_head_tells_its_owner_once_a_head_which
     assert [(r["number"], r["heads"]) for r in env.lines() if r["action"] == "behind_held"][2:] == [(3, [three_b])]
     status = loop.world.q.status(loop=True, reviews=env.labels.reviews)
     assert {n: (status[n].state, status[n].why) for n in (2, 3)} == {2: ("waiting", why), 3: ("waiting", why)}, status
+
+
+@pytest.mark.parametrize("shadow", [False, True])
+def test_a_marked_pr_without_a_land_verdict_rings_ci_once_a_head_once_its_mark_has_waited(env, shadow):
+    """A marked PR `ready` leaves out for want of a land verdict rings ci, not its owner, once a head and only once its mark is
+    `VERDICT_WAIT_S` old (`Loop._unread`), since a ready mark rings no reader itself; with --shadow it is only logged."""
+    one = env.put(1, {"a.txt": "1\n"})
+    env.labels.reviews = lambda n, head: []
+    env.labels.marked_at = lambda n, head: L.stamp(T0 - L.VERDICT_WAIT_S + 60) if (n, head) in env.o.gh.ready else None
+    loop = env.loop(policy, shadow=shadow)
+    loop.tick()
+    assert [r for r in env.lines() if r["action"] == "unread"] == [] and env.posts == [], env.lines()
+    env.clock = T0 + 120
+    loop.tick()
+    (rung,) = [r for r in env.lines() if r["action"] == "unread"]
+    assert (rung["number"], rung["heads"], rung["to"], rung["done"]) == (1, [one], ["@ci"], not shadow), rung
+    assert rung["text"] == (f"#1 at {one[:12]} has waited 16 min since its ready mark for a land verdict: a reader who isn't its "
+                            "owner reads it and records one (`research queue review 1 --land`, or `--hold REASON`)")
+    assert env.posts == ([] if shadow else [f"@ci vqueue: {rung['text']}"]), env.posts
+    loop.tick()
+    assert len([r for r in env.lines() if r["action"] == "unread"]) == 1 and len(env.posts) == (0 if shadow else 1)
+    env.o.gh.put(1, again := env.o.change({"a.txt": "1b\n"}))
+    loop.tick()
+    assert [r["heads"] for r in env.lines() if r["action"] == "unread"] == [[one], [again]], env.lines()
 
 
 def test_a_failure_s_tests_are_read_beside_its_base_s_and_one_whose_tests_the_base_fails_too_is_inherited(env):

@@ -38,6 +38,7 @@ from verity_vllm.definitions.registry import (
     fp8_ds_mla_upconvert as _fp8_ds_mla_upconvert,
 )
 from verity_vllm.definitions.registry import fp8_moe as _fm
+from verity_vllm.definitions.registry import fp8_static as _fp8_static
 from verity_vllm.definitions.registry import fp8_moe_experts as _x
 from verity_vllm.definitions.registry import fp8_vocab as _fp8_vocab
 from verity_vllm.definitions.registry import gemm_bias as _gemm_bias
@@ -55,6 +56,8 @@ from verity_vllm.definitions.registry import (
     topp_words as _topp_words,  # the keep word as word gates at a constant S
 )
 from verity_vllm.definitions.registry import tp_allreduce as _tp_allreduce
+from verity_vllm.definitions.registry import tp_allreduce_ring as _tp_allreduce_ring
+from verity_vllm.definitions.registry import tp_allreduce_trtllm as _tp_allreduce_trtllm
 from verity_vllm.definitions.registry import value_inputs as _vi
 from verity_vllm.program.frontend import targets as _targets
 
@@ -372,6 +375,12 @@ PROFILE_B1_EAGER_V3 = Vocabulary(
                ir_bind(_tp_allreduce.AllReduceNcclTree, WORLD=WORLD, SIZE=SIZE, CHAIN=CHAIN),
            "all_reduce_rmsnorm_mnnvl": lambda WORLD, N, SHOT, CLUSTER, EPS, FMA:
                ir_bind(_tp_allreduce.AllReduceRmsNormMnnvl, WORLD=WORLD, N=N, SHOT=SHOT, CLUSTER=CLUSTER, EPS=EPS, FMA=FMA),
+           "all_reduce_trtllm": lambda WORLD, N, SHOT, FP32ACC:
+               ir_bind(_tp_allreduce_trtllm.AllReduceTrtllm, WORLD=WORLD, N=N, SHOT=SHOT, FP32ACC=FP32ACC),
+           "all_reduce_nccl_ring": lambda WORLD, SIZE, RING, CHANNELS:
+               ir_bind(_tp_allreduce_ring.AllReduceNcclRing, WORLD=WORLD, SIZE=SIZE, RING=RING, CHANNELS=CHANNELS),
+           "all_reduce_rmsnorm_trtllm": lambda WORLD, N, SHOT, CLUSTER, EPS, FMA:
+               ir_bind(_tp_allreduce_trtllm.AllReduceRmsNormTrtllm, WORLD=WORLD, N=N, SHOT=SHOT, CLUSTER=CLUSTER, EPS=EPS, FMA=FMA),
            "all_gather": lambda WORLD, N: ir_bind(TP2.AllGather, WORLD=WORLD, N=N),
            "embedding_shard": lambda VS, H, START: ir_bind(TP2.EmbeddingShard, VS=VS, H=H, START=START),
            # the seeded temperature + top-p token select at the registered split count S (registry.sampling: TemperatureScale ->
@@ -428,6 +437,10 @@ PROFILE_B1_EAGER_V3 = Vocabulary(
            "flashmla_v32_decode": lambda NH, SPLITS, DN, DR, QT, BN, DOT, SCALE:
                ir_bind(_flashmla_dsv32.FlashMlaV32Decode, NH=NH, SPLITS=SPLITS, DN=DN, DR=DR, QT=QT, BN=BN, DOT=DOT, SCALE=SCALE),
            "fp8_ds_mla_upconvert_row": lambda DN, DR: ir_bind(_fp8_ds_mla_upconvert.Fp8DsMlaUpconvertRow, DN=DN, DR=DR),
+           # the standard fp8 KV cache (FLASHINFER_MLA_SPARSE): the decode query quantised under the q_scale's reciprocal, and a
+           # dense-MHA prefill's context row read back under the k_scale
+           "fp8_static_quant_row": lambda N: ir_bind(_fp8_static.Fp8StaticQuantRow, N=N),
+           "fp8_kv_dequant_row": lambda N: ir_bind(_fp8_static.Fp8KvDequantRow, N=N),
            # the table-read form's long rows (`Registered.dsa_table_reads`, `program.dsa_table`): a row's top-TOPK positions, and
            # the TOPK history rows read at them
            "dsa_topk_index": lambda N, TOPK: ir_bind(_dsa_table.DsaTopKIndex, N=N, TOPK=TOPK),
@@ -519,6 +532,11 @@ PROFILE_B1_EAGER_V3 = Vocabulary(
            "all_reduce_nccl_tree": "AllReduceNcclTree_v1{WORLD,SIZE,CHAIN}: pynccl ncclSum bf16 on NCCL's intra-node tree, a captured "
                                    "chain of __hadd2 adds (NaN 0x7FFF)",
            "all_reduce_rmsnorm_mnnvl": "AllReduceRmsNormMnnvl_v1{WORLD,N,SHOT,CLUSTER,EPS,FMA}: FlashInfer fused all-reduce + RMS norm",
+           "all_reduce_trtllm": "AllReduceTrtllm_v1{WORLD,N,SHOT,FP32ACC}: FlashInfer trtllm all-reduce on a captured route",
+           "all_reduce_nccl_ring": "AllReduceNcclRing_v1{WORLD,SIZE,RING,CHANNELS}: pynccl ncclSum bf16 on NCCL's ring, a captured ring "
+                                   "and channel count, each hop's add __hadd2",
+           "all_reduce_rmsnorm_trtllm": "AllReduceRmsNormTrtllm_v1{WORLD,N,SHOT,CLUSTER,EPS,FMA}: FlashInfer trtllm fused all-reduce + "
+                                        "RMS norm",
            "all_gather": "AllGather_v1{WORLD,N}: vllm.all_gather of WORLD>2 [N] shards along the trailing axis = the [WORLD*N] concatenation (b1_tp2)",
            "embedding_shard": "EmbeddingShard_v1{VS,H,START}: one rank of VocabParallelEmbedding — shard[id-START] if START<=id<START+VS else 0 (b1_tp2)",
            "fp8_group_quant": "Fp8GroupQuant_v1{K,G}: _C.per_token_group_fp8_quant on one bf16 row -> (x_q e4m3[K], x_s f32[K/G]); per group absmax fmaxf-fold "
@@ -569,6 +587,10 @@ PROFILE_B1_EAGER_V3 = Vocabulary(
                                   "heads over its INDEX_TOPK fp8_ds_mla rows in index order, index -1 a pad, at the planner's splits",
            "fp8_ds_mla_upconvert_row": "Fp8DsMlaUpconvertRow_v1{DN,DR}: cp_gather_and_upconvert_fp8_kv_cache of one fp8_ds_mla row to "
                                        "its DN + DR bf16 words",
+           "fp8_static_quant_row": "Fp8StaticQuantRow_v1{N}: _DecodeConcatQuantFP8's compiled forward_native -- each bf16 value times "
+                                   "1/scale, to E4M3 (satfinite, NaN 0x7F)",
+           "fp8_kv_dequant_row": "Fp8KvDequantRow_v1{N}: gather_and_maybe_dequant_cache under fp8 -- each E4M3 byte times the f32 "
+                                 "k_scale, RN to bf16",
            "dsa_topk_index": "DsaTopKIndex_v1{N,TOPK}: a counted mask's TOPK members' positions in ascending index order, the slots "
                              "the concentrator gives their rows",
            "dsa_history_reads": "DsaHistoryReads_v1{V,TOPK,H}: the TOPK history rows at those positions, one read each of the "

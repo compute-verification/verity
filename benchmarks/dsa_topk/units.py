@@ -12,6 +12,9 @@ from typing import Callable
 KIND = "dsa-topk-units/v1"
 #: `dsa_topk.MODES`' passes by the names `priced.units` reads
 PASSES = {"canonical-bisect": "present", "canonical-refine": "cut", "canonical": "sorted"}
+#: the canonical selectors (``canonical-ext``) by the name `priced.units` reads, timed where a build is given: they
+#: replace the selector, so they keep no row counters and reach no fallback
+EXT = ("canonical-ext", "ext")
 #: by shape set: the rows and the longest row's keys timed, the values' distributions, and the one the forced
 #: failures are planted on
 SHAPES = {
@@ -58,6 +61,8 @@ def problems(path: Path, shapes: str) -> list[str]:
             for p, t in table.items() for part in ("base", "failed") if want - set(t[part])]
     for r in map(json.loads, path.read_text().splitlines()):
         what = f"{r.get('forced') or r.get('dist')} at {r['rows']} x {r['keys']}"
+        if EXT[1] in r and not r[EXT[1]]["ok"]:
+            out.append(f"{EXT[1]} {what}: not reference_rows'")
         for p in PASSES.values():
             if not r[p]["ok"]:
                 out.append(f"{p} {what}: not reference_rows'")
@@ -77,8 +82,9 @@ def write(out: Path, result: Path, shapes: str, timed: list[dict], device: str) 
     bad = problems(f, shapes)
     rows, keys, values = SHAPES[shapes]
     rel = os.path.relpath(f, result.parent)
+    passes = {**PASSES, **(dict([EXT]) if timed and EXT[1] in timed[0] else {})}
     detail = (f"{len(timed)} lines at {shapes} shapes, rows {rows} over keys {keys}, the passes "
-              f"({', '.join(f'{m} as {p}' for m, p in PASSES.items())}) on random values ({', '.join(values)}) and "
+              f"({', '.join(f'{m} as {p}' for m, p in passes.items())}) on random values ({', '.join(values)}) and "
               f"on forced failures ({', '.join(FORCED)}) planted on {FORCED_ON}: "
               + ("; ".join(bad) if bad else "priced.units reads every shape"))
     result.write_text(json.dumps({

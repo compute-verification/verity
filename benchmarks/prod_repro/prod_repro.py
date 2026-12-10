@@ -767,6 +767,28 @@ def tokens(dirs: list[Path], ours: str, load: str, rep: int, replay_dir: Path, s
             "engine_ready_s": rec["engine_ready_s"]}
 
 
+def twice(arm_dir: Path, load: str, reps: tuple[int, int] = (1, 2), long_from: int = 2048) -> dict:
+    """The same requests served in two reps of ``load`` by one arm: the served ids of each prompt the two reps share,
+    matched by its prompt ids, and how many requests and tokens differ (`replay.token_diff`), over all of them and apart
+    for prompts of at most and of more than ``long_from`` tokens (a sparse-attention indexer's top-k, past which it
+    selects). A rep's window is the replay's (`replay.window`), read from the ids the arm's server kept."""
+    a, b = ({tuple(r["prompt_ids"]): r["served"] for r in R.window(arm_dir, load, rep)["requests"]} for rep in reps)
+    shared = sorted(a.keys() & b.keys())
+    first = {str(i): a[p] for i, p in enumerate(shared)}
+    diff = R.token_diff(first, {str(i): b[p] for i, p in enumerate(shared)})
+
+    def counts(ids: set[str]) -> dict:
+        d = [x for x in diff if x["request"] in ids]
+        return {"shared_prompts": len(ids), "tokens": sum(len(first[i]) for i in ids), "requests_differing": len(d),
+                "tokens_differing": sum(x["positions"] for x in d)}
+
+    long = {str(i) for i, p in enumerate(shared) if len(p) > long_from}
+    return {"arm": arm_dir.name, "load": load, "reps": list(reps), "requests": [len(a), len(b)], **counts(set(first)),
+            f"prompt_at_most_{long_from}": counts(set(first) - long), f"prompt_over_{long_from}": counts(long),
+            "differing": [{"prompt_tokens": len(shared[int(d["request"])]),
+                           **{k: d[k] for k in ("tokens", "tokens_replayed", "first_position", "positions")}} for d in diff]}
+
+
 # ----------------------------------------------------------------------------------------------------------- the cost
 
 def rep_dir(dirs: list[Path], r: dict, load: str) -> Path:
@@ -1510,8 +1532,8 @@ def _passes(v: dict) -> list[str]:
 
     lines.append("  the canonical top-k, by directory: " + "; ".join(
         [one(d) for d, on in t["on"].items() if on]
-        + [f"not on for {_names(off)} (no {TOPK} in the environment {'its record names' if len(off) == 1 else 'their records name'})"]
-        * bool(off)))
+        + ([f"not on for {_names(off)} (no {TOPK} in the environment {'its record names' if len(off) == 1 else 'their records name'})"]
+           if off else [])))
     return lines
 
 
@@ -1748,7 +1770,16 @@ def main(argv: list[str] | None = None) -> int:
     q = sub.add_parser("carry", help="an earlier job's arm directory, as NAMED projects its records, into a replayed job's")
     q.add_argument("src", type=Path)
     q.add_argument("dst", type=Path)
+    q = sub.add_parser("twice", help="the tokens two reps of one pass served for the same prompts, on the node that served "
+                                     "them: the counts, as JSON")
+    q.add_argument("arm_dir", type=Path)
+    q.add_argument("--load", required=True, help="the pass, as the benchmark names it (LOAD@RUNG for vLLM's client)")
+    q.add_argument("--reps", type=int, nargs=2, default=(1, 2), help="the two reps compared (default 1 2)")
     a = ap.parse_args(argv)
+    if a.cmd == "twice":
+        r = twice(a.arm_dir, a.load, tuple(a.reps))
+        print(json.dumps(r, indent=1))
+        return 0 if r["shared_prompts"] and not r["requests_differing"] else 1
     if a.cmd == "carry":
         try:
             carry(a.src, a.dst)

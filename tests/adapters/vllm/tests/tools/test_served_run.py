@@ -272,6 +272,22 @@ def test_a_run_node_names_goes_there_with_its_nodes_paths(tmp_path, args):
     assert "tied_row" not in env and "rows" not in env
 
 
+def test_a_serve_on_the_slurm_node_takes_its_nodes_flags_and_paths_and_no_wrap(tmp_path):
+    b300 = PLACEMENT["node"]["vcf-b300-cc-1"]
+    refused = run(tmp_path, "serve", "--dry-run", "--env", "NODE=vcf-b300-cc-1")
+    assert refused.returncode != 0 and "CUDA_HOME_ON_NODE is unset" in refused.stderr
+    got = run(tmp_path, "serve", "--dry-run", "--env", "NODE=vcf-b300-cc-1", "--env", "CUDA_HOME_ON_NODE=/toolkit")
+    assert got.returncode == 0, got.stderr
+    words, env = shlex.split(got.stdout), env_of(got)
+    assert words[words.index("--on") + 1] == "vcf-b300-cc-1"
+    assert words[words.index("--source") + 2:words.index("--env")] == b300["research"]["serve"]
+    assert not {"--custody-ttl", "--timeout", "--queue", "--wait"} & set(words)  # flags research's slurm provider refuses
+    assert {k: env[k] for k in ("VENV", "CUDA_HOME", "CC_SHIM", "CHECKPOINT_STAGE", "LOAD", "REPS")} == {
+        **{k: b300[k] for k in ("VENV", "CC_SHIM", "CHECKPOINT_STAGE")}, "CUDA_HOME": "/toolkit", "LOAD": "agentic=4",
+        "REPS": "2"}
+    assert "research" not in env and words[words.index("--") + 1:] == ["bash", "adapters/vllm/tools/served_run/serve.sh"]
+
+
 def test_the_h100_node_sets_up_its_own_tied_row_and_serves_none_before_its_build(tmp_path):
     row = H100["rows"]["tied_row"]
     assert "__h100__" in row and row.replace("__h100__", "__h200__") == PLACEMENT["tied_row"]
@@ -478,7 +494,7 @@ def test_the_bindings_bind_every_party_of_the_demo_by_the_env_files_names(tmp_pa
 
 
 @pytest.mark.parametrize("script", ["window.sh", "compose.sh", "setup.sh", "workload_env.sh", "copy.sh", "audit.sh", "handoff.sh",
-                                    "device-pin.sh", "pin_card.sh"])
+                                    "device-pin.sh", "pin_card.sh", "serve.sh"])
 def test_the_runs_scripts_parse(script):
     assert subprocess.run(["bash", "-n", str(HERE / script)], capture_output=True, check=False).returncode == 0
 

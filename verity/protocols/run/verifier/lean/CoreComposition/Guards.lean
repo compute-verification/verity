@@ -48,9 +48,9 @@ private def verdict (xs : List Stubbed) (ps : List Stubbed := xs) (c : ByteArray
 #guard verdict [rejects "a", rejects "b"] == .reject
 #guard verdict [rejects "a", undecided "b"] == .reject
 #guard verdict [undecided "a", rejects "b"] == .reject
-#guard (answer [undecided "a", rejects "b"]).reason == some "b reject: 1 of 2 drawn units failed"
+#guard (answer [undecided "a", rejects "b"]).reason == some "b reject: 1 of 2 sampled proof blocks failed"
 #guard (answer [undecided "a", undecided "b"]).reason ==
-  some "a undecided: 1 of the 2 units drawn; b undecided: 1 of the 2 units drawn"
+  some "a undecided: 1 of the 2 proof blocks sampled; b undecided: 1 of the 2 proof blocks sampled"
 
 -- a subprotocol whose own commitment doesn't decode rejects, and so the whole, beside an undecided one
 #guard verdict [undecided "a", { accepts "b" with root := ByteArray.empty }] == .reject
@@ -117,7 +117,7 @@ private def stray (x : Stubbed) : Stubbed := { x with root := ⟨(List.replicate
 #guard (answerS [accepts "a", accepts "b", accepts "c"]).verdict == .accept
 #guard (answerS [accepts "a", stray (accepts "b"), accepts "c"]).verdict == .accept
 #guard (answerS [accepts "a", undecided "b", accepts "c"]).verdict == .undecided
-#guard (answerS [rejects "a", accepts "b", accepts "c"]).reason == some "a reject: 1 of 2 drawn units failed"
+#guard (answerS [rejects "a", accepts "b", accepts "c"]).reason == some "a reject: 1 of 2 sampled proof blocks failed"
 -- `a` and `c` committed to two: refused once the cases fit, whatever the subprotocols answer
 #guard (answerS [accepts "a", accepts "b", stray (accepts "c")]).reason ==
   some s!"record: a committed {hex 7}, c committed {hex 9}"
@@ -146,7 +146,7 @@ private def answerT (xs : List Stubbed) (c : ByteArray := commitmentOf tiedToy x
 #guard (answerT [accepts "a", stray (accepts "b"), accepts "c"]).reason == some "store: a and b named different values"
 #guard (answerT [undecided "a", stray (undecided "b"), accepts "c"]).verdict == .reject
 #guard (answerT [accepts "a", stray (accepts "b"), accepts "c"]).published.isNone
-#guard (answerT [accepts "a", stray (accepts "b"), rejects "c"]).reason == some "c reject: 1 of 2 drawn units failed"
+#guard (answerT [accepts "a", stray (accepts "b"), rejects "c"]).reason == some "c reject: 1 of 2 sampled proof blocks failed"
 #guard (answerT [accepts "a", stray (accepts "b"), stray (accepts "c")]).reason ==
   some s!"record: a committed {hex 7}, c committed {hex 9}"
 #guard (answerT [accepts "a", stray (accepts "b")]).reason == some "params: c is missing"
@@ -174,7 +174,7 @@ private def refusalsOf (h : Hosted) (params : V (List Json)) (outputs : List (St
   let statement := Json.mkObj [("outputs", Json.mkObj outputs),
     ("values", Json.mkObj (values.map fun (what, value) => (what, Flock.hexOf value)))]
   let run : V Json := do
-    h.honest <| Json.mkObj [("params", .arr (← params).toArray), ("statement", Json.null),
+    h.honest <| Json.mkObj [("params", .arr (← params).toArray),
       ("given", Flock.hexOf (Protocol.frame #[statement.compress.toUTF8, Protocol.frame inputs.toArray])),
       ("coins", (0 : Nat)), ("fuel", (64 : Nat))]
   match run with

@@ -7,10 +7,11 @@ public import Proofs.Properties.Spec.StatedList
 # Remote's entries, as its list holds them: what each uses, and what its soundness gives
 
 Each entry as the list holds it takes its parameters and its statement from the list's (`Core.Spec.taking`), so it uses
-only what its own spec uses at some parameters and statement (`uses_taking`). The policy's entry uses its own id alone
+only what its own spec uses at some parameters and statement (`uses_taking`), and an entry of a subprotocol's own rounds
+its run's id or what that run's order names (`uses_ofRun`). The policy's entry uses its own id alone
 (`uses_policy`); Pearl+'s uses its own, that of `over(matmul)` and that of one matrix multiplication (`uses_work`), and
-SPOT's its own (`uses_sampled`), so no two of them use one id (`policy_apart_work`, `policy_apart_sampled`,
-`work_apart_sampled`). An entry is sound at the parameters it takes where its spec is sound at every
+SPOT's its own (`uses_sampled`), so no two of them use one id, in any lists (`policy_apart_work`,
+`policy_apart_sampled`, `work_apart_sampled`). An entry is sound at the parameters it takes where its spec is sound at every
 parameters (`listedSound`, by `Core.Spec.takingSound`, or `Core.Spec.takingRefused` where it takes none). What the
 verifier holds of an entry's run up to its bit inside a list's run up to its bit, it holds of the beginning of the
 entry's run inside the list's run (`held_inside`), and a message of a log is the same of every log it begins
@@ -94,8 +95,25 @@ theorem uses_listed {e : Composition.Entry} {pp : Json} {x : Composition.Stated}
   · exact .inl h
   · exact .inr ⟨pp', x', .inr h⟩
 
-theorem uses_entry {pp : Policy.entry.Params} {x : Policy.entry.Statement} {i : String}
-    (h : Uses Policy.entry pp x i) : i = InferenceOnlyVerifier.Protocol.protocolId := by
+/-- The entry of a subprotocol's own rounds uses its run's id, or what its run's order names at some parameters and
+statement. -/
+theorem uses_ofRun {same : List String} {ties : List Composition.Tie} {P : Protocol} {h : Hosted}
+    {outputs : Json → h.spec.Statement}
+    {case : h.spec.Params → Held → Flock.V (ByteArray × ByteArray × ByteArray)}
+    {pp : (Composition.Entry.ofRun same ties P h outputs case).hosted.spec.Params}
+    {x : (Composition.Entry.ofRun same ties P h outputs case).hosted.spec.Statement} {i : String}
+    (hu : Uses (Composition.Entry.ofRun same ties P h outputs case).hosted.spec pp x i) :
+    i = h.spec.id ∨ ∃ pp' x', Names i (h.spec.order pp' x') := by
+  rcases hu with hu | hu
+  · exact .inl hu
+  · exact .inr ⟨_, _, names_also _ _ hu⟩
+
+theorem uses_entry {same : List String} {ties : List Composition.Tie}
+    {pp : (Composition.Entry.ofCheck same ties InferenceOnlyVerifier.Protocol.protocol).hosted.spec.Params}
+    {x : (Composition.Entry.ofCheck same ties InferenceOnlyVerifier.Protocol.protocol).hosted.spec.Statement}
+    {i : String}
+    (h : Uses (Composition.Entry.ofCheck same ties InferenceOnlyVerifier.Protocol.protocol).hosted.spec pp x i) :
+    i = InferenceOnlyVerifier.Protocol.protocolId := by
   rcases h with h | h
   · exact h
   · exfalso
@@ -106,15 +124,17 @@ theorem uses_entry {pp : Policy.entry.Params} {x : Policy.entry.Statement} {i : 
     obtain ⟨_, h⟩ := names_round h
     exact not_names_last h
 
-theorem uses_policy {pp : Json} {x : Composition.Stated} {i : String} (h : Uses Policy.policy.listed.spec pp x i) :
+theorem uses_policy {same : List String} {ties : List Composition.Tie} {pp : Json} {x : Composition.Stated}
+    {i : String} (h : Uses (Remote.V1.policyOf same ties).listed.spec pp x i) :
     i = InferenceOnlyVerifier.Protocol.protocolId := by
   rcases uses_listed h with h | ⟨_, _, h⟩
   · exact h
   · exact uses_entry h
 
-theorem uses_spec_work {pp : (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).hosted.spec.Params}
-    {x : (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).hosted.spec.Statement} {i : String}
-    (h : Uses (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).hosted.spec pp x i) :
+theorem uses_spec_work {same : List String} {ties : List Composition.Tie}
+    {pp : (Remote.V1.workOf same ties).hosted.spec.Params}
+    {x : (Remote.V1.workOf same ties).hosted.spec.Statement} {i : String}
+    (h : Uses (Remote.V1.workOf same ties).hosted.spec pp x i) :
     i = PouwVerifier.PearlPlus.Protocol.protocolId ∨ i = PouwVerifier.PearlPlus.MatmulSpec.over.id ∨
       i = PouwVerifier.PearlPlus.MatmulSpec.ID := by
   rcases h with h | h
@@ -142,17 +162,19 @@ theorem uses_spec_work {pp : (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).ho
       · exact absurd h not_names_last
     · exact absurd h not_names_last
 
-theorem uses_work {pp : Json} {x : Composition.Stated} {i : String}
-    (h : Uses (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).listed.spec pp x i) :
+theorem uses_work {same : List String} {ties : List Composition.Tie}
+    {pp : Json} {x : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.workOf same ties).listed.spec pp x i) :
     i = PouwVerifier.PearlPlus.Protocol.protocolId ∨ i = PouwVerifier.PearlPlus.MatmulSpec.over.id ∨
       i = PouwVerifier.PearlPlus.MatmulSpec.ID := by
   rcases uses_listed h with h | ⟨_, _, h⟩
   · exact .inl h
   · exact uses_spec_work h
 
-theorem uses_spec_sampled {pp : (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).hosted.spec.Params}
-    {x : (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).hosted.spec.Statement} {i : String}
-    (h : Uses (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).hosted.spec pp x i) :
+theorem uses_spec_sampled {same : List String} {ties : List Composition.Tie}
+    {pp : (Remote.V1.sampledOf same ties).hosted.spec.Params}
+    {x : (Remote.V1.sampledOf same ties).hosted.spec.Statement} {i : String}
+    (h : Uses (Remote.V1.sampledOf same ties).hosted.spec pp x i) :
     i = VStar.Recursive.Sampled.PROTOCOL := by
   rcases h with h | h
   · exact h
@@ -167,28 +189,32 @@ theorem uses_spec_sampled {pp : (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ti
     obtain ⟨_, h⟩ := names_round h
     exact not_names_last h
 
-theorem uses_sampled {pp : Json} {x : Composition.Stated} {i : String}
-    (h : Uses (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).listed.spec pp x i) :
+theorem uses_sampled {same : List String} {ties : List Composition.Tie}
+    {pp : Json} {x : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.sampledOf same ties).listed.spec pp x i) :
     i = VStar.Recursive.Sampled.PROTOCOL := by
   rcases uses_listed h with h | ⟨_, _, h⟩
   · exact h
   · exact uses_spec_sampled h
 
-theorem policy_apart_work {pp pp' : Json} {x x' : Composition.Stated} {i : String}
-    (h : Uses Policy.policy.listed.spec pp x i)
-    (h' : Uses (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).listed.spec pp' x' i) : False := by
+theorem policy_apart_work {same same' : List String} {ties ties' : List Composition.Tie} {pp pp' : Json}
+    {x x' : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.policyOf same ties).listed.spec pp x i)
+    (h' : Uses (Remote.V1.workOf same' ties').listed.spec pp' x' i) : False := by
   rw [uses_policy h] at h'
   rcases uses_work h' with h | h | h <;> exact absurd h (by decide)
 
-theorem policy_apart_sampled {pp pp' : Json} {x x' : Composition.Stated} {i : String}
-    (h : Uses Policy.policy.listed.spec pp x i)
-    (h' : Uses (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).listed.spec pp' x' i) : False := by
+theorem policy_apart_sampled {same same' : List String} {ties ties' : List Composition.Tie} {pp pp' : Json}
+    {x x' : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.policyOf same ties).listed.spec pp x i)
+    (h' : Uses (Remote.V1.sampledOf same' ties').listed.spec pp' x' i) : False := by
   rw [uses_policy h] at h'
   exact absurd (uses_sampled h') (by decide)
 
-theorem work_apart_sampled {pp pp' : Json} {x x' : Composition.Stated} {i : String}
-    (h : Uses (Remote.V1.workOf Remote.V1.tied Remote.V1.ties).listed.spec pp x i)
-    (h' : Uses (Remote.V1.sampledOf Remote.V1.tied Remote.V1.ties).listed.spec pp' x' i) : False := by
+theorem work_apart_sampled {same same' : List String} {ties ties' : List Composition.Tie} {pp pp' : Json}
+    {x x' : Composition.Stated} {i : String}
+    (h : Uses (Remote.V1.workOf same ties).listed.spec pp x i)
+    (h' : Uses (Remote.V1.sampledOf same' ties').listed.spec pp' x' i) : False := by
   rw [uses_sampled h'] at h
   rcases uses_work h with h | h | h <;> exact absurd h (by decide)
 
@@ -269,7 +295,7 @@ theorem remoteSound (k : Nat) (P : (Spec.list Policy.specs).Params → Compositi
     Policy.remote.SoundFor pp x device fuel (fun run => ∃ e, (run.log.of .verifier).message 0 = some e ∧
       ∃ x, Composition.Statement.read e.bytes = .ok x ∧ P pp x { log := (run.log.inside 1).inside k }) 0 := by
   have h := statedListSound Policy.specs _ (fun x => Composition.statements x Remote.V1.entries) "verity/remote/v1"
-    (fun _ => Composition.STATEMENT) readOf pp k (P pp) 0 rfl remote_parties (by decide) (hL pp) device fuel
+    (fun _ => Core.Hosted.MESSAGE) readOf pp k (P pp) 0 rfl remote_parties (by decide) (hL pp) device fuel
   refine soundForMono Policy.remote pp x device fuel _ _ 0 0 ?_ le_rfl h
   rintro run ⟨e, he, x, hx, hR⟩
   exact ⟨e, he, x, hx, hP pp x _ _ (held_inside (run.log.inside 1) k) hR⟩

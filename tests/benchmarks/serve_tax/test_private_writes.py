@@ -87,6 +87,7 @@ WRITES = {
     },
     "benchmarks/serve_tax/replay.py": {
         ("main", "a.out / 'replay.json'"): "public",
+        ("served_under", "Path(under[S.AUTOTUNE_ENV]) / TACTICS"): "public",
     },
     "benchmarks/serve_tax/restore.py": {
         ("main", "a.out / 'restore.json'"): "public",
@@ -98,6 +99,7 @@ WRITES = {
         ("steps_of_trace", "f"): "public",
         ("stated", "f"): "public",
         ("drive_load", "d / 'meta.json'"): "public",
+        ("keep_autotune", "srv / AUTOTUNE_FILE"): "public",
         ("user_files", "f"): "apart",
         ("fetch", "tmp"): "apart",
         ("client", "jobs[k][0] / 'bench.log'"): "public",

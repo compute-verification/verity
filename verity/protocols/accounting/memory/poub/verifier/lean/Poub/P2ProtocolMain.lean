@@ -18,5 +18,6 @@ cases and runs `serve` on one (`judged`), and `tests/test_p2_case.py` holds its 
 open Poub in
 def main (args : List String) : IO UInt32 :=
   match args with
-  | "spec" :: rest => Core.Hosted.main [P2RunSpec.hosted P2Protocol.protocol] rest
+  | "spec" :: rest =>
+    Core.Hosted.main [(P2RunSpec.hosted P2Protocol.protocol).stating fun _ => Core.Hosted.MESSAGE] rest
   | _ => P2Protocol.protocol.main args

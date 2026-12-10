@@ -102,6 +102,7 @@ class _Calls:
         """One all-reduce over the rows on the route vLLM takes at the launch's tokens (`tp_allreduce.served_route`), the captured one
         -> each row's sum."""
         from verity_vllm.definitions.registry import tp_allreduce as AR
+        from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
         from verity_vllm.program.frontend.rules.vllm_bindings.collectives import (
             _ROUTE_KINDS,
         )
@@ -112,7 +113,7 @@ class _Calls:
         if c is None:
             _refuse(f"an all-reduce of {M} x {N} on route {route!r} under {self.net.settings} (no capture covers it: tp_allreduce.covered)")
         try:
-            _, st = AR.route_binding(c, self.net.world, M, N, n)
+            _, st = TT.route_binding(c, self.net.world, M, N, n)
         except ValueError as e:
             _refuse(str(e))
         out = self.call(self.k(_ROUTE_KINDS[c.definition], **st), self.peers.whole(rows)).refs
@@ -122,15 +123,19 @@ class _Calls:
         """The all-reduce of the rows' partials, the residual add and the RMSNorm -> (normed rows, residual rows): FlashInfer's fused
         kernel where vLLM fuses (its FlashInfer all-reduce on and M within `fused_max_tokens`), else the all-reduce then the fused norm."""
         from verity_vllm.definitions.registry import tp_allreduce as AR
+        from verity_vllm.definitions.registry import tp_allreduce_trtllm as TT
+        from verity_vllm.program.frontend.rules.vllm_bindings.collectives import (
+            _ROUTE_KINDS,
+        )
         M, N, W, s = self.launch.tokens(len(parts)), parts[0].count, self.net.world, self.net.settings
-        if s["flashinfer"] and AR.fused_max_tokens(N, W) >= M:
-            dev = self._ar_device()
+        dev = self._ar_device()
+        if s["flashinfer"] and AR.fused_max_tokens(N, W, dev) >= M:
             setting, _ = self._served_route(s, M, N, dev)
             c = AR.covered(setting, N, "fused", M, world=W, device=dev) if setting else None
             if c is None:
                 _refuse(f"a fused all-reduce + norm of {M} x {N} under {s} (no capture covers it: tp_allreduce.covered)")
-            fn = self.k("all_reduce_rmsnorm_mnnvl", WORLD=W, N=N, SHOT=AR.mnnvl_shot(M, N, W), CLUSTER=AR.mnnvl_grid(M, N, int(self.net.tp.num_sms))[1], EPS=self.EPS,
-                        FMA=bool(c.statics["FMA"]))
+            _, st = TT.fused_binding(c, W, M, N, self.EPS, int(self.net.tp.num_sms))
+            fn = self.k(_ROUTE_KINDS[c.definition], **st)
             outs = [self.call(fn, p, r, w.refs) for p, r in zip(self.peers.rows(parts), res)]
         else:
             fn = self.k("rmsnorm_fused", N=N, EPS=self.EPS, TARGET=self.net.tp, M=M)

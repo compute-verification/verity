@@ -11,8 +11,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from verity.protocols.interface.charge import arith_encode as AE
-from verity.protocols.interface.charge import window_charge as WC
+from verity.circuits.charge import arith_encode as AE
+from verity.circuits.charge import window_charge as WC
 from verity.commitments.gates.bits import ands
 
 FIXTURE = Path(__file__).parent / "fixtures" / "arith_encode_vectors.json"
