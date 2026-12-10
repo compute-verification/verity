@@ -1,13 +1,11 @@
-"""Observe the in-process `GPUModelRunner`, V2 or V1 (`runner_kind`), step by step into the raw observation log (the capture),
-and build the run header the log opens with.
+"""Observe the in-process `GPUModelRunner`, V2 or V1 (`runner_kind`), step by step into the capture; build its header.
 
 Step observation.  In the pinned wheel the worker calls `runner.execute_model(scheduler_output)` (input preparation
 + model forward; the result stays in `runner.execute_model_state`) and then `runner.sample_tokens(...)`, which on V2
 calls `runner.sample(hidden_states, input_batch, grammar_output)` (lm_head GEMM, sampler) and on V1
 `runner._sample(logits, spec_decode_metadata)` (the sampler; V1's lm_head GEMM ends execute_model and takes phase "sample").
-Both instance methods are wrapped; the observer mode is entered separately in each, with phase "forward"
-(the runner's own input-preparation dispatcher calls / Triton kernels before the model's root forward carry phase
-"other" when module hooks are on) and phase "sample".  Dummy / profile runs and empty steps are passed through.
+Both are wrapped, each observed under its own phase, "forward" or "sample" (input preparation before the model's root
+forward is "other" when module hooks are on); dummy / profile runs and empty steps pass through.
 The speculator's `propose`, after `sample`, is observed only under the opt-in draft phase (`capture_draft`).
 
 Log order requires `StepStart` (whose facts are known only after input preparation) before the step's dispatch
@@ -15,27 +13,23 @@ events, and `SampleEnd` needs the sampled ids: the step's events are **buffered 
 buffers the model actually read (`input_ids`, `positions`, the first layer's slot mapping, `logits_indices`, the
 gathered block table) and the sampled ids are copied D2H *asynchronously* into pinned host memory right after the
 forward / after `sample`, behind a CUDA event, and the step is written out at the start of the next step (or at
-close), when the runner itself has long synchronised on its own output copy.  The observer therefore adds no
-synchronisation of its own, except `torch.cuda.synchronize()` at the end of a step for which snapshots were
-requested, and inside one each time its copies fill the pinned arena (the arena's are written out, and it is reused).
+close), after the runner has synchronised on its own output copy.  The observer synchronises only at the end of a
+step with snapshots, and inside one each time its copies fill the pinned arena (which is written out and reused).
 
 Roots: every `named_parameters()` / `named_buffers()` entry (`Root(role=weight|buffer)`, incl. the rotary
-`cos_sin_cache`); the runner's KV caches and input buffers are registered as `StorageAlloc(origin="external")`
-with a `Note` naming them (they are not roots: their contents are produced inside the observed computation).
-Prompt rows become `Root(role=prompt_token, view=<one-element row view of input_ids>, values=[id])`; decode rows
-become `StepLink(step, row, request_id, src_step, value)` where `src_step` is the step whose `SampleEnd` produced
-the token (tracked per request from the sampler outputs).
+`cos_sin_cache`); the KV caches and input buffers, which the observed computation fills, are not roots but
+`StorageAlloc(origin="external")` with a `Note` naming them.  A prompt row is `Root(role=prompt_token, values=[id])`
+on its one-element view of input_ids; a decode row is `StepLink(step, row, request_id, src_step, value)`, `src_step`
+the step whose `SampleEnd` produced the token.
 
 Snapshots (evidence path, `--snapshot-steps`): after every recorded dispatcher call / Triton launch of a listed
 step, every non-root tensor argument / output is copied D2H (async, pinned arena, stream-ordered right after the
 call) as the raw bytes of the storage range the view spans; the files are content-addressed (sha256) under
 `values/<step>/` with an index in `snapshots.json`.  Tensors larger than `snapshot_max_bytes` whose one dimension
 equals the KV cache's page count are snapshotted per (leading index, page-in-use) sub-view; other oversize
-tensors are listed in the index as skipped.  `snapshot_max_bytes_op` (optional, lower) is the limit applied at
-dispatcher-call events only: a large buffer produced by a Triton launch is then copied once, at the launch (where the
-Compute's output snapshot is looked up), and not again at every aten view / custom-op call that touches it (the
-pinned copies of one step are the capture's peak host memory; OLMoE's fused-MoE intermediates at a 2048-token
-prefill are 64 MiB x ~23 events x 16 layers).  Skipped entries record which limit applied.
+tensors are listed as skipped, with the limit that applied.  `snapshot_max_bytes_op` (optional, lower) applies at
+dispatcher-call events only, so a large buffer a Triton launch produces is copied once, at the launch, and not at
+every aten view or custom-op call that touches it: one step's pinned copies are the capture's peak host memory.
 """
 
 from __future__ import annotations
