@@ -179,7 +179,7 @@ run's bit, abort, or done. What the loop holds a party to:
 time among its entries), its own entries to no one, the runs' bits, left out. `Core.Hosted` is a spec with its codecs,
 and `Hosted.main specs` is the command line that answers one request a line. One process holds one party's part in one
 run (`Core.Opened`): `open` names the spec, its parameters, the party and what it is given; `hold` adds a message the party
-sent or received, so its bytes cross once; `keep` stores a message its device keeps; and `next` is the loop's next
+sent or received, so its bytes cross once, and stores it where its device keeps it (`keep`); and `next` is the loop's next
 move at the device's clock and fresh bytes, walked from where the walk stands (`Core.Cursor`),
 which is the walk of every message held (`Opened.walk`); `open` with `check` walks both and refuses a move they differ on. A request is one line, and its bytes are hex in it; where `open` or `hold`
 names a file (`file`), the file's bytes are what is given or the message, so a line never holds the hex of a long one. With no session it answers a spec's parties (`parties`), the verdict and

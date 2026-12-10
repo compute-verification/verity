@@ -38,7 +38,7 @@ def one_run(limit_ns: int):
     spec = loop.Hosted.of((str(D.build(M.PACKAGE, "wipe-protocol-test")), "spec"), ADAPTIVE)
     p = sw.WipeParams(LABELS, K, 1, limit_ns, (("gpu", LABELS * sw.LABEL_BYTES),))
     signer = M.test_signer(M.SECRETS[0], 2, 1)
-    params = {"k": K, "labels": LABELS, "limit_ns": limit_ns, "server": b"n0".hex(),
+    params = {"fill": LABELS * sw.LABEL_BYTES, "k": K, "labels": LABELS, "limit_ns": limit_ns, "server": b"n0".hex(),
               "tiers": [[t, b] for t, b in p.tiers], "trusted": [signer.public_key.hex()]}
     statement = {"profile": WP.profile(p, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(p)}
     config = {"protocol": spec.id, "params": {"params": params},

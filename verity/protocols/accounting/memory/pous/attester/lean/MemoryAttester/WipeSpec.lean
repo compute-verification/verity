@@ -56,19 +56,22 @@ def coinIndex (secret server session : ByteArray) (n j : Nat) : V Nat := do
   | none => throw s!"coin {j}'s stream ran out at {DRAW_BYTES} bytes"
 
 /-- The verifier's own parameters: the server it wipes, the wipe's labels, reads, deadline and tiers (one index a
-batch, the reveal the guarantee covers), and the memory attesters' keys it accepts a signature under. -/
+batch, the reveal the guarantee covers), the fill floor in bytes the card file gives for the server's card
+(`store.wipe_fill`), and the memory attesters' keys it accepts a signature under. -/
 structure Params where
   server : ByteArray
   wipe : StreamedWipe.Params
+  fill : Nat
   trusted : Array ByteArray
 
 def hexJ (b : ByteArray) : Json := .str (hexOf b)
 
 def Params.toJson (p : Params) : Json :=
-  Json.mkObj [("k", Lean.toJson p.wipe.k), ("labels", Lean.toJson p.wipe.labels),
+  Json.mkObj [("fill", Lean.toJson p.fill), ("k", Lean.toJson p.wipe.k), ("labels", Lean.toJson p.wipe.labels),
     ("limit_ns", Lean.toJson p.wipe.limitNs), ("server", hexJ p.server),
     ("tiers", .arr (p.wipe.tiers.map fun (t, b) => .arr #[.str t, Lean.toJson b])), ("trusted", .arr (p.trusted.map hexJ))]
 
+/-- Parameters whose labels fill less than their fill floor are refused by the command's own name (`underFilled`). -/
 def decodeParams : Json → V Params :=
   exactly (fun j => do
     let tiers ← (← J.arr j "tiers" "params").mapM fun t => do
@@ -80,7 +83,10 @@ def decodeParams : Json → V Params :=
     if let .error e := wipe.check then throw s!"params: {e}"
     let server ← hexField j "server" "params"
     if server.isEmpty then throw "params: a server id is nonempty"
-    pure ⟨server, wipe, ← hexArr j "trusted" "params"⟩)
+    let fill ← J.nat j "fill" "params"
+    if wipe.labels * LABEL_BYTES < fill then
+      throw s!"params: {WipeProtocol.underFilled (wipe.labels * LABEL_BYTES) fill}"
+    pure ⟨server, wipe, fill, ← hexArr j "trusted" "params"⟩)
     Params.toJson
 
 /-! The places of the order's rounds. -/
@@ -232,8 +238,8 @@ def hosted (P : Core.Protocol) : Hosted where
   statement j := pure j
   input _ := pure ()
 
-/-! `label` is `streamed_wipe.label` on fixed keys, the coins are in range, and the attester refuses a wrong answer by
-name. -/
+/-! `label` is `streamed_wipe.label` on fixed keys, the coins are in range, the attester refuses a wrong answer by
+name, and parameters under their fill floor are refused by name. -/
 
 private def bytesOf (n : Nat) (b : UInt8) : ByteArray := ⟨Array.replicate n b⟩
 
@@ -245,7 +251,7 @@ private def bytesOf (n : Nat) (b : UInt8) : ByteArray := ⟨Array.replicate n b�
   "5fb37d7a913ea1c73b8de1468d7fd34e841bb78da99d1c4d0bfb7ee2d5aeec01"
 #guard ((List.range 3).mapM fun j => coinIndex (bytesOf 32 7) "n0".toUTF8 (bytesOf 32 5) 4 j).toOption == some [3, 1, 1]
 
-private def TOY : Params := ⟨"n0".toUTF8, ⟨4, 3, 1, 1000, #[("gpu", 4 * LABEL_BYTES)]⟩, #[]⟩
+private def TOY : Params := ⟨"n0".toUTF8, ⟨4, 3, 1, 1000, #[("gpu", 4 * LABEL_BYTES)]⟩, 4 * LABEL_BYTES, #[]⟩
 
 private def attesterHeld (answers : List ByteArray) : Held :=
   #[some ⟨bytesOf SESSION_ID 5, 0⟩, some ⟨bytesOf (SECRET + RECORD_SALT_BYTES) 6, 0⟩, none, none,
@@ -261,6 +267,10 @@ private def labelOf (j : Nat) : ByteArray :=
 #guard (answered TOY 1 (attesterHeld [labelOf 0, bytesOf LABEL_BYTES 0])).toOption.isNone
 #guard match record TOY (attesterHeld [labelOf 0, labelOf 1, bytesOf LABEL_BYTES 0]) with
   | .error reason => reason == wrong 2
+  | .ok _ => false
+#guard (decodeParams TOY.toJson).isOk
+#guard match decodeParams { TOY with fill := 4 * LABEL_BYTES + 1 }.toJson with
+  | .error reason => reason == s!"params: {WipeProtocol.underFilled (4 * LABEL_BYTES) (4 * LABEL_BYTES + 1)}"
   | .ok _ => false
 
 end MemoryAttester.WipeSpec

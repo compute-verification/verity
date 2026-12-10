@@ -16,7 +16,7 @@ from verity_vllm.definitions.numerics.merge_attn_states_model import kernel_twin
 from verity_vllm.definitions.registry import masked_mha_fa4 as F
 from verity_vllm.definitions.registry import ragged_mha_trtllm as R
 
-GLM = R.RAGGED_MHA_BLACKWELL_GLM53
+GLM = R.RAGGED_MHA_TRTLLM_GLM53
 HEAD = {k: v for k, v in GLM.items() if k != "NH"}
 SMALL = dict(HEAD, DN=32, DR=16, DV=32)
 #: two (row, head) outputs of a B300's dense prefill (property glm53_b300_prefill_capture): row 128 of a 129-row prefill (two
@@ -41,7 +41,7 @@ def _case(seed: int, T: int, S: dict, q_scale: float = 1.0):
 
 
 def _head(T: int, S: dict, q, k, v, lse: bool = False) -> list[int]:
-    return list(evaluate(bind(R.RaggedMhaBlackwellHead, T=T, LSE=lse, **S), q.tolist(), k.reshape(-1).tolist(), v.reshape(-1).tolist()))
+    return list(evaluate(bind(R.RaggedMhaHeadTrtllm, T=T, LSE=lse, **S), q.tolist(), k.reshape(-1).tolist(), v.reshape(-1).tolist()))
 
 
 def _model(q, k, v, lse: bool = False) -> list[int]:
@@ -80,7 +80,7 @@ def test_a_token_with_context_is_the_merge_of_its_two_calls(C: int) -> None:
     q, kc, vc, k, v = _rows(rng, (NH, D)), _rows(rng, (C, NH, D)), _rows(rng, (C, NH, DV)), _rows(rng, (T, NH, D)), _rows(rng, (T, NH, DV))
     ops = [q.reshape(-1).tolist()] + ([kc.reshape(-1).tolist(), vc.reshape(-1).tolist()] if C else []) + \
         [k.reshape(-1).tolist(), v.reshape(-1).tolist()]
-    got = np.array(evaluate(bind(R.RaggedMhaBlackwellContext, C=C, T=T, **S), *ops), np.uint16).reshape(NH, DV)
+    got = np.array(evaluate(bind(R.RaggedMhaContextTrtllm, C=C, T=T, **S), *ops), np.uint16).reshape(NH, DV)
     suf = [_model(q[h], k[:, h], v[:, h], lse=True) for h in range(NH)]
     if not C:
         assert got.tolist() == [s[:DV] for s in suf]
@@ -95,16 +95,16 @@ def test_a_token_with_context_is_the_merge_of_its_two_calls(C: int) -> None:
 def test_the_cut_holds_each_tiles_units_and_the_ends(T: int) -> None:
     NH, tiles = GLM["NH"], -(-T // 128)
     dots = sum(-(-min(128, T - 128 * t) // R.X.DOT_KEYS) for t in range(tiles))
-    for row, ends in ((bind(R.RaggedMhaBlackwell, T=T, LSE=False, **GLM), {"SparseMlaBlackwellEnd_v1": NH}),
-                      (bind(R.RaggedMhaBlackwellContext, C=T, T=T, **{k: v for k, v in GLM.items()}),
-                       {"RaggedMhaBlackwellLseEnd_v1": 2 * NH, "MergeAttnStates_v1": 1})):
+    for row, ends in ((bind(R.RaggedMhaTrtllm, T=T, LSE=False, **GLM), {"SparseMlaEndTrtllm_v1": NH}),
+                      (bind(R.RaggedMhaContextTrtllm, C=T, T=T, **{k: v for k, v in GLM.items()}),
+                       {"RaggedMhaLseEndTrtllm_v1": 2 * NH, "MergeAttnStates_v1": 1})):
         calls = 2 if "MergeAttnStates_v1" in ends else 1
         by_name: dict[str, int] = {}
         for u, n in R.head_chain(row):
             by_name[u.base_id] = by_name.get(u.base_id, 0) + n
-        assert by_name.pop("SparseMlaBlackwellDots_v1") == calls * NH * dots
-        assert by_name.pop("RaggedMhaBlackwellSoftmax_v1") == calls * NH * tiles
-        assert by_name.pop("SparseMlaBlackwellValues_v1") == calls * NH * tiles
+        assert by_name.pop("SparseMlaDotsTrtllm_v1") == calls * NH * dots
+        assert by_name.pop("RaggedMhaSoftmaxTrtllm_v1") == calls * NH * tiles
+        assert by_name.pop("SparseMlaValuesTrtllm_v1") == calls * NH * tiles
         assert by_name == ends
 
 
@@ -114,7 +114,7 @@ def test_a_b300s_words_are_the_definitions_and_refute_fa4s() -> None:
         q, k, v = a[f"q{j}"], a[f"k{j}"], a[f"v{j}"]
         T, got = len(k), a[f"out{j}"].tolist() + ([int(a["lse1"])] if lse else [])
         assert _head(T, HEAD, q, k, v, lse=lse) == got == _model(q, k, v, lse=lse)
-        fa4 = bind(F.MaskedMhaBlackwellHead, T=T, LSE=lse, **{n: x for n, x in F.MASKED_MHA_BLACKWELL_GLM53.items() if n != "NH"})
+        fa4 = bind(F.MaskedMhaHeadFa4, T=T, LSE=lse, **{n: x for n, x in F.MASKED_MHA_FA4_GLM53.items() if n != "NH"})
         assert list(evaluate(fa4, q.tolist(), k.reshape(-1).tolist(), v.reshape(-1).tolist(), [1] * T)) != got
 
 

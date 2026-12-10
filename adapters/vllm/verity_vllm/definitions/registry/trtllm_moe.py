@@ -34,29 +34,29 @@ Finalize, `finalizeKernel` and `finalizeKernelVecLoad` (dev_kernel.cu:678-1038; 
 GEMM2's bf16 output here, not inside a GEMM.
 
 Registered functions (all `Name_v1`):
-  TrtllmSigmoid                  (x: f32) -> f32
-  TwiddleGt                      (a, b: f32) -> bit: TwiddleIn(a) > TwiddleIn(b), unsigned
-  TrtllmArgmaxStep               (carry: (found, best, best_i, i), ok: bit, x: f32) -> (carry, best_i)
-  TrtllmRouterFirst{E}           (s: E f32) -> i32
-  TrtllmRouterNext{E}            (s: E f32, w: f32, e: i32) -> i32
-  TrtllmRouterNorm{TOPK,SCALE}   (sig: TOPK f32) -> TOPK bf16
-  TrtllmRouter{E,TOPK,SCALE}     (logits: E f32, bias: E f32) -> (w: TOPK bf16, ids: TOPK i32)
-  TrtllmDsFp8Block               (acc: f32, a: 128 e4m3, sa: f32, b: 128 e4m3, sb: f32) -> f32
-  TrtllmDsFp8Coordinate{K}       (w: K e4m3, sw: K/128 f32, x: K e4m3, sx: K/128 f32) -> f32
-  TrtllmGemm1Quant               (acc: 128 f32) -> (q: 128 e4m3, s: f32)
-  F2fpBf16Satfinite              (x: f32) -> bf16
-  TrtllmGemm1Row{K,N}            (x: K e4m3, sx: K/128 f32, w: N x K e4m3, sw: N/128 x K/128 f32) -> (q: N e4m3, s: N/128 f32)
-  TrtllmGemm2Coordinate{K}       (w: K e4m3, sw: K/128 f32, x: K e4m3, sx: K/128 f32) -> bf16
-  TrtllmGemm2Row{K,N}            (x, sx, w, sw as TrtllmGemm1Row) -> N bf16
-  TrtllmSwigluElem               (a: e4m3, sa: f32, b: e4m3, sb: f32) -> f32
-  TrtllmSwigluFp8Group           (a: 128 e4m3, sa: f32, b: 128 e4m3, sb: f32) -> (q: 128 e4m3, s: f32)
-  TrtllmSwigluFp8Block{I}        (q: 2I e4m3, s: 2I/128 f32) -> (q: I e4m3, s: I/128 f32)
-  TrtllmFinalize{K}              (w: K bf16, y: K bf16) -> bf16
+  SigmoidMufuTanh                           (x: f32) -> f32
+  TwiddleGt                                 (a, b: f32) -> bit: TwiddleIn(a) > TwiddleIn(b), unsigned
+  RouterArgmaxOkStepTwiddle                 (carry: (found, best, best_i, i), ok: bit, x: f32) -> (carry, best_i)
+  MoeRouterFirstTrtllm{E}                   (s: E f32) -> i32
+  MoeRouterBiasNextTrtllm{E}                (s: E f32, w: f32, e: i32) -> i32
+  MoeRouterSigmoidNormTrtllm{TOPK,SCALE}    (sig: TOPK f32) -> TOPK bf16
+  MoeRouterSigmoidBiasTrtllm{E,TOPK,SCALE}  (logits: E f32, bias: E f32) -> (w: TOPK bf16, ids: TOPK i32)
+  MoeExpertFp8BlockPromotionTrtllm          (acc: f32, a: 128 e4m3, sa: f32, b: 128 e4m3, sb: f32) -> f32
+  MoeExpertFp8BlockAccumulatorTrtllm{K}     (w: K e4m3, sw: K/128 f32, x: K e4m3, sx: K/128 f32) -> f32
+  MoeExpertFp8BlockGemmQuantGroupTrtllm     (acc: 128 f32) -> (q: 128 e4m3, s: f32)
+  F2fpBf16Satfinite                         (x: f32) -> bf16
+  MoeExpertFp8BlockGemmQuantTrtllm{K,N}     (x: K e4m3, sx: K/128 f32, w: N x K e4m3, sw: N/128 x K/128 f32) -> (q: N e4m3, s: N/128 f32)
+  MoeExpertFp8BlockCoordinateTrtllm{K}      (w: K e4m3, sw: K/128 f32, x: K e4m3, sx: K/128 f32) -> bf16
+  MoeExpertFp8BlockGemmTrtllm{K,N}          (x, sx, w, sw as MoeExpertFp8BlockGemmQuantTrtllm) -> N bf16
+  SiluMulFp8BlockQuantResultTrtllm          (a: e4m3, sa: f32, b: e4m3, sb: f32) -> f32
+  SiluMulFp8BlockQuantGroupTrtllm           (a: 128 e4m3, sa: f32, b: 128 e4m3, sb: f32) -> (q: 128 e4m3, s: f32)
+  SiluMulFp8BlockQuantTrtllm{I}             (q: 2I e4m3, s: 2I/128 f32) -> (q: I e4m3, s: I/128 f32)
+  MoeSumCoordinateWTrtllm{K}                (w: K bf16, y: K bf16) -> bf16
 """
 from __future__ import annotations
 
 from verity.circuits.defs import bind, composite
-from verity.circuits.ops.prims import BlackwellE4m3Mxf8Dot32, E4m3ToF32, F2fpBf16, F32ToE4m3Sat
+from verity.circuits.ops.prims import E4m3Mxf8Dot32, E4m3ToF32, F2fpBf16, F32ToE4m3Sat
 from verity.circuits.ops.scalar import BitAnd, BitNot, BitOr, F32Fabs, F32Fmaxf
 from verity.circuits.refs import Coll, concat, tuple_of
 from verity.circuits.types import Array, Tuple
@@ -99,8 +99,8 @@ _GEMM_CONF = ("exact-model-tested; " + _B300 + ": GEMM1's 5,529,600 e4m3 words a
 
 
 # ------------------------------------------------------------------------------------------------------------------ routing
-@composite("TrtllmSigmoid", 1, [], lambda S: ((("x", F32),), F32), conformance=_CONF)
-def TrtllmSigmoid(B, S, x):
+@composite("SigmoidMufuTanh", 1, [], lambda S: ((("x", F32),), F32), conformance=_CONF)
+def SigmoidMufuTanh(B, S, x):
     """`sigmoid_accurate(x) = 0.5f * tanhf(0.5f * x) + 0.5f` under fast math: FMUL.FTZ, MUFU.TANH, FFMA.FTZ."""
     half = B.call(C_HALF)
     return B.call(P.F32FmaFtzV2, B.call(P.MufuTanh, B.call(P.F32MulFtzV2, x, half)), half, half)
@@ -118,10 +118,10 @@ def TwiddleGt(B, S, a, b):
                   B.call(BitOr, B.call(BitAnd, B.call(BitAnd, sa, sb), a_lt_b), B.call(BitAnd, B.call(BitAnd, nsa, nsb), b_lt_a)))
 
 
-@composite("TrtllmArgmaxStep", 1, [],
+@composite("RouterArgmaxOkStepTwiddle", 1, [],
            lambda S: ((("carry", Tuple(BIT, F32, I32, I32)), ("ok", BIT), ("x", F32)), Tuple(Tuple(BIT, F32, I32, I32), I32)),
            conformance="protocol-defined")
-def TrtllmArgmaxStep(B, S, carry, ok, x):
+def RouterArgmaxOkStepTwiddle(B, S, carry, ok, x):
     """Over (found, best, best_i, i): take (x, i) iff ok and (nothing found yet or `TwiddleGt_v1(x, best)`; strict, so the lower
     index wins equal keys), then i += 1."""
     found, best, best_i, i = carry[0], carry[1], carry[2], carry[3]
@@ -133,19 +133,19 @@ def TrtllmArgmaxStep(B, S, carry, ok, x):
 def _argmax(B, ok: list, s) -> Coll:
     E = len(ok)
     carry = tuple_of(B.call(b1.const(1, 0)), B.call(b1.ZERO32), B.call(b1.const(32, 0)), B.call(b1.const(32, 0)))
-    return B.scan(TrtllmArgmaxStep, carry, xs=(Coll(Array(E, BIT), concat([o.refs for o in ok])), s))[0][2]
+    return B.scan(RouterArgmaxOkStepTwiddle, carry, xs=(Coll(Array(E, BIT), concat([o.refs for o in ok])), s))[0][2]
 
 
-@composite("TrtllmRouterFirst", 1, ["E"], lambda S: ((("s", Array(S.E, F32)),), I32), conformance="protocol-defined")
-def TrtllmRouterFirst(B, S, s):
-    """Slot 0: the expert with the largest key, `TrtllmArgmaxStep_v1` over every expert."""
+@composite("MoeRouterFirstTrtllm", 1, ["E"], lambda S: ((("s", Array(S.E, F32)),), I32), conformance="protocol-defined")
+def MoeRouterFirstTrtllm(B, S, s):
+    """Slot 0: the expert with the largest key, `RouterArgmaxOkStepTwiddle_v1` over every expert."""
     one = B.call(b1.const(1, 1))
     return _argmax(B, [one] * S.E, s)
 
 
-@composite("TrtllmRouterNext", 1, ["E"], lambda S: ((("s", Array(S.E, F32)), ("w", F32), ("e", I32)), I32),
+@composite("MoeRouterBiasNextTrtllm", 1, ["E"], lambda S: ((("s", Array(S.E, F32)), ("w", F32), ("e", I32)), I32),
            conformance="protocol-defined")
-def TrtllmRouterNext(B, S, s, w, e):
+def MoeRouterBiasNextTrtllm(B, S, s, w, e):
     """Slot k from slot k-1's (w = s[e], e): the largest key among the experts after it in the 64-bit key order, `TwiddleGt_v1(w,
     s_i)`, or s_i the word w and i > e."""
     ok = []
@@ -171,9 +171,9 @@ def _butterfly_lane0(B, z: list, add) -> Coll:
     return lane(len(WARP_BUTTERFLY), 0)
 
 
-@composite("TrtllmRouterNorm", 1, ["TOPK", "SCALE"], lambda S: ((("sig", Array(S.TOPK, F32)),), Array(S.TOPK, BF16)),
+@composite("MoeRouterSigmoidNormTrtllm", 1, ["TOPK", "SCALE"], lambda S: ((("sig", Array(S.TOPK, F32)),), Array(S.TOPK, BF16)),
            conformance=_CONF)
-def TrtllmRouterNorm(B, S, sig):
+def MoeRouterSigmoidNormTrtllm(B, S, sig):
     """`ScaledSumNormalizePostprocess` from the TOPK slots' sigmoids: sum by the warp butterfly (FADD.FTZ; a dropped +0 lane is
     exact, as no sigmoid is -0 or subnormal and a NaN one is already 0x7FFFFFFF), then `bf16((sig_k * SCALE) * rcp(sum + 1e-20))`."""
     if not 1 <= S.TOPK <= 32:
@@ -185,59 +185,59 @@ def TrtllmRouterNorm(B, S, sig):
     return Coll(Array(S.TOPK, BF16), concat([o.refs for o in out]))
 
 
-@composite("TrtllmRouter", 1, ["E", "TOPK", "SCALE"],
+@composite("MoeRouterSigmoidBiasTrtllm", 1, ["E", "TOPK", "SCALE"],
            lambda S: ((("logits", Array(S.E, F32)), ("bias", Array(S.E, F32))), Tuple(Array(S.TOPK, BF16), Array(S.TOPK, I32))),
            conformance=_CONF)
-def TrtllmRouter(B, S, logits, bias):
-    """One token's routing from GateLinear's f32 logits and the f32 `e_score_correction_bias`: per expert `TrtllmSigmoid_v1` and the
-    key FADD.FTZ(sig, bias); slot 0 `TrtllmRouterFirst_v1`, then `TrtllmRouterNext_v1`, each slot's key and sigmoid read by
-    `MoeRouterPickPair_v1`; then `TrtllmRouterNorm_v1`.  Returns (expert weights, expert ids) in slot order."""
+def MoeRouterSigmoidBiasTrtllm(B, S, logits, bias):
+    """One token's routing from GateLinear's f32 logits and the f32 `e_score_correction_bias`: per expert `SigmoidMufuTanh_v1` and the
+    key FADD.FTZ(sig, bias); slot 0 `MoeRouterFirstTrtllm_v1`, then `MoeRouterBiasNextTrtllm_v1`, each slot's key and sigmoid read by
+    `MoeRouterPickPair_v1`; then `MoeRouterSigmoidNormTrtllm_v1`.  Returns (expert weights, expert ids) in slot order."""
     if not 1 <= S.TOPK <= min(S.E, 32):
         raise ValueError("TOPK must be in [1, min(E, 32)]")
-    sig = B.batch(TrtllmSigmoid, logits, axes=(0,))
+    sig = B.batch(SigmoidMufuTanh, logits, axes=(0,))
     s = B.batch(P.F32AddFtzV2, sig, bias, axes=(0, 0))
     pick = bind(MoeRouterPickPair, E=S.E)
-    ids = [B.call(bind(TrtllmRouterFirst, E=S.E), s)]
+    ids = [B.call(bind(MoeRouterFirstTrtllm, E=S.E), s)]
     pairs = [B.call(pick, s, sig, ids[0])]
     for _ in range(1, S.TOPK):
-        ids.append(B.call(bind(TrtllmRouterNext, E=S.E), s, pairs[-1][0], ids[-1]))
+        ids.append(B.call(bind(MoeRouterBiasNextTrtllm, E=S.E), s, pairs[-1][0], ids[-1]))
         pairs.append(B.call(pick, s, sig, ids[-1]))
-    w = B.call(bind(TrtllmRouterNorm, TOPK=S.TOPK, SCALE=S.SCALE), Coll(Array(S.TOPK, F32), concat([p[1].refs for p in pairs])))
+    w = B.call(bind(MoeRouterSigmoidNormTrtllm, TOPK=S.TOPK, SCALE=S.SCALE), Coll(Array(S.TOPK, F32), concat([p[1].refs for p in pairs])))
     return tuple_of(w, Coll(Array(S.TOPK, I32), concat([i.refs for i in ids])))
 
 
 # --------------------------------------------------------------------------------------------------------------------- gemms
-@composite("TrtllmDsFp8Block", 1, [],
+@composite("MoeExpertFp8BlockPromotionTrtllm", 1, [],
            lambda S: ((("acc", F32), ("a", Array(GROUP, E4M3)), ("sa", F32), ("b", Array(GROUP, E4M3)), ("sb", F32)), F32),
            conformance=_GEMM_CONF)
-def TrtllmDsFp8Block(B, S, acc, a, sa, b, sb):
+def MoeExpertFp8BlockPromotionTrtllm(B, S, acc, a, sa, b, sb):
     """One 128-wide K block of one coordinate: the block's partial sum, four chained `UTCQMMA` k32 steps from +0 in tensor memory
-    (kind::f8f6f4, `BlackwellE4m3Mxf8Dot32_v1` at unit scales), promoted as FFMA2(FMUL.FTZ(sa, sb), partial, acc): RN, no FTZ."""
+    (kind::f8f6f4, `E4m3Mxf8Dot32_v1` at unit scales), promoted as FFMA2(FMUL.FTZ(sa, sb), partial, acc): RN, no FTZ."""
     one = B.call(C_UE8M0_ONE)
     p = B.call(b1.ZERO32)
     for st in range(GROUP // 32):
-        p = B.call(BlackwellE4m3Mxf8Dot32, p, a[32 * st:32 * st + 32], b[32 * st:32 * st + 32], one, one)
+        p = B.call(E4m3Mxf8Dot32, p, a[32 * st:32 * st + 32], b[32 * st:32 * st + 32], one, one)
     return B.call(P.F32FmaV2, B.call(P.F32MulFtzV2, sa, sb), p, acc)
 
 
-@composite("TrtllmDsFp8Coordinate", 1, ["K"],
+@composite("MoeExpertFp8BlockAccumulatorTrtllm", 1, ["K"],
            lambda S: ((("w", Array(S.K, E4M3)), ("sw", Array(S.K // GROUP, F32)), ("x", Array(S.K, E4M3)), ("sx", Array(S.K // GROUP, F32))),
                       F32),
            conformance=_GEMM_CONF)
-def TrtllmDsFp8Coordinate(B, S, w, sw, x, sx):
-    """One f32 accumulator of a DeepSeek-FP8 trtllm-gen batched GEMM: `TrtllmDsFp8Block_v1` over the K/128 blocks in order from +0,
+def MoeExpertFp8BlockAccumulatorTrtllm(B, S, w, sw, x, sx):
+    """One f32 accumulator of a DeepSeek-FP8 trtllm-gen batched GEMM: `MoeExpertFp8BlockPromotionTrtllm_v1` over the K/128 blocks in order from +0,
     w a weight row with its block scales, x a token row with its group scales."""
     if not (S.K > 0 and S.K % GROUP == 0):
         raise ValueError(f"the dsFp8 block-scaled GEMM needs K a multiple of {GROUP} (K={S.K})")
     acc = B.call(b1.ZERO32)
     for kb in range(S.K // GROUP):
         sl = slice(kb * GROUP, (kb + 1) * GROUP)
-        acc = B.call(TrtllmDsFp8Block, acc, w[sl], sw[kb], x[sl], sx[kb])
+        acc = B.call(MoeExpertFp8BlockPromotionTrtllm, acc, w[sl], sw[kb], x[sl], sx[kb])
     return acc
 
 
-@composite("TrtllmGemm1Quant", 1, [], lambda S: ((("acc", Array(GROUP, F32)),), Tuple(Array(GROUP, E4M3), F32)), conformance=_GEMM_CONF)
-def TrtllmGemm1Quant(B, S, acc):
+@composite("MoeExpertFp8BlockGemmQuantGroupTrtllm", 1, [], lambda S: ((("acc", Array(GROUP, F32)),), Tuple(Array(GROUP, E4M3), F32)), conformance=_GEMM_CONF)
+def MoeExpertFp8BlockGemmQuantGroupTrtllm(B, S, acc):
     """GEMM1's epilogue on one token's 128 output columns (one M tile): amax = FMNMX.FTZ of |acc| from 0x03E00001 (across lanes by
     shuffles and a shared atomic max: no order changes a word), m = FMUL.FTZ(MUFU.RCP(amax), 448), q = e4m3 satfinite(FMUL2(acc, m)),
     RN without FTZ; the stored scale is MUFU.RCP(m)."""
@@ -269,39 +269,39 @@ def _gemm_sig(out):
                        ("sw", Array(S.N // GROUP, Array(S.K // GROUP, F32)))), out(S))
 
 
-@composite("TrtllmGemm1Row", 1, ["K", "N"],
+@composite("MoeExpertFp8BlockGemmQuantTrtllm", 1, ["K", "N"],
            _gemm_sig(lambda S: Tuple(Array(S.N, E4M3), Array(S.N // GROUP, F32))), conformance=_GEMM_CONF)
-def TrtllmGemm1Row(B, S, x, sx, w, sw):
+def MoeExpertFp8BlockGemmQuantTrtllm(B, S, x, sx, w, sw):
     """GEMM1 (`Bmm_E4m3_E4m3E4m3_Fp32_*_dsFp8_*`) on one permuted row: the token's e4m3 row x with its K/128 scales against its expert's
-    N = 2I weight rows (w31: the linear half, then the gated half) -> `TrtllmGemm1Quant_v1` of each 128 columns' accumulators."""
+    N = 2I weight rows (w31: the linear half, then the gated half) -> `MoeExpertFp8BlockGemmQuantGroupTrtllm_v1` of each 128 columns' accumulators."""
     if S.N % GROUP:
         raise ValueError(f"GEMM1 needs N a multiple of {GROUP} (N={S.N})")
-    parts = [B.call(TrtllmGemm1Quant, a) for a in _coords(B, bind(TrtllmDsFp8Coordinate, K=S.K), S.N, w, sw, x, sx)]
+    parts = [B.call(MoeExpertFp8BlockGemmQuantGroupTrtllm, a) for a in _coords(B, bind(MoeExpertFp8BlockAccumulatorTrtllm, K=S.K), S.N, w, sw, x, sx)]
     return tuple_of(Coll(Array(S.N, E4M3), concat([p[0].refs for p in parts])), Coll(Array(S.N // GROUP, F32), concat([p[1].refs for p in parts])))
 
 
-@composite("TrtllmGemm2Coordinate", 1, ["K"],
+@composite("MoeExpertFp8BlockCoordinateTrtllm", 1, ["K"],
            lambda S: ((("w", Array(S.K, E4M3)), ("sw", Array(S.K // GROUP, F32)), ("x", Array(S.K, E4M3)), ("sx", Array(S.K // GROUP, F32))),
                       BF16),
            conformance=_GEMM_CONF)
-def TrtllmGemm2Coordinate(B, S, w, sw, x, sx):
-    """One output word of GEMM2 (`Bmm_Bfloat16_E4m3E4m3_Fp32_*_dsFp8_*`): `F2fpBf16Satfinite_v1` of `TrtllmDsFp8Coordinate_v1`."""
-    return B.call(F2fpBf16Satfinite, B.call(bind(TrtllmDsFp8Coordinate, K=S.K), w, sw, x, sx))
+def MoeExpertFp8BlockCoordinateTrtllm(B, S, w, sw, x, sx):
+    """One output word of GEMM2 (`Bmm_Bfloat16_E4m3E4m3_Fp32_*_dsFp8_*`): `F2fpBf16Satfinite_v1` of `MoeExpertFp8BlockAccumulatorTrtllm_v1`."""
+    return B.call(F2fpBf16Satfinite, B.call(bind(MoeExpertFp8BlockAccumulatorTrtllm, K=S.K), w, sw, x, sx))
 
 
-@composite("TrtllmGemm2Row", 1, ["K", "N"], _gemm_sig(lambda S: Array(S.N, BF16)), conformance=_GEMM_CONF)
-def TrtllmGemm2Row(B, S, x, sx, w, sw):
+@composite("MoeExpertFp8BlockGemmTrtllm", 1, ["K", "N"], _gemm_sig(lambda S: Array(S.N, BF16)), conformance=_GEMM_CONF)
+def MoeExpertFp8BlockGemmTrtllm(B, S, x, sx, w, sw):
     """GEMM2 on one permuted row: the activation's e4m3 row (K = I) with its scales against its expert's N = hidden weight rows -> N
     bf16 words, unweighted (the routing weight multiplies in finalize)."""
     if S.N % GROUP:
         raise ValueError(f"GEMM2 needs N a multiple of {GROUP} (N={S.N})")
-    parts = _coords(B, bind(TrtllmGemm2Coordinate, K=S.K), S.N, w, sw, x, sx)
+    parts = _coords(B, bind(MoeExpertFp8BlockCoordinateTrtllm, K=S.K), S.N, w, sw, x, sx)
     return Coll(Array(S.N, BF16), concat([p.refs for p in parts]))
 
 
 # --------------------------------------------------------------------------------------------------------------- activation
-@composite("TrtllmSwigluElem", 1, [], lambda S: ((("a", E4M3), ("sa", F32), ("b", E4M3), ("sb", F32)), F32), conformance=_CONF)
-def TrtllmSwigluElem(B, S, a, sa, b, sb):
+@composite("SiluMulFp8BlockQuantResultTrtllm", 1, [], lambda S: ((("a", E4M3), ("sa", F32), ("b", E4M3), ("sb", F32)), F32), conformance=_CONF)
+def SiluMulFp8BlockQuantResultTrtllm(B, S, a, sa, b, sb):
     """`silu(x2) * x1` under fast math with x1 = sa * f32(a), x2 = sb * f32(b): `x2 / (1 + expf(-x2))` is FMUL.FTZ(x2, MUFU.RCP(FADD.FTZ(
     MUFU.EX2(FMUL.FTZ(x2, -log2 e)), 1)))."""
     x1 = B.call(P.F32MulFtzV2, sa, B.call(E4m3ToF32, a))
@@ -310,13 +310,13 @@ def TrtllmSwigluElem(B, S, a, sa, b, sb):
     return B.call(P.F32MulFtzV2, x1, B.call(P.F32MulFtzV2, x2, B.call(P.MufuRcpFtz, d)))
 
 
-@composite("TrtllmSwigluFp8Group", 1, [],
+@composite("SiluMulFp8BlockQuantGroupTrtllm", 1, [],
            lambda S: ((("a", Array(GROUP, E4M3)), ("sa", F32), ("b", Array(GROUP, E4M3)), ("sb", F32)), Tuple(Array(GROUP, E4M3), F32)),
            conformance=_CONF)
-def TrtllmSwigluFp8Group(B, S, a, sa, b, sb):
-    """One CTA's 128 columns: out = `TrtllmSwigluElem_v1`, amax = the fmaxf fold of |out| (FMNMX: the order changes no word),
+def SiluMulFp8BlockQuantGroupTrtllm(B, S, a, sa, b, sb):
+    """One CTA's 128 columns: out = `SiluMulFp8BlockQuantResultTrtllm_v1`, amax = the fmaxf fold of |out| (FMNMX: the order changes no word),
     s = fmaxf(amax * (1/448), FLT_MIN) (fast math's division by the constant), q = e4m3 satfinite(MUFU.RCP(s) * out)."""
-    out = [B.call(TrtllmSwigluElem, a[c], sa, b[c], sb) for c in range(GROUP)]
+    out = [B.call(SiluMulFp8BlockQuantResultTrtllm, a[c], sa, b[c], sb) for c in range(GROUP)]
     amax = B.call(F32Fabs, out[0])
     for c in range(1, GROUP):
         amax = B.call(F32Fmaxf, amax, B.call(F32Fabs, out[c]))
@@ -326,23 +326,23 @@ def TrtllmSwigluFp8Group(B, S, a, sa, b, sb):
     return tuple_of(Coll(Array(GROUP, E4M3), concat([w.refs for w in q])), s)
 
 
-@composite("TrtllmSwigluFp8Block", 1, ["I"],
+@composite("SiluMulFp8BlockQuantTrtllm", 1, ["I"],
            lambda S: ((("q", Array(2 * S.I, E4M3)), ("s", Array(2 * S.I // GROUP, F32))), Tuple(Array(S.I, E4M3), Array(S.I // GROUP, F32))),
            conformance=_CONF)
-def TrtllmSwigluFp8Block(B, S, q, s):
+def SiluMulFp8BlockQuantTrtllm(B, S, q, s):
     """One permuted row of GEMM1's output, [a || b] with I columns each and a scale per 128 columns: group g is
-    `TrtllmSwigluFp8Group_v1`(a[g], s[g], b[g], s[I/128 + g])."""
+    `SiluMulFp8BlockQuantGroupTrtllm_v1`(a[g], s[g], b[g], s[I/128 + g])."""
     if not (S.I > 0 and S.I % GROUP == 0):
         raise ValueError(f"the activation needs I a multiple of {GROUP} (I={S.I})")
     nb = S.I // GROUP
-    parts = [B.call(TrtllmSwigluFp8Group, q[g * GROUP:(g + 1) * GROUP], s[g], q[S.I + g * GROUP:S.I + (g + 1) * GROUP], s[nb + g])
+    parts = [B.call(SiluMulFp8BlockQuantGroupTrtllm, q[g * GROUP:(g + 1) * GROUP], s[g], q[S.I + g * GROUP:S.I + (g + 1) * GROUP], s[nb + g])
              for g in range(nb)]
     return tuple_of(Coll(Array(S.I, E4M3), concat([p[0].refs for p in parts])), Coll(Array(nb, F32), concat([p[1].refs for p in parts])))
 
 
 # ----------------------------------------------------------------------------------------------------------------- finalize
-@composite("TrtllmFinalize", 1, ["K"], lambda S: ((("w", Array(S.K, BF16)), ("y", Array(S.K, BF16))), BF16), conformance=_CONF)
-def TrtllmFinalize(B, S, w, y):
+@composite("MoeSumCoordinateWTrtllm", 1, ["K"], lambda S: ((("w", Array(S.K, BF16)), ("y", Array(S.K, BF16))), BF16), conformance=_CONF)
+def MoeSumCoordinateWTrtllm(B, S, w, y):
     """One output word of a token: `acc = FFMA.FTZ(f32(w_k), f32(y_k), acc)` from +0 over its K slots in order, then F2FP.BF16."""
     acc = B.call(b1.ZERO32)
     for k in range(S.K):
@@ -350,7 +350,7 @@ def TrtllmFinalize(B, S, w, y):
     return B.call(F2fpBf16, acc)
 
 
-TRTLLM_MOE_COMPOSITES = [TrtllmSigmoid, TwiddleGt, TrtllmArgmaxStep, TrtllmRouterFirst, TrtllmRouterNext, TrtllmRouterNorm, TrtllmRouter,
-                         TrtllmDsFp8Block, TrtllmDsFp8Coordinate, TrtllmGemm1Quant, F2fpBf16Satfinite, TrtllmGemm1Row,
-                         TrtllmGemm2Coordinate, TrtllmGemm2Row, TrtllmSwigluElem, TrtllmSwigluFp8Group, TrtllmSwigluFp8Block,
-                         TrtllmFinalize]
+TRTLLM_MOE_COMPOSITES = [SigmoidMufuTanh, TwiddleGt, RouterArgmaxOkStepTwiddle, MoeRouterFirstTrtllm, MoeRouterBiasNextTrtllm, MoeRouterSigmoidNormTrtllm, MoeRouterSigmoidBiasTrtllm,
+                         MoeExpertFp8BlockPromotionTrtllm, MoeExpertFp8BlockAccumulatorTrtllm, MoeExpertFp8BlockGemmQuantGroupTrtllm, F2fpBf16Satfinite, MoeExpertFp8BlockGemmQuantTrtllm,
+                         MoeExpertFp8BlockCoordinateTrtllm, MoeExpertFp8BlockGemmTrtllm, SiluMulFp8BlockQuantResultTrtllm, SiluMulFp8BlockQuantGroupTrtllm, SiluMulFp8BlockQuantTrtllm,
+                         MoeSumCoordinateWTrtllm]

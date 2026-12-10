@@ -11,9 +11,10 @@ with their guards (`RegistrationLog/SiteV2Guards.lean`), and serves the Site's p
 
 ## The registration log (`verifier/lean/RegistrationLog.lean`)
 
-`Core.Registration` is a deployment's one registration log, which every subprotocol and both composites read. It is
+`Core.Registration` is a deployment's one registration log: the Site is folded from it (`Site.ofLog`), and SPOT's
+registration record is held to its day's declaration. It is
 append-only: each entry names the head of the log before it (`previous`), the digest of its last entry or of its
-composite's genesis, so the head names the whole log. An entry is one of three kinds, each with its own versioned
+list's genesis (a `Composite`'s), so the head names the whole log. An entry is one of three kinds, each with its own versioned
 format:
 
 | format | what it registers |

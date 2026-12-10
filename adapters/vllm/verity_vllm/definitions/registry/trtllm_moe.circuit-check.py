@@ -12,16 +12,16 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
     from verity_vllm.definitions.registry import trtllm_moe as TM
 
     return [
-        ("TrtllmRouter_v1", lambda: bind(TM.TrtllmRouter, E=256, TOPK=8, SCALE=2.5)),
-        ("TrtllmRouter_v1/small", lambda: bind(TM.TrtllmRouter, E=16, TOPK=4, SCALE=1.0)),
-        ("TrtllmSwigluFp8Block_v1", lambda: bind(TM.TrtllmSwigluFp8Block, I=256)),
-        ("TrtllmSwigluFp8Group_v1", lambda: bind(TM.TrtllmSwigluFp8Group)),
-        ("TrtllmFinalize_v1", lambda: bind(TM.TrtllmFinalize, K=8)),
-        ("TrtllmDsFp8Block_v1", lambda: bind(TM.TrtllmDsFp8Block)),
-        ("TrtllmDsFp8Coordinate_v1", lambda: bind(TM.TrtllmDsFp8Coordinate, K=6144)),
-        ("TrtllmGemm1Quant_v1", lambda: bind(TM.TrtllmGemm1Quant)),
+        ("MoeRouterSigmoidBiasTrtllm_v1", lambda: bind(TM.MoeRouterSigmoidBiasTrtllm, E=256, TOPK=8, SCALE=2.5)),
+        ("MoeRouterSigmoidBiasTrtllm_v1/small", lambda: bind(TM.MoeRouterSigmoidBiasTrtllm, E=16, TOPK=4, SCALE=1.0)),
+        ("SiluMulFp8BlockQuantTrtllm_v1", lambda: bind(TM.SiluMulFp8BlockQuantTrtllm, I=256)),
+        ("SiluMulFp8BlockQuantGroupTrtllm_v1", lambda: bind(TM.SiluMulFp8BlockQuantGroupTrtllm)),
+        ("MoeSumCoordinateWTrtllm_v1", lambda: bind(TM.MoeSumCoordinateWTrtllm, K=8)),
+        ("MoeExpertFp8BlockPromotionTrtllm_v1", lambda: bind(TM.MoeExpertFp8BlockPromotionTrtllm)),
+        ("MoeExpertFp8BlockAccumulatorTrtllm_v1", lambda: bind(TM.MoeExpertFp8BlockAccumulatorTrtllm, K=6144)),
+        ("MoeExpertFp8BlockGemmQuantGroupTrtllm_v1", lambda: bind(TM.MoeExpertFp8BlockGemmQuantGroupTrtllm)),
         ("F2fpBf16Satfinite_v1", lambda: bind(TM.F2fpBf16Satfinite)),
-        ("TrtllmGemm2Coordinate_v1", lambda: bind(TM.TrtllmGemm2Coordinate, K=256)),
-        ("TrtllmGemm1Row_v1/small", lambda: bind(TM.TrtllmGemm1Row, K=256, N=256)),
-        ("TrtllmGemm2Row_v1/small", lambda: bind(TM.TrtllmGemm2Row, K=256, N=128)),
+        ("MoeExpertFp8BlockCoordinateTrtllm_v1", lambda: bind(TM.MoeExpertFp8BlockCoordinateTrtllm, K=256)),
+        ("MoeExpertFp8BlockGemmQuantTrtllm_v1/small", lambda: bind(TM.MoeExpertFp8BlockGemmQuantTrtllm, K=256, N=256)),
+        ("MoeExpertFp8BlockGemmTrtllm_v1/small", lambda: bind(TM.MoeExpertFp8BlockGemmTrtllm, K=256, N=128)),
     ]

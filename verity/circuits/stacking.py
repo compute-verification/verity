@@ -110,7 +110,7 @@ from verity.circuits.refs import Affine, Concat, Explicit, Grid, Refs, Strided
 from verity.circuits.types import Array, Tuple, Type
 
 TAG = "verity/stacking-property"
-VERSION = 4
+VERSION = 5
 SCHEMA = f"{TAG}/v{VERSION}"
 
 BUDGETED = ("roundings", "compare_select", "gathers", "folds")
@@ -189,8 +189,8 @@ CLASSES: dict[str, str] = {
     **dict.fromkeys(("I32Add_v1", "I32Sub_v1", "Bf16ToF32_v1"), "affine"),
     **dict.fromkeys(_ids(
         "AmpereBF16TcDot16_v2 Bf16AddF2fp_v1 Bf16Add_v1 Bf16MulBf16_v1 Bf16MulF32_v1 "
-        "BlackwellE4m3Mxf8Dot32_v1 BlackwellE4m3QmmaDot32_v1 BlackwellE5m2QmmaDot32_v1 BlackwellMxf4OmmaDot64_v1 "
-        "BlackwellNvf4OmmaDot64_v1 DivFullRcp_v1 DivFullScaleA_v1 DivFullScaleA_v2 E2m1ToBf16_v1 E4m3ToF32_v1 "
+        "BlackwellE4m3QmmaDot32_v1 BlackwellE5m2QmmaDot32_v1 BlackwellMxf4OmmaDot64_v1 "
+        "BlackwellNvf4OmmaDot64_v1 DivFullRcp_v1 DivFullScaleA_v1 DivFullScaleA_v2 E2m1ToBf16_v1 E4m3Mxf8Dot32_v1 E4m3ToF32_v1 "
         "E8m0DequantBf16_v1 E8m0ShlBf16_v1 E8m0ToBf16_v1 F2fpBf16_v1 F32AddFtz_v1 F32AddFtz_v2 F32Add_v1 F32Add_v2 "
         "F32BitsShl23_v1 F32CeilFtz_v1 F32Div_v1 F32Div_v2 F32ExpRn_v1 F32Fabs_v1 F32FmaFtz_v1 F32FmaFtz_v2 "
         "F32FmaRm_v1 F32FmaRm_v2 F32FmaSubFtz_v1 F32FmaSubFtz_v2 F32Fma_v1 F32Fma_v2 F32MulFtz_v1 F32MulFtz_v2 F32Mul_v1 "

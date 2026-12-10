@@ -1,4 +1,4 @@
-"""The B300's sparse decode on the FP8 cache (`glm53_b300_fp8_decode_dump_gpu`'s words) against `SparseMlaBlackwellE4m3Head_v1`
+"""The B300's sparse decode on the FP8 cache (`glm53_b300_fp8_decode_dump_gpu`'s words) against `SparseMlaE4m3HeadTrtllm_v1`
 and the kernel model: every (launch, row, head) output word."""
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def _row(job) -> tuple:
     idx = _A[f"b{B}_idx"][r]
     kv = _A[f"s{si}_cache"][idx[:T]]
     q8, out = _A[f"s{si}_b{B}_q8"][r], _A[f"s{si}_b{B}_out"][r]
-    fn = bind(X.SparseMlaBlackwellE4m3Head, T=T, NS=ns, DR=DR, DV=DV, BN=128, DOT=X.BlackwellE4m3QmmaDot32, SCALE=scale,
+    fn = bind(X.SparseMlaE4m3HeadTrtllm, T=T, NS=ns, DR=DR, DV=DV, BN=128, DOT=X.BlackwellE4m3QmmaDot32, SCALE=scale,
               OSCALE=oscale)
     flat, rows = kv.reshape(-1).tolist(), kv.astype(np.int64).tolist()
     bad = bad_model = 0

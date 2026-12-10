@@ -36,7 +36,7 @@ Fixed for every implementation: <what none changes>.
 ## Interfaces
 
 - From the workload: <what it takes>.
-- From `run`: <the public parameters, the coins, the order>.
+- From the configuration: <its public parameters; from a list that holds it, what it takes of the statement>.
 - It gives: <what goes to the policy, to the proof layer>.
 
 ## Try it

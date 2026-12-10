@@ -13,7 +13,7 @@ one's word view is its `_v1` at the same statics.
     Fp8GroupQuantUe8m0_v2{K,G}, FlashInferFp8Quant1x128_v2{K}
     DeepGemmFp8Linear_v2{K,N}, FlashInferFp8Linear_v2{K,N}, ScaledMmFp8BlockGrouped_v2{H,K,N,G}
     ScaledMmMxf8BlockCoordinate_v2{K}, ScaledMmMxf8Block_v2{K,N}, Fp8GroupQuantUe8m0Byte_v2{K}, DeepGemmFp8LinearMxf8_v2{K,N}
-                                                   the sm_100 forms over `BlackwellE4m3Mxf8Dot32_v2` and `Ue8m0CeilByte_v2`
+                                                   the sm_100 forms over `E4m3Mxf8Dot32_v2` and `Ue8m0CeilByte_v2`
 
 The callees are core's Boolean FP32 pieces (`verity.circuits.ops.boolean`'s `scalar`, `attention`, `mufu`, `gemm`, `cast`,
 `elementwise`), `boolean_dsa`'s `U32And_v2`, and `boolean_fp8`'s `Fp8GroupScale_v2` and `ScaledMmFp8BlockSharedScale_v2` (the GEMM, over
@@ -167,7 +167,7 @@ ScaledMmFp8BlockGroupedV2 = EW.on_bits("ScaledMmFp8BlockGrouped", 2, ["H", "K", 
                                        DG.ScaledMmFp8BlockGrouped)
 
 U8 = BG.SCALE
-SM100_BITS = (BG.BlackwellE4m3Mxf8Dot32, BG.F2fpBf16, BG._zero_acc, Ue8m0CeilByteV2)
+SM100_BITS = (BG.E4m3Mxf8Dot32, BG.F2fpBf16, BG._zero_acc, Ue8m0CeilByteV2)
 
 
 def _mxf8_coordinate(B, S, xq, sx, wrow, sw):
