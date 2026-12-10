@@ -15,6 +15,10 @@ name = "core_protocol"
 path = "../../../interface"
 
 [[require]]
+name = "core_site"
+path = "../../../../site/lean"
+
+[[require]]
 name = "verity_difftest"
 path = "../../../../circuits/difftest"
 
