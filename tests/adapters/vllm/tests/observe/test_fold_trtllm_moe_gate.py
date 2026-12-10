@@ -5,7 +5,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from verity_vllm.observe.fold.profiles import gen_trtllm_moe_patterns as P
-from verity_vllm.observe.fold.profiles.gen_shared_moe_patterns import GATE_CUBLAS, GATE_CUTEDSL
+from verity_vllm.observe.fold.profiles.gen_shared_moe_patterns import (
+    GATE_CUBLAS,
+    GATE_CUTEDSL,
+)
 from verity_vllm.observe.fold.resolver import spec_label
 from verity_vllm.program.frontend.target_profile import TargetProfile
 

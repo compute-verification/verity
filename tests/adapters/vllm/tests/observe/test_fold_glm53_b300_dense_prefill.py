@@ -6,11 +6,21 @@ from __future__ import annotations
 
 import dataclasses
 
-from tests.observe.test_fold_glm53_dsa_launches import CS, LAYER, _ctx, _node, view
-from tests.observe.test_fold_glm53_b300_dsa import B300, K_SCALE, ROWS, _fp8_norm
 from verity_vllm.observe.fold.patterns import dsa as D
 from verity_vllm.observe.fold.patterns import dsa_dense as P
-from verity_vllm.observe.fold.resolver import Compute, Gather, Group, PerRow, Shared, Transparent, Unsupported, spec_label
+from verity_vllm.observe.fold.resolver import (
+    Compute,
+    Gather,
+    Group,
+    PerRow,
+    Shared,
+    Transparent,
+    Unsupported,
+    spec_label,
+)
+
+from tests.observe.test_fold_glm53_b300_dsa import B300, K_SCALE, ROWS, _fp8_norm
+from tests.observe.test_fold_glm53_dsa_launches import CS, LAYER, _ctx, _node, view
 
 ROTARY = "_C::rotary_embedding(Tensor positions, Tensor(a!) query, Tensor(b!)? key, int head_size, Tensor cos_sin_cache, bool is_neox) -> ()"
 GATHER = ("_C_cache_ops::gather_and_maybe_dequant_cache(Tensor src_cache, Tensor(a!) dst, Tensor block_table, Tensor cu_seq_lens, "

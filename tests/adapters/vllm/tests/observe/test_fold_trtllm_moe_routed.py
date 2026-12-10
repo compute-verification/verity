@@ -3,14 +3,14 @@ TRT-LLM expert stack reads back the w31 rows the Definition takes."""
 from __future__ import annotations
 
 import numpy as np
-from verity.circuits.defs import bind
-from verity.circuits.evaluation import evaluate_batch
-
 from verity_vllm.definitions.registry import trtllm_moe_routed as R
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.profiles.gen_trtllm_moe_patterns import logical_weight
 
-E, TOPK, H, I, SCALE = 4, 2, 128, 128, 2.5
+from verity.circuits.defs import bind
+from verity.circuits.evaluation import evaluate_batch
+
+E, TOPK, H, NI, SCALE = 4, 2, 128, 128, 2.5
 
 
 def _e4m3(rng, shape):
@@ -25,12 +25,12 @@ def _scales(rng, shape, lo, hi):
 def test_the_kernel_is_the_reference_on_random_tokens():
     rng = np.random.default_rng(7)
     n = 2
-    shared = [_e4m3(rng, (1, E * 2 * I * H)), _scales(rng, (1, E * 2 * I // 128 * H // 128), -12, -6),
-              _e4m3(rng, (1, E * H * I)), _scales(rng, (1, E * H // 128 * I // 128), -12, -6)]
+    shared = [_e4m3(rng, (1, E * 2 * NI * H)), _scales(rng, (1, E * 2 * NI // 128 * H // 128), -12, -6),
+              _e4m3(rng, (1, E * H * NI)), _scales(rng, (1, E * H // 128 * NI // 128), -12, -6)]
     args = [rng.standard_normal((n, E)).astype(np.float32).view(np.uint32),
             np.repeat((rng.standard_normal((1, E)) * 0.1).astype(np.float32).view(np.uint32), n, axis=0),
             _e4m3(rng, (n, H)), _scales(rng, (n, H // 128), -8, -4), *(np.repeat(s, n, axis=0) for s in shared)]
-    D = bind(R.MoeFfnTrtllm, E=E, TOPK=TOPK, SCALE=SCALE, H=H, I=I)
+    D = bind(R.MoeFfnTrtllm, E=E, TOPK=TOPK, SCALE=SCALE, H=H, I=NI)
     got = evaluate_batch(D, *args)
     assert got.shape == (n, H) and not (got[0] == got[1]).all()
     assert (evaluate_batch(D, *(a[:1] for a in args), kernel="reference")[0] == got[0]).all()

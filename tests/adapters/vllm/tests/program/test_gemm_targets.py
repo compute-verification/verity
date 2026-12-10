@@ -7,13 +7,6 @@ import json
 import sys
 
 import pytest
-from verity.circuits.silicon.instructions import INSTRUCTIONS
-from verity.circuits.silicon.models import (
-    HOPPER_BF16_M16N8K16,
-    HOPPER_BF16_WGMMA_K16,
-)
-
-from tests import fake_vllm
 from verity_vllm.definitions.registry import b1
 from verity_vllm.program.frontend import gemm_targets as GT
 from verity_vllm.program.frontend import targets as TG
@@ -21,6 +14,13 @@ from verity_vllm.program.frontend.target_profile import (
     DEFAULT_TARGET,
     TargetProfile,
     profile_mismatches,
+)
+
+from tests import fake_vllm
+from verity.circuits.silicon.instructions import INSTRUCTIONS
+from verity.circuits.silicon.models import (
+    HOPPER_BF16_M16N8K16,
+    HOPPER_BF16_WGMMA_K16,
 )
 
 AMPERE_TP = TargetProfile(compute_capability=(8, 0), num_sms=108)
@@ -154,8 +154,8 @@ def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
                                                       "(cc 10.3; GemmTarget.kernels)")
     for launch, kernel in GT.REGISTERED["hopper"].kernels.items():
         if launch in gt.kernels and gt.kernels[launch] != kernel:
-            assert TG.kernel_refusal(B300_TP, launch, kernel) == f"numerics_unregistered: {launch} on cc 10.3 runs {gt.kernels[launch]!r}, " \
-                                                                f"not {kernel!r} (GemmTarget.kernels)"
+            assert TG.kernel_refusal(B300_TP, launch, kernel) == (
+                f"numerics_unregistered: {launch} on cc 10.3 runs {gt.kernels[launch]!r}, not {kernel!r} (GemmTarget.kernels)")
     assert [TG.router_gemm_tier(B300_TP, M, 6144, 256) for M in (1, 2, 3, 4, 5, 9, 11, 12, 17)] == [
         ("dotprod", {"BS": 256, "VEC": 8}), ("dotprod", {"BS": 128, "VEC": 8}), ("dotprod", {"BS": 256, "VEC": 8}),
         ("dotprod", {"BS": 256, "VEC": 8}), *[("splitk", {"SPLIT_K": s, "TILE_K": 256, "WARPS": 4}) for s in (6, 8, 6, 8)],
@@ -326,8 +326,9 @@ def test_a_vllm_without_its_tuned_gemm_module_is_read_back_as_no_family_with_the
 # -- Bet A: the GEMM rule's pins follow the registry (needs torch) ----------------------------------------------------------
 
 torch = pytest.importorskip("torch")
-from tests.program.test_vllm_bindings_pins import _gemm_meta  # noqa: E402
 from verity_vllm.program.frontend.rules import vllm_bindings as VB  # noqa: E402
+
+from tests.program.test_vllm_bindings_pins import _gemm_meta  # noqa: E402
 
 
 @pytest.fixture

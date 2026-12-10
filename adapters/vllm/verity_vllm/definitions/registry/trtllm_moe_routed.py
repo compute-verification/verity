@@ -37,10 +37,10 @@ _CONF = ("model-untested as one call: the composition of `registry.trtllm_moe`'s
 
 
 def _sig(S):
-    E, H, I = S.E, S.H, S.I
+    E, H, NI = S.E, S.H, S.I
     return ((("logits", Array(E, F32)), ("bias", Array(E, F32)), ("x", Array(H, E4M3)), ("sx", Array(H // G, F32)),
-             ("w13", Array(E, Array(2 * I, Array(H, E4M3)))), ("s13", Array(E, Array(2 * I // G, Array(H // G, F32)))),
-             ("w2", Array(E, Array(H, Array(I, E4M3)))), ("s2", Array(E, Array(H // G, Array(I // G, F32))))), Array(H, BF16))
+             ("w13", Array(E, Array(2 * NI, Array(H, E4M3)))), ("s13", Array(E, Array(2 * NI // G, Array(H // G, F32)))),
+             ("w2", Array(E, Array(H, Array(NI, E4M3)))), ("s2", Array(E, Array(H // G, Array(NI // G, F32))))), Array(H, BF16))
 
 
 def _expert(B, e, stack, E: int, N: int, K: int, word, row) -> Coll:
@@ -54,19 +54,19 @@ def _expert(B, e, stack, E: int, N: int, K: int, word, row) -> Coll:
 @composite("MoeFfnTrtllm", 1, ["E", "TOPK", "SCALE", "H", "I"], _sig, conformance=_CONF)
 def MoeFfnTrtllm(B, S, logits, bias, x, sx, w13, s13, w2, s2):
     """The module docstring's chain on one token."""
-    E, H, I = S.E, S.H, S.I
-    if H % G or I % G:
-        raise ValueError(f"the routed experts need H and I multiples of {G} (H={H}, I={I})")
+    E, H, NI = S.E, S.H, S.I
+    if H % G or NI % G:
+        raise ValueError(f"the routed experts need H and I multiples of {G} (H={H}, I={NI})")
     r = B.call(bind(TM.TrtllmRouter, E=E, TOPK=S.TOPK, SCALE=S.SCALE), logits, bias)
     g, ids = r[0], r[1]
     ys = []
     for k in range(S.TOPK):
         e = ids[k]
-        g1 = B.call(bind(TM.TrtllmGemm1Row, K=H, N=2 * I), x, sx, _expert(B, e, w13, E, 2 * I, H, E4M3, MoeExpertFp8Row),
-                    _expert(B, e, s13, E, 2 * I // G, H // G, F32, MoeExpertFp8ScaleRow))
-        a = B.call(bind(TM.TrtllmSwigluFp8Block, I=I), g1[0], g1[1])
-        ys.append(B.call(bind(TM.TrtllmGemm2Row, K=I, N=H), a[0], a[1], _expert(B, e, w2, E, H, I, E4M3, MoeExpertFp8Row),
-                         _expert(B, e, s2, E, H // G, I // G, F32, MoeExpertFp8ScaleRow)))
+        g1 = B.call(bind(TM.TrtllmGemm1Row, K=H, N=2 * NI), x, sx, _expert(B, e, w13, E, 2 * NI, H, E4M3, MoeExpertFp8Row),
+                    _expert(B, e, s13, E, 2 * NI // G, H // G, F32, MoeExpertFp8ScaleRow))
+        a = B.call(bind(TM.TrtllmSwigluFp8Block, I=NI), g1[0], g1[1])
+        ys.append(B.call(bind(TM.TrtllmGemm2Row, K=NI, N=H), a[0], a[1], _expert(B, e, w2, E, H, NI, E4M3, MoeExpertFp8Row),
+                         _expert(B, e, s2, E, H // G, NI // G, F32, MoeExpertFp8ScaleRow)))
     fin = bind(TM.TrtllmFinalize, K=S.TOPK)
     out = [B.call(fin, g, Coll(Array(S.TOPK, BF16), concat([y[h].refs for y in ys]))) for h in range(H)]
     return Coll(Array(H, BF16), concat([o.refs for o in out]))
