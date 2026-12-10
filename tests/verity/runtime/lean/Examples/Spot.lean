@@ -1,9 +1,9 @@
 module
 
 public import Spot.RunSpec
-public import CoreProtocol.RecExample
+public import Examples.Rec
 meta import Spot.RunSpec
-meta import CoreProtocol.RecExample
+meta import Examples.Rec
 
 /-!
 SPOT over a toy argument system (`RunSpec.spec`), over that one under recursion, and recursion over SPOT over it,

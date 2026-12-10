@@ -7,12 +7,12 @@ verifier builds from them.
 -/
 module
 
-public import CoreProtocol.RecExample
+public import Examples.Rec
 public import Flock.RecVStar
 public import Spot.ChallengerInnerTrees
 public import VStarRecursive.FlockRun
 public import VStarRecursive.FlockPlainFrames
-meta import CoreProtocol.RecExample
+meta import Examples.Rec
 meta import Flock.RecVStar
 meta import Spot.ChallengerInnerTrees
 meta import VStarRecursive.FlockRun
