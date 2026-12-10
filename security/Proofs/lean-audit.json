@@ -53,6 +53,7 @@
   "Proofs.Properties.Onsite.CommunicationList",
   "Proofs.Properties.Onsite.Bandwidth",
   "Proofs.Properties.Onsite.BandwidthList",
+  "Proofs.Properties.Onsite.Store",
   "Proofs.Properties.Onsite.Joined",
   "Proofs.Core",
   "Proofs.Core.Rec",
