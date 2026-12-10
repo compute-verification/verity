@@ -50,9 +50,16 @@ def _plain(value: Any, path: str = "$") -> Any:
     raise TypeError(f"{path} is a {type(value).__name__}, which canonical JSON doesn't hold (no floats: exact values only)")
 
 
+_CANONICAL = json.JSONEncoder(ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
+_SCALARS = frozenset({type(None), bool, int, str})
+
+
 def canonical(value: Any) -> bytes:
     """`value` as canonical JSON: the commitments' rules (`verity.commitments.identity.canonical_json_bytes`)."""
-    return json.dumps(_plain(value), ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")).encode()
+    # a flat object of exact scalars, as a head mostly is, is its own `_plain`
+    if not (type(value) is dict and all(type(k) is str and type(v) in _SCALARS for k, v in value.items())):
+        value = _plain(value)
+    return _CANONICAL.encode(value).encode()
 
 
 # --- schemas -----------------------------------------------------------------------------------------------------------

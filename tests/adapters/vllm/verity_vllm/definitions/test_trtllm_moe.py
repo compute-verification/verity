@@ -40,7 +40,7 @@ def _i32(v: int) -> int:
 
 def test_sigmoid_and_key_order_are_their_twins_on_edge_and_random_words():
     x = np.concatenate([EDGE, _f32(RNG.normal(0, 6, 200))])
-    assert [evaluate(TM.TrtllmSigmoid, int(v))[0] for v in x] == T.sigmoid(x).tolist()
+    assert [evaluate(TM.SigmoidMufuTanh, int(v))[0] for v in x] == T.sigmoid(x).tolist()
     tw = T.twiddle(EDGE)
     assert [[evaluate(TM.TwiddleGt, int(a), int(b))[0] for b in EDGE] for a in EDGE] == (tw[:, None] > tw[None, :]).astype(int).tolist()
 
@@ -54,7 +54,7 @@ def test_router_is_its_twin_with_ties_nan_and_infinite_keys():
     lg[3, :] = lg[3, 0]
     bias[11] = 0x7F800000
     w, ids = T.router_rows(lg, bias, K, 2.5)
-    R = bind(TM.TrtllmRouter, E=E, TOPK=K, SCALE=2.5)
+    R = bind(TM.MoeRouterSigmoidBiasTrtllm, E=E, TOPK=K, SCALE=2.5)
     for r in range(lg.shape[0]):
         out = evaluate(R, lg[r].tolist(), bias.tolist())
         assert list(out[:K]) == w[r].tolist() and [_i32(v) for v in out[K:]] == ids[r].tolist(), r
@@ -68,7 +68,7 @@ def test_activation_is_its_twin_on_nan_saturating_and_zero_groups():
     q[2, 5], q[2, 300] = 0x7F, 0xFF
     s[2, 1] = 0x7F800000
     tq, ts = T.swiglu_rows(q, s)
-    B = bind(TM.TrtllmSwigluFp8Block, I=I)
+    B = bind(TM.SiluMulFp8BlockQuantTrtllm, I=I)
     for r in range(3):
         out = evaluate(B, q[r].tolist(), s[r].tolist())
         assert list(out[:I]) == tq[r].tolist() and list(out[I:]) == ts[r].tolist(), r
@@ -89,7 +89,7 @@ def test_gemm1_is_its_twin_on_nan_infinite_and_saturating_rows():
     sx[2, 1] = 0x7F800000
     sx[3, :] = _f32([2.0 ** 60, 2.0 ** 60])
     q, s = T.gemm1_quant_rows(T.dsfp8_accs(x, sx, w, sw))
-    G = bind(TM.TrtllmGemm1Row, K=K, N=N)
+    G = bind(TM.MoeExpertFp8BlockGemmQuantTrtllm, K=K, N=N)
     for r in range(R):
         out = evaluate(G, x[r].tolist(), sx[r].tolist(), w.ravel().tolist(), sw.ravel().tolist())
         assert list(out[:N]) == q[r].tolist() and list(out[N:]) == s[r].tolist(), r
@@ -100,7 +100,7 @@ def test_gemm2_and_satfinite_are_their_twins():
     x, sx, w, sw = _gemm_operands(R, N, K)
     sx[2, :] = _f32([2.0 ** 100, 2.0 ** 100])
     y = T.bf16_satfinite(T.dsfp8_accs(x, sx, w, sw))
-    G = bind(TM.TrtllmGemm2Row, K=K, N=N)
+    G = bind(TM.MoeExpertFp8BlockGemmTrtllm, K=K, N=N)
     for r in range(R):
         assert list(evaluate(G, x[r].tolist(), sx[r].tolist(), w.ravel().tolist(), sw.ravel().tolist())) == y[r].tolist(), r
     e = np.concatenate([EDGE, np.array([0x7F7F7FFF, 0x7F7F8000, 0xFF7F8000, 0x7F7FFFFF, 0x7F7F0000], dtype=np.uint32)])
@@ -114,7 +114,7 @@ def test_finalize_is_its_twin():
     y = (_f32(RNG.normal(0, 1, (3, K, H))) >> 16).astype(np.uint16)
     y[1, 2, :4] = [0x7FC0, 0xFF80, 0x0001, 0x8000]
     f = T.finalize_rows(w, y)
-    F = bind(TM.TrtllmFinalize, K=K)
+    F = bind(TM.MoeSumCoordinateWTrtllm, K=K)
     assert [[evaluate(F, w[t].tolist(), y[t, :, h].tolist())[0] for h in range(H)] for t in range(3)] == f.tolist()
 
 
@@ -141,7 +141,7 @@ def _w31(w: dict[str, np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
 
 def test_router_twin_and_definition_are_the_b300s_words():
     fx = np.load(FIXTURE)
-    R = bind(TM.TrtllmRouter, E=E, TOPK=TOPK, SCALE=SCALE)
+    R = bind(TM.MoeRouterSigmoidBiasTrtllm, E=E, TOPK=TOPK, SCALE=SCALE)
     for M in CASES:
         lg = fx[f"r{M}_logits"]
         w, ids = T.router_rows(lg, fx["bias"], TOPK, SCALE)
@@ -169,18 +169,18 @@ def test_gemm_activation_and_finalize_definitions_are_the_b300s_words():
     M, j = CASES[0], 0
     w = _expert(fx, int(fx[f"g{M}_e"][j]))
     w31, s31 = _w31(w)
-    c = bind(TM.TrtllmDsFp8Coordinate, K=HIDDEN)
+    c = bind(TM.MoeExpertFp8BlockAccumulatorTrtllm, K=HIDDEN)
     accs = [evaluate(c, w31[n].tolist(), s31[n // 128].tolist(), fx[f"g{M}_x"][j].tolist(), fx[f"g{M}_sx"][j].tolist())[0]
             for n in range(128)]
-    qs = evaluate(TM.TrtllmGemm1Quant, accs)
+    qs = evaluate(TM.MoeExpertFp8BlockGemmQuantGroupTrtllm, accs)
     assert list(qs[:128]) == fx[f"g{M}_q1"][j, :128].tolist() and qs[128] == fx[f"g{M}_s1"][j, 0]
-    out = evaluate(bind(TM.TrtllmSwigluFp8Block, I=INTER), fx[f"g{M}_q1"][j].tolist(), fx[f"g{M}_s1"][j].tolist())
+    out = evaluate(bind(TM.SiluMulFp8BlockQuantTrtllm, I=INTER), fx[f"g{M}_q1"][j].tolist(), fx[f"g{M}_s1"][j].tolist())
     assert list(out[:INTER]) == fx[f"g{M}_q2"][j].tolist() and list(out[INTER:]) == fx[f"g{M}_s2"][j].tolist()
-    g2 = bind(TM.TrtllmGemm2Coordinate, K=INTER)
+    g2 = bind(TM.MoeExpertFp8BlockCoordinateTrtllm, K=INTER)
     assert [evaluate(g2, w["w2"][n].tolist(), w["s2"][n // 128].tolist(), fx[f"g{M}_q2"][j].tolist(), fx[f"g{M}_s2"][j].tolist())[0]
             for n in range(64)] == fx[f"g{M}_y2"][j, :64].tolist()
     for M in CASES:
-        f = bind(TM.TrtllmFinalize, K=TOPK)
+        f = bind(TM.MoeSumCoordinateWTrtllm, K=TOPK)
         assert [evaluate(f, fx[f"f{M}_w"].tolist(), fx[f"f{M}_y"][:, h].tolist())[0] for h in range(16)] == fx[f"f{M}_out"][:16].tolist()
         assert (T.finalize_rows(fx[f"f{M}_w"][None], fx[f"f{M}_y"][None])[0] == fx[f"f{M}_out"]).all(), M
 

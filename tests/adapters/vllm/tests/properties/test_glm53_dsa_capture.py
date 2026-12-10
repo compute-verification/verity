@@ -629,16 +629,16 @@ def _bf16(rng: np.random.Generator, *shape: int, scale: float = 1.0) -> np.ndarr
 
 
 def test_the_blackwell_attn_jobs_take_the_kernel_words_and_score_the_alternatives(tmp_path) -> None:
-    """A row's head against `SparseMlaBlackwellHead_v1` (the kernel's words the Definition's, but one flipped word): one
+    """A row's head against `SparseMlaHeadTrtllm_v1` (the kernel's words the Definition's, but one flipped word): one
     mismatch; on head 0 the kernel model agrees with the Definition and each alternative is scored."""
     rng = np.random.default_rng(11)
     rows, n, NS = _bf16(rng, 300, G.DV + G.DR, scale=0.3), 130, 8
     idx = np.full((1, G.TOPK), -1, dtype=np.int32)
     idx[0, :n] = rng.choice(300, n, replace=False)
     qn, qr = _bf16(rng, 1, G.NH, G.DV), _bf16(rng, 1, G.NH, G.DR)
-    bw = {k: v for k, v in TR.SPARSE_MLA_BLACKWELL_GLM53.items() if k != "NH"}
+    bw = {k: v for k, v in TR.SPARSE_MLA_TRTLLM_GLM53.items() if k != "NH"}
     out = np.zeros((1, G.NH, G.DV), dtype=np.uint16)
-    out[0, 0] = evaluate(bind(TR.SparseMlaBlackwellHead, T=n, NS=NS, **bw), qn[0, 0].tolist(), qr[0, 0].tolist(),
+    out[0, 0] = evaluate(bind(TR.SparseMlaHeadTrtllm, T=n, NS=NS, **bw), qn[0, 0].tolist(), qr[0, 0].tolist(),
                          rows[idx[0, :n]].reshape(-1).tolist())
     out[0, 0, 7] ^= 1
     paths = {**G._save(tmp_path / "b1", idx=idx, n=np.array([n], dtype=np.int32), qn=qn, qr=qr, out=out),

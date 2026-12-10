@@ -1,31 +1,34 @@
-# core_composition: the onsite and remote lists of subprotocols
+# core_composition: the lists' rule and the older composition
 
-Onsite and remote are each a list of subprotocols, a spec run on the one loop (`Composition.allOf`, `List.lean`;
-`Core.Remote.V1.list`, `Core.Onsite.list`): the paragraph "A composition as a spec" below. The composite of the older
-format, `product` and `tiedSameB` over `Core.Protocol`, described first, is what remains until the served command runs
-the spec. Each is one verdict over its subprotocols. Three Lake packages hold them, each on the core interface
+This package holds two things. The lists' rule (`Composition.allOf`, `List.lean`) is what remote's and onsite's lists
+are made of (`Core.Remote.V1.list`, `../../../remote/verifier/lean/CoreRemote.lean`; `Core.Onsite.list`,
+`../../../onsite/verifier/lean/CoreOnsite.lean`): the paragraph "The lists' rule" below. The older composition,
+`product` and `tiedSameB` over `Core.Protocol`, described first, is one verdict over the same subprotocols' cases;
+`CoreRemoteComposition.lean`, `CoreOnsiteComposition.lean`, `Core.Composites` and `security/Properties/Composition.lean`
+read it, and through them the served period's verdict (`benchmarks/one_stage/composite.py`) and the deployed
+guarantees. Three Lake packages hold them, each on the core interface
 (`../../../interface`) by path, with no Mathlib: `core_composition` also on the base package (`core_base`: canonical JSON, bytes and SHA-512), onsite and remote also on Flock's verifier and their
 subprotocols' packages:
 
-- `core_composition` (here, lib `CoreComposition`, namespace `Core.Composition`): `product id subprotocols`, the
-  `Core.Protocol` of a composition, with its verdict rule, its formats and the commitment's binding (`Product.lean`);
+- `core_composition` (here, lib `CoreComposition`, namespace `Core.Composition`): the lists' rule (`List.lean`);
+  `product id subprotocols`, the `Core.Protocol` of the older composition, with its verdict rule, its formats and the commitment's binding (`Product.lean`);
   `same id ss components`, the product whose subprotocols `ss` must commit to one record (`Same.lean`), and `tiedSame id
   ss ties components`, `same` whose subprotocols of each tie must name one value (`Tie.lean`); all over blobs
   (`Blobs.lean`); the stub subprotocols (`Stubs.lean`); and the `#guard`s that pin the rules (`Guards.lean`).
-- `core_onsite` (`verity/protocols/onsite/verifier/lean`, `Core.Onsite.protocol`, `verity/onsite/v1`): SPOT, the inference-only policy,
+- `core_onsite` (`verity/protocols/onsite/verifier/lean`): onsite's list, and its older composition `Core.Onsite.protocol` (`verity/onsite/v1`): SPOT, the inference-only policy,
   Pearl+'s run verdict, PoUS, PoUB-P2 (on PoUS's store), network attestation and the memory attester's
   wipe, the policy and SPOT on one registration record, Pearl+'s run on it and its W the one it is chained after, as at
   remote v1, and PoUS and PoUB-P2 on one store (a `tiedSameB`).
-- `core_remote` (`../../../remote/verifier/lean`): the composite of record `Core.Remote.V1.protocol` (`verity/remote/v1`): SPOT,
+- `core_remote` (`../../../remote/verifier/lean`): remote's list, and its older composition `Core.Remote.V1.protocol` (`verity/remote/v1`): SPOT,
   the inference-only policy and Pearl+'s run, the policy and SPOT on one registration record and the run's
   commitment naming it (a `tiedSameB`); and H1's development executable `Core.Remote.protocol` (`verity/remote/v0`),
   with PoUW's period in Pearl+'s place and every window of the period on that record, which no configuration names.
 
-The rule and the formats are written once, over any list of subprotocols, and the composites are values of it that
-differ in their id and subprotocols. Each composite's executable is the core CLI (`onsite id | check | serve`,
+The older composition's rule and formats are written once, over any list of subprotocols, and its values differ in
+their id and subprotocols. Each one's executable is the core CLI (`onsite id | check | serve`,
 `remote id | check | serve`), and its `serve` is what the difftest drives.
 
-**A composition as a spec (`List.lean`).** `Composition.allOf id entries` is the list of its entries' specs on one
+**The lists' rule (`List.lean`).** `Composition.allOf id entries` is the list of its entries' specs on one
 statement (`Core.Spec.all`, `Core.Spec.on`), which the prover says as the run's first message (`Core.Spec.adaptive`;
 where an attester is in the run, the verifier then sends it to every party): one run of each entry's spec, and then
 the verifier's bit, 1 where every run was accepted, so an undecided subprotocol is no accept. A tie is no check of the
@@ -35,7 +38,7 @@ the run's first message, and the bit is about it. An entry (`entry`, `Entry`) is
 what the verifier holds of the run, to the statement's values (`Core.Spec.also`, `named`; a case that names another is
 a `STRAY`): a subprotocol's own rounds (`Entry.ofRun`, the case read from the run), or its check on a case made before
 the run (`Entry.ofCheck`), which every entry of `Composition.all id ss ties components` is, the record of `ss`
-(`RECORD`) and each tie of `ties` its values. The composition's commitment, the binding of the digests, is no message
+(`RECORD`) and each tie of `ties` its values. The older composition's commitment, the binding of the digests, is no message
 of the list: each subprotocol's commitment is the first message of its own run. `Core.Remote.V1.list`,
 `Core.Onsite.list` and `Core.Onsite.countedList` are the three, read off the `tied`, ties and components the protocols
 read, and `remote-v1 spec`, `onsite spec` and `onsite-counted spec` host them (`ids`, `serve`). Pearl+'s run is its
@@ -46,12 +49,12 @@ fix under that salt is a value the list's statement states. In onsite's list so 
 with the network attester a party, and PoUS, PoUB and the wipe, with the memory attester a party
 (`Core.Onsite.entries`). The policy's and SPOT's entries, and every entry of `countedList`, are checks. `onsite spec`
 also hosts PoUS's, PoUB's and the wipe's entries alone, as a list on one statement that states the
-store once (`Core.Onsite.memory`, `verity/onsite/memory/v1`). `product spec` hosts the two composites' lists
+store once (`Core.Onsite.memory`, `verity/onsite/memory/v1`). `product spec` hosts the two lists
 (`Core.Composites.lists`), which is what `verity.build.build` gives a configuration's parties to walk. A list holds one
 run of each subprotocol: no registration read once at its head, and no loop over a monitoring period's epochs.
 
-These are the only composites a verifier runs. `product IDS id | check | serve` (`verity/protocols/onsite/verifier/lean/CoreComposites.lean`,
-`Core.Composites.ofIds`), which `verity run`'s verifier runs over a configuration's subprotocols, is each composite's
+These two older compositions are the only ones a verifier runs. `product IDS id | check | serve` (`verity/protocols/onsite/verifier/lean/CoreComposites.lean`,
+`Core.Composites.ofIds`; its Python, `verity.build.COMPOSITES`, holds a v0 configuration's subprotocols) is each one's
 CLI for its subprotocols, in any order, and refuses every other set, since protocol soundness covers only onsite and
 `verity/remote/v1`: H1's `verity/remote/v0` is refused, and runs only as its development executable. Remote's plain
 sibling (`Core.Site.Registration.Composite.plain`, the inference-only policy's rows check in v0's place) is refused by
@@ -60,7 +63,7 @@ name until its soundness is proved (`Core.Composites.plainRefusal`).
 Their security argument, layer by layer from one proof to the training slowdown, is the remote protocol's README
 (`verity/protocols/remote/verifier/lean/README.md`, "The security argument, end to end"); onsite shares its layers and adds its own subprotocols'.
 
-## The protocol
+## The older composition
 
 The JSON key `components` below is the wire format's name for the list of subprotocols.
 
@@ -73,7 +76,7 @@ The JSON key `components` below is the wire format's name for the list of subpro
 All three are canonical JSON or bytes, and an object with a key missing or a key more is refused. The check runs each
 subprotocol's `answer` on its case, then decides, reject first:
 
-| the subprotocols' answers | onsite / remote |
+| the subprotocols' answers | the older composition |
 | --- | --- |
 | any rejects, whatever the others answer | reject |
 | the cases don't fit (a subprotocol unknown, missing, repeated or out of order, or a case under other params) | reject |
@@ -100,7 +103,7 @@ subprotocol accepts its own case, and the commitment is `bind` of the subprotoco
 | network attestation (over the period: its execution phases of transfer blocks certified and proved, and the bound `K` on what left the site) | yes | | `NetworkVerifier.Period.protocol` (`network_verifier`, `../../../accounting/network/verifier/lean`) | `verity/certifier/v0` |
 | SPOT (the audit on the proofs themselves, one-stage v2's, which it reads as blobs; one-stage v1 and the recursive audit, which its soundness doesn't cover, refused, and the two-stage audit built and refused by name, `Spot.Levels.TWO_LEVELS_REFUSED`, until a soundness theorem covers its accept) | yes | yes | `VStar.Recursive.Sampled.protocol` (`core_vstar_recursive`, `../../../proof/spot_flock/verifier/lean`) | `verity/sampled-proofs/v1` |
 | PoUW (Pearl+'s run verdict: a workload's retained passes sampled at δ, its credit at Pearl's assumption) | yes | yes | `PouwVerifier.PearlPlus.Protocol.protocol` (`pouw_pearlplus`, `../../../accounting/compute/pouw/verifier/lean/pearlplus`) | `verity/pouw/pearl-plus/v1` |
-| PoUW's period credit (the period's windows credited all or nothing), remote's development composite's work | | | `PouwVerifier.Period.protocol` (`pouw_verifier`, `../../../accounting/compute/pouw/verifier/lean/check`) | `verity/pouw/period/v1` |
+| PoUW's period credit (the period's windows credited all or nothing), H1's development executable's work | | | `PouwVerifier.Period.protocol` (`pouw_verifier`, `../../../accounting/compute/pouw/verifier/lean/check`) | `verity/pouw/period/v1` |
 | the inference-only policy (its check: the registered circuit's division into inference blocks within their gate and unregistered-input budgets, and the provenance of the registered information) | yes | yes | `InferenceOnlyVerifier.Protocol.protocol` (`inference_only_verifier`, `../../../policy/training_detection/inference_only/verifier/lean`) | `verity/inference-only/v0` |
 | PoUS (its check of a run) | yes | | `PousVerifier.RunProtocol.protocol` (`pous_verifier`, `../../../accounting/memory/pous/verifier/check`) | `verity/pous/p2/v4/run` |
 | PoUB-P2 (its session over PoUS's store) | yes | | `Poub.P2Protocol.protocol` (`poub`, `../../../accounting/memory/poub/verifier/lean`) | `verity/remote-bandwidth/p2/v0` |
@@ -144,7 +147,7 @@ committed D'`); one whose commitment doesn't decode rejects as a subprotocol. It
 product is one:
 
 - remote, `tiedSameB "verity/remote/v1" [verity/inference-only/v0, verity/sampled-proofs/v1] [run, executionPhase] components`
-  (and its development composite, the same over `verity/remote/v0` with `[executionPhases]`), whose policy and SPOT
+  (and H1's development executable, the same over `verity/remote/v0` with `[executionPhases]`), whose policy and SPOT
   each commit to the run's registration record (in either form, the one-stage audit's);
 - onsite, `tiedSameB "verity/onsite/v1" [verity/inference-only/v0, verity/sampled-proofs/v1] [store, run, executionPhase]
   components` (`Core.Onsite.ties`), whose policy and SPOT each commit to the run's registration record (in
@@ -165,7 +168,7 @@ of `C*` PoUS's setup published (its commitment's `root`) and the root PoUB-P2's 
 `root`; the case's params' `store_root`, which `Poub.P2Protocol` refuses unless it is that root, is PoUS's). PoUB's generic session (`verity/remote-bandwidth/v0`), whose payload
 root is its own salted tree's, is not a subprotocol. Once the log exists, both read the store's hardware entry.
 Remote v1's ties put Pearl+'s run on the policy's record (`Core.Remote.V1.run`) and the policy's record right after the
-window record Pearl+ holds the run's passes to (`Core.Remote.V1.executionPhase`). Its development composite's one tie,
+window record Pearl+ holds the run's passes to (`Core.Remote.V1.executionPhase`). H1's development executable's one tie,
 `Core.Remote.executionPhases`, puts every window of PoUW's period on the policy's record: the digest of the
 record the policy's commitment is, and the digest of each window's Commit record as the period's credit reads it
 (`PouwVerifier.Credit.commitOf?`). The period's own commitment is the auditor's ledger, so it can't join `same`.
@@ -213,8 +216,8 @@ verdict of remote's. Onsite's PoUS and PoUB-P2 cases are on one store, but for P
 (`periods.OTHER_STORE`, a quarter of its cases aimed at acceptance), which onsite refuses beside PoUB-P2's unless it
 rejects already; `test_onsite_refuses_a_stray_tie_and_else_keeps_its_verdict` shows that its two ties' refusals change
 no other verdict. A case that names PoUB-P2's by the generic audit's id is refused, as no subprotocol.
-`product` names the composites and refuses every other subset of their subprotocols
-(`test_product_names_only_the_composites`, H1's development composite's among them), and over onsite's
+`product` names the two older compositions and refuses every other subset of their subprotocols
+(`test_product_names_only_the_composites`, H1's development executable's among them), and over onsite's
 subprotocols its `serve` gives onsite's verdicts (`test_product_over_onsites_subprotocols_is_onsite`); remote v1's has
 no difftest until Pearl+'s run has reference cases.
 

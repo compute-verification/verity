@@ -5554,6 +5554,12 @@
         "verity/protocols/proof/spot/verifier/lean/Spot/Test/RunSpec.lean": "tests/verity/runtime/lean/Examples/Spot.lean",
         "verity/protocols/proof/spot/verifier/lean/Spot/Test/RunSpecMain.lean": "tests/verity/runtime/lean/Examples/SpotMain.lean"
       }
+    },
+    {
+      "paths": {
+        "verity/protocols/interface/CoreProtocol/Account.lean": "verity/protocols/accounting/verifier/lean/CoreAccount.lean",
+        "verity/protocols/interface/CoreProtocol/AccountExample.lean": "verity/protocols/accounting/verifier/lean/CoreAccountExample.lean"
+      }
     }
   ]
 }

@@ -19,7 +19,7 @@ from verity_vllm.definitions.numerics.merge_attn_states_model import kernel_twin
 from verity_vllm.definitions.registry import masked_mha_fa4 as F
 from verity_vllm.definitions.registry import ragged_mha_trtllm as R
 
-GLM = F.MASKED_MHA_BLACKWELL_GLM53
+GLM = F.MASKED_MHA_FA4_GLM53
 HEAD = {k: v for k, v in GLM.items() if k != "NH"}
 SMALL = dict(HEAD, DN=32, DR=16, DV=32)
 NEG_INF = 0xFF800000
@@ -45,7 +45,7 @@ def _case(seed: int, T: int, S: dict, density: float = 0.5, q_scale: float = 1.0
 
 
 def _head(T: int, S: dict, q, k, v, mask, lse: bool = False) -> list[int]:
-    fn = bind(F.MaskedMhaBlackwellHead, T=T, LSE=lse, **S)
+    fn = bind(F.MaskedMhaHeadFa4, T=T, LSE=lse, **S)
     return list(evaluate(fn, q.tolist(), k.reshape(-1).tolist(), v.reshape(-1).tolist(), list(map(int, mask))))
 
 
@@ -83,7 +83,7 @@ def _wide(w: np.ndarray) -> np.ndarray:
 def test_the_emulated_ex2_is_its_ptx_and_near_two_to_the_x() -> None:
     xs = [0.0, -0.0, 1.0, -1.0, 0.5, -0.49999997, -126.9, -127.0, -127.5, -200.0, -1e-30, -3.75, -64.25, -0.0625, -12.999999]
     xs += list(np.random.default_rng(0).uniform(-130.0, 0.0, 200).astype(np.float32))
-    fn = F.Fa4Ex2Poly
+    fn = F.Ex2Poly3
     for x in xs:
         b = int(np.float32(x).view(np.uint32))
         got = int(evaluate(fn, b)[0])
@@ -134,7 +134,7 @@ def test_a_token_with_context_is_the_merge_of_its_two_calls(C: int) -> None:
     mask[C] = 1
     ops = [q.reshape(-1).tolist()] + ([kc.reshape(-1).tolist(), vc.reshape(-1).tolist()] if C else []) + \
         [k.reshape(-1).tolist(), v.reshape(-1).tolist(), mask.tolist()]
-    got = np.array(evaluate(bind(F.MaskedMhaBlackwellContext, C=C, T=T, **S), *ops), np.uint16).reshape(NH, DV)
+    got = np.array(evaluate(bind(F.MaskedMhaContextFa4, C=C, T=T, **S), *ops), np.uint16).reshape(NH, DV)
     suf = [_model(q[h], k[:, h], v[:, h], mask[C:], lse=True) for h in range(NH)]
     if not C:
         assert got.tolist() == [s[:DV] for s in suf]
@@ -149,15 +149,15 @@ def test_a_token_with_context_is_the_merge_of_its_two_calls(C: int) -> None:
 def test_the_cut_holds_each_blocks_units_and_the_ends(T: int) -> None:
     NH, blocks = GLM["NH"], -(-T // 128)
     dots = sum(-(-min(128, T - 128 * t) // R.X.DOT_KEYS) for t in range(blocks))
-    for row, ends in ((bind(F.MaskedMhaBlackwell, T=T, LSE=False, **GLM), {"MaskedMhaBlackwellEnd_v1": NH}),
-                      (bind(F.MaskedMhaBlackwellContext, C=T, T=T, **GLM), {"MaskedMhaBlackwellEnd_v1": 2 * NH, "MergeAttnStates_v1": 1})):
+    for row, ends in ((bind(F.MaskedMhaFa4, T=T, LSE=False, **GLM), {"MaskedMhaEndFa4_v1": NH}),
+                      (bind(F.MaskedMhaContextFa4, C=T, T=T, **GLM), {"MaskedMhaEndFa4_v1": 2 * NH, "MergeAttnStates_v1": 1})):
         calls = 2 if "MergeAttnStates_v1" in ends else 1
         by_name: dict[str, int] = {}
         for u, n in F.head_chain(row):
             by_name[u.base_id] = by_name.get(u.base_id, 0) + n
-        assert by_name.pop("SparseMlaBlackwellDots_v1") == calls * NH * dots
-        assert by_name.pop("MaskedMhaBlackwellSoftmax_v1") == calls * NH * blocks
-        assert by_name.pop("SparseMlaBlackwellValues_v1") == calls * NH * blocks
+        assert by_name.pop("SparseMlaDotsTrtllm_v1") == calls * NH * dots
+        assert by_name.pop("MaskedMhaSoftmaxFa4_v1") == calls * NH * blocks
+        assert by_name.pop("SparseMlaValuesTrtllm_v1") == calls * NH * blocks
         assert by_name == ends
 
 
@@ -170,7 +170,7 @@ def test_a_b300s_words_are_the_definition_and_refute_trt_llms() -> None:
     k[vis], v[vis], mask[vis] = a["k"], a["v"], 1
     got = a["out"].tolist() + [int(a["lse"])]
     assert _head(T, HEAD, a["q"], k, v, mask, lse=True) == got == _model(a["q"], k, v, mask, lse=True)
-    trt = bind(R.RaggedMhaBlackwellHead, T=len(vis), LSE=True, **{n: x for n, x in R.RAGGED_MHA_BLACKWELL_GLM53.items() if n != "NH"})
+    trt = bind(R.RaggedMhaHeadTrtllm, T=len(vis), LSE=True, **{n: x for n, x in R.RAGGED_MHA_TRTLLM_GLM53.items() if n != "NH"})
     assert list(evaluate(trt, a["q"].tolist(), a["k"].reshape(-1).tolist(), a["v"].reshape(-1).tolist())) != got
 
 

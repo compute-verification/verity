@@ -62,7 +62,7 @@ GEMM is sm_90 only), with `use_deep_gemm_e8m0`: the input quantiser is the packe
 `tma_aligned_scales`), whose scales are `Fp8GroupQuantUe8m0`'s stored as UE8M0 bytes four to an int32, and the weight scales are
 the requantised powers of two's bytes, one per 128 x 128 block (`transform_sf_into_required_layout` repeats each over its block's
 rows).  DeepGEMM's sm100 kernel hands both byte rows to `tcgen05.mma kind::mxf8f6f4.block_scale.scale_vec::1X` and accumulates the
-whole K in tensor memory: `ScaledMmMxf8Block`, K/32 `BlackwellE4m3Mxf8Dot32` steps a coordinate, no f32 scale multiply.
+whole K in tensor memory: `ScaledMmMxf8Block`, K/32 `E4m3Mxf8Dot32` steps a coordinate, no f32 scale multiply.
 The served weight scale (`weight_scale_inv` after `deepgemm_post_process_fp8_weight_block`) is that repetition, stored: int32
 [N, cdiv(K/128, 4)], MN-major, one row of bytes per output row n, group g in byte g % 4 (little-endian) of word g // 4, the last
 word's unused bytes padding.  `ScaledMmMxf8Rows` reads those bytes: column n over its own row's first K/128 bytes.
@@ -76,15 +76,15 @@ from __future__ import annotations
 
 from verity.circuits.defs import bind, composite, primitive
 from verity.circuits.ops.fp32 import f32_of, ftz_bits
-from verity.circuits.ops.prims import UE8M0, ZERO32, BlackwellE4m3Mxf8Dot32, const
+from verity.circuits.ops.prims import UE8M0, ZERO32, E4m3Mxf8Dot32, const
 from verity.circuits.ops.scalar import BIT, F32Fminf, F32Neg
 from verity.circuits.refs import Coll, concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
 from verity_vllm.definitions.registry import dsa as D
 from verity_vllm.definitions.registry import fp8 as F8
-from verity_vllm.definitions.registry.boolean_gate_ops import Ue8m0CeilByte
 from verity_vllm.definitions.registry import prims as P
+from verity_vllm.definitions.registry.boolean_gate_ops import Ue8m0CeilByte
 from verity_vllm.definitions.registry.fp8 import E4M3, FP8_BLOCK, weight_blocks
 from verity_vllm.definitions.registry.prims import BF16, F32
 
@@ -294,7 +294,7 @@ def ScaledMmFp8BlockGrouped(B, S, xq, sx, w, ws):
 
 
 #: the sm_100 GEMM's callees: (the k32 step, the cast, the zero accumulator, the UE8M0 byte of a scale word)
-SM100_WORD = (BlackwellE4m3Mxf8Dot32, P.F2fpBf16, lambda B: B.call(ZERO32), Ue8m0CeilByte)
+SM100_WORD = (E4m3Mxf8Dot32, P.F2fpBf16, lambda B: B.call(ZERO32), Ue8m0CeilByte)
 
 
 def mxf8_coordinate_sig(S, T=WORD_TYPES, U8=UE8M0):
@@ -372,7 +372,7 @@ def byte_quant(B, quant, byte, x):
     return tuple_of(q[0], B.batch(byte, q[1], axes=(0,)))
 
 
-_SM100_CONF = ("model-untested as composed: the k32 step is BlackwellE4m3Mxf8Dot32_v1 (exact-model-tested at cc 10.0 and cc 10.3), "
+_SM100_CONF = ("model-untested as composed: the k32 step is E4m3Mxf8Dot32_v1 (exact-model-tested at cc 10.0 and cc 10.3), "
                "read from DeepGEMM 8b1392b9's cc 10.x fp8_gemm_nt (its 1d1d kernel: tcgen05.mma kind::mxf8f6f4.block_scale "
                "with the UE8M0 scales packed four to an int32, the whole K in one TMEM accumulator from scale-d = 0); "
                "tests/properties/deepgemm_capture_gpu.py is its hardware check")
@@ -380,7 +380,7 @@ _SM100_CONF = ("model-untested as composed: the k32 step is BlackwellE4m3Mxf8Dot
 
 @composite("ScaledMmMxf8BlockCoordinate", 1, ["K"], mxf8_coordinate_sig, conformance=_SM100_CONF)
 def ScaledMmMxf8BlockCoordinate(B, S, xq, sx, wrow, sw):
-    """One bf16 output word of DeepGEMM's sm_100 block-FP8 GEMM: K/32 `BlackwellE4m3Mxf8Dot32_v1` steps in ascending k from +0, step
+    """One bf16 output word of DeepGEMM's sm_100 block-FP8 GEMM: K/32 `E4m3Mxf8Dot32_v1` steps in ascending k from +0, step
     st reading the UE8M0 bytes `sx[st // 4]` and `sw[st // 4]` of its 128-wide k block; then `cvt.rn.bf16.f32`.  No f32 scale
     multiply: the scales are exponents inside the step."""
     return mxf8_coordinate(B, S.K, SM100_WORD, xq, sx, wrow, sw)

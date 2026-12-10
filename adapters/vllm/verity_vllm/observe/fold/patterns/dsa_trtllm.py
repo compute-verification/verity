@@ -11,10 +11,10 @@ from verity.circuits.defs import bind
 
 from verity_vllm.definitions.registry import dsa_e4m3
 from verity_vllm.definitions.registry.sparse_mla_trtllm import (
-    SPARSE_MLA_BLACKWELL_E4M3_GLM53,
-    SPARSE_MLA_BLACKWELL_GLM53,
-    SparseMlaBlackwell,
-    SparseMlaBlackwellE4m3,
+    SPARSE_MLA_E4M3_TRTLLM_GLM53,
+    SPARSE_MLA_TRTLLM_GLM53,
+    SparseMlaE4m3Trtllm,
+    SparseMlaTrtllm,
     ctas_kv,
 )
 from verity_vllm.observe.events import ViewDesc
@@ -109,8 +109,8 @@ TRTLLM_PINS = {"kv_lora_rank": 512, "qk_rope_head_dim": 64, "sinks": None, "skip
 
 @dataclass
 class DsaTrtllmSparseMla:
-    """FlashInfer's trtllm-gen sparse MLA decode, recorded at its Python entry: per query token `SparseMlaBlackwellE4m3_v1` on the FP8
-    cache (`sparse_mla_fp8`), else `SparseMlaBlackwell_v1` (`sparse_mla`), over the row's selected latent rows in the selector's
+    """FlashInfer's trtllm-gen sparse MLA decode, recorded at its Python entry: per query token `SparseMlaE4m3Trtllm_v1` on the FP8
+    cache (`sparse_mla_fp8`), else `SparseMlaTrtllm_v1` (`sparse_mla`), over the row's selected latent rows in the selector's
     order, at the launch's CTA bound (`ctas_kv` of its rows) and its bmm1 and bmm2 scales.  Its page table is the conversion's output
     (`DsaIndexShare`), and a row of T <= 2048 keys selects its T keys in position order (`DsaTopKShortRow_v1`)."""
 
@@ -156,10 +156,10 @@ class DsaTrtllmSparseMla:
         if why is not None:
             return unsupported(node, why)
         NS = ctas_kv(B, sms=int(tp.num_sms), max_seq_len=width, top_k=width)
-        fn, statics = (SparseMlaBlackwellE4m3, {**SPARSE_MLA_BLACKWELL_E4M3_GLM53, "SCALE": bmm1, "OSCALE": bmm2}) if fp8 else \
-            (SparseMlaBlackwell, {**SPARSE_MLA_BLACKWELL_GLM53, "SCALE": bmm1})
+        fn, statics = (SparseMlaE4m3Trtllm, {**SPARSE_MLA_E4M3_TRTLLM_GLM53, "SCALE": bmm1, "OSCALE": bmm2}) if fp8 else \
+            (SparseMlaTrtllm, {**SPARSE_MLA_TRTLLM_GLM53, "SCALE": bmm1})
         if not fp8 and bmm2 != 1.0:
-            return unsupported(node, "trtllm-gen MLA on the bf16 cache with an output scale SparseMlaBlackwell_v1 does not take", bmm2=bmm2)
+            return unsupported(node, "trtllm-gen MLA on the bf16 cache with an output scale SparseMlaTrtllm_v1 does not take", bmm2=bmm2)
         parts: list[Compute] = []
         for i, (req, position) in enumerate(rows):
             n = int(position) + 1
