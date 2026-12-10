@@ -1,4 +1,4 @@
-"""The pass verifier (``benchmarks/pouw/pearl_c_vllm/verify_run.py``) at the LM head's shape on the CPU: one decode call of
+"""The pass verifier (``verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py``) at the LM head's shape on the CPU: one decode call of
 Llama 3.2 1B's head (its tied embedding), (16, 2,048, 128,256) with 4 real rows, under the served instance (k_min 1,024, 64 x 64 tiles) of the
 scheme the H200 runs, its weight's 128,256 vocabulary rows committed as ``pearl-b/64`` and one of them all +0, excluded.
 The call has 2,004 column tiles and its y rows are 501 segments of 256 words.

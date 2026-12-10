@@ -1,6 +1,6 @@
 """The vLLM device path for Pearl-C on sm_120 (`verity.protocols.accounting.compute.pouw.prover.serving.pearl_c`) against GPU 1's pipeline
 (``verity/protocols/accounting/compute/pouw/prover/kernels/pearl_c_sm120``) on the CPU, with a recording stand-in for the device; and the pass verifier
-(``benchmarks/pouw/pearl_c_vllm/verify_run.py``) on an honest transcript that the scheme's reference prover builds."""
+(``verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py``) on an honest transcript that the scheme's reference prover builds."""
 from __future__ import annotations
 
 import ctypes

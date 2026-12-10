@@ -5584,6 +5584,12 @@
         "verity/protocols/interface/CoreProtocol/Site.lean": "verity/site/lean/CoreSite.lean",
         "verity/protocols/interface/CoreProtocol/SiteExample.lean": "verity/site/lean/CoreSiteExample.lean"
       }
+    },
+    {
+      "paths": {
+        "benchmarks/pouw/pearl_c_vllm/fast_tile.py": "verity/protocols/accounting/compute/pouw/prover/clear/fast_tile.py",
+        "benchmarks/pouw/pearl_c_vllm/verify_run.py": "verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py"
+      }
     }
   ]
 }

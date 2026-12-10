@@ -1,5 +1,5 @@
 # Pearl+'s run verdict in Lean (`pouw-pearlplus`, verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus) held to the Python's
-# (`pearl_c_vllm/verify_run.verify_passes`) on the passes verify_run's tests prove on the CPU, and on a recorded H200 run's
+# (`clear/verify_run.verify_passes`) on the passes verify_run's tests prove on the CPU, and on a recorded H200 run's
 # passes where `POUW_PEARLPLUS_RECORDED` names them. Not a package: the tests run here as a suite.
 [tool.pytest.ini_options]
 testpaths = ["."]

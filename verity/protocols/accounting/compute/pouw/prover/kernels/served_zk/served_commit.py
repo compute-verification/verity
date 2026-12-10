@@ -324,7 +324,7 @@ NEEDS_BENCHMARK = ("{} is benchmark-side code, which verity does not import (com
 
 def install_tiles(scheme: Any) -> Callable[[], None]:
     """The batch forms of `scheme`'s tile checks installed for one commit, and what undoes them
-    (`benchmarks/pouw/pearl_c_vllm/fast_tile.py`'s `install`), which `main` takes as `tiles`."""
+    (`verity/protocols/accounting/compute/pouw/prover/clear/fast_tile.py`'s `install`), which `main` takes as `tiles`."""
     raise NotImplementedError(NEEDS_BENCHMARK.format("fast_tile.install", "benchmarks/pouw/served_zk/served_commit_run.py"))
 
 
