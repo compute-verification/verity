@@ -1,0 +1,24 @@
+# The toy specs that test the spec format and the one loop, in the clear, under SPOT and under recursion, with the
+# executables that host them for the runtime's tests. A test package: no Lean file outside `tests/` imports it.
+name = "spec_examples"
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+backward.proofsInPublic = true
+
+[[require]]
+name = "core_protocol"
+path = "../../../../verity/protocols/interface"
+
+[[require]]
+name = "core_spot"
+path = "../../../../verity/protocols/proof/spot/verifier/lean"
+
+[[require]]
+name = "core_vstar_recursive"
+path = "../../../../verity/protocols/proof/spot_flock/verifier/lean"
+
+[[lean_lib]]
+name = "Examples"
+roots = ["Examples.Spec", "Examples.Rec", "Examples.Spot", "Examples.FlockRec"]
