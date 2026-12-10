@@ -4,7 +4,8 @@ vLLM d9105ea80's choice of kernel for the MoE gate (`GateLinear.forward`, `LLBf1
 * `gate_rows`: x (M, K) bf16 against the gate's W (N, K) -> f32 words (M, N); M <= 16 is `ll_bf16_gemm` (`dispatch_sm90`), past
   it cuBLAS's ``torch.mm(x, W.T, out_dtype=float32)`` (`f32out_rows`);
 * `dotprod_rows`: `LlBf16DotprodGemm_v1` per token row: BS lane chains from +0 (FFMA, or FMUL then FADD) over `dotprod_rounds`,
-  each warp's butterfly, then the warp sums in order from +0;
+  each warp's butterfly, then the warp sums in order from +0; `skinny_rows`: `SkinnyGemm_v1`, those words rounded to bf16
+  (vLLM's GLM low-latency plan on cc 10.3: GLM-5.3's MTP eh_proj at 1 to 3 tokens);
 * `splitk_rows`: `LlBf16SplitKGemm_v1{DOT=HopperBF16WgmmaDot16_v1}` per token row: each (cluster rank, MMA warp)'s k16 blocks
   ascend, so its chain is `DotBf16` over those columns (`mla_check.dot_chain`), then the warps' and the ranks' ordered sums;
 * `f32out_rows`: `GemmF32Out_v1{DOT=HopperBF16WgmmaDot16_v1}` (also DeepSeek-V4-Pro's compressor GEMMs); `linear_rows`: core's
@@ -460,6 +461,13 @@ def dotprod_rows(x: np.ndarray, w: np.ndarray, BS: int = DOTPROD_BS, VEC: int = 
         lanes = MK.add(lanes[..., :o], lanes[..., o:2 * o])
         o //= 2
     return _ordered_sum([lanes[:, :, j, 0] for j in range(BS // WARP)])
+
+
+def skinny_rows(x: np.ndarray, w: np.ndarray, BS: int, VEC: int, FMA: int = 1) -> np.ndarray:
+    """`SkinnyGemm_v1{K, N, BS, VEC, FMA}` of every row of x (M, K) against w (N, K): bf16 words (M, N)."""
+    if x.shape[1] % (BS * VEC):
+        raise ValueError(f"skinny: K {x.shape[1]} is not whole tiles of BS {BS} x VEC {VEC}")
+    return MK.bf16_of(dotprod_rows(x, w, BS, VEC, FMA))
 
 
 def splitk_rows(x: np.ndarray, w: np.ndarray, SPLIT_K: int, TILE_K: int = SPLITK_TILE_K, WARPS: int = SPLITK_WARPS) -> np.ndarray:
