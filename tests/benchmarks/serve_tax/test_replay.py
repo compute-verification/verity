@@ -279,17 +279,20 @@ def test_a_replay_runs_under_the_served_arms_other_plugins_and_environment(tmp_p
         assert under["PYTHONPATH"].split(R.os.pathsep)[:2] == [str(site), str(R.ROOT / "benchmarks/dsa_topk")]
         # the top-k alone: none of the arm's recording (the replay keeps its own trace), and nothing of the job's that would drop it
         assert R.S.PLUGIN_ENV not in under and "VLLM_PLUGINS" not in under
+        entries = [e for e, _ in R.S.ARMS[arm].general]
+        assert entries[0] == "verity_dsa_topk = dsa_topk:register"
         assert ((site / "verity_serve_tax-0.0.dist-info" / "entry_points.txt").read_text()
-                == "[vllm.general_plugins]\nverity_dsa_topk = dsa_topk:register\n")
+                == "[vllm.general_plugins]\n" + "".join(f"{e}\n" for e in entries))
         env, ours = loaded[-1]
-        assert env is under and R.S.entry_points(ours) == ["verity_dsa_topk = dsa_topk:register"]   # loaded once before the engine
+        assert env is under and R.S.entry_points(ours) == entries   # loaded once before the engine
     assert R.served_under("prod-record", site, private)["VERITY_DSA_TOPK_LOG"] == f"{private}/topk-log"
     # a job that already runs the replay under the arm's environment is left as it is, its plugins seen to load there
     monkeypatch.setenv("VERITY_DSA_TOPK", "canonical")
     monkeypatch.setenv("VERITY_DSA_TOPK_LOG", "the job's own")
     n = len(loaded)
     assert R.served_under("prod-record", site, private) == {} and len(loaded) == n + 1
-    assert loaded[-1][0]["VERITY_DSA_TOPK_LOG"] == "the job's own" and R.S.entry_points(loaded[-1][1]) == ["verity_dsa_topk = dsa_topk:register"]
+    assert loaded[-1][0]["VERITY_DSA_TOPK_LOG"] == "the job's own"
+    assert R.S.entry_points(loaded[-1][1]) == [e for e, _ in R.S.ARMS["prod-record"].general]
     monkeypatch.delenv("VERITY_DSA_TOPK")
     n = len(loaded)
     for arm in ("prod", "prod-again", "record", "compiled", "no such arm", None):                   # stock, or the record alone

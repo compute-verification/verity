@@ -13,7 +13,8 @@
 # where the build fails, the canonical pass), and with TOPK_UNITS=1 times every pass at decode and prefill shapes after
 # the serve (units-{decode,prefill}/). HISTORY=1 then serves the replayed pass's first request under each engine
 # history (benchmarks/serve_tax/history.py) into history/; KEEP_PRIVATE=1 copies what the serve kept on the node into
-# private/.
+# private/. KV_WRITES=VARIANT,... runs the KV-writes probe (benchmarks/serve_tax/kv_writes.py) into kv_writes/ before
+# the serve, and with ARM=none the job serves nothing else.
 set -uo pipefail
 for v in VENV CUDA_HOME LOAD REPS; do
   [ -n "${!v:-}" ] || { echo "serve.sh: no $v: start it with \`adapters/vllm/tools/served_run/run.sh serve\`"; exit 2; }
@@ -71,6 +72,12 @@ fi
 CARD=0 CORES=${CORES:-0} bash adapters/vllm/tools/served_run/device-pin.sh > "$OUT/device_pin.log" 2>&1 \
   && log "device pin: $(tail -n 1 "$OUT/device_pin.log" | cut -c1-200)" \
   || log "device pin: refused ($(grep -m1 -E 'Error|refused|Unmodelled' "$OUT/device_pin.log" | cut -c1-300))"
+if [ -n "${KV_WRITES:-}" ]; then
+  PYTHONHASHSEED=0 "$VENV/bin/python" benchmarks/serve_tax/kv_writes.py --checkpoint "$CHECKPOINT" --tp 8 \
+    --variants "$KV_WRITES" --private "$PRIVATE/kv_writes" --out "$OUT/kv_writes" > "$OUT/kv_writes.log" 2>&1
+  log "kv writes: exit $? $(tail -n 1 "$OUT/kv_writes.log" | cut -c1-400)"
+  [ "$ARM" != none ] || exit 0
+fi
 
 # a cold engine on a card whose kernels it compiles and captures first comes up in tens of minutes
 export STARTUP_S=${STARTUP_S:-3600}

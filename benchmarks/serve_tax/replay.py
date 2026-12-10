@@ -199,8 +199,8 @@ HEADER_ARGS = {"long_prefill_token_threshold": "long_prefill_token_threshold", "
                "speculative": "speculative_config"}
 
 
-def served_under(arm: str | None, site: Path, private: Path | None, tactics: Path | None = None) -> dict[str, str]:
-    """The environment a replay of ``arm``'s window runs in, so that its engine computes with what the served one did
+def served_under(arm: str | S.Arm | None, site: Path, private: Path | None, tactics: Path | None = None) -> dict[str, str]:
+    """The environment a replay of ``arm``'s window (an arm's name, or the arm) runs in, so that its engine computes with what the served one did
     beside stock vLLM: the arm's other vLLM general plugins (`serve_tax.Arm.general`: the canonical DSA top-k) declared
     in ``site`` and on the path of every process, and the arm's environment, as its server had them
     (`serve_tax.server_env`), each plugin loaded once first (`serve_tax.check_plugins`). Of `servetax_plugin`'s
@@ -211,7 +211,7 @@ def served_under(arm: str | None, site: Path, private: Path | None, tactics: Pat
     one `serve_tax` doesn't define and has none, and where the job's own environment already sets what the arm's does
     and there are none (a job that runs the replay under the arm's environment itself, which is left as it is once the
     plugins are seen to load in it)."""
-    served = S.ARMS.get(arm or "")
+    served = arm if isinstance(arm, S.Arm) else S.ARMS.get(arm or "")
     if (served is None or not served.general) and tactics is None:
         return {}
     served = served or S.Arm(None, "")

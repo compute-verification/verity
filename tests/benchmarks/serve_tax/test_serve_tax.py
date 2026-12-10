@@ -154,7 +154,8 @@ def test_the_two_stage_arm_is_the_serves_launch_line_and_nothing_else(tmp_path: 
     # the arm's data names its modules by path: each is a file of this tree
     for a in S.ARMS.values():
         for entry, path in a.general:
-            assert (S.ROOT / path / f"{entry.split('=')[1].split(':')[0].strip()}.py").is_file(), entry
+            module = entry.split('=')[1].split(':')[0].strip().replace(".", "/")
+            assert (S.ROOT / path / f"{module}.py").is_file(), entry
 
 
 def test_what_an_arm_keeps_on_the_node_is_outside_every_runs_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -353,13 +354,14 @@ def test_prod_all_on_is_prod_record_with_the_tick_and_the_edge_snapshot_and_says
     assert [(x["name"], x["off"]) for x in S.target_parts(glm, "prod-all-on")] == [
         ("the certified tick", []), ("the canonical top-k", []), ("the snapshot bundle", []), ("the step record", []),
         ("the boundary commitment", ["the two-stage boundary commitment"]), ("the history tables", ["the history tables"])]
-    assert S.not_in_target(glm, "prod-all-on") == ["the served ids"]
-    assert S.parts_of("prod-all-on")[3:] == [
+    assert S.not_in_target(glm, "prod-all-on") == ["the served ids", "the captured KV writes"]
+    assert S.parts_of("prod-all-on")[4:] == [
         "admission on the certified tick: on", "the edge snapshot: on", "the network attester's egress pacing: off",
         "useful-work kernels: off", "commitment of values: off"]
-    assert S.parts_of("prod-all-on", {"every_s": 1200.0})[4] == (
+    assert S.parts_of("prod-all-on", {"every_s": 1200.0})[5] == (
         "the edge snapshot: on, every 1200 s against the cost model's 600 s, so its cost errs low by 2×")
-    assert S.parts_of("prod-record") == ["the step record: on", "the served ids: on", "the canonical top-k: on"]
+    assert S.parts_of("prod-record") == ["the step record: on", "the served ids: on", "the canonical top-k: on",
+                                         "the captured KV writes: on"]
     assert S.corpus_only(S.ARMS["prod-all-on"]) is None
     for m in (glm, S.MODELS["glm53-standin"]):
         line = [S.server_argv(S.ARMS[a], m, Path("/ck"), 8000, max_model_len=m.published_context)
@@ -751,7 +753,8 @@ def test_the_published_arm_starts_the_server_as_the_models_recipe_does(tmp_path,
                                                              "prod-trace", "prod-tick", "prod-all-on", "prod-routes",
                                                              "prod-record-routes", "prod-record-routes-no-cache",
                                                              "prod-record-routes-no-mtp-no-cache", "prod-record-bisect",
-                                                             "prod-pearl-plus"]
+                                                             "prod-steps", "prod-steps-kv-writes",
+                                                             "prod-steps-full-decode-only", "prod-pearl-plus"]
     assert S.ARMS["published"].parent == "compiled" and S.changes_of("published") == []
 
 
@@ -2373,11 +2376,14 @@ def test_only_an_arm_that_loads_a_plugin_has_this_tree_on_its_servers_path(tmp_p
                              boundary_rows=rows, private=tmp_path, schemes=PEARL_PLUS_JOB)["PYTHONPATH"].split(S.os.pathsep)
              for a in S.ARMS}
     for a, arm_ in S.ARMS.items():
-        tree = [p for p in paths[a] if p in (str(S.HERE), str(S.ROOT), str(S.ROOT / "adapters/vllm"))]
+        rooted = [p for p in paths[a] if p.startswith(str(S.ROOT))]
+        general = [str(S.ROOT / d) for _, d in arm_.general]
+        tree = rooted[:len(rooted) - len(general)]
+        assert set(tree) <= {str(S.HERE), str(S.ROOT), str(S.ROOT / "adapters/vllm")}, a
         assert bool(tree) == bool(arm_.plugin or arm_.tick or arm_.schemes), a
         assert (str(tmp_path / "site") in paths[a]) == bool(S.entry_points(arm_)), a
         # nothing else of this tree is on it but the directory of each other plugin the arm names
-        assert [p for p in paths[a] if p.startswith(str(S.ROOT))] == [*tree, *(str(S.ROOT / d) for _, d in arm_.general)], a
+        assert rooted[len(tree):] == general, a
     assert paths["compiled"] == paths["compiled-again"] == [""]
     assert S.same_engine("compiled", "compiled-again") and not S.same_engine("compiled", "no-prefix-cache")
     assert not S.same_engine("compiled", "record") and not S.same_engine("compiled", "absent")

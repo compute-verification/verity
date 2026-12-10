@@ -312,6 +312,11 @@ TOPK_ENV = {"VERITY_DSA_TOPK": "canonical", "VERITY_DSA_TOPK_LOG": f"{PRIVATE}/t
 TOPK_EXT_ENV = "VERITY_DSA_TOPK_EXT"
 #: the route capture's vLLM plugin, which records into the arm's ``routes/`` (`server_env`)
 ROUTES = (("verity_route_capture = route_capture_plugin:register", "benchmarks/route_capture"),)
+#: the DSA attention's KV writes kept in its captured graphs (`verity_vllm.engine.captured_kv_writes`): under the V1
+#: runner, every arm that records a pass for replay serves it
+KV_WRITES = (("verity_captured_kv_writes = verity_vllm.engine.captured_kv_writes:register", "adapters/vllm"),)
+#: CUDA graphs for uniform decodes only: every other step eager, the configuration's way to the KV writes
+FULL_DECODE_ONLY = ("--compilation-config", '{"cudagraph_mode": "FULL_DECODE_ONLY"}')
 #: the recipe's speculative decoding, as flags an arm leaves off (`Arm.drops`)
 SPECULATIVE = ("--speculative-config.method", "--speculative-config.num_speculative_tokens")
 #: the boundary commitment's object (`verity_vllm.pipeline.boundary_windows.BoundaryWindows.of`): a replay block of
@@ -372,11 +377,12 @@ ARMS = {
     "prod-again": Arm("prod", "that server in a second lifetime: what two starts of its engine differ by",
                       published=True),
     "prod-record": Arm("prod", "+ the scheduler's step trace (StepTrace), each request's prompt ids and served ids, and "
-                       "the canonical DSA top-k", plugin=("record", "ids"), env=TOPK_ENV, general=TOPK, published=True),
+                       "the canonical DSA top-k", plugin=("record", "ids"), env=TOPK_ENV, general=(*TOPK, *KV_WRITES),
+                       published=True),
     "prod-seeded": Arm("prod", "that server, a sampled pass's client sending each user's seed as prod-record's does: "
                        "what a seed moves in vLLM's sampling, read apart", published=True, seeds=True),
     "prod-trace": Arm("prod", "+ the step trace and each request's ids, prod-record with the canonical top-k off: what "
-                      "the canonical top-k moves, read apart", plugin=("record", "ids"), published=True),
+                      "the canonical top-k moves, read apart", plugin=("record", "ids"), general=KV_WRITES, published=True),
     "prod-tick": Arm("prod", "+ admission on the certified tick, its releases and watermark from a stand-in release "
                      "front on the node: prod-all-on's tick with nothing recorded and no edge, its client sending each user's seed as "
                      "prod-all-on's does", plugin=("idle_reset",), published=True, tick=True, seeds=True, off=("the network attester's egress pacing", "useful-work kernels",
@@ -384,27 +390,38 @@ ARMS = {
     "prod-all-on": Arm("prod-record", "+ admission on the certified tick, its releases and watermark from a stand-in "
                        "release front on the node (`release_front`: admission real, no answer paced), and the edge "
                        "snapshot every --edges-every-s seconds as a server would take it, every rank's KV cache hashed "
-                       "and copied", plugin=("record", "ids", "idle_reset"), env=TOPK_ENV, general=TOPK, published=True,
+                       "and copied", plugin=("record", "ids", "idle_reset"), env=TOPK_ENV, general=(*TOPK, *KV_WRITES),
+                       published=True,
                        tick=True, edges=True, edge_dump=False, edge_busy=False,
                        off=("the network attester's egress pacing", "useful-work kernels", "commitment of values")),
     "prod-routes": Arm("prod-trace", "+ the route capture (benchmarks/route_capture): each step's launch-shape class and "
                        "CUDA-graph dispatch and the operators its graphs capture, in the arm's routes/",
-                       plugin=("record", "ids"), general=ROUTES, published=True),
+                       plugin=("record", "ids"), general=(*ROUTES, *KV_WRITES), published=True),
     "prod-record-routes": Arm("prod-record", "+ the route capture, as prod-routes has it: a card whose vLLM selects the "
                               "top-k only through the canonical top-k's fallback (a B300) serves this arm",
-                              plugin=("record", "ids"), env=TOPK_ENV, general=(*TOPK, *ROUTES), published=True),
+                              plugin=("record", "ids"), env=TOPK_ENV, general=(*TOPK, *ROUTES, *KV_WRITES),
+                              published=True),
     "prod-record-routes-no-cache": Arm("prod-record-routes", "prod-record-routes with prefix caching off: a rung of the "
                                        "replay's ladder, each rung one switch from the next",
                                        ("--no-enable-prefix-caching",), plugin=("record", "ids"), env=TOPK_ENV,
-                                       general=(*TOPK, *ROUTES), published=True),
+                                       general=(*TOPK, *ROUTES, *KV_WRITES), published=True),
     "prod-record-routes-no-mtp-no-cache": Arm("prod-record-routes-no-cache", "prod-record-routes-no-cache with the "
                                               "recipe's speculative decoding off: the replay ladder's first rung",
                                               ("--no-enable-prefix-caching",), plugin=("record", "ids"), env=TOPK_ENV,
-                                              general=(*TOPK, *ROUTES), published=True, drops=SPECULATIVE),
+                                              general=(*TOPK, *ROUTES, *KV_WRITES), published=True,
+                                              drops=SPECULATIVE),
     "prod-record-bisect": Arm("prod", "prod-record with the canonical top-k's every failed row bisected by one program "
                               "(VERITY_DSA_TOPK=canonical-bisect): what its refinement saves, read apart",
                               plugin=("record", "ids"), env={**TOPK_ENV, "VERITY_DSA_TOPK": "canonical-bisect"},
-                              general=TOPK, published=True),
+                              general=(*TOPK, *KV_WRITES), published=True),
+    "prod-steps": Arm("prod", "+ the route capture alone: each step's class, CUDA-graph dispatch and time, the "
+                      "captured graphs' KV writes as the pin has them", general=ROUTES, published=True),
+    "prod-steps-kv-writes": Arm("prod-steps", "+ the DSA attention's KV writes kept in its captured graphs "
+                                "(`KV_WRITES`): what that fix costs, step class by step class",
+                                general=(*ROUTES, *KV_WRITES), published=True),
+    "prod-steps-full-decode-only": Arm("prod-steps", "with CUDA graphs for uniform decodes only (`FULL_DECODE_ONLY`): "
+                                       "the configuration's way to the same KV writes, priced beside the fix",
+                                       FULL_DECODE_ONLY, general=ROUTES, published=True),
 }
 #: Pearl+ on every linear block inside vLLM's own server, eager, as its scheme requests; at its declared settings'
 #: defaults, which `feature` fills through the component's own check
@@ -428,6 +445,7 @@ CHANGES: dict[str, Callable[[Arm], bool]] = {
     "the two-stage boundary commitment": lambda a: "boundary_rows" in a.plugin,
     "the history tables": lambda a: bool(a.rows.get("tables")),
     "the canonical top-k": lambda a: a.env.get("VERITY_DSA_TOPK", "").startswith("canonical"),
+    "the captured KV writes": lambda a: KV_WRITES[0] in a.general,
     "admission on the certified tick": lambda a: a.tick,
     "Pearl+ on every linear block": lambda a: "pearl-plus" in a.schemes,
     "the edge snapshot": lambda a: a.edges,

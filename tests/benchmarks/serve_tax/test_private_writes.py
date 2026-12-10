@@ -88,6 +88,11 @@ WRITES = {
     "benchmarks/serve_tax/history.py": {
         ("main", "a.out / 'history.json'"): "public",
     },
+    "benchmarks/serve_tax/kv_writes.py": {
+        ("main", "a.out / f'{a.one}.json'"): "public",
+        ("main", "a.out / f'{n}.log'"): "public",
+        ("main", "a.out / 'kv_writes.json'"): "public",
+    },
     "benchmarks/serve_tax/replay.py": {
         ("main", "a.out / 'replay.json'"): "public",
         ("served_under", "Path(under[S.AUTOTUNE_ENV]) / TACTICS"): "public",

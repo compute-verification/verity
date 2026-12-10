@@ -23,8 +23,10 @@ def test_the_prod_arms_start_the_published_arms_server_and_are_costed_over_prod(
     assert prod.parent == "published" and again.parent == record.parent == "prod"
     assert prod.args == again.args == record.args == () and record.plugin == ("record", "ids") and not prod.plugin
     # ours serves on the canonical top-k, as the two-stage serve does: stock loads no plugin and sets nothing
-    assert (record.env, record.general) == (S.TOPK_ENV, S.TOPK) == (S.ARMS["two-stage"].env, S.ARMS["two-stage"].general)
-    assert S.entry_points(record) == ["verity_serve_tax = servetax_plugin:register", "verity_dsa_topk = dsa_topk:register"]
+    assert (record.env, record.general) == (S.TOPK_ENV, (*S.TOPK, *S.KV_WRITES))
+    assert (S.ARMS["two-stage"].env, S.ARMS["two-stage"].general) == (S.TOPK_ENV, S.TOPK)
+    assert S.entry_points(record) == ["verity_serve_tax = servetax_plugin:register", "verity_dsa_topk = dsa_topk:register",
+                                      S.KV_WRITES[0][0]]
     assert not prod.env and not again.env and not S.entry_points(prod) and not S.entry_points(again)
     assert prod.published and again.published and record.published
     context = S.published_context("prod", "glm53", None)
@@ -42,12 +44,13 @@ def test_the_prod_arms_start_the_published_arms_server_and_are_costed_over_prod(
     assert S.same_engine("prod", "prod-again") and S.same_engine("prod", "published")
     assert not S.same_engine("prod", "prod-record") and not S.same_engine("prod-again", "compiled-again")
     assert S.changes_of("prod") == S.changes_of("prod-again") == []
-    assert S.changes_of("prod-record") == ["the step record", "the served ids", "the canonical top-k"]
+    assert S.changes_of("prod-record") == ["the step record", "the served ids", "the canonical top-k",
+                                           "the captured KV writes"]
     # an arm is costed over the nearest stock arm above it: at the recipe's settings, stock at those settings
     assert [S.stock_of(a) for a in ("prod-again", "prod-record", "prod", "published")] == ["prod", "prod", "published", "compiled"]
     prods = ("prod", "prod-again", "prod-record", "prod-seeded", "prod-trace", "prod-tick", "prod-all-on",
              "prod-routes", "prod-record-routes", "prod-record-routes-no-cache", "prod-record-routes-no-mtp-no-cache",
-             "prod-record-bisect", "prod-pearl-plus")
+             "prod-record-bisect", "prod-steps", "prod-steps-kv-writes", "prod-steps-full-decode-only", "prod-pearl-plus")
     assert {S.stock_of(a) for a in S.ARMS if a not in prods} == {"compiled"}
     assert S.stock_of("no such arm") == "compiled" and all(n in S.ARMS and not S.changes_of(n) for n in S.STOCK)
     # the recipe is one model's; its arms serve at the job's context limit, the same for the three
@@ -65,8 +68,9 @@ def test_what_prod_record_differs_from_prod_by_is_read_apart_by_two_arms(tmp_pat
     names = ("prod", "prod-seeded", "prod-trace", "prod-record")
     assert [S.stock_of(n) for n in names[1:]] == ["prod"] * 3
     assert [S.sends_seed(S.ARMS[n]) for n in names] == [False, True, True, True]
-    assert [S.changes_of(n) for n in names] == [[], [], ["the step record", "the served ids"],
-                                                ["the step record", "the served ids", "the canonical top-k"]]
+    assert [S.changes_of(n) for n in names] == [[], [], ["the step record", "the served ids", "the captured KV writes"],
+                                                ["the step record", "the served ids", "the canonical top-k",
+                                                 "the captured KV writes"]]
     # the launch line is prod's in each, and prod-seeded's server is prod's whole: its environment too
     argv = {n: S.server_argv(S.ARMS[n], GLM, Path("/ck"), 8000) for n in names}
     assert argv["prod-seeded"] == argv["prod-trace"] == argv["prod-record"] == argv["prod"]
@@ -77,7 +81,8 @@ def test_what_prod_record_differs_from_prod_by_is_read_apart_by_two_arms(tmp_pat
     assert [S.PLUGIN_ENV in env[n] for n in names] == [False, False, True, True]
     assert env["prod-trace"][S.PLUGIN_ENV] == env["prod-record"][S.PLUGIN_ENV]
     assert [env[n].get("VERITY_DSA_TOPK") for n in names] == [None, None, None, "canonical"]
-    assert replace(S.ARMS["prod-trace"], what="", env=S.TOPK_ENV, general=S.TOPK) == replace(S.ARMS["prod-record"], what="")
+    assert (replace(S.ARMS["prod-trace"], what="", env=S.TOPK_ENV, general=(*S.TOPK, *S.KV_WRITES))
+            == replace(S.ARMS["prod-record"], what=""))
     # prod-record-bisect is prod-record with its top-k's other pass, which writes the same rows: against it, what the
     # refinement saves
     bisect = S.server_env(S.ARMS["prod-record-bisect"], tmp_path, tmp_path / "site", None, 600.0,
