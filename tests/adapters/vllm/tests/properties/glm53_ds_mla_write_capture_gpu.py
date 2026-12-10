@@ -27,6 +27,10 @@ words equal, the PTX of both FP8 specialisations the pinned code (PTX_CODE_SHA25
 Definition in all 656 bytes and in kv_c_out and k_pe_out, and to the two registered Definitions, and every corner of CORNERS
 reached.  The record, <out>/glm53_ds_mla_write_capture.json, carries `ok` and the digest `records.property_record.digest_of` takes.
 
+`--layout fp8` (the gpu phase; compare reads it from gpu.json) writes the standard `fp8` layout the FlashInfer sparse MLA backend
+reads instead, 576 bytes a token, each case at each k_scale of FP8_SCALES: every row against `dsa_ds_mla.DsaLatentRowFp8_v1{KVL=512,
+R=64, EPS=1e-05}` in all 576 bytes and in kv_c_out and k_pe_out, the PTX the PTX_CODE_SHA256_FP8 codes, and CORNERS_FP8 reached.
+
     cd adapters/vllm; PY=/workspace/venv312/bin/python      # PYTHONPATH as pod_bootstrap.sh sets it
     $PY tests/properties/glm53_ds_mla_write_capture_gpu.py --phase gpu --out DIR --scratch /tmp
     $PY tests/properties/glm53_ds_mla_write_capture_gpu.py --phase compare --out DIR
@@ -62,6 +66,11 @@ GPU_RECORD = "gpu.json"
 KVL, R, TILE, EPS = DS.KV_LORA, DS.DR, 128, DS.RMS_EPS
 NT = KVL // TILE
 ROW = KVL + 4 * NT + 2 * R
+#: the per-layer MLA cache's bytes a token under each layout: `fp8_ds_mla` (FLASHMLA_SPARSE), and the standard `fp8` layout the
+#: FlashInfer sparse MLA backend reads, [kv_c | k_pe] each value one e4m3 byte under the layer's f32 k_scale
+ROWS = {"fp8_ds_mla": ROW, "fp8": KVL + R}
+#: the k_scale values a standard-fp8 launch takes: the served 1.0 (a checkpoint with no KV scales) and one that rounds the quotient
+FP8_SCALES = (1.0, 0.8125)
 SENTINEL = 0xA5
 FLT_MIN = 0x00800000
 CASES = ("served", "corner")
@@ -76,11 +85,16 @@ KERNEL = "_fused_norm_rope_kernel"
 #: `--kv-cache-dtype fp8`: the indexer layers' and the shared layers'
 PTX_CODE_SHA256 = {"indexer": "f732e7c0d387b3edffb6a36a34ef1682c6fef273ab3d6d3292cdc748accf48cf",
                    "shared": "e2f8335c18c6db5dd329b4dd9d1cbbe71b75ba2ef55d13e37637f50ca4b60ef0"}
+#: the same two specialisations under the standard `fp8` layout, as the pin compiles them for compute capability 10.3
+PTX_CODE_SHA256_FP8 = {"indexer": "cc136cf5a3abbe2117ba4ecaa370c7fd4f8e0829c8b3c357a31a2b95e882779d",
+                       "shared": "c64f750ac3bbce0ae7808dccc25c77a289c4c47ab137327ee36454ded4e7073c"}
 PTX_OPS = ("div.full.f32", "cvt.rn.satfinite.e4m3x2.f32", "abs.f32", "max.f32", "rsqrt.approx.ftz.f32", "cvt.rn.bf16x2.f32",
            "cvt.rn.bf16.f32", "shfl.sync.bfly.b32")
 _PTX_OPS = re.compile(r"\b(" + "|".join(re.escape(k) for k in PTX_OPS) + r")(?=[\s;])")
 #: what the two cases must reach between them, each counted over tiles or bytes of the kernel's rows (`corners`)
 CORNERS = ("floor_empty", "floor_subnormal", "scale_inf", "nan_in_finite_tile", "nan_byte", "neg_zero_byte", "max_448")
+#: what the standard `fp8` rows must reach, counted over their bytes (`corners_fp8`)
+CORNERS_FP8 = ("nan_byte", "neg_zero_byte", "max_448", "subnormal_byte", "zero_byte")
 
 
 # ---------------------------------------------------------------------------------------------------------------------- inputs
@@ -137,27 +151,29 @@ def operands(seed: int) -> dict[str, dict[str, Any]]:
     return {"served": o, "corner": c}
 
 
-def launch(o: dict[str, Any], has_indexer: bool) -> dict[str, Any]:
-    """One `fused_norm_rope` on fresh caches as attention.py:338-366 calls it under `fp8_ds_mla`: kv_c_out, k_pe_out and the MLA
-    cache's bytes."""
+def launch(o: dict[str, Any], has_indexer: bool, layout: str = "fp8_ds_mla", scale: float = 1.0) -> dict[str, Any]:
+    """One `fused_norm_rope` on fresh caches as attention.py:338-366 calls it under `layout`, k_scale `scale`: kv_c_out, k_pe_out and
+    the MLA cache's bytes."""
     import torch
     from vllm.models.deepseek_v32.common.kernels import fused_norm_rope
 
     T = o["pos"].numel()
-    mla = torch.full((DS.NB, DS.BLOCK, ROW), SENTINEL, dtype=torch.uint8, device="cuda")
+    row = ROWS[layout]
+    mla = torch.full((DS.NB, DS.BLOCK, row), SENTINEL, dtype=torch.uint8, device="cuda")
     idx = torch.full((DS.NB, DS.BLOCK, DS.STRIDE), SENTINEL, dtype=torch.uint8, device="cuda") if has_indexer else None
     topk = torch.full((T, DS.TOPK), 7, dtype=torch.int32, device="cuda")
     kv_c_out, k_pe_out = torch.empty_like(o["kv_c"]), torch.empty_like(o["k_pe"])
     fused_norm_rope(o["pos"], o["q_c"], o["q_rms_w"], EPS, o["kv_c"], o["kv_rms_w"], EPS, o["k_pe"], o["cs"], o["index_k"], o["k_w"],
                     o["k_b"], DS.K_EPS, o["cs"], topk, slot_mapping=o["slots"], indexer_k_cache=idx, mla_kv_cache=mla,
-                    mla_kv_cache_dtype="fp8_ds_mla", mla_k_scale=o["k_scale"], has_indexer=has_indexer, index_rope_interleave=True,
-                    kv_c_out=kv_c_out, k_pe_out=k_pe_out, index_k_out=None)
+                    mla_kv_cache_dtype=layout, mla_k_scale=o["k_scale"] * scale, has_indexer=has_indexer,
+                    index_rope_interleave=True, kv_c_out=kv_c_out, k_pe_out=k_pe_out, index_k_out=None)
     torch.cuda.synchronize()
-    return {"kv_out": DS._u16(kv_c_out), "kpe_out": DS._u16(k_pe_out), "cache": DS._u8(mla).reshape(DS.NB * DS.BLOCK, ROW)}
+    return {"kv_out": DS._u16(kv_c_out), "kpe_out": DS._u16(k_pe_out), "cache": DS._u8(mla).reshape(DS.NB * DS.BLOCK, row)}
 
 
-def case_words(outdir: Path, case: str, o: dict[str, Any]) -> dict[str, Any]:
-    """Both modes, twice each: the case's record (its checks) with its words saved under <out>/words/<case>/."""
+def case_words(outdir: Path, case: str, o: dict[str, Any], layout: str = "fp8_ds_mla") -> dict[str, Any]:
+    """Both modes, twice each (under `fp8` at each of FP8_SCALES, `_s<i>` the i-th's words): the case's record (its checks) with
+    its words saved under <out>/words/<case>/."""
     slots = o["slots"].cpu().numpy()
     written = np.flatnonzero(slots >= 0)
     rest: np.ndarray = np.ones(DS.NB * DS.BLOCK, dtype=bool)
@@ -165,14 +181,18 @@ def case_words(outdir: Path, case: str, o: dict[str, Any]) -> dict[str, Any]:
     arrays: dict[str, np.ndarray] = {"kv": np.concatenate([DS._u16(o["kv_c"]), DS._u16(o["k_pe"])], axis=1),
                                      "w": DS._u16(o["kv_rms_w"]), "cs": DS._u16(o["cs"][o["pos"]]), "slots": slots}
     checks: dict[str, bool] = {}
-    for mode in MODES:
-        a, b = launch(o, mode == "indexer"), launch(o, mode == "indexer")
-        checks[f"{mode}/deterministic"] = all(np.array_equal(a[k], b[k]) for k in a)
-        checks[f"{mode}/untouched_sentinel"] = bool((a["cache"][rest] == SENTINEL).all())
-        rows: np.ndarray = np.zeros((len(slots), ROW), dtype=np.uint8)
-        rows[written] = a["cache"][slots[written]]
-        arrays |= {f"{mode}_kv_out": a["kv_out"], f"{mode}_kpe_out": a["kpe_out"], f"{mode}_rows": rows}
-    checks["modes_equal"] = all(np.array_equal(arrays[f"indexer_{k}"], arrays[f"shared_{k}"]) for k in ("kv_out", "kpe_out", "rows"))
+    scales = FP8_SCALES if layout == "fp8" else (1.0,)
+    for i, scale in enumerate(scales):
+        sfx = f"_s{i}" if i else ""
+        for mode in MODES:
+            a, b = launch(o, mode == "indexer", layout, scale), launch(o, mode == "indexer", layout, scale)
+            checks[f"{mode}{sfx}/deterministic"] = all(np.array_equal(a[k], b[k]) for k in a)
+            checks[f"{mode}{sfx}/untouched_sentinel"] = bool((a["cache"][rest] == SENTINEL).all())
+            rows: np.ndarray = np.zeros((len(slots), ROWS[layout]), dtype=np.uint8)
+            rows[written] = a["cache"][slots[written]]
+            arrays |= {f"{mode}_kv_out{sfx}": a["kv_out"], f"{mode}_kpe_out{sfx}": a["kpe_out"], f"{mode}_rows{sfx}": rows}
+        checks[f"modes_equal{sfx}"] = all(np.array_equal(arrays[f"indexer_{k}{sfx}"], arrays[f"shared_{k}{sfx}"])
+                                          for k in ("kv_out", "kpe_out", "rows"))
     paths = DS._save(outdir / "words" / case, **arrays)
     return {"case": case, "tokens": len(slots), "slotted": int(written.size), "checks": checks,
             "paths": {k: os.path.relpath(p, outdir) for k, p in paths.items()}}
@@ -184,9 +204,9 @@ def ptx_record(text: str) -> dict[str, Any]:
             "reqntid": re.findall(r"\.reqntid\s+([\d, ]+)", code)}
 
 
-def ptx(triton_cache: Path, outdir: Path) -> dict[str, Any]:
+def ptx(triton_cache: Path, outdir: Path, layout: str = "fp8_ds_mla") -> dict[str, Any]:
     """Every `_fused_norm_rope_kernel` specialisation in the Triton cache, copied to <out>/ptx/ under its cache directory's name;
-    ok when the FP8 ones are the two PTX_CODE_SHA256 names."""
+    ok when the FP8 ones are the layout's two pinned codes."""
     dest = outdir / "ptx"
     dest.mkdir(parents=True, exist_ok=True)
     entries = []
@@ -195,16 +215,17 @@ def ptx(triton_cache: Path, outdir: Path) -> dict[str, Any]:
         shutil.copy(f, dest / name)
         entries.append({"file": name} | ptx_record(Path(f).read_text(errors="replace")))
     fp8 = {e["code_sha256"] for e in entries if e["counts"].get("cvt.rn.satfinite.e4m3x2.f32")}
-    return {"specialisations": entries, "want": PTX_CODE_SHA256, "ok": fp8 == set(PTX_CODE_SHA256.values())}
+    want = PTX_CODE_SHA256_FP8 if layout == "fp8" else PTX_CODE_SHA256
+    return {"specialisations": entries, "want": want, "ok": fp8 == set(want.values())}
 
 
-def gpu_phase(outdir: Path, scratch: str | None, min_driver: int, want_cc: str, want_sms: int) -> int:
+def gpu_phase(outdir: Path, scratch: str | None, min_driver: int, want_cc: str, want_sms: int, layout: str = "fp8_ds_mla") -> int:
     tmp = tempfile.TemporaryDirectory(dir=scratch)
     work = Path(tmp.name)
     env, cleared = DS.environment(work)
     doc: dict[str, Any] = {"schema": SCHEMA, "argv": sys.argv, "env": env, "env_cleared": cleared, "served": DS.served(),
                            "environment": G._environment(), "gate": C.gate(min_driver, want_cc, want_sms), "errors": {},
-                           "cases": []}
+                           "layout": layout, "cases": []}
     print(f"[ds-mla-write] gate {json.dumps(doc['gate'])} served {json.dumps(doc['served'])}", flush=True)
     if doc["gate"]["ok"]:
         import triton
@@ -214,12 +235,12 @@ def gpu_phase(outdir: Path, scratch: str | None, min_driver: int, want_cc: str, 
         doc["versions"] = {"vllm": vllm.__version__, "triton": triton.__version__}
         with set_current_vllm_config(VllmConfig(compilation_config=CompilationConfig(custom_ops=["all"]))):
             for case, o in operands(20261112).items():
-                rec = case_words(outdir, case, o)
+                rec = case_words(outdir, case, o, layout)
                 doc["cases"].append(rec)
                 print(f"[ds-mla-write] {case} tokens={rec['tokens']} slotted={rec['slotted']} {json.dumps(rec['checks'])}",
                       flush=True)
         try:
-            doc["ptx"] = ptx(work / "triton_cache", outdir)
+            doc["ptx"] = ptx(work / "triton_cache", outdir, layout)
         except OSError as e:
             doc["errors"]["ptx"] = DS._error(e)
             doc["ptx"] = {"ok": False}
@@ -255,6 +276,57 @@ def corners(rows: np.ndarray) -> dict[str, int]:
     return {"floor_empty": int(((s == FLT_MIN) & empty).sum()), "floor_subnormal": int(((s == FLT_MIN) & ~empty).sum()),
             "scale_inf": int((s == 0x7F800000).sum()), "nan_in_finite_tile": int((finite & (s != FLT_MIN) & nan).sum()),
             "nan_byte": int((mag == 0x7F).sum()), "neg_zero_byte": int((q == 0x80).sum()), "max_448": int((mag == 0x7E).any(axis=2).sum())}
+
+
+def corners_fp8(rows: np.ndarray) -> dict[str, int]:
+    """Counted over the bytes of standard `fp8` rows: NaNs, -0s, +-448 (a finite quotient's saturation), subnormals and zeros."""
+    mag = rows & 0x7F
+    return {"nan_byte": int((mag == 0x7F).sum()), "neg_zero_byte": int((rows == 0x80).sum()), "max_448": int((mag == 0x7E).sum()),
+            "subnormal_byte": int(((mag > 0) & (mag < 8)).sum()), "zero_byte": int((mag == 0).sum())}
+
+
+def _f32_word(v: float) -> int:
+    return int(np.float32(v).view(np.uint32))
+
+
+def _compare_fp8(job: dict[str, Any]) -> dict[str, Any]:
+    """`_compare` for the standard `fp8` layout: each token's row at each of FP8_SCALES against `DsaLatentRowFp8_v1`."""
+    from verity.circuits.defs import bind
+    from verity.circuits.evaluation import evaluate
+
+    from verity_vllm.definitions.registry import dsa_ds_mla as M
+
+    row_fn = bind(M.DsaLatentRowFp8, KVL=KVL, R=R, EPS=EPS)
+    a = DS._load({k: str(Path(job["out"]) / p) for k, p in job["paths"].items()})
+    r0, r1 = job["span"]
+    w = a["w"].tolist()
+    sfxs = [f"_s{i}" if i else "" for i in range(len(FP8_SCALES))]
+    keys = ("rows", "row_bytes", "kv_out", "kpe_out")
+    rec: dict[str, Any] = {"tokens": r1 - r0, "slotted": 0, "differ": {f"{m}{x}/{k}": 0 for m in MODES for x in sfxs for k in keys},
+                           "differ_bytes": {f"{m}{x}": 0 for m in MODES for x in sfxs}, "first": {}}
+    for t in range(r0, r1):
+        kv, cs = a["kv"][t].tolist(), a["cs"][t].tolist()
+        slotted = int(a["slots"][t]) >= 0
+        rec["slotted"] += slotted
+        for x, scale in zip(sfxs, FP8_SCALES, strict=True):
+            ref = [int(v) for v in evaluate(row_fn, kv, w, cs, _f32_word(scale))]
+            want: np.ndarray = np.asarray(ref[KVL + R:], dtype=np.uint8)
+            for m in MODES:
+                bad = {"kv_out": a[f"{m}_kv_out{x}"][t].tolist() != ref[:KVL],
+                       "kpe_out": a[f"{m}_kpe_out{x}"][t].tolist() != ref[KVL:KVL + R], "row_bytes": False}
+                if slotted:
+                    nb = int((a[f"{m}_rows{x}"][t] != want).sum())
+                    rec["differ_bytes"][f"{m}{x}"] += nb
+                    bad["row_bytes"] = nb > 0
+                bad["rows"] = any(bad.values())
+                for k, v in bad.items():
+                    rec["differ"][f"{m}{x}/{k}"] += int(v)
+                    if v and f"{m}{x}/{k}" not in rec["first"]:
+                        rec["first"][f"{m}{x}/{k}"] = t
+    live = np.asarray(a["slots"][r0:r1]) >= 0
+    rec["corners"] = dict(sum((Counter(corners_fp8(np.asarray(a[f"indexer_rows{x}"][r0:r1])[live])) for x in sfxs), Counter()))
+    rec["corners"] |= {k: 0 for k in CORNERS_FP8 if k not in rec["corners"]}
+    return {k: job[k] for k in ("case", "span")} | rec
 
 
 def _compare(job: dict[str, Any]) -> dict[str, Any]:
@@ -317,26 +389,28 @@ def _verdict(doc: dict[str, Any], gpu: dict[str, Any]) -> bool:
     reached: Counter[str] = Counter()
     for case in CASES:
         reached.update(s.get(case, {}).get("corners", {}))
+    want = CORNERS_FP8 if gpu.get("layout") == "fp8" else CORNERS
     return bool(gpu["gate"]["ok"] and not gpu["errors"] and not doc["errors"] and gpu["ptx"].get("ok") is True
                 and {c["case"] for c in gpu["cases"]} == set(CASES)
                 and all(c["checks"] and all(v is True for v in c["checks"].values()) for c in gpu["cases"])
                 and all(s[case]["tokens"] == next(c["tokens"] for c in gpu["cases"] if c["case"] == case) for case in CASES)
                 and all(v == 0 for case in CASES for v in s[case]["differ"].values())
-                and all(reached[k] > 0 for k in CORNERS))
+                and all(reached[k] > 0 for k in want))
 
 
 def compare_phase(outdir: Path, workers: int) -> int:
     gpu = json.loads((outdir / GPU_RECORD).read_text())
     doc: dict[str, Any] = {"schema": SCHEMA, "gpu": gpu, "errors": {}, "comparisons": []}
+    fn = _compare_fp8 if gpu.get("layout") == "fp8" else _compare
     jobs = [{"case": c["case"], "span": [r0, r1], "paths": c["paths"], "out": str(outdir)}
             for c in gpu["cases"] for r0, r1 in DS._chunks(c["tokens"], CHUNK)]
     print(f"[ds-mla-write] comparing {len(jobs)} jobs on {workers} workers", flush=True)
     with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn"), initializer=_worker_init) as ex:
-        for res in ex.map(_compare, jobs):
+        for res in ex.map(fn, jobs):
             doc["comparisons"].append(res)
     doc["summary"] = summary(doc)
     for case, s in doc["summary"].items():
-        rows = {m: s["differ"].get(f"{m}/rows", 0) for m in MODES}
+        rows = {k[:-5]: v for k, v in s["differ"].items() if k.endswith("/rows")}
         print(f"[ds-mla-write] {case}: tokens={s['tokens']} slotted={s['slotted']} rows_differ={json.dumps(rows)} "
               f"differ={json.dumps(s['differ'])} bytes_differ={json.dumps(s['differ_bytes'])} first={json.dumps(s['first'])} "
               f"corners={json.dumps(s['corners'])}", flush=True)
@@ -344,7 +418,7 @@ def compare_phase(outdir: Path, workers: int) -> int:
     doc["digest"] = digest_of(doc)
     (outdir / RECORD).write_text(json.dumps(doc, indent=1, default=str) + "\n")
     tokens = sum(s["tokens"] for s in doc["summary"].values())
-    differ = sum(s["differ"].get(f"{m}/rows", 0) for s in doc["summary"].values() for m in MODES)
+    differ = sum(v for s in doc["summary"].values() for k, v in s["differ"].items() if k.endswith("/rows"))
     print(f"GLM53-DS-MLA-WRITE {'GO' if doc['ok'] else 'NO-GO'} {doc['digest']} tokens={tokens} (each in {len(MODES)} modes) "
           f"rows_differ={differ} ptx={gpu['ptx'].get('ok')} errors={sorted(doc['errors']) + sorted(gpu['errors'])}", flush=True)
     return 0 if doc["ok"] else 1
@@ -364,11 +438,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--want-cc", default="9.0")
     ap.add_argument("--want-sms", type=int, default=132)
     ap.add_argument("--workers", type=int, default=C.cpu_workers())
+    ap.add_argument("--layout", choices=tuple(ROWS), default="fp8_ds_mla", help="the MLA cache layout the gpu phase writes")
     a = ap.parse_args(argv)
     outdir = Path(a.out)
     outdir.mkdir(parents=True, exist_ok=True)
     if a.phase == "gpu":
-        return gpu_phase(outdir, a.scratch, a.min_driver, a.want_cc, a.want_sms)
+        return gpu_phase(outdir, a.scratch, a.min_driver, a.want_cc, a.want_sms, a.layout)
     return compare_phase(outdir, a.workers)
 
 
