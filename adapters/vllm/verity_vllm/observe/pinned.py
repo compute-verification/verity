@@ -4,6 +4,8 @@ CPU tensor's memory is really on the device."""
 from __future__ import annotations
 
 import ctypes
+import hashlib
+from pathlib import Path
 from typing import Any
 
 import torch
@@ -94,3 +96,17 @@ def storage_bytes_view(t: torch.Tensor, byte_off: int, nbytes: int) -> torch.Ten
     v = torch.empty(0, dtype=torch.uint8, device=t.device)
     v.set_(t.untyped_storage(), byte_off, (nbytes,), (1,))
     return v
+
+
+
+def write_once(snapshot_dir: Path, step: int, data: bytes, files: dict[str, str]) -> tuple[str, str, int]:
+    """Write `data` under `values/<step>/` unless identical bytes already have a file (`files`, sha256 -> file, across steps):
+    (sha256, its file, the bytes newly written)."""
+    sha = hashlib.sha256(data).hexdigest()
+    fname = files.get(sha)
+    if fname is not None:
+        return sha, fname, 0
+    fname = files[sha] = f"values/{step}/{sha[:16]}.bin"
+    (snapshot_dir / fname).parent.mkdir(parents=True, exist_ok=True)
+    (snapshot_dir / fname).write_bytes(data)
+    return sha, fname, len(data)

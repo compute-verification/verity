@@ -28,9 +28,9 @@ HOPPER_TP = TargetProfile(compute_capability=(9, 0), num_sms=132)
 PRO6000_TP = TargetProfile(compute_capability=(12, 0), num_sms=188)
 
 
-def test_registered_targets_are_ada_ampere_hopper_and_the_two_blackwells():
+def test_registered_targets_are_ada_ampere_hopper_and_the_three_blackwells():
     """ada + ampere share the Ampere-family k16 step (Gemm_v1); hopper is the wgmma step (Gemm_v2{K,N,DOT})."""
-    assert set(GT.REGISTERED) == {"ada", "ampere", "hopper", "blackwell_consumer", "blackwell"}
+    assert set(GT.REGISTERED) == {"ada", "ampere", "hopper", "blackwell_consumer", "blackwell", "blackwell_ultra"}
     assert GT.REGISTERED["ada"].compute_capabilities == ((8, 9),) and GT.REGISTERED["ada"].vllm_arch_family == "ada"
     assert GT.REGISTERED["ampere"].compute_capabilities == ((8, 0),) and GT.REGISTERED["ampere"].vllm_arch_family is None
     assert {GT.REGISTERED[k].dot for k in ("ada", "ampere")} == {"AmpereBF16TcDot16"} and {GT.REGISTERED[k].kind for k in ("ada", "ampere")} == {"Gemm_v1{K,N}"}
@@ -125,7 +125,74 @@ def test_cc100_is_registered_for_served_builds_only():
     with pytest.raises(GT.UnregisteredGemmTarget):
         TargetProfile.default().with_overrides(compute_capability=(10, 0)).gemm_target()
     assert TargetProfile.default().with_overrides(compute_capability=(10, 0), batch_invariant=False).gemm_target().key == "blackwell"
-    assert all(t.batch_invariant_refusal is None for k, t in GT.REGISTERED.items() if k != "blackwell")
+    assert all(t.batch_invariant_refusal is None for k, t in GT.REGISTERED.items() if k not in ("blackwell", "blackwell_ultra"))
+    assert TargetProfile.default().with_overrides(compute_capability=(10, 0)).tensor_core_family == "unregistered:10.0"
+
+
+B300_TP = TargetProfile(compute_capability=(10, 3), num_sms=148, batch_invariant=False)
+
+
+def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
+    """The B300: a record of its own, served Builds only, whose `kernels` are the launches its GLM-5.3 captures admitted (each cited
+    from the evidence tree); every other launch, and the H200's kernel for a registered one, is refused by name."""
+    from verity_vllm.definitions.evidence import entry
+    gt = B300_TP.gemm_target()
+    assert gt.key == "blackwell_ultra" and gt.compute_capabilities == ((10, 3),) and gt is not GT.REGISTERED["blackwell"]
+    assert gt.kernels == {"sparse_mla": "trtllm_gen", "sparse_mla_fp8": "trtllm_gen", "dense_mha_prefill": "trtllm_ragged",
+                          "masked_mha_prefill": "fa4_masked", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
+                          "dsa_mqa_logits": "deepgemm_blackwell", "bf16_linear": "cublas", "bf16_f32out": "cublas",
+                          "fp8_moe_experts": "trtllm_moe", "router_gemm": "cutedsl_ll_bf16_cc10x"}
+    for prop, run in (("glm53_dsa_capture", "default"), ("glm53_block_fp8_capture", "v4"), ("glm53_dsa_capture", "mqa_logits"),
+                      ("glm53_fp8_decode_dump", "default"), ("glm53_b300_prefill_capture", "default"),
+                      ("glm53_bf16_gemm_capture", "default"), ("glm53_bf16_gemm_capture", "f32"), ("glm53_bf16_gemm_capture", "m256"),
+                      ("glm53_bf16_gemm_capture", "f32_m256"), ("glm53_trtllm_moe_capture", "default"),
+                      ("glm53_bf16_gemm_capture", "router"), ("glm53_bf16_gemm_capture", "router_dispatch")):
+        assert any(entry(prop, "b300-sxm-270gb", run)["run_record"] in e for e in gt.evidence), (prop, run)
+    with pytest.raises(GT.UnregisteredGemmTarget, match="'blackwell_ultra' is registered for served Builds only"):
+        GT.gemm_target_for((10, 3))
+    for launch in ("bf16_moe_tuned_tile",):
+        assert TG.kernel_refusal(B300_TP, launch) == (f"numerics_unregistered: no registered {launch} kernel on blackwell_ultra "
+                                                      "(cc 10.3; GemmTarget.kernels)")
+    for launch, kernel in GT.REGISTERED["hopper"].kernels.items():
+        if launch in gt.kernels and gt.kernels[launch] != kernel:
+            assert TG.kernel_refusal(B300_TP, launch, kernel) == (
+                f"numerics_unregistered: {launch} on cc 10.3 runs {gt.kernels[launch]!r}, not {kernel!r} (GemmTarget.kernels)")
+    assert [TG.router_gemm_tier(B300_TP, M, 6144, 256) for M in (1, 2, 3, 4, 5, 9, 11, 12, 17)] == [
+        ("dotprod", {"BS": 256, "VEC": 8}), ("dotprod", {"BS": 128, "VEC": 8}), ("dotprod", {"BS": 256, "VEC": 8}),
+        ("dotprod", {"BS": 256, "VEC": 8}), *[("splitk", {"SPLIT_K": s, "TILE_K": 256, "WARPS": 4}) for s in (6, 8, 6, 8)],
+        ("cublas", {})]
+    assert TG.router_gemm_tier(HOPPER_TP, 11, 6144, 256) == ("splitk", {"SPLIT_K": 8, "TILE_K": 256, "WARPS": 4})
+    assert B300_TP.tensor_core_family == "blackwell_ultra" and TG.tensor_core_dot(B300_TP) is TG.tensor_core_dot(HOPPER_TP)
+    assert TG.fp8_weight_scale_layout(B300_TP) == "ue8m0_rows" and TG.fp8_weight_scale_layout(HOPPER_TP) == "f32_blocks"
+    with pytest.raises(TG.UnregisteredTarget, match="flash_attn_version 2 on blackwell_ultra"):
+        TG.check_flash_attn_registered(B300_TP)
+    assert TG.moe_expert_dot(B300_TP) is None and TG.gemm_bias_dot(B300_TP) is None
+
+
+def test_a_new_architecture_is_one_registered_record(monkeypatch):
+    """The family, the default FlashAttention version, the router tiers and the weight-scale layout of a capability are read off its
+    record: a record at a new capability carries them with no other table edited."""
+    new = dataclasses.replace(GT.REGISTERED["blackwell_ultra"], key="new", compute_capabilities=((11, 0),), vllm_arch_family=None,
+                              family="hopper", flash_attn_default=3)
+    monkeypatch.setitem(GT.REGISTERED, "new", new)
+    tp = B300_TP.with_overrides(compute_capability=(11, 0))
+    assert (tp.tensor_core_family, tp.effective_flash_attn_version(), TG.fp8_weight_scale_layout(tp)) == ("hopper", 3, "ue8m0_rows")
+    assert TG.router_gemm_tier(tp, 11, 6144, 256) == TG.router_gemm_tier(B300_TP, 11, 6144, 256)
+    assert B300_TP.with_overrides(compute_capability=(11, 1)).tensor_core_family == "unregistered:11.1"
+
+
+@pytest.mark.parametrize("bm, bn, warps, dot", [(16, 64, 4, "HopperE4m3MmaV2Dot32_v1"), (16, 128, 4, "HopperE4m3MmaV2Dot32_v1"),
+                                                (64, 128, 4, "BlackwellE4m3QmmaDot32_v1")])
+def test_cc103_fp8_experts_take_the_sm100_step_without_swap(bm, bn, warps, dot):
+    """vLLM's default block-FP8 tiles on the B300 (no tuned table): `fp8_moe.sm100_dot`'s step, and SWAP_AB never taken."""
+    assert TG.moe_fp8_tuned_tile_refusal(B300_TP, bm, bn, 128, warps, False) is None
+    assert TG.moe_expert_fp8_launch_dot(B300_TP, bm, bn, warps, False).id == dot
+    assert "SWAP_AB=True is not enable_swap_ab" in TG.moe_fp8_tuned_tile_refusal(B300_TP, bm, bn, 128, warps, True)
+
+
+def test_mqa_logits_follow_the_registered_kernel():
+    assert TG.mqa_logits_spec(B300_TP, 7, 32, 128).id == "DsaMqaLogitsBlackwell_v1{N=7,H=32,D=128}"
+    assert TG.mqa_logits_spec(HOPPER_TP, 7, 32, 128).id == "DsaMqaLogits_v3{N=7,H=32,D=128}"
 
 
 @pytest.mark.parametrize("cc, fam", [((8, 6), None), ((7, 5), None), ((12, 1), None)])

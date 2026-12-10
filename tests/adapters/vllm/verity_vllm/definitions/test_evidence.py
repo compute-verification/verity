@@ -1,10 +1,10 @@
 """The evidence tree (`verity_vllm.definitions.evidence`): one canonical file a run at `<property>/<card>/<run>.json`, keyed by
-the capture or probe with the card it ran on under it, every art id whole, and every file cited by a module."""
+the capture or probe with the card it ran on under it, and every art id whole; `tests/adapters/vllm/tests/program/test_evidence_read.py`
+holds every file cited."""
 from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 
 from verity_vllm.definitions import evidence as EV
 
@@ -54,14 +54,6 @@ def test_art_ids_are_whole() -> None:
     bad = {str(f): [a for a in v if not ART.fullmatch(a) and a not in SHORT_ARTS] for f, v in arts.items()}
     assert {f: v for f, v in bad.items() if v} == {}, "an art id that is not art: and 64 hex digits"
     assert sorted(SHORT_ARTS - {a for v in arts.values() for a in v}) == [], "SHORT_ARTS names an id that is gone: remove it"
-
-
-def test_every_file_is_read() -> None:
-    package = Path(EV.__file__).parent
-    texts = [p.read_text() for p in package.rglob("*.py") if p.resolve() != Path(EV.__file__).resolve()]
-    unread = [str(f) for f in RUNS if not any(f.parts[0] in t and f.parts[1] in t and (f.stem == "default" or f.stem in t)
-                                              for t in texts)]
-    assert unread == [], f"no module under {package} cites these: {unread}; cite each from its reader or delete it"
 
 
 def test_files_are_canonical() -> None:

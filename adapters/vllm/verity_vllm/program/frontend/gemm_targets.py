@@ -35,7 +35,8 @@ matmuls stay on cuBLASLt with split-K disabled; the k16 step is `mma.sync.m16n8k
 `blackwell` (cc 10.0, the B200) is registered for served Builds only (`batch_invariant_refusal`): its k16 steps, cuBLAS's
 `tcgen05.mma kind::f16` and FA2's `mma.sync.m16n8k16`, are Hopper's, but vLLM's tuned "blackwell" table of the batch-invariant
 kernel is not pinned, so `gemm_target_for` refuses it to every batch-invariant consumer and only `acquire.served_device` reads it.
-Anything else (cc 10.x other than 10.0; cc 8.6/8.7 and 12.1 with no run yet) is
+`blackwell_ultra` (cc 10.3, the B300) is served-only too, and its `kernels` hold only the launches a B300 capture admitted.
+Anything else (cc 10.x other than 10.0 and 10.3; cc 8.6/8.7 and 12.1 with no run yet) is
 `UnregisteredGemmTarget`: construction refuses (`numerics_unregistered`), the resolver answers Unsupported, and the
 applicability check fails — a launch that happens to show a registered tiling on an unregistered target is still refused.
 """
@@ -47,6 +48,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from verity.circuits.codec import canonical_json
+
+from verity_vllm.definitions.evidence import entry
 
 #: vLLM's default tiling of `matmul_persistent` for bf16 (`batch_invariant.py::matmul_persistent`, `configs[torch.bfloat16]`).
 DEFAULT_TILING: dict[str, int] = {"BLOCK_SIZE_M": 128, "BLOCK_SIZE_N": 128, "BLOCK_SIZE_K": 64, "GROUP_SIZE_M": 8, "num_warps": 8, "num_stages": 3}
@@ -149,9 +152,19 @@ class GemmTarget:
     #: for it there (`targets.kernel_of`, which resolves a name to its rule and refuses a launch not listed by name).  The launches:
     #: ``bf16_linear`` and ``bf16_f32out`` (a served bf16 linear and an f32-output ``torch.mm``, on the device pin's cuBLAS routes),
     #: ``router_gemm`` (`GateLinear`'s tiers), ``fp8_block_linear`` (the dynamic block-FP8 linear), ``sparse_mla`` and
-    #: ``sparse_mla_fp8`` (the DSA decode over a bf16 and an ``fp8_ds_mla`` cache), ``dense_mha_prefill`` (the DSA dense prefill),
-    #: ``bf16_moe_tuned_tile`` and ``fp8_moe_tuned_tile`` (the fused-MoE experts at vLLM's tuned tiles).
+    #: ``sparse_mla_fp8`` (the DSA decode over a bf16 and an fp8 cache: ``fp8_ds_mla`` on cc 9.0, vLLM's standard fp8 on cc 10.x),
+    #: ``dense_mha_prefill`` and ``masked_mha_prefill`` (the DSA prefill by dense MHA, and past TOPK keys by masked MHA:
+    #: `vllm_dsa_dense.prefill_route`),
+    #: ``bf16_moe_tuned_tile`` and ``fp8_moe_tuned_tile`` (the fused-MoE experts at vLLM's tuned tiles, or its default tiles where the
+    #: device has no table), ``dsa_mqa_logits`` (DeepGEMM's fp8 MQA logits of the DSA indexer).
     kernels: Mapping[str, str] = field(default_factory=dict)
+    #: the tensor-core step family (`TargetProfile.tensor_core_family`, the key of `targets.TARGETS`); None = the target's attention,
+    #: bias and expert chains are registered on no family
+    family: str | None = None
+    #: the FlashAttention version vLLM's selector takes on this target when none is declared (`effective_flash_attn_version`)
+    flash_attn_default: int = 2
+    #: the layout the ``fp8_block_linear`` kernel stores block-FP8 weight scales in (`model.FP8_WEIGHT_SCALE_LAYOUTS`)
+    fp8_weight_scales: str = "f32_blocks"
 
     def launch_config(self, M: int, N: int, K: int) -> tuple[dict[str, Any], int, int, str]:
         """vLLM `_get_matmul_config(M, N, K, bf16, default)` on this target: `(constexprs, num_warps, num_stages, source)`;
@@ -185,7 +198,7 @@ class GemmTarget:
 
 REGISTERED: dict[str, GemmTarget] = {
     "ada": GemmTarget(
-        key="ada", compute_capabilities=((8, 9),), vllm_arch_family="ada", dot="AmpereBF16TcDot16", tuned_table=ADA_TUNED_GEMM,
+        key="ada", family="ampere", compute_capabilities=((8, 9),), vllm_arch_family="ada", dot="AmpereBF16TcDot16", tuned_table=ADA_TUNED_GEMM,
         evidence=(("Tier A: LLAMA32_1B / SMOLLM2 / QWEN05 eager captures on the RTX 4090 and L40S (sm_89), every GEMM launch "
                   "(default tiling and the (2048,2048) table buckets M<=1 / M<=32) bit-exact against Gemm_v1{K,N} — tests/engine/test_gen_llama.py, "
                   "mma.AMPERE_BF16 (Ada's bf16 mma.sync is parameter-identical to Ampere's, verity.circuits.silicon.models.ADA_BF16_M16N8K16)"),
@@ -195,7 +208,7 @@ REGISTERED: dict[str, GemmTarget] = {
                   "bucket incl. (151936,2048) M<=4 bm16 and the block_k-128 row (2048,6144)), 152,105,216 coordinates bit-exact against Gemm_v1{K,N}, "
                   "GPU re-run deterministic"),)),
     "ampere": GemmTarget(
-        key="ampere", compute_capabilities=((8, 0),), vllm_arch_family=None, dot="AmpereBF16TcDot16", tuned_table={},
+        key="ampere", family="ampere", compute_capabilities=((8, 0),), vllm_arch_family=None, dot="AmpereBF16TcDot16", tuned_table={},
         evidence=(("Measured by verity_vllm/program/gemm_target_correspondence.py on an A100-SXM4-80GB (cc 8.0, 108 SMs): "
                   "all 5 Llama-3.2-1B GEMM shapes x M in {1,2,7,13,32,128,129,515,1024} (+ stress families at M 1/7/129) launched with the default "
                   "128/128/64 8w/3s tiling (vLLM family None), Triton PTX sm_80 mma.sync.m16n8k16 bf16 only, bit-exact against the single ascending "
@@ -204,11 +217,11 @@ REGISTERED: dict[str, GemmTarget] = {
     # 26-bit adder, floor -133; the wgmma re-measurement = Hawkeye's H100 `mma.sync.m16n8k16` model), so the Definition is the
     # statics-lifted `Gemm_v2{K,N,DOT}` (`verity_vllm.program.frontend.targets.gemm_spec`), not `Gemm_v1`.  vLLM family "hopper": the tuned table above.
     "hopper": GemmTarget(
-        key="hopper", compute_capabilities=((9, 0),), vllm_arch_family="hopper", dot="HopperBF16WgmmaDot16", tuned_table=HOPPER_TUNED_GEMM,
+        key="hopper", family="hopper", flash_attn_default=3, compute_capabilities=((9, 0),), vllm_arch_family="hopper", dot="HopperBF16WgmmaDot16", tuned_table=HOPPER_TUNED_GEMM,
         kind="Gemm_v2{K,N,DOT=HopperBF16WgmmaDot16_v1}", fp8_block_dot="HopperE4m3QgmmaDot32", fp8_moe_dot="HopperE4m3QgmmaDot32",
         kernels={"bf16_linear": "cublas", "bf16_f32out": "cublas", "router_gemm": "cutedsl_ll_bf16",
                  "fp8_block_linear": "flashinfer_deepgemm", "sparse_mla": "fa3", "sparse_mla_fp8": "flashmla", "dense_mha_prefill": "fa3",
-                 "bf16_moe_tuned_tile": "target_dot", "fp8_moe_tuned_tile": "triton_mma_rule"},
+                 "bf16_moe_tuned_tile": "target_dot", "fp8_moe_tuned_tile": "triton_mma_rule", "dsa_mqa_logits": "deepgemm_hopper"},
         evidence=(("Qwen2.5-1.5B on an H100: GemmHopper = Gemm with DOT=HopperBF16WgmmaDot16 exact on every GEMM leaf; "
                   "verity_vllm/program/gemm_target_correspondence.py on an H100 (cc 9.0, 132 SMs, family 'hopper': the "
                   "(2048,2048) tuned rows BLOCK_SIZE_M 16 / BLOCK_SIZE_K 128 at M<=16 and the default tiling elsewhere, Triton PTX sm_90 wgmma); "
@@ -221,7 +234,7 @@ REGISTERED: dict[str, GemmTarget] = {
     # 5090) is HOPPER_BF16_M16N8K16, not the Ampere/Ada pipeline.  `HopperBF16WgmmaDot16_v1` evaluates HOPPER_BF16_WGMMA_K16, the same
     # parameters.  vLLM family None: a Triton launch would take the default tiling for every shape.
     "blackwell_consumer": GemmTarget(
-        key="blackwell_consumer", compute_capabilities=((12, 0),), vllm_arch_family=None, dot="HopperBF16WgmmaDot16", tuned_table={},
+        key="blackwell_consumer", family="blackwell_consumer", compute_capabilities=((12, 0),), vllm_arch_family=None, dot="HopperBF16WgmmaDot16", tuned_table={},
         kind="Gemm_v2{K,N,DOT=HopperBF16WgmmaDot16_v1}", fp8_dot="BlackwellE4m3QmmaDot32", fp8_scale_order="no_swap",
         fp8_block_dot="BlackwellE4m3QmmaDot32", fp8_moe_dot="BlackwellE4m3QmmaDot32", fp4_dot="BlackwellNvf4OmmaDot64",
         evidence=(("core verity.circuits.silicon.instructions: the cc 12.0 mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 entry is pinned to "
@@ -279,6 +292,46 @@ REGISTERED: dict[str, GemmTarget] = {
                   "dense workload, served Match PASS (all 702 Gemm_v2, 208 CublasSplitKGemm_v1 and 224 attention launches of 14 steps exact) "
                   "and Commit PASS (2562/2562 values exact in both pairs); the 8B q/k-norm workload, Match PASS (764 "
                   "Gemm_v2, 1266 CublasSplitKGemm_v1, 504 attention) and Commit PASS (5642/5642 in both pairs)"))),
+    # cc 10.3 (the B300): served Builds only, a record of its own.  A launch is in `kernels` only where a B300 capture of GLM-5.3's
+    # served kernel admitted its Definition; every other launch is refused by name (`targets.kernel_of`).
+    "blackwell_ultra": GemmTarget(
+        key="blackwell_ultra", family="blackwell_ultra", fp8_weight_scales="ue8m0_rows", compute_capabilities=((10, 3),),
+        vllm_arch_family="blackwell", dot="HopperBF16WgmmaDot16", tuned_table={},
+        kind="Gemm_v2{K,N,DOT=HopperBF16WgmmaDot16_v1}",
+        batch_invariant_refusal="vLLM has no sparse-MLA backend under batch invariance on cc 10.3 (FLASHINFER_MLA_SPARSE and "
+                                "FLASHMLA_SPARSE refuse it), and no batch-invariant launch on cc 10.3 has a correspondence run",
+        kernels={"sparse_mla": "trtllm_gen", "sparse_mla_fp8": "trtllm_gen", "dense_mha_prefill": "trtllm_ragged",
+                 "masked_mha_prefill": "fa4_masked", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
+                 "dsa_mqa_logits": "deepgemm_blackwell", "bf16_linear": "cublas", "bf16_f32out": "cublas", "fp8_moe_experts": "trtllm_moe",
+                 "router_gemm": "cutedsl_ll_bf16_cc10x"},
+        evidence=((f"glm53_b300_sparse_mla_capture ({entry('glm53_dsa_capture', 'b300-sxm-270gb')['run_record']}): the TRT-LLM-gen "
+                   "sparse MLA decode's bf16 tcgen05 kind::f16 steps equal HopperBF16WgmmaDot16_v1 in SparseMlaTrtllm_v1 (`sparse_mla`)"),
+                  (f"glm53_block_fp8_capture/v4 on the B300 ({entry('glm53_block_fp8_capture', 'b300-sxm-270gb', 'v4')['run_record']}): DeepGEMM's cc 10.x fp8 linear equals "
+                   "DeepGemmFp8LinearMxf8_v1 at M 1 to 1024 (`fp8_block_linear`), and TritonExperts' fused_moe_kernel at vLLM's default "
+                   "tiles equals MoeExpertFp8Gemm(W)_v1 with the step `fp8_moe.tcgen05_dot` picks (`fp8_moe_tuned_tile`)"),
+                  (f"glm53_b300_mqa_logits_capture ({entry('glm53_dsa_capture', 'b300-sxm-270gb', 'mqa_logits')['run_record']}): DeepGEMM's cc 10.x fp8 "
+                   "MQA logits equal DsaMqaLogitsBlackwell_v1 (`dsa_mqa_logits`)"),
+                  (f"glm53_b300_fp8_decode_capture ({entry('glm53_fp8_decode_dump', 'b300-sxm-270gb')['run_record']}): the TRT-LLM-gen sparse "
+                   "MLA decode on vLLM's standard fp8 KV cache equals SparseMlaE4m3Trtllm_v1 at SCALE = bmm1 and OSCALE = bmm2 "
+                   "(`sparse_mla_fp8`)"),
+                  (f"glm53_b300_prefill_capture ({entry('glm53_b300_prefill_capture', 'b300-sxm-270gb')['run_record']}): the prefill of at most TOPK "
+                   "keys, TRT-LLM-gen's ragged MHA, equals RaggedMhaTrtllm_v1 and RaggedMhaContextTrtllm_v1 "
+                   "(`dense_mha_prefill`), and past TOPK FA4's masked MHA equals MaskedMhaFa4_v1 and MaskedMhaContextFa4_v1 "
+                   "(`masked_mha_prefill`)"),
+                  (f"glm53_bf16_gemm_capture on the B300 ({entry('glm53_bf16_gemm_capture', 'b300-sxm-270gb')['run_record']}, "
+                   f"{entry('glm53_bf16_gemm_capture', 'b300-sxm-270gb', 'f32')['run_record']}, {entry('glm53_bf16_gemm_capture', 'b300-sxm-270gb', 'm256')['run_record']}, "
+                   f"{entry('glm53_bf16_gemm_capture', 'b300-sxm-270gb', 'f32_m256')['run_record']}): cuBLAS's bf16-output and f32-output "
+                   "routes on the B300 at GLM-5.3's linear and router shapes, each the one candidate whose twin computes every word of the "
+                   "route probe (`acquire.served.probe_routes`), pinned in device_pins/NVIDIA_B300_SXM6_AC.json (`bf16_linear`, "
+                   "`bf16_f32out`); a shape the pin lacks is refused"),
+                  (f"glm53_trtllm_moe_capture ({entry('glm53_trtllm_moe_capture', 'b300-sxm-270gb')['run_record']}): FlashInfer's TRT-LLM fused FP8 "
+                   "block-scale MoE on the B300 equals the trtllm_moe Definitions (MoeRouterSigmoidBiasTrtllm_v1, MoeExpertFp8BlockGemmQuantTrtllm_v1, "
+                   "SiluMulFp8BlockQuantTrtllm_v1, MoeExpertFp8BlockGemmTrtllm_v1, MoeSumCoordinateWTrtllm_v1), which MoeFfnTrtllm_v1 composes "
+                   "(`fp8_moe_experts`)"),
+                  (f"glm53_bf16_gemm_capture's router on the B300 ({entry('glm53_bf16_gemm_capture', 'b300-sxm-270gb', 'router')['run_record']}): GLM-5.3's gate on the B300 at "
+                   "M 1 to 16 runs the cuteDSL ll_bf16 kernel vLLM's cc 10.x table names (`router_gemm_tier`), read off that table "
+                   f"and its dispatch at every M 1 to 16 ({entry('glm53_bf16_gemm_capture', 'b300-sxm-270gb', 'router_dispatch')['run_record']}), and every word equals LlBf16DotprodGemm_v1 at FMA 1 "
+                   "or LlBf16SplitKGemm_v1 (`router_gemm`); past 16 rows the gate is the pin's f32-output cuBLAS route"))),
 }
 
 
@@ -302,6 +355,12 @@ def vllm_tuned_gemm_arch_family(compute_capability: tuple[int, int]) -> str | No
     if major == 8 and minor == 9:
         return "ada"
     return None
+
+
+def registered_target(compute_capability) -> GemmTarget | None:
+    """The record whose `compute_capabilities` hold the capability, None where none does; no arch-family or batch-invariance check."""
+    cc = (int(compute_capability[0]), int(compute_capability[1]))
+    return next((t for t in REGISTERED.values() if cc in t.compute_capabilities), None)
 
 
 def gemm_target_for(compute_capability, arch_family: Any = ..., *, batch_invariant: bool = True) -> GemmTarget:

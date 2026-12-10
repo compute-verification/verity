@@ -21,7 +21,7 @@ class _Writer:
 
 def _note(runner) -> dict:
     capture = C.Capture.__new__(C.Capture)
-    capture.runner, capture.model = runner, SimpleNamespace(named_modules=lambda: [])
+    capture.runner, capture.runner_kind, capture.model = runner, "v2", SimpleNamespace(named_modules=lambda: [])
     capture.storage = SimpleNamespace(events_pending=lambda: [], use_weakrefs=False)
     capture.writer, capture.events_written = _Writer(), 0
     capture._install_external_buffers()

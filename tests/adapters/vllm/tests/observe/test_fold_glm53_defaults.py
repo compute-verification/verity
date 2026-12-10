@@ -143,6 +143,14 @@ def test_a_linear_without_a_captured_route_or_weight_root_is_refused():
     assert isinstance(CublasLinear().match(node, _ctx(1)), Unsupported)
 
 
+def test_a_linear_on_a_record_device_with_no_route_pin_is_refused_naming_the_pin():
+    node = _node("aten.linear.default", LIN_SCHEMA, [view(2285, (1, H)), view(7, (160, H))], outs=view(2288, (1, 160)))
+    ctx = _ctx(1, [WK])
+    ctx.header = dataclasses.replace(ctx.header, profile={**ctx.header.profile, "gpu": {**ctx.header.profile["gpu"], "name": "NVIDIA H100"}})
+    off = CublasLinear().match(node, ctx)
+    assert isinstance(off, Unsupported) and off.reason.startswith("no cuBLAS route pin of the record's device") and "NVIDIA_H100" in off.reason
+
+
 BMM_SCHEMA = "aten::bmm(Tensor self, Tensor mat2) -> Tensor"
 BMM_OUT_SCHEMA = "aten::bmm.out(Tensor self, Tensor mat2, *, Tensor(a!) out) -> Tensor(a!)"
 W_UK_T = Root(view(2, (8, 192, 512), strides=(448, 1, 3584)), "weight", "model.layers.0.self_attn.W_UK_T")

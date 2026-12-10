@@ -222,12 +222,19 @@ def sm100_dot(bm: int, bn: int, warps: int):
     return BlackwellE4m3QmmaDot32 if warps in (4, 8) and bm % 64 == 0 and bn % 16 == 0 else HopperE4m3MmaV2Dot32
 
 
+def tcgen05_dot(bm: int, bn: int, warps: int, swap: bool):
+    """`sm100_dot` for a launch that may name SWAP_AB, which the cc 10.x rule never takes."""
+    if swap:
+        raise ValueError(f"no tcgen05 fused_moe_kernel DOT rule with SWAP_AB={swap}")
+    return sm100_dot(bm, bn, warps)
+
+
 def launch_dot(major: int, bm: int, bn: int, warps: int, swap: bool):
-    """The `DOT` a launch's tile binds on a device of compute capability ``major``.x: `sm90_dot` on 9, `sm100_dot` on 10."""
+    """The `DOT` a launch's tile binds on a device of compute capability ``major``.x: `sm90_dot` on 9, `tcgen05_dot` on 10."""
     if major == 9:
         return sm90_dot(bm, bn, warps, swap)
-    if major == 10 and not swap:
-        return sm100_dot(bm, bn, warps)
+    if major == 10:
+        return tcgen05_dot(bm, bn, warps, swap)
     raise ValueError(f"no fused_moe_kernel DOT rule for cc {major}.x with SWAP_AB={swap}")
 
 

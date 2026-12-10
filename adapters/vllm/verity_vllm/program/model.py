@@ -340,6 +340,26 @@ def _int8_fields(fields: list[tuple[str, Any]]) -> list[tuple[str, Any]]:
     return out
 
 
+#: `FP8_WEIGHT_SCALES`, the layout a block-FP8 linear's weight scales are stored in (`targets.fp8_weight_scale_layout`): the
+#: checkpoint's f32 block scales, or the UE8M0 byte rows DeepGEMM's sm_100 GEMM reads (`deepgemm.ScaledMmMxf8Rows_v1`)
+FP8_WEIGHT_SCALE_LAYOUTS = ("f32_blocks", "ue8m0_rows")
+
+
+def fp8_weight_scales_type(C: dict[str, Any], n: int, k: int) -> Array:
+    """The weight scales of a block-FP8 [n][k] linear in `C`'s `FP8_WEIGHT_SCALES` layout (absent: ``f32_blocks``)."""
+    from verity.circuits.ops.prims import UE8M0
+
+    from verity_vllm.definitions.registry.deepgemm import packed_bytes
+    from verity_vllm.definitions.registry.fp8 import weight_blocks
+    from verity_vllm.definitions.registry.prims import F32
+    G, layout = int(C["FP8_BLOCK"]), C.get("FP8_WEIGHT_SCALES", "f32_blocks")
+    if layout == "f32_blocks":
+        return Array(weight_blocks(n, G), Array(k // G, F32))
+    if layout == "ue8m0_rows":
+        return Array(n, Array(packed_bytes(k // G), UE8M0))
+    raise ValueError(f"FP8_WEIGHT_SCALES {layout!r} is none of {FP8_WEIGHT_SCALE_LAYOUTS}")
+
+
 def mla_layer_weights_type(C: dict[str, Any], *, dense: bool) -> RecordType:
     """One decoder layer of a multi-head-latent-attention MoE family (GLM-4.7-Flash or GLM-5.3 DSA): the attention's
     vLLM parameters (`fused_qkv_a_proj [Q_LORA + KV_LORA + QK_ROPE][H]`, the two latent norms, `q_b_proj`, `kv_b_proj`, `o_proj`), then
@@ -347,7 +367,7 @@ def mla_layer_weights_type(C: dict[str, Any], *, dense: bool) -> RecordType:
     the shared experts' fused gate/up and down projections, and the routed experts' `w13 [E][2I][H]` / `w2 [E][H][I]`.
     A block-FP8 checkpoint stores every linear except the router and the DSA indexer's replicated key/weight projection as e4m3 followed
     by its f32 block scales.  A bf16 checkpoint retains the original GLM-4.7 layout."""
-    from verity_vllm.definitions.registry.fp8 import E4M3, weight_blocks
+    from verity_vllm.definitions.registry.fp8 import E4M3
     from verity_vllm.definitions.registry.prims import F32
     H, NH, QL, L, DN, DR, DV = (int(C[k]) for k in ("H", "NH", "Q_LORA", "KV_LORA", "QK_NOPE", "QK_ROPE", "V_HEAD"))
     G = int(C.get("FP8_BLOCK") or 0)
@@ -360,7 +380,7 @@ def mla_layer_weights_type(C: dict[str, Any], *, dense: bool) -> RecordType:
             return [(name, mat(n, k))]
         if k % G:
             raise ValueError(f"{name}: [{n}][{k}]: K is not a multiple of the FP8 block {G}")
-        return [(name, mat(n, k, E4M3)), (f"{name}s", mat(weight_blocks(n, G), k // G, F32))]
+        return [(name, mat(n, k, E4M3)), (f"{name}s", fp8_weight_scales_type(C, n, k))]
 
     fields: list[tuple[str, Any]] = [("ln1", Array(H, BF16))]
     fields += linear("qkv_a_w", QL + L + DR, H)
@@ -371,6 +391,8 @@ def mla_layer_weights_type(C: dict[str, Any], *, dense: bool) -> RecordType:
     if G:   # vLLM's MLAAttention dequantises kv_b into its own bf16 storage at load: W_UK_T [NH][DN][L], W_UV [NH][L][DV]
         fields += [("w_uk_t", Array(NH, mat(DN, L))), ("w_uv", Array(NH, mat(L, DV)))]
     fields += linear("o_w", H, NH * DV)
+    if C.get("KV_CACHE_FP8"):   # the attention's `_k_scale`, which the fp8 cache's latent row divides by
+        fields += [("k_scale", F32)]
     fields += [("ln2", Array(H, BF16))]
     if dense:
         inter = int(C["I_DENSE"])
@@ -394,13 +416,13 @@ def mla_layer_weights_type(C: dict[str, Any], *, dense: bool) -> RecordType:
 
 def mla_indexer_weights_type(C: dict[str, Any]) -> RecordType:
     """One full GLM-5.3 DSA indexer.  Shared indexer layers have no parameters and therefore no entry in the top-level indexer array."""
-    from verity_vllm.definitions.registry.fp8 import E4M3, weight_blocks
+    from verity_vllm.definitions.registry.fp8 import E4M3
     from verity_vllm.definitions.registry.prims import F32
 
     H, QL, IH, ID, G = (int(C[k]) for k in ("H", "Q_LORA", "INDEX_HEADS", "INDEX_HEAD_DIM", "FP8_BLOCK"))
     return RecordType(
         ("wq_b_w", Array(IH * ID, Array(QL, E4M3))),
-        ("wq_b_ws", Array(weight_blocks(IH * ID, G), Array(QL // G, F32))),
+        ("wq_b_ws", fp8_weight_scales_type(C, IH * ID, QL)),
         ("wk_w", Array(ID + IH, Array(H, BF16))),
         ("k_norm_w", Array(ID, F32)),
         ("k_norm_b", Array(ID, F32)),
