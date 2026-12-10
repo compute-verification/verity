@@ -126,6 +126,14 @@ def test_a_merge_without_its_staged_partials_is_refused():
     assert isinstance(off, Unsupported) and off.reason == "merge_attn_states without both staged ragged calls and the context rows"
 
 
+def test_a_launch_in_a_module_whose_rotary_the_step_did_not_run_is_not_the_dense_prefill():
+    ctx = _b300((0, 1))
+    assert isinstance(D.DsaDensePrefill().match(_rotary(), ctx), Group)
+    node = _cat()
+    node.enter = dataclasses.replace(node.enter, module=LAYER.removesuffix(".self_attn") + ".mlp")
+    assert D.DsaDensePrefill().match(node, ctx) is None
+
+
 def test_on_a_target_whose_dense_prefill_is_not_trtllms_ragged_mha_each_launch_is_refused_by_name():
     ctx = _b300((0, 1))
     ctx.header = dataclasses.replace(ctx.header, profile={"gpu": {"compute_capability": "9.0", "multi_processor_count": 132}})
@@ -134,9 +142,7 @@ def test_on_a_target_whose_dense_prefill_is_not_trtllms_ragged_mha_each_launch_i
         assert isinstance(off, Unsupported) and off.reason.startswith("MLA dense prefill") and "dense_mha_prefill" in off.reason
 
 
-def test_a_launch_in_a_module_whose_rotary_the_step_did_not_run_is_not_the_dense_prefill():
-    ctx = _b300((0, 1))
-    assert isinstance(D.DsaDensePrefill().match(_rotary(), ctx), Group)
+def test_a_launch_of_the_path_before_its_module_s_rotary_is_not_the_dense_prefill():
     node = _cat()
     node.enter = dataclasses.replace(node.enter, module=LAYER.removesuffix(".self_attn") + ".mlp")
-    assert D.DsaDensePrefill().match(node, ctx) is None
+    assert D.DsaDensePrefill().match(node, _b300((0, 1))) is None
