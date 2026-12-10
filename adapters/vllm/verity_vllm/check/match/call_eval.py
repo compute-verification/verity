@@ -64,15 +64,15 @@ def producer_words(m: dict | None, store: Any, lo: int, hi: int, idx: int,
     return w
 
 
-def operands(res: Any, store: Any, vals: Any, m: dict, first: str = "snapshot") -> list[np.ndarray]:
+def operands(res: Any, store: Any, vals: Any, m: dict, first: str = "snapshot", upto: int | None = None) -> list[np.ndarray]:
     """Each operand's words from one of two sources, ``first`` and the other as fallback: the operand view's snapshot the
     capture took at the Call (the latest before it, for an in-place Call), or provenance (weights, prompt, the producing Call's
     output snapshot). Neither is right everywhere: a producer's snapshot at its own event can predate its write (the router's
     logits, which the gate GEMM writes later), so only the reader's snapshot holds them; a view's latest snapshot can predate
-    its producer's write."""
+    its producer's write.  ``upto`` reads only the first operands."""
     node = res.body.nodes[m["node"]]
     out = []
-    for k, a in enumerate(node.args):
+    for k, a in enumerate(node.args[:upto]):
         view = m["operand_views"][k] if k < len(m["operand_views"]) else None
 
         def snap(view=view, a=a, k=k):
@@ -136,8 +136,8 @@ def call_twin(store: Any, m: dict, got: list, writes: dict[int, list[int]] | Non
     per kernel output; a Definition that also returns intermediates ahead of them (DeepGEMM's quantized input and scales)
     has fewer views than return components, and the views are its trailing components. Some kernels' writes land after their
     own event's snapshot (the MoE router's gate GEMM; the DSA indexer's logits, which hold them only at the top-k's event):
-    with ``writes`` (`write_events`), a component that disagrees there is held to the first later snapshot of its allocation,
-    before any other Call writes it, that holds it (``late``, its event)."""
+    with ``writes`` (`write_events`), a component that disagrees there, or that has no snapshot there (an op that writes an
+    argument in place), is held to a later snapshot of its allocation before any other Call writes it (``late``, its event)."""
     comps, views = _component_ranges(m), m["output_views"]
     if len(views) > len(comps):
         return {"compared": 0, "agree": False, "why": f"{len(views)} output views for {len(comps)} return components"}
@@ -148,6 +148,10 @@ def call_twin(store: Any, m: dict, got: list, writes: dict[int, list[int]] | Non
         if view.numel != chi - clo:
             return {"compared": 0, "agree": False, "why": f"component {k}: {chi - clo} returns vs a {view.numel}-element view"}
         s = store.find(view, at=m["event"])
+        if s is None and writes is not None:
+            s = next(iter(later_snapshots(store, view, m["event"], writes)), None)
+            if s is not None:
+                late[k] = s.event
         if s is None:
             continue
         held.append(k)

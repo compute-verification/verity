@@ -274,7 +274,7 @@ def check(a: CheckOptions) -> int:
         spec = m["_spec"]
         args = call_eval.operands(res, store, vals, m) if spec.name != "Embedding" else None
         if args is None:
-            tok = call_eval.operands(res, store, vals, {**m, "operand_views": m["operand_views"][:1]})[0]
+            tok = call_eval.operands(res, store, vals, m, upto=1)[0]
             spec, args = call_eval.embedding_operands(store, m, tok)
         got = np.asarray(evaluate_batch(spec, *[w.reshape(1, -1) for w in args])).reshape(-1)
         return call_eval.call_twin(store, m, [int(x) for x in got], writes)
