@@ -108,9 +108,13 @@ def fill_except(worker: Any, keep: list[int], byte: int) -> int:
 
 
 def fix_state(worker: Any) -> dict[str, Any]:
-    """Whether this rank's process holds the fix, and its breakable-graph setting."""
+    """Whether this rank's process holds the fix, and what wraps its model and its drafter's (a breakable CUDA graph's
+    wrapper where vLLM turned those graphs on)."""
+    runner = T.runner_of(worker)
     m = sys.modules.get("verity_vllm.engine.captured_kv_writes")
-    return {"fix": bool(m and m.installed()), "breakable": os.environ.get("VLLM_USE_BREAKABLE_CUDAGRAPH")}
+    drafter = getattr(getattr(runner, "drafter", None), "model", None)
+    return {"fix": bool(m and m.installed()), "model": type(runner.model).__name__,
+            "drafter": drafter and type(drafter).__name__}
 
 
 def kinds(layers: list[dict[str, Any]], draft: int | None) -> dict[str, list[dict[str, Any]]]:
@@ -250,15 +254,8 @@ def one(name: str, a: argparse.Namespace) -> dict[str, Any]:
     argv = S.server_argv(arm, model, a.checkpoint, 0, max_model_len=model.published_context)[1:]
     site = a.out / ".site" / name
     under = R.served_under(arm, site, a.private / name)
-    if under:
-        os.environ.clear()
-        os.environ.update(under)
-        sys.path[:0] = [p for p in under["PYTHONPATH"].split(os.pathsep) if p and p not in sys.path]
+    R.use_env(under, site)
     os.environ.update(v.env)
-    os.environ["PYTHONPATH"] = os.pathsep.join(dict.fromkeys([str(HERE), str(R.ROOT),
-                                                              *os.environ.get("PYTHONPATH", "").split(os.pathsep)]))
-    os.environ.update(VLLM_ENABLE_V1_MULTIPROCESSING="0", VLLM_DISABLE_REQUEST_ID_RANDOMIZATION="1")
-    os.environ.setdefault(S.AUTOTUNE_ENV, str(site / "autotune"))
     t0 = time.monotonic()
     eng = R.engine(argv, a.checkpoint, {"config": {"num_gpu_blocks": BLOCKS}}, False, a.tp)
     up_s = time.monotonic() - t0
@@ -285,7 +282,8 @@ def summary(r: dict[str, Any]) -> dict[str, Any]:
         return x and {**x["unwritten"], "ranks_equal": x["ranks_equal"]}
 
     return {"v2_model_runner": r["v2_model_runner"], "cudagraph_mode": r["cudagraph_mode"],
-            "fix": sorted({x["fix"] for x in r["ranks"]}), "breakable": r["ranks"][0]["breakable"],
+            "fix": sorted({x["fix"] for x in r["ranks"]}),
+            "wrappers": [r["ranks"][0].get("model"), r["ranks"][0].get("drafter")],
             "short_alone_fresh": u(r["prefill"]["rows_after_prefill"]),
             "short_alone_marked": u(r["marked"]["rows_after_prefill"]),
             "short_in_step_over_1024": u(r["wide"]["rows_after_prefill"]),

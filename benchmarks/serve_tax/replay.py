@@ -8,7 +8,7 @@ the load's own (each load starts from an empty prefix cache and ends drained). A
 its served ids the ones the corpus client kept (client.jsonl); a pass sent by vLLM's client, which keeps neither, is read
 from the ids the arm's own server kept (`served_ids`: ``prod-record``'s). The replay builds the served engine again
 in this process (``VLLM_ENABLE_V1_MULTIPROCESSING=0``) from the served server's command line, as vLLM's OpenAI server
-parses it, with the trace header's block count and batch caps (`engine_args`), compiled unless ``--eager``, and adds each request, under its served
+parses it, with the trace header's block count and batch limits (`engine_args`), compiled unless ``--eager``, and adds each request, under its served
 engine id with its served prompt and sampling, right before the scheduled step it arrived before in the trace (a wrapper of
 the scheduler's ``schedule``), and where it arrived after schedules that held every request back, after as many
 (``after_empty``); the scheduler decides the rest as it did while serving, and a step it has in flight when the last
@@ -228,6 +228,22 @@ def served_under(arm: str | S.Arm | None, site: Path, private: Path | None, tact
         shutil.copyfile(tactics, Path(under[S.AUTOTUNE_ENV]) / TACTICS)
     S.check_plugins(under, ours)
     return under
+
+
+def use_env(under: dict[str, str], site: Path) -> None:
+    """This process's environment for an engine built again, set before vLLM is imported so that every process it
+    starts inherits it: ``under`` (`served_under`) in place of the job's where it holds any, with its path on
+    `sys.path` too; this file's directory and the tree's on the path, where its workers find what a collective call
+    runs; vLLM's engine in this process, under the served request ids; and the autotune directory in ``site`` where
+    none is set."""
+    env = dict(under or os.environ)
+    if under:
+        sys.path[:0] = [p for p in under["PYTHONPATH"].split(os.pathsep) if p and p not in sys.path]
+    env["PYTHONPATH"] = os.pathsep.join(dict.fromkeys([str(HERE), str(ROOT), *env.get("PYTHONPATH", "").split(os.pathsep)]))
+    env.update(VLLM_ENABLE_V1_MULTIPROCESSING="0", VLLM_DISABLE_REQUEST_ID_RANDOMIZATION="1")
+    env.setdefault(S.AUTOTUNE_ENV, str(site / "autotune"))
+    os.environ.clear()
+    os.environ.update(env)
 
 
 #: the file of vLLM's autotune directory override every process of a replay on the served tactics reads
@@ -585,12 +601,7 @@ def main(argv: list[str] | None = None) -> int:
     under = served_under(meta.get("arm"), a.out / ".site", a.private, tactics)
     served = S.ARMS.get(meta.get("arm") or "")
     served = served if served is not None and served.general else None
-    if under:           # before vLLM is imported: every process it starts inherits the path and the environment
-        os.environ.clear()
-        os.environ.update(under)
-        sys.path[:0] = [p for p in under["PYTHONPATH"].split(os.pathsep) if p and p not in sys.path]
-    os.environ.update(VLLM_ENABLE_V1_MULTIPROCESSING="0", VLLM_DISABLE_REQUEST_ID_RANDOMIZATION="1")
-    os.environ.setdefault(S.AUTOTUNE_ENV, str(a.out / ".site" / "autotune"))
+    use_env(under, a.out / ".site")
     settings = S.value_settings()       # the environment the engine and every process it starts are given
     w = (from_start if a.from_start else window)(a.arm_dir, a.load, a.rep)
     refuse_tactics(tactics, under, meta.get("autotune"))

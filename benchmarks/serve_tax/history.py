@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -224,13 +223,7 @@ def main(argv: list[str] | None = None) -> int:
     tactics = a.arm_dir / "server" / S.AUTOTUNE_FILE
     tactics = tactics if tactics.is_file() else None
     under = R.served_under(meta.get("arm"), a.out / ".site", a.private, tactics)
-    if under:
-        os.environ.clear()
-        os.environ.update(under)
-        sys.path[:0] = [p for p in under["PYTHONPATH"].split(os.pathsep) if p and p not in sys.path]
-    os.environ["PYTHONPATH"] = os.pathsep.join(dict.fromkeys([str(HERE), str(R.ROOT), *os.environ.get("PYTHONPATH", "").split(os.pathsep)]))
-    os.environ.update(VLLM_ENABLE_V1_MULTIPROCESSING="0", VLLM_DISABLE_REQUEST_ID_RANDOMIZATION="1")
-    os.environ.setdefault(S.AUTOTUNE_ENV, str(a.out / ".site" / "autotune"))
+    R.use_env(under, a.out / ".site")
     w = R.window(a.arm_dir, a.load, a.rep)
     req = w["requests"][0]
     eng = R.engine(meta["server_argv"], a.checkpoint or Path(meta["checkpoint"]), w["header"], False, a.tp)
