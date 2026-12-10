@@ -18,14 +18,14 @@ from . import wipe_store
 def programs(params: sw.WipeParams) -> dict[str, Callable[[bytes], bytes]]:
     """The prover's device functions in the wipe's spec (`MemoryAttester.WipeSpec`), over a `wipe_store.Prover` of
     `params`: `ack` keeps the fill it is handed and gives one byte; `label` gives the kept label the 8-byte index it is
-    handed names."""
+    handed names, and nothing for no index (a read after a late one)."""
     store = wipe_store.Prover(params)
 
     def ack(fill: bytes) -> bytes:
         store.receive(0, fill)
         return b"\x01"
 
-    return {"ack": ack, "label": lambda index: store.answer([int.from_bytes(index, "big")])}
+    return {"ack": ack, "label": lambda index: store.answer([int.from_bytes(index, "big")]) if index else b""}
 
 
 def start(configuration: Mapping[str, Any], bound: Mapping[str, Any], state: Path | None) -> Start:

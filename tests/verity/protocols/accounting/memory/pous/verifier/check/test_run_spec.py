@@ -4,8 +4,8 @@ prover's device holds the store, set up before the run under the verifier's salt
 the attester's the signing key, and the prover says the statement first (`Core.Hosted.asAdaptive`) (`period_prover.programs`, `memory_attester.programs`); every other byte is Lean's. One
 honest run at a small point, on what that setup published, is accepted by the run's check, on the statement that says
 what the check publishes, and the record the attester signed has its own clock's readings: each block reached it one
-link's latency each way after it sent the index. Where the limit is shorter than that, the attester aborts at the
-first timed block, since a warm-up has no deadline."""
+link's latency each way after it sent the index. Where the limit is shorter than that, the first timed block is late
+(a warm-up is not timed): the attester signs its record as ended late after it, and the verifier refuses it by name."""
 
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ K, WARMUPS = 3, 1
 #: ns: each link takes 1 ms in a simulated run, so a block reaches the attester 2 ms after it sent the index
 ROUND_TRIP_NS = 2_000_000
 ATTESTER = "memory"
+LATE_REFUSED = "the memory attester signed its record of a late answer"
 
 
 def one_run(limit_ns: int):
@@ -67,10 +68,18 @@ def test_one_honest_run_is_accepted_and_its_record_has_the_attester_s_timestamps
     assert [each["receipt_ns"] - each["send_ns"] for each in rounds] == [ROUND_TRIP_NS] * K
 
 
-def test_a_block_past_the_limit_is_the_attester_s_abort_and_a_warm_up_is_not_timed() -> None:
+def verdicts(r) -> list[dict]:
+    """The verdicts the verifier gives in its record: each run's, the outermost last."""
+    said = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record" and e.kind == "output"]
+    return [s for s in said if "run" in s]
+
+
+def test_a_block_past_the_limit_is_signed_late_and_refused_by_name_and_a_warm_up_is_not_timed() -> None:
     r, _, evidence = one_run(ROUND_TRIP_NS - 1_000_000)
-    first_timed_block = 3 + 2 * WARMUPS + 1
-    assert r.outcomes[ATTESTER] == {"outcome": {"run": [2], "place": first_timed_block,
-                                                "reason": f"message {first_timed_block}: it is past its deadline"},
-                                    "refused": "abort"}
-    assert r.outcomes["verifier"]["refused"] is not None and evidence == []
+    assert r.status == "completed", r.outcomes
+    signed = json.loads(evidence[0])["session"]["signed"]
+    late, = signed["rounds"]
+    assert signed["ended"] == "late" and late["j"] == 0
+    assert verdicts(r)[-2]["reason"] == (f"{LATE_REFUSED}: round 0, sent at {late['send_ns']} ns and answered at "
+                                         f"{late['receipt_ns']} ns")
+    assert r.outcomes["verifier"]["outcome"]["bit"] is False

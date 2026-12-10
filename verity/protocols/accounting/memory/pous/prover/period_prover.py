@@ -152,15 +152,15 @@ def _encoded(point: R.Point, w: bytes, commitment: bytes, salt: bytes, workers: 
 
 def programs(held: EncodedStore) -> dict[str, Callable[[bytes], bytes]]:
     """The prover's device functions in the run's spec (`PousVerifier.RunSpec`), on the store `held` a setup before the
-    run left: `block` gives the block of `C*` the index it is handed names; `evidence` gives the run's evidence, that
-    setup's among it, around the session it is handed."""
+    run left: `block` gives the block of `C*` the index it is handed names, and nothing for no index (a round after a
+    late one); `evidence` gives the run's evidence, that setup's among it, around the session it is handed."""
     setup_of = held.setup_case
 
     def evidence(session: bytes) -> bytes:
         return canonical_json_bytes({"digests": held.digests.hex(), "session": json.loads(session),
                                      "setup": {"commitment": setup_of["commitment"], "evidence": setup_of["evidence"]}})
 
-    return {"block": lambda index: held.blocks[int.from_bytes(index, "big")], "evidence": evidence}
+    return {"block": lambda index: held.blocks[int.from_bytes(index, "big")] if index else b"", "evidence": evidence}
 
 
 def audit(node: str, held: EncodedStore, coins: bytes, *, signer: mc.Signer | None = None, log: mc.SessionLog | None = None,

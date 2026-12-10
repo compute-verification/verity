@@ -6,7 +6,9 @@ round, the wipe's check (`WipeProtocol`).
 module
 
 public import MemoryAttester.WipeProtocol
+public import MemoryAttester.Session
 meta import MemoryAttester.WipeProtocol
+meta import MemoryAttester.Session
 
 @[expose] public section
 
@@ -16,6 +18,7 @@ open Lean (Json)
 open Flock
 open Core (Party Held Message Order Spec Hosted)
 open StreamedWipe (LABEL_BYTES COMPLETE)
+open Flock.SessionCoins (LATE)
 
 /-- The memory attester. -/
 def ATTESTER : Party := .attester "memory"
@@ -135,23 +138,36 @@ def answered (pp : Params) (j : Nat) (held : Held) : V Unit := do
 /-- The party's timestamp of entry `i`. -/
 def stamp (held : Held) (i : Nat) : Nat := (held[i]?.join.map (·.time)).getD 0
 
-/-- The reads' batch records, from the attester's own timestamps: when it sent each index and when it received each
-answer. A read whose answer was wrong never reaches the record. -/
+/-- The first of the first `n` reads whose answer reached the attester more than `limitNs` after it sent the index,
+on its own clock. -/
+def lateRead (pp : Params) (held : Held) (n : Nat) : Option Nat :=
+  (List.range n).find? fun j => stamp held (readAt j + 1) - stamp held (readAt j) > pp.wipe.limitNs
+
+/-- The reads the attester challenged: every one, or those through the first late one. -/
+def revealed (pp : Params) (held : Held) : Nat := ((lateRead pp held pp.wipe.k).map (· + 1)).getD pp.wipe.k
+
+/-- How the session ended: late at a late read, complete otherwise. -/
+def ended (pp : Params) (held : Held) : String := if (lateRead pp held pp.wipe.k).isSome then LATE else COMPLETE
+
+/-- The challenged reads' batch records, from the attester's own timestamps: when it sent each index and when it
+received each answer, and whether the answer is wrong. A wrong answer in time never reaches the record (`answered`);
+a late one's batch counts it. -/
 def batches (pp : Params) (held : Held) : V (Array StreamedWipe.Batch) :=
-  (Array.range pp.wipe.k).mapM fun j => do
+  (Array.range (revealed pp held)).mapM fun j => do
     let i ← index pp j held
     let answer := held.bytes (readAt j + 1)
-    pure ⟨j, j, 1, stamp held (readAt j), stamp held (readAt j + 1), 0, Sha512.hash (be64 i.toUInt64 ++ answer)⟩
+    let wrong : Int := if answer == label (attesterKey pp held) i then 0 else 1
+    pure ⟨j, j, 1, stamp held (readAt j), stamp held (readAt j + 1), wrong, Sha512.hash (be64 i.toUInt64 ++ answer)⟩
 
 def text (j : Json) : V ByteArray := do pure (← Flock.canon j).toUTF8
 
-/-- The attester's record of a complete session: its salt, the fill's time on its clock (one message, sent at once)
-and each read. It holds no start mark, since no network attester takes part. -/
+/-- The attester's record of the session: how it ended, its salt, the fill's time on its clock (one message, sent at
+once) and each challenged read. It holds no start mark, since no network attester takes part. -/
 def record (pp : Params) (held : Held) : V ByteArray := do
-  answered pp (pp.wipe.k - 1) held
+  if (lateRead pp held pp.wipe.k).isNone then answered pp (pp.wipe.k - 1) held
   let t : Int := stamp held FILL_AT
-  text (Json.mkObj [("batches", .arr ((← batches pp held).map StreamedWipe.Batch.toJson)), ("ended", .str COMPLETE),
-    ("fill_end_ns", Lean.toJson t), ("fill_start_ns", Lean.toJson t),
+  text (Json.mkObj [("batches", .arr ((← batches pp held).map StreamedWipe.Batch.toJson)),
+    ("ended", .str (ended pp held)), ("fill_end_ns", Lean.toJson t), ("fill_start_ns", Lean.toJson t),
     ("salt", hexJ ((held.bytes SECRET_AT).extract SECRET (SECRET + RECORD_SALT_BYTES))), ("start_mark", .str "")])
 
 /-- What the attester's device signs: the session id, then the record's digest (`StreamedWipe.message`). -/
@@ -159,7 +175,8 @@ def signed (pp : Params) (held : Held) : V ByteArray := do
   let session := held.bytes SESSION_AT
   let t : Int := stamp held FILL_AT
   let salt := (held.bytes SECRET_AT).extract SECRET (SECRET + RECORD_SALT_BYTES)
-  pure (session ++ (← StreamedWipe.message (commitment pp session) salt COMPLETE .empty t t (← batches pp held)))
+  pure (session ++
+    (← StreamedWipe.message (commitment pp session) salt (ended pp held) .empty t t (← batches pp held)))
 
 def intField (j : Json) (k ctx : String) : V Int := do J.asInt (← J.get j k ctx) s!"{ctx}.{k}"
 
@@ -183,29 +200,49 @@ def case (pp : Params) (held : Held) : V (ByteArray × ByteArray × ByteArray) :
   pure (← text (WipeProtocol.Params.toJson ⟨pp.server, session, pp.trusted⟩), ← text (commitment pp session).toJson,
     held.bytes (recordAt pp + 2))
 
-/-- **The last round.** `P`'s check accepts the run's `case` and publishes the statement `x`. -/
-def check (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit := do
+/-- The evidence's session, refused by name (`MemoryAttester.late`, at its last read) where the attester signed it as
+ended late. -/
+def onTime (evidence : ByteArray) : V Unit := do
+  let some s := (← WipeProtocol.decodeEvidence evidence).signed | pure ()
+  if s.ended == LATE then
+    match s.batches.back? with
+    | some r => throw (MemoryAttester.late r.first.toNat r.sendNs r.receiptNs)
+    | none => throw MemoryAttester.LATE_REFUSED
+
+/-- `P`'s check accepts the run's `case` and publishes the statement `x`. -/
+def accepts (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit := do
   let (params, committed, evidence) ← case pp held
   Core.Protocol.accepted (P.answer params committed evidence) x
+
+/-- **The last round.** The evidence's session is on time (`onTime`), and `accepts`. -/
+def check (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit := do
+  onTime (held.bytes (recordAt pp + 2))
+  accepts P pp x held
 
 /-- A message of the attester's to the prover that Lean computes whole. -/
 def fromAttester (size : Nat) (compute : Held → V ByteArray) (exact : Bool := true) : Message Unit :=
   { sender := ATTESTER, receivers := [.prover], size, exact, compute := fun view => compute view.held }
 
-/-- Read `j`: the attester checks the answer before, names a label, and the prover's device answers with it by
-`limitNs` on the attester's clock after it sent the index. -/
+/-- What the attester sends at read `j`: nothing once an earlier read was late, so that no challenge follows a late
+answer; otherwise, the answer before checked where it came in time, the label it names. -/
+def challenge (pp : Params) (j : Nat) (held : Held) : V ByteArray := do
+  if (lateRead pp held j).isSome then return .empty
+  if j > 0 then answered pp (j - 1) held
+  pure (be64 (← index pp j held).toUInt64)
+
+/-- Read `j`: the attester names a label, or nothing (`challenge`), and the prover's device answers with it, or
+nothing. The attester times the answer on its own clock (`lateRead`); no deadline aborts the run. -/
 def read (pp : Params) (j : Nat) (next : Order Unit) : Order Unit :=
-  .round (fromAttester INDEX fun held => do
-    if j > 0 then answered pp (j - 1) held
-    pure (be64 (← index pp j held).toUInt64)) fun _ =>
-  .round { sender := .prover, receivers := [ATTESTER], size := LABEL_BYTES, deadline := some pp.wipe.limitNs,
+  .round (fromAttester INDEX (challenge pp j) (exact := false)) fun _ =>
+  .round { sender := .prover, receivers := [ATTESTER], size := LABEL_BYTES, exact := false,
            program := some LABEL, compute := fun view => pure (view.held.bytes (view.held.size - 1)) } fun _ =>
   next
 
 /-- **The wipe's order.** The verifier flips the session id and sends it to the attester and the prover. The attester
 flips its secret and its record's salt, which it sends no one, and sends the fill, every label of the key its secret
 gives. The prover's device keeps it and acks. The attester flips its coin secret, which it sends no one; in each of the
-`k` reads it names a label and the prover answers with it within `limitNs`. The attester sends its record and then its
+`k` reads it names a label and the prover answers with it; the attester times each answer against `limitNs` and
+challenges nothing after a late one (`challenge`). The attester sends its record, late or complete, and then its
 signature of it, the prover sends the verifier the evidence, and the verifier's bit is `check`. -/
 def order (P : Core.Protocol) (pp : Params) (x : Json) : Order Unit :=
   .round (.random .verifier [ATTESTER, .prover] SESSION_ID) fun _ =>
@@ -268,6 +305,33 @@ private def labelOf (j : Nat) : ByteArray :=
 #guard match record TOY (attesterHeld [labelOf 0, labelOf 1, bytesOf LABEL_BYTES 0]) with
   | .error reason => reason == wrong 2
   | .ok _ => false
+/-! A read answered past the limit on the attester's clock is the last challenge: the record ends late after it, its
+batch counting a wrong answer, and the verifier refuses evidence signed so by name. -/
+
+/-- What the attester holds once reads were sent and answered, each answer with the times it was sent and answered. -/
+private def timedHeld (answers : List (ByteArray × Nat × Nat)) : Held :=
+  #[some ⟨bytesOf SESSION_ID 5, 0⟩, some ⟨bytesOf (SECRET + RECORD_SALT_BYTES) 6, 0⟩, none, none,
+    some ⟨bytesOf COIN 7, 0⟩] ++ (answers.flatMap fun (a, s, r) => [some ⟨bytesOf INDEX 0, s⟩, some ⟨a, r⟩]).toArray
+
+private def LATE_HELD : Held :=
+  timedHeld [(labelOf 0, 0, 1000), (bytesOf LABEL_BYTES 0, 1000, 2001), (.empty, 2001, 2002)]
+
+#guard ended TOY LATE_HELD == LATE && revealed TOY LATE_HELD == 2
+#guard (record TOY LATE_HELD).isOk
+#guard ((batches TOY LATE_HELD).toOption.map fun b => b.map (·.wrong)) == some #[0, 1]
+#guard (challenge TOY 2 (timedHeld [(labelOf 0, 0, 1000), (labelOf 1, 1000, 2001)])).toOption == some .empty
+
+private def evidenceOf (ended : String) : ByteArray :=
+  (text (WipeProtocol.Evidence.toJson ⟨some { commitment := commitment TOY (bytesOf SESSION_ID 5),
+    salt := bytesOf 64 6, ended, startMark := .empty, fillStartNs := 0, fillEndNs := 0,
+    batches := #[⟨0, 0, 1, 0, 1000, 0, bytesOf 64 0⟩, ⟨1, 1, 1, 1000, 2001, 1, bytesOf 64 0⟩], scheme := "s",
+    publicKey := bytesOf 2 1, signature := bytesOf 2 2 }, none⟩)).toOption.getD .empty
+
+#guard match onTime (evidenceOf LATE) with
+  | .error reason => reason == MemoryAttester.late 1 1000 2001
+  | .ok _ => false
+#guard (onTime (evidenceOf COMPLETE)).isOk
+
 #guard (decodeParams TOY.toJson).isOk
 #guard match decodeParams { TOY with fill := 4 * LABEL_BYTES + 1 }.toJson with
   | .error reason => reason == s!"params: {WipeProtocol.underFilled (4 * LABEL_BYTES) (4 * LABEL_BYTES + 1)}"

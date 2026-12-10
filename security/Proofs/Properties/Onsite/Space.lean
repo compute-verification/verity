@@ -13,7 +13,8 @@ PoUS's order is the session id the verifier flips, the attester's coins and its 
 to, the warm-ups and the timed exchanges, which it is no party to either (`lastHeld_exchanges`, by
 `Core.Spec.lastHeld_foldr`), the record and its signature, the evidence the prover relays to it and the last round. So
 a walk of the verifier's that reaches the last round read the session id at place 0 and the evidence at `recordAt + 2`,
-and holds those two there (`lastHeld_space`). Where the check accepts the case it reads off them,
+and holds those two there (`lastHeld_space`). The last round's late refusal is before the check (`accepts_of_check`), and
+where the check accepts the case it reads off them,
 `Pous.Component.SecurityProofs.runAccepts` gives `RunHeld` of what it decodes to (`runHeld_of_accepted`), and that is
 `holds`, by `Core.Spec.soundOfAccepted`; the entry's last round holds the spec's check and more
 (`Properties.Remote.Policy.entry_accepted`), which is `entryHolds`.
@@ -30,12 +31,12 @@ open PousVerifier
 /-- **A fold of exchanges**: the verifier is no party to either round of one, so the fold adds two entries to what it
 holds for each exchange and leaves the log as it was. -/
 theorem lastHeld_exchanges {d : Device} {id : String} {parties : List Party} {pp : RunSpec.Params} {count : Nat}
-    {index : Nat → Held → ByteArray} {deadline : Option Nat} {next : Order Unit} {M : Log} {h : Held}
+    {index : Nat → Held → ByteArray} {next : Order Unit} {M : Log} {h : Held}
     {w : Option Waits} {h' : Held}
-    (hl : LastHeld d (RunSpec.exchanges pp count index deadline next) id parties M h w h') :
+    (hl : LastHeld d (RunSpec.exchanges pp count index next) id parties M h w h') :
     ∃ h₀ : Held, h₀.size = h.size + 2 * count ∧ LastHeld d next id parties M h₀ w h' := by
   rw [RunSpec.exchanges] at hl
-  obtain ⟨h₀, hs, hl⟩ := lastHeld_foldr (fun i rest => RunSpec.exchange pp (index i) deadline rest) 2
+  obtain ⟨h₀, hs, hl⟩ := lastHeld_foldr (fun i rest => RunSpec.exchange pp (index i) rest) 2
     (fun _ _ _ _ _ _ hl => ⟨_, by simp, lastHeld_skip (lastHeld_skip hl (by rfl)) (by rfl)⟩) next _ M h w h' hl
   exact ⟨h₀, by simpa using hs, hl⟩
 
@@ -65,6 +66,14 @@ theorem lastHeld_space {P : Protocol} {pp : RunSpec.Params} {x : Json} {d : Devi
   rw [show RunSpec.SESSION_AT = 0 from rfl, h0]
   simp [Held.bytes]
 
+/-- **The last round accepts** only where the check accepts: the late refusal (`RunSpec.onTime`) is before it. -/
+theorem accepts_of_check {P : Protocol} {pp : RunSpec.Params} {x : Json} {h : Held}
+    (hc : RunSpec.check P pp x h = .ok ()) : RunSpec.accepts P pp x h = .ok () := by
+  unfold RunSpec.check at hc
+  cases ho : RunSpec.onTime (h.bytes (RunSpec.recordAt pp + 2)) with
+  | error _ => simp [ho, bind, Except.bind] at hc
+  | ok _ => simpa [ho, bind, Except.bind] using hc
+
 /-- An accepting last move of PoUS's spec, on a run's log up to its bit, gives `RunHeld` of the run. -/
 theorem runHeld_of_accepted {pp : RunSpec.Params} {x : Json} {log : Log}
     (hA : Accepted spec pp x (resultOf log).log) : RunHeld pp (resultOf log) := by
@@ -74,7 +83,8 @@ theorem runHeld_of_accepted {pp : RunSpec.Params} {x : Json} {log : Log}
   rw [message_without_ne (by simp [RunSpec.recordAt, RunSpec.exchangeAt, RunSpec.SESSION_AT])] at he
   obtain ⟨s', hs', hsb⟩ := message_held hs
   obtain ⟨e', he', heb⟩ := message_held he
-  simp only [RunSpec.check, RunSpec.case, RunSpec.sessionOf, hb0, hbe] at hc
+  have hc := accepts_of_check hc
+  simp only [RunSpec.accepts, RunSpec.case, RunSpec.sessionOf, hb0, hbe] at hc
   cases htp : RunSpec.text (RunProtocol.Params.toJson ⟨pp.point, s.bytes, pp.trusted⟩) with
   | error _ => simp [htp, bind, Except.bind] at hc
   | ok params =>

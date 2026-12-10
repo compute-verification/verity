@@ -5,11 +5,13 @@ prover says the statement first (`Core.Hosted.asAdaptive`); every
 other byte is Lean's, the attester's coins derived from its one secret. One honest run at the auditor's `SESSION`, in
 simulated time, is accepted by the session's check on the statement of what it publishes: its span is the windows'
 lengths, each boundary a tick past its window, and the last window's allowance. A store whose receipts skip a unit's
-reads is the attester's abort at its next message, naming the window's failure."""
+reads is rejected by the attester's session: it samples nothing more, signs its log through the rejection, and the
+check refuses the run naming the window's failure."""
 
 from __future__ import annotations
 
 import fcntl
+import json
 import shutil
 import subprocess
 from collections import Counter
@@ -86,9 +88,10 @@ def test_one_honest_run_at_the_auditors_session_is_accepted(spec, store) -> None
                     (ATTESTER, "prover"): 1 + windows * passes + windows + 2, ("prover", ATTESTER): windows * passes + windows}
 
 
-def test_a_store_that_skips_a_units_reads_is_the_attesters_abort_naming_its_failure(spec, store) -> None:
+def test_a_store_that_skips_a_units_reads_is_signed_and_refused_naming_its_failure(spec, store) -> None:
     r = one_run(spec, store, QUICK, skip=1)
-    out = r.outcomes[ATTESTER]
-    assert out["refused"] == "abort", r.outcomes
-    assert out["outcome"]["reason"].startswith("poub-p2: the attester's session rejected the run: receipt at window 0")
-    assert r.outcomes["verifier"]["refused"] is not None
+    assert r.status == "completed", r.outcomes
+    said = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record" and e.kind == "output"]
+    reason = [s for s in said if "run" in s][-2]["reason"]
+    assert "the session was rejected: receipt at window 0" in reason, reason
+    assert r.outcomes["verifier"]["outcome"]["bit"] is False

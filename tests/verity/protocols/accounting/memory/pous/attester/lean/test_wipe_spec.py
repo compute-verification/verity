@@ -3,11 +3,14 @@ under the test signers' schemes): the prover, the memory attester and the verifi
 moves, the prover saying the statement first (`Core.Hosted.asAdaptive`). The prover's device keeps the fill and the attester's the signing key (`wipe_prover.programs`,
 `memory_attester.programs`); every other byte is Lean's. One honest run at a small fill is accepted by the wipe's
 check, on the statement that says what the check publishes, with the limit one link's latency each way after the
-attester sent each index, and a millisecond to spare. Where the limit is shorter than that round trip, the attester
-aborts at the first read's answer."""
+attester sent each index, and a millisecond to spare. Where the limit is shorter than that round trip, the first read
+is late: the attester challenges nothing after it, signs its record as ended late, and the verifier refuses it by
+name."""
 
 from __future__ import annotations
 
+import json
+import re
 import shutil
 from collections import Counter
 
@@ -30,7 +33,7 @@ LABELS, K = 4, 3
 #: ns: each link takes 1 ms in a simulated run, so a label reaches the attester 2 ms after it sent the index
 ROUND_TRIP_NS = 2_000_000
 ATTESTER = "memory"
-FIRST_ANSWER = 6
+LATE_REFUSED = "the memory attester signed its record of a late answer"
 
 
 def one_run(limit_ns: int):
@@ -61,10 +64,12 @@ def test_one_honest_run_is_accepted() -> None:
                     ("prover", ATTESTER): 1 + K, ("prover", "verifier"): 1 + 1}
 
 
-def test_a_label_past_the_limit_is_the_attester_s_abort() -> None:
+def test_a_label_past_the_limit_is_signed_late_and_refused_by_name() -> None:
     r, _ = one_run(ROUND_TRIP_NS - 1_000_000)
-    assert r.outcomes[ATTESTER] == {"outcome": {"run": [2], "place": FIRST_ANSWER,
-                                                "reason": f"message {FIRST_ANSWER}: it is past its deadline"},
-                                    "refused": "abort"}
-    assert r.outcomes["verifier"]["refused"] is not None
-    assert sum(e.dir == "out" and e.channel == "verifier" for e in r.transcripts["prover"]) == 1
+    assert r.status == "completed", r.outcomes
+    said = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record" and e.kind == "output"]
+    reason = [s for s in said if "run" in s][-2]["reason"]
+    late = re.fullmatch(rf"{LATE_REFUSED}: round 0, sent at (\d+) ns and answered at (\d+) ns", reason)
+    assert late is not None, reason
+    assert int(late[2]) - int(late[1]) == ROUND_TRIP_NS
+    assert r.outcomes["verifier"]["outcome"]["bit"] is False

@@ -42,8 +42,8 @@ theorem names_communication {pp : NetworkVerifier.RunSpec.Params} {x : Json} {i 
   exact not_names_last (names_round_next (names_round_next h))
 
 theorem names_exchanges {pp : PousVerifier.RunSpec.Params} {count : Nat} {index : Nat → Held → ByteArray}
-    {deadline : Option Nat} {next : Order Unit} {i : String}
-    (h : Names i (PousVerifier.RunSpec.exchanges pp count index deadline next)) : Names i next := by
+    {next : Order Unit} {i : String}
+    (h : Names i (PousVerifier.RunSpec.exchanges pp count index next)) : Names i next := by
   rw [PousVerifier.RunSpec.exchanges] at h
   exact names_foldr _ (fun _ _ h => by
     rw [PousVerifier.RunSpec.exchange] at h

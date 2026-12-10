@@ -5,7 +5,9 @@ verifier's last round, the run's check (`RunProtocol`) at the session the verifi
 module
 
 public import PousVerifier.RunProtocol
+public import MemoryAttester.Session
 meta import PousVerifier.RunProtocol
+meta import MemoryAttester.Session
 
 @[expose] public section
 
@@ -13,7 +15,7 @@ namespace PousVerifier.RunSpec
 
 open Lean (Json)
 open Flock MemoryAttester
-open Flock.SessionCoins (COMPLETE)
+open Flock.SessionCoins (COMPLETE LATE)
 open Core (Party Held Message Order Spec Hosted)
 
 /-- The memory attester. -/
@@ -127,26 +129,40 @@ def index (pp : Params) (j : Nat) (held : Held) : ByteArray :=
 /-- The party's timestamp of entry `i`. -/
 def stamp (held : Held) (i : Nat) : Nat := (held[i]?.join.map (·.time)).getD 0
 
-/-- The timed rounds' records, from the attester's own timestamps: when it sent each index and when it received each
-block. -/
+/-- The first of the first `n` timed rounds whose block reached the attester more than `limitNs` after it sent the
+index, on its own clock. -/
+def lateRound (pp : Params) (held : Held) (n : Nat) : Option Nat :=
+  (List.range n).find? fun j =>
+    let place := exchangeAt (pp.warmups + j)
+    stamp held (place + 1) - stamp held place > pp.point.limitNs
+
+/-- The timed rounds the attester challenged: every one, or those through the first late one. -/
+def revealed (pp : Params) (held : Held) : Nat := ((lateRound pp held pp.point.k).map (· + 1)).getD pp.point.k
+
+/-- How the phase ended: late at a late round, complete otherwise. -/
+def ended (pp : Params) (held : Held) : String := if (lateRound pp held pp.point.k).isSome then LATE else COMPLETE
+
+/-- The challenged rounds' records, from the attester's own timestamps: when it sent each index and when it received
+each block. -/
 def rounds (pp : Params) (held : Held) (tree : CoinTree) : Array MemoryAttester.Round :=
-  (Array.range pp.point.k).map fun j =>
+  (Array.range (revealed pp held)).map fun j =>
     let place := exchangeAt (pp.warmups + j)
     ⟨j, tree.indices[j]!, stamp held place, stamp held (place + 1), MemoryAttester.blockDigest (held.bytes (place + 1))⟩
 
 def text (j : Json) : V ByteArray := do pure (← Flock.canon j).toUTF8
 
-/-- The attester's record of a complete phase: its salt, each timed round and each coin's opening. -/
+/-- The attester's record of the phase: how it ended, its salt, each challenged round and its coin's opening. -/
 def record (pp : Params) (held : Held) : V ByteArray := do
   let ph ← phase pp held
-  text (Json.mkObj [("ended", .str COMPLETE),
-    ("openings", .arr ((Array.range pp.point.k).map fun j => (ph.tree.opening j).toJson)),
+  text (Json.mkObj [("ended", .str (ended pp held)),
+    ("openings", .arr ((Array.range (revealed pp held)).map fun j => (ph.tree.opening j).toJson)),
     ("rounds", .arr ((rounds pp held ph.tree).map MemoryAttester.Round.toJson)), ("salt", .str (Flock.hexOf ph.recordSalt))])
 
 /-- What the attester's device signs: the session id, then the record's digest (`message`). -/
 def signed (pp : Params) (held : Held) : V ByteArray := do
   let ph ← phase pp held
-  pure (ph.commitment.session ++ (← MemoryAttester.message ph.commitment ph.recordSalt COMPLETE (rounds pp held ph.tree)))
+  pure (ph.commitment.session ++
+    (← MemoryAttester.message ph.commitment ph.recordSalt (ended pp held) (rounds pp held ph.tree)))
 
 /-- The session as the prover relays it, from the three messages of the attester's it holds: the commitment, the
 record and the signature, in the form the check reads (`Run.ChallengePhaseRecord`). -/
@@ -166,41 +182,61 @@ def case (pp : Params) (held : Held) : V (ByteArray × ByteArray × ByteArray) :
   pure (← text (RunProtocol.Params.toJson ⟨pp.point, sessionOf held, pp.trusted⟩), ← text pp.setup.toJson,
     held.bytes (recordAt pp + 2))
 
-/-- **The last round.** `P`'s check (`RunProtocol.check` under `P`'s signature schemes) accepts the run's `case`, the
-setup among it, which the evidence carries, and publishes the statement `x`. -/
-def check (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit := do
+/-- The evidence's session, refused by name (`MemoryAttester.late`, at its last round) where the attester signed it as
+ended late. -/
+def onTime (evidence : ByteArray) : V Unit := do
+  let (j, _) ← Core.Canonical.read evidence
+  let s ← J.get (← J.get j "session" "evidence") "signed" "evidence.session"
+  if (← J.str s "ended" "evidence.session.signed") == LATE then
+    match (← objs s "rounds" "evidence.session.signed" MemoryAttester.Round.ofJson).back? with
+    | some r => throw (MemoryAttester.late r.j r.sendNs r.receiptNs)
+    | none => throw MemoryAttester.LATE_REFUSED
+
+/-- `P`'s check (`RunProtocol.check` under `P`'s signature schemes) accepts the run's `case`, the setup among it,
+which the evidence carries, and publishes the statement `x`. -/
+def accepts (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit := do
   let (params, setup, evidence) ← case pp held
   Core.Protocol.accepted (P.answer params setup evidence) x
+
+/-- **The last round.** The evidence's session is on time (`onTime`), and `accepts`. -/
+def check (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit := do
+  onTime (held.bytes (recordAt pp + 2))
+  accepts P pp x held
 
 /-- A message of the attester's to the prover that Lean computes whole. -/
 def fromAttester (compute : Held → V ByteArray) : Message Unit :=
   { sender := ATTESTER, receivers := [.prover], size := Core.Protocol.MOST, exact := false,
     compute := fun view => compute view.held }
 
-/-- One exchange: the attester names a block, and the prover's device answers with it, by `deadline` on the
-attester's clock after it sent the index. -/
-def exchange (pp : Params) (index : Held → ByteArray) (deadline : Option Nat) (next : Order Unit) : Order Unit :=
-  .round { sender := ATTESTER, receivers := [.prover], size := INDEX
+/-- One exchange: the attester names a block, or nothing, and the prover's device answers with it, or nothing. The
+attester times the answer on its own clock (`lateRound`); no deadline aborts the run. -/
+def exchange (pp : Params) (index : Held → ByteArray) (next : Order Unit) : Order Unit :=
+  .round { sender := ATTESTER, receivers := [.prover], size := INDEX, exact := false
            compute := fun view => pure (index view.held) } fun _ =>
-  .round { sender := .prover, receivers := [ATTESTER], size := pp.point.params.blockBytes, deadline,
+  .round { sender := .prover, receivers := [ATTESTER], size := pp.point.params.blockBytes, exact := false,
            program := some BLOCK, compute := fun view => pure (view.held.bytes (view.held.size - 1)) } fun _ =>
   next
 
-def exchanges (pp : Params) (count : Nat) (index : Nat → Held → ByteArray) (deadline : Option Nat)
-    (next : Order Unit) : Order Unit :=
-  (List.range count).foldr (fun i rest => exchange pp (index i) deadline rest) next
+def exchanges (pp : Params) (count : Nat) (index : Nat → Held → ByteArray) (next : Order Unit) : Order Unit :=
+  (List.range count).foldr (fun i rest => exchange pp (index i) rest) next
+
+/-- What the attester sends in timed round `j`: its index, or nothing once an earlier round was late, so that no
+challenge follows a late answer. -/
+def challenge (pp : Params) (j : Nat) (held : Held) : ByteArray :=
+  if (lateRound pp held j).isSome then .empty else index pp j held
 
 /-- **PoUS's order.** The verifier flips the session id and sends it to the attester and the prover. The attester
 flips its coins, which it sends no one, and opens the phase with its commitment to them and to the setup's root. After
-the warm-ups, in each of the `k` timed rounds the attester names a block and the prover answers with it within
-`limitNs`. The attester sends its record and then its signature of it, the prover sends the verifier the evidence, and
-the verifier's bit is `check`. -/
+the warm-ups, in each of the `k` timed rounds the attester names a block and the prover answers with it; the attester
+times each answer against `limitNs` and challenges nothing after a late one (`challenge`). The attester sends its
+record, late or complete, and then its signature of it, the prover sends the verifier the evidence, and the verifier's
+bit is `check`. -/
 def order (P : Core.Protocol) (pp : Params) (x : Json) : Order Unit :=
   .round (.random .verifier [ATTESTER, .prover] SESSION_ID) fun _ =>
   .round (coins pp) fun _ =>
   .round (fromAttester fun held => do text (← phase pp held).commitment.toJson) fun _ =>
-  exchanges pp pp.warmups (fun _ _ => Flock.be64 0) none <|
-  exchanges pp pp.point.k (index pp) (some pp.point.limitNs) <|
+  exchanges pp pp.warmups (fun _ _ => Flock.be64 0) <|
+  exchanges pp pp.point.k (challenge pp) <|
   .round (fromAttester (record pp)) fun _ =>
   .round { fromAttester (signed pp) with program := some SIGN } fun _ =>
   .round { sender := .prover, receivers := [.verifier], size := Core.Protocol.MOST, exact := false,
@@ -248,5 +284,27 @@ private def opens (fresh : ByteArray) : Bool :=
 
 #guard opens (bytesOf (coinBytes TOY.point.k) 0xff)
 #guard opens (bytesOf (coinBytes TOY.point.k) 0x01)
+
+/-! A timed answer past the limit on the attester's clock is its round's last challenge: the record ends late after it,
+and the verifier refuses evidence signed so by name. -/
+
+/-- What the attester holds once timed rounds were sent and answered at `times`, in pairs. -/
+private def timed (times : List Nat) : Held :=
+  (List.replicate (exchangeAt TOY.warmups) (some ⟨.empty, 0⟩) ++ times.map fun t => some ⟨.empty, t⟩).toArray
+
+#guard lateRound TOY (timed [0, 1000, 1000, 2001, 2001, 2002]) 3 == some 1
+#guard revealed TOY (timed [0, 1000, 1000, 2001, 2001, 2002]) == 2
+#guard ended TOY (timed [0, 1000, 1000, 2001, 2001, 2002]) == LATE
+#guard challenge TOY 2 (timed [0, 1000, 1000, 2001]) == .empty
+#guard ended TOY (timed [0, 1000, 1000, 2000, 2000, 2001]) == COMPLETE
+
+private def signedAs (ended : String) : ByteArray :=
+  (Json.mkObj [("session", Json.mkObj [("signed", Json.mkObj [("ended", .str ended),
+    ("rounds", .arr #[(⟨1, 2, 1000, 2001, bytesOf 64 0⟩ : MemoryAttester.Round).toJson])])])]).compress.toUTF8
+
+#guard match onTime (signedAs LATE) with
+  | .error reason => reason == MemoryAttester.late 1 1000 2001
+  | .ok _ => false
+#guard (onTime (signedAs COMPLETE)).isOk
 
 end PousVerifier.RunSpec
