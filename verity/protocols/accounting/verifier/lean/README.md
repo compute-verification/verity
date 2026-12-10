@@ -16,7 +16,8 @@ Not yet: `rows` reads none of memory's further fields (`Amount.held`, `Amount.ti
 Each protocol's account is written with that protocol; a row's capacity is the Site's (`Account.Part.capacity`).
 
 ## Interfaces
-- From the interface: answers (`Core.Answer`), ratios (`Core.Ratio`) and the registered Site (`Core.Site`).
+- From the interface: answers (`Core.Answer`); from the base package, ratios (`Core.Ratio`); and the registered Site
+  (`Core.Site`).
 - It gives: the accounting rows (`Account.Row`: `metric`, `capacity`, `verified`, `free` and `error`).
 
 ## Try it
