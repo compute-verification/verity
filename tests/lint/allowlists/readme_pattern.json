@@ -1,6 +1,8 @@
 {
  "directories": [
   "verity/protocols/run",
+  "verity/protocols/remote",
+  "verity/protocols/onsite",
   "verity/protocols/experimental/dither",
   "verity/protocols/proof",
   "verity/protocols/registration",
