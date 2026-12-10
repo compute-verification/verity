@@ -1,0 +1,5 @@
+{
+ "format": 2,
+ "roots": ["CoreAccount", "CoreAccountExample"],
+ "guarantees": {}
+}

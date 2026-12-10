@@ -15,7 +15,5 @@ public import CoreProtocol.Blobs
 public import CoreProtocol.BlobsExample
 public import CoreProtocol.Site
 public import CoreProtocol.SiteExample
-public import CoreAccount
-public import CoreAccountExample
 
 @[expose] public section
