@@ -3447,6 +3447,22 @@ def test_the_preflight_runs_a_lint_only_on_a_change_that_reaches_what_it_judges(
     assert StoreLabels(world.store, log=world.logs.append).ready(2, h2) is True and _no_worktree_left(world)
 
 
+def test_the_preflight_runs_the_lints_a_change_reaches_before_the_invariant_tests(world, capsys, monkeypatch):
+    """The invariant tests can take the whole budget, so the lints a change reaches run before them: a lint left unrun marked
+    heads whose candidates then failed it in the hour-long check."""
+    from research import queue as Q
+    from research.queue import MarkOnly, ready
+
+    order = []
+    monkeypatch.setattr(Q, "pytest_failures", lambda run, py, d, files: order.append(files[0]) or {})
+    _preflight_main(world)
+    world.gh.put(2, world.change({"adapters/vllm/verity_vllm/kernels.py": "", "pkg/notes.txt": "x\n"}), ready=False)
+    assert ready(world.gh, world.store, 2, "lane-2", MarkOnly(), preflight=_preflight(world)) == 0, capsys.readouterr().err
+    lints = [p.rpartition("tests/")[2] for p, reach in Q.PREFLIGHT_LINTS if reach == ("adapters/vllm/",)]
+    first = [o.removeprefix("tests/") for o in order[:len(lints)]]
+    assert first == lints and len(order) > len(lints), order
+
+
 def test_the_preflight_runs_only_the_test_a_node_id_names_of_its_file(world, capsys):
     """`PREFLIGHT_TEST_PATHS` names one test of tests/test_lean_packages.py: a head failing another test of that file is
     marked, and the candidate's check runs the rest."""
