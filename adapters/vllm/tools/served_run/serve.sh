@@ -14,7 +14,9 @@
 # the serve (units-{decode,prefill}/). HISTORY=1 then serves the replayed pass's first request under each engine
 # history (benchmarks/serve_tax/history.py) into history/; KEEP_PRIVATE=1 copies what the serve kept on the node into
 # private/. KV_WRITES=VARIANT,... runs the KV-writes probe (benchmarks/serve_tax/kv_writes.py) into kv_writes/ before
-# the serve, and with ARM=none the job serves nothing else.
+# the serve, and with ARM=none the job serves nothing else. PARTS="NAME:K=V K=V;NAME:..." serves each part in turn
+# in place of one serve, on the job's staged checkpoint and selectors, under the job's environment and the part's
+# K=V, into NAME/out/ (BESIDE_ARMS separated by commas there).
 set -uo pipefail
 for v in VENV CUDA_HOME LOAD REPS; do
   [ -n "${!v:-}" ] || { echo "serve.sh: no $v: start it with \`adapters/vllm/tools/served_run/run.sh serve\`"; exit 2; }
@@ -78,13 +80,28 @@ if [ -n "${KV_WRITES:-}" ]; then
   log "kv writes: exit $? $(tail -n 1 "$OUT/kv_writes.log" | cut -c1-400)"
   [ "$ARM" != none ] || exit 0
 fi
+if [ -n "${PARTS:-}" ]; then
+  IFS=';' read -ra parts <<< "$PARTS"
+  rc=0
+  for part in "${parts[@]}"; do
+    name=${part%%:*} name=${name// /}
+    read -ra kv <<< "${part#*:}"
+    mkdir -p "$OUT/$name" "$PRIVATE/$name"
+    env "${kv[@]}" PARTS= KV_WRITES= ALLREDUCE_ARGS= TOPK_EXT=0 CHECKPOINT="$CHECKPOINT" PRIVATE="$PRIVATE/$name" \
+      RESEARCH_RUN_DIR="$OUT/$name" bash "$0"
+    r=$?
+    log "part $name (${part#*:}): exit $r"
+    [ "$r" = 0 ] || rc=$r
+  done
+  exit $rc
+fi
 
 # a cold engine on a card whose kernels it compiles and captures first comes up in tens of minutes
 export STARTUP_S=${STARTUP_S:-3600}
 # a Slurm job ends at its own time: the arm starts no pass the replay would then have no time for
 [ -z "${SLURM_JOB_END_TIME:-}" ] || STOP_AT=${STOP_AT:-$(date -u -d "@$((SLURM_JOB_END_TIME - ${REPLAY_MIN:-40} * 60))" +%FT%TZ)}
 REPLAY_MODES=${REPLAY_MODES:-compiled compiled} setsid bash benchmarks/prod_repro/run.sh --client vllm-bench --model glm53 \
-  --stock none --arms "${BESIDE_ARMS:+$BESIDE_ARMS }$ARM" --ours "$ARM" --load "$LOAD" --pass-prompts "${LOAD%%=*}=${PASS_PROMPTS:-4}" \
+  --stock none --arms "${BESIDE_ARMS:+${BESIDE_ARMS//,/ } }$ARM" --ours "$ARM" --load "$LOAD" --pass-prompts "${LOAD%%=*}=${PASS_PROMPTS:-4}" \
   --reps "$REPS" --replay "$PASS" ${STOP_AT:+--stop-at "$STOP_AT"} > "$OUT/prod_repro.log" 2>&1 &
 pr=$!
 # research run gives a command 10 min less than its Slurm job and 20 s from SIGTERM to SIGKILL: prod_repro's group (its
