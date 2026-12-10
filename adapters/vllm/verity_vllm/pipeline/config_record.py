@@ -60,23 +60,23 @@ KIND = "vllm-config-record/v1"
 MANIFEST_RC = re.compile(r"\bmanifest_rc=(-?\d+)\b")
 INDEX = RECORDS
 INDEX_SCHEMA = RECORDS_INDEX_SCHEMA
-#: The tiers of a row's rebuild (`pipeline.neutrality.TIER_FLAGS`).
+#: The tiers a row of record is indexed at (`records publish --tier`).
 TIERS = ("fast", "heavy")
 INDEX_ABOUT = ("Per row of record: `record`, its config record's art: id, and its circuit's pins: every rank's Program digests "
                "(step, each request shape, GP-01's workload) as the Build `pinned_from` names made them (the record, when they are "
-               "its Programs), the manifest digest and the tier of its rebuild.  `record` is null, or a PASS record whose Programs "
-               "are the pins: `verity-vllm records publish` writes the two together, and a row whose pins move names no record "
-               "until it is published again.  `verity-vllm neutrality` rebuilds a row and compares; the PR that changes a circuit "
-               "on purpose re-pins it (`verity-vllm neutrality ROW --update`, which clears its `record`).  A switched row's `aot` "
-               "names the comparison run whose predicted Programs equal its traced Build's on every rank (`verity-vllm predict "
-               "compare`) and that traced Build (`trace`): its record path's Build is the AOT Build "
-               "(`verity_vllm.program.predict.aot`), its pins the predicted Programs, and its rebuild the trace.")
+               "its Programs), the manifest digest and the tier it was indexed at.  `record` is null, or a PASS record whose "
+               "Programs are the pins: `verity-vllm records publish` writes the two together.  No command rebuilds a row and "
+               "compares it with its pins, and none re-pins one: `records switch` refuses a row whose pins would move, and "
+               "`records publish` writes a new record with the Programs of its own Build.  A switched row's `aot` names the "
+               "comparison run whose predicted Programs equal its traced Build's on every rank (`verity-vllm predict compare`) "
+               "and that traced Build (`trace`): its pins are the predicted Programs.  A switched row is a TP row, and the "
+               "multi-GPU model is not served: no command builds, runs or serves one.")
 
 
 def load_index(path: Path) -> dict[str, Any]:
     """The circuit database's index (`manifests/records.json`, `INDEX_SCHEMA`, `INDEX_ABOUT`): `rows`, per row of record its
     `record` and its circuit's pins (`programs` per rank as `epoch.build_programs` reads them, `manifest_digest`, `tier`,
-    `pinned_from`), which `verity_vllm.records` publishes and `verity-vllm neutrality` compares.  No file is an empty index."""
+    `pinned_from`), which `verity_vllm.records` publishes.  No file is an empty index."""
     if not path.is_file():
         return {"schema": INDEX_SCHEMA, "about": INDEX_ABOUT, "rows": {}}
     doc = json.loads(path.read_text())
