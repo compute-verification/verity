@@ -1,6 +1,7 @@
-"""The toy specs of `CoreProtocol.SpecExample` and `CoreProtocol.RecExample` as the runtime runs them (`verity.runtime.loop`), each with a run's
-parameters, its statement and what each party's machine gives it. `core-spec-example` hosts them, each with a statement
-said in the run (`Core.Hosted.stating`), whose prover is given the statement and then its input (`loop.stated`)."""
+"""The toy specs of `Examples.Spec` and `Examples.Rec` as the runtime runs them (`verity.runtime.loop`), each with a run's
+parameters, its statement and what each party's machine gives it. `core-spec-example` (`lean/`, the spec examples'
+package) hosts them, each with a statement said in the run (`Core.Hosted.stating`), whose prover is given the statement
+and then its input (`loop.stated`)."""
 
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from verity.runtime import loop
 
 INTERFACE = Path(__file__).resolve().parents[3] / "verity" / "protocols" / "interface"
 HERE = Path(__file__).parent
+EXAMPLES = HERE / "lean"
 MEMORY = "memory"
 V = bytes([1, 2])
 BLOCKS = [bytes([1, 2]), bytes([3, 4]), bytes([5, 6])]
@@ -75,7 +77,7 @@ RUNS: dict[str, tuple[Any, Any, dict[str, dict[str, Any]]]] = {
 
 @functools.cache
 def command() -> tuple[str, ...]:
-    return (str(D.build(INTERFACE, "core-spec-example")),)
+    return (str(D.build(EXAMPLES, "core-spec-example")),)
 
 
 @functools.cache

@@ -1,0 +1,29 @@
+# The spec format's toys' move (`python3 tools/move/rename.py --map tools/move/toys_map.toml`): the toy specs and their
+# entry points leave the interface's package and SPOT's for the spec examples' test package, `tests/verity/runtime/lean/`
+# (`spec_examples`, library `Examples`). Their declarations keep their namespaces (`Core.SpecExample`,
+# `Spot.Test.RunSpec`), so no lock record moves: `Spot.Test.RunSpec`, a namespace too, is renamed as a module only where
+# it is imported or names the entry point. The interface's lock stops rooting the two modules that leave it. The rules
+# for [words] are `tests/tools/move/fixtures/rename_map.toml`'s; a word ending in a module or a path's stem also renames
+# its `Main`.
+
+[rewrite]
+exclude = [
+    "archive/**",
+    "tools/move/**",
+    "**/CHANGELOG.md",
+    "tools/research/src/research/store/moves.json",
+    "**/fixtures/**",
+]
+
+[words]
+"verity/protocols/interface/CoreProtocol/SpecExample" = "tests/verity/runtime/lean/Examples/Spec"
+"verity/protocols/interface/CoreProtocol/RecExample" = "tests/verity/runtime/lean/Examples/Rec"
+"verity/protocols/proof/spot/verifier/lean/Spot/Test/RunSpec" = "tests/verity/runtime/lean/Examples/Spot"
+"CoreProtocol.SpecExample" = "Examples.Spec"
+"CoreProtocol.RecExample" = "Examples.Rec"
+"import Spot.Test.RunSpec" = "import Examples.Spot"
+'"Spot.Test.RunSpecMain"' = '"Examples.SpotMain"'
+
+[[words_in]]
+files = ["verity/protocols/interface/lean-audit.json"]
+words = { '"CoreProtocol.CanonicalJsonDifftest", "CoreProtocol.SpecExample", "CoreProtocol.RecExample"' = '"CoreProtocol.CanonicalJsonDifftest"' }

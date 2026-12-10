@@ -49,7 +49,7 @@ def _module(name: str, path: Path):
 
 
 R = _module("loop_runs", RUNS / "loop_runs.py")
-INTERFACE = ROOT / "verity/protocols/interface"
+EXAMPLES = ROOT / "tests/verity/runtime/lean"
 LONG = "example/long"
 #: runs of the long toy, one after another, and then the last round
 OVER = "over(example/long)"
@@ -88,7 +88,7 @@ def _timed(id: str, statement: Any, entries: list[dict], n: int, asks: int) -> d
     """The prover of `id` with `statement` said first (`R.stated`), hosted by one process, holds the statement and
     `entries[:n]`, entries of the run on it; the median time of `asks` `next` requests then, and of the `hold` of each
     of the next `asks` entries, in µs."""
-    spec = loop.Hosted.of((str(D.build(INTERFACE, "core-spec-example")),), R.stated(id))
+    spec = loop.Hosted.of((str(D.build(EXAMPLES, "core-spec-example")),), R.stated(id))
     child = lean_process.Served([*spec.command, "serve"])
     text = json.dumps(statement, separators=(",", ":")).encode()
     said = {"run": [], "place": 0, "sender": "prover", "receivers": ["verifier"], "bytes": text.hex(), "time": 0}
@@ -235,7 +235,7 @@ class Sevens(S.SeededCoins):
 
 
 def _long(run: R.Run, size: dict, out: Path) -> R.Case:
-    spec = loop.Hosted.of((str(D.build(INTERFACE, "core-spec-example")),), R.stated(LONG))
+    spec = loop.Hosted.of((str(D.build(EXAMPLES, "core-spec-example")),), R.stated(LONG))
     return R.Case(run, size, spec, R._config(spec, None), out, size["n"], LONG)
 
 
