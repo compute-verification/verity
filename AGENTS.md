@@ -54,13 +54,13 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
     and `identity` (Lean), `attest` (an auditor's device's signed period roots) and `periods` (what an adapter hands
     the prover for each epoch).
   - Files directly under `verity/`: the shared interface (`party.py`, `channel.py`, `protocol.py`, `build.py` and
-    `errors.py`), served events (`hooks.py`), a Lean verifier's launch (`lean_process.py`), a
-    free port (`ports.py`) and a network attester's release formats (`release.py`); `verity/runtime/`, the
-    runtime; and `verity/site/`, the Site (`lean/` and `device.py`). `verity_config`, a distribution, is `tools/config/`.
+    `errors.py`), served events (`hooks.py`), a Lean verifier's launch (`lean_process.py`), a free port (`ports.py`)
+    and a network attester's release formats (`release.py`); `verity/runtime/`, the runtime; and `verity/site/`, the
+    Site (`lean/` and `device.py`). `verity_config`, a distribution, is `tools/config/`.
   - `tools/difftest/`: the differential tests that hold the Python to each Lean (`verity_difftest`).
 - `calibration/`: the cards, the probes and the measurements that choose parameters. `calibration/hardware/` is the
   data sheets, and data only: `cards/` (one TOML data sheet per GPU, host or server model, or time
-  base) and `nodes/` (one per kind of node). The Site's readers (`verity.site.device`'s `load_card` and `load_node`) read them.
+  base) and `nodes/` (one per kind of node). `verity.site.device`'s readers (`load_card`, `load_node`) read them.
   Decided, not yet made: the data sheets move to library/hardware/.
 - `security/`: the Lean every guarantee is stated and proved in (Lean, below).
 - `adapters/`: one directory per serving system, holding its adapter (Design rules). `adapters/vllm/` (`verity_vllm`)
