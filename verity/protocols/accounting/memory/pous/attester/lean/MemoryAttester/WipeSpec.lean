@@ -151,6 +151,15 @@ def index (pp : Params) (j : Nat) (held : Held) : V Nat :=
 def coined (pp : Params) (held : Held) : V (CoinTree × CoinCommitment) := do
   (coinsOf pp held).commit (held.bytes SESSION_AT) pp.wipe.labels (← (Array.range pp.wipe.k).mapM (index pp · held))
 
+def wrong (j : Nat) : String := s!"wipe: read {j}'s answer is not its label"
+
+/-- The attester's check of read `j`'s answer against its own label: a wrong answer is its abort. -/
+def answered (pp : Params) (j : Nat) (held : Held) : V Unit := do
+  if held.bytes (readAt j + 1) != label (attesterKey pp held) (← index pp j held) then throw (wrong j)
+
+/-- The party's timestamp of entry `i`. -/
+def stamp (held : Held) (i : Nat) : Nat := (held[i]?.join.map (·.time)).getD 0
+
 /-- The first of the first `n` reads whose answer reached the attester more than `limitNs` after it sent the index,
 on its own clock. -/
 def lateRead (pp : Params) (held : Held) (n : Nat) : Option Nat :=
@@ -166,15 +175,6 @@ def ended (pp : Params) (held : Held) : String := if (lateRead pp held pp.wipe.k
 def openings (pp : Params) (held : Held) : V (Array CoinOpening) := do
   let (tree, _) ← coined pp held
   pure ((Array.range (revealed pp held)).map fun j => tree.openingAt j (indexOf (held.bytes (readAt j))))
-
-def wrong (j : Nat) : String := s!"wipe: read {j}'s answer is not its label"
-
-/-- The attester's check of read `j`'s answer against its own label: a wrong answer is its abort. -/
-def answered (pp : Params) (j : Nat) (held : Held) : V Unit := do
-  if held.bytes (readAt j + 1) != label (attesterKey pp held) (← index pp j held) then throw (wrong j)
-
-/-- The party's timestamp of entry `i`. -/
-def stamp (held : Held) (i : Nat) : Nat := (held[i]?.join.map (·.time)).getD 0
 
 /-- The challenged reads' batch records, from the attester's own timestamps: when it sent each index and when it
 received each answer, and whether the answer is wrong. A wrong answer in time never reaches the record (`answered`);
