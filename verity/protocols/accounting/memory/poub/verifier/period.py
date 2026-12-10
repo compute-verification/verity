@@ -2,7 +2,7 @@
 prover's passes over its store, and the answer of the bandwidth component of onsite Verity (`verity/remote-bandwidth/v0`,
 `Poub.Protocol` in `lean/`).
 
-`session` is the verifier's side, against a prover in its process or across a socket (`Peer`), in the protocol's
+`session` is the verifier's side, against a prover in its process (`Peer`), in the protocol's
 order; `verity/protocols/accounting/memory/poub/prover/period_prover.py`'s `run` plays every party in one process:
 
 1. the prover packs `store` into blocks (`payloads`), commits to them under fresh salts (`audit.payload_tree`), and the
@@ -156,8 +156,8 @@ def _sleep_until(clock: Callable[[], int], t: int) -> None:
 
 
 class Peer(Protocol):
-    """The prover as the verifier's side of a session sees it: in its process (`period_prover.Local`) or across a socket
-    (`verifier_party`)."""
+    """The prover as the verifier's side of a session sees it, in its process (`period_prover.Local`); a prover's party
+    holds one as its store (`session_prover`)."""
 
     def register(self) -> tuple[int, bytes]:
         """The store's block count and its payload root, for the verifier to register."""
