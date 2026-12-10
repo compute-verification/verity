@@ -153,13 +153,14 @@ class _Opened:
         return self._read(self.ask("next", **asking, **self._writes()))
 
     def hold(self, entry: Mapping[str, Any], data: bytes, next: Mapping[str, Any] | None = None,
-             ) -> tuple[list[int], Any]:
-        """Add the message `entry`, whose bytes are `data`, to what the subparty holds. The answer is the party's
-        other subparties that hold it too, and where `next` is what a `next` request carries, the move it would
-        answer after the message is held."""
+             keep: str | None = None) -> tuple[list[int], Any]:
+        """Add the message `entry`, whose bytes are `data`, to what the subparty holds, and where `keep` is a spec's
+        id, to what its device stores under it. The answer is the party's other subparties that hold it too, and where
+        `next` is what a `next` request carries, the move it would answer after the message is held."""
         carried = self._carried("bytes", data)
         said = self.ask("hold", **({"entry": {**entry, **carried}} if "bytes" in carried
                                    else {"entry": entry, **carried}),
+                        **({} if keep is None else {"keep": keep}),
                         **({} if next is None else {"next": {**next, **self._writes()}}))
         return said["share"], self._read(said.get("next"))
 
@@ -328,17 +329,20 @@ class LoopParty:
         """What a `next` request carries: the clock's reading and the fresh bytes."""
         return {"now": self.now, "randomness": None if self.coins is None else self.coins.hex()}
 
-    def _hold(self, entry: Mapping[str, Any], data: bytes, ahead: bool = False) -> list[Action]:
+    def _hold(self, entry: Mapping[str, Any], data: bytes, ahead: bool = False, keep: str | None = None,
+              ) -> list[Action]:
         """Hold a message the subparty sent or received, and tell the party's others that hold it of it. Under
         `ahead`, the same request asks for the next move, which `_moves` takes first: only where nothing the move
-        reads changes before it."""
+        reads changes before it. Where `keep` is a spec's id, the device stores the message under it."""
         head = {**entry, "run": ".".join(map(str, entry["run"]))}
-        share, self.ahead = self.opened.hold(entry, data, self._asking() if ahead and self.sending is None else None)
+        share, self.ahead = self.opened.hold(entry, data, self._asking() if ahead and self.sending is None else None,
+                                             keep)
         return [Send(self.roles[self.party, k], Message("Share", head, data)) for k in share]
 
-    def _made(self, move: Mapping[str, Any], receivers: list[str], data: bytes, ahead: bool = False) -> list[Action]:
+    def _made(self, move: Mapping[str, Any], receivers: list[str], data: bytes, ahead: bool = False,
+              keep: str | None = None) -> list[Action]:
         return self._hold({"run": move["run"], "place": move["place"], "sender": self.party, "receivers": receivers,
-                           "time": self.now}, data, ahead)
+                           "time": self.now}, data, ahead, keep)
 
     def _gone(self, party: str) -> bool:
         """Every other role of `party` has left the run."""
@@ -354,10 +358,9 @@ class LoopParty:
         head = {"run": ".".join(map(str, move["run"])), "place": move["place"]}
         for to in move["receivers"]:
             yield Send(self.roles[to, move["to"][to]], Message("Round", head, data))
-        yield from self._made(move, move["receivers"], data, ahead=not move["kept"])
         if move["kept"]:
             self.kept.put(move["spec"], data)
-            self.opened.ask("keep", id=move["spec"], bytes=data.hex())
+        yield from self._made(move, move["receivers"], data, ahead=True, keep=move["spec"] if move["kept"] else None)
 
     def _moves(self) -> list[Action]:
         """The party's moves until it waits on another party, on its device or on nothing more."""

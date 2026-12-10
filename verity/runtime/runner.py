@@ -44,6 +44,7 @@ import os
 import select
 import socket
 import subprocess
+from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -133,9 +134,9 @@ class Host:
         self.transcript.append("handshake-out", ep.channel, "structure", f)
         self.transmit(ep, f)
 
-    def receive(self, channel: str, raw: bytes, at: int | None = None) -> None:
+    def receive(self, channel: str, raw: bytes, at: int | None = None, message: Message | None = None) -> None:
         """The frame `raw` on `channel`, which arrived at `at` on the party's clock (a frame from a peer, to a party that
-        has one)."""
+        has one). `message` is what `raw` frames where the runtime's own source encoded it, which is not parsed again."""
         ep = self.endpoints[channel]
         if self.finished is not None or ep.closed:
             return
@@ -158,7 +159,7 @@ class Host:
         if at is not None:
             self.transcript.append("arrived", channel, "private", encode(ARRIVED, Message("Arrived", {"ns": at})))
         try:
-            msg = decode(ep.accepts, raw)
+            msg = message if message is not None else decode(ep.accepts, raw)
         except Refused as e:
             self.transcript.append("in", channel, "private", raw)
             ep.closed = True
@@ -230,21 +231,42 @@ class Host:
 
 
 class _Source:
-    """A source party and the runtime's end of its channel to its owner."""
+    """A source party and the runtime's end of its channel to its owner. Each answer it sent is kept with its frame
+    until its owner takes the frame (`made`), and each ask it decoded by its frame (`asked`, a few), so a frame the
+    runtime itself encoded on this channel is not parsed again."""
+
+    ASKED = 16
 
     def __init__(self, owner: str, need: str, source: Any, pipe: MemoryPipe) -> None:
         self.owner, self.need, self.source, self.pipe = owner, need, source, pipe
+        self.made: deque[tuple[bytes, Message]] = deque()
+        self.asked: dict[bytes, Message] = {}
         self.source.start({}, Identity(need))
 
     def _send(self, actions: list[Action]) -> None:
         for a in actions:
-            self.pipe.send(encode(S.ANSWERS[self.need], a.message))
+            f = encode(S.ANSWERS[self.need], a.message)
+            self.made.append((f, a.message))
+            self.pipe.send(f)
+
+    def answer(self, raw: bytes) -> Message | None:
+        """The answer this source sent as the frame `raw`, which its owner took off the channel: the frames arrive in
+        the order sent, and one the owner never takes is passed over."""
+        while self.made:
+            f, m = self.made.popleft()
+            if f == raw:
+                return m
+        return None
 
     def pump(self) -> bool:
         raw = self.pipe.take()
         if raw is None:
             return False
-        self._send(self.source.on(Received(S.OWNER, decode(S.ASKS[self.need], raw))))
+        if (ask := self.asked.get(raw)) is None:
+            ask = decode(S.ASKS[self.need], raw)
+            if len(self.asked) < self.ASKED:
+                self.asked[raw] = ask
+        self._send(self.source.on(Received(S.OWNER, ask)))
         return True
 
 
@@ -288,6 +310,8 @@ class Runtime:
         self.time = time
         self.hosts: dict[str, Host] = {}
         self.sources: list[_Source] = []
+        self.source_of: dict[tuple[str, str], _Source] = {}
+        """Each source by its owner and need."""
         self.divergence: str | None = None
         self.children: dict[str, tuple[subprocess.Popen[bytes], list[Pipe]]] = {}
         """Each local process by its party, with the pipes this run listens on for it."""
@@ -341,7 +365,8 @@ class Runtime:
                 for ch in SOURCES:
                     ep = h.endpoints.get(ch)
                     if h.finished is None and ep is not None and (raw := ep.pipe.take()) is not None:
-                        h.receive(ch, raw)
+                        s = self.source_of.get((name, ch))
+                        h.receive(ch, raw, message=None if s is None else s.answer(raw))
                         moved = True
             if not moved:
                 return progress
@@ -679,7 +704,8 @@ def run(config: Mapping[str, Any], parties_here: Sequence[str], mode: str, state
                 clock, clock_name = src.now, src.name
             mine, theirs = MemoryPipe.pair(S.VirtualTime())
             pipes[a][need] = mine
-            rt.sources.append(_Source(a, need, src, theirs))
+            rt.sources.append(source := _Source(a, need, src, theirs))
+            rt.source_of[a, need] = source
         handshakes = {}
         for b in m.peers(a):
             if not authenticate or isinstance(pipes[a][b], Playback):
