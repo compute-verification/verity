@@ -117,6 +117,7 @@ from verity.circuits.ops.fp32 import f32_sub_bits as sub
 
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
+from tests.properties.capture_run import cc_major
 from tests.properties.capture_run import error as _error
 from tests.properties.capture_run import load as _load
 from tests.properties.capture_run import save as _save
@@ -271,12 +272,6 @@ def slot_mask(n_blocks: int, slots) -> np.ndarray:
 #: DeepGEMM's MQA logits kernel by the device's compute-capability major (csrc/apis/attention.hpp's dispatch): (one logit's
 #: Definition, a token's keys')
 LOGIT = {9: (dsa.DsaMqaLogitV3, dsa.DsaMqaLogitsV3), 10: (dsa.DsaMqaLogitBlackwell, dsa.DsaMqaLogitsBlackwell)}
-
-
-def cc_major() -> int:
-    import torch
-
-    return torch.cuda.get_device_capability()[0]
 
 
 def logit_rows(q: np.ndarray, w: np.ndarray, k: np.ndarray, ks: np.ndarray, major: int = 9) -> tuple[np.ndarray, np.ndarray]:

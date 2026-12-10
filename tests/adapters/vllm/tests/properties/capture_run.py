@@ -73,6 +73,12 @@ def cpu_workers() -> int:
     return max(1, n - 1)
 
 
+def cc_major() -> int:
+    import torch
+
+    return torch.cuda.get_device_capability()[0]
+
+
 def gate(min_driver: int, want_cc: str, want_sms: int) -> dict[str, Any]:
     """The device gate: the driver, compute capability and SM count against what the script wants, and torch built for the card."""
     import torch
