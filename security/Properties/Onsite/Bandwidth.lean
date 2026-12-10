@@ -27,7 +27,7 @@ namespace Properties.Onsite.Bandwidth
 
 open Core Core.Spec
 open Lean (Json)
-open Poub
+open _root_.Poub
 
 /-- **PoUB's run as a spec**, under PoUB's check. -/
 abbrev spec : Spec := P2RunSpec.spec P2Protocol.protocol

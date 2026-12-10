@@ -27,7 +27,7 @@ namespace Properties.Onsite.Bandwidth
 
 open Core Core.Spec Properties.Spec.Loop
 open Lean (Json)
-open Poub
+open _root_.Poub
 
 /-- A place of the order is the verifier's exactly where the verifier is a party to the round there. -/
 theorem verifierAt_iff {pp : P2RunSpec.Params} {k : Nat} {kind : P2RunSpec.Kind}
