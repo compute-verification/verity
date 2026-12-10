@@ -788,7 +788,7 @@ def party_main(argv: Sequence[str]) -> int:
 # --- a list on the loop (verity/config/v1) -----------------------------------------------------------------------------
 
 #: the Lake package whose executable hosts both lists' specs (`product spec`), and the executable
-LIST_HOST = ("verity/protocols/run/verifier/onsite", "product")
+LIST_HOST = ("verity/protocols/onsite/verifier/lean", "product")
 #: the bindings of a list's run: the top level's keys, a party's, and a subparty's
 LIST_BINDINGS = ("params", "party", "path")
 LIST_PARTY = ("data", "device", "key", "state", "subparties")
