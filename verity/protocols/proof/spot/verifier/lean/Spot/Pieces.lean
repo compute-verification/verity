@@ -44,8 +44,9 @@ difftest against `one_stage`'s Python, beside the whole protocol (`spot-one-stag
   under it (`Schedule.failure`, `Schedule.at?`);
 * `slots`: the claims' partition over the program and query, and the slots of that sample's checked proof blocks
   (`Slots.select`);
-* `pop_order`: the run's `population-order` check as it runs (`Slots.popOk`, from the ranges: `Slots.popOkRanges`) and
-  as `popOk` states it, off the layout's population;
+* `pop_order`: the two-stage form's `population-order` check as it runs (`Slots.popOk`, from the ranges:
+  `Slots.popOkRanges`) and as `popOk` states it, off the layout's population, and the one-stage form's
+  (`Slots.popTiles`);
 * `fits`: what of v2's inputs and of a session's sample a session's statement would hold at a given number of bytes or
   more (`OneStageZk.fitsWhy`, `OneStageZk.sampleFitsWhy`), which v2 refuses at `2^64`;
 * `file_population`: why the registration's population over a program and query is not a public file's units in order
@@ -486,8 +487,8 @@ def slots (j : Json) : V Json := do
   return Json.mkObj [("classes", l.toJson),
     ("checked", Json.arr (checked.map fun v => Json.arr #[Lean.toJson v, Lean.toJson (0 : Nat)]))]
 
-/-- `{"program", "query", "population"}` to `{"ranges", "layout"}`: `Slots.popOk`, which runs as `Slots.popOkRanges`,
-and `popOk`'s own statement read off `Slots.layout`'s population; refused where the program, query or population isn't
+/-- `{"program", "query", "population"}` to `{"ranges", "layout", "tiles"}`: `Slots.popOk`, which runs as
+`Slots.popOkRanges`, `popOk`'s own statement read off `Slots.layout`'s population, and `Slots.popTiles`; refused where the program, query or population isn't
 one. -/
 def popOrder (j : Json) : V Json := do
   let .obj _ := getD j "program" | throw "program is not an object"
@@ -498,7 +499,8 @@ def popOrder (j : Json) : V Json := do
   let layout : Bool := match Slots.layout p q with
     | .error _ => false
     | .ok l => decide ((Slots.popOf l).map (·.unit) = (List.range n).map some)
-  return Json.mkObj [("ranges", Lean.toJson (Slots.popOk p q n)), ("layout", Lean.toJson layout)]
+  return Json.mkObj [("ranges", Lean.toJson (Slots.popOk p q n)), ("layout", Lean.toJson layout),
+    ("tiles", Lean.toJson (Slots.popTiles p q n))]
 
 /-- `{"draw", "proved_units", "instances"}`, a sample whose units (and closure) are integers, to `check_proved`'s codes. -/
 def checkProved (j : Json) : V Json := do
