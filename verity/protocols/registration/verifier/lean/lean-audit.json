@@ -8,9 +8,9 @@
  "escapes": {},
  "layers": {
   "RegistrationLog.SiteCheck": {
-   "imports": ["CoreProtocol.Site"],
+   "imports": ["CoreSite"],
    "except": [],
-   "why": "the site's registration check is stated over core's site (`CoreProtocol.Site`) alone, which `Properties.Site` reads; nothing of Mathlib or of `security`"
+   "why": "the site's registration check is stated over core's site (`CoreSite`) alone, which `Properties.Site` reads; nothing of Mathlib or of `security`"
   }
  },
  "guarantees": {},

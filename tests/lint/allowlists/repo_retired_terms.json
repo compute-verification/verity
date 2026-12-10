@@ -2410,7 +2410,7 @@
     {"file": "verity/protocols/interface/CoreProtocol/PeriodDifftest.lean", "count": 4},
     {"file": "verity/protocols/interface/CoreProtocol/PeriodDifftestMain.lean", "count": 3},
     {"file": "verity/protocols/interface/CoreProtocol/Profile.lean", "count": 26},
-    {"file": "verity/protocols/interface/CoreProtocol/Site.lean", "count": 8},
+    {"file": "verity/site/lean/CoreSite.lean", "count": 8},
     {"file": "verity/protocols/interface/README.md", "count": 6},
     {"file": "verity/protocols/interface/lakefile.toml", "count": 2},
     {"file": "verity/protocols/proof/flock/prover/agreement/README.md", "count": 12},

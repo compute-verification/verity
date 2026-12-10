@@ -13,7 +13,7 @@ public import CoreProtocol.Cli
 public import CoreProtocol.Example
 public import CoreProtocol.Blobs
 public import CoreProtocol.BlobsExample
-public import CoreProtocol.Site
-public import CoreProtocol.SiteExample
+public import CoreSite
+public import CoreSiteExample
 
 @[expose] public section

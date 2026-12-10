@@ -1,13 +1,13 @@
 module
 
-public import CoreProtocol.Site
+public import CoreSite
 public import RegistrationLog.SiteCheck
 
 /-!
 # The Site's difftest: `Core.Site` behind `Difftest.serve`
 
 `site-difftest` serves `table` to the core difftest harness, whose Python half (`tests/test_site_difftest.py`) holds it to
-`verity.device`. The Site is core's (`CoreProtocol.Site`, in `core_protocol`); its port is here, beside the registration log's
+`verity.device`. The Site is core's (`CoreSite`, in `core_protocol`); its port is here, beside the registration log's
 check, because the log is what the Site is folded from. The functions,
 on the JSON `verity.device` writes, with the deployed digests (`Registration.sha512`):
 

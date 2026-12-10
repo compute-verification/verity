@@ -21,13 +21,13 @@ module
 public import CoreOnsite
 public import CoreOnsiteComposition
 public import CoreProtocol.Cli
-public import CoreProtocol.Site
+public import CoreSite
 public import CoreRemote
 public import CoreRemoteComposition
 meta import CoreOnsite
 meta import CoreOnsiteComposition
 meta import CoreProtocol.Cli
-meta import CoreProtocol.Site
+meta import CoreSite
 meta import CoreRemote
 meta import CoreRemoteComposition
 

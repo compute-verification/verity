@@ -3096,7 +3096,7 @@
   "CoreProtocol.Protocol",
   "CoreProtocol.Blobs",
   "CoreProtocol.Record",
-  "CoreProtocol.Site",
+  "CoreSite",
   "CoreProtocol.Live",
   "CoreComposition",
   "CoreOnsite",

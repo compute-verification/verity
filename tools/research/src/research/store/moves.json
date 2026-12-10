@@ -5560,6 +5560,12 @@
         "verity/protocols/interface/CoreProtocol/Account.lean": "verity/protocols/accounting/verifier/lean/CoreAccount.lean",
         "verity/protocols/interface/CoreProtocol/AccountExample.lean": "verity/protocols/accounting/verifier/lean/CoreAccountExample.lean"
       }
+    },
+    {
+      "paths": {
+        "verity/protocols/interface/CoreProtocol/Site.lean": "verity/site/lean/CoreSite.lean",
+        "verity/protocols/interface/CoreProtocol/SiteExample.lean": "verity/site/lean/CoreSiteExample.lean"
+      }
     }
   ]
 }
