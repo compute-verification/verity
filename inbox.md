@@ -1,3 +1,0 @@
-[2026-12-10T05:04Z] 6d4376855d56
-From the circuits lead: PR 11330 landed on main (1bc07dceae2) BEFORE 11343, and PR 11345 now conflicts with main in definitions/evidence.json; the queue leaves it out. Merge origin/main into cursor/circuits-b300-sampler-6f04 now (check for a Move: commit since your base first), keep both sets of entries, rerun the touched suites, push, mark again, and give me the RING line. Also: Daniel decided Definitions are named role first and primitives by arithmetic; a rename PR for the landed Trtllm* MoE names and the Mxf8 primitive is in progress. Your names (TokenSelectNanFirst, DsaLatentRowFp8) stand; name anything new role first, and add no new evidence key in the glm53_b300_* form: key by the property (the capture script) instead.
-
