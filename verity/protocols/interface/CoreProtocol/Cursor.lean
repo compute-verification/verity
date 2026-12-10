@@ -107,14 +107,14 @@ theorem outside_apart {es : Log} {place : Nat} (h : apart es place) : es.outside
 end Log
 
 /-- **At a round whose message the log holds, the step reads no device.** -/
-theorem Message.step_held {W : Type} (m : Message W) (p : Party) (d d' : Device) (id : String) (parties : List Party)
+theorem Message.step_held {W : Type} (m : Message W) (p : Party) (d d' : Capabilities) (id : String) (parties : List Party)
     (given : p.Reads W) (log : Log) (held : Held) {e : Entry} (h : log.message held.size = some e) :
     m.step p d id parties given log held = m.step p d' id parties given log held := by
   unfold Message.step
   simp only [h]
 
 /-- The step at a round whose message the log holds is the step on any longer log, the rest of the log after it. -/
-theorem Message.step_append {W : Type} (m : Message W) (p : Party) (d : Device) (id : String) (parties : List Party)
+theorem Message.step_append {W : Type} (m : Message W) (p : Party) (d : Capabilities) (id : String) (parties : List Party)
     (given : p.Reads W) (log es : Log) (held : Held) {e : Entry} (h : log.message held.size = some e) :
     m.step p d id parties given (log ++ es) held =
       match m.step p d id parties given log held with
@@ -127,7 +127,7 @@ theorem Message.step_append {W : Type} (m : Message W) (p : Party) (d : Device) 
 
 /-- The move of a subparty's walk in the run at `held.size` of an order: its walk of the run's order where it reads
 the run, and else the run's end. -/
-def Order.innerMove {W W' : Type} (p : Party) (device : Device) (parts : Subparties) (k : Nat) (inner : String)
+def Order.innerMove {W W' : Type} (p : Party) (device : Capabilities) (parts : Subparties) (k : Nat) (inner : String)
     (input : W → Held → W') (inside : List Party) (order : Order W') (given : p.Reads W) (log : Log) (held : Held)
     (path : Path) (mode : Side) : Move :=
   match (if inside.contains p then parts.side k (path ++ [held.size]) mode else none) with
@@ -136,7 +136,7 @@ def Order.innerMove {W W' : Type} (p : Party) (device : Device) (parts : Subpart
       (path ++ [held.size]) mode none
   | none => .done none
 
-theorem Order.subparty_run {W W' : Type} (p : Party) (device : Device) (parts : Subparties) (k : Nat)
+theorem Order.subparty_run {W W' : Type} (p : Party) (device : Capabilities) (parts : Subparties) (k : Nat)
     (inner : String) (input : W → Held → W') (inside : List Party) (order : Order W') (next : Order W) (id : String)
     (parties : List Party) (given : p.Reads W) (log : Log) (held : Held) (path : Path) (mode : Side)
     (waits : Option Waits) :
@@ -172,7 +172,7 @@ def outermost : Cursor p → Nat × Path × String
   | .order _ id _ _ _ held path _ _ | .run _ _ id _ _ _ held path _ _ => (held.size, path, id)
 
 /-- The move from where it stands. -/
-def walk : Cursor p → Device → Move
+def walk : Cursor p → Capabilities → Move
   | .order o id parties given log held path mode _, device =>
     o.subparty p device parts k id parties given log held path mode none
   | .run inner next id parties given log held path mode _, device =>
@@ -262,7 +262,7 @@ def Tracks (start : Log → Cursor p) (log : Log) (c : Cursor p) : Prop :=
   ∀ es : Log, (∀ e ∈ es, c.stale e = false) → ∀ device, (c.append es).walk parts k device =
     (start (log ++ es)).walk parts k device
 
-theorem ended_walk {c : Cursor p} {bit : Option Stamped} (h : c.ended = some bit) (device : Device) :
+theorem ended_walk {c : Cursor p} {bit : Option Stamped} (h : c.ended = some bit) (device : Capabilities) :
     c.walk parts k device = .done bit := by
   cases c with
   | order o id parties given log held path mode passed =>
@@ -387,7 +387,7 @@ theorem pass_stale {c c' : Cursor p} (h : c.pass parts k = some c') {e : Entry} 
 
 /-- **A pass changes no move**, with any messages held after, none in a run the pass passed. -/
 theorem pass_walk {c c' : Cursor p} (h : c.pass parts k = some c') (es : Log) (hs : ∀ e ∈ es, c'.stale e = false)
-    (device : Device) : (c'.append es).walk parts k device = (c.append es).walk parts k device := by
+    (device : Capabilities) : (c'.append es).walk parts k device = (c.append es).walk parts k device := by
   induction c generalizing c' es device with
   | @order W o id parties given log held path mode passed =>
     cases o with
@@ -459,7 +459,7 @@ theorem pass_walk {c c' : Cursor p} (h : c.pass parts k = some c') (es : Log) (h
       · cases h
 
 theorem Tracks.walk {start : Log → Cursor p} {log : Log} {c : Cursor p} (h : Tracks parts k start log c)
-    (device : Device) : c.walk parts k device = (start log).walk parts k device := by
+    (device : Capabilities) : c.walk parts k device = (start log).walk parts k device := by
   have := h #[] (by simp) device
   rwa [append_empty, Array.append_empty] at this
 
@@ -509,7 +509,7 @@ theorem start_tracks (S : Spec) (pp : S.Params) (x : S.Statement) (given : p.Rea
 moves as subparty `k`'s algorithm on the whole of `log` (`Core.subparty`, which is `build`'s where the party has no
 other subparty, `subparty_build`), under every device. -/
 theorem Tracks.subparty {S : Spec} {pp : S.Params} {x : S.Statement} {given : p.Reads S.Input} {log : Log}
-    {c : Cursor p} (h : Tracks parts k (Cursor.start S pp x given k) log c) (device : Device) :
+    {c : Cursor p} (h : Tracks parts k (Cursor.start S pp x given k) log c) (device : Capabilities) :
     c.walk parts k device = Core.subparty S pp p x given parts k log device :=
   h.walk parts k device
 

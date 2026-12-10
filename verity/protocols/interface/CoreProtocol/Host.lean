@@ -288,7 +288,7 @@ def advance (s : Opened) : Opened :=
   { s with cursor := s.cursor.advance (s.subpartiesOf s.p) s.subparty FUEL, tracks := s.tracks.advance _ _ FUEL }
 
 /-- **A move from the cursor is the subparty's algorithm's on the whole log**, under every device. -/
-theorem walk (s : Opened) (device : Device) :
+theorem walk (s : Opened) (device : Capabilities) :
     s.cursor.walk (s.subpartiesOf s.p) s.subparty device =
       Core.subparty s.h.spec s.pp s.p s.x s.given (s.subpartiesOf s.p) s.subparty s.log device :=
   s.tracks.subparty _ _ device
@@ -298,7 +298,7 @@ the party has no other), on what the subparty holds, at its clock's reading (`no
 device flipped (`randomness`), walked from its cursor (`walk`). -/
 def next (s : Opened) (request : Json) : V Move := do
   let coins ← Hosted.bytesAt request "randomness"
-  let device : Device := {
+  let device : Capabilities := {
     randomness := fun n => coins.filter (·.size == n)
     now := ← Flock.J.nat request "now" "request"
     kept := fun id => (Hosted.bytesAt s.kept id).toOption.join }
@@ -445,7 +445,7 @@ def params : (hs : List Hosted) → List Json → V (Specs.Params (specs hs))
   | h :: rest, j :: js => do pure (← h.params j, ← params rest js)
   | _, _ => throw LENGTH
 
-def statement : (hs : List Hosted) → List Json → V (Specs.Statement (specs hs))
+def statement : (hs : List Hosted) → List Json → V (Specs.Statements (specs hs))
   | [], [] => pure ()
   | h :: rest, j :: js => do pure (← h.statement j, ← statement rest js)
   | _, _ => throw LENGTH

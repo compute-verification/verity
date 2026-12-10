@@ -31,17 +31,17 @@ theorem reads_map {W W' : Type} (f : W → W') (q : Party) (hq : q ≠ .prover) 
 
 /-- The move of party `q`'s walk in the entry `E` at place `j`, on the log `M`, where `q` is given `g` in the list. -/
 def innerAt (q : Party) (hq : q ≠ .prover) {W : Type} (g : q.Reads W) (E : (S : Spec) × S.Params × S.Statement)
-    (j : Nat) (M : Log) (d : Device) : Move :=
+    (j : Nat) (M : Log) (d : Capabilities) : Move :=
   if E.1.parties.contains q then
     (E.1.order E.2.1 E.2.2).walk q d E.1.id E.1.parties (readsAt q hq g) (M.inside j) #[] none
   else .done none
 
 theorem innerAt_outside (q : Party) (hq : q ≠ .prover) {W : Type} (g : q.Reads W)
-    (E : (S : Spec) × S.Params × S.Statement) {j a : Nat} (h : a ≠ j) (M : Log) (d : Device) :
+    (E : (S : Spec) × S.Params × S.Statement) {j a : Nat} (h : a ≠ j) (M : Log) (d : Capabilities) :
     innerAt q hq g E j (M.outside a) d = innerAt q hq g E j M d := by
   simp only [innerAt, Log.inside_outside h]
 
-theorem walk_run_of (q : Party) (d : Device) {W W' : Type} (rid : String) (input : W → Held → W')
+theorem walk_run_of (q : Party) (d : Capabilities) {W W' : Type} (rid : String) (input : W → Held → W')
     (rparties : List Party) (inner : Order W') (next : Order W) (id : String) (parties : List Party) (g : q.Reads W)
     (M : Log) (h : Held) (w : Option Waits) :
     (Order.run rid input rparties inner next).walk q d id parties g M h w =
@@ -54,7 +54,7 @@ theorem walk_run_of (q : Party) (d : Device) {W W' : Type} (rid : String) (input
       | move => move.under h.size :=
   Order.walk.eq_3 (W := W) q d id parties g M h w W' rid input rparties inner next
 
-theorem walk_last_of (q : Party) (d : Device) {W : Type} (check : View Unit → Flock.V Unit) (id : String)
+theorem walk_last_of (q : Party) (d : Capabilities) {W : Type} (check : View Unit → Flock.V Unit) (id : String)
     (parties : List Party) (g : q.Reads W) (M : Log) (h : Held) (w : Option Waits) :
     (Order.last check : Order W).walk q d id parties g M h w =
       match w with
@@ -64,7 +64,7 @@ theorem walk_last_of (q : Party) (d : Device) {W : Type} (check : View Unit → 
   · exact Order.walk.eq_5 (W := W) q d id parties g M h none check (by simp)
   · exact Order.walk.eq_4 (W := W) q d id parties g M h check wake senders
 
-theorem walk_round_of (q : Party) (d : Device) {W : Type} (m : Message W) (next : Option ByteArray → Order W)
+theorem walk_round_of (q : Party) (d : Capabilities) {W : Type} (m : Message W) (next : Option ByteArray → Order W)
     (id : String) (parties : List Party) (g : q.Reads W) (M : Log) (h : Held) (w : Option Waits) :
     (Order.round m next).walk q d id parties g M h w =
       if !m.holds q then (next none).walk q d id parties g M (h.push none) w
@@ -78,14 +78,14 @@ theorem walk_round_of (q : Party) (d : Device) {W : Type} (m : Message W) (next 
   · exact Order.walk.eq_2 (W := W) q d id parties g M h none m next (by simp)
   · exact Order.walk.eq_1 (W := W) q d id parties g M h m next wake senders
 
-theorem step_kept_of {W : Type} (q : Party) (m : Message W) (d : Device) (kept : String → Option ByteArray)
+theorem step_kept_of {W : Type} (q : Party) (m : Message W) (d : Capabilities) (kept : String → Option ByteArray)
     (id : String) (parties : List Party) (g : q.Reads W) (M : Log) (h : Held) (hk : kept id = d.kept id) :
     m.step q { d with kept } id parties g M h = m.step q d id parties g M h := by
   unfold Message.step
   simp only [hk]
 
 /-- Any party's walk reads its device's store only under the ids its order names. -/
-theorem walk_kept_of (q : Party) (d : Device) (kept : String → Option ByteArray) {W : Type} (O : Order W) :
+theorem walk_kept_of (q : Party) (d : Capabilities) (kept : String → Option ByteArray) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (g : q.Reads W) (M : Log) (h : Held) (w : Option Waits),
     (∀ i, i = id ∨ Names i O → kept i = d.kept i) →
     O.walk q { d with kept } id parties g M h w = O.walk q d id parties g M h w := by
@@ -128,7 +128,7 @@ theorem walk_kept_of (q : Party) (d : Device) (kept : String → Option ByteArra
       simp only [hk id (.inl rfl)]
     · rfl
 
-theorem step_rand_of {W : Type} (q : Party) (m : Message W) (d : Device) (r : Nat → Option ByteArray) (id : String)
+theorem step_rand_of {W : Type} (q : Party) (m : Message W) (d : Capabilities) (r : Nat → Option ByteArray) (id : String)
     (parties : List Party) (g : q.Reads W) (M : Log) (h : Held)
     (hs : ∀ n, m.step q { d with randomness := fun _ => none } id parties g M h ≠ .move (.flip n)) :
     m.step q { d with randomness := r } id parties g M h = m.step q { d with randomness := fun _ => none } id parties g M h := by
@@ -149,7 +149,7 @@ theorem step_rand_of {W : Type} (q : Party) (m : Message W) (d : Device) (r : Na
     · simp only [hp, dite_false]
 
 /-- Any party's move with no randomness that is not a flip is its move with any. -/
-theorem walk_rand_of (q : Party) (d : Device) (r : Nat → Option ByteArray) {W : Type} (O : Order W) :
+theorem walk_rand_of (q : Party) (d : Capabilities) (r : Nat → Option ByteArray) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (g : q.Reads W) (M : Log) (h : Held) (w : Option Waits),
     (∀ n, O.walk q { d with randomness := fun _ => none } id parties g M h w ≠ .flip n) →
     O.walk q { d with randomness := r } id parties g M h w =
@@ -209,7 +209,7 @@ theorem walk_rand_of (q : Party) (d : Device) (r : Nat → Option ByteArray) {W 
 
 /-- Where any party's move with no randomness flips `n` bytes, it makes a message, a bit or an abort once its device
 has them. -/
-theorem walk_flip_of (q : Party) (d : Device) (r : Nat → Option ByteArray) {W : Type} (O : Order W) :
+theorem walk_flip_of (q : Party) (d : Capabilities) (r : Nat → Option ByteArray) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (g : q.Reads W) (M : Log) (h : Held) (w : Option Waits) (n : Nat),
     O.walk q { d with randomness := fun _ => none } id parties g M h w = .flip n → (r n).isSome →
     real (O.walk q { d with randomness := r } id parties g M h w) = true := by
@@ -305,7 +305,7 @@ theorem walk_flip_of (q : Party) (d : Device) (r : Nat → Option ByteArray) {W 
     · cases hw
 
 /-- A real last move is an abort or the verifier's bit. -/
-theorem lastMove_real (q : Party) (d : Device) (id : String) (check : View Unit → Flock.V Unit) (M : Log) (h : Held)
+theorem lastMove_real (q : Party) (d : Capabilities) (id : String) (check : View Unit → Flock.V Unit) (M : Log) (h : Held)
     (hr : real (lastMove q d id check M h) = true) :
     (∃ path place reason, lastMove q d id check M h = .abort path place reason) ∨
       q = .verifier ∧ ∃ result, lastMove q d id check M h = .output [] h.size result := by
@@ -320,8 +320,8 @@ theorem lastMove_real (q : Party) (d : Device) (id : String) (check : View Unit 
 
 /-- **A list party's move**: for any party but the prover, the first entry's move its walk does not go on past, and
 else, where an entry waits, a wait, and else an abort, the verifier's bit or no move. -/
-theorem runs_walk (d : Device) (check : View Unit → Flock.V Unit) (q : Party) (hq : q ≠ .prover) :
-    ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statement specs) {W : Type}
+theorem runs_walk (d : Capabilities) (check : View Unit → Flock.V Unit) (q : Party) (hq : q ≠ .prover) :
+    ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statements specs) {W : Type}
       (input : W → Specs.Input specs) (sid : String) (parties : List Party) (g : q.Reads W) (M : Log) (h : Held)
       (w : Option Waits),
     let r := (Specs.runs specs pps xs input (.last check)).walk q d sid parties g M h w
@@ -388,7 +388,7 @@ theorem runs_walk (d : Device) (check : View Unit → Flock.V Unit) (q : Party) 
       exact fun m hm => hm ▸ hr
 
 theorem innerAt_eq (E : (S : Spec) × S.Params × S.Statement) (o : String → ByteArray) (j : Nat) (M : Log)
-    (d : Device) {W : Type} :
+    (d : Capabilities) {W : Type} :
     ∀ (q : Party) (hq : q ≠ .prover) (g : q.Reads W), (∀ n, q = .attester n → HEq g (o n)) →
       innerAt q hq g E j M d = entryMoveOf q E o j M d
   | .verifier, _, _, _ => rfl
@@ -401,7 +401,7 @@ theorem innerAt_eq (E : (S : Spec) × S.Params × S.Statement) (o : String → B
 section Sim
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement)
-  (device : Party → Nat → Device)
+  (device : Party → Nat → Capabilities)
 
 /-- **A list party's move in the game**: for any party but the prover, the first entry's move its walk does not go on
 past (`entryMoveOf`), and else a wait where an entry waits, and else an abort, the verifier's bit or no move. -/
@@ -439,7 +439,7 @@ end Sim
 /-- **Entry `k`'s move in the list is the entry party's own**, for any party `q` but the prover, where what `q` holds
 of entry `k` is what it holds of the entry's run, the counts are equal and `q`'s device stores the same under each id
 the entry uses. -/
-theorem entry_move_of (device : Party → Nat → Device) (S : Spec) (ppS : S.Params) (xS : S.Statement) (k : Nat)
+theorem entry_move_of (device : Party → Nat → Capabilities) (S : Spec) (ppS : S.Params) (xS : S.Statement) (k : Nat)
     (σL σS : State) {q : Party} (hq : q ≠ .prover) (hsh : shared σS.run.log = shared (σL.run.log.inside k))
     (har : ∀ t, σS.arrival t q = σL.arrival t q)
     (hcount : σS.run.log.size + σS.run.waits = σL.run.log.size + σL.run.waits)

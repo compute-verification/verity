@@ -117,7 +117,7 @@ end Properties.Spec.Loop
 namespace Properties.Spec.Loop
 
 /-- Every own entry of `M` is before the first place of the walk's next move. -/
-def Good (S : Spec) (pp : S.Params) (x : S.Statement) (d : Device) (M : Log) : Prop :=
+def Good (S : Spec) (pp : S.Params) (x : S.Statement) (d : Capabilities) (M : Log) : Prop :=
   ∀ t, (build S pp .verifier x () M d).position.head? = some t → ∀ e ∈ M, Own e → e.place < t
 
 theorem bitOf_accept {res : Flock.V Unit} (h : bitOf res = ACCEPT) : res = .ok () := by
@@ -229,14 +229,14 @@ namespace Specs
 open Core.Specs
 
 theorem All.intro {P : (S : Spec) → S.Params → S.Statement → Nat → Prop} :
-    ∀ (specs : List Spec) (pps : Params specs) (xs : Statement specs) (start : Nat),
+    ∀ (specs : List Spec) (pps : Params specs) (xs : Statements specs) (start : Nat),
     (∀ S pp x i, start ≤ i → P S pp x i) → All P specs pps xs start
   | [], _, _, _, _ => trivial
   | _ :: rest, (_, pps), (_, xs), start, h =>
     ⟨h _ _ _ _ (Nat.le_refl _), All.intro rest pps xs (start + 1) fun S pp x i hi => h S pp x i (by omega)⟩
 
 theorem All.imp {P Q : (S : Spec) → S.Params → S.Statement → Nat → Prop} :
-    ∀ (specs : List Spec) (pps : Params specs) (xs : Statement specs) (start : Nat),
+    ∀ (specs : List Spec) (pps : Params specs) (xs : Statements specs) (start : Nat),
     (∀ S pp x i, start ≤ i → P S pp x i → Q S pp x i) → All P specs pps xs start → All Q specs pps xs start
   | [], _, _, _, _, _ => trivial
   | _ :: rest, (_, pps), (_, xs), start, h, ⟨h1, h2⟩ =>
@@ -244,7 +244,7 @@ theorem All.imp {P Q : (S : Spec) → S.Params → S.Statement → Nat → Prop}
       All.imp rest pps xs (start + 1) (fun S pp x i hi => h S pp x i (by omega)) h2⟩
 
 theorem All.forall {α : Sort _} {P : α → (S : Spec) → S.Params → S.Statement → Nat → Prop} :
-    ∀ (specs : List Spec) (pps : Params specs) (xs : Statement specs) (start : Nat),
+    ∀ (specs : List Spec) (pps : Params specs) (xs : Statements specs) (start : Nat),
     (∀ a, All (P a) specs pps xs start) → All (fun S pp x i => ∀ a, P a S pp x i) specs pps xs start
   | [], _, _, _, _ => trivial
   | _ :: rest, (_, pps), (_, xs), start, h =>
@@ -267,11 +267,11 @@ theorem extract_push_size (h : Held) (b : Option Stamped) (h0 : Nat) (hle : h0 �
 
 section Runs
 
-variable (d : Device) (id : String) (parties : List Party) (check : View Unit → Flock.V Unit) (h0 : Nat)
+variable (d : Capabilities) (id : String) (parties : List Party) (check : View Unit → Flock.V Unit) (h0 : Nat)
 
 /-- Where the walk over the runs of a list accepts, it read no wait, and every bit from `h0` on is accept. -/
 theorem runs_accept (hc : ∀ view, check view = .ok () → Held.accepts (view.held.extract h0 view.held.size) = true) :
-    ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statement specs) {W : Type}
+    ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statements specs) {W : Type}
       (input : W → Specs.Input specs) (L : Log) (h : Held) (w : Option Waits) (q : Nat), h0 ≤ h.size →
     (Specs.runs specs pps xs input (.last check)).walk .verifier d id parties () L h w = .output [] q (.ok ()) →
     w = none ∧ Held.accepts (h.extract h0 h.size) = true
@@ -307,7 +307,7 @@ theorem runs_accept (hc : ∀ view, check view = .ok () → Held.accepts (view.h
 /-- **What the walk over the runs of a list says of each entry**: an accepted run read the entry's bit as accept,
 and a move inside the entry's run is the run's own. -/
 theorem runs_track (hc : ∀ view, check view = .ok () → Held.accepts (view.held.extract h0 view.held.size) = true) :
-    ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statement specs) {W : Type}
+    ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statements specs) {W : Type}
       (input : W → Specs.Input specs) (L : Log) (h : Held) (w : Option Waits), h0 ≤ h.size →
     Specs.All (fun S pp x k =>
       (∀ q, (Specs.runs specs pps xs input (.last check)).walk .verifier d id parties () L h w = .output [] q (.ok ()) →
@@ -407,7 +407,7 @@ theorem go_productive (S : Spec) (pp : S.Params) (x : S.Statement) (now : Nat) (
     · exact .inl ⟨q, hq⟩
     · exact .inr ⟨e, he⟩
 
-theorem not_productive_lastMove (d : Device) (id : String) (why : String) (now : Nat) (M : Log) (h : Held) :
+theorem not_productive_lastMove (d : Capabilities) (id : String) (why : String) (now : Nat) (M : Log) (h : Held) :
     ¬ Productive now (lastMove .verifier d id (fun _ => throw why) M h) := by
   rw [lastMove_verifier]
   intro hp
@@ -418,7 +418,7 @@ theorem not_productive_lastMove (d : Device) (id : String) (why : String) (now :
     split at hres <;> simp [throw, throwThe, MonadExceptOf.throw] at hres
 
 /-- A step's move at a round whose message the verdict does not record is not productive. -/
-theorem not_productive_step {W : Type} {m : Message W} {d : Device} {id : String} {parties : List Party} {M : Log}
+theorem not_productive_step {W : Type} {m : Message W} {d : Capabilities} {id : String} {parties : List Party} {M : Log}
     {h : Held} {mv : Move} {now : Nat} (hs : m.step .verifier d id parties () M h = .move mv)
     (hsend : m.sender = .verifier → m.receivers ≠ []) : ¬ Productive now mv := by
   intro hp
@@ -475,14 +475,14 @@ namespace Properties.Spec.Loop
 
 section Held
 
-variable (d : Device) (id : String) (parties : List Party) (check : View Unit → Flock.V Unit) (h0 : Nat)
+variable (d : Capabilities) (id : String) (parties : List Party) (check : View Unit → Flock.V Unit) (h0 : Nat)
   (P : Held → Prop)
 
 /-- Where the walk over the runs of a list accepts, the held entries it started from have every property that the last
 check reads and that holds of a held where it holds of one with more entries from `h0` on. -/
 theorem runs_held (hc : ∀ view, check view = .ok () → P view.held)
     (hP : ∀ (h : Held) (b : Option Stamped), h0 ≤ h.size → P (h.push b) → P h) :
-    ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statement specs) {W : Type}
+    ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statements specs) {W : Type}
       (input : W → Specs.Input specs) (L : Log) (h : Held) (w : Option Waits) (q : Nat), h0 ≤ h.size →
     (Specs.runs specs pps xs input (.last check)).walk .verifier d id parties () L h w = .output [] q (.ok ()) → P h
   | [], _, _, _, _, L, h, w, q, _, hw => by

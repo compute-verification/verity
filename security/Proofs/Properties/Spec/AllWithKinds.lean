@@ -19,7 +19,7 @@ open Verity AllSim Properties.Spec.Loop
 section Kinds
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device) (P : Prover)
+  (device : Party → Nat → Capabilities) (P : Prover)
 
 /-- Some honest party moves in an entry before `k` at `σ`, where an attester observes `o`. -/
 def early (σ : State) (o : String → ByteArray) : Bool := (honest specs).any fun q => belowOf specs pp x k device q σ o
@@ -112,7 +112,7 @@ theorem prover_not_honest (specs : List Spec) : Party.prover ∉ honest specs :=
 section Steps
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device)
+  (device : Party → Nat → Capabilities)
 
 /-- **The list's step as moves of its honest parties and the prover**, where the prover is among them. -/
 theorem all_step (hP : Party.prover ∈ (Spec.all specs).parties) (g : Party → Move)
@@ -153,7 +153,7 @@ end Steps
 section Lifts
 
 variable {specs : List Spec} {pp : (Spec.all specs).Params} {x : (Spec.all specs).Statement} {k : Nat}
-  {device : Party → Nat → Device} {S : Spec} {ppS : S.Params} {xS : S.Statement}
+  {device : Party → Nat → Capabilities} {S : Spec} {ppS : S.Params} {xS : S.Statement}
   (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) {σL σS : State}
   (hsh : shared σS.run.log = shared (σL.run.log.inside k))
   (hcount : σS.run.log.size + σS.run.waits = σL.run.log.size + σL.run.waits)
@@ -174,7 +174,7 @@ theorem entries_k : (entries specs pp x)[k]'(k_lt_of hk) = ⟨S, ppS, xS⟩ := b
 
 /-- Party `q`'s move in entry `k`'s game at `σS`, with the randomness `r`, as the list's honest parties have it: none
 where `q` is no party of entry `k`. -/
-def entryAt (S : Spec) (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Device) (σS : State) (turn : Turn)
+def entryAt (S : Spec) (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Capabilities) (σS : State) (turn : Turn)
     (r : Nat → Option ByteArray) (q : Party) : Move :=
   if S.parties.contains q then moveAt (fun p g => build S ppS p xS g) device σS turn r q else .done none
 

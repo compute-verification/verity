@@ -22,7 +22,7 @@ namespace Properties.Spec.Loop
 
 /-- **A move past a round the verifier holds read the round's message**: the log holds it, and the walk goes on from
 it. -/
-theorem walk_past {W : Type} {m : Message W} {next : Option ByteArray → Order W} {d : Device} {id : String}
+theorem walk_past {W : Type} {m : Message W} {next : Option ByteArray → Order W} {d : Capabilities} {id : String}
     {parties : List Party} {M : Log} {h : Held} {w : Option Waits} {mv : Move} {t : Nat}
     (hw : (Order.round m next).walk .verifier d id parties () M h w = mv) (hm : m.holds .verifier = true)
     (ht : mv.position.head? = some t) (hlt : h.size < t) :
@@ -51,7 +51,7 @@ theorem walk_past {W : Type} {m : Message W} {next : Option ByteArray → Order 
   · subst hw; simp [Move.position] at ht
 
 /-- `walk_past` at a round whose message the order reads. -/
-theorem walk_past_read {W : Type} {m : Message W} {next : Option ByteArray → Order W} {d : Device} {id : String}
+theorem walk_past_read {W : Type} {m : Message W} {next : Option ByteArray → Order W} {d : Capabilities} {id : String}
     {parties : List Party} {M : Log} {h : Held} {w : Option Waits} {mv : Move} {t : Nat}
     (hw : (Order.round m next).walk .verifier d id parties () M h w = mv) (hm : m.holds .verifier = true)
     (hread : m.read parties = true) (ht : mv.position.head? = some t) (hlt : h.size < t) :
@@ -63,7 +63,7 @@ theorem walk_past_read {W : Type} {m : Message W} {next : Option ByteArray → O
   exact ⟨hw0, e, he, h⟩
 
 /-- **A last round's move at a place is its output there.** -/
-theorem last_position {W : Type} {check : View Unit → Flock.V Unit} {d : Device} {id : String} {parties : List Party}
+theorem last_position {W : Type} {check : View Unit → Flock.V Unit} {d : Capabilities} {id : String} {parties : List Party}
     {M : Log} {h : Held} {w : Option Waits} {mv : Move} {t : Nat}
     (hw : (Order.last check : Order W).walk .verifier d id parties () M h w = mv) (ht : mv.position.head? = some t) :
     ∃ res, mv = .output [] h.size res := by
@@ -76,7 +76,7 @@ theorem last_position {W : Type} {check : View Unit → Flock.V Unit} {d : Devic
   · subst hw; simp [Move.position] at ht
 
 /-- A last round sends nothing. -/
-theorem last_send {W : Type} {check : View Unit → Flock.V Unit} {d : Device} {id : String} {parties : List Party}
+theorem last_send {W : Type} {check : View Unit → Flock.V Unit} {d : Capabilities} {id : String} {parties : List Party}
     {M : Log} {h : Held} {w : Option Waits} {r : Path} {q : Nat} {rs : List Party} {b : ByteArray} {s : String}
     {pg : Option String} {kp : Bool} :
     (Order.last check : Order W).walk .verifier d id parties () M h w ≠ .send r q rs b s pg kp := by
@@ -85,7 +85,7 @@ theorem last_send {W : Type} {check : View Unit → Flock.V Unit} {d : Device} {
   cases hres
 
 /-- A round of another party's message to the verifier, then a last round, sends nothing. -/
-theorem round_last_send {W : Type} {m : Message W} {check : View Unit → Flock.V Unit} {d : Device} {id : String}
+theorem round_last_send {W : Type} {m : Message W} {check : View Unit → Flock.V Unit} {d : Capabilities} {id : String}
     {parties : List Party} {M : Log} {h : Held} {w : Option Waits} {r : Path} {q : Nat} {rs : List Party}
     {b : ByteArray} {s : String} {pg : Option String} {kp : Bool} (hm : m.holds .verifier = true)
     (hs : m.sender ≠ .verifier) :
@@ -112,7 +112,7 @@ theorem round_last_send {W : Type} {m : Message W} {check : View Unit → Flock.
 
 /-- **A move inside a run is the run's spec's own**, by `build` on the run's log, under the run's place. -/
 theorem run_under {S : Spec} {pp : S.Params} {x : S.Statement} {W : Type} {input : W → S.Input} {next : Order W}
-    {d : Device} {id : String} {parties : List Party} {M : Log} {h : Held} {w : Option Waits} {mv : Move}
+    {d : Capabilities} {id : String} {parties : List Party} {M : Log} {h : Held} {w : Option Waits} {mv : Move}
     (hv : S.parties.contains .verifier = true)
     (hw : (S.run pp x input next).walk .verifier d id parties () M h w = mv) (ht : mv.position.head? = some h.size) :
     ∃ mv', build S pp .verifier x () (M.inside h.size) d = mv' ∧ mv'.under h.size = mv := by
@@ -132,7 +132,7 @@ theorem run_under {S : Spec} {pp : S.Params} {x : S.Statement} {W : Type} {input
 round's**, on the bits of the members' runs; where the last round moves with no wait, every member's run ended with its
 bit. -/
 theorem each_walk {S : Spec} {pp : S.Params} {W : Type} {input : W → Nat → S.Input} {check : View Unit → Flock.V Unit}
-    {d : Device} {id : String} {parties : List Party} (hv : S.parties.contains .verifier = true) :
+    {d : Capabilities} {id : String} {parties : List Party} (hv : S.parties.contains .verifier = true) :
     ∀ (members : List S.Statement) (n : Nat) (M : Log) (h : Held) (w : Option Waits) (mv : Move), h.size = n →
     ((members.zipIdx n).foldr (fun (x, k) rest => S.run pp x (fun w => input w k) rest) (.last check)).walk
       .verifier d id parties () M h w = mv →

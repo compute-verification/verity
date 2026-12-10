@@ -206,9 +206,9 @@ def Params : List Spec → Type
   | [] => Unit
   | S :: rest => S.Params × Params rest
 
-def Statement : List Spec → Type
+def Statements : List Spec → Type
   | [] => Unit
-  | S :: rest => S.Statement × Statement rest
+  | S :: rest => S.Statement × Statements rest
 
 def Input : List Spec → Type
   | [] => Unit
@@ -216,14 +216,14 @@ def Input : List Spec → Type
 
 /-- One run of each spec, in order, and then `next`. -/
 def runs :
-    (specs : List Spec) → Params specs → Statement specs → {W : Type} → (W → Input specs) → Order W → Order W
+    (specs : List Spec) → Params specs → Statements specs → {W : Type} → (W → Input specs) → Order W → Order W
   | [], _, _, _, _, next => next
   | S :: rest, (pp, pps), (x, xs), _, input, next =>
     S.run pp x (fun w => (input w).1) (runs rest pps xs (fun w => (input w).2) next)
 
 /-- `P` of each entry at its parameters, its statement and its place in `runs`, the first's `place`. -/
 def All (P : (S : Spec) → S.Params → S.Statement → Nat → Prop) :
-    (specs : List Spec) → Params specs → Statement specs → (place : Nat) → Prop
+    (specs : List Spec) → Params specs → Statements specs → (place : Nat) → Prop
   | [], _, _, _ => True
   | S :: rest, (pp, pps), (x, xs), place => P S pp x place ∧ All P rest pps xs (place + 1)
 
@@ -237,7 +237,7 @@ the list one bit, and reads no message of another entry. -/
 def Spec.all (specs : List Spec) : Spec where
   id := s!"[{", ".intercalate (specs.map (·.id))}]"
   Params := Specs.Params specs
-  Statement := Specs.Statement specs
+  Statement := Specs.Statements specs
   Input := Specs.Input specs
   parties := (.verifier :: specs.flatMap (·.parties)).eraseDups
   order pp x :=

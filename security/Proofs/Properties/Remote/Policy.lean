@@ -27,7 +27,7 @@ open Lean (Json)
 
 /-- **At a round of the prover's message to the verifier, an output of the run itself read it**: the log holds the
 round's message, and the walk goes on from it. -/
-theorem walk_sent {W : Type} {compute : W → Flock.V ByteArray} {next : Option ByteArray → Order W} {d : Device}
+theorem walk_sent {W : Type} {compute : W → Flock.V ByteArray} {next : Option ByteArray → Order W} {d : Capabilities}
     {id : String} {M : Log} {hh : Held} {place : Nat} {r : Flock.V Unit}
     (h : (Order.round (Protocol.sent compute) next).walk .verifier d id [.prover, .verifier] () M hh none =
       .output [] place r) :
@@ -53,7 +53,7 @@ theorem accepted_ok {a : Answer} {x : Json} (h : Protocol.accepted a x = .ok ())
   · rfl
   all_goals (rw [hv] at h; cases h)
 
-theorem walk_accept {pp : ByteArray} {x : Json} {held : Log} {d : Device} {place : Nat}
+theorem walk_accept {pp : ByteArray} {x : Json} {held : Log} {d : Capabilities} {place : Nat}
     (h : build spec pp .verifier x () held d = .output [] place (.ok ())) :
     ∃ c e : Entry, held.message 0 = some c ∧ (held.without 0).message 1 = some e ∧ ∃ bs : Array ByteArray,
       ((InferenceOnlyVerifier.Protocol.protocol : BlobProtocol).answer pp c.bytes e.bytes bs).verdict = .accept := by
@@ -102,7 +102,7 @@ abbrev entry : Spec :=
 /-- **The policy's entry is sound at 0** for `RunHeld` of its run up to its bit, on every device family and for every
 fuel. -/
 def EntryHolds : Prop :=
-  ∀ (pp : ByteArray) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : ByteArray) (x : Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat),
     entry.SoundFor pp x device fuel (fun run => RunHeld pp (resultOf run.log)) 0
 
 /-- An accepting last move of a subprotocol's spec in a list is one of the subprotocol's own spec, on the outputs
@@ -115,7 +115,7 @@ theorem entry_accepted (S : Spec) (outputs : Json → S.Statement) (case : S.Par
 /-- **The policy's entry in a list whose subprotocols `same` commit to one record and which `ties` tie is sound at 0**
 for `RunHeld` of its run up to its bit, on every device family and for every fuel. -/
 theorem entryHoldsOf (same : List String) (ties : List Composition.Tie) :
-    ∀ (pp : ByteArray) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat),
+    ∀ (pp : ByteArray) (x : Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat),
       (Composition.Entry.ofCheck same ties InferenceOnlyVerifier.Protocol.protocol).hosted.spec.SoundFor pp x device
         fuel (fun run => RunHeld pp (resultOf run.log)) 0 := fun pp x =>
   soundOfAccepted (Composition.Entry.ofCheck same ties InferenceOnlyVerifier.Protocol.protocol).hosted.spec pp x
