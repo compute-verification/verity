@@ -16,6 +16,7 @@ from verity.circuits.program import Program
 from verity.circuits.types import Array
 
 from verity_vllm.check.fold_compare import _component_ranges, _in_place
+from verity_vllm.commit import challenge
 
 __all__ = ["call_twin", "constant_words", "embedding_operands", "gemm_rows", "gemm_rows_twin", "later_snapshots", "operands",
            "producer_words", "write_events"]
@@ -137,7 +138,7 @@ def gemm_rows_twin(store: Any, m: dict, x: np.ndarray, sample: int, seed: int) -
         return {"compared": 0, "agree": None, "why": "no output snapshot or no two-dimensional weight view"}
     want = store.extract(s, out).astype(np.uint64)
     top = int(np.argmax(_ordered(want, out.dtype)))
-    rows = sorted({top, *np.random.default_rng(seed).choice(N, min(sample, N), replace=False).tolist()})
+    rows = sorted({top, *challenge.generator(seed).choice(N, min(sample, N), replace=False).tolist()})
     ws = []
     for n in rows:
         row = dataclasses.replace(wv, offset=wv.offset + n * wv.strides[0], shape=wv.shape[1:], strides=wv.strides[1:])
