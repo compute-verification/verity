@@ -38,41 +38,8 @@ def test_check_refuses_a_shard_outside_k(tmp_path):
         CM.check(CM.CheckOptions(capture=str(tmp_path), out=str(tmp_path / "o"), shard="2/2"))
 
 
-class _Store:
-    """Snapshots of one 4-word allocation: none at the writing Call's event, later ones at the given events."""
-
-    def __init__(self, later: dict[int, list[int]]) -> None:
-        self.by_alloc = {7: [_Snap(e, w) for e, w in later.items()]}
-
-    def find(self, view, at):
-        return None
-
-    def covers(self, s, view) -> bool:
-        return True
-
-    def extract(self, s, view):
-        return s.words
-
-
-class _Snap:
-    def __init__(self, event: int, words: list[int]) -> None:
-        self.event, self.words = event, words
-
-
-def _write_call():
-    from verity.circuits.defs import bind
-
-    from verity_vllm.definitions.registry import b1
-    from verity_vllm.observe.events import ViewDesc
-    spec = bind(b1.Embedding, V=2, H=4)
-    out = ViewDesc(7, 0, (4,), (1,), "bfloat16", "cuda:0")
-    return {"_spec": spec, "event": 10, "output_views": [out], "operand_views": []}
-
-
-def test_a_call_with_no_snapshot_at_its_event_is_held_to_the_next_before_another_write():
-    from verity_vllm.check.match.call_eval import call_twin
-    m = _write_call()
-    assert call_twin(_Store({12: [1, 2, 3, 4]}), m, [1, 2, 3, 4], {7: [10, 15]}) == {
-        "compared": 4, "of": 4, "components": [0], "of_components": 1, "agree": True, "first_diff": [], "late": {0: 12}}
-    assert call_twin(_Store({12: [1, 2, 3, 5]}), m, [1, 2, 3, 4], {7: [10, 15]})["agree"] is False
-    assert call_twin(_Store({16: [1, 2, 3, 4]}), m, [1, 2, 3, 4], {7: [10, 15]})["why"] == "no output snapshot"
+def test_a_constant_gate_is_no_call():
+    from types import SimpleNamespace
+    call = {"pattern": "dsa.topk_short_row", "output_views": ["indices"]}
+    const = {"pattern": "dsa.topk_short_row", "output_views": [], "const": {"width": 32, "bits": "0x00000021"}}
+    assert CM.calls(SimpleNamespace(instances=[const, call])) == [call]

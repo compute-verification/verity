@@ -264,8 +264,9 @@ def check(a: CheckOptions) -> int:
     res = fold(events, profile, strict=False, with_program=False)
     _attach_specs(res)
     fold_s = round(time.time() - t0)
-    logger.info("fold %ds: %d Calls, %d refused launches, %d errors", fold_s, len(res.instances), res.report.unsupported,
-                len(res.errors))
+    every = calls(res)
+    logger.info("fold %ds: %d Calls, %d constants, %d refused launches, %d errors", fold_s, len(every),
+                len(res.instances) - len(every), res.report.unsupported, len(res.errors))
     store = SnapshotStore(log)
     vals = Values(res, store, _CosSin(res.params[-1][1], log / "cos_sin_cache.npy"))
     writes = call_eval.write_events(res)
@@ -294,7 +295,7 @@ def check(a: CheckOptions) -> int:
                 r["words"] += int(tw.get("compared") or 0)
                 r["words_off"] += len(tw.get("first_diff", ()))
 
-    mine = [m for i, m in enumerate(res.instances) if i % of == shard]
+    mine = [m for i, m in enumerate(every) if i % of == shard]
     deadline = time.time() + a.budget_s if a.budget_s else None
     kids = _Children(max(1, a.jobs), a.call_s, a.call_gb << 30)
 
@@ -325,13 +326,19 @@ def check(a: CheckOptions) -> int:
             for r in (by_launch[(step, layer_of(module), op or op_)], by_role[f"refused: {op_}"]):
                 r["refused"] += 1
                 r["reasons"][reason[:200]] += 1
-    fold_doc = {"calls": len(res.instances), "refused": res.report.unsupported, "errors": len(res.errors), "fold_s": fold_s}
+    fold_doc = {"calls": len(every), "constants": len(res.instances) - len(every), "refused": res.report.unsupported,
+                "errors": len(res.errors), "fold_s": fold_s}
     doc = {"capture": str(Path(a.capture)), "shard": [shard, of], "fold": fold_doc, "evaluated": len(mine),
            "by_launch": [{"step": k[0], "layer": k[1], "launch": k[2], **_plain(v)} for k, v in by_launch.items()],
            "by_role": {k: _plain(v) for k, v in by_role.items()}}
     (out / "table.json").write_text(json.dumps(_sorted(doc), indent=1, default=str) + "\n")
     _print(doc)
     return 0
+
+
+def calls(res: Any) -> list[dict]:
+    """The fold's instances that are Calls: a constant gate (a Compute's `Const` operand) writes no capture value."""
+    return [m for m in res.instances if "const" not in m]
 
 
 def _plain(r: dict) -> dict:

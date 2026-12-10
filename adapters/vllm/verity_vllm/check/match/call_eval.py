@@ -136,8 +136,8 @@ def call_twin(store: Any, m: dict, got: list, writes: dict[int, list[int]] | Non
     per kernel output; a Definition that also returns intermediates ahead of them (DeepGEMM's quantized input and scales)
     has fewer views than return components, and the views are its trailing components. Some kernels' writes land after their
     own event's snapshot (the MoE router's gate GEMM; the DSA indexer's logits, which hold them only at the top-k's event):
-    with ``writes`` (`write_events`), a component that disagrees there, or that has no snapshot there (an op that writes an
-    argument in place), is held to a later snapshot of its allocation before any other Call writes it (``late``, its event)."""
+    with ``writes`` (`write_events`), a component that disagrees there is held to the first later snapshot of its allocation,
+    before any other Call writes it, that holds it (``late``, its event)."""
     comps, views = _component_ranges(m), m["output_views"]
     if len(views) > len(comps):
         return {"compared": 0, "agree": False, "why": f"{len(views)} output views for {len(comps)} return components"}
@@ -148,10 +148,6 @@ def call_twin(store: Any, m: dict, got: list, writes: dict[int, list[int]] | Non
         if view.numel != chi - clo:
             return {"compared": 0, "agree": False, "why": f"component {k}: {chi - clo} returns vs a {view.numel}-element view"}
         s = store.find(view, at=m["event"])
-        if s is None and writes is not None:
-            s = next(iter(later_snapshots(store, view, m["event"], writes)), None)
-            if s is not None:
-                late[k] = s.event
         if s is None:
             continue
         held.append(k)
