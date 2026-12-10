@@ -102,22 +102,7 @@ def Hosted.bytesAt (j : Json) (key : String) : V (Option ByteArray) :=
   | none | some .null => pure none
   | some value => do pure (some (← Flock.unhex (← Flock.J.asStr value key)))
 
-/-- What a request says the party's device stores: under each id, hex. -/
-def Hosted.keptOf (request : Json) (id : String) : Option ByteArray :=
-  match (request.getObjVal? "kept").toOption with
-  | some kept => (Hosted.bytesAt kept id).toOption.join
-  | none => none
-
 namespace Hosted
-
-/-- **The verifier's bit**, from what it holds. -/
-def verdict (h : Hosted) (request : Json) : V Json := do
-  let pp ← h.params (← Flock.J.get request "params" "request")
-  let x ← h.statement .null
-  let log ← (← Flock.J.arr request "log" "request").mapM Entry.ofJson
-  pure <| match h.spec.verdict pp x log (2 * log.size + 16) (keptOf request) with
-    | .ok _ => Json.mkObj [("bit", true), ("reason", Json.null)]
-    | .error reason => Json.mkObj [("bit", false), ("reason", reason)]
 
 /-- A device's function as a request's table gives it (`programs`: under a spec's id and the function's name, each
 input's hex to its output's), refused where the table has no entry for the input. -/
@@ -145,7 +130,7 @@ def honest (h : Hosted) (request : Json) : V Json := do
       Json.mkObj [("run", path r.run), ("party", r.party.name), ("reason", r.reason)]))]
 
 /-- The answer to a request that reads no opened part: a spec's parties, its entries' ids (`entries`), what each
-entry's parameters take from the statement (`takes`), the verifier's bit from a log, the honest run. -/
+entry's parameters take from the statement (`takes`), the honest run. -/
 def answerOf (specs : List Hosted) (request : Json) : V Json := do
   let id ← Flock.J.str request "spec" "request"
   let some h := specs.find? (·.spec.id == id) | throw s!"spec: {id} is none here"
@@ -154,9 +139,8 @@ def answerOf (specs : List Hosted) (request : Json) : V Json := do
   | "entries" => pure (.arr (h.entries.toArray.map Json.str))
   | "takes" => pure (Json.mkObj (h.takes.map fun (id, keys) =>
       (id, Json.mkObj (keys.map fun (key, name) => (key, .str name)))))
-  | "verdict" => h.verdict request
   | "honest" => h.honest request
-  | ask => throw s!"ask: {ask} is none of open, hold, next, restarts, parties, entries, takes, verdict, honest"
+  | ask => throw s!"ask: {ask} is none of open, hold, next, restarts, parties, entries, takes, honest"
 
 end Hosted
 
