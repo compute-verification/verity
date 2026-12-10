@@ -1,9 +1,9 @@
-"""The Site in code (`Core.Site`, `CoreProtocol/Site.lean`, and its check, `RegistrationLog/SiteCheck.lean`, served by
-`site-difftest`) held to its Python mirror, `verity.device` and the site log (`site_log`): an entry's refusal against
-the log before it (`site_refusal`, `Registration.Entry.refusal`), a whole log's check and fold (`site_check`,
+"""The Site in code (`Core.Site`, `verity/site/lean/CoreSite.lean`, and its check, `RegistrationLog/SiteCheck.lean`,
+served by `site-difftest`) held to its Python mirror, `verity.device` and the site log (`site_log`): an entry's refusal
+against the log before it (`site_refusal`, `Registration.Entry.refusal`), a whole log's check and fold (`site_check`,
 `Registration.check`), and the views of a log's site, unchecked (`site_views`), its devices' models read against an
-auditor at the site's unit of time. Both sides take the digests that are deployed, so every head, digest and refusal
-is compared.
+auditor at the site's unit of time. Both sides take the digests that are deployed, so every head, digest and refusal is
+compared.
 
 The inputs are logs that start from each composite's first entry, the lifecycle example's site, followed by up to two of
 its later entries (`test_site_log.py`'s `ENTRIES`, copied here: every refusal an entry gets on its

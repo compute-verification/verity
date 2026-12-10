@@ -24,7 +24,7 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
       `remote/`, an auditor with no devices at the datacenter; `onsite/`, one with devices there.
     - `run/`: no protocol: the whole run's verifier. Its `verifier/` holds the Lean that makes the subprotocols'
       verdicts one (`lean/`) and the auditor device's challenger service (`live_challenger/`).
-    - `registration/`: the registration protocol (its site log's types are still in `interface/`).
+    - `registration/`: the registration protocol (its site log's types are the Site's).
     - `interface/`: the spec format and `build`, in Lean, beside the interface each check implements.
     - `experimental/`: the protocols being tried that no configuration lists (`dither/`, `pearl_c4/`).
 
@@ -55,8 +55,8 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
     the prover for each epoch).
   - Files directly under `verity/`: the shared interface (`party.py`, `channel.py`, `device.py`, `protocol.py`,
     `build.py` and `errors.py`), served events (`hooks.py`), a Lean verifier's launch (`lean_process.py`), a
-    free port (`ports.py`) and a network attester's release formats (`release.py`); and `verity/runtime/`, the
-    runtime. `verity_config`, its own distribution, is `tools/config/`.
+    free port (`ports.py`) and a network attester's release formats (`release.py`); `verity/runtime/`, the
+    runtime; and `verity/site/`, the Site. `verity_config`, a distribution, is `tools/config/`.
   - `tools/difftest/`: the differential tests that hold the Python to each Lean (`verity_difftest`).
 - `calibration/`: the cards, the probes and the measurements that choose parameters. `calibration/hardware/` is the
   data sheets, and data only: `cards/` (one TOML data sheet per GPU, host or server model, or time
