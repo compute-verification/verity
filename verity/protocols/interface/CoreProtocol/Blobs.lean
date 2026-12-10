@@ -52,7 +52,7 @@ structure BlobProtocol extends Protocol where
 /-- A protocol that reads no blobs, as a `BlobProtocol` whose check ignores them. -/
 def Protocol.withoutBlobs (P : Protocol) : BlobProtocol := { P with checkBlobs := fun p c e _ => P.check p c e }
 
-instance : Coe Protocol BlobProtocol := ⟨Protocol.withoutBlobs⟩
+instance instCoeProtocolBlobProtocol : Coe Protocol BlobProtocol := ⟨Protocol.withoutBlobs⟩
 
 /-- The protocol on the caller's blobs: `Protocol.answer` with `checkBlobs` on them. -/
 def BlobProtocol.on (P : BlobProtocol) (blobs : Array ByteArray) : Protocol :=
