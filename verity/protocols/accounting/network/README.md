@@ -53,9 +53,11 @@ Fixed for every implementation: the grid, the signed records, the scan's Definit
 ## Interfaces
 
 - From the workload: the served bytes at the attester's ports and, under `ids`, requests as token ids.
-- From `run`: the session and its key, the period's execution phases, the coins that sample the scan's blocks.
+- From the served period: the session and its key, the period's execution phases, the coins that sample the scan's
+  blocks. In onsite's list its parameters take the audits, the circuit and the scan from the statement
+  (`Core.Onsite.communicationTakes`).
 - It gives: today, the attester's piece's file naming NOT RUN, which the configuration's verdict reads as pending; when
-  run, the Lean period check's verdict on the period, which `run`'s verdict reads.
+  run, the Lean period check's verdict on the period, which onsite's list holds as its entry `communication`.
 
 ## Try it
 

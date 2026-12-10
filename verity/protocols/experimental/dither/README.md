@@ -33,7 +33,7 @@ Fixed for every implementation: the committed layout, the two Definitions and th
 ## Interfaces
 
 - From the workload: each call's int8 activations and the registered weights, with the operand root and the seeds.
-- From `run`: nothing yet; no configuration lists it.
+- From a configuration: nothing yet; none lists it.
 - It gives: a block's cost in multiply-adds (`scheme.py`) and a tile's checked values (`prover/pouw_scheme.py`).
 
 ## Try it

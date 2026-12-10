@@ -1,8 +1,8 @@
 """GLM-5.3's dense MHA prefill (a chunk whose rows each see at most TOPK keys) as vLLM d9105ea80's ``forward_mha`` runs it on a
 target whose ``dense_mha_prefill`` is TRT-LLM-gen's ragged MHA (`GemmTarget.kernels`): q's rope half rotated in place by
-``rotary_embedding`` (GPT-J) and concatenated, the new rows' `RaggedMhaBlackwell_v1` per token, and with context in the step the
+``rotary_embedding`` (GPT-J) and concatenated, the new rows' `RaggedMhaTrtllm_v1` per token, and with context in the step the
 context's rows read back from the FP8 cache (`Fp8KvDequantRow_v1`), its ragged call and ``merge_attn_states``, one
-`RaggedMhaBlackwellContext_v1` per token at the merge.  The ragged calls are recorded at their Python entry
+`RaggedMhaContextTrtllm_v1` per token at the merge.  The ragged calls are recorded at their Python entry
 (`observer.PY_ENTRY_PATHS`); the two of a step with context and the ``log2_lse_to_ln`` multiplies only stage what the merge reads."""
 
 from __future__ import annotations
@@ -15,9 +15,9 @@ from verity.circuits.defs import bind
 from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
 from verity_vllm.definitions.registry.fp8_static import Fp8KvDequantRow
 from verity_vllm.definitions.registry.ragged_mha_trtllm import (
-    RAGGED_MHA_BLACKWELL_GLM53,
-    RaggedMhaBlackwell,
-    RaggedMhaBlackwellContext,
+    RAGGED_MHA_TRTLLM_GLM53,
+    RaggedMhaContextTrtllm,
+    RaggedMhaTrtllm,
 )
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns.dsa_cache import (
@@ -152,7 +152,7 @@ class DsaDensePrefill:
                      tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
 
     def _ragged(self, node: TreeNode, ctx: StepContext, st: dict) -> Resolution:
-        """The new rows' call without lse: `RaggedMhaBlackwell_v1{T}` per token over its request's first T new rows.  With lse (a
+        """The new rows' call without lse: `RaggedMhaTrtllm_v1{T}` per token over its request's first T new rows.  With lse (a
         step with context) and the context's call, the operands are staged for the merge."""
         a, outs = bound_args(node), node.output_views()
         q, k, v = a.get("query"), a.get("key"), a.get("value")
@@ -163,7 +163,7 @@ class DsaDensePrefill:
                 "skip_softmax_threshold_scale_factor": None, "backend": "trtllm-gen", "sage_attn_sfs": [None] * 4,
                 "use_fp16_softmax": None, "uses_spcompress": None}
         bad = {n: (a.get(n), want) for n, want in pins.items() if a.get(n) != want}
-        if bad or scale is None or not math.isclose(scale, RAGGED_MHA_BLACKWELL_GLM53["SCALE"], rel_tol=1e-12):
+        if bad or scale is None or not math.isclose(scale, RAGGED_MHA_TRTLLM_GLM53["SCALE"], rel_tol=1e-12):
             return unsupported(node, "ragged MHA arguments differ from GLM-5.3's dense prefill", mismatches=bad, bmm1_scale=scale)
         M, causal, lse = st["M"], a.get("is_causal"), a.get("return_lse")
         if q.shape != (M, NH, DN + DR) or v.shape[1:] != (NH, DV) or k.shape[1:] != (NH, DN + DR) or q.dtype != "bfloat16":
@@ -173,11 +173,11 @@ class DsaDensePrefill:
             return unsupported(node, "ragged MHA does not read the concatenated q", q=repr(q), staged=repr(st.get("q")))
         if causal is True and lse is False:
             out = outs[0]
-            statics = {**RAGGED_MHA_BLACKWELL_GLM53, "SCALE": scale}
+            statics = {**RAGGED_MHA_TRTLLM_GLM53, "SCALE": scale}
             parts = []
             for req, r0, n in st["reqs"]:
                 for j in range(n):
-                    parts.append(Compute(bind(RaggedMhaBlackwell, T=j + 1, LSE=False, **statics), 1,
+                    parts.append(Compute(bind(RaggedMhaTrtllm, T=j + 1, LSE=False, **statics), 1,
                                          (Shared(_row(q, r0 + j, (NH, DN + DR))), Shared(_first(_row_block(k, r0), j + 1)),
                                           Shared(_first(_row_block(v, r0), j + 1))),
                                          (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if not parts else (),
@@ -228,7 +228,7 @@ class DsaDensePrefill:
                        pattern=self.name, roots=(None, _root(ctx, scale)))
 
     def _merge(self, node: TreeNode, ctx: StepContext, st: dict) -> Resolution:
-        """`RaggedMhaBlackwellContext_v1{C, T}` per token of the chunk: its heads over the context and over its first T new rows,
+        """`RaggedMhaContextTrtllm_v1{C, T}` per token of the chunk: its heads over the context and over its first T new rows,
         merged, into the merge's output."""
         a = bound_args(node)
         out, po, pl, so, sl = (a.get(n, a.get(f"arg{i}")) for i, n in ((0, "output"), (2, "prefix_output"), (3, "prefix_lse"),
@@ -243,8 +243,8 @@ class DsaDensePrefill:
         req, r0, n = st["reqs"][0]
         if out.shape != (M, NH, DV) or out.dtype != "bfloat16" or ctx_["k"].shape[0] != C or ctx_["v"].shape[0] != C:
             return unsupported(node, "merge output or context k / v rows differ from the chunk and its context", out=repr(out), C=C)
-        statics = {n_: RAGGED_MHA_BLACKWELL_GLM53[n_] for n_ in ("NH", "DN", "DR", "DV", "BN", "DOT", "SCALE")}
-        parts = [Compute(bind(RaggedMhaBlackwellContext, C=C, T=j + 1, **statics), 1,
+        statics = {n_: RAGGED_MHA_TRTLLM_GLM53[n_] for n_ in ("NH", "DN", "DR", "DV", "BN", "DOT", "SCALE")}
+        parts = [Compute(bind(RaggedMhaContextTrtllm, C=C, T=j + 1, **statics), 1,
                          (Shared(_row(q, r0 + j, (NH, DN + DR))), Shared(ctx_["k"]), Shared(ctx_["v"]),
                           Shared(_first(_row_block(new["k"], r0), j + 1)), Shared(_first(_row_block(new["v"], r0), j + 1))),
                          (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if j == 0 else (),

@@ -5,32 +5,32 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 ## Terms
 
 - **ACCEL model**: 𝓜, the physical model the accounting reads, each device resource at its data-sheet rate; its six instruction kinds, the ACCEL ops, are priced by a data sheet's rates. Code: `Verity.Accel.Machine`, `Accel.Op`.
-- **Accounting layer**: the accounting protocols (`verity/protocols/accounting`), compilation first, then compute, memory and network, each attester inside one; it gives the policy layer verified properties of blocks, and nothing else. Code: `Scheme`.
+- **Accounting layer**: the accounting protocols (`verity/protocols/accounting`), compilation first, then compute, memory and network, each attester inside one. Code: `Scheme`.
 - **Actual circuit**: everything the developer's hardware computes in a period, treated as one Boolean circuit, each gate placed at a device and a tick. Code: `ResourceAccounting.Placed`.
 - **Adapter**: what attaches Verity to one serving system (`adapters/`), only what completeness rests on: its compiler, and finding the engine's values for Verity's commitment functions.
 - **Adversary resource model**: the world's compute, which every result is stated against (`world-inference-2027` in `calibration/census/adversary.json`).
 - **Advice**: the bits of the prover's choices after registration about its declared circuit, requests among them: their length is those choices' number in log space, at most ℓ_a an epoch, committed before the challenges and never interpreted. Code: `Compiler.run`.
 - **After-landing run** (landing): the whole `verity check` (`--kind after-landing`), run beside each candidate and beside `main` each time it moves.
-- **Algorithm**: what a party runs: one loop over a spec's order. Code: `Core.Order.walk`.
+- **Algorithm**: what `build` gives a party: the loop on its spec. Code: `Core.build`.
 - **Approach**: a line of work with a hypothesis, an owner and a status (live, parked, killed, superseded, merged).
 - **Assumed memory capacity**: M_s, server s's memory over every tier, a public parameter. Code: `ResourceAccounting.Actual.Run.Memory`.
 - **Assumption**: a named `Prop` that guarantees take as a hypothesis and nothing proves, stated in its area's `Assumptions` and listed in its package's lock, with its claim id (`cr/sha-512`) where it has one.
 - **Attempt** (jobs): the evidence store's record of one run, completed or failed, with its outputs; `research run` makes one.
 - **Attestation period** (network attestation): m consecutive epochs on one link under one signed root, which a verdict covers. Code: `NetworkVerifier.Period`.
 - **Attester**: the auditor's device at the site, which signs what it observes: a network attester or a memory attester; an honest party of the security argument. Code: `Verity.Interaction.Attester`.
-- **Auditor**: who checks the developer's proofs: the verifier is its, with a challenger online and a check offline, and its attesters are on machines the developer doesn't control. Code: `TrustedDevice`.
-- **Benchmark** (benchmarks): one command that measures and records its numbers (`verity bench NAME`, a directory's runner under `benchmarks/`): it decides no verdict and chooses no parameter.
+- **Auditor**: who checks the developer's proofs: the verifier is its, and its attesters are on machines the developer doesn't control. Code: `TrustedDevice`.
+- **Benchmark** (benchmarks): one command that measures and records its numbers (`verity bench NAME`, a directory's runner under `benchmarks/`).
 - **Benchmark result** (benchmarks): what one run of a benchmark recorded in one configuration. Code: `verity_numerical.bench.cell`.
 - **Binding unit** (circuit-check): one root function, `_model_roots` entry or `TEMPLATE_PARAMS` entry of a binding file. Code: `circuit_check.cache`.
 - **Block**: a subcircuit, a set of a circuit's gates, with its ticks where it has a span; its name says its kind (proof, inference, server, free, replay, outer, inner, execution, multiplication, check, Flock's); outside APIs keep their names.
 - **Boolean circuit**: a circuit over {0,1} in which every gate has at most two predecessors.
-- **Calibration**: choosing parameters from measurements and data sheets (`calibration/`), and testing an assumption one rests on; its output is a value with its source: a data sheet, a measurement of ours, or a named premise. Nothing imports calibration code.
+- **Calibration**: choosing parameters from measurements and data sheets (`calibration/`), and testing an assumption one rests on; its output is a value with its source: a data sheet, a measurement of ours, or a named premise.
 - **Candidate** (landing): `main`'s tip, or the candidate below it, with one `Queue: #N` merge per PR on top, pushed as `queue/<sha12>` and checked as one.
 - **Certificate**: what an audit's guarantee says an accepted run's account used: the verified compute V, Q_cert bits read, or S_cert bits held. Code: `Run.ComputeSound`, `Run.BandwidthSound`, `Run.CapacitySound`.
 - **Challenge**: what the verifier sends, live and uniform. Code: `coin`.
 - **Challenger**: the auditor's device that runs a verifier's live part, which never sees the witness; Flock's is the patched checkout's Rust `Server`.
 - **Channel**: what two parties send messages over. Code: `verity.channel`.
-- **Check**: a protocol's or policy's rule for accepting, as public code; a repository's are tests and lints (`verity check` and `circuit-check` keep their names for now).
+- **Check**: a protocol's or policy's rule for accepting, as public code; a repository's are tests and lints.
 - **Circuit**: a finite directed acyclic graph over a finite alphabet Σ, whose vertices are its wires; a wire with no predecessors is an input, every other a gate, and |C| counts the gates. Code: `Verity.Circuit`, `Circuit.size`.
 - **Circuit prover** (Flock): Flock's prover of a statement over an expanded circuit, one written out gate by gate (`verity/flock-circuit`). Code: `verity_flock.circuit`.
 - **Circuit template** (circuits): a named circuit with typed parameters for shape and silicon semantics, such as `gemm_coordinate(K, semantics)`; with its parameters fixed, a circuit, and at the lowest level a primitive gate. A Boolean one has only gates; a word one's gates output w-bit words. Code: `verity.circuits.silicon.instructions.INSTRUCTIONS`, `boolean.is_boolean`.
@@ -44,7 +44,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Data sheet**: one SKU's rates, stores, formats and clock ceiling at its firmware maximum (`calibration/hardware/cards/<sku>.toml`). Code: `Verity.Accel.Card`.
 - **Declared circuit**: D = E_1 ‖ … ‖ E_n, what the prover commits to having computed in an epoch: the registered compiler's output on θ and the advice; a Program is its stored form. Code: `Verity.RegisteredCircuit`.
 - **Declared use**: what a proof block counts for in its statement, as a number; PoUW's is the work the block does. SPOT's sums to S, the declared circuit's AND count under a public lowering pinned at registration, with Pr[accept ∧ under (1 − ε_skip)·S right] ≤ δ_coin + δ_crypto; Dither's also needs SAK, over noised operands only. Code: `SAKResidual`.
-- **Developer**: who runs computations in its datacenters and proves properties of its records of them: the prover is its, and nothing it runs or hosts is trusted.
+- **Developer**: who runs computations in its datacenters and proves properties of its records of them: the prover is its.
 - **Device**: a piece of the agreed hardware.
 - **Device assumption**: what a device computes in time T, the ACCEL machine computes within T at its data sheet's rates; its evidence is the opcode table. Code: `CardWithinAccel`.
 - **Device model**: the device the resource audits are about: S_chip bits on chip, M bits of memory, and per tick BW bits read, each side channel's capacity and each op class's rate. Code: `Verity.Device`.
@@ -77,27 +77,30 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Land verdict** (landing): a reviewer's `land` or `hold` on one PR head, recorded as a label; the owner's own doesn't count.
 - **Landing gate** (landing): a script at `main` a head passes at its ready mark's preflight, and a candidate on its whole change from its merge base with `main` in its check's `landing-gates` step (`landing_gates`); a warn gate's failure only warns (`warn_gates`).
 - **Layer**: one subprotocol as the security argument reads it: its verdict, its enforced set 𝓔_p and its error δ_p. Sound layers stack with the errors added (the composition claim). Code: `Verity.Layer`, `Layer.SoundOver`, `Verity.Guarantees.Composed`.
-- **Level**, **outer block**, **inner block** (SPOT): a level is a partition of the circuit into blocks with its sampling design, its blocks inside the previous level's; the auditor fixes every level before any challenge, live challenges sample level by level, and each block sampled at the last level gets a zero-knowledge proof. With two levels the first's are outer blocks, the second's inner blocks. Code and Lean still name them by stage.
+- **Level**, **outer block**, **inner block** (SPOT): a level is a partition of the circuit into blocks with its sampling design, its blocks inside the previous level's; the auditor fixes every level before any challenge, live challenges sample level by level, and each block sampled at the last level gets a zero-knowledge proof. With two levels the first's are outer blocks, the second's inner blocks.
 - **Lemma**: a proved statement that isn't a guarantee, kept in `SecurityProofs` outside the spec.
-- **Library**: `library/`, what adapters and benchmarks share and Verity never looks at: input datasets, and to come, workload circuits and data sheets.
-- **Live part**: what a protocol does in real time: send challenges, note when answers arrive, observe devices; a verifier is its live part and its check.
+- **Library**: `library/`, what adapters and benchmarks share and Verity never looks at: input datasets.
+- **List**: a spec whose prover says one statement, then one run of each entry's spec on it, accepted where every run is. Code: `Core.Composition.allOf`.
+- **Live part**: what a protocol does in real time: send challenges, note when answers arrive, observe devices.
 - **Lock**: a package's guarantee records in its `lean-audit.json`; a changed record means a guarantee says something else.
 - **Logical layer**: what the cryptography proves with no device assumption: how much of one resource all the developer's hardware used in a period.
+- **Loop**: the one algorithm of every party of every spec, a walk over its order; the runtime drives it. Code: `Core.Order.walk`, `verity.runtime.loop`.
 - **Low-risk lane** (landing): the verified queue taking a PR on its ready mark alone when its change touches nothing drive.toml's `lowrisk_excludes` names.
 - **Matmul structure** (training): a set of matmuls on a Boolean circuit, each with weight words w_{i,l}, activation words x_{l,j}, output words y_{i,j} and per (i,j,l) a MAC, a connected set of gates that reads w_{i,l} and x_{l,j} and feeds y_{i,j}; distinct indices give distinct words, MACs are pairwise disjoint and outputs pairwise distinct. Code: `Slowdown.Cut.Work`, `Slowdown.Cut.Matmul`.
-- **Memory attester**: an auditor-trusted device beside a network attester on a machine the developer doesn't control, that runs PoUS's timed rounds and signs each (`pous.attester.memory_attester`'s `MemoryAttester`). Its per-round on-time bits stay in its signed record; PoUS publishes the verdict.
+- **Memory attester**: an auditor-trusted device beside a network attester on a machine the developer doesn't control, that runs PoUS's timed rounds and signs each (`pous.attester.memory_attester`'s `MemoryAttester`).
 - **Memory wipe**: the streamed-label wipe opening each server block: the device fills its store with seeded labels and the memory attester times spot reads. Code: `Verity.Wipe`.
 - **Metric** (benchmarks): one named number a benchmark records, one `[[metric]]` of its directory's `metrics.toml`.
-- **Milestone**: a set of end-to-end examples, each with how far it runs and how far its guarantee is proved (`benchmarks/runs/README.md`).
 - **Miss probability**: P_a(B), the probability under the sampling design that the sample holds no proof block of B, so its incorrect proof blocks go unproved; 1 − P_a(B) is the detection probability.
 - **Monitoring period**: many epochs, the time a result is about, reported for a week, a month and a year; its pooled total at one δ is the result.
 - **Necessary subcomputation**: what every successful training run must compute, counted as products, products with partial sums, or outputs that determine the update.
 - **Network attestation** (network attestation): the network protocol, and a network attester's signed record of what crossed a link, which is witness. Code: `certificate.CertifiedRecord`.
-- **Network attester**: an auditor-trusted device on each node's uplink, untrusted by the developer (`verity.protocols.accounting.network.attester`), which attests the traffic it carries in network attestations and scrubs its timing; every node uplink passes through one.
+- **Network attester**: an auditor-trusted device on each node's uplink, untrusted by the developer (`verity.protocols.accounting.network.attester`), which attests the traffic it carries in network attestations and scrubs its timing.
 - **Node lease** (jobs): a node's own deadline (`~/.research/lease`), after which it stops once every run on it has custody.
 - **Noise period** (Dither): L′, the period of Dither's noise along K, a length; a segment is L/L′ noise periods.
 - **Nontrivial lemma**: a guarantee's companion showing the guarantee fails for a verifier that accepts everything.
 - **Off-gate step** (landing): a step of `verity check` off the merge gate (`off_gate`, `warn_steps`), whose red holds nothing.
+- **Older composition**: a list's subprotocols' checks joined as one `Core.Protocol`, which the served period and the deployed guarantees read. Code: `Core.Composition.tiedSameB`.
+- **Onsite**: the list an auditor with devices at the site accepts. Code: `Core.Onsite.list`.
 - **Operation** (circuits): a circuit template defined by gates (floating-point constants, SHA-512's round constants, the MUFU tables), one pinned, versioned list. Code: `verity.circuits.operations`, `operations.program_data`.
 - **Pairs within reach** (training): π(S) = Σ_m |S ∩ W_m|·|S ∩ X_m|, the weight–activation pairs of one matmul in S, and Π_θ(k) the most of them k wires can cut off from the inputs outside θ. Code: `Slowdown.Cut.Work.pi`.
 - **Parameter**, **public parameter**: a value a protocol's behaviour depends on and does not fix: a sampling rate, a period's length, a size class, the hardware. A protocol holds none: a configuration sets them, `build` reads them, and calibration chooses them.
@@ -120,7 +123,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Program**: the stored form of a declared circuit, or of any circuit a proof claims something about, compressed as circuit templates called from a root body. Code: `verity.circuits.Program`.
 - **Proof block**: one part of a partition, proved on its own, a set of gates whose inputs and outputs are bit strings and whose outputs fit its circuit template's public size class (16 to 262,144 bits). Code: `verity.circuits.parts`, `sizeClasses`.
 - **Proof layer**: Flock, with SPOT and recursion on it (`verity/protocols/proof`), what the other protocols call to prove.
-- **Proof system**: the one system behind every protocol: Flock ZK on the inner prover behind the outer prover, with the auditor's challenger and verifier; a protocol states only its `Spec`. Code: `verity.protocols.proof.spot.verifier.service`.
+- **Proof system**: the one system behind every protocol: Flock ZK behind the outer prover, with the auditor's challenger and verifier. Code: `verity.protocols.proof.spot.verifier.service`.
 - **Property T1** (training): "operands are hard": a matmul structure satisfies T1 with (k, β) relative to θ if every set S of operand words with κ_θ(S) ≤ k has Σ_{u∈S} β(u) ≤ κ_θ(S).
 - **Property T2** (training): "exports are wide": a matmul structure satisfies T2 with β_y if every set A of gates has κ(A → E(A)) ≥ β_y·|E(A)|.
 - **Protocol**, **subprotocol**: a spec at its public parameters, where `build` gives each party its algorithm; a subprotocol is one another's spec imports. Code: `Core.build`, `verity.build.build`.
@@ -135,6 +138,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Registered information**: θ, what the developer commits to before the first epoch: weights, programs, stored data and the compiler. Code: `Verity.RegisteredCircuit.θ`.
 - **Registered input**: a program input bound at registration: weights, constants and tables such as `gelu_tanh_bf16`. Code: `RegisteredInput<w>_v1`.
 - **Registration**: the protocol run once before any challenge, a protocol because its verifier can reject; its append-only log holds θ, the registered compiler and today the hardware description. Code: `Verity.Registration`, `Site.ofLog`.
+- **Remote**: the list an auditor with no devices at the site accepts. Code: `Core.Remote.V1.list`.
 - **Replay block** (SPOT): a part of a Program the prover re-executes from the last committed state to build a sampled proof block's witness. Code: `ReplayGrain`.
 - **Resource account**: what a schedule charges: compute in AND gates, bandwidth in bits read from device memory, capacity in bit-ticks held. Code: `ResourceAccounting.Resource`.
 - **Round**: one message of a spec's order, a function of what its sender holds, Lean's or its device's. Code: `Core.Message`.
@@ -153,7 +157,7 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Slot** (vLLM adapter): one sequence of a served batch, one row of a step's activations.
 - **Slowdown** (training): ρ := nc/|C| for a training circuit that is also a (c,k,n)-inference circuit; the training slowdown theorem gives ρ ≥ cν/μ. Code: `Slowdown.Cut.Guarantees.Bound`, `Slowdown.Cut.Guarantees.HE`, `Slowdown.Cut.Guarantees.HEShared`.
 - **Slowdown lower bound**: the bound on unverified training beside verified compute, in counted operations, the one place 𝓜's resources appear.
-- **Spec**: one run of a protocol, as written: its parties and its rounds in order, the last the verifier's; it may import specs, as a list does its entries' (`Core.Composition.allOf`). A Lean package's spec: the declarations a reader must trust. Code: `Core.Spec`.
+- **Spec**: one run of a protocol, as written: its parties and its rounds in order, the last the verifier's; it may import specs, as a list does its entries'. Apart: a Lean package's spec, the declarations a reader must trust (its lock's `layers`), and SPOT's service's `Spec`, what a protocol states to it. Code: `Core.Spec`.
 - **SPOT**: the Sample-and-PrOve Transform: from a proof system Π knowledge sound for one proof block, SPOT[Π] commits every proof block and proves the sampled ones; SPOT[Flock] is deployed. Code: `Claims.SamplingGeneric`, `Claims.Sampling`.
 - **Statement**: what a run's bit is about: a message, the run's first, which the prover says, or one of the spec that holds the run. A protocol's or policy's is what it needs shown about the trace, as a circuit whose inputs and outputs the commitment scheme binds, proved on a sample of its proof blocks. Code: `Core.Spec.adaptive`.
 - **Subtree** (Site): a registered location with every location under it, whose egress limit is its registered links' capacity out. Code: `Site.under`, `ResourceAccounting.Guarantees.EgressRegistered`.

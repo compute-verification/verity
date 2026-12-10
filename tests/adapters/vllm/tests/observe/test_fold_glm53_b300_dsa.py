@@ -6,7 +6,7 @@
 * `fused_q_cutedsl`, recorded at its Python entry, is one `DsaMqaQCuteDsl_v1` and, on an indexer layer, one `DsaIndexerQCuteDsl_v1` a
   token, and names the index-Q views the logits read;
 * the decode top-k `persistent_topk` is one `DsaTopKShortRow_v1` a row;
-* FlashInfer's trtllm-gen decode, recorded at its Python entry, is one `SparseMlaBlackwellE4m3_v1` a row over the request's latent
+* FlashInfer's trtllm-gen decode, recorded at its Python entry, is one `SparseMlaE4m3Trtllm_v1` a row over the request's latent
   rows at the launch's CTA bound and scales, held to its layer's latent cache and page table and to the target's registered kernel.
 """
 from __future__ import annotations
@@ -167,7 +167,7 @@ def test_the_trtllm_decode_is_one_e4m3_sparse_mla_a_row_over_its_requests_latent
     assert isinstance(r, Group) and r.pattern == "dsa.trtllm_sparse_mla"
     ns = ctas_kv(2)
     assert [spec_label(p.spec) for p in r.parts] == [
-        f"SparseMlaBlackwellE4m3_v1{{T={n},NS={ns},NH=8,DR=64,DV=512,BN=128,DOT=BlackwellE4m3QmmaDot32_v1,SCALE=0.0625,OSCALE=1.0}}"
+        f"SparseMlaE4m3Trtllm_v1{{T={n},NS={ns},NH=8,DR=64,DV=512,BN=128,DOT=BlackwellE4m3QmmaDot32_v1,SCALE=0.0625,OSCALE=1.0}}"
         for n in (6, 10)]
     for i, (part, slots) in enumerate(zip(r.parts, [tuple(range(6)), tuple(range(64, 74))])):
         assert part.operands == (PerRow(view(64, (1, 8, 512), "float8_e4m3fn", offset=i * 4608, strides=(4608, 576, 1))),

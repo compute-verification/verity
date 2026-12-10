@@ -305,26 +305,26 @@ REGISTERED: dict[str, GemmTarget] = {
                  "dsa_mqa_logits": "deepgemm_blackwell", "bf16_linear": "cublas", "bf16_f32out": "cublas", "fp8_moe_experts": "trtllm_moe",
                  "router_gemm": "cutedsl_ll_bf16_cc10x"},
         evidence=((f"glm53_b300_sparse_mla_capture ({EVIDENCE['glm53_b300_sparse_mla_capture']['run_record']}): the TRT-LLM-gen "
-                   "sparse MLA decode's bf16 tcgen05 kind::f16 steps equal HopperBF16WgmmaDot16_v1 in SparseMlaBlackwell_v1 (`sparse_mla`)"),
+                   "sparse MLA decode's bf16 tcgen05 kind::f16 steps equal HopperBF16WgmmaDot16_v1 in SparseMlaTrtllm_v1 (`sparse_mla`)"),
                   (f"glm53_block_fp8_capture/v4 on the B300 ({EVIDENCE['glm53_block_fp8_capture/v4']['b300_run_record']}): DeepGEMM's cc 10.x fp8 linear equals "
                    "DeepGemmFp8LinearMxf8_v1 at M 1 to 1024 (`fp8_block_linear`), and TritonExperts' fused_moe_kernel at vLLM's default "
                    "tiles equals MoeExpertFp8Gemm(W)_v1 with the step `fp8_moe.tcgen05_dot` picks (`fp8_moe_tuned_tile`)"),
                   (f"glm53_b300_mqa_logits_capture ({EVIDENCE['glm53_b300_mqa_logits_capture']['run_record']}): DeepGEMM's cc 10.x fp8 "
                    "MQA logits equal DsaMqaLogitsBlackwell_v1 (`dsa_mqa_logits`)"),
                   (f"glm53_b300_fp8_decode_capture ({EVIDENCE['glm53_b300_fp8_decode_capture']['run_record']}): the TRT-LLM-gen sparse "
-                   "MLA decode on vLLM's standard fp8 KV cache equals SparseMlaBlackwellE4m3_v1 at SCALE = bmm1 and OSCALE = bmm2 "
+                   "MLA decode on vLLM's standard fp8 KV cache equals SparseMlaE4m3Trtllm_v1 at SCALE = bmm1 and OSCALE = bmm2 "
                    "(`sparse_mla_fp8`)"),
                   (f"glm53_b300_prefill_capture ({EVIDENCE['glm53_b300_prefill_capture']['run_record']}): the prefill of at most TOPK "
-                   "keys, TRT-LLM-gen's ragged MHA, equals RaggedMhaBlackwell_v1 and RaggedMhaBlackwellContext_v1 "
-                   "(`dense_mha_prefill`), and past TOPK FA4's masked MHA equals MaskedMhaBlackwell_v1 and MaskedMhaBlackwellContext_v1 "
+                   "keys, TRT-LLM-gen's ragged MHA, equals RaggedMhaTrtllm_v1 and RaggedMhaContextTrtllm_v1 "
+                   "(`dense_mha_prefill`), and past TOPK FA4's masked MHA equals MaskedMhaFa4_v1 and MaskedMhaContextFa4_v1 "
                    "(`masked_mha_prefill`)"),
                   (f"glm53_bf16_gemm_capture on the B300 ({EVIDENCE['glm53_bf16_gemm_capture']['b300_run_record']}): cuBLAS's bf16-output and f32-output "
                    "routes on the B300 at GLM-5.3's linear and router shapes, each the one candidate whose twin computes every word of the "
                    "route probe (`acquire.served.probe_routes`), pinned in device_pins/NVIDIA_B300_SXM6_AC.json (`bf16_linear`, "
                    "`bf16_f32out`); a shape the pin lacks is refused"),
                   (f"glm53_trtllm_moe_capture ({EVIDENCE['glm53_trtllm_moe_capture']['run_record']}): FlashInfer's TRT-LLM fused FP8 "
-                   "block-scale MoE on the B300 equals the trtllm_moe Definitions (TrtllmRouter_v1, TrtllmGemm1Row_v1, "
-                   "TrtllmSwigluFp8Block_v1, TrtllmGemm2Row_v1, TrtllmFinalize_v1), which MoeFfnTrtllm_v1 composes "
+                   "block-scale MoE on the B300 equals the trtllm_moe Definitions (MoeRouterSigmoidBiasTrtllm_v1, MoeExpertFp8BlockGemmQuantTrtllm_v1, "
+                   "SiluMulFp8BlockQuantTrtllm_v1, MoeExpertFp8BlockGemmTrtllm_v1, MoeSumCoordinateWTrtllm_v1), which MoeFfnTrtllm_v1 composes "
                    "(`fp8_moe_experts`)"),
                   (f"glm53_bf16_gemm_capture's router on the B300 ({EVIDENCE['glm53_bf16_gemm_capture']['b300_router_run_record']}): GLM-5.3's gate on the B300 at "
                    "M 1 to 16 runs the cuteDSL ll_bf16 kernel vLLM's cc 10.x table names (`router_gemm_tier`), read off that table "

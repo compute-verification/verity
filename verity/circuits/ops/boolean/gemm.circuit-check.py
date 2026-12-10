@@ -31,7 +31,7 @@ def _boolean_roots() -> list[Any]:
         bind(BG.Gemm, K=32, N=3, **BG.GEMM_HOPPER),
         bind(BG.GemmCoordinateE4m3, K=64, **BG.GEMM_HOPPER_E4M3),
         bind(BG.GemmCoordinateE4m3, K=64, **BG.GEMM_SM120_E4M3),
-        bind(BG.BlackwellE4m3Mxf8Dot32),
+        bind(BG.E4m3Mxf8Dot32),
         bind(BG.GemmCoordinateE4m3, K=64, **BG.GEMM_HOPPER_E4M3_MMAV2),
         bind(BG.GemmCoordinateNvf4, K=128, **BG.GEMM_SM120_NVF4),
         bind(BG.GemmCoordinateMxf4, K=128, **BG.GEMM_SM120_MXF4),

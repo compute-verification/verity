@@ -24,7 +24,12 @@ from verity_vllm.observe.fold.patterns.resolutions import (
     hint_of,
     unsupported,
 )
-from verity_vllm.observe.fold.patterns.target import _targets, record_device, target_of, vocab_kind
+from verity_vllm.observe.fold.patterns.target import (
+    _targets,
+    record_device,
+    target_of,
+    vocab_kind,
+)
 from verity_vllm.observe.fold.resolver import (
     Compute,
     PerRow,
@@ -46,7 +51,9 @@ class CublasLinear:
         if tp.batch_invariant or _targets().kernel_refusal(tp, "bf16_linear", "cublas") is not None:
             return None
         from verity_vllm.definitions.registry import bf16_gemm_check
-        from verity_vllm.program.frontend.rules.vllm_bindings.observations import active_device_name
+        from verity_vllm.program.frontend.rules.vllm_bindings.observations import (
+            active_device_name,
+        )
 
         a = bound_args(node)
         x, w, bias = a.get("input", a.get("arg0")), a.get("weight", a.get("arg1")), a.get("bias", a.get("arg2"))

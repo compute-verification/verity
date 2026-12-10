@@ -6,12 +6,12 @@ of each slot gathered from the whole stack inside the body, since a slot's exper
         (logits: E f32, bias: E f32, x: H e4m3, sx: H/128 f32,
          w13: E x 2I x H e4m3, s13: E x 2I/128 x H/128 f32, w2: E x H x I e4m3, s2: E x H/128 x I/128 f32) -> H bf16
 
-    (g, ids) = TrtllmRouter{E,TOPK,SCALE}(logits, bias)
+    (g, ids) = MoeRouterSigmoidBiasTrtllm{E,TOPK,SCALE}(logits, bias)
     per slot k, e = ids[k]:
-        (q1, t1) = TrtllmGemm1Row{K=H,N=2I}(x, sx, w13[e], s13[e])
-        (q2, t2) = TrtllmSwigluFp8Block{I}(q1, t1)
-        y_k      = TrtllmGemm2Row{K=I,N=H}(q2, t2, w2[e], s2[e])
-    out[h] = TrtllmFinalize{TOPK}(g, (y_0[h], ..., y_{TOPK-1}[h]))
+        (q1, t1) = MoeExpertFp8BlockGemmQuantTrtllm{K=H,N=2I}(x, sx, w13[e], s13[e])
+        (q2, t2) = SiluMulFp8BlockQuantTrtllm{I}(q1, t1)
+        y_k      = MoeExpertFp8BlockGemmTrtllm{K=I,N=H}(q2, t2, w2[e], s2[e])
+    out[h] = MoeSumCoordinateWTrtllm{TOPK}(g, (y_0[h], ..., y_{TOPK-1}[h]))
 
 `w13` and `s13` are in FlashInfer's w31 order (the linear half's rows first), as vLLM stores them for the call; x and sx are the
 prepare step's `deepgemm.Fp8GroupQuantUe8m0_v1` row.  The fold reads the stored 4-D BlockMajorK weights through a strided view
@@ -60,17 +60,17 @@ def MoeFfnTrtllm(B, S, logits, bias, x, sx, w13, s13, w2, s2):
     E, H, NI = S.E, S.H, S.I
     if H % G or NI % G:
         raise ValueError(f"the routed experts need H and I multiples of {G} (H={H}, I={NI})")
-    r = B.call(bind(TM.TrtllmRouter, E=E, TOPK=S.TOPK, SCALE=S.SCALE), logits, bias)
+    r = B.call(bind(TM.MoeRouterSigmoidBiasTrtllm, E=E, TOPK=S.TOPK, SCALE=S.SCALE), logits, bias)
     g, ids = r[0], r[1]
     ys = []
     for k in range(S.TOPK):
         e = ids[k]
-        g1 = B.call(bind(TM.TrtllmGemm1Row, K=H, N=2 * NI), x, sx, _expert(B, e, w13, E, 2 * NI, H, E4M3, MoeExpertFp8Row),
+        g1 = B.call(bind(TM.MoeExpertFp8BlockGemmQuantTrtllm, K=H, N=2 * NI), x, sx, _expert(B, e, w13, E, 2 * NI, H, E4M3, MoeExpertFp8Row),
                     _expert(B, e, s13, E, 2 * NI // G, H // G, F32, MoeExpertFp8ScaleRow))
-        a = B.call(bind(TM.TrtllmSwigluFp8Block, I=NI), g1[0], g1[1])
-        ys.append(B.call(bind(TM.TrtllmGemm2Row, K=NI, N=H), a[0], a[1], _expert(B, e, w2, E, H, NI, E4M3, MoeExpertFp8Row),
+        a = B.call(bind(TM.SiluMulFp8BlockQuantTrtllm, I=NI), g1[0], g1[1])
+        ys.append(B.call(bind(TM.MoeExpertFp8BlockGemmTrtllm, K=NI, N=H), a[0], a[1], _expert(B, e, w2, E, H, NI, E4M3, MoeExpertFp8Row),
                          _expert(B, e, s2, E, H // G, NI // G, F32, MoeExpertFp8ScaleRow)))
-    fin = bind(TM.TrtllmFinalize, K=S.TOPK)
+    fin = bind(TM.MoeSumCoordinateWTrtllm, K=S.TOPK)
     out = [B.call(fin, g, Coll(Array(S.TOPK, BF16), concat([y[h].refs for y in ys]))) for h in range(H)]
     return Coll(Array(H, BF16), concat([o.refs for o in out]))
 

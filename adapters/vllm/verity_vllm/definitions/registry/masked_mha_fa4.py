@@ -15,27 +15,27 @@ the selector's reaches the kernel.
 
 A row (query token x head) over the T keys of its range (causal: its position + 1) and their mask bits, read from the source and
 its PTX: 128-key blocks in ascending order, every block of the range visited; S the bf16 k16 chain over [q_nope | q_rope] .
-[k_nope | k_pe] from +0 (`SparseMlaBlackwellDots_v1`), a masked key -inf; m = max over the block from the running max (-inf at
+[k_nope | k_pe] from +0 (`SparseMlaDotsTrtllm_v1`), a masked key -inf; m = max over the block from the running max (-inf at
 first; the kernel's `max.NaN.f32` tree, here `fmaxf` in key order: a NaN score makes the row's every output word NaN and its lse
 -inf under either, and no other operand tells them apart), m_safe = m == -inf ? 0 : m; P = ex2(fma(s, scale_log2, (0 - m_safe) * scale_log2)), MUFU.EX2 on keys
-whose place c in the block has c >= 96 or c mod 32 mod 14 < 8, the rest `Fa4Ex2Poly_v1`; corr = ex2(scale_log2 * (m_prev -
+whose place c in the block has c >= 96 or c mod 32 mod 14 < 8, the rest `Ex2Poly3_v1`; corr = ex2(scale_log2 * (m_prev -
 m_safe)); the block's sum over four packed accumulators, one a 32-key fragment, the first seeded (l corr / 2, l corr / 2), key
 pairs in ascending order, then ((a0 + a1) + (a2 + a3)) per half and lo + hi; O = O * corr + bf16(P) V over the block's eight k16
-steps (`SparseMlaBlackwellValues_v1`; O from +0 at the first block).  The end is bf16(O * (1 / l)), 0 for l zero or NaN, and
+steps (`SparseMlaValuesTrtllm_v1`; O from +0 at the first block).  The end is bf16(O * (1 / l)), 0 for l zero or NaN, and
 the lse fma(scale, m, lg2(l) * ln2), -inf there.  Nothing flushes but MUFU.  Keys past T in the last block are -inf, which
 adds +0 to its sums and its P V steps.
 
 Registered functions (all `Name_v1`):
-  Fa4Ex2Poly                                       (x: f32) -> f32: FA4's ex2 by its degree-3 polynomial
-  MaskedMhaBlackwellSoftmax{NVIS,FIRST,BN,SCALE}   (s: NVIS f32, mask: NVIS bits, m, l) -> (m, l, pb: NVIS bf16, corr): a
-                                                   block's softmax (FIRST takes no state and returns no corr)
-  MaskedMhaBlackwellEnd{DV,SCALE,LSE}              (m, l, o: DV f32) -> DV bf16 (LSE: and the lse)
-  MaskedMhaBlackwellHead{T,DN,DR,DV,BN,DOT,SCALE,LSE}   (q, k: T x (DN+DR), v: T x DV, mask: T bits) -> DV bf16 (LSE: and lse)
-  MaskedMhaBlackwell{T,NH,DN,DR,DV,BN,DOT,SCALE,LSE}    (q: NH x (DN+DR), k: T x NH x (DN+DR), v: T x NH x DV, mask: T bits)
-                                                   -> NH x DV (LSE: and NH lse): one query token's heads, one mask
-  MaskedMhaBlackwellContext{C,T,NH,DN,DR,DV,BN,DOT,SCALE}  (q, kc, vc, k, v, mask: C + T bits) -> NH x DV: a token with C
-                                                   keys of context (none at C = 0), mask[0:C] the context's and mask[C:] the
-                                                   new rows'
+  Ex2Poly3                                           (x: f32) -> f32: FA4's ex2 by its degree-3 polynomial
+  MaskedMhaSoftmaxFa4{NVIS,FIRST,BN,SCALE}           (s: NVIS f32, mask: NVIS bits, m, l) -> (m, l, pb: NVIS bf16, corr): a
+                                                     block's softmax (FIRST takes no state and returns no corr)
+  MaskedMhaEndFa4{DV,SCALE,LSE}                      (m, l, o: DV f32) -> DV bf16 (LSE: and the lse)
+  MaskedMhaHeadFa4{T,DN,DR,DV,BN,DOT,SCALE,LSE}      (q, k: T x (DN+DR), v: T x DV, mask: T bits) -> DV bf16 (LSE: and lse)
+  MaskedMhaFa4{T,NH,DN,DR,DV,BN,DOT,SCALE,LSE}       (q: NH x (DN+DR), k: T x NH x (DN+DR), v: T x NH x DV, mask: T bits)
+                                                     -> NH x DV (LSE: and NH lse): one query token's heads, one mask
+  MaskedMhaContextFa4{C,T,NH,DN,DR,DV,BN,DOT,SCALE}  (q, kc, vc, k, v, mask: C + T bits) -> NH x DV: a token with C
+                                                     keys of context (none at C = 0), mask[0:C] the context's and mask[C:] the
+                                                     new rows'
 """
 from __future__ import annotations
 
@@ -73,8 +73,8 @@ POLY = (0x3F31F519, 0x3E6906A4, 0x3D9DF09D)
 EMU_FREQ, EMU_RES, FRAG = 14, 6, 32
 ACCS = 4
 
-#: GLM-5.3 at TP8 on cc 10.x: as `ragged_mha_trtllm.RAGGED_MHA_BLACKWELL_GLM53`, FA4's 128-key blocks
-MASKED_MHA_BLACKWELL_GLM53 = {"NH": 8, "DN": 192, "DR": 64, "DV": 256, "BN": 128, "DOT": hopper.HopperBF16WgmmaDot16,
+#: GLM-5.3 at TP8 on cc 10.x: as `ragged_mha_trtllm.RAGGED_MHA_TRTLLM_GLM53`, FA4's 128-key blocks
+MASKED_MHA_FA4_GLM53 = {"NH": 8, "DN": 192, "DR": 64, "DV": 256, "BN": 128, "DOT": hopper.HopperBF16WgmmaDot16,
                               "SCALE": 0.0625}
 
 WORD = dict(X.WORD, sub=P.F32SubV2, div=P.F32DivV2, fmax=F32Fmaxf, fma_rm=F32FmaRmV2, shl23=F32BitsShl23, iadd=I32Add,
@@ -86,13 +86,13 @@ def word_steps(B) -> M.Steps:
 
 
 def emulated(c: int, BN: int) -> bool:
-    """Whether the kernel computes the ex2 of place c of a block of BN by `Fa4Ex2Poly_v1` (else MUFU.EX2)."""
+    """Whether the kernel computes the ex2 of place c of a block of BN by `Ex2Poly3_v1` (else MUFU.EX2)."""
     j, k = c // FRAG, (c % FRAG) & ~1
     return j < BN // FRAG - 1 and k % EMU_FREQ >= EMU_FREQ - EMU_RES
 
 
-@composite("Fa4Ex2Poly", 1, [], lambda S: ((("x", F32),), F32), conformance=_CONF)
-def Fa4Ex2Poly(B, S, x):
+@composite("Ex2Poly3", 1, [], lambda S: ((("x", F32),), F32), conformance=_CONF)
+def Ex2Poly3(B, S, x):
     """`ex2_emulation_2`: x clamped at -127 (`max.f32`), r = x + (2^23 + 2^22) rounded down (`add.rm`, here `fma.rm` by 1),
     f = x - (r - (2^23 + 2^22)), the polynomial 1 + f (c1 + f (c2 + f c3)) by `fma.rn`, and its bits plus r's shifted by 23."""
     st = word_steps(B)
@@ -119,10 +119,10 @@ def block_sum(st: M.Steps, p, NVIS: int, seed):
 
 
 def softmax(st: M.Steps, S, s, mask, m_prev=None, l_prev=None):
-    """`MaskedMhaBlackwellSoftmax`'s body on a block's NVIS keys' scores ``s`` and mask bits."""
+    """`MaskedMhaSoftmaxFa4`'s body on a block's NVIS keys' scores ``s`` and mask bits."""
     NVIS, FIRST, BN = S.NVIS, S.FIRST, S.BN
     if BN != ACCS * FRAG or not 1 <= NVIS <= BN:
-        raise ValueError(f"MaskedMhaBlackwellSoftmax: BN={BN} must be {ACCS * FRAG} and 1 <= NVIS={NVIS} <= BN")
+        raise ValueError(f"MaskedMhaSoftmaxFa4: BN={BN} must be {ACCS * FRAG} and 1 <= NVIS={NVIS} <= BN")
     B = st.B
     ninf = st.word(NEG_INF)
     sm = [st.sel(mask[c], s[c], ninf) for c in range(NVIS)]
@@ -133,7 +133,7 @@ def softmax(st: M.Steps, S, s, mask, m_prev=None, l_prev=None):
     sc = st.word(M.scale_log2_bits(S.SCALE))
     minus = st.mul(st.sub(st.word(0), safe), sc)
     x = [st.fma(sm[c], sc, minus) for c in range(NVIS)]
-    p = [B.call(Fa4Ex2Poly, x[c]) if emulated(c, BN) else st.ex2(x[c]) for c in range(NVIS)]
+    p = [B.call(Ex2Poly3, x[c]) if emulated(c, BN) else st.ex2(x[c]) for c in range(NVIS)]
     pb = array_of([st.cvt(v) for v in p])
     if FIRST:
         return tuple_of(m, block_sum(st, p, NVIS, None), pb)
@@ -148,8 +148,8 @@ def _softmax_type(S, bf16=BF16, f32=F32):
             Tuple(f32, f32, Array(S.NVIS, bf16), *(() if S.FIRST else (f32,))))
 
 
-@composite("MaskedMhaBlackwellSoftmax", 1, ["NVIS", "FIRST", "BN", "SCALE"], _softmax_type, conformance=_CONF)
-def MaskedMhaBlackwellSoftmax(B, S, s, mask, m_prev=None, l_prev=None):
+@composite("MaskedMhaSoftmaxFa4", 1, ["NVIS", "FIRST", "BN", "SCALE"], _softmax_type, conformance=_CONF)
+def MaskedMhaSoftmaxFa4(B, S, s, mask, m_prev=None, l_prev=None):
     """A block's online softmax on the scores of its NVIS keys in the row's range, a key whose mask bit is 0 at -inf, from the
     running max and sum before it or, FIRST, the row's first block, from (-inf, +0): the running max, the running sum, bf16(P)
     of each key and, past the first, the correction every column of O takes."""
@@ -161,8 +161,8 @@ def _end_type(S, f32=F32, bf16=BF16):
     return (("m", f32), ("l", f32), ("o", Array(S.DV, f32))), out
 
 
-@composite("MaskedMhaBlackwellEnd", 1, ["DV", "SCALE", "LSE"], _end_type, conformance=_CONF)
-def MaskedMhaBlackwellEnd(B, S, m, l, o):
+@composite("MaskedMhaEndFa4", 1, ["DV", "SCALE", "LSE"], _end_type, conformance=_CONF)
+def MaskedMhaEndFa4(B, S, m, l, o):
     """A row's end: bf16(o * (1 / l)) (`div.rn`, `mul.f32x2`), 0 in place of 1 / l when l is zero or NaN; LSE also
     fma(scale, m, lg2(l) * ln2), -inf there."""
     st = word_steps(B)
@@ -178,7 +178,7 @@ def MaskedMhaBlackwellEnd(B, S, m, l, o):
 
 
 def head(st: M.Steps, S, q, k, v, mask):
-    """`MaskedMhaBlackwellHead`'s body: `head_chain`'s units, called."""
+    """`MaskedMhaHeadFa4`'s body: `head_chain`'s units, called."""
     check_head_statics(S)
     B, T, DN, DR, DV, BN = st.B, S.T, S.DN, S.DR, S.DV, S.BN
     q_nope, q_rope = q[0:DN], q[DN:DN + DR]
@@ -189,13 +189,13 @@ def head(st: M.Steps, S, q, k, v, mask):
         s = []
         for c in range(lo, hi, X.DOT_KEYS):
             nk = min(hi, c + X.DOT_KEYS) - c
-            s += list(B.call(bind(X.SparseMlaBlackwellDots, DR=DR, DV=DN, NK=nk, DOT=S.DOT), q_nope, q_rope, k[c:c + nk]))
-        sm = bind(MaskedMhaBlackwellSoftmax, NVIS=hi - lo, FIRST=first, BN=BN, SCALE=S.SCALE)
+            s += list(B.call(bind(X.SparseMlaDotsTrtllm, DR=DR, DV=DN, NK=nk, DOT=S.DOT), q_nope, q_rope, k[c:c + nk]))
+        sm = bind(MaskedMhaSoftmaxFa4, NVIS=hi - lo, FIRST=first, BN=BN, SCALE=S.SCALE)
         r = B.call(sm, array_of(s), mask[lo:hi]) if first else B.call(sm, array_of(s), mask[lo:hi], m, l)
         m, l = r[0], r[1]
-        vals = bind(X.SparseMlaBlackwellValues, NVIS=hi - lo, FIRST=first, BN=BN, DOT=S.DOT, G=DV, C=0)
+        vals = bind(X.SparseMlaValuesTrtllm, NVIS=hi - lo, FIRST=first, BN=BN, DOT=S.DOT, G=DV, C=0)
         o = B.call(vals, r[2], v[lo:hi]) if first else B.call(vals, r[2], v[lo:hi], r[3], o)
-    return B.call(bind(MaskedMhaBlackwellEnd, DV=DV, SCALE=S.SCALE, LSE=S.LSE), m, l, o)
+    return B.call(bind(MaskedMhaEndFa4, DV=DV, SCALE=S.SCALE, LSE=S.LSE), m, l, o)
 
 
 HEAD_STATICS = ["T", "DN", "DR", "DV", "BN", "DOT", "SCALE", "LSE"]
@@ -208,17 +208,17 @@ def _head_type(S, bf16=BF16, f32=F32):
              ("mask", Array(S.T, BIT))), out)
 
 
-@composite("MaskedMhaBlackwellHead", 1, HEAD_STATICS, _head_type, conformance=_CONF)
-def MaskedMhaBlackwellHead(B, S, q, k, v, mask):
-    """One query head over the T keys of its row's range and their mask bits: each block's `SparseMlaBlackwellDots_v1` units,
-    `MaskedMhaBlackwellSoftmax_v1` and `SparseMlaBlackwellValues_v1{G = DV}`, then `MaskedMhaBlackwellEnd_v1`."""
+@composite("MaskedMhaHeadFa4", 1, HEAD_STATICS, _head_type, conformance=_CONF)
+def MaskedMhaHeadFa4(B, S, q, k, v, mask):
+    """One query head over the T keys of its row's range and their mask bits: each block's `SparseMlaDotsTrtllm_v1` units,
+    `MaskedMhaSoftmaxFa4_v1` and `SparseMlaValuesTrtllm_v1{G = DV}`, then `MaskedMhaEndFa4_v1`."""
     return head(word_steps(B), S, q, k, v, mask)
 
 
 def heads(B, S, T: int, lse: bool, q, k, v, mask):
-    """Each head's `MaskedMhaBlackwellHead_v1{T, LSE}` over its columns of k and v, all on one mask: NH x DV bf16 (and NH lse)."""
+    """Each head's `MaskedMhaHeadFa4_v1{T, LSE}` over its columns of k and v, all on one mask: NH x DV bf16 (and NH lse)."""
     NH, D, DV = S.NH, S.DN + S.DR, S.DV
-    hd = bind(MaskedMhaBlackwellHead, T=T, LSE=lse, **{n: getattr(S, n) for n in HEAD_STATICS if n not in ("T", "LSE")})
+    hd = bind(MaskedMhaHeadFa4, T=T, LSE=lse, **{n: getattr(S, n) for n in HEAD_STATICS if n not in ("T", "LSE")})
     outs, lses = [], []
     for h in range(NH):
         kh = Coll(Array(T, Array(D, BF16)), strided_view(k, h * D, D, NH * D, 1, T * D))
@@ -238,9 +238,9 @@ def _token_type(S, bf16=BF16, f32=F32):
              ("v", Array(S.T, Array(S.NH, Array(S.DV, bf16)))), ("mask", Array(S.T, BIT))), out)
 
 
-@composite("MaskedMhaBlackwell", 1, ["T", "NH"] + HEAD_STATICS[1:], _token_type, conformance=_CONF)
-def MaskedMhaBlackwell(B, S, q, k, v, mask):
-    """One query token's NH heads over its row's T keys and one mask (head h reads column h of k and v): `MaskedMhaBlackwellHead_v1`
+@composite("MaskedMhaFa4", 1, ["T", "NH"] + HEAD_STATICS[1:], _token_type, conformance=_CONF)
+def MaskedMhaFa4(B, S, q, k, v, mask):
+    """One query token's NH heads over its row's T keys and one mask (head h reads column h of k and v): `MaskedMhaHeadFa4_v1`
     each."""
     r = heads(B, S, S.T, S.LSE, q, k, v, mask)
     return tuple_of(*r) if S.LSE else r
@@ -254,14 +254,14 @@ def _context_type(S, bf16=BF16):
              ("mask", Array(S.C + S.T, BIT)))), Array(S.NH, Array(S.DV, bf16))
 
 
-@composite("MaskedMhaBlackwellContext", 1, ["C", "T", "NH", "DN", "DR", "DV", "BN", "DOT", "SCALE"], _context_type,
+@composite("MaskedMhaContextFa4", 1, ["C", "T", "NH", "DN", "DR", "DV", "BN", "DOT", "SCALE"], _context_type,
            conformance=_CONF)
-def MaskedMhaBlackwellContext(B, S, q, *ops):
+def MaskedMhaContextFa4(B, S, q, *ops):
     """A token at position T - 1 of its new rows with C keys of context: `MergeAttnStates_v1{NH, DV}` of its heads over the context
-    (the prefix, `MaskedMhaBlackwellHead_v1{T = C, LSE}` on mask[0:C]; at C = 0 vLLM's (+0, -inf)) and over its new rows (the
+    (the prefix, `MaskedMhaHeadFa4_v1{T = C, LSE}` on mask[0:C]; at C = 0 vLLM's (+0, -inf)) and over its new rows (the
     suffix, on mask[C:C + T])."""
     if S.C < 0:
-        raise ValueError(f"MaskedMhaBlackwellContext: C={S.C} keys of context")
+        raise ValueError(f"MaskedMhaContextFa4: C={S.C} keys of context")
     kc, vc, k, v, mask = ops if S.C else (None, None, *ops)
     suf, suf_lse = heads(B, S, S.T, True, q, k, v, mask[S.C:S.C + S.T])
     if S.C:
@@ -279,33 +279,33 @@ def head_units(T: int, S) -> list[tuple[object, int]]:
     BN, DN, DR, DV = (int(S[n]) for n in ("BN", "DN", "DR", "DV"))
     for t in range(-(-T // BN)):
         lo, hi = t * BN, min(T, (t + 1) * BN)
-        out += [(bind(X.SparseMlaBlackwellDots, DR=DR, DV=DN, NK=min(hi, c + X.DOT_KEYS) - c, DOT=S["DOT"]), 1)
+        out += [(bind(X.SparseMlaDotsTrtllm, DR=DR, DV=DN, NK=min(hi, c + X.DOT_KEYS) - c, DOT=S["DOT"]), 1)
                 for c in range(lo, hi, X.DOT_KEYS)]
-        out.append((bind(MaskedMhaBlackwellSoftmax, NVIS=hi - lo, FIRST=t == 0, BN=BN, SCALE=S["SCALE"]), 1))
-        out.append((bind(X.SparseMlaBlackwellValues, NVIS=hi - lo, FIRST=t == 0, BN=BN, DOT=S["DOT"], G=DV, C=0), 1))
+        out.append((bind(MaskedMhaSoftmaxFa4, NVIS=hi - lo, FIRST=t == 0, BN=BN, SCALE=S["SCALE"]), 1))
+        out.append((bind(X.SparseMlaValuesTrtllm, NVIS=hi - lo, FIRST=t == 0, BN=BN, DOT=S["DOT"], G=DV, C=0), 1))
     return out
 
 
 def head_chain(row) -> list[tuple[object, int]]:
-    """The units a `MaskedMhaBlackwell*_v1` binding ``row`` is cut into (its body's Calls), each Definition bound and how many."""
+    """The units a `MaskedMhaFa4*_v1` binding ``row`` is cut into (its body's Calls), each Definition bound and how many."""
     defn = getattr(row, "defn", None)
-    if defn not in (MaskedMhaBlackwellHead, MaskedMhaBlackwell, MaskedMhaBlackwellContext):
-        raise ValueError(f"head_chain cuts a MaskedMhaBlackwell*_v1 binding, not {row!r}")
+    if defn not in (MaskedMhaHeadFa4, MaskedMhaFa4, MaskedMhaContextFa4):
+        raise ValueError(f"head_chain cuts a MaskedMhaFa4*_v1 binding, not {row!r}")
     S = row.bindings
-    NH = 1 if defn is MaskedMhaBlackwellHead else int(S["NH"])
-    calls = [(int(S["T"]), defn is MaskedMhaBlackwellContext or bool(S["LSE"]))]
-    if defn is MaskedMhaBlackwellContext and int(S["C"]):
+    NH = 1 if defn is MaskedMhaHeadFa4 else int(S["NH"])
+    calls = [(int(S["T"]), defn is MaskedMhaContextFa4 or bool(S["LSE"]))]
+    if defn is MaskedMhaContextFa4 and int(S["C"]):
         calls.append((int(S["C"]), True))
     out: list[tuple[object, int]] = []
     for T, with_lse in calls:
         out += [(b, n * NH) for b, n in head_units(T, S)]
-        out.append((bind(MaskedMhaBlackwellEnd, DV=int(S["DV"]), SCALE=S["SCALE"], LSE=with_lse), NH))
-    if defn is MaskedMhaBlackwellContext:
+        out.append((bind(MaskedMhaEndFa4, DV=int(S["DV"]), SCALE=S["SCALE"], LSE=with_lse), NH))
+    if defn is MaskedMhaContextFa4:
         out.append((bind(MergeAttnStates, NH=NH, D=int(S["DV"])), 1))
     return M.merged(out)
 
 
-MASKED_MHA_BLACKWELL_COMPOSITES = [Fa4Ex2Poly, MaskedMhaBlackwellSoftmax, MaskedMhaBlackwellEnd, MaskedMhaBlackwellHead,
-                                   MaskedMhaBlackwell, MaskedMhaBlackwellContext]
+MASKED_MHA_FA4_COMPOSITES = [Ex2Poly3, MaskedMhaSoftmaxFa4, MaskedMhaEndFa4, MaskedMhaHeadFa4,
+                                   MaskedMhaFa4, MaskedMhaContextFa4]
 #: each family serving stages as its cut, never whole (circuit-check's ``block`` holds each unit to the Flock block)
-CUTS = {"MaskedMhaBlackwellHead_v1": head_chain, "MaskedMhaBlackwell_v1": head_chain, "MaskedMhaBlackwellContext_v1": head_chain}
+CUTS = {"MaskedMhaHeadFa4_v1": head_chain, "MaskedMhaFa4_v1": head_chain, "MaskedMhaContextFa4_v1": head_chain}

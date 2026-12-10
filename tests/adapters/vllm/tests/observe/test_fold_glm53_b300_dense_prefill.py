@@ -1,6 +1,6 @@
 """GLM-5.3's dense MHA prefill on the B300 (vLLM d9105ea80's TRT-LLM ragged backend over the FP8 cache), folded: q_pe rotated in place
-a head at a time, q concatenated, each new row one `RaggedMhaBlackwell_v1` over its request's first T new rows, and with context the
-context's rows read back from the e4m3 cache under k_scale and each row one `RaggedMhaBlackwellContext_v1` at the merge; on a target
+a head at a time, q concatenated, each new row one `RaggedMhaTrtllm_v1` over its request's first T new rows, and with context the
+context's rows read back from the e4m3 cache under k_scale and each row one `RaggedMhaContextTrtllm_v1` at the merge; on a target
 whose ``dense_mha_prefill`` is not TRT-LLM's ragged MHA, every launch of the path is refused by name."""
 from __future__ import annotations
 
@@ -80,7 +80,7 @@ def test_a_chunk_without_context_is_one_ragged_mha_a_row_over_its_first_t_new_ro
     _through_the_cat(ctx)
     r = D.DsaDensePrefill().match(_ragged(12, True, False, NEW_K, NEW_V, view(66, (2, 8, 256), "bfloat16")), ctx)
     assert isinstance(r, Group) and r.pattern == "dsa.dense_prefill"
-    assert [spec_label(p.spec) for p in r.parts] == [f"RaggedMhaBlackwell_v1{{T={t},{STATICS},LSE=False}}" for t in (1, 2)]
+    assert [spec_label(p.spec) for p in r.parts] == [f"RaggedMhaTrtllm_v1{{T={t},{STATICS},LSE=False}}" for t in (1, 2)]
     second = r.parts[1]
     assert second.operands == (Shared(view(62, (8, 256), "bfloat16", offset=2048, strides=(256, 1))),
                                Shared(NEW_K), Shared(NEW_V)) and second.attribution == (("a", 1),)
@@ -110,7 +110,7 @@ def test_a_chunk_with_context_reads_its_context_from_the_e4m3_cache_and_is_one_r
                                               view(66, (2, 8, 256), "bfloat16"), view(68, (8, 2)), None, None]), ctx)
     assert isinstance(merged, Group)
     assert [spec_label(p.spec) for p in merged.parts] == [
-        f"RaggedMhaBlackwellContext_v1{{C=3,T={t},{STATICS}}}" for t in (1, 2)]
+        f"RaggedMhaContextTrtllm_v1{{C=3,T={t},{STATICS}}}" for t in (1, 2)]
     assert merged.parts[0].operands == (Shared(view(62, (8, 256), "bfloat16", strides=(256, 1))), Shared(ck), Shared(cv),
                                         Shared(view(64, (1, 8, 256), "bfloat16")),
                                         Shared(view(65, (1, 8, 256), "bfloat16", strides=(3584, 448, 1))))
