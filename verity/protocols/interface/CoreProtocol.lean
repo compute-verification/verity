@@ -1,6 +1,5 @@
 module
 
-public import Base.Ratio
 public import CoreProtocol.Period
 public import CoreProtocol.Profile
 public import CoreProtocol.Protocol
