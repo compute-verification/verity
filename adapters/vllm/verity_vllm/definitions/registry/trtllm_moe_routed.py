@@ -2,7 +2,7 @@
 on cc 10.x: `registry.trtllm_moe`'s routing, GEMM1, activation, GEMM2 and finalize chained over the token's TOPK slots, the expert
 of each slot gathered from the whole stack inside the body, since a slot's expert is the router's output (data), not structure.
 
-    TrtllmRoutedExperts{E,TOPK,SCALE,H,I}
+    MoeFfnTrtllm{E,TOPK,SCALE,H,I}
         (logits: E f32, bias: E f32, x: H e4m3, sx: H/128 f32,
          w13: E x 2I x H e4m3, s13: E x 2I/128 x H/128 f32, w2: E x H x I e4m3, s2: E x H/128 x I/128 f32) -> H bf16
 
@@ -51,8 +51,8 @@ def _expert(B, e, stack, E: int, N: int, K: int, word, row) -> Coll:
     return Coll(Array(N, Array(K, word)), concat([r.refs for r in rows]))
 
 
-@composite("TrtllmRoutedExperts", 1, ["E", "TOPK", "SCALE", "H", "I"], _sig, conformance=_CONF)
-def TrtllmRoutedExperts(B, S, logits, bias, x, sx, w13, s13, w2, s2):
+@composite("MoeFfnTrtllm", 1, ["E", "TOPK", "SCALE", "H", "I"], _sig, conformance=_CONF)
+def MoeFfnTrtllm(B, S, logits, bias, x, sx, w13, s13, w2, s2):
     """The module docstring's chain on one token."""
     E, H, I = S.E, S.H, S.I
     if H % G or I % G:
@@ -73,7 +73,7 @@ def TrtllmRoutedExperts(B, S, logits, bias, x, sx, w13, s13, w2, s2):
 
 
 def routed_rows(logits, bias, x, sx, w13, s13, w2, s2, *, E, TOPK, SCALE, H, I):
-    """`TrtllmRoutedExperts_v1` on N tokens with `trtllm_moe_twins`, each slot's expert indexed: every input."""
+    """`MoeFfnTrtllm_v1` on N tokens with `trtllm_moe_twins`, each slot's expert indexed: every input."""
     n = np.asarray(logits).shape[0]
     out = np.zeros((n, H), dtype=np.uint16)
     for t in range(n):
@@ -92,6 +92,6 @@ def routed_rows(logits, bias, x, sx, w13, s13, w2, s2, *, E, TOPK, SCALE, H, I):
     return out, None
 
 
-register_kernel(TrtllmRoutedExperts, routed_rows, domain="every token")
+register_kernel(MoeFfnTrtllm, routed_rows, domain="every token")
 
-TRTLLM_MOE_ROUTED_COMPOSITES = [TrtllmRoutedExperts]
+TRTLLM_MOE_ROUTED_COMPOSITES = [MoeFfnTrtllm]

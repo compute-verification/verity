@@ -1,4 +1,4 @@
-"""`TrtllmRoutedExperts_v1`: its numpy kernel is its reference on random tokens, and the fold's strided view of vLLM's stored
+"""`MoeFfnTrtllm_v1`: its numpy kernel is its reference on random tokens, and the fold's strided view of vLLM's stored
 TRT-LLM expert stack reads back the w31 rows the Definition takes."""
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def test_the_kernel_is_the_reference_on_random_tokens():
     args = [rng.standard_normal((n, E)).astype(np.float32).view(np.uint32),
             np.repeat((rng.standard_normal((1, E)) * 0.1).astype(np.float32).view(np.uint32), n, axis=0),
             _e4m3(rng, (n, H)), _scales(rng, (n, H // 128), -8, -4), *(np.repeat(s, n, axis=0) for s in shared)]
-    D = bind(R.TrtllmRoutedExperts, E=E, TOPK=TOPK, SCALE=SCALE, H=H, I=I)
+    D = bind(R.MoeFfnTrtllm, E=E, TOPK=TOPK, SCALE=SCALE, H=H, I=I)
     got = evaluate_batch(D, *args)
     assert got.shape == (n, H) and not (got[0] == got[1]).all()
     assert (evaluate_batch(D, *(a[:1] for a in args), kernel="reference")[0] == got[0]).all()

@@ -12,5 +12,5 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
     from verity_vllm.definitions.registry import trtllm_moe_routed as X
 
     return [
-        ("TrtllmRoutedExperts_v1/small", lambda: bind(X.TrtllmRoutedExperts, E=2, TOPK=1, SCALE=2.5, H=128, I=128)),
+        ("MoeFfnTrtllm_v1/small", lambda: bind(X.MoeFfnTrtllm, E=2, TOPK=1, SCALE=2.5, H=128, I=128)),
     ]

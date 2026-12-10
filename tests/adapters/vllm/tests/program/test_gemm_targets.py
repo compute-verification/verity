@@ -142,9 +142,11 @@ def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
                           "masked_mha_prefill": "fa4_masked", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
                           "dsa_mqa_logits": "deepgemm_blackwell", "bf16_linear": "cublas", "bf16_f32out": "cublas",
                           "fp8_moe_experts": "trtllm_moe", "router_gemm": "cutedsl_ll_bf16_cc10x"}
-    for key in ("glm53_b300_sparse_mla_capture", "glm53_b300_fp8_capture", "glm53_b300_mqa_logits_capture", "glm53_b300_fp8_decode_capture",
-                "glm53_b300_prefill_capture", "glm53_b300_cublas_routes", "glm53_trtllm_moe_capture", "glm53_b300_router_capture"):
-        assert any(EVIDENCE[key]["run_record"] in e for e in gt.evidence)
+    for key, field in (("glm53_b300_sparse_mla_capture", "run_record"), ("glm53_block_fp8_capture/v4", "b300_run_record"),
+                       ("glm53_b300_mqa_logits_capture", "run_record"), ("glm53_b300_fp8_decode_capture", "run_record"),
+                       ("glm53_b300_prefill_capture", "run_record"), ("glm53_bf16_gemm_capture", "b300_run_record"),
+                       ("glm53_trtllm_moe_capture", "run_record"), ("glm53_bf16_gemm_capture", "b300_router_run_record")):
+        assert any(EVIDENCE[key][field] in e for e in gt.evidence)
     with pytest.raises(GT.UnregisteredGemmTarget, match="'blackwell_ultra' is registered for served Builds only"):
         GT.gemm_target_for((10, 3))
     for launch in ("bf16_moe_tuned_tile",):

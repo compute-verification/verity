@@ -8,7 +8,7 @@
                         writing the op's first output
   the prepare step      `per_token_group_fp8_quant(hidden, scale_ue8m0)`  -> `Fp8GroupQuantUe8m0_v1{H,128}`
   the routed experts    `flashinfer.fused_moe.trtllm_fp8_block_scale_moe` (the capture's Python entry)
-                        -> `TrtllmRoutedExperts_v1{E,TOPK,SCALE,H,I}` per token, writing the op's second output
+                        -> `MoeFfnTrtllm_v1{E,TOPK,SCALE,H,I}` per token, writing the op's second output
 
 and everything else in the scope, the transposed scale copy and the workspaces among it, is glue (moves and allocs).  The
 weights reach the call as vLLM stores them for it: w31 order, `shuffle_matrix_a`'s row map at epilogue tile 64 (16-row blocks,
@@ -159,7 +159,7 @@ class MoEFusedSharedExpertsTrtllm:
 
     def _routed(self, node: TreeNode, ctx: StepContext, call: TreeNode, quant: TreeNode, hidden: ViewDesc, routed_out: ViewDesc,
                 hint: str) -> list[tuple[int, Any]] | Unsupported:
-        """The prepare step's quant and the TRT-LLM call as one `TrtllmRoutedExperts_v1` per token."""
+        """The prepare step's quant and the TRT-LLM call as one `MoeFfnTrtllm_v1` per token."""
         C = self.config
         E, TOPK, H, INTER, M = C["NUM_EXPERTS"], C["TOPK"], C["H"], C["I"], hidden.shape[0]
         rsf = float(as_float(C["ROUTED_SCALING_FACTOR"]) or 0.0)
@@ -210,7 +210,7 @@ class MoEFusedSharedExpertsTrtllm:
         if not (isinstance(y, ViewDesc) and y.shape == (M, H) and y.dtype == "bfloat16" and is_row_major(y) and y.alloc == routed_out.alloc):
             return unsupported(node, "the TRT-LLM call does not return the op's second output as a row-major bf16 [M,H] view",
                                out=[repr(v) for v in out], routed=repr(routed_out))
-        spec = bind(trtllm_moe_routed.TrtllmRoutedExperts, E=E, TOPK=TOPK, SCALE=rsf, H=H, I=INTER)
+        spec = bind(trtllm_moe_routed.MoeFfnTrtllm, E=E, TOPK=TOPK, SCALE=rsf, H=H, I=INTER)
         c = Compute(spec, M, (PerRow(logits), Shared(bias), PerRow(xq), PerRow(xs), Shared(lw13), Shared(s13), Shared(lw2), Shared(s2)),
                     (PerRow(y),), (call.id,), hint=f"{hint}/routed", kernels=("trtllm_fp8_block_scale_moe",),
                     attribution=tuple(ctx.start.rows), pattern=self.name, roots=(None, _root(ctx, bias), None, None, *names))
