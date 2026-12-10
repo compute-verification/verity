@@ -73,7 +73,9 @@
 # and recorded like the rest, and the table and the cost say how many were left out. WARM_S is the seconds of the
 # warm-up load every lifetime begins with (20; a short pass of vLLM's client under it), and WARM_S=0 sends none: a
 # pass LEAVE_OUT leaves out warms the server as it does. A replay names the lifetime it replays
-# (REPLAY_FROM=OUT/<arm>.K). STARTUP_S is the seconds an arm's server has to come up (1800).
+# (REPLAY_FROM=OUT/<arm>.K). STARTUP_S is the seconds an arm's server has to come up (1800). RECORD_MODES=off,full,lean,...
+# switches a recording arm's record pass by pass on one engine (serve_tax.py run --record-modes), and MTP_PROBE=1 reads
+# the speculative decoder's acceptance greedy and sampled after the passes (--mtp-probe).
 # The number is not given without the row on a repeated prefix under it, which is load prefix's, served in a job of its
 # own (--loads prefix --arms "compiled no-prefix-cache two-stage": its cost is the row alone) and joined with WITH.
 # An arm behind the network attester (tick-certifier) is served by two commands, and this script is the node's:
@@ -342,6 +344,8 @@ if [ "${1:-}" = leased ]; then
   [ -n "${EDGES_S:-}" ] && count+=(--edges-s "$EDGES_S" --save-kv "${SAVE_KV:-1}" --kv-dir "$KV_DIR")
   [ -n "${EDGES_EVERY_S:-}" ] && count+=(--edges-every-s "$EDGES_EVERY_S" ${SAVE_KV:+--save-kv "$SAVE_KV"} --kv-copy "${KV_COPY:-all}")
   [ -n "${WARM_S:-}" ] && count+=(--warm-s "$WARM_S")
+  [ -n "${RECORD_MODES:-}" ] && count+=(--record-modes "$RECORD_MODES")
+  [ "${MTP_PROBE:-0}" = 1 ] && count+=(--mtp-probe)
   [ -n "${DRAIN_S:-}" ] && count+=(--drain-s "$DRAIN_S")
   # the server lifetimes in order: the arms as named, then turned round, and so on (LIFETIMES), so that two arms'
   # lifetimes of one number are neighbours in time, or the turned order first (TURNED=1); with one lifetime an arm's

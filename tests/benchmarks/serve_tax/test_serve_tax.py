@@ -2544,3 +2544,37 @@ def test_a_job_naming_the_canonical_selectors_build_serves_them_on_the_canonical
     assert on["VERITY_DSA_TOPK"] == "canonical-ext" and on[S.TOPK_EXT_ENV] == "/ext"
     assert S.arm_env(S.ARMS["prod-record-bisect"], job)["VERITY_DSA_TOPK"] == "canonical-bisect"
     assert S.arm_env(S.ARMS["prod"], job) == {}
+
+
+def test_record_modes_name_the_plugins_mode_file_and_are_refused_for_an_arm_without_the_step_trace(tmp_path):
+    env = {S.PLUGIN_ENV: json.dumps({"out": str(tmp_path), "record": True})}
+    a = NS(record_modes="off,full,lean", arm="prod-record-routes")
+    assert S.record_modes(a, S.ARMS["prod-record-routes"], env, tmp_path) == ["off", "full", "lean"]
+    assert (tmp_path / S.RECORD_MODE).read_text() == "off"
+    assert json.loads(env[S.PLUGIN_ENV])["record_modes"] == str(tmp_path / S.RECORD_MODE)
+    assert S.record_modes(NS(record_modes=None), S.ARMS["compiled"], {}, tmp_path) == []
+    for arm, modes in (("compiled", "off,full"), ("prod-record-routes", "off,on")):
+        with pytest.raises(SystemExit, match="--record-modes"):
+            S.record_modes(NS(record_modes=modes, arm=arm), S.ARMS[arm], dict(env), tmp_path)
+
+
+def test_the_mtp_probe_reads_the_draft_counters_and_the_accepted_ones_by_position(monkeypatch):
+    import mtp_probe as M
+
+    text = ('vllm:spec_decode_num_draft_tokens_total{engine="0",model_name="m"} 10.0\n'
+            'vllm:spec_decode_num_accepted_tokens_total{engine="0",model_name="m"} 4.0\n'
+            'vllm:spec_decode_num_accepted_tokens_per_pos_total{engine="0",model_name="m",position="0"} 3.0\n'
+            'vllm:spec_decode_num_accepted_tokens_per_pos_total{engine="0",model_name="m",position="1"} 1.0\n'
+            '# HELP vllm:spec_decode_num_drafts_total drafts\n')
+
+    class Answer:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return text.encode()
+    monkeypatch.setattr(M.urllib.request, "urlopen", lambda url, timeout: Answer())
+    assert M.counters(1) == {"draft_tokens": 10.0, "accepted": 4.0, "pos0": 3.0, "pos1": 1.0}

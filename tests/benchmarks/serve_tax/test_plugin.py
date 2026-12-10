@@ -212,6 +212,63 @@ def test_served_ids_keeps_each_finished_requests_prompt_ids_and_served_ids(tmp_p
     assert not done[0].open
 
 
+class Stepping(Scheduler):
+    """Each step schedules one token of every request it holds, and its output is the step's ``mro``."""
+
+    def schedule(self):
+        return NS(total_num_scheduled_tokens=len(self.requests), num_scheduled_tokens=dict.fromkeys(self.requests, 1),
+                  scheduled_new_reqs=[], scheduled_cached_reqs=None, preempted_req_ids=())
+
+    def update_from_output(self, so, mro):
+        return {0: NS(outputs=mro)}
+
+
+def test_record_modes_switch_the_record_between_passes_and_tally_each_mode_left(tmp_path, monkeypatch):
+    """`RecordModes`: under ``full`` the trace keeps its records and writes them, under ``off`` the trace and the served
+    ids record nothing, and under ``lean`` (the server's trace) the trace writes them and keeps none. A change tells the
+    sink the mode left, with its steps and the engine thread's seconds in the record."""
+    ids_lines: list = []
+    monkeypatch.setattr(P, "_lines_behind", lambda path: ids_lines.append)
+    sched = Stepping()
+    trace, ids, hooks = P.install(sched, {"out": str(tmp_path), "private": str(tmp_path / "p"), "record": True, "ids": True})
+    assert not trace.keep
+    mode, left, now = tmp_path / "record_mode", [], [0.0]
+    mode.write_text("full")
+
+    def tick() -> float:
+        now[0] += 1.0
+        return now[0]
+    modes = P.RecordModes(mode, left.append, clock=tick, poll=False)
+    modes.trace(trace)
+    modes.ids(ids, tmp_path / "ids.jsonl")
+    out = lambda rid, done=None: NS(request_id=rid, new_token_ids=[1], finish_reason=done, stop_reason=None)   # noqa: E731
+
+    def serve(rid: str) -> None:
+        sched.add_request(Request(rid, [5, 6]))
+        for done in (None, 1):
+            sched.update_from_output(sched.schedule(), [out(rid, done)])
+            sched.finish_requests([rid], "done") if done else None
+
+    serve("a")
+    mode.write_text("off")
+    modes.check()
+    serve("b")
+    mode.write_text("lean")
+    modes.check()
+    serve("c")
+    trace.drain()
+    steps = [json.loads(x) for x in trace.path.read_text().splitlines() if '"step"' in x]
+    assert [s["rows"][0][0] for s in steps if s["kind"] == "step"] == ["a", "a", "c", "c"]
+    assert [(r["kind"], r.get("request") or r["rows"][0][0]) for r in trace.records] == [
+        ("arrive", "a"), ("step", "a"), ("step", "a"), ("finish", "a")]
+    assert [x["id"] for x in ids_lines] == ["a", "c"]
+    assert [(x["mode"], x["next"], x["steps"]) for x in left] == [("full", "off", 2), ("off", "lean", 0)]
+    assert (left[0]["record_s"], left[0]["emit_s"]) == (6.0, 4.0)   # a step record's seconds hold its emit's clock reads
+    assert left[0]["ids_s"] > 0 and left[1]["record_s"] == left[1]["ids_s"] == 0
+    hooks.uninstall()
+    trace.uninstall()
+
+
 def test_history_tables_start_on_rank_0_at_the_first_step_with_a_kv_cache_outside_a_capture(monkeypatch):
     """``boundary_rows.tables``: rank 0's step hook, channel and builder (`rank0_tables`) are made at the first step with
     a KV cache that is neither a dummy run nor captured, the builder starts answering the channel then, and the hook

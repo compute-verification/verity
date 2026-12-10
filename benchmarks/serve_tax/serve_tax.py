@@ -2144,6 +2144,7 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
         env = server_env(arm, srv, site, tick, a.window_s, edges, a.boundary_rows, model.check, private,
                          front, lifetime_settings(getattr(a, "scheme_settings", None), a.lifetime))
         check_plugins(env, arm)
+        modes = record_modes(a, arm, env, srv)
     except SystemExit:
         shutil.rmtree(out / ".site", ignore_errors=True)
         raise
@@ -2225,6 +2226,9 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
                       f"{need:.0f} s, more than is left to --stop-at {a.stop_at}", flush=True)
                 break
             ok = None if front is not None else reset_prefix_cache(port)
+            mode = modes[(rep - 1) % len(modes)] if modes else None
+            if mode is not None:
+                switch_record(srv, mode)
             d = out / name / f"rep-{rep}"
             for pattern, at in (("tick.*.jsonl", tick_at), (RESETS, resets_at)):
                 tail_records(srv, pattern, at)
@@ -2234,18 +2238,24 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
             if front is not None:
                 resets = tail_records(srv, RESETS, resets_at)
                 ok = bool(resets) and all(r["reset"] for r in resets)
-            m |= {"load": name, "rep": rep, "prefix_cache_reset": ok,
+            m |= {"load": name, "rep": rep, "prefix_cache_reset": ok, **({"record_mode": mode} if mode else {}),
                   "schedule": {k: after[k] - before[k] for k in after},
                   "counts": {**({"tick": tick_counts(tail_records(srv, "tick.*.jsonl", tick_at))} if arm.tick else {}),
                              **({"topk_calls": {p: n - calls.get(p, 0) for p, n in topk_calls(topk_log).items()}}
                                 if topk_log else {})}}
             (d / "meta.json").write_text(json.dumps(m, indent=1))
-            meta["loads"].append({k: m[k] for k in ("load", "rep", "rate", "requests", "unfinished", "wall_s", "t0_unix")})
+            meta["loads"].append({k: m[k] for k in ("load", "rep", "rate", "requests", "unfinished", "wall_s", "t0_unix",
+                                                    "record_mode") if k in m})
             (out / "meta.json").write_text(json.dumps(meta, indent=1))
             at = at_rung(m["concurrency"]) if bench else f"at {m['rate']:g}/s"
             print(f"[serve-tax] {name} rep {rep}: {m['requests']} requests {at}, wall {m['wall_s']} s, "
                   f"unfinished {m['unfinished']}, unserved {m['unserved']}", flush=True)
             finished += m["requests"] - m["unfinished"]
+        if getattr(a, "mtp_probe", False):
+            import mtp_probe
+
+            meta["mtp_probe"] = mtp_probe.probe(port, model.served, out / "mtp_probe", SAMPLED)
+            print(f"[serve-tax] MTP probe: {json.dumps(meta['mtp_probe'])}", flush=True)
         if "boundary_rows" in arm.plugin:
             meta["boundary_commits"] = await_commits(srv, finished, a.commit_wait_s)
             print(f"[serve-tax] boundary commits: {meta['boundary_commits']}", flush=True)
@@ -2266,6 +2276,32 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
 
 #: the server's records of the prefix cache emptied by its engine once idle (`servetax_plugin.IdleReset`)
 RESETS = "prefix_resets.*.jsonl"
+#: the file in the server's directory that names its record's mode (`servetax_plugin.RecordModes`)
+RECORD_MODE = "record_mode"
+
+
+def record_modes(a: argparse.Namespace, arm: Arm, env: dict[str, str], srv: Path) -> list[str]:
+    """``--record-modes``'s list, its first mode written for the server's start and the file named in the plugin's
+    configuration; refused for an arm without the step trace."""
+    if not getattr(a, "record_modes", None):
+        return []
+    from servetax_plugin import RecordModes
+
+    modes = a.record_modes.split(",")
+    if "record" not in arm.plugin or set(modes) - set(RecordModes.MODES):
+        raise SystemExit(f"--record-modes: modes of {RecordModes.MODES} for an arm with the step trace, not {modes} "
+                         f"on arm {a.arm} (plugin {list(arm.plugin)})")
+    (srv / RECORD_MODE).write_text(modes[0])
+    env[PLUGIN_ENV] = json.dumps({**json.loads(env[PLUGIN_ENV]), "record_modes": str(srv / RECORD_MODE)})
+    return modes
+
+
+def switch_record(srv: Path, mode: str) -> None:
+    """The record's mode for the next pass, once the plugin's poll has read it."""
+    from servetax_plugin import RecordModes
+
+    (srv / RECORD_MODE).write_text(mode)
+    time.sleep(4 * RecordModes.POLL_S)
 
 
 def tail_records(d: Path, pattern: str, at: dict[str, int]) -> list[dict]:
@@ -5050,6 +5086,12 @@ def main(argv: list[str] | None = None) -> int:
                         "of greedy, naming its user; an arm that keeps the record is sent that user's seed too "
                         "(user_seed, sends_seed), another in each server lifetime (--lifetime), and a stock arm none")
     r.add_argument("--reps", type=int, default=3)
+    r.add_argument("--record-modes", metavar="MODE,...",
+                   help="a recording arm's record for each pass in turn, the list repeated over the reps "
+                        "(servetax_plugin.RecordModes: off, full, lean), so one engine reads the record's cost")
+    r.add_argument("--mtp-probe", action="store_true",
+                   help="after the passes, the speculative decoder's acceptance greedy and sampled on chat and on "
+                        "random-token prompts, with the target's probabilities (mtp_probe.py), into mtp_probe/")
     r.add_argument("--lifetime", type=int, metavar="K",
                    help="this server lifetime's number among the arm's in the job, from 1 (run.sh's LIFETIMES): a cost "
                         "pairs lifetime K's passes of its two arms (lifetimes)")
