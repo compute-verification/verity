@@ -104,7 +104,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import traceback
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -118,6 +117,12 @@ from verity.circuits.ops.fp32 import f32_sub_bits as sub
 
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
+from tests.properties.capture_run import error as _error
+from tests.properties.capture_run import load as _load
+from tests.properties.capture_run import save as _save
+from tests.properties.capture_run import u16 as _u16
+from tests.properties.capture_run import u32 as _u32
+from tests.properties.capture_run import u8 as _u8
 from verity_vllm.definitions.numerics.fp8_twins import np_f32_to_e4m3_sat
 from verity_vllm.definitions.registry import boolean_rope as BR
 from verity_vllm.definitions.registry import dsa
@@ -178,10 +183,6 @@ PTX_COUNT = re.compile(r"\b(fma\.rn(?:\.ftz)?\.f32|mul(?:\.rn)?(?:\.ftz)?\.f32|s
 KERNELS = ("_fused_norm_rope_kernel", "_fused_q_kernel")
 
 
-def _error(e: BaseException) -> str:
-    return "".join(traceback.format_exception_only(type(e), e)).strip()[-600:] + " | " + traceback.format_exc(limit=-3)[-900:]
-
-
 # ------------------------------------------------------------------------------------------------------------------------- env
 def environment(work: Path) -> tuple[dict[str, str], dict[str, str]]:
     """vLLM's defaults (`served_defaults`), a served engine's toolchain (`CUDA_HOME` and its `bin`
@@ -229,37 +230,6 @@ def stack() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------------------------------------------- word helpers
-def _u8(t) -> np.ndarray:
-    import torch
-
-    return t.contiguous().view(torch.uint8).cpu().numpy()
-
-
-def _u16(t) -> np.ndarray:
-    import torch
-
-    return t.contiguous().view(torch.int16).cpu().numpy().view(np.uint16)
-
-
-def _u32(t) -> np.ndarray:
-    import torch
-
-    return t.contiguous().view(torch.int32).cpu().numpy().view(np.uint32)
-
-
-def _save(d: Path, **arrays: np.ndarray) -> dict[str, str]:
-    d.mkdir(parents=True, exist_ok=True)
-    out = {}
-    for k, a in arrays.items():
-        np.save(d / f"{k}.npy", np.ascontiguousarray(a))
-        out[k] = str(d / f"{k}.npy")
-    return out
-
-
-def _load(paths: dict[str, str]) -> dict[str, np.ndarray]:
-    return {k: np.load(p, mmap_mode="r") for k, p in paths.items()}
-
-
 def _chunks(n: int, step: int) -> list[tuple[int, int]]:
     return [(i, min(n, i + step)) for i in range(0, n, step)]
 

@@ -14,10 +14,11 @@ that the provers' side of ``verity`` already has is keyed with detail ``"verity"
 are violations: ``verity``'s is the one to keep.  That side is the importable modules, tests aside, of the directories
 its units are in (``PROVER_PLACES``).
 
-The capture scripts under ``tests/properties/`` (every module but the tests) are compared the same way at any length
-(``PROPERTIES_MIN_LINES``), against themselves, ``verity_vllm`` and that side of ``verity``, with their own allowlist,
-``allowlists/p13_duplicate_bodies_properties.json``: detail ``"tests/properties"`` when only the scripts have the body, else
-the top directory of the copy to keep.
+The capture scripts under ``tests/properties/`` (every module but the tests and ``capture_run.py``) are compared the same
+way at any length (``PROPERTIES_MIN_LINES``), against themselves, ``verity_vllm``, that side of ``verity`` and the scripts'
+shared helpers in ``capture_run.py``, with their own allowlist, ``allowlists/p13_duplicate_bodies_properties.json``: detail
+``"tests/properties"`` when only the scripts have the body, else where the copy to keep is (``verity_vllm``, ``verity`` or
+``tests/properties/capture_run.py``).
 """
 from __future__ import annotations
 
@@ -48,6 +49,9 @@ PROPERTIES = R.TESTS / "properties"
 PROPERTIES_KEY = "tests/properties"
 PROPERTIES_NAME = "p13_duplicate_bodies_properties"
 PROPERTIES_MIN_LINES = 1
+#: the scripts' shared helpers, whose bodies are the copies to keep
+CAPTURE_RUN = PROPERTIES / "capture_run.py"
+CAPTURE_RUN_KEY = "tests/properties/capture_run.py"
 _DEFS = (ast.FunctionDef, ast.AsyncFunctionDef)
 _Def = ast.FunctionDef | ast.AsyncFunctionDef
 _SKIP_FIELDS = frozenset({"ctx", "annotation", "returns", "type_comment", "type_params"})
@@ -191,7 +195,8 @@ def prover_files() -> tuple[Path, ...]:
 def duplicates(pkg: Iterable[Body], ml: Iterable[Body], own: str = "verity_vllm",
                min_lines: int = MIN_LINES) -> list[tuple[Body, str, list[Body]]]:
     """(copy, where the other copies are, the other copies) for each body of ``pkg`` over the size floor that repeats: ``own``
-    when only ``pkg`` has it, else the top directory of the first of ``ml``'s copies, the one to keep."""
+    when only ``pkg`` has it, else where the first of ``ml``'s copies is, the one to keep: its top directory, or
+    ``CAPTURE_RUN_KEY``."""
     groups: dict[str, list[Body]] = defaultdict(list)
     for b in pkg:
         groups[b.digest].append(b)
@@ -205,9 +210,13 @@ def duplicates(pkg: Iterable[Body], ml: Iterable[Body], own: str = "verity_vllm"
         if len(group) + len(theirs) < 2 or lines(group[0].node) < min_lines:
             continue
         for b in group:
-            where = theirs[0].file.split("/")[0] if theirs else own
+            where = _kept(theirs[0].file) if theirs else own
             out.append((b, where, [x for x in (*theirs, *group) if x is not b]))
     return sorted(out, key=lambda t: (t[0].file, t[0].line))
+
+
+def _kept(file: str) -> str:
+    return file if file == CAPTURE_RUN_KEY else file.split("/")[0]
 
 
 def _bodies(files: Iterable[Path]) -> list[Body]:
@@ -232,13 +241,14 @@ def scan() -> tuple[tuple[R.Violation, ...], dict[tuple[str, str, str, str], lis
 
 
 def properties_files() -> tuple[Path, ...]:
-    return tuple(p for p in sorted(PROPERTIES.glob("*.py")) if not p.name.startswith("test_"))
+    return tuple(p for p in sorted(PROPERTIES.glob("*.py")) if not p.name.startswith("test_") and p != CAPTURE_RUN)
 
 
 @cache
 def properties_scan() -> tuple[tuple[R.Violation, ...], dict[tuple[str, str, str, str], list[str]]]:
-    """The capture scripts' copies (module docstring), against ``verity_vllm`` and the provers' side of ``verity``."""
-    ref = _bodies((*R.library_files(), *prover_files()))
+    """The capture scripts' copies (module docstring), against ``verity_vllm``, the provers' side of ``verity`` and the
+    scripts' shared helpers."""
+    ref = _bodies((*R.library_files(), *prover_files(), CAPTURE_RUN))
     return _violations(duplicates(_bodies(properties_files()), ref, PROPERTIES_KEY, PROPERTIES_MIN_LINES))
 
 

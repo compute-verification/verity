@@ -49,6 +49,7 @@ import numpy as np
 from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties.fa_tap_exactness import PAGE
 from tests.properties.fa_tap_exactness import cases as tap_cases
+from verity_vllm.check.match.declaration import sha256_file as _sha256_file
 from verity_vllm.records.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/fa2-target-capture/v1"
@@ -86,14 +87,6 @@ def cpu_workers() -> int:
     except (OSError, ValueError):
         pass
     return max(1, n - 1)
-
-
-def _sha256_file(path: str) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 # ------------------------------------------------------------------------------------------------------------------------ gate
