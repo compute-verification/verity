@@ -35,8 +35,8 @@ theorem onsiteHolds (hm : Properties.Remote.CallerCheckSound) : OnsiteHolds := b
           (soundForAnd Core.Onsite.list.spec pp x device fuel _ _ 0 0 (Wipe.onsiteHolds pp x device fuel)
             (Store.storeHolds pp x device fuel)))))
   refine soundForMono Core.Onsite.list.spec pp x device fuel _ _ _ 0 ?_ (by simp) h
-  rintro run ⟨⟨e₀, he₀, y₀, hy₀, hC⟩, ⟨e, he, y, hy, hP, hW, hS, hpt, hwt, hst⟩, ⟨e₁, he₁, y₁, hy₁, hSp⟩,
-    ⟨e₃, he₃, y₃, hy₃, hB⟩, ⟨e₂, he₂, y₂, hy₂, hWi⟩, ⟨e₄, he₄, y₄, hy₄, hsT, hbT⟩⟩
+  rintro run ⟨⟨e₀, he₀, y₀, hy₀, hC⟩, ⟨e, he, y, hy, hP, hW, hS, hpt, hwt, hst⟩,
+    ⟨e₁, he₁, y₁, hy₁, hSp⟩, ⟨e₃, he₃, y₃, hy₃, hB⟩, ⟨e₂, he₂, y₂, hy₂, hWi⟩, ⟨e₄, he₄, y₄, hy₄, hsT, hbT⟩⟩
   obtain rfl : e = e₀ := Option.some.inj (he.symm.trans he₀)
   obtain rfl : y = y₀ := Except.ok.inj (hy.symm.trans hy₀)
   obtain rfl : e₁ = e := Option.some.inj (he₁.symm.trans he)
