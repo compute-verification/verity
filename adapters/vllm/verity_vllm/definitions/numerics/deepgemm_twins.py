@@ -137,15 +137,21 @@ def ue8m0_byte_quant_row(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 def scaled_mm_mxf8_block_rows(xq: np.ndarray, sx: np.ndarray, w: np.ndarray, ws: np.ndarray) -> np.ndarray:
     """`ScaledMmMxf8Block_v1{K,N}` on M rows: xq (M, K) e4m3, sx (M, K/128) UE8M0 bytes, w (N, K) e4m3, ws (cdiv(N, 128), K/128) UE8M0
     bytes -> (M, N) bf16 words; each coordinate K/32 `E4m3Mxf8Dot32_v1` steps from +0, then `F2fpBf16_v1`."""
+    ws = np.asarray(ws, dtype=np.uint8)
+    return scaled_mm_mxf8_rows(xq, sx, w, ws[np.arange(np.asarray(w).shape[0]) // FP8_BLOCK])
+
+
+def scaled_mm_mxf8_rows(xq: np.ndarray, sx: np.ndarray, w: np.ndarray, wsn: np.ndarray) -> np.ndarray:
+    """`ScaledMmMxf8Rows_v1{K,N}` on M rows: as `scaled_mm_mxf8_block_rows`, column n over its own byte row wsn[n] (N, at least K/128
+    bytes; the rest unread)."""
     from verity.circuits.kernels.tc import mxf8_step_total_batch
     from verity.circuits.silicon.models import BLACKWELL_SM100_E4M3
 
     xq, w = np.asarray(xq, dtype=np.uint8), np.asarray(w, dtype=np.uint8)
-    sx, ws = np.asarray(sx, dtype=np.uint8), np.asarray(ws, dtype=np.uint8)
+    sx, wsn = np.asarray(sx, dtype=np.uint8), np.asarray(wsn, dtype=np.uint8)
     (M, K), N = xq.shape, w.shape[0]
     if K % FP8_BLOCK:
         raise ValueError(f"ScaledMmMxf8Block: K={K} is not a multiple of {FP8_BLOCK}")
-    wsn = ws[np.arange(N) // FP8_BLOCK]
     acc = np.zeros(M * N, dtype=np.uint32)
     for st in range(K // 32):
         g, sl = 32 * st // FP8_BLOCK, slice(32 * st, 32 * st + 32)

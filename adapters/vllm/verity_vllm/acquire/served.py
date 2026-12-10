@@ -673,13 +673,15 @@ def _final_value(split_graph: str, graph: dict[str, Any], wired: dict[str, Any])
 
 
 # ------------------------------------------------------------------------------------------------------------- the routes
-def probe_routes(shapes: list[list[int]]) -> dict[str, Any]:
+def probe_routes(shapes: list[list[int]], out_dtype: str = "bf16") -> dict[str, Any]:
     """cuBLAS's route at each (M, K, N) on this GPU, read from the words of `torch.mm(x, w.t(), out=y)` as the served wrapper calls
     it (W rows past the probe's zero): x all ones against `bf16_gemm_check.splitk_count_probe`'s rows reads the split counts a
     partition could have (`fit_cublas_split_k`); of the routes those leave (`cublas_routes_at`), the one whose twin
     (`cublas_route_rows`) computes every word of `route_probe_rows`' spread and cancelling rows (sampled from the generator of
     seed (M, K, N)) is the route, and none or more than one is refused, naming each route's missed words.  A shape
-    `splitk_count_probe` builds no rows for is refused with the builder's reason."""
+    `splitk_count_probe` builds no rows for is refused with the builder's reason.  ``out_dtype="f32"`` probes the f32-output launch
+    the router gate runs (`torch.mm(x, w.t(), out_dtype=torch.float32)`), whose routes are the unsplit chain and the f32
+    split-K."""
     import torch
 
     from verity_vllm.commit import challenge as CH
@@ -691,9 +693,20 @@ def probe_routes(shapes: list[list[int]]) -> dict[str, Any]:
     def mm(M: int, K: int, N: int, x: np.ndarray, rows: np.ndarray) -> np.ndarray:
         w = torch.zeros((N, K), dtype=torch.bfloat16, device="cuda")
         w[:len(rows)] = to(rows)
+        if f32:
+            return torch.mm(to(x), w.t(), out_dtype=torch.float32)[:, :len(rows)].cpu().numpy().view(np.uint32)
         y = torch.empty((M, N), dtype=torch.bfloat16, device="cuda")
         torch.mm(to(x), w.t(), out=y)
         return y[:, :len(rows)].cpu().view(torch.int16).numpy().view(np.uint16)
+
+    def twin(r: dict[str, Any], a: np.ndarray, w: np.ndarray) -> np.ndarray:
+        if not f32:
+            return BC.cublas_route_rows(r, a, w)
+        return BC.f32out_rows(a, w) if r["kernel"] == "nosplit" else BC.cublas_splitk_rows(a, w, int(r["SPLIT_K"]), out="f32")
+
+    if out_dtype not in ("bf16", "f32"):
+        raise ValueError(f"out_dtype {out_dtype!r}: bf16 or f32")
+    f32 = out_dtype == "f32"
 
     out: dict[str, Any] = {}
     for M, K, N in shapes:
@@ -702,12 +715,13 @@ def probe_routes(shapes: list[list[int]]) -> dict[str, Any]:
         except ValueError as e:
             raise Unmodelled(f"cuBLAS at M={M} K={K} N={N}: {e}") from e
         x = np.full((M, K), 0x3F80, np.uint16)
-        fits = BC.fit_cublas_split_k(x[:1], probe, mm(M, K, N, x, probe)[:1], out="bf16")
+        fits = BC.fit_cublas_split_k(x[:1], probe, mm(M, K, N, x, probe)[:1], out=out_dtype)
         rows = sorted({0, M // 2, M - 1})
         tests = [(xr[rows], w, mm(M, K, N, xr, w)[rows])
                  for xr, w in BC.route_probe_rows(M, K, min(N, 256), CH.generator([M, K, N]))]
-        missed = {json.dumps(r): sum(int(np.count_nonzero(BC.cublas_route_rows(r, a, w) != y)) for a, w, y in tests)
-                  for r in BC.cublas_routes_at(fits)}
+        routes = [{"kernel": "nosplit"}, *({"kernel": "splitk", "SPLIT_K": s} for s in fits)] if f32 else BC.cublas_routes_at(fits)
+        missed = {json.dumps(r): sum(int(np.count_nonzero(np.asarray(twin(r, a, w)).view(y.dtype) != y)) for a, w, y in tests)
+                  for r in routes}
         exact = [r for r, n in missed.items() if n == 0]
         if len(exact) != 1:
             raise Unmodelled(f"cuBLAS at M={M} K={K} N={N}: words missed by each route {missed}: no one route models it")

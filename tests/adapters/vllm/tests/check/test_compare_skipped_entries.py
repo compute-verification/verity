@@ -39,3 +39,20 @@ def test_skipped_entries_are_kept_out_of_the_store(tmp_path):
     # the kept one still reads; a lookup in the skipped alloc finds nothing rather than a directory
     assert store.words(store.entries[0]).tolist() == [0, 1, 2, 3]
     assert store.by_alloc.get(9, []) == []
+
+
+def test_a_spanned_dump_reads_at_another_element_width(tmp_path):
+    """One token's packed ue8m0 scales, uint8 [G, 4] at row stride 4 * M, inside the int32 [M, G] column-major dump."""
+    (tmp_path / "values" / "0").mkdir(parents=True)
+    M, G = 3, 2
+    dumped = ViewDesc(alloc=5, offset=0, shape=(M, G), strides=(1, M), dtype="int32", device="cuda:0")
+    words = np.arange(M * G, dtype=np.uint32) * 0x01010101
+    words.tofile(tmp_path / "values" / "0" / "s.bin")
+    _index(tmp_path, [{"event": 1, "path": "outs", "view": dumped.to_json(), "dtype": "int32", "shape": [M, G], "strides": [1, M],
+                       "byte_offset": 0, "nbytes": 4 * M * G, "layout": "spanned-storage-bytes", "file": "values/0/s.bin", "step": 0}])
+    store = cmp.SnapshotStore(tmp_path)
+    row1 = ViewDesc(alloc=5, offset=4, shape=(G, 4), strides=(4 * M, 1), dtype="uint8", device="cuda:0")
+    s = store.find(row1, at=1)
+    assert s is not None
+    assert store.extract(s, row1).tolist() == [1, 1, 1, 1, 4, 4, 4, 4]
+    assert store.find(ViewDesc(alloc=5, offset=4 * M * G, shape=(1,), strides=(1,), dtype="uint8", device="cuda:0"), at=1) is None

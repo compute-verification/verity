@@ -34,8 +34,8 @@ from verity_vllm.program.frontend.rules.vllm_iface import iface
 aten = torch.ops.aten
 
 
-def _served_default(launch: str, kernel: str) -> str | None:
-    """None when the active target runs `kernel` for `launch` at vLLM's served defaults, else why not."""
+def _served_default(launch: str, kernel: str | None) -> str | None:
+    """None when the active target runs `kernel` (None: any registered kernel) for `launch` at vLLM's served defaults, else why not."""
     target = active_target_profile()
     if (why := targets.kernel_refusal(target, launch, kernel)) is not None:
         return why
@@ -127,7 +127,7 @@ class LlBf16GemmRule(OpRule):
         return {iface.ll_bf16_gemm.default}
 
     def applies(self, node, ctx):
-        if (why := _served_default("router_gemm", "cutedsl_ll_bf16")) is not None:
+        if (why := _served_default("router_gemm", None)) is not None:
             return why
         x, w = node.args
         if not isinstance(ctx.val(x), Coll) or not isinstance(ctx.val(w), Coll):

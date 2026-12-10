@@ -27,6 +27,13 @@ def target_of(ctx: StepContext) -> tuple[TargetProfile, bool]:
     return target_of_header(getattr(ctx, "header", None))
 
 
+def record_device(ctx: StepContext) -> str | None:
+    """The capture host's device name (`RunHeader.profile["gpu"]["name"]`), None where the header carries none."""
+    gpu = (getattr(getattr(ctx, "header", None), "profile", None) or {}).get("gpu")
+    name = gpu.get("name") if isinstance(gpu, dict) else None
+    return name if isinstance(name, str) and name else None
+
+
 def vocab_kind(ctx: StepContext, role: str, **statics):
     """The Definition the record target's vocabulary binds the Build's `role` to at `statics`: the Build's `ctx.kind`, so a Compute
     over it is the Build's Call."""

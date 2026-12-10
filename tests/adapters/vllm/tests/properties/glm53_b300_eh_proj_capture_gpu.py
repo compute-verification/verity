@@ -160,7 +160,9 @@ def sass_run(out: Path) -> int:
     os.environ.update({"CUTE_DSL_KEEP_PTX": "1", "CUTE_DSL_KEEP_CUBIN": "1", "CUTE_DSL_DUMP_DIR": str(dump)})
     import cutlass
     import torch
-    from vllm.model_executor.kernels.linear.cute_dsl.skinny_gemm import shape_dynamic_skinny_gemm as S
+    from vllm.model_executor.kernels.linear.cute_dsl.skinny_gemm import (
+        shape_dynamic_skinny_gemm as S,
+    )
     from vllm.models.deepseek_v32.nvidia import glm52_low_latency_gemm as GL
 
     pkg = Path(cutlass.__file__).resolve().parent

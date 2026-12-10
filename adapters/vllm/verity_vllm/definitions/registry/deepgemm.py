@@ -53,6 +53,7 @@ Registered functions (all `Name_v1`):
   ScaledMmFp8BlockGrouped{H,K,N,G}  (q: H x K e4m3, s: H x K/G f32, w: H x N x K e4m3, ws: H x cdiv(N,G) x K/G f32) -> H x N bf16
   ScaledMmMxf8BlockCoordinate{K}    (q: K e4m3, s: K/128 UE8M0, wrow: K e4m3, sw: K/128 UE8M0) -> bf16
   ScaledMmMxf8Block{K,N}            (q, s, w: N x K e4m3, ws: cdiv(N,128) x K/128 UE8M0) -> N bf16
+  ScaledMmMxf8Rows{K,N}             (q, s, w: N x K e4m3, ws: N x 4 cdiv(K/128, 4) UE8M0) -> N bf16   the served weight scale bytes
   Fp8GroupQuantUe8m0Byte{K}         (x: K bf16) -> (q: K e4m3, s: K/128 UE8M0)
   DeepGemmFp8LinearMxf8{K,N}        (x, w, ws: cdiv(N,128) x K/128 UE8M0) -> (q, s, y: N bf16)
 
@@ -62,6 +63,9 @@ GEMM is sm_90 only), with `use_deep_gemm_e8m0`: the input quantiser is the packe
 the requantised powers of two's bytes, one per 128 x 128 block (`transform_sf_into_required_layout` repeats each over its block's
 rows).  DeepGEMM's sm100 kernel hands both byte rows to `tcgen05.mma kind::mxf8f6f4.block_scale.scale_vec::1X` and accumulates the
 whole K in tensor memory: `ScaledMmMxf8Block`, K/32 `E4m3Mxf8Dot32` steps a coordinate, no f32 scale multiply.
+The served weight scale (`weight_scale_inv` after `deepgemm_post_process_fp8_weight_block`) is that repetition, stored: int32
+[N, cdiv(K/128, 4)], MN-major, one row of bytes per output row n, group g in byte g % 4 (little-endian) of word g // 4, the last
+word's unused bytes padding.  `ScaledMmMxf8Rows` reads those bytes: column n over its own row's first K/128 bytes.
 
 `ScaledMmFp8BlockGrouped` is `fp8_einsum("bhr,hdr->bhd", recipe=(1, 128, 128))` on one token (csrc/apis/einsum.hpp:232-239,
 deepseek_v4/nvidia/ops/o_proj.py:28-73): DeepSeek-V4's `wo_a` at TP8 is H = 2 local groups, K = 4096 (8 heads x 512, the e4m3 words
@@ -79,8 +83,8 @@ from verity.circuits.types import Array, Tuple
 
 from verity_vllm.definitions.registry import dsa as D
 from verity_vllm.definitions.registry import fp8 as F8
-from verity_vllm.definitions.registry.boolean_gate_ops import Ue8m0CeilByte
 from verity_vllm.definitions.registry import prims as P
+from verity_vllm.definitions.registry.boolean_gate_ops import Ue8m0CeilByte
 from verity_vllm.definitions.registry.fp8 import E4M3, FP8_BLOCK, weight_blocks
 from verity_vllm.definitions.registry.prims import BF16, F32
 
@@ -308,6 +312,19 @@ def mxf8_block_sig(S, T=WORD_TYPES, U8=UE8M0):
              ("ws", Array(weight_blocks(S.N, FP8_BLOCK), Array(nk, U8)))), Array(S.N, bf16))
 
 
+def packed_bytes(nk: int) -> int:
+    """The bytes a row of nk UE8M0 scales takes packed four to an int32."""
+    return 4 * -(-nk // 4)
+
+
+def mxf8_rows_sig(S, T=WORD_TYPES, U8=UE8M0):
+    """(xq: K e4m3, sx: K/128 UE8M0, w: N x K e4m3, ws: N x packed_bytes(K/128) UE8M0) -> N bf16."""
+    bf16, e4m3, _ = T
+    nk = S.K // FP8_BLOCK
+    return ((("xq", Array(S.K, e4m3)), ("sx", Array(nk, U8)), ("w", Array(S.N, Array(S.K, e4m3))),
+             ("ws", Array(S.N, Array(packed_bytes(nk), U8)))), Array(S.N, bf16))
+
+
 def byte_quant_sig(S, T=WORD_TYPES, U8=UE8M0):
     """(x: K bf16) -> (q: K e4m3, s: K/128 UE8M0)."""
     bf16, e4m3, _ = T
@@ -341,6 +358,14 @@ def mxf8_block(B, K: int, N: int, coord, xq, sx, w, ws, T=WORD_TYPES):
     return Coll(Array(N, T[0]), concat([p.refs for p in parts]))
 
 
+def mxf8_rows(B, K: int, N: int, coord, xq, sx, w, ws, U8=UE8M0):
+    """`ScaledMmMxf8Rows_v1`'s body: the N coordinates ``coord``, column n over `w[n]` and the first K/128 bytes of `ws[n]`."""
+    nk = K // FP8_BLOCK
+    if packed_bytes(nk) != nk:
+        ws = Coll(Array(N, Array(nk, U8)), concat([ws[n][0:nk].refs for n in range(N)]))
+    return B.batch(coord, xq, sx, w, ws, axes=(None, None, 0, 0))
+
+
 def byte_quant(B, quant, byte, x):
     """`Fp8GroupQuantUe8m0Byte_v1`'s body: ``quant``'s (q, s), each scale word's byte ``byte``."""
     q = B.call(quant, x)
@@ -368,6 +393,14 @@ def ScaledMmMxf8Block(B, S, xq, sx, w, ws):
     return mxf8_block(B, S.K, S.N, bind(ScaledMmMxf8BlockCoordinate, K=S.K), xq, sx, w, ws)
 
 
+@composite("ScaledMmMxf8Rows", 1, ["K", "N"], mxf8_rows_sig, conformance=_SM100_CONF)
+def ScaledMmMxf8Rows(B, S, xq, sx, w, ws):
+    """DeepGEMM `fp8_gemm_nt` on sm_100 on one token row over the weight scale bytes as served: column n is
+    `ScaledMmMxf8BlockCoordinate_v1{K}` over `w[n]` and the first K/128 bytes of its own byte row `ws[n]`; the padding bytes of
+    each row are read by nothing."""
+    return mxf8_rows(B, S.K, S.N, bind(ScaledMmMxf8BlockCoordinate, K=S.K), xq, sx, w, ws)
+
+
 @composite("Fp8GroupQuantUe8m0Byte", 1, ["K"], byte_quant_sig, conformance=_UE8M0_CONF)
 def Fp8GroupQuantUe8m0Byte(B, S, x):
     """`per_token_group_quant_fp8(x, 128, column_major_scales=True, use_ue8m0=True, tma_aligned_scales=True)` on sm_100 on one bf16
@@ -385,4 +418,5 @@ def DeepGemmFp8LinearMxf8(B, S, x, w, ws):
 
 DEEPGEMM_COMPOSITES = [Fp8Ue8m0Ceil, Fp8GroupScaleUe8m0, Fp8GroupQuantUe8m0Group, Fp8GroupQuantUe8m0, FlashInferFp8Quant1x128Group,
                        FlashInferFp8Quant1x128, DeepGemmFp8Linear, FlashInferFp8Linear, ScaledMmFp8BlockGrouped,
-                       ScaledMmMxf8BlockCoordinate, ScaledMmMxf8Block, Fp8GroupQuantUe8m0Byte, DeepGemmFp8LinearMxf8]
+                       ScaledMmMxf8BlockCoordinate, ScaledMmMxf8Block, ScaledMmMxf8Rows, Fp8GroupQuantUe8m0Byte,
+                       DeepGemmFp8LinearMxf8]

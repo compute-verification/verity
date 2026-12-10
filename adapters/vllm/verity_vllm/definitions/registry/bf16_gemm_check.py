@@ -60,6 +60,10 @@ SM90_SPLITK = {(4096, 256): {**{m: 8 for m in range(5, 8)}, 10: 8, 11: 8, 13: 8,
                (7168, 256): {8: 6},
                (6144, 256): {9: 8, 11: 8},
                (7168, 384): {m: (8 if m in (6, 8, 12) else 7) for m in range(6, 17)}}
+#: its tables for the cc 10.x family (`is_device_capability_family(100)`), the B300's
+SM100F_DOTPROD_BS = {(6144, 256): {1: 256, 3: 256, 4: 256}}
+SM100F_SPLITK = {(4096, 256): {5: 8, 8: 8, 9: 8}, (7168, 256): {14: 8}, (6144, 256): {9: 8, 12: 8, 16: 8},
+                 (7168, 384): {13: 7, 16: 7}}
 LL_MAX_M = 16
 DEFAULT_LL_BF16_FMA = 1
 #: cuBLAS 12.9.1's default route on the H200 by "phase K N": [m0, m1, split] runs over M (split None: the non-split serial
@@ -146,16 +150,19 @@ def pinned_routes(device: str | None = None) -> dict[str, dict[str, Any]]:
 
 
 def default_cublas_route(phase: str, M: int, K: int, N: int, device: str | None = None) -> tuple[str, dict[str, int]] | None:
-    """The captured default cuBLAS route, else (a linear) the device pin's (`pinned_routes`), distinguishing a known non-split launch
+    """The captured default cuBLAS route, else the device pin's (a linear's `pinned_routes`, an f32-output launch's ``cublas_f32out``
+    on a device other than the scan's), distinguishing a known non-split launch
     from a shape/M with no record.  The captured routes are the scan's device's (`ROUTE_CONDITIONS`): another named device reads its
     own pin only, and one with no pin is refused (KeyError naming the file), whatever the phase."""
     pinned = pinned_routes(device)
     run = _route_run(phase, M, K, N) if device in (None, ROUTE_CONDITIONS["device"]) else None
     if run is not None:
         return ("splitk", {"SPLIT_K": run[2]}) if run[2] is not None else ("non_split", {})
-    if phase == "linear" and (r := pinned.get(f"{M},{K},{N}")) is not None:
-        return ("splitk", {"SPLIT_K": r["SPLIT_K"]}) if r["kernel"] == "splitk" else ("non_split", {})
-    return None
+    f32out = device_pin(device).get("cublas_f32out", {}) if device not in (None, ROUTE_CONDITIONS["device"]) else {}
+    r = {"linear": pinned, "router": f32out, "f32out": f32out}.get(phase, {}).get(f"{M},{K},{N}")
+    if r is None:
+        return None
+    return ("splitk", {"SPLIT_K": r["SPLIT_K"]}) if r["kernel"] == "splitk" else ("non_split", {})
 
 
 SPLITK_CANDIDATES = range(2, 17)
@@ -228,13 +235,22 @@ def dispatch_sm90(M: int, K: int, N: int) -> tuple[str, dict]:
     """The kernel `GateLinear` runs for a bf16 gate on sm_90 at M tokens: ``("dotprod", {BS, VEC})``, ``("splitk", {SPLIT_K,
     TILE_K, WARPS})`` (`ll_bf16_gemm`), or ``("cublas", {})`` (tier 4).  The split-K tables' second entry, ``num_stages``, only
     pipelines the loads."""
+    return _dispatch(M, K, N, SM90_DOTPROD_BS, SM90_SPLITK)
+
+
+def dispatch_sm100f(M: int, K: int, N: int) -> tuple[str, dict]:
+    """`dispatch_sm90` on the cc 10.x family, from its own tables."""
+    return _dispatch(M, K, N, SM100F_DOTPROD_BS, SM100F_SPLITK)
+
+
+def _dispatch(M: int, K: int, N: int, dotprod_bs: dict, splitk: dict) -> tuple[str, dict]:
     if M <= 0:
         raise ValueError(f"M = {M}: no token rows")
     if M > LL_MAX_M:
         return "cublas", {}
     if M <= DOTPROD_MAX_M or K < 2048:
-        return "dotprod", {"BS": SM90_DOTPROD_BS.get((K, N), {}).get(M, DOTPROD_BS), "VEC": DOTPROD_VEC}
-    return "splitk", {"SPLIT_K": SM90_SPLITK.get((K, N), {}).get(M, SPLITK_DEFAULT), "TILE_K": SPLITK_TILE_K,
+        return "dotprod", {"BS": dotprod_bs.get((K, N), {}).get(M, DOTPROD_BS), "VEC": DOTPROD_VEC}
+    return "splitk", {"SPLIT_K": splitk.get((K, N), {}).get(M, SPLITK_DEFAULT), "TILE_K": SPLITK_TILE_K,
                       "WARPS": SPLITK_WARPS}
 
 
