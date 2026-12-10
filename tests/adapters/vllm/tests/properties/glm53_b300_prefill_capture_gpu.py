@@ -1,6 +1,6 @@
 """GLM-5.3's prefill attention on a cc 10.x card against its Programs: the B300's go/no-go for binding
-`ragged_mha_trtllm.RaggedMhaBlackwell_v1` and `RaggedMhaBlackwellContext_v1` (`TRTLLM_RAGGED`'s `trtllm_ragged_attention_deepseek`, a
-step whose prefills are each at most `TOPK` keys) and `masked_mha_fa4.MaskedMhaBlackwell_v1` and `MaskedMhaBlackwellContext_v1` (FA4's
+`ragged_mha_trtllm.RaggedMhaTrtllm_v1` and `RaggedMhaContextTrtllm_v1` (`TRTLLM_RAGGED`'s `trtllm_ragged_attention_deepseek`, a
+step whose prefills are each at most `TOPK` keys) and `masked_mha_fa4.MaskedMhaFa4_v1` and `MaskedMhaContextFa4_v1` (FA4's
 masked MHA, `sm100_hd256_2cta_fmha_forward`, a longer prefill `_use_masked_mha` admits) at GLM-5.3's statics on one TP8 rank.
 
 One GPU process runs `glm53_b300_prefill_dump_gpu` over `glm53_b300_prefill_cases`'s shapes into <out>/dump/, then compares its words
@@ -15,7 +15,7 @@ on the node's CPUs, writes <out>/glm53_b300_prefill_capture.json, the property r
              with context, its lse (the raw words `ComputeLSEFromMD` writes and their ln, `log2_lse_to_ln`); a masked call's output
              and lse words, each row over its top-k keys in the call's range; with context the merged words against
              `merge_attn_states`' SASS twin (`numerics.merge_attn_states_model`).
-  reference  rows of each call (`sample_rows`, head row % 8) against `RaggedMhaBlackwellHead_v1` or `MaskedMhaBlackwellHead_v1` by the
+  reference  rows of each call (`sample_rows`, head row % 8) against `RaggedMhaHeadTrtllm_v1` or `MaskedMhaHeadFa4_v1` by the
              reference evaluator, and one token of each context case of at most CONTEXT_REF_KEYS keys against the Context Definition.
   refuted    the other kernel's twin on the sampled rows (FA4's over every key for a dense call, TRT-LLM's over the visible keys
              for a masked one): the rows where it differs from the words, which each path needs at least one of.
@@ -163,9 +163,9 @@ def reference_row(job: tuple[str, int, str, int]) -> dict[str, Any]:
     lse = f"{call}_lse.npy" in os.listdir(d)
     ops = [r["q"][i, h].tolist(), k[lo:lo + T, h].reshape(-1).tolist(), v[lo:lo + T, h].reshape(-1).tolist()]
     if c["path"] == "dense":
-        fn = bind(R.RaggedMhaBlackwellHead, T=T, LSE=lse, **{a: b for a, b in R.RAGGED_MHA_BLACKWELL_GLM53.items() if a != "NH"})
+        fn = bind(R.RaggedMhaHeadTrtllm, T=T, LSE=lse, **{a: b for a, b in R.RAGGED_MHA_TRTLLM_GLM53.items() if a != "NH"})
     else:
-        fn = bind(F.MaskedMhaBlackwellHead, T=T, LSE=lse, **{a: b for a, b in F.MASKED_MHA_BLACKWELL_GLM53.items() if a != "NH"})
+        fn = bind(F.MaskedMhaHeadFa4, T=T, LSE=lse, **{a: b for a, b in F.MASKED_MHA_FA4_GLM53.items() if a != "NH"})
         ops.append(_mask(K.topk(c)[ri][i], lo, lo + T))
     got = np.array(evaluate(fn, *ops), np.int64)
     want = np.load(d / f"{call}_out.npy").view(np.uint16)[off + i, h].astype(np.int64)
@@ -191,9 +191,9 @@ def reference_token(job: tuple[str, int]) -> dict[str, Any]:
     ops = [r["q"][i].reshape(-1).tolist(), k[:C].reshape(-1).tolist(), v[:C].reshape(-1).tolist(),
            k[C:C + i + 1].reshape(-1).tolist(), v[C:C + i + 1].reshape(-1).tolist()]
     if c["path"] == "dense":
-        fn = bind(R.RaggedMhaBlackwellContext, C=C, T=i + 1, **R.RAGGED_MHA_BLACKWELL_GLM53)
+        fn = bind(R.RaggedMhaContextTrtllm, C=C, T=i + 1, **R.RAGGED_MHA_TRTLLM_GLM53)
     else:
-        fn = bind(F.MaskedMhaBlackwellContext, C=C, T=i + 1, **F.MASKED_MHA_BLACKWELL_GLM53)
+        fn = bind(F.MaskedMhaContextFa4, C=C, T=i + 1, **F.MASKED_MHA_FA4_GLM53)
         ops.append(_mask(K.topk(c)[0][i], 0, C + i + 1))
     got = np.array(evaluate(fn, *ops), np.int64)
     want = np.load(d / "merged_out.npy").view(np.uint16)[i].reshape(-1).astype(np.int64)

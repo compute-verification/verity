@@ -17,8 +17,8 @@ from tests.program.trtllm_mla_model import kernel_model
 from verity_vllm.definitions.registry import sparse_mla as M
 from verity_vllm.definitions.registry import sparse_mla_trtllm as X
 
-GLM = X.SPARSE_MLA_BLACKWELL_GLM53
-GLM8 = X.SPARSE_MLA_BLACKWELL_E4M3_GLM53
+GLM = X.SPARSE_MLA_TRTLLM_GLM53
+GLM8 = X.SPARSE_MLA_E4M3_TRTLLM_GLM53
 #: bmm1 and bmm2 at q_scale 0.625 and k_scale 1.75, exact in f32
 SCALE8, OSCALE8 = 0.0625 * 0.625 * 1.75, 1.75
 #: two (row, head) outputs of a B300's sparse decode (property glm53_dsa_capture, case attn): a 77-key row of a 4-row launch
@@ -52,12 +52,12 @@ def _case8(seed: int, T: int, DR: int, DV: int, q_scale: float = 1.0):
 
 
 def _head8(T: int, NS: int, DR: int, DV: int, qn, qr, kv, scale: float = SCALE8, oscale: float = OSCALE8) -> list[int]:
-    fn = bind(X.SparseMlaBlackwellE4m3Head, T=T, NS=NS, DR=DR, DV=DV, BN=128, DOT=DOT8, SCALE=scale, OSCALE=oscale)
+    fn = bind(X.SparseMlaE4m3HeadTrtllm, T=T, NS=NS, DR=DR, DV=DV, BN=128, DOT=DOT8, SCALE=scale, OSCALE=oscale)
     return list(evaluate(fn, qn.tolist(), qr.tolist(), kv.reshape(-1).tolist()))
 
 
 def _head(T: int, NS: int, DR: int, DV: int, qn, qr, kv) -> list[int]:
-    fn = bind(X.SparseMlaBlackwellHead, T=T, NS=NS, DR=DR, DV=DV, BN=128, DOT=DOT, SCALE=GLM["SCALE"])
+    fn = bind(X.SparseMlaHeadTrtllm, T=T, NS=NS, DR=DR, DV=DV, BN=128, DOT=DOT, SCALE=GLM["SCALE"])
     return list(evaluate(fn, qn.tolist(), qr.tolist(), kv.reshape(-1).tolist()))
 
 
@@ -95,13 +95,13 @@ def test_the_head_at_the_served_widths_is_the_kernel_model(T: int, NS: int) -> N
 @pytest.mark.parametrize("fam", ["", "E4m3"])
 @pytest.mark.parametrize("T,NS", [(129, 8), (1100, 8), (2048, 1)])
 def test_the_cut_holds_each_tiles_units_and_each_column_blocks_ends(T: int, NS: int, fam: str) -> None:
-    row = bind(X.SparseMlaBlackwellE4m3, T=T, NS=NS, **GLM8) if fam else bind(X.SparseMlaBlackwell, T=T, NS=NS, **GLM)
+    row = bind(X.SparseMlaE4m3Trtllm, T=T, NS=NS, **GLM8) if fam else bind(X.SparseMlaTrtllm, T=T, NS=NS, **GLM)
     by_name: dict[str, int] = {}
     for u, n in X.head_chain(row):
         by_name[u.base_id] = by_name.get(u.base_id, 0) + n
     tiles, nb, NH = -(-T // 128), GLM["DV"] // X.cols(GLM["DV"]), GLM["NH"]
     ctas = sum(t0 < t1 for t0, t1 in X.cta_tiles(T, NS, 128))
-    name = f"SparseMlaBlackwell{fam}"
+    name = f"SparseMlaTrtllm{fam}"
     assert by_name.pop(f"{name}Dots_v1") == NH * sum(-(-min(128, T - 128 * t) // X.DOT_KEYS) for t in range(tiles))
     assert by_name.pop(f"{name}Softmax_v1") == NH * tiles
     assert by_name.pop(f"{name}Values_v1") == NH * tiles * nb
@@ -117,9 +117,9 @@ def test_a_b300s_words_are_the_definitions_and_refute_the_alternatives() -> None
     for j in range(2):
         T, NS, kv, got = int(a["T"][j]), int(a["ns"][j]), a[f"kv{j}"], a["out"][j].tolist()
         qn, qr, flat, rows = a["qn"][j].tolist(), a["qr"][j].tolist(), kv.reshape(-1).tolist(), kv.astype(np.int64).tolist()
-        assert list(evaluate(bind(X.SparseMlaBlackwellHead, T=T, NS=NS, **bw), qn, qr, flat)) == got == kernel_model(qn, qr, rows, NS)
+        assert list(evaluate(bind(X.SparseMlaHeadTrtllm, T=T, NS=NS, **bw), qn, qr, flat)) == got == kernel_model(qn, qr, rows, NS)
         assert list(evaluate(bind(M.SparseMlaHead, T=T, **fa3), qn, qr, flat)) != got
-        assert list(evaluate(bind(X.SparseMlaBlackwellHead, T=T, NS=8 if NS == 1 else 1, **bw), qn, qr, flat)) != got
+        assert list(evaluate(bind(X.SparseMlaHeadTrtllm, T=T, NS=8 if NS == 1 else 1, **bw), qn, qr, flat)) != got
         assert kernel_model(qn, qr, rows, NS, order="rope_nope") != got
 
 
@@ -127,7 +127,7 @@ def test_a_token_is_its_heads() -> None:
     T, NS, NH, DR, DV = 40, 8, 2, 16, 32
     rng = np.random.default_rng(3)
     qn, qr, kv = _rows(rng, (NH, DV)), _rows(rng, (NH, DR)), _rows(rng, (T, DV + DR))
-    tok = bind(X.SparseMlaBlackwell, T=T, NS=NS, NH=NH, DR=DR, DV=DV, BN=128, DOT=DOT, SCALE=GLM["SCALE"])
+    tok = bind(X.SparseMlaTrtllm, T=T, NS=NS, NH=NH, DR=DR, DV=DV, BN=128, DOT=DOT, SCALE=GLM["SCALE"])
     got = evaluate(tok, qn.reshape(-1).tolist(), qr.reshape(-1).tolist(), kv.reshape(-1).tolist())
     assert list(got) == [w for h in range(NH) for w in _head(T, NS, DR, DV, qn[h], qr[h], kv)]
 
@@ -175,15 +175,15 @@ def test_a_b300s_fp8_words_are_the_definitions_and_refute_the_alternatives() -> 
         T, NS, kv, got = len(a[f"kv{j}"]), int(a["ns"][j]), a[f"kv{j}"], a[f"out{j}"].tolist()
         sc, osc = float(a["bmm1"][j]), float(a["bmm2"][j])
         qn, qr, flat, rows = a[f"qn{j}"].tolist(), a[f"qr{j}"].tolist(), kv.reshape(-1).tolist(), kv.astype(np.int64).tolist()
-        head = bind(X.SparseMlaBlackwellE4m3Head, T=T, NS=NS, SCALE=sc, OSCALE=osc, **bw)
+        head = bind(X.SparseMlaE4m3HeadTrtllm, T=T, NS=NS, SCALE=sc, OSCALE=osc, **bw)
         assert list(evaluate(head, qn, qr, flat)) == got == kernel_model(qn, qr, rows, NS, sc, e4m3=True, oscale_f=osc)
-        other = bind(X.SparseMlaBlackwellE4m3Head, T=T, NS=8 if NS == 1 else 1, SCALE=sc, OSCALE=osc, **bw)
+        other = bind(X.SparseMlaE4m3HeadTrtllm, T=T, NS=8 if NS == 1 else 1, SCALE=sc, OSCALE=osc, **bw)
         assert list(evaluate(other, qn, qr, flat)) != got
         if osc != 1.0:
-            assert list(evaluate(bind(X.SparseMlaBlackwellE4m3Head, T=T, NS=NS, SCALE=sc, OSCALE=1.0, **bw), qn, qr, flat)) != got
+            assert list(evaluate(bind(X.SparseMlaE4m3HeadTrtllm, T=T, NS=NS, SCALE=sc, OSCALE=1.0, **bw), qn, qr, flat)) != got
     one = int(np.argmax(a["bmm2"] == 1.0))
     T, NS, widen = len(a[f"kv{one}"]), int(a["ns"][one]), np.vectorize(lambda x: E4m3ToF32.evaluate(int(x)) >> 16)
-    dequant = bind(X.SparseMlaBlackwellHead, T=T, NS=NS, **{k: v for k, v in GLM.items() if k != "NH"})
+    dequant = bind(X.SparseMlaHeadTrtllm, T=T, NS=NS, **{k: v for k, v in GLM.items() if k != "NH"})
     assert list(evaluate(dequant, *(widen(a[k]).reshape(-1).tolist() for k in (f"qn{one}", f"qr{one}", f"kv{one}")))) != \
         a[f"out{one}"].tolist()
 

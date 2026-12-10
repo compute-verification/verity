@@ -48,7 +48,7 @@ def fmaxf(a, b):
 
 
 def sigmoid(x: np.ndarray) -> np.ndarray:
-    """`TrtllmSigmoid_v1` on f32 words."""
+    """`SigmoidMufuTanh_v1` on f32 words."""
     h = mul(x, _c(HALF, x))
     return fma(mufu_tanh(h), _c(HALF, x), _c(HALF, x))
 
@@ -69,7 +69,7 @@ def warp_sum(z: np.ndarray) -> np.ndarray:
 
 
 def router_rows(logits: np.ndarray, bias: np.ndarray, topk: int, scale: float) -> tuple[np.ndarray, np.ndarray]:
-    """`TrtllmRouter_v1{E,TOPK,SCALE}` on [T, E] f32 logit words and [E] f32 bias words: ([T, TOPK] bf16 weights, [T, TOPK] i32 ids),
+    """`MoeRouterSigmoidBiasTrtllm_v1{E,TOPK,SCALE}` on [T, E] f32 logit words and [E] f32 bias words: ([T, TOPK] bf16 weights, [T, TOPK] i32 ids),
     the top-k by the kernels' 64-bit keys sorted."""
     x = np.asarray(logits, dtype=np.uint32)
     E = x.shape[-1]
@@ -88,7 +88,7 @@ def _e4m3_words(q: np.ndarray) -> np.ndarray:
 
 
 def swiglu_rows(q: np.ndarray, s: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """`TrtllmSwigluFp8Block_v1{I}` on [R, 2I] e4m3 bytes and [R, 2I/128] f32 scale words: ([R, I] e4m3, [R, I/128] f32 words)."""
+    """`SiluMulFp8BlockQuantTrtllm_v1{I}` on [R, 2I] e4m3 bytes and [R, 2I/128] f32 scale words: ([R, I] e4m3, [R, I/128] f32 words)."""
     q, s = np.asarray(q, dtype=np.uint8), np.asarray(s, dtype=np.uint32)
     R, I2 = q.shape
     I, nb = I2 // 2, I2 // 2 // GROUP
@@ -114,7 +114,7 @@ def mul_rn(a, b):
 
 
 def dsfp8_accs(xq: np.ndarray, sx: np.ndarray, w: np.ndarray, sw: np.ndarray) -> np.ndarray:
-    """`TrtllmDsFp8Coordinate_v1{K}` over every (row, column): xq [R, K] e4m3, sx [R, K/128] f32 words, w [N, K] e4m3, sw [N/128,
+    """`MoeExpertFp8BlockAccumulatorTrtllm_v1{K}` over every (row, column): xq [R, K] e4m3, sx [R, K/128] f32 words, w [N, K] e4m3, sw [N/128,
     K/128] f32 words -> [R, N] f32 accumulator words."""
     from verity.circuits.kernels.tc import group_sum_total_batch
     from verity.circuits.silicon.models import BLACKWELL_SM100_E4M3
@@ -136,7 +136,7 @@ def dsfp8_accs(xq: np.ndarray, sx: np.ndarray, w: np.ndarray, sw: np.ndarray) ->
 
 
 def gemm1_quant_rows(acc: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """`TrtllmGemm1Quant_v1` on each 128 columns of [R, N] f32 accumulator words: ([R, N] e4m3, [R, N/128] f32 scale words)."""
+    """`MoeExpertFp8BlockGemmQuantGroupTrtllm_v1` on each 128 columns of [R, N] f32 accumulator words: ([R, N] e4m3, [R, N/128] f32 scale words)."""
     acc = np.asarray(acc, dtype=np.uint32)
     R, N = acc.shape
     g = (acc & np.uint32(0x7FFFFFFF)).reshape(R, N // GROUP, GROUP)
@@ -158,7 +158,7 @@ def bf16_satfinite(x: np.ndarray) -> np.ndarray:
 
 
 def finalize_rows(w: np.ndarray, y: np.ndarray) -> np.ndarray:
-    """`TrtllmFinalize_v1{K}` on every word: [T, K] bf16 weights and [T, K, H] bf16 expert rows -> [T, H] bf16."""
+    """`MoeSumCoordinateWTrtllm_v1{K}` on every word: [T, K] bf16 weights and [T, K, H] bf16 expert rows -> [T, H] bf16."""
     wf = DR.bf16_to_f32_words(w)
     yf = DR.bf16_to_f32_words(y)
     acc = np.zeros(yf.shape[:1] + yf.shape[2:], dtype=np.uint32)

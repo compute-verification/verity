@@ -52,7 +52,7 @@ the verdict without stopping the others.
              or `SparseMlaHeadSplit_v1{T,NS,...}` where the launch splits the token's keys (NS its split count, `split_counts`:
              vLLM passes no `num_splits`, so FA3 splits by its heuristic).  On cc 10.x (`phase_attn_blackwell`) FlashInfer's
              TRT-LLM-gen sparse decode twice per launch of ATTN_BW_BATCHES rows on fixed sets of request tokens (no top-k read):
-             the conversion, every (row, head) against `SparseMlaBlackwellHead_v1{T,NS,...}` (NS the launch's `ctas_kv`), the
+             the conversion, every (row, head) against `SparseMlaHeadTrtllm_v1{T,NS,...}` (NS the launch's `ctas_kv`), the
              kernel model as its twin on head 0 and each of ATTN_BW_ALTERNATIVES refuted there by at least one word; operands
              and words kept in `<out>/attn/`.
   ptx        the Triton cache holds one specialization of each of `_fused_norm_rope_kernel` and `_fused_q_kernel` (so the probes ran
@@ -1365,7 +1365,7 @@ def compare_attn(job: dict[str, Any], rec: dict[str, Any]) -> None:
 
 
 def compare_attn_bw(job: dict[str, Any], rec: dict[str, Any]) -> None:
-    """One (row, head) of the TRT-LLM-gen sparse decode's output against `SparseMlaBlackwellHead_v1{T,NS,...}` (the reference
+    """One (row, head) of the TRT-LLM-gen sparse decode's output against `SparseMlaHeadTrtllm_v1{T,NS,...}` (the reference
     itself); on the jobs marked ``alternatives``, the kernel model (`trtllm_mla_model`) as its twin and the words each of
     ATTN_BW_ALTERNATIVES gets wrong (``refuted``)."""
     from tests.program.trtllm_mla_model import kernel_model
@@ -1375,8 +1375,8 @@ def compare_attn_bw(job: dict[str, Any], rec: dict[str, Any]) -> None:
     n = int(a["n"][i])
     kv = np.asarray(a["rows"])[np.asarray(a["idx"][i, :n])]
     qn, qr, flat = a["qn"][i, h].tolist(), a["qr"][i, h].tolist(), kv.reshape(-1).tolist()
-    bw = {k: v for k, v in TR.SPARSE_MLA_BLACKWELL_GLM53.items() if k != "NH"}
-    y = np.array(evaluate(bind(TR.SparseMlaBlackwellHead, T=n, NS=NS, **bw), qn, qr, flat), dtype=np.int64)
+    bw = {k: v for k, v in TR.SPARSE_MLA_TRTLLM_GLM53.items() if k != "NH"}
+    y = np.array(evaluate(bind(TR.SparseMlaHeadTrtllm, T=n, NS=NS, **bw), qn, qr, flat), dtype=np.int64)
     got = np.asarray(a["out"][i, h], dtype=np.int64)
     bad = np.flatnonzero(y != got)
     rec["words"] += DV
@@ -1391,7 +1391,7 @@ def compare_attn_bw(job: dict[str, Any], rec: dict[str, Any]) -> None:
     rec["twin_mismatch"] += int((np.array(kernel_model(qn, qr, rows, NS), dtype=np.int64) != y).sum())
     mla = {k: v for k, v in M.SPARSE_MLA_GLM53.items() if k != "NH"}
     alt = {"fa3": lambda: evaluate(bind(M.SparseMlaHead, T=n, **mla), qn, qr, flat),
-           "other_ctas": lambda: evaluate(bind(TR.SparseMlaBlackwellHead, T=n, NS=8 if NS == 1 else 1, **bw), qn, qr, flat),
+           "other_ctas": lambda: evaluate(bind(TR.SparseMlaHeadTrtllm, T=n, NS=8 if NS == 1 else 1, **bw), qn, qr, flat),
            "rope_nope": lambda: kernel_model(qn, qr, rows, NS, order="rope_nope")}
     rec["refuted"] = {k: int((np.array(alt[k](), dtype=np.int64) != got).sum()) for k in ATTN_BW_ALTERNATIVES}
 
@@ -1464,9 +1464,9 @@ def bind_check() -> dict[str, Any]:
     targets[f"SparseMla_v1{{T={TOPK},NH={NH},...}}"] = lambda: bind(M.SparseMla, T=TOPK, **M.SPARSE_MLA_GLM53)
     for T, NS in ((130, 2), (1001, 8), (TOPK, 16), (TOPK, 28)):
         targets[f"SparseMlaHeadSplit_v1{{T={T},NS={NS},...}}"] = lambda T=T, NS=NS: bind(W.SparseMlaHeadSplit, T=T, NS=NS, **mla)
-    bw = {k: v for k, v in TR.SPARSE_MLA_BLACKWELL_GLM53.items() if k != "NH"}
+    bw = {k: v for k, v in TR.SPARSE_MLA_TRTLLM_GLM53.items() if k != "NH"}
     for T, NS in ((1, 8), (129, 8), (TOPK, 1), (TOPK, 7)):
-        targets[f"SparseMlaBlackwellHead_v1{{T={T},NS={NS},...}}"] = lambda T=T, NS=NS: bind(TR.SparseMlaBlackwellHead, T=T, NS=NS, **bw)
+        targets[f"SparseMlaHeadTrtllm_v1{{T={T},NS={NS},...}}"] = lambda T=T, NS=NS: bind(TR.SparseMlaHeadTrtllm, T=T, NS=NS, **bw)
     out: dict[str, bool | str] = {}
     for name, make in targets.items():
         try:

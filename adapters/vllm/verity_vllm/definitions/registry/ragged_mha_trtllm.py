@@ -12,26 +12,26 @@ covers a context in one chunk; one the workspace splits over chunks merges the c
 
 A row (query token x head) of either kernel over the T keys it sees (causal: its position + 1; a context chunk: the chunk's keys)
 is one function, read from the SASS: 128-key tiles in ascending order; S the bf16 k16 chain over [q_nope | q_rope] .
-[k_nope | k_pe] from +0 (`SparseMlaBlackwellDots_v1`), masked keys -FLT_MAX; m = FMNMX.FTZ over the tile from the running max
+[k_nope | k_pe] from +0 (`SparseMlaDotsTrtllm_v1`), masked keys -FLT_MAX; m = FMNMX.FTZ over the tile from the running max
 (-FLT_MAX at first); P = ex2(fma(s, scale_log2, ftz(m * -scale_log2))), FTZ for a tile's first two keys and not for the rest
 (FFMA.FTZ and FFMA2); the tile's sum over four packed accumulators, key pair j of a tile into accumulator j mod 4 in ascending
 order from +0, then ((a0 + a1) + (a2 + a3)) per half and ftz(lo + hi) + 0; corr = ex2(ftz(ftz(m_prev - m) * scale_log2)); l =
-fma.ftz(corr, l, tile sum); O = O * corr + bf16(P) V over the tile's eight k16 steps (`SparseMlaBlackwellValues_v1`).  The
-end is bf16(O * rcp(l)) (`SparseMlaBlackwellEnd_v1{NL = 1}`: l >= +0 makes the kernel's l + 0 and * 1.0 no-ops); with lse, the
+fma.ftz(corr, l, tile sum); O = O * corr + bf16(P) V over the tile's eight k16 steps (`SparseMlaValuesTrtllm_v1`).  The
+end is bf16(O * rcp(l)) (`SparseMlaEndTrtllm_v1{NL = 1}`: l >= +0 makes the kernel's l + 0 and * 1.0 no-ops); with lse, the
 kernel stores (ftz(m * ftz(scale_log2 * ln2)), ftz(l + 0)), FlashInfer's `ComputeLSEFromMD` takes fma.ftz(log2e, m', lg2(l')) and
 vLLM's `log2_lse_to_ln` multiplies it by ln2.  Tiles past a row's keys change no state, and a key past T in its last tile adds
 +0 to its sum and its P V steps.  The packed f32x2 operations do not flush.
 
 Registered functions (all `Name_v1`):
-  RaggedMhaBlackwellSoftmax{NVIS,FIRST,BN,SCALE}   (s: NVIS f32, m, l) -> (m, l, pb: NVIS bf16, corr); a tile's softmax (FIRST
-                                                   takes no state and returns no corr)
-  RaggedMhaBlackwellLseEnd{DV,SCALE}               (m, l, o: DV f32) -> (DV bf16, lse f32): the end and the lse merge reads
-  RaggedMhaBlackwellHead{T,DN,DR,DV,BN,DOT,SCALE,LSE}   (q: DN+DR bf16, k: T x (DN+DR) bf16, v: T x DV bf16) -> DV bf16 (LSE:
-                                                   and its lse)
-  RaggedMhaBlackwell{T,NH,DN,DR,DV,BN,DOT,SCALE,LSE}   (q: NH x (DN+DR), k: T x NH x (DN+DR), v: T x NH x DV) -> NH x DV (LSE:
-                                                   and NH lse): one query token's heads
-  RaggedMhaBlackwellContext{C,T,NH,DN,DR,DV,BN,DOT,SCALE}   (q, kc: C x NH x (DN+DR), vc: C x NH x DV, k, v) -> NH x DV: a
-                                                   token with C keys of context (none at C = 0) in a step with context
+  RaggedMhaSoftmaxTrtllm{NVIS,FIRST,BN,SCALE}           (s: NVIS f32, m, l) -> (m, l, pb: NVIS bf16, corr); a tile's softmax (FIRST
+                                                        takes no state and returns no corr)
+  RaggedMhaLseEndTrtllm{DV,SCALE}                       (m, l, o: DV f32) -> (DV bf16, lse f32): the end and the lse merge reads
+  RaggedMhaHeadTrtllm{T,DN,DR,DV,BN,DOT,SCALE,LSE}      (q: DN+DR bf16, k: T x (DN+DR) bf16, v: T x DV bf16) -> DV bf16 (LSE:
+                                                        and its lse)
+  RaggedMhaTrtllm{T,NH,DN,DR,DV,BN,DOT,SCALE,LSE}       (q: NH x (DN+DR), k: T x NH x (DN+DR), v: T x NH x DV) -> NH x DV (LSE:
+                                                        and NH lse): one query token's heads
+  RaggedMhaContextTrtllm{C,T,NH,DN,DR,DV,BN,DOT,SCALE}  (q, kc: C x NH x (DN+DR), vc: C x NH x DV, k, v) -> NH x DV: a
+                                                        token with C keys of context (none at C = 0) in a step with context
 """
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ FTZ_KEYS = 2
 ACCS = 4
 
 #: GLM-5.3 at TP8 on cc 10.x: 8 heads a rank, nope 192, rope 64, v 256, the kernel's tile, the UTCHMMA bf16 k16 step, 256^-0.5
-RAGGED_MHA_BLACKWELL_GLM53 = {"NH": 8, "DN": 192, "DR": 64, "DV": 256, "BN": 128, "DOT": hopper.HopperBF16WgmmaDot16,
+RAGGED_MHA_TRTLLM_GLM53 = {"NH": 8, "DN": 192, "DR": 64, "DV": 256, "BN": 128, "DOT": hopper.HopperBF16WgmmaDot16,
                               "SCALE": 0.0625}
 
 WORD = dict(X.WORD, add_ftz=P.F32AddFtzV2, lg2=MufuLg2Ftz)
@@ -86,10 +86,10 @@ def tile_sum(st: M.Steps, p, NVIS: int):
 
 
 def softmax(st: M.Steps, S, s, m_prev=None, l_prev=None):
-    """`RaggedMhaBlackwellSoftmax`'s body on the scores ``s`` of a tile's NVIS visible keys."""
+    """`RaggedMhaSoftmaxTrtllm`'s body on the scores ``s`` of a tile's NVIS visible keys."""
     NVIS, FIRST, BN = S.NVIS, S.FIRST, S.BN
     if BN % (2 * ACCS) or not 1 <= NVIS <= BN:
-        raise ValueError(f"RaggedMhaBlackwellSoftmax: BN={BN} must be a multiple of {2 * ACCS} and 1 <= NVIS={NVIS} <= BN")
+        raise ValueError(f"RaggedMhaSoftmaxTrtllm: BN={BN} must be a multiple of {2 * ACCS} and 1 <= NVIS={NVIS} <= BN")
     m_new = s[0]
     for c in range(1, NVIS):
         m_new = st.max(m_new, s[c])
@@ -114,8 +114,8 @@ def _softmax_type(S, bf16=BF16, f32=F32):
     return ((("s", Array(S.NVIS, f32)),) + state, Tuple(f32, f32, Array(S.NVIS, bf16), *(() if S.FIRST else (f32,))))
 
 
-@composite("RaggedMhaBlackwellSoftmax", 1, ["NVIS", "FIRST", "BN", "SCALE"], _softmax_type, conformance=_CONF)
-def RaggedMhaBlackwellSoftmax(B, S, s, m_prev=None, l_prev=None):
+@composite("RaggedMhaSoftmaxTrtllm", 1, ["NVIS", "FIRST", "BN", "SCALE"], _softmax_type, conformance=_CONF)
+def RaggedMhaSoftmaxTrtllm(B, S, s, m_prev=None, l_prev=None):
     """A tile's online softmax on its NVIS visible keys' scores (the rest masked), from the running max and sum before it or,
     FIRST, a row's first tile, from (-FLT_MAX, +0): the running max, the running sum, bf16(P) of each visible key and, past the
     first, the correction every column of O takes."""
@@ -133,24 +133,24 @@ def _lse_end_type(S, f32=F32, bf16=BF16):
     return (("m", f32), ("l", f32), ("o", Array(S.DV, f32))), Tuple(Array(S.DV, bf16), f32)
 
 
-@composite("RaggedMhaBlackwellLseEnd", 1, ["DV", "SCALE"], _lse_end_type, conformance=_CONF)
-def RaggedMhaBlackwellLseEnd(B, S, m, l, o):
-    """A row's end with its lse: `SparseMlaBlackwellEnd_v1{NL = 1}`'s words and ln2 * fma.ftz(log2e, ftz(m * ftz(scale_log2 * ln2)),
+@composite("RaggedMhaLseEndTrtllm", 1, ["DV", "SCALE"], _lse_end_type, conformance=_CONF)
+def RaggedMhaLseEndTrtllm(B, S, m, l, o):
+    """A row's end with its lse: `SparseMlaEndTrtllm_v1{NL = 1}`'s words and ln2 * fma.ftz(log2e, ftz(m * ftz(scale_log2 * ln2)),
     lg2(ftz(l + 0)))."""
     st = word_steps(B)
-    out = B.call(bind(X.SparseMlaBlackwellEnd, NL=1, DV=S.DV), array_of([l]), o)
+    out = B.call(bind(X.SparseMlaEndTrtllm, NL=1, DV=S.DV), array_of([l]), o)
     return tuple_of(out, lse(st, S, m, l))
 
 
 def check_head_statics(S) -> None:
     if S.T < 1 or S.DN % 16 or S.DR % 16 or S.BN % 16:
-        raise ValueError(f"RaggedMhaBlackwellHead: T={S.T} >= 1 keys, DN={S.DN}, DR={S.DR} and BN={S.BN} multiples of 16")
+        raise ValueError(f"RaggedMhaHeadTrtllm: T={S.T} >= 1 keys, DN={S.DN}, DR={S.DR} and BN={S.BN} multiples of 16")
     if X.cols(S.DV) != S.DV:
-        raise ValueError(f"RaggedMhaBlackwellHead: DV={S.DV} wider than one Values unit ({X.COLS} columns)")
+        raise ValueError(f"RaggedMhaHeadTrtllm: DV={S.DV} wider than one Values unit ({X.COLS} columns)")
 
 
 def head(st: M.Steps, S, q, k, v):
-    """`RaggedMhaBlackwellHead`'s body: `head_chain`'s units, called."""
+    """`RaggedMhaHeadTrtllm`'s body: `head_chain`'s units, called."""
     check_head_statics(S)
     B, T, DN, DR, DV, BN = st.B, S.T, S.DN, S.DR, S.DV, S.BN
     q_nope, q_rope = q[0:DN], q[DN:DN + DR]
@@ -161,15 +161,15 @@ def head(st: M.Steps, S, q, k, v):
         s = []
         for c in range(lo, hi, X.DOT_KEYS):
             nk = min(hi, c + X.DOT_KEYS) - c
-            s += list(B.call(bind(X.SparseMlaBlackwellDots, DR=DR, DV=DN, NK=nk, DOT=S.DOT), q_nope, q_rope, k[c:c + nk]))
-        sm = bind(RaggedMhaBlackwellSoftmax, NVIS=hi - lo, FIRST=first, BN=BN, SCALE=S.SCALE)
+            s += list(B.call(bind(X.SparseMlaDotsTrtllm, DR=DR, DV=DN, NK=nk, DOT=S.DOT), q_nope, q_rope, k[c:c + nk]))
+        sm = bind(RaggedMhaSoftmaxTrtllm, NVIS=hi - lo, FIRST=first, BN=BN, SCALE=S.SCALE)
         r = B.call(sm, array_of(s)) if first else B.call(sm, array_of(s), m, l)
         m, l = r[0], r[1]
-        vals = bind(X.SparseMlaBlackwellValues, NVIS=hi - lo, FIRST=first, BN=BN, DOT=S.DOT, G=DV, C=0)
+        vals = bind(X.SparseMlaValuesTrtllm, NVIS=hi - lo, FIRST=first, BN=BN, DOT=S.DOT, G=DV, C=0)
         o = B.call(vals, r[2], v[lo:hi]) if first else B.call(vals, r[2], v[lo:hi], r[3], o)
     if S.LSE:
-        return B.call(bind(RaggedMhaBlackwellLseEnd, DV=DV, SCALE=S.SCALE), m, l, o)
-    return B.call(bind(X.SparseMlaBlackwellEnd, NL=1, DV=DV), array_of([l]), o)
+        return B.call(bind(RaggedMhaLseEndTrtllm, DV=DV, SCALE=S.SCALE), m, l, o)
+    return B.call(bind(X.SparseMlaEndTrtllm, NL=1, DV=DV), array_of([l]), o)
 
 
 def _head_type(S, bf16=BF16, f32=F32):
@@ -181,17 +181,17 @@ def _head_type(S, bf16=BF16, f32=F32):
 HEAD_STATICS = ["T", "DN", "DR", "DV", "BN", "DOT", "SCALE", "LSE"]
 
 
-@composite("RaggedMhaBlackwellHead", 1, HEAD_STATICS, _head_type, conformance=_CONF)
-def RaggedMhaBlackwellHead(B, S, q, k, v):
-    """One query head over the T keys its row sees: each tile's `SparseMlaBlackwellDots_v1` units, `RaggedMhaBlackwellSoftmax_v1`
-    and `SparseMlaBlackwellValues_v1{G = DV}`, then `SparseMlaBlackwellEnd_v1{NL = 1}` or, LSE, `RaggedMhaBlackwellLseEnd_v1`."""
+@composite("RaggedMhaHeadTrtllm", 1, HEAD_STATICS, _head_type, conformance=_CONF)
+def RaggedMhaHeadTrtllm(B, S, q, k, v):
+    """One query head over the T keys its row sees: each tile's `SparseMlaDotsTrtllm_v1` units, `RaggedMhaSoftmaxTrtllm_v1`
+    and `SparseMlaValuesTrtllm_v1{G = DV}`, then `SparseMlaEndTrtllm_v1{NL = 1}` or, LSE, `RaggedMhaLseEndTrtllm_v1`."""
     return head(word_steps(B), S, q, k, v)
 
 
 def heads(B, S, T: int, lse_: bool, q, k, v):
-    """Each head's `RaggedMhaBlackwellHead_v1{T, LSE}` over its columns of k and v: NH x DV bf16, and with lse the NH lse."""
+    """Each head's `RaggedMhaHeadTrtllm_v1{T, LSE}` over its columns of k and v: NH x DV bf16, and with lse the NH lse."""
     NH, D, DV = S.NH, S.DN + S.DR, S.DV
-    hd = bind(RaggedMhaBlackwellHead, T=T, LSE=lse_, **{n: getattr(S, n) for n in HEAD_STATICS if n not in ("T", "LSE")})
+    hd = bind(RaggedMhaHeadTrtllm, T=T, LSE=lse_, **{n: getattr(S, n) for n in HEAD_STATICS if n not in ("T", "LSE")})
     outs, lses = [], []
     for h in range(NH):
         kh = Coll(Array(T, Array(D, BF16)), strided_view(k, h * D, D, NH * D, 1, T * D))
@@ -211,9 +211,9 @@ def _token_type(S, bf16=BF16, f32=F32):
              ("v", Array(S.T, Array(S.NH, Array(S.DV, bf16))))), out)
 
 
-@composite("RaggedMhaBlackwell", 1, ["T", "NH"] + HEAD_STATICS[1:], _token_type, conformance=_CONF)
-def RaggedMhaBlackwell(B, S, q, k, v):
-    """One query token's NH heads over its row's T keys (head h reads column h of k and v): `RaggedMhaBlackwellHead_v1` each."""
+@composite("RaggedMhaTrtllm", 1, ["T", "NH"] + HEAD_STATICS[1:], _token_type, conformance=_CONF)
+def RaggedMhaTrtllm(B, S, q, k, v):
+    """One query token's NH heads over its row's T keys (head h reads column h of k and v): `RaggedMhaHeadTrtllm_v1` each."""
     r = heads(B, S, S.T, S.LSE, q, k, v)
     return tuple_of(*r) if S.LSE else r
 
@@ -226,13 +226,13 @@ def _context_type(S, bf16=BF16):
         Array(S.NH, Array(S.DV, bf16))
 
 
-@composite("RaggedMhaBlackwellContext", 1, ["C", "T", "NH", "DN", "DR", "DV", "BN", "DOT", "SCALE"], _context_type,
+@composite("RaggedMhaContextTrtllm", 1, ["C", "T", "NH", "DN", "DR", "DV", "BN", "DOT", "SCALE"], _context_type,
            conformance=_CONF)
-def RaggedMhaBlackwellContext(B, S, q, *ops):
+def RaggedMhaContextTrtllm(B, S, q, *ops):
     """A token at position T - 1 of its new rows with C keys of context: `MergeAttnStates_v1{NH, DV}` of its heads over the context
-    (the prefix, `RaggedMhaBlackwellHead_v1{T = C, LSE}`; at C = 0 vLLM's (+0, -inf)) and over its new rows (the suffix)."""
+    (the prefix, `RaggedMhaHeadTrtllm_v1{T = C, LSE}`; at C = 0 vLLM's (+0, -inf)) and over its new rows (the suffix)."""
     if S.C < 0:
-        raise ValueError(f"RaggedMhaBlackwellContext: C={S.C} keys of context")
+        raise ValueError(f"RaggedMhaContextTrtllm: C={S.C} keys of context")
     kc, vc, k, v = ops if S.C else (None, None, *ops)
     suf, suf_lse = heads(B, S, S.T, True, q, k, v)
     if S.C:
@@ -250,34 +250,34 @@ def head_units(T: int, S) -> list[tuple[object, int]]:
     BN, DN, DR, DV = (int(S[n]) for n in ("BN", "DN", "DR", "DV"))
     for t in range(-(-T // BN)):
         lo, hi = t * BN, min(T, (t + 1) * BN)
-        out += [(bind(X.SparseMlaBlackwellDots, DR=DR, DV=DN, NK=min(hi, c + X.DOT_KEYS) - c, DOT=S["DOT"]), 1)
+        out += [(bind(X.SparseMlaDotsTrtllm, DR=DR, DV=DN, NK=min(hi, c + X.DOT_KEYS) - c, DOT=S["DOT"]), 1)
                 for c in range(lo, hi, X.DOT_KEYS)]
-        out.append((bind(RaggedMhaBlackwellSoftmax, NVIS=hi - lo, FIRST=t == 0, BN=BN, SCALE=S["SCALE"]), 1))
-        out.append((bind(X.SparseMlaBlackwellValues, NVIS=hi - lo, FIRST=t == 0, BN=BN, DOT=S["DOT"], G=DV, C=0), 1))
+        out.append((bind(RaggedMhaSoftmaxTrtllm, NVIS=hi - lo, FIRST=t == 0, BN=BN, SCALE=S["SCALE"]), 1))
+        out.append((bind(X.SparseMlaValuesTrtllm, NVIS=hi - lo, FIRST=t == 0, BN=BN, DOT=S["DOT"], G=DV, C=0), 1))
     return out
 
 
 def head_chain(row) -> list[tuple[object, int]]:
-    """The units a `RaggedMhaBlackwell*_v1` binding ``row`` is cut into (its body's Calls), each Definition bound and how many."""
+    """The units a `RaggedMhaTrtllm*_v1` binding ``row`` is cut into (its body's Calls), each Definition bound and how many."""
     defn = getattr(row, "defn", None)
-    if defn not in (RaggedMhaBlackwellHead, RaggedMhaBlackwell, RaggedMhaBlackwellContext):
-        raise ValueError(f"head_chain cuts a RaggedMhaBlackwell*_v1 binding, not {row!r}")
+    if defn not in (RaggedMhaHeadTrtllm, RaggedMhaTrtllm, RaggedMhaContextTrtllm):
+        raise ValueError(f"head_chain cuts a RaggedMhaTrtllm*_v1 binding, not {row!r}")
     S = row.bindings
-    NH = 1 if defn is RaggedMhaBlackwellHead else int(S["NH"])
-    calls = [(int(S["T"]), defn is RaggedMhaBlackwellContext or bool(S["LSE"]))]
-    if defn is RaggedMhaBlackwellContext and int(S["C"]):
+    NH = 1 if defn is RaggedMhaHeadTrtllm else int(S["NH"])
+    calls = [(int(S["T"]), defn is RaggedMhaContextTrtllm or bool(S["LSE"]))]
+    if defn is RaggedMhaContextTrtllm and int(S["C"]):
         calls.append((int(S["C"]), True))
     out: list[tuple[object, int]] = []
     for T, with_lse in calls:
         out += [(b, n * NH) for b, n in head_units(T, S)]
-        out.append(((bind(RaggedMhaBlackwellLseEnd, DV=int(S["DV"]), SCALE=S["SCALE"]) if with_lse else
-                     bind(X.SparseMlaBlackwellEnd, NL=1, DV=int(S["DV"]))), NH))
-    if defn is RaggedMhaBlackwellContext:
+        out.append(((bind(RaggedMhaLseEndTrtllm, DV=int(S["DV"]), SCALE=S["SCALE"]) if with_lse else
+                     bind(X.SparseMlaEndTrtllm, NL=1, DV=int(S["DV"]))), NH))
+    if defn is RaggedMhaContextTrtllm:
         out.append((bind(MergeAttnStates, NH=NH, D=int(S["DV"])), 1))
     return M.merged(out)
 
 
-RAGGED_MHA_BLACKWELL_COMPOSITES = [RaggedMhaBlackwellSoftmax, RaggedMhaBlackwellLseEnd, RaggedMhaBlackwellHead, RaggedMhaBlackwell,
-                                   RaggedMhaBlackwellContext]
+RAGGED_MHA_TRTLLM_COMPOSITES = [RaggedMhaSoftmaxTrtllm, RaggedMhaLseEndTrtllm, RaggedMhaHeadTrtllm, RaggedMhaTrtllm,
+                                   RaggedMhaContextTrtllm]
 #: each family serving stages as its cut, never whole (circuit-check's ``block`` holds each unit to the Flock block)
-CUTS = {"RaggedMhaBlackwellHead_v1": head_chain, "RaggedMhaBlackwell_v1": head_chain, "RaggedMhaBlackwellContext_v1": head_chain}
+CUTS = {"RaggedMhaHeadTrtllm_v1": head_chain, "RaggedMhaTrtllm_v1": head_chain, "RaggedMhaContextTrtllm_v1": head_chain}

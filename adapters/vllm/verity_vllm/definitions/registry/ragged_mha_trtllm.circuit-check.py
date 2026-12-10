@@ -12,13 +12,13 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
 
     from verity_vllm.definitions.registry import ragged_mha_trtllm as R
 
-    S = R.RAGGED_MHA_BLACKWELL_GLM53
+    S = R.RAGGED_MHA_TRTLLM_GLM53
     head = {k: v for k, v in S.items() if k != "NH"}
     return [
-        ("RaggedMhaBlackwellSoftmax_v1", lambda: bind(R.RaggedMhaBlackwellSoftmax, NVIS=128, FIRST=False, BN=S["BN"],
+        ("RaggedMhaSoftmaxTrtllm_v1", lambda: bind(R.RaggedMhaSoftmaxTrtllm, NVIS=128, FIRST=False, BN=S["BN"],
                                                       SCALE=S["SCALE"])),
-        ("RaggedMhaBlackwellLseEnd_v1", lambda: bind(R.RaggedMhaBlackwellLseEnd, DV=S["DV"], SCALE=S["SCALE"])),
-        ("RaggedMhaBlackwellHead_v1", lambda: bind(R.RaggedMhaBlackwellHead, T=129, LSE=True, **head)),
-        ("RaggedMhaBlackwell_v1", lambda: bind(R.RaggedMhaBlackwell, T=129, LSE=False, **S)),
-        ("RaggedMhaBlackwellContext_v1", lambda: bind(R.RaggedMhaBlackwellContext, C=129, T=129, **S)),
+        ("RaggedMhaLseEndTrtllm_v1", lambda: bind(R.RaggedMhaLseEndTrtllm, DV=S["DV"], SCALE=S["SCALE"])),
+        ("RaggedMhaHeadTrtllm_v1", lambda: bind(R.RaggedMhaHeadTrtllm, T=129, LSE=True, **head)),
+        ("RaggedMhaTrtllm_v1", lambda: bind(R.RaggedMhaTrtllm, T=129, LSE=False, **S)),
+        ("RaggedMhaContextTrtllm_v1", lambda: bind(R.RaggedMhaContextTrtllm, C=129, T=129, **S)),
     ]
