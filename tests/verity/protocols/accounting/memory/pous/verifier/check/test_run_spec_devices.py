@@ -73,6 +73,17 @@ def test_one_honest_run_on_the_adapters_store_is_accepted(attester) -> None:
     accepted(point, store.published(), attester[0], attester[1], period_device.programs(store))
 
 
+@lake
+@pytest.mark.slow
+def test_one_honest_run_with_the_prover_in_a_process_of_its_own_over_tcp_is_accepted(attester, tmp_path) -> None:
+    """The prover's device in a child process over loopback, the attester's and the verifier's here; each party's
+    clock is virtual and seeded, so no wall-clock time decides the session's deadlines."""
+    store = L.store(1)
+    point = dataclasses.replace(store.point, k=K, limit_ns=LIMIT_NS)
+    accepted(point, store.published(), attester[0], attester[1], state=tmp_path / "state",
+             child=lambda given: L.child(tmp_path / "prover.json", "pous", given, store=store))
+
+
 def test_data_that_pins_no_key_is_refused_by_name_before_any_key_is_read(tmp_path) -> None:
     with pytest.raises(Refused) as e:
         loop_device.device(device_dir.ATTESTER,

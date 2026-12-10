@@ -53,3 +53,7 @@ def one_run(tmp_path, *, apart: bool):
 
 def test_one_honest_run_on_the_nodes_memory_is_accepted(tmp_path) -> None:
     one_run(tmp_path, apart=False)
+
+
+def test_one_honest_run_with_the_prover_in_a_process_of_its_own_over_tcp_is_accepted(tmp_path) -> None:
+    one_run(tmp_path, apart=True)
