@@ -5081,7 +5081,7 @@ PREFLIGHT_LEAN_S = 180.0
 #: where the Lean step builds, whatever the mark's tier, when this machine keeps no warm Lean tree: the first of these nodes that
 #: starts the build, each keeping `build` Lean slots, which `research run --on auto` doesn't place by (it takes a pool, whose
 #: cold tree builds nothing in the step's budget).  The one place to move it
-PREFLIGHT_LEAN_ON = ("vy-nebius-cpu-9", "vy-nebius-cpu-5")
+PREFLIGHT_LEAN_ON = ("vy-nebius-cpu-13", "vy-nebius-cpu-9")
 #: the `research run` pool it takes there: none, since the node's `build` Lean slots are the gate; a node without them would take
 #: its `research` pool
 PREFLIGHT_LEAN_POOL: str | None = None
