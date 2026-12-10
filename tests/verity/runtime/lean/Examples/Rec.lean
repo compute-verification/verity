@@ -2,10 +2,10 @@ module
 
 public import CoreProtocol.Rec
 public import CoreProtocol.Rec.Hm96
-public import CoreProtocol.SpecExample
+public import Examples.Spec
 meta import CoreProtocol.Rec
 meta import CoreProtocol.Rec.Hm96
-meta import CoreProtocol.SpecExample
+meta import Examples.Spec
 
 /-!
 Toy specs under recursion, with a toy commitment scheme and a toy outer argument system, which the `#guard`s run.
@@ -176,16 +176,16 @@ def sampledRecRun : Run :=
 
 /-- A statement said in the run, under recursion: the verifier holds a commitment to it, and each run's check is
 proved at the statement the commitment opens to. Its length is the parameters' to fix. -/
-def recStated : Spec := recOf (echo.stated "stated(example/echo)" (fun _ => 2) pure)
+def recAdaptive : Spec := recOf (echo.adaptive "adaptive(example/echo)" (fun _ => 2) pure)
 
-/-- A run of `recStated` where the prover says the statement `said` and holds `v`. -/
-def recStatedRun (said : ByteArray) : Run := recStated.honest ((), MOST) () (Party.given (said, v)) counting 64
+/-- A run of `recAdaptive` where the prover says the statement `said` and holds `v`. -/
+def recAdaptiveRun (said : ByteArray) : Run := recAdaptive.honest ((), MOST) () (Party.given (said, v)) counting 64
 
-#guard (recStatedRun v).bit && refusals (recStatedRun v) == []
-#guard lengths (recStatedRun v) .verifier == #[64, 1]
-#guard lengths (recStatedRun v) .verifier [3] == #[64, 2, 1]
-#guard ((recStatedRun v).log.filter fun e => e.receivers.contains .verifier && e.run.length < 2).all (·.bytes != v)
-#guard refusals (recStatedRun c)
+#guard (recAdaptiveRun v).bit && refusals (recAdaptiveRun v) == []
+#guard lengths (recAdaptiveRun v) .verifier == #[64, 1]
+#guard lengths (recAdaptiveRun v) .verifier [3] == #[64, 2, 1]
+#guard ((recAdaptiveRun v).log.filter fun e => e.receivers.contains .verifier && e.run.length < 2).all (·.bytes != v)
+#guard refusals (recAdaptiveRun c)
   == [([3, 5], .verifier, ECHO_VALUES), ([3], .verifier, Rec.OUTER), ([], .verifier, Rec.INNER)]
 
 /-- The echo under recursion with `hm96-sha512/v1` as the commitment scheme. -/
@@ -224,10 +224,10 @@ def OUTER_SAMPLED : Subparties := [[[none, some 5], [some 6]]]
 def hostedRec (h : Hosted) : Hosted :=
   Rec.hosted h sha shown (fun j => Flock.J.asNat j "shown") (fun _ _ claim => claim) id
 
-def REC_HOSTED : List Hosted := [(hostedRec hostedEcho).stating fun _ => Hosted.MESSAGE, hostedRec hostedSampled]
+def REC_HOSTED : List Hosted := [(hostedRec hostedEcho).asAdaptive fun _ => Hosted.MESSAGE, hostedRec hostedSampled]
 
-#guard REC_HOSTED.map (·.spec.id) == [s!"stated({recEcho.id})", recSampled.id]
-#guard (Hosted.answer REC_HOSTED ("{\"ask\":\"honest\",\"spec\":\"stated(" ++ recEcho.id ++ ")\","
+#guard REC_HOSTED.map (·.spec.id) == [s!"adaptive({recEcho.id})", recSampled.id]
+#guard (Hosted.answer REC_HOSTED ("{\"ask\":\"honest\",\"spec\":\"adaptive(" ++ recEcho.id ++ ")\","
     ++ "\"params\":{\"inner\":null,\"outer\":64},\"given\":\"" ++ Flock.hexOf GIVEN
     ++ "\",\"coins\":7,\"fuel\":128}")).startsWith "{\"bit\":true,"
 

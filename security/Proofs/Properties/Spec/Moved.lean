@@ -88,13 +88,13 @@ theorem moved : Moved := by
   refine prob_gameOf_eq_zero S.parties (fun p given => build S pp p x given) device P
     (fun run => MovedAll S pp x run.log) _ (fun run hi h => h.2 hi) ?_ ?_ fuel {} (fun i hi => by simp at hi)
   · intro st turn r run hi h
-    rcases ListSim.step_inr_log h with ⟨hl, -⟩ | ⟨q, mv, e, hp, hl, -, -, hq, hpush⟩
+    rcases AllSim.step_inr_log h with ⟨hl, -⟩ | ⟨q, mv, e, hp, hl, -, -, hq, hpush⟩
     · rw [hl]; exact hi
     · rw [hl]
       refine movedAll_push hi fun hs hr => ?_
       subst hq
       rw [hs] at hp
-      obtain ⟨p, -, hpm⟩ := List.mem_map.mp (ListSim.pickOf_mem hp)
+      obtain ⟨p, -, hpm⟩ := List.mem_map.mp (AllSim.pickOf_mem hp)
       simp only [Prod.mk.injEq] at hpm
       obtain ⟨rfl, hpm⟩ := hpm
       have hmv : build S pp .verifier x () (holdsAt device st .verifier)
@@ -102,11 +102,11 @@ theorem moved : Moved := by
       have he : (st.run.log.push e)[st.run.log.size] = e := by simp
       have hheld : holdsAt device st .verifier =
           heldBefore (st.run.log.push e) st.run.log.size
-            (fun e => (ListSim.stamp device st.arrival .verifier e).time) := by
-        rw [heldBefore_push _ _ _ le_rfl, heldBefore, Array.extract_size, ListSim.holdsAt_eq]
+            (fun e => (AllSim.stamp device st.arrival .verifier e).time) := by
+        rw [heldBefore_push _ _ _ le_rfl, heldBefore, Array.extract_size, AllSim.holdsAt_eq]
         rfl
       refine ⟨deviceAt device st .verifier (r .verifier),
-        fun e => (ListSim.stamp device st.arrival .verifier e).time, ?_⟩
+        fun e => (AllSim.stamp device st.arrival .verifier e).time, ?_⟩
       rw [← hheld, hmv, he]
       rcases hpush with ⟨rs, b, s, pg, kp, rfl⟩ | ⟨-, res, rfl⟩
       · exact .inl ⟨rs, b, s, pg, kp, rfl⟩

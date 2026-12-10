@@ -112,14 +112,14 @@ def entries : List Composition.Entry :=
   [communication, Core.Remote.V1.policyOf tied ties, space, Core.Remote.V1.workOf tied ties, bandwidth,
     Core.Remote.V1.sampledOf tied ties, wiped]
 
-/-- **Onsite as a spec** (`Composition.listOf`): the prover says the statement, which states the record, the window,
+/-- **Onsite as a spec** (`Composition.allOf`): the prover says the statement, which states the record, the window,
 the store and what serving made once, the verifier sends it to every party, and then there is one run of each of
 `entries` on it. -/
-def list : Hosted := listOf "verity/onsite/v1" entries
+def list : Hosted := allOf "verity/onsite/v1" entries
 
 /-- **Onsite's memory accounting as a spec**: one run each of `space`, `bandwidth` and `wiped`, on the statement the
 prover says, which states the store once. -/
-def memory : Hosted := listOf "verity/onsite/memory/v1" [space, bandwidth, wiped]
+def memory : Hosted := allOf "verity/onsite/memory/v1" [space, bandwidth, wiped]
 
 #guard memory.spec.parties == [.verifier, .prover, .attester "memory"]
 #guard list.takes.map (·.1) == list.entries && list.takes.lookup bandwidth.hosted.spec.id == some bandwidthTakes

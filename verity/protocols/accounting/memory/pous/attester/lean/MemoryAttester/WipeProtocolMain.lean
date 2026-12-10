@@ -20,5 +20,5 @@ open MemoryAttester in
 def main (args : List String) : IO UInt32 :=
   match args with
   | "spec" :: rest =>
-    Core.Hosted.main [(WipeSpec.hosted WipeProtocol.protocol).stating fun _ => Core.Hosted.MESSAGE] rest
+    Core.Hosted.main [(WipeSpec.hosted WipeProtocol.protocol).asAdaptive fun _ => Core.Hosted.MESSAGE] rest
   | _ => WipeProtocol.main args

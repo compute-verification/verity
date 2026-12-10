@@ -32,7 +32,7 @@ end Party
 
 /-- A spec with its texts: its parameters and its statement read from JSON, and the prover's input from bytes. A request
 names no statement: each request reads `statement` of `null`, which a spec served to the loop with a statement has
-said in the run (`Hosted.stated`), and which refuses where the spec reads a statement of its own. `entries` are the
+said in the run (`Hosted.adaptive`), and which refuses where the spec reads a statement of its own. `entries` are the
 ids of its entries where it is a list, in the list's order, and none where it is no list. `takes` are, under an
 entry's id, the keys of the entry's parameters that it takes from the list's statement, each with its name there. -/
 structure Hosted where
@@ -438,7 +438,7 @@ namespace Hosteds
 
 def specs (hs : List Hosted) : List Spec := hs.map (·.spec)
 
-def LENGTH : String := "list: it has not one text for each entry"
+def LENGTH : String := "all: it has not one text for each entry"
 
 def params : (hs : List Hosted) → List Json → V (Specs.Params (specs hs))
   | [], [] => pure ()
@@ -458,27 +458,27 @@ def input : (hs : List Hosted) → List ByteArray → V (Specs.Input (specs hs))
 end Hosteds
 
 /-- The list of `entries`, with its texts. -/
-def Hosted.list (entries : List Hosted) : Hosted where
-  spec := .list (Hosteds.specs entries)
-  params j := do Hosteds.params entries (← Flock.J.asArr j "list.params").toList
-  statement j := do Hosteds.statement entries (← Flock.J.asArr j "list.statement").toList
+def Hosted.all (entries : List Hosted) : Hosted where
+  spec := .all (Hosteds.specs entries)
+  params j := do Hosteds.params entries (← Flock.J.asArr j "all.params").toList
+  statement j := do Hosteds.statement entries (← Flock.J.asArr j "all.statement").toList
   input bytes := do Hosteds.input entries (← Protocol.unframe bytes).toList
   entries := entries.map (·.spec.id)
 
-def STATED_INPUT : String := "stated: the prover's input is not the statement's text and then the spec's input"
+def ADAPTIVE_INPUT : String := "adaptive: the prover's input is not the statement's text and then the spec's input"
 
-/-- `h` with its statement said in the run (`Spec.stated`), under `id`: the statement's bytes are the JSON text that
+/-- `h` with its statement said in the run (`Spec.adaptive`), under `id`: the statement's bytes are the JSON text that
 `h` reads, at most `most` of them. The prover's input is the statement's text and then `h`'s input, each after its
 length (`Protocol.frame`). -/
-def Hosted.stated (h : Hosted) (id : String) (most : h.spec.Params → Nat) : Hosted where
-  spec := h.spec.stated id most fun bytes => do
+def Hosted.adaptive (h : Hosted) (id : String) (most : h.spec.Params → Nat) : Hosted where
+  spec := h.spec.adaptive id most fun bytes => do
     h.statement (← Flock.JsonParse.parse ((String.fromUTF8? bytes).getD ""))
   params := h.params
   statement _ := pure ()
   input bytes := do
     match ← Protocol.unframe bytes with
     | #[statement, input] => pure (statement, ← h.input input)
-    | _ => throw STATED_INPUT
+    | _ => throw ADAPTIVE_INPUT
   entries := h.entries
   takes := h.takes
 
@@ -487,8 +487,8 @@ nothing of its spec's parameters bounds it, a list's among them, since what serv
 it, is in it. -/
 def Hosted.MESSAGE : Nat := 1 <<< 28
 
-/-- `h` with its statement said in the run (`Hosted.stated`), under `stated(ID)` of `h`'s id `ID`. -/
-def Hosted.stating (h : Hosted) (most : h.spec.Params → Nat) : Hosted := h.stated s!"stated({h.spec.id})" most
+/-- `h` with its statement said in the run (`Hosted.adaptive`), under `adaptive(ID)` of `h`'s id `ID`. -/
+def Hosted.asAdaptive (h : Hosted) (most : h.spec.Params → Nat) : Hosted := h.adaptive s!"adaptive({h.spec.id})" most
 
 /-- `h` on another statement (`Spec.on`), read from JSON by `statement`. -/
 def Hosted.on (h : Hosted) (id : String) {X : Type} (statement : Json → V X) (each : X → h.spec.Statement) : Hosted where

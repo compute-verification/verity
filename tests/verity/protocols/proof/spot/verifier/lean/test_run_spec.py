@@ -1,6 +1,6 @@
-"""SPOT over a toy argument system on the runtime (`Spot.RunSpec.spec`, which `spot-spec-example` hosts over
-`Spot.Test.RunSpec`'s `reveal`): the prover and the verifier each ask the Lean loop for their moves. The prover's
-device commits to each block of its trace, the verifier flips the level's coins, which sample two of the four blocks,
+"""SPOT over a toy argument system on the runtime (`Spot.RunSpec.spec`, which the spec examples' `spot-spec-example`
+hosts over `Spot.Test.RunSpec`'s `reveal`): the prover and the verifier each ask the Lean loop for their moves. The
+prover's device commits to each block of its trace, the verifier flips the level's coins, which sample two of the four blocks,
 the argument system runs once, on those two, and the verifier's bit is that run's. Two levels are the verifier's
 refusal by name, before the prover's device is asked for anything. SPOT knows one prover: the same run with the prover
 as two subparties, one that commits and one that is the prover in the argument system's run, sends the same messages.
@@ -25,7 +25,7 @@ from verity.runtime.runner import run
 
 pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
 
-PACKAGE = Path(__file__).resolve().parents[7] / "verity/protocols/proof/spot/verifier/lean"
+EXAMPLES = Path(__file__).resolve().parents[7] / "tests/verity/runtime/lean"
 ID = "spot(example/reveal)"
 REC = "spot(rec(example/reveal,example/sha512,example/shown))"
 BLOCK = 4
@@ -44,12 +44,12 @@ SHOWN = 256
 
 @pytest.fixture(scope="module")
 def spec() -> loop.Hosted:
-    return loop.Hosted.of((str(D.build(PACKAGE, "spot-spec-example")),), ID)
+    return loop.Hosted.of((str(D.build(EXAMPLES, "spot-spec-example")),), ID)
 
 
 @pytest.fixture(scope="module")
 def rec() -> loop.Hosted:
-    return loop.Hosted.of((str(D.build(PACKAGE, "spot-spec-example")),), REC)
+    return loop.Hosted.of((str(D.build(EXAMPLES, "spot-spec-example")),), REC)
 
 
 def level(population: int, k: int) -> dict:

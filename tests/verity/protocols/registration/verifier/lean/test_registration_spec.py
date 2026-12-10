@@ -22,7 +22,7 @@ pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean to
 
 def test_the_example_log_s_run_is_accepted_as_the_check_accepts_it() -> None:
     exe = str(D.build(T.REGISTRATION, "core-registration"))
-    spec = loop.Hosted.of((exe, "spec"), f"stated({G.PROTOCOL})")
+    spec = loop.Hosted.of((exe, "spec"), f"adaptive({G.PROTOCOL})")
     assert spec.parties == ("prover", "verifier")
     case = T.case("onsite", T.chain("onsite", T.EXAMPLE))
     checked = json.loads(lean_process.run([exe, "serve"], input=D.canonical(case) + "\n").stdout)
@@ -31,6 +31,6 @@ def test_the_example_log_s_run_is_accepted_as_the_check_accepts_it() -> None:
     config = {"protocol": spec.id, "params": {"params": case["params"]},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"registration",
-            authenticate=False, capabilities={"prover": {"given": loop.stated(loop.outputs(checked), given)}})
+            authenticate=False, capabilities={"prover": {"given": loop.adaptive(loop.outputs(checked), given)}})
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}

@@ -104,13 +104,13 @@ def spec : Spec where
   parties := [.prover, .verifier]
   order _ x := order x
 
-/-- One run of `spec` for each matrix multiplication of a family (`Spec.over`). -/
-def over : Spec := spec.over
+/-- One run of `spec` for each matrix multiplication of a family (`Spec.forEach`). -/
+def forEach : Spec := spec.forEach
 
 private def toy (tiles over : List Nat) (position : Nat := 0) : Statement :=
   { manifest := Json.mkObj [], pass := default, position, tiles, over }
 
-#guard over.id == "over(verity/pouw/pearl-plus/matmul/v1)"
+#guard forEach.id == "forEach(verity/pouw/pearl-plus/matmul/v1)"
 -- the files are one message, one for each file the tiles open from
 #guard (check (toy [] []) ⟨#[1]⟩).toOption.isNone
 #guard match check (toy [] []) (Core.Protocol.frame #[.empty]) with

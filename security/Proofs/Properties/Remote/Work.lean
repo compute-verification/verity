@@ -8,7 +8,7 @@ public import Proofs.Properties.Spec.Held
 
 The verifier's walk of the run after serving accepts only where it read the kept salt commitment, the run's
 commitment, the sample's commitment and opening and the prover's claim at their places, each decodes, the run of
-`over(matmul)` inside ended with the verifier's accept, and the last round's check accepts (`walk_accept`). What the
+`forEach(matmul)` inside ended with the verifier's accept, and the last round's check accepts (`walk_accept`). What the
 verifier held then is what it holds of the run's log up to its bit but that bit, its times aside (`Core.Spec.Accepted`),
 so it has the same messages at those places and holds that accept (`message_held`, `mem_held`). That is `holds`, by
 `Core.Spec.soundOfAccepted`; `planned` adds what holds of every plan `plan` gives (`planned _ h` at `h : PlanMeans`).

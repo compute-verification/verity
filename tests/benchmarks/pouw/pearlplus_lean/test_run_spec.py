@@ -32,7 +32,7 @@ from verity.runtime import loop
 
 ROOT = Path(__file__).resolve().parents[4]
 PACKAGE = ROOT / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "verifier" / "lean" / "pearlplus"
-#: the place of the run of over(matmul) in the order of the run on the statement
+#: the place of the run of forEach(matmul) in the order of the run on the statement
 MATMULS = 6
 pytestmark = [pytest.mark.slow, pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")]
 
@@ -58,7 +58,7 @@ def test_one_honest_run_of_each_is_accepted(tmp_path) -> None:
     device.serve(coins, opening)
     assert list(kept) == [PROTOCOL]
 
-    spec = loop.Hosted.of((exe, "spec"), RS.STATED)
+    spec = loop.Hosted.of((exe, "spec"), RS.ADAPTIVE)
     assert spec.parties == ("prover", "verifier")
     r = RS.after(exe, device, b"pearl+ run spec", kept)
     assert r.status == "completed", r.outcomes

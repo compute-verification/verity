@@ -239,7 +239,7 @@ theorem message_before_inside {L : Log} {i : Nat} {τ : Entry → Nat} {a b p : 
     ∃ c', (((L.inside a).inside b).of .verifier).message p = some c' ∧ c'.bytes = c.bytes := by
   have hU := congrArg (Option.map untimed) h
   rw [← untimed_message, untimed_inside, untimed_inside, heldBefore, untimed_map_time, untimed_of,
-    ListSim.of_inside, ListSim.of_inside, ← untimed_inside, ← untimed_inside, ← untimed_of] at hU
+    AllSim.of_inside, AllSim.of_inside, ← untimed_inside, ← untimed_inside, ← untimed_of] at hU
   have hF : (((L.inside a).inside b).of .verifier).map untimed =
       (((Log.inside (L.extract 0 i) a).inside b).of .verifier).map untimed ++
         (((Log.inside (L.extract i L.size) a).inside b).of .verifier).map untimed := by

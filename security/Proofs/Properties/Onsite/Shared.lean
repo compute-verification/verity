@@ -11,7 +11,7 @@ public import Proofs.Properties.Spec.ListWithFuel
 
 The policy's, Pearl+'s and SPOT's entries use no id another of on site's entries uses (`Properties.Onsite.Apart`), so
 the list of on site's entries is sound for what each is sound for as on site's list holds it (`policyList`, `workList`,
-`sampledList`, by `Core.Spec.ListWith.listSoundWith`). Each is sound there for its own `RunHeld` as in any list
+`sampledList`, by `Core.Spec.AllWith.allSoundWith`). Each is sound there for its own `RunHeld` as in any list
 (`Properties.Remote.Policy.listedHoldsOf`, `Properties.Remote.Work.listedHoldsOf` and `listedMembersHoldOf`,
 `Properties.Remote.Sampled.listedHoldsOf`), and for what its run ties, since on site's ties make the same readers of
 it as remote's (`readers_policy`, `readers_work`, `readers_sampled`; `Properties.Remote.Joined.policyTied_listed`,
@@ -34,12 +34,12 @@ for `G` of its run. -/
 theorem policyList (G : policy.hosted.spec.Params → Composition.Stated → Run → Prop)
     (hG : ∀ pp x device fuel, policy.listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, policy.paramsIn pp x = .ok q ∧ G q x (resultOf run.log)) 0)
-    (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (device : Party → Nat → Device) (fuel : Nat) :
-    (Spec.list specs).SoundFor pp x device fuel
+    (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device) (fuel : Nat) :
+    (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, policy.paramsIn pp.2.1 x.2.1 = .ok q ∧ G q x.2.1 (resultOf (run.log.inside 1))) 0 := by
   obtain ⟨p0, p1, p2, p3, p4, p5, p6, ⟨⟩⟩ := pp
   obtain ⟨x0, x1, x2, x3, x4, x5, x6, ⟨⟩⟩ := x
-  have h := ListWith.listSoundWith specs (p0, p1, p2, p3, p4, p5, p6, ()) (x0, x1, x2, x3, x4, x5, x6, ()) 1
+  have h := AllWith.allSoundWith specs (p0, p1, p2, p3, p4, p5, p6, ()) (x0, x1, x2, x3, x4, x5, x6, ()) 1
     (fun R => ∃ q, policy.paramsIn p1 x1 = .ok q ∧ G q x1 R) 0
   exact h.2.1 rfl (by decide) (hG p1 x1)
     ⟨fun _ _ hi hp => communication_apart_policy hi hp, fun h => absurd rfl h,
@@ -51,12 +51,12 @@ theorem policyList (G : policy.hosted.spec.Params → Composition.Stated → Run
 theorem workList (G : work.hosted.spec.Params → Composition.Stated → Run → Prop)
     (hG : ∀ pp x device fuel, work.listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, work.paramsIn pp x = .ok q ∧ G q x (resultOf run.log)) 0)
-    (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (device : Party → Nat → Device) (fuel : Nat) :
-    (Spec.list specs).SoundFor pp x device fuel
+    (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device) (fuel : Nat) :
+    (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, work.paramsIn pp.2.2.2.1 x.2.2.2.1 = .ok q ∧ G q x.2.2.2.1 (resultOf (run.log.inside 3))) 0 := by
   obtain ⟨p0, p1, p2, p3, p4, p5, p6, ⟨⟩⟩ := pp
   obtain ⟨x0, x1, x2, x3, x4, x5, x6, ⟨⟩⟩ := x
-  have h := ListWith.listSoundWith specs (p0, p1, p2, p3, p4, p5, p6, ()) (x0, x1, x2, x3, x4, x5, x6, ()) 3
+  have h := AllWith.allSoundWith specs (p0, p1, p2, p3, p4, p5, p6, ()) (x0, x1, x2, x3, x4, x5, x6, ()) 3
     (fun R => ∃ q, work.paramsIn p3 x3 = .ok q ∧ G q x3 R) 0
   exact h.2.2.2.1 rfl (by decide) (hG p3 x3)
     ⟨fun _ _ hi hp => communication_apart_work hi hp, fun _ _ hi hp => Remote.policy_apart_work hi hp,
@@ -67,13 +67,13 @@ theorem workList (G : work.hosted.spec.Params → Composition.Stated → Run →
 theorem sampledList (G : sampled.hosted.spec.Params → Composition.Stated → Run → Prop)
     (hG : ∀ pp x device fuel, sampled.listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, sampled.paramsIn pp x = .ok q ∧ G q x (resultOf run.log)) 0)
-    (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (device : Party → Nat → Device) (fuel : Nat) :
-    (Spec.list specs).SoundFor pp x device fuel
+    (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device) (fuel : Nat) :
+    (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, sampled.paramsIn pp.2.2.2.2.2.1 x.2.2.2.2.2.1 = .ok q ∧
         G q x.2.2.2.2.2.1 (resultOf (run.log.inside 5))) 0 := by
   obtain ⟨p0, p1, p2, p3, p4, p5, p6, ⟨⟩⟩ := pp
   obtain ⟨x0, x1, x2, x3, x4, x5, x6, ⟨⟩⟩ := x
-  have h := ListWith.listSoundWith specs (p0, p1, p2, p3, p4, p5, p6, ()) (x0, x1, x2, x3, x4, x5, x6, ()) 5
+  have h := AllWith.allSoundWith specs (p0, p1, p2, p3, p4, p5, p6, ()) (x0, x1, x2, x3, x4, x5, x6, ()) 5
     (fun R => ∃ q, sampled.paramsIn p5 x5 = .ok q ∧ G q x5 R) 0
   exact h.2.2.2.2.2.1 rfl (by decide) (hG p5 x5)
     ⟨fun _ _ hi hp => communication_apart_sampled hi hp, fun _ _ hi hp => Remote.policy_apart_sampled hi hp,

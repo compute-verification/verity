@@ -13,9 +13,9 @@ the list then stands for its move in entry `k` (`party_lift`), and is the same a
 
 @[expose] public section
 
-namespace Core.Spec.ListWith
+namespace Core.Spec.AllWith
 
-open Verity ListSim Properties.Spec.Loop
+open Verity AllSim Properties.Spec.Loop
 
 theorem entryMoveOf_rand (q : Party) (E : (S : Spec) × S.Params × S.Statement) (o : String → ByteArray) (j : Nat)
     (held : Log) (d : Device) (r : Nat → Option ByteArray)
@@ -48,7 +48,7 @@ theorem passes_not_flip {a : Move} (h : passes a = true) : ∀ n, a ≠ .flip n 
 
 section Moves
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device) (q : Party) (o : String → ByteArray)
 
 theorem entryMoveOf_at_rand (σ : State) (r : Nat → Option ByteArray) (E : (S : Spec) × S.Params × S.Statement)
@@ -209,7 +209,7 @@ theorem real_of_not_passes {a : Move} (hp : passes a = false) (hf : ∀ n, a ≠
 
 section Party
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device) (q : Party) (hq : q ≠ .prover) (σ : State) (turn : Turn)
   (hkl : k < (entries specs pp x).length)
 
@@ -218,20 +218,20 @@ def entryK (r : Nat → Option ByteArray) : Move :=
   entryMoveOf q (entries specs pp x)[k] turn.observed k (holdsAt device σ q) (deviceAt device σ q r)
 
 /-- Party `q`'s move in the list's game at `σ`, with the randomness `r`. -/
-def listMove (r : Nat → Option ByteArray) : Move :=
-  moveAt (fun p g => build (Spec.list specs) pp p x g) device σ turn r q
+def allMove (r : Nat → Option ByteArray) : Move :=
+  moveAt (fun p g => build (Spec.all specs) pp p x g) device σ turn r q
 
 include hq hkl in
-theorem listMove_of (r : Nat → Option ByteArray) :
+theorem allMove_of (r : Nat → Option ByteArray) :
     let ms := movesOf specs pp x k device q σ turn.observed r (entryK specs pp x k device q σ turn hkl r)
-    (∀ m, ahead ms = some m → listMove specs pp x device q σ turn r = m) ∧
+    (∀ m, ahead ms = some m → allMove specs pp x device q σ turn r = m) ∧
       (ahead ms = none → ms.any (fun (_, m) => m matches .wait _ _) →
-        ∃ wake senders, listMove specs pp x device q σ turn r = .wait wake senders) ∧
-      (ahead ms = none → real (listMove specs pp x device q σ turn r) = true →
-        (∃ path place reason, listMove specs pp x device q σ turn r = .abort path place reason) ∨
-          q = .verifier ∧ ∃ result, listMove specs pp x device q σ turn r = .output [] specs.length result) := by
+        ∃ wake senders, allMove specs pp x device q σ turn r = .wait wake senders) ∧
+      (ahead ms = none → real (allMove specs pp x device q σ turn r) = true →
+        (∃ path place reason, allMove specs pp x device q σ turn r = .abort path place reason) ∨
+          q = .verifier ∧ ∃ result, allMove specs pp x device q σ turn r = .output [] specs.length result) := by
   intro ms
-  have M := moveAt_list specs pp x device q hq σ turn r
+  have M := moveAt_all specs pp x device q hq σ turn r
   have hms : ms = (entries specs pp x).zipIdx.map fun (E, j) =>
       (j, entryMoveOf q E turn.observed j (holdsAt device σ q) (deviceAt device σ q r)) := by
     simp only [ms, movesOf, entryK]
@@ -251,8 +251,8 @@ include hq hkl in
 randomness with the bytes it flips there. -/
 theorem party_lift (hb : belowOf specs pp x k device q σ turn.observed = false) (r : Nat → Option ByteArray)
     (hr : ∀ n, entryK specs pp x k device q σ turn hkl (fun _ => none) = .flip n → (r n).isSome) :
-    Lifts k (entryK specs pp x k device q σ turn hkl r) (listMove specs pp x device q σ turn r) := by
-  have LM := listMove_of specs pp x k device q hq σ turn hkl r
+    Lifts k (entryK specs pp x k device q σ turn hkl r) (allMove specs pp x device q σ turn r) := by
+  have LM := allMove_of specs pp x k device q hq σ turn hkl r
   have hnf : ∀ n, entryK specs pp x k device q σ turn hkl r ≠ .flip n := by
     intro n hn
     by_cases hf : ∃ m, entryK specs pp x k device q σ turn hkl (fun _ => none) = .flip m
@@ -293,12 +293,12 @@ on randomness with the bytes it flips there. -/
 theorem party_early (hb : belowOf specs pp x k device q σ turn.observed = true) (r : Nat → Option ByteArray)
     (hr : ∀ n, partyMove specs pp x k device q σ turn.observed (fun _ => none) (.wait none []) = .flip n →
       (r n).isSome) :
-    listMove specs pp x device q σ turn r = partyMove specs pp x k device q σ turn.observed r (.wait none []) ∧
-      real (listMove specs pp x device q σ turn r) = true ∧
-      ∃ j rest, (listMove specs pp x device q σ turn r).position = j :: rest ∧ j < k := by
-  have LM := listMove_of specs pp x k device q hq σ turn hkl r
+    allMove specs pp x device q σ turn r = partyMove specs pp x k device q σ turn.observed r (.wait none []) ∧
+      real (allMove specs pp x device q σ turn r) = true ∧
+      ∃ j rest, (allMove specs pp x device q σ turn r).position = j :: rest ∧ j < k := by
+  have LM := allMove_of specs pp x k device q hq σ turn hkl r
   obtain ⟨j, b, hjk, hbr, hall⟩ := firstAt_below_of specs pp x k device q turn.observed σ hb r hr
-  have hl : listMove specs pp x device q σ turn r = b.under j := LM.1 _ (by simp [ahead, hall])
+  have hl : allMove specs pp x device q σ turn r = b.under j := LM.1 _ (by simp [ahead, hall])
   refine ⟨?_, ?_, j, b.position, ?_, hjk⟩
   · rw [hl]; simp [partyMove, ahead, hall]
   · rw [hl, real_under]; exact hbr
@@ -324,14 +324,14 @@ the list's is after entry `k` or an abort. -/
 theorem party_aside (hb : belowOf specs pp x k device q σ turn.observed = false) (rL rW : Nat → Option ByteArray)
     (hr : ∀ n, entryK specs pp x k device q σ turn hkl (fun _ => none) = .flip n → (rL n).isSome)
     (heq : passes (entryK specs pp x k device q σ turn hkl (fun _ => none)) = true → rL = rW) :
-    listMove specs pp x device q σ turn rL = partyMove specs pp x k device q σ turn.observed rW (.wait none []) ∨
+    allMove specs pp x device q σ turn rL = partyMove specs pp x k device q σ turn.observed rW (.wait none []) ∨
       (real (partyMove specs pp x k device q σ turn.observed rW (.wait none [])) = false ∧
-        (real (listMove specs pp x device q σ turn rL) = true →
-          High k (listMove specs pp x device q σ turn rL) ∨ aborts (listMove specs pp x device q σ turn rL) = true)) ∨
-      ((real (listMove specs pp x device q σ turn rL) = true → inEntry k (listMove specs pp x device q σ turn rL) = true) ∧
+        (real (allMove specs pp x device q σ turn rL) = true →
+          High k (allMove specs pp x device q σ turn rL) ∨ aborts (allMove specs pp x device q σ turn rL) = true)) ∨
+      ((real (allMove specs pp x device q σ turn rL) = true → inEntry k (allMove specs pp x device q σ turn rL) = true) ∧
         (real (partyMove specs pp x k device q σ turn.observed rW (.wait none [])) = true →
           High k (partyMove specs pp x k device q σ turn.observed rW (.wait none [])))) := by
-  have LM := listMove_of specs pp x k device q hq σ turn hkl rL
+  have LM := allMove_of specs pp x k device q hq σ turn hkl rL
   by_cases hp : passes (entryK specs pp x k device q σ turn hkl (fun _ => none)) = true
   · have he := heq hp
     subst he
@@ -369,7 +369,7 @@ theorem party_aside (hb : belowOf specs pp x k device q σ turn.observed = false
         simp only [entryK] at hf hp ⊢
         rw [this]
         exact real_of_not_passes hp hf
-    have hl : listMove specs pp x device q σ turn rL = (entryK specs pp x k device q σ turn hkl rL).under k := LM.1 _ (by
+    have hl : allMove specs pp x device q σ turn rL = (entryK specs pp x k device q σ turn hkl rL).under k := LM.1 _ (by
       simp only [ahead, firstAt_k_of specs pp x k device q turn.observed σ hb hkl rL _ (passes_of_real hre),
         Option.map_some])
     refine ⟨fun _ => by rw [hl]; exact inEntry_under k _ hre, fun hrw => ?_⟩
@@ -384,4 +384,4 @@ theorem party_aside (hb : belowOf specs pp x k device q σ turn.observed = false
 
 end Party
 
-end Core.Spec.ListWith
+end Core.Spec.AllWith

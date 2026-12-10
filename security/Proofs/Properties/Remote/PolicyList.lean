@@ -9,7 +9,7 @@ public import Proofs.Properties.Spec.ListWithFuel
 The policy's entry uses no id that Pearl+'s or SPOT's uses (`Properties.Remote.policy_apart_work`,
 `Properties.Remote.policy_apart_sampled`). The policy's entry is sound at the parameters it
 takes, in any list (`listedHoldsOf`, by `Properties.Remote.listedSound` and `entryHoldsOf`) and in remote's
-(`listedHolds`), and among the prover's, so the list is sound for it (`Core.Spec.ListWith.listSoundWith`).
+(`listedHolds`), and among the prover's, so the list is sound for it (`Core.Spec.AllWith.allSoundWith`).
 -/
 
 @[expose] public section
@@ -39,13 +39,13 @@ theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat
 /-- **The list of remote's entries is sound at 0** for `RunHeld` of the policy's run inside it, up to its bit, at the
 parameters the policy's entry takes from its statement, on every device family and for every fuel. -/
 def ListHolds : Prop :=
-  ∀ (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (device : Party → Nat → Device) (fuel : Nat),
-    (Spec.list specs).SoundFor pp x device fuel
+  ∀ (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device) (fuel : Nat),
+    (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, policy.paramsIn pp.1 x.1 = .ok q ∧ RunHeld q (resultOf (run.log.inside 0))) 0
 
 theorem listHolds : ListHolds := by
   intro ⟨p0, p1, p2, ⟨⟩⟩ ⟨x0, x1, x2, ⟨⟩⟩ device fuel
-  have h := ListWith.listSoundWith specs (p0, p1, p2, ()) (x0, x1, x2, ()) 0
+  have h := AllWith.allSoundWith specs (p0, p1, p2, ()) (x0, x1, x2, ()) 0
     (fun R => ∃ q, policy.paramsIn p0 x0 = .ok q ∧ RunHeld q R) 0
   exact h.1 rfl (by decide) (fun device fuel => listedHolds p0 x0 device fuel)
     ⟨fun h => absurd rfl h, fun _ _ hi hp => policy_apart_work hp hi,

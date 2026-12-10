@@ -9,14 +9,14 @@ public import Proofs.Properties.Spec.StatedList
 Each entry as the list holds it takes its parameters and its statement from the list's (`Core.Spec.taking`), so it uses
 only what its own spec uses at some parameters and statement (`uses_taking`), and an entry of a subprotocol's own rounds
 its run's id or what that run's order names (`uses_ofRun`). The policy's entry uses its own id alone
-(`uses_policy`); Pearl+'s uses its own, that of `over(matmul)` and that of one matrix multiplication (`uses_work`), and
+(`uses_policy`); Pearl+'s uses its own, that of `forEach(matmul)` and that of one matrix multiplication (`uses_work`), and
 SPOT's its own (`uses_sampled`), so no two of them use one id, in any lists (`policy_apart_work`,
 `policy_apart_sampled`, `work_apart_sampled`). An entry is sound at the parameters it takes where its spec is sound at every
 parameters (`listedSound`, by `Core.Spec.takingSound`, or `Core.Spec.takingRefused` where it takes none). What the
 verifier holds of an entry's run up to its bit inside a list's run up to its bit, it holds of the beginning of the
 entry's run inside the list's run (`held_inside`), and a message of a log is the same of every log it begins
 (`message_prefix`), so remote's spec is sound for what the list is sound for of an entry's run, where what is said of
-it holds of every longer run (`remoteSound`, by `Core.Spec.statedListSound`).
+it holds of every longer run (`remoteSound`, by `Core.Spec.adaptiveAllSound`).
 -/
 
 @[expose] public section
@@ -135,7 +135,7 @@ theorem uses_spec_work {same : List String} {ties : List Composition.Tie}
     {pp : (Remote.V1.workOf same ties).hosted.spec.Params}
     {x : (Remote.V1.workOf same ties).hosted.spec.Statement} {i : String}
     (h : Uses (Remote.V1.workOf same ties).hosted.spec pp x i) :
-    i = PouwVerifier.PearlPlus.Protocol.protocolId ∨ i = PouwVerifier.PearlPlus.MatmulSpec.over.id ∨
+    i = PouwVerifier.PearlPlus.Protocol.protocolId ∨ i = PouwVerifier.PearlPlus.MatmulSpec.forEach.id ∨
       i = PouwVerifier.PearlPlus.MatmulSpec.ID := by
   rcases h with h | h
   · exact .inl h
@@ -165,7 +165,7 @@ theorem uses_spec_work {same : List String} {ties : List Composition.Tie}
 theorem uses_work {same : List String} {ties : List Composition.Tie}
     {pp : Json} {x : Composition.Stated} {i : String}
     (h : Uses (Remote.V1.workOf same ties).listed.spec pp x i) :
-    i = PouwVerifier.PearlPlus.Protocol.protocolId ∨ i = PouwVerifier.PearlPlus.MatmulSpec.over.id ∨
+    i = PouwVerifier.PearlPlus.Protocol.protocolId ∨ i = PouwVerifier.PearlPlus.MatmulSpec.forEach.id ∨
       i = PouwVerifier.PearlPlus.MatmulSpec.ID := by
   rcases uses_listed h with h | ⟨_, _, h⟩
   · exact .inl h
@@ -243,16 +243,16 @@ theorem listedSound (e : Composition.Entry) (G : e.hosted.spec.Params → Compos
       device fuel _ he
 
 /-- The list of remote's entries on the statement its text gives. -/
-abbrev listOn : Hosted :=
-  (Hosted.list (Remote.V1.entries.map Composition.Entry.listed)).on
-    (Hosted.list (Remote.V1.entries.map Composition.Entry.listed)).spec.id Composition.Statement.ofJson
+abbrev allOn : Hosted :=
+  (Hosted.all (Remote.V1.entries.map Composition.Entry.listed)).on
+    (Hosted.all (Remote.V1.entries.map Composition.Entry.listed)).spec.id Composition.Statement.ofJson
     fun x => Composition.statements x Remote.V1.entries
 
 /-- How remote's spec reads the statement the prover says. -/
-abbrev readOf (bytes : ByteArray) : Flock.V listOn.spec.Statement := do
-  listOn.statement (← Flock.JsonParse.parse ((String.fromUTF8? bytes).getD ""))
+abbrev readOf (bytes : ByteArray) : Flock.V allOn.spec.Statement := do
+  allOn.statement (← Flock.JsonParse.parse ((String.fromUTF8? bytes).getD ""))
 
-theorem remote_parties : (listOn.spec.parties ++ [Party.prover, Party.verifier]).eraseDups.length ≤ 2 := by decide
+theorem remote_parties : (allOn.spec.parties ++ [Party.prover, Party.verifier]).eraseDups.length ≤ 2 := by decide
 
 theorem toBit_prefix (L : Log) : ∃ C, toBit L ++ C = L := by
   unfold toBit
@@ -278,23 +278,23 @@ theorem held_inside (L : Log) (k : Nat) :
   obtain ⟨C₂, h₂⟩ := toBit_prefix (shared ((resultOf L).log.inside k))
   refine ⟨C₂.of .verifier ++ (C₁.inside k).of .verifier, ?_⟩
   have hL : (((resultOf L).log.inside k).of .verifier) ++ (C₁.inside k).of .verifier = (L.inside k).of .verifier := by
-    rw [← of_append, ← inside_append, show (resultOf L).log = toBit (shared L) from rfl, h₁, ← ListSim.of_inside,
-      of_shared, ListSim.of_inside]
+    rw [← of_append, ← inside_append, show (resultOf L).log = toBit (shared L) from rfl, h₁, ← AllSim.of_inside,
+      of_shared, AllSim.of_inside]
   rw [← hL, ← Array.append_assoc, ← of_append]
   change (toBit (shared ((resultOf L).log.inside k)) ++ C₂).of _ ++ _ = _
   rw [h₂, of_shared]
 
 /-- **Remote's spec is sound at 0 for what its list is sound at 0 for, of entry `k`'s run**, on the statement the
 verifier read, where what is said of that run holds of every run of which the verifier holds more. -/
-theorem remoteSound (k : Nat) (P : (Spec.list Policy.specs).Params → Composition.Statement → Run → Prop)
+theorem remoteSound (k : Nat) (P : (Spec.all Policy.specs).Params → Composition.Statement → Run → Prop)
     (hP : ∀ pp x (R : Run) (Y : Log), (∃ C, R.log.of .verifier ++ C = Y.of .verifier) → P pp x R →
       P pp x { log := Y })
-    (hL : ∀ pp (x : Composition.Statement) device fuel, (Spec.list Policy.specs).SoundFor pp
+    (hL : ∀ pp (x : Composition.Statement) device fuel, (Spec.all Policy.specs).SoundFor pp
       (Composition.statements x Remote.V1.entries) device fuel (fun run => P pp x (resultOf (run.log.inside k))) 0)
     (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Device) (fuel : Nat) :
     Policy.remote.SoundFor pp x device fuel (fun run => ∃ e, (run.log.of .verifier).message 0 = some e ∧
       ∃ x, Composition.Statement.read e.bytes = .ok x ∧ P pp x { log := (run.log.inside 1).inside k }) 0 := by
-  have h := statedListSound Policy.specs _ (fun x => Composition.statements x Remote.V1.entries) "verity/remote/v1"
+  have h := adaptiveAllSound Policy.specs _ (fun x => Composition.statements x Remote.V1.entries) "verity/remote/v1"
     (fun _ => Core.Hosted.MESSAGE) readOf pp k (P pp) 0 rfl remote_parties (by decide) (hL pp) device fuel
   refine soundForMono Policy.remote pp x device fuel _ _ 0 0 ?_ le_rfl h
   rintro run ⟨e, he, x, hx, hR⟩
