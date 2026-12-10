@@ -230,7 +230,7 @@ run (`Core.Opened`): `open` names the spec, its parameters, the party and what i
 sent or received, so its bytes cross once, and stores it where its device keeps it (`keep`); and `next` is the loop's next
 move at the device's clock and fresh bytes, walked from where the walk stands (`Core.Cursor`),
 which is the walk of every message held (`Opened.walk`); `open` with `check` walks both and refuses a move they differ on. A request is one line, and its bytes are hex in it; where `open` or `hold`
-names a file (`file`), the file's bytes are what is given or the message, so a line never holds the hex of a long one. With no session it answers a spec's parties (`parties`), the verdict and
+names a file (`file`), the file's bytes are what is given or the message, so a line never holds the hex of a long one. With no session it answers a spec's parties (`parties`) and
 the honest run. `verity.runtime.loop` is the party that asks it.
 
 A message's `size` is its length, or, where it is not `exact`, the most it may be: its length is then its sender's to
