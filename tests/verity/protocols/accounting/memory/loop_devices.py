@@ -113,7 +113,7 @@ def child(path: Path, kind: str, given: bytes, *, store: weight_store.Store | No
 
 
 def protocol(configuration: Mapping[str, Any]) -> Any:
-    kind, = (k for k in ("pous", "wipe", "p2") if configuration["protocol"] == f"adaptive({spec(k)[2]})")
+    kind = next(k for k in ("pous", "wipe", "p2") if configuration["protocol"] == f"adaptive({spec(k)[2]})")
     return loop.protocol(hosted(kind))
 
 
