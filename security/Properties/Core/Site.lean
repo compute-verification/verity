@@ -8,7 +8,7 @@ public import RegistrationLog.SiteCheck
 # The Site's code: its fold and its check are the spec's
 
 `Core.Site` (`verity/site/lean/CoreSite.lean`, package `core_site`) and registration's check on
-it (`verity/protocols/accounting/registration/verifier/lean/RegistrationLog/SiteCheck.lean`, package
+it (`verity/protocols/registration/verifier/lean/RegistrationLog/SiteCheck.lean`, package
 `core_registration`) are code, so they require nothing of `security/`: they copy `Verity.Site` and `Verity.Registration` (`Definitions.Core.Site`) over types
 of its own. These are its properties, each a `Prop` stated against the code's functions and the spec's definitions, on
 the Site, log, digests and auditor a code value denotes (`site`, `log`, `digests`, `auditor`), and
