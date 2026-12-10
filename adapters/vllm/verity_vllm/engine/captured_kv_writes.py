@@ -10,6 +10,12 @@ read whatever the blocks held before. `install` wraps `forward` so that inside a
 mapping, a slice of the runner's persistent buffer that each replay's step fills (padding rows -1). A captured segment
 does not run while it is captured, so the capture writes nothing.
 
+The drafter's graph is captured with ``skip_topk`` off, so its `fused_norm_rope` fills the top-k index rows with -1 in
+every draft pass, also in passes 1+ (``skip_topk`` on), which read the rows pass 0 left and
+``compact_topk_indices`` (`MTP_SITE`) gathered: eager, those passes fill nothing. `install` keeps the gathered rows and
+puts them back in the attention's eager segment (`EAGER`) of each pass with ``skip_topk`` on, so a replayed pass reads
+what an eager one does.
+
 Importing this module `arm`\\ s it, as `engine.topp_pin` arms its pin, and an engine gets it through a vLLM general
 plugin (`register`), which imports it in every process the engine starts. `install` refuses a `forward` without the
 pin's branch (`BRANCH`).
@@ -28,6 +34,11 @@ SITE = "vllm.models.deepseek_v32.attention"
 CLASS = "DeepseekV32Attention"
 #: the pin's line in `forward` that drops the caches when the step has no attention metadata
 BRANCH = "if forward_context.attn_metadata is None or self.use_pcp:"
+#: the attention's eager segment of a breakable capture, where the attention reads its top-k index rows
+EAGER = "_sparse_indexer_and_attn"
+MTP_SITE = "vllm.models.deepseek_v32.nvidia.mtp"
+MTP_CLASS = "DeepseekV32MultiTokenPredictor"
+_ROWS = "verity_compacted_topk_rows"
 
 _LAYER: contextvars.ContextVar[Any] = contextvars.ContextVar("captured_kv_writes_layer", default=None)
 _HOOKS: hooks.Hooks | None = None
@@ -71,21 +82,67 @@ def _fused_norm_rope(original: Any) -> Any:
     return fused_norm_rope
 
 
+def _eager(decorated: Any) -> Any:
+    """``decorated`` (vLLM's `EAGER`) with the kept rows put back first; the breakable capture replays the function it
+    decorates, so the decoration is redone around the wrapped one."""
+    inner = getattr(decorated, "__wrapped__", None)
+
+    def eager(self: Any, *args: Any, **kwargs: Any) -> Any:
+        rows = getattr(self, _ROWS, None)
+        if not self.skip_topk:
+            setattr(self, _ROWS, None)
+        elif rows is not None:
+            self.topk_indices_buffer[: rows.shape[0]].copy_(rows)
+        return (inner or decorated)(self, *args, **kwargs)
+
+    if inner is None:
+        return eager
+    from vllm.compilation.breakable_cudagraph import eager_break_during_capture
+
+    return eager_break_during_capture(eager)
+
+
+def _compact(original: Any) -> Any:
+    def compact_topk_indices(self: Any, slot_ids: Any) -> Any:
+        out = original(self, slot_ids)
+        n = slot_ids.numel()
+        for layer in self.layers.values():
+            attn = getattr(layer.mtp_block, "self_attn", None)
+            if attn is not None and getattr(attn, "topk_indices_buffer", None) is not None:
+                setattr(attn, _ROWS, attn.topk_indices_buffer[:n].clone())
+        return out
+
+    return compact_topk_indices
+
+
+def _install_mtp(module: Any) -> None:
+    cls = getattr(module, MTP_CLASS)
+    if "topk_indices_buffer[:num_slots]" not in inspect.getsource(cls.compact_topk_indices):
+        raise RuntimeError(f"{MTP_SITE}.{MTP_CLASS}.compact_topk_indices does not gather to the buffer's front: not the "
+                           "vLLM whose drafter's top-k rows this keeps")
+    assert _HOOKS is not None
+    _HOOKS.wrap(cls, "compact_topk_indices", _compact)
+
+
 def install(module: Any = None) -> hooks.Hooks:
-    """The fix on `SITE` (``module``: that module, imported when None), once per process. Refused (`RuntimeError`) where
-    `forward` has no `BRANCH`: that vLLM is not the pin this fix is for."""
+    """The fix on `SITE` (``module``: that module, imported when None), and on `MTP_SITE` once that is imported, once per
+    process. Refused (`RuntimeError`) where `forward` has no `BRANCH` or the class no `EAGER`: that vLLM is not the pin
+    this fix is for."""
     global _HOOKS
     if _HOOKS is not None:
         return _HOOKS
     if module is None:
         module = importlib.import_module(SITE)
     cls = getattr(module, CLASS)
-    if BRANCH not in inspect.getsource(cls.forward):
-        raise RuntimeError(f"{SITE}.{CLASS}.forward has no `{BRANCH}`: not the vLLM whose captured KV writes this fixes")
+    if BRANCH not in inspect.getsource(cls.forward) or not hasattr(cls, EAGER):
+        raise RuntimeError(f"{SITE}.{CLASS}.forward has no `{BRANCH}` or the class no `{EAGER}`: not the vLLM whose "
+                           "captured KV writes this fixes")
     h = hooks.Hooks(tag="captured_kv_writes")
     h.wrap(module, "fused_norm_rope", _fused_norm_rope)
     h.wrap(cls, "forward", _forward)
+    h.wrap(cls, EAGER, _eager)
     _HOOKS = h
+    h.at_import(MTP_SITE, _install_mtp)
     return h
 
 
@@ -125,4 +182,5 @@ def register() -> None:
 
 arm()
 
-__all__ = ["BRANCH", "CLASS", "SITE", "arm", "install", "installed", "register", "uninstall"]
+__all__ = ["BRANCH", "CLASS", "EAGER", "MTP_CLASS", "MTP_SITE", "SITE", "arm", "install", "installed", "register",
+           "uninstall"]
