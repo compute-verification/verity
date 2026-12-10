@@ -36,7 +36,7 @@ from verity_vllm.engine import env as engine_env
 from verity_vllm.engine import hooks
 from verity_vllm.records.schema_ids import META_INVENTORY_SCHEMA
 
-__all__ = ["Options", "main", "write_live"]
+__all__ = ["Options", "main", "rank_inventory", "write_live"]
 
 SCHEMA = META_INVENTORY_SCHEMA
 
@@ -171,13 +171,16 @@ def signature(inv: dict[str, Any]) -> str:
 
 def rank_inventory(worker: Any) -> dict[str, Any]:
     """On a serving rank (`LLM.collective_rpc(rank_inventory)`): `inventory` of its loaded model, its tensor-parallel rank, the
-    device facts vLLM answers there (`applied`) and the switches `_selections` reads."""
+    device facts vLLM answers there (`applied`), the switches `_selections` reads and, under speculative decoding,
+    `inventory` of the draft model (``drafter``)."""
     from vllm.distributed import get_tensor_model_parallel_rank
 
     from verity_vllm.program.frontend.export_compat import read_back_applied
 
+    runner = getattr(worker, "model_runner", worker)
+    draft = getattr(getattr(runner, "drafter", None), "model", None)
     return {"rank": get_tensor_model_parallel_rank(), "applied": read_back_applied(), "selections": _selections(),
-            **inventory(worker.get_model())}
+            **inventory(worker.get_model()), **({"drafter": inventory(draft)} if draft is not None else {})}
 
 
 def live_document(per_rank: list[dict[str, Any]], **fields: Any) -> dict[str, Any]:
@@ -302,25 +305,43 @@ def prepare(target: Any, tp: int) -> str:
     return select_cuda_platform(tp)
 
 
+def _deep_gemm() -> dict[str, Any]:
+    from vllm.utils import deep_gemm
+
+    return {"deep_gemm_supported": bool(deep_gemm.is_deep_gemm_supported()),
+            "deep_gemm_e8m0": bool(deep_gemm.is_deep_gemm_e8m0_used())}
+
+
+def _flashinfer() -> dict[str, Any]:
+    # FlashInfer counts as present only with its cubins or `nvcc` on PATH (`has_flashinfer`), and its block-scale FP8 GEMM
+    # leads the sm_90 FP8 linear's kernel list (`FlashInferFp8DeepGEMMDynamicBlockScaledKernel`)
+    from vllm.utils import flashinfer
+
+    return {"flashinfer": bool(flashinfer.has_flashinfer()),
+            "flashinfer_fp8_blockscale_gemm": bool(flashinfer.is_flashinfer_fp8_blockscale_gemm_supported())}
+
+
+def _cute_skinny_gemm() -> dict[str, Any]:
+    # the GLM low-latency GEMM's CuTe kernel, which its plans call only where it loads (`run_glm52_plan`)
+    from vllm.model_executor.kernels.linear.cute_dsl.skinny_gemm import (
+        shape_dynamic_skinny_gemm,
+    )
+
+    return {"cute_skinny_gemm": bool(shape_dynamic_skinny_gemm.is_available())}
+
+
+#: `_selections`' probes, each by the name its failure is recorded under (``<name>_error``)
+_PROBES = (("deep_gemm", _deep_gemm), ("flashinfer", _flashinfer), ("cute_skinny_gemm", _cute_skinny_gemm))
+
+
 def _selections() -> dict[str, Any]:
     """Process-wide switches that change a kernel's numbers without changing a module (read after the model is built)."""
     out: dict[str, Any] = {}
-    try:
-        from vllm.utils import deep_gemm
-
-        out["deep_gemm_supported"] = bool(deep_gemm.is_deep_gemm_supported())
-        out["deep_gemm_e8m0"] = bool(deep_gemm.is_deep_gemm_e8m0_used())
-    except Exception as e:  # recorded, so a missing switch is visible rather than defaulted
-        out["deep_gemm_error"] = repr(e)
-    try:
-        # FlashInfer counts as present only with its cubins or `nvcc` on PATH (`has_flashinfer`), and its block-scale FP8 GEMM
-        # leads the sm_90 FP8 linear's kernel list (`FlashInferFp8DeepGEMMDynamicBlockScaledKernel`)
-        from vllm.utils import flashinfer
-
-        out["flashinfer"] = bool(flashinfer.has_flashinfer())
-        out["flashinfer_fp8_blockscale_gemm"] = bool(flashinfer.is_flashinfer_fp8_blockscale_gemm_supported())
-    except Exception as e:
-        out["flashinfer_error"] = repr(e)
+    for name, probe in _PROBES:
+        try:
+            out.update(probe())
+        except Exception as e:  # recorded, so a missing switch is visible rather than defaulted
+            out[f"{name}_error"] = repr(e)
     import vllm.envs as envs
 
     for k in ("VLLM_BATCH_INVARIANT", "VLLM_USE_DEEP_GEMM", "VLLM_MOE_USE_DEEP_GEMM", "VLLM_USE_DEEP_GEMM_E8M0",

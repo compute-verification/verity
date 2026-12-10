@@ -19,9 +19,13 @@ field (min-p, a penalty, a stop, a logit bias: from the request or from the chec
 (`unapplied`), since its replay would sample without it. Where the arm served with other vLLM general
 plugins (the canonical DSA top-k: ``canonical-topk``, ``two-stage``, ``prod-record``), the replay's processes load them
 too, under the arm's environment (`served_under`), and ``--private`` is where they keep what the arm keeps on the node
-(the top-k's counters). Its own step trace (`StepTrace`) is
+(the top-k's counters). Where the arm's server kept the FlashInfer autotune results it ran (`serve_tax.keep_autotune`),
+every process of the replay runs them, whatever its config hash, instead of timing its own (`served_under`), unless
+``--fresh-tactics``: a tactic is a kernel's own order of sums, so tactics timed afresh change the replay's numbers.
+Its own step trace (`StepTrace`) is
 then compared with the served one, step by step: the rows (request, first position, tokens) that differ and the first step
-that does, and each request's sampled tokens against the ones the client received. replay.json has the counts, the
+that does, each of the first steps that differ field by field (`first_steps`), and each request's sampled tokens against
+the ones the client received. replay.json has which tactics the engine ran (`tactics_ran`), the counts, the
 differing requests (each one's lengths and first differing position), the replay's wall time beside the served window's
 (first arrival to last step), the cards its engine held (``gpus``, the tensor-parallel width ``--tp``) and the value
 settings in force in its engine's environment (``settings``, as the served
@@ -39,6 +43,7 @@ import argparse
 import gzip
 import json
 import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -148,27 +153,44 @@ HEADER_ARGS = {"long_prefill_token_threshold": "long_prefill_token_threshold", "
                "speculative": "speculative_config"}
 
 
-def served_under(arm: str | None, site: Path, private: Path | None) -> dict[str, str]:
+def served_under(arm: str | None, site: Path, private: Path | None, tactics: Path | None = None) -> dict[str, str]:
     """The environment a replay of ``arm``'s window runs in, so that its engine computes with what the served one did
     beside stock vLLM: the arm's other vLLM general plugins (`serve_tax.Arm.general`: the canonical DSA top-k) declared
     in ``site`` and on the path of every process, and the arm's environment, as its server had them
-    (`serve_tax.server_env`), each plugin loaded once first (`serve_tax.check_plugins`). Not `servetax_plugin`'s
-    changes, which record: the replay keeps its own trace. What the arm keeps on the node goes under ``private``, and
-    is not kept without one. Empty for an arm with no such plugin, for one `serve_tax` doesn't define, and where the
-    job's own environment already sets what the arm's does (a job that runs the replay under the arm's environment
-    itself, which is left as it is once the plugins are seen to load in it)."""
+    (`serve_tax.server_env`), each plugin loaded once first (`serve_tax.check_plugins`). Of `servetax_plugin`'s
+    changes, which record, only ``autotune``, where ``tactics`` names the served engine's FlashInfer autotune results
+    (`serve_tax.keep_autotune`): put in ``site``/autotune, they are the file every process of the replay reads, whatever
+    its config hash, so that its engine runs the served kernels instead of timing its own. What the arm keeps on the
+    node goes under ``private``, and is not kept without one. Empty for an arm with no such plugin and no tactics, for
+    one `serve_tax` doesn't define and has none, and where the job's own environment already sets what the arm's does
+    and there are none (a job that runs the replay under the arm's environment itself, which is left as it is once the
+    plugins are seen to load in it)."""
     served = S.ARMS.get(arm or "")
-    if served is None or not served.general:
+    if (served is None or not served.general) and tactics is None:
         return {}
+    served = served or S.Arm(None, "")
     fixed = {k: v for k, v in served.env.items() if S.PRIVATE not in v}
-    ours = S.replace(served, plugin=(), tick=False, rows={}, env=fixed if private is None else served.env)
+    ours = S.replace(served, plugin=("autotune",) if tactics else (), tick=False, rows={},
+                     env=fixed if private is None else served.env)
     job = dict(os.environ)
-    if fixed and all(job.get(k) == v for k, v in fixed.items()):
+    if tactics is None and fixed and all(job.get(k) == v for k, v in fixed.items()):
         S.check_plugins(job, ours)
         return {}
     under = S.server_env(ours, site, S.plugin_site(site, ours), None, 0.0, private=private)
+    if tactics:
+        Path(under[S.AUTOTUNE_ENV]).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(tactics, Path(under[S.AUTOTUNE_ENV]) / TACTICS)
     S.check_plugins(under, ours)
     return under
+
+
+#: the file of vLLM's autotune directory override every process of a replay on the served tactics reads
+TACTICS = "autotune_configs.json"
+
+
+def tactics_of(path: Path) -> dict[str, Any]:
+    """An autotune file's tactics: each op and shape's choice, without the file's own metadata (``_``-keys)."""
+    return {k: v for k, v in json.loads(path.read_text()).items() if not k.startswith("_")}
 
 
 def engine(checkpoint: Path, header: dict, eager: bool, tp: int = 1, load_format: str | None = None) -> Any:
@@ -328,6 +350,35 @@ def token_diff(want: dict[str, list[int]], got: dict[str, list[int]]) -> list[di
     return out
 
 
+def tactics_ran(tactics: Path | None, under: dict[str, str]) -> dict:
+    """Which FlashInfer autotune results the replay's engine ran: the served engine's (``served``, its file's digest),
+    and whether its file held the same tactics once the engine was up (``as_served``: an engine that timed an op the
+    served one had not adds it), or its own, timed as it started (``fresh``)."""
+    if tactics is None:
+        return {"fresh": True}
+    ran = Path(under[S.AUTOTUNE_ENV]) / TACTICS
+    return {"fresh": False, "served": S.file_digest(tactics),
+            "as_served": ran.is_file() and tactics_of(ran) == tactics_of(tactics)}
+
+
+#: the steps from the window's first whose served and replayed records replay.json sets side by side where they differ
+FIRST_STEPS = 6
+#: a step record's fields that hold no wall time (`StepTrace`)
+STEP_FIELDS = ("rows", "new", "resumed", "cache_hit", "preempted", "emitted", "finished")
+
+
+def first_steps(served: list[dict], mine: list[dict], n: int = FIRST_STEPS) -> list[dict]:
+    """Each of the first ``n`` steps whose records differ: each differing field (`STEP_FIELDS`), served and replayed."""
+    a, b = ({s["step"]: s for s in steps if s["step"] < n} for steps in (served, mine))
+    out = []
+    for step in sorted(set(a) | set(b)):
+        x, y = a.get(step, {}), b.get(step, {})
+        fields = {f: {"served": x.get(f), "replayed": y.get(f)} for f in STEP_FIELDS if x.get(f) != y.get(f)}
+        if fields:
+            out.append({"step": step, **fields})
+    return out
+
+
 def compare(w: dict, got: dict) -> dict:
     served = {s["step"]: s["rows"] for s in w["steps"]}
     mine = {s["step"]: s["rows"] for s in got["steps"]}
@@ -341,7 +392,7 @@ def compare(w: dict, got: dict) -> dict:
             "requests": len(reqs), "requests_tokens_differing": len(tok_differ),
             "token_positions_differing": sum(d["positions"] for d in tok_differ),
             "tokens_served": sum(map(len, reqs.values())), "bit_exact": not differ and not tok_differ,
-            "requests_differing": tok_differ[:DIFFERING_MAX]}
+            "requests_differing": tok_differ[:DIFFERING_MAX], "first_steps": first_steps(w["steps"], got["steps"])}
 
 
 def read_tokens(private: Path) -> dict[str, list[int]]:
@@ -399,6 +450,9 @@ def main(argv: list[str] | None = None) -> int:
                                       "--private/capture, each a span of --capture-template's units")
     ap.add_argument("--capture-template", help="the token select the captured rows are units of (default: the check the "
                                                "served arm committed under, `capture_template`)")
+    ap.add_argument("--fresh-tactics", action="store_true",
+                    help="the engine times FlashInfer's autotune tactics itself, as vLLM does where it holds no file "
+                         "for its config hash, instead of running the served engine's (`served_under`)")
     ap.add_argument("--private", type=Path, required=True,
                     help="a directory outside every run's, for what the replay and the served arm's other plugins keep "
                          "on the node: the replay's tokens and logprobs, the canonical top-k's counters")
@@ -423,7 +477,9 @@ def main(argv: list[str] | None = None) -> int:
     if a.result and not a.minify:
         raise SystemExit(f"{a.arm_dir / 'meta.json'} names no run_id: --minify RUN, the minify run whose copy served the "
                          "arm, so the result names the copy it replayed")
-    under = served_under(meta.get("arm"), a.out / ".site", a.private)
+    tactics = a.arm_dir / "server" / S.AUTOTUNE_FILE
+    tactics = tactics if tactics.is_file() and not a.fresh_tactics else None
+    under = served_under(meta.get("arm"), a.out / ".site", a.private, tactics)
     served = S.ARMS.get(meta.get("arm") or "")
     served = served if served is not None and served.general else None
     if under:           # before vLLM is imported: every process it starts inherits the path and the environment
@@ -442,11 +498,12 @@ def main(argv: list[str] | None = None) -> int:
     out = {"schema": "verity-bench/serve-tax/replay/v0", "arm_dir": str(a.arm_dir), "served_run_id": meta.get("run_id"),
            "run_id": SHARED.RESEARCH_RUN_ID, "load": a.load, "rep": a.rep, "mode": "eager" if a.eager else "compiled",
            "served_under": {"plugins": [entry for entry, _ in served.general], "by": "the replay" if under else "the job",
-                            "env": {k: v for k, v in served.env.items() if S.PRIVATE not in v}} if served else None,
+                            "env": {k: v for k, v in S.arm_env(served, os.environ).items() if S.PRIVATE not in v}} if served else None,
            "settings": settings,
            "served_mode": "eager" if "--enforce-eager" in meta["server_argv"] else "compiled", "requests": len(w["requests"]),
            "served_window_s": w["served_s"], "replay_wall_s": got["wall_s"], "replay_over_served": got["wall_s"] / w["served_s"],
-           "engine_ready_s": got["ready_s"], "gpus": a.tp, "private": str(a.private.resolve()), **compare(w, got)}
+           "engine_ready_s": got["ready_s"], "gpus": a.tp, "private": str(a.private.resolve()),
+           "tactics": tactics_ran(tactics, under), **compare(w, got)}
     if a.against:
         earlier = S.private_of(a.against)
         if earlier is None:
