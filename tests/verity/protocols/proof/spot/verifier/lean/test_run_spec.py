@@ -65,7 +65,7 @@ def one_run(spec: loop.Hosted, level_list: list[dict], inner=None):
         return b"".join(hashlib.sha512(b).digest() for b in BLOCKS)
 
     roles = tuple(spec.roles())
-    config = {"protocol": spec.id, "params": {"params": {"levels": level_list, "inner": inner}, "statement": None},
+    config = {"protocol": spec.id, "params": {"params": {"levels": level_list, "inner": inner}},
               "party": [{"name": r, "machine": "local"} for r in roles]}
     machines = {"prover": {"given": TRACE, "programs": {spec.id: {"commit": commit}}}, PROOF_SERVER: {"given": TRACE},
                 OUTER_PROVER: {"given": b""}}

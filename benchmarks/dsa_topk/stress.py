@@ -777,6 +777,7 @@ def units(args) -> None:
 
     real = real_ops()
     canons = {p: dsa_topk.Canon(**dsa_topk.MODES[m]) for m, p in U.PASSES.items()}
+    ext = arm(real, "ext", args.ext)[0] if args.ext else None
     ws = torch.zeros(WS, dtype=torch.uint8, device=DEV)
     cache: dict = {}
 
@@ -795,6 +796,9 @@ def units(args) -> None:
                 def run(c, o):
                     c.run("cooperative_topk", x, o, K, 1, sl, rows=rows, ncols=WIDTH, ls0=x.stride(0),
                           ls1=x.stride(1))
+
+                def selected(ns, o):
+                    ns.cooperative_topk(x, sl, o, ws, K, n)
                 m, lo, ln = n - NEXT_N + 1, torch.zeros_like(sl.reshape(-1)), sl.reshape(-1)
             else:
                 v = torch.randn(rows, n, generator=_gen(seed), device=DEV)
@@ -807,8 +811,11 @@ def units(args) -> None:
                 def run(c, o):
                     c.run("top_k_per_row_prefill", x, o, K, 0, ks, ke, rows=rows, ncols=n, ls0=x.stride(0),
                           ls1=x.stride(1))
+
+                def selected(ns, o):
+                    ns.top_k_per_row_prefill(x, ks, ke, o, rows, x.stride(0), x.stride(1), K)
                 m, lo, ln = n - rows + 1, ks, ke - ks
-            cache.update(at=(values, rows, n), x=x, fast=fast, run=run, m=m,
+            cache.update(at=(values, rows, n), x=x, fast=fast, run=run, selected=selected, m=m,
                          o=torch.empty((rows, K), dtype=torch.int32, device=DEV),
                          ref=dsa_topk.reference_rows(x, lo, ln, K))
         return cache
@@ -839,6 +846,15 @@ def units(args) -> None:
             us = device_us(fn, iters)
             line[p] = ({"ok": ok, "us": us, "added_us": us - under, "per_call": one} if how is None else
                        {"ok": ok, "one_call": one, "us": us - under})
+        if ext is not None:
+            # the canonical selectors replace the pin's: over its time on the same values, guess or none
+            def by_ext() -> None:
+                c["selected"](ext, o)
+            by_ext()
+            ok = bool(torch.equal(o, c["ref"]))
+            us = device_us(by_ext, iters)
+            line[U.EXT[1]] = ({"ok": ok, "us": us, "added_us": us - under, "per_call": {}} if how is None else
+                              {"ok": ok, "one_call": {}, "us": us - device_us(lambda: fast(o), iters)})
         return line
 
     out = Path(args.out)
@@ -955,7 +971,7 @@ def main() -> None:
     p.add_argument("--modes", default="", help="stress.py definition: the modes of dsa_topk.MODES, by comma (default all)")
     p.add_argument("--ext", default=dsa_topk.ext_setting(),
                    help=f"the canonical selectors' build directory (build_ext.py --out; default ${dsa_topk.EXT_ENV}): the "
-                        f"``ext`` variant, {dsa_topk.EXT_MODE} under definition, and ties")
+                        f"``ext`` variant, {dsa_topk.EXT_MODE} under definition and units, and ties")
     args = p.parse_args()
     args.dists = args.dists or (TIES_DISTS if args.mode == "ties" else "randn,bf16,int,relu,signed,edge")
     if args.mode in ("check", "time", "units", "nondet", "share", "ties"):

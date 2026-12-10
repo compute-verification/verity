@@ -97,9 +97,9 @@ open VStar in
 def main (args : List String) : IO UInt32 := do
   match args with
   | "spec" :: rest =>
-    Core.Hosted.main [FlockRun.hosted, SpotFlockRun.hosted, FlockRun.deviceHosted, SpotFlockRun.deviceHosted,
+    Core.Hosted.main ([FlockRun.hosted, SpotFlockRun.hosted, FlockRun.deviceHosted, SpotFlockRun.deviceHosted,
       FlockPlainRun.hosted, FlockPlainRun.hostedRec, FlockPlainRun.deviceHosted, SpotFlockPlainRun.hosted, SpotFlockPlainRun.hostedRec,
-      VStar.Recursive.SampledRun.hosted, VStar.RecOuter.hostedRec] rest
+      VStar.Recursive.SampledRun.hosted, VStar.RecOuter.hostedRec].map fun h => h.stating fun _ => Core.Hosted.MESSAGE) rest
   | "statement" :: tags :: paths =>
     printed ((fullStatement FlockRun.zkSetup ⟨tags, 1⟩ (← readFiles paths)).map (·.toJson))
   | "plain-statement" :: tags :: paths =>

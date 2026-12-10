@@ -72,7 +72,7 @@ def test_the_pinned_ids_are_every_pin_held_for_a_definition(monkeypatch):
 def test_network_accountings_pinned_n14_bindings_are_their_sidecars_targets(sidecar, family):
     """``{N=14}`` of network accounting's charge units is over `MAX_GATES` beside ``{N=2}`` under it; both are pinned, so both are
     their sidecar's targets, which ``--all`` keeps the same way (`select`)."""
-    from verity.protocols.interface.charge import arith_encode, charge_chain
+    from verity.circuits.charge import arith_encode, charge_chain
 
     module = {"arith_encode": arith_encode, "charge_chain": charge_chain}[sidecar]
     path = str(Path(module.__file__).with_suffix(".circuit-check.py"))

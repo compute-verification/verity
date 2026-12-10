@@ -299,6 +299,10 @@ def _cmd_run(argv: list[str], clones: list[Path]) -> int:
     ap.add_argument("--mem-wait", type=float, default=0.0, metavar="S",
                     help="with --mem-gb: wait up to S seconds for the memory instead of refusing, in line behind older waiters "
                          "(first come first served, research.mem)")
+    ap.add_argument("--pend-min", type=int, default=None, metavar="M",
+                    help="with --on a Slurm machine: cancel the job if it is still pending after M minutes, in place of "
+                         "vcf-job-run.sh's 20; at most 240, so that a job behind others on the node keeps its place "
+                         "until they end")
     ap.add_argument("--mem-limit-gb", type=float, default=None, metavar="N",
                     help="state the memory limit the run's record marks it against, N GB, in place of what it asked and 128 GB "
                          "more (128 GB for a run that asked none); never above the machine's own bound on the run. The record "
@@ -537,6 +541,10 @@ def _cmd_run(argv: list[str], clones: list[Path]) -> int:
         from .pods import slurm
 
         return slurm.launch(ns, harness_opts, command, m)
+    if ns.pend_min is not None:
+        print("research run: --pend-min is how long a Slurm machine's job may stay pending: drop it for a machine of ours",
+              file=sys.stderr)
+        return 2
     if ns.on not in (None, "auto") and not ns.queue and not ns.claimed and (why := _stopped_refusal(ns.on)):
         print(f"research run: refused: {why}", file=sys.stderr)
         return 2

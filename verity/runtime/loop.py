@@ -12,10 +12,11 @@ party to. Where its own next message has an earliest time, its alarm wakes it pa
 
 `protocol(spec)` is the spec as a run takes it (`ProtocolDef`): its parties by their names in the spec (`prover`,
 `verifier`, an attester's own name), each with a clock and coins, a channel between every two, and one message, `Round`:
-a round's message, with its run and its place in that run's order. A run's parameters are ``{"params": ..., "statement":
-...}``, the spec's own as its executable reads them. What a party's machine gives it is `Identity.capabilities`:
-``given`` (the prover's input or what an attester observes, bytes; a list's prover's is `frame` of each entry's, and
-where the statement is the prover's first message, `stated` of the statement and the rest),
+a round's message, with its run and its place in that run's order. A run's parameters are ``{"params": ...}``, the
+spec's own as its executable reads them; a spec's statement is no parameter but the prover's first message
+(`Core.Hosted.stated`). What a party's machine gives it is `Identity.capabilities`: ``given`` (the prover's input or
+what an attester observes, bytes; the prover's in a stated spec is `stated` of the statement and the rest, and a
+list's prover's rest is `frame` of each entry's),
 ``programs`` (its device's functions, bytes to
 bytes, by name under the id of the spec that names them) and ``kept`` (a mapping the party's kept messages are stored
 in, by spec id, where it has no state directory). A party with a state directory keeps them there, in ``kept.json``,
@@ -204,8 +205,8 @@ def manifest(spec: Hosted) -> Manifest:
     return Manifest(spec.id, 1, "verity.runtime.loop:PARAMS", roles, channels, (round_, share, left))
 
 
-PARAMS = {"params": None, "statement": None}
-"""The shape of a run's parameters: the spec's parameters and its statement, as its executable reads them."""
+PARAMS = {"params": None}
+"""The shape of a run's parameters: the spec's parameters, as its executable reads them."""
 
 
 def protocol(spec: Hosted) -> ProtocolDef:
@@ -241,12 +242,12 @@ class LoopParty:
         self.others = [r for r, p in self.of.items() if p == self.party and r != role]
 
     def start(self, params: Mapping[str, Any], identity: Identity) -> list[Action]:
-        self.params, self.statement = params.get("params"), params.get("statement")
+        self.params = params.get("params")
         machine = identity.capabilities
         self.given: bytes = machine.get("given", b"")
         self.programs: Mapping[str, Mapping[str, Any]] = machine.get("programs", {})
         self.kept = _Kept(identity.state, machine.get("kept"))
-        self.opened = _Opened(self.spec, self.given, params=self.params, statement=self.statement, party=self.party,
+        self.opened = _Opened(self.spec, self.given, params=self.params, party=self.party,
                                 kept=self.kept.held, subparty=self.subparty,
                                 subparties={p: list(named.values()) for p, named in self.spec.subparties.items()},
                                 **({"check": True} if self.spec.check or CHECK_ALL else {}))

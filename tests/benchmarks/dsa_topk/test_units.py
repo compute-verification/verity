@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -71,3 +72,18 @@ def test_counters_that_count_no_long_row_fail(tmp_path):
 def test_priced_refuses_lines_with_no_failed_time(tmp_path):
     ok, doc = run(tmp_path, "decode", [r for r in units.lines("decode", stub()) if "forced" not in r])
     assert not ok and "times with and without a failed row" in doc["validation"]["detail"]
+
+
+def test_the_canonical_selectors_time_as_ext_with_no_row_counters(tmp_path):
+    def timer(v, r, n, how):
+        t = stub()(v, r, n, how)
+        us = r * n / 1e4
+        t[units.EXT[1]] = ({"ok": True, "us": us + 4, "added_us": 4.0, "per_call": {}} if how is None else
+                           {"ok": True, "one_call": {}, "us": us + 5})
+        return t
+    ok, doc = run(tmp_path, "decode", units.lines("decode", timer))
+    assert ok and "canonical-ext as ext" in doc["validation"]["detail"]
+    spec = importlib.util.spec_from_file_location("priced", units.PRICED)
+    priced = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(priced)
+    assert units.EXT[1] in priced.units(tmp_path / "out" / "units.jsonl")

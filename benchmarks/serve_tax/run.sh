@@ -73,7 +73,7 @@
 # and recorded like the rest, and the table and the cost say how many were left out. WARM_S is the seconds of the
 # warm-up load every lifetime begins with (20; a short pass of vLLM's client under it), and WARM_S=0 sends none: a
 # pass LEAVE_OUT leaves out warms the server as it does. A replay names the lifetime it replays
-# (REPLAY_FROM=OUT/<arm>.K).
+# (REPLAY_FROM=OUT/<arm>.K). STARTUP_S is the seconds an arm's server has to come up (1800).
 # The number is not given without the row on a repeated prefix under it, which is load prefix's, served in a job of its
 # own (--loads prefix --arms "compiled no-prefix-cache two-stage": its cost is the row alone) and joined with WITH.
 # An arm behind the network attester (tick-certifier) is served by two commands, and this script is the node's:
@@ -128,7 +128,9 @@
 # (REPLAY_MODES="compiled compiled": does the replay agree with itself?). A pass vLLM's client sent is named with its
 # rung (REPLAY=agentic@4) and replayed from an arm whose server kept each request's ids (REPLAY_FROM=$OUT/prod-record:
 # that client keeps none). The replay of an arm that served on the canonical top-k loads that plugin too, and keeps its
-# counters in PRIVATE/replay-<mode> where PRIVATE is set. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
+# counters in PRIVATE/replay-<mode> where PRIVATE is set. REPLAY_MORE then replays other windows of this job's arms,
+# each ARM=PASS once compiled into OUT/replay-ARM-PASS, or ARM=PASS=fresh on FlashInfer tactics the replay times
+# itself in place of the served engine's (replay.py --fresh-tactics) into OUT/replay-ARM-PASS-fresh. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
 # checkpoint on one GPU; glm53 GLM-5.3's on eight; glm53-standin
 # its stand-in on one, a directory under /tmp of the cut config and that checkpoint's tokenizer; llama8b,
 # qwen3-30b and llama32-1b their pinned snapshots under HF_HOME on one. GPU_LEASE_ON and GPU_LEASE_CORES are the
@@ -377,7 +379,7 @@ if [ "${1:-}" = leased ]; then
     [ -n "${PROFILE:-}" ] && [ "$arm" != "$STOCK" ] && [ -n "${OURS:-}" ] && profile+=(--ours "$OURS")
     "$PY" "$here/serve_tax.py" run --arm "$arm" "${common[@]}" "${load[@]}" "${profile[@]}" --reps "$reps" ${STOP_AT:+--stop-at "$STOP_AT"} \
       --window-s "$WINDOW_S" "${tick[@]}" "${count[@]}" "${life[@]}" \
-      ${LEAVE_OUT:+--leave-out "$LEAVE_OUT"} ${SIDE:+--side "$SIDE"} ${FRONT:+--front "$FRONT"} ${CELLS:+--cells "$CELLS"} \
+      ${LEAVE_OUT:+--leave-out "$LEAVE_OUT"} ${STARTUP_S:+--startup-s "$STARTUP_S"} ${SIDE:+--side "$SIDE"} ${FRONT:+--front "$FRONT"} ${CELLS:+--cells "$CELLS"} \
       ${BOUNDARY_ROWS:+--boundary-rows "$BOUNDARY_ROWS"} ${PRIVATE:+--private "$PRIVATE/$dir"} --out "$OUT/$dir" || rc=1
     echo "after $dir: $(fi_cache)" >> "$OUT/engine_env.txt"
     echo "== $dir done $(date -u +%FT%TZ): $reps reps, $((($(date +%s) - t_leased) / 60)) min since the GPUs were held" | tee -a "$OUT/arms.txt"
@@ -406,6 +408,15 @@ if [ "${1:-}" = leased ]; then
       tail -n 1 "$OUT/$dir.log"
     done
   fi
+  for item in ${REPLAY_MORE:-}; do
+    IFS== read -r arm pass fresh <<< "$item"
+    dir=replay-$arm-${pass//@/-}${fresh:+-fresh}
+    echo "== replay $pass of $arm compiled${fresh:+ on tactics timed afresh} $(date -u +%FT%TZ)"
+    "$PY" "$here/replay.py" --arm-dir "$OUT/$arm" --load "$pass" --checkpoint "$CK" --tp "$GPUS" ${fresh:+--fresh-tactics} \
+      ${PRIVATE:+--private "$PRIVATE/$dir"} --out "$OUT/$dir" > "$OUT/$dir.log" 2>&1 \
+      || { tail -n 40 "$OUT/$dir.log"; rc=1; }
+    tail -n 1 "$OUT/$dir.log"
+  done
   exit $rc
 fi
 

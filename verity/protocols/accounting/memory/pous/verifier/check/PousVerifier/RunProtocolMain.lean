@@ -11,7 +11,8 @@ after `--test`, the same under the test signers' schemes. -/
 open PousVerifier in
 def main (args : List String) : IO UInt32 :=
   match args with
-  | "--test" :: "spec" :: rest => Core.Hosted.main [RunSpec.hosted RunProtocol.testProtocol] rest
+  | "--test" :: "spec" :: rest =>
+    Core.Hosted.main [(RunSpec.hosted RunProtocol.testProtocol).stating fun _ => Core.Hosted.MESSAGE] rest
   | "--test" :: rest => RunProtocol.testProtocol.main rest
-  | "spec" :: rest => Core.Hosted.main [RunSpec.hosted RunProtocol.protocol] rest
+  | "spec" :: rest => Core.Hosted.main [(RunSpec.hosted RunProtocol.protocol).stating fun _ => Core.Hosted.MESSAGE] rest
   | _ => RunProtocol.protocol.main args

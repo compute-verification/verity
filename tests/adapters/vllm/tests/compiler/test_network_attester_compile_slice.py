@@ -17,8 +17,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from verity.protocols.interface.charge import arith_encode as AE
-from verity.protocols.interface.charge import charge_chain as CC
+from verity.circuits.charge import arith_encode as AE
+from verity.circuits.charge import charge_chain as CC
 
 from verity_vllm.compiler import compile_slice as CS
 

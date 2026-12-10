@@ -9,7 +9,7 @@ import random
 from pathlib import Path
 
 
-from verity.protocols.interface.charge import arith_encode as AE, charge_chain as CC
+from verity.circuits.charge import arith_encode as AE, charge_chain as CC
 from verity.commitments.gates.bits import ands
 
 FIXTURE = Path(__file__).parent / "fixtures" / "arith_encode_vectors.json"

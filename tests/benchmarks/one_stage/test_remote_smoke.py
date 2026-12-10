@@ -40,7 +40,7 @@ from verity_difftest import settings as opt
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 PEARL_PLUS_PACKAGE = ROOT / "verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus"
-REMOTE_PACKAGE = ROOT / "verity/protocols/run/verifier/remote"
+REMOTE_PACKAGE = ROOT / "verity/protocols/remote/verifier/lean"
 H100 = "pearl-c-h100-v1-h3"
 TABLE = "tied-table/0"
 #: the rate that samples both members: a template is a stratum, and the table's reader is sampled like any proof block

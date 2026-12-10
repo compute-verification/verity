@@ -59,7 +59,7 @@ from verity_config.verity_settings import REGISTRY as VERITY_SETTINGS
 from verity.commitments import docket_digest as DD
 
 ROOT = Path(__file__).resolve().parents[6]
-ONSITE_PACKAGE, REMOTE_PACKAGE = ROOT / "verity/protocols/run/verifier/onsite", ROOT / "verity/protocols/run/verifier/remote"
+ONSITE_PACKAGE, REMOTE_PACKAGE = ROOT / "verity/protocols/onsite/verifier/lean", ROOT / "verity/protocols/remote/verifier/lean"
 pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
 #: the mark of a difftest that takes over five minutes on a node: it stays out of every check but the nightly cold one, which runs
 #: each by name with VERITY_SLOW=1 (check.py's `OPT_IN`), and runs wherever else VERITY_SLOW asks
@@ -1062,7 +1062,7 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
     def refused(stated: bytes) -> dict[tuple[int, ...], str]:
         statement = {"outputs": {R.INFERENCE_ONLY.id: published},
                      "values": {"record": stated.hex(), "window": DD.digest(w)}, "served": served}
-        ask = {"ask": "honest", "spec": R.REMOTE_V1.id, "params": params, "statement": None,
+        ask = {"ask": "honest", "spec": R.REMOTE_V1.id, "params": params,
                "given": framed([json.dumps(statement).encode(), given]).hex(), "coins": 0, "fuel": 64}
         out = subprocess.run([v1, "spec", "serve"], input=json.dumps(ask) + "\n", capture_output=True, text=True, check=True)
         answer = json.loads(out.stdout)

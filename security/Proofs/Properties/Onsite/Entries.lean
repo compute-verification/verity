@@ -12,7 +12,8 @@ The orders of communication's, space's, bandwidth's and the wipe's runs are fold
 `uses_bandwidth`, `uses_wiped`, by `Properties.Remote.uses_ofRun`). The policy's, Pearl+'s and SPOT's entries use what
 they use in remote's list (`Properties.Remote.uses_policy`, `uses_work`, `uses_sampled`), at on site's ties. So no
 other entry uses an id the wipe's uses (`communication_apart_wiped` and the five beside it), nor one space's uses
-(`communication_apart_space` and the four beside it, with `space_apart_wiped`).
+(`communication_apart_space` and the four beside it, with `space_apart_wiped`), and communication's uses none
+bandwidth's uses (`communication_apart_bandwidth`).
 -/
 
 @[expose] public section
@@ -149,6 +150,12 @@ theorem bandwidth_apart_space {pp pp' : Json} {x x' : Composition.Stated} {i : S
     (h : Uses Core.Onsite.bandwidth.listed.spec pp x i) (h' : Uses Core.Onsite.space.listed.spec pp' x' i) : False := by
   rw [uses_space h'] at h
   exact absurd (uses_bandwidth h) (by decide)
+
+theorem communication_apart_bandwidth {pp pp' : Json} {x x' : Composition.Stated} {i : String}
+    (h : Uses Core.Onsite.communication.listed.spec pp x i) (h' : Uses Core.Onsite.bandwidth.listed.spec pp' x' i) :
+    False := by
+  rw [uses_bandwidth h'] at h
+  exact absurd (uses_communication h) (by decide)
 
 theorem sampled_apart_space {pp pp' : Json} {x x' : Composition.Stated} {i : String}
     (h : Uses (Remote.V1.sampledOf Core.Onsite.tied Core.Onsite.ties).listed.spec pp x i)

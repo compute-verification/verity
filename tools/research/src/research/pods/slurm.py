@@ -49,6 +49,8 @@ MARKER = "tools/research/src/research/pods/slurm.py"
 #: of a job's minutes, those uv sync takes on the node before the command starts: the command's own timeout is the rest
 SETUP_MIN = 10
 SUBMIT_WAIT_S = 300
+#: the most minutes `--pend-min` lets a job stay pending (vcf-job-run.sh's PEND_MIN)
+PEND_MAX = 240
 PLAIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 NODELIST = re.compile(r"[A-Za-z0-9][A-Za-z0-9.,_\[\]-]{0,255}")
 GRES = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_-]{0,63}")
@@ -98,6 +100,8 @@ def refusal(ns: argparse.Namespace, harness_opts: list[str], command: list[str],
     )
     if given := [(flag, why) for flag, on, why in instead if on]:
         return "; ".join(f"{flag}: {why}" for flag, why in given)
+    if (p := getattr(ns, "pend_min", None)) is not None and not 1 <= p <= PEND_MAX:
+        return f"--pend-min {p}: a whole number of minutes from 1 to {PEND_MAX}"
     if any("gpu-lease" in a for a in command):
         return (f"the command asks gpu-lease for cards, and no card lease of ours runs on {name}: drop it and ask the cards with "
                 "--gpus N (Slurm hands the job those cards alone)")
@@ -176,10 +180,11 @@ def _via_ssh(via: str) -> list[str]:
     return connect.ssh_base(via)
 
 
-def start(via: str, run_id: str, payload: Path, job_args: list[str]) -> str:
+def start(via: str, run_id: str, payload: Path, job_args: list[str], pend_min: int | None = None) -> str:
     """Ship the payload to `via`, start vcf-job-run.sh there in a session of its own (setsid; its pid in launch.pid), and wait (on
     `via`, at most
-    SUBMIT_WAIT_S) for Slurm's job id, which it returns.  Refused when the copy fails or the job is not submitted."""
+    SUBMIT_WAIT_S) for Slurm's job id, which it returns.  Refused when the copy fails or the job is not submitted.  ``pend_min``:
+    the minutes the job may stay pending, vcf-job-run.sh's own unless given."""
     ssh, q = _via_ssh(via), shlex.quote
     d, out = f"{VIA_LAUNCHES}/{run_id}", f"{VIA_JOBS}/{run_id}"
     see = f"`research pods ssh {via} -- tail {d}/launch.log` says why"
@@ -188,7 +193,8 @@ def start(via: str, run_id: str, payload: Path, job_args: list[str]) -> str:
     if r.returncode != 0:
         raise remote.Refused(f"the payload's copy to {via} failed (ssh rc {r.returncode}): `research pods ssh {via} -- true` shows "
                              "ssh's message")
-    job = f"echo $$ > launch.pid; SEND={q(d)}/payload.tar.gz OUT={q(out)} bash {shlex.join([JOB_RUN, *job_args])} > launch.log 2>&1"
+    pend = f"PEND_MIN={int(pend_min)} " if pend_min else ""
+    job = f"echo $$ > launch.pid; {pend}SEND={q(d)}/payload.tar.gz OUT={q(out)} bash {shlex.join([JOB_RUN, *job_args])} > launch.log 2>&1"
     grep = "grep -o -m1 ' job [0-9][0-9]*$' launch.log 2>/dev/null"
     script = (f"cd {q(d)} && tar -xzf payload.tar.gz tree/infra/vcf && setsid -f bash -c {q(job)} < /dev/null > /dev/null 2>&1 || exit 3; "
               "for i in $(seq 50); do [ -s launch.pid ] && break; sleep 0.1; done; "
@@ -231,7 +237,8 @@ def launch(ns: argparse.Namespace, harness_opts: list[str], command: list[str], 
     try:
         with tempfile.TemporaryDirectory(prefix="research-slurm-") as t:
             commit = build_payload(src, run_id, name, m, cmd_min, ns, command, Path(t) / "payload.tar.gz")
-            job = start(m["via"], run_id, Path(t) / "payload.tar.gz", [run_id, m["partition"], str(n), JOB_SCRIPT, *sbatch])
+            job = start(m["via"], run_id, Path(t) / "payload.tar.gz", [run_id, m["partition"], str(n), JOB_SCRIPT, *sbatch],
+                        getattr(ns, "pend_min", None))
     except remote.Refused as e:
         R.drop_run_dir(run_dir)
         print(f"research run --on {name}: refused: {e}", file=sys.stderr)

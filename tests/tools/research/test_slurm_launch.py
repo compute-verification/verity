@@ -48,7 +48,8 @@ def site(tmp_path, monkeypatch):
     _exe(stubs / "setsid", '#!/bin/sh\nshift\nexec "$@"\n')
     monkeypatch.setenv("PATH", str(stubs), prepend=os.pathsep)
     job_run = _exe(stubs / "vcf-job-run.sh", '#!/bin/sh\nd=$(dirname "$0")\nprintf "%s\\n" "$@" > "$d/args"\n'
-                                              'printf "%s\\n%s\\n" "$SEND" "$OUT" > "$d/where"\necho "00:00:00Z job 4242"\n')
+                                              'printf "%s\\n%s\\n" "$SEND" "$OUT" > "$d/where"\necho "${PEND_MIN:-}" > "$d/pend"\n'
+                                              'echo "00:00:00Z job 4242"\n')
     monkeypatch.setattr(slurm, "VIA_LAUNCHES", str(via / "launches"))
     monkeypatch.setattr(slurm, "VIA_JOBS", str(via / "jobs"))
     monkeypatch.setattr(slurm, "JOB_RUN", str(job_run))
@@ -103,6 +104,15 @@ def test_no_gpus_asked_takes_the_entrys_gres_and_zero_takes_none(site):
     assert (site["stubs"] / "args").read_text().split("\n")[2:5] == ["15", slurm.JOB_SCRIPT, "--nodelist=n-0"]
 
 
+def test_pend_min_is_how_long_the_launcher_keeps_the_job_pending(site, capsys):
+    """Rule: --pend-min reaches vcf-job-run.sh as PEND_MIN, and without it the script's own stands; weakening: an 8-card
+    job behind 1-card jobs that its launcher cancels at 20 minutes whatever was asked."""
+    assert _run(site, "--pend-min", "180") == 0
+    assert (site["stubs"] / "pend").read_text() == "180\n"
+    assert _run(site) == 0
+    assert (site["stubs"] / "pend").read_text() == "\n"
+
+
 @pytest.mark.parametrize("flags, command, said", [
     (("--timeout", "45m"), None, r"asks 45 min .*above vcf-node's max_minutes 30 \(its register entry\): pass --timeout 30m or less"),
     (("--max-min", "31"), None, r"above vcf-node's max_minutes 30"),
@@ -112,6 +122,7 @@ def test_no_gpus_asked_takes_the_entrys_gres_and_zero_takes_none(site):
     ((), ("gpu-lease", "1", "--", "python", "-c", "pass"), r"asks gpu-lease for cards.*ask the cards with --gpus N"),
     (("--wait",), None, r"--wait: its records reach the store only once `via` publishes them"),
     (("--env-host", "vy-via"), None, r"--env-host: it would send a machine's address to the cluster"),
+    (("--pend-min", "241"), None, r"--pend-min 241: a whole number of minutes from 1 to 240"),
 ])
 def test_a_run_a_slurm_machine_cannot_take_is_refused_by_name_before_anything_is_sent(site, capsys, flags, command, said):
     assert _run(site, *flags, **({"command": command} if command else {})) == 2

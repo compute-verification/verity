@@ -16,9 +16,9 @@ the verdict without stopping the others.
   gate       `fa2_target_capture_gpu.gate`: driver, cc 9.0, 132 SMs (an H200).
   served     vLLM's switches read back (`served`): not batch invariant, DeepGEMM on and importable; nvcc's version recorded.
   selection  `get_valid_backends` for GLM-5.3's MLA (head size 576, bf16, kv cache "auto", block 64, sparse, 8 heads) puts
-             FLASH_ATTN_MLA_SPARSE first (on cc 10.x FLASHINFER_MLA_SPARSE, `ATTN_BACKEND`; the backend attn checks: in the verdict
-             only with attn), and `is_fused_q_cutedsl_supported` refuses the bf16 query, so `_fused_q_kernel` runs (the q every
-             run launches).
+             FLASH_ATTN_MLA_SPARSE first (on cc 10.x FLASHINFER_MLA_SPARSE, `ATTN_BACKEND`; the backend attn checks: in the
+             verdict only with attn), and `is_fused_q_cutedsl_supported` refuses the bf16 query, so `_fused_q_kernel` runs (the q
+             every run launches).
   k          `fused_norm_rope` as `DeepseekV32Attention.forward` calls it (attention.py:338-366), twice on fresh caches, over SEQ tokens
              of one request at positions 0..SEQ-1 in a shuffled block table and EXTRA tokens at far positions (8 without a slot):
              every written indexer-cache slot (128 e4m3 bytes and the f32 scale) against `DsaIndexerKRow_v1{128,64,1e-06}` of the

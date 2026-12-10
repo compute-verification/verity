@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import pytest
 from verity.commitments import hm96
-from verity.protocols.interface.charge import arith_encode as AE
-from verity.protocols.interface.charge import charge_chain as CC
+from verity.circuits.charge import arith_encode as AE
+from verity.circuits.charge import charge_chain as CC
 from verity.protocols.proof.spot.prover import produced as PP
 
 from tests.compiler.test_network_attester_compile_slice import BOOK
