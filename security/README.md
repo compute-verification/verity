@@ -4,13 +4,14 @@ The Lean statement and proof of what an accepted run of Verity guarantees: for e
 protocol, a bound on the probability that the verifier accepts while a claim about the run fails. The terms are the
 [Glossary](../GLOSSARY.md)'s. The first section gives the four statements to read first; the next is the whole security
 argument, from what makes training hard to the slowdown a secret training run suffers, with its symbols and where each
-step stands in Lean. The composed protocol here is the older composite (`Core.Protocol`), which remains until the served
-command runs the spec: over a spec and its loop, `Properties/Spec/` states the game, and a list's soundness from an entry's
-whose parties may be any and hold the prover (`Core.Spec.ListSoundWith`) is proved
-(`Core.Spec.ListWith.listSoundWith`), with the verifier and the prover alone (`Core.Spec.ListSoundFor`) its corollary
-(`Core.Spec.ListWith.listSoundFor`). The first guarantee over a spec is the inference-only policy's: its spec, and
+step stands in Lean. The composed protocol here is the older composition (`Core.Protocol`), which the served period and the
+guarantees read. Over a spec and its loop, `Properties/Spec/` states the game, and a list's soundness from an entry's
+whose parties may be any and hold the prover (`Core.Spec.AllSoundWith`) is proved
+(`Core.Spec.AllWith.allSoundWith`), with the verifier and the prover alone (`Core.Spec.AllSoundFor`) its corollary
+(`Core.Spec.AllWith.allSoundFor`). The first guarantee over a spec is the inference-only policy's: its spec, and
 remote's for the policy's run inside its list, are sound at 0 for the policy's property of what the verifier holds
-(`Properties.Remote.Policy.Holds`, `RemoteHolds`). No lock lists any of them.
+(`Properties.Remote.Policy.Holds`, `RemoteHolds`). Their lock lists none as a guarantee: each statement is under
+`shape.frozen`, unstated.
 
 ## Start here
 
@@ -69,7 +70,7 @@ incorrect set of the trace the extractor recovers.
    `Verity.RemoteSoundness` are it at onsite's and remote's (remote's with the two statements on the committed files
    for the inference-only policy's target, `Proofs/Properties/Verity/InferenceOnly.lean`): if each subprotocol meets
    its target, then
-   Pr[the composite's verifier accepts files that passed the commit phase's check ∧ some subprotocol's claim fails]
+   Pr[the older composition's verifier accepts files that passed the commit phase's check ∧ some subprotocol's claim fails]
    ≤ Σ_a error_a, where error_a is a's δ plus ε_forge plus its loss at the probability that a's finder outputs a
    SHA-512 collision, and ∞ where the finder or the forger breaks its premise.
    - Real: SHA-512 collision resistance (`Vocab.FinderCR`) and LMS unforgeability (`Hash.Assumptions.LmsUnforgeable`),
@@ -453,7 +454,7 @@ None of these is assumed silently; each would restate the conclusion:
 | The repertoire | not in Lean | Open |
 | Theorem 3 | `Verity.Guarantees.Counting` | Proved |
 | Device model | `ResourceAccounting.Placed.ComputeRate`, `ResourceAccounting.Placed.Links`, `ResourceAccounting.Actual.Run.Memory`, `ResourceAccounting.Placed.Causal`; hosts carry no compute, `OneClock` and the inventory not yet in Lean | Defined; three premises unstated |
-| The composites | `Core.Remote.protocol`, `Core.Onsite.protocol`, `Properties.Composition.AcceptMeans` | Proved for the product rule `check`, which both run |
+| The older compositions | `Core.Remote.protocol`, `Core.Onsite.protocol`, `Properties.Composition.AcceptMeans` | Proved for the product rule `check`, which both run |
 | The utilization policy | not yet in Lean | Not a policy yet |
 | Protocol soundness | `Verity.soundness_of_subprotocols`, `Verity.remote_soundness_of_subprotocols` | Proved from each subprotocol's target, each a hypothesis until discharged (`Properties/Verity/README.md`) |
 | SPOT | `Flock.Guarantees.SampledKSLiveV3`, `Claims.Sampling.RelS` | Proved; the step from F ∈ M_δ to the credit-weighted φ is open |
@@ -507,7 +508,7 @@ with each changed definition's source; nothing waits on it, and a guarantee that
 
 ## The guarantees to read first
 
-**Protocol soundness** is one theorem (Start here, item 4), the union bound over a composite's subprotocols at its
+**Protocol soundness** is one theorem (Start here, item 4), the union bound over an older composition's subprotocols at its
 compiled verifier. Start at `Properties/Verity/README.md`: the statement, the subprotocols each composes, how to read it
 and what it rests on.
 
@@ -529,12 +530,12 @@ PoUW has other guarantees, outside protocol soundness.
 ## The remote protocol in Lean
 
 Remote (`verity/protocols/remote/verifier/lean`) is for an auditor with no devices at the site. It is a spec,
-`Core.Remote.V1.list`, on the one loop; the composites below remain until the served command runs it, and the
-guarantees read them. Its development composite, `Core.Remote.protocol`, composes three subprotocols, SPOT (one-stage v2; the recursive audit refused), PoUW's period check
+`Core.Remote.V1.list`, on the one loop. The older compositions below are what the served period and the guarantees
+read. H1's development executable, `Core.Remote.protocol`, composes three subprotocols, SPOT (one-stage v2; the recursive audit refused), PoUW's period check
 (`verity/pouw/period/v1`) and the inference-only policy's check (`InferenceOnlyVerifier.Protocol`), and
 accepts only when all three accept and the commitment binds them (`Properties.Composition`, proved), and only when the
 policy and the one-stage audit commit to one record and every execution phase of the period names it as its Commit record
-(`Core.Composition.tiedSame`, `Core.Remote.executionPhases`). The composite of record, `Core.Remote.V1.protocol`, has Pearl+'s run
+(`Core.Composition.tiedSame`, `Core.Remote.executionPhases`). Remote's older composition, `Core.Remote.V1.protocol`, has Pearl+'s run
 verdict in the period check's place, tied to that record (`Core.Remote.V1.run`, `Core.Remote.V1.executionPhase`).
 Onsite (`Core.Onsite.protocol`, `verity/onsite/v1`) composes Pearl+'s run verdict under the same two ties
 (`Core.Onsite.ties`) and adds PoUS, PoUB, network attestation and memory wipes, with PoUS and PoUB-P2 on one store.
@@ -563,7 +564,7 @@ Onsite (`Core.Onsite.protocol`, `verity/onsite/v1`) composes Pearl+'s run verdic
   reads coins only from that log (`VerifierReadsLog`). Under them a sample sampled with a logged coin misses a set fixed
   before it at most as often as the sampling design allows (`Verity.Guarantees.SampleAfterRecorded`, proved); none of
   remote's guarantees reads `CoinsConfidential`, and no `.lean` file defines `OneClock`.
-- **Not the remote composite.** `ResourceAccounting.Remote` and `Properties.Poub.Remote` are PoUB
+- **Not remote's list.** `ResourceAccounting.Remote` and `Properties.Poub.Remote` are PoUB
   (`verity/protocols/accounting/memory/poub/verifier`), which proves the bits a node read from its registered store; it is a subprotocol
   of onsite only.
 

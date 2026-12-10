@@ -229,12 +229,12 @@ def All (P : (S : Spec) → S.Params → S.Statement → Nat → Prop) :
 
 end Specs
 
-def LIST : String := "list: an entry's run is rejected"
+def ALL : String := "all: an entry's run is rejected"
 
 /-- **The list**: a spec that imports each entry. Its order is one run of each, on the statement the list's statement
 has for it, and then its one round: the verifier accepts where every entry's run ended with accept. An entry gives
 the list one bit, and reads no message of another entry. -/
-def Spec.list (specs : List Spec) : Spec where
+def Spec.all (specs : List Spec) : Spec where
   id := s!"[{", ".intercalate (specs.map (·.id))}]"
   Params := Specs.Params specs
   Statement := Specs.Statement specs
@@ -242,7 +242,7 @@ def Spec.list (specs : List Spec) : Spec where
   parties := (.verifier :: specs.flatMap (·.parties)).eraseDups
   order pp x :=
     Specs.runs specs pp x (fun input => input)
-      (.last fun view => if view.held.accepts then pure () else throw LIST)
+      (.last fun view => if view.held.accepts then pure () else throw ALL)
 
 /-- **One run of `S` for each member** of `members`, in order, and then `next`. Member `k`'s run is on the statement
 `members[k]`, where `input · k` gives `S`'s prover its input from the importing spec's. -/
@@ -250,27 +250,27 @@ def Spec.each (S : Spec) (pp : S.Params) (members : List S.Statement) {W : Type}
     (next : Order W) : Order W :=
   members.zipIdx.foldr (fun (x, k) rest => S.run pp x (fun w => input w k) rest) next
 
-def OVER : String := "over: a member's run is rejected"
+def FOR_EACH : String := "forEach: a member's run is rejected"
 
-/-- **`S` over a family**: a spec that imports `S`. Its statement is the family, a statement of `S` for each member,
+/-- **`S` for each statement of a family**: a spec that imports `S`. Its statement is the family, a statement of `S` for each member,
 and its order is one run of `S` for each and then its one round: the verifier accepts where every member's run ended
 with accept. A member gives it one bit, and reads no message of another member. -/
-def Spec.over (S : Spec) : Spec where
-  id := s!"over({S.id})"
+def Spec.forEach (S : Spec) : Spec where
+  id := s!"forEach({S.id})"
   Params := S.Params
   Statement := List S.Statement
   Input := Nat → S.Input
   parties := (.verifier :: S.parties).eraseDups
   order pp members :=
-    S.each pp members (fun input => input) (.last fun view => if view.held.accepts then pure () else throw OVER)
+    S.each pp members (fun input => input) (.last fun view => if view.held.accepts then pure () else throw FOR_EACH)
 
-def STATED : String := "stated: the run on the statement is rejected"
+def ADAPTIVE : String := "adaptive: the run on the statement is rejected"
 
-def UNSTATED : String := "stated: the order does not read the statement"
+def UNSTATED : String := "adaptive: the order does not read the statement"
 
-def statementRefusal (why : String) : String := s!"stated: the first message is no statement: {why}"
+def statementRefusal (why : String) : String := s!"adaptive: the first message is no statement: {why}"
 
-def RELAYED : String := "stated: the verifier's relay is not the first message"
+def RELAYED : String := "adaptive: the verifier's relay is not the first message"
 
 /-- **`S` with its statement said in the run**, under `id`: a spec that imports `S`, and whose own statement is empty.
 The prover's first message is `S`'s statement, as the bytes that `read` reads and at most `most` of them, and the
@@ -278,7 +278,7 @@ prover's input is those bytes and then `S`'s. Where the run has a party besides 
 every party the statement: an order reads no message that a prover sends two receivers (`Message.read`). Then there is
 one run of `S` on the statement, and the verifier's bit is that run's where its relay is the first message: the
 verdict reads the relay from the record, and nothing else ties the two. -/
-def Spec.stated (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteArray → V S.Statement) : Spec :=
+def Spec.adaptive (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteArray → V S.Statement) : Spec :=
   let parties := (S.parties ++ [Party.prover, .verifier]).eraseDups
   let on (said : Nat) (pp : S.Params) : Option ByteArray → Order (ByteArray × S.Input)
     | none => .last fun _ => throw UNSTATED
@@ -288,7 +288,7 @@ def Spec.stated (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteA
       | .ok x =>
         S.run pp x (·.2) <| .last fun view =>
           if said > 1 && view.held.bytes 1 != view.held.bytes 0 then throw RELAYED
-          else if Held.accepts (view.held.extract said view.held.size) then pure () else throw STATED
+          else if Held.accepts (view.held.extract said view.held.size) then pure () else throw ADAPTIVE
   { id
     Params := S.Params
     Statement := Unit

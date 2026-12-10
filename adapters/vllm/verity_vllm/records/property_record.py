@@ -107,8 +107,8 @@ REGISTRY: dict[str, Property] = {p.name: p for p in (
     Property("glm53_b300_prefill_capture", "verity-vllm/glm53-b300-prefill-capture/v1",
              "On the capture's cc 10.x GPU, at GLM-5.3's TP8 statics, every output and lse word TRTLLM_RAGGED's "
              "TRT-LLM-gen ragged context attention (FlashInfer's two context cubins) writes over the served dense prefill shapes "
-             "equals RaggedMhaBlackwellHead_v1's, every output and lse word FA4's masked MHA writes over the shapes _use_masked_mha "
-             "admits at 8192-token chunks equals MaskedMhaBlackwellHead_v1's on the row's top-k bits, and every merged word "
+             "equals RaggedMhaHeadTrtllm_v1's, every output and lse word FA4's masked MHA writes over the shapes _use_masked_mha "
+             "admits at 8192-token chunks equals MaskedMhaHeadFa4_v1's on the row's top-k bits, and every merged word "
              "MergeAttnStates_v1's, each by the kernel's twin with the Definitions on sampled rows and context tokens, bit for bit; "
              "each kernel's words refute the other's model, and the route sends the shapes past the masked ranges to sparse MQA."),
     Property("glm53_fused_rmsnorm_capture", "verity-vllm/glm53-fused-rmsnorm-capture/v2",

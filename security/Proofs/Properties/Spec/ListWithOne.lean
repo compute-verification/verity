@@ -11,9 +11,9 @@ coins the two share, both go on, the simulation goes on at the next states.
 
 @[expose] public section
 
-namespace Core.Spec.ListWith
+namespace Core.Spec.AllWith
 
-open Verity ListSim Properties.Spec.Loop
+open Verity AllSim Properties.Spec.Loop
 
 /-- A message any party's walk sends is of an id its order names. -/
 theorem walk_spec_of (q : Party) (d : Device) {W : Type} (O : Order W) :
@@ -81,7 +81,7 @@ theorem entryMoveOf_spec (q : Party) (E : (S : Spec) × S.Params × S.Statement)
   · cases hs
 
 /-- A message a party's move outside entry `k` sends is of an id of an entry besides `k`. -/
-theorem partyMove_send (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+theorem partyMove_send (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
     (device : Party → Nat → Device) (q : Party) (σ : State) (o : String → ByteArray) (r : Nat → Option ByteArray)
     {run : Path} {place : Nat} {rs : List Party} {bytes : ByteArray} {spec : String} {pg : Option String} {kp : Bool}
     (hs : partyMove specs pp x k device q σ o r (.wait none []) = .send run place rs bytes spec pg kp) :
@@ -121,15 +121,15 @@ theorem step_of_aborts {send : Party → String → Option String → ByteArray 
 /-- **Where party `q`'s move in entry `k` passes**, its move in the list is the
 simulation's, or the simulation's is the wait and the list's no move but an abort; the verifier's move in entry `k`
 must not be done. -/
-theorem party_wait (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+theorem party_wait (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
     (device : Party → Nat → Device) (q : Party) (hq : q ≠ .prover) (σ : State) (turn : Turn)
     (hkl : k < (entries specs pp x).length) (r : Nat → Option ByteArray)
     (hp : passes (entryK specs pp x k device q σ turn hkl (fun _ => none)) = true)
     (hnd : q = .verifier → ∀ b, entryK specs pp x k device q σ turn hkl (fun _ => none) ≠ .done b) :
-    listMove specs pp x device q σ turn r = partyMove specs pp x k device q σ turn.observed r (.wait none []) ∨
+    allMove specs pp x device q σ turn r = partyMove specs pp x k device q σ turn.observed r (.wait none []) ∨
       (partyMove specs pp x k device q σ turn.observed r (.wait none []) = .wait (some 0) [] ∧
-        (real (listMove specs pp x device q σ turn r) = true → aborts (listMove specs pp x device q σ turn r) = true)) := by
-  have LM := listMove_of specs pp x k device q hq σ turn hkl r
+        (real (allMove specs pp x device q σ turn r) = true → aborts (allMove specs pp x device q σ turn r) = true)) := by
+  have LM := allMove_of specs pp x k device q hq σ turn hkl r
   have hek : entryK specs pp x k device q σ turn hkl r = entryK specs pp x k device q σ turn hkl (fun _ => none) :=
     entryMoveOf_at_rand device q turn.observed σ r _ k (passes_not_flip hp)
   have hsw := firstAt_swap_of specs pp x k device q turn.observed σ r (entryK specs pp x k device q σ turn hkl r)
@@ -219,7 +219,7 @@ theorem sendAt_turnOf (specs : List Spec) (device : Party → Nat → Device) (�
 
 section Next
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device) (P : Prover)
 
 theorem replay_cons (now prev : Seen) (rest : List Seen) :
@@ -229,13 +229,13 @@ theorem replay_cons (now prev : Seen) (rest : List Seen) :
 
 theorem advance_run_ran (σ : State) (p : Plan) (prev now : Seen)
     (hran : now.messages = prev.messages + 1 ∧ p.kind ≠ .junk) :
-    (advance specs pp x k device σ p prev now).run = entryStep k σ p.toListSim prev now := by
+    (advance specs pp x k device σ p prev now).run = entryStep k σ p.toAllSim prev now := by
   simp only [advance, hran, ne_eq, not_false_eq_true, and_self, ite_true]
 
-theorem advance_run_list (σ : State) (p : Plan) (prev now : Seen)
+theorem advance_run_all (σ : State) (p : Plan) (prev now : Seen)
     (hran : ¬ (now.messages = prev.messages + 1 ∧ p.kind ≠ .junk)) :
     (advance specs pp x k device σ p prev now).run =
-      match listStep specs pp x k device σ p.turn (randOf p.need now.coins (honest specs) 0) with
+      match allStep specs pp x k device σ p.turn (randOf p.need now.coins (honest specs) 0) with
       | .inl run | .inr run => run := by
   simp only [advance, hran, ite_false]
   rfl
@@ -262,7 +262,7 @@ end Next
 
 section RelNext
 
-variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+variable {specs : List Spec} {pp : (Spec.all specs).Params} {x : (Spec.all specs).Statement} {k : Nat}
   {device : Party → Nat → Device} {P : Prover} (S : Spec) (ppS : S.Params) (xS : S.Statement)
   {σL σS : State} (h : Rel specs pp x k S (Uses S ppS xS) device P σL σS)
   (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i)
@@ -317,7 +317,7 @@ theorem rel_next_same (q : Party) (mv : Move) (hq : q = .prover ∨ (q ∈ S.par
       ⟨by simp [seenAt, nextOf, hRS], hkind⟩
     obtain ⟨hl, hw, hk⟩ := entryStep_push device k (replay specs pp x k device P (seenAt device σS :: σS.seen)) σS
       (nextOf device σS (turnOf specs (plan specs pp x k device P σL)) RS c)
-      (plan specs pp x k device P σL).toListSim e hRS hwS het
+      (plan specs pp x k device P σL).toAllSim e hRS hwS het
     refine agree_next specs pp x k device h.replay hP _ _ _ RL ?_ ?_ ?_
     · rw [advance_run_ran specs pp x k device _ _ _ _ hran]
       rw [hl, hRL]
@@ -337,7 +337,7 @@ theorem rel_next_same (q : Party) (mv : Move) (hq : q = .prover ∨ (q ∈ S.par
       · obtain ⟨hfw, hm⟩ := hpq rfl
         rw [hkL]
         unfold keptOf keptMv
-        simp only [Plan.toListSim]
+        simp only [Plan.toAllSim]
         rw [hfw, hm]
         rcases mv with ⟨run, place, rs, bytes, spec, pg, kp⟩ | _ | _ | _ | _ | _
         · cases kp
@@ -364,7 +364,7 @@ theorem rel_next_out (RS RL : Run) (c : ByteArray)
     (hS : (∃ e : Entry, RS.log = σS.run.log.push e ∧ e.sender = .prover ∧ e.receivers = [] ∧
         RS.waits = σS.run.waits ∧ RS.kept = σS.run.kept) ∨
       (RS.log = σS.run.log ∧ RS.waits = σS.run.waits + 1 ∧ RS.kept = σS.run.kept))
-    (hRL : listStep specs pp x k device σL (plan specs pp x k device P σL).turn
+    (hRL : allStep specs pp x k device σL (plan specs pp x k device P σL).turn
       (randOf (plan specs pp x k device P σL).need c (honest specs) 0) = .inr RL)
     (hout : RL.log.size + RL.waits = σL.run.log.size + σL.run.waits + 1 ∧ Log.inside RL.log k = Log.inside σL.run.log k ∧
       ∀ q, q ≠ .prover → ∀ id, Uses S ppS xS id → lookup RL.kept q id = lookup σL.run.kept q id) :
@@ -413,18 +413,18 @@ theorem rel_next_out (RS RL : Run) (c : ByteArray)
         (fun q => partyMove specs pp x k device q σL (plan specs pp x k device P σL).turn.observed
           (randOf (plan specs pp x k device P σL).need c (honest specs) 0 q) (.wait none [])) :=
       funext fun q => partyMove_agree specs pp x k device h.replay hdisj q _ _ _
-    rw [listStep_eq] at hRL
+    rw [allStep_eq] at hRL
     obtain ⟨R', hR', hl, hw, hk⟩ := step_agree h.replay.log h.replay.waits h.replay.kept hRL
     have hrun : (advance specs pp x k device (replay specs pp x k device P (seenAt device σS :: σS.seen))
         (plan specs pp x k device P σL) (seenAt device σS)
         (seenAt device (nextOf device σS (turnOf specs (plan specs pp x k device P σL)) RS c))).run = R' := by
-      rw [advance_run_list specs pp x k device _ _ _ _ hran]
-      have : listStep specs pp x k device (replay specs pp x k device P (seenAt device σS :: σS.seen))
+      rw [advance_run_all specs pp x k device _ _ _ _ hran]
+      have : allStep specs pp x k device (replay specs pp x k device P (seenAt device σS :: σS.seen))
           (plan specs pp x k device P σL).turn
           (randOf (plan specs pp x k device P σL).need
             (seenAt device (nextOf device σS (turnOf specs (plan specs pp x k device P σL)) RS c)).coins
             (honest specs) 0) = .inr R' := by
-        rw [listStep_eq]
+        rw [allStep_eq]
         rw [show (seenAt device (nextOf device σS (turnOf specs (plan specs pp x k device P σL)) RS c)).coins = c
           from rfl, hmv, hsend]
         exact hR'
@@ -438,10 +438,10 @@ end RelNext
 
 section OneStep
 
-variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+variable {specs : List Spec} {pp : (Spec.all specs).Params} {x : (Spec.all specs).Statement} {k : Nat}
   {device : Party → Nat → Device} {P : Prover} (S : Spec) (ppS : S.Params) (xS : S.Statement)
   (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hP : Party.prover ∈ S.parties)
-  (hLP : Party.prover ∈ (Spec.list specs).parties) (hSH : ∀ q ∈ S.parties, q ≠ .prover → q ∈ honest specs)
+  (hLP : Party.prover ∈ (Spec.all specs).parties) (hSH : ∀ q ∈ S.parties, q ≠ .prover → q ∈ honest specs)
   {σL σS : State} (h : Rel specs pp x k S (Uses S ppS xS) device P σL σS)
   (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i)
 
@@ -453,7 +453,7 @@ variable
   (ρS ρL : Party → Nat → Option ByteArray) (c : ByteArray)
   (hρS : ∀ q ∈ S.parties, q ≠ .prover → ∀ n, entryAt S ppS xS device σS (plan specs pp x k device P σL).turn (fun _ => none) q = .flip n →
     (ρS q n).isSome)
-  (hρL : ∀ q ∈ honest specs, ∀ n, listMove specs pp x device q σL (plan specs pp x k device P σL).turn (fun _ => none) = .flip n →
+  (hρL : ∀ q ∈ honest specs, ∀ n, allMove specs pp x device q σL (plan specs pp x k device P σL).turn (fun _ => none) = .flip n →
     (ρL q n).isSome)
   (hρ1 : ∀ q ∈ honest specs, belowOf specs pp x k device q σL (plan specs pp x k device P σL).turn.observed = false →
     ∀ n, entryAt S ppS xS device σS (plan specs pp x k device P σL).turn (fun _ => none) q = .flip n → ρL q = ρS q)
@@ -470,8 +470,8 @@ theorem one_step (RS RL : Run)
     (h1 : step (sendAt device σS TS) (TS).first
       (S.parties.map fun q => (q, moveAt (fun q g => build S ppS q xS g) device σS TS (ρS q) q)) σS.run = .inr RS)
     (h2 : step (sendAt device σL (Pl).turn) (Pl).turn.first
-      ((Spec.list specs).parties.map fun q =>
-        (q, moveAt (fun q g => build (Spec.list specs) pp q x g) device σL (Pl).turn (ρL q) q)) σL.run = .inr RL) :
+      ((Spec.all specs).parties.map fun q =>
+        (q, moveAt (fun q g => build (Spec.all specs) pp q x g) device σL (Pl).turn (ρL q) q)) σL.run = .inr RL) :
     Rel specs pp x k S (Uses S ppS xS) device P
       (nextOf device σL (Pl).turn RL (back c ((Pl).needs specs) (Pl).turn.flip))
       (nextOf device σS TS RS c) := by
@@ -489,9 +489,9 @@ theorem one_step (RS RL : Run)
     exact movesBy_congr _ fun q _ hqp =>
       entryAt_turn S ppS xS device σS (turn := (Pl).turn) (turn' := TS) rfl (ρS q) hqp
   have h2' : step (sendAt device σL (Pl).turn) (Pl).turn.first
-      (movesBy (honest specs) (fun q => listMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) σL.run =
+      (movesBy (honest specs) (fun q => allMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) σL.run =
         .inr RL := by
-    rw [list_step specs hLP] at h2
+    rw [all_step specs hLP] at h2
     exact h2
   have outPick : ∀ q mv, (q, mv) ∈ movesBy (honest specs) (fun q => partyMove specs pp x k device q σL
         (Pl).turn.observed (randOf (Pl).need c (honest specs) 0 q) (.wait none [])) (Pl).turn.move →
@@ -523,7 +523,7 @@ theorem one_step (RS RL : Run)
       pickOf (TS).first (movesBy (honest specs) (fun q => entryAt S ppS xS device σS (Pl).turn (ρS q) q) (TS).move) =
         some (q, mv) →
       pickOf (Pl).turn.first
-          (movesBy (honest specs) (fun q => listMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) =
+          (movesBy (honest specs) (fun q => allMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) =
         some (q, mv.under k) →
       (Pl).kind ≠ .junk → (q = .prover → (Pl).kind = .forward ∧ (Pl).turn.move = mv.under k) →
       Rel specs pp x k S (Uses S ppS xS) device P
@@ -547,7 +547,7 @@ theorem one_step (RS RL : Run)
       exact entryAt_spec S ppS xS device σS hqp (hm ▸ hmv)
     exact rel_next_same S ppS xS h hdisj q mv hq hkind hpq hvq RS RL e hRS hRL hwS hwL hes het hkS hkL c
   have abortL : ∀ q mv, pickOf (Pl).turn.first
-      (movesBy (honest specs) (fun q => listMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) =
+      (movesBy (honest specs) (fun q => allMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) =
         some (q, mv) → aborts mv = true → False := by
     intro q mv hL hab
     obtain ⟨R, hR⟩ := step_of_aborts (send := sendAt device σL (Pl).turn) (run := σL.run) hL hab
@@ -560,7 +560,7 @@ theorem one_step (RS RL : Run)
     have key : ∃ q mv, pickOf (TS).first
         (movesBy (honest specs) (fun q => entryAt S ppS xS device σS (Pl).turn (ρS q) q) (TS).move) = some (q, mv) ∧
         pickOf (Pl).turn.first
-          (movesBy (honest specs) (fun q => listMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) =
+          (movesBy (honest specs) (fun q => allMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) =
           some (q, mv.under k) := by
       rw [hmv, hfs]
       by_cases hf : (Pl).turn.first = true
@@ -631,13 +631,13 @@ theorem one_step (RS RL : Run)
               entryK specs pp x k device q σL (Pl).turn hkl (fun _ => none) :=
             entryMoveOf_at_rand device q (Pl).turn.observed σL (ρS q) _ k hfK
           rw [← e1, hh q hqp, hnrq q hq] at hre; cases hre
-      have hW : ∀ q ∈ honest specs, listMove specs pp x device q σL (Pl).turn (ρL q) =
+      have hW : ∀ q ∈ honest specs, allMove specs pp x device q σL (Pl).turn (ρL q) =
             partyMove specs pp x k device q σL (Pl).turn.observed (randOf (Pl).need c (honest specs) 0 q)
               (.wait none []) ∨
           (partyMove specs pp x k device q σL (Pl).turn.observed (randOf (Pl).need c (honest specs) 0 q)
               (.wait none []) = .wait (some 0) [] ∧
-            (real (listMove specs pp x device q σL (Pl).turn (ρL q)) = true →
-              aborts (listMove specs pp x device q σL (Pl).turn (ρL q)) = true)) := by
+            (real (allMove specs pp x device q σL (Pl).turn (ρL q)) = true →
+              aborts (allMove specs pp x device q σL (Pl).turn (ρL q)) = true)) := by
         intro q hq
         have hqp := hqh q hq
         have hρq : ρL q = randOf (Pl).need c (honest specs) 0 q :=
@@ -650,7 +650,7 @@ theorem one_step (RS RL : Run)
         he | ⟨R, hR, _⟩
       · rw [he] at h2'
         refine rel_next_out S ppS xS h hdisj RS RL c (.inr hlS) (.inr ⟨hlS, hwS, hkS⟩)
-          (by rw [listStep_eq]; exact h2') (step_out (fun q mv hq => ?_) h2')
+          (by rw [allStep_eq]; exact h2') (step_out (fun q mv hq => ?_) h2')
         exact outPick q mv (pickOf_mem hq) (pickOf_real hq) fun hqp => by
           subst hqp
           have := (mem_movesBy.mp (pickOf_mem hq)).2
@@ -675,16 +675,16 @@ theorem one_step (RS RL : Run)
           some (.prover, junk) := by
       rw [hmv, hfs]; exact pickOf_prover (distinct_map _ _) (prover_mem_movesBy _ _ _) rfl
     obtain ⟨e, hl, hes, her, hw, hkp⟩ := step_junk hS h1'
-    have hq : ∀ q ∈ honest specs, listMove specs pp x device q σL (Pl).turn (ρL q) =
+    have hq : ∀ q ∈ honest specs, allMove specs pp x device q σL (Pl).turn (ρL q) =
           partyMove specs pp x k device q σL (Pl).turn.observed (randOf (Pl).need c (honest specs) 0 q)
             (.wait none []) ∨
         (real (partyMove specs pp x k device q σL (Pl).turn.observed (randOf (Pl).need c (honest specs) 0 q)
             (.wait none [])) = false ∧
-          (real (listMove specs pp x device q σL (Pl).turn (ρL q)) = true →
-            High k (listMove specs pp x device q σL (Pl).turn (ρL q)) ∨
-              aborts (listMove specs pp x device q σL (Pl).turn (ρL q)) = true)) ∨
-        ((real (listMove specs pp x device q σL (Pl).turn (ρL q)) = true →
-            inEntry k (listMove specs pp x device q σL (Pl).turn (ρL q)) = true) ∧
+          (real (allMove specs pp x device q σL (Pl).turn (ρL q)) = true →
+            High k (allMove specs pp x device q σL (Pl).turn (ρL q)) ∨
+              aborts (allMove specs pp x device q σL (Pl).turn (ρL q)) = true)) ∨
+        ((real (allMove specs pp x device q σL (Pl).turn (ρL q)) = true →
+            inEntry k (allMove specs pp x device q σL (Pl).turn (ρL q)) = true) ∧
           (real (partyMove specs pp x k device q σL (Pl).turn.observed (randOf (Pl).need c (honest specs) 0 q)
               (.wait none [])) = true →
             High k (partyMove specs pp x k device q σL (Pl).turn.observed (randOf (Pl).need c (honest specs) 0 q)
@@ -710,11 +710,11 @@ theorem one_step (RS RL : Run)
         ∃ j b, j ≠ k ∧ real b = true ∧ partyMove specs pp x k device q σL (Pl).turn.observed
           (randOf (Pl).need c (honest specs) 0 q) (.wait none []) = b.under j :=
       fun q _ hr => partyMove_under specs pp x k device q σL _ _ hr
-    have hj : (∃ q ∈ honest specs, listMove specs pp x device q σL (Pl).turn (ρL q) =
+    have hj : (∃ q ∈ honest specs, allMove specs pp x device q σL (Pl).turn (ρL q) =
           partyMove specs pp x k device q σL (Pl).turn.observed (randOf (Pl).need c (honest specs) 0 q)
             (.wait none []) ∧
-          real (listMove specs pp x device q σL (Pl).turn (ρL q)) = true ∧
-          ∃ j rest, (listMove specs pp x device q σL (Pl).turn (ρL q)).position = j :: rest ∧ j < k) ∨
+          real (allMove specs pp x device q σL (Pl).turn (ρL q)) = true ∧
+          ∃ j rest, (allMove specs pp x device q σL (Pl).turn (ρL q)).position = j :: rest ∧ j < k) ∨
         (real (Pl).turn.move = true ∧ inEntry k (Pl).turn.move = false ∧
           ((Pl).turn.first = true ∨ beats k (Pl).turn.move = true)) := by
       cases he : early specs pp x k device σL (Pl).turn.observed with
@@ -733,7 +733,7 @@ theorem one_step (RS RL : Run)
         (fun ⟨a, b, c⟩ => hnf ⟨a, b, .inl c⟩) with ⟨q, mv, hL, hWp, hin, _⟩ | ⟨q, mv, hL, hab⟩
     · rw [step_of_pick _ _ hL hWp] at h2'
       refine rel_next_out S ppS xS h hdisj RS RL c (.inl hpk) (.inl ⟨e, hl, hes, her, hw, hkp⟩)
-        (by rw [listStep_eq]; exact h2') (step_out (fun q' mv' hq' => ?_) h2')
+        (by rw [allStep_eq]; exact h2') (step_out (fun q' mv' hq' => ?_) h2')
       rw [hWp] at hq'
       obtain ⟨e1, e2⟩ := Prod.mk.inj (Option.some.inj hq')
       rw [← e1, ← e2]
@@ -746,8 +746,8 @@ theorem one_end (RS RL : Run)
     (h1 : step (sendAt device σS TS) (TS).first
       (S.parties.map fun q => (q, moveAt (fun q g => build S ppS q xS g) device σS TS (ρS q) q)) σS.run = .inl RS)
     (h2 : step (sendAt device σL (Pl).turn) (Pl).turn.first
-      ((Spec.list specs).parties.map fun q =>
-        (q, moveAt (fun q g => build (Spec.list specs) pp q x g) device σL (Pl).turn (ρL q) q)) σL.run = .inr RL) :
+      ((Spec.all specs).parties.map fun q =>
+        (q, moveAt (fun q g => build (Spec.all specs) pp q x g) device σL (Pl).turn (ρL q) q)) σL.run = .inr RL) :
     ∃ place result, entryAt S ppS xS device σS (Pl).turn (ρS .verifier) .verifier = .output [] place result ∧
       RS.bit = result.isOk ∧
       RS.log = σS.run.log.push ⟨[], place, .verifier, [], if result.isOk then ACCEPT else REJECT,
@@ -764,15 +764,15 @@ theorem one_end (RS RL : Run)
     exact movesBy_congr _ fun q _ hqp =>
       entryAt_turn S ppS xS device σS (turn := (Pl).turn) (turn' := TS) rfl (ρS q) hqp
   have h2' : step (sendAt device σL (Pl).turn) (Pl).turn.first
-      (movesBy (honest specs) (fun q => listMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) σL.run =
+      (movesBy (honest specs) (fun q => allMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) σL.run =
         .inr RL := by
-    rw [list_step specs hLP] at h2
+    rw [all_step specs hLP] at h2
     exact h2
   have same : ∀ q mv,
       pickOf (TS).first (movesBy (honest specs) (fun q => entryAt S ppS xS device σS (Pl).turn (ρS q) q) (TS).move) =
         some (q, mv) →
       pickOf (Pl).turn.first
-          (movesBy (honest specs) (fun q => listMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) =
+          (movesBy (honest specs) (fun q => allMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) =
         some (q, mv.under k) →
       ∃ place result, entryAt S ppS xS device σS (Pl).turn (ρS .verifier) .verifier = .output [] place result ∧
         RS.bit = result.isOk ∧
@@ -790,7 +790,7 @@ theorem one_end (RS RL : Run)
       simp only [reduceCtorEq, ite_false] at hm
       exact ⟨place, result, hm.symm.trans hmv, hb, hlS, hlL⟩
   have abortL : ∀ q mv, pickOf (Pl).turn.first
-      (movesBy (honest specs) (fun q => listMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) =
+      (movesBy (honest specs) (fun q => allMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) =
         some (q, mv) → aborts mv = true → False := by
     intro q mv hL hab
     obtain ⟨R, hR⟩ := step_of_aborts (send := sendAt device σL (Pl).turn) (run := σL.run) hL hab
@@ -803,7 +803,7 @@ theorem one_end (RS RL : Run)
     have key : ∃ q mv, pickOf (TS).first
         (movesBy (honest specs) (fun q => entryAt S ppS xS device σS (Pl).turn (ρS q) q) (TS).move) = some (q, mv) ∧
         pickOf (Pl).turn.first
-          (movesBy (honest specs) (fun q => listMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) =
+          (movesBy (honest specs) (fun q => allMove specs pp x device q σL (Pl).turn (ρL q)) (Pl).turn.move) =
           some (q, mv.under k) := by
       rw [hmv, hfs]
       by_cases hf : (Pl).turn.first = true
@@ -862,4 +862,4 @@ theorem one_end (RS RL : Run)
 
 end OneStep
 
-end Core.Spec.ListWith
+end Core.Spec.AllWith

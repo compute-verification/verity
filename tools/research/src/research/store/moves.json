@@ -5545,6 +5545,21 @@
         "verity/protocols/run/verifier/remote/": "verity/protocols/remote/verifier/lean/",
         "verity/protocols/run/verifier/onsite/": "verity/protocols/onsite/verifier/lean/"
       }
+    },
+    {
+      "paths": {
+        "verity/protocols/interface/CoreProtocol/RecExample.lean": "tests/verity/runtime/lean/Examples/Rec.lean",
+        "verity/protocols/interface/CoreProtocol/SpecExample.lean": "tests/verity/runtime/lean/Examples/Spec.lean",
+        "verity/protocols/interface/CoreProtocol/SpecExampleMain.lean": "tests/verity/runtime/lean/Examples/SpecMain.lean",
+        "verity/protocols/proof/spot/verifier/lean/Spot/Test/RunSpec.lean": "tests/verity/runtime/lean/Examples/Spot.lean",
+        "verity/protocols/proof/spot/verifier/lean/Spot/Test/RunSpecMain.lean": "tests/verity/runtime/lean/Examples/SpotMain.lean"
+      }
+    },
+    {
+      "paths": {
+        "verity/protocols/interface/CoreProtocol/Account.lean": "verity/protocols/accounting/verifier/lean/CoreAccount.lean",
+        "verity/protocols/interface/CoreProtocol/AccountExample.lean": "verity/protocols/accounting/verifier/lean/CoreAccountExample.lean"
+      }
     }
   ]
 }

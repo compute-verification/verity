@@ -147,7 +147,7 @@ def test_an_exact_int8_program_passes():
 def test_the_verdict_json_is_canonical_and_names_its_table():
     program, ends = int8_program()
     j = judge(program, ends).to_json()
-    assert j["schema"] == "verity/stacking-property/v4" and j["classes"] == P.digest()
+    assert j["schema"] == "verity/stacking-property/v5" and j["classes"] == P.digest()
     assert json.loads(canonical_json(j)) == j
     assert P.analyze(program, census(program, ends)).to_json()["classes"] == P.digest()
 
@@ -854,5 +854,5 @@ def test_the_table_is_pinned():
     assert P.digest() == PINNED, P.digest()
 
 
-PINNED = ("4b1cd3a421f00c15c82da11fd78e154641717f21cb02e22207659fbac55e03a0"
-          "d80b1bfd75f5e72b312c0e60a36d4cf21105de67de487ff02df6052b3aa5880d")
+PINNED = ("1f220047cd8f0872feffaa4b3680a2e89f38418053874c9d42b491d182f8142b"
+          "27d566fe42891afd0660d894bfb188ecc60ce0107294487560ccffb8f4b36f93")

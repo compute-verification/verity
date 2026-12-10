@@ -19,7 +19,7 @@ the record its commitment names and its window record's digest (`readers_work`),
 remote's, and `policyTied_of_accepted`, `workTied_of_accepted` and `sampledTied_of_accepted` in remote's; then as for
 each entry's run, the entry as such a list holds it (`policyTied_listed`, `workTied_listed`, `sampledTied_listed`),
 remote's list and remote's spec are sound for it (`Properties.Remote.listedSound`,
-`Core.Spec.ListWith.listSoundWith`, `Properties.Remote.remoteSound`), and remote's spec for the three together
+`Core.Spec.AllWith.allSoundWith`, `Properties.Remote.remoteSound`), and remote's spec for the three together
 (`Core.Spec.soundForAnd`), on the one statement the verifier holds at place 0 (`tiesHold`).
 -/
 
@@ -286,59 +286,59 @@ theorem sampledTied_prefix {values : List (String × ByteArray)} {X Y : Log}
   obtain ⟨e, he, rest⟩ := hX
   exact ⟨e, message_prefix h he, rest⟩
 
-theorem policyListHolds (pp : (Spec.list Policy.specs).Params) (x : (Spec.list Policy.specs).Statement)
+theorem policyListHolds (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Policy.specs).Statement)
     (device : Party → Nat → Device) (fuel : Nat) :
-    (Spec.list Policy.specs).SoundFor pp x device fuel
+    (Spec.all Policy.specs).SoundFor pp x device fuel
       (fun run => ∃ q, Policy.policy.paramsIn pp.1 x.1 = .ok q ∧ PolicyTied x.1.values (resultOf (run.log.inside 0)))
       0 := by
   obtain ⟨p0, p1, p2, ⟨⟩⟩ := pp
   obtain ⟨x0, x1, x2, ⟨⟩⟩ := x
-  have h := ListWith.listSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 0
+  have h := AllWith.allSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 0
     (fun R => ∃ q, Policy.policy.paramsIn p0 x0 = .ok q ∧ PolicyTied x0.values R) 0
   exact h.1 rfl (by decide) (fun device fuel => policyTied_listed rfl p0 x0 device fuel)
     ⟨fun h => absurd rfl h, fun _ _ hi hp => policy_apart_work hp hi,
       fun _ _ hi hp => policy_apart_sampled hp hi, trivial⟩ device fuel
 
-theorem workListHolds (pp : (Spec.list Policy.specs).Params) (x : (Spec.list Policy.specs).Statement)
+theorem workListHolds (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Policy.specs).Statement)
     (device : Party → Nat → Device) (fuel : Nat) :
-    (Spec.list Policy.specs).SoundFor pp x device fuel
+    (Spec.all Policy.specs).SoundFor pp x device fuel
       (fun run => ∃ q, Work.work.paramsIn pp.2.1 x.2.1 = .ok q ∧
         WorkTied x.2.1.values (resultOf (run.log.inside 1))) 0 := by
   obtain ⟨p0, p1, p2, ⟨⟩⟩ := pp
   obtain ⟨x0, x1, x2, ⟨⟩⟩ := x
-  have h := ListWith.listSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 1
+  have h := AllWith.allSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 1
     (fun R => ∃ q, Work.work.paramsIn p1 x1 = .ok q ∧ WorkTied x1.values R) 0
   exact h.2.1 rfl (by decide) (fun device fuel => workTied_listed rfl p1 x1 device fuel)
     ⟨fun _ _ hi hp => policy_apart_work hi hp, fun h => absurd rfl h, fun _ _ hi hp => work_apart_sampled hp hi,
       trivial⟩ device fuel
 
-theorem sampledListHolds (pp : (Spec.list Policy.specs).Params) (x : (Spec.list Policy.specs).Statement)
+theorem sampledListHolds (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Policy.specs).Statement)
     (device : Party → Nat → Device) (fuel : Nat) :
-    (Spec.list Policy.specs).SoundFor pp x device fuel
+    (Spec.all Policy.specs).SoundFor pp x device fuel
       (fun run => ∃ q, Sampled.sampled.paramsIn pp.2.2.1 x.2.2.1 = .ok q ∧
         SampledTied x.2.2.1.values (resultOf (run.log.inside 2))) 0 := by
   obtain ⟨p0, p1, p2, ⟨⟩⟩ := pp
   obtain ⟨x0, x1, x2, ⟨⟩⟩ := x
-  have h := ListWith.listSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 2
+  have h := AllWith.allSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 2
     (fun R => ∃ q, Sampled.sampled.paramsIn p2 x2 = .ok q ∧ SampledTied x2.values R) 0
   exact h.2.2.1 rfl (by decide) (fun device fuel => sampledTied_listed rfl p2 x2 device fuel)
     ⟨fun _ _ hi hp => policy_apart_sampled hi hp, fun _ _ hi hp => work_apart_sampled hi hp, fun h => absurd rfl h,
       trivial⟩ device fuel
 
 /-- The run inside remote's that `k` names, on the statement the verifier read. -/
-abbrev StatedAt (P : Core.Composition.Statement → Run → Prop) (k : Nat) (run : Run) : Prop :=
+abbrev AdaptiveAt (P : Core.Composition.Statement → Run → Prop) (k : Nat) (run : Run) : Prop :=
   ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Core.Composition.Statement.read e.bytes = .ok x ∧
     P x { log := (run.log.inside 1).inside k }
 
 theorem tiedRemote (k : Nat) (T : List (String × ByteArray) → Run → Prop)
     (hT : ∀ values (R : Run) (Y : Log), (∃ C, R.log.of .verifier ++ C = Y.of .verifier) → T values R →
       T values { log := Y })
-    (I : (Spec.list Policy.specs).Params → Core.Composition.Statement → Prop)
-    (hL : ∀ pp (x : Core.Composition.Statement) device fuel, (Spec.list Policy.specs).SoundFor pp
+    (I : (Spec.all Policy.specs).Params → Core.Composition.Statement → Prop)
+    (hL : ∀ pp (x : Core.Composition.Statement) device fuel, (Spec.all Policy.specs).SoundFor pp
       (Core.Composition.statements x Remote.V1.entries) device fuel
       (fun run => I pp x ∧ T x.values (resultOf (run.log.inside k))) 0)
     (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Device) (fuel : Nat) :
-    Policy.remote.SoundFor pp x device fuel (StatedAt (fun x R => T x.values R) k) 0 := by
+    Policy.remote.SoundFor pp x device fuel (AdaptiveAt (fun x R => T x.values R) k) 0 := by
   have h := remoteSound k (fun pp x R => I pp x ∧ T x.values R) (fun _ _ _ _ h ⟨hi, hR⟩ => ⟨hi, hT _ _ _ h hR⟩)
     hL pp x device fuel
   exact soundForMono Policy.remote pp x device fuel _ _ 0 0

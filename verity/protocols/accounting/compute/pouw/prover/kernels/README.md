@@ -45,7 +45,7 @@ Fixed for every implementation: the commitment code, the driver, the argument la
 - From a scheme: its reference functions and its exact model, which a build's bit-exact check holds it to.
 - Between a build and the driver: one binary, one argument layout (`struct Args` in `pearl_c/hash_h3.cuh`), and its
   steps (`Pipeline` in `run.py`).
-- From `run`: the execution phase's salt, as data.
+- From PoUW's run: the epoch's salt, as data.
 - It gives: committed rows and roots, to the proof layer; no proof, coin or sample reaches a kernel.
 
 ## Try it

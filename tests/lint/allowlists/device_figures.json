@@ -42,7 +42,6 @@
     {"file": "verity/circuits/ops/tables/mufu_tanh_sm89.json", "count": 1, "lane": "circuits"},
     {"file": "verity/protocols/accounting/memory/poub/verifier/timing.py", "count": 8, "lane": "memory-accounting"},
     {"file": "verity/protocols/accounting/memory/pous/attester/lean/MemoryAttester/WipeProtocol.lean", "count": 1, "lane": "memory-accounting"},
-    {"file": "verity/protocols/interface/CoreProtocol/AccountExample.lean", "count": 1, "lane": "proofs"},
     {"file": "verity/protocols/registration/verifier/lean/RegistrationLog.lean", "count": 1, "lane": "proofs"},
     {"file": "verity/protocols/registration/verifier/lean/RegistrationLog/SiteV2Guards.lean", "count": 9, "lane": "proofs"}
   ]

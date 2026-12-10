@@ -45,7 +45,8 @@ Fixed for every implementation: the commitment before the salt, the store tree o
 - From the workload, through `verity/hooks.py`: `RegisteredValues` (the registered values once resident, and which block
   reads each as its weight) and `BlockDue` (a block about to be computed); it answers `ReleaseValue` (each weight freed,
   restored decoded from `C*`) and `ComputeBlockWith` (its kernel decodes the due block's weight from `C*`).
-- From `run`: today nothing. The adapter's launcher starts it after the serve (`benchmarks/pous/served_piece.py`), which
+- From onsite's list: its run is the entry `space`, tied to PoUB's on one store (`Core.Onsite.store`). The served run
+  takes nothing from it: the adapter's launcher starts it after the serve (`benchmarks/pous/served_piece.py`), which
   loads the weights onto the card again; its salt and coins are the memory attester's own.
 - It gives: the bits held (`s_bits`) and their error (`eps`), certified or not, to accounting's record (`space`); the
   bandwidth audit reads its store `C*` (`../poub/`); today no field of the policy reads it.

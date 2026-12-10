@@ -12,7 +12,7 @@ index (`all_iff`).
 
 @[expose] public section
 
-namespace Core.Spec.ListSim
+namespace Core.Spec.AllSim
 
 open Verity
 open scoped ENNReal
@@ -102,7 +102,7 @@ end Two
 
 section Fuel
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device) (P : Prover) (S : Spec) (ppS : S.Params) (xS : S.Statement) (G : Run → Prop)
 
 /-- The list's run is accepted while `G` fails of entry `k`'s run inside it, up to its bit. -/
@@ -115,7 +115,7 @@ end Fuel
 
 section Sound
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device) (P : Prover) (S : Spec) (ppS : S.Params) (xS : S.Statement) (G : Run → Prop)
 
 theorem entries_fst : ∀ (specs : List Spec) (pp : Specs.Params specs) (x : Specs.Statement specs),
@@ -146,4 +146,4 @@ theorem all_iff (Q : (S : Spec) → S.Params → S.Statement → Nat → Prop) :
 
 end Sound
 
-end Core.Spec.ListSim
+end Core.Spec.AllSim

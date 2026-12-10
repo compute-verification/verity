@@ -1,4 +1,4 @@
-"""A party of a spec on the runtime (`verity.runtime.loop`): the toy specs of `CoreProtocol.SpecExample`, each party
+"""A party of a spec on the runtime (`verity.runtime.loop`): the toy specs of `Examples.Spec`, each party
 asking the Lean loop for its moves. One honest run of each is accepted; the messages are the model's (`Core.interaction`)
 under the same coins; another placement sends the same messages; a party keeps what the spec says from one run to the
 next; a message past its deadline is the receiver's abort, counted from the sender's reading of its clock after it
@@ -113,8 +113,8 @@ def test_a_spec_taking_its_parameters_is_refused_by_name_where_they_give_none():
     r = one_process(L.SIZED, conf=L.config(L.SIZED, params=len(L.V) + 1))
     assert outputs(r.transcripts["verifier"]) == [
         {"run": [1], "bit": False, "reason": "sized: the statement is not the parameters' length"},
-        {"run": [], "bit": False, "reason": "stated: the run on the statement is rejected"}]
-    assert r.outcomes["verifier"]["outcome"] == {"bit": False, "reason": "stated: the run on the statement is rejected"}
+        {"run": [], "bit": False, "reason": "adaptive: the run on the statement is rejected"}]
+    assert r.outcomes["verifier"]["outcome"] == {"bit": False, "reason": "adaptive: the run on the statement is rejected"}
     assert rounds(L.SIZED, "prover", r.transcripts["prover"]) == [
         ("", 0, "prover", "verifier", json.dumps(L.V.hex()).encode().hex())]
 
@@ -276,7 +276,7 @@ def test_a_subparty_that_is_refused_takes_the_party_s_others_with_it():
     assert r.outcomes["prover"] == left and r.outcomes["verifier"] == left
 
 
-EXAMPLE = "stated(verity/example/v0)"
+EXAMPLE = "adaptive(verity/example/v0)"
 SAMPLED = "verity/example/sampled/v0/live"
 ROOT = bytes(32)
 
@@ -300,14 +300,14 @@ def test_a_protocol_s_check_is_the_last_round_of_its_spec():
     case = L.D.canonical({"commitment": ROOT.hex(), "evidence": good.hex(), "params": {"k": 2}})
     answer = json.loads(lean_process.run([spec.command[0], "serve"], input=case + "\n").stdout)
     assert answer["verdict"] == "accept"
-    accepted = example_run(spec, {"k": 2}, {"given": loop.stated(loop.outputs(answer), loop.checked(ROOT, good))})
+    accepted = example_run(spec, {"k": 2}, {"given": loop.adaptive(loop.outputs(answer), loop.checked(ROOT, good))})
     assert accepted.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
-    refused = example_run(spec, {"k": 2}, {"given": loop.stated(loop.outputs(answer), loop.checked(ROOT, bad))})
+    refused = example_run(spec, {"k": 2}, {"given": loop.adaptive(loop.outputs(answer), loop.checked(ROOT, bad))})
     assert outputs(refused.transcripts["verifier"])[-2] == {
         "run": [1], "bit": False, "reason": "verity/example/v0: reject: 1 of 2 sampled proof blocks failed"}
     assert refused.outcomes["verifier"] == {
-        "outcome": {"bit": False, "reason": "stated: the run on the statement is rejected"}, "refused": "rejected"}
-    other = example_run(spec, {"k": 2}, {"given": loop.stated({"profile": answer["profile"], "public": {"passed": 3}},
+        "outcome": {"bit": False, "reason": "adaptive: the run on the statement is rejected"}, "refused": "rejected"}
+    other = example_run(spec, {"k": 2}, {"given": loop.adaptive({"profile": answer["profile"], "public": {"passed": 3}},
                                                               loop.checked(ROOT, good))})
     assert other.outcomes["verifier"]["outcome"]["bit"] is False
 

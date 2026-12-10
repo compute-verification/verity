@@ -17,7 +17,7 @@ run, at one clock's reading, where the game's verifier read each such bit as it 
 
 `prob_gameOf_eq_zero`: where an invariant of the run holds at the start, every step that goes on keeps it, and no run
 the game holds or ends with under it has the event, the game has the event with probability 0. Under the invariant
-that the bit is 0, a step that ends with bit 1 is the verifier's output of the run itself (`ListSim.step_inl_log`), its
+that the bit is 0, a step that ends with bit 1 is the verifier's output of the run itself (`AllSim.step_inl_log`), its
 move by `build` on what it holds (`holdsAt`); and what it holds is, but for its times, what it holds of the run's log up
 to its bit but that bit (`resultOf_push_own`, `of_shared`). That is `bitAccepted`, and `soundOfAccepted` its corollary.
 -/
@@ -101,7 +101,7 @@ theorem resultOf_push_own (L : Log) (place time : Nat) (bytes : ByteArray) :
       (shared L).push ⟨[], place, .verifier, [], bytes, time⟩ := by
   have hs : shared (L.push ⟨[], place, .verifier, [], bytes, time⟩) =
       (shared L).push ⟨[], place, .verifier, [], bytes, time⟩ := by
-    rw [ListSim.shared_push]; simp
+    rw [AllSim.shared_push]; simp
   simp only [resultOf, hs, toBit, Array.toList_push, List.reverse_append, List.reverse_cons, List.reverse_nil,
     List.nil_append, List.cons_append, List.findIdx?_cons]
   simp
@@ -110,9 +110,9 @@ theorem bitAccepted : BitAccepted := by
   intro S pp x device fuel
   refine (soundFor_iff S pp x device fuel _ 0).mpr fun P => le_of_eq ?_
   refine prob_gameOf_eq_zero S.parties (fun p given => build S pp p x given) device P (fun run => run.bit = false) _
-    (fun run hi h => by simp_all) (fun st turn r run hi h => (ListSim.step_inr_bit h).trans hi) ?_ fuel {} rfl
+    (fun run hi h => by simp_all) (fun st turn r run hi h => (AllSim.step_inr_bit h).trans hi) ?_ fuel {} rfl
   intro st turn r run hi h ⟨hb, hn⟩
-  rcases ListSim.step_inl_log h with hb' | ⟨place, result, hp, hbit, hlog⟩
+  rcases AllSim.step_inl_log h with hb' | ⟨place, result, hp, hbit, hlog⟩
   · rw [hb', hi] at hb; cases hb
   apply hn
   have hok : result = .ok () := by
@@ -121,12 +121,12 @@ theorem bitAccepted : BitAccepted := by
     · simp [Except.isOk, Except.toBool] at hbit
     · rfl
   subst hok
-  obtain ⟨q, -, hq⟩ := List.mem_map.mp (ListSim.pickOf_mem hp)
+  obtain ⟨q, -, hq⟩ := List.mem_map.mp (AllSim.pickOf_mem hp)
   simp only [Prod.mk.injEq] at hq
   obtain ⟨rfl, hq⟩ := hq
   refine ⟨holdsAt device st .verifier, deviceAt device st .verifier (r .verifier), place,
-    fun e => (ListSim.stamp device st.arrival .verifier e).time, ?_, hq⟩
-  rw [hlog, resultOf_push_own, of_push_verifier _ _ rfl, Array.pop_push, of_shared, ListSim.holdsAt_eq]
+    fun e => (AllSim.stamp device st.arrival .verifier e).time, ?_, hq⟩
+  rw [hlog, resultOf_push_own, of_push_verifier _ _ rfl, Array.pop_push, of_shared, AllSim.holdsAt_eq]
   rfl
 
 theorem soundOfAccepted : SoundOfAccepted := by

@@ -17,7 +17,7 @@ equal to `_v1` on every finite input.  A registered id denotes one function, so 
 `tc_dot_total_e4m3` on `models.BLACKWELL_SM120_E4M3_M16N8K32`, and `BlackwellE5m2QmmaDot32_v1` the same with E5M2 operands
 (`tc_dot_total_e5m2`); `BlackwellNvf4OmmaDot64_v1` its NVFP4 step
 (`models.BLACKWELL_SM120_NVF4`), with the two casts NVFP4 quantization uses, `F32ToE2m1Sat_v1` and `E4m3ToF32_v1`, and
-`BlackwellMxf4OmmaDot64_v1` its MXFP4 step (`models.BLACKWELL_SM120_MXF4`).  `BlackwellE4m3Mxf8Dot32_v1` is the datacenter
+`BlackwellMxf4OmmaDot64_v1` its MXFP4 step (`models.BLACKWELL_SM120_MXF4`).  `E4m3Mxf8Dot32_v1` is the datacenter
 Blackwell (sm_100, sm_103) E4M3 step with one UE8M0 scale byte per operand (`total_fp8.tc_dot_total_e4m3_scaled` on
 `models.BLACKWELL_SM100_E4M3`), the k32 step of DeepGEMM's sm100 FP8 GEMM.  `HopperE4m3MmaV2Dot32_v1` is the k32 step of an e4m3
 `tl.dot` that Triton 3.7.1 lowers to MMAv2 on sm_90 (`total_fp8.HOPPER_E4M3_MMAV2_K32` in `total_fp8.MMAV2_E4M3_K_ORDER`).
@@ -70,7 +70,7 @@ A32_U8 = Array(32, Value(8))     # 32 u8 codes: the same type as A32_S8, read un
 E2M1_NAN_CODE = 0x7
 
 __all__ = ["A16", "A2_8", "A32_8", "A32_E5M2", "A32_S8", "A32_U8", "A4_8", "A64_4", "BF16", "E2M1", "E4M3", "E5M2", "EVIDENCE_IDS", "F32", "S32", "S8", "UE8M0", "AmpereBF16TcDot16", "Bf16ToF32",
-           "BlackwellE4m3Mxf8Dot32", "BlackwellE4m3QmmaDot32", "BlackwellE5m2QmmaDot32", "BlackwellMxf4OmmaDot64", "BlackwellNvf4OmmaDot64", "BlackwellS8ImmaDot32", "BlackwellU8S8ImmaDot32", "E4m3ToF32", "F2fpBf16", "F32ToBf16Rn", "F32ToE2m1Sat", "F32ToE4m3Sat", "HopperBF16WgmmaDot16",
+           "BlackwellE4m3QmmaDot32", "BlackwellE5m2QmmaDot32", "BlackwellMxf4OmmaDot64", "BlackwellNvf4OmmaDot64", "BlackwellS8ImmaDot32", "BlackwellU8S8ImmaDot32", "E4m3Mxf8Dot32", "E4m3ToF32", "F2fpBf16", "F32ToBf16Rn", "F32ToE2m1Sat", "F32ToE4m3Sat", "HopperBF16WgmmaDot16",
            "HopperE4m3MmaV2Dot32", "HopperE4m3QgmmaDot32", "S32ToF32Rn", "const"]
 
 #: Definition id -> role -> the store id (run, ``art:``) its conformance names by that role.
@@ -171,13 +171,13 @@ def BlackwellE4m3QmmaDot32(acc: int, *ab: int) -> int:
     return tc_dot_total_e4m3(BLACKWELL_SM120_E4M3_M16N8K32, acc, list(ab[:32]), list(ab[32:64]))
 
 
-@primitive("BlackwellE4m3Mxf8Dot32", 1, [("acc", F32), ("a", A32_8), ("b", A32_8), ("sa", UE8M0), ("sb", UE8M0)], F32,
+@primitive("E4m3Mxf8Dot32", 1, [("acc", F32), ("a", A32_8), ("b", A32_8), ("sa", UE8M0), ("sb", UE8M0)], F32,
            conformance="exact-model-tested; NVIDIA B200 (cc 10.0) tcgen05.mma.cta_group::1.kind::mxf8f6f4.block_scale.scale_vec::1X "
                        "e4m3 (SASS UTCQMMA): run `run`, this pipeline 0 mismatches over its random and adversarial families (UE8M0 "
                        "sweeps, extremes, overflow and a floor probe); NVIDIA B300 (cc 10.3) inside DeepGEMM's sm100 fp8_gemm_nt, "
                        "run `b300`, every sampled word of GLM-5.3's nine FP8 linears at 1 to 1024 rows, 0 mismatches; a 0xFF scale "
                        "byte -> 0x7FFFFFFF is documented, not measured")
-def BlackwellE4m3Mxf8Dot32(acc: int, *ab: int) -> int:
+def E4m3Mxf8Dot32(acc: int, *ab: int) -> int:
     """One accumulator coordinate of one k32 step of `tcgen05.mma.cta_group::1.kind::mxf8f6f4.block_scale.scale_vec::1X` with
     E4M3 operands on sm_100a and sm_103a: `models.BLACKWELL_SM100_E4M3`'s pipeline (one group of 32 exact products plus `acc`,
     the 26-bit truncating adder, floor -133) with `(sa - 127) + (sb - 127)` added to every product's exponent, `sa` and `sb`
@@ -307,7 +307,7 @@ def BlackwellU8S8ImmaDot32(acc: int, *ab: int) -> int:
 
 for _step, _model in ((AmpereBF16TcDot16, AMPERE_BF16_M16N8K16), (HopperBF16WgmmaDot16, HOPPER_BF16_WGMMA_K16),
                       (HopperE4m3QgmmaDot32, HOPPER_E4M3_WGMMA_K32), (HopperE4m3MmaV2Dot32, HOPPER_E4M3_MMAV2_K32),
-                      (BlackwellE4m3QmmaDot32, BLACKWELL_SM120_E4M3_M16N8K32), (BlackwellE4m3Mxf8Dot32, BLACKWELL_SM100_E4M3),
+                      (BlackwellE4m3QmmaDot32, BLACKWELL_SM120_E4M3_M16N8K32), (E4m3Mxf8Dot32, BLACKWELL_SM100_E4M3),
                       (BlackwellE5m2QmmaDot32, BLACKWELL_SM120_E5M2_M16N8K32),
                       (BlackwellNvf4OmmaDot64, BLACKWELL_SM120_NVF4), (BlackwellMxf4OmmaDot64, BLACKWELL_SM120_MXF4),
                       (BlackwellS8ImmaDot32, BLACKWELL_SM120_S8_M16N8K32), (BlackwellU8S8ImmaDot32, BLACKWELL_SM120_U8S8_M16N8K32)):
@@ -384,7 +384,7 @@ def _register_kernels() -> None:
                     domain=every, sample=K.sample_tc)
     register_kernel(BlackwellE4m3QmmaDot32, lambda acc, a, b: K.group_sum_total_batch(BLACKWELL_SM120_E4M3_M16N8K32, acc, a, b),
                     domain=every, sample=K.sample_tc)
-    register_kernel(BlackwellE4m3Mxf8Dot32, lambda acc, a, b, sa, sb: K.mxf8_step_total_batch(BLACKWELL_SM100_E4M3, acc, a, b, sa, sb),
+    register_kernel(E4m3Mxf8Dot32, lambda acc, a, b, sa, sb: K.mxf8_step_total_batch(BLACKWELL_SM100_E4M3, acc, a, b, sa, sb),
                     domain=every, sample=K.sample_mxf8)
     register_kernel(BlackwellE5m2QmmaDot32, lambda acc, a, b: K.group_sum_total_batch(BLACKWELL_SM120_E5M2_M16N8K32, acc, a, b),
                     domain=every, sample=K.sample_tc_e5m2)

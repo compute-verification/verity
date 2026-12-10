@@ -1,16 +1,16 @@
 # The remote protocol
 
 The remote protocol audits a datacenter whose auditor has no devices at the site: the developer commits everything its
-hardware computes, and the auditor checks it from outside with live coins and a Lean verifier. It composes three
-subprotocols into one verdict over one commitment: SPOT (the committed values satisfy the registered circuit,
+hardware computes, and the auditor checks it from outside with live coins and a Lean verifier. It runs three
+subprotocols on one statement into one verdict: SPOT (the committed values satisfy the registered circuit,
 except on few proof blocks), PoUW (the hardware's time went to the registered circuit) and the inference-only policy (the
 registered circuit is inference, not training). Remote is a spec, `Core.Remote.V1.list` (`CoreRemote.lean`): the prover
 says the statement, then there is one run of each subprotocol's spec on it, every party on the one loop; `remote-v1 spec`
-and `product spec` host it, and `verity bench lists remote` runs it. The composite this page describes below
-(`V1.protocol`, a `tiedSameB` over `Core.Protocol`) is what remains until the served command runs the spec.
+and `product spec` host it, and `verity bench lists remote` runs it. The older composition this page also describes
+(`V1.protocol`, a `tiedSameB` over `Core.Protocol`) is what the served period and the deployed guarantee read.
 
 **Remote is `verity/remote/v1`.** Its PoUW subprotocol is Pearl+'s run verdict (`verity/pouw/pearl-plus/v1`), and
-`Core.Composites.ofIds`, which names the composite a configuration's verifier runs, refuses v0's subprotocols.
+`Core.Composites.ofIds`, which names the older composition a configuration's subprotocols make, refuses v0's subprotocols.
 
 **The open gap.** Remote's composed guarantee, `Verity.remote_soundness_of_subprotocols`, is proved at its compiled
 verifier from two open premises, SPOT's and PoUW's targets (`Vocab.SpotSound`, `PouwSound`). The policy's clause is
@@ -24,7 +24,7 @@ names, `Session*` means a run of a subprotocol.
 
 **Which "remote".** Three things in the tree are called "remote", and this page means the first:
 
-- the remote protocol, this one: `Core.Remote` (`CoreRemote.lean`, id `verity/remote/v1`; v0 is development);
+- the remote protocol, this one: `Core.Remote` (`CoreRemote.lean`, its list, and `CoreRemoteComposition.lean`, its older composition; id `verity/remote/v1`; v0 is development);
 - PoUB, an onsite subprotocol whose code names still say "remote": `verity/protocols/accounting/memory/poub/verifier/`, `Poub`,
   `ResourceAccounting.Remote*`, `verity/remote-bandwidth/v0`, `benchmarks/poub_session/` and serve-openai's `--remote-verifier`;
 - `RemoteChallenger` (`verity/protocols/proof/spot/verifier/challenger/remote.py`), a remote challenger's client.
@@ -38,7 +38,7 @@ These are a deployment's parties. The list's spec has two, the prover and the ve
   vendor.
 - **The auditor** has two parts, both on auditor devices that the developer doesn't control: its **challenger** (the
   live coins, which sample what must be proved) and its **verifier** (the Lean verifier: `verity-verify-proof` for each sampled
-  proof block, and `remote-v1 check` for the verdict). The challenger is the one auditor-trusted device remote relies on
+  proof block, and the list's last round for the verdict, `remote-v1 check` for the older composition's). The challenger is the one auditor-trusted device remote relies on
   (`trusted-device`); the verifier is the auditor's own check. The verifier may also use its own coins
   (`IO.getRandomBytes`) instead of the challenger's.
 - **How the coins reach the developer.** The challenger opens each coin only after the developer's commitment is
@@ -48,7 +48,7 @@ These are a deployment's parties. The list's spec has two, the prover and the ve
   code running on the auditor device (`verity/protocols/run/verifier/live_challenger/coin_link.py`). No coin path of remote's own, with no
   network attester anywhere, is specified yet.
 - **No auditor devices at the site.** There are no network attesters or memory attesters. So network attestation,
-  PoUS and PoUB are onsite's, not remote's, and memory wipes are neither composite's yet. For network attestation,
+  PoUS, PoUB and the memory wipe are onsite's, not remote's. For network attestation,
   see `security/Definitions/Certifier` and its `Guarantees`.
 
 ## Subprotocols
@@ -60,7 +60,7 @@ These are a deployment's parties. The list's spec has two, the prover and the ve
 | PoUW, v0 | the period's credited work, execution phases all or nothing | `PouwVerifier.Period.protocol` (`verity/protocols/accounting/compute/pouw/verifier/lean/check`) | `verity/pouw/period/v1` |
 | The inference-only policy ([README](../../../policy/training_detection/inference_only/verifier/README.md)) | the registered circuit divides into inference blocks within their gate and unregistered-input budgets; θ is registered | `InferenceOnlyVerifier.Protocol.protocol` (`verity/protocols/policy/training_detection/inference_only/verifier/lean`) | `verity/inference-only/v0` |
 
-The code is `CoreRemote.lean`: `V1.protocol = tiedSameB "verity/remote/v1" tied ties components`
+The list is `CoreRemote.lean` (`V1.list`, its entries `V1.entries`). The older composition is `CoreRemoteComposition.lean`: `V1.protocol = tiedSameB "verity/remote/v1" tied ties components`
 (`ties = [run, executionPhase]`; the executable `remote-v1`, `RemoteV1Main.lean`), which
 `Verity.SoundnessOf` reads, and v0, `protocol = tiedSameB "verity/remote/v0" tied [executionPhases] components`, which no
 soundness theorem covers and no configuration names. Pearl+'s run names its record's digest, tied to the policy's by `V1.run`; its check doesn't
@@ -69,8 +69,8 @@ the cases fit, two different records reject remote whatever the subprotocols ans
 period commitment is the auditor's ledger, not the record, so it joins by a tie (`Core.Remote.executionPhases`): every execution phase of
 the period must name the policy's record as its Commit record (`executionPhaseRecords`), and an execution phase on another record rejects
 remote unless it rejects already. v0's executable is `remote` (`RemoteMain.lean`); each runs as
-`id | check PARAMS COMMITMENT EVIDENCE [BLOB ...] | serve`. The Lake package `core_remote` is code: no Mathlib, no `security/` (`lean-audit.json`). Remote's
-rule and its difftest are the composition's ([README](../../../run/verifier/lean/README.md),
+`id | check PARAMS COMMITMENT EVIDENCE [BLOB ...] | serve`. The Lake package `core_remote` is code: no Mathlib, no `security/` (`lean-audit.json`). The older
+composition's rule and its difftest are `core_composition`'s ([README](../../../run/verifier/lean/README.md),
 `tests/verity/protocols/run/verifier/lean/test_composition_difftest.py`).
 
 ## Lifecycle
@@ -91,15 +91,15 @@ rule and its difftest are the composition's ([README](../../../run/verifier/lean
       inference-only policy's check.
    2. Only then does the challenger flip the coins that select the sample, so the partition is fixed before any coin.
    3. The developer proves each sampled proof block with Flock `--zk` behind the outer prover, and the Lean verifier
-      `verity-verify-proof` checks each proof. PoUW's check (`pouw-verifier`) reads each PoUW period's commitment, proofs and
-      receipts, and credits the phase's work. No proof is retried, and a failed proof is a visible failure.
-   4. The composition accepts only if every subprotocol accepts and the commitments match (the verdict, below), and
+      `verity-verify-proof` checks each proof. Pearl+'s run samples the run's retained passes, work-weighted over their tiles, and
+      credits the run's work at Pearl's assumption. No proof is retried, and a failed proof is a visible failure.
+   4. The list accepts only if every subprotocol's run accepts on the one statement (the verdict, below), and
       accounting adds the phase's share (Accounting, below).
-4. **The verdict**, by the composition rule (`verity/protocols/run/verifier/lean/README.md`). The composite rejects if
-   any subprotocol rejects. It also rejects if the cases don't fit (unknown, missing, repeated or out of order), or if
-   the commitment isn't `bind` of the subprotocols' digests. It is undecided if it binds and some subprotocol is
-   undecided, and it accepts if every subprotocol accepts and it binds. On accept, it publishes each subprotocol's public
-   outputs.
+4. **The verdict**, the list's last round (`Composition.allOf`): the verifier accepts where every subprotocol's run
+   accepted, an undecided one no accept. The older composition's rule over the same cases
+   (`verity/protocols/run/verifier/lean/README.md`) rejects if any subprotocol rejects, if the cases don't fit, or if the
+   commitment isn't `bind` of the subprotocols' digests; it accepts if every subprotocol accepts and it binds, and then
+   publishes each subprotocol's public outputs.
 5. **Accounting**, per monitoring period. The accepted verification phases' bounds pool over the monitoring period
    (`Flock.Guarantees.IntegrityPooled` for SPOT, `ResourceAccounting.Guarantees.ComposeMonitoringPeriod.CircuitCreditMonitoringPeriod`
    for PoUW), and the slowdown calculator turns them into the slowdown bound (see Results).
@@ -488,9 +488,10 @@ The min-cut bound, `Slowdown.Cut.Guarantees.CountHE`:
 
 ## The configuration
 
-**No run of record of the remote verifier yet:** `remote-v1 check` (to be `verity verify remote`) has none. Remote's configuration
-is `benchmarks/runs/remote.toml` (`benchmarks/runs/README.md`), every party of which `verity run --dry-run` resolves; `verity bench lists remote` runs
-remote's list on the loop at cheap public parameters (`benchmarks/lists/README.md`). The vLLM served
+**No run of record of the remote verifier yet:** `remote-v1 check` (to be `verity verify remote`) has none. Remote's configurations
+are `benchmarks/runs/remote.toml` (`benchmarks/runs/README.md`), the served period's, every party of which `verity run --dry-run`
+resolves, and `benchmarks/runs/remote_list.toml`, the list's; `verity bench lists remote` runs remote's list on the loop at
+cheap public parameters (`benchmarks/lists/README.md`). The vLLM served
 run runs both halves on one served run, PoUW's as a development run:
 
 - the vLLM served run (`adapters/vllm/tools/served_run/README.md`): Llama-3.2-1B INT8 served by vLLM on one H200, its
@@ -501,7 +502,7 @@ run runs both halves on one served run, PoUW's as a development run:
   and no remote guarantee exists for its verdicts to reach (the open gap, above).
 
 What of PoUW's own check runs is its Lean check, through its difftest against the Python (`lake exe pouw-verifier`, the
-suite `verity-pouw-verifier-difftest`; `verity/protocols/accounting/compute/pouw/verifier/lean/check/README.md`), and the composite's difftest
+suite `verity-pouw-verifier-difftest`; `verity/protocols/accounting/compute/pouw/verifier/lean/check/README.md`), and the older composition's difftest
 (`tests/verity/protocols/run/verifier/lean`).
 
 ## Read next

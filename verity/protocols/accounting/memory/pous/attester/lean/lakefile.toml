@@ -33,6 +33,10 @@ name = "core_protocol"
 path = "../../../../../interface"
 
 [[require]]
+name = "core_account"
+path = "../../../../verifier/lean"
+
+[[require]]
 name = "verity_difftest"
 path = "../../../../../../circuits/difftest"
 

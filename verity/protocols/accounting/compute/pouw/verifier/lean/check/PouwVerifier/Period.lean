@@ -1,10 +1,10 @@
 module
 
-public import CoreProtocol.Account
+public import CoreAccount
 public import CoreProtocol.Cli
 public import PouwVerifier.Credit
 public import PouwVerifier.CreditOnce
-meta import CoreProtocol.Account
+meta import CoreAccount
 meta import CoreProtocol.Cli
 meta import PouwVerifier.Credit
 meta import PouwVerifier.CreditOnce

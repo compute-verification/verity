@@ -255,34 +255,34 @@ def auditRun (held : ByteArray) : Run := audit.honest pp digests (Party.given he
 #guard refusal (audit.verdict pp digests
     #[entry 4 MEMORY (Flock.Sha512.hash store), entry 5 .prover ⟨Array.replicate 8 0⟩] 8) == some AUDIT_RECORD
 
-/-! A spec over a family (`Spec.over`): one run for each member, each on its own statement and with its own input. -/
+/-! A spec for each statement of a family (`Spec.forEach`): one run for each member, each on its own statement and with its own input. -/
 
-/-- The honest run of `echo.over` on `members`, where member `k`'s prover holds `held k` and each random string is
+/-- The honest run of `echo.forEach` on `members`, where member `k`'s prover holds `held k` and each random string is
 `coins`. -/
-def overRun (members : List ByteArray) (coins : ByteArray) (held : Nat → ByteArray := fun k => members.getD k v) :
+def forEachRun (members : List ByteArray) (coins : ByteArray) (held : Nat → ByteArray := fun k => members.getD k v) :
     Run :=
-  echo.over.honest () members (Party.given held) (fixed coins) 64
+  echo.forEach.honest () members (Party.given held) (fixed coins) 64
 
-#guard echo.over.id == "over(example/echo)" && echo.over.parties == [.verifier, .prover]
-#guard (overRun [v, v] c).bit
-#guard (overRun [v, v] c).log.map (·.run) == #[[0], [0], [0], [0], [1], [1], [1], [1], []]
-#guard (overRun [v, v] c).log.map (·.bytes) == #[v, c, xor v c, ACCEPT, v, c, xor v c, ACCEPT, ACCEPT]
-#guard (overRun [v, c] ⟨#[1, 1]⟩).log.map (·.bytes)
+#guard echo.forEach.id == "forEach(example/echo)" && echo.forEach.parties == [.verifier, .prover]
+#guard (forEachRun [v, v] c).bit
+#guard (forEachRun [v, v] c).log.map (·.run) == #[[0], [0], [0], [0], [1], [1], [1], [1], []]
+#guard (forEachRun [v, v] c).log.map (·.bytes) == #[v, c, xor v c, ACCEPT, v, c, xor v c, ACCEPT, ACCEPT]
+#guard (forEachRun [v, c] ⟨#[1, 1]⟩).log.map (·.bytes)
   == #[v, ⟨#[1, 1]⟩, xor v ⟨#[1, 1]⟩, ACCEPT, c, ⟨#[1, 1]⟩, xor c ⟨#[1, 1]⟩, ACCEPT, ACCEPT]
-#guard (overRun [v, v, v] c).log.size == 13
-#guard (overRun [] c).bit && (overRun [] c).log.size == 1
-#guard (echo.over.over.honest () [[v, v], [v, v]] (Party.given fun _ _ => v) (fixed c) 64).bit
-#guard (echo.over.over.honest () [[v, v], [v, v]] (Party.given fun _ _ => v) (fixed c) 64).log.any (·.run == [1, 1])
-#guard refusals (overRun [v, c] c fun _ => v) == [([1], .verifier, ECHO_VALUES), ([], .verifier, OVER)]
+#guard (forEachRun [v, v, v] c).log.size == 13
+#guard (forEachRun [] c).bit && (forEachRun [] c).log.size == 1
+#guard (echo.forEach.forEach.honest () [[v, v], [v, v]] (Party.given fun _ _ => v) (fixed c) 64).bit
+#guard (echo.forEach.forEach.honest () [[v, v], [v, v]] (Party.given fun _ _ => v) (fixed c) 64).log.any (·.run == [1, 1])
+#guard refusals (forEachRun [v, c] c fun _ => v) == [([1], .verifier, ECHO_VALUES), ([], .verifier, FOR_EACH)]
 
 /-- A list of three specs, of two, three and two parties. -/
-def three : Spec := .list [echo, audit, echo.over]
+def three : Spec := .all [echo, audit, echo.forEach]
 
 /-- The honest run of `three`, where the prover's input to `audit` is the store `held`. -/
 def threeRun (held : ByteArray) : Run :=
   three.honest ((), pp, (), ()) (v, digests, [v, v, v], ()) (Party.given (v, held, fun _ => v, ())) counting 128
 
-#guard three.id == "[example/echo, example/audit, over(example/echo)]"
+#guard three.id == "[example/echo, example/audit, forEach(example/echo)]"
 #guard three.parties == [.verifier, .prover, MEMORY]
 #guard (threeRun store).bit
 #guard refusals (threeRun store) == []
@@ -291,21 +291,21 @@ def threeRun (held : ByteArray) : Run :=
 #guard (sends (build three ((), pp, (), ()) MEMORY (v, digests, [v, v, v], ()) .empty #[] (counting MEMORY 0)))
   == some ([1], 0, ⟨#[1, 1]⟩)
 #guard !(threeRun altered).bit
-#guard refusals (threeRun altered) == [([1], .verifier, AUDIT_ANSWER), ([], .verifier, LIST)]
+#guard refusals (threeRun altered) == [([1], .verifier, AUDIT_ANSWER), ([], .verifier, ALL)]
 -- before any message, the verifier waits in all three runs: for the prover in the first and third, and for the
 -- attester in the second
 #guard senders (build three ((), pp, (), ()) .verifier (v, digests, [v, v, v], ()) () #[] {}) == [.prover, MEMORY]
-#guard ((Spec.list []).honest () () (Party.given ()) counting 4).bit
+#guard ((Spec.all []).honest () () (Party.given ()) counting 4).bit
 
 /-- Two specs on one value: the list's statement holds it once, and each entry's statement is built from it. -/
-def tied : Spec := (Spec.list [echo, opened]).on "example/tied" fun (values : ByteArray) => (values, values, ())
+def tied : Spec := (Spec.all [echo, opened]).on "example/tied" fun (values : ByteArray) => (values, values, ())
 
 def tiedRun (first second : ByteArray) : Run := tied.honest ((), (), ()) v (Party.given (first, second, ())) counting 64
 
 #guard tied.id == "example/tied" && tied.parties == [.verifier, .prover]
 #guard (tiedRun v v).bit
-#guard refusals (tiedRun v c) == [([1], .verifier, OPENED), ([], .verifier, LIST)]
-#guard refusals (tiedRun c v) == [([0], .verifier, ECHO_VALUES), ([], .verifier, LIST)]
+#guard refusals (tiedRun v c) == [([1], .verifier, OPENED), ([], .verifier, ALL)]
+#guard refusals (tiedRun c v) == [([0], .verifier, ECHO_VALUES), ([], .verifier, ALL)]
 
 def SIZED : String := "sized: the statement is not the parameters' length"
 
@@ -324,22 +324,22 @@ def sizedRun (n : Nat) (values : ByteArray) : Run := sized.honest n values (Part
 #guard refusals (sizedRun 3 v) == [([], .verifier, SIZED)]
 #guard (sizedRun 3 v).log.map (·.bytes) == #[REJECT]
 
-/-! A spec with its statement said in the run (`Spec.stated`): the prover's first message is the statement, the run
+/-! A spec with its statement said in the run (`Spec.adaptive`): the prover's first message is the statement, the run
 after it is the spec's on that statement, and the verifier's bit is that run's. -/
 
-def statedEcho : Spec := echo.stated "stated(example/echo)" (fun _ => 8) pure
+def adaptiveEcho : Spec := echo.adaptive "adaptive(example/echo)" (fun _ => 8) pure
 
-/-- The honest run of `statedEcho` where the prover says the statement `said` and holds `v`. -/
-def statedRun (said : ByteArray) : Run := statedEcho.honest () () (Party.given (said, v)) (fixed c) 16
+/-- The honest run of `adaptiveEcho` where the prover says the statement `said` and holds `v`. -/
+def adaptiveRun (said : ByteArray) : Run := adaptiveEcho.honest () () (Party.given (said, v)) (fixed c) 16
 
-#guard statedEcho.id == "stated(example/echo)" && statedEcho.parties == echo.parties
-#guard (statedRun v).bit && refusals (statedRun v) == []
-#guard (statedRun v).log.map (·.run) == #[[], [1], [1], [1], [1], []]
-#guard (statedRun v).log.map (·.bytes) == #[v, v, c, xor v c, ACCEPT, ACCEPT]
-#guard ((statedRun v).log.inside 1).map (·.bytes) == (echoRun v c).log.map (·.bytes)
+#guard adaptiveEcho.id == "adaptive(example/echo)" && adaptiveEcho.parties == echo.parties
+#guard (adaptiveRun v).bit && refusals (adaptiveRun v) == []
+#guard (adaptiveRun v).log.map (·.run) == #[[], [1], [1], [1], [1], []]
+#guard (adaptiveRun v).log.map (·.bytes) == #[v, v, c, xor v c, ACCEPT, ACCEPT]
+#guard ((adaptiveRun v).log.inside 1).map (·.bytes) == (echoRun v c).log.map (·.bytes)
 -- a prover that says one statement and holds another
-#guard refusals (statedRun c) == [([1], .verifier, ECHO_VALUES), ([], .verifier, STATED)]
-#guard refusals (statedRun ⟨Array.replicate 9 0⟩) == [([], .prover, sizeRefusal 0 9 8)]
+#guard refusals (adaptiveRun c) == [([1], .verifier, ECHO_VALUES), ([], .verifier, ADAPTIVE)]
+#guard refusals (adaptiveRun ⟨Array.replicate 9 0⟩) == [([], .prover, sizeRefusal 0 9 8)]
 
 def DIGESTS : String := "digests: not 64 bytes each"
 
@@ -348,35 +348,35 @@ def digestsOf (bytes : ByteArray) : V (Array ByteArray) :=
   if bytes.size % 64 != 0 then throw DIGESTS
   else pure ((Array.range (bytes.size / 64)).map fun i => bytes.extract (64 * i) (64 * i + 64))
 
-def statedAudit : Spec := audit.stated "stated(example/audit)" (fun _ => 256) digestsOf
+def adaptiveAudit : Spec := audit.adaptive "adaptive(example/audit)" (fun _ => 256) digestsOf
 
 def auditSaid : ByteArray := digests.foldl (· ++ ·) .empty
 
-def statedAuditRun (said : ByteArray) : Run :=
-  statedAudit.honest pp () (Party.given (said, store)) counting 32
+def adaptiveAuditRun (said : ByteArray) : Run :=
+  adaptiveAudit.honest pp () (Party.given (said, store)) counting 32
 
-#guard statedAudit.parties == audit.parties && audit.parties.length == 3
-#guard (statedAuditRun auditSaid).bit && (statedAuditRun auditSaid).log.size == 10
+#guard adaptiveAudit.parties == audit.parties && audit.parties.length == 3
+#guard (adaptiveAuditRun auditSaid).bit && (adaptiveAuditRun auditSaid).log.size == 10
 -- with an attester in the run, the verifier sends every party the statement the prover said
-#guard ((statedAuditRun auditSaid).log.extract 0 2).map (fun e => (e.sender, e.receivers, e.bytes == auditSaid))
+#guard ((adaptiveAuditRun auditSaid).log.extract 0 2).map (fun e => (e.sender, e.receivers, e.bytes == auditSaid))
   == #[(.prover, [.verifier], true), (.verifier, [.prover, MEMORY], true)]
-#guard ((statedAuditRun auditSaid).log.extract 2 9).all (·.run == [2])
-#guard refusals (statedAuditRun (auditSaid.extract 0 100)) == [([], .verifier, statementRefusal DIGESTS)]
-#guard refusal (statedAudit.verdict pp () ((statedAuditRun auditSaid).log.of .verifier) 32) == none
+#guard ((adaptiveAuditRun auditSaid).log.extract 2 9).all (·.run == [2])
+#guard refusals (adaptiveAuditRun (auditSaid.extract 0 100)) == [([], .verifier, statementRefusal DIGESTS)]
+#guard refusal (adaptiveAudit.verdict pp () ((adaptiveAuditRun auditSaid).log.of .verifier) 32) == none
 -- a record whose relay is not the first message
-#guard refusal (statedAudit.verdict pp ()
-  (((statedAuditRun auditSaid).log.of .verifier).modify 0 fun e => { e with bytes := e.bytes.extract 0 64 }) 32)
+#guard refusal (adaptiveAudit.verdict pp ()
+  (((adaptiveAuditRun auditSaid).log.of .verifier).modify 0 fun e => { e with bytes := e.bytes.extract 0 64 }) 32)
   == some RELAYED
 
 /-- Two entries on one statement, which the prover says once. -/
-def statedTied : Spec := tied.stated "stated(example/tied)" (fun _ => 8) pure
+def adaptiveTied : Spec := tied.adaptive "adaptive(example/tied)" (fun _ => 8) pure
 
-def statedTiedRun (said first second : ByteArray) : Run :=
-  statedTied.honest ((), (), ()) () (Party.given (said, first, second, ())) counting 64
+def adaptiveTiedRun (said first second : ByteArray) : Run :=
+  adaptiveTied.honest ((), (), ()) () (Party.given (said, first, second, ())) counting 64
 
-#guard (statedTiedRun v v v).bit
-#guard refusals (statedTiedRun c v c)
-  == [([1, 0], .verifier, ECHO_VALUES), ([1], .verifier, LIST), ([], .verifier, STATED)]
+#guard (adaptiveTiedRun v v v).bit
+#guard refusals (adaptiveTiedRun c v c)
+  == [([1, 0], .verifier, ECHO_VALUES), ([1], .verifier, ALL), ([], .verifier, ADAPTIVE)]
 
 /-- A device for the guards: after `i` messages its fresh bytes are `i`, `i + 1` and so on, and its clock reads `i`. -/
 def rising : Party → Nat → Device := fun _ i =>
@@ -420,7 +420,7 @@ def sampledOver (S : Spec) (inner : S.Params) (block : ByteArray → S.Statement
 #guard (sampledOver echo () (fun b => b) (fun b => b)).log.map (·.bytes) == (sampledRun trace).log.map (·.bytes)
 #guard (sampledOver opened () (fun b => b) (fun b => b)).bit
 #guard (sampledOver opened () (fun b => b) (fun b => b)).log.size == 7
-#guard (sampledOver echo.over () (fun b => [b, b]) (fun b _ => b)).bit
+#guard (sampledOver echo.forEach () (fun b => [b, b]) (fun b _ => b)).bit
 #guard (sampledOver audit pp (fun _ => digests) (fun _ => store)).bit
 #guard ((sampledOver audit pp (fun _ => digests) (fun _ => store)).log.filter (·.sender == MEMORY)).all
   (·.run.length == 1)
@@ -465,15 +465,15 @@ def echoWith (prover : Algorithm → Algorithm) : Run :=
   == [([], .verifier, orderRefusal 0)]
 #guard refusal (echo.verdict () v #[entry 2 .prover (xor v c), entry 0 .prover v, entry 1 .verifier c] 8) == none
 
-/-! Runs that follow one another interleave: while the prover waits in the first run of `echo.over`, it sends in the
+/-! Runs that follow one another interleave: while the prover waits in the first run of `echo.forEach`, it sends in the
 second, and it waits at the round after both. -/
 
-#guard sends (build echo.over () .prover [v, v] (fun _ => v) #[entry 0 .prover v [0]] {}) == some ([1], 0, v)
-#guard waits (build echo.over () .prover [v, v] (fun _ => v) #[entry 0 .prover v [0], entry 0 .prover v [1]] {})
+#guard sends (build echo.forEach () .prover [v, v] (fun _ => v) #[entry 0 .prover v [0]] {}) == some ([1], 0, v)
+#guard waits (build echo.forEach () .prover [v, v] (fun _ => v) #[entry 0 .prover v [0], entry 0 .prover v [1]] {})
   == some none
-#guard sends (build echo.over () .prover [v, v] (fun _ => v)
+#guard sends (build echo.forEach () .prover [v, v] (fun _ => v)
     #[entry 0 .prover v [0], entry 0 .prover v [1], entry 1 .verifier c [1]] {}) == some ([1], 2, xor v c)
-#guard refusal (echo.over.verdict () [v, v]
+#guard refusal (echo.forEach.verdict () [v, v]
     #[entry 0 .prover v [0], entry 0 .prover v [1], entry 1 .verifier c [1], entry 1 .verifier c [0],
       entry 2 .prover (xor v c) [1], entry 2 .prover (xor v c) [0]] 8) == none
 
@@ -725,12 +725,12 @@ def hostedAudit : Hosted where
   statement j := do (← Flock.J.asArr j "audit").mapM hex
   input := pure
 
-/-- `h` over a family, with its texts: the statement is an array, a member each, and every member's prover is given
+/-- `h` for each statement of a family, with its texts: the statement is an array, a member each, and every member's prover is given
 the prover's input. -/
-def hostedOver (h : Hosted) : Hosted where
-  spec := h.spec.over
+def hostedForEach (h : Hosted) : Hosted where
+  spec := h.spec.forEach
   params := h.params
-  statement j := do pure (← (← Flock.J.asArr j "over").mapM h.statement).toList
+  statement j := do pure (← (← Flock.J.asArr j "forEach").mapM h.statement).toList
   input bytes := do
     let input ← h.input bytes
     pure fun _ => input
@@ -769,27 +769,27 @@ def hostedSized : Hosted :=
   hostedEcho.taking sized.id (Flock.J.asNat · "sized") hex fun n values =>
     if values.size == n then pure ((), values) else throw SIZED
 
-/-- The toys with their texts, each with a statement said in the run (`Hosted.stating`). Where its parameters bound
+/-- The toys with their texts, each with a statement said in the run (`Hosted.asAdaptive`). Where its parameters bound
 the statement, its text is at most what they allow: the attester's count is one byte, three digits at most, and the
 sized toy's values are the parameters' length, as hex in quotes. -/
 def HOSTED : List Hosted :=
-  [hostedEcho.stating fun _ => Hosted.MESSAGE, hostedOpened.stating fun _ => Hosted.MESSAGE,
-   hostedAudit.stating fun _ => Hosted.MESSAGE, (hostedOver hostedEcho).stating fun _ => Hosted.MESSAGE, hostedSampled,
-   hostedCounted.stating fun _ => 3, hostedSigned.stating fun _ => Hosted.MESSAGE, hostedWindowed,
-   (Hosted.list [hostedEcho, hostedAudit, hostedOver hostedEcho]).stating fun _ => Hosted.MESSAGE,
-   hostedLong.stating fun _ => Hosted.MESSAGE, hostedSized.stating fun (n : Nat) => 2 * n + 2,
-   (hostedOver hostedLong).stating fun _ => Hosted.MESSAGE]
+  [hostedEcho.asAdaptive fun _ => Hosted.MESSAGE, hostedOpened.asAdaptive fun _ => Hosted.MESSAGE,
+   hostedAudit.asAdaptive fun _ => Hosted.MESSAGE, (hostedForEach hostedEcho).asAdaptive fun _ => Hosted.MESSAGE, hostedSampled,
+   hostedCounted.asAdaptive fun _ => 3, hostedSigned.asAdaptive fun _ => Hosted.MESSAGE, hostedWindowed,
+   (Hosted.all [hostedEcho, hostedAudit, hostedForEach hostedEcho]).asAdaptive fun _ => Hosted.MESSAGE,
+   hostedLong.asAdaptive fun _ => Hosted.MESSAGE, hostedSized.asAdaptive fun (n : Nat) => 2 * n + 2,
+   (hostedForEach hostedLong).asAdaptive fun _ => Hosted.MESSAGE]
 
-#guard HOSTED.map (·.spec.id) == ["stated(example/echo)", "stated(example/opened)", "stated(example/audit)",
-  "stated(over(example/echo))", "sampled(example/echo)", "stated(example/counted)", "stated(example/signed)",
-  "example/windowed", s!"stated({three.id})", "stated(example/long)", "stated(example/sized)",
-  "stated(over(example/long))"]
-#guard statedEcho.id == "stated(example/echo)"
+#guard HOSTED.map (·.spec.id) == ["adaptive(example/echo)", "adaptive(example/opened)", "adaptive(example/audit)",
+  "adaptive(forEach(example/echo))", "sampled(example/echo)", "adaptive(example/counted)", "adaptive(example/signed)",
+  "example/windowed", s!"adaptive({three.id})", "adaptive(example/long)", "adaptive(example/sized)",
+  "adaptive(forEach(example/long))"]
+#guard adaptiveEcho.id == "adaptive(example/echo)"
 -- the prover's input is the statement's text and then the spec's input, each after its length
-#guard (Hosted.answer HOSTED ("{\"ask\":\"honest\",\"spec\":\"stated(example/echo)\","
+#guard (Hosted.answer HOSTED ("{\"ask\":\"honest\",\"spec\":\"adaptive(example/echo)\","
     ++ "\"params\":null,\"given\":\""
     ++ Flock.hexOf (Protocol.frame #["\"0102\"".toUTF8, v]) ++ "\",\"coins\":7,\"fuel\":16}")).startsWith "{\"bit\":true,"
-#guard Hosted.answer HOSTED ("{\"ask\":\"honest\",\"spec\":\"stated(example/echo)\","
+#guard Hosted.answer HOSTED ("{\"ask\":\"honest\",\"spec\":\"adaptive(example/echo)\","
     ++ "\"params\":null,\"given\":\"0102\",\"coins\":7,\"fuel\":16}")
   == "{\"error\":\"" ++ Protocol.FRAME ++ "\"}"
 /-- The answers to `lines`, asked of one process in order, each with the bytes of the file it names. -/
@@ -817,14 +817,14 @@ def saidSend (file : Option String := none) : String :=
   let bytes := match file with
     | some path => s!"\"bytes\":null,\"file\":\"{path}\""
     | none => s!"\"bytes\":\"{SAID_HEX}\""
-  s!"\{{bytes},\"kept\":false,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"stated(example/echo)\",\"to\":\{\"verifier\":0}}"
+  s!"\{{bytes},\"kept\":false,\"move\":\"send\",\"place\":0,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[],\"spec\":\"adaptive(example/echo)\",\"to\":\{\"verifier\":0}}"
 
 -- the prover says the statement first
-#guard asked [s!"\{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"party\":\"prover\",\"given\":\"{Flock.hexOf GIVEN}\"}",
+#guard asked [s!"\{\"ask\":\"open\",\"spec\":\"adaptive(example/echo)\",\"params\":null,\"party\":\"prover\",\"given\":\"{Flock.hexOf GIVEN}\"}",
     "{\"ask\":\"next\",\"now\":0}"]
   == ["{\"open\":true}", saidSend]
 -- the verifier waits for the statement and then for the values, and flips its random string once it holds them
-#guard asked ["{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"party\":\"verifier\"}",
+#guard asked ["{\"ask\":\"open\",\"spec\":\"adaptive(example/echo)\",\"params\":null,\"party\":\"verifier\"}",
     "{\"ask\":\"next\",\"now\":0}",
     s!"\{\"ask\":\"hold\",\"entry\":{saidEntry SAID_HEX 3}}",
     "{\"ask\":\"next\",\"now\":3}",
@@ -834,10 +834,10 @@ def saidSend (file : Option String := none) : String :=
     "{\"move\":\"wait\",\"senders\":[\"prover\"],\"wake\":null}", "{\"held\":2,\"share\":[]}",
     "{\"bytes\":2,\"move\":\"flip\"}"]
 -- a request that names a file takes the file's bytes for the hex: what `open` gives the party, and the message `hold` adds
-#guard askedWith [("{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"party\":\"prover\",\"file\":\"f\"}", some GIVEN),
+#guard askedWith [("{\"ask\":\"open\",\"spec\":\"adaptive(example/echo)\",\"params\":null,\"party\":\"prover\",\"file\":\"f\"}", some GIVEN),
     ("{\"ask\":\"next\",\"now\":0}", none)]
   == ["{\"open\":true}", saidSend]
-#guard askedWith [("{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"party\":\"verifier\"}", none),
+#guard askedWith [("{\"ask\":\"open\",\"spec\":\"adaptive(example/echo)\",\"params\":null,\"party\":\"verifier\"}", none),
     ("{\"ask\":\"hold\",\"entry\":{\"run\":[],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"time\":3},\"file\":\"f\"}", some SAID),
     ("{\"ask\":\"hold\",\"entry\":{\"run\":[1],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"time\":3},\"file\":\"f\"}", some v),
     ("{\"ask\":\"next\",\"now\":3}", none)]
@@ -845,7 +845,7 @@ def saidSend (file : Option String := none) : String :=
 /-- The echo's prover's answer to the `next` request `line`, and the file it writes before the answer leaves. -/
 def echoNext (line : String) : String × Option (String × List UInt8) :=
   let (_, opened, _) := Hosted.step HOSTED none (Flock.JsonParse.parse
-    s!"\{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"party\":\"prover\",\"given\":\"{Flock.hexOf GIVEN}\"}")
+    s!"\{\"ask\":\"open\",\"spec\":\"adaptive(example/echo)\",\"params\":null,\"party\":\"prover\",\"given\":\"{Flock.hexOf GIVEN}\"}")
   let (answer, _, write) := Hosted.step HOSTED opened (Flock.JsonParse.parse line)
   (answer, write.map fun (path, bytes) => (path, bytes.toList))
 -- a send's bytes past the bound a request states go to the file it names, which the answer names in place of the hex
@@ -857,10 +857,10 @@ one. -/
 def longEntry (run : List Nat) (k : Nat) : String :=
   s!"\{\"run\":{run},\"place\":{k},\"sender\":\"{if k % 2 == 0 then "prover" else "verifier"}\",\"receivers\":[\"{if k % 2 == 0 then "verifier" else "prover"}\"],\"bytes\":\"{Flock.hexOf ⟨#[k.toUInt8]⟩}\",\"time\":{k}}"
 
-/-- The prover of `stated(id)` at the statement whose text is `said`, opened with `check` or not and holding the
+/-- The prover of `adaptive(id)` at the statement whose text is `said`, opened with `check` or not and holding the
 statement's message. -/
 def saidOpen (id said : String) (check : Bool) : List String :=
-  [s!"\{\"ask\":\"open\",\"spec\":\"stated({id})\",\"params\":null,\"party\":\"prover\",\"given\":\"{Flock.hexOf (Protocol.frame #[said.toUTF8, .empty])}\",\"check\":{check}}",
+  [s!"\{\"ask\":\"open\",\"spec\":\"adaptive({id})\",\"params\":null,\"party\":\"prover\",\"given\":\"{Flock.hexOf (Protocol.frame #[said.toUTF8, .empty])}\",\"check\":{check}}",
    s!"\{\"ask\":\"hold\",\"entry\":{saidEntry (Flock.hexOf said.toUTF8) 0}}"]
 
 /-- The long toy's prover, opened with `check` or not, asked for its move after each of the first `n` messages of the
@@ -874,23 +874,23 @@ def longAsked (check : Bool) (n : Nat) : List String :=
   "{\"bytes\":\"04\",\"kept\":false,\"move\":\"send\",\"place\":4,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[1],\"spec\":\"example/long\",\"to\":{\"verifier\":0}}"
 /-- The prover of runs of the long toy, of `sizes` rounds each, opened with `check` or not, asked for its move after
 each of the first `n` messages of those runs. -/
-def overAsked (check : Bool) (sizes : List Nat) (n : Nat) : List String :=
+def forEachAsked (check : Bool) (sizes : List Nat) (n : Nat) : List String :=
   let places := (sizes.zipIdx.flatMap fun (m, run) => (List.range m).map (run, ·)).take n
-  asked (saidOpen "over(example/long)" s!"{sizes}" check ++ places.flatMap fun (run, k) =>
+  asked (saidOpen "forEach(example/long)" s!"{sizes}" check ++ places.flatMap fun (run, k) =>
       [s!"\{\"ask\":\"hold\",\"entry\":{longEntry [1, run] k}}", "{\"ask\":\"next\",\"now\":9}"])
 -- inside runs too, and across their ends
-#guard overAsked true [3, 2, 4] 7 == overAsked false [3, 2, 4] 7
-#guard (overAsked false [3, 2, 4] 7).getLast? == some
+#guard forEachAsked true [3, 2, 4] 7 == forEachAsked false [3, 2, 4] 7
+#guard (forEachAsked false [3, 2, 4] 7).getLast? == some
   "{\"bytes\":\"02\",\"kept\":false,\"move\":\"send\",\"place\":2,\"program\":null,\"receivers\":[\"verifier\"],\"run\":[1,2],\"spec\":\"example/long\",\"to\":{\"verifier\":0}}"
 -- a message of a run the cursor passed sends it back to the order's start
-#guard (asked (saidOpen "over(example/long)" "[2, 2]" false ++
+#guard (asked (saidOpen "forEach(example/long)" "[2, 2]" false ++
     ["{\"ask\":\"hold\",\"entry\":{\"run\":[1,0],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"00\",\"time\":0}}",
      "{\"ask\":\"hold\",\"entry\":{\"run\":[1,0],\"place\":1,\"sender\":\"verifier\",\"receivers\":[\"prover\"],\"bytes\":\"01\",\"time\":1}}",
      "{\"ask\":\"next\",\"now\":2}", "{\"ask\":\"restarts\"}",
      "{\"ask\":\"hold\",\"entry\":{\"run\":[1,0],\"place\":2,\"sender\":\"verifier\",\"receivers\":[\"prover\"],\"bytes\":\"02\",\"time\":2}}",
      "{\"ask\":\"restarts\"}"])).drop 5 == ["{\"restarts\":0}", "{\"held\":4,\"share\":[]}", "{\"restarts\":1}"]
 -- a `hold` that carries `next` answers with the move a `next` after it would
-#guard asked ["{\"ask\":\"open\",\"spec\":\"stated(example/echo)\",\"params\":null,\"party\":\"verifier\"}",
+#guard asked ["{\"ask\":\"open\",\"spec\":\"adaptive(example/echo)\",\"params\":null,\"party\":\"verifier\"}",
     s!"\{\"ask\":\"hold\",\"entry\":{saidEntry SAID_HEX 3}}",
     "{\"ask\":\"hold\",\"entry\":{\"run\":[1],\"place\":0,\"sender\":\"prover\",\"receivers\":[\"verifier\"],\"bytes\":\"0102\",\"time\":3},\"next\":{\"now\":3}}"]
   == ["{\"open\":true}", "{\"held\":1,\"share\":[]}", "{\"held\":2,\"next\":{\"bytes\":2,\"move\":\"flip\"},\"share\":[]}"]
@@ -898,12 +898,9 @@ def overAsked (check : Bool) (sizes : List Nat) (n : Nat) : List String :=
 #guard (Hosted.fileOf (Flock.JsonParse.parse "{\"ask\":\"hold\"}")).isNone
 #guard asked ["{\"ask\":\"next\",\"now\":0}", "{\"ask\":\"open\",\"spec\":\"example/none\"}"]
   == ["{\"error\":\"open: no party's part is open\"}", "{\"error\":\"spec: example/none is none here\"}"]
-#guard asked ["{\"ask\":\"open\",\"spec\":\"stated(example/counted)\",\"params\":null,\"party\":\"verifier\"}",
-    "{\"ask\":\"keep\",\"id\":\"example/counted\",\"bytes\":\"zz\"}"]
-  == ["{\"open\":true}", "{\"error\":\"" ++ (match Flock.unhex "zz" with | .error e => e | .ok _ => "") ++ "\"}"]
 -- the honest run: the statement, then the toy's run on it and its bit, then the run's bit
 #guard Hosted.answer HOSTED
-    (s!"\{\"ask\":\"honest\",\"spec\":\"stated(example/opened)\",\"params\":null,\"given\":\"{Flock.hexOf GIVEN}\",\"coins\":7,\"fuel\":16}")
+    (s!"\{\"ask\":\"honest\",\"spec\":\"adaptive(example/opened)\",\"params\":null,\"given\":\"{Flock.hexOf GIVEN}\",\"coins\":7,\"fuel\":16}")
   == s!"\{\"bit\":true,\"log\":[\{\"bytes\":\"{SAID_HEX}\",\"place\":0,\"receivers\":[\"verifier\"],\"run\":[],\"sender\":\"prover\",\"time\":0}," ++
     "{\"bytes\":\"0102\",\"place\":0,\"receivers\":[\"verifier\"],\"run\":[1],\"sender\":\"prover\",\"time\":1}," ++
     "{\"bytes\":\"01\",\"place\":1,\"receivers\":[],\"run\":[1],\"sender\":\"verifier\",\"time\":2}," ++

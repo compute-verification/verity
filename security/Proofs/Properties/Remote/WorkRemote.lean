@@ -14,7 +14,7 @@ last move of it is one of the run after serving (`Properties.Remote.Policy.entry
 (`runHeld_of_accepted`); as any list holds it, the entry is sound at the parameters it takes
 (`Properties.Remote.listedSound`, `listedHoldsOf`), and as remote's does, which is `listedHolds`. Pearl+'s entry uses none of the ids the policy's and SPOT's
 use (`Properties.Remote.policy_apart_work`, `Properties.Remote.work_apart_sampled`), so the list is sound for it
-(`Core.Spec.ListWith.listSoundWith`, `listHolds`), and remote's spec, which says the list's statement first, too, since
+(`Core.Spec.AllWith.allSoundWith`, `listHolds`), and remote's spec, which says the list's statement first, too, since
 what the verifier holds of a run it holds of every run of which it holds more (`runHeld_prefix`,
 `Properties.Remote.remoteSound`, `remoteHolds`).
 
@@ -48,7 +48,7 @@ theorem listedHolds : ListedHolds := listedHoldsOf Remote.V1.tied Remote.V1.ties
 
 theorem listHolds : ListHolds := by
   intro ⟨p0, p1, p2, ⟨⟩⟩ ⟨x0, x1, x2, ⟨⟩⟩ device fuel
-  have h := ListWith.listSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 1
+  have h := AllWith.allSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 1
     (fun R => ∃ q, work.paramsIn p1 x1 = .ok q ∧ RunHeld q x1.outputs R) 0
   exact h.2.1 rfl (by decide) (fun device fuel => listedHolds p1 x1 device fuel)
     ⟨fun _ _ hi hp => policy_apart_work hi hp, fun h => absurd rfl h, fun _ _ hi hp => work_apart_sampled hp hi,
@@ -88,7 +88,7 @@ theorem listedMembersHold : ListedMembersHold := listedMembersHoldOf Remote.V1.t
 
 theorem listMembersHold : ListMembersHold := by
   intro ⟨p0, p1, p2, ⟨⟩⟩ ⟨x0, x1, x2, ⟨⟩⟩ device fuel
-  have h := ListWith.listSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 1
+  have h := AllWith.allSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 1
     (fun R => ∃ q, work.paramsIn p1 x1 = .ok q ∧ MembersHeld q R) 0
   exact h.2.1 rfl (by decide) (fun device fuel => listedMembersHold p1 x1 device fuel)
     ⟨fun _ _ hi hp => policy_apart_work hi hp, fun h => absurd rfl h, fun _ _ hi hp => work_apart_sampled hp hi,
@@ -99,7 +99,7 @@ theorem membersHeld_prefix {pp : RunSpec.After} {X Y : Log} (h : ∃ C, X.of .ve
   obtain ⟨C, hC⟩ := h
   have hin : ∀ j, ∃ C', ((X.inside RunSpec.MATMULS).inside j).of .verifier ++ C' =
       ((Y.inside RunSpec.MATMULS).inside j).of .verifier := fun j =>
-    ⟨(C.inside RunSpec.MATMULS).inside j, by simp only [← ListSim.of_inside, ← hC, inside_append]⟩
+    ⟨(C.inside RunSpec.MATMULS).inside j, by simp only [← AllSim.of_inside, ← hC, inside_append]⟩
   obtain ⟨p, c, pl, ⟨kept, sent, coins, opening, hk, hs, hc, ho, rest⟩, claimed, claims, hcl, hcls, hall⟩ := hX
   refine ⟨p, c, pl, ⟨kept, sent, coins, opening, message_prefix ⟨C, hC⟩ hk, message_prefix ⟨C, hC⟩ hs,
     message_prefix ⟨C, hC⟩ hc, message_prefix ⟨C, hC⟩ ho, rest⟩, claimed, claims, message_prefix ⟨C, hC⟩ hcl, hcls,

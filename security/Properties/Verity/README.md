@@ -1,21 +1,21 @@
 # Protocol soundness: start here
 
-One theorem says what an accepted run of Verity guarantees, at each composite's compiled verifier: the verifier accepts
-while one of its subprotocols' claims fails with probability at most the sum of their errors. A composite is the list of
+One theorem says what an accepted run of Verity guarantees, at each older composition's compiled verifier: the verifier accepts
+while one of its subprotocols' claims fails with probability at most the sum of their errors. An older composition is named by the list of
 its subprotocols' ids (`Verity.Registration.Composite`, `security/Definitions/Core/Site.lean`), so the theorem holds at
 every list, and onsite, remote and remote's plain sibling are three of them (`Composite.onsite`, `Composite.remote`,
 `Composite.plain`). It is the union bound over
-the composite's subprotocols in one game, from each subprotocol's **target**, which it takes as a hypothesis until that
+the list's subprotocols in one game, from each subprotocol's **target**, which it takes as a hypothesis until that
 subprotocol's own proof discharges it. This page says where it is, what it reads and what it rests on.
 
-A composite here is the older format (`Core.Protocol`), which remains until the served command runs the spec. Over a
+Its verifier is the older composition (`Core.Protocol`), which the served period reads, not a list's run. Over a
 spec and its loop, the game and a spec's soundness are stated (`security/Properties/Spec/`), and a list's soundness
-from an entry's whose parties may be any and hold the prover (`Core.Spec.ListSoundWith`) is proved
-(`Core.Spec.ListWith.listSoundWith`), with the verifier and the prover alone (`Core.Spec.ListSoundFor`) its corollary
-(`Core.Spec.ListWith.listSoundFor`); no lock lists them.
+from an entry's whose parties may be any and hold the prover (`Core.Spec.AllSoundWith`) is proved
+(`Core.Spec.AllWith.allSoundWith`), with the verifier and the prover alone (`Core.Spec.AllSoundFor`) its corollary
+(`Core.Spec.AllWith.allSoundFor`); their lock lists neither as a guarantee (`shape.frozen`: unstated).
 
 **Imports.** These modules import what the `Properties.Verity` entry of `layers` lists
-(`security/Properties/lean-audit.json`): the composites' compiled code, the definitions and the composition's
+(`security/Properties/lean-audit.json`): the older compositions' compiled code, the definitions and the composition's
 properties, never a proof. Their proofs (`security/Proofs/Properties/Verity/`) import them, and so do two readers of
 `Sha512.lean`: `security/Proofs/ResourceAccounting/ReadUnit/Gates.lean` and `security/Properties/Spot/HistoryTable.lean`.
 
@@ -23,11 +23,11 @@ properties, never a proof. Their proofs (`security/Proofs/Properties/Verity/`) i
 
 | Name | Statement | Proof |
 |---|---|---|
-| `Verity.soundness_at_of_targets : Verity.SoundnessOf` | at every composite `k`, a list of subprotocols' ids, `k`'s subprotocols' targets give `Vocab.SoundnessAt k` | `security/Proofs/Properties/Verity/Soundness.lean` |
+| `Verity.soundness_at_of_targets : Verity.SoundnessOf` | at every list `k` of subprotocols' ids, `k`'s subprotocols' targets give `Vocab.SoundnessAt k` | `security/Proofs/Properties/Verity/Soundness.lean` |
 | `Verity.soundness_of_subprotocols : Verity.Soundness` | `SoundnessOf` at onsite's list, from its seven targets | the same file |
 | `Verity.remote_soundness_of_subprotocols : Verity.RemoteSoundness` | `SoundnessOf` at remote's list, from two targets and the two statements on the committed files | `security/Proofs/Properties/Verity/InferenceOnly.lean` |
 | `Verity.plain_soundness_of_subprotocols : Verity.PlainSoundness` | `SoundnessOf` at remote's plain sibling's list, the rows check in v0's place, from its three targets | the same file |
-| `Verity.Vocab.enforces` | a composite's compiled verifier with `Vocab.SoundnessAt k` is one layer of the run (`Verity.Guarantees.VerdictEnforces`), at the sets its subprotocols' claims put what the machines computed in (`Verity.Guarantees.ClaimsComputed`, a premise) | `security/Proofs/Properties/Verity/Verdict.lean` |
+| `Verity.Vocab.enforces` | an older composition's compiled verifier with `Vocab.SoundnessAt k` is one layer of the run (`Verity.Guarantees.VerdictEnforces`), at the sets its subprotocols' claims put what the machines computed in (`Verity.Guarantees.ClaimsComputed`, a premise) | `security/Proofs/Properties/Verity/Verdict.lean` |
 
 The statements are in `Soundness.lean` (this directory). **Remote's**: for any device and any names `V` the subprotocols
 define (`Vocab`), if SPOT and PoUW each meet their target at remote and the two statements on the committed files hold
@@ -58,18 +58,18 @@ at `Idle.exact` for a verifier that accepts everything.
 
 ## The subprotocols each composes
 
-`Verity.subprotocols k` (`Game.lean`) is the subprotocols composite `k` composes: those whose compiled check's id
-(`Subprotocol.idAt`) `k` lists. A subprotocol's compiled check is the same in every composite but PoUW's, which is
-Pearl+'s run verdict in a composite that lists Pearl+'s id and H1's period credit elsewhere (`Subprotocol.protocolAt`,
-`Verity.component`), and the composite's verifier (`Verity.verifier k`) composes the listed ones under the code's one
+`Verity.subprotocols k` (`Game.lean`) is the subprotocols the older composition at `k` composes: those whose compiled check's id
+(`Subprotocol.idAt`) `k` lists. A subprotocol's compiled check is the same in every older composition but PoUW's, which is
+Pearl+'s run verdict in one that lists Pearl+'s id and H1's period credit elsewhere (`Subprotocol.protocolAt`,
+`Verity.component`), and the older composition's verifier (`Verity.verifier k`) composes the listed ones under the code's one
 rule, with each tie between two it lists (`Verity.ties`). At onsite's and remote's lists it is the verifier the code
 builds from that list (`Verity.ofIds_onsite`, `Verity.ofIds_remote`,
 `security/Proofs/Properties/Verity/Soundness/Composite.lean`); the code builds no other (`Core.Composites.ofIds`), and
 refuses the plain sibling's list by name until its soundness is proved (`Verity.ofIds_plain`). No compiled check carries
 the rows check's id yet: the game reads it as `Verity.rowsCheck`, whose behavior nothing states (`rowsUnbuilt`, an
 `escapes` entry of the lock), so its target there is proved only from the compiled check that replaces it. Its claim
-there is `Verity.rowsHeld`, which nothing states either: v0's clause, which `Vocab.inferenceOnlySound` proves at a
-composite that lists v0 and not the rows check, would read no case at the plain sibling (`Verity.v0_not_mem_plain`,
+there is `Verity.rowsHeld`, which nothing states either: v0's clause, which `Vocab.inferenceOnlySound` proves at an
+older composition that lists v0 and not the rows check, would read no case at the plain sibling (`Verity.v0_not_mem_plain`,
 `Vocab.holds_plain`, `Verity.not_inferenceOnlySound_hyp_plain`).
 
 | Subprotocol | Target | Compiled check | Remote | Plain | Onsite |
@@ -92,20 +92,20 @@ In this order:
    probability over the coins.
 2. **The play** (`Game.lean`): the prover sends `θ`, `F` and `c` before any coin, then `Verity.play`, in which it drives
    the device (`Verity.releases`): each frame carries the bytes a release answers, then the device flips and releases
-   its coins, and a refused frame ends the releases; the evidence comes last. `Exchange.sent` is what the composite reads; `Accepts k` is its compiled verifier's verdict on it.
+   its coins, and a refused frame ends the releases; the evidence comes last. `Exchange.sent` is what the older composition reads; `Accepts k` is its compiled verifier's verdict on it.
 3. **`Vocab`**: the names each subprotocol defines, given until it defines them: v2's reading of the committed files, the
    positions, the coin families, the fixed extractor, each subprotocol's fixed collision finders and LMS forger, the gates
    computed, the world, and the published certificates, `δ`s, `ε_forge` and losses.
 4. **The claims and errors**: `Vocab.Holds k θ F c σ a` is subprotocol `a`'s claim (SPOT's on the extractor's
    trace, the five period claims as `ResourceAccounting.PeriodLive.Holds`, the policy's as `Properties.Remote.PolicyHeld` of its own
    case in the play's messages (`PolicyCase`), the Program its check judges and no field of `Vocab`, the wipe's as
-   `Verity.Wipe.OfRun.Kept`'s negation); `Vocab.Verdict` is `a` accepting its own case inside the composite's acceptance;
+   `Verity.Wipe.OfRun.Kept`'s negation); `Vocab.Verdict` is `a` accepting its own case inside the older composition's acceptance;
    `Vocab.error` is `δ + ε_forge + loss` where the finders and forger meet their premises, `⊤` elsewhere.
 5. **`Target` and `SoundnessAt`**: `Vocab.Target k a` bounds `Pr[Verdict ∧ ¬ Holds]` by `a`'s error at every
    `θ F c σ`; `Vocab.SoundnessAt k` bounds `Pr[Accepts k ∧ Registered ∧ ∃ a, ¬ Holds]` by the sum. The seven named
    targets are `Target` at one subprotocol each.
 6. **The proof** (`security/Proofs/Properties/Verity/Soundness.lean`): `accepts_same` and `accepts_components` (at
-   every list, the composite's acceptance is a `same` composition and each subprotocol's on its own case, from
+   every list, the older composition's acceptance is a `same` composition and each subprotocol's on its own case, from
    `Properties.Composition`),
    then `prob_exists_finset_le`, the union bound. `sent_reachable` and `Vocab.accepts_reachable` say the event covers
    every input whose blobs begin with the committed files, so no input shape escapes it.
@@ -115,10 +115,10 @@ In this order:
 - **The five period subprotocols** (SPOT, PoUW, PoUS, PoUB-P2, the network attester): a target is the
   per-period guarantee `ResourceAccounting.PeriodLive.Sound` at `Vocab.live` (`Vocab.target_audit`;
   `security/Definitions/Compose/JointLive.lean`), so each discharges its target by proving that guarantee. PoUW's in
-  a composite that lists Pearl+'s id (remote, its plain sibling and onsite) is Pearl+'s claim in MACs instead, which
+  an older composition that lists Pearl+'s id (remote, its plain sibling and onsite) is Pearl+'s claim in MACs instead, which
   reads `Properties.Pouw.PearlPlus`.
 - **SPOT** at the one-stage form: `Verity.Sampled.spotSound_of_targets`
-  (`security/Proofs/Properties/Verity/Sampled/Target.lean`) proves `SpotSound` at every composite, for a vocabulary whose
+  (`security/Proofs/Properties/Verity/Sampled/Target.lean`) proves `SpotSound` at every list, for a vocabulary whose
   sampled fields are the deployment's sessions (`Sampled.Deployed`, `Sampled.Covers`), from the coupling at each session
   (`Sampled.CouplingTarget`). It reads Flock's knowledge soundness through one listed theorem,
   `Flock.SecurityProofs.SampledKSLiveV5`, at the session v2 sets up (`Sampled.Live.v5_at`); the rest it reads are

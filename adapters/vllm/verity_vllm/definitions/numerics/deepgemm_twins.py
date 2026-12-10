@@ -136,7 +136,7 @@ def ue8m0_byte_quant_row(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 def scaled_mm_mxf8_block_rows(xq: np.ndarray, sx: np.ndarray, w: np.ndarray, ws: np.ndarray) -> np.ndarray:
     """`ScaledMmMxf8Block_v1{K,N}` on M rows: xq (M, K) e4m3, sx (M, K/128) UE8M0 bytes, w (N, K) e4m3, ws (cdiv(N, 128), K/128) UE8M0
-    bytes -> (M, N) bf16 words; each coordinate K/32 `BlackwellE4m3Mxf8Dot32_v1` steps from +0, then `F2fpBf16_v1`."""
+    bytes -> (M, N) bf16 words; each coordinate K/32 `E4m3Mxf8Dot32_v1` steps from +0, then `F2fpBf16_v1`."""
     from verity.circuits.kernels.tc import mxf8_step_total_batch
     from verity.circuits.silicon.models import BLACKWELL_SM100_E4M3
 
