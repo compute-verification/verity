@@ -41,20 +41,18 @@ from __future__ import annotations
 
 import numpy as np
 from verity.circuits.defs import bind, composite
-from verity.circuits.ops.prims import const
 from verity.circuits.ops.scalar import BitNot, BitOr, F32BitsShl23, F32Eq, F32Fmaxf, I32Add, I32Eq
-from verity.circuits.refs import Coll, array_of, concat, strided_view, tuple_of
+from verity.circuits.refs import array_of, tuple_of
 from verity.circuits.types import Array, Tuple
 
 from verity_vllm.definitions.evidence import EVIDENCE
 from verity_vllm.definitions.registry import hopper
 from verity_vllm.definitions.registry import prims as P
+from verity_vllm.definitions.registry import ragged_mha_trtllm as R
 from verity_vllm.definitions.registry import sparse_mla as M
 from verity_vllm.definitions.registry import sparse_mla_trtllm as X
-from verity_vllm.definitions.registry.merge_attn_states import MergeAttnStates
 from verity_vllm.definitions.registry.moe import F32FmaRmV2
 from verity_vllm.definitions.registry.prims import BF16, BIT, F32
-from verity_vllm.definitions.registry.ragged_mha_trtllm import check_head_statics
 from verity_vllm.definitions.registry.sparse_mla_split import MufuLg2Ftz
 
 _B300 = EVIDENCE["glm53_b300_prefill_capture"]
@@ -81,7 +79,7 @@ WORD = dict(X.WORD, sub=P.F32SubV2, div=P.F32DivV2, fmax=F32Fmaxf, fma_rm=F32Fma
 
 
 def word_steps(B) -> M.Steps:
-    return M.Steps(B, WORD, lambda bits: B.call(const(32, bits)), lambda: B.call(const(16, 0)), 1)
+    return R.word_steps(B, WORD)
 
 
 def emulated(c: int, BN: int) -> bool:
@@ -178,130 +176,41 @@ def MaskedMhaEndFa4(B, S, m, l, o):
 
 def head(st: M.Steps, S, q, k, v, mask):
     """`MaskedMhaHeadFa4`'s body: `head_chain`'s units, called."""
-    check_head_statics(S)
-    B, T, DN, DR, DV, BN = st.B, S.T, S.DN, S.DR, S.DV, S.BN
-    q_nope, q_rope = q[0:DN], q[DN:DN + DR]
-    m = l = o = None
-    for t in range(-(-T // BN)):
-        lo, hi = t * BN, min(T, (t + 1) * BN)
-        first = t == 0
-        s = []
-        for c in range(lo, hi, X.DOT_KEYS):
-            nk = min(hi, c + X.DOT_KEYS) - c
-            s += list(B.call(bind(X.SparseMlaDotsTrtllm, DR=DR, DV=DN, NK=nk, DOT=S.DOT), q_nope, q_rope, k[c:c + nk]))
-        sm = bind(MaskedMhaSoftmaxFa4, NVIS=hi - lo, FIRST=first, BN=BN, SCALE=S.SCALE)
-        r = B.call(sm, array_of(s), mask[lo:hi]) if first else B.call(sm, array_of(s), mask[lo:hi], m, l)
-        m, l = r[0], r[1]
-        vals = bind(X.SparseMlaValuesTrtllm, NVIS=hi - lo, FIRST=first, BN=BN, DOT=S.DOT, G=DV, C=0)
-        o = B.call(vals, r[2], v[lo:hi]) if first else B.call(vals, r[2], v[lo:hi], r[3], o)
-    return B.call(bind(MaskedMhaEndFa4, DV=DV, SCALE=S.SCALE, LSE=S.LSE), m, l, o)
+    m, l, o = R.tiles(st, S, MaskedMhaSoftmaxFa4, q, k, v, mask)
+    return st.B.call(bind(MaskedMhaEndFa4, DV=S.DV, SCALE=S.SCALE, LSE=S.LSE), m, l, o)
 
 
-HEAD_STATICS = ["T", "DN", "DR", "DV", "BN", "DOT", "SCALE", "LSE"]
-
-
-def _head_type(S, bf16=BF16, f32=F32):
-    D = S.DN + S.DR
-    out = Tuple(Array(S.DV, bf16), f32) if S.LSE else Array(S.DV, bf16)
-    return ((("q", Array(D, bf16)), ("k", Array(S.T, Array(D, bf16))), ("v", Array(S.T, Array(S.DV, bf16))),
-             ("mask", Array(S.T, BIT))), out)
-
-
-@composite("MaskedMhaHeadFa4", 1, HEAD_STATICS, _head_type, conformance=_CONF)
+@composite("MaskedMhaHeadFa4", 1, R.HEAD_STATICS, lambda S: R.head_type(S, (("mask", Array(S.T, BIT)),)), conformance=_CONF)
 def MaskedMhaHeadFa4(B, S, q, k, v, mask):
     """One query head over the T keys of its row's range and their mask bits: each block's `SparseMlaDotsTrtllm_v1` units,
     `MaskedMhaSoftmaxFa4_v1` and `SparseMlaValuesTrtllm_v1{G = DV}`, then `MaskedMhaEndFa4_v1`."""
     return head(word_steps(B), S, q, k, v, mask)
 
 
-def heads(B, S, T: int, lse: bool, q, k, v, mask):
-    """Each head's `MaskedMhaHeadFa4_v1{T, LSE}` over its columns of k and v, all on one mask: NH x DV bf16 (and NH lse)."""
-    NH, D, DV = S.NH, S.DN + S.DR, S.DV
-    hd = bind(MaskedMhaHeadFa4, T=T, LSE=lse, **{n: getattr(S, n) for n in HEAD_STATICS if n not in ("T", "LSE")})
-    outs, lses = [], []
-    for h in range(NH):
-        kh = Coll(Array(T, Array(D, BF16)), strided_view(k, h * D, D, NH * D, 1, T * D))
-        vh = Coll(Array(T, Array(DV, BF16)), strided_view(v, h * DV, DV, NH * DV, 1, T * DV))
-        r = B.call(hd, q[h], kh, vh, mask)
-        outs.append(r[0] if lse else r)
-        if lse:
-            lses.append(r[1])
-    out = Coll(Array(NH, Array(DV, BF16)), concat([o.refs for o in outs]))
-    return (out, array_of(lses)) if lse else out
-
-
-def _token_type(S, bf16=BF16, f32=F32):
-    D = S.DN + S.DR
-    out = Tuple(Array(S.NH, Array(S.DV, bf16)), Array(S.NH, f32)) if S.LSE else Array(S.NH, Array(S.DV, bf16))
-    return ((("q", Array(S.NH, Array(D, bf16))), ("k", Array(S.T, Array(S.NH, Array(D, bf16)))),
-             ("v", Array(S.T, Array(S.NH, Array(S.DV, bf16)))), ("mask", Array(S.T, BIT))), out)
-
-
-@composite("MaskedMhaFa4", 1, ["T", "NH"] + HEAD_STATICS[1:], _token_type, conformance=_CONF)
+@composite("MaskedMhaFa4", 1, ["T", "NH"] + R.HEAD_STATICS[1:], lambda S: R.token_type(S, (("mask", Array(S.T, BIT)),)),
+           conformance=_CONF)
 def MaskedMhaFa4(B, S, q, k, v, mask):
     """One query token's NH heads over its row's T keys and one mask (head h reads column h of k and v): `MaskedMhaHeadFa4_v1`
     each."""
-    r = heads(B, S, S.T, S.LSE, q, k, v, mask)
+    r = R.heads(B, S, MaskedMhaHeadFa4, S.T, S.LSE, q, k, v, mask)
     return tuple_of(*r) if S.LSE else r
 
 
-def _context_type(S, bf16=BF16):
-    D = S.DN + S.DR
-    ctx = () if S.C == 0 else (("kc", Array(S.C, Array(S.NH, Array(D, bf16)))), ("vc", Array(S.C, Array(S.NH, Array(S.DV, bf16)))))
-    return ((("q", Array(S.NH, Array(D, bf16))),) + ctx +
-            (("k", Array(S.T, Array(S.NH, Array(D, bf16)))), ("v", Array(S.T, Array(S.NH, Array(S.DV, bf16)))),
-             ("mask", Array(S.C + S.T, BIT)))), Array(S.NH, Array(S.DV, bf16))
-
-
-@composite("MaskedMhaContextFa4", 1, ["C", "T", "NH", "DN", "DR", "DV", "BN", "DOT", "SCALE"], _context_type,
-           conformance=_CONF)
+@composite("MaskedMhaContextFa4", 1, ["C", "T", "NH", "DN", "DR", "DV", "BN", "DOT", "SCALE"],
+           lambda S: R.context_type(S, (("mask", Array(S.C + S.T, BIT)),)), conformance=_CONF)
 def MaskedMhaContextFa4(B, S, q, *ops):
     """A token at position T - 1 of its new rows with C keys of context: `MergeAttnStates_v1{NH, DV}` of its heads over the context
     (the prefix, `MaskedMhaHeadFa4_v1{T = C, LSE}` on mask[0:C]; at C = 0 vLLM's (+0, -inf)) and over its new rows (the
     suffix, on mask[C:C + T])."""
     if S.C < 0:
         raise ValueError(f"MaskedMhaContextFa4: C={S.C} keys of context")
-    kc, vc, k, v, mask = ops if S.C else (None, None, *ops)
-    suf, suf_lse = heads(B, S, S.T, True, q, k, v, mask[S.C:S.C + S.T])
-    if S.C:
-        pre, pre_lse = heads(B, S, S.C, True, q, kc, vc, mask[0:S.C])
-    else:
-        st = word_steps(B)
-        pre = Coll(Array(S.NH, Array(S.DV, BF16)), concat([st.zero16().refs] * (S.NH * S.DV)))
-        pre_lse = array_of([st.word(NEG_INF)] * S.NH)
-    return B.call(bind(MergeAttnStates, NH=S.NH, D=S.DV), pre, pre_lse, suf, suf_lse)
-
-
-def head_units(T: int, S) -> list[tuple[object, int]]:
-    """The units of one head over T keys, each Definition bound and how many of it."""
-    out: list[tuple[object, int]] = []
-    BN, DN, DR, DV = (int(S[n]) for n in ("BN", "DN", "DR", "DV"))
-    for t in range(-(-T // BN)):
-        lo, hi = t * BN, min(T, (t + 1) * BN)
-        out += [(bind(X.SparseMlaDotsTrtllm, DR=DR, DV=DN, NK=min(hi, c + X.DOT_KEYS) - c, DOT=S["DOT"]), 1)
-                for c in range(lo, hi, X.DOT_KEYS)]
-        out.append((bind(MaskedMhaSoftmaxFa4, NVIS=hi - lo, FIRST=t == 0, BN=BN, SCALE=S["SCALE"]), 1))
-        out.append((bind(X.SparseMlaValuesTrtllm, NVIS=hi - lo, FIRST=t == 0, BN=BN, DOT=S["DOT"], G=DV, C=0), 1))
-    return out
+    return R.context(B, S, MaskedMhaHeadFa4, q, ops)
 
 
 def head_chain(row) -> list[tuple[object, int]]:
     """The units a `MaskedMhaFa4*_v1` binding ``row`` is cut into (its body's Calls), each Definition bound and how many."""
-    defn = getattr(row, "defn", None)
-    if defn not in (MaskedMhaHeadFa4, MaskedMhaFa4, MaskedMhaContextFa4):
-        raise ValueError(f"head_chain cuts a MaskedMhaFa4*_v1 binding, not {row!r}")
-    S = row.bindings
-    NH = 1 if defn is MaskedMhaHeadFa4 else int(S["NH"])
-    calls = [(int(S["T"]), defn is MaskedMhaContextFa4 or bool(S["LSE"]))]
-    if defn is MaskedMhaContextFa4 and int(S["C"]):
-        calls.append((int(S["C"]), True))
-    out: list[tuple[object, int]] = []
-    for T, with_lse in calls:
-        out += [(b, n * NH) for b, n in head_units(T, S)]
-        out.append((bind(MaskedMhaEndFa4, DV=int(S["DV"]), SCALE=S["SCALE"], LSE=with_lse), NH))
-    if defn is MaskedMhaContextFa4:
-        out.append((bind(MergeAttnStates, NH=NH, D=int(S["DV"])), 1))
-    return M.merged(out)
+    return R.chain(row, (MaskedMhaHeadFa4, MaskedMhaFa4, MaskedMhaContextFa4), MaskedMhaSoftmaxFa4,
+                   lambda S, with_lse: bind(MaskedMhaEndFa4, DV=int(S["DV"]), SCALE=S["SCALE"], LSE=with_lse))
 
 
 MASKED_MHA_FA4_COMPOSITES = [Ex2Poly3, MaskedMhaSoftmaxFa4, MaskedMhaEndFa4, MaskedMhaHeadFa4,
