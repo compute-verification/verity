@@ -1,5 +1,5 @@
 """The prover's device of Pearl+'s run as a spec on the runtime (`PouwVerifier.PearlPlus.RunSpec`, which `pouw-pearlplus
-spec` hosts): the run before the epoch is served (`salted`), and a device that serves one pass at the served size under
+spec` hosts with its statement said first, `Core.Hosted.stating`): the run before the epoch is served (`salted`), and a device that serves one pass at the served size under
 the coin that run opens, or reads an epoch the scheme served, and answers the rounds of the run after (`Device`). The
 pass is the pouw suite's `proved_pass` (k = 1,024 in 64 x 64 tiles), which this loads from its test module by path."""
 from __future__ import annotations
@@ -19,6 +19,8 @@ from verity.runtime.runner import run
 
 ROOT = Path(__file__).resolve().parents[3]
 PROTOCOL = "verity/pouw/pearl-plus/v1"
+#: the id `pouw-pearlplus spec` serves Pearl+'s run under, and the run on the statement in its order
+STATED, INNER = f"stated({PROTOCOL})", "1"
 MATMUL = "verity/pouw/pearl-plus/matmul/v1"
 H100 = "pearl-c-h100-v1-h3"
 #: the served size, the smallest whose work the check credits
@@ -64,10 +66,10 @@ def fixed_root(tmp: Path) -> bytes:
 
 
 def received(spec: loop.Hosted, log, place: int) -> bytes:
-    """The message of the run's round `place`, as the party of the transcript `log` received it."""
+    """The message of round `place` of the run on the statement, as the party of the transcript `log` received it."""
     registry = loop.manifest(spec).registry
     got = [decode(registry, e.data) for e in log if e.dir == "in" and e.channel in spec.parties]
-    (m,) = [m for m in got if m.fields["run"] == "" and m.fields["place"] == place]
+    (m,) = [m for m in got if m.fields["run"] == INNER and m.fields["place"] == place]
     return m.body
 
 
@@ -76,14 +78,14 @@ def salted(exe: str, root: bytes, seed: bytes, kept: dict, state: Path | None = 
     -> the salt session's commitment and its coin's opening, as the prover received them. The verifier's device keeps
     the commitment in `kept`, its kept store by spec id, and with `state` in ``STATE/verifier/kept.json`` too, where a
     later run of the verifier with that state directory reads it. Refuses unless the verifier accepts."""
-    spec = loop.Hosted.of((exe, "spec"), PROTOCOL)
+    spec = loop.Hosted.of((exe, "spec"), STATED)
     if spec.parties != ("prover", "verifier"):
         raise RuntimeError(f"Pearl+'s spec has the parties {spec.parties}")
     before = {"before": {"epoch": EPOCH, "pass_index": PASS_INDEX}}
-    config = {"protocol": spec.id, "params": {"params": before, "statement": None},
+    config = {"protocol": spec.id, "params": {"params": before},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     r = run(config, spec.parties, "simulated", state, protocols={spec.id: loop.protocol(spec)}, seed=seed,
-            authenticate=False, capabilities={"prover": {"given": root}, "verifier": {"kept": kept}})
+            authenticate=False, capabilities={"prover": {"given": loop.stated(None, root)}, "verifier": {"kept": kept}})
     if r.status != "completed" or r.outcomes["verifier"] != {"outcome": {"bit": True, "reason": None}, "refused": None}:
         raise RuntimeError(f"the run before serving is not accepted: {r.status} {r.outcomes}")
     coins, opening = (json.loads(received(spec, r.transcripts["prover"], place)) for place in (1, 3))
@@ -94,12 +96,14 @@ def after(exe: str, device: Device, seed: bytes, kept: dict | None = None, state
     """One run of Pearl+'s spec after the epoch is served, on the prover's device `device`, at the statement of what
     the check publishes (`Device.statement`) -> the run's result. The verifier's device holds what the run before
     serving kept: `kept`, or the kept store in its state directory `state`."""
-    spec = loop.Hosted.of((exe, "spec"), PROTOCOL)
-    config = {"protocol": spec.id, "params": {"params": AFTER, "statement": device.statement()},
+    spec = loop.Hosted.of((exe, "spec"), STATED)
+    config = {"protocol": spec.id, "params": {"params": AFTER},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     verifier = {} if kept is None else {"kept": kept}
     return run(config, spec.parties, "simulated", state, protocols={spec.id: loop.protocol(spec)}, seed=seed,
-               authenticate=False, capabilities={"prover": {"programs": device.programs()}, "verifier": verifier})
+               authenticate=False, capabilities={"prover": {"programs": device.programs(),
+                                                            "given": loop.stated(device.statement(), b"")},
+                                                 "verifier": verifier})
 
 
 class Device:

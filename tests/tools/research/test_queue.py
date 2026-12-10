@@ -2804,6 +2804,28 @@ def test_a_fork_or_an_outside_author_is_refused_at_mark_before_any_gate_runs_and
     assert ran == ["goals", "preflight"] * 2
 
 
+def test_a_pr_whose_body_names_no_owner_is_refused_at_mark_with_the_fix_and_marked_once_it_names_one(world, capsys):
+    """No land verdict on a PR without an owner counts (`review_owners`), so the mark refuses one whose body names none, before
+    any gate runs, and marks it once a `Lane` line names its owner; an agent id in its body names one too."""
+    from research.queue import MarkOnly, StoreLabels, ready
+
+    world.with_store_remote()
+    ran: list[str] = []
+    gate = lambda name: lambda *a: ran.append(name)            # noqa: E731  (each gate records that it ran, and passes)
+    labels = StoreLabels(world.store, log=world.logs.append)
+    world.gh.put(2, h2 := world.change({"a.txt": "2\n"}), body="A change.", ready=False)
+    assert ready(world.gh, world.store, 2, "lane-2", MarkOnly(), goals=gate("goals"), preflight=gate("preflight")) == 1
+    err = capsys.readouterr().err
+    assert f"#2 is not marked ready at {h2[:12]}: its body names no owner" in err, err
+    assert "add the line `Lane <your handle>` to its body" in err and ran == [] and labels.ready(2, h2) is False, err
+    world.gh.put(2, h2, body="A change.\n\nLane lane-2\n", ready=False)
+    assert ready(world.gh, world.store, 2, "lane-2", MarkOnly(), goals=gate("goals"), preflight=gate("preflight")) == 0
+    world.gh.put(3, h3 := world.change({"b.txt": "3\n"}), body="Made by bc-12345678-1234-1234-1234-123456789abc.", ready=False)
+    assert ready(world.gh, world.store, 3, "lane-3", MarkOnly(), goals=gate("goals"), preflight=gate("preflight")) == 0
+    labels = StoreLabels(world.store, log=world.logs.append)
+    assert labels.ready(2, h2) is True and labels.ready(3, h3) is True and ran == ["goals", "preflight"] * 2
+
+
 def test_a_fork_or_an_outside_author_is_refused_at_admission_though_marked_and_a_members_or_the_apps_pr_is_admitted(world):
     _outside_prs(world)
     q = world.queue()

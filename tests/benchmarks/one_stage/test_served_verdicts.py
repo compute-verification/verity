@@ -6043,7 +6043,7 @@ if __name__ == "__main__":
     print(f"VERDICT {a[0]} accept")
 '''
 NO_V1 = ("COMPOSITE: not run, POUW=pearlplus composes remote/v1, and this tree has no "
-         "verity/protocols/run/verifier/remote/RemoteV1Main.lean")
+         "verity/protocols/remote/verifier/lean/RemoteV1Main.lean")
 
 
 @pytest.mark.parametrize("pouw, v1, composed", [
@@ -6057,7 +6057,7 @@ def test_a_remote_composite_is_v1_under_pearl_plus_and_none_where_the_tree_lacks
     (d / "private").mkdir(parents=True)
     _script(bin_ / "lake", f'mkdir -p .lake/build/bin && touch ".lake/build/bin/$2" && echo "$2" >> {tmp_path}/built')
     _script(bin_ / "systemd-run", "exit 1")
-    remote = tree / "verity" / "protocols" / "run" / "verifier" / "remote"
+    remote = tree / "verity" / "protocols" / "remote" / "verifier" / "lean"
     remote.mkdir(parents=True)
     if v1:
         (remote / "RemoteV1Main.lean").write_text("")
@@ -6139,7 +6139,7 @@ def test_the_composite_step_publishes_only_each_cases_verdict_and_each_products_
     (out / "pieces" / "pous").mkdir(parents=True)
     (out / "pieces" / "pous" / "pous.json").write_text(json.dumps(
         {"window": 0, "verdict": "accept", "decided_by": {"program": "pous-run-protocol", "host": "the-served-node"}}))
-    for pkg in ("verity/protocols/run/verifier/remote", "verity/protocols/run/verifier/onsite"):
+    for pkg in ("verity/protocols/remote/verifier/lean", "verity/protocols/onsite/verifier/lean"):
         (tree / pkg).mkdir(parents=True)
     (tree / "benchmarks" / "one_stage").mkdir(parents=True)
     (tree / "benchmarks" / "one_stage" / "composite.py").write_text(FAKE_COMPOSITE)
@@ -6293,7 +6293,7 @@ UNSHOWN = {"remote-v1": ["COMPOSITE remote-v1: NOT_ESTABLISHED the tree is no gi
            "onsite": ["COMPOSITE onsite: NOT_ESTABLISHED the product cites no listed guarantee"]}
 #: Onsite's run as served_table.py's pearl-plus piece sets it: remote v1 composes beside onsite where the tree has its Lean
 ONSITE_POUW = {"POUW": "pearlplus"}
-REMOTE_V1_MAIN = "verity/protocols/run/verifier/remote/RemoteV1Main.lean"
+REMOTE_V1_MAIN = "verity/protocols/remote/verifier/lean/RemoteV1Main.lean"
 #: composite.py and the files of the tree it loads, at their paths in the tree
 COMPOSITE_FILES = ("benchmarks/one_stage/composite.py", "verity/protocols/proof/spot/verifier/one_stage/lean_child.py",
                    "verity/protocols/proof/spot/verifier/one_stage/settings.py", "verity/lean_process.py")
@@ -6332,7 +6332,7 @@ def test_the_composite_leaves_out_a_pous_or_wipe_case_that_is_not_its_pieces_and
     _script(bin_ / "lake", f'mkdir -p .lake/build/bin && cp {tmp_path}/lean ".lake/build/bin/$2"')
     _script(bin_ / "systemd-run", "exit 1")
     _script(bin_ / "prlimit", PRLIMIT.format(seen=tmp_path / "prlimit.seen"))
-    for pkg in ("verity/protocols/run/verifier/remote", "verity/protocols/run/verifier/onsite"):
+    for pkg in ("verity/protocols/remote/verifier/lean", "verity/protocols/onsite/verifier/lean"):
         (tree / pkg).mkdir(parents=True)
     (tree / REMOTE_V1_MAIN).touch()
     _copy_composite(tree)
@@ -6397,7 +6397,7 @@ def test_the_composite_takes_no_case_from_the_attester_pieces_private_directory_
     _script(bin_ / "lake", f'mkdir -p .lake/build/bin && cp {tmp_path}/lean ".lake/build/bin/$2"')
     _script(bin_ / "systemd-run", "exit 1")
     _script(bin_ / "prlimit", PRLIMIT.format(seen=tmp_path / "prlimit.seen"))
-    for pkg in ("protocols/run/verifier/remote", "protocols/run/verifier/onsite"):
+    for pkg in ("protocols/remote/verifier/lean", "protocols/onsite/verifier/lean"):
         (tree / "verity" / pkg).mkdir(parents=True)
     (tree / REMOTE_V1_MAIN).touch()
     _copy_composite(tree)
@@ -6465,7 +6465,7 @@ def test_a_composite_that_printed_no_verdict_is_an_error_and_a_reject_stays_a_re
     _script(bin_ / "lake", f'mkdir -p .lake/build/bin && cp {tmp_path}/lean ".lake/build/bin/$2"')
     _script(bin_ / "systemd-run", "exit 1")
     _script(bin_ / "prlimit", PRLIMIT.format(seen=tmp_path / "prlimit.seen"))
-    (tree / "verity/protocols/run/verifier/remote").mkdir(parents=True)
+    (tree / "verity/protocols/remote/verifier/lean").mkdir(parents=True)
     if lean is None:
         (tree / "benchmarks" / "one_stage").mkdir(parents=True)
         shutil.copy(HERE.parents[2] / COMPOSITE_FILES[0], tree / COMPOSITE_FILES[0])

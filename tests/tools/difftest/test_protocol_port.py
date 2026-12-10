@@ -33,9 +33,9 @@ def _evidence(b: bytes) -> tuple[int, int]:
 def _check(k: int, root: bytes, e: tuple[int, int], delta: str = "1/1000000") -> tuple:
     sampled, passed = e
     if passed < sampled:
-        return "reject", f"{sampled - passed} of {sampled} drawn units failed"
+        return "reject", f"{sampled - passed} of {sampled} sampled proof blocks failed"
     if sampled < k:
-        return "undecided", f"{sampled} of the {k} units drawn"
+        return "undecided", f"{sampled} of the {k} proof blocks sampled"
     profile = {"covered": [], "delta": delta, "drawn": {"unit": sampled},
                "levels": [{"draw": {"subset": k}, "name": "unit", "query": None, "size": sampled}],
                "linked": True, "prescribed": [], "programs": [root.hex()]}

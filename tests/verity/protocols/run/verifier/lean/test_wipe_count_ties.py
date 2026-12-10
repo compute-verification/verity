@@ -111,7 +111,7 @@ def test_the_count_is_on_its_hosts_one_link():
     hardware; the count's own decoder takes both."""
     count, _ = pair(2, alone=False)
     got = R.HOST_SPAN.answer(count)
-    assert got["verdict"] == R.REJECT and "links besides the memory challengers'" in got["reason"]
+    assert got["verdict"] == R.REJECT and "links besides the memory attesters'" in got["reason"]
     assert S.reference(count)["verdict"] == R.ACCEPT
     plain = S.build("honest", 2)
     assert S.reference(plain)["verdict"] == R.ACCEPT
@@ -150,7 +150,7 @@ def test_wipe_link_is_the_leans():
                        (site_with(UPLINK, BARE), "node0")]:
         assert refusal(site, host) is not None, (host, site["links"])
     assert refusal(site_with(UPLINK, BETWEEN, CHALLENGED), "node0") == (
-        "host node0: it has 2 links besides the memory challengers' (eth0, hh0); a count on one of them is not of what "
+        "host node0: it has 2 links besides the memory attesters' (eth0, hh0); a count on one of them is not of what "
         "left on the others")
 
 

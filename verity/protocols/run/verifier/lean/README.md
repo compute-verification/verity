@@ -12,11 +12,11 @@ subprotocols' packages:
   `same id ss components`, the product whose subprotocols `ss` must commit to one record (`Same.lean`), and `tiedSame id
   ss ties components`, `same` whose subprotocols of each tie must name one value (`Tie.lean`); all over blobs
   (`Blobs.lean`); the stub subprotocols (`Stubs.lean`); and the `#guard`s that pin the rules (`Guards.lean`).
-- `core_onsite` (`verity/protocols/run/verifier/onsite`, `Core.Onsite.protocol`, `verity/onsite/v1`): SPOT, the inference-only policy,
+- `core_onsite` (`verity/protocols/onsite/verifier/lean`, `Core.Onsite.protocol`, `verity/onsite/v1`): SPOT, the inference-only policy,
   Pearl+'s run verdict, PoUS, PoUB-P2 (on PoUS's store), network attestation and the memory attester's
   wipe, the policy and SPOT on one registration record, Pearl+'s run on it and its W the one it is chained after, as at
   remote v1, and PoUS and PoUB-P2 on one store (a `tiedSameB`).
-- `core_remote` (`..`): the composite of record `Core.Remote.V1.protocol` (`verity/remote/v1`): SPOT,
+- `core_remote` (`../../../remote/verifier/lean`): the composite of record `Core.Remote.V1.protocol` (`verity/remote/v1`): SPOT,
   the inference-only policy and Pearl+'s run, the policy and SPOT on one registration record and the run's
   commitment naming it (a `tiedSameB`); and H1's development executable `Core.Remote.protocol` (`verity/remote/v0`),
   with PoUW's period in Pearl+'s place and every window of the period on that record, which no configuration names.
@@ -50,7 +50,7 @@ store once (`Core.Onsite.memory`, `verity/onsite/memory/v1`). `product spec` hos
 (`Core.Composites.lists`), which is what `verity.build.build` gives a configuration's parties to walk. A list holds one
 run of each subprotocol: no registration read once at its head, and no loop over a monitoring period's epochs.
 
-These are the only composites a verifier runs. `product IDS id | check | serve` (`verity/protocols/run/verifier/onsite/CoreComposites.lean`,
+These are the only composites a verifier runs. `product IDS id | check | serve` (`verity/protocols/onsite/verifier/lean/CoreComposites.lean`,
 `Core.Composites.ofIds`), which `verity run`'s verifier runs over a configuration's subprotocols, is each composite's
 CLI for its subprotocols, in any order, and refuses every other set, since protocol soundness covers only onsite and
 `verity/remote/v1`: H1's `verity/remote/v0` is refused, and runs only as its development executable. Remote's plain
@@ -58,7 +58,7 @@ sibling (`Core.Site.Registration.Composite.plain`, the inference-only policy's r
 name until its soundness is proved (`Core.Composites.plainRefusal`).
 
 Their security argument, layer by layer from one proof to the training slowdown, is the remote protocol's README
-(`verity/protocols/run/verifier/remote/README.md`, "The security argument, end to end"); onsite shares its layers and adds its own subprotocols'.
+(`verity/protocols/remote/verifier/lean/README.md`, "The security argument, end to end"); onsite shares its layers and adds its own subprotocols'.
 
 ## The protocol
 
@@ -97,14 +97,14 @@ subprotocol accepts its own case, and the commitment is `bind` of the subprotoco
 
 | subprotocol | onsite | remote | `Core.Protocol` | id |
 | --- | --- | --- | --- | --- |
-| network attestation (over the period: its execution phases of transfer blocks certified and proved, and the bound `K` on what left the site) | yes | | `NetworkVerifier.Period.protocol` (`network_check`, `../../../accounting/network/verifier/lean`) | `verity/certifier/v0` |
-| SPOT (the audit on the proofs themselves, one-stage v2's, which it reads as blobs; one-stage v1 and the recursive audit, which its soundness doesn't cover, refused, and the two-stage audit read and checked, accepted while its switch is on, ahead of its proof) | yes | yes | `VStar.Recursive.Sampled.protocol` (`core_vstar_recursive`, `../../../proof/spot_flock/verifier/lean`) | `verity/sampled-proofs/v1` |
+| network attestation (over the period: its execution phases of transfer blocks certified and proved, and the bound `K` on what left the site) | yes | | `NetworkVerifier.Period.protocol` (`network_verifier`, `../../../accounting/network/verifier/lean`) | `verity/certifier/v0` |
+| SPOT (the audit on the proofs themselves, one-stage v2's, which it reads as blobs; one-stage v1 and the recursive audit, which its soundness doesn't cover, refused, and the two-stage audit built and refused by name, `Spot.Levels.TWO_LEVELS_REFUSED`, until a soundness theorem covers its accept) | yes | yes | `VStar.Recursive.Sampled.protocol` (`core_vstar_recursive`, `../../../proof/spot_flock/verifier/lean`) | `verity/sampled-proofs/v1` |
 | PoUW (Pearl+'s run verdict: a workload's retained passes sampled at δ, its credit at Pearl's assumption) | yes | yes | `PouwVerifier.PearlPlus.Protocol.protocol` (`pouw_pearlplus`, `../../../accounting/compute/pouw/verifier/lean/pearlplus`) | `verity/pouw/pearl-plus/v1` |
 | PoUW's period credit (the period's windows credited all or nothing), remote's development composite's work | | | `PouwVerifier.Period.protocol` (`pouw_verifier`, `../../../accounting/compute/pouw/verifier/lean/check`) | `verity/pouw/period/v1` |
-| the inference-only policy (its check: the registered circuit's division into inference blocks within their gate and unregistered-input budgets, and the provenance of the registered information) | yes | yes | `InferenceOnlyVerifier.Protocol.protocol` (`inference_only_check`, `../../../policy/training_detection/inference_only/verifier/lean`) | `verity/inference-only/v0` |
-| PoUS (its check of a run) | yes | | `PousVerifier.RunProtocol.protocol` (`pous_check`, `../../../accounting/memory/pous/verifier/check`) | `verity/pous/p2/v4/run` |
+| the inference-only policy (its check: the registered circuit's division into inference blocks within their gate and unregistered-input budgets, and the provenance of the registered information) | yes | yes | `InferenceOnlyVerifier.Protocol.protocol` (`inference_only_verifier`, `../../../policy/training_detection/inference_only/verifier/lean`) | `verity/inference-only/v0` |
+| PoUS (its check of a run) | yes | | `PousVerifier.RunProtocol.protocol` (`pous_verifier`, `../../../accounting/memory/pous/verifier/check`) | `verity/pous/p2/v4/run` |
 | PoUB-P2 (its session over PoUS's store) | yes | | `Poub.P2Protocol.protocol` (`poub`, `../../../accounting/memory/poub/verifier/lean`) | `verity/remote-bandwidth/p2/v0` |
-| the wipe (the memory attester's streamed-label wipe of the period) | yes | | `MemoryAttester.WipeProtocol.protocol` (`core_memory_challenger`, `../../../accounting/memory/pous/attester/lean`) | `verity/wipe/v0` |
+| the wipe (the memory attester's streamed-label wipe of the period) | yes | | `MemoryAttester.WipeProtocol.protocol` (`core_memory_attester`, `../../../accounting/memory/pous/attester/lean`) | `verity/wipe/v0` |
 
 Every subprotocol of both products is ported to its own `Core.Protocol`.
 

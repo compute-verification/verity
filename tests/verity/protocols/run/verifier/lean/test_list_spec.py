@@ -22,7 +22,7 @@ from verity.runtime import loop
 pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
 
 ROOT = Path(__file__).resolve().parents[6]
-ONSITE, REMOTE = "verity/protocols/run/verifier/onsite", "verity/protocols/run/verifier/remote"
+ONSITE, REMOTE = "verity/protocols/onsite/verifier/lean", "verity/protocols/remote/verifier/lean"
 CHECKS = ("verifier", "prover")
 PARTIES = {"verity/onsite/counted/v1": CHECKS, "verity/onsite/memory/v1": (*CHECKS, "memory"),
            "verity/onsite/v1": (*CHECKS, "network", "memory"), "verity/remote/v1": CHECKS}

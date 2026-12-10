@@ -51,6 +51,17 @@ Registered functions (all `Name_v1`):
   DeepGemmFp8Linear{K,N}            (x: K bf16, w: N x K e4m3, ws: cdiv(N,128) x K/128 f32) -> (q, s, y: N bf16)
   FlashInferFp8Linear{K,N}          (x, w, ws as above) -> y: N bf16
   ScaledMmFp8BlockGrouped{H,K,N,G}  (q: H x K e4m3, s: H x K/G f32, w: H x N x K e4m3, ws: H x cdiv(N,G) x K/G f32) -> H x N bf16
+  ScaledMmMxf8BlockCoordinate{K}    (q: K e4m3, s: K/128 UE8M0, wrow: K e4m3, sw: K/128 UE8M0) -> bf16
+  ScaledMmMxf8Block{K,N}            (q, s, w: N x K e4m3, ws: cdiv(N,128) x K/128 UE8M0) -> N bf16
+  Fp8GroupQuantUe8m0Byte{K}         (x: K bf16) -> (q: K e4m3, s: K/128 UE8M0)
+  DeepGemmFp8LinearMxf8{K,N}        (x, w, ws: cdiv(N,128) x K/128 UE8M0) -> (q, s, y: N bf16)
+
+On sm_100 and sm_103 vLLM selects `DeepGemmFp8BlockScaledMMKernel` for every block-FP8 linear at every M (FlashInfer's block-scale
+GEMM is sm_90 only), with `use_deep_gemm_e8m0`: the input quantiser is the packed register kernel (`use_ue8m0`, `column_major_scales`,
+`tma_aligned_scales`), whose scales are `Fp8GroupQuantUe8m0`'s stored as UE8M0 bytes four to an int32, and the weight scales are
+the requantised powers of two's bytes, one per 128 x 128 block (`transform_sf_into_required_layout` repeats each over its block's
+rows).  DeepGEMM's sm100 kernel hands both byte rows to `tcgen05.mma kind::mxf8f6f4.block_scale.scale_vec::1X` and accumulates the
+whole K in tensor memory: `ScaledMmMxf8Block`, K/32 `BlackwellE4m3Mxf8Dot32` steps a coordinate, no f32 scale multiply.
 
 `ScaledMmFp8BlockGrouped` is `fp8_einsum("bhr,hdr->bhd", recipe=(1, 128, 128))` on one token (csrc/apis/einsum.hpp:232-239,
 deepseek_v4/nvidia/ops/o_proj.py:28-73): DeepSeek-V4's `wo_a` at TP8 is H = 2 local groups, K = 4096 (8 heads x 512, the e4m3 words
@@ -61,13 +72,14 @@ from __future__ import annotations
 
 from verity.circuits.defs import bind, composite, primitive
 from verity.circuits.ops.fp32 import f32_of, ftz_bits
-from verity.circuits.ops.prims import const
+from verity.circuits.ops.prims import UE8M0, ZERO32, BlackwellE4m3Mxf8Dot32, const
 from verity.circuits.ops.scalar import BIT, F32Fminf, F32Neg
 from verity.circuits.refs import Coll, concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
 from verity_vllm.definitions.registry import dsa as D
 from verity_vllm.definitions.registry import fp8 as F8
+from verity_vllm.definitions.registry.boolean_gate_ops import Ue8m0CeilByte
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry.fp8 import E4M3, FP8_BLOCK, weight_blocks
 from verity_vllm.definitions.registry.prims import BF16, F32
@@ -277,5 +289,100 @@ def ScaledMmFp8BlockGrouped(B, S, xq, sx, w, ws):
     return B.batch(bind(F8.ScaledMmFp8BlockSharedScale, K=S.K, N=S.N, G=S.G), xq, sx, w, ws, axes=(0, 0, 0, 0))
 
 
+#: the sm_100 GEMM's callees: (the k32 step, the cast, the zero accumulator, the UE8M0 byte of a scale word)
+SM100_WORD = (BlackwellE4m3Mxf8Dot32, P.F2fpBf16, lambda B: B.call(ZERO32), Ue8m0CeilByte)
+
+
+def mxf8_coordinate_sig(S, T=WORD_TYPES, U8=UE8M0):
+    """(xq: K e4m3, sx: K/128 UE8M0, wrow: K e4m3, sw: K/128 UE8M0) -> bf16."""
+    bf16, e4m3, _ = T
+    nk = S.K // FP8_BLOCK
+    return (("xq", Array(S.K, e4m3)), ("sx", Array(nk, U8)), ("wrow", Array(S.K, e4m3)), ("sw", Array(nk, U8))), bf16
+
+
+def mxf8_block_sig(S, T=WORD_TYPES, U8=UE8M0):
+    """(xq: K e4m3, sx: K/128 UE8M0, w: N x K e4m3, ws: cdiv(N, 128) x K/128 UE8M0) -> N bf16."""
+    bf16, e4m3, _ = T
+    nk = S.K // FP8_BLOCK
+    return ((("xq", Array(S.K, e4m3)), ("sx", Array(nk, U8)), ("w", Array(S.N, Array(S.K, e4m3))),
+             ("ws", Array(weight_blocks(S.N, FP8_BLOCK), Array(nk, U8)))), Array(S.N, bf16))
+
+
+def byte_quant_sig(S, T=WORD_TYPES, U8=UE8M0):
+    """(x: K bf16) -> (q: K e4m3, s: K/128 UE8M0)."""
+    bf16, e4m3, _ = T
+    return (("x", Array(S.K, bf16)),), Tuple(Array(S.K, e4m3), Array(S.K // FP8_BLOCK, U8))
+
+
+def mxf8_linear_sig(S, T=WORD_TYPES, U8=UE8M0):
+    """(x: K bf16, w: N x K e4m3, ws: cdiv(N, 128) x K/128 UE8M0) -> (q, s: K/128 UE8M0, y: N bf16)."""
+    bf16, e4m3, _ = T
+    nk = S.K // FP8_BLOCK
+    return ((("x", Array(S.K, bf16)), ("w", Array(S.N, Array(S.K, e4m3))), ("ws", Array(weight_blocks(S.N, FP8_BLOCK), Array(nk, U8)))),
+            Tuple(Array(S.K, e4m3), Array(nk, U8), Array(S.N, bf16)))
+
+
+def mxf8_coordinate(B, K: int, ops, xq, sx, wrow, sw):
+    """`ScaledMmMxf8BlockCoordinate_v1`'s body over ``ops`` (`SM100_WORD`'s form)."""
+    dot, cast, zero, _ = ops
+    if K % FP8_BLOCK:
+        raise ValueError(f"ScaledMmMxf8BlockCoordinate: K={K} is not a multiple of {FP8_BLOCK}")
+    acc = zero(B)
+    for st in range(K // 32):
+        g = 32 * st // FP8_BLOCK
+        acc = B.call(dot, acc, xq[32 * st:32 * st + 32], wrow[32 * st:32 * st + 32], sx[g], sw[g])
+    return B.call(cast, acc)
+
+
+def mxf8_block(B, K: int, N: int, coord, xq, sx, w, ws, T=WORD_TYPES):
+    """`ScaledMmMxf8Block_v1`'s body: the N coordinates ``coord``, column n over `w[n]` and the scale row `ws[n // 128]`."""
+    parts = [B.batch(coord, xq, sx, w[nb * FP8_BLOCK:min((nb + 1) * FP8_BLOCK, N)], ws[nb], axes=(None, None, 0, None))
+             for nb in range(weight_blocks(N, FP8_BLOCK))]
+    return Coll(Array(N, T[0]), concat([p.refs for p in parts]))
+
+
+def byte_quant(B, quant, byte, x):
+    """`Fp8GroupQuantUe8m0Byte_v1`'s body: ``quant``'s (q, s), each scale word's byte ``byte``."""
+    q = B.call(quant, x)
+    return tuple_of(q[0], B.batch(byte, q[1], axes=(0,)))
+
+
+_SM100_CONF = ("model-untested as composed: the k32 step is BlackwellE4m3Mxf8Dot32_v1 (exact-model-tested at cc 10.0 and cc 10.3), "
+               "read from DeepGEMM 8b1392b9's cc 10.x fp8_gemm_nt (its 1d1d kernel: tcgen05.mma kind::mxf8f6f4.block_scale "
+               "with the UE8M0 scales packed four to an int32, the whole K in one TMEM accumulator from scale-d = 0); "
+               "tests/properties/deepgemm_capture_gpu.py is its hardware check")
+
+
+@composite("ScaledMmMxf8BlockCoordinate", 1, ["K"], mxf8_coordinate_sig, conformance=_SM100_CONF)
+def ScaledMmMxf8BlockCoordinate(B, S, xq, sx, wrow, sw):
+    """One bf16 output word of DeepGEMM's sm_100 block-FP8 GEMM: K/32 `BlackwellE4m3Mxf8Dot32_v1` steps in ascending k from +0, step
+    st reading the UE8M0 bytes `sx[st // 4]` and `sw[st // 4]` of its 128-wide k block; then `cvt.rn.bf16.f32`.  No f32 scale
+    multiply: the scales are exponents inside the step."""
+    return mxf8_coordinate(B, S.K, SM100_WORD, xq, sx, wrow, sw)
+
+
+@composite("ScaledMmMxf8Block", 1, ["K", "N"], mxf8_block_sig, conformance=_SM100_CONF)
+def ScaledMmMxf8Block(B, S, xq, sx, w, ws):
+    """DeepGEMM `fp8_gemm_nt` on sm_100 on one token row: the N coordinates (`ScaledMmMxf8BlockCoordinate_v1{K}`), column n over
+    the weight row `w[n]` and the byte row `ws[n // 128]`; N need not be a multiple of 128."""
+    return mxf8_block(B, S.K, S.N, bind(ScaledMmMxf8BlockCoordinate, K=S.K), xq, sx, w, ws)
+
+
+@composite("Fp8GroupQuantUe8m0Byte", 1, ["K"], byte_quant_sig, conformance=_UE8M0_CONF)
+def Fp8GroupQuantUe8m0Byte(B, S, x):
+    """`per_token_group_quant_fp8(x, 128, column_major_scales=True, use_ue8m0=True, tma_aligned_scales=True)` on sm_100 on one bf16
+    row: `Fp8GroupQuantUe8m0_v1{K,128}`, each power-of-two scale stored as its UE8M0 byte (the exponent field,
+    `Ue8m0CeilByte_v1`), the bytes four to an int32 in the served tensor."""
+    return byte_quant(B, bind(Fp8GroupQuantUe8m0, K=S.K, G=FP8_BLOCK), Ue8m0CeilByte, x)
+
+
+@composite("DeepGemmFp8LinearMxf8", 1, ["K", "N"], mxf8_linear_sig, conformance=_SM100_CONF)
+def DeepGemmFp8LinearMxf8(B, S, x, w, ws):
+    """The block-FP8 linear on sm_100 (`DeepGemmFp8BlockScaledMMKernel` at every M) on one token row: `Fp8GroupQuantUe8m0Byte_v1{K}`,
+    then `ScaledMmMxf8Block_v1{K,N}` over the weights' UE8M0 block bytes; returns (q, s, y), the three values vLLM materialises."""
+    return linear(B, bind(Fp8GroupQuantUe8m0Byte, K=S.K), bind(ScaledMmMxf8Block, K=S.K, N=S.N), x, w, ws, True)
+
+
 DEEPGEMM_COMPOSITES = [Fp8Ue8m0Ceil, Fp8GroupScaleUe8m0, Fp8GroupQuantUe8m0Group, Fp8GroupQuantUe8m0, FlashInferFp8Quant1x128Group,
-                       FlashInferFp8Quant1x128, DeepGemmFp8Linear, FlashInferFp8Linear, ScaledMmFp8BlockGrouped]
+                       FlashInferFp8Quant1x128, DeepGemmFp8Linear, FlashInferFp8Linear, ScaledMmFp8BlockGrouped,
+                       ScaledMmMxf8BlockCoordinate, ScaledMmMxf8Block, Fp8GroupQuantUe8m0Byte, DeepGemmFp8LinearMxf8]

@@ -20,9 +20,10 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
     - `accounting/`: the accounting layer: `compute/pouw`, `memory/pous`, `memory/poub` and `network`, each attester
       inside its accounting protocol. Compilation, which comes first, has no directory yet.
     - `policy/`: the policy layer, `training_detection/inference_only`.
+    - `remote/` and `onsite/`: the two lists of subprotocols an auditor accepts, each a spec (`verifier/lean/`):
+      `remote/`, an auditor with no devices at the datacenter; `onsite/`, one with devices there.
     - `run/`: no protocol: the whole run's verifier. Its `verifier/` holds the Lean that makes the subprotocols'
-      verdicts one (`lean/`), the two lists of subprotocols it accepts (`remote/`, an auditor with no devices at the
-      datacenter; `onsite/`, one with devices there) and the auditor device's challenger service (`live_challenger/`).
+      verdicts one (`lean/`) and the auditor device's challenger service (`live_challenger/`).
     - `registration/`: the registration protocol (its site log's types are still in `interface/`).
     - `interface/`: the spec format and `build`, in Lean, beside the interface each check implements.
     - `experimental/`: the protocols being tried that no configuration lists (`dither/`, `pearl_c4/`).

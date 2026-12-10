@@ -8,8 +8,8 @@ public import Proofs.Properties.Spec.ListWithFuel
 
 The policy's entry uses no id that Pearl+'s or SPOT's uses (`Properties.Remote.policy_apart_work`,
 `Properties.Remote.policy_apart_sampled`). The policy's entry is sound at the parameters it
-takes (`listedHolds`, by `Properties.Remote.listedSound` and `entryHolds`), and among the prover's, so the list is sound
-for it (`Core.Spec.ListWith.listSoundWith`).
+takes, in any list (`listedHoldsOf`, by `Properties.Remote.listedSound` and `entryHoldsOf`) and in remote's
+(`listedHolds`), and among the prover's, so the list is sound for it (`Core.Spec.ListWith.listSoundWith`).
 -/
 
 @[expose] public section
@@ -19,12 +19,22 @@ namespace Properties.Remote.Policy
 open Core Core.Spec
 open Lean (Json)
 
+/-- **The policy's entry, as a list whose subprotocols `same` commit to one record and which `ties` tie holds it, is
+sound at 0** for `RunHeld` of its run up to its bit at the parameters it takes from the statement, on every device
+family and for every fuel. -/
+theorem listedHoldsOf (same : List String) (ties : List Composition.Tie) (pp : Json) (x : Composition.Stated)
+    (device : Party → Nat → Device) (fuel : Nat) :
+    (Remote.V1.policyOf same ties).listed.spec.SoundFor pp x device fuel
+      (fun run => ∃ q, (Remote.V1.policyOf same ties).paramsIn pp x = .ok q ∧ RunHeld q (resultOf run.log)) 0 :=
+  listedSound (Remote.V1.policyOf same ties) (fun q _ R => RunHeld q R) (fun q x => entryHoldsOf same ties q x) pp x
+    device fuel
+
 /-- **The policy's entry, as remote's list holds it, is sound at 0** for `RunHeld` of its run up to its bit at the
 parameters it takes from the statement, on every device family and for every fuel. -/
 theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
     policy.listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, policy.paramsIn pp x = .ok q ∧ RunHeld q (resultOf run.log)) 0 :=
-  listedSound policy (fun q _ R => RunHeld q R) (fun q x => entryHolds q x) pp x device fuel
+  listedHoldsOf Remote.V1.tied Remote.V1.ties pp x device fuel
 
 /-- **The list of remote's entries is sound at 0** for `RunHeld` of the policy's run inside it, up to its bit, at the
 parameters the policy's entry takes from its statement, on every device family and for every fuel. -/

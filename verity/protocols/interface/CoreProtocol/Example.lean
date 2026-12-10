@@ -26,16 +26,16 @@ open Lean (Json)
 open Flock (V)
 
 structure Evidence where
-  drawn : Nat
+  sampled : Nat
   passed : Nat
 
 def check (k : Nat) (root : ByteArray) (e : Evidence) : Outcome Nat Integrity :=
-  if e.passed < e.drawn then .reject s!"{e.drawn - e.passed} of {e.drawn} drawn units failed"
-  else if e.drawn < k then .undecided s!"{e.drawn} of the {k} units drawn"
+  if e.passed < e.sampled then .reject s!"{e.sampled - e.passed} of {e.sampled} sampled proof blocks failed"
+  else if e.sampled < k then .undecided s!"{e.sampled} of the {k} proof blocks sampled"
   else .accept e.passed
     { programs := #[Flock.hexOf root], prescribed := #[], linked := true, covered := #[],
-      levels := #[{ name := "unit", query := none, size := e.drawn, draw := some (.subset k) }],
-      delta := ⟨1, 1000000⟩, drawn := #[("unit", e.drawn)] }
+      levels := #[{ name := "unit", query := none, size := e.sampled, draw := some (.subset k) }],
+      delta := ⟨1, 1000000⟩, drawn := #[("unit", e.sampled)] }
 
 private def field (j : Json) (k : String) : V Nat :=
   match j.getObjValAs? Nat k with
@@ -75,10 +75,10 @@ private def rootHex : String := Flock.hexOf root
   "\"verdict\":\"accept\"}"
 #guard run "{\"k\":2}" "{\"drawn\":2,\"passed\":1}" ==
   "{\"commitment\":\"" ++ rootHex ++ "\",\"profile\":null,\"protocol\":\"verity/example/v0\",\"public\":null," ++
-  "\"reason\":\"1 of 2 drawn units failed\",\"verdict\":\"reject\"}"
+  "\"reason\":\"1 of 2 sampled proof blocks failed\",\"verdict\":\"reject\"}"
 #guard run "{\"k\":3}" "{\"drawn\":2,\"passed\":2}" ==
   "{\"commitment\":\"" ++ rootHex ++ "\",\"profile\":null,\"protocol\":\"verity/example/v0\",\"public\":null," ++
-  "\"reason\":\"2 of the 3 units drawn\",\"verdict\":\"undecided\"}"
+  "\"reason\":\"2 of the 3 proof blocks sampled\",\"verdict\":\"undecided\"}"
 -- non-canonical parameters, a short root and malformed evidence are rejections, never errors
 #guard (protocol.answer "{ \"k\": 2 }".toUTF8 root "{\"drawn\":2,\"passed\":2}".toUTF8).verdict == .reject
 #guard (protocol.answer "{\"k\":2}".toUTF8 ByteArray.empty "{\"drawn\":2,\"passed\":2}".toUTF8).digest.isNone
@@ -178,9 +178,9 @@ private def specRun (params evidence : String) (commitment : ByteArray := specRo
 
 #guard specRun "{\"k\":2}" "{\"drawn\":2,\"passed\":2}" == (true, [])
 #guard specRun "{\"k\":2}" "{\"drawn\":2,\"passed\":1}" ==
-  (false, ["verity/example/v0: reject: 1 of 2 drawn units failed"])
+  (false, ["verity/example/v0: reject: 1 of 2 sampled proof blocks failed"])
 #guard specRun "{\"k\":3}" "{\"drawn\":2,\"passed\":2}" ==
-  (false, ["verity/example/v0: undecided: 2 of the 3 units drawn"])
+  (false, ["verity/example/v0: undecided: 2 of the 3 proof blocks sampled"])
 #guard specRun "{\"k\":2}" "{\"drawn\":2,\"passed\":2}" ⟨#[7]⟩ ==
   (false, ["verity/example/v0: reject: commitment: a root is 32 bytes, not 1"])
 -- parameters that are not canonical JSON are the protocol's refusal, and so the run's

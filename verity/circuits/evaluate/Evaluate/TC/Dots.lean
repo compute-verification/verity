@@ -6,7 +6,7 @@ public import Evaluate.TC.Fp4
 /-!
 # The tensor-core dot primitives
 
-The seven accumulator steps `verity.circuits.ops.prims` registers, each one accumulator coordinate of one instruction:
+The eight accumulator steps `verity.circuits.ops.prims` registers, each one accumulator coordinate of one instruction:
 the accumulator word and the operand words in parameter order (the walk gives a gate the leaves of its operands, so an
 `Array<16, BF16>` operand is 16 words). Each is the total step of `Evaluate.TC.Spec`, `Evaluate.TC.Fp8Atom` or
 `Evaluate.TC.Fp4` on its pipeline, and names the Security definition it must equal on the primitive's domain (the
@@ -35,6 +35,11 @@ def hopperE4m3Dot32 (acc : Nat) (a b : List Nat) : Nat := hopperE4m3K32.step acc
 /-- `BlackwellE4m3QmmaDot32_v1`: `tc_dot_total_e4m3(BLACKWELL_SM120_E4M3_M16N8K32, acc, a, b)`, sm_120's 26-bit adder. Must
 equal `Pouw.PearlC.sm120Step acc (fun i => a[i]) (fun i => b[i])`. -/
 def blackwellE4m3Dot32 (acc : Nat) (a b : List Nat) : Nat := sm120E4m3.step acc (a.map code) (b.map code)
+
+/-- `BlackwellE4m3Mxf8Dot32_v1`: `tc_dot_total_e4m3_scaled(BLACKWELL_SM100_E4M3, acc, a, b, sa, sb)`, one k32 step of
+`tcgen05.mma` kind::mxf8f6f4 with one UE8M0 byte an operand. Security: none yet. -/
+def blackwellE4m3Mxf8Dot32 (acc : Nat) (a b : List Nat) (sa sb : Nat) : Nat :=
+  sm100E4m3.stepScaled acc (a.map code) (b.map code) sa sb
 
 /-- `BlackwellE5m2QmmaDot32_v1`: `tc_dot_total_e5m2(BLACKWELL_SM120_E5M2_M16N8K32, acc, a, b)`. Security: none yet. -/
 def blackwellE5m2Dot32 (acc : Nat) (a b : List Nat) : Nat := sm120E5m2.stepE5m2 acc (a.map code) (b.map code)
