@@ -1,0 +1,20 @@
+# The Site's move (`python3 tools/move/rename.py --map tools/move/site_map.toml`): the Site and its example leave the
+# interface's package for their own, `verity/site/lean/` (`core_site`, libraries `CoreSite` and `CoreSiteExample`).
+# Their declarations keep their namespaces (`Core.Site`, `Core.Site.Example`), so no lock record moves, and no lock roots
+# either module. The rules for [words] are `tests/tools/move/fixtures/rename_map.toml`'s; the example's words come
+# first, since the Site's would rename it too.
+
+[rewrite]
+exclude = [
+    "archive/**",
+    "tools/move/**",
+    "**/CHANGELOG.md",
+    "tools/research/src/research/store/moves.json",
+    "**/fixtures/**",
+]
+
+[words]
+"verity/protocols/interface/CoreProtocol/SiteExample" = "verity/site/lean/CoreSiteExample"
+"verity/protocols/interface/CoreProtocol/Site" = "verity/site/lean/CoreSite"
+"CoreProtocol.SiteExample" = "CoreSiteExample"
+"CoreProtocol.Site" = "CoreSite"
