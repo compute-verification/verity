@@ -322,8 +322,9 @@ private def LATE_HELD : Held :=
 #guard (challenge TOY 2 (timedHeld [(labelOf 0, 0, 1000), (labelOf 1, 1000, 2001)])).toOption == some .empty
 
 private def evidenceOf (ended : String) : ByteArray :=
-  (text (WipeProtocol.Evidence.toJson ⟨some { commitment := commitment TOY (bytesOf SESSION_ID 5),
-    salt := bytesOf 64 6, ended, startMark := .empty, fillStartNs := 0, fillEndNs := 0,
+  (text (WipeProtocol.Evidence.toJson ⟨some {
+    commitment := commitment TOY (bytesOf SESSION_ID 5), salt := bytesOf 64 6, ended := ended, startMark := .empty,
+    fillStartNs := 0, fillEndNs := 0,
     batches := #[⟨0, 0, 1, 0, 1000, 0, bytesOf 64 0⟩, ⟨1, 1, 1, 1000, 2001, 1, bytesOf 64 0⟩], scheme := "s",
     publicKey := bytesOf 2 1, signature := bytesOf 2 2 }, none⟩)).toOption.getD .empty
 
