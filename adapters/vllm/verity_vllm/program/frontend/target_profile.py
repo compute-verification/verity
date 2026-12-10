@@ -406,29 +406,23 @@ class TargetProfile:
 
     def effective_flash_attn_version(self) -> int:
         """The FA version vLLM d9105ea80 selects for this profile: the declared knob, else the selector's default for the declared
-        capability (`fa_utils.get_flash_attn_version` step 1: cc 9.x -> 3 when the wheel ships FA3; cc 10.x -> 4 only when the wheel ships
+        capability, its GEMM target's `flash_attn_default` (2 where none is registered; `fa_utils.get_flash_attn_version` step 1: cc 9.x -> 3 when the wheel ships FA3; cc 10.x -> 4 only when the wheel ships
         FA4, which the pinned build does not (`is_fa_version_supported(4)` is False: read back 2 on a cc-10.0-declared build); else 2).
         A Blackwell target is unregistered here regardless (the GEMM target registry refuses first).  The builder verifies this mirror
         against the instantiated layers (`profile_mismatches`)."""
         if self.flash_attn_version is not None:
             return self.flash_attn_version
-        return 3 if self.compute_capability[0] == 9 else 2
+        from verity_vllm.program.frontend.gemm_targets import registered_target
+        t = registered_target(self.compute_capability)
+        return 2 if t is None else t.flash_attn_default
 
     @property
     def tensor_core_family(self) -> str:
-        """The registered k16 tensor-core pipeline family of the capability: `ampere` (sm_80/8.6/8.9: `AmpereBF16TcDot16`, one
-        registered function serves all — `silicon_total.AMPERE_BF16_DOT16_TOTAL`), `hopper` (sm_90: `HopperBF16WgmmaDot16`;
-        Hawkeye's `HOPPER_BF16_M16N8K16` and the wgmma re-measurement share the 16:26:-133 pipeline, so FA2's `mma.sync` and
-        the GEMM's `wgmma` on an H100 are one registered step), `blackwell_consumer` (sm_120, cc 12.0 exactly: `mma.sync` only, on
-        the same 16:26:-133 pipeline, so `HopperBF16WgmmaDot16` again).  Anything else is `unregistered:<cc>` (rules refuse)."""
-        major = self.compute_capability[0]
-        if major == 8:
-            return "ampere"
-        if major == 9:
-            return "hopper"
-        if self.compute_capability == (12, 0):
-            return "blackwell_consumer"
-        return f"unregistered:{self.capability_str}"
+        """The registered k16 tensor-core pipeline family of the capability: its GEMM target record's `family` (`gemm_targets.GemmTarget`;
+        `targets.TARGETS` registers each family's step and chains), else `unregistered:<cc>` (rules refuse)."""
+        from verity_vllm.program.frontend.gemm_targets import registered_target
+        t = registered_target(self.compute_capability)
+        return t.family if t is not None and t.family is not None else f"unregistered:{self.capability_str}"
 
     @property
     def device_name(self) -> str | None:

@@ -292,7 +292,7 @@ end Flips
 
 section Game
 
-variable {W : Type} (alg : (p : Party) → p.Reads W → Algorithm) (device : Party → Nat → Device)
+variable {W : Type} (alg : (p : Party) → p.Reads W → Algorithm) (device : Party → Nat → Capabilities)
 
 /-- **One step of the game of any party list**, against the prover `P`. -/
 theorem prob_step (l : List Party) (P : Prover) (Ev : Run → Prop) (fuel : Nat) (st : State) :
@@ -342,7 +342,7 @@ theorem nodup_all_parties (specs : List Spec) : (Spec.all specs).parties.Nodup :
 
 /-- What a party besides the prover holds of entry `k`'s run is what it holds of the list's run inside entry `k`,
 where the two runs share their entries a party besides the prover holds and its arrival times. -/
-theorem holdsAt_entry_of (device : Party → Nat → Device) (σL σS : State) (k : Nat) {q : Party} (hq : q ≠ .prover)
+theorem holdsAt_entry_of (device : Party → Nat → Capabilities) (σL σS : State) (k : Nat) {q : Party} (hq : q ≠ .prover)
     (hsh : shared σS.run.log = shared (σL.run.log.inside k)) (har : ∀ t, σS.arrival t q = σL.arrival t q) :
     holdsAt device σS q = (holdsAt device σL q).inside k := by
   unfold holdsAt

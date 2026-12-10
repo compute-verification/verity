@@ -28,6 +28,7 @@ class ObserverConfig:
     snapshot_dir: Path | None = None
     snapshot_max_bytes: int = 32 << 20
     snapshot_max_bytes_op: int | None = None   # limit at dispatcher-call events (None: snapshot_max_bytes); Triton launches keep the full limit
+    snapshot_roots: bool = False         # the weight and buffer roots' bytes once, at the first snapshot step (event -1): a run without a checkpoint
     arena_bytes: int = 1 << 30
     draft: bool = False                  # "record" only: the speculator's `propose` as the step's phase "draft", its model's tensors as roots
 
@@ -58,7 +59,7 @@ def make_header(engine: Engine, workload: dict, *, adapter_revision: str, wheel_
                                             vllm_commit=vllm_commit, sampling=workload["sampling"])
     notes["reenter_impls"] = {op: reenter_impl_name(op) for op in ("vllm.unified_attention_with_output", "vllm.unified_kv_cache_update")}
     notes["phases"] = ("forward = inside the model's root forward; other = the runner's input preparation / post-forward work inside "
-                       "execute_model; sample = runner.sample (lm_head GEMM + sampler)")
+                       "execute_model; sample = runner.sample on V2 (lm_head GEMM + sampler), model.compute_logits + runner._sample on V1")
     notes["observer_sync"] = ("no observer-issued synchronisation; step facts + sampled ids are copied D2H asynchronously behind a "
                               "CUDA event and read at the next step start; torch.cuda.synchronize only at the end of snapshot steps")
     if extra_notes:

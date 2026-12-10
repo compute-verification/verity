@@ -23,7 +23,7 @@ open Lean (Json)
 sound at 0** for `RunHeld` of its run up to its bit at the parameters it takes from the statement, on every device
 family and for every fuel. -/
 theorem listedHoldsOf (same : List String) (ties : List Composition.Tie) (pp : Json) (x : Composition.Stated)
-    (device : Party → Nat → Device) (fuel : Nat) :
+    (device : Party → Nat → Capabilities) (fuel : Nat) :
     (Remote.V1.policyOf same ties).listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, (Remote.V1.policyOf same ties).paramsIn pp x = .ok q ∧ RunHeld q (resultOf run.log)) 0 :=
   listedSound (Remote.V1.policyOf same ties) (fun q _ R => RunHeld q R) (fun q x => entryHoldsOf same ties q x) pp x
@@ -31,7 +31,7 @@ theorem listedHoldsOf (same : List String) (ties : List Composition.Tie) (pp : J
 
 /-- **The policy's entry, as remote's list holds it, is sound at 0** for `RunHeld` of its run up to its bit at the
 parameters it takes from the statement, on every device family and for every fuel. -/
-theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat) :
     policy.listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, policy.paramsIn pp x = .ok q ∧ RunHeld q (resultOf run.log)) 0 :=
   listedHoldsOf Remote.V1.tied Remote.V1.ties pp x device fuel
@@ -39,7 +39,7 @@ theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat
 /-- **The list of remote's entries is sound at 0** for `RunHeld` of the policy's run inside it, up to its bit, at the
 parameters the policy's entry takes from its statement, on every device family and for every fuel. -/
 def ListHolds : Prop :=
-  ∀ (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Capabilities) (fuel : Nat),
     (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, policy.paramsIn pp.1 x.1 = .ok q ∧ RunHeld q (resultOf (run.log.inside 0))) 0
 

@@ -49,13 +49,13 @@ theorem back_bytes (a b : Nat) (c : Flip (a + b)) : back c.bytes a b = ((Flip.sp
   · simp [Equiv.sumArrowEquivProdArrow, Equiv.arrowCongr, finSumFinEquiv]
 
 /-- Each entry of a list at its parameters and statement, in order. -/
-def entries : (specs : List Spec) → Specs.Params specs → Specs.Statement specs →
+def entries : (specs : List Spec) → Specs.Params specs → Specs.Statements specs →
     List ((S : Spec) × S.Params × S.Statement)
   | [], _, _ => []
   | S :: rest, (pp, pps), (x, xs) => ⟨S, pp, x⟩ :: entries rest pps xs
 
 /-- The move of the list verifier's walk in the entry `E` at place `j`, on what the verifier holds of the list's run. -/
-def entryMove (E : (S : Spec) × S.Params × S.Statement) (j : Nat) (held : Log) (d : Device) : Move :=
+def entryMove (E : (S : Spec) × S.Params × S.Statement) (j : Nat) (held : Log) (d : Capabilities) : Move :=
   if E.1.parties.contains .verifier then build E.1 E.2.1 .verifier E.2.2 () (held.inside j) d else .done none
 
 /-- The walk goes on past an entry whose move is this. -/
@@ -102,7 +102,7 @@ def lookup (kept : List (Party × String × ByteArray)) (p : Party) (id : String
 section Sim
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device) (P : Prover)
+  (device : Party → Nat → Capabilities) (P : Prover)
 
 /-- The moves of the list verifier's walk in each entry at `σ` with the randomness `r`, where entry `k`'s is `mk`. -/
 def movesWith (σ : State) (r : Nat → Option ByteArray) (mk : Move) : List (Nat × Move) :=

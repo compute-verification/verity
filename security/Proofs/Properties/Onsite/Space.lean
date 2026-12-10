@@ -29,7 +29,7 @@ open PousVerifier
 
 /-- **A fold of exchanges**: the verifier is no party to either round of one, so the fold adds two entries to what it
 holds for each exchange and leaves the log as it was. -/
-theorem lastHeld_exchanges {d : Device} {id : String} {parties : List Party} {pp : RunSpec.Params} {count : Nat}
+theorem lastHeld_exchanges {d : Capabilities} {id : String} {parties : List Party} {pp : RunSpec.Params} {count : Nat}
     {index : Nat → Held → ByteArray} {deadline : Option Nat} {next : Order Unit} {M : Log} {h : Held}
     {w : Option Waits} {h' : Held}
     (hl : LastHeld d (RunSpec.exchanges pp count index deadline next) id parties M h w h') :
@@ -41,7 +41,7 @@ theorem lastHeld_exchanges {d : Device} {id : String} {parties : List Party} {pp
 
 /-- **The verifier's walk of PoUS's order that reaches its last round** read the session id at place 0 and the
 evidence at `recordAt pp + 2`, holds their bytes there, and the check accepts what it holds. -/
-theorem lastHeld_space {P : Protocol} {pp : RunSpec.Params} {x : Json} {d : Device} {id : String}
+theorem lastHeld_space {P : Protocol} {pp : RunSpec.Params} {x : Json} {d : Capabilities} {id : String}
     {parties : List Party} {M : Log} {h' : Held} (hl : LastHeld d (RunSpec.order P pp x) id parties M #[] none h') :
     ∃ s e : Entry, M.message RunSpec.SESSION_AT = some s ∧
       (M.without RunSpec.SESSION_AT).message (RunSpec.recordAt pp + 2) = some e ∧
@@ -96,7 +96,7 @@ abbrev entry : Spec := Core.Onsite.space.hosted.spec
 /-- **PoUS's entry is sound at 0** for `RunHeld` of its run up to its bit, on every device family and for every
 fuel. -/
 def EntryHolds : Prop :=
-  ∀ (pp : RunSpec.Params) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : RunSpec.Params) (x : Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat),
     entry.SoundFor pp x device fuel (fun run => RunHeld pp (resultOf run.log)) 0
 
 theorem entryHolds : EntryHolds := fun pp x =>

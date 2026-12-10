@@ -62,7 +62,8 @@ _CONF = ("exact-model-tested; B300 (cc 10.3; vLLM d9105ea80's vendored FA4 hd256
          "glm53_b300_prefill_capture (record {record}, run {run_record}), 17 masked prefills of 2049 to 32768 keys (varlen, and "
          "contexts of 2048 to 16384 with 4096 or 8192 new), every one of the 360,288,256 output, lse and merged words equal to the "
          "kernel's twin, and 131 sampled rows to the Definitions; TRT-LLM's twin refuted on 77 rows (tests/program/data keeps two "
-         "heads)").format(record=_B300["record"], run_record=_B300["run_record"])
+         "heads); the Build refuses the masked route by name (`vllm_dsa_dense.MASKED_REFUSED`), so no Program binds these "
+         "Definitions").format(record=_B300["record"], run_record=_B300["run_record"])
 
 NEG_INF, ONE, HALF, LN2 = 0xFF800000, 0x3F800000, 0x3F000000, 0x3F317218
 #: ex2_emulation_2's clamp, its rounding constant 2^23 + 2^22 and its polynomial's coefficients from degree 1 to 3 (utils.POLY_EX2)

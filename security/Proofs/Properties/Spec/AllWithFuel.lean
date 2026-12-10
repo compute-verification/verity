@@ -256,15 +256,15 @@ end Coins
 
 section Flip
 
-theorem lastMove_not_flip (q : Party) (d : Device) (id : String) (check : View Unit → Flock.V Unit) (M : Log)
+theorem lastMove_not_flip (q : Party) (d : Capabilities) (id : String) (check : View Unit → Flock.V Unit) (M : Log)
     (h : Held) (n : Nat) : lastMove q d id check M h ≠ .flip n := by
   unfold lastMove
   dsimp only
   split <;> split <;> simp
 
 /-- A list party's walk flips only in an entry: where every entry's move passes, it is no flip. -/
-theorem runs_walk_flip (d : Device) (check : View Unit → Flock.V Unit) (q : Party) (hq : q ≠ .prover) :
-    ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statement specs) {W : Type}
+theorem runs_walk_flip (d : Capabilities) (check : View Unit → Flock.V Unit) (q : Party) (hq : q ≠ .prover) :
+    ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statements specs) {W : Type}
       (input : W → Specs.Input specs) (sid : String) (parties : List Party) (g : q.Reads W) (M : Log) (h : Held)
       (w : Option Waits),
     ahead (((entries specs pps xs).zipIdx h.size).map fun (E, j) => (j, innerAt q hq g E j M d)) = none →
@@ -312,7 +312,7 @@ theorem runs_walk_flip (d : Device) (check : View Unit → Flock.V Unit) (q : Pa
 section Party
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device) (q : Party) (hq : q ≠ .prover) (σ : State) (turn : Turn)
+  (device : Party → Nat → Capabilities) (q : Party) (hq : q ≠ .prover) (σ : State) (turn : Turn)
   (hkl : k < (entries specs pp x).length)
 
 include hq in
@@ -452,7 +452,7 @@ theorem flipSize_none {m : Move} (h : ∀ n, m ≠ .flip n) : flipSize m = none 
 section Couple
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device) (P : Prover) (S : Spec) (ppS : S.Params) (xS : S.Statement) (G : Run → Prop)
+  (device : Party → Nat → Capabilities) (P : Prover) (S : Spec) (ppS : S.Params) (xS : S.Statement) (G : Run → Prop)
 
 /-- The list's game from `σ` for `fuel` steps against `P`: the probability of `EvL`. -/
 noncomputable def probL (fuel : Nat) (σ : State) : ℝ≥0∞ :=
@@ -684,7 +684,7 @@ theorem flipsAvg_mono (move : Party → (Nat → Option ByteArray) → Move) (ps
   flipsAvg_mono_of move ps hn _ f g fun ρ hH _ => h ρ hH
 
 variable {specs : List Spec} {pp : (Spec.all specs).Params} {x : (Spec.all specs).Statement} {k : Nat}
-  {device : Party → Nat → Device} {P : Prover} {S : Spec} {ppS : S.Params} {xS : S.Statement} (G : Run → Prop)
+  {device : Party → Nat → Capabilities} {P : Prover} {S : Spec} {ppS : S.Params} {xS : S.Statement} (G : Run → Prop)
 
 include G in
 /-- **The entry's game, one step**, against the prover against entry `k`, whose turn is the one its plan at the list's
@@ -827,7 +827,7 @@ end Fuel
 section Sound
 
 theorem rel_empty_with (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-    (S : Spec) (uses : String → Prop) (device : Party → Nat → Device) (P : Prover) :
+    (S : Spec) (uses : String → Prop) (device : Party → Nat → Capabilities) (P : Prover) :
     Rel specs pp x k S uses device P {} {} where
   shared := by simp [Log.inside]
   count := rfl
@@ -839,7 +839,7 @@ theorem rel_empty_with (specs : List Spec) (pp : (Spec.all specs).Params) (x : (
 simulation holds from the start, against every list prover. -/
 def InvariantWith : Prop :=
   ∀ (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat) (S : Spec)
-    (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Device) (P : Prover) (G : Run → Prop),
+    (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Capabilities) (P : Prover) (G : Run → Prop),
     (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩ → Party.prover ∈ S.parties → Party.verifier ∈ S.parties →
     (∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i) →
     ∃ J : State → State → Prop, J {} {} ∧ @Invariant specs pp x k device P S ppS xS G J
@@ -848,7 +848,7 @@ def InvariantWith : Prop :=
 inside it. -/
 def RejectsWithout : Prop :=
   ∀ (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat) (S : Spec)
-    (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Device) (fuel : Nat) (P : Prover) (G : Run → Prop),
+    (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Capabilities) (fuel : Nat) (P : Prover) (G : Run → Prop),
     (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩ → Party.verifier ∉ S.parties →
     Game.prob (fun run => run.bit = true ∧ ¬ G (resultOf (run.log.inside k)))
       ((Spec.all specs).game pp x device fuel) ((Spec.all specs).play pp x device fuel P) = 0
@@ -898,9 +898,9 @@ section Reject
 open Properties.Spec.Loop
 
 /-- Where the walk over the runs of a list accepts, every entry holds the verifier. -/
-theorem runs_accept_all (d : Device) (id : String) (parties : List Party) (check : View Unit → Flock.V Unit)
+theorem runs_accept_all (d : Capabilities) (id : String) (parties : List Party) (check : View Unit → Flock.V Unit)
     (hc : ∀ view, check view = .ok () → Held.accepts (view.held.extract 0 view.held.size) = true) :
-    ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statement specs) {W : Type}
+    ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statements specs) {W : Type}
       (input : W → Specs.Input specs) (L : Log) (h : Held) (w : Option Waits) (q : Nat),
     (Specs.runs specs pps xs input (.last check)).walk .verifier d id parties () L h w = .output [] q (.ok ()) →
       ∀ E ∈ entries specs pps xs, Party.verifier ∈ E.1.parties
@@ -930,7 +930,7 @@ theorem runs_accept_all (d : Device) (id : String) (parties : List Party) (check
 /-- Where entry `k` does not hold the verifier, the list verifier never accepts. -/
 theorem all_rejects {specs : List Spec} {pp : (Spec.all specs).Params} {x : (Spec.all specs).Statement} {k : Nat}
     {S : Spec} {ppS : S.Params} {xS : S.Statement} (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩)
-    (hv : Party.verifier ∉ S.parties) (L : Log) (d : Device) (q : Nat) :
+    (hv : Party.verifier ∉ S.parties) (L : Log) (d : Capabilities) (q : Nat) :
     build (Spec.all specs) pp .verifier x () L d ≠ .output [] q (.ok ()) := by
   intro hw
   have hc : ∀ view : View Unit,
@@ -999,11 +999,11 @@ section InvW
 open Properties.Spec.Loop
 
 variable {specs : List Spec} {pp : (Spec.all specs).Params} {x : (Spec.all specs).Statement} {k : Nat}
-  {device : Party → Nat → Device} {P : Prover} (S : Spec) (ppS : S.Params) (xS : S.Statement)
+  {device : Party → Nat → Capabilities} {P : Prover} (S : Spec) (ppS : S.Params) (xS : S.Statement)
 
 /-- **The invariant of the simulation**: the list's run has bit 0, every entry of either run is before its count, and
 every message entry `k`'s verifier holds that it sends to no one in the run itself is before `reach`. -/
-def InvW (device : Party → Nat → Device) (σL σS : State) : Prop :=
+def InvW (device : Party → Nat → Capabilities) (σL σS : State) : Prop :=
   σL.run.bit = false ∧ (∀ e ∈ σL.run.log, e.time < σL.run.log.size + σL.run.waits) ∧
     (∀ e ∈ σS.run.log, e.time < σS.run.log.size + σS.run.waits) ∧
     Fresh S.parties (S.order ppS xS) (holdsAt device σS .verifier)
@@ -1121,7 +1121,7 @@ theorem resultOf_push_ne (L : Log) (e : Entry) (hs : e.sender ≠ .verifier) : r
   simp only [resultOf, h1]
 
 include hk in
-theorem doneW_next {device : Party → Nat → Device} {G : Run → Prop} {σ : State} (hD : Done S ppS xS k device G σ)
+theorem doneW_next {device : Party → Nat → Capabilities} {G : Run → Prop} {σ : State} (hD : Done S ppS xS k device G σ)
     (turn : Turn) (ρ : Party → Nat → Option ByteArray) (R : Run) (c : ByteArray)
     (hs : step (sendAt device σ turn) turn.first ((Spec.all specs).parties.map fun q =>
       (q, moveAt (fun q g => build (Spec.all specs) pp q x g) device σ turn (ρ q) q)) σ.run = .inr R) :
@@ -1173,7 +1173,7 @@ theorem doneW_next {device : Party → Nat → Device} {G : Run → Prop} {σ : 
 
 include hk in
 /-- **Once entry `k`'s verifier has its bit**, the list's game never has `EvL`. -/
-theorem doneW_le (device : Party → Nat → Device) (P : Prover) (G : Run → Prop) :
+theorem doneW_le (device : Party → Nat → Capabilities) (P : Prover) (G : Run → Prop) :
     ∀ fuel σ, Done S ppS xS k device G σ → probL specs pp x k device P G fuel σ ≤ 0
   | 0, σ, hD => by simp [probL, gameOf, playOf, Game.prob, EvL, hD.1]
   | fuel + 1, σ, hD => by
@@ -1218,7 +1218,7 @@ open Properties.Spec.Loop
 entry's end has `EvS`, from states the simulation relates and at which `InvW` holds. -/
 def AfterWith : Prop :=
   ∀ (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat) (S : Spec)
-    (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Device) (P : Prover) (G : Run → Prop),
+    (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Capabilities) (P : Prover) (G : Run → Prop),
     (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩ → Party.prover ∈ S.parties → Party.verifier ∈ S.parties →
     (∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i) →
     ∀ σL σS ρS (c : ByteArray) RS RL, InvW S ppS xS device σL σS →

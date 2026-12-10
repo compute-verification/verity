@@ -1,12 +1,11 @@
-"""Observe the in-process V2 `GPUModelRunner` step by step into the raw observation log (the capture), and build the run
-header the log opens with.
+"""Observe the in-process `GPUModelRunner`, V2 or V1 (`runner_kind`), step by step into the capture; build its header.
 
 Step observation.  In the pinned wheel the worker calls `runner.execute_model(scheduler_output)` (input preparation
-+ model forward; the result stays in `runner.execute_model_state`) and then `runner.sample_tokens(...)`, which
-calls `runner.sample(hidden_states, input_batch, grammar_output)` (lm_head GEMM, sampler).  Both instance methods
-are wrapped (pattern `capture.py:679-720`); the observer mode is entered separately in each, with phase "forward"
-(the runner's own input-preparation dispatcher calls / Triton kernels before the model's root forward carry phase
-"other" when module hooks are on) and phase "sample".  Dummy / profile runs and empty steps are passed through.
++ model forward; the result stays in `runner.execute_model_state`) and then `runner.sample_tokens(...)`, which on V2
+calls `runner.sample(hidden_states, input_batch, grammar_output)` (lm_head GEMM, sampler) and on V1
+`runner._sample(logits, spec_decode_metadata)` (the sampler; V1's lm_head GEMM ends execute_model and takes phase "sample").
+Both are wrapped, each observed under its own phase, "forward" or "sample" (input preparation before the model's root
+forward is "other" when module hooks are on); dummy / profile runs and empty steps pass through.
 The speculator's `propose`, after `sample`, is observed only under the opt-in draft phase (`capture_draft`).
 
 Log order requires `StepStart` (whose facts are known only after input preparation) before the step's dispatch
@@ -14,32 +13,27 @@ events, and `SampleEnd` needs the sampled ids: the step's events are **buffered 
 buffers the model actually read (`input_ids`, `positions`, the first layer's slot mapping, `logits_indices`, the
 gathered block table) and the sampled ids are copied D2H *asynchronously* into pinned host memory right after the
 forward / after `sample`, behind a CUDA event, and the step is written out at the start of the next step (or at
-close), when the runner itself has long synchronised on its own output copy.  The observer therefore adds no
-synchronisation of its own, except `torch.cuda.synchronize()` at the end of a step for which snapshots were
-requested, and inside one each time its copies fill the pinned arena (the arena's are written out, and it is reused).
+close), after the runner has synchronised on its own output copy.  The observer synchronises only at the end of a
+step with snapshots, and inside one each time its copies fill the pinned arena (which is written out and reused).
 
 Roots: every `named_parameters()` / `named_buffers()` entry (`Root(role=weight|buffer)`, incl. the rotary
-`cos_sin_cache`); the runner's KV caches and input buffers are registered as `StorageAlloc(origin="external")`
-with a `Note` naming them (they are not roots: their contents are produced inside the observed computation).
-Prompt rows become `Root(role=prompt_token, view=<one-element row view of input_ids>, values=[id])`; decode rows
-become `StepLink(step, row, request_id, src_step, value)` where `src_step` is the step whose `SampleEnd` produced
-the token (tracked per request from the sampler outputs).
+`cos_sin_cache`); the KV caches and input buffers, which the observed computation fills, are not roots but
+`StorageAlloc(origin="external")` with a `Note` naming them.  A prompt row is `Root(role=prompt_token, values=[id])`
+on its one-element view of input_ids; a decode row is `StepLink(step, row, request_id, src_step, value)`, `src_step`
+the step whose `SampleEnd` produced the token.
 
 Snapshots (evidence path, `--snapshot-steps`): after every recorded dispatcher call / Triton launch of a listed
 step, every non-root tensor argument / output is copied D2H (async, pinned arena, stream-ordered right after the
 call) as the raw bytes of the storage range the view spans; the files are content-addressed (sha256) under
 `values/<step>/` with an index in `snapshots.json`.  Tensors larger than `snapshot_max_bytes` whose one dimension
 equals the KV cache's page count are snapshotted per (leading index, page-in-use) sub-view; other oversize
-tensors are listed in the index as skipped.  `snapshot_max_bytes_op` (optional, lower) is the limit applied at
-dispatcher-call events only: a large buffer produced by a Triton launch is then copied once, at the launch (where the
-Compute's output snapshot is looked up), and not again at every aten view / custom-op call that touches it (the
-pinned copies of one step are the capture's peak host memory; OLMoE's fused-MoE intermediates at a 2048-token
-prefill are 64 MiB x ~23 events x 16 layers).  Skipped entries record which limit applied.
+tensors are listed as skipped, with the limit that applied.  `snapshot_max_bytes_op` (optional, lower) applies at
+dispatcher-call events only, so a large buffer a Triton launch produces is copied once, at the launch, and not at
+every aten view or custom-op call that touches it: one step's pinned copies are the capture's peak host memory.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
 import time
 from collections.abc import Callable
@@ -69,10 +63,12 @@ from verity_vllm.observe.events import (
 )
 from verity_vllm.observe.log import LogWriter
 from verity_vllm.observe.observer import (
+    PY_ENTRY_PATHS,
     EmptyMode,
     ModuleNamer,
     Observer,
     Recorder,
+    py_entry,
 )
 from verity_vllm.observe.pinned import (
     DEVICE_BACKED,
@@ -81,11 +77,19 @@ from verity_vllm.observe.pinned import (
     device_backed,
     spanned_bytes,
     storage_bytes_view,
+    write_once,
+)
+from verity_vllm.observe.runners import (
+    SAMPLE_METHOD,
+    input_buffers,
+    live_step,
+    runner_kind,
+    scheduled_block_rows,
 )
 from verity_vllm.observe.storage import StorageAdapter
 from verity_vllm.records.schema_ids import CAPTURE_SNAPSHOTS_SCHEMA
 
-__all__ = ["Capture", "ObserverConfig"]
+__all__ = ["Capture", "ObserverConfig", "runner_kind"]
 
 
 class Capture:
@@ -97,6 +101,7 @@ class Capture:
                  config: ObserverConfig | None = None, log: Callable[..., None] = print) -> None:
         self.engine = engine
         self.runner = engine.runner
+        self.runner_kind = runner_kind(self.runner)
         self.model = engine.model
         self.cfg = config or ObserverConfig()
         self.log = log
@@ -108,6 +113,7 @@ class Capture:
         self.namer: ModuleNamer | None = None
         self.root_allocs: set[int] = set()
         self.roots: list[Root] = []
+        self._root_tensors: list[tuple[ViewDesc, torch.Tensor]] = []
         self.step_index = 0
         self._cur: _Step | None = None
         self._pending: _Step | None = None
@@ -162,11 +168,17 @@ class Capture:
                 self._install_root_phase_hooks()
             if cfg.triton:
                 triton_adapter.install(self.rec)
+            self._install_py_entries()
             if cfg.snapshot_steps:
                 self.rec.after_call = self._after_call
                 self.rec.after_launch = self._after_launch
         self._wrap_runner()
         self.installed = True
+
+    def _install_py_entries(self) -> None:
+        for name, (site, attr) in PY_ENTRY_PATHS.items():
+            self._hooks.at_import(site, lambda m, name=name, attr=attr: hasattr(m, attr) and self._hooks.wrap(
+                m, attr, lambda fn, name=name: py_entry(self.rec, name, fn)))
 
     def uninstall(self) -> None:
         if not self.installed:
@@ -219,16 +231,16 @@ class Capture:
                         self._write(e)
                     r = Root(view, role, prefix + name)
                     self.roots.append(r)
+                    if role in ("weight", "buffer"):
+                        self._root_tensors.append((view, t))
                     self._write(r)
 
     def _install_external_buffers(self) -> None:
         named: dict[str, dict] = {}
-        ib = getattr(self.runner, "input_buffers", None)
-        for attr in ("input_ids", "positions"):
-            t = getattr(ib, attr, None)
+        for name, t in input_buffers(self.runner, self.runner_kind):
             if isinstance(t, torch.Tensor) and t.numel():
                 v = self.storage.view_of(t, origin="external")
-                named[f"input_buffers.{attr}"] = {"alloc": v.alloc, "shape": list(v.shape), "dtype": v.dtype}
+                named[name] = {"alloc": v.alloc, "shape": list(v.shape), "dtype": v.dtype}
         kvs = getattr(self.runner, "kv_caches", None) or []
         layer_of_alloc: dict[int, list[str]] = {}
         modules = list(self.model.named_modules())
@@ -281,7 +293,8 @@ class Capture:
 
     def _wrap_runner(self) -> None:
         runner, cap = self.runner, self
-        orig_execute, orig_sample = runner.execute_model, runner.sample
+        sample_name = SAMPLE_METHOD[self.runner_kind]
+        orig_execute, orig_sample = runner.execute_model, getattr(runner, sample_name)
 
         def execute_model(scheduler_output, *a, **kw):
             capture_draft.close_awaiting(self)
@@ -299,35 +312,42 @@ class Capture:
                 cap._after_forward(st)
             return out
 
-        def sample(hidden_states, input_batch, grammar_output, *a, **kw):
+        def sample(*a, **kw):
             st = cap._cur
             if st is None:
-                return orig_sample(hidden_states, input_batch, grammar_output, *a, **kw)
+                return orig_sample(*a, **kw)
             t0 = time.perf_counter()
             try:
-                res = cap._run_observed(lambda: orig_sample(hidden_states, input_batch, grammar_output, *a, **kw), phase="sample")
+                res = cap._run_observed(lambda: orig_sample(*a, **kw), phase="sample")
             finally:
                 st.sample_s = time.perf_counter() - t0
             if cap.cfg.mode == "record":
-                cap._after_sample(st, res, input_batch)
+                cap._after_sample(st, res)
             else:
                 cap._end_timing_only(st)
             return res
 
         self._hooks.patch(runner, "execute_model", execute_model)
-        self._hooks.patch(runner, "sample", sample)
+        self._hooks.patch(runner, sample_name, sample)
 
         if self.drafter is not None:
             capture_draft.patch_propose(self)
 
         # the logits tensor is the return value of model.compute_logits (V2 runner: sample() -> compute_logits ->
-        # sampler); record its ViewDesc only (no tensor reference is kept)
-        model = self.model
+        # sampler); record its ViewDesc only (no tensor reference is kept).  The V1 runner computes the logits at the end of
+        # execute_model, so their launches take phase "sample" there, as V2's do inside sample().
+        model, rec, v1 = self.model, self.rec, self.runner_kind == "v1"
         if hasattr(model, "compute_logits"):
             orig_cl = model.compute_logits
 
             def compute_logits(*a, **kw):
-                out = orig_cl(*a, **kw)
+                prev = rec.phase
+                if v1 and rec.active and prev != "draft":
+                    rec.phase = "sample"
+                try:
+                    out = orig_cl(*a, **kw)
+                finally:
+                    rec.phase = prev
                 st = cap._cur
                 if st is not None and cap.cfg.mode == "record" and isinstance(out, torch.Tensor) and self.rec.phase != "draft":
                     try:
@@ -371,7 +391,28 @@ class Capture:
             self._arena.reset()
             self._snap_pending = []
             self._kv_blocks_in_step = []
+            if self.cfg.snapshot_roots and self._root_tensors:
+                self._snapshot_weights(st)
         return st
+
+    def _snapshot_weights(self, st: _Step) -> None:
+        """Every weight and buffer root's spanned bytes, written synchronously as event -1 (before every call), once."""
+        assert self.cfg.snapshot_dir is not None
+        t0 = time.perf_counter()
+        from torch.utils._python_dispatch import _disable_current_modes
+        with _disable_current_modes():
+            for view, t in self._root_tensors:
+                if t.numel():
+                    off, nbytes = spanned_bytes(t)
+                    sha, fname, wrote = write_once(Path(self.cfg.snapshot_dir), st.step,
+                                                   storage_bytes_view(t, off, nbytes).cpu().numpy().tobytes(), self._snap_files)
+                    self._snap_bytes += wrote
+                    self._snap_index.append({"event": -1, "path": "root", "view": view.to_json(), "dtype": view.dtype,
+                                             "shape": list(view.shape), "strides": list(view.strides), "byte_offset": off,
+                                             "nbytes": nbytes, "layout": "spanned-storage-bytes", "sha256": sha, "file": fname,
+                                             "step": st.step})
+        self._root_tensors = []
+        self.timing["snapshot_s"] += time.perf_counter() - t0
 
     def _pin(self, name: str, n: int, dtype: torch.dtype, shape: tuple[int, ...] | None = None) -> torch.Tensor:
         """A (cached, grow-only) pinned host buffer for the async D2H copies of the step facts."""
@@ -386,44 +427,30 @@ class Capture:
     def _after_forward(self, st: _Step) -> None:
         """Host-side facts + async D2H copies of the buffers the model read (stream-ordered after the forward)."""
         try:
-            ems = self.runner.execute_model_state
-            ib = ems.input_batch
-            from verity_vllm.engine.engine_driver import external_id
-
-            n = int(ib.num_reqs)
-            qsl = np.asarray(ib.query_start_loc_np[: n + 1]).astype(np.int64).copy()
-            nct = np.asarray(ib.num_computed_tokens_np[:n]).astype(np.int64).copy()
-            idx = np.asarray(ib.idx_mapping_np[:n]).astype(np.int64).copy()
-            num_tokens = int(ib.num_tokens)
-            num_padded = int(ib.num_tokens_after_padding)
-            req_ids = [external_id(r) for r in ib.req_ids[:n]]
-            rs = self.runner.req_states
-            prompt_len = {rid: int(rs.prompt_len.np[int(idx[i])]) for i, rid in enumerate(req_ids)}
-            bt = self.runner.block_tables
-            nblocks = [int(bt.num_blocks.np[0, int(idx[i])]) for i in range(n)] if bt.num_kv_cache_groups else [0] * n
-            block_size = int(self.runner.kv_cache_config.kv_cache_groups[0].kv_cache_spec.block_size)
-            st.facts = {"n": n, "qsl": qsl, "nct": nct, "req_ids": req_ids, "num_tokens": num_tokens, "num_padded": num_padded,
-                        "prompt_len": prompt_len, "nblocks": nblocks, "block_size": block_size,
-                        "num_logits": int(ib.logits_indices.numel())}
-            st.input_ids_view = self.storage.view_of(ib.input_ids)
-            st.positions_view = self.storage.view_of(ib.positions)
+            live = live_step(self.runner, self.runner_kind)
+            n, qsl, nct, req_ids, num_tokens = live.n, live.qsl, live.nct, live.req_ids, live.num_tokens
+            nblocks = live.nblocks(0) if live.ngroups else [0] * n
+            block_size = live.block_size(0)
+            st.facts = {"n": n, "qsl": qsl, "nct": nct, "req_ids": req_ids, "num_tokens": num_tokens, "num_padded": live.num_padded,
+                        "prompt_len": live.prompt_len, "nblocks": nblocks, "block_size": block_size,
+                        "num_logits": int(live.logits_indices.numel())}
+            st.input_ids_view = self.storage.view_of(live.input_ids)
+            st.positions_view = self.storage.view_of(live.positions)
             # async D2H of the tiny buffers the model actually read
-            ids = self._pin("input_ids", num_tokens, ib.input_ids.dtype)
-            ids.copy_(ib.input_ids[:num_tokens], non_blocking=True)
-            pos = self._pin("positions", num_tokens, ib.positions.dtype)
-            pos.copy_(ib.positions[:num_tokens], non_blocking=True)
-            li = self._pin("logits_indices", int(ib.logits_indices.numel()), ib.logits_indices.dtype)
-            li.copy_(ib.logits_indices, non_blocking=True)
-            sm = ems.slot_mappings_by_layer
-            slot_src = None
+            ids = self._pin("input_ids", num_tokens, live.input_ids.dtype)
+            ids.copy_(live.input_ids[:num_tokens], non_blocking=True)
+            pos = self._pin("positions", num_tokens, live.positions.dtype)
+            pos.copy_(live.positions[:num_tokens], non_blocking=True)
+            li = self._pin("logits_indices", int(live.logits_indices.numel()), live.logits_indices.dtype)
+            li.copy_(live.logits_indices, non_blocking=True)
+            sm = live.slot_mappings
             if sm:
                 first = next(iter(sm.values()))
                 st.facts["slot_mapping_layer"] = next(iter(sm.keys()))
-                slot_src = first[:num_tokens]
                 slots = self._pin("slots", num_tokens, first.dtype)
-                slots.copy_(slot_src, non_blocking=True)
-            if bt.num_kv_cache_groups and n:
-                gathered = bt.input_block_tables[0]
+                slots.copy_(first[:num_tokens], non_blocking=True)
+            if live.ngroups and n:
+                gathered = live.table(0)
                 maxb = max(nblocks) if nblocks else 0
                 if maxb:
                     bts = self._pin("block_tables", n * maxb, gathered.dtype, (n, maxb))
@@ -432,24 +459,24 @@ class Capture:
             # layers vs global layers): every group has its own block tables and slot mapping into the SAME physical KV
             # tensors, and the fields above are group 0's only.  Record every group (+ its layer names, so the fold can
             # address a layer's KV rows by ITS group).  Single-group runs record nothing extra (byte-identical logs).
-            ngroups = int(bt.num_kv_cache_groups or 0)
+            ngroups = live.ngroups
             if ngroups > 1 and n:
                 try:
                     groups_meta = []
                     kv_groups = self.runner.kv_cache_config.kv_cache_groups
                     for g in range(ngroups):
                         layers = [str(x) for x in getattr(kv_groups[g], "layer_names", [])]
-                        nb_g = [int(bt.num_blocks.np[g, int(idx[i])]) for i in range(n)]
+                        nb_g = live.nblocks(g)
                         maxb_g = max(nb_g) if nb_g else 0
                         if maxb_g:
-                            gathered_g = bt.input_block_tables[g]
+                            gathered_g = live.table(g)
                             bts_g = self._pin(f"block_tables_g{g}", n * maxb_g, gathered_g.dtype, (n, maxb_g))
                             bts_g.copy_(gathered_g[:n, :maxb_g], non_blocking=True)
                         sm_layer = next((ln for ln in layers if sm and ln in sm), None)
                         if sm_layer is not None:
                             slots_g = self._pin(f"slots_g{g}", num_tokens, sm[sm_layer].dtype)
                             slots_g.copy_(sm[sm_layer][:num_tokens], non_blocking=True)
-                        groups_meta.append({"layers": layers, "block_size": int(kv_groups[g].kv_cache_spec.block_size),
+                        groups_meta.append({"layers": layers, "block_size": live.block_size(g),
                                             "nblocks": nb_g, "slot_layer": sm_layer})
                     st.facts["kv_groups"] = groups_meta
                 except Exception as e:  # noqa: BLE001 - recorded, never silent: the StepStart then carries `ngroups` EMPTY
@@ -463,7 +490,7 @@ class Capture:
             self.errors.append({"where": "after_forward", "step": st.step, "error": repr(e)[:400]})
             st.facts.setdefault("error", repr(e)[:400])
 
-    def _after_sample(self, st: _Step, res: Any, input_batch: Any) -> None:
+    def _after_sample(self, st: _Step, res: Any) -> None:
         try:
             so = res[0] if isinstance(res, tuple) else res
             sampled = so.sampled_token_ids
@@ -732,19 +759,12 @@ class Capture:
         if self._kv_blocks_in_step or self._cur is None:
             return self._kv_blocks_in_step
         try:
-            bt = self.runner.block_tables
-            rs = self.runner.req_states
             blocks: set[int] = set()
             # [r8 E-cleanup, hybrid KV cache] the pages of EVERY KV-cache group: with several groups the physical tensors
             # are shared and a group-1 layer's rows live in group-1 pages (group 0 alone left them un-snapshotted)
-            for g in range(int(bt.num_kv_cache_groups or 1)):
-                for rid in self._cur.facts.get("sched_req_ids", []):
-                    ri = rs.req_id_to_index.get(rid)
-                    if ri is None:
-                        continue
-                    count = int(bt.num_blocks.np[g, ri])
-                    if count:
-                        blocks.update(int(b) for b in bt.block_tables[g].gpu[ri, :count].cpu().tolist())
+            for table, count in scheduled_block_rows(self.runner, self.runner_kind, self._cur.facts.get("sched_req_ids", [])):
+                if count:
+                    blocks.update(int(b) for b in table[:count].cpu().tolist())
             self._kv_blocks_in_step = sorted(blocks)
         except Exception as e:  # noqa: BLE001
             self.errors.append({"where": "blocks_in_use", "error": repr(e)[:300]})
@@ -757,25 +777,11 @@ class Capture:
         t0 = time.perf_counter()
         torch.cuda.synchronize()
         self.timing["sync_s"] += (t1 := time.perf_counter()) - t0
-        d = Path(self.cfg.snapshot_dir) / "values" / str(st.step)
-        d.mkdir(parents=True, exist_ok=True)
         for item in self._snap_pending:
-            host: torch.Tensor = item["host"]
             entry = item["entry"]
-            data = host.numpy().tobytes()
-            sha = hashlib.sha256(data).hexdigest()
-            # content-addressed across steps: identical bytes seen at an earlier step share that step's file.  (Before the
-            # generalization sweep the entry pointed at values/<this step>/ even when the bytes had been written under an
-            # earlier step: 4430 of 16334 index entries of a 16-step SmolLM2 capture named files that did not exist.)
-            fname = self._snap_files.get(sha)
-            if fname is None:
-                fname = f"values/{st.step}/{sha[:16]}.bin"
-                (Path(self.cfg.snapshot_dir) / fname).write_bytes(data)
-                self._snap_files[sha] = fname
-                self._snap_bytes += len(data)
-            entry["sha256"] = sha
-            entry["file"] = fname
-            entry["step"] = st.step
+            sha, fname, wrote = write_once(Path(self.cfg.snapshot_dir), st.step, item["host"].numpy().tobytes(), self._snap_files)
+            self._snap_bytes += wrote
+            entry.update(sha256=sha, file=fname, step=st.step)
             self._snap_index.append(entry)
         self._snap_pending = []
         self._arena.reset()

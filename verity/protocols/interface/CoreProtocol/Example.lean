@@ -253,7 +253,7 @@ private def answerAt (n : Nat) (passed : Nat) (ξ : ByteArray) : V ByteArray :=
   pure s!"\{\"coins\":\"{Flock.hexOf ξ}\",\"passed\":{passed},\"unit\":{(ξ.get! 0).toNat % n}}".toUTF8
 
 private def liveRun (evidence : ByteArray → V ByteArray) (coin : UInt8 := 5) : Bool × List String :=
-  let device : Party → Nat → Device := fun _ i =>
+  let device : Party → Nat → Capabilities := fun _ i =>
     { now := i, randomness := fun n => some ⟨Array.replicate n coin⟩,
       program := fun id name ξ =>
         if name == Protocol.EVIDENCE then evidence ξ else throw (programRefusal id name) }

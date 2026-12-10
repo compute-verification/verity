@@ -27,7 +27,7 @@ open scoped ENNReal
 
 /-- **`S` is sound for `G` at `δ`**, at `pp`, on the statement `x`, on the devices `device` and for at most `fuel`
 steps: against every prover, the run's bit is 1 while `G` fails of the run with probability at most `δ`. -/
-def SoundFor (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat)
+def SoundFor (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Capabilities) (fuel : Nat)
     (G : Run → Prop) (δ : ℝ≥0∞) : Prop :=
   ∀ P : Prover, Verity.Sound ((S.game pp x device fuel).against (S.play pp x device fuel P)) (fun run => run.bit = true)
     G δ
@@ -36,7 +36,7 @@ def SoundFor (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Na
 computation at that run in `enforced`, the protocol whose one subprotocol is `S` is sound for `enforced` at its layer
 with the error `δ`. -/
 def SoundEnforces : Prop :=
-  ∀ (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat) {C : Type}
+  ∀ (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Capabilities) (fuel : Nat) {C : Type}
     (circuit : Prover → Run → C) (enforced : Run → Set C) (G : Run → Prop) (δ : ℝ≥0∞),
     S.SoundFor pp x device fuel G δ → (∀ P run, G run → circuit P run ∈ enforced run) →
       (Spec.layer enforced δ).Enforces (S.interactionOf pp x device fuel circuit)

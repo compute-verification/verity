@@ -34,7 +34,7 @@ for `G` of its run. -/
 theorem policyList (G : policy.hosted.spec.Params → Composition.Stated → Run → Prop)
     (hG : ∀ pp x device fuel, policy.listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, policy.paramsIn pp x = .ok q ∧ G q x (resultOf run.log)) 0)
-    (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device) (fuel : Nat) :
+    (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Capabilities) (fuel : Nat) :
     (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, policy.paramsIn pp.2.1 x.2.1 = .ok q ∧ G q x.2.1 (resultOf (run.log.inside 1))) 0 := by
   obtain ⟨p0, p1, p2, p3, p4, p5, p6, ⟨⟩⟩ := pp
@@ -51,7 +51,7 @@ theorem policyList (G : policy.hosted.spec.Params → Composition.Stated → Run
 theorem workList (G : work.hosted.spec.Params → Composition.Stated → Run → Prop)
     (hG : ∀ pp x device fuel, work.listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, work.paramsIn pp x = .ok q ∧ G q x (resultOf run.log)) 0)
-    (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device) (fuel : Nat) :
+    (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Capabilities) (fuel : Nat) :
     (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, work.paramsIn pp.2.2.2.1 x.2.2.2.1 = .ok q ∧ G q x.2.2.2.1 (resultOf (run.log.inside 3))) 0 := by
   obtain ⟨p0, p1, p2, p3, p4, p5, p6, ⟨⟩⟩ := pp
@@ -67,7 +67,7 @@ theorem workList (G : work.hosted.spec.Params → Composition.Stated → Run →
 theorem sampledList (G : sampled.hosted.spec.Params → Composition.Stated → Run → Prop)
     (hG : ∀ pp x device fuel, sampled.listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, sampled.paramsIn pp x = .ok q ∧ G q x (resultOf run.log)) 0)
-    (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device) (fuel : Nat) :
+    (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Capabilities) (fuel : Nat) :
     (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, sampled.paramsIn pp.2.2.2.2.2.1 x.2.2.2.2.2.1 = .ok q ∧
         G q x.2.2.2.2.2.1 (resultOf (run.log.inside 5))) 0 := by

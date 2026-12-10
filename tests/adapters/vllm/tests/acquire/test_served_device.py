@@ -67,7 +67,7 @@ def test_a_device_without_a_binding_is_refused_naming_every_one() -> None:
 
 #: each pinned device's card record, by the name it reports
 PINNED_CARDS = {"NVIDIA H200": "h200-sxm-141gb", "NVIDIA RTX PRO 6000 Blackwell Server Edition": "rtx-pro-6000-server",
-                "NVIDIA B200": "b200-sxm-180gb"}
+                "NVIDIA B200": "b200-sxm-180gb", "NVIDIA B300 SXM6 AC": "b300-sxm-270gb"}
 
 
 def test_every_pinned_device_is_registered_on_its_card_record() -> None:
@@ -79,11 +79,16 @@ def test_every_pinned_device_is_registered_on_its_card_record() -> None:
 
 
 def test_a_device_with_its_cards_compute_capability_and_sm_count_binds() -> None:
-    """Each registered name is a pinned device's, and that pin's compute capability and SM count are its card's."""
+    """Each registered name is a pinned device's, and that pin's compute capability and SM count are its card's: naming the card
+    changes neither the bindings nor, for a device whose attention has none (the B300's MLA), the refusal."""
+    def bind(pin: dict, **kw: str) -> object:
+        try:
+            return SD.device_of(pin["compute_capability"], pin["sms"], max_model_len=4096, **kw)
+        except Unmodelled as e:
+            return str(e)
     for name, card in PINNED_CARDS.items():
         pin = BC.device_pin(name)
-        assert SD.device_of(pin["compute_capability"], pin["sms"], card=card, max_model_len=4096) == \
-            SD.device_of(pin["compute_capability"], pin["sms"], max_model_len=4096)
+        assert bind(pin, card=card) == bind(pin)
     assert SD.device_of((12, 0), SMS, card="rtx-pro-6000-server", attention=FA2, max_model_len=4096) == fa2_device()
 
 
