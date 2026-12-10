@@ -26,21 +26,24 @@ import contextvars
 import importlib
 import inspect
 import sys
+import weakref
 from typing import Any
 
 from verity_vllm.engine import hooks
+from verity_vllm.engine.profiles.family_facts import FAMILY_FACTS
 
-SITE = "vllm.models.deepseek_v32.attention"
-CLASS = "DeepseekV32Attention"
+#: the sites of the one family whose facts name them (`FAMILY_FACTS[...]["captured_kv_writes"]`)
+[_SITES] = [facts["captured_kv_writes"] for facts in FAMILY_FACTS.values() if "captured_kv_writes" in facts]
+SITE, CLASS = _SITES["attention"]
+MTP_SITE, MTP_CLASS = _SITES["drafter"]
 #: the pin's line in `forward` that drops the caches when the step has no attention metadata
 BRANCH = "if forward_context.attn_metadata is None or self.use_pcp:"
 #: the attention's eager segment of a breakable capture, where the attention reads its top-k index rows
 EAGER = "_sparse_indexer_and_attn"
-MTP_SITE = "vllm.models.deepseek_v32.nvidia.mtp"
-MTP_CLASS = "DeepseekV32MultiTokenPredictor"
-_ROWS = "verity_compacted_topk_rows"
 
 _LAYER: contextvars.ContextVar[Any] = contextvars.ContextVar("captured_kv_writes_layer", default=None)
+#: each drafter attention's top-k rows as `compact_topk_indices` gathered them, kept while the attention lives
+_ROWS: weakref.WeakKeyDictionary[Any, Any] = weakref.WeakKeyDictionary()
 _HOOKS: hooks.Hooks | None = None
 
 
@@ -88,9 +91,9 @@ def _eager(decorated: Any) -> Any:
     inner = getattr(decorated, "__wrapped__", None)
 
     def eager(self: Any, *args: Any, **kwargs: Any) -> Any:
-        rows = getattr(self, _ROWS, None)
+        rows = _ROWS.get(self)
         if not self.skip_topk:
-            setattr(self, _ROWS, None)
+            _ROWS.pop(self, None)
         elif rows is not None:
             self.topk_indices_buffer[: rows.shape[0]].copy_(rows)
         return (inner or decorated)(self, *args, **kwargs)
@@ -109,7 +112,7 @@ def _compact(original: Any) -> Any:
         for layer in self.layers.values():
             attn = getattr(layer.mtp_block, "self_attn", None)
             if attn is not None and getattr(attn, "topk_indices_buffer", None) is not None:
-                setattr(attn, _ROWS, attn.topk_indices_buffer[:n].clone())
+                _ROWS[attn] = attn.topk_indices_buffer[:n].clone()
         return out
 
     return compact_topk_indices

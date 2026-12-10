@@ -59,9 +59,15 @@ SURFACE = {
     "vllm.forward_context:is_forward_context_available": "whether a forward context is set, which the fused rope asks "
                                                          "before it reads the KV slots",
     "vllm.forward_context:set_forward_context": "a forward context with no attention metadata, for the frontend's export",
+    "vllm.forward_context:get_forward_context": "the step's attention metadata and slot mapping, which captured_kv_writes "
+                                                "hands the DSA attention's KV writes in a breakable capture",
     # compilation and CUDA graphs
     "vllm.compilation:cuda_graph": "CUDAGraphWrapper, whose replays the served compiled source hooks",
     "vllm.compilation:piecewise_backend": "PiecewiseBackend, whose pieces the served compiled source hooks",
+    "vllm.compilation.breakable_cudagraph:BreakableCUDAGraphCapture": "whether a breakable CUDA graph is being captured, "
+                                                                      "the only time captured_kv_writes changes the KV writes",
+    "vllm.compilation.breakable_cudagraph:eager_break_during_capture": "the decorator captured_kv_writes puts back around the "
+                                                                       "attention's eager segment it wraps",
     "vllm.v1.worker:workspace": "the engine's persistent MoE workspace, which export_compat resets",
     "vllm.v1.worker.gpu:cudagraph_utils": "CudaGraphManager, whose captures the served compiled source hooks",
     "vllm.v1.worker.gpu:model_runner": "the V2 model runner, whose CUDA graph dispatch the served compiled source hooks",
