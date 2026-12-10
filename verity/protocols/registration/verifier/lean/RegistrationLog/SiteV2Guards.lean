@@ -1,8 +1,8 @@
 module
 
-public import CoreProtocol.Site
+public import CoreSite
 public import RegistrationLog.SiteCheck
-meta import CoreProtocol.Site
+meta import CoreSite
 meta import RegistrationLog.SiteCheck
 meta import Lean.Data.Json
 

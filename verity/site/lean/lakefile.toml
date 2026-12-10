@@ -1,0 +1,23 @@
+# The Site (`Core.Site`): the registered hardware, its sheets, locations and links folded from the registration log, and
+# the views the protocols read, with an example Site. Code: no Mathlib.
+name = "core_site"
+defaultTargets = ["CoreSite", "CoreSiteExample"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+backward.proofsInPublic = true
+
+[[require]]
+name = "core_base"
+path = "../../circuits/base"
+
+[[require]]
+name = "core_protocol"
+path = "../../protocols/interface"
+
+[[lean_lib]]
+name = "CoreSite"
+
+[[lean_lib]]
+name = "CoreSiteExample"

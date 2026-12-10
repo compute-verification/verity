@@ -20,6 +20,10 @@ name = "core_protocol"
 path = "../../../interface"
 
 [[require]]
+name = "core_site"
+path = "../../../../site/lean"
+
+[[require]]
 name = "core_composition"
 path = "../../../run/verifier/lean"
 
