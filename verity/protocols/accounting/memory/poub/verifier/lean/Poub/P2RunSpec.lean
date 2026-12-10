@@ -298,12 +298,13 @@ def spanOf (o : Json) : Option Nat := ((o.getObjValD "public").getObjValD "span_
 
 /-- What the check publishes, `o`, is the statement `x`, its span no longer than the statement's: the span is read on
 the attester's clock during the run, so the statement, said before it, states a bound, and the reads it credits are
-over at most that long. -/
+over at most that long. The statement's span is that bound and no measurement: a rate, or the time the reads cover, is
+of the span the check publishes. -/
 def within (id : String) (o x : Json) : V Unit := do
   let o ← match spanOf o, spanOf x with
     | some span, some most =>
       if span ≤ most then pure (o.setObjVal! "public" ((o.getObjValD "public").setObjVal! "span_ns" (toJson most)))
-      else throw s!"{id}: {SPAN}"
+      else throw s!"{id}: {SPAN}: {span} ns against {most} ns"
     | _, _ => pure o
   if (← Flock.canon o) != (← Flock.canon x) then throw s!"{id}: {Core.Protocol.OUTPUTS}"
 
@@ -422,7 +423,7 @@ def why : V Unit → Option String
 
 #guard why (within "p" (publishes 8 100) (publishes 8 100)) == none
 #guard why (within "p" (publishes 8 99) (publishes 8 100)) == none
-#guard why (within "p" (publishes 8 101) (publishes 8 100)) == some s!"p: {SPAN}"
+#guard why (within "p" (publishes 8 101) (publishes 8 100)) == some s!"p: {SPAN}: 101 ns against 100 ns"
 #guard why (within "p" (publishes 9 99) (publishes 8 100)) == some s!"p: {Core.Protocol.OUTPUTS}"
 #guard rejected ⟨0, .receipt, some (3, 1)⟩ == s!"{REJECTED}: receipt at window 0, sample [3, 1]"
 
