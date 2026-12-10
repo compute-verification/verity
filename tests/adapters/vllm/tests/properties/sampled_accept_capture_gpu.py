@@ -8,7 +8,7 @@ and a last line `SAMPLED-ACCEPT GO` or `NO-GO`.  The cases are `tests.program.sa
 its `random_rows`.  No model is loaded: the operands are a request's logits after top-p, its draft tokens, seed, positions
 and temperature.
 
-  gate       a cc 9.0 card (without one nothing is launched: exit 3); the installed vLLM's version holding the pin, Triton
+  gate       a card of ``--want-cc`` (9.0 unless given; without one nothing is launched: exit 3); the installed vLLM's version holding the pin, Triton
              3.7.1, and the two installed files the Definition was read from (`SOURCES`, by sha256).  Where only these
              differ the cases are still launched and kept, and the verdict is NO-GO.
   wrapper    `rejection_sample` as the sampler calls it for such a request (`draft_logits` None, `use_fp64` False, no synthetic
@@ -26,7 +26,10 @@ and temperature.
              draft's.
   ptx        Triton's cache holds each kernel's PTX and cubin for these launches: the PTX's instructions (`ptx_body`: the
              text to the entry's closing brace without its `.loc` lines) are the ones the Definition was read from
-             (`PTX_BODY`), and the cubin's machine code (`cubin_text`) is the SASS it was read from (`CUBIN_TEXT`).
+             (`PTX_BODY`), and the cubin's machine code (`cubin_text`) is the SASS it was read from (`CUBIN_TEXT`).  On another
+             cc the PTX's instructions, its ``.target`` read as sm_90a, are the read ones; Triton's ptxas assembles that PTX for
+             sm_90a into the read SASS; and the card's SASS holds the same floating-point instructions, each with its modifiers,
+             as many times as that sm_90a SASS (`float_ops`): ptxas contracted and rounded nothing differently.
 
 A case whose reference reports ``halves_split`` is outside the Definition's domain (lane 0 of `_rejection_kernel` accepts a
 draft token that is not the last while lanes 16-31 refuse it, and the next position's shuffles read lanes that stopped).  It is
@@ -34,7 +37,7 @@ launched and kept like the others and reported apart: its words decide nothing.
 
 GO needs the gate, every case inside the domain compared with 0 differing words, the two wrapper launches, the kernels'
 launch and the batch agreeing, and the PTX and the machine code.  The exit status is 0 on GO, 1 on NO-GO, 3 when there is
-no cc 9.0 card.
+no card of ``--want-cc``.
 
 ``--replay DIR`` needs no card: it reads a kept `<out>` and compares the stored words with the reference again, and with
 ``--definition N`` evaluates the registered `SampledAccept_v1{K,V,TILE=8192}` on the first N cases against the stored tokens
@@ -221,7 +224,7 @@ def cases(random: int, seed: int) -> list[dict]:
 
 
 # ------------------------------------------------------------------------------------------------------------------- the card
-def gate(torch) -> dict[str, Any]:
+def gate(torch, want: tuple[int, int] = (9, 0)) -> dict[str, Any]:
     import triton
     import vllm
 
@@ -232,7 +235,7 @@ def gate(torch) -> dict[str, Any]:
     out.update(torch=torch.__version__, triton=triton.__version__, vllm=vllm.__version__, numpy=np.__version__)
     base = Path(vllm.__file__).resolve().parent
     out["sources"] = {f: hashlib.sha256((base / f).read_bytes()).hexdigest() if (base / f).is_file() else None for f in SOURCES}
-    out["card"] = bool(out["cuda"] and out.get("capability") == [9, 0])
+    out["card"] = bool(out["cuda"] and out.get("capability") == list(want))
     out["ok"] = bool(out["card"] and PIN in out["vllm"] and out["triton"] == TRITON and out["sources"] == SOURCES)
     return out
 
@@ -320,9 +323,54 @@ def kernels(torch, triton, RU, op: dict[str, Any]) -> dict[str, np.ndarray]:
     return {**{name: t.cpu().numpy() for name, t in b.items()}, "num_sampled_after_rejection": after}
 
 
-def keep_ptx(cache: Path, dest: Path) -> dict[str, Any]:
+#: a floating-point SASS instruction with its modifiers (FFMA.FTZ, MUFU.EX2, FSETP.GEU.AND, ...)
+FLOAT_OP = re.compile(r"\b((?:FFMA|FMUL|FADD|FMNMX|FSETP|FSEL|FSET|FCHK|FRND|F2F|F2I|I2F|F2FP|MUFU|HFMA2|HADD2|HMUL2|DFMA|DADD|DMUL)"
+                      r"(?:\.[A-Z0-9_]+)*)\b")
+
+
+def as_sm90(text: str) -> str:
+    return re.sub(r"\.target\s+sm_\w+", ".target sm_90a", text)
+
+
+def float_ops(sass: str) -> dict[str, int]:
+    """How many times each floating-point instruction, with its modifiers, occurs in a disassembly."""
+    counts: dict[str, int] = {}
+    for line in sass.splitlines():
+        if (m := re.match(r"\s*/\*[0-9a-f]{4,}\*/\s+(?:@!?U?P\w+\s+)?(\S+)", line)) and FLOAT_OP.fullmatch(m.group(1)):
+            counts[m.group(1)] = counts.get(m.group(1), 0) + 1
+    return dict(sorted(counts.items()))
+
+
+def sm90_twin(ptx: Path, cubin: Path, name: str) -> dict[str, Any]:
+    """A card's PTX assembled for sm_90a by Triton's own ptxas, beside the card's cubin: whether that machine code is the read
+    SASS (`CUBIN_TEXT`) and whether the two hold the same floating-point instructions (`float_ops`)."""
+    import subprocess
+
+    import triton
+
+    bin_dir = Path(triton.__file__).resolve().parent / "backends" / "nvidia" / "bin"
+    work = Path(tempfile.mkdtemp(prefix="sm90-"))
+    try:
+        (work / "k.ptx").write_text(as_sm90(ptx.read_text(errors="replace")))
+        subprocess.run([str(bin_dir / "ptxas"), "-lineinfo", "--gpu-name=sm_90a", str(work / "k.ptx"), "-o", str(work / "k.cubin")],
+                       check=True, capture_output=True)
+        code = cubin_text((work / "k.cubin").read_bytes(), name)
+        dis = {k: subprocess.run([str(bin_dir / "nvdisasm"), "-c", str(f)], check=True, capture_output=True, text=True).stdout
+               for k, f in (("card", cubin), ("sm90", work / "k.cubin"))}
+    except (OSError, subprocess.CalledProcessError) as e:
+        return {"error": f"{type(e).__name__}: {e}"[:300], "code_ok": False, "float_ops_same": False}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    ops = {k: float_ops(v) for k, v in dis.items()}
+    return {"cubin_text_sha256": hashlib.sha256(code).hexdigest() if code is not None else None,
+            "code_ok": code is not None and hashlib.sha256(code).hexdigest() == CUBIN_TEXT[name],
+            "float_ops": ops, "float_ops_same": ops["card"] == ops["sm90"]}
+
+
+def keep_ptx(cache: Path, dest: Path, sm90: bool = True) -> dict[str, Any]:
     """Each kernel's PTX and cubin in Triton's cache directory, copied under ``dest``, with whether there is one and every
-    one's instructions and machine code are the read ones (`PTX_BODY`, `CUBIN_TEXT`)."""
+    one's instructions and machine code are the read ones (`PTX_BODY`, `CUBIN_TEXT`); on a card other than sm_90a (not
+    ``sm90``), its PTX's instructions read as sm_90a, and its `sm90_twin`."""
     out: dict[str, Any] = {}
     for name in KERNELS:
         found = sorted(cache.rglob(f"{name}.ptx"))
@@ -333,14 +381,19 @@ def keep_ptx(cache: Path, dest: Path) -> dict[str, Any]:
             shutil.copy(f, kept)
             text = f.read_text(errors="replace")
             entry = {"file": str(kept.relative_to(dest)), "sha256": hashlib.sha256(text.encode()).hexdigest(),
-                     "body_sha256": hashlib.sha256(ptx_body(text).encode()).hexdigest(), "cubin_text_sha256": None}
+                     "body_sha256": hashlib.sha256(ptx_body(text if sm90 else as_sm90(text)).encode()).hexdigest(),
+                     "cubin_text_sha256": None}
             if (cubin := f.with_suffix(".cubin")).is_file():
                 shutil.copy(cubin, kept.with_suffix(".cubin"))
                 code = cubin_text(cubin.read_bytes(), name)
                 entry["cubin_text_sha256"] = hashlib.sha256(code).hexdigest() if code is not None else None
+                if not sm90:
+                    entry["sm90_twin"] = sm90_twin(f, cubin, name)
             files.append(entry)
+        code_ok = (all(f["cubin_text_sha256"] == CUBIN_TEXT[name] for f in files) if sm90 else
+                   all(f.get("sm90_twin", {}).get("code_ok") and f["sm90_twin"]["float_ops_same"] for f in files))
         out[name] = {"files": files, "ok": bool(files) and all(f["body_sha256"] == PTX_BODY[name] for f in files),
-                     "code_ok": bool(files) and all(f["cubin_text_sha256"] == CUBIN_TEXT[name] for f in files)}
+                     "code_ok": bool(files) and code_ok}
     return out
 
 
@@ -359,11 +412,12 @@ def capture(a: argparse.Namespace) -> int:
     import torch
     import triton
 
+    want = tuple(int(x) for x in a.want_cc.split("."))
     record: dict[str, Any] = {"schema": SCHEMA, "statics": {"K": K, "V": V, "TILE": A.STATS_TILE}, "seed": a.seed,
-                              "random": a.random, "gate": gate(torch)}
+                              "random": a.random, "gate": gate(torch, want)}
     if not record["gate"]["card"]:
         (out / RECORD).write_text(json.dumps({**record, "ok": False}, indent=1) + "\n")
-        print(f"SAMPLED-ACCEPT NO-GO: no cc 9.0 card: {json.dumps(record['gate'])}")
+        print(f"SAMPLED-ACCEPT NO-GO: no cc {a.want_cc} card: {json.dumps(record['gate'])}")
         return 3
     if not record["gate"]["ok"]:
         print(f"the gate fails, so the verdict is NO-GO; launching and keeping the cases: {json.dumps(record['gate'])}", flush=True)
@@ -394,7 +448,7 @@ def capture(a: argparse.Namespace) -> int:
                     if (int(counts[r]), sampled[r, :max(int(counts[r]), 0)].tolist()) != alone[r]]
     np.savez_compressed(out / "batch.npz", order=np.array(order), sampled=sampled, num_sampled=counts)
     record["batch"] = {"requests": len(todo), "differ_from_own_launch": batch_differ}
-    record["ptx"] = keep_ptx(scratch / "triton", out / "ptx")
+    record["ptx"] = keep_ptx(scratch / "triton", out / "ptx", sm90=want == (9, 0))
     record["summary"] = s = summarize(entries)
     record["launches_disagree"] = [e["case"] for e in entries if not e["launches_agree"]]
     record["cases"] = entries
@@ -477,6 +531,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", help="the directory the record, the cases and the PTX go to")
     ap.add_argument("--random", type=int, default=200, help="random requests beside the hand vectors (`random_rows`)")
     ap.add_argument("--seed", type=int, default=20261112)
+    ap.add_argument("--want-cc", default="9.0", help="the card's compute capability; off 9.0 the SASS is held to its sm_90a twin")
     ap.add_argument("--scratch", help="Triton's cache goes under it and stays; a temporary directory otherwise")
     ap.add_argument("--replay", metavar="DIR", help="compare a kept capture with the reference again, off the card")
     ap.add_argument("--definition", type=int, default=0, metavar="N", help="with --replay: evaluate the Definition on the first N cases")
