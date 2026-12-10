@@ -3,12 +3,12 @@ TRT-LLM expert stack reads back the w31 rows the Definition takes."""
 from __future__ import annotations
 
 import numpy as np
+from verity.circuits.defs import bind
+from verity.circuits.evaluation import evaluate_batch
+
 from verity_vllm.definitions.registry import trtllm_moe_routed as R
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.profiles.gen_trtllm_moe_patterns import logical_weight
-
-from verity.circuits.defs import bind
-from verity.circuits.evaluation import evaluate_batch
 
 E, TOPK, H, NI, SCALE = 4, 2, 128, 128, 2.5
 

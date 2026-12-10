@@ -20,7 +20,12 @@ from verity_vllm.definitions.registry.ragged_mha_trtllm import (
     RaggedMhaBlackwellContext,
 )
 from verity_vllm.observe.events import ViewDesc
-from verity_vllm.observe.fold.patterns.dsa_cache import _module, _module_state, _root, _state
+from verity_vllm.observe.fold.patterns.dsa_cache import (
+    _module,
+    _module_state,
+    _root,
+    _state,
+)
 from verity_vllm.observe.fold.patterns.geometry import GeometryError
 from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
 from verity_vllm.observe.fold.patterns.ops import as_float, bound_args, op_name

@@ -18,14 +18,29 @@ from verity_vllm.definitions.registry.sparse_mla_trtllm import (
     ctas_kv,
 )
 from verity_vllm.observe.events import ViewDesc
-from verity_vllm.observe.fold.patterns.dsa_cache import SERVED_Q_SCALE, _indexer_launches, _module, _module_state, _root
+from verity_vllm.observe.fold.patterns.dsa_cache import (
+    SERVED_Q_SCALE,
+    _indexer_launches,
+    _module,
+    _module_state,
+    _root,
+)
 from verity_vllm.observe.fold.patterns.geometry import GeometryError
 from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
 from verity_vllm.observe.fold.patterns.ops import as_float, bound_args
 from verity_vllm.observe.fold.patterns.resolutions import unsupported
 from verity_vllm.observe.fold.patterns.rotary import step_positions
 from verity_vllm.observe.fold.patterns.target import _targets, target_of
-from verity_vllm.observe.fold.resolver import Compute, Gather, GatherMany, Group, PerRow, Resolution, StepContext, Unsupported
+from verity_vllm.observe.fold.resolver import (
+    Compute,
+    Gather,
+    GatherMany,
+    Group,
+    PerRow,
+    Resolution,
+    StepContext,
+    Unsupported,
+)
 from verity_vllm.observe.fold.tree import TreeNode
 
 CUTE_Q_OP = "py.fused_q_cutedsl.default"
@@ -110,7 +125,7 @@ class DsaTrtllmSparseMla:
             return unsupported(node, "trtllm-gen MLA query, cache, page table or output is not bound", outputs=len(outs))
         out, rows = outs[0], ctx.start.rows
         B, fp8 = q.shape[0], q.dtype == "float8_e4m3fn"
-        if q.shape != (B, 1, 8, 576) or B != len(rows) or out.shape != (B, 1, 8, 512) or out.dtype != "bfloat16" \
+        if q.shape != (B, 1, 8, 576) or len(rows) != B or out.shape != (B, 1, 8, 512) or out.dtype != "bfloat16" \
                 or q.dtype != kv.dtype or q.dtype not in ("float8_e4m3fn", "bfloat16") or q.strides[3] != 1 or out.strides[3] != 1:
             return unsupported(node, "trtllm-gen MLA views differ from one [B,1,8,576] query a step row into bf16 [B,1,8,512] over its "
                                "cache's dtype", query=repr(q), kv_cache=repr(kv), out=repr(out), step_rows=len(rows))

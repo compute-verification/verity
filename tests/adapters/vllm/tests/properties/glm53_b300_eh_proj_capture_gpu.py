@@ -55,12 +55,12 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from verity_vllm.records.property_record import REGISTRY
-from verity_vllm.records.property_record import seal as seal_record
 
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties import glm53_bf16_gemm_capture_gpu as BG
+from verity_vllm.records.property_record import REGISTRY
+from verity_vllm.records.property_record import seal as seal_record
 
 SCHEMA = REGISTRY["glm53_b300_eh_proj_capture"].schema
 RECORD = "glm53_b300_eh_proj_capture.json"
@@ -296,11 +296,12 @@ def run(a: argparse.Namespace) -> dict[str, Any]:
 
     import torch
     from torch import nn
+    from vllm.config import CompilationConfig, VllmConfig, set_current_vllm_config
+    from vllm.models.deepseek_v32.nvidia import glm52_low_latency_gemm as GL
+
     from verity_vllm.acquire import served as SV
     from verity_vllm.acquire.inductor_templates import Unmodelled
     from verity_vllm.definitions.registry import bf16_gemm_check as BC
-    from vllm.config import CompilationConfig, VllmConfig, set_current_vllm_config
-    from vllm.models.deepseek_v32.nvidia import glm52_low_latency_gemm as GL
 
     doc["versions"] = {}
     for dist in ("nvidia-cutlass-dsl", "quack-kernels", "cuda-python", "torch", "vllm"):

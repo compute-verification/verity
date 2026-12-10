@@ -28,7 +28,10 @@ from verity.circuits.types import Array
 from verity_vllm.definitions.numerics import trtllm_moe_twins as T
 from verity_vllm.definitions.registry import trtllm_moe as TM
 from verity_vllm.definitions.registry.fp8 import E4M3
-from verity_vllm.definitions.registry.fp8_moe_experts import MoeExpertFp8Row, MoeExpertFp8ScaleRow
+from verity_vllm.definitions.registry.fp8_moe_experts import (
+    MoeExpertFp8Row,
+    MoeExpertFp8ScaleRow,
+)
 from verity_vllm.definitions.registry.prims import BF16, F32
 
 G = TM.GROUP
@@ -72,16 +75,17 @@ def MoeFfnTrtllm(B, S, logits, bias, x, sx, w13, s13, w2, s2):
     return Coll(Array(H, BF16), concat([o.refs for o in out]))
 
 
-def routed_rows(logits, bias, x, sx, w13, s13, w2, s2, *, E, TOPK, SCALE, H, I):
+def routed_rows(logits, bias, x, sx, w13, s13, w2, s2, **statics):
     """`MoeFfnTrtllm_v1` on N tokens with `trtllm_moe_twins`, each slot's expert indexed: every input."""
+    E, TOPK, SCALE, H, NI = (statics[k] for k in ("E", "TOPK", "SCALE", "H", "I"))
     n = np.asarray(logits).shape[0]
     out = np.zeros((n, H), dtype=np.uint16)
     for t in range(n):
         g, ids = T.router_rows(np.asarray(logits[t:t + 1], np.uint32), np.asarray(bias[t], np.uint32), TOPK, SCALE)
-        W13 = np.asarray(w13[t], np.uint8).reshape(E, 2 * I, H)
-        S13 = np.asarray(s13[t], np.uint32).reshape(E, 2 * I // G, H // G)
-        W2 = np.asarray(w2[t], np.uint8).reshape(E, H, I)
-        S2 = np.asarray(s2[t], np.uint32).reshape(E, H // G, I // G)
+        W13 = np.asarray(w13[t], np.uint8).reshape(E, 2 * NI, H)
+        S13 = np.asarray(s13[t], np.uint32).reshape(E, 2 * NI // G, H // G)
+        W2 = np.asarray(w2[t], np.uint8).reshape(E, H, NI)
+        S2 = np.asarray(s2[t], np.uint32).reshape(E, H // G, NI // G)
         xt, st = np.asarray(x[t:t + 1], np.uint8), np.asarray(sx[t:t + 1], np.uint32)
         ys = []
         for e in ids[0].tolist():

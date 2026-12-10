@@ -10,7 +10,12 @@ from verity_vllm.definitions.registry import b1
 from verity_vllm.definitions.registry.dsa_norm import TritonBlockRMSNorm
 from verity_vllm.observe.events import TritonLaunch, ViewDesc
 from verity_vllm.observe.fold.patterns.geometry import is_int, is_row_major, sub_rows
-from verity_vllm.observe.fold.patterns.ops import as_float, base_op, bound_args, triton_name
+from verity_vllm.observe.fold.patterns.ops import (
+    as_float,
+    base_op,
+    bound_args,
+    triton_name,
+)
 from verity_vllm.observe.fold.patterns.resolutions import (
     _fmt,
     attribution_for,
@@ -108,7 +113,7 @@ class FusedEmbedNorm:
             return unsupported(node, "fused embed/norm takes a row-major bf16 [V,H] table and integer [M] ids", table=repr(w), ids=repr(ids))
         (V, H), M = w.shape, ids.shape[0]
         BLOCK = c.get("BLOCK")
-        if c.get("H") != H or a.get("table_stride_0") != H or BLOCK != 1 << (H - 1).bit_length() or out.shape != (M, H) \
+        if c.get("H") != H or a.get("table_stride_0") != H or 1 << (H - 1).bit_length() != BLOCK or out.shape != (M, H) \
                 or not is_row_major(out) or out.dtype != "bfloat16":
             return unsupported(node, "fused embed/norm launch differs from its [M,H] gather of the table", H=c.get("H"), BLOCK=BLOCK,
                                table=repr(w), out=repr(out))

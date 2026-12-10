@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import pytest
+
 from verity_vllm.observe.events import (
     DispatchEnter,
     DispatchExit,
