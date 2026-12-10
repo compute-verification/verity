@@ -72,7 +72,7 @@ import a0  # noqa: E402
 import a6  # noqa: E402
 import a11_kinds as K  # noqa: E402
 import r2_population as R2  # noqa: E402
-from verity.commitments import docket_digest as DD
+from verity.commitments import docket_digest as DD  # noqa: E402
 from verity.circuits.codec import canonical_json, descriptor_id, encode_program  # noqa: E402
 from verity.circuits.evaluation.reference import evaluate_region  # noqa: E402
 from verity.circuits.population import wired_population_program  # noqa: E402

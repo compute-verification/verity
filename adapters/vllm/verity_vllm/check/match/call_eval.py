@@ -126,7 +126,7 @@ def gemm_rows(spec: Any) -> bool:
 
 
 def gemm_rows_twin(store: Any, m: dict, x: np.ndarray, sample: int, seed: int) -> dict:
-    """A `gemm_rows` Call evaluated on its captured output's argmax row and ``sample`` rows a generator seeded ``seed`` draws,
+    """A `gemm_rows` Call evaluated on its captured output's argmax row and ``sample`` rows a generator seeded ``seed`` picks,
     each output row from its own row of w's snapshot, and held to the captured output at those rows (``rows``)."""
     from verity.circuits.evaluation import evaluate_batch
     spec = m["_spec"]
