@@ -411,6 +411,41 @@ def test_the_replay_puts_a_request_back_after_the_empty_schedules_its_arrival_na
     assert replayed(False) == [["a"], ["b"], ["a"]]
 
 
+def test_a_soiled_replay_serves_an_unrelated_load_over_the_whole_pool_first_and_its_window_is_unchanged(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """`replay.soil`: before the window, prompts of random ids, a pool's tokens and a quarter more, each one token, then
+    the prefix cache emptied; the window's steps are counted from its own first, and its tokens are the window's."""
+    vllm = types.ModuleType("vllm")
+    vllm.SamplingParams = lambda **kw: NS(**kw)
+    monkeypatch.setitem(sys.modules, "vllm", vllm)
+    monkeypatch.setitem(sys.modules, "verity_vllm.engine.sampler_capture", types.ModuleType("sampler_capture"))
+    monkeypatch.setattr(R, "SOIL_PROMPT", 4)
+
+    class Pooled(Core):
+        resets = 0
+        kv_cache_manager = NS(block_pool=NS(blocks=[0] * 3))
+        cache_config = NS(block_size=4)
+
+        def reset_prefix_cache(self):
+            self.resets += 1
+            return True
+
+    def engine(*a, **kw):
+        eng = Engine()
+        eng.engine_core = NS(scheduler=Pooled())
+        made.append(eng)
+        return eng
+    made: list = []
+    monkeypatch.setattr(R, "engine", engine)
+    w = {"header": {"kind": "header", "config": {}},
+         "requests": [{"engine_id": "w", "before_step": 0, "after_empty": 0, "prompt_ids": [1], "max_tokens": 2, "sampling": {}}]}
+    got = R.replay(w, [], tmp_path, eager=True, soiled=True)
+    (eng,) = made
+    assert got["soiled"] == {"requests": 4, "tokens": 16, "pool_tokens": 12, "steps": 1, "seconds": got["soiled"]["seconds"]}
+    assert eng.engine_core.scheduler.resets == 1 and sorted(eng.tokens) == ["soil-0", "soil-1", "soil-2", "soil-3", "w"]
+    assert got["tokens"] == {"w": [1, 1]} and [s["step"] for s in got["steps"]] == [0, 1]
+
+
 class AheadCore(Core):
     """`Core` whose update drops a row of a request that finished while the row's step was in flight, as vLLM's does."""
 

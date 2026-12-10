@@ -299,10 +299,46 @@ def params(r: dict, logprobs: bool = False) -> Any:
                           logprobs=0 if logprobs else None)
 
 
+#: how many times over a soiled engine's unrelated load fills its KV pool (`soil`)
+SOIL_OVER = 1.25
+SOIL_PROMPT = 8192
+
+
+def soil(eng: Any) -> dict:
+    """An unrelated load served to its end on ``eng``: prompts of random token ids, greedy and one token each, `SOIL_OVER`
+    times the KV pool's tokens in all, then the prefix cache emptied. vLLM's pool hands out its free blocks from the head
+    of its queue and takes freed ones back at the tail, so a load over the pool's size writes every block: the window is
+    then served from blocks that hold other requests' KV."""
+    import random
+
+    from vllm import SamplingParams
+
+    from verity_vllm.engine import handle
+    from verity_vllm.engine.step_trace import StepTrace
+
+    sched = handle.scheduler(eng)
+    pool = len(sched.kv_cache_manager.block_pool.blocks) * int(sched.cache_config.block_size)
+    n, rng, t = -(-int(pool * SOIL_OVER) // SOIL_PROMPT), random.Random(1), time.monotonic()
+    probe = StepTrace().install(eng)
+    for i in range(n):
+        eng.add_request(f"soil-{i}", {"prompt_token_ids": [rng.randrange(1000, 100000) for _ in range(SOIL_PROMPT)]},
+                        SamplingParams(temperature=0.0, max_tokens=1, ignore_eos=True, detokenize=False))
+    while eng.has_unfinished_requests():
+        eng.step()
+    for _ in range(probe.scheduled - probe.executed):
+        eng.step()
+    probe.uninstall()
+    if not sched.reset_prefix_cache():
+        raise SystemExit("the prefix cache could not be emptied after the unrelated load: a block was still held")
+    return {"requests": n, "tokens": n * SOIL_PROMPT, "pool_tokens": pool, "steps": probe.executed,
+            "seconds": round(time.monotonic() - t, 1)}
+
+
 def replay(w: dict, server_argv: list[str], checkpoint: Path, eager: bool, logprobs: bool = False, tp: int = 1,
-           capture: tuple[list[str], Path] | None = None, up: Callable[[], None] | None = None) -> dict:
-    """``w`` replayed on the served engine again (`engine`); ``up`` is called once the engine is up, before any
-    request is added (`refuse_tactics`)."""
+           capture: tuple[list[str], Path] | None = None, up: Callable[[], None] | None = None,
+           soiled: bool = False) -> dict:
+    """``w`` replayed on the served engine again (`engine`), where ``soiled`` after an unrelated load (`soil`); ``up``
+    is called once the engine is up, before any request is added (`refuse_tactics`)."""
     sys.path.insert(0, str(ROOT / "adapters/vllm"))
     from verity_vllm.engine import sampler_capture as SC
     from verity_vllm.engine.hooks import Hooks
@@ -315,6 +351,7 @@ def replay(w: dict, server_argv: list[str], checkpoint: Path, eager: bool, logpr
     if capture:
         eng.collective_rpc(SC.install, args=(capture[0],))
     ready = time.monotonic() - t0
+    soiling = soil(eng) if soiled else None
     trace = StepTrace().install(eng)
     limit, served = trace.records[0]["config"].get("max_model_len"), w["header"]["config"].get("max_model_len")
     if limit != served:
@@ -369,7 +406,7 @@ def replay(w: dict, server_argv: list[str], checkpoint: Path, eager: bool, logpr
     hooks.uninstall()
     trace.uninstall()
     return {"ready_s": ready, "wall_s": wall, "steps": [r for r in trace.records if r["kind"] == "step"], "tokens": tokens,
-            "logprobs": lps, "takes": takes}
+            "logprobs": lps, "takes": takes, "soiled": soiling}
 
 
 def emitted_at(steps: list[dict]) -> dict[str, list[int]]:
@@ -572,6 +609,9 @@ def main(argv: list[str] | None = None) -> int:
                     help="replay every pass the served engine ran from its start through the window, emptying the "
                          "prefix cache between passes as the server did (`from_start`): the window on the engine state "
                          "it was served on, not a fresh engine's")
+    ap.add_argument("--soiled", action="store_true",
+                    help="before the window, serve an unrelated load that writes every block of the KV pool and empty "
+                         "the prefix cache (`soil`): the window on blocks that hold other requests' KV")
     ap.add_argument("--private", type=Path, required=True,
                     help="a directory outside every run's, for what the replay and the served arm's other plugins keep "
                          "on the node: the replay's tokens and logprobs, the canonical top-k's counters")
@@ -608,7 +648,7 @@ def main(argv: list[str] | None = None) -> int:
     capture = (a.capture.split(","), a.private / "capture" / "ranks") if a.capture else None
     template = capture_template(meta, a.capture_template) if capture else None
     got = replay(w, meta["server_argv"], a.checkpoint or Path(meta["checkpoint"]), a.eager, a.logprobs, a.tp, capture,
-                 lambda: refuse_tactics(tactics, under, meta.get("autotune")))
+                 lambda: refuse_tactics(tactics, under, meta.get("autotune")), a.soiled)
     out = {"schema": "verity-bench/serve-tax/replay/v0", "arm_dir": str(a.arm_dir), "served_run_id": meta.get("run_id"),
            "run_id": SHARED.RESEARCH_RUN_ID, "load": a.load, "rep": a.rep, "mode": "eager" if a.eager else "compiled",
            "served_under": {"plugins": [entry for entry, _ in served.general], "by": "the replay" if under else "the job",
@@ -617,7 +657,7 @@ def main(argv: list[str] | None = None) -> int:
            "served_mode": "eager" if "--enforce-eager" in meta["server_argv"] else "compiled", "requests": len(w["requests"]),
            "served_window_s": w["served_s"], "replay_wall_s": got["wall_s"], "replay_over_served": got["wall_s"] / w["served_s"],
            "engine_ready_s": got["ready_s"], "gpus": a.tp, "private": str(a.private.resolve()),
-           "tactics": tactics_ran(tactics, under), "from_start": a.from_start, **compare(w, got)}
+           "tactics": tactics_ran(tactics, under), "from_start": a.from_start, "soiled": got.get("soiled"), **compare(w, got)}
     if a.from_start:
         reqs = {r["engine_id"]: r["served"] for r in w["requests"] if r["pass"] == w["target"]}
         d = token_diff(reqs, got["tokens"])

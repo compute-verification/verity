@@ -127,7 +127,8 @@
 # take τ from TICK_MS, else from TICK_FROM, else from this job's own record arm, calibrated on its saturated load.
 # REPLAY then replays LOAD's first rep of the record arm (by default this job's) in each of REPLAY_MODES (replay.py)
 # into OUT/replay-<mode>; a mode listed again replays into OUT/replay-<mode>-<k>, its tokens compared with the first's too
-# (REPLAY_MODES="compiled compiled": does the replay agree with itself?). A pass vLLM's client sent is named with its
+# (REPLAY_MODES="compiled compiled": does the replay agree with itself?; soiled: compiled, on an engine that has first
+# served an unrelated load over every KV block, replay.py --soiled). A pass vLLM's client sent is named with its
 # rung (REPLAY=agentic@4) and replayed from an arm whose server kept each request's ids (REPLAY_FROM=$OUT/prod-record:
 # that client keeps none). The replay of an arm that served on the canonical top-k loads that plugin too, and keeps its
 # counters in PRIVATE/replay-<mode> where PRIVATE is set. REPLAY_MORE then replays other windows of this job's arms,
@@ -402,7 +403,7 @@ if [ "${1:-}" = leased ]; then
   if [ -n "${REPLAY:-}" ]; then
     declare -A times=()
     for mode in ${REPLAY_MODES:-compiled eager}; do
-      flag=(); [ "$mode" = eager ] && flag=(--eager)
+      flag=(); [ "$mode" = eager ] && flag=(--eager); [ "$mode" = soiled ] && flag=(--soiled)
       [ "${REPLAY_LOGPROBS:-0}" = 1 ] && flag+=(--logprobs)
       n=$(( ${times[$mode]:-0} + 1 )); times[$mode]=$n
       dir="replay-$mode"; [ "$n" -gt 1 ] && { dir="replay-$mode-$n"; flag+=(--against "$OUT/replay-$mode"); }
