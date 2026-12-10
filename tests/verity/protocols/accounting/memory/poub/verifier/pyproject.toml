@@ -13,7 +13,7 @@ inputs = ["verity/lean_process.py", "tests/verity/protocols/accounting/memory/po
           # `coins.trusted`'s Lean verifier (`coins.lean_answer`): one_stage's `lean`, and what `lake build
           # spot-verifier` reads, its package and its path requires
           "verity/protocols/proof/spot/verifier/one_stage", "verity/protocols/proof/spot/verifier/lean",
-          "verity/protocols/proof/spot/verifier/lean/lakefile.toml", "verity/protocols/interface",
+          "verity/protocols/proof/spot/verifier/lean/lakefile.toml", "verity/protocols/interface", "verity/protocols/accounting/verifier/lean",
           "verity/protocols/proof/flock/verifier/Flock", "verity/protocols/proof/flock/verifier/lakefile.toml",
           "verity/protocols/proof/flock/verifier/lake-manifest.json", "verity/protocols/proof/flock/verifier/lean-toolchain",
           "verity/circuits/base", "verity/circuits/lean", "verity/commitments/lean", "verity/commitments/lms/lean",

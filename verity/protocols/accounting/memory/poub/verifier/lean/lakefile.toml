@@ -39,6 +39,10 @@ path = "../../../pous/verifier/check"
 name = "core_protocol"
 path = "../../../../../interface"
 
+[[require]]
+name = "core_account"
+path = "../../../../verifier/lean"
+
 # A window decided from the proof system's accepted runs of the opening unit (`Poub.Span`) reads the sampled
 # proof system's one-stage audit (`Spot.OneStageZk`).
 [[require]]

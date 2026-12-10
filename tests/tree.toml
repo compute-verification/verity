@@ -202,6 +202,10 @@ path = "verity/protocols/accounting/memory/"
 means = "the memory protocols: pous and poub"
 
 [[tree]]
+path = "verity/protocols/accounting/verifier/"
+means = "the account in Lean (Core.Account, the package core_account): what each accounting protocol's published amounts are about, and the rows an auditor reads"
+
+[[tree]]
 path = "verity/protocols/policy/"
 means = "the workload classification layer: training_detection/inference_only, on resource accounting and the proofs"
 
@@ -320,7 +324,7 @@ means = "experimental/NAME/, a whole directory no configuration lists; made with
 
 [[tree]]
 path = "verity/protocols/interface/"
-means = "the spec format (Core.Spec) and build, the one loop, in Lean; the shape every protocol's check has (Core.Protocol, its command line and its outcome), which remains until the served command runs the spec; and the registered hardware's type, the account and the periods, which every protocol's package reads"
+means = "the spec format (Core.Spec) and build, the one loop, in Lean; the shape every protocol's check has (Core.Protocol, its command line and its outcome), which remains until the served command runs the spec; and the registered hardware's type and the periods, which every protocol's package reads"
 
 [[tree]]
 path = "verity/protocols/__init__.py"

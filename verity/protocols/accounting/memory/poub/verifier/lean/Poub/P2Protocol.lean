@@ -1,6 +1,6 @@
 module
 
-public import CoreProtocol.Account
+public import CoreAccount
 public import CoreProtocol.Cli
 public import CoreProtocol.Protocol
 public import CoreProtocol.Ratio
@@ -8,7 +8,7 @@ public import Lms.Sign
 public import MemoryAttester.Verdict
 public import Poub.P2Close
 public import Poub.Verifier
-meta import CoreProtocol.Account
+meta import CoreAccount
 meta import CoreProtocol.Cli
 meta import CoreProtocol.Ratio
 meta import Lms.Sign
