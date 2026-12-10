@@ -101,8 +101,8 @@ def test_a_bindings_diff_names_a_function_by_its_id():
     """What a pair of specialisations whose ids differ reports as `statics`: a function is `{"fn": id}`, any other value is
     itself, and a binding only one side has is under that side."""
     left = bind(b1.AttnBlockV2, D=16, NVIS=16, FIRST=False, BN=16, DOT=hopper.HopperBF16WgmmaDot16)
-    right = bind(b1.AttnBlockV2, D=16, NVIS=32, FIRST=False, BN=16, DOT=hopper.DotBf16Hopper)
-    dot, other = {"fn": "HopperBF16WgmmaDot16_v1"}, {"fn": "DotBf16Hopper_v1"}
+    right = bind(b1.AttnBlockV2, D=16, NVIS=32, FIRST=False, BN=16, DOT=b1.P.AmpereBF16TcDot16)
+    dot, other = {"fn": "HopperBF16WgmmaDot16_v1"}, {"fn": "AmpereBF16TcDot16_v2"}
     assert _statics_diff(left, right) == {"differ": {"NVIS": [16, 32], "DOT": [dot, other]}}
     assert _statics_diff(left, left) == {}
     assert _statics_diff(left, b1.AttnBlockV2) == {"left_only": {"D": 16, "NVIS": 16, "FIRST": False, "BN": 16, "DOT": dot}}

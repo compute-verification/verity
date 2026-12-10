@@ -1,16 +1,16 @@
 """Independent tests: the v1 descriptor codec composed with the Hopper binding and the TP2 sharded program.
 
-None of the three was validated in this combination (the codec was measured on B0/B1 `Serve`; hopper.py and b1_tp2.py
-were validated by correspondence, not through the codec). Everything here is at toy scale (`TINY`: H=32, NL=2,
+None of the three was validated in this combination (the codec was measured on B0/B1 `Serve`; the Hopper binding record and
+b1_tp2.py were validated by correspondence, not through the codec). Everything here is at toy scale (`TINY`: H=32, NL=2,
 LP=3, STEPS=2) -- the B1-scale descriptors are never built locally.
 
-What is checked, per program (`Serve{TINY}` as the control, `ServeHopper{TINY}`, `ServeTP2{TINY_TP2}`):
+What is checked, per program (`Serve{TINY}` as the control, `SERVE_HOPPER{TINY}`, `ServeTP2{TINY_TP2}`):
 
 1. encode (v1) -> canonical bytes -> json -> decode -> `descriptor_equivalence.compare(original, decoded)` is
    `equivalent`;
 2. the v1 digest is a function of the program: re-encoding the decoded program gives the same digest
-   (the codec tests' `test_v1_kv_cache_arguments_alias_...` claim, now on the ported/sharded definition sets);
-3. the equivalence is discriminating across bindings: `ServeHopper{TINY}` vs `Serve{TINY}` is a `Mismatch`
+   (the codec tests' `test_v1_kv_cache_arguments_alias_...` claim, now on the Hopper-bound and sharded definition sets);
+3. the equivalence is discriminating across bindings: `SERVE_HOPPER{TINY}` vs `Serve{TINY}` is a `Mismatch`
    (definition sets differ), and so is `ServeTP2` vs `Serve`;
 4. a *fresh* process that imports only `verity.circuits` (not `verity_vllm.definitions.registry.hopper`) can or cannot decode the Hopper
    descriptor -- the descriptor carries every composite body but only *names* its primitives, which a decoder finds
@@ -44,7 +44,7 @@ TINY_TP2 = {**TINY, "KVH": 2, "QKV": 96, "TP": 2}
 
 PROGRAMS = {
     "Serve{TINY}": lambda: bind(b1.Serve, C=TINY, LP=3, STEPS=2),
-    "ServeHopper{TINY}": lambda: bind(hopper.ServeHopper, C=TINY, LP=3, STEPS=2),
+    "SERVE_HOPPER{TINY}": lambda: hopper.SERVE_HOPPER(TINY, 3, 2),
     "ServeTP2{TINY_TP2}": lambda: b1_tp2.serve_tp2(3, 2, TINY_TP2),
 }
 
@@ -76,7 +76,7 @@ def test_v1_digest_is_a_function_of_the_program(label):
     assert program_digest(again) == program_digest(desc), label
 
 
-@pytest.mark.parametrize("a,b", [("ServeHopper{TINY}", "Serve{TINY}"), ("ServeTP2{TINY_TP2}", "Serve{TINY}")])
+@pytest.mark.parametrize("a,b", [("SERVE_HOPPER{TINY}", "Serve{TINY}"), ("ServeTP2{TINY_TP2}", "Serve{TINY}")])
 def test_equivalence_discriminates_bindings(a, b):
     A, B = Program(PROGRAMS[a]()), Program(PROGRAMS[b]())
     with pytest.raises(Mismatch):
@@ -95,7 +95,7 @@ def test_hopper_descriptor_decodes_in_a_fresh_process_only_if_the_binding_module
     """The descriptor names `HopperBF16WgmmaDot16` / `Fa3InvSum` as primitives; they exist in `REGISTRY` only after
     `verity_vllm.definitions.registry.hopper` is imported. `verity.circuits` itself imports neither `registry.b1` nor `registry.hopper`,
     so decoding a Hopper descriptor depends on what the process imported."""
-    P = Program(PROGRAMS["ServeHopper{TINY}"]())
+    P = Program(PROGRAMS["SERVE_HOPPER{TINY}"]())
     desc = encode_program(P)
     path = tmp_path / "hopper-tiny.json"
     path.write_text(canonical_json({k: v for k, v in desc.items() if k != "annotations"}).decode())

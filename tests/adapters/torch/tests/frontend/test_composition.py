@@ -2,10 +2,10 @@
 records of one `Serve_v2`, and the factored functions evaluated standalone on *captured* operands give the profile's
 words under the profile's statics.
 
-§2  `Serve_v2{C, LP, STEPS, GEMM, ATTENTION, NORM}` under the Ampere records corresponds node for node to TA1's `Serve_v1`,
-    under the Hopper records to HP's `ServeHopper_v1` (`correspond_rebound`: same bodies, callee identity through the
-    pairing; digests differ by construction because the identities carry the statics). The two records differ in
-    `GEMM` and `ATTENTION` only; the cross binding is a different program.
+§2  `Serve_v2{C, LP, STEPS, GEMM, ATTENTION, NORM}` under the Ampere records corresponds node for node to TA1's `Serve_v1`
+    (`correspond_rebound`: same bodies, callee identity through the pairing; digests differ by construction because the
+    identities carry the statics). The Ampere and Hopper records differ in `GEMM` and `ATTENTION` only; the cross binding is
+    a different program.
 §3  Standalone on captured operands is `test_composition_of_record`: the captures it reads were made on GPU pods.
 
 Everything runs without torch in well under a minute.
@@ -31,18 +31,13 @@ TINY: dict[str, Any] = {
 SHAPES = [("TINY", TINY, 3, 2), ("B0", b1.B0_CONFIG, 4, 2), ("B1", b1.B1_CONFIG, 2, 1)]  # never B1 at LP=512: small specialisations only
 
 
-def _hp_config() -> dict:
-    """HP's port configuration: B1_CONFIG with the H100 profile record."""
-    return {**b1.B1_CONFIG, "profile": {**b1.B1_CONFIG["profile"], "hardware": "H100 (sm_90)"}}
-
-
 # =====================================================================================================================
 # §2 one Serve, two binding records
 # =====================================================================================================================
 
 
 def test_factored_definitions_are_new_versions_beside_the_old():
-    """Registry version discipline: every factored definition is `Name_v2`, every v1 (and HP's `*Hopper_v1`) is untouched."""
+    """Registry version discipline: every factored definition is `Name_v2`, every v1 is untouched."""
     from verity.circuits.defs import REGISTRY
     for v1, v2 in b1.FACTORED_FROM.items():
         assert v2.name == v1.name and v2.version == v1.version + 1
@@ -51,8 +46,6 @@ def test_factored_definitions_are_new_versions_beside_the_old():
     assert set(b1.ServeV2.statics) == {"C", "LP", "STEPS", "GEMM", "ATTENTION", "NORM"}
     assert set(b1.AttentionHeadV2.statics) == {"T", "D", "BN", "DOT", "INV"}
     assert set(b1.GemmV2.statics) == {"K", "N", "DOT"}
-    for d in H.HOPPER_COMPOSITES:
-        assert REGISTRY[d.id] is d and d.version == 1
 
 
 def _renamed_statics(report) -> dict[str, set[str]]:
@@ -89,34 +82,9 @@ def test_ampere_binding_corresponds_to_ta1_serve(label, C, LP, STEPS):
     assert not correspond(left, right).corresponds
 
 
-@pytest.mark.parametrize("label,C,LP,STEPS", SHAPES, ids=[s[0] for s in SHAPES])
-def test_hopper_binding_corresponds_to_hp_serve_hopper(label, C, LP, STEPS):
-    """`Serve_v2` under GEMM_HOPPER / ATTENTION_FA3 / norm_bundle(C) is HP's `ServeHopper_v1` node for node."""
-    if label == "B1":
-        C = _hp_config()  # HP's own C (the profile record differs from TA1's; both sides get the same C)
-    left = Program(bind(H.ServeHopper, C=C, LP=LP, STEPS=STEPS))
-    right = Program(H.SERVE_HOPPER(C, LP, STEPS))
-    r = correspond_rebound(left, right)
-    assert r.corresponds, [m.to_json() for m in r.mismatches][:3]
-    assert r.root_out == "identical" and r.same_references == 0 and r.identical == r.definitions
-    assert not r.digest_equal and r.gates_left == r.gates_right
-    intro = _renamed_statics(r)
-    assert intro == {"DotBf16Hopper_v1": {"DOT"}, "GemmCoordinateHopper_v1": {"DOT"}, "GemmHopper_v1": {"DOT"},
-                     "AttnBlockFA3_v1": {"BN", "DOT"}, "AttentionHeadFA3_v1": {"BN", "DOT", "INV"}, "AttentionFA3_v1": {"BN", "DOT", "INV"},
-                     "LayerPreHopper_v1": {"GEMM", "NORM"}, "LayerPostHopper_v1": {"GEMM", "NORM"}, "FinalHopper_v1": {"GEMM", "NORM"}}, intro
-    for p in r.renamed:
-        s = p.get("statics", {}).get("right_only", {})
-        if "DOT" in s:
-            assert s["DOT"] == {"fn": "HopperBF16WgmmaDot16_v1"}
-        if "INV" in s:
-            assert s["INV"] == {"fn": "Fa3InvSum_v1"}
-        if "BN" in s:
-            assert s["BN"] == 128
-
-
 def test_two_records_differ_in_gemm_and_attention_only():
-    """The Ampere and Hopper programs: one definition, binding records equal except `GEMM` and `ATTENTION`; the
-    statics that differ are exactly the environment substitution HP made (`_BoundPrims._over`, `ENV["BN"]`)."""
+    """The Ampere and Hopper programs: one definition, binding records equal except `GEMM` and `ATTENTION`, which differ in the
+    k16 step, kBlockN and the epilogue's inverse."""
     a, h = b1.SERVE_AMPERE(TINY, 3, 2), H.SERVE_HOPPER(TINY, 3, 2)
     assert a.defn is h.defn is b1.ServeV2
     differ = {k for k in b1.ServeV2.statics if a.bindings[k] != h.bindings[k]}
@@ -124,8 +92,7 @@ def test_two_records_differ_in_gemm_and_attention_only():
     assert a.bindings["NORM"] == h.bindings["NORM"]  # TA1's norms on both (the H100 runs the same kernels)
     assert {"DOT": P.AmpereBF16TcDot16} == b1.GEMM_AMPERE and {"DOT": H.HopperBF16WgmmaDot16} == H.GEMM_HOPPER
     assert {"BN": 64, "DOT": P.AmpereBF16TcDot16, "INV": P.Fa2InvSum} == b1.ATTENTION_FA2
-    assert {"BN": 128, "DOT": H.HopperBF16WgmmaDot16, "INV": H.Fa3InvSum} == H.ATTENTION_FA3
-    assert H._BoundPrims._over == {"AmpereBF16TcDot16": H.HopperBF16WgmmaDot16, "Fa2InvSum": H.Fa3InvSum} and H.KBLOCK_N_FA3 == 128
+    assert {"BN": 128, "DOT": H.HopperBF16WgmmaDot16, "INV": H.Fa3InvSum} == H.ATTENTION_FA3 and H.KBLOCK_N_FA3 == 128
 
 
 def test_cross_binding_is_a_different_program():
