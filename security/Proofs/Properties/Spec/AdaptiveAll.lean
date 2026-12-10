@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Properties.Spec.StatedSound
+public import Proofs.Properties.Spec.AdaptiveSound
 public import Proofs.Properties.Spec.Weaken
 public import Proofs.Properties.Spec.Accepted
 

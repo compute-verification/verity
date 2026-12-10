@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Properties.Remote.Entries
-public import Proofs.Properties.Spec.ListWithFuel
+public import Proofs.Properties.Spec.AllWithFuel
 
 /-!
 # The list of remote's entries is sound for the policy's run: the proofs

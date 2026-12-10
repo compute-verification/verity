@@ -2,9 +2,9 @@ module
 
 public import Properties.Onsite.Shared
 public import Proofs.Properties.Onsite.Apart
-public import Proofs.Properties.Onsite.Stated
+public import Proofs.Properties.Onsite.Adaptive
 public import Proofs.Properties.Remote.Joined
-public import Proofs.Properties.Spec.ListWithFuel
+public import Proofs.Properties.Spec.AllWithFuel
 
 /-!
 # On site's list, and on site's spec, are sound for remote's three entries' runs, and their ties: the proofs

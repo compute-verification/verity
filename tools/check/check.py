@@ -597,6 +597,9 @@ LANE_POOL = "research"
 SLOTS_TIMEOUT_S = 60
 #: a full check's length: `--on auto` places none on a machine whose deadline (/etc/research/deadline) is nearer than this
 FULL_CHECK_S = 9000
+#: a check part's length (a shard, which carries an ask): one that starts at once ends before a deadline this far away, so it
+#: may go nearer a deadline than FULL_CHECK_S where a slot is free for it now
+PART_S = 5400
 #: why `choose` places nothing when every machine was skipped for its state now (`MachineState`), and `--record`'s exit then:
 #: the launch registers no run through no fault of the commit's, and the verified queue launches it again
 #: (`research.vqueue_records.UNPLACED_RE`)
@@ -725,15 +728,18 @@ def placement(doc: dict, priority: bool = False, min_mem: int | None = None, ask
     the slots whose mem= holds it count, and a share of a slot (`slot.takes`) only for a shard whose ``ask`` its mem= holds.
     ValueError when no check can run there: a document has an error, the slots file lists
     no slot (or none that holds ``min_mem``), the Lean slots file grants check's lean-audit step none, the machine's deadline
-    is nearer than FULL_CHECK_S, or, for a shard with an ``ask`` (`shard_ask_gib`), its slice (`slot.slice_gib`) can't be read
+    is nearer than FULL_CHECK_S (for a shard, nearer than PART_S, or nearer than FULL_CHECK_S with no slot free for it at once),
+    or, for a shard with an ``ask`` (`shard_ask_gib`), its slice (`slot.slice_gib`) can't be read
     or is under the ask: slot.py raises a slot's mem= to the ask and waits for that much free, which such a slice never has;
     `MachineState` for the deadline."""
     check, lean = doc["check"], doc["lean"]
     for d, what in ((check, "check slots"), (lean, "Lean audit slots")):
         if "error" in d:
             raise ValueError(f"its {what} can't be read: {d['error']}")
-    if (left := doc.get("deadline_in_s")) is not None and left < FULL_CHECK_S:
-        raise MachineState(f"its deadline is {max(left, 0) / 60:.0f} min away, under the {FULL_CHECK_S / 60:.0f} min a full check takes")
+    left, need = doc.get("deadline_in_s"), (PART_S if ask else FULL_CHECK_S)
+    if left is not None and left < need:
+        raise MachineState(f"its deadline is {max(left, 0) / 60:.0f} min away, under the {need / 60:.0f} min a "
+                           + ("check part" if ask else "full check") + " takes")
     if ask:
         have = doc.get("slice_gib", {"error": "its slots documents carry no slice_gib"})
         if not (have is None or type(have) is int):
@@ -765,14 +771,20 @@ def placement(doc: dict, priority: bool = False, min_mem: int | None = None, ask
         why = "check slots: " + ", ".join(f"{s['name']} " + ("held" if s["holder"] else "blocked" if s["blocked"] else "free")
                                           for s in mine) + f"; {waiting}"
     if lean["pools"] is None:
-        return room, ahead, f"{why}; no Lean audit limit"
-    pool = next((p for p in ("check", "any") if p in lean["pools"]), None)
-    if pool is None:
-        raise ValueError(f"{lean['file']} lists neither pool check nor any, so check's Lean audit would be refused")
-    p = lean["pools"][pool]
-    free_lean = len([s for s in p["slots"] if s["holder"] is None and not s["past_n"]])
-    why += f"; Lean {pool}: {free_lean} of {p['n']} free" + (f", {len(p['waiters'])} waiting" if p["waiters"] else "")
-    return room and free_lean > len(p["waiters"]), ahead, why
+        ok, why = room, f"{why}; no Lean audit limit"
+    else:
+        pool = next((p for p in ("check", "any") if p in lean["pools"]), None)
+        if pool is None:
+            raise ValueError(f"{lean['file']} lists neither pool check nor any, so check's Lean audit would be refused")
+        p = lean["pools"][pool]
+        free_lean = len([s for s in p["slots"] if s["holder"] is None and not s["past_n"]])
+        why += f"; Lean {pool}: {free_lean} of {p['n']} free" + (f", {len(p['waiters'])} waiting" if p["waiters"] else "")
+        ok = room and free_lean > len(p["waiters"])
+    # a part that waits for a slot may still be running when the machine stops
+    if left is not None and left < FULL_CHECK_S and not ok:
+        raise MachineState(f"its deadline is {left / 60:.0f} min away, under the {FULL_CHECK_S / 60:.0f} min a part that waits "
+                           f"for a slot may take, and none is free for it now ({why})")
+    return ok, ahead, why
 
 
 def choose(names: list[str], docs: dict[str, dict | str], priority: bool = False,

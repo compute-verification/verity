@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Properties.Spec.ListWithFuel
+public import Proofs.Properties.Spec.AllWithFuel
 
 /-!
 # A spec with a last round that also holds more, at any error

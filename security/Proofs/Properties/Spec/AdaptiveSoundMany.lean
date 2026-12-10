@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Properties.Spec.StatedSound
+public import Proofs.Properties.Spec.AdaptiveSound
 
 /-!
 # An adaptive spec's soundness from its spec's, with any number of parties

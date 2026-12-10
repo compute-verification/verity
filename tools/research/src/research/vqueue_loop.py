@@ -244,7 +244,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from . import carry, policy, vqueue, vqueue_records
-from .landing import CI, JOB_OF_KIND, SLIM_STEPS, SUITES_KIND, Landing, authed, cancel_runs, gating, merge_thread_post
+from .landing import CI, JOB_OF_KIND, SLIM_STEPS, SUITES_KIND, Landing, authed, cancel_runs, gating, inbox_post, merge_thread_post
 from .landing import INFRA as INFRA_HANDLE
 from .executor import BLOCKED, Executor, QueueTransport, fold_results, task_target
 from .queue import (LEAN_SOURCES, MOVE_CHECK, MOVE_SCRIPTS, PR, SIGNED_GUARDS, WORKDIR, DriveFlags, Entry, Member, Queue,
@@ -1025,7 +1025,8 @@ class World:
                  labels_at: Callable[[], StoreLabels] | None = None, cache: Path | None = None, on: str = "",
                  frozen_file: Path | None = None, deselect_file: Path | None = None, wide_file: Path | None = None,
                  pins_file: Path | None = None, keep_file: Path | None = None, heavy_file: Path | None = None,
-                 heavy_on: str = "", clock: Callable[[], float] = time.monotonic):
+                 heavy_on: str = "", clock: Callable[[], float] = time.monotonic,
+                 ring: Callable[[str], bool] | None = None):
         self.q, self.labels, self.tasks, self.graph2, self.on = q, labels, tasks, tuple(graph2), on
         self.priority_file, self.now, self.repo, self.labels_at = priority_file, now, q.workdir, labels_at
         #: graph2's readings kept between ticks where the check gates (`Shadow`, which `Loop` sets), and this tick's reads of
@@ -1049,6 +1050,7 @@ class World:
             q._kept = json.loads(q._kept_at.read_text()) if q._kept_at.is_file() else {}
             q._made = json.loads(self._made_at.read_text()) if self._made_at.is_file() else {}
         self.post: Callable[[str, tuple[str, ...]], bool] = post or merge_thread_post
+        self.ring: Callable[[str], bool] = ring or inbox_post
         #: graph2's subcommands it was found to lack (`_graph2`)
         self.absent: set[str] = set()
         #: by (head, `main`): its files (`_changed`), and (lean, conflict) (`_judge`)
@@ -2344,6 +2346,11 @@ class World:
     def say(self, text: str, to: tuple[str, ...]) -> bool:
         """``text`` posted to ``to`` in the merge thread, as drive posts."""
         return bool(self.post(f"{' '.join(to)} vqueue: {text}", to))
+
+    def tell_ci(self, text: str) -> bool:
+        """``text`` posted in ci's own inbox thread (`inbox_post`), which wakes ci's agent: the loop posts as ci, and a post
+        in the merge thread addressed to @ci by ci rings no one."""
+        return bool(self.ring(f"vqueue: {text}"))
 
     def driver(self) -> Landing:
         """The landing's steps as the loop runs them (`Landing`): on the labels and the open PRs this tick reads, each
@@ -4223,6 +4230,11 @@ class Loop:
         self.write(self.record(t, "posting", posting=kind, text=text, to=list(to), **line))
         return self.world.say(text, to)
 
+    def _ring_ci(self, t: Tick, kind: str, text: str, **line) -> bool:
+        """``text`` posted in ci's inbox thread (`World.tell_ci`), logged as about to be first, as `_say` logs."""
+        self.write(self.record(t, "posting", posting=kind, text=text, to=[CI], **line))
+        return self.world.tell_ci(text)
+
     def owner(self, number: int) -> tuple[str, ...]:
         """Whom a message about PR ``number`` goes to: its owner's handle, else `CI`, as drive tells."""
         handle = self.world.handle(number)
@@ -4569,8 +4581,8 @@ class Loop:
 
     def _unread(self, t: Tick) -> list[dict]:
         """Ring ci once a head for each marked PR `ready` leaves out for want of a land verdict (`World.unread`) whose mark is
-        `VERDICT_WAIT_S` old: a ready mark rings no reader itself.  A post that fails is rung again by the next tick; with
-        --shadow it is only logged."""
+        `VERDICT_WAIT_S` old: a ready mark rings no reader itself.  The ring is posted in ci's own inbox thread (`_ring_ci`).  A
+        post that fails is rung again by the next tick; with --shadow it is only logged."""
         recs, rung, now = [], t.past.unread(), self.now()
         for n, (head, marked) in sorted(self.world.unread.items()):
             waited = waited_min(marked, now)
@@ -4581,7 +4593,7 @@ class Loop:
             line = dict(members=[n], heads=[head], number=n, marked=marked, text=text, to=[CI])
             if self.shadow:
                 recs.append(self.record(t, "unread", **line, done=False))
-            elif not self._say(t, "unread", text, (CI,), heads=[head], number=n):
+            elif not self._ring_ci(t, "unread", text, heads=[head], number=n):
                 recs.append(self.record(t, "unread", **line, done=False, posted=False,
                                         error="ringing ci failed: the next tick rings again"))
             else:
