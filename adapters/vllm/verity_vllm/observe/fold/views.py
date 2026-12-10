@@ -11,6 +11,7 @@ Contract used by `memory.py`, `resolver.py` patterns and `fold.py`:
     is_contiguous(v)          -> bool
     same_element(a, b)        -> bool            one element each, at the same storage offset of one allocation
     byte_extent(v)            -> (lo_byte, hi_byte)   the half-open byte range of the allocation `v` touches
+    le_bytes(v)               -> ViewDesc        v's elements as their little-endian bytes: a uint8 view one axis longer
 
 Views never carry values; all functions are total on well-formed descriptors and raise ValueError otherwise.
 
@@ -134,3 +135,9 @@ def byte_extent(v: ViewDesc) -> tuple[int, int]:
         return lo, lo
     last = v.offset + sum((n - 1) * st for n, st in zip(v.shape, v.strides))
     return lo, (last + 1) * v.itemsize
+
+
+def le_bytes(v: ViewDesc) -> ViewDesc:
+    """`v` as uint8: element i's byte j (little-endian) at logical index (*i, j)."""
+    k = v.itemsize
+    return ViewDesc(v.alloc, v.offset * k, (*v.shape, k), (*(s * k for s in v.strides), 1), "uint8", v.device)
