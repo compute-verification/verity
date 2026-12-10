@@ -10,7 +10,7 @@
 command_line = ["on"]
 # the machines (a machine, or `auto`) the verified queue's runs take, the run beside each candidate's check and each records
 # run, each shard its share of them, unless the loop's `--on` names others
-on = ["vy-nebius-cpu-1", "vy-nebius-cpu-2", "vy-nebius-cpu-4", "vy-nebius-cpu-5"]
+on = ["vy-nebius-cpu-13", "vy-nebius-cpu-9"]
 # parsed (`DriveFlags`) and read by no other code: a candidate with a member that changes Lean, a lock or a spec takes a
 # records run before its check, which regenerates its lock records (`research.vqueue_records`), unless the loop runs with
 # `--no-records`

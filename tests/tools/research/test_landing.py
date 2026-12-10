@@ -1065,6 +1065,29 @@ def test_a_notice_reaches_the_merge_thread_without_naming_its_sender(monkeypatch
     assert all("--report" in cmd for cmd in argv)                       # a report, held to no post length
 
 
+def test_a_ring_for_a_handle_goes_to_its_own_inbox_thread(monkeypatch):
+    """A post a handle addresses to itself rings no one, so a ring for ci goes, as ci and naming no one, into the inbox thread
+    its route names, which ci's agent watches; with no readable route it posts nothing and says so."""
+    from research import slack
+
+    argv, routes = [], {"ci": {"inbox_ts": "1790000000.000001"}}
+
+    class FakeRoutes:
+        def get_route(self, name):
+            if name == "down":
+                raise slack.SlackError("the routes can't be read")
+            return routes.get(name)
+
+    monkeypatch.setattr(slack, "Routes", FakeRoutes)
+    monkeypatch.setattr(landing.subprocess, "run", lambda cmd, **kw: argv.append(cmd) or
+                        landing.subprocess.CompletedProcess(cmd, 0))
+    assert landing.inbox_post("vqueue: #1 waits for a reader")
+    cmd = argv[-1]
+    assert (cmd[cmd.index("--as") + 1], cmd[cmd.index("--thread") + 1]) == ("ci", "1790000000.000001")
+    assert "--to" not in cmd and "--report" in cmd and cmd[-1] == "vqueue: #1 waits for a reader"
+    assert not landing.inbox_post("x", handle="nobody") and not landing.inbox_post("x", handle="down") and len(argv) == 1
+
+
 @pytest.mark.parametrize("to, sender", [(("@lean",), "lean"), (("@lean", "@circuits"), "lean"), (("@lean", "@infra"), "infra")])
 def test_every_notice_the_loop_sends_passes_msg_sends_own_refusals(monkeypatch, to, sender):
     """A notice for its sender alone, starting `@SENDER queue:`, is refused by `msg send` as a post that wakes only its author.  A

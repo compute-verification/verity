@@ -112,6 +112,7 @@ class Env:
         self.labels, self.graph2 = Labels(self.o.gh), FileTransport(tmp / "graph2")
         self.log, self.clock, self.posts, self.out, self.withdrawn = tmp / "vqueue" / "decisions.jsonl", T0, [], [], []
         self.cancelled: list = []
+        self.rings: list[str] = []
         self.gates = ["pytest"]
         monkeypatch.setattr(M, "caught_up", lambda *a, **k: None)
         monkeypatch.setattr(M, "_sweep_after", lambda *a, **k: None)
@@ -128,7 +129,7 @@ class Env:
                    land_into="main")
         q.branch = "main"
         w = Fake(q, self.labels, Executor(self.graph2), post=lambda text, to=(): self.posts.append(text) or True,
-                 now=lambda: self.clock, cache=cache)
+                 now=lambda: self.clock, cache=cache, ring=lambda text: self.rings.append(text) or True)
         w.withdrawn, w.cancelled = self.withdrawn, self.cancelled
         return Loop(w, self.log, decide=decide, now=lambda: self.clock, out=self.out.append, **kw)
 
@@ -2257,25 +2258,45 @@ def test_a_pr_left_out_for_holding_a_held_head_tells_its_owner_once_a_head_which
 @pytest.mark.parametrize("shadow", [False, True])
 def test_a_marked_pr_without_a_land_verdict_rings_ci_once_a_head_once_its_mark_has_waited(env, shadow):
     """A marked PR `ready` leaves out for want of a land verdict rings ci, not its owner, once a head and only once its mark is
-    `VERDICT_WAIT_S` old (`Loop._unread`), since a ready mark rings no reader itself; with --shadow it is only logged."""
+    `VERDICT_WAIT_S` old (`Loop._unread`), since a ready mark rings no reader itself; with --shadow it is only logged.  The ring
+    goes to ci's own inbox thread (`World.tell_ci`), not the merge thread, where the loop's post to @ci as ci rings no one."""
     one = env.put(1, {"a.txt": "1\n"})
     env.labels.reviews = lambda n, head: []
     env.labels.marked_at = lambda n, head: L.stamp(T0 - L.VERDICT_WAIT_S + 60) if (n, head) in env.o.gh.ready else None
     loop = env.loop(policy, shadow=shadow)
     loop.tick()
-    assert [r for r in env.lines() if r["action"] == "unread"] == [] and env.posts == [], env.lines()
+    assert [r for r in env.lines() if r["action"] == "unread"] == [] and env.rings == [], env.lines()
     env.clock = T0 + 120
     loop.tick()
     (rung,) = [r for r in env.lines() if r["action"] == "unread"]
     assert (rung["number"], rung["heads"], rung["to"], rung["done"]) == (1, [one], ["@ci"], not shadow), rung
     assert rung["text"] == (f"#1 at {one[:12]} has waited 16 min since its ready mark for a land verdict: a reader who isn't its "
                             "owner reads it and records one (`research queue review 1 --land`, or `--hold REASON`)")
-    assert env.posts == ([] if shadow else [f"@ci vqueue: {rung['text']}"]), env.posts
+    assert env.rings == ([] if shadow else [f"vqueue: {rung['text']}"]), env.rings
+    assert not any("has waited" in p for p in env.posts), env.posts
     loop.tick()
-    assert len([r for r in env.lines() if r["action"] == "unread"]) == 1 and len(env.posts) == (0 if shadow else 1)
+    assert len([r for r in env.lines() if r["action"] == "unread"]) == 1 and len(env.rings) == (0 if shadow else 1)
     env.o.gh.put(1, again := env.o.change({"a.txt": "1b\n"}))
     loop.tick()
     assert [r["heads"] for r in env.lines() if r["action"] == "unread"] == [[one], [again]], env.lines()
+
+
+def test_a_ring_that_fails_is_rung_again_by_the_next_tick(env):
+    """A ring ci's inbox refused (`World.tell_ci` false) is logged as not posted, and the next tick rings again; once one
+    goes through, no tick rings that head again."""
+    env.put(1, {"a.txt": "1\n"})
+    env.labels.reviews = lambda n, head: []
+    env.labels.marked_at = lambda n, head: L.stamp(T0 - L.VERDICT_WAIT_S - 60) if (n, head) in env.o.gh.ready else None
+    loop, ok = env.loop(policy), [False]
+    loop.world.ring = lambda text: env.rings.append(text) or ok[0]
+    loop.tick()
+    (failed,) = [r for r in env.lines() if r["action"] == "unread"]
+    assert (failed["posted"], failed["done"]) == (False, False), failed
+    ok[0] = True
+    loop.tick()
+    loop.tick()
+    assert [r["posted"] for r in env.lines() if r["action"] == "unread"] == [False, True], env.lines()
+    assert len(env.rings) == 2, env.rings
 
 
 def test_a_failure_s_tests_are_read_beside_its_base_s_and_one_whose_tests_the_base_fails_too_is_inherited(env):
