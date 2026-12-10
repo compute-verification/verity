@@ -663,6 +663,23 @@ def merge_thread_post(text: str, to: tuple[str, ...] = (CI,), sender: str = "ci"
     return r.returncode == 0
 
 
+def inbox_post(text: str, handle: str = "ci") -> bool:
+    """Post ``text`` as ``handle`` into its own inbox thread (its route's `inbox_ts`): the holder's subscription to that thread
+    wakes it, where a post addressed to a handle by that handle rings no one (`merge_thread_post` drops it).  False when the
+    route can't be read."""
+    from .slack import Routes, SlackError
+
+    try:
+        ts = (Routes().get_route(handle) or {}).get("inbox_ts")
+    except (SlackError, OSError):
+        return False
+    if not ts:
+        return False
+    r = subprocess.run([sys.executable, "-m", "research", "msg", "send", "--as", handle, "--thread", ts, "--report", "--text",
+                        text], capture_output=True, text=True)
+    return r.returncode == 0
+
+
 def _merge_thread() -> str:
     from .monitors import MERGE_THREAD
 

@@ -268,6 +268,22 @@ def test_a_machine_whose_deadline_is_nearer_than_a_full_check_is_skipped_by_name
     assert CHECK.choose([N1, N2], {N1: n1, N2: {**n2, "deadline_in_s": None}})[0] == N2      # no deadline file
 
 
+def test_a_check_part_that_starts_at_once_goes_nearer_a_deadline_than_a_full_check():
+    """A shard (it carries an ask) takes a free slot on a machine whose deadline is under FULL_CHECK_S but at least PART_S
+    away, since it ends before then; one that would wait for a slot there, or a deadline under PART_S, skips the machine by
+    name; a whole check keeps FULL_CHECK_S."""
+    near = CHECK.PART_S + 60
+    free, held = {**sliced(604), "deadline_in_s": near}, {**sliced(604, HOLDER), "deadline_in_s": near}
+    assert CHECK.choose([BIG], {BIG: free}, True, CHECK.TRAIN_GB, 200)[0] == BIG
+    got, _, skipped = CHECK.choose([BIG], {BIG: held}, True, CHECK.TRAIN_GB, 200)
+    assert got is None and skipped[0].startswith(f"{BIG}: its deadline is 91 min away, under the 150 min a part that waits for "
+                                                 "a slot may take, and none is free for it now"), skipped
+    got, _, skipped = CHECK.choose([BIG], {BIG: {**free, "deadline_in_s": CHECK.PART_S - 60}}, True, CHECK.TRAIN_GB, 200)
+    assert got is None and skipped == [f"{BIG}: its deadline is 89 min away, under the 90 min a check part takes"], skipped
+    got, _, skipped = CHECK.choose([BIG], {BIG: free}, True, CHECK.TRAIN_GB)
+    assert got is None and skipped == [f"{BIG}: its deadline is 91 min away, under the 150 min a full check takes"], skipped
+
+
 def test_with_no_machine_readable_auto_refuses_and_launches_nothing(monkeypatch, capsys):
     monkeypatch.setattr(CHECK, "read_slots", lambda names: {n: CHECK.Unreachable("exit 255: no route to host") for n in names})
     calls = []

@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Properties.Spec.Held
-public import Proofs.Properties.Spec.StatedSound
+public import Proofs.Properties.Spec.AdaptiveSound
 public import Properties.Spec.Moved
 
 /-!

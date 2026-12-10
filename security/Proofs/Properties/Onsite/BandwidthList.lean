@@ -2,8 +2,8 @@ module
 
 public import Proofs.Properties.Onsite.Apart
 public import Proofs.Properties.Onsite.Bandwidth
-public import Proofs.Properties.Onsite.Stated
-public import Proofs.Properties.Spec.ListWithFuel
+public import Proofs.Properties.Onsite.Adaptive
+public import Proofs.Properties.Spec.AllWithFuel
 
 /-!
 # The list of on site's entries, and on site's spec, are sound for PoUB's run: the proofs
