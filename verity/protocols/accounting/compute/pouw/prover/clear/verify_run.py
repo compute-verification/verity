@@ -159,14 +159,14 @@ from verity.protocols.accounting.compute.pouw.prover.serving import pearl_c as P
 from verity.protocols.accounting.compute.pouw.prover import schemes as pouw_schemes
 from verity.protocols.accounting.compute.pouw.prover.serving.pearl_c import served_y as SY
 from verity.protocols.accounting.compute.pouw.prover.serving.pearl_c import opened as PO, window as PWR
-from verity_config.settings import of
+from verity_config.settings import SHARED
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fast_tile as FT
 import clear_work as CW
 from clear_audit import TileOpening, Transcript, Verifier
 
-settings = of(__file__)
+settings = SHARED
 DRAWS = 3
 #: a served run's verdict over all its passes (`verify_passes`)
 PROTOCOL = "verity/pouw/pearl-plus/v1"
