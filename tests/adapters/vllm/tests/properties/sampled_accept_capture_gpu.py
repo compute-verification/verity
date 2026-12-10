@@ -337,6 +337,8 @@ def float_ops(sass: str) -> dict[str, int]:
     counts: dict[str, int] = {}
     for line in sass.splitlines():
         if (m := re.match(r"\s*/\*[0-9a-f]{4,}\*/\s+(?:@!?U?P\w+\s+)?(\S+)", line)) and (f := FLOAT_OP.fullmatch(m.group(1))):
+            if f.group(1) == "HFMA2" and "-RZ, RZ," in line:
+                continue  # a constant move (HFMA2 R, -RZ, RZ, c, c), which ptxas writes as HFMA2 or HFMA2.MMA by arch
             op = f.group(1) + f.group(3)
             counts[op] = counts.get(op, 0) + (2 if f.group(2) else 1)
     return dict(sorted(counts.items()))
