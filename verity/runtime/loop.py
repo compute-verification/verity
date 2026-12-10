@@ -14,8 +14,8 @@ party to. Where its own next message has an earliest time, its alarm wakes it pa
 `verifier`, an attester's own name), each with a clock and coins, a channel between every two, and one message, `Round`:
 a round's message, with its run and its place in that run's order. A run's parameters are ``{"params": ...}``, the
 spec's own as its executable reads them; a spec's statement is no parameter but the prover's first message
-(`Core.Hosted.stated`). What a party's machine gives it is `Identity.capabilities`: ``given`` (the prover's input or
-what an attester observes, bytes; the prover's in a stated spec is `stated` of the statement and the rest, and a
+(`Core.Hosted.adaptive`). What a party's machine gives it is `Identity.capabilities`: ``given`` (the prover's input or
+what an attester observes, bytes; the prover's in an adaptive spec is `adaptive` of the statement and the rest, and a
 list's prover's rest is `frame` of each entry's),
 ``programs`` (its device's functions, bytes to
 bytes, by name under the id of the spec that names them) and ``kept`` (a mapping the party's kept messages are stored
@@ -186,8 +186,8 @@ def frame(blobs: Sequence[bytes]) -> bytes:
     return b"".join(len(b).to_bytes(8, "big") + b for b in blobs)
 
 
-def stated(statement: Any, given: bytes) -> bytes:
-    """The prover's input in a spec whose statement is its first message (`Core.Hosted.stated`): the statement, as the
+def adaptive(statement: Any, given: bytes) -> bytes:
+    """The prover's input in a spec whose statement is its first message (`Core.Hosted.adaptive`): the statement, as the
     JSON text the prover says, and then ``given``, the prover's input after it."""
     return frame([json.dumps(statement, separators=(",", ":")).encode(), given])
 

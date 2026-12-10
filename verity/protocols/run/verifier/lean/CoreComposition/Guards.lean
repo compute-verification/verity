@@ -17,7 +17,7 @@ k = 2): every pair of the subprotocols' verdicts, any rejection rejecting the wh
 every way the cases can fail to fit the composition. Then three stubs `a`, `b` and `c` of which `a` and `c` must commit
 to one record (`same`): a pair that didn't refused whatever the subprotocols answer. Then the same three with `a` and `b`
 also on one store (`tiedSame`): two stores refused unless `same` rejects already. Then the same three as a spec
-(`list`), whose statement states the record and the store once: the honest run on the same cases, and each
+(`all`), whose statement states the record and the store once: the honest run on the same cases, and each
 subprotocol's refusal of a case that names another value.
 -/
 
@@ -158,7 +158,7 @@ open Lean (Json)
 open Flock (V)
 
 private def listToy : Hosted :=
-  list "verity/toy/v3" ["a", "c"] [⟨"store", [reads "a", reads "b"]⟩] [Stub.stub "a", Stub.stub "b", Stub.stub "c"]
+  all "verity/toy/v3" ["a", "c"] [⟨"store", [reads "a", reads "b"]⟩] [Stub.stub "a", Stub.stub "b", Stub.stub "c"]
 
 private def root (b : Nat) : ByteArray := ⟨(List.replicate 32 b.toUInt8).toArray⟩
 
@@ -196,21 +196,21 @@ private def refusals (xs : List Stubbed) (values : List (String × ByteArray) :=
 #guard refusals [accepts "a", accepts "b", accepts "c"] == []
 -- `b` on another store, `c` on another record: its own last round refuses, and so the list's
 #guard refusals [accepts "a", stray (accepts "b"), accepts "c"]
-  == [([1, 1], STRAY "store" "b"), ([1], LIST), ([], STATED)]
+  == [([1, 1], STRAY "store" "b"), ([1], ALL), ([], ADAPTIVE)]
 #guard refusals [accepts "a", accepts "b", stray (accepts "c")]
-  == [([1, 2], STRAY "record" "c"), ([1], LIST), ([], STATED)]
+  == [([1, 2], STRAY "record" "c"), ([1], ALL), ([], ADAPTIVE)]
 -- a prover that says another store: both that name the store refuse
 #guard refusals [accepts "a", accepts "b", accepts "c"] [("record", root 7), ("store", root 9)]
-  == [([1, 0], STRAY "store" "a"), ([1, 1], STRAY "store" "b"), ([1], LIST), ([], STATED)]
+  == [([1, 0], STRAY "store" "a"), ([1, 1], STRAY "store" "b"), ([1], ALL), ([], ADAPTIVE)]
 #guard refusals [accepts "a", accepts "b", accepts "c"] [("record", root 7)]
-  == [([1, 0], UNSTATED "store"), ([1, 1], UNSTATED "store"), ([1], LIST), ([], STATED)]
+  == [([1, 0], UNSTATED "store"), ([1, 1], UNSTATED "store"), ([1], ALL), ([], ADAPTIVE)]
 -- an undecided subprotocol is no accept, and one that publishes another thing than the statement's is refused
 #guard match refusals [accepts "a", undecided "b", accepts "c"] with
-  | [([1, 1], why), ([1], list), ([], last)] => why.startsWith "b: undecided: " && list == LIST && last == STATED
+  | [([1, 1], why), ([1], list), ([], last)] => why.startsWith "b: undecided: " && list == ALL && last == ADAPTIVE
   | _ => false
 #guard refusals [accepts "a", accepts "b", accepts "c"] (outputs := fun _ => .null)
   == [([1, 0], s!"a: {Protocol.OUTPUTS}"), ([1, 1], s!"b: {Protocol.OUTPUTS}"), ([1, 2], s!"c: {Protocol.OUTPUTS}"),
-      ([1], LIST), ([], STATED)]
+      ([1], ALL), ([], ADAPTIVE)]
 
 def RETURNED : String := "d: the coin did not come back"
 
@@ -235,7 +235,7 @@ def rounds : Entry :=
     id fun _ held => pure (.empty, held.bytes 0, .empty)
 
 private def listRounds : Hosted :=
-  listOf "verity/toy/v4" [rounds, Entry.ofCheck [] [⟨"store", [reads "b"]⟩] (Stub.stub "b")]
+  allOf "verity/toy/v4" [rounds, Entry.ofCheck [] [⟨"store", [reads "b"]⟩] (Stub.stub "b")]
 
 private def roundsRefusals (store : ByteArray) (x : Stubbed) : List (List Nat × String) :=
   refusalsOf listRounds (do pure [Json.null, ← Flock.JsonParse.parse (stubParams x)]) [(x.id, published x)]
@@ -245,7 +245,7 @@ private def roundsRefusals (store : ByteArray) (x : Stubbed) : List (List Nat ×
 -- statement's store, and refused where it names another
 #guard listRounds.spec.parties == [.verifier, .prover]
 #guard roundsRefusals (root 7) (accepts "b") == []
-#guard roundsRefusals (root 9) (accepts "b") == [([1, 0], STRAY "store" "d"), ([1], LIST), ([], STATED)]
-#guard roundsRefusals (root 7) (stray (accepts "b")) == [([1, 1], STRAY "store" "b"), ([1], LIST), ([], STATED)]
+#guard roundsRefusals (root 9) (accepts "b") == [([1, 0], STRAY "store" "d"), ([1], ALL), ([], ADAPTIVE)]
+#guard roundsRefusals (root 7) (stray (accepts "b")) == [([1, 1], STRAY "store" "b"), ([1], ALL), ([], ADAPTIVE)]
 
 end Core.Composition.Guards

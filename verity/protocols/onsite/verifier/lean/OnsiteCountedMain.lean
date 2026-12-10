@@ -1,7 +1,7 @@
 module
 
 public import CoreProtocol.Cli
-public import CoreOnsite
+public import CoreOnsiteComposition
 
 @[expose] public section
 

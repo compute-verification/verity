@@ -12,9 +12,9 @@ given in an entry is what it is given in the list (`readsAt`): nothing for the v
 
 @[expose] public section
 
-namespace Core.Spec.ListWith
+namespace Core.Spec.AllWith
 
-open Verity ListSim Properties.Spec.Loop
+open Verity AllSim Properties.Spec.Loop
 
 /-- What party `q` is given in an entry, from what it is given in the list. -/
 def readsAt {W W' : Type} : (q : Party) → q ≠ .prover → q.Reads W → q.Reads W'
@@ -400,29 +400,29 @@ theorem innerAt_eq (E : (S : Spec) × S.Params × S.Statement) (o : String → B
 
 section Sim
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement)
   (device : Party → Nat → Device)
 
 /-- **A list party's move in the game**: for any party but the prover, the first entry's move its walk does not go on
 past (`entryMoveOf`), and else a wait where an entry waits, and else an abort, the verifier's bit or no move. -/
-theorem moveAt_list (q : Party) (hq : q ≠ .prover) (σ : State) (turn : Turn) (r : Nat → Option ByteArray) :
+theorem moveAt_all (q : Party) (hq : q ≠ .prover) (σ : State) (turn : Turn) (r : Nat → Option ByteArray) :
     let ms := (entries specs pp x).zipIdx.map fun (E, j) =>
       (j, entryMoveOf q E turn.observed j (holdsAt device σ q) (deviceAt device σ q r))
-    let mv := moveAt (fun p g => build (Spec.list specs) pp p x g) device σ turn r q
+    let mv := moveAt (fun p g => build (Spec.all specs) pp p x g) device σ turn r q
     (∀ m, ahead ms = some m → mv = m) ∧
       (ahead ms = none → ms.any (fun (_, m) => m matches .wait _ _) → ∃ wake senders, mv = .wait wake senders) ∧
       (ahead ms = none → real mv = true →
         (∃ path place reason, mv = .abort path place reason) ∨
           q = .verifier ∧ ∃ result, mv = .output [] specs.length result) := by
   intro ms mv
-  obtain ⟨g, hg, hmv⟩ : ∃ g : q.Reads (Spec.list specs).Input, (∀ n, q = .attester n → HEq g (turn.observed n)) ∧
-      mv = build (Spec.list specs) pp q x g (holdsAt device σ q) (deviceAt device σ q r) := by
+  obtain ⟨g, hg, hmv⟩ : ∃ g : q.Reads (Spec.all specs).Input, (∀ n, q = .attester n → HEq g (turn.observed n)) ∧
+      mv = build (Spec.all specs) pp q x g (holdsAt device σ q) (deviceAt device σ q r) := by
     cases q with
     | prover => exact absurd rfl hq
     | verifier => exact ⟨(), fun _ h => Party.noConfusion h, rfl⟩
     | attester n => exact ⟨turn.observed n, fun n' h => by injection h with h; subst h; rfl, rfl⟩
-  · have H := runs_walk (deviceAt device σ q r) (fun view => if view.held.accepts then pure () else throw LIST) q hq
-      specs pp x (fun input => input) (Spec.list specs).id (Spec.list specs).parties g (holdsAt device σ q) #[] none
+  · have H := runs_walk (deviceAt device σ q r) (fun view => if view.held.accepts then pure () else throw ALL) q hq
+      specs pp x (fun input => input) (Spec.all specs).id (Spec.all specs).parties g (holdsAt device σ q) #[] none
     have hms : ((entries specs pp x).zipIdx (#[] : Held).size).map
         (fun (E, j) => (j, innerAt q hq g E j (holdsAt device σ q) (deviceAt device σ q r))) = ms := by
       simp only [Array.size_empty, ms]
@@ -468,4 +468,4 @@ theorem entry_move_of (device : Party → Nat → Device) (S : Spec) (ppS : S.Pa
     | attester n => exact hw (turn.observed n)
   · rfl
 
-end Core.Spec.ListWith
+end Core.Spec.AllWith

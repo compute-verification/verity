@@ -15,8 +15,8 @@ Not yet: PoUS runs at the small point's 128-byte blocks, since the registered po
 | --- | --- | --- |
 | the benchmark | `move`, the three runs, the guard, one JSON object | `run.py` |
 | the runs | each memory spec's run: its sizes, configuration, signers, store and each party's machine | `tests/benchmarks/loop/loop_runs.py` |
-| the long toy | an order of `n` rounds, the prover and the verifier in turn | `CoreProtocol/SpecExample.lean`'s `long` |
-| its runs | runs of the long toy one after another, then the last round | `over(example/long)`, `hostedOver hostedLong` there |
+| the long toy | an order of `n` rounds, the prover and the verifier in turn | `tests/verity/runtime/lean/Examples/Spec.lean`'s `long` |
+| its runs | runs of the long toy one after another, then the last round | `forEach(example/long)`, `hostedForEach hostedLong` there |
 | the model | the honest run the guard holds each party's messages to | `CoreProtocol/Host.lean`'s `Hosted.honest` |
 
 ## What varies

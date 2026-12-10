@@ -6,19 +6,19 @@ public import Proofs.Properties.Spec.ListWithMoves
 # A list's soundness from an entry's where entries have attesters: the steps of the two games
 
 How the prover against entry `k` spends a turn (`kind_forward`, `kind_junk`, `kind_low`), the list's step and the
-simulation's as moves of the honest parties and the prover (`list_step`, `listStep_eq`), and where no honest party
+simulation's as moves of the honest parties and the prover (`all_step`, `allStep_eq`), and where no honest party
 moves before entry `k`, every honest party's move in the list standing for its move in entry `k` (`lifts_all`).
 -/
 
 @[expose] public section
 
-namespace Core.Spec.ListWith
+namespace Core.Spec.AllWith
 
-open Verity ListSim Properties.Spec.Loop
+open Verity AllSim Properties.Spec.Loop
 
 section Kinds
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device) (P : Prover)
 
 /-- Some honest party moves in an entry before `k` at `σ`, where an attester observes `o`. -/
@@ -103,7 +103,7 @@ theorem early_true {σ : State} {o : String → ByteArray} (h : early specs pp x
 
 end Kinds
 
-theorem mem_honest {specs : List Spec} {q : Party} : q ∈ honest specs ↔ q ∈ (Spec.list specs).parties ∧ q ≠ .prover := by
+theorem mem_honest {specs : List Spec} {q : Party} : q ∈ honest specs ↔ q ∈ (Spec.all specs).parties ∧ q ≠ .prover := by
   simp [honest]
 
 theorem prover_not_honest (specs : List Spec) : Party.prover ∉ honest specs := by
@@ -111,16 +111,16 @@ theorem prover_not_honest (specs : List Spec) : Party.prover ∉ honest specs :=
 
 section Steps
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device)
 
 /-- **The list's step as moves of its honest parties and the prover**, where the prover is among them. -/
-theorem list_step (hP : Party.prover ∈ (Spec.list specs).parties) (g : Party → Move)
+theorem all_step (hP : Party.prover ∈ (Spec.all specs).parties) (g : Party → Move)
     (send : Party → String → Option String → ByteArray → Flock.V ByteArray) (f : Bool) (run : Run) :
-    step send f ((Spec.list specs).parties.map fun p => (p, g p)) run =
+    step send f ((Spec.all specs).parties.map fun p => (p, g p)) run =
       step send f (movesBy (honest specs) g (g .prover)) run := by
   refine step_congr_done (distinct_map _ _) (distinct_map _ _) (fun y _ => ?_) send f run
-  change y ∈ (Spec.list specs).parties.map (fun p => (p, g p)) ↔ y ∈ movesBy _ _ _
+  change y ∈ (Spec.all specs).parties.map (fun p => (p, g p)) ↔ y ∈ movesBy _ _ _
   rw [mem_movesBy]
   rcases y with ⟨p, mv⟩
   simp only [List.mem_map, Prod.mk.injEq, mem_honest]
@@ -135,12 +135,12 @@ theorem list_step (hP : Party.prover ∈ (Spec.list specs).parties) (g : Party �
     · simp only [hpp, ite_false] at hp2
       exact ⟨p, (hp1.resolve_right hpp).1, rfl, hp2.symm⟩
 
-theorem listStep_eq (σ : State) (turn : Turn) (r : Party → Nat → Option ByteArray) :
-    listStep specs pp x k device σ turn r =
+theorem allStep_eq (σ : State) (turn : Turn) (r : Party → Nat → Option ByteArray) :
+    allStep specs pp x k device σ turn r =
       step (sendAt device σ turn) turn.first
         (movesBy (honest specs) (fun q => partyMove specs pp x k device q σ turn.observed (r q) (.wait none []))
           turn.move) σ.run := by
-  unfold listStep movesBy
+  unfold allStep movesBy
   congr 1
   rw [List.map_append]
   congr 1
@@ -152,7 +152,7 @@ end Steps
 
 section Lifts
 
-variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+variable {specs : List Spec} {pp : (Spec.all specs).Params} {x : (Spec.all specs).Statement} {k : Nat}
   {device : Party → Nat → Device} {S : Spec} {ppS : S.Params} {xS : S.Statement}
   (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) {σL σS : State}
   (hsh : shared σS.run.log = shared (σL.run.log.inside k))
@@ -199,10 +199,10 @@ game, where the entry's randomness is the list's for each party that flips in en
 each party flips. -/
 theorem lifts_all (turn : Turn) (hb : early specs pp x k device σL turn.observed = false)
     (ρL ρS : Party → Nat → Option ByteArray)
-    (hρL : ∀ q ∈ honest specs, ∀ n, listMove specs pp x device q σL turn (fun _ => none) = .flip n → (ρL q n).isSome)
+    (hρL : ∀ q ∈ honest specs, ∀ n, allMove specs pp x device q σL turn (fun _ => none) = .flip n → (ρL q n).isSome)
     (hρ : ∀ q ∈ honest specs, ∀ n, entryAt S ppS xS device σS turn (fun _ => none) q = .flip n → ρS q = ρL q) :
     ∀ q ∈ honest specs, Lifts k (entryAt S ppS xS device σS turn (ρS q) q)
-      (listMove specs pp x device q σL turn (ρL q)) := by
+      (allMove specs pp x device q σL turn (ρL q)) := by
   intro q hq
   have hqp : q ≠ .prover := fun h => prover_not_honest specs (h ▸ hq)
   have hbq := early_false specs pp x k device hb q hq
@@ -211,7 +211,7 @@ theorem lifts_all (turn : Turn) (hb : early specs pp x k device σL turn.observe
   have hr : ∀ n, entryK specs pp x k device q σL turn hkl (fun _ => none) = .flip n → (ρL q n).isSome := by
     intro n hn
     refine hρL q hq n ?_
-    have LM := listMove_of specs pp x k device q hqp σL turn hkl (fun _ => none)
+    have LM := allMove_of specs pp x k device q hqp σL turn hkl (fun _ => none)
     refine LM.1 (.flip n) ?_
     rw [ahead, firstAt_k_of specs pp x k device q turn.observed σL hbq hkl (fun _ => none)
       (entryK specs pp x k device q σL turn hkl fun _ => none) (by rw [hn]; rfl)]
@@ -235,4 +235,4 @@ theorem lifts_all (turn : Turn) (hb : early specs pp x k device σL turn.observe
 
 end Lifts
 
-end Core.Spec.ListWith
+end Core.Spec.AllWith

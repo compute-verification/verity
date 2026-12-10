@@ -56,9 +56,9 @@ def ListedHolds : Prop :=
 /-- **The list of remote's entries is sound at 0** for `RunHeld` of SPOT's run inside it, up to its bit, at the
 parameters SPOT's entry takes from its statement, on every device family and for every fuel. -/
 def ListHolds : Prop :=
-  ∀ (pp : (Spec.list Policy.specs).Params) (x : (Spec.list Policy.specs).Statement) (device : Party → Nat → Device)
+  ∀ (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Policy.specs).Statement) (device : Party → Nat → Device)
     (fuel : Nat),
-    (Spec.list Policy.specs).SoundFor pp x device fuel
+    (Spec.all Policy.specs).SoundFor pp x device fuel
       (fun run => ∃ q, sampled.paramsIn pp.2.2.1 x.2.2.1 = .ok q ∧ RunHeld q (resultOf (run.log.inside 2))) 0
 
 /-- **What remote's run establishes of SPOT's**: the verifier holds the list's statement `x` the prover said at place 0,

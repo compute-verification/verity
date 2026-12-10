@@ -12,9 +12,9 @@ move inside entry `k` leaves entry `k`'s run and what its honest parties store u
 
 @[expose] public section
 
-namespace Core.Spec.ListWith
+namespace Core.Spec.AllWith
 
-open Verity ListSim Properties.Spec.Loop
+open Verity AllSim Properties.Spec.Loop
 
 /-- Two entries of the list's log the prover against entry `k` cannot tell apart. -/
 abbrev Same (k : Nat) (e e' : Entry) : Prop := e = e' ∨ (Hidden k e ∧ Hidden k e' ∧ e.time = e'.time)
@@ -108,7 +108,7 @@ end View
 
 section Plan
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device) (P : Prover) {inK : Party → Prop} {uses : String → Prop} {τ σ : State}
   (h : Agree k inK uses τ σ)
   (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ uses i)
@@ -264,4 +264,4 @@ theorem step_out {k : Nat} {uses : String → Prop} {send : Party → String →
     · exact absurd (pickOf_real hpk) (by simp [real])
     · exact absurd (pickOf_real hpk) (by simp [real])
 
-end Core.Spec.ListWith
+end Core.Spec.AllWith

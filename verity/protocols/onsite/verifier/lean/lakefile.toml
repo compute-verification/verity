@@ -4,7 +4,7 @@
 # `verity/certifier/v0`) and the wipe (`verity/wipe/v0`). Its executable is the core CLI (`onsite id | check | serve`),
 # which the difftest drives. Code: no Mathlib.
 name = "core_onsite"
-defaultTargets = ["CoreOnsite", "onsite", "onsite-counted", "CoreComposites", "product"]
+defaultTargets = ["CoreOnsite", "CoreOnsiteComposition", "onsite", "onsite-counted", "CoreComposites", "product"]
 
 [leanOptions]
 autoImplicit = false
@@ -73,6 +73,9 @@ path = "../../../remote/verifier/lean"
 
 [[lean_lib]]
 name = "CoreOnsite"
+
+[[lean_lib]]
+name = "CoreOnsiteComposition"
 
 [[lean_exe]]
 name = "onsite"

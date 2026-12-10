@@ -11,7 +11,7 @@ public import Proofs.Core.Game.Prob
 `soundEnforces` is `SoundEnforces`: the layer's claim holds wherever `G` does. `secure_of_soundFor` then gives the
 model's security at the spec's layer through `secureAt`.
 
-Toward `ListSoundFor`: `prob_gameOf_le` bounds the game from a state by its bound at the first state the run reaches at
+Toward `AllSoundFor`: `prob_gameOf_le` bounds the game from a state by its bound at the first state the run reaches at
 which a condition holds, the game before it fixed (`prob_bind_le_of`, `prob_flips_bind_le`, `prob_after_le`); and a
 message the prover sends to no one is held by no other party and is not in a log's result (`of_push_alone`,
 `shared_push_alone`), which is how a prover against one entry spends a step it does not share.

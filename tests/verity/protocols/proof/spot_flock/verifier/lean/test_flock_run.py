@@ -1,5 +1,5 @@
 """Flock's run as a spec on the runtime (`VStar.FlockRun`, which `flock-run spec` hosts with its statement said first,
-`Core.Hosted.stating`): the prover and the verifier each ask the Lean loop for their moves. The prover's device holds the statement's files and the real CPU prover's process
+`Core.Hosted.asAdaptive`): the prover and the verifier each ask the Lean loop for their moves. The prover's device holds the statement's files and the real CPU prover's process
 (`verity_flock.run_device`), every other byte is Lean's. One honest run of `plain_hidden.py`'s statement, the smallest
 that runs, is accepted under the simulated clock. The prover is built by `check_build.sh bin`, which fetches nothing: on
 a machine with no Flock checkout, not its Rust toolchain or not its crates the test skips, saying so. Each named refusal
@@ -51,8 +51,8 @@ FILES = ("circuit.txt", "pub-32.bin", "partition.json", "program.json")
 CHUNK = 1 << 20
 #: the run on the statement, after the prover says it
 INNER = "1"
-#: the verifier's reason where its run on the statement is rejected (`Core.STATED`)
-STATED_REJECTED = "stated: the run on the statement is rejected"
+#: the verifier's reason where its run on the statement is rejected (`Core.ADAPTIVE`)
+ADAPTIVE_REJECTED = "adaptive: the run on the statement is rejected"
 
 pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
 
@@ -83,16 +83,16 @@ def stage(tmp_path_factory) -> Path:
     return out
 
 
-def stated(id: str) -> str:
+def adaptive(id: str) -> str:
     """The id of the spec `id` with its statement said in the run."""
-    return f"stated({id})"
+    return f"adaptive({id})"
 
 
 def refusal(r) -> str:
     """The reason the verifier rejected the run on the statement, the run itself rejected for it."""
     said = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record" and e.kind == "output"]
     said = [s for s in said if "run" in s]
-    assert said[-1] == {"run": [], "bit": False, "reason": STATED_REJECTED}, said
+    assert said[-1] == {"run": [], "bit": False, "reason": ADAPTIVE_REJECTED}, said
     (inner,) = [s for s in said if s["run"] == [int(INNER)]]
     return inner["reason"]
 
@@ -110,7 +110,7 @@ def level_of(population: int) -> dict:
 def test_the_executable_hosts_both_runs_with_two_parties() -> None:
     exe = str(D.build(LEAN, "flock-run"))
     for id_ in (ID, SPOT_ID, DEVICE_ID, SPOT_DEVICE_ID):
-        assert loop.Hosted.of((exe, "spec"), stated(id_)).parties == ("prover", "verifier")
+        assert loop.Hosted.of((exe, "spec"), adaptive(id_)).parties == ("prover", "verifier")
 
 
 @pytest.mark.slow
@@ -119,7 +119,7 @@ def test_one_honest_run_is_accepted(prover: Path, stage: Path, tmp_path: Path) -
     statement = json.loads(subprocess.run([str(exe), "statement", TAGS, *(str(stage / f) for f in FILES)],
                                           capture_output=True, text=True, check=True).stdout)
     assert [f["name"] for f in statement["files"]] == ["circuit", "public", "partition", "program"]
-    spec = loop.Hosted.of((str(exe), "spec"), stated(ID))
+    spec = loop.Hosted.of((str(exe), "spec"), adaptive(ID))
     with open(tmp_path / "prover.log", "wb") as log:
         device = Device([(stage / f).read_bytes() for f in FILES], prove(prover, stage), log)
         config = {"protocol": spec.id, "params": {"params": {"chunk": CHUNK, "tags": TAGS}},
@@ -127,7 +127,7 @@ def test_one_honest_run_is_accepted(prover: Path, stage: Path, tmp_path: Path) -
         try:
             r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"flock run",
                     authenticate=False, capabilities={"prover": {"programs": {ID: device.programs()},
-                                                                 "given": loop.stated(statement, b"")}})
+                                                                 "given": loop.adaptive(statement, b"")}})
         finally:
             device.close()
     assert r.status == "completed", r.outcomes
@@ -147,7 +147,7 @@ def test_one_honest_spot_run_proves_the_units_its_coins_sample(prover: Path, sta
     statement = json.loads(subprocess.run([str(exe), "spot-statement", TAGS, str(K), *(str(stage / f) for f in FILES)],
                                           capture_output=True, text=True, check=True).stdout)
     population = statement["population"]
-    spec = loop.Hosted.of((str(exe), "spec"), stated(SPOT_ID))
+    spec = loop.Hosted.of((str(exe), "spec"), adaptive(SPOT_ID))
     level = level_of(population)
     with open(tmp_path / "prover.log", "wb") as log:
         device = Device([(stage / f).read_bytes() for f in FILES], prove(prover, stage), log)
@@ -158,7 +158,7 @@ def test_one_honest_spot_run_proves_the_units_its_coins_sample(prover: Path, sta
             r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)},
                     seed=b"spot flock run", authenticate=False,
                     capabilities={"prover": {"programs": {SPOT_ID: {COMMIT: device.commit}, ID: device.programs()},
-                                             "given": loop.stated(statement, b"")}})
+                                             "given": loop.adaptive(statement, b"")}})
         finally:
             device.close()
     assert r.status == "completed", r.outcomes
@@ -208,7 +208,7 @@ def _last_round_reason(prover: Path, stage: Path, served: list[bytes], tags: str
         paths.append(str(log.parent / f"served-{name}"))
     statement = json.loads(subprocess.run([str(exe), "statement", TAGS, *paths], capture_output=True, text=True,
                                           check=True).stdout)
-    spec = loop.Hosted.of((str(exe), "spec"), stated(ID))
+    spec = loop.Hosted.of((str(exe), "spec"), adaptive(ID))
     with open(log, "wb") as out:
         device = Device(served, prove(prover, stage), out)
         config = {"protocol": spec.id, "params": {"params": {"chunk": CHUNK, "tags": tags}},
@@ -216,7 +216,7 @@ def _last_round_reason(prover: Path, stage: Path, served: list[bytes], tags: str
         try:
             r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"flock run",
                     authenticate=False, capabilities={"prover": {"programs": {ID: device.programs()},
-                                                                 "given": loop.stated(statement, b"")}})
+                                                                 "given": loop.adaptive(statement, b"")}})
         finally:
             device.close()
     assert r.status == "refused" and r.outcomes["verifier"]["refused"] == "rejected", r.outcomes
@@ -271,12 +271,12 @@ def test_spot_over_the_run_with_no_level_is_refused_by_name(stage: Path) -> None
     exe = D.build(LEAN, "flock-run")
     statement = json.loads(subprocess.run([str(exe), "spot-statement", TAGS, str(K), *(str(stage / f) for f in FILES)],
                                           capture_output=True, text=True, check=True).stdout)
-    spec = loop.Hosted.of((str(exe), "spec"), stated(SPOT_ID))
+    spec = loop.Hosted.of((str(exe), "spec"), adaptive(SPOT_ID))
     config = {"protocol": spec.id, "params": {"params": {"levels": [], "inner": {"chunk": CHUNK, "tags": TAGS}}},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"spot flock run",
-            authenticate=False, capabilities={"prover": {"given": loop.stated(statement, b"")}})
-    assert r.outcomes["verifier"] == {"outcome": {"bit": False, "reason": STATED_REJECTED}, "refused": "rejected"}
+            authenticate=False, capabilities={"prover": {"given": loop.adaptive(statement, b"")}})
+    assert r.outcomes["verifier"] == {"outcome": {"bit": False, "reason": ADAPTIVE_REJECTED}, "refused": "rejected"}
     assert refusal(r) == "levels-not-positive: the parameters name no level: an audit samples at least one level"
 
 
@@ -304,7 +304,7 @@ def test_one_honest_run_with_the_challengers_coin_tree_is_accepted(prover: Path,
     exe = D.build(LEAN, "flock-run")
     statement = json.loads(subprocess.run([str(exe), "statement", TAGS, *(str(stage / f) for f in FILES)],
                                           capture_output=True, text=True, check=True).stdout)
-    spec = loop.Hosted.of((str(exe), "spec"), stated(DEVICE_ID))
+    spec = loop.Hosted.of((str(exe), "spec"), adaptive(DEVICE_ID))
     local, client = challenger(tmp_path)
     with open(tmp_path / "prover.log", "wb") as log:
         device = Device([(stage / f).read_bytes() for f in FILES], prove(prover, stage), log)
@@ -314,7 +314,7 @@ def test_one_honest_run_with_the_challengers_coin_tree_is_accepted(prover: Path,
             r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"flock run",
                     authenticate=False,
                     capabilities={"prover": {"programs": {DEVICE_ID: device.programs()},
-                                             "given": loop.stated(statement, b"")},
+                                             "given": loop.adaptive(statement, b"")},
                                   "verifier": {"programs": {DEVICE_ID: ChallengerDevice(client, AC.FAMILY).programs()}}})
         finally:
             device.close()
@@ -336,7 +336,7 @@ def test_one_honest_spot_run_with_every_coin_the_challengers_is_accepted(prover:
     statement = json.loads(subprocess.run([str(exe), "spot-statement", TAGS, str(K), *(str(stage / f) for f in FILES)],
                                           capture_output=True, text=True, check=True).stdout)
     population = statement["population"]
-    spec = loop.Hosted.of((str(exe), "spec"), stated(SPOT_DEVICE_ID))
+    spec = loop.Hosted.of((str(exe), "spec"), adaptive(SPOT_DEVICE_ID))
     local, client = challenger(tmp_path)
     verifier = ChallengerDevice(client, AC.FAMILY)
     with open(tmp_path / "prover.log", "wb") as log:
@@ -349,7 +349,7 @@ def test_one_honest_spot_run_with_every_coin_the_challengers_is_accepted(prover:
                     seed=b"spot flock run", authenticate=False,
                     capabilities={"prover": {"programs": {SPOT_DEVICE_ID: {COMMIT: device.commit},
                                                           DEVICE_ID: device.programs()},
-                                             "given": loop.stated(statement, b"")},
+                                             "given": loop.adaptive(statement, b"")},
                                   "verifier": {"programs": {SPOT_DEVICE_ID: {"coins": verifier.coins},
                                                             DEVICE_ID: verifier.programs()}}})
         finally:

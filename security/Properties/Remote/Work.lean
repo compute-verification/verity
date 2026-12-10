@@ -10,12 +10,12 @@ public import Properties.Remote.Policy
 `Work.spec` is Pearl+'s run after the epoch is served (`PouwVerifier.PearlPlus.RunSpec.afterServing`), the spec remote's
 list hosts for work. `Work.PlanHeld`: the kept salt commitment, the run's commitment and the sample's commitment and
 opening the verifier holds give the check's params, its commitment and the plan (`RunSpec.planOf`). `Work.RunHeld`: so,
-`plan` accepts the check's input, the prover's claim decodes, the verifier holds accept for the run of `over(matmul)`
+`plan` accepts the check's input, the prover's claim decodes, the verifier holds accept for the run of `forEach(matmul)`
 inside it, every tile the plan opens is placed, and the statement is what the run publishes. `Work.Holds`: the spec is
 sound at 0 for `RunHeld`; `Work.Planned` adds, of the plan, whatever holds of every plan `plan` gives
 (`PlanMeans`'s conclusion among them). `Work.UnitHolds`: one matrix multiplication's spec (`MatmulSpec.spec`) is sound
 at 0 for `UnitHeld`, each statement tile opened and checked as the statement says of its inert-work bound, and
-`Work.MembersHold`: the run after serving is sound at 0 for `UnitHeld` of each member of its run of `over(matmul)`.
+`Work.MembersHold`: the run after serving is sound at 0 for `UnitHeld` of each member of its run of `forEach(matmul)`.
 `Work.ListedHolds`, `Work.ListHolds`, `Work.RemoteHolds`: Pearl+'s entry as remote's list holds it, the list of
 remote's entries and remote's spec are sound at 0 for `RunHeld` of Pearl+'s run inside them, at the parameters its
 entry takes from the list's statement and on that statement's outputs; `Work.ListedMembersHold`,
@@ -103,7 +103,7 @@ def UnitHolds : Prop :=
 
 /-- **What the run after serving establishes of each matrix multiplication inside**: the run opens the plan `pl` at
 the check's params `p` and commitment `c` (`PlanHeld`), the prover's claim the verifier holds decodes to `claims`, and
-each member of the run of `over(matmul)` inside (`RunSpec.members`) has `UnitHeld` of what the run holds inside it. -/
+each member of the run of `forEach(matmul)` inside (`RunSpec.members`) has `UnitHeld` of what the run holds inside it. -/
 def MembersHeld (pp : RunSpec.After) (run : Run) : Prop :=
   ∃ p c pl, PlanHeld pp run p c pl ∧
     ∃ claimed : Entry, ∃ claims, (run.log.of .verifier).message RunSpec.CLAIMS = some claimed ∧
@@ -132,9 +132,9 @@ def ListedHolds : Prop :=
 /-- **The list of remote's entries is sound at 0** for `RunHeld` of Pearl+'s run inside it, up to its bit, at the
 parameters Pearl+'s entry takes from its statement, on every device family and for every fuel. -/
 def ListHolds : Prop :=
-  ∀ (pp : (Spec.list Policy.specs).Params) (x : (Spec.list Policy.specs).Statement) (device : Party → Nat → Device)
+  ∀ (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Policy.specs).Statement) (device : Party → Nat → Device)
     (fuel : Nat),
-    (Spec.list Policy.specs).SoundFor pp x device fuel
+    (Spec.all Policy.specs).SoundFor pp x device fuel
       (fun run => ∃ q, work.paramsIn pp.2.1 x.2.1 = .ok q ∧ RunHeld q x.2.1.outputs (resultOf (run.log.inside 1))) 0
 
 /-- **What remote's run establishes of Pearl+'s**: the verifier holds the list's statement `x` the prover said at
@@ -163,9 +163,9 @@ def ListedMembersHold : Prop :=
 `MembersHeld` of Pearl+'s run inside it, up to its bit, at the parameters Pearl+'s entry takes from its statement, on
 every device family and for every fuel. -/
 def ListMembersHold : Prop :=
-  ∀ (pp : (Spec.list Policy.specs).Params) (x : (Spec.list Policy.specs).Statement) (device : Party → Nat → Device)
+  ∀ (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Policy.specs).Statement) (device : Party → Nat → Device)
     (fuel : Nat),
-    (Spec.list Policy.specs).SoundFor pp x device fuel
+    (Spec.all Policy.specs).SoundFor pp x device fuel
       (fun run => ∃ q, work.paramsIn pp.2.1 x.2.1 = .ok q ∧ MembersHeld q (resultOf (run.log.inside 1))) 0
 
 /-- **What remote's run establishes of each matrix multiplication inside Pearl+'s**: as `RemoteHeld`, with

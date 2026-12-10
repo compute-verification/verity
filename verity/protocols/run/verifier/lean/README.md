@@ -1,6 +1,6 @@
 # core_composition: the onsite and remote lists of subprotocols
 
-Onsite and remote are each a list of subprotocols, a spec run on the one loop (`Composition.listOf`, `List.lean`;
+Onsite and remote are each a list of subprotocols, a spec run on the one loop (`Composition.allOf`, `List.lean`;
 `Core.Remote.V1.list`, `Core.Onsite.list`): the paragraph "A composition as a spec" below. The composite of the older
 format, `product` and `tiedSameB` over `Core.Protocol`, described first, is what remains until the served command runs
 the spec. Each is one verdict over its subprotocols. Three Lake packages hold them, each on the core interface
@@ -25,8 +25,8 @@ The rule and the formats are written once, over any list of subprotocols, and th
 differ in their id and subprotocols. Each composite's executable is the core CLI (`onsite id | check | serve`,
 `remote id | check | serve`), and its `serve` is what the difftest drives.
 
-**A composition as a spec (`List.lean`).** `Composition.listOf id entries` is the list of its entries' specs on one
-statement (`Core.Spec.list`, `Core.Spec.on`), which the prover says as the run's first message (`Core.Spec.stated`;
+**A composition as a spec (`List.lean`).** `Composition.allOf id entries` is the list of its entries' specs on one
+statement (`Core.Spec.all`, `Core.Spec.on`), which the prover says as the run's first message (`Core.Spec.adaptive`;
 where an attester is in the run, the verifier then sends it to every party): one run of each entry's spec, and then
 the verifier's bit, 1 where every run was accepted, so an undecided subprotocol is no accept. A tie is no check of the
 list's. The list's statement (`Statement`) holds each tied value once, by name, with what each subprotocol's check
@@ -34,7 +34,7 @@ publishes, and each entry's statement is built from it. A run's parameters hold 
 the run's first message, and the bit is about it. An entry (`entry`, `Entry`) is any spec whose last round also holds its own case, read from
 what the verifier holds of the run, to the statement's values (`Core.Spec.also`, `named`; a case that names another is
 a `STRAY`): a subprotocol's own rounds (`Entry.ofRun`, the case read from the run), or its check on a case made before
-the run (`Entry.ofCheck`), which every entry of `Composition.list id ss ties components` is, the record of `ss`
+the run (`Entry.ofCheck`), which every entry of `Composition.all id ss ties components` is, the record of `ss`
 (`RECORD`) and each tie of `ties` its values. The composition's commitment, the binding of the digests, is no message
 of the list: each subprotocol's commitment is the first message of its own run. `Core.Remote.V1.list`,
 `Core.Onsite.list` and `Core.Onsite.countedList` are the three, read off the `tied`, ties and components the protocols

@@ -1,7 +1,7 @@
 """PoUB-P2's run as a spec on the runtime (`Poub.P2RunSpec`, which `poub-p2-protocol spec` hosts): the prover, the
 memory attester and the verifier each ask the Lean loop for their moves. The prover's device holds the 9-unit store of
 `test_p2_party.py` (`p2_party_prover.programs`) and the attester's the signing key (`memory_attester.programs`), and the
-prover says the statement first (`Core.Hosted.stating`); every
+prover says the statement first (`Core.Hosted.asAdaptive`); every
 other byte is Lean's, the attester's coins derived from its one secret. One honest run at the auditor's `SESSION`, in
 simulated time, is accepted by the session's check on the statement of what it publishes: its span is the windows'
 lengths, each boundary a tick past its window, and the last window's allowance. A store whose receipts skip a unit's
@@ -42,7 +42,7 @@ def spec() -> loop.Hosted:
         fcntl.flock(lock, fcntl.LOCK_EX)
         p = subprocess.run(["lake", "build", p2_case.EXE], cwd=PACKAGE, capture_output=True, text=True)
     assert p.returncode == 0, p.stdout[-4000:] + p.stderr[-4000:]
-    return loop.Hosted.of((str(PACKAGE / ".lake" / "build" / "bin" / p2_case.EXE), "spec"), f"stated({p2_parties.ID})")
+    return loop.Hosted.of((str(PACKAGE / ".lake" / "build" / "bin" / p2_case.EXE), "spec"), f"adaptive({p2_parties.ID})")
 
 
 def statement(reg: p2.Registration, auditor: dict) -> dict:
@@ -70,7 +70,7 @@ def one_run(spec: loop.Hosted, store, auditor: dict, **kw):
     device = p2_party_prover.programs(Prover(store, Clock(), **kw))
     return run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"p2 run spec",
                authenticate=False, capabilities={"prover": {"programs": {p2_parties.ID: device},
-                                                             "given": loop.stated(statement(reg, auditor), b"")},
+                                                             "given": loop.adaptive(statement(reg, auditor), b"")},
                                                  ATTESTER: {"programs": {p2_parties.ID: mc.programs(signer())}}})
 
 

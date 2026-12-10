@@ -3,7 +3,7 @@ the spec, the run's configuration, its statement and what each party's machine g
 wipe's (`MemoryAttester.WipeSpec`) and PoUB's P2 run (`Poub.P2RunSpec`), under the test signers' schemes. The benchmark
 loads it by file; the prover's process (`verity.runtime.process`) imports it by name and reads the run it is in from
 `ENV`, whose protocol is the module's `PROTOCOL`. Each spec is served with its statement said in the run
-(`stated`)."""
+(`adaptive`)."""
 
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def _signers():
 @dataclass(frozen=True)
 class Case:
     """One run: its spec, its configuration, its statement, and what each party's machine gives it (`capabilities`),
-    the prover the statement and then its input (`loop.stated`). `id` is the spec's own id, which its devices'
+    the prover the statement and then its input (`loop.adaptive`). `id` is the spec's own id, which its devices'
     functions are under."""
 
     run: Run
@@ -75,16 +75,16 @@ class Case:
         machine = self.run.capabilities(self, party)
         if party != loop.PROVER:
             return machine
-        return {**machine, "given": loop.stated(self.statement, machine.get("given", b""))}
+        return {**machine, "given": loop.adaptive(self.statement, machine.get("given", b""))}
 
     @property
     def protocol(self):
         return loop.protocol(self.spec)
 
 
-def stated(id: str) -> str:
+def adaptive(id: str) -> str:
     """The id of the spec `id` with its statement said in the run."""
-    return f"stated({id})"
+    return f"adaptive({id})"
 
 
 def _config(spec: loop.Hosted, params: Any) -> dict:
@@ -114,7 +114,7 @@ def pous(run: Run, size: dict, out: Path) -> Case:
     from verity.protocols.accounting.memory.pous.verifier import period
     M = _signers()
     id = mc.TEST_PREFIX + period.PROTOCOL
-    spec = loop.Hosted.of((str(D.build(LEAN, "pous-run-protocol")), "--test", "spec"), stated(id))
+    spec = loop.Hosted.of((str(D.build(LEAN, "pous-run-protocol")), "--test", "spec"), adaptive(id))
     point, held = _pous_store(size["store"], size["challenges"], size["limit_ns"])
     signer = M.test_signer(M.SECRETS[0], 2, 1)
     params = {"point": period.point_json(point), "setup": held.published.to_json(),
@@ -164,7 +164,7 @@ def wipe(run: Run, size: dict, out: Path) -> Case:
     from verity.protocols.accounting.memory.pous.verifier import wipe_period as WP
     M = _signers()
     id = mc.TEST_PREFIX + WP.PROTOCOL
-    spec = loop.Hosted.of((str(D.build(M.PACKAGE, "wipe-protocol-test")), "spec"), stated(id), max_body=1 << 28)
+    spec = loop.Hosted.of((str(D.build(M.PACKAGE, "wipe-protocol-test")), "spec"), adaptive(id), max_body=1 << 28)
     p = _wipe_params(size)
     signer = M.test_signer(M.SECRETS[0], 2, 1)
     params = {"k": p.k, "labels": p.labels, "limit_ns": p.limit_ns, "server": b"n0".hex(),
@@ -209,7 +209,7 @@ def p2(run: Run, size: dict, out: Path) -> Case:
     from verity.protocols.accounting.memory.poub.verifier import p2_case, p2_parties
     S = _p2()
     package = S.PACKAGE
-    spec = loop.Hosted.of((str(D.build(package, p2_case.EXE)), "spec"), stated(p2_parties.ID))
+    spec = loop.Hosted.of((str(D.build(package, p2_case.EXE)), "spec"), adaptive(p2_parties.ID))
     store = _p2_store()
     reg, auditor = store.registration, size.get("session") or p2_parties.SESSION
     params = {"auditor": auditor, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),

@@ -3,7 +3,7 @@
 # (`remote-v1`); `verity/remote/v0`, whose work is H1's period, is development only (`remote`, which the difftest
 # drives; no configuration names it). Each executable is the core CLI (`id | check | serve`). Code: no Mathlib.
 name = "core_remote"
-defaultTargets = ["CoreRemote", "remote", "remote-v1"]
+defaultTargets = ["CoreRemote", "CoreRemoteComposition", "remote", "remote-v1"]
 
 [leanOptions]
 autoImplicit = false
@@ -49,6 +49,9 @@ path = "../../../accounting/compute/pouw/verifier/lean/pearlplus"
 
 [[lean_lib]]
 name = "CoreRemote"
+
+[[lean_lib]]
+name = "CoreRemoteComposition"
 
 [[lean_exe]]
 name = "remote"

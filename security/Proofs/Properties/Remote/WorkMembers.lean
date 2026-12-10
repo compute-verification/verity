@@ -10,12 +10,12 @@ public import Proofs.Properties.Remote.Entries
 /-!
 # Pearl+'s run after serving is sound for each matrix multiplication inside: the proofs
 
-The verifier's move inside the run of `over(matmul)` read the messages before it, which decode to the plan and the
+The verifier's move inside the run of `forEach(matmul)` read the messages before it, which decode to the plan and the
 claim, and is that run's own move on its log (`after_under`). Over the family, a move is a member's own or the last
-round's (`over_walk`, from `Properties.Spec.Loop.each_walk`); the unit's own move is no message (`unit_send`). In an
+round's (`forEach_walk`, from `Properties.Spec.Loop.each_walk`); the unit's own move is no message (`unit_send`). In an
 accepted run, the verifier's accept of the run inside is in its log (`walk_accept`), and each of the verifier's entries
 inside was its move then (`Core.Spec.moved`; `entry_over`): that accept is the last round's check on the members' bits,
-so each member's bit is accept (`over_ok`), and that accept in turn was the member's own accepting move
+so each member's bit is accept (`forEach_ok`), and that accept in turn was the member's own accepting move
 (`member_ok`), so its check accepts the files it read (`unit_walk`). What the verifier held at each of those moves holds
 the log's messages at the same places, so both moves decode the same members (`decoded_unique`), which is
 `MembersHeld` (`membersHold`).
@@ -28,7 +28,7 @@ namespace Properties.Remote.Work
 open Core Core.Spec Properties.Spec.Loop PouwVerifier.PearlPlus
 open Lean (Json)
 
-/-- **A move of the run after serving inside the run of `over(matmul)` read the messages before it**, which decode,
+/-- **A move of the run after serving inside the run of `forEach(matmul)` read the messages before it**, which decode,
 and is that run's own move on its log. -/
 theorem after_under {pp : RunSpec.After} {x : Json} {M : Log} {d : Device} {mv : Move}
     (h : build spec pp .verifier x () M d = mv) (ht : mv.position.head? = some RunSpec.MATMULS)
@@ -40,7 +40,7 @@ theorem after_under {pp : RunSpec.After} {x : Json} {M : Log} {d : Device} {mv :
       ∃ salt p c pl claims, RunSpec.commitmentOf kept.bytes = .ok salt ∧
         RunSpec.planOf pp salt sent.bytes coins.bytes opening.bytes = .ok (p, c, pl) ∧
         RunSpec.claimsOf pl claimed.bytes = .ok claims ∧
-        ∃ mv', build MatmulSpec.over () .verifier (RunSpec.members c pl claims) () (M.inside RunSpec.MATMULS) d = mv' ∧
+        ∃ mv', build MatmulSpec.forEach () .verifier (RunSpec.members c pl claims) () (M.inside RunSpec.MATMULS) d = mv' ∧
           mv'.under RunSpec.MATMULS = mv := by
   simp only [build, spec, RunSpec.afterServing, RunSpec.spec, RunSpec.order, RunSpec.afterOrder] at h
   have hout : ∀ {W : Type} {why : String} {M' : Log} {h' : Held},
@@ -84,19 +84,19 @@ theorem unit_send {x : MatmulSpec.Statement} {M : Log} {d : Device} {r : Path} {
   simp only [build, MatmulSpec.spec, MatmulSpec.order]
   exact round_last_send rfl (by simp)
 
-/-- `each_walk` of `over(matmul)`: a member's own move, or the last round's on the members' bits. -/
-theorem over_walk {ms : List MatmulSpec.Statement} {N : Log} {d : Device} {mv : Move}
-    (h : build MatmulSpec.over () .verifier ms () N d = mv) :
+/-- `each_walk` of `forEach(matmul)`: a member's own move, or the last round's on the members' bits. -/
+theorem forEach_walk {ms : List MatmulSpec.Statement} {N : Log} {d : Device} {mv : Move}
+    (h : build MatmulSpec.forEach () .verifier ms () N d = mv) :
     (∃ j, ∃ hj : j < ms.length, ∃ mv', build MatmulSpec.spec () .verifier ms[j] () (N.inside j) d = mv' ∧
       mv'.under j = mv) ∨
     (∃ (bits : List (Option Stamped)) (M' : Log) (w' : Option Waits), bits.length = ms.length ∧
       (w' = none → ∀ j (hj : j < ms.length) (hb : j < bits.length),
         build MatmulSpec.spec () .verifier ms[j] () (N.inside j) d = .done bits[j]) ∧
-      (Order.last (fun view => if view.held.accepts then pure () else throw OVER) : Order (Nat → Unit)).walk
-        .verifier d MatmulSpec.over.id MatmulSpec.over.parties () M' bits.toArray w' = mv) := by
+      (Order.last (fun view => if view.held.accepts then pure () else throw FOR_EACH) : Order (Nat → Unit)).walk
+        .verifier d MatmulSpec.forEach.id MatmulSpec.forEach.parties () M' bits.toArray w' = mv) := by
   rcases each_walk (S := MatmulSpec.spec) (W := Nat → Unit) (input := fun w k => w k)
-      (check := fun view => if view.held.accepts then pure () else throw OVER) (d := d) (id := MatmulSpec.over.id)
-      (parties := MatmulSpec.over.parties) rfl ms 0 N #[] none mv rfl h with
+      (check := fun view => if view.held.accepts then pure () else throw FOR_EACH) (d := d) (id := MatmulSpec.forEach.id)
+      (parties := MatmulSpec.forEach.parties) rfl ms 0 N #[] none mv rfl h with
     ⟨j, hj, mv', hb, hu⟩ | ⟨bits, M', w', hl, hd, hlast⟩
   · simp only [Nat.zero_add] at hb hu
     exact .inl ⟨j, hj, mv', hb, hu⟩
@@ -106,14 +106,14 @@ theorem over_walk {ms : List MatmulSpec.Statement} {N : Log} {d : Device} {mv : 
     simp only [Nat.zero_add] at this
     exact this
 
-/-- **Where `over(matmul)`'s verifier sends or outputs accept in its run itself, each member's run ended with
+/-- **Where `forEach(matmul)`'s verifier sends or outputs accept in its run itself, each member's run ended with
 accept.** -/
-theorem over_ok {ms : List MatmulSpec.Statement} {N : Log} {d : Device} {mv : Move} {q : Nat}
-    (h : build MatmulSpec.over () .verifier ms () N d = mv)
+theorem forEach_ok {ms : List MatmulSpec.Statement} {N : Log} {d : Device} {mv : Move} {q : Nat}
+    (h : build MatmulSpec.forEach () .verifier ms () N d = mv)
     (hmv : (∃ rs b s pg kp, mv = .send [] q rs b s pg kp) ∨ ∃ res, mv = .output [] q res ∧ res.isOk = true) :
     ∀ j (hj : j < ms.length), ∃ b, build MatmulSpec.spec () .verifier ms[j] () (N.inside j) d = .done (some b) ∧
       b.bytes = ACCEPT := by
-  rcases over_walk h with ⟨j, hj, mv', -, hu⟩ | ⟨bits, M', w', hl, hd, hlast⟩
+  rcases forEach_walk h with ⟨j, hj, mv', -, hu⟩ | ⟨bits, M', w', hl, hd, hlast⟩
   · exfalso
     rcases hmv with ⟨rs, b, s, pg, kp, rfl⟩ | ⟨res, rfl, -⟩
     · obtain ⟨r', hr', -⟩ := under_send hu; cases hr'
@@ -138,12 +138,12 @@ theorem over_ok {ms : List MatmulSpec.Statement} {N : Log} {d : Device} {mv : Mo
         rw [hd rfl j hj (by rw [hl]; exact hj)]
         simpa using hb
 
-/-- **Where `over(matmul)`'s verifier sends or outputs accept in member `j`'s run, that is the member's accept.** -/
+/-- **Where `forEach(matmul)`'s verifier sends or outputs accept in member `j`'s run, that is the member's accept.** -/
 theorem member_ok {ms : List MatmulSpec.Statement} {N : Log} {d : Device} {mv : Move} {j q : Nat}
-    (h : build MatmulSpec.over () .verifier ms () N d = mv)
+    (h : build MatmulSpec.forEach () .verifier ms () N d = mv)
     (hmv : (∃ rs b s pg kp, mv = .send [j] q rs b s pg kp) ∨ ∃ res, mv = .output [j] q res ∧ res.isOk = true) :
     ∃ hj : j < ms.length, build MatmulSpec.spec () .verifier ms[j] () (N.inside j) d = .output [] q (.ok ()) := by
-  rcases over_walk h with ⟨j', hj, mv', hb, hu⟩ | ⟨bits, M', w', -, -, hlast⟩
+  rcases forEach_walk h with ⟨j', hj, mv', hb, hu⟩ | ⟨bits, M', w', -, -, hlast⟩
   · rcases hmv with ⟨rs, b, s, pg, kp, rfl⟩ | ⟨res, rfl, hok⟩
     · obtain ⟨r', -, rfl⟩ := under_send hu
       exact absurd hb unit_send
@@ -156,7 +156,7 @@ theorem member_ok {ms : List MatmulSpec.Statement} {N : Log} {d : Device} {mv : 
     · exact absurd hlast last_send
     · exact absurd hlast last_under
 
-/-- The verifier's messages of a log before the run of `over(matmul)` decode to `p`, `c`, `pl` and `claims`. -/
+/-- The verifier's messages of a log before the run of `forEach(matmul)` decode to `p`, `c`, `pl` and `claims`. -/
 def Decoded (pp : RunSpec.After) (L : Log) (p : PouwVerifier.PearlPlus.Protocol.Params)
     (c : PouwVerifier.PearlPlus.Protocol.Commitment) (pl : Plan) (claims : List (Nat × Nat)) : Prop :=
   PlanHeld pp { log := L } p c pl ∧ ∃ claimed : Entry, (L.of .verifier).message RunSpec.CLAIMS = some claimed ∧
@@ -174,7 +174,7 @@ theorem decoded_unique {pp : RunSpec.After} {L : Log} {p p' : PouwVerifier.Pearl
   rw [hcls] at hcls'; cases hcls'
   exact ⟨rfl, rfl, rfl⟩
 
-/-- **The verifier's accept inside the run of `over(matmul)`, where each was its move then**, was the move of that run
+/-- **The verifier's accept inside the run of `forEach(matmul)`, where each was its move then**, was the move of that run
 on the log it held, whose messages are the log's, after messages that decode. -/
 theorem entry_over {pp : RunSpec.After} {x : Json} {L : Log} (hM : MovedAll spec pp x L) {g : Entry} (hg : g ∈ L)
     (hs : g.sender = .verifier) {r : Path} (hr : g.run = RunSpec.MATMULS :: r) (hb : g.bytes = ACCEPT) :
@@ -182,7 +182,7 @@ theorem entry_over {pp : RunSpec.After} {x : Json} {L : Log} (hM : MovedAll spec
       (∀ a b q (e : Entry), ((H.inside a).inside b).message q = some e →
         ∃ e', (((L.inside a).inside b).of .verifier).message q = some e' ∧ e'.bytes = e.bytes) ∧
       (∀ e ∈ H, ∃ e' ∈ L, untimed e' = untimed e) ∧
-      ∃ mv, build MatmulSpec.over () .verifier (RunSpec.members c pl claims) () (H.inside RunSpec.MATMULS) d = mv ∧
+      ∃ mv, build MatmulSpec.forEach () .verifier (RunSpec.members c pl claims) () (H.inside RunSpec.MATMULS) d = mv ∧
         ((∃ rs b s pg kp, mv = .send r g.place rs b s pg kp) ∨
           ∃ res, mv = .output r g.place res ∧ res.isOk = true) := by
   obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.mp hg
@@ -222,14 +222,14 @@ theorem entry_over {pp : RunSpec.After} {x : Json} {L : Log} (hM : MovedAll spec
     by rw [hsb, hcb, hob]; exact hpl⟩, cl', hcl', by rw [hclb]; exact hcls⟩, heldBefore L i τ, d,
     fun a b q e he => message_before_inside he, fun e he => mem_before he, mv', hb', hu mv' hu'⟩
 
-/-- **Where the verifier's accept of the run of `over(matmul)` is in a log whose verifier's entries inside are each
+/-- **Where the verifier's accept of the run of `forEach(matmul)` is in a log whose verifier's entries inside are each
 its move then, each member of that run has `UnitHeld`.** -/
 theorem membersHeld_at {pp : RunSpec.After} {x : Json} {L : Log} (hM : MovedAll spec pp x L) {e : Entry} (he : e ∈ L)
     (her : e.run = [RunSpec.MATMULS]) (hes : e.sender = .verifier) (heb : e.bytes = ACCEPT) :
     MembersHeld pp { log := L } := by
   obtain ⟨p, c, pl, claims, ⟨hP, claimed, hcl, hcls⟩, H, d', -, hHL, mv, hb, hmv⟩ := entry_over hM he hes her heb
   refine ⟨p, c, pl, hP, claimed, claims, hcl, hcls, fun j hj => ?_⟩
-  obtain ⟨b, hbj, hbb⟩ := over_ok hb hmv j hj
+  obtain ⟨b, hbj, hbb⟩ := forEach_ok hb hmv j hj
   unfold build at hbj
   obtain ⟨f, hf, ⟨hfr, hfs, -⟩, hfb⟩ := walk_done_bytes d' _ _ _ _ _ _ _ hbj
   have hf1 := mem_inside_run (mem_inside_run hf)
@@ -252,7 +252,7 @@ theorem membersHeld_at {pp : RunSpec.After} {x : Json} {L : Log} (hM : MovedAll 
   exact unitHeld_of_check hu' (by rw [hub]; exact huc)
 
 /-- **In an accepted run of the run after serving, where each of the verifier's entries inside was its move then,
-each member of the run of `over(matmul)` has `UnitHeld`.** -/
+each member of the run of `forEach(matmul)` has `UnitHeld`.** -/
 theorem membersHeld_of {pp : RunSpec.After} {x : Json} {L : Log} (hA : Accepted spec pp x (resultOf L).log)
     (hM : MovedAll spec pp x L) : MembersHeld pp { log := L } := by
   obtain ⟨held, d, place, τ, rfl, h⟩ := hA

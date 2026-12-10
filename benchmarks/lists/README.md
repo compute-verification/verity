@@ -27,7 +27,7 @@ Not yet: the prover's devices are small CPU stand-ins for the served provers, an
 | remote's | verifier, prover | the inference-only policy, Pearl+, SPOT |
 | onsite's | verifier, prover, network attester, memory attester | remote's, communication, space, bandwidth, the wipe |
 
-A new list supplies: its Lean list (`Composition.listOf` of its entries, among `Core.Composites.lists`) and each
+A new list supplies: its Lean list (`Composition.allOf` of its entries, among `Core.Composites.lists`) and each
 entry's case.
 Fixed for every list: the public parameters, named once at the top of `run.py` (one pass at the smallest served size,
 two members, the smallest accepted monitoring period). The auditor's parameters of each entry are the list's

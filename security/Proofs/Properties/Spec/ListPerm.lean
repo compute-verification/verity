@@ -11,14 +11,14 @@ order of the parties and a party listed twice change nothing. A step's coins are
 honest parties flip in (`flipsAvg_perm`), and its move is the real move before every other (`Before`), which
 `firstMove` picks whatever the order of the moves (`firstMove_same`).
 
-A list's parties are the verifier and every entry's, none twice (`mem_list_parties`, `nodup_list_parties`), and what
+A list's parties are the verifier and every entry's, none twice (`mem_all_parties`, `nodup_all_parties`), and what
 a party besides the prover holds of an entry's run is what it holds of the list's inside that entry
 (`holdsAt_entry_of`).
 -/
 
 @[expose] public section
 
-namespace Core.Spec.ListSim
+namespace Core.Spec.AllSim
 
 open Verity
 open scoped ENNReal
@@ -333,11 +333,11 @@ end Game
 
 section Parties
 
-theorem mem_list_parties (specs : List Spec) (p : Party) :
-    p ∈ (Spec.list specs).parties ↔ p = .verifier ∨ ∃ S ∈ specs, p ∈ S.parties := by
-  simp [Spec.list, List.mem_eraseDups, List.mem_flatMap]
+theorem mem_all_parties (specs : List Spec) (p : Party) :
+    p ∈ (Spec.all specs).parties ↔ p = .verifier ∨ ∃ S ∈ specs, p ∈ S.parties := by
+  simp [Spec.all, List.mem_eraseDups, List.mem_flatMap]
 
-theorem nodup_list_parties (specs : List Spec) : (Spec.list specs).parties.Nodup :=
+theorem nodup_all_parties (specs : List Spec) : (Spec.all specs).parties.Nodup :=
   nodup_eraseDups _ _ le_rfl
 
 /-- What a party besides the prover holds of entry `k`'s run is what it holds of the list's run inside entry `k`,
@@ -355,4 +355,4 @@ theorem holdsAt_entry_of (device : Party → Nat → Device) (σL σS : State) (
 
 end Parties
 
-end Core.Spec.ListSim
+end Core.Spec.AllSim

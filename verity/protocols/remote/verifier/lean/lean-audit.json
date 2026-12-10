@@ -1,6 +1,6 @@
 {
  "format": 2,
- "roots": ["CoreRemote"],
+ "roots": ["CoreRemote", "CoreRemoteComposition"],
  "exempt": {
   "RemoteMain": "the remote executable's entry point, one line; its command is Core.Protocol.main, audited under CoreProtocol",
   "RemoteV1Main": "the remote-v1 executable's entry point, one line; its command is Core.BlobProtocol.main, audited under CoreProtocol"
@@ -8,18 +8,30 @@
  "layers": {
   "CoreRemote": {
    "imports": [
-    "CoreComposition.Blobs",
-    "CoreComposition.Cases",
     "CoreComposition.List",
     "CoreComposition.Tie",
     "InferenceOnlyVerifier.Protocol",
-    "PouwVerifier.Period",
-    "Spot.OneStage",
-    "Spot.OneStageZk",
     "PouwPearlPlus.Protocol",
     "PouwPearlPlus.RunSpec",
     "VStarRecursive.Sampled",
     "VStarRecursive.SampledRun"
+   ],
+   "except": [],
+   "why": "the program is code: the core interface, C-Flock's Lean and its components' ports, no Mathlib and nothing of Security"
+  },
+  "CoreRemoteComposition": {
+   "imports": [
+    "CoreComposition.Blobs",
+    "CoreComposition.Cases",
+    "CoreComposition.List",
+    "CoreComposition.Tie",
+    "CoreRemote",
+    "InferenceOnlyVerifier.Protocol",
+    "PouwVerifier.Period",
+    "PouwPearlPlus.Protocol",
+    "Spot.OneStage",
+    "Spot.OneStageZk",
+    "VStarRecursive.Sampled"
    ],
    "except": [],
    "why": "the program is code: the core interface, C-Flock's Lean and its components' ports, no Mathlib and nothing of Security"
