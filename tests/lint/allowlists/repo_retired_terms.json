@@ -3557,7 +3557,6 @@
     {"file": "verity/protocols/remote/verifier/lean/CoreRemote.lean", "count": 3},
     {"file": "verity/protocols/remote/verifier/lean/README.md", "count": 37},
     {"file": "verity/protocols/onsite/verifier/lean/CoreOnsiteComposition.lean", "count": 3},
-    {"file": "verity/protocols/remote/verifier/lean/CoreRemoteComposition.lean", "count": 79},
-    {"file": "verity/protocols/onsite/verifier/lean/CoreOnsite.lean", "count": 3}
+    {"file": "verity/protocols/remote/verifier/lean/CoreRemoteComposition.lean", "count": 79}
   ]
 }
