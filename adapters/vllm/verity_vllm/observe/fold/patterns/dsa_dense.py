@@ -155,7 +155,8 @@ class DsaDensePrefill:
             return unsupported(node, "ragged MHA query, key, value or output is not bound, or no rotary staged its rows")
         scale = as_float(a.get("bmm1_scale"))
         pins = {"bmm2_scale": 1.0, "o_sf_scale": 1.0, "window_left": -1, "attention_sinks": None, "lse": None,
-                "skip_softmax_threshold_scale_factor": None, "backend": "trtllm-gen"}
+                "skip_softmax_threshold_scale_factor": None, "backend": "trtllm-gen", "sage_attn_sfs": [None] * 4,
+                "use_fp16_softmax": None, "uses_spcompress": None}
         bad = {n: (a.get(n), want) for n, want in pins.items() if a.get(n) != want}
         if bad or scale is None or not math.isclose(scale, RAGGED_MHA_BLACKWELL_GLM53["SCALE"], rel_tol=1e-12):
             return unsupported(node, "ragged MHA arguments differ from GLM-5.3's dense prefill", mismatches=bad, bmm1_scale=scale)

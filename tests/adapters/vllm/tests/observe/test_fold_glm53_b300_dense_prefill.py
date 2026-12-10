@@ -19,7 +19,8 @@ MERGE = ("_C::merge_attn_states(Tensor(a!) output, Tensor(b!)? output_lse, Tenso
          "Tensor suffix_lse, int? prefill_tokens_with_context, Tensor? output_scale) -> ()")
 STATICS = "NH=8,DN=192,DR=64,DV=256,BN=128,DOT=HopperBF16WgmmaDot16_v1,SCALE=0.0625"
 DEFAULTS = {"bmm1_scale": 0.0625, "bmm2_scale": 1.0, "o_sf_scale": 1.0, "window_left": -1, "attention_sinks": None, "lse": None,
-            "skip_softmax_threshold_scale_factor": None, "backend": "trtllm-gen"}
+            "skip_softmax_threshold_scale_factor": None, "backend": "trtllm-gen", "sage_attn_sfs": [None] * 4,
+            "use_fp16_softmax": None, "uses_spcompress": None}
 Q = view(62, (2, 8, 256), "bfloat16")
 
 
