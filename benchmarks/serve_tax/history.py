@@ -106,12 +106,10 @@ def enable_zeroing(eng: Any, sched: Any) -> None:
     """vLLM's zeroing of newly allocated KV blocks turned on in a running engine: the scheduler hands each step's new
     block ids to the workers (``needs_kv_cache_zeroing``, each attention manager recording them), which zero them
     before the step's forward (`KVBlockZeroer`)."""
-    from vllm.v1.kv_cache_interface import AttentionSpec
-
     eng.collective_rpc(enable_zeroing_worker)
     sched.needs_kv_cache_zeroing = True
     for mgr in sched.kv_cache_manager.coordinator.single_type_managers:
-        mgr._record_new_block_ids = isinstance(mgr.kv_cache_spec, AttentionSpec)
+        mgr._record_new_block_ids = any(c.__name__ == "AttentionSpec" for c in type(mgr.kv_cache_spec).__mro__)
 
 
 def rows(logprobs: Any) -> list[list[list[float]]]:
