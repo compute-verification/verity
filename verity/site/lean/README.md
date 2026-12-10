@@ -4,7 +4,7 @@
 
 The guarantee: none of its own; `Properties.Core.Site` states that its fold and checks are the spec's `Verity.Site`.
 
-Not yet: its Python mirror is `verity/site/device.py`, outside this package's directory.
+Its Python mirror is `verity/site/device.py`, beside this package; registration's difftest (`site-difftest`) holds it to this one.
 
 ## Pieces
 | piece | what it is | where |
