@@ -56,8 +56,7 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
   - Files directly under `verity/`: the shared interface (`party.py`, `channel.py`, `protocol.py`, `build.py` and
     `errors.py`), served events (`hooks.py`), a Lean verifier's launch (`lean_process.py`), a
     free port (`ports.py`) and a network attester's release formats (`release.py`); `verity/runtime/`, the
-    runtime; and `verity/site/`, the Site, in Lean (`lean/`) and in
-    Python (`device.py`, with the data sheets' readers). `verity_config`, a distribution, is `tools/config/`.
+    runtime; and `verity/site/`, the Site (`lean/` and `device.py`). `verity_config`, a distribution, is `tools/config/`.
   - `tools/difftest/`: the differential tests that hold the Python to each Lean (`verity_difftest`).
 - `calibration/`: the cards, the probes and the measurements that choose parameters. `calibration/hardware/` is the
   data sheets, and data only: `cards/` (one TOML data sheet per GPU, host or server model, or time
