@@ -56,7 +56,7 @@ Registered functions (all `Name_v1`):
 from __future__ import annotations
 
 from verity.circuits.defs import bind, composite
-from verity.circuits.ops.prims import BlackwellE4m3Mxf8Dot32, E4m3ToF32, F2fpBf16, F32ToE4m3Sat
+from verity.circuits.ops.prims import E4m3Mxf8Dot32, E4m3ToF32, F2fpBf16, F32ToE4m3Sat
 from verity.circuits.ops.scalar import BitAnd, BitNot, BitOr, F32Fabs, F32Fmaxf
 from verity.circuits.refs import Coll, concat, tuple_of
 from verity.circuits.types import Array, Tuple
@@ -212,11 +212,11 @@ def MoeRouterSigmoidBiasTrtllm(B, S, logits, bias):
            conformance=_GEMM_CONF)
 def MoeExpertFp8BlockPromotionTrtllm(B, S, acc, a, sa, b, sb):
     """One 128-wide K block of one coordinate: the block's partial sum, four chained `UTCQMMA` k32 steps from +0 in tensor memory
-    (kind::f8f6f4, `BlackwellE4m3Mxf8Dot32_v1` at unit scales), promoted as FFMA2(FMUL.FTZ(sa, sb), partial, acc): RN, no FTZ."""
+    (kind::f8f6f4, `E4m3Mxf8Dot32_v1` at unit scales), promoted as FFMA2(FMUL.FTZ(sa, sb), partial, acc): RN, no FTZ."""
     one = B.call(C_UE8M0_ONE)
     p = B.call(b1.ZERO32)
     for st in range(GROUP // 32):
-        p = B.call(BlackwellE4m3Mxf8Dot32, p, a[32 * st:32 * st + 32], b[32 * st:32 * st + 32], one, one)
+        p = B.call(E4m3Mxf8Dot32, p, a[32 * st:32 * st + 32], b[32 * st:32 * st + 32], one, one)
     return B.call(P.F32FmaV2, B.call(P.F32MulFtzV2, sa, sb), p, acc)
 
 

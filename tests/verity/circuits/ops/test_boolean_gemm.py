@@ -70,7 +70,7 @@ PINS = {
     FP8_COORDS[1].id: (18322, 34902, 2065, "28c3125ae650de6c3614fc58ba9ff53b8e2a613297939fbb9ba2a69e11326f3e731778718da1c6f3be004293692f9595c80a27ca5b89790cceedaa969bbd75c4"),
     "HopperE4m3MmaV2Dot32_v2": (9710, 18390, 1105, "16f54c7138654f4f0ee6478f8947c34c399c92f47cef23b1f95591ceb351d5a0b45b8cfedf5e9befc84dd3433ff11d9d09af7bdf260af4a9fbfb0f4bb9e0dcbd"),
     FP8_COORDS[2].id: (19486, 36878, 2225, "d7ee93d43a704f2fa575ef73ebb41d639d1d26c7e509143d03ed17a35220921481263c669cc48b80a84575b6a25eb065baa669569bc90813f3c8e5a41349ca77"),
-    "BlackwellE4m3Mxf8Dot32_v2": (10290, 19715, 1476, "d2d5e76b3d5574a62acc7836fe030040c8746baeb3653282a5a3d041b1c1d827a9a64d671e727c28f8ac4a186bfd48bee74bd3b89a9ac00cffe3ff174bb251b6"),
+    "E4m3Mxf8Dot32_v2": (10290, 19715, 1476, "d2d5e76b3d5574a62acc7836fe030040c8746baeb3653282a5a3d041b1c1d827a9a64d671e727c28f8ac4a186bfd48bee74bd3b89a9ac00cffe3ff174bb251b6"),
     "BlackwellE5m2QmmaDot32_v2": (8931, 17231, 1251, "ab49e30386354bd2f3f1bf831eff62dd79d68e794976a5002266395eda9eb4ec5f1c5b6a19d3514bd7c1fafc758d65bc52e1645611f50c12fb20bd11ea94413e"),
     "BlackwellNvf4OmmaDot64_v2": (6864, 13949, 616, "45aea0b1dfbc81a54756e58bd8e6863ca164198717c67c84bfcf5623f6dc2609daeaf37c518d59948d3439239893f17ebb66a3a8d7bb32b48c84feb7bc28247c"),
     "BlackwellMxf4OmmaDot64_v2": (5917, 12058, 605, "3e1fdb45aece9d0264a47da9bb2bed28b037282608fd305a023e6ab2f49e71b0d031f16bd73b7ec22023266673b6d6a49d60580fed3be2c7e52a1338d6e8652a"),
@@ -90,7 +90,7 @@ PINS = {
     PVROWPAD.id: (1046175, 2002233, 99424, "3d0cc938e92c3b646f49ddac1ad738119e0917feabdb3f9e84778f5d9810804ef61b1b732942d6161d5450f628cd34a5a34a95a0c29ae71db9fe4aad590d1115"),
 }
 TARGETS = [bind(BG.F2fpBf16), *STEPS, AMPERE_K64, HOPPER_K64, HOPPER_V3_K64, *DOTS, *GEMMS, *FP8_STEPS, *FP8_COORDS, bind(BG.BlackwellE5m2QmmaDot32),
-           bind(BG.BlackwellE4m3Mxf8Dot32),
+           bind(BG.E4m3Mxf8Dot32),
            *(t for t, _ in FP4), *S8, *PADS, ROWS, RESIDUAL, *PVROWS, PVROWPAD]
 
 
@@ -139,7 +139,7 @@ def test_the_s8_composites_bind_their_largest_k_to_its_recorded_digest(spec) -> 
 
 
 @pytest.mark.parametrize("d", [BG.F2fpBf16, BG.AmpereBF16TcDot16, BG.HopperBF16WgmmaDot16, BG.HopperBF16WgmmaDot16V3,
-                               BG.HopperE4m3QgmmaDot32, BG.HopperE4m3MmaV2Dot32, BG.BlackwellE4m3QmmaDot32, BG.BlackwellE4m3Mxf8Dot32,
+                               BG.HopperE4m3QgmmaDot32, BG.HopperE4m3MmaV2Dot32, BG.BlackwellE4m3QmmaDot32, BG.E4m3Mxf8Dot32,
                                BG.BlackwellE5m2QmmaDot32,
                                BG.BlackwellNvf4OmmaDot64, BG.BlackwellMxf4OmmaDot64, BG.BlackwellS8ImmaDot32, BG.S32ToF32Rn],
                          ids=lambda d: f"{d.name}_v{d.version}")
@@ -279,7 +279,7 @@ def test_the_mxf8_step_agrees_with_its_word_step() -> None:
     """On `sample_mxf8`'s instances, and on finite E4M3 operands under uniform scale bytes, whose pairs reach both the sum's
     overflow and terms clamped under the floor."""
     rng = np.random.default_rng(23)
-    target = bind(BG.BlackwellE4m3Mxf8Dot32)
+    target = bind(BG.E4m3Mxf8Dot32)
     params, _ = E.batch.signature_of(TR.word_of(target))
     sampled = K.sample_mxf8(rng, 20_000, params)
     assert_agrees(target, sampled)
