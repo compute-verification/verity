@@ -19,6 +19,7 @@ order = [
     ["verity/commitments"],
     ["verity/protocols/proof/flock/verifier"],
     ["verity/protocols/interface"],
+    ["verity/site"],
     ["verity/protocols/accounting/verifier"],
     ["verity/circuits/call_scope.py", "verity/circuits/charge", "verity/circuits/cross_call.py", "verity/circuits/tiny.py", "verity/circuits/word.py"],
     ["verity/channel.py", "verity/build.py", "verity/party.py", "verity/protocol.py", "verity/runtime"],

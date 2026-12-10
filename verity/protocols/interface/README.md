@@ -108,8 +108,7 @@ own profile type and JSON.
 ## The registration log
 
 The registration log's check (`Core.Registration`) is registration's, the accounting protocol that runs once
-before any challenge: [`../registration/README.md`](../registration/README.md). The example Site
-its example registers is here (`CoreProtocol/SiteExample.lean`).
+before any challenge: [`../registration/README.md`](../registration/README.md).
 
 ## Properties
 

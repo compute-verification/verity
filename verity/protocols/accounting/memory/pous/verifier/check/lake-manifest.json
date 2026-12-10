@@ -85,6 +85,13 @@
    "inherited": true,
    "dir":
    "../../attester/lean/../../../../verifier/lean/../../../interface/../../commitments/lean",
+   "configFile": "lakefile.toml"},
+  {"type": "path",
+   "scope": "",
+   "name": "core_site",
+   "manifestFile": "lake-manifest.json",
+   "inherited": true,
+   "dir": "../../../../verifier/lean/../../../../site/lean",
    "configFile": "lakefile.toml"}],
  "name": "pous_verifier",
  "lakeDir": ".lake",
