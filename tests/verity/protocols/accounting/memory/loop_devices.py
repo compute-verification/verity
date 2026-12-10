@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import fcntl
 import functools
 import itertools
@@ -16,30 +17,35 @@ from typing import Any
 
 import verity_difftest as D
 
-from verity.protocols.accounting.memory.poub.prover import p2_device
-from verity.protocols.accounting.memory.poub.verifier import codec, p2_case, p2_lean, p2_parties
 from verity.protocols.accounting.memory.pous.prover import period_device, weight_store, wipe_device, wipe_store
 from verity.protocols.accounting.memory.pous.verifier import period
 from verity.protocols.accounting.memory.pous.verifier import streamed_wipe as sw
 from verity.protocols.accounting.memory.pous.verifier import wipe_period as WP
-from verity.protocols.accounting.memory.pous.verifier.schemes.p2 import P2Params
 from verity.runtime import loop
 
 ROOT = Path(__file__).resolve().parents[5]
 MEMORY = ROOT / "verity/protocols/accounting/memory"
-#: each spec's Lake package, executable and id
-SPECS = {"pous": (MEMORY / "pous/verifier/check", "pous-run-protocol", period.PROTOCOL),
-         "wipe": (MEMORY / "pous/attester/lean", "wipe-protocol", WP.PROTOCOL),
-         "p2": (MEMORY / "poub/verifier/lean", p2_case.EXE, p2_parties.ID)}
 SCHEME = "p2-16448/v4"
 SALT_SOURCE = bytes([0xA5]) * 32
 
 
+def spec(kind: str) -> tuple[Path, str, str]:
+    """The Lake package, executable and id of the spec `kind` names (`pous`, `wipe` or `p2`); P2's modules load only
+    for P2's, so that the PoUS suites read none of PoUB."""
+    if kind == "pous":
+        return MEMORY / "pous/verifier/check", "pous-run-protocol", period.PROTOCOL
+    if kind == "wipe":
+        return MEMORY / "pous/attester/lean", "wipe-protocol", WP.PROTOCOL
+    from verity.protocols.accounting.memory.poub.verifier import p2_case, p2_parties
+    return MEMORY / "poub/verifier/lean", p2_case.EXE, p2_parties.ID
+
+
 def hosted(kind: str) -> loop.Hosted:
-    """The spec `kind` names (`SPECS`), its statement said in the run, built under its package's build lock."""
-    package, exe, id = SPECS[kind]
+    """The spec `kind` names (`spec`), its statement said in the run, built under its package's build lock."""
+    package, exe, id = spec(kind)
     if kind != "p2":
         return loop.Hosted.of((str(D.build(package, exe)), "spec"), f"adaptive({id})")
+    from verity.protocols.accounting.memory.poub.verifier import p2_lean
     p2_lean.BUILD_LOCK.parent.mkdir(parents=True, exist_ok=True)
     with open(p2_lean.BUILD_LOCK, "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -51,13 +57,14 @@ def hosted(kind: str) -> loop.Hosted:
 
 @functools.cache
 def store(blocks_per_segment: int) -> weight_store.Store:
-    """A real `weight_store.Store` of one small int8 tensor at P2's registered point, `blocks_per_segment` blocks in its
-    one segment, encoded on the CPU (`weight_store.geometry` set to that point while it encodes)."""
+    """A real `weight_store.Store` of one small int8 tensor at the registered scheme's point but `blocks_per_segment`
+    blocks in its one segment, encoded on the CPU (`weight_store.geometry` so narrowed while it encodes)."""
     import torch
 
     w = {"a.weight": torch.randint(-128, 128, (6, 40), dtype=torch.int8, generator=torch.Generator().manual_seed(7))}
     geometry = weight_store.geometry
-    weight_store.geometry = lambda _scheme: P2Params(*codec.P2_POINT, blocks_per_segment)
+    narrow = dataclasses.replace(geometry(SCHEME), blocks_per_segment=blocks_per_segment)
+    weight_store.geometry = lambda _scheme: narrow
     try:
         layout, commitment = weight_store.commit(SCHEME, w)
         return weight_store.encode(layout, w, commitment, weight_store.salt(SALT_SOURCE, commitment), "test", None)
@@ -87,6 +94,7 @@ def prover_programs(kind: str, doc: Mapping[str, Any]) -> dict[str, Any]:
     held = pickle.loads(Path(doc["store"]).read_bytes())
     if kind == "pous":
         return period_device.programs(held)
+    from verity.protocols.accounting.memory.poub.prover import p2_device
     return p2_device.programs(held, bytes.fromhex(doc["node"]), spot=doc["spot"])
 
 
@@ -105,7 +113,7 @@ def child(path: Path, kind: str, given: bytes, *, store: weight_store.Store | No
 
 
 def protocol(configuration: Mapping[str, Any]) -> Any:
-    kind, = (k for k, (_, _, id) in SPECS.items() if configuration["protocol"] == f"adaptive({id})")
+    kind, = (k for k in ("pous", "wipe", "p2") if configuration["protocol"] == f"adaptive({spec(k)[2]})")
     return loop.protocol(hosted(kind))
 
 
@@ -113,5 +121,5 @@ def capabilities(party: str, data: str) -> dict[str, Any]:
     doc = json.loads(Path(data).read_text())
     if party != loop.PROVER:
         return {}
-    return {"programs": {SPECS[doc["kind"]][2]: prover_programs(doc["kind"], doc)},
+    return {"programs": {spec(doc["kind"])[2]: prover_programs(doc["kind"], doc)},
             "given": bytes.fromhex(doc["given"])}

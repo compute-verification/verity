@@ -70,7 +70,4 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "verity/errors.py",
           # (`verity.runtime.stream.Side`) and runs on
           "verity/protocols/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/memory/__init__.py",
           # the memory specs' devices' shared helpers (`loop_devices.py`, `device_dir.py`), which the device tests import
-          "tests/verity/protocols/accounting/memory/loop_devices.py", "tests/verity/protocols/accounting/memory/pous/__init__.py", "tests/verity/protocols/accounting/memory/pous/attester/device_dir.py",
-          # the provers' devices that helper builds, PoUB-P2's among them, and what they read
-          "verity/protocols/accounting/memory/poub", "verity/protocols/accounting/memory/poub/prover",
-          "verity/protocols/accounting/memory/poub/verifier", "verity/hooks.py"]
+          "tests/verity/protocols/accounting/memory/loop_devices.py", "tests/verity/protocols/accounting/memory/pous/__init__.py", "tests/verity/protocols/accounting/memory/pous/attester/device_dir.py"]

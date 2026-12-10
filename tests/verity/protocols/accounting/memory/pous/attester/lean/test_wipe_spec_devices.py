@@ -51,9 +51,11 @@ def one_run(tmp_path, *, apart: bool):
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
 
 
+@pytest.mark.slow
 def test_one_honest_run_on_the_nodes_memory_is_accepted(tmp_path) -> None:
     one_run(tmp_path, apart=False)
 
 
+@pytest.mark.slow
 def test_one_honest_run_with_the_prover_in_a_process_of_its_own_over_tcp_is_accepted(tmp_path) -> None:
     one_run(tmp_path, apart=True)
