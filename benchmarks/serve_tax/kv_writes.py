@@ -46,10 +46,13 @@ class Variant:
     fix: bool = False
     args: tuple[str, ...] = ()
     env: dict = field(default_factory=dict)
+    drop: tuple = ()
 
 
 VARIANTS = {
     "stock": Variant("prod", "the pin as it ships for the model at the recipe's line (MTP on), V1 runner, nothing of ours"),
+    "topk-only": Variant("prod-steps", "the recipe's line with the canonical top-k alone, which a B300 needs: no record, "
+                         "no route capture, no fix", drop=S.ROUTES),
     "served": Variant("prod-record-routes", "the served line's engine and plugins (canonical top-k, route capture), no fix"),
     "fixed": Variant("prod-record-routes", "the served line with the captured KV writes fixed (`captured_kv_writes`)",
                      fix=True),
@@ -63,7 +66,7 @@ VARIANTS = {
 def arm_of(v: Variant) -> S.Arm:
     """The variant's arm: the arm's general plugins with the fix's entry (`serve_tax.KV_WRITES`) where ``v.fix``, else without."""
     arm = S.ARMS[v.arm]
-    general = tuple(g for g in arm.general if g not in S.KV_WRITES) + (S.KV_WRITES if v.fix else ())
+    general = tuple(g for g in arm.general if g not in (*S.KV_WRITES, *v.drop)) + (S.KV_WRITES if v.fix else ())
     return replace(arm, general=general, args=(*arm.args, *v.args), env={**arm.env, **v.env})
 
 

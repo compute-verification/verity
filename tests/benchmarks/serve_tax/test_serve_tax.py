@@ -754,7 +754,8 @@ def test_the_published_arm_starts_the_server_as_the_models_recipe_does(tmp_path,
                                                              "prod-record-routes", "prod-record-routes-no-cache",
                                                              "prod-record-routes-no-mtp-no-cache", "prod-record-bisect",
                                                              "prod-steps", "prod-steps-kv-writes",
-                                                             "prod-steps-full-decode-only", "prod-pearl-plus"]
+                                                             "prod-steps-full-decode-only", "prod-steps-seeded",
+                                                             "prod-pearl-plus"]
     assert S.ARMS["published"].parent == "compiled" and S.changes_of("published") == []
 
 

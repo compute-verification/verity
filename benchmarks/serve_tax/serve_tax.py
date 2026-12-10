@@ -414,14 +414,18 @@ ARMS = {
                               "(VERITY_DSA_TOPK=canonical-bisect): what its refinement saves, read apart",
                               plugin=("record", "ids"), env={**TOPK_ENV, "VERITY_DSA_TOPK": "canonical-bisect"},
                               general=(*TOPK, *KV_WRITES), published=True),
-    "prod-steps": Arm("prod", "+ the route capture alone: each step's class, CUDA-graph dispatch and time, the "
-                      "captured graphs' KV writes as the pin has them", general=ROUTES, published=True),
+    "prod-steps": Arm("prod", "+ the canonical top-k, without which a B300 serves no long row, and the route capture: "
+                      "each step's class, CUDA-graph dispatch and time, the captured graphs' KV writes as the pin has "
+                      "them", env=TOPK_ENV, general=(*TOPK, *ROUTES), published=True),
     "prod-steps-kv-writes": Arm("prod-steps", "+ the DSA attention's KV writes kept in its captured graphs "
                                 "(`KV_WRITES`): what that fix costs, step class by step class",
-                                general=(*ROUTES, *KV_WRITES), published=True),
+                                env=TOPK_ENV, general=(*TOPK, *ROUTES, *KV_WRITES), published=True),
     "prod-steps-full-decode-only": Arm("prod-steps", "with CUDA graphs for uniform decodes only (`FULL_DECODE_ONLY`): "
                                        "the configuration's way to the same KV writes, priced beside the fix",
-                                       FULL_DECODE_ONLY, general=ROUTES, published=True),
+                                       FULL_DECODE_ONLY, env=TOPK_ENV, general=(*TOPK, *ROUTES), published=True),
+    "prod-steps-seeded": Arm("prod-steps-kv-writes", "that server, a sampled pass's client sending each user's seed: "
+                             "what a seed on every request moves, with no record kept", env=TOPK_ENV,
+                             general=(*TOPK, *ROUTES, *KV_WRITES), published=True, seeds=True),
 }
 #: Pearl+ on every linear block inside vLLM's own server, eager, as its scheme requests; at its declared settings'
 #: defaults, which `feature` fills through the component's own check

@@ -13,6 +13,7 @@ def test_each_variant_is_its_arm_with_the_fix_on_only_where_it_says_and_one_swit
     assert S.replace(arms["fixed"], general=served.general) == served
     assert arms["full-decode-only"].args == (*served.args, *S.FULL_DECODE_ONLY)
     assert arms["no-breakable"].env == {**served.env, "VLLM_USE_BREAKABLE_CUDAGRAPH": "0"}
+    assert arms["topk-only"].general == S.TOPK and arms["topk-only"].env == S.TOPK_ENV and not arms["topk-only"].plugin
 
 
 def test_the_layers_are_read_by_kind_the_draft_layer_from_its_index():
