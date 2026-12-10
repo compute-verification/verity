@@ -549,7 +549,7 @@ EOF
   step lean-flock 50m bash -c 'cd verity/protocols/proof/flock/verifier && lake build Flock verity-verify-proof flock-zk-server'
   step link-lean 5m env PY="$PY" bash "$SELF" link-test "$TREE/verity/protocols/proof/flock/verifier/.lake/build/bin/verity-verify-proof" "$scratch/link"
   step lean-pearlplus 40m bash -c 'cd verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus && lake build pouw-pearlplus'
-  step lean-remote-v1 40m bash -c 'cd verity/protocols/run/verifier/remote && lake build remote-v1'
+  step lean-remote-v1 40m bash -c 'cd verity/protocols/remote/verifier/lean && lake build remote-v1'
 
   # Pearl+ end to end against this tree's own gate code; the piece holds the phase's times and each check's cost
   step pearlplus-e2e 30m "$PY" benchmarks/one_stage/pearlplus_local_e2e.py run --out "$scratch/e2e" --lean build

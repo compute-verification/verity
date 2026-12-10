@@ -186,6 +186,27 @@ def Pipeline.fold (p : Pipeline) : List Nat → Value → List (Code × Code) �
 def Pipeline.step (p : Pipeline) (acc : Nat) (a b : List Code) : Nat :=
   packValue (p.fold p.groups (fp32Value acc) (a.zip b))
 
+/-- `models.BLACKWELL_SM100_E4M3`: sm_120's adder, the pipeline of `tcgen05.mma` kind::f8f6f4 and kind::mxf8f6f4 on sm_100. -/
+def sm100E4m3 : Pipeline := ⟨[32], 26, -133⟩
+
+/-- A finite product's exponent plus `d`; the other values unchanged. -/
+def Value.shift (d : Int) : Value → Value
+  | .fin t => .fin { t with exp := t.exp + d }
+  | v => v
+
+/-- `Pipeline.fold` with every product's exponent plus `d`. Security: none yet. -/
+def Pipeline.foldScaled (p : Pipeline) (d : Int) : List Nat → Value → List (Code × Code) → Value
+  | [], v, _ => v
+  | size :: gs, v, ab =>
+      p.foldScaled d gs (groupStepTotal p.width p.zeroExp v ((ab.take size).map fun x => (productTotal x.1 x.2).shift d))
+        (ab.drop size)
+
+/-- `total_fp8.tc_dot_total_e4m3_scaled`: a UE8M0 byte `0xFF` gives `0x7FFFFFFF`; else every product's exponent gains
+`(sa - 127) + (sb - 127)`. Security: none yet. -/
+def Pipeline.stepScaled (p : Pipeline) (acc : Nat) (a b : List Code) (sa sb : Nat) : Nat :=
+  if sa % 256 = 0xFF || sb % 256 = 0xFF then 0x7FFFFFFF
+  else packValue (p.foldScaled (((sa % 256 : Nat) : Int) + ((sb % 256 : Nat) : Int) - 254) p.groups (fp32Value acc) (a.zip b))
+
 /-! ## E5M2 (Security: none yet) -/
 
 /-- `total_fp8.e5m2_class` at NaN: exponent field 31, nonzero mantissa. Security: none yet. -/

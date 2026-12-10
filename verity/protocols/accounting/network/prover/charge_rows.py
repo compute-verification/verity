@@ -10,8 +10,8 @@ from verity.commitments import hm96
 from verity.commitments.rowleaf import SCHEMA_HM96_SHA512_ROW_V2 as SCHEMA
 from verity.protocols.proof.spot.prover import produced as PP
 from verity.commitments import registered_value as RV
-from verity.protocols.interface.charge import window_charge as WC
-from verity.protocols.interface.charge import arith_encode as AE, charge_chain as CC
+from verity.circuits.charge import window_charge as WC
+from verity.circuits.charge import arith_encode as AE, charge_chain as CC
 
 _INST = hm96.SHA512
 

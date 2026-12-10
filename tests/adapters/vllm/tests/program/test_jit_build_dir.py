@@ -57,6 +57,7 @@ def test_every_cpp_model_loads_as_a_model_naming_every_file_its_build_compiles(m
     wherever the library was built.  So each model's library is a `Model` naming its build's sources, those hold every file a
     source includes, every file of `cpp/` is some model's, and nothing here loads a library with ctypes but as a `_jit.Model`."""
     from verity_vllm.definitions.numerics import (
+        blackwell_mha_model,
         cpu_model,
         dense_rows,
         fa2_model,
@@ -80,11 +81,11 @@ def test_every_cpp_model_loads_as_a_model_naming_every_file_its_build_compiles(m
 
     monkeypatch.setattr(_jit, "atomic_build", atomic_build)
     monkeypatch.setattr(_jit, "Model", Model)
-    for m in (cpu_model, fa2_model, fa3_model, rms_triton_model):
+    for m in (blackwell_mha_model, cpu_model, fa2_model, fa3_model, rms_triton_model):
         monkeypatch.setattr(m, "_lib", None)
     dense_rows.k16_lib.cache_clear()
     try:
-        libs = [cpu_model.lib(), fa2_model.lib(), fa3_model.lib(), rms_triton_model.lib(), dense_rows.k16_lib()]
+        libs = [blackwell_mha_model.lib(), cpu_model.lib(), fa2_model.lib(), fa3_model.lib(), rms_triton_model.lib(), dense_rows.k16_lib()]
     finally:
         dense_rows.k16_lib.cache_clear()
     assert all(isinstance(lib, Model) for lib in libs)

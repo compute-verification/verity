@@ -13,7 +13,7 @@ import math
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-from verity.protocols.interface.charge.window_charge import Advice
+from verity.circuits.charge.window_charge import Advice
 from verity_vllm.pipeline.advice_code.arith import Binned, MAX_TOTAL, Table, bin_of, in_range
 from verity_vllm.pipeline.advice_code.window_code import (
     Book, Caps, DEFAULT_CAPS, decode as decode, Decoder as Decoder, encode as encode, Encoded as Encoded,

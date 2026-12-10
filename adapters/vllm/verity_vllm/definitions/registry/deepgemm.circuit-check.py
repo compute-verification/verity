@@ -22,4 +22,7 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
         ("Fp8GroupQuantUe8m0_v1", lambda: bind(deepgemm.Fp8GroupQuantUe8m0, K=256, G=128)),
         # DeepSeek-V4's wo_a einsum: two local groups, a partial last weight block
         ("ScaledMmFp8BlockGrouped_v1", lambda: bind(deepgemm.ScaledMmFp8BlockGrouped, H=2, K=256, N=192, G=128)),
+        # the sm_100 linear over two k blocks and a partial weight block, and its byte quant alone
+        ("DeepGemmFp8LinearMxf8_v1", lambda: bind(deepgemm.DeepGemmFp8LinearMxf8, K=256, N=192)),
+        ("Fp8GroupQuantUe8m0Byte_v1", lambda: bind(deepgemm.Fp8GroupQuantUe8m0Byte, K=256)),
     ]

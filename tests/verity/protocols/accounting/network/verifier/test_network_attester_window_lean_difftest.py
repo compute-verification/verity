@@ -24,8 +24,8 @@ from pathlib import Path
 
 import pytest
 
-from verity.protocols.interface.charge import arith_encode, charge_chain
-from verity.protocols.interface.charge import window_charge as WC
+from verity.circuits.charge import arith_encode, charge_chain
+from verity.circuits.charge import window_charge as WC
 
 LEAN = Path(__file__).resolve().parents[6] / "verity" / "protocols" / "accounting" / "network" / "attester" / "program" / "lean"
 SCRIPT = LEAN / "scripts" / "window_vectors.py"
