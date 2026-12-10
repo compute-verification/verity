@@ -188,7 +188,7 @@ from types import SimpleNamespace
 
 from verity_config.settings import of
 from verity.protocols.proof.spot.verifier.one_stage import lean_child as LC
-from verity.protocols.accounting.compute.pouw.prover.serving.pearl_c.window import KEEP, SERVED_SCHEMA, coins_of, served_passes as passes_of
+from verity.protocols.accounting.compute.pouw.prover.serving.pearl_c.window import KEEP, RETENTION, SERVED_SCHEMA, coins_of, retention, served_passes as passes_of
 HERE = Path(__file__).resolve().parent
 CLEAR = HERE.parents[2] / "verity/protocols/accounting/compute/pouw/prover/clear"
 settings = of(__file__)
@@ -207,7 +207,7 @@ OVER_INERT_BOUND = ("reject", "uncredited")
 #: why `verify` and `volunteer` refuse a serve run with ``--no-retain``
 UNRETAINED = ("unretained", "the serve retained no pass (serve --no-retain), so there is nothing to replay")
 #: the verifier's record of its coin (`verify_run.verify_passes`' ``record``) and the prover's retention, in DIR
-COIN, RETENTION = "coin.json", "retention.json"
+COIN = "coin.json"
 #: the fields of the Lean `PouwVerifier.PearlPlus` printout `lean` compares with the Python's verdict, as its difftest does
 #: (`benchmarks/pouw/pearlplus_lean`'s ``answer``): a measurement in the check's ``differ``, never a gate on the answer
 LEAN_HELD = ("verdict", "reason", "refused", "commitment", "source", "over_cap", "verdicts", "work", "exact_work")
@@ -467,20 +467,6 @@ def manifests(passes: Path) -> tuple[list[Path], str | None]:
         served = json.loads((passes / "served.json").read_text())
         return [Path(p["manifest"]) for p in served["passes"] if p["units"]], served.get("run")
     return sorted(passes.glob("pass-*/manifest.json")), None
-
-
-def retention(passes: Path, served: dict) -> tuple[list[Path], list[int], tuple[int, ...]]:
-    """The passes the verdict reads, their rounds (each one's place among ``served.json``'s passes with calls) and the
-    rounds dropped: ``DIR/retention.json``'s (`retain`), else every pass with calls.  ValueError on a retention whose
-    rounds are not in order, distinct, and the served run's."""
-    held = [p for p in served["passes"] if p["units"]]
-    rounds = list(range(len(held)))
-    if (passes / RETENTION).exists():
-        got = json.loads((passes / RETENTION).read_text())["rounds"]
-        if not (all(type(s) is int for s in got) and got == sorted(set(got)) and set(got) <= set(rounds)):
-            raise ValueError(f"the retention's rounds {got} are not distinct rounds of the served run's {len(held)}, in order")
-        rounds = got
-    return [Path(held[s]["manifest"]) for s in rounds], rounds, tuple(s for s in range(len(held)) if s not in rounds)
 
 
 def timed_credit(served: dict, work: dict, coins, rounds: list[int] | None = None) -> dict:
