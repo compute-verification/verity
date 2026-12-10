@@ -18,7 +18,7 @@ from verity.circuits.ops.scalar import BIT, BitAnd, BitNot, BitOr, SelectI32
 from verity.circuits.refs import Coll, concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import entry
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry.b1 import NEG_INF_BF16, chunks
 from verity_vllm.definitions.registry.dead_free import CHUNK
@@ -28,7 +28,7 @@ POS_INF_BF16 = 0x7F80
 _CONF = ("exact-model-tested; cc 10.3, 148 SMs (torch 2.13): property glm53_v1_token_path_capture in run {run_record}, torch.argmax "
          "over f32 and bf16 rows of 154,880 logits (ties at chunk and shard boundaries, signed zeros, infinities, subnormals, NaNs) at "
          "batch sizes 1 to 384 equal to the rule this Definition computes on all 6,146 rows; the Definition is held to the rule on "
-         "CPU").format(run_record=EVIDENCE["glm53_v1_token_path_capture"]["b300-sxm-270gb"]["default"]["run_record"])
+         "CPU").format(run_record=entry("glm53_v1_token_path_capture", "b300-sxm-270gb")["run_record"])
 
 
 @composite("Bf16IsNan", 1, [], lambda S: ((("x", BF16),), BIT), conformance="exact-model-tested")

@@ -11,7 +11,7 @@ from typing import Any, Callable, Sequence
 
 import numpy as np
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import entry
 from verity_vllm.definitions.numerics.ir_rows import f64_statics
 from verity_vllm.definitions.numerics.kernel_registry import Declined, prim_static
 
@@ -30,7 +30,7 @@ EVALUATORS = {
                              "DivFullRcp(N), eps)), y = F2fpBf16((r * x) * w)) -> N bf16",
 }
 
-_FLASHMLA_IDS = EVIDENCE["dsv4_flashmla_capture"]["h200-sxm-141gb"]["default"]
+_FLASHMLA_IDS = entry("dsv4_flashmla_capture", "h200-sxm-141gb")
 _FLASHMLA_PROVENANCE = {
     "property": "dsv4_flashmla_capture (verity-vllm/dsv4-flashmla-capture/v1), tests/properties/dsv4_flashmla_capture_gpu.py",
     "run_record": _FLASHMLA_IDS["run_record"],
@@ -47,7 +47,7 @@ _FLASHMLA_PROVENANCE = {
                    "never the other way round)",
 }
 
-_Q_NORM_IDS = EVIDENCE["dsv4_q_norm_commit"]["h200-sxm-141gb"]["default"]
+_Q_NORM_IDS = entry("dsv4_q_norm_commit", "h200-sxm-141gb")
 _BLOCK_NORM_PROVENANCE = {
     "property": None,
     "run_record": _Q_NORM_IDS["run_record"],
@@ -65,7 +65,7 @@ _BLOCK_NORM_PROVENANCE = {
            f"equal, {_Q_NORM_IDS['kv_rows'][0]} and {_Q_NORM_IDS['kv_rows'][1]})",
     "model": "tests/program/test_dsa_norm.py::test_block_definition_matches_the_ptx_model (the Definition against a model of that "
              "PTX and SASS at the served (N, BLOCK, WARPS) = (1536, 2048, 8) and (512, 2048, 8), and four other blocks)",
-    "related": f"glm53_fused_rmsnorm_capture ({EVIDENCE['glm53_fused_rmsnorm_capture']['h200-sxm-141gb']['default']['art']}): the same "
+    "related": f"glm53_fused_rmsnorm_capture ({entry('glm53_fused_rmsnorm_capture', 'h200-sxm-141gb')['art']}): the same "
                "tl.sum lowering at the unmasked four-warp block (DsaRMSNorm_v1, TritonBlockRMSNorm_v1{N, N, 4, EPS}) in GLM-5.3's "
                "_fused_norm_rope_kernel",
     "tests": ["tests/properties/test_dsv4_q_norm_commit.py (the Definition and the row kernel against the committed rows)",

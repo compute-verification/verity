@@ -55,7 +55,7 @@ from verity.circuits.refs import array_of, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple
 from verity.device import compute_capability, load_card, skus
 
-from verity_vllm.definitions.evidence import EVIDENCE, card_files
+from verity_vllm.definitions.evidence import card_files, entry
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry.b1 import NEG_INF32, scale_log2_bits
 from verity_vllm.definitions.registry.moe import Ex2Approx
@@ -67,7 +67,7 @@ LOG2E = 0x3FB8AA3B
 TRAIN_SDPA_BWD = {(2, 8, 1024, 64): (64, 128), (2, 12, 1024, 64): (64, 128), (2, 16, 1024, 64): (64, 128),
                   (2, 24, 1024, 64): (64, 128)}
 
-_FA2 = EVIDENCE["fa2_backward_capture"]["rtx-pro-6000-server"]["default"]
+_FA2 = entry("fa2_backward_capture", "rtx-pro-6000-server")
 CONFORMANCE = ("exact-model-tested: every word of dQ, dK and dV of torch's flash attention backward "
                "(aten._scaled_dot_product_flash_attention_backward, causal, bf16, head dim 64) under deterministic algorithms "
                "on cc 12.0 with 188 SMs (torch 2.14.0+cu130) at B = 2, T = 1,024 and H = 8, 12, 16 and 24 "

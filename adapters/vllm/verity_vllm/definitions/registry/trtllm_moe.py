@@ -61,7 +61,7 @@ from verity.circuits.ops.scalar import BitAnd, BitNot, BitOr, F32Fabs, F32Fmaxf
 from verity.circuits.refs import Coll, concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import runs
 from verity_vllm.definitions.registry import b1
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry.fp8 import E4M3
@@ -85,7 +85,7 @@ C_BF16_MAX = b1.const(16, 0x7F7F)
 C_BF16_NMAX = b1.const(16, 0xFF7F)
 
 _RUN = {"run_record" + ("" if run == "default" else f"_{run}"): v["run_record"]
-        for run, v in EVIDENCE["glm53_trtllm_moe_capture"]["b300-sxm-270gb"].items()}
+        for run, v in runs("glm53_trtllm_moe_capture", "b300-sxm-270gb").items()}
 _B300 = ("B300 (cc 10.3, 148 SMs; vLLM d9105ea80, FlashInfer 0.6.18), property glm53_trtllm_moe_capture ({run_record}, words "
          "rerun equal in {run_record_rerun}) at 1, 5, 64, 256 and 1024 tokens, each kernel on the words the one before it wrote, "
          "every valid tactic giving the same words").format(**_RUN)

@@ -27,7 +27,7 @@ from verity.circuits.refs import Coll, Explicit, concat, strided_view
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import entry
 
 from . import b1
 from . import prims as P
@@ -36,7 +36,7 @@ __all__ = ["RoPE", "RoPEGptJ", "RoPEGptJV2", "RoPEHead", "RoPEHeadGptJ", "RoPEHe
 
 BF16 = Array(16, BL.BIT)
 _XYCS = (("x", BF16), ("y", BF16), ("c", BF16), ("s", BF16))
-_DIFFTEST = EVIDENCE["mla_capture"]["rtx-pro-6000-server"]["default"]["run_record"]
+_DIFFTEST = entry("mla_capture", "rtx-pro-6000-server")["run_record"]
 GPTJ_CONFORMANCE = ("exact-model-tested; RoPEHeadGptJ_v2 on bits (test_boolean_rope.py), which matches vLLM d9105ea80's "
                     f"`rotary_embedding(is_neox=False)` in 60 of 60 difftest cases ({_DIFFTEST}); "
                     "qualification: " + b1.COS_SIN_QUALIFICATION)

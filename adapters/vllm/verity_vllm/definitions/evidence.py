@@ -20,6 +20,16 @@ def _tree(root: Path) -> dict[str, dict[str, dict[str, dict]]]:
 
 EVIDENCE = _tree(EVIDENCE_DIR)
 
+
+def runs(prop: str, card: str) -> dict[str, dict]:
+    """The runs of ``prop`` on ``card``, by label."""
+    return EVIDENCE[prop][card]
+
+
+def entry(prop: str, card: str, run: str = "default") -> dict:
+    """The file of one run; readers name the card here, as a card id, rather than key a mapping by it."""
+    return EVIDENCE[prop][card][run]
+
 CARDS = Path("calibration/hardware/cards")
 
 

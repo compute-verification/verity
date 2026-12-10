@@ -31,12 +31,12 @@ from verity.circuits.ops.mufu import DivFullRcp, DivFullScaleA
 from verity.circuits.ops.prims import Bf16ToF32, E4m3ToF32, F2fpBf16, F32ToE4m3Sat
 from verity.circuits.types import Array
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import entry
 from verity_vllm.definitions.registry.b1 import f32c
 from verity_vllm.definitions.registry.fp8 import E4M3
 from verity_vllm.definitions.registry.prims import BF16, F32
 
-_GLUE = EVIDENCE["glm53_b300_glue_capture"]["b300-sxm-270gb"]["default"]
+_GLUE = entry("glm53_b300_glue_capture", "b300-sxm-270gb")
 _QUANT_CONF = ("exact-model-tested; B300 (cc 10.3, 148 SMs; vLLM d9105ea80, the compiled forward_native): property "
                "glm53_b300_glue_capture (record {record}, {run_record}), every one of 73,728 bytes equal at each of five scales"
                ).format(record=_GLUE["record"], run_record=_GLUE["run_record"])

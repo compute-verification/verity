@@ -56,7 +56,7 @@ from verity.circuits.defs import bind, composite
 from verity.circuits.refs import Coll, concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import entry
 from verity_vllm.definitions.registry import dsa as D
 from verity_vllm.definitions.registry import dsa_norm as DN
 from verity_vllm.definitions.registry import prims as P
@@ -70,7 +70,7 @@ F_INV448, F_FLT_MIN = 0x3B124925, 0x00800000
 
 _CONF = ("model-untested: read from the Triton kernel and its PTX at the commits the module docstring pins; "
          "tests/adapters/vllm/tests/properties/glm53_ds_mla_write_capture_gpu.py is its hardware check")
-_FP8 = EVIDENCE["glm53_ds_mla_write_capture"]["b300-sxm-270gb"]["default"]
+_FP8 = entry("glm53_ds_mla_write_capture", "b300-sxm-270gb")
 _FP8_CONF = ("exact-model-tested; cc 10.3, 148 SMs (vLLM d9105ea80, Triton's PTX of both specialisations pinned): property "
              "glm53_ds_mla_write_capture --layout fp8 (record {record}) in run {run_record}, all 576 bytes of 6,256 slotted rows at "
              "k_scale 1.0 and 0.8125 equal, and every kv_c_out and k_pe_out word (fixtures/dsa_b300_fp8_rows.npz keeps eight)"

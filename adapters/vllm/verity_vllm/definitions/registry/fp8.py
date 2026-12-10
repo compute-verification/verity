@@ -53,7 +53,7 @@ from verity.circuits.refs import Coll as _Coll
 from verity.circuits.refs import concat, tuple_of
 from verity.circuits.types import Array, RecordType, Tuple, Value
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import entry
 from verity_vllm.definitions.registry import b1
 from verity_vllm.definitions.registry import hopper as H
 from verity_vllm.definitions.registry import prims as P
@@ -148,7 +148,7 @@ def Fp8ActQuant(B, S, x):
 
 _SCALED_MM_CONF = ("exact-model-tested; _C.cutlass_scaled_mm vs the model at 320/320 sampled coordinates over five B1 shapes (K=1536/8960, "
                    "N=1536/2048/17920, bias on/off; gpu/tc-fp8/vllm_fp8_kernels_probe.py --gemm, "
-                   f"{EVIDENCE['vllm_fp8_kernels_probe']['h100-sxm-80gb']['default']['captured_utc']}) and 0 mismatches at every coordinate-sampled quantised gemm "
+                   f"{entry('vllm_fp8_kernels_probe', 'h100-sxm-80gb')['captured_utc']}) and 0 mismatches at every coordinate-sampled quantised gemm "
                    "leaf of the serving capture (corr-A/B); the k32 step pinned by the tc-fp8 campaign")
 
 
@@ -206,7 +206,7 @@ def DotE4m3V2(B, S, xq, wq):
     return acc
 
 
-_EPILOGUE, _BLACKWELL = EVIDENCE["scaled_mm_epilogue_probe"]["rtx-pro-6000-server"]["default"], EVIDENCE["blackwell_fp8_capture"]["rtx-pro-6000-server"]["default"]
+_EPILOGUE, _BLACKWELL = entry("scaled_mm_epilogue_probe", "rtx-pro-6000-server"), entry("blackwell_fp8_capture", "rtx-pro-6000-server")
 
 
 @composite("ScaledMmFp8NoSwapCoordinate", 1, ["K", "BIAS", "DOT"],
@@ -293,7 +293,7 @@ C_EPS_QUANT = b1.const(32, bits_of(1e-10))   # `eps` of per_token_group_quant_fp
 #: are true ones: G changes nothing but the group's width.
 QUANT_GROUPS = (64, 128)
 
-_H100_CAPTURED = EVIDENCE["fp8_block_capture"]["h100-sxm-80gb"]["default"]["captured_utc"]
+_H100_CAPTURED = entry("fp8_block_capture", "h100-sxm-80gb")["captured_utc"]
 _BLOCK_CONF = (f"exact-model-tested; H100 80GB {_H100_CAPTURED} (vLLM d9105ea80, CUTLASS v4.7.1, VLLM_USE_DEEP_GEMM=0): _C.cutlass_scaled_mm "
                "blockwise vs the model at 2400/2400 sampled coordinates over seven Qwen3-4B shapes (K 2560/4096/9728, N 2560/6144/19456, M 1..16, "
                "both kernel variants), 0 mismatches; the f32 promotion pinned by adversarial operands (FFMA vs mul+add: 160/160 FFMA, ascending "

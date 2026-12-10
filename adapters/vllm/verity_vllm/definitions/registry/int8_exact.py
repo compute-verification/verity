@@ -68,7 +68,7 @@ from verity.circuits.ops.scalar import (
 from verity.circuits.refs import Coll, concat, tuple_of
 from verity.circuits.types import Array, Tuple, Value
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import entry
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry import tables as T
 from verity_vllm.definitions.registry.dsa import I32Sub
@@ -90,7 +90,7 @@ PV_KEY_LIMIT = 132_096
 
 _CONF = ("exact-model-tested; every Definition here against the torch of int8_exact and "
          "int8_attention (the torch the profile serves) on random inputs on the CPU, all words equal; that torch is bit-equal on the "
-         f"RTX PRO 6000 to its CPU run and to fattn_ref.py ({EVIDENCE['int8_fattn_ref_check']['rtx-pro-6000-server']['default']['run_record']}: 5,087,232 linear words, "
+         f"RTX PRO 6000 to its CPU run and to fattn_ref.py ({entry('int8_fattn_ref_check', 'rtx-pro-6000-server')['run_record']}: 5,087,232 linear words, "
          "884,736 attention words)")
 
 

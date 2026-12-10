@@ -522,9 +522,9 @@ def test_the_cublas_and_ll_bf16_conformance_cite_the_one_h200_capture_record() -
 def test_skinny_gemm_conformance_cites_the_b300_capture_record() -> None:
     from verity.circuits.defs import conformance_label
 
-    from verity_vllm.definitions.evidence import EVIDENCE
+    from verity_vllm.definitions.evidence import entry
 
-    cite = EVIDENCE["glm53_b300_eh_proj_capture"]["b300-sxm-270gb"]["default"]
+    cite = entry("glm53_b300_eh_proj_capture", "b300-sxm-270gb")
     for d in (LL.SkinnyGemmWord, LL.SkinnyGemm):
         assert conformance_label(d.conformance) == "exact-model-tested" and cite["record"] in d.conformance, d.id
         assert cite["run_record"] in d.conformance, d.id

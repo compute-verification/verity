@@ -83,7 +83,7 @@ from verity.circuits.refs import Coll, Explicit, concat
 from verity.circuits.silicon import fp
 from verity.circuits.types import Array, Tuple
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import entry
 from verity_vllm.definitions.registry import sampling as SM
 from verity_vllm.definitions.registry import topp_word_gates as TG
 from verity_vllm.definitions.registry.sampling_boolean import (
@@ -311,7 +311,7 @@ def nv_logf_no_ftz(C, a):
     return nv_logf(C, a, ftz=False)
 
 
-_LOGF = EVIDENCE["logf_capture"]["rtx-pro-6000-server"]["default"]
+_LOGF = entry("logf_capture", "rtx-pro-6000-server")
 NvLogfV5 = definition("NvLogf", 5, nv_logf_no_ftz, (("a", F32),), F32, word=SM.NvLogfV4,
                       doc="libdevice __nv_logf without flush-to-zero on bits: NvLogf_v4 (every NaN result 0x7FFFFFFF)",
                       conformance="exact-model-tested: every word of torch.log's f32 CUDA kernel (log_kernel_cuda, libdevice "
