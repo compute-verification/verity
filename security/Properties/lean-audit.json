@@ -15181,13 +15181,9 @@
    "Flock.Chain.LowerEvalDoor": "unstated: LowerEval at the door: satisfied rows of the net the block's template unrolls to force each output column of the door's file to the bit the template's lift to bits gives on its input columns; proved by Flock.Chain.lowerEvalDoor from FlockSoundness.Built and FlockSoundness.Rows.Sat, with inline hypotheses, its statement reading Properties.Flock.EvalBool outside `meaning`; not listed until those are placed. Owner @lean, due 2026-11-30.",
    "Flock.Chain.DoorLengths": "unstated: at every unit of the block, the bits of a trace of C at its arguments and at its return leaves are exactly the input rows' and the return fields' bits; proved by Flock.Chain.doorLengths from Flock.Chain.UnitResolves and InferenceOnlyVerifier.Properties.GateOk, with inline hypotheses, its statement reading Properties.Flock.Circuit.OfProgram outside `meaning`; not listed until those are placed. Owner @lean, due 2026-11-30.",
    "Flock.Chain.RestrictBodyAgrees": "unstated: the block's Program restrict P units of a decoded C whose root has no recut keeps C's word primitives evaluating as their Boolean Definitions; proved by Flock.Chain.restrictBodyAgrees from no named premise, with inline hypotheses, its statement reading Properties.Flock.DecodeBoolean outside `meaning`; not listed until those are placed. Owner @lean, due 2026-11-30.",
-   "Properties.Spec.AllAccepts": "unstated: where the verifier's loop accepts a list of specs it accepts each entry at its parameters and its statement, proved in security_proofs by Properties.Spec.allAccepts; a statement about the one spec format, which gets a guarantee entry once a deployed guarantee is stated over a spec",
-   "Properties.Spec.AdaptiveAccepts": "unstated: where the verifier's loop accepts a spec whose statement is its first message, that message reads to a statement and the loop accepts the spec at it, proved in security_proofs by Properties.Spec.adaptiveAccepts; a statement about the one spec format, which gets a guarantee entry once a deployed guarantee is stated over a spec",
    "Core.Spec.HonestPlays": "unstated: against the honest prover's strategy a spec's game ends with the honest run, with probability 1 over its coins, proved in security_proofs by Core.Spec.honestPlays; it ties the game to the loop, and gets a guarantee entry once a deployed guarantee is stated over a spec's game",
    "Core.Spec.SecureAt": "unstated: the model's security argument at a spec's layer, a spec sound for its layer's set is secure where no feasible computation in the set is prohibited, proved in security_proofs by Core.Spec.secureAt; a statement about every spec, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
    "Core.Spec.SoundEnforces": "unstated: a spec sound for a property of runs that puts every prover's computation in the enforced set is sound for that set at its layer, proved in security_proofs by Core.Spec.soundEnforces; a statement about every spec, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
-   "Core.Spec.AllSoundFor": "unstated: a list of specs among the prover and the verifier is sound for what one of its entries is sound for, at the same error, proved in security_proofs by Core.Spec.AllWith.allSoundFor as the case of Core.Spec.AllSoundWith; a statement about every list, which gets a guarantee entry once a deployed guarantee is stated over a list",
-   "Core.Spec.AllSoundWith": "unstated: a list of specs whose entries may have any parties is sound for what one of its entries whose parties hold the prover is sound for, at the same error, proved in security_proofs by Core.Spec.AllWith.allSoundWith; a statement about every list, which gets a guarantee entry once a deployed guarantee is stated over a list",
    "Core.Spec.Moved": "unstated: every spec is sound at 0, in a spec's game, for each of the verifier's entries of a run inside being its move by build on what it held before it, proved in security_proofs by Core.Spec.moved; a statement about every spec, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
    "Properties.Remote.Policy.Holds": "unstated: the inference-only policy's check as a spec is sound at 0, in a spec's game, for what its verifier holds of the run decoding to a case the policy holds of (Properties.Remote.PolicyHeld), proved in security_proofs by Properties.Remote.Policy.holds; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
    "Properties.Remote.Policy.RemoteHolds": "unstated: remote's spec is sound at 0, in a spec's game, for the same of the policy's run inside its list's run, proved in security_proofs by Properties.Remote.Policy.remoteHolds through Core.Spec.AllWith.allSoundWith; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
@@ -15226,7 +15222,11 @@
    "Properties.Onsite.Shared.OnsiteHolds": "unstated: on site's spec is sound at 0, in a spec's game, for remote's three entries' runs inside its list's run on the one statement the verifier holds at place 0, each at the parameters its entry takes from it, and for the ties between them, proved in security_proofs by Properties.Onsite.Shared.onsiteHolds from CallerCheckSound through Core.Spec.soundForAnd; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
    "Properties.Onsite.Bandwidth.Holds": "unstated: PoUB's run as a spec is sound at 0, in a spec's game, for what its verifier holds of the run at its places (the run's id and the evidence) giving the case its last round reads, which decodes under PoUB's decoders to what PoUB's check Poub.P2Protocol.check accepts, and what the check publishes being the statement at a span within the statement's (Poub.P2RunSpec.within), proved in security_proofs by Properties.Onsite.Bandwidth.holds through Core.Spec.lastHeld_rounds_from; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
    "Properties.Onsite.Bandwidth.OnsiteHolds": "unstated: on site's spec is sound at 0, in a spec's game, for the same of PoUB's run inside its list's run, proved in security_proofs by Properties.Onsite.Bandwidth.onsiteHolds through Core.Spec.AllWith.allSoundWith and Core.Spec.adaptiveAllSoundMany; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
-   "Properties.Onsite.Store.StoreHolds": "unstated: on site's spec is sound at 0, in a spec's game, for the parameters PoUS's and PoUB's entries take from the statement the verifier holds at place 0 each tying to its store, the root PoUS's setup published and the root PoUB's registration names, proved in security_proofs by Properties.Onsite.Store.storeHolds from the readers of on site's ties through Core.Spec.soundForAnd; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game"
+   "Properties.Onsite.Store.StoreHolds": "unstated: on site's spec is sound at 0, in a spec's game, for the parameters PoUS's and PoUB's entries take from the statement the verifier holds at place 0 each tying to its store, the root PoUS's setup published and the root PoUB's registration names, proved in security_proofs by Properties.Onsite.Store.storeHolds from the readers of on site's ties through Core.Spec.soundForAnd; a statement over a spec's game, which gets a guarantee entry once a deployed guarantee is stated over a spec's game",
+   "Properties.Spec.AllAccepts": "unstated: where the verifier's loop accepts a list of specs it accepts each entry at its parameters and its statement, proved in security_proofs by Properties.Spec.allAccepts; a statement about the one spec format, which gets a guarantee entry once a deployed guarantee is stated over a spec",
+   "Properties.Spec.AdaptiveAccepts": "unstated: where the verifier's loop accepts a spec whose statement is its first message, that message reads to a statement and the loop accepts the spec at it, proved in security_proofs by Properties.Spec.adaptiveAccepts; a statement about the one spec format, which gets a guarantee entry once a deployed guarantee is stated over a spec",
+   "Core.Spec.AllSoundFor": "unstated: a list of specs among the prover and the verifier is sound for what one of its entries is sound for, at the same error, proved in security_proofs by Core.Spec.AllWith.allSoundFor as the case of Core.Spec.AllSoundWith; a statement about every list, which gets a guarantee entry once a deployed guarantee is stated over a list",
+   "Core.Spec.AllSoundWith": "unstated: a list of specs whose entries may have any parties is sound for what one of its entries whose parties hold the prover is sound for, at the same error, proved in security_proofs by Core.Spec.AllWith.allSoundWith; a statement about every list, which gets a guarantee entry once a deployed guarantee is stated over a list"
   },
   "conjectures": {
    "Pous.P2.Assumptions.P2RingAuditSecure": {
@@ -16418,13 +16418,18 @@
    }
   },
   "CoreOnsite": {
-   "digest": "66161573f31ff80028ff08eec8a0307ac3327bb327313316f36007f70ee2b45c",
+   "digest": "173d667f342a0321889cc8d8f29155e0ef1e88c15d25c5c6bce6a3f3e6e48caa",
    "definitions": {
-    "Core.Onsite.components": "7dadf9ecac00b5161750471b7b25c8f2bf8f3cfb01a4c6dd751579fbeeb728cd",
-    "Core.Onsite.protocol": "64b09769d6abf6bf0bb5b8d188c40d503bb6821ff7b816f6e8a2970514b817cc",
     "Core.Onsite.store": "443632f68722fc502f08cd174cd6c40fc63b828234e6464de14468492b754d61",
     "Core.Onsite.tied": "0ae498cd481ac4da91607545750ab364af517e7dc293f97674ea2f2e05d2cb16",
     "Core.Onsite.ties": "a02339ebfb90c8e1b8d57129ed3b415c4f13bfac7ff7c4ef9d0a3e3c196d2abd"
+   }
+  },
+  "CoreOnsiteComposition": {
+   "digest": "32d80ca1dc4c3762edca3ed69d38c457e9ee7af13bffccaf9603c6354059b8cb",
+   "definitions": {
+    "Core.Onsite.components": "7dadf9ecac00b5161750471b7b25c8f2bf8f3cfb01a4c6dd751579fbeeb728cd",
+    "Core.Onsite.protocol": "64b09769d6abf6bf0bb5b8d188c40d503bb6821ff7b816f6e8a2970514b817cc"
    }
   },
   "CoreProtocol.Blobs": {
@@ -16823,21 +16828,26 @@
    }
   },
   "CoreRemote": {
-   "digest": "29aa31e38954672c19f7b4029621dffbf92785146fa1c07c6f56e3c94b12ccad",
+   "digest": "198daf62100b4c58b1525fc6ae6b8d0236180469e4cf5dfce7acba2a58ef4066",
    "definitions": {
-    "Core.Remote.V1.components": "d0e65073a146d3c13d2e6bc01cb40c8502989ac31e0d1c16530217eaf731a590",
     "Core.Remote.V1.executionPhase": "2fbc1c1ef8c7e23a1e2602c5454593c1b031e18a11a3ac1e6be4d8fe82efe26a",
     "Core.Remote.V1.policyPrevious": "3c16695f2fad35b82db5b7f92a94512b09f39deda40591c277eecfc36695030c",
-    "Core.Remote.V1.protocol": "9eef5d1ab649b2d7471c8828099393cca2178897fded85bbeb0a8bc9c298beb4",
     "Core.Remote.V1.run": "e518e47c26da5283061ba75f34005d59deaf8eaefd6c92b3a694ff6952626fdb",
     "Core.Remote.V1.runExecutionPhase": "ba0205bae48540af9918a91cb05c963bb6ca9caf886fa628267a9ab6c1a6d303",
     "Core.Remote.V1.runRecord": "4683d2835d5de31db833299a3ef4537a6fa74c53c8c7f8c97a45cb9b1c787a2e",
     "Core.Remote.V1.tied": "ec16be423f30cbbc20d3019cb6d880a550cb2a9d5c0c04ef40ace6f652128470",
     "Core.Remote.V1.ties": "7f9dbd8c7f093841101abf1aea34d6f5076868bd556e4ab7bc720e70fb536a89",
+    "Core.Remote.policyRecord": "7ab3d0a37a52a382916c0babfa9efc8cdbab0b166601388e267555c0308d122e"
+   }
+  },
+  "CoreRemoteComposition": {
+   "digest": "aacea46655913f0c2e4945a089b673d00457b723f2771a9ee268489d3ef0de75",
+   "definitions": {
+    "Core.Remote.V1.components": "d0e65073a146d3c13d2e6bc01cb40c8502989ac31e0d1c16530217eaf731a590",
+    "Core.Remote.V1.protocol": "9eef5d1ab649b2d7471c8828099393cca2178897fded85bbeb0a8bc9c298beb4",
     "Core.Remote.components": "a77c908bb37630786546ad01614543cdcd80524d2915c395c3d33df1a26657d8",
     "Core.Remote.executionPhaseRecords": "1de5a73df7cceefbb27feda0fe60b71d29bb2e71683f6202531f6c645242a11d",
     "Core.Remote.executionPhases": "da028c779800f6b62391e360b6283ae46af492bdb2a899e005b1e800293965de",
-    "Core.Remote.policyRecord": "7ab3d0a37a52a382916c0babfa9efc8cdbab0b166601388e267555c0308d122e",
     "Core.Remote.protocol": "4e5ab4de9fde6a32199689b0abaea4b00d90bd4319af078eb2c8021b1d6f92b4",
     "Core.Remote.tied": "05927dbbd2600dddb3b494bf49529afca40109deb2565b6f66c034fe2e91b57b"
    }
