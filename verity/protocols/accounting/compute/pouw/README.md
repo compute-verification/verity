@@ -52,11 +52,11 @@ Fixed for every implementation: the commitments, the salt, the coins, the sample
 ## Interfaces
 
 - From the workload: the model's registered linear layers, weights committed before the salt opens.
-- From `run`: the challenger's coins, in order: the salt session after the weights' commitment, the passes served and
+- From the challenger: its coins, in order: the salt session after the weights' commitment, the passes served and
   committed, then the draw session that samples the tiles; each coin opens once, and a retry never resamples.
 - It gives: `pouw-pearlplus`'s verdict, accept or reject with the run's commitment and its work in MACs credited at
   Pearl's TT_OUT, a name it records (`Pouw.PearlC.Assumptions.TTOutTilePearlCH100Rev1`) that no statement ties to the
-  credit, to the remote and onsite protocols (`verity/protocols/run/verifier/`).
+  credit, to remote's and onsite's lists (`verity/protocols/remote/`, `verity/protocols/onsite/`).
 
 ## Try it
 
