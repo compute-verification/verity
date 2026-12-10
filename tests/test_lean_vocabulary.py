@@ -21,6 +21,9 @@ Each hit is one of:
   theorem, or a list, array or option of it, or a pair of an id and it.
 - **a protocol's slot**: a type a `Core.Protocol` or `Core.BlobProtocol` value names in its `Params`, `Commitment`, `Evidence` or `Public` field
   (read from its `Field := X` lines), one per protocol by design.
+- **a spec's slot**: a type a value declared `: Spec` (or `: Core.Spec`) names in its `Params`, `Statement` or `Input`
+  field, read the same way, one per spec by design. Each kind's fields are its own: a protocol's `Statement :=` and a
+  spec's `Commitment :=` name no slot.
 - **known**: everything else, listed in ``KNOWN`` as ``"path::Qualified.Name": "reason (owner)"``, where the reason is
   "duplicate of X: becomes …" or "homonym, what it is: rename …", and the owner is a handle of the registry
   (`.agents/skills/using-slack/registry.json`), the path's owner when the line is written; a later move of the path's
@@ -77,6 +80,7 @@ PROPOSITIONS = ("Collision", "Sound")
 #: or `ℝ≥0∞`.
 NUMBERS = {"pr": "Probability", "prob": "Probability", "Pr": "Probability", "Prob": "Probability"}
 SLOT_FIELDS = ("Params", "Commitment", "Evidence", "Public")
+SPEC_FIELDS = ("Params", "Statement", "Input")
 
 D, CORE, FLOCK = "security/Definitions/", "security/Definitions/Core/", "verity/protocols/proof/flock/verifier/Flock/"
 BASE, CIRCUITS, COMMITMENTS = ("verity/circuits/base/Base/", "verity/circuits/lean/Circuits/",
@@ -247,9 +251,12 @@ _PY_HEADER = re.compile(r"^([ \t]*)(?:async[ \t]+)?(class|def)[ \t]+(\w+)", re.M
 _DECL = re.compile(rf"^[ \t]*(?:@\[[^\]\n]*\][ \t]*)*{_MODS}{_KEYWORD}\s+{_NAME}", re.M)
 _SCOPE = re.compile(rf"^[ \t]*(?:(?:@\[[^\]\n]*\][ \t]*)*{_MODS}(namespace|section)\b[ \t]*(\S*)|(mutual)\b|end\b)", re.M)
 _OPEN = re.compile(r"^[ \t]*open\s+((?:[\w.]+[ \t]+)*[\w.]+)", re.M)
-_PROTOCOL = re.compile(r"^[ \t]*(?:@\[[^\]\n]*\][ \t]*)*" + _MODS + r"(?:def|abbrev)\s+[^\n]*:\s*(?:Core\.)?(?:Blob)?Protocol\s+where\b",
-                       re.M)
-_FIELD = re.compile(rf"^[ \t]+({'|'.join(SLOT_FIELDS)})\s*:=\s*([\w.']+)[ \t]*$", re.M)
+_VALUE = r"^[ \t]*(?:@\[[^\]\n]*\][ \t]*)*" + _MODS + r"(?:def|abbrev)\s+[^\n]*:\s*(?:Core\.)?{}\s+where\b"
+_PROTOCOL = re.compile(_VALUE.format(r"(?:Blob)?Protocol"), re.M)
+_SPEC = re.compile(_VALUE.format("Spec"), re.M)
+#: Each kind of value, by the header that declares one: its name and the `Field := X` lines that name its slots.
+_FIELDS = {_PROTOCOL: ("protocol", re.compile(rf"^[ \t]+({'|'.join(SLOT_FIELDS)})\s*:=\s*([\w.']+)[ \t]*$", re.M)),
+           _SPEC: ("spec", re.compile(rf"^[ \t]+({'|'.join(SPEC_FIELDS)})\s*:=\s*([\w.']+)[ \t]*$", re.M))}
 _TOP = re.compile(r"^\S", re.M)
 _HEADER_TOKEN = re.compile(r":=|\bwhere\b|\||:|[(\[{⦃⟨)\]}⦄⟩]")
 _SORT = re.compile(r"(?:^|→|->)\s*(?:Type|Sort)\b(?![\s\S]*(?:→|->))")
@@ -309,15 +316,16 @@ def _body(text: str, start: int) -> str:
     return " ".join(text[end + 2:_extent(text, end)].split()) if token == ":=" else ""
 
 
-def lean_definitions(text: str) -> tuple[list[tuple[str, Hit]], list[tuple[str, str, tuple, tuple]]]:
-    """The Lean source `text`'s ``(concept, Hit)`` pairs, keyed by qualified name alone, and its `Core.Protocol` fields:
-    ``(field, name, scopes, opens)`` for each `Field := name` line of a protocol value."""
-    if not (_CANDIDATE.search(text) or "Protocol where" in text):
+def lean_definitions(text: str) -> tuple[list[tuple[str, Hit]], list[tuple[str, str, str, tuple, tuple]]]:
+    """The Lean source `text`'s ``(concept, Hit)`` pairs, keyed by qualified name alone, and its slots:
+    ``(kind, field, name, scopes, opens)`` for each `Field := name` line of a `kind` value (a protocol or a spec) that
+    names one of that kind's slots."""
+    if not (_CANDIDATE.search(text) or "Protocol where" in text or "Spec where" in text):
         return [], []
     text = strip_comments(text)
     opens = tuple(n for m in _OPEN.finditer(text) for n in m.group(1).split())
     events = sorted([(m.start(), m) for m in _DECL.finditer(text)] + [(m.start(), m) for m in _SCOPE.finditer(text)]
-                    + [(m.start(), m) for m in _PROTOCOL.finditer(text)], key=lambda e: e[0])
+                    + [(m.start(), m) for v in _FIELDS for m in v.finditer(text)], key=lambda e: e[0])
     scopes, out, fields = [], [], []
     for pos, m in events:
         if m.re is _SCOPE:
@@ -327,10 +335,11 @@ def lean_definitions(text: str) -> tuple[list[tuple[str, Hit]], list[tuple[str, 
                 scopes.pop()
             continue
         here = tuple(s for s in scopes if s)
-        if m.re is _PROTOCOL:
+        if m.re in _FIELDS:
+            kind, field = _FIELDS[m.re]
             nxt = _TOP.search(text, m.end())
-            for f in _FIELD.finditer(text, m.end(), nxt.start() if nxt else len(text)):
-                fields.append((f.group(1), f.group(2), here, opens))
+            for f in field.finditer(text, m.end(), nxt.start() if nxt else len(text)):
+                fields.append((kind, f.group(1), f.group(2), here, opens))
             continue
         keyword, name = m.group(1), m.group(2)
         last = name.rpartition(".")[2]
@@ -391,7 +400,7 @@ def tracked() -> list[str]:
 @dataclass
 class Scan:
     hits: dict[str, list[Hit]]                        # concept: its hits, keyed "path::Qualified.Name"
-    fields: list[tuple[str, str, str, tuple, tuple]]  # each protocol field: (path, field, name, scopes, opens)
+    fields: list[tuple[str, str, str, str, tuple, tuple]]  # each slot: (path, kind, field, name, scopes, opens)
 
     def __post_init__(self):
         self.index = defaultdict(lambda: defaultdict(list))
@@ -406,7 +415,7 @@ class Scan:
 
 
 def scan(texts: dict[str, str] | None = None) -> Scan:
-    """The hits and protocol fields of `texts` (path: source), or of every file the guard reads. A declaration under one of
+    """The hits and slots of `texts` (path: source), or of every file the guard reads. A declaration under one of
     ``OTHER_NAMES`` is a hit only at its ``CANONICAL`` key, of that canonical's concept."""
     hits, fields = defaultdict(list), []
     if texts is None:
@@ -458,15 +467,18 @@ def reads_canonical(h: Hit, canonical: set[str], s: Scan) -> bool:
     return bool(m) and resolve(m.group(1), h.key.partition("::")[0], h.scopes, h.opens, s, skip=h.key) in canonical
 
 
-def slots(s: Scan) -> set[str]:
-    """The keys of the hits that a `Core.Protocol` value names as its `Params`, `Commitment`, `Evidence` or `Public`."""
-    return {k for path, _field, name, scopes, opens in s.fields if (k := resolve(name, path, scopes, opens, s))}
+def slots(s: Scan, kind: str = "protocol") -> set[str]:
+    """The keys of the hits that a `kind` value names as a slot: a `Core.Protocol`'s `Params`, `Commitment`, `Evidence`
+    or `Public`, or a `Spec`'s `Params`, `Statement` or `Input`."""
+    return {k for path, of, _field, name, scopes, opens in s.fields
+            if of == kind and (k := resolve(name, path, scopes, opens, s))}
 
 
 #: The most lines ``KNOWN`` may hold. Raising it, for a new line, needs lean's review; `--prune` lowers it to the count.
 KNOWN_MAX = 148
 
-#: Every hit that is not a canonical, a mirror, a reading of the canonical or a protocol's slot, with its reason and owner.
+#: Every hit that is not a canonical, a mirror, a reading of the canonical or a protocol's or spec's slot, with its reason
+#: and owner.
 #: For new code, read the canonical or rename; `--prune` deletes the lines whose declarations went.
 KNOWN: dict[str, str] = {
     # security/Definitions/
@@ -767,7 +779,7 @@ def _scanned() -> Scan:
 def classify(s: Scan) -> dict[str, tuple[str, Hit, str]]:
     """Each hit's key: ``(concept, hit, status)``, the status what the guard makes of it (this module's docstring), or
     ``unlisted``."""
-    canonical, protocol, out = {k for keys in CANONICAL.values() for k in keys}, slots(s), {}
+    canonical, protocol, spec, out = {k for keys in CANONICAL.values() for k in keys}, slots(s), slots(s, "spec"), {}
     keys = {h.key for defs in s.hits.values() for h in defs}
     for concept, defs in s.hits.items():
         for h in defs:
@@ -776,7 +788,8 @@ def classify(s: Scan) -> dict[str, tuple[str, Hit, str]]:
                           else "mirror" if MIRRORS.get(h.key, ("",))[0] in keys
                           else "the canonical by a theorem" if h.key in BRIDGES
                           else "reads the canonical" if reads_canonical(h, read, s)
-                          else "a protocol's slot" if h.key in protocol else "known" if h.key in KNOWN else "unlisted")
+                          else "a protocol's slot" if h.key in protocol else "a spec's slot" if h.key in spec
+                          else "known" if h.key in KNOWN else "unlisted")
     return out
 
 
@@ -1063,6 +1076,21 @@ def test_readings_and_slots_are_exempt():
     blob = scan({pouw: "namespace Pouw\nstructure Commitment where\n  x : Nat\n"
                        "def protocol : Core.BlobProtocol where\n  Commitment := Commitment\nend Pouw\n"})
     assert slots(blob) == {f"{pouw}::Pouw.Commitment"}
+
+
+def test_a_spec_names_its_slots():
+    """A spec's `Statement := X` names its slot; a `Statement` no spec names still warns, and each kind's fields are its
+    own: a protocol's `Statement :=` and a spec's `Commitment :=` exempt nothing, nor does a structure's field."""
+    run, other = f"{D}Run/Spec.lean", f"{D}Run/Other.lean"
+    found = classify(scan({
+        run: "namespace Run\nstructure Statement where\n  x : Nat\nstructure Commitment where\n  x : Nat\n"
+             "def spec : Spec where\n  Params := Nat\n  Statement := Statement\n  Commitment := Commitment\nend Run\n",
+        other: "namespace Other\nstructure Statement where\n  x : Nat\nstructure Holder where\n  Statement : Type\n"
+               "def holder : Holder where\n  Statement := Statement\n"
+               "def protocol : Core.Protocol where\n  Statement := Statement\nend Other\n"}))
+    assert {k: status for k, (_, _, status) in found.items()} == {
+        f"{run}::Run.Statement": "a spec's slot", f"{run}::Run.Commitment": "unlisted",
+        f"{other}::Other.Statement": "unlisted"}
 
 
 def test_a_canonical_under_another_name():
