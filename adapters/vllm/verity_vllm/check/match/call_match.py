@@ -7,9 +7,10 @@
 The stand-in is GLM-5.3 cut to one card: a TP8 rank's shapes at TP1 (8 heads, the dense and expert intermediates divided by
 8, all 256 experts), four layers (three dense, one MoE with its own indexer), random weights, served at class G's limits
 under the DSA top-k plugin (``SITE``, as ``benchmarks/dsa_topk/dsa_topk.py site SITE`` writes it; its mode is
-``VERITY_DSA_TOPK``'s, else the class's), eager, on the V1 model runner, one request of ``--prompt`` tokens and
-``--decode`` more, every step snapshotted. The arm picks the experts and the KV cache (``triton``: the Triton experts on the
-auto cache; ``served``: vLLM's own choice on an FP8 cache), and ``--target`` adds target fields; the device is the card's.
+``VERITY_DSA_TOPK``'s, else the class's), eager, on the V1 model runner, ``--requests`` requests (one by default) arriving
+together, each of ``--prompt`` tokens and ``--decode`` more, every step snapshotted. The arm picks the experts and the KV cache
+(``triton``: the Triton experts on the auto cache; ``served``: vLLM's own choice on an FP8 cache), and ``--target`` adds target
+fields; the device is the card's.
 
 ``check`` folds the log with the stand-in's derived profile and evaluates the Calls whose index is I modulo K, each in a
 child of its own under ``--call-s`` and ``--call-gb``, ``--jobs`` at a time, on its operands (`call_eval.operands`; an
@@ -60,6 +61,7 @@ class CaptureOptions:
     target: str = option("--target", default="{}", help="target fields over the arm's, as JSON")
     prompt: int = option("--prompt", type=int, default=32)
     decode: int = option("--decode", type=int, default=3)
+    requests: int = option("--requests", type=int, default=1, help="requests of --prompt tokens each, arriving together")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -120,8 +122,8 @@ def capture(a: CaptureOptions) -> int:
                                  "safetensors_sha256": {},
                                  "config_sha256": hashlib.sha256((ck / "config.json").read_bytes()).hexdigest()}]}
     (out / "checkpoints.json").write_text(json.dumps(manifest, indent=1) + "\n")
-    prompt = [(7919 * i + 1009) % 150000 + 100 for i in range(a.prompt)]
-    wl = {"requests": [{"request_id": "r0", "prompt_token_ids": prompt, "max_tokens": a.decode + 1}],
+    wl = {"requests": [{"request_id": f"r{r}", "prompt_token_ids": [(7919 * i + 1009 * (r + 1)) % 150000 + 100 for i in range(a.prompt)],
+                        "max_tokens": a.decode + 1} for r in range(a.requests)],
           "sampling": {"variant": "greedy", "ignore_eos": True}, "case": ROLE, "execution": "eager",
           "engine": {"revision": REVISION}}
     (out / "workload.json").write_text(json.dumps(wl, indent=1) + "\n")
