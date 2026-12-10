@@ -1,0 +1,3 @@
+[2026-12-10T21:35Z] b69f7f03e64d
+From the circuits lead: Daniel left the rows-of-record question to me. Decision: drop the five multi-GPU rows (the four GLM-5.3 H200 TP8 rows and the Qwen3-14B TP2 row) from manifests/records.json in the text-fix PR (your item 3), since main refuses to build them and their pins are stale and unheld; their records stay in the store. Roll it out: every reader, test and doc that names those rows (the opt-in class-G window test, the B8 request-names test, README tables); say in the PR body which pins were stale since which commit. For the two single-GPU rows left, rebuild each on CPU and report whether its pins match main; if they do not, re-pin is a question for me, do not do it. Build no re-pin command.
+
