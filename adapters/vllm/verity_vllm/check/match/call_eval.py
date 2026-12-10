@@ -1,0 +1,169 @@
+"""A folded Call evaluated on its captured operands and held to the capture's output snapshots.
+
+A Call's operand is the snapshot of its view taken before the Call ran, else its provenance (`operands`); a producer's words
+are its output view's snapshot, the last before another Call writes its allocation (`producer_words`); a Call's returns
+are held to its output snapshots, a late write to the first later one that holds it (`call_twin`).
+"""
+from __future__ import annotations
+
+import dataclasses
+from typing import Any
+
+import numpy as np
+
+from verity.circuits.defs import PrimitiveDefinition, bind
+from verity.circuits.evaluation.reference import evaluate_region
+from verity.circuits.program import Program
+from verity_vllm.check.fold_compare import _component_ranges, _in_place
+
+__all__ = ["call_twin", "constant_words", "embedding_operands", "later_snapshots", "operands", "producer_words", "write_events"]
+
+_CONSTANTS: dict[str, np.ndarray] = {}
+
+
+def constant_words(spec: Any) -> np.ndarray:
+    """The returns of a Definition without parameters (a ``Const32`` Call, which the capture has no snapshot of)."""
+    if spec.id not in _CONSTANTS and isinstance(spec, PrimitiveDefinition):
+        _CONSTANTS[spec.id] = np.array([spec.evaluate()], dtype=np.uint64)
+    if spec.id not in _CONSTANTS:
+        C = Program(spec).circuit
+        t: dict[int, int] = {}
+        evaluate_region(C, C.region(0, C.size), t)
+        _CONSTANTS[spec.id] = np.array([t[g] for g in C.root_outputs()], dtype=np.uint64)
+    return _CONSTANTS[spec.id]
+
+
+def producer_words(m: dict | None, store: Any, lo: int, hi: int, idx: int,
+                   writes: dict[int, list[int]] | None = None) -> np.ndarray:
+    """Return leaves [lo, hi) of the Call ``m`` from its output snapshots, its views aligned to its trailing return components
+    (as `call_twin`); a Call without parameters is evaluated. With ``writes`` (`write_events`), each view is read from its
+    allocation's last snapshot before the next Call writes it (what a reader without its own snapshot read: the DSA top-k's
+    logits), else from the one at the Call's event."""
+    if m is None:
+        raise LookupError(f"node {idx} has no instance record")
+    comps, views = _component_ranges(m), m["output_views"]
+    spec = m["_spec"]
+    if not spec.signature()[0]:
+        return constant_words(spec)[lo:hi]
+    first = len(comps) - len(views)
+    out = []
+    for k, (clo, chi) in enumerate(comps):
+        if chi <= lo or clo >= hi:
+            continue
+        view = views[k - first] if k >= first else None
+        if view is None:
+            raise LookupError(f"node {idx} ({m['name']}) component {k}: no output view")
+        later = later_snapshots(store, view, m["event"], writes) if writes is not None else []
+        s = later[-1] if later else store.find(view, at=m["event"])
+        if s is None:
+            raise LookupError(f"node {idx} ({m['name']}): no snapshot of event {m['event']} covers {view!r}")
+        out.append(store.extract(s, view)[max(lo, clo) - clo:min(hi, chi) - clo])
+    w = np.concatenate(out) if out else np.zeros(0, np.uint64)
+    if w.size != hi - lo:
+        raise LookupError(f"node {idx}: leaves [{lo}, {hi}) outside its outputs")
+    return w
+
+
+def operands(res: Any, store: Any, vals: Any, m: dict, first: str = "snapshot") -> list[np.ndarray]:
+    """Each operand's words from one of two sources, ``first`` and the other as fallback: the operand view's snapshot the
+    capture took at the Call (the latest before it, for an in-place Call), or provenance (weights, prompt, the producing Call's
+    output snapshot). Neither is right everywhere: a producer's snapshot at its own event can predate its write (the router's
+    logits, which the gate GEMM writes later), so only the reader's snapshot holds them; a view's latest snapshot can predate
+    its producer's write."""
+    node = res.body.nodes[m["node"]]
+    out = []
+    for k, a in enumerate(node.args):
+        view = m["operand_views"][k] if k < len(m["operand_views"]) else None
+
+        def snap(view=view, a=a, k=k):
+            if view is None or view.numel != a.refs.count:
+                raise LookupError(f"operand {k}: no snapshot view")
+            s = store.find(view, before=m["event"] if _in_place(m) else m["event"] + 1)
+            if s is None:
+                raise LookupError(f"operand {k}: no snapshot of {view!r} before event {m['event']}")
+            return store.extract(s, view)
+
+        def prov(a=a):
+            return vals.of_refs(a.refs)
+
+        a_, b_ = (snap, prov) if first == "snapshot" else (prov, snap)
+        try:
+            w = a_()
+        except LookupError:
+            w = b_()
+        out.append(np.asarray(w).astype(np.uint64))
+    return out
+
+
+def embedding_operands(store: Any, m: dict, tok: np.ndarray) -> tuple[Any, list[np.ndarray]]:
+    """An ``Embedding_v1{V,H}`` Call as ``Embedding_v1{V=1,H}`` on its token's row alone, read from the table's snapshot
+    through the row's view: the same returns, without reading the V-row table."""
+    spec = m["_spec"]
+    view = m["operand_views"][1] if len(m["operand_views"]) > 1 else None
+    if view is None or len(view.shape) != 2:
+        raise LookupError("the embedding table has no two-dimensional operand view")
+    t = int(tok.reshape(-1)[0])
+    if not 0 <= t < view.shape[0]:
+        raise LookupError(f"token {t} outside the table's {view.shape[0]} rows")
+    row = dataclasses.replace(view, offset=view.offset + t * view.strides[0], shape=view.shape[1:], strides=view.strides[1:])
+    s = store.find(row, before=m["event"] + 1)
+    if s is None:
+        raise LookupError(f"no snapshot of the table's row {t} before event {m['event']}")
+    return bind(spec.defn, V=1, H=spec.statics["H"]), [np.zeros(1, np.uint64), store.extract(s, row).astype(np.uint64)]
+
+
+def write_events(res: Any) -> dict[int, list[int]]:
+    """Each allocation's writing Calls' events (an output view's), ascending."""
+    if not hasattr(res, "_call_writes"):
+        w: dict[int, set[int]] = {}
+        for m in res.instances:
+            for v in m["output_views"]:
+                if v is not None:
+                    w.setdefault(v.alloc, set()).add(m["event"])
+        res._call_writes = {a: sorted(e) for a, e in w.items()}
+    return res._call_writes
+
+
+def later_snapshots(store: Any, view: Any, event: int, writes: dict[int, list[int]]) -> list:
+    """The snapshots covering ``view`` after ``event`` and before the next Call that writes its allocation, in event order."""
+    nxt = next((e for e in writes.get(view.alloc, []) if e > event), None)
+    return [s for s in store.by_alloc.get(view.alloc, [])
+            if s.event > event and (nxt is None or s.event < nxt) and store.covers(s, view)]
+
+
+def call_twin(store: Any, m: dict, got: list, writes: dict[int, list[int]] | None = None) -> dict:
+    """The evaluated Call's returns against the capture's output snapshots, on the returns evaluated. The capture has a view
+    per kernel output; a Definition that also returns intermediates ahead of them (DeepGEMM's quantized input and scales)
+    has fewer views than return components, and the views are its trailing components. Some kernels' writes land after their
+    own event's snapshot (the MoE router's gate GEMM; the DSA indexer's logits, which hold them only at the top-k's event):
+    with ``writes`` (`write_events`), a component that disagrees there is held to the first later snapshot of its allocation,
+    before any other Call writes it, that holds it (``late``, its event)."""
+    comps, views = _component_ranges(m), m["output_views"]
+    if len(views) > len(comps):
+        return {"compared": 0, "agree": False, "why": f"{len(views)} output views for {len(comps)} return components"}
+    compared, diff, held, late = 0, [], [], {}
+    for k, ((clo, chi), view) in enumerate(zip(comps[len(comps) - len(views):], views), start=len(comps) - len(views)):
+        if view is None:
+            continue
+        if view.numel != chi - clo:
+            return {"compared": 0, "agree": False, "why": f"component {k}: {chi - clo} returns vs a {view.numel}-element view"}
+        s = store.find(view, at=m["event"])
+        if s is None:
+            continue
+        held.append(k)
+        idx = [i for i in range(clo, chi) if got[i] is not None]
+
+        def bad(snap, view=view, clo=clo, idx=idx):
+            want = store.extract(snap, view)
+            return [i for i in idx if int(got[i]) != int(want[i - clo])]
+        d = bad(s)
+        if d and writes is not None:
+            s2 = next((x for x in later_snapshots(store, view, m["event"], writes) if not bad(x)), None)
+            if s2 is not None:
+                d, late[k] = [], s2.event
+        compared += len(idx)
+        diff += d
+    if not held:
+        return {"compared": 0, "agree": None, "why": "no output snapshot"}
+    return {"compared": compared, "of": len(got), "components": held, "of_components": len(comps),
+            "agree": (not diff) if compared else None, "first_diff": diff[:4], **({"late": late} if late else {})}
