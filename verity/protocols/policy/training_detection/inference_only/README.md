@@ -14,7 +14,7 @@ premises `Record.Owns`, `Record.LaidOut`, `Record.Counts`, `Record.Rates`. `Prop
 
 Not yet: on `served_verdicts.sh`'s road, `benchmarks/one_stage/inference_only.py` builds the input, chooses θ and
 judges n in Python; Lean decides one window's blocks against c and k and holds no input of θ to a pinned root. The
-protocol check runs only in the composite's case, at α and Γ the run sets or reads off its own division. The developer
+protocol check runs only in the older composition's case, at α and Γ the run sets or reads off its own division. The developer
 writes every limit and no device signs one. The serving side's `judge` (`adapters/vllm/verity_vllm/records/`) is
 Python. The protocol publishes the division and is not zero-knowledge. `Record` refuses a root that reads an input node
 in part of its leaf width as `program`, where `Desc` and `Count` give `recut-unread`.
@@ -22,7 +22,7 @@ in part of its leaf width as `program`, where `Desc` and `Count` give `recut-unr
 ## Pieces
 Each piece is a Lean file in `verifier/lean/InferenceOnlyVerifier/`, run by the auditor's verifier:
 - `Count`: the count rule on a word-level Program; `inference_only.py` runs it as `inference-only-verifier --count`.
-- `Protocol`: `Theta` as the core protocol `verity/inference-only/v0`; the composites run it as `inference-only`.
+- `Protocol`: `Theta` as the core protocol `verity/inference-only/v0`; the older compositions run it, a v0 configuration naming it `inference-only`.
 - `Theta`: `Desc`, then each input of θ's registration in the deployment's registration log.
 - `Desc`: the rate rule at the description's size, on a Program holding every weight and wire it reads.
 - `Record`: the rate rule on an execution phase's circuit record; `benchmarks/inference_only/report.py --from` runs it.
