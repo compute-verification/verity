@@ -78,7 +78,7 @@ from tests.properties import fa_tap_exactness_gpu as G
 from verity_vllm.definitions.numerics import derived_rows as DRW
 from verity_vllm.definitions.numerics import flashmla_dsv32_twin as V
 from verity_vllm.definitions.numerics import flashmla_twin as T
-from verity_vllm.records.property_record import digest_of
+from verity_vllm.records.property_record import seal as seal_record
 
 #: the floating-point SASS opcodes `sass_census` counts
 FP_OP = re.compile(r"(?:HMMA|HFMA|HMUL|HADD|HMNMX|FADD|FFMA|FMUL|FMNMX|FSET|FCHK|F2F|MUFU|DADD|DFMA|DMUL)")
@@ -867,8 +867,7 @@ def compare(out: str, workers: int, definition: int = 0) -> dict[str, Any]:
               and doc.get("write", {}).get("ok") is True and done == doc["cases"] and all(launches_ok.values())
               and doc.get("readback", {}).get("rerun") is True and doc["totals"]["words"] > 0 and doc["totals"]["differ"] == 0
               and held["differ"] == 0 and (definition == 0 or held["words"] > 0))
-    body = {**{k: v for k, v in doc.items() if k != "digest"}, "ok": ok}
-    doc = {**body, "digest": digest_of(body)}
+    doc = seal_record(doc, ok)
     (root / RECORD).write_text(json.dumps(doc, indent=1, default=str) + "\n")
     r = doc["reads"]
     if r:
