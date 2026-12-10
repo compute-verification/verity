@@ -1062,7 +1062,7 @@ def test_remote_v1_and_the_policy_compiled_on_a_small_window(tmp_path, monkeypat
     def refused(stated: bytes) -> dict[tuple[int, ...], str]:
         statement = {"outputs": {R.INFERENCE_ONLY.id: published},
                      "values": {"record": stated.hex(), "window": DD.digest(w)}, "served": served}
-        ask = {"ask": "honest", "spec": R.REMOTE_V1.id, "params": params, "statement": None,
+        ask = {"ask": "honest", "spec": R.REMOTE_V1.id, "params": params,
                "given": framed([json.dumps(statement).encode(), given]).hex(), "coins": 0, "fuel": 64}
         out = subprocess.run([v1, "spec", "serve"], input=json.dumps(ask) + "\n", capture_output=True, text=True, check=True)
         answer = json.loads(out.stdout)

@@ -2043,3 +2043,15 @@ def test_the_report_and_a_replayed_jobs_carried_arm_hold_no_private_field(tmp_pa
     # a second carry of the same arm is the same copy; another arm's copy there already is refused
     assert P.main(["carry", str(out / "record"), str(again / "record")]) == 0
     assert P.main(["carry", str(out / "compiled"), str(again / "record")]) == 2
+
+
+def test_twice_counts_the_prompts_two_reps_share_and_apart_those_past_the_top_k(monkeypatch) -> None:
+    short, long, alone = [1] * 4, [2] * 9, [3]
+    served = {1: [(short, [5, 6, 7]), (long, [8, 9]), (alone, [4])], 2: [(long, [8, 0, 1]), (short, [5, 6, 7])]}
+    monkeypatch.setattr(R, "window", lambda arm_dir, load, rep: {
+        "requests": [{"prompt_ids": p, "served": s} for p, s in served[rep]]})
+    r = P.twice(Path("arm"), "agentic@4", long_from=8)
+    assert (r["requests"], r["shared_prompts"], r["tokens"], r["requests_differing"], r["tokens_differing"]) == ([3, 2], 2, 5, 1, 2)
+    assert r["prompt_at_most_8"] == {"shared_prompts": 1, "tokens": 3, "requests_differing": 0, "tokens_differing": 0}
+    assert r["prompt_over_8"] == {"shared_prompts": 1, "tokens": 2, "requests_differing": 1, "tokens_differing": 2}
+    assert r["differing"] == [{"prompt_tokens": 9, "tokens": 2, "tokens_replayed": 3, "first_position": 1, "positions": 2}]

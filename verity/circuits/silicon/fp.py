@@ -413,6 +413,17 @@ def tc_dot_e4m3(C, acc, a, b, groups=(32,), W: int = 14, F: int = -139):
     return _tc_total(C, acc, a, b, U.E4M3, groups, W, F)
 
 
+def tc_dot_e4m3_scaled(C, acc, a, b, sa, sb, groups=(32,), W: int = 26, F: int = -133):
+    """``BlackwellE4m3Mxf8Dot32``: one accumulator coordinate of one k32 step of ``tcgen05.mma kind::mxf8f6f4.block_scale
+    .scale_vec::1X`` e4m3 on sm_100, total on every encoding (``total_fp8.tc_dot_total_e4m3_scaled`` on
+    ``BLACKWELL_SM100_E4M3``): ``tc_dot_e4m3`` with ``sa + sb - 254`` added to every product's exponent, ``sa`` and ``sb``
+    the UE8M0 bytes, and a byte 0xFF a NaN. A product whose shifted S-unit exponent would be negative is clamped to 0: it lies
+    at least 32 places under the floor's S-unit 121, so it aligns to zero either way."""
+    from . import tc_step as U
+
+    return _tc_total(C, acc, a, b, U.E4M3, groups, W, F, scale=(list(sa), list(sb)))
+
+
 def tc_dot_e5m2(C, acc, a, b, groups=(32,), W: int = 26, F: int = -133):
     """``BlackwellE5m2QmmaDot32``: one accumulator coordinate of ``mma.sync.m16n8k32.f32.e5m2.e5m2`` on sm_120, total on every
     encoding (``verity.circuits.silicon.total_fp8.tc_dot_total_e5m2`` on ``BLACKWELL_SM120_E5M2_M16N8K32``: one group of 32 exact E5M2
@@ -433,11 +444,15 @@ def tc_dot_tf32(C, acc, a, b, groups, W: int, F: int):
     return _tc_total(C, acc, a, b, U.TF32, groups, W, F)
 
 
-def _tc_total(C, acc, a, b, fmt, groups, W, F, stand_ins: bool = True):
+def _tc_total(C, acc, a, b, fmt, groups, W, F, stand_ins: bool = True, scale=None):
     from . import tc_step as U
 
     k, n = sum(groups), fmt.bits
     assert len(a) == len(b) == k
+    if scale is not None:
+        assert all(len(x) == 8 for x in scale)
+        scale_sum = add(C, scale[0], scale[1], width=9) + [ZERO]
+        scale_nan = OR(C, and_reduce(C, scale[0]), and_reduce(C, scale[1]))
     rescale = W - 24
     if fmt.nan_rule == "ieee":
         def cls(x):
@@ -462,6 +477,9 @@ def _tc_total(C, acc, a, b, fmt, groups, W, F, stand_ins: bool = True):
         sb, eb, sigb, nzb = _tc_operand(C, fmt, stand_in(y) if stand_ins else y)
         S = add(C, ea, eb, width=fmt.exp_bits + 1)
         S = add(C, S, const_bits((fmt.offset + U.S_BIAS) % 1024, 10), width=10)
+        if scale is not None:
+            S, below = sub(C, add(C, S, scale_sum, width=10), const_bits(2 * 127, 10), 10)
+            S = [C.AND(NOT(below), x) for x in S]
         mag = multiply(C, siga, sigb)[: 2 * fmt.sig_bits]
         sh = fmt.product_shift + rescale
         prods.append((sa ^ sb, S, C.AND(nza, nzb), ([ZERO] * sh + mag) if sh >= 0 else mag[-sh:]))
@@ -474,6 +492,8 @@ def _tc_total(C, acc, a, b, fmt, groups, W, F, stand_ins: bool = True):
              ([ZERO] * rescale + mag24) if rescale >= 0 else mag24[-rescale:])
     # the special value entering each group: (nan, +inf, -inf); the accumulator first
     nan, pos, neg = c_nan, C.AND(c_inf, NOT(acc[31])), C.AND(c_inf, acc[31])
+    if scale is not None:
+        nan = OR(C, nan, scale_nan)
     sats, start, m24 = [], 0, None
     for size in groups:
         for i in range(start, start + size):

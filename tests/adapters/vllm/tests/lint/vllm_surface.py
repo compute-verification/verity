@@ -111,6 +111,8 @@ SURFACE = {
     "vllm.model_executor.layers.vocab_parallel_embedding": "the embedding's module, whose all-reduce the rank worker hooks",
     "vllm.model_executor.layers.vocab_parallel_embedding:ParallelLMHead": "the LM head, which the int8 recipe keeps bf16",
     "vllm.model_executor.layers.vocab_parallel_embedding:VocabParallelEmbedding": "the embedding the export's TP ops bind",
+    "vllm.model_executor.kernels.linear.cute_dsl.skinny_gemm:shape_dynamic_skinny_gemm":
+        "the GLM low-latency GEMM's CuTe kernel, whose availability engine.meta_inventory's selections record",
     "vllm.model_executor.kernels.linear.scaled_mm.flashinfer:FlashInferFp8DeepGEMMDynamicBlockScaledKernel":
         "the FP8 block-scaled linear kernel export_compat makes the default",
     "vllm.model_executor.model_loader.utils:get_model_architecture": "a config's model class, for the inventory and the "

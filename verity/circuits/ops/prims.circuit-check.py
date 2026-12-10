@@ -9,6 +9,7 @@ def _core_roots() -> list[Any]:
 
     return [
         P.BlackwellE4m3QmmaDot32,
+        P.BlackwellE4m3Mxf8Dot32,
         P.BlackwellE5m2QmmaDot32,
         P.HopperE4m3MmaV2Dot32,
         P.BlackwellNvf4OmmaDot64,

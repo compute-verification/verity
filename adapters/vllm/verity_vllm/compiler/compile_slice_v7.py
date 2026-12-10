@@ -58,8 +58,8 @@ from verity.circuits.boolean.trace import part as _part
 from verity.circuits.defs import bind
 from verity.circuits.evaluation.bits import evaluate_bits
 from verity.circuits.types import Array, Tuple
-from verity.protocols.interface.charge import window_charge as WC
-from verity.protocols.interface.charge import charge_chain as CC
+from verity.circuits.charge import window_charge as WC
+from verity.circuits.charge import charge_chain as CC
 
 from verity_vllm.compiler import compile_slice as CS
 from verity_vllm.compiler import replay_chain as RC

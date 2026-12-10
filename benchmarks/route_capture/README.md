@@ -44,6 +44,7 @@ recording rank (`ROUTECAP_RANKS`, rank 0 by default) it writes into `ROUTECAP_OU
 | `kineto/rank<R>/step<N>.json.gz` | a profiled step's Chrome trace: every kernel with its grid and block, those replayed in a graph included, and the eager operators' input shapes |
 | `capture_ops.rank<R>.json` | the operators run while the CUDA graphs are captured, by name and input shapes, over every captured size |
 | `engine.rank<R>.json` | the runner's model, cache, scheduler, parallel and compilation configuration, and the versions |
+| `inventory.rank<R>.json` | the loaded model's modules and kernel attributes, the device facts and kernel switches vLLM answers (`meta_inventory.rank_inventory`) |
 
 A step's class (`key`) is its phase mix (decode, prefill or mixed), its token count rounded up to `ROUTECAP_M_EDGES` (which
 hold every M where a GLM-5.3 route switches), its request count rounded up to a power of two, the prefills' attention route

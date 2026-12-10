@@ -60,7 +60,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from verity import hooks as H
-from verity.protocols.interface.charge import charge_chain as CC
+from verity.circuits.charge import charge_chain as CC
 from verity_vllm.compiler import compile_slice as CS
 from verity_vllm.compiler import served_rows as SRW
 from verity_vllm import messages as M

@@ -78,8 +78,7 @@ PINS = {"PYTHONHASHSEED": "0", "VLLM_DISABLE_REQUEST_ID_RANDOMIZATION": "1", "TO
         "VLLM_USE_V2_MODEL_RUNNER": "1"}
 #: sampling a request asks for: ``production`` asks for nothing, so the generation config's defaults apply, unseeded
 SAMPLING = {"production": {}}
-#: vLLM's directory override for FlashInfer's autotune results (`resolve_flashinfer_autotune_file`)
-AUTOTUNE_ENV = "VLLM_FLASHINFER_AUTOTUNE_CACHE_DIR"
+AUTOTUNE_ENV = S.AUTOTUNE_ENV
 #: the client's request ids, ``tpr-<plan index>``; the engine's are ``cmpl-<client id>-0`` (with request ids not randomized)
 ID = "tpr"
 #: the logprobs every request asks for: its sampled token's (the step trace's sampling record leaves this field out)

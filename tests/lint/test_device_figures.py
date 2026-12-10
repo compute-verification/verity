@@ -125,9 +125,9 @@ def rare(v: Fraction, written: bool = False) -> bool:
     """Whether a value is unlikely to be some other number: an integer of four digits or more, not a power of two, and not
     a small odd number times one (an odd part under 64), which the shapes and sizes of models and kernels are (768, 6144,
     49152), unless it is at least 2**20 as its card writes it (50 MiB, 96 GiB; their forms in bits or words are as often
-    a buffer or a float's bits); a fraction is, but for a power of two (1/32), which a scale or a step usually is."""
+    a buffer or a float's bits); a fraction is."""
     if v.denominator != 1:
-        return not power_of_two(v)
+        return True
     n = v.numerator
     return len(str(abs(n))) >= 4 and not power_of_two(v) and (written and n >= 2 ** 20 or n // (n & -n) >= 64)
 
@@ -548,7 +548,6 @@ def test_what_is_a_figure_and_what_is_not() -> None:
     assert not distinctive(132) and not distinctive(65536) and not distinctive(Decimal("29.5"))
     assert not distinctive(6144) and not distinctive(49152) and distinctive(3201) and distinctive(103079215104)
     assert not rare(Fraction(2 ** 32), written=True) and rare(Fraction(4800)) and rare(Fraction(1047, 125))
-    assert not rare(Fraction(1, 32), written=True) and not distinctive(Decimal("0.03125")) and distinctive(Decimal("2.09375"))
     assert rare(Fraction(52428800), written=True) and not rare(Fraction(52428800))
     py = ('"""1830 MHz in a docstring."""\n'
           "CLOCK = 1830  # 1980 in a comment\n"

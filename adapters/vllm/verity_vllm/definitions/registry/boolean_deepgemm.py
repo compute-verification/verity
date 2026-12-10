@@ -12,6 +12,8 @@ one's word view is its `_v1` at the same statics.
                                                    their descriptions are a word's circuit once, lowered as the one circuit
     Fp8GroupQuantUe8m0_v2{K,G}, FlashInferFp8Quant1x128_v2{K}
     DeepGemmFp8Linear_v2{K,N}, FlashInferFp8Linear_v2{K,N}, ScaledMmFp8BlockGrouped_v2{H,K,N,G}
+    ScaledMmMxf8BlockCoordinate_v2{K}, ScaledMmMxf8Block_v2{K,N}, Fp8GroupQuantUe8m0Byte_v2{K}, DeepGemmFp8LinearMxf8_v2{K,N}
+                                                   the sm_100 forms over `BlackwellE4m3Mxf8Dot32_v2` and `Ue8m0CeilByte_v2`
 
 The callees are core's Boolean FP32 pieces (`verity.circuits.ops.boolean`'s `scalar`, `attention`, `mufu`, `gemm`, `cast`,
 `elementwise`), `boolean_dsa`'s `U32And_v2`, and `boolean_fp8`'s `Fp8GroupScale_v2` and `ScaledMmFp8BlockSharedScale_v2` (the GEMM, over
@@ -34,6 +36,7 @@ from verity_vllm.definitions.registry import boolean_dsa as BD
 from verity_vllm.definitions.registry import boolean_fp8 as BF8
 from verity_vllm.definitions.registry import deepgemm as DG
 from verity_vllm.definitions.registry.boolean_attention import _Bits
+from verity_vllm.definitions.registry.boolean_gate_ops import Ue8m0CeilByteV2
 from verity_vllm.definitions.registry.fp8 import FP8_BLOCK
 
 BIT, BF16, F32, E4M3 = BD.BIT, BD.BF16, BD.F32, BD.E4M3
@@ -163,6 +166,46 @@ def _grouped(B, S, xq, sx, w, ws):
 ScaledMmFp8BlockGroupedV2 = EW.on_bits("ScaledMmFp8BlockGrouped", 2, ["H", "K", "N", "G"], lambda S: DG.grouped_sig(S, T), _grouped,
                                        DG.ScaledMmFp8BlockGrouped)
 
+U8 = BG.SCALE
+SM100_BITS = (BG.BlackwellE4m3Mxf8Dot32, BG.F2fpBf16, BG._zero_acc, Ue8m0CeilByteV2)
+
+
+def _mxf8_coordinate(B, S, xq, sx, wrow, sw):
+    """`ScaledMmMxf8BlockCoordinate_v1`'s body on bits."""
+    return DG.mxf8_coordinate(B, S.K, SM100_BITS, xq, sx, wrow, sw)
+
+
+ScaledMmMxf8BlockCoordinateV2 = EW.on_bits("ScaledMmMxf8BlockCoordinate", 2, ["K"], lambda S: DG.mxf8_coordinate_sig(S, T, U8),
+                                           _mxf8_coordinate, DG.ScaledMmMxf8BlockCoordinate)
+
+
+def _mxf8_block(B, S, xq, sx, w, ws):
+    """`ScaledMmMxf8Block_v1`'s body on bits."""
+    return DG.mxf8_block(B, S.K, S.N, bind(ScaledMmMxf8BlockCoordinateV2, K=S.K), xq, sx, w, ws, T)
+
+
+ScaledMmMxf8BlockV2 = EW.on_bits("ScaledMmMxf8Block", 2, ["K", "N"], lambda S: DG.mxf8_block_sig(S, T, U8), _mxf8_block,
+                                 DG.ScaledMmMxf8Block)
+
+
+def _byte_quant(B, S, x):
+    """`Fp8GroupQuantUe8m0Byte_v1`'s body on bits."""
+    return DG.byte_quant(B, bind(Fp8GroupQuantUe8m0V2, K=S.K, G=FP8_BLOCK), Ue8m0CeilByteV2, x)
+
+
+Fp8GroupQuantUe8m0ByteV2 = EW.on_bits("Fp8GroupQuantUe8m0Byte", 2, ["K"], lambda S: DG.byte_quant_sig(S, T, U8), _byte_quant,
+                                      DG.Fp8GroupQuantUe8m0Byte)
+
+
+def _mxf8_linear(B, S, x, w, ws):
+    """`DeepGemmFp8LinearMxf8_v1`'s body on bits."""
+    return DG.linear(B, bind(Fp8GroupQuantUe8m0ByteV2, K=S.K), bind(ScaledMmMxf8BlockV2, K=S.K, N=S.N), x, w, ws, True)
+
+
+DeepGemmFp8LinearMxf8V2 = EW.on_bits("DeepGemmFp8LinearMxf8", 2, ["K", "N"], lambda S: DG.mxf8_linear_sig(S, T, U8), _mxf8_linear,
+                                     DG.DeepGemmFp8LinearMxf8)
+
 BOOLEAN_DEEPGEMM = [F32LtFtzV2, Fp8Ue8m0CeilV2, Fp8GroupScaleUe8m0V2, Fp8GroupQuantUe8m0GroupV2, Fp8GroupQuantUe8m0V2,
                     FlashInferFp8Quant1x128GroupV2, FlashInferFp8Quant1x128V2, DeepGemmFp8LinearV2, FlashInferFp8LinearV2,
-                    ScaledMmFp8BlockGroupedV2]
+                    ScaledMmFp8BlockGroupedV2, ScaledMmMxf8BlockCoordinateV2, ScaledMmMxf8BlockV2, Fp8GroupQuantUe8m0ByteV2,
+                    DeepGemmFp8LinearMxf8V2]

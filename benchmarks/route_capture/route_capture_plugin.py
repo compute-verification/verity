@@ -13,7 +13,10 @@ on each recording rank (ROUTECAP_RANKS) writes under ROUTECAP_OUT:
   shapes): its kernels with their grids and blocks, those a CUDA graph replays included, and the eager operators' shapes;
 - ``capture_ops.rank<R>.json``, the operators run while CUDA graphs are captured, by name and input shapes (a CPU-only
   profiler around ``capture_model``): the custom ops and ATen calls inside the graphs, at every captured size;
-- ``engine.rank<R>.json``, the runner's configuration (model, cache, scheduler, parallel and compilation) and versions.
+- ``engine.rank<R>.json``, the runner's configuration (model, cache, scheduler, parallel and compilation) and versions;
+- ``inventory.rank<R>.json``, the loaded model's modules with their kernel attributes, the device facts vLLM answers and the
+  process-wide kernel switches (`verity_vllm.engine.meta_inventory.rank_inventory`), what a capture map's selections are
+  checked against.
 
 Recording never raises into vLLM: an error goes to ``errors.rank<R>.log`` and the step runs on.
 """
@@ -287,6 +290,12 @@ def recorder(runner: Any, cfg: Mapping[str, Any]) -> Recorder | None:
             (rec.out / f"engine.rank{rank}.json").write_text(json.dumps(engine_record(runner, rank, topk), indent=1))
         except Exception:  # noqa: BLE001
             rec.error("engine record")
+        try:
+            from verity_vllm.engine.meta_inventory import rank_inventory
+
+            (rec.out / f"inventory.rank{rank}.json").write_text(json.dumps(rank_inventory(runner), indent=1, default=str))
+        except Exception:  # noqa: BLE001
+            rec.error("inventory")
     _RECORDER.append(rec)
     return rec
 

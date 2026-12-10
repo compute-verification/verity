@@ -104,6 +104,13 @@ REGISTRY: dict[str, Property] = {p.name: p for p in (
              "Attention_v4{T,NH=8,KVH=8,D=256,BN=80,...}, which the target binds, and every output row of a served sequence the plan "
              "runs as NS > 1 splits equals AttentionSplit_v1{T,NH=8,KVH=8,D=256,BN=80,...,PER} at its tile's PER, which the "
              "vocabulary binds there, bit for bit."),
+    Property("glm53_b300_prefill_capture", "verity-vllm/glm53-b300-prefill-capture/v1",
+             "On the capture's cc 10.x GPU, at GLM-5.3's TP8 statics, every output and lse word TRTLLM_RAGGED's "
+             "TRT-LLM-gen ragged context attention (FlashInfer's two context cubins) writes over the served dense prefill shapes "
+             "equals RaggedMhaBlackwellHead_v1's, every output and lse word FA4's masked MHA writes over the shapes _use_masked_mha "
+             "admits at 8192-token chunks equals MaskedMhaBlackwellHead_v1's on the row's top-k bits, and every merged word "
+             "MergeAttnStates_v1's, each by the kernel's twin with the Definitions on sampled rows and context tokens, bit for bit; "
+             "each kernel's words refute the other's model, and the route sends the shapes past the masked ranges to sparse MQA."),
     Property("glm53_fused_rmsnorm_capture", "verity-vllm/glm53-fused-rmsnorm-capture/v2",
              "On the capture's Hopper GPU at vLLM's defaults (read back as glm53_dsa_capture reads them: not batch invariant, DeepGEMM "
              "on), vLLM runs one specialisation of _fused_norm_rope_kernel, its code the PTX DsaRMSNorm_v1 was "
@@ -118,10 +125,17 @@ REGISTRY: dict[str, Property] = {p.name: p for p in (
              "refuted, every k_pe and q_pe word is RoPEHeadGptJ_v2{D=64}'s contraction, bit for bit, each written MLA cache row "
              "holds [kv_c | k_pe], and the top-k buffer is left as it was."),
     Property("glm53_cuda_rmsnorm_capture", "verity-vllm/glm53-cuda-rmsnorm-capture/v2",
-             "On the capture's cc 9.0 GPU at vLLM's defaults (read back: not batch invariant, Oink off), vLLM's default "
+             "On the capture's cc 9.0 or cc 10.3 GPU at vLLM's defaults (read back: not batch invariant, Oink off), vLLM's default "
              "non-batch-invariant BF16 rms_norm and fused_add_rms_norm launch their pinned "
-             "width-8 paths and block sizes at hidden sizes 6144 and 7168, and every output and residual word equals the "
+             "width-8 paths and block sizes (from the profiler, or where it has no launch events from the words, every other "
+             "block's model refuted) at hidden sizes 6144 and 7168, and every output and residual word equals the "
              "registered CUDA vector-8 Definitions, including planted finite, subnormal, infinity and NaN rows."),
+    Property("glm53_b300_glue_capture", "verity-vllm/glm53-b300-glue-capture/v1",
+             "On the capture's cc 10.3 GPU, GLM-5.3's glue at TP 8 with the FP8 checkpoint equals its Definitions on every compared "
+             "word: the compiled shared plus routed experts' add Bf16AddRow_v1 on every bf16 word with its add unfused, the decode "
+             "query's quantisation (compiled forward_native, div.full reciprocal) Fp8StaticQuantRow_v1 and the fp8 context "
+             "read-back Fp8KvDequantRow_v1 at each scale on every word and byte, the top-k index conversion's compacted slots and counts, and the lm_head shard "
+             "GEMM's words its probed cuBLAS route's twin at every probed token count."),
     Property("blackwell_fp8_capture", "verity-vllm/blackwell-fp8-capture/v1",
              "On the capture's cc 12.0 GPU, vLLM selects CutlassFp8BlockScaledMMKernel (and TritonFp8BlockScaledMMKernel under "
              "--linear-backend triton) for the 235B FP8 TP8 row's linears and TritonExperts at block [64, 64] for its experts, the "

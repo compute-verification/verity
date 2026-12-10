@@ -173,10 +173,11 @@ def _operands(fmt: Format,
     return nan, inf, sig == 0, (w >> (fmt.bits - 1)) & 1, sig, e
 
 
-def group_sum_total_batch(model: GroupSum, acc: np.ndarray, a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, None]:
+def group_sum_total_batch(model: GroupSum, acc: np.ndarray, a: np.ndarray, b: np.ndarray,
+                          shift: np.ndarray | None = None) -> tuple[np.ndarray, None]:
     """`model`'s step on every encoding: acc ``(N,)`` FP32 words, a/b ``(N, k)`` operand words -> ``(N,)`` FP32 words.
     Equal to `total.tc_dot_total` (BF16) / `total_fp8.tc_dot_total_e4m3` (E4M3) / `total_fp8.tc_dot_total_e5m2` (E5M2) on every
-    input; declines nothing."""
+    input; declines nothing.  ``shift`` ``(N,)``, when given, is added to every product's exponent."""
     fmt = FORMATS[model.dtype]
     na, ia, za, sa, ga, ea = _operands(fmt, a)
     nb, ib, zb, sb, gb, eb = _operands(fmt, b)
@@ -186,6 +187,8 @@ def group_sum_total_batch(model: GroupSum, acc: np.ndarray, a: np.ndarray, b: np
     p_fin = ~(p_nan | p_inf)
     p_mag = np.where(p_fin, (ga * gb) << fmt.product_shift, 0)
     p_exp = np.maximum(ea, 1) + np.maximum(eb, 1) + fmt.product_exponent_offset
+    if shift is not None:
+        p_exp = p_exp + np.asarray(shift, dtype=_I64).reshape(-1, 1)
 
     acc = acc.astype(np.uint32).astype(_I64)
     a_field, a_frac = (acc >> 23) & 0xFF, acc & 0x7FFFFF
@@ -231,6 +234,27 @@ def group_sum_total_batch(model: GroupSum, acc: np.ndarray, a: np.ndarray, b: np
     word = _pack_finite(neg, mag, np.minimum(exp, 127))
     word = np.where(state == 2, np.where(neg, _SIGN | _INF_WORD, _INF_WORD), word)
     return np.where(state == 1, _NAN_WORD, word).astype(np.uint32), None
+
+
+def mxf8_step_total_batch(model: GroupSum, acc: np.ndarray, a: np.ndarray, b: np.ndarray, sa: np.ndarray,
+                          sb: np.ndarray) -> tuple[np.ndarray, None]:
+    """`total_fp8.tc_dot_total_e4m3_scaled` on every encoding: ``sa``/``sb`` ``(N,)`` UE8M0 bytes, 0xFF in either -> 0x7FFFFFFF."""
+    sa, sb = (np.asarray(x, dtype=_I64).reshape(-1) & 0xFF for x in (sa, sb))
+    words, _ = group_sum_total_batch(model, acc, a, b, shift=sa + sb - 254)
+    return np.where((sa == 0xFF) | (sb == 0xFF), _NAN_WORD, words).astype(np.uint32), None
+
+
+def sample_mxf8(rng: np.random.Generator, n: int, params: Sequence[Type], **statics: Any) -> list[np.ndarray]:
+    """`sample_tc` on the accumulator and the two operands, and UE8M0 scale bytes: two near 127, one anywhere, or an extreme
+    (0, 0xFE, 0xFF)."""
+    acc, a, b = sample_tc(rng, n, params[:3], **statics)
+    scales = []
+    for _ in range(2):
+        s = np.where(rng.random(n) < 0.5, 127 + rng.integers(-8, 9, size=n), rng.integers(0, 255, size=n))
+        odd = rng.random(n) < 0.08
+        s = np.where(odd, np.asarray([0x00, 0xFE, 0xFF])[rng.integers(0, 3, size=n)], s)
+        scales.append(s.astype(np.uint8))
+    return [acc, a, b, *scales]
 
 
 # ---- BlockScaledAlignAdd (NVFP4 / MXFP4) ------------------------------------------------------------------------------

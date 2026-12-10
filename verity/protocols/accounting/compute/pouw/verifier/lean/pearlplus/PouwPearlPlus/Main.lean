@@ -91,7 +91,8 @@ def readJson (path : String) : IO Json := do
   | .error e => throw (IO.userError s!"{path}: {e}")
 
 def main (argv : List String) : IO UInt32 := do
-  if let "spec" :: rest := argv then return ← Core.Hosted.main [RunSpec.hosted] rest
+  if let "spec" :: rest := argv then
+    return ← Core.Hosted.main [RunSpec.hosted.stating fun _ => Core.Hosted.MESSAGE] rest
   let a ← IO.ofExcept (parse argv {})
   let some coinsPath := a.coins | throw (IO.userError "--coins COINS.json is required")
   if a.load.isSome && a.tie.isNone then

@@ -99,15 +99,16 @@ def test_onsites_list_accepts_one_honest_run(phase):
 
 @OPT_IN
 def test_spots_run_accepts_one_honest_run(phase):
-    """SPOT's run by its own rounds (`VStar.Recursive.SampledRun`) on the phase's case alone: the auditor's device
+    """SPOT's run by its own rounds (`VStar.Recursive.SampledRun`, its statement said first) on the phase's case alone:
+    the auditor's device
     answers the challenger's record of the coins released after the registration record, and the last round, SPOT's
     check, accepts."""
     sampled, answer, given = phase[3]
-    spec = loop.Hosted.of((str(D.build(FLOCK_RUN, "flock-run")), "spec"), L.SC.SAMPLED)
-    config = {"protocol": spec.id, "params": {"params": sampled["params"], "statement": loop.outputs(answer)},
+    spec = loop.Hosted.of((str(D.build(FLOCK_RUN, "flock-run")), "spec"), f"stated({L.SC.SAMPLED})")
+    config = {"protocol": spec.id, "params": {"params": sampled["params"]},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"spot's run",
-            authenticate=False, capabilities={"prover": {"given": given},
+            authenticate=False, capabilities={"prover": {"given": loop.stated(loop.outputs(answer), given)},
                                               "verifier": {"programs": L.verifier_programs(L.coins_record(phase))}})
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == L.ACCEPT
