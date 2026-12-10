@@ -35,16 +35,16 @@ def one_run(tmp_path, *, apart: bool):
     params = {"fill": LABELS * sw.LABEL_BYTES, "k": K, "labels": LABELS, "limit_ns": LIMIT_NS, "server": b"n0".hex(),
               "tiers": [[t, b] for t, b in p.tiers], "trusted": [public.hex()]}
     given = loop.adaptive({"profile": WP.profile(p, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(p)}, b"")
-    caps = {device_dir.ATTESTER: attester}
+    devices = {device_dir.ATTESTER: attester}
     if apart:
         here = [q for q in spec.parties if q != loop.PROVER]
         processes = {loop.PROVER: L.child(tmp_path / "prover.json", "wipe", given, wipe=(LABELS, K, LIMIT_NS))}
     else:
         here, processes = list(spec.parties), None
         store = wipe_store.StoreProver(p, wipe_store.HostMemory(), clock=L.counter())
-        caps["prover"] = {"programs": {WP.PROTOCOL: wipe_device.programs(store)}, "given": given}
+        devices["prover"] = {"programs": {WP.PROTOCOL: wipe_device.programs(store)}, "given": given}
     r = run(L.config(spec, params), here, "live" if apart else "simulated", tmp_path / "state" if apart else None,
-            protocols={spec.id: loop.protocol(spec)}, seed=b"wipe devices", authenticate=False, capabilities=caps,
+            protocols={spec.id: loop.protocol(spec)}, seed=b"wipe devices", authenticate=False, capabilities=devices,
             processes=processes)
     assert spec.parties == ("prover", device_dir.ATTESTER, "verifier")
     assert r.status == "completed", r.outcomes

@@ -44,13 +44,13 @@ def accepted(point, published, public: bytes, attester: dict, prover: dict | Non
     params = {"point": period.point_json(point), "setup": published.to_json(), "trusted": [public.hex()],
               "warmups": WARMUPS}
     given = loop.adaptive({"profile": period.profile(point), "public": period.certify(point)}, b"")
-    caps = {device_dir.ATTESTER: attester}
+    devices = {device_dir.ATTESTER: attester}
     if prover is not None:
-        caps["prover"] = {"programs": {period.PROTOCOL: prover}, "given": given}
+        devices["prover"] = {"programs": {period.PROTOCOL: prover}, "given": given}
     here = list(spec.parties) if prover is not None else [p for p in spec.parties if p != loop.PROVER]
     processes = None if prover is not None else {loop.PROVER: placed["child"](given)}
     r = run(L.config(spec, params), here, "simulated" if prover is not None else "live", placed.get("state"),
-            protocols={spec.id: loop.protocol(spec)}, seed=b"pous devices", authenticate=False, capabilities=caps,
+            protocols={spec.id: loop.protocol(spec)}, seed=b"pous devices", authenticate=False, capabilities=devices,
             processes=processes)
     assert spec.parties == ("prover", device_dir.ATTESTER, "verifier")
     assert r.status == "completed", r.outcomes

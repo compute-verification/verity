@@ -36,15 +36,15 @@ def one_run(tmp_path, *, apart: bool):
     params = {"auditor": p2_parties.SESSION, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
               "store_root": reg.root.hex(), "trusted": [public.hex()]}
     given = loop.adaptive(statement(reg, p2_parties.SESSION), b"")
-    caps = {device_dir.ATTESTER: attester}
+    devices = {device_dir.ATTESTER: attester}
     if apart:
         here = [q for q in spec.parties if q != loop.PROVER]
         processes = {loop.PROVER: L.child(tmp_path / "prover.json", "p2", given, store=store, node=NODE)}
     else:
         here, processes = list(spec.parties), None
-        caps["prover"] = {"programs": {p2_parties.ID: p2_device.programs(store, NODE)}, "given": given}
+        devices["prover"] = {"programs": {p2_parties.ID: p2_device.programs(store, NODE)}, "given": given}
     r = run(L.config(spec, params), here, "live" if apart else "simulated", tmp_path / "state" if apart else None,
-            protocols={spec.id: loop.protocol(spec)}, seed=b"p2 devices", authenticate=False, capabilities=caps,
+            protocols={spec.id: loop.protocol(spec)}, seed=b"p2 devices", authenticate=False, capabilities=devices,
             processes=processes)
     assert spec.parties == ("prover", device_dir.ATTESTER, "verifier")
     assert r.status == "completed", r.outcomes
