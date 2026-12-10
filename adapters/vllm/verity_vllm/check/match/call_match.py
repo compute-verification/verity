@@ -72,6 +72,10 @@ class CheckOptions:
     call_s: int = option("--call-s", type=int, default=600)
     call_gb: int = option("--call-gb", type=int, default=64, help="address space a Call's evaluation may take past the fold's")
     budget_s: int = option("--budget-s", type=int, default=0, help="stop starting Calls after this many seconds (0: none)")
+    rows_over: int = option("--rows-over", type=int, default=16384,
+                            help="a one-row GEMM of more output rows is evaluated on sampled rows (`call_eval.gemm_rows_twin`)")
+    rows: int = option("--rows", type=int, default=256, help="the output rows sampled, beside the argmax row")
+    rows_seed: int = option("--rows-seed", type=int, default=0)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -273,6 +277,9 @@ def check(a: CheckOptions) -> int:
 
     def evaluate_one(m: dict) -> dict:
         spec = m["_spec"]
+        if call_eval.gemm_rows(spec) and spec.bindings["N"] > a.rows_over:
+            x = call_eval.operands(res, store, vals, m, upto=1)[0]
+            return call_eval.gemm_rows_twin(store, m, x, a.rows, a.rows_seed)
         args = call_eval.operands(res, store, vals, m) if spec.name != "Embedding" else None
         if args is None:
             tok = call_eval.operands(res, store, vals, m, upto=1)[0]
@@ -298,6 +305,7 @@ def check(a: CheckOptions) -> int:
     mine = [m for i, m in enumerate(every) if i % of == shard]
     deadline = time.time() + a.budget_s if a.budget_s else None
     kids = _Children(max(1, a.jobs), a.call_s, a.call_gb << 30)
+    sampled: list[dict] = []
 
     def settle() -> None:
         got, m = kids.wait()
@@ -305,6 +313,9 @@ def check(a: CheckOptions) -> int:
             note(m, "not_evaluated", got["error"])
             return
         tw = got["ok"]
+        if "rows" in tw:
+            sampled.append({"step": m.get("step"), "event": m["event"], "spec": m["_spec"].id, "argmax": tw["argmax"],
+                            "rows": tw["rows"]})
         kind = {True: "exact", False: "mismatched"}.get(tw.get("agree"), "not_evaluated")
         note(m, kind, None if kind == "exact" else (tw.get("why") or json.dumps(
             {k: v for k, v in tw.items() if k != "first_diff"})), tw)
@@ -330,7 +341,7 @@ def check(a: CheckOptions) -> int:
                 "errors": len(res.errors), "fold_s": fold_s}
     doc = {"capture": str(Path(a.capture)), "shard": [shard, of], "fold": fold_doc, "evaluated": len(mine),
            "by_launch": [{"step": k[0], "layer": k[1], "launch": k[2], **_plain(v)} for k, v in by_launch.items()],
-           "by_role": {k: _plain(v) for k, v in by_role.items()}}
+           "by_role": {k: _plain(v) for k, v in by_role.items()}, "sampled_rows": sampled}
     (out / "table.json").write_text(json.dumps(_sorted(doc), indent=1, default=str) + "\n")
     _print(doc)
     return 0
@@ -390,7 +401,7 @@ def merge(a: MergeOptions) -> int:
     doc = {"capture": docs[0]["capture"], "shards": len(docs), "fold": docs[0]["fold"],
            "evaluated": sum(d["evaluated"] for d in docs),
            "by_launch": [{"step": k[0], "layer": k[1], "launch": k[2], **v} for k, v in by_launch.items()],
-           "by_role": by_role}
+           "by_role": by_role, "sampled_rows": sorted((r for d in docs for r in d.get("sampled_rows", ())), key=lambda r: r["event"])}
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "table.json").write_text(json.dumps(_sorted(doc), indent=1, default=str) + "\n")

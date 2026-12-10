@@ -13,10 +13,12 @@ import numpy as np
 from verity.circuits.defs import PrimitiveDefinition, bind
 from verity.circuits.evaluation.reference import evaluate_region
 from verity.circuits.program import Program
+from verity.circuits.types import Array
 
 from verity_vllm.check.fold_compare import _component_ranges, _in_place
 
-__all__ = ["call_twin", "constant_words", "embedding_operands", "later_snapshots", "operands", "producer_words", "write_events"]
+__all__ = ["call_twin", "constant_words", "embedding_operands", "gemm_rows", "gemm_rows_twin", "later_snapshots", "operands",
+           "producer_words", "write_events"]
 
 _CONSTANTS: dict[str, np.ndarray] = {}
 
@@ -110,6 +112,51 @@ def embedding_operands(store: Any, m: dict, tok: np.ndarray) -> tuple[Any, list[
     if s is None:
         raise LookupError(f"no snapshot of the table's row {t} before event {m['event']}")
     return bind(spec.defn, V=1, H=spec.statics["H"]), [np.zeros(1, np.uint64), store.extract(s, row).astype(np.uint64)]
+
+
+def gemm_rows(spec: Any) -> bool:
+    """Whether ``spec`` is a GEMM of one input row, ``(x: K words, w: N x K words) -> N words``: each output row reads only x
+    and its own row of w, so a sample of its output rows is evaluated as the same Definition at that N (`gemm_rows_twin`)."""
+    params, ret = spec.signature()
+    if len(params) != 2 or not all(isinstance(t, Array) for _, t in params) or not isinstance(ret, Array) \
+            or "N" not in spec.bindings:
+        return False
+    (_, x), (_, w) = params
+    return isinstance(w.elem, Array) and w.elem == x and w.n == ret.n == spec.bindings["N"]
+
+
+def gemm_rows_twin(store: Any, m: dict, x: np.ndarray, sample: int, seed: int) -> dict:
+    """A `gemm_rows` Call evaluated on its captured output's argmax row and ``sample`` rows a generator seeded ``seed`` draws,
+    each output row from its own row of w's snapshot, and held to the captured output at those rows (``rows``)."""
+    from verity.circuits.evaluation import evaluate_batch
+    spec = m["_spec"]
+    N = spec.bindings["N"]
+    out, wv = m["output_views"][-1], m["operand_views"][1]
+    s = store.find(out, at=m["event"])
+    if s is None or wv is None or len(wv.shape) != 2:
+        return {"compared": 0, "agree": None, "why": "no output snapshot or no two-dimensional weight view"}
+    want = store.extract(s, out).astype(np.uint64)
+    top = int(np.argmax(_ordered(want, out.dtype)))
+    rows = sorted({top, *np.random.default_rng(seed).choice(N, min(sample, N), replace=False).tolist()})
+    ws = []
+    for n in rows:
+        row = dataclasses.replace(wv, offset=wv.offset + n * wv.strides[0], shape=wv.shape[1:], strides=wv.strides[1:])
+        rs = store.find(row, before=m["event"] + 1)
+        if rs is None:
+            raise LookupError(f"no snapshot of the weight's row {n} before event {m['event']}")
+        ws.append(store.extract(rs, row).astype(np.uint64))
+    sub = bind(spec.defn, **{**spec.bindings, "N": len(rows)})
+    got = np.asarray(evaluate_batch(sub, x.reshape(1, -1), np.concatenate(ws).reshape(1, -1))).reshape(-1)
+    diff = [n for n, g in zip(rows, got) if int(g) != int(want[n])]
+    return {"compared": len(rows), "of": N, "agree": not diff, "first_diff": diff[:4], "rows": rows, "argmax": top}
+
+
+def _ordered(words: np.ndarray, dtype: str) -> np.ndarray:
+    """Float words as integers in the floats' order (NaN aside): sign-magnitude to two's complement."""
+    bits = {"bfloat16": 16, "float16": 16, "float32": 32}[dtype]
+    w = words.astype(np.int64)
+    sign = 1 << (bits - 1)
+    return np.where(w & sign, -(w & (sign - 1)), w)
 
 
 def write_events(res: Any) -> dict[int, list[int]]:

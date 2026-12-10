@@ -43,3 +43,42 @@ def test_a_constant_gate_is_no_call():
     call = {"pattern": "dsa.topk_short_row", "output_views": ["indices"]}
     const = {"pattern": "dsa.topk_short_row", "output_views": [], "const": {"width": 32, "bits": "0x00000021"}}
     assert CM.calls(SimpleNamespace(instances=[const, call])) == [call]
+
+
+class _Words:
+    """Snapshots as one word array per allocation, read through row-major views."""
+
+    def __init__(self, allocs: dict) -> None:
+        self.allocs = allocs
+
+    def find(self, view, at=None, before=None):
+        return view.alloc if view.alloc in self.allocs else None
+
+    def extract(self, s, view):
+        import numpy as np
+        return np.asarray(self.allocs[s][view.offset:view.offset + view.numel])
+
+
+def test_a_wide_gemm_is_held_on_its_argmax_row_and_a_seeded_sample_of_its_rows():
+    import numpy as np
+    from verity.circuits.defs import bind
+    from verity.circuits.evaluation import evaluate_batch
+
+    from verity_vllm.check.match import call_eval
+    from verity_vllm.definitions.registry import cublas_bf16 as CB
+    from verity_vllm.definitions.registry import hopper
+    from verity_vllm.observe.events import ViewDesc
+    K, N = 64, 12
+    spec = bind(CB.CublasSplitKGemmWord, K=K, N=N, SPLIT_K=4, DOT=hopper.HopperBF16WgmmaDot16)
+    assert call_eval.gemm_rows(spec)
+    g = np.random.default_rng(1)
+    x = (g.integers(0x3C00, 0x3F80, K) | (g.integers(0, 2, K) << 15)).astype(np.uint64)
+    w = (g.integers(0x3C00, 0x3F80, N * K) | (g.integers(0, 2, N * K) << 15)).astype(np.uint64)
+    y = np.asarray(evaluate_batch(spec, x.reshape(1, -1), w.reshape(1, -1))).reshape(-1).astype(np.uint64)
+    m = {"_spec": spec, "event": 5, "output_views": [ViewDesc(3, 0, (N,), (1,), "bfloat16", "cuda:0")],
+         "operand_views": [ViewDesc(1, 0, (K,), (1,), "bfloat16", "cuda:0"), ViewDesc(2, 0, (N, K), (K, 1), "bfloat16", "cuda:0")]}
+    tw = call_eval.gemm_rows_twin(_Words({2: w, 3: y}), m, x, 4, 0)
+    assert tw["agree"] is True and tw["of"] == N and tw["argmax"] in tw["rows"] and 4 <= len(tw["rows"]) <= 5
+    bad = y.copy()
+    bad[tw["rows"][0]] ^= 1
+    assert call_eval.gemm_rows_twin(_Words({2: w, 3: bad}), m, x, 4, 0)["first_diff"] == [tw["rows"][0]]
