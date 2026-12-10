@@ -40,7 +40,7 @@ structure Params where
   storeRoot : ByteArray
   /-- The memory attesters' keys the check accepts a close under. -/
   trusted : Array ByteArray
-  /-- The registration file with its plan, canonical JSON: the session's commitment. -/
+  /-- The registration file, canonical JSON, of PoUS's setup (`registrationOf`): the session's commitment. -/
   registration : ByteArray
   /-- The session's parameters, which the attester holds the request to. -/
   auditor : P2Session.Auditor
@@ -49,10 +49,32 @@ structure Params where
 
 def hexAt (j : Json) (k : String) : V ByteArray := do unhex (← J.str j k "params")
 
+/-- The sketch-sha512 rows a registration of PoUS's setup takes (`p2_parties.registration_of_setup`). -/
+def SETUP_ROWS : Nat := 16
+
+/-- The registration file of PoUS's setup on `node`, as `p2_parties.registration_of_setup` registers it: the store at
+the point and segments of PoUS's `point` (its `params`), the `setup`'s commitment and salt, its root as the store's,
+sketch-sha512's `SETUP_ROWS` rows, and its digest; refused where `P2.Registration.make?` refuses those. -/
+def registrationOf (node : ByteArray) (point setup : Json) : V ByteArray := do
+  let q ← J.get point "params" "params.point"
+  let field (k : String) : V ByteArray := do unhex (← J.str setup k "params.setup")
+  let nat (k : String) : V Nat := J.nat q k "params.point.params"
+  let reg ← P2.Registration.make? node (← nat "w") (← nat "c0") P2.EXPANDER (← nat "blocks_per_segment")
+    (← nat "segments")
+    (← field "commitment") (← field "salt") (← field "root") SETUP_ROWS
+  pure (← canon (Json.mkObj [("blocks_per_segment", toJson reg.blocksPerSegment), ("c0", toJson P2.C0),
+    ("commitment", .str (hexOf reg.commitment)), ("digest", .str (hexOf reg.digest)), ("expander", .str P2.EXPANDER),
+    ("node", .str (hexOf reg.node)), ("root", .str (hexOf reg.root)), ("rows", toJson reg.rows),
+    ("salt", .str (hexOf reg.salt)), ("segments", toJson reg.segments), ("w", toJson P2.W)])).toUTF8
+
+/-- The verifier's parameters: the auditor's, which hold PoUS's setup and point beside the node, from which the
+registration (`registrationOf`) and the store's root are derived, so PoUB's session is on the store PoUS set up. -/
 def decodeParams (j : Json) : V Params := do
-  pure { notBeforeNs := ← J.nat j "not_before_ns" "params", storeRoot := ← hexAt j "store_root"
+  let setup ← J.get j "setup" "params"
+  pure { notBeforeNs := ← J.nat j "not_before_ns" "params"
+         storeRoot := ← unhex (← J.str setup "root" "params.setup")
          trusted := ← (← J.arr j "trusted" "params").mapM fun k => do unhex (← J.asStr k "params.trusted")
-         registration := (← canon (← J.get j "registration" "params")).toUTF8
+         registration := ← registrationOf (← hexAt j "node") (← J.get j "point" "params") setup
          auditor := ← P2Session.Auditor.ofJson (← J.get j "auditor" "params"), audit := ← hexAt j "audit" }
 
 /-- The run's id: the audit's on the registration's digest under PoUS's salt the registration names

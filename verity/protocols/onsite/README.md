@@ -42,7 +42,8 @@ Fixed for every implementation: the seven subprotocols and their ids, and the ti
 
 - From the workload: the statement (`Composition.Statement`), the run's first message: `record` and `window`, as
   remote's; `store`, the root of PoUS's store that PoUB's registration names (`store`); each entry's public outputs;
-  and what serving made, which communication (`communicationTakes`), the policy, bandwidth (`bandwidthTakes`) and SPOT take.
+  and what serving made, which communication (`communicationTakes`), the policy and SPOT take; bandwidth's
+  registration is derived from PoUS's setup in its auditor's parameters.
 - From the configuration: each entry's auditor parameters (`[params."ID"]` in `benchmarks/runs/onsite_list.toml`).
 - It gives: the verifier's bit, and each entry's verdict by its id (`verity run`'s `VERDICT` line).
 

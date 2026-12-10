@@ -11,7 +11,7 @@ published, which PoUS's case reads off its commitment (its `root`), and the stor
 case reads off its commitment (its registration's `root`). Each entry's last round holds the case its run makes to the
 statement's value at each of its readers (`Core.Composition.entry`, `Core.Composition.named`). Neither commitment is a
 message of its run: PoUS's case reads the setup's outputs its parameters name, and PoUB's the registration its
-parameters take from the statement, so each tie is stated over the parameters the entry takes.
+parameters derive from PoUS's setup (`Poub.P2RunSpec.decodeParams`), so each tie is stated over the entry's parameters.
 
 `SpaceTied`, `BandwidthTied`: what PoUS's and PoUB's parameters tie. `StoreHeld`: the verifier holds the list's
 statement `x` the prover said at place 0, and at the parameters PoUS's entry, at place 2 of the list's run, and PoUB's,
@@ -34,7 +34,7 @@ def SpaceTied (values : List (String × ByteArray)) (pp : PousVerifier.RunSpec.P
     PousVerifier.RunProtocol.decodeCommitment setup = .ok c ∧ values.lookup Core.Onsite.store.what = some c.root
 
 /-- **What PoUB's run ties** to the statement's `values`, at PoUB's parameters `pp`: the commitment PoUB's case reads
-is no message of the run but the registration `pp` takes from the statement; it decodes under PoUB's decoder to `c`,
+is no message of the run but the registration `pp` derives from PoUS's setup; it decodes under PoUB's decoder to `c`,
 and the root `c`'s registration names is the statement's `store`. -/
 def BandwidthTied (values : List (String × ByteArray)) (pp : Poub.P2RunSpec.Params) : Prop :=
   ∃ c, Poub.P2Protocol.decodeCommitment pp.registration = .ok c ∧

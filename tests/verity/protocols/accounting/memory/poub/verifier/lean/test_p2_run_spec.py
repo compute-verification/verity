@@ -1,13 +1,13 @@
 """PoUB-P2's run as a spec on the runtime (`Poub.P2RunSpec`, which `poub-p2-protocol spec` hosts): the prover, the
 memory attester and the verifier each ask the Lean loop for their moves. The prover's device holds the 9-unit store of
 `test_p2_party.py` (`p2_party_prover.programs`) and the attester's the signing key (`memory_attester.programs`), and the
-prover says the statement first (`Core.Hosted.asAdaptive`); every
-other byte is Lean's, the attester's coins derived from its one secret, which it commits to before the first challenge
-and opens to the verifier after its signature. One honest run at the auditor's `SESSION`, in
-simulated time, is accepted by the session's check on the statement of what it publishes: its span is the windows'
+prover says the statement first (`Core.Hosted.asAdaptive`); every other byte is Lean's, the registration derived from
+PoUS's setup and point in the auditor's parameters, the attester's coins derived from its one secret, which it commits
+to before the first challenge and opens to the verifier after its signature. One honest run at the auditor's `SESSION`,
+in simulated time, is accepted by the session's check on the statement of what it publishes: its span is the windows'
 lengths, each boundary a tick past its window, and the last window's allowance. A store whose receipts skip a unit's
-reads is rejected by the attester's session: it samples nothing more, signs its log through the rejection, and the
-check refuses the run naming the window's failure."""
+reads is rejected by the attester's session: it samples nothing more, signs its log through the rejection, and the check
+refuses the run naming the window's failure."""
 
 from __future__ import annotations
 
@@ -73,10 +73,20 @@ def statement(reg: p2.Registration, auditor: dict) -> dict:
     return {"profile": profile, "public": public}
 
 
+def setup_params(reg: p2.Registration) -> dict:
+    """The auditor's parameters `reg` is derived from (`P2RunSpec.registrationOf`): its node, and PoUS's point and
+    setup at its store."""
+    q = reg.params
+    point = {"blocks_per_segment": q.blocks_per_segment, "c0": q.c0, "segments": q.segments, "w": q.w}
+    return {"node": reg.node.hex(), "point": {"params": point},
+            "setup": {"blocks": q.blocks, "commitment": reg.commitment.hex(), "root": reg.root.hex(),
+                      "salt": reg.salt.hex()}}
+
+
 def one_run(spec: loop.Hosted, store, auditor: dict, **kw):
     reg = store.registration
-    params = {"audit": AUDIT.hex(), "auditor": auditor, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
-              "store_root": reg.root.hex(), "trusted": [signer().public_key.hex()]}
+    params = {"audit": AUDIT.hex(), "auditor": auditor, "not_before_ns": 0, **setup_params(reg),
+              "trusted": [signer().public_key.hex()]}
     config = {"protocol": spec.id, "params": {"params": params},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     device = p2_party_prover.programs(Prover(store, Clock(), **kw))

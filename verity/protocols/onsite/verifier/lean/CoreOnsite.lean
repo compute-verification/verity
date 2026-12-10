@@ -79,15 +79,11 @@ def space : Composition.Entry :=
   .ofRun tied ties PousVerifier.RunProtocol.protocol (PousVerifier.RunSpec.hosted PousVerifier.RunProtocol.protocol)
     id PousVerifier.RunSpec.case
 
-/-- What PoUB's parameters take from the list's statement, each key with its name there: the session's registration
-file with its plan, and the store's root, which is the statement's value `store`. -/
-def bandwidthTakes : List (String × String) := [("registration", "bandwidth_registration"), ("store_root", "store")]
-
-/-- Bandwidth's entry: PoUB's P2 run by its own rounds, among the same three, its parameters taking `bandwidthTakes`
-from the statement. -/
+/-- Bandwidth's entry: PoUB's P2 run by its own rounds, among the same three. Its parameters take nothing from the
+statement: its registration and store root are derived from PoUS's setup in the auditor's
+(`Poub.P2RunSpec.decodeParams`), and its last round holds that root to the statement's store (`store`). -/
 def bandwidth : Composition.Entry :=
-  { Composition.Entry.ofRun tied ties Poub.P2Protocol.protocol (Poub.P2RunSpec.hosted Poub.P2Protocol.protocol) id
-      Poub.P2RunSpec.case with takes := bandwidthTakes }
+  .ofRun tied ties Poub.P2Protocol.protocol (Poub.P2RunSpec.hosted Poub.P2Protocol.protocol) id Poub.P2RunSpec.case
 
 /-- The wipe's entry: its run by its own rounds, among the same three. -/
 def wiped : Composition.Entry :=
@@ -122,6 +118,6 @@ prover says, which states the store once. -/
 def memory : Hosted := allOf "verity/onsite/memory/v1" [space, bandwidth, wiped]
 
 #guard memory.spec.parties == [.verifier, .prover, .attester "memory"]
-#guard list.takes.map (·.1) == list.entries && list.takes.lookup bandwidth.hosted.spec.id == some bandwidthTakes
+#guard list.takes.map (·.1) == list.entries && list.takes.lookup bandwidth.hosted.spec.id == some []
 
 end Core.Onsite

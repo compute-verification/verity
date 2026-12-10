@@ -225,8 +225,8 @@ def p2(run: Run, size: dict, out: Path) -> Case:
     spec = loop.Hosted.of((str(D.build(package, p2_case.EXE)), "spec"), adaptive(p2_parties.ID))
     store = _p2_store()
     reg, auditor = store.registration, size.get("session") or p2_parties.SESSION
-    params = {"audit": AUDIT.hex(), "auditor": auditor, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
-              "store_root": reg.root.hex(), "trusted": [S.signer().public_key.hex()]}
+    params = {"audit": AUDIT.hex(), "auditor": auditor, "not_before_ns": 0, **S.setup_params(reg),
+              "trusted": [S.signer().public_key.hex()]}
     return Case(run, size, spec, _config(spec, params), out, S.statement(reg, auditor), p2_parties.ID)
 
 
