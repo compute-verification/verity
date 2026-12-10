@@ -1,7 +1,8 @@
 """The streamed wipe's run as a spec on the runtime (`MemoryAttester.WipeSpec`, which `wipe-protocol-test spec` hosts
 under the test signers' schemes): the prover, the memory attester and the verifier each ask the Lean loop for their
 moves, the prover saying the statement first (`Core.Hosted.asAdaptive`). The prover's device keeps the fill and the attester's the signing key (`wipe_prover.programs`,
-`memory_attester.programs`); every other byte is Lean's. One honest run at a small fill is accepted by the wipe's
+`memory_attester.programs`); every other byte is Lean's, the attester's commitment to its coins before its first read
+and its openings of them after the evidence among them. One honest run at a small fill is accepted by the wipe's
 check, on the statement that says what the check publishes, with the limit one link's latency each way after the
 attester sent each index, and a millisecond to spare. Where the limit is shorter than that round trip, the first read
 is late: the attester challenges nothing after it, signs its record as ended late, and the verifier refuses it by
@@ -61,7 +62,7 @@ def test_one_honest_run_is_accepted() -> None:
     sent = Counter((p, e.channel) for p in spec.parties for e in r.transcripts[p]
                    if e.dir == "out" and e.channel in spec.parties)
     assert sent == {("verifier", "prover"): 1 + 1, ("verifier", ATTESTER): 1 + 1, (ATTESTER, "prover"): 1 + K + 2,
-                    ("prover", ATTESTER): 1 + K, ("prover", "verifier"): 1 + 1}
+                    ("prover", ATTESTER): 1 + K, ("prover", "verifier"): 1 + 1, (ATTESTER, "verifier"): 2}
 
 
 def test_a_label_past_the_limit_is_signed_late_and_refused_by_name() -> None:

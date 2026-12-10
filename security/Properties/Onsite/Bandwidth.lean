@@ -9,8 +9,8 @@ public import CoreOnsite
 
 `Bandwidth.spec` is PoUB's P2 run by its own rounds (`Poub.P2RunSpec.spec`) under PoUB's check
 (`Poub.P2Protocol.protocol`), as on site's list holds it (`Core.Onsite.bandwidth`). `Bandwidth.RunHeld`: the verifier
-holds a message at each of its places of the order (`VerifierAt`), the run's id it flipped and the evidence the prover
-relayed; the case the last round reads off them (`Poub.P2RunSpec.case` at `heldOf`) decodes under PoUB's decoders to
+holds a message at each of its places of the order (`VerifierAt`), the run's id it flipped, the evidence the prover
+relayed and the memory attester's commitment to its coins and openings of them; the case the last round reads off them (`Poub.P2RunSpec.case` at `heldOf`) decodes under PoUB's decoders to
 what PoUB's check accepts (`Properties.Composition.DecodedAccepted`), and what the check publishes is the statement at
 a span within the statement's (`Poub.P2RunSpec.within`). It says the check accepted and what it published, and no
 more. `Bandwidth.Holds`: the spec is sound at 0 for `RunHeld` of its run up to its bit, at every parameters, statement,
@@ -32,11 +32,11 @@ open _root_.Poub
 /-- **PoUB's run as a spec**, under PoUB's check. -/
 abbrev spec : Spec := P2RunSpec.spec P2Protocol.protocol
 
-/-- The verifier's places of PoUB's order at `pp`: the run's id, which it flips, and the evidence, which the prover
-relays to it. -/
+/-- The verifier's places of PoUB's order at `pp`: the run's id, which it flips, the evidence, which the prover
+relays to it, and the memory attester's commitment to its coins and its openings of them, which it sends it. -/
 def VerifierAt (pp : P2RunSpec.Params) (k : Nat) : Prop :=
   match (P2RunSpec.layout pp.auditor)[k]? with
-  | some .id | some .evidence => True
+  | some .id | some .commit | some .evidence | some .opened => True
   | _ => False
 
 instance decidableVerifierAt (pp : P2RunSpec.Params) (k : Nat) : Decidable (VerifierAt pp k) := by

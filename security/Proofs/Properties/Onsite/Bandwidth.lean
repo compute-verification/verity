@@ -11,14 +11,14 @@ public import Proofs.Properties.Composition
 
 PoUB's order is a fold of rounds, one for each place of its layout (`Poub.P2RunSpec.layout`), and the last round
 (`Core.Spec.lastHeld_rounds_from`). The verifier is a party to the round at a place exactly where that place is the
-run's id or the evidence (`verifierAt_iff`), so a walk of the verifier's that reaches the last round read the log's
-message at each of its places and holds its bytes there, and holds no bytes at the others (`lastHeld_bandwidth`). What
-it holds then has the bytes of what it holds of the run's log (`heldOf`), so the case it reads is that one
-(`case_of_bytes`); the last round accepts only where PoUB's answer on that case accepts and `within` holds of what it
-publishes (`check_ok`), and the answer's acceptance is the check's acceptance of what the case decodes to
-(`Properties.Composition.answer_accepts_iff`): `runHeld_of_accepted`, and so `holds`, by `Core.Spec.soundOfAccepted`;
-the entry's last round holds the spec's check and more (`Properties.Remote.Policy.entry_accepted`), which is
-`entryHolds`.
+run's id, the evidence or the memory attester's commitment to its coins or openings of them (`verifierAt_iff`), so a
+walk of the verifier's that reaches the last round read the log's message at each of its places and holds its bytes
+there, and holds no bytes at the others (`lastHeld_bandwidth`). What it holds then has the bytes of what it holds of the
+run's log (`heldOf`), so the case it reads is that one (`case_of_bytes`); the last round accepts only where PoUB's
+answer on that case accepts and `within` holds of what it publishes (`check_ok`), and the answer's acceptance is the
+check's acceptance of what the case decodes to (`Properties.Composition.answer_accepts_iff`): `runHeld_of_accepted`, and
+so `holds`, by `Core.Spec.soundOfAccepted`; the entry's last round holds the spec's check and more
+(`Properties.Remote.Policy.entry_accepted`), which is `entryHolds`.
 -/
 
 @[expose] public section
@@ -92,7 +92,8 @@ theorem case_of_bytes {pp : P2RunSpec.Params} {h₁ h₂ : Held} (hb : Held.byte
   rw [hb]
 
 /-- **The last round accepts** only where it reads a case, `P`'s answer on that case accepts, and what the answer
-publishes is the statement at a span within the statement's. -/
+publishes is the statement at a span within the statement's: the coins' refusal (`P2RunSpec.coinsOpened`) is before
+it. -/
 theorem check_ok {P : Core.Protocol} {pp : P2RunSpec.Params} {x : Json} {held : Held}
     (h : P2RunSpec.check P pp x held = .ok ()) :
     ∃ params registration evidence : ByteArray,
@@ -101,11 +102,14 @@ theorem check_ok {P : Core.Protocol} {pp : P2RunSpec.Params} {x : Json} {held : 
       P2RunSpec.within (P.answer params registration evidence).protocol
         (Core.Protocol.outputs (P.answer params registration evidence)) x = .ok () := by
   unfold P2RunSpec.check at h
+  cases hk : P2RunSpec.coinsOpened pp held with
+  | error e => simp [hk, bind, Except.bind] at h
+  | ok _ =>
   cases hcase : P2RunSpec.case pp held with
-  | error e => simp [hcase, bind, Except.bind] at h
+  | error e => simp [hk, hcase, bind, Except.bind] at h
   | ok t =>
     obtain ⟨params, registration, evidence⟩ := t
-    simp only [hcase, bind, Except.bind] at h
+    simp only [hk, hcase, bind, Except.bind] at h
     refine ⟨params, registration, evidence, rfl, ?_⟩
     cases hv : (P.answer params registration evidence).verdict with
     | accept => exact ⟨rfl, by rw [hv] at h; exact h⟩

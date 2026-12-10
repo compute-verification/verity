@@ -6,7 +6,9 @@ id.
 module
 
 public import Poub.P2Protocol
+public import MemoryAttester.Session
 meta import Poub.P2Protocol
+meta import MemoryAttester.Session
 
 @[expose] public section
 
@@ -14,6 +16,7 @@ namespace Poub.P2RunSpec
 
 open Lean (Json ToJson toJson)
 open Flock
+open MemoryAttester (Coins CoinCommitment coinBytes indexOf opened openingsJson openingsOf UNOPENED)
 open Core (Party Held Message Order Spec Hosted)
 
 /-- The memory attester. -/
@@ -55,6 +58,7 @@ inductive Kind where
   | id
   | coins
   | hold
+  | commit
   | run (t i : Nat)
   | root (t i : Nat)
   | boundary (t : Nat)
@@ -63,17 +67,18 @@ inductive Kind where
   | record
   | signature
   | evidence
+  | opened
   deriving BEq, Inhabited, Repr
 
 def layout (a : P2Session.Auditor) : Array Kind := Id.run do
-  let mut out : Array Kind := #[.id, .coins, .hold]
+  let mut out : Array Kind := #[.id, .coins, .hold, .commit]
   for t in [0:a.windows] do
     for i in [0:a.passes] do
       out := (out.push (.run t i)).push (.root t i)
       if i == 0 && t > 0 then out := (out.push (.opening (t - 1))).push (.openings (t - 1))
     out := out.push (.boundary t)
   out := (out.push (.opening (a.windows - 1))).push (.openings (a.windows - 1))
-  out ++ #[.record, .signature, .evidence]
+  out ++ #[.record, .signature, .evidence, .opened]
 
 def placeOf (a : P2Session.Auditor) (k : Kind) : Nat := ((layout a).findIdx? (· == k)).getD 0
 
@@ -83,10 +88,17 @@ def COINS_AT : Nat := 1
 
 def HOLD_AT : Nat := 2
 
+def COMMIT_AT : Nat := 3
+
 def RUN_ID : Nat := 32
 
-/-- The attester's coins: one secret, from which each challenge and each sample's coins are derived. -/
-def SECRET : Nat := 64
+/-- The attester's secret, from which each challenge and each sample's coins are derived, is its coins' source
+(`MemoryAttester.Coins`): it commits to the secret's words before the first challenge and opens them after its
+signature. -/
+def WORDS : Nat := MemoryAttester.SOURCE / 8
+
+/-- A word of the secret is any 64-bit value. -/
+def WORD_VALUES : Nat := 2 ^ 64
 
 /-- The most bytes a root's line may be. -/
 def ROOT_LINE : Nat := 256
@@ -103,6 +115,17 @@ def WINDOW_DOMAIN : ByteArray := "verity/remote-bandwidth/window/v1".toUTF8.push
 def COIN_BLOCKS : Nat := 4
 
 def streamBase (node secret : ByteArray) : ByteArray := sha512 (STREAM_DOMAIN ++ node ++ secret)
+
+/-- The attester's secret, its coins' source. -/
+def secretOf (held : Held) : ByteArray := (Coins.of WORDS (held.bytes COINS_AT)).source
+
+/-- The secret's words, big-endian, each a coin the attester commits to. -/
+def words (secret : ByteArray) : Array Nat :=
+  (Array.range WORDS).map fun w => indexOf (secret.extract (8 * w) (8 * w + 8))
+
+/-- The attester's coin tree over its secret's words, under the run's id, and its commitment to it. -/
+def coined (held : Held) : V (MemoryAttester.CoinTree × CoinCommitment) :=
+  (Coins.of WORDS (held.bytes COINS_AT)).commit (held.bytes ID_AT) WORD_VALUES (words (secretOf held))
 
 /-- The challenger's coin at position `p` of its layout, whole. -/
 def coinAt (base : ByteArray) (p : Nat) : ByteArray := sha512 (base ++ Flock.be64 (COIN_BLOCKS * p).toUInt64)
@@ -133,7 +156,7 @@ def eventJ (kind : String) (now : Nat) (t : Option Nat) (coin : Option ByteArray
 its own timestamps (a window's start or boundary when it sent the message, a root when it received it), and its coins
 those its secret gives. -/
 def entries (a : P2Session.Auditor) (h : P2Session.Held) (held : Held) : Array Json := Id.run do
-  let base := streamBase h.reg.node (held.bytes COINS_AT)
+  let base := streamBase h.reg.node (secretOf held)
   let kinds := layout a
   let mut out := #[]
   for k in [0:held.size] do
@@ -198,7 +221,7 @@ def session (pp : Params) (held : Held) : V Running := do
     if s.failed.isSome then break
     s ← advance h s (← P2Protocol.lineOf e).op
     n := n + 1
-  pure ⟨h, s, all.extract 0 n, streamBase h.reg.node (held.bytes COINS_AT)⟩
+  pure ⟨h, s, all.extract 0 n, streamBase h.reg.node (secretOf held)⟩
 
 /-- Whether the session `r` was rejected: the attester then challenges and samples nothing more. -/
 def Running.ended (r : Running) : Bool := r.state.failed.isSome
@@ -320,9 +343,44 @@ def within (id : String) (o x : Json) : V Unit := do
     | _, _ => pure o
   if (← Flock.canon o) != (← Flock.canon x) then throw s!"{id}: {Core.Protocol.OUTPUTS}"
 
-/-- **The last round.** `P`'s check accepts the run's `case`, and what it publishes is the statement `x` at a span
-within the statement's (`within`). -/
+/-- The coins the log's events carry, in order, as the attester's secret `secret` gives them: each start and boundary's
+challenge and each close's sample. -/
+def logCoins (a : P2Session.Auditor) (node secret : ByteArray) (log : Array Json) : V (Array Json × Array Json) := do
+  let base := streamBase node secret
+  let mut logged := #[]
+  let mut given := #[]
+  let mut boundaries := 0
+  for e in log do
+    if e.getObjValD "op" != Json.str "p2_event" then continue
+    let ev := e.getObjValD "event"
+    let coin := match (← J.str ev "kind" "log.event") with
+      | "start" => some (challenge base 0)
+      | "boundary" => if boundaries + 1 < a.windows then some (challenge base (boundaries + 1)) else none
+      | "close" => some (sample a base ((ev.getObjValD "t").getNat?.toOption.getD 0))
+      | _ => none
+    if (← J.str ev "kind" "log.event") == "boundary" then boundaries := boundaries + 1
+    logged := logged.push (e.getObjValD "coin")
+    given := given.push ((coin.map fun c => Json.str (hexOf c)).getD .null)
+  pure (logged, given)
+
+/-- The attester's openings, which it sent the verifier after the evidence, open every word of its secret under the
+commitment it sent the verifier before the first challenge, under this run's id, and every coin the evidence's log
+carries is the one that secret gives; `UNOPENED` otherwise. -/
+def coinsOpened (pp : Params) (held : Held) : V Unit := do
+  let c ← CoinCommitment.ofJson (← Core.canonicalJson (held.bytes (placeOf pp.auditor .commit)))
+  let os ← openingsOf (← Core.canonicalJson (held.bytes (placeOf pp.auditor .opened)))
+  if c.session != held.bytes ID_AT || c.blocks != WORD_VALUES || c.k != WORDS || os.size != WORDS then throw UNOPENED
+  opened c os
+  let secret := os.foldl (fun out o => out ++ be64 o.index.toUInt64) .empty
+  let h ← P2Session.heldOf pp.registration
+  let log ← J.arr (← Core.canonicalJson (held.bytes (placeOf pp.auditor .evidence))) "log" "evidence"
+  let (logged, given) ← logCoins pp.auditor h.reg.node secret log
+  if logged != given then throw UNOPENED
+
+/-- **The last round.** The log's coins open under the attester's commitment (`coinsOpened`), `P`'s check accepts the
+run's `case`, and what it publishes is the statement `x` at a span within the statement's (`within`). -/
 def check (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit := do
+  coinsOpened pp held
   let (params, registration, evidence) ← case pp held
   let a := P.answer params registration evidence
   if a.verdict != .accept then throw (Core.Protocol.refusal a)
@@ -335,8 +393,11 @@ def fromAttester (compute : Held → Nat → V ByteArray) : Message Unit :=
 
 def message (pp : Params) : Kind → Message Unit
   | .id => .random .verifier [ATTESTER, .prover] RUN_ID
-  | .coins => .random ATTESTER [] SECRET
+  | .coins => .random ATTESTER [] (coinBytes WORDS)
   | .hold => fromAttester fun held _ => hold pp held
+  | .commit =>
+    { sender := ATTESTER, receivers := [.verifier], size := Core.Protocol.MOST, exact := false,
+      compute := fun view => do text (← coined view.held).2.toJson }
   | .run t i => fromAttester (run pp t i)
   | .root t i =>
     { sender := .prover, receivers := [ATTESTER], size := ROOT_LINE, exact := false, program := some RUN,
@@ -357,16 +418,22 @@ def message (pp : Params) : Kind → Message Unit
   | .evidence =>
     { sender := .prover, receivers := [.verifier], size := Core.Protocol.MOST, exact := false,
       compute := fun view => relayed pp (placeOf pp.auditor .record) view.held }
+  | .opened =>
+    { sender := ATTESTER, receivers := [.verifier], size := Core.Protocol.MOST, exact := false,
+      compute := fun view => do
+        let (tree, _) ← coined view.held
+        text (openingsJson ((Array.range WORDS).map tree.opening)) }
 
 /-- **PoUB-P2's order.** The verifier flips the run's id and sends it to the attester and the prover. The attester
-flips its secret, which it sends no one, and sends the prover the registration. In each window, for each pass, the
+flips its secret, which it sends no one, sends the prover the registration and sends the verifier its commitment to the
+secret (`coined`). In each window, for each pass, the
 attester sends the pass's challenge and the prover's device answers with its root; the attester's boundary leaves no
 sooner than the window's length after the window's first run, and after its last root, as `p2_parties.Verifier` asks
 a pass only after the root before it, so no root is late: a slow prover lengthens the span the check publishes, which
 `within` bounds. After the next window's first root, or the last window's deadline, the attester sends the window's
 samples and the prover's device opens them. Once the session rejects an entry the attester challenges and samples
 nothing more. The attester sends its log and its signature of the close, the prover relays the case's evidence to the
-verifier, and the verifier's bit is `check`. -/
+verifier, the attester opens its secret to the verifier, and the verifier's bit is `check`. -/
 def order (P : Core.Protocol) (pp : Params) (x : Json) : Order Unit :=
   (layout pp.auditor).foldr (fun k rest => .round (message pp k) fun _ => rest) (.last fun view => check P pp x view.held)
 
@@ -387,14 +454,15 @@ def hosted (P : Core.Protocol) : Hosted where
   statement j := pure j
   input _ := pure ()
 
-/-! The order at the auditor's `SESSION`: three rounds before the first run, each window's passes, boundary and
-openings, and the case's three rounds. The coins are the Python challenger's on the same secret (`p2_parties.Challenger`
+/-! The order at the auditor's `SESSION`: four rounds before the first run, each window's passes, boundary and
+openings, and the case's four rounds. The coins are the Python challenger's on the same secret (`p2_parties.Challenger`
 over `period._Stream`), at two windows and four samples a window, three coins a sample. -/
 
-#guard (layout P2Session.SESSION).size == 3 + 6 * (2 * 4 + 1) + 5 * 2 + 2 + 3
-#guard placeOf P2Session.SESSION (.boundary 0) == 3 + 2 * 4
+#guard (layout P2Session.SESSION).size == 4 + 6 * (2 * 4 + 1) + 5 * 2 + 2 + 4
+#guard placeOf P2Session.SESSION (.boundary 0) == 4 + 2 * 4
 #guard placeOf P2Session.SESSION (.opening 0) == placeOf P2Session.SESSION (.root 1 0) + 1
-#guard (layout P2Session.SESSION)[placeOf P2Session.SESSION .evidence + 1]? == none
+#guard placeOf P2Session.SESSION .opened == placeOf P2Session.SESSION .evidence + 1
+#guard (layout P2Session.SESSION)[placeOf P2Session.SESSION .opened + 1]? == none
 
 def TWO : P2Session.Auditor := { P2Session.SESSION with windows := 2, samples := 4 }
 def BASE : ByteArray :=

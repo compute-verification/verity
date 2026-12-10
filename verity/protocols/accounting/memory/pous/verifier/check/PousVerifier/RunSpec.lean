@@ -66,32 +66,16 @@ def recordAt (pp : Params) : Nat := exchangeAt (pp.warmups + pp.point.k)
 
 def SESSION_ID : Nat := 32
 
-def SOURCE : Nat := 64
-
 def INDEX : Nat := 8
 
-/-- The fresh bytes the attester flips for a session of `k` rounds: its coins' source, the coin tree's key, a salt
-for each coin, and its record's salt. -/
-def coinBytes (k : Nat) : Nat := SOURCE + HM96.keyBytes + k * HM96.saltBytes + RECORD_SALT_BYTES
+/-- The fresh bytes the attester flips for a session of `k` rounds: its coins (`MemoryAttester.Coins`) and its record's
+salt. -/
+def flipBytes (k : Nat) : Nat := coinBytes k + RECORD_SALT_BYTES
 
 def sessionOf (held : Held) : ByteArray := held.bytes SESSION_AT
 
-structure Flipped where
-  source : ByteArray
-  key : ByteArray
-  salts : Array ByteArray
-  recordSalt : ByteArray
-
-def Flipped.of (k : Nat) (bytes : ByteArray) : Flipped :=
-  let saltsAt := SOURCE + HM96.keyBytes
-  let key := bytes.extract SOURCE saltsAt
-  let top := HM96.keyBytes - 1
-  { source := bytes.extract 0 SOURCE
-    -- a coin tree's key has its top bit zero (`checkKey`)
-    key := key.set! top (key.get! top &&& 0x7f)
-    salts := (Array.range k).map fun j =>
-      bytes.extract (saltsAt + j * HM96.saltBytes) (saltsAt + (j + 1) * HM96.saltBytes)
-    recordSalt := bytes.extract (saltsAt + k * HM96.saltBytes) (saltsAt + k * HM96.saltBytes + RECORD_SALT_BYTES) }
+/-- The record's salt the attester flips after its coins. -/
+def recordSaltOf (k : Nat) (bytes : ByteArray) : ByteArray := bytes.extract (coinBytes k) (flipBytes k)
 
 /-- The challenge phase as the attester holds it after its coins. -/
 structure Phase where
@@ -103,27 +87,26 @@ structure Phase where
 /-- The attester's challenge phase: the session id is the verifier's, the root the setup's, the coins its own. -/
 def phase (pp : Params) (held : Held) : V Phase := do
   let session := sessionOf held
-  let flipped := Flipped.of pp.point.k (held.bytes COINS_AT)
+  let coins := Coins.of pp.point.k (held.bytes COINS_AT)
   let q := pp.point.params
-  let tree ← CoinTree.draw flipped.source session q.blocks pp.point.k flipped.key flipped.salts
+  let (tree, c) ← coins.commit session q.blocks (← sampleIndices coins.source session q.blocks pp.point.k)
   pure {
-    commitment := ⟨session, tree.root, flipped.key, q.blocks, pp.point.k, pp.point.limitNs, q.blockBytes,
-      pp.setup.root⟩
-    tree, recordSalt := flipped.recordSalt }
+    commitment := ⟨session, c.root, c.key, q.blocks, pp.point.k, pp.point.limitNs, q.blockBytes, pp.setup.root⟩
+    tree, recordSalt := recordSaltOf pp.point.k (held.bytes COINS_AT) }
 
 /-- The attester's coins, which it sends no one: its fresh bytes, and after them the index of each timed round, which
 it derives from them once. -/
 def coins (pp : Params) : Message Unit :=
-  { sender := ATTESTER, receivers := [], size := coinBytes pp.point.k + pp.point.k * INDEX
-    randomness := coinBytes pp.point.k
+  { sender := ATTESTER, receivers := [], size := flipBytes pp.point.k + pp.point.k * INDEX
+    randomness := flipBytes pp.point.k
     compute := fun view => do
-      let flipped := Flipped.of pp.point.k view.randomness
-      let indices ← sampleIndices flipped.source (sessionOf view.held) pp.point.params.blocks pp.point.k
+      let coins := Coins.of pp.point.k view.randomness
+      let indices ← sampleIndices coins.source (sessionOf view.held) pp.point.params.blocks pp.point.k
       pure (indices.foldl (fun bytes i => bytes ++ Flock.be64 i.toUInt64) view.randomness) }
 
 /-- The block the attester names in timed round `j`, as it sends it. -/
 def index (pp : Params) (j : Nat) (held : Held) : ByteArray :=
-  let first := coinBytes pp.point.k + j * INDEX
+  let first := flipBytes pp.point.k + j * INDEX
   (held.bytes COINS_AT).extract first (first + INDEX)
 
 /-- The party's timestamp of entry `i`. -/
@@ -144,10 +127,11 @@ def ended (pp : Params) (held : Held) : String := if (lateRound pp held pp.point
 
 /-- The challenged rounds' records, from the attester's own timestamps: when it sent each index and when it received
 each block. -/
-def rounds (pp : Params) (held : Held) (tree : CoinTree) : Array MemoryAttester.Round :=
+def rounds (pp : Params) (held : Held) : Array MemoryAttester.Round :=
   (Array.range (revealed pp held)).map fun j =>
     let place := exchangeAt (pp.warmups + j)
-    ⟨j, tree.indices[j]!, stamp held place, stamp held (place + 1), MemoryAttester.blockDigest (held.bytes (place + 1))⟩
+    ⟨j, indexOf (held.bytes place), stamp held place, stamp held (place + 1),
+      MemoryAttester.blockDigest (held.bytes (place + 1))⟩
 
 def text (j : Json) : V ByteArray := do pure (← Flock.canon j).toUTF8
 
@@ -155,14 +139,15 @@ def text (j : Json) : V ByteArray := do pure (← Flock.canon j).toUTF8
 def record (pp : Params) (held : Held) : V ByteArray := do
   let ph ← phase pp held
   text (Json.mkObj [("ended", .str (ended pp held)),
-    ("openings", .arr ((Array.range (revealed pp held)).map fun j => (ph.tree.opening j).toJson)),
-    ("rounds", .arr ((rounds pp held ph.tree).map MemoryAttester.Round.toJson)), ("salt", .str (Flock.hexOf ph.recordSalt))])
+    ("openings", .arr ((Array.range (revealed pp held)).map fun j =>
+      (ph.tree.openingAt j (indexOf (held.bytes (exchangeAt (pp.warmups + j))))).toJson)),
+    ("rounds", .arr ((rounds pp held).map MemoryAttester.Round.toJson)), ("salt", .str (Flock.hexOf ph.recordSalt))])
 
 /-- What the attester's device signs: the session id, then the record's digest (`message`). -/
 def signed (pp : Params) (held : Held) : V ByteArray := do
   let ph ← phase pp held
   pure (ph.commitment.session ++
-    (← MemoryAttester.message ph.commitment ph.recordSalt (ended pp held) (rounds pp held ph.tree)))
+    (← MemoryAttester.message ph.commitment ph.recordSalt (ended pp held) (rounds pp held)))
 
 /-- The session as the prover relays it, from the three messages of the attester's it holds: the commitment, the
 record and the signature, in the form the check reads (`Run.ChallengePhaseRecord`). -/
@@ -282,8 +267,8 @@ private def opens (fresh : ByteArray) : Bool :=
       verifyCoin ph.commitment (ph.tree.opening j) && index TOY j held == Flock.be64 ph.tree.indices[j]!.toUInt64
   | .error _ => false
 
-#guard opens (bytesOf (coinBytes TOY.point.k) 0xff)
-#guard opens (bytesOf (coinBytes TOY.point.k) 0x01)
+#guard opens (bytesOf (flipBytes TOY.point.k) 0xff)
+#guard opens (bytesOf (flipBytes TOY.point.k) 0x01)
 
 /-! A timed answer past the limit on the attester's clock is its round's last challenge: the record ends late after it,
 and the verifier refuses evidence signed so by name. -/

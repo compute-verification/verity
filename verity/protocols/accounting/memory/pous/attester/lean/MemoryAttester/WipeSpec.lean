@@ -104,17 +104,18 @@ def ACK_AT : Nat := 3
 
 def COINS_AT : Nat := 4
 
-/-- The place of read `j`'s index. Its answer is at the next place. -/
-def readAt (j : Nat) : Nat := 5 + 2 * j
+def COMMIT_AT : Nat := 5
 
-/-- The place of the attester's record. Its signature is at the next place, and the evidence after it. -/
+/-- The place of read `j`'s index. Its answer is at the next place. -/
+def readAt (j : Nat) : Nat := 6 + 2 * j
+
+/-- The place of the attester's record. Its signature is at the next place, the evidence after it, and the attester's
+openings of its coins after that. -/
 def recordAt (pp : Params) : Nat := readAt pp.wipe.k
 
 def SESSION_ID : Nat := 32
 
 def SECRET : Nat := 32
-
-def COIN : Nat := 32
 
 def INDEX : Nat := 8
 
@@ -125,18 +126,16 @@ def commitment (pp : Params) (session : ByteArray) : StreamedWipe.Commitment := 
 def attesterKey (pp : Params) (held : Held) : ByteArray :=
   key ((held.bytes SECRET_AT).extract 0 SECRET) pp.server (held.bytes SESSION_AT)
 
+/-- The attester's coins (`MemoryAttester.Coins`), from the fresh bytes it flips. -/
+def coinsOf (pp : Params) (held : Held) : Coins := Coins.of pp.wipe.k (held.bytes COINS_AT)
+
 /-- The label read `j` names. -/
 def index (pp : Params) (j : Nat) (held : Held) : V Nat :=
-  coinIndex (held.bytes COINS_AT) pp.server (held.bytes SESSION_AT) pp.wipe.labels j
+  coinIndex (coinsOf pp held).source pp.server (held.bytes SESSION_AT) pp.wipe.labels j
 
-def wrong (j : Nat) : String := s!"wipe: read {j}'s answer is not its label"
-
-/-- The attester's check of read `j`'s answer against its own label: a wrong answer is its abort. -/
-def answered (pp : Params) (j : Nat) (held : Held) : V Unit := do
-  if held.bytes (readAt j + 1) != label (attesterKey pp held) (← index pp j held) then throw (wrong j)
-
-/-- The party's timestamp of entry `i`. -/
-def stamp (held : Held) (i : Nat) : Nat := (held[i]?.join.map (·.time)).getD 0
+/-- The attester's coin tree over the labels its reads name, and its commitment to it. -/
+def coined (pp : Params) (held : Held) : V (CoinTree × CoinCommitment) := do
+  (coinsOf pp held).commit (held.bytes SESSION_AT) pp.wipe.labels (← (Array.range pp.wipe.k).mapM (index pp · held))
 
 /-- The first of the first `n` reads whose answer reached the attester more than `limitNs` after it sent the index,
 on its own clock. -/
@@ -148,6 +147,20 @@ def revealed (pp : Params) (held : Held) : Nat := ((lateRead pp held pp.wipe.k).
 
 /-- How the session ended: late at a late read, complete otherwise. -/
 def ended (pp : Params) (held : Held) : String := if (lateRead pp held pp.wipe.k).isSome then LATE else COMPLETE
+
+/-- The attester's openings of the coins of the reads it challenged, at the labels it sent. -/
+def openings (pp : Params) (held : Held) : V (Array CoinOpening) := do
+  let (tree, _) ← coined pp held
+  pure ((Array.range (revealed pp held)).map fun j => tree.openingAt j (indexOf (held.bytes (readAt j))))
+
+def wrong (j : Nat) : String := s!"wipe: read {j}'s answer is not its label"
+
+/-- The attester's check of read `j`'s answer against its own label: a wrong answer is its abort. -/
+def answered (pp : Params) (j : Nat) (held : Held) : V Unit := do
+  if held.bytes (readAt j + 1) != label (attesterKey pp held) (← index pp j held) then throw (wrong j)
+
+/-- The party's timestamp of entry `i`. -/
+def stamp (held : Held) (i : Nat) : Nat := (held[i]?.join.map (·.time)).getD 0
 
 /-- The challenged reads' batch records, from the attester's own timestamps: when it sent each index and when it
 received each answer, and whether the answer is wrong. A wrong answer in time never reaches the record (`answered`);
@@ -214,9 +227,22 @@ def accepts (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit 
   let (params, committed, evidence) ← case pp held
   Core.Protocol.accepted (P.answer params committed evidence) x
 
-/-- **The last round.** The evidence's session is on time (`onTime`), and `accepts`. -/
+/-- The attester's openings, which it sent the verifier after the evidence, open under the commitment it sent the
+verifier before its first read, one for each read the evidence's session records, and are of this session's reads;
+`UNOPENED` otherwise. -/
+def coinsOpened (pp : Params) (held : Held) : V Unit := do
+  let c ← CoinCommitment.ofJson (← Core.canonicalJson (held.bytes COMMIT_AT))
+  let os ← openingsOf (← Core.canonicalJson (held.bytes (recordAt pp + 3)))
+  let reads := ((← WipeProtocol.decodeEvidence (held.bytes (recordAt pp + 2))).signed.map (·.batches.size)).getD 0
+  if c.session != held.bytes SESSION_AT || c.blocks != pp.wipe.labels || c.k != pp.wipe.k || os.size != reads then
+    throw UNOPENED
+  opened c os
+
+/-- **The last round.** The evidence's session is on time (`onTime`), its reads open under the attester's commitment
+(`coinsOpened`), and `accepts`. -/
 def check (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit := do
   onTime (held.bytes (recordAt pp + 2))
+  coinsOpened pp held
   accepts P pp x held
 
 /-- A message of the attester's to the prover that Lean computes whole. -/
@@ -240,10 +266,12 @@ def read (pp : Params) (j : Nat) (next : Order Unit) : Order Unit :=
 
 /-- **The wipe's order.** The verifier flips the session id and sends it to the attester and the prover. The attester
 flips its secret and its record's salt, which it sends no one, and sends the fill, every label of the key its secret
-gives. The prover's device keeps it and acks. The attester flips its coin secret, which it sends no one; in each of the
-`k` reads it names a label and the prover answers with it; the attester times each answer against `limitNs` and
-challenges nothing after a late one (`challenge`). The attester sends its record, late or complete, and then its
-signature of it, the prover sends the verifier the evidence, and the verifier's bit is `check`. -/
+gives. The prover's device keeps it and acks. The attester flips its coins, which it sends no one, and sends the
+verifier its commitment to them (`coined`); in each of the `k` reads it names a label and the prover answers with it;
+the attester times each answer against `limitNs` and challenges nothing after a late one (`challenge`). The attester
+sends its record, late or complete, and then its signature of it, the prover sends the verifier the evidence, the
+attester sends the verifier its openings of the reads it challenged (`openings`), and the verifier's bit is
+`check`. -/
 def order (P : Core.Protocol) (pp : Params) (x : Json) : Order Unit :=
   .round (.random .verifier [ATTESTER, .prover] SESSION_ID) fun _ =>
   .round (.random ATTESTER [] (SECRET + RECORD_SALT_BYTES)) fun _ =>
@@ -251,12 +279,16 @@ def order (P : Core.Protocol) (pp : Params) (x : Json) : Order Unit :=
     fun _ =>
   .round { sender := .prover, receivers := [ATTESTER], size := 1, program := some ACK,
            compute := fun view => pure (view.held.bytes FILL_AT) } fun _ =>
-  .round (.random ATTESTER [] COIN) fun _ =>
+  .round (.random ATTESTER [] (coinBytes pp.wipe.k)) fun _ =>
+  .round { sender := ATTESTER, receivers := [.verifier], size := Core.Protocol.MOST, exact := false,
+           compute := fun view => do text (← coined pp view.held).2.toJson } fun _ =>
   (List.range pp.wipe.k).foldr (read pp) <|
   .round (fromAttester Core.Protocol.MOST (record pp) (exact := false)) fun _ =>
   .round { fromAttester Core.Protocol.MOST (signed pp) (exact := false) with program := some SIGN } fun _ =>
   .round { sender := .prover, receivers := [.verifier], size := Core.Protocol.MOST, exact := false,
            compute := fun view => relayed pp view.held } fun _ =>
+  .round { sender := ATTESTER, receivers := [.verifier], size := Core.Protocol.MOST, exact := false,
+           compute := fun view => do text (openingsJson (← openings pp view.held)) } fun _ =>
   .last fun view => check P pp x view.held
 
 /-- **The wipe's run as a spec**, under `P`'s id: the statement is what `P`'s check publishes
@@ -292,7 +324,7 @@ private def TOY : Params := ⟨"n0".toUTF8, ⟨4, 3, 1, 1000, #[("gpu", 4 * LABE
 
 private def attesterHeld (answers : List ByteArray) : Held :=
   #[some ⟨bytesOf SESSION_ID 5, 0⟩, some ⟨bytesOf (SECRET + RECORD_SALT_BYTES) 6, 0⟩, none, none,
-    some ⟨bytesOf COIN 7, 0⟩] ++ (answers.flatMap fun a => [some ⟨bytesOf INDEX 0, 0⟩, some ⟨a, 0⟩]).toArray
+    some ⟨bytesOf (coinBytes 3) 7, 0⟩, none] ++ (answers.flatMap fun a => [some ⟨bytesOf INDEX 0, 0⟩, some ⟨a, 0⟩]).toArray
 
 private def labelOf (j : Nat) : ByteArray :=
   match index TOY j (attesterHeld []) with
@@ -311,7 +343,7 @@ batch counting a wrong answer, and the verifier refuses evidence signed so by na
 /-- What the attester holds once reads were sent and answered, each answer with the times it was sent and answered. -/
 private def timedHeld (answers : List (ByteArray × Nat × Nat)) : Held :=
   #[some ⟨bytesOf SESSION_ID 5, 0⟩, some ⟨bytesOf (SECRET + RECORD_SALT_BYTES) 6, 0⟩, none, none,
-    some ⟨bytesOf COIN 7, 0⟩] ++ (answers.flatMap fun (a, s, r) => [some ⟨bytesOf INDEX 0, s⟩, some ⟨a, r⟩]).toArray
+    some ⟨bytesOf (coinBytes 3) 7, 0⟩, none] ++ (answers.flatMap fun (a, s, r) => [some ⟨bytesOf INDEX 0, s⟩, some ⟨a, r⟩]).toArray
 
 private def LATE_HELD : Held :=
   timedHeld [(labelOf 0, 0, 1000), (bytesOf LABEL_BYTES 0, 1000, 2001), (.empty, 2001, 2002)]

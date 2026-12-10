@@ -9,14 +9,14 @@ public import Proofs.Properties.Pous.Component
 /-!
 # The wipe's spec is sound: the proofs
 
-The wipe's order is the session id the verifier flips, four rounds it is no party to, the `k` reads, which it is no
-party to either (`Core.Spec.lastHeld_foldr`), two more, the evidence the prover relays to it and the last round. So a
-walk of the verifier's that reaches the last round read the session id at place 0 and the evidence at `recordAt + 2`,
-and holds those two there (`lastHeld_wipe`); the case the last round reads depends on those bytes alone
-(`case_bytes`). The last round's late refusal is before the check (`accepts_of_check`), and where the check accepts
-that case, `Pous.Component.SecurityProofs.wipeAccepts` gives `RunHeld` of
-what it decodes to (`runHeld_of_accepted`), and that is `holds`, by `Core.Spec.soundOfAccepted`; the entry's last
-round holds the spec's check and more (`Properties.Remote.Policy.entry_accepted`), which is `entryHolds`.
+The wipe's order is the session id the verifier flips, four rounds it is no party to, the attester's commitment to its
+coins, the `k` reads, which it is no party to (`Core.Spec.lastHeld_foldr`), two more, the evidence the prover relays
+to it, the attester's openings and the last round. So a walk of the verifier's that reaches the last round read the
+session id at place 0 and the evidence at `recordAt + 2`, and holds those two there (`lastHeld_wipe`); the case the
+last round reads depends on those bytes alone (`case_bytes`). The last round's late and coin refusals are before the
+check (`accepts_of_check`), and where the check accepts that case, `Pous.Component.SecurityProofs.wipeAccepts` gives
+`RunHeld` of what it decodes to (`runHeld_of_accepted`), and that is `holds`, by `Core.Spec.soundOfAccepted`; the
+entry's last round holds the spec's check and more (`Properties.Remote.Policy.entry_accepted`), which is `entryHolds`.
 -/
 
 @[expose] public section
@@ -47,26 +47,39 @@ theorem lastHeld_wipe {P : Protocol} {pp : WipeSpec.Params} {x : Json} {d : Devi
   have h0 := lastHeld_bytes d _ _ _ _ _ _ _ hl 0 (by simp)
   have hl := lastHeld_skip (lastHeld_skip (lastHeld_skip (lastHeld_skip hl (by rfl)) (by rfl)) (by rfl))
     (by rfl)
+  rw [LastHeld, if_pos (by rfl)] at hl
+  obtain ⟨-, -, -, hl⟩ := hl
   obtain ⟨h₀, hs₀, hl⟩ := lastHeld_foldr (WipeSpec.read pp) 2
     (fun _ _ _ h _ _ hl => ⟨_, by simp, lastHeld_skip (lastHeld_skip hl (by rfl)) (by rfl)⟩) _ _ _ _ _ _ hl
   have hl := lastHeld_skip (lastHeld_skip hl (by rfl)) (by rfl)
   rw [LastHeld, if_pos (by rfl)] at hl
   obtain ⟨-, e, he, hl⟩ := hl
-  rw [LastHeld] at hl
-  obtain ⟨-, rfl, hc⟩ := hl
   have hsz : ((h₀.push none).push none).size = WipeSpec.recordAt pp + 2 := by
     simp [hs₀, WipeSpec.recordAt, WipeSpec.readAt]
-  refine ⟨s, e, hs, hsz ▸ he, ?_, hsz ▸ bytes_push_size _ _, hc⟩
-  rw [show WipeSpec.SESSION_AT = 0 from rfl, h0]
-  simp [Held.bytes]
+  have hbe := lastHeld_bytes d _ _ _ _ _ _ _ hl (WipeSpec.recordAt pp + 2) (by rw [Array.size_push, hsz]; omega)
+  rw [LastHeld, if_pos (by rfl)] at hl
+  obtain ⟨-, -, -, hl⟩ := hl
+  rw [LastHeld] at hl
+  obtain ⟨-, rfl, hc⟩ := hl
+  refine ⟨s, e, hs, ?_, ?_, ?_, hc⟩
+  · rw [hsz, message_without_ne (by simp [WipeSpec.recordAt, WipeSpec.readAt] <;> omega)] at he
+    exact he
+  · rw [show WipeSpec.SESSION_AT = 0 from rfl, h0]
+    simp [Held.bytes]
+  · rw [hbe, ← hsz]
+    exact bytes_push_size _ _
 
-/-- **The last round accepts** only where the check accepts: the late refusal (`WipeSpec.onTime`) is before it. -/
+/-- **The last round accepts** only where the check accepts: the late refusal (`WipeSpec.onTime`) and the coins'
+(`WipeSpec.coinsOpened`) are before it. -/
 theorem accepts_of_check {P : Protocol} {pp : WipeSpec.Params} {x : Json} {h : Held}
     (hc : WipeSpec.check P pp x h = .ok ()) : WipeSpec.accepts P pp x h = .ok () := by
   unfold WipeSpec.check at hc
   cases ho : WipeSpec.onTime (h.bytes (WipeSpec.recordAt pp + 2)) with
   | error _ => simp [ho, bind, Except.bind] at hc
-  | ok _ => simpa [ho, bind, Except.bind] using hc
+  | ok _ =>
+    cases hk : WipeSpec.coinsOpened pp h with
+    | error _ => simp [ho, hk, bind, Except.bind] at hc
+    | ok _ => simpa [ho, hk, bind, Except.bind] using hc
 
 /-- An accepting last move of the wipe's spec, on a run's log up to its bit, gives `RunHeld` of the run. -/
 theorem runHeld_of_accepted {pp : WipeSpec.Params} {x : Json} {log : Log}
