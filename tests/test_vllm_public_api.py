@@ -116,6 +116,9 @@ PUBLIC = {
                                   "capture writes about one eager execution, which benchmarks/one_stage's a11 reads",
     "verity_vllm.observe.log": "I2: the observation log's reader (read_log, split_steps, header_of), with no GPU and no "
                                "vLLM, which benchmarks/one_stage's a11 reads",
+    "verity_vllm.check.match.call_eval": "I2: a folded Call evaluated on its captured operands and held to the capture's output "
+                                         "snapshots (operands, call_twin, producer_words, write_events), which "
+                                         "benchmarks/one_stage's a11 runs",
     "verity_vllm.observe.fold.fold": "I2: the fold of an observation log and a profile into an unexpanded Program (fold, "
                                      "FoldResult, summarize), which benchmarks/one_stage's a11 runs",
     "verity_vllm.program.predict.step_needs": "I7: what the DSA decoder calls for one served engine step at its launch, each "
@@ -396,8 +399,6 @@ KNOWN = frozenset({
 KNOWN_PRIVATE = frozenset({
     ('verity_vllm.check.fold_compare', '_NP'),
     ('verity_vllm.check.fold_compare', '_attach_specs'),
-    ('verity_vllm.check.fold_compare', '_component_ranges'),
-    ('verity_vllm.check.fold_compare', '_in_place'),
     ('verity_vllm.compiler.served_tie', '_bits'),
     ('verity_vllm.compiler.served_tie', '_int'),
     ('verity_vllm.definitions.registry.hopper', '_BoundPrims'),
