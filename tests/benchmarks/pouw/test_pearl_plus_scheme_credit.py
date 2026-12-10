@@ -14,7 +14,7 @@ from verity.protocols.accounting.compute.pouw.prover.schemes.pearl_c import Pear
 from verity.protocols.accounting.compute.pouw.prover.schemes.pearl_c_work import UnitRecord
 from verity.protocols.accounting.compute.pouw.verifier.protocol import Matmul, Shape
 
-VERIFY_RUN = Path(__file__).resolve().parents[3] / "benchmarks" / "pouw" / "pearl_c_vllm" / "verify_run.py"
+VERIFY_RUN = Path(__file__).resolve().parents[3] / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "prover" / "clear" / "verify_run.py"
 
 
 def _verify_run():

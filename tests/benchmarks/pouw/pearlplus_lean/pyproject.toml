@@ -12,7 +12,7 @@ parallel = true
 workers = 2
 # `lake build pouw-pearlplus` reads the package and what it requires by path, all under verity/core; the passes are
 # test_pearl_c_vllm's (`proved_pass`), which loads the sm_120 kernel's run and fixture, the simt twin, the hash-decode and
-# sm_90 prefill tests at import, the reference verifier and its give-up (pearl_c_vllm) over the clear audit, and
+# sm_90 prefill tests at import, the reference verifier beside the clear audit (clear) and its give-up (pearl_c_vllm), and
 # pearl_c_sm90 (the H100 kernel bench_arm names, the give-up's device path) with the run result and settings it reads, and
 # verity_torch's Pearl-C device run (its package files and pearl_c), which test_pearl_c_vllm imports.
 inputs = ["verity", "adapters/torch/verity_torch/__init__.py", "adapters/torch/verity_torch/pouw/__init__.py",

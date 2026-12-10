@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parent / "pearl_c_vllm")]
+sys.path[:0] = [str(HERE), str(HERE.parents[2] / "verity/protocols/accounting/compute/pouw/prover/clear")]
 
 import fast_tile  # noqa: E402
 from of_record_lean import Record  # noqa: E402

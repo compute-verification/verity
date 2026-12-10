@@ -118,7 +118,7 @@ def load(name: str, path: Path):
 
 R = load("pearl_c_sm120_run", KERNEL / "run.py")
 F = load("pearl_c_sm120_fixture", POUW / "pearl_c_sm120" / "fixture.py")
-VR = load("pearl_c_vllm_verify_run", POUW / "pearl_c_vllm" / "verify_run.py")
+VR = load("pearl_c_vllm_verify_run", Path(__file__).resolve().parents[3] / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "prover" / "clear" / "verify_run.py")
 SD = load("pearl_c_vllm_served_inert_work", POUW / "pearl_c_vllm" / "served_inert_work.py")
 #: the device path's schemes whose device record is a variant of KERNEL's pipeline (pearl_c_sm90 runs h100's)
 KERNEL_SCHEMES = sorted(s for s in kernel_names("pearl-c") if SchemeId.parse(s).device in R.VARIANT_G)

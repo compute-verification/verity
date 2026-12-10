@@ -142,6 +142,8 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_c
           "benchmarks/harness/verity_bench/__init__.py", "verity/protocols/accounting/compute/pouw/prover/clear/clear_audit.py",
           "verity/protocols/accounting/compute/pouw/prover/clear/clear_work.py",
           "verity/protocols/accounting/compute/pouw/prover/clear/__init__.py",
+          "verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py",
+          "verity/protocols/accounting/compute/pouw/prover/clear/fast_tile.py",
           "verity/circuits/ops/boolean/versions.py", "benchmarks/pouw", "calibration/pouw",
           "benchmarks/harness/verity_bench/schemes.py", "verity/protocols/run/__init__.py",
           "verity/protocols/run/schemes.py", "verity/protocols/accounting/scheme.py",
