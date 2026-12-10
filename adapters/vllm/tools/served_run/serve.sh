@@ -11,7 +11,8 @@
 # it), and with ALLREDUCE_ARGS the TP8 all-reduce capture's allreduce/ and allreduce.log. TOPK_EXT=1 builds the canonical
 # selectors for the card first (build_ext.log), so the arms on the canonical pass serve canonical-ext (serve_tax.arm_env;
 # where the build fails, the canonical pass), and with TOPK_UNITS=1 times every pass at decode and prefill shapes after
-# the serve (units-{decode,prefill}/). HISTORY=1 then serves the replayed pass's first request under each engine
+# the serve (units-{decode,prefill}/), and with TOPK_SHARE=1 the canonical selectors' added time over the indexer's
+# own at GLM-5.3's shapes (share/, benchmarks/dsa_topk/stress.py share). HISTORY=1 then serves the replayed pass's first request under each engine
 # history (benchmarks/serve_tax/history.py) into history/; KEEP_PRIVATE=1 copies what the serve kept on the node into
 # private/. KV_WRITES=VARIANT,... runs the KV-writes probe (benchmarks/serve_tax/kv_writes.py) into kv_writes/ before
 # the serve, and with ARM=none the job serves nothing else. PARTS="NAME:K=V K=V;NAME:..." serves each part in turn
@@ -155,6 +156,12 @@ if [ -n "${VERITY_DSA_TOPK_EXT:-}" ] && [ "${TOPK_UNITS:-0}" = 1 ]; then
       --ext "$VERITY_DSA_TOPK_EXT" --out "$OUT/units-$shapes" > "$OUT/units-$shapes.log" 2>&1
     log "top-k units $shapes: exit $? $(tail -n 1 "$OUT/units-$shapes.log" | cut -c1-300)"
   done
+fi
+if [ -n "${VERITY_DSA_TOPK_EXT:-}" ] && [ "${TOPK_SHARE:-0}" = 1 ]; then
+  left=$(( ${SLURM_JOB_END_TIME:-$(( $(date +%s) + 3600 ))} - 12 * 60 - $(date +%s) ))
+  CUDA_VISIBLE_DEVICES=0 timeout "$left" "$VENV/bin/python" benchmarks/dsa_topk/stress.py share --variants ext \
+    --ext "$VERITY_DSA_TOPK_EXT" --out "$OUT/share" > "$OUT/share.log" 2>&1
+  log "top-k share: exit $? $(tail -n 1 "$OUT/share.log" | cut -c1-300)"
 fi
 [ -z "${FLASHINFER_WORKSPACE_BASE:-}" ] || log "kernel caches: $(du -sh "$FLASHINFER_WORKSPACE_BASE" 2>/dev/null | cut -f1) in $FLASHINFER_WORKSPACE_BASE"
 exit $rc
