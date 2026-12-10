@@ -493,7 +493,7 @@ def served_gate_spec(tp, K: int, N: int, M: int, tier: str) -> tuple[Any, tuple[
     from verity_vllm.definitions.registry import bf16_gemm_check
     from verity_vllm.program.frontend.rules.vllm_bindings.observations import active_device_name
 
-    if tp.batch_invariant or T.kernel_refusal(tp, "router_gemm", "cutedsl_ll_bf16") is not None:
+    if tp.batch_invariant or T.kernel_refusal(tp, "router_gemm") is not None:
         return None
     kernel, statics = T.router_gemm_tier(tp, M, K, N)
     if (kernel == "cublas") != (tier == GATE_CUBLAS):

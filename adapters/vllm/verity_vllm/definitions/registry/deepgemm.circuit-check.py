@@ -25,4 +25,7 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
         # the sm_100 linear over two k blocks and a partial weight block, and its byte quant alone
         ("DeepGemmFp8LinearMxf8_v1", lambda: bind(deepgemm.DeepGemmFp8LinearMxf8, K=256, N=192)),
         ("Fp8GroupQuantUe8m0Byte_v1", lambda: bind(deepgemm.Fp8GroupQuantUe8m0Byte, K=256)),
+        # the sm_100 GEMM over the served per-row scale bytes: two k blocks in one padded word, and four in one whole word
+        ("ScaledMmMxf8Rows_v1", lambda: bind(deepgemm.ScaledMmMxf8Rows, K=256, N=3)),
+        ("ScaledMmMxf8Rows_v1/whole_word", lambda: bind(deepgemm.ScaledMmMxf8Rows, K=512, N=2)),
     ]
