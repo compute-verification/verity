@@ -25,7 +25,7 @@ Two phases, so that the card is held only while the kernel runs:
 GO = the gate, no error, every launch deterministic, every byte of the cache outside the slotted rows still 0xA5, both modes'
 words equal, the PTX of both FP8 specialisations the pinned code (PTX_CODE_SHA256), every row of both cases equal to the
 Definition in all 656 bytes and in kv_c_out and k_pe_out, and to the two registered Definitions, and every corner of CORNERS
-reached.  The record, <out>/glm53_ds_mla_write_capture.json, carries `ok` and the digest `records.property_record.digest_of` takes.
+reached.  The record, <out>/glm53_ds_mla_write_capture.json, is the property record `glm53_ds_mla_write_capture` (`records.property_record`).
 
 `--layout fp8` (the gpu phase; compare reads it from gpu.json) writes the standard `fp8` layout the FlashInfer sparse MLA backend
 reads instead, 576 bytes a token, each case at each k_scale of FP8_SCALES: every row against `dsa_ds_mla.DsaLatentRowFp8_v1{KVL=512,
@@ -58,7 +58,7 @@ from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties import glm53_dsa_capture_gpu as DS
 from tests.properties import glm53_fused_rmsnorm_capture_gpu as FR
-from verity_vllm.records.property_record import digest_of
+from verity_vllm.records.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/glm53-ds-mla-write-capture/v1"
 RECORD = "glm53_ds_mla_write_capture.json"
@@ -414,8 +414,7 @@ def compare_phase(outdir: Path, workers: int) -> int:
         print(f"[ds-mla-write] {case}: tokens={s['tokens']} slotted={s['slotted']} rows_differ={json.dumps(rows)} "
               f"differ={json.dumps(s['differ'])} bytes_differ={json.dumps(s['differ_bytes'])} first={json.dumps(s['first'])} "
               f"corners={json.dumps(s['corners'])}", flush=True)
-    doc["ok"] = _verdict(doc, gpu)
-    doc["digest"] = digest_of(doc)
+    doc = seal_record(doc, _verdict(doc, gpu))
     (outdir / RECORD).write_text(json.dumps(doc, indent=1, default=str) + "\n")
     tokens = sum(s["tokens"] for s in doc["summary"].values())
     differ = sum(v for s in doc["summary"].values() for k, v in s["differ"].items() if k.endswith("/rows"))

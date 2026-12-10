@@ -182,6 +182,10 @@ tests = ["lint/test_p16_cli_callers.py"]
 paths = ["adapters/vllm/tools"]
 
 [[tool.verity.tests.reads]]
+tests = ["properties/test_record.py"]
+paths = ["tests/adapters/vllm/tests/properties"]
+
+[[tool.verity.tests.reads]]
 tests = ["lint/test_ratchet.py"]
 paths = ["tests/adapters/vllm/tests/lint"]
 

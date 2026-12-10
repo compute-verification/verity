@@ -95,6 +95,25 @@ REGISTRY: dict[str, Property] = {p.name: p for p in (
              "DsaTopKShortRow_v1, and every compared FA3 sparse output SparseMlaHead_v1 at its row's valid count, bit for bit; "
              "where FA3 splits a row's keys, SparseMlaHeadSplit_v1 at its split count in the launch (launch_num_splits) in its place; "
              "the k_pe and q_pe RoPE words are each one named contraction."),
+    Property("glm53_ds_mla_write_capture", "verity-vllm/glm53-ds-mla-write-capture/v1",
+             "On the capture's Hopper GPU, vLLM's fused_norm_rope writes GLM-5.3's MLA cache under fp8_ds_mla (656 bytes a token), "
+             "with the indexer and without, deterministically and at the slotted rows alone, from the pinned PTX, and every "
+             "written row equals DsaLatentRowDsMla_v1{KVL=512,R=64,TILE=128,EPS=1e-05} in all 656 bytes, its kv_c_out and k_pe_out "
+             "DsaRMSNorm_v1{N=512} and RoPEHeadGptJ_v2{D=64}, bit for bit, on served and planted rows that reach every corner; "
+             "under the fp8 layout, DsaLatentRowFp8_v1 in all 576 bytes at each k_scale."),
+    Property("glm53_flashmla_fp8_capture", "verity-vllm/glm53-flashmla-fp8-capture/v1",
+             "On the capture's cc 9.0, 132-SM GPU, FlashMLA's sparse FP8 decode at its V32 instance, as vLLM's "
+             "FlashMLASparseImpl._forward_fp8_kv_mixed_batch calls it on one TP8 rank of GLM-5.3 over an fp8_ds_mla cache written "
+             "by vLLM's own write, writes every output word deterministically, its planner's metadata equals "
+             "flashmla_twin.sched_meta, and every output word of every token equals flashmla_dsv32_twin.decode at the step's "
+             "SPLITS, the sampled tokens' real heads FlashMlaV32Decode_v1 at GLM-5.3's statics, bit for bit."),
+    Property("dsv4_flashmla_capture", "verity-vllm/dsv4-flashmla-capture/v1",
+             "On the capture's cc 9.0, 132-SM GPU, vLLM selects DeepseekV4FlashMLAAttention on its vendored FlashMLA interface, and "
+             "at DeepSeek-V4-Pro's TP8 statics (16 heads padded to 64, the 128-token window over an fp8_ds_mla cache, compress "
+             "ratios 4 and 128, the sink) the sparse decode and its combine write every word deterministically, the planner's "
+             "metadata equals flashmla_twin.sched_meta, every decode output word flashmla_twin.decode at the token's SPLITS, every "
+             "word of the K-cache gather's workspace and of flash_mla_sparse_fwd's prefill output the prefill twin's, and the "
+             "sampled tokens' real heads FlashMlaDecode_v1, FlashMlaGatherRow_v1 and FlashMlaPrefill_v1, bit for bit."),
     Property("glm53_fa3_prefill_capture", "verity-vllm/glm53-fa3-prefill-capture/v3",
              "On the capture's Hopper GPU, vLLM selects FA3 for GLM-5.3's dense MHA prefill at head dim 256 and its "
              "FlashAttnPrefillBackend runs FA3 with v unpadded at scale 256^-0.5, MUFU ex2 / rcp are core's tables, every launch runs "

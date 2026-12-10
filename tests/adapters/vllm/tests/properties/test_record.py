@@ -1,7 +1,9 @@
 """The one property record: sealing, the digest a run cites, the registry of properties, and the records a run carries."""
 from __future__ import annotations
 
+import ast
 import json
+from pathlib import Path
 
 import pytest
 
@@ -16,6 +18,7 @@ from verity_vllm.records.property_record import (
 )
 
 NI = REGISTRY["noninterference"].schema
+HERE = Path(__file__).resolve().parent
 
 
 def test_seal_binds_ok_and_every_field_to_the_digest():
@@ -30,44 +33,49 @@ def test_seal_binds_ok_and_every_field_to_the_digest():
     assert PropertyRecord({"schema": "not-a-property/v1", "ok": True, "digest": "x"}).name is None
 
 
-def test_the_registry_names_each_harness_schema_once():
-    from tests.properties import (
-        deepgemm_capture_gpu,
-        fa2_softcap_capture_gpu,
-        fa2_target_capture_gpu,
-        fp8_sm120_capture_gpu,
-        glm53_bf16_gemm_capture_gpu,
-        glm53_block_fp8_capture_gpu,
-        glm53_dsa_capture_gpu,
-        glm53_fa3_prefill_capture_gpu,
-        glm53_fused_rmsnorm_capture_gpu,
-        glm53_index_share_capture_gpu,
-        glm53_mtp_eh_norm_capture_gpu,
-        glm53_mtp_eh_proj_capture_gpu,
-        glm53_mtp_indexer_logits_capture_gpu,
-        glm53_tp8_allreduce_capture_gpu,
-        sigmoid_router_capture_gpu,
-        tp4_nccl_tree_replay,
-    )
+#: harnesses whose `SCHEMA` no property registers, with what registering one takes: each writes a record `seal` never
+#: sees, so sealing it changes the record's fields.  Shrink-only: an entry goes when its harness seals.
+UNSEALED = {
+    "fp8_kv_cache_capture_gpu.py": "writes result.json with a GO / NO-GO `verdict` string and no `ok` or digest",
+    "glm53_trtllm_moe_capture_gpu.py": "writes its document with `errors` and no `ok` or digest",
+    "glm53_v1_token_path_capture_gpu.py": "writes `ok` (sort_keys) with no digest",
+    "sampled_accept_capture_gpu.py": "writes `ok` with no digest, and a replay record under the same schema",
+}
 
+
+def _harness_schemas() -> dict[str, tuple[str, bool]]:
+    """Each harness module's `SCHEMA` (a literal, or `REGISTRY[name].schema`) by file, and whether it imports the record's
+    sealing (`seal` or `digest_of`)."""
+    out = {}
+    for p in sorted(HERE.glob("*.py")):
+        if p.name.startswith("test_"):
+            continue
+        tree = ast.parse(p.read_text(encoding="utf-8"))
+        seals = any(isinstance(n, ast.ImportFrom) and n.module == "verity_vllm.records.property_record"
+                    and {a.name for a in n.names} & {"seal", "digest_of"} for n in ast.walk(tree))
+        for n in tree.body:
+            if isinstance(n, ast.Assign) and [getattr(t, "id", None) for t in n.targets] == ["SCHEMA"]:
+                v = n.value
+                if isinstance(v, ast.Constant):
+                    out[p.name] = (v.value, seals)
+                elif isinstance(v, ast.Attribute) and isinstance(v.value, ast.Subscript) and isinstance(v.value.slice, ast.Constant):
+                    name = v.value.slice.value
+                    out[p.name] = (REGISTRY[name].schema if name in REGISTRY else f"REGISTRY[{name!r}]", seals)
+    return out
+
+
+def test_every_harness_schema_is_registered():
     assert len(BY_SCHEMA) == len(REGISTRY) and all(p.claim for p in REGISTRY.values())
-    assert REGISTRY["fa_tap_exactness"].schema == fa_tap_exactness.SCHEMA
-    assert REGISTRY["fa2_target_capture"].schema == fa2_target_capture_gpu.SCHEMA
-    assert REGISTRY["fa2_softcap_capture"].schema == fa2_softcap_capture_gpu.SCHEMA
-    assert REGISTRY["glm53_block_fp8_capture"].schema == glm53_block_fp8_capture_gpu.SCHEMA
-    assert REGISTRY["deepgemm_capture"].schema == deepgemm_capture_gpu.SCHEMA
-    assert REGISTRY["glm53_bf16_gemm_capture"].schema == glm53_bf16_gemm_capture_gpu.SCHEMA
-    assert REGISTRY["glm53_dsa_capture"].schema == glm53_dsa_capture_gpu.SCHEMA
-    assert REGISTRY["glm53_tp8_allreduce_capture"].schema == glm53_tp8_allreduce_capture_gpu.SCHEMA
-    assert REGISTRY["tp4_nccl_tree_capture"].schema == tp4_nccl_tree_replay.SCHEMA
-    assert REGISTRY["glm53_fa3_prefill_capture"].schema == glm53_fa3_prefill_capture_gpu.SCHEMA
-    assert REGISTRY["glm53_fused_rmsnorm_capture"].schema == glm53_fused_rmsnorm_capture_gpu.SCHEMA
-    assert REGISTRY["glm53_index_share_capture"].schema == glm53_index_share_capture_gpu.SCHEMA
-    assert REGISTRY["blackwell_fp8_capture"].schema == fp8_sm120_capture_gpu.SCHEMA
-    assert REGISTRY["sigmoid_router_capture"].schema == sigmoid_router_capture_gpu.SCHEMA
-    assert REGISTRY["glm53_mtp_eh_norm_capture"].schema == glm53_mtp_eh_norm_capture_gpu.SCHEMA
-    assert REGISTRY["glm53_mtp_eh_proj_capture"].schema == glm53_mtp_eh_proj_capture_gpu.SCHEMA
-    assert REGISTRY["glm53_mtp_indexer_logits_capture"].schema == glm53_mtp_indexer_logits_capture_gpu.SCHEMA
+    found = _harness_schemas()
+    assert "fa2_target_capture_gpu.py" in found and found["fa_tap_exactness.py"][0] == fa_tap_exactness.SCHEMA
+    unregistered = {f: s for f, (s, _) in found.items() if s not in BY_SCHEMA}
+    new = {f: s for f, s in unregistered.items() if f not in UNSEALED}
+    assert not new, ("harness schemas no property registers, so `seal` raises on them: add each to "
+                     f"`records.property_record.REGISTRY` (name, schema, claim) as its siblings are: {new}")
+    stale = sorted(set(UNSEALED) - set(unregistered))
+    assert not stale, f"UNSEALED names harnesses whose schema is registered or which are gone: delete them (it only shrinks): {stale}"
+    sealing = sorted(f for f in UNSEALED if found[f][1])
+    assert not sealing, f"these UNSEALED harnesses import seal or digest_of: register their schema and drop the entry: {sealing}"
 
 
 def test_harnesses_return_sealed_records(tmp_path):
