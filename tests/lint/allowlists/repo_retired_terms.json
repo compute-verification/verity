@@ -241,6 +241,7 @@
     {"file": "benchmarks/pouw/pearl_c_vllm/served_passes.py", "count": 113},
     {"file": "benchmarks/pouw/pearl_c_vllm/served_table.py", "count": 21},
     {"file": "benchmarks/pouw/pearl_c_vllm/verify.sh", "count": 4},
+    {"file": "verity/protocols/accounting/compute/pouw/prover/clear/spec_device.py", "count": 5},
     {"file": "verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py", "count": 124},
     {"file": "benchmarks/pouw/pearl_c_vllm/volunteer_pass.py", "count": 31},
     {"file": "benchmarks/pouw/pearlc_census.py", "count": 22},

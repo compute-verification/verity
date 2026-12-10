@@ -86,13 +86,13 @@ class Device:
         """The device's functions, by the id of the spec that names them."""
         return {PROTOCOL: {"passes": self.passes, "over": self.over}, MATMUL: {"files": self.files}}
 
-    def statement(self, draw) -> dict:
+    def statement(self, sample) -> dict:
         """What the check publishes of the passes (`Protocol.publicJson` and `profileJson`): the Python verdict's credit
-        on them under the sample `draw` (`verify_run.verify_passes`' ``draw``). Refuses where the verdict does not accept,
-        or where a sampled tile is over its inert-work bound."""
+        on them under `sample`, the sample session `verify_run.verify_passes` takes. Refuses where the verdict does not
+        accept, or where a sampled tile is over its inert-work bound."""
         r = VR.verify_passes(self.paths, SAMPLES, self.jobs, "test", self.epoch_coins(), None, fast=True, window=self.w,
                              rounds=self.rounds, dropped=tuple(self.dropped), record=self.tmp / "statement-coin.json",
-                             draw=draw)
+                             draw=sample)
         if r["answer"]["verdict"] != "accept":
             raise RuntimeError(r["line"])
         work, profile = r["answer"]["public"]["work"], r["answer"]["profile"]
