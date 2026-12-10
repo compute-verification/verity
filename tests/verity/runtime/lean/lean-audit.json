@@ -1,0 +1,13 @@
+{
+ "format": 2,
+ "roots": ["Examples.Spec", "Examples.Rec", "Examples.Spot", "Examples.FlockRec"],
+ "exempt": {
+  "Examples.SpecMain": "the core-spec-example executable's entry point, one line: Core.Hosted.main of the toy specs, audited under Examples.Spec and Examples.Rec",
+  "Examples.SpotMain": "the spot-spec-example executable's entry point, one line; its command is Core.Hosted.main over Spot.Test.RunSpec.HOSTED, audited under Examples.Spot",
+  "Examples.FlockRecMain": "the flock-rec-example executable's entry point, one line: Core.Hosted.main of VStar.FlockPlainRun.hostedRec and VStar.SpotFlockPlainRun.hostedRec, each with its statement said in the run, audited under Examples.FlockRec"
+ },
+ "guarantees": {},
+ "dependencies": {
+  "toolchain": "27511a72ecc19f2a3ce5d7dc8dd5400d2c5ba32555d12a4f390d1806b92e6e15"
+ }
+}

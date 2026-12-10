@@ -1,4 +1,4 @@
-"""A party of a spec on the runtime (`verity.runtime.loop`): the toy specs of `CoreProtocol.SpecExample`, each party
+"""A party of a spec on the runtime (`verity.runtime.loop`): the toy specs of `Examples.Spec`, each party
 asking the Lean loop for its moves. One honest run of each is accepted; the messages are the model's (`Core.interaction`)
 under the same coins; another placement sends the same messages; a party keeps what the spec says from one run to the
 next; a message past its deadline is the receiver's abort, counted from the sender's reading of its clock after it

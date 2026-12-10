@@ -4,7 +4,8 @@ holds the statement's files and the real CPU prover's process on fresh coins (`v
 every other byte is Lean's. One honest run of `plain_hidden.py`'s statement, staged with plain leaves and run under
 `Tags.circuitPlainLeaves`, is accepted under the simulated clock, and so is one of the run under recursion with `main`'s
 row commitment (`FlockPlainFrames.rowCom`) and the toy outer argument system (`Core.SpecExample.shown`), SPOT's
-over it with the toys, and one with its coins from the challenger's tree (`FlockPlainRun.deviceSpec`), whose verifier's
+over it with the toys (the two the spec examples' `flock-rec-example` hosts), and one with its coins from the
+challenger's tree (`FlockPlainRun.deviceSpec`), whose verifier's
 messages give the inner records the recursive audit reads (`flock-run plain-inner`). The prover is `check_build.sh bin`'s, as for `test_flock_run.py`, and the test skips where that
 has nothing to build on. Each named refusal is a `#guard` in the module, and a wide-leaf statement's is a run refused at
 its last round. Each request of the honest run's, cut into its rows and built back from them and the statement's
@@ -54,6 +55,9 @@ COMMITMENT, ROW_COMMITMENT = 64, 128
 FLIP = 1 << 16
 #: a `Round` request's tag
 ROUND = 4
+#: the spec examples' package, whose `flock-rec-example` hosts the runs under recursion with the toy outer argument
+#: system
+EXAMPLES = Path(__file__).resolve().parents[7] / "tests/verity/runtime/lean"
 
 
 @pytest.fixture(scope="module")
@@ -69,10 +73,18 @@ def prove(prover: Path, staged: Path) -> list[str]:
             "--tables", str(staged / "tables"), "--runs", "1", "--warm", "0"]
 
 
-def test_the_executable_hosts_the_plain_runs_and_their_recursions_with_two_parties() -> None:
-    exe = str(D.build(LEAN, "flock-run"))
+def _hosting(exe: Path, id_: str) -> tuple[str, ...]:
+    """The command that hosts the run `id_`: `flock-rec-example` for one under recursion with the toy outer argument
+    system, else `flock-run spec` (`exe`)."""
+    if id_ in (REC_ID, REC_SPOT_ID):
+        return (str(D.build(EXAMPLES, "flock-rec-example")),)
+    return (str(exe), "spec")
+
+
+def test_the_executables_host_the_plain_runs_and_their_recursions_with_two_parties() -> None:
+    exe = D.build(LEAN, "flock-run")
     for id_ in (ID, REC_ID, SPOT_ID, REC_SPOT_ID):
-        assert loop.Hosted.of((exe, "spec"), adaptive(id_)).parties == ("prover", "verifier")
+        assert loop.Hosted.of(_hosting(exe, id_), adaptive(id_)).parties == ("prover", "verifier")
 
 
 def _statement(exe: Path, staged: Path, *spot: str) -> dict:
@@ -83,7 +95,7 @@ def _statement(exe: Path, staged: Path, *spot: str) -> dict:
 
 def _run(exe: Path, id_: str, params: dict, statement: dict, prover: Path, staged: Path, log: Path, seed: bytes,
          device_of=PlainDevice):
-    spec = loop.Hosted.of((str(exe), "spec"), adaptive(id_))
+    spec = loop.Hosted.of(_hosting(exe, id_), adaptive(id_))
     with open(log, "wb") as out:
         device = device_of([(staged / f).read_bytes() for f in FILES], prove(prover, staged), out)
         config = {"protocol": spec.id, "params": {"params": params},

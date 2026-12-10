@@ -282,9 +282,9 @@ the salts from what the prover's first subparty shares with it.
 `Rec.hm96` (`CoreProtocol/Rec/Hm96.lean`) is the tree's hiding commitment as a scheme: the commit string of
 `hm96-sha512/v1` under its default key, on a message's SHA-512 digest.
 
-`CoreProtocol/SpecExample.lean` holds toy specs whose `#guard`s pin each rule above, `CoreProtocol/RecExample.lean`
-those under recursion with a toy commitment scheme and a toy outer argument system, and with `Rec.hm96`, and
-`core-spec-example` hosts the toys.
+The spec examples' test package (`tests/verity/runtime/lean/`) holds the toys: `Examples/Spec.lean` holds toy specs
+whose `#guard`s pin each rule above, `Examples/Rec.lean` those under recursion with a toy commitment scheme and a toy
+outer argument system, and with `Rec.hm96`, and `core-spec-example` hosts the toys.
 
 **A protocol's check as a spec (`CoreProtocol/ProtocolSpec.lean`).** `P.spec` is the spec whose last round is `P`'s
 check (`Protocol.checked`): the prover sends the commitment, then the evidence, then the blobs where the check reads any
