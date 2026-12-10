@@ -24,7 +24,7 @@
  },
  "layers": {
   "PousVerifier": {
-   "imports": ["PousVerifier", "Flock", "CoreProtocol", "Identity", "Randomness", "MemoryAttester"],
+   "imports": ["PousVerifier", "Flock", "CoreProtocol", "CoreAccount", "Identity", "Randomness", "MemoryAttester"],
    "except": ["PousVerifier.SetupDifftest"],
    "why": "the program is code: Lean core, Flock's executable primitives, the core protocol interface, the core primitives (identity, randomness) and the memory challenger's verdict (PousVerifier.Run composes it with the setup) only, no Mathlib and nothing of Security"
   }

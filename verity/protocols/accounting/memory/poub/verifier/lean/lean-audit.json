@@ -15,6 +15,7 @@
     "Flock",
     "Randomness",
     "CoreProtocol",
+    "CoreAccount",
     "PousVerifier.Merkle",
     "MemoryAttester.Verdict",
     "MemoryAttester.StreamedWipe",
