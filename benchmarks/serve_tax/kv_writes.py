@@ -68,34 +68,40 @@ def arm_of(v: Variant) -> S.Arm:
 
 
 def prompt(tok: Any, n: int, salt: int) -> list[int]:
-    """A chat prompt of at least ``n`` tokens: numbered facts and a question about one of them."""
+    """A prompt of at least ``n`` tokens, plain text (the checkpoint's tokenizer holds no chat template): numbered
+    facts and a question about one of them."""
     cities = ("Lisbon", "Oslo", "Lima", "Hanoi", "Accra", "Quito", "Perth", "Tunis", "Riga", "Cusco", "Dakar", "Lhasa")
     facts, ids = [], []
     while len(ids) < n:
         i = len(facts)
         facts.append(f"Fact {i + 1}: {cities[(i * 5 + salt) % len(cities)]} is {(i * 37 + salt * 11) % 900 + 40} km "
                      f"from the nearest port and was founded {(i * 53 + salt) % 700 + 300} years ago.")
-        text = "Read these facts.\n" + "\n".join(facts) + "\nWhich city does fact 3 name, and how far is it from a port?"
-        ids = list(tok.apply_chat_template([{"role": "user", "content": text}], add_generation_prompt=True, tokenize=True))
+        text = ("Read these facts.\n" + "\n".join(facts) +
+                "\nQuestion: Which city does fact 3 name, and how far is it from a port?\nAnswer:")
+        ids = [int(t) for t in tok.encode(text)]
     return ids
 
 
 def rows(worker: Any, ids: list[list[int]], lo: int, hi: int, block_size: int, byte: int) -> dict[str, Any]:
     """This rank's KV rows ``lo`` … ``hi`` - 1 of a request (``ids``: its blocks, one list a KV cache group): per layer the
-    rows, the rows whose every byte is ``byte``, the rows' SHA-512 before the step (every byte ``byte``) and now."""
+    rows, the rows whose every byte is ``byte``, the rows' SHA-512 before the step (every byte ``byte``) and now. A
+    layer whose block is not slot-major (``slot_major`` false) is read as its block's bytes in ``block_size`` equal
+    rows, which tell a layer written from one left whole but not which token's row is which."""
     import torch
 
     runner = T.runner_of(worker)
     T._sync()
     out = []
     for name, t in T.kv_layers(runner):
-        if not (t.ndim >= 2 and t.shape[1] == block_size):
+        if (t[0].numel() * t.element_size()) % block_size:
+            out.append({"name": name, "skipped": list(t.shape)})
             continue
         mine = list(ids[H._group_of(runner, name)])
         sel = mine[lo // block_size:-(-hi // block_size)]
         u8 = t.index_select(0, torch.as_tensor(sel, dtype=torch.long, device=t.device)).contiguous().view(torch.uint8)
         r = u8.reshape(len(sel) * block_size, -1)[lo % block_size:lo % block_size + hi - lo]
-        out.append({"name": name, "rows": int(r.shape[0]), "unwritten": int((r == byte).all(dim=1).sum()),
+        out.append({"name": name, "slot_major": t.ndim >= 2 and t.shape[1] == block_size, "rows": int(r.shape[0]),
+                    "unwritten": int((r == byte).all(dim=1).sum()),
                     "before_sha512": hashlib.sha512(bytes([byte]) * r.numel()).hexdigest(),
                     "sha512": hashlib.sha512(r.cpu().numpy().tobytes()).hexdigest()})
     return {"rank": T.rank_record(worker)["rank"], "layers": out}
@@ -142,10 +148,12 @@ class Engine:
         ranks = self.eng.collective_rpc(rows, args=(self.blocks(rid), lo, hi, self.block_size, byte))
         r0 = next(r for r in ranks if r["rank"] == 0)
         layers = r0["layers"]
+        read = [x for x in layers if "rows" in x]
         return {"rows": [lo, hi], "ranks_equal": all(r["layers"] == layers for r in ranks), "layers": layers,
                 "unwritten": {kind: f"{sum(x['unwritten'] == x['rows'] for x in ls)} of {len(ls)} layers, "
                                     f"{sum(x['unwritten'] for x in ls)} of {sum(x['rows'] for x in ls)} rows"
-                              for kind, ls in kinds(layers, self.draft).items()}}
+                              for kind, ls in kinds(read, self.draft).items()},
+                "skipped": len(layers) - len(read)}
 
     def drain(self) -> None:
         ec = self.eng.engine_core.engine_core
