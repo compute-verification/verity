@@ -2404,7 +2404,7 @@
    "why": "what the period check's rows-form K counts is stated against its own terms (`rowsTerms`) and Mathlib's finite products, never a proof"
   },
   "Properties.Composition": {
-   "imports": ["CoreComposition.Product", "CoreComposition.Registered", "CoreComposition.Tie"],
+   "imports": ["CoreComposition.Product", "CoreComposition.Registered", "CoreComposition.TiedSame"],
    "except": [],
    "why": "the properties are stated against the composition's own functions and the core interface's, on Lean core: nothing of Mathlib or of `security`"
   },

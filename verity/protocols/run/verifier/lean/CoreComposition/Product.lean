@@ -1,5 +1,6 @@
 module
 
+public import CoreComposition.Tie
 public import CoreProtocol.Protocol
 public import CoreProtocol.Protocol.Canonical
 public import Base.Hash
@@ -38,13 +39,6 @@ structure Named where
   id : String
   params : String
   deriving BEq, Repr
-
-/-- A subprotocol's case: its id and the three things its `answer` reads, the parameters as canonical JSON text. -/
-structure Case where
-  id : String
-  params : String
-  commitment : ByteArray
-  evidence : ByteArray
 
 /-- Each subprotocol's id with its answer, in the composition's order. -/
 abbrev Answers := List (String × Answer)
