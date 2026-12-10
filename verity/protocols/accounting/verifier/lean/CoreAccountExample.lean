@@ -1,9 +1,9 @@
 module
 
-public import CoreProtocol.Account
+public import CoreAccount
 public import CoreProtocol.Example
 public import CoreProtocol.SiteExample
-meta import CoreProtocol.Account
+meta import CoreAccount
 meta import CoreProtocol.Example
 meta import CoreProtocol.SiteExample
 

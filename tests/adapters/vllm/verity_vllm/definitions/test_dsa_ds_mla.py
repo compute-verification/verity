@@ -1,12 +1,18 @@
 """`dsa_ds_mla`'s cache write on vectors worked by hand: the floor at FLT_MIN (a tile of zeros or NaNs, an amax whose product with
 f32(1/448) is subnormal, lands on FLT_MIN, or is the next f32 above it), the largest finite value at 448, e4m3's ties to even and
-its subnormals, a NaN and an infinity in a tile, -0; and the row's latent part, `DsaLatentRow_v1`'s words."""
+its subnormals, a NaN and an infinity in a tile, -0; and the row's latent part, `DsaLatentRow_v1`'s words.  The standard `fp8`
+row, `DsaLatentRowFp8_v1`: by hand at a zero row and an infinite y, and on eight rows a B300 wrote at two k_scales
+(`fixtures/dsa_b300_fp8_rows.npz`, cut from the capture `glm53_b300_fp8_mla_write_capture` cites), whose bytes the quotients of
+the f32 norm and rotation give and the bf16 kv_c_out and k_pe_out words do not."""
 from __future__ import annotations
+
+from pathlib import Path
 
 import numpy as np
 import pytest
 from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
+from verity.circuits.ops.prims import F32ToE4m3Sat
 
 from verity_vllm.definitions.registry import dsa_ds_mla as M
 from verity_vllm.definitions.registry import dsa_norm as DN
@@ -88,3 +94,43 @@ def test_the_rows_latent_is_dsa_latent_row_and_a_zero_row_takes_the_floor():
     assert out[KVL + R:KVL + R + KVL] == [0x80 * (i % 2) for i in range(KVL)] and out[-KVL // TILE:] == [M.F_FLT_MIN] * (KVL // TILE)
     kv = (rng.standard_normal(KVL + R).astype(np.float32).view(np.uint32) >> 16).tolist()
     assert [int(v) for v in evaluate(row, kv, w, cs)][:KVL + R] == [int(v) for v in evaluate(latent, kv, w, cs)]
+
+
+#: eight tokens of the capture's two cases (``case`` 0 served, 1 corner; ``token`` the case's index): kv (8, 576), w (8, 512) and
+#: cs (8, 64) bf16, the indexer layers' 576 cache bytes at k_scale 1.0 and 0.8125 (``rows`` (8, 2, 576)), kv_c_out and k_pe_out
+B300_FP8_ROWS = Path(__file__).parent / "fixtures" / "dsa_b300_fp8_rows.npz"
+FP8_SCALES = (f(1.0), f(0.8125))
+
+
+def fp8_row(kv: list[int], w: list[int], cs: list[int], scale: int, KVL: int = 512, R: int = 64) -> list[int]:
+    return [int(v) for v in evaluate(bind(M.DsaLatentRowFp8, KVL=KVL, R=R, EPS=1e-5), kv, w, cs, scale)]
+
+
+def test_the_fp8_row_of_a_zero_row_keeps_each_sign_and_an_infinite_y_saturates():
+    """A zero row's y are zeros of their signs at any scale but under a NaN weight, a NaN (0x7F); a rotated pair of -0s is
+    (-0 * cos - -0 * sin, -0 * sin + -0 * cos) = (+0, -0); a weight of 2^127 over a value of 4 is an infinite y, which
+    `cvt.rn.satfinite` takes to 448 (0x7E)."""
+    KVL, R = 256, 8
+    w = [0x3F80] * KVL
+    w[3], w[4] = 0x7F00, 0x7FC0
+    zero = [0x8000 * (i % 2) for i in range(KVL)] + [0x8000] * R
+    out = fp8_row(zero, w, [0x3F80] * R, FP8_SCALES[1], KVL, R)
+    assert out[KVL + R:] == [0x7F if i == 4 else 0x80 * (i % 2) for i in range(KVL)] + [0x00, 0x80] * (R // 2)
+    kv = [0x3F80] * KVL + [0] * R
+    kv[3] = 0x4080
+    out = fp8_row(kv, w, [0x3F80] * R, FP8_SCALES[0], KVL, R)
+    assert out[KVL + R + 3] == 0x7E and out[KVL + R + 4] == 0x7F
+
+
+def test_the_b300s_fp8_rows_are_the_definitions_and_not_the_bf16_words_quotients():
+    z = np.load(B300_FP8_ROWS)
+    assert sorted(z["case"].tolist()) == [0] * 4 + [1] * 4
+    from_bf16 = 0
+    for kv, w, cs, rows, kv_out, kpe_out in zip(z["kv"], z["w"], z["cs"], z["rows"], z["kv_out"], z["kpe_out"], strict=True):
+        for scale, want in zip(FP8_SCALES, rows, strict=True):
+            out = fp8_row(kv.tolist(), w.tolist(), cs.tolist(), scale)
+            assert out[:576] == [*kv_out.tolist(), *kpe_out.tolist()]
+            assert out[576:] == want.tolist()
+        bf16 = [F32ToE4m3Sat.evaluate(int(u) << 16) for u in [*kv_out.tolist(), *kpe_out.tolist()]]
+        from_bf16 += bf16 != rows[0].tolist()
+    assert from_bf16 == len(z["case"])
