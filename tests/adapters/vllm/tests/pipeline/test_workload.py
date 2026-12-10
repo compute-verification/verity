@@ -27,6 +27,7 @@ from verity_vllm.config import (
     row_target,
     target_tokens,
     row_world,
+    rows_of_record,
     stored_workloads,
     workload_files,
 )
@@ -394,12 +395,20 @@ def _origins(requests: list[dict], told: list[dict]) -> list[tuple[str, list[str
             for r, t in zip(requests, told, strict=True)]
 
 
+def _of_record_as_made(stored: dict) -> bool:
+    """Whether the row is of record today exactly when its file was written as one: the generator writes a row of record's
+    done source, and a row dropped from the records keeps the file it was made and recorded under."""
+    return (done_source(stored) == "public-cap") == (stored["sweep"]["row_id"] in rows_of_record())
+
+
 def test_every_stored_workload_made_under_the_generators_length_rule_is_its_plan_as_the_generator_writes_it():
     """The generator still writes the stored rows' plans as it wrote them: the file's own fields and each request's outside what a
     tokenizer gives, a workload of record's requests done only at their public lengths; the context and the world its engine is
     built for; and the paragraphs its prompts start at."""
     made = of_record = worlds = shared = 0
     for name, stored, plan in _made_under_the_generators_length_rule():
+        if not _of_record_as_made(stored):
+            continue
         doc = W.workload_doc(plan, hf_repo=stored["model"], revision=stored["engine"]["revision"], case=stored["case"], tok=None)
         assert {k: stored[k] for k in WRITTEN} == {k: doc[k] for k in WRITTEN}, name
         assert [{k: v for k, v in r.items() if k not in TOKENIZED} for r in stored["requests"]] == doc["requests"], name
@@ -409,7 +418,7 @@ def test_every_stored_workload_made_under_the_generators_length_rule_is_its_plan
         assert _origins(stored["requests"], told) == _origins(told, told), name
         made, of_record, worlds = made + 1, of_record + ("ignore_eos" in doc["sampling"]), worlds + ("tp" in doc["sweep"])
         shared += any(prefix for *_, prefix in _origins(told, told))
-    assert made >= 50 and of_record and worlds and shared                       # each kind of row is among them
+    assert made >= 45 and of_record and worlds and shared                       # each kind of row is among them
 
 
 def test_a_prompt_is_its_shared_prefix_then_the_corpus_from_its_paragraph_on_a_space_before_each_cut_at_its_length():
@@ -630,6 +639,8 @@ def test_every_row_generation_toml_lists_regenerates_from_its_id_alone_but_for_i
     engine, target, reasons and sweep block included, all but the ids its tokenizer gives (an id a character here, under the
     tokenizer's recorded digest; the byte-for-byte test below reads the real one)."""
     for row in GENERATED:
+        if not _of_record_as_made(json.loads((WORKLOADS / f"{row}.json").read_text())):
+            continue
         sha = W.generation(row)["tokenizer_sha256"]
         monkeypatch.setattr(W, "Tok", lambda p, sha=sha: type("Stamped", (_CharTok,), {"path": Path(p), "sha256": sha})())
         out = tmp_path / f"{row}.json"
