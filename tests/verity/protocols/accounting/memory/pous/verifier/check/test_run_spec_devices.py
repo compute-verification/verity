@@ -1,20 +1,22 @@
-"""PoUS's run as a spec (`pous-run-protocol spec`, under S1's LMS) with the memory attester's device as a binding gives
-it (`loop_device.device`): its key loaded from a device directory under the pin its data holds, at S1's deployed
-parameters. One honest run at the small point is accepted; data that pins no key is refused by name before any key is
+"""PoUS's run as a spec (`pous-run-protocol spec`, under S1's LMS) on the devices a deployment binds: the memory
+attester's (`loop_device.device`), its key loaded from a device directory under the pin its data holds, at S1's deployed
+parameters, and the prover's over the adapter's store (`period_device.programs` on a `weight_store.Store` of one block,
+encoded on the CPU). Each honest run is accepted: on the small point's store, on the adapter's, and with the prover in a
+process of its own over TCP, every party's clock virtual. Data that pins no key is refused by name before any key is
 read."""
 
 from __future__ import annotations
 
+import dataclasses
 import shutil
 
 import pytest
-import verity_difftest as D
-from test_run import LEAN
 
+from tests.verity.protocols.accounting.memory import loop_devices as L
 from tests.verity.protocols.accounting.memory.pous.attester import device_dir
 from verity.channel import Refused
 from verity.protocols.accounting.memory.pous.attester import loop_device
-from verity.protocols.accounting.memory.pous.prover import period_prover
+from verity.protocols.accounting.memory.pous.prover import period_device, period_prover
 from verity.protocols.accounting.memory.pous.verifier import period
 from verity.runtime import loop
 from verity.runtime.runner import run
@@ -27,21 +29,29 @@ K, WARMUPS = 3, 1
 LIMIT_NS = 3_000_000
 
 
-def spec() -> loop.Hosted:
-    return loop.Hosted.of((str(D.build(LEAN, "pous-run-protocol")), "spec"), f"adaptive({period.PROTOCOL})")
+@pytest.fixture
+def attester(tmp_path) -> tuple[bytes, dict]:
+    """The memory attester's public key and what its device gives it, pinned for PoUS's run."""
+    public = device_dir.made(tmp_path / "device")
+    data = device_dir.data(tmp_path / "device.toml", "device", [period.PROTOCOL], public)
+    return public, loop_device.device(device_dir.ATTESTER, str(data))
 
 
-def accepted(spec: loop.Hosted, point, published, public: bytes, prover: dict, attester: dict) -> None:
-    """One simulated run of `spec` on the store setup published at `point`, the verifier trusting `public`, is accepted."""
+def accepted(point, published, public: bytes, attester: dict, prover: dict | None = None, **placed) -> None:
+    """One run of PoUS's spec on the store setup published at `point`, the verifier trusting `public`, is accepted:
+    simulated with the prover's functions `prover`, else live with the prover where `placed` puts it."""
+    spec = L.hosted("pous")
     params = {"point": period.point_json(point), "setup": published.to_json(), "trusted": [public.hex()],
               "warmups": WARMUPS}
-    statement = {"profile": period.profile(point), "public": period.certify(point)}
-    config = {"protocol": spec.id, "params": {"params": params},
-              "party": [{"name": p, "machine": "local"} for p in spec.parties]}
-    r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"pous devices",
-            authenticate=False, capabilities={"prover": {"programs": {period.PROTOCOL: prover},
-                                                         "given": loop.adaptive(statement, b"")},
-                                              device_dir.ATTESTER: attester})
+    given = loop.adaptive({"profile": period.profile(point), "public": period.certify(point)}, b"")
+    caps = {device_dir.ATTESTER: attester}
+    if prover is not None:
+        caps["prover"] = {"programs": {period.PROTOCOL: prover}, "given": given}
+    here = list(spec.parties) if prover is not None else [p for p in spec.parties if p != loop.PROVER]
+    processes = None if prover is not None else {loop.PROVER: placed["child"](given)}
+    r = run(L.config(spec, params), here, "simulated" if prover is not None else "live", placed.get("state"),
+            protocols={spec.id: loop.protocol(spec)}, seed=b"pous devices", authenticate=False, capabilities=caps,
+            processes=processes)
     assert spec.parties == ("prover", device_dir.ATTESTER, "verifier")
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
@@ -49,13 +59,18 @@ def accepted(spec: loop.Hosted, point, published, public: bytes, prover: dict, a
 
 @lake
 @pytest.mark.slow
-def test_one_honest_run_with_the_attesters_pinned_device_is_accepted(tmp_path) -> None:
-    public = device_dir.made(tmp_path / "device")
-    attester = loop_device.device(device_dir.ATTESTER,
-                                  str(device_dir.data(tmp_path / "device.toml", "device", [period.PROTOCOL], public)))
+def test_one_honest_run_with_the_attesters_pinned_device_is_accepted(attester) -> None:
     point = period.point_for(len(STORE), period.W, period.C0, k=K, limit_ns=LIMIT_NS)
     held = period_prover.setup_store(STORE, b"the verifier's secret", point)
-    accepted(spec(), point, held.published, public, period_prover.programs(held), attester)
+    accepted(point, held.published, attester[0], attester[1], period_prover.programs(held))
+
+
+@lake
+@pytest.mark.slow
+def test_one_honest_run_on_the_adapters_store_is_accepted(attester) -> None:
+    store = L.store(1)
+    point = dataclasses.replace(store.point, k=K, limit_ns=LIMIT_NS)
+    accepted(point, store.published(), attester[0], attester[1], period_device.programs(store))
 
 
 def test_data_that_pins_no_key_is_refused_by_name_before_any_key_is_read(tmp_path) -> None:
