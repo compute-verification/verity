@@ -149,7 +149,7 @@ from verity.protocols.accounting.compute.pouw.prover.schemes import pearl_c_u as
 from verity.protocols.accounting.compute.pouw.prover.schemes import pearl_c_work as PW
 from verity.protocols.accounting.compute.pouw.prover.schemes.pearl_c import H100, K_MIN, TILE
 from verity.protocols.accounting.compute.pouw.verifier.window import LIVE_SCHEME, pad as grid_pad
-from verity.protocols.run import schemes
+from verity.protocols.accounting.compute.pouw.scheme import PEARL_PLUS
 from verity.protocols.accounting.scheme import declared
 from verity.protocols.proof.spot.verifier.challenger.challenger import LiveCommitment
 from verity.commitments import registered_value as RV
@@ -526,7 +526,7 @@ def run_commitment(passes: list[Pass]) -> bytes:
 
 
 #: W's Pearl+ values: a call's (a round's, `TIE_CALLS`) and a fixed operand's, in the tables Pearl+ declares
-TIE_PREFIXES = tuple(f"{t}/" for t in declared(schemes.get("pearl-plus"), "tables"))
+TIE_PREFIXES = tuple(f"{t}/" for t in declared(PEARL_PLUS, "tables"))
 TIE_A, TIE_Y, TIE_B = TIE_PREFIXES[0] + "{s}/{c}", TIE_PREFIXES[1] + "{s}/{c}", TIE_PREFIXES[2] + "{w}"
 TIE_CALLS = TIE_PREFIXES[:2]
 #: why `tie` refuses a version-2 W that ties the calls alone: it reads as untied fixed operands, never as a tie
