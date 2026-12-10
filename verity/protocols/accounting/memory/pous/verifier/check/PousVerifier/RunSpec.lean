@@ -1,6 +1,6 @@
 /-
 PoUS's run as a spec, on a store set up before it: the memory attester's challenge phase message by message, and the
-verifier's last round, the run's check (`RunProtocol`) at the session the verifier flipped.
+verifier's last round, the run's check (`RunProtocol`) at the session id the verifier derives.
 -/
 module
 
@@ -23,7 +23,8 @@ def ATTESTER : Party := .attester "memory"
 
 /-! The device's functions the spec names. The prover's: `BLOCK` gives the block of `C*` the index it is handed names;
 `EVIDENCE` gives the run's evidence, the setup's among it, around the session it is handed. The attester's: `SIGN`
-gives its signature of the session id and the record's digest it is handed, as `{"public_key", "scheme", "signature"}`. -/
+is handed the session id, what it is derived from and the record's digest (`MemoryAttester.signing`), and gives its
+signature of the id and the digest, as `{"public_key", "scheme", "signature"}`, once its session log takes the id. -/
 
 def BLOCK : String := "block"
 
@@ -39,15 +40,17 @@ structure Params where
   trusted : Array ByteArray
   /-- Exchanges before the first timed one, each for block 0 and with no deadline. -/
   warmups : Nat
+  /-- The audit's binding, the auditor's: the session id is derived from it and the setup (`sessionIdOf`). -/
+  audit : ByteArray
 
 def Params.toJson (p : Params) : Json :=
-  Json.mkObj [("point", RunProtocol.pointJson p.point), ("setup", p.setup.toJson),
+  Json.mkObj [("audit", .str (Flock.hexOf p.audit)), ("point", RunProtocol.pointJson p.point), ("setup", p.setup.toJson),
     ("trusted", .arr (p.trusted.map fun b => .str (Flock.hexOf b))), ("warmups", p.warmups)]
 
 def decodeParams : Json → V Params :=
   exactly (fun j => do
     pure ⟨← Run.Point.ofJson (← J.get j "point" "params"), ← SetupProtocol.Public.ofJson (← J.get j "setup" "params"),
-      ← hexArr j "trusted" "params", ← J.nat j "warmups" "params"⟩)
+      ← hexArr j "trusted" "params", ← J.nat j "warmups" "params", ← hexField j "audit" "params"⟩)
     Params.toJson
 
 /-! The places of the order's first rounds. -/
@@ -73,6 +76,9 @@ salt. -/
 def flipBytes (k : Nat) : Nat := coinBytes k + RECORD_SALT_BYTES
 
 def sessionOf (held : Held) : ByteArray := held.bytes SESSION_AT
+
+/-- The session id: the audit's on the setup's commitment under the setup's salt (`MemoryAttester.sessionId`). -/
+def sessionIdOf (pp : Params) : V ByteArray := sessionId pp.audit pp.setup.commitment pp.setup.salt
 
 /-- The record's salt the attester flips after its coins. -/
 def recordSaltOf (k : Nat) (bytes : ByteArray) : ByteArray := bytes.extract (coinBytes k) (flipBytes k)
@@ -143,10 +149,11 @@ def record (pp : Params) (held : Held) : V ByteArray := do
       (ph.tree.openingAt j (indexOf (held.bytes (exchangeAt (pp.warmups + j))))).toJson)),
     ("rounds", .arr ((rounds pp held).map MemoryAttester.Round.toJson)), ("salt", .str (Flock.hexOf ph.recordSalt))])
 
-/-- What the attester's device signs: the session id, then the record's digest (`message`). -/
+/-- What the attester's device is handed to sign (`signing`): the session id, what it is derived from, and the
+record's digest (`message`). -/
 def signed (pp : Params) (held : Held) : V ByteArray := do
   let ph ← phase pp held
-  pure (ph.commitment.session ++
+  pure (signing ph.commitment.session pp.audit pp.setup.commitment pp.setup.salt
     (← MemoryAttester.message ph.commitment ph.recordSalt (ended pp held) (rounds pp held)))
 
 /-- The session as the prover relays it, from the three messages of the attester's it holds: the commitment, the
@@ -210,14 +217,15 @@ challenge follows a late answer. -/
 def challenge (pp : Params) (j : Nat) (held : Held) : ByteArray :=
   if (lateRound pp held j).isSome then .empty else index pp j held
 
-/-- **PoUS's order.** The verifier flips the session id and sends it to the attester and the prover. The attester
+/-- **PoUS's order.** The verifier derives the session id (`sessionIdOf`) and sends it to the attester and the prover. The attester
 flips its coins, which it sends no one, and opens the phase with its commitment to them and to the setup's root. After
 the warm-ups, in each of the `k` timed rounds the attester names a block and the prover answers with it; the attester
 times each answer against `limitNs` and challenges nothing after a late one (`challenge`). The attester sends its
 record, late or complete, and then its signature of it, the prover sends the verifier the evidence, and the verifier's
 bit is `check`. -/
 def order (P : Core.Protocol) (pp : Params) (x : Json) : Order Unit :=
-  .round (.random .verifier [ATTESTER, .prover] SESSION_ID) fun _ =>
+  .round { sender := .verifier, receivers := [ATTESTER, .prover], size := SESSION_ID
+           compute := fun _ => sessionIdOf pp } fun _ =>
   .round (coins pp) fun _ =>
   .round (fromAttester fun held => do text (← phase pp held).commitment.toJson) fun _ =>
   exchanges pp pp.warmups (fun _ _ => Flock.be64 0) <|
@@ -250,7 +258,7 @@ commitment as the verifier checks it. -/
 private def bytesOf (n : Nat) (b : UInt8) : ByteArray := ⟨Array.replicate n b⟩
 
 private def TOY : Params :=
-  ⟨⟨⟨64, 3, 4, 1⟩, 3, 1000⟩, ⟨4, bytesOf 64 1, bytesOf Merkle.DIGEST 6, bytesOf Run.SALT 3⟩, #[], 1⟩
+  ⟨⟨⟨64, 3, 4, 1⟩, 3, 1000⟩, ⟨4, bytesOf 64 1, bytesOf Merkle.DIGEST 6, bytesOf Run.SALT 3⟩, #[], 1, bytesOf 64 2⟩
 
 private def NAMED : Held := #[some ⟨bytesOf SESSION_ID 5, 0⟩]
 

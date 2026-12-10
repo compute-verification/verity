@@ -15,6 +15,7 @@ import fcntl
 import json
 import shutil
 import subprocess
+import tempfile
 from collections import Counter
 from fractions import Fraction
 from pathlib import Path
@@ -32,9 +33,17 @@ pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean to
 
 PACKAGE = Path(__file__).resolve().parents[8] / "verity/protocols/accounting/memory/poub/verifier/lean"
 ATTESTER = "memory"
+AUDIT = bytes(range(64))
 DELTA = Fraction(1, 2**40)
 QUICK = {"windows": 2, "passes": 2, "samples": 4, "window_ns": 10**9, "deadline_ns": 10**9}
 """A toy auditor's session, which the attester holds the run to and the check refuses: the refusal's run."""
+
+
+def session_log() -> mc.SessionLog:
+    """A memory attester's session log of its own, with no id used."""
+    path = Path(tempfile.mkdtemp()) / "sessions"
+    mc.SessionLog.create(path)
+    return mc.SessionLog(path)
 
 
 @pytest.fixture(scope="module")
@@ -66,7 +75,7 @@ def statement(reg: p2.Registration, auditor: dict) -> dict:
 
 def one_run(spec: loop.Hosted, store, auditor: dict, **kw):
     reg = store.registration
-    params = {"auditor": auditor, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
+    params = {"audit": AUDIT.hex(), "auditor": auditor, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
               "store_root": reg.root.hex(), "trusted": [signer().public_key.hex()]}
     config = {"protocol": spec.id, "params": {"params": params},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
@@ -74,7 +83,7 @@ def one_run(spec: loop.Hosted, store, auditor: dict, **kw):
     return run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"p2 run spec",
                authenticate=False, capabilities={"prover": {"programs": {p2_parties.ID: device},
                                                              "given": loop.adaptive(statement(reg, auditor), b"")},
-                                                 ATTESTER: {"programs": {p2_parties.ID: mc.programs(signer())}}})
+                                                 ATTESTER: {"programs": {p2_parties.ID: mc.programs(signer(), session_log())}}})
 
 
 def test_one_honest_run_at_the_auditors_session_is_accepted(spec, store) -> None:

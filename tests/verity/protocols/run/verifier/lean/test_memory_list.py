@@ -13,6 +13,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import shutil
+import tempfile
 from pathlib import Path
 
 import periods
@@ -39,6 +40,8 @@ POUB_TESTS = ROOT / "tests/verity/protocols/accounting/memory/poub/verifier/lean
 LABELS, READS = 4, 3
 #: ns: each link takes 1 ms in a simulated run, so an answer reaches the attester 2 ms after it asked
 LIMIT_NS = 3_000_000
+#: the audit's binding each entry's session id is derived from
+AUDIT = bytes(range(64))
 
 
 def entries() -> tuple[list[dict], dict[str, dict], str, dict, dict[str, dict], dict[str, dict]]:
@@ -53,17 +56,21 @@ def entries() -> tuple[list[dict], dict[str, dict], str, dict, dict[str, dict], 
     trusted = [signer.public_key.hex()]
     wipe = sw.WipeParams(LABELS, READS, 1, LIMIT_NS, (("gpu", LABELS * sw.LABEL_BYTES),))
     params = [
-        {"point": pous.point_json(held.point), "setup": held.published.to_json(), "trusted": trusted, "warmups": 1},
-        {"auditor": p2_parties.SESSION, "not_before_ns": 0, "trusted": trusted},
-        {"fill": LABELS * sw.LABEL_BYTES, "k": READS, "labels": LABELS, "limit_ns": LIMIT_NS, "server": T.NODE.hex(),
+        {"audit": AUDIT.hex(), "point": pous.point_json(held.point), "setup": held.published.to_json(),
+         "trusted": trusted, "warmups": 1},
+        {"audit": AUDIT.hex(), "auditor": p2_parties.SESSION, "not_before_ns": 0, "trusted": trusted},
+        {"audit": AUDIT.hex(), "fill": LABELS * sw.LABEL_BYTES, "k": READS, "labels": LABELS, "limit_ns": LIMIT_NS, "server": T.NODE.hex(),
          "tiers": [[t, b] for t, b in wipe.tiers], "trusted": trusted}]
     outputs = {pous.PROTOCOL: {"profile": pous.profile(held.point), "public": pous.certify(held.point)},
                p2_parties.ID: bandwidth.statement(reg, p2_parties.SESSION),
                WP.PROTOCOL: {"profile": WP.profile(wipe, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(wipe)}}
     prover = {pous.PROTOCOL: period_prover.programs(held), WP.PROTOCOL: wipe_prover.programs(wipe),
               p2_parties.ID: p2_party_prover.programs(T.Prover(store, T.Clock()))}
+    path = Path(tempfile.mkdtemp()) / "sessions"
+    mc.SessionLog.create(path)
+    log = mc.SessionLog(path)
     served = {"bandwidth_registration": p2_parties.registration_json(reg)}
-    return params, outputs, reg.root.hex(), served, prover, dict.fromkeys(outputs, mc.programs(signer))
+    return params, outputs, reg.root.hex(), served, prover, dict.fromkeys(outputs, mc.programs(signer, log))
 
 
 def test_one_honest_run_of_the_three_on_one_store_is_accepted() -> None:

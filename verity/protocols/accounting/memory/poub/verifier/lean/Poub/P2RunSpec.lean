@@ -16,7 +16,7 @@ namespace Poub.P2RunSpec
 
 open Lean (Json ToJson toJson)
 open Flock
-open MemoryAttester (Coins CoinCommitment coinBytes indexOf opened openingsJson openingsOf UNOPENED)
+open MemoryAttester (Coins CoinCommitment coinBytes indexOf opened openingsJson openingsOf sessionId signing UNOPENED)
 open Core (Party Held Message Order Spec Hosted)
 
 /-- The memory attester. -/
@@ -24,8 +24,9 @@ def ATTESTER : Party := .attester "memory"
 
 /-! The device's functions the spec names. The prover's: `RUN` is handed the hold line and a run line and gives the
 root line of that pass; `OPEN` is handed an open line and gives the openings line of the samples it names. The
-attester's: `SIGN` gives its signature of the run's id and the close record it is handed after it, as
-`{"public_key", "scheme", "signature"}`. -/
+attester's: `SIGN` is handed the run's id, what it is derived from and the close record (`MemoryAttester.signing`),
+and gives its signature of the id and the close record, as `{"public_key", "scheme", "signature"}`, once its session
+log takes the id. -/
 
 def RUN : String := "run"
 
@@ -43,6 +44,8 @@ structure Params where
   registration : ByteArray
   /-- The session's parameters, which the attester holds the request to. -/
   auditor : P2Session.Auditor
+  /-- The audit's binding, the auditor's: the run's id is derived from it and the registration (`idOf`). -/
+  audit : ByteArray
 
 def hexAt (j : Json) (k : String) : V ByteArray := do unhex (← J.str j k "params")
 
@@ -50,7 +53,13 @@ def decodeParams (j : Json) : V Params := do
   pure { notBeforeNs := ← J.nat j "not_before_ns" "params", storeRoot := ← hexAt j "store_root"
          trusted := ← (← J.arr j "trusted" "params").mapM fun k => do unhex (← J.asStr k "params.trusted")
          registration := (← canon (← J.get j "registration" "params")).toUTF8
-         auditor := ← P2Session.Auditor.ofJson (← J.get j "auditor" "params") }
+         auditor := ← P2Session.Auditor.ofJson (← J.get j "auditor" "params"), audit := ← hexAt j "audit" }
+
+/-- The run's id: the audit's on the registration's digest under PoUS's salt the registration names
+(`MemoryAttester.sessionId`). -/
+def idOf (pp : Params) : V ByteArray := do
+  let h ← P2Session.heldOf pp.registration
+  sessionId pp.audit h.reg.digest h.reg.salt
 
 /-- What a place of the order holds. Window `t`'s first run starts it and its boundary follows its last root; window
 `t`'s samples are opened after window `t + 1`'s first root, the last window's after its deadline. -/
@@ -297,11 +306,12 @@ def chained (pp : Params) (log : Array Json) : V (ByteArray × Nat) := do
   let lines ← log.mapM P2Protocol.lineOf
   pure (P2Close.chainOf (#[← headOf pp] ++ lines.map (·.bytes)), lines.size)
 
-/-- What the attester's device signs: the run's id, then the close record of its log (`P2Close.closeRecord`). -/
+/-- What the attester's device is handed to sign (`signing`): the run's id, what it is derived from, and the close
+record of its log (`P2Close.closeRecord`). -/
 def signed (pp : Params) (held : Held) : V ByteArray := do
   let r ← session pp held
   let (chain, n) ← chained pp r.log
-  pure (held.bytes ID_AT ++ P2Close.closeRecord n chain)
+  pure (signing (held.bytes ID_AT) pp.audit r.held.reg.digest r.held.reg.salt (P2Close.closeRecord n chain))
 
 /-- The evidence as the prover relays it, from the attester's record and signature it holds: `{"close", "log"}`, as
 the check reads it (`P2Protocol.decodeEvidence`). -/
@@ -392,7 +402,7 @@ def fromAttester (compute : Held → Nat → V ByteArray) : Message Unit :=
     compute := fun view => compute view.held view.now }
 
 def message (pp : Params) : Kind → Message Unit
-  | .id => .random .verifier [ATTESTER, .prover] RUN_ID
+  | .id => { sender := .verifier, receivers := [ATTESTER, .prover], size := RUN_ID, compute := fun _ => idOf pp }
   | .coins => .random ATTESTER [] (coinBytes WORDS)
   | .hold => fromAttester fun held _ => hold pp held
   | .commit =>
@@ -424,7 +434,7 @@ def message (pp : Params) : Kind → Message Unit
         let (tree, _) ← coined view.held
         text (openingsJson ((Array.range WORDS).map tree.opening)) }
 
-/-- **PoUB-P2's order.** The verifier flips the run's id and sends it to the attester and the prover. The attester
+/-- **PoUB-P2's order.** The verifier derives the run's id (`idOf`) and sends it to the attester and the prover. The attester
 flips its secret, which it sends no one, sends the prover the registration and sends the verifier its commitment to the
 secret (`coined`). In each window, for each pass, the
 attester sends the pass's challenge and the prover's device answers with its root; the attester's boundary leaves no

@@ -24,6 +24,29 @@ def LATE_REFUSED : String := "the memory attester signed its record of a late an
 def late (round : Nat) (sendNs receiptNs : Int) : String :=
   s!"{LATE_REFUSED}: round {round}, sent at {sendNs} ns and answered at {receiptNs} ns"
 
+/-! The session id each run is under, derived as the served memory attester derives an audit's
+(`challenger_session.session_id`), so that its session log, which refuses an id it has used, refuses a second session of
+one audit on one commitment. -/
+
+def SESSION_ID_TAG : ByteArray := "verity-pous/memory-challenger/session-id/v1".toUTF8.push 0
+
+/-- The bytes of an audit's binding, and of the commitment a session id takes. -/
+def AUDIT_BYTES : Nat := 64
+
+/-- The bytes of the salt a session id takes. -/
+def ID_SALT_BYTES : Nat := 24
+
+/-- The first 32 bytes of `SHA-512(SESSION_ID_TAG ‖ audit ‖ commitment ‖ salt)`: the id of `audit`'s session on
+`commitment` under `salt`. -/
+def sessionId (audit commitment salt : ByteArray) : V ByteArray := do
+  if audit.size != AUDIT_BYTES || commitment.size != AUDIT_BYTES || salt.size != ID_SALT_BYTES then
+    throw s!"a session id takes an audit's binding and a commitment of {AUDIT_BYTES} bytes and a salt of {ID_SALT_BYTES}"
+  pure ((Sha512.hash (SESSION_ID_TAG ++ audit ++ commitment ++ salt)).extract 0 32)
+
+/-- What the attester's `SIGN` is handed: the session id, then the audit's binding, the commitment and the salt the id
+is derived from, then the record's digest. -/
+def signing (id audit commitment salt digest : ByteArray) : ByteArray := id ++ audit ++ commitment ++ salt ++ digest
+
 /-! The memory attester's coins, PoUS's construction (`CoinTree`): a source its challenges derive from, and a coin tree
 over them under a key and a salt per coin, all fresh bytes it flips itself. It commits to the tree's root before its
 first challenge, and opens each challenge it used under it after its last. -/
@@ -115,6 +138,8 @@ private def refusal : V Unit → Option String
     refusal (opened c #[t.openingAt 1 3]) == some UNOPENED
   | .error _ => false
 #guard indexOf (Flock.be64 300) == 300
+#guard ((sessionId (filled 64 1) (filled 64 2) (filled 24 3)).map hexOf).toOption ==
+  some "dc5b4361a4569e0e7ea82ddc5a9a90d0385830baf2a03d09ce923121db84fd1d"
 #guard match committed with
   | .ok (_, c) => (CoinCommitment.ofJson c.toJson).toOption == some c
   | .error _ => false

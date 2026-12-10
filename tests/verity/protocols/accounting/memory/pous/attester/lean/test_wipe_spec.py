@@ -13,7 +13,9 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import tempfile
 from collections import Counter
+from pathlib import Path
 
 import mc_cases as M
 import pytest
@@ -35,6 +37,14 @@ LABELS, K = 4, 3
 ROUND_TRIP_NS = 2_000_000
 ATTESTER = "memory"
 LATE_REFUSED = "the memory attester signed its record of a late answer"
+AUDIT = bytes(range(64))
+
+
+def session_log() -> mc.SessionLog:
+    """A memory attester's session log of its own, with no id used."""
+    path = Path(tempfile.mkdtemp()) / "sessions"
+    mc.SessionLog.create(path)
+    return mc.SessionLog(path)
 
 
 def one_run(limit_ns: int):
@@ -42,7 +52,7 @@ def one_run(limit_ns: int):
     spec = loop.Hosted.of((str(D.build(M.PACKAGE, "wipe-protocol-test")), "spec"), ADAPTIVE)
     p = sw.WipeParams(LABELS, K, 1, limit_ns, (("gpu", LABELS * sw.LABEL_BYTES),))
     signer = M.test_signer(M.SECRETS[0], 2, 1)
-    params = {"fill": LABELS * sw.LABEL_BYTES, "k": K, "labels": LABELS, "limit_ns": limit_ns, "server": b"n0".hex(),
+    params = {"audit": AUDIT.hex(), "fill": LABELS * sw.LABEL_BYTES, "k": K, "labels": LABELS, "limit_ns": limit_ns, "server": b"n0".hex(),
               "tiers": [[t, b] for t, b in p.tiers], "trusted": [signer.public_key.hex()]}
     statement = {"profile": WP.profile(p, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(p)}
     config = {"protocol": spec.id, "params": {"params": params},
@@ -50,7 +60,7 @@ def one_run(limit_ns: int):
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"wipe spec",
             authenticate=False, capabilities={"prover": {"programs": {TEST_ID: wipe_prover.programs(p)},
                                                          "given": loop.adaptive(statement, b"")},
-                                              ATTESTER: {"programs": {TEST_ID: mc.programs(signer)}}})
+                                              ATTESTER: {"programs": {TEST_ID: mc.programs(signer, session_log())}}})
     return r, spec
 
 

@@ -1,7 +1,7 @@
 /-
-The streamed wipe's run as a spec: the verifier's session id, the memory attester's coins, its fill, the prover's
-ack, the timed reads message by message, the signed record, the prover's relayed evidence, and the verifier's last
-round, the wipe's check (`WipeProtocol`).
+The streamed wipe's run as a spec: the session id the verifier derives, the memory attester's coins, its fill, the
+prover's ack, its commitment to its coins, the timed reads message by message, the signed record, the prover's relayed
+evidence, the attester's openings, and the verifier's last round, the wipe's check (`WipeProtocol`).
 -/
 module
 
@@ -24,8 +24,9 @@ open Flock.SessionCoins (LATE)
 def ATTESTER : Party := .attester "memory"
 
 /-! The device's functions the spec names. The prover's: `ACK` keeps the fill it is handed and gives one byte;
-`LABEL` gives the kept label the 8-byte index it is handed names. The attester's: `SIGN` gives its signature of the
-session id and the record's digest it is handed, as `{"public_key", "scheme", "signature"}`. -/
+`LABEL` gives the kept label the 8-byte index it is handed names. The attester's: `SIGN` is handed the session id,
+what it is derived from and the record's digest (`MemoryAttester.signing`), and gives its signature of the id and the
+digest, as `{"public_key", "scheme", "signature"}`, once its session log takes the id. -/
 
 def ACK : String := "ack"
 
@@ -60,17 +61,19 @@ def coinIndex (secret server session : ByteArray) (n j : Nat) : V Nat := do
 
 /-- The verifier's own parameters: the server it wipes, the wipe's labels, reads, deadline and tiers (one index a
 batch, the reveal the guarantee covers), the fill floor in bytes the card file gives for the server's card
-(`store.wipe_fill`), and the memory attesters' keys it accepts a signature under. -/
+(`store.wipe_fill`), the memory attesters' keys it accepts a signature under, and the audit's binding, the auditor's,
+which the session id is derived from (`sessionIdOf`). -/
 structure Params where
   server : ByteArray
   wipe : StreamedWipe.Params
   fill : Nat
   trusted : Array ByteArray
+  audit : ByteArray
 
 def hexJ (b : ByteArray) : Json := .str (hexOf b)
 
 def Params.toJson (p : Params) : Json :=
-  Json.mkObj [("fill", Lean.toJson p.fill), ("k", Lean.toJson p.wipe.k), ("labels", Lean.toJson p.wipe.labels),
+  Json.mkObj [("audit", hexJ p.audit), ("fill", Lean.toJson p.fill), ("k", Lean.toJson p.wipe.k), ("labels", Lean.toJson p.wipe.labels),
     ("limit_ns", Lean.toJson p.wipe.limitNs), ("server", hexJ p.server),
     ("tiers", .arr (p.wipe.tiers.map fun (t, b) => .arr #[.str t, Lean.toJson b])), ("trusted", .arr (p.trusted.map hexJ))]
 
@@ -89,7 +92,7 @@ def decodeParams : Json → V Params :=
     let fill ← J.nat j "fill" "params"
     if wipe.labels * LABEL_BYTES < fill then
       throw s!"params: {WipeProtocol.underFilled (wipe.labels * LABEL_BYTES) fill}"
-    pure ⟨server, wipe, fill, ← hexArr j "trusted" "params"⟩)
+    pure ⟨server, wipe, fill, ← hexArr j "trusted" "params", ← hexField j "audit" "params"⟩)
     Params.toJson
 
 /-! The places of the order's rounds. -/
@@ -121,6 +124,17 @@ def INDEX : Nat := 8
 
 /-- The commitment the wipe's check reads, from the verifier's parameters and its session id. -/
 def commitment (pp : Params) (session : ByteArray) : StreamedWipe.Commitment := ⟨pp.server, session, pp.wipe⟩
+
+def text (j : Json) : V ByteArray := do pure (← Flock.canon j).toUTF8
+
+/-- What the session id is on: the digest of the wipe's commitment at no session, its server and parameters. -/
+def binding (pp : Params) : V ByteArray := do pure (Sha512.hash (← text (commitment pp .empty).toJson))
+
+/-- The salt the session id is under: zeros, since a wipe has no setup whose salt the attester drew. -/
+def ID_SALT : ByteArray := ⟨Array.replicate ID_SALT_BYTES 0⟩
+
+/-- The session id: the audit's on `binding` under `ID_SALT` (`MemoryAttester.sessionId`). -/
+def sessionIdOf (pp : Params) : V ByteArray := do sessionId pp.audit (← binding pp) ID_SALT
 
 /-- The labels' key, from the secret the attester flips. -/
 def attesterKey (pp : Params) (held : Held) : ByteArray :=
@@ -172,8 +186,6 @@ def batches (pp : Params) (held : Held) : V (Array StreamedWipe.Batch) :=
     let wrong : Int := if answer == label (attesterKey pp held) i then 0 else 1
     pure ⟨j, j, 1, stamp held (readAt j), stamp held (readAt j + 1), wrong, Sha512.hash (be64 i.toUInt64 ++ answer)⟩
 
-def text (j : Json) : V ByteArray := do pure (← Flock.canon j).toUTF8
-
 /-- The attester's record of the session: how it ended, its salt, the fill's time on its clock (one message, sent at
 once) and each challenged read. It holds no start mark, since no network attester takes part. -/
 def record (pp : Params) (held : Held) : V ByteArray := do
@@ -183,12 +195,13 @@ def record (pp : Params) (held : Held) : V ByteArray := do
     ("ended", .str (ended pp held)), ("fill_end_ns", Lean.toJson t), ("fill_start_ns", Lean.toJson t),
     ("salt", hexJ ((held.bytes SECRET_AT).extract SECRET (SECRET + RECORD_SALT_BYTES))), ("start_mark", .str "")])
 
-/-- What the attester's device signs: the session id, then the record's digest (`StreamedWipe.message`). -/
+/-- What the attester's device is handed to sign (`signing`): the session id, what it is derived from, and the
+record's digest (`StreamedWipe.message`). -/
 def signed (pp : Params) (held : Held) : V ByteArray := do
   let session := held.bytes SESSION_AT
   let t : Int := stamp held FILL_AT
   let salt := (held.bytes SECRET_AT).extract SECRET (SECRET + RECORD_SALT_BYTES)
-  pure (session ++
+  pure (signing session pp.audit (← binding pp) ID_SALT
     (← StreamedWipe.message (commitment pp session) salt (ended pp held) .empty t t (← batches pp held)))
 
 def intField (j : Json) (k ctx : String) : V Int := do J.asInt (← J.get j k ctx) s!"{ctx}.{k}"
@@ -264,7 +277,7 @@ def read (pp : Params) (j : Nat) (next : Order Unit) : Order Unit :=
            program := some LABEL, compute := fun view => pure (view.held.bytes (view.held.size - 1)) } fun _ =>
   next
 
-/-- **The wipe's order.** The verifier flips the session id and sends it to the attester and the prover. The attester
+/-- **The wipe's order.** The verifier derives the session id (`sessionIdOf`) and sends it to the attester and the prover. The attester
 flips its secret and its record's salt, which it sends no one, and sends the fill, every label of the key its secret
 gives. The prover's device keeps it and acks. The attester flips its coins, which it sends no one, and sends the
 verifier its commitment to them (`coined`); in each of the `k` reads it names a label and the prover answers with it;
@@ -273,7 +286,8 @@ sends its record, late or complete, and then its signature of it, the prover sen
 attester sends the verifier its openings of the reads it challenged (`openings`), and the verifier's bit is
 `check`. -/
 def order (P : Core.Protocol) (pp : Params) (x : Json) : Order Unit :=
-  .round (.random .verifier [ATTESTER, .prover] SESSION_ID) fun _ =>
+  .round { sender := .verifier, receivers := [ATTESTER, .prover], size := SESSION_ID
+           compute := fun _ => sessionIdOf pp } fun _ =>
   .round (.random ATTESTER [] (SECRET + RECORD_SALT_BYTES)) fun _ =>
   .round (fromAttester (pp.wipe.labels * LABEL_BYTES) fun held => pure (fill (attesterKey pp held) pp.wipe.labels))
     fun _ =>
@@ -320,7 +334,8 @@ private def bytesOf (n : Nat) (b : UInt8) : ByteArray := ⟨Array.replicate n b�
   "5fb37d7a913ea1c73b8de1468d7fd34e841bb78da99d1c4d0bfb7ee2d5aeec01"
 #guard ((List.range 3).mapM fun j => coinIndex (bytesOf 32 7) "n0".toUTF8 (bytesOf 32 5) 4 j).toOption == some [3, 1, 1]
 
-private def TOY : Params := ⟨"n0".toUTF8, ⟨4, 3, 1, 1000, #[("gpu", 4 * LABEL_BYTES)]⟩, 4 * LABEL_BYTES, #[]⟩
+private def TOY : Params :=
+  ⟨"n0".toUTF8, ⟨4, 3, 1, 1000, #[("gpu", 4 * LABEL_BYTES)]⟩, 4 * LABEL_BYTES, #[], ⟨Array.replicate 64 2⟩⟩
 
 private def attesterHeld (answers : List ByteArray) : Held :=
   #[some ⟨bytesOf SESSION_ID 5, 0⟩, some ⟨bytesOf (SECRET + RECORD_SALT_BYTES) 6, 0⟩, none, none,

@@ -92,6 +92,18 @@ def _config(spec: loop.Hosted, params: Any) -> dict:
             "party": [{"name": p, "machine": "local"} for p in spec.parties]}
 
 
+#: the audit's binding each run's session id is derived from
+AUDIT = bytes(range(64))
+
+
+def _session_log():
+    """A memory attester's session log of its own, with no id used."""
+    from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
+    path = Path(tempfile.mkdtemp()) / "sessions"
+    mc.SessionLog.create(path)
+    return mc.SessionLog(path)
+
+
 def _pous_point(size: dict):
     from verity.protocols.accounting.memory.pous.verifier import period
     return period.point_for(size["store"], period.W, period.C0, k=size["challenges"], limit_ns=size["limit_ns"])
@@ -117,7 +129,7 @@ def pous(run: Run, size: dict, out: Path) -> Case:
     spec = loop.Hosted.of((str(D.build(LEAN, "pous-run-protocol")), "--test", "spec"), adaptive(id))
     point, held = _pous_store(size["store"], size["challenges"], size["limit_ns"])
     signer = M.test_signer(M.SECRETS[0], 2, 1)
-    params = {"point": period.point_json(point), "setup": held.published.to_json(),
+    params = {"audit": AUDIT.hex(), "point": period.point_json(point), "setup": held.published.to_json(),
               "trusted": [signer.public_key.hex()], "warmups": size["warmups"]}
     statement = {"profile": period.profile(point), "public": period.certify(point)}
     return Case(run, size, spec, _config(spec, params), out, statement, id)
@@ -128,7 +140,7 @@ def _pous_capabilities(case: Case, party: str) -> dict[str, Any]:
     from verity.protocols.accounting.memory.pous.prover import period_prover
     if party == ATTESTER:
         M = _signers()
-        return {"programs": {case.id: mc.programs(M.test_signer(M.SECRETS[0], 2, 1))}}
+        return {"programs": {case.id: mc.programs(M.test_signer(M.SECRETS[0], 2, 1), _session_log())}}
     if party != "prover":
         return {}
     _, held = _pous_store(case.size["store"], case.size["challenges"], case.size["limit_ns"])
@@ -167,7 +179,7 @@ def wipe(run: Run, size: dict, out: Path) -> Case:
     spec = loop.Hosted.of((str(D.build(M.PACKAGE, "wipe-protocol-test")), "spec"), adaptive(id), max_body=1 << 28)
     p = _wipe_params(size)
     signer = M.test_signer(M.SECRETS[0], 2, 1)
-    params = {"fill": p.labels * sw.LABEL_BYTES, "k": p.k, "labels": p.labels, "limit_ns": p.limit_ns,
+    params = {"audit": AUDIT.hex(), "fill": p.labels * sw.LABEL_BYTES, "k": p.k, "labels": p.labels, "limit_ns": p.limit_ns,
               "server": b"n0".hex(),
               "tiers": [[t, b] for t, b in p.tiers], "trusted": [signer.public_key.hex()]}
     statement = {"profile": WP.profile(p, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(p)}
@@ -179,7 +191,7 @@ def _wipe_capabilities(case: Case, party: str) -> dict[str, Any]:
     from verity.protocols.accounting.memory.pous.prover import wipe_prover
     if party == ATTESTER:
         M = _signers()
-        return {"programs": {case.id: mc.programs(M.test_signer(M.SECRETS[0], 2, 1))}}
+        return {"programs": {case.id: mc.programs(M.test_signer(M.SECRETS[0], 2, 1), _session_log())}}
     if party != "prover":
         return {}
     programs = wipe_prover.programs(_wipe_params(case.size))
@@ -213,7 +225,7 @@ def p2(run: Run, size: dict, out: Path) -> Case:
     spec = loop.Hosted.of((str(D.build(package, p2_case.EXE)), "spec"), adaptive(p2_parties.ID))
     store = _p2_store()
     reg, auditor = store.registration, size.get("session") or p2_parties.SESSION
-    params = {"auditor": auditor, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
+    params = {"audit": AUDIT.hex(), "auditor": auditor, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
               "store_root": reg.root.hex(), "trusted": [S.signer().public_key.hex()]}
     return Case(run, size, spec, _config(spec, params), out, S.statement(reg, auditor), p2_parties.ID)
 
@@ -223,7 +235,7 @@ def _p2_capabilities(case: Case, party: str) -> dict[str, Any]:
     from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
     S = _p2()
     if party == ATTESTER:
-        return {"programs": {case.id: mc.programs(S.signer())}}
+        return {"programs": {case.id: mc.programs(S.signer(), _session_log())}}
     if party != "prover":
         return {}
     return {"programs": {case.id: p2_party_prover.programs(S.Prover(_p2_store(), S.Clock()))}}
