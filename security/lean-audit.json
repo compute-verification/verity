@@ -2830,8 +2830,8 @@
    "digest": "f524ce9a0256e7ef1b1dcf9ef5254abde57ed48ba4c13a576a8a7e7b6687eabb",
    "issue": "LEAN-186",
    "due": "2026-12-11",
-   "waits": "ResourceAccounting.SecurityProofs.Actual.ServerBlocksAt",
-   "why": "The feasible computations: at a location's memory, ServerBlocksAt's read bound for a window waits on the memory clause, that the location's state at the window's start is within its memory; that a machine's computation is feasible is the hardware model's claim, which no listed guarantee takes."
+   "why": "The feasible computations: at a location's memory, ServerBlocksAt's read bound for a window waits on the memory clause, that the location's state at the window's start is within its memory; that a machine's computation is feasible is the hardware model's claim, which no listed guarantee takes.",
+   "waits": "ResourceAccounting.SecurityProofs.Actual.ServerBlocksAt"
   },
   "Verity.Vocab.BandwidthAuditSound": {
    "owner": "@memory-accounting",
@@ -3100,7 +3100,9 @@
   "CoreProtocol.Live",
   "CoreComposition",
   "CoreOnsite",
+  "CoreOnsiteComposition",
   "CoreRemote",
+  "CoreRemoteComposition",
   "InferenceOnlyVerifier.Check",
   "InferenceOnlyVerifier.Theta",
   "InferenceOnlyVerifier.Desc",

@@ -1,4 +1,4 @@
-"""The Python the composition's Lean (`CoreComposition`, `CoreOnsite`, `CoreRemote`) is held to: the composition rule
+"""The Python the composition's Lean (`CoreComposition`, `CoreOnsiteComposition`, `CoreRemoteComposition`) is held to: the composition rule
 of onsite and remote, over the harness's framing of the core interface (`verity_difftest.protocol.answer`, as
 `Core.Protocol.case` and `answer` decode a case), and each subprotocol's own Python: PoUW's `period_check.case_twin`
 (`verity/pouw/period/v1`, the work of remote's development composite, with `credit.commit_of` reading the record each

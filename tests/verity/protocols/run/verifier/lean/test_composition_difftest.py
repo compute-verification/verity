@@ -17,9 +17,9 @@ field missing or not hex, not an object), and every field of the outcome but its
 trees is verified by `verity-verify-proof`, which the mirror doesn't run. So every product rejects here, onsite often with a
 subprotocol undecided beside the rejection, and no accepting onsite or remote run is compared: each agreement test
 asserts that no case accepts. Remote's `windows` tie decides only where no subprotocol rejects, so this
-difftest doesn't reach it; `CoreRemote`'s `#guard`s check which windows it finds stray. Remote's case on one record
+difftest doesn't reach it; `CoreRemoteComposition`'s `#guard`s check which windows it finds stray. Remote's case on one record
 that reuses the window's registration of its tables (`reusing`) is one made case, which SPOT refuses at
-`oneSession` too, before R1-R7 read the record; `CoreRemote`'s `#guard`s check what v2 decides on that record with a
+`oneSession` too, before R1-R7 read the record; `CoreRemoteComposition`'s `#guard`s check what v2 decides on that record with a
 session's proofs granted (R7's domains and outputs, R6's previous) and that remote credits the one window on it and
 finds a window on the window's own registration stray. `product IDS serve` over each composite's subprotocols, the
 composite `verity run`'s verifier runs, is held to the same reference, and `product IDS id` names remote and onsite for
@@ -766,7 +766,7 @@ def test_remote_on_one_record_that_reuses_the_windows_registration(remote_server
     registration of its tables, reusing W's entries as R's outputs (`reusing`): the policy on the log [W] and R and the
     period accept, and the policy's record and the window's are R. SPOT's one-stage v2 audit of R names no
     session, so v2 refuses it at `oneSession`, before R1-R7 read R, and remote rejects with that reason, in Lean as in
-    Python. With a subprotocol rejecting, remote's `windows` tie decides nothing here: `CoreRemote`'s `#guard`s check v2
+    Python. With a subprotocol rejecting, remote's `windows` tie decides nothing here: `CoreRemoteComposition`'s `#guard`s check v2
     on R with a session's proofs granted and the tie on a window on R or on W."""
     PPC, made = R.POUW_PERIOD_CASES, []
     period = as_component(R.POUW_PERIOD, PPC.serve(PPC.credit_cases.period_instance(
