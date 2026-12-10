@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Properties.Spec.ListWithMoves
+public import Proofs.Properties.Spec.AllWithMoves
 
 /-!
 # A list's soundness from an entry's where entries have attesters: the steps of the two games

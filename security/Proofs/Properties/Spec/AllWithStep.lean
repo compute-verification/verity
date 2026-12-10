@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Properties.Spec.ListWith
+public import Proofs.Properties.Spec.AllWith
 
 /-!
 # A list's soundness from an entry's where entries have attesters: the loop's facts

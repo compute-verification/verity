@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Properties.Spec.List
-public import Proofs.Properties.Spec.Stated
+public import Proofs.Properties.Spec.Adaptive
 
 /-!
 # Proofs of `Properties.Spec`

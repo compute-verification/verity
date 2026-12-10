@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Properties.Spec.ListWithOne
+public import Proofs.Properties.Spec.AllWithOne
 public import Proofs.Properties.Spec.ListPerm
 public import Proofs.Properties.Spec.ListInv
 
