@@ -6,6 +6,11 @@
    "imports": ["Base", "Lean.Data.Json", "Std.Data.TreeMap"],
    "except": [],
    "why": "the bytes, hashes and parsing are code: Lean core, its JSON and its tree maps only, no Mathlib and nothing of Security"
+  },
+  "Base.Ratio": {
+   "imports": ["Base.Bytes"],
+   "except": [],
+   "why": "exact ratios are spec: a protocol's properties state probabilities and δ as `Ratio`, so it imports only the base package's bytes"
   }
  },
  "guarantees": {},
