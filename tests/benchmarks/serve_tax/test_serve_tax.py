@@ -748,9 +748,48 @@ def test_the_published_arm_starts_the_server_as_the_models_recipe_does(tmp_path,
     for name, m in S.MODELS.items():
         assert bool(m.published) == (m.published_context is not None) == (set(m.published_tokenizer) == set(S.FRONT_ENDS)), name
     assert [n for n, a in S.ARMS.items() if a.published] == ["published", "prod", "prod-again", "prod-record", "prod-seeded",
-                                                             "prod-trace", "prod-tick", "prod-all-on", "prod-record-bisect",
+                                                             "prod-trace", "prod-tick", "prod-all-on", "prod-routes",
+                                                             "prod-record-routes", "prod-record-routes-no-cache",
+                                                             "prod-record-routes-no-mtp-no-cache", "prod-record-bisect",
                                                              "prod-pearl-plus"]
     assert S.ARMS["published"].parent == "compiled" and S.changes_of("published") == []
+
+
+def test_the_replay_ladders_rungs_are_prod_record_routes_one_switch_at_a_time():
+    """Each rung's line is the one above it with one switch turned: the prefix cache, then the recipe's speculative
+    decoding, which an arm leaves off with its value (`Arm.drops`)."""
+    glm = S.MODELS["glm53"]
+    line = {a: S.server_argv(S.ARMS[a], glm, Path("/ck"), 8000, max_model_len=262144)
+            for a in ("prod-record-routes", "prod-record-routes-no-cache", "prod-record-routes-no-mtp-no-cache")}
+    assert line["prod-record-routes-no-cache"] == [*line["prod-record-routes"], "--no-enable-prefix-caching"]
+    spec = ["--speculative-config.method", "mtp", "--speculative-config.num_speculative_tokens", "5"]
+    at = line["prod-record-routes-no-cache"].index(spec[0])
+    assert line["prod-record-routes-no-cache"][at:at + 4] == spec
+    assert line["prod-record-routes-no-mtp-no-cache"] == [x for i, x in enumerate(line["prod-record-routes-no-cache"])
+                                                          if not at <= i < at + 4]
+    assert (set(S.changes_of("prod-record-routes-no-mtp-no-cache")) - set(S.changes_of("prod-record-routes-no-cache"))
+            == {"speculative decoding off"})
+    assert "prefix caching off" in S.changes_of("prod-record-routes-no-cache")
+    assert S.dropped(("--a", "1", "--flag", "--b", "2"), ("--flag", "--b")) == ("--a", "1")
+    with pytest.raises(SystemExit, match="leaves off --c, which the recipe's line doesn't set"):
+        S.dropped(("--a", "1"), ("--c",))
+
+
+def test_a_server_keeps_the_autotune_file_its_log_names_once_it_is_up(tmp_path: Path):
+    """vLLM keys the file by the engine's config hash, which a later engine (a replay's) doesn't share: the record keeps
+    the served engine's tactics, which the replay runs."""
+    srv = tmp_path / "server"
+    srv.mkdir()
+    assert S.keep_autotune(srv) is None
+    tuned = tmp_path / "cache" / "6bc2542e" / "autotune_configs.json"
+    tuned.parent.mkdir(parents=True)
+    tuned.write_text('{"tactic": 1}')
+    (srv / "server.log").write_text(f"(Worker_TP0 pid=1) INFO 12-09 05:12:40 [kernel_warmup.py:337] {S.AUTOTUNE_LINE}{tuned}\n"
+                                    "(Worker_TP0 pid=1) [AutoTuner]: Tuning flashinfer::trtllm_fp8_block_scale_moe\n")
+    assert S.keep_autotune(srv) == {"from": str(tuned), "sha256": S.file_digest(tuned)}
+    assert (srv / S.AUTOTUNE_FILE).read_text() == '{"tactic": 1}'
+    tuned.unlink()
+    assert S.keep_autotune(srv) is None
 
 
 def test_glm53s_stand_in_is_its_recipe_on_one_card_from_random_weights(tmp_path, monkeypatch):
@@ -2480,3 +2519,12 @@ def test_a_card_no_record_lists_in_its_driver_is_refused_naming_what_to_add(monk
     monkeypatch.setattr(kit, "host_stamp", lambda: {"card": ""})
     with pytest.raises(SystemExit, match="0 GPU card files"):
         S.member(S.MODELS["llama32-1b"], "record", "compiled")
+
+
+def test_a_job_naming_the_canonical_selectors_build_serves_them_on_the_canonical_pass_alone():
+    assert S.arm_env(S.ARMS["prod-record-routes"], {}) == S.ARMS["prod-record-routes"].env
+    job = {S.TOPK_EXT_ENV: "/ext"}
+    on = S.arm_env(S.ARMS["prod-record-routes"], job)
+    assert on["VERITY_DSA_TOPK"] == "canonical-ext" and on[S.TOPK_EXT_ENV] == "/ext"
+    assert S.arm_env(S.ARMS["prod-record-bisect"], job)["VERITY_DSA_TOPK"] == "canonical-bisect"
+    assert S.arm_env(S.ARMS["prod"], job) == {}

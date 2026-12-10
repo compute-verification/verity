@@ -168,6 +168,9 @@ def stand_ins(monkeypatch):
     monkeypatch.setitem(sys.modules, "torch", TORCH)
     monkeypatch.setitem(sys.modules, "vllm", types.ModuleType("vllm"))
     sys.modules["vllm"].__version__ = "0.28.1rc1.dev472+gd9105ea80"
+    inventory = types.ModuleType("verity_vllm.engine.meta_inventory")
+    inventory.rank_inventory = lambda runner: {"rank": 0, "selections": {"runner": type(runner).__name__}}
+    monkeypatch.setitem(sys.modules, "verity_vllm.engine.meta_inventory", inventory)
     monkeypatch.setattr(RC, "_RECORDER", [])
     monkeypatch.setattr(RC, "_INSTALLED", [])
     Profiler.started = []
@@ -199,6 +202,7 @@ def test_v1_steps_are_recorded_and_the_first_of_each_class_profiled(stand_ins, t
     assert ops["ops"][0] == {"op": "aten::mm", "shapes": [[8, 2]], "count": 9}
     engine = json.loads((tmp_path / "engine.rank0.json").read_text())
     assert engine["index_topk"] == 2048 and "FULL_AND_PIECEWISE" in engine["compilation_config"]
+    assert json.loads((tmp_path / "inventory.rank0.json").read_text())["selections"] == {"runner": "GPUModelRunner"}
     assert not (tmp_path / "errors.rank0.log").exists()
 
     s = routes.summary(tmp_path)
@@ -268,3 +272,40 @@ def test_unset_out_installs_nothing(monkeypatch) -> None:
     monkeypatch.setattr(RC, "_INSTALLED", [])
     RC.register()
     assert RC._INSTALLED == [] and RC.config({}) is None
+
+
+def test_inventory_reads_each_rank_the_log_and_the_topk(tmp_path) -> None:
+    (tmp_path / "routes").mkdir()
+    for r in (0, 1):
+        (tmp_path / "routes" / f"engine.rank{r}.json").write_text(json.dumps({"rank": r, "runner": "GPUModelRunner"}))
+        (tmp_path / "routes" / f"inventory.rank{r}.json").write_text(json.dumps({
+            "selections": {"runner": "GPUModelRunner"}, "applied": {}, "module_types": {"RMSNorm": 2},
+            "groups": [{"pattern": "model.norm", "type": "RMSNorm"},
+                       {"pattern": "lm_head", "type": "ParallelLMHead", "kernels": {"quant_method": {"type": "Unquantized"}}}],
+            **({"drafter": {"module_types": {"ReplicatedLinear": 1}, "groups": [
+                {"pattern": "model.layers.{i}.self_attn.q_b_proj", "type": "ColumnParallelLinear", "layers": [78],
+                 "kernels": {"quant_method": {"type": "GLM52LowLatencyLinearMethod"}}}]}} if r == 0 else {})}))
+    (tmp_path / "server.log").write_text(
+        "(Worker pid=11) INFO 12-09 03:00:00 [parallel_state.py:1798] world_size=8 rank=1 local_rank=1 backend=nccl\n"
+        "(Worker_TP1 pid=11) INFO 12-09 03:00:01 [cuda.py:522] Using FLASHINFER_MLA_SPARSE attention backend.\n"
+        "(Worker_TP1 pid=11) INFO 12-09 03:00:02 [cuda.py:522] Using FLASHINFER_MLA_SPARSE attention backend.\n"
+        "(Worker_TP1 pid=11) INFO 12-09 03:00:03 [model_runner.py:1] Model loading took 90 GiB\n"
+        "(APIServer pid=9) INFO 12-09 03:00:00 [compilation.py:329] Enabled custom fusions: allreduce_rms\n")
+    (tmp_path / "dsa_topk_steps.11.jsonl").write_text(
+        '{"pid": 11, "stats": ["rows_long"]}\n{"step": 0, "tokens": 7, "device": "cuda:1", "rows_long": 3, "rows_tied": 1}\n'
+        '{"step": 1, "tokens": 1, "device": "cuda:1", "rows_long": 0, "rows_tied": 0}\n')
+    inv = routes.inventory(tmp_path)
+    assert list(inv["ranks"]) == ["0", "1"] and inv["ranks"]["1"]["engine"]["rank"] == 1
+    assert inv["ranks"]["0"]["kernels"] == [{"pattern": "lm_head", "type": "ParallelLMHead",
+                                             "kernels": {"quant_method": {"type": "Unquantized"}}}]
+    # under speculative decoding the draft model's selections too, which a rank without one has none of
+    assert inv["ranks"]["0"]["drafter"] == {"module_types": {"ReplicatedLinear": 1}, "kernels": [
+        {"pattern": "model.layers.{i}.self_attn.q_b_proj", "type": "ColumnParallelLinear", "layers": [78],
+         "kernels": {"quant_method": {"type": "GLM52LowLatencyLinearMethod"}}}]}
+    assert "drafter" not in inv["ranks"]["1"]
+    assert inv["log_selections"] == {
+        "-1": ["[compilation.py:329] Enabled custom fusions: allreduce_rms"],
+        "1": ["[parallel_state.py:1798] world_size=8 rank=1 local_rank=1 backend=nccl",
+              "[cuda.py:522] Using FLASHINFER_MLA_SPARSE attention backend."]}
+    assert inv["dsa_topk"] == {"cuda:1": {"steps": 2, "tokens": 8, "rows_long": 3, "rows_tied": 1, "rows_bisected": 0,
+                                          "rows_refined": 0}}

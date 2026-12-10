@@ -148,9 +148,12 @@ case, manifest, staged = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 from verity_vllm.config import checkpoint_entries, checkpoints_hf_home   # the manifest and its sibling manifests (checkpoints-int8.json)
 entries = checkpoint_entries(manifest)
 pins_home, hf_home = checkpoints_hf_home(), os.environ["HF_HOME"]
-def here(e):   # a pin's snapshot in this HF_HOME: the pins name their own cache (`hf_home`)
+def here(e):   # a pin's snapshot in this HF_HOME: the pins name their own cache (`hf_home`); a pin held outside it (GLM53's) is read from this HF_HOME's hub where it is not at its own path
     p = Path(e["local_path"])
-    return Path(hf_home) / p.relative_to(pins_home) if pins_home and p.is_relative_to(pins_home) else p
+    if pins_home and p.is_relative_to(pins_home):
+        return Path(hf_home) / p.relative_to(pins_home)
+    hub = Path(hf_home) / "hub" / f"models--{e['repo'].replace('/', '--')}" / "snapshots" / e["revision"]
+    return p if p.exists() or not hub.exists() else hub
 cases = {"B0": "HuggingFaceTB/SmolLM2-135M", "B1": "Qwen/Qwen2.5-1.5B", "B7": "Qwen/Qwen2.5-7B"}   # every other case is a `role` in checkpoints.json
 ent = next((c for c in entries if c.get("role") == case or (case in cases and c["repo"] == cases[case] and c.get("local_path"))), None)
 if ent is None:
@@ -170,15 +173,20 @@ if fetched:
         made, bad = F.remake(ent, entries, hf_home=hf_home, recipe=recipe)
         print("made", made["local_path"], "mismatch", bad, flush=True)
     else:
-        print("downloaded", fetch(ent), flush=True)
-ok = True
-for f, sha in shas.items():
+        local = Path(fetch(ent))
+        print("downloaded", local, flush=True)
+def digest(f):
     h = hashlib.sha256()
     with open(local / f, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 24), b""):
             h.update(chunk)
-    good = h.hexdigest() == sha; ok &= good
-    print(("OK  " if good else "BAD ") + str(local / f), flush=True)
+    return h.hexdigest()
+from concurrent.futures import ThreadPoolExecutor   # hashlib releases the GIL: a checkpoint of many shards hashes on many cores
+ok = True
+with ThreadPoolExecutor(min(16, os.cpu_count() or 1)) as pool:
+    for (f, sha), got in zip(shas.items(), pool.map(digest, shas)):
+        good = got == sha; ok &= good
+        print(("OK  " if good else "BAD ") + str(local / f), flush=True)
 if ok and fetched:
     staged.write_text(f"{ent['repo']} {ent['revision']} {time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {local}\n")
 sys.exit(0 if ok else 1)

@@ -56,6 +56,42 @@ tied_row = "llama32-1b__bf16__h100__tp1__b4__i256__o32__mixed__greedy__bi-eager"
 
 [node.vy-nebius-cpu-14]
 
+[node.vcf-b300-cc-1]
+# the Beta 2 cluster's eight-B300 Slurm node: Slurm gives a job its cards, so it has no gpu-lease, and no /workspace
+VENV = "/scratch/daniel_reuter/verity-b300/venv312"
+# the toolkit is no system one, and its directory is the launch's to give: no tracked file names a toolkit's
+CUDA_HOME = "${CUDA_HOME_ON_NODE}"
+# first on PATH: DeepGEMM's JIT doesn't compile against the node's gcc 15 headers
+CC_SHIM = "/scratch/daniel_reuter/verity-b300/gcc13/shim"
+HF_HOME = "/scratch/daniel_reuter/verity-b300/hf"
+# GLM-5.3's checkpoint is past the node's scratch quota: a serve stages it in memory here and removes it when it ends
+CHECKPOINT_STAGE = "/dev/shm"
+# the node is a confidential VM, whose torch profiler reads no device events: the route capture profiles no step
+ROUTECAP_PER_CLASS = "0"
+# the capture's operator list groups every event of the engine's few hundred CUDA-graph captures on rank 0 while the
+# other ranks wait, past the arm's stop time
+ROUTECAP_CAPTURE_OPS = "0"
+ROUTECAP_RANKS = "0,1,2,3,4,5,6,7"
+# the TP8 all-reduce capture's served all-reduces at this node's card: which communicator each size reaches
+ALLREDUCE_ARGS = "--want-cc 10.3 --want-sms 148 --only allreduce"
+# under confidential computing the pin's V2 model runner reads its inputs through views of pinned host memory that
+# the device sees stale, so it serves wrong tokens and its async scheduler's output count underflows (vLLM's fix is
+# past the pin): the V1 model runner
+VLLM_USE_V2_MODEL_RUNNER = "0"
+# a job's $HOME is made fresh: what the engine compiles and fetches (vLLM's graphs and autotune files, FlashInfer's JIT
+# and cubins, DeepGEMM's JIT, Triton) goes to caches under the environment, as serve_tax keeps another build's
+VLLM_CACHE_ROOT = "/scratch/daniel_reuter/verity-b300/venv312/cache/vllm"
+FLASHINFER_WORKSPACE_BASE = "/scratch/daniel_reuter/verity-b300/venv312/cache"
+TRTLLM_DG_CACHE_DIR = "/scratch/daniel_reuter/verity-b300/venv312/cache/tensorrt_llm"
+DG_JIT_CACHE_DIR = "/scratch/daniel_reuter/verity-b300/venv312/cache/deep_gemm"
+TRITON_CACHE_DIR = "/scratch/daniel_reuter/verity-b300/venv312/cache/triton"
+
+[node.vcf-b300-cc-1.research]
+# the control pod publishes a Slurm run with its own key, so no custody flag; a job pending 20 min is cancelled. The
+# job's cgroup peaks near 800 GiB (the 704 GiB checkpoint on /dev/shm and the engine): the memory is that and a tenth
+# more, which leaves the rest to other lanes' small jobs beside it
+serve = ["--cwd", "source", "--gpus", "8", "--cpus", "96", "--mem-gb", "880", "--max-min", "240"]
+
 [run.setup]
 node = "${NODE:-vy-spot-glm53}"
 research = ["--cwd", "clone", "--custody-ttl", "24h", "--timeout", "6h"]
@@ -116,6 +152,11 @@ main_line = true
 env = { PP_GATE_KEY = "~/.ssh/vllm_lane_ed25519", PP_CHALLENGER_KEY = "tests/benchmarks/pouw/fixtures/challenger-key.json" }
 
 [run.audit.coins.development]
+
+[run.serve]
+node = "${NODE:-vy-spot-glm53}"
+research = ["--cwd", "source", "--custody-ttl", "24h", "--timeout", "4h"]
+env = { LOAD = "${LOAD:-agentic=4}", REPS = "${REPS:-2}", GPU_LEASE_WHO = "vllm-served-run-serve" }
 
 [run.device-pin]
 node = "${NODE:-vy-spot-glm53}"
