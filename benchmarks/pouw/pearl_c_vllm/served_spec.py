@@ -41,6 +41,7 @@ def _module(name: str, path: Path):
 
 
 RS = _module("pearl_c_vllm_run_spec_device", HERE / "run_spec_device.py")
+SD = RS.SD
 
 
 def pipes(directory: Path) -> None:
@@ -128,21 +129,21 @@ def split(device) -> Iterator[dict]:
     for key in ("statement", "passes", "over", "files"):
         setattr(device, key, timed(seconds, lambda a, kw, key=key: key, getattr(device, key)))
     lean, party = seconds["lean"], (lambda a, kw: a[0].timed_party)
-    real = {"replay": RS.T.VR.replay, "hosted": loop.ask, **{k: getattr(loop._Opened, k) for k in ("__init__", "ask", "close")}}
-    RS.T.VR.replay, loop.ask = replay, timed(lean, lambda a, kw: "spec", real["hosted"])
+    real = {"replay": SD.VR.replay, "hosted": loop.ask, **{k: getattr(loop._Opened, k) for k in ("__init__", "ask", "close")}}
+    SD.VR.replay, loop.ask = replay, timed(lean, lambda a, kw: "spec", real["hosted"])
     loop._Opened.__init__ = timed(lean, lambda a, kw: kw["party"], opened)
     loop._Opened.ask, loop._Opened.close = timed(lean, party, real["ask"]), timed(lean, party, real["close"])
     try:
         yield seconds
     finally:
-        RS.T.VR.replay, loop.ask = real["replay"], real["hosted"]
+        SD.VR.replay, loop.ask = real["replay"], real["hosted"]
         for k in ("__init__", "ask", "close"):
             setattr(loop._Opened, k, real[k])
 
 
 def after(args: argparse.Namespace) -> int:
     t = time.perf_counter()
-    device = RS.Device.of(Path(args.epoch), json.loads(Path(args.w).read_text()))
+    device = SD.Device.of(Path(args.epoch), json.loads(Path(args.w).read_text()))
     with split(device) as seconds:
         r = RS.after(args.exe, device, os.urandom(64), state=Path(args.state))
     s = time.perf_counter() - t

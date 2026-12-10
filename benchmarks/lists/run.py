@@ -32,8 +32,10 @@ from verity_cli import run as R
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 ONE_STAGE = ROOT / "benchmarks" / "one_stage"
-sys.path[:0] = [str(ONE_STAGE), str(ROOT / "benchmarks" / "prove_path")]
+sys.path[:0] = [str(ONE_STAGE), str(ROOT / "benchmarks" / "prove_path"),
+                str(ROOT / "verity/protocols/accounting/compute/pouw/prover/clear")]
 import served_cases as SC  # noqa: E402
+import spec_device as SD  # noqa: E402
 import two_members as TM  # noqa: E402
 
 PEARL_PLUS_PACKAGE = ROOT / "verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus"
@@ -131,11 +133,11 @@ def phase(tmp: Path, state: Path | None = None, policy: dict | None = None) -> t
     is not on this machine."""
     (built_here := tmp / "flock-circuit").mkdir(exist_ok=True)
     binaries = TM.binaries(built_here)
-    device = RS.Device(tmp / PEARL / WINDOW)
+    device = SD.Device(tmp / PEARL / WINDOW)
     kept: dict = {}
     coins, opening = RS.salted(str(D.build(PEARL_PLUS_PACKAGE, "pouw-pearlplus")), RS.fixed_root(tmp / "root"),
                                SALT_SEED, kept, state)
-    w = device.serve(coins, opening)
+    w = RS.serve(device, coins, opening)
 
     audited = tmp / f"v3c-{WINDOW}"
     window = TM.window(audited / "window", own=TABLE, tie=w)
@@ -157,7 +159,7 @@ def served(d: Path, kept: dict, policy: dict | None = None) -> tuple:
     policy = auditor(REMOTE)[SC.INFERENCE_ONLY] if policy is None else policy
     epochs = sorted(d.glob(f"{PEARL}/w*"))
     _need(len(epochs) == 1, f"{d} holds {len(epochs)} of Pearl+'s retained epochs ({PEARL}/w*), not one")
-    device = RS.Device.of(epochs[0], json.loads((d / W_RECORDS / epochs[0].name / "registration.json").read_text()))
+    device = SD.Device.of(epochs[0], json.loads((d / W_RECORDS / epochs[0].name / "registration.json").read_text()))
     w = device.w
 
     cases = d / "private" / "cases"
@@ -215,10 +217,10 @@ def remote(id: str, phase: tuple) -> tuple[list, dict, dict, dict, list[bytes]]:
     what each one's check publishes, by id; the values the entries name alike; what serving made, by its name in the
     statement; and each one's input."""
     device, _, (policy, policy_answer, policy_given), (sampled, sampled_answer, sampled_given) = phase
-    work = RS.AFTER
-    outputs = {SC.INFERENCE_ONLY: loop.outputs(policy_answer), RS.PROTOCOL: device.statement(),
+    work = SD.AFTER
+    outputs = {SC.INFERENCE_ONLY: loop.outputs(policy_answer), SD.PROTOCOL: device.statement(RS.T.challenger_sample()),
                SC.SAMPLED: loop.outputs(sampled_answer)}
-    params, said = taken(id, [SC.INFERENCE_ONLY, RS.PROTOCOL, SC.SAMPLED], [policy["params"], work, sampled["params"]])
+    params, said = taken(id, [SC.INFERENCE_ONLY, SD.PROTOCOL, SC.SAMPLED], [policy["params"], work, sampled["params"]])
     return (params, outputs, {"record": device.record, "window": DD.digest(device.w)}, said,
             [policy_given, b"", sampled_given])
 
@@ -230,7 +232,7 @@ def _neighbours():
             _module("test_network_run_spec", PERIOD / "test_network_run_spec.py"))
 
 
-def programs(id: str, device: RS.Device, record: dict) -> dict[str, dict]:
+def programs(id: str, device: SD.Device, record: dict) -> dict[str, dict]:
     """Each party's programs on the list `id`, by the id of the spec that names them: the prover's device's, the
     auditor's device's over the challenger's record `record` (`verifier_programs`), and on site's the network period's
     (`period_case`'s smallest accepted one) and the memory list's committed store's, which are the same in every
@@ -300,11 +302,11 @@ def built(id: str) -> ProtocolDef:
 
 def capabilities(role: str, device: str) -> dict:
     """What `role`'s device gives it, in a process of its own, from the file `device` that `deployment` writes: its
-    party's. The prover's device is rebuilt from its epoch's directory (`RS.Device.of`), with its input; every other
+    party's. The prover's device is rebuilt from its epoch's directory (`SD.Device.of`), with its input; every other
     party's programs (`programs`), the auditor's device's over the challenger's record the file holds."""
     d = json.loads(Path(device).read_text())
     party = roles(d["list"])[role]
-    prover = RS.Device.of(Path(d["device"]["epoch"]), d["device"]["w"], d["device"]["record"])
+    prover = SD.Device.of(Path(d["device"]["epoch"]), d["device"]["w"], d["device"]["record"])
     given = {"given": bytes.fromhex(d["given"])} if party == "prover" else {}
     return {"programs": programs(d["list"], prover, d["coins"]).get(party, {}), **given}
 

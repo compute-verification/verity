@@ -51,5 +51,5 @@ def test_the_engines_salt_coin_is_the_run_before_servings_over_its_pipes(tmp_pat
     assert len(took) == 1 and k == SS.RS.PASS_INDEX
     assert opening.after == SV.epoch_open_root(root, k)
     kept = json.loads((state / "verifier" / loop.KEPT).read_text())
-    assert list(kept) == [SS.RS.PROTOCOL]
-    assert json.loads(bytes.fromhex(kept[SS.RS.PROTOCOL])) == commitment.to_json()
+    assert list(kept) == [SS.SD.PROTOCOL]
+    assert json.loads(bytes.fromhex(kept[SS.SD.PROTOCOL])) == commitment.to_json()

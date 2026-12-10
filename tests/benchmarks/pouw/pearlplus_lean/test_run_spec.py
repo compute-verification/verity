@@ -2,8 +2,8 @@
 statement said first), its two runs for an epoch. In each, the prover and the verifier ask the Lean loop for their moves, and the verifier's coin
 session is its own private flip, its commitment and opening Lean's. In the run before serving the prover is given the
 fixed operands' root, the verifier opens the salt coin after it, and the verifier's device keeps the salt session's
-commitment. The prover's device (`pearl_c_vllm/run_spec_device.py`) then serves one pass at the served size (the pouw
-suite's `proved_pass`: k = 1,024 in 64 x 64 tiles) under that coin. The run after serving opens with the commitment
+commitment. `run_spec_device.serve` then serves one pass at the served size (the pouw suite's `proved_pass`: k = 1,024
+in 64 x 64 tiles) under that coin into the prover's device (`clear/spec_device.py`). The run after serving opens with the commitment
 the verifier's device kept: the device gives the pass under it, then which tiles the sample opens are over their
 inert-work bound, and in each run of one matrix multiplication (`MatmulSpec`) the files its tiles open from. Every
 other byte is Lean's. Each run is accepted, the second by its last round, on the statement of what the check
@@ -46,8 +46,9 @@ def _module(name: str, path: Path):
 
 
 RS = _module("pearl_c_vllm_run_spec_device", ROOT / "benchmarks" / "pouw" / "pearl_c_vllm" / "run_spec_device.py")
-PROTOCOL = RS.PROTOCOL
-Device, salted, fixed_root = RS.Device, RS.salted, RS.fixed_root
+SD = _module("spec_device", ROOT / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "prover" / "clear" / "spec_device.py")
+PROTOCOL = SD.PROTOCOL
+Device, salted, fixed_root = SD.Device, RS.salted, RS.fixed_root
 
 
 def test_one_honest_run_of_each_is_accepted(tmp_path) -> None:
@@ -55,16 +56,16 @@ def test_one_honest_run_of_each_is_accepted(tmp_path) -> None:
     device = Device(tmp_path / "run")
     kept: dict = {}
     coins, opening = salted(exe, fixed_root(tmp_path / "root"), b"pearl+ salt spec", kept)
-    device.serve(coins, opening)
+    RS.serve(device, coins, opening)
     assert list(kept) == [PROTOCOL]
 
-    spec = loop.Hosted.of((exe, "spec"), RS.ADAPTIVE)
+    spec = loop.Hosted.of((exe, "spec"), SD.ADAPTIVE)
     assert spec.parties == ("prover", "verifier")
     r = RS.after(exe, device, b"pearl+ run spec", kept)
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
     bits = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record"]
-    inner = int(RS.INNER)
+    inner = int(SD.INNER)
     members = sorted(tuple(b["run"]) for b in bits if len(b["run"]) == 3)
     assert members and all(b["bit"] for b in bits), bits
     assert sorted({tuple(b["run"]) for b in bits} - set(members)) == [(), (inner,), (inner, MATMULS)]
