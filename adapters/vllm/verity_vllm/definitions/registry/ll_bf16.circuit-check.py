@@ -27,9 +27,10 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
         ("LlBf16SplitKDot_v1:K=7168", lambda: bind(LL.LlBf16SplitKDotWord, K=7168, SPLIT_K=7, TILE_K=256, WARPS=4, DOT=HOP)),
         ("LlBf16DotprodGemm_v1", lambda: bind(LL.LlBf16DotprodGemmWord, N=2, K=256, BS=64, VEC=2, FMA=1)),
         ("LlBf16SplitKGemm_v1", lambda: bind(LL.LlBf16SplitKGemmWord, N=2, K=128, SPLIT_K=2, TILE_K=32, WARPS=2, DOT=HOP)),
-        *((f"SkinnyGemm_v1/glm53-mtp-eh-proj-bs{bs}{tag}", lambda bs=bs, vec=vec, n=n: bind(LL.SkinnyGemmWord, N=n, K=12288, BS=bs,
-                                                                                            VEC=vec, FMA=1))
-          for bs, vec in ((256, 4), (64, 8)) for n, tag in ((6144, ""), (1, "-slice"))),
+        ("SkinnyGemm_v1/glm53-mtp-eh-proj-bs256", lambda: bind(LL.SkinnyGemmWord, N=6144, K=12288, BS=256, VEC=4, FMA=1)),
+        ("SkinnyGemm_v1/glm53-mtp-eh-proj-bs256-slice", lambda: bind(LL.SkinnyGemmWord, N=1, K=12288, BS=256, VEC=4, FMA=1)),
+        ("SkinnyGemm_v1/glm53-mtp-eh-proj-bs64", lambda: bind(LL.SkinnyGemmWord, N=6144, K=12288, BS=64, VEC=8, FMA=1)),
+        ("SkinnyGemm_v1/glm53-mtp-eh-proj-bs64-slice", lambda: bind(LL.SkinnyGemmWord, N=1, K=12288, BS=64, VEC=8, FMA=1)),
     ]
 
 
