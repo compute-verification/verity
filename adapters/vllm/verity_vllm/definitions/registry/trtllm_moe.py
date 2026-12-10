@@ -65,6 +65,7 @@ from verity_vllm.definitions.evidence import EVIDENCE
 from verity_vllm.definitions.registry import b1
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry.fp8 import E4M3
+from verity_vllm.definitions.registry.fp8_moe import act_row
 from verity_vllm.definitions.registry.moe import lane0_sum, pick_slots
 from verity_vllm.definitions.registry.prims import BF16, BIT, F32, I32
 
@@ -314,10 +315,7 @@ def SiluMulFp8BlockQuantTrtllm(B, S, q, s):
     `SiluMulFp8BlockQuantGroupTrtllm_v1`(a[g], s[g], b[g], s[I/128 + g])."""
     if not (S.I > 0 and S.I % GROUP == 0):
         raise ValueError(f"the activation needs I a multiple of {GROUP} (I={S.I})")
-    nb = S.I // GROUP
-    parts = [B.call(SiluMulFp8BlockQuantGroupTrtllm, q[g * GROUP:(g + 1) * GROUP], s[g], q[S.I + g * GROUP:S.I + (g + 1) * GROUP], s[nb + g])
-             for g in range(nb)]
-    return tuple_of(Coll(Array(S.I, E4M3), concat([p[0].refs for p in parts])), Coll(Array(nb, F32), concat([p[1].refs for p in parts])))
+    return act_row(B, SiluMulFp8BlockQuantGroupTrtllm, S.I, GROUP, q, scales=s)
 
 
 # ----------------------------------------------------------------------------------------------------------------- finalize
