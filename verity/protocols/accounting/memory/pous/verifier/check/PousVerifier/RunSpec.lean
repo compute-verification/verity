@@ -290,7 +290,8 @@ and the verifier refuses evidence signed so by name. -/
 
 /-- What the attester holds once timed rounds were sent and answered at `times`, in pairs. -/
 private def timed (times : List Nat) : Held :=
-  (List.replicate (exchangeAt TOY.warmups) (some ⟨.empty, 0⟩) ++ times.map fun t => some ⟨.empty, t⟩).toArray
+  (List.replicate (exchangeAt TOY.warmups) (some ⟨.empty, 0⟩) ++ times.map fun t => some ⟨.empty, t⟩ :
+    List (Option Core.Stamped)).toArray
 
 #guard lateRound TOY (timed [0, 1000, 1000, 2001, 2001, 2002]) 3 == some 1
 #guard revealed TOY (timed [0, 1000, 1000, 2001, 2001, 2002]) == 2
