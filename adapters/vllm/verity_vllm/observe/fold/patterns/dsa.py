@@ -29,6 +29,7 @@ from verity_vllm.definitions.registry.sparse_mla_split import (
 from verity_vllm.observe.events import TritonLaunch, ViewDesc
 from verity_vllm.observe.fold.patterns.collectives import TpFusedAllReduceRmsNorm
 from verity_vllm.observe.fold.patterns.cublas import CublasLinear, MlaAbsorbBmm
+from verity_vllm.observe.fold.patterns.dsa_dense import DsaDensePrefill
 from verity_vllm.observe.fold.patterns.dsa_cache import (
     _indexer_launches,
     DsMlaCache,
@@ -86,7 +87,6 @@ TOPK_PERSISTENT = "persistent_topk"
 CANONICAL_TOPK_NS = "verity_dsa_topk"
 INDEX_SHARE_KERNEL = "vllm.v1.attention.backends.mla.sparse_utils.ConvertReqIndexToGlobalIndexKernel.kernel"
 FA3_OP = "fwd"
-#: the Python entries `observer.PY_ENTRY_PATHS` records on cc 10.x: the CuTe DSL `fused_q` and FlashInfer's trtllm-gen MLA decode
 NORM_SRC_SHA = "2dcf56892eb2b61c0f0249965013fc1f63968c00e473b3df35cb186d42c650de"
 Q_SRC_SHA = "7380a1385db787ceded52869fe395160e859d22710ca46f20d1d0fdef2f41043"
 INDEX_SHARE_SRC_SHA = "ad40bdb415664d3b65e3e4163863158096f2ea52f2e2a3e01ff8be63aeb98f63"
@@ -704,32 +704,6 @@ class DsaSparseMla:
                                  hint=f"{_module(node)}/sparse_mla[t={position},splits={ns}]", kernels=kernels,
                                  attribution=((req, int(position)),), pattern=self.name))
         return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
-
-
-#: the launches of vLLM's dense MLA prefill in an attention module, after its first (`rotary_embedding`)
-DENSE_PREFILL_OPS = ("cat", "mul", "gather_and_maybe_dequant_cache", "merge_attn_states")
-
-
-@dataclass
-class DsaDensePrefill:
-    """vLLM's MLA prefill of a chunk whose rows all hold at most TOPK keys runs dense attention, not the indexer and the sparse
-    kernels: q and k rotated by ``rotary_embedding`` (GPT-J), k's halves concatenated and scaled, the context's latent rows gathered
-    (``gather_and_maybe_dequant_cache``), and the chunk's and the context's partial states merged (``merge_attn_states``). No
-    pattern binds that path: each of its launches is refused by this name."""
-
-    name = "dsa.dense_prefill"
-
-    def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
-        if node.is_triton:
-            return None
-        name, attn = op_name(node.op), _module(node).removesuffix(".rotary_emb")
-        dense = _state(ctx).setdefault("dense_prefill", set())
-        if name == "rotary_embedding" and attn.endswith("self_attn") and bound_args(node).get("is_neox") is False:
-            dense.add(attn)
-        elif name not in DENSE_PREFILL_OPS or attn not in dense:
-            return None
-        return unsupported(node, "MLA dense prefill (a chunk of rows of at most TOPK keys): no pattern binds vLLM's dense attention path",
-                           op=name)
 
 
 def dsa_patterns() -> list:
