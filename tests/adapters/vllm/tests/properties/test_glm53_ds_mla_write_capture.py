@@ -1,7 +1,9 @@
 """The GLM-5.3 fp8_ds_mla cache-write capture without a GPU: the planted rows and weights reach every corner the verdict needs, as
 the Definition computes them; a compare phase over words the Definition wrote finds no row that differs, and finds a flipped cache
-byte, a flipped kv_c_out word and a flipped scale; the PTX check takes the two FP8 specialisations by their code (the GPU run is
-`tests/properties/glm53_ds_mla_write_capture_gpu.py --phase gpu` then `--phase compare` on an H200)."""
+byte, a flipped kv_c_out word and a flipped scale; the standard `fp8` layout's compare, over rows `DsaLatentRowFp8_v1` wrote at
+both k_scales, finds none and finds a flipped byte at the second scale; the PTX check takes the two FP8 specialisations by their
+code (the GPU run is `tests/properties/glm53_ds_mla_write_capture_gpu.py --phase gpu` then `--phase compare` on an H200, with
+`--layout fp8` on a B300)."""
 from __future__ import annotations
 
 import json
@@ -86,3 +88,42 @@ def test_the_ptx_check_takes_the_fp8_specialisations_by_their_code(tmp_path):
     assert rec["ok"] is False and len(rec["specialisations"]) == 2
     assert sorted(p.name for p in (tmp_path / "out" / "ptx").iterdir()) == [f"A-{X.KERNEL}.ptx", f"B-{X.KERNEL}.ptx"]
     assert rec["specialisations"][0]["counts"] == {"cvt.rn.satfinite.e4m3x2.f32": 1}
+
+
+def _fp8_case(seed: int, weight: np.ndarray, n: int = 6) -> dict[str, np.ndarray]:
+    """n tokens of `tile_rows` with random k_pe and rotary rows, the last one unslotted, and what `DsaLatentRowFp8_v1` writes at
+    each k_scale."""
+    rng = np.random.default_rng(seed)
+    kv = np.concatenate([X.tile_rows(rng, n), np.stack([X.FR.bf16_row(rng, X.R, 1.0) for _ in range(n)])], axis=1)
+    cs = np.stack([X.FR.bf16_row(rng, X.R, 0.5) for _ in range(n)])
+    slots: np.ndarray = np.arange(n, dtype=np.int64)
+    slots[-1] = -1
+    fn = bind(M.DsaLatentRowFp8, KVL=X.KVL, R=X.R, EPS=X.EPS)
+    out = {"kv": kv, "w": weight, "cs": cs, "slots": slots}
+    for i, scale in enumerate(X.FP8_SCALES):
+        sfx = f"_s{i}" if i else ""
+        refs = [[int(v) for v in evaluate(fn, kv[t].tolist(), weight.tolist(), cs[t].tolist(), X._f32_word(scale))] for t in range(n)]
+        rows = np.stack([np.asarray(r[X.KVL + X.R:], dtype=np.uint8) if slots[t] >= 0 else np.zeros(X.KVL + X.R, dtype=np.uint8)
+                         for t, r in enumerate(refs)])
+        for m in X.MODES:
+            out |= {f"{m}_kv_out{sfx}": np.asarray([r[:X.KVL] for r in refs], dtype=np.uint16),
+                    f"{m}_kpe_out{sfx}": np.asarray([r[X.KVL:X.KVL + X.R] for r in refs], dtype=np.uint16), f"{m}_rows{sfx}": rows.copy()}
+    return out
+
+
+def test_the_fp8_layouts_compare_finds_no_row_and_then_a_flipped_byte(tmp_path):
+    served = _fp8_case(5, np.full(X.KVL, 0x3F80, dtype=np.uint16))
+    corner = _fp8_case(6, X.corner_weight())
+    corner["shared_rows_s1"][1, X.KVL + 3] ^= 0x01
+    gpu: dict[str, Any] = {"gate": {"ok": True}, "errors": {}, "ptx": {"ok": True}, "layout": "fp8", "cases": []}
+    for case, arrays in (("served", served), ("corner", corner)):
+        paths = X.DS._save(tmp_path / "words" / case, **arrays)
+        gpu["cases"].append({"case": case, "tokens": 6, "slotted": 5, "checks": {"modes_equal": True},
+                             "paths": {k: str(Path(p).relative_to(tmp_path)) for k, p in paths.items()}})
+    (tmp_path / X.GPU_RECORD).write_text(json.dumps(gpu))
+    assert X.compare_phase(tmp_path, 1) == 1
+    s = json.loads((tmp_path / X.RECORD).read_text())["summary"]
+    assert all(v == 0 for v in s["served"]["differ"].values()), s["served"]
+    assert {k: v for k, v in s["corner"]["differ"].items() if v} == {"shared_s1/rows": 1, "shared_s1/row_bytes": 1}
+    assert s["corner"]["first"]["shared_s1/row_bytes"] == 1 and s["corner"]["differ_bytes"]["shared_s1"] == 1
+    assert s["corner"]["corners"]["nan_byte"] > 0 and s["corner"]["corners"]["max_448"] > 0
