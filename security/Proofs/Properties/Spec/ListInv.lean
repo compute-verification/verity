@@ -81,7 +81,7 @@ theorem reach_push {W : Type} (O : Order W) : ∀ (M : Log) (n : Nat) (e : Entry
   | last check => intro M n e; simp [reach]
 
 /-- **A bit the walk ends with is a message the verifier sends to no one at `reach`.** -/
-theorem walk_done_front (d : Device) {W : Type} (O : Order W) :
+theorem walk_done_front (d : Capabilities) {W : Type} (O : Order W) :
     ∀ (id : String) (M : Log) (h : Held) (w : Option Waits) (bit : Option Stamped),
     O.walk .verifier d id parties () M h w = .done bit → ∃ e ∈ M, Own e ∧ e.place = reach parties O M h.size := by
   induction O with
@@ -138,7 +138,7 @@ theorem walk_done_front (d : Device) {W : Type} (O : Order W) :
 
 /-- **The verifier's message of the run itself is at `reach`**, and once the log has a message there, `reach` is past
 it. -/
-theorem walk_send_front (d : Device) {W : Type} (O : Order W) :
+theorem walk_send_front (d : Capabilities) {W : Type} (O : Order W) :
     ∀ (id : String) (M : Log) (h : Held) (w : Option Waits) (f : Nat) (rs : List Party) (bytes : ByteArray)
       (s : String) (pg : Option String) (kp : Bool),
     O.walk .verifier d id parties () M h w = .send [] f rs bytes s pg kp →
@@ -211,7 +211,7 @@ theorem walk_send_front (d : Device) {W : Type} (O : Order W) :
 def Fresh {W : Type} (O : Order W) (M : Log) : Prop := ∀ e ∈ M, Own e → e.place < reach parties O M 0
 
 /-- **Where `Fresh` holds, the walk is never done.** -/
-theorem fresh_not_done {W : Type} (O : Order W) (M : Log) (hF : Fresh parties O M) (d : Device) (id : String)
+theorem fresh_not_done {W : Type} (O : Order W) (M : Log) (hF : Fresh parties O M) (d : Capabilities) (id : String)
     (bit : Option Stamped) : O.walk .verifier d id parties () M #[] none ≠ .done bit := by
   intro hw
   obtain ⟨e, he, ho, hp⟩ := walk_done_front parties d O id M #[] none bit hw
@@ -226,7 +226,7 @@ theorem fresh_push_other {W : Type} (O : Order W) (M : Log) (hF : Fresh parties 
   · exact Nat.lt_of_lt_of_le (hF e' he' ho) (reach_push parties O M 0 e)
   · exact absurd ho he
 
-theorem fresh_push_own {W : Type} (O : Order W) (M : Log) (hF : Fresh parties O M) (d : Device) (id : String)
+theorem fresh_push_own {W : Type} (O : Order W) (M : Log) (hF : Fresh parties O M) (d : Capabilities) (id : String)
     (f : Nat) (rs : List Party) (bytes : ByteArray) (s : String) (pg : Option String) (kp : Bool)
     (hw : O.walk .verifier d id parties () M #[] none = .send [] f rs bytes s pg kp) (e : Entry) (hr : e.run = [])
     (hp : e.place = f) : Fresh parties O (M.push e) := by
@@ -269,7 +269,7 @@ theorem step_inr_log {send : Party → String → Option String → ByteArray �
     · cases h; exact .inl ⟨rfl, rfl⟩
     · cases h
 
-variable (device : Party → Nat → Device)
+variable (device : Party → Nat → Capabilities)
 
 /-- An entry on party `p`'s clock, a message of the prover's reaching it as `arrival` says. -/
 def stamp (arrival : Nat → Party → Nat) (p : Party) (e : Entry) : Entry :=
@@ -326,7 +326,7 @@ end Steps
 
 section Stable
 
-theorem walk_waits_not_done (d : Device) {W : Type} (O : Order W) :
+theorem walk_waits_not_done (d : Capabilities) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (ws : Waits) (bit : Option Stamped),
     O.walk .verifier d id parties () M h (some ws) ≠ .done bit := by
   induction O with
@@ -352,16 +352,16 @@ theorem walk_waits_not_done (d : Device) {W : Type} (O : Order W) :
     obtain ⟨wake, senders⟩ := ws
     simp at hw
 
-theorem step_dev_some {W : Type} {m : Message W} {p : Party} {d d' : Device} {id : String} {parties : List Party}
+theorem step_dev_some {W : Type} {m : Message W} {p : Party} {d d' : Capabilities} {id : String} {parties : List Party}
     {g : p.Reads W} {M : Log} {h : Held} {e : Entry} (hM : M.message h.size = some e) :
     m.step p d' id parties g M h = m.step p d id parties g M h := by
   unfold Message.step
   simp only [hM]
 
 /-- **A bit the walk ends with stays**, on any device and once the log has one more entry. -/
-theorem walk_done_stable (d : Device) {W : Type} (O : Order W) :
+theorem walk_done_stable (d : Capabilities) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits) (bit : Option Stamped),
-    O.walk .verifier d id parties () M h w = .done bit → ∀ d' : Device,
+    O.walk .verifier d id parties () M h w = .done bit → ∀ d' : Capabilities,
       O.walk .verifier d' id parties () M h w = .done bit ∧
         ∀ e, O.walk .verifier d' id parties () (M.push e) h w = .done bit := by
   induction O with
@@ -520,7 +520,7 @@ variable {specs : List Spec} {pp : (Spec.all specs).Params} {x : (Spec.all specs
 
 /-- **What the list verifier's walk says of entry `k`**: an accepted run read the entry's bit as accept, and a move
 inside the entry's run is the entry verifier's. -/
-theorem all_track (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (L : Log) (d : Device) :
+theorem all_track (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (L : Log) (d : Capabilities) :
     (∀ q, build (Spec.all specs) pp .verifier x () L d = .output [] q (.ok ()) →
       ∃ t, build S ppS .verifier xS () (L.inside k) d = .done (some ⟨ACCEPT, t⟩)) ∧
     ((build (Spec.all specs) pp .verifier x () L d).position.head? = some k →
@@ -551,7 +551,7 @@ theorem all_track (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (L : L
 /-- **The list's state once entry `k`'s verifier has its bit**: the list's run has bit 0 and every entry before its
 count, entry `k`'s verifier's walk on what the list verifier holds of entry `k` ends with a bit on every device, and
 where that bit is accept, `G` holds of the entry's run in the list's. -/
-def Done (S : Spec) (ppS : S.Params) (xS : S.Statement) (k : Nat) (device : Party → Nat → Device) (G : Run → Prop) (σ : State) : Prop :=
+def Done (S : Spec) (ppS : S.Params) (xS : S.Statement) (k : Nat) (device : Party → Nat → Capabilities) (G : Run → Prop) (σ : State) : Prop :=
   σ.run.bit = false ∧ (∀ e ∈ σ.run.log, e.time < σ.run.log.size + σ.run.waits) ∧
     ∃ b : Option Stamped, (∀ d, build S ppS .verifier xS () ((holdsAt device σ .verifier).inside k) d = .done b) ∧
       ∀ t, b = some ⟨ACCEPT, t⟩ → G (resultOf (σ.run.log.inside k))

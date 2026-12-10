@@ -46,7 +46,7 @@ def Flip.randomness {n : Nat} (c : Flip n) : Nat → Option ByteArray := fun k =
 /-- **The prover's turn** at a step: its move; whether that move is made ahead of every other party's (`first`);
 when the message of a `send` reaches each receiver, on that receiver's clock, where a time before the receiver's
 reading at the step is that reading; what each attester observes (`Party.Reads`); and its device's functions
-(`Device.program`). -/
+(`Capabilities.program`). -/
 structure Turn where
   move : Move
   /-- The prover's move, where it sends, gives a bit or aborts, is the step's, wherever it is in the order: on the
@@ -80,7 +80,7 @@ structure State where
 section Loop
 
 variable {W : Type} (parties : List Party) (alg : (p : Party) → p.Reads W → Algorithm)
-  (device : Party → Nat → Device)
+  (device : Party → Nat → Capabilities)
 
 /-- **What party `p` holds of the run**, on its own clock, as `interaction.holds`, but a message the prover sent
 reaches another party at the time the prover's turn named for it, or at that party's reading at the step, whichever is
@@ -91,7 +91,7 @@ def holdsAt (st : State) (p : Party) : Log :=
                      else (device p e.time).now }
 
 /-- **Party `p`'s device at the step**, as `interaction.now`, with the randomness `r`. -/
-def deviceAt (st : State) (p : Party) (r : Nat → Option ByteArray) : Device :=
+def deviceAt (st : State) (p : Party) (r : Nat → Option ByteArray) : Capabilities :=
   let d := device p (st.run.log.size + st.run.waits)
   { d with
     randomness := r
@@ -268,18 +268,18 @@ flip `n` bytes (`Move.flip`) gets `n` bytes uniform and independent of everythin
 moves, and of those that move, the prover where it asked to move first, and else the one earliest in the order, does
 (`step`), a tie going to the party `Party.ahead` puts first; where none can and one waits for its clock, that is a wait. Where the run goes on, the prover's device then
 flips the bytes its turn asks for, which it alone reads at its next turn. -/
-def game (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat) : Game Run :=
+def game (pp : S.Params) (x : S.Statement) (device : Party → Nat → Capabilities) (fuel : Nat) : Game Run :=
   gameOf S.parties (fun p given => build S pp p x given) device fuel {}
 
 /-- **The honest prover's strategy** in `S.game`: its algorithm by `build`, on what `given` gives it and its device in
 `device`, with the attesters observing what `given` gives them. -/
 def honestStrategy (pp : S.Params) (x : S.Statement) (given : (p : Party) → p.Reads S.Input)
-    (device : Party → Nat → Device) (fuel : Nat) : (S.game pp x device fuel).Strategy :=
+    (device : Party → Nat → Capabilities) (fuel : Nat) : (S.game pp x device fuel).Strategy :=
   honestOf S.parties (fun p given => build S pp p x given) device given fuel {}
 
 /-- **The devices `device` with the honest parties' randomness `rand`**: party `p`'s device after `i` messages and
 waits gives `rand p i`, and the prover's gives its own. -/
-def withCoins (device : Party → Nat → Device) (rand : Party → Nat → Nat → Option ByteArray) : Party → Nat → Device :=
+def withCoins (device : Party → Nat → Capabilities) (rand : Party → Nat → Nat → Option ByteArray) : Party → Nat → Capabilities :=
   fun p i => { device p i with randomness := if p = .prover then (device p i).randomness else rand p i }
 
 /-- **The game is the loop.** For every spec, parameters, statement, what each party is given, devices and fuel:
@@ -289,19 +289,19 @@ over the coins the game flips, the run `S.game` ends with is, with probability 1
 honest parties those coins. -/
 def HonestPlays : Prop :=
   ∀ (S : Spec) (pp : S.Params) (x : S.Statement) (given : (p : Party) → p.Reads S.Input)
-    (device : Party → Nat → Device) (fuel : Nat) (Ev : Run → Prop),
+    (device : Party → Nat → Capabilities) (fuel : Nat) (Ev : Run → Prop),
     (∀ rand, Ev (S.honest pp x given (withCoins device rand) fuel)) →
       Game.prob Ev (S.game pp x device fuel) (S.honestStrategy pp x given device fuel) = 1
 
 /-- **The prover `P`'s strategy** in `S.game`. -/
-def play (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat) (P : Prover) :
+def play (pp : S.Params) (x : S.Statement) (device : Party → Nat → Capabilities) (fuel : Nat) (P : Prover) :
     (S.game pp x device fuel).Strategy :=
   playOf S.parties (fun p given => build S pp p x given) device P fuel {}
 
 /-- **The run of `S` as the model reads it** (`Verity.Interaction`): its game, the provers (`Prover`), each playing on
 what it has of the run alone, and `circuit` the actual computation of a prover at a run, which a spec does not hold.
 A strategy of the game may read every coin; a prover reads those it is sent. -/
-def interactionOf {C : Type*} (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat)
+def interactionOf {C : Type*} (pp : S.Params) (x : S.Statement) (device : Party → Nat → Capabilities) (fuel : Nat)
     (circuit : Prover → Run → C) : Verity.Interaction Run C where
   game := S.game pp x device fuel
   Program := Prover
@@ -318,7 +318,7 @@ for its layer's set and, at every run whose bit is 1, no feasible computation in
 whose one subprotocol is `S` is secure: for every prover, the probability over the game's coins that the run's bit is 1
 while the prover's computation is feasible and prohibited is at most the layer's error. -/
 def SecureAt : Prop :=
-  ∀ (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat) {C : Type}
+  ∀ (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Capabilities) (fuel : Nat) {C : Type}
     (circuit : Prover → Run → C) (enforced : Run → Set C) (error : ℝ≥0∞)
     (feasible : Set C) (prohibited : Run → Set C),
     (Spec.layer enforced error).Enforces (S.interactionOf pp x device fuel circuit) →

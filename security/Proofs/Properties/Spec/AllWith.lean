@@ -32,7 +32,7 @@ def honestAlg (E : (S : Spec) × S.Params × S.Statement) (o : String → ByteAr
 
 /-- The move of party `q`'s walk in the entry `E` at place `j`, on what `q` holds of the list's run. -/
 def entryMoveOf (q : Party) (E : (S : Spec) × S.Params × S.Statement) (o : String → ByteArray) (j : Nat) (held : Log)
-    (d : Device) : Move :=
+    (d : Capabilities) : Move :=
   if E.1.parties.contains q then honestAlg E o q (held.inside j) d else .done none
 
 /-- The list's honest parties: its parties but the prover, none twice. -/
@@ -53,7 +53,7 @@ def randOf (need : Party → Nat) (coins : ByteArray) : List Party → Nat → P
 section Sim
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device) (P : Prover)
+  (device : Party → Nat → Capabilities) (P : Prover)
 
 /-- The moves of party `q`'s walk in each entry at `σ`, where an attester observes `o`, with the randomness `r`, and
 where entry `k`'s is `mk`. -/
@@ -169,7 +169,7 @@ entry `k`'s of the list's but for messages the prover sends to no other party; t
 waits; each honest party of `S` stores the same under each id `S` uses, and gets the prover's messages when the list's
 does; and what the prover against entry `k` has of the entry's run gives a state that agrees with the list's. -/
 structure Rel (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-    (S : Spec) (uses : String → Prop) (device : Party → Nat → Device) (P : Prover) (σL σS : State) : Prop where
+    (S : Spec) (uses : String → Prop) (device : Party → Nat → Capabilities) (P : Prover) (σL σS : State) : Prop where
   shared : shared σS.run.log = shared (σL.run.log.inside k)
   count : σS.run.log.size + σS.run.waits = σL.run.log.size + σL.run.waits
   kept : ∀ q ∈ S.parties, q ≠ .prover → ∀ id, uses id → lookup σS.run.kept q id = lookup σL.run.kept q id

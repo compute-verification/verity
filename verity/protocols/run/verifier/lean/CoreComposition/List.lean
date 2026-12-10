@@ -157,13 +157,13 @@ def Entry.ofRun (same : List String) (ties : List Tie) (P : Protocol) (h : Hoste
 
 /-- **A list's statement**: each tied value once, by name, what each subprotocol's check publishes, by id, and what
 the prover fixed by serving, each once, by name. -/
-structure Statement where
+structure ListStatement where
   values : List (String × ByteArray)
   outputs : List (String × Json)
   served : List (String × Json) := []
 
 /-- A list's statement from its text, `{"outputs": {ID: outputs}, "values": {NAME: HEX}, "served": {NAME: JSON}}`. -/
-def Statement.ofJson (j : Json) : V Statement := do
+def ListStatement.ofJson (j : Json) : V ListStatement := do
   match ← Flock.J.get j "outputs" "statement" with
   | .obj kvs =>
     let values ← valuesOf j "statement"
@@ -171,15 +171,15 @@ def Statement.ofJson (j : Json) : V Statement := do
   | _ => throw "statement.outputs: not an object"
 
 /-- A list's statement from the bytes the prover says. -/
-def Statement.read (bytes : ByteArray) : V Statement := do
-  Statement.ofJson (← Flock.JsonParse.parse ((String.fromUTF8? bytes).getD ""))
+def ListStatement.read (bytes : ByteArray) : V ListStatement := do
+  ListStatement.ofJson (← Flock.JsonParse.parse ((String.fromUTF8? bytes).getD ""))
 
 /-- What the list's statement states for the entry `id`: its outputs, and the list's values and what was served. -/
-def Statement.stated (x : Statement) (id : String) : Stated :=
+def ListStatement.stated (x : ListStatement) (id : String) : Stated :=
   { outputs := (x.outputs.lookup id).getD .null, values := x.values, served := x.served }
 
-/-- Each entry's statement, from the list's (`Statement.stated`). -/
-def statements (x : Statement) : (es : List Entry) → Specs.Statement (Hosteds.specs (es.map Entry.listed))
+/-- Each entry's statement, from the list's (`ListStatement.stated`). -/
+def statements (x : ListStatement) : (es : List Entry) → Specs.Statements (Hosteds.specs (es.map Entry.listed))
   | [] => ()
   | e :: rest => (x.stated e.hosted.spec.id, statements x rest)
 
@@ -190,7 +190,7 @@ entry adds what it takes from the statement (`Entry.listed`; the list answers th
 input is the statement's text and then a list's. -/
 def allOf (id : String) (es : List Entry) : Hosted :=
   let entries := Hosted.all (es.map Entry.listed)
-  { (entries.on entries.spec.id Statement.ofJson fun x => statements x es).adaptive id fun _ => Hosted.MESSAGE with
+  { (entries.on entries.spec.id ListStatement.ofJson fun x => statements x es).adaptive id fun _ => Hosted.MESSAGE with
     takes := es.map fun e => (e.hosted.spec.id, e.takes) }
 
 /-- **The list of a composition**, under the composition's id: each subprotocol of `cs` by its check
@@ -215,11 +215,11 @@ private def said : Stated :=
 #guard refusalOf (joined [("program", "program")] said (Json.mkObj [])) == UNSERVED "program" "program"
 #guard refusalOf (joined [("log", "log")] said (Json.arr #[])) == NO_OBJECT
 -- the statement's text: what was served, by name, and a name stated as a value and as served refused
-#guard (Statement.ofJson (Json.mkObj [("outputs", Json.mkObj []), ("values", Json.mkObj [("store", "ab")]),
+#guard (ListStatement.ofJson (Json.mkObj [("outputs", Json.mkObj []), ("values", Json.mkObj [("store", "ab")]),
     ("served", Json.mkObj [("log", Json.arr #[])])])).toOption.map (·.served.map (·.1)) == some ["log"]
-#guard (Statement.ofJson (Json.mkObj [("outputs", Json.mkObj []), ("values", Json.mkObj [])])).toOption.map
+#guard (ListStatement.ofJson (Json.mkObj [("outputs", Json.mkObj []), ("values", Json.mkObj [])])).toOption.map
   (·.served.length) == some 0
-#guard refusalOf (Statement.ofJson (Json.mkObj [("outputs", Json.mkObj []), ("values", Json.mkObj [("store", "ab")]),
+#guard refusalOf (ListStatement.ofJson (Json.mkObj [("outputs", Json.mkObj []), ("values", Json.mkObj [("store", "ab")]),
     ("served", Json.mkObj [("store", "ab")])])) == TWICE "store"
 
 end Core.Composition
