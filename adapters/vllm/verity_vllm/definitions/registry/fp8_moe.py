@@ -85,6 +85,7 @@ from __future__ import annotations
 
 from verity.circuits.defs import bind, composite
 from verity.circuits.ops.prims import (
+    BlackwellE4m3QmmaDot32,
     F32ToE4m3Sat,
     HopperE4m3MmaV2Dot32,
     HopperE4m3QgmmaDot32,
@@ -211,6 +212,23 @@ def sm90_dot(bm: int, bn: int, warps: int, swap: bool):
     are promoted to f16, AccelerateMatmul.cpp:910-935)."""
     m, n = (bn, bm) if swap else (bm, bn)
     return HopperE4m3QgmmaDot32 if warps % 4 == 0 and m % 64 == 0 and n % 16 == 0 else HopperE4m3MmaV2Dot32
+
+
+def sm100_dot(bm: int, bn: int, warps: int):
+    """The e4m3 k32 step of a block-FP8 `fused_moe_kernel` launch on cc 10.x, where SWAP_AB is never taken (`enable_swap_ab` is
+    cc 9.0's): Triton 3.7.1 lowers the `tl.dot` to tcgen05 `kind::f8f6f4` when the warps are 4 or 8, BLOCK_SIZE_M a multiple of 64
+    and BLOCK_SIZE_N of 16 (`supportMMA` v5), `BlackwellE4m3QmmaDot32_v1`; else to MMAv2 on operands widened to f16
+    (`mmav2SupportsFp8Operands` is false on cc 10.x), `HopperE4m3MmaV2Dot32_v1`."""
+    return BlackwellE4m3QmmaDot32 if warps in (4, 8) and bm % 64 == 0 and bn % 16 == 0 else HopperE4m3MmaV2Dot32
+
+
+def launch_dot(major: int, bm: int, bn: int, warps: int, swap: bool):
+    """The `DOT` a launch's tile binds on a device of compute capability ``major``.x: `sm90_dot` on 9, `sm100_dot` on 10."""
+    if major == 9:
+        return sm90_dot(bm, bn, warps, swap)
+    if major == 10 and not swap:
+        return sm100_dot(bm, bn, warps)
+    raise ValueError(f"no fused_moe_kernel DOT rule for cc {major}.x with SWAP_AB={swap}")
 
 
 @composite("MoeExpertFp8BlockCoordinate", 3, ["K", "G", "KB", "SWAP", "DOT"], coordinate_sig(False), conformance=DOT_CONF)

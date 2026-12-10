@@ -619,3 +619,107 @@ def test_main_stops_at_a_failed_gate(tmp_path, monkeypatch, capsys) -> None:
 def test_the_record_is_a_registered_property() -> None:
     doc = seal(_doc(), X._verdict(_doc()))
     assert REGISTRY["deepgemm_capture"].schema == X.SCHEMA and doc["ok"] and doc["digest"] == digest_of(doc)
+
+
+# --- sm_100 ----------------------------------------------------------------------------------------------------------------------
+
+def _mxf8_jobs(tmp_path, *, M: int = 6, flip_word: bool = False, flip_quant: bool = False) -> list[dict]:
+    """One sm_100 launch of the K = 256, N = 200 linear saved as `linear_launches_sm100` saves it: the byte quant's (q, s), the
+    weight's UE8M0 bytes on every row, and the mxf8 GEMM's words."""
+    rng = np.random.default_rng(5)
+    rows = X.sample_rows(M)
+    x = _rows(rng, M)
+    w = _e4m3(rng, N, K)
+    wb = rng.integers(X.E8M0_LO, X.E8M0_HI + 1, (X.cdiv(N, GQ), K // GQ)).astype(np.uint8)
+    q, s = map(np.stack, zip(*(T.ue8m0_byte_quant_row(r) for r in x)))
+    if flip_quant:
+        q[0, 9] ^= 0x80
+    out = T.scaled_mm_mxf8_block_rows(q[rows], s[rows], w, wb)
+    if flip_word:
+        out[2, 150] ^= 1
+    job = {"phase": "linear", "model": "glm53", "case": "ragged", "K": K, "N": N, "M": M, "branch": "mxf8", "row_map": rows,
+           "paths": X.B._save(tmp_path / f"mxf8_M{M}", out=out, x=x[rows], q=q[rows], s=s[rows], w=w,
+                              ws=np.repeat(wb, GQ, axis=0)[:N])}
+    return X.row_jobs(job, N * K // 32)
+
+
+def test_mxf8_jobs_take_the_kernels_byte_quant_and_words(tmp_path) -> None:
+    t = _total([X.compare(j) for j in _mxf8_jobs(tmp_path)])
+    assert t == _zero(words=6 * N, quant_rows=6, reference_quant_rows=5, reference_coords=sum(len(_columns(r)) for r in (0, 2, 3, 4, 5)))
+    res = [X.compare(j) for j in _mxf8_jobs(tmp_path / "w", flip_word=True)]
+    first = next(r["first_mismatch"] for r in res if r["first_mismatch"])
+    assert _total(res)["mismatch"] == 1 and (first["row"], first["column"], first["want"] ^ first["kernel"]) == (2, 150, 1)
+    assert _total([X.compare(j) for j in _mxf8_jobs(tmp_path / "q", flip_quant=True)])["quant_mismatch"] == 1
+
+
+def test_packed_ue8m0_scales_decode_to_their_groups_bytes() -> None:
+    b = torch.tensor([[0x04030201, 0x00000605], [0x14131211, 0x00001615]], dtype=torch.int32)
+    assert X.ue8m0_bytes_of(b.t().contiguous().t(), 6).tolist() == [[1, 2, 3, 4, 5, 6], [0x11, 0x12, 0x13, 0x14, 0x15, 0x16]]
+    one = torch.tensor([[0x04030201, 0x14131211, 0x24232221]], dtype=torch.int32).t()   # [3, 1], stride (1, 3)
+    assert one.stride() == (1, 3) and X.ue8m0_bytes_of(one, 2).tolist() == [[1, 2], [0x11, 0x12], [0x21, 0x22]]
+
+
+def test_sm100_weights_are_requantised_to_every_rows_bytes(tmp_path) -> None:
+    jobs, _ = _weights_jobs(tmp_path, "f32")
+    a = X.B._load(jobs[0]["paths"])
+    rows = np.repeat(T.ue8m0_bytes(np.asarray(a["ws"])), GQ, axis=0)[:NW]
+    paths = {**jobs[0]["paths"], **X.B._save(tmp_path / "rows", ws=rows)}
+    sm100 = [{**j, "layout": "sm100", "paths": paths} for j in jobs]
+    assert _total([X.compare(j) for j in sm100]) == _zero(weight_blocks=2, band_blocks=4, band_agree=4)
+    bad = rows.copy()
+    bad[GQ * 2 + 5, 1] ^= 1
+    paths = {**paths, **X.B._save(tmp_path / "bad", ws=bad)}
+    res = [X.compare({**j, "paths": paths}) for j in sm100]
+    assert _total(res)["weight_mismatch"] == 1 and next(r["first_mismatch"] for r in res if r["first_mismatch"]) == {"block": [2, 1]}
+
+
+SM100_GEMM = ["cute::UMMA::Major::K", "cute::UMMA::Major::K", "128", "128", "128", "0", "6144", "1536", "16", "128", "128", "1",
+              "128", "128", "128", "12", "128", "128", "2", "true", "148", "1", "true", "GemmType::Normal", "false",
+              "cutlass::float_e4m3_t", "cutlass::float_e4m3_t", "cutlass::bfloat16_t", "epilogue::transform::EpilogueIdentity"]
+
+
+def test_the_sm100_jit_scan_takes_only_the_1d1d_normal_gemms_and_the_scale_pack(tmp_path) -> None:
+    good = {"kernel.a": (X.GEMM_IMPL_SM100, SM100_GEMM), "kernel.b": (X.LAYOUT_IMPL_SM100, ["128", "64", "56", "1", "false"])}
+    got = X.jit_sm100(_jit_cache(tmp_path / "ok", good))
+    assert got["ok"] and (got["files"], got["gemms"], got["layouts"]) == (2, 1, 1)
+    bad = {"sm90": (X.GEMM_IMPL, GEMM), "grouped": (X.GEMM_IMPL_SM100, [a.replace("Normal", "MGroupedContiguous") for a in SM100_GEMM]),
+           "f32_out": (X.GEMM_IMPL_SM100, SM100_GEMM[:-2] + ["float", SM100_GEMM[-1]]), "none": (None, [])}
+    for name, kernel in bad.items():
+        assert X.jit_sm100(_jit_cache(tmp_path / name, {**good, "kernel.x": kernel}))["ok"] is False, name
+    assert X.jit_sm100(_jit_cache(tmp_path / "layouts", {"kernel.b": good["kernel.b"]}))["ok"] is False
+
+
+def test_the_sm100_programs_bind_at_glm53s_shapes() -> None:
+    got = X.bind_check_sm100()
+    assert got["ok"] and len(got["bindings"]) == len({(K_, N_) for _, K_, N_ in X.GLM53_LINEARS})
+
+
+def _sm100_doc() -> dict:
+    lin = {"phase": "linear", "model": "glm53", "case": "o_proj", "deterministic": True, "operands_ok": True, "branch_ok": True,
+           "branch": "mxf8"}
+    doc: dict[str, Any] = {
+        "schema": X.SCHEMA, "sm100": True, "batch_invariant": False, "gate": {"ok": True}, "errors": {}, "selection": {"ok": True},
+        "mufu": {"rcp_ok": None}, "schedule": {"ok": None}, "jit": {"ok": True}, "bind": {"ok": True},
+        "launches": [{"phase": "weights", "model": "glm53", "case": "o_proj", "deterministic": True, "operands_ok": True},
+                     {**lin, "M": 1}, {**lin, "M": 32}],
+        "comparisons": [{"phase": "weights", "model": "glm53", "case": "o_proj", **BLOCKS},
+                        {"phase": "linear", "model": "glm53", "case": "o_proj", "M": 1, **WORDS, "quant_rows": 1},
+                        {"phase": "linear", "model": "glm53", "case": "o_proj", "M": 32, **WORDS, "quant_rows": 2}]}
+    doc["totals"] = {k: sum(r[k] for r in doc["comparisons"]) for k in X.TOTALS}
+    doc["cases"] = X.cases(doc)
+    return doc
+
+
+@pytest.mark.parametrize("path,value", [
+    (("selection", "ok"), False), (("jit", "ok"), False), (("bind", "ok"), False), (("totals", "mismatch"), 1),
+    (("totals", "quant_rows"), 0), (("totals", "weight_blocks"), 0), (("launches", 1, "branch"), "other:0,0"),
+    (("launches", 2, "operands_ok"), False), (("comparisons", 2, "mismatch"), 1), (("errors", "compare/x"), "boom")])
+def test_the_sm100_verdict_needs_every_check(path: tuple, value) -> None:
+    assert X._verdict(_sm100_doc())
+    doc = copy.deepcopy(_sm100_doc())
+    node = doc
+    for k in path[:-1]:
+        node = node[k]
+    node[path[-1]] = value
+    doc["cases"] = X.cases(doc)
+    assert not X._verdict(doc)

@@ -96,6 +96,7 @@ def registry : List (String × Class) := [
   ("BitNot_v1", .budgeted .compareSelect),
   ("BitOr_v1", .budgeted .compareSelect),
   ("BitXor_v1", .budgeted .compareSelect),
+  ("BlackwellE4m3Mxf8Dot32_v1", .budgeted .rounding),
   ("BlackwellE4m3QmmaDot32_v1", .budgeted .rounding),
   ("BlackwellE5m2QmmaDot32_v1", .budgeted .rounding),
   ("BlackwellMxf4OmmaDot64_v1", .budgeted .rounding),

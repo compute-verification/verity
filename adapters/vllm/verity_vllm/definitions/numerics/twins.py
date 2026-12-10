@@ -144,12 +144,13 @@ def preload() -> dict[str, Any]:
     int64 cumsum temporaries (~0.25 GB transient over the 0.22 GB they occupy, shared with the gate primitives); doing
     this before the fold's Program and the checkpoint fields are resident keeps the process high-water mark lower and
     lets the freed transient space be reused (laptop: 1.4 GB -> ~1.1 GB on M1 tier b)."""
-    from verity_vllm.definitions.numerics import dense_rows
+    from verity_vllm.definitions.numerics import blackwell_mha_model, dense_rows
 
     _tc_lib()
     fa2_twin()[0].lib()
     rms_twin()[0].lib()
     LIBRARIES["k16_chain"] = str(dense_rows.k16_build())
+    LIBRARIES["blackwell_mha_model"] = str(blackwell_mha_model.build())
     silu_table()
     return dict(LIBRARIES)
 

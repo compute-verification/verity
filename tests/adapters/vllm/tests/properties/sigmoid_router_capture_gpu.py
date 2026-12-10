@@ -13,7 +13,9 @@ The device gate runs first and nothing else runs when it fails (exit 3):
   binary   the SASS and PTX archs vLLM's `_moe_C` carries (informational).
   mufu     `fa2_target_capture_gpu.mufu`: MUFU ex2 / rcp, which the sigmoid reads, are core's tables on all 2^32 inputs.
   launch   the kernel each launch ran (torch.profiler): `single_group_topk_block_kernel<float, float, int, SIGMOID, 256, 8>` for at most
-           1024 tokens, `single_group_topk_warp_kernel<...>` for more (`grouped_topk_kernels.cu` `launch`).
+           1024 tokens, `single_group_topk_warp_kernel<...>` for more (`grouped_topk_kernels.cu` `launch`); where the profiler
+           records no device event at all, the engine's dispatch record instead (`dispatch_record`: each `_custom_ops.grouped_topk`
+           call's shape through `launch`'s rule, `routed_launch`), which the rows' words then tell apart.
   rows     `rows(seed, n)`: groups of 64 rows sharing one bias (the kernel reads one bias per expert for a whole launch), sampled to reach
            the router's edges: ties in the score and in score + bias, a bias that decides, score + bias == 0, the sigmoid's polynomial,
            MUFU and saturated ranges and their boundaries, subnormal, huge and non-finite logits and biases, fewer finite experts
@@ -312,16 +314,52 @@ def run_launch(xd, bd, launch: str, renormalize: bool = True, scale: float = SCA
     return w[0], ids[0], bool((w == w[0]).all() and (ids == ids[0]).all())
 
 
+def routed_launch(num_tokens: int, num_experts: int, topk: int) -> str:
+    """The kernel `launch` (grouped_topk_kernels.cu) picks for one sigmoid call: block when the experts are at least 256 and the
+    tokens at most 1024, or at 1024 experts and more; else warp (its tuned block path is top-16's at 896 and 1024 experts only)."""
+    tuned = topk == 16 and num_experts in (896, 1024)
+    return "block" if tuned or num_experts >= 1024 or (num_experts >= 256 and num_tokens <= BLOCK_TOKENS) else "warp"
+
+
+def dispatch_record(calls: list[dict[str, Any]], launch: str) -> dict[str, Any]:
+    """The engine's own dispatch for one launch, from its `_custom_ops.grouped_topk` calls: ok when every call is sigmoid at one
+    group, 256 experts and top-8, and `routed_launch` sends each to ``launch``."""
+    routes = [routed_launch(c["tokens"], c["experts"], c["topk"]) for c in calls]
+    ok = bool(calls) and all(c["experts"] == E and c["topk"] == TOPK and c["groups"] == 1 and c["scoring_func"] == 1 for c in calls)
+    return {"calls": calls, "routes": routes, "ok": ok and all(r == launch for r in routes)}
+
+
 def kernel_names(xd, bd, launch: str) -> dict[str, Any]:
-    """The device kernels one launch ran (torch.profiler), against the one `launch` dispatches to at 256 experts and top-8."""
+    """The device kernels one launch ran (torch.profiler), against the one `launch` dispatches to at 256 experts and top-8.  Where
+    the profiler records no device event at all, the launch's kernel is the engine's dispatch record (`dispatch_record`) instead."""
     from torch.autograd import DeviceType
     from torch.profiler import ProfilerActivity, profile
+    from vllm import _custom_ops as ops
 
-    with profile(activities=[ProfilerActivity.CUDA]) as prof:
-        run_launch(xd, bd, launch)
-    names = sorted({e.name for e in prof.events() if e.device_type == DeviceType.CUDA and "topk" in e.name.lower()})
-    ok = len(names) == 1 and KERNEL_NAMES[launch] in names[0] and ("256, 8>" in names[0] or "Li256ELi8E" in names[0])
-    return {"names": [n[:300] for n in names], "ok": ok}
+    calls: list[dict[str, Any]] = []
+    inner = ops.grouped_topk
+
+    def tap(scores, num_expert_group, topk_group, topk, *a, **kw):
+        calls.append({"tokens": int(scores.shape[0]), "experts": int(scores.shape[1]), "groups": int(num_expert_group),
+                      "topk": int(topk), "scoring_func": int(kw.get("scoring_func", a[3] if len(a) > 3 else 0))})
+        return inner(scores, num_expert_group, topk_group, topk, *a, **kw)
+
+    ops.grouped_topk = tap
+    try:
+        with profile(activities=[ProfilerActivity.CUDA]) as prof:
+            run_launch(xd, bd, launch)
+    finally:
+        ops.grouped_topk = inner
+    device = [e.name for e in prof.events() if e.device_type == DeviceType.CUDA]
+    names = sorted({n for n in device if "topk" in n.lower()})
+    rec: dict[str, Any] = {"names": [n[:300] for n in names], "device_events": len(device), "dispatch": dispatch_record(calls, launch)}
+    if device:
+        rec["source"] = "profiler"
+        rec["ok"] = len(names) == 1 and KERNEL_NAMES[launch] in names[0] and ("256, 8>" in names[0] or "Li256ELi8E" in names[0])
+    else:
+        rec["source"] = "dispatch"
+        rec["ok"] = rec["dispatch"]["ok"]
+    return rec
 
 
 def capture_rows(R: dict[str, np.ndarray], reps: int = 2) -> tuple[dict[str, Any], dict[str, np.ndarray]]:

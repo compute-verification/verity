@@ -19,6 +19,7 @@
     HopperE4m3MmaV2Dot32_v2     the same signature                                                    word view: HopperE4m3MmaV2Dot32_v1
     BlackwellE4m3QmmaDot32_v2   the same signature                                                    word view: BlackwellE4m3QmmaDot32_v1
     BlackwellE5m2QmmaDot32_v2   the same signature (E5M2 operands)                                    word view: BlackwellE5m2QmmaDot32_v1
+    BlackwellE4m3Mxf8Dot32_v2   the same with sa, sb: Array<8, Value<1>>                              word view: BlackwellE4m3Mxf8Dot32_v1
     GemmCoordinateE4m3_v2{K, DOT}  (x, wrow: Array<K, Array<8, Value<1>>>) -> Array<16, Value<1>>     word view: GemmCoordinateE4m3_v1{K, DOT'}
     BlackwellNvf4OmmaDot64_v2   (acc, a, b: Array<64, Array<4, Value<1>>>, sa, sb: Array<4, Array<8, Value<1>>>)
                                 -> Array<32, Value<1>>                                                word view: BlackwellNvf4OmmaDot64_v1
@@ -46,7 +47,8 @@ followed by K - T words of constant-0 bits, and `PvRow_v2` is that coordinate ba
 `PvRowPad_v2` is `PvRow_v2` on its operands with key t's words replaced by constant-0 bits unless t < n, n unsigned
 (`PvRowPad_v1`'s compare on bits: `Bf16ToF32_v2`, `I32Add_v2`, `I32Le_v2`; then `SelectBf16_v2`).
 The E4M3 steps are `fp.tc_dot_e4m3` at each step's groups, adder width and floor
-(`HopperE4m3MmaV2Dot32_v2` on the operands in `MMAV2_E4M3_K_ORDER`; the E5M2 step `fp.tc_dot_e5m2`),
+(`HopperE4m3MmaV2Dot32_v2` on the operands in `MMAV2_E4M3_K_ORDER`; the E5M2 step `fp.tc_dot_e5m2`, and the UE8M0-scaled
+step `fp.tc_dot_e4m3_scaled`),
 and `GemmCoordinateE4m3_v2` is K/32 of them, then the cast; the FP4 steps are `fp4.step_total` and their coordinates K/64 of
 them. The s8 step is `integer.step_s8_bits` (Baugh-Wooley arrays, one carry-save reduction modulo 2^33, the clamp at D), the
 int-to-float cast `fp.s32_to_f32`, and `ScaledMmS8Coordinate_v2` the accumulator, the cast, two `F32Mul_v4` and `F2fpBf16_v2`;
@@ -76,7 +78,7 @@ from verity.circuits.silicon.integer import BLACKWELL_SM120_S8_M16N8K32, HOPPER_
 from verity.circuits.silicon.total_fp8 import MMAV2_E4M3_K_ORDER
 from verity.circuits.boolean.trace import definition, word_of
 
-__all__ = ["AmpereBF16TcDot16", "BlackwellE4m3QmmaDot32", "BlackwellE5m2QmmaDot32", "BlackwellMxf4OmmaDot64", "BlackwellNvf4OmmaDot64",
+__all__ = ["AmpereBF16TcDot16", "BlackwellE4m3Mxf8Dot32", "BlackwellE4m3QmmaDot32", "BlackwellE5m2QmmaDot32", "BlackwellMxf4OmmaDot64", "BlackwellNvf4OmmaDot64",
            "BlackwellS8ImmaDot32", "DotBf16", "F2fpBf16",
            "GEMM_AMPERE", "GEMM_HOPPER", "GEMM_HOPPER_E4M3", "GEMM_HOPPER_E4M3_MMAV2", "GEMM_SM120_E4M3", "GEMM_SM120_MXF4", "GEMM_SM120_NVF4",
            "GEMM_SM120_S8", "GEMM_SM90_S8", "Gemm", "GemmAccumulatorS8",
@@ -134,6 +136,12 @@ BlackwellE4m3QmmaDot32 = definition(
     lambda C, acc, *ab: fp.tc_dot_e4m3(C, acc, list(ab[:32]), list(ab[32:]), groups=(32,), W=26, F=-133),
     (("acc", F32), ("a", A32_8), ("b", A32_8)), F32, word=P.BlackwellE4m3QmmaDot32,
     doc="mma.sync.m16n8k32 e4m3 on sm_120, one accumulator coordinate, on bits: BlackwellE4m3QmmaDot32_v1")
+BlackwellE4m3Mxf8Dot32 = definition(
+    "BlackwellE4m3Mxf8Dot32", 2,
+    lambda C, acc, *ab: fp.tc_dot_e4m3_scaled(C, acc, list(ab[:32]), list(ab[32:64]), ab[64], ab[65]),
+    (("acc", F32), ("a", A32_8), ("b", A32_8), ("sa", SCALE), ("sb", SCALE)), F32, word=P.BlackwellE4m3Mxf8Dot32,
+    doc="tcgen05.mma kind::mxf8f6f4.block_scale.scale_vec::1X e4m3 on sm_100, one accumulator coordinate of one k32 step, on "
+        "bits: BlackwellE4m3Mxf8Dot32_v1")
 BlackwellE5m2QmmaDot32 = definition(
     "BlackwellE5m2QmmaDot32", 2,
     lambda C, acc, *ab: fp.tc_dot_e5m2(C, acc, list(ab[:32]), list(ab[32:])),
@@ -159,7 +167,8 @@ S32ToF32Rn = definition("S32ToF32Rn", 2, fp.s32_to_f32, (("a", F32),), F32, word
                         doc="cvt.rn.f32.s32 on bits: S32ToF32Rn_v1 (round to nearest even, zero +0)")
 
 for _step in (AmpereBF16TcDot16, HopperBF16WgmmaDot16, HopperBF16WgmmaDot16V3, HopperE4m3QgmmaDot32, HopperE4m3MmaV2Dot32,
-              BlackwellE4m3QmmaDot32, BlackwellE5m2QmmaDot32, BlackwellNvf4OmmaDot64, BlackwellMxf4OmmaDot64, BlackwellS8ImmaDot32):
+              BlackwellE4m3QmmaDot32, BlackwellE4m3Mxf8Dot32, BlackwellE5m2QmmaDot32, BlackwellNvf4OmmaDot64, BlackwellMxf4OmmaDot64,
+              BlackwellS8ImmaDot32):
     silicon_step(_step, _step.word.silicon)
 
 
