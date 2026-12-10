@@ -101,14 +101,15 @@ def test_the_cut_holds_each_tiles_units_and_each_column_blocks_ends(T: int, NS: 
         by_name[u.base_id] = by_name.get(u.base_id, 0) + n
     tiles, nb, NH = -(-T // 128), GLM["DV"] // X.cols(GLM["DV"]), GLM["NH"]
     ctas = sum(t0 < t1 for t0, t1 in X.cta_tiles(T, NS, 128))
-    name = f"SparseMlaTrtllm{fam}"
-    assert by_name.pop(f"{name}Dots_v1") == NH * sum(-(-min(128, T - 128 * t) // X.DOT_KEYS) for t in range(tiles))
-    assert by_name.pop(f"{name}Softmax_v1") == NH * tiles
-    assert by_name.pop(f"{name}Values_v1") == NH * tiles * nb
+    def name(role: str) -> str:
+        return f"SparseMla{fam}{role}Trtllm_v1"
+    assert by_name.pop(name("Dots")) == NH * sum(-(-min(128, T - 128 * t) // X.DOT_KEYS) for t in range(tiles))
+    assert by_name.pop(name("Softmax")) == NH * tiles
+    assert by_name.pop(name("Values")) == NH * tiles * nb
     if NS == 1:
-        assert by_name == {f"{name}End_v1": NH * nb}
+        assert by_name == {name("End"): NH * nb}
     else:
-        assert by_name == {f"{name}SplitEnd_v1": NH * nb * ctas, f"{name}Merge_v1": NH * nb}
+        assert by_name == {name("SplitEnd"): NH * nb * ctas, name("Merge"): NH * nb}
 
 
 def test_a_b300s_words_are_the_definitions_and_refute_the_alternatives() -> None:
