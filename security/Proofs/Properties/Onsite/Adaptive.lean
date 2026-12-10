@@ -3,7 +3,7 @@ module
 public import CoreOnsite
 public import Properties.Onsite.Wipe
 public import Proofs.Properties.Remote.Entries
-public import Proofs.Properties.Spec.StatedListMany
+public import Proofs.Properties.Spec.AdaptiveAllMany
 
 /-!
 # Onsite's spec is sound for what its list is sound for of one entry's run

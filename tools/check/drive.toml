@@ -10,7 +10,7 @@
 command_line = ["on"]
 # the machines (a machine, or `auto`) the verified queue's runs take, the run beside each candidate's check and each records
 # run, each shard its share of them, unless the loop's `--on` names others
-on = ["vy-nebius-cpu-1", "vy-nebius-cpu-2", "vy-nebius-cpu-4", "vy-nebius-cpu-5"]
+on = ["vy-nebius-cpu-13", "vy-nebius-cpu-9"]
 # parsed (`DriveFlags`) and read by no other code: a candidate with a member that changes Lean, a lock or a spec takes a
 # records run before its check, which regenerates its lock records (`research.vqueue_records`), unless the loop runs with
 # `--no-records`
@@ -83,7 +83,7 @@ lowrisk_lane = true
 # verity/protocols/onsite/verifier/), not only their lean/
 lowrisk_excludes = ["*.lean", "lean-audit.json", "lakefile.*", "lean-toolchain", "lake-manifest.json", "TRUSTED.sha256",
                     "verity/runtime/", "verity/circuits/evaluate/", "verity/circuits/requirement/", "tools/difftest/", "record.py", "registration.py", "verity/protocols/accounting/network/attester/", "verity/protocols/accounting/network/verifier/", "verity/protocols/proof/flock/verifier/sigma/", "verity/protocols/proof/flock/verifier/", "verity/protocols/policy/training_detection/inference_only/verifier/", "verity/protocols/interface/", "verity/protocols/onsite/verifier/lean/", "verity/protocols/accounting/memory/poub/verifier/", "verity/protocols/accounting/memory/pous/attester/", "tools/pous_grader/", "verity/protocols/accounting/memory/pous/verifier/", "verity/protocols/accounting/compute/pouw/verifier/", "verity/protocols/proof/recursion/verifier/", "verity/protocols/remote/verifier/lean/", "verity/protocols/run/verifier/lean/", "verity/protocols/proof/spot/", "verity/protocols/proof/spot_flock/verifier/", "verity/protocols/proof/spot_flock_recursion/verifier/", "tests/verity/protocols/",
-                    "verity/protocols/registration/verifier/", "verity/protocols/run/verifier/", "verity/protocols/remote/verifier/", "verity/protocols/onsite/verifier/", "verity/protocols/accounting/verifier/",
+                    "verity/protocols/registration/verifier/", "verity/protocols/run/verifier/", "verity/protocols/remote/verifier/", "verity/protocols/onsite/verifier/", "verity/protocols/accounting/verifier/", "verity/site/",
                     "verity/party.py", "verity/protocol.py", "verity/build.py", "verity/channel.py", "verity/device.py", "verity/errors.py", "tests/verity/", "calibration/hardware/",
                     "verity/protocols/accounting/memory/poub/attester/", "benchmarks/network_traces/", "adapters/vllm/manifests/checkpoints-int8.json",
                     "benchmarks/one_stage/", "verity/protocols/accounting/memory/poub/verifier/bandwidth-mem69-v2.json", "benchmarks/poub_session/auditor_line.py",

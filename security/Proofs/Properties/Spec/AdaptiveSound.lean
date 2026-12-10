@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Properties.Spec.Also
-public import Proofs.Properties.Spec.Stated
+public import Proofs.Properties.Spec.Adaptive
 
 /-!
 # An adaptive spec's soundness from its spec's, at any error

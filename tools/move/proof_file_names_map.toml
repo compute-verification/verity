@@ -1,0 +1,44 @@
+# The proof files named for the spec function their declarations name (`python3 tools/move/rename.py --map
+# tools/move/proof_file_names_map.toml`): `Spec.adaptive`'s files under `security/Proofs/Properties/` say `Adaptive`, and
+# the proofs of `AllWith` and `AllSim` say `AllWith`. Only files move: no declaration or namespace is renamed, so no lock
+# record moves. A word is renamed where it stands followed by an upper-case letter too, so each longer name comes before
+# the name it starts with. The rules for [words] are `tests/tools/move/fixtures/rename_map.toml`'s.
+
+[rewrite]
+exclude = [
+    "archive/**",
+    "tools/move/**",
+    "**/CHANGELOG.md",
+    "tools/research/src/research/store/moves.json",
+    "**/fixtures/**",
+]
+
+[words]
+"Spec.StatedSoundMany" = "Spec.AdaptiveSoundMany"
+"Spec.StatedSound" = "Spec.AdaptiveSound"
+"Spec.StatedListMany" = "Spec.AdaptiveAllMany"
+"Spec.StatedList" = "Spec.AdaptiveAll"
+"Spec.Stated" = "Spec.Adaptive"
+"Onsite.Stated" = "Onsite.Adaptive"
+"Spec.ListWithAgree" = "Spec.AllWithAgree"
+"Spec.ListWithFuel" = "Spec.AllWithFuel"
+"Spec.ListWithKinds" = "Spec.AllWithKinds"
+"Spec.ListWithMoves" = "Spec.AllWithMoves"
+"Spec.ListWithOne" = "Spec.AllWithOne"
+"Spec.ListWithPick" = "Spec.AllWithPick"
+"Spec.ListWithStep" = "Spec.AllWithStep"
+"Spec.ListWith" = "Spec.AllWith"
+"Spec/StatedSoundMany" = "Spec/AdaptiveSoundMany"
+"Spec/StatedSound" = "Spec/AdaptiveSound"
+"Spec/StatedListMany" = "Spec/AdaptiveAllMany"
+"Spec/StatedList" = "Spec/AdaptiveAll"
+"Spec/Stated" = "Spec/Adaptive"
+"Onsite/Stated" = "Onsite/Adaptive"
+"Spec/ListWithAgree" = "Spec/AllWithAgree"
+"Spec/ListWithFuel" = "Spec/AllWithFuel"
+"Spec/ListWithKinds" = "Spec/AllWithKinds"
+"Spec/ListWithMoves" = "Spec/AllWithMoves"
+"Spec/ListWithOne" = "Spec/AllWithOne"
+"Spec/ListWithPick" = "Spec/AllWithPick"
+"Spec/ListWithStep" = "Spec/AllWithStep"
+"Spec/ListWith" = "Spec/AllWith"

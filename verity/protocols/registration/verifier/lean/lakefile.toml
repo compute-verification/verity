@@ -1,7 +1,7 @@
 # The registration log's check (`Core.Registration`, `verity/registration/log/v1`) as a core protocol, registration's
 # check on the Site (`RegistrationLog.SiteCheck`), the executable its difftest drives, and the Site's port
 # (`site-difftest`). It requires the interface every core protocol implements
-# (`core_protocol`), whose Site it reads, the difftest harness, and through them the base packages.
+# (`core_protocol`), the Site it reads (`core_site`), the difftest harness, and through them the base packages.
 name = "core_registration"
 defaultTargets = ["RegistrationLog", "core-registration", "site-difftest"]
 
@@ -13,6 +13,10 @@ backward.proofsInPublic = true
 [[require]]
 name = "core_protocol"
 path = "../../../interface"
+
+[[require]]
+name = "core_site"
+path = "../../../../site/lean"
 
 [[require]]
 name = "verity_difftest"
@@ -27,7 +31,7 @@ roots = ["RegistrationLog", "RegistrationLog.SiteV2Guards"]
 name = "core-registration"
 root = "RegistrationLog.Main"
 
-# The Site's port (`CoreProtocol.Site`), which `tests/test_site_difftest.py` holds to `verity.device`.
+# The Site's port (`CoreSite`), which `tests/test_site_difftest.py` holds to `verity.device`.
 [[lean_exe]]
 name = "site-difftest"
 root = "RegistrationLog.SiteDifftestMain"

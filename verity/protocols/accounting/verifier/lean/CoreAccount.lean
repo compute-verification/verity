@@ -2,10 +2,10 @@ module
 
 public import CoreProtocol.Protocol
 public import CoreProtocol.Ratio
-public import CoreProtocol.Site
+public import CoreSite
 meta import CoreProtocol.Protocol
 meta import CoreProtocol.Ratio
-meta import CoreProtocol.Site
+meta import CoreSite
 
 /-!
 # What a protocol accounts for, and the rows an auditor reads

@@ -5560,6 +5560,30 @@
         "verity/protocols/interface/CoreProtocol/Account.lean": "verity/protocols/accounting/verifier/lean/CoreAccount.lean",
         "verity/protocols/interface/CoreProtocol/AccountExample.lean": "verity/protocols/accounting/verifier/lean/CoreAccountExample.lean"
       }
+    },
+    {
+      "paths": {
+        "security/Proofs/Properties/Onsite/Stated.lean": "security/Proofs/Properties/Onsite/Adaptive.lean",
+        "security/Proofs/Properties/Spec/ListWith.lean": "security/Proofs/Properties/Spec/AllWith.lean",
+        "security/Proofs/Properties/Spec/ListWithAgree.lean": "security/Proofs/Properties/Spec/AllWithAgree.lean",
+        "security/Proofs/Properties/Spec/ListWithFuel.lean": "security/Proofs/Properties/Spec/AllWithFuel.lean",
+        "security/Proofs/Properties/Spec/ListWithKinds.lean": "security/Proofs/Properties/Spec/AllWithKinds.lean",
+        "security/Proofs/Properties/Spec/ListWithMoves.lean": "security/Proofs/Properties/Spec/AllWithMoves.lean",
+        "security/Proofs/Properties/Spec/ListWithOne.lean": "security/Proofs/Properties/Spec/AllWithOne.lean",
+        "security/Proofs/Properties/Spec/ListWithPick.lean": "security/Proofs/Properties/Spec/AllWithPick.lean",
+        "security/Proofs/Properties/Spec/ListWithStep.lean": "security/Proofs/Properties/Spec/AllWithStep.lean",
+        "security/Proofs/Properties/Spec/Stated.lean": "security/Proofs/Properties/Spec/Adaptive.lean",
+        "security/Proofs/Properties/Spec/StatedList.lean": "security/Proofs/Properties/Spec/AdaptiveAll.lean",
+        "security/Proofs/Properties/Spec/StatedListMany.lean": "security/Proofs/Properties/Spec/AdaptiveAllMany.lean",
+        "security/Proofs/Properties/Spec/StatedSound.lean": "security/Proofs/Properties/Spec/AdaptiveSound.lean",
+        "security/Proofs/Properties/Spec/StatedSoundMany.lean": "security/Proofs/Properties/Spec/AdaptiveSoundMany.lean"
+      }
+    },
+    {
+      "paths": {
+        "verity/protocols/interface/CoreProtocol/Site.lean": "verity/site/lean/CoreSite.lean",
+        "verity/protocols/interface/CoreProtocol/SiteExample.lean": "verity/site/lean/CoreSiteExample.lean"
+      }
     }
   ]
 }

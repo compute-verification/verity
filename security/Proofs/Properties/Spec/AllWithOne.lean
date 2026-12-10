@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Properties.Spec.ListWithAgree
+public import Proofs.Properties.Spec.AllWithAgree
 
 /-!
 # A list's soundness from an entry's where entries have attesters: one step

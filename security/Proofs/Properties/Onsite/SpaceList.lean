@@ -2,8 +2,8 @@ module
 
 public import Proofs.Properties.Onsite.Entries
 public import Proofs.Properties.Onsite.Space
-public import Proofs.Properties.Onsite.Stated
-public import Proofs.Properties.Spec.ListWithFuel
+public import Proofs.Properties.Onsite.Adaptive
+public import Proofs.Properties.Spec.AllWithFuel
 
 /-!
 # The list of on site's entries, and on site's spec, are sound for PoUS's run: the proofs
