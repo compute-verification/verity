@@ -33,7 +33,8 @@ open _root_.Poub
 theorem verifierAt_iff {pp : P2RunSpec.Params} {k : Nat} {kind : P2RunSpec.Kind}
     (hk : (P2RunSpec.layout pp.auditor)[k]? = some kind) :
     VerifierAt pp k ↔ (P2RunSpec.message pp kind).holds .verifier = true := by
-  cases kind <;> simp only [VerifierAt, hk, true_iff, false_iff] <;> decide
+  cases kind <;> simp [VerifierAt, hk, P2RunSpec.message, P2RunSpec.fromAttester, P2RunSpec.ATTESTER, Message.holds,
+    Message.random]
 
 theorem verifierAt_lt {pp : P2RunSpec.Params} {k : Nat} (hk : VerifierAt pp k) :
     k < (P2RunSpec.layout pp.auditor).size := by
@@ -69,7 +70,7 @@ theorem lastHeld_bandwidth {P : Core.Protocol} {pp : P2RunSpec.Params} {x : Json
   have hsz : h'.size = (P2RunSpec.layout pp.auditor).size := by rw [hh, hs]; simp
   have hat : ∀ k kind, (P2RunSpec.layout pp.auditor)[k]? = some kind →
       ((P2RunSpec.layout pp.auditor).toList.map (P2RunSpec.message pp))[k]? = some (P2RunSpec.message pp kind) :=
-    fun k kind hk => by simp [hk]
+    fun k kind hk => by rw [List.getElem?_map, Array.getElem?_toList, hk]; rfl
   refine ⟨fun k hk => ?_, fun k hk => ?_, hc⟩
   · cases hkk : (P2RunSpec.layout pp.auditor)[k]? with
     | none => simp [VerifierAt, hkk] at hk
@@ -107,7 +108,7 @@ theorem check_ok {P : Core.Protocol} {pp : P2RunSpec.Params} {x : Json} {held : 
     simp only [hcase, bind, Except.bind] at h
     refine ⟨params, registration, evidence, rfl, ?_⟩
     cases hv : (P.answer params registration evidence).verdict with
-    | accept => exact ⟨rfl, by simpa [hv] using h⟩
+    | accept => exact ⟨rfl, by rw [hv] at h; exact h⟩
     | reject => rw [hv] at h; cases h
     | undecided => rw [hv] at h; cases h
 
