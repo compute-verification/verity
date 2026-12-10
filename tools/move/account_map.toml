@@ -1,0 +1,20 @@
+# The account's move (`python3 tools/move/rename.py --map tools/move/account_map.toml`): the account and its example
+# leave the interface's package for the accounting layer's, `verity/protocols/accounting/verifier/lean/` (`core_account`,
+# libraries `CoreAccount` and `CoreAccountExample`). Their declarations keep their namespaces (`Core.Account`,
+# `Core.Account.Example`), so no lock record moves, and no lock roots either module. The rules for [words] are
+# `tests/tools/move/fixtures/rename_map.toml`'s; the example's words come first, since the account's would rename it too.
+
+[rewrite]
+exclude = [
+    "archive/**",
+    "tools/move/**",
+    "**/CHANGELOG.md",
+    "tools/research/src/research/store/moves.json",
+    "**/fixtures/**",
+]
+
+[words]
+"verity/protocols/interface/CoreProtocol/AccountExample" = "verity/protocols/accounting/verifier/lean/CoreAccountExample"
+"verity/protocols/interface/CoreProtocol/Account" = "verity/protocols/accounting/verifier/lean/CoreAccount"
+"CoreProtocol.AccountExample" = "CoreAccountExample"
+"CoreProtocol.Account" = "CoreAccount"
