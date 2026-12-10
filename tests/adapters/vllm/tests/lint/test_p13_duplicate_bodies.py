@@ -13,6 +13,11 @@ n copies has n entries in ``allowlists/p13_duplicate_bodies.json`` and the dedup
 that the provers' side of ``verity`` already has is keyed with detail ``"verity"``, and only the integration's copies
 are violations: ``verity``'s is the one to keep.  That side is the importable modules, tests aside, of the directories
 its units are in (``PROVER_PLACES``).
+
+The capture scripts under ``tests/properties/`` (every module but the tests) are compared the same way at any length
+(``PROPERTIES_MIN_LINES``), against themselves, ``verity_vllm`` and that side of ``verity``, with their own allowlist,
+``allowlists/p13_duplicate_bodies_properties.json``: detail ``"tests/properties"`` when only the scripts have the body, else
+the top directory of the copy to keep.
 """
 from __future__ import annotations
 
@@ -38,6 +43,11 @@ PROVER_PLACES = ("circuits", "commitments", "protocols/accounting/network/prover
                  "protocols/accounting/compute/pouw/prover")
 #: a verifier's package inside one of those
 VERIFIER_PLACES = ("commitments/attest",)
+#: the GPU capture scripts, whose copies are mostly short helpers, so every body of theirs is compared
+PROPERTIES = R.TESTS / "properties"
+PROPERTIES_KEY = "tests/properties"
+PROPERTIES_NAME = "p13_duplicate_bodies_properties"
+PROPERTIES_MIN_LINES = 1
 _DEFS = (ast.FunctionDef, ast.AsyncFunctionDef)
 _Def = ast.FunctionDef | ast.AsyncFunctionDef
 _SKIP_FIELDS = frozenset({"ctx", "annotation", "returns", "type_comment", "type_params"})
@@ -178,8 +188,10 @@ def prover_files() -> tuple[Path, ...]:
                  if _is_module(p, R.CORE_PKG) and not any(p.is_relative_to(v) for v in verifiers))
 
 
-def duplicates(pkg: Iterable[Body], ml: Iterable[Body]) -> list[tuple[Body, str, list[Body]]]:
-    """(copy, where the other copies are, the other copies) for each integration body over the size floor that repeats."""
+def duplicates(pkg: Iterable[Body], ml: Iterable[Body], own: str = "verity_vllm",
+               min_lines: int = MIN_LINES) -> list[tuple[Body, str, list[Body]]]:
+    """(copy, where the other copies are, the other copies) for each body of ``pkg`` over the size floor that repeats: ``own``
+    when only ``pkg`` has it, else the top directory of the first of ``ml``'s copies, the one to keep."""
     groups: dict[str, list[Body]] = defaultdict(list)
     for b in pkg:
         groups[b.digest].append(b)
@@ -190,43 +202,74 @@ def duplicates(pkg: Iterable[Body], ml: Iterable[Body]) -> list[tuple[Body, str,
     out = []
     for d, group in groups.items():
         theirs = ml_groups.get(d, [])
-        if len(group) + len(theirs) < 2 or lines(group[0].node) < MIN_LINES:
+        if len(group) + len(theirs) < 2 or lines(group[0].node) < min_lines:
             continue
         for b in group:
-            out.append((b, "verity" if theirs else "verity_vllm", [x for x in (*theirs, *group) if x is not b]))
+            where = theirs[0].file.split("/")[0] if theirs else own
+            out.append((b, where, [x for x in (*theirs, *group) if x is not b]))
     return sorted(out, key=lambda t: (t[0].file, t[0].line))
 
 
-@cache
-def scan() -> tuple[tuple[R.Violation, ...], dict[tuple[str, str, str, str], list[str]]]:
-    """The violations, and for each key the other copies (``file:line symbol``) the failure message names."""
-    pkg = [b for p in R.library_files() for b in bodies(R.parse(p), R.rel(p))]
-    ml = [b for p in prover_files() for b in bodies(R.parse(p), R.rel(p))]
+def _bodies(files: Iterable[Path]) -> list[Body]:
+    return [b for p in files for b in bodies(R.parse(p), R.rel(p))]
+
+
+def _violations(dups: list[tuple[Body, str, list[Body]]]
+                ) -> tuple[tuple[R.Violation, ...], dict[tuple[str, str, str, str], list[str]]]:
     found: list[R.Violation] = []
     others: dict[tuple[str, str, str, str], list[str]] = {}
-    for b, where, rest in duplicates(pkg, ml):
+    for b, where, rest in dups:
         v = R.Violation(b.file, KIND, b.symbol, where, b.line)
         found.append(v)
         others.setdefault(v.key, []).extend(f"{x.file}:{x.line} {x.symbol}" for x in rest)
     return tuple(found), others
 
 
-def test_no_new_duplicates() -> None:
-    found, others = scan()
-    allowed = R.load_allowlist(NAME)
+@cache
+def scan() -> tuple[tuple[R.Violation, ...], dict[tuple[str, str, str, str], list[str]]]:
+    """The violations, and for each key the other copies (``file:line symbol``) the failure message names."""
+    return _violations(duplicates(_bodies(R.library_files()), _bodies(prover_files())))
+
+
+def properties_files() -> tuple[Path, ...]:
+    return tuple(p for p in sorted(PROPERTIES.glob("*.py")) if not p.name.startswith("test_"))
+
+
+@cache
+def properties_scan() -> tuple[tuple[R.Violation, ...], dict[tuple[str, str, str, str], list[str]]]:
+    """The capture scripts' copies (module docstring), against ``verity_vllm`` and the provers' side of ``verity``."""
+    ref = _bodies((*R.library_files(), *prover_files()))
+    return _violations(duplicates(_bodies(properties_files()), ref, PROPERTIES_KEY, PROPERTIES_MIN_LINES))
+
+
+def _assert_no_new(name: str, found: tuple[R.Violation, ...], others: dict, keep: str) -> None:
+    allowed = R.load_allowlist(name)
     counts = Counter(v.key for v in found)
     new_keys = [k for k, n in sorted(counts.items()) if n > allowed.get(k, 0)]
     detail = []
-    for k, line in zip(new_keys, R.new_violations(NAME, found)):
+    for k, line in zip(new_keys, R.new_violations(name, found)):
         detail += [line, *(f"      same body as {o}" for o in sorted(set(others[k])))]
-    assert not new_keys, (f"{RULE}: {len(new_keys)} function bod(y/ies) not in allowlists/{NAME}.json repeat another. Keep "
-                          "one: call verity's where it has the body, else keep the copy in the module that owns its job "
-                          "and import it in every other copy's place (no re-export shim). (If an allowlisted copy only "
-                          "moved, move its entry in the same change.)\n" + "\n".join(detail))
+    assert not new_keys, (f"{RULE}: {len(new_keys)} function bod(y/ies) not in allowlists/{name}.json repeat another. Keep "
+                          f"one: {keep}, and import it in every other copy's place (no re-export shim). (If an allowlisted "
+                          "copy only moved, move its entry in the same change.)\n" + "\n".join(detail))
+
+
+def test_no_new_duplicates() -> None:
+    _assert_no_new(NAME, *scan(), "call verity's where it has the body, else keep the copy in the module that owns its job")
 
 
 def test_allowlist_has_no_stale_entries() -> None:
     R.assert_no_stale(NAME, scan()[0], RULE)
+
+
+def test_no_new_duplicates_in_the_capture_scripts() -> None:
+    _assert_no_new(PROPERTIES_NAME, *properties_scan(),
+                   "call verity_vllm's or verity's where it has the body, else keep the one in tests/properties/capture_run.py, "
+                   "moving it there when no script's copy is there yet")
+
+
+def test_capture_scripts_allowlist_has_no_stale_entries() -> None:
+    R.assert_no_stale(PROPERTIES_NAME, properties_scan()[0], RULE)
 
 
 def test_the_provers_side_is_there_to_compare_against() -> None:

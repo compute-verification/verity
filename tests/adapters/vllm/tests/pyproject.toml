@@ -182,7 +182,7 @@ tests = ["lint/test_p16_cli_callers.py"]
 paths = ["adapters/vllm/tools"]
 
 [[tool.verity.tests.reads]]
-tests = ["properties/test_record.py"]
+tests = ["properties/test_record.py", "lint/test_p13_duplicate_bodies.py"]
 paths = ["tests/adapters/vllm/tests/properties"]
 
 [[tool.verity.tests.reads]]
