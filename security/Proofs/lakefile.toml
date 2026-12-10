@@ -202,4 +202,6 @@ roots = ["Proofs.Core", "Proofs.Core.Rec", "Proofs.InferenceOnly", "Proofs.Slowd
   "Proofs.Properties.Spec.Rounds", "Proofs.Properties.Onsite.Wipe", "Proofs.Properties.Onsite.Entries",
   "Proofs.Properties.Onsite.WipeList", "Proofs.Properties.Onsite.Apart", "Proofs.Properties.Onsite.Shared",
   "Proofs.Properties.Onsite.Space", "Proofs.Properties.Onsite.SpaceList",
-  "Proofs.Properties.Onsite.Communication", "Proofs.Properties.Onsite.CommunicationList", "Proofs.Properties.Onsite.Joined"]
+  "Proofs.Properties.Onsite.Communication", "Proofs.Properties.Onsite.CommunicationList",
+  "Proofs.Properties.Onsite.Bandwidth", "Proofs.Properties.Onsite.BandwidthList",
+  "Proofs.Properties.Onsite.Joined"]
