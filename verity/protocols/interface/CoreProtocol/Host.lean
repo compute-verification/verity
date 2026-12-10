@@ -321,9 +321,9 @@ def fileOf (request : V Json) : Option String :=
   request.toOption.bind fun j => (j.getObjValAs? String "file").toOption
 
 /-- One request's answer, as a line, and the subparty after it. `open` starts a subparty in a run; `hold` adds a
-message to what it holds, and answers with the party's other subparties that hold the message too (`share`) and, where
-it carries what `next` does (`next`: the clock's reading and the fresh bytes), with the next move after it (`next`);
-`keep` stores a message its device keeps; `next` is its next move; `restarts` is `Opened.restarts`. `file` is the bytes of the file the request names;
+message to what it holds, stores it as what its device keeps under the spec id it names (`keep`), and answers with the
+party's other subparties that hold the message too (`share`) and, where it carries what `next` does (`next`: the
+clock's reading and the fresh bytes), with the next move after it (`next`); `keep` stores a message its device keeps; `next` is its next move; `restarts` is `Opened.restarts`. `file` is the bytes of the file the request names;
 the last of the three is the file the answer names and the bytes to write to it before the answer leaves
 (`Opened.answered`). -/
 def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file : Option ByteArray := none) :
@@ -343,10 +343,14 @@ def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file
     match (do Entry.ofJson (← Flock.J.get request "entry" "request") file : V Entry) with
     | .ok entry =>
       let held := [("held", ((s.log.size + 1 : Nat) : Json)), ("share", s.shares entry.run)]
+      let s := s.hold entry
+      let s := match (request.getObjValAs? String "keep").toOption with
+        | some id => { s with kept := s.kept.setObjVal! id (Flock.hexOf entry.bytes) }
+        | none => s
       match (request.getObjVal? "next").toOption with
-      | none => said (Json.mkObj held) (some (s.hold entry))
+      | none => said (Json.mkObj held) (some s)
       | some asked =>
-        let s' := (s.hold entry).advance
+        let s' := s.advance
         match s'.next asked with
         | .ok move =>
           let (j, write) := s'.answered asked move
