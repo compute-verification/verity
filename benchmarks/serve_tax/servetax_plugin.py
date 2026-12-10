@@ -247,9 +247,8 @@ class RecordModes:
         return dict.fromkeys(("steps", "record_s", "emit_s", "ids_s", "gc_n", "gc_gen2", "gc_s"), 0)
 
     def _read(self) -> str | None:
-        try:
-            mode = self.file.read_text().strip()
-        except OSError:
+        mode = self.file.read_text().strip() if self.file.exists() else ""
+        if not mode:
             return None
         if mode not in self.MODES:
             raise RuntimeError(f"{self.file}: record mode {mode!r}, not one of {self.MODES}")

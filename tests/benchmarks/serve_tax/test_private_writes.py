@@ -108,7 +108,7 @@ WRITES = {
         ("plugin_site", "d / 'entry_points.txt'"): "apart",
         ("kept_client", "d / CLIENT_FILE"): "public",
         ("record_modes", "srv / RECORD_MODE"): "public",
-        ("switch_record", "srv / RECORD_MODE"): "public",
+        ("switch_record", "tmp"): "public",
         ("steps_of_trace", "f"): "public",
         ("stated", "f"): "public",
         ("drive_load", "d / 'meta.json'"): "public",

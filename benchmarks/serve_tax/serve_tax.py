@@ -2300,7 +2300,9 @@ def switch_record(srv: Path, mode: str) -> None:
     """The record's mode for the next pass, once the plugin's poll has read it."""
     from servetax_plugin import RecordModes
 
-    (srv / RECORD_MODE).write_text(mode)
+    tmp = srv / f"{RECORD_MODE}.tmp"
+    tmp.write_text(mode)
+    tmp.replace(srv / RECORD_MODE)
     time.sleep(4 * RecordModes.POLL_S)
 
 
