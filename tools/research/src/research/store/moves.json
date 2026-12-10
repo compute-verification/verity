@@ -5584,6 +5584,11 @@
         "verity/protocols/interface/CoreProtocol/Site.lean": "verity/site/lean/CoreSite.lean",
         "verity/protocols/interface/CoreProtocol/SiteExample.lean": "verity/site/lean/CoreSiteExample.lean"
       }
+    },
+    {
+      "paths": {
+        "verity/protocols/interface/CoreProtocol/Ratio.lean": "verity/circuits/base/Base/Ratio.lean"
+      }
     }
   ]
 }

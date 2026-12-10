@@ -3,7 +3,7 @@
  "roots": ["CoreSite", "CoreSiteExample"],
  "layers": {
   "CoreSite": {
-   "imports": ["Lean.Data.Json", "Base.Canon", "Base.Hash", "CoreProtocol.Ratio"],
+   "imports": ["Lean.Data.Json", "Base.Canon", "Base.Hash", "Base.Ratio"],
    "except": [],
    "why": "the Site in code is spec: its properties (`Properties.Core.Site`) are stated over its fold, check and types, so it imports only Lean's JSON, C-Flock's canonical JSON and SHA-512, for its digests and decoders, and the interface's `Ratio`, which reads its figures"
   }
