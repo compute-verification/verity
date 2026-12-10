@@ -108,8 +108,8 @@ REGISTRY: dict[str, Property] = {p.name: p for p in (
              "flashmla_twin.sched_meta, and every output word of every token equals flashmla_dsv32_twin.decode at the step's "
              "SPLITS, the sampled tokens' real heads FlashMlaV32Decode_v1 at GLM-5.3's statics, bit for bit."),
     Property("dsv4_flashmla_capture", "verity-vllm/dsv4-flashmla-capture/v1",
-             "On the capture's cc 9.0, 132-SM GPU, vLLM selects DeepseekV4FlashMLAAttention on its vendored FlashMLA interface, and "
-             "at DeepSeek-V4-Pro's TP8 statics (16 heads padded to 64, the 128-token window over an fp8_ds_mla cache, compress "
+             "On the capture's cc 9.0, 132-SM GPU, vLLM selects its V4 FlashMLA attention layer on its vendored FlashMLA interface, and "
+             "at the V4 checkpoint's TP8 statics (16 heads padded to 64, the 128-token window over an fp8_ds_mla cache, compress "
              "ratios 4 and 128, the sink) the sparse decode and its combine write every word deterministically, the planner's "
              "metadata equals flashmla_twin.sched_meta, every decode output word flashmla_twin.decode at the token's SPLITS, every "
              "word of the K-cache gather's workspace and of flash_mla_sparse_fwd's prefill output the prefill twin's, and the "
