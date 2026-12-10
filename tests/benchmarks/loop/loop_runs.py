@@ -170,7 +170,8 @@ def _wipe_params(size: dict):
 
 
 def wipe(run: Run, size: dict, out: Path) -> Case:
-    """The wipe's run: a fill of `size["labels"]` labels, `size["reads"]` reads, each within `size["limit_ns"]`."""
+    """The wipe's run: a fill of `size["labels"]` labels in messages of `size["chunk"]`, `size["reads"]` reads, each
+    within `size["limit_ns"]`."""
     from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
     from verity.protocols.accounting.memory.pous.verifier import streamed_wipe as sw
     from verity.protocols.accounting.memory.pous.verifier import wipe_period as WP
@@ -179,7 +180,8 @@ def wipe(run: Run, size: dict, out: Path) -> Case:
     spec = loop.Hosted.of((str(D.build(M.PACKAGE, "wipe-protocol-test")), "spec"), adaptive(id), max_body=1 << 28)
     p = _wipe_params(size)
     signer = M.test_signer(M.SECRETS[0], 2, 1)
-    params = {"audit": AUDIT.hex(), "fill": p.labels * sw.LABEL_BYTES, "k": p.k, "labels": p.labels, "limit_ns": p.limit_ns,
+    params = {"audit": AUDIT.hex(), "chunk": size["chunk"], "fill": p.labels * sw.LABEL_BYTES, "k": p.k, "labels": p.labels,
+              "limit_ns": p.limit_ns,
               "server": b"n0".hex(),
               "tiers": [[t, b] for t, b in p.tiers], "trusted": [signer.public_key.hex()]}
     statement = {"profile": WP.profile(p, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(p)}
@@ -281,8 +283,8 @@ def _pous_shown(size: dict) -> dict:
 RUNS: tuple[Run, ...] = (
     Run("pous", _pous_served, lambda: {"store": 48, "challenges": 3, "warmups": 1, "limit_ns": 3_000_000},
         pous, _pous_capabilities, answers=True, shown=_pous_shown),
-    Run("wipe", lambda: {"labels": 1 << 20, "reads": 2_152, "limit_ns": 20_000_000},
-        lambda: {"labels": 4, "reads": 3, "limit_ns": 3_000_000},
+    Run("wipe", lambda: {"labels": 1 << 20, "chunk": 1 << 14, "reads": 2_152, "limit_ns": 20_000_000},
+        lambda: {"labels": 4, "chunk": 3, "reads": 3, "limit_ns": 3_000_000},
         wipe, _wipe_capabilities, fill=True),
     Run("p2", _p2_session, _p2_session, p2, _p2_capabilities),
 )

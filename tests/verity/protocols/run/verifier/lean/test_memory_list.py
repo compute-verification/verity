@@ -36,7 +36,8 @@ ROOT = Path(__file__).resolve().parents[6]
 ID = "verity/onsite/memory/v1"
 ATTESTER = "memory"
 POUB_TESTS = ROOT / "tests/verity/protocols/accounting/memory/poub/verifier/lean"
-LABELS, READS = 4, 3
+#: the wipe's labels, in fill messages of `CHUNK` labels, and its reads
+LABELS, CHUNK, READS = 4, 3, 3
 #: ns: each link takes 1 ms in a simulated run, so an answer reaches the attester 2 ms after it asked
 LIMIT_NS = 3_000_000
 #: the audit's binding each entry's session id is derived from
@@ -59,8 +60,8 @@ def entries() -> tuple[list[dict], dict[str, dict], str, dict, dict[str, dict], 
          "trusted": trusted, "warmups": 1},
         {"audit": AUDIT.hex(), "auditor": p2_parties.SESSION, "node": reg.node.hex(), "not_before_ns": 0,
          "point": pous.point_json(held.point), "setup": held.published.to_json(), "trusted": trusted},
-        {"audit": AUDIT.hex(), "fill": LABELS * sw.LABEL_BYTES, "k": READS, "labels": LABELS, "limit_ns": LIMIT_NS, "server": T.NODE.hex(),
-         "tiers": [[t, b] for t, b in wipe.tiers], "trusted": trusted}]
+        {"audit": AUDIT.hex(), "chunk": CHUNK, "fill": LABELS * sw.LABEL_BYTES, "k": READS, "labels": LABELS,
+         "limit_ns": LIMIT_NS, "server": T.NODE.hex(), "tiers": [[t, b] for t, b in wipe.tiers], "trusted": trusted}]
     outputs = {pous.PROTOCOL: {"profile": pous.profile(held.point), "public": pous.certify(held.point)},
                p2_parties.ID: bandwidth.statement(reg, p2_parties.SESSION),
                WP.PROTOCOL: {"profile": WP.profile(wipe, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(wipe)}}

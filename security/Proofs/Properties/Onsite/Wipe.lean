@@ -9,8 +9,9 @@ public import Proofs.Properties.Pous.Component
 /-!
 # The wipe's spec is sound: the proofs
 
-The wipe's order is the session id the verifier flips, four rounds it is no party to, the attester's commitment to its
-coins, the `k` reads, which it is no party to (`Core.Spec.lastHeld_foldr`), two more, the evidence the prover relays
+The wipe's order is the session id the verifier flips, the attester's secret, the fill's chunks, the ack and the coins,
+which it is no party to (the chunks by `Core.Spec.lastHeld_foldr`), the attester's commitment to its coins, the `k`
+reads, which it is no party to (`Core.Spec.lastHeld_foldr`), two more, the evidence the prover relays
 to it, the attester's openings and the last round. So a walk of the verifier's that reaches the last round read the
 session id at place 0 and the evidence at `recordAt + 2`, and holds those two there (`lastHeld_wipe`); the case the
 last round reads depends on those bytes alone (`case_bytes`). The last round's late and coin refusals are before the
@@ -45,8 +46,10 @@ theorem lastHeld_wipe {P : Protocol} {pp : WipeSpec.Params} {x : Json} {d : Devi
   rw [WipeSpec.order, LastHeld, if_pos (by rfl)] at hl
   obtain ⟨-, s, hs, hl⟩ := hl
   have h0 := lastHeld_bytes d _ _ _ _ _ _ _ hl 0 (by simp)
-  have hl := lastHeld_skip (lastHeld_skip (lastHeld_skip (lastHeld_skip hl (by rfl)) (by rfl)) (by rfl))
-    (by rfl)
+  have hl := lastHeld_skip hl (by rfl)
+  obtain ⟨h₁, hs₁, hl⟩ := lastHeld_foldr (WipeSpec.fillChunk pp) 1
+    (fun _ _ _ h _ _ hl => ⟨_, by simp, lastHeld_skip hl (by rfl)⟩) _ _ _ _ _ _ hl
+  have hl := lastHeld_skip (lastHeld_skip hl (by rfl)) (by rfl)
   rw [LastHeld, if_pos (by rfl)] at hl
   obtain ⟨-, -, -, hl⟩ := hl
   obtain ⟨h₀, hs₀, hl⟩ := lastHeld_foldr (WipeSpec.read pp) 2
@@ -55,14 +58,14 @@ theorem lastHeld_wipe {P : Protocol} {pp : WipeSpec.Params} {x : Json} {d : Devi
   rw [LastHeld, if_pos (by rfl)] at hl
   obtain ⟨-, e, he, hl⟩ := hl
   have hsz : ((h₀.push none).push none).size = WipeSpec.recordAt pp + 2 := by
-    simp [hs₀, WipeSpec.recordAt, WipeSpec.readAt]
+    simp [hs₀, hs₁, WipeSpec.recordAt, WipeSpec.readAt, WipeSpec.ackAt, WipeSpec.FILL_AT] <;> omega
   have hbe := lastHeld_bytes d _ _ _ _ _ _ _ hl (WipeSpec.recordAt pp + 2) (by rw [Array.size_push, hsz]; omega)
   rw [LastHeld, if_pos (by rfl)] at hl
   obtain ⟨-, -, -, hl⟩ := hl
   rw [LastHeld] at hl
   obtain ⟨-, rfl, hc⟩ := hl
   refine ⟨s, e, hs, ?_, ?_, ?_, hc⟩
-  · rw [hsz, message_without_ne (by simp [WipeSpec.recordAt, WipeSpec.readAt] <;> omega)] at he
+  · rw [hsz, message_without_ne (by simp [WipeSpec.recordAt, WipeSpec.readAt, WipeSpec.ackAt] <;> omega)] at he
     exact he
   · rw [show WipeSpec.SESSION_AT = 0 from rfl, h0]
     simp [Held.bytes]
@@ -87,7 +90,7 @@ theorem runHeld_of_accepted {pp : WipeSpec.Params} {x : Json} {log : Log}
   obtain ⟨held, d, place, τ, rfl, h⟩ := hA
   obtain ⟨h', hl⟩ := walk_lastHeld d h
   obtain ⟨s, e, hs, he, hb0, hbe, hc⟩ := lastHeld_wipe hl
-  rw [message_without_ne (by simp [WipeSpec.recordAt, WipeSpec.readAt, WipeSpec.SESSION_AT])] at he
+  rw [message_without_ne (by simp [WipeSpec.recordAt, WipeSpec.readAt, WipeSpec.ackAt, WipeSpec.SESSION_AT])] at he
   obtain ⟨s', hs', hsb⟩ := message_held hs
   obtain ⟨e', he', heb⟩ := message_held he
   have hc := accepts_of_check hc

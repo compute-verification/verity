@@ -1,6 +1,6 @@
 /-
-The streamed wipe's run as a spec: the session id the verifier derives, the memory attester's coins, its fill, the
-prover's ack, its commitment to its coins, the timed reads message by message, the signed record, the prover's relayed
+The streamed wipe's run as a spec: the session id the verifier derives, the memory attester's coins, its fill in
+chunks, the prover's ack, its commitment to its coins, the timed reads message by message, the signed record, the prover's relayed
 evidence, the attester's openings, and the verifier's last round, the wipe's check (`WipeProtocol`).
 -/
 module
@@ -23,7 +23,8 @@ open Flock.SessionCoins (LATE)
 /-- The memory attester. -/
 def ATTESTER : Party := .attester "memory"
 
-/-! The device's functions the spec names. The prover's: `ACK` keeps the fill it is handed and gives one byte;
+/-! The device's functions the spec names. The prover's: `ACK` keeps the fill it is handed, every chunk's labels in
+order, and gives one byte;
 `LABEL` gives the kept label the 8-byte index it is handed names. The attester's: `SIGN` is handed the session id,
 what it is derived from and the record's digest (`MemoryAttester.signing`), and gives its signature of the id and the
 digest, as `{"public_key", "scheme", "signature"}`, once its session log takes the id. -/
@@ -59,25 +60,34 @@ def coinIndex (secret server session : ByteArray) (n j : Nat) : V Nat := do
   | some i => pure i
   | none => throw s!"coin {j}'s stream ran out at {DRAW_BYTES} bytes"
 
+/-- The most labels one message of the fill carries: 1 MiB of labels. -/
+def CHUNK_MAX : Nat := 2 ^ 20 / LABEL_BYTES
+
+def CHUNK_REFUSED : String := s!"a fill chunk is 1 to {CHUNK_MAX} labels"
+
 /-- The verifier's own parameters: the server it wipes, the wipe's labels, reads, deadline and tiers (one index a
 batch, the reveal the guarantee covers), the fill floor in bytes the card file gives for the server's card
-(`store.wipe_fill`), the memory attesters' keys it accepts a signature under, and the audit's binding, the auditor's,
-which the session id is derived from (`sessionIdOf`). -/
+(`store.wipe_fill`), the labels each message of the fill carries (at most `CHUNK_MAX`), the memory attesters' keys it
+accepts a signature under, and the audit's binding, the auditor's, which the session id is derived from
+(`sessionIdOf`). -/
 structure Params where
   server : ByteArray
   wipe : StreamedWipe.Params
   fill : Nat
+  chunk : Nat
   trusted : Array ByteArray
   audit : ByteArray
 
 def hexJ (b : ByteArray) : Json := .str (hexOf b)
 
 def Params.toJson (p : Params) : Json :=
-  Json.mkObj [("audit", hexJ p.audit), ("fill", Lean.toJson p.fill), ("k", Lean.toJson p.wipe.k), ("labels", Lean.toJson p.wipe.labels),
+  Json.mkObj [("audit", hexJ p.audit), ("chunk", Lean.toJson p.chunk), ("fill", Lean.toJson p.fill),
+    ("k", Lean.toJson p.wipe.k), ("labels", Lean.toJson p.wipe.labels),
     ("limit_ns", Lean.toJson p.wipe.limitNs), ("server", hexJ p.server),
     ("tiers", .arr (p.wipe.tiers.map fun (t, b) => .arr #[.str t, Lean.toJson b])), ("trusted", .arr (p.trusted.map hexJ))]
 
-/-- Parameters whose labels fill less than their fill floor are refused by the command's own name (`underFilled`). -/
+/-- Parameters whose labels fill less than their fill floor are refused by the command's own name (`underFilled`), and
+a chunk of no labels or more than `CHUNK_MAX` by `CHUNK_REFUSED`. -/
 def decodeParams : Json → V Params :=
   exactly (fun j => do
     let tiers ← (← J.arr j "tiers" "params").mapM fun t => do
@@ -92,7 +102,9 @@ def decodeParams : Json → V Params :=
     let fill ← J.nat j "fill" "params"
     if wipe.labels * LABEL_BYTES < fill then
       throw s!"params: {WipeProtocol.underFilled (wipe.labels * LABEL_BYTES) fill}"
-    pure ⟨server, wipe, fill, ← hexArr j "trusted" "params", ← hexField j "audit" "params"⟩)
+    let chunk ← J.nat j "chunk" "params"
+    if chunk == 0 || chunk > CHUNK_MAX then throw s!"params: {CHUNK_REFUSED}"
+    pure ⟨server, wipe, fill, chunk, ← hexArr j "trusted" "params", ← hexField j "audit" "params"⟩)
     Params.toJson
 
 /-! The places of the order's rounds. -/
@@ -101,20 +113,26 @@ def SESSION_AT : Nat := 0
 
 def SECRET_AT : Nat := 1
 
+/-- The place of the fill's first chunk; the others follow it. -/
 def FILL_AT : Nat := 2
 
-def ACK_AT : Nat := 3
+/-- The messages the fill takes, `chunk` labels each but the last. -/
+def chunks (pp : Params) : Nat := (pp.wipe.labels + pp.chunk - 1) / pp.chunk
 
-def COINS_AT : Nat := 4
+/-- The place of the prover's ack, after the fill's last chunk. The attester's coins are at the next place and its
+commitment to them after that. -/
+def ackAt (pp : Params) : Nat := FILL_AT + chunks pp
 
-def COMMIT_AT : Nat := 5
+def coinsAt (pp : Params) : Nat := ackAt pp + 1
+
+def commitAt (pp : Params) : Nat := ackAt pp + 2
 
 /-- The place of read `j`'s index. Its answer is at the next place. -/
-def readAt (j : Nat) : Nat := 6 + 2 * j
+def readAt (pp : Params) (j : Nat) : Nat := ackAt pp + 3 + 2 * j
 
 /-- The place of the attester's record. Its signature is at the next place, the evidence after it, and the attester's
 openings of its coins after that. -/
-def recordAt (pp : Params) : Nat := readAt pp.wipe.k
+def recordAt (pp : Params) : Nat := readAt pp pp.wipe.k
 
 def SESSION_ID : Nat := 32
 
@@ -141,7 +159,7 @@ def attesterKey (pp : Params) (held : Held) : ByteArray :=
   key ((held.bytes SECRET_AT).extract 0 SECRET) pp.server (held.bytes SESSION_AT)
 
 /-- The attester's coins (`MemoryAttester.Coins`), from the fresh bytes it flips. -/
-def coinsOf (pp : Params) (held : Held) : Coins := Coins.of pp.wipe.k (held.bytes COINS_AT)
+def coinsOf (pp : Params) (held : Held) : Coins := Coins.of pp.wipe.k (held.bytes (coinsAt pp))
 
 /-- The label read `j` names. -/
 def index (pp : Params) (j : Nat) (held : Held) : V Nat :=
@@ -155,7 +173,7 @@ def wrong (j : Nat) : String := s!"wipe: read {j}'s answer is not its label"
 
 /-- The attester's check of read `j`'s answer against its own label: a wrong answer is its abort. -/
 def answered (pp : Params) (j : Nat) (held : Held) : V Unit := do
-  if held.bytes (readAt j + 1) != label (attesterKey pp held) (← index pp j held) then throw (wrong j)
+  if held.bytes (readAt pp j + 1) != label (attesterKey pp held) (← index pp j held) then throw (wrong j)
 
 /-- The party's timestamp of entry `i`. -/
 def stamp (held : Held) (i : Nat) : Nat := (held[i]?.join.map (·.time)).getD 0
@@ -163,7 +181,7 @@ def stamp (held : Held) (i : Nat) : Nat := (held[i]?.join.map (·.time)).getD 0
 /-- The first of the first `n` reads whose answer reached the attester more than `limitNs` after it sent the index,
 on its own clock. -/
 def lateRead (pp : Params) (held : Held) (n : Nat) : Option Nat :=
-  (List.range n).find? fun j => stamp held (readAt j + 1) - stamp held (readAt j) > pp.wipe.limitNs
+  (List.range n).find? fun j => stamp held (readAt pp j + 1) - stamp held (readAt pp j) > pp.wipe.limitNs
 
 /-- The reads the attester challenged: every one, or those through the first late one. -/
 def revealed (pp : Params) (held : Held) : Nat := ((lateRead pp held pp.wipe.k).map (· + 1)).getD pp.wipe.k
@@ -174,7 +192,7 @@ def ended (pp : Params) (held : Held) : String := if (lateRead pp held pp.wipe.k
 /-- The attester's openings of the coins of the reads it challenged, at the labels it sent. -/
 def openings (pp : Params) (held : Held) : V (Array CoinOpening) := do
   let (tree, _) ← coined pp held
-  pure ((Array.range (revealed pp held)).map fun j => tree.openingAt j (indexOf (held.bytes (readAt j))))
+  pure ((Array.range (revealed pp held)).map fun j => tree.openingAt j (indexOf (held.bytes (readAt pp j))))
 
 /-- The challenged reads' batch records, from the attester's own timestamps: when it sent each index and when it
 received each answer, and whether the answer is wrong. A wrong answer in time never reaches the record (`answered`);
@@ -182,27 +200,30 @@ a late one's batch counts it. -/
 def batches (pp : Params) (held : Held) : V (Array StreamedWipe.Batch) :=
   (Array.range (revealed pp held)).mapM fun j => do
     let i ← index pp j held
-    let answer := held.bytes (readAt j + 1)
+    let answer := held.bytes (readAt pp j + 1)
     let wrong : Int := if answer == label (attesterKey pp held) i then 0 else 1
-    pure ⟨j, j, 1, stamp held (readAt j), stamp held (readAt j + 1), wrong, Sha512.hash (be64 i.toUInt64 ++ answer)⟩
+    pure ⟨j, j, 1, stamp held (readAt pp j), stamp held (readAt pp j + 1), wrong, Sha512.hash (be64 i.toUInt64 ++ answer)⟩
 
-/-- The attester's record of the session: how it ended, its salt, the fill's time on its clock (one message, sent at
-once) and each challenged read. It holds no start mark, since no network attester takes part. -/
+/-- When the attester sent the fill's first chunk and its last, on its own clock. -/
+def fillNs (pp : Params) (held : Held) : Int × Int := (stamp held FILL_AT, stamp held (ackAt pp - 1))
+
+/-- The attester's record of the session: how it ended, its salt, the fill's time on its clock (`fillNs`) and each
+challenged read. It holds no start mark, since no network attester takes part. -/
 def record (pp : Params) (held : Held) : V ByteArray := do
   if (lateRead pp held pp.wipe.k).isNone then answered pp (pp.wipe.k - 1) held
-  let t : Int := stamp held FILL_AT
+  let (t₀, t₁) := fillNs pp held
   text (Json.mkObj [("batches", .arr ((← batches pp held).map StreamedWipe.Batch.toJson)),
-    ("ended", .str (ended pp held)), ("fill_end_ns", Lean.toJson t), ("fill_start_ns", Lean.toJson t),
+    ("ended", .str (ended pp held)), ("fill_end_ns", Lean.toJson t₁), ("fill_start_ns", Lean.toJson t₀),
     ("salt", hexJ ((held.bytes SECRET_AT).extract SECRET (SECRET + RECORD_SALT_BYTES))), ("start_mark", .str "")])
 
 /-- What the attester's device is handed to sign (`signing`): the session id, what it is derived from, and the
 record's digest (`StreamedWipe.message`). -/
 def signed (pp : Params) (held : Held) : V ByteArray := do
   let session := held.bytes SESSION_AT
-  let t : Int := stamp held FILL_AT
+  let (t₀, t₁) := fillNs pp held
   let salt := (held.bytes SECRET_AT).extract SECRET (SECRET + RECORD_SALT_BYTES)
   pure (signing session pp.audit (← binding pp) ID_SALT
-    (← StreamedWipe.message (commitment pp session) salt (ended pp held) .empty t t (← batches pp held)))
+    (← StreamedWipe.message (commitment pp session) salt (ended pp held) .empty t₀ t₁ (← batches pp held)))
 
 def intField (j : Json) (k ctx : String) : V Int := do J.asInt (← J.get j k ctx) s!"{ctx}.{k}"
 
@@ -244,7 +265,7 @@ def accepts (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit 
 verifier before its first read, one for each read the evidence's session records, and are of this session's reads;
 `UNOPENED` otherwise. -/
 def coinsOpened (pp : Params) (held : Held) : V Unit := do
-  let c ← CoinCommitment.ofJson (← Core.canonicalJson (held.bytes COMMIT_AT))
+  let c ← CoinCommitment.ofJson (← Core.canonicalJson (held.bytes (commitAt pp)))
   let os ← openingsOf (← Core.canonicalJson (held.bytes (recordAt pp + 3)))
   let reads := ((← WipeProtocol.decodeEvidence (held.bytes (recordAt pp + 2))).signed.map (·.batches.size)).getD 0
   if c.session != held.bytes SESSION_AT || c.blocks != pp.wipe.labels || c.k != pp.wipe.k || os.size != reads then
@@ -269,6 +290,24 @@ def challenge (pp : Params) (j : Nat) (held : Held) : V ByteArray := do
   if j > 0 then answered pp (j - 1) held
   pure (be64 (← index pp j held).toUInt64)
 
+/-- The labels of the fill's chunk `i`: labels `chunk·i` up to the next chunk's first, or the last label. -/
+def chunkOf (pp : Params) (i : Nat) : List Nat :=
+  (List.range pp.chunk).filterMap fun l => if pp.chunk * i + l < pp.wipe.labels then some (pp.chunk * i + l) else none
+
+/-- The labels of `key` that `chunkOf` names, in order. -/
+def chunkBytes (pp : Params) (key : ByteArray) (i : Nat) : ByteArray :=
+  (chunkOf pp i).foldl (fun out l => out ++ label key l) .empty
+
+/-- The fill's chunk `i`: the attester sends the prover the labels `chunkOf` names, of the key its secret gives. -/
+def fillChunk (pp : Params) (i : Nat) (next : Order Unit) : Order Unit :=
+  .round (fromAttester ((chunkOf pp i).length * LABEL_BYTES) fun held =>
+    pure (chunkBytes pp (attesterKey pp held) i)) fun _ =>
+  next
+
+/-- The fill the prover holds: its chunks in order. -/
+def filled (pp : Params) (held : Held) : ByteArray :=
+  (List.range (chunks pp)).foldl (fun out i => out ++ held.bytes (FILL_AT + i)) .empty
+
 /-- Read `j`: the attester names a label, or nothing (`challenge`), and the prover's device answers with it, or
 nothing. The attester times the answer on its own clock (`lateRead`); no deadline aborts the run. -/
 def read (pp : Params) (j : Nat) (next : Order Unit) : Order Unit :=
@@ -277,9 +316,9 @@ def read (pp : Params) (j : Nat) (next : Order Unit) : Order Unit :=
            program := some LABEL, compute := fun view => pure (view.held.bytes (view.held.size - 1)) } fun _ =>
   next
 
-/-- **The wipe's order.** The verifier derives the session id (`sessionIdOf`) and sends it to the attester and the prover. The attester
-flips its secret and its record's salt, which it sends no one, and sends the fill, every label of the key its secret
-gives. The prover's device keeps it and acks. The attester flips its coins, which it sends no one, and sends the
+/-- **The wipe's order.** The verifier derives the session id (`sessionIdOf`) and sends it to the attester and the
+prover. The attester flips its secret and its record's salt, which it sends no one, and sends the fill, every label of
+the key its secret gives, in `chunks` messages (`fillChunk`). The prover's device keeps it and acks after the last. The attester flips its coins, which it sends no one, and sends the
 verifier its commitment to them (`coined`); in each of the `k` reads it names a label and the prover answers with it;
 the attester times each answer against `limitNs` and challenges nothing after a late one (`challenge`). The attester
 sends its record, late or complete, and then its signature of it, the prover sends the verifier the evidence, the
@@ -289,10 +328,9 @@ def order (P : Core.Protocol) (pp : Params) (x : Json) : Order Unit :=
   .round { sender := .verifier, receivers := [ATTESTER, .prover], size := SESSION_ID
            compute := fun _ => sessionIdOf pp } fun _ =>
   .round (.random ATTESTER [] (SECRET + RECORD_SALT_BYTES)) fun _ =>
-  .round (fromAttester (pp.wipe.labels * LABEL_BYTES) fun held => pure (fill (attesterKey pp held) pp.wipe.labels))
-    fun _ =>
+  (List.range (chunks pp)).foldr (fillChunk pp) <|
   .round { sender := .prover, receivers := [ATTESTER], size := 1, program := some ACK,
-           compute := fun view => pure (view.held.bytes FILL_AT) } fun _ =>
+           compute := fun view => pure (filled pp view.held) } fun _ =>
   .round (.random ATTESTER [] (coinBytes pp.wipe.k)) fun _ =>
   .round { sender := ATTESTER, receivers := [.verifier], size := Core.Protocol.MOST, exact := false,
            compute := fun view => do text (← coined pp view.held).2.toJson } fun _ =>
@@ -322,7 +360,7 @@ def hosted (P : Core.Protocol) : Hosted where
   input _ := pure ()
 
 /-! `label` is `streamed_wipe.label` on fixed keys, the coins are in range, the attester refuses a wrong answer by
-name, and parameters under their fill floor are refused by name. -/
+name, and parameters under their fill floor or with a chunk out of bounds are refused by name. -/
 
 private def bytesOf (n : Nat) (b : UInt8) : ByteArray := ⟨Array.replicate n b⟩
 
@@ -335,10 +373,19 @@ private def bytesOf (n : Nat) (b : UInt8) : ByteArray := ⟨Array.replicate n b�
 #guard ((List.range 3).mapM fun j => coinIndex (bytesOf 32 7) "n0".toUTF8 (bytesOf 32 5) 4 j).toOption == some [3, 1, 1]
 
 private def TOY : Params :=
-  ⟨"n0".toUTF8, ⟨4, 3, 1, 1000, #[("gpu", 4 * LABEL_BYTES)]⟩, 4 * LABEL_BYTES, #[], ⟨Array.replicate 64 2⟩⟩
+  ⟨"n0".toUTF8, ⟨4, 3, 1, 1000, #[("gpu", 4 * LABEL_BYTES)]⟩, 4 * LABEL_BYTES, 3, #[], ⟨Array.replicate 64 2⟩⟩
+
+/-! The fill's chunks cover its labels once, in order, and the prover's device is handed the whole fill. -/
+
+#guard chunks TOY == 2 && (List.range (chunks TOY)).flatMap (chunkOf TOY) == List.range 4
+#guard chunks { TOY with chunk := 4 } == 1 && chunks { TOY with chunk := 1 } == 4
+#guard filled TOY #[none, none, some ⟨bytesOf (3 * LABEL_BYTES) 1, 0⟩, some ⟨bytesOf LABEL_BYTES 2, 0⟩] ==
+  bytesOf (3 * LABEL_BYTES) 1 ++ bytesOf LABEL_BYTES 2
+#guard (List.range (chunks TOY)).foldl (fun out i => out ++ chunkBytes TOY (bytesOf 32 6) i) .empty ==
+  fill (bytesOf 32 6) 4
 
 private def attesterHeld (answers : List ByteArray) : Held :=
-  #[some ⟨bytesOf SESSION_ID 5, 0⟩, some ⟨bytesOf (SECRET + RECORD_SALT_BYTES) 6, 0⟩, none, none,
+  #[some ⟨bytesOf SESSION_ID 5, 0⟩, some ⟨bytesOf (SECRET + RECORD_SALT_BYTES) 6, 0⟩, none, none, none,
     some ⟨bytesOf (coinBytes 3) 7, 0⟩, none] ++ (answers.flatMap fun a => [some ⟨bytesOf INDEX 0, 0⟩, some ⟨a, 0⟩]).toArray
 
 private def labelOf (j : Nat) : ByteArray :=
@@ -357,7 +404,7 @@ batch counting a wrong answer, and the verifier refuses evidence signed so by na
 
 /-- What the attester holds once reads were sent and answered, each answer with the times it was sent and answered. -/
 private def timedHeld (answers : List (ByteArray × Nat × Nat)) : Held :=
-  #[some ⟨bytesOf SESSION_ID 5, 0⟩, some ⟨bytesOf (SECRET + RECORD_SALT_BYTES) 6, 0⟩, none, none,
+  #[some ⟨bytesOf SESSION_ID 5, 0⟩, some ⟨bytesOf (SECRET + RECORD_SALT_BYTES) 6, 0⟩, none, none, none,
     some ⟨bytesOf (coinBytes 3) 7, 0⟩, none] ++ (answers.flatMap fun (a, s, r) => [some ⟨bytesOf INDEX 0, s⟩, some ⟨a, r⟩]).toArray
 
 private def LATE_HELD : Held :=
@@ -383,6 +430,9 @@ private def evidenceOf (ended : String) : ByteArray :=
 #guard (decodeParams TOY.toJson).isOk
 #guard match decodeParams { TOY with fill := 4 * LABEL_BYTES + 1 }.toJson with
   | .error reason => reason == s!"params: {WipeProtocol.underFilled (4 * LABEL_BYTES) (4 * LABEL_BYTES + 1)}"
+  | .ok _ => false
+#guard [0, CHUNK_MAX + 1].all fun c => match decodeParams { TOY with chunk := c }.toJson with
+  | .error reason => reason == s!"params: {CHUNK_REFUSED}"
   | .ok _ => false
 
 end MemoryAttester.WipeSpec

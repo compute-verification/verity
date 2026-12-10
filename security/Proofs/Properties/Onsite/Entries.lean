@@ -27,8 +27,9 @@ theorem names_wipe {P : Protocol} {pp : MemoryAttester.WipeSpec.Params} {x : Jso
     ¬ Names i (MemoryAttester.WipeSpec.order P pp x) := by
   intro h
   rw [MemoryAttester.WipeSpec.order] at h
-  replace h := names_round_next (names_round_next (names_round_next (names_round_next (names_round_next
-    (names_round_next h)))))
+  replace h := names_round_next (names_round_next h)
+  replace h := names_foldr (MemoryAttester.WipeSpec.fillChunk pp) (fun _ _ h => names_round_next h) _ _ h
+  replace h := names_round_next (names_round_next (names_round_next h))
   replace h := names_foldr (MemoryAttester.WipeSpec.read pp) (fun _ _ h => names_round_next (names_round_next h)) _ _ h
   exact not_names_last (names_round_next (names_round_next (names_round_next (names_round_next h))))
 
