@@ -12,6 +12,7 @@ each session's record and proofs), which are too large for canonical JSON.
   committed ones;
 * `BlobProtocol`: a `Protocol` whose check also reads blobs (`checkBlobs`). Its `toProtocol` is the protocol without
   them, the same check on no blobs, so a composition of `Protocol`s takes it unchanged;
+* `Protocol.withoutBlobs`, a coercion: a protocol that reads no blobs as a `BlobProtocol` whose check ignores them;
 * `BlobProtocol.answer`: `Protocol.answer` with `checkBlobs` on the caller's blobs in place of `check`;
 * `BlobProtocol.main`: `Protocol.main`'s command line, whose `check` takes the blobs' files after the evidence and whose
   `serve` case may carry `"blobs": [hex, ...]`;
@@ -47,6 +48,11 @@ def Blobs.get (bs : Blobs) (digest : String) (what : String) : V ByteArray := do
 
 structure BlobProtocol extends Protocol where
   checkBlobs : Params → Commitment → Evidence → Blobs → Outcome Public Profile
+
+/-- A protocol that reads no blobs, as a `BlobProtocol` whose check ignores them. -/
+def Protocol.withoutBlobs (P : Protocol) : BlobProtocol := { P with checkBlobs := fun p c e _ => P.check p c e }
+
+instance : Coe Protocol BlobProtocol := ⟨Protocol.withoutBlobs⟩
 
 /-- The protocol on the caller's blobs: `Protocol.answer` with `checkBlobs` on them. -/
 def BlobProtocol.on (P : BlobProtocol) (blobs : Array ByteArray) : Protocol :=

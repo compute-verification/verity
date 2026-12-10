@@ -16,11 +16,6 @@ answering its own case on the same blobs. `sameB` is `same` over blobs in the sa
 
 namespace Core
 
-/-- A protocol that reads no blobs, as a `BlobProtocol` whose check ignores them. -/
-def Protocol.withoutBlobs (P : Protocol) : BlobProtocol := { P with checkBlobs := fun p c e _ => P.check p c e }
-
-instance instCoeProtocolBlobProtocol_coreComposition : Coe Protocol BlobProtocol := ⟨Protocol.withoutBlobs⟩
-
 /-- The protocol on the blobs `bs`: its check is `checkBlobs` on them. -/
 def BlobProtocol.onBlobs (P : BlobProtocol) (bs : Blobs) : Protocol :=
   { P.toProtocol with check := fun p c e => P.checkBlobs p c e bs }
