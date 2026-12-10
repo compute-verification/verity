@@ -1,5 +1,5 @@
 """Flock's plain run as a spec on the runtime (`VStar.FlockPlainRun`, which `flock-run spec` hosts with its statement said
-first, `Core.Hosted.stating`): the prover's device
+first, `Core.Hosted.asAdaptive`): the prover's device
 holds the statement's files and the real CPU prover's process on fresh coins (`verity_flock.run_device.PlainDevice`),
 every other byte is Lean's. One honest run of `plain_hidden.py`'s statement, staged with plain leaves and run under
 `Tags.circuitPlainLeaves`, is accepted under the simulated clock, and so is one of the run under recursion with `main`'s
@@ -21,8 +21,8 @@ from pathlib import Path
 
 import pytest
 import verity_difftest as D
-from test_flock_run import (CHUNK, FILES, INNER as RUN, LEAN, STATED_REJECTED, _load, challenger, prover,  # noqa: F401
-                            refusal, released, stated)
+from test_flock_run import (ADAPTIVE_REJECTED, CHUNK, FILES, INNER as RUN, LEAN, _load, adaptive, challenger,  # noqa: F401
+                            prover, refusal, released)
 from verity_flock import circuit as FC
 from verity_flock.run_device import COMMIT, OuterDevice, PlainDevice
 
@@ -84,7 +84,7 @@ def _hosting(exe: Path, id_: str) -> tuple[str, ...]:
 def test_the_executables_host_the_plain_runs_and_their_recursions_with_two_parties() -> None:
     exe = D.build(LEAN, "flock-run")
     for id_ in (ID, REC_ID, SPOT_ID, REC_SPOT_ID):
-        assert loop.Hosted.of(_hosting(exe, id_), stated(id_)).parties == ("prover", "verifier")
+        assert loop.Hosted.of(_hosting(exe, id_), adaptive(id_)).parties == ("prover", "verifier")
 
 
 def _statement(exe: Path, staged: Path, *spot: str) -> dict:
@@ -95,7 +95,7 @@ def _statement(exe: Path, staged: Path, *spot: str) -> dict:
 
 def _run(exe: Path, id_: str, params: dict, statement: dict, prover: Path, staged: Path, log: Path, seed: bytes,
          device_of=PlainDevice):
-    spec = loop.Hosted.of(_hosting(exe, id_), stated(id_))
+    spec = loop.Hosted.of(_hosting(exe, id_), adaptive(id_))
     with open(log, "wb") as out:
         device = device_of([(staged / f).read_bytes() for f in FILES], prove(prover, staged), out)
         config = {"protocol": spec.id, "params": {"params": params},
@@ -106,7 +106,7 @@ def _run(exe: Path, id_: str, params: dict, statement: dict, prover: Path, stage
         try:
             r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=seed,
                     authenticate=False,
-                    capabilities={"prover": {"programs": programs, "given": loop.stated(statement, b"")}})
+                    capabilities={"prover": {"programs": programs, "given": loop.adaptive(statement, b"")}})
         finally:
             device.close()
     assert r.status == "completed", r.outcomes
@@ -119,7 +119,7 @@ def test_the_last_round_refuses_a_wide_leaf_statement(prover: Path, staged: Path
     exe = D.build(LEAN, "flock-run")
     statement = _statement(exe, staged)
     tags = "verity/flock-circuit+wide-leaf"
-    spec = loop.Hosted.of((str(exe), "spec"), stated(ID))
+    spec = loop.Hosted.of((str(exe), "spec"), adaptive(ID))
     with open(tmp_path / "prover.log", "wb") as out:
         device = PlainDevice([(staged / f).read_bytes() for f in FILES], prove(prover, staged), out)
         config = {"protocol": spec.id, "params": {"params": {**INNER, "tags": tags}},
@@ -127,10 +127,10 @@ def test_the_last_round_refuses_a_wide_leaf_statement(prover: Path, staged: Path
         try:
             r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)},
                     seed=b"flock plain run", authenticate=False,
-                    capabilities={"prover": {"programs": {ID: device.programs()}, "given": loop.stated(statement, b"")}})
+                    capabilities={"prover": {"programs": {ID: device.programs()}, "given": loop.adaptive(statement, b"")}})
         finally:
             device.close()
-    assert r.outcomes["verifier"] == {"outcome": {"bit": False, "reason": STATED_REJECTED}, "refused": "rejected"}
+    assert r.outcomes["verifier"] == {"outcome": {"bit": False, "reason": ADAPTIVE_REJECTED}, "refused": "rejected"}
     assert refusal(r) == f"refused: {tags}, a wide-leaf statement, without --zk: the plain verifier reads fast100, the" \
         " other statement version's schedule"
     sent = Counter((p, e.channel) for p in spec.parties for e in r.transcripts[p]
@@ -182,7 +182,7 @@ def test_an_honest_plain_run_on_the_challengers_tree_gives_the_inner_bytes_the_a
     records a part's verdict decodes, or the outer prover's device to the inner run's bytes V*'s staging reads."""
     exe = D.build(LEAN, "flock-run")
     statement = _statement(exe, staged)
-    spec = loop.Hosted.of((str(exe), "spec"), stated(DEVICE_ID))
+    spec = loop.Hosted.of((str(exe), "spec"), adaptive(DEVICE_ID))
     local, client = challenger(tmp_path)
     files = [(staged / f).read_bytes() for f in FILES]
     with open(tmp_path / "prover.log", "wb") as log:
@@ -194,7 +194,7 @@ def test_an_honest_plain_run_on_the_challengers_tree_gives_the_inner_bytes_the_a
             r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)},
                     seed=b"flock plain run on the tree", authenticate=False,
                     capabilities={"prover": {"programs": {DEVICE_ID: device.programs()},
-                                             "given": loop.stated(statement, b"")},
+                                             "given": loop.adaptive(statement, b"")},
                                   "verifier": {"programs": {DEVICE_ID: ChallengerDevice(client, AC.FAMILY).programs()}}})
         finally:
             device.close()

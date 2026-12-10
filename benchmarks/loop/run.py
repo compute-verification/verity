@@ -52,7 +52,7 @@ R = _module("loop_runs", RUNS / "loop_runs.py")
 EXAMPLES = ROOT / "tests/verity/runtime/lean"
 LONG = "example/long"
 #: runs of the long toy, one after another, and then the last round
-OVER = "over(example/long)"
+FOR_EACH = "forEach(example/long)"
 #: the run of each spec on its statement, after the prover says it
 INNER = 1
 NS = (100, 1_000, 10_000)
@@ -85,16 +85,16 @@ def _us(times: list[int]) -> float:
 
 
 def _timed(id: str, statement: Any, entries: list[dict], n: int, asks: int) -> dict:
-    """The prover of `id` with `statement` said first (`R.stated`), hosted by one process, holds the statement and
+    """The prover of `id` with `statement` said first (`R.adaptive`), hosted by one process, holds the statement and
     `entries[:n]`, entries of the run on it; the median time of `asks` `next` requests then, and of the `hold` of each
     of the next `asks` entries, in µs."""
-    spec = loop.Hosted.of((str(D.build(EXAMPLES, "core-spec-example")),), R.stated(id))
+    spec = loop.Hosted.of((str(D.build(EXAMPLES, "core-spec-example")),), R.adaptive(id))
     child = lean_process.Served([*spec.command, "serve"])
     text = json.dumps(statement, separators=(",", ":")).encode()
     said = {"run": [], "place": 0, "sender": "prover", "receivers": ["verifier"], "bytes": text.hex(), "time": 0}
     try:
         _asked(child, {"ask": "open", "spec": spec.id, "params": None,
-                       "given": loop.stated(statement, b"").hex(), "party": "prover"})
+                       "given": loop.adaptive(statement, b"").hex(), "party": "prover"})
         for e in [said, *entries[:n]]:
             _asked(child, {"ask": "hold", "entry": e})
         nexts = []
@@ -122,7 +122,7 @@ def move(ns=NS, asks: int = ASKS) -> dict:
 
 
 def inside(ns=NS, asks: int = ASKS) -> dict:
-    """At each `n`: the prover of runs of the long toy (`OVER`) holds the first `n` messages (`_timed`), all in one run
+    """At each `n`: the prover of runs of the long toy (`FOR_EACH`) holds the first `n` messages (`_timed`), all in one run
     (`one`), or in ten runs one after another, the first nine `n // 10` rounds each (`ten`)."""
     out = {}
     for name, runs in (("one", 1), ("ten", 10)):
@@ -130,7 +130,7 @@ def inside(ns=NS, asks: int = ASKS) -> dict:
         for n in ns:
             sizes = [n // runs] * (runs - 1) + [n - (runs - 1) * (n // runs) + asks + 1]
             entries = [_entry(k, (INNER, run)) for run, m in enumerate(sizes) for k in range(m)]
-            out[name][str(n)] = _timed(OVER, sizes, entries, n, asks)
+            out[name][str(n)] = _timed(FOR_EACH, sizes, entries, n, asks)
     return out
 
 
@@ -235,7 +235,7 @@ class Sevens(S.SeededCoins):
 
 
 def _long(run: R.Run, size: dict, out: Path) -> R.Case:
-    spec = loop.Hosted.of((str(D.build(EXAMPLES, "core-spec-example")),), R.stated(LONG))
+    spec = loop.Hosted.of((str(D.build(EXAMPLES, "core-spec-example")),), R.adaptive(LONG))
     return R.Case(run, size, spec, R._config(spec, None), out, size["n"], LONG)
 
 

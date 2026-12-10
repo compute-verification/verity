@@ -15,14 +15,14 @@ Where each party's randomness is one of two families' or read by no move, two in
 
 The list's step is an average over entry `k`'s coins (`prob_couple`), and `prob_le` is the induction over the fuel under
 an invariant of the simulation (`Invariant`), which `InvW` is. Once entry `k`'s verifier has its bit, the list's game
-has `EvL` no more (`doneW_le`). `listSoundWith` proves `ListSoundWith`, and `listSoundFor` `ListSoundFor`.
+has `EvL` no more (`doneW_le`). `allSoundWith` proves `AllSoundWith`, and `allSoundFor` `AllSoundFor`.
 -/
 
 @[expose] public section
 
-namespace Core.Spec.ListWith
+namespace Core.Spec.AllWith
 
-open Verity ListSim
+open Verity AllSim
 open scoped ENNReal
 
 section Sizes
@@ -311,19 +311,19 @@ theorem runs_walk_flip (d : Device) (check : View Unit → Flock.V Unit) (q : Pa
 
 section Party
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device) (q : Party) (hq : q ≠ .prover) (σ : State) (turn : Turn)
   (hkl : k < (entries specs pp x).length)
 
 include hq in
 /-- Where every entry's move of party `q` passes, its move in the list is no flip. -/
-theorem listMove_none_flip (r : Nat → Option ByteArray)
+theorem allMove_none_flip (r : Nat → Option ByteArray)
     (hA : ahead (movesOf specs pp x k device q σ turn.observed r (entryK specs pp x k device q σ turn hkl r)) = none) :
-    ∀ n, listMove specs pp x device q σ turn r ≠ .flip n := by
+    ∀ n, allMove specs pp x device q σ turn r ≠ .flip n := by
   intro n
-  obtain ⟨g, hg, hmv⟩ : ∃ g : q.Reads (Spec.list specs).Input, (∀ n, q = .attester n → HEq g (turn.observed n)) ∧
-      listMove specs pp x device q σ turn r =
-        build (Spec.list specs) pp q x g (holdsAt device σ q) (deviceAt device σ q r) := by
+  obtain ⟨g, hg, hmv⟩ : ∃ g : q.Reads (Spec.all specs).Input, (∀ n, q = .attester n → HEq g (turn.observed n)) ∧
+      allMove specs pp x device q σ turn r =
+        build (Spec.all specs) pp q x g (holdsAt device σ q) (deviceAt device σ q r) := by
     cases q with
     | prover => exact absurd rfl hq
     | verifier => exact ⟨(), fun _ h => Party.noConfusion h, rfl⟩
@@ -341,17 +341,17 @@ theorem listMove_none_flip (r : Nat → Option ByteArray)
       obtain ⟨_, h2⟩ := this
       simp only [ite_true, h2]
     · simp only [hj, ite_false]
-  have H := runs_walk_flip (deviceAt device σ q r) (fun view => if view.held.accepts then pure () else throw LIST) q hq
-    specs pp x (fun input => input) (Spec.list specs).id (Spec.list specs).parties g (holdsAt device σ q) #[] none
+  have H := runs_walk_flip (deviceAt device σ q r) (fun view => if view.held.accepts then pure () else throw ALL) q hq
+    specs pp x (fun input => input) (Spec.all specs).id (Spec.all specs).parties g (holdsAt device σ q) #[] none
   rw [hmv]
   exact H ((congrArg (fun l => ahead l = none) hms).mpr hA) n
 
 include hq in
 /-- Party `q`'s move in the list that is no flip reads no randomness. -/
-theorem listMove_rand (h : ∀ n, listMove specs pp x device q σ turn (fun _ => none) ≠ .flip n)
+theorem allMove_rand (h : ∀ n, allMove specs pp x device q σ turn (fun _ => none) ≠ .flip n)
     (r : Nat → Option ByteArray) :
-    listMove specs pp x device q σ turn r = listMove specs pp x device q σ turn (fun _ => none) := by
-  unfold listMove at h ⊢
+    allMove specs pp x device q σ turn r = allMove specs pp x device q σ turn (fun _ => none) := by
+  unfold allMove at h ⊢
   cases q with
   | prover => exact absurd rfl hq
   | verifier =>
@@ -377,9 +377,9 @@ include hq in
 or its move in entry `k` is no flip, a flip of its list move is the one it makes with entry `k`'s move waiting. -/
 theorem partyMove_of_flip (hII : belowOf specs pp x k device q σ turn.observed = true ∨
       ∀ m, entryK specs pp x k device q σ turn hkl (fun _ => none) ≠ .flip m) (n : Nat)
-    (hn : listMove specs pp x device q σ turn (fun _ => none) = .flip n) :
+    (hn : allMove specs pp x device q σ turn (fun _ => none) = .flip n) :
     partyMove specs pp x k device q σ turn.observed (fun _ => none) (.wait none []) = .flip n := by
-  have LM := listMove_of specs pp x k device q hq σ turn hkl (fun _ => none)
+  have LM := allMove_of specs pp x k device q hq σ turn hkl (fun _ => none)
   cases hbq : belowOf specs pp x k device q σ turn.observed with
   | true =>
     have hb := hbq
@@ -406,7 +406,7 @@ theorem partyMove_of_flip (hII : belowOf specs pp x k device q σ turn.observed 
       cases hf : firstAt (movesOf specs pp x k device q σ turn.observed (fun _ => none) (.wait none [])) with
       | none =>
         rw [hf] at hsw
-        exact absurd hn (listMove_none_flip specs pp x k device q hq σ turn hkl _ (by simp [ahead, hsw]) n)
+        exact absurd hn (allMove_none_flip specs pp x k device q hq σ turn hkl _ (by simp [ahead, hsw]) n)
       | some ja =>
         obtain ⟨j, a⟩ := ja
         rw [hf] at hsw
@@ -423,10 +423,10 @@ theorem partyMove_of_flip (hII : belowOf specs pp x k device q σ turn.observed 
 
 include hq in
 /-- Where party `q` moves in no entry before `k` and flips in entry `k`, its list move flips as many bytes. -/
-theorem listMove_flip_of (hb : belowOf specs pp x k device q σ turn.observed = false) (m : Nat)
+theorem allMove_flip_of (hb : belowOf specs pp x k device q σ turn.observed = false) (m : Nat)
     (hm : entryK specs pp x k device q σ turn hkl (fun _ => none) = .flip m) :
-    listMove specs pp x device q σ turn (fun _ => none) = .flip m := by
-  have LM := listMove_of specs pp x k device q hq σ turn hkl (fun _ => none)
+    allMove specs pp x device q σ turn (fun _ => none) = .flip m := by
+  have LM := allMove_of specs pp x k device q hq σ turn hkl (fun _ => none)
   refine LM.1 (.flip m) ?_
   rw [ahead, firstAt_k_of specs pp x k device q turn.observed σ hb hkl (fun _ => none)
     (entryK specs pp x k device q σ turn hkl fun _ => none) (by rw [hm]; rfl)]
@@ -451,13 +451,13 @@ theorem flipSize_none {m : Move} (h : ∀ n, m ≠ .flip n) : flipSize m = none 
 
 section Couple
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device) (P : Prover) (S : Spec) (ppS : S.Params) (xS : S.Statement) (G : Run → Prop)
 
 /-- The list's game from `σ` for `fuel` steps against `P`: the probability of `EvL`. -/
 noncomputable def probL (fuel : Nat) (σ : State) : ℝ≥0∞ :=
-  Game.prob (EvL k G) (gameOf (Spec.list specs).parties (fun p g => build (Spec.list specs) pp p x g) device fuel σ)
-    (playOf (Spec.list specs).parties (fun p g => build (Spec.list specs) pp p x g) device P fuel σ)
+  Game.prob (EvL k G) (gameOf (Spec.all specs).parties (fun p g => build (Spec.all specs) pp p x g) device fuel σ)
+    (playOf (Spec.all specs).parties (fun p g => build (Spec.all specs) pp p x g) device P fuel σ)
 
 /-- The entry's game from `σ` for `fuel` steps against the prover against entry `k`: the probability of `EvS`. -/
 noncomputable def probS (fuel : Nat) (σ : State) : ℝ≥0∞ :=
@@ -467,7 +467,7 @@ noncomputable def probS (fuel : Nat) (σ : State) : ℝ≥0∞ :=
 /-- The list's step at `σL` with each party's randomness `ρ`. -/
 abbrev stepL (σL : State) (ρ : Party → Nat → Option ByteArray) : Run ⊕ Run :=
   step (sendAt device σL (plan specs pp x k device P σL).turn) (plan specs pp x k device P σL).turn.first
-    ((Spec.list specs).parties.map fun q => (q, moveAt (fun q g => build (Spec.list specs) pp q x g) device σL
+    ((Spec.all specs).parties.map fun q => (q, moveAt (fun q g => build (Spec.all specs) pp q x g) device σL
       (plan specs pp x k device P σL).turn (ρ q) q)) σL.run
 
 /-- The entry's step at `σS`, where the list's state is `σL`, with each party's randomness `ρ`. -/
@@ -489,7 +489,7 @@ def coupled (σL σS : State) (ρS : Party → Nat → Option ByteArray) (cb : B
   fun q => if fromEntry specs pp x k device P S ppS xS σL σS q = true then ρS q
     else randOf (plan specs pp x k device P σL).need cb (honest specs) 0 q
 
-theorem nodup_honest : (honest specs).Nodup := (nodup_list_parties specs).filter _
+theorem nodup_honest : (honest specs).Nodup := (nodup_all_parties specs).filter _
 
 variable {specs pp x k device P S ppS xS}
 
@@ -503,9 +503,9 @@ flips, the bytes the plan gives it. -/
 theorem flip_cases (q : Party) (hq : q ∈ honest specs) :
     (fromEntry specs pp x k device P S ppS xS σL σS q = true ∧ ∃ m,
       entryAt S ppS xS device σS (plan specs pp x k device P σL).turn (fun _ => none) q = .flip m ∧
-      listMove specs pp x device q σL (plan specs pp x k device P σL).turn (fun _ => none) = .flip m) ∨
+      allMove specs pp x device q σL (plan specs pp x k device P σL).turn (fun _ => none) = .flip m) ∨
     (fromEntry specs pp x k device P S ppS xS σL σS q = false ∧ ∀ n,
-      listMove specs pp x device q σL (plan specs pp x k device P σL).turn (fun _ => none) = .flip n →
+      allMove specs pp x device q σL (plan specs pp x k device P σL).turn (fun _ => none) = .flip n →
         (plan specs pp x k device P σL).need q = n) := by
   have hqp : q ≠ .prover := fun e => prover_not_honest specs (e ▸ hq)
   have hkl := k_lt_of hk
@@ -517,7 +517,7 @@ theorem flip_cases (q : Party) (hq : q ∈ honest specs) :
     left
     simp only [fromEntry, Bool.and_eq_true, Bool.not_eq_true'] at hf
     obtain ⟨m, hm⟩ := flipSize_isSome hf.2
-    refine ⟨rfl, m, hm, listMove_flip_of specs pp x k device q hqp σL _ hkl hf.1 m (by rw [hE]; exact hm)⟩
+    refine ⟨rfl, m, hm, allMove_flip_of specs pp x k device q hqp σL _ hkl hf.1 m (by rw [hE]; exact hm)⟩
   | false =>
     right
     refine ⟨rfl, fun n hn => ?_⟩
@@ -550,14 +550,14 @@ theorem prob_couple (fuel : Nat) :
             (stepL specs pp x k device P σL (coupled specs pp x k device P S ppS xS σL σS ρS c.bytes)) := by
   have hnh := nodup_honest specs
   let T := (plan specs pp x k device P σL).turn
-  let nL : Party → Option Nat := fun q => flipSize (listMove specs pp x device q σL T (fun _ => none))
+  let nL : Party → Option Nat := fun q => flipSize (allMove specs pp x device q σL T (fun _ => none))
   let a : Party → Option Nat := fun q => flipSize (entryAt S ppS xS device σS T (fun _ => none) q)
   let b : Party → Option Nat := fun q => some ((plan specs pp x k device P σL).need q)
   let L : Party → Prop := fun q => fromEntry specs pp x k device P S ppS xS σL σS q = true
   let F : (Party → Nat → Option ByteArray) → ℝ≥0∞ := fun ρL => Game.avg fun c : Flip T.flip =>
     afterVal (EvL k G) (fun RL => probL specs pp x k device P G fuel (nextOf device σL T RL c.bytes))
       (stepL specs pp x k device P σL ρL)
-  have hperm : ((Spec.list specs).parties.eraseDups.filter (· != Party.prover)).Perm (honest specs) :=
+  have hperm : ((Spec.all specs).parties.eraseDups.filter (· != Party.prover)).Perm (honest specs) :=
     (List.perm_ext_iff_of_nodup ((nodup_eraseDups _ _ le_rfl).filter _) hnh).mpr fun p => by
       simp [List.mem_filter, List.mem_eraseDups, honest]
   have hl : probL specs pp x k device P G (fuel + 1) σL = sizesAvg nL (honest specs) (fun _ _ => none) F := by
@@ -617,16 +617,16 @@ theorem prob_couple (fuel : Nat) :
   · left
     refine ⟨hf, ?_⟩
     show flipSize (entryAt S ppS xS device σS (plan specs pp x k device P σL).turn (fun _ => none) q) =
-      flipSize (listMove specs pp x device q σL (plan specs pp x k device P σL).turn (fun _ => none))
+      flipSize (allMove specs pp x device q σL (plan specs pp x k device P σL).turn (fun _ => none))
     rw [hm, hlm]
   · right
     have hL : ¬ L q := by simp [L, hf]
-    cases hlm : listMove specs pp x device q σL T (fun _ => none) with
+    cases hlm : allMove specs pp x device q σL T (fun _ => none) with
     | flip n => exact .inl ⟨hL, by simp only [b, nL, hlm, flipSize, hn n hlm]⟩
     | _ =>
       refine .inr ⟨hL, by simp [nL, hlm, flipSize], fun ρ y => ?_⟩
-      have hnf : ∀ n, listMove specs pp x device q σL T (fun _ => none) ≠ .flip n := by simp [hlm]
-      have hrand := listMove_rand specs pp x device q hqp σL T hnf
+      have hnf : ∀ n, allMove specs pp x device q σL T (fun _ => none) ≠ .flip n := by simp [hlm]
+      have hrand := allMove_rand specs pp x device q hqp σL T hnf
       simp only [F, stepL]
       congr 3
       funext c
@@ -683,7 +683,7 @@ theorem flipsAvg_mono (move : Party → (Nat → Option ByteArray) → Move) (ps
     flipsAvg move ps (fun _ _ => none) f ≤ flipsAvg move ps (fun _ _ => none) g :=
   flipsAvg_mono_of move ps hn _ f g fun ρ hH _ => h ρ hH
 
-variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+variable {specs : List Spec} {pp : (Spec.all specs).Params} {x : (Spec.all specs).Statement} {k : Nat}
   {device : Party → Nat → Device} {P : Prover} {S : Spec} {ppS : S.Params} {xS : S.Statement} (G : Run → Prop)
 
 include G in
@@ -709,7 +709,7 @@ theorem probS_succ {σL σS : State} (h : Rel specs pp x k S (Uses S ppS xS) dev
 section Induction
 
 variable (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hP : Party.prover ∈ S.parties)
-  (hLP : Party.prover ∈ (Spec.list specs).parties) (hSH : ∀ q ∈ S.parties, q ≠ .prover → q ∈ honest specs)
+  (hLP : Party.prover ∈ (Spec.all specs).parties) (hSH : ∀ q ∈ S.parties, q ≠ .prover → q ∈ honest specs)
   (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i)
 
 /-- **An invariant of the simulation** against entry `k`, where entry `k` is `S`: where it holds and the simulation
@@ -721,7 +721,7 @@ structure Invariant (J : State → State → Prop) : Prop where
     ∀ b, entryAt S ppS xS device σS (plan specs pp x k device P σL).turn (fun _ => none) .verifier ≠ .done b
   bit : ∀ σL σS, J σL σS → σL.run.bit = false
   acc : ∀ σL σS, J σL σS → Rel specs pp x k S (Uses S ppS xS) device P σL σS →
-    ∀ r place (result : Flock.V Unit), listMove specs pp x device .verifier σL (plan specs pp x k device P σL).turn r =
+    ∀ r place (result : Flock.V Unit), allMove specs pp x device .verifier σL (plan specs pp x k device P σL).turn r =
       .output [] place result → result.isOk = false
   next : ∀ σL σS ρS (c : ByteArray) RS RL, J σL σS → Rel specs pp x k S (Uses S ppS xS) device P σL σS →
     (∀ q ∈ S.parties, q ≠ .prover → ∀ n, entryAt S ppS xS device σS (plan specs pp x k device P σL).turn
@@ -826,7 +826,7 @@ end Fuel
 
 section Sound
 
-theorem rel_empty_with (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+theorem rel_empty_with (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
     (S : Spec) (uses : String → Prop) (device : Party → Nat → Device) (P : Prover) :
     Rel specs pp x k S uses device P {} {} where
   shared := by simp [Log.inside]
@@ -838,7 +838,7 @@ theorem rel_empty_with (specs : List Spec) (pp : (Spec.list specs).Params) (x : 
 /-- Where entry `k` holds the prover and the verifier, and no other entry uses an id it uses, an invariant of the
 simulation holds from the start, against every list prover. -/
 def InvariantWith : Prop :=
-  ∀ (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat) (S : Spec)
+  ∀ (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat) (S : Spec)
     (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Device) (P : Prover) (G : Run → Prop),
     (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩ → Party.prover ∈ S.parties → Party.verifier ∈ S.parties →
     (∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i) →
@@ -847,15 +847,15 @@ def InvariantWith : Prop :=
 /-- Where entry `k` does not hold the verifier, the list's run is never accepted while `G` fails of entry `k`'s run
 inside it. -/
 def RejectsWithout : Prop :=
-  ∀ (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat) (S : Spec)
+  ∀ (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat) (S : Spec)
     (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Device) (fuel : Nat) (P : Prover) (G : Run → Prop),
     (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩ → Party.verifier ∉ S.parties →
     Game.prob (fun run => run.bit = true ∧ ¬ G (resultOf (run.log.inside k)))
-      ((Spec.list specs).game pp x device fuel) ((Spec.list specs).play pp x device fuel P) = 0
+      ((Spec.all specs).game pp x device fuel) ((Spec.all specs).play pp x device fuel P) = 0
 
 /-- **A list is sound for what an entry is sound for, where entries have attesters**, wherever an invariant of the
 simulation holds from the start and a list whose entry `k` lacks the verifier never accepts. -/
-theorem listSoundWith_of (hI : InvariantWith) (hR : RejectsWithout) : ListSoundWith := by
+theorem allSoundWith_of (hI : InvariantWith) (hR : RejectsWithout) : AllSoundWith := by
   intro specs pp x k G δ
   refine (all_iff _ specs pp x 0).mpr fun j hj hjk hP hS hall device fuel => ?_
   rw [Nat.zero_add] at hjk
@@ -882,10 +882,10 @@ theorem listSoundWith_of (hI : InvariantWith) (hR : RejectsWithout) : ListSoundW
     have hSmem : (entries specs pp x)[j].1 ∈ specs := by
       have := List.mem_map_of_mem (f := Sigma.fst) (List.getElem_mem hj)
       rwa [entries_fst specs pp x] at this
-    have hLP : Party.prover ∈ (Spec.list specs).parties :=
-      (mem_list_parties specs _).mpr (.inr ⟨_, hSmem, hP⟩)
+    have hLP : Party.prover ∈ (Spec.all specs).parties :=
+      (mem_all_parties specs _).mpr (.inr ⟨_, hSmem, hP⟩)
     have hSH : ∀ q ∈ (entries specs pp x)[j].1.parties, q ≠ .prover → q ∈ honest specs := fun q hq hqp =>
-      mem_honest.mpr ⟨(mem_list_parties specs q).mpr (.inr ⟨_, hSmem, hq⟩), hqp⟩
+      mem_honest.mpr ⟨(mem_all_parties specs q).mpr (.inr ⟨_, hSmem, hq⟩), hqp⟩
     have hle := prob_le G hk hP hLP hSH hdisj hJ fuel {} {} h0 (rel_empty_with _ _ _ _ _ _ _ _)
     exact hle.trans ((soundFor_iff _ _ _ device fuel _ δ).mp (hS device fuel) _)
   · rw [hR specs pp x j _ _ _ device fuel P G hk hv]
@@ -928,20 +928,20 @@ theorem runs_accept_all (d : Device) (id : String) (parties : List Party) (check
       | _ => simp [Move.under] at hw
 
 /-- Where entry `k` does not hold the verifier, the list verifier never accepts. -/
-theorem list_rejects {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+theorem all_rejects {specs : List Spec} {pp : (Spec.all specs).Params} {x : (Spec.all specs).Statement} {k : Nat}
     {S : Spec} {ppS : S.Params} {xS : S.Statement} (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩)
     (hv : Party.verifier ∉ S.parties) (L : Log) (d : Device) (q : Nat) :
-    build (Spec.list specs) pp .verifier x () L d ≠ .output [] q (.ok ()) := by
+    build (Spec.all specs) pp .verifier x () L d ≠ .output [] q (.ok ()) := by
   intro hw
   have hc : ∀ view : View Unit,
-      (if view.held.accepts then pure () else throw LIST : Flock.V Unit) = .ok () →
+      (if view.held.accepts then pure () else throw ALL : Flock.V Unit) = .ok () →
       Held.accepts (view.held.extract 0 view.held.size) = true := by
     intro view hv
     rw [Array.extract_eq_self_of_le (Nat.le_refl _)]
     by_cases ha : view.held.accepts = true
     · exact ha
     · simp [ha, throw, throwThe, MonadExceptOf.throw] at hv
-  exact hv (runs_accept_all d (Spec.list specs).id (Spec.list specs).parties _ hc specs pp x (fun i => i) L #[] none q
+  exact hv (runs_accept_all d (Spec.all specs).id (Spec.all specs).parties _ hc specs pp x (fun i => i) L #[] none q
     hw _ (List.mem_of_getElem? hk))
 
 theorem sizesAvg_const (sz : Party → Option Nat) :
@@ -958,8 +958,8 @@ theorem rejects_without : RejectsWithout := by
   refine le_antisymm ?_ zero_le
   suffices H : ∀ fuel σ, σ.run.bit = false →
       Game.prob (fun run => run.bit = true ∧ ¬ G (resultOf (run.log.inside k)))
-        (gameOf (Spec.list specs).parties (fun p g => build (Spec.list specs) pp p x g) device fuel σ)
-        (playOf (Spec.list specs).parties (fun p g => build (Spec.list specs) pp p x g) device P fuel σ) ≤ 0 from
+        (gameOf (Spec.all specs).parties (fun p g => build (Spec.all specs) pp p x g) device fuel σ)
+        (playOf (Spec.all specs).parties (fun p g => build (Spec.all specs) pp p x g) device P fuel σ) ≤ 0 from
     H fuel {} rfl
   intro fuel
   induction fuel with
@@ -970,7 +970,7 @@ theorem rejects_without : RejectsWithout := by
     refine (flipsAvg_mono _ _ ((nodup_eraseDups _ _ le_rfl).filter _) _ (fun _ => 0) fun ρ _ => ?_).trans
       (by rw [flipsAvg_sizes, sizesAvg_const])
     cases hs : step (sendAt device σ (P.turn device σ)) (P.turn device σ).first
-        ((Spec.list specs).parties.map fun p => (p, moveAt (fun p g => build (Spec.list specs) pp p x g) device σ
+        ((Spec.all specs).parties.map fun p => (p, moveAt (fun p g => build (Spec.all specs) pp p x g) device σ
           (P.turn device σ) (ρ p) p)) σ.run with
     | inl R =>
       have hR : R.bit = false := by
@@ -983,14 +983,14 @@ theorem rejects_without : RejectsWithout := by
           rw [hb']
           cases result with
           | error e => rfl
-          | ok u => exact absurd hmv (list_rejects hk hv _ _ place)
+          | ok u => exact absurd hmv (all_rejects hk hv _ _ place)
       simp [afterVal, Game.prob, hR]
     | inr R =>
       exact (Game.avg_mono fun c => ih _ ((step_inr_bit hs).trans hb)).trans (Game.avg_const 0).le
 
 /-- **A list is sound for what an entry is sound for, where entries have attesters**, wherever an invariant of the
 simulation holds from the start. -/
-theorem listSoundWith_of_invariant (hI : InvariantWith) : ListSoundWith := listSoundWith_of hI rejects_without
+theorem allSoundWith_of_invariant (hI : InvariantWith) : AllSoundWith := allSoundWith_of hI rejects_without
 
 end Reject
 
@@ -998,7 +998,7 @@ section InvW
 
 open Properties.Spec.Loop
 
-variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+variable {specs : List Spec} {pp : (Spec.all specs).Params} {x : (Spec.all specs).Statement} {k : Nat}
   {device : Party → Nat → Device} {P : Prover} (S : Spec) (ppS : S.Params) (xS : S.Statement)
 
 /-- **The invariant of the simulation**: the list's run has bit 0, every entry of either run is before its count, and
@@ -1030,13 +1030,13 @@ include hk hv in
 /-- Where the invariant holds, the list verifier never sends the bit of the list's run. -/
 theorem invW_acc {σL σS : State} (h : Rel specs pp x k S (Uses S ppS xS) device P σL σS)
     (hF : Fresh S.parties (S.order ppS xS) (holdsAt device σS .verifier)) (turn : Turn) (r : Nat → Option ByteArray)
-    (place : Nat) (result : Flock.V Unit) : listMove specs pp x device .verifier σL turn r ≠ .output [] place result := by
+    (place : Nat) (result : Flock.V Unit) : allMove specs pp x device .verifier σL turn r ≠ .output [] place result := by
   intro hout
   have hc : S.parties.contains .verifier = true := List.contains_iff_mem.mpr hv
-  have LM := list_move specs pp x k device S ppS xS hk hc σL σS h.shared (h.arrival _ hv (by decide)) h.count
+  have LM := all_move specs pp x k device S ppS xS hk hc σL σS h.shared (h.arrival _ hv (by decide)) h.count
     (h.kept _ hv (by decide)) r turn turn
   simp only [moveAt] at LM
-  unfold listMove at hout
+  unfold allMove at hout
   simp only [moveAt] at hout
   have hnd := invW_walk (device := device) hF r
   generalize build S ppS .verifier xS () (holdsAt device σS .verifier) (deviceAt device σS .verifier r) = mS at LM hnd
@@ -1109,7 +1109,7 @@ section DoneW
 
 open Properties.Spec.Loop
 
-variable {specs : List Spec} {pp : (Spec.list specs).Params} {x : (Spec.list specs).Statement} {k : Nat}
+variable {specs : List Spec} {pp : (Spec.all specs).Params} {x : (Spec.all specs).Statement} {k : Nat}
   {S : Spec} {ppS : S.Params} {xS : S.Statement} (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩)
 
 theorem resultOf_push_ne (L : Log) (e : Entry) (hs : e.sender ≠ .verifier) : resultOf (L.push e) = resultOf L := by
@@ -1123,8 +1123,8 @@ theorem resultOf_push_ne (L : Log) (e : Entry) (hs : e.sender ≠ .verifier) : r
 include hk in
 theorem doneW_next {device : Party → Nat → Device} {G : Run → Prop} {σ : State} (hD : Done S ppS xS k device G σ)
     (turn : Turn) (ρ : Party → Nat → Option ByteArray) (R : Run) (c : ByteArray)
-    (hs : step (sendAt device σ turn) turn.first ((Spec.list specs).parties.map fun q =>
-      (q, moveAt (fun q g => build (Spec.list specs) pp q x g) device σ turn (ρ q) q)) σ.run = .inr R) :
+    (hs : step (sendAt device σ turn) turn.first ((Spec.all specs).parties.map fun q =>
+      (q, moveAt (fun q g => build (Spec.all specs) pp q x g) device σ turn (ρ q) q)) σ.run = .inr R) :
     Done S ppS xS k device G (nextOf device σ turn R c) := by
   obtain ⟨hbit, ht, b, hb, hG⟩ := hD
   have HN := holdsAt_next device σ turn R c .verifier ht
@@ -1144,7 +1144,7 @@ theorem doneW_next {device : Party → Nat → Device} {G : Run → Prop} {σ : 
         obtain ⟨r', hr'⟩ := run_cons_of_head hhd
         unfold Entry.top; rw [hr']; rfl
       rw [← hm, htop] at hpos
-      have hu := (list_track hk _ _).2 hpos
+      have hu := (all_track hk _ _).2 hpos
       rw [hb] at hu
       have hmd : mv = .done b := hm.symm.trans (by simp only [Move.under] at hu; exact hu)
       rcases hpu with ⟨_, _, _, _, _, h1⟩ | ⟨_, _, h1⟩ <;> rw [hmd] at h1 <;> cases h1
@@ -1182,7 +1182,7 @@ theorem doneW_le (device : Party → Nat → Device) (P : Prover) (G : Run → P
     refine (flipsAvg_mono _ _ ((nodup_eraseDups _ _ le_rfl).filter _) _ (fun _ => 0) fun ρ _ => ?_).trans
       (by rw [flipsAvg_sizes, sizesAvg_const])
     cases hs : step (sendAt device σ (P.turn device σ)) (P.turn device σ).first
-        ((Spec.list specs).parties.map fun p => (p, moveAt (fun p g => build (Spec.list specs) pp p x g) device σ
+        ((Spec.all specs).parties.map fun p => (p, moveAt (fun p g => build (Spec.all specs) pp p x g) device σ
           (P.turn device σ) (ρ p) p)) σ.run with
     | inl R =>
       have hE : ¬ EvL k G R := by
@@ -1196,7 +1196,7 @@ theorem doneW_le (device : Party → Nat → Device) (P : Prover) (G : Run → P
           cases result with
           | error _ => simp [Except.isOk, Except.toBool] at hb
           | ok u =>
-            obtain ⟨t, ht⟩ := (list_track hk _ _).1 place hm
+            obtain ⟨t, ht⟩ := (all_track hk _ _).1 place hm
             obtain ⟨-, -, b, hbD, hG⟩ := hD
             rw [hbD] at ht
             injection ht with ht'
@@ -1217,7 +1217,7 @@ open Properties.Spec.Loop
 /-- **Once entry `k`'s run ends while the list's goes on**, the list's game has `EvL` with probability at most the
 entry's end has `EvS`, from states the simulation relates and at which `InvW` holds. -/
 def AfterWith : Prop :=
-  ∀ (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat) (S : Spec)
+  ∀ (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat) (S : Spec)
     (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Device) (P : Prover) (G : Run → Prop),
     (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩ → Party.prover ∈ S.parties → Party.verifier ∈ S.parties →
     (∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i) →
@@ -1245,8 +1245,8 @@ theorem invariantWith_of (hA : AfterWith) : InvariantWith := by
 
 /-- **A list is sound for what an entry is sound for, where entries have attesters**, wherever a list's game that goes
 on past entry `k`'s run's end has `EvL` no more often than that end has `EvS`. -/
-theorem listSoundWith_of_after (hA : AfterWith) : ListSoundWith :=
-  listSoundWith_of_invariant (invariantWith_of hA)
+theorem allSoundWith_of_after (hA : AfterWith) : AllSoundWith :=
+  allSoundWith_of_invariant (invariantWith_of hA)
 
 /-- **Once entry `k`'s run ends while the list's goes on**, the list's game has `EvL` no more often than that end has
 `EvS`. -/
@@ -1255,14 +1255,14 @@ theorem after_with : AfterWith := by
   have hSmem : S ∈ specs := by
     have := List.mem_map_of_mem (f := Sigma.fst) (List.mem_of_getElem? hk)
     rwa [entries_fst specs pp x] at this
-  have hLP : Party.prover ∈ (Spec.list specs).parties := (mem_list_parties specs _).mpr (.inr ⟨_, hSmem, hP⟩)
+  have hLP : Party.prover ∈ (Spec.all specs).parties := (mem_all_parties specs _).mpr (.inr ⟨_, hSmem, hP⟩)
   have hSH : ∀ q ∈ S.parties, q ≠ .prover → q ∈ honest specs := fun q hq hqp =>
-    mem_honest.mpr ⟨(mem_list_parties specs q).mpr (.inr ⟨_, hSmem, hq⟩), hqp⟩
+    mem_honest.mpr ⟨(mem_all_parties specs q).mpr (.inr ⟨_, hSmem, hq⟩), hqp⟩
   have hnd := invW_nd (device := device) hv hJ.2.2.2 (plan specs pp x k device P σL).turn (fun _ => none)
   by_cases hE : EvS G RS
   · exact (Game.prob_le_one _ _ _).trans (by simp [Game.prob, hE])
   refine (doneW_le hk device P G fuel _ ?_).trans (by simp)
-  have hρL : ∀ q ∈ honest specs, ∀ n, listMove specs pp x device q σL (plan specs pp x k device P σL).turn
+  have hρL : ∀ q ∈ honest specs, ∀ n, allMove specs pp x device q σL (plan specs pp x k device P σL).turn
       (fun _ => none) = .flip n → (coupled specs pp x k device P S ppS xS σL σS ρS c q n).isSome := by
     intro q hq n hn
     rcases flip_cases hk h q hq with ⟨hf, m, hm, hlm⟩ | ⟨hf, hneed⟩
@@ -1328,14 +1328,14 @@ theorem after_with : AfterWith := by
     exact hG
 
 /-- **A list is sound for what an entry is sound for, where entries have attesters.** -/
-theorem listSoundWith : ListSoundWith := listSoundWith_of_after after_with
+theorem allSoundWith : AllSoundWith := allSoundWith_of_after after_with
 
 /-- **A list is sound for what an entry is sound for**, where entry `k`'s parties are the verifier and the prover. -/
-theorem listSoundFor : ListSoundFor := by
+theorem allSoundFor : AllSoundFor := by
   intro specs pp x k G δ _
   refine (all_iff _ specs pp x 0).mpr fun j hj hjk hparts hS hall => ?_
-  exact (all_iff _ specs pp x 0).mp (listSoundWith specs pp x k G δ) j hj hjk (hparts.mem_iff.mpr (by simp)) hS hall
+  exact (all_iff _ specs pp x 0).mp (allSoundWith specs pp x k G δ) j hj hjk (hparts.mem_iff.mpr (by simp)) hS hall
 
 end After
 
-end Core.Spec.ListWith
+end Core.Spec.AllWith

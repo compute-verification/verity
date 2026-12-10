@@ -98,7 +98,7 @@ def main (args : List String) : IO UInt32 := do
   | "spec" :: rest =>
     Core.Hosted.main ([FlockRun.hosted, SpotFlockRun.hosted, FlockRun.deviceHosted, SpotFlockRun.deviceHosted,
       FlockPlainRun.hosted, FlockPlainRun.deviceHosted, SpotFlockPlainRun.hosted,
-      VStar.Recursive.SampledRun.hosted, VStar.RecOuter.hostedRec].map fun h => h.stating fun _ => Core.Hosted.MESSAGE) rest
+      VStar.Recursive.SampledRun.hosted, VStar.RecOuter.hostedRec].map fun h => h.asAdaptive fun _ => Core.Hosted.MESSAGE) rest
   | "statement" :: tags :: paths =>
     printed ((fullStatement FlockRun.zkSetup ⟨tags, 1⟩ (← readFiles paths)).map (·.toJson))
   | "plain-statement" :: tags :: paths =>

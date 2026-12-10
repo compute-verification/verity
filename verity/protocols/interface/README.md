@@ -182,20 +182,20 @@ its sender holds that computes it, which may abort. The last round is the verifi
 A spec imports another by a run of it in its own order (`Order.run`, `Spec.run`), and holds of that run only its bit.
 The run's prover is given a function of the importing spec's prover's input (`Spec.run`), and in `Order.run` also of
 what that prover holds of the importing run when the run starts. Two specs import others and add no round but their
-last: a list of specs is the spec that runs each in turn (`Spec.list`), and a spec over a family is the spec that runs
-it once for each member, its statement a statement of the imported spec for each (`Spec.over`; in another spec's order,
-`Spec.each`). A spec on another statement (`Spec.on`) runs at the statement a function gives of its own, so a list whose
-entries state one value holds that value once; a spec taking its parameters and its statement from others
-(`Spec.taking`) runs at those a function gives of its own, and where the function refuses, the verifier's last round
-refuses by that name; and a spec's last round can also hold a function of its parameters, its statement and what the
-verifier holds of the run (`Spec.also`).
+last: a list of specs is the spec that runs each in turn (`Spec.all`), and a spec for each statement of a family is the
+spec that runs it once for each member, its statement a statement of the imported spec for each (`Spec.forEach`; in
+another spec's order, `Spec.each`). A spec on another statement (`Spec.on`) runs at the statement a function gives of
+its own, so a list whose entries state one value holds that value once; a spec taking its parameters and its statement
+from others (`Spec.taking`) runs at those a function gives of its own, and where the function refuses, the verifier's
+last round refuses by that name; and a spec's last round can also hold a function of its parameters, its statement and
+what the verifier holds of the run (`Spec.also`).
 
 A statement is a message. A spec's `order pp x` is its order after its statement `x` is said. Where the spec that holds
 a run has said `x` in a round of its own, the run starts there (`Spec.run pp x`). Where none has, the run is of
-`Spec.stated`: the prover's first message is the statement, the verifier sends it to the run's other parties where
+`Spec.adaptive`: the prover's first message is the statement, the verifier sends it to the run's other parties where
 there are any, the rest is one run of the spec on it, and the bit is that run's where the verifier's relay is the first
 message. The statement is then no parameter of the run: the record holds it as the run's first message. Every
-executable serves a spec with a statement to the loop this way (`Hosted.stating`, under `stated(ID)`), and a request
+executable serves a spec with a statement to the loop this way (`Hosted.asAdaptive`, under `adaptive(ID)`), and a request
 names no statement: every request reads the statement `null`. A list's entries are the unstated specs, the list itself
 said first.
 

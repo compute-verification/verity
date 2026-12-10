@@ -12,9 +12,9 @@ makes the entry's move under `k`, and where the entry makes none, the list makes
 
 @[expose] public section
 
-namespace Core.Spec.ListWith
+namespace Core.Spec.AllWith
 
-open Verity ListSim
+open Verity AllSim
 
 /-- The move is an abort. -/
 def aborts : Move → Bool

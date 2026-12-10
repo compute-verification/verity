@@ -11,7 +11,7 @@ SPOT's entry is its run on the statement's outputs, with the readers' check afte
 is one of SPOT's run (`Properties.Remote.Policy.entry_accepted`), which gives `RunHeld` (`runHeld_of_accepted`); as
 any list holds it, the entry is sound at the parameters it takes (`Properties.Remote.listedSound`, `listedHoldsOf`),
 and as remote's does, which is `listedHolds`. SPOT's entry uses none of the ids the policy's and Pearl+'s use (`Properties.Remote.policy_apart_sampled`,
-`Properties.Remote.work_apart_sampled`), so the list is sound for it (`Core.Spec.ListWith.listSoundWith`, `listHolds`),
+`Properties.Remote.work_apart_sampled`), so the list is sound for it (`Core.Spec.AllWith.allSoundWith`, `listHolds`),
 and remote's spec, which says the list's statement first, too, since what the verifier holds of a run it holds of every
 run of which it holds more (`runHeld_prefix`, `Properties.Remote.remoteSound`, `remoteHolds`). Each takes
 `CallerCheckSound`, as `Properties.Remote.SecurityProofs.stage_held` does.
@@ -40,7 +40,7 @@ theorem listedHolds (hm : CallerCheckSound) : ListedHolds := listedHoldsOf hm Re
 
 theorem listHolds (hm : CallerCheckSound) : ListHolds := by
   intro ⟨p0, p1, p2, ⟨⟩⟩ ⟨x0, x1, x2, ⟨⟩⟩ device fuel
-  have h := ListWith.listSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 2
+  have h := AllWith.allSoundWith Policy.specs (p0, p1, p2, ()) (x0, x1, x2, ()) 2
     (fun R => ∃ q, sampled.paramsIn p2 x2 = .ok q ∧ RunHeld q R) 0
   exact h.2.2.1 rfl (by decide) (fun device fuel => listedHolds hm p2 x2 device fuel)
     ⟨fun _ _ hi hp => policy_apart_sampled hi hp, fun _ _ hi hp => work_apart_sampled hi hp, fun h => absurd rfl h,

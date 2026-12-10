@@ -10,7 +10,7 @@ public import Proofs.Properties.Spec.ListWithFuel
 
 No other entry of on site's list uses an id the wipe's uses (`Properties.Onsite.communication_apart_wiped` and the five
 beside it). The wipe's entry is sound at the parameters it takes (`listedHolds`, by `Properties.Remote.listedSound`
-and `entryHolds`), and among the prover's, so the list is sound for it (`Core.Spec.ListWith.listSoundWith`). On site's spec says the
+and `entryHolds`), and among the prover's, so the list is sound for it (`Core.Spec.AllWith.allSoundWith`). On site's spec says the
 statement first and has the attesters among its parties, so it is sound for the same of the list's run at place 2
 (`onsiteHolds`, by `Properties.Onsite.onsiteSound`).
 -/
@@ -33,15 +33,15 @@ theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat
 /-- **The list of on site's entries is sound at 0** for `RunHeld` of the wipe's run inside it, at place 6, up to its
 bit, at the parameters the wipe's entry takes from its statement, on every device family and for every fuel. -/
 def ListHolds : Prop :=
-  ∀ (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (device : Party → Nat → Device)
+  ∀ (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device)
     (fuel : Nat),
-    (Spec.list specs).SoundFor pp x device fuel
+    (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, Core.Onsite.wiped.paramsIn pp.2.2.2.2.2.2.1 x.2.2.2.2.2.2.1 = .ok q ∧
         RunHeld q (resultOf (run.log.inside 6))) 0
 
 theorem listHolds : ListHolds := by
   intro ⟨p0, p1, p2, p3, p4, p5, p6, ⟨⟩⟩ ⟨x0, x1, x2, x3, x4, x5, x6, ⟨⟩⟩ device fuel
-  have h := ListWith.listSoundWith specs (p0, p1, p2, p3, p4, p5, p6, ()) (x0, x1, x2, x3, x4, x5, x6, ()) 6
+  have h := AllWith.allSoundWith specs (p0, p1, p2, p3, p4, p5, p6, ()) (x0, x1, x2, x3, x4, x5, x6, ()) 6
     (fun R => ∃ q, Core.Onsite.wiped.paramsIn p6 x6 = .ok q ∧ RunHeld q R) 0
   exact h.2.2.2.2.2.2.1 rfl (by decide) (fun device fuel => listedHolds p6 x6 device fuel)
     ⟨fun _ _ hi hp => communication_apart_wiped hi hp, fun _ _ hi hp => policy_apart_wiped hi hp,

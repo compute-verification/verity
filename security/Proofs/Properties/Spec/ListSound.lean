@@ -13,7 +13,7 @@ and whether it moves in an entry before `k` (`below`), and how the prover agains
 
 @[expose] public section
 
-namespace Core.Spec.ListSim
+namespace Core.Spec.AllSim
 
 open Verity
 open scoped ENNReal
@@ -101,7 +101,7 @@ def lookup (kept : List (Party × String × ByteArray)) (p : Party) (id : String
 
 section Sim
 
-variable (specs : List Spec) (pp : (Spec.list specs).Params) (x : (Spec.list specs).Statement) (k : Nat)
+variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
   (device : Party → Nat → Device) (P : Prover)
 
 /-- The moves of the list verifier's walk in each entry at `σ` with the randomness `r`, where entry `k`'s is `mk`. -/
@@ -145,4 +145,4 @@ def entryStep (σ : State) (p : Plan) (prev now : Seen) : Run :=
 
 end Sim
 
-end Core.Spec.ListSim
+end Core.Spec.AllSim

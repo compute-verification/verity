@@ -1,6 +1,6 @@
 """The streamed wipe's run as a spec on the runtime (`MemoryAttester.WipeSpec`, which `wipe-protocol-test spec` hosts
 under the test signers' schemes): the prover, the memory attester and the verifier each ask the Lean loop for their
-moves, the prover saying the statement first (`Core.Hosted.stating`). The prover's device keeps the fill and the attester's the signing key (`wipe_prover.programs`,
+moves, the prover saying the statement first (`Core.Hosted.asAdaptive`). The prover's device keeps the fill and the attester's the signing key (`wipe_prover.programs`,
 `memory_attester.programs`); every other byte is Lean's. One honest run at a small fill is accepted by the wipe's
 check, on the statement that says what the check publishes, with the limit one link's latency each way after the
 attester sent each index, and a millisecond to spare. Where the limit is shorter than that round trip, the attester
@@ -25,7 +25,7 @@ from verity.runtime.runner import run
 pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
 
 TEST_ID = mc.TEST_PREFIX + WP.PROTOCOL
-STATED = f"stated({TEST_ID})"
+ADAPTIVE = f"adaptive({TEST_ID})"
 LABELS, K = 4, 3
 #: ns: each link takes 1 ms in a simulated run, so a label reaches the attester 2 ms after it sent the index
 ROUND_TRIP_NS = 2_000_000
@@ -35,7 +35,7 @@ FIRST_ANSWER = 6
 
 def one_run(limit_ns: int):
     """One run of `K` reads of a fill of `LABELS` labels within `limit_ns`: the run and the spec."""
-    spec = loop.Hosted.of((str(D.build(M.PACKAGE, "wipe-protocol-test")), "spec"), STATED)
+    spec = loop.Hosted.of((str(D.build(M.PACKAGE, "wipe-protocol-test")), "spec"), ADAPTIVE)
     p = sw.WipeParams(LABELS, K, 1, limit_ns, (("gpu", LABELS * sw.LABEL_BYTES),))
     signer = M.test_signer(M.SECRETS[0], 2, 1)
     params = {"k": K, "labels": LABELS, "limit_ns": limit_ns, "server": b"n0".hex(),
@@ -45,7 +45,7 @@ def one_run(limit_ns: int):
               "party": [{"name": party, "machine": "local"} for party in spec.parties]}
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"wipe spec",
             authenticate=False, capabilities={"prover": {"programs": {TEST_ID: wipe_prover.programs(p)},
-                                                         "given": loop.stated(statement, b"")},
+                                                         "given": loop.adaptive(statement, b"")},
                                               ATTESTER: {"programs": {TEST_ID: mc.programs(signer)}}})
     return r, spec
 

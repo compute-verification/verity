@@ -184,20 +184,20 @@ def statements (x : Statement) : (es : List Entry) → Specs.Statement (Hosteds.
   | e :: rest => (x.stated e.hosted.spec.id, statements x rest)
 
 /-- **A list of entries, as a spec with its texts**, under `id`: the prover says the list's statement
-(`Core.Spec.stated`), and then there is one run of each entry's spec, on the statement the list's statement gives it,
-and the verifier's bit. The parameters are a list's (`Core.Hosted.list`), each entry's the auditor's, to which the
+(`Core.Spec.adaptive`), and then there is one run of each entry's spec, on the statement the list's statement gives it,
+and the verifier's bit. The parameters are a list's (`Core.Hosted.all`), each entry's the auditor's, to which the
 entry adds what it takes from the statement (`Entry.listed`; the list answers them as its `takes`), and the prover's
 input is the statement's text and then a list's. -/
-def listOf (id : String) (es : List Entry) : Hosted :=
-  let entries := Hosted.list (es.map Entry.listed)
-  { (entries.on entries.spec.id Statement.ofJson fun x => statements x es).stated id fun _ => Hosted.MESSAGE with
+def allOf (id : String) (es : List Entry) : Hosted :=
+  let entries := Hosted.all (es.map Entry.listed)
+  { (entries.on entries.spec.id Statement.ofJson fun x => statements x es).adaptive id fun _ => Hosted.MESSAGE with
     takes := es.map fun e => (e.hosted.spec.id, e.takes) }
 
 /-- **The list of a composition**, under the composition's id: each subprotocol of `cs` by its check
 (`Entry.ofCheck`). The subprotocols of `same` commit to one record, `RECORD`, and each tie of `ties` is one value of
 the statement. -/
-def list (id : String) (same : List String) (ties : List Tie) (cs : List BlobProtocol) : Hosted :=
-  listOf id (cs.map (Entry.ofCheck same ties))
+def all (id : String) (same : List String) (ties : List Tie) (cs : List BlobProtocol) : Hosted :=
+  allOf id (cs.map (Entry.ofCheck same ties))
 
 private def refusalOf {α : Type} : V α → String
   | .error why => why

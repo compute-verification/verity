@@ -5,7 +5,7 @@ programs give its messages from it: the attester's its signed starts, each recor
 rows' registrations; the prover's the commitment and the answers. `build` synthesizes the certificates' records and
 the rows rather than relaying traffic, so the attester observes nothing here, and its records, salts and output value
 are empty. One honest run, in simulated time, is accepted by the check on the statement of what it publishes, which
-the prover says first (`Core.Hosted.stating`) and the verifier relays to the attester."""
+the prover says first (`Core.Hosted.asAdaptive`) and the verifier relays to the attester."""
 
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ def test_one_honest_run_is_accepted() -> None:
     case = PC.build("rows-honest", 0, small=True)
     answer = PC.reference(case)
     assert answer["verdict"] == PC.ACCEPT, answer
-    spec = loop.Hosted.of((str(D.build(LEAN, "network-period")), "spec"), f"stated({PC.ID})")
+    spec = loop.Hosted.of((str(D.build(LEAN, "network-period")), "spec"), f"adaptive({PC.ID})")
     evidence = json.loads(bytes.fromhex(case["evidence"]))
     windows = case["params"]["windows"]
     config = {"protocol": spec.id, "params": {"params": case["params"]},
@@ -76,7 +76,7 @@ def test_one_honest_run_is_accepted() -> None:
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"network spec",
             authenticate=False,
             capabilities={"prover": {"programs": {PC.ID: prover_programs(bytes.fromhex(case["commitment"]), evidence)},
-                                     "given": loop.stated(loop.outputs(answer), b"")},
+                                     "given": loop.adaptive(loop.outputs(answer), b"")},
                           ATTESTER: {"programs": {PC.ID: attester_programs(evidence)}}})
     assert spec.parties == ("prover", ATTESTER, "verifier")
     assert r.status == "completed", r.outcomes
