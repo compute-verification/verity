@@ -30,7 +30,7 @@ and temperature.
              cc Triton compiles each kernel's TTIR again for sm_90a (`compile_sm90`): that PTX and machine code must be the
              read ones, and the card's PTX and SASS must hold the same floating-point instructions, each with its modifiers,
              as many times per lane as they do (`ptx_float_ops`, `float_ops`; a packed ``f32x2`` or FFMA2 instruction is two
-             lanes): the compile for this card contracted and rounded nothing differently.
+             lanes, a three-source max or FMNMX3 two maxima): the compile for this card contracted and rounded nothing differently.
 
 A case whose reference reports ``halves_split`` is outside the Definition's domain (lane 0 of `_rejection_kernel` accepts a
 draft token that is not the last while lanes 16-31 refuse it, and the next position's shuffles read lanes that stopped).  It is
@@ -325,11 +325,12 @@ def kernels(torch, triton, RU, op: dict[str, Any]) -> dict[str, np.ndarray]:
 
 
 #: a floating-point SASS instruction with its modifiers (FFMA.FTZ, MUFU.EX2, FSETP.GEU.AND, ...); a packed one (FFMA2, FADD2,
-#: FMUL2, FMNMX2) counts as two of its unpacked instruction
+#: FMUL2, FMNMX2) counts as two of its unpacked instruction, and so does a three-source FMNMX3 (sm_100 on)
 FLOAT_OP = re.compile(r"(FFMA|FMUL|FADD|FMNMX|FSETP|FSEL|FSET|FCHK|FRND|F2F|F2I|I2F|F2FP|MUFU|HFMA2|HADD2|HMUL2|DFMA|DADD|DMUL)"
-                      r"(2)?((?:\.[A-Z0-9_]+)*)")
-#: a PTX floating-point instruction; a ``.f32x2`` one counts as two of its ``.f32`` instruction
-PTX_FLOAT_OP = re.compile(r"\s+((?:add|sub|mul|fma|max|min|div|rcp|sqrt|rsqrt|ex2|lg2|neg|abs|cvt|setp|selp|testp)\.[a-z0-9_.]*f(?:32|64)(x2)?[a-z0-9_.]*)")
+                      r"(2|3)?((?:\.[A-Z0-9_]+)*)")
+#: a PTX floating-point instruction; a ``.f32x2`` one or a three-source max or min counts as two of its ``.f32`` instruction.
+#: ``selp`` is left out: a bit select at any width, which ptxas 9.x writes as one ``selp.b64`` for a packed pair
+PTX_FLOAT_OP = re.compile(r"\s+((?:add|sub|mul|fma|max|min|div|rcp|sqrt|rsqrt|ex2|lg2|neg|abs|cvt|setp|testp)\.[a-z0-9_.]*f(?:32|64)(x2)?[a-z0-9_.]*)")
 
 
 def float_ops(sass: str) -> dict[str, int]:
@@ -350,7 +351,8 @@ def ptx_float_ops(ptx: str) -> dict[str, int]:
     for line in ptx.splitlines():
         if m := PTX_FLOAT_OP.match(line):
             op = m.group(1).replace("f32x2", "f32")
-            counts[op] = counts.get(op, 0) + (2 if m.group(2) else 1)
+            three = op.startswith(("max.", "min.")) and line.count(",") == 3
+            counts[op] = counts.get(op, 0) + (2 if m.group(2) or three else 1)
     return dict(sorted(counts.items()))
 
 
