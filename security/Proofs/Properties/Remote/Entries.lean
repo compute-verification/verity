@@ -1,7 +1,7 @@
 module
 
 public import Proofs.Properties.Remote.Policy
-public import Proofs.Properties.Spec.StatedList
+public import Proofs.Properties.Spec.AdaptiveAll
 
 /-!
 # Remote's entries, as its list holds them: what each uses, and what its soundness gives

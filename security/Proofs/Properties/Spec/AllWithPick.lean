@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Properties.Spec.ListWithStep
+public import Proofs.Properties.Spec.AllWithStep
 
 /-!
 # A list's soundness from an entry's where entries have attesters: the move a step makes

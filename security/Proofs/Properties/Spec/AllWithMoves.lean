@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Properties.Spec.ListWithPick
+public import Proofs.Properties.Spec.AllWithPick
 
 /-!
 # A list's soundness from an entry's where entries have attesters: each party's moves

@@ -1,6 +1,6 @@
 module
 
-public import Proofs.Properties.Spec.ListWithKinds
+public import Proofs.Properties.Spec.AllWithKinds
 
 /-!
 # A list's soundness from an entry's where entries have attesters: what the prover against entry `k` can tell

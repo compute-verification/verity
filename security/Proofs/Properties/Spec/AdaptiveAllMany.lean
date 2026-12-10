@@ -1,7 +1,7 @@
 module
 
-public import Proofs.Properties.Spec.StatedSoundMany
-public import Proofs.Properties.Spec.StatedList
+public import Proofs.Properties.Spec.AdaptiveSoundMany
+public import Proofs.Properties.Spec.AdaptiveAll
 
 /-!
 # An adaptive list's soundness from one entry's, with any number of parties
