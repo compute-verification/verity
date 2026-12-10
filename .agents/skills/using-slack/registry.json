@@ -240,6 +240,7 @@
         "benchmarks/served_units/",
         "benchmarks/served_commit/",
         "benchmarks/compile_cost/",
+        "benchmarks/fold_widths/",
         "tools/verity/circuit_check/",
         "calibration/native_peak/",
         "calibration/tc_probe/",

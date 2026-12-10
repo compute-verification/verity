@@ -12,9 +12,9 @@ from typing import Any
 
 
 class Type:
-    # Memos of structural facts (`leaves`, `field_starts`, `width_set`, `field_types`), filled on first use. They are slots of
-    # this base, not dataclass fields, so equality, hashing, repr, replace and pickling see only the type's own fields.
-    __slots__ = ("_leaves", "_starts", "_widths", "_types")
+    # Memos of structural facts (`leaves`, `field_starts`, `width_set`, `field_types`, `range_widths`), filled on first use. They
+    # are slots of this base, not dataclass fields, so equality, hashing, repr, replace and pickling see only the type's own fields.
+    __slots__ = ("_leaves", "_starts", "_widths", "_types", "_ranges")
 
     @property
     def leaves(self) -> int:
@@ -228,13 +228,25 @@ def _fields_width_set(t: Tuple | RecordType) -> frozenset:
 
 
 def range_widths(t: Type, lo: int, hi: int) -> frozenset:
-    """The widths of leaves [lo, hi) of `t`, computed structurally (never materialises the leaves)."""
+    """The widths of leaves [lo, hi) of `t`, computed structurally (never materialises the leaves); each range once a type."""
     if not 0 <= lo <= hi <= t.leaves:
         raise IndexError(f"leaves [{lo}, {hi}) of a {t!r} ({t.leaves} leaves)")
     if hi == lo:
         return frozenset()
     if lo == 0 and hi == t.leaves:
         return t.width_set()
+    try:
+        memo = t._ranges
+    except AttributeError:
+        memo = {}
+        object.__setattr__(t, "_ranges", memo)
+    hit = memo.get((lo, hi))
+    if hit is None:
+        hit = memo[(lo, hi)] = _range_widths(t, lo, hi)
+    return hit
+
+
+def _range_widths(t: Type, lo: int, hi: int) -> frozenset:
     if isinstance(t, Array):
         L = t.elem.leaves
         first, last = lo // L, (hi - 1) // L
