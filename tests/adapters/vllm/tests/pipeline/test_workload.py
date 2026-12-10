@@ -13,6 +13,7 @@ import pytest
 
 from tests.pipeline import tokenizers_stand_in
 from verity_vllm.config import (
+    DONE_SOURCES,
     ROOT,
     VLLM,
     WORKLOAD_SCHEMA,
@@ -396,9 +397,9 @@ def _origins(requests: list[dict], told: list[dict]) -> list[tuple[str, list[str
 
 
 def _of_record_as_made(stored: dict) -> bool:
-    """Whether the row is of record today exactly when its file was written as one: the generator writes a row of record's
-    done source, and a row dropped from the records keeps the file it was made and recorded under."""
-    return (done_source(stored) == "public-cap") == (stored["sweep"]["row_id"] in rows_of_record())
+    """Whether the row is in the records today exactly when its file was written for a workload of record: the generator writes
+    that workload's done source, and a row dropped from the records keeps the file it was made and recorded under."""
+    return (done_source(stored) == DONE_SOURCES[0]) == (stored["sweep"]["row_id"] in rows_of_record())
 
 
 def test_every_stored_workload_made_under_the_generators_length_rule_is_its_plan_as_the_generator_writes_it():
