@@ -291,10 +291,29 @@ registration and the evidence the prover relayed. -/
 def case (pp : Params) (held : Held) : V (ByteArray × ByteArray × ByteArray) := do
   pure (← checkParams pp (held.bytes ID_AT), pp.registration, held.bytes (placeOf pp.auditor .evidence))
 
-/-- **The last round.** `P`'s check accepts the run's `case` and publishes the statement `x`. -/
+def SPAN : String := "the span the check publishes is longer than the statement's"
+
+/-- The span a check's outputs (`Core.Protocol.outputs`) or a statement states, in nanoseconds. -/
+def spanOf (o : Json) : Option Nat := ((o.getObjValD "public").getObjValD "span_ns").getNat?.toOption
+
+/-- What the check publishes, `o`, is the statement `x`, its span no longer than the statement's: the span is read on
+the attester's clock during the run, so the statement, said before it, states a bound, and the reads it credits are
+over at most that long. -/
+def within (id : String) (o x : Json) : V Unit := do
+  let o ← match spanOf o, spanOf x with
+    | some span, some most =>
+      if span ≤ most then pure (o.setObjVal! "public" ((o.getObjValD "public").setObjVal! "span_ns" (toJson most)))
+      else throw s!"{id}: {SPAN}"
+    | _, _ => pure o
+  if (← Flock.canon o) != (← Flock.canon x) then throw s!"{id}: {Core.Protocol.OUTPUTS}"
+
+/-- **The last round.** `P`'s check accepts the run's `case`, and what it publishes is the statement `x` at a span
+within the statement's (`within`). -/
 def check (P : Core.Protocol) (pp : Params) (x : Json) (held : Held) : V Unit := do
   let (params, registration, evidence) ← case pp held
-  Core.Protocol.accepted (P.answer params registration evidence) x
+  let a := P.answer params registration evidence
+  if a.verdict != .accept then throw (Core.Protocol.refusal a)
+  within a.protocol (Core.Protocol.outputs a) x
 
 /-- A message of the attester's to the prover. -/
 def fromAttester (compute : Held → Nat → V ByteArray) : Message Unit :=
@@ -339,6 +358,7 @@ def order (P : Core.Protocol) (pp : Params) (x : Json) : Order Unit :=
   (layout pp.auditor).foldr (fun k rest => .round (message pp k) fun _ => rest) (.last fun view => check P pp x view.held)
 
 /-- **PoUB-P2's run as a spec**, under `P`'s id: the statement is what `P`'s check publishes (`Core.Protocol.outputs`),
+its span a bound on the published one (`within`),
 and the prover is given nothing, since each of its messages is its device's function or the relayed case. -/
 def spec (P : Core.Protocol) : Spec where
   id := P.id
@@ -389,6 +409,21 @@ def refusal : V Session.State → Option String
 #guard refusal (advance ONE FRESH (.openings 0 "{\"openings\":[]}\n".toUTF8)) ==
   some s!"{REFUSED}: the window has no draws awaiting openings"
 #guard refusal (do complete FRESH; pure FRESH) == some COMPLETE
+
+/-! The statement's span is a bound: a shorter published span is the statement, a longer one is refused by name, and
+any other difference is the refusal of outputs that are not the statement. -/
+
+def publishes (q span : Nat) : Json :=
+  Json.mkObj [("profile", .null), ("public", Json.mkObj [("q_bytes", toJson q), ("span_ns", toJson span)])]
+
+def why : V Unit → Option String
+  | .error e => some e
+  | .ok _ => none
+
+#guard why (within "p" (publishes 8 100) (publishes 8 100)) == none
+#guard why (within "p" (publishes 8 99) (publishes 8 100)) == none
+#guard why (within "p" (publishes 8 101) (publishes 8 100)) == some s!"p: {SPAN}"
+#guard why (within "p" (publishes 9 99) (publishes 8 100)) == some s!"p: {Core.Protocol.OUTPUTS}"
 #guard rejected ⟨0, .receipt, some (3, 1)⟩ == s!"{REJECTED}: receipt at window 0, sample [3, 1]"
 
 end Poub.P2RunSpec
