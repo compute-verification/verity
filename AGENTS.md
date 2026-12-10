@@ -10,11 +10,11 @@ be older than `main`: `git show origin/main:AGENTS.md` wins.
 ## Map and commands
 
 The tree is in the layout below. `tests/tree.toml` is the layout of record, and `tests/test_tree.py` holds the tree to
-it; a line marked "Target, not yet" says what the layout of record has and the tree does not.
+it; a line marked "Decided, not yet made" says what the tree lacks.
 
 - `verity/`: the distribution `verity` (the root `pyproject.toml`; `verity/README.md` outlines it). Import from the
   owning module (`from verity.circuits import Program`); `verity` re-exports nothing.
-  - `verity/protocols/`: the three layers (Design rules), a directory each, and four beside them:
+  - `verity/protocols/`: the three layers (Design rules), a directory each, and six beside them:
     - `proof/`: the proof layer: `flock`, with `spot` and `recursion` on it, `spot_flock` on those and
       `spot_flock_recursion` on top, what the other protocols call to prove.
     - `accounting/`: the accounting layer: `compute/pouw`, `memory/pous`, `memory/poub` and `network`, each attester
@@ -22,8 +22,8 @@ it; a line marked "Target, not yet" says what the layout of record has and the t
     - `policy/`: the policy layer, `training_detection/inference_only`.
     - `remote/` and `onsite/`: the two lists of subprotocols an auditor accepts, each a spec (`verifier/lean/`):
       `remote/`, an auditor with no devices at the datacenter; `onsite/`, one with devices there.
-    - `run/`: no protocol: the whole run's verifier. Its `verifier/` holds the Lean that makes the subprotocols'
-      verdicts one (`lean/`) and the auditor device's challenger service (`live_challenger/`).
+    - `run/`: no protocol. Its `verifier/` holds the Lean both lists read to join their entries, beside the older
+      format's composition (`lean/`), and the auditor device's challenger service (`live_challenger/`).
     - `registration/`: the registration protocol (its site log's types are still in `interface/`).
     - `interface/`: the spec format and `build`, in Lean, beside the interface each check implements.
     - `experimental/`: the protocols being tried that no configuration lists (`dither/`, `pearl_c4/`).
@@ -113,7 +113,7 @@ or loaded by file (`BENCHMARKS_IMPORTERS` names today's importers); a number a p
 file citing an `art:` id. Target, not yet enforced: the layout's own rules. The runtime imports no protocol, and no
 protocol or adapter imports it; `circuits/` imports nothing and `commitments/` only `circuits/`; no code imports
 `security/` or the hardware data; inside `verity/protocols/`, flock is at the bottom, spot and recursion on it,
-spot_flock and the audits on those, and run last; no protocol imports a configuration.
+spot_flock and the audits on those, and the two lists last; no protocol imports a configuration.
 
 `verity` is the one command: `verity check [tests|lean|circuits]`, `verity bench NAME`, `verity run CONFIG`, `verity verify proof ARGS`,
 `verity --help`.

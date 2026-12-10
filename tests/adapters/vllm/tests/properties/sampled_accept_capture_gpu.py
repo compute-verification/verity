@@ -8,7 +8,7 @@ and a last line `SAMPLED-ACCEPT GO` or `NO-GO`.  The cases are `tests.program.sa
 its `random_rows`.  No model is loaded: the operands are a request's logits after top-p, its draft tokens, seed, positions
 and temperature.
 
-  gate       a cc 9.0 card (without one nothing is launched: exit 3); the installed vLLM's version holding the pin, Triton
+  gate       a card of ``--want-cc`` (9.0 unless given; without one nothing is launched: exit 3); the installed vLLM's version holding the pin, Triton
              3.7.1, and the two installed files the Definition was read from (`SOURCES`, by sha256).  Where only these
              differ the cases are still launched and kept, and the verdict is NO-GO.
   wrapper    `rejection_sample` as the sampler calls it for such a request (`draft_logits` None, `use_fp64` False, no synthetic
@@ -26,7 +26,11 @@ and temperature.
              draft's.
   ptx        Triton's cache holds each kernel's PTX and cubin for these launches: the PTX's instructions (`ptx_body`: the
              text to the entry's closing brace without its `.loc` lines) are the ones the Definition was read from
-             (`PTX_BODY`), and the cubin's machine code (`cubin_text`) is the SASS it was read from (`CUBIN_TEXT`).
+             (`PTX_BODY`), and the cubin's machine code (`cubin_text`) is the SASS it was read from (`CUBIN_TEXT`).  On another
+             cc Triton compiles each kernel's TTIR again for sm_90a (`compile_sm90`): that PTX and machine code must be the
+             read ones, and the card's PTX and SASS must hold the same floating-point instructions, each with its modifiers,
+             as many times per lane as they do (`ptx_float_ops`, `float_ops`; a packed ``f32x2`` or FFMA2 instruction is two
+             lanes, a three-source max or FMNMX3 two maxima): the compile for this card contracted and rounded nothing differently.
 
 A case whose reference reports ``halves_split`` is outside the Definition's domain (lane 0 of `_rejection_kernel` accepts a
 draft token that is not the last while lanes 16-31 refuse it, and the next position's shuffles read lanes that stopped).  It is
@@ -34,7 +38,7 @@ launched and kept like the others and reported apart: its words decide nothing.
 
 GO needs the gate, every case inside the domain compared with 0 differing words, the two wrapper launches, the kernels'
 launch and the batch agreeing, and the PTX and the machine code.  The exit status is 0 on GO, 1 on NO-GO, 3 when there is
-no cc 9.0 card.
+no card of ``--want-cc``.
 
 ``--replay DIR`` needs no card: it reads a kept `<out>` and compares the stored words with the reference again, and with
 ``--definition N`` evaluates the registered `SampledAccept_v1{K,V,TILE=8192}` on the first N cases against the stored tokens
@@ -221,7 +225,7 @@ def cases(random: int, seed: int) -> list[dict]:
 
 
 # ------------------------------------------------------------------------------------------------------------------- the card
-def gate(torch) -> dict[str, Any]:
+def gate(torch, want: tuple[int, int] = (9, 0)) -> dict[str, Any]:
     import triton
     import vllm
 
@@ -232,7 +236,7 @@ def gate(torch) -> dict[str, Any]:
     out.update(torch=torch.__version__, triton=triton.__version__, vllm=vllm.__version__, numpy=np.__version__)
     base = Path(vllm.__file__).resolve().parent
     out["sources"] = {f: hashlib.sha256((base / f).read_bytes()).hexdigest() if (base / f).is_file() else None for f in SOURCES}
-    out["card"] = bool(out["cuda"] and out.get("capability") == [9, 0])
+    out["card"] = bool(out["cuda"] and out.get("capability") == list(want))
     out["ok"] = bool(out["card"] and PIN in out["vllm"] and out["triton"] == TRITON and out["sources"] == SOURCES)
     return out
 
@@ -320,9 +324,89 @@ def kernels(torch, triton, RU, op: dict[str, Any]) -> dict[str, np.ndarray]:
     return {**{name: t.cpu().numpy() for name, t in b.items()}, "num_sampled_after_rejection": after}
 
 
-def keep_ptx(cache: Path, dest: Path) -> dict[str, Any]:
+#: a floating-point SASS instruction with its modifiers (FFMA.FTZ, MUFU.EX2, FSETP.GEU.AND, ...); a packed one (FFMA2, FADD2,
+#: FMUL2, FMNMX2) counts as two of its unpacked instruction, and so does a three-source FMNMX3 (sm_100 on)
+FLOAT_OP = re.compile(r"(FFMA|FMUL|FADD|FMNMX|FSETP|FSEL|FSET|FCHK|FRND|F2F|F2I|I2F|F2FP|MUFU|HFMA2|HADD2|HMUL2|DFMA|DADD|DMUL)"
+                      r"(2|3)?((?:\.[A-Z0-9_]+)*)")
+#: a PTX floating-point instruction; a ``.f32x2`` one or a three-source max or min counts as two of its ``.f32`` instruction.
+#: ``selp`` is left out: a bit select at any width, which ptxas 9.x writes as one ``selp.b64`` for a packed pair
+PTX_FLOAT_OP = re.compile(r"\s+((?:add|sub|mul|fma|max|min|div|rcp|sqrt|rsqrt|ex2|lg2|neg|abs|cvt|setp|testp)\.[a-z0-9_.]*f(?:32|64)(x2)?[a-z0-9_.]*)")
+
+
+def float_ops(sass: str) -> dict[str, int]:
+    """How many times each floating-point instruction, with its modifiers, occurs in a disassembly, per lane."""
+    counts: dict[str, int] = {}
+    for line in sass.splitlines():
+        if (m := re.match(r"\s*/\*[0-9a-f]{4,}\*/\s+(?:@!?U?P\w+\s+)?(\S+)", line)) and (f := FLOAT_OP.fullmatch(m.group(1))):
+            if f.group(1) == "HFMA2" and "-RZ, RZ," in line:
+                continue  # a constant move (HFMA2 R, -RZ, RZ, c, c), which ptxas writes as HFMA2 or HFMA2.MMA by arch
+            op = f.group(1) + f.group(3)
+            counts[op] = counts.get(op, 0) + (2 if f.group(2) else 1)
+    return dict(sorted(counts.items()))
+
+
+def ptx_float_ops(ptx: str) -> dict[str, int]:
+    """How many times each floating-point PTX instruction occurs in a kernel's PTX, per lane."""
+    counts: dict[str, int] = {}
+    for line in ptx.splitlines():
+        if m := PTX_FLOAT_OP.match(line):
+            op = m.group(1).replace("f32x2", "f32")
+            three = op.startswith(("max.", "min.")) and line.count(",") == 3
+            counts[op] = counts.get(op, 0) + (2 if m.group(2) or three else 1)
+    return dict(sorted(counts.items()))
+
+
+def disassemble(cubin: Path) -> str:
+    import subprocess
+
+    import triton
+
+    nvdisasm = Path(triton.__file__).resolve().parent / "backends" / "nvidia" / "bin" / "nvdisasm"
+    return subprocess.run([str(nvdisasm), "-c", str(cubin)], check=True, capture_output=True, text=True).stdout
+
+
+def compile_sm90(cache: Path, dest: Path) -> None:
+    """Triton compiles each kernel's TTIR in ``cache`` (target-independent) for sm_90a with the card's compile options, and
+    writes the PTX and cubin under ``dest``; nothing is loaded or launched."""
+    from triton.backends.compiler import GPUTarget
+    from triton.compiler import compile as triton_compile
+
+    before = os.environ.get("TRITON_CACHE_DIR")
+    os.environ["TRITON_CACHE_DIR"] = str(dest / "cache")
+    for name in KERNELS:
+        for ttir in sorted(cache.rglob(f"{name}.ttir")):
+            meta = json.loads(ttir.with_suffix(".json").read_text())
+            k = triton_compile(str(ttir), target=GPUTarget("cuda", 90, 32),
+                               options={o: meta[o] for o in ("num_warps", "num_stages", "num_ctas") if o in meta})
+            (dest / ttir.parent.name).mkdir(parents=True, exist_ok=True)
+            (dest / ttir.parent.name / f"{name}.ptx").write_text(k.asm["ptx"])
+            (dest / ttir.parent.name / f"{name}.cubin").write_bytes(k.asm["cubin"])
+    if before is not None:
+        os.environ["TRITON_CACHE_DIR"] = before
+
+
+def sm90_twin(card: dict[str, Any], sm90: Path, name: str) -> dict[str, Any]:
+    """A kernel's sm_90a compile beside the card's: whether its PTX and machine code are the read ones (`PTX_BODY`,
+    `CUBIN_TEXT`), and whether the card's PTX and SASS hold the same floating-point instructions as it, lane for lane."""
+    twin = sm90 / card["ptx"].parent.name / f"{name}.ptx"
+    if not twin.is_file() or not twin.with_suffix(".cubin").is_file():
+        return {"error": "no sm_90a compile of this TTIR", "code_ok": False}
+    text, cubin = twin.read_text(errors="replace"), twin.with_suffix(".cubin")
+    code = cubin_text(cubin.read_bytes(), name)
+    sass = {"card": float_ops(disassemble(card["cubin"])), "sm90": float_ops(disassemble(cubin))}
+    ptx = {"card": ptx_float_ops(card["ptx"].read_text(errors="replace")), "sm90": ptx_float_ops(text)}
+    out = {"body_ok": hashlib.sha256(ptx_body(text).encode()).hexdigest() == PTX_BODY[name],
+           "cubin_ok": code is not None and hashlib.sha256(code).hexdigest() == CUBIN_TEXT[name],
+           "ptx_float_ops": ptx, "ptx_float_ops_same": ptx["card"] == ptx["sm90"],
+           "float_ops": sass, "float_ops_same": sass["card"] == sass["sm90"]}
+    out["code_ok"] = all(out[k] for k in ("body_ok", "cubin_ok", "ptx_float_ops_same", "float_ops_same"))
+    return out
+
+
+def keep_ptx(cache: Path, dest: Path, sm90: Path | None = None) -> dict[str, Any]:
     """Each kernel's PTX and cubin in Triton's cache directory, copied under ``dest``, with whether there is one and every
-    one's instructions and machine code are the read ones (`PTX_BODY`, `CUBIN_TEXT`)."""
+    one's instructions and machine code are the read ones (`PTX_BODY`, `CUBIN_TEXT`); on a card other than sm_90a, with
+    the kernels' sm_90a compiles under ``sm90``, its `sm90_twin` instead."""
     out: dict[str, Any] = {}
     for name in KERNELS:
         found = sorted(cache.rglob(f"{name}.ptx"))
@@ -338,9 +422,16 @@ def keep_ptx(cache: Path, dest: Path) -> dict[str, Any]:
                 shutil.copy(cubin, kept.with_suffix(".cubin"))
                 code = cubin_text(cubin.read_bytes(), name)
                 entry["cubin_text_sha256"] = hashlib.sha256(code).hexdigest() if code is not None else None
+                if sm90 is not None:
+                    entry["sm90_twin"] = sm90_twin({"ptx": f, "cubin": cubin}, sm90, name)
             files.append(entry)
-        out[name] = {"files": files, "ok": bool(files) and all(f["body_sha256"] == PTX_BODY[name] for f in files),
-                     "code_ok": bool(files) and all(f["cubin_text_sha256"] == CUBIN_TEXT[name] for f in files)}
+        if sm90 is None:
+            ok = all(f["body_sha256"] == PTX_BODY[name] for f in files)
+            code_ok = all(f["cubin_text_sha256"] == CUBIN_TEXT[name] for f in files)
+        else:
+            ok = all(f.get("sm90_twin", {}).get("body_ok") and f["sm90_twin"]["ptx_float_ops_same"] for f in files)
+            code_ok = all(f.get("sm90_twin", {}).get("code_ok") for f in files)
+        out[name] = {"files": files, "ok": bool(files) and ok, "code_ok": bool(files) and code_ok}
     return out
 
 
@@ -359,11 +450,12 @@ def capture(a: argparse.Namespace) -> int:
     import torch
     import triton
 
+    want = tuple(int(x) for x in a.want_cc.split("."))
     record: dict[str, Any] = {"schema": SCHEMA, "statics": {"K": K, "V": V, "TILE": A.STATS_TILE}, "seed": a.seed,
-                              "random": a.random, "gate": gate(torch)}
+                              "random": a.random, "gate": gate(torch, want)}
     if not record["gate"]["card"]:
         (out / RECORD).write_text(json.dumps({**record, "ok": False}, indent=1) + "\n")
-        print(f"SAMPLED-ACCEPT NO-GO: no cc 9.0 card: {json.dumps(record['gate'])}")
+        print(f"SAMPLED-ACCEPT NO-GO: no cc {a.want_cc} card: {json.dumps(record['gate'])}")
         return 3
     if not record["gate"]["ok"]:
         print(f"the gate fails, so the verdict is NO-GO; launching and keeping the cases: {json.dumps(record['gate'])}", flush=True)
@@ -394,7 +486,9 @@ def capture(a: argparse.Namespace) -> int:
                     if (int(counts[r]), sampled[r, :max(int(counts[r]), 0)].tolist()) != alone[r]]
     np.savez_compressed(out / "batch.npz", order=np.array(order), sampled=sampled, num_sampled=counts)
     record["batch"] = {"requests": len(todo), "differ_from_own_launch": batch_differ}
-    record["ptx"] = keep_ptx(scratch / "triton", out / "ptx")
+    if want != (9, 0):
+        compile_sm90(scratch / "triton", scratch / "triton_sm90")
+    record["ptx"] = keep_ptx(scratch / "triton", out / "ptx", None if want == (9, 0) else scratch / "triton_sm90")
     record["summary"] = s = summarize(entries)
     record["launches_disagree"] = [e["case"] for e in entries if not e["launches_agree"]]
     record["cases"] = entries
@@ -477,6 +571,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", help="the directory the record, the cases and the PTX go to")
     ap.add_argument("--random", type=int, default=200, help="random requests beside the hand vectors (`random_rows`)")
     ap.add_argument("--seed", type=int, default=20261112)
+    ap.add_argument("--want-cc", default="9.0", help="the card's compute capability; off 9.0 the SASS is held to its sm_90a twin")
     ap.add_argument("--scratch", help="Triton's cache goes under it and stays; a temporary directory otherwise")
     ap.add_argument("--replay", metavar="DIR", help="compare a kept capture with the reference again, off the card")
     ap.add_argument("--definition", type=int, default=0, metavar="N", help="with --replay: evaluate the Definition on the first N cases")

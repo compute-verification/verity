@@ -898,9 +898,6 @@ def forEachAsked (check : Bool) (sizes : List Nat) (n : Nat) : List String :=
 #guard (Hosted.fileOf (Flock.JsonParse.parse "{\"ask\":\"hold\"}")).isNone
 #guard asked ["{\"ask\":\"next\",\"now\":0}", "{\"ask\":\"open\",\"spec\":\"example/none\"}"]
   == ["{\"error\":\"open: no party's part is open\"}", "{\"error\":\"spec: example/none is none here\"}"]
-#guard asked ["{\"ask\":\"open\",\"spec\":\"adaptive(example/counted)\",\"params\":null,\"party\":\"verifier\"}",
-    "{\"ask\":\"keep\",\"id\":\"example/counted\",\"bytes\":\"zz\"}"]
-  == ["{\"open\":true}", "{\"error\":\"" ++ (match Flock.unhex "zz" with | .error e => e | .ok _ => "") ++ "\"}"]
 -- the honest run: the statement, then the toy's run on it and its bit, then the run's bit
 #guard Hosted.answer HOSTED
     (s!"\{\"ask\":\"honest\",\"spec\":\"adaptive(example/opened)\",\"params\":null,\"given\":\"{Flock.hexOf GIVEN}\",\"coins\":7,\"fuel\":16}")

@@ -42,11 +42,13 @@ def _no_constant(s: str) -> Any:
     raise ValueError(f"{s} is not JSON")
 
 
+_DECODER = json.JSONDecoder(object_pairs_hook=_unique, parse_float=_no_float, parse_constant=_no_constant)
+
+
 def parse(data: bytes) -> Any:
     """The canonical JSON `data` encodes; anything else (another encoding of it included) raises `Refused('malformed')`."""
     try:
-        value = json.loads(data.decode("utf-8"), object_pairs_hook=_unique, parse_float=_no_float,
-                           parse_constant=_no_constant)
+        value = _DECODER.decode(data.decode("utf-8"))
     except (UnicodeDecodeError, ValueError, RecursionError) as e:
         raise Refused("malformed", f"the head is not JSON ({e})") from None
     if canonical(value) != data:

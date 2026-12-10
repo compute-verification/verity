@@ -13,33 +13,33 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
 
     from verity_vllm.definitions.registry import sparse_mla_trtllm as X
 
-    S = X.SPARSE_MLA_BLACKWELL_GLM53
+    S = X.SPARSE_MLA_TRTLLM_GLM53
     head = {k: S[k] for k in ("DR", "DV", "BN", "DOT", "SCALE")}
-    E = X.SPARSE_MLA_BLACKWELL_E4M3_GLM53
+    E = X.SPARSE_MLA_E4M3_TRTLLM_GLM53
     head8 = {k: E[k] for k in ("DR", "DV", "BN", "DOT", "SCALE", "OSCALE")}
     NL = X.WARP_LANES * S["BN"] // 32
     return [
-        ("SparseMlaBlackwellDots_v1", lambda: bind(X.SparseMlaBlackwellDots, DR=S["DR"], DV=S["DV"], NK=X.DOT_KEYS, DOT=S["DOT"])),
-        ("SparseMlaBlackwellSoftmax_v1", lambda: bind(X.SparseMlaBlackwellSoftmax, NVIS=128, FIRST=False, BN=S["BN"],
+        ("SparseMlaDotsTrtllm_v1", lambda: bind(X.SparseMlaDotsTrtllm, DR=S["DR"], DV=S["DV"], NK=X.DOT_KEYS, DOT=S["DOT"])),
+        ("SparseMlaSoftmaxTrtllm_v1", lambda: bind(X.SparseMlaSoftmaxTrtllm, NVIS=128, FIRST=False, BN=S["BN"],
                                                       SCALE=S["SCALE"])),
-        ("SparseMlaBlackwellValues_v1", lambda: bind(X.SparseMlaBlackwellValues, NVIS=128, FIRST=False, BN=S["BN"], DOT=S["DOT"],
+        ("SparseMlaValuesTrtllm_v1", lambda: bind(X.SparseMlaValuesTrtllm, NVIS=128, FIRST=False, BN=S["BN"], DOT=S["DOT"],
                                                      G=X.cols(S["DV"]), C=1)),
-        ("SparseMlaBlackwellSplitEnd_v1", lambda: bind(X.SparseMlaBlackwellSplitEnd, NL=NL, DV=X.cols(S["DV"]))),
-        ("SparseMlaBlackwellEnd_v1", lambda: bind(X.SparseMlaBlackwellEnd, NL=NL, DV=X.cols(S["DV"]))),
-        ("SparseMlaBlackwellMerge_v1", lambda: bind(X.SparseMlaBlackwellMerge, NSPLIT=2, DV=X.cols(S["DV"]), SCALE=S["SCALE"])),
-        ("SparseMlaBlackwellHead_v1", lambda: bind(X.SparseMlaBlackwellHead, T=129, NS=8, **head)),
-        ("SparseMlaBlackwell_v1", lambda: bind(X.SparseMlaBlackwell, T=129, NS=8, **S)),
-        ("SparseMlaBlackwellE4m3Dots_v1", lambda: bind(X.SparseMlaBlackwellE4m3Dots, DR=E["DR"], DV=E["DV"], NK=X.DOT_KEYS,
+        ("SparseMlaSplitEndTrtllm_v1", lambda: bind(X.SparseMlaSplitEndTrtllm, NL=NL, DV=X.cols(S["DV"]))),
+        ("SparseMlaEndTrtllm_v1", lambda: bind(X.SparseMlaEndTrtllm, NL=NL, DV=X.cols(S["DV"]))),
+        ("SparseMlaMergeTrtllm_v1", lambda: bind(X.SparseMlaMergeTrtllm, NSPLIT=2, DV=X.cols(S["DV"]), SCALE=S["SCALE"])),
+        ("SparseMlaHeadTrtllm_v1", lambda: bind(X.SparseMlaHeadTrtllm, T=129, NS=8, **head)),
+        ("SparseMlaTrtllm_v1", lambda: bind(X.SparseMlaTrtllm, T=129, NS=8, **S)),
+        ("SparseMlaE4m3DotsTrtllm_v1", lambda: bind(X.SparseMlaE4m3DotsTrtllm, DR=E["DR"], DV=E["DV"], NK=X.DOT_KEYS,
                                                        DOT=E["DOT"])),
-        ("SparseMlaBlackwellE4m3Softmax_v1", lambda: bind(X.SparseMlaBlackwellE4m3Softmax, NVIS=128, FIRST=False, BN=E["BN"],
+        ("SparseMlaE4m3SoftmaxTrtllm_v1", lambda: bind(X.SparseMlaE4m3SoftmaxTrtllm, NVIS=128, FIRST=False, BN=E["BN"],
                                                           SCALE=E["SCALE"])),
-        ("SparseMlaBlackwellE4m3Values_v1", lambda: bind(X.SparseMlaBlackwellE4m3Values, NVIS=128, FIRST=False, BN=E["BN"],
+        ("SparseMlaE4m3ValuesTrtllm_v1", lambda: bind(X.SparseMlaE4m3ValuesTrtllm, NVIS=128, FIRST=False, BN=E["BN"],
                                                          DOT=E["DOT"], G=X.cols(E["DV"]), C=1)),
-        ("SparseMlaBlackwellE4m3SplitEnd_v1", lambda: bind(X.SparseMlaBlackwellE4m3SplitEnd, NL=NL, DV=X.cols(E["DV"]),
+        ("SparseMlaE4m3SplitEndTrtllm_v1", lambda: bind(X.SparseMlaE4m3SplitEndTrtllm, NL=NL, DV=X.cols(E["DV"]),
                                                            OSCALE=E["OSCALE"])),
-        ("SparseMlaBlackwellE4m3End_v1", lambda: bind(X.SparseMlaBlackwellE4m3End, NL=NL, DV=X.cols(E["DV"]), OSCALE=E["OSCALE"])),
-        ("SparseMlaBlackwellE4m3Merge_v1", lambda: bind(X.SparseMlaBlackwellE4m3Merge, NSPLIT=2, DV=X.cols(E["DV"]),
+        ("SparseMlaE4m3EndTrtllm_v1", lambda: bind(X.SparseMlaE4m3EndTrtllm, NL=NL, DV=X.cols(E["DV"]), OSCALE=E["OSCALE"])),
+        ("SparseMlaE4m3MergeTrtllm_v1", lambda: bind(X.SparseMlaE4m3MergeTrtllm, NSPLIT=2, DV=X.cols(E["DV"]),
                                                         SCALE=E["SCALE"])),
-        ("SparseMlaBlackwellE4m3Head_v1", lambda: bind(X.SparseMlaBlackwellE4m3Head, T=129, NS=8, **head8)),
-        ("SparseMlaBlackwellE4m3_v1", lambda: bind(X.SparseMlaBlackwellE4m3, T=129, NS=8, **E)),
+        ("SparseMlaE4m3HeadTrtllm_v1", lambda: bind(X.SparseMlaE4m3HeadTrtllm, T=129, NS=8, **head8)),
+        ("SparseMlaE4m3Trtllm_v1", lambda: bind(X.SparseMlaE4m3Trtllm, T=129, NS=8, **E)),
     ]

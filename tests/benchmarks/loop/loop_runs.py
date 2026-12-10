@@ -167,7 +167,8 @@ def wipe(run: Run, size: dict, out: Path) -> Case:
     spec = loop.Hosted.of((str(D.build(M.PACKAGE, "wipe-protocol-test")), "spec"), adaptive(id), max_body=1 << 28)
     p = _wipe_params(size)
     signer = M.test_signer(M.SECRETS[0], 2, 1)
-    params = {"k": p.k, "labels": p.labels, "limit_ns": p.limit_ns, "server": b"n0".hex(),
+    params = {"fill": p.labels * sw.LABEL_BYTES, "k": p.k, "labels": p.labels, "limit_ns": p.limit_ns,
+              "server": b"n0".hex(),
               "tiers": [[t, b] for t, b in p.tiers], "trusted": [signer.public_key.hex()]}
     statement = {"profile": WP.profile(p, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(p)}
     return Case(run, size, spec, _config(spec, params), out, statement, id)

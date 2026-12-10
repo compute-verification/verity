@@ -36,9 +36,9 @@ def hopperE4m3Dot32 (acc : Nat) (a b : List Nat) : Nat := hopperE4m3K32.step acc
 equal `Pouw.PearlC.sm120Step acc (fun i => a[i]) (fun i => b[i])`. -/
 def blackwellE4m3Dot32 (acc : Nat) (a b : List Nat) : Nat := sm120E4m3.step acc (a.map code) (b.map code)
 
-/-- `BlackwellE4m3Mxf8Dot32_v1`: `tc_dot_total_e4m3_scaled(BLACKWELL_SM100_E4M3, acc, a, b, sa, sb)`, one k32 step of
+/-- `E4m3Mxf8Dot32_v1`: `tc_dot_total_e4m3_scaled(BLACKWELL_SM100_E4M3, acc, a, b, sa, sb)`, one k32 step of
 `tcgen05.mma` kind::mxf8f6f4 with one UE8M0 byte an operand. Security: none yet. -/
-def blackwellE4m3Mxf8Dot32 (acc : Nat) (a b : List Nat) (sa sb : Nat) : Nat :=
+def e4m3Mxf8Dot32 (acc : Nat) (a b : List Nat) (sa sb : Nat) : Nat :=
   sm100E4m3.stepScaled acc (a.map code) (b.map code) sa sb
 
 /-- `BlackwellE5m2QmmaDot32_v1`: `tc_dot_total_e5m2(BLACKWELL_SM120_E5M2_M16N8K32, acc, a, b)`. Security: none yet. -/

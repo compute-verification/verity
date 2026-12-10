@@ -156,7 +156,7 @@ def answerOf (specs : List Hosted) (request : Json) : V Json := do
       (id, Json.mkObj (keys.map fun (key, name) => (key, .str name)))))
   | "verdict" => h.verdict request
   | "honest" => h.honest request
-  | ask => throw s!"ask: {ask} is none of open, hold, keep, next, restarts, parties, entries, takes, verdict, honest"
+  | ask => throw s!"ask: {ask} is none of open, hold, next, restarts, parties, entries, takes, verdict, honest"
 
 end Hosted
 
@@ -321,9 +321,9 @@ def fileOf (request : V Json) : Option String :=
   request.toOption.bind fun j => (j.getObjValAs? String "file").toOption
 
 /-- One request's answer, as a line, and the subparty after it. `open` starts a subparty in a run; `hold` adds a
-message to what it holds, and answers with the party's other subparties that hold the message too (`share`) and, where
-it carries what `next` does (`next`: the clock's reading and the fresh bytes), with the next move after it (`next`);
-`keep` stores a message its device keeps; `next` is its next move; `restarts` is `Opened.restarts`. `file` is the bytes of the file the request names;
+message to what it holds, stores it as what its device keeps under the spec id it names (`keep`), and answers with the
+party's other subparties that hold the message too (`share`) and, where it carries what `next` does (`next`: the
+clock's reading and the fresh bytes), with the next move after it (`next`); `next` is its next move; `restarts` is `Opened.restarts`. `file` is the bytes of the file the request names;
 the last of the three is the file the answer names and the bytes to write to it before the answer leaves
 (`Opened.answered`). -/
 def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file : Option ByteArray := none) :
@@ -343,23 +343,19 @@ def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file
     match (do Entry.ofJson (← Flock.J.get request "entry" "request") file : V Entry) with
     | .ok entry =>
       let held := [("held", ((s.log.size + 1 : Nat) : Json)), ("share", s.shares entry.run)]
+      let s := s.hold entry
+      let s := match (request.getObjValAs? String "keep").toOption with
+        | some id => { s with kept := s.kept.setObjVal! id (Flock.hexOf entry.bytes) }
+        | none => s
       match (request.getObjVal? "next").toOption with
-      | none => said (Json.mkObj held) (some (s.hold entry))
+      | none => said (Json.mkObj held) (some s)
       | some asked =>
-        let s' := (s.hold entry).advance
+        let s' := s.advance
         match s'.next asked with
         | .ok move =>
           let (j, write) := s'.answered asked move
           (Json.mkObj (held ++ [("next", j)]) |>.compress, some s', write)
         | .error e => said (Json.mkObj [("error", e)]) (some s')
-    | .error e => refused e
-  | .ok (request, "keep"), some s =>
-    let read : V (String × String) := do
-      let bytes ← Flock.J.str request "bytes" "request"
-      let _ ← Flock.unhex bytes
-      pure (← Flock.J.str request "id" "request", bytes)
-    match read with
-    | .ok (id, bytes) => said (Json.mkObj [("kept", id)]) (some { s with kept := s.kept.setObjVal! id bytes })
     | .error e => refused e
   | .ok (request, "next"), some s =>
     let s := s.advance
@@ -369,7 +365,7 @@ def step (specs : List Hosted) (opened : Option Opened) (request : V Json) (file
       (j.compress, some s, write)
     | .error e => refused e
   | .ok (_, "restarts"), some s => said (Json.mkObj [("restarts", s.restarts)]) opened
-  | .ok (_, "hold"), none | .ok (_, "keep"), none | .ok (_, "next"), none | .ok (_, "restarts"), none =>
+  | .ok (_, "hold"), none | .ok (_, "next"), none | .ok (_, "restarts"), none =>
     refused Opened.NONE
   | .ok (request, _), _ =>
     match answerOf specs request with

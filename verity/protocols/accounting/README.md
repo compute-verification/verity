@@ -44,7 +44,8 @@ challenger's coins and the one sampling design over all blocks, which the proof 
 ## Interfaces
 
 - From the workload: the one declared circuit and its committed values (`verity/commitments/periods/interface.py`).
-- From `run`: each scheme's settings (the configuration's `[params]`), the coins and the order of the period's stages.
+- From the configuration: each scheme's settings (its `[params]`). The coins and the order are each protocol's own
+  rounds'; a served period's stages still run in `run_period`'s order (`../run/period.py`).
 - It gives: each scheme's `Bound` (`bound`) and the first-level blocks it credits (`credited`), which the integrity
   profile takes.
 

@@ -44,7 +44,8 @@ Fixed for every implementation: the live coins and the epoch's deadline, the rec
 - From the workload: `bandwidth`, nothing of its own: PoUS's store on the same exchange (`depends`); `poub`, through
   `verity/hooks.py`, `Declared`, `RegisteredValues` and the `steps` events, filing `ReuseOldestFreed`, `FixRanges`,
   `RequireProperty` and `StartBeside` (its session's process).
-- From `run`: today nothing. `bandwidth` runs in PoUS's piece after the serve (`benchmarks/pous/served_piece.py`), and
+- From onsite's list: P2's run is the entry `bandwidth`, its registration and store root taken from the statement
+  (`Core.Onsite.bandwidthTakes`). The served runs take nothing from it: `bandwidth` runs in PoUS's piece after the serve (`benchmarks/pous/served_piece.py`), and
   `poub` in a session of its own (`benchmarks/poub_session/`); the coins are the verifier party's own.
 - It gives: `bandwidth`, the bytes read (`q_bytes`) and their error (`eps`) to accounting's record (`bandwidth`);
   `poub`, its session's verdict and line, in no combined record. Today no field of the policy reads either.

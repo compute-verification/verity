@@ -1,32 +1,29 @@
 # run
 
-`run` is no protocol: it holds the verifier of a whole run, which establishes one verdict a monitoring period over every
-subprotocol a configuration enables, from those subprotocols' own verifiers, whose answers the Lean composite joins; it
-decides none itself. The protocol is what `build` returns from the public parameters (`verity.build.build`): the list of
-the subprotocols they enable, a spec, each party of which the runtime runs on the one loop (`verity/runtime`). A list's
-bit is the last round of `Core.Remote.V1.list` or `Core.Onsite.list`, each on its own statement, hosted by
-`Core.Composites.lists`. What else stands here is a served period's order, until each step is an algorithm on the
-runtime: `verity run` takes the public parameters and the workload, holds the run's state between periods (`--state`),
-and runs each subprotocol's parties in the order its table gives.
+`run` is no protocol: it holds what a whole run reads beside the protocols, and decides no verdict itself. Its Lean
+(`verifier/lean/`, `core_composition`) is the lists' rule, which remote's and onsite's lists read, and the older
+composition, which the served period and the deployed guarantees read; beside it stand the served period's order
+(`period.py`), the list of schemes (`schemes.py`) and the auditor device's challenger service
+(`verifier/live_challenger/`). A list's bit is the last round of `Core.Remote.V1.list` or `Core.Onsite.list`, which
+`verity run` of a v1 file runs on the one loop (`verity.build.build`).
 
-Its Lean statement: `Properties.Composition.AcceptMeans` (`security/Properties/Composition.lean`).
+The older composition's statement: `Properties.Composition.AcceptMeans` (`security/Properties/Composition.lean`).
 
-A period runs in the order `run_period` (`period.py`) writes once: the memory wipe, registration, then for each window
-the accounting layer, compilation first, and the policy layer on what accounting returned, then the period's result.
+A served period runs in the order `run_period` (`period.py`) writes once: the memory wipe, registration, then for each
+window the accounting layer, compilation first, and the policy layer on what accounting returned, then the period's result.
 
 Not yet: compilation accepts every circuit, the wipe is the adapter's launcher's, and each step's body is the runner's (`benchmarks/one_stage/served_verdicts.sh`).
 
 ## Pieces
 
-| piece | what it is | where |
+| piece | what it is, and what reads it | where |
 | --- | --- | --- |
-| `verity run` | reads a configuration, checks its placement and runs its parties for each period | `tools/verity/cli/verity_cli/run.py` |
-| the period's order | `run_period`: the stages in their order, the public parameters, the state between windows | `period.py` |
-| the parties' table | each listed protocol's entry for each party of the served window, each stage's body and the steps' two lists (`ACCOUNTING`, `POLICY`) | `tools/verity/cli/verity_cli/served_table.py` |
-| the accounting protocols' declarations | each protocol's name to the module that declares it | `schemes.py` |
-| the Lean verifier | the composition: one verdict rule over any list of subprotocols | `verifier/lean/` |
-| its two lists | onsite's and remote's lists of subprotocols, each a spec (`Core.Onsite.list`, `Core.Remote.V1.list`) that `product spec` hosts and `verity bench lists` runs on the loop | `../onsite/verifier/lean/`, `../remote/verifier/lean/` |
-| the auditor's device | the challenger service: each session's coins, its signed record written before the first | `verifier/live_challenger/` |
+| the lists' rule | `Composition.allOf`: the statement first, one run of each entry, accept where every run accepts; read by `../remote/verifier/lean/CoreRemote.lean` and `../onsite/verifier/lean/CoreOnsite.lean` | `verifier/lean/CoreComposition/List.lean` |
+| the older composition | `product`, `same` and `tiedSame` over `Core.Protocol`; read by `CoreRemoteComposition.lean`, `CoreOnsiteComposition.lean` and `security/Properties/Composition.lean` | `verifier/lean/CoreComposition/` |
+| the period's order | `run_period`: the stages in their order, the public parameters, the state between windows; read by `tools/verity/cli/verity_cli/served_table.py` (`live`) | `period.py` |
+| the schemes | each scheme's name to the module that declares it; read by `served_table.py`, `adapters/vllm/verity_vllm/pipeline/scheme_plugin.py` and `benchmarks/one_stage/served_verdicts.py` | `schemes.py` |
+| the auditor's device | the challenger service: each session's coins, its signed record written before the first; its client is `verity/protocols/proof/spot/verifier/challenger/remote.py` | `verifier/live_challenger/` |
+| `verity run` | reads a configuration, checks its placement and runs its parties | `tools/verity/cli/verity_cli/run.py` |
 | its circuits, its device code | none of its own: each protocol brings its own | |
 
 ## What varies
@@ -38,19 +35,21 @@ Not yet: compilation accepts every circuit, the wipe is the adapter's launcher's
 
 exists: the configuration lists the protocol and `verity run --dry-run` resolves its parties; never written: it does not list it.
 
-A new implementation supplies: a configuration file listing its protocols, parties, channels and pins, and for a set of
-protocols no composite holds, its composite, named in `Core.Composites.ofIds` (`../onsite/verifier/lean/CoreComposites.lean`).
-Fixed for every implementation: the configuration format `verity/config/v0`, the names in `schemes.py`, and the verdict
-rule: any protocol's reject rejects, and an accept needs every protocol's accept and the commitment binding their digests.
+A new implementation supplies: a configuration file, and for a set of protocols no list holds, its list (among
+`Core.Composites.lists`) and its older composition (`Core.Composites.ofIds`, `verity.build.COMPOSITES`).
+Fixed for every implementation: the formats `verity/config/v0` and `v1`, and the names in `schemes.py`.
 
 ## Interfaces
 
-- From the configuration: `format`, `protocols`, `workload` (`name`, `params`), `service` (the sampling design), `program` (`commit`),
-  `params` (each protocol's, by its id), `party`, `pin`, `channel`; the hosts come in `--bindings`, which change no hash.
+- From the configuration: a v0 file's `format`, `protocols`, `workload` (`name`, `params`), `service` (the sampling
+  design), `program` (`commit`), `params` (each protocol's, by its id), `party`, `pin`, `channel`; a v1 file's
+  `protocol` (the list's id), `party` and `params` (each entry's, by its id); the hosts come in `--bindings`, which
+  change no hash.
 - To each protocol: its `params`, its parties on their machines, and the run's state directory.
-- It gives: each period's `VERDICT` line (the composite's verdict, each protocol's under `components`), printed and
-  appended to `STATE/record/verdicts.jsonl`; exit 0 when every period accepts, 1 when one rejects, 2 otherwise; and
-  last, the period's `PERIOD` line: each stage's end, the outcome over both, and what compilation, the wipe and
+- It gives: each period's `VERDICT` line (a v0 file's, the older composition's verdict as the served window's record
+  holds it; a v1 file's, the list's bit; each protocol's under `components`), printed and appended to
+  `STATE/record/verdicts.jsonl`; exit 0 when every period accepts, 1 when one rejects, 2 otherwise; and under a v0
+  file, last, the period's `PERIOD` line: each stage's end, the outcome over both, and what compilation, the wipe and
   registration said.
 
 ## Try it

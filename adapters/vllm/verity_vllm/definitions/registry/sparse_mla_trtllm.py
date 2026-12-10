@@ -33,19 +33,19 @@ persistent kernel ends bf16(O * ftz(rcp(l) * outputScale)).  An MLA layer's scal
 a KV-cache method to `Attention` layers alone.
 
 Registered functions (all `Name_v1`):
-  SparseMlaBlackwellDots{DR,DV,NK,DOT}                    (q_nope: DV bf16, q_rope: DR bf16, kv: NK x (DV+DR) bf16) -> NK f32:
-                                                          the scores of NK keys
-  SparseMlaBlackwellSoftmax{NVIS,FIRST,BN,SCALE}          (s: NVIS f32, m, l[32]) -> (m, l[32], pb: NVIS bf16, corr); a tile's
-                                                          softmax (FIRST takes no state and returns no corr)
-  SparseMlaBlackwellValues{NVIS,FIRST,BN,DOT,G,C}         (pb: NVIS bf16, kv: NVIS x G bf16, corr, o[G]) -> o[G]; a tile's
-                                                          P V steps on columns [C G, (C + 1) G) of O
-  SparseMlaBlackwellSplitEnd{NL,DV}                       (l[NL], o[DV]) -> (l, DV bf16): a CTA's sum and partial O
-  SparseMlaBlackwellMerge{NSPLIT,DV,SCALE}                (m: NSPLIT f32, l: NSPLIT f32, o: NSPLIT x DV bf16) -> DV bf16
-  SparseMlaBlackwellEnd{NL,DV}                            (l[NL], o[DV]) -> DV bf16: the persistent kernel's epilogue
-  SparseMlaBlackwellHead{T,NS,DR,DV,BN,DOT,SCALE}         (q_nope: DV bf16, q_rope: DR bf16, kv: T x (DV+DR) bf16) -> DV bf16
-  SparseMlaBlackwell{T,NS,NH,DR,DV,BN,DOT,SCALE}          (q_nope: NH x DV, q_rope: NH x DR, kv: T x (DV+DR)) -> NH x DV bf16
-  SparseMlaBlackwellE4m3 and SparseMlaBlackwellE4m3{Dots,Softmax,Values,SplitEnd,Merge,End,Head}: the same on e4m3 q, kv and
-                                                          P; the ends, the head and the token take OSCALE (bmm2) beside
+  SparseMlaDotsTrtllm{DR,DV,NK,DOT}               (q_nope: DV bf16, q_rope: DR bf16, kv: NK x (DV+DR) bf16) -> NK f32:
+                                                  the scores of NK keys
+  SparseMlaSoftmaxTrtllm{NVIS,FIRST,BN,SCALE}     (s: NVIS f32, m, l[32]) -> (m, l[32], pb: NVIS bf16, corr); a tile's
+                                                  softmax (FIRST takes no state and returns no corr)
+  SparseMlaValuesTrtllm{NVIS,FIRST,BN,DOT,G,C}    (pb: NVIS bf16, kv: NVIS x G bf16, corr, o[G]) -> o[G]; a tile's
+                                                  P V steps on columns [C G, (C + 1) G) of O
+  SparseMlaSplitEndTrtllm{NL,DV}                  (l[NL], o[DV]) -> (l, DV bf16): a CTA's sum and partial O
+  SparseMlaMergeTrtllm{NSPLIT,DV,SCALE}           (m: NSPLIT f32, l: NSPLIT f32, o: NSPLIT x DV bf16) -> DV bf16
+  SparseMlaEndTrtllm{NL,DV}                       (l[NL], o[DV]) -> DV bf16: the persistent kernel's epilogue
+  SparseMlaHeadTrtllm{T,NS,DR,DV,BN,DOT,SCALE}    (q_nope: DV bf16, q_rope: DR bf16, kv: T x (DV+DR) bf16) -> DV bf16
+  SparseMlaTrtllm{T,NS,NH,DR,DV,BN,DOT,SCALE}     (q_nope: NH x DV, q_rope: NH x DR, kv: T x (DV+DR)) -> NH x DV bf16
+  SparseMlaE4m3Trtllm and SparseMlaE4m3{Dots,Softmax,Values,SplitEnd,Merge,End,Head}Trtllm: the same on e4m3 q, kv
+                                                  and P; the ends, the head and the token take OSCALE (bmm2) beside
 
 A head is written as the units serving stages it as (`head_chain`, ``CUTS``), each within a Flock block at the served statics:
 per tile, its scores in Dots units of at most `DOT_KEYS` keys, its softmax, and its O in Values units of `cols` columns; then
@@ -85,10 +85,10 @@ E4M3 = Value(8)
 P_MAX, LOG2_P_MAX = 0x43E00000, 0x410CEAED
 
 #: GLM-5.3 at TP8 on cc 10.x: 8 heads a rank, rope 64, latent 512, the kernel's tileSizeKv, the UTCHMMA bf16 k16 step, scale 1/16
-SPARSE_MLA_BLACKWELL_GLM53 = {"NH": 8, "DR": 64, "DV": 512, "BN": 128, "DOT": hopper.HopperBF16WgmmaDot16, "SCALE": 0.0625}
+SPARSE_MLA_TRTLLM_GLM53 = {"NH": 8, "DR": 64, "DV": 512, "BN": 128, "DOT": hopper.HopperBF16WgmmaDot16, "SCALE": 0.0625}
 #: the same on the served FP8 cache: the UTCQMMA e4m3 k32 step, bmm1 = scale * q_scale * k_scale and bmm2 = k_scale with
 #: vLLM's scales of an MLA layer, which no checkpoint sets (1.0)
-SPARSE_MLA_BLACKWELL_E4M3_GLM53 = {"NH": 8, "DR": 64, "DV": 512, "BN": 128, "DOT": BlackwellE4m3QmmaDot32, "SCALE": 0.0625,
+SPARSE_MLA_E4M3_TRTLLM_GLM53 = {"NH": 8, "DR": 64, "DV": 512, "BN": 128, "DOT": BlackwellE4m3QmmaDot32, "SCALE": 0.0625,
                                    "OSCALE": 1.0}
 
 WORD = dict(max=P.F32Max, ex2=P.MufuEx2Ftz, rcp=P.MufuRcpFtz, eq=I32Eq, sel=SelectF32, cvt=P.F2fpBf16, widen=P.Bf16ToF32,
@@ -129,7 +129,7 @@ def ctas_kv(batch: int, sms: int = 148, heads: int = 8, max_seq_len: int = 2048,
 def cta_tiles(T: int, NS: int, BN: int) -> list[tuple[int, int]]:
     """The tile ranges [t0, t1) of a row's CTAs over its T keys, in CTA order; a CTA past the row's tiles is empty (t0 == t1)."""
     if T < 1 or NS < 1:
-        raise ValueError(f"SparseMlaBlackwellHead: T={T} keys over NS={NS} CTAs")
+        raise ValueError(f"SparseMlaHeadTrtllm: T={T} keys over NS={NS} CTAs")
     tiles = -(-T // BN)
     n = min(tiles, NS)
     per = -(-tiles // n)
@@ -155,22 +155,22 @@ def _dots_type(S, bf16=BF16, f32=F32):
             Array(S.NK, f32))
 
 
-@composite("SparseMlaBlackwellDots", 1, ["DR", "DV", "NK", "DOT"], _dots_type, conformance=_CONF)
-def SparseMlaBlackwellDots(B, S, q_nope, q_rope, kv):
+@composite("SparseMlaDotsTrtllm", 1, ["DR", "DV", "NK", "DOT"], _dots_type, conformance=_CONF)
+def SparseMlaDotsTrtllm(B, S, q_nope, q_rope, kv):
     """The scores of NK keys: each the bf16 k16 chain over [q_nope | q_rope] . [kv_c | k_pe] from +0 (`DotBf16_v2{K = DV + DR}`)."""
     if S.DR % 16 or S.DV % 16 or S.NK < 1:
-        raise ValueError(f"SparseMlaBlackwellDots: DR={S.DR}, DV={S.DV} must be multiples of 16 and NK={S.NK} >= 1")
+        raise ValueError(f"SparseMlaDotsTrtllm: DR={S.DR}, DV={S.DV} must be multiples of 16 and NK={S.NK} >= 1")
     q = Coll(Array(S.DR + S.DV, BF16), concat([q_nope.refs, q_rope.refs]))
     dot = bind(DotBf16V2, K=S.DR + S.DV, DOT=S.DOT)
     return array_of([B.call(dot, q, kv[c]) for c in range(S.NK)])
 
 
 def softmax(st: M.Steps, S, s, m_prev=None, l_prev=None, e4m3: bool = False):
-    """`SparseMlaBlackwellSoftmax`'s body on the scores ``s`` of a tile's NVIS visible keys; ``e4m3``, the e4m3 kernels': P
+    """`SparseMlaSoftmaxTrtllm`'s body on the scores ``s`` of a tile's NVIS visible keys; ``e4m3``, the e4m3 kernels': P
     times 448 (its offset fma(m_use, -scale_log2, log2 448), FFMA2) and e4m3(P)."""
     NVIS, FIRST, BN = S.NVIS, S.FIRST, S.BN
     if BN % 32 or not 1 <= NVIS <= BN:
-        raise ValueError(f"SparseMlaBlackwellSoftmax: BN={BN} must be a multiple of 32 and 1 <= NVIS={NVIS} <= BN")
+        raise ValueError(f"SparseMlaSoftmaxTrtllm: BN={BN} must be a multiple of 32 and 1 <= NVIS={NVIS} <= BN")
     neg_max = st.word(NEG_MAX)
     m_new = s[0]
     for c in range(1, NVIS):
@@ -205,8 +205,8 @@ def _softmax_type(S, bf16=BF16, f32=F32):
     return ((("s", Array(S.NVIS, f32)),) + state, Tuple(f32, Array(NL, f32), Array(S.NVIS, bf16), *(() if S.FIRST else (f32,))))
 
 
-@composite("SparseMlaBlackwellSoftmax", 1, ["NVIS", "FIRST", "BN", "SCALE"], _softmax_type, conformance=_CONF)
-def SparseMlaBlackwellSoftmax(B, S, s, m_prev=None, l_prev=None):
+@composite("SparseMlaSoftmaxTrtllm", 1, ["NVIS", "FIRST", "BN", "SCALE"], _softmax_type, conformance=_CONF)
+def SparseMlaSoftmaxTrtllm(B, S, s, m_prev=None, l_prev=None):
     """A tile's online softmax on its NVIS visible keys' scores (the rest masked), from the running max and lanes before it or,
     FIRST, a CTA's first tile, from (-FLT_MAX, +0): the running max, the lanes, bf16(P) of each visible key and, past the first,
     the correction every column of O takes."""
@@ -218,13 +218,13 @@ def _values_type(S, bf16=BF16, f32=F32):
     return ((("pb", Array(S.NVIS, bf16)), ("kv", Array(S.NVIS, Array(S.G, bf16)))) + state, Array(S.G, f32))
 
 
-@composite("SparseMlaBlackwellValues", 1, ["NVIS", "FIRST", "BN", "DOT", "G", "C"], _values_type, conformance=_CONF)
-def SparseMlaBlackwellValues(B, S, pb, kv, corr=None, o_prev=None):
+@composite("SparseMlaValuesTrtllm", 1, ["NVIS", "FIRST", "BN", "DOT", "G", "C"], _values_type, conformance=_CONF)
+def SparseMlaValuesTrtllm(B, S, pb, kv, corr=None, o_prev=None):
     """G columns of a tile's O: those columns of the O before times the correction (zero in a CTA's first tile), then += bf16(P)
     kv_c over the tile's BN / 16 k-steps, each issued, the keys past NVIS zero rows.  Unit C reads columns [C G, (C + 1) G) of
     the keys' kv_c and of the O before."""
     if S.BN % 16 or not 1 <= S.NVIS <= S.BN or S.G < 1 or S.C < 0:
-        raise ValueError(f"SparseMlaBlackwellValues: BN={S.BN} must be a multiple of 16, 1 <= NVIS={S.NVIS} <= BN, G={S.G} >= 1 "
+        raise ValueError(f"SparseMlaValuesTrtllm: BN={S.BN} must be a multiple of 16, 1 <= NVIS={S.NVIS} <= BN, G={S.G} >= 1 "
                          f"and C={S.C} >= 0")
     st = word_steps(B)
     return array_of(M.values(st, S, S.DOT, pb, M._padded(st, kv, S.NVIS, S.BN, S.G), corr, o_prev, S.G, every_step=True))
@@ -247,8 +247,8 @@ def _end_type(S, f32=F32, bf16=BF16):
     return (("l", Array(S.NL, f32)), ("o", Array(S.DV, f32))), Array(S.DV, bf16)
 
 
-@composite("SparseMlaBlackwellEnd", 1, ["NL", "DV"], _end_type, conformance=_CONF)
-def SparseMlaBlackwellEnd(B, S, l, o):
+@composite("SparseMlaEndTrtllm", 1, ["NL", "DV"], _end_type, conformance=_CONF)
+def SparseMlaEndTrtllm(B, S, l, o):
     """The persistent kernel's epilogue on a row's one CTA: bf16(o * rcp(`lane_sum`)) (MUFU.RCP.FTZ, FMUL2)."""
     st = word_steps(B)
     inv = st.rcp(lane_sum(st, l))
@@ -259,17 +259,17 @@ def _split_end_type(S, f32=F32, bf16=BF16):
     return (("l", Array(S.NL, f32)), ("o", Array(S.DV, f32))), Tuple(f32, Array(S.DV, bf16))
 
 
-@composite("SparseMlaBlackwellSplitEnd", 1, ["NL", "DV"], _split_end_type, conformance=_CONF)
-def SparseMlaBlackwellSplitEnd(B, S, l, o):
+@composite("SparseMlaSplitEndTrtllm", 1, ["NL", "DV"], _split_end_type, conformance=_CONF)
+def SparseMlaSplitEndTrtllm(B, S, l, o):
     """A CTA's end in the multi-CTA kernel: its `lane_sum` and bf16(o), what it writes for the merge (beside its running max)."""
     return tuple_of(lane_sum(word_steps(B), l), B.batch(WORD["cvt"], o, axes=(0,)))
 
 
 def merge(st: M.Steps, S, m, l, o, gain: int | None = None):
-    """`SparseMlaBlackwellMerge`'s body; with ``gain``, the inverse is ftz(rcp(l) * gain) (the e4m3 kernels' 448)."""
+    """`SparseMlaMergeTrtllm`'s body; with ``gain``, the inverse is ftz(rcp(l) * gain) (the e4m3 kernels' 448)."""
     B, N, DV = st.B, S.NSPLIT, S.DV
     if N < 1:
-        raise ValueError(f"SparseMlaBlackwellMerge: NSPLIT={N}")
+        raise ValueError(f"SparseMlaMergeTrtllm: NSPLIT={N}")
     scale, zero = st.word(M.scale_log2_bits(S.SCALE)), st.word(0)
     mr, lr, acc = st.word(NEG_MAX), zero, array_of([zero] * DV)
     for i in range(N):
@@ -295,8 +295,8 @@ def _merge_type(S, f32=F32, bf16=BF16):
             Array(S.DV, bf16))
 
 
-@composite("SparseMlaBlackwellMerge", 1, ["NSPLIT", "DV", "SCALE"], _merge_type, conformance=_CONF)
-def SparseMlaBlackwellMerge(B, S, m, l, o):
+@composite("SparseMlaMergeTrtllm", 1, ["NSPLIT", "DV", "SCALE"], _merge_type, conformance=_CONF)
+def SparseMlaMergeTrtllm(B, S, m, l, o):
     """The multi-CTA kernel's merge of a row's NSPLIT CTAs in CTA order (the module docstring's recurrence; a pad past a multiple
     of four adds the last CTA's O at weight +0), then bf16(acc * rcp(l)).  An empty CTA is (-FLT_MAX, +0, +0)."""
     return merge(word_steps(B), S, m, l, o)
@@ -315,7 +315,7 @@ class Family(NamedTuple):
 
 
 def head(st: M.Steps, S, q_nope, q_rope, kv, fam: Family):
-    """`SparseMlaBlackwellHead`'s body (``fam`` its units): `head_chain`'s units, called."""
+    """`SparseMlaHeadTrtllm`'s body (``fam`` its units): `head_chain`'s units, called."""
     B, T, NS, DR, DV, BN = st.B, S.T, S.NS, S.DR, S.DV, S.BN
     G, NL, ctas = cols(DV), WARP_LANES * BN // 32, cta_tiles(T, NS, BN)
     nb = DV // G
@@ -371,12 +371,12 @@ def _head_type(S, elem=BF16):
             Array(S.DV, BF16))
 
 
-@composite("SparseMlaBlackwellHead", 1, ["T", "NS", "DR", "DV", "BN", "DOT", "SCALE"], _head_type, conformance=_CONF)
-def SparseMlaBlackwellHead(B, S, q_nope, q_rope, kv):
+@composite("SparseMlaHeadTrtllm", 1, ["T", "NS", "DR", "DV", "BN", "DOT", "SCALE"], _head_type, conformance=_CONF)
+def SparseMlaHeadTrtllm(B, S, q_nope, q_rope, kv):
     """One query head over its row's T selected KV rows under a launch's CTA bound NS (`ctas_kv`): each CTA's tiles
-    (`cta_tiles`), each its `SparseMlaBlackwellDots_v1`, `SparseMlaBlackwellSoftmax_v1` and `SparseMlaBlackwellValues_v1` on
-    each column block; on each column block, at NS = 1 `SparseMlaBlackwellEnd_v1`, else each CTA's
-    `SparseMlaBlackwellSplitEnd_v1` and `SparseMlaBlackwellMerge_v1` over them."""
+    (`cta_tiles`), each its `SparseMlaDotsTrtllm_v1`, `SparseMlaSoftmaxTrtllm_v1` and `SparseMlaValuesTrtllm_v1` on
+    each column block; on each column block, at NS = 1 `SparseMlaEndTrtllm_v1`, else each CTA's
+    `SparseMlaSplitEndTrtllm_v1` and `SparseMlaMergeTrtllm_v1` over them."""
     return head(word_steps(B), S, q_nope, q_rope, kv, BF16_UNITS)
 
 
@@ -385,10 +385,10 @@ def _mla_type(S, elem=BF16):
              ("kv", Array(S.T, Array(S.DR + S.DV, elem)))), Array(S.NH, Array(S.DV, BF16)))
 
 
-@composite("SparseMlaBlackwell", 1, ["T", "NS", "NH", "DR", "DV", "BN", "DOT", "SCALE"], _mla_type, conformance=_CONF)
-def SparseMlaBlackwell(B, S, q_nope, q_rope, kv):
-    """One query token's NH heads over the same T selected rows: head h `SparseMlaBlackwellHead_v1` over q_nope[h], q_rope[h]."""
-    hd = bind(SparseMlaBlackwellHead, T=S.T, NS=S.NS, DR=S.DR, DV=S.DV, BN=S.BN, DOT=S.DOT, SCALE=S.SCALE)
+@composite("SparseMlaTrtllm", 1, ["T", "NS", "NH", "DR", "DV", "BN", "DOT", "SCALE"], _mla_type, conformance=_CONF)
+def SparseMlaTrtllm(B, S, q_nope, q_rope, kv):
+    """One query token's NH heads over the same T selected rows: head h `SparseMlaHeadTrtllm_v1` over q_nope[h], q_rope[h]."""
+    hd = bind(SparseMlaHeadTrtllm, T=S.T, NS=S.NS, DR=S.DR, DV=S.DV, BN=S.BN, DOT=S.DOT, SCALE=S.SCALE)
     return B.batch(hd, q_nope, q_rope, kv, axes=(0, 0, None))
 
 
@@ -407,13 +407,13 @@ def _f32(x: float) -> int:
     return P.bits_of(np.float32(x))
 
 
-@composite("SparseMlaBlackwellE4m3Dots", 1, ["DR", "DV", "NK", "DOT"], lambda S: _dots_type(S, bf16=E4M3), conformance=_CONF8)
-def SparseMlaBlackwellE4m3Dots(B, S, q_nope, q_rope, kv):
+@composite("SparseMlaE4m3DotsTrtllm", 1, ["DR", "DV", "NK", "DOT"], lambda S: _dots_type(S, bf16=E4M3), conformance=_CONF8)
+def SparseMlaE4m3DotsTrtllm(B, S, q_nope, q_rope, kv):
     """The scores of NK keys on the FP8 cache: each the e4m3 k32 chain over [q_nope | q_rope] . [kv_c | k_pe] from +0 (`DOT`,
     UTCQMMA kind::f8f6f4)."""
     KW = S.DR + S.DV
     if KW % 32 or S.NK < 1:
-        raise ValueError(f"SparseMlaBlackwellE4m3Dots: DR + DV = {KW} must be a multiple of 32 and NK={S.NK} >= 1")
+        raise ValueError(f"SparseMlaE4m3DotsTrtllm: DR + DV = {KW} must be a multiple of 32 and NK={S.NK} >= 1")
     q = Coll(Array(KW, E4M3), concat([q_nope.refs, q_rope.refs]))
     zero, out = B.call(const(32, 0)), []
     for c in range(S.NK):
@@ -424,20 +424,20 @@ def SparseMlaBlackwellE4m3Dots(B, S, q_nope, q_rope, kv):
     return array_of(out)
 
 
-@composite("SparseMlaBlackwellE4m3Softmax", 1, ["NVIS", "FIRST", "BN", "SCALE"], lambda S: _softmax_type(S, bf16=E4M3),
+@composite("SparseMlaE4m3SoftmaxTrtllm", 1, ["NVIS", "FIRST", "BN", "SCALE"], lambda S: _softmax_type(S, bf16=E4M3),
            conformance=_CONF8)
-def SparseMlaBlackwellE4m3Softmax(B, S, s, m_prev=None, l_prev=None):
-    """`SparseMlaBlackwellSoftmax_v1` with P = ex2(fma(s, scale_log2, fma(m_use, -scale_log2, log2 448))), 448 times its P (the
+def SparseMlaE4m3SoftmaxTrtllm(B, S, s, m_prev=None, l_prev=None):
+    """`SparseMlaSoftmaxTrtllm_v1` with P = ex2(fma(s, scale_log2, fma(m_use, -scale_log2, log2 448))), 448 times its P (the
     lanes sum it in f32), and e4m3(P) (F2FP.SATFINITE.E4M3) for the values."""
     return softmax(word_steps(B), S, s, m_prev, l_prev, e4m3=True)
 
 
-@composite("SparseMlaBlackwellE4m3Values", 1, ["NVIS", "FIRST", "BN", "DOT", "G", "C"], lambda S: _values_type(S, bf16=E4M3),
+@composite("SparseMlaE4m3ValuesTrtllm", 1, ["NVIS", "FIRST", "BN", "DOT", "G", "C"], lambda S: _values_type(S, bf16=E4M3),
            conformance=_CONF8)
-def SparseMlaBlackwellE4m3Values(B, S, pb, kv, corr=None, o_prev=None):
-    """`SparseMlaBlackwellValues_v1` on e4m3(P) and the e4m3 kv_c: BN / 32 k32 steps (`DOT`), each issued."""
+def SparseMlaE4m3ValuesTrtllm(B, S, pb, kv, corr=None, o_prev=None):
+    """`SparseMlaValuesTrtllm_v1` on e4m3(P) and the e4m3 kv_c: BN / 32 k32 steps (`DOT`), each issued."""
     if S.BN % 32 or not 1 <= S.NVIS <= S.BN or S.G < 1 or S.C < 0:
-        raise ValueError(f"SparseMlaBlackwellE4m3Values: BN={S.BN} must be a multiple of 32, 1 <= NVIS={S.NVIS} <= BN, "
+        raise ValueError(f"SparseMlaE4m3ValuesTrtllm: BN={S.BN} must be a multiple of 32, 1 <= NVIS={S.NVIS} <= BN, "
                          f"G={S.G} >= 1 and C={S.C} >= 0")
     st = e4m3_steps(B)
     return array_of(M.values(st, S, S.DOT, pb, M._padded(st, kv, S.NVIS, S.BN, S.G), corr, o_prev, S.G, every_step=True,
@@ -448,56 +448,56 @@ def _scaled(B, o, f):
     return B.batch(WORD["cvt"], B.batch(WORD["mul"], o, f, axes=(0, None)), axes=(0,))
 
 
-@composite("SparseMlaBlackwellE4m3End", 1, ["NL", "DV", "OSCALE"], _end_type, conformance=_CONF8)
-def SparseMlaBlackwellE4m3End(B, S, l, o):
+@composite("SparseMlaE4m3EndTrtllm", 1, ["NL", "DV", "OSCALE"], _end_type, conformance=_CONF8)
+def SparseMlaE4m3EndTrtllm(B, S, l, o):
     """The persistent kernel's epilogue: bf16(o * ftz(rcp(`lane_sum`) * outputScale)), outputScale = OSCALE (bmm2) as f32."""
     st = word_steps(B)
     return _scaled(B, o, st.mul_ftz(st.rcp(lane_sum(st, l)), st.word(_f32(S.OSCALE))))
 
 
-@composite("SparseMlaBlackwellE4m3SplitEnd", 1, ["NL", "DV", "OSCALE"], _split_end_type, conformance=_CONF8)
-def SparseMlaBlackwellE4m3SplitEnd(B, S, l, o):
+@composite("SparseMlaE4m3SplitEndTrtllm", 1, ["NL", "DV", "OSCALE"], _split_end_type, conformance=_CONF8)
+def SparseMlaE4m3SplitEndTrtllm(B, S, l, o):
     """A CTA's end in the multi-CTA kernel: its `lane_sum` (448 times its P's) and bf16(o * ftz(rcp(448) * outputScale))."""
     st = word_steps(B)
     return tuple_of(lane_sum(st, l), _scaled(B, o, st.mul_ftz(st.rcp(st.word(P_MAX)), st.word(_f32(S.OSCALE)))))
 
 
-@composite("SparseMlaBlackwellE4m3Merge", 1, ["NSPLIT", "DV", "SCALE"], _merge_type, conformance=_CONF8)
-def SparseMlaBlackwellE4m3Merge(B, S, m, l, o):
-    """`SparseMlaBlackwellMerge_v1` ending bf16(acc * ftz(rcp(l) * 448))."""
+@composite("SparseMlaE4m3MergeTrtllm", 1, ["NSPLIT", "DV", "SCALE"], _merge_type, conformance=_CONF8)
+def SparseMlaE4m3MergeTrtllm(B, S, m, l, o):
+    """`SparseMlaMergeTrtllm_v1` ending bf16(acc * ftz(rcp(l) * 448))."""
     return merge(word_steps(B), S, m, l, o, gain=P_MAX)
 
 
-@composite("SparseMlaBlackwellE4m3Head", 1, ["T", "NS", "DR", "DV", "BN", "DOT", "SCALE", "OSCALE"],
+@composite("SparseMlaE4m3HeadTrtllm", 1, ["T", "NS", "DR", "DV", "BN", "DOT", "SCALE", "OSCALE"],
            lambda S: _head_type(S, elem=E4M3), conformance=_CONF8)
-def SparseMlaBlackwellE4m3Head(B, S, q_nope, q_rope, kv):
-    """`SparseMlaBlackwellHead_v1` on the FP8 cache (e4m3 q and rows, bf16 out): its `SparseMlaBlackwellE4m3*_v1` units."""
+def SparseMlaE4m3HeadTrtllm(B, S, q_nope, q_rope, kv):
+    """`SparseMlaHeadTrtllm_v1` on the FP8 cache (e4m3 q and rows, bf16 out): its `SparseMlaE4m3Trtllm*_v1` units."""
     return head(word_steps(B), S, q_nope, q_rope, kv, E4M3_UNITS)
 
 
-@composite("SparseMlaBlackwellE4m3", 1, ["T", "NS", "NH", "DR", "DV", "BN", "DOT", "SCALE", "OSCALE"],
+@composite("SparseMlaE4m3Trtllm", 1, ["T", "NS", "NH", "DR", "DV", "BN", "DOT", "SCALE", "OSCALE"],
            lambda S: _mla_type(S, elem=E4M3), conformance=_CONF8)
-def SparseMlaBlackwellE4m3(B, S, q_nope, q_rope, kv):
-    """One query token's NH heads on the FP8 cache: head h `SparseMlaBlackwellE4m3Head_v1` over q_nope[h], q_rope[h]."""
-    hd = bind(SparseMlaBlackwellE4m3Head, T=S.T, NS=S.NS, DR=S.DR, DV=S.DV, BN=S.BN, DOT=S.DOT, SCALE=S.SCALE, OSCALE=S.OSCALE)
+def SparseMlaE4m3Trtllm(B, S, q_nope, q_rope, kv):
+    """One query token's NH heads on the FP8 cache: head h `SparseMlaE4m3HeadTrtllm_v1` over q_nope[h], q_rope[h]."""
+    hd = bind(SparseMlaE4m3HeadTrtllm, T=S.T, NS=S.NS, DR=S.DR, DV=S.DV, BN=S.BN, DOT=S.DOT, SCALE=S.SCALE, OSCALE=S.OSCALE)
     return B.batch(hd, q_nope, q_rope, kv, axes=(0, 0, None))
 
 
-BF16_UNITS = Family(SparseMlaBlackwellDots, SparseMlaBlackwellSoftmax, SparseMlaBlackwellValues, SparseMlaBlackwellEnd,
-                    SparseMlaBlackwellSplitEnd, SparseMlaBlackwellMerge, BF16, ())
-E4M3_UNITS = Family(SparseMlaBlackwellE4m3Dots, SparseMlaBlackwellE4m3Softmax, SparseMlaBlackwellE4m3Values,
-                    SparseMlaBlackwellE4m3End, SparseMlaBlackwellE4m3SplitEnd, SparseMlaBlackwellE4m3Merge, E4M3, ("OSCALE",))
+BF16_UNITS = Family(SparseMlaDotsTrtllm, SparseMlaSoftmaxTrtllm, SparseMlaValuesTrtllm, SparseMlaEndTrtllm,
+                    SparseMlaSplitEndTrtllm, SparseMlaMergeTrtllm, BF16, ())
+E4M3_UNITS = Family(SparseMlaE4m3DotsTrtllm, SparseMlaE4m3SoftmaxTrtllm, SparseMlaE4m3ValuesTrtllm,
+                    SparseMlaE4m3EndTrtllm, SparseMlaE4m3SplitEndTrtllm, SparseMlaE4m3MergeTrtllm, E4M3, ("OSCALE",))
 #: each head and token Definition's units, and whether it is a token's (NH heads)
-_CUT = {SparseMlaBlackwell: (BF16_UNITS, True), SparseMlaBlackwellHead: (BF16_UNITS, False),
-        SparseMlaBlackwellE4m3: (E4M3_UNITS, True), SparseMlaBlackwellE4m3Head: (E4M3_UNITS, False)}
+_CUT = {SparseMlaTrtllm: (BF16_UNITS, True), SparseMlaHeadTrtllm: (BF16_UNITS, False),
+        SparseMlaE4m3Trtllm: (E4M3_UNITS, True), SparseMlaE4m3HeadTrtllm: (E4M3_UNITS, False)}
 
 
 def head_chain(row) -> list[tuple[object, int]]:
-    """The units a `SparseMlaBlackwell_v1`, `SparseMlaBlackwellHead_v1` or e4m3 binding ``row`` is cut into (its body's Calls),
+    """The units a `SparseMlaTrtllm_v1`, `SparseMlaHeadTrtllm_v1` or e4m3 binding ``row`` is cut into (its body's Calls),
     each Definition bound and how many of it."""
     defn = getattr(row, "defn", None)
     if defn not in _CUT:
-        raise ValueError(f"head_chain cuts a SparseMlaBlackwell[E4m3]_v1 or SparseMlaBlackwell[E4m3]Head_v1 binding, not {row!r}")
+        raise ValueError(f"head_chain cuts a SparseMlaTrtllm[E4m3]_v1 or SparseMlaTrtllm[E4m3]Head_v1 binding, not {row!r}")
     fam, token = _CUT[defn]
     S = row.bindings
     T, NS, DR, DV, BN = (int(S[k]) for k in ("T", "NS", "DR", "DV", "BN"))
@@ -519,11 +519,11 @@ def head_chain(row) -> list[tuple[object, int]]:
     return M.merged(out + [(end, NH * nb)])
 
 
-SPARSE_MLA_BLACKWELL_COMPOSITES = [SparseMlaBlackwellDots, SparseMlaBlackwellSoftmax, SparseMlaBlackwellValues,
-                                   SparseMlaBlackwellEnd, SparseMlaBlackwellSplitEnd, SparseMlaBlackwellMerge, SparseMlaBlackwellHead,
-                                   SparseMlaBlackwell, SparseMlaBlackwellE4m3Dots, SparseMlaBlackwellE4m3Softmax,
-                                   SparseMlaBlackwellE4m3Values, SparseMlaBlackwellE4m3End, SparseMlaBlackwellE4m3SplitEnd,
-                                   SparseMlaBlackwellE4m3Merge, SparseMlaBlackwellE4m3Head, SparseMlaBlackwellE4m3]
+SPARSE_MLA_TRTLLM_COMPOSITES = [SparseMlaDotsTrtllm, SparseMlaSoftmaxTrtllm, SparseMlaValuesTrtllm,
+                                   SparseMlaEndTrtllm, SparseMlaSplitEndTrtllm, SparseMlaMergeTrtllm, SparseMlaHeadTrtllm,
+                                   SparseMlaTrtllm, SparseMlaE4m3DotsTrtllm, SparseMlaE4m3SoftmaxTrtllm,
+                                   SparseMlaE4m3ValuesTrtllm, SparseMlaE4m3EndTrtllm, SparseMlaE4m3SplitEndTrtllm,
+                                   SparseMlaE4m3MergeTrtllm, SparseMlaE4m3HeadTrtllm, SparseMlaE4m3Trtllm]
 #: each family serving stages as its cut, never whole (circuit-check's ``block`` holds each unit to the Flock block)
-CUTS = {name: head_chain for name in ("SparseMlaBlackwell_v1", "SparseMlaBlackwellHead_v1", "SparseMlaBlackwellE4m3_v1",
-                                      "SparseMlaBlackwellE4m3Head_v1")}
+CUTS = {name: head_chain for name in ("SparseMlaTrtllm_v1", "SparseMlaHeadTrtllm_v1", "SparseMlaE4m3Trtllm_v1",
+                                      "SparseMlaE4m3HeadTrtllm_v1")}

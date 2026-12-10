@@ -48,7 +48,7 @@ SELF_CHECKED = [
     (P.HopperE4m3QgmmaDot32, 20000),
     (P.HopperE4m3MmaV2Dot32, 20000),
     (P.BlackwellE4m3QmmaDot32, 20000),
-    (P.BlackwellE4m3Mxf8Dot32, 20000),
+    (P.E4m3Mxf8Dot32, 20000),
     (P.BlackwellE5m2QmmaDot32, 20000),
     (P.BlackwellNvf4OmmaDot64, 20000),
     (P.BlackwellMxf4OmmaDot64, 20000),

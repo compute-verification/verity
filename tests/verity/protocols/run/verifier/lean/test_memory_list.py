@@ -55,7 +55,7 @@ def entries() -> tuple[list[dict], dict[str, dict], str, dict, dict[str, dict], 
     params = [
         {"point": pous.point_json(held.point), "setup": held.published.to_json(), "trusted": trusted, "warmups": 1},
         {"auditor": p2_parties.SESSION, "not_before_ns": 0, "trusted": trusted},
-        {"k": READS, "labels": LABELS, "limit_ns": LIMIT_NS, "server": T.NODE.hex(),
+        {"fill": LABELS * sw.LABEL_BYTES, "k": READS, "labels": LABELS, "limit_ns": LIMIT_NS, "server": T.NODE.hex(),
          "tiers": [[t, b] for t, b in wipe.tiers], "trusted": trusted}]
     outputs = {pous.PROTOCOL: {"profile": pous.profile(held.point), "public": pous.certify(held.point)},
                p2_parties.ID: bandwidth.statement(reg, p2_parties.SESSION),
