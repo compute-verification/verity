@@ -47,6 +47,15 @@ if [ -n "${ALLREDUCE_ARGS:-}" ]; then
   arp=$!
 fi
 
+# the selectors and the device pin need no checkpoint, so they run while it stages
+if [ "${TOPK_EXT:-0}" = 1 ]; then
+  VERITY_DSA_TOPK_EXT=$(mktemp -d "${VENV%/*}/verity-dsa-topk-ext.XXXXXX") && made+=("$VERITY_DSA_TOPK_EXT")
+  "$VENV/bin/python" benchmarks/dsa_topk/build_ext.py --out "$VERITY_DSA_TOPK_EXT" > "$OUT/build_ext.log" 2>&1 &
+  extp=$!
+fi
+pin() { CARD=0 CORES=${CORES:-0} bash adapters/vllm/tools/served_run/device-pin.sh > "$OUT/device_pin.log" 2>&1; }
+[ -n "${arp:-}" ] || { pin & pinp=$!; }
+
 if [ -z "${CHECKPOINT:-}" ] && [ -n "${CHECKPOINT_STAGE:-}" ]; then
   H=$(mktemp -d "$CHECKPOINT_STAGE/verity-glm53.XXXXXX") || exit 2
   made+=("$H")
@@ -59,11 +68,11 @@ if [ -z "${CHECKPOINT:-}" ] && [ -n "${CHECKPOINT_STAGE:-}" ]; then
 fi
 [ -z "${CHECKPOINT:-}" ] || export CHECKPOINT
 [ -z "${arp:-}" ] || { wait "$arp"; log "all-reduce capture: exit $? $(tail -n 1 "$OUT/allreduce.log" | cut -c1-300)"; }
+[ -n "${pinp:-}" ] || { pin & pinp=$!; }
 PRIVATE=${PRIVATE:-$(mktemp -d "${CHECKPOINT_STAGE:-${TMPDIR:-/tmp}}/verity-serve-private.XXXXXX")} && made+=("$PRIVATE")
 export PRIVATE
-if [ "${TOPK_EXT:-0}" = 1 ]; then
-  VERITY_DSA_TOPK_EXT=$(mktemp -d "${VENV%/*}/verity-dsa-topk-ext.XXXXXX") && made+=("$VERITY_DSA_TOPK_EXT")
-  if "$VENV/bin/python" benchmarks/dsa_topk/build_ext.py --out "$VERITY_DSA_TOPK_EXT" > "$OUT/build_ext.log" 2>&1; then
+if [ -n "${extp:-}" ]; then
+  if wait "$extp"; then
     export VERITY_DSA_TOPK_EXT
     log "canonical selectors: built ($(tail -n 1 "$OUT/build_ext.log" | cut -c1-200))"
   else
@@ -72,7 +81,7 @@ if [ "${TOPK_EXT:-0}" = 1 ]; then
   fi
 fi
 
-CARD=0 CORES=${CORES:-0} bash adapters/vllm/tools/served_run/device-pin.sh > "$OUT/device_pin.log" 2>&1 \
+wait "$pinp" \
   && log "device pin: $(tail -n 1 "$OUT/device_pin.log" | cut -c1-200)" \
   || log "device pin: refused ($(grep -m1 -E 'Error|refused|Unmodelled' "$OUT/device_pin.log" | cut -c1-300))"
 if [ -n "${KV_WRITES:-}" ]; then
