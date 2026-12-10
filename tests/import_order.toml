@@ -436,6 +436,7 @@ loaded_by = [
     "verity/protocols/accounting/compute/pouw/prover/circuit/window_statement.py",
     "verity/protocols/accounting/compute/pouw/prover/clear/clear_audit.py",
     "verity/protocols/accounting/compute/pouw/prover/clear/clear_work.py",
+    "verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py",
     "verity/protocols/accounting/compute/pouw/prover/kernels/served_zk/of_record.py",
     "verity/protocols/accounting/compute/pouw/prover/kernels/served_zk/served_commit.py",
     "verity/protocols/accounting/compute/pouw/prover/kernels/served_zk/stage_tile.py",
@@ -842,6 +843,7 @@ reaches = [
 ]
 loaded_by = [
     "verity/protocols/accounting/compute/pouw/prover/circuit/h1window.py",
+    "verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py",
     "verity/protocols/accounting/compute/pouw/prover/kernels/served_zk/served_commit.py",
     "verity/protocols/accounting/compute/pouw/prover/lowering/h1unit.py",
     "verity/protocols/accounting/compute/pouw/prover/serving/coins/challenger.py",
