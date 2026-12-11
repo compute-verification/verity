@@ -285,13 +285,29 @@ class Signer(Protocol):
     def sign(self, session: bytes, record: bytes) -> bytes: ...
 
 
-def programs(signer: Signer) -> dict[str, Callable[[bytes], bytes]]:
-    """The memory attester's device functions in the run's spec (`PousVerifier.RunSpec`): `sign` signs the 32-byte
-    session id and the record's digest it is handed after it, and gives the signature with its scheme and its key."""
+SESSION_CLAIMED = "the memory attester runs one session under an id"
+"""The session log's refusal of an id it already holds (`SessionLog.claim`)."""
+
+UNDERIVED = "the session id is not the one its audit, commitment and salt derive"
+"""`sign`'s refusal of a session id that is not `challenger_session.session_id` of what it is handed beside it."""
+
+
+def programs(signer: Signer, log: SessionLog) -> dict[str, Callable[[bytes], bytes]]:
+    """The memory attester's device functions in the runs' specs (`PousVerifier.RunSpec`, `MemoryAttester.WipeSpec`,
+    `Poub.P2RunSpec`): `sign` is handed the 32-byte session id, the audit's 64-byte binding, the 64-byte commitment and
+    the salt it is derived from (`challenger_session.session_id`), then the record's digest. It refuses an id they don't
+    derive (`UNDERIVED`) and one `log` already holds (`SESSION_CLAIMED`), claims the id, and gives its signature of the
+    id and the digest with its scheme and its key."""
+    from . import challenger_session as CS
 
     def sign(named: bytes) -> bytes:
+        cut = 32 + CS.AUDIT_BYTES + 64 + SALT_BYTES
+        session, audit, commitment, salt = named[:32], named[32:96], named[96:160], named[160:cut]
+        if CS.session_id(audit, commitment, salt) != session:
+            raise ValueError(f"{UNDERIVED}: {session.hex()}")
+        log.claim(session)
         signed = {"public_key": signer.public_key.hex(), "scheme": signer.scheme,
-                  "signature": signer.sign(named[:32], named[32:]).hex()}
+                  "signature": signer.sign(session, named[cut:]).hex()}
         return json.dumps(signed, sort_keys=True, separators=(",", ":")).encode()
 
     return {"sign": sign}
@@ -630,7 +646,7 @@ class SessionLog:
 
         def refuse() -> str | None:
             if session in self._read():
-                return f"session {session.hex()} is in {self.path}: the memory attester runs one session under an id"
+                return f"session {session.hex()} is in {self.path}: {SESSION_CLAIMED}"
             return None
 
         _append(self.path, session.hex().encode() + b"\n", refuse)

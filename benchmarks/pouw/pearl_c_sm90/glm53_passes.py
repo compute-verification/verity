@@ -52,8 +52,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 KERNEL = HERE.parents[2] / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "prover" / "kernels" / "pearl_c_sm90"
 VLLM_DIR = HERE.parent / "pearl_c_vllm"
+CLEAR = HERE.parents[2] / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "prover" / "clear"
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(VLLM_DIR))
+sys.path.insert(0, str(CLEAR))
 
 import glm53  # noqa: E402
 from verity_config.settings import of  # noqa: E402

@@ -1,0 +1,19 @@
+# The reference replay's move (`python3 tools/move/rename.py --map tools/move/replay_map.toml`): Pearl+'s reference replay
+# (`verify_run.py`) and its batch forms (`fast_tile.py`) leave the benchmark for Pearl+'s prover, beside the reference audit
+# (`verity/protocols/accounting/compute/pouw/prover/clear/`), so the prover's device loads no benchmark. Their module
+# names stay, and both are still loaded by name from a directory on `sys.path` or by file. The rules for [words] are
+# `tests/tools/move/fixtures/rename_map.toml`'s.
+
+[rewrite]
+exclude = [
+    "archive/**",
+    "tools/move/**",
+    "**/CHANGELOG.md",
+    "tools/research/src/research/store/moves.json",
+    "**/fixtures/**",
+]
+
+[words]
+"benchmarks/pouw/pearl_c_vllm/verify_run" = "verity/protocols/accounting/compute/pouw/prover/clear/verify_run"
+"benchmarks/pouw/pearl_c_vllm/fast_tile" = "verity/protocols/accounting/compute/pouw/prover/clear/fast_tile"
+"pearl_c_vllm/verify_run" = "clear/verify_run"

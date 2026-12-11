@@ -1,5 +1,5 @@
 # Pearl+'s run verdict in Lean (`pouw-pearlplus`, verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus) held to the Python's
-# (`pearl_c_vllm/verify_run.verify_passes`) on the passes verify_run's tests prove on the CPU, and on a recorded H200 run's
+# (`clear/verify_run.verify_passes`) on the passes verify_run's tests prove on the CPU, and on a recorded H200 run's
 # passes where `POUW_PEARLPLUS_RECORDED` names them. Not a package: the tests run here as a suite.
 [tool.pytest.ini_options]
 testpaths = ["."]
@@ -12,7 +12,7 @@ parallel = true
 workers = 2
 # `lake build pouw-pearlplus` reads the package and what it requires by path, all under verity/core; the passes are
 # test_pearl_c_vllm's (`proved_pass`), which loads the sm_120 kernel's run and fixture, the simt twin, the hash-decode and
-# sm_90 prefill tests at import, the reference verifier and its give-up (pearl_c_vllm) over the clear audit, and
+# sm_90 prefill tests at import, the reference verifier beside the clear audit (clear) and its give-up (pearl_c_vllm), and
 # pearl_c_sm90 (the H100 kernel bench_arm names, the give-up's device path) with the run result and settings it reads, and
 # verity_torch's Pearl-C device run (its package files and pearl_c), which test_pearl_c_vllm imports.
 inputs = ["verity", "adapters/torch/verity_torch/__init__.py", "adapters/torch/verity_torch/pouw/__init__.py",
@@ -29,4 +29,6 @@ inputs = ["verity", "adapters/torch/verity_torch/__init__.py", "adapters/torch/v
           # the engine's end of the salt pipes, which test_served_spec answers, and what its module loads
           "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py",
           "adapters/vllm/verity_vllm/settings.py", "adapters/vllm/verity_vllm/records",
-          "adapters/vllm/verity_vllm/pipeline/__init__.py", "adapters/vllm/verity_vllm/pipeline/commit_coins.py"]
+          "adapters/vllm/verity_vllm/pipeline/__init__.py", "adapters/vllm/verity_vllm/pipeline/commit_coins.py",
+          # the device's builder, which served_spec calls
+          "tools/verity/cli/verity_cli/__init__.py", "tools/verity/cli/verity_cli/pearl_plus.py"]

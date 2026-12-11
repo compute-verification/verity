@@ -49,6 +49,7 @@ levels = 1
 scheme = "frame-v3-sha512/hm96-sha512"
 
 [params."verity/wipe/v0"]
+chunk = 3
 fill = 256
 k = 3
 labels = 4

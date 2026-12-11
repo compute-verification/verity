@@ -20,7 +20,7 @@ from verity.protocols.accounting.compute.pouw.prover.schemes.pearl_c_device impo
 from verity.protocols.accounting.compute.pouw.verifier.protocol import Context, Matmul, Shape, Tile
 
 _SPEC = importlib.util.spec_from_file_location(
-    "pouw_pearlc_fast_tile_held", Path(__file__).parents[3] / "benchmarks" / "pouw" / "pearl_c_vllm" / "fast_tile.py")
+    "pouw_pearlc_fast_tile_held", Path(__file__).parents[3] / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "prover" / "clear" / "fast_tile.py")
 FT = importlib.util.module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = FT
 _SPEC.loader.exec_module(FT)

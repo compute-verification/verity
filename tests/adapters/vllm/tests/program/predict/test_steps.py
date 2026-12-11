@@ -23,7 +23,7 @@ from verity.circuits.partition_object import calls
 from verity.circuits.refs import runs
 from verity_torch.prune import dead_free_versions
 
-from verity_vllm.config import MANIFESTS, WORKLOADS, RowEngine, workload_file
+from verity_vllm.config import WORKLOADS, RowEngine, workload_file
 from verity_vllm.definitions.registry import io_shell as IO
 from verity_vllm.definitions.registry import stop_check as SC
 from verity_vllm.definitions.registry.topp_geometry import registered_splits
@@ -1064,15 +1064,15 @@ def test_a_class_g_request_whose_launch_no_capture_covers_is_refused_alone(tmp_p
 
 def test_class_g_plans_each_request_at_the_launch_context_its_build_traced(tmp_path):
     """GLM-5.3's B8 mixed-arrivals row, its schedule as a window's advice under a class-G registration: each request's launch context,
-    read from the advice's steps, is the one its Build was traced at (the row's `--launch-context`), its eight shapes are the traced
-    Build's eight request Programs, and each trace command builds at its unit's launch context, into a dir of its own."""
+    read from the advice's steps, is the one its Build was traced at (the row's `--launch-context`), its eight shapes are the row's
+    eight request shapes (`launch_context.shape_contexts`), and each trace command builds at its unit's launch context, into a dir
+    of its own."""
     reg, (advice, ingress, traced) = _class_g(tmp_path), _b8_window()
     check_phi(reg.phi, Net.DOMAIN)
     plan = plan_steps(reg, advice, ingress)
     assert not plan.refused and not plan.discarded
     assert [u.batch() for u in plan.requests] == [traced[(u.LP, u.T)] for u in plan.requests]
-    record = json.loads((MANIFESTS / "records.json").read_text())["rows"][GLM53_B8]["programs"]["0"]["requests"]
-    assert sorted(f"build_request_LP{u.LP}_T{u.T}" for u in plan.distinct()) == sorted(record)
+    assert sorted((u.LP, u.T) for u in plan.distinct()) == sorted(traced)
     summary = {"requests": [{"LP": u.LP, "T": u.T, "C": u.C, "policy": u.policy, "launch": u.batch(), "stop": u.stop}
                             for u in plan.requests]}
     cmds = trace_commands(summary, reg, str(tmp_path))
@@ -1303,17 +1303,6 @@ def test_class_g_refuses_a_hit_no_one_chain_of_its_rows_recomputes(session, fact
         plan_steps(_class_g(tmp_path, engine=CACHE_ON), *session, recompute_hits=True)
 
 
-def _traced_form(reg: Registered, u) -> str:
-    """`u`'s request Program digest in the form the B8 row's Build was traced in, as `aot.compare` predicts a traced request:
-    `request_program`'s Program without `dead_free` (the Build without `--dead-free`), at the same launch context."""
-    phi = Phi.from_json({**reg.phi.to_json(), "sampling": u.policy})
-    return build_program(phi, "request", LP=u.LP, T=u.T, C=u.C, batch=u.batch()).digest
-
-
-def _b8_record() -> dict:
-    return json.loads((MANIFESTS / "records.json").read_text())["rows"][GLM53_B8]["programs"]["0"]["requests"]
-
-
 @pytest.mark.slow
 def test_a_class_g_request_compiles(tmp_path):
     """GLM-5.3's B8 row as a window's advice under a class-G registration at rank 0, its first request (LP 11, T 12, whose last
@@ -1331,16 +1320,13 @@ def test_a_class_g_request_compiles(tmp_path):
 
 @pytest.mark.slow
 @pytest.mark.skipif(os.environ.get("VERITY_VLLM_CLASS_G_WINDOW") != "1",
-                    reason="VERITY_VLLM_CLASS_G_WINDOW=1: GLM-5.3's B8 window whole, its eight request Programs built in each form at "
-                           "rank 0 (about half an hour and 25 GB on one core)")
-def test_a_class_g_window_compiles_to_the_traced_build(tmp_path):
-    """GLM-5.3's B8 row as a window's advice under a class-G registration at rank 0, whole: each of its eight request Programs, at
-    the launch context the advice gives it, is in the traced Build's form the row's record (`aot.compare` over the window, one
-    build at a time), and the window compiles in the registered compiler's form with the batch rules passing (R1 over GP-01 of the
+                    reason="VERITY_VLLM_CLASS_G_WINDOW=1: GLM-5.3's B8 window whole, its eight request Programs built at rank 0")
+def test_a_class_g_window_compiles_whole(tmp_path):
+    """GLM-5.3's B8 row as a window's advice under a class-G registration at rank 0, whole: the window compiles in the registered
+    compiler's form, each request at the launch context the advice gives it, with the batch rules passing (R1 over GP-01 of the
     eight, R2 each alone at the same launch context)."""
     reg, (advice, ingress, _) = _class_g(tmp_path), _b8_window()
     plan = plan_steps(reg, advice, ingress)
-    assert {f"build_request_LP{u.LP}_T{u.T}": _traced_form(reg, u) for u in plan.distinct()} == _b8_record()
     c = compile_steps(reg, advice, ingress)
     assert c.batch_rule is None and len(c.programs) == 8 and [u.launch for u in c.requests] == [u.launch for u in plan.requests]
 

@@ -5055,17 +5055,25 @@ def reaches(paths: Iterable[str], reach: Iterable[str]) -> bool:
 
 #: `PREFLIGHT_TEST_PATHS` by the directory pytest runs in
 PREFLIGHT_TESTS = _by_suite(PREFLIGHT_TEST_PATHS)
+#: the vLLM adapter's tests outside its lint directory that read its source for a boundary (the adapter names a package's
+#: docstring lists, by-name rules, what a Definition module imports, tables keyed by card): about 13 s in one process
+VLLM_BOUNDARY_TESTS = tuple(f"tests/adapters/vllm/tests/{f}" for f in (
+    "test_no_by_name_rules.py", "test_imports_resolve.py", "program/test_frontend_adapter_imports.py",
+    "program/test_prims_serve_boundaries.py", "program/test_attention_boundaries.py", "program/test_moe_fp8_definition_imports.py",
+    "program/test_dense_family_boundary.py", "program/test_target_cards.py"))
 #: lints the preflight runs on the merged tree only when the change reaches what they judge (`reaches`): they take about 20 s,
-#: 40 s and 20 s, and a train that fails one of them loses its hour-long check. A path may name one test of its file (`FILE::TEST`):
-#: the vLLM adapter's dead-module test is marked slow, so the quick tier leaves it out and only the whole check fails it
+#: 40 s, 20 s and 15 s, and a train that fails one of them loses its hour-long check. A path may name one test of its file
+#: (`FILE::TEST`): the vLLM adapter's dead-module test is marked slow, so the quick tier leaves it out and only the whole check
+#: fails it.  An entry may name several files under one directory pytest runs in, which run in one process
 PREFLIGHT_LINTS = (("tests/test_no_wall_clock.py", ("tests/",)), ("tests/adapters/vllm/tests/lint", ("adapters/vllm/",)),
-                   ("tests/adapters/vllm/tests/test_no_dead_modules.py::test_no_new_dead_modules", ("adapters/vllm/",)))
+                   ("tests/adapters/vllm/tests/test_no_dead_modules.py::test_no_new_dead_modules", ("adapters/vllm/",)),
+                   (VLLM_BOUNDARY_TESTS, ("adapters/vllm/",)))
 #: the merged tree's environment, as the quick tier's `uv run --locked` has it (a fresh tree syncs from uv's cache in seconds)
 PREFLIGHT_SYNC = ("uv", "sync", "--locked", "--all-packages", "--extra", "torch-cpu", "-q")
 #: what the merged tree's checks may take together; what hasn't finished by then is named and refuses nothing: the sync and
-#: `pins.py --stale` take seconds, then the lints a change reaches (`PREFLIGHT_LINTS`, under a minute and a half), then the
-#: invariant tests, which can outlast what is left
-PREFLIGHT_CHECKS_S = 120.0
+#: `pins.py --stale` take seconds, then the lints a change reaches (`PREFLIGHT_LINTS`, under two minutes), then the invariant
+#: tests, which can outlast what is left
+PREFLIGHT_CHECKS_S = 135.0
 #: what the preflight's read of the marked heads (`Preflight._collisions`) may take: a budget of its own, which ends before
 #: `PREFLIGHT_CHECKS_S` starts, so the read never costs a lint its time.  The read is one pull of the open PRs' marks, one
 #: fetch of the marked heads not here and two merges for each marked head that shares a changed path with the head, a few
@@ -6091,13 +6099,18 @@ class Preflight:
         run = lambda argv, cwd: self._run(argv, cwd, deadline)                         # noqa: E731
         # the lints a change reaches go first: the invariant tests can take the whole budget, and a lint left unrun lets a
         # head the candidate's check fails an hour later be marked
-        lints = [(path, reach) for path, reach in PREFLIGHT_LINTS
-                 if want(f"tests:{path}") and (wt / path.partition("::")[0]).exists()]
+        lints = []
+        for path, reach in PREFLIGHT_LINTS:
+            paths = (path,) if isinstance(path, str) else path
+            name = f"tests:{path}" if isinstance(path, str) else f"tests:{posixpath.commonpath(paths)}/ ({len(paths)} files)"
+            if want(name) and (present := [p for p in paths if (wt / p.partition("::")[0]).exists()]):
+                lints.append((name, present, reach))
         changed = _out(self.repo, "diff", "--name-only", base, tree).split() if lints else []
-        for path, reach in lints:
+        for name, present, reach in lints:
             if reaches(changed, reach):
-                d, _, rest = path.rpartition("tests/")
-                got(f"tests:{path}", pytest_failures(run, py, wt / (d.rstrip("/") or "."), ["tests/" + rest]))
+                d = present[0].rpartition("tests/")[0]
+                got(name, pytest_failures(run, py, wt / (d.rstrip("/") or "."),
+                                          ["tests/" + p.rpartition("tests/")[2] for p in present]))
         for d, files in PREFLIGHT_TESTS:
             if want(f"tests:{d}") and (present := [f for f in files if (wt / d / f.partition("::")[0]).is_file()]):
                 got(f"tests:{d}", pytest_failures(run, py, wt / d, present))

@@ -104,5 +104,4 @@ def test_the_stand_in_keeps_its_pinned_program(name, pins, request):
     if REPIN:
         pins[name] = got
     assert got == pins.get(name), (f"{name}: the derive moved ({pins.get(name)} -> {got}); a refactor meant to be neutral is not, "
-                                   f"or re-pin a deliberate circuit change with VERITY_REPIN=1 and rebuild the rows of record "
-                                   f"(verity-vllm neutrality)")
+                                   f"or re-pin a deliberate circuit change with VERITY_REPIN=1")

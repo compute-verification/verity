@@ -156,7 +156,7 @@ def check(cubin: bytes, shapes: list[tuple[int, int, int]], timed: list[tuple[in
     `reps` bodies of `InertWork.resident` between events (the launches alone)."""
     import time
 
-    sys.path.insert(0, os.path.join(HERE, "..", "pearl_c_vllm"))
+    sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "verity", "protocols", "accounting", "compute", "pouw", "prover", "clear"))
     import fast_tile as FT
     from verity.protocols.accounting.compute.pouw.prover.schemes import pearl_c_inert_work as D
 

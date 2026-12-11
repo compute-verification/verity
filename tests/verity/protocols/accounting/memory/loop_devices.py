@@ -27,6 +27,8 @@ ROOT = Path(__file__).resolve().parents[5]
 MEMORY = ROOT / "verity/protocols/accounting/memory"
 SCHEME = "p2-16448/v4"
 SALT_SOURCE = bytes([0xA5]) * 32
+#: the audit's binding each run's session id is derived from
+AUDIT = bytes(range(64))
 
 
 def spec(kind: str) -> tuple[Path, str, str]:

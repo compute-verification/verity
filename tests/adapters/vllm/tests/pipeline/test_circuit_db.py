@@ -405,7 +405,7 @@ def test_a_row_is_switched_by_a_comparison_equal_on_every_rank_and_publishes_onl
                  "programs": epoch.build_programs(d), "aot": {"comparison": run, "trace": trace}}
     assert CR.aot_of(ROW, circuit_db.INDEX) == e["aot"]
     moved = {**cmp, "ranks": {**cmp["ranks"], "1": {**cmp["ranks"]["1"], "step": {"traced": "x", "predicted": "x", "equal": True}}}}
-    with pytest.raises(UsageError, match="re-pin it first"):
+    with pytest.raises(UsageError, match="switch moves no pinned row"):
         circuit_db.switch(ROW, moved, run=run, trace=trace)
 
     build = _build_art(store, d, tmp_path / "run")
@@ -430,7 +430,7 @@ def test_the_index_s_writers_leave_a_record_only_beside_its_own_programs(tmp_pat
     other = {"record": "art:" + "9" * 64, "tier": "fast", "pinned_from": {"build": "art:" + "8" * 64}, "manifest_digest": "m-other",
              "programs": {r: {"step": "s", "workload": "w", "requests": {"build_request_LP9_T2": "q"}} for r in ("0", "1")}}
     _w(circuit_db.INDEX, {"schema": CR.INDEX_SCHEMA, "rows": {ROW: other}})
-    with pytest.raises(UsageError, match="re-pin it first"):
+    with pytest.raises(UsageError, match="switch moves no pinned row"):
         circuit_db.switch(ROW, _comparison(d), run=run, trace=trace)
     assert circuit_db.index() == {ROW: other}
     art = circuit_db.publish(d, ROW, evidence=circuit_db.evidence_of(build), tree="cursor/x@1b53f685a", by="circuits", summary=_served(d))

@@ -27,9 +27,11 @@ theorem names_wipe {P : Protocol} {pp : MemoryAttester.WipeSpec.Params} {x : Jso
     ¬ Names i (MemoryAttester.WipeSpec.order P pp x) := by
   intro h
   rw [MemoryAttester.WipeSpec.order] at h
-  replace h := names_round_next (names_round_next (names_round_next (names_round_next (names_round_next h))))
+  replace h := names_round_next (names_round_next h)
+  replace h := names_foldr (MemoryAttester.WipeSpec.fillChunk pp) (fun _ _ h => names_round_next h) _ _ h
+  replace h := names_round_next (names_round_next (names_round_next h))
   replace h := names_foldr (MemoryAttester.WipeSpec.read pp) (fun _ _ h => names_round_next (names_round_next h)) _ _ h
-  exact not_names_last (names_round_next (names_round_next (names_round_next h)))
+  exact not_names_last (names_round_next (names_round_next (names_round_next (names_round_next h))))
 
 theorem names_communication {pp : NetworkVerifier.RunSpec.Params} {x : Json} {i : String} :
     ¬ Names i (NetworkVerifier.RunSpec.order pp x) := by
@@ -42,8 +44,8 @@ theorem names_communication {pp : NetworkVerifier.RunSpec.Params} {x : Json} {i 
   exact not_names_last (names_round_next (names_round_next h))
 
 theorem names_exchanges {pp : PousVerifier.RunSpec.Params} {count : Nat} {index : Nat → Held → ByteArray}
-    {deadline : Option Nat} {next : Order Unit} {i : String}
-    (h : Names i (PousVerifier.RunSpec.exchanges pp count index deadline next)) : Names i next := by
+    {next : Order Unit} {i : String}
+    (h : Names i (PousVerifier.RunSpec.exchanges pp count index next)) : Names i next := by
   rw [PousVerifier.RunSpec.exchanges] at h
   exact names_foldr _ (fun _ _ h => by
     rw [PousVerifier.RunSpec.exchange] at h

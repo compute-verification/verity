@@ -9,6 +9,7 @@ public import MemoryAttester.Judge
 public import MemoryAttester.StreamedWipe
 public import MemoryAttester.WipeJudge
 public import MemoryAttester.WipeProtocol
+public import MemoryAttester.Session
 public import MemoryAttester.WipeSpec
 public import MemoryAttester.WipeCount
 public import MemoryAttester.SetupRecord
@@ -29,6 +30,7 @@ crypto, and each verdict behind the core protocol interface (`Core.Protocol`).
   record as its caller holds it; `WipeProtocol`, the wipe as a core protocol (`verity/wipe/v0`); `WipeSpec`, the
   wipe's run as a spec, whose last round is that check; `WipeCount`, what a composition's tie reads off the wipe's
   case and the wipe's check with its count held;
+* `Session`, what the memory attester's runs as specs share (PoUS's, the wipe's and PoUB-P2's);
 * `SetupRecord`, the setup's published outputs the memory challenger's device signs at setup, under a session's key
   and id, and its check against a session (`setupRecordOk`);
 * `InProofs`, the session's clear checks beside its proofs (`clearReasons`, `pous.verifier.session_proofs`'
