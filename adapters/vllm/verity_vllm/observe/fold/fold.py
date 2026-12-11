@@ -74,7 +74,8 @@ Implementation notes
   the hint's last module component or the specialization's base id.  Names are outside the digest.
 * Memory events (`StorageAlloc`/`StorageFree`) recorded during a step are applied in log order relative to the
   top-level dispatcher calls (all events up to a root's completion are applied before that root's resolution).
-* `fold(..., with_program=False)` stops after the flat body (no `Program`, no digest) — for fast tests.
+* `fold(..., with_program=False)` stops after the flat body (no `Program`, no digest) — for fast tests; with
+  `check_widths=False` too, the body skips `Builder.finish`'s reinterpretation check (call-match reads only its nodes).
 """
 
 from __future__ import annotations
@@ -89,7 +90,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from verity.circuits.codec import encode_program, program_digest
-from verity.circuits.defs import Builder, CompositeDefinition, bind
+from verity.circuits.defs import Body, Builder, CompositeDefinition, bind
 from verity.circuits.program import Program
 from verity.circuits.refs import Affine, Coll, Refs, array_of, concat, runs, tuple_of
 from verity.circuits.types import Array, RecordType, Type, Value
@@ -234,10 +235,16 @@ class FoldResult:
         return not self.errors and int(getattr(self.report, "unsupported", 0) or 0) == 0
 
 
-def fold(events: Iterable[Event], profile: Profile, *, strict: bool | None = None, with_program: bool = True) -> FoldResult:
-    """`strict` defaults to `profile.accepted`: raise on the first Unsupported / Unresolved instead of recording."""
+def fold(events: Iterable[Event], profile: Profile, *, strict: bool | None = None, with_program: bool = True,
+         check_widths: bool = True) -> FoldResult:
+    """`strict` defaults to `profile.accepted`: raise on the first Unsupported / Unresolved instead of recording.
+    ``check_widths=False`` leaves out `Builder.finish`'s reinterpretation check, which dominates a long capture's fold: the
+    body is then only its nodes, for a reader of their arguments, and makes no `Program`."""
+    if not check_widths and with_program:
+        raise ValueError("fold: a Program is made only from a body whose widths are checked")
     strict = bool(profile.accepted) if strict is None else bool(strict)
     f = _Fold(profile, strict)
+    f.check_widths = check_widths
     return f.run(events, with_program)
 
 
@@ -303,6 +310,7 @@ def _width_of(t: Type) -> int:
 class _Fold:
     def __init__(self, profile: Profile, strict: bool) -> None:
         self.profile, self.strict = profile, strict
+        self.check_widths = True
         self.mem = MemoryModel()
         self.report = ResolutionReport()
         self.notes: list[str] = []
@@ -1287,7 +1295,7 @@ class _Fold:
                     raise FoldError(msg)
                 self._problem("ValuesEmpty", msg, {})
             self.params = self.B.params = self.supplied_inputs.finalise(self.params)
-        body = self.B.finish(out)
+        body = self.B.finish(out) if self.check_widths else Body(self.B.params, out.type, self.B.nodes, out.refs, self.B.offsets)
         all_params, ret_type = self.params, out.type
         defn = CompositeDefinition("Captured", 1, ("PROFILE", "WORKLOAD"), lambda S, _p=all_params, _r=ret_type: (_p, _r), replayer(body),
                                    doc=f"captured from a raw observation log under profile {h.profile_id}",
