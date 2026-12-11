@@ -233,7 +233,7 @@ means = "the challenger's program, which the auditor's device runs"
 
 [[tree]]
 path = "verity/protocols/proof/recursion/"
-means = "one proof system's verifier proved in another's proofs, and the outer prover's release side"
+means = "one proof system's verifier proved in another's proofs, recursion over a spec in Lean (verifier/lean/, core_rec), and the outer prover's release side"
 protocol = true
 
 [[tree]]

@@ -7,7 +7,7 @@
   "security/Proofs/Spot/Sampling/SamplingDesign.lean": "668796aea8d64265ecb516cb4d34723fd590ac4073666a2ef83655bcd0e891fe",
   "security/Proofs/Spot/Sampling/Stratified.lean": "20373524b693c867cf6a4f9533ffce489fbc6904cb9e3ddba770bcd9dc928cb2",
   "security/Proofs/Spot/Sampling/StratifiedMiss.lean": "88727748269a2954007d99d50c21d7bd0e2ce43b707d3d87198dd96901b62615",
-  "security/Proofs/lake-manifest.json": "b0a628c26b11e1976e937194e2b8dd2e4a32080cb63be7101ad892eb80e7e4eb",
+  "security/Proofs/lake-manifest.json": "aa0f4ebad730c6d4fc4bd778d97017c824ad7c4238ba163c641457935a67625d",
   "security/Proofs/lean-toolchain": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632"
  },
  "vectors": [

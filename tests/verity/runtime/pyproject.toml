@@ -19,7 +19,7 @@ inputs = ["verity/__init__.py", "verity/errors.py", "verity/channel.py",
 # (`verity_difftest`) builds in the spec examples' package (`lean/`), with the interface's package and the base packages
 # it requires (under `verity/circuits` and `verity/commitments`), and `verity.lean_process` starts; Lake reads the
 # lakefiles and manifests of the package's other requirements, SPOT's, SPOT[Flock]'s and Flock's verifier.
-          "verity/lean_process.py", "tools/difftest", "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/protocols/lake-manifest.json", "verity/runtime/lean", "verity/circuits",
+          "verity/lean_process.py", "tools/difftest", "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/protocols/lake-manifest.json", "verity/runtime/lean", "verity/protocols/proof/recursion/verifier/lean", "verity/circuits",
           "verity/commitments", "tests/verity/runtime/lean/lakefile.toml",
           "verity/protocols/proof/spot/verifier/lean/lakefile.toml",
           "verity/protocols/proof/spot/verifier/lean/lake-manifest.json",
