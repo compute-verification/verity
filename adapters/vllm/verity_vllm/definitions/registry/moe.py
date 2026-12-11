@@ -50,7 +50,6 @@ from verity.circuits.refs import Coll, array_of, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple
 
 from verity_vllm.definitions.evidence import entry
-from verity_vllm.program.frontend.gemm_targets import REGISTERED
 from verity_vllm.definitions.registry import b1
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry import ref_prims as R
@@ -152,7 +151,7 @@ C_MAGIC = b1.f32c(12582913.0)
 C_NEG_MAGIC_BIAS = b1.f32c(-12583039.0)
 C_LOG2E_HI = b1.f32c(f32_of(0x3FB8AA3B))
 C_LOG2E_LO = b1.f32c(f32_of(0x32A57060))
-_EXPF = entry("expf_logf_capture", REGISTERED["blackwell_consumer"])
+_EXPF = entry("expf_logf_capture", (12, 0))
 EXPF_CONF = ("exact-model-tested: every word of torch.exp's f32 CUDA kernel (exp_kernel_cuda) on cc 12.0 with 188 SMs (torch "
              "2.14.0+cu130) at 4,194,320 inputs, 16 specials (±0, ±inf, a NaN, three subnormals, FLT_MIN, ±1 and five words at "
              "the overflow and underflow edges), 2^21 random bit patterns and 2^21 words with |x| in [2^-30, 2^7), every NaN "
@@ -178,7 +177,7 @@ def NvExpf(B, S, x):
 
 MINUS_126, HALF = 0xC2FC0000, 0x3F000000
 C_MINUS_126 = b1.const(32, MINUS_126)
-_DSV4_CAPTURE = entry("dsv4_moe_capture", REGISTERED["hopper"])
+_DSV4_CAPTURE = entry("dsv4_moe_capture", (9, 0))
 
 
 @composite("Ex2Approx", 1, [], lambda S: ((("t", F32),), F32),
@@ -585,7 +584,7 @@ def MoeRouterSigmoidNorm(B, S, w, v):
                    for k in range(S.TOPK)])
 
 
-_CC12, _CC90 = entry("sigmoid_router_capture", REGISTERED["blackwell_consumer"]), entry("sigmoid_router_capture", REGISTERED["hopper"])
+_CC12, _CC90 = entry("sigmoid_router_capture", (12, 0)), entry("sigmoid_router_capture", (9, 0))
 
 
 @composite("MoeRouterSigmoidBias", 1, ["E", "TOPK", "SCALE", "KERNEL"],
@@ -706,7 +705,7 @@ def MoeExpertGemmW(B, S, x, e, g, w):
 
 SM120_EVIDENCE = ("RTX PRO 6000 (cc 12.0, 188 SMs), vLLM d9105ea80 fused_experts under VLLM_BATCH_INVARIANT=1 (BLOCK 64/64/32, GROUP_SIZE_M 8): "
                   f"DOT=HopperBF16WgmmaDot16_v1 reproduces every w13 and w2 output of a probe's 16 cases "
-                  f"({entry('moe_expert_probe', REGISTERED['blackwell_consumer'])['run_record']}) at "
+                  f"({entry('moe_expert_probe', (12, 0))['run_record']}) at "
                   "E=8, TOPK=2, H=2048, I=1024, M=16 (1,048,576 words per launch) where the Ampere step differs in 428 and 286")
 
 
@@ -751,7 +750,7 @@ def MoeExpertGemmWV2(B, S, x, e, g, w):
 # routed sum over the TOPK slots of a token (`moe_sum_vec_kernel<bf16, int, TOPK, false>`)
 # ---------------------------------------------------------------------------------------------------------
 
-_V4 = entry("glm53_block_fp8_capture", REGISTERED["hopper"], "v4")
+_V4 = entry("glm53_block_fp8_capture", (9, 0), "v4")
 
 SUM_CONF = ("exact-model-tested at TOPK = 8, H = 6144: vLLM d9105ea80's moe_sum (moe_sum_vec_kernel<bf16, int32, 8>) on cc 9.0 "
             "(132 SMs) at vLLM's defaults, inside GLM-5.3's served FusedMoEKernel (349 token rows) and on 8 planted rows (-0s, a tie into "

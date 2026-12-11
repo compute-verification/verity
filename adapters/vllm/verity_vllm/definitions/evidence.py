@@ -1,7 +1,7 @@
 """The evidence the Definitions' conformance texts and the row kernels' provenance records cite, one file a run under `evidence_runs/`
 read into ``EVIDENCE[property][card][run]``: the property is the capture or probe that ran, the card a card file's name
-(`card_files`), and the run ``default`` or, where a property has several runs on one card, its label.  A reader names the hardware
-target whose card ran it (`gemm_targets.GemmTarget`, `card_of`), never the card.  A file holds evidence-store
+(`card_files`), and the run ``default`` or, where a property has several runs on one card, its label.  A reader names the compute
+capability of the target whose card ran it (`card_of`), never the card.  A file holds evidence-store
 art ids under the role each plays (``run_record``, the record a run published; ``art``, its output), record digests, the harness
 commits that ran them and capture dates; `card_files` also gives the GPU card files a binding reads a device's figures from."""
 from __future__ import annotations
@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 from functools import cache
 from pathlib import Path
-from typing import Protocol
 
 EVIDENCE_DIR = Path(__file__).with_name("evidence_runs")
 
@@ -28,10 +27,6 @@ EVIDENCE = _tree(EVIDENCE_DIR)
 NO_GPU = "cpu"
 
 
-class Target(Protocol):
-    compute_capabilities: tuple[tuple[int, int], ...]
-
-
 @cache
 def capability(card: str) -> tuple[int, int]:
     """Card file ``card``'s compute capability."""
@@ -40,25 +35,25 @@ def capability(card: str) -> tuple[int, int]:
     return compute_capability(load_card(card, directory=card_files()))
 
 
-def card_of(prop: str, target: Target | None) -> str:
-    """The card ``prop`` ran on for ``target`` (a `gemm_targets.GemmTarget`): the one card of its runs whose compute capability is one
-    of the target's, or `NO_GPU` for None; refused by name (LookupError) where none or several are."""
-    found = [c for c in EVIDENCE[prop]
-             if (c == NO_GPU if target is None else c != NO_GPU and capability(c) in target.compute_capabilities)]
+def card_of(prop: str, cc: tuple[int, int] | None) -> str:
+    """The card ``prop`` ran on at compute capability ``cc``: the one card of its runs whose capability it is, or `NO_GPU` for None;
+    refused by name (LookupError) where none or several are."""
+    found = [c for c in EVIDENCE[prop] if (c == NO_GPU if cc is None else c != NO_GPU and capability(c) == tuple(cc))]
     if len(found) != 1:
-        raise LookupError(f"property {prop} has {len(found)} cards for target {getattr(target, 'key', target)} among "
-                          f"{sorted(EVIDENCE[prop])}: a reader names the hardware target its evidence ran on")
+        raise LookupError(f"property {prop} has {len(found)} cards at compute capability {cc} among {sorted(EVIDENCE[prop])}: "
+                          "a reader names the compute capability its evidence ran at")
     return found[0]
 
 
-def runs(prop: str, target: Target | None) -> dict[str, dict]:
-    """The runs of ``prop`` on ``target``'s card (`card_of`), by label."""
-    return EVIDENCE[prop][card_of(prop, target)]
+def runs(prop: str, cc: tuple[int, int] | None) -> dict[str, dict]:
+    """The runs of ``prop`` on its card at ``cc`` (`card_of`), by label."""
+    return EVIDENCE[prop][card_of(prop, cc)]
 
 
-def entry(prop: str, target: Target | None, run: str = "default") -> dict:
-    """The file of one run of ``prop`` on ``target``'s card (`card_of`)."""
-    return EVIDENCE[prop][card_of(prop, target)][run]
+def entry(prop: str, cc: tuple[int, int] | None, run: str = "default") -> dict:
+    """The file of one run of ``prop`` on its card at ``cc`` (`card_of`)."""
+    return EVIDENCE[prop][card_of(prop, cc)][run]
+
 
 CARDS = Path("calibration/hardware/cards")
 

@@ -114,7 +114,6 @@ from verity.circuits.refs import array_of, coll_concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
 from verity_vllm.definitions.evidence import entry
-from verity_vllm.program.frontend.gemm_targets import REGISTERED
 from verity_vllm.definitions.registry import dead_free as DF
 from verity_vllm.definitions.registry import sampling as SA
 from verity_vllm.definitions.registry import topp_stages as TS
@@ -143,14 +142,14 @@ PART = 2048
 RESAMPLE_N = ROW
 NEG_INF = SA.NEG_INF_BITS
 _CONF = ("exact-model-tested: vLLM d9105ea80's `rejection_sample` kernels launched on a cc 9.0 GPU at 154,880 logits and five "
-         f"draft tokens, one request of 1 + 5 rows a launch ({entry('sampled_accept_capture', REGISTERED['hopper'])['run_record']}, "
+         f"draft tokens, one request of 1 + 5 rows a launch ({entry('sampled_accept_capture', (9, 0))['run_record']}, "
          "tests/adapters/vllm/tests/properties/sampled_accept_capture_gpu.py): every word they stored for a request inside the "
          "domain is the reference's, and on the requests its replay evaluates "
-         f"({entry('sampled_accept_capture', REGISTERED['hopper'])['replay_run_record']}) `SampledAccept_v1` gives the stored count and tokens; "
+         f"({entry('sampled_accept_capture', (9, 0))['replay_run_record']}) `SampledAccept_v1` gives the stored count and tokens; "
          "the launched PTX and SASS are the ones the Definitions were read from "
          f"({entry('sampled_accept_ptx', None)['run_record']}); on a cc 10.3 GPU (B300) the same launches store the reference's "
          "every word for each request inside the domain, and the launched PTX and SASS are the ones read "
-         f"({entry('sampled_accept_capture', REGISTERED['blackwell_ultra'])['run_record']})")
+         f"({entry('sampled_accept_capture', (10, 3))['run_record']})")
 
 
 def _refuse(b: dict) -> str | None:

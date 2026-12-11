@@ -47,7 +47,6 @@ from verity.circuits.refs import Coll, array_of, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple
 
 from verity_vllm.definitions.evidence import entry
-from verity_vllm.program.frontend.gemm_targets import REGISTERED
 from verity_vllm.definitions.registry import hopper
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry import sparse_mla as M
@@ -58,7 +57,7 @@ from verity_vllm.definitions.registry.prims import BF16, BIT, F32
 from verity_vllm.definitions.registry.ragged_mha_trtllm import check_head_statics
 from verity_vllm.definitions.registry.sparse_mla_split import MufuLg2Ftz
 
-_B300 = entry("glm53_b300_prefill_capture", REGISTERED["blackwell_ultra"])
+_B300 = entry("glm53_b300_prefill_capture", (10, 3))
 _CONF = ("exact-model-tested; B300 (cc 10.3; vLLM d9105ea80's vendored FA4 hd256 2-CTA forward kernel): property "
          "glm53_b300_prefill_capture (record {record}, run {run_record}), 17 masked prefills of 2049 to 32768 keys (varlen, and "
          "contexts of 2048 to 16384 with 4096 or 8192 new), every one of the 360,288,256 output, lse and merged words equal to the "

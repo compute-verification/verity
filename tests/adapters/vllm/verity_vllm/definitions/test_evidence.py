@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import re
-from types import SimpleNamespace
 
 import pytest
 
@@ -66,7 +65,6 @@ def test_files_are_canonical() -> None:
 
 
 def test_card_of_names_one_card_or_refuses() -> None:
-    hopper, ampere = SimpleNamespace(key="hopper", compute_capabilities=((9, 0),)), SimpleNamespace(key="ampere", compute_capabilities=((8, 0),))
-    assert EV.card_of("tf32_k8_step_probe", hopper) == "h200-sxm-141gb" and EV.card_of("sampled_accept_ptx", None) == EV.NO_GPU
-    with pytest.raises(LookupError, match="property tf32_k8_step_probe has 0 cards for target ampere"):
-        EV.card_of("tf32_k8_step_probe", ampere)
+    assert EV.card_of("tf32_k8_step_probe", (9, 0)) == "h200-sxm-141gb" and EV.card_of("sampled_accept_ptx", None) == EV.NO_GPU
+    with pytest.raises(LookupError, match=r"property tf32_k8_step_probe has 0 cards at compute capability \(8, 0\)"):
+        EV.card_of("tf32_k8_step_probe", (8, 0))

@@ -59,7 +59,7 @@ from verity_vllm.definitions.registry import gemm_bias as GB
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry import value_inputs as VI
 from verity_vllm.definitions.registry.hopper import Fa3InvSum
-from verity_vllm.program.frontend.gemm_targets import REGISTERED, GemmTarget, UnregisteredGemmTarget
+from verity_vllm.program.frontend.gemm_targets import GemmTarget, UnregisteredGemmTarget
 
 if TYPE_CHECKING:
     from verity_vllm.program.frontend.target_profile import TargetProfile
@@ -137,7 +137,7 @@ TARGETS: dict[str, dict[str, Any]] = {
                              "pipeline": "HOPPER_BF16_WGMMA_K16's parameters (one group of 16, width 26, floor -133)",
                              "flash_attn_versions": (),
                              "evidence": {"sparse_mla": "glm53_b300_sparse_mla_capture "
-                                                        f"({entry('glm53_dsa_capture', REGISTERED['blackwell_ultra'])['run_record']})"}},
+                                                        f"({entry('glm53_dsa_capture', (10, 3))['run_record']})"}},
 }
 
 

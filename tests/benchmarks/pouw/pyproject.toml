@@ -139,8 +139,6 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_c
           "verity/protocols/registration/verifier/registration.py", "verity/protocols/registration/verifier/site_log.py",
           "verity/protocols/accounting/memory/poub/__init__.py", "verity/device.py",
           "verity/channel.py", "adapters/vllm/verity_vllm/definitions",
-          # the hardware targets (`gemm_targets`) the Definitions cite their evidence by
-          "adapters/vllm/verity_vllm/program/__init__.py", "adapters/vllm/verity_vllm/program/frontend/__init__.py", "adapters/vllm/verity_vllm/program/frontend/gemm_targets.py",
           "benchmarks/harness/verity_bench/__init__.py", "verity/protocols/accounting/compute/pouw/prover/clear/clear_audit.py",
           "verity/protocols/accounting/compute/pouw/prover/clear/clear_work.py",
           "verity/protocols/accounting/compute/pouw/prover/clear/__init__.py",

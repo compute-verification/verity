@@ -63,8 +63,6 @@ inputs = ["verity/lean_process.py", "tests/verity/circuits/stand_in.py", "tests/
           "verity/build.py", "verity/party.py", "verity/protocol.py",
           "verity/circuits", "verity/commitments",
           "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/definitions",
-          # the hardware targets (`gemm_targets`) the Definitions cite their evidence by
-          "adapters/vllm/verity_vllm/program/__init__.py", "adapters/vllm/verity_vllm/program/frontend/__init__.py", "adapters/vllm/verity_vllm/program/frontend/gemm_targets.py",
           "verity/protocols/proof/flock/prover/agreement", "verity/protocols/proof/flock/prover/pod",
           "verity/protocols/proof/flock/prover", "verity/protocols/proof/flock/prover/tool.py",
           "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "verity/protocols/accounting/memory/__init__.py", "verity/protocols/policy/__init__.py", "verity/protocols/policy/training_detection/__init__.py", "verity/protocols/accounting/memory/poub/__init__.py", "verity/protocols/accounting/compute/pouw/__init__.py",

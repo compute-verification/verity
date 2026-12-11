@@ -99,7 +99,6 @@ from verity.circuits.refs import Coll, array_of, broadcast, concat
 from verity.circuits.types import Array, Type
 
 from verity_vllm.definitions.evidence import entry
-from verity_vllm.program.frontend.gemm_targets import REGISTERED
 from verity_vllm.definitions.registry import tf32_wgmma as TW
 
 __all__ = ["BatchedGemm", "BatchedGemmWord", "ChainStep", "CublasSerialSplitKGemm", "CublasSerialSplitKGemmAligned",
@@ -116,14 +115,14 @@ __all__ = ["BatchedGemm", "BatchedGemmWord", "ChainStep", "CublasSerialSplitKGem
            "split_bounds", "train_linear", "train_route", "train_tf32"]
 
 BF16, F32 = Array(16, BL.BIT), Array(32, BL.BIT)
-_CAPTURE = entry("glm53_bf16_gemm_capture", REGISTERED["hopper"])
+_CAPTURE = entry("glm53_bf16_gemm_capture", (9, 0))
 CONFORMANCE = ("exact-model-tested: every output word at K/N statics 6144/{19360,160,256}, 7168/{16160,64,384,2048,1024,512}, "
                "and batched (B 8) 192/512 and 512/256, at the captured M (1, 4, 16, 128, 256; the gates' cuBLAS tier 17, 32, 128, "
                "256), on cc 9.0 with 132 SMs (torch 2.13.0+cu129 on its libcublas.so.12), under vLLM's served default (split counts "
                "2 to 5 each fitting only the stated hypothesis; the absorbs never split) and the split-K-off variant: property "
                f"glm53_bf16_gemm_capture, record {_CAPTURE['record'][:16]}, {_CAPTURE['art']['record']} "
                "(tests/properties/glm53_bf16_gemm_capture_gpu.py)")
-_PROBES = entry("cublas_probes", REGISTERED["blackwell_consumer"])["run_records"]
+_PROBES = entry("cublas_probes", (12, 0))["run_records"]
 CC12_PROBES = f"the probes' run records {', '.join(_PROBES[:-1])} and {_PROBES[-1]}"
 
 
@@ -580,7 +579,7 @@ def attention_bmm(op: str, S: int, D: int, B: int = 1) -> Any:
 #: column-major (the rotation codecs': x.reshape(-1, 64) @ R and y @ R^T per tensor and over all of them, and y @ R^T, z @ R at
 #: 2,048 rows of 512), where cuBLAS launches an unsplit `cutlass_80_tensorop_s1688gemm` kernel (`CONFORMANCE_TF32`)
 TRAIN_TF32 = ((4096, 64, 64), (11264, 64, 64), (301056, 64, 64), (2048, 512, 512))
-_TF32_CAPTURE = entry("tf32_gemm_capture", REGISTERED["blackwell_consumer"])
+_TF32_CAPTURE = entry("tf32_gemm_capture", (12, 0))
 CONFORMANCE_TF32 = ("exact-model-tested: every sampled output word (rows 0, 1, 2, M/2, M - 2 and M - 1, at N 512 the first 160 "
                     "and last 32 columns) of torch.mm of f32 operands under allow_tf32 on cc 12.0 with 188 SMs (torch "
                     "2.14.0+cu130 on cuBLAS 13.1.1.3, deterministic) at each (M, K, N) of `TRAIN_TF32` in all four operand "

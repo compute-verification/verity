@@ -13,8 +13,6 @@ untraced = [
 # the served circuits' Definitions (`verity_vllm.definitions`) its tests import, with the package they sit in
 # and the network attester's runs (`relay_runs`), which the relay check's rows audit outcomes are read on
 inputs = ["verity", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/definitions",
-          # the hardware targets (`gemm_targets`) the Definitions cite their evidence by
-          "adapters/vllm/verity_vllm/program/__init__.py", "adapters/vllm/verity_vllm/program/frontend/__init__.py", "adapters/vllm/verity_vllm/program/frontend/gemm_targets.py",
           "tests/verity/protocols/accounting/network/attester/relay_runs.py"]
 # check runs it as three parts by test id (`lean-suites:verity/protocols/accounting/network/verifier:K/3`, `suites.py`'s
 # `id_part_of`), each collecting every file and running the tests whose node id hashes to K, so that ci.toml's plans spread it
