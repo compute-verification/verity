@@ -40,7 +40,7 @@ from typing import IO, Any
 from verity_vllm.engine import handle, scheduler_step
 from verity_vllm.engine.runner_step import Rank
 
-__all__ = ["SCHEMA", "SERVED", "StepTrace", "load", "parse", "scheduler_config", "step_geometry", "steps"]
+__all__ = ["SCHEMA", "SERVED", "StepTrace", "load", "parse", "record_line", "scheduler_config", "step_geometry", "steps"]
 
 #: `records.schema_ids.STEP_TRACE_SCHEMA`'s string, written here: suites outside the adapter list the files this module
 #: imports one by one (`benchmarks/network_traces` and `benchmarks/serve_tax`, their `[tool.verity.tests] inputs`)
@@ -63,7 +63,8 @@ SPECULATIVE = ("method", "num_speculative_tokens", "num_speculative_tokens_per_b
                "fly_window_size", "fly_entropy_threshold", "fly_entropy_top_k")
 
 
-def _line(rec: dict[str, Any]) -> str:
+def record_line(rec: dict[str, Any]) -> str:
+    """``rec`` as the trace's file holds it: one compact JSON document and its newline."""
     return json.dumps(rec, separators=(",", ":")) + "\n"
 
 
@@ -170,7 +171,7 @@ class StepTrace:
             return
         flush = rec["kind"] in ("step", "header", "window")
         if (lines := self._lines) is None:
-            self._fh.write(_line(rec))
+            self._fh.write(record_line(rec))
             if flush:
                 self._fh.flush()
             return
@@ -187,7 +188,7 @@ class StepTrace:
             rec, flush = item if isinstance(item, tuple) else ("", True)
             if self._failed is None:
                 try:
-                    fh.write(rec if isinstance(rec, str) else _line(rec))
+                    fh.write(rec if isinstance(rec, str) else record_line(rec))
                     if flush:
                         fh.flush()
                 except (OSError, ValueError) as e:
