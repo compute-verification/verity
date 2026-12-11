@@ -235,6 +235,14 @@ theorem card_slotsOf {ord : List ℕ} {n : ℕ} (hord : ord.Perm (List.range n))
     exact ⟨v, Finset.mem_filter.2 ⟨Finset.mem_range.2 hv, by rw [List.getD_eq_getElem _ _ hv]; exact hu⟩,
       by rw [List.getD_eq_getElem _ _ hv]⟩
 
+/-- A subset sampling design's `P_a` reads only how many slots there are: two orders of the units `0, …, n − 1` give the
+units `U` below `n` the same miss. -/
+theorem pa_subset_slotsOf {k n : ℕ} {ns o₁ o₂ : List ℕ} (h₁ : o₁.Perm (List.range n)) (h₂ : o₂.Perm (List.range n))
+    {U : Finset ℕ} (hU : U ⊆ Finset.range n) :
+    (Properties.Spot.oneStageOf (.subset k)).Pa ns (slotsOf o₁ U) =
+      (Properties.Spot.oneStageOf (.subset k)).Pa ns (slotsOf o₂ U) := by
+  simp only [Properties.Spot.oneStageOf, Claims.Sampling.OneStage.Pa, card_slotsOf h₁ hU, card_slotsOf h₂ hU]
+
 /-- In an order of the units `0, …, n − 1`, the units whose places are in `F` have exactly `F`'s places below `n` as
 their slots. -/
 theorem slotsOf_idxOf {ord : List ℕ} {n : ℕ} (hord : ord.Perm (List.range n)) (F : Finset ℕ) :

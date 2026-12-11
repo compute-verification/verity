@@ -308,15 +308,14 @@ theorem slotOrder_sampledDesign {desc : Hash.Msg} {q lj : Lean.Json} {tb : Optio
 
 /-- **The verifier's miss at its slot order is its miss at the registration's**: at `PopMatches`, the `P_a` of the
 slots of units `U` below `n` is the same in the sampling design's slot order and in the registration's, `ordOf`
-(`slotOrder_sampledDesign`; a subset sampling design's reads only how many there are, `card_slotsOf`). -/
+(`slotOrder_sampledDesign`; a subset sampling design's reads only how many there are, `pa_subset_slotsOf`). -/
 theorem pa_slotOrder_ordOf {desc : Hash.Msg} {q lj : Lean.Json} {tb : Option Lean.Json} {n : ℕ}
     {samplingDesign} {kd : ℕ} (hpop : PopMatches desc q n)
     (h : SamplesUnder desc q lj tb n samplingDesign kd) (ns : List ℕ) {U : Finset ℕ} (hU : U ⊆ Finset.range n) :
     (Properties.Spot.oneStageOf samplingDesign).Pa ns (slotsOf (slotOrder samplingDesign n) U) =
       (Properties.Spot.oneStageOf samplingDesign).Pa ns (slotsOf (ordOf desc q) U) := by
   rcases slotOrder_sampledDesign hpop h.1 with ⟨k, rfl⟩ | he
-  · simp only [Properties.Spot.oneStageOf, Claims.Sampling.OneStage.Pa, slotOrder_subset,
-      card_slotsOf (List.Perm.refl (List.range n)) hU, card_slotsOf (ordOf_perm hpop) hU]
+  · exact pa_subset_slotsOf (List.Perm.refl (List.range n)) (ordOf_perm hpop) hU
   · rw [he]
 
 /-- **The sampling design the verifier samples under at a registration**: `sampledDesign`'s, and `subset 0`, which samples no
