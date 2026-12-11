@@ -410,14 +410,19 @@ def test_the_header_supplies_the_configuration_a_profile_does_not_state(memory):
         assert r.weights_type == own.weights_type == b1.weights_type(C) and r.report.by_spec == own.report.by_spec
 
 
-def test_a_fold_that_leaves_out_the_width_check_has_the_checked_body_s_nodes_and_makes_no_program(memory):
+def test_a_fold_that_leaves_out_the_width_check_has_the_checked_body_s_nodes_and_a_program_s_fold_checks_them(memory, monkeypatch):
+    unchecked = []
+    real = fold_mod.Body
+    monkeypatch.setattr(fold_mod, "Body", lambda *a: unchecked.append(1) or real(*a))
     checked = fold(toy_log(), toy_profile(), strict=True, with_program=False)
+    assert not unchecked
     nodes = fold(toy_log(), toy_profile(), strict=True, with_program=False, check_widths=False)
+    assert len(unchecked) == 1
+
     def shape(body):
         return [(n.fn.id, [(a.type, repr(a.refs)) for a in n.args]) for n in body.nodes], repr(body.ret), body.offsets
     assert shape(nodes.body) == shape(checked.body)
-    with pytest.raises(ValueError, match="widths are checked"):
-        fold(toy_log(), toy_profile(), strict=True, check_widths=False)
+    assert fold(toy_log(), toy_profile(), strict=True, check_widths=False).program is not None and len(unchecked) == 1
 
 
 #: what reads as no document: a null, and each empty or zero value

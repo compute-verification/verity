@@ -74,8 +74,7 @@ Implementation notes
   the hint's last module component or the specialization's base id.  Names are outside the digest.
 * Memory events (`StorageAlloc`/`StorageFree`) recorded during a step are applied in log order relative to the
   top-level dispatcher calls (all events up to a root's completion are applied before that root's resolution).
-* `fold(..., with_program=False)` stops after the flat body (no `Program`, no digest) — for fast tests; with
-  `check_widths=False` too, the body skips `Builder.finish`'s reinterpretation check (call-match reads only its nodes).
+* `fold(..., with_program=False)` stops after the flat body (no `Program`, no digest) — for fast tests.
 """
 
 from __future__ import annotations
@@ -235,16 +234,11 @@ class FoldResult:
         return not self.errors and int(getattr(self.report, "unsupported", 0) or 0) == 0
 
 
-def fold(events: Iterable[Event], profile: Profile, *, strict: bool | None = None, with_program: bool = True,
-         check_widths: bool = True) -> FoldResult:
-    """`strict` defaults to `profile.accepted`: raise on the first Unsupported / Unresolved instead of recording.
-    ``check_widths=False`` leaves out `Builder.finish`'s reinterpretation check, which dominates a long capture's fold: the
-    body is then only its nodes, for a reader of their arguments, and makes no `Program`."""
-    if not check_widths and with_program:
-        raise ValueError("fold: a Program is made only from a body whose widths are checked")
+def fold(events: Iterable[Event], profile: Profile, *, strict: bool | None = None, with_program: bool = True, check_widths: bool = True) -> FoldResult:
+    """`strict` defaults to `profile.accepted`: raise on the first Unsupported / Unresolved instead of recording. Without a `Program`,
+    ``check_widths=False`` leaves out `Builder.finish`'s reinterpretation check, for a reader of the body's nodes alone (call-match)."""
     strict = bool(profile.accepted) if strict is None else bool(strict)
-    f = _Fold(profile, strict)
-    f.check_widths = check_widths
+    f = _Fold(profile, strict, check_widths or with_program)
     return f.run(events, with_program)
 
 
@@ -308,9 +302,8 @@ def _width_of(t: Type) -> int:
 
 
 class _Fold:
-    def __init__(self, profile: Profile, strict: bool) -> None:
-        self.profile, self.strict = profile, strict
-        self.check_widths = True
+    def __init__(self, profile: Profile, strict: bool, check_widths: bool = True) -> None:
+        self.profile, self.strict, self.check_widths = profile, strict, check_widths
         self.mem = MemoryModel()
         self.report = ResolutionReport()
         self.notes: list[str] = []
