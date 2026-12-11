@@ -118,6 +118,7 @@ from verity.circuits.ops.boolean import gemm as BG
 
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
+from tests.properties.capture_run import cc_major as _cc_major
 from verity_vllm.definitions.registry import cublas_bf16 as CB
 from verity_vllm.definitions.registry import ll_bf16 as LL
 from verity_vllm.engine.env import served_defaults
@@ -518,12 +519,6 @@ def expected_kernel(M: int, model: str = "glm53", cc_major: int = 9) -> dict[str
     m = MODELS[model]
     kind, st = (BC.dispatch_sm100f if cc_major == 10 else BC.dispatch_sm90)(M, m.hidden, m.experts)
     return {"kind": kind, **st}
-
-
-def _cc_major() -> int:
-    import torch
-
-    return torch.cuda.get_device_capability()[0]
 
 
 def absorb_weights(kv_b):

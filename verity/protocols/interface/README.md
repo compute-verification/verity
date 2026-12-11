@@ -108,8 +108,7 @@ own profile type and JSON.
 ## The registration log
 
 The registration log's check (`Core.Registration`) is registration's, the accounting protocol that runs once
-before any challenge: [`../registration/README.md`](../registration/README.md). The example Site
-its example registers is here (`CoreProtocol/SiteExample.lean`).
+before any challenge: [`../registration/README.md`](../registration/README.md).
 
 ## Properties
 
@@ -154,7 +153,7 @@ said first.
 
 `build S pp p x given` is party `p`'s algorithm for the spec `S` at public parameters `pp`: one loop
 (`Order.walk`), the same for every party and every spec. Given the messages its device has received and sent, each
-with the device's timestamp, and the device (`Core.Device`: its clock, its coins, what it keeps between runs, its
+with the device's timestamp, and the device (`Core.Capabilities`: its clock, its coins, what it keeps between runs, its
 programs), it answers with one `Core.Move`: send a message, flip coins, wait (until a time, or for a message), give the
 run's bit, abort, or done. What the loop holds a party to:
 

@@ -2,10 +2,10 @@ module
 
 public import CoreAccount
 public import CoreProtocol.Example
-public import CoreProtocol.SiteExample
+public import CoreSiteExample
 meta import CoreAccount
 meta import CoreProtocol.Example
-meta import CoreProtocol.SiteExample
+meta import CoreSiteExample
 
 /-!
 # The example protocol's account, and the rows of one node

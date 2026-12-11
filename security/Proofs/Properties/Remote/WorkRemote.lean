@@ -35,7 +35,7 @@ open Lean (Json)
 at 0** for `RunHeld` of its run up to its bit at the parameters it takes from the statement, on the statement's
 outputs, on every device family and for every fuel. -/
 theorem listedHoldsOf (same : List String) (ties : List Composition.Tie) (pp : Json) (x : Composition.Stated)
-    (device : Party → Nat → Device) (fuel : Nat) :
+    (device : Party → Nat → Capabilities) (fuel : Nat) :
     (Remote.V1.workOf same ties).listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, (Remote.V1.workOf same ties).paramsIn pp x = .ok q ∧
         RunHeld q x.outputs (resultOf run.log)) 0 :=
@@ -74,7 +74,7 @@ theorem remoteHolds : RemoteHolds := fun pp x device fuel =>
 at 0 for each matrix multiplication inside**: for `MembersHeld` of its run up to its bit at the parameters it takes
 from the statement, on every device family and for every fuel. -/
 theorem listedMembersHoldOf (same : List String) (ties : List Composition.Tie) (pp : Json) (x : Composition.Stated)
-    (device : Party → Nat → Device) (fuel : Nat) :
+    (device : Party → Nat → Capabilities) (fuel : Nat) :
     (Remote.V1.workOf same ties).listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, (Remote.V1.workOf same ties).paramsIn pp x = .ok q ∧ MembersHeld q (resultOf run.log)) 0 :=
   listedSound (Remote.V1.workOf same ties) (fun q _ R => MembersHeld q R)

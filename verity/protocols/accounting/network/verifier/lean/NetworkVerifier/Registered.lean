@@ -1,7 +1,7 @@
 module
 
-public import CoreProtocol.Site
-meta import CoreProtocol.Site
+public import CoreSite
+meta import CoreSite
 
 /-!
 # The network attester's link and key, read from the registered hardware

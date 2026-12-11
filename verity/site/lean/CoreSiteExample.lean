@@ -1,7 +1,7 @@
 module
 
-public import CoreProtocol.Site
-meta import CoreProtocol.Site
+public import CoreSite
+meta import CoreSite
 
 /-!
 # An example Site: one node's onsite site

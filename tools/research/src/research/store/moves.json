@@ -5578,6 +5578,12 @@
         "security/Proofs/Properties/Spec/StatedSound.lean": "security/Proofs/Properties/Spec/AdaptiveSound.lean",
         "security/Proofs/Properties/Spec/StatedSoundMany.lean": "security/Proofs/Properties/Spec/AdaptiveSoundMany.lean"
       }
+    },
+    {
+      "paths": {
+        "verity/protocols/interface/CoreProtocol/Site.lean": "verity/site/lean/CoreSite.lean",
+        "verity/protocols/interface/CoreProtocol/SiteExample.lean": "verity/site/lean/CoreSiteExample.lean"
+      }
     }
   ]
 }

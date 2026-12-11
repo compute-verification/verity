@@ -1,13 +1,13 @@
 module
 
 public import CoreProtocol.Protocol
-public import CoreProtocol.Site
-public import CoreProtocol.SiteExample
+public import CoreSite
+public import CoreSiteExample
 public import RegistrationLog.SiteCheck
 public import Base.Hash
 meta import CoreProtocol.Protocol
-meta import CoreProtocol.Site
-meta import CoreProtocol.SiteExample
+meta import CoreSite
+meta import CoreSiteExample
 meta import RegistrationLog.SiteCheck
 meta import Base.Hash
 

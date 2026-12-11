@@ -28,7 +28,7 @@ open Lean (Json)
 0** for `RunHeld` of its run up to its bit at the parameters it takes from the statement, on every device family and
 for every fuel. -/
 theorem listedHoldsOf (hm : CallerCheckSound) (same : List String) (ties : List Composition.Tie) (pp : Json)
-    (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+    (x : Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat) :
     (Remote.V1.sampledOf same ties).listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, (Remote.V1.sampledOf same ties).paramsIn pp x = .ok q ∧ RunHeld q (resultOf run.log)) 0 :=
   listedSound (Remote.V1.sampledOf same ties) (fun q _ R => RunHeld q R)

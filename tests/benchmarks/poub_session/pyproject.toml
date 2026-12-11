@@ -79,7 +79,7 @@ inputs = ["verity/lean_process.py", "verity/protocols/accounting/memory/poub/pro
           "benchmarks/harness/verity_bench/kit_report.py", "benchmarks/harness/verity_bench/settings.py", "tools/config/verity_config",
           # the ledger and credit checks' Lean verifier, `spot-verifier` (`coins.lean_answer`), with the
           # interface its package requires
-          "verity/protocols/proof/spot", "verity/protocols/interface", "verity/protocols/accounting/verifier/lean",
+          "verity/protocols/proof/spot", "verity/protocols/interface", "verity/site/lean", "verity/protocols/accounting/verifier/lean",
           # test_challengers.py: challengers.Gate against the auditor device's gate, its sessions served by serve.py
           "verity/protocols/run/verifier/live_challenger/auditor.py", "verity/protocols/run/verifier/live_challenger/host.json", "verity/protocols/run/verifier/live_challenger/serve.py",
           "tests/verity/protocols/run/verifier/live_challenger/stub_serve.py",

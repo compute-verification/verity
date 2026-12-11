@@ -61,7 +61,7 @@ end Log
 def programRefusal (id name : String) : String := s!"device: it has no function {name} of {id}"
 
 /-- What a party's device gives it at a move. -/
-structure Device where
+structure Capabilities where
   /-- `n` fresh bytes, or none where the device has yet to flip them. -/
   randomness : Nat → Option ByteArray := fun _ => none
   /-- Its clock's reading. -/
@@ -139,7 +139,7 @@ inductive Step where
 /-- **A party's step at a round** it is a party to, the entry `held.size` of the order of a run of the spec `id`. It
 checks the sender, the size and the deadline of a message it receives. Where the message is its own to send, it
 waits for its clock where the message has an earliest time, and computes it with the message's function. -/
-def Message.step {W : Type} (m : Message W) (p : Party) (device : Device) (id : String) (parties : List Party)
+def Message.step {W : Type} (m : Message W) (p : Party) (device : Capabilities) (id : String) (parties : List Party)
     (given : p.Reads W) (log : Log) (held : Held) : Step :=
   let place := held.size
   let base := held.base m.since
@@ -169,7 +169,7 @@ def Message.step {W : Type} (m : Message W) (p : Party) (device : Device) (id : 
 /-- **A party's move at a run's last round**, the entry `held.size` of the order: a message it received that the
 order never reached is the verifier's refusal, and any other party's abort. The run's bit is the verifier's entry to
 no one there. -/
-def lastMove (p : Party) (device : Device) (id : String) (check : View Unit → V Unit) (log : Log) (held : Held) :
+def lastMove (p : Party) (device : Capabilities) (id : String) (check : View Unit → V Unit) (log : Log) (held : Held) :
     Move :=
   let place := held.size
   if p != .verifier then
@@ -193,7 +193,7 @@ It skips a round it is no party to, and at any other it takes its step (`Message
 it is the same loop over that spec's order, on that run's log (`build_run`). While it waits in a run (`waits`), it
 goes on into the runs that follow, and it stops at the next round. At the last round it makes its last move
 (`lastMove`). -/
-def Order.walk {W : Type} (p : Party) (device : Device) :
+def Order.walk {W : Type} (p : Party) (device : Capabilities) :
     Order W → String → List Party → p.Reads W → Log → Held → (waits : Option Waits) → Move
   | .round m next, id, parties, given, log, held, waits =>
     if !m.holds p then (next none).walk p device id parties given log (held.push none) waits
@@ -216,7 +216,7 @@ def Order.walk {W : Type} (p : Party) (device : Device) :
     else lastMove p device id check log held
 
 /-- A party's algorithm: its next move, from what it holds and what its device gives it. Its state is what it holds. -/
-abbrev Algorithm := Log → Device → Move
+abbrev Algorithm := Log → Capabilities → Move
 
 /-- **`build`**: party `p`'s algorithm in the protocol of `S` at `pp`, on a statement and what the party is given. It
 is the loop over `S`'s order. It reads `S` and `pp` and nothing else. -/
@@ -226,7 +226,7 @@ def build (S : Spec) (pp : S.Params) (p : Party) (x : S.Statement) (given : p.Re
 /-- **At a run of an imported spec, the loop is `build` of that spec**, on the run's log, right where the run is
 used. -/
 theorem build_run (S : Spec) (pp : S.Params) (x : S.Statement) {W : Type} (input : W → S.Input) (next : Order W)
-    (p : Party) (device : Device) (id : String) (parties : List Party) (given : p.Reads W) (log : Log) (held : Held)
+    (p : Party) (device : Capabilities) (id : String) (parties : List Party) (given : p.Reads W) (log : Log) (held : Held)
     (waits : Option Waits) :
     (S.run pp x input next).walk p device id parties given log held waits =
       match (if S.parties.contains p then
@@ -293,14 +293,14 @@ earliest in the order does (`firstMove`), a tie going to the party `Party.ahead`
 waits for its clock, that is one wait. The run ends at the verifier's
 bit of the run itself, which is its value. It ends with the value 0 where a party aborts or no party moves. Any
 algorithm can stand for a party; `build` gives the honest one. -/
-def interaction (parties : List Party) (algorithm : Party → Algorithm) (device : Party → Nat → Device) (fuel : Nat) :
+def interaction (parties : List Party) (algorithm : Party → Algorithm) (device : Party → Nat → Capabilities) (fuel : Nat) :
     Run :=
   go fuel {}
 where
   /-- What `p` holds of the run, on its own clock. -/
   holds (run : Run) (p : Party) : Log := (run.log.of p).map fun e => { e with time := (device p e.time).now }
   /-- `p`'s device now, with what the run has had it store. -/
-  now (run : Run) (p : Party) : Device :=
+  now (run : Run) (p : Party) : Capabilities :=
     let d := device p (run.log.size + run.waits)
     { d with kept := fun id => ((run.kept.find? fun k => k.1 == p && k.2.1 == id).map (·.2.2)).or (d.kept id) }
   go : Nat → Run → Run
@@ -337,7 +337,7 @@ variable (S : Spec)
 
 /-- **The honest run** of `S` at `pp` on the statement `x`: every party runs the algorithm `build` gives it, on what
 `given` gives it. -/
-def honest (pp : S.Params) (x : S.Statement) (given : (p : Party) → p.Reads S.Input) (device : Party → Nat → Device)
+def honest (pp : S.Params) (x : S.Statement) (given : (p : Party) → p.Reads S.Input) (device : Party → Nat → Capabilities)
     (fuel : Nat) : Run :=
   interaction S.parties (fun p => build S pp p x (given p)) device fuel
 

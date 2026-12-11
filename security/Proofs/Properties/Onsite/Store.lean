@@ -99,7 +99,7 @@ theorem bandwidthTied_of_accepted {q : Poub.P2RunSpec.Params} {x : Composition.S
 
 /-- **PoUS's entry, as on site's list holds it, is sound at 0** for `SpaceTied` of the parameters it takes from the
 statement. -/
-theorem spaceTied_listed (pp : Json) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+theorem spaceTied_listed (pp : Json) (x : Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat) :
     Core.Onsite.space.listed.spec.SoundFor pp x device fuel
       (fun _ => ∃ q, Core.Onsite.space.paramsIn pp x = .ok q ∧ SpaceTied x.values q) 0 :=
   Properties.Remote.listedSound Core.Onsite.space (fun q x _ => SpaceTied x.values q)
@@ -108,7 +108,7 @@ theorem spaceTied_listed (pp : Json) (x : Composition.Stated) (device : Party �
 
 /-- **PoUB's entry, as on site's list holds it, is sound at 0** for `BandwidthTied` of the parameters it takes from
 the statement. -/
-theorem bandwidthTied_listed (pp : Json) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+theorem bandwidthTied_listed (pp : Json) (x : Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat) :
     Core.Onsite.bandwidth.listed.spec.SoundFor pp x device fuel
       (fun _ => ∃ q, Core.Onsite.bandwidth.paramsIn pp x = .ok q ∧ BandwidthTied x.values q) 0 :=
   Properties.Remote.listedSound Core.Onsite.bandwidth (fun q x _ => BandwidthTied x.values q)
