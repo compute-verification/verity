@@ -19,6 +19,7 @@ from verity_vllm.definitions.registry.ragged_mha_trtllm import (
     RaggedMhaContextTrtllm,
     RaggedMhaTrtllm,
 )
+from verity_vllm.engine.profiles.family_facts import PY_ENTRIES
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns.dsa_cache import (
     _module,
@@ -46,7 +47,7 @@ from verity_vllm.observe.fold.tree import TreeNode
 
 #: the launches of the dense prefill in an attention module, after its first (`rotary_embedding`)
 DENSE_PREFILL_OPS = ("cat", "mul", "gather_and_maybe_dequant_cache", "merge_attn_states")
-RAGGED_OP = "py.trtllm_ragged_attention_deepseek.default"
+RAGGED_OP = PY_ENTRIES["dense_mha_prefill"]["op"]
 #: `log2_lse_to_ln`'s factor, the f32 the multiply reads
 LN2 = 0.6931471805599453
 NH, DN, DR, DV, KVL = 8, 192, 64, 256, 512
@@ -78,7 +79,8 @@ def _prefill(node: TreeNode, ctx: StepContext, M: int) -> list[tuple[str, int, i
 
 @dataclass
 class DsaDensePrefill:
-    """The dense MHA prefill of an attention module whose ``rotary_embedding`` (GPT-J) the step ran: bound where the target's
+    """The dense MHA prefill of the module whose ``rotary_embedding`` (GPT-J) the step ran, the MLA attention's q_pe (the indexer's
+    rotations run inside its fused kernels, so no other DSA launch is a GPT-J ``rotary_embedding``): bound where the target's
     ``dense_mha_prefill`` is ``trtllm_ragged``, else each of its launches refused by this name with the target's reason."""
 
     name = "dsa.dense_prefill"
@@ -88,7 +90,7 @@ class DsaDensePrefill:
             return None
         name, attn = op_name(node.op), _module(node).removesuffix(".rotary_emb")
         dense = _state(ctx).setdefault("dense_prefill", {})
-        if name == "rotary_embedding" and attn.endswith("self_attn") and bound_args(node).get("is_neox") is False:
+        if name == "rotary_embedding" and bound_args(node).get("is_neox") is False:
             dense[attn] = {}
         elif (node.op != RAGGED_OP and name not in DENSE_PREFILL_OPS) or attn not in dense:
             return None
