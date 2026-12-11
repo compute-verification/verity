@@ -2,12 +2,12 @@
 """The loop's benchmark: what one request to the Lean process that hosts a party costs as its run grows (`move`, a `next`,
 and `hold`, at `n` entries of the order passed; `inside`, the same with those entries in runs inside), and the memory
 specs' runs on real clocks, the verifier and the memory attester in this process and the prover in one of its own over
-TCP on the loopback interface (`pous`, `wipe`, `p2`, and `p2-devices` on the devices a deployment binds).
+TCP on the loopback interface (`pous`, `wipe`, `p2`, and `wipe-devices` and `p2-devices` on the devices a deployment binds).
 Prints one JSON object. `--guard` runs each of the three at its smallest size on the simulated clock in place of the
 numbers, and exits 0 where each is accepted and each party sent the model's messages (`guard`). What builds each run
 is `tests/benchmarks/loop/loop_runs.py`'s `RUNS`, loaded by file.
 
-    verity bench loop [--only move,inside,pous,wipe,p2,p2-devices] [--runs N] [--guard]
+    verity bench loop [--only move,inside,pous,wipe,wipe-devices,p2,p2-devices] [--runs N] [--guard]
 """
 
 from __future__ import annotations
