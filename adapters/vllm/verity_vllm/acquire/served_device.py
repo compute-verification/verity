@@ -12,7 +12,7 @@ A Build vouches for its own device only.  What the served Program binds is the d
 
 A device without one of them is refused with every missing binding by name (`device_of`), never bound to another device's.  A served
 target is held to its card file first (`card_of`: the card record whose `driver` holds the name the device reports,
-`verity.device.load_card`): a device whose compute capability or SM count is not its card's is refused, naming each field, both
+`verity.site.device.load_card`): a device whose compute capability or SM count is not its card's is refused, naming each field, both
 values and the card file, and a name no record holds is refused.
 
 FA2 (vllm-flash-attn 506341a1 `mha_varlen_fwd`, at the `num_splits = 0` vLLM's FA2 metadata passes) runs a launch whose every
@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import numpy as np
-from verity.device import compute_capability, load_card
+from verity.site.device import compute_capability, load_card
 
 from verity_vllm.acquire import inductor_templates as T
 from verity_vllm.acquire.inductor_templates import Unmodelled, bound

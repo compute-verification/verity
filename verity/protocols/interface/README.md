@@ -44,14 +44,14 @@ and refusal text; the difftest harness builds it by name. `Answer.canonical` wri
 ```
 
 Canonical JSON has integers only. Write probabilities and δ as `Core.Ratio` strings (`"n/d"` in lowest terms, or `"n"`,
-Python's `str(Fraction)`). `publicJson` never writes `null`.
+Python's `str(Fraction)`; the base package's `Base.Ratio`). `publicJson` never writes `null`.
 
 A protocol that consumes another's answer reads it with `Answer.ofJson` and its profile with `Integrity.ofJson`. Each
 accepts only what `toJson` writes (re-encoding must give the same canonical JSON) and only the shapes `answer` returns:
 an `accept` has no reason and both its public outputs and its profile, while a refusal has a reason and neither.
 
-`Protocol`, `Profile` and `Ratio` are the package's spec (`layers` in `lean-audit.json`): a property's statement may read
-them, and they import only Lean's JSON, the base package's bytes and canonical JSON, and one another. `Verdict`, `Ratio` and the
+`Protocol` and `Profile` are the package's spec (`layers` in `lean-audit.json`): a property's statement may read
+them, and they import only Lean's JSON, the base package's bytes, canonical JSON and ratios, and one another. `Verdict`, `Ratio` and the
 profile's types derive `DecidableEq`.
 
 ## The command line (`CoreProtocol/Cli.lean`), the same for every protocol
@@ -80,7 +80,8 @@ passes the bytes, and the verifier holds each under the SHA-512 it computes itse
 only by the digest of its own bytes. The check names each file by a digest its parameters or evidence carry, and the
 lookup is the check that the file is the committed one. `BlobProtocol.answer` is `Protocol.answer` with `checkBlobs` on
 the caller's blobs. `toProtocol` is the protocol on no blobs, so a composition of `Protocol`s takes it unchanged.
-`Protocol` and `Protocol.answer` don't change, and a protocol that reads no blobs needs none of this.
+`Protocol` and `Protocol.answer` don't change, and a protocol that reads no blobs needs none of this; where a
+`BlobProtocol` is asked for, it is one whose check ignores them (`Protocol.withoutBlobs`, a coercion).
 
 `BlobProtocol.main`'s command line is `Protocol.main`'s, with `check PARAMS COMMITMENT EVIDENCE [BLOB ...]` (each blob a
 file) and a `serve` case that may carry `"blobs": ["<hex>", ...]` (absent: none). `CoreProtocol/BlobsExample.lean` is
@@ -153,7 +154,7 @@ said first.
 
 `build S pp p x given` is party `p`'s algorithm for the spec `S` at public parameters `pp`: one loop
 (`Order.walk`), the same for every party and every spec. Given the messages its device has received and sent, each
-with the device's timestamp, and the device (`Core.Device`: its clock, its coins, what it keeps between runs, its
+with the device's timestamp, and the device (`Core.Capabilities`: its clock, its coins, what it keeps between runs, its
 programs), it answers with one `Core.Move`: send a message, flip coins, wait (until a time, or for a message), give the
 run's bit, abort, or done. What the loop holds a party to:
 

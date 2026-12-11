@@ -253,13 +253,16 @@ def test_alone_is_held_to_replay_one_read_from_its_private_directory_and_keeps_i
             rid = self.queued.pop()
             return [SimpleNamespace(finished=True, request_id=rid, outputs=[SimpleNamespace(token_ids=[7, 9])])]
 
-    monkeypatch.setattr(L.R, "engine", lambda *a: Engine())
+    lines = []
+    monkeypatch.setattr(L.R, "engine", lambda line, *a: lines.append(line) or Engine())
+    (out / "record").mkdir(parents=True)
+    (out / "record" / "meta.json").write_text(json.dumps({"server_argv": ["--model", "ck"]}))
     (out / "replay-1").mkdir(parents=True)
     rp.mkdir(parents=True)
     (out / "replay-1" / "replay.json").write_text(json.dumps({"private": str(rp)}))
     L.R.write_tokens(rp, {"r0": [7, 0], "r1": [7, 9]})
     a = SimpleNamespace(model="qwen3-8b", out=str(out), requests=2, private=str(private))
-    assert L.alone(a) == 0
+    assert L.alone(a) == 0 and lines == [["--model", "ck"]]
     res = json.loads((out / "alone" / "alone.json").read_text())
     assert res["requests_tokens_differing"] == 2 and res["against_replay"]["requests_tokens_differing"] == 1
     assert (private / "alone" / "alone_tokens.jsonl.gz").is_file() and not list(out.rglob("*tokens*"))

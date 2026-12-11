@@ -24,7 +24,7 @@ open Lean (Json)
 
 /-- **The wipe's entry, as on site's list holds it, is sound at 0** for `RunHeld` of its run up to its bit at the
 parameters it takes from the statement, on every device family and for every fuel. -/
-theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat) :
     Core.Onsite.wiped.listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, Core.Onsite.wiped.paramsIn pp x = .ok q ∧ RunHeld q (resultOf run.log)) 0 :=
   Properties.Remote.listedSound Core.Onsite.wiped (fun q _ R => RunHeld q R) (fun q x => entryHolds q x) pp x device
@@ -33,7 +33,7 @@ theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat
 /-- **The list of on site's entries is sound at 0** for `RunHeld` of the wipe's run inside it, at place 6, up to its
 bit, at the parameters the wipe's entry takes from its statement, on every device family and for every fuel. -/
 def ListHolds : Prop :=
-  ∀ (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device)
+  ∀ (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Capabilities)
     (fuel : Nat),
     (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, Core.Onsite.wiped.paramsIn pp.2.2.2.2.2.2.1 x.2.2.2.2.2.2.1 = .ok q ∧

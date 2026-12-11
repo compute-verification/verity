@@ -1,6 +1,6 @@
 /-
 SPOT over Flock's plain run as a spec: `Spot.RunSpec.spec` at `VStar.FlockPlainRun.spec`, with SPOT over Flock's run's
-statement (`SpotFlockRun.Statement`).
+statement (`SpotFlockRun.Audited`).
 -/
 module
 
@@ -16,7 +16,7 @@ namespace VStar.SpotFlockPlainRun
 open Flock
 
 /-- SPOT's statement of the files `files` for a level of `k` units under the plain setup. -/
-def statementOf : FlockRun.Params → Array (String × ByteArray) → Nat → V SpotFlockRun.Statement :=
+def statementOf : FlockRun.Params → Array (String × ByteArray) → Nat → V SpotFlockRun.Audited :=
   SpotFlockRun.statementBy FlockPlainRun.plainSetup
 
 def spec : Core.Spec :=

@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 
 from tests.properties import glm53_b300_attn_probe_gpu as PR
+from tests.properties.capture_run import bf16_words
 
 NH, DV, DR, NOPE, TOPK, BLOCK = 8, 512, 64, 192, 2048, 64
 SCALE = (NOPE + DR) ** -0.5
@@ -37,13 +38,8 @@ def operands(seed: int = 20261209) -> dict[str, np.ndarray]:
     """The bf16 cache rows (kv_c ++ k_pe) and, per batch, the rows' indices and q, as bf16 words; row magnitudes vary over e4m3's
     range, its subnormals included."""
     rng = np.random.default_rng(seed)
-
-    def bf16(x: np.ndarray) -> np.ndarray:
-        b = np.ascontiguousarray(x, dtype=np.float32).view(np.uint32)
-        return ((b + 0x7FFF + ((b >> 16) & 1)) >> 16).astype(np.uint16)
-
     mag = np.exp(rng.normal(0.0, 1.2, (ROWS, 1)))
-    out: dict[str, np.ndarray] = {"rows": bf16(rng.standard_normal((ROWS, DV + DR)) * mag)}
+    out: dict[str, np.ndarray] = {"rows": bf16_words(rng.standard_normal((ROWS, DV + DR)) * mag)}
     v = 0
     for B in BATCHES:
         n = [VALID[(v + i) % len(VALID)] for i in range(B)]
@@ -52,7 +48,7 @@ def operands(seed: int = 20261209) -> dict[str, np.ndarray]:
         for i, k in enumerate(n):
             idx[i, :k] = rng.choice(ROWS, k, replace=False)
         out[f"b{B}_idx"] = idx
-        out[f"b{B}_q"] = bf16(rng.standard_normal((B, NH, DV + DR)) * np.exp(rng.normal(0.0, 0.8, (B, NH, 1))))
+        out[f"b{B}_q"] = bf16_words(rng.standard_normal((B, NH, DV + DR)) * np.exp(rng.normal(0.0, 0.8, (B, NH, 1))))
     return out
 
 

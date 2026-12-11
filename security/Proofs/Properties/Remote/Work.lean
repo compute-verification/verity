@@ -63,7 +63,7 @@ theorem planOf_plan {pp : RunSpec.After} {salt : Spot.Challenger.LiveCommitment}
 
 /-- **An accepting walk of the run after serving read its messages and they decode**, the run inside ended with the
 verifier's accept, and the last round's check accepts. -/
-theorem walk_accept {pp : RunSpec.After} {x : Json} {M : Log} {d : Device} {q : Nat}
+theorem walk_accept {pp : RunSpec.After} {x : Json} {M : Log} {d : Capabilities} {q : Nat}
     (h : build spec pp .verifier x () M d = .output [] q (.ok ())) :
     ∃ kept sent coins opening claimed : Entry,
       M.message RunSpec.KEPT = some kept ∧ M.message RunSpec.RUN = some sent ∧
@@ -209,7 +209,7 @@ theorem noiseOf_at {p : Pass} {tid pos : Nat} {rows cols : List Nat} {r : UnitRe
   simp [ht, getElem!_def, hr]
 
 /-- An accepting walk of the unit read the prover's files at place 0, and its check accepts them. -/
-theorem unit_walk {x : MatmulSpec.Statement} {M : Log} {d : Device} {q : Nat}
+theorem unit_walk {x : MatmulSpec.Statement} {M : Log} {d : Capabilities} {q : Nat}
     (h : build MatmulSpec.spec () .verifier x () M d = .output [] q (.ok ())) :
     ∃ e, M.message 0 = some e ∧ MatmulSpec.check x e.bytes = .ok () := by
   simp only [build, MatmulSpec.spec, MatmulSpec.order] at h

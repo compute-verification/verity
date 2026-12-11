@@ -306,8 +306,31 @@ FAMILY_FACTS: dict[str, dict[str, Any]] = {
         "moe_width_key": "moe_intermediate_size",
         "moe_width_provenance": f"{_DSV2}:376 FusedMoE(intermediate_size=config.moe_intermediate_size); intermediate_size is the dense layers' width "
                                 f"({_DSA}:101-108)",
+        # the family's Python entry points whose kernels no dispatcher call carries on cc 10.x (`observer.PY_ENTRY_PATHS`), by role
+        "py_entries": {
+            "fused_q": {"op": "py.fused_q_cutedsl.default", "site": ("vllm.models.deepseek_v32.nvidia.ops.fused_q_cutedsl", "fused_q_cutedsl"),
+                        "provenance": "vllm/models/deepseek_v32/common/kernels.py:876-892 fused_q calls fused_q_cutedsl by module attribute "
+                                      "at capability >= 100"},
+            "dense_mha_prefill": {"op": "py.trtllm_ragged_attention_deepseek.default",
+                                  "site": ("flashinfer.prefill", "trtllm_ragged_attention_deepseek"),
+                                  "provenance": "the MLA TRTLLM_RAGGED prefill backend calls FlashInfer's ragged MHA for this family's "
+                                                "dense prefill (forward_mha)"},
+        },
+        # (module, class) of the attention whose breakable capture drops its KV writes and of the MTP drafter whose gathered top-k rows
+        # its replayed passes lose: what `engine.captured_kv_writes` wraps
+        "captured_kv_writes": {
+            "attention": ("vllm.models.deepseek_v32.attention", "DeepseekV32Attention"),
+            "drafter": ("vllm.models.deepseek_v32.nvidia.mtp", "DeepseekV32MultiTokenPredictor"),
+            "provenance": f"{_DSA_ATTN} DeepseekV32Attention.forward drops the caches and slot mapping when attn_metadata is None; "
+                          f"vllm/models/deepseek_v32/nvidia/mtp.py DeepseekV32MultiTokenPredictor.compact_topk_indices gathers the "
+                          f"top-k rows to the buffer's front",
+        },
     },
 }
+
+#: every family's Python entry points by role (`FAMILY_FACTS[...]["py_entries"]`): the op name the observer records a call under and
+#: the (module, attribute) it patches
+PY_ENTRIES: dict[str, dict[str, Any]] = {role: e for F in FAMILY_FACTS.values() for role, e in F.get("py_entries", {}).items()}
 
 #: `model_type`s whose vLLM d9105ea80 implementation this table describes; anything else refuses (no silently mis-fitted profile).
 FAMILIES: tuple[str, ...] = tuple(FAMILY_FACTS)
@@ -392,4 +415,4 @@ def table() -> list[dict[str, Any]]:
     return rows
 
 
-__all__ = ["FAMILY_FACTS", "FAMILIES", "RETIRED", "family_of", "facts_for", "resolve_facts", "header_checks", "table", "math"]
+__all__ = ["FAMILY_FACTS", "FAMILIES", "PY_ENTRIES", "RETIRED", "family_of", "facts_for", "resolve_facts", "header_checks", "table", "math"]

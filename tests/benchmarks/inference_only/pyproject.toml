@@ -20,7 +20,7 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 # check, run through its script (`scripts/served_record_case.py`, under `verity`) and its compiled command, which one
 # test builds with `lake` where it is (`check` runs the suite after its Lean steps). The script reads the difftest
 # harness (`tools/difftest`: `verity_difftest`). The class's card and the calculator's H200 servers are read from the
-# card files (`verity.device`). The integration's window circuit loads the PyTorch adapter (`adapters/torch`:
+# card files (`verity.site.device`). The integration's window circuit loads the PyTorch adapter (`adapters/torch`:
 # `verity_torch`). Every file here is held to the vLLM adapter's public list (`tests/test_vllm_public_api.py`) by the
 # harness's scan (`tests/benchmarks/harness/test_adapter.py`).
 inputs = ["benchmarks/slowdown",

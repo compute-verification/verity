@@ -513,7 +513,7 @@ EOF
   step day 5m "$PY" - "$OUT/limits.json" "$scratch/day" "$SETTINGS" "$OUT/day.json" <<'EOF'
 import json, subprocess, sys
 from pathlib import Path
-from verity import device as S
+from verity.site import device as S
 from verity.protocols.registration.verifier import registration as G
 from verity_vllm.pipeline import serve_day as SD
 prof, d, settings, out = json.load(open(sys.argv[1])), Path(sys.argv[2]), sys.argv[3], sys.argv[4]

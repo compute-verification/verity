@@ -62,7 +62,7 @@ CARD_FILES = ROOT.parents[1] / "calibration/hardware/cards"
 
 def card_arch(sku: str) -> str:
     """Card `sku`'s `arch` (sm_90a), refused unless it is a GPU card's sm_<major><minor>[a|f]."""
-    from verity.device import compute_capability, load_card
+    from verity.site.device import compute_capability, load_card
 
     card = load_card(sku, directory=CARD_FILES)
     compute_capability(card)
@@ -138,7 +138,7 @@ DTYPES: dict[str, str] = {"bf16": "bfloat16", "fp8": "float8_e4m3fn", "int8": "i
 
 @functools.cache
 def _gpu_cards() -> tuple[dict, ...]:
-    from verity.device import load_card, skus
+    from verity.site.device import load_card, skus
 
     return tuple(load_card(sku, directory=CARD_FILES) for sku in skus("gpu", directory=CARD_FILES))
 
@@ -164,7 +164,7 @@ def target_card(token: str) -> dict:
 
 
 def target_cc(token: str) -> tuple[int, int]:
-    from verity.device import compute_capability
+    from verity.site.device import compute_capability
 
     return compute_capability(target_card(token))
 

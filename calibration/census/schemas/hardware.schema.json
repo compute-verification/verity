@@ -113,7 +113,7 @@
               "tensor",
               "sm"
             ],
-            "description": "the card's clock reading (verity.device.READINGS) the figure is taken at"
+            "description": "the card's clock reading (verity.site.device.READINGS) the figure is taken at"
           },
           "weight": {
             "type": "string",

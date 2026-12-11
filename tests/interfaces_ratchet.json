@@ -86,11 +86,11 @@
   "calibration/attester_timing/parties.py": 6,
   "calibration/attester_timing/run.py": 9,
   "tools/verity/cli/verity_cli/served_table.py": 3,
-  "verity/device.py": 1,
   "verity/protocols/accounting/compute/pouw/prover/kernels/served_zk/served_commit.py": 1,
   "verity/protocols/accounting/network/verifier/registered.py": 1,
   "verity/protocols/proof/spot/verifier/parties.py": 8,
-  "verity/protocols/registration/verifier/site_log.py": 1
+  "verity/protocols/registration/verifier/site_log.py": 1,
+  "verity/site/device.py": 1
  },
  "scheme_package_imports": {
   "benchmarks/attester_load/pacing.py": 3,

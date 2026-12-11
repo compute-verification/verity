@@ -1,6 +1,6 @@
 """`verity bench overhead`'s rules: the cards, the operating points' rule, the prover overhead γ and its interval, and what
 γ means per monitoring period. Standard library only, and loadable alone by its path, but for γ's pairing, which is the
-harness kit's (`kit.paired`), and a card's figures, which `verity.device` reads (`Gpu.sms`, `Gpu.l2_bytes`): the node's
+harness kit's (`kit.paired`), and a card's figures, which `verity.site.device` reads (`Gpu.sms`, `Gpu.l2_bytes`): the node's
 sweep (`overhead_node`) and the store side (`overhead_records`) both read it.
 
 **The operating points** belong to a card, a model and a precision. Over one layer of the model's linears (`MODELS`), the
@@ -77,14 +77,14 @@ class Gpu:
     # imported where read, so the rules load alone by this file's path, with no package beside them
     @cached_property
     def sku(self) -> str:
-        from verity.device import load_node
+        from verity.site.device import load_node
         from verity_bench import kit
 
         return load_node(self.node, directory=kit.nodes_directory(), cards_directory=kit.cards_directory())["device"]["sku"]
 
     @cached_property
     def record(self) -> dict[str, Any]:
-        from verity.device import load_card
+        from verity.site.device import load_card
         from verity_bench import kit
 
         return load_card(self.sku, directory=kit.cards_directory())
@@ -116,7 +116,7 @@ class Gpu:
         return int(self._figure("store", "l2"))
 
     def _figure(self, table: str, key: str) -> Fraction:
-        from verity.device import number
+        from verity.site.device import number
 
         return number(self.record[table][key])
 

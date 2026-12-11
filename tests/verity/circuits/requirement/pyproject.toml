@@ -28,4 +28,4 @@ inputs = ["verity/circuits", "verity/circuits/kernels/__init__.py", "verity/circ
           "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "verity/protocols/accounting/memory/__init__.py", "verity/protocols/accounting/memory/poub/__init__.py",
           "verity/protocols/accounting/compute/pouw/__init__.py", "verity/protocols/proof/spot/__init__.py",
           "verity/protocols/proof/spot/verifier/challenger/__init__.py", "verity/circuits/base", "verity/circuits/lean",
-          "verity/device.py"]
+          "verity/site/__init__.py", "verity/site/device.py"]

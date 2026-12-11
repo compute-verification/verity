@@ -65,7 +65,8 @@ from verity_vllm.definitions.evidence import EVIDENCE
 from verity_vllm.definitions.registry import b1
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry.fp8 import E4M3
-from verity_vllm.definitions.registry.moe import WARP_BUTTERFLY, MoeRouterPickPair
+from verity_vllm.definitions.registry.fp8_moe import act_row
+from verity_vllm.definitions.registry.moe import lane0_sum, pick_slots
 from verity_vllm.definitions.registry.prims import BF16, BIT, F32, I32
 
 GROUP = 128
@@ -156,21 +157,6 @@ def MoeRouterBiasNextTrtllm(B, S, s, w, e):
     return _argmax(B, ok, s)
 
 
-def _butterfly_lane0(B, z: list, add) -> Coll:
-    """Lane 0 of `cg::reduce(warp, z, plus)` with lanes [0, len(z)) holding z and the rest +0, an add of a +0 lane dropped."""
-    memo: dict = {}
-
-    def lane(j: int, t: int):
-        if j == 0:
-            return z[t] if t < len(z) else None
-        if (j, t) not in memo:
-            a, b = lane(j - 1, t), lane(j - 1, t ^ WARP_BUTTERFLY[j - 1])
-            memo[j, t] = a if b is None else b if a is None else B.call(add, a, b)
-        return memo[j, t]
-
-    return lane(len(WARP_BUTTERFLY), 0)
-
-
 @composite("MoeRouterSigmoidNormTrtllm", 1, ["TOPK", "SCALE"], lambda S: ((("sig", Array(S.TOPK, F32)),), Array(S.TOPK, BF16)),
            conformance=_CONF)
 def MoeRouterSigmoidNormTrtllm(B, S, sig):
@@ -179,7 +165,7 @@ def MoeRouterSigmoidNormTrtllm(B, S, sig):
     if not 1 <= S.TOPK <= 32:
         raise ValueError("TOPK must be in [1, 32] (one warp lane per slot)")
     z = [sig[k] for k in range(S.TOPK)]
-    r = B.call(P.MufuRcpFtz, B.call(P.F32AddFtzV2, _butterfly_lane0(B, z, P.F32AddFtzV2), B.call(C_1EM20)))
+    r = B.call(P.MufuRcpFtz, B.call(P.F32AddFtzV2, lane0_sum(B, z, P.F32AddFtzV2), B.call(C_1EM20)))
     scale = B.call(b1.f32c(S.SCALE))
     out = [B.call(F2fpBf16, B.call(P.F32MulFtzV2, B.call(P.F32MulFtzV2, z[k], scale), r)) for k in range(S.TOPK)]
     return Coll(Array(S.TOPK, BF16), concat([o.refs for o in out]))
@@ -196,12 +182,7 @@ def MoeRouterSigmoidBiasTrtllm(B, S, logits, bias):
         raise ValueError("TOPK must be in [1, min(E, 32)]")
     sig = B.batch(SigmoidMufuTanh, logits, axes=(0,))
     s = B.batch(P.F32AddFtzV2, sig, bias, axes=(0, 0))
-    pick = bind(MoeRouterPickPair, E=S.E)
-    ids = [B.call(bind(MoeRouterFirstTrtllm, E=S.E), s)]
-    pairs = [B.call(pick, s, sig, ids[0])]
-    for _ in range(1, S.TOPK):
-        ids.append(B.call(bind(MoeRouterBiasNextTrtllm, E=S.E), s, pairs[-1][0], ids[-1]))
-        pairs.append(B.call(pick, s, sig, ids[-1]))
+    ids, pairs = pick_slots(B, S.E, S.TOPK, B.call(bind(MoeRouterFirstTrtllm, E=S.E), s), bind(MoeRouterBiasNextTrtllm, E=S.E), s, sig)
     w = B.call(bind(MoeRouterSigmoidNormTrtllm, TOPK=S.TOPK, SCALE=S.SCALE), Coll(Array(S.TOPK, F32), concat([p[1].refs for p in pairs])))
     return tuple_of(w, Coll(Array(S.TOPK, I32), concat([i.refs for i in ids])))
 
@@ -334,10 +315,7 @@ def SiluMulFp8BlockQuantTrtllm(B, S, q, s):
     `SiluMulFp8BlockQuantGroupTrtllm_v1`(a[g], s[g], b[g], s[I/128 + g])."""
     if not (S.I > 0 and S.I % GROUP == 0):
         raise ValueError(f"the activation needs I a multiple of {GROUP} (I={S.I})")
-    nb = S.I // GROUP
-    parts = [B.call(SiluMulFp8BlockQuantGroupTrtllm, q[g * GROUP:(g + 1) * GROUP], s[g], q[S.I + g * GROUP:S.I + (g + 1) * GROUP], s[nb + g])
-             for g in range(nb)]
-    return tuple_of(Coll(Array(S.I, E4M3), concat([p[0].refs for p in parts])), Coll(Array(nb, F32), concat([p[1].refs for p in parts])))
+    return act_row(B, SiluMulFp8BlockQuantGroupTrtllm, S.I, GROUP, q, scales=s)
 
 
 # ----------------------------------------------------------------------------------------------------------------- finalize

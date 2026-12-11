@@ -7,11 +7,11 @@ row's) and reads the config file that GPU does.  On a class not listed the platf
 the name fails there by name.  `FUSED_MOE_CONFIGS` holds
 the files a prediction reads without vLLM (`predict`).  Both names come from the GPU card records (`config.CARD_FILES`): a class
 is the record whose `short` is its token and reports that record's `driver` name, and a reported name is registered on the record
-whose `driver` holds it (`card_sku`, through `verity.device`'s reader)."""
+whose `driver` holds it (`card_sku`, through `verity.site.device`'s reader)."""
 from __future__ import annotations
 
 import json
-from verity.device import gpu_card_reporting
+from verity.site.device import gpu_card_reporting
 from verity_vllm.config import CARD_FILES, _gpu_cards, workload_file
 from verity_vllm.target_family import device_token_of_row
 
@@ -23,7 +23,7 @@ def _driver_names(record: dict) -> list[str]:
 
 
 def card_sku(name: str) -> str:
-    """The SKU of the one GPU card file whose `driver` holds `name`, the name the device reports (`verity.device.gpu_card_reporting`);
+    """The SKU of the one GPU card file whose `driver` holds `name`, the name the device reports (`verity.site.device.gpu_card_reporting`);
     refused by name (KeyError) where none or several do."""
     return gpu_card_reporting(name, directory=CARD_FILES)["sku"]
 

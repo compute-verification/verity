@@ -1,0 +1,21 @@
+# The Site's Python's move (`python3 tools/move/rename.py --map tools/move/site_python_map.toml`): the Site in code, with
+# the readers of the card files and the node files, leaves `verity/`'s top for the Site's directory, beside its Lean
+# (`verity/site/lean/`). The module is `verity.site.device`: the file keeps its name, and no name in it changes. The
+# three Lean files whose docstrings name the module are left out, so the move edits no Lean and is a pure move; they
+# are edited by hand after it. The rules for [words] are `tests/tools/move/fixtures/rename_map.toml`'s.
+
+[rewrite]
+exclude = [
+    "archive/**",
+    "tools/move/**",
+    "**/CHANGELOG.md",
+    "tools/research/src/research/store/moves.json",
+    "**/fixtures/**",
+    "security/Properties/Core/Site.lean",
+    "verity/protocols/registration/verifier/lean/RegistrationLog/SiteDifftest.lean",
+    "verity/site/lean/CoreSite.lean",
+]
+
+[words]
+"verity/device" = "verity/site/device"
+"verity.device" = "verity.site.device"

@@ -58,7 +58,7 @@ def asked (before : Array Sampled) : ByteArray :=
   (Json.mkObj [("sampled", .arr (before.map fun s => .arr (s.units.map fun (u : Nat) => (u : Json))))]).compress.toUTF8
 
 /-- Where a level's coins come from. -/
-inductive Coins where
+inductive CoinsFrom where
   /-- The verifier flips them. -/
   | own
   /-- The verifier's device, the challenger: its family's coins opened after the prover's commitment (`COINS`). -/
@@ -74,7 +74,7 @@ def coinsAsked (commitment : ByteArray) (n : Nat) : ByteArray :=
   (Json.mkObj [("after", Json.str (Flock.hexOf commitment)), ("n", Lean.toJson n)]).compress.toUTF8
 
 /-- The verifier's coins at level `l`, after the prover's commitment `commitment`: its own flips, or its device's. -/
-def coinsMessage {W : Type} (src : Coins) (parties : List Party) (l : Level) (commitment : Option ByteArray) :
+def coinsMessage {W : Type} (src : CoinsFrom) (parties : List Party) (l : Level) (commitment : Option ByteArray) :
     Message W :=
   match src with
   | .own => .random .verifier (parties.erase .verifier) l.coins
@@ -121,7 +121,7 @@ levels left, where the prover's input is `input` of it with the commitments the 
 verifier's bit is that run's, once each level's commitment is the one `bound` reads from the statement, where it
 reads one (`commitmentReason`). Where the order cannot read a level's two messages, which it can among a prover and a
 verifier, the verifier refuses. -/
-def levelsOrderBy (src : Coins) (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
+def levelsOrderBy (src : CoinsFrom) (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
     (input : W → Array Sampled → X.Input) (bound : S → Option ByteArray) (parties : List Party) (inner : X.Params) (x : S) :
     List Level → Array Sampled → Order W
   | [], before =>
@@ -153,7 +153,7 @@ input of type `W`; `statement` and `input` give `X`'s from them and from what th
 `levelsOrder` at the parameters' levels. Any count of levels but one, or a level among a population other than the
 one `population` reads from the statement, is the verifier's refusal by name (`levelsReason`), before any message.
 `commitment` reads from the statement the bytes each level's commitment must be, where it binds them. -/
-def specBy (src : Coins) (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
+def specBy (src : CoinsFrom) (X : Spec) {S W : Type} (statement : S → Array Sampled → X.Statement)
     (input : W → Array Sampled → X.Input) (population : S → Option Nat := fun _ => none)
     (commitment : S → Option ByteArray := fun _ => none) : Spec :=
   let parties := (Party.prover :: .verifier :: X.parties).eraseDups
@@ -189,7 +189,7 @@ def levelOf (j : Json) : V Level := do
   pure { l with design := ← OneStage.coveredDesign l.design }
 
 /-- SPOT over a spec with its texts: the parameters are `{"levels": [level, ...], "inner": X's}`. -/
-def hostedBy (src : Coins) (X : Hosted) {S W : Type} (statement : S → Array Sampled → X.spec.Statement)
+def hostedBy (src : CoinsFrom) (X : Hosted) {S W : Type} (statement : S → Array Sampled → X.spec.Statement)
     (input : W → Array Sampled → X.spec.Input) (read : Json → V S) (given : ByteArray → V W)
     (population : S → Option Nat := fun _ => none) (commitment : S → Option ByteArray := fun _ => none) : Hosted where
   spec := specBy src X.spec statement input population commitment

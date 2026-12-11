@@ -54,7 +54,7 @@ theorem heldOf_bytes_of_not {pp : P2RunSpec.Params} {L : Log} {k : Nat} (hk : ¬
 
 /-- **The verifier's walk of PoUB's order that reaches its last round** read the log's message at each of its places
 and holds its bytes there, holds no bytes at the others, and the last round's check accepts what it holds. -/
-theorem lastHeld_bandwidth {P : Core.Protocol} {pp : P2RunSpec.Params} {x : Json} {d : Device} {id : String}
+theorem lastHeld_bandwidth {P : Core.Protocol} {pp : P2RunSpec.Params} {x : Json} {d : Capabilities} {id : String}
     {parties : List Party} {M : Log} {h' : Held} (hl : LastHeld d (P2RunSpec.order P pp x) id parties M #[] none h') :
     (∀ k, VerifierAt pp k → ∃ e, M.message k = some e ∧ h'.bytes k = e.bytes) ∧
       (∀ k, ¬ VerifierAt pp k → h'.bytes k = .empty) ∧ P2RunSpec.check P pp x h' = .ok () := by
@@ -143,7 +143,7 @@ abbrev entry : Spec := Core.Onsite.bandwidth.hosted.spec
 /-- **PoUB's entry is sound at 0** for `RunHeld` of its run up to its bit, on the outputs its statement states, on
 every device family and for every fuel. -/
 def EntryHolds : Prop :=
-  ∀ (pp : P2RunSpec.Params) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : P2RunSpec.Params) (x : Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat),
     entry.SoundFor pp x device fuel (fun run => RunHeld pp x.outputs (resultOf run.log)) 0
 
 theorem entryHolds : EntryHolds := fun pp x =>

@@ -34,6 +34,8 @@ from typing import Any
 import torch
 from torch.utils._python_dispatch import TorchDispatchMode
 
+from verity_vllm.engine.profiles.family_facts import PY_ENTRIES
+
 from .events import DispatchEnter, DispatchExit, Event, Note
 from .storage import StorageAdapter
 
@@ -64,10 +66,9 @@ REENTER_IMPL_PATHS: dict[str, list[tuple[str, str]]] = {
 #: Python entry points whose kernels no dispatcher call carries (CuTe DSL and TVM-FFI launches on cc 10.x), by the op name each
 #: call is recorded under (`py_entry`); the caller imports each by module attribute at call time, so patching the attribute reaches it
 PY_ENTRY_PATHS: dict[str, tuple[str, str]] = {
-    "py.fused_q_cutedsl.default": ("vllm.models.deepseek_v32.nvidia.ops.fused_q_cutedsl", "fused_q_cutedsl"),
     "py.trtllm_batch_decode_with_kv_cache_mla.default": ("flashinfer.decode", "trtllm_batch_decode_with_kv_cache_mla"),
     "py.trtllm_fp8_block_scale_moe.default": ("flashinfer.fused_moe", "trtllm_fp8_block_scale_moe"),
-    "py.trtllm_ragged_attention_deepseek.default": ("flashinfer.prefill", "trtllm_ragged_attention_deepseek"),
+    **{e["op"]: e["site"] for e in PY_ENTRIES.values()},
 }
 _REENTER_IMPL: dict[str, Any] = {}
 #: why each path of an op whose implementation was not found failed (the re-entry note carries it)

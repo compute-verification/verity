@@ -1,7 +1,7 @@
 """The site log in Python: the registration log the Site is folded from, its site entries and the digests they name
 things by, and the check each entry passes. It mirrors the spec's site log (`Site.Registration`, `Site.ofLog`, the
 digests and `Registration.Refusal`) and its check (`Registration.Entry.refusal`, `Registration.check`), check for
-check and in the same order, over the Site's types in `verity.device`.
+check and in the same order, over the Site's types in `verity.site.device`.
 
 The log (`Registration`) is append-only: each site entry adds sheets, locations and links and names the head of the log
 before it (`Entry.previous`), the digest of its last entry or, for an empty log, its composite's genesis. `of_log`
@@ -24,7 +24,7 @@ end (`incomplete`):
 | `uncertified` | onsite: every boundary link is certified or says why no certifier splits it |
 | `challenger-reach` | onsite: the host of every memory leaf is at an end of a memory attester's link |
 
-`Registration.node_entry` is a node's entry, read from its node file and cards (`verity.device`'s `load_node`,
+`Registration.node_entry` is a node's entry, read from its node file and cards (`verity.site.device`'s `load_node`,
 `load_card`, `ways_out` and `leaves`). Digests are SHA-512 over canonical JSON (`verity.channel.canonical`) under the
 registration log's tags (`SITE`, `GENESIS`).
 """
@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any
 
-from verity.device import (AUDITOR_KINDS, COMPOSITES, LINKS, OUTSIDE, PARENTS, SCHEMES, Auditor, Link, Loc, Malformed,
+from verity.site.device import (AUDITOR_KINDS, COMPOSITES, LINKS, OUTSIDE, PARENTS, SCHEMES, Auditor, Link, Loc, Malformed,
                            Sheet, Site, _exactly, _list, _lookup, _Node, _one_of, _str, tagged)
 
 SITE = "verity/registration/site/v2"

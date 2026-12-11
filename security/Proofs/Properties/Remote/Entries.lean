@@ -223,7 +223,7 @@ the statement, where its spec is sound at 0 for `G` at every parameters, on the 
 theorem listedSound (e : Composition.Entry) (G : e.hosted.spec.Params → Composition.Stated → Run → Prop)
     (hS : ∀ q x device fuel,
       e.hosted.spec.SoundFor q (e.stated x) device fuel (fun run => G q x (resultOf run.log)) 0)
-    (pp : Json) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+    (pp : Json) (x : Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat) :
     e.listed.spec.SoundFor pp x device fuel (fun run => ∃ q, e.paramsIn pp x = .ok q ∧ G q x (resultOf run.log)) 0 := by
   obtain ⟨q, hq⟩ | ⟨why, hq⟩ : (∃ q, e.paramsIn pp x = .ok q) ∨ ∃ why, e.paramsIn pp x = .error why := by
     cases e.paramsIn pp x
@@ -245,7 +245,7 @@ theorem listedSound (e : Composition.Entry) (G : e.hosted.spec.Params → Compos
 /-- The list of remote's entries on the statement its text gives. -/
 abbrev allOn : Hosted :=
   (Hosted.all (Remote.V1.entries.map Composition.Entry.listed)).on
-    (Hosted.all (Remote.V1.entries.map Composition.Entry.listed)).spec.id Composition.Statement.ofJson
+    (Hosted.all (Remote.V1.entries.map Composition.Entry.listed)).spec.id Composition.ListStatement.ofJson
     fun x => Composition.statements x Remote.V1.entries
 
 /-- How remote's spec reads the statement the prover says. -/
@@ -286,14 +286,14 @@ theorem held_inside (L : Log) (k : Nat) :
 
 /-- **Remote's spec is sound at 0 for what its list is sound at 0 for, of entry `k`'s run**, on the statement the
 verifier read, where what is said of that run holds of every run of which the verifier holds more. -/
-theorem remoteSound (k : Nat) (P : (Spec.all Policy.specs).Params → Composition.Statement → Run → Prop)
+theorem remoteSound (k : Nat) (P : (Spec.all Policy.specs).Params → Composition.ListStatement → Run → Prop)
     (hP : ∀ pp x (R : Run) (Y : Log), (∃ C, R.log.of .verifier ++ C = Y.of .verifier) → P pp x R →
       P pp x { log := Y })
-    (hL : ∀ pp (x : Composition.Statement) device fuel, (Spec.all Policy.specs).SoundFor pp
+    (hL : ∀ pp (x : Composition.ListStatement) device fuel, (Spec.all Policy.specs).SoundFor pp
       (Composition.statements x Remote.V1.entries) device fuel (fun run => P pp x (resultOf (run.log.inside k))) 0)
-    (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Device) (fuel : Nat) :
+    (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Capabilities) (fuel : Nat) :
     Policy.remote.SoundFor pp x device fuel (fun run => ∃ e, (run.log.of .verifier).message 0 = some e ∧
-      ∃ x, Composition.Statement.read e.bytes = .ok x ∧ P pp x { log := (run.log.inside 1).inside k }) 0 := by
+      ∃ x, Composition.ListStatement.read e.bytes = .ok x ∧ P pp x { log := (run.log.inside 1).inside k }) 0 := by
   have h := adaptiveAllSound Policy.specs _ (fun x => Composition.statements x Remote.V1.entries) "verity/remote/v1"
     (fun _ => Core.Hosted.MESSAGE) readOf pp k (P pp) 0 rfl remote_parties (by decide) (hL pp) device fuel
   refine soundForMono Policy.remote pp x device fuel _ _ 0 0 ?_ le_rfl h

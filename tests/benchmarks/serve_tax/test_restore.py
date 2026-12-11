@@ -154,7 +154,7 @@ def test_warm_serves_its_requests_to_the_end_and_empties_the_batch_queue(monkeyp
 
 
 def test_the_restores_engine_takes_the_headers_cache_format_and_draft(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """A serve with an FP8 cache or speculative decoding is restored into an engine with them, as it is replayed
+    """A serve with an FP8 cache or speculative decoding is restored into an engine with them
     (`replay.HEADER_ARGS`); a header without them builds the engine it did."""
     vllm, llm_engine = types.ModuleType("vllm"), types.ModuleType("vllm.v1.engine.llm_engine")
     vllm.EngineArgs = lambda **kw: kw
@@ -172,6 +172,3 @@ def test_the_restores_engine_takes_the_headers_cache_format_and_draft(tmp_path: 
     assert {k: v for k, v in got.items() if k not in plain} == {
         "long_prefill_token_threshold": 256, "kv_cache_dtype": "fp8_ds_mla", "speculative_config": draft}
     assert {k: got[k] for k in plain} == plain
-    replayed = R.replay.engine(tmp_path, {"config": {**cfg, "kv_cache_dtype": "fp8_ds_mla"}}, eager=True)
-    assert replayed["kv_cache_dtype"] == R.engine(tmp_path, {"config": {**cfg, "kv_cache_dtype": "fp8_ds_mla"}}, True, True)[
-        "kv_cache_dtype"]

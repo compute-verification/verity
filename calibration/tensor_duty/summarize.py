@@ -1,7 +1,7 @@
 """The tensor-duty sweep's verdict on its card's tensor ceiling, and its reading as Markdown, over
 one or more runs' out/ directories of one card. The card is the data sheet whose `driver` holds the GPU name the run's
 found.json gives (`sheet`). The sweep is that clock's falsification test: a point whose MACs over the host's wall clock
-exceed the card's tensor rate at its ceiling (`verity.device.rate`, sm.count x rate.tensor x the clock of `ceiling_reading`: `clock.tensor`
+exceed the card's tensor rate at its ceiling (`verity.site.device.rate`, sm.count x rate.tensor x the clock of `ceiling_reading`: `clock.tensor`
 where the card marks it a ceiling, else `clock.sm`) refutes the card.
 
 duty.cu prints its host stamps to the millisecond (`STAMP_S`), so a point's rate is known only between its MACs over
@@ -40,8 +40,8 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
-from verity.device import READINGS, number, rate
-from verity.device import readings as card_readings
+from verity.site.device import READINGS, number, rate
+from verity.site.device import readings as card_readings
 from verity_bench import kit
 
 #: the resolution of duty.cu's host stamps, which it prints to the millisecond
@@ -251,7 +251,7 @@ def fp32_rate(r: dict, pad: float = 0.0) -> float:
 def price_readings(card: dict) -> list[dict]:
     """The card's clock readings of an FP32 add's price in tensor units (`price.fp32.<reading>`, by `READINGS`), its
     `clock.default` first, each with its pipes' ceilings: the tensor's e4m3 MACs a second under the reading
-    (`verity.device.readings`), and the FP32 pipe's adds a second, 32 x rate.issue at clock.sm."""
+    (`verity.site.device.readings`), and the FP32 pipe's adds a second, 32 x rate.issue at clock.sm."""
     clock, default = card["clock"], card["clock"]["default"]
     sm = clock["sm"]["value"]
     adds = 32 * float(rate(card, "issue"))

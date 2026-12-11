@@ -12,7 +12,7 @@ each the card file's value):
     rate       an honest H200's e4m3 MACs a second: `calibration/tensor_duty`'s `--arms fp32-beside` arm A (the e4m3
                wgmma alone) on uniform operands at the driver's default clocks, its MACs over the host's interval
                around the kernel, read from that run's `out/beside.jsonl` (`--duty RUN`)
-    ceiling(r) the card's peak e4m3 MACs a second at reading r (`verity.device.rate` on `calibration/hardware/cards/` `CARD`)
+    ceiling(r) the card's peak e4m3 MACs a second at reading r (`verity.site.device.rate` on `calibration/hardware/cards/` `CARD`)
     share      `compute-accounting/verified-compute-share`: the MACs the Pearl+ verifier credits over the MACs the
                served model computes, on a served run of record (`run.py --protocol NAME --from RUN`, which refuses
                an answer that isn't an accept)
@@ -41,7 +41,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import run as compute
-from verity.device import load_card, rate as peak
+from verity.site.device import load_card, rate as peak
 from verity_bench import kit
 
 CARD_FILES = Path(__file__).resolve().parents[2] / "calibration/hardware/cards"

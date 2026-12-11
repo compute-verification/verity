@@ -24,7 +24,7 @@
     "CoreComposition.Blobs",
     "CoreComposition.Cases",
     "CoreComposition.List",
-    "CoreComposition.Tie",
+    "CoreComposition.TiedSame",
     "CoreRemote",
     "InferenceOnlyVerifier.Protocol",
     "PouwVerifier.Period",

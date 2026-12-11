@@ -67,7 +67,7 @@ SCHEME_IMPORT = re.compile(r"^\s*(?:from|import)\s+verity\.protocols\.(?:account
 SCHEME_IMPORTERS = ("benchmarks/", "calibration/", "tools/")
 #: {file: the scheme names that are another word there}: a rounding mode or a design called dither, a card's memory bandwidth
 NOT_SCHEMES = {"benchmarks/ppl/steps.py": {"dither"}, "calibration/pouw/theory/checked_strip.py": {"dither"},
-               "verity/device.py": {"bandwidth"}}
+               "verity/site/device.py": {"bandwidth"}}
 #: {ratchet: {file: why it stays}}: a second path kept by a ruling. It is still held from growing, and ``--report`` counts
 #: it apart, so nobody finds it again as a table to remove.
 KEPT = {"scheme_name_tables": {
@@ -211,7 +211,7 @@ INTERFACE = {
     "messages_one_sided": "a message of `verity.hooks` exists because two sides use it; a scheme's own need is a declared "
                           "field or a port of its `Scheme`",
     "toolkit_paths": TOOLKIT,
-    "card_names_in_code": "`verity.device.load_card` and the card, node and architecture files under `calibration/hardware/` "
+    "card_names_in_code": "`verity.site.device.load_card` and the card, node and architecture files under `calibration/hardware/` "
                           "(from a shell: `benchmarks/kernels/machine.py arch CARD`, then `gencode ARCH`)",
     "lean_reexports": "the core's own name (`Verity.X`, `Hash.X`), read where it is defined",
     "lean_old_names": "the core's own name (`Hash.Msg`, `Hash.Collision`, `Verity.Game`, `Verity.Scheme`, the core's "

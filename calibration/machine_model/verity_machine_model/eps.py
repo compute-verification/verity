@@ -434,7 +434,7 @@ def table(data: Path = DATA, q: float | None = None, l2: float | None = None, nb
     if "sms" in t:
         sms, mhz = t["sms"], t["mhz"]
     else:
-        from verity.device import number   # here: only a reader of the card needs verity
+        from verity.site.device import number   # here: only a reader of the card needs verity
 
         c = card(data)
         sms, mhz = (int(x) if x.denominator == 1 else float(x)

@@ -4,7 +4,7 @@
 
 The guarantee: none of its own; `Properties.Core.Site` states that its fold and checks are the spec's `Verity.Site`.
 
-Not yet: its Python mirror is `verity/device.py`, outside this package's directory.
+Its Python mirror is `verity/site/device.py`, beside this package; registration's difftest (`site-difftest`) holds it to this one.
 
 ## Pieces
 | piece | what it is | where |
@@ -16,7 +16,7 @@ Not yet: its Python mirror is `verity/device.py`, outside this package's directo
 Nothing: one Site per registration; its figures are each sheet's (`DeviceFigures`).
 
 ## Interfaces
-- From the interface: ratios (`Core.Ratio`), in which a sheet's figures are written.
+- From the base package: ratios (`Core.Ratio`, in `Base.Ratio`), in which a sheet's figures are written.
 - It gives: the Site, to registration (`RegistrationLog.SiteCheck`), the account, the network verifier and on site.
 
 ## Try it

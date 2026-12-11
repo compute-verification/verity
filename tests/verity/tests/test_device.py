@@ -11,7 +11,7 @@ from fractions import Fraction
 import pytest
 
 from verity.channel import canonical
-from verity.device import (OPERAND_CLASSES, OUTSIDE, SCHEMES, Auditor, DeviceFigures, HostFigures, Link, Loc, Malformed,
+from verity.site.device import (OPERAND_CLASSES, OUTSIDE, SCHEMES, Auditor, DeviceFigures, HostFigures, Link, Loc, Malformed,
                            MemoryFigures, Sheet, Site)
 
 GHZ = 10 ** 9

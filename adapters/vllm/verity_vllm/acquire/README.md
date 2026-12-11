@@ -22,4 +22,4 @@ Value acquisition: how a served run's values reach the Commit. The package's doc
 - **Loaded by:** the integration's `pipeline`, `commit`, `program.predict` and `protocols` packages,
   `benchmarks/served_commit` and `benchmarks/harness`.
 - **Loads:** torch and numpy, and vLLM inside functions; the integration's `engine`, `query`, `commit`, `config`, `settings`, `program`,
-  `protocols`, `correspondence`, `definitions`, `records` and `log`; and `verity.circuits` and `verity.device`.
+  `protocols`, `correspondence`, `definitions`, `records` and `log`; and `verity.circuits` and `verity.site.device`.

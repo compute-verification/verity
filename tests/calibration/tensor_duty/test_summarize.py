@@ -12,7 +12,7 @@ import pytest
 import summarize as S
 from verity_bench import kit
 
-from verity.device import load_card, rate
+from verity.site.device import load_card, rate
 
 CARD_FILES = kit.cards_directory()
 BOUND = 132 * 4096 * 1830e6

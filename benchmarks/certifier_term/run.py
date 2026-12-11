@@ -116,7 +116,7 @@ def uplink(path: Path, links: int) -> Uplink:
     return Uplink(sum(k.beta for k in split),
                   f"registration {registration.head(composite, log)}, read as given: host {hosts[0]}'s certified "
                   f"boundary link(s) {', '.join(f'{k.id} at beta {k.beta}' for k in split)}, in bits a second each way "
-                  "(verity.device)")
+                  "(verity.site.device)")
 
 
 def stated(key: str, entry: dict) -> str:

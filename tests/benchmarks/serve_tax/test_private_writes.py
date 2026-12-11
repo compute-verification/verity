@@ -85,6 +85,17 @@ WRITES = {
         ("run", "a.mirror_out / 'start.json'"): "apart",
         ("main", "a.out / name"): "public",
     },
+    "benchmarks/serve_tax/history.py": {
+        ("main", "a.out / 'history.json'"): "public",
+    },
+    "benchmarks/serve_tax/kv_writes.py": {
+        ("main", "a.out / f'{a.one}.json'"): "public",
+        ("main", "a.out / f'{n}.log'"): "public",
+        ("main", "a.out / 'kv_writes.json'"): "public",
+    },
+    "benchmarks/serve_tax/mtp_probe.py": {
+        ("probe", "out / 'probe.json'"): "public",
+    },
     "benchmarks/serve_tax/replay.py": {
         ("main", "a.out / 'replay.json'"): "public",
         ("served_under", "Path(under[S.AUTOTUNE_ENV]) / TACTICS"): "public",
@@ -96,6 +107,8 @@ WRITES = {
         ("plugin_site", "d / 'METADATA'"): "apart",
         ("plugin_site", "d / 'entry_points.txt'"): "apart",
         ("kept_client", "d / CLIENT_FILE"): "public",
+        ("record_modes", "srv / RECORD_MODE"): "public",
+        ("switch_record", "tmp"): "public",
         ("steps_of_trace", "f"): "public",
         ("stated", "f"): "public",
         ("drive_load", "d / 'meta.json'"): "public",
@@ -130,6 +143,7 @@ WRITES = {
     },
     "benchmarks/serve_tax/servetax_plugin.py": {
         ("local_take", "out / f'edges.{pid}.jsonl'"): "public",
+        ("install", "out / f'record_modes.{pid}.jsonl'"): "public",
         ("write", "kv_dir / f'edge-{k}.state.pkl'"): "private",
         ("write", "d / f'edge-{k}.dump.json'"): "private",
         ("write", "d / f'edge-{k}.fp.npy'"): "private",

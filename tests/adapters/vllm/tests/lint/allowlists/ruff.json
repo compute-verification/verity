@@ -32,8 +32,6 @@
     {"file": "verity_vllm/definitions/registry/boolean_norms.py", "kind": "F401", "symbol": "<module>", "detail": "`verity.circuits.boolean.forms.ZERO` imported but unused"},
     {"file": "verity_vllm/definitions/registry/boolean_norms.py", "kind": "F841", "symbol": "RMSNormVectorLanesCuda", "detail": "Local variable `T` is assigned to but never used"},
     {"file": "verity_vllm/definitions/registry/fa2_split.py", "kind": "F401", "symbol": "<module>", "detail": "`verity.circuits.refs.tuple_of` imported but unused"},
-    {"file": "verity_vllm/definitions/registry/fp8.py", "kind": "F401", "symbol": "<module>", "detail": "`types` imported but unused"},
-    {"file": "verity_vllm/definitions/registry/fp8.py", "kind": "F401", "symbol": "<module>", "detail": "`verity_vllm.definitions.registry.prims.I32` imported but unused"},
     {"file": "verity_vllm/definitions/registry/prims.py", "kind": "F401", "symbol": "<module>", "detail": "`verity.circuits.ops.fp32.BF16_NAN_F2FP` imported but unused"},
     {"file": "verity_vllm/definitions/registry/prims.py", "kind": "F401", "symbol": "<module>", "detail": "`verity.circuits.ops.fp32.F32AddFtzV2` imported but unused"},
     {"file": "verity_vllm/definitions/registry/prims.py", "kind": "F401", "symbol": "<module>", "detail": "`verity.circuits.ops.fp32.F32AddV2` imported but unused"},
