@@ -10,6 +10,7 @@
     "b300_run_record_m256": "art:af364da036aaa3d0ac0d6d59f884790fd7311dba1b5fd8184156b61ce082cb9a",
     "b300_run_record_f32_m256": "art:25e68e64a6b7e059548aca2df2dd0cfabd4cd43cb9ebb892d5f879a6b9041fc5",
     "b300_run_record_m176_m512": "art:774aeac9cb80bb48855a64c08a3e4e7057212903b6555021e87b345c65f5fd5a",
+    "b300_run_record_m88": "art:2f98dbabf14c653e31813f94ea113675df3aa3058f0241f73dbc5f1581833e9f",
     "b300_router_run_record": "art:97009ea413ed2760aa8ee833810a8eb9b0b26ae27602df20f1dfb732b41057ff",
     "b300_router_dispatch_run_record": "art:e274eb505d39bac3c31d4ed52b570604392438e45dea25d3481aec2ca24e33f2"
   },
