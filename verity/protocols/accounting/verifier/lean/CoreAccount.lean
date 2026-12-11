@@ -1,10 +1,10 @@
 module
 
 public import CoreProtocol.Protocol
-public import CoreProtocol.Ratio
+public import Base.Ratio
 public import CoreSite
 meta import CoreProtocol.Protocol
-meta import CoreProtocol.Ratio
+meta import Base.Ratio
 meta import CoreSite
 
 /-!

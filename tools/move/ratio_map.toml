@@ -1,0 +1,17 @@
+# The exact ratio's move (`python3 tools/move/rename.py --map tools/move/ratio_map.toml`): `Core.Ratio` leaves the
+# interface's package for the base package, `verity/circuits/base/Base/Ratio.lean` (the module `Base.Ratio`). Its
+# declarations keep their namespace (`Core`), so no declaration is renamed. The rules for [words] are
+# `tests/tools/move/fixtures/rename_map.toml`'s.
+
+[rewrite]
+exclude = [
+    "archive/**",
+    "tools/move/**",
+    "**/CHANGELOG.md",
+    "tools/research/src/research/store/moves.json",
+    "**/fixtures/**",
+]
+
+[words]
+"verity/protocols/interface/CoreProtocol/Ratio" = "verity/circuits/base/Base/Ratio"
+"CoreProtocol.Ratio" = "Base.Ratio"

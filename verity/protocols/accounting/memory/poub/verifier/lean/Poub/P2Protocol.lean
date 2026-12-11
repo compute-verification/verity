@@ -3,14 +3,14 @@ module
 public import CoreAccount
 public import CoreProtocol.Cli
 public import CoreProtocol.Protocol
-public import CoreProtocol.Ratio
+public import Base.Ratio
 public import Lms.Sign
 public import MemoryAttester.Verdict
 public import Poub.P2Close
 public import Poub.Verifier
 meta import CoreAccount
 meta import CoreProtocol.Cli
-meta import CoreProtocol.Ratio
+meta import Base.Ratio
 meta import Lms.Sign
 meta import MemoryAttester.Verdict
 meta import Poub.P2Close

@@ -119,7 +119,6 @@
     {"file": "verity_vllm/program/frontend/gemm_targets.py", "kind": "sm-arch", "symbol": "<module>", "detail": "sm_89"},
     {"file": "verity_vllm/program/frontend/gemm_targets.py", "kind": "sm-arch", "symbol": "<module>", "detail": "sm_90"},
     {"file": "verity_vllm/definitions/registry/gelu_erf_table.py", "kind": "gpu", "symbol": "<module>", "detail": "rtx4090"},
-    {"file": "verity_vllm/definitions/registry/hopper.py", "kind": "gpu", "symbol": "<module>", "detail": "h100"},
     {"file": "verity_vllm/definitions/registry/layer_norm.py", "kind": "sm-arch", "symbol": "LayerNormAten", "detail": "sm_89"},
     {"file": "verity_vllm/definitions/registry/moe.py", "kind": "layer-class", "symbol": "<module>", "detail": "FusedMoE"},
     {"file": "verity_vllm/definitions/registry/spec.py", "kind": "model", "symbol": "<module>", "detail": "qwen"},

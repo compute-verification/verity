@@ -1,10 +1,9 @@
-"""The FP8 vocabulary: which blockwise GEMM Definition a scale construction binds (`registry.fp8`'s shared-scale forms), the capture
-mapping's call names of the FP8 serving port, and the fused-MoE config under batch invariance (`registry.fp8_moe`)."""
+"""The FP8 vocabulary: which blockwise GEMM Definition a scale construction binds (`registry.fp8`'s shared-scale forms) and the
+fused-MoE config under batch invariance (`registry.fp8_moe`)."""
 from __future__ import annotations
 
 from verity.circuits.defs import bind
 
-from verity_vllm.definitions.registry import hopper as H
 from verity_vllm.definitions.registry.fp8 import (
     ScaledMmFp8BlockSharedScale,
     ScaledMmFp8BlockSharedScaleV3,
@@ -24,10 +23,6 @@ def block_gemm(K: int, N: int, G: int, scale: str, dot=None):
     if dot is None:
         return bind(BLOCK_GEMMS[None][scale], K=int(K), N=int(N), G=int(G))
     return bind(BLOCK_GEMMS["DOT"][scale], K=int(K), N=int(N), G=int(G), DOT=dot)
-
-
-#: b1 call name -> this port's call name (the capture mapping's child selectors are written against b1's names)
-CALL_NAMES: dict[str, str] = {**H.CALL_NAMES, "LayerPre": "LayerPreFp8", "LayerPost": "LayerPostFp8", "Serve": "ServeFp8"}
 
 
 #: `get_default_config` under VLLM_BATCH_INVARIANT (fused_moe.py:1308-1315) clamped by the block (fused_moe.py:844-846)

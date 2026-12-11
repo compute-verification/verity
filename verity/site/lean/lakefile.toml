@@ -12,10 +12,6 @@ backward.proofsInPublic = true
 name = "core_base"
 path = "../../circuits/base"
 
-[[require]]
-name = "core_protocol"
-path = "../../protocols/interface"
-
 [[lean_lib]]
 name = "CoreSite"
 
