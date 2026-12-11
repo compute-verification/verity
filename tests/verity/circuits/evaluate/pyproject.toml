@@ -26,7 +26,9 @@ untraced = ["test_difftest.py"]
 # evidence store are fetched (and what the store CLI it starts reads of the `research` package), and the L40S captures of SiLU and RoPE the benchmarks hold. The tests build
 # `verity-evaluate` themselves, from those sources, and so declare no `artifacts`; `check` runs them after its Lean steps
 # (`AFTER_LEAN`), since that build writes into the base packages' `.lake`, as the verifier's does.
-inputs = ["verity", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/program/__init__.py",
+inputs = [
+          # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
+          "calibration/hardware/cards","verity", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/program/__init__.py",
           # `verity_difftest`, which builds and drives the evaluator
           "tools/difftest/python/verity_difftest",
           "adapters/vllm/verity_vllm/definitions/registry", "adapters/vllm/verity_vllm/definitions/numerics",

@@ -7,7 +7,9 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 
 [tool.verity.tests]
 # test_dsa_topk holds the canonical row to the registered relation's top-k set (verity_vllm.definitions.registry.dsa_topk)
-inputs = ["verity/__init__.py", "verity/errors.py", "verity/circuits", "verity/circuits/kernels/__init__.py",
+inputs = [
+          # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
+          "calibration/hardware/cards","verity/__init__.py", "verity/errors.py", "verity/circuits", "verity/circuits/kernels/__init__.py",
           "verity/circuits/kernels/tc.py", "adapters/vllm/verity_vllm/__init__.py",
           "adapters/vllm/verity_vllm/definitions/__init__.py", "adapters/vllm/verity_vllm/definitions/evidence.py",
           "adapters/vllm/verity_vllm/definitions/evidence_runs",
