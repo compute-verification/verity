@@ -11,11 +11,12 @@ def _model_roots() -> list[tuple[str, Callable[[], Any]]]:
     from verity.circuits.defs import bind
     from verity.circuits.tiny import TINY
 
-    from verity_vllm.definitions.registry import b1
+    from verity_vllm.definitions.registry import b1, hopper
 
     return [
         ("Serve_v1", lambda: bind(b1.Serve, C=TINY, LP=3, STEPS=2)),
         ("Serve_v2", lambda: b1.serve_v2(TINY, 3, 2)),
+        ("Serve_v2/hopper", lambda: hopper.SERVE_HOPPER(TINY, 3, 2)),
         ("Serve_v4", lambda: bind(b1.ServeV4, C=TINY, LP=3, STEPS=2, BN=16)),
         ("RMSNormFusedCuda_v1", lambda: bind(b1.RMSNormFusedCudaV1, N=64, EPS=1e-5)),
         ("ResidualAdd_v1", lambda: bind(b1.ResidualAdd, N=16)),

@@ -35,29 +35,25 @@ Registered functions (all `Name_v1`):
   primitives  core's: F32Fabs, F32Fmaxf, F32Fminf (`verity.circuits.ops.scalar`), F32ToE4m3Sat, HopperE4m3QgmmaDot32 (`verity.circuits.ops.prims`)
   composites  Fp8RowAbsMax{K}, Fp8RowScale, Fp8ActQuant{K}, DotE4m3{K}, ScaledMmFp8Coordinate{K,BIAS},
               ScaledMmFp8{K,N,BIAS} (the cutlass GEMM over the quantised row), QuantLinearFp8{K,N,BIAS} (= Fp8ActQuant
-              + ScaledMmFp8, the linear as one function), LayerPreFp8{C,L0}, LayerPostFp8{C}, ServeFp8{C,LP,STEPS};
+              + ScaledMmFp8, the linear as one function);
               DotE4m3_v2{K,DOT}, ScaledMmFp8NoSwapCoordinate{K,BIAS,DOT}, ScaledMmFp8NoSwap{K,N,BIAS,DOT} (the same GEMM
               dispatched without swap_ab, on the target's e4m3 step: `targets.scaled_mm_fp8_spec`)
-`adapters/vllm/verity_vllm/definitions/registry/b1.py` and `hopper.py` are not modified; the Hopper bf16 composites (RMSNorm, RoPE,
-AttentionFA3, SiluMul, Embedding, GemmHopper for lm_head, TokenSelect) are reused as registered.
 """
 
 from __future__ import annotations
 
-import types
 
-from verity.circuits.defs import CompositeDefinition, bind, composite
+from verity.circuits.defs import bind, composite
 from verity.circuits.ops.prims import F32ToE4m3Sat, HopperE4m3QgmmaDot32
 from verity.circuits.ops.scalar import F32Fabs, F32Fmaxf, F32Fminf
 from verity.circuits.refs import Coll as _Coll
 from verity.circuits.refs import concat, tuple_of
-from verity.circuits.types import Array, RecordType, Tuple, Value
+from verity.circuits.types import Array, Tuple, Value
 
 from verity_vllm.definitions.evidence import EVIDENCE
 from verity_vllm.definitions.registry import b1
-from verity_vllm.definitions.registry import hopper as H
 from verity_vllm.definitions.registry import prims as P
-from verity_vllm.definitions.registry.prims import BF16, F32, I32, bits_of
+from verity_vllm.definitions.registry.prims import BF16, F32, bits_of
 
 # ---------------------------------------------------------------------------------------------------------
 # types and constants
@@ -504,105 +500,3 @@ def ScaledMmFp8BlockSharedScaleV3(B, S, xq, sx, w, ws):
 
 
 FP8_BLOCK_COMPOSITES = [Fp8GroupScale, Fp8GroupQuant, ScaledMmFp8BlockCoordinate, ScaledMmFp8Block]
-
-
-# ---------------------------------------------------------------------------------------------------------
-# the layer functions with FP8 linears (structure: b1's LayerPre/LayerPost with Gemm(+BiasAdd) -> Fp8ActQuant + ScaledMmFp8)
-# ---------------------------------------------------------------------------------------------------------
-
-
-def layer_weights_type_fp8(C: dict) -> RecordType:
-    H_, QKV, GU, I = C["H"], C["QKV"], C["GU"], C["I"]
-    fields = [("ln1", Array(H_, BF16)), ("qkv_w", Array(QKV, Array(H_, E4M3))), ("qkv_s", F32)]
-    if C.get("BIAS", True):
-        fields.append(("qkv_b", Array(QKV, BF16)))
-    fields += [("o_w", Array(H_, Array(C["NH"] * C["D"], E4M3))), ("o_s", F32),
-               ("ln2", Array(H_, BF16)), ("gate_up_w", Array(GU, Array(H_, E4M3))), ("gate_up_s", F32),
-               ("down_w", Array(H_, Array(I, E4M3))), ("down_s", F32)]
-    return RecordType(*fields)
-
-
-def weights_type_fp8(C: dict) -> RecordType:
-    return RecordType(("embed", Array(C["V"], Array(C["H"], BF16))),
-                  ("layers", Array(C["NL"], layer_weights_type_fp8(C))),
-                  ("norm", Array(C["H"], BF16)),
-                  ("cos_sin", Array(C["MAX_POS"], Array(C["D"], BF16))))
-
-
-RMSNormTriton = b1.RMSNormTriton
-RMSNormFusedCuda = b1.RMSNormFusedCuda
-RoPE = b1.RoPE
-SiluMul = b1.SiluMul
-BN = H.KBLOCK_N_FA3
-
-
-@composite("LayerPreFp8", 1, ["C", "L0"],
-           lambda S: ((("h", Array(S.C["H"], BF16)), ("res", Array(S.C["H"], BF16)), ("w", layer_weights_type_fp8(S.C)),
-                       ("cs", Array(S.C["D"], BF16))),
-                      Tuple(Array(S.C["H"], BF16), Array(S.C["NH"], Array(S.C["D"], BF16)),
-                            Array(S.C["KVH"], Array(S.C["D"], BF16)), Array(S.C["KVH"], Array(S.C["D"], BF16)))),
-           conformance="model-untested")
-def LayerPreFp8(B, S, h, res, w, cs):
-    """b1's LayerPre with the QKV projection as `Fp8ActQuant` + `ScaledMmFp8` (bias fused in the epilogue; no BiasAdd node).
-    Returns (residual_out, q[NH][D], k[KVH][D], v[KVH][D])."""
-    C = S.C
-    Hd, NH, KVH, D = C["H"], C["NH"], C["KVH"], C["D"]
-    if S.L0:
-        x = h
-        n1 = B.call(bind(RMSNormTriton, N=Hd, EPS=C["EPS"]), x, w["ln1"])
-    else:
-        nr = B.call(bind(RMSNormFusedCuda, N=Hd, EPS=C["EPS"]), h, res, w["ln1"])
-        n1, x = nr[0], nr[1]
-    bias = C.get("BIAS", True)
-    q1 = B.call(bind(Fp8ActQuant, K=Hd), n1)  # `qkv_proj.fp8_quant` ports 0 (x_q) and 1 (s_x)
-    args = (q1[0], q1[1], w["qkv_w"], w["qkv_s"]) + ((w["qkv_b"],) if bias else ())
-    qkv = B.call(bind(ScaledMmFp8, K=Hd, N=C["QKV"], BIAS=bias), *args)  # `qkv_proj.gemm` port 0 (bias fused)
-    q = _Coll(Array(NH, Array(D, BF16)), qkv.refs.slice(0, NH * D))
-    k = _Coll(Array(KVH, Array(D, BF16)), qkv.refs.slice(NH * D, (NH + KVH) * D))
-    v = _Coll(Array(KVH, Array(D, BF16)), qkv.refs.slice((NH + KVH) * D, (NH + 2 * KVH) * D))
-    qr = B.call(bind(RoPE, NHEADS=NH, D=D), q, cs)
-    kr = B.call(bind(RoPE, NHEADS=KVH, D=D), k, cs)
-    return tuple_of(x, qr, kr, v)
-
-
-@composite("LayerPostFp8", 1, ["C"],
-           lambda S: ((("attn", Array(S.C["NH"], Array(S.C["D"], BF16))), ("res", Array(S.C["H"], BF16)), ("w", layer_weights_type_fp8(S.C))),
-                      Tuple(Array(S.C["H"], BF16), Array(S.C["H"], BF16))),
-           conformance="model-untested")
-def LayerPostFp8(B, S, attn, res, w):
-    """b1's LayerPost with o_proj, gate_up_proj and down_proj as `Fp8ActQuant` + `ScaledMmFp8` (no bias).  Returns (mlp_out, residual)."""
-    C = S.C
-    Hd = C["H"]
-    a = _Coll(Array(C["NH"] * C["D"], BF16), attn.refs)
-    qa = B.call(bind(Fp8ActQuant, K=C["NH"] * C["D"]), a)  # o_proj.fp8_quant
-    o = B.call(bind(ScaledMmFp8, K=C["NH"] * C["D"], N=Hd, BIAS=False), qa[0], qa[1], w["o_w"], w["o_s"])  # o_proj.gemm
-    nr = B.call(bind(RMSNormFusedCuda, N=Hd, EPS=C["EPS"]), o, res, w["ln2"])
-    n2, r2 = nr[0], nr[1]
-    q2 = B.call(bind(Fp8ActQuant, K=Hd), n2)  # gate_up_proj.fp8_quant
-    gu = B.call(bind(ScaledMmFp8, K=Hd, N=C["GU"], BIAS=False), q2[0], q2[1], w["gate_up_w"], w["gate_up_s"])  # gate_up_proj.gemm
-    act = B.call(bind(SiluMul, I=C["I"]), gu)
-    q3 = B.call(bind(Fp8ActQuant, K=C["I"]), act)  # down_proj.fp8_quant
-    d = B.call(bind(ScaledMmFp8, K=C["I"], N=Hd, BIAS=False), q3[0], q3[1], w["down_w"], w["down_s"])  # down_proj.gemm
-    return tuple_of(d, r2)
-
-
-# ---------------------------------------------------------------------------------------------------------
-# Serve: b1's `_forward_positions` / `Serve` bodies over the FP8 layer functions (`hopper.py`'s re-instantiation idiom)
-# ---------------------------------------------------------------------------------------------------------
-
-ENV: dict = dict(H.ENV)  # Hopper environment (P bound to Hopper prims, BN = 128, Attention -> AttentionFA3, Final -> FinalHopper)
-ENV["__name__"] = __name__
-ENV["LayerPre"] = LayerPreFp8
-ENV["LayerPost"] = LayerPostFp8
-ENV["weights_type"] = weights_type_fp8
-ENV["layer_weights_type"] = layer_weights_type_fp8
-ENV["_forward_positions"] = H._reinstantiate(b1._forward_positions, ENV)
-
-ServeFp8 = CompositeDefinition("ServeFp8", 1, b1.Serve.statics, H._reinstantiate(b1.Serve.signature, ENV),
-                               H._reinstantiate(b1.Serve.body, ENV),
-                               doc=f"{b1.Serve.doc.strip()}\n\n[b1-fp8] b1's Serve over LayerPreFp8/LayerPostFp8 (every decoder linear "
-                                   "a QuantLinearFp8), hopper's AttentionFA3 and FinalHopper (bf16 lm_head); weights record weights_type_fp8.",
-                               conformance="model-untested")
-ServeFp8.ported_from = b1.Serve  # type: ignore[attr-defined]
-LayerPreFp8.ported_from = b1.LayerPre  # type: ignore[attr-defined]
-LayerPostFp8.ported_from = b1.LayerPost  # type: ignore[attr-defined]
