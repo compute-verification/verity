@@ -36,7 +36,7 @@ theorem resultOf_shared_inside (L : Log) (k : Nat) : resultOf ((shared L).inside
 /-- **A run with bit 1 ends with its bit**: every spec is sound at 0 for its result's log being all of what a party
 besides the prover holds of the run. -/
 def BitLast : Prop :=
-  ∀ (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Capabilities) (fuel : Nat),
     S.SoundFor pp x device fuel (fun run => (resultOf run.log).log = shared run.log) 0
 
 theorem bitLast : BitLast := by

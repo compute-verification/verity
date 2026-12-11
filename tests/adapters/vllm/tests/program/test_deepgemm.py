@@ -333,6 +333,24 @@ def test_the_mxf8_linear_matches_its_twin() -> None:
         assert got == _words(q) + _words(s) + _words(y)
 
 
+@pytest.mark.parametrize("K", [256, 512])
+def test_the_mxf8_rows_gemm_reads_each_rows_own_bytes(K: int) -> None:
+    rng = np.random.default_rng(14)
+    N, nk = 3, K // 128
+    xq, sx, w = _weights(rng, 1, K), rng.integers(112, 124, (1, nk)).astype(np.uint8), _weights(rng, N, K)
+    ws = rng.integers(112, 124, (N, DG.packed_bytes(nk))).astype(np.uint8)
+    y = T.scaled_mm_mxf8_rows(xq, sx, w, ws)[0]
+    assert all(y[n] == T.scaled_mm_mxf8_block_rows(xq, sx, w[n:n + 1], ws[n:n + 1, :nk])[0, 0] for n in range(N))
+    padded = ws.copy()
+    padded[:, nk:] = 0xFF
+    for row in (ws, padded):
+        got = evaluate(bind(DG.ScaledMmMxf8Rows, K=K, N=N), _words(xq[0]), _words(sx[0]), _words(w), _words(row))
+        assert list(got) == _words(y)
+    from verity_vllm.definitions.numerics import deepgemm_rows
+
+    assert deepgemm_rows.ROWS["ScaledMmMxf8Rows_v1"][0]({"K": K, "N": N}, [xq, sx, w, ws])["0"].tolist() == _words(y)
+
+
 def test_the_mxf8_coordinate_at_the_scale_bytes_extremes() -> None:
     rng = np.random.default_rng(13)
     K = 256

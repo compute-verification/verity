@@ -61,7 +61,7 @@ def RunHeld (pp : RunSpec.After) (x : Json) (run : Run) : Prop :=
 /-- **Pearl+'s run after serving is sound at 0** for `RunHeld` of its run up to its bit, on every device family and for
 every fuel. -/
 def Holds : Prop :=
-  ∀ (pp : RunSpec.After) (x : Json) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : RunSpec.After) (x : Json) (device : Party → Nat → Capabilities) (fuel : Nat),
     spec.SoundFor pp x device fuel (fun run => RunHeld pp x (resultOf run.log)) 0
 
 /-- **An accepted run's plan has what every plan `plan` gives has**: for each `Q` of every plan `plan` gives on its
@@ -69,7 +69,7 @@ input (`PlanMeans`'s conclusion, where `PlanMeans` holds), the run after serving
 of the plan it opens at the check's input. -/
 def Planned : Prop :=
   ∀ Q : Input → Plan → Prop, (∀ i pl, plan i = .ok pl → Q i pl) →
-  ∀ (pp : RunSpec.After) (x : Json) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : RunSpec.After) (x : Json) (device : Party → Nat → Capabilities) (fuel : Nat),
     spec.SoundFor pp x device fuel (fun run => RunHeld pp x (resultOf run.log) ∧
       ∀ p c pl, PlanHeld pp (resultOf run.log) p c pl → Q (PouwVerifier.PearlPlus.Protocol.inputOf p c) pl) 0
 
@@ -98,7 +98,7 @@ def UnitHeld (x : MatmulSpec.Statement) (run : Run) : Prop :=
 
 /-- **The unit is sound at 0** for `UnitHeld` of its run up to its bit, on every device family and for every fuel. -/
 def UnitHolds : Prop :=
-  ∀ (x : MatmulSpec.Statement) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (x : MatmulSpec.Statement) (device : Party → Nat → Capabilities) (fuel : Nat),
     MatmulSpec.spec.SoundFor () x device fuel (fun run => UnitHeld x (resultOf run.log)) 0
 
 /-- **What the run after serving establishes of each matrix multiplication inside**: the run opens the plan `pl` at
@@ -114,7 +114,7 @@ def MembersHeld (pp : RunSpec.After) (run : Run) : Prop :=
 /-- **Pearl+'s run after serving is sound at 0 for each matrix multiplication inside**: for `MembersHeld` of its run,
 on every device family and for every fuel. -/
 def MembersHold : Prop :=
-  ∀ (pp : RunSpec.After) (x : Json) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : RunSpec.After) (x : Json) (device : Party → Nat → Capabilities) (fuel : Nat),
     spec.SoundFor pp x device fuel (fun run => MembersHeld pp run) 0
 
 /-! ## In remote's list -/
@@ -125,14 +125,14 @@ abbrev work : Composition.Entry := Remote.V1.workOf Remote.V1.tied Remote.V1.tie
 /-- **Pearl+'s entry, as remote's list holds it, is sound at 0** for `RunHeld` of its run up to its bit at the
 parameters it takes from the statement, on the statement's outputs, on every device family and for every fuel. -/
 def ListedHolds : Prop :=
-  ∀ (pp : Json) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : Json) (x : Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat),
     work.listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, work.paramsIn pp x = .ok q ∧ RunHeld q x.outputs (resultOf run.log)) 0
 
 /-- **The list of remote's entries is sound at 0** for `RunHeld` of Pearl+'s run inside it, up to its bit, at the
 parameters Pearl+'s entry takes from its statement, on every device family and for every fuel. -/
 def ListHolds : Prop :=
-  ∀ (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Policy.specs).Statement) (device : Party → Nat → Device)
+  ∀ (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Policy.specs).Statement) (device : Party → Nat → Capabilities)
     (fuel : Nat),
     (Spec.all Policy.specs).SoundFor pp x device fuel
       (fun run => ∃ q, work.paramsIn pp.2.1 x.2.1 = .ok q ∧ RunHeld q x.2.1.outputs (resultOf (run.log.inside 1))) 0
@@ -142,20 +142,20 @@ place 0, Pearl+'s parameters are `pp` with what they take from `x` (`Core.Compos
 `RunHeld` at them, on `x`'s outputs, holds of what the run holds inside the list's run, at place 1, inside Pearl+'s,
 at place 1. -/
 def RemoteHeld (pp : Json) (run : Run) : Prop :=
-  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.Statement.read e.bytes = .ok x ∧
+  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.ListStatement.read e.bytes = .ok x ∧
     ∃ q, work.paramsIn pp (x.stated work.hosted.spec.id) = .ok q ∧
       RunHeld q (x.stated work.hosted.spec.id).outputs { log := (run.log.inside 1).inside 1 }
 
 /-- **Remote's spec is sound at 0** for `RemoteHeld` of its run, on every device family and for every fuel. -/
 def RemoteHolds : Prop :=
-  ∀ (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Capabilities) (fuel : Nat),
     Policy.remote.SoundFor pp x device fuel (fun run => RemoteHeld pp.2.1 run) 0
 
 /-- **Pearl+'s entry, as remote's list holds it, is sound at 0 for each matrix multiplication inside**: for
 `MembersHeld` of its run up to its bit at the parameters it takes from the statement, on every device family and for
 every fuel. -/
 def ListedMembersHold : Prop :=
-  ∀ (pp : Json) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : Json) (x : Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat),
     work.listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, work.paramsIn pp x = .ok q ∧ MembersHeld q (resultOf run.log)) 0
 
@@ -163,7 +163,7 @@ def ListedMembersHold : Prop :=
 `MembersHeld` of Pearl+'s run inside it, up to its bit, at the parameters Pearl+'s entry takes from its statement, on
 every device family and for every fuel. -/
 def ListMembersHold : Prop :=
-  ∀ (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Policy.specs).Statement) (device : Party → Nat → Device)
+  ∀ (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Policy.specs).Statement) (device : Party → Nat → Capabilities)
     (fuel : Nat),
     (Spec.all Policy.specs).SoundFor pp x device fuel
       (fun run => ∃ q, work.paramsIn pp.2.1 x.2.1 = .ok q ∧ MembersHeld q (resultOf (run.log.inside 1))) 0
@@ -171,14 +171,14 @@ def ListMembersHold : Prop :=
 /-- **What remote's run establishes of each matrix multiplication inside Pearl+'s**: as `RemoteHeld`, with
 `MembersHeld` in place of `RunHeld`. -/
 def RemoteMembersHeld (pp : Json) (run : Run) : Prop :=
-  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.Statement.read e.bytes = .ok x ∧
+  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.ListStatement.read e.bytes = .ok x ∧
     ∃ q, work.paramsIn pp (x.stated work.hosted.spec.id) = .ok q ∧
       MembersHeld q { log := (run.log.inside 1).inside 1 }
 
 /-- **Remote's spec is sound at 0 for each matrix multiplication inside Pearl+'s run**: for `RemoteMembersHeld` of
 its run, on every device family and for every fuel. -/
 def RemoteMembersHold : Prop :=
-  ∀ (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Capabilities) (fuel : Nat),
     Policy.remote.SoundFor pp x device fuel (fun run => RemoteMembersHeld pp.2.1 run) 0
 
 end Properties.Remote.Work

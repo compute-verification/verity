@@ -1,0 +1,140 @@
+"""GLM-5.3's dense MHA prefill on the B300 (vLLM d9105ea80's TRT-LLM ragged backend over the FP8 cache), folded: q_pe rotated in place
+a head at a time, q concatenated, each new row one `RaggedMhaTrtllm_v1` over its request's first T new rows, and with context the
+context's rows read back from the e4m3 cache under k_scale and each row one `RaggedMhaContextTrtllm_v1` at the merge; on a target
+whose ``dense_mha_prefill`` is not TRT-LLM's ragged MHA, every launch of the path is refused by name."""
+from __future__ import annotations
+
+import dataclasses
+
+from tests.observe.test_fold_glm53_b300_dsa import B300, K_SCALE, ROWS, _fp8_norm
+from tests.observe.test_fold_glm53_dsa_launches import CS, LAYER, _ctx, _node, view
+from verity_vllm.observe.fold.patterns import dsa as D
+from verity_vllm.observe.fold.patterns import dsa_dense as P
+from verity_vllm.observe.fold.resolver import (
+    Compute,
+    Gather,
+    Group,
+    PerRow,
+    Shared,
+    Transparent,
+    Unsupported,
+    spec_label,
+)
+
+ROTARY = "_C::rotary_embedding(Tensor positions, Tensor(a!) query, Tensor(b!)? key, int head_size, Tensor cos_sin_cache, bool is_neox) -> ()"
+GATHER = ("_C_cache_ops::gather_and_maybe_dequant_cache(Tensor src_cache, Tensor(a!) dst, Tensor block_table, Tensor cu_seq_lens, "
+          "Tensor token_to_seq, int num_tokens, str kv_cache_dtype, Tensor scale, Tensor? seq_starts) -> ()")
+MERGE = ("_C::merge_attn_states(Tensor(a!) output, Tensor(b!)? output_lse, Tensor prefix_output, Tensor prefix_lse, Tensor suffix_output, "
+         "Tensor suffix_lse, int? prefill_tokens_with_context, Tensor? output_scale) -> ()")
+STATICS = "NH=8,DN=192,DR=64,DV=256,BN=128,DOT=HopperBF16WgmmaDot16_v1,SCALE=0.0625"
+DEFAULTS = {"bmm1_scale": 0.0625, "bmm2_scale": 1.0, "o_sf_scale": 1.0, "window_left": -1, "attention_sinks": None, "lse": None,
+            "skip_softmax_threshold_scale_factor": None, "backend": "trtllm-gen", "sage_attn_sfs": [None] * 4,
+            "use_fp16_softmax": None, "uses_spcompress": None}
+Q = view(62, (2, 8, 256), "bfloat16")
+
+
+def _b300(positions):
+    ctx = _ctx([("a", list(positions))], slots=tuple(positions))
+    ctx.header = dataclasses.replace(ctx.header, profile=B300)
+    return ctx
+
+
+def _rotary():
+    return _node(10, "_C.rotary_embedding.default", ROTARY, [view(63, (2,), "int64"),
+                 view(61, (2, 8, 64), "bfloat16", offset=192, strides=(2048, 256, 1)), None, 64, CS, False])
+
+
+def _cat():
+    return _node(11, "aten.cat.default", "aten::cat(Tensor[] tensors, int dim=0) -> Tensor",
+                 [[view(61, (2, 8, 192), "bfloat16", strides=(2048, 256, 1)), view(61, (2, 8, 64), "bfloat16", offset=192, strides=(2048, 256, 1))],
+                  -1], outs=Q)
+
+
+def _ragged(id_, causal, lse, k, v, outs):
+    kw = {"query": Q, "key": k, "value": v, "is_causal": causal, "return_lse": lse, **DEFAULTS}
+    return _node(id_, P.RAGGED_OP, "", [], outs=outs, kwargs=kw)
+
+
+def _mul(id_, lse, out):
+    return _node(id_, "aten.mul.Tensor", "aten::mul.Tensor(Tensor self, Tensor other) -> Tensor", [lse, P.LN2], outs=out)
+
+
+NEW_K, NEW_V = view(64, (2, 8, 256), "bfloat16"), view(65, (2, 8, 256), "bfloat16", strides=(3584, 448, 1))
+
+
+def _through_the_cat(ctx):
+    assert isinstance(D.DsaNormRope().match(_fp8_norm(), ctx), Group)
+    rot = D.DsaDensePrefill().match(_rotary(), ctx)
+    assert isinstance(rot, Group) and [spec_label(p.spec) for p in rot.parts] == ["RoPEHeadGptJ_v2{D=64}"] * 8
+    assert rot.parts[1].operands == (PerRow(view(61, (2, 64), "bfloat16", offset=192 + 256, strides=(2048, 1))),
+                                     Gather(CS, tuple(p for _r, p in ctx.start.rows)))
+    assert rot.parts[1].outputs == (PerRow(rot.parts[1].operands[0].view),), "q_pe is rotated in place"
+    cat = D.DsaDensePrefill().match(_cat(), ctx)
+    assert isinstance(cat, Group) and [(m.effect, m.dst) for m in cat.parts] == [
+        ("move", PerRow(view(62, (2, 8, 192), "bfloat16", strides=(2048, 256, 1)))),
+        ("move", PerRow(view(62, (2, 8, 64), "bfloat16", offset=192, strides=(2048, 256, 1))))]
+
+
+def test_a_chunk_without_context_is_one_ragged_mha_a_row_over_its_first_t_new_rows():
+    ctx = _b300((0, 1))
+    _through_the_cat(ctx)
+    r = D.DsaDensePrefill().match(_ragged(12, True, False, NEW_K, NEW_V, view(66, (2, 8, 256), "bfloat16")), ctx)
+    assert isinstance(r, Group) and r.pattern == "dsa.dense_prefill"
+    assert [spec_label(p.spec) for p in r.parts] == [f"RaggedMhaTrtllm_v1{{T={t},{STATICS},LSE=False}}" for t in (1, 2)]
+    second = r.parts[1]
+    assert second.operands == (Shared(view(62, (8, 256), "bfloat16", offset=2048, strides=(256, 1))),
+                               Shared(NEW_K), Shared(NEW_V)) and second.attribution == (("a", 1),)
+    assert second.outputs == (Shared(view(66, (8, 256), "bfloat16", offset=2048, strides=(256, 1))),)
+
+
+def test_a_chunk_with_context_reads_its_context_from_the_e4m3_cache_and_is_one_ragged_context_mha_a_row_at_the_merge():
+    ctx = _b300((3, 4))
+    _through_the_cat(ctx)
+    new_lse, ctx_lse = view(67, (2, 8)), view(70, (2, 8))
+    staged = D.DsaDensePrefill().match(_ragged(12, True, True, NEW_K, NEW_V, [view(66, (2, 8, 256), "bfloat16"), new_lse]), ctx)
+    assert isinstance(staged, Transparent) and staged.effect == "noop"
+    assert isinstance(D.DsaDensePrefill().match(_mul(13, view(67, (8, 2), strides=(1, 8)), view(68, (8, 2))), ctx), Transparent)
+    dst = view(69, (16384, 576), "bfloat16")
+    rows = D.DsaDensePrefill().match(_node(14, "_C_cache_ops.gather_and_maybe_dequant_cache.default", GATHER,
+                                           [view(77, (2, 64, 576), "float8_e4m3fn"), dst, view(52, (1, 4), "int32"), view(53, (2,), "int32"),
+                                            view(54, (3,), "int32"), 3, "fp8", K_SCALE, None]), ctx)
+    assert isinstance(rows, Compute) and spec_label(rows.spec) == "Fp8KvDequantRow_v1{N=576}" and rows.rows == 3
+    assert rows.operands == (Gather(ROWS, (0, 1, 2)), Shared(K_SCALE)) and rows.outputs == (PerRow(view(69, (3, 576), "bfloat16")),)
+    ck, cv = view(71, (3, 8, 256), "bfloat16"), view(72, (3, 8, 256), "bfloat16", strides=(3584, 448, 1))
+    assert isinstance(D.DsaDensePrefill().match(_ragged(15, False, True, ck, cv, [view(73, (2, 8, 256), "bfloat16"), ctx_lse]), ctx),
+                      Transparent)
+    assert isinstance(D.DsaDensePrefill().match(_mul(16, view(70, (8, 2), strides=(1, 8)), view(74, (8, 2))), ctx), Transparent)
+    out = view(75, (2, 8, 256), "bfloat16")
+    merged = D.DsaDensePrefill().match(_node(17, "_C.merge_attn_states.default", MERGE,
+                                             [out, None, view(73, (2, 8, 256), "bfloat16"), view(74, (8, 2)),
+                                              view(66, (2, 8, 256), "bfloat16"), view(68, (8, 2)), None, None]), ctx)
+    assert isinstance(merged, Group)
+    assert [spec_label(p.spec) for p in merged.parts] == [
+        f"RaggedMhaContextTrtllm_v1{{C=3,T={t},{STATICS}}}" for t in (1, 2)]
+    assert merged.parts[0].operands == (Shared(view(62, (8, 256), "bfloat16", strides=(256, 1))), Shared(ck), Shared(cv),
+                                        Shared(view(64, (1, 8, 256), "bfloat16")),
+                                        Shared(view(65, (1, 8, 256), "bfloat16", strides=(3584, 448, 1))))
+    assert merged.parts[1].outputs == (Shared(view(75, (8, 256), "bfloat16", offset=2048, strides=(256, 1))),)
+    assert merged.parts[1].attribution == (("a", 4),)
+
+
+def test_a_merge_without_its_staged_partials_is_refused():
+    ctx = _b300((3, 4))
+    _through_the_cat(ctx)
+    off = D.DsaDensePrefill().match(_node(17, "_C.merge_attn_states.default", MERGE, [view(75, (2, 8, 256), "bfloat16"), None,
+                                    *(view(a, (2, 8, 256), "bfloat16") for a in (73, 74, 66, 68)), None, None]), ctx)
+    assert isinstance(off, Unsupported) and off.reason == "merge_attn_states without both staged ragged calls and the context rows"
+
+
+def test_on_a_target_whose_dense_prefill_is_not_trtllms_ragged_mha_each_launch_is_refused_by_name():
+    ctx = _b300((0, 1))
+    ctx.header = dataclasses.replace(ctx.header, profile={"gpu": {"compute_capability": "9.0", "multi_processor_count": 132}})
+    for node in (_rotary(), _cat()):
+        off = D.DsaDensePrefill().match(node, ctx)
+        assert isinstance(off, Unsupported) and off.reason.startswith("MLA dense prefill") and "dense_mha_prefill" in off.reason
+
+
+def test_a_rotary_outside_an_attention_module_is_not_the_dense_prefill():
+    node = _rotary()
+    node.enter = dataclasses.replace(node.enter, module=LAYER.removesuffix(".self_attn") + ".mlp")
+    assert D.DsaDensePrefill().match(node, _b300((0, 1))) is None

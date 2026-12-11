@@ -40,7 +40,7 @@ Fixed for every implementation: the seven subprotocols and their ids, and the ti
 
 ## Interfaces
 
-- From the workload: the statement (`Composition.Statement`), the run's first message: `record` and `window`, as
+- From the workload: the statement (`Composition.ListStatement`), the run's first message: `record` and `window`, as
   remote's; `store`, the root of PoUS's store that PoUB's registration names (`store`); each entry's public outputs;
   and what serving made, which communication (`communicationTakes`), the policy and SPOT take; bandwidth's
   registration is derived from PoUS's setup in its auditor's parameters.

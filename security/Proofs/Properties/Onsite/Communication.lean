@@ -54,7 +54,7 @@ theorem heldOf_bytes_of_not {pp : RunSpec.Params} {L : Log} {k : Nat} (hk : ¬ V
 
 /-- **An epoch**: ten rounds, the verifier a party to the last five, the output record, the three certificates and
 the registrations. -/
-theorem lastHeld_epoch {d : Device} {id : String} {parties : List Party} {M₀ : Log} {h' : Held}
+theorem lastHeld_epoch {d : Capabilities} {id : String} {parties : List Party} {M₀ : Log} {h' : Held}
     {pp : RunSpec.Params} {i : Nat} {O : Order Unit} {M : Log} {h : Held}
     (hM : ∀ k, h.size ≤ k → M.message k = M₀.message k)
     (hl : LastHeld d (RunSpec.epoch pp i O) id parties M h none h') :
@@ -76,7 +76,7 @@ theorem lastHeld_epoch {d : Device} {id : String} {parties : List Party} {M₀ :
 
 /-- **The verifier's walk of network attestation's order that reaches its last round** read the log's message at each
 of its places and holds its bytes there, holds no bytes at the others, and the check accepts what it holds. -/
-theorem lastHeld_communication {pp : RunSpec.Params} {x : Json} {d : Device} {id : String} {parties : List Party}
+theorem lastHeld_communication {pp : RunSpec.Params} {x : Json} {d : Capabilities} {id : String} {parties : List Party}
     {M : Log} {h' : Held} (hl : LastHeld d (RunSpec.order pp x) id parties M #[] none h') :
     (∀ k, VerifierAt pp k → ∃ e, M.message k = some e ∧ h'.bytes k = e.bytes) ∧
       (∀ k, ¬ VerifierAt pp k → h'.bytes k = .empty) ∧ RunSpec.check pp x h' = .ok () := by
@@ -162,7 +162,7 @@ abbrev entry : Spec := Core.Onsite.communication.hosted.spec
 /-- **Network attestation's entry is sound at 0** for `RunHeld` of its run up to its bit, on every device family and
 for every fuel. -/
 def EntryHolds : Prop :=
-  ∀ (pp : RunSpec.Params) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : RunSpec.Params) (x : Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat),
     entry.SoundFor pp x device fuel (fun run => RunHeld pp (resultOf run.log)) 0
 
 theorem entryHolds : EntryHolds := fun pp x =>

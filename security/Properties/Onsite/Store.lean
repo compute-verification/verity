@@ -44,7 +44,7 @@ def BandwidthTied (values : List (String × ByteArray)) (pp : Poub.P2RunSpec.Par
 and at the parameters PoUS's entry, whose run is at place 2 of the list's run, and PoUB's, whose run is at place 4,
 take from `x` (`Core.Composition.Entry.paramsIn`), each ties to `x`'s values. -/
 def StoreHeld (pp : Core.Onsite.list.spec.Params) (run : Run) : Prop :=
-  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.Statement.read e.bytes = .ok x ∧
+  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.ListStatement.read e.bytes = .ok x ∧
     (∃ q, Core.Onsite.space.paramsIn pp.2.2.1 (x.stated Core.Onsite.space.hosted.spec.id) = .ok q ∧
       SpaceTied x.values q) ∧
     (∃ q, Core.Onsite.bandwidth.paramsIn pp.2.2.2.2.1 (x.stated Core.Onsite.bandwidth.hosted.spec.id) = .ok q ∧
@@ -52,7 +52,7 @@ def StoreHeld (pp : Core.Onsite.list.spec.Params) (run : Run) : Prop :=
 
 /-- **On site's spec is sound at 0** for `StoreHeld` of its run, on every device family and for every fuel. -/
 def StoreHolds : Prop :=
-  ∀ (pp : Core.Onsite.list.spec.Params) (x : Core.Onsite.list.spec.Statement) (device : Party → Nat → Device)
+  ∀ (pp : Core.Onsite.list.spec.Params) (x : Core.Onsite.list.spec.Statement) (device : Party → Nat → Capabilities)
     (fuel : Nat),
     Core.Onsite.list.spec.SoundFor pp x device fuel (fun run => StoreHeld pp run) 0
 

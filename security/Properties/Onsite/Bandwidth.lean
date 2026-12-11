@@ -64,7 +64,7 @@ def RunHeld (pp : P2RunSpec.Params) (x : Json) (run : Run) : Prop :=
 /-- **PoUB's spec is sound at 0** for `RunHeld` of its run up to its bit, on every device family and for every
 fuel. -/
 def Holds : Prop :=
-  ∀ (pp : P2RunSpec.Params) (x : Json) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : P2RunSpec.Params) (x : Json) (device : Party → Nat → Capabilities) (fuel : Nat),
     spec.SoundFor pp x device fuel (fun run => RunHeld pp x (resultOf run.log)) 0
 
 /-- **What on site's run establishes of PoUB**: the verifier holds the statement `x` the prover said, read at place 0,
@@ -72,13 +72,13 @@ PoUB's parameters are `pp` with what they take from `x` (`Core.Composition.Entry
 the outputs `x` states for PoUB, holds of what the run holds inside the list's run, at place 2, inside PoUB's, at
 place 4. -/
 def OnsiteHeld (pp : Json) (run : Run) : Prop :=
-  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.Statement.read e.bytes = .ok x ∧
+  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.ListStatement.read e.bytes = .ok x ∧
     ∃ q, Core.Onsite.bandwidth.paramsIn pp (x.stated Core.Onsite.bandwidth.hosted.spec.id) = .ok q ∧
       RunHeld q (x.stated Core.Onsite.bandwidth.hosted.spec.id).outputs { log := (run.log.inside 2).inside 4 }
 
 /-- **On site's spec is sound at 0** for `OnsiteHeld` of its run, on every device family and for every fuel. -/
 def OnsiteHolds : Prop :=
-  ∀ (pp : Core.Onsite.list.spec.Params) (x : Core.Onsite.list.spec.Statement) (device : Party → Nat → Device)
+  ∀ (pp : Core.Onsite.list.spec.Params) (x : Core.Onsite.list.spec.Statement) (device : Party → Nat → Capabilities)
     (fuel : Nat),
     Core.Onsite.list.spec.SoundFor pp x device fuel (fun run => OnsiteHeld pp.2.2.2.2.1 run) 0
 

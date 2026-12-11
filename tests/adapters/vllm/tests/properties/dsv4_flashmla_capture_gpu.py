@@ -81,7 +81,6 @@ import json
 import multiprocessing
 import sys
 import tempfile
-import traceback
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -93,6 +92,10 @@ from verity.circuits.evaluation import evaluate
 
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
+from tests.properties.capture_run import error as _error
+from tests.properties.capture_run import load as _load
+from tests.properties.capture_run import save as _save
+from tests.properties.capture_run import u16 as _u16
 from verity_vllm.definitions.numerics import flashmla_prefill_twin as PT
 from verity_vllm.definitions.numerics import flashmla_twin as T
 from verity_vllm.definitions.numerics.fp8_twins import np_f32_to_e4m3_sat
@@ -189,29 +192,6 @@ I32_MIN, I32_MAX = -(1 << 31), (1 << 31) - 1
 #: tokens per twin job
 JOB_TOKENS = 4
 TOTALS = ("words", "mismatch", "reference", "twin_mismatch")
-
-
-def _error(e: BaseException) -> str:
-    return "".join(traceback.format_exception_only(type(e), e)).strip()[-600:] + " | " + traceback.format_exc(limit=-3)[-900:]
-
-
-def _save(d: Path, **arrays: np.ndarray) -> dict[str, str]:
-    d.mkdir(parents=True, exist_ok=True)
-    out = {}
-    for k, a in arrays.items():
-        np.save(d / f"{k}.npy", np.ascontiguousarray(a))
-        out[k] = str(d / f"{k}.npy")
-    return out
-
-
-def _load(paths: dict[str, str]) -> dict[str, np.ndarray]:
-    return {k: np.load(p, mmap_mode="r") for k, p in paths.items()}
-
-
-def _u16(t) -> np.ndarray:
-    import torch
-
-    return t.contiguous().view(torch.int16).cpu().numpy().view(np.uint16)
 
 
 def _bf16(x: np.ndarray) -> np.ndarray:

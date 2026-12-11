@@ -893,3 +893,80 @@ def test_the_draft_phase_asked_of_a_runner_with_no_speculator_is_noted_and_the_c
     events, _ = _logged(tmp_path, capture)
     assert ("draft phase asked for, but the runner has no speculator with a model: not observed", {}) in _notes(events)
     assert capture.errors == []
+
+
+class _V1Runner:
+    """vLLM's V1 runner, as far as the capture reads one: the persistent batch holds the requests in batch order, the
+    runner's own buffers the ids, positions and query starts, execute_model ends with the logits and `_sample` samples them."""
+
+    def __init__(self, model: _Model, steps: list[dict]) -> None:
+        self.model, self.steps = model, steps
+        self.input_ids = SimpleNamespace(gpu=torch.zeros(8, dtype=torch.int64))
+        self.positions = torch.zeros(8, dtype=torch.int64)
+        self.query_start_loc = SimpleNamespace(np=np.zeros(5, dtype=np.int32))
+        self.kv_caches = [model.attn.kv_cache]
+        spec = type("MLAAttentionSpec", (), {"block_size": BLOCK_SIZE})
+        self.kv_cache_config = SimpleNamespace(num_blocks=NUM_BLOCKS, kv_cache_groups=[SimpleNamespace(layer_names=[LAYER], kv_cache_spec=spec())])
+        table = SimpleNamespace(num_blocks_per_row=np.zeros(4, dtype=np.int32), block_table=SimpleNamespace(gpu=torch.zeros(4, 4, dtype=torch.int32)),
+                                block_size=BLOCK_SIZE)
+        self.input_batch = SimpleNamespace(block_table=SimpleNamespace(block_tables=[table]))
+        self.execute_model_state: Any = None
+        self.logits: Any = None
+
+    def execute_model(self, scheduler_output: Any, *args: Any, **kwargs: Any) -> None:
+        step = self.steps[scheduler_output.step]
+        buffers = SimpleNamespace(input_ids=self.input_ids.gpu, positions=self.positions)
+        batch = _batch(step, buffers)
+        ib, table = self.input_batch, self.input_batch.block_table.block_tables[0]
+        ib.req_ids, ib.num_reqs = list(batch.req_ids), batch.num_reqs
+        ib.req_id_to_index = {r: i for i, r in enumerate(batch.req_ids)}
+        ib.num_computed_tokens_cpu = np.array([step["computed"][r] for r in batch.req_ids] + [99])
+        ib.num_prompt_tokens = np.array([PROMPT_LEN[r] for r in batch.req_ids] + [99])
+        self.query_start_loc.np[: batch.num_reqs + 2] = batch.query_start_loc_np
+        for i, r in enumerate(batch.req_ids):
+            table.num_blocks_per_row[i] = len(step["blocks"][r])
+            table.block_table.gpu[i, : len(step["blocks"][r])] = torch.tensor(step["blocks"][r], dtype=torch.int32)
+        self.sampled = torch.tensor([[step["sampled"][r]] for r in batch.req_ids])
+        hidden = self.model(batch.input_ids[: batch.num_tokens + 1])
+        self.execute_model_state = SimpleNamespace(slot_mappings={LAYER: batch.slots}, spec_decode_metadata=None, hidden_states=hidden)
+        self.logits = self.model.compute_logits(hidden[batch.logits_indices])
+
+    def _sample(self, logits: Any, spec_decode_metadata: Any) -> Any:
+        return SimpleNamespace(sampled_token_ids=self.sampled.clone())
+
+
+def test_the_v1_runner_is_captured_through_its_own_sample_with_its_logits_in_the_sample_phase(tmp_path, device):
+    model = _Model()
+    runner = _V1Runner(model, STEPS)
+    capture = Capture(SimpleNamespace(runner=runner, model=model), header=None, log_path=tmp_path / "log.jsonl",
+                      config=ObserverConfig(triton=False))
+    capture.install()
+    assert capture.runner_kind == "v1"
+    for step in (0, 1):
+        assert runner.execute_model(_scheduled(step)) is None
+        assert runner._sample(runner.logits, None).sampled_token_ids.tolist() == [[STEPS[step]["sampled"][r]] for r in (A, B)]
+    events, starts = _logged(tmp_path, capture)
+    assert capture.errors == []
+    assert [(s.step, s.rows, s.input_token_ids, s.positions, s.num_tokens_padded) for s in starts] == [
+        (0, [("a", 0), ("a", 1), ("b", 0)], [3, 5, 7], [0, 1, 0], 4), (1, [("a", 2), ("b", 1)], [9, 4], [2, 1], 3)]
+    assert [(s.block_tables, s.block_size, s.slot_mapping) for s in starts] == [
+        ({"a": [4], "b": [6]}, 2, [8, 9, 12]), ({"a": [4, 9], "b": [6]}, 2, [18, 13])]
+    assert [(s.logits_rows, s.logits_indices) for s in starts] == [([("a", 1), ("b", 0)], [1, 2]), ([("a", 2), ("b", 1)], [0, 1])]
+    assert [e for e in events if isinstance(e, E.StepLink)] == [E.StepLink(1, 0, "a", 0, "eq", 9), E.StepLink(1, 1, "b", 0, "eq", 4)]
+    ends = [e for e in events if isinstance(e, E.SampleEnd)]
+    assert [(e.sampled_token_ids, e.logits_view.shape) for e in ends] == [([9, 4], (2, 16)), ([2, 6], (2, 16))]
+    for start in starts:
+        enters = [e for e in events if isinstance(e, E.DispatchEnter) and e.step == start.step]
+        assert _runs([e.phase for e in enters]) == ["other", "forward", "other", "sample"]
+        assert [e.op for e in enters if e.phase == "sample"][:2] == ["aten.permute.default", "aten.mm.default"]
+    note = next(data for text, data in _notes(events) if text.startswith("external buffers"))
+    assert sorted(note["buffers"]) == ["kv_cache[attn]", "runner.input_ids", "runner.kv_caches[0]", "runner.positions"]
+
+
+def test_a_runner_with_neither_sample_method_or_both_is_refused():
+    assert C.runner_kind(_Runner(_Model(), STEPS)) == "v2"
+    both = _V1Runner(_Model(), STEPS)
+    both.sample = lambda *a: None
+    for runner in (SimpleNamespace(), both):
+        with pytest.raises(TypeError, match="sample methods"):
+            C.runner_kind(runner)

@@ -26,7 +26,7 @@ open Properties.Spec.Loop
 /-- **The verifier's walk of `O` reaches its last round holding `h'`**, on the log `M` from the held `h`, waiting on
 `w`, and the last round's check accepts there: at a round it holds, it reads the log's message at the round's place;
 at a round it doesn't, it holds nothing there; at a run inside, it holds some bit and goes on with some waits. -/
-def LastHeld (d : Device) : {W : Type} → Order W → String → List Party → Log → Held → Option Waits → Held → Prop
+def LastHeld (d : Capabilities) : {W : Type} → Order W → String → List Party → Log → Held → Option Waits → Held → Prop
   | _, .round m next, id, parties, M, h, w, h' =>
     if m.holds .verifier then
       w = none ∧ ∃ e, M.message h.size = some e ∧
@@ -41,7 +41,7 @@ def LastHeld (d : Device) : {W : Type} → Order W → String → List Party →
 
 /-- **Where the verifier's walk of `O.also extra` accepts, its walk of `O` reaches the last round** holding some `h'`,
 and `extra` accepts at `h'`. -/
-theorem walk_also_last (d : Device) (extra : View Unit → Flock.V Unit) {W : Type} (O : Order W) :
+theorem walk_also_last (d : Capabilities) (extra : View Unit → Flock.V Unit) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits) (place : Nat),
       (O.also extra).walk .verifier d id parties () M h w = .output [] place (.ok ()) →
         ∃ h', LastHeld d O id parties M h w h' ∧
@@ -111,7 +111,7 @@ walk of `S`'s order reaches its last round holding some `h'`, with `S`'s check a
 `h'`. -/
 def AlsoHeld : Prop :=
   ∀ (S : Spec) (extra : S.Params → S.Statement → Held → Flock.V Unit) (pp : S.Params) (x : S.Statement) (log : Log),
-    Accepted (S.also extra) pp x log → ∃ (held : Log) (d : Device) (τ : Entry → Nat) (h' : Held),
+    Accepted (S.also extra) pp x log → ∃ (held : Log) (d : Capabilities) (τ : Entry → Nat) (h' : Held),
       held = (log.of .verifier).pop.map (fun e => { e with time := τ e }) ∧
       LastHeld d (S.order pp x) S.id S.parties held #[] none h' ∧ extra pp x h' = .ok ()
 
@@ -125,7 +125,7 @@ theorem bytes_push {h : Held} {a : Option Stamped} {i : Nat} (hi : i < h.size) :
   simp [Held.bytes, Array.getElem?_push, Nat.ne_of_lt hi]
 
 /-- **A walk that reaches its last round holds there what it held at its start.** -/
-theorem lastHeld_bytes (d : Device) {W : Type} (O : Order W) :
+theorem lastHeld_bytes (d : Capabilities) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits) (h' : Held),
       LastHeld d O id parties M h w h' → ∀ i < h.size, h'.bytes i = h.bytes i := by
   induction O with
@@ -147,7 +147,7 @@ theorem lastHeld_bytes (d : Device) {W : Type} (O : Order W) :
     rw [hl.2.1]
 
 /-- **At a round the verifier holds and reads, a walk that reaches its last round read the log's message there.** -/
-theorem lastHeld_read {d : Device} {W : Type} {m : Message W} {next : Option ByteArray → Order W} {id : String}
+theorem lastHeld_read {d : Capabilities} {W : Type} {m : Message W} {next : Option ByteArray → Order W} {id : String}
     {parties : List Party} {M : Log} {h : Held} {w : Option Waits} {h' : Held}
     (hl : LastHeld d (.round m next) id parties M h w h') (hm : m.holds .verifier = true)
     (hread : m.read parties = true) :
@@ -159,7 +159,7 @@ theorem lastHeld_read {d : Device} {W : Type} {m : Message W} {next : Option Byt
   exact ⟨e, he, hl⟩
 
 /-- **A last round that refuses is reached by no walk.** -/
-theorem not_lastHeld_throw {d : Device} {W : Type} {why : String} {id : String} {parties : List Party} {M : Log}
+theorem not_lastHeld_throw {d : Capabilities} {W : Type} {why : String} {id : String} {parties : List Party} {M : Log}
     {h : Held} {w : Option Waits} {h' : Held} :
     ¬ LastHeld d (.last fun _ => throw why : Order W) id parties M h w h' := by
   intro hl

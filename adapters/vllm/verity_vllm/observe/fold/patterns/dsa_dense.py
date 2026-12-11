@@ -1,0 +1,261 @@
+"""GLM-5.3's dense MHA prefill (a chunk whose rows each see at most TOPK keys) as vLLM d9105ea80's ``forward_mha`` runs it on a
+target whose ``dense_mha_prefill`` is TRT-LLM-gen's ragged MHA (`GemmTarget.kernels`): q's rope half rotated in place by
+``rotary_embedding`` (GPT-J) and concatenated, the new rows' `RaggedMhaTrtllm_v1` per token, and with context in the step the
+context's rows read back from the FP8 cache (`Fp8KvDequantRow_v1`), its ragged call and ``merge_attn_states``, one
+`RaggedMhaContextTrtllm_v1` per token at the merge.  The ragged calls are recorded at their Python entry
+(`observer.PY_ENTRY_PATHS`); the two of a step with context and the ``log2_lse_to_ln`` multiplies only stage what the merge reads."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from verity.circuits.defs import bind
+
+from verity_vllm.definitions.registry.boolean_rope import RoPEHeadGptJV2
+from verity_vllm.definitions.registry.fp8_static import Fp8KvDequantRow
+from verity_vllm.definitions.registry.ragged_mha_trtllm import (
+    RAGGED_MHA_TRTLLM_GLM53,
+    RaggedMhaContextTrtllm,
+    RaggedMhaTrtllm,
+)
+from verity_vllm.observe.events import ViewDesc
+from verity_vllm.observe.fold.patterns.dsa_cache import (
+    _module,
+    _module_state,
+    _root,
+    _state,
+)
+from verity_vllm.observe.fold.patterns.geometry import GeometryError
+from verity_vllm.observe.fold.patterns.kv_cache import kv_slots
+from verity_vllm.observe.fold.patterns.ops import as_float, bound_args, op_name
+from verity_vllm.observe.fold.patterns.resolutions import unsupported
+from verity_vllm.observe.fold.patterns.target import _targets, target_of
+from verity_vllm.observe.fold.resolver import (
+    Compute,
+    Gather,
+    Group,
+    PerRow,
+    Resolution,
+    Shared,
+    StepContext,
+    Transparent,
+    Unsupported,
+)
+from verity_vllm.observe.fold.tree import TreeNode
+
+#: the launches of the dense prefill in an attention module, after its first (`rotary_embedding`)
+DENSE_PREFILL_OPS = ("cat", "mul", "gather_and_maybe_dequant_cache", "merge_attn_states")
+RAGGED_OP = "py.trtllm_ragged_attention_deepseek.default"
+#: `log2_lse_to_ln`'s factor, the f32 the multiply reads
+LN2 = 0.6931471805599453
+NH, DN, DR, DV, KVL = 8, 192, 64, 256, 512
+
+
+def _row(v: ViewDesc, i: int, shape: tuple[int, ...]) -> ViewDesc:
+    return ViewDesc(v.alloc, v.offset + i * v.strides[0], shape, v.strides[1:], v.dtype, v.device)
+
+
+def _first(v: ViewDesc, n: int) -> ViewDesc:
+    return ViewDesc(v.alloc, v.offset, (n, *v.shape[1:]), v.strides, v.dtype, v.device)
+
+
+def _prefill(node: TreeNode, ctx: StepContext, M: int) -> list[tuple[str, int, int]] | Unsupported:
+    """The step's last M rows as prefill requests: (request, first q row, rows), each request's rows consecutive positions."""
+    rows = ctx.start.rows
+    if len(rows) < M:
+        return unsupported(node, "dense prefill rows exceed the step's rows", rows=M, step_rows=len(rows))
+    out: list[tuple[str, int, int]] = []
+    for i, (req, pos) in enumerate(rows[len(rows) - M:]):
+        if out and out[-1][0] == req:
+            if int(pos) != int(rows[len(rows) - M + out[-1][1]][1]) + out[-1][2]:
+                return unsupported(node, "a dense prefill request's positions are not consecutive", request=req)
+            out[-1] = (req, out[-1][1], out[-1][2] + 1)
+        else:
+            out.append((req, i, 1))
+    return out
+
+
+@dataclass
+class DsaDensePrefill:
+    """The dense MHA prefill of an attention module whose ``rotary_embedding`` (GPT-J) the step ran: bound where the target's
+    ``dense_mha_prefill`` is ``trtllm_ragged``, else each of its launches refused by this name with the target's reason."""
+
+    name = "dsa.dense_prefill"
+
+    def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
+        if node.is_triton:
+            return None
+        name, attn = op_name(node.op), _module(node).removesuffix(".rotary_emb")
+        dense = _state(ctx).setdefault("dense_prefill", {})
+        if name == "rotary_embedding" and attn.endswith("self_attn") and bound_args(node).get("is_neox") is False:
+            dense[attn] = {}
+        elif (node.op != RAGGED_OP and name not in DENSE_PREFILL_OPS) or attn not in dense:
+            return None
+        why = _targets().kernel_refusal(target_of(ctx)[0], "dense_mha_prefill", "trtllm_ragged")
+        if why is not None:
+            return unsupported(node, f"MLA dense prefill (a chunk of rows of at most TOPK keys): {why}", op=name)
+        st = dense[attn]
+        if name == "rotary_embedding":
+            return self._rotary(node, ctx, st)
+        if name == "cat":
+            return self._cat(node, st)
+        if node.op == RAGGED_OP:
+            return self._ragged(node, ctx, st)
+        if name == "mul":
+            return self._lse(node, st)
+        if name == "gather_and_maybe_dequant_cache":
+            return self._gather(node, ctx, st)
+        return self._merge(node, ctx, st)
+
+    def _rotary(self, node: TreeNode, ctx: StepContext, st: dict) -> Resolution:
+        """`RoPEHeadGptJ_v2{64}` on each of q_pe's heads in place, at the prefill rows' positions."""
+        a = bound_args(node)
+        q, cs, k = a.get("query", a.get("arg1")), a.get("cos_sin_cache", a.get("arg4")), a.get("key", a.get("arg2"))
+        if not isinstance(q, ViewDesc) or not isinstance(cs, ViewDesc) or k is not None or a.get("head_size", a.get("arg3")) != DR:
+            return unsupported(node, "dense prefill rotary is not q_pe alone at head size 64", q=repr(q), key=repr(k), cs=repr(cs))
+        M = q.shape[0]
+        if q.shape != (M, NH, DR) or q.dtype != "bfloat16" or q.strides[2] != 1 or cs.rank != 2 or cs.shape[1] != DR:
+            return unsupported(node, "dense prefill q_pe is not bf16 [M,8,64] over a [P,64] table", q=repr(q), cs=repr(cs))
+        reqs = _prefill(node, ctx, M)
+        if isinstance(reqs, Unsupported):
+            return reqs
+        pos = tuple(int(p) for _r, p in ctx.start.rows[len(ctx.start.rows) - M:])
+        if any(p >= cs.shape[0] for p in pos):
+            return unsupported(node, "a position is outside the GPT-J rotary table", table_rows=cs.shape[0])
+        st.update(reqs=reqs, M=M)
+        fn = bind(RoPEHeadGptJV2, D=DR)
+        parts = tuple(Compute(fn, M, (PerRow(v := ViewDesc(q.alloc, q.offset + h * q.strides[1], (M, DR), (q.strides[0], 1), q.dtype,
+                                                            q.device)), Gather(cs, pos)), (PerRow(v),), (node.id,) if h == 0 else (),
+                              hint=f"{_module(node)}/q_pe[h={h}]", kernels=("rotary_embedding_kernel",),
+                              attribution=tuple(ctx.start.rows[len(ctx.start.rows) - M:]), pattern=self.name,
+                              roots=(None, _root(ctx, cs)))
+                      for h in range(NH))
+        return Group(parts, tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
+
+    def _cat(self, node: TreeNode, st: dict) -> Resolution:
+        """q = [q_nope | q_pe]: two moves into the concatenation."""
+        args, outs = node.args, node.output_views()
+        parts_in = args[0] if args and isinstance(args[0], list) else None
+        if not parts_in or len(parts_in) != 2 or len(outs) != 1 or not all(isinstance(v, ViewDesc) for v in parts_in):
+            return unsupported(node, "dense prefill cat is not of two views into one")
+        nope, rope, out = *parts_in, outs[0]
+        M = out.shape[0]
+        if (nope.shape, rope.shape, out.shape) != ((M, NH, DN), (M, NH, DR), (M, NH, DN + DR)) or not (nope.dtype == rope.dtype == out.dtype):
+            return unsupported(node, "dense prefill cat is not [M,8,192] and [M,8,64] into [M,8,256]", nope=repr(nope), rope=repr(rope),
+                               out=repr(out))
+        lo = ViewDesc(out.alloc, out.offset, nope.shape, out.strides, out.dtype, out.device)
+        hi = ViewDesc(out.alloc, out.offset + DN, rope.shape, out.strides, out.dtype, out.device)
+        st["q"] = out
+        return Group((Transparent("move", (node.id,), src=PerRow(nope), dst=PerRow(lo), rows=M, hint=f"{_module(node)}/q_nope"),
+                      Transparent("move", (), src=PerRow(rope), dst=PerRow(hi), rows=M, hint=f"{_module(node)}/q_pe")),
+                     tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
+
+    def _ragged(self, node: TreeNode, ctx: StepContext, st: dict) -> Resolution:
+        """The new rows' call without lse: `RaggedMhaTrtllm_v1{T}` per token over its request's first T new rows.  With lse (a
+        step with context) and the context's call, the operands are staged for the merge."""
+        a, outs = bound_args(node), node.output_views()
+        q, k, v = a.get("query"), a.get("key"), a.get("value")
+        if not all(isinstance(x, ViewDesc) for x in (q, k, v)) or not outs or "reqs" not in st:
+            return unsupported(node, "ragged MHA query, key, value or output is not bound, or no rotary staged its rows")
+        scale = as_float(a.get("bmm1_scale"))
+        pins = {"bmm2_scale": 1.0, "o_sf_scale": 1.0, "window_left": -1, "attention_sinks": None, "lse": None,
+                "skip_softmax_threshold_scale_factor": None, "backend": "trtllm-gen", "sage_attn_sfs": [None] * 4,
+                "use_fp16_softmax": None, "uses_spcompress": None}
+        bad = {n: (a.get(n), want) for n, want in pins.items() if a.get(n) != want}
+        if bad or scale is None or not math.isclose(scale, RAGGED_MHA_TRTLLM_GLM53["SCALE"], rel_tol=1e-12):
+            return unsupported(node, "ragged MHA arguments differ from GLM-5.3's dense prefill", mismatches=bad, bmm1_scale=scale)
+        M, causal, lse = st["M"], a.get("is_causal"), a.get("return_lse")
+        if q.shape != (M, NH, DN + DR) or v.shape[1:] != (NH, DV) or k.shape[1:] != (NH, DN + DR) or q.dtype != "bfloat16":
+            return unsupported(node, "ragged MHA views differ from bf16 q [M,8,256], k [N,8,256] and v [N,8,256]", q=repr(q), k=repr(k),
+                               v=repr(v))
+        if q.alloc != st.get("q", q).alloc:
+            return unsupported(node, "ragged MHA does not read the concatenated q", q=repr(q), staged=repr(st.get("q")))
+        if causal is True and lse is False:
+            out = outs[0]
+            statics = {**RAGGED_MHA_TRTLLM_GLM53, "SCALE": scale}
+            parts = []
+            for req, r0, n in st["reqs"]:
+                for j in range(n):
+                    parts.append(Compute(bind(RaggedMhaTrtllm, T=j + 1, LSE=False, **statics), 1,
+                                         (Shared(_row(q, r0 + j, (NH, DN + DR))), Shared(_first(_row_block(k, r0), j + 1)),
+                                          Shared(_first(_row_block(v, r0), j + 1))),
+                                         (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if not parts else (),
+                                         hint=f"{_module(node)}/dense_mha[T={j + 1}]", kernels=("fmhaSm103a",),
+                                         attribution=((req, int(ctx.start.rows[len(ctx.start.rows) - M + r0 + j][1])),),
+                                         pattern=self.name))
+            return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
+        if lse is not True or len(outs) != 2:
+            return unsupported(node, "ragged MHA with context returns no lse", is_causal=causal, return_lse=lse)
+        st["new" if causal is True else "ctx"] = {"k": k, "v": v, "out": outs[0], "lse": outs[1]}
+        return Transparent("noop", tuple(sorted(node.ids())), hint=f"{_module(node)}/dense_mha staged for the merge", pattern=self.name)
+
+    def _lse(self, node: TreeNode, st: dict) -> Resolution:
+        """`log2_lse_to_ln` of a staged lse: the merge reads its product, which the Context Definition computes."""
+        args, outs = node.args, node.output_views()
+        x = args[0] if args else None
+        which = [w for w in ("new", "ctx") if isinstance(x, ViewDesc) and w in st and st[w]["lse"].alloc == x.alloc]
+        if len(which) != 1 or len(args) < 2 or as_float(args[1]) != LN2 or len(outs) != 1:
+            return unsupported(node, "dense prefill multiply is not log2_lse_to_ln of a staged lse", x=repr(x))
+        st[which[0]]["lse_ln"] = outs[0]
+        return Transparent("noop", tuple(sorted(node.ids())), hint=f"{_module(node)}/lse_ln[{which[0]}]", pattern=self.name)
+
+    def _gather(self, node: TreeNode, ctx: StepContext, st: dict) -> Resolution:
+        """The context's rows read back from the fp8 cache under the layer's k_scale: `Fp8KvDequantRow_v1{576}` a context token."""
+        a = bound_args(node)
+        dst, scale = a.get("dst"), a.get("scale")
+        latent = _module_state(ctx, node).get("latent")
+        if not (isinstance(dst, ViewDesc) and isinstance(scale, ViewDesc) and isinstance(latent, ViewDesc)) or "reqs" not in st:
+            return unsupported(node, "context gather destination, scale or the fp8 cache fused_norm_rope wrote is not bound")
+        if a.get("kv_cache_dtype") != "fp8" or scale.dtype != "float32" or scale.numel != 1 or dst.dtype != "bfloat16" \
+                or dst.rank != 2 or dst.shape[1] != KVL + DR or latent.dtype != "float8_e4m3fn":
+            return unsupported(node, "context gather is not the fp8 cache into bf16 [N,576] under one f32 scale", dst=repr(dst),
+                               scale=repr(scale), dtype=a.get("kv_cache_dtype"))
+        if len(st["reqs"]) != 1:
+            return unsupported(node, "a dense prefill with context over more than one request", requests=len(st["reqs"]))
+        req, r0, _n = st["reqs"][0]
+        C = int(ctx.start.rows[len(ctx.start.rows) - st["M"] + r0][1])
+        if a.get("num_tokens") != C or C < 1:
+            return unsupported(node, "context gather rows are not the request's positions before its chunk", num_tokens=a.get("num_tokens"),
+                               context=C)
+        try:
+            slots = kv_slots(ctx, req, C, layer=_module(node))
+        except GeometryError as e:
+            return unsupported(node, str(e))
+        st["C"] = C
+        return Compute(bind(Fp8KvDequantRow, N=KVL + DR), C, (Gather(latent, slots), Shared(scale)), (PerRow(_first(dst, C)),),
+                       tuple(sorted(node.ids())), hint=f"{_module(node)}/context_rows", kernels=("gather_and_maybe_dequant_cache",),
+                       pattern=self.name, roots=(None, _root(ctx, scale)))
+
+    def _merge(self, node: TreeNode, ctx: StepContext, st: dict) -> Resolution:
+        """`RaggedMhaContextTrtllm_v1{C, T}` per token of the chunk: its heads over the context and over its first T new rows,
+        merged, into the merge's output."""
+        a = bound_args(node)
+        out, po, pl, so, sl = (a.get(n, a.get(f"arg{i}")) for i, n in ((0, "output"), (2, "prefix_output"), (3, "prefix_lse"),
+                                                                     (4, "suffix_output"), (5, "suffix_lse")))
+        new, ctx_ = st.get("new"), st.get("ctx")
+        if not (new and ctx_ and "C" in st and all(isinstance(x, ViewDesc) for x in (out, po, pl, so, sl))):
+            return unsupported(node, "merge_attn_states without both staged ragged calls and the context rows")
+        if a.get("output_lse", a.get("arg1")) is not None or "lse_ln" not in ctx_ or "lse_ln" not in new \
+                or (po.alloc, so.alloc, pl.alloc, sl.alloc) != (ctx_["out"].alloc, new["out"].alloc, ctx_["lse_ln"].alloc, new["lse_ln"].alloc):
+            return unsupported(node, "merge_attn_states does not read the staged partials and their ln lse", prefix=repr(po), suffix=repr(so))
+        M, C, q = st["M"], st["C"], st["q"]
+        req, r0, n = st["reqs"][0]
+        if out.shape != (M, NH, DV) or out.dtype != "bfloat16" or ctx_["k"].shape[0] != C or ctx_["v"].shape[0] != C:
+            return unsupported(node, "merge output or context k / v rows differ from the chunk and its context", out=repr(out), C=C)
+        statics = {n_: RAGGED_MHA_TRTLLM_GLM53[n_] for n_ in ("NH", "DN", "DR", "DV", "BN", "DOT", "SCALE")}
+        parts = [Compute(bind(RaggedMhaContextTrtllm, C=C, T=j + 1, **statics), 1,
+                         (Shared(_row(q, r0 + j, (NH, DN + DR))), Shared(ctx_["k"]), Shared(ctx_["v"]),
+                          Shared(_first(_row_block(new["k"], r0), j + 1)), Shared(_first(_row_block(new["v"], r0), j + 1))),
+                         (Shared(_row(out, r0 + j, (NH, DV))),), (node.id,) if j == 0 else (),
+                         hint=f"{_module(node)}/dense_mha_context[C={C},T={j + 1}]", kernels=("fmhaSm103a", "merge_attn_states_kernel"),
+                         attribution=((req, C + j),), pattern=self.name)
+                 for j in range(n)]
+        return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
+
+
+def _row_block(v: ViewDesc, r0: int) -> ViewDesc:
+    return ViewDesc(v.alloc, v.offset + r0 * v.strides[0], (v.shape[0] - r0, *v.shape[1:]), v.strides, v.dtype, v.device)
+
+
+__all__ = ["DENSE_PREFILL_OPS", "RAGGED_OP", "DsaDensePrefill"]

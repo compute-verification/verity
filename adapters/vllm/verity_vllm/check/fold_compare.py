@@ -115,6 +115,10 @@ class Values:
         m = self.by_node.get(idx)
         if m is None:
             raise LookupError(f"node {idx} has no instance record")
+        if not m["output_views"] and m.get("_spec") is not None and not m["_spec"].signature()[0]:
+            # a constant writes no memory: its words are its Definition's, which reads nothing
+            from verity.circuits.evaluation.reference import evaluate
+            return np.array(evaluate(m["_spec"]), dtype=np.uint64)[lo:hi]
         out = []
         for k, (clo, chi) in enumerate(_component_ranges(m)):
             if chi <= lo or clo >= hi:

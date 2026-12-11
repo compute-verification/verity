@@ -55,6 +55,7 @@ from verity_vllm.observe.fold.profiles.gen_ln_patterns import ResidualAddPattern
 from verity_vllm.observe.fold.profiles.gen_ov_moe_patterns import (FUSED_MOE_NUM_STAGES, FUSED_MOE_NUM_WARPS, FUSED_MOE_PINS, MOE_CONSTRUCTION_PATTERNS,
                                   MOE_FP8_CONSTRUCTION_PATTERNS, ROUTER_VPT_BY_E, MoEFusedExperts, MoEFusedExpertsFp8)
 from verity_vllm.observe.fold.profiles.gen_shared_moe_patterns import MoEFusedSharedExpertsFp8
+from verity_vllm.observe.fold.profiles.gen_trtllm_moe_patterns import MoEFusedSharedExpertsTrtllm
 from verity_vllm.program.frontend.target_profile import TargetProfile
 
 __all__ = ["derive_config", "effective_sliding_window", "module_name", "rank_hf_config", "router_vpt_bf16",
@@ -296,6 +297,8 @@ def _mla_weight_field(cfg: dict[str, Any], C: dict[str, Any]) -> Callable[[str],
             return ("cos_sin",) if layer == 0 else None
         if rest in params["indexer"]:
             return ("indexers", indexers[layer], params["indexer"][rest]) if layer in indexers else None
+        if rest == "self_attn._k_scale" and C.get("KV_CACHE_FP8"):
+            return ("dense_layers", layer, "k_scale") if layer < FD else ("layers", layer - FD, "k_scale")
         if (v := MLA_KV_B_VIEWS.match(name)) is not None:
             return (("dense_layers", layer) if layer < FD else ("layers", layer - FD)) + ({"W_UK_T": "w_uk_t", "W_UV": "w_uv"}[v.group(2)],) \
                 if C.get("FP8_BLOCK") else None
@@ -463,7 +466,7 @@ def make_check_header(cfg: dict[str, Any], C: dict[str, Any], world: int) -> Cal
 # ------------------------------------------------------------------------------------------------------------------------------ profile
 
 def profile_id(role: str, C: dict[str, Any], world: int) -> str:
-    dtype_tag = f"fp8-block{C['FP8_BLOCK']}" if C.get("FP8_BLOCK") else "bf16"
+    dtype_tag = (f"fp8-block{C['FP8_BLOCK']}" if C.get("FP8_BLOCK") else "bf16") + ("-kvfp8" if C.get("KV_CACHE_FP8") else "")
     return f"vllm-d9105ea80-sm89-eager-{dtype_tag}-{role.lower()}" + (f"-tp{world}-rank" if world > 1 else "")
 
 
@@ -506,7 +509,8 @@ def _dsa_patterns(C: dict[str, Any], patterns: list) -> list:
         raise ValueError(f"dsa-moe requires the recorded block-128 FP8 experts, got FP8_BLOCK={C.get('FP8_BLOCK')!r}")
     out = with_tuned_gemm(patterns)
     moe = MoEFusedSharedExpertsFp8(C, group=int(C["FP8_BLOCK"]), gate_spec=None)
-    out[next(i for i, p in enumerate(out) if type(p).__name__ == "GemmLaunchTuned") + 1:0] = [moe, ResidualAddPattern()]
+    out[next(i for i, p in enumerate(out) if type(p).__name__ == "GemmLaunchTuned") + 1:0] = [MoEFusedSharedExpertsTrtllm(C), moe,
+                                                                                          ResidualAddPattern()]
     return dsa_patterns() + out
 
 
@@ -524,7 +528,8 @@ def _tp_rank_patterns(patterns: list, cfg: dict[str, Any], world: int) -> list:
 
 def build_profile(role: str, world: int = 1, *, moe_construction: str | None = None, fused_moe_pins: dict[str, Any] | None = None,
                   fused_moe_num_warps: int | None = None, fused_moe_num_stages: int | None = None, ov_sampling: bool = False,
-                  hf_config: dict[str, Any] | None = None, repo: str | None = None, revision: str | None = None) -> Profile:
+                  hf_config: dict[str, Any] | None = None, repo: str | None = None, revision: str | None = None,
+                  kv_cache_dtype: str = "auto") -> Profile:
     """The κ profile of a checkpoint role (one rank of a `world`-way engine when `world > 1`) from its HF config.json and the family facts.
 
     `moe_construction` (MoE roles): None = `TargetProfile.DEFAULT_MOE_CONSTRUCTION`; `indexed-read` = the pairwise fold;
@@ -532,7 +537,8 @@ def build_profile(role: str, world: int = 1, *, moe_construction: str | None = N
     fold time under a renormalising router).  `fused_moe_pins` / `..._num_warps` / `..._num_stages`: the fused_moe_kernel tiling to pin instead
     of `gen_ov_moe_patterns.FUSED_MOE_PINS` (a κ fact of the capture; never loosened, only re-pinned from a rank log).  `hf_config`: the
     document to derive from (default: `load_hf_config(role)`; tests pass a synthetic one).  `ov_sampling`: the experimental sampled-row
-    variant (`TokenSampleGumbel` first, id `+ov-sampling`; greedy headers resolve exactly as without it)."""
+    variant (`TokenSampleGumbel` first, id `+ov-sampling`; greedy headers resolve exactly as without it).  `kv_cache_dtype`: the served
+    `--kv-cache-dtype`; ``fp8`` (MLA families only) registers each layer's `_k_scale` as a weights field."""
     if hf_config is None:
         cfg, src = load_hf_config(role)
         repo, revision = repo or src["repo"], revision or src["revision"]
@@ -542,6 +548,10 @@ def build_profile(role: str, world: int = 1, *, moe_construction: str | None = N
     C, prov = derive_config(cfg, repo=repo, revision=revision, world=world)
     fam = FF.facts_for(cfg)
     arch = fam["arch"]
+    if kv_cache_dtype != "auto":
+        if kv_cache_dtype != "fp8" or arch != "dsa-moe":
+            raise ValueError(f"kv_cache_dtype={kv_cache_dtype!r} on a {arch} family: only fp8 on an MLA family has a weights field")
+        C["KV_CACHE_FP8"], prov["KV_CACHE_FP8"] = True, "hand"
     facts = fam["facts"]
     hand_note = ", ".join(f"{k}={C[k]!r}" for k in facts if k in C)
     note = (f"{repo or role} @ {(revision or '')[:8] or '?'} ({fam['vllm_class']}; profiles.generic over config.json + FAMILY_FACTS[{FF.family_of(cfg)!r}])"

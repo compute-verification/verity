@@ -7,7 +7,7 @@ public import Properties.Remote.Sampled
 /-!
 # Remote's spec is sound for its three entries' runs on one statement, and the values they name alike
 
-Remote's list states the values its subprotocols must name alike, each once, by name (`Core.Composition.Statement`):
+Remote's list states the values its subprotocols must name alike, each once, by name (`Core.Composition.ListStatement`):
 `record`, the run's registration record, which the policy and SPOT commit to (`Core.Remote.V1.tied`) and Pearl+'s run
 names (`Core.Remote.V1.run`), and `window`, the window record W Pearl+'s passes are held to, which the policy's record
 is chained right after (`Core.Remote.V1.executionPhase`). Each entry's last round holds the case its run makes to the
@@ -55,14 +55,14 @@ def SampledTied (values : List (String × ByteArray)) (run : Run) : Prop :=
 /-- **What remote's run ties**: the verifier holds the list's statement `x` the prover said at place 0, and the
 policy's, Pearl+'s and SPOT's runs inside the list's run, at places 0, 1 and 2 of it, each tie to `x`'s values. -/
 def TiesHeld (run : Run) : Prop :=
-  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.Statement.read e.bytes = .ok x ∧
+  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.ListStatement.read e.bytes = .ok x ∧
     PolicyTied x.values { log := (run.log.inside 1).inside 0 } ∧
     WorkTied x.values { log := (run.log.inside 1).inside 1 } ∧
     SampledTied x.values { log := (run.log.inside 1).inside 2 }
 
 /-- **Remote's spec is sound at 0** for `TiesHeld` of its run, on every device family and for every fuel. -/
 def TiesHold : Prop :=
-  ∀ (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Capabilities) (fuel : Nat),
     Policy.remote.SoundFor pp x device fuel TiesHeld 0
 
 /-- **What remote's run establishes of its three entries, on one statement**: the verifier holds the list's statement
@@ -71,7 +71,7 @@ policy's run inside the list's run is `Policy.RunHeld`, Pearl+'s is `Work.RunHel
 `Work.MembersHeld`, and SPOT's is `Sampled.RunHeld`; and the three runs tie to `x`'s values (`PolicyTied`, `WorkTied`,
 `SampledTied`). -/
 def RemoteHeld (pp : Policy.remote.Params) (run : Run) : Prop :=
-  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.Statement.read e.bytes = .ok x ∧
+  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.ListStatement.read e.bytes = .ok x ∧
     (∃ q, Policy.policy.paramsIn pp.1 (x.stated Policy.policy.hosted.spec.id) = .ok q ∧
       Policy.RunHeld q { log := (run.log.inside 1).inside 0 }) ∧
     (∃ q, Work.work.paramsIn pp.2.1 (x.stated Work.work.hosted.spec.id) = .ok q ∧
@@ -85,7 +85,7 @@ def RemoteHeld (pp : Policy.remote.Params) (run : Run) : Prop :=
 
 /-- **Remote's spec is sound at 0** for `RemoteHeld` of its run, on every device family and for every fuel. -/
 def RemoteHolds : Prop :=
-  ∀ (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Capabilities) (fuel : Nat),
     Policy.remote.SoundFor pp x device fuel (fun run => RemoteHeld pp run) 0
 
 end Properties.Remote.Joined

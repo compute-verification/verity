@@ -295,7 +295,7 @@ def operands(res, store, vals, m: dict, first: str = "snapshot") -> list[np.ndar
         view = m["operand_views"][k] if k < len(m["operand_views"]) else None
 
         def snap():
-            if all(s == "p" for s, *_ in runs(a.refs)) or view is None or view.numel != a.refs.count:
+            if view is None or view.numel != a.refs.count:
                 raise LookupError(f"operand {k}: no snapshot view")
             s = store.find(view, before=m["event"] if _in_place(m) else m["event"] + 1)
             if s is None:

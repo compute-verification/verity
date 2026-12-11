@@ -63,7 +63,7 @@ theorem forall₂_push {k : Nat} {l l' : Log} {e e' : Entry} (h : List.Forall₂
 
 section View
 
-variable (device : Party → Nat → Device) {k : Nat} {inK : Party → Prop} {uses : String → Prop} {τ σ : State}
+variable (device : Party → Nat → Capabilities) {k : Nat} {inK : Party → Prop} {uses : String → Prop} {τ σ : State}
   (h : Agree k inK uses τ σ)
 
 include h in
@@ -109,7 +109,7 @@ end View
 section Plan
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device) (P : Prover) {inK : Party → Prop} {uses : String → Prop} {τ σ : State}
+  (device : Party → Nat → Capabilities) (P : Prover) {inK : Party → Prop} {uses : String → Prop} {τ σ : State}
   (h : Agree k inK uses τ σ)
   (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ uses i)
 

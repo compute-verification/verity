@@ -24,7 +24,7 @@ namespace Core.Spec
 open Verity (Game)
 open scoped ENNReal
 
-theorem soundFor_iff (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat)
+theorem soundFor_iff (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Capabilities) (fuel : Nat)
     (G : Run → Prop) (δ : ℝ≥0∞) :
     S.SoundFor pp x device fuel G δ ↔
       ∀ P : Prover, Game.prob (fun run => run.bit = true ∧ ¬ G run) (S.game pp x device fuel)
@@ -37,7 +37,7 @@ theorem soundEnforces : SoundEnforces := by
 
 /-- **A sound spec is secure** at its layer, where no feasible computation the layer's set holds at an accepted run is
 prohibited. -/
-theorem secure_of_soundFor (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat)
+theorem secure_of_soundFor (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Capabilities) (fuel : Nat)
     {C : Type} (circuit : Prover → Run → C) (enforced : Run → Set C) (G : Run → Prop) (δ : ℝ≥0∞)
     (feasible : Set C) (prohibited : Run → Set C) (hS : S.SoundFor pp x device fuel G δ)
     (hG : ∀ P run, G run → circuit P run ∈ enforced run)
@@ -77,7 +77,7 @@ theorem prob_after_le (g : Run → Game Run) (s : (run : Run) → (g run).Strate
 section Loop
 
 variable {W : Type} (parties : List Party) (alg : (p : Party) → p.Reads W → Algorithm)
-  (device : Party → Nat → Device)
+  (device : Party → Nat → Capabilities)
 
 /-- **The game conditioned on the first state at which `stop` holds**: where from every such state the prover `P`'s
 game has the event with probability at most `δ`, and no run the game holds or ends with before such a state has the

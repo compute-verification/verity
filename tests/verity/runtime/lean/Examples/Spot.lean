@@ -16,7 +16,7 @@ namespace Spot.Test.RunSpec
 
 open Lean (Json)
 open Flock (V)
-open Core (Party Held Order Spec Hosted Device Run)
+open Core (Party Held Order Spec Hosted Capabilities Run)
 open Core.SpecExample (refusals rising audit recOf hostedRec MOST)
 open Spot.RunSpec
 
@@ -89,7 +89,7 @@ def commit (trace : ByteArray) (handed : ByteArray) : V ByteArray := do
 
 /-- A device for the guards: its fresh bytes and its clock are `rising`'s, but for `coins` where it gives some, and
 its `COMMIT` is the toy's commitment of `committed`. -/
-def device (committed : ByteArray) (coins : Option ByteArray := none) : Party → Nat → Device := fun p i =>
+def device (committed : ByteArray) (coins : Option ByteArray := none) : Party → Nat → Capabilities := fun p i =>
   { rising p i with
     randomness := fun n => (coins.map (·.extract 0 n)).or ((rising p i).randomness n)
     program := fun id name handed =>

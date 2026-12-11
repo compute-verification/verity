@@ -22,7 +22,7 @@ def heldBefore (log : Log) (i : Nat) (τ : Entry → Nat) : Log :=
 at some time, the verifier's move by `build` sends a message at the entry's run and place, or outputs there the bit of
 a run inside whose bytes the entry has. -/
 def MovedAt (S : Spec) (pp : S.Params) (x : S.Statement) (log : Log) (i : Nat) (hi : i < log.size) : Prop :=
-  ∃ (d : Device) (τ : Entry → Nat),
+  ∃ (d : Capabilities) (τ : Entry → Nat),
     (∃ rs b s pg kp, build S pp .verifier x () (heldBefore log i τ) d = .send log[i].run log[i].place rs b s pg kp) ∨
       ∃ res, build S pp .verifier x () (heldBefore log i τ) d = .output log[i].run log[i].place res ∧
         log[i].bytes = if res.isOk then ACCEPT else REJECT
@@ -30,7 +30,7 @@ def MovedAt (S : Spec) (pp : S.Params) (x : S.Statement) (log : Log) (i : Nat) (
 /-- **The verifier's entries of a run inside are its moves**: every spec, at its parameters, on every statement, device
 family and fuel, is sound at 0 for each of the verifier's entries of the run's log in a run inside (`MovedAt`). -/
 def Moved : Prop :=
-  ∀ (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Capabilities) (fuel : Nat),
     S.SoundFor pp x device fuel (fun run => ∀ i (hi : i < run.log.size), run.log[i].sender = .verifier →
       run.log[i].run ≠ [] → MovedAt S pp x run.log i hi) 0
 
