@@ -18,6 +18,7 @@ order = [
     ["tools/difftest"],
     ["verity/commitments"],
     ["verity/protocols/proof/flock/verifier"],
+    ["verity/protocols/Spec.lean", "verity/protocols/lakefile.toml"],
     ["verity/protocols/interface"],
     ["verity/site/lean"],
     ["verity/protocols/accounting/verifier"],

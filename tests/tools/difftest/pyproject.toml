@@ -25,7 +25,7 @@ untraced = ["test_example_port.py", "test_protocol_port.py", "test_program_decod
 # package and, of Flock's verifier, which it requires by path, the
 # package's configuration, the names it imports the base modules by (`Flock.Bytes`, `Flock.Canon`, `Flock.Hash`) and
 # the packages that one requires.
-inputs = ["verity/protocols/interface", "verity/protocols/proof/flock/verifier/lakefile.toml", "verity/protocols/proof/flock/verifier/lake-manifest.json",
+inputs = ["verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/protocols/lake-manifest.json", "verity/protocols/proof/flock/verifier/lakefile.toml", "verity/protocols/proof/flock/verifier/lake-manifest.json",
           "verity/protocols/proof/flock/verifier/lean-toolchain", "verity/protocols/proof/flock/verifier/Flock/Bytes.lean",
           "verity/protocols/proof/flock/verifier/Flock/Canon.lean", "verity/protocols/proof/flock/verifier/Flock/Hash.lean",
           "verity/circuits/base", "verity/circuits/lean", "verity/commitments/lean",

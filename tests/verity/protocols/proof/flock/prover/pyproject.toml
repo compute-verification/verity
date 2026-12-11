@@ -135,7 +135,7 @@ paths = [
     "verity/circuits/lean",
     "verity/commitments/lean",
     "verity/commitments/lms/lean",
-    "verity/protocols/interface",
+    "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/protocols/lake-manifest.json",
     "verity/protocols/proof/flock/verifier",
     "verity/protocols/proof/spot/verifier/lean",
 ]
@@ -150,7 +150,7 @@ paths = [
     "verity/commitments/lean",
     "verity/commitments/lms/lean",
     "verity/protocols/run/verifier/live_challenger",
-    "verity/protocols/interface",
+    "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/protocols/lake-manifest.json",
     "verity/protocols/proof/flock/verifier",
     "verity/protocols/proof/spot/verifier/lean",
 ]
