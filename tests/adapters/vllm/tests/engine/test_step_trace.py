@@ -82,6 +82,18 @@ def test_with_a_writer_thread_the_engine_never_writes_the_file_and_it_holds_the_
     assert ST.steps(ST.load(tmp_path / "written.jsonl")) == ST.steps(plain.records)
 
 
+def test_a_trace_that_keeps_nothing_writes_the_same_bytes(tmp_path):
+    """A server's trace (``keep=False``): its garbage collector would otherwise walk every record of the server's life."""
+    sched, kept = _served(tmp_path / "kept.jsonl", writer=True)
+    drive(sched, _plan())
+    kept.uninstall()
+    sched, lean = _served(tmp_path / "lean.jsonl", writer=True, keep=False)
+    drive(sched, _plan())
+    lean.uninstall()
+    assert kept.records and lean.records == []
+    assert (tmp_path / "lean.jsonl").read_bytes() == (tmp_path / "kept.jsonl").read_bytes()
+
+
 def test_a_failed_trace_write_is_raised_on_the_engine_thread_at_its_next_record(tmp_path):
     gate = threading.Event()
     gate.set()

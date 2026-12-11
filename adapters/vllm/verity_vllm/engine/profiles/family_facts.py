@@ -316,6 +316,15 @@ FAMILY_FACTS: dict[str, dict[str, Any]] = {
                                   "provenance": "the MLA TRTLLM_RAGGED prefill backend calls FlashInfer's ragged MHA for this family's "
                                                 "dense prefill (forward_mha)"},
         },
+        # (module, class) of the attention whose breakable capture drops its KV writes and of the MTP drafter whose gathered top-k rows
+        # its replayed passes lose: what `engine.captured_kv_writes` wraps
+        "captured_kv_writes": {
+            "attention": ("vllm.models.deepseek_v32.attention", "DeepseekV32Attention"),
+            "drafter": ("vllm.models.deepseek_v32.nvidia.mtp", "DeepseekV32MultiTokenPredictor"),
+            "provenance": f"{_DSA_ATTN} DeepseekV32Attention.forward drops the caches and slot mapping when attn_metadata is None; "
+                          f"vllm/models/deepseek_v32/nvidia/mtp.py DeepseekV32MultiTokenPredictor.compact_topk_indices gathers the "
+                          f"top-k rows to the buffer's front",
+        },
     },
 }
 

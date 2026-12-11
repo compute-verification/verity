@@ -1,7 +1,7 @@
 """What a route capture (route_capture_plugin, run.sh) holds, read back on any machine; stdlib only.
 
-    routes.py summary CAPTURE_DIR     # JSON: every class's steps and tokens, its CUDA-graph dispatches, its profiled
-                                      # steps, and the kernels those ran
+    routes.py summary CAPTURE_DIR     # JSON: every class's steps and tokens, its step time (the gap to the next
+                                      # step), its CUDA-graph dispatches, its profiled steps, and the kernels those ran
     routes.py inventory SERVER_DIR       # JSON: every recording rank's kernel selections, the log's and the top-k's
 """
 from __future__ import annotations
@@ -41,10 +41,14 @@ def kernels(trace: Path) -> Counter[str]:
 def summary(capture: Path, rank: int | None = None) -> dict[str, Any]:
     """Every class of one recording rank (the lowest unless ``rank`` names one), most tokens first."""
     rank = min(ranks(capture)) if rank is None else rank
-    by: dict[str, dict[str, Any]] = defaultdict(lambda: {"steps": 0, "tokens": 0, "cg": Counter(), "profiled": []})
+    by: dict[str, dict[str, Any]] = defaultdict(lambda: {"steps": 0, "tokens": 0, "cg": Counter(), "profiled": [],
+                                                         "gaps": []})
     total: Counter[str] = Counter()
-    for r in steps(capture, rank):
+    rows = list(steps(capture, rank))
+    for r, after in zip(rows, [*rows[1:], None], strict=True):
         c = by[r["class"]]
+        if after is not None and "t" in r and "t" in after:
+            c["gaps"].append(after["t"] - r["t"])
         c["steps"] += 1
         c["tokens"] += r["tokens"]
         cg = r.get("cg") or {}
@@ -64,6 +68,9 @@ def summary(capture: Path, rank: int | None = None) -> dict[str, Any]:
             if t.is_file():
                 ks |= kernels(t)
         c["kernels"] = dict(sorted(ks.items()))
+        gaps = sorted(c.pop("gaps"))
+        c["step_ms"] = gaps and {"median": round(1e3 * gaps[len(gaps) // 2], 3),
+                                 "mean": round(1e3 * sum(gaps) / len(gaps), 3), "of": len(gaps)}
         seen_in.update(ks.keys())
         c["cg"] = dict(c["cg"].most_common())
     classes = sorted(by.items(), key=lambda kv: -kv[1]["tokens"])

@@ -25,7 +25,7 @@ def advice_trace(out: Path, engine: Any) -> Any:
     from verity_vllm.engine.engine_driver import external_id
     from verity_vllm.engine.step_trace import SERVED, StepTrace
 
-    return StepTrace(Path(out) / SERVED, request_id=external_id, clock=time.time, writer=True).install(engine)
+    return StepTrace(Path(out) / SERVED, request_id=external_id, clock=time.time, writer=True, keep=False).install(engine)
 
 
 class EngineLoop:
