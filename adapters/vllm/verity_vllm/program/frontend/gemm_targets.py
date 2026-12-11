@@ -320,7 +320,8 @@ REGISTERED: dict[str, GemmTarget] = {
                    "(`masked_mha_prefill`)"),
                   (f"glm53_bf16_gemm_capture on the B300 ({entry('glm53_bf16_gemm_capture', (10, 3))['run_record']}, "
                    f"{entry('glm53_bf16_gemm_capture', (10, 3), 'f32')['run_record']}, {entry('glm53_bf16_gemm_capture', (10, 3), 'm256')['run_record']}, "
-                   f"{entry('glm53_bf16_gemm_capture', (10, 3), 'f32_m256')['run_record']}): cuBLAS's bf16-output and f32-output "
+                   f"{entry('glm53_bf16_gemm_capture', (10, 3), 'f32_m256')['run_record']}, {entry('glm53_bf16_gemm_capture', (10, 3), 'm176_m512')['run_record']}, "
+                   f"{entry('glm53_bf16_gemm_capture', (10, 3), 'm88')['run_record']}): cuBLAS's bf16-output and f32-output "
                    "routes on the B300 at GLM-5.3's linear and router shapes, each the one candidate whose twin computes every word of the "
                    "route probe (`acquire.served.probe_routes`), pinned in device_pins/NVIDIA_B300_SXM6_AC.json (`bf16_linear`, "
                    "`bf16_f32out`); a shape the pin lacks is refused"),

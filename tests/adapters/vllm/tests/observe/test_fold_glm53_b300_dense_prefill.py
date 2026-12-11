@@ -6,9 +6,12 @@ from __future__ import annotations
 
 import dataclasses
 
+from verity.circuits.refs import Affine
+
 from tests.observe.test_fold_glm53_b300_dsa import B300, K_SCALE, ROWS, _fp8_norm
 from tests.observe.test_fold_glm53_dsa_launches import CS, LAYER, _ctx, _node, view
 from verity_vllm.observe.fold.patterns import dsa as D
+from verity_vllm.observe.fold.memory import MemoryModel
 from verity_vllm.observe.fold.patterns import dsa_dense as P
 from verity_vllm.observe.fold.resolver import (
     Compute,
@@ -18,6 +21,7 @@ from verity_vllm.observe.fold.resolver import (
     Shared,
     Transparent,
     Unsupported,
+    scratch_view,
     spec_label,
 )
 
@@ -62,6 +66,16 @@ def _mul(id_, lse, out):
 NEW_K, NEW_V = view(64, (2, 8, 256), "bfloat16"), view(65, (2, 8, 256), "bfloat16", strides=(3584, 448, 1))
 
 
+def _staged_context(staged, ck, cv, event):
+    """The context call's copies of its k and v into row-major fold-private storage, which the merge reads: vLLM frees the
+    context's k and v before the merge launches."""
+    assert isinstance(staged, Group) and [(m.effect, m.src) for m in staged.parts] == [("move", Shared(ck)), ("move", Shared(cv))]
+    pk, pv = (m.dst.view for m in staged.parts)
+    assert (pk.alloc, pv.alloc) == (scratch_view(ck, event, 0, 1).alloc, scratch_view(cv, event, 1, 1).alloc) and pk.alloc < 0
+    assert all(p.shape == c.shape and p.offset == 0 and p.strides == (2048, 256, 1) for p, c in ((pk, ck), (pv, cv)))
+    return pk, pv
+
+
 def _through_the_cat(ctx):
     assert isinstance(D.DsaNormRope().match(_fp8_norm(), ctx), Group)
     rot = D.DsaDensePrefill().match(_rotary(), ctx)
@@ -101,8 +115,8 @@ def test_a_chunk_with_context_reads_its_context_from_the_e4m3_cache_and_is_one_r
     assert isinstance(rows, Compute) and spec_label(rows.spec) == "Fp8KvDequantRow_v1{N=576}" and rows.rows == 3
     assert rows.operands == (Gather(ROWS, (0, 1, 2)), Shared(K_SCALE)) and rows.outputs == (PerRow(view(69, (3, 576), "bfloat16")),)
     ck, cv = view(71, (3, 8, 256), "bfloat16"), view(72, (3, 8, 256), "bfloat16", strides=(3584, 448, 1))
-    assert isinstance(D.DsaDensePrefill().match(_ragged(15, False, True, ck, cv, [view(73, (2, 8, 256), "bfloat16"), ctx_lse]), ctx),
-                      Transparent)
+    staged = D.DsaDensePrefill().match(_ragged(15, False, True, ck, cv, [view(73, (2, 8, 256), "bfloat16"), ctx_lse]), ctx)
+    pk, pv = _staged_context(staged, ck, cv, 15)
     assert isinstance(D.DsaDensePrefill().match(_mul(16, view(70, (8, 2), strides=(1, 8)), view(74, (8, 2))), ctx), Transparent)
     out = view(75, (2, 8, 256), "bfloat16")
     merged = D.DsaDensePrefill().match(_node(17, "_C.merge_attn_states.default", MERGE,
@@ -111,7 +125,7 @@ def test_a_chunk_with_context_reads_its_context_from_the_e4m3_cache_and_is_one_r
     assert isinstance(merged, Group)
     assert [spec_label(p.spec) for p in merged.parts] == [
         f"RaggedMhaContextTrtllm_v1{{C=3,T={t},{STATICS}}}" for t in (1, 2)]
-    assert merged.parts[0].operands == (Shared(view(62, (8, 256), "bfloat16", strides=(256, 1))), Shared(ck), Shared(cv),
+    assert merged.parts[0].operands == (Shared(view(62, (8, 256), "bfloat16", strides=(256, 1))), Shared(pk), Shared(pv),
                                         Shared(view(64, (1, 8, 256), "bfloat16")),
                                         Shared(view(65, (1, 8, 256), "bfloat16", strides=(3584, 448, 1))))
     assert merged.parts[1].outputs == (Shared(view(75, (8, 256), "bfloat16", offset=2048, strides=(256, 1))),)
@@ -167,8 +181,8 @@ def test_a_chunk_of_two_requests_with_context_reads_each_request_s_context_in_or
     assert isinstance(rows, Compute) and rows.rows == 5
     assert rows.operands == (Gather(ROWS, (0, 1, 2, 64, 65)), Shared(K_SCALE)) and rows.outputs == (PerRow(view(69, (5, 576), "bfloat16")),)
     ck, cv = view(71, (5, 8, 256), "bfloat16"), view(72, (5, 8, 256), "bfloat16", strides=(3584, 448, 1))
-    assert isinstance(D.DsaDensePrefill().match(_ragged(15, False, True, ck, cv, [view(73, (2, 8, 256), "bfloat16"), view(70, (2, 8))]), ctx),
-                      Transparent)
+    staged = D.DsaDensePrefill().match(_ragged(15, False, True, ck, cv, [view(73, (2, 8, 256), "bfloat16"), view(70, (2, 8))]), ctx)
+    pk, pv = _staged_context(staged, ck, cv, 15)
     assert isinstance(D.DsaDensePrefill().match(_mul(16, view(70, (8, 2), strides=(1, 8)), view(74, (8, 2))), ctx), Transparent)
     merged = D.DsaDensePrefill().match(_node(17, "_C.merge_attn_states.default", MERGE,
                                              [view(75, (2, 8, 256), "bfloat16"), None, view(73, (2, 8, 256), "bfloat16"), view(74, (8, 2)),
@@ -176,8 +190,8 @@ def test_a_chunk_of_two_requests_with_context_reads_each_request_s_context_in_or
     assert isinstance(merged, Group)
     assert [spec_label(p.spec) for p in merged.parts] == [f"RaggedMhaContextTrtllm_v1{{C={c},T=1,{STATICS}}}" for c in (3, 2)]
     second = merged.parts[1]
-    assert second.operands[1:3] == (Shared(view(71, (2, 8, 256), "bfloat16", offset=3 * 2048)),
-                                    Shared(view(72, (2, 8, 256), "bfloat16", offset=3 * 3584, strides=(3584, 448, 1))))
+    assert second.operands[1:3] == (Shared(view(pk.alloc, (2, 8, 256), "bfloat16", offset=3 * 2048)),
+                                    Shared(view(pv.alloc, (2, 8, 256), "bfloat16", offset=3 * 2048)))
     assert second.operands[3] == Shared(view(64, (1, 8, 256), "bfloat16", offset=2048))
     assert second.attribution == (("b", 2),) and second.outputs == (Shared(view(75, (8, 256), "bfloat16", offset=2048, strides=(256, 1))),)
 
@@ -191,3 +205,30 @@ def test_a_request_without_context_in_a_dense_prefill_step_with_context_is_refus
                                            view(52, (2, 4), "int32"), view(53, (3,), "int32"), view(54, (3,), "int32"), 3, "fp8", K_SCALE,
                                            None]), ctx)
     assert isinstance(off, Unsupported) and off.reason == "a request without context in a dense prefill step with context"
+
+
+def test_the_merge_reads_the_context_s_k_and_v_after_vllm_frees_them():
+    ctx = _two((3,), (2,))
+    _through_the_cat(ctx)
+    D.DsaDensePrefill().match(_ragged(12, True, True, NEW_K, NEW_V, [view(66, (2, 8, 256), "bfloat16"), view(67, (2, 8))]), ctx)
+    D.DsaDensePrefill().match(_mul(13, view(67, (8, 2), strides=(1, 8)), view(68, (8, 2))), ctx)
+    D.DsaDensePrefill().match(_node(14, "_C_cache_ops.gather_and_maybe_dequant_cache.default", GATHER,
+                                    [view(77, (2, 64, 576), "float8_e4m3fn"), view(69, (16384, 576), "bfloat16"), view(52, (2, 4), "int32"),
+                                     view(53, (3,), "int32"), view(54, (5,), "int32"), 5, "fp8", K_SCALE, None]), ctx)
+    ck, cv = view(71, (5, 8, 256), "bfloat16"), view(72, (5, 8, 256), "bfloat16", strides=(3584, 448, 1))
+    staged = D.DsaDensePrefill().match(_ragged(15, False, True, ck, cv, [view(73, (2, 8, 256), "bfloat16"), view(70, (2, 8))]), ctx)
+    D.DsaDensePrefill().match(_mul(16, view(70, (8, 2), strides=(1, 8)), view(74, (8, 2))), ctx)
+    merged = D.DsaDensePrefill().match(_node(17, "_C.merge_attn_states.default", MERGE,
+                                             [view(75, (2, 8, 256), "bfloat16"), None, view(73, (2, 8, 256), "bfloat16"), view(74, (8, 2)),
+                                              view(66, (2, 8, 256), "bfloat16"), view(68, (8, 2)), None, None]), ctx)
+    m = MemoryModel()
+    m.write(ck, Affine("k", 0, 0, ck.numel))
+    m.write(cv, Affine("v", 0, 0, cv.numel))
+    for move in staged.parts:
+        m.write(move.dst.view, m.read(move.src.view))
+    m.free(ck.alloc)
+    m.free(cv.alloc)
+    for part in merged.parts:
+        for op, src in zip(part.operands[1:3], (ck, cv)):
+            off = op.view.offset // 2048
+            assert list(m.read(op.view)) == [("k" if src is ck else "v", 0, off * 2048 + i) for i in range(op.view.numel)]
