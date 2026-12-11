@@ -1,0 +1,19 @@
+# Recursion's Lean move (`python3 tools/move/rename.py --map tools/move/rec_lean_map.toml`): `Rec` and `Rec.Hm96` leave
+# the interface's package for recursion's, `verity/protocols/proof/recursion/verifier/lean/` (`core_rec`). Their
+# declarations keep their namespace (`Core.Rec`), so no lock record moves. The rules for [words] are
+# `tests/tools/move/fixtures/rename_map.toml`'s.
+
+[rewrite]
+exclude = [
+    "archive/**",
+    "tools/move/**",
+    "**/CHANGELOG.md",
+    "tools/research/src/research/store/moves.json",
+    "**/fixtures/**",
+]
+
+[words]
+"verity/protocols/interface/CoreProtocol/Rec" = "verity/protocols/proof/recursion/verifier/lean/Rec"
+"CoreProtocol/Rec/Hm96.lean" = "verity/protocols/proof/recursion/verifier/lean/Rec/Hm96.lean"
+"CoreProtocol/Rec.lean" = "verity/protocols/proof/recursion/verifier/lean/Rec.lean"
+"CoreProtocol.Rec" = "Rec"
