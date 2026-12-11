@@ -10,9 +10,9 @@ import subprocess
 from functools import cache
 from pathlib import Path
 
-from verity.device import compute_capability, gpu_card_reporting
+from verity.site.device import compute_capability, gpu_card_reporting
 
-#: the GPU card files (`verity.device`), whose ``arch`` is the target the device library is built for
+#: the GPU card files (`verity.site.device`), whose ``arch`` is the target the device library is built for
 CARD_FILES = Path(__file__).resolve().parents[4] / "calibration/hardware/cards"
 CACHE = Path.home() / ".cache" / "verity" / "kernels"
 HOST_FLAGS = ("-x", "c++", "-O1", "-std=c++17", "-fPIC", "-shared", "-Wall", "-Werror")
@@ -45,7 +45,7 @@ def gpu_name() -> str | None:
 
 def arch(name: str) -> str:
     """The target a library is built for on the device reporting ``name``: its card file's ``arch``
-    (`verity.device.gpu_card_reporting`) without ``sm_``, such as ``90a``; a device no card file names is refused."""
+    (`verity.site.device.gpu_card_reporting`) without ``sm_``, such as ``90a``; a device no card file names is refused."""
     card = gpu_card_reporting(name, directory=CARD_FILES)
     compute_capability(card)
     return card["arch"].removeprefix("sm_")

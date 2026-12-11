@@ -229,17 +229,17 @@ def nodes_directory() -> Path:
 
 
 def _gpu_cards(directory: Path) -> list[dict]:
-    from verity.device import load_card, skus
+    from verity.site.device import load_card, skus
 
     return [load_card(sku, directory=directory) for sku in skus("gpu", directory=directory)]
 
 
 def card_record(name: str, *, directory: Path | None = None) -> dict:
     """The card record in ``directory`` (`cards_directory` by default) whose ``driver`` has ``name``, the name nvidia-smi
-    gives the card (a stamp's `card`), exactly (`verity.device.gpu_card_reporting`); refused, naming what to add, unless
+    gives the card (a stamp's `card`), exactly (`verity.site.device.gpu_card_reporting`); refused, naming what to add, unless
     exactly one record holds it and has a ``short``, the card's name in a measurement's member."""
 
-    from verity.device import gpu_card_reporting
+    from verity.site.device import gpu_card_reporting
 
     directory = directory or cards_directory()
     try:
@@ -264,7 +264,7 @@ def card_sku(name: str, *, directory: Path | None = None) -> str:
 
 def card_nodes(sku: str, *, directory: Path | None = None, cards: Path | None = None) -> list[str]:
     """The node files' kinds in ``directory`` (`nodes_directory` by default) whose ``device.sku`` is ``sku``."""
-    from verity.device import load_node, node_kinds
+    from verity.site.device import load_node, node_kinds
 
     cards = cards or cards_directory()
     directory = directory or nodes_directory()
@@ -314,7 +314,7 @@ def run_card_sku(*, directory: Path | None = None) -> str:
 def card_arch(name: str | None = None, *, sku: str | None = None, directory: Path | None = None) -> str:
     """The ``arch`` of `card_record`'s record for ``name``, or, for a build on a machine with no card, of the record
     ``sku`` (its file's name in ``directory``): the target (``sm_90a``) machine code is built for."""
-    from verity.device import load_card
+    from verity.site.device import load_card
 
     if (name is None) == (sku is None):
         raise TypeError("card_arch takes the name nvidia-smi gives a card or a card file's sku, one of them")
@@ -331,7 +331,7 @@ def card_arch(name: str | None = None, *, sku: str | None = None, directory: Pat
 
 
 def _gencode(arch: str) -> str:
-    from verity.device import load_architecture
+    from verity.site.device import load_architecture
 
     found = load_architecture(arch, directory=cards_directory().parent / "architectures")
     return f"arch={found['virtual']},code={found['name']}"
@@ -339,7 +339,7 @@ def _gencode(arch: str) -> str:
 
 def arch_gencode(arch: str) -> str:
     """nvcc's ``-gencode`` value for the target ``arch`` (``sm_90a``): ``arch=<virtual>,code=<name>`` of its architecture
-    file (`verity.device.load_architecture`, in the architectures beside the cards); refused by name where none states it."""
+    file (`verity.site.device.load_architecture`, in the architectures beside the cards); refused by name where none states it."""
     try:
         return _gencode(arch)
     except KeyError as e:
@@ -358,7 +358,7 @@ def card_gencode(name: str | None = None, *, sku: str | None = None, directory: 
 def machine_arch(*, directory: Path | None = None) -> str:
     """The ``arch`` of the run's machine's card: `machine_properties()`'s ``card``, a card record's name in ``directory``,
     with no card needed; refused by name where it is unread."""
-    from verity.device import load_card
+    from verity.site.device import load_card
 
     card = machine_properties()["card"]["value"]
     if card == "unread":
@@ -500,7 +500,7 @@ def machine_toolkit() -> str:
 
 
 def gpu_target(sku: str, *, directory: Path | None = None) -> dict[str, Any]:
-    from verity.device import load_architecture, load_card, number
+    from verity.site.device import load_architecture, load_card, number
 
     directory = directory or cards_directory()
     card = load_card(sku, directory=directory)
@@ -533,7 +533,7 @@ def wrong_card(workload: str, short: str, card: str, *, directory: Path | None =
     directory = directory or cards_directory()
     if is_card(card, short, directory=directory):
         return None
-    from verity.device import gpu_card_called
+    from verity.site.device import gpu_card_called
 
     try:
         want = " or ".join(d["value"] for d in gpu_card_called(short, directory=directory).get("driver", ()))

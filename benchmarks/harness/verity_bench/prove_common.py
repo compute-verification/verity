@@ -50,7 +50,7 @@ class Workload:
 
     @property
     def short(self) -> str:
-        from verity.device import load_card
+        from verity.site.device import load_card
 
         return load_card(self.card, directory=kit.cards_directory())["short"]
 

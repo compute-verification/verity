@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from verity.device import load_card, number
+from verity.site.device import load_card, number
 from verity_bench import kit
 
 #: what the scorer, the arms' modules and their runners read

@@ -434,6 +434,7 @@ class ResolutionReport:
     by_spec: dict[str, int] = field(default_factory=dict)
     unsupported_ops: dict[str, int] = field(default_factory=dict)
     unsupported_examples: list[dict] = field(default_factory=list)
+    refusals: list[tuple[int, str, str]] = field(default_factory=list)   # every Unsupported root: (event, op, reason)
     spec_modules: dict[str, str] = field(default_factory=dict)   # spec label -> module defining its body (quarantine attribution, G4)
 
     def add(self, r: Resolution) -> None:
@@ -442,6 +443,7 @@ class ResolutionReport:
         if isinstance(r, Unsupported):
             self.unsupported += 1
             self.unsupported_ops[r.op] = self.unsupported_ops.get(r.op, 0) + 1
+            self.refusals.append((r.event_id, r.op, r.reason))
             if len(self.unsupported_examples) < 32:
                 self.unsupported_examples.append({"id": r.event_id, "op": r.op, "reason": r.reason, "detail": r.detail})
             return

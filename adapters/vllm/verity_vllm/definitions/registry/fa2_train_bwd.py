@@ -53,7 +53,7 @@ from verity.circuits.ops.prims import ZERO32, HopperBF16WgmmaDot16, const
 from verity.circuits.refs import Coll as _Coll
 from verity.circuits.refs import array_of, concat, strided_view, tuple_of
 from verity.circuits.types import Array, Tuple
-from verity.device import compute_capability, load_card, skus
+from verity.site.device import compute_capability, load_card, skus
 
 from verity_vllm.definitions.evidence import card_files, entry
 from verity_vllm.definitions.registry import prims as P

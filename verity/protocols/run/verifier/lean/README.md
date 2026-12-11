@@ -13,7 +13,7 @@ subprotocols' packages:
 - `core_composition` (here, lib `CoreComposition`, namespace `Core.Composition`): the lists' rule (`List.lean`);
   `product id subprotocols`, the `Core.Protocol` of the older composition, with its verdict rule, its formats and the commitment's binding (`Product.lean`);
   `same id ss components`, the product whose subprotocols `ss` must commit to one record (`Same.lean`), and `tiedSame id
-  ss ties components`, `same` whose subprotocols of each tie must name one value (`Tie.lean`); all over blobs
+  ss ties components`, `same` whose subprotocols of each tie must name one value (`TiedSame.lean`); all over blobs
   (`Blobs.lean`); the stub subprotocols (`Stubs.lean`); and the `#guard`s that pin the rules (`Guards.lean`).
 - `core_onsite` (`verity/protocols/onsite/verifier/lean`): onsite's list, and its older composition `Core.Onsite.protocol` (`verity/onsite/v1`): SPOT, the inference-only policy,
   Pearl+'s run verdict, PoUS, PoUB-P2 (on PoUS's store), network attestation and the memory attester's
@@ -158,7 +158,8 @@ attestation names one record a window, in their evidence and their period commit
 when each window's record names the registration log's head (`Core.Registration`, `../../../interface`), which then is the one
 every subprotocol names.
 
-A tie (`Tie`, `Tie.lean`) is the values each named subprotocol reads off its own case (its commitment's bytes, or its
+A tie (`Tie`, `Tie.lean`, which holds it and a case and imports nothing, so the lists' rule reads no older
+composition) is the values each named subprotocol reads off its own case (its commitment's bytes, or its
 evidence's) with its own decoder, which must all be one value (`Tie.strays`: `what: s and t named different values`,
 neither value, which can be witness). `tiedSame id ss ties components`
 (`tiedSameB` over blobs) is `same` with its ties held (`holdTies`): a verdict of `same` that isn't a reject becomes a

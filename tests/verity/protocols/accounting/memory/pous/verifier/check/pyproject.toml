@@ -11,6 +11,7 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["."]
+pythonpath = ["../../../../../../../.."]   # the repository root: its tests import others' as `tests.X`, the tests of X
 markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 
 # What these test files read that their source doesn't name (a tree a test walks, a module it loads by a name it computes,
@@ -28,6 +29,7 @@ untraced = [
     "test_interop.py",
     "test_run.py",
     "test_run_protocol.py",
+    "test_run_spec_devices.py",
     "test_setup_difftest.py",
     "test_timed_audit.py",
     "test_verdict_difftest.py",
@@ -66,4 +68,6 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "verity/errors.py",
           "verity/protocols/accounting/memory/pous/attester/lean", "verity/commitments/attest/lean", "verity/commitments/lms/lean",
           # the deployment layer and its wire, which the period hook's memory attester is started through
           # (`verity.runtime.stream.Side`) and runs on
-          "verity/protocols/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/memory/__init__.py"]
+          "verity/protocols/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/memory/__init__.py",
+          # the memory specs' devices' shared helpers (`loop_devices.py`, `device_dir.py`), which the device tests import
+          "tests/verity/protocols/accounting/memory/loop_devices.py", "tests/verity/protocols/accounting/memory/pous/__init__.py", "tests/verity/protocols/accounting/memory/pous/attester/device_dir.py"]

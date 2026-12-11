@@ -11,7 +11,7 @@ import pytest
 from kit_standins import CARD, GPU0, GPU1, HEADER, SHA, _host, _row
 from kit_standins import no_gpu as no_gpu
 from verity_bench import kit
-from verity.device import load_card, skus
+from verity.site.device import load_card, skus
 from verity_config import gpus as registry
 
 CARD_FILES = kit.cards_directory()
@@ -104,18 +104,18 @@ def test_a_card_short_is_refused_by_name_unless_one_records_driver_holds_it_exac
 
 
 def test_the_kit_finds_a_card_by_its_driver_name_only_through_the_devices_lookup(tmp_path, monkeypatch):
-    """`verity.device.gpu_card_reporting` is the one lookup (TOP-441, 18 Nov): the kit keeps no matcher of its own, a
+    """`verity.site.device.gpu_card_reporting` is the one lookup (TOP-441, 18 Nov): the kit keeps no matcher of its own, a
     record without a `short` is refused naming it, and a name no single record holds is no card of a spec's."""
 
     import inspect
 
-    import verity.device
+    import verity.site.device
 
     source = inspect.getsource(kit)
     assert "_holding" not in source and "_card_named" not in source and source.count("gpu_card_reporting(") == 1
     asked = []
-    lookup = verity.device.gpu_card_reporting
-    monkeypatch.setattr(verity.device, "gpu_card_reporting", lambda name, **k: asked.append(name) or lookup(name, **k))
+    lookup = verity.site.device.gpu_card_reporting
+    monkeypatch.setattr(verity.site.device, "gpu_card_reporting", lambda name, **k: asked.append(name) or lookup(name, **k))
     assert [kit.card_record("NVIDIA H200")["sku"], kit.card_short("NVIDIA H200"), kit.card_arch("NVIDIA H200")] == [
         "h200-sxm-141gb", "h200", "sm_90a"]
     assert kit.is_card("NVIDIA H200", "h200") and asked == ["NVIDIA H200"] * 4

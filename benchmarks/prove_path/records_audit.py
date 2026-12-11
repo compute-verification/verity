@@ -214,7 +214,7 @@ def own_tree(tree: Path = HERE.parents[1], packages: Iterable[str] = ("verity", 
                              f"synced in this tree (uv sync --all-packages)")
 
 from verity.commitments import docket_digest as DD  # noqa: E402
-from verity import device as ST  # noqa: E402
+from verity.site import device as ST  # noqa: E402
 from verity.protocols.registration.verifier import registration as G  # noqa: E402
 from verity.protocols.accounting.compute.pouw.verifier import window as Wd  # noqa: E402
 from verity.protocols.run import schemes  # noqa: E402

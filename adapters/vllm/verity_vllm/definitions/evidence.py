@@ -59,7 +59,7 @@ CARDS = Path("calibration/hardware/cards")
 
 
 def card_files() -> Path:
-    """The source tree's GPU card files (`verity.device`), the first `CARDS` above this file, wherever the Definitions sit in
+    """The source tree's GPU card files (`verity.site.device`), the first `CARDS` above this file, wherever the Definitions sit in
     the tree; FileNotFoundError where none is (an install outside a source tree)."""
     here = Path(__file__).resolve()
     for root in here.parents:

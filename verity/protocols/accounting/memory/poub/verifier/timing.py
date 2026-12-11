@@ -154,7 +154,7 @@ class Figures:
     def of_sheets(cls, node: Mapping, gpu: Mapping, host: Mapping, *, gpu_sha512_per_s: float | str,
                   gpu_squarings_per_s: Mapping[str, float | str], link_burst_bytes: int | str,
                   gpu_chip_bytes: int | str | None = None) -> Figures:
-        """A node's figures from its registration's data sheets, each as parsed TOML (`verity.device`'s `load_node`
+        """A node's figures from its registration's data sheets, each as parsed TOML (`verity.site.device`'s `load_node`
         and `load_card`): the node's `device.count` and `memory.dram.bytes`, the host's DRAM; its GPU card's
         `memory.read`, `memory.bandwidth`, `store.chip` and `store.dram`; its host card's `memory.read`,
         `memory.bandwidth`, `store.chip` and `disk.read`.  The figures no sheet states are handed in: one GPU's SHA-512 rate, its maximum squaring rate or that rate's refusal per width, and one link burst; and one

@@ -8,7 +8,7 @@ printed for a shell script, or refused by name before the script takes a card.
     toolkit          `kit.machine_toolkit`: the toolkit the run's machine's `[properties]` list first.
     arch NAME        `kit.card_arch`: the `arch` of the card record whose `driver` holds NAME, the name nvidia-smi reports.
     arch             `kit.machine_arch`: the `arch` of the run's machine's card, with no card needed.
-    card-arch SHORT  The `arch` of the one GPU card file whose `short` is SHORT (`verity.device.gpu_card_called`), for a
+    card-arch SHORT  The `arch` of the one GPU card file whose `short` is SHORT (`verity.site.device.gpu_card_called`), for a
                      build whose caller names its card.
     gencode ARCH     `kit.arch_gencode`: nvcc's -gencode value for the target ARCH (sm_90a), from its architecture file.
     sku NAME         `kit.card_sku`: the `sku` of the card record whose `driver` holds NAME.
@@ -71,7 +71,7 @@ def read(argv: list[str]) -> int:
         case ["arch"]:
             print(kit.machine_arch())
         case ["card-arch", short]:
-            from verity.device import gpu_card_called
+            from verity.site.device import gpu_card_called
 
             try:
                 print(gpu_card_called(short, directory=kit.cards_directory())["arch"])

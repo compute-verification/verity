@@ -7,7 +7,7 @@ A row's entry is one preserved `vllm-config-record/v1` artifact labelled `row=<i
 `evidence`: `build` (the `vllm-build/v1` holding every rank's Program descriptors, `research_outputs`), `manifest`, `match`,
 `commit`, and one ref per conformance capture, named by its property.  `manifests/records.json` indexes the database
 (`config_record.load_index`): per row id the record's art: id and its circuit's pins, every rank's Program digests as the Build made
-them, which `publish` writes and `verity-vllm neutrality` rebuilds and compares.  The store is reached through the research CLI
+them, which `publish` writes; no command rebuilds a row and compares it with them.  The store is reached through the research CLI
 (`python -m research data ...`), so `RESEARCH_STORE` / `RESEARCH_STORE_CONFIG` select it.
 
 Conformance: the properties a row's Programs need are those its capture map (`commit.capture_map.of_checkpoint`, the Build's
@@ -48,8 +48,9 @@ bundle=...)`), each digest checked against the record as from the store.
     verity-vllm records staged <repo> <revision> --at UTC --ref EVIDENCE --by LANE   # a checkpoint's staging event
     verity-vllm records switch <row> --comparison comparison.json --run R --trace art:… [--tier T]   # the row's Build becomes AOT
 
-A switched row (`switch`: its `aot` in the index, `config_record.aot_of`) has the AOT Build on its record path
-(`verity_vllm.program.predict.aot`): its pins are the predicted Programs, equal on every rank to the traced Build its comparison checked.
+A switched row (`switch`: its `aot` in the index, `config_record.aot_of`) is a TP row whose pins are its AOT Build's predicted
+Programs (`verity_vllm.program.predict.aot`), equal on every rank to the traced Build its comparison checked.  The multi-GPU model
+is not served, so no command builds, runs or serves a switched row.
 """
 from __future__ import annotations
 
@@ -350,8 +351,7 @@ def _tier(row: str, tier: str | None) -> str:
     if not tier and (held := index().get(row)):   # a row new to the index has no entry to read its tier from
         tier = held.get("tier")
     if tier not in CR.TIERS:
-        raise UsageError(f"{row}: a row new to {INDEX.name} needs --tier {'|'.join(CR.TIERS)}, the tier of its rebuild "
-                         f"(`verity-vllm neutrality`)")
+        raise UsageError(f"{row}: a row new to {INDEX.name} needs --tier {'|'.join(CR.TIERS)}, the tier the index keeps it at")
     return tier
 
 
@@ -361,7 +361,7 @@ def publish(d: str | Path, row: str, *, evidence: dict[str, Any], tree: str, by:
     `summary`, refuse it unless it is PASS, the Commit committed against the Build's manifest and Programs, its Build artifact
     holds every Program it names, and every conformance property its Programs need (`due`) is cited by a holding capture of
     record (with `newest`, one `evidence` leaves out cites `newest_capture`) or named a gap, then label it `row=<id>`, preserve it
-    with its label and index it with its Programs as the row's pins (`tier`: its neutrality rebuild's, by default the index's).
+    with its label and index it with its Programs as the row's pins (`tier`: by default the index's).
     A switched row's (`config_record.aot_of`) are its AOT Build's predicted Programs: a Build that traced one is refused, and the
     row keeps its `aot`.  The row it indexes is a row of record, so a row file not done only at its public cap
     (`config_record.index_refusal`) is refused before anything is written.  Returns its art: id."""
@@ -468,13 +468,13 @@ def constructions(d: Path) -> dict[str, dict[str, str]]:
 def switch(row: str, comparison: dict[str, Any], *, run: str, trace: str, tier: str | None = None) -> dict[str, Any]:
     """Switch `row` to the AOT Build: its index entry's `aot` names the comparison `run` (`verity-vllm predict compare`, its
     `comparison.json`) and the traced Build `trace` it compared, and its pins are the comparison's Programs.  Refused unless the
-    comparison is of `row` and equal on every rank, or where a row already pinned would move: re-pinning is `verity-vllm neutrality
-    --update`'s, or where the row's file is not done only at its public cap (`config_record.index_refusal`).  A row new to the index
-    is pinned with no record, at `tier`."""
+    comparison is of `row` and equal on every rank, or where a row already pinned would move (no command re-pins a row), or where
+    the row's file is not done only at its public cap (`config_record.index_refusal`).  A row new to the index is pinned with no
+    record, at `tier`."""
     if not RUN.fullmatch(run) or not ART.fullmatch(trace):
         raise UsageError(f"--run {run!r} --trace {trace!r}: the comparison's run id and the traced Build's art: id")
     if RowId.parse(row).world < 2:
-        raise UsageError(f"{row}: the AOT Build is a TP row's (`row_tp.TpRow.build`); a single-GPU row's Build traces")
+        raise UsageError(f"{row}: the AOT Build is a TP row's; a single-GPU row's Build traces")
     if comparison.get("row") != row or comparison.get("equal") is not True:
         raise UsageError(f"{row}: the comparison is of {comparison.get('row')} and {'equal' if comparison.get('equal') else 'NOT equal'}: "
                          f"a row is switched only where its predicted Programs equal its traced Build's on every rank")
@@ -486,9 +486,9 @@ def switch(row: str, comparison: dict[str, Any], *, run: str, trace: str, tier: 
     doc = CR.load_index(INDEX)
     cur = doc["rows"].get(row)
     if cur is not None and cur.get("programs") != programs:
-        raise UsageError(f"{row}: its pins are not the comparison's Programs: re-pin it first (`verity-vllm neutrality {row} --update`)")
+        raise UsageError(f"{row}: its pins are not the comparison's Programs, and switch moves no pinned row (no command re-pins one)")
     if cur is None and tier not in CR.TIERS:
-        raise UsageError(f"{row}: a row new to {INDEX.name} needs --tier {'|'.join(CR.TIERS)}, the tier of its rebuild")
+        raise UsageError(f"{row}: a row new to {INDEX.name} needs --tier {'|'.join(CR.TIERS)}, the tier the index keeps it at")
     doc["rows"][row] = {**(cur or {"record": None, "tier": tier, "pinned_from": {"build": trace, "run": run}, "manifest_digest": None,
                                      "programs": programs}), "aot": {"comparison": run, "trace": trace}}
     CR.write_index(doc, INDEX)
@@ -503,7 +503,7 @@ class SwitchOptions:
     comparison: str = option("--comparison", help="the comparison run's comparison.json")
     run: str = option("--run", help="the comparison's run id")
     trace: str = option("--trace", help="the traced Build it compared, a vllm-build/v1 art: id holding every rank's derive dirs")
-    tier: str | None = option("--tier", choices=CR.TIERS, default=None, help="a row new to the index: the tier of its rebuild")
+    tier: str | None = option("--tier", choices=CR.TIERS, default=None, help="a row new to the index: the tier the index keeps it at")
     cmd: str = field(default="switch", init=False)
 
 
@@ -517,7 +517,7 @@ class PublishOptions:
     tree: str = option("--tree", help="the code the row was built and served from, REF@SHA")
     by: str = option("--by", help="the label's author (a lane)")
     tier: str | None = option("--tier", choices=CR.TIERS, default=None,
-                              help="the tier of the row's neutrality rebuild (`verity-vllm neutrality`); default the index's")
+                              help="the tier the index keeps the row at; default the index's")
     manifest: str | None = option("--manifest", default=None)
     match: str | None = option("--match", default=None, help="the Match's record")
     match_run: str | None = option("--match-run", default=None)

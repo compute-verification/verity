@@ -79,9 +79,6 @@ PROGRAM_CACHE_ENTRY_SCHEMA = "verity-vllm/program-cache-entry/v1"
 #: a generated workload's plan (`pipeline.workload.SWEEP_SCHEMA`), which `plan` returns; not a row's workload file,
 #: whose id `records.workload.SCHEMA` owns
 GENERATED_WORKLOAD_SCHEMA = "verity-sweep/workload/v1"
-#: neutrality's report, `neutrality.json`, which `pipeline.neutrality`'s `main` writes
-NEUTRALITY_REPORT_SCHEMA = "verity-vllm/neutrality/v1"
-
 # --- the Match's driver (`verity_vllm.pipeline`)
 #: a Match run's manifest, `run.json`, which `pipeline.match.write_manifest` writes
 MATCH_RUN_SCHEMA = "verity-gen/run/v1"

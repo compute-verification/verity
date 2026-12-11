@@ -1,6 +1,6 @@
 """The loop benchmark's guard (`benchmarks/loop/run.py --guard`): the long toy and PoUS's, the wipe's and P2's runs at
-their smallest sizes on the simulated clock, each accepted, and every party sending the messages of the model's honest
-run (`Core.Hosted.honest`) under the same coins."""
+their smallest sizes on the simulated clock, P2's on the deployment's devices too, each accepted, and every party
+sending the messages of the model's honest run (`Core.Hosted.honest`) under the same coins."""
 from __future__ import annotations
 
 import importlib.util

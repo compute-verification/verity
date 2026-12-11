@@ -28,16 +28,18 @@ Not yet: PoUS runs at the small point's 128-byte blocks, since the registered po
 | `pous` | ten runs: accepted, and the median, slowest tenth and slowest of each answer's `receipt_ns - send_ns` | onsite_full's 320 challenges, 8 warm-ups, `period.LIMIT_NS` |
 | `wipe` | accepted or the refusal's name, the wall time, the fill's bytes a second | 2,152 reads of 20 ms, 2^20 labels |
 | `p2` | accepted or the refusal's name, the wall time | `p2_parties.SESSION` |
+| `p2-devices` | the same, P2's run on the devices a deployment binds (`p2_device` over the adapter's store, `loop_device`'s pinned key) | `p2_parties.SESSION`, a store of 4 blocks |
 
 The targets: `move` at 10,000 no more than twice `move` at 100, and `inside` the same; `pous` 10 of 10 accepted with the
 slowest answer under half the limit.
-Fixed for every measure: the verifier and the memory attester in this process, the prover in its own, the test signer.
+Fixed for every measure: the verifier and the memory attester in this process, the prover in its own, the test signer
+(but `p2-devices`'s, at S1's deployed parameters).
 
 ## Interfaces
 
 - From the workload: nothing; each run's store and statement are the memory tests'.
 - From `run`: each run's configuration and capabilities, the live or simulated transport.
-- It gives: one JSON object, `move`, `inside`, `pous`, `wipe` and `p2`; under `--guard`, exit 0 where each run is
+- It gives: one JSON object, `move`, `inside`, `pous`, `wipe`, `p2` and `p2-devices`; under `--guard`, exit 0 where each run is
   accepted and each party sent the model's messages.
 
 ## Try it

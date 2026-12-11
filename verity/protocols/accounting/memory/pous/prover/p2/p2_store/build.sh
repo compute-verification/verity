@@ -20,7 +20,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${1:-${OUT:?usage: build.sh OUT}}
 if [ -z "${ARCH:-}" ]; then
   ROOT=$(cd "$HERE/../../../../../../../.." && pwd)
-  ARCH=$(PYTHONPATH="$ROOT" python3 -c 'import sys; from pathlib import Path; from verity.device import load_card
+  ARCH=$(PYTHONPATH="$ROOT" python3 -c 'import sys; from pathlib import Path; from verity.site.device import load_card
 print(load_card(sys.argv[1], directory=Path(sys.argv[2]))["arch"])' "${CARD:-h200-sxm-141gb}" "$ROOT/calibration/hardware/cards")
 fi
 P2=$(dirname verity/protocols/accounting/memory/pous/prover/p2/p2_store/Makefile)

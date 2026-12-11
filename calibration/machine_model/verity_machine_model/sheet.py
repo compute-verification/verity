@@ -107,7 +107,7 @@ def _reader(p: Path, data: Path):
             return Fraction(t[key])
         if key in t:
             raise SystemExit(f"{p}: a table gives {key} = {t[key]} and reads the card file ({t['card']}); delete one")
-        from verity.device import number   # here: only a reader of the card needs verity
+        from verity.site.device import number   # here: only a reader of the card needs verity
 
         if not cards:
             cards.append(card(data))

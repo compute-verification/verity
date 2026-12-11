@@ -13,6 +13,7 @@ import pytest
 
 from tests.pipeline import tokenizers_stand_in
 from verity_vllm.config import (
+    DONE_SOURCES,
     ROOT,
     VLLM,
     WORKLOAD_SCHEMA,
@@ -27,6 +28,7 @@ from verity_vllm.config import (
     row_target,
     target_tokens,
     row_world,
+    rows_of_record,
     stored_workloads,
     workload_files,
 )
@@ -394,22 +396,49 @@ def _origins(requests: list[dict], told: list[dict]) -> list[tuple[str, list[str
             for r, t in zip(requests, told, strict=True)]
 
 
+def _left_the_records(stored: dict) -> bool:
+    """Whether the file was written for a workload of record whose row has since left the records: the generator writes that
+    workload's done source only for a row the records list, and a dropped row keeps the file it was made and recorded under.  A row in
+    the records whose file was not made as one is not skipped: the generator's file disagrees with it."""
+    return done_source(stored) == DONE_SOURCES[0] and stored["sweep"]["row_id"] not in rows_of_record()
+
+
+def _assert_written_as_the_generator_writes(name: str, stored: dict, plan: dict) -> tuple[dict, list]:
+    doc = W.workload_doc(plan, hf_repo=stored["model"], revision=stored["engine"]["revision"], case=stored["case"], tok=None)
+    assert {k: stored[k] for k in WRITTEN} == {k: doc[k] for k in WRITTEN}, name
+    assert [{k: v for k, v in r.items() if k not in TOKENIZED} for r in stored["requests"]] == doc["requests"], name
+    assert {k: stored["engine"]["args"].get(k) for k in ENGINE} == {k: doc["engine"]["args"].get(k) for k in ENGINE}, name
+    assert stored["sweep"].get("tp") == doc["sweep"].get("tp"), name
+    told = W.build_requests(_CharTok(), plan)                                   # an id a character: the most ids a paragraph gives
+    assert _origins(stored["requests"], told) == _origins(told, told), name
+    return doc, told
+
+
 def test_every_stored_workload_made_under_the_generators_length_rule_is_its_plan_as_the_generator_writes_it():
     """The generator still writes the stored rows' plans as it wrote them: the file's own fields and each request's outside what a
     tokenizer gives, a workload of record's requests done only at their public lengths; the context and the world its engine is
     built for; and the paragraphs its prompts start at."""
     made = of_record = worlds = shared = 0
     for name, stored, plan in _made_under_the_generators_length_rule():
-        doc = W.workload_doc(plan, hf_repo=stored["model"], revision=stored["engine"]["revision"], case=stored["case"], tok=None)
-        assert {k: stored[k] for k in WRITTEN} == {k: doc[k] for k in WRITTEN}, name
-        assert [{k: v for k, v in r.items() if k not in TOKENIZED} for r in stored["requests"]] == doc["requests"], name
-        assert {k: stored["engine"]["args"].get(k) for k in ENGINE} == {k: doc["engine"]["args"].get(k) for k in ENGINE}, name
-        assert stored["sweep"].get("tp") == doc["sweep"].get("tp"), name
-        told = W.build_requests(_CharTok(), plan)                               # an id a character: the most ids a paragraph gives
-        assert _origins(stored["requests"], told) == _origins(told, told), name
+        if _left_the_records(stored):
+            continue
+        doc, told = _assert_written_as_the_generator_writes(name, stored, plan)
         made, of_record, worlds = made + 1, of_record + ("ignore_eos" in doc["sampling"]), worlds + ("tp" in doc["sweep"])
         shared += any(prefix for *_, prefix in _origins(told, told))
-    assert made >= 50 and of_record and worlds and shared                       # each kind of row is among them
+    assert made >= 45 and of_record and worlds and shared                       # each kind of row is among them
+
+
+def test_a_row_in_the_records_whose_file_was_not_made_as_one_fails(monkeypatch):
+    """The reverse of a dropped row: a row the records list whose stored file is done at an EOS is not skipped, and the
+    generator's file (done only at its public lengths) disagrees with it."""
+    name, stored, plan = next((n, s, p) for n, s, p in _made_under_the_generators_length_rule()
+                              if done_source(s) != DONE_SOURCES[0])
+    listed = rows_of_record() | {stored["sweep"]["row_id"]}
+    monkeypatch.setattr(W, "rows_of_record", lambda: listed)
+    monkeypatch.setitem(globals(), "rows_of_record", lambda: listed)
+    assert not _left_the_records(stored)
+    with pytest.raises(AssertionError, match=name):
+        _assert_written_as_the_generator_writes(name, stored, plan)
 
 
 def test_a_prompt_is_its_shared_prefix_then_the_corpus_from_its_paragraph_on_a_space_before_each_cut_at_its_length():
@@ -630,6 +659,8 @@ def test_every_row_generation_toml_lists_regenerates_from_its_id_alone_but_for_i
     engine, target, reasons and sweep block included, all but the ids its tokenizer gives (an id a character here, under the
     tokenizer's recorded digest; the byte-for-byte test below reads the real one)."""
     for row in GENERATED:
+        if _left_the_records(json.loads((WORKLOADS / f"{row}.json").read_text())):
+            continue
         sha = W.generation(row)["tokenizer_sha256"]
         monkeypatch.setattr(W, "Tok", lambda p, sha=sha: type("Stamped", (_CharTok,), {"path": Path(p), "sha256": sha})())
         out = tmp_path / f"{row}.json"

@@ -2,8 +2,8 @@
 
 A row is switched when its entry in the circuit database's index (`manifests/records.json`) holds `aot` (`config_record.aot_of`):
 the comparison run that found its predicted Programs digest-equal to its traced Build on every rank (`compare`), and that traced
-Build (`trace`, a `vllm-build/v1`).  Its record path's Build (`row_tp.TpRow.build`) then writes each derive dir with `emit` in place
-of the trace:
+Build (`trace`, a `vllm-build/v1`).  `emit` writes each derive dir of its Build in place of the trace's (the multi-GPU model is not
+served, so no row driver runs it):
 
     descriptor.json.gz   the predicted Program, under the trace's annotations: the runtime correspondence (per Call, the fx occurrence
                          it was lowered from, its module, views and slots), which only the trace yields
@@ -14,8 +14,8 @@ of the trace:
                          Program, from which trace
 
 `emit` refuses unless the predicted Program is the trace's, digest and descriptor bytes: what it carries is about that Program only.
-The trace stays the check: `pipeline.neutrality`'s heavy tier traces every row and compares with the pins, and a trace never reads
-the predictor (`program.frontend.inputs_trace`).
+The trace stays the check (`compare`), and a trace never reads the predictor (`program.frontend.inputs_trace`); no command
+rebuilds a row and compares it with its pins.
 
 A single-GPU row's Build of record needs no trace at all (`write_row`, `predict row`): from the row's declared inputs, each request
 Program with the names its trace gives it (`naming.write_build`, `build_request_<shape>/`), GP-01's workload over them
@@ -121,8 +121,7 @@ def emit(phi: Phi, wrapper: str, trace: str, out: str, *, M: int = 1, pos0: int 
     r = predict(phi, wrapper, M=M, pos0=pos0, LP=LP, T=T)
     if r.digest != traced.get("digest"):
         raise UsageError(f"{trace}: the trace's Program {str(traced.get('digest'))[:16]}… is not the predicted {r.digest[:16]}…: what it "
-                         f"holds is about another Program (the row's comparison no longer holds: `verity-vllm predict compare` on a "
-                         f"fresh trace, `verity-vllm neutrality --tier heavy`)")
+                         f"holds is about another Program (the row's comparison no longer holds)")
     annotations = S.load_descriptor(os.path.join(trace, "descriptor.json.gz")).get("annotations")
     desc = {**r.desc, "annotations": annotations if annotations else {}}   # a trace without annotations: predicted under empty ones
     raw = json.dumps(desc, sort_keys=True).encode()

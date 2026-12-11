@@ -19,6 +19,6 @@ inputs = [
           "adapters/vllm/verity_vllm/definitions/registry/prims.py",
           "verity/circuits/ops", "verity/circuits/silicon", "benchmarks/dsa_topk",
           "benchmarks/prod_repro/priced.py",
-          # priced.py imports serve_tax.py (production.toml through verity_config) and verity.device's card reader
+          # priced.py imports serve_tax.py (production.toml through verity_config) and verity.site.device's card reader
           "benchmarks/serve_tax/serve_tax.py", "benchmarks/production.toml", "tools/config/verity_config",
-          "verity/device.py", "verity/channel.py"]
+          "verity/site/__init__.py", "verity/site/device.py", "verity/channel.py"]

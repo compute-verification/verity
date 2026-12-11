@@ -63,7 +63,7 @@ def test_write_gpus_build_is_the_one_the_cards_name_chose_word_for_word(tmp_path
 
 def test_the_plain_architecture_of_every_card_file_is_its_arch_less_the_a_and_never_the_a_target():
     """The one rule, over every GPU card file there is: the three the name branches knew give what was written."""
-    from verity.device import load_card, skus
+    from verity.site.device import load_card, skus
 
     cards = [load_card(sku, directory=ROOT / "calibration" / "hardware" / "cards")
              for sku in skus("gpu", directory=ROOT / "calibration" / "hardware" / "cards")]

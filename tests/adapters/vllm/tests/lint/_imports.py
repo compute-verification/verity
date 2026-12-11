@@ -224,7 +224,7 @@ SIDES: dict[str, bool] = {
     "verity.commitments.attest": False,
     "verity.commitments.lms": False,
     "verity.build": False,
-    "verity.device": False,
+    "verity.site.device": False,
     "verity.party": False,
     "verity.protocol": False,
     "verity.protocols.accounting.network.attester.program.lean": False,
