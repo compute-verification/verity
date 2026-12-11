@@ -1,4 +1,4 @@
-"""Cuts `fa2_train_bwd_sm120.npz` from the capture `verity_vllm.definitions.evidence` names `cc12_fa2_backward_capture`:
+"""Cuts `fa2_train_bwd_sm120.npz` from the capture `verity_vllm.definitions.evidence` names `fa2_backward_capture`:
 the words of torch's flash attention backward on cc 12.0 under deterministic algorithms, its `out/bwd.npz`.
 
     python fa2_train_bwd_sm120.py CAPTURE/out/bwd.npz
