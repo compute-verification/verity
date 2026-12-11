@@ -16,7 +16,7 @@ Its Python mirror is `verity/site/device.py`, beside this package; registration'
 Nothing: one Site per registration; its figures are each sheet's (`DeviceFigures`).
 
 ## Interfaces
-- From the interface: ratios (`Core.Ratio`), in which a sheet's figures are written.
+- From the base package: ratios (`Core.Ratio`, in `Base.Ratio`), in which a sheet's figures are written.
 - It gives: the Site, to registration (`RegistrationLog.SiteCheck`), the account, the network verifier and on site.
 
 ## Try it

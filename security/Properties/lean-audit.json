@@ -1073,7 +1073,7 @@
   "PouwVerifier.Period",
   "VStarRecursive",
   "Definitions.Pouw.PearlC.Sha512",
-  "CoreProtocol.Ratio",
+  "Base.Ratio",
   "CoreProtocol.Profile",
   "CoreProtocol.Protocol",
   "CoreProtocol.Period",
