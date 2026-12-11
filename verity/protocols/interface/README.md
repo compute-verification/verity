@@ -8,8 +8,8 @@ loop every party runs"). `Core.Protocol`, described first, is what remains until
 This is a Lake package (`CoreProtocol`, namespace `Core`). Its modules import the base package (`core_base`) for
 canonical JSON, bytes and hashes, the loop's Lean (`core_runtime`, with the format, `core_spec`) for a protocol's check as
 a spec, and the difftest harness's Lean for its periods' port; nothing else: no Mathlib, no sample and nothing of Flock's
-verifier. A protocol's port is its own package. It requires this one by path, defines one `Core.Protocol` value, and makes its executable
-`def main (args) := myProtocol.main args`.
+verifier. A protocol's port is its own package. It requires this one by path, defines one `Core.Protocol` value, and
+makes its executable `def main (args) := myProtocol.main args`.
 
 ## The interface (`CoreProtocol/Protocol.lean`)
 
