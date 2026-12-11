@@ -218,8 +218,10 @@ def checkTiles (p : Protocol.Params) (c : Protocol.Commitment) (ts : List TileFi
   | .error r => .reject r.reason
   | .ok pl =>
     let ans := check i (opener c ts bs pl)
+    let ⟨_, t, _⟩ := p
+    let ⟨_, _, _, _, sampled, _, _⟩ := pl
     match ans.accept, ans.work with
-    | true, some w => .accept w { draws := p.draws, drawn := pl.drawn, passes := pl.passes.length }
+    | true, some w => .accept w ⟨t, sampled, pl.passes.length⟩
     | _, _ => .reject (ans.reason.getD "the run is not accepted")
 
 /-- **Pearl+'s check in the game**, on either evidence form: on each pass's files it is the code's check,

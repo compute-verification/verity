@@ -228,7 +228,7 @@ theorem check_units {p : Protocol.Params} {c : Protocol.Commitment} {pl : Plan} 
               (noiseOf (RunSpec.members c pl claims)[j].pass tid) tid o = .overInertBound why)) :
     (check (Protocol.inputOf p c) (membersOpener c pl claims gots)).accept = true ∧
       (check (Protocol.inputOf p c) (membersOpener c pl claims gots)).work =
-        some (creditAtAssumption pl.passes p.draws (pl.picks.countP claims.contains) DELTA) := by
+        some (creditAtAssumption pl.passes p.2 (pl.picks.countP claims.contains) DELTA) := by
   have hr := replay_eq pl (membersOpener c pl claims gots) (passes_kconsistent hp)
   have hv := fun (y : Nat × Nat) (hy : y ∈ pl.todo) => verdict_members hu hy hpl
   have hok : ∀ v ∈ replay pl (membersOpener c pl claims gots), v.ok (Protocol.inputOf p c).overInertBound = true := by
@@ -263,7 +263,7 @@ theorem check_units {p : Protocol.Params} {c : Protocol.Commitment} {pl : Plan} 
   unfold testCredit
   simp only [Bool.false_eq_true, ↓reduceIte]
   congr 2
-  unfold overInertBoundDraws
+  show List.countP _ pl.picks = _
   refine List.countP_congr fun y _ => ?_
   obtain ⟨i, tid⟩ := y
   dsimp only
@@ -329,7 +329,7 @@ theorem check_members {pp : RunSpec.After} {x : Json} {run : Run} (hR : RunHeld 
         RunSpec.claimsOf pl claimed.bytes = .ok claims) ∧
       (check (Protocol.inputOf p c) (membersOpener c pl claims (runFiles run))).accept = true ∧
       (check (Protocol.inputOf p c) (membersOpener c pl claims (runFiles run))).work =
-        some (creditAtAssumption pl.passes p.draws (pl.picks.countP claims.contains) DELTA) ∧
+        some (creditAtAssumption pl.passes p.2 (pl.picks.countP claims.contains) DELTA) ∧
       ∃ s, Flock.canon (RunSpec.outputs p pl claims) = .ok s ∧ Flock.canon x = .ok s := by
   obtain ⟨p, c, pl, hP, hp, claimed, claims, hcl, hcls, -, hplaced, hcanon⟩ := hR
   obtain ⟨p', c', pl', hP', claimed', claims', hcl', hcls', hunits⟩ := hM
