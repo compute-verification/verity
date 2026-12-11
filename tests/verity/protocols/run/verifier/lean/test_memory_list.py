@@ -74,7 +74,7 @@ def entries() -> tuple[list[dict], dict[str, dict], str, dict, dict[str, dict], 
 
 
 #: the adapter's store on the devices: its scheme, the node it is registered under, and the auditor's coin its salt is
-#: drawn from
+#: derived from
 SCHEME, NODE, STORE_COIN = "p2-16448/v4", b"lists/node", bytes([0xA5]) * 32
 #: each entry's name in onsite's list, its spec's id, and its prover's device (a binding's ``module:attr``)
 DEVICES = {"space": (pous.PROTOCOL, "verity.protocols.accounting.memory.pous.prover.period_device:device"),

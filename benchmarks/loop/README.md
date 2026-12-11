@@ -27,7 +27,7 @@ Not yet: PoUS runs at the small point's 128-byte blocks, since the registered po
 | `inside` | the same, the `n` entries in one run inside (`one`), or in ten runs inside one after another (`ten`) | n = 100, 1,000, 10,000 |
 | `pous` | ten runs: accepted, and the median, slowest tenth and slowest of each answer's `receipt_ns - send_ns` | onsite_full's 320 challenges, 8 warm-ups, `period.LIMIT_NS` |
 | `wipe` | accepted or the refusal's name, the wall time, the fill's bytes a second | 2,152 reads of 20 ms, 2^20 labels |
-| `wipe-devices` | the same, the prover's device `wipe_device` over host memory (`wipe_store.HostMemory`) | 339 reads of 20 ms, the most whose coins one `CoinsDraw` holds; 2^24 labels (1 GiB) in messages of the spec's largest chunk |
+| `wipe-devices` | the same, the prover's device `wipe_device` over host memory (`wipe_store.HostMemory`) | 339 reads of 20 ms, the most whose coins the runtime's largest coins message holds; 2^24 labels (1 GiB) in messages of the spec's largest chunk |
 | `p2` | accepted or the refusal's name, the wall time | `p2_parties.SESSION` |
 | `p2-devices` | the same, P2's run on the devices a deployment binds (`p2_device` over the adapter's store, `loop_device`'s pinned key) | `p2_parties.SESSION`, a store of 4 blocks |
 
