@@ -11,7 +11,13 @@
 # it), and with ALLREDUCE_ARGS the TP8 all-reduce capture's allreduce/ and allreduce.log. TOPK_EXT=1 builds the canonical
 # selectors for the card first (build_ext.log), so the arms on the canonical pass serve canonical-ext (serve_tax.arm_env;
 # where the build fails, the canonical pass), and with TOPK_UNITS=1 times every pass at decode and prefill shapes after
-# the serve (units-{decode,prefill}/).
+# the serve (units-{decode,prefill}/), and with TOPK_SHARE=1 the canonical selectors' added time over the indexer's
+# own at GLM-5.3's shapes (share/, benchmarks/dsa_topk/stress.py share). HISTORY=1 then serves the replayed pass's first request under each engine
+# history (benchmarks/serve_tax/history.py) into history/; KEEP_PRIVATE=1 copies what the serve kept on the node into
+# private/. KV_WRITES=VARIANT,... runs the KV-writes probe (benchmarks/serve_tax/kv_writes.py) into kv_writes/ before
+# the serve, and with ARM=none the job serves nothing else. PARTS="NAME:K=V K=V;NAME:..." serves each part in turn
+# in place of one serve, on the job's staged checkpoint and selectors, under the job's environment and the part's
+# K=V, into NAME/out/ (BESIDE_ARMS separated by commas there).
 set -uo pipefail
 for v in VENV CUDA_HOME LOAD REPS; do
   [ -n "${!v:-}" ] || { echo "serve.sh: no $v: start it with \`adapters/vllm/tools/served_run/run.sh serve\`"; exit 2; }
@@ -41,6 +47,15 @@ if [ -n "${ALLREDUCE_ARGS:-}" ]; then
   arp=$!
 fi
 
+# the selectors and the device pin need no checkpoint, so they run while it stages
+if [ "${TOPK_EXT:-0}" = 1 ]; then
+  VERITY_DSA_TOPK_EXT=$(mktemp -d "${VENV%/*}/verity-dsa-topk-ext.XXXXXX") && made+=("$VERITY_DSA_TOPK_EXT")
+  "$VENV/bin/python" benchmarks/dsa_topk/build_ext.py --out "$VERITY_DSA_TOPK_EXT" > "$OUT/build_ext.log" 2>&1 &
+  extp=$!
+fi
+pin() { CARD=0 CORES=${CORES:-0} bash adapters/vllm/tools/served_run/device-pin.sh > "$OUT/device_pin.log" 2>&1; }
+[ -n "${arp:-}" ] || { pin & pinp=$!; }
+
 if [ -z "${CHECKPOINT:-}" ] && [ -n "${CHECKPOINT_STAGE:-}" ]; then
   H=$(mktemp -d "$CHECKPOINT_STAGE/verity-glm53.XXXXXX") || exit 2
   made+=("$H")
@@ -53,11 +68,11 @@ if [ -z "${CHECKPOINT:-}" ] && [ -n "${CHECKPOINT_STAGE:-}" ]; then
 fi
 [ -z "${CHECKPOINT:-}" ] || export CHECKPOINT
 [ -z "${arp:-}" ] || { wait "$arp"; log "all-reduce capture: exit $? $(tail -n 1 "$OUT/allreduce.log" | cut -c1-300)"; }
+[ -n "${pinp:-}" ] || { pin & pinp=$!; }
 PRIVATE=${PRIVATE:-$(mktemp -d "${CHECKPOINT_STAGE:-${TMPDIR:-/tmp}}/verity-serve-private.XXXXXX")} && made+=("$PRIVATE")
 export PRIVATE
-if [ "${TOPK_EXT:-0}" = 1 ]; then
-  VERITY_DSA_TOPK_EXT=$(mktemp -d "${VENV%/*}/verity-dsa-topk-ext.XXXXXX") && made+=("$VERITY_DSA_TOPK_EXT")
-  if "$VENV/bin/python" benchmarks/dsa_topk/build_ext.py --out "$VERITY_DSA_TOPK_EXT" > "$OUT/build_ext.log" 2>&1; then
+if [ -n "${extp:-}" ]; then
+  if wait "$extp"; then
     export VERITY_DSA_TOPK_EXT
     log "canonical selectors: built ($(tail -n 1 "$OUT/build_ext.log" | cut -c1-200))"
   else
@@ -66,16 +81,37 @@ if [ "${TOPK_EXT:-0}" = 1 ]; then
   fi
 fi
 
-CARD=0 CORES=${CORES:-0} bash adapters/vllm/tools/served_run/device-pin.sh > "$OUT/device_pin.log" 2>&1 \
+wait "$pinp" \
   && log "device pin: $(tail -n 1 "$OUT/device_pin.log" | cut -c1-200)" \
   || log "device pin: refused ($(grep -m1 -E 'Error|refused|Unmodelled' "$OUT/device_pin.log" | cut -c1-300))"
+if [ -n "${KV_WRITES:-}" ]; then
+  PYTHONHASHSEED=0 "$VENV/bin/python" benchmarks/serve_tax/kv_writes.py --checkpoint "$CHECKPOINT" --tp 8 \
+    --variants "$KV_WRITES" --private "$PRIVATE/kv_writes" --out "$OUT/kv_writes" > "$OUT/kv_writes.log" 2>&1
+  log "kv writes: exit $? $(tail -n 1 "$OUT/kv_writes.log" | cut -c1-400)"
+  [ "$ARM" != none ] || exit 0
+fi
+if [ -n "${PARTS:-}" ]; then
+  IFS=';' read -ra parts <<< "$PARTS"
+  rc=0
+  for part in "${parts[@]}"; do
+    name=${part%%:*} name=${name// /}
+    read -ra kv <<< "${part#*:}"
+    mkdir -p "$OUT/$name" "$PRIVATE/$name"
+    env "${kv[@]}" PARTS= KV_WRITES= ALLREDUCE_ARGS= TOPK_EXT=0 CHECKPOINT="$CHECKPOINT" PRIVATE="$PRIVATE/$name" \
+      RESEARCH_RUN_DIR="$OUT/$name" bash "$0"
+    r=$?
+    log "part $name (${part#*:}): exit $r"
+    [ "$r" = 0 ] || rc=$r
+  done
+  exit $rc
+fi
 
 # a cold engine on a card whose kernels it compiles and captures first comes up in tens of minutes
 export STARTUP_S=${STARTUP_S:-3600}
 # a Slurm job ends at its own time: the arm starts no pass the replay would then have no time for
 [ -z "${SLURM_JOB_END_TIME:-}" ] || STOP_AT=${STOP_AT:-$(date -u -d "@$((SLURM_JOB_END_TIME - ${REPLAY_MIN:-40} * 60))" +%FT%TZ)}
 REPLAY_MODES=${REPLAY_MODES:-compiled compiled} setsid bash benchmarks/prod_repro/run.sh --client vllm-bench --model glm53 \
-  --stock none --arms "${BESIDE_ARMS:+$BESIDE_ARMS }$ARM" --ours "$ARM" --load "$LOAD" --pass-prompts "${LOAD%%=*}=${PASS_PROMPTS:-4}" \
+  --stock none --arms "${BESIDE_ARMS:+${BESIDE_ARMS//,/ } }$ARM" --ours "$ARM" --load "$LOAD" --pass-prompts "${LOAD%%=*}=${PASS_PROMPTS:-4}" \
   --reps "$REPS" --replay "$PASS" ${STOP_AT:+--stop-at "$STOP_AT"} > "$OUT/prod_repro.log" 2>&1 &
 pr=$!
 # research run gives a command 10 min less than its Slurm job and 20 s from SIGTERM to SIGKILL: prod_repro's group (its
@@ -89,6 +125,17 @@ wait $pr; rc=$?
 while kill -0 "$pr" 2>/dev/null; do wait $pr; rc=$?; done
 [ -z "${watch:-}" ] || kill "$watch" 2>/dev/null
 log "prod_repro exit $rc: $(tail -n 1 "$OUT/prod_repro.log" | cut -c1-300)"
+if [ "${HISTORY:-0}" = 1 ]; then
+  left=$(( ${SLURM_JOB_END_TIME:-$(( $(date +%s) + 7200 ))} - ${END_MARGIN_MIN:-15} * 60 - $(date +%s) ))
+  if [ "$left" -gt $(( ${HISTORY_MIN:-25} * 60 )) ]; then
+    PYTHONHASHSEED=0 timeout "$left" "$VENV/bin/python" benchmarks/serve_tax/history.py --arm-dir "$OUT/$ARM" --load "$PASS" \
+      --checkpoint "$CHECKPOINT" --tp 8 --private "$PRIVATE/history" --out "$OUT/history" > "$OUT/history.log" 2>&1
+    log "history: exit $? $(tail -n 1 "$OUT/history.log" | cut -c1-400)"
+  else
+    log "history: not run, $left s left"
+  fi
+fi
+[ "${KEEP_PRIVATE:-0}" != 1 ] || { cp -a "$PRIVATE" "$OUT/private" && log "private: kept in out/private, $(du -sh "$OUT/private" | cut -f1)"; }
 # each rep against the next: rep 1 runs on a cold prefix cache and the later ones on the cache it filled
 # TWICE: each ARM=PASS so compared, ours's replayed pass unless given
 for item in ${TWICE:-$ARM=$PASS}; do
@@ -118,6 +165,12 @@ if [ -n "${VERITY_DSA_TOPK_EXT:-}" ] && [ "${TOPK_UNITS:-0}" = 1 ]; then
       --ext "$VERITY_DSA_TOPK_EXT" --out "$OUT/units-$shapes" > "$OUT/units-$shapes.log" 2>&1
     log "top-k units $shapes: exit $? $(tail -n 1 "$OUT/units-$shapes.log" | cut -c1-300)"
   done
+fi
+if [ -n "${VERITY_DSA_TOPK_EXT:-}" ] && [ "${TOPK_SHARE:-0}" = 1 ]; then
+  left=$(( ${SLURM_JOB_END_TIME:-$(( $(date +%s) + 3600 ))} - 12 * 60 - $(date +%s) ))
+  CUDA_VISIBLE_DEVICES=0 timeout "$left" "$VENV/bin/python" benchmarks/dsa_topk/stress.py share --variants ext \
+    --ext "$VERITY_DSA_TOPK_EXT" --out "$OUT/share" > "$OUT/share.log" 2>&1
+  log "top-k share: exit $? $(tail -n 1 "$OUT/share.log" | cut -c1-300)"
 fi
 [ -z "${FLASHINFER_WORKSPACE_BASE:-}" ] || log "kernel caches: $(du -sh "$FLASHINFER_WORKSPACE_BASE" 2>/dev/null | cut -f1) in $FLASHINFER_WORKSPACE_BASE"
 exit $rc

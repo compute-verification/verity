@@ -154,7 +154,8 @@ def test_the_two_stage_arm_is_the_serves_launch_line_and_nothing_else(tmp_path: 
     # the arm's data names its modules by path: each is a file of this tree
     for a in S.ARMS.values():
         for entry, path in a.general:
-            assert (S.ROOT / path / f"{entry.split('=')[1].split(':')[0].strip()}.py").is_file(), entry
+            module = entry.split('=')[1].split(':')[0].strip().replace(".", "/")
+            assert (S.ROOT / path / f"{module}.py").is_file(), entry
 
 
 def test_what_an_arm_keeps_on_the_node_is_outside_every_runs_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -353,13 +354,14 @@ def test_prod_all_on_is_prod_record_with_the_tick_and_the_edge_snapshot_and_says
     assert [(x["name"], x["off"]) for x in S.target_parts(glm, "prod-all-on")] == [
         ("the certified tick", []), ("the canonical top-k", []), ("the snapshot bundle", []), ("the step record", []),
         ("the boundary commitment", ["the two-stage boundary commitment"]), ("the history tables", ["the history tables"])]
-    assert S.not_in_target(glm, "prod-all-on") == ["the served ids"]
-    assert S.parts_of("prod-all-on")[3:] == [
+    assert S.not_in_target(glm, "prod-all-on") == ["the served ids", "the captured KV writes"]
+    assert S.parts_of("prod-all-on")[4:] == [
         "admission on the certified tick: on", "the edge snapshot: on", "the network attester's egress pacing: off",
         "useful-work kernels: off", "commitment of values: off"]
-    assert S.parts_of("prod-all-on", {"every_s": 1200.0})[4] == (
+    assert S.parts_of("prod-all-on", {"every_s": 1200.0})[5] == (
         "the edge snapshot: on, every 1200 s against the cost model's 600 s, so its cost errs low by 2×")
-    assert S.parts_of("prod-record") == ["the step record: on", "the served ids: on", "the canonical top-k: on"]
+    assert S.parts_of("prod-record") == ["the step record: on", "the served ids: on", "the canonical top-k: on",
+                                         "the captured KV writes: on"]
     assert S.corpus_only(S.ARMS["prod-all-on"]) is None
     for m in (glm, S.MODELS["glm53-standin"]):
         line = [S.server_argv(S.ARMS[a], m, Path("/ck"), 8000, max_model_len=m.published_context)
@@ -751,6 +753,8 @@ def test_the_published_arm_starts_the_server_as_the_models_recipe_does(tmp_path,
                                                              "prod-trace", "prod-tick", "prod-all-on", "prod-routes",
                                                              "prod-record-routes", "prod-record-routes-no-cache",
                                                              "prod-record-routes-no-mtp-no-cache", "prod-record-bisect",
+                                                             "prod-steps", "prod-steps-kv-writes",
+                                                             "prod-steps-full-decode-only", "prod-steps-seeded",
                                                              "prod-pearl-plus"]
     assert S.ARMS["published"].parent == "compiled" and S.changes_of("published") == []
 
@@ -786,10 +790,19 @@ def test_a_server_keeps_the_autotune_file_its_log_names_once_it_is_up(tmp_path: 
     tuned.write_text('{"tactic": 1}')
     (srv / "server.log").write_text(f"(Worker_TP0 pid=1) INFO 12-09 05:12:40 [kernel_warmup.py:337] {S.AUTOTUNE_LINE}{tuned}\n"
                                     "(Worker_TP0 pid=1) [AutoTuner]: Tuning flashinfer::trtllm_fp8_block_scale_moe\n")
-    assert S.keep_autotune(srv) == {"from": str(tuned), "sha256": S.file_digest(tuned)}
+    assert S.keep_autotune(srv) == {"from": str(tuned), "sha512": S.file_digest(tuned, "sha512")}
     assert (srv / S.AUTOTUNE_FILE).read_text() == '{"tactic": 1}'
     tuned.unlink()
     assert S.keep_autotune(srv) is None
+
+
+def test_every_arm_times_its_own_autotune_tactics_under_its_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """vLLM's shared cache holds one file per config hash, which a later engine of that hash reads instead of timing its
+    own: each arm's server is given its own directory, whatever the job's environment names."""
+    monkeypatch.setenv(S.AUTOTUNE_ENV, str(tmp_path / "shared"))
+    for name in ("prod", "record", "prod-record"):
+        env = S.server_env(S.ARMS[name], tmp_path / name, tmp_path / "site", None, 600.0, private=tmp_path / "private")
+        assert env[S.AUTOTUNE_ENV] == str(tmp_path / name / "autotune")
 
 
 def test_glm53s_stand_in_is_its_recipe_on_one_card_from_random_weights(tmp_path, monkeypatch):
@@ -2364,11 +2377,14 @@ def test_only_an_arm_that_loads_a_plugin_has_this_tree_on_its_servers_path(tmp_p
                              boundary_rows=rows, private=tmp_path, schemes=PEARL_PLUS_JOB)["PYTHONPATH"].split(S.os.pathsep)
              for a in S.ARMS}
     for a, arm_ in S.ARMS.items():
-        tree = [p for p in paths[a] if p in (str(S.HERE), str(S.ROOT), str(S.ROOT / "adapters/vllm"))]
+        rooted = [p for p in paths[a] if p.startswith(str(S.ROOT))]
+        general = [str(S.ROOT / d) for _, d in arm_.general]
+        tree = rooted[:len(rooted) - len(general)]
+        assert set(tree) <= {str(S.HERE), str(S.ROOT), str(S.ROOT / "adapters/vllm")}, a
         assert bool(tree) == bool(arm_.plugin or arm_.tick or arm_.schemes), a
         assert (str(tmp_path / "site") in paths[a]) == bool(S.entry_points(arm_)), a
         # nothing else of this tree is on it but the directory of each other plugin the arm names
-        assert [p for p in paths[a] if p.startswith(str(S.ROOT))] == [*tree, *(str(S.ROOT / d) for _, d in arm_.general)], a
+        assert rooted[len(tree):] == general, a
     assert paths["compiled"] == paths["compiled-again"] == [""]
     assert S.same_engine("compiled", "compiled-again") and not S.same_engine("compiled", "no-prefix-cache")
     assert not S.same_engine("compiled", "record") and not S.same_engine("compiled", "absent")
@@ -2528,3 +2544,37 @@ def test_a_job_naming_the_canonical_selectors_build_serves_them_on_the_canonical
     assert on["VERITY_DSA_TOPK"] == "canonical-ext" and on[S.TOPK_EXT_ENV] == "/ext"
     assert S.arm_env(S.ARMS["prod-record-bisect"], job)["VERITY_DSA_TOPK"] == "canonical-bisect"
     assert S.arm_env(S.ARMS["prod"], job) == {}
+
+
+def test_record_modes_name_the_plugins_mode_file_and_are_refused_for_an_arm_without_the_step_trace(tmp_path):
+    env = {S.PLUGIN_ENV: json.dumps({"out": str(tmp_path), "record": True})}
+    a = NS(record_modes="off,full,lean", arm="prod-record-routes")
+    assert S.record_modes(a, S.ARMS["prod-record-routes"], env, tmp_path) == ["off", "full", "lean"]
+    assert (tmp_path / S.RECORD_MODE).read_text() == "off"
+    assert json.loads(env[S.PLUGIN_ENV])["record_modes"] == str(tmp_path / S.RECORD_MODE)
+    assert S.record_modes(NS(record_modes=None), S.ARMS["compiled"], {}, tmp_path) == []
+    for arm, modes in (("compiled", "off,full"), ("prod-record-routes", "off,on")):
+        with pytest.raises(SystemExit, match="--record-modes"):
+            S.record_modes(NS(record_modes=modes, arm=arm), S.ARMS[arm], dict(env), tmp_path)
+
+
+def test_the_mtp_probe_reads_the_draft_counters_and_the_accepted_ones_by_position(monkeypatch):
+    import mtp_probe as M
+
+    text = ('vllm:spec_decode_num_draft_tokens_total{engine="0",model_name="m"} 10.0\n'
+            'vllm:spec_decode_num_accepted_tokens_total{engine="0",model_name="m"} 4.0\n'
+            'vllm:spec_decode_num_accepted_tokens_per_pos_total{engine="0",model_name="m",position="0"} 3.0\n'
+            'vllm:spec_decode_num_accepted_tokens_per_pos_total{engine="0",model_name="m",position="1"} 1.0\n'
+            '# HELP vllm:spec_decode_num_drafts_total drafts\n')
+
+    class Answer:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return text.encode()
+    monkeypatch.setattr(M.urllib.request, "urlopen", lambda url, timeout: Answer())
+    assert M.counters(1) == {"draft_tokens": 10.0, "accepted": 4.0, "pos0": 3.0, "pos1": 1.0}

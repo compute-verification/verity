@@ -210,6 +210,8 @@ def test_v1_steps_are_recorded_and_the_first_of_each_class_profiled(stand_ins, t
     assert s["prefill_tokens"] == 2148 + 928 and s["prefix_hit_tokens"] == 1024
     assert s["by_class"][0]["class"] == KEYS[0] and s["by_class"][0]["kernels"] == dict.fromkeys(sorted(KERNELS["prefill"]), 1)
     assert s["kernel_classes"]["fused_moe_kernel"] == 4
+    assert sum(c["step_ms"]["of"] for c in s["by_class"] if c["step_ms"]) == 4
+    assert all(c["step_ms"]["median"] >= 0 for c in s["by_class"] if c["step_ms"])
     hooks.uninstall()
     assert m.GPUModelRunner.execute_model is original
 

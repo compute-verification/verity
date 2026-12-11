@@ -134,11 +134,15 @@ def minutes(ns: argparse.Namespace, harness_opts: list[str], m: dict) -> int:
 
 
 def sbatch_args(ns: argparse.Namespace, m: dict) -> list[str]:
-    """--gpus N as --gres=gpu:N (none: the entry's gres; 0: none), --cpus, --mem-gb, and the entry's nodelist and reservation."""
+    """--gpus N as --gres=gpu:N (none: the entry's gres; 0: none), --cpus, --mem-gb, and the entry's nodelist and reservation.
+
+    With --gpus, --mem-gb goes as --mem-per-gpu: a partition's DefMemPerGPU otherwise stays on a --mem job, and the scheduler
+    holds it until the larger of the two is free."""
     gres = f"gpu:{ns.gpus}" if ns.gpus else None if ns.gpus == 0 else m.get("gres")
     out = [f"--gres={gres}"] if gres else []
     out += [f"--cpus-per-task={ns.cpus}"] if ns.cpus else []
-    out += [f"--mem={math.ceil(ns.mem_gb)}G"] if ns.mem_gb else []
+    if ns.mem_gb:
+        out += [f"--mem-per-gpu={math.ceil(ns.mem_gb * 1024 / ns.gpus)}M" if ns.gpus else f"--mem={math.ceil(ns.mem_gb)}G"]
     return out + [f"--{k}={m[k]}" for k in ("nodelist", "reservation") if m.get(k)]
 
 
