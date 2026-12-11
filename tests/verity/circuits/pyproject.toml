@@ -10,7 +10,8 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 # the served circuits' Definitions (`verity_vllm.definitions`) its tests import, with the package they sit in
 inputs = [
           # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
-          "calibration/hardware/cards","verity", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/definitions", "verity/circuits", "verity/circuits/kernels", "security/Definitions/ResourceAccounting/Gates/Registry.lean",
+          "calibration/hardware/cards",
+          "verity", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/definitions", "verity/circuits", "verity/circuits/kernels", "security/Definitions/ResourceAccounting/Gates/Registry.lean",
           "security/Proofs/ResourceAccounting/Gates/Rows.lean",
           # `verity`'s settings registry, which tests/test_settings.py tests, with the package it sits in
           "tools/config/verity_config/verity_settings.py", "tools/config/verity_config"]

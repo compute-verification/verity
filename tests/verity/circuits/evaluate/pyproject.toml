@@ -28,7 +28,8 @@ untraced = ["test_difftest.py"]
 # (`AFTER_LEAN`), since that build writes into the base packages' `.lake`, as the verifier's does.
 inputs = [
           # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
-          "calibration/hardware/cards","verity", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/program/__init__.py",
+          "calibration/hardware/cards",
+          "verity", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/program/__init__.py",
           # `verity_difftest`, which builds and drives the evaluator
           "tools/difftest/python/verity_difftest",
           "adapters/vllm/verity_vllm/definitions/registry", "adapters/vllm/verity_vllm/definitions/numerics",

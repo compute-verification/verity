@@ -33,7 +33,8 @@ untraced = [
 # spec examples' package, whose `spot-spec-example` `test_run_spec.py` builds.
 inputs = [
           # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
-          "calibration/hardware/cards","tests/verity/circuits/stand_in.py", "tests/verity/circuits/pous_session_vectors.json", "tests/verity/circuits/test_supplied.py", "verity/__init__.py", "verity/errors.py", "verity/protocols",
+          "calibration/hardware/cards",
+          "tests/verity/circuits/stand_in.py", "tests/verity/circuits/pous_session_vectors.json", "tests/verity/circuits/test_supplied.py", "verity/__init__.py", "verity/errors.py", "verity/protocols",
           "verity/protocols/proof/flock/verifier",
           "verity/circuits", "verity/commitments", "adapters/vllm/verity_vllm/definitions", "tools/difftest",
           "verity/channel.py",

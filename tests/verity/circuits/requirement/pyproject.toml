@@ -15,7 +15,8 @@ untraced = ["test_requirement_difftest.py"]
 # the vLLM adapter's builder to this package's Lean, is the adapter's (`tests/adapters/vllm/tests/commit/`).
 inputs = [
           # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
-          "calibration/hardware/cards","verity/circuits", "verity/circuits/kernels/__init__.py", "verity/circuits/kernels/tc.py", "verity/__init__.py", "tools/config/verity_config/verity_settings.py",
+          "calibration/hardware/cards",
+          "verity/circuits", "verity/circuits/kernels/__init__.py", "verity/circuits/kernels/tc.py", "verity/__init__.py", "tools/config/verity_config/verity_settings.py",
           "verity/errors.py", "tools/difftest", "adapters/vllm/verity_vllm/definitions",
           "adapters/vllm/verity_vllm/__init__.py", "verity/channel.py",
           "verity/protocols/proof/spot/verifier/profile.py",
