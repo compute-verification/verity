@@ -1,10 +1,10 @@
 module
 
-public import CoreProtocol.Rec
-public import CoreProtocol.Rec.Hm96
+public import Rec
+public import Rec.Hm96
 public import Examples.Spec
-meta import CoreProtocol.Rec
-meta import CoreProtocol.Rec.Hm96
+meta import Rec
+meta import Rec.Hm96
 meta import Examples.Spec
 
 /-!

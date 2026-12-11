@@ -5613,6 +5613,12 @@
         "verity/protocols/interface/CoreProtocol/Host.lean": "verity/runtime/lean/Runtime/Host.lean",
         "verity/protocols/interface/CoreProtocol/Subparties.lean": "verity/runtime/lean/Runtime/Subparties.lean"
       }
+    },
+    {
+      "paths": {
+        "verity/protocols/interface/CoreProtocol/Rec.lean": "verity/protocols/proof/recursion/verifier/lean/Rec.lean",
+        "verity/protocols/interface/CoreProtocol/Rec/Hm96.lean": "verity/protocols/proof/recursion/verifier/lean/Rec/Hm96.lean"
+      }
     }
   ]
 }
