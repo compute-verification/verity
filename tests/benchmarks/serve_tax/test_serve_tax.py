@@ -2587,13 +2587,14 @@ def test_the_mtp_probe_records_a_refused_arm_and_keeps_each_arm_as_it_finishes(t
     def post(port, path, body):
         if path == "/detokenize":
             return {"prompt": " ".join(map(str, body["tokens"]))}
-        if path == "/v1/completions":
+        assert path == "/v1/completions"
+        if body["prompt"] not in M.TEXT:
             assert body["prompt"].count(" ") == 2
             raise M.urllib.error.HTTPError(path, 400, "Bad Request", {}, io.BytesIO(b'{"error": "no token ids"}'))
-        return {"choices": [{"logprobs": {"content": [{"logprob": 0.0, "top_logprobs": [{"logprob": 0.0}]}]}}]}
+        return {"choices": [{"logprobs": {"token_logprobs": [0.0], "top_logprobs": [{"a": 0.0}]}}]}
     monkeypatch.setattr(M, "_post", post)
     monkeypatch.setattr(M, "counters", lambda port: {"draft_tokens": 0.0})
     got = M.probe(1, "m", tmp_path, {"temperature": 1.0}, requests=2, prompt_len=3)
-    assert got["chat-greedy"]["p_top"] == 1.0 and got["chat-sampled"]["tokens"] == 2
+    assert got["text-greedy"]["p_top"] == 1.0 and got["text-sampled"]["tokens"] == 2
     assert got["random-sampled"] == {"refused": 'HTTP 400: {"error": "no token ids"}', "sampling": {"temperature": 1.0}}
     assert json.loads((tmp_path / "probe.json").read_text()) == got
