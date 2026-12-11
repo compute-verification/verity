@@ -10,11 +10,12 @@ from verity.circuits.silicon.total import NAN, Inf, fp32_value, group_step_total
 from verity.circuits.types import Array
 
 from verity_vllm.definitions.evidence import entry
+from verity_vllm.program.frontend.gemm_targets import REGISTERED
 from verity_vllm.definitions.registry.prims import F32
 
 M32 = 0xFFFFFFFF
 
-_STEP_PROBE = entry("tf32_k8_step_probe", "h200-sxm-141gb")["run_record"]
+_STEP_PROBE = entry("tf32_k8_step_probe", REGISTERED["hopper"])["run_record"]
 _TF32_CONF = (f"exact-model-tested: a probe on a cc 9.0 GPU (132 SMs; {_STEP_PROBE}) fitted this k8 step alone (one group, "
               "26 bits, floor -133) on exact products after each f32 operand is rounded RNE to TF32")
 

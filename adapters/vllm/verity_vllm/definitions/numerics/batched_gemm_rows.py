@@ -10,6 +10,7 @@ from typing import Any, Sequence
 import numpy as np
 
 from verity_vllm.definitions.evidence import entry
+from verity_vllm.program.frontend.gemm_targets import REGISTERED
 from verity_vllm.definitions.numerics.kernel_registry import Declined, prim_static
 
 FAMILY = "BatchedGemm_v1"
@@ -18,7 +19,7 @@ EVALUATOR = ("verity_vllm.definitions.numerics.batched_gemm_rows.batched_gemm (B
              "cuBLAS's batched bf16 GEMM of the MLA absorbs, bf16_gemm_check.bmm_rows)")
 #: The H200 capture that holds cuBLAS's ``torch.bmm`` on the served W_UK_T / W_UV views to this kernel's model (`bmm_rows`), word for
 #: word, at GLM-5.3's TP8 absorb statics (B 8) and the M its TP8 Commit row serves (prefill 256, decode 1), in both configurations.
-_CAPTURE = entry("glm53_bf16_gemm_capture", "h200-sxm-141gb")
+_CAPTURE = entry("glm53_bf16_gemm_capture", REGISTERED["hopper"])
 PROVENANCE = {
     "property": "glm53_bf16_gemm_capture (verity-vllm/glm53-bf16-gemm-capture/v3), tests/properties/glm53_bf16_gemm_capture_gpu.py",
     "record": _CAPTURE["record"],

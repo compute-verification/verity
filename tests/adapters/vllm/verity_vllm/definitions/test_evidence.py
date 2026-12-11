@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import json
 import re
+from types import SimpleNamespace
+
+import pytest
 
 from verity_vllm.definitions import evidence as EV
 
@@ -60,3 +63,10 @@ def test_files_are_canonical() -> None:
     bad = [str(f) for f in RUNS
            if (t := (ROOT / f).read_text()) != json.dumps(json.loads(t), indent=2, sort_keys=True, ensure_ascii=False) + "\n"]
     assert bad == [], f"not canonical: {bad}; write each as json.dumps(obj, indent=2, sort_keys=True) and a newline"
+
+
+def test_card_of_names_one_card_or_refuses() -> None:
+    hopper, ampere = SimpleNamespace(key="hopper", compute_capabilities=((9, 0),)), SimpleNamespace(key="ampere", compute_capabilities=((8, 0),))
+    assert EV.card_of("tf32_k8_step_probe", hopper) == "h200-sxm-141gb" and EV.card_of("sampled_accept_ptx", None) == EV.NO_GPU
+    with pytest.raises(LookupError, match="property tf32_k8_step_probe has 0 cards for target ampere"):
+        EV.card_of("tf32_k8_step_probe", ampere)

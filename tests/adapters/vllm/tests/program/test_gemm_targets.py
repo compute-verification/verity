@@ -147,7 +147,7 @@ def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
                       ("glm53_bf16_gemm_capture", "default"), ("glm53_bf16_gemm_capture", "f32"), ("glm53_bf16_gemm_capture", "m256"),
                       ("glm53_bf16_gemm_capture", "f32_m256"), ("glm53_trtllm_moe_capture", "default"),
                       ("glm53_bf16_gemm_capture", "router"), ("glm53_bf16_gemm_capture", "router_dispatch")):
-        assert any(entry(prop, "b300-sxm-270gb", run)["run_record"] in e for e in gt.evidence), (prop, run)
+        assert any(entry(prop, gt, run)["run_record"] in e for e in gt.evidence), (prop, run)
     with pytest.raises(GT.UnregisteredGemmTarget, match="'blackwell_ultra' is registered for served Builds only"):
         GT.gemm_target_for((10, 3))
     for launch in ("bf16_moe_tuned_tile",):

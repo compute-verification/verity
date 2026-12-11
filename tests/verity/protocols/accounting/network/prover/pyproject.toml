@@ -11,4 +11,6 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 # tests read the arith fixture beside the network verifier's tests.
 inputs = ["verity", "tools/difftest/python/verity_difftest", "adapters/vllm/verity_vllm/__init__.py",
           "adapters/vllm/verity_vllm/definitions",
+          # the hardware targets (`gemm_targets`) the Definitions cite their evidence by
+          "adapters/vllm/verity_vllm/program/__init__.py", "adapters/vllm/verity_vllm/program/frontend/__init__.py", "adapters/vllm/verity_vllm/program/frontend/gemm_targets.py",
           "tests/verity/protocols/accounting/network/verifier/fixtures/arith_encode_vectors.json"]

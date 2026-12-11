@@ -30,6 +30,8 @@ inputs = ["verity/__init__.py", "verity/errors.py", "verity/circuits",
           "adapters/vllm/verity_vllm/__init__.py",  # `verity_vllm.definitions`' package: importing it runs this first
           "adapters/vllm/verity_vllm/definitions/__init__.py",
           "adapters/vllm/verity_vllm/definitions/registry",
+          # the hardware targets (`gemm_targets`) the Definitions cite their evidence by
+          "adapters/vllm/verity_vllm/program/__init__.py", "adapters/vllm/verity_vllm/program/frontend/__init__.py", "adapters/vllm/verity_vllm/program/frontend/gemm_targets.py",
           "adapters/vllm/verity_vllm/definitions/numerics", "adapters/vllm/verity_vllm/definitions/evidence.py",
           "adapters/vllm/verity_vllm/definitions/evidence_runs", "verity/circuits/ops/boolean/versions.py",
           "verity/circuits/ops", "verity/circuits/silicon", "verity/protocols/__init__.py",

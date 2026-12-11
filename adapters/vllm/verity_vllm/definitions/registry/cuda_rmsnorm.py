@@ -15,6 +15,7 @@ from verity.circuits.refs import Coll, array_of, coll_concat, strided_view, tupl
 from verity.circuits.types import Array, Tuple
 
 from verity_vllm.definitions.evidence import entry
+from verity_vllm.program.frontend.gemm_targets import REGISTERED
 from verity_vllm.definitions.registry import b1
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry.prims import BF16, F32
@@ -26,7 +27,7 @@ SMALL_BLOCK_FROM_TOKENS = 256
 _CONF = ("exact-model-tested; B300 (cc 10.3, 148 SMs; the installed vLLM d9105ea80 cubin, each launch's block decided by its words): "
          "property glm53_cuda_rmsnorm_capture (record {record}, {run_record}), every normed and residual word equal on its 24 cases, "
          "rms_norm and fused_add_rms_norm at M 1, 42, 43, 64, 256 and 2048 and N 6144 and 7168"
-         ).format(**entry("glm53_cuda_rmsnorm_capture", "b300-sxm-270gb"))
+         ).format(**entry("glm53_cuda_rmsnorm_capture", REGISTERED["blackwell_ultra"]))
 
 
 def launch_block(num_tokens: int, hidden_size: int, *, fused: bool) -> int:

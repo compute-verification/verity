@@ -26,7 +26,9 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "verity/errors.py",
           # glm53.py's stop class reads its two blocks' Definitions and their pins: the stop rule's Boolean lowering
           # (verity_vllm.definitions.registry, whose package loads the numerics and the evidence table) and the response tie
           # (verity.protocols.accounting.network.prover, which loads the network attester's verifier)
-          "adapters/vllm/verity_vllm/definitions/registry", "adapters/vllm/verity_vllm/definitions/numerics",
+          "adapters/vllm/verity_vllm/definitions/registry",
+          # the hardware targets (`gemm_targets`) the Definitions cite their evidence by
+          "adapters/vllm/verity_vllm/program/__init__.py", "adapters/vllm/verity_vllm/program/frontend/__init__.py", "adapters/vllm/verity_vllm/program/frontend/gemm_targets.py", "adapters/vllm/verity_vllm/definitions/numerics",
           "adapters/vllm/verity_vllm/definitions/evidence.py", "adapters/vllm/verity_vllm/definitions/evidence_runs",
           "verity/protocols/accounting/network", "adapters/vllm/verity_vllm/__init__.py",
           "adapters/vllm/verity_vllm/definitions/__init__.py", "verity/circuits/ops", "verity/circuits/silicon",

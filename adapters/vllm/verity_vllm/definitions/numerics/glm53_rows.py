@@ -14,6 +14,7 @@ from typing import Any, Callable, Sequence
 import numpy as np
 
 from verity_vllm.definitions.evidence import entry
+from verity_vllm.program.frontend.gemm_targets import REGISTERED
 from verity_vllm.definitions.numerics.int8_rows import _float
 from verity_vllm.definitions.numerics.kernel_registry import Declined, prim_static
 from verity_vllm.definitions.registry.fp8 import weight_blocks
@@ -54,7 +55,7 @@ EVALUATORS = {
 #: The H200 capture that holds cuteDSL `LLBf16SplitK`'s words to `bf16_gemm_check.splitk_rows`, word for word, at each gate's every
 #: split-K M (the dispatch table's SPLIT_K, the launch's grid.z): the split-K-off record and the served default's (vLLM's cuBLAS
 #: switch does not reach the cuteDSL tier).
-_CAPTURE = entry("glm53_bf16_gemm_capture", "h200-sxm-141gb")
+_CAPTURE = entry("glm53_bf16_gemm_capture", REGISTERED["hopper"])
 PROVENANCE = {"LlBf16SplitKGemm_v1": {
     "property": "glm53_bf16_gemm_capture (verity-vllm/glm53-bf16-gemm-capture/v3), tests/properties/glm53_bf16_gemm_capture_gpu.py",
     "record": _CAPTURE["record"],

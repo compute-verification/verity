@@ -8,7 +8,9 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 # against its Definition (the kernels and the silicon models they read), tests/test_stacking holds property/v1's table to
 # Lean's registry, and tests/test_lean_gates recomputes the circuit model's rows from s8, census/v1 and property/v1.
 # the served circuits' Definitions (`verity_vllm.definitions`) its tests import, with the package they sit in
-inputs = ["verity", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/definitions", "verity/circuits", "verity/circuits/kernels", "security/Definitions/ResourceAccounting/Gates/Registry.lean",
+inputs = ["verity", "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/definitions",
+          # the hardware targets (`gemm_targets`) the Definitions cite their evidence by
+          "adapters/vllm/verity_vllm/program/__init__.py", "adapters/vllm/verity_vllm/program/frontend/__init__.py", "adapters/vllm/verity_vllm/program/frontend/gemm_targets.py", "verity/circuits", "verity/circuits/kernels", "security/Definitions/ResourceAccounting/Gates/Registry.lean",
           "security/Proofs/ResourceAccounting/Gates/Rows.lean",
           # `verity`'s settings registry, which tests/test_settings.py tests, with the package it sits in
           "tools/config/verity_config/verity_settings.py", "tools/config/verity_config"]

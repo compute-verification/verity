@@ -16,6 +16,8 @@ package = false
 inputs = [
     "adapters/vllm/verity_vllm/__init__.py",
     "adapters/vllm/verity_vllm/definitions",
+          # the hardware targets (`gemm_targets`) the Definitions cite their evidence by
+          "adapters/vllm/verity_vllm/program/__init__.py", "adapters/vllm/verity_vllm/program/frontend/__init__.py", "adapters/vllm/verity_vllm/program/frontend/gemm_targets.py",
 ]
 
 [tool.pytest.ini_options]

@@ -36,6 +36,7 @@ from verity.circuits.silicon import fp as FP
 from verity.circuits.types import Array, Value
 
 from verity_vllm.definitions.evidence import entry
+from verity_vllm.program.frontend.gemm_targets import REGISTERED
 from verity_vllm.definitions.registry import boolean_dsa as BD
 from verity_vllm.definitions.registry.prims import F32, I32
 
@@ -324,7 +325,7 @@ LG2_COEFFS = (
 )
 #: the measurement the coefficients reproduce: ``lg2.approx.ftz.f32`` of ``0x3F800000 | m`` for every m (`registry.mla_capture`'s
 #: probe), the SHA-256 of the 2^23 little-endian u32 words
-_DIFFTEST, _CAPTURE = entry("mla_capture", "rtx-pro-6000-server"), entry("dsv4_moe_capture", "h200-sxm-141gb")
+_DIFFTEST, _CAPTURE = entry("mla_capture", REGISTERED["blackwell_consumer"]), entry("dsv4_moe_capture", REGISTERED["hopper"])
 LG2_MEASURED = {"device": "NVIDIA RTX PRO 6000 Blackwell Server Edition", "cc": "12.0",
                 "run_record": _DIFFTEST["run_record"], "words": 1 << 23,
                 "sha256": "7fd9be9a924e40a0ee18ba20e7f5158135112947597c8dd86131d3d4d8f9dbfa"}

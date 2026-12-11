@@ -12,6 +12,7 @@ from verity.circuits.defs import bind, conformance_label
 from verity.circuits.evaluation import evaluate_batch
 
 from verity_vllm.definitions.evidence import entry
+from verity_vllm.program.frontend.gemm_targets import REGISTERED
 from verity_vllm.definitions.numerics import torch_kernels as TK
 from verity_vllm.definitions.registry import torch_embedding as TE
 from verity_vllm.definitions.registry import torch_embedding_f32 as TF
@@ -82,7 +83,7 @@ def test_bind_refuses_statics_outside_the_kernels_range(d, statics) -> None:
 def test_conformance_is_the_feature_kernels_capture() -> None:
     """Each Definition is exact-model-tested on the cc 12.0 capture of the feature kernel, whose run records it cites, and says
     that no capture holds the sort kernels."""
-    ev = entry("embedding_backward_capture", "rtx-pro-6000-server")
+    ev = entry("embedding_backward_capture", REGISTERED["blackwell_consumer"])
     for name in TF.__all__:
         d = getattr(TF, name)
         if not hasattr(d, "conformance"):

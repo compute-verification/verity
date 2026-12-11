@@ -60,6 +60,7 @@ from verity.circuits.refs import tuple_of
 from verity.circuits.types import Array, Tuple, Value
 
 from verity_vllm.definitions.evidence import entry
+from verity_vllm.program.frontend.gemm_targets import REGISTERED
 from verity_vllm.definitions.registry import ref_prims as RP
 
 SEMANTIC_ID = "sampling/GumbelTokenSelect@v1"
@@ -435,7 +436,7 @@ NEG_INF_BITS = 0xFF800000
 SPLIT_COUNTS = (1, 2, 4, 8, 16, 32)
 _TOPP_CONF = ("exact-model-tested; B300 (cc 10.3): the split pipeline's keep mask and row statistics equal `topp_split`'s on "
               "every one of topp_split_probe's 162 cases, and on its drain batches from 64 rows to 1 at their split counts "
-              f"({entry('topp_split_probe', 'b300-sxm-270gb')['run_record']})")
+              f"({entry('topp_split_probe', REGISTERED['blackwell_ultra'])['run_record']})")
 
 
 def _splits_of(word: int) -> int | None:
