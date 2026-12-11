@@ -68,7 +68,8 @@ class _Clock:
         m = msg.message
         if m.type == "ClockRead":
             return [Send(OWNER, Message("ClockReading", {"ns": self.read()}))]
-        self.alarms.append(m.fields["at"])
+        if m.fields["at"] not in self.alarms:
+            self.alarms.append(m.fields["at"])
         return []
 
     def alarm(self) -> int | None:

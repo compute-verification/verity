@@ -99,6 +99,24 @@ def test_another_placement_sends_the_same_messages(tmp_path):
     assert rounds(L.THREE, loop.PROVER, theirs) == rounds(L.THREE, loop.PROVER, one.transcripts[loop.PROVER])
 
 
+def test_with_a_party_apart_on_virtual_clocks_an_alarm_set_alone_wakes_its_party(tmp_path):
+    """The windowed toy with the verifier in a process of its own over TCP, every clock virtual: the attester waits
+    alone for its close, which the verifier waits for on the stream, and its alarm wakes it once nothing is on the
+    stream, so the run sends what it sends in one process."""
+    spec = L.spec(L.WINDOWED)
+    one = one_process(L.WINDOWED)
+    here = [p for p in spec.parties if p != loop.VERIFIER]
+    child = {"protocol": "loop_example:protocol", "capabilities": "loop_example:capabilities", "device": L.WINDOWED,
+             "path": [str(L.HERE)]}
+    split = run(L.config(L.WINDOWED), here, "live", tmp_path, protocols={L.WINDOWED: loop.protocol(spec)}, seed=SEED,
+                authenticate=False, capabilities={p: L.capabilities(p, L.WINDOWED) for p in here},
+                processes={loop.VERIFIER: child})
+    assert (one.status, split.status) == ("completed", "completed"), (one.outcomes, split.outcomes)
+    assert split.outcomes == one.outcomes
+    for p in here:
+        assert rounds(L.WINDOWED, p, split.transcripts[p]) == rounds(L.WINDOWED, p, one.transcripts[p]), p
+
+
 def test_a_party_keeps_what_the_spec_says_from_one_run_to_the_next(tmp_path):
     first = one_process(L.COUNTED, tmp_path)
     second = one_process(L.COUNTED, tmp_path, said={"statement": 2})

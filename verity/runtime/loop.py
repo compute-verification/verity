@@ -8,7 +8,8 @@ bytes over `INLINE` go in a file the line names. It carries the messages, reads 
 stores what the party keeps and calls its device's functions, by spec id and name. It computes no message and decides
 nothing. A message the party sends carries its clock's reading from after the message is computed and leaves at that
 reading, before the executable is told of it, so the time its own computing takes is in no deadline it holds another
-party to. Where its own next message has an earliest time, its alarm wakes it past that time.
+party to. Where its own next message has an earliest time, its alarm wakes it past that time, an alarm set alone
+(`Timer.alone`) where it waits for no other party's message.
 
 `protocol(spec)` is the spec as a run takes it (`ProtocolDef`): its parties by their names in the spec (`prover`,
 `verifier`, an attester's own name), each with a clock and coins, a channel between every two, and one message, `Round`:
@@ -256,6 +257,7 @@ class LoopParty:
         self.coins: bytes | None = None
         self.flipping = False
         self.alarm: int | None = None
+        self.alone = False
         self.asked = self.answered = 0
         #: the peers whose channels have closed
         self.left: set[str] = set()
@@ -395,9 +397,10 @@ class LoopParty:
             elif kind == "wait":
                 if left := sorted(filter(self._gone, move["senders"])):
                     return [*out, Finish({"left": left}, "abort")]
-                if move["wake"] is not None and move["wake"] != self.alarm:
-                    self.alarm = move["wake"]
-                    out.append(Timer(move["wake"] + 1))
+                alone = not move["senders"]
+                if move["wake"] is not None and (move["wake"], alone) != (self.alarm, self.alone):
+                    self.alarm, self.alone = move["wake"], alone
+                    out.append(Timer(move["wake"] + 1, alone))
                 return out
             else:
                 return [*out, Finish({"bit": move["bit"]})]
