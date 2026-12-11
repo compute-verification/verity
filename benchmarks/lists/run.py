@@ -73,16 +73,8 @@ ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
 PEARL_ROLE, PEARL_BINDING, PEARL_DEVICE = "prover-work", "verity_cli.pearl_plus:capabilities", "pearl_device.json"
 #: every role's address in a run by `verity run`, which binds a port for each
 LOOPBACK = "127.0.0.1:0"
-#: under `--apart`, onsite's memory entries' devices, from the epoch's directory: the adapter's store, and each memory
-#: role's device data and the memory attester's device directories
+#: under `--apart`, onsite's memory entries' devices, from the epoch's directory (`test_memory_list.on_devices`)
 DEVICES = "memory"
-#: the memory entries' prover roles' device, and the memory attester's
-MEMORY_BINDING = "verity_cli.memory:capabilities"
-ATTESTER_BINDING = "verity.protocols.accounting.memory.pous.attester.loop_device:device"
-#: each memory entry by its name in `ENTRIES`, and its kind in `verity_cli.memory`
-KINDS = {"space": "pous", "bandwidth": "p2", "wipe": "wipe"}
-#: the adapter's store: its scheme, the node it is registered under, and the auditor's coin its salt is drawn from
-SCHEME, NODE, STORE_COIN = "p2-16448/v4", b"lists/node", bytes([0xA5]) * 32
 clock = time.monotonic
 
 
@@ -260,91 +252,14 @@ def programs(id: str, device: SD.Device, record: dict, devices: bool = False) ->
             "verifier": verifier, NETWORK: {NR.PC.ID: NR.attester_programs(evidence)}, MEMORY: memory_attester}
 
 
-def adapter_store(point: dict, path: Path) -> object:
-    """The adapter's store (`weight_store.Store`) of one int8 tensor that fills every block of `point`, a PoUS point
-    as a configuration states it, encoded on the CPU (`weight_store.geometry` so narrowed while it encodes) and pickled
-    at `path`."""
-    import dataclasses
-    import pickle
-
-    import torch
-
-    from verity.protocols.accounting.memory.pous.prover import weight_store
-    from verity.protocols.accounting.memory.pous.verifier import period as pous
-
-    q = point["params"]
-    geometry = weight_store.geometry
-    narrow = dataclasses.replace(geometry(SCHEME), blocks_per_segment=q["blocks_per_segment"])
-    _need((narrow.w, narrow.c0) == (q["w"], q["c0"]), f"{SCHEME} is not at the point {q}")
-    n = (q["blocks_per_segment"] * q["segments"] - 1) * narrow.payload_bytes + 1
-    w = {"w": torch.randint(-128, 128, (n,), dtype=torch.int8, generator=torch.Generator().manual_seed(7))}
-    weight_store.geometry = lambda _scheme: narrow
-    try:
-        layout, commitment = weight_store.commit(SCHEME, w)
-        store = weight_store.encode(layout, w, commitment, weight_store.salt(STORE_COIN, commitment), "lists", None)
-    finally:
-        weight_store.geometry = geometry
-    store.point = dataclasses.replace(store.point, k=point["k"], limit_ns=point["limit_ns"])
-    _need(pous.point_json(store.point) == point, f"the store is at {pous.point_json(store.point)}, not {point}")
-    path.write_bytes(pickle.dumps(store))
-    return store
-
-
-def memory_devices(d: Path, config: Path | None = None) -> tuple[list[dict], dict[str, dict], str]:
-    """Space's, bandwidth's and the wipe's entries of onsite's list on their devices in `d` -> each one's parameters, in
-    that order; what each one's check publishes, by id; and the store's root, hex. The store is the adapter's
-    (`adapter_store`) at the configuration's point, and each memory role's device data is `d`'s ``ROLE.json`` (a prover
-    role's, `verity_cli.memory`'s) or ``ROLE/device.toml`` (the memory attester's, `loop_device`'s): each attester role
-    has a device directory of its own (`device_dir`), its key pinned for it in its entry's spec, since such a key signs
-    at its one leaf."""
-    from verity.protocols.accounting.memory.poub.prover.p2_stage import bandwidth
-    from verity.protocols.accounting.memory.poub.verifier import p2_parties
-    from verity.protocols.accounting.memory.pous.verifier import period as pous
-    from verity.protocols.accounting.memory.pous.verifier import streamed_wipe as sw
-    from verity.protocols.accounting.memory.pous.verifier import wipe_period as WP
-
-    if str(ROOT) not in sys.path:
-        sys.path.append(str(ROOT))
-    from tests.verity.protocols.accounting.memory.pous.attester import device_dir as DV
-
-    ML, _ = _neighbours()
-    P2 = ML.R.module("p2_run_spec", ML.POUB_TESTS / "test_p2_run_spec.py")
-    d.mkdir(parents=True, exist_ok=True)
-    tables, ids = auditor(ONSITE, config), {"space": pous.PROTOCOL, "bandwidth": p2_parties.ID, "wipe": WP.PROTOCOL}
-    store = adapter_store(tables[pous.PROTOCOL]["point"], d / "store.pickle")
-    reg = bandwidth.Held(store, NODE).registration
-    keys = {}
-    for e, id in ids.items():
-        role = f"{MEMORY}-{e}"
-        keys[e] = DV.made(d / role / "device", role.encode()).hex()
-        DV.data(d / role / "device.toml", "device", [id], bytes.fromhex(keys[e]), party=role)
-    DV.data(d / MEMORY / "device.toml", "device", list(ids.values()), DV.made(d / MEMORY / "device", b"memory"))
-    w = tables[WP.PROTOCOL]
-    wipe = sw.WipeParams(w["labels"], w["k"], 1, w["limit_ns"], tuple((t, b) for t, b in w["tiers"]))
-    point, setup, audit = pous.point_json(store.point), store.published().to_json(), ML.AUDIT.hex()
-    params = [{"audit": audit, "point": point, "setup": setup, "trusted": [keys["space"]],
-               "warmups": tables[pous.PROTOCOL]["warmups"]},
-              {"audit": audit, "auditor": tables[p2_parties.ID]["auditor"], "node": NODE.hex(), "not_before_ns": 0,
-               "point": point, "setup": setup, "trusted": [keys["bandwidth"]]},
-              {"audit": audit, **w, "trusted": [keys["wipe"]]}]
-    outputs = {pous.PROTOCOL: {"profile": pous.profile(store.point), "public": pous.certify(store.point)},
-               p2_parties.ID: P2.statement(reg, tables[p2_parties.ID]["auditor"]),
-               WP.PROTOCOL: {"profile": WP.profile(wipe, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(wipe)}}
-    for e, kind in KINDS.items():
-        mine = {"kind": kind, "id": ids[e], "store": str(d / "store.pickle"), "node": NODE.hex(),
-                "wipe": {k: w[k] for k in ("labels", "k", "limit_ns", "tiers")}}
-        (d / f"prover-{e}.json").write_text(json.dumps(mine))
-    return params, outputs, store.root.hex()
-
-
 def arguments(id: str, phase: tuple, devices: Path | None = None, config: Path | None = None) -> tuple[list, dict]:
     """The list `id`'s run on `phase` -> its entries' parameters and each party's capabilities. The prover's input
     opens with the statement it says as the run's first message (`loop.adaptive`): what each entry's check publishes, by
     id, the values the entries name alike, and what serving made, by its name (`taken`). Onsite's adds communication's entry, network attestation's run over
     `period_case`'s smallest accepted monitoring period, and space's, bandwidth's and the wipe's on the memory list's
-    committed store, or on their devices in `devices` (`memory_devices`, at the configuration `config`'s point). The
-    auditor's device answers SPOT's run's coins (`verifier_programs`), and the verifier's device keeps what it kept in
-    the run before serving (`phase`)."""
+    committed store, or on their devices in `devices` (`test_memory_list.on_devices`, at the configuration `config`'s
+    parameters). The auditor's device answers SPOT's run's coins (`verifier_programs`), and the verifier's device keeps
+    what it kept in the run before serving (`phase`)."""
     params, outputs, values, made, given = remote(id, phase)
     each = programs(id, phase[0], coins_record(phase), devices is not None)
     if id == REMOTE:
@@ -361,7 +276,7 @@ def arguments(id: str, phase: tuple, devices: Path | None = None, config: Path |
     if devices is None:
         (space, bandwidth, wiped), memory, store, stored, _, _ = ML.entries()
     else:
-        (space, bandwidth, wiped), memory, store = memory_devices(devices, config)
+        (space, bandwidth, wiped), memory, store = ML.on_devices(devices, auditor(id, config))
         stored = {}
     (period_params,), heard = taken(id, [PC.ID], [period["params"]])
     said = loop.adaptive({"outputs": {PC.ID: loop.outputs(communication), **outputs, **memory},
@@ -447,8 +362,8 @@ def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path, config
     (`capabilities`, from the file `device.json` written here; Pearl+'s entry's prover role's, `PEARL_BINDING`, from
     `PEARL_DEVICE`), the verifier's state directory (`VERIFIER_STATE`, where
     the run before serving left what its device keeps), and the prover's and the memory attester's subparties
-    (`subparties`), each at loopback's port 0. With `devices`, each memory entry's roles are bound to its devices there
-    (`memory_devices`): the prover's to `MEMORY_BINDING`, the memory attester's to `ATTESTER_BINDING`."""
+    (`subparties`), each at loopback's port 0. With `devices`, each memory role is bound to its device there
+    (`test_memory_list.on_devices`), a prover role's given the prover's input."""
     params, given = args
     device = phase[0]
     (out / "device.json").write_text(json.dumps({
@@ -462,15 +377,16 @@ def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path, config
         p["address"] = LOOPBACK
     (config := out / path.name).write_text(K.render(cfg))
     lines = ['params = "params.json"', f"path = [{json.dumps(str(HERE))}]"]
+    on = json.loads((devices / "bindings.json").read_text()) if devices is not None else {}
+
     def binding(role: str) -> list[str]:
-        entry = role.split("-", 1)[-1]
-        if devices is None or (role != MEMORY and entry not in KINDS):
+        if role not in on:
             return []
+        attr, data = on[role]
         if role.startswith("prover-"):
-            mine = json.loads((devices / f"{role}.json").read_text())
-            (devices / f"{role}.json").write_text(json.dumps({**mine, "given": given["prover"]["given"].hex()}))
-            return [f'device = "{MEMORY_BINDING}"', f'data = "{(devices / f"{role}.json").relative_to(out)}"']
-        return [f'device = "{ATTESTER_BINDING}"', f'data = "{(devices / role / "device.toml").relative_to(out)}"']
+            mine = json.loads(Path(data).read_text())
+            Path(data).write_text(json.dumps({**mine, "given": given["prover"]["given"].hex()}))
+        return [f'device = "{attr}"', f'data = "{Path(data).relative_to(out)}"']
 
     for p in PARTIES[id]:
         lines += ["", f"[party.{p}]", *(binding(p) or ['device = "run:capabilities"', 'data = "device.json"'])]

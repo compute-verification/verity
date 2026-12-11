@@ -3,7 +3,10 @@ over `bandwidth.Held`, which reads ``C*``'s units where its rows are held."""
 
 from __future__ import annotations
 
+import json
+import pickle
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from verity.protocols.accounting.memory.poub.prover import p2_party_prover
@@ -16,4 +19,14 @@ def programs(store: Any, node: bytes, **held: Any) -> dict[str, Callable[[bytes]
     return p2_party_prover.programs(bandwidth.Held(store, node, **held))
 
 
-__all__ = ["programs"]
+def device(role: str, data: str) -> dict[str, Any]:
+    """What the PoUB-P2 prover's device gives `role` in a run (a binding's ``device``, called with its ``data``):
+    `programs` over the store pickled at the JSON file `data`'s ``store`` under its ``node`` (hex), under the spec's id
+    (``id``), and the prover's input where the file holds one (``given``, hex)."""
+    d = json.loads(Path(data).read_text())
+    given = {"given": bytes.fromhex(d["given"])} if "given" in d else {}
+    store = pickle.loads(Path(d["store"]).read_bytes())
+    return {"programs": {d["id"]: programs(store, bytes.fromhex(d["node"]))}, **given}
+
+
+__all__ = ["device", "programs"]

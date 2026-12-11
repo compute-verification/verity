@@ -73,6 +73,92 @@ def entries() -> tuple[list[dict], dict[str, dict], str, dict, dict[str, dict], 
     return params, outputs, reg.root.hex(), {}, prover, dict.fromkeys(outputs, mc.programs(signer, log))
 
 
+#: the adapter's store on the devices: its scheme, the node it is registered under, and the auditor's coin its salt is
+#: drawn from
+SCHEME, NODE, STORE_COIN = "p2-16448/v4", b"lists/node", bytes([0xA5]) * 32
+#: each entry's name in onsite's list, its spec's id, and its prover's device (a binding's ``module:attr``)
+DEVICES = {"space": (pous.PROTOCOL, "verity.protocols.accounting.memory.pous.prover.period_device:device"),
+           "bandwidth": (p2_parties.ID, "verity.protocols.accounting.memory.poub.prover.p2_device:device"),
+           "wipe": (WP.PROTOCOL, "verity.protocols.accounting.memory.pous.prover.wipe_device:device")}
+ATTESTER_DEVICE = "verity.protocols.accounting.memory.pous.attester.loop_device:device"
+
+
+def adapter_store(point: dict, path: Path):
+    """The adapter's store (`weight_store.Store`) of one int8 tensor that fills every block of `point`, a PoUS point
+    as a configuration states it, encoded on the CPU (`weight_store.geometry` so narrowed while it encodes) and pickled
+    at `path`."""
+    import pickle
+
+    import torch
+
+    from verity.protocols.accounting.memory.pous.prover import weight_store
+
+    q = point["params"]
+    geometry = weight_store.geometry
+    narrow = dataclasses.replace(geometry(SCHEME), blocks_per_segment=q["blocks_per_segment"])
+    assert (narrow.w, narrow.c0) == (q["w"], q["c0"]), f"{SCHEME} is not at the point {q}"
+    n = (q["blocks_per_segment"] * q["segments"] - 1) * narrow.payload_bytes + 1
+    w = {"w": torch.randint(-128, 128, (n,), dtype=torch.int8, generator=torch.Generator().manual_seed(7))}
+    weight_store.geometry = lambda _scheme: narrow
+    try:
+        layout, commitment = weight_store.commit(SCHEME, w)
+        store = weight_store.encode(layout, w, commitment, weight_store.salt(STORE_COIN, commitment), "lists", None)
+    finally:
+        weight_store.geometry = geometry
+    store.point = dataclasses.replace(store.point, k=point["k"], limit_ns=point["limit_ns"])
+    assert pous.point_json(store.point) == point, f"the store is at {pous.point_json(store.point)}, not {point}"
+    path.write_bytes(pickle.dumps(store))
+    return store
+
+
+def on_devices(d: Path, tables: dict[str, dict]) -> tuple[list[dict], dict[str, dict], str]:
+    """`entries` on the devices a deployment binds, in `d`, at the configuration's parameters `tables` (by entry id) ->
+    each one's parameters, what each one's check publishes, and the store's root, hex. The store is the adapter's
+    (`adapter_store`); each memory role's device and its data are `d`'s ``bindings.json`` (role -> [module:attr, path]):
+    a prover role's, its entry's `DEVICES` over the store or host memory, the prover's input not yet in its data; the
+    memory attester's roles', `ATTESTER_DEVICE`, each in a device directory of its own (`device_dir`) under a key pinned
+    for it, since such a key signs at its one leaf."""
+    import sys
+
+    from verity.protocols.accounting.memory.poub.prover.p2_stage import bandwidth
+
+    if str(ROOT) not in sys.path:
+        sys.path.append(str(ROOT))
+    from tests.verity.protocols.accounting.memory.pous.attester import device_dir as DV
+
+    P2 = R.module("p2_run_spec", POUB_TESTS / "test_p2_run_spec.py")
+    d.mkdir(parents=True, exist_ok=True)
+    store = adapter_store(tables[pous.PROTOCOL]["point"], d / "store.pickle")
+    reg = bandwidth.Held(store, NODE).registration
+    keys, bindings = {}, {}
+    for e, (id, device) in DEVICES.items():
+        role = f"{ATTESTER}-{e}"
+        keys[e] = DV.made(d / role / "device", role.encode())
+        bindings[role] = [ATTESTER_DEVICE, str(DV.data(d / role / "device.toml", "device", [id], keys[e], party=role))]
+    ids = [id for id, _ in DEVICES.values()]
+    bindings[ATTESTER] = [ATTESTER_DEVICE, str(DV.data(d / ATTESTER / "device.toml", "device", ids,
+                                                       DV.made(d / ATTESTER / "device", ATTESTER.encode())))]
+    w, auditor = tables[WP.PROTOCOL], tables[p2_parties.ID]["auditor"]
+    wipe = sw.WipeParams(w["labels"], w["k"], 1, w["limit_ns"], tuple((t, b) for t, b in w["tiers"]))
+    point, setup = pous.point_json(store.point), store.published().to_json()
+    params = [{"audit": AUDIT.hex(), "point": point, "setup": setup, "trusted": [keys["space"].hex()],
+               "warmups": tables[pous.PROTOCOL]["warmups"]},
+              {"audit": AUDIT.hex(), "auditor": auditor, "node": NODE.hex(), "not_before_ns": 0, "point": point,
+               "setup": setup, "trusted": [keys["bandwidth"].hex()]},
+              {"audit": AUDIT.hex(), **w, "trusted": [keys["wipe"].hex()]}]
+    outputs = {pous.PROTOCOL: {"profile": pous.profile(store.point), "public": pous.certify(store.point)},
+               p2_parties.ID: P2.statement(reg, auditor),
+               WP.PROTOCOL: {"profile": WP.profile(wipe, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(wipe)}}
+    data = {"space": {"store": str(d / "store.pickle")},
+            "bandwidth": {"store": str(d / "store.pickle"), "node": NODE.hex()},
+            "wipe": {k: w[k] for k in ("labels", "k", "limit_ns", "tiers")}}
+    for e, (id, device) in DEVICES.items():
+        (path := d / f"prover-{e}.json").write_text(json.dumps({"id": id, **data[e]}))
+        bindings[f"prover-{e}"] = [device, str(path)]
+    (d / "bindings.json").write_text(json.dumps(bindings))
+    return params, outputs, store.root.hex()
+
+
 def test_one_honest_run_of_the_three_on_one_store_is_accepted() -> None:
     spec = loop.Hosted.of((str(D.build(ROOT / "verity/protocols/onsite/verifier/lean", "onsite")), "spec"), ID)
     params, outputs, store, served, prover, attester = entries()
