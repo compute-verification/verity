@@ -364,24 +364,24 @@
    "digest": "7cd98059132acf87bd14441c25138b437e0d648c2b17a702b514ab94afa83af3",
    "issue": "LEAN-186",
    "due": "2026-11-30",
-   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it",
-   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies"
+   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies",
+   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it"
   },
   "InferenceOnlyVerifier.Record.SecurityProofs.FinishTemplates": {
    "owner": "@lean",
    "digest": "dc042cebba9492d66b8f90e04c476416813d109b8bf2d0a6416c5c464366d6f6",
    "issue": "LEAN-186",
    "due": "2026-11-30",
-   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it",
-   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies"
+   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies",
+   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it"
   },
   "InferenceOnlyVerifier.Record.SecurityProofs.OwnRowsEdges": {
    "owner": "@lean",
    "digest": "64a7bfcac47f049ea671a449263f210b1e46fa74773e1a851d1790476d77b20d",
    "issue": "LEAN-186",
    "due": "2026-11-30",
-   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it",
-   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies"
+   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies",
+   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it"
   },
   "MemoryAttester.Properties.CountRan": {
    "owner": "@network-accounting",
@@ -939,8 +939,8 @@
    "digest": "a699beb8bebc5a3f2f6a7f4f432f9e1329b7a9cd346bf70284c899cc55b5fde1",
    "issue": "LEAN-238",
    "due": "2026-11-24",
-   "why": "remote soundness concludes the policy on the case as sent; its conclusion on the committed files waits on it",
-   "waits": "Verity.remote_soundness_of_subprotocols"
+   "waits": "Verity.remote_soundness_of_subprotocols",
+   "why": "remote soundness concludes the policy on the case as sent; its conclusion on the committed files waits on it"
   },
   "Verity.Vocab.SpotSound": {
    "owner": "@proofs",
@@ -16380,21 +16380,15 @@
    }
   },
   "CoreComposition.Blobs": {
-   "digest": "279d1ddaee2aa1a223553edd5493d1f4071f155710fe079b4176c71dcc929c23",
+   "digest": "db9626224046c49ac82a37da8cbac3c14b85a0af61231c94c0ad05c53c94d5b9",
    "definitions": {
-    "Core.BlobProtocol.onBlobs": "da47d2f8a17ea00d54f707fe0ca4a80c4e396345a18854b391099c814770b5f0",
-    "Core.Protocol.withoutBlobs": "6455517a5c374c7035e9080423aafe1f84a4b21861d625a4d2ad0f52587a3ad7"
+    "Core.BlobProtocol.onBlobs": "da47d2f8a17ea00d54f707fe0ca4a80c4e396345a18854b391099c814770b5f0"
    }
   },
   "CoreComposition.Product": {
-   "digest": "a3384f315dddea0f7102bcbb298d9c313bc42dc26bf8af4619a2631b13f75f25",
+   "digest": "0d82dec7524ef53d77cec1b8c0abc959d8e0e176d235890e955b5b73a399a036",
    "definitions": {
     "Core.Composition.Answers": "ce5e7efd960e3c1d869d6f029b14a2783af08a79f6dd8fcc1c6ac82947c0f4b8",
-    "Core.Composition.Case": "e1d6dca48094d8180e9a91af36d79453005187d32ae340134c6091b9652bbe5c",
-    "Core.Composition.Case.commitment": "c1ec24f2a1691724ad29ed3646ba1fa727798db2e86f70e46393b8f67ce6d672",
-    "Core.Composition.Case.evidence": "863f25abd49f71d64606bf49f495c9188878bd1757bb1cb5210fc1f168e286ea",
-    "Core.Composition.Case.id": "f1e6f8047ee36486a14e79bc6b04b43cfd6cc407a75b92693f405da459093901",
-    "Core.Composition.Case.params": "8ae581ddf4b510e3fbb2c7b630e62a2edb55351e040ddff61e64c8b53ddd7154",
     "Core.Composition.Keyed": "580d2eb54845b895bae5675b6dc9c0e0ec46dc37d750a0564e7fef6846501fc6",
     "Core.Composition.Named": "bdb899d2926eb56f1a3b37d9d4798f4ec2b336bcf047d1179fcce0df4f41d039",
     "Core.Composition.Named.id": "7d3fd870a453280c1f1656517fe087f6d3216b68605c917b5adb8b181c8a6e8f",
@@ -16426,12 +16420,22 @@
    }
   },
   "CoreComposition.Tie": {
-   "digest": "0fec514d782188a0923a34450fbff87f7a795b11a02db7085426c3f9f9a127a1",
+   "digest": "cd243d808d94eaeed0fbd72d5a3a9d52f2fb3ff0a6bc44211980b50cb79ae63f",
    "definitions": {
+    "Core.Composition.Case": "e1d6dca48094d8180e9a91af36d79453005187d32ae340134c6091b9652bbe5c",
+    "Core.Composition.Case.commitment": "c1ec24f2a1691724ad29ed3646ba1fa727798db2e86f70e46393b8f67ce6d672",
+    "Core.Composition.Case.evidence": "863f25abd49f71d64606bf49f495c9188878bd1757bb1cb5210fc1f168e286ea",
+    "Core.Composition.Case.id": "f1e6f8047ee36486a14e79bc6b04b43cfd6cc407a75b92693f405da459093901",
+    "Core.Composition.Case.params": "8ae581ddf4b510e3fbb2c7b630e62a2edb55351e040ddff61e64c8b53ddd7154",
     "Core.Composition.Tie": "be3e647e97448643263fce6d02167f3ba0b9a1007ef299d1b1a47d153da9c33c",
     "Core.Composition.Tie.names": "36ca8c8d86cdef6bd269bba39060cbd5ceed265bdb3023efc36dcf61acdd16ab",
+    "Core.Composition.Tie.what": "c4607837f354f049df645136a96da183ba059e80a5962ba83091f599cdbd420b"
+   }
+  },
+  "CoreComposition.TiedSame": {
+   "digest": "08db300f7b4d21ec01ca4ba154cabbb04a631617cafac758075572178c98370b",
+   "definitions": {
     "Core.Composition.Tie.strays": "7eff888a245f82edd33859d1b929318538a7d323a94056b76d0bf75dbe300756",
-    "Core.Composition.Tie.what": "c4607837f354f049df645136a96da183ba059e80a5962ba83091f599cdbd420b",
     "Core.Composition.holdTies": "58978c3d6a9badbbc9069d95c57b2fa90022278632ffb8fe3e212859c4f16a62",
     "Core.Composition.tiedSame": "f7b13aaa503db1002d09cc698456cc76e9ff6623b5b34a2d6f6c7d6dfafaeefa",
     "Core.Composition.tiedSameB": "e27bc2648dea7e07bd594dee98d5c02f5e3a351de352887b955bc3cbeda018d8"
@@ -16453,7 +16457,7 @@
    }
   },
   "CoreProtocol.Blobs": {
-   "digest": "f9188329224b3d6db3ed8cd0c2a53272d8d4fc482e4d07af14723f8eec7df001",
+   "digest": "5872a988b912c544c30b897adab3e82d1f641d1bd2ff3f54ea0f7984fde1cd6a",
    "definitions": {
     "Core.BlobProtocol": "df214d3ba7df26a95c1b570c8252ed143f1def444594a29866ff445b742304c7",
     "Core.BlobProtocol.answer": "347822413467644594758b80f26424756bfae2014102ab673e504c59f6731d60",
@@ -16464,7 +16468,8 @@
     "Core.Blobs.empty": "c12a7a0cdbeba3f84be460159fd1aa05eb0034a259767f992e43db83524c2409",
     "Core.Blobs.entries": "91106bf8b7be2c2d2f1f1eaa9040be2ffcc6df6b7ba7d756bdd910932007052d",
     "Core.Blobs.get": "5f849f0f960be3f65fd19e101e9e77b97cf5ab1c7463f068b941e78ca6d1e160",
-    "Core.Blobs.ofArray": "da2e24bd6f2041403d9feef647f93a361e1f4c088d6e962da7ad31a91861ba7c"
+    "Core.Blobs.ofArray": "da2e24bd6f2041403d9feef647f93a361e1f4c088d6e962da7ad31a91861ba7c",
+    "Core.Protocol.withoutBlobs": "6455517a5c374c7035e9080423aafe1f84a4b21861d625a4d2ad0f52587a3ad7"
    }
   },
   "CoreProtocol.Live": {
