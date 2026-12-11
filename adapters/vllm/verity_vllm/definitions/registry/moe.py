@@ -520,14 +520,25 @@ def MoeRouterPickPair(B, S, s, v, e):
     return tuple_of(a, b)
 
 
+def pick_slots(B, E: int, TOPK: int, first, nxt, s, v) -> tuple[list, list]:
+    """The TOPK slots from slot 0's expert ``first``: slot k's expert ``nxt``(s, slot k-1's key, its expert), each slot's (s[e], v[e])
+    read by `MoeRouterPickPair_v1`.  Returns the ids and the pairs, in slot order."""
+    pick = bind(MoeRouterPickPair, E=E)
+    ids, pairs = [first], [B.call(pick, s, v, first)]
+    for _ in range(1, TOPK):
+        ids.append(B.call(nxt, s, pairs[-1][0], ids[-1]))
+        pairs.append(B.call(pick, s, v, ids[-1]))
+    return ids, pairs
+
+
 #: `cg::reduce(warp, x, cg::plus<float>{})` on float: shfl.bfly with lane masks 16, 8, 4, 2, 1, each lane adding the other's value to
 #: its own (the SASS of both kernels on sm_89 .. sm_120).
 WARP_BUTTERFLY = (16, 8, 4, 2, 1)
 
 
-def _lane0_sum(B, z: list[Coll]) -> Coll:
-    """Lane 0's `cg::reduce(warp, lane_unbiased, plus)` when lanes [0, len(z)) hold z and the others +0: the butterfly's adds lane 0
-    depends on, an add with a +0 lane dropped (it is exact: no z is -0 or NaN), so at TOPK = 8 ``((z0 + z4) + (z2 + z6)) + ((z1 +
+def lane0_sum(B, z: list[Coll], add=P.F32Add) -> Coll:
+    """Lane 0's `cg::reduce(warp, z, plus)` by ``add`` when lanes [0, len(z)) hold z and the others +0: the butterfly's adds lane 0
+    depends on, an add with a +0 lane dropped (the caller's z make that exact), so at TOPK = 8 ``((z0 + z4) + (z2 + z6)) + ((z1 +
     z5) + (z3 + z7))``."""
     memo: dict[tuple[int, int], Coll | None] = {}
 
@@ -536,7 +547,7 @@ def _lane0_sum(B, z: list[Coll]) -> Coll:
             return z[t] if t < len(z) else None
         if (j, t) not in memo:
             a, b = lane(j - 1, t), lane(j - 1, t ^ WARP_BUTTERFLY[j - 1])
-            memo[j, t] = a if b is None else b if a is None else B.call(P.F32Add, a, b)
+            memo[j, t] = a if b is None else b if a is None else B.call(add, a, b)
         return memo[j, t]
 
     return lane(len(WARP_BUTTERFLY), 0)
@@ -567,7 +578,8 @@ def _router_kernel(S) -> str:
 def MoeRouterSigmoidNorm(B, S, w, v):
     """`write_outputs(renormalize=True, routed_scaling_factor=SCALE)` from slot k's selection score w[k] and v[k]: the unbiased score
     is v[k] (`KERNEL="block"`, the sigmoid read back from shared memory) or `w[k] - v[k]` with v[k] the expert's bias (`"warp"`,
-    FADD).  `finite_k = w[k] != -inf`, `z_k = finite_k ? unbiased : 0`, `sum` = lane 0's warp reduction (`_lane0_sum`), then
+    FADD).  `finite_k = w[k] != -inf`, `z_k = finite_k ? unbiased : 0`, `sum` = lane 0's warp reduction (`lane0_sum`; no z is -0 or
+    NaN), then
     `z_k * (SCALE / (sum + 1e-20f))` (FADD, `div.rn.f32`, FMUL) for a finite slot and +0 for the others, or `1.f / TOPK` in every
     slot when no slot is finite."""
     kernel = _router_kernel(S)
@@ -575,7 +587,7 @@ def MoeRouterSigmoidNorm(B, S, w, v):
     fin = [B.call(BitNot, B.call(F32Eq, w[k], neg_inf)) for k in range(S.TOPK)]
     u = [v[k] if kernel == "block" else B.call(F32Sub, w[k], v[k]) for k in range(S.TOPK)]
     z = [B.call(P.SelectF32, fin[k], u[k], zero) for k in range(S.TOPK)]
-    scale = B.call(P.F32Div, B.call(b1.f32c(S.SCALE)), B.call(P.F32Add, _lane0_sum(B, z), B.call(C_1EM20)))
+    scale = B.call(P.F32Div, B.call(b1.f32c(S.SCALE)), B.call(P.F32Add, lane0_sum(B, z), B.call(C_1EM20)))
     any_fin = fin[0]
     for k in range(1, S.TOPK):
         any_fin = B.call(BitOr, any_fin, fin[k])
@@ -612,11 +624,7 @@ def MoeRouterSigmoidBias(B, S, logits, bias):
     scores = B.batch(MoeRouterSigmoidScore, logits, bias, axes=(0, 0))
     sig, s = _array([scores[e][0] for e in range(S.E)]), _array([scores[e][1] for e in range(S.E)])
     v = sig if kernel == "block" else bias
-    ids = [_first_max(B, [s[e] for e in range(S.E)])]
-    pairs = [B.call(bind(MoeRouterPickPair, E=S.E), s, v, ids[0])]
-    for _ in range(1, S.TOPK):
-        ids.append(B.call(bind(MoeRouterBiasNext, E=S.E), s, pairs[-1][0], ids[-1]))
-        pairs.append(B.call(bind(MoeRouterPickPair, E=S.E), s, v, ids[-1]))
+    ids, pairs = pick_slots(B, S.E, S.TOPK, _first_max(B, [s[e] for e in range(S.E)]), bind(MoeRouterBiasNext, E=S.E), s, v)
     out = B.call(bind(MoeRouterSigmoidNorm, TOPK=S.TOPK, SCALE=S.SCALE, KERNEL=kernel), _array([p[0] for p in pairs]),
                  _array([p[1] for p in pairs]))
     return tuple_of(out, _array(ids))
