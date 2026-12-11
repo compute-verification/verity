@@ -80,7 +80,8 @@ passes the bytes, and the verifier holds each under the SHA-512 it computes itse
 only by the digest of its own bytes. The check names each file by a digest its parameters or evidence carry, and the
 lookup is the check that the file is the committed one. `BlobProtocol.answer` is `Protocol.answer` with `checkBlobs` on
 the caller's blobs. `toProtocol` is the protocol on no blobs, so a composition of `Protocol`s takes it unchanged.
-`Protocol` and `Protocol.answer` don't change, and a protocol that reads no blobs needs none of this.
+`Protocol` and `Protocol.answer` don't change, and a protocol that reads no blobs needs none of this; where a
+`BlobProtocol` is asked for, it is one whose check ignores them (`Protocol.withoutBlobs`, a coercion).
 
 `BlobProtocol.main`'s command line is `Protocol.main`'s, with `check PARAMS COMMITMENT EVIDENCE [BLOB ...]` (each blob a
 file) and a `serve` case that may carry `"blobs": ["<hex>", ...]` (absent: none). `CoreProtocol/BlobsExample.lean` is

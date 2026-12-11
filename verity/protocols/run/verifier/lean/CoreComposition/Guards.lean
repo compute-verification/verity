@@ -4,12 +4,12 @@ public import CoreComposition.Cases
 public import CoreComposition.List
 public import CoreComposition.Same
 public import CoreComposition.Stubs
-public import CoreComposition.Tie
+public import CoreComposition.TiedSame
 meta import CoreComposition.Cases
 meta import CoreComposition.List
 meta import CoreComposition.Same
 meta import CoreComposition.Stubs
-meta import CoreComposition.Tie
+meta import CoreComposition.TiedSame
 
 /-!
 The `#guard`s that pin the composition's verdict rule on a product of two stubs, `a` and `b` (`Core.Example.protocol`,

@@ -1,8 +1,10 @@
 module
 
 public import CoreComposition.Tie
+public import CoreProtocol.Blobs
 public import CoreProtocol.ProtocolSpec
 meta import CoreComposition.Tie
+meta import CoreProtocol.Blobs
 meta import CoreProtocol.ProtocolSpec
 
 /-!

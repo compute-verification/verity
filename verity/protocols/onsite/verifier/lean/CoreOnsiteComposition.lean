@@ -26,7 +26,7 @@ module
 public import CoreComposition.Blobs
 public import CoreComposition.Cases
 public import CoreComposition.List
-public import CoreComposition.Tie
+public import CoreComposition.TiedSame
 public import CoreOnsite
 public import CoreRemote
 public import MemoryAttester.WipeCount
@@ -43,7 +43,7 @@ public import VStarRecursive.Sampled
 meta import CoreComposition.Blobs
 meta import CoreComposition.Cases
 meta import CoreComposition.List
-meta import CoreComposition.Tie
+meta import CoreComposition.TiedSame
 meta import CoreOnsite
 meta import CoreRemote
 meta import MemoryAttester.WipeCount
