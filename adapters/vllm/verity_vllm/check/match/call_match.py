@@ -15,7 +15,7 @@ fields; the device is the card's.
 ``check`` folds the log with the stand-in's derived profile and evaluates the Calls whose index is I modulo K, up to
 ``--batch`` Calls of one Definition in a child under ``--call-s`` and ``--call-gb``, ``--jobs`` at a time, on their operands
 stacked into one `evaluate_batch` (`call_eval.operands`; an
-Embedding on its token's row, `call_eval.embedding_operands`) and holds its returns to the capture (`call_eval.call_twin`).
+Embedding on its token's row, `call_eval.embedding_operands`; a batch whose child dies is evaluated again in halves) and holds its returns to the capture (`call_eval.call_twin`).
 ``OUT/table.json`` has, per step, layer and launch and per role (the binding pattern), the Calls exact, mismatched and
 not evaluated (each reason counted) and the launches refused by name with the reason; ``merge`` sums shards' tables.
 """
@@ -30,7 +30,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -74,7 +74,8 @@ class CheckOptions:
     jobs: int = option("--jobs", type=int, default=1, help="children evaluating at a time")
     batch: int = option("--batch", type=int, default=64,
                         help="Calls of one Definition a child evaluates, together in one `evaluate_batch` (it packs 64 to a word)")
-    batch_mb: int = option("--batch-mb", type=int, default=2048, help="operand bytes one `evaluate_batch` of a child holds")
+    batch_mb: int = option("--batch-mb", type=int, default=256,
+                           help="operand bytes one `evaluate_batch` of a child holds (the bit-sliced path holds about 64 bytes per operand byte)")
     call_s: int = option("--call-s", type=int, default=600, help="a child's time")
     call_gb: int = option("--call-gb", type=int, default=64, help="address space a child may take past the fold's")
     budget_s: int = option("--budget-s", type=int, default=0, help="stop starting Calls after this many seconds (0: none)")
@@ -327,8 +328,15 @@ def check(a: CheckOptions) -> int:
     kids = _Children(max(1, a.jobs), a.call_s, a.call_gb << 30)
     sampled: list[dict] = []
 
+    queue = deque(units(mine, a.batch, alone))
+    cap: dict[str, int] = {}
+
     def settle() -> None:
         got, ms = kids.wait()
+        again = halves(ms, got, cap)
+        if again:
+            queue.extendleft(reversed(again))
+            return
         for m, one in zip(ms, got["ok"] if "ok" in got else [got] * len(ms)):
             settle_one(m, one)
 
@@ -346,16 +354,17 @@ def check(a: CheckOptions) -> int:
         if kind == "mismatched":
             logger.info("mismatched %s event %s: %s", m["_spec"].id, m["event"], tw)
 
-    for ms in units(mine, a.batch, alone):
+    while queue or kids.running:
+        if not queue or len(kids.running) >= kids.jobs:
+            settle()
+            continue
+        ms, *rest = capped(queue.popleft(), cap)
+        queue.extendleft(reversed(rest))
         if deadline is not None and time.time() > deadline:
             for m in ms:
                 note(m, "not_evaluated", "past the shard's budget")
             continue
-        while len(kids.running) >= kids.jobs:
-            settle()
         kids.start(lambda ms=ms: evaluate_unit(ms), ms)
-    while kids.running:
-        settle()
     if shard == 0:
         for event, op_, reason in res.report.refusals:
             step, module, op = where.get(event, (None, None, op_))
@@ -386,6 +395,23 @@ def units(ms: list[dict], batch: int, alone: Any) -> list[list[dict]]:
         if len(u) >= batch:
             out.append(gathering.pop(m["_spec"].id))
     return out + list(gathering.values())
+
+
+def halves(ms: list[dict], got: dict, cap: dict[str, int]) -> list[list[dict]]:
+    """A unit of several Calls whose child died or ran out of memory, as its two halves to evaluate again, its Definition's
+    ``cap`` lowered to the half so its later units go no larger; nothing for any other outcome."""
+    if len(ms) < 2 or not str(got.get("error", "")).startswith(("died", "over ")):
+        return []
+    h = len(ms) // 2
+    key = ms[0]["_spec"].id
+    cap[key] = min(cap.get(key, h), h)
+    return [ms[:h], ms[h:]]
+
+
+def capped(ms: list[dict], cap: dict[str, int]) -> list[list[dict]]:
+    """A unit cut into pieces of at most its Definition's ``cap``."""
+    c = cap.get(ms[0]["_spec"].id, len(ms))
+    return [ms[i:i + c] for i in range(0, len(ms), c)]
 
 
 def evaluate_many(ms: list[dict], operands: Any, run: Any, batch_bytes: int) -> list[dict]:

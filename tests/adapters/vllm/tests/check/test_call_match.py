@@ -45,6 +45,19 @@ def test_calls_of_one_definition_go_to_a_child_together_and_a_call_evaluated_alo
     assert [[m["n"] for m in u] for u in got] == [[0, 1], [3, 4], [5], [2, 7], [6]]
 
 
+def test_a_batch_whose_child_dies_is_evaluated_again_in_halves_and_its_definition_goes_no_larger():
+    from types import SimpleNamespace
+    ms = [{"_spec": SimpleNamespace(id="A"), "n": i} for i in range(8)]
+    cap: dict = {}
+    assert CM.halves(ms, {"ok": []}, cap) == [] and CM.halves(ms[:1], {"error": "died (signal 9)"}, cap) == []
+    assert CM.halves(ms, {"error": "ValueError: outside the domain"}, cap) == [] and cap == {}
+    assert [[m["n"] for m in u] for u in CM.halves(ms, {"error": "died (signal 9)"}, cap)] == [[0, 1, 2, 3], [4, 5, 6, 7]]
+    assert [[m["n"] for m in u] for u in CM.capped(ms[:6], cap)] == [[0, 1, 2, 3], [4, 5]]
+    CM.halves(ms[:4], {"error": "over 64 GiB"}, cap)
+    CM.halves(ms, {"error": "died (signal 9)"}, cap)
+    assert cap == {"A": 2}
+
+
 def test_a_batch_is_evaluated_in_groups_of_its_operand_bytes_and_an_error_stays_with_its_own_call():
     import numpy as np
     ms = [{"n": i} for i in range(5)]
