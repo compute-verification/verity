@@ -1,0 +1,18 @@
+# The spec format's move (`python3 tools/move/rename.py --map tools/move/spec_file_map.toml`): the format leaves the
+# interface's package for one file at the protocols' root, `verity/protocols/Spec.lean`, the module `Spec` of its own
+# package (`core_spec`). Its declarations keep their namespace (`Core`), so no lock record moves. The rules for [words]
+# are `tests/tools/move/fixtures/rename_map.toml`'s.
+
+[rewrite]
+exclude = [
+    "archive/**",
+    "tools/move/**",
+    "**/CHANGELOG.md",
+    "tools/research/src/research/store/moves.json",
+    "**/fixtures/**",
+]
+
+[words]
+"verity/protocols/interface/CoreProtocol/Spec" = "verity/protocols/Spec"
+"CoreProtocol/Spec.lean" = "verity/protocols/Spec.lean"
+"CoreProtocol.Spec" = "Spec"
