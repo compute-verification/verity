@@ -223,11 +223,34 @@ UNREAD_NAMES = {
 
 
 def own_files(pkg: str, files: list[str]) -> list[str]:
-    """The package's tracked files, less those of the Lake packages nested in it and those `UNREAD_NAMES` names."""
+    """The package's tracked files, less those of the Lake packages nested in it and those `UNREAD_NAMES` names. A lock
+    whose `own` lists globs (relative to the package) keeps only the files they match, and its `CONFIG` files: a package
+    whose directory holds other code (`core_spec` at `verity/protocols/`) states the files it reads."""
     nested = {f.rsplit("/", 1)[0] + "/" for f in files if f.startswith(pkg + "/") and f.rsplit("/", 1)[-1] in ("lakefile.toml", "lakefile.lean")
               and f.rsplit("/", 1)[0] != pkg}
+    own = stated_own(ROOT / pkg / "lean-audit.json")
     return [f for f in files if f.startswith(pkg + "/") and not any(f.startswith(n) for n in nested)
-            and not any(fnmatch.fnmatchcase(f.rsplit("/", 1)[-1], p) for p in UNREAD_NAMES)]
+            and not any(fnmatch.fnmatchcase(f.rsplit("/", 1)[-1], p) for p in UNREAD_NAMES)
+            and (own is None or (rel := f[len(pkg) + 1:]) in CONFIG or any(fnmatch.fnmatchcase(rel, p) for p in own))]
+
+
+def stated_own(lock: Path) -> tuple[str, ...] | None:
+    """The `own` globs of ``lock``, or None (every file is the package's) where it is absent, unreadable or not a list of
+    strings."""
+    try:
+        st = lock.stat()
+    except OSError:
+        return None
+    return _stated_own(str(lock), st.st_mtime_ns, st.st_size)
+
+
+@functools.lru_cache(maxsize=256)
+def _stated_own(lock: str, _mtime_ns: int, _size: int) -> tuple[str, ...] | None:
+    try:
+        own = json.loads(Path(lock).read_text()).get("own")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return tuple(own) if isinstance(own, list) and all(isinstance(p, str) for p in own) else None
 
 
 def in_tree(pkg: str, entry: str, file: str) -> str:
