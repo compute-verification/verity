@@ -2,11 +2,11 @@ module
 
 public import CoreAccount
 public import CoreProtocol.Cli
-public import CoreProtocol.Ratio
+public import Base.Ratio
 public import Poub.Difftest
 meta import CoreAccount
 meta import CoreProtocol.Cli
-meta import CoreProtocol.Ratio
+meta import Base.Ratio
 meta import Poub.Difftest
 
 /-!

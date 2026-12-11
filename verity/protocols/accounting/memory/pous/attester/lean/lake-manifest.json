@@ -76,8 +76,7 @@
    "name": "core_commitments",
    "manifestFile": "lake-manifest.json",
    "inherited": true,
-   "dir":
-   "../../../../verifier/lean/../../../../site/lean/../../protocols/interface/../../commitments/lean",
+   "dir": "../../../../verifier/lean/../../../interface/../../commitments/lean",
    "configFile": "lakefile.toml"}],
  "name": "core_memory_attester",
  "lakeDir": ".lake",
