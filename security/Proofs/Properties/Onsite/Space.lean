@@ -11,13 +11,12 @@ public import Proofs.Properties.Pous.Component
 
 PoUS's order is the session id the verifier flips, the attester's coins and its opening, which the verifier is no party
 to, the warm-ups and the timed exchanges, which it is no party to either (`lastHeld_exchanges`, by
-`Core.Spec.lastHeld_foldr`), the record and its signature, the evidence the prover relays to it and the last round. So
-a walk of the verifier's that reaches the last round read the session id at place 0 and the evidence at `recordAt + 2`,
-and holds those two there (`lastHeld_space`). The last round's late refusal is before the check (`accepts_of_check`), and
-where the check accepts the case it reads off them,
-`Pous.Component.SecurityProofs.runAccepts` gives `RunHeld` of what it decodes to (`runHeld_of_accepted`), and that is
-`holds`, by `Core.Spec.soundOfAccepted`; the entry's last round holds the spec's check and more
-(`Properties.Remote.Policy.entry_accepted`), which is `entryHolds`.
+`Core.Spec.lastHeld_foldr`), the record and its signature, the evidence the prover relays to it and the last round. So a
+walk of the verifier's that reaches the last round read the session id at place 0 and the evidence at `recordAt + 2`,
+and holds those two there (`lastHeld_space`). The last round's late refusal is before the check (`accepts_of_check`),
+and where the check accepts the case it reads off them, `Pous.Component.SecurityProofs.runAccepts` gives `RunHeld` of
+what it decodes to (`runHeld_of_accepted`), and that is `holds`, by `Core.Spec.soundOfAccepted`; the entry's last round
+holds the spec's check and more (`Properties.Remote.Policy.entry_accepted`), which is `entryHolds`.
 -/
 
 @[expose] public section

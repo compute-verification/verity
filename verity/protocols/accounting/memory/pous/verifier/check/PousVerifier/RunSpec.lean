@@ -217,12 +217,12 @@ challenge follows a late answer. -/
 def challenge (pp : Params) (j : Nat) (held : Held) : ByteArray :=
   if (lateRound pp held j).isSome then .empty else index pp j held
 
-/-- **PoUS's order.** The verifier derives the session id (`sessionIdOf`) and sends it to the attester and the prover. The attester
-flips its coins, which it sends no one, and opens the phase with its commitment to them and to the setup's root. After
-the warm-ups, in each of the `k` timed rounds the attester names a block and the prover answers with it; the attester
-times each answer against `limitNs` and challenges nothing after a late one (`challenge`). The attester sends its
-record, late or complete, and then its signature of it, the prover sends the verifier the evidence, and the verifier's
-bit is `check`. -/
+/-- **PoUS's order.** The verifier derives the session id (`sessionIdOf`) and sends it to the attester and the prover.
+The attester flips its coins, which it sends no one, and opens the phase with its commitment to them and to the setup's
+root. After the warm-ups, in each of the `k` timed rounds the attester names a block and the prover answers with it; the
+attester times each answer against `limitNs` and challenges nothing after a late one (`challenge`). The attester sends
+its record, late or complete, and then its signature of it, the prover sends the verifier the evidence, and the
+verifier's bit is `check`. -/
 def order (P : Core.Protocol) (pp : Params) (x : Json) : Order Unit :=
   .round { sender := .verifier, receivers := [ATTESTER, .prover], size := SESSION_ID
            compute := fun _ => sessionIdOf pp } fun _ =>

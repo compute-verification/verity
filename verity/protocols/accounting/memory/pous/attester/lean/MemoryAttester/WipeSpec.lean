@@ -1,7 +1,7 @@
 /-
-The streamed wipe's run as a spec: the session id the verifier derives, the memory attester's coins, its fill in
-chunks, the prover's ack, its commitment to its coins, the timed reads message by message, the signed record, the prover's relayed
-evidence, the attester's openings, and the verifier's last round, the wipe's check (`WipeProtocol`).
+The streamed wipe's run as a spec: the session id the verifier derives, the memory attester's coins, its fill in chunks,
+the prover's ack, its commitment to its coins, the timed reads message by message, the signed record, the prover's
+relayed evidence, the attester's openings, and the verifier's last round, the wipe's check (`WipeProtocol`).
 -/
 module
 
@@ -318,12 +318,12 @@ def read (pp : Params) (j : Nat) (next : Order Unit) : Order Unit :=
 
 /-- **The wipe's order.** The verifier derives the session id (`sessionIdOf`) and sends it to the attester and the
 prover. The attester flips its secret and its record's salt, which it sends no one, and sends the fill, every label of
-the key its secret gives, in `chunks` messages (`fillChunk`). The prover's device keeps it and acks after the last. The attester flips its coins, which it sends no one, and sends the
-verifier its commitment to them (`coined`); in each of the `k` reads it names a label and the prover answers with it;
-the attester times each answer against `limitNs` and challenges nothing after a late one (`challenge`). The attester
-sends its record, late or complete, and then its signature of it, the prover sends the verifier the evidence, the
-attester sends the verifier its openings of the reads it challenged (`openings`), and the verifier's bit is
-`check`. -/
+the key its secret gives, in `chunks` messages (`fillChunk`). The prover's device keeps it and acks after the last. The
+attester flips its coins, which it sends no one, and sends the verifier its commitment to them (`coined`); in each of
+the `k` reads it names a label and the prover answers with it; the attester times each answer against `limitNs` and
+challenges nothing after a late one (`challenge`). The attester sends its record, late or complete, and then its
+signature of it, the prover sends the verifier the evidence, the attester sends the verifier its openings of the reads
+it challenged (`openings`), and the verifier's bit is `check`. -/
 def order (P : Core.Protocol) (pp : Params) (x : Json) : Order Unit :=
   .round { sender := .verifier, receivers := [ATTESTER, .prover], size := SESSION_ID
            compute := fun _ => sessionIdOf pp } fun _ =>

@@ -456,16 +456,16 @@ def message (pp : Params) : Kind → Message Unit
         let (tree, _) ← coined view.held
         text (openingsJson ((Array.range WORDS).map tree.opening)) }
 
-/-- **PoUB-P2's order.** The verifier derives the run's id (`idOf`) and sends it to the attester and the prover. The attester
-flips its secret, which it sends no one, sends the prover the registration and sends the verifier its commitment to the
-secret (`coined`). In each window, for each pass, the
-attester sends the pass's challenge and the prover's device answers with its root; the attester's boundary leaves no
-sooner than the window's length after the window's first run, and after its last root, as `p2_parties.Verifier` asks
-a pass only after the root before it, so no root is late: a slow prover lengthens the span the check publishes, which
-`within` bounds. After the next window's first root, or the last window's deadline, the attester sends the window's
-samples and the prover's device opens them. Once the session rejects an entry the attester challenges and samples
-nothing more. The attester sends its log and its signature of the close, the prover relays the case's evidence to the
-verifier, the attester opens its secret to the verifier, and the verifier's bit is `check`. -/
+/-- **PoUB-P2's order.** The verifier derives the run's id (`idOf`) and sends it to the attester and the prover. The
+attester flips its secret, which it sends no one, sends the prover the registration and sends the verifier its
+commitment to the secret (`coined`). In each window, for each pass, the attester sends the pass's challenge and the
+prover's device answers with its root; the attester's boundary leaves no sooner than the window's length after the
+window's first run, and after its last root, as `p2_parties.Verifier` asks a pass only after the root before it, so no
+root is late: a slow prover lengthens the span the check publishes, which `within` bounds. After the next window's first
+root, or the last window's deadline, the attester sends the window's samples and the prover's device opens them. Once
+the session rejects an entry the attester challenges and samples nothing more. The attester sends its log and its
+signature of the close, the prover relays the case's evidence to the verifier, the attester opens its secret to the
+verifier, and the verifier's bit is `check`. -/
 def order (P : Core.Protocol) (pp : Params) (x : Json) : Order Unit :=
   (layout pp.auditor).foldr (fun k rest => .round (message pp k) fun _ => rest) (.last fun view => check P pp x view.held)
 
