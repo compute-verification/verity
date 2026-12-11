@@ -81,7 +81,7 @@ from verity.circuits.ops.prims import const
 from verity.circuits.refs import Coll, array_of, concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import entry
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry import sparse_mla as M
 from verity_vllm.definitions.registry.prims import BF16, F32
@@ -103,7 +103,7 @@ _COMBINE_LSE_CONF = ("model-untested: SparseMlaCombine_v1 and the lse the combin
                      "lse yet, and the check that would establish it is tests/properties/glm53_fa3_prefill_capture_gpu.py with "
                      "return_softmax_lse on a launch that splits")
 _LG2_CONF = ("model-untested on cc 9.0: fit to cc 12.0's lg2.approx.ftz.f32 (every mantissa at [1, 2) and 2^20 random words, "
-             f"{EVIDENCE['cc12_difftest']['run_record']}, 0 mismatches); total on encodings, `mufu_lg2_undetermined` names the words the measurement "
+             f"{entry('mla_capture', (12, 0))['run_record']}, 0 mismatches); total on encodings, `mufu_lg2_undetermined` names the words the measurement "
              "leaves open; tests/properties/glm53_fa3_split_capture_gpu.py measures cc 9.0")
 
 

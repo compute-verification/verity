@@ -43,7 +43,7 @@ from verity.circuits.refs import (
 from verity.circuits.refs import Coll as _Coll
 from verity.circuits.types import Array, Tuple
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import entry
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry.b1 import (
     NEG_INF32,
@@ -65,7 +65,7 @@ POS_INF, ONE, LN2 = 0x7F800000, 0x3F800000, 0x3F317218
 TRAIN_SDPA = {(2, 8, 1024, 64): ("split", 256), (2, 12, 1024, 64): ("unsplit", 128), (2, 16, 1024, 64): ("unsplit", 128),
               (2, 24, 1024, 64): ("unsplit", 128)}
 
-_FA2 = EVIDENCE["cc12_fa2_forward_capture"]
+_FA2 = entry("fa2_forward_capture", (12, 0))
 CONFORMANCE = ("exact-model-tested: every word of O and the LSE of torch's flash attention forward "
                "(aten._scaled_dot_product_flash_attention, causal, bf16, head dim 64) on cc 12.0 with 188 SMs (torch "
                "2.14.0+cu130) at B = 2, T = 1,024 and H = 12, 16 and 24 (`flash_fwd_kernel`, BM = BN = 128) and H = 8 "
