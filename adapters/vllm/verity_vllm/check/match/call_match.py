@@ -12,8 +12,9 @@ together, each of ``--prompt`` tokens and ``--decode`` more, every step snapshot
 (``triton``: the Triton experts on the auto cache; ``served``: vLLM's own choice on an FP8 cache), and ``--target`` adds target
 fields; the device is the card's.
 
-``check`` folds the log with the stand-in's derived profile and evaluates the Calls whose index is I modulo K, each in a
-child of its own under ``--call-s`` and ``--call-gb``, ``--jobs`` at a time, on its operands (`call_eval.operands`; an
+``check`` folds the log with the stand-in's derived profile and evaluates the Calls whose index is I modulo K, up to
+``--batch`` Calls of one Definition in a child under ``--call-s`` and ``--call-gb``, ``--jobs`` at a time, on their operands
+stacked into one `evaluate_batch` (`call_eval.operands`; an
 Embedding on its token's row, `call_eval.embedding_operands`) and holds its returns to the capture (`call_eval.call_twin`).
 ``OUT/table.json`` has, per step, layer and launch and per role (the binding pattern), the Calls exact, mismatched and
 not evaluated (each reason counted) and the launches refused by name with the reason; ``merge`` sums shards' tables.
@@ -70,9 +71,12 @@ class CheckOptions:
     capture: str = option("--capture")
     out: str = option("--out")
     shard: str = option("--shard", default="0/1", help="I/K: the Calls whose index is I modulo K")
-    jobs: int = option("--jobs", type=int, default=1, help="Calls evaluated at a time")
-    call_s: int = option("--call-s", type=int, default=600)
-    call_gb: int = option("--call-gb", type=int, default=64, help="address space a Call's evaluation may take past the fold's")
+    jobs: int = option("--jobs", type=int, default=1, help="children evaluating at a time")
+    batch: int = option("--batch", type=int, default=64,
+                        help="Calls of one Definition a child evaluates, together in one `evaluate_batch` (it packs 64 to a word)")
+    batch_mb: int = option("--batch-mb", type=int, default=2048, help="operand bytes one `evaluate_batch` of a child holds")
+    call_s: int = option("--call-s", type=int, default=600, help="a child's time")
+    call_gb: int = option("--call-gb", type=int, default=64, help="address space a child may take past the fold's")
     budget_s: int = option("--budget-s", type=int, default=0, help="stop starting Calls after this many seconds (0: none)")
     rows_over: int = option("--rows-over", type=int, default=16384,
                             help="a one-row GEMM of more output rows is evaluated on sampled rows (`call_eval.gemm_rows_twin`)")
@@ -289,6 +293,20 @@ def check(a: CheckOptions) -> int:
         got = np.asarray(evaluate_batch(spec, *[w.reshape(1, -1) for w in args])).reshape(-1)
         return call_eval.call_twin(store, m, [int(x) for x in got], writes)
 
+    def alone(m: dict) -> bool:
+        spec = m["_spec"]
+        return spec.name == "Embedding" or bool(call_eval.gemm_rows(spec) and spec.bindings["N"] > a.rows_over)
+
+    def run(ms: list[dict], args: list[list[np.ndarray]]) -> list[dict]:
+        stacked = [np.stack([x[j].reshape(-1) for x in args]) for j in range(len(args[0]))]
+        got = np.asarray(evaluate_batch(ms[0]["_spec"], *stacked)).reshape(len(ms), -1)
+        return [call_eval.call_twin(store, m, [int(x) for x in g], writes) for m, g in zip(ms, got)]
+
+    def evaluate_unit(ms: list[dict]) -> list[dict]:
+        if len(ms) == 1 and alone(ms[0]):
+            return [{"ok": evaluate_one(ms[0])}]
+        return evaluate_many(ms, lambda m: call_eval.operands(res, store, vals, m), run, a.batch_mb << 20)
+
     by_launch: dict = defaultdict(_row)
     by_role: dict = defaultdict(_row)
 
@@ -310,7 +328,11 @@ def check(a: CheckOptions) -> int:
     sampled: list[dict] = []
 
     def settle() -> None:
-        got, m = kids.wait()
+        got, ms = kids.wait()
+        for m, one in zip(ms, got["ok"] if "ok" in got else [got] * len(ms)):
+            settle_one(m, one)
+
+    def settle_one(m: dict, got: dict) -> None:
         if "error" in got:
             note(m, "not_evaluated", got["error"])
             return
@@ -324,13 +346,14 @@ def check(a: CheckOptions) -> int:
         if kind == "mismatched":
             logger.info("mismatched %s event %s: %s", m["_spec"].id, m["event"], tw)
 
-    for m in mine:
+    for ms in units(mine, a.batch, alone):
         if deadline is not None and time.time() > deadline:
-            note(m, "not_evaluated", "past the shard's budget")
+            for m in ms:
+                note(m, "not_evaluated", "past the shard's budget")
             continue
         while len(kids.running) >= kids.jobs:
             settle()
-        kids.start(lambda m=m: evaluate_one(m), m)
+        kids.start(lambda ms=ms: evaluate_unit(ms), ms)
     while kids.running:
         settle()
     if shard == 0:
@@ -347,6 +370,55 @@ def check(a: CheckOptions) -> int:
     (out / "table.json").write_text(json.dumps(_sorted(doc), indent=1, default=str) + "\n")
     _print(doc)
     return 0
+
+
+def units(ms: list[dict], batch: int, alone: Any) -> list[list[dict]]:
+    """The Calls as a child takes them: one a Call ``alone`` says is evaluated on its own, the rest gathered by Definition,
+    ``batch`` at most, a unit leaving as it fills and the unfilled ones last."""
+    out: list[list[dict]] = []
+    gathering: dict[str, list[dict]] = {}
+    for m in ms:
+        if alone(m):
+            out.append([m])
+            continue
+        u = gathering.setdefault(m["_spec"].id, [])
+        u.append(m)
+        if len(u) >= batch:
+            out.append(gathering.pop(m["_spec"].id))
+    return out + list(gathering.values())
+
+
+def evaluate_many(ms: list[dict], operands: Any, run: Any, batch_bytes: int) -> list[dict]:
+    """Calls of one Definition evaluated together: ``run(calls, their operands)`` gives their twins from one stacked
+    `evaluate_batch`, over groups whose ``operands`` hold at least ``batch_bytes`` or the last. Each Call's ``{"ok": twin}``,
+    or ``{"error"}`` for operands that raised; a group whose evaluation raises is evaluated a Call at a time, so an error
+    is its own Call's."""
+    out: list[dict] = [{} for _ in ms]
+    held: list[tuple[int, list]] = []
+
+    def flush() -> None:
+        try:
+            got = [{"ok": tw} for tw in run([ms[i] for i, _ in held], [x for _, x in held])]
+        except EVAL_ERRORS:
+            got = []
+            for i, x in held:
+                try:
+                    got += [{"ok": tw} for tw in run([ms[i]], [x])]
+                except EVAL_ERRORS as e:
+                    got.append({"error": f"{type(e).__name__}: {str(e)[:200]}"})
+        for (i, _), one in zip(held, got):
+            out[i] = one
+        held.clear()
+    for i, m in enumerate(ms):
+        try:
+            held.append((i, operands(m)))
+        except EVAL_ERRORS as e:
+            out[i] = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
+        if held and sum(x.nbytes for _, args in held for x in args) >= batch_bytes:
+            flush()
+    if held:
+        flush()
+    return out
 
 
 def calls(res: Any) -> list[dict]:
