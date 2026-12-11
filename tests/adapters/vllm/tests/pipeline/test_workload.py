@@ -398,7 +398,7 @@ def _origins(requests: list[dict], told: list[dict]) -> list[tuple[str, list[str
 
 def _left_the_records(stored: dict) -> bool:
     """Whether the file was written for a workload of record whose row has since left the records: the generator writes that
-    workload's done source only for a row of record, and a dropped row keeps the file it was made and recorded under.  A row in
+    workload's done source only for a row the records list, and a dropped row keeps the file it was made and recorded under.  A row in
     the records whose file was not made as one is not skipped: the generator's file disagrees with it."""
     return done_source(stored) == DONE_SOURCES[0] and stored["sweep"]["row_id"] not in rows_of_record()
 
