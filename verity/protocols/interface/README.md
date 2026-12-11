@@ -1,14 +1,13 @@
-# core_protocol: the spec format, the one loop, and the interface every core protocol's check implements
+# core_protocol: the interface every core protocol's check implements
 
-A protocol is written once as a spec (`Core.Spec`, `verity/protocols/Spec.lean`), and `Core.build` (`Build.lean`) gives
-every party of it the one loop, which an executable hosts (`Host.lean`) and `verity/runtime/loop.py` drives (the
-section "A spec, and the one loop every party runs"). `Core.Protocol`, described first, is what remains until the
+A protocol is written once as a spec (`Core.Spec`, `verity/protocols/Spec.lean`, the package `core_spec`), and
+`Core.build` (`verity/runtime/lean/Runtime/Build.lean`, the package `core_runtime`) gives every party of it the one loop,
+which an executable hosts (`Runtime/Host.lean`) and `verity/runtime/loop.py` drives (the section "A spec, and the one loop every party runs"). `Core.Protocol`, described first, is what remains until the
 served command runs the spec.
 
 This is a Lake package (`CoreProtocol`, namespace `Core`). Its modules import the base package (`core_base`) for
-canonical JSON, bytes and hashes, and the difftest harness's Lean for its periods' port, and one module
-(`verity/protocols/proof/recursion/verifier/lean/Rec/Hm96.lean`) the commitments' package (`core_commitments`) for the hiding commitment recursion
-commits under; nothing else: no Mathlib, no sample and nothing of Flock's verifier. A protocol's port is its own
+canonical JSON, bytes and hashes, the loop's Lean (`core_runtime`, with the format, `core_spec`) for a protocol's check as
+a spec, and the difftest harness's Lean for its periods' port; nothing else: no Mathlib, no sample and nothing of Flock's verifier. A protocol's port is its own
 package. It requires this one by path, defines one `Core.Protocol` value, and makes its executable
 `def main (args) := myProtocol.main args`.
 
@@ -127,7 +126,7 @@ port, are what makes a verifier proven. All protocols share one Lake package for
 `CoreProtocol/Example.lean` is a toy protocol whose `#guard`s pin every path of `answer` and `case`, and the decoders'
 round trips and refusals; `core-protocol-example` runs it.
 
-## A spec, and the one loop every party runs (`verity/protocols/Spec.lean`, `Build.lean`, `Subparties.lean`, `Cursor.lean`, `Host.lean`, `Rec.lean`)
+## A spec, and the one loop every party runs (`verity/protocols/Spec.lean`; `verity/runtime/lean/Runtime/`; recursion's `Rec.lean`)
 
 A spec (`Core.Spec`) is one run of a protocol: its parties and its rounds in order (`Core.Order`). A round is one
 message (`Core.Message`): its sender, its receivers, its size, the coins it takes, its times, and the function of what

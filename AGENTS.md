@@ -25,7 +25,9 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
     - `run/`: no protocol. Its `verifier/` holds the Lean both lists read to join their entries, beside the older
       format's composition (`lean/`), and the auditor device's challenger service (`live_challenger/`).
     - `registration/`: the registration protocol (its site log's types are the Site's).
-    - `interface/`: the spec format and `build`, in Lean, beside the interface each check implements.
+    - `Spec.lean`: the spec format (`core_spec`), one file at the protocols' root; `build`, the one loop over a spec, is
+      the runtime's Lean (`verity/runtime/lean/`), and recursion over a spec is recursion's (`recursion/verifier/lean/`).
+    - `interface/`: the interface each check implements, in Lean.
     - `experimental/`: the protocols being tried that no configuration lists (`dither/`, `pearl_c4/`).
 
     Inside a protocol, `verifier/` is trusted code (its Lean verifier, `lean/`, and while one stands, a Python copy that
@@ -55,7 +57,7 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
     the prover for each epoch).
   - Files directly under `verity/`: the shared interface (`party.py`, `channel.py`, `protocol.py`, `build.py` and
     `errors.py`), served events (`hooks.py`), a Lean verifier's launch (`lean_process.py`), a free port (`ports.py`)
-    and a network attester's release formats (`release.py`); `verity/runtime/`, the runtime; and `verity/site/`, the
+    and a network attester's release formats (`release.py`); `verity/runtime/`, the runtime, with the loop's Lean (`lean/`); and `verity/site/`, the
     Site (`lean/` and `device.py`). `verity_config`, a distribution, is `tools/config/`.
   - `tools/difftest/`: the differential tests that hold the Python to each Lean (`verity_difftest`).
 - `calibration/`: the cards, the probes and the measurements that choose parameters. `calibration/hardware/` is the
