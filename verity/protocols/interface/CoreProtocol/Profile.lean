@@ -11,10 +11,10 @@ that consumes another's answer.
 module
 
 public import Base.Canon
-public import CoreProtocol.Ratio
+public import Base.Ratio
 meta import Lean.Data.Json
 meta import Base.Canon
-meta import CoreProtocol.Ratio
+meta import Base.Ratio
 
 @[expose] public section
 set_option backward.privateInPublic true

@@ -69,8 +69,7 @@
    "name": "core_commitments",
    "manifestFile": "lake-manifest.json",
    "inherited": true,
-   "dir":
-   "../../../../../site/lean/../../protocols/interface/../../commitments/lean",
+   "dir": "../../../../interface/../../commitments/lean",
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",
