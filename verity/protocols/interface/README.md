@@ -2,13 +2,13 @@
 
 A protocol is written once as a spec (`Core.Spec`, `verity/protocols/Spec.lean`, the package `core_spec`), and
 `Core.build` (`verity/runtime/lean/Runtime/Build.lean`, the package `core_runtime`) gives every party of it the one loop,
-which an executable hosts (`Runtime/Host.lean`) and `verity/runtime/loop.py` drives (the section "A spec, and the one loop every party runs"). `Core.Protocol`, described first, is what remains until the
-served command runs the spec.
+which an executable hosts (`Runtime/Host.lean`) and `verity/runtime/loop.py` drives (the section "A spec, and the one
+loop every party runs"). `Core.Protocol`, described first, is what remains until the served command runs the spec.
 
 This is a Lake package (`CoreProtocol`, namespace `Core`). Its modules import the base package (`core_base`) for
 canonical JSON, bytes and hashes, the loop's Lean (`core_runtime`, with the format, `core_spec`) for a protocol's check as
-a spec, and the difftest harness's Lean for its periods' port; nothing else: no Mathlib, no sample and nothing of Flock's verifier. A protocol's port is its own
-package. It requires this one by path, defines one `Core.Protocol` value, and makes its executable
+a spec, and the difftest harness's Lean for its periods' port; nothing else: no Mathlib, no sample and nothing of Flock's
+verifier. A protocol's port is its own package. It requires this one by path, defines one `Core.Protocol` value, and makes its executable
 `def main (args) := myProtocol.main args`.
 
 ## The interface (`CoreProtocol/Protocol.lean`)
