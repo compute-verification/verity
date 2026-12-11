@@ -1,6 +1,6 @@
 module
 
-public import CoreProtocol.Ratio
+public import Base.Ratio
 public import Lean.Data.Json.Basic
 
 /-!

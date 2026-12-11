@@ -3,7 +3,7 @@ module
 public import Lean.Data.Json
 public import Base.Canon
 public import Base.Hash
-public import CoreProtocol.Ratio
+public import Base.Ratio
 
 /-!
 # The Site in code

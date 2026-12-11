@@ -299,7 +299,8 @@ def alone(a: argparse.Namespace) -> int:
     w = R.window(out / "record", LOAD, 1)
     picks = sample(w["requests"], a.requests)
     t0 = time.monotonic()
-    eng = R.engine(ck, w["header"], False, LADDER[a.model].tp)
+    line = json.loads((out / "record" / "meta.json").read_text())["server_argv"]
+    eng = R.engine(line, ck, w["header"], False, LADDER[a.model].tp)
     ready = time.monotonic() - t0
     tokens: dict[str, list[int]] = {}
     t0 = time.monotonic()

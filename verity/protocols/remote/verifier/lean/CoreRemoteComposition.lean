@@ -36,7 +36,7 @@ module
 public import CoreComposition.Blobs
 public import CoreComposition.Cases
 public import CoreComposition.List
-public import CoreComposition.Tie
+public import CoreComposition.TiedSame
 public import CoreRemote
 public import InferenceOnlyVerifier.Protocol
 public import PouwVerifier.Period
@@ -47,7 +47,7 @@ public import VStarRecursive.Sampled
 meta import CoreComposition.Blobs
 meta import CoreComposition.Cases
 meta import CoreComposition.List
-meta import CoreComposition.Tie
+meta import CoreComposition.TiedSame
 meta import CoreRemote
 meta import InferenceOnlyVerifier.Protocol
 meta import PouwVerifier.Period

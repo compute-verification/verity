@@ -285,11 +285,14 @@ def max_tree(B, vals: list, fmaxf):
     return vals[0]
 
 
-def act_row(B, group, I: int, G: int, gu, e4m3=E4M3, f32=F32):
-    """The I/G groups of one row [gate || up]: group g over gate[gG:(g+1)G] and up[gG:(g+1)G], its words and scale in order."""
+def act_row(B, group, I: int, G: int, gu, e4m3=E4M3, f32=F32, scales=None):
+    """The I/G groups of one row [gate || up]: group g over gate[gG:(g+1)G] and up[gG:(g+1)G] (with `scales`, a scale per G columns
+    of the row, each half followed by its scale), its words and scale in order."""
     check_act_statics(I, G)
-    parts = [B.call(group, gu[g * G:(g + 1) * G], gu[I + g * G:I + (g + 1) * G]) for g in range(I // G)]
-    return tuple_of(Coll(Array(I, e4m3), concat([p[0].refs for p in parts])), Coll(Array(I // G, f32), concat([p[1].refs for p in parts])))
+    n = I // G
+    halves = [(gu[g * G:(g + 1) * G], gu[I + g * G:I + (g + 1) * G]) for g in range(n)]
+    parts = [B.call(group, *((a, b) if scales is None else (a, scales[g], b, scales[n + g]))) for g, (a, b) in enumerate(halves)]
+    return tuple_of(Coll(Array(I, e4m3), concat([p[0].refs for p in parts])), Coll(Array(n, f32), concat([p[1].refs for p in parts])))
 
 
 @composite("SiluMulFp8BlockQuantResult", 1, [], lambda S: ((("gate", BF16), ("up", BF16)), F32), conformance=_ACT_CONF)

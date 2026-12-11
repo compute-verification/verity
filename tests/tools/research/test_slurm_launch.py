@@ -78,7 +78,7 @@ def test_a_launch_submits_the_payload_through_via_with_the_runs_flags_as_sbatch_
     (run_dir,) = site["runs"].iterdir()
     rid = run_dir.name
     assert (site["stubs"] / "args").read_text().split("\n")[:-1] == [
-        rid, "main", "20", slurm.JOB_SCRIPT, "--gres=gpu:2", "--cpus-per-task=8", "--mem=41G", "--nodelist=n-0", "--reservation=r-1"]
+        rid, "main", "20", slurm.JOB_SCRIPT, "--gres=gpu:2", "--cpus-per-task=8", "--mem-per-gpu=20736M", "--nodelist=n-0", "--reservation=r-1"]
     send, out = (site["stubs"] / "where").read_text().split()
     assert (send, out) == (f"{site['via']}/launches/{rid}/payload.tar.gz", f"{site['via']}/jobs/{rid}")
     assert f"run {rid} submitted to vcf-node as Slurm job 4242" in err and f"research status {rid}" in err

@@ -1,9 +1,9 @@
 module
 
-public import CoreComposition.Tie
+public import CoreComposition.TiedSame
 
 /-!
-# The composition of core protocols: what its Lean code (`CoreComposition.Product`, `Same`, `Tie`) does
+# The composition of core protocols: what its Lean code (`CoreComposition.Product`, `Same`, `TiedSame`) does
 
 The properties of `Core.Protocol.answer`, the whole of what a caller of any core protocol runs, of
 `Core.Composition.check`, the check of `Core.Composition.product`, of `Core.Composition.checkSame`, the check of

@@ -69,8 +69,8 @@ RAGGED_MHA_TRTLLM_GLM53 = {"NH": 8, "DN": 192, "DR": 64, "DV": 256, "BN": 128, "
 WORD = dict(X.WORD, add_ftz=P.F32AddFtzV2, lg2=MufuLg2Ftz)
 
 
-def word_steps(B) -> M.Steps:
-    return M.Steps(B, WORD, lambda bits: B.call(const(32, bits)), lambda: B.call(const(16, 0)), 1)
+def word_steps(B, word: dict = WORD) -> M.Steps:
+    return M.Steps(B, word, lambda bits: B.call(const(32, bits)), lambda: B.call(const(16, 0)), 1)
 
 
 def tile_sum(st: M.Steps, p, NVIS: int):
@@ -149,8 +149,9 @@ def check_head_statics(S) -> None:
         raise ValueError(f"RaggedMhaHeadTrtllm: DV={S.DV} wider than one Values unit ({X.COLS} columns)")
 
 
-def head(st: M.Steps, S, q, k, v):
-    """`RaggedMhaHeadTrtllm`'s body: `head_chain`'s units, called."""
+def tiles(st: M.Steps, S, softmax, q, k, v, mask=None):
+    """A head's tiles over its T keys in order, each its `SparseMlaDotsTrtllm_v1` units, ``softmax`` at the tile (on the tile's bits
+    of `mask` where there is one) and `SparseMlaValuesTrtllm_v1{G = DV}`: the running (m, l, o) after the last."""
     check_head_statics(S)
     B, T, DN, DR, DV, BN = st.B, S.T, S.DN, S.DR, S.DV, S.BN
     q_nope, q_rope = q[0:DN], q[DN:DN + DR]
@@ -162,41 +163,50 @@ def head(st: M.Steps, S, q, k, v):
         for c in range(lo, hi, X.DOT_KEYS):
             nk = min(hi, c + X.DOT_KEYS) - c
             s += list(B.call(bind(X.SparseMlaDotsTrtllm, DR=DR, DV=DN, NK=nk, DOT=S.DOT), q_nope, q_rope, k[c:c + nk]))
-        sm = bind(RaggedMhaSoftmaxTrtllm, NVIS=hi - lo, FIRST=first, BN=BN, SCALE=S.SCALE)
-        r = B.call(sm, array_of(s)) if first else B.call(sm, array_of(s), m, l)
+        sm = bind(softmax, NVIS=hi - lo, FIRST=first, BN=BN, SCALE=S.SCALE)
+        bits = () if mask is None else (mask[lo:hi],)
+        r = B.call(sm, array_of(s), *bits) if first else B.call(sm, array_of(s), *bits, m, l)
         m, l = r[0], r[1]
         vals = bind(X.SparseMlaValuesTrtllm, NVIS=hi - lo, FIRST=first, BN=BN, DOT=S.DOT, G=DV, C=0)
         o = B.call(vals, r[2], v[lo:hi]) if first else B.call(vals, r[2], v[lo:hi], r[3], o)
+    return m, l, o
+
+
+def head(st: M.Steps, S, q, k, v):
+    """`RaggedMhaHeadTrtllm`'s body: `head_chain`'s units, called."""
+    m, l, o = tiles(st, S, RaggedMhaSoftmaxTrtllm, q, k, v)
     if S.LSE:
-        return B.call(bind(RaggedMhaLseEndTrtllm, DV=DV, SCALE=S.SCALE), m, l, o)
-    return B.call(bind(X.SparseMlaEndTrtllm, NL=1, DV=DV), array_of([l]), o)
+        return st.B.call(bind(RaggedMhaLseEndTrtllm, DV=S.DV, SCALE=S.SCALE), m, l, o)
+    return st.B.call(bind(X.SparseMlaEndTrtllm, NL=1, DV=S.DV), array_of([l]), o)
 
 
-def _head_type(S, bf16=BF16, f32=F32):
+def head_type(S, mask=(), bf16=BF16, f32=F32):
+    """A head's signature over T keys, `mask`'s parameters after v."""
     D = S.DN + S.DR
     out = Tuple(Array(S.DV, bf16), f32) if S.LSE else Array(S.DV, bf16)
-    return (("q", Array(D, bf16)), ("k", Array(S.T, Array(D, bf16))), ("v", Array(S.T, Array(S.DV, bf16)))), out
+    return (("q", Array(D, bf16)), ("k", Array(S.T, Array(D, bf16))), ("v", Array(S.T, Array(S.DV, bf16))), *mask), out
 
 
 HEAD_STATICS = ["T", "DN", "DR", "DV", "BN", "DOT", "SCALE", "LSE"]
 
 
-@composite("RaggedMhaHeadTrtllm", 1, HEAD_STATICS, _head_type, conformance=_CONF)
+@composite("RaggedMhaHeadTrtllm", 1, HEAD_STATICS, head_type, conformance=_CONF)
 def RaggedMhaHeadTrtllm(B, S, q, k, v):
     """One query head over the T keys its row sees: each tile's `SparseMlaDotsTrtllm_v1` units, `RaggedMhaSoftmaxTrtllm_v1`
     and `SparseMlaValuesTrtllm_v1{G = DV}`, then `SparseMlaEndTrtllm_v1{NL = 1}` or, LSE, `RaggedMhaLseEndTrtllm_v1`."""
     return head(word_steps(B), S, q, k, v)
 
 
-def heads(B, S, T: int, lse_: bool, q, k, v):
-    """Each head's `RaggedMhaHeadTrtllm_v1{T, LSE}` over its columns of k and v: NH x DV bf16, and with lse the NH lse."""
+def heads(B, S, head_defn, T: int, lse_: bool, q, k, v, *mask):
+    """Each head's ``head_defn``{T, LSE} over its columns of k and v, all on the one `mask` where there is one: NH x DV bf16, and
+    with lse the NH lse."""
     NH, D, DV = S.NH, S.DN + S.DR, S.DV
-    hd = bind(RaggedMhaHeadTrtllm, T=T, LSE=lse_, **{n: getattr(S, n) for n in HEAD_STATICS if n not in ("T", "LSE")})
+    hd = bind(head_defn, T=T, LSE=lse_, **{n: getattr(S, n) for n in HEAD_STATICS if n not in ("T", "LSE")})
     outs, lses = [], []
     for h in range(NH):
         kh = Coll(Array(T, Array(D, BF16)), strided_view(k, h * D, D, NH * D, 1, T * D))
         vh = Coll(Array(T, Array(DV, BF16)), strided_view(v, h * DV, DV, NH * DV, 1, T * DV))
-        r = B.call(hd, q[h], kh, vh)
+        r = B.call(hd, q[h], kh, vh, *mask)
         outs.append(r[0] if lse_ else r)
         if lse_:
             lses.append(r[1])
@@ -204,39 +214,37 @@ def heads(B, S, T: int, lse_: bool, q, k, v):
     return (out, array_of(lses)) if lse_ else out
 
 
-def _token_type(S, bf16=BF16, f32=F32):
+def token_type(S, mask=(), bf16=BF16, f32=F32):
+    """A query token's signature over its NH heads, `mask`'s parameters after v."""
     D = S.DN + S.DR
     out = Tuple(Array(S.NH, Array(S.DV, bf16)), Array(S.NH, f32)) if S.LSE else Array(S.NH, Array(S.DV, bf16))
     return ((("q", Array(S.NH, Array(D, bf16))), ("k", Array(S.T, Array(S.NH, Array(D, bf16)))),
-             ("v", Array(S.T, Array(S.NH, Array(S.DV, bf16))))), out)
+             ("v", Array(S.T, Array(S.NH, Array(S.DV, bf16)))), *mask), out)
 
 
-@composite("RaggedMhaTrtllm", 1, ["T", "NH"] + HEAD_STATICS[1:], _token_type, conformance=_CONF)
+@composite("RaggedMhaTrtllm", 1, ["T", "NH"] + HEAD_STATICS[1:], token_type, conformance=_CONF)
 def RaggedMhaTrtllm(B, S, q, k, v):
     """One query token's NH heads over its row's T keys (head h reads column h of k and v): `RaggedMhaHeadTrtllm_v1` each."""
-    r = heads(B, S, S.T, S.LSE, q, k, v)
+    r = heads(B, S, RaggedMhaHeadTrtllm, S.T, S.LSE, q, k, v)
     return tuple_of(*r) if S.LSE else r
 
 
-def _context_type(S, bf16=BF16):
+def context_type(S, mask=(), bf16=BF16):
+    """A token-with-context's signature, `mask`'s parameters after v."""
     D = S.DN + S.DR
     ctx = () if S.C == 0 else (("kc", Array(S.C, Array(S.NH, Array(D, bf16)))), ("vc", Array(S.C, Array(S.NH, Array(S.DV, bf16)))))
     return ((("q", Array(S.NH, Array(D, bf16))),) + ctx + (("k", Array(S.T, Array(S.NH, Array(D, bf16)))),
-                                                           ("v", Array(S.T, Array(S.NH, Array(S.DV, bf16)))))), \
+                                                           ("v", Array(S.T, Array(S.NH, Array(S.DV, bf16)))), *mask)), \
         Array(S.NH, Array(S.DV, bf16))
 
 
-@composite("RaggedMhaContextTrtllm", 1, ["C", "T", "NH", "DN", "DR", "DV", "BN", "DOT", "SCALE"], _context_type,
-           conformance=_CONF)
-def RaggedMhaContextTrtllm(B, S, q, *ops):
-    """A token at position T - 1 of its new rows with C keys of context: `MergeAttnStates_v1{NH, DV}` of its heads over the context
-    (the prefix, `RaggedMhaHeadTrtllm_v1{T = C, LSE}`; at C = 0 vLLM's (+0, -inf)) and over its new rows (the suffix)."""
-    if S.C < 0:
-        raise ValueError(f"RaggedMhaContextTrtllm: C={S.C} keys of context")
-    kc, vc, k, v = ops if S.C else (None, None, *ops)
-    suf, suf_lse = heads(B, S, S.T, True, q, k, v)
+def context(B, S, head_defn, q, ops):
+    """`MergeAttnStates_v1{NH, DV}` of a token's heads (``head_defn``{LSE}) over its C keys of context (the prefix; at C = 0 vLLM's
+    (+0, -inf)) and over its T new rows (the suffix); a mask after v holds the context's bits, then the new rows'."""
+    kc, vc, k, v, *mask = ops if S.C else (None, None, *ops)
+    suf, suf_lse = heads(B, S, head_defn, S.T, True, q, k, v, *(m[S.C:S.C + S.T] for m in mask))
     if S.C:
-        pre, pre_lse = heads(B, S, S.C, True, q, kc, vc)
+        pre, pre_lse = heads(B, S, head_defn, S.C, True, q, kc, vc, *(m[0:S.C] for m in mask))
     else:
         st = word_steps(B)
         pre = Coll(Array(S.NH, Array(S.DV, BF16)), concat([st.zero16().refs] * (S.NH * S.DV)))
@@ -244,37 +252,56 @@ def RaggedMhaContextTrtllm(B, S, q, *ops):
     return B.call(bind(MergeAttnStates, NH=S.NH, D=S.DV), pre, pre_lse, suf, suf_lse)
 
 
-def head_units(T: int, S) -> list[tuple[object, int]]:
-    """The units of one head over T keys, each Definition bound and how many of it (LSE: the end with the lse)."""
+@composite("RaggedMhaContextTrtllm", 1, ["C", "T", "NH", "DN", "DR", "DV", "BN", "DOT", "SCALE"], context_type,
+           conformance=_CONF)
+def RaggedMhaContextTrtllm(B, S, q, *ops):
+    """A token at position T - 1 of its new rows with C keys of context: `MergeAttnStates_v1{NH, DV}` of its heads over the context
+    (the prefix, `RaggedMhaHeadTrtllm_v1{T = C, LSE}`; at C = 0 vLLM's (+0, -inf)) and over its new rows (the suffix)."""
+    if S.C < 0:
+        raise ValueError(f"RaggedMhaContextTrtllm: C={S.C} keys of context")
+    return context(B, S, RaggedMhaHeadTrtllm, q, ops)
+
+
+def head_units(T: int, S, softmax) -> list[tuple[object, int]]:
+    """The units of one head over T keys but its end, ``softmax`` a tile's, each Definition bound and how many of it."""
     out: list[tuple[object, int]] = []
     BN, DN, DR, DV = (int(S[n]) for n in ("BN", "DN", "DR", "DV"))
     for t in range(-(-T // BN)):
         lo, hi = t * BN, min(T, (t + 1) * BN)
         out += [(bind(X.SparseMlaDotsTrtllm, DR=DR, DV=DN, NK=min(hi, c + X.DOT_KEYS) - c, DOT=S["DOT"]), 1)
                 for c in range(lo, hi, X.DOT_KEYS)]
-        out.append((bind(RaggedMhaSoftmaxTrtllm, NVIS=hi - lo, FIRST=t == 0, BN=BN, SCALE=S["SCALE"]), 1))
+        out.append((bind(softmax, NVIS=hi - lo, FIRST=t == 0, BN=BN, SCALE=S["SCALE"]), 1))
         out.append((bind(X.SparseMlaValuesTrtllm, NVIS=hi - lo, FIRST=t == 0, BN=BN, DOT=S["DOT"], G=DV, C=0), 1))
     return out
 
 
-def head_chain(row) -> list[tuple[object, int]]:
-    """The units a `RaggedMhaTrtllm*_v1` binding ``row`` is cut into (its body's Calls), each Definition bound and how many."""
+def chain(row, family: tuple, softmax, end) -> list[tuple[object, int]]:
+    """The units a binding ``row`` of `family` (its head, token and token-with-context Definitions) is cut into, each Definition bound
+    and how many: ``softmax`` a tile's, ``end(S, with_lse)`` a head's end bound."""
+    head_defn, token_defn, context_defn = family
     defn = getattr(row, "defn", None)
-    if defn not in (RaggedMhaHeadTrtllm, RaggedMhaTrtllm, RaggedMhaContextTrtllm):
-        raise ValueError(f"head_chain cuts a RaggedMhaTrtllm*_v1 binding, not {row!r}")
+    if defn not in family:
+        raise ValueError(f"head_chain cuts a {token_defn.name}*_v1 binding, not {row!r}")
     S = row.bindings
-    NH = 1 if defn is RaggedMhaHeadTrtllm else int(S["NH"])
-    calls = [(int(S["T"]), defn is RaggedMhaContextTrtllm or bool(S["LSE"]))]
-    if defn is RaggedMhaContextTrtllm and int(S["C"]):
+    NH = 1 if defn is head_defn else int(S["NH"])
+    calls = [(int(S["T"]), defn is context_defn or bool(S["LSE"]))]
+    if defn is context_defn and int(S["C"]):
         calls.append((int(S["C"]), True))
     out: list[tuple[object, int]] = []
     for T, with_lse in calls:
-        out += [(b, n * NH) for b, n in head_units(T, S)]
-        out.append(((bind(RaggedMhaLseEndTrtllm, DV=int(S["DV"]), SCALE=S["SCALE"]) if with_lse else
-                     bind(X.SparseMlaEndTrtllm, NL=1, DV=int(S["DV"]))), NH))
-    if defn is RaggedMhaContextTrtllm:
+        out += [(b, n * NH) for b, n in head_units(T, S, softmax)]
+        out.append((end(S, with_lse), NH))
+    if defn is context_defn:
         out.append((bind(MergeAttnStates, NH=NH, D=int(S["DV"])), 1))
     return M.merged(out)
+
+
+def head_chain(row) -> list[tuple[object, int]]:
+    """The units a `RaggedMhaTrtllm*_v1` binding ``row`` is cut into (its body's Calls), each Definition bound and how many (LSE:
+    the end with the lse)."""
+    return chain(row, (RaggedMhaHeadTrtllm, RaggedMhaTrtllm, RaggedMhaContextTrtllm), RaggedMhaSoftmaxTrtllm,
+                 lambda S, with_lse: (bind(RaggedMhaLseEndTrtllm, DV=int(S["DV"]), SCALE=S["SCALE"]) if with_lse else
+                                      bind(X.SparseMlaEndTrtllm, NL=1, DV=int(S["DV"]))))
 
 
 RAGGED_MHA_TRTLLM_COMPOSITES = [RaggedMhaSoftmaxTrtllm, RaggedMhaLseEndTrtllm, RaggedMhaHeadTrtllm, RaggedMhaTrtllm,

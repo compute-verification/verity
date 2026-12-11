@@ -91,7 +91,7 @@
    "name": "core_site",
    "manifestFile": "lake-manifest.json",
    "inherited": true,
-   "dir": "../../../../verifier/lean/../../../../site/lean",
+   "dir": "../../attester/lean/../../../../verifier/lean/../../../../site/lean",
    "configFile": "lakefile.toml"}],
  "name": "pous_verifier",
  "lakeDir": ".lake",

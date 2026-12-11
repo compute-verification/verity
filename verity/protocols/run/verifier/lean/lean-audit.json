@@ -3,7 +3,7 @@
  "roots": ["CoreComposition"],
  "layers": {
   "CoreComposition.Product": {
-   "imports": ["CoreProtocol.Protocol", "Base.Hash"],
+   "imports": ["CoreComposition.Tie", "CoreProtocol.Protocol", "Base.Hash"],
    "except": [],
    "why": "the program is code: the core interface and C-Flock's Lean, no Mathlib and nothing of Security"
   },
@@ -23,7 +23,12 @@
    "why": "the program is code: the core interface and C-Flock's Lean, no Mathlib and nothing of Security"
   },
   "CoreComposition.Tie": {
-   "imports": ["CoreComposition.Blobs"],
+   "imports": [],
+   "except": [],
+   "why": "the tie and the case are data a list reads: Lean core alone, nothing of the older composition"
+  },
+  "CoreComposition.TiedSame": {
+   "imports": ["CoreComposition.Blobs", "CoreComposition.Tie"],
    "except": [],
    "why": "the program is code: the core interface and C-Flock's Lean, no Mathlib and nothing of Security"
   }

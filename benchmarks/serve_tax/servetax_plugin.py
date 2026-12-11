@@ -219,6 +219,100 @@ class ServedIds:
             self.open.pop(r.request_id, None)
 
 
+class RecordModes:
+    """The record switched between a load's passes, for its cost read on one engine (``record_modes``, `serve_tax.py run
+    --record-modes`): the file ``file`` names the mode, which a thread of its own reads every `POLL_S`: ``off`` (the step
+    trace and the served ids record nothing), ``full`` (each trace record kept in memory and encoded on the engine thread,
+    as the trace did before ``keep``) or ``lean`` (the trace as servers build it). At each change ``sink`` gets the mode
+    left: its steps, the engine thread's seconds in the step records (``record_s``), in every trace record's emit
+    (``emit_s``, the step records' included) and in the served ids (``ids_s``), the garbage collector's collections and
+    seconds, and each record file's size. A trace so switched is no record of the serve: no replay reads it."""
+
+    POLL_S = 0.25
+    MODES = ("off", "full", "lean")
+
+    def __init__(self, file: Path, sink: Callable[[dict], None], clock: Callable[[], float] = time.perf_counter,
+                 poll: bool = True) -> None:
+        import gc
+
+        self.file, self.sink, self.clock = Path(file), sink, clock
+        self.files: list[Path] = []
+        self.mode, self.tally, self._gc_t = self._read() or "lean", self._zero(), 0.0
+        gc.callbacks.append(self._gc)
+        if poll:
+            threading.Thread(target=self._poll, name="record-modes", daemon=True).start()
+
+    @staticmethod
+    def _zero() -> dict[str, float]:
+        return dict.fromkeys(("steps", "record_s", "emit_s", "ids_s", "gc_n", "gc_gen2", "gc_s"), 0)
+
+    def _read(self) -> str | None:
+        mode = self.file.read_text().strip() if self.file.exists() else ""
+        if not mode:
+            return None
+        if mode not in self.MODES:
+            raise RuntimeError(f"{self.file}: record mode {mode!r}, not one of {self.MODES}")
+        return mode
+
+    def _gc(self, phase: str, info: dict) -> None:
+        if phase == "start":
+            self._gc_t = self.clock()
+            return
+        self.tally["gc_s"] += self.clock() - self._gc_t
+        self.tally["gc_n"] += 1
+        self.tally["gc_gen2"] += info.get("generation") == 2
+
+    def _poll(self) -> None:
+        stop = threading.Event()
+        while not stop.wait(self.POLL_S):
+            self.check()
+
+    def check(self) -> None:
+        """The file's mode applied, and the mode left told to ``sink``, where it changed."""
+        mode = self._read()
+        if mode is not None and mode != self.mode:
+            left, self.tally = self.tally, self._zero()
+            self.sink({"t": time.time(), "mode": self.mode, "next": mode, **left,
+                       "bytes": {p.name: p.stat().st_size for p in self.files if p.exists()}})
+            self.mode = mode
+
+    def _timed(self, key: str, f: Callable[..., Any]) -> Callable[..., Any]:
+        def timed(*a: Any) -> Any:
+            if self.mode == "off":
+                return None
+            t = self.clock()
+            try:
+                return f(*a)
+            finally:
+                self.tally[key] += self.clock() - t
+        return timed
+
+    def trace(self, trace: Any) -> None:
+        from verity_vllm.engine import step_trace as ST
+
+        record, emit = trace._record_step, trace._emit
+
+        def record_step(*a: Any) -> None:
+            self.tally["steps"] += 1
+            record(*a)
+
+        def emit_full(rec: dict) -> None:
+            if self.mode != "full":
+                return emit(rec)
+            if trace.clock is not None and rec["kind"] in ("arrive", "step"):
+                rec["t"] = trace.clock()
+            trace.records.append(rec)
+            trace._lines.put((ST.record_line(rec), rec["kind"] in ("step", "header", "window")))
+            return None
+
+        trace._record_step, trace._emit = self._timed("record_s", record_step), self._timed("emit_s", emit_full)
+        self.files.append(trace.path)
+
+    def ids(self, ids: ServedIds, path: Path) -> None:
+        ids.prompt, ids.sampled, ids.dropped = (self._timed("ids_s", f) for f in (ids.prompt, ids.sampled, ids.dropped))
+        self.files.append(path)
+
+
 def rows_root(window: int, data: bytes) -> bytes:
     """``data``'s root as ``rows-sha512`` rows (`step_rows.tensor_root`) under fresh salts."""
     from verity_vllm.commit import step_rows
@@ -580,14 +674,19 @@ def install(sched: Any, cfg: Mapping[str, Any]) -> list[Any]:
     out = Path(cfg["out"])
     pid = os.getpid()
     done: list[Any] = []
+    modes = RecordModes(Path(cfg["record_modes"]), _lines(out / f"record_modes.{pid}.jsonl")) if cfg.get("record_modes") else None
     if cfg.get("record"):
         path = _kept(cfg, f"step_trace.{pid}.jsonl")
         path.parent.mkdir(parents=True, exist_ok=True)
-        trace = StepTrace(path, clock=time.time, writer=True).install(sched)
+        trace = StepTrace(path, clock=time.time, writer=True, keep=False).install(sched)
+        if modes is not None:
+            modes.trace(trace)
         done.append(trace)
     hooks = Hooks(tag="serve-tax")
     if cfg.get("ids"):
         ids = ServedIds(_lines_behind(_kept(cfg, f"ids.{pid}.jsonl")))
+        if modes is not None:
+            modes.ids(ids, _kept(cfg, f"ids.{pid}.jsonl"))
 
         def keep_prompt(orig):
             def wrapped(request, *a, **kw):
