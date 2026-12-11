@@ -30,7 +30,7 @@ NO_GPU = "cpu"
 @cache
 def capability(card: str) -> tuple[int, int]:
     """Card file ``card``'s compute capability."""
-    from verity.device import compute_capability, load_card
+    from verity.site.device import compute_capability, load_card
 
     return compute_capability(load_card(card, directory=card_files()))
 

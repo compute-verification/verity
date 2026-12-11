@@ -15,7 +15,7 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 # (verity.commitments.periods.interface).
 inputs = [
           # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`), with their reader
-          "calibration/hardware/cards", "verity/device.py",
+          "calibration/hardware/cards", "verity/site/device.py",
           "verity/lean_process.py", "verity/__init__.py", "verity/errors.py", 
           "verity/protocols/proof/spot/verifier/profile.py", "verity/protocols/proof/spot",
           "verity/protocol.py", "verity/channel.py", "verity/release.py", "verity/commitments/periods",
