@@ -20,7 +20,7 @@ namespace Spot.Test.Refusals
 
 open Lean (Json)
 open Flock (V)
-open Spot.Test.Docket (V3 QE ROOT program)
+open Spot.Test.Docket (V3 QE QEF EFE ROOT program)
 
 /-- The refusal `r` gives, `ok` when it gives none. -/
 def why? {α : Type} (r : V α) : String := match r with
@@ -74,6 +74,12 @@ def evidence (log : Json) : OneStageZk.Evidence :=
 #guard why? ((Draw.take ByteArray.empty 1).run' 0) == Draw.RAN_OUT
 
 #guard why? (OneStageZk.popHeld V3 (Json.mkObj [("population", (2 : Nat))])) == OneStageZk.POPULATION_ORDER
+-- strata that interleave pass where they tile the population, and no other population
+#guard why? (OneStageZk.popHeld { V3 with program := program EFE, query := QEF } (Json.mkObj [("population", (3 : Nat))])) ==
+  "ok"
+#guard !Slots.popOk (program EFE) QEF 3
+#guard [2, 4].all fun n => why? (OneStageZk.popHeld { V3 with program := program EFE, query := QEF }
+  (Json.mkObj [("population", Lean.toJson n)])) == OneStageZk.POPULATION_ORDER
 
 #guard why? (OneStageZk.heldReadsOf { V3 with query := Json.mkObj [("name", "Q_unit"), ("params", Json.mkObj []),
   ("version", (0 : Nat))] }) == OneStageZk.HELD_QUERY_WHY

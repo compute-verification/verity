@@ -37,9 +37,10 @@ v1 audit (`OneStage`) with the verdicts computed here, from the statement's file
   else the check refuses, before any session is verified. A session whose statement sets up no table has no length to
   hold, and its own verdict rejects;
 * **population** (`popHeld`): the registration's population held to the verifier's program: under its query, the
-  program's proof blocks read stratum by stratum must be the record's `population` units in order (`Slots.popOk`), as
+  program's strata must tile the record's `population` units in some order (`Slots.popTiles`), as
   the service's run refuses at registration (`Run.run`, `population-order`), else the check refuses, before any session
-  is verified. v1's R2 holds only their count, and the session's knowledge soundness reads slot `u` as proof block `u`;
+  is verified. v1's R2 holds only their count, and the session's knowledge soundness reads slot `v` as the unit at
+  place `v` of the strata's units;
 * **public** (`publicHeld`): the public file's header held to the registration (`Record.matchesPublicBy`): its scheme,
   roots and their domains and its instance count the record's, and its `units.indices` the population's units in
   order (`indicesHeld`, `indicesHeld_of_publicHeld`), so no header written after the sample relabels an instance as
@@ -50,10 +51,10 @@ v1 audit (`OneStage`) with the verdicts computed here, from the statement's file
   `--public`, `--partition`, `--program` C and `--registered` theta's registration, the verifier's own and one `--session` a session, as `one_stage.proofs.verify` runs it
   (`verdicts`, the Flock library calls `verifyCmd` makes on that path, its last the files' ports, domains and roots,
   `Flock.PortRoots.checkOf`, and the form `Flock.Guarantees.SampledKSLiveV3` covers, or at a shared-row public file
-  `SampledKSLiveV5`'s, `Flock.KsScope.checkOf`), and a session's verdict holds only where the registration's population
-  is the circuit file's units in order (`FilePart.check`: its strata over the verifier's program and query, read stratum
-  by stratum, are its units in order, and the public file holds exactly those, so slot `u` is the file's unit `u`, as
-  `Flock.Bridge.partOf` reads it); then v1's `check` on those verdicts, one of
+  `SampledKSLiveV5`'s, `Flock.KsScope.checkOf`), and a session's verdict holds only where the registration's strata
+  tile the circuit file's units (`FilePart.check`: its strata over the verifier's program and query tile its units,
+  and the public file holds exactly those, in order, so slot `v` is the file's unit at place `v` of the strata's units,
+  as `Flock.Bridge.partOf` reads it); then v1's `check` on those verdicts, one of
   record a session (`flock-verify/<name>`). A session accepted under another program than the partition object's, proved
   units other than the evidence's `proved_units`, or a circuit, public or record file no blob holds, rejects; a rep
   file no blob holds is that session's reject, as a file `verity-verify-proof` can't read is. So does a length a session's
@@ -1487,7 +1488,9 @@ private def unitsJ (us : Array Nat) : Json := Json.mkObj [("units", Json.mkObj [
 #guard (memberT "m" #[(2, 4), (7, 8)]).sizes #[("a", #[(0, 2), (2, 5)]), ("b", #[(5, 9)])] == some #[2, 1]
 #guard (memberT "m" #[(2, 4), (7, 8)]).sizes #[("a", #[(0, 2)]), ("b", #[(2, 8)])] == some #[0, 3]
 #guard (memberT "m" #[(2, 4), (7, 8)]).sizes #[("a", #[(0, 3)]), ("b", #[(3, 7)])] == none
-#guard (memberT "m" #[(2, 4), (7, 8)]).sizes #[("a", #[(0, 1), (2, 8)]), ("b", #[(1, 2)])] == none
+#guard (memberT "m" #[(2, 4), (7, 8)]).sizes #[("a", #[(0, 1), (2, 8)]), ("b", #[(1, 2)])] == some #[3, 0]
+#guard (memberT "m" #[(2, 4), (7, 8)]).sizes #[("a", #[(0, 3), (5, 8)]), ("b", #[(3, 5)])] == some #[2, 1]
+#guard (memberT "m" #[(2, 4), (7, 8)]).sizes #[("a", #[(0, 2), (2, 8)]), ("b", #[(1, 2)])] == none
 #guard refusal ((memberT "m" #[(2, 4), (7, 8)]).heldAt #[("a", #[(0, 3)]), ("b", #[(3, 8)])] (unitsJ #[2, 3, 7])) == ""
 #guard refusal ((memberT "m" #[(2, 4), (7, 8)]).heldAt #[("a", #[(0, 3)]), ("b", #[(3, 8)])] (unitsJ #[0, 1, 2])) ==
   MEMBER_UNITS

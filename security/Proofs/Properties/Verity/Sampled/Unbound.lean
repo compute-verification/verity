@@ -17,8 +17,8 @@ The bridge (`Flock.Bridge.unbound_subset_faulty_partOf`) at the session's object
 files that hold wherever the session's deployed commitment opens (`Live.OpensUnder`) and at the files' constants (a
 constant opens to every value all of whose bits are it), a unit unbound in the transcript a witness `w` opens on the
 committed files' circuit (`Live.extract`'s reading at `w`) is faulty in the session's sampling statement under `w`, at
-the registration's proof blocks (`Live.unbound_subset_faulty_part`: V5's statement at the session, `Live.extract`'s,
-and `Flock.Bridge.partOf` over the registration's strata).
+the registration's proof blocks, at its place in the registration's order of the units (`Live.unbound_subset_faulty_part`:
+V5's statement at the session, `Live.extract`'s, and `Flock.Bridge.partOf` over the registration's order and strata).
 
 The committed files parse to the session's descriptor, unit rows and population (`Live.parsed_eq`), whose key program
 and partition are V5's at no public input ports (`Live.Cc_eq`, `Live.P_heq`, by `keyProgP_empty` and `outsOfP_empty`),
@@ -96,20 +96,20 @@ open Claims.Sampling
 /-- **The bridge, carried to the committed files' circuit**: where the committed files parse to `r` (`ho`), whose key
 circuit and partition are `C` and `P` and whose constants are `κ`, the units unbound in the transcript `val` opens on the
 files' circuit, under openings `op` of the files that hold wherever the commitment `Cm` opens under `roots` and at the
-files' constants, are within `F`, when on `C` the units unbound under any openings that hold at `κ` and wherever `val`
-opens a value are (`hgame`), and every value `val` opens passes `Cm` under `roots` (`hval`). -/
+files' constants, are at slots within `F`, when on `C` the units unbound under any openings that hold at `κ` and
+wherever `val` opens a value are (`hgame`), and every value `val` opens passes `Cm` under `roots` (`hval`). -/
 theorem unbound_subset_of_parsed {o : Option Flock.Bridge.Parsed} {r : Flock.Bridge.Parsed} (ho : o = some r)
     {C : Verity.Boolean.Circuit} (hC : Flock.Bridge.keyCircuit r.D r.hU r.n = C)
     {P : Spot.Sampling.Partition C r.n} (hP : HEq (Flock.Bridge.keyPartition r.D r.hU r.n) P)
     {κ₀ : Fin (Flock.Bridge.keyCircuit r.D r.hU r.n).N → Option Bool} {κ : Fin C.N → Option Bool} (hκ : HEq κ₀ κ)
     (hcon : ∀ g, Verity.parsedConsts (some r) g = κ₀ g)
     {H : Hash.Msg → Hash.Msg} {Cm : CommitmentScheme Bool} {roots : List Hash.Msg} {val : ℕ → Option Bool}
-    (hval : ∀ p b, val p = some b → ∃ d : Hash.Msg, Cm.Opens H roots ⟨p, b, d⟩ = true) {F : Finset ℕ}
+    (hval : ∀ p b, val p = some b → ∃ d : Hash.Msg, Cm.Opens H roots ⟨p, b, d⟩ = true) {F : Finset ℕ} {slot : ℕ → ℕ}
     (hgame : ∀ opens : (g : Fin (C.toCircuit).N) → BitVec ((C.toCircuit).w g) → Prop,
       (∀ g b, κ g = some b → opens g (BitVec.ofBool b)) →
       (∀ g b, κ g = none → val (Flock.Bridge.posOf C g) = some b → opens g (BitVec.ofBool b)) →
       (ResourceAccounting.unbound (P : Verity.Partition _ _) opens
-        (Verity.Circuit.ofBits (Flock.Bridge.openedOf C κ val))).image Fin.val ⊆ F)
+        (Verity.Circuit.ofBits (Flock.Bridge.openedOf C κ val))).image (fun u => slot u.val) ⊆ F)
     (op : (g : Fin (Flock.Bridge.Parsed.circuit o).N) → BitVec ((Flock.Bridge.Parsed.circuit o).w g) → Prop)
     (hopen : ∀ (h : (Flock.Bridge.Parsed.circuit o).N = C.N) (g : Fin (Flock.Bridge.Parsed.circuit o).N) (b : Bool)
       (d : Hash.Msg), Verity.parsedConsts o g = none →
@@ -118,7 +118,7 @@ theorem unbound_subset_of_parsed {o : Option Flock.Bridge.Parsed} {r : Flock.Bri
     (hconst : ∀ g b, Verity.parsedConsts o g = some b → ∀ v : BitVec ((Flock.Bridge.Parsed.circuit o).w g),
       (∀ i : Fin ((Flock.Bridge.Parsed.circuit o).w g), v.getLsbD i.val = b) → op g v)
     (tr : (Flock.Bridge.Parsed.circuit o).Trace) (htr : HEq tr (Flock.Bridge.traceOf r.D r.hU r.n κ₀ val)) :
-    (ResourceAccounting.unbound (Flock.Bridge.Parsed.parts o) op tr).image Fin.val ⊆ F := by
+    (ResourceAccounting.unbound (Flock.Bridge.Parsed.parts o) op tr).image (fun u => slot u.val) ⊆ F := by
   subst ho hC
   obtain rfl := eq_of_heq hP
   obtain rfl := eq_of_heq hκ
@@ -177,7 +177,7 @@ theorem κ_isInput (g : Fin A.Cc.N) (b : Bool) (h : A.κ g = some b) : (A.Cc.op 
 /-- **The unbound units are faulty at the session, at the registration's proof blocks**: under openings `op` of the
 committed files that hold wherever the session's deployed commitment opens and at the files' constants, every unit
 unbound in the transcript the witness `w` opens on the committed files' circuit is faulty in V5's statement at the
-session at `Flock.Bridge.partOf` over the registration's strata under `w`. -/
+session at `Flock.Bridge.partOf` over the registration's order and strata under `w`, at its place in that order. -/
 theorem unbound_subset_faulty_part
     (op : (g : Fin A.fileRead.circuit.N) → BitVec (A.fileRead.circuit.w g) → Prop)
     (hop : A.OpensUnder (.one A.fileRead) op)
@@ -188,17 +188,20 @@ theorem unbound_subset_faulty_part
         (cast (congrArg Verity.Circuit.Trace A.circuit_eq.symm)
           (Flock.Bridge.traceOf A.D A.hU A.n A.κ (w.val sha512Msg A.Cd
             (Flock.Bridge.stmtOf A.P A.κ (_root_.Properties.Spot.oneStageOf A.design) A.desc ⟨"", 0, []⟩
-              A.roots))))).image Fin.val ⊆
+              A.roots))))).image (fun u => (Flock.Bridge.ordOf A.desc A.qr).idxOf u.val) ⊆
       faulty sha512Msg A.Cd
         (Flock.Bridge.stmtOf A.P A.κ (_root_.Properties.Spot.oneStageOf A.design) A.desc ⟨"", 0, []⟩ A.roots)
-        (Flock.Bridge.partOf A.P A.κ (Flock.Bridge.nsOf A.desc A.qr)) w := by
+        (Flock.Bridge.partOf A.P A.κ (Flock.Bridge.ordOf A.desc A.qr) (Flock.Bridge.nsOf A.desc A.qr)) w := by
   refine unbound_subset_of_parsed A.parsed_eq A.Cc_eq A.P_heq (κ₀ := A.κ) (κ := A.κ) HEq.rfl A.consts_eq
     (H := sha512Msg) (Cm := A.Cd) (roots := A.roots)
+    (slot := fun v => (Flock.Bridge.ordOf A.desc A.qr).idxOf v)
     (val := w.val sha512Msg A.Cd
       (Flock.Bridge.stmtOf A.P A.κ (_root_.Properties.Spot.oneStageOf A.design) A.desc ⟨"", 0, []⟩ A.roots))
     (fun _ _ h => Flock.Bridge.opens_of_val h) ?_ op hop hc _ (cast_heq _ _)
   intro opens hK hO
-  exact Flock.Bridge.unbound_subset_faulty_partOf A.P A.κ (Flock.Bridge.nsOf_sum A.hpop) sha512Msg A.Cd
+  exact Flock.Bridge.unbound_subset_faulty_partOf A.P A.κ
+    ((Flock.Bridge.nsOf_sum A.hpop).trans (Flock.Bridge.ordOf_length A.hpop).symm) _
+    (Flock.Bridge.getElem?_idxOf_of_perm (Flock.Bridge.ordOf_perm A.hpop)) sha512Msg A.Cd
     (Flock.Bridge.stmtOf A.P A.κ (_root_.Properties.Spot.oneStageOf A.design) A.desc ⟨"", 0, []⟩ A.roots) rfl w
     opens A.κ_isInput hK hO
 

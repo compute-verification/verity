@@ -17,7 +17,7 @@ public import Flock.With.SetupEq
 hypotheses: `Bridge.RowsOk`, `PortRoots.dupId = false`, `RootFixesDomainL` at the public file's leaf map, and
 `Bridge.PopMatches`. The verifiers refuse every file and registration that fails them: `verify --zk` runs `Flock.PortRoots.checkOf` and then
 `Flock.KsScope.checkOf` last in its verdict (`Main.verifyCmd`), on the circuit `ProvedScope.circuitOf` reads, and the
-SPOT run refuses the registration (`Spot.Run.run`, `population-order`, `Spot.Slots.popOk`).
+SPOT run refuses the registration (`Spot.Run.run`, `population-order`, `Spot.Slots.popTiles`).
 
 `PortRoots` reads the public file as `HmOut.loadPublic` loads it, without the circuit's public input words, while V5
 reads it over them (`HmIn.loadPublic`). Both are `HmRow.loadPublic` at one circuit's ports with other output ports, and
@@ -288,7 +288,7 @@ open Classical in
 `verify --zk` at `own` accepts the transcript and the files (`LiveAcceptsKSP`: their ports row/v1, row/v2 or row-seg/v1
 rows of distinct published domains, no two registered roots one root under different domains, and the form, shared rows
 included, `KsScope` admits), the SPOT run passes the registration's population (`RunPopOk`: the descriptor `desc` and
-the query `qr` give the game's `n` units in order), and the claims relation fails, under the sampling design the verifier samples
+the query `qr` give strata that tile the game's `n` units), and the claims relation fails, under the sampling design the verifier samples
 under from the registration (`Bridge.SamplesUnder`), no Bernoulli sampling design (`Bridge.NotBernoulli`), at `δ` that sampling design's own miss
 of `B`, as in `SampledKSLiveV5`. It has none of `SampledKSLiveV5R`'s hypotheses `RowsOk`, `dupId = false`, `RootFixesDomainL` and
 `PopMatches`; the game's `n` is the public file's population (`pub.n = n`). It reads the circuit file as
@@ -353,15 +353,15 @@ def SampledKSLiveV5Accepted : Prop :=
     -- the sampling design's design, the registration's strata, and the sampling design's own miss of `B`
     let r := Properties.Spot.oneStageOf samplingDesign
     let ns := Bridge.nsOf desc qr
-    let δ : ℝ := (Bridge.designOf r).Pa (Bridge.partOf P κ ns) B
+    let δ : ℝ := (Bridge.designOf r).Pa (Bridge.partOf P κ (Bridge.ordOf desc qr) ns) B
     -- cr/sha-512 for the knowledge finders of each table the prover's session runs
     (∀ ω j, TableCRZ execArith hs512 (planZHJP dj y₀ (L.draw ω) (reg σ)) j
       (zcStrat execArith hs512 (planZHJP dj y₀) (cont σ ω)) qF qS) →
     -- ecr/sha-512 for the prover's link finders
     LinkCRZC execArith hs512 P (planZHJP dj y₀) (tabZHJP dj y₀) vb (reg σ) (cont σ) k Rw M t' →
     prob (fun o => (Bridge.LiveAcceptsKSP I own o ∧ Bridge.RunPopOk desc qr n) ∧
-        ¬ Claims.Sampling.RelS Claims.Sampling.sha512Msg Cd δ (Bridge.stmtOf P κ r desc q roots) (Bridge.partOf P κ ns)
-          (Bridge.witDep Cc Cd Claims.Sampling.sha512Msg roots Xr))
+        ¬ Claims.Sampling.RelS Claims.Sampling.sha512Msg Cd δ (Bridge.stmtOf P κ r desc q roots)
+          (Bridge.partOf P κ (Bridge.ordOf desc qr) ns) (Bridge.witDep Cc Cd Claims.Sampling.sha512Msg roots Xr))
         (auditLive L Reg (liveOfZJ dg (planZHJP dj y₀) N wr)) τ ≤
       ENNReal.ofReal δ +
         ksAvgStrictZ (planZHJP dj y₀) L k qF qS (reg σ) +
@@ -371,7 +371,7 @@ def SampledKSLiveV5Accepted : Prop :=
 
 /-- **V5's bound under the roots guard gives `SampledKSLiveV5Accepted`**: at files and a registration that pass the
 verifiers' checks they give `SampledKSLiveV5R`'s hypotheses (`rowsOk_of_scopeOkH`, `v5Files_of_checksStmt` at
-`pub.n = n`, `popMatches_of_popOk`), and the accepted event is inside its; at files that fail, it is empty. -/
+`pub.n = n`, `popMatches_of_popTiles`), and the accepted event is inside its; at files that fail, it is empty. -/
 theorem sampledKSLiveV5Accepted_of (h : SampledKSLiveV5R) : SampledKSLiveV5Accepted := by
   intro n Reg I own ht D hD hU pi hpi pub hpub hscope hn desc qr lj tb samplingDesign kd hlaw hb hdiv dj S₀ d₀ y₀ wr dg N Ω _ _ Lb
     src hA3 hTags hCust k Rw M hk hRw hM ρ hρ hr t' ht' B τ qF qS q L P vb σ Xr Cc Lm rows roots Cd κ r ns δ hT hL
@@ -384,7 +384,7 @@ theorem sampledKSLiveV5Accepted_of (h : SampledKSLiveV5R) : SampledKSLiveV5Accep
     obtain ⟨hdup, hroots⟩ := v5Files_of_checksStmt ((zkTags_typed I).trans ht) hD hpub hn hck hks
     exact (prob_mono (fun o ho => ⟨ho.1.1.1, ho.2⟩) _ τ).trans
       (h n Reg I own ht D hD hU pi hpi pub hpub hscope
-        (Bridge.rowsOk_of_scopeOkH hscope) hdup hroots desc qr (Bridge.popMatches_of_popOk hp hpo) lj tb samplingDesign kd hlaw hb
+        (Bridge.rowsOk_of_scopeOkH hscope) hdup hroots desc qr (Bridge.popMatches_of_popTiles hp hpo) lj tb samplingDesign kd hlaw hb
         hdiv dj S₀ d₀ y₀ wr dg N Ω Lb src hA3 hTags hCust k Rw M hk hRw hM ρ hρ hr t' ht' B τ qF qS q hT hL)
   · exact (prob_mono (q := fun _ => False) (fun o ho => hc ⟨⟨ho.1.1.2.1, ho.1.1.2.2⟩, ho.1.2⟩) _ τ).trans
       ((prob_false _ τ).le.trans zero_le)

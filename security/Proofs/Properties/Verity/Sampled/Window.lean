@@ -315,7 +315,8 @@ noncomputable def hidingTerm (_ : ExecutionPhase) : ℝ≥0∞ := 2 * (maxLeaves
 
 /-- The sampling design's own miss of a set `B` of the population's proof blocks (`JointAuditV5.pa`). -/
 noncomputable def pa (B : Finset (Fin W.nJ)) : ℝ :=
-  (_root_.Properties.Spot.oneStageOf W.samplingDesign).Pa W.ns (B.map Fin.valEmbedding)
+  (_root_.Properties.Spot.oneStageOf W.samplingDesign).Pa W.ns
+    (Flock.Bridge.slotsOf (Flock.Bridge.slotOrder W.samplingDesign W.nJ) (B.map Fin.valEmbedding))
 
 /-- **The sample's term**: the most the sampling design misses of any set of more than an `ε` share of the
 population's proof blocks, `JointShareV5`'s. -/

@@ -21,7 +21,8 @@ and `Q_call` v1 at `X <= 16`, and the programs this protocol builds for the temp
   out; a `Q_word` proof block's are its cut's), as is one with a template of no gate. `ranges`, `units` and `strata` read their
   proof blocks in canonical order (node order, then member, for a template query; Call order, then the Call's own, for
   `Q_word` and `Q_call`), and `unit_gates` gives
-  each proof block's root gates. `in_order` holds when the proof blocks read stratum by stratum are the population in order.
+  each proof block's root gates. `tiles` holds when the strata's ranges tile the population in some order, and `in_order`
+  when the proof blocks read stratum by stratum are the population in order.
   `fanout` gives a template query's fan-out F, at least the most proof blocks one group joined by reads of each other's
   results holds, and `shared_inputs` the run Input nodes its proof blocks don't each read alone, both a root node at a
   time (R8, `registration.check`).
@@ -83,10 +84,33 @@ def unit_gates(program: Program, query: Mapping[str, Any]) -> list[tuple[int, in
     return out
 
 
+def tiles_to(ranges: Sequence[Sequence[int]], n: int) -> bool:
+    """`Slots.tilesTo`: the ranges ``[lo, hi)``, read in the order of their starts, chain ``0, ..., n - 1``: each nonempty
+    one starts where the last ended, and the last ends at `n`."""
+    at = 0
+    for lo, hi in sorted(ranges, key=lambda r: r[0]):
+        if hi > lo:
+            if lo != at:
+                return False
+            at = hi
+    return at == n
+
+
+def tiles(program: Program, query: Mapping[str, Any], n: int) -> bool:
+    """`Slots.popTiles`: `query` applies to `program`, its strata's ranges (`strata`) tile ``0, ..., n - 1`` in some order
+    (`tiles_to`), and every one of those proof blocks has its gates (`unit_gates`). The one-stage run refuses a docket
+    whose program and query fail it (`population-order`)."""
+    try:
+        ss, gates = strata(program, query), unit_gates(program, query)
+    except (QueryRefused, ValueError):
+        return False
+    return tiles_to([r for _t, rs in ss for r in rs], n) and n <= len(gates)
+
+
 def in_order(program: Program, query: Mapping[str, Any], n: int) -> bool:
-    """`Slots.popOk`: `query` applies to `program`, every proof block has its gates (`unit_gates`), and the proof blocks read stratum by
-    stratum (`strata`) are `0, ..., n - 1` in order, so slot `u` is proof block `u`. The run refuses a docket whose program
-    and query fail it (`population-order`): the sampled audit's knowledge soundness reads slot `u` as the game's proof block `u`."""
+    """`Slots.popOk`, the two-stage variant's check: `query` applies to `program`, every proof block has its gates
+    (`unit_gates`), and the proof blocks read stratum by stratum (`strata`) are `0, ..., n - 1` in order, so slot `u` is
+    proof block `u`."""
     try:
         ss, gates = strata(program, query), unit_gates(program, query)
     except (QueryRefused, ValueError):
@@ -255,6 +279,6 @@ def _merged(rs: Sequence[tuple[int, int]]) -> list[tuple[int, int]]:
     return out
 
 
-__all__ = ["template_id", "FORMAT", "QueryRefused", "digest", "evaluate", "fanout", "in_order", "is_template_query", "partition",
+__all__ = ["template_id", "FORMAT", "QueryRefused", "digest", "evaluate", "fanout", "in_order", "tiles", "tiles_to", "is_template_query", "partition",
            "program_digest", "program_sha512", "ranges", "run_inputs", "shared_inputs", "strata", "template_instance_query",
            "template_instances_query", "unit_gates", "units", "within", "QUERY_X"]

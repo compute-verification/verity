@@ -155,7 +155,7 @@ structure Live where
   desc : Hash.Msg
   /-- the registration's query -/
   qr : Lean.Json
-  /-- the registration's population is the public file's proof blocks, in order -/
+  /-- the registration's population's strata tile the public file's proof blocks -/
   hpop : Flock.Bridge.PopMatches desc qr n
   /-- the registration's sampling-design object and work table -/
   lj : Lean.Json

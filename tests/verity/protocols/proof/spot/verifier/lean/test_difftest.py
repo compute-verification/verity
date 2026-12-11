@@ -1177,7 +1177,8 @@ def slots(j):
 
 def pop_order(j):
     """`Slots.popOk` as it runs (`Slots.popOkRanges`: the strata's segments chain `0, ..., n - 1` and every unit has its
-    gates) and as it is stated (the layout's population is units `0, ..., n - 1` in slot order): both `partition.in_order`."""
+    gates) and as it is stated (the layout's population is units `0, ..., n - 1` in slot order): both `partition.in_order`;
+    and `Slots.popTiles` (`partition.tiles`: the strata's segments tile `0, ..., n - 1` in some order)."""
     j = _json(j)
     if not isinstance(j, dict):
         raise D.Reject("not an object")
@@ -1191,7 +1192,7 @@ def pop_order(j):
     if sha not in PROGRAMS:
         raise RuntimeError(f"the strategy drew a descriptor this file has no program for: {sha[:16]}")
     ok = P.in_order(PROGRAMS[sha], query, n)
-    return {"layout": ok, "ranges": ok}
+    return {"layout": ok, "ranges": ok, "tiles": P.tiles(PROGRAMS[sha], query, n)}
 
 
 def public_units(j):
@@ -1626,8 +1627,9 @@ def run(j):
     """`Run.run`: a `Stream`'s run of one docket from its public check through its verdict, the pieces above in its
     order. `register`: `check_public` on the values and declared items, the population, R1-R7 under
     `service.selection_sampling_design` over it (a rate sampling design's count of none or more than N: `rate`), a bernoulli sampling design at
-    any p (`service.bernoulli`: `bernoulli`), a program whose units read stratum by stratum are not its N in order
-    (`partition.in_order`: `population-order`), and the receipt; `select`: a closure map refused (`closure`), then the
+    any p (`service.bernoulli`: `bernoulli`), a program whose strata don't tile its N units (`partition.tiles`), or
+    under a two-stage rule whose units read stratum by stratum are not its N in order (`partition.in_order`):
+    `population-order`, and the receipt; `select`: a closure map refused (`closure`), then the
     sample from the source's bytes (`select`), the challenger's coins with their evidence when it read any, held to
     the run's `family`, its challenger key (`key`) and its copy of main's history (`main`) (`_coins_code`: code `coins`,
     or `family`; a `coin_source` other than the challenger is refused
@@ -1691,7 +1693,7 @@ def run(j):
         return {"codes": list(codes), "step": "register"}
     if service.bernoulli(sampling_design):
         return {"codes": ["bernoulli"], "step": "register"}
-    if not P.in_order(p["program"], p["query"], n):
+    if not (P.in_order if isinstance(rule, service.TwoStage) else P.tiles)(p["program"], p["query"], n):
         return {"codes": ["population-order"], "step": "register"}
     receipt = _receipt(rec, j["challenger"], j["received"])
     try:
@@ -2572,9 +2574,6 @@ INDICES_WHY = ("public file: its units.indices are not the registration's popula
 #: `OneStageZk.NO_CHALLENGER`
 NO_CHALLENGER = ("the parameters name no challenger: the draw's coins are the auditor's challenger's signed release "
                  "(challenger, with window_root), never the prover's record")
-#: `OneStageZk.POPULATION_ORDER`
-POPULATION_ORDER = ("population-order: the program's proof blocks under the query are not the registration's "
-                    "population units in order")
 #: `OneStageZk.sessionTables`: the tables of the one session v2 reads, its statement's (`proofs.STATEMENT`) one
 V2_TABLES = ["circuit"]
 #: A stand-in circuit file: v2 reads its META alone, for the lookups it holds the blobs' tables to (`OneStageZk.tablesHeld`)
@@ -2774,24 +2773,26 @@ def _audit_v1_accepts(s: Setup, seed: str, server) -> tuple:
     return rec, ch, base, params
 
 
-def test_v2_refuses_a_population_out_of_order(server, server_v2):
-    """v2 refuses a docket whose program's proof blocks, read stratum by stratum, are not its population's units
-    in order (`OneStageZk.popHeld`, `Slots.popOk`), before any session is verified, as the service's run refuses it at
-    docket (`population-order`): the session's knowledge soundness reads slot `u` as proof block `u`. v1, whose
-    R2 holds only the population's count, accepts the same audit on its verdicts. `SETUPS[4]` and `SETUPS[5]` are out
-    of order (`test_the_run_refuses_a_population_out_of_order`); `BLOCKED`'s audit goes on to its session's
-    verdict."""
+def test_v2_takes_a_population_its_strata_tile_in_any_order(server, server_v2):
+    """v2 holds a docket's population to its program's strata (`OneStageZk.popHeld`, `Slots.popTiles`), before any
+    session is verified, as the service's run does at docket (`population-order`): strata that interleave pass where
+    they tile the population, and the session's knowledge soundness reads slot `v` as the unit at place `v` of the
+    strata's units. `SETUPS[4]` and `SETUPS[5]` interleave (`test_the_run_takes_strata_that_tile_the_population`), and
+    their audits go past the population to the next check, the derivation of a block of their partition object, which
+    has none; `BLOCKED`'s goes on to its session's verdict. `Spot.Test.Refusals` pins the refusal of a population the
+    strata don't tile."""
     circuit = STAND_IN_CIRCUIT
-    for s, ok in ((SETUPS[4], False), (SETUPS[5], False), (BLOCKED, True)):
-        assert P.in_order(s.program, s.query, s.population) is ok, s.templates
+    after = {False: "proofs: restrict: the partition object has no blocks", True: "verdict flock-verify/s did not accept"}
+    for s, in_order in ((SETUPS[4], False), (SETUPS[5], False), (BLOCKED, True)):
+        assert P.tiles(s.program, s.query, s.population), s.templates
+        assert P.in_order(s.program, s.query, s.population) is in_order, s.templates
         rec, ch, base, params = _audit_v1_accepts(s, f"v2-order-{s.templates}", server)
         public, record = _public_of(rec), D.canonical(ch.trees[0].record).encode()
         v2 = base | {"proofs": {"sessions": [{"name": "s", "record": _sha(record), "reps": {}}]}, "sessions": ["s"]}
         case = {"blobs": [circuit.hex(), public.hex(), record.hex()], "commitment": _hex(rec), "evidence": _hex(v2),
                 "params": params | {"proofs": {"public": _sha(public), "registered": None}}}
         out = server_v2.exchange(_json(case))
-        want = "verdict flock-verify/s did not accept" if ok else f"proofs: {POPULATION_ORDER}"
-        assert (out["verdict"], out["reason"]) == ("reject", want), (s.templates, out)
+        assert (out["verdict"], out["reason"]) == ("reject", after[in_order]), (s.templates, out)
 
 
 def test_the_per_member_form_as_written_is_what_v2_parses_and_its_check_reads(tmp_path, server, server_v2):
@@ -5239,7 +5240,8 @@ def test_the_population_order_from_the_ranges_is_the_layouts(pieces):
     """`Slots.popOk`, which runs from the ranges (`Slots.popOkRanges`), is its statement read off the layout's population,
     and the Python's (`partition.in_order`), at the docket's `n` and either side of it: on 2,000 units in seven root
     batches, whose strata put units apart and so fail it, on one batch of each of those templates, which passes at `n`
-    only, and on `SETUPS`, out of order and in order."""
+    only, and on `SETUPS`, out of order and in order. `Slots.popTiles` (`partition.tiles`) passes on each at `n` only:
+    strata that put units apart still tile them."""
     apart = PN.mixed_population_program([(DEEP, 300), (PAIR, 250), (NEST, 400), (DEEP, 170), (QUAD, 500), (NEST, 90),
                                         (PAIR, 290)])
     blocks = PN.mixed_population_program([(DEEP, 470), (PAIR, 540), (NEST, 490), (QUAD, 500)])
@@ -5251,8 +5253,9 @@ def test_the_population_order_from_the_ranges_is_the_layouts(pieces):
         PROGRAMS[PO.program_sha512(program)] = program
         for m, want in ((n, ok), (n - 1, False), (n + 1, False)):
             case = {"population": m, "program": _json(codec.encode_program(program)), "query": query}
-            assert pop_order(copy.deepcopy(case)) == {"layout": want, "ranges": want}, (m, want)
-            assert D.replay(POP_ORDER, case, pieces) == ("output", D.canonical({"layout": want, "ranges": want})), (m, want)
+            out = {"layout": want, "ranges": want, "tiles": m == n}
+            assert pop_order(copy.deepcopy(case)) == out, (m, out)
+            assert D.replay(POP_ORDER, case, pieces) == ("output", D.canonical(out)), (m, out)
 
 
 #: Units of the toy and the real-template populations `unit_gates` is held to its walk at: L5's population on one
@@ -6780,22 +6783,21 @@ def test_the_audit_refuses_what_soundness_does_not_cover(server, server_v2):
             assert not (out["reason"] or "").startswith("params: "), (kind, out)
 
 
-def test_the_run_refuses_a_population_out_of_order(pieces):
-    """A docket whose program's units, read stratum by stratum, are not its N units in order is refused at its
-    docket (`population-order`, `Slots.popOk`), Lean's the Python's whole: `SETUPS[4]` puts PAIR's units 0, 3 and 4
-    in one stratum ahead of TRIPLE's 1 and 2, and `SETUPS[5]`'s Calls put PAIR's units 0 and 4 ahead of the Fork's. The
-    sampled audit's knowledge soundness reads slot `u` as unit `u`. Programs whose strata are blocks in order go on."""
+def test_the_run_takes_strata_that_tile_the_population(pieces):
+    """A one-stage docket's program's strata need only tile its N units (`population-order`, `Slots.popTiles`), Lean's
+    the Python's whole: `SETUPS[4]` puts PAIR's units 0, 3 and 4 in one stratum ahead of TRIPLE's 1 and 2, and
+    `SETUPS[5]`'s Calls put PAIR's units 0 and 4 ahead of the Fork's, so neither is its units in order, and both go on
+    past the docket, as programs whose strata are blocks in order do. The sampled audit's knowledge soundness reads
+    slot `v` as the unit at place `v` of the strata's units. A population one past the units is refused."""
     source = hashlib.shake_256(b"run").hexdigest(600)
-    for s, ok in ((SETUPS[4], False), (SETUPS[5], False), (SETUPS[3], True), (SETUPS[2], True), (SETUPS[6], True)):
-        assert P.in_order(s.program, s.query, s.population) is ok, s.templates
+    for s, in_order in ((SETUPS[4], False), (SETUPS[5], False), (SETUPS[3], True), (SETUPS[2], True), (SETUPS[6], True)):
+        assert P.in_order(s.program, s.query, s.population) is in_order, s.templates
+        assert P.tiles(s.program, s.query, s.population), s.templates
         case = _run_case(_v1_audit("subset", s), source, 2, ["credited"])
         out = run(copy.deepcopy(case))
         assert D.replay(RUN, case, pieces) == ("output", D.canonical(out)), out
-        if ok:
-            assert out.get("codes") != ["population-order"], out
-        else:
-            assert (out.get("step"), out.get("codes")) == ("register", ["population-order"]), out
-    assert not P.in_order(SETUPS[3].program, SETUPS[3].query, SETUPS[3].population + 1)
+        assert out.get("codes") != ["population-order"], out
+    assert not P.tiles(SETUPS[3].program, SETUPS[3].query, SETUPS[3].population + 1)
 
 
 #: The public files Flock's producers wrote, recorded in `tests/verity/protocols/proof/flock/prover`' fetched fixtures

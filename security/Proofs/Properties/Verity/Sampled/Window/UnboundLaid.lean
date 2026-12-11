@@ -41,7 +41,7 @@ theorem fileRead_units (hc : m.Checked) : m.fileRead.units = m.n :=
 /-- **A member's incorrect proof blocks are among its proof blocks.** -/
 theorem lt_of_mem_faulty {Xv : Fin m.Cc.N → Bool} {v : ℕ} (h : v ∈ m.faulty Xv) : v < m.n := by
   have hv : v < m.blocks.blocks.length := Finset.mem_range.1 (Finset.mem_filter.1 h).1
-  have hl : m.blocks.blocks.length = m.n := Flock.Bridge.blocks_length_partOf m.P (ns := [m.n]) (by simp)
+  have hl : m.blocks.blocks.length = m.n := Flock.Bridge.blocks_length_partOf m.P (ord := List.range m.n) (ns := [m.n]) (by simp) (by simp)
   rwa [hl] at hv
 
 end MemberV5

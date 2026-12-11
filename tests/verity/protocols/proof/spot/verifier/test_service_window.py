@@ -67,6 +67,19 @@ def _gathered(counts=COUNTS) -> Program:
                         counts=(n0, n1)))
 
 
+def _interleaved(a: int = 1, n1: int = 8, b: int = 1) -> Program:
+    """The window in a form whose ranges interleave: PAIR's ``a`` instances, TRIPLE's ``n1``, then PAIR's ``b``."""
+    def signature(S_):
+        return ((("0.x", Array(a, Array(2, Bits(8)))), ("1.x", Array(n1, Array(3, Bits(8)))),
+                 ("2.x", Array(b, Array(2, Bits(8))))), Tuple(Array(a, Bits(8)), Array(n1, Bits(8)), Array(b, Bits(8))))
+
+    def body(B, S_, x0, x1, x2):
+        return coll_concat(signature(S_)[1], [B.batch(PAIR, x0, axes=(0,)), B.batch(TRIPLE, x1, axes=(0,)),
+                                              B.batch(PAIR, x2, axes=(0,))])
+    return Program(bind(CompositeDefinition("ServiceTestInterleaved", 0, ("counts",), signature, body, register=False),
+                        counts=(a, n1, b)))
+
+
 def _ports(counts=COUNTS, values=(), program=None) -> dict:
     part = P.partition(program or _program(counts, values=values), QUERY)
     n = sum(counts.values())
@@ -159,8 +172,8 @@ def test_a_window_in_another_form_runs_on_the_challengers_own_copy_of_it():
     scan registers its generator form) runs to an accepted outcome by the Lean run on a stream given the challenger's
     own copy of that form (`Stream(program=)`), whose digest names it; a stream without it builds the mixed population and
     refuses the docket (`R2-program`, `R2-partition`), and the stream with it refuses a docket of the mixed
-    population (`R2-program`) and counts that aren't its form's ranges (`population`). A form is a window's, of its
-    templates, one range each, in its order: refused with one template, values or another order."""
+    population (`R2-program`) and counts that aren't its form's ranges (`population`). A form is a window's, its ranges its
+    templates', each first met in its order: refused with one template, values or another order."""
     gathered = _gathered()
     rec, ports = _record(form=gathered), _ports(program=gathered)
     assert {"R2-program", "R2-partition"} <= set(_refused(lambda: _stream().register(rec, ports, counts=COUNTS)))
@@ -181,9 +194,20 @@ def test_a_window_in_another_form_runs_on_the_challengers_own_copy_of_it():
     for unit, spec, kw, why in ((PAIR, pair_spec(), {}, "takes no values"),
                                 (WINDOW, _spec(), {"values": (VALUE,)}, "takes no values"),
                                 (WINDOW, _spec(), {"program": PN.mixed_population_program([(TRIPLE, 9), (PAIR, 1)])},
-                                 "one range a template")):
+                                 "ranges of its templates")):
         with pytest.raises(ValueError, match=why):
             FC.Stream(spec, unit, budget=2, delta=DELTA, challenger="c", **{"program": gathered, **kw})
+
+
+def test_a_window_in_a_form_whose_ranges_interleave_is_the_streams_program_at_each_templates_whole_count():
+    """A form whose ranges interleave (`_interleaved`: PAIR, TRIPLE, PAIR) is a window's program, its templates first
+    met in the window's order, and the stream builds it at counts that are each template's units over all its ranges,
+    never at one range's."""
+    form = _interleaved()
+    stream = FC.Stream(_spec(), WINDOW, budget=2, delta=DELTA, challenger="challenger-test", clock=Clock(), program=form)
+    pair, triple = P.template_id(PAIR), P.template_id(TRIPLE)
+    assert stream._program(10, {pair: 2, triple: 8}) is form
+    assert stream._program(10, {pair: 1, triple: 9}) is None
 
 
 def test_a_tied_window_runs_to_an_accepted_outcome_by_the_lean_run():

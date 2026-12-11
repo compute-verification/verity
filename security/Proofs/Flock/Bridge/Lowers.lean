@@ -49,8 +49,8 @@ import Std.Tactic.BVDecide.Normalize.Prop
 evaluates to its constant. So the claims program of a statement is `progOf C κ`, defined from the parsed circuit, and its unit `u` computes what `C` computes there; `faulty_card_le_incorrectRegZ` reads
 it at `b u := unitGates P u`. It is `lowers_of` at `C.eval Xv`, which holds at any wire values that apply the unit's
 gates, on committed values given only where the unit reads from outside or commits (`correct_of_local`, at a unit's
-local evaluation). Slot `u` of `partOf P κ ns`, at any strata `ns` that sum to `n`
-(`blocks_partOf_getElem?`), is that proof block followed by the
+local evaluation). The slot of `partOf P κ ord ns` at `u`'s place in `ord`, at any strata `ns` that sum to `ord`'s
+length (`blocks_partOf_getElem?`), is that proof block followed by the
 position of each input `u` owns, which reads nothing and is on every boundary, so the slot's values are the unit's
 alone (`ref_blockOf`), and it is correct exactly when the unit's gates are and each owned input is opened
 (`correct_blockOf`).
@@ -586,29 +586,64 @@ theorem wireAt_posOf (d g : Fin C.N) : wireAt C d (posOf C g) = g := by
 
 /-! ## Unit `u`'s slot -/
 
-/-- `partOf P κ ns`'s one class: its strata, the population's proof blocks cut into runs of lengths `ns`. -/
-theorem classes_partOf {n : ℕ} (P : Partition C n) (ns : List ℕ) :
-    (partOf P κ ns).classes = [ns.splitLengths ((List.finRange n).map (blockOf P κ))] := rfl
+/-- `partOf P κ ord ns`'s one class: its strata, the proof blocks of `ord`'s units cut into runs of lengths `ns`. -/
+theorem classes_partOf {n : ℕ} (P : Partition C n) (ord ns : List ℕ) :
+    (partOf P κ ord ns).classes = [ns.splitLengths (ord.map (blockAt P κ))] := rfl
 
-/-- At strata that sum to `n`, the strata hold the population's proof blocks in order. -/
-theorem flatten_strata_partOf {n : ℕ} (P : Partition C n) {ns : List ℕ} (hns : ns.sum = n) :
-    (ns.splitLengths ((List.finRange n).map (blockOf P κ))).flatten = (List.finRange n).map (blockOf P κ) :=
+/-- At strata that sum to `ord`'s length, the strata hold `ord`'s units' proof blocks in order. -/
+theorem flatten_strata_partOf {n : ℕ} (P : Partition C n) {ord ns : List ℕ} (hns : ns.sum = ord.length) :
+    (ns.splitLengths (ord.map (blockAt P κ))).flatten = ord.map (blockAt P κ) :=
   List.flatten_splitLengths _ _ (by simp [hns])
 
-/-- At strata that sum to `n`, the one class's strata have the sizes `ns`. -/
-theorem strataSizes_partOf {n : ℕ} (P : Partition C n) {ns : List ℕ} (hns : ns.sum = n) :
-    Claims.Sampling.strataSizes (ns.splitLengths ((List.finRange n).map (blockOf P κ))) = ns :=
+/-- At strata that sum to `ord`'s length, the one class's strata have the sizes `ns`. -/
+theorem strataSizes_partOf {n : ℕ} (P : Partition C n) {ord ns : List ℕ} (hns : ns.sum = ord.length) :
+    Claims.Sampling.strataSizes (ns.splitLengths (ord.map (blockAt P κ))) = ns :=
   List.map_splitLengths_length _ _ (by simp [hns])
 
-theorem blocks_partOf {n : ℕ} (P : Partition C n) {ns : List ℕ} (hns : ns.sum = n) :
-    (partOf P κ ns).blocks = (List.finRange n).map (blockOf P κ) := by
+theorem blocks_partOf {n : ℕ} (P : Partition C n) {ord ns : List ℕ} (hns : ns.sum = ord.length) :
+    (partOf P κ ord ns).blocks = ord.map (blockAt P κ) := by
   simp only [Claims.Sampling.Partition.blocks, classes_partOf, List.flatten_cons, List.flatten_nil, List.append_nil]
   exact flatten_strata_partOf P hns
 
-/-- Slot `u` of `partOf P κ ns` is unit `u`'s proof block. -/
-theorem blocks_partOf_getElem? {n : ℕ} (P : Partition C n) {ns : List ℕ} (hns : ns.sum = n) (u : Fin n) :
-    (partOf P κ ns).blocks[u.val]? = some (blockOf P κ u) := by
-  simp [blocks_partOf P hns]
+/-- Slot `v` of `partOf P κ ord ns` is the proof block of the unit at place `v` of `ord`. -/
+theorem blocks_partOf_getElem? {n : ℕ} (P : Partition C n) {ord ns : List ℕ} (hns : ns.sum = ord.length) {v : ℕ}
+    (u : Fin n) (hv : ord[v]? = some u.val) : (partOf P κ ord ns).blocks[v]? = some (blockOf P κ u) := by
+  rw [blocks_partOf P hns, List.getElem?_map, hv]
+  simp [blockAt, u.isLt]
+
+/-- Unit `u` is at place `u` of `List.range n`. -/
+theorem range_getElem? {n : ℕ} (u : Fin n) : (List.range n)[u.val]? = some u.val := by
+  simp [u.isLt]
+
+theorem getElem?_getD {ord : List ℕ} {v : ℕ} (hv : v < ord.length) : ord[v]? = some (ord.getD v 0) := by
+  rw [List.getD_eq_getElem _ _ hv]
+  exact List.getElem?_eq_getElem hv
+
+/-- In an order of the units `0, …, n − 1`, each place holds a unit below `n`. -/
+theorem getD_lt_of_perm {ord : List ℕ} {n : ℕ} (hord : ord.Perm (List.range n)) {v : ℕ} (hv : v < ord.length) :
+    ord.getD v 0 < n := by
+  rw [List.getD_eq_getElem _ _ hv]
+  exact List.mem_range.1 (hord.subset (List.getElem_mem hv))
+
+/-- In an order of the units `0, …, n − 1`, two places hold the same unit only if they are one place. -/
+theorem getD_injOn_of_perm {ord : List ℕ} {n : ℕ} (hord : ord.Perm (List.range n)) :
+    Set.InjOn (fun v => ord.getD v 0) {v | v < ord.length} := by
+  intro a ha b hb h
+  have hnd : ord.Nodup := hord.nodup_iff.2 List.nodup_range
+  simp only [Set.mem_setOf_eq] at ha hb
+  simp only [List.getD_eq_getElem _ _ ha, List.getD_eq_getElem _ _ hb] at h
+  exact (hnd.getElem_inj_iff).1 h
+
+/-- In an order of the units `0, …, n − 1`, each unit is at its place `ord.idxOf u`, and no two share one. -/
+theorem getElem?_idxOf_of_perm {ord : List ℕ} {n : ℕ} (hord : ord.Perm (List.range n)) (u : Fin n) :
+    ord[ord.idxOf u.val]? = some u.val :=
+  List.getElem?_idxOf (hord.mem_iff.2 (List.mem_range.2 u.isLt))
+
+theorem idxOf_injOn_of_perm {ord : List ℕ} {n : ℕ} (hord : ord.Perm (List.range n)) {a b : ℕ} (ha : a < n)
+    (hb : b < n) (h : ord.idxOf a = ord.idxOf b) : a = b := by
+  have hga := List.getElem?_idxOf (hord.mem_iff.2 (List.mem_range.2 ha))
+  rw [h, List.getElem?_idxOf (hord.mem_iff.2 (List.mem_range.2 hb))] at hga
+  exact (Option.some.inj hga).symm
 
 theorem mem_insOf {n : ℕ} {P : Partition C n} {u : Fin n} {g : Fin C.N} :
     g ∈ insOf P κ u ↔ C.op g = .input ∧ κ g = none ∧ owner P g = some u := by
