@@ -223,12 +223,12 @@ UNREAD_NAMES = {
 
 
 def own_files(pkg: str, files: list[str]) -> list[str]:
-    """The package's tracked files, less those of the Lake packages nested in it and those `UNREAD_NAMES` names. A lock
-    whose `own` lists globs (relative to the package) keeps only the files they match, and its `CONFIG` files: a package
-    whose directory holds other code (`core_spec` at `verity/protocols/`) states the files it reads."""
+    """The package's tracked files, less those of the Lake packages nested in it and those `UNREAD_NAMES` names. A package
+    with packages nested in it may state its files: a lock whose `own` lists globs (relative to the package) keeps only
+    the files they match, and its `CONFIG` files (`core_spec` at `verity/protocols/`). Any other lock is not read."""
     nested = {f.rsplit("/", 1)[0] + "/" for f in files if f.startswith(pkg + "/") and f.rsplit("/", 1)[-1] in ("lakefile.toml", "lakefile.lean")
               and f.rsplit("/", 1)[0] != pkg}
-    own = stated_own(ROOT / pkg / "lean-audit.json")
+    own = stated_own(ROOT / pkg / "lean-audit.json") if nested else None
     return [f for f in files if f.startswith(pkg + "/") and not any(f.startswith(n) for n in nested)
             and not any(fnmatch.fnmatchcase(f.rsplit("/", 1)[-1], p) for p in UNREAD_NAMES)
             and (own is None or (rel := f[len(pkg) + 1:]) in CONFIG or any(fnmatch.fnmatchcase(rel, p) for p in own))]
