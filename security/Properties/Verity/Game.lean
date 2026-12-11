@@ -18,6 +18,7 @@ public import Lms.Verify
 public import Properties.Remote
 public import Properties.Verity.Sha512
 public import Properties.Verity.ExecutionPhaseFiles
+public import Properties.Verity.PearlPlusTiles
 
 /-!
 # Soundness as a causal game at a composite's compiled verifier, and each subprotocol's target
@@ -25,9 +26,11 @@ public import Properties.Verity.ExecutionPhaseFiles
 A composite is the list of its subprotocols' ids (`Verity.Registration.Composite`), and its verifier is one compiled
 Lean function of that list (`verifier`): the composition of the listed subprotocols over the blobs the prover sent,
 under the code's one rule (`Core.Composition.tiedSameB`), with the ties between those it lists (`ties`). Onsite and
-remote are two lists (`Composite.onsite`, `Composite.remote`), whose verifiers are the two the code builds
-(`Core.Composites.composites`): `Core.Onsite.protocol` (`verity/onsite/v1`) and remote's composite of record
-`Core.Remote.V1.protocol` (`verity/remote/v1`). Remote's development composite, `Core.Remote.protocol`
+remote are two lists (`Composite.onsite`, `Composite.remote`), whose code verifiers (`codeVerifier`, the same
+composition of the code's checks) are the two the code builds (`Core.Composites.composites`): `Core.Onsite.protocol`
+(`verity/onsite/v1`) and remote's composite of record `Core.Remote.V1.protocol` (`verity/remote/v1`). The two differ
+only in Pearl+'s check, which in the game also reads each tile's files (`Verity.PearlPlusTiles.protocol`), so the game's
+verifier accepts what the code's accepts. Remote's development composite, `Core.Remote.protocol`
 (`verity/remote/v0`, H1's period as its work), is no composite's verifier, and `Core.Composites.ofIds` refuses its
 subprotocols: H1's period is no listed composite's work, onsite's and remote's both being Pearl+'s run verdict. A subprotocol is listed by its compiled check's id (`Subprotocol.idAt`): every subprotocol but PoUW and
 the inference-only policy has one compiled check, the same in every composite that lists it; PoUW's is Pearl+'s run
@@ -42,7 +45,7 @@ states either, and the code refuses the plain sibling's list (`Core.Composites.o
 | --- | --- | --- | --- | --- | --- |
 | SPOT | `.sampled` | `VStar.Recursive.Sampled.protocol` (`verity/sampled-proofs/v1`: one-stage v2's audit; one-stage v1 and the recursive audit refused) | yes | yes | yes |
 | PoUW | `.pouw` | `PouwVerifier.Period.protocol` (`verity/pouw/period/v1`, its period credit) | | | |
-| | | `PouwVerifier.PearlPlus.Protocol.protocol` (`verity/pouw/pearl-plus/v1`: Pearl+'s run verdict, its credit at Pearl's assumption) | yes | yes | yes |
+| | | `Verity.PearlPlusTiles.protocol` (`verity/pouw/pearl-plus/v1`: Pearl+'s run verdict on each pass's or each tile's files, its credit at Pearl's assumption) | yes | yes | yes |
 | the inference-only policy | | `InferenceOnlyCheck.Protocol.protocol` (`verity/inference-only/v0`) | yes | yes | |
 | | | `rowsCheck` (`verity/inference-only/rows/v1`, the rows check, not yet compiled) | | | yes |
 | PoUS | `.pous` | `PousCheck.RunProtocol.protocol` (`verity/pous/p2/v4/run`) | yes | | |
@@ -196,19 +199,26 @@ opaque rowsUnbuilt : BlobProtocol := InferenceOnlyVerifier.Protocol.protocol
 /-- **The rows check**: `rowsUnbuilt` under the rows check's id. -/
 def rowsCheck : BlobProtocol := { rowsUnbuilt with id := rowsId }
 
-/-- **The compiled check that decides subprotocol `a` in composite `k`**: PoUW's is Pearl+'s run verdict where `k`
-lists Pearl+'s id and H1's period credit elsewhere; the inference-only policy's is the rows check where `k` lists its id
-and v0 elsewhere; every other subprotocol's is one check, the same in every composite. -/
+/-- **The compiled check that decides subprotocol `a` in composite `k`**: PoUW's is Pearl+'s run verdict on each
+pass's or each tile's files (`Verity.PearlPlusTiles.protocol`) where `k` lists Pearl+'s id and H1's period credit
+elsewhere; the inference-only policy's is the rows check where `k` lists its id and v0 elsewhere; every other
+subprotocol's is one check, the same in every composite. -/
 def Subprotocol.protocolAt : Subprotocol → Verity.Registration.Composite → BlobProtocol
   | .sampled, _ => VStar.Recursive.Sampled.protocol
   | .pouw, k =>
-    if PouwVerifier.PearlPlus.Protocol.protocolId ∈ k then PouwVerifier.PearlPlus.Protocol.protocol
+    if PouwVerifier.PearlPlus.Protocol.protocolId ∈ k then Verity.PearlPlusTiles.protocol
     else PouwVerifier.Period.protocol
   | .inferenceOnly, k => if rowsId ∈ k then rowsCheck else InferenceOnlyVerifier.Protocol.protocol
   | .pous, _ => PousVerifier.RunProtocol.protocol
   | .poub, _ => Poub.P2Protocol.protocol
   | .network, _ => NetworkVerifier.Period.protocol
   | .wipe, _ => MemoryAttester.WipeProtocol.protocol
+
+/-- **The code's check for subprotocol `a` in composite `k`**: `protocolAt`'s, but Pearl+'s, which is the code's
+(`PouwVerifier.PearlPlus.Protocol.protocol`, each pass's files). -/
+def Subprotocol.codeAt (a : Subprotocol) (k : Verity.Registration.Composite) : BlobProtocol :=
+  if a = .pouw ∧ PouwVerifier.PearlPlus.Protocol.protocolId ∈ k then PouwVerifier.PearlPlus.Protocol.protocol
+  else a.protocolAt k
 
 /-- **Subprotocol `a`'s protocol id in composite `k`**, its compiled check's there, which `k` lists it by. -/
 def Subprotocol.idAt (a : Subprotocol) (k : Verity.Registration.Composite) : String := (a.protocolAt k).id
@@ -220,6 +230,10 @@ def Subprotocol.all : List Subprotocol := [.network, .inferenceOnly, .pous, .pou
 subprotocol whose id `k` lists. -/
 def componentsOf (k : Verity.Registration.Composite) : List BlobProtocol :=
   (Subprotocol.all.filter (·.idAt k ∈ k)).map (·.protocolAt k)
+
+/-- Composite `k`'s subprotocols as the code composes them: `componentsOf`'s, with the code's check for each. -/
+def codeComponentsOf (k : Verity.Registration.Composite) : List BlobProtocol :=
+  (Subprotocol.all.filter (·.idAt k ∈ k)).map (·.codeAt k)
 
 /-- The subprotocols of composite `k` that must commit to one record: the inference-only policy and SPOT,
 each where `k` lists it. -/
@@ -253,12 +267,18 @@ def compositeId (k : Verity.Registration.Composite) : String :=
   if k = .onsite then Onsite.protocol.id else if k = .remote then Remote.V1.protocol.id
   else "verity/composite/v0:" ++ ",".intercalate k
 
-/-- **The compiled verifier of composite `k`**: the composition of `k`'s subprotocols under the one rule the code
+/-- **The verifier of composite `k` in the game**: the composition of `k`'s subprotocols under the one rule the code
 composes by (`Core.Composition.tiedSameB`), with the subprotocols that commit to one record (`tied`) and the ties
-between those it lists (`ties`). At onsite it is `Core.Onsite.protocol` and at remote `Core.Remote.V1.protocol`, the
-two composites the code builds (`Core.Composites.ofIds`). -/
+between those it lists (`ties`). It is `codeVerifier k` with Pearl+'s check also reading each tile's files, and accepts
+whatever `codeVerifier k` accepts. -/
 def verifier (k : Verity.Registration.Composite) : BlobProtocol :=
   Composition.tiedSameB (compositeId k) (tied k) (ties k) (componentsOf k)
+
+/-- **The code's verifier of composite `k`**: `verifier`'s composition of the code's checks (`codeComponentsOf`). At
+onsite it is `Core.Onsite.protocol` and at remote `Core.Remote.V1.protocol`, the two composites the code builds
+(`Core.Composites.ofIds`). -/
+def codeVerifier (k : Verity.Registration.Composite) : BlobProtocol :=
+  Composition.tiedSameB (compositeId k) (tied k) (ties k) (codeComponentsOf k)
 
 /-- What the prover sends a composite's verifier: the parameters, the commitment and the evidence, as bytes,
 and the blobs its subprotocols read. -/
@@ -275,6 +295,10 @@ def Sent.components (k : Verity.Registration.Composite) (s : Sent) : List Protoc
 /-- **Composite `k`'s verifier accepts what the prover sent.** -/
 def Accepts (k : Verity.Registration.Composite) (s : Sent) : Prop :=
   ((verifier k).answer s.params s.commitment s.evidence s.blobs).verdict = .accept
+
+/-- **Composite `k`'s code verifier accepts what the prover sent.** -/
+def CodeAccepts (k : Verity.Registration.Composite) (s : Sent) : Prop :=
+  ((codeVerifier k).answer s.params s.commitment s.evidence s.blobs).verdict = .accept
 
 /-- The three byte strings decode under the composition's formats (`Core.Composition.product`'s, which every composite
 reads): the subprotocols' parameters `ps`, the binding `c` of their digests, and their cases `ev`. -/
@@ -314,15 +338,16 @@ def ComponentAccepts (k : Verity.Registration.Composite) (a : Subprotocol) (s : 
   ∃ P, component k a = some P ∧ CaseAccepts k P s
 
 /-- **The credit Pearl+'s check publishes in what the prover sent composite `k`**: the three byte strings decode,
-Pearl+'s case decodes under the parameters `k` names for it, and Pearl+'s check on the blobs sent accepts it with the
-credit `w` (`PouwVerifier.PearlPlus.Protocol.checkBlobs`), whose `macs`, `rho` and `epsilon` its answer publishes. -/
+Pearl+'s case decodes under the parameters `k` names for it, and Pearl+'s check in the game on the blobs sent accepts it
+with the credit `w` (`Verity.PearlPlusTiles.checkBlobs`, on each pass's or each tile's files), whose `macs`, `rho` and
+`epsilon` its answer publishes. -/
 def PearlPlusCredits (k : Verity.Registration.Composite) (s : Sent) (w : PouwVerifier.PearlPlus.Credit) : Prop :=
   ∃ ps c ev, Decoded s ps c ev ∧ ∃ x ∈ Properties.Composition.triples (s.components k) ps ev,
     x.2.2.id = PouwVerifier.PearlPlus.Protocol.protocolId ∧ ∃ p cm e prof,
       (canonicalJson x.2.1.params.toUTF8 >>= PouwVerifier.PearlPlus.Protocol.paramsOf) = .ok p ∧
       PouwVerifier.PearlPlus.Protocol.commitmentOf x.2.2.commitment = .ok cm ∧
-      PouwVerifier.PearlPlus.Protocol.evidenceOf x.2.2.evidence = .ok e ∧
-      PouwVerifier.PearlPlus.Protocol.checkBlobs p cm e (Blobs.ofArray s.blobs) = .accept w prof
+      Verity.PearlPlusTiles.evidenceOf x.2.2.evidence = .ok e ∧
+      Verity.PearlPlusTiles.checkBlobs p cm e (Blobs.ofArray s.blobs) = .accept w prof
 
 /-- **Composite `k` accepted what the prover sent as a `same` composition**: the three byte strings decode to an
 accepted composition of `k`'s subprotocols on the blobs sent, whose record subprotocols (`tied k`) committed to one

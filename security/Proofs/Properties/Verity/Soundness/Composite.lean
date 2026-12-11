@@ -1,6 +1,7 @@
 module
 
 public import Properties.Verity.Game
+public import Proofs.Properties.Verity.PearlPlusTiles
 
 /-!
 # A composite read off its list
@@ -11,14 +12,15 @@ and its verifier. These are the facts about those functions, at every list and a
 
 * **At every list.** A subprotocol is one of a composite's exactly when the composite lists its id there
   (`mem_subprotocols`), and its compiled check there is its own (`component_eq_some`), one of the composite's components
-  (`component_mem`, `mem_componentsOf`). PoUW's is Pearl+'s run verdict where the list names Pearl+'s id and H1's
-  period credit elsewhere (`Subprotocol.protocolAt`). At every list the subprotocols' ids are distinct
+  (`component_mem`, `mem_componentsOf`). PoUW's is Pearl+'s run verdict on each pass's or each tile's files where the
+  list names Pearl+'s id and H1's period credit elsewhere (`Subprotocol.protocolAt`). At every list the subprotocols' ids are distinct
   (`Subprotocol.id_injective`), so a composite names each of its components' ids once (`ids_nodup`) and a component is
   the check of the one subprotocol with its id (`component_of_id`, `component_of_onBlobs` on the blobs sent).
-* **At onsite and remote.** The verifier is the code's: `Core.Onsite.protocol` and `Core.Remote.V1.protocol`
-  (`verifier_onsite`, `verifier_remote`), the composite the code builds from the list (`ofIds_onsite`, `ofIds_remote`)
-  and lists beside it (`verifier_mem`), with the code's components (`componentsOf_onsite`, `componentsOf_remote`) and
-  ties (`ties_onsite`, `ties_remote`). The spec's two lists are the code's components' ids (`ids_onsite`,
+* **At onsite and remote.** The code verifier is the code's: `Core.Onsite.protocol` and `Core.Remote.V1.protocol`
+  (`codeVerifier_onsite`, `codeVerifier_remote`), the composite the code builds from the list (`ofIds_onsite`,
+  `ofIds_remote`) and lists beside it (`verifier_mem`), with the code's components (`codeComponentsOf_onsite`,
+  `codeComponentsOf_remote`) and ties (`ties_onsite`, `ties_remote`). What the code's composite accepts, the game's
+  verifier accepts, on the same bytes (`verifier_onsite`, `verifier_remote`). The spec's two lists are the code's components' ids (`ids_onsite`,
   `ids_remote`).
 * **At remote's plain sibling.** Its subprotocols are remote's with the rows check in v0's place
   (`componentsOf_plain`), and the code builds no verifier from its list: `Core.Composites.ofIds` refuses it by name
@@ -96,9 +98,9 @@ theorem component_of_onBlobs {s : Sent} {Q : Protocol} (hQ : Q ∈ s.components 
 
 /-! ## Onsite and remote -/
 
-theorem componentsOf_onsite : componentsOf .onsite = Onsite.components := rfl
+theorem codeComponentsOf_onsite : codeComponentsOf .onsite = Onsite.components := rfl
 
-theorem componentsOf_remote : componentsOf .remote = Remote.V1.components := rfl
+theorem codeComponentsOf_remote : codeComponentsOf .remote = Remote.V1.components := rfl
 
 /-- Onsite's list is its components' ids, in the code's order. -/
 theorem ids_onsite : Onsite.components.map (·.id) = Verity.Registration.Composite.onsite := by decide
@@ -118,20 +120,30 @@ theorem ties_onsite : ties .onsite = Onsite.ties := rfl
 record is chained after. -/
 theorem ties_remote : ties .remote = Remote.V1.ties := rfl
 
-/-- **Onsite's verifier is the code's**, `Core.Onsite.protocol`. -/
-theorem verifier_onsite : verifier .onsite = Onsite.protocol := rfl
+/-- **Onsite's code verifier is the code's**, `Core.Onsite.protocol`. -/
+theorem codeVerifier_onsite : codeVerifier .onsite = Onsite.protocol := rfl
 
-/-- **Remote's verifier is the code's**, `Core.Remote.V1.protocol`. -/
-theorem verifier_remote : verifier .remote = Remote.V1.protocol := rfl
+/-- **Remote's code verifier is the code's**, `Core.Remote.V1.protocol`. -/
+theorem codeVerifier_remote : codeVerifier .remote = Remote.V1.protocol := rfl
 
-/-- **The code builds onsite's verifier from onsite's list.** -/
-theorem ofIds_onsite : Composites.ofIds Verity.Registration.Composite.onsite = .ok (verifier .onsite) := rfl
+/-- **What `Core.Onsite.protocol` accepts, onsite's verifier in the game accepts**, on the same bytes. -/
+theorem verifier_onsite (s : Sent)
+    (h : (Onsite.protocol.answer s.params s.commitment s.evidence s.blobs).verdict = .accept) : Accepts .onsite s :=
+  PearlPlusTiles.accepts_of_codeAccepts h
 
-/-- **The code builds remote's verifier from remote's list.** -/
-theorem ofIds_remote : Composites.ofIds Verity.Registration.Composite.remote = .ok (verifier .remote) := rfl
+/-- **What `Core.Remote.V1.protocol` accepts, remote's verifier in the game accepts**, on the same bytes. -/
+theorem verifier_remote (s : Sent)
+    (h : (Remote.V1.protocol.answer s.params s.commitment s.evidence s.blobs).verdict = .accept) : Accepts .remote s :=
+  PearlPlusTiles.accepts_of_codeAccepts h
 
-/-- **Onsite's and remote's verifiers are the ones the composites' table lists**, each beside its list. -/
-theorem verifier_mem (hk : k = .onsite ∨ k = .remote) : (verifier k, k) ∈ Composites.composites := by
+/-- **The code builds onsite's code verifier from onsite's list.** -/
+theorem ofIds_onsite : Composites.ofIds Verity.Registration.Composite.onsite = .ok (codeVerifier .onsite) := rfl
+
+/-- **The code builds remote's code verifier from remote's list.** -/
+theorem ofIds_remote : Composites.ofIds Verity.Registration.Composite.remote = .ok (codeVerifier .remote) := rfl
+
+/-- **Onsite's and remote's code verifiers are the ones the composites' table lists**, each beside its list. -/
+theorem verifier_mem (hk : k = .onsite ∨ k = .remote) : (codeVerifier k, k) ∈ Composites.composites := by
   rcases hk with rfl | rfl
   · exact List.mem_cons.2 (Or.inl rfl)
   · exact List.mem_cons.2 (Or.inr (List.mem_cons.2 (Or.inl rfl)))
@@ -141,7 +153,7 @@ theorem verifier_mem (hk : k = .onsite ∨ k = .remote) : (verifier k, k) ∈ Co
 /-- **The plain sibling's subprotocols** are remote's but for the inference-only policy's check: the rows check in v0's
 place. -/
 theorem componentsOf_plain :
-    componentsOf .plain = [rowsCheck, PouwVerifier.PearlPlus.Protocol.protocol, VStar.Recursive.Sampled.protocol] := rfl
+    componentsOf .plain = [rowsCheck, PearlPlusTiles.protocol, VStar.Recursive.Sampled.protocol] := rfl
 
 /-- **The code refuses the plain sibling's list**, by name: no verifier the code builds is the plain sibling's. -/
 theorem ofIds_plain : Composites.ofIds Verity.Registration.Composite.plain = .error Composites.plainRefusal := rfl
