@@ -13,6 +13,7 @@
 | `run_census/` | — | where the run at each configuration in `runs/` stops under `verity run` | `verity bench run_census` |
 | `demo_minutes/` | vllm | a run of onsite's minutes from first command to verdict | `onsite_minutes.py` |
 | `dsa_topk/` | proofs | the DSA indexer's top-k as a function of its logits: determinism and cost | `verity bench dsa_topk` |
+| `fold_widths/` | circuits | folding a stand-in capture, and the share the width check takes | `verity bench fold_widths` |
 | `replay_ladder/` | proofs | replaying a saturated window gives the served tokens, across dense and MoE models | `verity bench replay_ladder` |
 | `serve_tax/` | vllm | each serving change's cost over stock compiled vLLM, and the serving cost | `verity bench serve_tax` |
 | `prod_repro/` | vllm | serve, load and replay in one command: what our changes cost over stock | `verity bench prod_repro` |

@@ -58,7 +58,7 @@ from verity_vllm.observe.fold.profiles.gen_shared_moe_patterns import MoEFusedSh
 from verity_vllm.observe.fold.profiles.gen_trtllm_moe_patterns import MoEFusedSharedExpertsTrtllm
 from verity_vllm.program.frontend.target_profile import TargetProfile
 
-__all__ = ["derive_config", "effective_sliding_window", "module_name", "rank_hf_config", "router_vpt_bf16",
+__all__ = ["build_profile", "derive_config", "effective_sliding_window", "module_name", "rank_hf_config", "router_vpt_bf16",
            "structural_refusal"]
 
 MODULE_PREFIX = "derived_"
