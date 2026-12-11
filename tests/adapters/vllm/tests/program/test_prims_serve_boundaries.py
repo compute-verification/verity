@@ -27,7 +27,7 @@ THIRD_PARTY = {"numpy"}
 #: the catalog, where the layout move put core's Definitions, silicon models and targets: not all of `verity.circuits`,
 #: which holds the kernels and the private circuits too
 CATALOG = ("verity.circuits.ops", "verity.circuits.silicon", "verity.circuits.targets")
-#: `evidence.json`'s ids, read with the standard library only
+#: the evidence tree's ids, read with the standard library only
 EVIDENCE = "verity_vllm.definitions.evidence"
 #: (module, what it imports outside the rule) -> why it stays
 EXCEPTIONS: dict[tuple[str, str], str] = {}

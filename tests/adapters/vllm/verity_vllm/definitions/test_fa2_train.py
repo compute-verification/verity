@@ -1,6 +1,6 @@
 """torch's flash attention forward on cc 12.0 (`fa2_train`): `train_sdpa` binds the unsplit head at each captured shape the
 kernel heuristic leaves unsplit and the four-split head at the one it splits, and refuses the rest.  Each row Definition gives
-the capture's O and LSE words (`fixtures/fa2_train_sm120.npz`, cut from the captures `cc12_fa2_forward_capture` cites) on rows
+the capture's O and LSE words (`fixtures/fa2_train_sm120.npz`, cut from the captures `fa2_forward_capture` cites) on rows
 that reach each part of the kernels: a diagonal block of one key, of a partial and a full lane set and of every key, two blocks
 (the rescale), one and two of the four splits and the combine; on heads whose words tell each flush-to-zero apart from none: the
 f32 FADD / FMUL / FFMA (``tinyv``: subnormal outputs), MUFU.EX2 (``ex2sub``: subnormal probabilities) and the combine's expf
