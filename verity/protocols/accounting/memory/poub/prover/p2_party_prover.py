@@ -86,18 +86,21 @@ class Prover:
 def programs(store: Peer) -> dict[str, Callable[[bytes], bytes]]:
     """The prover's device functions in the run's spec (`Poub.P2RunSpec`), over `store`: `run` is handed the hold line
     and a run line and gives the pass's root line, holding the registration at its first call; `open` is handed an
-    open line and gives the openings line."""
+    open line and gives the openings line. Each gives nothing where it is handed no run or open line (the session
+    rejected)."""
     held: list[bool] = []
 
     def run(lines: bytes) -> bytes:
-        hold, asked = lines.splitlines(keepends=True)
+        hold, *asked = lines.splitlines(keepends=True)
+        if not asked:
+            return b""
         if not held:
             store.hold(P2.message(hold, "hold")["registration"])
             held.append(True)
-        return _root(store, P2.message(asked, "run"))
+        return _root(store, P2.message(asked[0], "run"))
 
     def open_(line: bytes) -> bytes:
-        return _openings(store, P2.message(line, "open"))
+        return _openings(store, P2.message(line, "open")) if line else b""
 
     return {"run": run, "open": open_}
 
