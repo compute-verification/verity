@@ -19,7 +19,7 @@ inputs = ["verity/lean_process.py", "verity/protocols/proof/flock/prover/python"
           "verity/protocols/proof/spot/verifier/one_stage/partition.py",
           "verity/protocols/proof/spot/verifier/one_stage/registered.py",
           # `recursive/` (`vstar-recursive`, test_vstar_recursive) also requires the interface, the one-stage audit and LMS
-          "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/protocols/lake-manifest.json", "verity/protocols/proof/spot/verifier/lean", "verity/commitments/lms/lean",
+          "verity/protocols/interface", "verity/protocols/Spec.lean", "verity/protocols/lakefile.toml", "verity/protocols/lake-manifest.json", "verity/runtime/lean", "verity/protocols/proof/spot/verifier/lean", "verity/commitments/lms/lean",
           # `research data fetch`, which test_vstar_recursive runs under VERITY_VSTAR_RECURSIVE_DATA=fetch
           "tools/research/src/research", "adapters/vllm/verity_vllm/pipeline/private_names.json",
           "verity/circuits/ops", "verity/circuits/silicon", "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/proof/spot/__init__.py", "verity/protocols/proof/spot/verifier/challenger/__init__.py",

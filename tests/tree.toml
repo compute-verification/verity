@@ -145,7 +145,7 @@ means = "how a compiled Lean verifier is started and when its answer is read: th
 
 [[tree]]
 path = "verity/runtime/"
-means = "runs parties over channels (pipes, framing, handshake)"
+means = "runs parties over channels (pipes, framing, handshake), and the one loop over a spec, in Lean (lean/, core_runtime)"
 
 [[tree]]
 path = "verity/protocols/"
@@ -324,7 +324,7 @@ means = "experimental/NAME/, a whole directory no configuration lists; made with
 
 [[tree]]
 path = "verity/protocols/interface/"
-means = "build, the one loop over a spec, in Lean; the shape every protocol's check has (Core.Protocol, its command line and its outcome), which remains until the served command runs the spec; and the periods, which every protocol's package reads"
+means = "the shape every protocol's check has (Core.Protocol, its command line and its outcome), which remains until the served command runs the spec; and the periods, which every protocol's package reads"
 
 [[tree]]
 path = "verity/protocols/Spec.lean"
