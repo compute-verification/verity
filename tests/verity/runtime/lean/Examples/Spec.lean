@@ -199,11 +199,11 @@ def deviating (honest : Algorithm) (run : Path) (place : Nat) (bytes : ByteArray
   | move => move
 
 /-- A device whose every fresh string is `coins`, and whose clock reads the number of messages so far. -/
-def fixed (coins : ByteArray) : Party → Nat → Device := fun _ i => { randomness := fun _ => some coins, now := i }
+def fixed (coins : ByteArray) : Party → Nat → Capabilities := fun _ i => { randomness := fun _ => some coins, now := i }
 
 /-- A device for the guards: after `i` messages its fresh bytes are the byte `i + 1` repeated, and its clock reads
 `i`. -/
-def counting : Party → Nat → Device := fun _ i =>
+def counting : Party → Nat → Capabilities := fun _ i =>
   { randomness := fun n => some ⟨Array.replicate n (i + 1).toUInt8⟩, now := i }
 
 def v : ByteArray := ⟨#[1, 2]⟩
@@ -379,7 +379,7 @@ def adaptiveTiedRun (said first second : ByteArray) : Run :=
   == [([1, 0], .verifier, ECHO_VALUES), ([1], .verifier, ALL), ([], .verifier, ADAPTIVE)]
 
 /-- A device for the guards: after `i` messages its fresh bytes are `i`, `i + 1` and so on, and its clock reads `i`. -/
-def rising : Party → Nat → Device := fun _ i =>
+def rising : Party → Nat → Capabilities := fun _ i =>
   { randomness := fun n => some ⟨(Array.range n).map fun k => (i + k).toUInt8⟩, now := i }
 
 def trace : ByteArray := ⟨#[1, 2, 3, 4, 5, 6]⟩
@@ -432,7 +432,7 @@ def sampledOver (S : Spec) (inner : S.Params) (block : ByteArray → S.Statement
 and `pp`'s deadline is five. -/
 
 /-- `counting`, but for the attester's clock, which reads `rate` a message. -/
-def slow (rate : Nat) : Party → Nat → Device := fun p i =>
+def slow (rate : Nat) : Party → Nat → Capabilities := fun p i =>
   if p == MEMORY then { counting p i with now := rate * i } else counting p i
 
 #guard (audit.honest pp digests (Party.given store) (slow 5) 16).bit
@@ -546,7 +546,7 @@ def signed : Spec where
       fun _ => .last fun view => if view.held.bytes 0 == Flock.Sha512.hash (key ++ x) then pure () else throw SIGNED
 
 /-- `counting`, with the function `sign` under `key` for the spec `id`. -/
-def signing (key : ByteArray) (id : String := signed.id) : Party → Nat → Device := fun p i =>
+def signing (key : ByteArray) (id : String := signed.id) : Party → Nat → Capabilities := fun p i =>
   { counting p i with program := fun spec name m =>
       if spec == id && name == "sign" then pure (Flock.Sha512.hash (key ++ m)) else throw (programRefusal spec name) }
 
@@ -592,7 +592,7 @@ def windowed : Spec where
 
 def WINDOW : WindowParams := { window := 10, deadline := 3 }
 
-def windowRun (device : Party → Nat → Device) : Run := windowed.honest WINDOW () (Party.given v) device 64
+def windowRun (device : Party → Nat → Capabilities) : Run := windowed.honest WINDOW () (Party.given v) device 64
 
 /-- What the attester holds of a run of `windowed` after `count` messages: it asked at 7 and at 9, and each answer
 reached it a tick later. -/
@@ -639,7 +639,7 @@ def long : Spec where
 
 /-- The honest run of `S`, where party `p` is its subparties `parts` run together. -/
 def subpartiesRun (S : Spec) (pp : S.Params) (x : S.Statement) (given : (p : Party) → p.Reads S.Input) (p : Party)
-    (parts : Subparties) (device : Party → Nat → Device) (fuel : Nat) : Run :=
+    (parts : Subparties) (device : Party → Nat → Capabilities) (fuel : Nat) : Run :=
   interaction S.parties
     (fun q => if q == p then parts.together fun k => subparty S pp q x (given q) parts k
       else build S pp q x (given q))

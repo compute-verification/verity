@@ -23,7 +23,7 @@ open Verity (Game)
 open scoped ENNReal
 
 /-- **One step of the loop**, as `step`: the moves every party makes, and the bytes its device sends a message as. -/
-theorem go_succ (parties : List Party) (algorithm : Party → Algorithm) (device : Party → Nat → Device) (fuel : Nat)
+theorem go_succ (parties : List Party) (algorithm : Party → Algorithm) (device : Party → Nat → Capabilities) (fuel : Nat)
     (run : Run) :
     interaction.go parties algorithm device (fuel + 1) run =
       match step (fun p spec program bytes => match program with
@@ -46,7 +46,7 @@ theorem go_succ (parties : List Party) (algorithm : Party → Algorithm) (device
     cases program
     · rfl
     · dsimp only
-      generalize Device.program _ _ _ _ = res
+      generalize Capabilities.program _ _ _ _ = res
       cases res <;> rfl
   · cases p
     · rfl
@@ -68,7 +68,7 @@ theorem step_inr (send : Party → String → Option String → ByteArray → Fl
 
 /-- **The loop reads the honest parties' randomness only from its count on**: two randomnesses that agree after `run`'s
 messages and waits give one run. -/
-theorem go_withCoins (parties : List Party) (algorithm : Party → Algorithm) (device : Party → Nat → Device)
+theorem go_withCoins (parties : List Party) (algorithm : Party → Algorithm) (device : Party → Nat → Capabilities)
     (rand₁ rand₂ : Party → Nat → Nat → Option ByteArray) :
     ∀ (fuel : Nat) (run : Run), (∀ p t, run.log.size + run.waits ≤ t → rand₁ p t = rand₂ p t) →
       interaction.go parties algorithm (withCoins device rand₁) fuel run =
@@ -89,7 +89,7 @@ theorem go_withCoins (parties : List Party) (algorithm : Party → Algorithm) (d
 section Loop
 
 variable {W : Type} (parties : List Party) (alg : (p : Party) → p.Reads W → Algorithm)
-  (device : Party → Nat → Device)
+  (device : Party → Nat → Capabilities)
 
 /-- The randomness `rand` with the honest parties' at the step `i` replaced by `r`. -/
 def coinsAt (i : Nat) (r : Party → Nat → Option ByteArray) (rand : Party → Nat → Nat → Option ByteArray) :
@@ -234,7 +234,7 @@ end Loop
 
 /-- **The honest prover of `S` plays `S`'s honest strategy.** -/
 theorem play_honest (S : Spec) (pp : S.Params) (x : S.Statement) (given : (p : Party) → p.Reads S.Input)
-    (device : Party → Nat → Device) (fuel : Nat) :
+    (device : Party → Nat → Capabilities) (fuel : Nat) :
     S.play pp x device fuel (honestProver (fun p given => build S pp p x given) device given)
       = S.honestStrategy pp x given device fuel :=
   playOf_honest S.parties (fun p given => build S pp p x given) device given fuel {}

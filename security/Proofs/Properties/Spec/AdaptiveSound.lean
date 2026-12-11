@@ -21,7 +21,7 @@ open scoped ENNReal
 section Couple
 
 /-- The step of the game of `alg` among `l` at `st` against `P`, with the randomness `r`. -/
-abbrev stepOf {W : Type} (l : List Party) (alg : (p : Party) → p.Reads W → Algorithm) (device : Party → Nat → Device)
+abbrev stepOf {W : Type} (l : List Party) (alg : (p : Party) → p.Reads W → Algorithm) (device : Party → Nat → Capabilities)
     (P : Prover) (st : State) (r : Party → Nat → Option ByteArray) : Run ⊕ Run :=
   step (sendAt device st (P.turn device st)) (P.turn device st).first
     (l.map fun p => (p, moveAt alg device st (P.turn device st) (r p) p)) st.run
@@ -41,7 +41,7 @@ theorem sizesAvg_congr (sz₁ sz₂ : Party → Option Nat) :
     · exact sizesAvg_congr sz₁ sz₂ ps (fun q hq => h q (by simp [hq])) _ F
 
 variable {W₁ W₂ : Type} (l : List Party) (alg₁ : (p : Party) → p.Reads W₁ → Algorithm)
-  (alg₂ : (p : Party) → p.Reads W₂ → Algorithm) (device : Party → Nat → Device) (P₁ P₂ : Prover)
+  (alg₂ : (p : Party) → p.Reads W₂ → Algorithm) (device : Party → Nat → Capabilities) (P₁ P₂ : Prover)
   (Ev₁ Ev₂ : Run → Prop) (J : State → State → Prop)
 
 /-- **Two games coupled by a relation of their states**: where at related states the honest parties of the two flip as
@@ -231,7 +231,7 @@ theorem extract_one (h : Held) (hs : h.size = K) (b : Option Stamped) :
   apply Array.ext'
   simp [Array.toList_extract, hs]
 
-theorem lastMove_rel (d : Device) (id lid : String) (M : Log) (h : Held) (hs : h.size = K) (b : Option Stamped)
+theorem lastMove_rel (d : Capabilities) (id lid : String) (M : Log) (h : Held) (hs : h.size = K) (b : Option Stamped)
     (hno : ∀ e ∈ M, e.run = [] → e.sender ≠ .verifier) :
     LastRel K (lastMove .verifier d id (checkAt K) M (h.push b))
       (lastMove .verifier d lid (fun view => if view.held.accepts then pure () else throw ALL) (M.map (swE K))
@@ -279,7 +279,7 @@ theorem lastMove_rel (d : Device) (id lid : String) (M : Log) (h : Held) (hs : h
 /-- The list's check of its last round. -/
 abbrev allCheck : View Unit → Flock.V Unit := fun view => if view.held.accepts then pure () else throw ALL
 
-theorem all_one_walk (S : Spec) (pp : S.Params) (x : S.Statement) (M : Log) (d : Device) :
+theorem all_one_walk (S : Spec) (pp : S.Params) (x : S.Statement) (M : Log) (d : Capabilities) :
     build (Spec.all [S]) ((pp, ()) : (Spec.all [S]).Params) .verifier ((x, ()) : (Spec.all [S]).Statement) () M d =
       match innerOf d S.id S.parties (S.order pp x) (M.inside 0) with
       | .done bit => lastMove .verifier d (Spec.all [S]).id allCheck (M.outside 0) (#[].push bit)
@@ -291,7 +291,7 @@ theorem all_one_walk (S : Spec) (pp : S.Params) (x : S.Statement) (M : Log) (d :
   generalize innerOf d S.id S.parties (S.order pp x) (M.inside 0) = m
   cases m <;> simp only [walk_last] <;> rfl
 
-theorem adaptive_one_walk (S : Spec) (id : String) (pp : S.Params) (x : S.Statement) (L : Log) (h : Held) (d : Device)
+theorem adaptive_one_walk (S : Spec) (id : String) (pp : S.Params) (x : S.Statement) (L : Log) (h : Held) (d : Capabilities)
     (hs : h.size = K) :
     runAt S id pp d x K L h =
       match innerOf d S.id S.parties (S.order pp x) (L.inside K) with
@@ -306,7 +306,7 @@ theorem adaptive_one_walk (S : Spec) (id : String) (pp : S.Params) (x : S.Statem
 /-- **The adaptive verifier's move in the run of `S` beside the list's**, where the list's verifier holds what the
 adaptive one has left after the messages before the run, with its paths swapped, and holds no entry of the run itself of
 its own. -/
-theorem verifier_rel (S : Spec) (id : String) (pp : S.Params) (x : S.Statement) (L : Log) (h : Held) (d : Device)
+theorem verifier_rel (S : Spec) (id : String) (pp : S.Params) (x : S.Statement) (L : Log) (h : Held) (d : Capabilities)
     (hs : h.size = K) (hno : ∀ e ∈ L, e.run = [] → e.sender ≠ .verifier) :
     VRel K (runAt S id pp d x K L h)
       (build (Spec.all [S]) ((pp, ()) : (Spec.all [S]).Params) .verifier ((x, ()) : (Spec.all [S]).Statement) ()
@@ -709,7 +709,7 @@ theorem of_append (A B : Log) (q : Party) : Log.of (A ++ B) q = A.of q ++ B.of q
 theorem inside_append (A B : Log) (k : Nat) : Log.inside (A ++ B) k = A.inside k ++ B.inside k := by
   simp [Log.inside, Array.filterMap_append]
 
-theorem stamp_swE (K : Nat) (device : Party → Nat → Device) (arrival : Nat → Party → Nat) (p : Party) (e : Entry) :
+theorem stamp_swE (K : Nat) (device : Party → Nat → Capabilities) (arrival : Nat → Party → Nat) (p : Party) (e : Entry) :
     stamp device arrival p (swE K e) = swE K (stamp device arrival p e) := rfl
 
 end Logs
@@ -718,7 +718,7 @@ section Said
 
 variable {S : Spec} {id : String} {most : S.Params → Nat} {read : ByteArray → Flock.V S.Statement} {pp : S.Params}
 
-theorem said0_step (d : Device) (hpv : ∀ q ∈ adaptiveParties S, q = .prover ∨ q = .verifier) {L : Log} {e : Entry}
+theorem said0_step (d : Capabilities) (hpv : ∀ q ∈ adaptiveParties S, q = .prover ∨ q = .verifier) {L : Log} {e : Entry}
     (hm : L.message 0 = some e) (hs : e.sender = .prover) (hf : e.bytes.size ≤ most pp) :
     (said0 S most pp).step .verifier d id (adaptiveParties S) () L #[] =
       .on (some e.bytes) (L.without 0) (#[].push (some ⟨e.bytes, e.time⟩)) := by
@@ -732,7 +732,7 @@ theorem said0_step (d : Device) (hpv : ∀ q ∈ adaptiveParties S, q = .prover 
   simp [hf]
 
 /-- **The adaptive verifier's move once it holds the statement**: the walk of the run of `S` on it, at place 1. -/
-theorem adaptive_verifier (d : Device) (hlen : (adaptiveParties S).length ≤ 2)
+theorem adaptive_verifier (d : Capabilities) (hlen : (adaptiveParties S).length ≤ 2)
     (hpv : ∀ q ∈ adaptiveParties S, q = .prover ∨ q = .verifier) {L : Log} {e : Entry} {x : S.Statement}
     (hm : L.message 0 = some e) (hs : e.sender = .prover) (hf : e.bytes.size ≤ most pp) (hr : read e.bytes = .ok x) :
     build (S.adaptive id most read) pp .verifier () () L d =
@@ -743,7 +743,7 @@ end Said
 
 section Prover
 
-variable (K : Nat) (device : Party → Nat → Device) (P : Prover) (st₀ : State) (t₀ : Nat)
+variable (K : Nat) (device : Party → Nat → Capabilities) (P : Prover) (st₀ : State) (t₀ : Nat)
 
 /-- The messages and waits of the adaptive run when its statement is fixed. -/
 abbrev count₀ : Nat := st₀.run.log.size + st₀.run.waits
@@ -804,7 +804,7 @@ end Prover
 
 section Rel
 
-variable (K : Nat) (device : Party → Nat → Device) (st₀ : State) (preL : Log) (e₀ : Entry)
+variable (K : Nat) (device : Party → Nat → Capabilities) (st₀ : State) (preL : Log) (e₀ : Entry)
 
 /-- **The adaptive run's state `σT` beside the list's `σL`**, the adaptive run having been at `st₀` where the list's had
 replayed it as `preL`: since then both pushed the same entries, the list's with their paths swapped, and stored the
@@ -1011,7 +1011,7 @@ abbrev algL (x₀ : S.Statement) : (p : Party) → p.Reads (Spec.all [S]).Input 
 theorem inside_push_nil (L : Log) (e : Entry) (he : e.run = []) (k : Nat) : Log.inside (L.push e) k = L.inside k := by
   simp [Log.inside, Array.filterMap_push, he]
 
-variable {device : Party → Nat → Device} {st₀ : State} {preL : Log} {e₀ : Entry} {x₀ : S.Statement} {K}
+variable {device : Party → Nat → Capabilities} {st₀ : State} {preL : Log} {e₀ : Entry} {x₀ : S.Statement} {K}
 
 theorem bad_of_bad {σT σL : State} {RT RL : Run} (hmsg : (st₀.run.log.of .verifier).message 0 = some e₀)
     (hins : preL.inside 0 = st₀.run.log.inside K) (h : Rel K device st₀ preL σT σL)
@@ -1224,7 +1224,7 @@ theorem inside_push_rep {e : Entry} {t c : Nat} (hs : e.sender = .prover) (ht : 
       · have : a' ≠ 0 := fun h => h0 (by rw [hsw, h]; rfl)
         simp [this, ha]
 
-variable (device : Party → Nat → Device)
+variable (device : Party → Nat → Capabilities)
 
 theorem Pre.next {st : State} {R : Run} (h : Pre K st) (hp : PushOrWait st.run R) (turn : Turn) (c : ByteArray) :
     Pre K (nextOf device st turn R c) := by
@@ -1461,7 +1461,7 @@ theorem pre_iter (Ev : Run → Prop) : ∀ j, j ≤ count₀ st₀ → ∀ f,
 
 end Prefix
 
-theorem said0_cases (d : Device) (L : Log) :
+theorem said0_cases (d : Capabilities) (L : Log) :
     ((said0 S most pp).step .verifier d id (adaptiveParties S) () L #[] = .move (.wait none [.prover])) ∨
     (∃ r pl why, (said0 S most pp).step .verifier d id (adaptiveParties S) () L #[] = .move (.abort r pl why)) ∨
     ∃ e r h', L.message 0 = some e ∧ e.bytes.size ≤ most pp ∧ (r = none ∨ r = some e.bytes) ∧
@@ -1479,7 +1479,7 @@ theorem said0_cases (d : Device) (L : Log) :
 
 /-- **The adaptive verifier before its statement**: it waits for the prover's first message, or refuses. -/
 theorem verifier_pre (hlen : (adaptiveParties S).length ≤ 2) {L : Log} (hL : ∀ e ∈ L, e.sender = .prover)
-    (hns : ¬ ∃ e x, L.message 0 = some e ∧ e.bytes.size ≤ most pp ∧ read e.bytes = .ok x) (d : Device) :
+    (hns : ¬ ∃ e x, L.message 0 = some e ∧ e.bytes.size ≤ most pp ∧ read e.bytes = .ok x) (d : Capabilities) :
     build (S.adaptive id most read) pp .verifier () () L d = .wait none [.prover] ∨
       (∃ r pl why, build (S.adaptive id most read) pp .verifier () () L d = .abort r pl why) ∨
       ∃ pl why, build (S.adaptive id most read) pp .verifier () () L d = .output [] pl (.error why) := by
@@ -1602,7 +1602,7 @@ theorem parties_two {S : Spec} (hlen : (adaptiveParties S).length ≤ 2) :
   omega
 
 variable {S : Spec} (id : String) (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement) (pp : S.Params)
-  (G : S.Statement → Run → Prop) (δ : ℝ≥0∞) (device : Party → Nat → Device)
+  (G : S.Statement → Run → Prop) (δ : ℝ≥0∞) (device : Party → Nat → Capabilities)
 
 theorem start_rel (K : Nat) {st₀ : State} (t₀ : Nat) (hbit : st₀.run.bit = false)
     (harr : ∀ t, count₀ st₀ ≤ t → st₀.arrival t = fun _ => 0) :

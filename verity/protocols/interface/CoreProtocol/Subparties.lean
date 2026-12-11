@@ -80,7 +80,7 @@ run the order is of. In a run of its own it is the loop (`Order.walk`): the same
 move. In any other run it makes no move: it holds a round's message once the subparty that makes the party's moves
 there shares it, and waits for that subparty until then. It passes a run it reads nothing of. In a run of another
 subparty inside one of its own, the verifier's bit is the bit that subparty shares. -/
-def Order.subparty {W : Type} (p : Party) (device : Device) (parts : Subparties) (k : Nat) :
+def Order.subparty {W : Type} (p : Party) (device : Capabilities) (parts : Subparties) (k : Nat) :
     Order W → String → List Party → p.Reads W → Log → Held → (path : Path) → Side → (waits : Option Waits) → Move
   | .round m next, id, parties, given, log, held, path, mode, waits =>
     let place := held.size
@@ -127,7 +127,7 @@ def subparty (S : Spec) (pp : S.Params) (p : Party) (x : S.Statement) (given : p
     (S.order pp x).subparty p device parts k S.id S.parties given log #[] [] (if k == 0 then .own else .above) none
 
 /-- With no other subparty, the first one's loop is the loop. -/
-theorem Order.subparty_walk {W : Type} (p : Party) (device : Device) (order : Order W) :
+theorem Order.subparty_walk {W : Type} (p : Party) (device : Capabilities) (order : Order W) :
     ∀ (id : String) (parties : List Party) (given : p.Reads W) (log : Log) (held : Held) (path : Path)
       (waits : Option Waits),
       order.subparty p device [] 0 id parties given log held path .own waits

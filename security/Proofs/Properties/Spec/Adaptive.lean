@@ -17,7 +17,7 @@ open Core
 
 namespace Properties.Spec.Loop
 
-theorem step_on_sender {W : Type} {m : Message W} {p : Party} {d : Device} {id : String} {parties : List Party}
+theorem step_on_sender {W : Type} {m : Message W} {p : Party} {d : Capabilities} {id : String} {parties : List Party}
     {g : p.Reads W} {M : Log} {h : Held} {r : Option ByteArray} {L' : Log} {h' : Held} {e : Entry}
     (hs : m.step p d id parties g M h = .on r L' h') (hM : M.message h.size = some e) : e.sender = m.sender := by
   unfold Message.step at hs
@@ -29,7 +29,7 @@ theorem step_on_sender {W : Type} {m : Message W} {p : Party} {d : Device} {id :
 section Stated
 
 variable (S : Spec) (id : String) (most : S.Params → Nat) (read : ByteArray → Flock.V S.Statement) (pp : S.Params)
-  (d : Device)
+  (d : Capabilities)
 
 abbrev adaptiveParties : List Party := (S.parties ++ [Party.prover, .verifier]).eraseDups
 

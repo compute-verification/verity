@@ -1,12 +1,3 @@
-import numpy as np
-import pytest
-from verity.circuits.defs import bind
-from verity.circuits.evaluation import evaluate
-
-from tests.properties import glm53_dsa_capture_gpu as G
-from verity_vllm.definitions.registry import sparse_mla_trtllm as TR
-
-
 import contextlib
 import copy
 import json
@@ -19,12 +10,14 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 
 from tests import fake_vllm
+from tests.properties import glm53_dsa_capture_gpu as G
 from verity_vllm.definitions.numerics import derived_rows as DR
 from verity_vllm.definitions.numerics import sparse_mla_split_twins as TW
 from verity_vllm.definitions.numerics.fp8_twins import np_f32_to_e4m3_sat
 from verity_vllm.definitions.registry import dsa
 from verity_vllm.definitions.registry import ref_prims as RP
 from verity_vllm.definitions.registry import sparse_mla as M
+from verity_vllm.definitions.registry import sparse_mla_trtllm as TR
 from verity_vllm.engine.env import SERVED_DEFAULTS
 from verity_vllm.records.property_record import REGISTRY, digest_of, seal
 
@@ -622,10 +615,6 @@ def test_a_run_without_attn_reads_no_attention_backend_and_a_no_go_names_its_che
     assert [k for k, ok in G.checks(doc(("logits", "topk"), attention_ok=False, topk_ok=False)).items() if not ok] == ["topk"]
     assert [k for k, ok in G.checks(doc(("logits", "topk"), attention_ok=True, q_ok=False)).items() if not ok] == ["selection"]
     assert not G._verdict(doc(("logits", "topk", "attn"), attention_ok=False))
-
-
-def _bf16(rng: np.random.Generator, *shape: int, scale: float = 1.0) -> np.ndarray:
-    return ((rng.standard_normal(shape).astype(np.float32) * np.float32(scale)).view(np.uint32) >> 16).astype(np.uint16)
 
 
 def test_the_blackwell_attn_jobs_take_the_kernel_words_and_score_the_alternatives(tmp_path) -> None:

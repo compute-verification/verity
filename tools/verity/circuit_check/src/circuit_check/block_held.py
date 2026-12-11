@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from . import sidecars as SC
 
-MAX = 119
+MAX = 114
 
 
 def held() -> dict[str, tuple[str, str]]:

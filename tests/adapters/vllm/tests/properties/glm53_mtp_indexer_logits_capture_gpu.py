@@ -50,6 +50,7 @@ import numpy as np
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties import glm53_dsa_capture_gpu as DS
+from tests.properties.capture_run import cc_major
 from verity_vllm.records.property_record import REGISTRY
 from verity_vllm.records.property_record import seal as seal_record
 
@@ -177,7 +178,7 @@ def launch(outdir: Path, name: str, o: dict[str, np.ndarray], seed: int) -> tupl
                "flatten_lens": bool(np.array_equal(got_lens, want_lens)), "flatten_bt": bool(np.array_equal(got_bt, want_bt)),
                "decode_lens_one": bool((dec_lens_buf == 1).all().item()),
                "shape": list(outs[0].shape) == [rows, MAX_MODEL_LEN] and outs[0].dtype == torch.float32, "deterministic": bool(same)}}
-    major = DS.cc_major()
+    major = cc_major()
     rec["definition"] = DS.LOGIT[major][0].id if major in DS.LOGIT else None
     jobs = [{"phase": "logits", "case": name, "kind": "logits", "paths": paths, "keys": ["r", "c", "got"], "range": [a, b],
              "major": major} for a, b in DS._chunks(rr.size, DS.JOB_LOGITS)]
