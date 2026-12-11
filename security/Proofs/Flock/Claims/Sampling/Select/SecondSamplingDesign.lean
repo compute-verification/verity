@@ -112,6 +112,7 @@ theorem samplingDesignOn_second {sample ns ks : Array ℕ} (hp : Select.secondPr
   refine ⟨⟨?_, ?_⟩, ?_, ?_⟩
   · have hpos := positions_second hmap
     rw [Array.toList_map] at hpos
+    refine List.Perm.of_eq ?_
     rw [hpos, cellSizes_sum]
   · have h1 := congrArg (List.map Prod.fst) (sizes_second hmap)
     have h2 : ((List.range ns.size).flatMap fun t => List.replicate sample.size (ns.getD t 0, ks.getD t 0)).map

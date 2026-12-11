@@ -13,16 +13,17 @@ public import Proofs.Flock.Soundness.ExecStrataOf
 challenger's coins read in order as one stream) under a Flock sampling design over the registration's strata, and its `δ` is that
 sampling design's own `P_a`. This file holds what the statement reads and how the sample meets it:
 
-* `StrataOn St ns`: the strata `St`'s ranges, in order, are the slots `0, …, Σ ns − 1`, at sizes `ns`, so each stratum
-  is one run of consecutive slots;
+* `StrataOn St ns`: the strata `St`'s ranges hold the units `0, …, Σ ns − 1`, each once, in any order, at sizes `ns`;
+  slot `v` is the unit at place `v` of the strata's units (`slotOrder`), so each stratum is one run of consecutive
+  slots, and `slotsOf ord U` are the slots of the units `U`;
 * `SamplingDesignOn samplingDesign ns kd`: `samplingDesign` is `subset kd`, or `stratified K` or `work K` over strata at `ns`, each stratum's `k` the
   rule's (`stratumK`, `workK`) and `kd` their sum. A Bernoulli sampling design is none (`NotBernoulli`);
 * `pa_stratified`, `pa_work`: such a sampling design's claims design (`oneStageOf`) misses `B` with `strataPa` of its strata's sizes
   and samples; `pa_empty_of_samplingDesignOn`: it misses nothing with probability `1`;
 * `wellFormed_of_samplingDesignOn`: such a sampling design, where it is the one the verifier's agreed sampling design gives (`deriveSamplingDesign`, else
   `flockSamplingDesign` of `derive`'s sampling design object), is well formed over `ns` (`OneStage.WellFormed`), by the code's own refusals;
-* `sampleUnits_miss_le`: the deployed sample misses a set `U` of slots with probability at most `P_a(U)` (`one_bound`,
-  `strata_bound`);
+* `sampleUnits_miss_le`: the deployed sample misses a set `U` of units with probability at most `P_a` of their slots
+  (`one_bound`, `strata_bound`);
 * `execSel src samplingDesign pop`: the deployed sample as a sampling design on the verifier's bytes `src`, a sample that runs out of them sampling
   every unit; `execSel_missProb_le`: under A3 it escapes `W` with probability at most `P_a` of `W`'s slots;
 * `samplingDesignSized_size`: a sample file that decodes to the verifier's sample under a sampling design that is `subset kd`, or whose strata
@@ -74,9 +75,10 @@ namespace Flock.Bridge
 open FlockSoundness FlockSoundness.Game Finset
 open scoped ENNReal
 
-/-- **Strata at `ns`**: the strata `St`'s ranges, in order, are the slots `0, …, Σ ns − 1`, and their sizes are `ns`. -/
+/-- **Strata at `ns`**: the strata `St`'s ranges hold the units `0, …, Σ ns − 1`, each once, in some order, and their
+sizes are `ns`. -/
 def StrataOn (St : List Flock.Draw.Stratum) (ns : List ℕ) : Prop :=
-  St.flatMap (fun s => Properties.Spot.SecurityProofs.expand s.units.toList) = List.range ns.sum ∧
+  (St.flatMap (fun s => Properties.Spot.SecurityProofs.expand s.units.toList)).Perm (List.range ns.sum) ∧
     St.map (·.size) = ns
 
 /-- **A sampling design at the strata `ns` that samples `kd` units**: `subset kd`, or `stratified K` or `work K` over strata at `ns`
@@ -200,44 +202,114 @@ theorem sum_count_strata {α : Type} (E : α → List ℕ) :
       · simp [h] at hus
       · exact h
 
-/-- `strata_bound` at strata whose ranges are the slots `0, …, n − 1` in order: the sample misses the slots `U` themselves. -/
+/-- **A sampling design's units in slot order**: its strata's units, stratum by stratum, or `0, …, n − 1` where it has
+no strata. -/
+def slotOrder (samplingDesign : Flock.Draw.SamplingDesign) (n : ℕ) : List ℕ :=
+  match samplingDesign with
+  | .stratified _ St => St.toList.flatMap fun s => Properties.Spot.SecurityProofs.expand s.units.toList
+  | .work _ ws => (ws.toList.map (·.toStratum)).flatMap fun s => Properties.Spot.SecurityProofs.expand s.units.toList
+  | _ => List.range n
+
+theorem slotOrder_subset (k n : ℕ) : slotOrder (.subset k) n = List.range n := rfl
+
+/-- **The slots of the units `U`** in the order `ord`: the places of `ord` that hold a unit of `U`. -/
+def slotsOf (ord : List ℕ) (U : Finset ℕ) : Finset ℕ :=
+  (Finset.range ord.length).filter fun v => ord.getD v 0 ∈ U
+
+theorem slotsOf_empty (ord : List ℕ) : slotsOf ord ∅ = ∅ := by
+  simp [slotsOf]
+
+/-- In an order of the units `0, …, n − 1`, units below `n` have as many slots as there are of them. -/
+theorem card_slotsOf {ord : List ℕ} {n : ℕ} (hord : ord.Perm (List.range n)) {U : Finset ℕ}
+    (hU : U ⊆ Finset.range n) : (slotsOf ord U).card = U.card := by
+  have hnd : ord.Nodup := hord.nodup_iff.2 List.nodup_range
+  refine Finset.card_bij (fun v _ => ord.getD v 0) (fun v hv => (Finset.mem_filter.1 hv).2) ?_ ?_
+  · intro a ha b hb h
+    have ha' := Finset.mem_range.1 (Finset.mem_filter.1 ha).1
+    have hb' := Finset.mem_range.1 (Finset.mem_filter.1 hb).1
+    rw [List.getD_eq_getElem _ _ ha', List.getD_eq_getElem _ _ hb'] at h
+    exact (hnd.getElem_inj_iff).1 h
+  · intro u hu
+    have hmem : u ∈ ord := hord.mem_iff.2 (List.mem_range.2 (Finset.mem_range.1 (hU hu)))
+    obtain ⟨v, hv, rfl⟩ := List.getElem_of_mem hmem
+    exact ⟨v, Finset.mem_filter.2 ⟨Finset.mem_range.2 hv, by rw [List.getD_eq_getElem _ _ hv]; exact hu⟩,
+      by rw [List.getD_eq_getElem _ _ hv]⟩
+
+/-- In an order of the units `0, …, n − 1`, the units whose places are in `F` have exactly `F`'s places below `n` as
+their slots. -/
+theorem slotsOf_idxOf {ord : List ℕ} {n : ℕ} (hord : ord.Perm (List.range n)) (F : Finset ℕ) :
+    slotsOf ord ((Finset.univ.filter fun u : Fin n => ord.idxOf u.val ∈ F).map Fin.valEmbedding) =
+      F.filter (· < n) := by
+  have hlen : ord.length = n := by rw [hord.length_eq, List.length_range]
+  have hnd : ord.Nodup := hord.nodup_iff.2 List.nodup_range
+  ext v
+  simp only [slotsOf, Finset.mem_filter, Finset.mem_range, Finset.mem_map, Finset.mem_univ, true_and,
+    Fin.valEmbedding_apply]
+  constructor
+  · rintro ⟨hv, u, hu, he⟩
+    rw [List.getD_eq_getElem _ _ hv] at he
+    rw [he, hnd.idxOf_getElem v hv] at hu
+    exact ⟨hu, hlen ▸ hv⟩
+  · rintro ⟨hF, hv⟩
+    have hvl : v < ord.length := hlen.symm ▸ hv
+    refine ⟨hvl, ⟨ord[v], List.mem_range.1 (hord.subset (List.getElem_mem hvl))⟩, ?_, ?_⟩
+    · change ord.idxOf ord[v] ∈ F
+      rwa [hnd.idxOf_getElem v hvl]
+    · rw [List.getD_eq_getElem _ _ hvl]
+
+/-- A sampling design on strata of the `n` units orders them: its slot order holds each of `0, …, n − 1` once. -/
+theorem slotOrder_perm {samplingDesign : Flock.Draw.SamplingDesign} {ns : List ℕ} {kd n : ℕ}
+    (hlaw : SamplingDesignOn samplingDesign ns kd) (hns : ns.sum = n) :
+    (slotOrder samplingDesign n).Perm (List.range n) := by
+  cases samplingDesign with
+  | subset k => exact List.Perm.refl _
+  | bernoulli a b => exact hlaw.elim
+  | stratified K St =>
+    obtain ⟨⟨hon, -⟩, -⟩ := hlaw
+    rw [← hns]
+    exact hon
+  | work K ws =>
+    obtain ⟨⟨hon, -⟩, -⟩ := hlaw
+    rw [← hns]
+    exact hon
+
+/-- `strata_bound` at the units `U`: the sample misses them with `strataPa` at their slots in the strata's order. -/
 theorem strata_bound_on (samplingDesign : Flock.Draw.SamplingDesign) (St : Array Flock.Draw.Stratum)
     (hSt : (∃ k, samplingDesign = .stratified k St) ∨ ∃ k ws, samplingDesign = .work k ws ∧ St = ws.map (·.toStratum)) (n : ℕ)
-    (hon : St.toList.flatMap (fun s => Properties.Spot.SecurityProofs.expand s.units.toList) = List.range n)
-    (U : Finset ℕ) (hU : U ⊆ Finset.range n) (L : ℕ) :
+    (U : Finset ℕ) (L : ℕ) :
     Claims.Pr (fun src : Fin L → Fin 256 => ∃ units read,
         Spot.Draw.sampleUnits samplingDesign n (Properties.Spot.bytesOf src) = .ok (units, read) ∧
           ∀ u ∈ U, u ∉ units) ≤
-      Claims.Sampling.strataPa (St.toList.map fun s => (s.size, s.k)) 0 U := by
-  refine le_trans (Claims.Pr_mono fun src ⟨units, read, hu, hm⟩ => ⟨units, read, hu, fun v hv => ?_⟩)
-    (Properties.Spot.SecurityProofs.strata_bound samplingDesign St hSt n U L)
-  have hv' : v < (List.range n).length := by rw [List.length_range]; exact Finset.mem_range.1 (hU hv)
-  rw [hon, List.getD_eq_getElem _ _ hv', List.getElem_range]
-  exact hm v hv
+      Claims.Sampling.strataPa (St.toList.map fun s => (s.size, s.k)) 0
+        (slotsOf (St.toList.flatMap fun s => Properties.Spot.SecurityProofs.expand s.units.toList) U) :=
+  le_trans (Claims.Pr_mono fun _ ⟨units, read, hu, hm⟩ =>
+      ⟨units, read, hu, fun _ hv => hm _ (Finset.mem_filter.1 hv).2⟩)
+    (Properties.Spot.SecurityProofs.strata_bound samplingDesign St hSt n _ L)
 
-/-- **The deployed sample misses `U`** with probability at most its sampling design's `P_a(U)` on the strata `ns` it is on. -/
+/-- **The deployed sample misses `U`** with probability at most its sampling design's `P_a` of `U`'s slots
+(`slotOrder`), on the strata `ns` it is on. -/
 theorem sampleUnits_miss_le {samplingDesign : Flock.Draw.SamplingDesign} {ns : List ℕ} {kd n : ℕ} (hlaw : SamplingDesignOn samplingDesign ns kd) (hns : ns.sum = n)
     (U : Finset ℕ) (hU : U ⊆ Finset.range n) (L : ℕ) :
     Claims.Pr (fun src : Fin L → Fin 256 => ∃ units read,
         Spot.Draw.sampleUnits samplingDesign n (Properties.Spot.bytesOf src) = .ok (units, read) ∧
           ∀ u ∈ U, u ∉ units) ≤
-      (Properties.Spot.oneStageOf samplingDesign).Pa ns U := by
+      (Properties.Spot.oneStageOf samplingDesign).Pa ns (slotsOf (slotOrder samplingDesign n) U) := by
   cases samplingDesign with
   | subset k =>
     obtain ⟨rfl, hk⟩ := hlaw
     refine ((Properties.Spot.SecurityProofs.one_bound n U hU L).1 _ (by rw [← hns]; exact hk)).trans_eq ?_
-    simp only [Properties.Spot.oneStageOf, Claims.Sampling.OneStage.Pa, hns]
+    simp only [Properties.Spot.oneStageOf, Claims.Sampling.OneStage.Pa, hns, slotOrder_subset,
+      card_slotsOf (List.Perm.refl (List.range n)) hU]
   | bernoulli a b => exact hlaw.elim
   | stratified K St =>
-    obtain ⟨⟨hon, hsz⟩, -, -, hk, -⟩ := hlaw
+    obtain ⟨⟨-, hsz⟩, -, -, hk, -⟩ := hlaw
     rw [pa_stratified hsz hk]
-    exact strata_bound_on _ St (Or.inl ⟨K, rfl⟩) n (by rw [← hns]; exact hon) U hU L
+    exact strata_bound_on _ St (Or.inl ⟨K, rfl⟩) n U L
   | work K ws =>
-    obtain ⟨⟨hon, hsz⟩, hk, -⟩ := hlaw
+    obtain ⟨⟨-, hsz⟩, hk, -⟩ := hlaw
     rw [pa_work hsz hk]
-    refine strata_bound_on _ _ (Or.inr ⟨K, ws, rfl, rfl⟩) n ?_ U hU L
-    rw [Array.toList_map, ← hns]
-    exact hon
+    refine (strata_bound_on _ _ (Or.inr ⟨K, ws, rfl, rfl⟩) n U L).trans_eq ?_
+    simp only [Array.toList_map, slotOrder]
 
 /-- **The deployed sample as a sampling design**: `Spot.Draw.sampleUnits` under `samplingDesign` over `[0, pop)` on the source `t`'s bytes,
 read in order as one stream; a sample that runs out of them samples every unit. -/
@@ -248,16 +320,17 @@ def execSel {n : ℕ} {Ω : Type} [Fintype Ω] [Nonempty Ω] {L : Fin 1 → ℕ}
     | .ok r => univ.filter fun u => u.val ∈ r.1
     | .error _ => univ
 
-/-- **The deployed sample escapes `W`** with probability at most its sampling design's `P_a` of `W`'s slots, on a uniform byte source
-(A3), at a sampling design on strata `ns` of the `n` units. -/
+/-- **The deployed sample escapes `W`** with probability at most its sampling design's `P_a` of `W`'s slots (`slotOrder`), on a
+uniform byte source (A3), at a sampling design on strata `ns` of the `n` units. -/
 theorem execSel_missProb_le {n : ℕ} {Ω : Type} [Fintype Ω] [Nonempty Ω] {L : Fin 1 → ℕ}
     (t : Ω → (i : Fin 1) → Fin (L i) → Fin 256) (ht : Assumptions.UniformRandomBytes L t) {samplingDesign : Flock.Draw.SamplingDesign}
     {ns : List ℕ} {kd : ℕ} (hlaw : SamplingDesignOn samplingDesign ns kd) (hns : ns.sum = n) (W : Finset (Fin n)) :
     (execSel (n := n) t samplingDesign n).missProb W ≤
-      ENNReal.ofReal ((Properties.Spot.oneStageOf samplingDesign).Pa ns (W.map Fin.valEmbedding)) := by
+      ENNReal.ofReal ((Properties.Spot.oneStageOf samplingDesign).Pa ns
+        (slotsOf (slotOrder samplingDesign n) (W.map Fin.valEmbedding))) := by
   classical
   rcases W.eq_empty_or_nonempty with rfl | ⟨b, hb⟩
-  · rw [Finset.map_empty, pa_empty_of_samplingDesignOn hlaw, ENNReal.ofReal_one]
+  · rw [Finset.map_empty, slotsOf_empty, pa_empty_of_samplingDesignOn hlaw, ENNReal.ofReal_one]
     exact Verity.SamplingDesign.missProb_le_one _ _
   have hU : W.map Fin.valEmbedding ⊆ Finset.range n := fun u hu => by
     obtain ⟨v, -, rfl⟩ := Finset.mem_map.1 hu
@@ -339,17 +412,17 @@ def SamplingDesignSized (samplingDesign : Flock.Draw.SamplingDesign) (kd : ℕ) 
         Properties.Spot.SecurityProofs.expand s.units.toList).Nodup ∧
       (ws.toList.map (·.k)).sum = kd
 
-/-- A sampling design on strata at `ns` is sized: its strata's slots are `0, …, Σ ns − 1`, each once. -/
+/-- A sampling design on strata at `ns` is sized: its strata's units are `0, …, Σ ns − 1`, each once. -/
 theorem samplingDesignSized_of_samplingDesignOn {samplingDesign : Flock.Draw.SamplingDesign} {ns : List ℕ} {kd : ℕ} (h : SamplingDesignOn samplingDesign ns kd) : SamplingDesignSized samplingDesign kd := by
   cases samplingDesign with
   | subset k => exact h.1
   | bernoulli a b => exact h.elim
   | stratified K St =>
     obtain ⟨⟨hon, -⟩, -, -, -, hsum⟩ := h
-    exact ⟨by rw [hon]; exact List.nodup_range, hsum⟩
+    exact ⟨hon.nodup_iff.2 List.nodup_range, hsum⟩
   | work K ws =>
     obtain ⟨⟨hon, -⟩, -, hsum⟩ := h
-    exact ⟨by rw [hon]; exact List.nodup_range, hsum⟩
+    exact ⟨hon.nodup_iff.2 List.nodup_range, hsum⟩
 
 /-- **A sample file of the verifier's sample under a sized sampling design decodes only to `kd` units**, at any population: a subset
 sample has its `k` (`ofJson_shape`), and a stratified or work sample `k_s` units in each stratum (`ofJson_count`,

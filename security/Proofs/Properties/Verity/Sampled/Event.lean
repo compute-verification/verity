@@ -20,7 +20,7 @@ record and proof files is in that event:
   reads `ProvedScope.circuitOf`'s circuit, as v2's checks do, and at v2's statement that is `HmOut.parseTmpl`'s.
 * **What acceptance gives** (`Accepted`, `checkBlobsAt_event`, `checkBlobs_event`): at the session's inputs and
   transcript, `AcceptsZK`, the ports and roots check and the form check at the record's sample, the program's proof
-  blocks under the verifier's query the record's population `n` in order (`popHeld`), and every public file the
+  blocks under the verifier's query the record's population `n`, its strata tiling it (`popHeld`), and every public file the
   session's file loads to of `n` proof blocks (`publicHeld`, `population_held`).
 * **The event** (`Accepted.liveAcceptsKSP`): at any registration and sample.
 
@@ -161,12 +161,12 @@ theorem checkBlobsAt_popHeld {p : _root_.Spot.OneStageZk.Params}
     obtain ⟨⟨⟩, hpop, -⟩ := ebind_ok hr
     exact hpop
 
-/-- **`popHeld` passes only where the record names a population `n` that the program's proof blocks under the
-query are, in order** (`Slots.popOk`). -/
+/-- **`popHeld` passes only where the record names a population `n` whose units the program's strata under the query
+tile** (`Slots.popTiles`). -/
 theorem popHeld_ok {v : _root_.Spot.Docket.Verifier} {record : Json}
     (h : _root_.Spot.OneStageZk.popHeld v record = .ok ()) :
     ∃ n, _root_.Spot.nat? (_root_.Spot.getD record "population") = some n ∧
-      _root_.Spot.Slots.popOk v.program v.query n = true := by
+      _root_.Spot.Slots.popTiles v.program v.query n = true := by
   unfold _root_.Spot.OneStageZk.popHeld at h
   split at h
   · cases h
@@ -181,8 +181,8 @@ theorem popHeld_ok {v : _root_.Spot.Docket.Verifier} {record : Json}
 /-- **What v2's acceptance gives of one session**, at its inputs `I` and transcript `t`, the verifier `v` and the
 population `n`: `verify --zk` accepts the transcript (`AcceptsZK`) at a templated statement with hidden outputs; the
 files' ports and roots (`PortRoots.checkOf`) and their form at the record's sample (`KsScope.checkOf`)
-pass on the circuit `verify` reads (`ProvedScope.circuitOf`); the program's proof blocks under the verifier's query are
-`n` units in order (`Slots.popOk`); and every public file the session's file loads to has `n` proof blocks. -/
+pass on the circuit `verify` reads (`ProvedScope.circuitOf`); the program's strata under the verifier's query tile its
+`n` units (`Slots.popTiles`); and every public file the session's file loads to has `n` proof blocks. -/
 structure Accepted (I : Exec.Inputs) (t : Exec.Transcript) (v : _root_.Spot.Docket.Verifier) (n : ℕ) :
     Prop where
   accepts : ZkExec.AcceptsZK I t
@@ -191,7 +191,7 @@ structure Accepted (I : Exec.Inputs) (t : Exec.Transcript) (v : _root_.Spot.Dock
     (ZkExec.zkTags I) I.publicFile = .ok ()
   form : Flock.KsScope.checkOf (Flock.ProvedScope.circuitOf (ZkExec.zkTags I) I.circuitFile I.tables)
     (ZkExec.zkTags I) I.publicFile I.count (Exec.recordDraw t.record) = .ok ()
-  pop : _root_.Spot.Slots.popOk v.program v.query n = true
+  pop : _root_.Spot.Slots.popTiles v.program v.query n = true
   loads : ∀ {tags : Flock.Tags} {c : Flock.Circuit} {pub : Flock.Public},
     Flock.HmOut.loadPublic tags c I.publicFile = .ok pub → pub.n = n
 

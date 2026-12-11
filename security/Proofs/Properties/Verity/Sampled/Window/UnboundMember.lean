@@ -91,10 +91,11 @@ theorem unboundFaulty : m.UnboundFaulty := by
   subst hr
   refine Verity.Sampled.unbound_subset_of_parsed hc.parsed (m.Cc_eq hc.noPublic) (m.P_heq hc.noPublic) (κ₀ := m.κ)
     (κ := m.κ) HEq.rfl (m.consts_eq hc.noPublic) (H := Claims.Sampling.sha512Msg) (Cm := m.Cd) (roots := m.roots)
-    (val := (m.wit Xv).val Claims.Sampling.sha512Msg m.Cd m.stmt)
+    (val := (m.wit Xv).val Claims.Sampling.sha512Msg m.Cd m.stmt) (slot := fun v => v)
     (fun _ _ h => Flock.Bridge.opens_of_val h) ?_ op hop hcon _ htr
   intro opens hK hO
-  exact Flock.Bridge.unbound_subset_faulty_partOf m.P m.κ (show [m.n].sum = m.n by simp) Claims.Sampling.sha512Msg
+  exact Flock.Bridge.unbound_subset_faulty_partOf m.P m.κ (ord := List.range m.n) (by simp) Fin.val
+    Flock.Bridge.range_getElem? Claims.Sampling.sha512Msg
     m.Cd m.stmt rfl (m.wit Xv) opens m.κ_isInput hK hO
 
 /-- **A member's incorrect proof blocks are incorrect proof blocks** (`MemberV5.FaultyIncorrect`). -/
@@ -104,8 +105,8 @@ theorem faultyIncorrect : m.FaultyIncorrect := by
   obtain ⟨-, op, hop⟩ := not_not.1
     (mt (mem_incorrectRegZc execArith m.P (planZHJP m.dj m.y₀) (tabZHJP m.dj m.y₀) m.vb m.canon).2 hu')
   refine Flock.Bridge.faultyRightTargetC m.P m.vb.pos (fun o g => m.vb.bit (m.vb.val o) g) id m.vb.com (m.vb.cs R)
-    m.canon Claims.Sampling.sha512Msg m.Cd m.roots Xv m.κ u m.κ_isInput ⟨op, hop⟩ ?_ ?_ [m.n] .all []
-    ⟨"", 0, []⟩ (by simp) hu
+    m.canon Claims.Sampling.sha512Msg m.Cd m.roots Xv m.κ u m.κ_isInput ⟨op, hop⟩ ?_ ?_ (List.range m.n) [m.n] .all []
+    ⟨"", 0, []⟩ (by simp) u.val (Flock.Bridge.range_getElem? u) hu
   · intro g _ hn o ho hcan
     obtain ⟨⟨r, hr, hv, hvw⟩, hy⟩ := hcan.2 hn
     obtain ⟨p, v, y⟩ := o

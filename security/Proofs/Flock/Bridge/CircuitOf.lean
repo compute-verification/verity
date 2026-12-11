@@ -270,47 +270,58 @@ theorem correct_of_progCorrect {κ : Fin C.N → Option Bool} {n : ℕ} (P : Spo
   rw [hrun] at hrun'
   exact Option.some_injective _ hrun'
 
-/-- **A unit incorrect in the wire values a witness opens is faulty** in the sampling statement of `progOf C κ`, under any
-design and strata. -/
+/-- **A unit incorrect in the wire values a witness opens is faulty**, at its place in the order `ord` of the units, in
+the sampling statement of `progOf C κ`, under any design and strata. -/
 theorem incorrect_subset_faulty {n : ℕ} (P : Spot.Sampling.Partition C n) (κ : Fin C.N → Option Bool)
-    {ns : List ℕ} (hns : ns.sum = n) (r : OneStage) (desc : Hash.Msg) (q : Query) (roots : List Hash.Msg)
-    (H : Hash.Msg → Hash.Msg) (Cm : CommitmentScheme Bool)
+    {ord ns : List ℕ} (hord : ord.Perm (List.range n)) (hns : ns.sum = n) (r : OneStage) (desc : Hash.Msg) (q : Query)
+    (roots : List Hash.Msg) (H : Hash.Msg → Hash.Msg) (Cm : CommitmentScheme Bool)
     (w : Wit) {u : Fin n} (hu : u ∈ P.incorrect (openedOf C κ (w.val H Cm (stmtOf P κ r desc q roots)))) :
-    u.val ∈ faulty H Cm (stmtOf P κ r desc q roots) (partOf P κ ns) w := by
+    ord.idxOf u.val ∈ faulty H Cm (stmtOf P κ r desc q roots) (partOf P κ ord ns) w := by
   classical
   rw [Spot.Sampling.Partition.mem_incorrect] at hu
-  have hlt := u.isLt
-  refine Finset.mem_filter.2 ⟨Finset.mem_range.2 (by rw [blocks_length_partOf P hns]; omega), ?_⟩
+  have hlen : ord.length = n := by rw [hord.length_eq, List.length_range]
+  have hmem : u.val ∈ ord := hord.mem_iff.2 (List.mem_range.2 u.isLt)
+  have hlt := List.idxOf_lt_length_of_mem hmem
+  refine Finset.mem_filter.2 ⟨Finset.mem_range.2 (by rw [blocks_length_partOf P hlen hns]; omega), ?_⟩
   rintro ⟨b, hb, ι, hι⟩
-  rw [blocks_partOf_getElem? P hns u] at hb
+  rw [blocks_partOf_getElem? P (hns.trans hlen.symm) u (List.getElem?_idxOf hmem)] at hb
   cases Option.some.inj hb
   change (progOf C κ).Correct ((progOf C κ).refIn (blockOf P κ u) _ ι) (blockOf P κ u) at hι
   rw [ref_blockOf, correct_blockOf] at hι
   exact hu (correct_of_progCorrect P u _ ι hι.1)
 
 theorem card_incorrect_le_faulty {n : ℕ} (P : Spot.Sampling.Partition C n) (κ : Fin C.N → Option Bool)
-    {ns : List ℕ} (hns : ns.sum = n) (r : OneStage) (desc : Hash.Msg) (q : Query) (roots : List Hash.Msg)
-    (H : Hash.Msg → Hash.Msg) (Cm : CommitmentScheme Bool) (w : Wit) :
+    {ord ns : List ℕ} (hord : ord.Perm (List.range n)) (hns : ns.sum = n) (r : OneStage) (desc : Hash.Msg) (q : Query)
+    (roots : List Hash.Msg) (H : Hash.Msg → Hash.Msg) (Cm : CommitmentScheme Bool) (w : Wit) :
     (P.incorrect (openedOf C κ (w.val H Cm (stmtOf P κ r desc q roots)))).card ≤
-      ((faulty H Cm (stmtOf P κ r desc q roots) (partOf P κ ns) w).filter (· < n)).card :=
-  Finset.card_le_card_of_injOn Fin.val
-    (by intro u hu; exact Finset.mem_filter.2 ⟨incorrect_subset_faulty P κ hns r desc q roots H Cm w hu, u.isLt⟩)
-    (by intro a _ b _ h; exact Fin.ext h)
+      ((faulty H Cm (stmtOf P κ r desc q roots) (partOf P κ ord ns) w).filter (· < n)).card := by
+  have hlen : ord.length = n := by rw [hord.length_eq, List.length_range]
+  have hmem : ∀ u : Fin n, u.val ∈ ord := fun u => hord.mem_iff.2 (List.mem_range.2 u.isLt)
+  refine Finset.card_le_card_of_injOn (fun u : Fin n => ord.idxOf u.val)
+    (fun u hu => Finset.mem_filter.2 ⟨incorrect_subset_faulty P κ hord hns r desc q roots H Cm w hu,
+      (List.idxOf_lt_length_of_mem (hmem u)).trans_eq hlen⟩) ?_
+  intro a _ b _ h
+  have ha := List.getElem?_idxOf (hmem a)
+  have hb := List.getElem?_idxOf (hmem b)
+  simp only at h
+  rw [h, hb] at ha
+  exact Fin.ext (Option.some.inj ha).symm
 
 /-- **The sampling relation bounds the incorrect proof blocks**: a witness in `RelS` at `δ = C(n − K₀, kd)/C(n, kd)` under
 `subset kd` leaves fewer than `K₀` of the circuit's units incorrect in the wire values it opens, whatever the strata. -/
 theorem card_incorrect_lt_of_relS {n : ℕ} (P : Spot.Sampling.Partition C n) (κ : Fin C.N → Option Bool)
-    {ns : List ℕ} (hns : ns.sum = n) (kd K₀ : ℕ) (desc : Hash.Msg) (q : Query) (roots : List Hash.Msg)
-    (H : Hash.Msg → Hash.Msg) (Cm : CommitmentScheme Bool) (w : Wit)
+    {ord ns : List ℕ} (hord : ord.Perm (List.range n)) (hns : ns.sum = n) (kd K₀ : ℕ) (desc : Hash.Msg) (q : Query)
+    (roots : List Hash.Msg) (H : Hash.Msg → Hash.Msg) (Cm : CommitmentScheme Bool) (w : Wit)
     (h : RelS H Cm (((n - K₀).choose kd : ℝ) / (n.choose kd : ℝ)) (stmtOf P κ (.subset kd) desc q roots)
-      (partOf P κ ns) w) :
+      (partOf P κ ord ns) w) :
     (P.incorrect (openedOf C κ (w.val H Cm (stmtOf P κ (.subset kd) desc q roots)))).card < K₀ := by
-  have hle := card_incorrect_le_faulty P κ hns (.subset kd) desc q roots H Cm w
+  have hle := card_incorrect_le_faulty P κ hord hns (.subset kd) desc q roots H Cm w
   have hpa : ((n - K₀).choose kd : ℝ) / (n.choose kd : ℝ) <
-      (designOf (.subset kd)).Pa (partOf P κ ns)
-        (faulty H Cm (stmtOf P κ (.subset kd) desc q roots) (partOf P κ ns) w) := h
-  rw [pa_partOf_subset P hns, window_zero_filter] at hpa
-  generalize (faulty H Cm (stmtOf P κ (.subset kd) desc q roots) (partOf P κ ns) w).filter (· < n) = S at hpa hle
+      (designOf (.subset kd)).Pa (partOf P κ ord ns)
+        (faulty H Cm (stmtOf P κ (.subset kd) desc q roots) (partOf P κ ord ns) w) := h
+  rw [pa_partOf_subset P (by rw [hord.length_eq, List.length_range]) hns, window_zero_filter] at hpa
+  generalize (faulty H Cm (stmtOf P κ (.subset kd) desc q roots) (partOf P κ ord ns) w).filter (· < n) = S
+    at hpa hle
   by_contra hK
   have hc : (n - S.card).choose kd ≤ (n - K₀).choose kd := Nat.choose_le_choose _ (by omega)
   have hdiv : ((n - S.card).choose kd : ℝ) / (n.choose kd : ℝ) ≤ ((n - K₀).choose kd : ℝ) / (n.choose kd : ℝ) := by
@@ -345,17 +356,17 @@ theorem partsOf_incorrect (xs : Fin (keyCircuit D hU n).N → Bool) :
   Verity.Partition.incorrect_bool _ xs
 
 /-- **The incorrect-blocks bridge at the parsed file's circuit**: a witness in `RelS` at `δ = C(n − K₀, kd)/C(n, kd)`, in
-the sampling statement of the key program at constants `κ` under `subset kd`, at strata `ns` that sum to `n`, leaves
-fewer than `K₀` of `partsOf`'s units incorrect in the transcript it opens. -/
-theorem card_incorrect_partsOf_lt (κ : Fin (keyCircuit D hU n).N → Option Bool) {ns : List ℕ} (hns : ns.sum = n)
-    (kd K₀ : ℕ) (desc : Hash.Msg) (q : Query) (roots : List Hash.Msg) (H : Hash.Msg → Hash.Msg)
-    (Cm : CommitmentScheme Bool) (w : Wit)
+the sampling statement of the key program at constants `κ` under `subset kd`, at any order `ord` of the units and strata
+`ns` that sum to `n`, leaves fewer than `K₀` of `partsOf`'s units incorrect in the transcript it opens. -/
+theorem card_incorrect_partsOf_lt (κ : Fin (keyCircuit D hU n).N → Option Bool) {ord ns : List ℕ}
+    (hord : ord.Perm (List.range n)) (hns : ns.sum = n) (kd K₀ : ℕ) (desc : Hash.Msg) (q : Query)
+    (roots : List Hash.Msg) (H : Hash.Msg → Hash.Msg) (Cm : CommitmentScheme Bool) (w : Wit)
     (h : RelS H Cm (((n - K₀).choose kd : ℝ) / (n.choose kd : ℝ))
-      (stmtOf (keyPartition D hU n) κ (.subset kd) desc q roots) (partOf (keyPartition D hU n) κ ns) w) :
+      (stmtOf (keyPartition D hU n) κ (.subset kd) desc q roots) (partOf (keyPartition D hU n) κ ord ns) w) :
     ((partsOf D hU n).incorrect
       (traceOf D hU n κ (w.val H Cm (stmtOf (keyPartition D hU n) κ (.subset kd) desc q roots)))).card < K₀ := by
   rw [traceOf, partsOf_incorrect]
-  exact card_incorrect_lt_of_relS _ κ hns kd K₀ desc q roots H Cm w h
+  exact card_incorrect_lt_of_relS _ κ hord hns kd K₀ desc q roots H Cm w h
 
 end Parsed
 

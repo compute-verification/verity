@@ -24,11 +24,13 @@ work table `tb`, at the population `n`:
 * `sampledDesign_cases`: `sampledDesign` is a subset sampling design within the population, a Bernoulli sampling design, or the stratified or work sampling design
   `Flock.Draw.derive` or `deriveWork` expands over the registration's strata;
 * `strata_pos`, `strata_nodup`: those strata each hold a unit, and their slots hold each unit once;
-* `popMatches_strata`: at `PopMatches`, `nsOf` is those strata's sizes and their slots are the units `0, …, n − 1`;
+* `popMatches_strata`: at `PopMatches`, `nsOf` is those strata's sizes and their units, in order, are `ordOf`'s;
 * `samplingDesignSized_sampledDesign`, `samplingDesignSized_samplesUnder`: a `sampledDesign` that is no Bernoulli sampling design (`NotBernoulli`) is sized
   (`SamplingDesignSized`) at `samplingDesignK`, at any population;
 * `samplingDesignOn_sampledDesign`, `samplingDesignOn_samplesUnder`: at `PopMatches`, it is on the registration's strata (`SamplingDesignOn` at `nsOf`), sampling
   `samplingDesignK` units;
+* `slotOrder_sampledDesign`, `pa_slotOrder_ordOf`: at `PopMatches`, its slot order is the registration's, `ordOf`, or it is
+  a subset sampling design, so its `P_a` of a set of units' slots is the same in either order;
 * `designAt desc q lj tb n`: `sampledDesign`'s sampling design, or `subset 0` where it errs (`designAt_cases`), under which every sample
   `sampledFrom` samples is sampled (`sampledFrom_designAt`), no Bernoulli sampling design (`notBernoulli_designAt`) and sized (`sized_designAt`).
 -/
@@ -182,14 +184,15 @@ theorem flatMap_expand_eq {α : Type} {f : α → Array (ℕ × ℕ)} {l : List 
   simpa only [List.flatMap_map] using h1
 
 /-- **At `PopMatches`, the registration's strata are its population**: where `desc` parses to `p`, whose strata under
-the query `q` are `S` (`Partition.strata`), `nsOf` is their sizes and their slots, stratum by stratum, are the units
-`0, …, n − 1`, since the layout `PopMatches` reads lays each stratum's units in order (`layout_ok`, `laysOut_units`). -/
+the query `q` are `S` (`Partition.strata`), `nsOf` is their sizes and their units, stratum by stratum, are the
+population's in slot order, `ordOf`, since the layout `PopMatches` reads lays each stratum's units in order
+(`layout_ok`, `laysOut_units`). -/
 theorem popMatches_strata {desc : Hash.Msg} {q : Lean.Json} {n : ℕ} {p : Spot.Program}
     {S : Array (String × Array (ℕ × ℕ))} (hpop : PopMatches desc q n)
     (hp : Spot.Program.parse ⟨desc.toArray⟩ = .ok p) (hS : Spot.Partition.strata p q = .ok S) :
     nsOf desc q = (S.toList.map fun s => (SecurityProofs.expand s.2.toList).length) ∧
-      (S.toList.flatMap fun s => SecurityProofs.expand s.2.toList) = List.range n := by
-  obtain ⟨p', l, hp', hl, hu⟩ := popMatches_iff.1 hpop
+      (S.toList.flatMap fun s => SecurityProofs.expand s.2.toList) = ordOf desc q := by
+  obtain ⟨p', l, hp', hl, -⟩ := popMatches_iff.1 hpop
   have epp : p' = p := by rw [hp] at hp'; exact (Except.ok.inj hp').symm
   rw [epp] at hl
   obtain ⟨rs, he, pop, rfl, hlays⟩ := SecurityProofs.layout_ok p q l hl
@@ -201,11 +204,11 @@ theorem popMatches_strata {desc : Hash.Msg} {q : Lean.Json} {n : ℕ} {p : Spot.
   refine ⟨?_, List.map_injective_iff.2 (Option.some_injective _) ?_⟩
   · rw [nsOf_eq hp hl]
     simpa [SecurityProofs.rsSize] using h2
-  · rw [← h1, ← hu, hpo]
+  · rw [← h1, ← popOf_ordOf hpop hp hl, hpo]
 
 /-- **The sampling design the audit samples under is on the registration's strata**: at `PopMatches`, a `sampledDesign` that is not a
 Bernoulli sampling design is `SamplingDesignOn` the strata's sizes `nsOf`, sampling `samplingDesignK` units: a subset sampling design within the `n` units they sum to,
-or the stratified or work sampling design over the strata, whose slots are the units `0, …, n − 1` in order, each stratum's `k` the
+or the stratified or work sampling design over the strata, whose units are `0, …, n − 1`, each once, each stratum's `k` the
 rule's. -/
 theorem samplingDesignOn_sampledDesign {desc : Hash.Msg} {q lj : Lean.Json} {tb : Option Lean.Json} {n : ℕ} {samplingDesign : Flock.Draw.SamplingDesign}
     (hpop : PopMatches desc q n) (h : sampledDesign desc q lj tb n = .ok samplingDesign) (hb : NotBernoulli samplingDesign) :
@@ -216,8 +219,9 @@ theorem samplingDesignOn_sampledDesign {desc : Hash.Msg} {q lj : Lean.Json} {tb 
   · exact (hb a b rfl).elim
   obtain ⟨hns, hn⟩ := popMatches_strata hpop hp hS
   have hns' : (nsOf desc q).sum = SecurityProofs.strataSize S := by rw [hns]; rfl
-  have hslots : (S.toList.flatMap fun s => SecurityProofs.expand s.2.toList) = List.range (nsOf desc q).sum := by
+  have hslots : (S.toList.flatMap fun s => SecurityProofs.expand s.2.toList).Perm (List.range (nsOf desc q).sum) := by
     rw [hsum, hn]
+    exact ordOf_perm hpop
   rcases hlaw with hder | ⟨tab, hwork⟩
   · obtain ⟨-, hkn⟩ := SecurityProofs.derive_bounds k S samplingDesign hder
     obtain rfl := SecurityProofs.derive_ok k S samplingDesign hder
@@ -235,7 +239,8 @@ theorem samplingDesignOn_sampledDesign {desc : Hash.Msg} {q lj : Lean.Json} {tb 
       rw [SecurityProofs.totalWork_eq, SecurityProofs.totalWork_eq, Array.toList_map, List.map_map]
       rfl
     refine ⟨⟨?_, ?_⟩, ?_, rfl⟩
-    · rw [Array.toList_map, ← hslots]
+    · rw [Array.toList_map]
+      refine List.Perm.trans (List.Perm.of_eq ?_) hslots
       simpa only [List.map_map, List.flatMap_map, Function.comp_def] using flatMap_expand_eq hunits
     · rw [hns, Array.toList_map]
       have h2 := congrArg (List.map fun u : Array (ℕ × ℕ) => (SecurityProofs.expand u.toList).length) hunits
@@ -278,6 +283,41 @@ theorem samplingDesignOn_samplesUnder {desc : Hash.Msg} {q lj : Lean.Json} {tb :
     (hb : NotBernoulli samplingDesign) : SamplingDesignOn samplingDesign (nsOf desc q) kd := by
   obtain ⟨h, rfl⟩ := h
   exact samplingDesignOn_sampledDesign hpop h hb
+
+/-- **The sampling design the audit samples under orders the units as the registration does**: at `PopMatches`, a
+`sampledDesign` is a subset sampling design, or its slot order (`slotOrder`) is the registration's, `ordOf`. -/
+theorem slotOrder_sampledDesign {desc : Hash.Msg} {q lj : Lean.Json} {tb : Option Lean.Json} {n : ℕ}
+    {samplingDesign : Flock.Draw.SamplingDesign} (hpop : PopMatches desc q n)
+    (h : sampledDesign desc q lj tb n = .ok samplingDesign) :
+    (∃ k, samplingDesign = .subset k) ∨ slotOrder samplingDesign n = ordOf desc q := by
+  rcases sampledDesign_cases h with ⟨k, rfl, -⟩ | ⟨a, b, rfl⟩ | ⟨p, S, k, hp, hS, hlaw⟩
+  · exact Or.inl ⟨k, rfl⟩
+  · exact (notBernoulli_sampledDesign h a b rfl).elim
+  obtain ⟨-, hn⟩ := popMatches_strata hpop hp hS
+  refine Or.inr ?_
+  rcases hlaw with hder | ⟨tab, hwork⟩
+  · obtain rfl := SecurityProofs.derive_ok k S samplingDesign hder
+    dsimp only [slotOrder]
+    rw [Array.toList_map, List.flatMap_map]
+    exact hn
+  · obtain ⟨ws, hF, rfl⟩ := SecurityProofs.deriveWork_ok k S tab samplingDesign hwork
+    dsimp only [slotOrder]
+    rw [Array.toList_map, ← hn]
+    simpa only [List.map_map, List.flatMap_map, Function.comp_def] using
+      flatMap_expand_eq (SecurityProofs.units_of_forall₂ _ _ hF)
+
+/-- **The verifier's miss at its slot order is its miss at the registration's**: at `PopMatches`, the `P_a` of the
+slots of units `U` below `n` is the same in the sampling design's slot order and in the registration's, `ordOf`
+(`slotOrder_sampledDesign`; a subset sampling design's reads only how many there are, `card_slotsOf`). -/
+theorem pa_slotOrder_ordOf {desc : Hash.Msg} {q lj : Lean.Json} {tb : Option Lean.Json} {n : ℕ}
+    {samplingDesign : Flock.Draw.SamplingDesign} {kd : ℕ} (hpop : PopMatches desc q n)
+    (h : SamplesUnder desc q lj tb n samplingDesign kd) (ns : List ℕ) {U : Finset ℕ} (hU : U ⊆ Finset.range n) :
+    (Properties.Spot.oneStageOf samplingDesign).Pa ns (slotsOf (slotOrder samplingDesign n) U) =
+      (Properties.Spot.oneStageOf samplingDesign).Pa ns (slotsOf (ordOf desc q) U) := by
+  rcases slotOrder_sampledDesign hpop h.1 with ⟨k, rfl⟩ | he
+  · simp only [Properties.Spot.oneStageOf, Claims.Sampling.OneStage.Pa, slotOrder_subset,
+      card_slotsOf (List.Perm.refl (List.range n)) hU, card_slotsOf (ordOf_perm hpop) hU]
+  · rw [he]
 
 /-- **The sampling design the verifier samples under at a registration**: `sampledDesign`'s, and `subset 0`, which samples no
 proof block, at a registration whose sampling design `sampledDesign` refuses, where `sampledFrom` refuses every sample

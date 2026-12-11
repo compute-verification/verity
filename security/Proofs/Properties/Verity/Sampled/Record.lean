@@ -27,8 +27,9 @@ public-coin form (`V`), with what the sampling claims read of it (`code`, `recor
   whose session sets up one table of `A.kd` units: `RefOk`), and refuses a sample file that sets the session up at
   others.
 * **What the claims read** (`code`): the statement's audit statement and partition are V5's at `A` (`Flock.Bridge.stmtOf`,
-  `Flock.Bridge.partOf`); the sample precedes the session (`secondStage` and every unit's `rounds` are the session's rounds);
-  the checked units are the coins' sample (`checked`); every unit's session is the one session (`sessionOf`, with a
+  `Flock.Bridge.partOf`, in the registration's order of the units, `Flock.Bridge.ordOf`); the sample precedes the session
+  (`secondStage` and every unit's `rounds` are the session's rounds); the checked slots are the places, in that order, of
+  the units the coins sample (`checked`), and a slot reveals what its unit's session reveals; every unit's session is the one session (`sessionOf`, with a
   refusing view where the sample file was refused); the commitment is `A`'s deployed one (`LayoutIsL`'s fields at `A`); one
   session of one table. What a session's witness reveals and the reference prover's framing are the record's
   parameters (`Ext`).
@@ -175,9 +176,9 @@ noncomputable def sessionOf (A : Live) (o : Own) (v : Seen) : Msg × Seen :=
 noncomputable def stmtA (A : Live) : AuditStatement :=
   Flock.Bridge.stmtOf A.P A.κ (_root_.Properties.Spot.oneStageOf A.design) A.desc ⟨"", 0, []⟩ A.roots
 
-/-- The statement's partition: V5's at the session's population. -/
+/-- The statement's partition: V5's at the session's population, in the registration's order of the units. -/
 noncomputable def partA (A : Live) : Claims.Sampling.Partition :=
-  Flock.Bridge.partOf A.P A.κ (Flock.Bridge.nsOf A.desc A.qr)
+  Flock.Bridge.partOf A.P A.κ (Flock.Bridge.ordOf A.desc A.qr) (Flock.Bridge.nsOf A.desc A.qr)
 
 /-- **The statement's partition in v2's slots**: the population in the registration's strata (`nsOf`), slot `u` unit
 `u`'s lowered gates (`unitGates`), then the input class of the lowered program (`InputSlot.withInputs`), each input
@@ -226,10 +227,11 @@ noncomputable def code (A : Live) (o : Own) (e : Ext) : SamplingDeploy.Code wher
   scopeCheck x := decide (x = xOf A o ∧ InScope (partA A) (stmtA A))
   partition _ := some (partA A)
   secondStage _ := after _
-  checked x r := if x = xOf A o then drawn A (sampleBytes (coinsAt r)) else []
+  checked x r :=
+    if x = xOf A o then (drawn A (sampleBytes (coinsAt r))).map (Flock.Bridge.ordOf A.desc A.qr).idxOf else []
   rounds _ _ := after _
   session x _ v := if x = xOf A o then some (sessionOf A o v) else none
-  reveal := e.reveal
+  reveal s v := e.reveal s ((Flock.Bridge.ordOf A.desc A.qr).getD v 0)
   own := Flock.Bridge.portsOfL A.D.unroll A.Lm A.roots
   at_ := Flock.Bridge.atOf A.Cc A.rows
   layer _ _ _ := []
@@ -263,7 +265,9 @@ theorem record_secondStage (x : Msg) : (record A o e).secondStage x = after _ :=
 theorem record_rounds (x : Msg) (u : ℕ) : (record A o e).rounds x u = after _ := rfl
 
 theorem record_checked (x : Msg) (r : Fin ((V A o).k x) → FlockDeploy.Coin) :
-    (record A o e).checked x r = if x = xOf A o then drawn A (sampleBytes (coinsAt r)) else [] := rfl
+    (record A o e).checked x r =
+      if x = xOf A o then (drawn A (sampleBytes (coinsAt r))).map (Flock.Bridge.ordOf A.desc A.qr).idxOf else [] :=
+  rfl
 
 theorem V_k_xOf : (V A o).k (xOf A o) = SAMPLE_ROUNDS + 1 + kS A o := by
   simp only [V, ↓reduceIte]
