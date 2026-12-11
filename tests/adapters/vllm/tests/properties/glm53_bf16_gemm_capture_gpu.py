@@ -118,6 +118,7 @@ from verity.circuits.ops.boolean import gemm as BG
 
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
+from tests.properties.capture_run import cc_major as _cc_major
 from verity_vllm.definitions.registry import cublas_bf16 as CB
 from verity_vllm.definitions.registry import ll_bf16 as LL
 from verity_vllm.engine.env import served_defaults
@@ -511,12 +512,12 @@ def case_key(model: str, phase: str, case: str, M: int) -> str:
     return f"{model}/{phase}/{case}/M{M}"
 
 
-def expected_kernel(M: int, model: str = "glm53") -> dict[str, Any]:
-    """The model's gate's kernel at M as `dispatch_sm90` names it, in the record's form."""
+def expected_kernel(M: int, model: str = "glm53", cc_major: int = 9) -> dict[str, Any]:
+    """The model's gate's kernel at M as `dispatch_sm90` (or on cc 10.x `dispatch_sm100f`) names it, in the record's form."""
     from verity_vllm.definitions.registry import bf16_gemm_check as BC
 
     m = MODELS[model]
-    kind, st = BC.dispatch_sm90(M, m.hidden, m.experts)
+    kind, st = (BC.dispatch_sm100f if cc_major == 10 else BC.dispatch_sm90)(M, m.hidden, m.experts)
     return {"kind": kind, **st}
 
 
@@ -980,7 +981,8 @@ def launch(work: Path, weights: Weights, gates: dict[str, Any], model: str, phas
         probe_w = gate.weight.data
         with DispatchTap() as tap:
             outs = [gate(x)[0].clone() for _ in range(2)]
-        rec.update(K=m.hidden, N=m.experts, kernel=_kernel_of(tap.keys), expected=expected_kernel(M, model), dispatches=tap.keys)
+        rec.update(K=m.hidden, N=m.experts, kernel=_kernel_of(tap.keys), expected=expected_kernel(M, model, _cc_major()),
+                   dispatches=tap.keys)
         rec["dispatch_ok"] = (rec["kernel"] == rec["expected"] and len(tap.keys) == (0 if M > 16 else 2)
                               and all(k["pdl"] == (M == 1) and (k["K"], k["N"]) == (m.hidden, m.experts) for k in tap.keys))
         rec["operands_ok"] = outs[0].dtype == torch.float32 and list(outs[0].shape) == [M, m.experts]
@@ -1203,7 +1205,7 @@ def bind_check(models: list[str] | None = None, launches: list[dict[str, Any]] |
         m = MODELS[model]
         H, E = m.hidden, m.experts
         gate = [[H], [E, H], [E]]
-        kernels = [expected_kernel(M, model) for M in range(1, BC.LL_MAX_M + 1)]
+        kernels = [expected_kernel(M, model, cc) for M in range(1, BC.LL_MAX_M + 1) for cc in (9, 10)]
         targets.append((bind(CB.GemmF32OutWord, K=H, N=E, DOT=hop), gate))
         for bs in sorted({k["BS"] for k in kernels if k["kind"] == "dotprod"}):
             targets += [(bind(LL.LlBf16DotprodGemmWord, N=E, K=H, BS=bs, VEC=BC.DOTPROD_VEC, FMA=f), gate) for f in (0, 1)]

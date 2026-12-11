@@ -25,10 +25,8 @@ from __future__ import annotations
 
 import argparse
 import glob
-import hashlib
 import json
 import os
-import platform
 import sys
 import time
 from pathlib import Path
@@ -39,6 +37,8 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation.reference import evaluate
 
 from tests.commit.hidden_stream import StreamLayout
+from tests.properties.capture_run import environment as _environment
+from tests.properties.capture_run import u16 as _words
 from tests.properties.fa_tap_exactness import (
     CONSTRUCTIONS,
     FILL,
@@ -65,30 +65,10 @@ from tests.properties.fa_tap_exactness import (
     verify_record,
     visited_rows,
 )
+from verity_vllm.check.match.declaration import sha256_file as _sha256
 from verity_vllm.definitions.numerics import derived_rows as DR
 from verity_vllm.definitions.registry import attention_vocab, hopper
 from verity_vllm.definitions.registry import fa3_check_inf as F3
-
-
-def _sha256(path: str) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def _environment() -> dict[str, Any]:
-    import torch
-
-    env = {"python": platform.python_version(), "torch": torch.__version__, "cuda": torch.version.cuda, "device": torch.cuda.get_device_name(0),
-           "capability": ".".join(map(str, torch.cuda.get_device_capability(0)))}
-    for mod in ("vllm", "triton"):
-        try:
-            env[mod] = __import__(mod).__version__
-        except Exception as e:  # noqa: BLE001
-            env[mod] = f"unavailable: {e}"[:160]
-    return env
 
 
 def _inputs(c: dict[str, Any], D: int, seed: int) -> dict[str, Any]:
@@ -170,13 +150,6 @@ def _armed(src, args: tuple, buf, decl: dict[str, int], tag: int) -> tuple[tuple
     finally:
         src.uninstall()
     return res, int(src.ns.verity_tap_skipped()) - skipped0
-
-
-def _words(x) -> np.ndarray:
-    """A bf16 tensor's words as uint16 (CPU)."""
-    import torch
-
-    return x.contiguous().view(torch.int16).cpu().numpy().view(np.uint16)
 
 
 def out_vs_ir(c: dict[str, Any], D: int, t: dict[str, Any], out, geo: dict[str, Any], decode: bool = False) -> dict[str, Any]:

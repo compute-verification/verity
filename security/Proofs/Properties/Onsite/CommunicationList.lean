@@ -25,7 +25,7 @@ open Lean (Json)
 
 /-- **Network attestation's entry, as on site's list holds it, is sound at 0** for `RunHeld` of its run up to its bit
 at the parameters it takes from the statement, on every device family and for every fuel. -/
-theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat) :
     Core.Onsite.communication.listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, Core.Onsite.communication.paramsIn pp x = .ok q ∧ RunHeld q (resultOf run.log)) 0 :=
   Properties.Remote.listedSound Core.Onsite.communication (fun q _ R => RunHeld q R) (fun q x => entryHolds q x) pp x
@@ -35,7 +35,7 @@ theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat
 up to its bit, at the parameters network attestation's entry takes from its statement, on every device family and for
 every fuel. -/
 def ListHolds : Prop :=
-  ∀ (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device)
+  ∀ (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Capabilities)
     (fuel : Nat),
     (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, Core.Onsite.communication.paramsIn pp.1 x.1 = .ok q ∧

@@ -37,7 +37,7 @@ inside the list's run, at place 2, communication's run, at place 0, is `Communic
 place 6, is `Wipe.RunHeld`; the policy's, Pearl+'s and SPOT's runs tie to `x`'s values; and PoUS's and PoUB's
 parameters tie to `x`'s store. -/
 def OnsiteHeld (pp : Core.Onsite.list.spec.Params) (run : Run) : Prop :=
-  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.Statement.read e.bytes = .ok x ∧
+  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.ListStatement.read e.bytes = .ok x ∧
     (∃ q, Core.Onsite.communication.paramsIn pp.1 (x.stated Core.Onsite.communication.hosted.spec.id) = .ok q ∧
       Communication.RunHeld q { log := (run.log.inside 2).inside 0 }) ∧
     (∃ q, Shared.policy.paramsIn pp.2.1 (x.stated Shared.policy.hosted.spec.id) = .ok q ∧
@@ -65,7 +65,7 @@ def OnsiteHeld (pp : Core.Onsite.list.spec.Params) (run : Run) : Prop :=
 
 /-- **On site's spec is sound at 0** for `OnsiteHeld` of its run, on every device family and for every fuel. -/
 def OnsiteHolds : Prop :=
-  ∀ (pp : Core.Onsite.list.spec.Params) (x : Core.Onsite.list.spec.Statement) (device : Party → Nat → Device)
+  ∀ (pp : Core.Onsite.list.spec.Params) (x : Core.Onsite.list.spec.Statement) (device : Party → Nat → Capabilities)
     (fuel : Nat),
     Core.Onsite.list.spec.SoundFor pp x device fuel (fun run => OnsiteHeld pp run) 0
 

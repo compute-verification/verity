@@ -110,13 +110,13 @@ def ROOT_BYTES : Nat := 64
 def FRESH : Nat := Spot.Challenger.COIN_BYTES + Spot.Challenger.SALT_BYTES
 
 /-- A live session of one coin, `label` 0, as the verifier holds it once it flipped its fresh bytes. -/
-structure Session where
+structure LiveCoin where
   commitment : LiveCommitment
   coin : ByteArray
   salt : ByteArray
 
 /-- The session of `label` at `epoch` on `fresh`: its commitment's root is its one leaf, a tree of one position. -/
-def session (label : String) (epoch : Nat) (fresh : ByteArray) : V Session := do
+def session (label : String) (epoch : Nat) (fresh : ByteArray) : V LiveCoin := do
   let families := [(label, 1)]
   let coin := fresh.extract 0 Spot.Challenger.COIN_BYTES
   let salt := fresh.extract Spot.Challenger.COIN_BYTES FRESH
@@ -125,15 +125,15 @@ def session (label : String) (epoch : Nat) (fresh : ByteArray) : V Session := do
   pure ⟨⟨LIVE_SCHEME, epoch, families, root⟩, coin, salt⟩
 
 /-- The session's coin opened after `after`. -/
-def Session.opening (s : Session) (after : ByteArray) : LiveOpening :=
+def LiveCoin.opening (s : LiveCoin) (after : ByteArray) : LiveOpening :=
   ⟨s.commitment.epoch, (s.commitment.families.head?.map (·.1)).getD "", 0, after, s.coin, s.salt, []⟩
 
 def text (j : Json) : V ByteArray := do pure (← Flock.canon j).toUTF8
 
-def saltSession (pp : Before) (held : Held) : V Session :=
+def saltSession (pp : Before) (held : Held) : V LiveCoin :=
   session PouwWindow.SALT pp.epoch (held.bytes SALT_FLIP)
 
-def sampleSession (pp : After) (held : Held) : V Session := session PouwWindow.DRAW pp.epoch (held.bytes SAMPLE_FLIP)
+def sampleSession (pp : After) (held : Held) : V LiveCoin := session PouwWindow.DRAW pp.epoch (held.bytes SAMPLE_FLIP)
 
 def NOTHING_KEPT : String := s!"{Protocol.protocolId}: the verifier's device keeps no salt commitment"
 
@@ -362,7 +362,7 @@ private def AFTER : ByteArray := ⟨Array.replicate 64 7⟩
     let s ← session PouwWindow.SALT 0 (counting 0)
     pure (PouwWindow.saltEpochReason s.commitment, ← Spot.Challenger.liveReason s.commitment (s.opening AFTER)
       PouwWindow.SALT 0 AFTER)).toOption == some (none, none)
-private def sampled (s : Session) : CoinRecord :=
+private def sampled (s : LiveCoin) : CoinRecord :=
   let o := s.opening AFTER
   { commitment := AFTER, source := o.coin
     draw := Json.mkObj [("commitment", s.commitment.toJson), ("from", .str DRAW_CHALLENGER), ("opening", o.toJson)] }
@@ -417,7 +417,7 @@ first. -/
 
 /-- A device whose clock reads the number of messages so far, whose fresh bytes are `counting 0`, and which stores
 `kept` under each spec's id. -/
-private def device (kept : List (Party × String × ByteArray)) : Party → Nat → Core.Device := fun p i =>
+private def device (kept : List (Party × String × ByteArray)) : Party → Nat → Core.Capabilities := fun p i =>
   { randomness := fun n => if n == FRESH then some (counting 0) else none, now := i,
     kept := fun id => (kept.find? fun k => k.1 == p && k.2.1 == id).map (·.2.2) }
 

@@ -42,7 +42,6 @@ import os
 import re
 import subprocess
 import sys
-import traceback
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -53,6 +52,8 @@ from verity_vllm.engine.env import served_defaults
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
 from tests.properties import glm53_block_fp8_capture_gpu as B
+from tests.properties.capture_run import error as _error
+from tests.properties.capture_run import u8 as _np
 
 SCHEMA = "verity-vllm/glm53-trtllm-moe-capture/v1"
 GROUP, HIDDEN, NUM_EXPERTS, TOP_K, SCALE = 128, 6144, 256, 8, 2.5
@@ -82,10 +83,6 @@ REGIMES = (("tp8", 256, {}, {}), ("tp4", 512, {}, {}), ("tp2", 1024, {}, {}), ("
            ("tp8_batch_invariant", 256, {}, {"VLLM_BATCH_INVARIANT": "1"}))
 MNEMONICS = ("UTCQMMA", "UTCOMMA", "UTCHMMA", "UTCMMA", "UTCBAR", "QMMA", "HMMA", "FFMA", "FMUL", "FADD", "FMNMX", "F2FP", "F2F",
              "MUFU", "FCHK", "LDTM", "STTM", "I2F", "F2I")
-
-
-def _error(e: BaseException) -> str:
-    return "".join(traceback.format_exception_only(type(e), e)).strip()[-600:] + " | " + traceback.format_exc(limit=-3)[-900:]
 
 
 def _sha(b: bytes) -> str:
@@ -472,12 +469,6 @@ def timing(hooks: Hooks, tune_tokens: int) -> dict[str, Any]:
 
 
 # -------------------------------------------------------------------------------------------------------------------- words
-def _np(t) -> np.ndarray:
-    import torch
-
-    return t.contiguous().view(torch.uint8).cpu().numpy()
-
-
 class Prepared:
     """The prepare step's output (fp8 x, its scales), cloned from the monolithic kernel's `prepare_finalize.prepare`."""
 

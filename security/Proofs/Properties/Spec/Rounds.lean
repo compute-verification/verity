@@ -30,7 +30,7 @@ theorem also_pure {W : Type} (O : Order W) : O.also (fun _ => pure ()) = O := by
     cases check view <;> rfl
 
 /-- **A walk that accepts reaches its last round.** -/
-theorem walk_lastHeld (d : Device) {W : Type} {O : Order W} {id : String} {parties : List Party} {M : Log} {h : Held}
+theorem walk_lastHeld (d : Capabilities) {W : Type} {O : Order W} {id : String} {parties : List Party} {M : Log} {h : Held}
     {w : Option Waits} {place : Nat} (hw : O.walk .verifier d id parties () M h w = .output [] place (.ok ())) :
     ∃ h', LastHeld d O id parties M h w h' := by
   rw [← also_pure O] at hw
@@ -38,7 +38,7 @@ theorem walk_lastHeld (d : Device) {W : Type} {O : Order W} {id : String} {parti
   exact ⟨h', hl⟩
 
 /-- **A round the verifier is no party to**: it holds nothing there, and the log is as it was. -/
-theorem lastHeld_skip {d : Device} {W : Type} {m : Message W} {next : Option ByteArray → Order W} {id : String}
+theorem lastHeld_skip {d : Capabilities} {W : Type} {m : Message W} {next : Option ByteArray → Order W} {id : String}
     {parties : List Party} {M : Log} {h : Held} {w : Option Waits} {h' : Held}
     (hl : LastHeld d (.round m next) id parties M h w h') (hm : m.holds .verifier = false) :
     LastHeld d (next none) id parties M (h.push none) w h' := by
@@ -47,7 +47,7 @@ theorem lastHeld_skip {d : Device} {W : Type} {m : Message W} {next : Option Byt
 
 /-- **A fold of rounds the verifier is no party to**: where each element's rounds add `n` entries to what it holds and
 leave the log as it was, the fold adds `n` for each element. -/
-theorem lastHeld_foldr {d : Device} {W : Type} {α : Type} {id : String} {parties : List Party}
+theorem lastHeld_foldr {d : Capabilities} {W : Type} {α : Type} {id : String} {parties : List Party}
     (f : α → Order W → Order W) (n : Nat)
     (hf : ∀ a O M h w h', LastHeld d (f a O) id parties M h w h' →
       ∃ h₀ : Held, h₀.size = h.size + n ∧ LastHeld d O id parties M h₀ w h')
@@ -68,7 +68,7 @@ theorem bytes_push_size (h : Held) (b : Stamped) : Held.bytes (h.push (some b)) 
 /-- **A round, on a log that has `M₀`'s messages from the round's place on**: where the verifier is a party to it, it
 read `M₀`'s message there and holds its bytes at the end, and where not, it holds no bytes there; the log after it has
 `M₀`'s messages from the next place on. -/
-theorem lastHeld_round_from {d : Device} {W : Type} {m : Message W} {O : Order W} {id : String}
+theorem lastHeld_round_from {d : Capabilities} {W : Type} {m : Message W} {O : Order W} {id : String}
     {parties : List Party} {M₀ M : Log} {h h' : Held} (hM : ∀ k, h.size ≤ k → M.message k = M₀.message k)
     (hl : LastHeld d (.round m fun _ => O) id parties M h none h') :
     ∃ (M' : Log) (h₀ : Held), h₀.size = h.size + 1 ∧ (∀ k, h₀.size ≤ k → M'.message k = M₀.message k) ∧
@@ -94,7 +94,7 @@ theorem lastHeld_round_from {d : Device} {W : Type} {m : Message W} {O : Order W
 /-- **A fold on a log that has `M₀`'s messages from the fold's place on**: where each element's rounds add `n` entries
 to what the verifier holds, keep the log's messages `M₀`'s past them and give `G` of the element at its place, the
 fold adds `n` for each element and gives `G` of each at its place. -/
-theorem lastHeld_foldr_from {d : Device} {W α : Type} {id : String} {parties : List Party} {M₀ : Log} {h' : Held}
+theorem lastHeld_foldr_from {d : Capabilities} {W α : Type} {id : String} {parties : List Party} {M₀ : Log} {h' : Held}
     (f : α → Order W → Order W) (n : Nat) (G : α → Nat → Prop)
     (hf : ∀ a O (M : Log) (h : Held), (∀ k, h.size ≤ k → M.message k = M₀.message k) →
       LastHeld d (f a O) id parties M h none h' →
@@ -124,7 +124,7 @@ theorem lastHeld_foldr_from {d : Device} {W α : Type} {id : String} {parties : 
 
 /-- **A fold of rounds on a log that has `M₀`'s messages from the fold's place on**: the verifier read `M₀`'s message
 at the place of each round it is a party to and holds its bytes at the end, and holds no bytes at the others. -/
-theorem lastHeld_rounds_from {d : Device} {W : Type} {id : String} {parties : List Party} {M₀ : Log} {h' : Held}
+theorem lastHeld_rounds_from {d : Capabilities} {W : Type} {id : String} {parties : List Party} {M₀ : Log} {h' : Held}
     (next : Order W) (L : List (Message W)) (M : Log) (h : Held)
     (hM : ∀ k, h.size ≤ k → M.message k = M₀.message k)
     (hl : LastHeld d (L.foldr (fun m rest => .round m fun _ => rest) next) id parties M h none h') :

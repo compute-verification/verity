@@ -108,13 +108,13 @@ theorem firstAt_zipIdx_none {α : Type*} (g : α → Nat → Move) (l : List α)
       exact ⟨hi, h2.symm⟩
     simpa using h i hi
 
-theorem deviceAt_rand (device : Party → Nat → Device) (σ : State) (p : Party) (r : Nat → Option ByteArray) :
+theorem deviceAt_rand (device : Party → Nat → Capabilities) (σ : State) (p : Party) (r : Nat → Option ByteArray) :
     deviceAt device σ p r = { deviceAt device σ p (fun _ => none) with randomness := r } := rfl
 
 section Moves
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device)
+  (device : Party → Nat → Capabilities)
 
 theorem movesWith_none (σ : State) (r : Nat → Option ByteArray) (mk : Move) :
     firstAt (movesWith specs pp x k device σ r mk) = none ↔
@@ -284,7 +284,7 @@ theorem lookup_cons (kept : List (Party × String × ByteArray)) (q : Party) (sp
 section LMoves
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device)
+  (device : Party → Nat → Capabilities)
 
 theorem passes_of_not_real {a : Move} (h : real a = false) (hf : ∀ n, a ≠ .flip n) : passes a = true := by
   rcases a with _ | _ | _ | n | _ | _ <;> simp_all [real, passes]
@@ -313,7 +313,7 @@ def entryOf (k : Nat) (e : Entry) : Entry :=
   if e.sender = .prover ∨ Party.prover ∈ e.receivers then { e with run := k :: e.run } else ⟨[k], 0, .verifier, [], .empty, e.time⟩
 
 /-- **The list's run the prover against entry `k` rebuilds** where the entry's run pushed `e`. -/
-theorem entryStep_push (device : Party → Nat → Device) (k : Nat) (τ σS σ' : State) (p : Plan) (e : Entry)
+theorem entryStep_push (device : Party → Nat → Capabilities) (k : Nat) (τ σS σ' : State) (p : Plan) (e : Entry)
     (hRS : σ'.run.log = σS.run.log.push e) (hw : σ'.run.waits = σS.run.waits)
     (he : e.time = σS.run.log.size + σS.run.waits) :
     let R := entryStep k τ p (seenAt device σS) (seenAt device σ')
@@ -346,7 +346,7 @@ end Replay
 section Next
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device)
+  (device : Party → Nat → Capabilities)
 
 /-- The list game's state after a step at `σ` in which the list prover's turn was `turn`, the run went on as `R`
 and the list prover's device flipped `coins`. -/

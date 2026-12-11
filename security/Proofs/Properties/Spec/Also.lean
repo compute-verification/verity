@@ -40,7 +40,7 @@ def StepLE (Ev : Run → Prop) (o₁ o₂ : Run ⊕ Run) : Prop :=
   (∀ R, o₁ = .inr R → o₂ = .inr R) ∧ (∀ R, o₁ = .inl R → Ev R → o₂ = .inl R)
 
 variable {W : Type} (parties : List Party) (alg₁ alg₂ : (p : Party) → p.Reads W → Algorithm)
-  (device : Party → Nat → Device)
+  (device : Party → Nat → Capabilities)
 
 /-- **Two games coupled step by step**: where at every state and turn the honest parties of the two flip as many bytes,
 and on every randomness the first's step is bounded by the second's (`StepLE`), the first game has the event with
@@ -160,7 +160,7 @@ theorem moveRel_flipSize {a b : Move} (h : MoveRel a b) : flipSize a = flipSize 
   · rfl
   · rfl
 
-theorem lastMove_also (p : Party) (d : Device) (id : String) (check e : View Unit → Flock.V Unit) (M : Log)
+theorem lastMove_also (p : Party) (d : Capabilities) (id : String) (check e : View Unit → Flock.V Unit) (M : Log)
     (h : Held) : MoveRel (lastMove p d id (fun view => do check view; e view) M h) (lastMove p d id check M h) := by
   unfold lastMove
   by_cases hp : p != .verifier
@@ -179,7 +179,7 @@ theorem lastMove_also (p : Party) (d : Device) (id : String) (check e : View Uni
 
 /-- **Every party's walk of `O.also extra` is its walk of `O`** but at the verifier's output of the run itself, where
 the first's result accepts only where the second's does. -/
-theorem walk_also_rel (p : Party) (d : Device) (e : View Unit → Flock.V Unit) {W : Type} (O : Order W) :
+theorem walk_also_rel (p : Party) (d : Capabilities) (e : View Unit → Flock.V Unit) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (given : p.Reads W) (M : Log) (h : Held) (w : Option Waits),
       MoveRel ((O.also e).walk p d id parties given M h w) (O.walk p d id parties given M h w) := by
   induction O with
@@ -212,12 +212,12 @@ theorem walk_also_rel (p : Party) (d : Device) (e : View Unit → Flock.V Unit) 
     · exact lastMove_also p d id check e M h
 
 theorem build_also_rel (S : Spec) (extra : S.Params → S.Statement → Held → Flock.V Unit) (pp : S.Params)
-    (x : S.Statement) (p : Party) (given : p.Reads S.Input) (M : Log) (d : Device) :
+    (x : S.Statement) (p : Party) (given : p.Reads S.Input) (M : Log) (d : Capabilities) :
     MoveRel (build (S.also extra) pp p x given M d) (build S pp p x given M d) :=
   walk_also_rel p d _ (S.order pp x) S.id S.parties given M #[] none
 
 theorem moveAt_also_rel (S : Spec) (extra : S.Params → S.Statement → Held → Flock.V Unit) (pp : S.Params)
-    (x : S.Statement) (device : Party → Nat → Device) (st : State) (turn : Turn) (r : Nat → Option ByteArray)
+    (x : S.Statement) (device : Party → Nat → Capabilities) (st : State) (turn : Turn) (r : Nat → Option ByteArray)
     (p : Party) :
     MoveRel (moveAt (fun p given => build (S.also extra) pp p x given) device st turn r p)
       (moveAt (fun p given => build S pp p x given) device st turn r p) := by
@@ -307,7 +307,7 @@ end Rel
 parameters, statement, devices and fuel. -/
 def AlsoSound : Prop :=
   ∀ (S : Spec) (extra : S.Params → S.Statement → Held → Flock.V Unit) (pp : S.Params) (x : S.Statement)
-    (device : Party → Nat → Device) (fuel : Nat) (G : Run → Prop) (δ : ℝ≥0∞),
+    (device : Party → Nat → Capabilities) (fuel : Nat) (G : Run → Prop) (δ : ℝ≥0∞),
     S.SoundFor pp x device fuel G δ → (S.also extra).SoundFor pp x device fuel G δ
 
 theorem alsoSound : AlsoSound := by

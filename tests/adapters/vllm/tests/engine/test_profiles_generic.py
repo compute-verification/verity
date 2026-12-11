@@ -215,6 +215,7 @@ def test_the_sparse_attention_family_builds_its_h200_dsa_and_shared_moe_profile(
         INDEX_SHARE_SRC_SHA,
         NORM_SRC_SHA,
         Q_SRC_SHA,
+        DsaDensePrefill,
         DsaIndexShare,
         DsaMqaAllocation,
         DsaMqaGather,
@@ -232,8 +233,8 @@ def test_the_sparse_attention_family_builds_its_h200_dsa_and_shared_moe_profile(
     assert G.structural_refusal(cfg) is None
     profile = G.build_profile("GLM53", 8, hf_config=cfg, repo="zai-org/GLM-5.3-FP8", revision="aca966e4")
     assert profile.config["MOE_I_FULL"] == 2048 and profile.config["I"] == 256 and profile.config["ROUTER_VPT"] == 8
-    assert [type(p) for p in profile.patterns[2:9]] == [
-        DsaNormRope, DsaQ, DsaMqaGather, DsaMqaAllocation, DsaTopK, DsaIndexShare, DsaSparseMla]
+    assert [type(p) for p in profile.patterns[2:10]] == [
+        DsaDensePrefill, DsaNormRope, DsaQ, DsaMqaGather, DsaMqaAllocation, DsaTopK, DsaIndexShare, DsaSparseMla]
     assert (NORM_SRC_SHA, Q_SRC_SHA, INDEX_SHARE_SRC_SHA) == (
         "2dcf56892eb2b61c0f0249965013fc1f63968c00e473b3df35cb186d42c650de",
         "7380a1385db787ceded52869fe395160e859d22710ca46f20d1d0fdef2f41043",
@@ -254,6 +255,26 @@ def test_the_sparse_attention_family_builds_its_h200_dsa_and_shared_moe_profile(
         "SHARED_I": 256, "INDEX_HEADS": 32, "INDEX_HEAD_DIM": 128, "INDEX_TOPK": 2048, "INDEX_TOPK_FREQ": 4, "INDEX_SKIP_TOPK_OFFSET": 3,
         "FIRST_DENSE": 3}
     assert vals["ATTN_SCALE"] == 256 ** -0.5 and vals["ROPE_NEOX"] is False and prov["SHARED_I"] == "derived"
+
+
+def test_the_fp8_kv_cache_registers_each_mla_layers_k_scale_and_only_then():
+    """`kv_cache_dtype="fp8"` gives each layer one f32 `k_scale` field, which the fp8 latent row reads; the default profile has none."""
+    from pathlib import Path
+
+    from verity_vllm.definitions.registry.prims import F32
+
+    cfg = json.loads((Path(__file__).parents[1] / "check" / "fixtures" / "glm_moe_dsa" / "config.json").read_text())
+    auto = G.build_profile("GLM53", 8, hf_config=cfg, repo="zai-org/GLM-5.3-FP8", revision="aca966e4")
+    fp8 = G.build_profile("GLM53", 8, hf_config=cfg, repo="zai-org/GLM-5.3-FP8", revision="aca966e4", kv_cache_dtype="fp8")
+    assert auto.weight_field("model.layers.0.self_attn._k_scale") is None and "KV_CACHE_FP8" not in auto.config
+    assert fp8.weight_field("model.layers.0.self_attn._k_scale") == ("dense_layers", 0, "k_scale")
+    assert fp8.weight_field("model.layers.3.self_attn._k_scale") == ("layers", 0, "k_scale")
+    assert fp8.weight_field("model.layers.3.self_attn._v_scale") is None and fp8.id == auto.id.replace("-glm53", "-kvfp8-glm53")
+    def layer(p):
+        return dict(dict(analytic.weights_type(p.config).fields)["layers"].elem.fields)
+    assert layer(fp8)["k_scale"] == F32 and "k_scale" not in layer(auto)
+    with pytest.raises(ValueError, match="only fp8 on an MLA family"):
+        G.build_profile("GLM53", 8, hf_config=cfg, kv_cache_dtype="fp8_e5m2")
 
 
 def test_a_retired_family_is_refused_by_name():

@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import glob
-import hashlib
 import json
 import multiprocessing as mp
 import os
@@ -28,6 +27,8 @@ from typing import Any
 import numpy as np
 
 from tests.properties import router_tap_exactness as X
+from tests.properties.capture_run import u32 as _u32
+from verity_vllm.check.match.declaration import sha256_file as _sha256
 from verity_vllm.query import router_softmax as RS
 
 LAYERS_TOY = {3: (64, 8, 8, False), 1: (128, 8, 8, True)}
@@ -104,14 +105,6 @@ def rows_of(E: int, seed: int, n_random: int) -> dict[str, list[int]]:
     return {**edge_rows(E, rng), **random_rows(E, rng, n_random)}
 
 
-def _sha256(path: str) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
 def _ir_job(job: tuple) -> tuple[list[int], list[int], list[int]]:
     E, TOPK, VPT, renorm, row = job
     return X.ir_row(E, TOPK, VPT, renorm, row)
@@ -127,12 +120,6 @@ def _environment() -> dict[str, Any]:
     except Exception as e:  # noqa: BLE001
         env["vllm"] = f"unavailable: {e}"[:160]
     return env
-
-
-def _u32(t) -> np.ndarray:
-    import torch
-
-    return t.contiguous().view(torch.int32).cpu().numpy().view(np.uint32)
 
 
 def _bf16_tensor(rows: list[list[int]]):

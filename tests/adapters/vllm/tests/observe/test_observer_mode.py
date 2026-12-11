@@ -129,6 +129,31 @@ def test_after_call_gets_a_calls_id_name_arguments_and_result_once_the_call_has_
     assert got.tolist() == out.tolist() == [[9.0, 9.0], [9.0, 9.0]]
 
 
+def _launch(query, cache, scale=1.0, *, out=None):
+    return torch.mul(query, scale) if out is None else out.copy_(query)
+
+
+def test_a_python_entry_is_one_call_its_arguments_named_with_defaults_and_its_dispatcher_calls_its_children():
+    rec, events = _rec()
+    seen: list = []
+    rec.after_call = lambda *call: seen.append(call)
+    entry = O.py_entry(rec, "py._launch.default", _launch)
+    q, c = torch.ones(2), torch.zeros(3)
+    with O.Observer(rec):
+        got = entry(q, cache=c)
+    outer, child = _enters(events)
+    assert (outer.op, outer.args, outer.parent, child.parent, child.op) == ("py._launch.default", [], None, outer.id, "aten.mul.Tensor")
+    assert list(outer.kwargs) == ["query", "cache", "scale", "out"] and outer.kwargs["scale"] == 1.0 and outer.kwargs["out"] is None
+    assert outer.kwargs["query"].shape == (2,) and outer.schema.endswith("_launch(query, cache, scale=1.0, *, out=None)")
+    exits = [e for e in events if isinstance(e, DispatchExit)]
+    assert [e.id for e in exits] == [child.id, outer.id] and exits[-1].outs.shape == (2,)
+    assert [(eid, name) for eid, name, *_ in seen] == [(child.id, "aten.mul.Tensor"), (outer.id, "py._launch.default")]
+    assert seen[-1][2] == () and seen[-1][3]["cache"] is c and seen[-1][4] is got
+    rec.active = False
+    before = len(events)
+    assert entry(q, c).tolist() == [1.0, 1.0] and len(events) == before, "an inactive recorder records nothing"
+
+
 def test_an_undefined_slot_of_a_tensor_list_goes_back_as_an_empty_tensor_and_is_recorded_as_null(reentry):
     rec, events = _rec()
     reentry.setattr(O, "REENTER_OPS", {"aten.unbind"})

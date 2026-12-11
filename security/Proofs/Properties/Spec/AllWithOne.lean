@@ -16,7 +16,7 @@ namespace Core.Spec.AllWith
 open Verity AllSim Properties.Spec.Loop
 
 /-- A message any party's walk sends is of an id its order names. -/
-theorem walk_spec_of (q : Party) (d : Device) {W : Type} (O : Order W) :
+theorem walk_spec_of (q : Party) (d : Capabilities) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (g : q.Reads W) (M : Log) (h : Held) (w : Option Waits) (run : Path)
       (place : Nat) (rs : List Party) (bytes : ByteArray) (spec : String) (pg : Option String) (kp : Bool),
     O.walk q d id parties g M h w = .send run place rs bytes spec pg kp → spec = id ∨ Names spec O := by
@@ -69,7 +69,7 @@ theorem walk_spec_of (q : Party) (d : Device) {W : Type} (O : Order W) :
     · cases hw
 
 theorem entryMoveOf_spec (q : Party) (E : (S : Spec) × S.Params × S.Statement) (o : String → ByteArray) (j : Nat)
-    (held : Log) (d : Device) {run : Path} {place : Nat} {rs : List Party} {bytes : ByteArray} {spec : String}
+    (held : Log) (d : Capabilities) {run : Path} {place : Nat} {rs : List Party} {bytes : ByteArray} {spec : String}
     {pg : Option String} {kp : Bool} (hs : entryMoveOf q E o j held d = .send run place rs bytes spec pg kp) :
     Uses E.1 E.2.1 E.2.2 spec := by
   unfold entryMoveOf at hs
@@ -82,7 +82,7 @@ theorem entryMoveOf_spec (q : Party) (E : (S : Spec) × S.Params × S.Statement)
 
 /-- A message a party's move outside entry `k` sends is of an id of an entry besides `k`. -/
 theorem partyMove_send (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-    (device : Party → Nat → Device) (q : Party) (σ : State) (o : String → ByteArray) (r : Nat → Option ByteArray)
+    (device : Party → Nat → Capabilities) (q : Party) (σ : State) (o : String → ByteArray) (r : Nat → Option ByteArray)
     {run : Path} {place : Nat} {rs : List Party} {bytes : ByteArray} {spec : String} {pg : Option String} {kp : Bool}
     (hs : partyMove specs pp x k device q σ o r (.wait none []) = .send run place rs bytes spec pg kp) :
     ∃ j, ∃ hj : j < (entries specs pp x).length, j ≠ k ∧
@@ -122,7 +122,7 @@ theorem step_of_aborts {send : Party → String → Option String → ByteArray 
 simulation's, or the simulation's is the wait and the list's no move but an abort; the verifier's move in entry `k`
 must not be done. -/
 theorem party_wait (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-    (device : Party → Nat → Device) (q : Party) (hq : q ≠ .prover) (σ : State) (turn : Turn)
+    (device : Party → Nat → Capabilities) (q : Party) (hq : q ≠ .prover) (σ : State) (turn : Turn)
     (hkl : k < (entries specs pp x).length) (r : Nat → Option ByteArray)
     (hp : passes (entryK specs pp x k device q σ turn hkl (fun _ => none)) = true)
     (hnd : q = .verifier → ∀ b, entryK specs pp x k device q σ turn hkl (fun _ => none) ≠ .done b) :
@@ -165,7 +165,7 @@ theorem party_wait (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec
 
 section Entry
 
-variable (S : Spec) (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Device) (σS : State)
+variable (S : Spec) (ppS : S.Params) (xS : S.Statement) (device : Party → Nat → Capabilities) (σS : State)
 
 theorem entryAt_out {turn : Turn} {r : Nat → Option ByteArray} {q : Party} (hq : q ∉ S.parties) :
     entryAt S ppS xS device σS turn r q = .done none := by
@@ -211,7 +211,7 @@ theorem movesBy_congr {hs : List Party} {a a' : Party → Move} (m : Move) (h : 
 theorem inEntry_under_ne {j k : Nat} (hjk : j ≠ k) (b : Move) : inEntry k (b.under j) = false := by
   rcases b with _ | _ | _ | _ | _ | _ <;> simp [Move.under, inEntry, hjk]
 
-theorem sendAt_turnOf (specs : List Spec) (device : Party → Nat → Device) (σS σL : State) (p : Plan)
+theorem sendAt_turnOf (specs : List Spec) (device : Party → Nat → Capabilities) (σS σL : State) (p : Plan)
     (h : σS.run.log.size + σS.run.waits = σL.run.log.size + σL.run.waits) :
     sendAt device σS (turnOf specs p) = sendAt device σL p.turn := by
   funext q spec pg bytes
@@ -220,7 +220,7 @@ theorem sendAt_turnOf (specs : List Spec) (device : Party → Nat → Device) (�
 section Next
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device) (P : Prover)
+  (device : Party → Nat → Capabilities) (P : Prover)
 
 theorem replay_cons (now prev : Seen) (rest : List Seen) :
     replay specs pp x k device P (now :: prev :: rest) =
@@ -263,7 +263,7 @@ end Next
 section RelNext
 
 variable {specs : List Spec} {pp : (Spec.all specs).Params} {x : (Spec.all specs).Statement} {k : Nat}
-  {device : Party → Nat → Device} {P : Prover} (S : Spec) (ppS : S.Params) (xS : S.Statement)
+  {device : Party → Nat → Capabilities} {P : Prover} (S : Spec) (ppS : S.Params) (xS : S.Statement)
   {σL σS : State} (h : Rel specs pp x k S (Uses S ppS xS) device P σL σS)
   (hdisj : ∀ E j, (E, j) ∈ (entries specs pp x).zipIdx → j ≠ k → ∀ i, Uses E.1 E.2.1 E.2.2 i → ¬ Uses S ppS xS i)
 
@@ -439,7 +439,7 @@ end RelNext
 section OneStep
 
 variable {specs : List Spec} {pp : (Spec.all specs).Params} {x : (Spec.all specs).Statement} {k : Nat}
-  {device : Party → Nat → Device} {P : Prover} (S : Spec) (ppS : S.Params) (xS : S.Statement)
+  {device : Party → Nat → Capabilities} {P : Prover} (S : Spec) (ppS : S.Params) (xS : S.Statement)
   (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩) (hP : Party.prover ∈ S.parties)
   (hLP : Party.prover ∈ (Spec.all specs).parties) (hSH : ∀ q ∈ S.parties, q ≠ .prover → q ∈ honest specs)
   {σL σS : State} (h : Rel specs pp x k S (Uses S ppS xS) device P σL σS)

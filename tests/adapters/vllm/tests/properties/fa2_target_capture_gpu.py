@@ -36,7 +36,6 @@ import multiprocessing
 import os
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
@@ -47,8 +46,11 @@ from typing import Any
 import numpy as np
 
 from tests.properties import fa_tap_exactness_gpu as G
+from tests.properties.capture_run import cpu_workers, gate
+from tests.properties.capture_run import run as _run
 from tests.properties.fa_tap_exactness import PAGE
 from tests.properties.fa_tap_exactness import cases as tap_cases
+from verity_vllm.check.match.declaration import sha256_file as _sha256_file
 from verity_vllm.records.property_record import seal as seal_record
 
 SCHEMA = "verity-vllm/fa2-target-capture/v1"
@@ -65,52 +67,11 @@ MODELS = {"smollm2-135m": (9, 3, 64), "smollm2-360m": (15, 5, 64), "pythia-160m"
 VARIANTS = ("v2_hopper", "v3_ampere", "fa2_check_inf", "v5")
 
 
-def _run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, capture_output=True, text=True, **kw)
-
-
 def _cuda_tool(name: str) -> str:
     if found := shutil.which(name):
         return found
     home = os.environ.get("CUDA_HOME") or sys.exit(f"no {name} on the PATH and CUDA_HOME is unset: set CUDA_HOME to the toolkit")
     return os.path.join(home, "bin", name)
-
-
-def cpu_workers() -> int:
-    """CPUs this container may use: the cgroup v2 quota when one is set (RunPod pods see the host's CPUs), else the affinity mask."""
-    n = len(os.sched_getaffinity(0))
-    try:
-        quota, period = Path("/sys/fs/cgroup/cpu.max").read_text().split()
-        if quota != "max":
-            n = min(n, max(1, int(quota) // int(period)))
-    except (OSError, ValueError):
-        pass
-    return max(1, n - 1)
-
-
-def _sha256_file(path: str) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-# ------------------------------------------------------------------------------------------------------------------------ gate
-def gate(min_driver: int, want_cc: str, want_sms: int) -> dict[str, Any]:
-    import torch
-
-    q = _run(["nvidia-smi", "--query-gpu=driver_version,name,compute_cap", "--format=csv,noheader"]).stdout.strip().splitlines()
-    driver, name, cc = (x.strip() for x in q[0].split(","))
-    p = torch.cuda.get_device_properties(0)
-    rec = {"driver": driver, "name": name, "compute_cap": cc, "torch_capability": f"{p.major}.{p.minor}", "sms": int(p.multi_processor_count),
-           "torch_arch_list": torch.cuda.get_arch_list(), "want": {"min_driver": min_driver, "cc": want_cc, "sms": want_sms}}
-    # a card runs kernels built for an earlier minor of its own major (a 10.3 card runs torch's sm_100 build)
-    minors = [int(m.group(1)) for a in rec["torch_arch_list"] if (m := re.fullmatch(rf"sm_{p.major}(\d)", a))]
-    rec["checks"] = {"driver": int(driver.split(".")[0]) >= min_driver, "cc": cc == want_cc and rec["torch_capability"] == want_cc,
-                     "sms": rec["sms"] == want_sms, "torch_kernels": any(m <= p.minor for m in minors)}
-    rec["ok"] = all(rec["checks"].values())
-    return rec
 
 
 # ---------------------------------------------------------------------------------------------------------------------- binary
