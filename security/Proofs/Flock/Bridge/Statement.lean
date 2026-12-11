@@ -11,15 +11,16 @@ public import Proofs.Flock.Bridge.Deployed
 trace commitment: for every live prover, the probability that verity-verify-proof accepts and the committed transcript fixed
 at registration (`XplurZC`), read as the sampling witness `Bridge.witDep` of the session's statement (`Bridge.stmtOf`
 at the circuit's constants `Bridge.constsOf` and the design `subset kd`, `Bridge.partOf` at the population's strata
-`ns`), is outside `RelS` at `δ = C(n − K₀, kd)/C(n, kd)` is at most `δ + ε_ks + ε_bind`, `EndToEndHidden`'s terms. `RelS` is read at SHA-512 (`Claims.Sampling.sha512Msg`), under the registration's frame-v3 roots over the public
+`ns` and its units' order `ord`), is outside `RelS` at `δ = C(n − K₀, kd)/C(n, kd)` is at most `δ + ε_ks + ε_bind`, `EndToEndHidden`'s terms. `RelS` is read at SHA-512 (`Claims.Sampling.sha512Msg`), under the registration's frame-v3 roots over the public
 file's rows (`Bridge.rootsOf`), and at the deployed commitment `Bridge.commitDep`, whose layout is the game's rows read
 off the circuit file (`HiddenExec.rowOfH`); nothing of the commitment, its roots or its hash is a free parameter. Its
 named assumptions are `EndToEndHidden`'s: A3, `live-verifier`, `cr/sha-512` and `ecr/sha-512`.
 
-**Strata.** `Bridge.partOf P κ ns` lays the population in strata of sizes `ns`, each a run of consecutive units, as the
-deployed `Slots.layout` lays one stratum per template; `subset kd`'s miss doesn't read them.
+**Strata.** `Bridge.partOf P κ ord ns` lays the population in strata of sizes `ns`, each a run of consecutive slots,
+slot `v` the unit at place `v` of `ord`, as the deployed `Slots.layout` lays one stratum per template; `subset kd`'s
+miss reads neither.
 
-**Input rows.** `Bridge.partOf P κ ns` puts each input row in the proof block of the unit that owns it, its first reader
+**Input rows.** `Bridge.partOf P κ ord ns` puts each input row in the proof block of the unit that owns it, its first reader
 (`Bridge.blockOf`), and has no input class: that is what the deployed verifier checks, whose session (`HmRow.drawn`)
 opens only the rows its sampled proof blocks read, while registration opens none. So a unit whose owned input row doesn't open is a
 faulty slot, and `δ` bounds those slots with the rest. An input no unit reads is in no slot. The deployed
@@ -88,8 +89,8 @@ def SampledKSLive : Prop :=
     (_hr : ∀ S R j, rateZ (planZHJ (Reg := Reg) dj y₀ S R) j k ≤ ρ) (t' : ℝ) (_ht' : 0 ≤ t') (K₀ : ℕ) (_hK₀ : K₀ ≤ n)
     (τ : Strategy (auditLive (SamplingDesign.execOS (n := n) src (.subset kd) n) Reg (liveOfZJ dg (planZHJ dj y₀) N wr)))
     (qF qS : ℝ)
-    -- the population's strata
-    (ns : List ℕ) (_hns : ns.sum = n)
+    -- the population's strata, and its units in slot order
+    (ns : List ℕ) (_hns : ns.sum = n) (ord : List ℕ) (_hord : ord.length = n)
     -- what the sampling statement carries and `RelS` doesn't read
     (desc : Hash.Msg) (q : Claims.Sampling.Query),
     let L := SamplingDesign.execOS (n := n) src (.subset kd) n
@@ -121,7 +122,7 @@ def SampledKSLive : Prop :=
     LinkCRZC execArith hs512 P (planZHJ dj y₀) (tabZHJ dj y₀) vb (reg σ) (cont σ) k Rw M t' →
     prob (fun o => LiveAcceptsZK I o ∧
         ¬ Claims.Sampling.RelS Claims.Sampling.sha512Msg Cd δ (Bridge.stmtOf P κ (.subset kd) desc q roots)
-          (Bridge.partOf P κ ns) (Bridge.witDep Cc Cd Claims.Sampling.sha512Msg roots Xr))
+          (Bridge.partOf P κ ord ns) (Bridge.witDep Cc Cd Claims.Sampling.sha512Msg roots Xr))
         (auditLive L Reg (liveOfZJ dg (planZHJ dj y₀) N wr)) τ ≤
       ((n - K₀).choose kd : ℝ≥0∞) / (n.choose kd : ℝ≥0∞) +
         ksAvgStrictZ (planZHJ dj y₀) L k qF qS (reg σ) +

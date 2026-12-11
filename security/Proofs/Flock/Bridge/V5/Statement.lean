@@ -32,8 +32,8 @@ holds at every `own`:
   under (`Bridge.SamplesUnder`). At `PopMatches` it is on those strata (`Bridge.SamplingDesignOn` at `Bridge.nsOf`,
   `Bridge.samplingDesignOn_samplesUnder`): `subset kd` (`All` is `subset n`), or `stratified K` or `work K` over them. The verifier
   samples under it from its own bytes (`Bridge.execSel`, `Spot.Draw.sampleUnits` on one stream), and `δ` is that
-  sampling design's own miss of a set `B` of proof blocks (`P_a(B)` of `designOf (oneStageOf samplingDesign)` on `partOf P κ ns`), not a
-  parameter;
+  sampling design's own miss of a set `B` of proof blocks (`P_a(B)` of `designOf (oneStageOf samplingDesign)` on
+  `partOf P κ (ordOf desc qr) ns`, the units in the registration's order), not a parameter;
 * `live-verifier` at `own` and the sampling design (`Assumptions.Zk.RecordCustodyZKJPLaw`);
 * the `--zk` tags hidden-output ones (`ZkHidden.TagsOkZHJ`) as a case, not a hypothesis: at any others `verify --zk`
   refuses (`Flock.KsScope.checkOf`), so its acceptance (`Bridge.LiveAcceptsKSP`) has probability 0;
@@ -99,7 +99,8 @@ open Classical in
 `--zk --public-inputs`'s acceptance, the session at `own` (`planZHJP`, `rsZHJP`, `simZJA`), `live-verifier` at `own`
 and the sampling design, the verifier's sample under `samplingDesign` on strata of sizes `ns` (`Bridge.execSel`), and "wrong" the proof blocks
 wrong on the registration with canonical openings at `constsOfP`: every proof block of `W` is wrong with probability at
-most the sampling design's `P_a` of `W` and the extraction's terms. -/
+most the sampling design's `P_a` of `W`'s slots in its order of the units (`Bridge.slotsOf`, `Bridge.slotOrder`) and the
+extraction's terms. -/
 def _root_.Flock.Bridge.EndToEndHiddenV5 : Prop :=
   ∀ (n : ℕ) (Reg : Type)
     (I : Inputs) (own : Option ByteArray) (ht : I.tags.typed = false)
@@ -154,7 +155,8 @@ def _root_.Flock.Bridge.EndToEndHiddenV5 : Prop :=
           (fun g o => Bridge.canonAt rows κ g (vb.bit (vb.val o) g) (vb.val o) o.2.2) (reg σ)
           (XplurZC execArith hs512 P (planZHJP dj y₀) (tabZHJP dj y₀) vb (reg σ) (cont σ) k Rw))
         (auditLive L Reg (liveOfZJ dg (planZHJP dj y₀) N wr)) τ ≤
-      ENNReal.ofReal ((Properties.Spot.oneStageOf samplingDesign).Pa ns (W.map Fin.valEmbedding)) +
+      ENNReal.ofReal ((Properties.Spot.oneStageOf samplingDesign).Pa ns
+          (Bridge.slotsOf (Bridge.slotOrder samplingDesign n) (W.map Fin.valEmbedding))) +
         ksAvgStrictZ (planZHJP dj y₀) L k qF qS (reg σ) +
         ENNReal.ofReal ((∑ p : vb.Pos,
             (Fintype.card (ΩcZ execArith P (planZHJP dj y₀) (tabZHJP dj y₀) vb L p) : ℝ) / Fintype.card L.Ω) *
@@ -222,7 +224,7 @@ def _root_.Flock.Bridge.SampledKSLiveV5R : Prop :=
     (_hrows : Bridge.RowsOk D.unroll)
     (_hdup : Flock.PortRoots.dupId D.unroll pub = false)
     (_hroots : Bridge.RootFixesDomainL D.unroll (Bridge.LeafMap.ofPublic D.unroll pub n))
-    -- the statement's descriptor, and the registration's query, whose population is the game's n proof blocks in order
+    -- the statement's descriptor, and the registration's query, whose population's strata tile the game's n proof blocks
     (desc : Hash.Msg) (qr : Lean.Json) (_hpop : Bridge.PopMatches desc qr n)
     -- the registration's sampling design object and work table, the sampling design the verifier samples under from them, sampling kd proof
     -- blocks, and that it is no Bernoulli sampling design
@@ -270,15 +272,15 @@ def _root_.Flock.Bridge.SampledKSLiveV5R : Prop :=
     -- the sampling design's design, the registration's strata, and the sampling design's own miss of `B`
     let r := Properties.Spot.oneStageOf samplingDesign
     let ns := Bridge.nsOf desc qr
-    let δ : ℝ := (Bridge.designOf r).Pa (Bridge.partOf P κ ns) B
+    let δ : ℝ := (Bridge.designOf r).Pa (Bridge.partOf P κ (Bridge.ordOf desc qr) ns) B
     -- cr/sha-512 for the knowledge finders of each table the prover's session runs
     (∀ ω j, TableCRZ execArith hs512 (planZHJP dj y₀ (L.draw ω) (reg σ)) j
       (zcStrat execArith hs512 (planZHJP dj y₀) (cont σ ω)) qF qS) →
     -- ecr/sha-512 for the prover's link finders
     LinkCRZC execArith hs512 P (planZHJP dj y₀) (tabZHJP dj y₀) vb (reg σ) (cont σ) k Rw M t' →
     prob (fun o => LiveAcceptsZKP I own o ∧
-        ¬ Claims.Sampling.RelS Claims.Sampling.sha512Msg Cd δ (Bridge.stmtOf P κ r desc q roots) (Bridge.partOf P κ ns)
-          (Bridge.witDep Cc Cd Claims.Sampling.sha512Msg roots Xr))
+        ¬ Claims.Sampling.RelS Claims.Sampling.sha512Msg Cd δ (Bridge.stmtOf P κ r desc q roots)
+          (Bridge.partOf P κ (Bridge.ordOf desc qr) ns) (Bridge.witDep Cc Cd Claims.Sampling.sha512Msg roots Xr))
         (auditLive L Reg (liveOfZJ dg (planZHJP dj y₀) N wr)) τ ≤
       ENNReal.ofReal δ +
         ksAvgStrictZ (planZHJP dj y₀) L k qF qS (reg σ) +
@@ -306,7 +308,7 @@ registration, read as the sampling witness of the session's statement at the con
 zero and every proof block's public input bits) and the sampling design's design (`oneStageOf samplingDesign`), is outside `RelS` at `δ`, at
 the deployed commitment at the public file's leaf map, with probability at most `δ + ε_ks + ε_bind`. `δ` is not a
 parameter: it is the sampling design's own probability of sampling no proof block of a set `B`, `P_a(B)` of its design on
-`partOf P κ ns` at the strata `ns` of the registration's layout (`nsOf`). At `subset kd` and the first `K₀` proof blocks
+`partOf P κ (ordOf desc qr) ns`, the units in the order and strata `ns` of the registration's layout (`ordOf`, `nsOf`). At `subset kd` and the first `K₀` proof blocks
 it is `C(n − K₀, kd)/C(n, kd)` (`Bridge.pa_subset_range`), and under `All`, whose sampling design is `subset n`, it is `0` at any
 `B` holding a proof block (`Bridge.pa_all`). Its named assumptions are V2's, with `live-verifier` at `own` and the sampling design
 (`RecordCustodyZKJPLaw`). The sampling design is the one the verifier samples under from the registration's sampling design object and work table
@@ -331,7 +333,7 @@ def SampledKSLiveV5 : Prop :=
     (hscope : Discharge.Layout.scopeOkH D.unroll = true)
     (_hrows : Bridge.RowsOk D.unroll)
     (_hdup : Flock.PortRoots.dupId D.unroll pub = false)
-    -- the statement's descriptor, and the registration's query, whose population is the game's n proof blocks in order
+    -- the statement's descriptor, and the registration's query, whose population's strata tile the game's n proof blocks
     (desc : Hash.Msg) (qr : Lean.Json) (_hpop : Bridge.PopMatches desc qr n)
     -- the registration's sampling design object and work table
     (lj : Lean.Json) (tb : Option Lean.Json),
@@ -381,7 +383,7 @@ def SampledKSLiveV5 : Prop :=
       -- the sampling design's design, the registration's strata, and the sampling design's own miss of `B`
       let r := Properties.Spot.oneStageOf samplingDesign
       let ns := Bridge.nsOf desc qr
-      let δ : ℝ := (Bridge.designOf r).Pa (Bridge.partOf P κ ns) B
+      let δ : ℝ := (Bridge.designOf r).Pa (Bridge.partOf P κ (Bridge.ordOf desc qr) ns) B
       -- cr/sha-512 for the knowledge finders of each table the prover's session runs
       (∀ ω j, TableCRZ execArith hs512 (planZHJP dj y₀ (L.draw ω) (reg σ)) j
         (zcStrat execArith hs512 (planZHJP dj y₀) (cont σ ω)) qF qS) →
@@ -389,7 +391,7 @@ def SampledKSLiveV5 : Prop :=
       LinkCRZC execArith hs512 P (planZHJP dj y₀) (tabZHJP dj y₀) vb (reg σ) (cont σ) k Rw M t' →
       prob (fun o => LiveAcceptsZKP I own o ∧
           ¬ Claims.Sampling.RelS Claims.Sampling.sha512Msg Cd δ (Bridge.stmtOf P κ r desc q roots)
-            (Bridge.partOf P κ ns) (Bridge.witDep Cc Cd Claims.Sampling.sha512Msg roots Xr))
+            (Bridge.partOf P κ (Bridge.ordOf desc qr) ns) (Bridge.witDep Cc Cd Claims.Sampling.sha512Msg roots Xr))
           (auditLive L Reg (liveOfZJ dg (planZHJP dj y₀) N wr)) τ ≤
         ENNReal.ofReal δ +
           ksAvgStrictZ (planZHJP dj y₀) L k qF qS (reg σ) +

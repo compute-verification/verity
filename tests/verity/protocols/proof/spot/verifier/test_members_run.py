@@ -324,7 +324,8 @@ def test_the_members_population_check_reads_the_registrations_strata(tmp_path):
                                          tree_entry(B)], "scheme": SCHEME}
     assert M.population_why(UNITS[B], strata, header(B), slice_) is None
     assert M.population_why([[2, 6]], strata, header(B), slice_) == M.MEMBER_STRATA
-    assert M.population_why(UNITS[B], strata[::-1], header(B), slice_) == M.MEMBER_STRATA
+    assert M.population_why(UNITS[B], strata[::-1], header(B), slice_) is None
+    assert M.population_why(UNITS[B], strata + strata[:1], header(B), slice_) == M.MEMBER_STRATA
     assert M.population_why(UNITS[B], strata, "no header", slice_) == M.MEMBER_UNITS
 
 

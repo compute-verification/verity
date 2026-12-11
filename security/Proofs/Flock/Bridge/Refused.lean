@@ -2,6 +2,7 @@ module
 
 public import Proofs.Flock.Bridge.Canon
 public import Flock.PortRoots
+public import Spot.PopOrder
 import Mathlib.Algebra.Order.Floor.Extended
 import Mathlib.Algebra.Order.Interval.Basic
 import Mathlib.Analysis.Complex.UpperHalfPlane.Basic
@@ -41,19 +42,19 @@ import Proofs.Flock.Soundness.Game
 `SampledKSLiveV2` takes four things of the files as hypotheses: every port a row/v1, row/v2 or row-seg/v1 row
 (`Bridge.RowsOk`, which the scope check `scopeOkH` already gives: `Bridge.rowsOk_of_scopeOkH`), each of its own
 published domain (`PortRoots.dupId`), no two ports' registered roots one root under different domains
-(`PortRoots.rootsColl = none`), and the registration's population the game's `n` units in order
+(`PortRoots.rootsColl = none`), and the registration's population's strata tiling the game's `n` units
 (`Bridge.PopMatches`).
 The verifiers now refuse every file that fails the last three: `verify --zk` runs `Flock.PortRoots.check`
 last in its verdict (`Main.verifyCmd`, with or without `--ks-form`, the check's old flag), and the SPOT run
 refuses the registration (`Spot.Run.run`,
-`population-order`, `Spot.Slots.popOk`). So the guarantee reads them off acceptance.
+`population-order`, `Spot.Slots.popTiles`). So the guarantee reads them off acceptance.
 
 * `Bridge.LiveAcceptsKS I o`: `verify --zk` accepts: the live audit's transcript (`LiveAcceptsZK`), and the files pass
   `Flock.PortRoots.check`, whose published roots (`PortRoots.pubRoot`, each over its port's published domain at its
   schema) are `Bridge.rootsOf`'s (`rootsOf_getD_pub`).
-* `Bridge.RunPopOk desc qr n`: the descriptor parses and its population under the query is `n` units in order
-  (`Slots.popOk`), which the run checks at registration.
-* `rowsOk_of_scopeOkH`, `rootsColl_none_of_collidesPub_false`, `popMatches_of_popOk`: the checks give V2's hypotheses.
+* `Bridge.RunPopOk desc qr n`: the descriptor parses and its strata under the query tile its `n` units
+  (`Slots.popTiles`), which the run checks at registration.
+* `rowsOk_of_scopeOkH`, `rootsColl_none_of_collidesPub_false`, `popMatches_of_popTiles`: the checks give V2's hypotheses.
   The roots check is computed at the public file's population, so the game's `n` is identified with it (`pub.n = n`).
 * `SampledKSLiveRoots`: `SampledKSLiveV2` with its event `LiveAcceptsKS ∧ RunPopOk` in place of `LiveAcceptsZK` and
   without the three hypotheses. `sampledKSLiveRoots_of` derives it from `SampledKSLiveV2`: files that pass give V2's
@@ -90,13 +91,11 @@ theorem rootsColl_none_of_collidesPub_false {c : Flock.Circuit} {pub : Flock.Pub
   PortRoots.rootsColl_none_iff.2 (fixes_of_collidesPub_false hpt h)
 
 /-- **The run's population check is `PopMatches`.** -/
-theorem popMatches_of_popOk {desc : Hash.Msg} {qr : Lean.Json} {n : ℕ} {p : Spot.Program}
-    (hp : Spot.Program.parse ⟨desc.toArray⟩ = .ok p) (h : Spot.Slots.popOk p qr n = true) :
+theorem popMatches_of_popTiles {desc : Hash.Msg} {qr : Lean.Json} {n : ℕ} {p : Spot.Program}
+    (hp : Spot.Program.parse ⟨desc.toArray⟩ = .ok p) (h : Spot.Slots.popTiles p qr n = true) :
     PopMatches desc qr n := by
-  show popCheck desc qr n = true
-  unfold popCheck
-  rw [hp]
-  exact h
+  obtain ⟨l, hl, hu⟩ := (Spot.Slots.popTiles_iff p qr n).1 h
+  exact popMatches_iff.2 ⟨p, l, hp, hl, hu⟩
 
 open FlockSoundness.Discharge.ZkExec in
 /-- **`verify --zk` accepts, files and transcript**: the live audit's transcript (`LiveAcceptsZK`), and the files' rows,
@@ -106,9 +105,9 @@ def LiveAcceptsKS {n : ℕ} {Reg : Type} (I : FlockSoundness.Discharge.Exec.Inpu
   LiveAcceptsZK I o ∧ Flock.PortRoots.check (zkTags I) I.circuitFile I.publicFile I.tables = .ok ()
 
 /-- **The SPOT run passes the registration's population** (`Spot.Run.run`, `population-order`):
-the descriptor `desc` parses and its population under the query `qr` is `n` units in order (`Slots.popOk`). -/
+the descriptor `desc` parses and its strata under the query `qr` tile its `n` units (`Slots.popTiles`). -/
 def RunPopOk (desc : Hash.Msg) (qr : Lean.Json) (n : ℕ) : Prop :=
-  ∃ p, Spot.Program.parse ⟨desc.toArray⟩ = .ok p ∧ Spot.Slots.popOk p qr n = true
+  ∃ p, Spot.Program.parse ⟨desc.toArray⟩ = .ok p ∧ Spot.Slots.popTiles p qr n = true
 
 open FlockSoundness FlockSoundness.Game Spot.Sampling FlockSoundness.Discharge.Exec FlockSoundness.Refine
   FlockSoundness.Discharge.ZkLink FlockSoundness.Discharge.ZkExec FlockSoundness.Discharge.Placed
@@ -122,7 +121,7 @@ open Classical in
 of distinct published domains, and no two registered roots, each over its port's published domain at its schema, one
 root under different domains, at the public file's population), the
 SPOT run passes the registration's population (`Bridge.RunPopOk`: the descriptor `desc` and the query `qr`
-give the game's `n` units in order, in the strata `Bridge.nsOf desc qr` the statement's partition lays), and the claims
+give the game's `n` units, in the strata `Bridge.nsOf desc qr` the statement's partition lays), and the claims
 relation fails. It has none of V2's hypotheses `RowsOk`,
 `dupId = false`, `rootsColl = none` and `PopMatches`; the game's `n` is the public file's population (`pub.n = n`).
 Its finders' charges are V2's: `2(t' + v)` and `t' + v` for the knowledge finders and `t' + v` per run for the link
@@ -187,7 +186,8 @@ def SampledKSLiveRoots : Prop :=
       k Rw M (t' + v) →
     prob (fun o => (Bridge.LiveAcceptsKS I o ∧ Bridge.RunPopOk desc qr n) ∧
         ¬ Claims.Sampling.RelS Claims.Sampling.sha512Msg Cd δ (Bridge.stmtOf P κ (.subset kd) desc q roots)
-          (Bridge.partOf P κ (Bridge.nsOf desc qr)) (Bridge.witDep Cc Cd Claims.Sampling.sha512Msg roots Xr))
+          (Bridge.partOf P κ (Bridge.ordOf desc qr) (Bridge.nsOf desc qr))
+          (Bridge.witDep Cc Cd Claims.Sampling.sha512Msg roots Xr))
         (auditLive L Reg (liveOfZJ dg (planZHJ dj y₀) N wr)) τ ≤
       ((n - K₀).choose kd : ℝ≥0∞) / (n.choose kd : ℝ≥0∞) +
         ksAvgStrictZ (planZHJ dj y₀) L k (2 * (t' + v)) (t' + v) (reg σ) +
@@ -197,7 +197,7 @@ def SampledKSLiveRoots : Prop :=
 
 /-- **`SampledKSLiveV2` gives `SampledKSLiveRoots`**: at files that pass the verifiers' checks they give V2's hypotheses
 (`Bridge.rowsOk_of_scopeOkH`, `Flock.PortRoots.check_ok_pub`, `Bridge.rootsColl_none_of_collidesPub_false` at
-`pub.n = n`, `Bridge.popMatches_of_popOk`)
+`pub.n = n`, `Bridge.popMatches_of_popTiles`)
 and its event is inside V2's; at files that fail, its event is empty. -/
 theorem sampledKSLiveRoots_of (h : Guarantees.SampledKSLiveV2) : SampledKSLiveRoots := by
   intro n Reg I ht D hD hU pub hpub hpt hscope hn desc qr kd hkd hdiv dj S₀ d₀ y₀ wr dg N Ω _ _ Lb src hA3 hTags
@@ -211,7 +211,7 @@ theorem sampledKSLiveRoots_of (h : Guarantees.SampledKSLiveV2) : SampledKSLiveRo
       exact Bridge.rootsColl_none_of_collidesPub_false hpt hcoll
     exact (prob_mono (fun o ho => ⟨ho.1.1.1, ho.2⟩) _ τ).trans
       (h n Reg I ht D hD hU pub hpub hpt hscope (Bridge.rowsOk_of_scopeOkH hscope) hdup hroots desc qr
-        (Bridge.popMatches_of_popOk hp hpo) kd hkd hdiv dj S₀ d₀ y₀ wr dg N Ω Lb src hA3 hTags hCust k Rw M hk hRw hM
+        (Bridge.popMatches_of_popTiles hp hpo) kd hkd hdiv dj S₀ d₀ y₀ wr dg N Ω Lb src hA3 hTags hCust k Rw M hk hRw hM
         ρ hρ hr t' ht' K₀ hK₀ τ v hv q hT hL)
   · exact (prob_mono (q := fun _ => False) (fun o ho => hc ⟨ho.1.1.2, ho.1.2⟩) _ τ).trans
       ((prob_false _ τ).le.trans zero_le)
