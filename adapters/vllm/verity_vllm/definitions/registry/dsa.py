@@ -79,7 +79,7 @@ from verity.circuits.ops.scalar import (
 from verity.circuits.refs import Coll, concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import entry
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry.fp8 import E4M3
 from verity_vllm.definitions.registry.prims import BF16, F32, I32, bits_of
@@ -89,14 +89,14 @@ M32 = 0xFFFFFFFF
 
 _CONF = ("model-untested: read from the Triton kernels and their PTX at the commits the module docstring pins; "
          "tests/properties/glm53_dsa_capture_gpu.py is its hardware check")
-_DSA = EVIDENCE["glm53_dsa_capture"]
+_DSA = entry("glm53_dsa_capture", (9, 0))
 _LOGIT_V1_CONF = (f"superseded by DsaMqaLogit_v3 / DsaMqaLogits_v3: refuted on an H200 (sm_90): property glm53_dsa_capture, "
                   f"record {_DSA['record']} ({_DSA['run_record']}), 828 of 19,513 prefill and 354 of 7,292 paged logits differ "
                   "by 1 to 4 ulps; nvcc contracts each sum's first product")
 _LOGIT_CONF = ("exact-model-tested; H200 (sm_90, 132 SMs; vLLM d9105ea80, DeepGEMM 8b1392b9): the operands and logits of property "
                "glm53_dsa_capture ({run_record}), every one of the 19,513 prefill and 7,292 paged logits equal "
                "(tests/program/data/dsa_h200_logits.npz keeps eight that refute v1)").format(run_record=_DSA["run_record"])
-_B300 = EVIDENCE["glm53_b300_mqa_logits_capture"]
+_B300 = entry("glm53_dsa_capture", (10, 3), "mqa_logits")
 _LOGIT_SM100_CONF = ("exact-model-tested; B300 (cc 10.3, 148 SMs; vLLM d9105ea80, its vendored DeepGEMM 2.6.1 at 8b1392b9's kernel): the logits of "
                      "properties glm53_dsa_capture (record {record}) and glm53_mtp_indexer_logits_capture (record {mtp}) in run "
                      "{run_record}, every one of the 76,766 prefill, 7,292 paged and 290,933 MTP paged logits equal "

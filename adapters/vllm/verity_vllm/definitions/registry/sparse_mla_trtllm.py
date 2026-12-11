@@ -65,13 +65,13 @@ from verity.circuits.ops.scalar import I32Eq, SelectF32
 from verity.circuits.refs import Coll, array_of, concat, tuple_of
 from verity.circuits.types import Array, Tuple, Value
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import entry
 from verity_vllm.definitions.registry import hopper
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry import sparse_mla as M
 from verity_vllm.definitions.registry.prims import BF16, F32
 
-_B300 = EVIDENCE["glm53_b300_sparse_mla_capture"]
+_B300 = entry("glm53_dsa_capture", (10, 3))
 _CONF = ("exact-model-tested; B300 (cc 10.3, 148 SMs; vLLM d9105ea80, FlashInfer 0.6.18's trtllm-gen artifacts 2d6a5a02): the sparse "
          "decode of property glm53_dsa_capture (record {record}, run {run_record}), seven launches of 1 to 128 rows (8, 7, 4, 3, 2 and 1 "
          "CTAs a row), every one of the 1,212,416 words of 2,368 (row, head) outputs equal; FA3's SparseMlaHead_v1, the other CTA bound "
@@ -394,7 +394,7 @@ def SparseMlaTrtllm(B, S, q_nope, q_rope, kv):
 
 # --- the FP8 cache ---------------------------------------------------------------------------------------------------------------
 
-_B300_FP8 = EVIDENCE["glm53_b300_fp8_decode_capture"]
+_B300_FP8 = entry("glm53_fp8_decode_dump", (10, 3))
 _CONF8 = ("exact-model-tested; B300 (cc 10.3, 148 SMs; vLLM d9105ea80, FlashInfer 0.6.18's trtllm-gen artifacts 2d6a5a02, the "
           "fmhaSm100f QkvE4m3OBfloat16 HQk576 HV512 sparse generation kernels): the sparse decode on the FP8 cache "
           "(glm53_b300_fp8_decode_dump_gpu, run {run_record}), twelve batch sizes of 1 to 128 rows (8 to 1 CTAs a row, and the decode "

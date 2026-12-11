@@ -10,6 +10,8 @@ untraced = ["test_flock_run.py"]
 # file, whose templates are Definitions of the vLLM adapter's registry; the prover's build script and the difftest's
 # build lock; and the spec examples' package, whose `flock-rec-example` `test_flock_plain_run.py` builds
 inputs = [
+          # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
+          "calibration/hardware/cards",
     "tests/verity/runtime/lean",
     "verity/protocols/proof/spot_flock/verifier/lean",
     "verity/protocols/proof/spot/verifier/lean",

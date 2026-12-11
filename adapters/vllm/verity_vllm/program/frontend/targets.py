@@ -40,7 +40,7 @@ from verity.circuits.ops.prims import (
     HopperE4m3QgmmaDot32,
 )
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import entry
 from verity_vllm.definitions.numerics import fa3_model as FA3
 from verity_vllm.definitions.registry import (
     attention_vocab,
@@ -137,7 +137,7 @@ TARGETS: dict[str, dict[str, Any]] = {
                              "pipeline": "HOPPER_BF16_WGMMA_K16's parameters (one group of 16, width 26, floor -133)",
                              "flash_attn_versions": (),
                              "evidence": {"sparse_mla": "glm53_b300_sparse_mla_capture "
-                                                        f"({EVIDENCE['glm53_b300_sparse_mla_capture']['run_record']})"}},
+                                                        f"({entry('glm53_dsa_capture', (10, 3))['run_record']})"}},
 }
 
 

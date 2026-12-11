@@ -3,7 +3,8 @@ target whose ``dense_mha_prefill`` is TRT-LLM-gen's ragged MHA (`GemmTarget.kern
 ``rotary_embedding`` (GPT-J) and concatenated, the new rows' `RaggedMhaTrtllm_v1` per token, and with context in the step the
 context's rows read back from the FP8 cache (`Fp8KvDequantRow_v1`), its ragged call and ``merge_attn_states``, one
 `RaggedMhaContextTrtllm_v1` per token at the merge.  The ragged calls are recorded at their Python entry
-(`observer.PY_ENTRY_PATHS`); the two of a step with context and the ``log2_lse_to_ln`` multiplies only stage what the merge reads."""
+(`observer.PY_ENTRY_PATHS`); the two of a step with context and the ``log2_lse_to_ln`` multiplies only stage what the merge reads, the
+context's call copying its k and v into fold-private storage, since vLLM frees them before the merge."""
 
 from __future__ import annotations
 
@@ -42,6 +43,7 @@ from verity_vllm.observe.fold.resolver import (
     StepContext,
     Transparent,
     Unsupported,
+    scratch_view,
 )
 from verity_vllm.observe.fold.tree import TreeNode
 
@@ -189,8 +191,15 @@ class DsaDensePrefill:
             return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
         if lse is not True or len(outs) != 2:
             return unsupported(node, "ragged MHA with context returns no lse", is_causal=causal, return_lse=lse)
-        st["new" if causal is True else "ctx"] = {"k": k, "v": v, "out": outs[0], "lse": outs[1]}
-        return Transparent("noop", tuple(sorted(node.ids())), hint=f"{_module(node)}/dense_mha staged for the merge", pattern=self.name)
+        if causal is True:
+            st["new"] = {"k": k, "v": v, "out": outs[0], "lse": outs[1]}
+            return Transparent("noop", tuple(sorted(node.ids())), hint=f"{_module(node)}/dense_mha staged for the merge", pattern=self.name)
+        # vLLM frees the context's k and v before the merge reads them: they are read here, into fold-private storage
+        ck, cv = (_private(x, node.id, i) for i, x in enumerate((k, v)))
+        st["ctx"] = {"k": ck, "v": cv, "out": outs[0], "lse": outs[1]}
+        return Group(tuple(Transparent("move", (node.id,) if i == 0 else (), src=Shared(x), dst=Shared(p), hint=f"{_module(node)}/context_{n}",
+                                       pattern=self.name) for i, (n, x, p) in enumerate((("k", k, ck), ("v", v, cv)))),
+                     tuple(sorted(node.ids())), hint=f"{_module(node)}/dense_mha_context staged for the merge", pattern=self.name)
 
     def _lse(self, node: TreeNode, st: dict) -> Resolution:
         """`log2_lse_to_ln` of a staged lse: the merge reads its product, which the Context Definition computes."""
@@ -260,6 +269,12 @@ class DsaDensePrefill:
                       for j in range(n)]
             c0 += C
         return Group(tuple(parts), tuple(sorted(node.ids())), hint=_module(node), pattern=self.name)
+
+
+def _private(v: ViewDesc, event: int, k: int) -> ViewDesc:
+    """A row-major view of ``v``'s shape and dtype in fold-private storage, the ``k``-th of event ``event`` (`scratch_view`)."""
+    strides = tuple(math.prod(v.shape[i + 1:]) for i in range(v.rank))
+    return ViewDesc(scratch_view(v, event, k, 1).alloc, 0, v.shape, strides, v.dtype, v.device)
 
 
 def _row_block(v: ViewDesc, r0: int) -> ViewDesc:

@@ -113,7 +113,7 @@ from verity.circuits.refs import array_of, coll_concat, tuple_of
 from verity.circuits.types import Array, Tuple
 from verity.site.device import compute_capability, load_card, number
 
-from verity_vllm.definitions.evidence import EVIDENCE, card_files
+from verity_vllm.definitions.evidence import card_files, entry
 from verity_vllm.definitions.registry import prims as P
 from verity_vllm.definitions.registry.prims import BF16
 from verity_vllm.definitions.registry.tp_allreduce_nodes import (
@@ -157,7 +157,7 @@ MULTIMEM_ALIGN_BYTES = 16
 MULTIMEM_VECTOR = MULTIMEM_ALIGN_BYTES // 2
 #: the record of the run that replayed `CAPTURE_RUNS`' kept multimem words on `AllReduceMultimemVector_v1`'s batch
 #: (tests/properties/glm53_multimem_replay.py)
-MULTIMEM_REPLAY_RUN = EVIDENCE["glm53_multimem_replay"]["run_record"]
+MULTIMEM_REPLAY_RUN = entry("glm53_multimem_replay", (12, 0))["run_record"]
 _NEG_ZERO32 = const(32, 0x80000000)
 
 #: vLLM's all-reduce settings: name -> (custom all-reduce on, torch symmetric memory on), FlashInfer's all-reduce on in each.
@@ -166,7 +166,7 @@ _NEG_ZERO32 = const(32, 0x80000000)
 SETTINGS = {"defaults": (True, True), "custom-off": (False, True), "switch": (True, False)}
 #: the records of the 8-GPU capture's GO runs on an 8-GPU H200 node (the first with NCCL_P2P_DISABLE=1, which only NCCL's routes
 #: read)
-CAPTURE_RUNS = tuple(EVIDENCE["glm53_tp8_allreduce_capture"]["run_records"])
+CAPTURE_RUNS = tuple(entry("glm53_tp8_allreduce_capture", (9, 0))["run_records"])
 _CUSTOM_OFF_RUNS = CAPTURE_RUNS[:2]
 _DEFAULT_RUNS = CAPTURE_RUNS[2:]
 #: the tree every owner's multimem reduction took on the node of `CAPTURE_RUNS` (its record in `tp_allreduce_nodes`, including the
@@ -186,7 +186,7 @@ def _rtx_pro_6000() -> tuple[str, int]:
 #: the records of three runs on an RTX PRO 6000 node: Llama-3.1-70B int8's TP4 capture (GPUs 2, 3, 6, 7, NCCL 2.29.7), the replay
 #: of its every all-reduce through `AllReduceNcclTree_v1` (`tests/properties/tp4_nccl_tree_replay.py replay`: 5152 calls,
 #: 1,514,110,976 rank words, GO) and NCCL's tree probed on GPUs 0, 1, 2, 5 (``probe``: the same chain, NaNs 0x7FFF)
-NCCL_TREE_RUNS = tuple(EVIDENCE["tp4_nccl_tree_replay"]["run_records"])
+NCCL_TREE_RUNS = tuple(entry("tp4_nccl_tree_replay", (12, 0))["run_records"])
 
 
 class Captured(NamedTuple):
