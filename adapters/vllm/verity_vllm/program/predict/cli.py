@@ -6,7 +6,8 @@
     verity-vllm predict row --row ROW --out DIR [--config CONFIG_JSON] [--jobs N]                (`aot`: a row's Build of record)
     verity-vllm predict compiled --role ROLE --device DEVICE --workload WL --out build.json      (`compiled`: the served Build)
 
-`emit` writes into a traced Build row: a switched row's AOT Build (`aot`, `row_tp.TpRow.build`) runs it for each derive.
+`emit` writes one derive dir of a switched row's AOT Build (`aot`) beside the traced one; the multi-GPU model is not served, so
+no row driver runs it.
 `row` writes a single-GPU row's whole Build of record from its declared inputs, with no trace, into a dir of its own.
 """
 
