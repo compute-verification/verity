@@ -41,7 +41,7 @@ C = importlib.util.module_from_spec(spec)
 sys.modules["pouw_pearlc_census_ttout"] = C
 spec.loader.exec_module(C)
 spec = importlib.util.spec_from_file_location("pouw_pearlc_fast_tile_ttout",
-                                              Path(__file__).parents[3] / "benchmarks" / "pouw" / "pearl_c_vllm" / "fast_tile.py")
+                                              Path(__file__).parents[3] / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "prover" / "clear" / "fast_tile.py")
 FT = importlib.util.module_from_spec(spec)
 sys.modules["pouw_pearlc_fast_tile_ttout"] = FT
 spec.loader.exec_module(FT)

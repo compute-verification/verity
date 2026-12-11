@@ -14,6 +14,8 @@ package = false
 # the translator reads the served kernels' Definitions from the vLLM adapter, which depends on this package, so they are
 # inputs rather than a dependency; loading them reads the package's `__init__.py`
 inputs = [
+          # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
+          "calibration/hardware/cards",
     "adapters/vllm/verity_vllm/__init__.py",
     "adapters/vllm/verity_vllm/definitions",
 ]

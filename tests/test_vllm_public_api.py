@@ -57,6 +57,8 @@ NOT_SCANNED = {
 PUBLIC = {
     "verity_vllm": "I1: the pinned engine (LLM), its pin, its spec, its target and the serving device's target and execution",
     "verity_vllm.engine.spec": "I1: engine spec documents",
+    "verity_vllm.observe.fold.profiles.generic": "I2: the profile a capture of a derived role folds under (build_profile), "
+                                                "from its role, its config and its KV cache dtype, which benchmarks/fold_widths reads",
     "verity_vllm.inputs.serves": "I1: what the adapter serves (SERVES: its model, vocabulary and window class) and the door "
                                  "an input dataset passes before it is sent, which `verity run` reads a configuration's "
                                  "dataset through",

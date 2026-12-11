@@ -69,7 +69,7 @@ from verity.circuits.library import TABLES
 
 from verity.protocols.proof.spot.verifier.challenger.challenger import SAMPLE_LINK_FIRST, _nat, sample_link_first
 from verity.commitments.docket_digest import digest as registration_digest
-from . import one_circuit as OC
+from . import one_circuit as OC, partition as P
 from .verifier import BUILD_LOCK, ROOT
 from .verifier import PACKAGE as V2_PACKAGE
 from .settings import TMPL_SWITCH, door_tmpl, lean_env
@@ -380,16 +380,14 @@ def draw_fits_why(limit: int, draw: Any) -> str | None:
 
 
 def population_why(indices: Sequence[int], strata: Sequence[tuple[str, Sequence[Sequence[int]]]]) -> str | None:
-    """`Spot.FilePart.why`: why the docket's population is not the public file's units in order, None
-    when it is. `strata` is the docket's over the verifier's program and query (`partition.strata`), read stratum
-    by stratum, and must be its proof blocks ``0, 1, …`` in order; `indices` (the public file's ``units.indices``) must be
-    exactly those, so the file's unit ``u`` is the docket's proof block ``u``."""
-    at = 0
-    for _t, rs in strata:
-        for lo, hi in rs:
-            if lo != at or hi < lo:
-                return "partition: the registration's strata, read stratum by stratum, are not its units in order"
-            at = hi
+    """`Spot.FilePart.why`: why the docket's population is not the public file's units, None when it is. `strata` is the
+    docket's over the verifier's program and query (`partition.strata`), whose ranges must tile its proof blocks
+    ``0, 1, …`` in some order (`partition.tiles_to`); `indices` (the public file's ``units.indices``) must be exactly
+    those, in order, so the file's unit ``u`` is the docket's proof block ``u``."""
+    rs = [r for _t, s in strata for r in s]
+    at = sum(hi - lo for lo, hi in rs)
+    if any(hi < lo for lo, hi in rs) or not P.tiles_to(rs, at):
+        return "partition: the registration's strata do not tile its units"
     if list(indices) != list(range(at)):
         return f"partition: the public file's {len(indices)} units are not the registration's {at}, in order"
     return None

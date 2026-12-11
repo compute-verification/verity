@@ -233,7 +233,7 @@
     {"file": "benchmarks/pouw/pearl_c_sm90/h200.sh", "count": 24},
     {"file": "benchmarks/pouw/pearl_c_sm90/overhead_arm.py", "count": 4},
     {"file": "benchmarks/pouw/pearl_c_vllm/bench_arm.py", "count": 27},
-    {"file": "benchmarks/pouw/pearl_c_vllm/fast_tile.py", "count": 3},
+    {"file": "verity/protocols/accounting/compute/pouw/prover/clear/fast_tile.py", "count": 3},
     {"file": "benchmarks/pouw/pearl_c_vllm/forming_headroom.py", "count": 5},
     {"file": "benchmarks/pouw/pearl_c_vllm/retain_profile.py", "count": 2},
     {"file": "benchmarks/pouw/pearl_c_vllm/served_inert_work.py", "count": 113},
@@ -241,7 +241,8 @@
     {"file": "benchmarks/pouw/pearl_c_vllm/served_passes.py", "count": 113},
     {"file": "benchmarks/pouw/pearl_c_vllm/served_table.py", "count": 21},
     {"file": "benchmarks/pouw/pearl_c_vllm/verify.sh", "count": 4},
-    {"file": "benchmarks/pouw/pearl_c_vllm/verify_run.py", "count": 124},
+    {"file": "verity/protocols/accounting/compute/pouw/prover/clear/spec_device.py", "count": 5},
+    {"file": "verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py", "count": 124},
     {"file": "benchmarks/pouw/pearl_c_vllm/volunteer_pass.py", "count": 31},
     {"file": "benchmarks/pouw/pearlc_census.py", "count": 22},
     {"file": "benchmarks/pouw/pearlc_k256_gate.py", "count": 40},
@@ -2370,7 +2371,6 @@
     {"file": "verity/commitments/randomness/Randomness.lean", "count": 8},
     {"file": "verity/commitments/randomness/lakefile.toml", "count": 2},
     {"file": "verity/build.py", "count": 9},
-    {"file": "verity/site/device.py", "count": 6},
     {"file": "verity/protocol.py", "count": 17},
     {"file": "verity/protocols/proof/flock/prover/live/src/wide_leaf.rs", "count": 6},
     {"file": "verity/protocols/proof/flock/prover/python/verity_flock/rec_outer.py", "count": 1},
@@ -3556,6 +3556,7 @@
     {"file": "verity/protocols/remote/verifier/lean/CoreRemote.lean", "count": 3},
     {"file": "verity/protocols/remote/verifier/lean/README.md", "count": 37},
     {"file": "verity/protocols/onsite/verifier/lean/CoreOnsiteComposition.lean", "count": 3},
-    {"file": "verity/protocols/remote/verifier/lean/CoreRemoteComposition.lean", "count": 79}
+    {"file": "verity/protocols/remote/verifier/lean/CoreRemoteComposition.lean", "count": 79},
+    {"file": "verity/site/device.py", "count": 6}
   ]
 }

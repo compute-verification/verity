@@ -1,6 +1,6 @@
 """torch's flash attention backward on cc 12.0 (`fa2_train_bwd`): `train_sdpa_backward` binds the head at each captured shape,
 with the kernel's dQ buffers at that B and H, and refuses the rest.  The Definitions give the capture's dQ, dK and dV words
-(`fixtures/fa2_train_bwd_sm120.npz`, cut by `fixtures/fa2_train_bwd_sm120.py` from the capture `cc12_fa2_backward_capture`
+(`fixtures/fa2_train_bwd_sm120.npz`, cut by `fixtures/fa2_train_bwd_sm120.py` from the capture `fa2_backward_capture`
 cites) on rows and keys that reach each part of the kernel: rows that see one, a few and every key of their diagonal block, a
 row over two key blocks, a row over five whose word tells the kernel's buffers from the sum in the key blocks' order, two rows
 whose words are others under three other orders of a thread's dP sum, and a key block through its two query blocks, the one on

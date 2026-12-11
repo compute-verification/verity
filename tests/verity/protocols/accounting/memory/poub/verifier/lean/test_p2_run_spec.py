@@ -1,17 +1,21 @@
 """PoUB-P2's run as a spec on the runtime (`Poub.P2RunSpec`, which `poub-p2-protocol spec` hosts): the prover, the
 memory attester and the verifier each ask the Lean loop for their moves. The prover's device holds the 9-unit store of
 `test_p2_party.py` (`p2_party_prover.programs`) and the attester's the signing key (`memory_attester.programs`), and the
-prover says the statement first (`Core.Hosted.asAdaptive`); every
-other byte is Lean's, the attester's coins derived from its one secret. One honest run at the auditor's `SESSION`, in
-simulated time, is accepted by the session's check on the statement of what it publishes: its span is the windows'
+prover says the statement first (`Core.Hosted.asAdaptive`); every other byte is Lean's, the registration derived from
+PoUS's setup and point in the auditor's parameters, the attester's coins derived from its one secret, which it commits
+to before the first challenge and opens to the verifier after its signature. One honest run at the auditor's `SESSION`,
+in simulated time, is accepted by the session's check on the statement of what it publishes: its span is the windows'
 lengths, each boundary a tick past its window, and the last window's allowance. A store whose receipts skip a unit's
-reads is the attester's abort at its next message, naming the window's failure."""
+reads is rejected by the attester's session: it samples nothing more, signs its log through the rejection, and the check
+refuses the run naming the window's failure."""
 
 from __future__ import annotations
 
 import fcntl
+import json
 import shutil
 import subprocess
+import tempfile
 from collections import Counter
 from fractions import Fraction
 from pathlib import Path
@@ -29,9 +33,15 @@ pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean to
 
 PACKAGE = Path(__file__).resolve().parents[8] / "verity/protocols/accounting/memory/poub/verifier/lean"
 ATTESTER = "memory"
+AUDIT = bytes(range(64))
 DELTA = Fraction(1, 2**40)
-QUICK = {"windows": 2, "passes": 2, "samples": 4, "window_ns": 10**9, "deadline_ns": 10**9}
-"""A toy auditor's session, which the attester holds the run to and the check refuses: the refusal's run."""
+
+
+def session_log() -> mc.SessionLog:
+    """A memory attester's session log of its own, with no id used."""
+    path = Path(tempfile.mkdtemp()) / "sessions"
+    mc.SessionLog.create(path)
+    return mc.SessionLog(path)
 
 
 @pytest.fixture(scope="module")
@@ -61,17 +71,27 @@ def statement(reg: p2.Registration, auditor: dict) -> dict:
     return {"profile": profile, "public": public}
 
 
+def setup_params(reg: p2.Registration) -> dict:
+    """The auditor's parameters `reg` is derived from (`P2RunSpec.registrationOf`): its node, and PoUS's point and
+    setup at its store."""
+    q = reg.params
+    point = {"blocks_per_segment": q.blocks_per_segment, "c0": q.c0, "segments": q.segments, "w": q.w}
+    return {"node": reg.node.hex(), "point": {"params": point},
+            "setup": {"blocks": q.blocks, "commitment": reg.commitment.hex(), "root": reg.root.hex(),
+                      "salt": reg.salt.hex()}}
+
+
 def one_run(spec: loop.Hosted, store, auditor: dict, **kw):
     reg = store.registration
-    params = {"auditor": auditor, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
-              "store_root": reg.root.hex(), "trusted": [signer().public_key.hex()]}
+    params = {"audit": AUDIT.hex(), "auditor": auditor, "not_before_ns": 0, **setup_params(reg),
+              "trusted": [signer().public_key.hex()]}
     config = {"protocol": spec.id, "params": {"params": params},
               "party": [{"name": p, "machine": "local"} for p in spec.parties]}
     device = p2_party_prover.programs(Prover(store, Clock(), **kw))
     return run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"p2 run spec",
                authenticate=False, capabilities={"prover": {"programs": {p2_parties.ID: device},
                                                              "given": loop.adaptive(statement(reg, auditor), b"")},
-                                                 ATTESTER: {"programs": {p2_parties.ID: mc.programs(signer())}}})
+                                                 ATTESTER: {"programs": {p2_parties.ID: mc.programs(signer(), session_log())}}})
 
 
 def test_one_honest_run_at_the_auditors_session_is_accepted(spec, store) -> None:
@@ -83,12 +103,15 @@ def test_one_honest_run_at_the_auditors_session_is_accepted(spec, store) -> None
     sent = Counter((p, e.channel) for p in spec.parties for e in r.transcripts[p]
                    if e.dir == "out" and e.channel in spec.parties)
     assert sent == {("verifier", ATTESTER): 1 + 1, ("verifier", "prover"): 1 + 1, ("prover", "verifier"): 1 + 1,
-                    (ATTESTER, "prover"): 1 + windows * passes + windows + 2, ("prover", ATTESTER): windows * passes + windows}
+                    (ATTESTER, "prover"): 1 + windows * passes + windows + 2, ("prover", ATTESTER): windows * passes + windows,
+                    (ATTESTER, "verifier"): 2}
 
 
-def test_a_store_that_skips_a_units_reads_is_the_attesters_abort_naming_its_failure(spec, store) -> None:
-    r = one_run(spec, store, QUICK, skip=1)
-    out = r.outcomes[ATTESTER]
-    assert out["refused"] == "abort", r.outcomes
-    assert out["outcome"]["reason"].startswith("poub-p2: the attester's session rejected the run: receipt at window 0")
-    assert r.outcomes["verifier"]["refused"] is not None
+def test_a_store_that_skips_a_units_reads_is_signed_and_refused_naming_its_failure(spec, store) -> None:
+    r = one_run(spec, store, p2_parties.SESSION, skip=1)
+    assert r.status == "refused" and r.outcomes["verifier"]["refused"] == "rejected", r.outcomes
+    assert r.outcomes[ATTESTER]["refused"] is None, r.outcomes
+    said = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record" and e.kind == "output"]
+    reason = [s for s in said if "run" in s][-2]["reason"]
+    assert "the session was rejected: receipt at window 0" in reason, reason
+    assert r.outcomes["verifier"]["outcome"]["bit"] is False

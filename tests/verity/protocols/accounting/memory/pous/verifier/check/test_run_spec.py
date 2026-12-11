@@ -4,19 +4,24 @@ prover's device holds the store, set up before the run under the verifier's salt
 the attester's the signing key, and the prover says the statement first (`Core.Hosted.asAdaptive`) (`period_prover.programs`, `memory_attester.programs`); every other byte is Lean's. One
 honest run at a small point, on what that setup published, is accepted by the run's check, on the statement that says
 what the check publishes, and the record the attester signed has its own clock's readings: each block reached it one
-link's latency each way after it sent the index. Where the limit is shorter than that, the attester aborts at the
-first timed block, since a warm-up has no deadline."""
+link's latency each way after it sent the index. Where the limit is shorter than that, the first timed block is late
+(a warm-up is not timed): the attester signs its record as ended late after it, and the verifier refuses it by name.
+The session id is derived from the audit and the setup, and the attester signs once under an id, and only under the id
+what it is handed beside it derives."""
 
 from __future__ import annotations
 
 import json
 import shutil
+import tempfile
 from collections import Counter
+from pathlib import Path
 
 import pytest
 import verity_difftest as D
 from test_run import LEAN, M
 
+from verity.protocols.accounting.memory.pous.attester import challenger_session as CS
 from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
 from verity.protocols.accounting.memory.pous.prover import period_prover
 from verity.protocols.accounting.memory.pous.verifier import period
@@ -32,6 +37,15 @@ K, WARMUPS = 3, 1
 #: ns: each link takes 1 ms in a simulated run, so a block reaches the attester 2 ms after it sent the index
 ROUND_TRIP_NS = 2_000_000
 ATTESTER = "memory"
+LATE_REFUSED = "the memory attester signed its record of a late answer"
+AUDIT = bytes(range(64))
+
+
+def session_log() -> mc.SessionLog:
+    """A memory attester's session log of its own, with no id used."""
+    path = Path(tempfile.mkdtemp()) / "sessions"
+    mc.SessionLog.create(path)
+    return mc.SessionLog(path)
 
 
 def one_run(limit_ns: int):
@@ -41,7 +55,7 @@ def one_run(limit_ns: int):
     point = period.point_for(len(STORE), period.W, period.C0, k=K, limit_ns=limit_ns)
     signer = M.test_signer(M.SECRETS[0], 2, 1)
     held = period_prover.setup_store(STORE, b"the verifier's secret", point)
-    params = {"point": period.point_json(point), "setup": held.published.to_json(),
+    params = {"audit": AUDIT.hex(), "point": period.point_json(point), "setup": held.published.to_json(),
               "trusted": [signer.public_key.hex()], "warmups": WARMUPS}
     statement = {"profile": period.profile(point), "public": period.certify(point)}
     config = {"protocol": spec.id, "params": {"params": params},
@@ -50,7 +64,7 @@ def one_run(limit_ns: int):
     prover = {**programs, "evidence": lambda session: evidence.append(programs["evidence"](session)) or evidence[-1]}
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"pous run spec",
             authenticate=False, capabilities={"prover": {"programs": {TEST_ID: prover}, "given": loop.adaptive(statement, b"")},
-                                              ATTESTER: {"programs": {TEST_ID: mc.programs(signer)}}})
+                                              ATTESTER: {"programs": {TEST_ID: mc.programs(signer, session_log())}}})
     return r, spec, evidence
 
 
@@ -67,10 +81,30 @@ def test_one_honest_run_is_accepted_and_its_record_has_the_attester_s_timestamps
     assert [each["receipt_ns"] - each["send_ns"] for each in rounds] == [ROUND_TRIP_NS] * K
 
 
-def test_a_block_past_the_limit_is_the_attester_s_abort_and_a_warm_up_is_not_timed() -> None:
+def verdicts(r) -> list[dict]:
+    """The verdicts the verifier gives in its record: each run's, the outermost last."""
+    said = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record" and e.kind == "output"]
+    return [s for s in said if "run" in s]
+
+
+def test_a_block_past_the_limit_is_signed_late_and_refused_by_name_and_a_warm_up_is_not_timed() -> None:
     r, _, evidence = one_run(ROUND_TRIP_NS - 1_000_000)
-    first_timed_block = 3 + 2 * WARMUPS + 1
-    assert r.outcomes[ATTESTER] == {"outcome": {"run": [2], "place": first_timed_block,
-                                                "reason": f"message {first_timed_block}: it is past its deadline"},
-                                    "refused": "abort"}
-    assert r.outcomes["verifier"]["refused"] is not None and evidence == []
+    assert r.status == "refused" and r.outcomes["verifier"]["refused"] == "rejected", r.outcomes
+    assert r.outcomes[ATTESTER]["refused"] is None, r.outcomes
+    signed = json.loads(evidence[0])["session"]["signed"]
+    late, = signed["rounds"]
+    assert signed["ended"] == "late" and late["j"] == 0
+    assert verdicts(r)[-2]["reason"] == (f"{LATE_REFUSED}: round 0, sent at {late['send_ns']} ns and answered at "
+                                         f"{late['receipt_ns']} ns")
+    assert r.outcomes["verifier"]["outcome"]["bit"] is False
+
+
+def test_the_attester_signs_once_under_an_id_and_only_under_the_id_its_audit_derives() -> None:
+    sign = mc.programs(M.test_signer(M.SECRETS[0], 2, 1), session_log())["sign"]
+    commitment, salt = bytes(range(64, 128)), bytes(mc.SALT_BYTES)
+    named = CS.session_id(AUDIT, commitment, salt) + AUDIT + commitment + salt
+    assert json.loads(sign(named + bytes(64)))["signature"]
+    with pytest.raises(mc.SessionLogError, match=mc.SESSION_CLAIMED):
+        sign(named + bytes(range(64)))
+    with pytest.raises(ValueError, match=mc.UNDERIVED):
+        sign(bytes(32) + AUDIT + commitment + salt + bytes(64))

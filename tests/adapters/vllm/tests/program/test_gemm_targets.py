@@ -134,19 +134,21 @@ B300_TP = TargetProfile(compute_capability=(10, 3), num_sms=148, batch_invariant
 
 def test_cc103_registers_only_the_launches_a_b300_capture_admitted():
     """The B300: a record of its own, served Builds only, whose `kernels` are the launches its GLM-5.3 captures admitted (each cited
-    from `evidence.json`); every other launch, and the H200's kernel for a registered one, is refused by name."""
-    from verity_vllm.definitions.evidence import EVIDENCE
+    from the evidence tree); every other launch, and the H200's kernel for a registered one, is refused by name."""
+    from verity_vllm.definitions.evidence import entry
     gt = B300_TP.gemm_target()
     assert gt.key == "blackwell_ultra" and gt.compute_capabilities == ((10, 3),) and gt is not GT.REGISTERED["blackwell"]
     assert gt.kernels == {"sparse_mla": "trtllm_gen", "sparse_mla_fp8": "trtllm_gen", "dense_mha_prefill": "trtllm_ragged",
                           "masked_mha_prefill": "fa4_masked", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
                           "dsa_mqa_logits": "deepgemm_blackwell", "bf16_linear": "cublas", "bf16_f32out": "cublas",
                           "fp8_moe_experts": "trtllm_moe", "router_gemm": "cutedsl_ll_bf16_cc10x"}
-    for key, field in (("glm53_b300_sparse_mla_capture", "run_record"), ("glm53_block_fp8_capture/v4", "b300_run_record"),
-                       ("glm53_b300_mqa_logits_capture", "run_record"), ("glm53_b300_fp8_decode_capture", "run_record"),
-                       ("glm53_b300_prefill_capture", "run_record"), ("glm53_bf16_gemm_capture", "b300_run_record"),
-                       ("glm53_trtllm_moe_capture", "run_record"), ("glm53_bf16_gemm_capture", "b300_router_run_record")):
-        assert any(EVIDENCE[key][field] in e for e in gt.evidence)
+    for prop, run in (("glm53_dsa_capture", "default"), ("glm53_block_fp8_capture", "v4"), ("glm53_dsa_capture", "mqa_logits"),
+                      ("glm53_fp8_decode_dump", "default"), ("glm53_b300_prefill_capture", "default"),
+                      ("glm53_bf16_gemm_capture", "default"), ("glm53_bf16_gemm_capture", "f32"), ("glm53_bf16_gemm_capture", "m256"),
+                      ("glm53_bf16_gemm_capture", "f32_m256"), ("glm53_bf16_gemm_capture", "m176_m512"),
+                      ("glm53_bf16_gemm_capture", "m88"), ("glm53_trtllm_moe_capture", "default"),
+                      ("glm53_bf16_gemm_capture", "router"), ("glm53_bf16_gemm_capture", "router_dispatch")):
+        assert any(entry(prop, gt.compute_capabilities[0], run)["run_record"] in e for e in gt.evidence), (prop, run)
     with pytest.raises(GT.UnregisteredGemmTarget, match="'blackwell_ultra' is registered for served Builds only"):
         GT.gemm_target_for((10, 3))
     for launch in ("bf16_moe_tuned_tile",):

@@ -1,7 +1,7 @@
 """The reference replay on a vLLM pass's transcript (``pouw_pearl_c_device``'s retained pass): the work sampling design
 (`clear_work`), over the pass's whole workload, with the prover's openings read from the pass's files.
 
-  python benchmarks/pouw/pearl_c_vllm/verify_run.py RUN_DIR/manifest.json --coins COINS.json [--draws T] [--jobs J] [--commit SHA] [--fast]
+  python verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py RUN_DIR/manifest.json --coins COINS.json [--draws T] [--jobs J] [--commit SHA] [--fast]
 
 - **The execution phase** is re-started from the manifest's salt coin and every fixed operand's root (`Epoch.start`): the coin must open
   against the execution phase's coin commitment as the challenger published it (``--coins``, not the pass's copy; a live session's
@@ -149,7 +149,7 @@ from verity.protocols.accounting.compute.pouw.prover.schemes import pearl_c_u as
 from verity.protocols.accounting.compute.pouw.prover.schemes import pearl_c_work as PW
 from verity.protocols.accounting.compute.pouw.prover.schemes.pearl_c import H100, K_MIN, TILE
 from verity.protocols.accounting.compute.pouw.verifier.window import LIVE_SCHEME, pad as grid_pad
-from verity.protocols.run import schemes
+from verity.protocols.accounting.compute.pouw.scheme import PEARL_PLUS
 from verity.protocols.accounting.scheme import declared
 from verity.protocols.proof.spot.verifier.challenger.challenger import LiveCommitment
 from verity.commitments import registered_value as RV
@@ -159,15 +159,14 @@ from verity.protocols.accounting.compute.pouw.prover.serving import pearl_c as P
 from verity.protocols.accounting.compute.pouw.prover import schemes as pouw_schemes
 from verity.protocols.accounting.compute.pouw.prover.serving.pearl_c import served_y as SY
 from verity.protocols.accounting.compute.pouw.prover.serving.pearl_c import opened as PO, window as PWR
-from verity_config.settings import of
+from verity_config.settings import SHARED
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "prover" / "clear"))
 import fast_tile as FT
 import clear_work as CW
 from clear_audit import TileOpening, Transcript, Verifier
 
-settings = of(__file__)
+settings = SHARED
 DRAWS = 3
 #: a served run's verdict over all its passes (`verify_passes`)
 PROTOCOL = "verity/pouw/pearl-plus/v1"
@@ -527,7 +526,7 @@ def run_commitment(passes: list[Pass]) -> bytes:
 
 
 #: W's Pearl+ values: a call's (a round's, `TIE_CALLS`) and a fixed operand's, in the tables Pearl+ declares
-TIE_PREFIXES = tuple(f"{t}/" for t in declared(schemes.get("pearl-plus"), "tables"))
+TIE_PREFIXES = tuple(f"{t}/" for t in declared(PEARL_PLUS, "tables"))
 TIE_A, TIE_Y, TIE_B = TIE_PREFIXES[0] + "{s}/{c}", TIE_PREFIXES[1] + "{s}/{c}", TIE_PREFIXES[2] + "{w}"
 TIE_CALLS = TIE_PREFIXES[:2]
 #: why `tie` refuses a version-2 W that ties the calls alone: it reads as untied fixed operands, never as a tie

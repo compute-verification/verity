@@ -127,8 +127,7 @@ TABLES: dict[str, int | None] = {"circuit": None}
 NO_CHALLENGER = ("the parameters name no challenger: the draw's coins are the auditor's challenger's signed release "
                  "(challenger, with window_root), never the prover's record")
 #: `OneStageZk.POPULATION_ORDER`
-POPULATION_ORDER = ("population-order: the program's proof blocks under the query are not the registration's "
-                    "population units in order")
+POPULATION_ORDER = "population-order: the program's strata under the query do not tile the registration's population units"
 #: `OneStageZk.MEMBERS_LAID`
 MEMBERS_LAID = ("members: the members' units are not the registration's population, each member's one range of it: a "
                 "member is the units [base, base + n), and the members' counts sum to the population")
@@ -139,9 +138,8 @@ ROW_TABLES = ("roots: the registration names a row tables' root (row-table), the
               "per-member form is refused on a window with row tables until its guarantee covers a root every member "
               "reads")
 #: `OneStageZk.MEMBER_STRATA`
-MEMBER_STRATA = ("partition: the registration's strata, read stratum by stratum, are not its units in order, or a unit "
-                 "of the member's is past them: a member's strata are the registration's, each restricted to the "
-                 "member's units")
+MEMBER_STRATA = ("partition: the registration's strata do not tile its units, or a unit of the member's is past them: a "
+                 "member's strata are the registration's, each restricted to the member's units")
 #: `OneStageZk.MEMBER_UNITS`
 MEMBER_UNITS = ("units: the public file's units.indices are not exactly the member's units, in order: slot i of its "
                 "table is the member's i-th unit")
@@ -986,18 +984,14 @@ def population_why(units: Sequence[Sequence[int]], strata: Sequence[tuple[str, S
                    held: Mapping[str, Any] | None = None) -> str | None:
     """`OneStageZk.Member.population` past its files' reads: why a member of the units `units` (ranges ``[lo, hi)``) is
     not what its public file's header `header` holds at the docket's `strata` and the member's slice `slice_` of
-    the record (``{population, roots, scheme}``); None when it is. The docket's strata read stratum by stratum
-    are its units in order and hold the member's (`MEMBER_STRATA`), the header's ``units.indices`` are exactly the
+    the record (``{population, roots, scheme}``); None when it is. The docket's strata tile its units and hold the
+    member's (`MEMBER_STRATA`), the header's ``units.indices`` are exactly the
     member's units in order (`MEMBER_UNITS`), a port of its ``frame_v3`` roots the slice holds no root of is refused
     by name, the first in key order (`unwired_why`), and its scheme, ``frame_v3`` roots, their ``domain_ids`` and its
     ``instances`` are the slice's (`Record.matchesPublic`'s codes)."""
-    at = 0
-    for _t, rs in strata:
-        for lo, hi in rs:
-            if lo != at or hi < lo:
-                return MEMBER_STRATA
-            at = hi
-    if not all(hi <= at for _lo, hi in units):
+    rs = [r for _t, s in strata for r in s]
+    at = sum(hi - lo for lo, hi in rs)
+    if any(hi < lo for lo, hi in rs) or not P.tiles_to(rs, at) or not all(hi <= at for _lo, hi in units):
         return MEMBER_STRATA
     h = header if isinstance(header, dict) else {}
     indices = h["units"].get("indices") if isinstance(h.get("units"), dict) else None
@@ -1211,7 +1205,7 @@ def _members_run(params: Mapping[str, Any], record: Mapping[str, Any], evidence:
         _trees_held(trees, log, sts, blobs)
         if not _nat(record.get("population")):
             raise _Refused("the record names no population")
-        if not P.in_order(program, params["query"], record["population"]):
+        if not P.tiles(program, params["query"], record["population"]):
             raise _Refused(POPULATION_ORDER)
         _laid(ms, record)
         _held_read(ms, params, program)

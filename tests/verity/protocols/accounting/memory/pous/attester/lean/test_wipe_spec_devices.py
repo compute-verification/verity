@@ -1,7 +1,7 @@
 """The streamed wipe's run as a spec (`wipe-protocol spec`, under S1's LMS) on the devices a deployment binds: the
 memory attester's (`loop_device.device`, its key under the pin its data holds) and the prover's over a node's memory
 (`wipe_device.programs` on a `wipe_store.StoreProver` over `HostMemory`, the CPU's stand-in for a card's, its own
-timings on a counting clock). One honest run at a fill of 4 labels is accepted, in this process and with the prover
+timings on a counting clock). One honest run at a fill of 4 labels in two messages is accepted, in this process and with the prover
 in a process of its own over TCP, every party's clock virtual."""
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from verity.runtime.runner import run
 
 pytestmark = pytest.mark.skipif(shutil.which("lake") is None, reason="no Lean toolchain")
 
-LABELS, K = 4, 3
+LABELS, CHUNK, K = 4, 3, 3
 #: ns: each link takes 1 ms in a simulated run, so a label reaches the attester 2 ms after it sent the index
 LIMIT_NS = 3_000_000
 
@@ -32,8 +32,9 @@ def one_run(tmp_path, *, apart: bool):
     attester = loop_device.device(device_dir.ATTESTER, str(device_dir.data(tmp_path / "device.toml", "device",
                                                                             [WP.PROTOCOL], public)))
     p = L.wipe_params(LABELS, K, LIMIT_NS)
-    params = {"fill": LABELS * sw.LABEL_BYTES, "k": K, "labels": LABELS, "limit_ns": LIMIT_NS, "server": b"n0".hex(),
-              "tiers": [[t, b] for t, b in p.tiers], "trusted": [public.hex()]}
+    params = {"audit": L.AUDIT.hex(), "chunk": CHUNK, "fill": LABELS * sw.LABEL_BYTES, "k": K, "labels": LABELS,
+              "limit_ns": LIMIT_NS, "server": b"n0".hex(), "tiers": [[t, b] for t, b in p.tiers],
+              "trusted": [public.hex()]}
     given = loop.adaptive({"profile": WP.profile(p, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(p)}, b"")
     devices = {device_dir.ATTESTER: attester}
     if apart:

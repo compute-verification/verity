@@ -69,6 +69,8 @@ VERSIONS = (1, VERSION)
 #: why `version_of` refuses a W
 UNKNOWN_VERSION = (f"W's window states a version other than {VERSION}: a W states version {VERSION}, or none (version 1, "
                    "written before W registered the weights)")
+#: the file of an epoch's directory that names the rounds its verdict reads (`retention`)
+RETENTION = "retention.json"
 #: what a served pass's record keeps of its device run's pass (`PearlCDeviceRun.details` ``passes``)
 KEEP = ("units", "base", "tiles", "screened_rows", "failing_rows", "unsure_rows", "excluded_rows", "transcript_root",
         "activation_roots", "schedule", "manifest")
@@ -87,6 +89,20 @@ def served_passes(passes: Sequence[Mapping[str, Any]], warm: int = 0) -> list[di
     keeps of it and its `macs`."""
     return [{"pass": i, "timed": i >= warm, **{k: p[k] for k in KEEP if k in p}, "macs": macs(p.get("manifest"))}
             for i, p in enumerate(passes)]
+
+
+def retention(passes: Path, served: dict) -> tuple[list[Path], list[int], tuple[int, ...]]:
+    """The passes the verdict reads, their rounds (each one's place among ``served.json``'s passes with calls) and the
+    rounds dropped: ``DIR/retention.json``'s (`served_passes.py retain`), else every pass with calls.  ValueError on a
+    retention whose rounds are not in order, distinct, and the served run's."""
+    held = [p for p in served["passes"] if p["units"]]
+    rounds = list(range(len(held)))
+    if (passes / RETENTION).exists():
+        got = json.loads((passes / RETENTION).read_text())["rounds"]
+        if not (all(type(s) is int for s in got) and got == sorted(set(got)) and set(got) <= set(rounds)):
+            raise ValueError(f"the retention's rounds {got} are not distinct rounds of the served run's {len(held)}, in order")
+        rounds = got
+    return [Path(held[s]["manifest"]) for s in rounds], rounds, tuple(s for s in range(len(held)) if s not in rounds)
 
 
 def coins_of(option: Any, reserved: Any = None) -> dict[str, Any]:
@@ -340,6 +356,6 @@ def _committed(scheme: str, e: Mapping[str, Any], words: np.ndarray, salts: list
     return got
 
 
-__all__ = ["CHALLENGER", "KEEP", "NAMING", "SERVED_SCHEMA", "UNKNOWN_VERSION", "VERSION", "VERSIONS", "WORD_BITS", "Committed", "a_value",
-           "b_entries", "b_value", "coins_of", "entries", "kept_salts", "macs", "naming_of", "record", "reuse", "served_passes", "version_of",
+__all__ = ["CHALLENGER", "KEEP", "NAMING", "RETENTION", "SERVED_SCHEMA", "UNKNOWN_VERSION", "VERSION", "VERSIONS", "WORD_BITS", "Committed", "a_value",
+           "b_entries", "b_value", "coins_of", "entries", "kept_salts", "macs", "naming_of", "record", "retention", "reuse", "served_passes", "version_of",
            "write", "y_value"]

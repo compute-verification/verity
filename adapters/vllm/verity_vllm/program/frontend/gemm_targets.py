@@ -49,7 +49,7 @@ from typing import Any
 
 from verity.circuits.codec import canonical_json
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import entry
 
 #: vLLM's default tiling of `matmul_persistent` for bf16 (`batch_invariant.py::matmul_persistent`, `configs[torch.bfloat16]`).
 DEFAULT_TILING: dict[str, int] = {"BLOCK_SIZE_M": 128, "BLOCK_SIZE_N": 128, "BLOCK_SIZE_K": 64, "GROUP_SIZE_M": 8, "num_warps": 8, "num_stages": 3}
@@ -304,31 +304,34 @@ REGISTERED: dict[str, GemmTarget] = {
                  "masked_mha_prefill": "fa4_masked", "fp8_block_linear": "deepgemm_mxf8", "fp8_moe_tuned_tile": "triton_tcgen05_rule",
                  "dsa_mqa_logits": "deepgemm_blackwell", "bf16_linear": "cublas", "bf16_f32out": "cublas", "fp8_moe_experts": "trtllm_moe",
                  "router_gemm": "cutedsl_ll_bf16_cc10x"},
-        evidence=((f"glm53_b300_sparse_mla_capture ({EVIDENCE['glm53_b300_sparse_mla_capture']['run_record']}): the TRT-LLM-gen "
+        evidence=((f"glm53_b300_sparse_mla_capture ({entry('glm53_dsa_capture', (10, 3))['run_record']}): the TRT-LLM-gen "
                    "sparse MLA decode's bf16 tcgen05 kind::f16 steps equal HopperBF16WgmmaDot16_v1 in SparseMlaTrtllm_v1 (`sparse_mla`)"),
-                  (f"glm53_block_fp8_capture/v4 on the B300 ({EVIDENCE['glm53_block_fp8_capture/v4']['b300_run_record']}): DeepGEMM's cc 10.x fp8 linear equals "
+                  (f"glm53_block_fp8_capture/v4 on the B300 ({entry('glm53_block_fp8_capture', (10, 3), 'v4')['run_record']}): DeepGEMM's cc 10.x fp8 linear equals "
                    "DeepGemmFp8LinearMxf8_v1 at M 1 to 1024 (`fp8_block_linear`), and TritonExperts' fused_moe_kernel at vLLM's default "
                    "tiles equals MoeExpertFp8Gemm(W)_v1 with the step `fp8_moe.tcgen05_dot` picks (`fp8_moe_tuned_tile`)"),
-                  (f"glm53_b300_mqa_logits_capture ({EVIDENCE['glm53_b300_mqa_logits_capture']['run_record']}): DeepGEMM's cc 10.x fp8 "
+                  (f"glm53_b300_mqa_logits_capture ({entry('glm53_dsa_capture', (10, 3), 'mqa_logits')['run_record']}): DeepGEMM's cc 10.x fp8 "
                    "MQA logits equal DsaMqaLogitsBlackwell_v1 (`dsa_mqa_logits`)"),
-                  (f"glm53_b300_fp8_decode_capture ({EVIDENCE['glm53_b300_fp8_decode_capture']['run_record']}): the TRT-LLM-gen sparse "
+                  (f"glm53_b300_fp8_decode_capture ({entry('glm53_fp8_decode_dump', (10, 3))['run_record']}): the TRT-LLM-gen sparse "
                    "MLA decode on vLLM's standard fp8 KV cache equals SparseMlaE4m3Trtllm_v1 at SCALE = bmm1 and OSCALE = bmm2 "
                    "(`sparse_mla_fp8`)"),
-                  (f"glm53_b300_prefill_capture ({EVIDENCE['glm53_b300_prefill_capture']['run_record']}): the prefill of at most TOPK "
+                  (f"glm53_b300_prefill_capture ({entry('glm53_b300_prefill_capture', (10, 3))['run_record']}): the prefill of at most TOPK "
                    "keys, TRT-LLM-gen's ragged MHA, equals RaggedMhaTrtllm_v1 and RaggedMhaContextTrtllm_v1 "
                    "(`dense_mha_prefill`), and past TOPK FA4's masked MHA equals MaskedMhaFa4_v1 and MaskedMhaContextFa4_v1 "
                    "(`masked_mha_prefill`)"),
-                  (f"glm53_bf16_gemm_capture on the B300 ({EVIDENCE['glm53_bf16_gemm_capture']['b300_run_record']}): cuBLAS's bf16-output and f32-output "
+                  (f"glm53_bf16_gemm_capture on the B300 ({entry('glm53_bf16_gemm_capture', (10, 3))['run_record']}, "
+                   f"{entry('glm53_bf16_gemm_capture', (10, 3), 'f32')['run_record']}, {entry('glm53_bf16_gemm_capture', (10, 3), 'm256')['run_record']}, "
+                   f"{entry('glm53_bf16_gemm_capture', (10, 3), 'f32_m256')['run_record']}, {entry('glm53_bf16_gemm_capture', (10, 3), 'm176_m512')['run_record']}, "
+                   f"{entry('glm53_bf16_gemm_capture', (10, 3), 'm88')['run_record']}): cuBLAS's bf16-output and f32-output "
                    "routes on the B300 at GLM-5.3's linear and router shapes, each the one candidate whose twin computes every word of the "
                    "route probe (`acquire.served.probe_routes`), pinned in device_pins/NVIDIA_B300_SXM6_AC.json (`bf16_linear`, "
                    "`bf16_f32out`); a shape the pin lacks is refused"),
-                  (f"glm53_trtllm_moe_capture ({EVIDENCE['glm53_trtllm_moe_capture']['run_record']}): FlashInfer's TRT-LLM fused FP8 "
+                  (f"glm53_trtllm_moe_capture ({entry('glm53_trtllm_moe_capture', (10, 3))['run_record']}): FlashInfer's TRT-LLM fused FP8 "
                    "block-scale MoE on the B300 equals the trtllm_moe Definitions (MoeRouterSigmoidBiasTrtllm_v1, MoeExpertFp8BlockGemmQuantTrtllm_v1, "
                    "SiluMulFp8BlockQuantTrtllm_v1, MoeExpertFp8BlockGemmTrtllm_v1, MoeSumCoordinateWTrtllm_v1), which MoeFfnTrtllm_v1 composes "
                    "(`fp8_moe_experts`)"),
-                  (f"glm53_bf16_gemm_capture's router on the B300 ({EVIDENCE['glm53_bf16_gemm_capture']['b300_router_run_record']}): GLM-5.3's gate on the B300 at "
+                  (f"glm53_bf16_gemm_capture's router on the B300 ({entry('glm53_bf16_gemm_capture', (10, 3), 'router')['run_record']}): GLM-5.3's gate on the B300 at "
                    "M 1 to 16 runs the cuteDSL ll_bf16 kernel vLLM's cc 10.x table names (`router_gemm_tier`), read off that table "
-                   "and its dispatch at every M 1 to 16 (`b300_router_dispatch_run_record`), and every word equals LlBf16DotprodGemm_v1 at FMA 1 "
+                   f"and its dispatch at every M 1 to 16 ({entry('glm53_bf16_gemm_capture', (10, 3), 'router_dispatch')['run_record']}), and every word equals LlBf16DotprodGemm_v1 at FMA 1 "
                    "or LlBf16SplitKGemm_v1 (`router_gemm`); past 16 rows the gate is the pin's f32-output cuBLAS route"))),
 }
 

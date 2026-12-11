@@ -9,8 +9,8 @@ check the stream ran on it, in the stream's order.
   whose strata or table don't apply), then R1–R8 (`Docket.check`) against the challenger's copies under the sampling design the rule names over
   that population (`Select.Rule.samplingDesignOver`, whatever sampling design the copies carry) and that work table, a `bernoulli` sampling
   design at any `p` (`Draw.bernoulli`: `bernoulli`), a
-  program and query whose population is not the registration's units in order (`Slots.popOk`: `population-order`), and
-  the receipt (`registration.receipt`);
+  program and query whose strata don't tile the registration's units (`popFor`: `Slots.popTiles`, and under a two-stage
+  rule `Slots.popOk`, the units in order: `population-order`), and the receipt (`registration.receipt`);
 * `select`: a closure map, refused before any coin is read (`closure`: a work sample widened by one is outside the
   sampled audit's soundness statement); the sample of record on the bytes of the challenger's coins (`Select.select`,
   under the rule over the program's population, `Select.resolve`); the verifier has no coins of its own, so a sample that
@@ -34,7 +34,7 @@ check the stream ran on it, in the stream's order.
   check's templates in its order and each one range (else `interior-parts`, `cellParts`), its window (else
   `interior-window`: the boundary registration's, or the one the verifier computes from the boundary registration's
   digest and the sample, `interiorRunOk`), R1–R8 against its copies under `subset:Q·n` (all of them committed),
-  `population-order`, each history table its copies name being a port of the boundary registration's record at the
+  `population-order` (`Slots.popOk`), each history table its copies name being a port of the boundary registration's record at the
   root and domain they computed for it (`tablesServed`: `interior-table`), and its receipt; and `second`: the second
   stage on its own
   coins (`Select.selectSecond`, the rule's counts over the cells, `Select.Counts.over`), read after the interior
@@ -265,6 +265,14 @@ private def grainHolds (rule : Select.Rule) (query : Json) : Bool :=
   | .twoStage grain _ _ => jeq query grain
   | _ => true
 
+/-- The registration's `population-order` check under `rule`: the two-stage variant's second stage reads the replay
+blocks' slot `u` as unit `u` (`Slots.popOk`); every other form only that the strata tile the population
+(`Slots.popTiles`), slot `v` the unit at place `v` of the strata's units. -/
+def popFor (rule : Select.Rule) (p : Program) (query : Json) (n : Nat) : Bool :=
+  match rule with
+  | .twoStage .. => Slots.popOk p query n
+  | _ => Slots.popTiles p query n
+
 /-- **Each history table the interior reads is one the boundary registration served** (`interior-table`): every table
 `tables` names, at the root and domain id `HistoryTable.rootsOf` computed for it, is a port of the boundary
 registration's record `record` of that name with that root and domain, at the port's last root (`Record.byPort`, the one
@@ -384,7 +392,7 @@ def run (i : Input) : V Json := do
   let codes := Docket.check i.record v
   if !codes.isEmpty then return refused "register" codes
   if Draw.bernoulli samplingDesign then return refused "register" #["bernoulli"]
-  if !Slots.popOk v.program v.query n then return refused "register" #["population-order"]
+  if !popFor i.rule v.program v.query n then return refused "register" #["population-order"]
   let receipt ← receipt i.record i.challenger i.received
   let derived ← Draw.derive v.program v.query samplingDesign v.workTable
   if i.closure.isSome then return refused "select" #["closure"]

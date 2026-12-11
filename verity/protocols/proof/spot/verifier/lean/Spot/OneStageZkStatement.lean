@@ -1073,19 +1073,17 @@ def oneSession (sessions : Array RunFiles) : V Unit :=
   if sessions.size == 1 then pure ()
   else throw s!"the evidence names {sessions.size} sessions: the drawn units are proved in one session"
 
-/-- The refusal of a registration whose population is not the program's proof blocks in order (`popHeld`). -/
+/-- The refusal of a registration whose population the program's strata do not tile (`popHeld`). -/
 def POPULATION_ORDER : String :=
-  "population-order: the program's proof blocks under the query are not the registration's population units in order"
+  "population-order: the program's strata under the query do not tile the registration's population units"
 
 /-- The registration's population held to the verifier's program (module docstring, **population**): the record names
-a population `n`, and under the verifier's query the program's proof blocks are its `n` units in order
-(`Slots.popOk`). This module imports `Spot.PopOrder`, so the call runs from the query's ranges
-(`Slots.popOk_eq_popOkRanges`) and builds no proof block: without the import it would run `Slots.layout`, a proof block
-for every input gate of the root. -/
+a population `n`, and under the verifier's query the program's strata tile its `n` units in some order
+(`Slots.popTiles`), read from the query's ranges with no proof block built. -/
 def popHeld (v : Docket.Verifier) (record : Json) : V Unit :=
   match nat? (getD record "population") with
   | none => throw "the record names no population"
-  | some n => if Slots.popOk v.program v.query n then pure () else throw POPULATION_ORDER
+  | some n => if Slots.popTiles v.program v.query n then pure () else throw POPULATION_ORDER
 
 /-- The challenger session's release log in the evidence's `coins`, a line each, as `Challenger.trustedTreesOf` reads
 it. -/
@@ -1357,20 +1355,20 @@ def MEMBER_UNITS : String :=
 def unitsIn (us : Array (Nat × Nat)) (a b : Nat) : Nat := us.foldl (fun n x => n + (min x.2 b - max x.1 a)) 0
 
 /-- **A member's strata's sizes**: the registration's `strata` (`Partition.strata`), each restricted to the member's
-units, one size a stratum in the strata's order, a stratum holding none of the member's units at 0. The strata read
-stratum by stratum are the registration's units in order (`FilePart.sizes`) and the member's ranges ascend, so the
-member's units read stratum by stratum are its units in order (`Member.indices`): slots `[Σ_{k' < k} n_k', Σ_{k' ≤ k}
-n_k')` of its table are its units in stratum `k`. None where the strata are not the units in order or a unit of the
-member's is past them. A function of the parameters alone: nothing the prover sends moves a unit between strata. -/
+units, one size a stratum in the strata's order, a stratum holding none of the member's units at 0: each stratum's
+ranges' units among the member's (`unitsIn`). None where the strata do not tile the registration's units
+(`FilePart.sizes`) or a unit of the member's is past them. A function of the parameters alone: nothing the prover sends
+moves a unit between strata. -/
 def Member.sizes (m : Member) (strata : Array (String × Array (Nat × Nat))) : Option (Array Nat) :=
   (FilePart.sizes strata).bind fun ns =>
-    let z := ns.foldl (fun (z : Nat × Array Nat) n => (z.1 + n, z.2.push (unitsIn m.units z.1 (z.1 + n)))) (0, #[])
-    if m.units.all (·.2 ≤ z.1) then some z.2 else none
+    if m.units.all (·.2 ≤ ns.foldl (· + ·) 0) then
+      some (strata.map fun (_, rs) => rs.foldl (fun n (a, b) => n + unitsIn m.units a b) 0)
+    else none
 
 /-- The refusal of a member whose strata the registration's do not give (`Member.sizes`). -/
 def MEMBER_STRATA : String :=
-  "partition: the registration's strata, read stratum by stratum, are not its units in order, or a unit of the " ++
-    "member's is past them: a member's strata are the registration's, each restricted to the member's units"
+  "partition: the registration's strata do not tile its units, or a unit of the member's is past them: a member's " ++
+    "strata are the registration's, each restricted to the member's units"
 
 /-- A member's population check at the registration's `strata` and its public file's header `h`: the member's strata
 are the registration's restricted to its units (`Member.sizes`), and the header's units are exactly the member's, in

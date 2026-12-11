@@ -61,7 +61,7 @@ targets read them:
   and at registrations whose ports' published domains are pairwise distinct (`PortRoots.dupId`) and whose equal roots
   have one domain (`PortRoots.RootFixesDomain`), which `TransportsLiveC` also takes, and whose descriptor and query
   evaluate to a
-  population of the game's `n` units in order (`Bridge.PopMatches`);
+  population whose strata tile the game's `n` units (`Bridge.PopMatches`);
 * `Bridge.AssemblyTargetC`: those, `PartBlocksTarget`, `CountTarget` and `EndToEndHiddenC` give `SampledKSLiveV2`.
 
 `Bridge.SampledKSLiveRoots` (`Refused`) and `SampledKSLiveV3` (`ScopeGate`) read V2's file preconditions off the
@@ -106,8 +106,8 @@ theorem rowShaped_rowOf {W K k : ℕ} (hK : K = 16 * k) (hKW : K ≤ W) (b : Fin
 /-- **M1's core, with canonical openings**: a unit whose committed wires each carry, in some canonical opening of their
 registered commit string, their value in `C`'s evaluation on `Xr`'s inputs, and each of whose canonical registered
 openings at a wire the constants `κ` don't fix opens its wire's position under `Cm` and `roots`, and whose evaluation is
-`κ`'s constant at each constant wire it reads, is not faulty in `witDep C Cm H roots Xr` at the statement at `κ`, under
-any design `r` and strata `ns` of the population, at constants that fix only input gates (`progOf` lowers only an input
+`κ`'s constant at each constant wire it reads, is not faulty in `witDep C Cm H roots Xr` at the statement at `κ`, at
+its place `v` in any order `ord` of the population's units, under any design `r` and strata `ns`, at constants that fix only input gates (`progOf` lowers only an input
 to `.const`; a fixed computed wire would be neither a constant nor transported). -/
 def FaultyRightTargetC : Prop :=
   ∀ {C : Verity.Boolean.Circuit} {n : ℕ} (P : Spot.Sampling.Partition C n) {Pos Val Opn Com : Type}
@@ -120,8 +120,9 @@ def FaultyRightTargetC : Prop :=
     (∀ g ∈ P.io u, κ g = none → ∀ o : Opn, com o = cs (pos g) → canon g (val o) →
       ∃ d : Hash.Msg, Cm.Opens H roots ⟨posOf C g, bit (val o) g, d⟩ = true) →
     (∀ g ∈ P.io u, ∀ b, κ g = some b → C.eval Xr g = b) →
-    ∀ (ns : List ℕ) (r : Claims.Sampling.OneStage) (desc : Hash.Msg) (q : Claims.Sampling.Query), ns.sum = n →
-      u.val ∉ Claims.Sampling.faulty H Cm (stmtOf P κ r desc q roots) (partOf P κ ns) (witDep C Cm H roots Xr)
+    ∀ (ord ns : List ℕ) (r : Claims.Sampling.OneStage) (desc : Hash.Msg) (q : Claims.Sampling.Query),
+      ns.sum = ord.length → ∀ v, ord[v]? = some u.val →
+      v ∉ Claims.Sampling.faulty H Cm (stmtOf P κ r desc q roots) (partOf P κ ord ns) (witDep C Cm H roots Xr)
 
 end Flock.Bridge
 
@@ -269,8 +270,8 @@ file whose ports are rows of `sha512/row/v1`, `sha512/row/v2` or `sha512/row-seg
 port's row message (`Bridge.rowDep`) framed at its port's schema (`Bridge.schemaOf`), with the registration's ports'
 published domains and roots distinct (`dupId`, and no colliding pair of ports, `PortRoots.rootsColl`, which
 `PortRoots.rootsColl_none_iff` reads as `PortRoots.RootFixesDomain`) and its descriptor `desc` and query `qr`
-evaluating to a population of `n` units in order (`Bridge.PopMatches`), whose strata (`Bridge.nsOf`) the statement's
-partition lays. Every finder is charged its SHA-512 evaluations, the prover's per-run
+evaluating to a population of `n` units (`Bridge.PopMatches`), whose strata (`Bridge.nsOf`) and order of its units
+(`Bridge.ordOf`) the statement's partition lays. Every finder is charged its SHA-512 evaluations, the prover's per-run
 time `t'` and one opening's verification `v` per run: `2(t' + v)` for a rewinding finder (two runs after a commitment,
 two openings verified), `t' + v` for the self-clash finder (one run, one verification), and `t' + v` per run for the
 link finders (`LinkCRZC`), whose trials read each run's verdict. Its one bound on the prover is `t'`, where
@@ -286,7 +287,7 @@ def SampledKSLiveV2 : Prop :=
     (hscope : Discharge.Layout.scopeOkH D.unroll = true)
     (_hrows : Bridge.RowsOk D.unroll)
     (_hdup : Flock.PortRoots.dupId D.unroll pub = false) (_hroots : Bridge.PortRoots.rootsColl D.unroll pub n = none)
-    -- the statement's descriptor, and the registration's query, whose population is the game's n units in order
+    -- the statement's descriptor, and the registration's query, whose population is the game's n units
     (desc : Hash.Msg) (qr : Lean.Json) (_hpop : Bridge.PopMatches desc qr n)
     (kd : ℕ) (_hkd : kd ≤ n) (hdiv : kd % nTab I = 0)
     (dj : Finset (Fin n) → Lean.Json) (S₀ : Finset (Fin n)) (d₀ : Lean.Json)
@@ -338,7 +339,8 @@ def SampledKSLiveV2 : Prop :=
       k Rw M (t' + v) →
     prob (fun o => LiveAcceptsZK I o ∧
         ¬ Claims.Sampling.RelS Claims.Sampling.sha512Msg Cd δ (Bridge.stmtOf P κ (.subset kd) desc q roots)
-          (Bridge.partOf P κ (Bridge.nsOf desc qr)) (Bridge.witDep Cc Cd Claims.Sampling.sha512Msg roots Xr))
+          (Bridge.partOf P κ (Bridge.ordOf desc qr) (Bridge.nsOf desc qr))
+          (Bridge.witDep Cc Cd Claims.Sampling.sha512Msg roots Xr))
         (auditLive L Reg (liveOfZJ dg (planZHJ dj y₀) N wr)) τ ≤
       ((n - K₀).choose kd : ℝ≥0∞) / (n.choose kd : ℝ≥0∞) +
         ksAvgStrictZ (planZHJ dj y₀) L k (2 * (t' + v)) (t' + v) (reg σ) +
@@ -347,13 +349,13 @@ def SampledKSLiveV2 : Prop :=
           (2 * ((t' + v) * (1 + k)) / 2 ^ (256 : ℝ) + 1 / (Real.exp 1 * M) + k / (Real.exp 1 * Rw)) / (1 - ρ))
 
 /-- `SampledKSLiveV2` is `SampledKSLive` with four more hypotheses, at the budgets `2(t' + v)` and `t' + v`, the link
-finders' per-run cost `t' + v` and the registration's strata. -/
+finders' per-run cost `t' + v` and the registration's strata and order. -/
 theorem sampledKSLiveV2_of (h : SampledKSLive) : SampledKSLiveV2 := by
   intro n Reg I ht D hD hU pub hpub hpt hscope _ _ _ desc qr hpop kd hkd hdiv dj S₀ d₀ y₀ wr dg N Ω _ _ Lb src hA3 hTags
     hCust k Rw M hk hRw hM ρ hρ hr t' ht' K₀ hK₀ τ v hv q
   exact h n Reg I ht D hD hU pub hpub hpt hscope kd hkd hdiv dj S₀ d₀ y₀ wr dg N Ω Lb src hA3 hTags hCust k Rw M hk hRw
     hM ρ hρ hr (t' + v) (add_nonneg ht' hv) K₀ hK₀ τ (2 * (t' + v)) (t' + v) (Bridge.nsOf desc qr) (Bridge.nsOf_sum hpop)
-    desc q
+    (Bridge.ordOf desc qr) (Bridge.ordOf_length hpop) desc q
 
 /-- **The assembly, with canonical openings**: canonical transport, M1's core over `RightRegZc`, the slot count and the
 count lemma turn `EndToEndHiddenC` into `SampledKSLive` at `RowsOk` circuit files (`SampledKSLiveV2`). -/

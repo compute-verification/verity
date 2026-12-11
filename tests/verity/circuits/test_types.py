@@ -26,9 +26,10 @@ def test_a_tuples_leaf_facts_are_its_fields_leaves():
     assert [field_at(t, leaf) for leaf in range(t.leaves)] == [
         next(i for i in range(len(sizes)) if starts[i] <= leaf < starts[i + 1]) for leaf in range(t.leaves)]
     assert t.width_set() == frozenset(widths)
-    for lo in range(t.leaves + 1):
-        for hi in range(lo, t.leaves + 1):
-            assert range_widths(t, lo, hi) == frozenset(widths[lo:hi]), (lo, hi)
+    for _held in (False, True):
+        for lo in range(t.leaves + 1):
+            for hi in range(lo, t.leaves + 1):
+                assert range_widths(t, lo, hi) == frozenset(widths[lo:hi]), (lo, hi)
     rec = t.fields[1]
     assert (rec.leaves, field_starts(rec), [field_at(rec, x) for x in range(3)]) == (3, (0, 1, 1, 3), [0, 2, 2])
 
@@ -37,12 +38,13 @@ def test_a_types_held_facts_are_outside_its_identity():
     t, fresh = _type(), _type()
     before = (t == fresh, hash(t) == hash(fresh), repr(t) == repr(fresh))
     range_widths(t, 0, t.leaves)
-    assert hasattr(t, "_starts") and not hasattr(fresh, "_starts")
+    range_widths(t, 2, 6)
+    assert hasattr(t, "_starts") and hasattr(t, "_ranges") and not hasattr(fresh, "_starts")
     rec = t.fields[1]
     assert field_types(rec) is field_types(rec) == (Value(16), Tuple(), Array(2, Value(1)))
     assert before == (t == fresh, hash(t) == hash(fresh), repr(t) == repr(fresh)) == (True, True, True)
     back = pickle.loads(pickle.dumps(t))
-    assert back == fresh and back.leaves == 12 and range_widths(back, 2, 6) == frozenset({8, 16, 1})
+    assert not hasattr(back, "_ranges") and back == fresh and back.leaves == 12 and range_widths(back, 2, 6) == frozenset({8, 16, 1})
     assert field_types(back.fields[1]) == field_types(fresh.fields[1]) == field_types(rec)
     a = Array(3, Value(8))
     assert (a.leaves, dataclasses.replace(a, n=5).leaves) == (3, 5)

@@ -29,6 +29,7 @@
  "circuits/commitment-hash-rate": {"version": 1, "unit": "GB/s"},
  "circuits/committed-throughput-over-stock": {"version": 1, "unit": "times stock"},
  "circuits/committed-time-to-first-token-over-stock": {"version": 1, "unit": "times stock"},
+ "circuits/fold-widths-fold-seconds": {"version": 1, "unit": "seconds"},
  "circuits/proof-block-kinds-without-statement": {"version": 1, "unit": "kinds"},
  "circuits/proof-block-peak-memory": {"version": 1, "unit": "GiB"},
  "circuits/proof-block-prove-seconds": {"version": 1, "unit": "seconds"},

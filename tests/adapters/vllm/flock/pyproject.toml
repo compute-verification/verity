@@ -16,6 +16,8 @@ untraced = [
     "test_typed_statement.py",
 ]
 inputs = [
+          # the card files whose compute capability the Definitions' evidence citations resolve (`evidence.card_of`)
+          "calibration/hardware/cards",
     "verity", "adapters/vllm/verity_vllm", "benchmarks/numerical/python/verity_numerical", "tools/config/verity_config",
     "tools/verity/circuit_check", "calibration/census",
     # test_lean_typed_statement starts `research`; test_partition_units reads the torch adapter's catalog beside vLLM's
