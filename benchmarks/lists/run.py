@@ -69,9 +69,6 @@ RATE = "stratified-rate:1/1"
 #: the network attester's monitoring period: `period_case`'s smallest accepted one
 PERIOD_CASE = ("rows-honest", 0)
 ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
-#: what on site's statement adds to PoUB-P2's span in simulated time, as a divisor of it: the statement states a bound
-#: on the span, and on a real clock a window's boundary leaves some time after the window's length
-SPAN_ALLOWANCE = 10
 #: Pearl+'s entry's prover role, whose device is Pearl+'s prover's (`verity_cli.pearl_plus`), with its data file
 PEARL_ROLE, PEARL_BINDING, PEARL_DEVICE = "prover-work", "verity_cli.pearl_plus:capabilities", "pearl_device.json"
 #: every role's address in a run by `verity run`, which binds a port for each
@@ -274,8 +271,6 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     communication = PC.reference(period)
     _need(communication["verdict"] == PC.ACCEPT, communication)
     (space, bandwidth, wiped), memory, store, stored, _, _ = ML.entries()
-    span = memory[ML.p2_parties.ID]["public"]
-    span["span_ns"] += span["span_ns"] // SPAN_ALLOWANCE
     (period_params,), heard = taken(id, [PC.ID], [period["params"]])
     said = loop.adaptive({"outputs": {PC.ID: loop.outputs(communication), **outputs, **memory},
                         "values": {**values, "store": store}, "served": {**made, **heard, **stored}},

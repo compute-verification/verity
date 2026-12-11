@@ -4,8 +4,8 @@ memory attester and the verifier each ask the Lean loop for their moves. The pro
 prover says the statement first (`Core.Hosted.asAdaptive`); every other byte is Lean's, the registration derived from
 PoUS's setup and point in the auditor's parameters, the attester's coins derived from its one secret, which it commits
 to before the first challenge and opens to the verifier after its signature. One honest run at the auditor's `SESSION`,
-in simulated time, is accepted by the session's check on the statement of what it publishes: its span is the windows'
-lengths, each boundary a tick past its window, and the last window's allowance. A store whose receipts skip a unit's
+in simulated time, is accepted by the session's check on the statement of what it publishes: its span bounds the
+windows' lengths, each boundary a tick past its window, and the last window's allowance, with `SPAN_ALLOWANCE`. A store whose receipts skip a unit's
 reads is rejected by the attester's session: it samples nothing more, signs its log through the rejection, and the check
 refuses the run naming the window's failure."""
 
@@ -54,8 +54,15 @@ def spec() -> loop.Hosted:
     return loop.Hosted.of((str(PACKAGE / ".lake" / "build" / "bin" / p2_case.EXE), "spec"), f"adaptive({p2_parties.ID})")
 
 
+#: what the statement's span adds to the windows' lengths, each boundary a tick past its window, and the last window's
+#: allowance, as a divisor of them: on a real clock each boundary leaves, and the next window's first challenge after
+#: it, as late as the attester's wake and its steps take
+SPAN_ALLOWANCE = 10
+
+
 def statement(reg: p2.Registration, auditor: dict) -> dict:
-    """What the check publishes of an honest run held to `auditor` over every unit of `reg`, in simulated time."""
+    """What the check publishes of an honest run held to `auditor` over every unit of `reg`, its span a bound that a
+    run on simulated or real clocks meets."""
     windows, per = auditor["windows"], auditor["passes"] * reg.blocks
     sampled = min(auditor["samples"], per)
     b = pooled.bound([(per, sampled)] * windows, DELTA)
@@ -65,6 +72,7 @@ def statement(reg: p2.Registration, auditor: dict) -> dict:
                "receipts": receipts, "registration": reg.digest.hex(), "unit_bytes": p2.UNIT_BYTES,
                "units": reg.blocks, "windows": windows, "wrong": wrong}
     span = windows * (auditor["window_ns"] + 1) + auditor["deadline_ns"]
+    span += span // SPAN_ALLOWANCE
     public = {"eps": str(Fraction(2**24 + windows * sampled, 2**64)), "q_bytes": (receipts - wrong) * p2.UNIT_BYTES,
               "span_ns": span}
     return {"profile": profile, "public": public}
