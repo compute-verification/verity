@@ -86,8 +86,8 @@ the incorrect proof blocks read the design, the descriptor's bytes or the query,
 noncomputable def stmt : Claims.Sampling.AuditStatement :=
   Flock.Bridge.stmtOf m.P m.κ .all [] ⟨"", 0, []⟩ m.roots
 
-/-- The member's proof blocks as the claims' partition, one stratum of its `n` units. -/
-noncomputable def blocks : Claims.Sampling.Partition := Flock.Bridge.partOf m.P m.κ [m.n]
+/-- The member's proof blocks as the claims' partition, one stratum of its `n` units in their order. -/
+noncomputable def blocks : Claims.Sampling.Partition := Flock.Bridge.partOf m.P m.κ (List.range m.n) [m.n]
 
 /-- **A trace of the member's circuit as the deployed commitment's sampling witness**: each wire's value in the
 evaluation on the trace's inputs, opened at the wire's claims position under the member's roots. -/

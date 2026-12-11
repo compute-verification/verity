@@ -3,7 +3,7 @@ import Spot
 /-!
 `population-time FILE [--no-ref]`: on one `{"descriptor", "query", "population"}` input, `Partition.unitGates` (a range at
 a time, `TemplateQuery.unitGates`), `Slots.popOk` (the run's `population-order` check, which runs from the ranges as
-`Slots.popOkRanges`), the one-stage check's call of it (`OneStageZk.popHeld`, as `Spot/OneStageZkStatement.lean`
+`Slots.popOkRanges`), the one-stage check (`OneStageZk.popHeld`, `Slots.popTiles`, as `Spot/OneStageZkStatement.lean`
 compiles it, on a record that names the population; its row carries the root's input gates, counted and never built)
 and, unless
 `--no-ref`, the per-unit reference (`TemplateQuery.gates` on every unit, as `unitGates` first ran) and `popOk` as stated,

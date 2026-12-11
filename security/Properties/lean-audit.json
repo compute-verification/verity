@@ -364,24 +364,24 @@
    "digest": "7cd98059132acf87bd14441c25138b437e0d648c2b17a702b514ab94afa83af3",
    "issue": "LEAN-186",
    "due": "2026-11-30",
-   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies",
-   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it"
+   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it",
+   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies"
   },
   "InferenceOnlyVerifier.Record.SecurityProofs.FinishTemplates": {
    "owner": "@lean",
    "digest": "dc042cebba9492d66b8f90e04c476416813d109b8bf2d0a6416c5c464366d6f6",
    "issue": "LEAN-186",
    "due": "2026-11-30",
-   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies",
-   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it"
+   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it",
+   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies"
   },
   "InferenceOnlyVerifier.Record.SecurityProofs.OwnRowsEdges": {
    "owner": "@lean",
    "digest": "64a7bfcac47f049ea671a449263f210b1e46fa74773e1a851d1790476d77b20d",
    "issue": "LEAN-186",
    "due": "2026-11-30",
-   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies",
-   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it"
+   "why": "ServedComplies takes Record.LaidOut and Record.Counts, which form_laidOut and form_counts prove from it",
+   "waits": "InferenceOnlyVerifier.SecurityProofs.ServedComplies"
   },
   "MemoryAttester.Properties.CountRan": {
    "owner": "@network-accounting",
@@ -936,11 +936,11 @@
   },
   "Verity.Vocab.ReadsByPath": {
    "owner": "@lean",
-   "digest": "a699beb8bebc5a3f2f6a7f4f432f9e1329b7a9cd346bf70284c899cc55b5fde1",
+   "digest": "ff6e58dd569bfebd60b9abbc63be60294b0b4a76ad3796a180bf20ba764b8b1d",
    "issue": "LEAN-238",
    "due": "2026-11-24",
-   "waits": "Verity.remote_soundness_of_subprotocols",
-   "why": "remote soundness concludes the policy on the case as sent; its conclusion on the committed files waits on it"
+   "why": "remote soundness concludes the policy on the case as sent; its conclusion on the committed files waits on it",
+   "waits": "Verity.remote_soundness_of_subprotocols"
   },
   "Verity.Vocab.SpotSound": {
    "owner": "@proofs",
@@ -29159,7 +29159,7 @@
    }
   },
   "Spot.FilePart": {
-   "digest": "3a65d0c2ec635ca976e3bd7d85263bc85c0bfaff5d39a6379b8bf979794a0d7b",
+   "digest": "bb164911dd178af0bc0e6cb651f4e40492ebd9b29eab06664880c22d25c6acab",
    "definitions": {
     "Spot.FilePart.FilePart": "94b3ee15c1d5c6665a2b11265fa1979da5901639bb05509dcfccceb52d531a0c",
     "Spot.FilePart.FilePart.m": "70ac2945f39110348d843eeebcee0f00cf1bbfcdc5c4e2a44e400b59fc00c4ba",
@@ -29189,11 +29189,11 @@
     "Spot.FilePart.instInhabitedSrc.default": "15f8cdd86e35bb837875a3ab32762141564153ed67f13de476204405a2aa1fe2",
     "Spot.FilePart.lastLe": "131e8d0d95dd3c19af55ed31621ba628ddff2cb6f78aa51f7c8a848b534672a5",
     "Spot.FilePart.ofCircuit": "79b034b993d9f1b90e89beb22362370d357ed94c4e0b8337d1fc5d741c3b91a3",
-    "Spot.FilePart.sizes": "bd1724aa8e2d360308516c3e9fd18819eaceab0c6adb6d9489fd8f6814bf8e98",
+    "Spot.FilePart.sizes": "ddf74645de6b2255a503b415c5895fde29639c3ccc8e10fbe3e0e60165514e70",
     "Spot.FilePart.srcAt": "a16633978a1bbd693c5dec35ff689face76cee3b6468fb808fdd4a7be24ddc9d",
     "Spot.FilePart.srcKey": "cc64904e0aeeff65c413771e5a6ec7cc298490cef915780f97ad642ec67823f4",
     "Spot.FilePart.unitIndices": "87be59c6972407c3514a4c8d8b5a75bf5a54e09c58677168b0386fdcf9fdbe1f",
-    "Spot.FilePart.why": "21271d9ead07db9c310a3d500e62ceb909be11d139adb75f9e663549e7a88374",
+    "Spot.FilePart.why": "7ba0618f96c8cc339b38eef6b349dc82306a9cf22a17d06d14256e6f83da2d9c",
     "_private.Spot.FilePart.0.Spot.FilePart.msgAt": "ce5e111fdfe5ebf1f9e8449d6ebdf718bbbd102e90eafd58aad0e72ae1436a46"
    }
   },
@@ -29500,7 +29500,7 @@
    }
   },
   "Spot.OneStageZkStatement": {
-   "digest": "2de28ed09f09282e4761bb68a2d24f95d27162ca8bbd1638cd2d6f06ce816e83",
+   "digest": "4b9b4907f803089f71caf7cf3db7b04909e8ec108f43898bcb3263b92af6be37",
    "definitions": {
     "Spot.OneStageZk.COMMITTED": "d33728ad7198a816ee639ced18dc2e64d05f1b2b6f5f7ae08c7797f03bea2c2c",
     "Spot.OneStageZk.Evidence": "f5fc59dc0b4a0d0d0732da27e636afe6ec207cbbf2bbe5666d18c048c5459e52",
@@ -29512,7 +29512,7 @@
     "Spot.OneStageZk.INPUT_MEMBER": "e7a19195d366708a67d6093c55d97b69cb6f54f54880b1fc735f4724f21f8a11",
     "Spot.OneStageZk.KEY_PARAMS": "6528629901d377f3e67f18b8717bd7944ccabefb1ae78f87bfb1dcc503fbd407",
     "Spot.OneStageZk.MEMBERS_KEYS": "4e3114b3d0b1b9a8def883b89a26ab1a219c19eecda92e39b22c870d0caf1dda",
-    "Spot.OneStageZk.MEMBER_STRATA": "33c312185b16fc3e2469f5c5fe000d13b40766a0b203c61cfbe211932d1cdae5",
+    "Spot.OneStageZk.MEMBER_STRATA": "331431195d430ddc06e53ca49fc1b5d00150a51277adc3e5a98b2b0c6e14fac4",
     "Spot.OneStageZk.MEMBER_UNITS": "851b92333768395301269b055469be04d07747aff33dc7e2e9a344ef557578fb",
     "Spot.OneStageZk.Member": "438d2f0ccacb3b2be9c14d3f916c837e4ce5b42a6efce589d08019d6c4202f61",
     "Spot.OneStageZk.Member.blockHeld": "696b80368839bb623e00982f232158b6f8b426e1463c2f2ff2e9ec534aefadd1",
@@ -29527,7 +29527,7 @@
     "Spot.OneStageZk.Member.own": "ee79c077cf8f91a2421f0d36f2897c11fb80453c93ac8782ad49dd76f120b6b8",
     "Spot.OneStageZk.Member.population": "f242ad4cce887a4ec7fc27e862f4ae6a2a6c1dff31fd72116e958fe68ade8fc4",
     "Spot.OneStageZk.Member.reads": "dbef553a6cb4dd11533046367b5d573273ad6efa6aee9b34a810dae974917379",
-    "Spot.OneStageZk.Member.sizes": "83d83de467d70df47e36f1a49d7893540b0cbc5d3c5811e67df7b4b2059a8fdf",
+    "Spot.OneStageZk.Member.sizes": "21fefefdc972e16fdfc52dfe9b18941100df10ca75001a739ccafca945775394",
     "Spot.OneStageZk.Member.slice": "2a3c790d5a655d8876ca9a414792460781acb34bfcecb4e73922cac83cb1cbdb",
     "Spot.OneStageZk.Member.statement": "752ef11cdf99b5288274f00f71189748882f145c5b728bfef18d30777834f959",
     "Spot.OneStageZk.Member.units": "dd005d06e519bda7d52b15749294ce030cd25dafbc83f4b5787d56fb77384d8d",
@@ -29551,7 +29551,7 @@
     "Spot.OneStageZk.Own.programJ": "def67830f97303f382d69ea9a3d6f478e9f4a96475981797ed834362a935ee2f",
     "Spot.OneStageZk.Own.pub": "b9e7bb9f98dedb4dda8f8126c8c3952b3a3a9688e7ee5b90759fcd71009c823a",
     "Spot.OneStageZk.Own.registered": "d63d5aca1fac094ecc83a064b9f4519b8ece8659d966c581ceef81aef46c904a",
-    "Spot.OneStageZk.POPULATION_ORDER": "178cd2bc9356770b37dbacb0aa69001b2db46f18bc0a84d496d9a9a0e0919c98",
+    "Spot.OneStageZk.POPULATION_ORDER": "23374a44773860eb5796dcbabecdcb802f868c5045de3ebbecf67d979952a1dc",
     "Spot.OneStageZk.POPULATION_WHY": "875f6d1c99951c4e0dc16bf8542cfc7ee93e493e5553105a359db0752a0f6d14",
     "Spot.OneStageZk.PROTOCOL": "65f08628cab0480576e756974a953d81851f0764f47d01b4f862b32bb8d71e0c",
     "Spot.OneStageZk.Params": "fb36069bfba09757ba20fd527db10ee0fae2655b3fab8e74c57bc7de1d8a109f",
@@ -29647,7 +29647,7 @@
     "Spot.OneStageZk.paramsEitherOfJson": "213ef7c84c3d49c47d7ef3d7d8973adb37bda153277f183939d287ae27026c6d",
     "Spot.OneStageZk.paramsOfJson": "be45fbb885da3e321cc609663337e0a8b10eac3b17fb61e2e99733f36a711911",
     "Spot.OneStageZk.paramsParsed": "c72fec4d65061a865e417d08f922795abcacea28d0e346a2fba21eeb8dbada40",
-    "Spot.OneStageZk.popHeld": "2d46a288bac5e0bc06466dabf75b87deda5b40a38b2fdc9dc09077e1e70b4317",
+    "Spot.OneStageZk.popHeld": "6fa7b9673eb94d9f9cbe6a4810066f01c7fe9195de3cbdefa37eb572895b5362",
     "Spot.OneStageZk.portTreeHeld": "5c8b94898f621c78b775d6b33238fcd4a47a91ea1d68870cfaa3449f6623cb58",
     "Spot.OneStageZk.printedSize": "21773a089e602e511fa7324868a990d5499b94c52cff27aef4fb036abe58a528",
     "Spot.OneStageZk.programDigest": "e53b161f14ef403e7f12b43c0df51b1ed4e8f3cf5439480049df021737d6f9d3",
@@ -29772,6 +29772,15 @@
     "Spot.PlanCheck.log2Prec": "dc1564fb660d6fe0e912958e7d57320d5b78c4b90698a94bce4daf4a5eefc3ba",
     "Spot.PlanCheck.log2RatioUp": "ccea1d44661c885db5f24b9ca9898bc6a298e5dd070b902bed48fb138c3da105",
     "Spot.PlanCheck.log2eUp": "2bfa5a1a8c69b5c4799c095cad3596942676bc826ef15549bed3414587203bf1"
+   }
+  },
+  "Spot.PopOrder": {
+   "digest": "873027d68a9f3f476f802392157335199021aea598568497b5951b118d8cbd35",
+   "definitions": {
+    "Spot.Slots.chain": "6afa44157fc5c8fcc9a93e207080aef44493109175d2c02b027f3a6ff0a04e6c",
+    "Spot.Slots.popTiles": "769e57bdc1562a002bd2d5c3e159ba907c23a78229fec59e233689be3eea3caf",
+    "Spot.Slots.segsOf": "09e70c1ca669080a475625b1b810ff8adb7a48797a48f933094da6336732da5e",
+    "Spot.Slots.tilesTo": "7d561a4be39afd570060aaf2e363b90eeb98a6789cbae7720b101110f492135f"
    }
   },
   "Spot.Program": {
@@ -30011,7 +30020,7 @@
    }
   },
   "Spot.Run": {
-   "digest": "2b0d5d2f138645d5814a026618e17d185fa149f73056c6178e45af53d3ffb1c8",
+   "digest": "4a05e7cfcc9e8c6126b7967e793798787bc5c86bb6471fff76b682341aacb8d5",
    "definitions": {
     "Spot.Run.Input": "b418a756d28ea7c4bc7418709bb52f703d7c3a72295f0e9920a261f139c47f3e",
     "Spot.Run.Input.challenger": "d264406f6280f6c3d0c31fc3d1cb5c9cd461fe2293eff0b3d1eaeffd04289015",
@@ -30062,9 +30071,10 @@
     "Spot.Run.interiorAudit": "fb271fc4f1d0cf6a86c2181d87918c75e0be9ceb9e563f3fab3e5ac3afb13d5c",
     "Spot.Run.interiorRunOk": "63aaade22f918514138f72cf82f99ad03cc23bed7859144adc01a4134048b3d0",
     "Spot.Run.interiorSteps": "40f8a5698dbcce6763f8fdfdf089a231119943a7df820e7358a0a1364aa0f6d6",
+    "Spot.Run.popFor": "e05cb9486be84315fedcf4da25eaba89ddbab8b0be3ade3484e69973cf270c70",
     "Spot.Run.readOf?": "9bfc496909d01f5c49efd6092eeca734f3f12d29452e743d975e5566464075cb",
     "Spot.Run.receipt": "5c2b2f50483c5a64c395685b0710da30383b5644afe46cf77788593f306b4199",
-    "Spot.Run.run": "3eead46959bae1309466d1832f6c26123c6caf6371ede5f3bb6b2291a87fb25c",
+    "Spot.Run.run": "f26de08208537e149fab5a23b62b4ee85d97006baa89a89ff79661f03b76a215",
     "Spot.Run.secondStage": "2f7da01cc6d861681ec684292ddaabdbd6a4b910ba30942b082723c0eb61775f",
     "Spot.Run.tableEntry?": "150887fc526adf489fd90eac03b3d42322e1e41aaecfd19beff49118cb70fdf6",
     "Spot.Run.tablesServed": "bcb6e6d655f0622162a27664377677f98840335188ea073c4b0e0b632764fa80",

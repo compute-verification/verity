@@ -64,13 +64,16 @@ def test_a_program_without_registered_reads_or_given_them_goes_on_to_its_block(t
     ([0, 1, 2], [("a", [[0, 2]])], False),
     ([1, 0], [("a", [[0, 2]])], False),
     ([1, 2], [("a", [[0, 2]])], False),
-    ([0, 1, 2], [("a", [[0, 1], [2, 3]]), ("b", [[1, 2]])], False),
-    ([0, 1], [("a", [[1, 2], [0, 1]])], False),
+    ([0, 1, 2], [("a", [[0, 1], [2, 3]]), ("b", [[1, 2]])], True),
+    ([0, 1], [("a", [[1, 2], [0, 1]])], True),
+    ([0, 1, 2], [("a", [[0, 2]]), ("b", [[1, 2]])], False),
+    ([0, 1], [("a", [[0, 1]]), ("b", [[2, 3]])], False),
+    ([0], [("a", [[2, 1], [0, 2]])], False),
 ], ids=["two strata in order", "empty", "a unit short", "a unit over", "two swapped", "shifted",
-        "strata interleaved", "ranges out of order"])
-def test_the_population_is_the_public_files_units_in_order(indices, strata, ok):
-    """`population_why` (`FilePart.why`) passes only where the strata, read stratum by stratum, are the units 0, 1, …
-    in order and the public file's units are exactly those."""
+        "strata interleaved", "ranges out of order", "strata overlap", "a gap", "a range backwards"])
+def test_the_population_is_the_public_files_units(indices, strata, ok):
+    """`population_why` (`FilePart.why`) passes only where the strata's ranges tile the units 0, 1, … in some order and
+    the public file's units are exactly those, in order."""
     why = PF.population_why(indices, strata)
     assert (why is None) == ok, why
     if not ok:

@@ -35,7 +35,8 @@ make the unit's proof block correct wherever the values carry those that open (`
     rows: the record's commitment hashes each row as a `sha512/row/v2` row.
 * `sessionOpens`: `SessionOpens` at SHA-512, at any interior roots: an accepted run kept its sample file
   (`accepted_sample`), whose session's witness satisfies the session's one table (`session_lowers`), the table V5 sets
-  up at each sampled proof block (`session_table`). The statement stays a variable equal to `xOf A o` throughout (`parse_at`,
+  up at each sampled proof block (`session_table`); a checked slot is a sampled unit's place in the registration's
+  order, which holds that unit's proof block. The statement stays a variable equal to `xOf A o` throughout (`parse_at`,
   `checked_at`, `session_at`).
 -/
 
@@ -112,9 +113,9 @@ circuit's wires. -/
 theorem revealsLe (o : Own) (e : Ext) (he : e.reveal = revealRec A) (hN : ∀ x, A.Cc.N ≤ e.reveals x) :
     SamplingDeploy.RevealsLe (code A o e) := by
   intro x s _ u v wF
-  show (e.reveal s u v wF).length ≤ e.reveals x
+  show (e.reveal s ((Flock.Bridge.ordOf A.desc A.qr).getD u 0) v wF).length ≤ e.reveals x
   rw [he]
-  exact (revealRec_length_le A s u v wF).trans (hN x)
+  exact (revealRec_length_le A s _ v wF).trans (hN x)
 
 /-! ## What the record takes -/
 
@@ -251,8 +252,10 @@ theorem parse_at {x : Msg} (hx : x = xOf A o) : (record A o e).parse x = some (s
   (record_parse_eq A o e x).trans (ite_eq_left hx)
 
 theorem checked_at {x : Msg} (hx : x = xOf A o) (r : Fin ((record A o e).V.k x) → FlockDeploy.Coin) :
-    (record A o e).checked x r = drawn A (sampleBytes (coinsAt r)) := by
-  have h : (record A o e).checked x r = if x = xOf A o then drawn A (sampleBytes (coinsAt r)) else [] := rfl
+    (record A o e).checked x r = (drawn A (sampleBytes (coinsAt r))).map (Flock.Bridge.ordOf A.desc A.qr).idxOf := by
+  have h : (record A o e).checked x r =
+      if x = xOf A o then (drawn A (sampleBytes (coinsAt r))).map (Flock.Bridge.ordOf A.desc A.qr).idxOf else [] :=
+    rfl
   exact h.trans (ite_eq_left hx)
 
 theorem session_at {x : Msg} (hx : x = xOf A o) (u : ℕ) (v : Seen) :
@@ -261,7 +264,8 @@ theorem session_at {x : Msg} (hx : x = xOf A o) (u : ℕ) (v : Seen) :
 
 theorem record_partition (s : AuditStatement) : (record A o e).partition s = some (partA A) := rfl
 
-theorem record_reveal : (record A o e).reveal = e.reveal := rfl
+theorem record_reveal (s : AuditStatement) (v : ℕ) :
+    (record A o e).reveal s v = e.reveal s ((Flock.Bridge.ordOf A.desc A.qr).getD v 0) := rfl
 
 theorem record_flockParse : (record A o e).flock.parse = FlockDeploy.parse true _root_.Flock.Readable.relation := rfl
 
@@ -447,25 +451,31 @@ theorem sessionOpens (o : Own) (e : Ext) {ι : Type} {dv : ResourceAccounting.De
     (iroots : Msg → Seen → ℕ → List Msg) : SessionOpens FlockDeploy.sha512 (record A o e) iroots := by
   have hc1 := hsu.count
   have hpr := provedIn_of_range A o hidx
-  intro x s Pt Ω P ω r u xS vS wF hs hPt _ hacc hu hsess hchk
+  intro x s Pt Ω P ω r v xS vS wF hs hPt _ hacc hu hsess hchk
   obtain ⟨⟨i, hi⟩, hq⟩ := hu
   have hx := eq_xOf_of_nPU A o e (Nat.lt_of_le_of_lt (Nat.zero_le i) hi)
   obtain rfl : s = stmtA A := Option.some.inj (hs.symm.trans (parse_at A o e hx))
   obtain rfl : Pt = partA A := Option.some.inj (hPt.symm.trans (record_partition A o e _))
   obtain ⟨d, hdOk, hl⟩ := accepted_sample A o e hx P ω r hacc
   rw [checked_at A o e hx] at hq
-  have hud : u ∈ drawn A (sampleBytes (coinsAt r)) := List.mem_of_getElem? hq
+  obtain ⟨u, hud, rfl⟩ := List.mem_map.1 (List.mem_of_getElem? hq)
   rw [session_at A o e hx, sessionOf_kept A o hl hdOk.2] at hsess
   obtain ⟨rfl, -⟩ := Prod.mk.inj (Option.some.inj hsess)
   rw [record_flockParse] at hchk
   obtain ⟨J, hJ, st, hst, hshape, hsat⟩ :=
     session_lowers A o hc1 (sessionIns_of hn hpl hrd hc1 hpart) hdOk hchk
   obtain ⟨hun, hne, hy⟩ := session_table A o hc1 hpr hdOk hJ hst hshape hud
+  have hslot := Flock.Bridge.getElem?_idxOf_of_perm (Flock.Bridge.ordOf_perm A.hpop) ⟨u, hun⟩
   refine ⟨Flock.Bridge.blockOf A.P A.κ ⟨u, hun⟩,
-    Flock.Bridge.blocks_partOf_getElem? A.P (Flock.Bridge.nsOf_sum A.hpop) ⟨u, hun⟩, fun val ι hval => ?_⟩
-  have hrev : (record A o e).reveal (stmtA A) u (run FlockDeploy.sha512 P (record A o e).V x ω r).seen wF =
+    Flock.Bridge.blocks_partOf_getElem? A.P
+      ((Flock.Bridge.nsOf_sum A.hpop).trans (Flock.Bridge.ordOf_length A.hpop).symm) ⟨u, hun⟩ hslot,
+    fun val ι hval => ?_⟩
+  have hgetD : (Flock.Bridge.ordOf A.desc A.qr).getD ((Flock.Bridge.ordOf A.desc A.qr).idxOf u) 0 = u := by
+    rw [List.getD_eq_getElem?_getD, hslot, Option.getD_some]
+  have hrev : (record A o e).reveal (stmtA A) ((Flock.Bridge.ordOf A.desc A.qr).idxOf u)
+      (run FlockDeploy.sha512 P (record A o e).V x ω r).seen wF =
       revealAt A ⟨u, hun⟩ (Flock.norm J) (Classical.choice hne).2 wF := by
-    rw [record_reveal, he]
+    rw [record_reveal, hgetD, he]
     exact revealRec_eq A hun (sampleOf_of hl) hJ hne _ wF
   refine correct_revealAt A (by omega) hroots (Classical.choice hne).2
     (table_satisfies A (Classical.choice hne).2 (hy (Classical.choice hne)) hsat) val ι fun q hq ho hr => ?_

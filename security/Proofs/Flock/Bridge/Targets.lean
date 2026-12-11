@@ -43,10 +43,10 @@ Each is a `def … : Prop` over `Bridge.Defs` and `Bridge.Deployed`, so a proof 
   string, their value in the evaluation on `Xr`'s inputs (`RightRegZ`'s second conjunct), and each of whose registered
   openings at a wire the constants `κ` don't fix opens its wire's claims position under `Cm` (`TransportsLive`'s
   conclusion), and whose evaluation is `κ`'s constant at each constant wire, is not faulty in `witDep Xr`, at every
-  design and every strata of the population. So `faulty ⊆ incorrectRegZ`.
-* `PartBlocksTarget`: `partOf P κ ns` has `n` slots, one per unit, each the unit's proof block with the input rows it
+  design, every strata of the population and every order of its units. So `faulty ⊆ incorrectRegZ`.
+* `PartBlocksTarget`: `partOf P κ ord ns` has `n` slots, one per unit, each the unit's proof block with the input rows it
   owns, at strata `ns` that sum to `n`.
-* `PaTarget` (M4): on `partOf P κ ns`, a one-stage design `r` misses a set `B` of population slots with `r`'s own miss on
+* `PaTarget` (M4): on `partOf P κ ord ns`, a one-stage design `r` misses a set `B` of population slots with `r`'s own miss on
   the strata `ns`.
 * `CountTarget` (M4): outside `RelS` at `δ = C(n − K₀, kd)/C(n, kd)` under `subset kd`, at least `min K₀ (n − kd + 1)`
   population slots are faulty.
@@ -65,8 +65,8 @@ open Spot.Sampling
 /-- **M1's core**: a unit whose committed wires each carry, in some opening of their registered commit string, their
 value in `C`'s evaluation on `Xr`'s inputs, each of whose registered openings at a wire the constants `κ` don't fix
 opens its wire's position under `Cm` and `roots`, and whose evaluation is `κ`'s constant at each constant wire it
-reads, is not faulty in `witDep C Cm H roots Xr` at the statement at constants `κ`, under any design `r` and strata
-`ns` of the population. -/
+reads, is not faulty in `witDep C Cm H roots Xr` at the statement at constants `κ`, at its place `v` in any order
+`ord` of the population's units, under any design `r` and strata `ns`. -/
 def FaultyRightTarget : Prop :=
   ∀ {C : Verity.Boolean.Circuit} {n : ℕ} (P : Spot.Sampling.Partition C n) {Pos Val Opn Com : Type}
     (pos : Fin C.N → Pos) (bit : Val → Fin C.N → Bool) (val : Opn → Val) (com : Opn → Com) (cs : Pos → Com)
@@ -76,32 +76,35 @@ def FaultyRightTarget : Prop :=
     (∀ g ∈ P.io u, κ g = none → ∀ o : Opn, com o = cs (pos g) →
       ∃ d : Hash.Msg, Cm.Opens H roots ⟨posOf C g, bit (val o) g, d⟩ = true) →
     (∀ g ∈ P.io u, ∀ b, κ g = some b → C.eval Xr g = b) →
-    ∀ (ns : List ℕ) (r : Claims.Sampling.OneStage) (desc : Hash.Msg) (q : Claims.Sampling.Query), ns.sum = n →
-      u.val ∉ Claims.Sampling.faulty H Cm (stmtOf P κ r desc q roots) (partOf P κ ns) (witDep C Cm H roots Xr)
+    ∀ (ord ns : List ℕ) (r : Claims.Sampling.OneStage) (desc : Hash.Msg) (q : Claims.Sampling.Query),
+      ns.sum = ord.length → ∀ v, ord[v]? = some u.val →
+      v ∉ Claims.Sampling.faulty H Cm (stmtOf P κ r desc q roots) (partOf P κ ord ns) (witDep C Cm H roots Xr)
 
-/-- `partOf P κ ns` has one slot per unit, at strata that sum to `n`. -/
+/-- `partOf P κ ord ns` has one slot per unit, at `n` units in `ord` and strata that sum to `n`. -/
 def PartBlocksTarget : Prop :=
   ∀ {C : Verity.Boolean.Circuit} {n : ℕ} (P : Spot.Sampling.Partition C n) (κ : Fin C.N → Option Bool)
-    (ns : List ℕ), ns.sum = n → (partOf P κ ns).blocks.length = n
+    (ord ns : List ℕ), ord.length = n → ns.sum = n → (partOf P κ ord ns).blocks.length = n
 
-/-- **The Pa lemma**: on `partOf P κ ns`, at strata that sum to `n`, the one-stage design `r` misses a set `B` of
-population slots with its own miss on the strata `ns`, `r.Pa ns B`; under `subset kd`, `C(n − |B|, kd)/C(n, kd)`. -/
+/-- **The Pa lemma**: on `partOf P κ ord ns`, at `n` units in `ord` and strata that sum to `n`, the one-stage design
+`r` misses a set `B` of population slots with its own miss on the strata `ns`, `r.Pa ns B`; under `subset kd`,
+`C(n − |B|, kd)/C(n, kd)`. -/
 def PaTarget : Prop :=
   ∀ {C : Verity.Boolean.Circuit} {n : ℕ} (P : Spot.Sampling.Partition C n) (κ : Fin C.N → Option Bool)
-    (ns : List ℕ), ns.sum = n → ∀ (r : Claims.Sampling.OneStage) (B : Finset ℕ), B ⊆ Finset.range n →
-    (designOf r).Pa (partOf P κ ns) B = r.Pa ns B
+    (ord ns : List ℕ), ord.length = n → ns.sum = n → ∀ (r : Claims.Sampling.OneStage) (B : Finset ℕ),
+    B ⊆ Finset.range n → (designOf r).Pa (partOf P κ ord ns) B = r.Pa ns B
 
 /-- **Outside `RelS` is a count**: under `subset kd`, at `δ = C(n − K₀, kd)/C(n, kd)`, `1 ≤ kd ≤ n`, a witness outside
 `RelS` has at least `min K₀ (n − kd + 1)` faulty population slots, slots below `n`, whatever the strata. -/
 def CountTarget : Prop :=
-  ∀ {C : Verity.Boolean.Circuit} {n : ℕ} (P : Spot.Sampling.Partition C n) (ns : List ℕ), ns.sum = n →
-    ∀ (kd K₀ : ℕ), 1 ≤ kd → kd ≤ n →
+  ∀ {C : Verity.Boolean.Circuit} {n : ℕ} (P : Spot.Sampling.Partition C n) (ord ns : List ℕ), ord.length = n →
+    ns.sum = n → ∀ (kd K₀ : ℕ), 1 ≤ kd → kd ≤ n →
     ∀ (H : Hash.Msg → Hash.Msg) (Cm : Claims.Sampling.CommitmentScheme Bool) (κ : Fin C.N → Option Bool)
       (desc : Hash.Msg) (q : Claims.Sampling.Query) (roots : List Hash.Msg) (w : Claims.Sampling.Wit),
       ¬ Claims.Sampling.RelS H Cm (((n - K₀).choose kd : ℝ) / (n.choose kd : ℝ))
-          (stmtOf P κ (.subset kd) desc q roots) (partOf P κ ns) w →
+          (stmtOf P κ (.subset kd) desc q roots) (partOf P κ ord ns) w →
       min K₀ (n - kd + 1) ≤
-        ((Claims.Sampling.faulty H Cm (stmtOf P κ (.subset kd) desc q roots) (partOf P κ ns) w).filter (· < n)).card
+        ((Claims.Sampling.faulty H Cm (stmtOf P κ (.subset kd) desc q roots) (partOf P κ ord ns) w).filter
+          (· < n)).card
 
 /-- **The assembly**: the registered openings opening the deployed commitment, M1's core, the slot count and the count
 lemma turn `EndToEndHidden` into `SampledKSLive`. -/
@@ -118,13 +121,13 @@ is `Spot.FilePart.ofCircuit`'s blocks in the registration's strata (`Bridge.relD
 def RelDeployTarget : Prop :=
   ∀ {T : Type} (F : Claims.Flock.Deploy FlockDeploy.Coin (List FlockLevel3.GF128) T) (cd : SamplingDeploy.Code)
     {C : Verity.Boolean.Circuit} {n : ℕ} (P : Spot.Sampling.Partition C n)
-    (rows : Fin C.N → Option RowAt) (c : Flock.Circuit) (pub : Flock.Public) (nl : ℕ) (ns : List ℕ)
+    (rows : Fin C.N → Option RowAt) (c : Flock.Circuit) (pub : Flock.Public) (nl : ℕ) (ord ns : List ℕ)
     (r : Claims.Sampling.OneStage) (κ : Fin C.N → Option Bool) (desc : Hash.Msg) (q : Claims.Sampling.Query)
     (roots : List Hash.Msg) (Xr : Fin C.N → Bool) (δ : ℝ) (x : Hash.Msg),
     LayoutIs C rows c pub nl roots cd →
-    cd.parse x = some (stmtOf P κ r desc q roots) → cd.partition (stmtOf P κ r desc q roots) = some (partOf P κ ns) →
+    cd.parse x = some (stmtOf P κ r desc q roots) → cd.partition (stmtOf P κ r desc q roots) = some (partOf P κ ord ns) →
     ¬ Claims.Sampling.RelS Claims.Sampling.sha512Msg (commitDep C rows c pub nl roots) δ (stmtOf P κ r desc q roots)
-      (partOf P κ ns) (witDep C (commitDep C rows c pub nl roots) Claims.Sampling.sha512Msg roots Xr) →
+      (partOf P κ ord ns) (witDep C (commitDep C rows c pub nl roots) Claims.Sampling.sha512Msg roots Xr) →
     ¬ Claims.Sampling.R Claims.Sampling.sha512Msg (SamplingDeploy.deployOf F cd).commit cd.parse cd.partition δ x
       (witDep C (commitDep C rows c pub nl roots) Claims.Sampling.sha512Msg roots Xr)
 

@@ -4391,27 +4391,27 @@
   },
   "Flock.SecurityProofs.SampledKSLivePub": {
    "type_hash": "73bba6ca03a2bea3af5929f64cc490770d7705ec7e5b87dee4831fda9891a268",
+   "unfolded_hash": "18a3a19f6516bfd6192e70aad1c64384dc76988b6227e240d135e8f24a7f6813",
    "missing": "nontrivial",
-   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier",
-   "unfolded_hash": "94f106f24a30fb648285d056263009257c98121c6a8fe68a6c78979fa15fe396"
+   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier"
   },
   "Flock.SecurityProofs.SampledKSLiveV2": {
    "type_hash": "43e16e73206c75e215db6b95d1b2daba857ef90f89f56300e63260c0414d8aa5",
+   "unfolded_hash": "f082bd34e1bceee2d45b6d39c54dd7c0a8a9f8ecec7b4628aa7bbeeb66df4b10",
    "missing": "nontrivial",
-   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier",
-   "unfolded_hash": "de168b0ac1d5c0463239cadacabae773703954ba8cac24169d90ce249a2e38ba"
+   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier"
   },
   "Flock.SecurityProofs.SampledKSLiveV3": {
    "type_hash": "363e8e7a18f9b0417428098088fd441f7724d15f39eee5ae5f424e4559e7f84b",
+   "unfolded_hash": "08ddaedfc702117803060293782fa5428f5e26a508532e6f7572416923b82ad0",
    "missing": "nontrivial",
-   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier",
-   "unfolded_hash": "9ac9996b97d78e8215eed13c67ad40db69c97b35981b59b443f62c47d36fcfce"
+   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier"
   },
   "Flock.SecurityProofs.SampledKSLiveV5": {
    "type_hash": "1da5c430cbb43b0232626e9ac21f59025a435c8829d4500927b3bd052f108f35",
+   "unfolded_hash": "6942d5f17d6a9d25d70303e77453f4c31c93119d86f5ba388d38e064cb86f44e",
    "missing": "nontrivial",
-   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier",
-   "unfolded_hash": "58bb5cbb8cc0b48501c5e640ec5d267fa0dcd20534db6c40d7a4c98ee183d90f"
+   "why": "nontrivial instance needs a fixture the kernel builds, or the statement restated to conclude a claims predicate over the record's verifier"
   },
   "Flock.SecurityProofs.ServedRowsLinked": "2cde2f3d97c487723b8f8899ebf241205f576cceca38ba6d92a6a1872108aba6",
   "Flock.SecurityProofs.SessionLoopZK": "a4028bdba4de3cb93455dbf5d27c01dc1e341693a308bf26b99de7a4451e2862",
@@ -10732,7 +10732,7 @@
     "reads": ["FlockSoundness.Assumptions.HmRowComputes", "FlockSoundness.Assumptions.Zk.RecordCustodyZKJ"]
    },
    "type_hash": "73bba6ca03a2bea3af5929f64cc490770d7705ec7e5b87dee4831fda9891a268",
-   "unfolded_hash": "94f106f24a30fb648285d056263009257c98121c6a8fe68a6c78979fa15fe396"
+   "unfolded_hash": "18a3a19f6516bfd6192e70aad1c64384dc76988b6227e240d135e8f24a7f6813"
   },
   "Flock.SecurityProofs.SampledKSLiveStated": {
    "owner": "@proofs",
@@ -10774,7 +10774,7 @@
     "reads": ["FlockSoundness.Assumptions.HmRowComputes", "FlockSoundness.Assumptions.Zk.RecordCustodyZKJ"]
    },
    "type_hash": "43e16e73206c75e215db6b95d1b2daba857ef90f89f56300e63260c0414d8aa5",
-   "unfolded_hash": "de168b0ac1d5c0463239cadacabae773703954ba8cac24169d90ce249a2e38ba"
+   "unfolded_hash": "f082bd34e1bceee2d45b6d39c54dd7c0a8a9f8ecec7b4628aa7bbeeb66df4b10"
   },
   "Flock.SecurityProofs.SampledKSLiveV3": {
    "owner": "@proofs",
@@ -10791,7 +10791,7 @@
     "reads": ["FlockSoundness.Assumptions.HmRowComputes", "FlockSoundness.Assumptions.Zk.RecordCustodyZKJ"]
    },
    "type_hash": "363e8e7a18f9b0417428098088fd441f7724d15f39eee5ae5f424e4559e7f84b",
-   "unfolded_hash": "9ac9996b97d78e8215eed13c67ad40db69c97b35981b59b443f62c47d36fcfce"
+   "unfolded_hash": "08ddaedfc702117803060293782fa5428f5e26a508532e6f7572416923b82ad0"
   },
   "Flock.SecurityProofs.SampledKSLiveV5": {
    "owner": "@proofs",
@@ -10808,7 +10808,7 @@
     "reads": ["FlockSoundness.Assumptions.HmRowComputes"]
    },
    "type_hash": "1da5c430cbb43b0232626e9ac21f59025a435c8829d4500927b3bd052f108f35",
-   "unfolded_hash": "58bb5cbb8cc0b48501c5e640ec5d267fa0dcd20534db6c40d7a4c98ee183d90f"
+   "unfolded_hash": "6942d5f17d6a9d25d70303e77453f4c31c93119d86f5ba388d38e064cb86f44e"
   },
   "Flock.SecurityProofs.SampledKSLiveV5Honest": {
    "owner": "@proofs",
@@ -44749,12 +44749,12 @@
    }
   },
   "Proofs.Flock.Bridge.Canon": {
-   "digest": "a90cf7d05b7cbbb72827436d2ae87e4c7a17a379398f2d1fc4d1ad895701e88b",
+   "digest": "7d5b42f06f66b995a3770e024e32432b11b6fc7b74a19209b209ce2250899354",
    "definitions": {
     "Flock.Bridge.canonAt": "2f24a0e7cdcebfc8a1f177bf338e3cbd4ca3b49bc1aaa46ec85621e028537b72",
     "Flock.Bridge.canonOpen": "7de1d430add1b6a818761e7e150b820bd65a582012b2473e569c0a99c78f0f95",
     "Flock.Bridge.canonRow": "13f9bfb5338f6f08ebcccddc134c00c950b8ac558e8bf0b4bb9b2b08be23b550",
-    "Flock.Guarantees.SampledKSLiveV2": "424716c83821c728cbc1f320844bf18612f11794cbdfdab28b677407c6193526"
+    "Flock.Guarantees.SampledKSLiveV2": "290999fc4188a23b62cb382bbe420e04c855ea52a76f26ac2a43260692e576f8"
    }
   },
   "Proofs.Flock.Bridge.CircuitOf": {
@@ -44766,8 +44766,9 @@
    }
   },
   "Proofs.Flock.Bridge.Defs": {
-   "digest": "7cbc96951c2040a5d28725a4bc5164dee48064eca39a59dde3505f6372e9d332",
+   "digest": "c779140040f94bd49b2b124185bec85e12409aa34338aaf25a348b42435e9c65",
    "definitions": {
+    "Flock.Bridge.blockAt": "10f139f2dd7889d0c02855ff5c69e19f6f510dd12725d62c34775835467e3009",
     "Flock.Bridge.blockOf": "392144d3c5820869cd1b17349d60e55c8794433e31b60d2bcb0b96a7ea604577",
     "Flock.Bridge.designOf": "2fe5d7e3f0ec47ee5013efb740350c09dbe66c18ae905d047f7c6fa46e6a1a6d",
     "Flock.Bridge.gateSize": "93d219490594023a3a65ec7fdb30b4bc41bd459413ba1a1b25f555f6e5870639",
@@ -44775,7 +44776,7 @@
     "Flock.Bridge.lower": "79e14018ff84e59567d43f4974903a48d5720605374e66b6db9d73c0bfff1e66",
     "Flock.Bridge.off": "d4c854e982081b16eb365584ad71859bde76cbf7538fa0b08d6758fe6e75ff0a",
     "Flock.Bridge.owner": "da3e83d69f5885ab68f5145e7be533904bba791b77b8adccb629dbf6892d3ca0",
-    "Flock.Bridge.partOf": "efabeb805e3e892e13fd57bb9a9f1ea6111a33b41fc0bf9364abc4b4e8bf597d",
+    "Flock.Bridge.partOf": "ea87ffd194d35a3ca8e6c67036d164a0a86b255355e311240141fe19d9884632",
     "Flock.Bridge.posOf": "8f3e4db382fc355781ed371675d5c8bc04df5a34b0cb78a230746f89ada02f30",
     "Flock.Bridge.progOf": "1493eae64c9a9a0b8a16bc6c51114b1817a50d7318a89818739e823203d6f207",
     "Flock.Bridge.stmtOf": "8c37b06ca0eaa8059cbf8e307835cbda107309c8d32c52589a392851e416baef",
@@ -44812,11 +44813,13 @@
    }
   },
   "Proofs.Flock.Bridge.Draw": {
-   "digest": "81f9f6f4217f8027d97d42095cf6ff038641d82b2d7482f66532f73bf94a38e3",
+   "digest": "cbddd6a1ddc4dcdd411c007cee504acbdca13a834537ee58ff6f46023738acec",
    "definitions": {
     "Flock.Bridge.SamplingDesignOn": "391150d246a8baeb6f5b747240edc33ec9fe4db67ee1dc4ac203bca3003e5825",
-    "Flock.Bridge.StrataOn": "5cd61fb7e1914aca32e152ac05c9e0830952c9d8d9fced459cbada75548541b3",
-    "Flock.Bridge.execSel": "12a7ba094c4f7bd0df0bd9ce51e261951c45464bbcf2b9f72e79c5c0f395b59b"
+    "Flock.Bridge.StrataOn": "37ba220e90f3428deb828e7db082c3ed67d044bd4a6bac486d2c719b54b18a10",
+    "Flock.Bridge.execSel": "12a7ba094c4f7bd0df0bd9ce51e261951c45464bbcf2b9f72e79c5c0f395b59b",
+    "Flock.Bridge.slotOrder": "bf7810145935be8e9fd51077cbe702468d9dd98f4c1fc63ed65e948e6fae9714",
+    "Flock.Bridge.slotsOf": "ac9e573db440b684686ba9d0b28f210e9890806e1c8e021d6c399b37e24fb8d6"
    }
   },
   "Proofs.Flock.Bridge.Honest": {
@@ -44858,11 +44861,12 @@
    }
   },
   "Proofs.Flock.Bridge.PopMatches": {
-   "digest": "b9c00be42b76df1458eaf36975b36a0a1891c448595d6d0248fec839227d2fa5",
+   "digest": "dadc842d96418d6586c3d363bce35aa3984ab96de8f1629b375c878c6ad6d66c",
    "definitions": {
     "Flock.Bridge.PopMatches": "31f0f46e74b87193063c5529bf921533b934a084ff4cf12be8176ad151319fe5",
     "Flock.Bridge.nsOf": "fbae1ed13bf314804b40069dc8ac12f760b641800190454b43c7fe8a25ad02f3",
-    "Flock.Bridge.popCheck": "f64134ddd63c552034a7c8911e1ed06e960f280426c2e931f549c5a2b370dae3",
+    "Flock.Bridge.ordOf": "857072cd9196102cd31b11009cc4f3185d10e7860283f1baa34af90814c8ce62",
+    "Flock.Bridge.popCheck": "cf0b972f6c7a3649186d767a683bc33120822ae156b7fa934ed63d34cd4ed6f7",
     "Flock.Bridge.popOf": "a07feb308693936f47839291687d32a67c3c08ff90f19113c8ab31a8487b6b8f"
    }
   },
@@ -44877,11 +44881,11 @@
    }
   },
   "Proofs.Flock.Bridge.Public": {
-   "digest": "4a0c37e499ec6d5528751ed4be3e910db51a2f8b2152b54ccf733fe3fa82c3ea",
+   "digest": "a21addb0624b4452bb4f05c2d38b3ac7f0492be959c208120dfb7feb093ee954",
    "definitions": {
     "Flock.Bridge.deltaPub": "cba39b519f633e518702a880e8adc7f072a42c4dce10e0c1de0c6fbcd4eb5441",
     "Flock.Bridge.ioSum": "31b62c46c3cf112de64f1b251c4f962fe85ad517d8139e78548118b29b65fed1",
-    "Flock.Guarantees.SampledKSLivePub": "b0cf855437eb8a14ed13089a52b48e3c3ff2f7252472805c9e29512ecd5b61a5"
+    "Flock.Guarantees.SampledKSLivePub": "7d03fd102cbb444d0d4ca6133cdef0942320492abe51011bc0ab16d005a60df2"
    }
   },
   "Proofs.Flock.Bridge.PublicDeployed": {
@@ -44892,10 +44896,10 @@
    }
   },
   "Proofs.Flock.Bridge.Refused": {
-   "digest": "5221ce6c42eb2944bdbd6dfaf24975b9c9b0bbcf00d7306bbda058dc5c2afc7f",
+   "digest": "3e7a2310fa7a23a310563a26c17619bb6b4acc72a59e560abb42db8dd09cb144",
    "definitions": {
     "Flock.Bridge.LiveAcceptsKS": "ff1729b1b2b29a48f0e3c4f42af32de19e8d6788d41de2e6974ce1ca0f50394a",
-    "Flock.Bridge.RunPopOk": "2f0b8e783abf7a71ac60b84815e565992f11b8e2af069c059c97ba894b8526ee"
+    "Flock.Bridge.RunPopOk": "53fec139d40e7c5db05d5aab050d0c9b94bee46958dead7733ef97353cd3ea17"
    }
   },
   "Proofs.Flock.Bridge.RightRegZc": {
@@ -44914,11 +44918,11 @@
    }
   },
   "Proofs.Flock.Bridge.ScopeGate": {
-   "digest": "2f1d51199f4d2ef4e23957547e71e520a8a240218b2fbfda3b1ae1f43edc673e",
+   "digest": "e22ca23b04ece6a563a54b4a6aff2468687fe6b79ef4453f87e47ebca7347b1c",
    "definitions": {
     "Flock.Bridge.KsScoped": "074ba0ee5c488cef95ca553617ceaff8a9b1ddb57243bd560341a5cf98e48de0",
     "Flock.Bridge.LiveAcceptsScoped": "a531747d4fbb38fbba1265d4d0912c31c1eadb7a7acda28169286cee6c300ce0",
-    "Flock.Guarantees.SampledKSLiveV3": "9ccafd19147793a27d84e72bf8b6a9dec05295db7eefb81c2eafe46272a896c5"
+    "Flock.Guarantees.SampledKSLiveV3": "90b3a307a36318bb72e6134ae9889da4274332d6094168fba3363829e3703217"
    }
   },
   "Proofs.Flock.Bridge.Spec.RowSeg": {
@@ -44935,11 +44939,11 @@
    }
   },
   "Proofs.Flock.Bridge.Statement": {
-   "digest": "08bc0991177b91b9c29441ded8e64d939b0a8beddb880102996cdef399b09d91",
+   "digest": "f9319af5970a2ad00dd5b91595c7359ae0a60e4a81abc96ef8ae1f7af44eda65",
    "definitions": {
     "Flock.Bridge.constWiresOf": "271f90660ae3732eeeabb9f8a47d2515de072a38c4528b44cec236d38997360c",
     "Flock.Bridge.constsOf": "6b018b2d354b5e279e308503f6b197bfd9ef232908ae8cc5e76afc8b6db3e21c",
-    "Flock.Guarantees.SampledKSLive": "69aa9d38241f0efcfbcade1cf49a15cb15e5256e7ecf18b59d4d7e70f3b4b47d",
+    "Flock.Guarantees.SampledKSLive": "6aa241bb76d2f91639b661d48729bd1854b4b4dca2c50adfc960f7d05c8cc02a",
     "Flock.Guarantees.SampledKSLiveStated": "31e4ef3dcdad15cc66cbbeaf9662a6446d28713b0c33995c48a799a43f55ac3d"
    }
   },
@@ -44956,11 +44960,11 @@
    }
   },
   "Proofs.Flock.Bridge.V5.Statement": {
-   "digest": "5dfde7be6a1095fe71920684f8fac026b7c8724b5ad8b672f11a105188163c2a",
+   "digest": "1cd9fe98b491d7417e5b0b3bbb9c7679433bcc77078ef02a513ad9acec53470a",
    "definitions": {
     "Flock.Bridge.LiveAcceptsKSP": "ddcc86cf03014a67623db82ecc9436ea7a8c1794ef1a45f8bfc0f322c6cfaa02",
     "Flock.Bridge.constsOfP": "67a6f5fe088b95efced36467f34ed9d2726e353df637e8a6c4fc2878dd6a6e83",
-    "Flock.Guarantees.SampledKSLiveV5": "1210005547918c8020e9165095ae168514da20f13aeacc090dc1341fe47329ed"
+    "Flock.Guarantees.SampledKSLiveV5": "a3ff2c756143b2960a37571067063d58501f4ec2a227ddda1116463953b16b1a"
    }
   },
   "Proofs.Flock.Bytes": {
@@ -47462,7 +47466,7 @@
    }
   },
   "Proofs.Flock.EndToEnd.Joint.V5.Statement": {
-   "digest": "647826211104a2129d665b52a8f88bb9bbfa041b59b999270d82b573b666d1c1",
+   "digest": "1381febaefd3b0215fbcc86a09d57dccee627abd31397bfbb026edababc3c0b4",
    "definitions": {
     "Flock.Guarantees.AuditRecV5": "7bfffa4abcfe2f46f48de4503a7c716d5421f99567846516fcfaf08c87e1dbd3",
     "Flock.Guarantees.AuditRecV5.accepted": "d4d0f2e7acc26284547fd0abe41debdc97c244097ca14a9cc2505174ec08d5f7",
@@ -47491,7 +47495,7 @@
     "Flock.Guarantees.JointAuditV5.ms": "294f08d7c930825307673d7b6673b237ac6b63df36733d42e3325469df235216",
     "Flock.Guarantees.JointAuditV5.nJ": "d9849d7ad68c2b0d3fb577e6fb5241f1060355768bd6cf1398f664594b212839",
     "Flock.Guarantees.JointAuditV5.ns": "3f210377a58c62afa06b90265879f66ba30d18afa5a29358ecc52b75df501ee8",
-    "Flock.Guarantees.JointAuditV5.pa": "2ffa21e557cc3002eb972742375f58b2b8bcde532217f1bd041688c6c10b764d",
+    "Flock.Guarantees.JointAuditV5.pa": "a6bdfed092df7488a3a16b8fd2a5e27589eef870f442244c3c2737c6f315946b",
     "Flock.Guarantees.JointAuditV5.record": "a7a772627fd6b55d08a41ed1860628640de3a79501c2ec0ba5ac09608fa0ce28",
     "Flock.Guarantees.JointAuditV5.samplingDesign": "57a2e6a594aab2fb977bfe831528ba00b94634039032668dd9bc6ffd4cfd4216",
     "Flock.Guarantees.JointAuditV5.sessions": "3f878f316c6801419d56c06808fc131309912f360711b29f737b49180bb04f9d",
@@ -54322,15 +54326,15 @@
    }
   },
   "Spot.FilePart": {
-   "digest": "6464750aa0d617fd375da8251431a7069d3dae7bd3f78143304373d4d275622b",
+   "digest": "e1f6fff828410dce9ca788dfa80f4e273572fd09295e4586b17a86a93a9d9afc",
    "definitions": {
     "Spot.FilePart.check": "b43db85f5221d8c9330fa6c8e3e548ba6b71e7b630fbef160ddf2d07be1f5be7",
     "Spot.FilePart.header": "8e9ea717e9d6cae26d9e963c82199b449b73c4382a95af621b56765261f23851",
     "Spot.FilePart.headerLine": "05dfe70642dcf5f5e5b724f928d0ad0a1533259a80c3bbb13d45ab4186f45e57",
     "Spot.FilePart.indicesOf": "085c75a2a61b50367b39639d7be7cdbbd6ea39b32c5ce9d39f0372cbafddbcf6",
-    "Spot.FilePart.sizes": "bd1724aa8e2d360308516c3e9fd18819eaceab0c6adb6d9489fd8f6814bf8e98",
+    "Spot.FilePart.sizes": "ddf74645de6b2255a503b415c5895fde29639c3ccc8e10fbe3e0e60165514e70",
     "Spot.FilePart.unitIndices": "87be59c6972407c3514a4c8d8b5a75bf5a54e09c58677168b0386fdcf9fdbe1f",
-    "Spot.FilePart.why": "21271d9ead07db9c310a3d500e62ceb909be11d139adb75f9e663549e7a88374"
+    "Spot.FilePart.why": "7ba0618f96c8cc339b38eef6b349dc82306a9cf22a17d06d14256e6f83da2d9c"
    }
   },
   "Spot.HistoryTable": {
@@ -54579,7 +54583,7 @@
    }
   },
   "Spot.OneStageZkStatement": {
-   "digest": "2de28ed09f09282e4761bb68a2d24f95d27162ca8bbd1638cd2d6f06ce816e83",
+   "digest": "4b9b4907f803089f71caf7cf3db7b04909e8ec108f43898bcb3263b92af6be37",
    "definitions": {
     "Spot.OneStageZk.COMMITTED": "d33728ad7198a816ee639ced18dc2e64d05f1b2b6f5f7ae08c7797f03bea2c2c",
     "Spot.OneStageZk.Evidence": "f5fc59dc0b4a0d0d0732da27e636afe6ec207cbbf2bbe5666d18c048c5459e52",
@@ -54591,7 +54595,7 @@
     "Spot.OneStageZk.INPUT_MEMBER": "e7a19195d366708a67d6093c55d97b69cb6f54f54880b1fc735f4724f21f8a11",
     "Spot.OneStageZk.KEY_PARAMS": "6528629901d377f3e67f18b8717bd7944ccabefb1ae78f87bfb1dcc503fbd407",
     "Spot.OneStageZk.MEMBERS_KEYS": "4e3114b3d0b1b9a8def883b89a26ab1a219c19eecda92e39b22c870d0caf1dda",
-    "Spot.OneStageZk.MEMBER_STRATA": "33c312185b16fc3e2469f5c5fe000d13b40766a0b203c61cfbe211932d1cdae5",
+    "Spot.OneStageZk.MEMBER_STRATA": "331431195d430ddc06e53ca49fc1b5d00150a51277adc3e5a98b2b0c6e14fac4",
     "Spot.OneStageZk.MEMBER_UNITS": "851b92333768395301269b055469be04d07747aff33dc7e2e9a344ef557578fb",
     "Spot.OneStageZk.Member": "438d2f0ccacb3b2be9c14d3f916c837e4ce5b42a6efce589d08019d6c4202f61",
     "Spot.OneStageZk.Member.blockHeld": "696b80368839bb623e00982f232158b6f8b426e1463c2f2ff2e9ec534aefadd1",
@@ -54606,7 +54610,7 @@
     "Spot.OneStageZk.Member.own": "ee79c077cf8f91a2421f0d36f2897c11fb80453c93ac8782ad49dd76f120b6b8",
     "Spot.OneStageZk.Member.population": "f242ad4cce887a4ec7fc27e862f4ae6a2a6c1dff31fd72116e958fe68ade8fc4",
     "Spot.OneStageZk.Member.reads": "dbef553a6cb4dd11533046367b5d573273ad6efa6aee9b34a810dae974917379",
-    "Spot.OneStageZk.Member.sizes": "83d83de467d70df47e36f1a49d7893540b0cbc5d3c5811e67df7b4b2059a8fdf",
+    "Spot.OneStageZk.Member.sizes": "21fefefdc972e16fdfc52dfe9b18941100df10ca75001a739ccafca945775394",
     "Spot.OneStageZk.Member.slice": "2a3c790d5a655d8876ca9a414792460781acb34bfcecb4e73922cac83cb1cbdb",
     "Spot.OneStageZk.Member.statement": "752ef11cdf99b5288274f00f71189748882f145c5b728bfef18d30777834f959",
     "Spot.OneStageZk.Member.units": "dd005d06e519bda7d52b15749294ce030cd25dafbc83f4b5787d56fb77384d8d",
@@ -54630,7 +54634,7 @@
     "Spot.OneStageZk.Own.programJ": "def67830f97303f382d69ea9a3d6f478e9f4a96475981797ed834362a935ee2f",
     "Spot.OneStageZk.Own.pub": "b9e7bb9f98dedb4dda8f8126c8c3952b3a3a9688e7ee5b90759fcd71009c823a",
     "Spot.OneStageZk.Own.registered": "d63d5aca1fac094ecc83a064b9f4519b8ece8659d966c581ceef81aef46c904a",
-    "Spot.OneStageZk.POPULATION_ORDER": "178cd2bc9356770b37dbacb0aa69001b2db46f18bc0a84d496d9a9a0e0919c98",
+    "Spot.OneStageZk.POPULATION_ORDER": "23374a44773860eb5796dcbabecdcb802f868c5045de3ebbecf67d979952a1dc",
     "Spot.OneStageZk.POPULATION_WHY": "875f6d1c99951c4e0dc16bf8542cfc7ee93e493e5553105a359db0752a0f6d14",
     "Spot.OneStageZk.PROTOCOL": "65f08628cab0480576e756974a953d81851f0764f47d01b4f862b32bb8d71e0c",
     "Spot.OneStageZk.Params": "fb36069bfba09757ba20fd527db10ee0fae2655b3fab8e74c57bc7de1d8a109f",
@@ -54726,7 +54730,7 @@
     "Spot.OneStageZk.paramsEitherOfJson": "213ef7c84c3d49c47d7ef3d7d8973adb37bda153277f183939d287ae27026c6d",
     "Spot.OneStageZk.paramsOfJson": "be45fbb885da3e321cc609663337e0a8b10eac3b17fb61e2e99733f36a711911",
     "Spot.OneStageZk.paramsParsed": "c72fec4d65061a865e417d08f922795abcacea28d0e346a2fba21eeb8dbada40",
-    "Spot.OneStageZk.popHeld": "2d46a288bac5e0bc06466dabf75b87deda5b40a38b2fdc9dc09077e1e70b4317",
+    "Spot.OneStageZk.popHeld": "6fa7b9673eb94d9f9cbe6a4810066f01c7fe9195de3cbdefa37eb572895b5362",
     "Spot.OneStageZk.portTreeHeld": "5c8b94898f621c78b775d6b33238fcd4a47a91ea1d68870cfaa3449f6623cb58",
     "Spot.OneStageZk.printedSize": "21773a089e602e511fa7324868a990d5499b94c52cff27aef4fb036abe58a528",
     "Spot.OneStageZk.programDigest": "e53b161f14ef403e7f12b43c0df51b1ed4e8f3cf5439480049df021737d6f9d3",
@@ -54819,6 +54823,15 @@
     "Spot.Partition.within": "d7ead80fc7016852fb84436c8b8071d2a6d5b1055d65993535dde806cf41683e",
     "Spot.Partition.wordCalls": "d2f25e49f9dcbfe2b5dc94bc00a5b5a56acce73ecd47a7620b540b5c083f48e1",
     "Spot.Partition.wordGates": "db7c5ff9fcd84deb3cf9c6df63fa5e82fd15999ca9b029f8e0cdf8dbabe6cfee"
+   }
+  },
+  "Spot.PopOrder": {
+   "digest": "873027d68a9f3f476f802392157335199021aea598568497b5951b118d8cbd35",
+   "definitions": {
+    "Spot.Slots.chain": "6afa44157fc5c8fcc9a93e207080aef44493109175d2c02b027f3a6ff0a04e6c",
+    "Spot.Slots.popTiles": "769e57bdc1562a002bd2d5c3e159ba907c23a78229fec59e233689be3eea3caf",
+    "Spot.Slots.segsOf": "09e70c1ca669080a475625b1b810ff8adb7a48797a48f933094da6336732da5e",
+    "Spot.Slots.tilesTo": "7d561a4be39afd570060aaf2e363b90eeb98a6789cbae7720b101110f492135f"
    }
   },
   "Spot.Program": {
@@ -54972,7 +54985,7 @@
    }
   },
   "Spot.Run": {
-   "digest": "2b0d5d2f138645d5814a026618e17d185fa149f73056c6178e45af53d3ffb1c8",
+   "digest": "4a05e7cfcc9e8c6126b7967e793798787bc5c86bb6471fff76b682341aacb8d5",
    "definitions": {
     "Spot.Run.Input": "b418a756d28ea7c4bc7418709bb52f703d7c3a72295f0e9920a261f139c47f3e",
     "Spot.Run.Input.challenger": "d264406f6280f6c3d0c31fc3d1cb5c9cd461fe2293eff0b3d1eaeffd04289015",
@@ -55023,9 +55036,10 @@
     "Spot.Run.interiorAudit": "fb271fc4f1d0cf6a86c2181d87918c75e0be9ceb9e563f3fab3e5ac3afb13d5c",
     "Spot.Run.interiorRunOk": "63aaade22f918514138f72cf82f99ad03cc23bed7859144adc01a4134048b3d0",
     "Spot.Run.interiorSteps": "40f8a5698dbcce6763f8fdfdf089a231119943a7df820e7358a0a1364aa0f6d6",
+    "Spot.Run.popFor": "e05cb9486be84315fedcf4da25eaba89ddbab8b0be3ade3484e69973cf270c70",
     "Spot.Run.readOf?": "9bfc496909d01f5c49efd6092eeca734f3f12d29452e743d975e5566464075cb",
     "Spot.Run.receipt": "5c2b2f50483c5a64c395685b0710da30383b5644afe46cf77788593f306b4199",
-    "Spot.Run.run": "3eead46959bae1309466d1832f6c26123c6caf6371ede5f3bb6b2291a87fb25c",
+    "Spot.Run.run": "f26de08208537e149fab5a23b62b4ee85d97006baa89a89ff79661f03b76a215",
     "Spot.Run.secondStage": "2f7da01cc6d861681ec684292ddaabdbd6a4b910ba30942b082723c0eb61775f",
     "Spot.Run.tableEntry?": "150887fc526adf489fd90eac03b3d42322e1e41aaecfd19beff49118cb70fdf6",
     "Spot.Run.tablesServed": "bcb6e6d655f0622162a27664377677f98840335188ea073c4b0e0b632764fa80",

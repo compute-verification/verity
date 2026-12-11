@@ -313,10 +313,11 @@ noncomputable def design (k : Fin w.ms.length) : SamplingDesign (w.ms.get k).n w
   Ω := w.L.Ω
   draw ω := (w.ms.get k).part (w.L.draw ω)
 
-/-- The sampling design's own miss of a set `B` of the population's proof blocks, `P_a(B)` of `oneStageOf samplingDesign` on the strata
-`ns`. -/
+/-- The sampling design's own miss of a set `B` of the population's proof blocks, `P_a` of `oneStageOf samplingDesign` on
+the strata `ns` at `B`'s slots in its order of the units (`Bridge.slotsOf`, `Bridge.slotOrder`). -/
 noncomputable def pa (B : Finset (Fin w.nJ)) : ℝ :=
-  (Properties.Spot.oneStageOf w.samplingDesign).Pa w.ns (B.map Fin.valEmbedding)
+  (Properties.Spot.oneStageOf w.samplingDesign).Pa w.ns
+    (Bridge.slotsOf (Bridge.slotOrder w.samplingDesign w.nJ) (B.map Fin.valEmbedding))
 
 /-- The members' knowledge and binding terms, `Σ_m (ε_ks,m + ε_bind,m)`, each at its part's sampling design. -/
 noncomputable def eps : ℝ≥0∞ := ∑ k, ((w.ms.get k).epsKs (w.design k) + (w.ms.get k).link (w.design k))

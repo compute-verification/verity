@@ -45,8 +45,9 @@ The Flock session's units, read as the sampling claims' statement, partition, co
   `(⊕ a) ∧ (⊕ b)` is three gates (the two XORs, then their AND), every other gate one. An input gate the constants
   `κ` fix to `b` is the constant `.const b`, public circuit structure, which a proof block reads with no opening. Wire
   `g` sits at `posOf C g`, its last gate.
-* `partOf P κ ns`: one class, the population, in strata of sizes `ns`, each a run of consecutive slots
-  (`List.splitLengths`). Slot `u` (`blockOf`) is unit `u`'s lowered gates (`unitGates`), then the position of each
+* `partOf P κ ord ns`: one class, the population, in strata of sizes `ns`, each a run of consecutive slots
+  (`List.splitLengths`). Slot `v` is the unit `u` at place `v` of `ord` (`blockAt`), the strata's units in order, and
+  holds `blockOf P κ u`: unit `u`'s lowered gates (`unitGates`), then the position of each
   input row `u` owns (`insOf`): an input gate the constants `κ` don't fix, whose first reader is `u` (`owner`). **An
   input row is checked with the unit that owns it**, as the deployed verifier opens it: its session (`HmRow.drawn`)
   opens only the rows its sampled proof blocks read, and registration opens none. An input no unit reads is in no slot.
@@ -112,11 +113,15 @@ def insOf {C : Verity.Boolean.Circuit} {n : ℕ} (P : Partition C n) (κ : Fin C
 def blockOf {C : Verity.Boolean.Circuit} {n : ℕ} (P : Partition C n) (κ : Fin C.N → Option Bool) (u : Fin n) : List ℕ :=
   unitGates P u ++ (insOf P κ u).map (posOf C)
 
-/-- **The partition**: the population, in strata of sizes `ns`, each a run of consecutive slots, with slot `u` unit
-`u`'s proof block `blockOf P κ u`. -/
-def partOf {C : Verity.Boolean.Circuit} {n : ℕ} (P : Partition C n) (κ : Fin C.N → Option Bool) (ns : List ℕ) :
+/-- Unit `u`'s proof block `blockOf P κ u`; none past the population. -/
+def blockAt {C : Verity.Boolean.Circuit} {n : ℕ} (P : Partition C n) (κ : Fin C.N → Option Bool) (u : ℕ) : List ℕ :=
+  if h : u < n then blockOf P κ ⟨u, h⟩ else []
+
+/-- **The partition**: the population, in strata of sizes `ns`, each a run of consecutive slots, with slot `v` the
+proof block `blockOf P κ u` of the unit `u` at place `v` of `ord`, the strata's units in order. -/
+def partOf {C : Verity.Boolean.Circuit} {n : ℕ} (P : Partition C n) (κ : Fin C.N → Option Bool) (ord ns : List ℕ) :
     Claims.Sampling.Partition :=
-  ⟨[ns.splitLengths ((List.finRange n).map (blockOf P κ))]⟩
+  ⟨[ns.splitLengths (ord.map (blockAt P κ))]⟩
 
 /-- **The design**: the population sampled by the one-stage design `r`. -/
 def designOf (r : Claims.Sampling.OneStage) : Claims.Sampling.Design := ⟨[r]⟩
