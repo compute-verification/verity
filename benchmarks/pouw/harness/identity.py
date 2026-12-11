@@ -100,7 +100,7 @@ def check_card(name: str, capability: str, sms: int, driver: str) -> dict:
     `sm.count` SMs, and a driver no older than the `driver_min` of that file's `[[toolkit]]` gate for `TOOLKIT`. The
     build target is the card's `arch`."""
     # here: loading the harness needs the standard library alone
-    from verity.device import gpu_card_reporting, load_architecture, number, skus
+    from verity.site.device import gpu_card_reporting, load_architecture, number, skus
 
     try:
         card = gpu_card_reporting(name, directory=CARD_FILES)

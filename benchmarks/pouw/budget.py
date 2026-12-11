@@ -134,14 +134,14 @@ class Family:
 
     @functools.cached_property
     def card_file(self) -> dict:
-        from verity.device import gpu_card_called
+        from verity.site.device import gpu_card_called
 
         return gpu_card_called(self.card, directory=CARD_FILES)
 
     @property
     def device(self) -> str:
         """The machine model's device: the card's architecture without its suffix (``sm_90a`` is ``sm_90``)."""
-        from verity.device import compute_capability
+        from verity.site.device import compute_capability
 
         major, minor = compute_capability(self.card_file)
         return f"sm_{major}{minor}"

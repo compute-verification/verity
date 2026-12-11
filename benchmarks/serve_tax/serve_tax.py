@@ -2218,6 +2218,13 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
             w = send(next(iter(passes or rates)), "warm", out / "warm", None, warm=True)
             finished += w["requests"] - w["unfinished"]
             print(f"[serve-tax] warm-up: {w['requests']} requests, unfinished {w['unfinished']}", flush=True)
+        # before the passes, so a job stopped among them keeps it
+        if getattr(a, "mtp_probe", False):
+            import mtp_probe
+
+            meta["mtp_probe"] = mtp_probe.probe(port, model.served, out / "mtp_probe", SAMPLED)
+            (out / "meta.json").write_text(json.dumps(meta, indent=1))
+            print(f"[serve-tax] MTP probe: {json.dumps(meta['mtp_probe'])}", flush=True)
         for rep, name in ((r, n) for r in range(1, a.reps + 1) for n in passes or rates):
             need = stop_before(meta["loads"], name, None if stop_at is None else stop_at - time.time())
             if need is not None:
@@ -2251,11 +2258,6 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
             print(f"[serve-tax] {name} rep {rep}: {m['requests']} requests {at}, wall {m['wall_s']} s, "
                   f"unfinished {m['unfinished']}, unserved {m['unserved']}", flush=True)
             finished += m["requests"] - m["unfinished"]
-        if getattr(a, "mtp_probe", False):
-            import mtp_probe
-
-            meta["mtp_probe"] = mtp_probe.probe(port, model.served, out / "mtp_probe", SAMPLED)
-            print(f"[serve-tax] MTP probe: {json.dumps(meta['mtp_probe'])}", flush=True)
         if "boundary_rows" in arm.plugin:
             meta["boundary_commits"] = await_commits(srv, finished, a.commit_wait_s)
             print(f"[serve-tax] boundary commits: {meta['boundary_commits']}", flush=True)
@@ -5092,7 +5094,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="a recording arm's record for each pass in turn, the list repeated over the reps "
                         "(servetax_plugin.RecordModes: off, full, lean), so one engine reads the record's cost")
     r.add_argument("--mtp-probe", action="store_true",
-                   help="after the passes, the speculative decoder's acceptance greedy and sampled on chat and on "
+                   help="before the passes, the speculative decoder's acceptance greedy and sampled on chat and on "
                         "random-token prompts, with the target's probabilities (mtp_probe.py), into mtp_probe/")
     r.add_argument("--lifetime", type=int, metavar="K",
                    help="this server lifetime's number among the arm's in the job, from 1 (run.sh's LIFETIMES): a cost "

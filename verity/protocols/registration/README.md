@@ -7,7 +7,7 @@ Its Lean check is `verifier/lean/` (the Lake package `core_registration`: `Regis
 also holds registration's check on the Site (`RegistrationLog/SiteCheck.lean`: each site entry's checks and refusal,
 the inventory a log is held to, the log's head and its check, over the Site, `../../site/lean/CoreSite.lean`),
 with their guards (`RegistrationLog/SiteV2Guards.lean`), and serves the Site's port (`site-difftest`, `RegistrationLog/SiteDifftest.lean`), which its suite
-(`verifier/lean/tests/test_site_difftest.py`) holds to `verity.device`.
+(`verifier/lean/tests/test_site_difftest.py`) holds to `verity.site.device`.
 
 ## The registration log (`verifier/lean/RegistrationLog.lean`)
 

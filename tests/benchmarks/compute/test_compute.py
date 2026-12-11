@@ -631,7 +631,7 @@ def test_each_measurement_names_the_served_model_then_the_card_the_record_says_i
 
 def site_of(sku: str, devices: int):
     """A registered site of one host with `devices` cards of `sku`, each naming the sheet its card file gives."""
-    from verity import device as S
+    from verity.site import device as S
     sheet = S.Sheet.of_file(S.load_card(sku, directory=CARD_FILES))
     locs = [S.Loc("site", "site"), S.Loc("host", "host", "site")]
     locs += [S.Loc(f"gpu{i}", "device", "host", sheet=sheet.digest()) for i in range(devices)]
@@ -672,7 +672,7 @@ def test_a_card_whose_tensor_clock_is_no_ceiling_has_its_capacity_at_the_ceiling
 
 
 def test_capacity_refuses_hardware_it_cannot_read_a_peak_off(tmp_path):
-    from verity import device as S
+    from verity.site import device as S
     with pytest.raises(C.Unreadable, match="the registered hardware holds no device"):
         C.capacity(S.Site(), Fraction(1))
     one = h200_site(1)

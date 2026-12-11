@@ -800,7 +800,7 @@ def test_no_ternary_sum_reaches_the_sentinels():
 
 
 def test_every_shapes_operand_sets_pass_twice_the_l2():
-    from verity.device import load_card, number
+    from verity.site.device import load_card, number
 
     l2 = int(number(load_card("rtx-pro-6000-server", directory=I.CARD_FILES)["store"]["l2"]))
     fams = list(B.FAMILIES.values())

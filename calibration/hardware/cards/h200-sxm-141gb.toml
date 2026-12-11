@@ -22,7 +22,7 @@ nodes = "two H200 nodes (art:72daa20de42c, art:28ff838a63c9: identical apart fro
 count = { value = 132, unit = "SM", mark = "ceiling", source = "H100 whitepaper V1.04 Table 3 (H100 SXM5: 132 SMs; the H200 is the same GH100 with HBM3e)" }
 warps = { value = 64, unit = "warp/SM", mark = "ceiling", source = "CUDA C++ Programming Guide 12.9 section 18.2 Table 28, 'Maximum number of resident warps per SM', CC 9.0: 64 (and 2048 resident threads, 32 a warp); store.reg_extra counts its uniform registers and predicates at this many" }
 
-# The clocks, in MHz. default names the reading of the tensor's clock (verity.device.READINGS: sm or tensor) that
+# The clocks, in MHz. default names the reading of the tensor's clock (verity.site.device.READINGS: sm or tensor) that
 # every figure of the card is stated at unless it names the other: the higher tensor ceiling (CMP-438), where
 # readings(card) is largest.
 [clock]

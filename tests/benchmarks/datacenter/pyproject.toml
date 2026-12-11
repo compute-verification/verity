@@ -19,7 +19,7 @@ pythonpath = ["../../../benchmarks/datacenter"]
 markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 
 [tool.verity.tests]
-# examples.py reads the RTX PRO 6000 node's file and its cards through verity.device (load_node reads every card), and
+# examples.py reads the RTX PRO 6000 node's file and its cards through verity.site.device (load_node reads every card), and
 # its figures through the session's sheets (which list every node file); the served circuits' Definitions
 # (`verity_vllm.definitions`) its tests import, with the package they sit in
 inputs = ["calibration/hardware/cards", "calibration/hardware/nodes", "calibration/hardware/architectures",

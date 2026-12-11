@@ -12,7 +12,7 @@ import pytest
 import summarize as S
 from verity_bench import kit
 
-from verity.device import load_card
+from verity.site.device import load_card
 
 SECS = 1.2
 R_1830 = 132 * 4096 * 1830e6

@@ -462,7 +462,7 @@ def target(card: str, directory: Path | None = None) -> tuple[str, int]:
     """(short, TK_SM) of the card the kit finds for `card`, the name nvidia-smi gives the GPU (`kit.card_short`,
     `kit.card_arch`, in `directory` or the kit's), TK_SM its architecture file's capability's digits; refused, naming why,
     for a card no record holds or an `arch` tensor_kinds.cu has no forms for."""
-    from verity.device import load_architecture
+    from verity.site.device import load_architecture
     from verity_bench import kit
 
     short, arch = kit.card_short(card, directory=directory), kit.card_arch(card, directory=directory)

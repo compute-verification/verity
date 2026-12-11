@@ -31,7 +31,7 @@ roots = ["RegistrationLog", "RegistrationLog.SiteV2Guards"]
 name = "core-registration"
 root = "RegistrationLog.Main"
 
-# The Site's port (`CoreSite`), which `tests/test_site_difftest.py` holds to `verity.device`.
+# The Site's port (`CoreSite`), which `tests/test_site_difftest.py` holds to `verity.site.device`.
 [[lean_exe]]
 name = "site-difftest"
 root = "RegistrationLog.SiteDifftestMain"

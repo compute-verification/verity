@@ -17,6 +17,7 @@ from verity_vllm.definitions.registry.sparse_mla_trtllm import (
     SparseMlaTrtllm,
     ctas_kv,
 )
+from verity_vllm.engine.profiles.family_facts import PY_ENTRIES
 from verity_vllm.observe.events import ViewDesc
 from verity_vllm.observe.fold.patterns.dsa_cache import (
     SERVED_Q_SCALE,
@@ -43,7 +44,7 @@ from verity_vllm.observe.fold.resolver import (
 )
 from verity_vllm.observe.fold.tree import TreeNode
 
-CUTE_Q_OP = "py.fused_q_cutedsl.default"
+CUTE_Q_OP = PY_ENTRIES["fused_q"]["op"]
 TRTLLM_MLA_OP = "py.trtllm_batch_decode_with_kv_cache_mla.default"
 
 

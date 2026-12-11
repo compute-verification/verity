@@ -286,7 +286,7 @@ phi() {
   CUDA_VISIBLE_DEVICES='' "$PY" -c '
 import json, sys
 from pathlib import Path
-from verity.device import load_card, number
+from verity.site.device import load_card, number
 from verity_vllm import TargetProfile
 from verity_vllm.engine.served_seed import DEFAULT_SEED
 sms = int(number(load_card(sys.argv[5], directory=Path(sys.argv[4]))["sm"]["count"]))

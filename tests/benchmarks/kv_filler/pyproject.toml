@@ -10,5 +10,5 @@ inputs = ["verity/protocols/accounting/memory/poub/prover/word_codec/kv.py", "ve
           "verity/protocols/accounting/memory/poub/verifier/__init__.py", "verity/protocols/accounting/memory/poub/verifier/codec.py",
           "verity/commitments", "verity/commitments/crypto",
           "verity/protocols/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/memory/__init__.py", "verity/protocols/accounting/memory/poub/__init__.py",
-          # bench.py's launch grids read the RTX PRO 6000's sm.count from its card through verity.device
-          "calibration/hardware/cards/rtx-pro-6000-server.toml", "verity/device.py", "verity/channel.py", "benchmarks/kv_filler"]
+          # bench.py's launch grids read the RTX PRO 6000's sm.count from its card through verity.site.device
+          "calibration/hardware/cards/rtx-pro-6000-server.toml", "verity/site/__init__.py", "verity/site/device.py", "verity/channel.py", "benchmarks/kv_filler"]

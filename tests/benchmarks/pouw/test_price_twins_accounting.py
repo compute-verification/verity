@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from verity.device import load_card, number
+from verity.site.device import load_card, number
 from verity.protocols.accounting.compute.pouw.verifier.protocol import Matmul, Shape
 from verity.protocols.accounting.compute.pouw.prover.schemes import get
 from verity.protocols.accounting.compute.pouw.prover.schemes import pearl_c as C

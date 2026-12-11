@@ -54,7 +54,7 @@ CARDS = Path(__file__).resolve().parents[1] / "hardware" / "cards"
 
 def tensor_reading(sku: str, fmt: str, reading: str = "tensor") -> float:
     """The card `sku`'s dense peak of `fmt` in flop/s at its clock reading `reading` (`clock.tensor` or `clock.sm`), named: two
-    flops a MAC of verity.device's `rate(card, fmt=fmt, mhz=clock.<reading>)`, read by path, since a pod's python may have no
+    flops a MAC of verity.site.device's `rate(card, fmt=fmt, mhz=clock.<reading>)`, read by path, since a pod's python may have no
     `verity`."""
     card = tomllib.loads((CARDS / f"{sku}.toml").read_text(encoding="utf-8"))
 

@@ -50,11 +50,11 @@ def test_work_outside_the_designs_products_is_refused(census):
 
 
 def test_only_the_machine_models_own_family_has_an_approved_f_max():
-    """The default sheet is the machine model's own family's, at its card's `clock.sm` (`verity.device.load_card`);
+    """The default sheet is the machine model's own family's, at its card's `clock.sm` (`verity.site.device.load_card`);
     every other family `headline.toml` names is refused by name, its f_max not approved."""
     import tomllib
 
-    from verity.device import load_card, number
+    from verity.site.device import load_card, number
     from verity_machine_model.model import CARD_FILES, DATA, data_device
 
     sku = tomllib.loads((DATA / "model.toml").read_text())["card"]

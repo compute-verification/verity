@@ -70,7 +70,7 @@ def capability(arch: str) -> str:
     """``arch``'s compute capability, from its architecture file."""
     root = HERE.parents[2]
     sys.path[:0] = [str(root), str(root / "tools" / "config")]
-    from verity.device import load_architecture
+    from verity.site.device import load_architecture
 
     return load_architecture(arch, directory=root / "calibration" / "hardware" / "architectures")["capability"]
 

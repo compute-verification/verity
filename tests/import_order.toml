@@ -19,11 +19,11 @@ order = [
     ["verity/commitments"],
     ["verity/protocols/proof/flock/verifier"],
     ["verity/protocols/interface"],
-    ["verity/site"],
+    ["verity/site/lean"],
     ["verity/protocols/accounting/verifier"],
     ["verity/circuits/call_scope.py", "verity/circuits/charge", "verity/circuits/cross_call.py", "verity/circuits/tiny.py", "verity/circuits/word.py"],
     ["verity/channel.py", "verity/build.py", "verity/party.py", "verity/protocol.py", "verity/runtime"],
-    ["verity/device.py"],
+    ["verity/site/device.py"],
     ["verity/protocols/accounting/scheme.py"],
     ["verity/commitments/periods"],
     ["verity/protocols/proof/spot"],
@@ -351,19 +351,6 @@ loads = [
 [[place]]
 paths = [
     "verity/commitments/randomness",
-]
-
-[[place]]
-paths = [
-    "verity/device.py",
-    "tests/verity/tests/test_device.py",
-]
-trusted = true
-loads = [
-    "verity/channel.py",
-]
-reaches = [
-    "verity/channel.py",
 ]
 
 [[place]]
@@ -885,11 +872,11 @@ paths = [
 trusted = true
 loads = [
     "verity/channel.py",
-    "verity/device.py",
+    "verity/site/device.py",
 ]
 reaches = [
     "verity/channel.py",
-    "verity/device.py",
+    "verity/site/device.py",
 ]
 
 [[place]]
@@ -941,4 +928,17 @@ loaded_by = [
     "verity/protocols/policy/training_detection/inference_only/scheme.py",
     "verity/protocols/proof/spot/prover/workload.py",
     "verity/protocols/proof/spot/scheme.py",
+]
+
+[[place]]
+paths = [
+    "verity/site/device.py",
+    "tests/verity/tests/test_device.py",
+]
+trusted = true
+loads = [
+    "verity/channel.py",
+]
+reaches = [
+    "verity/channel.py",
 ]

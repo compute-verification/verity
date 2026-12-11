@@ -2370,7 +2370,7 @@
     {"file": "verity/commitments/randomness/Randomness.lean", "count": 8},
     {"file": "verity/commitments/randomness/lakefile.toml", "count": 2},
     {"file": "verity/build.py", "count": 9},
-    {"file": "verity/device.py", "count": 6},
+    {"file": "verity/site/device.py", "count": 6},
     {"file": "verity/protocol.py", "count": 17},
     {"file": "verity/protocols/proof/flock/prover/live/src/wide_leaf.rs", "count": 6},
     {"file": "verity/protocols/proof/flock/prover/python/verity_flock/rec_outer.py", "count": 1},
