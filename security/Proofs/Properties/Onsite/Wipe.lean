@@ -51,7 +51,7 @@ theorem lastHeld_wipe {P : Protocol} {pp : WipeSpec.Params} {x : Json} {d : Devi
     (fun _ _ _ h _ _ hl => ⟨_, by simp, lastHeld_skip hl (by rfl)⟩) _ _ _ _ _ _ hl
   have hl := lastHeld_skip (lastHeld_skip hl (by rfl)) (by rfl)
   rw [LastHeld, if_pos (by rfl)] at hl
-  obtain ⟨-, -, -, hl⟩ := hl
+  obtain ⟨-, _, -, hl⟩ := hl
   obtain ⟨h₀, hs₀, hl⟩ := lastHeld_foldr (WipeSpec.read pp) 2
     (fun _ _ _ h _ _ hl => ⟨_, by simp, lastHeld_skip (lastHeld_skip hl (by rfl)) (by rfl)⟩) _ _ _ _ _ _ hl
   have hl := lastHeld_skip (lastHeld_skip hl (by rfl)) (by rfl)
@@ -61,7 +61,7 @@ theorem lastHeld_wipe {P : Protocol} {pp : WipeSpec.Params} {x : Json} {d : Devi
     simp [hs₀, hs₁, WipeSpec.recordAt, WipeSpec.readAt, WipeSpec.ackAt, WipeSpec.FILL_AT] <;> omega
   have hbe := lastHeld_bytes d _ _ _ _ _ _ _ hl (WipeSpec.recordAt pp + 2) (by rw [Array.size_push, hsz]; omega)
   rw [LastHeld, if_pos (by rfl)] at hl
-  obtain ⟨-, -, -, hl⟩ := hl
+  obtain ⟨-, _, -, hl⟩ := hl
   rw [LastHeld] at hl
   obtain ⟨-, rfl, hc⟩ := hl
   refine ⟨s, e, hs, ?_, ?_, ?_, hc⟩
