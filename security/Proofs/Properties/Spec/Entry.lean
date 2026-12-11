@@ -27,7 +27,7 @@ open Properties.Spec.Loop
 
 /-- **`S` on another statement under its own id is sound where `S` is**, on the statement `each` gives. -/
 def OnSound : Prop :=
-  ∀ (S : Spec) {X : Type} (each : X → S.Statement) (pp : S.Params) (x : X) (device : Party → Nat → Device)
+  ∀ (S : Spec) {X : Type} (each : X → S.Statement) (pp : S.Params) (x : X) (device : Party → Nat → Capabilities)
     (fuel : Nat) (G : Run → Prop) (δ : ENNReal),
     S.SoundFor pp (each x) device fuel G δ → (S.on S.id each).SoundFor pp x device fuel G δ
 
@@ -42,13 +42,13 @@ theorem onSound : OnSound := fun _ _ _ _ _ _ _ _ _ h => h
 parameters and the statement `each` gives. -/
 def TakingSound : Prop :=
   ∀ (S : Spec) {P X : Type} (each : P → X → Flock.V (S.Params × S.Statement)) (pp : P) (x : X) (pp' : S.Params)
-    (x' : S.Statement) (device : Party → Nat → Device) (fuel : Nat) (G : Run → Prop) (δ : ENNReal),
+    (x' : S.Statement) (device : Party → Nat → Capabilities) (fuel : Nat) (G : Run → Prop) (δ : ENNReal),
     each pp x = .ok (pp', x') → S.SoundFor pp' x' device fuel G δ → (S.taking S.id each).SoundFor pp x device fuel G δ
 
 /-- **Where `each` refuses, `S` taking from it is sound for every property at 0.** -/
 def TakingRefused : Prop :=
   ∀ (S : Spec) {P X : Type} (id : String) (each : P → X → Flock.V (S.Params × S.Statement)) (pp : P) (x : X)
-    (why : String) (device : Party → Nat → Device) (fuel : Nat) (G : Run → Prop),
+    (why : String) (device : Party → Nat → Capabilities) (fuel : Nat) (G : Run → Prop),
     each pp x = .error why → (S.taking id each).SoundFor pp x device fuel G 0
 
 theorem build_taking (S : Spec) {P X : Type} (each : P → X → Flock.V (S.Params × S.Statement)) (pp : P) (x : X)
@@ -83,7 +83,7 @@ theorem takingRefused : TakingRefused := by
   exact soundForMono (S.taking id each) pp x device fuel _ G 0 0 (fun _ h => False.elim h) le_rfl h₀
 
 /-- Where the verifier's walk of `O.also extra` accepts, its walk of `O` accepts at the same place. -/
-theorem walk_also (d : Device) (extra : View Unit → Flock.V Unit) {W : Type} (O : Order W) :
+theorem walk_also (d : Capabilities) (extra : View Unit → Flock.V Unit) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits) (place : Nat),
       (O.also extra).walk .verifier d id parties () M h w = .output [] place (.ok ()) →
         O.walk .verifier d id parties () M h w = .output [] place (.ok ()) := by

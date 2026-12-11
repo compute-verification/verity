@@ -18,7 +18,7 @@ open Core Properties.Spec.Loop
 
 namespace Core.Spec.AllSim
 
-theorem entryMove_outside (E : (S : Spec) × S.Params × S.Statement) {j a : Nat} (h : a ≠ j) (M : Log) (d : Device) :
+theorem entryMove_outside (E : (S : Spec) × S.Params × S.Statement) {j a : Nat} (h : a ≠ j) (M : Log) (d : Capabilities) :
     entryMove E j (M.outside a) d = entryMove E j M d := by
   simp only [entryMove, Log.inside_outside h]
 
@@ -29,8 +29,8 @@ theorem ahead_cons (j : Nat) (m : Move) (ms : List (Nat × Move)) :
 
 /-- **The list verifier's move**: the first entry's move its walk does not go on past, and else, where an entry
 waits, a wait. -/
-theorem walk_runs_last (d : Device) (check : View Unit → Flock.V Unit) :
-    ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statement specs) {W : Type}
+theorem walk_runs_last (d : Capabilities) (check : View Unit → Flock.V Unit) :
+    ∀ (specs : List Spec) (pps : Specs.Params specs) (xs : Specs.Statements specs) {W : Type}
       (input : W → Specs.Input specs) (sid : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits),
     let r := (Specs.runs specs pps xs input (.last check)).walk .verifier d sid parties () M h w
     let ms := ((entries specs pps xs).zipIdx h.size).map fun (E, j) => (j, entryMove E j M d)
@@ -92,14 +92,14 @@ theorem walk_runs_last (d : Device) (check : View Unit → Flock.V Unit) :
       simp only [passes, Bool.false_eq_true, ite_false, Option.some.injEq, reduceCtorEq, false_implies, and_true]
       exact fun m hm => hm ▸ hr
 
-theorem step_kept {W : Type} (m : Message W) (d : Device) (kept : String → Option ByteArray) (id : String)
+theorem step_kept {W : Type} (m : Message W) (d : Capabilities) (kept : String → Option ByteArray) (id : String)
     (parties : List Party) (M : Log) (h : Held) (hk : kept id = d.kept id) :
     m.step .verifier { d with kept } id parties () M h = m.step .verifier d id parties () M h := by
   unfold Message.step
   simp only [hk]
 
 /-- The walk reads its device's store only under the ids its order names. -/
-theorem walk_kept (d : Device) (kept : String → Option ByteArray) {W : Type} (O : Order W) :
+theorem walk_kept (d : Capabilities) (kept : String → Option ByteArray) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits),
     (∀ i, i = id ∨ Names i O → kept i = d.kept i) →
     O.walk .verifier { d with kept } id parties () M h w = O.walk .verifier d id parties () M h w := by
@@ -178,7 +178,7 @@ theorem inside_map (L : Log) (k : Nat) (f : Entry → Nat) :
       · subst hj; simp_all
       · simp_all
 
-theorem holdsAt_entry (device : Party → Nat → Device) (σL σS : State) (k : Nat)
+theorem holdsAt_entry (device : Party → Nat → Capabilities) (σL σS : State) (k : Nat)
     (hsh : shared σS.run.log = shared (σL.run.log.inside k)) (har : ∀ t, σS.arrival t .verifier = σL.arrival t .verifier) :
     holdsAt device σS .verifier = (holdsAt device σL .verifier).inside k := by
   unfold holdsAt
@@ -190,7 +190,7 @@ theorem holdsAt_entry (device : Party → Nat → Device) (σL σS : State) (k :
   simp [har]
 /-- **Entry `k`'s move in the list is the entry verifier's**, where the entry's run is entry `k`'s of the list's to
 the verifier, their counts are equal and the verifier's device stores the same under each id the entry uses. -/
-theorem entry_move (device : Party → Nat → Device) (S : Spec) (ppS : S.Params) (xS : S.Statement) (k : Nat)
+theorem entry_move (device : Party → Nat → Capabilities) (S : Spec) (ppS : S.Params) (xS : S.Statement) (k : Nat)
     (σL σS : State) (hsh : shared σS.run.log = shared (σL.run.log.inside k))
     (har : ∀ t, σS.arrival t .verifier = σL.arrival t .verifier)
     (hcount : σS.run.log.size + σS.run.waits = σL.run.log.size + σL.run.waits)
@@ -218,7 +218,7 @@ theorem real_under (m : Move) (k : Nat) : real (m.under k) = real m := by
   cases m <;> rfl
 
 /-- A message the walk sends is of its spec or of one its order names. -/
-theorem walk_spec (d : Device) {W : Type} (O : Order W) :
+theorem walk_spec (d : Capabilities) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits) (run : Path) (place : Nat)
       (rs : List Party) (bytes : ByteArray) (spec : String) (pg : Option String) (kp : Bool),
     O.walk .verifier d id parties () M h w = .send run place rs bytes spec pg kp → spec = id ∨ Names spec O := by
@@ -270,7 +270,7 @@ theorem walk_spec (d : Device) {W : Type} (O : Order W) :
 section LV
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device)
+  (device : Party → Nat → Capabilities)
 
 theorem all_move (S : Spec) (ppS : S.Params) (xS : S.Statement) (hk : (entries specs pp x)[k]? = some ⟨S, ppS, xS⟩)
     (hv : S.parties.contains .verifier = true) (σL σS : State)

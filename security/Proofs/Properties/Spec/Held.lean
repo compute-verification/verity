@@ -19,7 +19,7 @@ namespace Properties.Spec.Loop
 
 /-- **At a round the verifier holds, an output read the round's message**: the log holds it, and the walk goes on from
 it. -/
-theorem walk_held {W : Type} {m : Message W} {next : Option ByteArray → Order W} {d : Device} {id : String}
+theorem walk_held {W : Type} {m : Message W} {next : Option ByteArray → Order W} {d : Capabilities} {id : String}
     {parties : List Party} {M : Log} {h : Held} {w : Option Waits} {r : Path} {q : Nat} {res : Flock.V Unit}
     (hw : (Order.round m next).walk .verifier d id parties () M h w = .output r q res)
     (hm : m.holds .verifier = true) :
@@ -45,7 +45,7 @@ theorem walk_held {W : Type} {m : Message W} {next : Option ByteArray → Order 
   · cases hw
 
 /-- `walk_held` at a round whose message the order reads. -/
-theorem walk_read {W : Type} {m : Message W} {next : Option ByteArray → Order W} {d : Device} {id : String}
+theorem walk_read {W : Type} {m : Message W} {next : Option ByteArray → Order W} {d : Capabilities} {id : String}
     {parties : List Party} {M : Log} {h : Held} {w : Option Waits} {r : Path} {q : Nat} {res : Flock.V Unit}
     (hw : (Order.round m next).walk .verifier d id parties () M h w = .output r q res)
     (hm : m.holds .verifier = true) (hread : m.read parties = true) :
@@ -58,7 +58,7 @@ theorem walk_read {W : Type} {m : Message W} {next : Option ByteArray → Order 
   exact ⟨hw0, e, he, hw⟩
 
 /-- **A last round's accept is its check's**, of the run itself, on what the verifier holds. -/
-theorem last_ok {W : Type} {check : View Unit → Flock.V Unit} {d : Device} {id : String} {parties : List Party}
+theorem last_ok {W : Type} {check : View Unit → Flock.V Unit} {d : Capabilities} {id : String} {parties : List Party}
     {M : Log} {h : Held} {w : Option Waits} {r : Path} {q : Nat}
     (hw : (Order.last check : Order W).walk .verifier d id parties () M h w = .output r q (.ok ())) :
     r = [] ∧ check { given := (), held := h, randomness := .empty, now := d.now, kept := d.kept id } = .ok () := by
@@ -75,7 +75,7 @@ theorem last_ok {W : Type} {check : View Unit → Flock.V Unit} {d : Device} {id
   · cases hw
 
 /-- **A last round gives no bit of a run inside.** -/
-theorem last_under {W : Type} {check : View Unit → Flock.V Unit} {d : Device} {id : String} {parties : List Party}
+theorem last_under {W : Type} {check : View Unit → Flock.V Unit} {d : Capabilities} {id : String} {parties : List Party}
     {M : Log} {h : Held} {w : Option Waits} {k : Nat} {r : Path} {q : Nat} {res : Flock.V Unit} :
     (Order.last check : Order W).walk .verifier d id parties () M h w ≠ .output (k :: r) q res := by
   intro hw
@@ -87,7 +87,7 @@ theorem last_under {W : Type} {check : View Unit → Flock.V Unit} {d : Device} 
     · cases hw
   · cases hw
 
-theorem last_wait {W : Type} {check : View Unit → Flock.V Unit} {d : Device} {id : String} {parties : List Party}
+theorem last_wait {W : Type} {check : View Unit → Flock.V Unit} {d : Capabilities} {id : String} {parties : List Party}
     {M : Log} {h : Held} {w : Waits} {r : Path} {q : Nat} {res : Flock.V Unit} :
     (Order.last check : Order W).walk .verifier d id parties () M h (some w) ≠ .output r q res := by
   intro hw
@@ -95,7 +95,7 @@ theorem last_wait {W : Type} {check : View Unit → Flock.V Unit} {d : Device} {
   cases hw
 
 /-- A last round that refuses gives no accept, and no bit of a run inside. -/
-theorem last_throw {W : Type} {why : String} {d : Device} {id : String} {parties : List Party} {M : Log} {h : Held}
+theorem last_throw {W : Type} {why : String} {d : Capabilities} {id : String} {parties : List Party} {M : Log} {h : Held}
     {w : Option Waits} {r : Path} {q : Nat} {res : Flock.V Unit} (hres : r = [] → res = .ok ()) :
     (Order.last (fun _ => throw why) : Order W).walk .verifier d id parties () M h w ≠ .output r q res := by
   intro hw
@@ -107,7 +107,7 @@ theorem last_throw {W : Type} {why : String} {d : Device} {id : String} {parties
     simp [throw, throwThe, MonadExceptOf.throw] at this
 
 /-- **A walk that ends with a bit found it**: the verifier's entry to no one, with the bit's bytes. -/
-theorem walk_done_bytes (d : Device) {W : Type} (O : Order W) :
+theorem walk_done_bytes (d : Capabilities) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits) (b : Stamped),
     O.walk .verifier d id parties () M h w = .done (some b) → ∃ e ∈ M, Own e ∧ e.bytes = b.bytes := by
   induction O with
@@ -160,7 +160,7 @@ theorem walk_done_bytes (d : Device) {W : Type} (O : Order W) :
 /-- **A run followed by a last round that accepts ended**: the verifier's own `build` of the run's spec gives its bit on
 the run's log, and the last round's check accepts with that bit held. -/
 theorem run_last_ok {S : Spec} {pp : S.Params} {x : S.Statement} {W : Type} {input : W → S.Input}
-    {check : View Unit → Flock.V Unit} {d : Device} {id : String} {parties : List Party} {M : Log} {h : Held}
+    {check : View Unit → Flock.V Unit} {d : Capabilities} {id : String} {parties : List Party} {M : Log} {h : Held}
     {q : Nat} (hv : S.parties.contains .verifier = true)
     (hw : (S.run pp x input (.last check)).walk .verifier d id parties () M h none = .output [] q (.ok ())) :
     ∃ bit, build S pp .verifier x () (M.inside h.size) d = .done bit ∧

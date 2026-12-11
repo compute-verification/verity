@@ -18,7 +18,7 @@ namespace Core.Spec.AllWith
 open Verity AllSim Properties.Spec.Loop
 
 theorem entryMoveOf_rand (q : Party) (E : (S : Spec) × S.Params × S.Statement) (o : String → ByteArray) (j : Nat)
-    (held : Log) (d : Device) (r : Nat → Option ByteArray)
+    (held : Log) (d : Capabilities) (r : Nat → Option ByteArray)
     (h : ∀ n, entryMoveOf q E o j held { d with randomness := fun _ => none } ≠ .flip n) :
     entryMoveOf q E o j held { d with randomness := r } = entryMoveOf q E o j held { d with randomness := fun _ => none } := by
   unfold entryMoveOf at h ⊢
@@ -31,7 +31,7 @@ theorem entryMoveOf_rand (q : Party) (E : (S : Spec) × S.Params × S.Statement)
   · rfl
 
 theorem entryMoveOf_flip (q : Party) (E : (S : Spec) × S.Params × S.Statement) (o : String → ByteArray) (j : Nat)
-    (held : Log) (d : Device) (r : Nat → Option ByteArray) (n : Nat)
+    (held : Log) (d : Capabilities) (r : Nat → Option ByteArray) (n : Nat)
     (h : entryMoveOf q E o j held { d with randomness := fun _ => none } = .flip n) (hr : (r n).isSome) :
     real (entryMoveOf q E o j held { d with randomness := r }) = true := by
   unfold entryMoveOf at h ⊢
@@ -49,7 +49,7 @@ theorem passes_not_flip {a : Move} (h : passes a = true) : ∀ n, a ≠ .flip n 
 section Moves
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device) (q : Party) (o : String → ByteArray)
+  (device : Party → Nat → Capabilities) (q : Party) (o : String → ByteArray)
 
 theorem entryMoveOf_at_rand (σ : State) (r : Nat → Option ByteArray) (E : (S : Spec) × S.Params × S.Statement)
     (j : Nat) (h : ∀ n, entryMoveOf q E o j (holdsAt device σ q) (deviceAt device σ q fun _ => none) ≠ .flip n) :
@@ -190,7 +190,7 @@ theorem firstAt_below_of (σ : State) (hb : belowOf specs pp x k device q σ o =
 
 end Moves
 
-theorem entries_length (specs : List Spec) (pp : Specs.Params specs) (x : Specs.Statement specs) :
+theorem entries_length (specs : List Spec) (pp : Specs.Params specs) (x : Specs.Statements specs) :
     (entries specs pp x).length = specs.length := by
   have := congrArg List.length (entries_fst specs pp x)
   simpa using this
@@ -210,7 +210,7 @@ theorem real_of_not_passes {a : Move} (hp : passes a = false) (hf : ∀ n, a ≠
 section Party
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device) (q : Party) (hq : q ≠ .prover) (σ : State) (turn : Turn)
+  (device : Party → Nat → Capabilities) (q : Party) (hq : q ≠ .prover) (σ : State) (turn : Turn)
   (hkl : k < (entries specs pp x).length)
 
 /-- Party `q`'s move in entry `k` in the list's game at `σ`, with the randomness `r`. -/

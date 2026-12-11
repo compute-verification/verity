@@ -45,7 +45,7 @@ theorem check_ok {pp : ByteArray} {x : Json} {held : Held} (h : SampledRun.check
 
 /-- **An accepting walk of SPOT's run read the record, the device's answer and the evidence at their places**, the
 evidence's coins are the answer, and SPOT's answer on them and some blobs accepts. -/
-theorem walk_accept {pp : ByteArray} {x : Json} {M : Log} {d : Device} {q : Nat}
+theorem walk_accept {pp : ByteArray} {x : Json} {M : Log} {d : Capabilities} {q : Nat}
     (h : build SampledRun.spec pp .verifier x () M d = .output [] q (.ok ())) :
     ∃ r c e : Entry, M.message SampledRun.RECORD = some r ∧ M.message SampledRun.COINS_AT = some c ∧
       M.message SampledRun.EVIDENCE = some e ∧ SampledRun.coinsReason e.bytes c.bytes = none ∧

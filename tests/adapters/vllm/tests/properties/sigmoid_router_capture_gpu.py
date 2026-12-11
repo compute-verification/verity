@@ -53,6 +53,7 @@ from verity.circuits.defs import bind
 from verity.circuits.evaluation import evaluate
 from verity.circuits.ops import mufu as MU
 
+from verity_vllm.check.match.declaration import sha256_file as _sha256_file
 from verity_vllm.definitions.numerics import derived_rows as DR
 from verity_vllm.definitions.registry import moe
 
@@ -485,14 +486,6 @@ def check(d: str, workers: int, limit: int | None = None) -> dict[str, Any]:
     print(f"SIGMOID-ROUTER-PROGRAM-CHECK {'OK' if rec['ok'] else 'FAIL'} rows={n} "
           + " ".join(f"{lnch}!={rec[lnch]['mismatch']}" for lnch in LAUNCHES), flush=True)
     return rec
-
-
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 # ------------------------------------------------------------------------------------------------------------------------ run

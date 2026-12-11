@@ -55,7 +55,7 @@ def RunHeld (pp : WipeSpec.Params) (run : Run) : Prop :=
 /-- **The wipe's spec is sound at 0** for `RunHeld` of its run up to its bit, on every device family and for every
 fuel. -/
 def Holds : Prop :=
-  ∀ (pp : WipeSpec.Params) (x : Json) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : WipeSpec.Params) (x : Json) (device : Party → Nat → Capabilities) (fuel : Nat),
     spec.SoundFor pp x device fuel (fun run => RunHeld pp (resultOf run.log)) 0
 
 /-- On site's spec: the prover says the statement, and then there is one run of the list of its entries on it. -/
@@ -65,13 +65,13 @@ abbrev onsite : Spec := Core.Onsite.list.spec
 place 0, the wipe's parameters are `pp` with what they take from `x` (`Core.Composition.Entry.paramsIn`), and
 `RunHeld` at them holds of what the run holds inside the list's run, at place 2, inside the wipe's, at place 6. -/
 def OnsiteHeld (pp : Json) (run : Run) : Prop :=
-  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.Statement.read e.bytes = .ok x ∧
+  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.ListStatement.read e.bytes = .ok x ∧
     ∃ q, Core.Onsite.wiped.paramsIn pp (x.stated Core.Onsite.wiped.hosted.spec.id) = .ok q ∧
       RunHeld q { log := (run.log.inside 2).inside 6 }
 
 /-- **On site's spec is sound at 0** for `OnsiteHeld` of its run, on every device family and for every fuel. -/
 def OnsiteHolds : Prop :=
-  ∀ (pp : onsite.Params) (x : onsite.Statement) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (pp : onsite.Params) (x : onsite.Statement) (device : Party → Nat → Capabilities) (fuel : Nat),
     onsite.SoundFor pp x device fuel (fun run => OnsiteHeld pp.2.2.2.2.2.2.1 run) 0
 
 end Properties.Onsite.Wipe

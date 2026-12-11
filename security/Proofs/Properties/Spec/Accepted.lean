@@ -32,14 +32,14 @@ open scoped ENNReal
 /-- **The verifier accepts `log` at its last round**: on some device, and on the entries of `log` that it holds but the
 last, each at some time, the verifier's move by `build` is the bit of the run itself, and it accepts. -/
 def Accepted (S : Spec) (pp : S.Params) (x : S.Statement) (log : Log) : Prop :=
-  ∃ (held : Log) (d : Device) (place : Nat) (τ : Entry → Nat),
+  ∃ (held : Log) (d : Capabilities) (place : Nat) (τ : Entry → Nat),
     held = (log.of .verifier).pop.map (fun e => { e with time := τ e }) ∧
       build S pp .verifier x () held d = .output [] place (.ok ())
 
 /-- **A run's bit is its verifier's last move**: every spec, at its parameters, on every statement, device family and fuel,
 is sound at 0 for its run's log up to its bit being accepted (`Accepted`). -/
 def BitAccepted : Prop :=
-  ∀ (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Device) (fuel : Nat),
+  ∀ (S : Spec) (pp : S.Params) (x : S.Statement) (device : Party → Nat → Capabilities) (fuel : Nat),
     S.SoundFor pp x device fuel (fun run => Accepted S pp x (resultOf run.log).log) 0
 
 /-- **A spec is sound at 0 for what its last move gives**: where every log `Accepted` holds of gives `G` of its run, `S` is
@@ -52,7 +52,7 @@ def SoundOfAccepted : Prop :=
 section Loop
 
 variable {W : Type} (parties : List Party) (alg : (p : Party) → p.Reads W → Algorithm)
-  (device : Party → Nat → Device)
+  (device : Party → Nat → Capabilities)
 
 /-- **A game under an invariant of its runs has the event with probability 0**: where no run under the invariant has
 the event, every step that goes on keeps the invariant, and no step under it ends with a run that has the event. -/

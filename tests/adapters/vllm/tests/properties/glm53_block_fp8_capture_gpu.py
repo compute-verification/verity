@@ -81,7 +81,6 @@ import os
 import re
 import sys
 import tempfile
-import traceback
 from collections import Counter
 from collections.abc import Callable, Set
 from concurrent.futures import ProcessPoolExecutor
@@ -102,6 +101,11 @@ from verity.circuits.silicon.models import (
 
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
+from tests.properties.capture_run import error as _error
+from tests.properties.capture_run import load as _load
+from tests.properties.capture_run import save as _save
+from tests.properties.capture_run import u16 as _u16
+from tests.properties.capture_run import u8 as _u8
 from verity_vllm.definitions.numerics import derived_rows as D
 from verity_vllm.definitions.numerics.act_rows import silu_mul_expf_rows
 from verity_vllm.definitions.numerics.deepgemm_twins import (
@@ -166,10 +170,6 @@ KEPT = "mismatch"
 
 def cdiv(a: int, b: int) -> int:
     return -(-a // b)
-
-
-def _error(e: BaseException) -> str:
-    return "".join(traceback.format_exception_only(type(e), e)).strip()[-600:] + " | " + traceback.format_exc(limit=-3)[-900:]
 
 
 # ------------------------------------------------------------------------------------------------------------------------- env
@@ -261,18 +261,6 @@ def mmav2_probe(gen, rows: int, cols: int, K: int, device: str = "cuda"):
     return xb.contiguous(), w.view(torch.float8_e4m3fn).contiguous()
 
 
-def _u8(t) -> np.ndarray:
-    import torch
-
-    return t.contiguous().view(torch.uint8).cpu().numpy()
-
-
-def _u16(t) -> np.ndarray:
-    import torch
-
-    return t.contiguous().view(torch.int16).cpu().numpy().view(np.uint16)
-
-
 def _u32(t) -> np.ndarray:
     import torch
 
@@ -286,19 +274,6 @@ def same_words(a, b) -> bool:
 
     return bool(a.dtype == b.dtype and a.shape == b.shape
                 and torch.equal(a.contiguous().view(torch.uint8), b.contiguous().view(torch.uint8)))
-
-
-def _save(d: Path, **arrays: np.ndarray) -> dict[str, str]:
-    d.mkdir(parents=True, exist_ok=True)
-    out = {}
-    for k, a in arrays.items():
-        np.save(d / f"{k}.npy", np.ascontiguousarray(a))
-        out[k] = str(d / f"{k}.npy")
-    return out
-
-
-def _load(paths: dict[str, str]) -> dict[str, np.ndarray]:
-    return {k: np.load(p, mmap_mode="r") for k, p in paths.items()}
 
 
 def _chunks(n: int, cost: int):
