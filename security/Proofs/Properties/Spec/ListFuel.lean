@@ -25,7 +25,7 @@ noncomputable def afterVal (Ev : Run → Prop) (cont : Run → ℝ≥0∞) : Run
 
 section Two
 
-variable {W : Type} (alg : (p : Party) → p.Reads W → Algorithm) (device : Party → Nat → Device)
+variable {W : Type} (alg : (p : Party) → p.Reads W → Algorithm) (device : Party → Nat → Capabilities)
 
 theorem prob_after_eq (g : Run → Game Run) (s : (run : Run) → (g run).Strategy) (Ev : Run → Prop) (o : Run ⊕ Run) :
     Game.prob Ev (after g o) (afterStrategy g s o) = afterVal Ev (fun R => Game.prob Ev (g R) (s R)) o := by
@@ -103,7 +103,7 @@ end Two
 section Fuel
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device) (P : Prover) (S : Spec) (ppS : S.Params) (xS : S.Statement) (G : Run → Prop)
+  (device : Party → Nat → Capabilities) (P : Prover) (S : Spec) (ppS : S.Params) (xS : S.Statement) (G : Run → Prop)
 
 /-- The list's run is accepted while `G` fails of entry `k`'s run inside it, up to its bit. -/
 def EvL : Run → Prop := fun run => run.bit = true ∧ ¬ G (resultOf (run.log.inside k))
@@ -116,9 +116,9 @@ end Fuel
 section Sound
 
 variable (specs : List Spec) (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (k : Nat)
-  (device : Party → Nat → Device) (P : Prover) (S : Spec) (ppS : S.Params) (xS : S.Statement) (G : Run → Prop)
+  (device : Party → Nat → Capabilities) (P : Prover) (S : Spec) (ppS : S.Params) (xS : S.Statement) (G : Run → Prop)
 
-theorem entries_fst : ∀ (specs : List Spec) (pp : Specs.Params specs) (x : Specs.Statement specs),
+theorem entries_fst : ∀ (specs : List Spec) (pp : Specs.Params specs) (x : Specs.Statements specs),
     (entries specs pp x).map Sigma.fst = specs
   | [], _, _ => rfl
   | S :: rest, (pp, pps), (x, xs) => by simp [entries, entries_fst rest pps xs]
@@ -126,7 +126,7 @@ theorem entries_fst : ∀ (specs : List Spec) (pp : Specs.Params specs) (x : Spe
 variable {specs pp x k S ppS xS}
 
 theorem all_iff (Q : (S : Spec) → S.Params → S.Statement → Nat → Prop) :
-    ∀ (specs : List Spec) (pp : Specs.Params specs) (x : Specs.Statement specs) (n : Nat),
+    ∀ (specs : List Spec) (pp : Specs.Params specs) (x : Specs.Statements specs) (n : Nat),
       Specs.All Q specs pp x n ↔ ∀ j (hj : j < (entries specs pp x).length),
         Q (entries specs pp x)[j].1 (entries specs pp x)[j].2.1 (entries specs pp x)[j].2.2 (n + j)
   | [], _, _, _ => by simp [Specs.All, entries]

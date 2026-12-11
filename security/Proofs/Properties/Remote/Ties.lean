@@ -97,7 +97,7 @@ at the last round of the subprotocol's own spec on the outputs the list's statem
 theorem entry_held (S : Spec) (outputs : Json → S.Statement) (case : S.Params → Held → Flock.V Core.Composition.Case)
     (readers : List Core.Composition.Reader) (pp : S.Params) (x : Core.Composition.Stated) (log : Log)
     (h : Accepted (Core.Composition.entry S outputs case readers) pp x log) :
-    ∃ (held : Log) (d : Device) (τ : Entry → Nat) (h' : Held),
+    ∃ (held : Log) (d : Capabilities) (τ : Entry → Nat) (h' : Held),
       held = (log.of .verifier).pop.map (fun e => { e with time := τ e }) ∧
       LastHeld d (S.order pp (outputs x.outputs)) S.id S.parties held #[] none h' ∧
       (case pp h' >>= Core.Composition.named readers x.values) = .ok () :=
@@ -105,7 +105,7 @@ theorem entry_held (S : Spec) (outputs : Json → S.Statement) (case : S.Params 
 
 /-- The held at a walk's last round, past a first round the verifier holds and reads: its bytes at place 0 are the
 log's message there. -/
-theorem lastHeld_first {d : Device} {W : Type} {m : Message W} {next : Option ByteArray → Order W} {id : String}
+theorem lastHeld_first {d : Capabilities} {W : Type} {m : Message W} {next : Option ByteArray → Order W} {id : String}
     {parties : List Party} {M : Log} {h' : Held} (hl : LastHeld d (.round m next) id parties M #[] none h')
     (hm : m.holds .verifier = true) (hread : m.read parties = true) :
     ∃ e, M.message 0 = some e ∧ h'.bytes 0 = e.bytes := by
@@ -235,7 +235,7 @@ theorem policyTied_listed {same : List String} {ties : List Core.Composition.Tie
     (hr : Core.Composition.readers same ties (InferenceOnlyVerifier.Protocol.protocol : BlobProtocol).toProtocol =
       Core.Composition.readers Remote.V1.tied Remote.V1.ties
         (InferenceOnlyVerifier.Protocol.protocol : BlobProtocol).toProtocol)
-    (pp : Json) (x : Core.Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+    (pp : Json) (x : Core.Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat) :
     (Remote.V1.policyOf same ties).listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, (Remote.V1.policyOf same ties).paramsIn pp x = .ok q ∧ PolicyTied x.values (resultOf run.log))
       0 :=
@@ -248,7 +248,7 @@ to its bit, at the parameters it takes from the statement. -/
 theorem workTied_listed {same : List String} {ties : List Core.Composition.Tie}
     (hr : Core.Composition.readers same ties PouwVerifier.PearlPlus.Protocol.protocol.toProtocol =
       Core.Composition.readers Remote.V1.tied Remote.V1.ties PouwVerifier.PearlPlus.Protocol.protocol.toProtocol)
-    (pp : Json) (x : Core.Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+    (pp : Json) (x : Core.Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat) :
     (Remote.V1.workOf same ties).listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, (Remote.V1.workOf same ties).paramsIn pp x = .ok q ∧ WorkTied x.values (resultOf run.log)) 0 :=
   listedSound (Remote.V1.workOf same ties) (fun _ x R => WorkTied x.values R)
@@ -260,7 +260,7 @@ to its bit, at the parameters it takes from the statement. -/
 theorem sampledTied_listed {same : List String} {ties : List Core.Composition.Tie}
     (hs : Core.Composition.readers same ties VStar.Recursive.Sampled.protocol.toProtocol =
       Core.Composition.readers Remote.V1.tied Remote.V1.ties VStar.Recursive.Sampled.protocol.toProtocol)
-    (pp : Json) (x : Core.Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+    (pp : Json) (x : Core.Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat) :
     (Remote.V1.sampledOf same ties).listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, (Remote.V1.sampledOf same ties).paramsIn pp x = .ok q ∧
         SampledTied x.values (resultOf run.log)) 0 :=
@@ -287,7 +287,7 @@ theorem sampledTied_prefix {values : List (String × ByteArray)} {X Y : Log}
   exact ⟨e, message_prefix h he, rest⟩
 
 theorem policyListHolds (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Policy.specs).Statement)
-    (device : Party → Nat → Device) (fuel : Nat) :
+    (device : Party → Nat → Capabilities) (fuel : Nat) :
     (Spec.all Policy.specs).SoundFor pp x device fuel
       (fun run => ∃ q, Policy.policy.paramsIn pp.1 x.1 = .ok q ∧ PolicyTied x.1.values (resultOf (run.log.inside 0)))
       0 := by
@@ -300,7 +300,7 @@ theorem policyListHolds (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Pol
       fun _ _ hi hp => policy_apart_sampled hp hi, trivial⟩ device fuel
 
 theorem workListHolds (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Policy.specs).Statement)
-    (device : Party → Nat → Device) (fuel : Nat) :
+    (device : Party → Nat → Capabilities) (fuel : Nat) :
     (Spec.all Policy.specs).SoundFor pp x device fuel
       (fun run => ∃ q, Work.work.paramsIn pp.2.1 x.2.1 = .ok q ∧
         WorkTied x.2.1.values (resultOf (run.log.inside 1))) 0 := by
@@ -313,7 +313,7 @@ theorem workListHolds (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Polic
       trivial⟩ device fuel
 
 theorem sampledListHolds (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Policy.specs).Statement)
-    (device : Party → Nat → Device) (fuel : Nat) :
+    (device : Party → Nat → Capabilities) (fuel : Nat) :
     (Spec.all Policy.specs).SoundFor pp x device fuel
       (fun run => ∃ q, Sampled.sampled.paramsIn pp.2.2.1 x.2.2.1 = .ok q ∧
         SampledTied x.2.2.1.values (resultOf (run.log.inside 2))) 0 := by
@@ -326,18 +326,18 @@ theorem sampledListHolds (pp : (Spec.all Policy.specs).Params) (x : (Spec.all Po
       trivial⟩ device fuel
 
 /-- The run inside remote's that `k` names, on the statement the verifier read. -/
-abbrev AdaptiveAt (P : Core.Composition.Statement → Run → Prop) (k : Nat) (run : Run) : Prop :=
-  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Core.Composition.Statement.read e.bytes = .ok x ∧
+abbrev AdaptiveAt (P : Core.Composition.ListStatement → Run → Prop) (k : Nat) (run : Run) : Prop :=
+  ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Core.Composition.ListStatement.read e.bytes = .ok x ∧
     P x { log := (run.log.inside 1).inside k }
 
 theorem tiedRemote (k : Nat) (T : List (String × ByteArray) → Run → Prop)
     (hT : ∀ values (R : Run) (Y : Log), (∃ C, R.log.of .verifier ++ C = Y.of .verifier) → T values R →
       T values { log := Y })
-    (I : (Spec.all Policy.specs).Params → Core.Composition.Statement → Prop)
-    (hL : ∀ pp (x : Core.Composition.Statement) device fuel, (Spec.all Policy.specs).SoundFor pp
+    (I : (Spec.all Policy.specs).Params → Core.Composition.ListStatement → Prop)
+    (hL : ∀ pp (x : Core.Composition.ListStatement) device fuel, (Spec.all Policy.specs).SoundFor pp
       (Core.Composition.statements x Remote.V1.entries) device fuel
       (fun run => I pp x ∧ T x.values (resultOf (run.log.inside k))) 0)
-    (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Device) (fuel : Nat) :
+    (pp : Policy.remote.Params) (x : Policy.remote.Statement) (device : Party → Nat → Capabilities) (fuel : Nat) :
     Policy.remote.SoundFor pp x device fuel (AdaptiveAt (fun x R => T x.values R) k) 0 := by
   have h := remoteSound k (fun pp x R => I pp x ∧ T x.values R) (fun _ _ _ _ h ⟨hi, hR⟩ => ⟨hi, hT _ _ _ h hR⟩)
     hL pp x device fuel

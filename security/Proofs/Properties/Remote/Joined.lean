@@ -57,7 +57,7 @@ theorem inferenceOnlyHeld {pp : Policy.remote.Params} {run : Run} (h : RemoteHel
       Properties.Composition.digestOf InferenceOnlyVerifier.Protocol.protocol cI.bytes = some r ∧
       Properties.Composition.digestOf Spot.OneStage.protocol cS.bytes = some r ∧
       (∃ c, PouwVerifier.PearlPlus.Protocol.commitmentOf cW.bytes = .ok c ∧ c.record = r) ∧
-      ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.Statement.read e.bytes = .ok x ∧
+      ∃ e, (run.log.of .verifier).message 0 = some e ∧ ∃ x, Composition.ListStatement.read e.bytes = .ok x ∧
         (∃ q, Policy.policy.paramsIn pp.1 (x.stated Policy.policy.hosted.spec.id) = .ok q ∧
           ∃ p c ev, (canonicalJson q >>= InferenceOnlyVerifier.Protocol.paramsOf) = .ok p ∧
             InferenceOnlyVerifier.Protocol.commitmentOf cI.bytes = .ok c ∧

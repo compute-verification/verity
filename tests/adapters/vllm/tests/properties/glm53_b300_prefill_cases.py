@@ -12,6 +12,8 @@ from typing import Any
 
 import numpy as np
 
+from tests.properties.capture_run import bf16_words
+
 NH, NOPE, ROPE, DV, TOPK = 8, 192, 64, 256, 2048
 D = NOPE + ROPE
 SCALE = D ** -0.5
@@ -45,12 +47,6 @@ def case_list() -> list[dict[str, Any]]:
     for c, n in MASKED_CONTEXT:
         out.append({"name": f"masked_ctx{c}_{n}", "path": "masked", "seqlens": [n], "ctx": [c]})
     return out
-
-
-def bf16_words(x: np.ndarray) -> np.ndarray:
-    """f32 to bf16 round-to-nearest-even, as uint16 words (no NaN reaches it)."""
-    b = np.ascontiguousarray(x, dtype=np.float32).view(np.uint32)
-    return ((b + 0x7FFF + ((b >> 16) & 1)) >> 16).astype(np.uint16)
 
 
 def operands(c: dict[str, Any]) -> dict[str, Any]:

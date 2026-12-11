@@ -17,7 +17,7 @@ open Core
 
 namespace Properties.Spec.Loop
 
-theorem step_on {W : Type} {m : Message W} {p : Party} {d : Device} {id : String} {parties : List Party}
+theorem step_on {W : Type} {m : Message W} {p : Party} {d : Capabilities} {id : String} {parties : List Party}
     {g : p.Reads W} {M : Log} {h : Held} {r : Option ByteArray} {L' : Log} {h' : Held}
     (hs : m.step p d id parties g M h = .on r L' h') :
     ∃ e, M.message h.size = some e ∧ L' = M.without h.size ∧ h' = h.push (some ⟨e.bytes, e.time⟩) ∧
@@ -33,13 +33,13 @@ theorem step_on {W : Type} {m : Message W} {p : Party} {d : Device} {id : String
     repeat' (split at hs)
     all_goals (first | (cases hs; done) | (cases hs; simp_all))
 
-theorem step_none {W : Type} {m : Message W} {p : Party} {d : Device} {id : String} {parties : List Party}
+theorem step_none {W : Type} {m : Message W} {p : Party} {d : Capabilities} {id : String} {parties : List Party}
     {g : p.Reads W} {M M' : Log} {h : Held} (hM : M.message h.size = none) (hM' : M'.message h.size = none) :
     m.step p d id parties g M h = m.step p d id parties g M' h := by
   unfold Message.step
   simp only [hM, hM']
 
-theorem step_some {W : Type} {m : Message W} {p : Party} {d : Device} {id : String} {parties : List Party}
+theorem step_some {W : Type} {m : Message W} {p : Party} {d : Capabilities} {id : String} {parties : List Party}
     {g : p.Reads W} {M M' : Log} {h : Held} {e : Entry} (hM : M.message h.size = some e)
     (hM' : M'.message h.size = some e) :
     (∀ mv, m.step p d id parties g M h = .move mv ↔ m.step p d id parties g M' h = .move mv) := by
@@ -51,7 +51,7 @@ theorem step_some {W : Type} {m : Message W} {p : Party} {d : Device} {id : Stri
 
 /-- A step that moves at a round whose message the log lacks: its move is a wait, a flip, an abort or a send of the
 round's message. -/
-theorem step_move_none {W : Type} {m : Message W} {p : Party} {d : Device} {id : String} {parties : List Party}
+theorem step_move_none {W : Type} {m : Message W} {p : Party} {d : Capabilities} {id : String} {parties : List Party}
     {g : p.Reads W} {M : Log} {h : Held} {mv : Move} (hM : M.message h.size = none)
     (hs : m.step p d id parties g M h = .move mv) :
     (∃ wake senders, mv = .wait wake senders) ∨ (∃ n, mv = .flip n) ∨ (∃ reason, mv = .abort [] h.size reason) ∨
@@ -63,7 +63,7 @@ theorem step_move_none {W : Type} {m : Message W} {p : Party} {d : Device} {id :
   all_goals (first | exact .inl ⟨_, _, rfl⟩ | exact .inr (.inl ⟨_, rfl⟩) | exact .inr (.inr (.inl ⟨_, rfl⟩)) |
     exact .inr (.inr (.inr ⟨by assumption, _, rfl⟩)))
 
-theorem step_move_some {W : Type} {m : Message W} {p : Party} {d : Device} {id : String} {parties : List Party}
+theorem step_move_some {W : Type} {m : Message W} {p : Party} {d : Capabilities} {id : String} {parties : List Party}
     {g : p.Reads W} {M : Log} {h : Held} {mv : Move} {e : Entry} (hM : M.message h.size = some e)
     (hs : m.step p d id parties g M h = .move mv) : ∃ reason, mv = .abort [] h.size reason := by
   unfold Message.step at hs
@@ -76,7 +76,7 @@ end Properties.Spec.Loop
 
 namespace Properties.Spec.Loop
 
-theorem walk_round (d : Device) {W : Type} (m : Message W) (next : Option ByteArray → Order W) (id : String)
+theorem walk_round (d : Capabilities) {W : Type} (m : Message W) (next : Option ByteArray → Order W) (id : String)
     (parties : List Party) (M : Log) (h : Held) (w : Option Waits) :
     (Order.round m next).walk .verifier d id parties () M h w =
       if !m.holds .verifier then (next none).walk .verifier d id parties () M (h.push none) w
@@ -91,10 +91,10 @@ theorem walk_round (d : Device) {W : Type} (m : Message W) (next : Option ByteAr
   · exact Order.walk.eq_1 (W := W) .verifier d id parties () M h m next wake senders
 
 /-- What an inner run's walk gives the walk of the run that holds it, on the inner run's log. -/
-abbrev innerOf (d : Device) {W' : Type} (rid : String) (rparties : List Party) (inner : Order W') (L : Log) : Move :=
+abbrev innerOf (d : Capabilities) {W' : Type} (rid : String) (rparties : List Party) (inner : Order W') (L : Log) : Move :=
   if rparties.contains .verifier then inner.walk .verifier d rid rparties () L #[] none else .done none
 
-theorem walk_run (d : Device) {W W' : Type} (rid : String) (input : W → Held → W') (rparties : List Party)
+theorem walk_run (d : Capabilities) {W W' : Type} (rid : String) (input : W → Held → W') (rparties : List Party)
     (inner : Order W') (next : Order W) (id : String) (parties : List Party) (M : Log) (h : Held)
     (w : Option Waits) :
     (Order.run rid input rparties inner next).walk .verifier d id parties () M h w =
@@ -105,7 +105,7 @@ theorem walk_run (d : Device) {W W' : Type} (rid : String) (input : W → Held �
       | move => move.under h.size :=
   Order.walk.eq_3 (W := W) .verifier d id parties () M h w W' rid input rparties inner next
 
-theorem walk_last (d : Device) {W : Type} (check : View Unit → Flock.V Unit) (id : String) (parties : List Party)
+theorem walk_last (d : Capabilities) {W : Type} (check : View Unit → Flock.V Unit) (id : String) (parties : List Party)
     (M : Log) (h : Held) (w : Option Waits) :
     (Order.last check : Order W).walk .verifier d id parties () M h w =
       match w with
@@ -127,7 +127,7 @@ theorem under_output_nil {mv : Move} {k q : Nat} {res : Flock.V Unit} : mv.under
 theorem position_under {mv : Move} {k t : Nat} (h : (mv.under k).position.head? = some t) : t = k := by
   cases mv <;> simp_all [Move.under, Move.position]
 
-theorem lastMove_verifier (d : Device) (id : String) (check : View Unit → Flock.V Unit) (M : Log) (h : Held) :
+theorem lastMove_verifier (d : Capabilities) (id : String) (check : View Unit → Flock.V Unit) (M : Log) (h : Held) :
     lastMove .verifier d id check M h =
       match M.find? (fun e => e.run.isEmpty && e.place == h.size && e.sender == .verifier && e.receivers.isEmpty) with
       | some bit => .done (some ⟨bit.bytes, bit.time⟩)
@@ -138,7 +138,7 @@ theorem lastMove_verifier (d : Device) (id : String) (check : View Unit → Floc
           | none => check { given := (), held := h, randomness := .empty, now := d.now, kept := d.kept id } := rfl
 
 /-- A walk that ends with a bit found it: the verifier's entry to no one, at a place no earlier than the held. -/
-theorem walk_done_some (d : Device) {W : Type} (O : Order W) :
+theorem walk_done_some (d : Capabilities) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits) (b : Stamped),
     O.walk .verifier d id parties () M h w = .done (some b) → ∃ e ∈ M, Own e ∧ h.size ≤ e.place := by
   induction O with
@@ -189,7 +189,7 @@ theorem walk_done_some (d : Device) {W : Type} (O : Order W) :
     · cases hw
 
 /-- A move's run, or its place where it is of the run itself, is no earlier than the held. -/
-theorem walk_top (d : Device) {W : Type} (O : Order W) :
+theorem walk_top (d : Capabilities) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits) (t : Nat),
     (O.walk .verifier d id parties () M h w).position.head? = some t → h.size ≤ t := by
   induction O with
@@ -239,7 +239,7 @@ end Properties.Spec.Loop
 
 namespace Properties.Spec.Loop
 
-theorem step_congr_some {W : Type} {m : Message W} {p : Party} {d : Device} {id : String} {parties : List Party}
+theorem step_congr_some {W : Type} {m : Message W} {p : Party} {d : Capabilities} {id : String} {parties : List Party}
     {g : p.Reads W} {M M' : Log} {h : Held} {e : Entry} (hM : M.message h.size = some e)
     (hM' : M'.message h.size = some e) :
     m.step p d id parties g M' h =
@@ -251,7 +251,7 @@ theorem step_congr_some {W : Type} {m : Message W} {p : Party} {d : Device} {id 
   repeat' split
   all_goals simp_all
 
-theorem step_own {W : Type} {m : Message W} {p : Party} {d : Device} {id : String} {parties : List Party}
+theorem step_own {W : Type} {m : Message W} {p : Party} {d : Capabilities} {id : String} {parties : List Party}
     {g : p.Reads W} {M : Log} {h : Held} {e : Entry} (hs : m.sender = p) (hM : M.message h.size = some e)
     (he : e.sender = p) :
     m.step p d id parties g M h =
@@ -260,7 +260,7 @@ theorem step_own {W : Type} {m : Message W} {p : Party} {d : Device} {id : Strin
   simp [hM, hs, he]
 
 /-- Where the walk gives the run's last bit, it finds that bit once the log holds it. -/
-theorem walk_bit (d : Device) {W : Type} (O : Order W) :
+theorem walk_bit (d : Capabilities) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits) (q : Nat) (res : Flock.V Unit)
     (e : Entry), e.run = [] → e.place = q → e.sender = .verifier → e.receivers = [] →
     O.walk .verifier d id parties () M h w = .output [] q res →
@@ -341,7 +341,7 @@ theorem Pushed.position {mv : Move} {e : Entry} (h : Pushed mv e) : mv.position.
   rcases h with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> cases hr : e.run <;> simp [Move.position, Entry.top, hr]
 
 /-- Past every own entry of the log, the walk finds no bit and moves no earlier. -/
-theorem walk_after (d : Device) {W : Type} (O : Order W) (id : String) (parties : List Party) (M : Log) (h : Held)
+theorem walk_after (d : Capabilities) {W : Type} (O : Order W) (id : String) (parties : List Party) (M : Log) (h : Held)
     (w : Option Waits) (T : Nat) (hM : ∀ e ∈ M, Own e → e.place < T) (hT : T < h.size) :
     (∀ b, O.walk .verifier d id parties () M h w ≠ .done (some b)) ∧
     (∀ t, (O.walk .verifier d id parties () M h w).position.head? = some t → T < t) := by
@@ -352,7 +352,7 @@ theorem walk_after (d : Device) {W : Type} (O : Order W) (id : String) (parties 
   · have := walk_top d O id parties M h w t ht
     omega
 
-theorem walk_push (d : Device) {W : Type} (O : Order W) :
+theorem walk_push (d : Capabilities) {W : Type} (O : Order W) :
     ∀ (id : String) (parties : List Party) (M : Log) (h : Held) (w : Option Waits) (e : Entry),
     e.sender = .verifier → Pushed (O.walk .verifier d id parties () M h w) e →
     (∀ e' ∈ M, Own e' → e'.place < (Entry.top e)) →

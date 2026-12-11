@@ -30,7 +30,7 @@ open Lean (Json)
 
 /-- **A move of the run after serving inside the run of `forEach(matmul)` read the messages before it**, which decode,
 and is that run's own move on its log. -/
-theorem after_under {pp : RunSpec.After} {x : Json} {M : Log} {d : Device} {mv : Move}
+theorem after_under {pp : RunSpec.After} {x : Json} {M : Log} {d : Capabilities} {mv : Move}
     (h : build spec pp .verifier x () M d = mv) (ht : mv.position.head? = some RunSpec.MATMULS)
     (hn : ∀ q res, mv ≠ .output [] q res) :
     ∃ kept sent coins opening claimed : Entry,
@@ -78,14 +78,14 @@ theorem after_under {pp : RunSpec.After} {x : Json} {M : Log} {d : Device} {mv :
     hcl, mv', hb, hu⟩
 
 /-- The unit's verifier sends nothing. -/
-theorem unit_send {x : MatmulSpec.Statement} {M : Log} {d : Device} {r : Path} {q : Nat} {rs : List Party}
+theorem unit_send {x : MatmulSpec.Statement} {M : Log} {d : Capabilities} {r : Path} {q : Nat} {rs : List Party}
     {b : ByteArray} {s : String} {pg : Option String} {kp : Bool} :
     build MatmulSpec.spec () .verifier x () M d ≠ .send r q rs b s pg kp := by
   simp only [build, MatmulSpec.spec, MatmulSpec.order]
   exact round_last_send rfl (by simp)
 
 /-- `each_walk` of `forEach(matmul)`: a member's own move, or the last round's on the members' bits. -/
-theorem forEach_walk {ms : List MatmulSpec.Statement} {N : Log} {d : Device} {mv : Move}
+theorem forEach_walk {ms : List MatmulSpec.Statement} {N : Log} {d : Capabilities} {mv : Move}
     (h : build MatmulSpec.forEach () .verifier ms () N d = mv) :
     (∃ j, ∃ hj : j < ms.length, ∃ mv', build MatmulSpec.spec () .verifier ms[j] () (N.inside j) d = mv' ∧
       mv'.under j = mv) ∨
@@ -108,7 +108,7 @@ theorem forEach_walk {ms : List MatmulSpec.Statement} {N : Log} {d : Device} {mv
 
 /-- **Where `forEach(matmul)`'s verifier sends or outputs accept in its run itself, each member's run ended with
 accept.** -/
-theorem forEach_ok {ms : List MatmulSpec.Statement} {N : Log} {d : Device} {mv : Move} {q : Nat}
+theorem forEach_ok {ms : List MatmulSpec.Statement} {N : Log} {d : Capabilities} {mv : Move} {q : Nat}
     (h : build MatmulSpec.forEach () .verifier ms () N d = mv)
     (hmv : (∃ rs b s pg kp, mv = .send [] q rs b s pg kp) ∨ ∃ res, mv = .output [] q res ∧ res.isOk = true) :
     ∀ j (hj : j < ms.length), ∃ b, build MatmulSpec.spec () .verifier ms[j] () (N.inside j) d = .done (some b) ∧
@@ -139,7 +139,7 @@ theorem forEach_ok {ms : List MatmulSpec.Statement} {N : Log} {d : Device} {mv :
         simpa using hb
 
 /-- **Where `forEach(matmul)`'s verifier sends or outputs accept in member `j`'s run, that is the member's accept.** -/
-theorem member_ok {ms : List MatmulSpec.Statement} {N : Log} {d : Device} {mv : Move} {j q : Nat}
+theorem member_ok {ms : List MatmulSpec.Statement} {N : Log} {d : Capabilities} {mv : Move} {j q : Nat}
     (h : build MatmulSpec.forEach () .verifier ms () N d = mv)
     (hmv : (∃ rs b s pg kp, mv = .send [j] q rs b s pg kp) ∨ ∃ res, mv = .output [j] q res ∧ res.isOk = true) :
     ∃ hj : j < ms.length, build MatmulSpec.spec () .verifier ms[j] () (N.inside j) d = .output [] q (.ok ()) := by
@@ -178,7 +178,7 @@ theorem decoded_unique {pp : RunSpec.After} {L : Log} {p p' : PouwVerifier.Pearl
 on the log it held, whose messages are the log's, after messages that decode. -/
 theorem entry_over {pp : RunSpec.After} {x : Json} {L : Log} (hM : MovedAll spec pp x L) {g : Entry} (hg : g ∈ L)
     (hs : g.sender = .verifier) {r : Path} (hr : g.run = RunSpec.MATMULS :: r) (hb : g.bytes = ACCEPT) :
-    ∃ p c pl claims, Decoded pp L p c pl claims ∧ ∃ (H : Log) (d : Device),
+    ∃ p c pl claims, Decoded pp L p c pl claims ∧ ∃ (H : Log) (d : Capabilities),
       (∀ a b q (e : Entry), ((H.inside a).inside b).message q = some e →
         ∃ e', (((L.inside a).inside b).of .verifier).message q = some e' ∧ e'.bytes = e.bytes) ∧
       (∀ e ∈ H, ∃ e' ∈ L, untimed e' = untimed e) ∧
@@ -283,7 +283,7 @@ theorem membersHold : MembersHold := fun pp x device fuel =>
 
 /-- **The run after serving is sound at 0 for `MembersHeld` of its run up to its bit**, on every device family and for
 every fuel. -/
-theorem membersHold_result (pp : RunSpec.After) (x : Json) (device : Party → Nat → Device) (fuel : Nat) :
+theorem membersHold_result (pp : RunSpec.After) (x : Json) (device : Party → Nat → Capabilities) (fuel : Nat) :
     spec.SoundFor pp x device fuel (fun run => MembersHeld pp (resultOf run.log)) 0 :=
   soundForMono spec pp x device fuel
     (fun run => Accepted spec pp x (resultOf run.log).log ∧ MovedAll spec pp x run.log)

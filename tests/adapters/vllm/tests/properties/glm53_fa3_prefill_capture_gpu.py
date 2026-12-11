@@ -42,7 +42,6 @@ import os
 import re
 import sys
 import tempfile
-import traceback
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -53,6 +52,7 @@ from verity.circuits.evaluation.reference import evaluate
 
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
+from tests.properties.capture_run import error as _error
 from verity_vllm.definitions.numerics import derived_rows as DR
 from verity_vllm.definitions.numerics import fa3_split_twins as TW
 from verity_vllm.definitions.registry import attention_vocab, hopper
@@ -85,10 +85,6 @@ WANT_FLAGS = {"Is_causal": True, "Is_local": False, "Has_softcap": False, "Varle
 _TUPLE = r"cute::tuple<\s*cute::C<(\d+)>\s*,\s*cute::C<(\d+)>\s*,\s*cute::C<(\d+)>\s*>"
 _FWD = re.compile(r"CollectiveMainloopFwdSm90<\s*(\d+)\s*,\s*" + _TUPLE + r"\s*,\s*" + _TUPLE + r"\s*,\s*(\d+)\s*,\s*cutlass::bfloat16_t\s*,"
                   r"\s*float\s*,\s*cutlass::arch::Sm90\s*,\s*((?:true|false)(?:\s*,\s*(?:true|false)){11})")
-
-
-def _error(e: BaseException) -> str:
-    return "".join(traceback.format_exception_only(type(e), e)).strip()[-600:] + " | " + traceback.format_exc(limit=-3)[-900:]
 
 
 def case_list(quick: bool = False) -> list[dict[str, Any]]:

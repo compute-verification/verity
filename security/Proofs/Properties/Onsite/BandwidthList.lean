@@ -30,7 +30,7 @@ run. -/
 theorem bandwidthList (G : Core.Onsite.bandwidth.hosted.spec.Params → Composition.Stated → Run → Prop)
     (hG : ∀ pp x device fuel, Core.Onsite.bandwidth.listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, Core.Onsite.bandwidth.paramsIn pp x = .ok q ∧ G q x (resultOf run.log)) 0)
-    (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device) (fuel : Nat) :
+    (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Capabilities) (fuel : Nat) :
     (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, Core.Onsite.bandwidth.paramsIn pp.2.2.2.2.1 x.2.2.2.2.1 = .ok q ∧
         G q x.2.2.2.2.1 (resultOf (run.log.inside 4))) 0 := by
@@ -47,7 +47,7 @@ theorem bandwidthList (G : Core.Onsite.bandwidth.hosted.spec.Params → Composit
 /-- **PoUB's entry, as on site's list holds it, is sound at 0** for `RunHeld` of its run up to its bit at the
 parameters it takes from the statement, on the outputs the statement states, on every device family and for every
 fuel. -/
-theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat → Device) (fuel : Nat) :
+theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat → Capabilities) (fuel : Nat) :
     Core.Onsite.bandwidth.listed.spec.SoundFor pp x device fuel
       (fun run => ∃ q, Core.Onsite.bandwidth.paramsIn pp x = .ok q ∧ RunHeld q x.outputs (resultOf run.log)) 0 :=
   Properties.Remote.listedSound Core.Onsite.bandwidth (fun q x R => RunHeld q x.outputs R)
@@ -57,7 +57,7 @@ theorem listedHolds (pp : Json) (x : Composition.Stated) (device : Party → Nat
 at the parameters PoUB's entry takes from its statement and on the outputs that statement states, on every device
 family and for every fuel. -/
 def ListHolds : Prop :=
-  ∀ (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Device)
+  ∀ (pp : (Spec.all specs).Params) (x : (Spec.all specs).Statement) (device : Party → Nat → Capabilities)
     (fuel : Nat),
     (Spec.all specs).SoundFor pp x device fuel
       (fun run => ∃ q, Core.Onsite.bandwidth.paramsIn pp.2.2.2.2.1 x.2.2.2.2.1 = .ok q ∧

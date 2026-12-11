@@ -102,7 +102,6 @@ import shutil
 import socket
 import sys
 import tempfile
-import traceback
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -115,6 +114,9 @@ from verity.circuits.evaluation.batch import type_shape
 
 from tests.properties import fa2_target_capture_gpu as C
 from tests.properties import fa_tap_exactness_gpu as G
+from tests.properties.capture_run import error as _error
+from tests.properties.capture_run import load as _load
+from tests.properties.capture_run import u16 as _u16
 from verity_vllm.config import RowEngine
 from verity_vllm.definitions.numerics import derived_rows as DR
 from verity_vllm.definitions.registry import tp_allreduce as T
@@ -245,10 +247,6 @@ def use_profile(cc: str) -> None:
 def trtllm_clusters(M: int, shot: int) -> list[int]:
     """The clusters `TT.trtllm_grid` gives a fused call of M tokens under the regimes of `MAX_THREADS`."""
     return sorted({TT.trtllm_grid(M, HIDDEN, shot, B300_SMS, mt)[1] for mt in MAX_THREADS})
-
-
-def _error(e: BaseException) -> str:
-    return "".join(traceback.format_exception_only(type(e), e)).strip()[-600:] + " | " + traceback.format_exc(limit=-3)[-900:]
 
 
 def tree_str(t) -> str:
@@ -588,10 +586,6 @@ def make_operands(work: Path, case: dict[str, Any]) -> dict[str, Any]:
     return {"ops": paths, **({"screen": info} if info else {})}
 
 
-def _load(paths: dict[str, str]) -> dict[str, np.ndarray]:
-    return {k: np.load(p, mmap_mode="r") for k, p in paths.items()}
-
-
 # ------------------------------------------------------------------------------------------------------------- the probes' trees
 def _value(words: np.ndarray) -> np.ndarray:
     return (np.asarray(words, np.uint32) << 16).view(np.float32)
@@ -778,12 +772,6 @@ def _tensor(a: np.ndarray):
     import torch
 
     return torch.from_numpy(np.ascontiguousarray(a, dtype=np.uint16).view(np.int16)).view(torch.bfloat16).cuda()
-
-
-def _u16(t) -> np.ndarray:
-    import torch
-
-    return t.contiguous().view(torch.int16).cpu().numpy().view(np.uint16)
 
 
 def _same(a, b) -> bool:
