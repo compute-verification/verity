@@ -27,7 +27,7 @@ def _module(name: str, path: Path):
     return sys.modules[name]
 
 
-VR = _module("pearl_c_vllm_verify_run", ROOT / "benchmarks" / "pouw" / "pearl_c_vllm" / "verify_run.py")
+VR = _module("pearl_c_vllm_verify_run", ROOT / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "prover" / "clear" / "verify_run.py")
 
 
 def _block(text: str, head: str) -> str:

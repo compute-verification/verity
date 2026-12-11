@@ -45,7 +45,7 @@ torch's current stream, in the device's primary context:
   their tree (`served_y`, the tree built on the device; each copied as the call left it, a device's to pinned host memory on a
   stream of its own, and written behind the pass's later calls by `host.write_behind`'s threads), B's rows and tree levels
   per weight (linked to the first retained pass's), the leaves, the tile tree and the manifest (`write_manifest`) that the
-  reference verifier reads (``benchmarks/pouw/pearl_c_vllm/verify_run.py``), written once every file it names is.  A step's
+  reference verifier reads (``verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py``), written once every file it names is.  A step's
   retained pass is completed behind the step (`PassEnds.retained_ends`, which `finish` waits for); any other end waits
   for its pass's.  A retained pass starts from poisoned outputs (`poison`): a replay of an
   earlier pass's calls finds that pass's bytes still in the buffers, and they would be right for it, so a skipped write

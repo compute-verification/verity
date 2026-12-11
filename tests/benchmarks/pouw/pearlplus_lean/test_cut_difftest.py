@@ -45,7 +45,7 @@ def _module(name: str, path: Path):
     return sys.modules[name]
 
 
-FT = _module("pearl_c_vllm_fast_tile", ROOT / "benchmarks" / "pouw" / "pearl_c_vllm" / "fast_tile.py")
+FT = _module("pearl_c_vllm_fast_tile", ROOT / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "prover" / "clear" / "fast_tile.py")
 H100 = IW.H100
 ONE, MIN_NORMAL, MAX, NEG_ZERO = 0x38, 0x08, 0x7E, 0x80
 F32_ONE, F32_2_24, F32_MIN_SUB = 0x3F800000, 0x4B800000, 0x00000001

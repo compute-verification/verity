@@ -60,7 +60,7 @@ What the number is of, and the verifier that decides it. Change any of these and
   credited.
 - **The verifier**: the Lean program `pouw-pearlplus` (package `pouw_pearlplus` in
   `verity/protocols/accounting/compute/pouw/verifier/lean/pearlplus/`, `PouwVerifier.PearlPlus`'s `check`) and its Python twin
-  `benchmarks/pouw/pearl_c_vllm/verify_run.py`, which must agree. The number needs the Lean verdict.
+  `verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py`, which must agree. The number needs the Lean verdict.
 - **The scheme**: `pearl-c-h100-v1-h3` alone (`schemeOf` refuses the RTX PRO 6000's schemes by name), with 64 × 64
   tiles and a matrix depth k (the length of the products' dot products) of at least 1,024 (`TILE`, `K_MIN`) or
   exactly 256, the one smaller depth the scheme also admits (`censusKs`), and at most 2^16 (`K_MAX`), and m and n at

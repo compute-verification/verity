@@ -118,7 +118,8 @@ built where it isn't), and ``--bindings FILE`` is TOML of these, each path from 
                                                  it (`verity.runtime.process`'s capabilities and device); key: its file;
                                                  state: P's state directory (else STATE/roles/P), where its device
                                                  keeps what it keeps from one run to the next, whatever the configuration
-    [party.P.subparties.S]  address, runs, key   a subparty of P: where it listens, the runs it is P in, its key
+    [party.P.subparties.S]  address, runs, key,  a subparty of P: where it listens, the runs it is P in, its key, and
+                            device, data         a device of its own, read as P's is, in place of P's
 
 A key file is of the form `run_keys` writes (`RunKey`). Where every role runs here, `verity run` makes each role's
 (``STATE/parties/<role>/key.json``); where one runs elsewhere, every role's comes from the bindings (a public half,
@@ -793,7 +794,7 @@ LIST_HOST = ("verity/protocols/onsite/verifier/lean", "product")
 #: the bindings of a list's run: the top level's keys, a party's, and a subparty's
 LIST_BINDINGS = ("params", "party", "path")
 LIST_PARTY = ("data", "device", "key", "state", "subparties")
-LIST_SUBPARTY = ("address", "key", "runs")
+LIST_SUBPARTY = ("address", "data", "device", "key", "runs")
 
 
 def list_host(root: Path = ROOT, run: Callable[..., Any] = subprocess.run) -> tuple[str, str]:
@@ -906,6 +907,13 @@ def list_bindings(path: Path | None, cfg: Mapping[str, Any]) -> dict[str, Any]:
             raise Refused("binding", f"{path}: {at} is a path, not {v!r}")
         return str(where / v)
 
+    def device(at: str, t: Mapping[str, Any]) -> dict[str, str]:
+        if "device" not in t:
+            return {}
+        if not isinstance(t["device"], str) or ":" not in t["device"]:
+            raise Refused("binding", f"{path}: {at}.device is module:attr, not {t['device']!r}")
+        return {"device": t["device"]}
+
     got = keys("the file", got, LIST_BINDINGS)
     out: dict[str, Any] = {"path": [file(f"path[{i}]", d) for i, d in enumerate(got.get("path", []))], "party": {}}
     if "params" in got:
@@ -913,10 +921,7 @@ def list_bindings(path: Path | None, cfg: Mapping[str, Any]) -> dict[str, Any]:
     for party, t in keys("[party]", got.get("party", {}), parties).items():
         t = keys(f"[party.{party}]", t, LIST_PARTY)
         mine: dict[str, Any] = {k: file(f"party.{party}.{k}", t[k]) for k in ("data", "key", "state") if k in t}
-        if "device" in t:
-            if not isinstance(t["device"], str) or ":" not in t["device"]:
-                raise Refused("binding", f"{path}: party.{party}.device is module:attr, not {t['device']!r}")
-            mine["device"] = t["device"]
+        mine |= device(f"party.{party}", t)
         subs = {}
         for sub, s in keys(f"[party.{party}.subparties]", t.get("subparties", {}),
                            [n for n in t.get("subparties", {}) if n not in parties]).items():
@@ -928,7 +933,8 @@ def list_bindings(path: Path | None, cfg: Mapping[str, Any]) -> dict[str, Any]:
                                                      for r in runs):
                 raise Refused("binding", f"{path}: {party}'s subparty {sub}'s runs are lists of places, not {runs!r}")
             subs[sub] = {"address": s["address"], "runs": runs,
-                         **({"key": file(f"{sub}.key", s["key"])} if "key" in s else {})}
+                         **{k: file(f"{sub}.{k}", s[k]) for k in ("data", "key") if k in s},
+                         **device(f"party.{party}.subparties.{sub}", s)}
         if subs:
             mine["subparties"] = subs
         out["party"][party] = mine
@@ -955,6 +961,14 @@ def list_state(state: Path, bound: Mapping[str, Any], role: str, party: str) -> 
 def list_key(bound: Mapping[str, Any], role: str, party: str) -> str | None:
     mine = bound["party"].get(party, {})
     return (mine.get("subparties", {}).get(role, mine) if role != party else mine).get("key")
+
+
+def list_device(bound: Mapping[str, Any], role: str, party: str) -> Mapping[str, Any]:
+    """The binding the role's device is read from: its own where the role is a subparty with a ``device``, with its
+    ``data``, else its party's."""
+    mine = bound["party"].get(party, {})
+    own = mine.get("subparties", {}).get(role, {}) if role != party else {}
+    return own if "device" in own else mine
 
 
 def list_unbound(cfg: Mapping[str, Any], bound: Mapping[str, Any], chosen: Sequence[str]) -> list[str]:
@@ -1069,7 +1083,7 @@ def list_run(cfg: Mapping[str, Any], bound: Mapping[str, Any], state: Path, chos
     (state / "logs").mkdir(parents=True, exist_ok=True)
     children = {}
     for r in here:
-        mine = bound["party"][roles[r]["party"]]
+        mine = list_device(bound, r, roles[r]["party"])
         (spec := state / "processes" / f"{r}.json").write_text(json.dumps({
             "config": config, "parties_here": [r], "mode": "live", "state_dir": str(list_state(state, bound, r, roles[r]["party"])),
             "protocol": "verity_cli.run:list_protocol", "keys": "verity_cli.run:party_key", "key": keys[r],

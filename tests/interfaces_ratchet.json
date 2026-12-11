@@ -159,13 +159,11 @@
   "benchmarks/pouw/pearl_c_sm90/overhead_arm.py": 13,
   "benchmarks/pouw/pearl_c_vllm/bench_arm.py": 11,
   "benchmarks/pouw/pearl_c_vllm/e2e.py": 15,
-  "benchmarks/pouw/pearl_c_vllm/fast_tile.py": 3,
   "benchmarks/pouw/pearl_c_vllm/forming_domain.py": 2,
   "benchmarks/pouw/pearl_c_vllm/retain_profile.py": 2,
   "benchmarks/pouw/pearl_c_vllm/served_inert_work.py": 6,
   "benchmarks/pouw/pearl_c_vllm/served_passes.py": 4,
   "benchmarks/pouw/pearl_c_vllm/served_step.py": 1,
-  "benchmarks/pouw/pearl_c_vllm/verify_run.py": 13,
   "benchmarks/pouw/pearl_c_vllm/volunteer_pass.py": 5,
   "benchmarks/pouw/pearlc_k256_gate.py": 5,
   "benchmarks/pouw/proved_ticks.py": 2,
@@ -190,7 +188,9 @@
   "calibration/pouw/theory/cpw_floor.py": 1,
   "calibration/pouw/theory/fold_min.py": 1,
   "calibration/pouw/theory/fold_routes.py": 1,
-  "tools/verity/cli/verity_cli/served_table.py": 5
+  "tools/verity/cli/verity_cli/served_table.py": 5,
+  "verity/protocols/accounting/compute/pouw/prover/clear/fast_tile.py": 3,
+  "verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py": 13
  },
  "second_descriptions": {
   "Circuit.ofAudit": 0,

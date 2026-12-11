@@ -1,5 +1,5 @@
 """Pearl+'s resource scheme (`verity.protocols.accounting.compute.pouw.scheme`) against the run verifier's credit
-(``benchmarks/pouw/pearl_c_vllm/verify_run.py``, `Credit.lean`'s Python twin): a block's cost is a whole tile's credited
+(``verity/protocols/accounting/compute/pouw/prover/clear/verify_run.py``, `Credit.lean`'s Python twin): a block's cost is a whole tile's credited
 MACs, and each charge's bound is a key of the work the verifier publishes."""
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from verity.protocols.accounting.compute.pouw.prover.schemes.pearl_c import Pear
 from verity.protocols.accounting.compute.pouw.prover.schemes.pearl_c_work import UnitRecord
 from verity.protocols.accounting.compute.pouw.verifier.protocol import Matmul, Shape
 
-VERIFY_RUN = Path(__file__).resolve().parents[3] / "benchmarks" / "pouw" / "pearl_c_vllm" / "verify_run.py"
+VERIFY_RUN = Path(__file__).resolve().parents[3] / "verity" / "protocols" / "accounting" / "compute" / "pouw" / "prover" / "clear" / "verify_run.py"
 
 
 def _verify_run():
