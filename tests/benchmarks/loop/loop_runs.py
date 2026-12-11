@@ -1,6 +1,7 @@
 """The memory specs' runs the loop's benchmark (`benchmarks/loop/run.py`) makes, each a `Run` of `RUNS` with its sizes,
 the spec, the run's configuration, its statement and what each party's machine gives it: PoUS's run (`PousVerifier.RunSpec`), the
-wipe's (`MemoryAttester.WipeSpec`) and PoUB's P2 run (`Poub.P2RunSpec`), under the test signers' schemes. The benchmark
+wipe's (`MemoryAttester.WipeSpec`) and PoUB's P2 run (`Poub.P2RunSpec`), under the test signers' schemes, and P2's run
+on the devices a deployment binds (`p2-devices`: `p2_device` over the adapter's store, `loop_device`). The benchmark
 loads it by file; the prover's process (`verity.runtime.process`) imports it by name and reads the run it is in from
 `ENV`, whose protocol is the module's `PROTOCOL`. Each spec is served with its statement said in the run
 (`adaptive`)."""
@@ -10,6 +11,7 @@ from __future__ import annotations
 import functools
 import importlib.util
 import json
+import pickle
 import sys
 import tempfile
 from collections.abc import Callable
@@ -243,6 +245,63 @@ def _p2_capabilities(case: Case, party: str) -> dict[str, Any]:
     return {"programs": {case.id: p2_party_prover.programs(S.Prover(_p2_store(), S.Clock()))}}
 
 
+#: the node the adapter's store is registered under in `p2-devices`
+DEVICES_NODE = b"loop-devices/node"
+
+
+def _devices():
+    """The memory device tests' helpers (`loop_devices`, `device_dir`), by name from the repository's root."""
+    if str(ROOT) not in sys.path:
+        sys.path.append(str(ROOT))
+    from tests.verity.protocols.accounting.memory import loop_devices
+    from tests.verity.protocols.accounting.memory.pous.attester import device_dir
+    return loop_devices, device_dir
+
+
+def _adapter_store(out: Path):
+    """The adapter's store of 4 blocks (`loop_devices.store`), encoded by the run's process and pickled in `out`, which
+    the prover's process loads."""
+    path = out / "adapter-store.pickle"
+    if not path.exists():
+        path.write_bytes(pickle.dumps(_devices()[0].store(4)))
+    return pickle.loads(path.read_bytes())
+
+
+@functools.cache
+def _attester() -> tuple[bytes, Path]:
+    """The memory attester's public key and its device's data: a device directory of this process's own, the key
+    pinned for P2's run."""
+    from verity.protocols.accounting.memory.poub.verifier import p2_parties
+    _, DD = _devices()
+    d = Path(tempfile.mkdtemp(prefix="verity-loop-attester-"))
+    public = DD.made(d / "device")
+    return public, DD.data(d / "device.toml", "device", [p2_parties.ID], public)
+
+
+def p2_devices(run: Run, size: dict, out: Path) -> Case:
+    """P2's run at the auditor's session on the devices a deployment binds: the prover's `p2_device.programs` over the
+    adapter's store, the memory attester's `loop_device.device`, its key at S1's deployed parameters under its pin."""
+    from verity.protocols.accounting.memory.poub.prover.p2_stage import bandwidth
+    from verity.protocols.accounting.memory.poub.verifier import p2_parties
+    L, _ = _devices()
+    spec = L.hosted("p2")
+    reg = bandwidth.Held(_adapter_store(out), DEVICES_NODE).registration
+    auditor = size.get("session") or p2_parties.SESSION
+    params = {"auditor": auditor, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
+              "store_root": reg.root.hex(), "trusted": [_attester()[0].hex()]}
+    return Case(run, size, spec, _config(spec, params), out, _p2().statement(reg, auditor), p2_parties.ID)
+
+
+def _p2_devices_capabilities(case: Case, party: str) -> dict[str, Any]:
+    from verity.protocols.accounting.memory.poub.prover import p2_device
+    from verity.protocols.accounting.memory.pous.attester import loop_device
+    if party == ATTESTER:
+        return loop_device.device(ATTESTER, str(_attester()[1]))
+    if party != "prover":
+        return {}
+    return {"programs": {case.id: p2_device.programs(_adapter_store(case.out), DEVICES_NODE)}}
+
+
 def _pous_served() -> dict:
     from verity.protocols.accounting.memory.pous.verifier import period
     return {"store": 128 * 126, "challenges": 320, "warmups": 8, "limit_ns": period.LIMIT_NS}
@@ -287,6 +346,7 @@ RUNS: tuple[Run, ...] = (
         lambda: {"labels": 4, "chunk": 3, "reads": 3, "limit_ns": 3_000_000},
         wipe, _wipe_capabilities, fill=True),
     Run("p2", _p2_session, _p2_session, p2, _p2_capabilities),
+    Run("p2-devices", _p2_session, _p2_session, p2_devices, _p2_devices_capabilities),
 )
 
 
