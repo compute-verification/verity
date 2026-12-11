@@ -21,7 +21,7 @@ nodes = "a B300 node: eight cards, one leased a job (art:b20c0beb7b82: nvidia-sm
 count = { value = 148, unit = "SM", mark = "measurement", source = "the SMs the firmware enables, as the device runs them: 9472 blocks ran on 148 distinct SMs (%smid) and cudaDeviceProp.multiProcessorCount is 148 (art:b20c0beb7b82: out/census.json, out/cuda-deviceprop.json, out/torch-props.json); NVIDIA's 'Inside NVIDIA Blackwell Ultra' says 'Blackwell Ultra GPUs contain up to 160 SMs' and 'Available SM count and HBM capacity varies by SKU', and no document read gives the B300 SXM's" }
 warps = { value = 64, unit = "warp/SM", mark = "ceiling", source = "CUDA C++ Programming Guide (CUDA 13.5) section 5.1.3 Table 33, CC 10.3: 'Maximum number of resident warps per SM' 64 (and 2048 resident threads, 32 a warp); store.reg_extra counts its uniform registers and predicates at this many" }
 
-# The clocks, in MHz. default names the reading of the tensor's clock (verity.device.READINGS: sm or tensor) that
+# The clocks, in MHz. default names the reading of the tensor's clock (verity.site.device.READINGS: sm or tensor) that
 # every figure of the card is stated at unless it names the other: the higher tensor ceiling, where readings(card) is
 # largest.
 [clock]

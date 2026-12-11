@@ -577,7 +577,7 @@ def main() -> int:
     cg = chain_gate(reader, torch, np.random.default_rng(20261015))
     print("chained pass gate:", json.dumps(cg), flush=True)
     g["ok"] = g["ok"] and sg["ok"] and sg64["ok"] and cg["ok"]
-    result = {"schema": "verity/device-reader/v0", "device": torch.cuda.get_device_name(0), "gate": g,
+    result = {"schema": "verity/site/device-reader/v0", "device": torch.cuda.get_device_name(0), "gate": g,
               "sketch_gate": sg, "sketch64_gate": sg64, "chain_gate": cg}
     if g["ok"] and a.gib > 0:
         result["measure"] = m = measure(reader, torch, a.gib, a.reps)

@@ -60,7 +60,7 @@ it; a line marked "Decided, not yet made" says what the tree lacks.
   - `tools/difftest/`: the differential tests that hold the Python to each Lean (`verity_difftest`).
 - `calibration/`: the cards, the probes and the measurements that choose parameters. `calibration/hardware/` is the
   data sheets, and data only: `cards/` (one TOML data sheet per GPU, host or server model, or time
-  base) and `nodes/` (one per kind of node). The Site's readers (`verity.device`'s `load_card` and `load_node`) read them.
+  base) and `nodes/` (one per kind of node). The Site's readers (`verity.site.device`'s `load_card` and `load_node`) read them.
   Decided, not yet made: the data sheets move to library/hardware/.
 - `security/`: the Lean every guarantee is stated and proved in (Lean, below).
 - `adapters/`: one directory per serving system, holding its adapter (Design rules). `adapters/vllm/` (`verity_vllm`)

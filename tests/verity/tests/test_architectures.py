@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from verity.device import load_architecture, load_card, skus
+from verity.site.device import load_architecture, load_card, skus
 from verity.errors import InvalidArtifact
 
 HARDWARE = Path(__file__).resolve().parents[3] / "calibration/hardware"

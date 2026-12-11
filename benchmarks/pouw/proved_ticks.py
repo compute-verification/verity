@@ -62,7 +62,7 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
 import eps_budget as EB
-from verity.device import number
+from verity.site.device import number
 from verity_machine_model import headline
 from verity_machine_model.eps import PRODUCTS, design, honest, table
 from verity_machine_model.model import card, data_device, device

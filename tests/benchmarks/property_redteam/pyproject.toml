@@ -38,4 +38,4 @@ inputs = ["verity/__init__.py", "verity/errors.py", "verity/circuits",
           "verity/protocols/proof/spot/__init__.py",
           "verity/protocols/proof/spot/verifier/challenger/__init__.py", "benchmarks/property_redteam",
           "calibration/hardware/cards",
-          "verity/device.py"]
+          "verity/site/device.py"]

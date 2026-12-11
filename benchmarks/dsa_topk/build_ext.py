@@ -50,7 +50,7 @@ def sha256(data: bytes) -> str:
 
 
 def card(sku: str | None) -> dict:
-    from verity.device import gpu_card_reporting, load_card
+    from verity.site.device import gpu_card_reporting, load_card
 
     if sku:
         return load_card(sku, directory=CARDS)
@@ -61,7 +61,7 @@ def card(sku: str | None) -> dict:
 
 def target(c: dict) -> tuple[str, tuple[int, int]]:
     """nvcc's ``-gencode`` value for card ``c`` (its ``arch``'s architecture file) and its compute capability."""
-    from verity.device import compute_capability, load_architecture
+    from verity.site.device import compute_capability, load_architecture
 
     arch = load_architecture(c["arch"], directory=CARDS.parent / "architectures")
     return f"arch={arch['virtual']},code={arch['name']}", compute_capability(c)

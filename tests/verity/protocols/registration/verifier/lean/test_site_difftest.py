@@ -1,5 +1,5 @@
 """The Site in code (`Core.Site`, `verity/site/lean/CoreSite.lean`, and its check, `RegistrationLog/SiteCheck.lean`,
-served by `site-difftest`) held to its Python mirror, `verity.device` and the site log (`site_log`): an entry's refusal
+served by `site-difftest`) held to its Python mirror, `verity.site.device` and the site log (`site_log`): an entry's refusal
 against the log before it (`site_refusal`, `Registration.Entry.refusal`), a whole log's check and fold (`site_check`,
 `Registration.check`), and the views of a log's site, unchecked (`site_views`), its devices' models read against an
 auditor at the site's unit of time. Both sides take the digests that are deployed, so every head, digest and refusal is
@@ -23,7 +23,7 @@ import pytest
 from hypothesis import strategies as st
 
 import verity_difftest as D
-from verity.device import (COMPOSITES, KINDS, OPERAND_CLASSES, OUTSIDE, OWNERS, SCHEMES, TIERS, Auditor,
+from verity.site.device import (COMPOSITES, KINDS, OPERAND_CLASSES, OUTSIDE, OWNERS, SCHEMES, TIERS, Auditor,
                                   DeviceFigures, HostFigures, Link, Loc, Malformed, MemoryFigures, Sheet, Site)
 from verity.protocols.registration.verifier.site_log import Entry, Refused, Registration, check, genesis, of_log, refusal
 

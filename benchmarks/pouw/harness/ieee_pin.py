@@ -48,7 +48,7 @@ ROOT = HERE.parents[2]
 # the tree's import roots, as `benchmarks/kernels/machine.py` puts them, for a run under the bare `python3`
 sys.path += [str(p) for p in (ROOT / "benchmarks" / "harness", ROOT / "tools" / "config", ROOT) if str(p) not in sys.path]
 
-from verity.device import load_architecture  # noqa: E402
+from verity.site.device import load_architecture  # noqa: E402
 from verity_bench import kit  # noqa: E402
 
 

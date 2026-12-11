@@ -32,7 +32,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from benchmarks.prod_repro import priced  # noqa: E402
-from verity.device import gpu_card_called  # noqa: E402
+from verity.site.device import gpu_card_called  # noqa: E402
 from verity_bench import kit, settings  # noqa: E402
 from verity_bench.kit_report import RUN_ID  # noqa: E402
 

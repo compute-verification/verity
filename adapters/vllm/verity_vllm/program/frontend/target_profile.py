@@ -46,7 +46,7 @@ def sha256_hex(b: bytes) -> str:
 
 @cache
 def card_facts(sku: str) -> tuple[tuple[int, int], int, str]:
-    from verity.device import load_architecture, load_card, number
+    from verity.site.device import load_architecture, load_card, number
 
     from verity_vllm.config import CARD_FILES
     record = load_card(sku, directory=CARD_FILES)

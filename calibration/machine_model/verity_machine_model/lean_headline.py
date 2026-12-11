@@ -90,7 +90,7 @@ class Family:
     def _card(self, *path: str) -> int:
         """A whole number of the device's card file (model.toml's `card`): `path`'s entry, or `rate.tensor` over the
         entry for a `weight`."""
-        from verity.device import number   # here: only a reader of the card needs verity
+        from verity.site.device import number   # here: only a reader of the card needs verity
 
         c = card(self.data)
         x = number(c[path[0]][path[1]])

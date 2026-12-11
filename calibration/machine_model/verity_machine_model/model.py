@@ -154,9 +154,9 @@ def device(name: str) -> Path:
 
 
 def card(data: Path = DATA, of: str = "card") -> dict:
-    """The device's card file (`verity.device.load_card`), the one source of its ceilings: the SKU `model.toml` names as
+    """The device's card file (`verity.site.device.load_card`), the one source of its ceilings: the SKU `model.toml` names as
     `card`, or with `of="host"` as `host`, the card of the host the device sits in."""
-    from verity.device import load_card   # here: only a reader of the card needs verity
+    from verity.site.device import load_card   # here: only a reader of the card needs verity
 
     sku = tomllib.loads((data / "model.toml").read_text()).get(of)
     if sku is None:
@@ -182,7 +182,7 @@ def device_of(sku: str) -> Path:
     """The data directory of the device whose model is the card `sku`'s (a file of calibration/hardware/cards/); refused,
     naming the card and its target, where no device's is, since a device's measured model holds for its own card
     alone."""
-    from verity.device import load_card   # here: only a reader of the card needs verity
+    from verity.site.device import load_card   # here: only a reader of the card needs verity
 
     held = device_cards()
     if found := [d for d, s in held.items() if s == sku]:

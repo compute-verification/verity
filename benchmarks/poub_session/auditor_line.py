@@ -158,7 +158,7 @@ from verity.protocols.accounting.memory.poub.verifier.session import verifier as
 from verity.protocols.accounting.memory.poub.verifier.poub_session import verifier_process as VP  # noqa: E402
 from verity.protocols.accounting.memory.poub.verifier.session import wire  # noqa: E402
 from verity.protocols.accounting.memory.poub.verifier import audit, coins, ledger, line, pooled, timing  # noqa: E402
-from verity.device import load_node, number  # noqa: E402
+from verity.site.device import load_node, number  # noqa: E402
 from verity.protocol import no_bound  # noqa: E402
 from verity.protocols.accounting.memory.poub.verifier import store as rstore  # noqa: E402
 from verity.protocols.proof.spot.verifier.challenger import challenger as Ch  # noqa: E402

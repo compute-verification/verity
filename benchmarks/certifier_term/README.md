@@ -57,7 +57,7 @@ say so; none is computed from a run's K.
   so this is the network's amount of record. It stands against the same target, in bits.
 - `certifier_term/modeled/<scope>/<period>/capacity`: the bits the scope's attested boundary links carry out over
   the period, the scope's machines × a registered uplink's `beta` × the period's seconds. `beta` is bits a second each
-  way (`verity.device`) and the term is egress, so one direction counts. The uplink is read from a
+  way (`verity.site.device`) and the term is egress, so one direction counts. The uplink is read from a
   registration log, `--registration FILE`
   (`verity.protocols.registration.verifier.registration`'s committed log): the boundary link of its
   one host that a network attester splits. The log is read as given, and one that registers anything but the

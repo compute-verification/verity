@@ -35,4 +35,4 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "verity/errors.py", "v
           "verity/protocols/accounting/compute/pouw/prover/serving/row_table_kernels.py",
           "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "verity/protocols/accounting/compute/pouw/__init__.py", "verity/protocols/proof/spot/__init__.py", "verity/protocols/proof/spot/verifier/challenger/__init__.py", "benchmarks/spot_proved",
           "calibration/hardware/cards", "calibration/hardware/nodes/rtx-pro-6000-server-x8.toml",
-          "verity/device.py"]
+          "verity/site/device.py"]

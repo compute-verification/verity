@@ -24,7 +24,7 @@ import pytest
 
 from verity.errors import InvalidArtifact
 from verity import device as S
-from verity.device import (MARKS, OUTSIDE, SCHEMES, TIERS, Auditor, ClockPremise, HostFigures, Link, Loc, Malformed,
+from verity.site.device import (MARKS, OUTSIDE, SCHEMES, TIERS, Auditor, ClockPremise, HostFigures, Link, Loc, Malformed,
                            Sheet, auditor_host, clock_drift, node_figures)
 from verity.protocols.registration.verifier.site_log import (NO_LINE_RATE, STORAGE_PATH, Entry, Refused, Registration,
                                                              check, of_log, refusal)

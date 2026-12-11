@@ -12,7 +12,7 @@ What another file states is read from it, not restated in a layer (`sourced`; a 
 refused). From `verity`: the monitoring periods are core's (`PERIODS`), each the registry's `horizon.<name>.seconds`. From the
 inference-only policy's calibrations (`data/calibrations.json`): the calibrated policy's `K`, its range, and
 `Γ`. The session policy's `K` is a ruling its layer states, and only its range is the calibrations' (`ranges`; a file
-that gives such a key a range is refused). From the cards (`verity.device`): the memory of the H200 servers' devices
+that gives such a key a range is refused). From the cards (`verity.site.device`): the memory of the H200 servers' devices
 and their boundary links' line rate (`carded`, from each location's `devices` and `hosts`; a file that sets one is
 refused).
 
@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from verity.protocol import MONITORING_PERIODS
-from verity.device import load_card, number
+from verity.site.device import load_card, number
 
 CARD_FILES = Path(__file__).resolve().parents[3] / "calibration/hardware/cards"
 

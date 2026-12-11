@@ -18,5 +18,5 @@ inputs = ["benchmarks/replay_ladder", "benchmarks/serve_tax/serve_tax.py", "benc
     "benchmarks/harness/verity_bench",
     "verity/__init__.py",
     "tools/config/verity_config/verity_settings.py",
-    "verity/device.py", "verity/channel.py", "verity/errors.py", "calibration/hardware/cards",
+    "verity/site/device.py", "verity/channel.py", "verity/errors.py", "calibration/hardware/cards",
 ]

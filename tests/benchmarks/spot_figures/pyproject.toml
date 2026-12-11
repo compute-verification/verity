@@ -67,4 +67,4 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "verity/errors.py",
           "verity/circuits/silicon/fp.py",
           "security/Proofs/Flock/SamplingGeneric/TwoFirstHitClassNumbers.lean", "benchmarks/spot_figures",
           "calibration/hardware/cards",
-          "verity/device.py"]
+          "verity/site/device.py"]

@@ -28,7 +28,7 @@ ROOT = FRAME.parents[1]
 #: what the frame's `machine.py gencode` reads, which a copy holds where the tree does
 MACHINE_FILES = ("verity/protocols/accounting/compute/pouw/prover/kernels/cubin_flags.sh",
                  "benchmarks/kernels/machine.py", "benchmarks/harness/verity_bench", "tools/config/verity_config",
-                 "verity/__init__.py", "verity/channel.py", "verity/device.py", "verity/errors.py",
+                 "verity/__init__.py", "verity/channel.py", "verity/site/device.py", "verity/errors.py",
                  "calibration/hardware/cards", "calibration/hardware/architectures")
 
 #: the toolkit a ship build would compile with, by ship.sh's own rule at 13.0: its path, or
