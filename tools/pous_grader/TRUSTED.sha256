@@ -7,7 +7,7 @@ b4325d3d238395398ac9b0951e1fa7d3a44c5349625ebfef00ac3167481a23ef  Grader/Registr
 8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632  ../../security/lean-toolchain
 5a2e06a3f0ac3d9566d2296f5f9c725d81ac0ad7b59bf82bd6afffad6e069d6c  ../../security/lakefile.toml
 519a4aef7e29047739fa3a52bedfe931e32c4b37528dce19f4ff10491522dc6f  ../../security/lake-manifest.json
-c922ae510df1cca0ffa495241bed2aae4471fa781eeac2a8606d7c51e96c6a32  ../../security/Proofs/lakefile.toml
+1e48b3e2a5bae4a88fa9d141837289fc9b10dac47b7e72de36045262ab9235ab  ../../security/Proofs/lakefile.toml
 a921665b460deda200e206c58ea81c8c5ca2653b6b81ed04f09db49b2943a47e  ../../security/Proofs/lake-manifest.json
 115ca830791597875c362181ad6089f378cabf0106c40085ec9cc2d309ae1ddc  ../../security/Definitions/Pous.lean
 004fecb2ad265eb15d7e55aef8350790d4eb66fe7e24038153637a8db8a5d066  ../../security/Definitions/Core/Game.lean
