@@ -1,0 +1,15 @@
+{
+ "format": 2,
+ "roots": ["Rec", "Rec.Hm96"],
+ "layers": {
+  "Rec": {
+   "imports": ["Rec", "Runtime.Host", "Commitments.Hm96"],
+   "except": [],
+   "why": "recursion over a spec is code over the loop's host (`Runtime.Host`) and the commitments' hiding commitment (`Commitments.Hm96`), no Mathlib and nothing of Security"
+  }
+ },
+ "guarantees": {},
+ "dependencies": {
+  "toolchain": "1efe7aefd37af8682255d67bc7aeb32378d6650322729009305da53183dab0a0"
+ }
+}
