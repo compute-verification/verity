@@ -17,7 +17,8 @@ position: on the unit's boundary (`boundary_posOf`) the unit commits none, and r
 (`exists_lower_reads`) it is no constant (`const_pos`), so the unit reads none.
 
 So the unbound units are faulty in the sampling statement of `progOf C κ` under every partition whose slot `u` is unit
-`u`'s lowered gates (`unbound_subset_faulty_slots`) or its proof block `blockOf P κ u` (`unbound_subset_faulty_partOf`),
+`u`'s lowered gates (`unbound_subset_faulty_slots`), or whose slot at `u`'s place in an order of the units is its proof
+block `blockOf P κ u` (`unbound_subset_faulty_partOf`),
 whatever the witness, the commitment and the design. `Wit.val` reads only the statement's roots (`val_roots`), and
 a value it opens passes the commitment under them (`opens_of_val`).
 
@@ -140,23 +141,26 @@ theorem unbound_subset_faulty_slots {n : ℕ} (P : Spot.Sampling.Partition C n) 
   rw [hs] at hι
   exact not_correct_of_unbound P κ _ opens hκ hK hO hu ι hι
 
-/-- **The unbound units are faulty, at their proof blocks**: as `unbound_subset_faulty_slots`, at `partOf P κ ns`,
-whose slot `u` is unit `u`'s proof block `blockOf P κ u`, at any strata `ns` that sum to `n`. -/
+/-- **The unbound units are faulty, at their proof blocks**: as `unbound_subset_faulty_slots`, at `partOf P κ ord ns`,
+whose slot `v` is the proof block `blockOf P κ u` of the unit `u` at place `v` of `ord`, at any strata `ns` that sum to
+`ord`'s length; unit `u` is faulty at any slot `slot u` holding it. -/
 theorem unbound_subset_faulty_partOf {n : ℕ} (P : Spot.Sampling.Partition C n) (κ : Fin C.N → Option Bool)
-    {ns : List ℕ} (hns : ns.sum = n) (H : Hash.Msg → Hash.Msg) (Cm : CommitmentScheme Bool) (s : AuditStatement)
+    {ord ns : List ℕ} (hns : ns.sum = ord.length) (slot : Fin n → ℕ) (hslot : ∀ u, ord[slot u]? = some u.val)
+    (H : Hash.Msg → Hash.Msg) (Cm : CommitmentScheme Bool) (s : AuditStatement)
     (hs : s.prog = progOf C κ) (w : Wit)
     (opens : (g : Fin (C.toCircuit).N) → BitVec ((C.toCircuit).w g) → Prop)
     (hκ : ∀ g b, κ g = some b → (C.op g).isInput = true)
     (hK : ∀ g b, κ g = some b → opens g (BitVec.ofBool b))
     (hO : ∀ g b, κ g = none → w.val H Cm s (posOf C g) = some b → opens g (BitVec.ofBool b)) :
     (ResourceAccounting.unbound (P : Verity.Partition _ _) opens
-        (Verity.Circuit.ofBits (openedOf C κ (w.val H Cm s)))).image Fin.val ⊆ faulty H Cm s (partOf P κ ns) w := by
+        (Verity.Circuit.ofBits (openedOf C κ (w.val H Cm s)))).image slot ⊆ faulty H Cm s (partOf P κ ord ns) w := by
   classical
   intro v hv
   obtain ⟨u, hu, rfl⟩ := Finset.mem_image.1 hv
-  refine Finset.mem_filter.2 ⟨Finset.mem_range.2 (by rw [blocks_length_partOf P hns]; exact u.isLt), ?_⟩
+  refine Finset.mem_filter.2 ⟨Finset.mem_range.2 (by
+    rw [blocks_partOf P hns, List.length_map]; exact (List.getElem?_eq_some_iff.1 (hslot u)).1), ?_⟩
   rintro ⟨b, hb, ι, hι⟩
-  rw [blocks_partOf_getElem? P hns u] at hb
+  rw [blocks_partOf_getElem? P hns u (hslot u)] at hb
   cases Option.some.inj hb
   rw [hs, ref_blockOf, correct_blockOf] at hι
   exact not_correct_of_unbound P κ _ opens hκ hK hO hu ι hι.1
@@ -188,14 +192,15 @@ theorem unbound_subset_faulty_honest {n : ℕ} (P : Spot.Sampling.Partition C n)
   refine ⟨hK, hO, Finset.eq_empty_of_forall_notMem fun u hu => ?_⟩
   have hs' : s.roots = (stmtOf P κ .all [] ⟨"", 0, []⟩ roots).roots := hr
   rw [val_roots _ hs'] at hu
-  have hsub := unbound_subset_faulty_partOf P κ (ns := [n]) (by simp) H Cm (stmtOf P κ .all [] ⟨"", 0, []⟩ roots) rfl
+  have hsub := unbound_subset_faulty_partOf P κ (ord := List.range n) (ns := [n]) (by simp) Fin.val range_getElem? H Cm
+    (stmtOf P κ .all [] ⟨"", 0, []⟩ roots) rfl
     (witDep C Cm H roots Xr) opens hκin hK (fun g b hk hv => hO g b hk (by rwa [val_roots _ hs']))
     (Finset.mem_image_of_mem Fin.val hu)
   exact faultyRightC P (fun g : Fin C.N => g) (fun (b : Bool) (_ : Fin C.N) => b) (id : Bool → Bool)
     (id : Bool → Bool) (C.eval Xr) (fun _ _ => True) H Cm roots Xr κ u hκin
     ⟨C.eval Xr, fun _ _ => ⟨rfl, rfl, trivial⟩⟩
     (fun g _ hk o ho _ => by change o = C.eval Xr g at ho; subst ho; exact hcom g hk) (fun g _ b hb => hκ g b hb)
-    (ns := [n]) (by simp) .all [] ⟨"", 0, []⟩ hsub
+    (ord := List.range n) (ns := [n]) (by simp) .all [] ⟨"", 0, []⟩ (range_getElem? u) hsub
 
 end Unbound
 
@@ -217,7 +222,7 @@ end Unbound
 
 open Unbound in
 /-- **The conclusion fails where the openings miss a value the witness opens**: on `Unbound.notCircuit`, under the
-commitment that passes every opening, at any roots and strata of its one unit, the witness opening its evaluation on
+commitment that passes every opening, at any roots and strata of its one unit in its one order, the witness opening its evaluation on
 the input `false` leaves the unit not faulty, while openings that open nothing leave it unbound. Every premise of
 `unbound_subset_faulty_partOf` but the openings' holds there: the constants fix nothing. -/
 theorem unbound_subset_faulty_nontrivial (H : Hash.Msg → Hash.Msg) (roots : List Hash.Msg) {ns : List ℕ}
@@ -227,7 +232,7 @@ theorem unbound_subset_faulty_nontrivial (H : Hash.Msg → Hash.Msg) (roots : Li
     let w := witDep notCircuit Cm H roots (fun _ => false)
     ¬ (ResourceAccounting.unbound (notPartition : Verity.Partition _ _) (fun _ _ => False)
         (Verity.Circuit.ofBits (openedOf notCircuit (fun _ => none) (w.val H Cm s)))).image Fin.val ⊆
-      faulty H Cm s (partOf notPartition (fun _ => none) ns) w := by
+      faulty H Cm s (partOf notPartition (fun _ => none) (List.range 1) ns) w := by
   intro Cm s w hsub
   have hun : (0 : Fin 1) ∈ ResourceAccounting.unbound (notPartition : Verity.Partition _ _) (fun _ _ => False)
       (Verity.Circuit.ofBits (openedOf notCircuit (fun _ => none) (w.val H Cm s))) := by
@@ -241,7 +246,7 @@ theorem unbound_subset_faulty_nontrivial (H : Hash.Msg → Hash.Msg) (roots : Li
     (id : Bool → Bool) (id : Bool → Bool) (notCircuit.eval fun _ => false) (fun _ _ => True) H Cm roots
     (fun _ => false) (fun _ => none) 0 (fun _ _ h => by simp at h)
     ⟨notCircuit.eval fun _ => false, fun _ _ => ⟨rfl, rfl, trivial⟩⟩
-    (fun _ _ _ _ _ _ => ⟨[], rfl⟩) (fun _ _ _ h => by simp at h) hns r desc q
-    (hsub (Finset.mem_image_of_mem Fin.val hun))
+    (fun _ _ _ _ _ _ => ⟨[], rfl⟩) (fun _ _ _ h => by simp at h) (ord := List.range 1) (by simpa using hns) r desc q
+    (range_getElem? 0) (hsub (Finset.mem_image_of_mem Fin.val hun))
 
 end Flock.Bridge

@@ -255,8 +255,9 @@ theorem faultyRightC {n : ℕ} (P : Spot.Sampling.Partition C n) {Pos Val Opn Co
     (htr : ∀ g ∈ P.io u, κ g = none → ∀ o : Opn, com o = cs (pos g) → canon g (val o) →
       ∃ d : Hash.Msg, Cm.Opens H roots ⟨posOf C g, bit (val o) g, d⟩ = true)
     (hκ : ∀ g ∈ P.io u, ∀ b, κ g = some b → C.eval Xr g = b)
-    {ns : List ℕ} (hns : ns.sum = n) (r : OneStage) (desc : Hash.Msg) (q : Query) :
-    u.val ∉ faulty H Cm (stmtOf P κ r desc q roots) (partOf P κ ns) (witDep C Cm H roots Xr) := by
+    {ord ns : List ℕ} (hns : ns.sum = ord.length) (r : OneStage) (desc : Hash.Msg) (q : Query) {v : ℕ}
+    (hv : ord[v]? = some u.val) :
+    v ∉ faulty H Cm (stmtOf P κ r desc q roots) (partOf P κ ord ns) (witDep C Cm H roots Xr) := by
   obtain ⟨op, hop⟩ := hright
   have hval : ∀ a ∈ P.io u, κ a = none →
       (witDep C Cm H roots Xr).val H Cm (stmtOf P κ r desc q roots) (posOf C a) = some (C.eval Xr a) := by
@@ -267,14 +268,14 @@ theorem faultyRightC {n : ℕ} (P : Spot.Sampling.Partition C n) {Pos Val Opn Co
   intro hmem
   simp only [faulty, Finset.mem_filter] at hmem
   apply hmem.2
-  refine ⟨blockOf P κ u, blocks_partOf_getElem? P hns u, fun _ => false, ?_⟩
+  refine ⟨blockOf P κ u, blocks_partOf_getElem? P hns u hv, fun _ => false, ?_⟩
   change (progOf C κ).Correct ((progOf C κ).refIn (blockOf P κ u)
     ((witDep C Cm H roots Xr).val H Cm (stmtOf P κ r desc q roots)) (fun _ => false)) (blockOf P κ u)
   exact correct_blockOf_of P u hκin (C.eval Xr) (fun _ hu => C.eval_op Xr (isInput_of_unit hu)) hκ _ hval _
 
 /-- **`FaultyRightTargetC`**, at any `canon` (`Bridge.Canon`): `faultyRightC`. -/
 theorem faultyRightTargetC : FaultyRightTargetC := by
-  intro C n P Pos Val Opn Com pos bit val com cs canon H Cm roots Xr κ u hκin hright htr hκ ns r desc q hns
-  exact faultyRightC P pos bit val com cs canon H Cm roots Xr κ u hκin hright htr hκ hns r desc q
+  intro C n P Pos Val Opn Com pos bit val com cs canon H Cm roots Xr κ u hκin hright htr hκ ord ns r desc q hns v hv
+  exact faultyRightC P pos bit val com cs canon H Cm roots Xr κ u hκin hright htr hκ hns r desc q hv
 
 end Flock.Bridge

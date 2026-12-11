@@ -6,16 +6,18 @@ public import Flock.KnownRead
 public import Flock.JsonParse
 public import Flock.Norm
 public import Spot.Partition
+public import Spot.PopOrder
 meta import Flock.Circuit
 meta import Flock.RecResiduals
 meta import Flock.KnownRead
 meta import Flock.JsonParse
 meta import Flock.Norm
 meta import Spot.Partition
+meta import Spot.PopOrder
 
 /-!
-The claims' partition of a Flock circuit file, and the check that the registration's population is the file's units in
-order (`Flock.Bridge.partOf` at the file's key program, `Placed.keyProg`):
+The claims' partition of a Flock circuit file, and the check that the registration's strata tile the file's units
+(`Flock.Bridge.partOf` at the file's key program, `Placed.keyProg`):
 
 * **The file's units.** The key program is `n` units of the circuit's template instance rows (the unit net's rows stacked
   `units_per_vu` times, `Placed.circuitRows`): `B` input columns and `m` computed rows a unit, on `2 + n·B` input gates
@@ -27,11 +29,11 @@ order (`Flock.Bridge.partOf` at the file's key program, `Placed.keyProg`):
   mirrors `Aliased.srcKey`). The constant and the zero are constants (`Bridge.constsOf`), and so is a public input's gate
   at the live statement (`Bridge.constsOfP`), whose key is the zero's here. `ofCircuit` reads the unit's rows once and
   each stacked input's key once, O(the unit), never a unit per slot; `block u` is unit `u`'s proof block.
-* **The population check** (`why`): the registration's strata over its program and query (`Partition.strata`), read
-  stratum by stratum, are its units `0, 1, …, N − 1` in order, and the public file holds exactly those units in that
-  order (`units.indices` is `0, …, N − 1`, read off the header v2 reads the file's other fields from, `header`), so slot
-  `u` is the registration's unit `u` and the file's unit `u`, in strata
-  of the sizes `sizes` gives, the `ns` of `partOf`. O(the strata's ranges + the public file's units), which the setup
+* **The population check** (`why`): the registration's strata over its program and query (`Partition.strata`) tile
+  its units `0, 1, …, N − 1` in some order, and the public file holds exactly those units in order (`units.indices` is
+  `0, …, N − 1`, read off the header v2 reads the file's other fields from, `header`), so the file's unit `u` is the
+  registration's unit `u`, and slot `v` the unit at place `v` of the strata's units, in strata of the sizes `sizes`
+  gives, the `ns` of `partOf`. O(r log r for the strata's r ranges + the public file's units), which the setup
   reads already.
 -/
 
@@ -140,24 +142,18 @@ def FilePart.inGates (f : FilePart) : Nat := 2 + f.n * f.B
 def FilePart.block (f : FilePart) (u : Nat) : Array Nat :=
   (Array.range (3 * f.m)).map (f.inGates + 3 * f.m * u + ·) ++ f.srcs.map (2 + u * f.B + ·)
 
-/-- The strata's sizes, when their units read stratum by stratum are `0, 1, …` in order: each range starts where the
-last ended. None when they are not. -/
-def sizes (strata : Array (String × Array (Nat × Nat))) : Option (Array Nat) := do
-  let mut at_ := 0
-  let mut out := #[]
-  for (_, rs) in strata do
-    let lo := at_
-    for (a, b) in rs do
-      if a != at_ || b < a then none
-      at_ := b
-    out := out.push (at_ - lo)
-  return out
+/-- The strata's sizes, when their ranges tile `0, 1, …, N − 1` in some order (`Slots.tilesTo`), `N` their sum: each
+stratum's units counted. None when a range runs backwards or they don't tile. -/
+def sizes (strata : Array (String × Array (Nat × Nat))) : Option (Array Nat) :=
+  let rs := strata.toList.flatMap (·.2.toList)
+  let ns := strata.map fun (_, rs) => rs.foldl (fun n (a, b) => n + (b - a)) 0
+  if rs.any (fun (a, b) => b < a) || !Slots.tilesTo rs (ns.foldl (· + ·) 0) then none else some ns
 
-/-- **Why the registration's population is not the circuit file's units in order** (module docstring), none when it is:
+/-- **Why the registration's population is not the circuit file's units** (module docstring), none when it is:
 `strata` the registration's (`Partition.strata`), `indices` the public file's `units.indices`. -/
 def why (strata : Array (String × Array (Nat × Nat))) (indices : Array Nat) : Option String :=
   match sizes strata with
-  | none => some "partition: the registration's strata, read stratum by stratum, are not its units in order"
+  | none => some "partition: the registration's strata do not tile its units"
   | some ns =>
     let n := ns.foldl (· + ·) 0
     if indices != Array.range n then
@@ -196,7 +192,7 @@ def check (program : ByteArray) (query : Json) (pubB : ByteArray) : V Unit := do
 
 /-- `{"program", "query", "indices"}` or `{"program", "query", "public"}` to `{"why"}`: `why` on the strata of the query
 over the program, against the given `indices` or the units the public file (`public`, its bytes in hex) names
-(`unitIndices`), null when the population is the units in order; refused where the strata or the file's units are. -/
+(`unitIndices`), null when the strata tile the file's units; refused where the strata or the file's units are. -/
 def piece (j : Json) : V Json := do
   let .obj _ := getD j "program" | throw "program is not an object"
   let indices ← match getD j "public" with
@@ -211,7 +207,11 @@ def piece (j : Json) : V Json := do
   return Json.mkObj [("why", match why strata indices with | some w => Json.str w | none => Json.null)]
 
 #guard sizes #[("a", #[(0, 3)]), ("b", #[(3, 5)])] == some #[3, 2]
-#guard sizes #[("a", #[(0, 1), (2, 3)]), ("b", #[(1, 2)])] == none
+#guard sizes #[("a", #[(0, 1), (2, 3)]), ("b", #[(1, 2)])] == some #[2, 1]
+#guard sizes #[("a", #[(0, 2)]), ("b", #[(1, 3)])] == none
+#guard sizes #[("a", #[(0, 1)]), ("b", #[(2, 3)])] == none
+#guard sizes #[("a", #[(2, 1)]), ("b", #[(0, 2)])] == none
+#guard why #[("a", #[(0, 1), (2, 3)]), ("b", #[(1, 2)])] #[0, 1, 2] == none
 #guard sizes #[] == some #[]
 #guard why #[("a", #[(0, 2)])] #[0, 1] == none
 #guard (why #[("a", #[(0, 2)])] #[0]).isSome

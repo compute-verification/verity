@@ -54,8 +54,9 @@ one-stage design (the one `Live.extract` reads). -/
 noncomputable abbrev stmt :=
   Flock.Bridge.stmtOf A.P A.κ (_root_.Properties.Spot.oneStageOf A.design) A.desc ⟨"", 0, []⟩ A.roots
 
-/-- **The session's sampling partition**: the key program's proof blocks at the registration's strata. -/
-noncomputable abbrev part := Flock.Bridge.partOf A.P A.κ (Flock.Bridge.nsOf A.desc A.qr)
+/-- **The session's sampling partition**: the key program's proof blocks in the registration's order of the units, at
+its strata. -/
+noncomputable abbrev part := Flock.Bridge.partOf A.P A.κ (Flock.Bridge.ordOf A.desc A.qr) (Flock.Bridge.nsOf A.desc A.qr)
 
 /-- **The transcript a witness opens, on the committed files' circuit**: its first passing opening at each gate's claims
 position under the deployed commitment, read at the circuit's gates with its constants (`Flock.Bridge.traceOf`). -/
@@ -144,11 +145,14 @@ theorem ks {r : Verity.ExecutionPhaseFiles} (hr : r = Verity.ExecutionPhaseFiles
   have hFs : Fs ⊆ Finset.range A.n := by
     intro v hv
     have h := (Finset.mem_filter.1 hv).1
-    rwa [Flock.Bridge.blocks_length_partOf A.P hns] at h
+    rwa [Flock.Bridge.blocks_length_partOf A.P (Flock.Bridge.ordOf_length A.hpop) hns] at h
   have hcard : A.ε * A.n < (Fs.card : ℝ) := by
     have h1 : (ResourceAccounting.unbound A.fileRead.parts op (A.traceAt w)).card ≤ Fs.card := by
-      rw [← Finset.card_image_of_injective _ Fin.val_injective]
-      exact Finset.card_le_card (A.unbound_subset_faulty_part op hop hc w)
+      refine Finset.card_le_card_of_injOn (fun u => (Flock.Bridge.ordOf A.desc A.qr).idxOf u.val)
+        (fun u hu => A.unbound_subset_faulty_part op hop hc w (Finset.mem_image_of_mem _ hu)) ?_
+      intro a _ b _ h
+      exact Fin.ext (Flock.Bridge.idxOf_injOn_of_perm (Flock.Bridge.ordOf_perm A.hpop)
+        (a.isLt.trans_eq A.units_eq) (b.isLt.trans_eq A.units_eq) h)
     have h2 : A.ε * (A.fileRead.units : ℝ) <
         ((ResourceAccounting.unbound A.fileRead.parts op (A.traceAt w)).card : ℝ) := not_le.mp hI
     calc A.ε * A.n = A.ε * (A.fileRead.units : ℝ) := by rw [A.units_eq]
@@ -165,7 +169,7 @@ theorem ks {r : Verity.ExecutionPhaseFiles} (hr : r = Verity.ExecutionPhaseFiles
       lt_irrefl ((Flock.Bridge.designOf (_root_.Properties.Spot.oneStageOf A.design)).Pa A.part Fs) hR⟩) _ τ
   refine (hmono.trans hv).trans (add_le_add (add_le_add (add_le_add ?_ ?_) le_rfl) le_rfl)
   · unfold Live.sampleMiss
-    rw [Flock.Bridge.pa_partOf A.P hns _ Fs hFs]
+    rw [Flock.Bridge.pa_partOf A.P (Flock.Bridge.ordOf_length A.hpop) hns _ Fs hFs]
     apply ENNReal.ofReal_le_ofReal
     have : Finite {B : Finset ℕ // B ⊆ Finset.range A.n ∧ A.ε * A.n < B.card} :=
       Finite.of_injective (fun B => (⟨B.1, Finset.mem_powerset.2 B.2.1⟩ : (Finset.range A.n).powerset))

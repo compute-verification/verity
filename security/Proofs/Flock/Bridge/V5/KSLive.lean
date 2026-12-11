@@ -96,10 +96,10 @@ theorem Flock.SecurityProofs.SampledKSLiveV5 : Flock.Guarantees.SampledKSLiveV5 
         hRw hM ρ hρ hr t' ht' B τ qF qS q hTab hLink
   · have hδ : δ = 1 := by
       change (Flock.Bridge.designOf (Properties.Spot.oneStageOf (Flock.Bridge.designAt desc qr lj tb n))).Pa
-        (Flock.Bridge.partOf P κ ns) B = 1
+        (Flock.Bridge.partOf P κ (Flock.Bridge.ordOf desc qr) ns) B = 1
       rw [h0]
-      change (Flock.Bridge.designOf (.subset 0)).Pa (Flock.Bridge.partOf P κ ns) B = 1
-      rw [Flock.Bridge.pa_partOf_subset _ (Flock.Bridge.nsOf_sum hpop)]
+      change (Flock.Bridge.designOf (.subset 0)).Pa (Flock.Bridge.partOf P κ (Flock.Bridge.ordOf desc qr) ns) B = 1
+      rw [Flock.Bridge.pa_partOf_subset _ (Flock.Bridge.ordOf_length hpop) (Flock.Bridge.nsOf_sum hpop)]
       simp
     refine (FlockSoundness.Game.prob_le_one _ _ τ).trans ?_
     rw [hδ, ENNReal.ofReal_one]

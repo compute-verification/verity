@@ -604,7 +604,7 @@ theorem accepted_parts {V : Vocab d α} {T : PinnedTables} {θ : ByteArray} (hD 
     rfl
   have hLd := Except.ok.inj (hlawL.symm.trans hlawD)
   rw [hLd] at hdu
-  have hsize := Flock.Bridge.sampleUnits_size (samplingDesignOn_designAt (Flock.Bridge.popMatches_of_popOk hdesc hAc.pop)) hdu
+  have hsize := Flock.Bridge.sampleUnits_size (samplingDesignOn_designAt (Flock.Bridge.popMatches_of_popTiles hdesc hAc.pop)) hdu
   subst hcf
   exact ⟨p₀, tags0, pubB, record, proofs, n, desc, hp₀, ht0, hpf, hAc, htab, hdesc, hlawD, reg, hsc,
     recS, sampledBlocks ev.base.draw, rd, x, hrd, hsize, hsetup⟩
@@ -613,8 +613,8 @@ open FlockSoundness.Discharge.Recursion.Witness (toExec) in
 /-- **The session's inputs, descriptor, public file and population on an accepted play** (`accepted_parts`): the inputs
 v2 hands `verity-verify-proof` on the committed files, whose tags are untyped and hidden-output with retained rounds and
 `hm96-sha512/v1` leaves (`FailClosed.check_ok` at v2's statement check under `--zk`), the descriptor and public file
-its ports check reads (`desc_of_ports`), in `Layout.scopeOkH` (`scopeH_of_form`), with the record's population, which the program's proof blocks under the
-verifier's query are in order (`popMatches_of_popOk`). -/
+its ports check reads (`desc_of_ports`), in `Layout.scopeOkH` (`scopeH_of_form`), with the record's population, which the program's strata under the
+verifier's query tile (`popMatches_of_popTiles`). -/
 theorem session_parts {V : Vocab d α} {T : PinnedTables} {θ : ByteArray} (hD : DigestsAt V T θ)
     {k : Verity.Registration.Composite} {F : Array ByteArray} {c : ByteArray} {o : Verity.Exchange}
     (hone : OneStatement θ) (hP : ∃ p, ParamsAt θ p) (hreach : Verity.Game.Reaches (V.game θ F c) o) (hv : V.Verdict k .sampled o)
@@ -663,7 +663,7 @@ theorem session_parts {V : Vocab d α} {T : PinnedTables} {θ : ByteArray} (hD :
       (_root_.Core.Blobs.ofArray o.sent.blobs)), D, pubO, desc, hp, ht0, rfl, rfl, rfl, rfl, rfl, rfl, htab, rfl, rfl,
     htyp, ⟨hAc.tmpl.1, hret, hleaf.resolve_right fun h => absurd h.1 (by decide)⟩, hDp, hU, hpubO,
     hscD, hports, hAc.loads hpubO,
-    hdesc, Flock.Bridge.popMatches_of_popOk hdesc hAc.pop, hlaw, recS, units, ?_⟩
+    hdesc, Flock.Bridge.popMatches_of_popTiles hdesc hAc.pop, hlaw, recS, units, ?_⟩
   obtain ⟨st, hst, hshape⟩ := setupAt_hidden rfl
     ((FlockSoundness.Discharge.ZkExec.zkTags_hiddenOutputs _).trans hAc.tmpl.1) hsetup
   exact ⟨st, hrd, hsize, hst, hshape⟩
