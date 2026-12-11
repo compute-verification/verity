@@ -29,4 +29,6 @@ inputs = ["verity", "adapters/torch/verity_torch/__init__.py", "adapters/torch/v
           # the engine's end of the salt pipes, which test_served_spec answers, and what its module loads
           "adapters/vllm/verity_vllm/__init__.py", "adapters/vllm/verity_vllm/config.py",
           "adapters/vllm/verity_vllm/settings.py", "adapters/vllm/verity_vllm/records",
-          "adapters/vllm/verity_vllm/pipeline/__init__.py", "adapters/vllm/verity_vllm/pipeline/commit_coins.py"]
+          "adapters/vllm/verity_vllm/pipeline/__init__.py", "adapters/vllm/verity_vllm/pipeline/commit_coins.py",
+          # the device's builder, which served_spec calls
+          "tools/verity/cli/verity_cli/__init__.py", "tools/verity/cli/verity_cli/pearl_plus.py"]
