@@ -51,7 +51,7 @@ def signing (id audit commitment salt digest : ByteArray) : ByteArray := id ++ a
 over them under a key and a salt per coin, all fresh bytes it flips itself. It commits to the tree's root before its
 first challenge, and opens each challenge it used under it after its last. -/
 
-/-- The bytes of a coin source. -/
+/-- The bytes the attester's challenges derive from. -/
 def SOURCE : Nat := 64
 
 /-- The fresh bytes the attester flips for `k` coins: their source, the coin tree's key, and a salt for each coin. -/
