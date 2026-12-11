@@ -58,14 +58,15 @@ theorem lastHeld_wipe {P : Protocol} {pp : WipeSpec.Params} {x : Json} {d : Devi
   rw [LastHeld, if_pos (by rfl)] at hl
   obtain ⟨-, e, he, hl⟩ := hl
   have hsz : ((h₀.push none).push none).size = WipeSpec.recordAt pp + 2 := by
-    simp [hs₀, hs₁, WipeSpec.recordAt, WipeSpec.readAt, WipeSpec.ackAt, WipeSpec.FILL_AT] <;> omega
+    simp [hs₀, hs₁, WipeSpec.recordAt, WipeSpec.readAt, WipeSpec.ackAt, WipeSpec.FILL_AT]
   have hbe := lastHeld_bytes d _ _ _ _ _ _ _ hl (WipeSpec.recordAt pp + 2) (by rw [Array.size_push, hsz]; omega)
   rw [LastHeld, if_pos (by rfl)] at hl
   obtain ⟨-, _, -, hl⟩ := hl
   rw [LastHeld] at hl
   obtain ⟨-, rfl, hc⟩ := hl
   refine ⟨s, e, hs, ?_, ?_, ?_, hc⟩
-  · rw [hsz, message_without_ne (by simp [WipeSpec.recordAt, WipeSpec.readAt, WipeSpec.ackAt] <;> omega)] at he
+  · rw [hsz, message_without_ne (by
+      simp [hs₁, WipeSpec.recordAt, WipeSpec.readAt, WipeSpec.ackAt, WipeSpec.FILL_AT]; omega)] at he
     exact he
   · rw [show WipeSpec.SESSION_AT = 0 from rfl, h0]
     simp [Held.bytes]
