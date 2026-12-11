@@ -306,6 +306,15 @@ FAMILY_FACTS: dict[str, dict[str, Any]] = {
         "moe_width_key": "moe_intermediate_size",
         "moe_width_provenance": f"{_DSV2}:376 FusedMoE(intermediate_size=config.moe_intermediate_size); intermediate_size is the dense layers' width "
                                 f"({_DSA}:101-108)",
+        # (module, class) of the attention whose breakable capture drops its KV writes and of the MTP drafter whose gathered top-k rows
+        # its replayed passes lose: what `engine.captured_kv_writes` wraps
+        "captured_kv_writes": {
+            "attention": ("vllm.models.deepseek_v32.attention", "DeepseekV32Attention"),
+            "drafter": ("vllm.models.deepseek_v32.nvidia.mtp", "DeepseekV32MultiTokenPredictor"),
+            "provenance": f"{_DSA_ATTN} DeepseekV32Attention.forward drops the caches and slot mapping when attn_metadata is None; "
+                          f"vllm/models/deepseek_v32/nvidia/mtp.py DeepseekV32MultiTokenPredictor.compact_topk_indices gathers the "
+                          f"top-k rows to the buffer's front",
+        },
     },
 }
 

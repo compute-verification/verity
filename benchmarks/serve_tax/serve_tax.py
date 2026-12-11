@@ -312,6 +312,11 @@ TOPK_ENV = {"VERITY_DSA_TOPK": "canonical", "VERITY_DSA_TOPK_LOG": f"{PRIVATE}/t
 TOPK_EXT_ENV = "VERITY_DSA_TOPK_EXT"
 #: the route capture's vLLM plugin, which records into the arm's ``routes/`` (`server_env`)
 ROUTES = (("verity_route_capture = route_capture_plugin:register", "benchmarks/route_capture"),)
+#: the DSA attention's KV writes kept in its captured graphs (`verity_vllm.engine.captured_kv_writes`): under the V1
+#: runner, every arm that records a pass for replay serves it
+KV_WRITES = (("verity_captured_kv_writes = verity_vllm.engine.captured_kv_writes:register", "adapters/vllm"),)
+#: CUDA graphs for uniform decodes only: every other step eager, the configuration's way to the KV writes
+FULL_DECODE_ONLY = ("--compilation-config", '{"cudagraph_mode": "FULL_DECODE_ONLY"}')
 #: the recipe's speculative decoding, as flags an arm leaves off (`Arm.drops`)
 SPECULATIVE = ("--speculative-config.method", "--speculative-config.num_speculative_tokens")
 #: the boundary commitment's object (`verity_vllm.pipeline.boundary_windows.BoundaryWindows.of`): a replay block of
@@ -372,11 +377,12 @@ ARMS = {
     "prod-again": Arm("prod", "that server in a second lifetime: what two starts of its engine differ by",
                       published=True),
     "prod-record": Arm("prod", "+ the scheduler's step trace (StepTrace), each request's prompt ids and served ids, and "
-                       "the canonical DSA top-k", plugin=("record", "ids"), env=TOPK_ENV, general=TOPK, published=True),
+                       "the canonical DSA top-k", plugin=("record", "ids"), env=TOPK_ENV, general=(*TOPK, *KV_WRITES),
+                       published=True),
     "prod-seeded": Arm("prod", "that server, a sampled pass's client sending each user's seed as prod-record's does: "
                        "what a seed moves in vLLM's sampling, read apart", published=True, seeds=True),
     "prod-trace": Arm("prod", "+ the step trace and each request's ids, prod-record with the canonical top-k off: what "
-                      "the canonical top-k moves, read apart", plugin=("record", "ids"), published=True),
+                      "the canonical top-k moves, read apart", plugin=("record", "ids"), general=KV_WRITES, published=True),
     "prod-tick": Arm("prod", "+ admission on the certified tick, its releases and watermark from a stand-in release "
                      "front on the node: prod-all-on's tick with nothing recorded and no edge, its client sending each user's seed as "
                      "prod-all-on's does", plugin=("idle_reset",), published=True, tick=True, seeds=True, off=("the network attester's egress pacing", "useful-work kernels",
@@ -384,27 +390,42 @@ ARMS = {
     "prod-all-on": Arm("prod-record", "+ admission on the certified tick, its releases and watermark from a stand-in "
                        "release front on the node (`release_front`: admission real, no answer paced), and the edge "
                        "snapshot every --edges-every-s seconds as a server would take it, every rank's KV cache hashed "
-                       "and copied", plugin=("record", "ids", "idle_reset"), env=TOPK_ENV, general=TOPK, published=True,
+                       "and copied", plugin=("record", "ids", "idle_reset"), env=TOPK_ENV, general=(*TOPK, *KV_WRITES),
+                       published=True,
                        tick=True, edges=True, edge_dump=False, edge_busy=False,
                        off=("the network attester's egress pacing", "useful-work kernels", "commitment of values")),
     "prod-routes": Arm("prod-trace", "+ the route capture (benchmarks/route_capture): each step's launch-shape class and "
                        "CUDA-graph dispatch and the operators its graphs capture, in the arm's routes/",
-                       plugin=("record", "ids"), general=ROUTES, published=True),
+                       plugin=("record", "ids"), general=(*ROUTES, *KV_WRITES), published=True),
     "prod-record-routes": Arm("prod-record", "+ the route capture, as prod-routes has it: a card whose vLLM selects the "
                               "top-k only through the canonical top-k's fallback (a B300) serves this arm",
-                              plugin=("record", "ids"), env=TOPK_ENV, general=(*TOPK, *ROUTES), published=True),
+                              plugin=("record", "ids"), env=TOPK_ENV, general=(*TOPK, *ROUTES, *KV_WRITES),
+                              published=True),
     "prod-record-routes-no-cache": Arm("prod-record-routes", "prod-record-routes with prefix caching off: a rung of the "
                                        "replay's ladder, each rung one switch from the next",
                                        ("--no-enable-prefix-caching",), plugin=("record", "ids"), env=TOPK_ENV,
-                                       general=(*TOPK, *ROUTES), published=True),
+                                       general=(*TOPK, *ROUTES, *KV_WRITES), published=True),
     "prod-record-routes-no-mtp-no-cache": Arm("prod-record-routes-no-cache", "prod-record-routes-no-cache with the "
                                               "recipe's speculative decoding off: the replay ladder's first rung",
                                               ("--no-enable-prefix-caching",), plugin=("record", "ids"), env=TOPK_ENV,
-                                              general=(*TOPK, *ROUTES), published=True, drops=SPECULATIVE),
+                                              general=(*TOPK, *ROUTES, *KV_WRITES), published=True,
+                                              drops=SPECULATIVE),
     "prod-record-bisect": Arm("prod", "prod-record with the canonical top-k's every failed row bisected by one program "
                               "(VERITY_DSA_TOPK=canonical-bisect): what its refinement saves, read apart",
                               plugin=("record", "ids"), env={**TOPK_ENV, "VERITY_DSA_TOPK": "canonical-bisect"},
-                              general=TOPK, published=True),
+                              general=(*TOPK, *KV_WRITES), published=True),
+    "prod-steps": Arm("prod", "+ the canonical top-k, without which a B300 serves no long row, and the route capture: "
+                      "each step's class, CUDA-graph dispatch and time, the captured graphs' KV writes as the pin has "
+                      "them", env=TOPK_ENV, general=(*TOPK, *ROUTES), published=True),
+    "prod-steps-kv-writes": Arm("prod-steps", "+ the DSA attention's KV writes kept in its captured graphs "
+                                "(`KV_WRITES`): what that fix costs, step class by step class",
+                                env=TOPK_ENV, general=(*TOPK, *ROUTES, *KV_WRITES), published=True),
+    "prod-steps-full-decode-only": Arm("prod-steps", "with CUDA graphs for uniform decodes only (`FULL_DECODE_ONLY`): "
+                                       "the configuration's way to the same KV writes, priced beside the fix",
+                                       FULL_DECODE_ONLY, env=TOPK_ENV, general=(*TOPK, *ROUTES), published=True),
+    "prod-steps-seeded": Arm("prod-steps-kv-writes", "that server, a sampled pass's client sending each user's seed: "
+                             "what a seed on every request moves, with no record kept", env=TOPK_ENV,
+                             general=(*TOPK, *ROUTES, *KV_WRITES), published=True, seeds=True),
 }
 #: Pearl+ on every linear block inside vLLM's own server, eager, as its scheme requests; at its declared settings'
 #: defaults, which `feature` fills through the component's own check
@@ -428,6 +449,7 @@ CHANGES: dict[str, Callable[[Arm], bool]] = {
     "the two-stage boundary commitment": lambda a: "boundary_rows" in a.plugin,
     "the history tables": lambda a: bool(a.rows.get("tables")),
     "the canonical top-k": lambda a: a.env.get("VERITY_DSA_TOPK", "").startswith("canonical"),
+    "the captured KV writes": lambda a: KV_WRITES[0] in a.general,
     "admission on the certified tick": lambda a: a.tick,
     "Pearl+ on every linear block": lambda a: "pearl-plus" in a.schemes,
     "the edge snapshot": lambda a: a.edges,
@@ -877,7 +899,7 @@ def keep_autotune(srv: Path) -> dict | None:
     if not named or not Path(named[-1]).is_file():
         return None
     shutil.copyfile(named[-1], srv / AUTOTUNE_FILE)
-    return {"from": named[-1], "sha256": file_digest(srv / AUTOTUNE_FILE)}
+    return {"from": named[-1], "sha512": file_digest(srv / AUTOTUNE_FILE, "sha512")}
 
 
 def arm_env(arm: Arm, job: Mapping[str, str]) -> dict[str, str]:
@@ -900,7 +922,9 @@ def server_env(arm: Arm, d: Path, site: Path, tick: dict | None, window_s: float
     ``boundary_rows`` gets its object: the arm's (`Arm.rows`), or ``boundary_rows`` in its place, with ``check`` (the
     model's check template) where it names none, at ``window_s``; its classes' directories, which hold values, go
     under ``private`` and never under ``d``. `PRIVATE` in the arm's data is ``private``. An arm on the canonical top-k
-    keeps its counters at each step's end in ``d`` (`topk_steps`). An arm that turns schemes on by name gets them,
+    keeps its counters at each step's end in ``d`` (`topk_steps`). Every arm's FlashInfer autotune results are its own,
+    under ``d``/autotune (`AUTOTUNE_ENV`), timed as it starts: none read another run's from vLLM's shared cache. An
+    arm that turns schemes on by name gets them,
     the tick's and its own (`Arm.schemes`, at ``schemes``, `scheme_config`), in ``VERITY_PROTOCOLS``."""
     ours = [*([str(site)] if entry_points(arm) else []),
             *([str(HERE), str(ROOT / "adapters/vllm"), str(ROOT)] if arm.plugin or arm.tick or arm.schemes else []),
@@ -923,8 +947,7 @@ def server_env(arm: Arm, d: Path, site: Path, tick: dict | None, window_s: float
         if not rows.get("check"):
             raise SystemExit("this arm's boundary commitment needs its check template, and the model names none "
                              "(Model.check): --boundary-rows, a JSON object with check (run.sh: BOUNDARY_ROWS)")
-    if "autotune" in arm.plugin:
-        env[AUTOTUNE_ENV] = str(d / "autotune")
+    env[AUTOTUNE_ENV] = str(d / "autotune")
     if arm.plugin:
         env[PLUGIN_ENV] = json.dumps({"out": str(d), "window_s": window_s,
                                       **{k: True for k in arm.plugin}, **(edges if arm.edges and edges else {}),
@@ -2121,6 +2144,7 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
         env = server_env(arm, srv, site, tick, a.window_s, edges, a.boundary_rows, model.check, private,
                          front, lifetime_settings(getattr(a, "scheme_settings", None), a.lifetime))
         check_plugins(env, arm)
+        modes = record_modes(a, arm, env, srv)
     except SystemExit:
         shutil.rmtree(out / ".site", ignore_errors=True)
         raise
@@ -2129,7 +2153,7 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
         print(f"[serve-tax] no busy GPU-seconds: {no_nvml}", flush=True)
     meta = {"schema": SCHEMA, "arm": a.arm, "what": arm.what, "parent": arm.parent, "model_id": a.model_id,
             "model": model.ref, "checkpoint": str(checkpoint), "server_argv": argv[1:],
-            "front_end": front,
+            "front_end": front, "autotune_dir": env[AUTOTUNE_ENV],
             "plugin": list(arm.plugin), "env": arm_env(arm, env), "settings": value_settings(env), "tick": tick, "window_s": a.window_s, "rates": rates, "reps": a.reps, "plan": a.plan,
             "lifetime": a.lifetime, "left_out": a.leave_out, "private": str(private) if records(arm) or not bench else None,
             "general": entry_points(arm),
@@ -2202,6 +2226,9 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
                       f"{need:.0f} s, more than is left to --stop-at {a.stop_at}", flush=True)
                 break
             ok = None if front is not None else reset_prefix_cache(port)
+            mode = modes[(rep - 1) % len(modes)] if modes else None
+            if mode is not None:
+                switch_record(srv, mode)
             d = out / name / f"rep-{rep}"
             for pattern, at in (("tick.*.jsonl", tick_at), (RESETS, resets_at)):
                 tail_records(srv, pattern, at)
@@ -2211,18 +2238,24 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
             if front is not None:
                 resets = tail_records(srv, RESETS, resets_at)
                 ok = bool(resets) and all(r["reset"] for r in resets)
-            m |= {"load": name, "rep": rep, "prefix_cache_reset": ok,
+            m |= {"load": name, "rep": rep, "prefix_cache_reset": ok, **({"record_mode": mode} if mode else {}),
                   "schedule": {k: after[k] - before[k] for k in after},
                   "counts": {**({"tick": tick_counts(tail_records(srv, "tick.*.jsonl", tick_at))} if arm.tick else {}),
                              **({"topk_calls": {p: n - calls.get(p, 0) for p, n in topk_calls(topk_log).items()}}
                                 if topk_log else {})}}
             (d / "meta.json").write_text(json.dumps(m, indent=1))
-            meta["loads"].append({k: m[k] for k in ("load", "rep", "rate", "requests", "unfinished", "wall_s", "t0_unix")})
+            meta["loads"].append({k: m[k] for k in ("load", "rep", "rate", "requests", "unfinished", "wall_s", "t0_unix",
+                                                    "record_mode") if k in m})
             (out / "meta.json").write_text(json.dumps(meta, indent=1))
             at = at_rung(m["concurrency"]) if bench else f"at {m['rate']:g}/s"
             print(f"[serve-tax] {name} rep {rep}: {m['requests']} requests {at}, wall {m['wall_s']} s, "
                   f"unfinished {m['unfinished']}, unserved {m['unserved']}", flush=True)
             finished += m["requests"] - m["unfinished"]
+        if getattr(a, "mtp_probe", False):
+            import mtp_probe
+
+            meta["mtp_probe"] = mtp_probe.probe(port, model.served, out / "mtp_probe", SAMPLED)
+            print(f"[serve-tax] MTP probe: {json.dumps(meta['mtp_probe'])}", flush=True)
         if "boundary_rows" in arm.plugin:
             meta["boundary_commits"] = await_commits(srv, finished, a.commit_wait_s)
             print(f"[serve-tax] boundary commits: {meta['boundary_commits']}", flush=True)
@@ -2243,6 +2276,34 @@ def serve(a: argparse.Namespace, private: Path | None) -> int:
 
 #: the server's records of the prefix cache emptied by its engine once idle (`servetax_plugin.IdleReset`)
 RESETS = "prefix_resets.*.jsonl"
+#: the file in the server's directory that names its record's mode (`servetax_plugin.RecordModes`)
+RECORD_MODE = "record_mode"
+
+
+def record_modes(a: argparse.Namespace, arm: Arm, env: dict[str, str], srv: Path) -> list[str]:
+    """``--record-modes``'s list, its first mode written for the server's start and the file named in the plugin's
+    configuration; refused for an arm without the step trace."""
+    if not getattr(a, "record_modes", None):
+        return []
+    from servetax_plugin import RecordModes
+
+    modes = a.record_modes.split(",")
+    if "record" not in arm.plugin or set(modes) - set(RecordModes.MODES):
+        raise SystemExit(f"--record-modes: modes of {RecordModes.MODES} for an arm with the step trace, not {modes} "
+                         f"on arm {a.arm} (plugin {list(arm.plugin)})")
+    (srv / RECORD_MODE).write_text(modes[0])
+    env[PLUGIN_ENV] = json.dumps({**json.loads(env[PLUGIN_ENV]), "record_modes": str(srv / RECORD_MODE)})
+    return modes
+
+
+def switch_record(srv: Path, mode: str) -> None:
+    """The record's mode for the next pass, once the plugin's poll has read it."""
+    from servetax_plugin import RecordModes
+
+    tmp = srv / f"{RECORD_MODE}.tmp"
+    tmp.write_text(mode)
+    tmp.replace(srv / RECORD_MODE)
+    time.sleep(4 * RecordModes.POLL_S)
 
 
 def tail_records(d: Path, pattern: str, at: dict[str, int]) -> list[dict]:
@@ -2523,7 +2584,7 @@ def certified_server(a: argparse.Namespace, popen: Callable[..., subprocess.Pope
         raise
     rec = {"schema": SCHEMA, "arm": a.arm, "what": arm.what, "side": SERVER, "model_id": a.model_id,
            "model": model.ref, "checkpoint": str(checkpoint), "server_argv": argv[1:],
-           "front_argv": front[1:], "plugin": list(arm.plugin), "general": entry_points(arm),
+           "front_argv": front[1:], "autotune_dir": env[AUTOTUNE_ENV], "plugin": list(arm.plugin), "general": entry_points(arm),
            "settings": value_settings(env), "tick": tick, "lifetime": a.lifetime,
            "private": str(private) if records(arm) else None, "cells": cells, "stop_at": a.stop_at, "commit": source_commit(), "versions": versions(),
            "host": os.uname().nodename, "run_id": SHARED.RESEARCH_RUN_ID, "gpus": SHARED.CUDA_VISIBLE_DEVICES,
@@ -5027,6 +5088,12 @@ def main(argv: list[str] | None = None) -> int:
                         "of greedy, naming its user; an arm that keeps the record is sent that user's seed too "
                         "(user_seed, sends_seed), another in each server lifetime (--lifetime), and a stock arm none")
     r.add_argument("--reps", type=int, default=3)
+    r.add_argument("--record-modes", metavar="MODE,...",
+                   help="a recording arm's record for each pass in turn, the list repeated over the reps "
+                        "(servetax_plugin.RecordModes: off, full, lean), so one engine reads the record's cost")
+    r.add_argument("--mtp-probe", action="store_true",
+                   help="after the passes, the speculative decoder's acceptance greedy and sampled on chat and on "
+                        "random-token prompts, with the target's probabilities (mtp_probe.py), into mtp_probe/")
     r.add_argument("--lifetime", type=int, metavar="K",
                    help="this server lifetime's number among the arm's in the job, from 1 (run.sh's LIFETIMES): a cost "
                         "pairs lifetime K's passes of its two arms (lifetimes)")

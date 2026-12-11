@@ -73,7 +73,9 @@
 # and recorded like the rest, and the table and the cost say how many were left out. WARM_S is the seconds of the
 # warm-up load every lifetime begins with (20; a short pass of vLLM's client under it), and WARM_S=0 sends none: a
 # pass LEAVE_OUT leaves out warms the server as it does. A replay names the lifetime it replays
-# (REPLAY_FROM=OUT/<arm>.K). STARTUP_S is the seconds an arm's server has to come up (1800).
+# (REPLAY_FROM=OUT/<arm>.K). STARTUP_S is the seconds an arm's server has to come up (1800). RECORD_MODES=off,full,lean,...
+# switches a recording arm's record pass by pass on one engine (serve_tax.py run --record-modes), and MTP_PROBE=1 reads
+# the speculative decoder's acceptance greedy and sampled after the passes (--mtp-probe).
 # The number is not given without the row on a repeated prefix under it, which is load prefix's, served in a job of its
 # own (--loads prefix --arms "compiled no-prefix-cache two-stage": its cost is the row alone) and joined with WITH.
 # An arm behind the network attester (tick-certifier) is served by two commands, and this script is the node's:
@@ -125,12 +127,15 @@
 # take τ from TICK_MS, else from TICK_FROM, else from this job's own record arm, calibrated on its saturated load.
 # REPLAY then replays LOAD's first rep of the record arm (by default this job's) in each of REPLAY_MODES (replay.py)
 # into OUT/replay-<mode>; a mode listed again replays into OUT/replay-<mode>-<k>, its tokens compared with the first's too
-# (REPLAY_MODES="compiled compiled": does the replay agree with itself?). A pass vLLM's client sent is named with its
+# (REPLAY_MODES="compiled compiled": does the replay agree with itself?; soiled: compiled, on an engine that has first
+# served an unrelated load over every KV block, replay.py --soiled). A pass vLLM's client sent is named with its
 # rung (REPLAY=agentic@4) and replayed from an arm whose server kept each request's ids (REPLAY_FROM=$OUT/prod-record:
 # that client keeps none). The replay of an arm that served on the canonical top-k loads that plugin too, and keeps its
 # counters in PRIVATE/replay-<mode> where PRIVATE is set. REPLAY_MORE then replays other windows of this job's arms,
 # each ARM=PASS once compiled into OUT/replay-ARM-PASS, or ARM=PASS=fresh on FlashInfer tactics the replay times
-# itself in place of the served engine's (replay.py --fresh-tactics) into OUT/replay-ARM-PASS-fresh. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
+# itself in place of the served engine's (replay.py --fresh-tactics) into OUT/replay-ARM-PASS-fresh, or ARM=PASS=from-start
+# after every pass the arm's engine ran before it, on one engine (replay.py --from-start) into
+# OUT/replay-ARM-PASS-from-start; each compared with OUT/replay-compiled's tokens where it was made. Then OUT/table.{json,md}. MODEL_ID moonlight serves the replay-determinism benchmark's kept
 # checkpoint on one GPU; glm53 GLM-5.3's on eight; glm53-standin
 # its stand-in on one, a directory under /tmp of the cut config and that checkpoint's tokenizer; llama8b,
 # qwen3-30b and llama32-1b their pinned snapshots under HF_HOME on one. GPU_LEASE_ON and GPU_LEASE_CORES are the
@@ -340,6 +345,8 @@ if [ "${1:-}" = leased ]; then
   [ -n "${EDGES_S:-}" ] && count+=(--edges-s "$EDGES_S" --save-kv "${SAVE_KV:-1}" --kv-dir "$KV_DIR")
   [ -n "${EDGES_EVERY_S:-}" ] && count+=(--edges-every-s "$EDGES_EVERY_S" ${SAVE_KV:+--save-kv "$SAVE_KV"} --kv-copy "${KV_COPY:-all}")
   [ -n "${WARM_S:-}" ] && count+=(--warm-s "$WARM_S")
+  [ -n "${RECORD_MODES:-}" ] && count+=(--record-modes "$RECORD_MODES")
+  [ "${MTP_PROBE:-0}" = 1 ] && count+=(--mtp-probe)
   [ -n "${DRAIN_S:-}" ] && count+=(--drain-s "$DRAIN_S")
   # the server lifetimes in order: the arms as named, then turned round, and so on (LIFETIMES), so that two arms'
   # lifetimes of one number are neighbours in time, or the turned order first (TURNED=1); with one lifetime an arm's
@@ -396,7 +403,7 @@ if [ "${1:-}" = leased ]; then
   if [ -n "${REPLAY:-}" ]; then
     declare -A times=()
     for mode in ${REPLAY_MODES:-compiled eager}; do
-      flag=(); [ "$mode" = eager ] && flag=(--eager)
+      flag=(); [ "$mode" = eager ] && flag=(--eager); [ "$mode" = soiled ] && flag=(--soiled)
       [ "${REPLAY_LOGPROBS:-0}" = 1 ] && flag+=(--logprobs)
       n=$(( ${times[$mode]:-0} + 1 )); times[$mode]=$n
       dir="replay-$mode"; [ "$n" -gt 1 ] && { dir="replay-$mode-$n"; flag+=(--against "$OUT/replay-$mode"); }
@@ -409,10 +416,18 @@ if [ "${1:-}" = leased ]; then
     done
   fi
   for item in ${REPLAY_MORE:-}; do
-    IFS== read -r arm pass fresh <<< "$item"
-    dir=replay-$arm-${pass//@/-}${fresh:+-fresh}
-    echo "== replay $pass of $arm compiled${fresh:+ on tactics timed afresh} $(date -u +%FT%TZ)"
-    "$PY" "$here/replay.py" --arm-dir "$OUT/$arm" --load "$pass" --checkpoint "$CK" --tp "$GPUS" ${fresh:+--fresh-tactics} \
+    IFS== read -r arm pass how <<< "$item"
+    case "${how:-}" in
+      '') flag=() ;;
+      fresh) flag=(--fresh-tactics) ;;
+      from-start) flag=(--from-start) ;;
+      *) echo "REPLAY_MORE: $item: the third field is fresh or from-start" >&2; rc=1; continue ;;
+    esac
+    [ "${REPLAY_LOGPROBS:-0}" = 1 ] && flag+=(--logprobs)
+    [ -f "$OUT/replay-compiled/replay.json" ] && flag+=(--against "$OUT/replay-compiled")
+    dir=replay-$arm-${pass//@/-}${how:+-$how}
+    echo "== replay $pass of $arm compiled${how:+ ($how)} $(date -u +%FT%TZ)"
+    "$PY" "$here/replay.py" --arm-dir "$OUT/$arm" --load "$pass" --checkpoint "$CK" --tp "$GPUS" "${flag[@]}" \
       ${PRIVATE:+--private "$PRIVATE/$dir"} --out "$OUT/$dir" > "$OUT/$dir.log" 2>&1 \
       || { tail -n 40 "$OUT/$dir.log"; rc=1; }
     tail -n 1 "$OUT/$dir.log"
