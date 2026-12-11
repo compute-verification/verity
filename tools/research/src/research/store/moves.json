@@ -5605,6 +5605,14 @@
       "paths": {
         "verity/protocols/interface/CoreProtocol/Spec.lean": "verity/protocols/Spec.lean"
       }
+    },
+    {
+      "paths": {
+        "verity/protocols/interface/CoreProtocol/Build.lean": "verity/runtime/lean/Runtime/Build.lean",
+        "verity/protocols/interface/CoreProtocol/Cursor.lean": "verity/runtime/lean/Runtime/Cursor.lean",
+        "verity/protocols/interface/CoreProtocol/Host.lean": "verity/runtime/lean/Runtime/Host.lean",
+        "verity/protocols/interface/CoreProtocol/Subparties.lean": "verity/runtime/lean/Runtime/Subparties.lean"
+      }
     }
   ]
 }

@@ -189,7 +189,7 @@ the honest run. `verity.runtime.loop` is the party that asks it.
 A message's `size` is its length, or, where it is not `exact`, the most it may be: its length is then its sender's to
 choose.
 
-**A party as its subparties (`CoreProtocol/Subparties.lean`).** A layer over `build`: no spec names a subparty, and no
+**A party as its subparties (`verity/runtime/lean/Runtime/Subparties.lean`).** A layer over `build`: no spec names a subparty, and no
 run's value reads one. A party's subparties (`Core.Subparties`) are devices that each run the party in some of the
 spec's runs: the first in the run itself, and each other in the runs it names by where they are (`Core.Runs`: in each
 order from the outermost, a place or every place) and in the runs inside them. A run is the one's that names the
