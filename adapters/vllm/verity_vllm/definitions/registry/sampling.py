@@ -59,6 +59,7 @@ from verity.circuits.ops.scalar import (
 from verity.circuits.refs import tuple_of
 from verity.circuits.types import Array, Tuple, Value
 
+from verity_vllm.definitions.evidence import entry
 from verity_vllm.definitions.registry import ref_prims as RP
 
 SEMANTIC_ID = "sampling/GumbelTokenSelect@v1"
@@ -432,6 +433,9 @@ _TOPP_WORDS: dict = {}
 _BIT_ATS: dict = {}
 NEG_INF_BITS = 0xFF800000
 SPLIT_COUNTS = (1, 2, 4, 8, 16, 32)
+_TOPP_CONF = ("exact-model-tested; B300 (cc 10.3): the split pipeline's keep mask and row statistics equal `topp_split`'s on "
+              "every one of topp_split_probe's 162 cases, and on its drain batches from 64 rows to 1 at their split counts "
+              f"({entry('topp_split_probe', (10, 3))['run_record']})")
 
 
 def _splits_of(word: int) -> int | None:
@@ -478,7 +482,7 @@ def topp_mask_word(vocab: int) -> PrimitiveDefinition:
             return int.from_bytes(np.packbits(keep, bitorder="little").tobytes(), "little")
 
         prim = PrimitiveDefinition(f"TopPMaskWordx{vocab}", 1, (("logits", Array(int(vocab), F32)), ("top_p", F32), ("splits", I32)),
-                                   Value(int(vocab)), ev, doc=topp_mask_word.__doc__ or "", conformance="exact-model-tested")
+                                   Value(int(vocab)), ev, doc=topp_mask_word.__doc__ or "", conformance=_TOPP_CONF)
         _TOPP_WORDS[key] = prim
     return prim
 
@@ -510,7 +514,7 @@ def TopPMaskStep(B, S, i, x, keep):
 
 
 @composite("TopPMask", 1, ["V"], lambda S: ((("logits", Array(S.V, F32)), ("top_p", F32), ("splits", I32)), Array(S.V, F32)),
-           conformance="exact-model-tested")
+           conformance=_TOPP_CONF)
 def TopPMask(B, S, logits, top_p, splits):
     """`apply_top_k_top_p_triton` for a row of a batch <= 64 without top-k (`_apply_topp_split`, `splits` splits): the fp32 row with
     every lane outside the top-p nucleus set to -inf, exactly as the three Triton kernels compute it (adapters/vllm/verity_vllm/definitions/registry/topp_split.py).  `splits`

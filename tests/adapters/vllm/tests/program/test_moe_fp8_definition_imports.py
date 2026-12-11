@@ -29,7 +29,7 @@ FAMILY = ("moe", "moe_pad", "boolean_moe", "fp8", "fp8_moe", "fp8_moe_experts", 
 #: selection `BitAtx{W}_v1` that `boolean_gather.bit_at` lowers (`sampling`, whose top-p split reads numpy, so it is no Definitions-only module yet)
 OTHER_DEFINITION_MODULES = ("b1", "prims", "ref_prims", "pad_prims", "hopper", "lifted", "boolean_attention", "act", "boolean_silu",
                             "topp_word_gates", "gumbel_boolean", "sampling")
-#: `evidence.json`'s ids, read with the standard library only
+#: the evidence tree's ids, read with the standard library only
 EVIDENCE = "verity_vllm.definitions.evidence"
 ALLOWED = {f"{REGISTRY}.{m}" for m in FAMILY + OTHER_DEFINITION_MODULES} | {EVIDENCE}
 #: the catalog, where the layout move put core's Definitions, silicon models and targets: not all of `verity.circuits`,

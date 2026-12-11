@@ -64,7 +64,7 @@ the last and lanes 16-31's sum refuses it, the upper half stops verifying and th
 no longer run it.  The Definition is lane 0's arithmetic there too; `sampled_accept` reports the case (`halves_split`).  An
 honest request meets it at a rate of 3.1e-10 +- 0.3e-10 a request on rows where the draft token holds 50% to 99.9% of the
 mass and 8.9e-11 +- 1.6e-11 on the tests' `random_rows`, both over synthetic rows at K = 5, V = 154,880 and TILE = 8192
-(exact over the uniform's 2^32 words given the rows; `evidence.json`'s `sampled_accept_split_rate`); the share of a
+(exact over the uniform's 2^32 words given the rows; `evidence_runs/sampled_accept_split_rate/cpu/default.json`); the share of a
 served model's rows whose two sums differ is not measured, and were every row's two sums to differ the rate would be about
 1.4e-6 a request on the rows where the draft token holds 50% to 99.9% of the mass (9.35e-11 a reached position over the
 2.31e-4 of them whose sums differ, times 3.55 reached positions a request: a mean over those rows, not a ceiling).  When a
@@ -113,7 +113,7 @@ from verity.circuits.ops.scalar import (
 from verity.circuits.refs import array_of, coll_concat, tuple_of
 from verity.circuits.types import Array, Tuple
 
-from verity_vllm.definitions.evidence import EVIDENCE
+from verity_vllm.definitions.evidence import entry
 from verity_vllm.definitions.registry import dead_free as DF
 from verity_vllm.definitions.registry import sampling as SA
 from verity_vllm.definitions.registry import topp_stages as TS
@@ -142,12 +142,14 @@ PART = 2048
 RESAMPLE_N = ROW
 NEG_INF = SA.NEG_INF_BITS
 _CONF = ("exact-model-tested: vLLM d9105ea80's `rejection_sample` kernels launched on a cc 9.0 GPU at 154,880 logits and five "
-         f"draft tokens, one request of 1 + 5 rows a launch ({EVIDENCE['sampled_accept_capture']['run_record']}, "
+         f"draft tokens, one request of 1 + 5 rows a launch ({entry('sampled_accept_capture', (9, 0))['run_record']}, "
          "tests/adapters/vllm/tests/properties/sampled_accept_capture_gpu.py): every word they stored for a request inside the "
          "domain is the reference's, and on the requests its replay evaluates "
-         f"({EVIDENCE['sampled_accept_capture']['replay_run_record']}) `SampledAccept_v1` gives the stored count and tokens; "
+         f"({entry('sampled_accept_capture', (9, 0))['replay_run_record']}) `SampledAccept_v1` gives the stored count and tokens; "
          "the launched PTX and SASS are the ones the Definitions were read from "
-         f"({EVIDENCE['sampled_accept_ptx']['run_record']})")
+         f"({entry('sampled_accept_ptx', None)['run_record']}); on a cc 10.3 GPU (B300) the same launches store the reference's "
+         "every word for each request inside the domain, and the launched PTX and SASS are the ones read "
+         f"({entry('sampled_accept_capture', (10, 3))['run_record']})")
 
 
 def _refuse(b: dict) -> str | None:

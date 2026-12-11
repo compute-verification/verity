@@ -2,7 +2,7 @@
 f32(1/448) is subnormal, lands on FLT_MIN, or is the next f32 above it), the largest finite value at 448, e4m3's ties to even and
 its subnormals, a NaN and an infinity in a tile, -0; and the row's latent part, `DsaLatentRow_v1`'s words.  The standard `fp8`
 row, `DsaLatentRowFp8_v1`: by hand at a zero row and an infinite y, and on eight rows a B300 wrote at two k_scales
-(`fixtures/dsa_b300_fp8_rows.npz`, cut from the capture `glm53_b300_fp8_mla_write_capture` cites), whose bytes the quotients of
+(`fixtures/dsa_b300_fp8_rows.npz`, cut from the capture `glm53_ds_mla_write_capture`'s B300 run cites), whose bytes the quotients of
 the f32 norm and rotation give and the bf16 kv_c_out and k_pe_out words do not."""
 from __future__ import annotations
 
