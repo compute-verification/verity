@@ -10,7 +10,7 @@ from __future__ import annotations
 import shutil
 
 import pytest
-from test_p2_run_spec import statement
+from test_p2_run_spec import setup_params, statement
 
 from tests.verity.protocols.accounting.memory import loop_devices as L
 from tests.verity.protocols.accounting.memory.pous.attester import device_dir
@@ -35,8 +35,8 @@ def test_one_honest_run_on_the_adapters_store_is_accepted(tmp_path) -> None:
     public = device_dir.made(tmp_path / "device")
     attester = loop_device.device(device_dir.ATTESTER, str(device_dir.data(tmp_path / "device.toml", "device",
                                                                             [p2_parties.ID], public)))
-    params = {"auditor": p2_parties.SESSION, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
-              "store_root": reg.root.hex(), "trusted": [public.hex()]}
+    params = {"audit": L.AUDIT.hex(), "auditor": p2_parties.SESSION, "not_before_ns": 0, **setup_params(reg),
+              "trusted": [public.hex()]}
     prover = {"programs": {p2_parties.ID: p2_device.programs(store, NODE)},
               "given": loop.adaptive(statement(reg, p2_parties.SESSION), b"")}
     r = run(L.config(spec, params), spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)},

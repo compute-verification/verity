@@ -287,9 +287,10 @@ def p2_devices(run: Run, size: dict, out: Path) -> Case:
     spec = L.hosted("p2")
     reg = bandwidth.Held(_adapter_store(out), DEVICES_NODE).registration
     auditor = size.get("session") or p2_parties.SESSION
-    params = {"auditor": auditor, "not_before_ns": 0, "registration": p2_parties.registration_json(reg),
-              "store_root": reg.root.hex(), "trusted": [_attester()[0].hex()]}
-    return Case(run, size, spec, _config(spec, params), out, _p2().statement(reg, auditor), p2_parties.ID)
+    S = _p2()
+    params = {"audit": AUDIT.hex(), "auditor": auditor, "not_before_ns": 0, **S.setup_params(reg),
+              "trusted": [_attester()[0].hex()]}
+    return Case(run, size, spec, _config(spec, params), out, S.statement(reg, auditor), p2_parties.ID)
 
 
 def _p2_devices_capabilities(case: Case, party: str) -> dict[str, Any]:

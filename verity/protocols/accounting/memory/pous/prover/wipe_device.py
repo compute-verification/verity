@@ -11,7 +11,8 @@ from verity.protocols.accounting.memory.pous.prover import wipe_store
 def programs(store: wipe_store.StoreProver) -> dict[str, Callable[[bytes], bytes]]:
     """The device functions of the wipe's spec (`MemoryAttester.WipeSpec`) over `store`, gated here unless it was
     (a store that doesn't keep its gate's labels raises before the run): ``ack`` keeps the fill and gives one byte
-    only once it is in the store (`StoreProver.sync`); ``label`` reads the label the 8-byte index names from it."""
+    only once it is in the store (`StoreProver.sync`); ``label`` reads the label the 8-byte index names from it, and
+    gives nothing for no index (a read after a late one)."""
     if store.gated is None:
         store.gate()
 
@@ -20,7 +21,7 @@ def programs(store: wipe_store.StoreProver) -> dict[str, Callable[[bytes], bytes
         store.sync()
         return b"\x01"
 
-    return {"ack": ack, "label": lambda index: store.answer([int.from_bytes(index, "big")])}
+    return {"ack": ack, "label": lambda index: store.answer([int.from_bytes(index, "big")]) if index else b""}
 
 
 __all__ = ["programs"]

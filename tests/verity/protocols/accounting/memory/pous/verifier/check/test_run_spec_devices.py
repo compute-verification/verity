@@ -41,8 +41,8 @@ def accepted(point, published, public: bytes, attester: dict, prover: dict | Non
     """One run of PoUS's spec on the store setup published at `point`, the verifier trusting `public`, is accepted:
     simulated with the prover's functions `prover`, else live with the prover where `placed` puts it."""
     spec = L.hosted("pous")
-    params = {"point": period.point_json(point), "setup": published.to_json(), "trusted": [public.hex()],
-              "warmups": WARMUPS}
+    params = {"audit": L.AUDIT.hex(), "point": period.point_json(point), "setup": published.to_json(),
+              "trusted": [public.hex()], "warmups": WARMUPS}
     given = loop.adaptive({"profile": period.profile(point), "public": period.certify(point)}, b"")
     devices = {device_dir.ATTESTER: attester}
     if prover is not None:
