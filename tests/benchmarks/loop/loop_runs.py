@@ -2,7 +2,8 @@
 the spec, the run's configuration, its statement and what each party's machine gives it: PoUS's run (`PousVerifier.RunSpec`), the
 wipe's (`MemoryAttester.WipeSpec`) and PoUB's P2 run (`Poub.P2RunSpec`), under the test signers' schemes, the wipe's on
 its device over host memory (`wipe-devices`: `wipe_device` over a `wipe_store.StoreProver`, its served fill 1 GiB in
-messages of the spec's largest chunk), and P2's run on the devices a deployment binds (`p2-devices`: `p2_device` over
+messages of the spec's largest chunk, and as many reads as one draw of the runtime's coins, `CoinsDraw`, holds the
+coins of), and P2's run on the devices a deployment binds (`p2-devices`: `p2_device` over
 the adapter's store, `loop_device`). The benchmark
 loads it by file; the prover's process (`verity.runtime.process`) imports it by name and reads the run it is in from
 `ENV`, whose protocol is the module's `PROTOCOL`. Each spec is served with its statement said in the run
@@ -356,7 +357,7 @@ RUNS: tuple[Run, ...] = (
     Run("wipe", lambda: {"labels": 1 << 20, "chunk": 1 << 14, "reads": 2_152, "limit_ns": 20_000_000},
         lambda: {"labels": 4, "chunk": 3, "reads": 3, "limit_ns": 3_000_000},
         wipe, _wipe_capabilities, fill=True),
-    Run("wipe-devices", lambda: {"labels": 1 << 24, "chunk": 1 << 14, "reads": 2_152, "limit_ns": 20_000_000},
+    Run("wipe-devices", lambda: {"labels": 1 << 24, "chunk": 1 << 14, "reads": 339, "limit_ns": 20_000_000},
         lambda: {"labels": 4, "chunk": 3, "reads": 3, "limit_ns": 3_000_000},
         wipe, _wipe_devices_capabilities, fill=True),
     Run("p2", _p2_session, _p2_session, p2, _p2_capabilities),
