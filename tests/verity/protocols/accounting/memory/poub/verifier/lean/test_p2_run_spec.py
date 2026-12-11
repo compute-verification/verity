@@ -35,8 +35,6 @@ PACKAGE = Path(__file__).resolve().parents[8] / "verity/protocols/accounting/mem
 ATTESTER = "memory"
 AUDIT = bytes(range(64))
 DELTA = Fraction(1, 2**40)
-QUICK = {"windows": 2, "passes": 2, "samples": 4, "window_ns": 10**9, "deadline_ns": 10**9}
-"""A toy auditor's session, which the attester holds the run to and the check refuses: the refusal's run."""
 
 
 def session_log() -> mc.SessionLog:
@@ -110,7 +108,7 @@ def test_one_honest_run_at_the_auditors_session_is_accepted(spec, store) -> None
 
 
 def test_a_store_that_skips_a_units_reads_is_signed_and_refused_naming_its_failure(spec, store) -> None:
-    r = one_run(spec, store, QUICK, skip=1)
+    r = one_run(spec, store, p2_parties.SESSION, skip=1)
     assert r.status == "refused" and r.outcomes["verifier"]["refused"] == "rejected", r.outcomes
     assert r.outcomes[ATTESTER]["refused"] is None, r.outcomes
     said = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record" and e.kind == "output"]
