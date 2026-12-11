@@ -40,7 +40,7 @@ from typing import IO, Any
 from verity_vllm.engine import handle, scheduler_step
 from verity_vllm.engine.runner_step import Rank
 
-__all__ = ["SCHEMA", "SERVED", "StepTrace", "load", "parse", "scheduler_config", "step_geometry", "steps"]
+__all__ = ["SCHEMA", "SERVED", "StepTrace", "load", "parse", "record_line", "scheduler_config", "step_geometry", "steps"]
 
 #: `records.schema_ids.STEP_TRACE_SCHEMA`'s string, written here: suites outside the adapter list the files this module
 #: imports one by one (`benchmarks/network_traces` and `benchmarks/serve_tax`, their `[tool.verity.tests] inputs`)
@@ -61,6 +61,11 @@ SPECULATIVE = ("method", "num_speculative_tokens", "num_speculative_tokens_per_b
                "disable_padded_drafter_batch", "disable_eagle_block_drop", "use_local_argmax_reduction",
                "enable_adaptive_verification", "disable_lookahead_block_hashes", "draft_lm_head_quantization",
                "fly_window_size", "fly_entropy_threshold", "fly_entropy_top_k")
+
+
+def record_line(rec: dict[str, Any]) -> str:
+    """``rec`` as the trace's file holds it: one compact JSON document and its newline."""
+    return json.dumps(rec, separators=(",", ":")) + "\n"
 
 
 def _plain(v: Any) -> Any:
@@ -131,16 +136,18 @@ def step_geometry(so: Any, preempted: Collection[str] = ()) -> tuple[dict[str, i
 
 class StepTrace:
     """The step trace of one in-process engine, installed with `install` and written as it happens to `path` (one line a record,
-    flushed at every step) and kept in `records`.  `uninstall` puts the scheduler back.  ``writer``: the file is written by a
-    thread of its own, in the same order and bytes, so the engine thread never waits on its disk (a sealer's writes can hold an
-    append there for hundreds of ms); `drain` waits until a reader of the file sees every record so far, and a failed write is
-    raised on the engine thread at its next record."""
+    flushed at every step) and, unless ``keep`` is false, kept in `records`: a server's trace keeps none, or its garbage
+    collector walks every record of its lifetime.  `uninstall` puts the scheduler back.  ``writer``: the file is encoded and
+    written by a thread of its own, in the same order and bytes, so the engine thread never waits on its disk (a sealer's writes
+    can hold an append there for hundreds of ms); `drain` waits until a reader of the file sees every record so far, and a
+    failed write is raised on the engine thread at its next record."""
 
     def __init__(self, path: str | Path | None = None, *, request_id: Callable[[str], str] | None = None,
-                 clock: Callable[[], float] | None = None, writer: bool = False) -> None:
+                 clock: Callable[[], float] | None = None, writer: bool = False, keep: bool = True) -> None:
         self.path = Path(path) if path is not None else None
         self.request_id = request_id or (lambda rid: rid)
         self.clock = clock                      # when given, each arrive and step record carries its reading `t`
+        self.keep = keep
         self.records: list[dict[str, Any]] = []
         self._removals: list[scheduler_step.Removal] = []   # one for each install
         self.scheduled = 0                      # steps scheduled with tokens so far: the index the next such step gets
@@ -158,29 +165,30 @@ class StepTrace:
     def _emit(self, rec: dict[str, Any]) -> None:
         if self.clock is not None and rec["kind"] in ("arrive", "step"):
             rec["t"] = self.clock()
-        self.records.append(rec)
+        if self.keep:
+            self.records.append(rec)
         if self._fh is None:
             return
-        line, flush = json.dumps(rec, separators=(",", ":")) + "\n", rec["kind"] in ("step", "header", "window")
+        flush = rec["kind"] in ("step", "header", "window")
         if (lines := self._lines) is None:
-            self._fh.write(line)
+            self._fh.write(record_line(rec))
             if flush:
                 self._fh.flush()
             return
         if self._failed is not None:
             raise self._failed
-        lines.put((line, flush))
+        lines.put((rec, flush))
 
     def _write(self) -> None:
-        """The writer thread: each line as `_emit` would write it, and a drain's event set once the lines before it are flushed.
-        After a failed write it writes nothing more, but still sets every drain's event."""
+        """The writer thread: each record's line as `_emit` would write it, and a drain's event set once the lines before it
+        are flushed. After a failed write it writes nothing more, but still sets every drain's event."""
         lines, fh = self._lines, self._fh
         assert lines is not None and fh is not None     # `install` sets both before it starts this thread, and
         while (item := lines.get()) is not None:        # `uninstall` joins it before it clears them
-            line, flush = item if isinstance(item, tuple) else ("", True)
+            rec, flush = item if isinstance(item, tuple) else ("", True)
             if self._failed is None:
                 try:
-                    fh.write(line)
+                    fh.write(rec if isinstance(rec, str) else record_line(rec))
                     if flush:
                         fh.flush()
                 except (OSError, ValueError) as e:

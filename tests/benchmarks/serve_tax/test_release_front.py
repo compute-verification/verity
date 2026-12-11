@@ -189,7 +189,8 @@ def test_prod_all_on_is_sent_through_its_release_front_and_records_what_a_price_
         ("POST /v1/completions HTTP/1.1", "0", run), ("POST /v1/completions HTTP/1.1", "1", run)]
     meta = json.loads((out / "meta.json").read_text())
     assert meta["parts"] == [
-        "the step record: on", "the served ids: on", "the canonical top-k: on", "admission on the certified tick: on",
+        "the step record: on", "the served ids: on", "the canonical top-k: on", "the captured KV writes: on",
+        "admission on the certified tick: on",
         "the edge snapshot: on, every 60 s against the cost model's 600 s, so its cost errs high by 10×",
         "the network attester's egress pacing: off", "useful-work kernels: off", "commitment of values: off"]
     assert meta["release_front"] == {"run": run, "released": 2, "lines": meta["release_front"]["lines"],
