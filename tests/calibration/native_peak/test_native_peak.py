@@ -149,7 +149,7 @@ def test_measure_bf16_small_on_cuda(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 
 def test_the_cards_reading_by_path_is_verity_devices_rate_at_each_clock_reading() -> None:
-    from verity.device import load_card, number, rate
+    from verity.site.device import load_card, number, rate
 
     m = _measure()
     for sku, fmts in (("h100-sxm-80gb", ("bf16", "e4m3")), ("h200-sxm-141gb", ("bf16", "e4m3")),
@@ -161,11 +161,11 @@ def test_the_cards_reading_by_path_is_verity_devices_rate_at_each_clock_reading(
 
 
 def test_every_census_line_is_its_card_or_its_spec_peaks_row() -> None:
-    """A census line that names a card (`card`) is the card's figure, recomputed here by `verity.device.rate` at the line's
+    """A census line that names a card (`card`) is the card's figure, recomputed here by `verity.site.device.rate` at the line's
     clock reading, and it carries its data sheet's own figure as a named reading with its stated ratio to it (the RTX PRO 6000's
     data sheet is 1.0688 times its card, and the H100's is 0.9243 times its card at its sm reading, the tensor's ceiling). Every other line must quote the pod-side table's data-sheet peak. The table agrees
     with the card on every card line, and the line's memory figures are the card's."""
-    from verity.device import load_card, number, rate
+    from verity.site.device import load_card, number, rate
 
     m = _measure()
     hardware = json.loads((REPO / "calibration" / "census" / "hardware.json").read_text(encoding="utf-8"))

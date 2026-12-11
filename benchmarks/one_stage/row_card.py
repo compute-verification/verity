@@ -8,7 +8,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from verity.device import compute_capability, gpu_card_reporting, number
+from verity.site.device import compute_capability, gpu_card_reporting, number
 
 ROOT = Path(__file__).resolve().parents[2]
 CARDS = ROOT / "calibration/hardware/cards"

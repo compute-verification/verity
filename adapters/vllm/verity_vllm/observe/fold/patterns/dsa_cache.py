@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import cache
 
-from verity.device import load_card, number
+from verity.site.device import load_card, number
 
 from verity_vllm.config import CARD_FILES
 from verity_vllm.engine.profiles.devices import card_sku

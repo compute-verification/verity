@@ -5589,6 +5589,11 @@
       "paths": {
         "verity/protocols/interface/CoreProtocol/Ratio.lean": "verity/circuits/base/Base/Ratio.lean"
       }
+    },
+    {
+      "paths": {
+        "verity/device.py": "verity/site/device.py"
+      }
     }
   ]
 }

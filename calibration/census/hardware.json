@@ -31,7 +31,7 @@
     },
     "sources": [
       {
-        "label": "calibration/hardware/cards/h100-sxm-80gb.toml: 2 x sm.count x rate.tensor / weight.bf16 x clock.sm (verity.device.rate), dense, FP32 accumulate"
+        "label": "calibration/hardware/cards/h100-sxm-80gb.toml: 2 x sm.count x rate.tensor / weight.bf16 x clock.sm (verity.site.device.rate), dense, FP32 accumulate"
       }
     ],
     "methodology": "derived from the card file named in `card`: an FMA counts as two FLOP; the figure is the card's own, so a change to the card moves it. `readings` keeps the figure the data sheet states, with its ratio to this one",
@@ -71,7 +71,7 @@
     },
     "sources": [
       {
-        "label": "calibration/hardware/cards/h100-sxm-80gb.toml: 2 x sm.count x rate.tensor / weight.e4m3 x clock.sm (verity.device.rate), dense, FP32 accumulate"
+        "label": "calibration/hardware/cards/h100-sxm-80gb.toml: 2 x sm.count x rate.tensor / weight.e4m3 x clock.sm (verity.site.device.rate), dense, FP32 accumulate"
       }
     ],
     "methodology": "derived from the card file named in `card`: an FMA counts as two FLOP; the figure is the card's own, so a change to the card moves it. `readings` keeps the figure the data sheet states, with its ratio to this one",
@@ -143,7 +143,7 @@
     },
     "sources": [
       {
-        "label": "calibration/hardware/cards/rtx-pro-6000-server.toml: 2 x sm.count x rate.tensor / weight.bf16 x clock.tensor (verity.device.rate), dense, FP32 accumulate"
+        "label": "calibration/hardware/cards/rtx-pro-6000-server.toml: 2 x sm.count x rate.tensor / weight.bf16 x clock.tensor (verity.site.device.rate), dense, FP32 accumulate"
       }
     ],
     "methodology": "derived from the card file named in `card`: an FMA counts as two FLOP; the figure is the card's own, so a change to the card moves it. `readings` keeps the figure the data sheet states, with its ratio to this one",
@@ -189,7 +189,7 @@
     },
     "sources": [
       {
-        "label": "calibration/hardware/cards/rtx-pro-6000-server.toml: 2 x sm.count x rate.tensor / weight.e4m3 x clock.tensor (verity.device.rate), dense, FP32 accumulate"
+        "label": "calibration/hardware/cards/rtx-pro-6000-server.toml: 2 x sm.count x rate.tensor / weight.e4m3 x clock.tensor (verity.site.device.rate), dense, FP32 accumulate"
       }
     ],
     "methodology": "derived from the card file named in `card`: an FMA counts as two FLOP; the figure is the card's own, so a change to the card moves it. `readings` keeps the figure the data sheet states, with its ratio to this one",
@@ -235,7 +235,7 @@
     },
     "sources": [
       {
-        "label": "calibration/hardware/cards/rtx-pro-6000-server.toml: 2 x sm.count x rate.tensor / weight.nvf4 x clock.tensor (verity.device.rate), dense, FP32 accumulate"
+        "label": "calibration/hardware/cards/rtx-pro-6000-server.toml: 2 x sm.count x rate.tensor / weight.nvf4 x clock.tensor (verity.site.device.rate), dense, FP32 accumulate"
       }
     ],
     "methodology": "derived from the card file named in `card`: an FMA counts as two FLOP; the figure is the card's own, so a change to the card moves it. `readings` keeps the figure the data sheet states, with its ratio to this one",

@@ -36,7 +36,7 @@ sys.path.insert(0, str(HERE.parents[2] / "benchmarks" / "certifier_term"))
 
 import run as R  # noqa: E402
 from verity.protocols.registration.verifier import registration  # noqa: E402
-from verity.device import OUTSIDE, Link, Loc  # noqa: E402
+from verity.site.device import OUTSIDE, Link, Loc  # noqa: E402
 from verity.protocols.registration.verifier.site_log import NO_LINE_RATE  # noqa: E402
 from verity_bench import kit  # noqa: E402
 
@@ -281,7 +281,7 @@ def test_capacity_is_read_from_the_registered_uplink_and_verified_is_capacity_le
             assert verified["inputs"] == ["modeled", f"{name}/capacity", f"{name}/free", *basis]
             assert capacity["inputs"] == [
                 "modeled", f"registration {registration.head(composite, entries)}, read as given: host node0's certified boundary "
-                f"link(s) uplink0 at beta {BETA}, in bits a second each way (verity.device)",
+                f"link(s) uplink0 at beta {BETA}, in bits a second each way (verity.site.device)",
                 R.SCALED, f"modeled: benchmarks/network_traces/leak_bounds.py's row scan at D_j = 2, scope {scope.name}, "
                 f"period {period}, request count given", *basis]
     assert "beta is each way and the term is egress, so one direction" in R.SCALED

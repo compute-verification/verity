@@ -9,7 +9,7 @@ them: leaf i's 192 bytes are the stream's blocks 3i .. 3i + 2 at one index under
 builds the block's head once a call (`Key.head`); the kernel takes the head's bytes and holds no framing
 of its own. A head over ``HEAD_MAX`` bytes (an index whose frames pass 43 bytes) is refused, never truncated, and so is a
 fill on a stream capturing a graph, whose replays would write the same salts again. The device
-library's target is the caller's (``arch``, such as ``90a``, its card file's): this package can't load ``verity.device``.
+library's target is the caller's (``arch``, such as ``90a``, its card file's): this package can't load ``verity.site.device``.
 
 Builds are cached by a hash of the sources, flags and compiler version under the caller's ``build`` directory; nvcc and
 g++ are the ones on the path.

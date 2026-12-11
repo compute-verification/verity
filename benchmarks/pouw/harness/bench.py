@@ -1239,7 +1239,7 @@ def passes_why(passes: Path | None, out: Path, arms: bool) -> str | None:
 
 
 def print_plan(args) -> int:
-    from verity.device import load_card, number   # here: loading the harness needs the standard library alone
+    from verity.site.device import load_card, number   # here: loading the harness needs the standard library alone
 
     try:
         l2 = int(number(load_card(args.plan, directory=I.CARD_FILES)["store"]["l2"]))

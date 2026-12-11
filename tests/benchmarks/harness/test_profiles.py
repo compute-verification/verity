@@ -131,7 +131,7 @@ def test_a_load_is_a_models_on_one_card_and_not_found_yet_is_refused(doc):
 
 
 def test_each_models_cards_are_card_files_shorts(doc):
-    from verity.device import load_card, skus
+    from verity.site.device import load_card, skus
 
     cards = Path(__file__).resolve().parents[3] / "calibration" / "hardware" / "cards"
     shorts = {load_card(sku, directory=cards).get("short") for sku in skus("gpu", directory=cards)}

@@ -17,7 +17,7 @@ not a power of two, nor a small odd number times one, which a model's or a kerne
 2**20 or more in its own unit); an SM count, which is neither, counts only as the value of a name in ``SMS`` (an assignment,
 a keyword, a key).  A file's count is its matching tokens.
 
-It reads the cards' TOML itself rather than through ``verity.device``, since the ``loaded_by`` of that trusted place only
+It reads the cards' TOML itself rather than through ``verity.site.device``, since the ``loaded_by`` of that trusted place only
 shrinks, and it imports only the standard library, since the ratchet gate runs ``test_no_new_device_figures`` without pytest.
 
 An entry ``{"file", "count", "lane"}`` of ``allowlists/device_figures.json`` allows ``count`` copies in its file, to be read
@@ -57,8 +57,8 @@ LIST = Path(__file__).resolve().parent / "allowlists" / f"{NAME}.json"
 KEPT = ROOT / "tests" / f"{NAME}_kept.json"
 REGISTRY = ".agents/skills/using-slack/registry.json"
 CARDS, NODES = "calibration/hardware/cards/", "calibration/hardware/nodes/"
-#: the readings of a GPU's tensor clock its card states: the tensor's own, then the SM clock (``verity.device.READINGS``;
-#: each peak below is ``verity.device.readings(card, fmt=...)``'s, a card without ``clock.tensor`` reading ``clock.sm``)
+#: the readings of a GPU's tensor clock its card states: the tensor's own, then the SM clock (``verity.site.device.READINGS``;
+#: each peak below is ``verity.site.device.readings(card, fmt=...)``'s, a card without ``clock.tensor`` reading ``clock.sm``)
 READINGS = ("tensor", "sm")
 #: the names an SM count is bound to, in lower case
 SMS = frozenset({"sms", "num_sms", "sm_count"})

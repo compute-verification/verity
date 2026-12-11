@@ -7,9 +7,9 @@ public import RegistrationLog.SiteCheck
 # The Site's difftest: `Core.Site` behind `Difftest.serve`
 
 `site-difftest` serves `table` to the core difftest harness, whose Python half (`tests/test_site_difftest.py`) holds it
-to `verity.device`. The Site is its own package's (`CoreSite`, in `core_site`); its port is here, beside the
+to `verity.site.device`. The Site is its own package's (`CoreSite`, in `core_site`); its port is here, beside the
 registration log's check, because the log is what the Site is folded from. The functions,
-on the JSON `verity.device` writes, with the deployed digests (`Registration.sha512`):
+on the JSON `verity.site.device` writes, with the deployed digests (`Registration.sha512`):
 
 * `site_refusal`, `{"auditor", "log", "entry"}`: the entry held to the log, `{"refusal": name | null, "head", "digest"}`;
 * `site_check`, `{"auditor", "log"}`: the log checked and folded, `{"site", "head"}`, or `{"refused": {"entry", "name"}}`;

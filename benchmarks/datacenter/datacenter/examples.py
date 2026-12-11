@@ -10,7 +10,7 @@ rates, SHA-512 oracle and squaring ceilings, and half the host's on each socket,
 operations, `cuda:op`, and Boolean gates, `cuda:gate`, at its integer rate times 32 lanes), each socket's host DRAM
 (half the node's online memory) and each PCIe link at PCIe 5.0 x16's rate. A capacity not measured yet is `math.inf`,
 the upper bound that claims nothing; the residuals are declared. A GPU's memory, the host's DRAM, a PCIe lane's rate and
-a node's uplink are read from the node's file and its cards (`verity.device`).
+a node's uplink are read from the node's file and its cards (`verity.site.device`).
 
 `with_dpu` adds an NVIDIA BlueField-3 DPU between a node's NIC and its way out, and the DPU's BMC behind it, with Amodo's
 measured stores and wipe coverage (amododesign.com, its note on DPU memory wipes): what a wipe can't reach on them is
@@ -25,7 +25,7 @@ import math
 import sys
 from pathlib import Path
 
-from verity.device import load_card, load_node, number
+from verity.site.device import load_card, load_node, number
 
 from .physical import Assumption, Cadence, Datacenter, DeviceEntry, Fleet, LinkEntry, Zone
 

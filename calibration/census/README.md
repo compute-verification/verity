@@ -103,7 +103,7 @@ that SPOT assigns in the source run; the census records the run's counts, not a 
 - Every entry has `sources`: a non-empty list of `{label, href?}`. The label names the document and the table or row
   the value was read from.
 - Hardware lines also state their `methodology`. Peaks are **dense** figures at the accumulate width the relations use (FP32). An
-  FMA counts as two FLOP, and sparsity figures are never used. A line with a card is the card's figure, 2 x `verity.device.rate`
+  FMA counts as two FLOP, and sparsity figures are never used. A line with a card is the card's figure, 2 x `verity.site.device.rate`
   at its `reading`: the card's tensor ceiling (`tensor` where the card marks `clock.tensor` a ceiling, as on the RTX PRO 6000, whose two
   readings are one clock; `sm` where it does not, as on the H100, whose whitepaper tensor clock a run of `calibration/tensor_duty`
   exceeded). `tests/calibration/native_peak` recomputes it from the card at that reading and holds each reading's `ratio` to it, so

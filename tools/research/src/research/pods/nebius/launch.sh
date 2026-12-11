@@ -27,7 +27,7 @@
 # existing shared filesystem at /workspace/fs, and NEBIUS_PREEMPTIBLE=1 makes the VM preemptible, at most at the per-GPU-hour limit of
 # the pricing policy NEBIUS_SPOT_POLICY_ID (else whatever the spot price is).  GPU clocks are locked only on gpu-rtx6000: its GPU is
 # the entry of tools/config's GPU registry (verity_config.gpus) whose nebius_platforms lists it, and that entry's `card` its card file
-# (calibration/hardware/cards/<card>.toml, read by verity.device.load_card), whose clock.memory is the memory lock; the graphics lock is GPU_LOCK_MHZ below,
+# (calibration/hardware/cards/<card>.toml, read by verity.site.device.load_card), whose clock.memory is the memory lock; the graphics lock is GPU_LOCK_MHZ below,
 # refused above the card's clock.sm.
 # Billing starts when the VM is Running and is per second; --yes is required for anything that starts it.
 set -euo pipefail
@@ -76,7 +76,7 @@ if len(entries) != 1:
              "nebius_platforms: list it in its GPU's entry alone")
 (entry,) = entries
 sys.path.insert(0, root)
-from verity.device import load_card
+from verity.site.device import load_card
 from verity.errors import InvalidArtifact
 cards = Path(root) / "calibration/hardware/cards"
 try:

@@ -13,7 +13,7 @@ Not yet: a configuration's file names no hardware description, and four sets of 
 | Card | One SKU's figures (counts, clocks, stores, rates, weights), each an entry `{value, unit, mark, source}` | `cards/<sku>.toml` |
 | Node file | One kind of node: its GPU card and count, its host card, its memory leaves and ways out | `nodes/<node>.toml` |
 | Architecture file | The compile target a GPU card's `arch` names: capability, virtual architecture, toolkit gates | `architectures/<arch>.toml` |
-| Reader | The one loader and checker of all three, and a card's rate at a clock reading | `verity/device.py` |
+| Reader | The one loader and checker of all three, and a card's rate at a clock reading | `verity/site/device.py` |
 | Kit | A running device's reported name to its card, its short name and its compile target | `benchmarks/harness/verity_bench/kit.py` |
 | Probes | Programs that time a device against its card; a run above a ceiling refutes it | `calibration/tensor_duty`, `calibration/native_peak`, `calibration/pouw` |
 | Device model | Prices instruction classes and designs on a card's rows | `calibration/machine_model` |
@@ -33,7 +33,7 @@ The device. Each cell is served (a configuration in `benchmarks/runs/` runs on i
 A new device supplies: one card with every section of its kind; an architecture file if its `arch` is new; a node file
 for each kind of node it sits in. No code changes.
 
-Fixed for every device: the entry form and its four marks (`verity/device.py`'s docstring defines them); a `ceiling` is
+Fixed for every device: the entry form and its four marks (`verity/site/device.py`'s docstring defines them); a `ceiling` is
 a bound no program on that SKU exceeds, and a figure stated at a clock reading names the reading.
 
 ## Interfaces
@@ -48,7 +48,7 @@ a bound no program on that SKU exceeds, and a figure stated at a clock reading n
 
 ~~~python
 from pathlib import Path
-from verity.device import load_card, number, skus
+from verity.site.device import load_card, number, skus
 cards = Path("calibration/hardware/cards")
 skus("gpu", directory=cards)   # ['b200-sxm-180gb', 'b300-sxm-270gb', 'h100-sxm-80gb', 'h200-sxm-141gb', 'rtx-pro-6000-server']
 number(load_card("h200-sxm-141gb", directory=cards)["sm"]["count"])   # Fraction(132, 1)

@@ -21,7 +21,7 @@ from test_vqueue_loop import NEW, Env, Runs, _acts, _main_to, _move, _row
 
 #: drive.toml on `main` in these tests: the low-risk lane on, keeping Lean and the verifiers off it, and those two and a
 #: device off the quick tier where the land verdicts gate
-DRIVE = 'lowrisk_lane = true\nlowrisk_excludes = ["*.lean", "verity/core/"]\nverdict_excludes = ["verity/device/"]\n'
+DRIVE = 'lowrisk_lane = true\nlowrisk_excludes = ["*.lean", "verity/core/"]\nverdict_excludes = ["verity/site/device/"]\n'
 #: the checkout's root, whose drive.toml and tracked files the tests of what is plain on this tree read
 ROOT = Path(__file__).resolve().parents[3]
 #: a change failing suite pkg's new test
@@ -134,7 +134,7 @@ def test_under_gate_verdict_a_candidate_that_is_not_plain_still_takes_the_whole_
     mark alone with no land verdict at its head, makes its candidate take the whole check before `main`, as under `--gate
     check`: no quick tier."""
     files = {"a Lean change": {"Lib/A.lean": "def a := 1\n"}, "a lowrisk_excludes path": {"verity/core/v.py": "x = 1\n"},
-             "a verdict_excludes path": {"verity/device/d.py": "x = 1\n"}, "no land verdict of its own": {"a.txt": "1\n"}}[how]
+             "a verdict_excludes path": {"verity/site/device/d.py": "x = 1\n"}, "no land verdict of its own": {"a.txt": "1\n"}}[how]
     head = env.put(1, files)
     if how == "no land verdict of its own":
         env.labels.verdicts[1, head] = []
