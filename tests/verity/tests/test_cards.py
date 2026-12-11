@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 
 from verity.errors import InvalidArtifact
-from verity import device as S
-from verity.device import CARD_KINDS, MARKS, load_card, number, skus
+from verity.site import device as S
+from verity.site.device import CARD_KINDS, MARKS, load_card, number, skus
 
 CARD_FILES = Path(__file__).resolve().parents[3] / "calibration/hardware/cards"
 NODE_FILES = Path(__file__).resolve().parents[3] / "calibration/hardware/nodes"

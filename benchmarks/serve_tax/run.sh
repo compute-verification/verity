@@ -75,7 +75,7 @@
 # pass LEAVE_OUT leaves out warms the server as it does. A replay names the lifetime it replays
 # (REPLAY_FROM=OUT/<arm>.K). STARTUP_S is the seconds an arm's server has to come up (1800). RECORD_MODES=off,full,lean,...
 # switches a recording arm's record pass by pass on one engine (serve_tax.py run --record-modes), and MTP_PROBE=1 reads
-# the speculative decoder's acceptance greedy and sampled after the passes (--mtp-probe).
+# the speculative decoder's acceptance greedy and sampled before the passes (--mtp-probe).
 # The number is not given without the row on a repeated prefix under it, which is load prefix's, served in a job of its
 # own (--loads prefix --arms "compiled no-prefix-cache two-stage": its cost is the row alone) and joined with WITH.
 # An arm behind the network attester (tick-certifier) is served by two commands, and this script is the node's:

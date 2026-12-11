@@ -40,7 +40,7 @@ sys.path.append(str(ROOT))
 
 import cuda_lib  # noqa: E402
 import kv as K  # noqa: E402
-from verity.device import load_card  # noqa: E402
+from verity.site.device import load_card  # noqa: E402
 
 SMS = load_card("rtx-pro-6000-server", directory=CARD_FILES)["sm"]["count"]["value"]
 """The RTX PRO 6000's SMs, its card's `sm.count`: the readers' grid is a multiple of it."""

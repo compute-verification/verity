@@ -19,4 +19,7 @@ inputs = ["benchmarks/loop",
           "tests/verity/protocols/accounting/memory/pous/verifier",
           "tests/verity/protocols/accounting/memory/pous/attester/lean",
           "tests/verity/protocols/accounting/memory/poub/verifier/lean",
+          # the memory device tests' helpers, which `p2-devices` imports by name
+          "tests/verity/protocols/accounting/memory/loop_devices.py", "tests/verity/protocols/accounting/memory/pous/__init__.py",
+          "tests/verity/protocols/accounting/memory/pous/attester/device_dir.py",
           "tests/verity/tests"]

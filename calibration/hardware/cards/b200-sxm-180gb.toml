@@ -22,7 +22,7 @@ nodes = "a B200 node: one card a VM (art:a597e0beaf00: nvidia-smi -q and the clo
 count = { value = 148, unit = "SM", mark = "ceiling", source = "the SMs the firmware enables, as the device reports them: cudaDeviceProp.multiProcessorCount 148, and each of the DC-100 census's 43 probes ran its 148 blocks on 148 distinct SMs, on this board and vBIOS (art:175d28515b3b); no NVIDIA document read gives the B200's count (Technical Brief V2.1 Table 3 says only '16 Blackwell Die for 8 GPUs')" }
 warps = { value = 64, unit = "warp/SM", mark = "ceiling", source = "CUDA C++ Programming Guide 12.9 section 18.2 Table 28, 'Maximum number of resident warps per SM', CC 10.x: 64 (and 2048 resident threads, 32 a warp); store.reg_extra counts its uniform registers and predicates at this many" }
 
-# The clocks, in MHz. default names the reading of the tensor's clock (verity.device.READINGS: sm or tensor) that
+# The clocks, in MHz. default names the reading of the tensor's clock (verity.site.device.READINGS: sm or tensor) that
 # every figure of the card is stated at unless it names the other: the higher tensor ceiling (CMP-438), where
 # readings(card) is largest.
 [clock]

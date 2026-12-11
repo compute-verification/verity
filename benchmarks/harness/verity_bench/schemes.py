@@ -5,7 +5,7 @@ the PoUW kernel scheme it runs on a card, given by the card's short name (`kit.c
 - `attached(name, weights, given)`: ``name`` attached to a benchmark's exchange with no engine, its run opened.
 - `served(scheme)`: ``scheme`` where an adapter entry attaches it to a served run; `NotImplementedError` otherwise.
 - `kernel_scheme(name, card, pinned)`: the PoUW kernel scheme ``name`` runs on ``card``.
-- `arch(short)`: the build target of the GPU card whose ``short`` is ``short`` (`verity.device.gpu_card_called`).
+- `arch(short)`: the build target of the GPU card whose ``short`` is ``short`` (`verity.site.device.gpu_card_called`).
 """
 
 from __future__ import annotations
@@ -56,8 +56,8 @@ def served(scheme: registry.Scheme) -> registry.Scheme:
 
 
 def arch(short: str) -> str:
-    """The ``arch`` of the GPU card whose ``short`` is ``short`` (`verity.device.gpu_card_called`)."""
-    from verity.device import gpu_card_called
+    """The ``arch`` of the GPU card whose ``short`` is ``short`` (`verity.site.device.gpu_card_called`)."""
+    from verity.site.device import gpu_card_called
 
     from verity_bench.kit import cards_directory
 

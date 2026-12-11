@@ -31,7 +31,7 @@ from bisect import bisect_left
 from collections.abc import Sequence
 from pathlib import Path
 
-from verity.device import gpu_card_called
+from verity.site.device import gpu_card_called
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks/serve_tax"))
 import serve_tax as S

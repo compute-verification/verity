@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "benchmarks" / "poub_session"))
 
 import sheets  # noqa: E402
-from verity.device import load_card, load_node, number  # noqa: E402
+from verity.site.device import load_card, load_node, number  # noqa: E402
 from verity.protocols.accounting.memory.poub.verifier import codec, ledger, timing  # noqa: E402
 from verity.protocols.accounting.memory.poub.verifier.poub_session import verifier_process as VP  # noqa: E402
 

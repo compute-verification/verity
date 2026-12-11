@@ -25,13 +25,13 @@ PER_SM = {("size", "reg"), ("size", "smem")} | {("ρ", r) for r in
 
 
 def load_card() -> dict:
-    """The card file as parsed TOML. Read here rather than through ``verity.device``, a trusted place no new file
+    """The card file as parsed TOML. Read here rather than through ``verity.site.device``, a trusted place no new file
     loads (``tests/import_order.toml``)."""
     return tomllib.loads(CARD.read_text(encoding="utf-8"))
 
 
 def number(entry: dict) -> Fraction:
-    """A card entry's value as an exact rational, read from its decimal text, as ``verity.device.number`` reads it."""
+    """A card entry's value as an exact rational, read from its decimal text, as ``verity.site.device.number`` reads it."""
     return Fraction(str(entry["value"]))
 
 

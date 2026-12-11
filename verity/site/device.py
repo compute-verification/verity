@@ -50,7 +50,7 @@ numbers itself. `readings` is the tensor peak under each reading of its clock th
 that quotes a figure under every reading iterates it rather than naming a clock itself.
 
 ~~~python
-from verity.device import load_card, number, rate, readings, skus
+from verity.site.device import load_card, number, rate, readings, skus
 skus("host", directory=cards)                       # ['xeon-6776p-2s', 'xeon-platinum-8468-2s']
 drift = load_card("nebius-vm-monotonic-raw", directory=cards)["drift"]["max"]  # {'value': 0.0005, 'unit': 's/s', 'mark': 'premise', ...}
 number(drift)                      # Fraction(1, 2000): the auditor's figure for its device's drift, under that premise
@@ -99,7 +99,7 @@ the one that bounds the node's disks together, `leaves`'s for `disk`. A server w
 `storage` table and no such way out.
 
 ~~~python
-from verity.device import Auditor, leaves, load_card, load_node, node_figures, ways_out
+from verity.site.device import Auditor, leaves, load_card, load_node, node_figures, ways_out
 from verity.protocols.registration.verifier.site_log import Registration, check
 node = load_node("rtx-pro-6000-server-x8", directory=nodes, cards_directory=cards)
 gpu, host = load_card(node["device"]["sku"], directory=cards), load_card(node["host"]["sku"], directory=cards)

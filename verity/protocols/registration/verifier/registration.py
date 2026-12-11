@@ -43,8 +43,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from verity import device as S
-from verity.device import Auditor, Malformed
+from verity.site import device as S
+from verity.site.device import Auditor, Malformed
 from verity.channel import canonical
 from verity.protocols.registration.verifier import site_log as L
 
@@ -341,7 +341,7 @@ class View:
 # --- the core protocol ------------------------------------------------------------------------------------------------
 
 def params_of(j: Any) -> tuple[str, Auditor]:
-    """The auditor's parameters: `{"auditor": AUDITOR, "composite"}`, the auditor as `verity.device.Auditor.of_json`
+    """The auditor's parameters: `{"auditor": AUDITOR, "composite"}`, the auditor as `verity.site.device.Auditor.of_json`
     reads it."""
     ascii(j)
     _exactly(j, ["auditor", "composite"], "the params")

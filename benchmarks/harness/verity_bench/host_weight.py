@@ -1,7 +1,7 @@
 """A host CPU core-second's weight in SM-seconds on a kind of node, from its node file and the two cards it names: one
 core's share of the host card's peak AMX rate (`rate.ops` over `cpu.sockets` x `cpu.cores`, the whole server's cores at
 its turbo, Priority Core Turbo included where the card counts it) over one SM's peak tensor rate at `clock.sm` (twice
-the GPU card's s8 MACs a second at that reading, `verity.device.readings`, over `sm.count`). It is a property of the
+the GPU card's s8 MACs a second at that reading, `verity.site.device.readings`, over `sm.count`). It is a property of the
 node, its host and its GPU, and no constant of a card.
 
 ~~~python
@@ -15,7 +15,7 @@ from __future__ import annotations
 from fractions import Fraction
 from pathlib import Path
 
-from verity.device import load_card, load_node, number, readings
+from verity.site.device import load_card, load_node, number, readings
 from verity_bench.kit import cards_directory, nodes_directory
 
 

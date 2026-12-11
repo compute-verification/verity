@@ -1,5 +1,5 @@
 """The session's node figures, read from the node's data sheets: its node file and the GPU and host cards it names
-(`verity.device`'s `load_node` and `load_card`), through `timing.Figures.of_sheets`, with the figures no sheet states
+(`verity.site.device`'s `load_node` and `load_card`), through `timing.Figures.of_sheets`, with the figures no sheet states
 (`UNSHEETED`) and each GPU's share of the card's maximum squaring rate, a function of its card's clock readings
 (`squaring_ceilings`).  `python sheets.py NODE` writes them as the verifier's `--figures` reads them, and `python sheets.py --sha512
 NODE` their digest, as its `--figures-sha512` pins it."""
@@ -16,7 +16,7 @@ if __package__ in (None, ""):
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "calibration/rate_squaring"))
 
 import gamma
-from verity.device import load_card, load_node, node_kinds, number
+from verity.site.device import load_card, load_node, node_kinds, number
 from verity.protocols.accounting.memory.poub.verifier import timing
 
 CARD_FILES = Path(__file__).resolve().parents[2] / "calibration/hardware/cards"

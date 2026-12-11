@@ -137,7 +137,7 @@ inputs = ["verity/lean_process.py", "verity/__init__.py", "tools/config/verity_c
           "verity/protocols/accounting/compute/pouw/__init__.py", "benchmarks/datacenter/datacenter",
           "verity/protocols/registration/__init__.py", "verity/protocols/registration/verifier/__init__.py",
           "verity/protocols/registration/verifier/registration.py", "verity/protocols/registration/verifier/site_log.py",
-          "verity/protocols/accounting/memory/poub/__init__.py", "verity/device.py",
+          "verity/protocols/accounting/memory/poub/__init__.py", "verity/site/__init__.py", "verity/site/device.py",
           "verity/channel.py", "adapters/vllm/verity_vllm/definitions",
           "benchmarks/harness/verity_bench/__init__.py", "verity/protocols/accounting/compute/pouw/prover/clear/clear_audit.py",
           "verity/protocols/accounting/compute/pouw/prover/clear/clear_work.py",

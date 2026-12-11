@@ -31,7 +31,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from verity.device import load_card, number
+from verity.site.device import load_card, number
 
 CARD_FILES = Path(__file__).resolve().parents[3] / "calibration/hardware/cards"
 

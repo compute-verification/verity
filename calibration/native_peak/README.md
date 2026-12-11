@@ -27,4 +27,4 @@ It writes `DIR/result.json`, whose top level holds the measured and the data-she
 sustained and timed, and how each product is checked.
 
 `tool.py` is the evidence store's declaration of the result, and the store's tool registry loads it by name. The
-tests hold each line read from a card to `verity.device`'s rate and every other line to its census line, and check the result document without a GPU.
+tests hold each line read from a card to `verity.site.device`'s rate and every other line to its census line, and check the result document without a GPU.

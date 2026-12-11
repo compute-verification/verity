@@ -13,7 +13,7 @@ from fractions import Fraction
 import pytest
 
 from verity.channel import canonical
-from verity.device import (OPERAND_CLASSES, OUTSIDE, SCHEMES, SHEET, Auditor, DeviceFigures, HostFigures, Link, Loc,
+from verity.site.device import (OPERAND_CLASSES, OUTSIDE, SCHEMES, SHEET, Auditor, DeviceFigures, HostFigures, Link, Loc,
                            Malformed, MemoryFigures, Sheet, Site, node_figures)
 from verity.protocols.registration.verifier.site_log import (CHECKS, GENESIS, NO_LINE_RATE, REFUSALS, SITE, STORAGE_PATH,
                                                              TIME_UNIT, Entry, Refused, Registration, check,
