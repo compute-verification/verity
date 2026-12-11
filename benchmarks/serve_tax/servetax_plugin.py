@@ -302,7 +302,7 @@ class RecordModes:
             if trace.clock is not None and rec["kind"] in ("arrive", "step"):
                 rec["t"] = trace.clock()
             trace.records.append(rec)
-            trace._lines.put((ST._line(rec), rec["kind"] in ("step", "header", "window")))
+            trace._lines.put((ST.record_line(rec), rec["kind"] in ("step", "header", "window")))
             return None
 
         trace._record_step, trace._emit = self._timed("record_s", record_step), self._timed("emit_s", emit_full)
