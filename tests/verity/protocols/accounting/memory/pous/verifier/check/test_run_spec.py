@@ -89,7 +89,8 @@ def verdicts(r) -> list[dict]:
 
 def test_a_block_past_the_limit_is_signed_late_and_refused_by_name_and_a_warm_up_is_not_timed() -> None:
     r, _, evidence = one_run(ROUND_TRIP_NS - 1_000_000)
-    assert r.status == "completed", r.outcomes
+    assert r.status == "refused" and r.outcomes["verifier"]["refused"] == "rejected", r.outcomes
+    assert r.outcomes[ATTESTER]["refused"] is None, r.outcomes
     signed = json.loads(evidence[0])["session"]["signed"]
     late, = signed["rounds"]
     assert signed["ended"] == "late" and late["j"] == 0

@@ -80,7 +80,8 @@ def test_one_honest_run_is_accepted() -> None:
 
 def test_a_label_past_the_limit_is_signed_late_and_refused_by_name() -> None:
     r, _ = one_run(ROUND_TRIP_NS - 1_000_000)
-    assert r.status == "completed", r.outcomes
+    assert r.status == "refused" and r.outcomes["verifier"]["refused"] == "rejected", r.outcomes
+    assert r.outcomes[ATTESTER]["refused"] is None, r.outcomes
     said = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record" and e.kind == "output"]
     reason = [s for s in said if "run" in s][-2]["reason"]
     late = re.fullmatch(rf"{LATE_REFUSED}: round 0, sent at (\d+) ns and answered at (\d+) ns", reason)

@@ -111,7 +111,8 @@ def test_one_honest_run_at_the_auditors_session_is_accepted(spec, store) -> None
 
 def test_a_store_that_skips_a_units_reads_is_signed_and_refused_naming_its_failure(spec, store) -> None:
     r = one_run(spec, store, QUICK, skip=1)
-    assert r.status == "completed", r.outcomes
+    assert r.status == "refused" and r.outcomes["verifier"]["refused"] == "rejected", r.outcomes
+    assert r.outcomes[ATTESTER]["refused"] is None, r.outcomes
     said = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record" and e.kind == "output"]
     reason = [s for s in said if "run" in s][-2]["reason"]
     assert "the session was rejected: receipt at window 0" in reason, reason
