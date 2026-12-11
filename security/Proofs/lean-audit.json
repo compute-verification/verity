@@ -32,6 +32,8 @@
   "Proofs.Properties.Spec.Moved",
   "Proofs.Properties.Spec.Nested",
   "Proofs.Properties.Remote.WorkMembers",
+  "Proofs.Properties.Remote.WorkOpener",
+  "Proofs.Properties.Verity.PearlPlusTiles",
   "Proofs.Properties.Spec.Also",
   "Proofs.Properties.Spec.AdaptiveSound",
   "Proofs.Properties.Spec.AdaptiveAll",
