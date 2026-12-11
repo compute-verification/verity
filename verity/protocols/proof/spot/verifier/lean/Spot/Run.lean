@@ -265,7 +265,7 @@ private def grainHolds (rule : Select.Rule) (query : Json) : Bool :=
   | .twoStage grain _ _ => jeq query grain
   | _ => true
 
-/-- The registration's `population-order` check under `rule`: the two-stage form's second stage reads the replay
+/-- The registration's `population-order` check under `rule`: the two-stage variant's second stage reads the replay
 blocks' slot `u` as unit `u` (`Slots.popOk`); every other form only that the strata tile the population
 (`Slots.popTiles`), slot `v` the unit at place `v` of the strata's units. -/
 def popFor (rule : Select.Rule) (p : Program) (query : Json) (n : Nat) : Bool :=

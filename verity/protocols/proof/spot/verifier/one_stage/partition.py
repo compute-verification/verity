@@ -108,7 +108,7 @@ def tiles(program: Program, query: Mapping[str, Any], n: int) -> bool:
 
 
 def in_order(program: Program, query: Mapping[str, Any], n: int) -> bool:
-    """`Slots.popOk`, the two-stage form's check: `query` applies to `program`, every proof block has its gates
+    """`Slots.popOk`, the two-stage variant's check: `query` applies to `program`, every proof block has its gates
     (`unit_gates`), and the proof blocks read stratum by stratum (`strata`) are `0, ..., n - 1` in order, so slot `u` is
     proof block `u`."""
     try:

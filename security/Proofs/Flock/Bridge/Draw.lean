@@ -258,7 +258,7 @@ theorem slotsOf_idxOf {ord : List ℕ} {n : ℕ} (hord : ord.Perm (List.range n)
     · rw [List.getD_eq_getElem _ _ hvl]
 
 /-- A sampling design on strata of the `n` units orders them: its slot order holds each of `0, …, n − 1` once. -/
-theorem slotOrder_perm {samplingDesign : Flock.Draw.SamplingDesign} {ns : List ℕ} {kd n : ℕ}
+theorem slotOrder_perm {samplingDesign} {ns : List ℕ} {kd n : ℕ}
     (hlaw : SamplingDesignOn samplingDesign ns kd) (hns : ns.sum = n) :
     (slotOrder samplingDesign n).Perm (List.range n) := by
   cases samplingDesign with
@@ -288,7 +288,7 @@ theorem strata_bound_on (samplingDesign : Flock.Draw.SamplingDesign) (St : Array
 
 /-- **The deployed sample misses `U`** with probability at most its sampling design's `P_a` of `U`'s slots
 (`slotOrder`), on the strata `ns` it is on. -/
-theorem sampleUnits_miss_le {samplingDesign : Flock.Draw.SamplingDesign} {ns : List ℕ} {kd n : ℕ} (hlaw : SamplingDesignOn samplingDesign ns kd) (hns : ns.sum = n)
+theorem sampleUnits_miss_le {samplingDesign} {ns : List ℕ} {kd n : ℕ} (hlaw : SamplingDesignOn samplingDesign ns kd) (hns : ns.sum = n)
     (U : Finset ℕ) (hU : U ⊆ Finset.range n) (L : ℕ) :
     Claims.Pr (fun src : Fin L → Fin 256 => ∃ units read,
         Spot.Draw.sampleUnits samplingDesign n (Properties.Spot.bytesOf src) = .ok (units, read) ∧

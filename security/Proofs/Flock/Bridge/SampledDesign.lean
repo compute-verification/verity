@@ -287,7 +287,7 @@ theorem samplingDesignOn_samplesUnder {desc : Hash.Msg} {q lj : Lean.Json} {tb :
 /-- **The sampling design the audit samples under orders the units as the registration does**: at `PopMatches`, a
 `sampledDesign` is a subset sampling design, or its slot order (`slotOrder`) is the registration's, `ordOf`. -/
 theorem slotOrder_sampledDesign {desc : Hash.Msg} {q lj : Lean.Json} {tb : Option Lean.Json} {n : ℕ}
-    {samplingDesign : Flock.Draw.SamplingDesign} (hpop : PopMatches desc q n)
+    {samplingDesign} (hpop : PopMatches desc q n)
     (h : sampledDesign desc q lj tb n = .ok samplingDesign) :
     (∃ k, samplingDesign = .subset k) ∨ slotOrder samplingDesign n = ordOf desc q := by
   rcases sampledDesign_cases h with ⟨k, rfl, -⟩ | ⟨a, b, rfl⟩ | ⟨p, S, k, hp, hS, hlaw⟩
@@ -310,7 +310,7 @@ theorem slotOrder_sampledDesign {desc : Hash.Msg} {q lj : Lean.Json} {tb : Optio
 slots of units `U` below `n` is the same in the sampling design's slot order and in the registration's, `ordOf`
 (`slotOrder_sampledDesign`; a subset sampling design's reads only how many there are, `card_slotsOf`). -/
 theorem pa_slotOrder_ordOf {desc : Hash.Msg} {q lj : Lean.Json} {tb : Option Lean.Json} {n : ℕ}
-    {samplingDesign : Flock.Draw.SamplingDesign} {kd : ℕ} (hpop : PopMatches desc q n)
+    {samplingDesign} {kd : ℕ} (hpop : PopMatches desc q n)
     (h : SamplesUnder desc q lj tb n samplingDesign kd) (ns : List ℕ) {U : Finset ℕ} (hU : U ⊆ Finset.range n) :
     (Properties.Spot.oneStageOf samplingDesign).Pa ns (slotsOf (slotOrder samplingDesign n) U) =
       (Properties.Spot.oneStageOf samplingDesign).Pa ns (slotsOf (ordOf desc q) U) := by

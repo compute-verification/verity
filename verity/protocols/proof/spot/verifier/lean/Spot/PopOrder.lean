@@ -5,7 +5,7 @@ population, and `layout` builds the input class too, a proof block per root inpu
 strata's segments (`Draw.strataOf`, as `layout` reads them) chain `0, 1, …, n - 1` (`chain_iff`), and each of those units
 has gates. `popOk_eq_popOkRanges` is the equality, so `popOk` runs as `popOkRanges` in every module compiled after this
 one (`Run.run`'s two-stage checks among them), and `popOk` itself is unchanged. A module that calls `popOk`
-without this one among its imports runs it as stated, off the layout. `popTiles`, the one-stage form's check (`Run.run`,
+without this one among its imports runs it as stated, off the layout. `popTiles`, the one-stage variant's check (`Run.run`,
 `OneStageZk.popHeld`), asks only that the segments tile `0, 1, …, n - 1` in any order (`tilesTo`), and `popTiles_iff` is
 its statement off the layout: the population is the `n` units in some order.
 -/
@@ -309,7 +309,7 @@ def tilesTo (ss : List (Nat × Nat)) (n : Nat) : Bool :=
 /-- **The population's strata tile the registration's `n` units**: the query's ranges and unit gates are defined, its
 strata's segments tile `0, 1, …, n - 1` in any order (`tilesTo`), and every one of those units has its gates. So the
 layout's population is the `n` units in some order (`popTiles_iff`), slot `v` the unit at place `v` of the strata's
-units. The one-stage form's `population-order` check; the two-stage form reads `popOk`. -/
+units. The one-stage variant's `population-order` check; the two-stage variant reads `popOk`. -/
 def popTiles (p : Program) (query : Json) (n : Nat) : Bool :=
   match Partition.evaluate p query with
   | .error _ => false

@@ -44,8 +44,8 @@ difftest against `one_stage`'s Python, beside the whole protocol (`spot-one-stag
   under it (`Schedule.failure`, `Schedule.at?`);
 * `slots`: the claims' partition over the program and query, and the slots of that sample's checked proof blocks
   (`Slots.select`);
-* `pop_order`: the two-stage form's `population-order` check as it runs (`Slots.popOk`, from the ranges:
-  `Slots.popOkRanges`) and as `popOk` states it, off the layout's population, and the one-stage form's
+* `pop_order`: the two-stage variant's `population-order` check as it runs (`Slots.popOk`, from the ranges:
+  `Slots.popOkRanges`) and as `popOk` states it, off the layout's population, and the one-stage variant's
   (`Slots.popTiles`);
 * `fits`: what of v2's inputs and of a session's sample a session's statement would hold at a given number of bytes or
   more (`OneStageZk.fitsWhy`, `OneStageZk.sampleFitsWhy`), which v2 refuses at `2^64`;
