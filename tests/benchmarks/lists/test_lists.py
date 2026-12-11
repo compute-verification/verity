@@ -103,7 +103,7 @@ def test_remotes_list_accepts_spots_entry_on_an_interleaved_window(tmp_path):
         epoch = L.phase(tmp_path, tmp_path / L.VERIFIER_STATE, policy, interleaved=True)
     except L.TM.Missing as e:
         pytest.skip(str(e))
-    assert epoch[3][1]["public"]["drawn"] == [0, 1, 2], epoch[3][1]
+    assert epoch[3][1]["public"]["proved"] == [0, 1, 2], epoch[3][1]
     _accepted(L.REMOTE, epoch)
 
 

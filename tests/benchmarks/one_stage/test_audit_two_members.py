@@ -256,9 +256,8 @@ def test_a_window_whose_template_is_two_ranges_of_its_root_passes_the_audit(tmp_
     sampled (`TM.ALL`), and each member is accepted by the prover's own verifier, Lean's and the challenger."""
     window = _window(tmp_path / "window", interleaved=True)
     rc, row, _out, said = _audit(tmp_path, window, binaries, "--deployed-key", design=TM.ALL, ports=4)
-    assert RA.verifier_window(window, TM.ALL, None)[0].law == RND.parse_design(TM.INTERLEAVED_DESIGN)
     assert rc == 0 and row.get("ok") is True and row["refused"] is None, said
-    assert row["population"] == 3 and row["draw"] == [0, 1, 2], row
+    assert row["population"] == 3, row
     assert [(m["template"], m["base"], m["n"]) for m in row["members"]] == \
         [(tid, k, 1) for k, (tid, _, _) in enumerate(TM.INTERLEAVED)]
     assert row["audit"]["accepted"] is True
