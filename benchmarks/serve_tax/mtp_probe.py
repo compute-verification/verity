@@ -12,6 +12,7 @@ import json
 import math
 import random
 import time
+import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -75,10 +76,16 @@ def probe(port: int, served: str, out: Path, sampled: dict, requests: int = 8, m
     arms = {"chat-greedy": (_chat, CHAT, GREEDY), "chat-sampled": (_chat, CHAT, sampled),
             "random-greedy": (_tokens, randoms, GREEDY), "random-sampled": (_tokens, randoms, sampled)}
     res = {}
+    out.mkdir(parents=True, exist_ok=True)
     for name, (send, prompts, sampling) in arms.items():
         before, t = counters(port), time.monotonic()
-        with ThreadPoolExecutor(concurrency) as pool:
-            got = list(pool.map(lambda p: send(port, served, p, sampling, max_tokens), prompts[:requests]))
+        try:
+            with ThreadPoolExecutor(concurrency) as pool:
+                got = list(pool.map(lambda p: send(port, served, p, sampling, max_tokens), prompts[:requests]))
+        except urllib.error.HTTPError as e:
+            res[name] = {"refused": f"HTTP {e.code}: {e.read().decode(errors='replace')[:2000]}", "sampling": sampling}
+            (out / "probe.json").write_text(json.dumps(res, indent=1))
+            continue
         after = counters(port)
         d = {k: after.get(k, 0.0) - before.get(k, 0.0) for k in after}
         probs = [x for g in got for x in g]
@@ -89,6 +96,5 @@ def probe(port: int, served: str, out: Path, sampled: dict, requests: int = 8, m
                      if d.get("draft_tokens") else None,
                      "p_top": sum(p for _, p in probs) / len(probs), "p_emitted": sum(p for p, _ in probs) / len(probs),
                      "sampling": sampling}
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "probe.json").write_text(json.dumps(res, indent=1))
+        (out / "probe.json").write_text(json.dumps(res, indent=1))
     return res
