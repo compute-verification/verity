@@ -308,7 +308,7 @@
    "manifestFile": "lake-manifest.json",
    "inherited": true,
    "dir":
-   "../Properties/../../verity/protocols/onsite/verifier/lean/../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../../../../../../../commitments/lms/lean",
+   "../Properties/../../verity/protocols/onsite/verifier/lean/../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../window/../../../../../../proof/spot/verifier/lean/../../../../../commitments/lms/lean",
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",
@@ -316,7 +316,7 @@
    "manifestFile": "lake-manifest.json",
    "inherited": true,
    "dir":
-   "../Properties/../../verity/protocols/onsite/verifier/lean/../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../../../../../../../commitments/identity",
+   "../Properties/../../verity/protocols/onsite/verifier/lean/../../../remote/verifier/lean/../../../accounting/compute/pouw/verifier/lean/pearlplus/../window/../commit/../../../../../../../commitments/identity",
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",
@@ -325,6 +325,14 @@
    "inherited": true,
    "dir":
    "../Properties/../../verity/protocols/onsite/verifier/lean/../../../accounting/memory/pous/attester/lean/../../../../../../commitments/attest/lean",
+   "configFile": "lakefile.toml"},
+  {"type": "path",
+   "scope": "",
+   "name": "core_spec",
+   "manifestFile": "lake-manifest.json",
+   "inherited": true,
+   "dir":
+   "../Properties/../../verity/protocols/registration/verifier/lean/../../../interface/..",
    "configFile": "lakefile.toml"},
   {"url": "https://github.com/leanprover-community/plausible",
    "type": "git",

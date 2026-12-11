@@ -71,7 +71,14 @@
    "manifestFile": "lake-manifest.json",
    "inherited": true,
    "dir":
-   "../../../../../proof/spot/verifier/lean/../../../../../commitments/lean",
+   "../../../../../proof/spot/verifier/lean/../../../flock/verifier/../../../../commitments/lean",
+   "configFile": "lakefile.toml"},
+  {"type": "path",
+   "scope": "",
+   "name": "core_spec",
+   "manifestFile": "lake-manifest.json",
+   "inherited": true,
+   "dir": "../../../../../proof/spot/verifier/lean/../../../../interface/..",
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",
@@ -79,7 +86,7 @@
    "manifestFile": "lake-manifest.json",
    "inherited": true,
    "dir":
-   "../../../../../proof/spot/verifier/lean/../../../../../circuits/base",
+   "../../../../../proof/spot/verifier/lean/../../../../../circuits/difftest/../base",
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",
@@ -101,7 +108,7 @@
    "manifestFile": "lake-manifest.json",
    "inherited": true,
    "dir":
-   "../../../../../proof/spot/verifier/lean/../../../../../circuits/lean",
+   "../../../../../proof/spot/verifier/lean/../../../../../circuits/difftest/../lean",
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",
