@@ -72,11 +72,11 @@ import a0  # noqa: E402
 import a6  # noqa: E402
 import a11_kinds as K  # noqa: E402
 import r2_population as R2  # noqa: E402
-from verity.commitments import docket_digest as DD
+from verity.commitments import docket_digest as DD  # noqa: E402
 from verity.circuits.codec import canonical_json, descriptor_id, encode_program  # noqa: E402
-from verity.circuits.defs import PrimitiveDefinition  # noqa: E402
 from verity.circuits.evaluation.reference import evaluate_region  # noqa: E402
 from verity.circuits.population import wired_population_program  # noqa: E402
+from verity_vllm.check.match.call_eval import call_twin, operands, producer_words, write_events  # noqa: E402
 from verity.circuits.program import Program  # noqa: E402
 from verity.circuits.refs import runs  # noqa: E402
 from verity_flock import circuit as FC  # noqa: E402
@@ -234,137 +234,6 @@ def fold_values(vdir: Path, profile_name: str, roles: Path | None, last_step: in
             return super().of_run(space, idx, lo, hi)
 
     return res, store, weights, A11Values(res, store, None), round(time.time() - t0, 1)
-
-
-_CONSTANTS: dict[str, np.ndarray] = {}
-
-
-def constant_words(spec) -> np.ndarray:
-    """The returns of a Definition without parameters (a ``Const32`` Call, which the capture has no snapshot of)."""
-    if spec.id not in _CONSTANTS and isinstance(spec, PrimitiveDefinition):
-        _CONSTANTS[spec.id] = np.array([spec.evaluate()], dtype=np.uint64)
-    if spec.id not in _CONSTANTS:
-        C = Program(spec).circuit
-        t: dict[int, int] = {}
-        evaluate_region(C, C.region(0, C.size), t)
-        _CONSTANTS[spec.id] = np.array([t[g] for g in C.root_outputs()], dtype=np.uint64)
-    return _CONSTANTS[spec.id]
-
-
-def producer_words(m: dict | None, store, lo: int, hi: int, idx: int, writes: dict[int, list[int]] | None = None) -> np.ndarray:
-    """Return leaves [lo, hi) of the Call ``m`` from its output snapshots, its views aligned to its trailing return components
-    (as `call_twin`); a Call without parameters is evaluated. With ``writes`` (`write_events`), each view is read from its
-    allocation's last snapshot before the next Call writes it (what a reader without its own snapshot read: the DSA top-k's
-    logits), else from the one at the Call's event."""
-    from verity_vllm.check.fold_compare import _component_ranges
-    if m is None:
-        raise LookupError(f"node {idx} has no instance record")
-    comps, views = _component_ranges(m), m["output_views"]
-    spec = m["_spec"]
-    if not spec.signature()[0]:
-        return constant_words(spec)[lo:hi]
-    first = len(comps) - len(views)
-    out = []
-    for k, (clo, chi) in enumerate(comps):
-        if chi <= lo or clo >= hi:
-            continue
-        view = views[k - first] if k >= first else None
-        if view is None:
-            raise LookupError(f"node {idx} ({m['name']}) component {k}: no output view")
-        later = later_snapshots(store, view, m["event"], writes) if writes is not None else []
-        s = later[-1] if later else store.find(view, at=m["event"])
-        if s is None:
-            raise LookupError(f"node {idx} ({m['name']}): no snapshot of event {m['event']} covers {view!r}")
-        out.append(store.extract(s, view)[max(lo, clo) - clo:min(hi, chi) - clo])
-    w = np.concatenate(out) if out else np.zeros(0, np.uint64)
-    if w.size != hi - lo:
-        raise LookupError(f"node {idx}: leaves [{lo}, {hi}) outside its outputs")
-    return w
-
-
-def operands(res, store, vals, m: dict, first: str = "snapshot") -> list[np.ndarray]:
-    """Each operand's words from one of two sources, ``first`` and the other as fallback: the operand view's snapshot the
-    capture took at the Call (the latest before it, for an in-place Call), or provenance (weights, prompt, the producing Call's
-    output snapshot). Neither is right everywhere: a producer's snapshot at its own event can predate its write (the router's
-    logits, which the gate GEMM writes later), so only the reader's snapshot holds them; a view's latest snapshot can predate
-    its producer's write."""
-    from verity_vllm.check.fold_compare import _in_place
-    node = res.body.nodes[m["node"]]
-    out = []
-    for k, a in enumerate(node.args):
-        view = m["operand_views"][k] if k < len(m["operand_views"]) else None
-
-        def snap():
-            if view is None or view.numel != a.refs.count:
-                raise LookupError(f"operand {k}: no snapshot view")
-            s = store.find(view, before=m["event"] if _in_place(m) else m["event"] + 1)
-            if s is None:
-                raise LookupError(f"operand {k}: no snapshot of {view!r} before event {m['event']}")
-            return store.extract(s, view)
-
-        a_, b_ = (snap, lambda: vals.of_refs(a.refs)) if first == "snapshot" else (lambda: vals.of_refs(a.refs), snap)
-        try:
-            w = a_()
-        except LookupError:
-            w = b_()
-        out.append(np.asarray(w).astype(np.uint64))
-    return out
-
-
-def write_events(res) -> dict[int, list[int]]:
-    """Each allocation's writing Calls' events (an output view's), ascending."""
-    if not hasattr(res, "_a11_writes"):
-        w: dict[int, set[int]] = {}
-        for m in res.instances:
-            for v in m["output_views"]:
-                if v is not None:
-                    w.setdefault(v.alloc, set()).add(m["event"])
-        res._a11_writes = {a: sorted(e) for a, e in w.items()}
-    return res._a11_writes
-
-
-def later_snapshots(store, view, event: int, writes: dict[int, list[int]]) -> list:
-    """The snapshots covering ``view`` after ``event`` and before the next Call that writes its allocation, in event order."""
-    nxt = next((e for e in writes.get(view.alloc, []) if e > event), None)
-    return [s for s in store.by_alloc.get(view.alloc, []) if s.event > event and (nxt is None or s.event < nxt) and store.covers(s, view)]
-
-
-def call_twin(store, m: dict, got: list, writes: dict[int, list[int]] | None = None) -> dict:
-    """The evaluated Call's returns against the capture's output snapshots, on the returns evaluated. The capture has a view
-    per kernel output; a Definition that also returns intermediates ahead of them (DeepGEMM's quantized input and scales)
-    has fewer views than return components, and the views are its trailing components. Some kernels' writes land after their
-    own event's snapshot (the MoE router's gate GEMM; the DSA indexer's logits, which hold them only at the top-k's event):
-    with ``writes`` (`write_events`), a component that disagrees there is held to the first later snapshot of its allocation,
-    before any other Call writes it, that holds it (``late``, its event)."""
-    from verity_vllm.check.fold_compare import _component_ranges
-    comps, views = _component_ranges(m), m["output_views"]
-    if len(views) > len(comps):
-        return {"compared": 0, "agree": False, "why": f"{len(views)} output views for {len(comps)} return components"}
-    compared, diff, held, late = 0, [], [], {}
-    for k, ((clo, chi), view) in enumerate(zip(comps[len(comps) - len(views):], views), start=len(comps) - len(views)):
-        if view is None:
-            continue
-        if view.numel != chi - clo:
-            return {"compared": 0, "agree": False, "why": f"component {k}: {chi - clo} returns vs a {view.numel}-element view"}
-        s = store.find(view, at=m["event"])
-        if s is None:
-            continue
-        held.append(k)
-        idx = [i for i in range(clo, chi) if got[i] is not None]
-        def bad(snap, view=view, clo=clo, idx=idx):
-            want = store.extract(snap, view)
-            return [i for i in idx if int(got[i]) != int(want[i - clo])]
-        d = bad(s)
-        if d and writes is not None:
-            s2 = next((x for x in later_snapshots(store, view, m["event"], writes) if not bad(x)), None)
-            if s2 is not None:
-                d, late[k] = [], s2.event
-        compared += len(idx)
-        diff += d
-    if not held:
-        return {"compared": 0, "agree": None, "why": "no output snapshot"}
-    return {"compared": compared, "of": len(got), "components": held, "of_components": len(comps),
-            "agree": (not diff) if compared else None, "first_diff": diff[:4], **({"late": late} if late else {})}
 
 
 def find_units(circuit, unit, n: int) -> list:
