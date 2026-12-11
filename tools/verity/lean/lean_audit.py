@@ -235,21 +235,18 @@ def own_files(pkg: str, files: list[str]) -> list[str]:
 
 
 def stated_own(lock: Path) -> tuple[str, ...] | None:
-    """The `own` globs of ``lock``, or None (every file is the package's) where it is absent, unreadable or not a list of
-    strings."""
-    try:
-        st = lock.stat()
-    except OSError:
+    """The `own` globs of ``lock``, or None (every file is the package's) where there is no lock or its `own` is not a list
+    of strings. A lock that is no JSON raises, as the audit fails it."""
+    if not lock.is_file():
         return None
+    st = lock.stat()
     return _stated_own(str(lock), st.st_mtime_ns, st.st_size)
 
 
 @functools.lru_cache(maxsize=256)
 def _stated_own(lock: str, _mtime_ns: int, _size: int) -> tuple[str, ...] | None:
-    try:
-        own = json.loads(Path(lock).read_text()).get("own")
-    except (OSError, ValueError, AttributeError):
-        return None
+    policy = json.loads(Path(lock).read_text())
+    own = policy.get("own") if isinstance(policy, dict) else None
     return tuple(own) if isinstance(own, list) and all(isinstance(p, str) for p in own) else None
 
 
