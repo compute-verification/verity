@@ -84,7 +84,7 @@
    "manifestFile": "lake-manifest.json",
    "inherited": true,
    "dir":
-   "../../attester/lean/../../../../verifier/lean/../../../interface/../../commitments/lean",
+   "../../attester/lean/../../../../../../commitments/attest/lean/../../lean",
    "configFile": "lakefile.toml"},
   {"type": "path",
    "scope": "",

@@ -266,6 +266,14 @@
    "dir":
    "../../verity/protocols/registration/verifier/lean/../../../interface/..",
    "configFile": "lakefile.toml"},
+  {"type": "path",
+   "scope": "",
+   "name": "core_rec",
+   "manifestFile": "lake-manifest.json",
+   "inherited": true,
+   "dir":
+   "../../verity/protocols/onsite/verifier/lean/../../../remote/verifier/lean/../../../proof/spot_flock/verifier/lean/../../../recursion/verifier/lean",
+   "configFile": "lakefile.toml"},
   {"url": "https://github.com/leanprover-community/plausible",
    "type": "git",
    "subDir": null,
