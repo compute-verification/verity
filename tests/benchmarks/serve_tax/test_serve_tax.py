@@ -2585,7 +2585,10 @@ def test_the_mtp_probe_records_a_refused_arm_and_keeps_each_arm_as_it_finishes(t
     import mtp_probe as M
 
     def post(port, path, body):
+        if path == "/detokenize":
+            return {"prompt": " ".join(map(str, body["tokens"]))}
         if path == "/v1/completions":
+            assert body["prompt"].count(" ") == 2
             raise M.urllib.error.HTTPError(path, 400, "Bad Request", {}, io.BytesIO(b'{"error": "no token ids"}'))
         return {"choices": [{"logprobs": {"content": [{"logprob": 0.0, "top_logprobs": [{"logprob": 0.0}]}]}}]}
     monkeypatch.setattr(M, "_post", post)

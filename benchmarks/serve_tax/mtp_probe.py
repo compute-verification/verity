@@ -61,7 +61,9 @@ def _chat(port: int, served: str, prompt: str, sampling: dict, max_tokens: int) 
 
 
 def _tokens(port: int, served: str, prompt: list[int], sampling: dict, max_tokens: int) -> list[tuple[float, float]]:
-    r = _post(port, "/v1/completions", {"model": served, "prompt": prompt, "max_tokens": max_tokens, "ignore_eos": True,
+    """Sent as the ids' text, which the server tokenizes again, as vLLM's client sends a trace's prompts."""
+    text = _post(port, "/detokenize", {"model": served, "tokens": prompt})["prompt"]
+    r = _post(port, "/v1/completions", {"model": served, "prompt": text, "max_tokens": max_tokens, "ignore_eos": True,
                                         "logprobs": 1, **sampling})
     lp = r["choices"][0]["logprobs"]
     return [(math.exp(t), math.exp(max(top.values()))) for t, top in zip(lp["token_logprobs"], lp["top_logprobs"])]
