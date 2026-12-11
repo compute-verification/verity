@@ -407,8 +407,9 @@ class Runtime:
 
     def _idle(self) -> bool:
         """Let time pass: release what an adversary holds, wait on the streams, or advance virtual time to the next
-        frame in flight or alarm. With streams open, a virtual clock's alarm its party set alone fires once nothing is
-        ready on them, which the wait polls for; its other alarms wait on them. False when nothing can happen any more."""
+        frame in flight or alarm. With streams open and every peer connected, a virtual clock's alarm its party set
+        alone fires once nothing is ready on them, which the wait polls for; its other alarms wait on them. False when
+        nothing can happen any more."""
         pipes = self._pipes()
         if any(isinstance(p, Adversary) and p.idle() for p in pipes):
             return True
@@ -417,7 +418,10 @@ class Runtime:
         real = [s for s in clocks if not s.source.virtual]
         streams = [fd for p in pipes for fd in filenos(p)]
         kids = {self.children[n][0].stdout.fileno(): n for n in self.children if n not in self.ended} if streams else {}
-        alone = [s for s in clocks if s.source.virtual and self._alone(s) is not None] if streams and not real else []
+        connecting = any(isinstance(q := p.pipe if isinstance(p, Adversary) else p, Listened) and q.waiting
+                         for p in pipes)
+        alone = ([s for s in clocks if s.source.virtual and self._alone(s) is not None]
+                 if streams and not real and not connecting else [])
         if streams or real:
             timeout = 0 if alone else None if not real else max(0, min(s.source.alarm() - s.source.now()
                                                                         for s in real)) / 1e9
