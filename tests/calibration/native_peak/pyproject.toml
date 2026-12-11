@@ -23,7 +23,7 @@ markers = ["slow: takes over about 5 s; deselect with -m 'not slow'"]
 # measure.py reads the run's id, directory and commit through verity_config's SHARED settings, and the cards' peaks by path;
 # the test holds that reading to verity.site.device's.
 inputs = ["calibration/census", "tools/config/verity_config", "verity/__init__.py", "tools/config/verity_config/verity_settings.py",
-          "verity/site/device.py", "verity/channel.py", "verity/errors.py", "calibration/hardware/cards", "calibration/native_peak"]
+          "verity/site/__init__.py", "verity/site/device.py", "verity/channel.py", "verity/errors.py", "calibration/hardware/cards", "calibration/native_peak"]
 
 # What these test files read that their source doesn't name (a tree a test walks, a module it loads by a name it computes,
 # what a program it starts reads): the graph's test-file tasks are keyed on it.

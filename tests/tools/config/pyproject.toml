@@ -19,4 +19,4 @@ addopts = "-q -p no:cacheprovider"
 inputs_only = true
 inputs = ["tools/config", "verity/__init__.py", "tools/config/verity_config/verity_settings.py",
           # the card files a registry entry's `card` names, read through `load_card` and its two imports
-          "calibration/hardware/cards", "verity/site/device.py", "verity/channel.py", "verity/errors.py"]
+          "calibration/hardware/cards", "verity/site/__init__.py", "verity/site/device.py", "verity/channel.py", "verity/errors.py"]

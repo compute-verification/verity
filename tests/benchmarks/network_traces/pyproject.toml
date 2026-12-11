@@ -87,7 +87,7 @@ inputs = ["benchmarks/runs/onsite_full.toml",
           "benchmarks/harness/verity_bench/kit_report.py", "benchmarks/harness/verity_bench/settings.py",
           "tools/config/verity_config",
           # and names its card by its short name in the card records (kit.card_short)
-          "benchmarks/harness/verity_bench/overhead.py", "calibration/hardware/cards", "verity/site/device.py"]
+          "benchmarks/harness/verity_bench/overhead.py", "calibration/hardware/cards", "verity/site/__init__.py", "verity/site/device.py"]
 # network-rows, the compiled audit of the network attester's records, which test_attester_piece builds in its package
 # (as the piece does) and runs on the synthetic run's records.
 artifacts = ["verity/protocols/accounting/network/verifier/lean/.lake/build/bin/network-rows"]

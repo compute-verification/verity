@@ -71,7 +71,7 @@ inputs = ["verity/lean_process.py", "verity/protocols/accounting/memory/poub/pro
           "tools/research/src/research/pods/sh/gpu_lease.sh",
           "verity/protocols/accounting/memory/poub/prover/word_codec/cuda_lib.py",
           # sheets.py: the node's figures, read from its node file and cards
-          "verity/site/device.py", "calibration/hardware/cards", "calibration/hardware/nodes",
+          "verity/site/__init__.py", "verity/site/device.py", "calibration/hardware/cards", "calibration/hardware/nodes",
           # sheets.py: each GPU's maximum squaring rate from the reference, its clock and the host's rate
           "calibration/rate_squaring/gamma.py",
           # test_run_serve.py: a node's machine properties by the harness kit's `MACHINE_PROPERTIES`

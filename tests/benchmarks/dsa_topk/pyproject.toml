@@ -18,4 +18,4 @@ inputs = ["verity/__init__.py", "verity/errors.py", "verity/circuits", "verity/c
           "benchmarks/prod_repro/priced.py",
           # priced.py imports serve_tax.py (production.toml through verity_config) and verity.site.device's card reader
           "benchmarks/serve_tax/serve_tax.py", "benchmarks/production.toml", "tools/config/verity_config",
-          "verity/site/device.py", "verity/channel.py"]
+          "verity/site/__init__.py", "verity/site/device.py", "verity/channel.py"]

@@ -126,7 +126,7 @@ inputs = ["verity/lean_process.py", "tools/verity/circuit_check", "verity/__init
           "verity/protocols/interface/__init__.py", "verity/circuits/charge/__init__.py",
           "verity/protocols/accounting/scheme.py", "verity/hooks.py", "verity/protocol.py",
           "verity/protocols/accounting/compute/pouw/verifier/kernel_schemes.py",
-          "verity/site/device.py", "calibration/hardware/cards/rtx-pro-6000-server.toml",
+          "verity/site/__init__.py", "verity/site/device.py", "calibration/hardware/cards/rtx-pro-6000-server.toml",
           "verity/protocols/accounting/network/verifier/grid.py", "verity/protocols/accounting/network/verifier/schedule.py",
           "verity/protocols/accounting/network/verifier/io_tie.py", "verity/protocols/accounting/network/verifier/io_tie.circuit-check.py",
           "verity/protocols/accounting/network/verifier/io_tie.circuit-check.json",

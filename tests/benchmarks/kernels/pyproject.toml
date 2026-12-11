@@ -12,5 +12,5 @@ inputs = ["benchmarks/kernels/ship.sh", "benchmarks/kernels/ship_nvcc.sh", "benc
           "verity/protocols/accounting/compute/pouw/prover/kernels/cubin_flags.sh",
           "benchmarks/kernels/ship_clock.c", "benchmarks/kernels/machine.py",
           "benchmarks/harness/verity_bench", "tools/config/verity_config", "verity/__init__.py", "verity/channel.py",
-          "verity/site/device.py", "verity/errors.py", "calibration/hardware/cards", "calibration/hardware/architectures",
+          "verity/site/__init__.py", "verity/site/device.py", "verity/errors.py", "calibration/hardware/cards", "calibration/hardware/architectures",
           "benchmarks/kernels/smoke_h100.sh"]

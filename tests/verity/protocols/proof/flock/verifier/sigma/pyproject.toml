@@ -18,7 +18,7 @@ inputs = ["adapters/vllm/verity_vllm", "verity/circuits", "verity/circuits/kerne
           "verity/circuits/base", "verity/circuits/lean", "verity/commitments/lean", "tools/difftest",
           "verity/commitments/__init__.py", "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py", "verity/protocols/accounting/compute/__init__.py", "verity/protocols/accounting/compute/pouw/__init__.py",
           # the PoUW circuit's profile reads its GPUs' data sheets through `verity.site.device`
-          "verity/site/device.py", "verity/channel.py", "calibration/hardware/cards"]
+          "verity/site/__init__.py", "verity/site/device.py", "verity/channel.py", "calibration/hardware/cards"]
 # Build outputs the tests run (`check` runs this suite after its Lean steps): the difftest server, and the verifier's command.
 artifacts = ["verity/protocols/proof/flock/verifier/sigma/.lake/build/bin/sigma-difftest",
              "verity/protocols/proof/flock/verifier/.lake/build/bin/verity-verify-proof"]

@@ -43,7 +43,7 @@ inputs = ["verity/lean_process.py", "benchmarks/certifier_term", "benchmarks/net
     "verity/protocols/registration/verifier/__init__.py",
     "verity/protocols/registration/verifier/registration.py",
     "verity/protocols/registration/verifier/site_log.py",
-    "verity/site/device.py",
+    "verity/site/__init__.py", "verity/site/device.py",
     "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/accounting/__init__.py",
     "verity/protocol.py",
     "verity/protocols/accounting/network",

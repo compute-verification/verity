@@ -22,5 +22,5 @@ inputs = ["security/lean-audit.json", "security/Properties/lean-audit.json",
           "verity/protocols/__init__.py", "verity/protocols/proof/__init__.py", "verity/protocols/policy/__init__.py",
           "verity/protocols/policy/training_detection/__init__.py", "verity/protocols/proof/spot/__init__.py",
           "verity/protocols/proof/spot/verifier/__init__.py",
-          "verity/protocols/policy/training_detection/inference_only/__init__.py", "verity/site/device.py",
+          "verity/protocols/policy/training_detection/inference_only/__init__.py", "verity/site/__init__.py", "verity/site/device.py",
           "calibration/hardware/cards", "benchmarks/slowdown"]
