@@ -56,28 +56,25 @@ def build(at: tuple[Any, Any, Any] | None = None) -> tuple[Any, Any]:
 
 
 def write(d: Path, built: tuple[Any, Any], run_inputs: bool, rule: str = RULE, previous: str | None = None) -> int:
-    """The window written to ``d / "window"`` as `prove_path.py window-commit` writes one (its scan state a stand-in,
-    the window's own value under its run root), in the run-inputs form or as lowered, under the design ``rule`` names
+    """The window written to ``d / "window"`` by the adapter's own `window_record.commit`, as `prove_path.py
+    window-commit` writes one (no advice; its scan state a stand-in, the window's own value under its run root), in the
+    run-inputs form or as lowered, under the design ``rule`` names
     over it, its docket chained right after the record of digest ``previous`` where one is given, and the weights'
     registered entries the verifier pins before the run, ``d / "registered.json"`` (the audit's ``--registered``) ->
     its members."""
     from verity.circuits.codec import program_digest
-    from verity.commitments.periods import interface as IF
     from verity.protocols.accounting.network.prover import scan_state_rows as SR
-    from verity.protocols.proof.spot.prover import docket as DK
     from verity_vllm.program.predict import scan_state as SS
+    from verity_vllm.program.predict import window_record as WREC
     from verity_vllm.program.predict import window_rows as WR
-    from verity_vllm.program.predict.window_record import window_design
 
     w, cls = built
-    circuit = dataclasses.replace(w.low.circuit, run_inputs=True) if run_inputs else w.low.circuit
+    low = dataclasses.replace(w.low, circuit=dataclasses.replace(w.low.circuit, run_inputs=True)) if run_inputs else w.low
     heads = [([occ, lp, *ids], m) for occ, lp, m, ids in lanes(cls)]
-    state = WR.state_value(program_digest(circuit.program()[0]), cls, SR.standin_rows(cls, heads), window=RUN)
-    values = {**w.values, SS.SCAN_STATE: state}
-    win = IF.Window(circuit, RUN, window_design(rule, circuit), MEMBER_UNITS, registered=values, forms=WR.FORMS)
-    win.supply()
-    WR.Rows(w.low, w.slots, values).record(win)
-    win.write(win.close(), d / "window", {"served_small": {"run_inputs": run_inputs}}, registrar=DK, previous=previous)
+    state = WR.state_value(program_digest(low.circuit.program()[0]), cls, SR.standin_rows(cls, heads), window=RUN)
+    _rows, win = WREC.commit(low, cls, w.slots, {**w.values, SS.SCAN_STATE: state}, RUN,
+                             WREC.window_design(rule, low.circuit), MEMBER_UNITS, None, d / "window", 0,
+                             strings=WR.leaf_strings, workers=1, lap=lambda _step: None, previous=previous)
     pins: dict[str, dict[str, Any]] = {}
     for p, v in sorted(w.values.items()):
         pins.setdefault(v.program, {})[p] = v.entry()
