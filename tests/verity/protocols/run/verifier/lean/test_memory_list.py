@@ -38,7 +38,8 @@ ATTESTER = "memory"
 POUB_TESTS = ROOT / "tests/verity/protocols/accounting/memory/poub/verifier/lean"
 #: the wipe's labels, in fill messages of `CHUNK` labels, and its reads
 LABELS, CHUNK, READS = 4, 3, 3
-#: ns: each link takes 1 ms in a simulated run, so an answer reaches the attester 2 ms after it asked
+#: ns, PoUS's: each link takes 1 ms in a simulated run, so an answer reaches the attester 2 ms after it asked. The
+#: wipe's is its period's (`WP.LIMIT_NS`): it has no warm-up, and on real clocks its first read is its slowest
 LIMIT_NS = 3_000_000
 #: the audit's binding each entry's session id is derived from
 AUDIT = bytes(range(64))
@@ -54,14 +55,14 @@ def entries() -> tuple[list[dict], dict[str, dict], str, dict, dict[str, dict], 
     held, reg, signer = periods._held(store), store.registration, T.signer()
     held = dataclasses.replace(held, point=dataclasses.replace(held.point, limit_ns=LIMIT_NS))
     trusted = [signer.public_key.hex()]
-    wipe = sw.WipeParams(LABELS, READS, 1, LIMIT_NS, (("gpu", LABELS * sw.LABEL_BYTES),))
+    wipe = sw.WipeParams(LABELS, READS, 1, WP.LIMIT_NS, (("gpu", LABELS * sw.LABEL_BYTES),))
     params = [
         {"audit": AUDIT.hex(), "point": pous.point_json(held.point), "setup": held.published.to_json(),
          "trusted": trusted, "warmups": 1},
         {"audit": AUDIT.hex(), "auditor": p2_parties.SESSION, "node": reg.node.hex(), "not_before_ns": 0,
          "point": pous.point_json(held.point), "setup": held.published.to_json(), "trusted": trusted},
         {"audit": AUDIT.hex(), "chunk": CHUNK, "fill": LABELS * sw.LABEL_BYTES, "k": READS, "labels": LABELS,
-         "limit_ns": LIMIT_NS, "server": T.NODE.hex(), "tiers": [[t, b] for t, b in wipe.tiers], "trusted": trusted}]
+         "limit_ns": WP.LIMIT_NS, "server": T.NODE.hex(), "tiers": [[t, b] for t, b in wipe.tiers], "trusted": trusted}]
     outputs = {pous.PROTOCOL: {"profile": pous.profile(held.point), "public": pous.certify(held.point)},
                p2_parties.ID: bandwidth.statement(reg, p2_parties.SESSION),
                WP.PROTOCOL: {"profile": WP.profile(wipe, sw.EGRESS_MAX_UNITS), "public": WP.uncounted(wipe)}}
