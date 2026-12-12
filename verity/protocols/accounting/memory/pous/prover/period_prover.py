@@ -1,27 +1,14 @@
-"""The prover's side of one PoUS period on one node: the setup and the session with the memory attester, each ending in
-the verifier's check (`verity.protocols.accounting.memory.pous.verifier.period`).
+"""The prover's side of one PoUS period on one node, on what a run of the setup's spec (`PousVerifier.SetupSpec`) left
+there: that store as an audit holds it (`EncodedStore`, the adapter's `weight_store.Store.held`), the prover's device
+functions in the run's spec over it (`programs`), and one period's audit of it (`audit`), ending in the verifier's
+check (`verity.protocols.accounting.memory.pous.verifier.period`):
 
-`run(node, store, coins, signer=..., log=...)` plays every party in one process, in the protocol's order (`setup_store`
-is steps 1 to 3, `audit` steps 4 and 5, so a node's store can be set up once and audited every period):
-
-1. the prover commits to `W`, the node's `store` padded with zeros to the point's payload (`setup.commit`);
-2. the verifier samples the salt after the commitment, from its live `coins` (`setup.sample_salt`);
-3. the prover encodes `C*` (`P2.encode_segment`), and the verifier decodes it and checks `Dec(C*)` against the commitment
-   (`setup.verifier_key_from_encoding`, the public-encoder setup; in Lean `verity/pous/p2/v4/setup`), publishing its root;
-4. the memory attester takes its table of `C*` (each block's `memory_attester.block_digest`), samples its `k` indices
+1. the memory attester takes its table of `C*` (each block's `memory_attester.block_digest`), samples its `k` indices
    from `coins` under a session id the auditor designates from them, and runs its timed session against the prover's
    answers (`prover`, by default the honest one that holds `C*`), signed under `signer`;
-5. the verifier judges the run, setup's acceptance of `C*` publishing exactly the run's commitment (`tie`) and then
+2. the verifier judges the run, setup's acceptance of `C*` publishing exactly the run's commitment (`tie`) and then
    `run.check_at`, and answers in the core interface's canonical form (`period.answer`); the case carries setup's own
    inputs.
-
-Encoding is the cost: two 16,448-bit roots a block, about 3.7 s a block on one core in this pure-Python reference path,
-so 16 core-minutes at 256 blocks and 550 core-hours at the deployed `2^19`; `encode` splits it
-over processes. The toy's 6,240,150-byte store is 3,039 blocks there, set up in 367 s in 32 processes (3.86 core-seconds
-a block). An audit is cheap: about 1.7 s at `2^19` blocks, mostly the table's root.
-
-`records` is the store a node's setup encodes: the period's files, the auditor's ledger in them cut to the entries
-their window cites (`cite`).
 """
 
 from __future__ import annotations
@@ -111,7 +98,7 @@ def audit(node: str, held: EncodedStore, coins: bytes, *, signer: mc.Signer | No
           trusted: Collection[bytes] | None = None, schemes: Mapping[str, mc.Verify] = mc.SCHEMES,
           protocol: str = PROTOCOL, prover: Prover = honest, clock: Callable[[], int] = time.perf_counter_ns,
           party: challenger_session.Side | None = None, session: Session | None = None) -> Run:
-    """One period's audit of the store `held` on `node` (module docstring, steps 4 and 5): the memory attester's
+    """One period's audit of the store `held` on `node` (module docstring): the memory attester's
     session under the id the auditor designates from `coins` and the setup's root, then the run's check and answer, the
     tie on the setup case `held` keeps, which the run's case carries. With `party`, the memory attester is a party of
     its own (`challenger_party`): its side runs where `party` (a `challenger_session.Side`) starts it, with its own

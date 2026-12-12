@@ -318,8 +318,8 @@ def deployment(doc: Mapping[str, Any]) -> dict[str, Any]:
 
 
 SETUP_WORKERS = 32
-"""The processes the subprotocol encodes a node's `C*` in, and the memory attester's side makes its key in, at most, within the
-CPUs each may run on (`period_prover.setup_store`; `onsite.device_key`, from `challenger_party.main`)."""
+"""The processes the memory attester's side makes its key in, at most, within the CPUs it may run on (`onsite.device_key`,
+from `challenger_party.main`)."""
 
 
 __all__ = ["ANSWER", "DEPLOYMENT", "DEVELOPMENT", "NO_JUDGE", "PIN_FIELDS", "PROTOCOL", "SETUP_WORKERS", "UNPINNED",

@@ -91,8 +91,8 @@ are the development fallback: they bind the day to no time the auditor's device 
 the day from the challenger's signed ledger instead (`device_day`, the challenger's ``declared_day``): the UTC day of
 the window's signed open and the declarations its lane signed before it, so a window that opens before UTC midnight
 and closes after is its open's day's.
-It reads the device's own ledger whole: a copy PoUS cut to a window's sessions
-(`pous.period_prover.cite`) drops the declarations and the chain, and is refused. A window opened before its day's declaration,
+It reads the device's own ledger whole: a copy cut to a window's sessions drops the declarations and the chain, and is
+refused. A window opened before its day's declaration,
 or of a lane that never declares, has no declaration of its day, so R2 refuses it (``R2-undeclared``).
 
 The negatives (`negatives` before the sample, a5's after it) cost Lean verifies of their own; ``--skip-negatives`` leaves
@@ -1389,7 +1389,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--day-log", help="with --day: the deployment's registration log (verity/registration/log/v1)")
     p.add_argument("--day-params", help="with --day: the log's parameters, {auditor, composite} (default the log's composite "
                    "under an auditor of no sheets or keys)")
-    p.add_argument("--day-ledger", help="the challenger device's own ledger (windows.jsonl, whole: never a copy PoUS cut), "
+    p.add_argument("--day-ledger", help="the challenger device's own ledger (windows.jsonl, whole: never a copy cut to a window), "
                    "verified under --challenger-key: R2's day is the window open's signed UTC day and its declarations the "
                    "device's (`device_day`), in place of --day's development fallback")
     p.add_argument("--skip-negatives", action="store_true", help="no negatives in this audit (module docstring): a run of "
