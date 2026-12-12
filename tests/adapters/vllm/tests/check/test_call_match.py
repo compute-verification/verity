@@ -88,7 +88,7 @@ def test_the_mtp_arms_dry_run_writes_its_plugins_and_drafts_five_tokens_a_step_w
     site = tmp_path / "site"
     site.mkdir()
     (site / "dsa_topk.py").write_text("")
-    out = tmp_path / "cap"
+    out = tmp_path / "capture"
     assert cli.main(["call-match", "capture", "--out", str(out), "--plugin-site", str(site), "--arm", "served-mtp",
                      "--prompt", "32", "--decode", "1", "--dry-run"]) == 0
     doc = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
@@ -106,7 +106,7 @@ def test_the_triton_arm_records_no_draft_phase_and_writes_no_plugin(tmp_path, ca
     site = tmp_path / "site"
     site.mkdir()
     (site / "dsa_topk.py").write_text("")
-    assert cli.main(["call-match", "capture", "--out", str(tmp_path / "cap"), "--plugin-site", str(site), "--dry-run"]) == 0
+    assert cli.main(["call-match", "capture", "--out", str(tmp_path / "capture"), "--plugin-site", str(site), "--dry-run"]) == 0
     args = json.loads(capsys.readouterr().out.strip().splitlines()[-1])["args"]
     assert "--draft" not in args and not any("speculative_config" in x for x in args)
     assert [p.name for p in site.iterdir()] == ["dsa_topk.py"]
