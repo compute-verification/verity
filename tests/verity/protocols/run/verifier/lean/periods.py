@@ -3,8 +3,8 @@
 (`poub/tests/fixtures/p2-store.json`), registered for PoUB-P2 on its PoUS setup. Space's
 (`pous.period_prover.audit` of that `C*` on node `n0`, signed by a key at S1's deployed parameters, `mc_cases.deployed_signer`)
 honest, under a prover that answers every other round with zeros, the honest audit's case committed to a setup with
-another salt (refused by the setup tie), and an honest run on another store (`OTHER_STORE`, accepted, which onsite's
-store tie refuses beside PoUB-P2's case); PoUB-P2's (`p2_case`, its sessions over a socket pair against
+another salt (refused by the setup tie), and an honest audit of the adapter's store of other bytes at the small point
+(`OTHER_STORE`, `loop_devices.held`, accepted, which onsite's store tie refuses beside PoUB-P2's case); PoUB-P2's (`p2_case`, its sessions over a socket pair against
 `poub-verifier`, as `poub/lean/tests/test_p2_party.py` runs them, held to the auditor's session
 `p2.SESSION`, the only one whose case the replay takes) honest, under a prover whose receipts skip a unit's reads,
 and the honest session's log stopped before its last window is verified; and of each, its honest case with params or
@@ -38,7 +38,7 @@ OTHER_POUS_STORE = hashlib.shake_256(b"another tiny MLP's weights").digest(500)
 """Four blocks of P2's 126 payload bytes at the small point's width: a store PoUS sets up, never the committed `C*`."""
 COINS = hashlib.sha512(b"the period's live coins").digest()
 OTHER_STORE = "other-store"
-"""PoUS's honest run on `OTHER_POUS_STORE`, accepted: the one that meets PoUB-P2's case on two stores."""
+"""PoUS's honest audit of `OTHER_POUS_STORE`, accepted: the one that meets PoUB-P2's case on two stores."""
 
 
 def _committed(T) -> p2_prover.Store:
@@ -108,16 +108,17 @@ def build(tmp: Path) -> None:
     signer = M.deployed_signer()
     store = _committed(T)
 
-    def space(name: str, run=None, **kw) -> pous.Run:
+    from tests.verity.protocols.accounting.memory import loop_devices as L
+
+    def space(name: str, held: period_prover.EncodedStore | None = None, **kw) -> pous.Run:
         mc.SessionLog.create(tmp / name)
         kw = {"signer": signer, "log": mc.SessionLog(tmp / name), "clock": M.Clock(10 ** 9), **kw}
-        if run is not None:
-            return period_prover.run("n0", run, COINS, point=pous.point_for(len(run), pous.W, pous.C0, k=POUS_K), **kw)
-        return period_prover.audit("n0", _held(store), COINS, **kw)
+        return period_prover.audit("n0", _held(store) if held is None else held, COINS, **kw)
 
     honest = space("honest")
     zeros = space("zeros", prover=lambda blocks: lambda i: bytes(len(blocks[i])) if i % 2 else blocks[i])
-    other = space("other", run=OTHER_POUS_STORE)
+    other = space("other", L.held(OTHER_POUS_STORE, COINS,
+                                  pous.point_for(len(OTHER_POUS_STORE), pous.W, pous.C0, k=POUS_K)))
     R.POUS.cases.update({R.ACCEPT: (honest.case, honest.answer), R.REJECT: (zeros.case, zeros.answer),
                          "other-setup": _with_setup(_other_salt(honest.case), honest.setup_case, (signer.public_key,)),
                          OTHER_STORE: (other.case, other.answer)}

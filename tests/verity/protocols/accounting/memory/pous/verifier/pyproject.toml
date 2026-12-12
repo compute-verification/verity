@@ -45,4 +45,6 @@ inputs = ["verity/lean_process.py", "verity/protocols/accounting/memory/pous/att
           "verity/protocols/proof/spot/verifier/one_stage", "verity/protocols/proof/spot/verifier/challenger",
           "verity/protocols/proof/spot/verifier/levels.py", "verity/protocols/proof/spot/verifier/service.py",
           "verity/protocols/proof/spot/verifier/window_place.py",
-          "verity/protocols/accounting/memory/pous/verifier"]
+          "verity/protocols/accounting/memory/pous/verifier",
+          # the adapter's store as an audit holds it (`loop_devices.held`), which the period's tests audit
+          "tests/verity/protocols/accounting/memory/loop_devices.py", "tests/verity/protocols/accounting/memory/pous/__init__.py"]

@@ -1,7 +1,7 @@
 """PoUS's run as a spec on the runtime (`PousVerifier.RunSpec`, which `pous-run-protocol spec` hosts, here under the
 test signers' schemes): the prover, the memory attester and the verifier each ask the Lean loop for their moves. The
-prover's device holds the store that a run of the setup's spec left before it (`test_setup_spec.set_up`), whose
-verifier's kept setup is the run's `setup` parameter, and
+prover's device holds the adapter's store that a run of the setup's spec left before it at the small point
+(`loop_devices.set_up`), whose verifier's kept setup is the run's `setup` parameter, and
 the attester's the signing key, and the prover says the statement first (`Core.Hosted.asAdaptive`) (`period_prover.programs`, `memory_attester.programs`); every other byte is Lean's. One
 honest run at a small point, on what that setup published, is accepted by the run's check, on the statement that says
 what the check publishes, and the record the attester signed has its own clock's readings: each block reached it one
@@ -20,8 +20,8 @@ from pathlib import Path
 import pytest
 import verity_difftest as D
 from test_run import LEAN, M
-from test_setup_spec import set_up
 
+from tests.verity.protocols.accounting.memory import loop_devices as L
 from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
 from verity.protocols.accounting.memory.pous.prover import period_prover
 from verity.protocols.accounting.memory.pous.verifier import period
@@ -54,8 +54,10 @@ def one_run(tmp_path: Path, limit_ns: int):
     spec = loop.Hosted.of((str(D.build(LEAN, "pous-run-protocol")), "--test", "spec"), ADAPTIVE)
     point = period.point_for(len(STORE), period.W, period.C0, k=K, limit_ns=limit_ns)
     signer = M.test_signer(M.SECRETS[0], 2, 1)
-    held, published = set_up(STORE, point)
-    params = {"audit": AUDIT.hex(), "point": period.point_json(point), "setup": published,
+    store = L.set_up(L.tensor(STORE), point.params.blocks_per_segment, width=L.SMALL)
+    assert store.params == point.params
+    held = store.held()
+    params = {"audit": AUDIT.hex(), "point": period.point_json(point), "setup": store.published().to_json(),
               "trusted": [signer.public_key.hex()], "warmups": WARMUPS}
     statement = {"profile": period.profile(point), "public": period.certify(point)}
     config = {"protocol": spec.id, "params": {"params": params},
