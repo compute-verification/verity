@@ -39,7 +39,8 @@ Fixed for every measure: the verifier and the memory attester in this process, t
 ## Interfaces
 
 - From the workload: nothing; each run's store and statement are the memory tests'.
-- From `run`: each run's configuration and capabilities, the live or simulated transport.
+- From the configuration: nothing, none is read; each run's parameters and capabilities are `run.py`'s, on the live or
+  simulated transport.
 - It gives: one JSON object, `move`, `inside`, `pous`, `wipe`, `wipe-devices`, `p2` and `p2-devices`; under `--guard`, exit 0 where each run is
   accepted and each party sent the model's messages.
 
