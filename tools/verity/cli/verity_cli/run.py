@@ -137,8 +137,9 @@ address may be port 0 where every role runs here (else refused ``address``); it 
 answers a list's ``entries``; none where the spec is no list) from the verifier's record, ``coins`` ``simulated`` where an auditor's party shares a host
 with a developer's (each named in ``simulated``), else ``development``, and ``block`` and ``registration`` null. A
 list's run is one run (else refused ``periods``). The exit code is 0 where the verifier accepts and every role here
-completed, 1 where it rejects (an abort ends the run rejected, its reason the outcome's or ``left: PARTY``), 2
-otherwise.
+completed, 1 where it rejects (its reason the first rejected run's in the verifier's record, after its entry's id,
+or the outcome's where no entry's run is rejected; an abort ends the run rejected, its reason the outcome's or
+``left: PARTY``), 2 otherwise.
 """
 from __future__ import annotations
 
@@ -1036,7 +1037,8 @@ def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mappin
                  own: Path | None = None) -> dict[str, Any]:
     """The verdict line (module docstring) from the verifier's outcome in its run's summary, each entry's from the
     verifier's record of its run in its state directory `own` (``STATE/roles/verifier`` where None), by the id of the
-    entry (``entries``, in the list's order) the run is of."""
+    entry (``entries``, in the list's order) the run is of. A rejected list's reason is the first rejected run's in
+    that record, the innermost, after its entry's id, where the record holds one inside an entry."""
     o = (summary or {}).get("outcomes", {}).get(VERIFIER) or {"outcome": None, "refused": "absent"}
     out = o["outcome"] or {}
     verdict = ("accept" if o["refused"] is None and out.get("bit") is True else
@@ -1050,6 +1052,10 @@ def list_verdict(cfg: Mapping[str, Any], run: Mapping[str, Any], summary: Mappin
             bits = [json.loads(e.data) for e in PartyLog.read(f, VERIFIER) if e.dir == "record" and e.kind == "output"]
             components = {entries[b["run"][1]]: "accept" if b["bit"] else "reject"
                           for b in bits if "run" in b and len(b["run"]) == 2 and b["run"][1] < len(entries)}
+            first = next((b for b in bits if b.get("bit") is False and b.get("reason")
+                          and len(b.get("run", ())) >= 2 and b["run"][1] < len(entries)), None)
+            if verdict == "reject" and first is not None:
+                reason = f"{entries[first['run'][1]]}: {first['reason']}"
     at = placed(cfg)
     auditor = {p["name"]: at[p["name"]] for p in cfg["party"] if p["principal"] == K.AUDITOR}
     return {"block": None, "coins": "simulated" if premises else "development", "coins_on": auditor,

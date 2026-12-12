@@ -306,6 +306,18 @@ def test_the_verdicts_components_are_each_entrys_by_its_id(tmp_path):
                                   "verity/sampled-proofs/v1": "reject"}
 
 
+def test_a_rejected_lists_reason_is_the_first_rejected_runs_after_its_entrys_id(tmp_path):
+    log = PartyLog(R.VERIFIER, tmp_path / "roles" / R.VERIFIER / "runs" / "1" / f"{R.VERIFIER}.transcript")
+    for run, bit, reason in (([1, 0], True, None), ([1, 2, 0], False, "inside"), ([1, 2], False, "its entry's"),
+                             ([1], False, "all"), ([], False, "adaptive")):
+        log.append("record", "", "output", json.dumps({"run": run, "bit": bit, "reason": reason}).encode())
+    log.close()
+    summary = {"outcomes": {"verifier": {"outcome": {"bit": False, "reason": "adaptive"}, "refused": "rejected"}}, "run": 1}
+    entries = R.list_entries("verity/remote/v1")
+    line = R.list_verdict(R.load(REMOTE, REG), {"configuration": "c", "run": "local"}, summary, tmp_path, [], entries)
+    assert (line["verdict"], line["reason"]) == ("reject", "verity/sampled-proofs/v1: inside")
+
+
 def test_the_commands_run_key_signs_for_the_handshake(tmp_path):
     R.run_keys(tmp_path, ["prover"])
     key = R.party_key("prover", str(tmp_path / "parties" / "prover" / "key.json"))
