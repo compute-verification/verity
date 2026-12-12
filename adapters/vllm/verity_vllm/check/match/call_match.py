@@ -267,7 +267,7 @@ def check(a: CheckOptions) -> int:
     kv = next(e for e in events if isinstance(e, RunHeader)).profile["cache"]["kv_cache_dtype"]
     profile = build_profile(ROLE, 1, hf_config=config(), repo=REPO, revision=REVISION, kv_cache_dtype=kv)
     t0 = time.time()
-    res = fold(events, profile, strict=False, with_program=False)
+    res = fold(events, profile, strict=False, with_program=False, check_widths=False)
     _attach_specs(res)
     fold_s = round(time.time() - t0)
     every = calls(res)

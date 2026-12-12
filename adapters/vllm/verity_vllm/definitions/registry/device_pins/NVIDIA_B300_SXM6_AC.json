@@ -3,7 +3,7 @@
  "compute_capability": [10, 3],
  "sms": 148,
  "versions": {"torch": "2.13.0+cu129", "cuda": "12.9"},
- "evidence": {"cublas": "r20261209-131233-22d9: served routes' probe (pipeline.device_pin, acquire.served.probe_routes) on vcf-b300-cc-1 at GLM-5.3's bf16 linear shapes (the indexer's wk_weights_proj [160, 6144] and lm_head [154880, 6144]) for M 1 to 64, each route the one candidate whose twin computes every word of the route probe's rows; r20261209-180300-1cf9: the same probe at the prefill chunk's wk_weights_proj, M 256", "cublas_f32out": "r20261209-150528-6f89 and r20261209-151030-f25c: the f32-output route probe (acquire.served.probe_routes, out_dtype f32) on vcf-b300-cc-1 at the router gate's [256, 6144] for M 1 to 64 and 256, each route the one candidate whose twin computes every word of the route probe's rows; the two agree at M 64, and r20261209-154309-6985 at M 256"},
+ "evidence": {"cublas": "r20261209-131233-22d9: served routes' probe (pipeline.device_pin, acquire.served.probe_routes) on vcf-b300-cc-1 at GLM-5.3's bf16 linear shapes (the indexer's wk_weights_proj [160, 6144] and lm_head [154880, 6144]) for M 1 to 64, each route the one candidate whose twin computes every word of the route probe's rows; r20261209-180300-1cf9: the same probe at the prefill chunk's wk_weights_proj, M 256; r20261211-110547-a21c: the same probe at M 176 and 512, and r20261211-111420-e1db at M 88, the two-request prefills' chunks", "cublas_f32out": "r20261209-150528-6f89 and r20261209-151030-f25c: the f32-output route probe (acquire.served.probe_routes, out_dtype f32) on vcf-b300-cc-1 at the router gate's [256, 6144] for M 1 to 64 and 256, each route the one candidate whose twin computes every word of the route probe's rows; the two agree at M 64, and r20261209-154309-6985 at M 256, r20261211-110547-a21c at M 176 and 512, r20261211-111420-e1db at M 88"},
  "conditions": {"device": "NVIDIA B300 SXM6 AC", "compute_capability": [10, 3], "multiprocessors": 148, "torch": "2.13.0+cu129", "cublas_version": 120901, "allow_fp16_reduced_precision_reduction": "True", "allow_bf16_reduced_precision_reduction": "True", "preferred_blas_library": "_BlasBackend.Cublas", "env": {"CUBLAS_WORKSPACE_CONFIG": null, "CUBLASLT_WORKSPACE_SIZE": null}},
  "cublas": {
   "1,6144,160": {"kernel": "splitk", "SPLIT_K": 5},
@@ -134,7 +134,10 @@
   "62,6144,154880": {"kernel": "nosplit"},
   "63,6144,154880": {"kernel": "nosplit"},
   "64,6144,154880": {"kernel": "nosplit"},
-  "256,6144,160": {"kernel": "splitk", "SPLIT_K": 3}
+  "88,6144,160": {"kernel": "splitk", "SPLIT_K": 2},
+  "176,6144,160": {"kernel": "splitk", "SPLIT_K": 2},
+  "256,6144,160": {"kernel": "splitk", "SPLIT_K": 3},
+  "512,6144,160": {"kernel": "splitk", "SPLIT_K": 3}
  },
  "cublas_f32out": {
   "1,6144,256": {"kernel": "splitk", "SPLIT_K": 4},
@@ -201,6 +204,9 @@
   "62,6144,256": {"kernel": "splitk", "SPLIT_K": 2},
   "63,6144,256": {"kernel": "splitk", "SPLIT_K": 2},
   "64,6144,256": {"kernel": "splitk", "SPLIT_K": 4},
-  "256,6144,256": {"kernel": "splitk", "SPLIT_K": 3}
+  "88,6144,256": {"kernel": "splitk", "SPLIT_K": 2},
+  "176,6144,256": {"kernel": "splitk", "SPLIT_K": 3},
+  "256,6144,256": {"kernel": "splitk", "SPLIT_K": 3},
+  "512,6144,256": {"kernel": "splitk", "SPLIT_K": 2}
  }
 }
