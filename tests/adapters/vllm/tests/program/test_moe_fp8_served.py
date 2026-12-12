@@ -10,7 +10,7 @@ import importlib.util
 from pathlib import Path
 
 from verity_vllm.definitions.registry import fp8_moe_experts, moe
-from verity_vllm.engine.profiles.devices import fused_moe_config
+from verity_vllm.engine.profiles.devices import fused_moe_config, fused_moe_tile
 from verity_vllm.program.frontend import targets as TG
 from verity_vllm.program.frontend.target_profile import TargetProfile
 from verity_vllm.program.predict.common import kind
@@ -64,3 +64,22 @@ def test_the_served_tiles_take_both_swaps_on_both_steps():
     assert tiles == {1: (8, 32, False, mma), 3: (8, 32, False, mma), 4: (8, 64, True, mma), 6: (8, 64, True, mma),
                      7: (16, 64, True, qgmma), 12: (16, 64, True, qgmma), 13: (16, 128, True, qgmma), 768: (16, 128, True, qgmma),
                      769: (64, 128, False, qgmma), 8192: (64, 128, False, qgmma)}
+
+
+def test_a_device_vllm_ships_no_tuned_file_for_takes_the_default_tile():
+    """`fused_moe_tile` is the tuned file's entry where the decoder holds it (the H200's), vLLM's `get_default_config` block-FP8 tile
+    where vLLM ships no file for the device at that shape (the B300: BLOCK_SIZE_M 16 to 64 tokens and 64 past them, the narrow
+    BLOCK_SIZE_N 64 to 8 tokens, GROUP_SIZE_M 1 to 16 tokens, 4 stages to 4 tokens on the narrow tile), and None where vLLM ships
+    a file the decoder doesn't hold (the B200's)."""
+    def tile(m, n, k, g, s):
+        return {"BLOCK_SIZE_M": m, "BLOCK_SIZE_N": n, "BLOCK_SIZE_K": k, "GROUP_SIZE_M": g, "num_warps": 4, "num_stages": s}
+    args = (E, INTER)
+    assert all(fused_moe_tile(*args, "NVIDIA H200", "fp8_w8a8", (G, G), M) == fused_moe_config(*args, "NVIDIA H200", "fp8_w8a8", (G, G), M)
+               for M in (1, 7, 64, 8192))
+    b300 = "NVIDIA B300 SXM6 AC"
+    assert fused_moe_config(*args, b300, "fp8_w8a8", (G, G), 1) is None
+    assert {M: fused_moe_tile(*args, b300, "fp8_w8a8", (G, G), M) for M in (1, 4, 5, 8, 9, 16, 17, 64, 65, 8192)} == {
+        1: tile(16, 64, G, 1, 4), 4: tile(16, 64, G, 1, 4), 5: tile(16, 64, G, 1, 3), 8: tile(16, 64, G, 1, 3), 9: tile(16, G, G, 1, 3),
+        16: tile(16, G, G, 1, 3), 17: tile(16, G, G, 32, 3), 64: tile(16, G, G, 32, 3), 65: tile(64, G, G, 32, 3), 8192: tile(64, G, G, 32, 3)}
+    assert fused_moe_tile(*args, "NVIDIA B200", "fp8_w8a8", (G, G), 1) is None
+    assert fused_moe_tile(*args, b300, "bf16", (G, G), 1) is None
