@@ -181,6 +181,23 @@ def test_a_train_checks_priority_reservation_ranks_it_below_research_runs(node):
     assert node.adj(10) == -500 and node.adj(20) == 0 and node.adj(30) == round(500 * 100 / 1000)
 
 
+def test_a_run_waiting_for_a_slot_ranks_below_every_run_that_holds_one(node):
+    """A waiter holds a few MB and no reservation: at OVER the kernel, which adds a process's share of memory in thousandths
+    to its adj, takes it before a priority check far over its reservation, and its kill frees nothing."""
+    check = node.run("r-check", pgid=10)
+    (node.ramlock / "check-b.json").write_text(json.dumps({"gb": 247, "pid": 10, "run_id": "r-check", "priority": True}))
+    node.process(10, pgid=10, anon_gb=324, run_dir=check)
+    within = node.run("r-within", pgid=20)
+    (node.ramlock / "check-c.json").write_text(json.dumps({"gb": 247, "pid": 20, "run_id": "r-within", "priority": True}))
+    node.process(20, pgid=20, anon_gb=200, run_dir=within)
+    waiter = node.run("r-waiter", pgid=30)
+    node.process(30, pgid=30, anon_gb=0.017, adj=500, run_dir=waiter)
+    grown = node.run("r-none", pgid=40)
+    node.process(40, pgid=40, anon_gb=1.5, run_dir=grown)
+    assert node.main() == 0
+    assert node.adj(30) == O.IDLE == -999 < node.adj(20) == -500 < node.adj(10) == round(500 * 77 / 1000) < node.adj(40) == 501
+
+
 def test_a_dry_run_says_what_it_would_set_and_writes_nothing(node, capsys):
     rd = node.run("r20261019-140000-1111", pgid=50)
     node.process(50, pgid=50, anon_gb=10, run_dir=rd)
