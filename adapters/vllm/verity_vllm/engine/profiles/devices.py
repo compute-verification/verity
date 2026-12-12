@@ -15,7 +15,7 @@ from verity.site.device import gpu_card_reporting
 from verity_vllm.config import CARD_FILES, _gpu_cards, workload_file
 from verity_vllm.target_family import device_token_of_row
 
-__all__ = ["card_sku", "class_device_name", "device_name", "device_name_of_row", "fused_moe_config"]
+__all__ = ["card_sku", "class_device_name", "device_name", "device_name_of_row", "fused_moe_config", "fused_moe_tile"]
 
 
 def _driver_names(record: dict) -> list[str]:
@@ -72,3 +72,27 @@ def fused_moe_config(E: int, N: int, device: str, dtype: str, block: tuple[int, 
         return None
     key = min(table, key=lambda m: (abs(m - M), m))
     return dict(zip(("BLOCK_SIZE_M", "BLOCK_SIZE_N", "BLOCK_SIZE_K", "GROUP_SIZE_M", "num_warps", "num_stages"), table[key]))
+
+
+#: the devices each tuned fused-MoE file vLLM d9105ea80 ships names (model_executor/layers/fused_moe/configs/), by the (E, N, dtype,
+#: block shape) of a file `FUSED_MOE_CONFIGS` mirrors: a device none of them names takes `get_default_config`'s tile
+VLLM_FUSED_MOE_FILES: dict[str, frozenset[str]] = {
+    "E=256,N=256,dtype=fp8_w8a8,block_shape=[128,128]": frozenset({
+        "AMD_Instinct_MI300X", "AMD_Instinct_MI325_OAM", "AMD_Instinct_MI325X", "NVIDIA_B200", "NVIDIA_H200", "NVIDIA_H20-3e",
+        "NVIDIA_H20", "NVIDIA_L20"}),
+}
+
+
+def fused_moe_tile(E: int, N: int, device: str, dtype: str, block: tuple[int, int], M: int) -> dict[str, int] | None:
+    """The tile vLLM's `try_get_optimal_moe_config` takes for M tokens (fused_moe.py:1422-1451): the tuned file's entry
+    (`fused_moe_config`), or, where vLLM ships no file for the device at that shape (`VLLM_FUSED_MOE_FILES`), `get_default_config`'s
+    block-FP8 tile on CUDA (fused_moe.py:1320-1353); None where vLLM ships a file `FUSED_MOE_CONFIGS` doesn't mirror, at a shape
+    `VLLM_FUSED_MOE_FILES` doesn't list, or off block FP8."""
+    if (cfg := fused_moe_config(E, N, device, dtype, block, M)) is not None:
+        return cfg
+    shipped = VLLM_FUSED_MOE_FILES.get(f"E={E},N={N},dtype={dtype},block_shape=[{block[0]},{block[1]}]")
+    if shipped is None or device.replace(" ", "_") in shipped or dtype != "fp8_w8a8":
+        return None
+    narrow = M <= 8 and block[0] % 64 == 0
+    return {"BLOCK_SIZE_M": 16 if M <= 64 else 64, "BLOCK_SIZE_N": 64 if narrow else block[0], "BLOCK_SIZE_K": block[1],
+            "GROUP_SIZE_M": 1 if M <= 16 else 32, "num_warps": 4, "num_stages": (4 if M <= 4 else 3) if narrow else 3}

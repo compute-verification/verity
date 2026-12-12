@@ -1,8 +1,8 @@
 """The engine classes: by name, each engine a registration without batch invariance compiles in, and what serving it fixes.
 
 Class G is the one registered: GLM-5.3 at TP8, eager or compiled (vLLM's breakable CUDA graphs over the eager kernels at fixed
-capture sizes, `CLASS_G_EXECUTIONS`), on the cards its stored rows name (`devices`), each a target registering the served kernels
-`predict.dsa` writes.  A registration states each of its engine limits, at most
+capture sizes, `CLASS_G_EXECUTIONS`), on any card whose registered target runs kernels `predict.dsa` writes (`dsa.Net.route`);
+its stored rows' cards are `devices`.  A registration states each of its engine limits, at most
 `CLASS_G_LIMITS`: steps of up to 8,192 tokens and 1,024 sequences, positions up to 131,072, and a long-prefill threshold of at most
 256 rows, so each prefill chunk stays on DSA's decode route at 8 heads a rank, or 0, vLLM's no clamp a request (its rows a step then
 only the step's), and the prefix cache on or off.  The step compiler admits

@@ -1,6 +1,6 @@
-"""verity_vllm.program.predict.dsa: what the sparse-attention decoder refuses, each by name.  A target whose device has
-no tuned fused-MoE tile (`engine.profiles.devices.FUSED_MOE_CONFIGS`) is `Unexpressible` where the MoE block is written, and
-nowhere before it; a node of such ranks (`node.build_node_program`) is refused in the same words.  A block's all-reduce on a
+"""verity_vllm.program.predict.dsa: what the sparse-attention decoder refuses, each by name.  A target whose device vLLM
+ships a tuned fused-MoE file for that the decoder doesn't hold (`engine.profiles.devices.fused_moe_tile`) is `Unexpressible`
+where the MoE block is written, and nowhere before it; one vLLM ships none for takes vLLM's default tile; a node of such ranks (`node.build_node_program`) is refused in the same words.  A block's all-reduce on a
 route that no capture covers under the engine's switches is `Unexpressible` naming the route and the switches; under the
 row's own it fuses with its norm up to the rows vLLM hands FlashInfer.  A history opens once, before a layer's first call,
 and an edge is every layer's rows at one length: a caller that breaks either gets the decoder's own `AssertionError`, which
@@ -30,8 +30,9 @@ from verity_vllm.program.predict.phi import Phi
 LAYERS, H200, H100 = 4, "NVIDIA H200", "NVIDIA H100 80GB HBM3"
 CARDS = {H200: "h200-sxm-141gb", H100: "h100-sxm-80gb"}
 GROUPS = ("prefix", "prefix_ik", "prefix_iks")
-NO_TILE = (f"vocabulary cannot express: no tuned fused-MoE config for E=256, N=256 on {H100!r} "
-           f"(engine.profiles.devices.FUSED_MOE_CONFIGS)")
+NO_TILE = (f"vocabulary cannot express: no fused-MoE tile for E=256, N=256 on {H100!r} (engine.profiles.devices.fused_moe_tile: "
+           f"vLLM ships a tuned file for it that FUSED_MOE_CONFIGS doesn't hold)")
+FILE = "E=256,N=256,dtype=fp8_w8a8,block_shape=[128,128]"
 NO_PIN = f"on {H100!r}: no device pin NVIDIA_H100_80GB_HBM3.json in device_pins/ (bf16_gemm_check.device_pin)"
 SWITCHES = {"custom_all_reduce": True, "symmetric_memory": True, "flashinfer": True, "batch_invariant": False, "nccl_transport": None}
 NO_CAPTURE = " (no capture covers it: tp_allreduce.covered)"
@@ -112,12 +113,16 @@ def test_a_cublas_gemm_reads_the_pin_of_the_device_phi_names(cut, monkeypatch):
         build_program(cut(device=H100), "step", M=1, pos0=0, with_desc=False)
 
 
-def test_a_device_without_a_tuned_fused_moe_tile_is_refused_where_the_moe_block_is_written(cut, monkeypatch):
+def test_a_device_without_a_held_fused_moe_tile_is_refused_where_the_moe_block_is_written(cut, monkeypatch):
     """vLLM keys its tuned fused-MoE tiles by the name the device reports, and the decoder holds the H200's file alone.  With
-    the H200's cuBLAS route pin standing in for the H100's, which has none, the H100's fourth layer, the MoE block, is refused
-    by name.  The first three layers read no tile: cut to them, the other device's Program is the H200's."""
+    the H200's cuBLAS route pin standing in for the H100's, which has none, the H100, for which vLLM ships no file, writes its
+    MoE block at vLLM's default tile; listed as one vLLM ships a file for, its fourth layer, the MoE block, is refused by name.
+    The first three layers read no tile: cut to them, the other device's Program is the H200's."""
+    from verity_vllm.engine.profiles import devices as DV
     _route_pin_of(monkeypatch, lambda device: H200 if device == H100 else device)
     assert _families(build_program(cut(), "step", M=1, pos0=0, with_desc=False))["MoeExpertFp8Gemm_v1"] == 8
+    assert _families(build_program(cut(device=H100), "step", M=1, pos0=0, with_desc=False))["MoeExpertFp8Gemm_v1"] == 8
+    monkeypatch.setitem(DV.VLLM_FUSED_MOE_FILES, FILE, DV.VLLM_FUSED_MOE_FILES[FILE] | {H100.replace(" ", "_")})
     with pytest.raises(Unexpressible, match=re.escape(NO_TILE)):
         build_program(cut(device=H100), "step", M=1, pos0=0, with_desc=False)
     dense, same = (build_program(cut(3, device), "step", M=1, pos0=0) for device in (H100, H200))

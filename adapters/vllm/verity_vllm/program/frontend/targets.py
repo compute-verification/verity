@@ -311,6 +311,12 @@ def moe_expert_fp8_launch_dot(profile: TargetProfile, bm: int, bn: int, warps: i
     return dot
 
 
+def moe_fp8_swap_ab(profile: TargetProfile, bm: int, bn: int) -> bool:
+    """The SWAP_AB vLLM's `enable_swap_ab` takes for a tuned block-FP8 `fused_moe_kernel` tile on the declared target (its
+    ``fp8_moe_tuned_tile`` kernel's rule, `_fp8_moe_tile_rules`); `UnregisteredTarget` where the target registers none."""
+    return bool(_fp8_moe_tile_rules()[kernel_of(profile, "fp8_moe_tuned_tile")][1](bm, bn))
+
+
 def moe_fp8_tuned_tile_refusal(profile: TargetProfile, bm: Any, bn: Any, kb: Any, warps: Any, swap: Any) -> str | None:
     """None when a tuned (not batch-invariant) block-FP8 `fused_moe_kernel` tile is one the Definitions model on the declared target:
     one whose `GemmTarget.kernels` registers ``fp8_moe_tuned_tile``, SWAP_AB = `enable_swap_ab` on the target (that kernel's rule,
@@ -320,7 +326,7 @@ def moe_fp8_tuned_tile_refusal(profile: TargetProfile, bm: Any, bn: Any, kb: Any
         return why
     if not all(isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in (bm, bn, kb, warps)):
         return f"tiling BLOCK_SIZE_M/N/K={bm!r}/{bn!r}/{kb!r}, num_warps={warps!r} are not positive integers"
-    want = _fp8_moe_tile_rules()[kernel_of(profile, "fp8_moe_tuned_tile")][1](bm, bn)
+    want = moe_fp8_swap_ab(profile, bm, bn)
     if swap is not want:
         return (f"numerics_unregistered: SWAP_AB={swap!r} is not enable_swap_ab(BLOCK_SIZE_M={bm}, BLOCK_SIZE_N={bn}) = {want} on cc "
                 f"{profile.capability_str}")
@@ -776,4 +782,4 @@ __all__ = ["TARGETS", "DOTS", "FP8_DOTS", "FP4_DOTS", "ROUTER_TIERS", "Unregiste
            "check_flash_attn_registered", "fa3_kblock_n", "fa3_tile_m", "fa3_check_inf", "fa3_masked_from", "fa2_check_inf", "fa2_masked_from", "attention_geometry", "uses_accepted_kinds", "gemm_spec",
            "scaled_mm_fp8_spec", "fp8_block_dot", "scaled_mm_fp8_block_spec", "nvfp4_quant_spec", "nvfp4_gemm_spec", "rmsnorm_spec", "rmsnorm_value_spec", "rmsnorm_fused_spec", "attention_spec", "describe",
            "LaunchContextConflict", "LaunchContextInvalid", "parse_launch_context", "launch_seqlen_q", "launch_sequences", "launch_tokens", "launch_keys",
-           "moe_fp8_tuned_tile_refusal", "graph_launch", "launch_graph", "softcapped"]
+           "moe_fp8_swap_ab", "moe_fp8_tuned_tile_refusal", "graph_launch", "launch_graph", "softcapped"]
