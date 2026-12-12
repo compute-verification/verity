@@ -71,7 +71,7 @@ VERIFIER_STATE = "verifier"
 #: the served layout in a serve directory (`served`): Pearl+'s retained epochs and its window records, each window's
 #: under ``wk``, and the window `phase` makes
 PEARL, W_RECORDS, WINDOW = "pearl", "pearlplus", "w0"
-#: the value the window registers afresh under its run root, the one an execution phase registers so
+#: the value the window registers afresh under its run root: the one value the audit takes registered so
 STATE = DM.CERTIFIER_SCAN_STATE
 #: the rate that samples both members: a template is a stratum, and the value's reader is sampled like any proof block
 RATE = "stratified-rate:1/1"
