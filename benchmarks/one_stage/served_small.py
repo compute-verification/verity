@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
-import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -27,7 +26,7 @@ RUN = TM.RUN
 #: one proof block of every stratum at this window's size
 RULE = "stratified-rate:1/4096"
 #: units a member
-CAP = 64
+MEMBER_UNITS = 64
 #: each form, by name: whether its circuit reads its run inputs
 FORMS = {"lowered": False, "run-inputs": True}
 #: the exit where the audit's binaries are not on this machine
@@ -74,7 +73,7 @@ def write(d: Path, built: tuple[Any, Any], run_inputs: bool, rule: str = RULE) -
     heads = [([occ, lp, *ids], m) for occ, lp, m, ids in lanes(cls)]
     state = WR.state_value(program_digest(circuit.program()[0]), cls, SR.standin_rows(cls, heads), window=RUN)
     values = {**w.values, SS.SCAN_STATE: state}
-    win = IF.Window(circuit, RUN, window_design(rule, circuit), CAP, registered=values, forms=WR.FORMS)
+    win = IF.Window(circuit, RUN, window_design(rule, circuit), MEMBER_UNITS, registered=values, forms=WR.FORMS)
     win.supply()
     WR.Rows(w.low, w.slots, values).record(win)
     win.write(win.close(), d / "window", {"served_small": {"run_inputs": run_inputs}}, registrar=DK)
@@ -99,8 +98,6 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--out", required=True, type=Path, help="a directory each form's window and audit go under")
     a = ap.parse_args(argv)
-    os.environ.setdefault("ONEDNN_MAX_CPU_ISA", "AVX512_CORE_BF16")
-    os.environ.setdefault("MKL_ENABLE_INSTRUCTIONS", "AVX512")
     built = build()
     rows: dict[str, dict[str, Any]] = {}
     members: dict[str, int] = {}
