@@ -6,7 +6,7 @@ verifier's bit is accept. With `--apart`, the run is `verity run`'s (`verity_cli
 configuration in `benchmarks/runs/` with the bindings written here (`deployment`): each party, and each subparty, in a
 process of its own, the processes meeting over loopback TCP, on real clocks and the operating system's coins.
 
-    verity bench lists remote|onsite [--out DIR] [--apart] [--served D] [--config FILE]
+    verity bench lists remote|onsite [--out DIR] [--apart] [--served D] [--config FILE] [--interleaved]
 """
 from __future__ import annotations
 
@@ -128,13 +128,13 @@ def auditor(id: str, config: Path | None = None) -> dict[str, dict]:
     return configuration(id, config)[1].get("params", {})
 
 
-def phase(tmp: Path, state: Path | None = None, policy: dict | None = None) -> tuple:
+def phase(tmp: Path, state: Path | None = None, policy: dict | None = None, interleaved: bool = False) -> tuple:
     """One epoch up to a list's run, made on this machine in `tmp` in the served layout (`served`'s) and read back by
     `served`. It opens with one run of Pearl+'s spec before the epoch is served, the verifier's state directory `state`
     where it has one (`RS.salted`), and the device serves one pass under the coin that run opens; W is Pearl+'s window
-    record over it. The window is `two_members`' two members tied to W, its docket R chained right after W, both members
-    sampled and proved on a local challenger's coins. Refuses with `two_members.Missing` where a binary the audit needs
-    is not on this machine."""
+    record over it. The window is `two_members`' two members tied to W (with `interleaved`, its interleaved window's
+    three), its docket R chained right after W, every member sampled and proved on a local challenger's coins. Refuses
+    with `two_members.Missing` where a binary the audit needs is not on this machine."""
     (built_here := tmp / "flock-circuit").mkdir(exist_ok=True)
     binaries = TM.binaries(built_here)
     device = SD.Device(tmp / PEARL / WINDOW, loop.frame, canonical)
@@ -144,11 +144,13 @@ def phase(tmp: Path, state: Path | None = None, policy: dict | None = None) -> t
     w = RS.serve(device, coins, opening)
 
     audited = tmp / f"v3c-{WINDOW}"
-    window = TM.window(audited / "window", own=TABLE, tie=w)
+    window = TM.window(audited / "window", own=TABLE, tie=w, interleaved=interleaved)
     (wfile := tmp / W_RECORDS / WINDOW / "registration.json").parent.mkdir(parents=True, exist_ok=True)
     wfile.write_text(json.dumps(w))
-    rc, row, _, said = TM.audit(audited, window, binaries, "--deployed-key", "--tie", str(wfile), design=RATE)
-    _need(rc == 0 and row.get("ok") is True and row["draw"] == [0, 1], said)
+    members = 3 if interleaved else 2
+    rc, row, _, said = TM.audit(audited, window, binaries, "--deployed-key", "--tie", str(wfile), design=RATE,
+                                ports=4 if interleaved else 2)
+    _need(rc == 0 and row.get("ok") is True and row["draw"] == list(range(members)), said)
     return served(tmp, kept, policy)
 
 
@@ -414,7 +416,11 @@ def main(argv: list[str] | None = None) -> int:
                     "layout (`served`), whose run before serving left the verifier's state in OUT/verifier (with --out)")
     ap.add_argument("--config", type=Path, metavar="FILE", help="the list's configuration, whose auditor's parameters "
                     "the epoch is held to and which --apart runs (default: the list's in benchmarks/runs/)")
+    ap.add_argument("--interleaved", action="store_true", help="SPOT's window is two_members' interleaved one, whose "
+                    "one inference block holds three units: give a --config whose Γ covers them")
     a = ap.parse_args(argv)
+    if a.served and a.interleaved:
+        ap.error("--served reads the window the serve directory holds: not with --interleaved")
     if a.served and not a.out:
         ap.error("--served reads the verifier's state the run before serving left in OUT/verifier: give --out")
     id, seconds = NAMES[a.list], {}
@@ -425,7 +431,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             policy = auditor(id, a.config)[SC.INFERENCE_ONLY]
             epoch = (served(a.served, kept_of(out / VERIFIER_STATE), policy) if a.served else
-                     phase(out, out / VERIFIER_STATE if a.apart else None, policy))
+                     phase(out, out / VERIFIER_STATE if a.apart else None, policy, a.interleaved))
             args = arguments(id, epoch)
         except TM.Missing as e:
             print(f"lists: {e}", file=sys.stderr)

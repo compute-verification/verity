@@ -1780,39 +1780,41 @@ def run_input_reads(templates: Sequence[tuple[Any, int]], program: Any, query: M
                     ) -> tuple[Read, ...]:
     """Each template's input port no wire, registered read, ingress or boundary read fills (``filled``, by (template,
     port)) as a read of the one value its rows are committed in, C's run input node ``w``'s tree ``input/n<w>``
-    (`Flock.Registered.freshValue`): the node's leaves in rows of the port's, unit i's row the node's row i. Refused
-    (ValueError) where such a port is cut, its template is more than one range, or its rows are not one run input node's
-    leaves whole, in unit order: `Flock.OneCircuit.pos` reads that position and no other."""
+    (`Flock.Registered.freshValue`): the node's leaves in rows of the port's, unit i's row the node's row i, whichever of
+    the template's ranges of C's root holds unit i. Refused (ValueError) where such a port is cut, or its rows are not one
+    run input node's leaves whole, in unit order: `Flock.OneCircuit.pos` reads that position and no other."""
     tp = PO.TemplatePartition(program, query)
     body, total = program.root.body, program.root.gates
     offs = list(body.offsets)
     ranges: dict[str, list[tuple[int, int]]] = {}
+    seen: dict[str, int] = {}
     for _k, tid, a, n in tp.ranges:
-        ranges.setdefault(tid, []).append((a, n))
+        ranges.setdefault(tid, []).append((a, seen.get(tid, 0)))
+        seen[tid] = seen.get(tid, 0) + n
     out = []
     for fn, n in templates:
         tid = descriptor_id(fn)
         ports = [(p, len(t.leaf_widths())) for p, t in fn.signature()[0]]
         if all((tid, p) in filled for p, _ in ports):
             continue
-        if len(ranges.get(tid, ())) != 1:
-            raise ValueError(f"run inputs: {tid} is {len(ranges.get(tid, ()))} ranges of C's root, not one")
-        a, got = ranges[tid][0]
-        gates, at, words = list(tp.inputs(a)), 0, dict(layout(fn).rows)
-        for p, leaves in ports:
-            g0, at = gates[at], at + leaves
-            if (tid, p) in filled:
-                continue
-            if int((cuts or {}).get(tid, {}).get(p, 1)) != 1:
-                raise ValueError(f"run inputs: {tid} {p} is cut; a run input's row is the port's whole")
-            w = bisect.bisect_right(offs, g0) - 1
-            node = (offs[w + 1] if w + 1 < len(offs) else total) - offs[w]
-            fw = body.nodes[w].fn
-            if (not is_input(fw) or is_registered(fw) or g0 != offs[w] or node != got * leaves
-                    or gates[at - leaves:at] != list(range(g0, g0 + leaves))):
-                raise ValueError(f"run inputs: {tid} {p}: its rows are not run input node {w}'s {node} leaves, in rows of "
-                                 f"its {leaves}, unit by unit")
-            out.append(Read(tid, p, f"input/n{w}", 0, (n,), 0, (words[p],)))
+        words = dict(layout(fn).rows)
+        nodes: dict[str, int] = {}
+        for a, own in ranges.get(tid, ()):
+            gates, at = list(tp.inputs(a)), 0
+            for p, leaves in ports:
+                g0, at = gates[at], at + leaves
+                if (tid, p) in filled:
+                    continue
+                if int((cuts or {}).get(tid, {}).get(p, 1)) != 1:
+                    raise ValueError(f"run inputs: {tid} {p} is cut; a run input's row is the port's whole")
+                w = nodes.setdefault(p, bisect.bisect_right(offs, g0) - 1)
+                node = (offs[w + 1] if w + 1 < len(offs) else total) - offs[w]
+                fw = body.nodes[w].fn
+                if (not is_input(fw) or is_registered(fw) or g0 != offs[w] + own * leaves or node != n * leaves
+                        or gates[at - leaves:at] != list(range(g0, g0 + leaves))):
+                    raise ValueError(f"run inputs: {tid} {p}: its rows are not run input node {w}'s {node} leaves, in rows "
+                                     f"of its {leaves}, unit by unit")
+        out += [Read(tid, p, f"input/n{w}", 0, (n,), 0, (words[p],)) for p, w in nodes.items()]
     return tuple(out)
 
 
