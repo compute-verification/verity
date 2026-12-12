@@ -9,11 +9,27 @@ from typing import Any
 import numpy as np
 import torch
 
-__all__ = ["SAMPLE_METHOD", "LiveStep", "input_buffers", "live_step", "runner_kind", "scheduled_block_rows"]
+__all__ = ["PROPOSE", "SAMPLE_METHOD", "SPECULATOR", "LiveStep", "input_buffers", "live_step", "propose_site", "runner_kind",
+           "scheduled_block_rows"]
 
 #: the method that samples a step's tokens from its logits, which the capture wraps, on each of vLLM's GPU model runners
 #: (V2: `vllm.v1.worker.gpu.model_runner`; V1: `vllm.v1.worker.gpu_model_runner`); neither runner has the other's
 SAMPLE_METHOD = {"v2": "sample", "v1": "_sample"}
+
+#: the runner attribute holding its speculator, whose `model` is the drafter
+SPECULATOR = {"v2": "speculator", "v1": "drafter"}
+
+#: (owner, method) of the call that proposes a step's drafts after its sample, which the draft phase observes whole: the
+#: speculator's own on V2, the runner's on V1, whose `propose_draft_token_ids` picks each request's next token from the
+#: verify step's output and pads the drafter's inputs (`prepare_next_token_ids_padded`, `prepare_inputs_padded`) before
+#: it calls `drafter.propose`, so that the drafter's inputs are written inside the phase
+PROPOSE = {"v2": ("speculator", "propose"), "v1": ("runner", "propose_draft_token_ids")}
+
+
+def propose_site(runner: Any, kind: str) -> tuple[Any, str]:
+    """The object and method name `PROPOSE` names for ``runner``."""
+    owner, method = PROPOSE[kind]
+    return (runner if owner == "runner" else getattr(runner, SPECULATOR[kind])), method
 
 
 def runner_kind(runner: Any) -> str:

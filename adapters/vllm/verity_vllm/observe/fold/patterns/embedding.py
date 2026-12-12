@@ -1,4 +1,5 @@
-"""The token embedding patterns: `aten.embedding`, and vLLM's fused gather with the first layer's RMSNorm."""
+"""The token embedding patterns: `aten.embedding`, and vLLM's fused gathers with the first layer's RMSNorm and with the MTP draft
+layer's eh-norm."""
 
 from __future__ import annotations
 
@@ -8,6 +9,7 @@ from verity.circuits.defs import bind
 
 from verity_vllm.definitions.registry import b1
 from verity_vllm.definitions.registry.dsa_norm import TritonBlockRMSNorm
+from verity_vllm.definitions.registry.mtp_draft import MtpEhNorm
 from verity_vllm.observe.events import TritonLaunch, ViewDesc
 from verity_vllm.observe.fold.patterns.geometry import is_int, is_row_major, sub_rows
 from verity_vllm.observe.fold.patterns.ops import (
@@ -25,11 +27,14 @@ from verity_vllm.observe.fold.patterns.resolutions import (
 from verity_vllm.observe.fold.patterns.transparent import SCRATCH_INT_COPIES
 from verity_vllm.observe.fold.resolver import (
     Compute,
+    Const,
     Group,
     PerRow,
+    Pieces,
     Resolution,
     Shared,
     StepContext,
+    scratch_view,
 )
 from verity_vllm.observe.fold.tree import TreeNode
 
@@ -138,4 +143,64 @@ class FusedEmbedNorm:
             return unsupported(node, str(e))
         norm = Compute(spec, M, (PerRow(out), Shared(cw)), (PerRow(normed),), (), hint=f"{hint}/input_layernorm",
                        kernels=(EMBED_NORM_KERNEL,), attribution=rows, pattern=self.name)
+        return Group((gather, norm), (node.id,), hint=hint, pattern=self.name)
+
+
+EMBED_EH_NORM_KERNEL = "_fused_embed_eh_norm_kernel"
+#: sha256 of vLLM d9105ea80's `_fused_embed_eh_norm_kernel` source (`model_executor/layers/fused_embed_norm.py`)
+EMBED_EH_NORM_SRC_SHA = "f59867d9251debdb1b0c56b7fe5c8b3b4d3cd001ce484a15d44085d9b7274996"
+#: ctx.scratch key: how many of the step's MTP draft passes the fold has met
+SCRATCH_DRAFT_PASSES = "mtp_draft_passes"
+
+
+@dataclass
+class FusedEmbedEhNorm:
+    """`fused_embed_eh_norm`, the MTP draft layer's input when the whole table is on the rank (tensor parallel size 1): one program
+    a token, `_fused_eh_norm_kernel`'s body with the embedding row loaded from ``table[ids]`` instead of a gathered buffer, so
+    `Embedding_v1{V,H}` of the drafter's ids into a fold-private row, then `mtp_draft.MtpEhNorm_v1{H, BLOCK, WARPS, EPS}` of
+    (position, that row, the previous hidden row, enorm, hnorm) into ``out``.  The ids are read through memory (the drafter's own
+    buffer); the positions are the step's public ones on the step's first draft pass, which runs over the step's rows.  A later
+    pass's positions follow each request's accepted count, which no public fact states: refused by name."""
+
+    name: str = "embedding.fused_embed_eh_norm"
+
+    def match(self, node: TreeNode, ctx: StepContext) -> Resolution | None:
+        if not isinstance(node.enter, TritonLaunch) or triton_name(node) != EMBED_EH_NORM_KERNEL:
+            return None
+        if node.enter.src_sha != EMBED_EH_NORM_SRC_SHA:
+            return unsupported(node, "fused embed/eh-norm source differs from vLLM d9105ea80's", src_sha=node.enter.src_sha)
+        a, c = bound_args(node), node.enter.constexprs
+        ids, w, prev, ew, hw, out = (a.get(k) for k in ("ids_ptr", "table_ptr", "prev_ptr", "enorm_w_ptr", "hnorm_w_ptr", "out_ptr"))
+        if not all(isinstance(v, ViewDesc) for v in (ids, w, prev, ew, hw, out)):
+            return unsupported(node, "fused embed/eh-norm ids, table, previous hidden, weights or output is not bound")
+        if w.rank != 2 or not is_row_major(w) or w.dtype != "bfloat16" or not is_int(ids) or ids.rank != 1:
+            return unsupported(node, "fused embed/eh-norm takes a row-major bf16 [V,H] table and integer [M] ids", table=repr(w), ids=repr(ids))
+        (V, H), M, BLOCK, eps = w.shape, ids.shape[0], c.get("BLOCK"), as_float(a.get("eps"))
+        if c.get("H") != H or a.get("table_stride") != H or 1 << (H - 1).bit_length() != BLOCK or eps is None \
+                or a.get("out_stride") != 2 * H or out.shape[0] < M or out.shape[1:] != (2 * H,) or out.dtype != "bfloat16" \
+                or prev.shape[0] < M or prev.shape[1:] != (H,) or prev.dtype != "bfloat16" or prev.strides[1:] != (1,) \
+                or any(x.shape != (H,) or x.dtype != "bfloat16" for x in (ew, hw)):
+            return unsupported(node, "fused embed/eh-norm launch differs from its [M,2H] row of bf16 [M,H] inputs", H=c.get("H"),
+                               BLOCK=BLOCK, eps=repr(a.get("eps")), table=repr(w), prev=repr(prev), out=repr(out))
+        passes = ctx.scratch[SCRATCH_DRAFT_PASSES] = ctx.scratch.get(SCRATCH_DRAFT_PASSES, 0) + 1
+        positions = tuple(int(p) for p in ctx.start.positions or ())
+        if passes > 1 or len(positions) != M:
+            return unsupported(node, "a draft pass after the step's first, whose positions follow each request's accepted count, which "
+                               "no public fact states", draft_pass=passes, rows=M, step_rows=len(positions))
+        try:
+            spec = bind(MtpEhNorm, H=H, BLOCK=BLOCK, WARPS=node.enter.num_warps, EPS=eps)
+        except ValueError as e:
+            return unsupported(node, str(e))
+        tok = Embedding._token_view(ids, ctx)
+        tok = ids if isinstance(tok, str) else tok
+        e = ViewDesc(scratch_view(w, node.id, 0, 1).alloc, 0, (M, H), (H, 1), "bfloat16", w.device)
+        roots = ctx.roots_of(w)
+        hint = hint_of(node, roots[0].name if roots else "embedding")
+        rows = attribution_for(ctx, M, node.phase)
+        gather = Compute(bind(b1.Embedding, V=V, H=H), M, (PerRow(tok), Shared(w)), (PerRow(e),), (), hint=hint,
+                         kernels=(EMBED_EH_NORM_KERNEL,), attribution=rows, pattern=self.name)
+        norm = Compute(spec, M, (Pieces(tuple((Const(64, p & (1 << 64) - 1),) for p in positions)), PerRow(e),
+                                 PerRow(sub_rows(prev, 0, M)), Shared(ew), Shared(hw)),
+                       (PerRow(sub_rows(out, 0, M)),), (), hint=f"{hint}/eh_norm", kernels=(EMBED_EH_NORM_KERNEL,),
+                       attribution=rows, pattern=self.name)
         return Group((gather, norm), (node.id,), hint=hint, pattern=self.name)

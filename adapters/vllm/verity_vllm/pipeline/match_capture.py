@@ -149,6 +149,8 @@ class Options:
     no_reenter: bool = option("--no-reenter", default=False, action="store_true")
     no_triton: bool = option("--no-triton", default=False, action="store_true")
     no_module_hooks: bool = option("--no-module-hooks", default=False, action="store_true")
+    draft: bool = option("--draft", default=False, action="store_true",
+                         help="record the speculator's propose as each step's draft phase, its model's tensors as roots")
     max_tokens: int | None = option("--max-tokens", type=int, default=None)
     no_warmup: bool = option("--no-warmup", default=False, action="store_true",
                              help="skip the uninstrumented throwaway warm-up pass")
@@ -298,7 +300,7 @@ def main(args: Options) -> None:
                              extra_notes={"argv": sys.argv, "snapshot_steps": sorted(snap), "weights_verified": bool(args.verify_weights),
                                           "protocols": protocol_entries})
         cfg = ObserverConfig(mode="record", reenter=not args.no_reenter, triton=not args.no_triton,
-                             module_hooks=not args.no_module_hooks, write_log=True, snapshot_steps=snap,
+                             module_hooks=not args.no_module_hooks, draft=args.draft, write_log=True, snapshot_steps=snap,
                              snapshot_dir=out if snap else None, snapshot_max_bytes=args.snapshot_max_bytes,
                              snapshot_max_bytes_op=args.snapshot_max_bytes_op, snapshot_roots=args.snapshot_roots)
         cap = Capture(eng, header=header, log_path=out / "log.jsonl.gz", config=cfg)
