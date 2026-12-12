@@ -644,7 +644,7 @@ def _listed(w: CS.Binding) -> CS.Binding:
 
 
 def _registered(d: Path, n: int = 8, cap: int = 4, name: str = "w", own: bool = False,
-                listed: bool = False) -> SimpleNamespace:
+                listed: bool = False, previous: str | None = None) -> SimpleNamespace:
     """A window of ``n`` coordinates each reading its ``wrow`` from a registered value ``name`` of 4 rows (coordinate u row u % 4),
     committed by core's registered rows, and the verifier's pin of it; ``own``: the window's own value instead,
     registered as a value of the window's Program under a domain bound to its run root, as `prove_path.py
@@ -668,7 +668,7 @@ def _registered(d: Path, n: int = 8, cap: int = 4, name: str = "w", own: bool = 
     ins = [x.view(np.uint8), sx.view(np.uint32), rows[np.arange(n) % 4].view(np.uint8), sw.view(np.uint32)]
     win.record(COORD, ins, [np.asarray(evaluate_batch(COORD, *ins, kernel="reference"), dtype=np.uint16)])
     entry = {"program": program, "values": {name: value.entry()}}
-    win.write(win.close(), d, {"label": "test"}, registrar=DK)
+    win.write(win.close(), d, {"label": "test"}, registrar=DK, previous=previous)
     return SimpleNamespace(dir=d, value=value, pin=entry)
 
 
@@ -846,6 +846,76 @@ def test_a_tie_with_no_prefix_takes_pearls_values_by_their_own_names_in_32_bit_s
             RA.tie_of(doc, earlier, prefix)
 
 
+def test_a_window_chained_after_a_record_whose_values_it_does_not_take(tmp_path):
+    """``--after W`` (`chained`): a window whose docket's ``previous`` is W's digest, and whose circuit takes none of W's
+    values, passes one-stage's record checks with W alone as the log and its own value registered afresh; with no log R6 refuses it,
+    and `chained` refuses a docket whose ``previous`` is another record's. Its ``tie`` names W and no value."""
+    theirs = RV.Registered.commit("w/program", "pearl-a/0/0", np.arange(4 * K // 2, dtype=np.uint16).reshape(4, K // 2).tolist(),
+                                  schema=REG.SCHEMA_V2).entry()
+    w = {"format": DM.REGISTRATION, "window": {"kind": "served", "entry": "pouw:pearl-c-h100-v1-h3",
+                                           "scheme": "pearl-c-h100-v1-h3", "salt": "00" * 64},
+         "registered": [theirs], "previous": None}
+    got = _registered(tmp_path / "w", name=TIED, own=True, previous=DD.digest(w))
+    rec, doc = (json.loads((got.dir / f).read_text()) for f in ("registration.json", "circuit.json"))
+    assert rec["previous"] == DD.digest(w)
+    fresh, pins = RA.tie_of(doc, None, None, RA.phase_values(rec, [TIED]))
+    tied = RA.chained(fresh, w, rec)
+    assert tied["log"] == [w] and set(tied["registered"]) == {TIED} and not tied.get("outputs") and pins == {}
+    assert RA.tie_row(tied) == {"record": DD.digest(w), "values": []}
+    mine, _doc, _sets = RA.verifier_window(got.dir, RND.parse_design(SAMPLING_DESIGN), None)
+    def check(log):
+        return R.check(rec, mine.program, mine.query, RND.parse_design(SAMPLING_DESIGN), CS.SCHEME, CS.expected_ports(mine),
+                       None, log=log, partition=mine.partition, work_table=mine.work_table,
+                       registered=tied.get("registered"), outputs=tied.get("outputs"), schemas=tied.get("schemas"),
+                       window_root=RUN).codes
+    assert check(tied["log"]) == ("R4-leaf-layer",), "the check is given no leaf layer; the chain and the values pass"
+    assert set(check(())) == {"R4-leaf-layer", "R6-previous"}
+    with pytest.raises(ValueError, match="not chained right after --after's record"):
+        RA.chained(fresh, {**w, "previous": "00" * 64}, rec)
+
+
+def test_the_audit_takes_the_record_a_window_is_chained_after(tmp_path, monkeypatch, capsys):
+    """``audit --after W`` hands a5 one-stage's log, W alone, with the window's own value registered afresh and nothing
+    W's, and names W before any proof (the ``TIE`` line, ``tie.json``, the summary's ``tie``); it is refused before any
+    session with another record, and beside ``--tie``. The sessions (`a5.audit`) are stubbed and sample nothing."""
+    import a5 as A5
+    from verity.protocols.proof.spot.verifier.challenger import challenger_session as AC
+
+    w = {"format": DM.REGISTRATION, "window": {"kind": "served", "entry": "pouw:pearl-c-h100-v1-h3",
+                                           "scheme": "pearl-c-h100-v1-h3", "salt": "00" * 64},
+         "registered": [], "previous": None}
+    got = _registered(tmp_path / "w", name=TIED, own=True, previous=DD.digest(w))
+    got.rec = json.loads((got.dir / "registration.json").read_text())
+    files = {}
+    for name, record in (("w.json", w), ("other.json", {**w, "previous": "00" * 64})):
+        files[name] = tmp_path / name
+        files[name].write_text(json.dumps(record))
+    seen: dict = {}
+
+    def audit(a, sets, out, mine, served, source, port, summary, more, **kw):
+        seen.update(tie=a.tie)
+        return {"audit": {"accepted": True}}, True
+
+    session = SimpleNamespace(skip=lambda r: None, join=lambda: None, evidence=lambda: {}, shutdown=lambda: None)
+    monkeypatch.setattr(RA, "free_ports", lambda span: 20000)
+    monkeypatch.setattr(A5, "audit", audit)
+    monkeypatch.setattr(A5, "warm", lambda *a, **kw: [])
+    monkeypatch.setattr(AC, "start", lambda *a, **kw: (session, session, session))
+    base = _audit_args(got)
+    for extra, why in ((["--after", str(files["other.json"])], "not chained right after"),
+                       (["--after", str(files["w.json"]), "--tie", str(files["w.json"])], "give one")):
+        assert RA.main([*base, "--out", str(tmp_path / "refused"), *extra]) == 1
+        assert why in json.loads((tmp_path / "refused" / "summary.json").read_text())["refused"]["records"]
+        assert not seen
+    RA.main([*base, "--out", str(tmp_path / "out"), "--after", str(files["w.json"])])
+    assert seen["tie"]["log"] == [w] and set(seen["tie"]["registered"]) == {TIED} and not seen["tie"].get("outputs")
+    summary = json.loads((tmp_path / "out" / "summary.json").read_text())
+    assert summary["tie"] == {"record": DD.digest(w), "values": []}
+    named = {**summary["tie"], "previous": DD.digest(w), "chained": True}
+    assert json.loads((tmp_path / "out" / "tie.json").read_text()) == named
+    assert f"TIE {json.dumps(named, sort_keys=True)}" in capsys.readouterr().out
+
+
 def test_a_ties_summary_names_w_and_for_pearls_w_its_development_verifier():
     """The summary's ``tie`` names W's digest and the values tied to it. Tied to Pearl+'s W (its window's entry Pearl+'s
     declared option, its scheme the one that entry names) it also says what holds W's roots to the credited ones, Pearl+'s
@@ -893,8 +963,8 @@ class _Reused(RV.Registered):
 def _tied(d: Path, n: int = 8, cap: int = 4) -> SimpleNamespace:
     """A window of ``n`` coordinates each reading its ``wrow`` from round 0's A table of K (4 rows, coordinate u row u % 4),
     a value its circuit's program takes (`IF.Registered.values`) and an earlier docket W registered first as
-    ``h1/a/<K>@0``: the window's docket is chained right after W and registers the table by W's entry, as
-    ``prove_path.py window-commit --window-registration W`` does. W is written beside the window as ``w.json``."""
+    ``h1/a/<K>@0``: the window's docket is chained right after W and registers the table by W's entry. W is written
+    beside the window as ``w.json``."""
     rng = np.random.default_rng(2)
     rows = rng.integers(0, 1 << 16, (4, K // 2), dtype=np.uint16)
     theirs = RV.Registered.commit("h1/program", f"h1/a/{K}@0", rows.tolist(), schema=REG.SCHEMA_V2)
