@@ -34,6 +34,12 @@ TEMPLATES = tuple(bind(G.ScaledMmS8Coordinate, K=k, **G.GEMM_SM120_S8) for k in 
 DESIGN = "stratified:1"
 RULE = "stratified-rate:1/2"
 RUN = "ab" * 64
+#: the interleaved window's order of C's root: K = 128's two units, one range each, around K = 256's one
+INTERLEAVED = tuple((descriptor_id(TEMPLATES[t]), u, 1) for t, u in ((0, 0), (1, 0), (0, 1)))
+#: the interleaved window's design, which `ALL` names over its three proof blocks
+INTERLEAVED_DESIGN = "stratified:3"
+#: the rate that samples every proof block
+ALL = "stratified-rate:1/1"
 
 
 class Missing(Exception):
@@ -49,29 +55,34 @@ def fixed(w, seed: int = 0) -> dict[str, bytes]:
     return {p: hashlib.shake_256(f"{seed} {p}".encode()).digest(n * rows.SALT_BYTES) for p, n in rows.full_ports(w).items()}
 
 
-def window(d: Path, own: str | None = None, tie: dict | None = None) -> Path:
-    """The window written to ``d``. ``own``: the K = 128 proof block reads its ``sw`` from a value of that name the
-    Program takes, registered afresh under the run root as one 32-bit word, the width it is read at, and the window is in
-    the run-inputs form (`IF.Circuit`'s ``run_inputs``), the one whose positions give a registered input node its rows
-    (`Flock.OneCircuit.pos`). ``tie``: an earlier record W, which registers that value first instead (its entry is added
-    to W's ``registered``), the window's docket chained right after W."""
+def window(d: Path, own: str | None = None, tie: dict | None = None, interleaved: bool = False) -> Path:
+    """The window written to ``d``. ``own``: the K = 128 proof blocks read their ``sw`` from a value of that name the
+    Program takes, registered afresh under the run root as one 32-bit word a unit, the width it is read at, and the window
+    is in the run-inputs form (`IF.Circuit`'s ``run_inputs``), the one whose positions give a registered input node its
+    rows (`Flock.OneCircuit.pos`). ``tie``: an earlier record W, which registers that value first instead (its entry is
+    added to W's ``registered``), the window's docket chained right after W. ``interleaved``: K = 128 has two units in
+    C's root, one range each around K = 256's (`INTERLEAVED`), under `INTERLEAVED_DESIGN`, in the run-inputs form, since
+    a template split into members has its ports read from its run input nodes."""
+    units = (2, 1) if interleaved else (1, 1)
     rng = np.random.default_rng(0)
     data = []
-    for k in KS:
-        x, w = (rng.integers(-128, 128, (1, k)).astype(np.int8) for _ in range(2))
-        sx, sw = ((np.abs(rng.standard_normal(1)) / 127).astype(np.float32) for _ in range(2))
+    for k, n in zip(KS, units):
+        x, w = (rng.integers(-128, 128, (n, k)).astype(np.int8) for _ in range(2))
+        sx, sw = ((np.abs(rng.standard_normal(n)) / 127).astype(np.float32) for _ in range(2))
         data.append((x, w, sx, sw))
-    reg = None if own is None else IF.Registered({own: 2}, reads=(
-        IF.Read(descriptor_id(TEMPLATES[0]), "sw", own, 0, (1,), 0, (0,)),), values=(own,),
+    a = units[0]
+    reg = None if own is None else IF.Registered({own: 2 * a}, reads=(
+        IF.Read(descriptor_id(TEMPLATES[0]), "sw", own, 0, (a,), 0, (2 if a > 1 else 0,)),), values=(own,),
         formats={own: {"row_schema": REG.SCHEMA_V2, "word_bits": 32}})
-    circuit = IF.Circuit("two-members", tuple((t, 1) for t in TEMPLATES), registered=reg, run_inputs=own is not None)
+    circuit = IF.Circuit("interleaved" if interleaved else "two-members", tuple(zip(TEMPLATES, units)), registered=reg,
+                         run_inputs=interleaved or own is not None, order=INTERLEAVED if interleaved else None)
     values = {} if own is None else {own: RV.Registered.commit(program_digest(circuit.program()[0]), own,
-                                                                [data[0][3].view(np.uint32).tolist()], word_bits=32,
-                                                                schema=REG.SCHEMA_V2,
+                                                                [[v] for v in data[0][3].view(np.uint32).tolist()],
+                                                                word_bits=32, schema=REG.SCHEMA_V2,
                                                                 window=RUN if tie is None else None)}
     if tie is not None:
         tie["registered"].append(values[own].entry())
-    win = IF.Window(circuit, RUN, RND.parse_design(DESIGN), 4, registered=values)
+    win = IF.Window(circuit, RUN, RND.parse_design(INTERLEAVED_DESIGN if interleaved else DESIGN), 4, registered=values)
     for t, k, (x, w, sx, sw) in zip(TEMPLATES, KS, data):
         ins = [x.view(np.uint8), sx.view(np.uint32), w.view(np.uint8), sw.view(np.uint32)]
         out = np.asarray(evaluate_batch(t, *ins, kernel="reference"), dtype=np.uint16)
@@ -102,11 +113,11 @@ def binaries(d: Path) -> dict[str, Path]:
 
 
 def audit(tmp: Path, window: Path, binaries: dict[str, Path], *flags: str,
-          more: dict[str, str] | None = None, design: str = RULE) -> tuple[int, dict, Path, str]:
+          more: dict[str, str] | None = None, design: str = RULE, ports: int = 2) -> tuple[int, dict, Path, str]:
     """``records_audit.py audit`` of ``window`` into ``tmp/audit`` as `v3c_audit` runs it, on a local challenger's coins,
     under the rate ``design`` (``--sampling-design``, `RULE` unless given), which names the window's sampling design
-    over its proof blocks, with ``more`` added to its environment -> (its exit code, its summary, its out directory, the
-    end of its output for a failure's message)."""
+    over its proof blocks, on ``ports`` reserved ports (at least the sessions it runs), with ``more`` added to its
+    environment -> (its exit code, its summary, its out directory, the end of its output for a failure's message)."""
     out, main = tmp / "audit", tmp / "main.txt"
     main.write_text(subprocess.run(["git", "-C", str(ROOT), "rev-list", "--first-parent", "HEAD"], capture_output=True,
                                    text=True, check=True).stdout)
@@ -115,7 +126,7 @@ def audit(tmp: Path, window: Path, binaries: dict[str, Path], *flags: str,
     argv = [sys.executable, str(ROOT / "benchmarks" / "prove_path" / "records_audit.py"), "audit", "--window", str(window),
             "--sampling-design", design, "--circuit", hashlib.sha512((window / "circuit.json").read_bytes()).hexdigest(),
             "--run", RUN, "--challenger", "local", "--main", str(main), "--m0-pythonpath", m0,
-            *(x for k, p in binaries.items() for x in (f"--{k}", str(p))), "--ports", "2", "--out", str(out), *flags]
+            *(x for k, p in binaries.items() for x in (f"--{k}", str(p))), "--ports", str(ports), "--out", str(out), *flags]
     # no setting of the prover's or the sessions' that the caller's environment happens to hold (FC_*, FLOCK_CHALLENGER)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("FC_", "FLOCK_"))}
     p = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True,

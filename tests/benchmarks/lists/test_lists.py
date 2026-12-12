@@ -93,6 +93,21 @@ def test_remotes_list_accepts_the_epoch_read_back_from_its_serve_directory(phase
 
 
 @OPT_IN
+def test_remotes_list_accepts_spots_entry_on_an_interleaved_window(tmp_path):
+    """SPOT's entry on `two_members`' interleaved window, a template of two ranges of C's root. The policy's one
+    inference block holds the window's three units, and remote's Γ is sized for the two-member window's two, so Γ here
+    is remote's scaled by three over two."""
+    policy = dict(L.auditor(L.REMOTE)[L.SC.INFERENCE_ONLY])
+    policy["gamma"] = policy["gamma"] * 3 // 2
+    try:
+        epoch = L.phase(tmp_path, tmp_path / L.VERIFIER_STATE, policy, interleaved=True)
+    except L.TM.Missing as e:
+        pytest.skip(str(e))
+    assert epoch[3][1]["public"]["proved"] == [0, 1, 2], epoch[3][1]
+    _accepted(L.REMOTE, epoch)
+
+
+@OPT_IN
 def test_onsites_list_accepts_one_honest_run(phase):
     _accepted(L.ONSITE, phase)
 
