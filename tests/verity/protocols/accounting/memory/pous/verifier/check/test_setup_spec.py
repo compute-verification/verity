@@ -3,7 +3,7 @@ its commitment to `W`, the verifier flips the salt, the prover's device sends `C
 (`period_prover.setup_programs`), and the verifier sends what the setup check publishes, which its device keeps. One
 honest run is accepted and leaves in the verifier's kept store the setup that Python's `verifier_key_from_encoding`
 gives at the salt the verifier flipped; a device that answers one segment with another's bytes is refused with the
-setup check's refusal by name. `set_up` is the store such a run leaves, on which `test_run_spec` runs PoUS's run."""
+setup check's refusal by name, which names the segment before Python's reason. `set_up` is the store such a run leaves, on which `test_run_spec` runs PoUS's run."""
 
 from __future__ import annotations
 
@@ -99,6 +99,6 @@ def test_a_segment_sent_in_another_s_place_is_refused_with_the_setup_check_s_ref
     with pytest.raises(ValueError) as refused:
         setup.verifier_key_from_encoding(q, None, setup.commit(q, w), salts[0], [segment, segment])
     assert r.outcomes["verifier"] == {
-        "outcome": {"run": [], "place": 2 + q.segments, "reason": f"{POUS_P2_SETUP}: reject: {refused.value}"},
+        "outcome": {"run": [], "place": 2 + q.segments, "reason": f"{POUS_P2_SETUP}: reject: segment 1: {refused.value}"},
         "refused": "abort"}
     assert kept == {}
