@@ -3,7 +3,10 @@ the functions `wipe_prover.programs` gives, the fill kept in that memory."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
 from verity.protocols.accounting.memory.pous.prover import wipe_store
 
@@ -24,4 +27,14 @@ def programs(store: wipe_store.StoreProver) -> dict[str, Callable[[bytes], bytes
     return {"ack": ack, "label": lambda index: store.answer([int.from_bytes(index, "big")]) if index else b""}
 
 
-__all__ = ["programs"]
+def device(role: str, data: str) -> dict[str, Any]:
+    """What the wipe prover's device gives `role` in a run (a binding's ``device``, called with its ``data``): `programs`
+    over a `wipe_store.StoreProver` on host memory at the JSON file `data`'s wipe parameters (`wipe_store.params_of`),
+    under the spec's id (``id``), and the prover's input where the file holds one (``given``, hex)."""
+    d = json.loads(Path(data).read_text())
+    given = {"given": bytes.fromhex(d["given"])} if "given" in d else {}
+    store = wipe_store.StoreProver(wipe_store.params_of(d), wipe_store.HostMemory())
+    return {"programs": {d["id"]: programs(store)}, **given}
+
+
+__all__ = ["device", "programs"]

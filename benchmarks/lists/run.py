@@ -69,13 +69,12 @@ RATE = "stratified-rate:1/1"
 #: the network attester's monitoring period: `period_case`'s smallest accepted one
 PERIOD_CASE = ("rows-honest", 0)
 ACCEPT = {"outcome": {"bit": True, "reason": None}, "refused": None}
-#: what on site's statement adds to PoUB-P2's span in simulated time, as a divisor of it: the statement states a bound
-#: on the span, and on a real clock a window's boundary leaves some time after the window's length
-SPAN_ALLOWANCE = 10
 #: Pearl+'s entry's prover role, whose device is Pearl+'s prover's (`verity_cli.pearl_plus`), with its data file
 PEARL_ROLE, PEARL_BINDING, PEARL_DEVICE = "prover-work", "verity_cli.pearl_plus:capabilities", "pearl_device.json"
 #: every role's address in a run by `verity run`, which binds a port for each
 LOOPBACK = "127.0.0.1:0"
+#: under `--apart`, onsite's memory entries' devices, from the epoch's directory (`test_memory_list.on_devices`)
+DEVICES = "memory"
 clock = time.monotonic
 
 
@@ -238,32 +237,33 @@ def _neighbours():
             _module("test_network_run_spec", PERIOD / "test_network_run_spec.py"))
 
 
-def programs(id: str, device: SD.Device, record: dict) -> dict[str, dict]:
+def programs(id: str, device: SD.Device, record: dict, devices: bool = False) -> dict[str, dict]:
     """Each party's programs on the list `id`, by the id of the spec that names them: the prover's device's, the
     auditor's device's over the challenger's record `record` (`verifier_programs`), and on site's the network period's
-    (`period_case`'s smallest accepted one) and the memory list's committed store's, which are the same in every
-    process that builds them."""
+    (`period_case`'s smallest accepted one) and, unless the memory entries run on their `devices`, the memory list's
+    committed store's, which are the same in every process that builds them."""
     verifier = verifier_programs(record)
     if id == REMOTE:
         return {"prover": device.programs(), "verifier": verifier}
     ML, NR = _neighbours()
     period = NR.PC.build(*PERIOD_CASE, small=True)
     evidence = json.loads(bytes.fromhex(period["evidence"]))
-    *_, memory_prover, memory_attester = ML.entries()
+    *_, memory_prover, memory_attester = ({}, {}) if devices else ML.entries()
     return {"prover": {NR.PC.ID: NR.prover_programs(bytes.fromhex(period["commitment"]), evidence),
                        **device.programs(), **memory_prover},
             "verifier": verifier, NETWORK: {NR.PC.ID: NR.attester_programs(evidence)}, MEMORY: memory_attester}
 
 
-def arguments(id: str, phase: tuple) -> tuple[list, dict]:
+def arguments(id: str, phase: tuple, devices: Path | None = None, config: Path | None = None) -> tuple[list, dict]:
     """The list `id`'s run on `phase` -> its entries' parameters and each party's capabilities. The prover's input
     opens with the statement it says as the run's first message (`loop.adaptive`): what each entry's check publishes, by
     id, the values the entries name alike, and what serving made, by its name (`taken`). Onsite's adds communication's entry, network attestation's run over
     `period_case`'s smallest accepted monitoring period, and space's, bandwidth's and the wipe's on the memory list's
-    committed store. The auditor's device answers SPOT's run's coins (`verifier_programs`), and the verifier's device
-    keeps what it kept in the run before serving (`phase`)."""
+    committed store, or on their devices in `devices` (`test_memory_list.on_devices`, at the configuration `config`'s
+    parameters). The auditor's device answers SPOT's run's coins (`verifier_programs`), and the verifier's device keeps
+    what it kept in the run before serving (`phase`)."""
     params, outputs, values, made, given = remote(id, phase)
-    each = programs(id, phase[0], coins_record(phase))
+    each = programs(id, phase[0], coins_record(phase), devices is not None)
     if id == REMOTE:
         said = loop.adaptive({"outputs": outputs, "values": values, "served": made}, loop.frame(given))
         return params, {"prover": {"given": said, "programs": each["prover"]},
@@ -275,9 +275,11 @@ def arguments(id: str, phase: tuple) -> tuple[list, dict]:
     period = PC.build(*PERIOD_CASE, small=True)
     communication = PC.reference(period)
     _need(communication["verdict"] == PC.ACCEPT, communication)
-    (space, bandwidth, wiped), memory, store, stored, _, _ = ML.entries()
-    span = memory[ML.p2_parties.ID]["public"]
-    span["span_ns"] += span["span_ns"] // SPAN_ALLOWANCE
+    if devices is None:
+        (space, bandwidth, wiped), memory, store, stored, _, _ = ML.entries()
+    else:
+        (space, bandwidth, wiped), memory, store = ML.on_devices(devices, auditor(id, config))
+        stored = {}
     (period_params,), heard = taken(id, [PC.ID], [period["params"]])
     said = loop.adaptive({"outputs": {PC.ID: loop.outputs(communication), **outputs, **memory},
                         "values": {**values, "store": store}, "served": {**made, **heard, **stored}},
@@ -314,7 +316,7 @@ def capabilities(role: str, device: str) -> dict:
     party = roles(d["list"])[role]
     prover = PP.device(Path(d["device"]["epoch"]), d["device"]["w"], d["device"]["record"])
     given = {"given": bytes.fromhex(d["given"])} if party == "prover" else {}
-    return {"programs": programs(d["list"], prover, d["coins"]).get(party, {}), **given}
+    return {"programs": programs(d["list"], prover, d["coins"], d.get("devices", False)).get(party, {}), **given}
 
 
 def place(id: str) -> int:
@@ -354,20 +356,21 @@ def bound(id: str, params: list, config: Path | None = None) -> list:
     return out
 
 
-def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path,
-               config: Path | None = None) -> tuple[Path, Path]:
+def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path, config: Path | None = None,
+               devices: Path | None = None) -> tuple[Path, Path]:
     """The list `id`'s run on `arguments`' `args` as `verity run` takes it -> its configuration, the file `config`
     (`configuration`) with each party at loopback's port 0 (an address is out of its hash; `verity run` binds each and
     hands it to the party's process), and its bindings: the run's parameters less the configuration's (`bound`), each party's device
     (`capabilities`, from the file `device.json` written here; Pearl+'s entry's prover role's, `PEARL_BINDING`, from
     `PEARL_DEVICE`), the verifier's state directory (`VERIFIER_STATE`, where
     the run before serving left what its device keeps), and the prover's and the memory attester's subparties
-    (`subparties`), each at loopback's port 0."""
+    (`subparties`), each at loopback's port 0. With `devices`, each memory role is bound to its device there
+    (`test_memory_list.on_devices`), a prover role's given the prover's input."""
     params, given = args
     device = phase[0]
     (out / "device.json").write_text(json.dumps({
         "list": id, "given": given["prover"]["given"].hex(), "coins": coins_record(phase),
-        "device": {"epoch": str(device.tmp), "w": device.w, "record": device.record}}))
+        "device": {"epoch": str(device.tmp), "w": device.w, "record": device.record}, "devices": devices is not None}))
     (out / PEARL_DEVICE).write_text(json.dumps({"epoch": str(device.tmp), "w": device.w, "record": device.record,
                                                 "given": given["prover"]["given"].hex()}))
     (out / "params.json").write_text(json.dumps({"params": bound(id, params, config)}))
@@ -376,24 +379,36 @@ def deployment(id: str, args: tuple[list, dict], phase: tuple, out: Path,
         p["address"] = LOOPBACK
     (config := out / path.name).write_text(K.render(cfg))
     lines = ['params = "params.json"', f"path = [{json.dumps(str(HERE))}]"]
+    on = json.loads((devices / "bindings.json").read_text()) if devices is not None else {}
+
+    def binding(role: str) -> list[str]:
+        if role not in on:
+            return []
+        attr, data = on[role]
+        if role.startswith("prover-"):
+            mine = json.loads(Path(data).read_text())
+            Path(data).write_text(json.dumps({**mine, "given": given["prover"]["given"].hex()}))
+        return [f'device = "{attr}"', f'data = "{Path(data).relative_to(out)}"']
+
     for p in PARTIES[id]:
-        lines += ["", f"[party.{p}]", 'device = "run:capabilities"', 'data = "device.json"']
+        lines += ["", f"[party.{p}]", *(binding(p) or ['device = "run:capabilities"', 'data = "device.json"'])]
         if p == "verifier":
             lines.append(f'state = "{VERIFIER_STATE}"')
         for sub, runs in subparties(id).get(p, {}).items():
             lines += ["", f"[party.{p}.subparties.{sub}]", f'address = "{LOOPBACK}"', f"runs = {json.dumps(runs)}"]
             if sub == PEARL_ROLE:
                 lines += [f'device = "{PEARL_BINDING}"', f'data = "{PEARL_DEVICE}"']
+            lines += binding(sub)
     (bindings := out / "bindings.toml").write_text("\n".join(lines) + "\n")
     return config, bindings
 
 
-def run_apart(id: str, args: tuple[list, dict], phase: tuple, out: Path,
-              config: Path | None = None) -> tuple[int, dict]:
+def run_apart(id: str, args: tuple[list, dict], phase: tuple, out: Path, config: Path | None = None,
+              devices: Path | None = None) -> tuple[int, dict]:
     """One run of the list `id` on `arguments`' `args` by `verity run` (`deployment`, of the configuration `config`),
     every role in a process of its own meeting the others over loopback TCP -> its exit code, and each role's run
     summary (`RunResult.summary`)."""
-    config, bindings = deployment(id, args, phase, out, config)
+    config, bindings = deployment(id, args, phase, out, config, devices)
     state = out / "state"
     rc = R.run_main([str(config), "--here", "--bindings", str(bindings), "--state", str(state)])
     summaries = {}
@@ -432,7 +447,8 @@ def main(argv: list[str] | None = None) -> int:
             policy = auditor(id, a.config)[SC.INFERENCE_ONLY]
             epoch = (served(a.served, kept_of(out / VERIFIER_STATE), policy) if a.served else
                      phase(out, out / VERIFIER_STATE if a.apart else None, policy, a.interleaved))
-            args = arguments(id, epoch)
+            devices = out / DEVICES if a.apart and id == ONSITE else None
+            args = arguments(id, epoch, devices, a.config)
         except TM.Missing as e:
             print(f"lists: {e}", file=sys.stderr)
             return 1
@@ -442,7 +458,7 @@ def main(argv: list[str] | None = None) -> int:
         seconds["build"] = clock() - t
         t = clock()
         if a.apart:
-            rc, summaries = run_apart(id, args, epoch, out, a.config)
+            rc, summaries = run_apart(id, args, epoch, out, a.config, devices)
             outcomes = {p: s["outcomes"][p] for p, s in summaries.items()}
             ok = rc == 0 and outcomes.get("verifier") == ACCEPT
         else:

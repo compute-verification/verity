@@ -27,6 +27,7 @@ Not yet: PoUS runs at the small point's 128-byte blocks, since the registered po
 | `inside` | the same, the `n` entries in one run inside (`one`), or in ten runs inside one after another (`ten`) | n = 100, 1,000, 10,000 |
 | `pous` | ten runs: accepted, and the median, slowest tenth and slowest of each answer's `receipt_ns - send_ns` | onsite_full's 320 challenges, 8 warm-ups, `period.LIMIT_NS` |
 | `wipe` | accepted or the refusal's name, the wall time, the fill's bytes a second | 2,152 reads of 20 ms, 2^20 labels |
+| `wipe-devices` | the same, the prover's device `wipe_device` over host memory (`wipe_store.HostMemory`) | 2,152 reads of 20 ms, 2^24 labels (1 GiB) in messages of the spec's largest chunk |
 | `p2` | accepted or the refusal's name, the wall time | `p2_parties.SESSION` |
 | `p2-devices` | the same, P2's run on the devices a deployment binds (`p2_device` over the adapter's store, `loop_device`'s pinned key) | `p2_parties.SESSION`, a store of 4 blocks |
 
@@ -40,7 +41,7 @@ Fixed for every measure: the verifier and the memory attester in this process, t
 - From the workload: nothing; each run's store and statement are the memory tests'.
 - From the configuration: nothing, none is read; each run's parameters and capabilities are `run.py`'s, on the live or
   simulated transport.
-- It gives: one JSON object, `move`, `inside`, `pous`, `wipe`, `p2` and `p2-devices`; under `--guard`, exit 0 where each run is
+- It gives: one JSON object, `move`, `inside`, `pous`, `wipe`, `wipe-devices`, `p2` and `p2-devices`; under `--guard`, exit 0 where each run is
   accepted and each party sent the model's messages.
 
 ## Try it

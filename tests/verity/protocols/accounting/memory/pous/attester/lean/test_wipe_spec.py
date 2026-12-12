@@ -14,7 +14,6 @@ from __future__ import annotations
 import json
 import re
 import shutil
-import tempfile
 from collections import Counter
 from pathlib import Path
 
@@ -42,14 +41,14 @@ LATE_REFUSED = "the memory attester signed its record of a late answer"
 AUDIT = bytes(range(64))
 
 
-def session_log() -> mc.SessionLog:
-    """A memory attester's session log of its own, with no id used."""
-    path = Path(tempfile.mkdtemp()) / "sessions"
+def session_log(tmp: Path) -> mc.SessionLog:
+    """A memory attester's session log of its own under `tmp`, with no id used."""
+    path = tmp / "sessions"
     mc.SessionLog.create(path)
     return mc.SessionLog(path)
 
 
-def one_run(limit_ns: int):
+def one_run(tmp_path: Path, limit_ns: int):
     """One run of `K` reads of a fill of `LABELS` labels within `limit_ns`: the run and the spec."""
     spec = loop.Hosted.of((str(D.build(M.PACKAGE, "wipe-protocol-test")), "spec"), ADAPTIVE)
     p = sw.WipeParams(LABELS, K, 1, limit_ns, (("gpu", LABELS * sw.LABEL_BYTES),))
@@ -63,12 +62,12 @@ def one_run(limit_ns: int):
     r = run(config, spec.parties, "simulated", None, protocols={spec.id: loop.protocol(spec)}, seed=b"wipe spec",
             authenticate=False, capabilities={"prover": {"programs": {TEST_ID: wipe_prover.programs(p)},
                                                          "given": loop.adaptive(statement, b"")},
-                                              ATTESTER: {"programs": {TEST_ID: mc.programs(signer, session_log())}}})
+                                              ATTESTER: {"programs": {TEST_ID: mc.programs(signer, session_log(tmp_path))}}})
     return r, spec
 
 
-def test_one_honest_run_is_accepted() -> None:
-    r, spec = one_run(ROUND_TRIP_NS + 1_000_000)
+def test_one_honest_run_is_accepted(tmp_path) -> None:
+    r, spec = one_run(tmp_path, ROUND_TRIP_NS + 1_000_000)
     assert spec.parties == ("prover", ATTESTER, "verifier")
     assert r.status == "completed", r.outcomes
     assert r.outcomes["verifier"] == {"outcome": {"bit": True, "reason": None}, "refused": None}
@@ -78,8 +77,8 @@ def test_one_honest_run_is_accepted() -> None:
                     ("prover", ATTESTER): 1 + K, ("prover", "verifier"): 1 + 1, (ATTESTER, "verifier"): 2}
 
 
-def test_a_label_past_the_limit_is_signed_late_and_refused_by_name() -> None:
-    r, _ = one_run(ROUND_TRIP_NS - 1_000_000)
+def test_a_label_past_the_limit_is_signed_late_and_refused_by_name(tmp_path) -> None:
+    r, _ = one_run(tmp_path, ROUND_TRIP_NS - 1_000_000)
     assert r.status == "refused" and r.outcomes["verifier"]["refused"] == "rejected", r.outcomes
     assert r.outcomes[ATTESTER]["refused"] is None, r.outcomes
     said = [json.loads(e.data) for e in r.transcripts["verifier"] if e.dir == "record" and e.kind == "output"]

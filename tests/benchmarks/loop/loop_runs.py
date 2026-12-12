@@ -1,7 +1,9 @@
 """The memory specs' runs the loop's benchmark (`benchmarks/loop/run.py`) makes, each a `Run` of `RUNS` with its sizes,
 the spec, the run's configuration, its statement and what each party's machine gives it: PoUS's run (`PousVerifier.RunSpec`), the
-wipe's (`MemoryAttester.WipeSpec`) and PoUB's P2 run (`Poub.P2RunSpec`), under the test signers' schemes, and P2's run
-on the devices a deployment binds (`p2-devices`: `p2_device` over the adapter's store, `loop_device`). The benchmark
+wipe's (`MemoryAttester.WipeSpec`) and PoUB's P2 run (`Poub.P2RunSpec`), under the test signers' schemes, the wipe's on
+its device over host memory (`wipe-devices`: `wipe_device` over a `wipe_store.StoreProver`, its served fill 1 GiB in
+messages of the spec's largest chunk), and P2's run on the devices a deployment binds (`p2-devices`: `p2_device` over
+the adapter's store, `loop_device`). The benchmark
 loads it by file; the prover's process (`verity.runtime.process`) imports it by name and reads the run it is in from
 `ENV`, whose protocol is the module's `PROTOCOL`. Each spec is served with its statement said in the run
 (`adaptive`)."""
@@ -209,6 +211,14 @@ def _wipe_capabilities(case: Case, party: str) -> dict[str, Any]:
     return {"programs": {case.id: {**programs, "ack": acked}}}
 
 
+def _wipe_devices_capabilities(case: Case, party: str) -> dict[str, Any]:
+    from verity.protocols.accounting.memory.pous.prover import wipe_device, wipe_store
+    if party != "prover":
+        return _wipe_capabilities(case, party)
+    store = wipe_store.StoreProver(_wipe_params(case.size), wipe_store.HostMemory())
+    return {"programs": {case.id: wipe_device.programs(store)}}
+
+
 def _p2():
     _paths()
     return _module("loop_p2_run_spec", MEMORY / "poub/verifier/lean/test_p2_run_spec.py")
@@ -346,6 +356,9 @@ RUNS: tuple[Run, ...] = (
     Run("wipe", lambda: {"labels": 1 << 20, "chunk": 1 << 14, "reads": 2_152, "limit_ns": 20_000_000},
         lambda: {"labels": 4, "chunk": 3, "reads": 3, "limit_ns": 3_000_000},
         wipe, _wipe_capabilities, fill=True),
+    Run("wipe-devices", lambda: {"labels": 1 << 24, "chunk": 1 << 14, "reads": 2_152, "limit_ns": 20_000_000},
+        lambda: {"labels": 4, "chunk": 3, "reads": 3, "limit_ns": 3_000_000},
+        wipe, _wipe_devices_capabilities, fill=True),
     Run("p2", _p2_session, _p2_session, p2, _p2_capabilities),
     Run("p2-devices", _p2_session, _p2_session, p2_devices, _p2_devices_capabilities),
 )
