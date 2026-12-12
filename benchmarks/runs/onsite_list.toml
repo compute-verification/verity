@@ -32,7 +32,7 @@ gamma = 22
 
 [params."verity/pous/p2/v4/run"]
 point = {k = 8, limit_ns = 3000000, params = {blocks_per_segment = 3, c0 = 21065, segments = 3, w = 16448}}
-warmups = 1
+warmups = 8
 
 [params."verity/pouw/pearl-plus/v1".after]
 epoch = 0
