@@ -4,9 +4,11 @@ from its id (`verity.build.build`), every party on the runtime's one loop, on a 
 parameters; prints one JSON line (the list's id, each party's outcome, the seconds of each stage) and exits 0 where the
 verifier's bit is accept. With `--apart`, the run is `verity run`'s (`verity_cli.run.run_main`) of the list's
 configuration in `benchmarks/runs/` with the bindings written here (`deployment`): each party, and each subparty, in a
-process of its own, the processes meeting over loopback TCP, on real clocks and the operating system's coins.
+process of its own, the processes meeting over loopback TCP, on real clocks and the operating system's coins. With
+`--by-machine`, the same bindings split by machine (`machine_bindings`) run as one `verity run --on MACHINE` for each
+machine, all on this host.
 
-    verity bench lists remote|onsite [--out DIR] [--apart] [--served D] [--config FILE]
+    verity bench lists remote|onsite [--out DIR] [--apart | --by-machine] [--served D] [--config FILE]
 """
 from __future__ import annotations
 
@@ -16,6 +18,9 @@ import functools
 import importlib.util
 import io
 import json
+import os
+import socket
+import subprocess
 import sys
 import tempfile
 import time
@@ -77,6 +82,10 @@ LOOPBACK = "127.0.0.1:0"
 DEVICES = "memory"
 #: under `--apart`, the device file `deployment` writes for each party (`capabilities`), by the party's name
 DEVICE = "device-{}.json"
+#: under `--by-machine`, the directory of each machine's files (`machine_bindings`), from the epoch's directory
+MACHINES = "machines"
+#: `verity` as a program, as its console script calls it (`verity_cli:main`)
+VERITY = (sys.executable, "-c", "import sys; from verity_cli import main; sys.exit(main())")
 clock = time.monotonic
 
 
@@ -415,11 +424,86 @@ def run_apart(id: str, args: tuple[list, dict], phase: tuple, out: Path, config:
     config, bindings = deployment(id, args, phase, out, config, devices)
     state = out / "state"
     rc = R.run_main([str(config), "--here", "--bindings", str(bindings), "--state", str(state)])
-    summaries = {}
+    return rc, summaries(state)
+
+
+def summaries(state: Path) -> dict[str, dict]:
+    """Each role's run summary (`RunResult.summary`), the last line of its log in `verity run`'s state `state`."""
+    out = {}
     for f in sorted((state / "logs").glob("*.out")):
         if lines := f.read_text().strip().splitlines():
-            summaries[f.stem] = json.loads(lines[-1])
-    return rc, summaries
+            out[f.stem] = json.loads(lines[-1])
+    return out
+
+
+def free_ports(n: int) -> list[int]:
+    """`n` loopback ports free now, each bound at once and closed."""
+    held = [socket.create_server(("127.0.0.1", 0)) for _ in range(n)]
+    ports = [s.getsockname()[1] for s in held]
+    for s in held:
+        s.close()
+    return ports
+
+
+def machine_bindings(config: Path, bindings: Path, out: Path) -> dict[str, tuple[Path, Path]]:
+    """`deployment`'s configuration `config` and bindings `bindings`, every machine on this host, split by machine into
+    a directory of its own under `out` -> each machine's configuration and bindings. Each role is at a free loopback port
+    and has a key made here, bound on its machine by the key and elsewhere by its public half; a machine's bindings
+    name no file bound for a party elsewhere. A file `bindings` binds for parties on two machines is refused."""
+    cfg = K.parse(config.read_text())
+    bound, at = R.list_bindings(bindings, cfg), R.placed(cfg)
+    owner: dict[str, str] = {}
+    for p, t in bound["party"].items():
+        for f in [t[k] for k in ("data", "state") if k in t] + [s["data"] for s in t.get("subparties", {}).values()
+                                                                 if "data" in s]:
+            _need(owner.setdefault(f, at[p]) == at[p], f"{bindings} binds {f} for parties on {owner[f]} and {at[p]}")
+    roles = R.list_roles(cfg, bound)
+    address = {r: f"127.0.0.1:{port}" for r, port in zip(roles, free_ports(len(roles)), strict=True)}
+    for p in cfg["party"]:
+        p["address"] = address[p["name"]]
+    machines = {m: out / m for m in dict.fromkeys(at.values())}
+    for m, d in machines.items():
+        R.run_keys(d, [r for r, x in roles.items() if x["machine"] == m])
+    made = {}
+    for m, d in machines.items():
+        def rel(f: str) -> str:
+            return os.path.relpath(f, d)
+
+        def key(r: str) -> str:
+            if roles[r]["machine"] == m:
+                return f"parties/{r}/key.json"
+            (half := d / "public" / r / "key.json").parent.mkdir(parents=True, exist_ok=True)
+            half.write_bytes((machines[roles[r]["machine"]] / "public" / r / "key.json").read_bytes())
+            return f"public/{r}/key.json"
+
+        def own(t: dict) -> list[str]:
+            return ([f'device = "{t["device"]}"'] if "device" in t else []) + \
+                [f"{k} = {json.dumps(rel(t[k]))}" for k in ("data", "state") if k in t]
+
+        (d / "params.json").write_bytes(Path(bound["params"]).read_bytes())
+        lines = ['params = "params.json"', f"path = {json.dumps([rel(p) for p in bound['path']])}"]
+        for p in at:
+            t, here = bound["party"].get(p, {}), at[p] == m
+            lines += ["", f"[party.{p}]", *(own(t) if here else []), f'key = "{key(p)}"']
+            for sub, s in t.get("subparties", {}).items():
+                lines += ["", f"[party.{p}.subparties.{sub}]", f'address = "{address[sub]}"',
+                          f"runs = {json.dumps(s['runs'])}", f'key = "{key(sub)}"', *(own(s) if here else [])]
+        (mine := d / config.name).write_text(K.render(cfg))
+        (d / "bindings.toml").write_text("\n".join(lines) + "\n")
+        made[m] = (mine, d / "bindings.toml")
+    return made
+
+
+def run_by_machine(id: str, args: tuple[list, dict], phase: tuple, out: Path, config: Path | None = None,
+                   devices: Path | None = None) -> tuple[dict[str, int], dict]:
+    """One run of the list `id` on `arguments`' `args` as one `verity run --on MACHINE` for each machine its
+    configuration names (`machine_bindings` over `deployment`'s files), all started at once on this host, each with its
+    own state, the roles meeting over loopback TCP -> each machine's exit code, and each role's run summary."""
+    each = machine_bindings(*deployment(id, args, phase, out, config, devices), out / MACHINES)
+    children = {m: subprocess.Popen([*VERITY, "run", str(c), "--on", m, "--bindings", str(b), "--state",
+                                     str(c.parent / "state")], cwd=ROOT) for m, (c, b) in each.items()}
+    codes = {m: child.wait() for m, child in children.items()}
+    return codes, {r: s for c, _ in each.values() for r, s in summaries(c.parent / "state").items()}
 
 
 def accepted(r: RunResult) -> bool:
@@ -430,7 +514,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("list", choices=sorted(NAMES))
     ap.add_argument("--out", type=Path, help="where the epoch's files are written (default: a temporary directory)")
-    ap.add_argument("--apart", action="store_true", help="each party in a process of its own, over loopback TCP")
+    how = ap.add_mutually_exclusive_group()
+    how.add_argument("--apart", action="store_true", help="each party in a process of its own, over loopback TCP")
+    how.add_argument("--by-machine", action="store_true", help="as --apart, by one `verity run --on MACHINE` for each "
+                     "machine the configuration names, each with its own bindings and state")
     ap.add_argument("--served", type=Path, metavar="D", help="the epoch served in the serve directory D, in the served "
                     "layout (`served`), whose run before serving left the verifier's state in OUT/verifier (with --out)")
     ap.add_argument("--config", type=Path, metavar="FILE", help="the list's configuration, whose auditor's parameters "
@@ -438,7 +525,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.served and not a.out:
         ap.error("--served reads the verifier's state the run before serving left in OUT/verifier: give --out")
-    id, seconds = NAMES[a.list], {}
+    id, seconds, apart, codes = NAMES[a.list], {}, a.apart or a.by_machine, None
     with contextlib.ExitStack() as stack:
         out = a.out or Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="lists-")))
         out.mkdir(parents=True, exist_ok=True)
@@ -446,8 +533,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             policy = auditor(id, a.config)[SC.INFERENCE_ONLY]
             epoch = (served(a.served, kept_of(out / VERIFIER_STATE), policy) if a.served else
-                     phase(out, out / VERIFIER_STATE if a.apart else None, policy))
-            devices = out / DEVICES if a.apart and id == ONSITE else None
+                     phase(out, out / VERIFIER_STATE if apart else None, policy))
+            devices = out / DEVICES if apart and id == ONSITE else None
             args = arguments(id, epoch, devices, a.config)
         except TM.Missing as e:
             print(f"lists: {e}", file=sys.stderr)
@@ -457,16 +544,20 @@ def main(argv: list[str] | None = None) -> int:
         protocol = built(id)
         seconds["build"] = clock() - t
         t = clock()
-        if a.apart:
-            rc, summaries = run_apart(id, args, epoch, out, a.config, devices)
-            outcomes = {p: s["outcomes"][p] for p, s in summaries.items()}
+        if apart:
+            if a.by_machine:
+                codes, each = run_by_machine(id, args, epoch, out, a.config, devices)
+                rc = next((c for c in codes.values() if c), 0)
+            else:
+                rc, each = run_apart(id, args, epoch, out, a.config, devices)
+            outcomes = {p: s["outcomes"][p] for p, s in each.items()}
             ok = rc == 0 and outcomes.get("verifier") == ACCEPT
         else:
             r = run_list(id, protocol, args)
             outcomes, ok = r.outcomes, accepted(r)
         seconds["run"] = clock() - t
-    print(json.dumps({"list": id, "outcomes": outcomes, "seconds": {k: round(v, 1) for k, v in seconds.items()}},
-                     default=str))
+    print(json.dumps({"list": id, "outcomes": outcomes, **({"machines": codes} if codes is not None else {}),
+                      "seconds": {k: round(v, 1) for k, v in seconds.items()}}, default=str))
     return 0 if ok else 1
 
 

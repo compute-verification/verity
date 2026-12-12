@@ -53,6 +53,9 @@ made at its α and Γ, and every other entry's epoch is held to them, a value ma
   with a key it makes for the run, the processes meeting over loopback TCP, authenticated, on real clocks; the same
   bindings run the committed file by hand (`verity run benchmarks/runs/remote_list.toml --here --bindings
   OUT/bindings.toml`).
+- With `--by-machine`, those bindings split by machine (`run.py`'s `machine_bindings`, in `OUT/machines/MACHINE/`:
+  the configuration at free loopback ports, its bindings, `params.json`, its roles' keys and every other role's public
+  half), run as one `verity run CONFIG --on MACHINE` for each machine, started together, each with its own state.
 - It gives: each party's outcome and the seconds of the phase, the build and the run; exit 0 where the verifier's bit is
   accept.
 
@@ -63,7 +66,9 @@ verity bench lists remote [--out DIR]
 verity bench lists onsite
 verity bench lists remote --apart
 verity bench lists onsite --apart
+verity bench lists onsite --by-machine
 verity bench lists remote --apart --out DIR --served D
 ~~~
 
-One JSON line: `list`, `outcomes` (the verifier's `{"bit": true, "reason": null}` where it accepts) and `seconds`.
+One JSON line: `list`, `outcomes` (the verifier's `{"bit": true, "reason": null}` where it accepts), with
+`--by-machine` `machines` (each machine's exit code), and `seconds`.
