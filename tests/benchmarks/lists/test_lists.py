@@ -94,6 +94,18 @@ def test_the_policys_parameters_come_off_the_division_only_for_a_window_the_run_
     assert "--from-division" in capsys.readouterr().err
 
 
+def test_spots_parameters_that_name_no_outputs_state_none_and_any_other_key_left_out_is_refused():
+    """A window chained after a record it takes no value of leaves `outputs` out of SPOT's parameters, and the list
+    takes it from the statement all the same."""
+    takes = L.hosted(L.REMOTE).ask("takes")[L.SC.SAMPLED]
+    params = {key: key for key in takes if key != "outputs"} | {"delta": "1/2"}
+    (own,), said = L.taken(L.REMOTE, [L.SC.SAMPLED], [params])
+    assert own == {"delta": "1/2"} and said[takes["outputs"]] == {}
+    assert said == {name: key for key, name in takes.items() if key != "outputs"} | {takes["outputs"]: {}}
+    with pytest.raises(RuntimeError, match="its parameters state no program, which the list takes as program"):
+        L.taken(L.REMOTE, [L.SC.SAMPLED], [{k: v for k, v in params.items() if k != "program"}])
+
+
 @OPT_IN
 def test_remotes_list_accepts_one_honest_run(phase):
     _accepted(L.REMOTE, phase)
