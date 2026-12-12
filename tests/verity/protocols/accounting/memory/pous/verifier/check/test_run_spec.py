@@ -1,6 +1,7 @@
 """PoUS's run as a spec on the runtime (`PousVerifier.RunSpec`, which `pous-run-protocol spec` hosts, here under the
 test signers' schemes): the prover, the memory attester and the verifier each ask the Lean loop for their moves. The
-prover's device holds the store, set up before the run under the verifier's salt (`period_prover.setup_store`), and
+prover's device holds the store that a run of the setup's spec left before it (`test_setup_spec.set_up`), whose
+verifier's kept setup is the run's `setup` parameter, and
 the attester's the signing key, and the prover says the statement first (`Core.Hosted.asAdaptive`) (`period_prover.programs`, `memory_attester.programs`); every other byte is Lean's. One
 honest run at a small point, on what that setup published, is accepted by the run's check, on the statement that says
 what the check publishes, and the record the attester signed has its own clock's readings: each block reached it one
@@ -19,6 +20,7 @@ from pathlib import Path
 import pytest
 import verity_difftest as D
 from test_run import LEAN, M
+from test_setup_spec import set_up
 
 from verity.protocols.accounting.memory.pous.attester import memory_attester as mc
 from verity.protocols.accounting.memory.pous.prover import period_prover
@@ -52,8 +54,8 @@ def one_run(tmp_path: Path, limit_ns: int):
     spec = loop.Hosted.of((str(D.build(LEAN, "pous-run-protocol")), "--test", "spec"), ADAPTIVE)
     point = period.point_for(len(STORE), period.W, period.C0, k=K, limit_ns=limit_ns)
     signer = M.test_signer(M.SECRETS[0], 2, 1)
-    held = period_prover.setup_store(STORE, b"the verifier's secret", point)
-    params = {"audit": AUDIT.hex(), "point": period.point_json(point), "setup": held.published.to_json(),
+    held, published = set_up(STORE, point)
+    params = {"audit": AUDIT.hex(), "point": period.point_json(point), "setup": published,
               "trusted": [signer.public_key.hex()], "warmups": WARMUPS}
     statement = {"profile": period.profile(point), "public": period.certify(point)}
     config = {"protocol": spec.id, "params": {"params": params},
