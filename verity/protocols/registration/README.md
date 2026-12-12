@@ -1,13 +1,14 @@
 # Registration
 
-The accounting protocol that runs once, before any challenge: a deployment's registration log and its check.
+The protocol that runs once, before any challenge, beside the accounting layer: a deployment's registration log and its
+check.
 Its Lean check is `verifier/lean/` (the Lake package `core_registration`: `RegistrationLog.lean`, and the
 `core-registration` executable, `RegistrationLog/Main.lean`), on the interface every core protocol implements
 (`../interface/`), and its Python verifier, until the Lean replaces it, is `verifier/registration.py`. The package
 also holds registration's check on the Site (`RegistrationLog/SiteCheck.lean`: each site entry's checks and refusal,
 the inventory a log is held to, the log's head and its check, over the Site, `../../site/lean/CoreSite.lean`),
 with their guards (`RegistrationLog/SiteV2Guards.lean`), and serves the Site's port (`site-difftest`, `RegistrationLog/SiteDifftest.lean`), which its suite
-(`verifier/lean/tests/test_site_difftest.py`) holds to `verity.site.device`.
+(`tests/verity/protocols/registration/verifier/lean/test_site_difftest.py`) holds to `verity.site.device`.
 
 ## The registration log (`verifier/lean/RegistrationLog.lean`)
 
