@@ -45,7 +45,7 @@ from verity.protocols.accounting.memory.pous.prover import served as pous_served
 from verity.protocols.accounting.memory.pous.verifier import period
 from verity.protocols.accounting.memory.pous.verifier import setup as pous_setup
 from verity.protocols.accounting.memory.pous.verifier.schemes.p2 import POINT, P2Params
-from verity.protocols.accounting.memory.poub.verifier import ledger, p2_case, p2_lean
+from verity.protocols.accounting.memory.poub.verifier import ledger, p2, p2_case, p2_lean, p2_parties
 from verity.protocols.accounting.memory.poub.prover.p2_stage import bandwidth as BW
 from verity.commitments import advice
 from verity.commitments.identity import canonical_json_bytes
@@ -238,8 +238,8 @@ def _deployment(key: str, bw: str | None = BW_KEY) -> dict:
     scheme = "lms-sha512/n64-w1-h20/v0"
     pins = [{"key-sha512": key, "party": "memory-challenger", "protocol": "pous", "scheme": scheme}]
     if bw is not None:
-        pins.append({"key-sha512": bw, "party": BW.p2_parties.CLOSER_PARTY,
-                     "protocol": BW.p2_parties.COMPONENT, "scheme": scheme})
+        pins.append({"key-sha512": bw, "party": p2.CLOSER_PARTY,
+                     "protocol": p2.COMPONENT, "scheme": scheme})
     return {"configuration": CONF, "committed": frozenset({CONF}), "pins": pins}
 
 
@@ -976,7 +976,7 @@ def test_the_bandwidth_audit_beside_storage_not_saying_whether_it_keeps_a_weight
 def test_the_held_sessions_request_is_the_auditors_session():
     """The held session requests, by default, the session the auditor's party holds every request to
     (`p2_parties.SESSION`), so V3's served run is never refused for its parameters."""
-    assert SP.BW.request(NODE.encode()) == BW.p2_parties.request_of(NODE.encode(), **BW.p2_parties.SESSION)
+    assert SP.BW.request(NODE.encode()) == p2.request_of(NODE.encode(), **p2.SESSION)
     assert (BW.WINDOWS, BW.PASSES, BW.SAMPLES, BW.WINDOW_S, BW.DEADLINE_S) == (6, 4, 1024, 20.0, 1.0)
     assert SP.BW.session == {"windows": 6, "passes": 4, "samples": 1024, "window_s": 20.0, "deadline_s": 1.0}
 
@@ -1024,7 +1024,7 @@ def test_the_bandwidth_session_is_over_the_store_pous_held_its_case_private_and_
         assert stat.S_IMODE((private / f).stat().st_mode) == 0o600
     pous_case = json.loads((s.private / "case.json").read_text())
     assert case == p2_case.storing(case, pous_case) and case["params"]["store_root"] == published["root"]
-    toy = BW.p2_parties.request_of(NODE.encode(), windows=2, passes=2, samples=4, window_ns=10 ** 6,
+    toy = p2.request_of(NODE.encode(), windows=2, passes=2, samples=4, window_ns=10 ** 6,
                                     deadline_ns=10 ** 6)
     assert case["params"]["request"] == toy and own["verdict"] == "accept"
     session = json.loads((private / "session.json").read_text())["answer"]
@@ -1033,12 +1033,12 @@ def test_the_bandwidth_session_is_over_the_store_pous_held_its_case_private_and_
                                                      "verdict": "undecided"}
     lean, = p2_case.serve(case_exe, [case])
     why = "; ".join(f"the request's {k} is not the auditor's ({toy[k]}, not {v})"
-                    for k, v in BW.p2_parties.SESSION.items())
+                    for k, v in p2.SESSION.items())
     assert lean == own | {"profile": None, "public": None, "reason": f"the request is refused: {why}", "verdict": "reject"}
     assert own["commitment"] == p2_case.digest(case).hex() and own["profile"]["units"] == 2
     kept = tmp_path / "parties" / "bw" / "private"
-    assert (kept / BW.p2_parties.CASE_DIGESTS).read_text().splitlines() == [BW.p2_parties.case_digest(case)]
-    assert sorted(p.name for p in kept.iterdir()) == [BW.p2_parties.CASE_DIGESTS]
+    assert (kept / p2_parties.CASE_DIGESTS).read_text().splitlines() == [p2_parties.case_digest(case)]
+    assert sorted(p.name for p in kept.iterdir()) == [p2_parties.CASE_DIGESTS]
     assert sorted(p.name for p in (tmp_path / "parties" / "bw").iterdir()) == ["private"]
 
     assert {k: v for k, v in bw["public"].items() if k not in ("gamma", "r_bytes_per_s")} == own["public"]
@@ -1241,14 +1241,14 @@ def test_a_bandwidth_lean_that_refuses_the_case_undecoded_is_the_answer(register
 
 
 COLLECT = 'python benchmarks/pous/served_piece.py collect-bandwidth --serve-dir "$1" --window "$2" --out "$3"'
-HELD_ANSWER = {"commitment": "ab" * 64, "protocol": BW.p2_parties.PROTOCOL, "reason": None, "verdict": "accept",
+HELD_ANSWER = {"commitment": "ab" * 64, "protocol": p2.PROTOCOL, "reason": None, "verdict": "accept",
                "public": {"eps": "1/1099511627776", "gamma": "1/2", "q_bytes": 8224, "r_bytes_per_s": 1000,
                           "span_ns": 16448},
                "profile": {"delta": "1/1099511627776", "draws": [0], "receipts": 1, "wrong": 0, "units": 1,
                            "scope": "beside the served window"}}
 #: the record's bandwidth row of `HELD_ANSWER`, byte for byte as the composed run reads it
 HELD_ROW = {"answer": HELD_ANSWER, "commitment": "ab" * 64, "delta": "1/1099511627776", "epsilon": None,
-            "owner": "memory-accounting", "protocol": BW.p2_parties.PROTOCOL, "quantity": HELD_ANSWER["public"],
+            "owner": "memory-accounting", "protocol": p2.PROTOCOL, "quantity": HELD_ANSWER["public"],
             "reason": None, "runs": [], "verdict": "accept"}
 
 
