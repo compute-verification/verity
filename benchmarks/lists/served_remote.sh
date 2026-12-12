@@ -17,6 +17,8 @@
 set -euo pipefail
 TREE=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd); cd "$TREE"
 ROW=${ROW:-llama32-1b__bf16__h200__tp1__b4__i256__o32__mixed__greedy__bi-eager} TOOLKIT=${TOOLKIT:-13.0}
+# one interpreter for both serves: the venv served_spec.sh takes
+PY=${PY:-${VERITY_BENCH_VENV:-/workspace/cp/venv312}/bin/python}
 # the window's sampling design, the auditor's: its record registers it and its audit names it; no printed line holds it
 SAMPLING_DESIGN=${SAMPLING_DESIGN:-rate:1/3481648}
 DESIGN="(the registered sampling design)"
@@ -44,7 +46,7 @@ records=("$D"/pearlplus/w*/registration.json)
   || { say "FAILED (a): ${#records[@]} window records of Pearl+'s under its serve directory, not one"; exit 1; }
 W=${records[0]}
 
-ROW=$ROW TOOLKIT=$TOOLKIT SAMPLING_DESIGN=$SAMPLING_DESIGN SR=$S/window SERVED=$D PREVIOUS_RECORD=$W OUT=$OUT/window \
+PY=$PY ROW=$ROW TOOLKIT=$TOOLKIT SAMPLING_DESIGN=$SAMPLING_DESIGN SR=$S/window SERVED=$D PREVIOUS_RECORD=$W OUT=$OUT/window \
   bash adapters/vllm/tools/served_run/h100_smoke.sh \
   || { say "FAILED (b): the window's serve and commit (h100_smoke.sh, above)"; exit 1; }
 windows=("$D"/v3c-w*/window)
