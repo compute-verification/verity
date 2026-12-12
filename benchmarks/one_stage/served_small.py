@@ -63,11 +63,12 @@ def write(d: Path, built: tuple[Any, Any], run_inputs: bool, rule: str = RULE, p
     registered entries the verifier pins before the run, ``d / "registered.json"`` (the audit's ``--registered``) ->
     its members."""
     from verity.circuits.codec import program_digest
-    from verity.protocols.accounting.network.prover import scan_state_rows as SR
+    from verity.protocols.run import schemes
     from verity_vllm.program.predict import scan_state as SS
     from verity_vllm.program.predict import window_record as WREC
     from verity_vllm.program.predict import window_rows as WR
 
+    SR = schemes.catalog("network-attester", "scan_state_rows")
     w, cls = built
     low = dataclasses.replace(w.low, circuit=dataclasses.replace(w.low.circuit, run_inputs=True)) if run_inputs else w.low
     heads = [([occ, lp, *ids], m) for occ, lp, m, ids in lanes(cls)]
