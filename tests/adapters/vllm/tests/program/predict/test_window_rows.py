@@ -12,7 +12,8 @@ import json
 import os
 import re
 from dataclasses import dataclass, replace
-from typing import Any
+from collections.abc import Callable
+from typing import Any, NamedTuple
 
 import numpy as np
 import torch
@@ -119,27 +120,53 @@ class Unserved:
         return None
 
 
-def unserved_slots(low, state, weights) -> list[WR.Slot]:
+def unserved_slots(low, state, weights, cls=CLASS) -> list[WR.Slot]:
     """Each of ``low``'s Programs' `Slot` of its lane's row (`scan_slots`), every node computed (`Unserved`)."""
-    return [WR.Slot(P.fn, CLASS, row, weights, Unserved(row[1], P.positions))
+    return [WR.Slot(P.fn, cls, row, weights, Unserved(row[1], P.positions))
             for P, (row, _) in zip(low.programs, WR.scan_slots(low, state))]
 
 
-def _window(config=S.TINY, grain=GRAIN):
-    """The served circuit lowered (`REQUESTS`), its weights, its registered values (each weight's parameter under fresh
-    salts, and the scan state's, `STATE` committed as a stand-in for the network attester's, in ``row/v2`` rows as the
-    scan's units commit their state rows, as `Rows` and `Window` take them) and each request's `Slot` of its lane's row
-    (`scan_slots`), every node computed."""
-    low = WC.lower(_registered(config), CLASS, None, grain, requests=REQUESTS)
-    fields = _weights(low.fn)
-    state = RV.Registered.commit(PROGRAM, SS.SCAN_STATE, STATE, [hm96_salt(bytes(32), 0, j) for j in range(len(STATE))],
-                                 schema=CR.SCHEMA_V2)
-    values = {**WW.weight_values(_registered(config), fields, None, grain, keep_rows=True), SS.SCAN_STATE: state}
+class ServedWindow(NamedTuple):
+    """A served window with no engine (`served_window`): its lowering, its weights' fields and their registered values,
+    the fields' reader `Slot` takes, its scan state rows and each request's `Slot`, every node computed."""
+    low: Any
+    fields: dict[str, np.ndarray]
+    values: dict[str, RV.Registered]
+    weights: Callable[[str, int, int], np.ndarray]
+    state: list[list[int]]
+    slots: list[WR.Slot]
+
+
+def served_window(lanes=LANES, config=S.TINY, cls=CLASS, grain=GRAIN, seed: int = 3) -> ServedWindow:
+    """The served circuit of ``lanes`` (bucket 0's lanes of ``cls``, each (occupancy, prompt length, max_tokens, ids)),
+    a request each occupied lane, lowered at ``config`` and ``grain``: weights drawn at ``seed``, each weight's parameter
+    under fresh salts, scan state rows whose every later bucket holds another request in each lane."""
+    reg = _registered(config)
+    requests = tuple(WC.Request(cls.anchor(k), cls.lane(k), lp, m) for k, (occ, lp, m, _ids) in enumerate(lanes) if occ)
+    low = WC.lower(reg, cls, None, grain, requests=requests)
+    fields = _weights(low.fn, seed)
+    later = state_row(cls.scan, [(1, 1, 1, [99] + [0] * (cls.prompt - 1))] * len(lanes))
+    state = [state_row(cls.scan, lanes)] + [later] * (cls.buckets - 1)
 
     def weights(label: str, lo: int, hi: int) -> np.ndarray:
         return fields[label][lo:hi]
 
-    return low, fields, values, weights, unserved_slots(low, STATE, weights)
+    return ServedWindow(low, fields, WW.weight_values(reg, fields, None, grain, keep_rows=True), weights, state,
+                        unserved_slots(low, state, weights, cls))
+
+
+def _state(rows) -> RV.Registered:
+    """``rows`` committed as a stand-in for the network attester's scan state, in ``row/v2`` rows as the scan's units
+    commit their state rows, as `Rows` and `Window` take them."""
+    return RV.Registered.commit(PROGRAM, SS.SCAN_STATE, rows, [hm96_salt(bytes(32), 0, j) for j in range(len(rows))],
+                                schema=CR.SCHEMA_V2)
+
+
+def _window(config=S.TINY, grain=GRAIN):
+    """The served circuit lowered (`REQUESTS`), its weights, its registered values (each weight's parameter and the scan
+    state's, `STATE`) and each request's `Slot` of its lane's row (`scan_slots`), every node computed."""
+    w = served_window(LANES, config, CLASS, grain)
+    return w.low, w.fields, {**w.values, SS.SCAN_STATE: _state(w.state)}, w.weights, w.slots
 
 
 @pytest.fixture(scope="module")
@@ -985,17 +1012,12 @@ class _Kept:
                            [a.tobytes() for a in outs]))
 
 
-def _rows(requests, lanes):
-    """The served circuit of ``requests`` at a scan state whose row at bucket 0 is ``lanes`` (`STATE`'s later rows), its
-    registered values and its `Rows` of every node computed."""
-    reg = _registered()
-    low = WC.lower(reg, CLASS, None, GRAIN, requests=requests)
-    rows_ = [state_row(CLASS.scan, lanes), *STATE[1:]]
-    fields = _weights(low.fn)
-    state = RV.Registered.commit(PROGRAM, SS.SCAN_STATE, rows_, [hm96_salt(bytes(32), 0, j) for j in range(len(rows_))],
-                                 schema=CR.SCHEMA_V2)
-    values = {**WW.weight_values(reg, fields, None, GRAIN, keep_rows=True), SS.SCAN_STATE: state}
-    return low, values, WR.Rows(low, unserved_slots(low, rows_, lambda label, lo, hi: fields[label][lo:hi]), values)
+def _rows(lanes, seed: int = 3):
+    """The served circuit of ``lanes`` (`served_window`) under weights drawn at ``seed``, its registered values and its
+    `Rows` of every node computed."""
+    w = served_window(lanes, seed=seed)
+    values = {**w.values, SS.SCAN_STATE: _state(w.state)}
+    return w.low, values, WR.Rows(w.low, w.slots, values)
 
 
 #: one request in lane 0 (a prompt of 3 keeping 1 output: 3 positions), lane 1 empty
@@ -1007,7 +1029,7 @@ def test_a_window_of_fewer_requests_than_slots_is_its_one_requests_rows():
     and its rows fill every unit of it once (`Rows` refuses otherwise) from that request's values: no slot for the lane
     that served nothing, whose collector and entry are in the request's slot, and no position past the request's end.
     `record` hands the window every unit."""
-    low, _values, rows = _rows((WC.Request(CLASS.anchor(0), CLASS.lane(0), 3, 1),), ONE)
+    low, _values, rows = _rows(ONE)
     assert len(low.programs) == 1 and low.programs[0].positions == 3 and len(low.fn.body.nodes) == 3 * NODES
     assert low.circuit.blocks.slots == 1
     kept = _Kept()
@@ -1026,7 +1048,7 @@ def test_a_window_of_fewer_requests_than_slots_commits(tmp_path):
     """The one-request window (`ONE`) closed and written as `prove_path`'s window commit writes it: its circuit of one
     Program commits, its registration naming its scan state. What the quick test above can't reach: `Window.close` and
     `Window.write` on a window not of the class's shape. Slow (minutes) for the close."""
-    low, values, rows = _rows((WC.Request(CLASS.anchor(0), CLASS.lane(0), 3, 1),), ONE)
+    low, values, rows = _rows(ONE)
     win = IF.Window(low.circuit, RUN, DESIGN, 64, registered=values, forms=WR.FORMS)
     win.supply()
     rows.record(win)
@@ -1038,13 +1060,7 @@ def test_a_window_of_fewer_requests_than_slots_commits(tmp_path):
 def _private(seed: int):
     """The window of `REQUESTS` (one advice) under weights drawn at ``seed``: its registered values and its `Rows`, every
     node computed. Two seeds give one circuit and two sets of private values."""
-    reg = _registered()
-    low = WC.lower(reg, CLASS, None, GRAIN, requests=REQUESTS)
-    fields = _weights(low.fn, seed)
-    state = RV.Registered.commit(PROGRAM, SS.SCAN_STATE, STATE, [hm96_salt(bytes(32), 0, j) for j in range(len(STATE))],
-                                 schema=CR.SCHEMA_V2)
-    values = {**WW.weight_values(reg, fields, None, GRAIN, keep_rows=True), SS.SCAN_STATE: state}
-    return low, values, WR.Rows(low, unserved_slots(low, STATE, lambda label, lo, hi: fields[label][lo:hi]), values)
+    return _rows(LANES, seed)
 
 
 def test_a_windows_labels_are_its_step_slot_and_form_alone():
