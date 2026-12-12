@@ -57,6 +57,9 @@ division is not known before it is committed.
   with a key it makes for the run, the processes meeting over loopback TCP, authenticated, on real clocks; the same
   bindings run the committed file by hand (`verity run benchmarks/runs/remote_list.toml --here --bindings
   OUT/bindings.toml`).
+- Onsite's, with `--apart` or `--by-machine`: the memory entries' store is the one a run of PoUS's setup's spec leaves
+  before the list's (`loop_devices.set_up`), and space's and bandwidth's `setup` is what that run's verifier
+  published, kept in `VERIFIER_STATE` too. Every other run's store is set up in Python.
 - With `--by-machine`, those bindings split by machine (`run.py`'s `machine_bindings`, in `OUT/machines/MACHINE/`:
   the configuration at free loopback ports, its bindings, `params.json`, its roles' keys and every other role's public
   half), run as one `verity run CONFIG --on MACHINE` for each machine, started together, each with its own state.

@@ -74,9 +74,8 @@ def entries() -> tuple[list[dict], dict[str, dict], str, dict, dict[str, dict], 
     return params, outputs, reg.root.hex(), {}, prover, dict.fromkeys(outputs, mc.programs(signer, log))
 
 
-#: the adapter's store on the devices: its scheme, the node it is registered under, and the auditor's coin its salt is
-#: derived from
-SCHEME, NODE, STORE_COIN = "p2-16448/v4", b"lists/node", bytes([0xA5]) * 32
+#: the adapter's store on the devices: its scheme and the node it is registered under
+SCHEME, NODE = "p2-16448/v4", b"lists/node"
 #: each entry's name in onsite's list, its spec's id, and its prover's device (a binding's ``module:attr``)
 DEVICES = {"space": (pous.PROTOCOL, "verity.protocols.accounting.memory.pous.prover.period_device:device"),
            "bandwidth": (p2_parties.ID, "verity.protocols.accounting.memory.poub.prover.p2_device:device"),
@@ -84,38 +83,37 @@ DEVICES = {"space": (pous.PROTOCOL, "verity.protocols.accounting.memory.pous.pro
 ATTESTER_DEVICE = "verity.protocols.accounting.memory.pous.attester.loop_device:device"
 
 
-def adapter_store(point: dict, path: Path):
+def adapter_store(point: dict, path: Path, state: Path | None = None):
     """The adapter's store (`weight_store.Store`) of one int8 tensor that fills every block of `point`, a PoUS point
-    as a configuration states it, encoded on the CPU (`weight_store.geometry` so narrowed while it encodes) and pickled
-    at `path`."""
+    as a configuration states it, as one run of the setup's spec before the list's leaves it (`loop_devices.set_up`:
+    the salt is the verifier's coin, and its device keeps what the setup published, in the state directory `state`
+    where it has one), pickled at `path`."""
     import pickle
-
-    import torch
+    import sys
 
     from verity.protocols.accounting.memory.pous.prover import weight_store
 
+    if str(ROOT) not in sys.path:
+        sys.path.append(str(ROOT))
+    from tests.verity.protocols.accounting.memory import loop_devices as L
+
     q = point["params"]
-    geometry = weight_store.geometry
-    narrow = dataclasses.replace(geometry(SCHEME), blocks_per_segment=q["blocks_per_segment"])
-    assert (narrow.w, narrow.c0) == (q["w"], q["c0"]), f"{SCHEME} is not at the point {q}"
+    narrow = weight_store.geometry(SCHEME)
+    assert (L.SCHEME, narrow.w, narrow.c0) == (SCHEME, q["w"], q["c0"]), f"{SCHEME} is not at the point {q}"
     n = (q["blocks_per_segment"] * q["segments"] - 1) * narrow.payload_bytes + 1
-    w = {"w": torch.randint(-128, 128, (n,), dtype=torch.int8, generator=torch.Generator().manual_seed(7))}
-    weight_store.geometry = lambda _scheme: narrow
-    try:
-        layout, commitment = weight_store.commit(SCHEME, w)
-        store = weight_store.encode(layout, w, commitment, weight_store.salt(STORE_COIN, commitment), "lists", None)
-    finally:
-        weight_store.geometry = geometry
+    store = L.set_up(L.weights(n), q["blocks_per_segment"], state, b"lists/setup")
     store.point = dataclasses.replace(store.point, k=point["k"], limit_ns=point["limit_ns"])
     assert pous.point_json(store.point) == point, f"the store is at {pous.point_json(store.point)}, not {point}"
     path.write_bytes(pickle.dumps(store))
     return store
 
 
-def on_devices(d: Path, tables: dict[str, dict]) -> tuple[list[dict], dict[str, dict], str]:
+def on_devices(d: Path, tables: dict[str, dict], state: Path | None = None) -> tuple[list[dict], dict[str, dict], str]:
     """`entries` on the devices a deployment binds, in `d`, at the configuration's parameters `tables` (by entry id) ->
-    each one's parameters, what each one's check publishes, and the store's root, hex. The store is the adapter's
-    (`adapter_store`); each memory role's device and its data are `d`'s ``bindings.json`` (role -> [module:attr, path]):
+    each one's parameters, what each one's check publishes, and the store's root, hex. The store is the adapter's,
+    set up by a run of the setup's spec (`adapter_store`, the verifier's state directory `state`), and space's and
+    bandwidth's ``setup`` is what that run's verifier published; each memory role's device and its data are `d`'s
+    ``bindings.json`` (role -> [module:attr, path]):
     a prover role's, its entry's `DEVICES` over the store or host memory, the prover's input not yet in its data; the
     memory attester's roles', `ATTESTER_DEVICE`, each in a device directory of its own (`device_dir`) under a key pinned
     for it, since such a key signs at its one leaf."""
@@ -129,7 +127,7 @@ def on_devices(d: Path, tables: dict[str, dict]) -> tuple[list[dict], dict[str, 
 
     P2 = R.module("p2_run_spec", POUB_TESTS / "test_p2_run_spec.py")
     d.mkdir(parents=True, exist_ok=True)
-    store = adapter_store(tables[pous.PROTOCOL]["point"], d / "store.pickle")
+    store = adapter_store(tables[pous.PROTOCOL]["point"], d / "store.pickle", state)
     reg = bandwidth.Held(store, NODE).registration
     keys, bindings = {}, {}
     for e, (id, device) in DEVICES.items():

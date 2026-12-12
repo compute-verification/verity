@@ -20,6 +20,7 @@ pytest.importorskip("torch")
 import verity_difftest as D
 from verity_difftest import settings as opt
 
+from verity.commitments.domains import POUS_P2_SETUP as SETUP
 from verity.runtime import loop
 from verity.runtime.runner import run
 
@@ -130,12 +131,28 @@ def test_onsites_list_accepts_one_honest_run(phase):
 
 @OPT_IN
 def test_onsites_list_accepts_one_honest_run_by_machine(phase):
-    """Only here does a role run from its own machine's bindings and state alone, dialing roles that may not listen yet."""
+    """Only here does a role run from its own machine's bindings and state alone, dialing roles that may not listen yet,
+    and only here is the memory entries' store set up by a run of PoUS's setup's spec, space's and bandwidth's ``setup``
+    what its verifier kept."""
     d = phase[0].tmp.parents[1]
-    codes, each = L.run_by_machine(L.ONSITE, L.arguments(L.ONSITE, phase, d / L.DEVICES), phase, d,
-                                   devices=d / L.DEVICES)
+    args = L.arguments(L.ONSITE, phase, d / L.DEVICES, state=d / L.VERIFIER_STATE)
+    kept = L.kept_of(d / L.VERIFIER_STATE)
+    assert all(json.loads(bytes.fromhex(kept[SETUP])) == args[0][k]["setup"] for k in (2, 4))
+    codes, each = L.run_by_machine(L.ONSITE, args, phase, d, devices=d / L.DEVICES)
     assert codes == dict.fromkeys(("auditor-host", "prover-node", "gate-host"), 0)
     assert each["verifier"]["outcomes"]["verifier"] == L.ACCEPT
+
+
+@OPT_IN
+def test_onsites_devices_store_is_the_one_pous_setups_spec_leaves_and_its_verifier_keeps_what_it_published(tmp_path):
+    ML, _ = L._neighbours()
+    (kept := tmp_path / L.VERIFIER_STATE / "verifier" / loop.KEPT).parent.mkdir(parents=True)
+    kept.write_text(json.dumps({"an earlier run's": "00"}))
+    params, _, root = ML.on_devices(tmp_path / L.DEVICES, L.auditor(L.ONSITE), tmp_path / L.VERIFIER_STATE)
+    held = L.kept_of(tmp_path / L.VERIFIER_STATE)
+    assert sorted(held) == sorted(["an earlier run's", SETUP])
+    published = json.loads(bytes.fromhex(held[SETUP]))
+    assert published == params[0]["setup"] == params[1]["setup"] and published["root"] == root
 
 
 @OPT_IN

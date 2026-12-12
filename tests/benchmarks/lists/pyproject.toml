@@ -13,7 +13,8 @@ worker_gb = 6
 # What the benchmark's run reads: `verity` (the lists' Lean packages, the runtime, the build), the one-stage audit and its
 # cases (`benchmarks/one_stage`, with every input of that suite), Pearl+'s device (`benchmarks/pouw/pearl_c_vllm`, over the
 # pouw suite's `proved_pass`), and the test modules it loads by path: the memory list's entries and the poub tests they
-# load, and network attestation's period case and programs, with what each suite of theirs declares; the lists'
+# load, the memory specs' devices' helpers (`loop_devices.py`, `device_dir.py`), and network attestation's period case
+# and programs, with what each suite of theirs declares; the lists'
 # configurations, the remote one's policy parameters the policy's case is made at, which `machine_bindings` splits by
 # machine; and `verity run` (`verity_cli`), which `--apart` and `--by-machine` call.
 inputs = ["benchmarks/lists",
@@ -21,6 +22,9 @@ inputs = ["benchmarks/lists",
           "tests/verity/protocols/run/verifier/lean",
           "tests/verity/protocols/accounting/network/verifier/network",
           "tests/verity/protocols/accounting/memory/poub/verifier/lean",
+          "tests/verity/protocols/accounting/memory/loop_devices.py",
+          "tests/verity/protocols/accounting/memory/pous/__init__.py",
+          "tests/verity/protocols/accounting/memory/pous/attester/device_dir.py",
           "tests/verity/circuits/stand_in.py",
           "library/datasets/input_datasets",
           "tests/verity/protocols/proof/flock/prover/lean/TmplUnit.lean",

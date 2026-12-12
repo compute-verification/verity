@@ -297,13 +297,15 @@ def programs(id: str, device: SD.Device | None, record: dict | None, devices: bo
             "verifier": verifier, NETWORK: {NR.PC.ID: NR.attester_programs(evidence)}, MEMORY: memory_attester}
 
 
-def arguments(id: str, phase: tuple, devices: Path | None = None, config: Path | None = None) -> tuple[list, dict]:
+def arguments(id: str, phase: tuple, devices: Path | None = None, config: Path | None = None,
+              state: Path | None = None) -> tuple[list, dict]:
     """The list `id`'s run on `phase` -> its entries' parameters and each party's capabilities. The prover's input
     opens with the statement it says as the run's first message (`loop.adaptive`): what each entry's check publishes, by
     id, the values the entries name alike, and what serving made, by its name (`taken`). Onsite's adds communication's entry, network attestation's run over
     `period_case`'s smallest accepted monitoring period, and space's, bandwidth's and the wipe's on the memory list's
     committed store, or on their devices in `devices` (`test_memory_list.on_devices`, at the configuration `config`'s
-    parameters). The auditor's device answers SPOT's run's coins (`verifier_programs`), and the verifier's device keeps
+    parameters), whose store one run of PoUS's setup's spec leaves first, the verifier's device keeping what it
+    published in its state directory `state`. The auditor's device answers SPOT's run's coins (`verifier_programs`), and the verifier's device keeps
     what it kept in the run before serving (`phase`)."""
     params, outputs, values, made, given = remote(id, phase)
     each = programs(id, phase[0], coins_record(phase), devices is not None)
@@ -321,7 +323,7 @@ def arguments(id: str, phase: tuple, devices: Path | None = None, config: Path |
     if devices is None:
         (space, bandwidth, wiped), memory, store, stored, _, _ = ML.entries()
     else:
-        (space, bandwidth, wiped), memory, store = ML.on_devices(devices, auditor(id, config))
+        (space, bandwidth, wiped), memory, store = ML.on_devices(devices, auditor(id, config), state)
         stored = {}
     (period_params,), heard = taken(id, [PC.ID], [period["params"]])
     said = loop.adaptive({"outputs": {PC.ID: loop.outputs(communication), **outputs, **memory},
@@ -604,7 +606,7 @@ def main(argv: list[str] | None = None) -> int:
             if policy is None:
                 a.config = at_division(id, epoch, out)
             devices = out / DEVICES if apart and id == ONSITE else None
-            args = arguments(id, epoch, devices, a.config)
+            args = arguments(id, epoch, devices, a.config, out / VERIFIER_STATE if apart else None)
         except TM.Missing as e:
             print(f"lists: {e}", file=sys.stderr)
             return 1
