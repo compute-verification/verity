@@ -8,7 +8,8 @@
 #   (c) the run after serving, on the prover's device rebuilt from that epoch and W (Device.of), against (a)'s kept state.
 # Before them, off the lease: pouw-pearlplus built, the cubin built (benchmarks/harness/setup/pearl_c_sm90.sh) and the
 # row's Build predicted (verity-vllm predict row). Every file but $OUT's goes to a 0700 scratch directory outside the
-# run's directory (its passes, salts and state are private), deleted at the end unless KEEP_SCRATCH=1. $OUT gets
+# run's directory (its passes, salts and state are private), deleted at the end unless KEEP_SCRATCH=1; SCRATCH names
+# that directory, the caller's, which is then kept: its serve/ holds the epoch and W in the served layout. $OUT gets
 # before.json, after.json and report.json: the verdict line and the seconds of (a), (b) and (c).
 #   research run --on vy-dc-h200-3 --cwd clone -- bash benchmarks/pouw/pearl_c_vllm/served_spec.sh
 set -euo pipefail
@@ -56,7 +57,8 @@ fi
 
 OUT=${OUT:-${RESEARCH_RUN_DIR:?the run directory}/out}
 mkdir -p "$OUT" /workspace/tmp
-S=$(mktemp -d -p /workspace/tmp pearlplus-spec.XXXXXX)
+if [ -n "${SCRATCH:-}" ]; then S=$SCRATCH KEEP_SCRATCH=1; mkdir -p "$S"
+else S=$(mktemp -d -p /workspace/tmp pearlplus-spec.XXXXXX); fi
 chmod 700 "$S"
 SALT=
 cleanup() {
