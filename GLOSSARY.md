@@ -22,10 +22,13 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Benchmark** (benchmarks): one command that measures and records its numbers (`verity bench NAME`, a directory's runner under `benchmarks/`).
 - **Benchmark result** (benchmarks): what one run of a benchmark recorded in one configuration. Code: `verity_numerical.bench.cell`.
 - **Binding unit** (circuit-check): one root function, `_model_roots` entry or `TEMPLATE_PARAMS` entry of a binding file. Code: `circuit_check.cache`.
+- **Bindings**: the file `verity run` reads beside a list's configuration (`--bindings`): the run's parameters, and for each party and subparty its device, key, state and, for a subparty, its address and runs. Code: `verity_cli.run.list_bindings`.
 - **Block**: a subcircuit, a set of a circuit's gates, with its ticks where it has a span; its name says its kind (proof, inference, server, free, replay, outer, inner, execution, multiplication, check, Flock's); outside APIs keep their names.
 - **Boolean circuit**: a circuit over {0,1} in which every gate has at most two predecessors.
+- **Build**: `build`, from a spec at its public parameters to each party's algorithm, the loop over the spec's order. Code: `Core.build`, `verity.build.build`.
 - **Calibration**: choosing parameters from measurements and data sheets (`calibration/`), and testing an assumption one rests on; its output is a value with its source: a data sheet, a measurement of ours, or a named premise.
 - **Candidate** (landing): `main`'s tip, or the candidate below it, with one `Queue: #N` merge per PR on top, pushed as `queue/<sha12>` and checked as one.
+- **Capabilities**: what a party's device gives it at a move: fresh bytes, its clock's reading, what it stores under a spec's id, and its functions by name. Code: `Core.Capabilities`.
 - **Certificate**: what an audit's guarantee says an accepted run's account used: the verified compute V, Q_cert bits read, or S_cert bits held. Code: `Run.ComputeSound`, `Run.BandwidthSound`, `Run.CapacitySound`.
 - **Challenge**: what the verifier sends, live and uniform. Code: `coin`.
 - **Challenger**: the auditor's device that runs a verifier's live part, which never sees the witness; Flock's is the patched checkout's Rust `Server`.
@@ -51,7 +54,8 @@ Current terms and notation, one line each, ``- **Term** (area): definition. Code
 - **Dither** (PoUW): PoUW's no-fold design, beside H1's fold: it commits each segment's noised prefix sums before its challenge and opens sampled output cells after it. Code: `Pouw.Dither`.
 - **Docket** (SPOT): what a run is committed to before any challenge: its circuit's digest, its pieces, the sampling rule and the committed roots. Code: `Spot.Docket`.
 - **Enforced set**: 𝓔 = ⋂_p 𝓔_p over the enabled subprotocols; an accepted run lies in 𝓗 ∩ 𝓔 except with probability Σ_p δ_p and the cryptographic terms. Code: `Verity.Layer.all`.
-- **Epoch**: one round: the hardware runs, then the run is verified; for network attestation T ticks.
+- **Entry**: one spec of a list, run on the list's statement, with the keys of its parameters it takes from that statement. Code: `Core.Composition.Entry`.
+- **Epoch**: the hardware runs once, then that run is verified; for network attestation T ticks.
 - **Feasible set**: 𝓗, the computations within the hardware's latencies, compute rates, memory and links. Code: `Verity.Security.H`.
 - **Fixed finder**: a construction from the prover's strategy that outputs a SHA-512 collision, the only thing `ecr/sha-512` applies to.
 - **Fixed operand** (PoUW): B_w, a GEMM operand fixed before the salt and reused by id, such as model weights. Code: `Pouw.Layout.fixedId`.
